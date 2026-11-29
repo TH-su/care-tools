@@ -34,13 +34,15 @@ console.log('\n— 1b. 前月比更新レポートの項目ごとの差（2026-1
     { sec: 'att', code: 'overMin', name: '時間外（分）', qty: 600 }, { sec: 'att', code: 'workDays', name: '出勤日数', qty: 20 }];
   const cur = [{ sec: 'pay', code: 'base', name: '基本給', amount: 200000 }, { sec: 'pay', code: 'over', name: '時間外', amount: 15000 }, { sec: 'pay', code: 'al_b', name: '新しい見本手当', amount: 3000 },
     { sec: 'deduct', code: 'health', name: '健康保険', amount: 10000 }, { sec: 'deduct', code: 'income_tax', name: '源泉所得税', amount: 4200 }, { sec: 'deduct', code: 'resident_tax', name: '住民税', amount: 9000 },
-    { sec: 'deduct', code: 'adj:0', name: '見本の控除', amount: 500 }, { sec: 'deduct', code: 'adj:0', name: '見本の控除', amount: 300 },
+    { sec: 'deduct', code: 'meal', name: '食事代', amount: 500 }, { sec: 'deduct', code: 'meal', name: '食事代', amount: 300 },
     { sec: 'att', code: 'overMin', name: '時間外（分）', qty: 750 }, { sec: 'att', code: 'workDays', name: '出勤日数', qty: 20 }];
   const d = PL.lineDiffs(prev, cur);
   const row = (sec, code) => { const s = d.secs.find((x) => x.sec === sec); return s ? s.rows.find((r) => r.code === code) : null; };
   t('変わった行だけ: 同じ金額の基本給・健康保険・住民税・出勤日数は出ない', !row('pay', 'base') && !row('deduct', 'health') && !row('deduct', 'resident_tax') && !row('att', 'workDays'), d);
   t('片方にしか無い行は 0 と比べる（無くなった手当は -・増えた手当は +）・名前は今月の行、無ければ前月の行', row('pay', 'al_a').prev === 5000 && row('pay', 'al_a').cur === 0 && row('pay', 'al_a').d === -5000 && row('pay', 'al_a').name === '見本手当' && row('pay', 'al_b').d === 3000 && row('pay', 'al_b').name === '新しい見本手当', d);
-  t('同じ区分・同じ code の行は足してから比べる（調整の控除 500＋300）', row('deduct', 'adj:0').cur === 800 && row('deduct', 'adj:0').prev === 0);
+  t('同じ区分・同じ code の行は足してから比べる（食事代 500＋300）', row('deduct', 'meal').cur === 800 && row('deduct', 'meal').prev === 0);
+  const da = PL.lineDiffs([{ sec: 'deduct', code: 'adj:0', name: '見本の控除A', amount: 500 }, { sec: 'pay', code: 'adj:1', name: '見本の支給', amount: 100 }], [{ sec: 'deduct', code: 'adj:0', name: '見本の控除B', amount: 300 }, { sec: 'pay', code: 'adj:0', name: '見本の支給', amount: 100 }]);
+  t('調整の行（adj:番号）は名前で組む: 名前の違う adj:0 は別の行・番号が違っても同じ名前なら同じ行', da.n === 2 && da.secs[0].sec === 'deduct' && da.secs[0].rows.map((r) => r.name + r.d).join() === '見本の控除B300,見本の控除A-500', da);
   t('勤怠は数量（qty）で比べる・支給と控除は金額で比べる', row('att', 'overMin').prev === 600 && row('att', 'overMin').cur === 750 && row('att', 'overMin').d === 150 && row('pay', 'over').d === 3000 && row('deduct', 'income_tax').d === 200);
   t('区分の並びは支給・控除・勤怠・数は変わった行の合計', d.secs.map((x) => x.sec).join() === 'pay,deduct,att' && d.secs.map((x) => x.label).join() === '支給,控除,勤怠' && d.n === 6, d.secs.map((x) => x.sec));
   const sum = (sec) => (d.secs.find((x) => x.sec === sec) || { rows: [] }).rows.reduce((a, r) => a + r.d, 0);
@@ -118,7 +120,7 @@ console.log('\n— 1c. 前月の確定した回が無い時は年の累計（fre
   P3.listHtml(cx(true)); P3.bind(() => {});
   hs3.click.forEach((f) => f({ target: { closest: () => ({ disabled: false, getAttribute: () => 'pl-rep' }) } }));
   const hy = P3.listHtml(cx(true));
-  t('累計と比べた時: 見出しに比べる相手「freee の前月の明細（取り込んだ累計）」と支給日・変わった項目の数・精算は別に一言', hy.indexOf('比べる相手: freee の前月の明細（取り込んだ累計・2026年11月27日支給）') > 0 && hy.indexOf('変わった項目 3') > 0 && hy.indexOf('<td>源泉所得税</td><td class="num">5,000</td><td class="num">5,300</td><td class="num">+300</td>') > 0 && hy.indexOf('所得税の精算（年末調整） -2,000 円') > 0, hy.slice(hy.indexOf('class="pl-rep"'), hy.indexOf('class="pl-rep"') + 700));
+  t('累計と比べた時: 見出しに比べる相手「freee の前月の明細（取り込んだ累計）」（支給日は後ろに別に）・変わった項目の数・精算は別に一言', hy.indexOf('比べる相手: freee の前月の明細（取り込んだ累計）<span class="pl-rpdt">2026年11月27日支給の分</span>') > 0 && hy.indexOf('変わった項目 3') > 0 && hy.indexOf('<td>源泉所得税</td><td class="num">5,000</td><td class="num">5,300</td><td class="num">+300</td>') > 0 && hy.indexOf('所得税の精算（年末調整） -2,000 円') > 0, hy.slice(hy.indexOf('class="pl-rep"'), hy.indexOf('class="pl-rep"') + 700));
   t('累計の行も前月の回も無い人は「前月の明細がありません」・3項目の差は出さない', hy.indexOf('前月の明細がありません: 見本 九郎') > 0 && hy.indexOf('差引 ') < 0);
   t('寄せる部品が無ければ比べない（前月の明細がありません に入れる）', P3.listHtml(cx(false)).indexOf('前月の明細がありません: 見本 一郎、見本 九郎') > 0);
 }

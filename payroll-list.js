@@ -28,6 +28,7 @@
   function diffText(d) { if (d == null || !isFinite(d)) return ''; d = Math.round(d); return d === 0 ? '±0' : (d > 0 ? '+' : '-') + Math.abs(d).toLocaleString('ja-JP'); }
   /* 明細の行の項目ごとの差（前月比更新レポート・2026-11-29）: 同じ区分（sec）・同じ code の行どうしで比べ、片方にしか無い行は 0 と比べる。
      支給・控除は金額（amount）、勤怠は数量（qty）。同じ code の行が2つ以上ある時は足してから比べる。名前は今月の行、無ければ前月の行。
+     調整の行（code が adj: と並びの番号）は月ごとに番号が振り直されるので、名前で組む（違う調整どうしを1行で比べない）。
      返すのは変わった行だけ: { secs: [{ sec, label, rows: [{ sec, code, name, prev, cur, d }] }], n: 変わった行の数 } */
   var DIFF_SECS = [['pay', '支給'], ['deduct', '控除'], ['att', '勤怠']];
   function lineDiffs(prevLines, curLines) {
@@ -36,7 +37,7 @@
       var m = {}, ord = [];
       function add(l, side) {
         if (!l || typeof l !== 'object' || l.sec !== s[0]) return;
-        var nm = String(l.name == null ? '' : l.name), key = l.code != null && String(l.code) !== '' ? 'c:' + String(l.code) : 'n:' + nm;
+        var nm = String(l.name == null ? '' : l.name), cd = l.code == null ? '' : String(l.code), key = cd !== '' && !/^adj:/.test(cd) ? 'c:' + cd : 'n:' + (cd ? 'adj:' : '') + nm;
         var o = m[key];
         if (!o) { o = m[key] = { sec: s[0], code: String(l.code == null ? '' : l.code), name: '', pname: '', prev: 0, cur: 0 }; ord.push(key); }
         var v = num(s[0] === 'att' ? l.qty : l.amount);
@@ -203,7 +204,7 @@
   function repHtml(c, rows) {
     var pl = c.prevLines ? c.prevLines() : null, ps = pl ? pl.state : '';
     var h = '<div class="pl-rep" role="region" aria-label="前月比更新レポート"><h3 class="pl-sub">前月比更新レポート（前月' + (ps === 'ok' ? '' : 'の確定した明細') + 'と比べて変わった人）</h3>';
-    if (ps === 'ok') return h + '<p class="pl-rpw">比べる相手: ' + (pl.mode === 'ytd' ? 'freee の前月の明細（取り込んだ累計' + (isDate(pl.date) ? '・' + esc(jd(pl.date)) + '支給' : '') + '）' : '前月の確定した給与') + '</p>' + repItemsHtml(c, rows, pl) + '</div>';
+    if (ps === 'ok') return h + '<p class="pl-rpw">比べる相手: ' + (pl.mode === 'ytd' ? 'freee の前月の明細（取り込んだ累計）' + (isDate(pl.date) ? '<span class="pl-rpdt">' + esc(jd(pl.date)) + '支給の分</span>' : '') : '前月の確定した給与') + '</p>' + repItemsHtml(c, rows, pl) + '</div>';
     if (PREV_NOTE[ps]) h += '<p class="help pl-rpn"' + (ps === 'loading' ? ' role="status"' : '') + '>' + esc(PREV_NOTE[ps]) + '</p>';
     var ch = rows.filter(function (r) { return r.dNet != null && (r.dNet || r.dGross || r.dDed); });
     var nw = rows.filter(function (r) { return r.dNet == null; });

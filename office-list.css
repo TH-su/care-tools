@@ -49,7 +49,11 @@
   .pl-rpw{margin:0 0 4px;font-size:15px;color:var(--ink)}
   .pl-rpl{border-top:1px solid var(--line);margin:4px 0 8px}
   .pl-rp{border-bottom:1px solid var(--line)}
-  .pl-rp>summary{display:flex;flex-wrap:wrap;align-items:center;gap:2px 16px;min-height:44px;padding:6px 4px;cursor:pointer}
+  .pl-rp>summary{display:flex;flex-wrap:wrap;align-items:center;gap:2px 16px;min-height:44px;padding:6px 4px;cursor:pointer;list-style:none}
+  .pl-rp>summary::-webkit-details-marker{display:none}
+  .pl-rp>summary::before{content:"›";font-size:20px;line-height:1;color:var(--muted);width:12px;margin-right:-8px}
+  .pl-rp[open]>summary::before{transform:rotate(90deg)}
+  .pl-rpdt{margin-left:12px;color:var(--sub);font-size:14px}
   .pl-rpm{font-weight:700;min-width:7em}
   .pl-rpc{font-size:14px;color:var(--ink);background:var(--th);border-radius:4px;padding:1px 8px;font-variant-numeric:tabular-nums}
   .pl-rpt{font-size:14px;color:var(--sub);font-variant-numeric:tabular-nums}

@@ -417,7 +417,16 @@
     var py = prevYmOf(ym); if (!py) return;
     var my = ym, mg = maskGen, pg = pinGen, tok = prevL = { ym: my, state: 'loading', at: openN, lines: {} };
     function stale() { return prevL !== tok || my !== ym || masked || view !== 'app' || mg !== maskGen || pg !== pinGen; }
-    function repaint() { if (view === 'app' && tab === 'run' && !masked) paint(); }
+    /* 答えが届いた時の描き直し: 画面の中の入力欄で打っている間（変換の途中も）は描き直さず、その欄から離れた時に1回だけ描き直す（打った文字と焦点を消さない） */
+    function repaint() {
+      if (!(view === 'app' && tab === 'run' && !masked)) return;
+      var a = document.activeElement, main = $('p-main');
+      if (a && main && main.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) {
+        a.addEventListener('blur', function () { setTimeout(function () { if (prevL === tok && view === 'app' && tab === 'run' && !masked) paint(); }, 0); }, { once: true });
+        return;
+      }
+      paint();
+    }
     rpc('payroll_bootstrap', { p_ym: py }).then(function (r) {
       if (stale()) { if (prevL === tok) prevL = null; return null; }
       if (r && r.ok === false) { var e = new Error(r.error || 'ng'); e.payroll = r.error; throw e; }
