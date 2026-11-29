@@ -67,6 +67,10 @@ console.log('\n— 1d. 所得税徴収高計算書（納付書の欄・休日を
   t('賞与: 年をまたいだ支払日（給与 2027-01-15）では 2027-01-01 の回だけ', PL.bonusSums(runs, '2027-01-15', FSL.bonusToYtd).runs === 1 && PL.bonusSums(runs, '2027-01-15', FSL.bonusToYtd).pay === 1);
   t('賞与: 支払日・数え方の関数が無い時は 0', PL.bonusSums(runs, 'x', FSL.bonusToYtd).runs === 0 && PL.bonusSums(runs, '2026-12-25', null).runs === 0);
   t('本税＝給与の税額＋賞与の税額＋不足−超過', PL.honzei({ tax: 6000, short: 3000, over: 5000 }, 18000).total === 22000 && PL.honzei({ tax: 6000, short: 3000, over: 5000 }, 18000).carry === 0);
+  { const z = PL.honzei({ tax: 1000, short: 0, over: 5000 }, 0);
+    t('超過額はその月に徴収した税額まで還付: 俸給の税額 1,000・超過 5,000 → 超過税額の欄 1,000・本税 0・残り 4,000（縦に足して合う）', z.over === 1000 && z.total === 0 && z.carry === 4000 && 1000 + 0 - z.over === z.total, z); }
+  { const z = PL.honzei({ tax: 1000, short: 500, over: 5000 }, 2000);
+    t('還付の限度は給与の税額＋賞与の税額＋不足税額（3,500）・限度に届かない時は全額（超過 2,000 → 欄 2,000・本税 1,500）', z.over === 3500 && z.total === 0 && z.carry === 1500 && PL.honzei({ tax: 1000, short: 500, over: 2000 }, 2000).over === 2000 && PL.honzei({ tax: 1000, short: 500, over: 2000 }, 2000).total === 1500 && PL.honzei({ tax: 1000, short: 500, over: 2000 }, 2000).carry === 0, z); }
   t('本税が負の時は 0・引き切れない超過額を carry に', PL.honzei({ tax: 1000, short: 0, over: 5000 }, 0).total === 0 && PL.honzei({ tax: 1000, short: 0, over: 5000 }, 0).carry === 4000);
   /* カードの描画（架空の明細・祝日の暦あり） */
   const w2 = { KintaiHoliday: KHO }; vm.runInNewContext(read('payroll-list.js'), { window: w2, document: { addEventListener() {} }, setTimeout });
@@ -85,7 +89,11 @@ console.log('\n— 1d. 所得税徴収高計算書（納付書の欄・休日を
   const c4 = (() => { const h = P2.afterHtml(ctx(null)); return h.slice(h.indexOf('data-plo="tax"')); })();
   t('賞与を読んでいる間: 「読んでいます」・本税は言い切らない（—）', /賞与を読んでいます…/.test(c4) && /本税（納める額）<\/th><td colspan="3">賞与を読んだ後に出します<\/td><td class="num"><b>—<\/b>/.test(c4));
   const c5 = (() => { const h = P2.afterHtml(ctx({ state: 'ok', sums: PL.bonusSums([], '2026-12-25', FSL.bonusToYtd) }, '2026-12-25', [it('s-2', 120000, 120000, [L('income_tax', 1000), L('tax_adjust', -5000)])])); return h.slice(h.indexOf('data-plo="tax"')); })();
-  t('本税が負の時: 0 円と「超過額 4,000 円は翌月以降に納める税額から差し引きます」・賞与なしの一言', /<b>0 円<\/b>/.test(c5) && /超過額 4,000 円は翌月以降に納める税額から差し引きます。/.test(c5) && /この月に支払った確定済みの賞与はありません。/.test(c5), c5.slice(0, 1500));
+  t('還付しきれない時: 超過税額の欄は還付できた 1,000 円・本税 0 円・「還付しきれない超過額 4,000 円は、翌月以降に徴収する税額から還付します」・賞与なしの一言（2026-11-29 直し）', /年末調整による超過税額<\/th><td colspan="3"><\/td><td class="num">1,000 円/.test(c5) && /<b>0 円<\/b>/.test(c5) && /還付しきれない超過額 4,000 円は、翌月以降に徴収する税額から還付します。/.test(c5) && /この月に支払った確定済みの賞与はありません。/.test(c5), c5.slice(0, 1500));
+  { const one = [it('s-2', 120000, 120000, [L('income_tax', 1000), L('tax_adjust', -5000)])];
+    const cl = (() => { const h = P2.afterHtml(ctx(null, '2026-12-25', one)); return h.slice(h.indexOf('data-plo="tax"')); })();
+    const ce = (() => { const h = P2.afterHtml(ctx({ state: 'err', sums: null }, '2026-12-25', one)); return h.slice(h.indexOf('data-plo="tax"')); })();
+    t('賞与を読んでいる間は、限度の効く超過税額の欄を言い切らない（—）・読めない時は賞与を除いた限度（1,000 円）で出す', /年末調整による超過税額<\/th><td colspan="3"><\/td><td class="num">—/.test(cl) && !/還付しきれない/.test(cl) && /年末調整による超過税額<\/th><td colspan="3"><\/td><td class="num">1,000 円/.test(ce) && /還付しきれない超過額 4,000 円/.test(ce) && /賞与を除いた額<\/td><td class="num"><b>0 円/.test(ce), [cl.slice(0, 900), ce.slice(0, 900)]); }
   const xs = '<img src=x onerror=1>';
   const c6 = (() => { const h = P2.afterHtml(ctx({ state: xs, sums: null }, xs)); return h.slice(h.indexOf('data-plo="tax"')); })();
   t('危険な値（壊れた支払日・知らない状態）でも生の HTML を出さない', !/<img/.test(c6));

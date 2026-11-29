@@ -190,10 +190,13 @@
     });
     return o;
   }
-  /* 本税（納める額）＝給与の税額＋賞与の税額＋不足税額−超過税額。負の時は 0 にし、引き切れない超過額を carry に持つ */
+  /* 本税（納める額）＝給与の税額＋賞与の税額＋不足税額−超過税額（2026-11-29 直し）。
+     年末調整の超過額は、その月に徴収した税額（給与の税額＋賞与の税額＋不足税額）から還付し、還付しきれない分は翌月以降の徴収税額から還付する。
+     納付書の「年末調整による超過税額」の欄はその月に実際に還付した額なので over＝min(超過額の合計, その月の徴収税額)。本税は0以上で、縦に足して合う。
+     還付しきれない残りを carry に持つ */
   function honzei(sal, bonusTax) {
-    var t = num(sal && sal.tax) + num(bonusTax) + num(sal && sal.short) - num(sal && sal.over);
-    return t < 0 ? { total: 0, carry: -t } : { total: t, carry: 0 };
+    var got = Math.max(0, num(sal && sal.tax) + num(bonusTax) + num(sal && sal.short)), ov = Math.max(0, num(sal && sal.over)), used = Math.min(ov, got);
+    return { total: got - used, over: used, carry: ov - used };
   }
 
   /* 絞り込み: 探す文字は氏名・従業員番号の一部（空白は無視）、給与形態・事業所・警告だけ */
@@ -253,9 +256,11 @@
     if (bs && bs.runs) h += '<tr><th scope="row">賞与</th><td>' + esc(jd(bs.date)) + '</td><td class="num">' + esc(bs.n) + ' 人</td><td class="num">' + y(bs.pay) + '</td><td class="num">' + y(bs.tax) + '</td></tr>';
     else h += '<tr><th scope="row">賞与</th><td colspan="4"' + (bst === 'loading' ? ' role="status"' : '') + '>' + esc(bs ? 'この月に支払った確定済みの賞与はありません。' : BONUS_NOTE[bst] || BONUS_NOTE.err) + '</td></tr>';
     h += '<tr><th scope="row">年末調整による不足税額</th><td colspan="3"></td><td class="num">' + y(sal.short) + '</td></tr>';
-    h += '<tr><th scope="row">年末調整による超過税額</th><td colspan="3"></td><td class="num">' + y(sal.over) + '</td></tr>';
+    /* 超過税額の欄はその月に還付できた額（限度は賞与を含む徴収税額）。賞与を読んでいる間に限度が効く時は言い切らない（—）。読めない時は賞与を除いた限度にそろえる */
+    var ovWait = bst === 'loading' && hz.carry > 0;
+    h += '<tr><th scope="row">年末調整による超過税額</th><td colspan="3"></td><td class="num">' + (ovWait ? '—' : y(hz.over)) + '</td></tr>';
     h += '<tr class="pl-txt"><th scope="row">本税（納める額）</th><td colspan="3">' + (bs ? '' : esc(bst === 'loading' ? '賞与を読んだ後に出します' : '賞与を除いた額')) + '</td><td class="num"><b>' + (bs || bst !== 'loading' ? y(hz.total) : '—') + '</b></td></tr></tbody></table></div>';
-    if (hz.carry && bst !== 'loading') h += '<p class="help">超過額 ' + y(hz.carry) + 'は翌月以降に納める税額から差し引きます。</p>';
+    if (hz.carry && bst !== 'loading') h += '<p class="help">還付しきれない超過額 ' + y(hz.carry) + 'は、翌月以降に徴収する税額から還付します。</p>';
     if (!bs && bst !== 'loading') h += '<p class="help">賞与を読めなかったので、本税は賞与の分を除いた額です。</p>';
     if (sal.unknown) h += '<p class="help">課税の支給が記録されていない明細が ' + esc(sal.unknown) + ' 件あるので、俸給の人員と支給額は出していません。</p>';
     h += '<p class="help">支給額は、非課税の支給（通勤手当の非課税の分・非課税の調整）を除いた課税の支給の合計です。人員は課税の支給があった人の数です。年末調整の2つの欄は「所得税の精算」の行の正と負で分けています（年末調整でない精算も入ります）。</p>';
