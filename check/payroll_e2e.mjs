@@ -1656,6 +1656,91 @@ await scene_('勤怠管理から締めた勤怠を受け取る（?from=kintai）
   }
 });
 
+/* 確定後の手続き「所得税徴収高計算書」（2026-11-29 本人指示）: 納付書の欄の並び。賞与の行はカードを開いた時に1回だけ読む（一覧1回＋同じ暦月の確定した回の数）。
+   描き直しでは読み直さず、閉じて開き直すとちょうど1巡だけ読む。賞与の関数の無い DB では「まだ使えません」と出し、ほかの行は出す。Enter で開いた時は、答えの描き直しの後も見出しに焦点が残る */
+await scene_('所得税徴収高計算書（納付書の欄・賞与の行）', async () => {
+  const waitR = async (pg) => { await waitApp(pg); await pg.waitForFunction(() => !/確かめています/.test(document.getElementById('p-main').textContent), null, { timeout: 15000 }).catch(() => {}); await settle(pg); };
+  const bItem = (sid, gross, tax) => ({ staff_id: sid, item: { taxable: gross, ins: {}, std: {} }, gross, social: 0, tax, deduct: tax, net: gross - tax, frozen: { name: '見本 ' + sid, prev_manual: null, confirmed: null } });
+  const seed = (db) => {
+    const R = (id, status) => ({ bonus_id: id, pay_date: id.slice(0, 10), title: '見本の賞与', status, config: {}, fingerprint: null, stale: false, bank_fp: {}, totals: {}, rev: 2, saved_at: null, confirmed_at: null, exported_at: null });
+    db.bonus.runs['2026-11-20#1'] = R('2026-11-20#1', 'confirmed'); db.bonus.items['2026-11-20#1'] = [bItem('s-01', 300000, 12000), bItem('s-02', 0, 0)];
+    db.bonus.runs['2026-11-30#1'] = R('2026-11-30#1', 'exported'); db.bonus.items['2026-11-30#1'] = [bItem('s-01', 50000, 2000), bItem('s-03', 100000, 4000)];
+    db.bonus.runs['2026-11-25#1'] = R('2026-11-25#1', 'draft'); db.bonus.items['2026-11-25#1'] = [bItem('s-04', 999999, 99999)];
+    db.bonus.runs['2026-12-01#1'] = R('2026-12-01#1', 'confirmed'); db.bonus.items['2026-12-01#1'] = [bItem('s-05', 1, 1)];
+  };
+  const o = await open({ tab: 'run', start: 'confirmed', bonus: true, seed });
+  await waitR(o.page);
+  const nB = () => o.routes.calls.filter((c) => c.name === 'payroll_bonus_bootstrap').length;
+  const card = 'details.pl-card[data-plo="tax"]';
+  const rows = () => o.page.evaluate((sel) => { const d = document.querySelector(sel); return d ? { open: d.open, rows: Array.from(d.querySelectorAll('tbody tr')).map((tr) => Array.from(tr.children).map((x) => x.textContent.trim()).join('|')) } : null; }, card);
+  const n0 = nB();
+  t('開く前は賞与を読まない', n0 === 0, n0);
+  await o.page.click(card + ' > summary');
+  await o.page.waitForFunction((sel) => /見本|人/.test((document.querySelector(sel + ' tbody tr:nth-child(2)') || {}).textContent || '') && !/読んでいます/.test(document.querySelector(sel).textContent), card, { timeout: 10000 });
+  await settle(o.page);
+  const r1 = await rows(), n1 = nB();
+  t('開くと一覧1回＋同じ暦月の確定した回（2回）だけ読む（下書き・翌月の回は読まない）', n1 === 3 && o.routes.calls.filter((c) => c.name === 'payroll_bonus_bootstrap').map((c) => String(c.args.p_bonus_id)).sort().join() === '2026-11-20#1,2026-11-30#1,null', o.routes.calls.filter((c) => c.name === 'payroll_bonus_bootstrap').map((c) => c.args.p_bonus_id));
+  t('答えの後もカードは開いたまま・賞与の行は 2026年11月30日・2 人・450,000 円・18,000 円', !!r1 && r1.open && r1.rows[1] === '賞与|2026年11月30日|2 人|450,000 円|18,000 円' && /^俸給、給料等\|2026年11月27日\|/.test(r1.rows[0]) && /^本税（納める額）\|/.test(r1.rows[4]), r1);
+  await o.page.click('[data-act="pl-f"]'); await settle(o.page); await o.page.click('[data-act="pl-f"]'); await settle(o.page);
+  t('描き直しでは読み直さない・開いたまま', nB() === 3 && (await rows()).open, nB());
+  await o.page.click(card + ' > summary'); await o.page.waitForTimeout(200);
+  await o.page.click(card + ' > summary');
+  await o.page.waitForFunction((sel) => !/読んでいます/.test(document.querySelector(sel).textContent), card, { timeout: 10000 }); await settle(o.page);
+  t('閉じて開き直すと、ちょうど1巡（3回）だけ増える', nB() === 6, nB());
+  t('画面のエラー 0', o.errors.length === 0, o.errors);
+  await o.ctx.close();
+  /* Enter で開いた時: 答えの描き直しの後も見出しに焦点 */
+  const f = await open({ tab: 'run', start: 'confirmed', bonus: true, seed });
+  await waitR(f.page);
+  await f.page.focus(card + ' > summary'); await f.page.keyboard.press('Enter');
+  await f.page.waitForFunction((sel) => { const d = document.querySelector(sel); return d && d.open && /450,000 円/.test(d.textContent); }, card, { timeout: 10000 }); await settle(f.page);
+  t('Enter で開いた時: 答えの描き直しの後も所得税徴収高計算書の見出しに焦点がある', await f.page.evaluate((sel) => document.activeElement === document.querySelector(sel + ' > summary'), card));
+  await f.ctx.close();
+  /* 開いたまま賞与のタブで確定・確定の取り消しをして戻る（反証レビュー 2026-11-29）: 戻った時に開いたままのカードが読み直し、古い合計を出さない */
+  const h = await open({ tab: 'run', start: 'confirmed', bonus: true });
+  await waitR(h.page);
+  const hp = h.page, bRow = () => hp.evaluate((sel) => { const tr = document.querySelector(sel + ' tbody tr:nth-child(2)'); return tr ? Array.from(tr.children).map((x) => x.textContent.trim()).join('|') : null; }, card);
+  await hp.click(card + ' > summary');
+  await hp.waitForFunction((sel) => /確定済みの賞与はありません/.test(document.querySelector(sel).textContent), card, { timeout: 10000 });
+  t('戻る場面の前: この月の確定した賞与はまだ無い', /^賞与\|この月に支払った確定済みの賞与はありません。$/.test(await bRow()), await bRow());
+  await hp.click('.tabs [data-tab="bonus"]');
+  await hp.waitForSelector('[data-act="b-new"]', { timeout: 15000 });
+  await hp.click('[data-act="b-new"]'); await hp.fill('#bn-date', '2026-11-26'); await hp.click('[data-act="b-new-go"]');
+  await hp.waitForSelector('[data-act="b-compute"]', { timeout: 10000 });
+  await hp.fill('#' + await hp.evaluate(() => document.querySelector('[data-bk="amt"][data-bsid="s-01"]').id), '300000');
+  await fillZero(hp); await allNone(hp);
+  await hp.click('[data-act="b-save"]');
+  await hp.waitForFunction(() => { const b = document.querySelector('[data-act="b-confirm"]'); return b && !b.disabled; }, null, { timeout: 10000 });
+  await hp.click('[data-act="b-confirm"]');
+  if (await hp.locator('#bc-ack').count()) await hp.check('#bc-ack');
+  await hp.click('[data-act="b-confirm-go"]');
+  await hp.waitForFunction(() => /確定済み/.test(document.getElementById('p-main').textContent) && document.querySelector('[data-act="b-unconfirm"]'), null, { timeout: 10000 });
+  await settle(hp);
+  await hp.click('.tabs [data-tab="run"]');
+  await hp.waitForFunction((sel) => { const d = document.querySelector(sel); return d && d.open && /300,000 円/.test(d.textContent); }, card, { timeout: 10000 }).catch(() => {});
+  await settle(hp);
+  const afterConf = await bRow();
+  t('賞与のタブで確定して戻ると、開いたままのカードが読み直して賞与の行に出す（2026年11月26日・1 人・300,000 円）', /^賞与\|2026年11月26日\|1 人\|300,000 円\|[\d,]+ 円$/.test(afterConf || '') && await hp.evaluate((sel) => document.querySelector(sel).open, card), afterConf);
+  await hp.click('.tabs [data-tab="bonus"]');
+  await hp.waitForSelector('[data-act="b-unconfirm"]', { timeout: 15000 });
+  await hp.click('[data-act="b-unconfirm"]'); await hp.fill('#bu-reason', '見本の直し'); await hp.click('[data-act="b-unconfirm-go"]');
+  await hp.waitForSelector('[data-act="b-compute"]', { timeout: 10000 });
+  await settle(hp);
+  await hp.click('.tabs [data-tab="run"]');
+  await hp.waitForFunction((sel) => { const d = document.querySelector(sel); return d && d.open && /確定済みの賞与はありません/.test(d.textContent); }, card, { timeout: 10000 }).catch(() => {});
+  await settle(hp);
+  t('確定を取り消して戻ると、古い合計を出さず「確定済みの賞与はありません」に読み直す', /^賞与\|この月に支払った確定済みの賞与はありません。$/.test(await bRow() || ''), await bRow());
+  await h.ctx.close();
+  /* 賞与の関数の無い DB（0121 の前） */
+  const g = await open({ tab: 'run', start: 'confirmed', noBonusDb: true });
+  await waitR(g.page);
+  await g.page.click(card + ' > summary');
+  await g.page.waitForFunction((sel) => /まだ使えません/.test(document.querySelector(sel).textContent), card, { timeout: 10000 }).catch(() => {}); await settle(g.page);
+  const r3 = await g.page.evaluate((sel) => document.querySelector(sel).textContent.replace(/\s+/g, ' '), card);
+  t('賞与の関数の無い DB: 賞与の行に「読めませんでした（賞与はまだ使えません）」・俸給の行と本税（賞与を除いた額）は出す・画面のエラー 0', /賞与を読めませんでした（賞与はまだ使えません）/.test(r3) && /俸給、給料等2026年11月27日/.test(r3) && /賞与を除いた額/.test(r3) && g.errors.length === 0, { r3: r3.slice(0, 400), e: g.errors });
+  await g.ctx.close();
+});
+
 await browser.close();
 await srv.close();
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
