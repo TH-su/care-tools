@@ -27,6 +27,85 @@ const rows = [{ name: '見本 一郎', code: 'A001', pt: 'monthly', of: 'f', war
 t('絞り込み: 氏名の一部（空白を無視）・従業員番号・給与形態・事業所・警告', PL.filterRows(rows, { q: '本一' }).length === 1 && PL.filterRows(rows, { q: 'a002' })[0].code === 'A002' && PL.filterRows(rows, { pt: 'hourly' }).length === 1 && PL.filterRows(rows, { of: 'f' }).length === 1 && PL.filterRows(rows, { warnOnly: true }).length === 1 && PL.filterRows(rows, {}).length === 2);
 t('ページ: 34件を50件で 1 - 34 / 34・120件を50件の3ページ目は 101 - 120・全件・0件', PL.pageOf(34, 50, 0).label === '1 - 34 / 34' && PL.pageOf(120, 50, 2).label === '101 - 120 / 120' && PL.pageOf(120, 50, 9).page === 2 && PL.pageOf(120, 0, 0).label === '1 - 120 / 120' && PL.pageOf(0, 50, 0).label === '0 - 0 / 0');
 
+console.log('\n— 1d. 所得税徴収高計算書（納付書の欄・休日をずらした納期限・2026-11-29） —');
+{
+  const FSL = require(path.join(ROOT, 'payroll-freee-slips.js')), KHO = require(path.join(ROOT, 'kintai-holiday.js'));
+  const nat = PL.holidayFn(KHO);
+  t('期限のずらし: 2027-01-10（日）→ 01-11（成人の日）→ 01-12', PL.shiftDue('2027-01-10', nat) === '2027-01-12' && nat('2027-01-11') === true && nat('2027-01-12') === false);
+  t('期限のずらし: 12/29〜12/31・1/1〜1/3 は年末年始で次の日へ（2026-12-29 → 2027-01-04）', PL.shiftDue('2026-12-29', nat) === '2027-01-04' && PL.shiftDue('2026-12-31', nat) === '2027-01-04' && PL.shiftDue('2027-01-03', nat) === '2027-01-04', [PL.shiftDue('2026-12-29', nat)]);
+  t('期限のずらし: 土曜（2026-11-07）→ 月曜 11-09・土曜の次の月曜が祝日（2026-10-10 → スポーツの日 10-12 の次の 10-13）・平日（2026-12-10 木）はそのまま', PL.shiftDue('2026-11-07', nat) === '2026-11-09' && PL.shiftDue('2026-10-10', nat) === '2026-10-13' && PL.shiftDue('2026-12-10', nat) === '2026-12-10');
+  t('期限のずらし: 祝日の暦が無い時も土日と年末年始はずらす（2027-01-10 → 01-11）・形の違う日付は null', PL.shiftDue('2027-01-10', null) === '2027-01-11' && PL.shiftDue('2027-01-02', null) === '2027-01-04' && PL.shiftDue('x', nat) === null && PL.holidayFn(null) === null);
+  t('期限のずらし: 祝日の続き（2026-05-03〜05-06 の連休 → 05-07）', PL.shiftDue('2026-05-03', nat) === '2026-05-07');
+  t('納期の特例: 1〜6月の支払分は7月10日・7〜12月は翌年1月20日', PL.specialDue('2026-06-30') === '2026-07-10' && PL.specialDue('2026-07-01') === '2027-01-20' && PL.specialDue('2026-12-25') === '2027-01-20' && PL.specialDue('') === null);
+  /* 架空の明細（payroll-calc.js の item の形）: 通勤手当 10000 のうち非課税 10000・非課税の調整 3000 */
+  const it = (sid, gross, taxable, lines) => ({ staff_id: sid, gross, taxable, lines });
+  const L = (code, amount) => ({ sec: 'deduct', code, amount });
+  const list = [
+    it('s-1', 263000, 250000, [{ sec: 'pay', code: 'base', amount: 250000 }, { sec: 'pay', code: 'commute', amount: 10000 }, { sec: 'pay', code: 'adj_nontax:0', amount: 3000 }, L('income_tax', 5000), L('tax_adjust', 3000), L('resident_tax', 9000)]),
+    it('s-2', 120000, 120000, [L('income_tax', 1000), L('tax_adjust', -5000)]),
+    it('s-3', 8000, 0, [{ sec: 'pay', code: 'commute', amount: 8000 }]),
+    it('s-4', 0, 0, [])];
+  const sal = PL.salaryTax(list, FSL.itemToYtd);
+  t('俸給の支給額: 課税の支給の合計（非課税の通勤手当・非課税の調整を除く 250000＋120000）', sal.pay === 370000, sal);
+  t('俸給の人員: 課税の支給が0より大きい人だけ（非課税の通勤手当だけの人・0円の人は数えない）', sal.n === 2, sal);
+  t('俸給の税額: 所得税（income_tax）の行だけ（精算は入れない）', sal.tax === 6000, sal);
+  t('年末調整: 人ごとの正負で分ける（不足 3000・超過 5000。合計の符号で相殺しない）', sal.short === 3000 && sal.shortN === 1 && sal.over === 5000 && sal.overN === 1, sal);
+  const sal2 = PL.salaryTax([it('s-1', 263000, undefined, [L('income_tax', 5000)]), it('s-2', 120000, 120000, [])], FSL.itemToYtd);
+  t('課税の支給を持たない明細は総支給で代えず unknown に数える（支給額に入れない）', sal2.unknown === 1 && sal2.pay === 120000 && sal2.tax === 5000, sal2);
+  t('itemToYtd が無い時は全員 unknown（総支給で代えない）', PL.salaryTax(list, null).unknown === 4 && PL.salaryTax(list, null).pay === 0);
+  /* 賞与: 同じ暦月・確定（confirmed・exported）の回だけ */
+  const bi = (sid, gross, taxable, tax) => ({ staff_id: sid, gross, taxable, tax, ins: {} });
+  const runs = [
+    { status: 'confirmed', pay_date: '2026-12-01', items: [bi('s-1', 300000, 300000, 12000), bi('s-2', 0, 0, 0)] },
+    { status: 'exported', pay_date: '2026-12-31', items: [bi('s-1', 50000, 50000, 2000), bi('s-3', 100000, 100000, 4000)] },
+    { status: 'draft', pay_date: '2026-12-20', items: [bi('s-9', 999999, 999999, 99999)] },
+    { status: 'confirmed', pay_date: '2027-01-01', items: [bi('s-8', 1, 1, 1)] },
+    { status: 'confirmed', pay_date: '2026-11-30', items: [bi('s-7', 1, 1, 1)] }];
+  const bsum = PL.bonusSums(runs, '2026-12-25', FSL.bonusToYtd);
+  t('賞与: 給与の支払日と同じ暦月の確定した回だけ（月末 12-31 は入れ・翌年 1-01 と前月 11-30・下書きは数えない）', bsum.runs === 2 && bsum.pay === 450000 && bsum.tax === 18000 && bsum.date === '2026-12-31', bsum);
+  t('賞与の人員: 総支給0の人は数えず、回をまたいで同じ人は1人', bsum.n === 2, bsum);
+  t('賞与: 年をまたいだ支払日（給与 2027-01-15）では 2027-01-01 の回だけ', PL.bonusSums(runs, '2027-01-15', FSL.bonusToYtd).runs === 1 && PL.bonusSums(runs, '2027-01-15', FSL.bonusToYtd).pay === 1);
+  t('賞与: 支払日・数え方の関数が無い時は 0', PL.bonusSums(runs, 'x', FSL.bonusToYtd).runs === 0 && PL.bonusSums(runs, '2026-12-25', null).runs === 0);
+  t('本税＝給与の税額＋賞与の税額＋不足−超過', PL.honzei({ tax: 6000, short: 3000, over: 5000 }, 18000).total === 22000 && PL.honzei({ tax: 6000, short: 3000, over: 5000 }, 18000).carry === 0);
+  { const z = PL.honzei({ tax: 1000, short: 0, over: 5000 }, 0);
+    t('超過額はその月に徴収した税額まで還付: 俸給の税額 1,000・超過 5,000 → 超過税額の欄 1,000・本税 0・残り 4,000（縦に足して合う）', z.over === 1000 && z.total === 0 && z.carry === 4000 && 1000 + 0 - z.over === z.total, z); }
+  { const z = PL.honzei({ tax: 1000, short: 500, over: 5000 }, 2000);
+    t('還付の限度は給与の税額＋賞与の税額＋不足税額（3,500）・限度に届かない時は全額（超過 2,000 → 欄 2,000・本税 1,500）', z.over === 3500 && z.total === 0 && z.carry === 1500 && PL.honzei({ tax: 1000, short: 500, over: 2000 }, 2000).over === 2000 && PL.honzei({ tax: 1000, short: 500, over: 2000 }, 2000).total === 1500 && PL.honzei({ tax: 1000, short: 500, over: 2000 }, 2000).carry === 0, z); }
+  t('本税が負の時は 0・引き切れない超過額を carry に', PL.honzei({ tax: 1000, short: 0, over: 5000 }, 0).total === 0 && PL.honzei({ tax: 1000, short: 0, over: 5000 }, 0).carry === 4000);
+  /* カードの描画（架空の明細・祝日の暦あり） */
+  const w2 = { KintaiHoliday: KHO }; vm.runInNewContext(read('payroll-list.js'), { window: w2, document: { addEventListener() {} }, setTimeout });
+  const P2 = w2.PayrollList; let asked = [];
+  const ctx = (tb, pay, lst) => ({ ym: '2026-12', frozen: true, canExport: true, list: lst || list, profOf: () => null, payDate: () => pay || '2026-12-25',
+    slipOf: (x) => ({ data: FSL.itemToYtd(x), settle: FSL.fromItem(x).settle }), taxBonus: () => tb, wantTax: (n) => asked.push(n) });
+  const h1 = P2.afterHtml(ctx({ state: 'ok', sums: bsum }));
+  const card = h1.slice(h1.indexOf('data-plo="tax"'));
+  t('カード: 俸給・賞与・不足・超過・本税の行と値（本税 6000＋18000＋3000−5000＝22,000）', /俸給、給料等<\/th><td>2026年12月25日<\/td><td class="num">2 人<\/td><td class="num">370,000 円<\/td><td class="num">6,000 円/.test(card) && /賞与<\/th><td>2026年12月31日<\/td><td class="num">2 人<\/td><td class="num">450,000 円<\/td><td class="num">18,000 円/.test(card) && /年末調整による不足税額<\/th><td colspan="3"><\/td><td class="num">3,000 円/.test(card) && /年末調整による超過税額<\/th><td colspan="3"><\/td><td class="num">5,000 円/.test(card) && /本税（納める額）<\/th><td colspan="3"><\/td><td class="num"><b>22,000 円<\/b>/.test(card), card.slice(0, 1500));
+  t('カード: 12月25日支払の期限は 1/10（日）→ 1/11（成人の日）→ 1月12日・特例は翌年1月20日・住民税の札も同じ日', /<span class="pl-due">1月12日まで<\/span>/.test(card) && /期限は翌年1月20日です/.test(card) && /data-plo="res"[^]*?<span class="pl-due">1月12日まで<\/span>/.test(h1) && !/祝日の暦を読めなかった/.test(card));
+  t('カード: 書き出し・コピーのボタンを足さない（カードの中に button も data-act も無い）', !/<button|data-act=/.test(card.slice(0, card.indexOf('</details>'))));
+  const h2 = P2.afterHtml(ctx({ state: 'err', sums: null })), c2 = h2.slice(h2.indexOf('data-plo="tax"'));
+  t('賞与を読めない時: 賞与の行に「読めませんでした」・ほかの行は出す・本税は賞与を除いた額と添える', /賞与<\/th><td colspan="4">賞与を読めませんでした。/.test(c2) && /370,000 円/.test(c2) && /賞与を除いた額<\/td><td class="num"><b>4,000 円<\/b>/.test(c2) && /本税は賞与の分を除いた額です/.test(c2), c2.slice(0, 1500));
+  const c3 = (() => { const h = P2.afterHtml(ctx({ state: 'nodb', sums: null })); return h.slice(h.indexOf('data-plo="tax"')); })();
+  t('賞与の関数の無い DB: 「読めませんでした（賞与はまだ使えません）」', /賞与を読めませんでした（賞与はまだ使えません）/.test(c3));
+  const c4 = (() => { const h = P2.afterHtml(ctx(null)); return h.slice(h.indexOf('data-plo="tax"')); })();
+  t('賞与を読んでいる間: 「読んでいます」・本税は言い切らない（—）', /賞与を読んでいます…/.test(c4) && /本税（納める額）<\/th><td colspan="3">賞与を読んだ後に出します<\/td><td class="num"><b>—<\/b>/.test(c4));
+  const c5 = (() => { const h = P2.afterHtml(ctx({ state: 'ok', sums: PL.bonusSums([], '2026-12-25', FSL.bonusToYtd) }, '2026-12-25', [it('s-2', 120000, 120000, [L('income_tax', 1000), L('tax_adjust', -5000)])])); return h.slice(h.indexOf('data-plo="tax"')); })();
+  t('還付しきれない時: 超過税額の欄は還付できた 1,000 円・本税 0 円・「還付しきれない超過額 4,000 円は、翌月以降に徴収する税額から還付します」・賞与なしの一言（2026-11-29 直し）', /年末調整による超過税額<\/th><td colspan="3"><\/td><td class="num">1,000 円/.test(c5) && /<b>0 円<\/b>/.test(c5) && /還付しきれない超過額 4,000 円は、翌月以降に徴収する税額から還付します。/.test(c5) && /この月に支払った確定済みの賞与はありません。/.test(c5), c5.slice(0, 1500));
+  { const one = [it('s-2', 120000, 120000, [L('income_tax', 1000), L('tax_adjust', -5000)])];
+    const cl = (() => { const h = P2.afterHtml(ctx(null, '2026-12-25', one)); return h.slice(h.indexOf('data-plo="tax"')); })();
+    const ce = (() => { const h = P2.afterHtml(ctx({ state: 'err', sums: null }, '2026-12-25', one)); return h.slice(h.indexOf('data-plo="tax"')); })();
+    t('賞与を読んでいる間は、限度の効く超過税額の欄を言い切らない（—）・読めない時は賞与を除いた限度（1,000 円）で出す', /年末調整による超過税額<\/th><td colspan="3"><\/td><td class="num">—/.test(cl) && !/還付しきれない/.test(cl) && /年末調整による超過税額<\/th><td colspan="3"><\/td><td class="num">1,000 円/.test(ce) && /還付しきれない超過額 4,000 円/.test(ce) && /賞与を除いた額<\/td><td class="num"><b>0 円/.test(ce), [cl.slice(0, 900), ce.slice(0, 900)]); }
+  const xs = '<img src=x onerror=1>';
+  const c6 = (() => { const h = P2.afterHtml(ctx({ state: xs, sums: null }, xs)); return h.slice(h.indexOf('data-plo="tax"')); })();
+  t('危険な値（壊れた支払日・知らない状態）でも生の HTML を出さない', !/<img/.test(c6));
+  const w3 = {}; vm.runInNewContext(read('payroll-list.js'), { window: w3, document: { addEventListener() {} }, setTimeout });
+  const c7 = (() => { const h = w3.PayrollList.afterHtml(ctx({ state: 'ok', sums: bsum })); return h.slice(h.indexOf('data-plo="tax"')); })();
+  t('祝日の暦の部品が無い時: 土日と年末年始だけでずらし（1月11日）、そう添える', /<span class="pl-due">1月11日まで<\/span>/.test(c7) && /祝日の暦を読めなかったので、期限は土日と年末年始だけでずらしています。/.test(c7));
+  const r7 = (() => { const h = w3.PayrollList.afterHtml(ctx({ state: 'ok', sums: bsum })); return h.slice(h.indexOf('data-plo="res"'), h.indexOf('data-plo="tax"')); })();
+  t('祝日の暦の部品が無い時: 住民税の振込の札の中にも同じ一言を出す・暦がある時はどちらにも出さない（反証レビュー 2026-11-29）', /祝日の暦を読めなかったので、期限は土日と年末年始だけでずらしています。/.test(r7) && !/祝日の暦を読めなかった/.test(P2.afterHtml(ctx({ state: 'ok', sums: bsum }))));
+  t('前月の残りの注意書きはいつも出す・還付しきれない時は翌月の納付書の欄に足す文（反証レビュー 2026-11-29・仮置き）', /前月に還付しきれなかった超過額がある時は、その額をこの月の『年末調整による超過税額』の欄に足し、本税から引いてください（この画面は数えていません）。/.test(card) && /前月に還付しきれなかった超過額がある時は/.test(c2) && /還付しきれない超過額 4,000 円は、翌月以降に徴収する税額から還付します。翌月の納付書では、この額を『年末調整による超過税額』の欄に足して書いてください（この画面は前月の残りを数えません）。/.test(c5) && !/還付しきれない超過額/.test(card));
+  t('未確定の月はカードを出さない', P2.afterHtml(Object.assign(ctx(null), { frozen: false })) === '');
+}
+
 console.log('\n— 1b. 前月比更新レポートの項目ごとの差（2026-11-29） —');
 {
   const prev = [{ sec: 'pay', code: 'base', name: '基本給', amount: 200000 }, { sec: 'pay', code: 'al_a', name: '見本手当', amount: 5000 }, { sec: 'pay', code: 'over', name: '時間外', amount: 12000 },
@@ -167,6 +246,21 @@ t('公開の許可（.gitignore）に3つ', ['!/payroll-list.js', '!/kintai-list
 t('payroll.html: office-list.css と payroll-list.js（payroll.js より前）を ?v= つきで読む', /office-list\.css\?v=\d{4}-\d{2}-\d{2}/.test(PH) && PH.indexOf('payroll-list.js?v=') > 0 && PH.indexOf('payroll-list.js?v=') < PH.indexOf('payroll.js?v='));
 t('kintai.html: office-list.css と kintai-list.js（kintai.js より前）を ?v= つきで読む', /office-list\.css\?v=\d{4}-\d{2}-\d{2}/.test(KH) && KH.indexOf('kintai-list.js?v=') > 0 && KH.indexOf('kintai-list.js?v=') < KH.indexOf('kintai.js?v='));
 t('office-list.css は全部 @media screen の中（印刷の紙を変えない）', read('office-list.css').replace(/\/\*[\s\S]*?\*\//g, '').split(/@media screen[^{]*\{/).slice(1).length >= 4 && !/^\s*[.#a-z][^@{]*\{/m.test(read('office-list.css').replace(/\/\*[\s\S]*?\*\//g, '').replace(/@media screen[^{]*\{(?:[^{}]|\{[^{}]*\})*\}/g, '')));
+
+{
+  const BT = PAY.slice(PAY.indexOf('function bonusTaxReq(openN)'), PAY.indexOf('function bonusTaxState()'));
+  t('payroll.js: 所得税徴収高計算書の賞与は開いた回の番号ごとに1回だけ読み、月分・支払日・隠す・鍵・覆い・開き直しで答えを捨てる（2026-11-29）',
+    BT.length > 0 && /if \(taxB && taxB\.ym === ym && taxB\.pd === pd && taxB\.at === openN && taxB\.gen === taxBGen\) return;/.test(BT) &&
+    /function stale\(\) \{ return taxB !== tok \|\| tok\.gen !== taxBGen \|\| my !== ym \|\| pd !== payDate\(\) \|\| masked \|\| view !== 'app' \|\| mg !== maskGen \|\| pg !== pinGen; \}/.test(BT) &&
+    /rpc\('payroll_bonus_bootstrap', \{ p_bonus_id: null \}\)/.test(BT) && /rpc\('payroll_bonus_bootstrap', \{ p_bonus_id: x\.bonus_id \}\)/.test(BT) &&
+    (BT.match(/if \(stale\(\)\)/g) || []).length >= 4 && /bonusNoDb\(e\)\) tok\.state = 'nodb'/.test(BT) && /note\('所得税徴収高計算書の賞与', e\)/.test(BT) &&
+    !/\bbb = |\bbSel = |\bbGen\b/.test(BT));
+  t('payroll.js: 賞与の回を確定・確定の取り消し・削除した時は合計を捨てて世代を上げる（読んでいる途中の答えも捨て、描き直しで読み直す・反証レビュー 2026-11-29）', /function taxBDrop\(\) \{ taxBGen\+\+; taxB = null; \}/.test(PAY) && /toast\('賞与を確定しました。'\)/.test(PAY) && /closeDlg\(\); taxBDrop\(\); toast\('賞与を確定しました。'\)/.test(PAY) && /closeDlg\(\); taxBDrop\(\); toast\('賞与の確定を取り消しました。'\)/.test(PAY) && /done\(\); taxBDrop\(\); toast\('賞与の回を消しました。'\)/.test(PAY));
+  t('payroll.js: 賞与の合計は隠す・鍵・覆い・月分を変えた時に前月の行と一緒に捨てる', (PAY.match(/prevL = null; taxB = null;/g) || []).length === 4);
+  t('payroll.js: 一覧の文脈に wantTax・taxBonus を渡す', /wantTax: bonusTaxReq, taxBonus: bonusTaxState/.test(PAY));
+  t('payroll-list.js: 開いた時の合図は閉じていた→開いた時だけ（描き直しで open のまま入れ直した時は読み直さない）', /if \(k === 'tax' && d\.open && !was\) \{ st\.taxN\+\+;/.test(PJ));
+  t('payroll.html: 祝日の暦（kintai-holiday.js）を勤怠管理と同じ版で payroll-list.js より前に読む', (() => { const v = /kintai-holiday\.js\?v=([\d.-]+)"/.exec(PH), k = /kintai-holiday\.js\?v=([\d.-]+)"/.exec(KH); return !!v && !!k && v[1] === k[1] && PH.indexOf('kintai-holiday.js?v=') < PH.indexOf('payroll-list.js?v='); })());
+}
 
 console.log('\n' + pass + ' 件合格 / ' + fail + ' 件不合格');
 process.exit(fail ? 1 : 0);
