@@ -486,6 +486,7 @@
     if (!main) return;
     if (id) n = document.getElementById(id);
     else if (act && /^[\w-]+$/.test(act)) n = main.querySelector('[data-act="' + act + '"]' + (k && /^[\w-]+$/.test(k) ? '[data-k="' + k + '"]' : ''));
+    else if (a && a.tagName === 'SUMMARY' && a.parentNode && a.parentNode.getAttribute && /^[\w:-]+$/.test(a.parentNode.getAttribute('data-plo') || '')) n = main.querySelector('details[data-plo="' + a.parentNode.getAttribute('data-plo') + '"] > summary');   /* 開け閉めの見出し（所得税徴収高計算書など）に焦点があった時も戻す（2026-11-29） */
     if (n && n !== document.activeElement && main.contains(n) && typeof n.focus === 'function') { try { n.focus(); } catch (_) {} }
   }
   function prevLinesState() {
@@ -513,7 +514,7 @@
       else { if (!(e && e.code === '42501')) note('所得税徴収高計算書の賞与', e); tok.state = 'err'; }
       repaint();
     }
-    if (!P || typeof P.bonusSums !== 'function' || !F || typeof F.bonusToYtd !== 'function') { tok.state = 'err'; repaint(); return; }
+    if (!P || typeof P.bonusSums !== 'function' || !F || typeof F.bonusToYtd !== 'function') { tok.state = 'err'; setTimeout(repaint, 0); return; }   /* 描いている途中（afterHtml の中）から呼ばれた時に描き直しを入れ子にしない */
     rpc('payroll_bonus_bootstrap', { p_bonus_id: null }).then(function (r) {
       if (stale()) { if (taxB === tok) taxB = null; return null; }
       if (r && r.ok === false && r.error === 'norun') r = {};
