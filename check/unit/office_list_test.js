@@ -42,6 +42,8 @@ console.log('\n— 1b. 前月比更新レポートの項目ごとの差（2026-1
   t('片方にしか無い行は 0 と比べる（無くなった手当は -・増えた手当は +）・名前は今月の行、無ければ前月の行', row('pay', 'al_a').prev === 5000 && row('pay', 'al_a').cur === 0 && row('pay', 'al_a').d === -5000 && row('pay', 'al_a').name === '見本手当' && row('pay', 'al_b').d === 3000 && row('pay', 'al_b').name === '新しい見本手当', d);
   t('同じ区分・同じ code の行は足してから比べる（食事代 500＋300）', row('deduct', 'meal').cur === 800 && row('deduct', 'meal').prev === 0);
   const da = PL.lineDiffs([{ sec: 'deduct', code: 'adj:0', name: '見本の控除A', amount: 500 }, { sec: 'pay', code: 'adj:1', name: '見本の支給', amount: 100 }], [{ sec: 'deduct', code: 'adj:0', name: '見本の控除B', amount: 300 }, { sec: 'pay', code: 'adj:0', name: '見本の支給', amount: 100 }]);
+  const dn = PL.lineDiffs([{ sec: 'pay', code: 'adj_nontax:0', name: '見本の非課税A', amount: 1000 }, { sec: 'pay', code: 'adj:0', name: '見本の同名', amount: 200 }], [{ sec: 'pay', code: 'adj_nontax:0', name: '見本の非課税B', amount: 400 }, { sec: 'pay', code: 'adj_nontax:1', name: '見本の同名', amount: 200 }]);
+  t('非課税の調整（adj_nontax:番号）も名前で組み、調整の種類（adj と adj_nontax）が違えば同じ名前でも別の行（反証レビュー 2026-11-29）', dn.n === 4 && dn.secs[0].rows.map((r) => r.name + r.d).join() === '見本の非課税B400,見本の同名200,見本の非課税A-1000,見本の同名-200', dn);
   t('調整の行（adj:番号）は名前で組む: 名前の違う adj:0 は別の行・番号が違っても同じ名前なら同じ行', da.n === 2 && da.secs[0].sec === 'deduct' && da.secs[0].rows.map((r) => r.name + r.d).join() === '見本の控除B300,見本の控除A-500', da);
   t('勤怠は数量（qty）で比べる・支給と控除は金額で比べる', row('att', 'overMin').prev === 600 && row('att', 'overMin').cur === 750 && row('att', 'overMin').d === 150 && row('pay', 'over').d === 3000 && row('deduct', 'income_tax').d === 200);
   t('区分の並びは支給・控除・勤怠・数は変わった行の合計', d.secs.map((x) => x.sec).join() === 'pay,deduct,att' && d.secs.map((x) => x.label).join() === '支給,控除,勤怠' && d.n === 6, d.secs.map((x) => x.sec));
@@ -99,6 +101,10 @@ console.log('\n— 1c. 前月の確定した回が無い時は年の累計（fre
     { staff_id: 's4', pay_date: '2026-11-27', kind: 'salary', source: 'freee', data: { gross: 100000, taxable: 'x' } }];
   const pk = PL.pickPrevYtd(yrows, '2026-11', null), pk2 = PL.pickPrevYtd(yrows, '2026-11', '2026-11-10');
   t('累計の相手: 前月の支給日が分からなければ前月の中で最も新しい支給日・給与（salary）の行だけ・前月の外と data の無い行は使わない', pk.date === '2026-11-27' && pk.by.s1.gross === 250000 && !pk.by.s2 && !pk.by.s3 && pk.by.s4.gross === 100000 && pk.by.s4.taxable === 0 && pk2.date === '2026-11-10' && pk2.by.s1.gross === 1 && PL.pickPrevYtd([], '2026-11', null).date === null, pk);
+  const pk3 = PL.pickPrevYtd(yrows, '2026-11', '2026-11-26');
+  t('前月の回の支給日に累計の行が1行も無い時は、前月の中で最も新しい支給日へ落とす（反証レビュー 2026-11-29）', pk3.date === '2026-11-27' && pk3.by.s1.gross === 250000, pk3);
+  const pk4 = PL.pickPrevYtd([{ staff_id: 'm1', pay_date: '2026-11-28', kind: 'salary', source: 'manual', data: { gross: 7 } }, { staff_id: 'a1', pay_date: '2026-11-29', kind: 'salary', source: 'app', data: { gross: 8 } }, { staff_id: 'f1', pay_date: '2026-11-27', kind: 'salary', source: 'freee', data: { gross: 9 } }], '2026-11', null);
+  t('source が freee の行だけを拾う（手で足した manual・自社の app は拾わず、支給日の選びにも使わない・仮置き）', pk4.date === '2026-11-27' && Object.keys(pk4.by).join() === 'f1' && PL.pickPrevYtd([{ staff_id: 'm1', pay_date: '2026-11-28', kind: 'salary', source: 'manual', data: { gross: 7 } }], '2026-11', null).date === null, pk4);
   const curItem = { gross: 262000, taxable: 252000, si_total: 35800, deduct: 54000, net: 208000, lines: [
     { sec: 'pay', code: 'base', amount: 252000 }, { sec: 'pay', code: 'commute', amount: 10000 },
     { sec: 'deduct', code: 'health', amount: 12000 }, { sec: 'deduct', code: 'pension', amount: 22000 }, { sec: 'deduct', code: 'support', amount: 300 }, { sec: 'deduct', code: 'emp', amount: 1500 },
@@ -122,6 +128,9 @@ console.log('\n— 1c. 前月の確定した回が無い時は年の累計（fre
   const hy = P3.listHtml(cx(true));
   t('累計と比べた時: 見出しに比べる相手「freee の前月の明細（取り込んだ累計）」（支給日は後ろに別に）・変わった項目の数・精算は別に一言', hy.indexOf('比べる相手: freee の前月の明細（取り込んだ累計）<span class="pl-rpdt">2026年11月27日支給の分</span>') > 0 && hy.indexOf('変わった項目 3') > 0 && hy.indexOf('<td>源泉所得税</td><td class="num">5,000</td><td class="num">5,300</td><td class="num">+300</td>') > 0 && hy.indexOf('所得税の精算（年末調整） -2,000 円') > 0, hy.slice(hy.indexOf('class="pl-rep"'), hy.indexOf('class="pl-rep"') + 700));
   t('累計の行も前月の回も無い人は「前月の明細がありません」・3項目の差は出さない', hy.indexOf('前月の明細がありません: 見本 九郎') > 0 && hy.indexOf('差引 ') < 0);
+  const cxSame = Object.assign(cx(true), { list: [it2] });
+  const hs9 = P3.listHtml(cxSame);
+  t('変わった人がいなくても前月の明細が無い人がいる時は「前月と同じ金額です。」を出さない（元と同じ条件・反証レビュー 2026-11-29）', hs9.indexOf('前月と同じ金額です。') < 0 && hs9.indexOf('前月の明細がありません: 見本 九郎') > 0 && hs9.indexOf('変わった人 ') < 0, hs9.slice(hs9.indexOf('class="pl-rep"'), hs9.indexOf('class="pl-rep"') + 500));
   t('寄せる部品が無ければ比べない（前月の明細がありません に入れる）', P3.listHtml(cx(false)).indexOf('前月の明細がありません: 見本 一郎、見本 九郎') > 0);
 }
 
@@ -144,10 +153,13 @@ t('payroll.js: 前月の行はレポートを開いた時に前月で1回だけ�
   /prevL !== tok \|\| my !== ym \|\| masked \|\| view !== 'app' \|\| mg !== maskGen \|\| pg !== pinGen/.test(PAY) &&
   /年末調整の申告・累計・取り込み・紙も捨てる（2026-11-23） \*\/\n    prevL = null;[^\n]*\n    paint\(\);/.test(PAY) && /view = 'lock';[^]*?年末調整の物も捨てる（2026-11-23） \*\/\n    prevL = null;/.test(PAY) && /view = 'gate';[^]*?年末調整も捨てる（2026-11-23） \*\/\n    prevL = null;/.test(PAY) && /ym = nv;[^\n]*prevL = null;/.test(PAY) &&
   /note\('前月の明細', e\)/.test(PAY) && (PAY.match(/rpc\('payroll_bootstrap', \{ p_ym: ym \}\)/g) || []).length === 2);
-t('payroll.js: 前月の回が確定していない時だけ年の累計を読み、同じ確かめ（月分・隠す・鍵・覆い）で答えを捨てる・読めない時は今の一言（2026-11-29 追加）',
-  /return rpc\('payroll_ytd_get', \{ p_year: \+\(pd \|\| py\)\.slice\(0, 4\) \}\)\.then\(function \(g\) \{\n        if \(stale\(\)\) \{ if \(prevL === tok\) prevL = null; return; \}/.test(PAY) &&
+t('payroll.js: 前月の回が確定していない時だけ年の累計を前月の年で読み、同じ確かめ（月分・隠す・鍵・覆い）で答えを捨てる・読めない時は今の一言（2026-11-29 追加）',
+  /return rpc\('payroll_ytd_get', \{ p_year: \+py\.slice\(0, 4\) \}\)\.then\(function \(g\) \{\n        if \(stale\(\)\) \{ if \(prevL === tok\) prevL = null; return; \}/.test(PAY) &&
   /function stale\(\) \{ return prevL !== tok \|\| my !== ym \|\| masked \|\| view !== 'app' \|\| mg !== maskGen \|\| pg !== pinGen; \}/.test(PAY) &&
   /if \(s === 'confirmed' \|\| s === 'exported'\) \{[^]*?tok\.mode = 'app'; tok\.state = 'ok';\n        repaint\(\); return null;/.test(PAY) && /note\('前月の累計', e\)/.test(PAY));
+t('payroll.js: 前月の答えの描き直しは、入力欄に焦点がある間とポインタを押している間は待ち、click と開け閉めの処理の後に描き直して焦点を戻す（反証レビュー 2026-11-29）',
+  /function prevBusy\(\) \{\n    var a = document\.activeElement, main = \$\('p-main'\);\n    return prevPtr \|\| /.test(PAY) && /if \(prevBusy\(\)\) \{ prevWait = f; return; \}/.test(PAY) &&
+  /document\.addEventListener\('click', function \(\) \{ prevPtr = false; prevKick\(\); \}\);/.test(PAY) && /setTimeout\(function \(\) \{ if \(!prevWait \|\| prevBusy\(\)\) return; var f = prevWait; prevWait = null; f\(\); \}, 60\);/.test(PAY) && !/addEventListener\('blur'/.test(PAY.slice(PAY.indexOf('function prevLinesReq'), PAY.indexOf('function prevLinesState'))));
 t('payroll.js: 部品が無い時は今の一覧（PLI() で確かめてから使う）', /function PLI\(\) \{ var u = window\.PayrollList; return u && typeof u\.listHtml === 'function' \? u : null; \}/.test(PAY) && /if \(pli\) return h \+ pli\.listHtml/.test(PAY));
 t('kintai.js: 部品が無い時はタブを足さず、開こうとしたらホーム', /window\.KintaiList \|\| null/.test(KIN) && /else if \(tab === 'list' \|\| tab === 'shift'\) \{ tab = 'home'; paintTabs\(\); \}/.test(KIN));
 const GI = read('.gitignore'), PH = read('payroll.html'), KH = read('kintai.html');

@@ -28,7 +28,7 @@
   function diffText(d) { if (d == null || !isFinite(d)) return ''; d = Math.round(d); return d === 0 ? '±0' : (d > 0 ? '+' : '-') + Math.abs(d).toLocaleString('ja-JP'); }
   /* 明細の行の項目ごとの差（前月比更新レポート・2026-11-29）: 同じ区分（sec）・同じ code の行どうしで比べ、片方にしか無い行は 0 と比べる。
      支給・控除は金額（amount）、勤怠は数量（qty）。同じ code の行が2つ以上ある時は足してから比べる。名前は今月の行、無ければ前月の行。
-     調整の行（code が adj: と並びの番号）は月ごとに番号が振り直されるので、名前で組む（違う調整どうしを1行で比べない）。
+     調整の行（code が adj: か adj_nontax: と並びの番号）は月ごとに番号が振り直されるので、調整の種類（adj・adj_nontax）と名前で組む（違う調整どうしを1行で比べない）。
      返すのは変わった行だけ: { secs: [{ sec, label, rows: [{ sec, code, name, prev, cur, d }] }], n: 変わった行の数 } */
   var DIFF_SECS = [['pay', '支給'], ['deduct', '控除'], ['att', '勤怠']];
   function lineDiffs(prevLines, curLines) {
@@ -37,7 +37,7 @@
       var m = {}, ord = [];
       function add(l, side) {
         if (!l || typeof l !== 'object' || l.sec !== s[0]) return;
-        var nm = String(l.name == null ? '' : l.name), cd = l.code == null ? '' : String(l.code), key = cd !== '' && !/^adj:/.test(cd) ? 'c:' + cd : 'n:' + (cd ? 'adj:' : '') + nm;
+        var nm = String(l.name == null ? '' : l.name), cd = l.code == null ? '' : String(l.code), am = /^(adj(?:_nontax)?):/.exec(cd), key = cd !== '' && !am ? 'c:' + cd : 'n:' + (am ? am[1] + ':' : '') + nm;
         var o = m[key];
         if (!o) { o = m[key] = { sec: s[0], code: String(l.code == null ? '' : l.code), name: '', pname: '', prev: 0, cur: 0 }; ord.push(key); }
         var v = num(s[0] === 'att' ? l.qty : l.amount);
@@ -55,14 +55,16 @@
     });
     return out;
   }
-  /* 前月の確定した回が無い時の相手（2026-11-29 追加）: 年の累計（payroll_ytd_get の rows）の kind 'salary' の行のうち、前月（py）の支給日の行。
-     支給日は pd（前月の回の支給日）、分からなければ前月の中で最も新しい支給日。返すのは { date, by: { staff_id: data } }（data は累計の鍵の数だけ・無い鍵は 0） */
+  /* 前月の確定した回が無い時の相手（2026-11-29 追加）: 年の累計（payroll_ytd_get の rows）の kind 'salary'・source 'freee' の行のうち、前月（py）の支給日の行。
+     支給日は pd（前月の回の支給日）。分からない時と、その日の行が1行も無い時は、前月の中で最も新しい支給日。
+     source が freee でない行（年末調整の画面で手で足した manual・自社の app）は拾わない（見出しが「freee の前月の明細」のため・仮置き）。
+     返すのは { date, by: { staff_id: data } }（data は累計の鍵の数だけ・無い鍵は 0） */
   var YTD_ITEMS = [['pay', '支給', [['gross', '総支給'], ['nontax', '非課税'], ['taxable', '課税']]],
     ['deduct', '控除', [['si_health', '健康保険'], ['si_care', '介護保険'], ['si_pension', '厚生年金'], ['si_support', '子育て支援金'], ['si_emp', '雇用保険'], ['si_other', 'その他の社保'], ['income_tax', '源泉所得税'], ['resident_tax', '住民税']]]];
   function pickPrevYtd(rows, py, pd) {
     var out = { date: null, by: {} };
-    var ok = arr(rows).filter(function (r) { return r && typeof r === 'object' && r.kind === 'salary' && typeof r.staff_id === 'string' && isDate(r.pay_date) && r.pay_date.slice(0, 7) === py && r.data && typeof r.data === 'object' && !Array.isArray(r.data); });
-    var date = isDate(pd) && pd.slice(0, 7) === py ? pd : ok.reduce(function (m, r) { return !m || r.pay_date > m ? r.pay_date : m; }, null);
+    var ok = arr(rows).filter(function (r) { return r && typeof r === 'object' && r.kind === 'salary' && r.source === 'freee' && typeof r.staff_id === 'string' && isDate(r.pay_date) && r.pay_date.slice(0, 7) === py && r.data && typeof r.data === 'object' && !Array.isArray(r.data); });
+    var date = isDate(pd) && pd.slice(0, 7) === py && ok.some(function (r) { return r.pay_date === pd; }) ? pd : ok.reduce(function (m, r) { return !m || r.pay_date > m ? r.pay_date : m; }, null);
     if (!date) return out;
     out.date = date;
     ok.forEach(function (r) {
@@ -229,8 +231,8 @@
       if (df.n || df.settle || (!ytd && r.dNet != null && (r.dNet || r.dGross || r.dDed))) ch.push({ r: r, df: df });
     });
     var h = '';
-    if (!ch.length) h += '<p class="help">前月と同じ金額です。</p>';
-    else {
+    if (!ch.length && !nw.length) h += '<p class="help">前月と同じ金額です。</p>';
+    else if (ch.length) {
       h += '<p class="help">変わった人 ' + esc(ch.length) + ' 人。名前を押すと、変わった項目の前月・今月・差が開きます。</p><div class="pl-rpl">';
       ch.forEach(function (x) {
         var r = x.r, k = 'rp:' + r.sid, df = x.df;

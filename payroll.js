@@ -417,15 +417,8 @@
     var py = prevYmOf(ym); if (!py) return;
     var my = ym, mg = maskGen, pg = pinGen, tok = prevL = { ym: my, state: 'loading', at: openN, lines: {} };
     function stale() { return prevL !== tok || my !== ym || masked || view !== 'app' || mg !== maskGen || pg !== pinGen; }
-    /* 答えが届いた時の描き直し: 画面の中の入力欄で打っている間（変換の途中も）は描き直さず、その欄から離れた時に1回だけ描き直す（打った文字と焦点を消さない） */
     function repaint() {
-      if (!(view === 'app' && tab === 'run' && !masked)) return;
-      var a = document.activeElement, main = $('p-main');
-      if (a && main && main.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) {
-        a.addEventListener('blur', function () { setTimeout(function () { if (prevL === tok && view === 'app' && tab === 'run' && !masked) paint(); }, 0); }, { once: true });
-        return;
-      }
-      paint();
+      prevPaint(function () { if (prevL === tok && view === 'app' && tab === 'run' && !masked) prevPaintNow(); });
     }
     rpc('payroll_bootstrap', { p_ym: py }).then(function (r) {
       if (stale()) { if (prevL === tok) prevL = null; return null; }
@@ -443,7 +436,7 @@
       var st0 = b.run ? 'unconfirmed' : 'none', pd = isDate(obj(obj(r).run).pay_date) ? obj(r).run.pay_date : null, P = window.PayrollList;
       b = null; r = null;
       if (!P || typeof P.pickPrevYtd !== 'function' || !FS() || typeof FS().itemToYtd !== 'function') { tok.state = st0; repaint(); return null; }
-      return rpc('payroll_ytd_get', { p_year: +(pd || py).slice(0, 4) }).then(function (g) {
+      return rpc('payroll_ytd_get', { p_year: +py.slice(0, 4) }).then(function (g) {
         if (stale()) { if (prevL === tok) prevL = null; return; }
         var pk = g && g.ok !== false ? P.pickPrevYtd(arr(g.rows), py, pd) : { by: {} };
         if (Object.keys(pk.by).length) { tok.ytd = pk.by; tok.date = pk.date; tok.mode = 'ytd'; tok.state = 'ok'; } else tok.state = st0;
@@ -459,6 +452,41 @@
       tok.state = 'err'; tok.lines = {}; tok.ytd = null;
       repaint();
     });
+  }
+  /* 前月の答えが届いた時の描き直し（反証レビュー 2026-11-29）: 画面の中の入力欄に焦点がある間（打っている・変換の途中）と、
+     ポインタを押している間は描き直さず待つ。入力欄から直接ほかのボタンを押した時は、押したボタンの click とその後の開け閉め（toggle）の処理が済んでから描き直す
+     （先に描き直すと押したボタンが差し替わり、押した操作が空振りするため）。描き直した後は、焦点のあった部品（id か data-act）へ焦点を戻す */
+  var prevPtr = false, prevWait = null, prevHooked = false;
+  function prevBusy() {
+    var a = document.activeElement, main = $('p-main');
+    return prevPtr || !!(a && main && main.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+  }
+  function prevKick() {
+    if (!prevWait) return;
+    /* 少し待つ: click の後に来る出来事（details の開け閉めの toggle など）の処理が済んでから描き直す */
+    setTimeout(function () { if (!prevWait || prevBusy()) return; var f = prevWait; prevWait = null; f(); }, 60);
+  }
+  function prevPaint(f) {
+    if (!prevHooked) {
+      prevHooked = true;
+      document.addEventListener('pointerdown', function () { prevPtr = true; }, true);
+      document.addEventListener('pointercancel', function () { prevPtr = false; prevKick(); }, true);
+      /* 押して離した後は click の処理を待つ（click が来ない時＝ボタンの外で離した時も少し後に描き直す） */
+      document.addEventListener('pointerup', function () { setTimeout(function () { prevPtr = false; prevKick(); }, 250); }, true);
+      document.addEventListener('click', function () { prevPtr = false; prevKick(); });
+      document.addEventListener('focusout', prevKick, true);
+    }
+    if (prevBusy()) { prevWait = f; return; }
+    prevWait = null; f();
+  }
+  function prevPaintNow() {
+    var a = document.activeElement, id = a && a.id, act = a && a.getAttribute ? a.getAttribute('data-act') : null, k = a && a.getAttribute ? a.getAttribute('data-k') : null;
+    paint();
+    var main = $('p-main'), n = null;
+    if (!main) return;
+    if (id) n = document.getElementById(id);
+    else if (act && /^[\w-]+$/.test(act)) n = main.querySelector('[data-act="' + act + '"]' + (k && /^[\w-]+$/.test(k) ? '[data-k="' + k + '"]' : ''));
+    if (n && n !== document.activeElement && main.contains(n) && typeof n.focus === 'function') { try { n.focus(); } catch (_) {} }
   }
   function prevLinesState() {
     var p = prevL && prevL.ym === ym ? prevL : null;
