@@ -120,7 +120,7 @@
     return o;
   }
   /* ── 所得税徴収高計算書（納付書）に写す値（2026-11-29 本人指示・文は仮置き） ──
-     期限の休日のずらし（国税通則法10条2項・地方税法20条の5）: 土・日・祝日（振替休日・国民の休日を含む）・12/29〜12/31・1/1〜1/3 に当たれば、当たらなくなるまで次の日へ。
+     期限の休日のずらし（国税通則法10条2項・地方税法20条の5第2項）: 土・日・祝日（振替休日・国民の休日を含む）・12/29〜12/31・1/1〜1/3 に当たれば、当たらなくなるまで次の日へ。
      nat(date) は祝日なら真を返す関数（kintai-holiday.js の nationalHolidays から作る）。無い時は土日と年末年始だけでずらす */
   function addDay(d) { var t = new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8) + 1)); return t.getUTCFullYear() + '-' + (t.getUTCMonth() < 9 ? '0' : '') + (t.getUTCMonth() + 1) + '-' + (t.getUTCDate() < 10 ? '0' : '') + t.getUTCDate(); }
   function closedDay(d, nat) {
@@ -260,7 +260,9 @@
     var ovWait = bst === 'loading' && hz.carry > 0;
     h += '<tr><th scope="row">年末調整による超過税額</th><td colspan="3"></td><td class="num">' + (ovWait ? '—' : y(hz.over)) + '</td></tr>';
     h += '<tr class="pl-txt"><th scope="row">本税（納める額）</th><td colspan="3">' + (bs ? '' : esc(bst === 'loading' ? '賞与を読んだ後に出します' : '賞与を除いた額')) + '</td><td class="num"><b>' + (bs || bst !== 'loading' ? y(hz.total) : '—') + '</b></td></tr></tbody></table></div>';
-    if (hz.carry && bst !== 'loading') h += '<p class="help">還付しきれない超過額 ' + y(hz.carry) + 'は、翌月以降に徴収する税額から還付します。</p>';
+    /* 前月の残りは読みに行かず、文で手当てする（反証レビュー 2026-11-29・仮置き） */
+    if (hz.carry && bst !== 'loading') h += '<p class="help">還付しきれない超過額 ' + y(hz.carry) + 'は、翌月以降に徴収する税額から還付します。翌月の納付書では、この額を『年末調整による超過税額』の欄に足して書いてください（この画面は前月の残りを数えません）。</p>';
+    h += '<p class="help">前月に還付しきれなかった超過額がある時は、その額をこの月の『年末調整による超過税額』の欄に足し、本税から引いてください（この画面は数えていません）。</p>';
     if (!bs && bst !== 'loading') h += '<p class="help">賞与を読めなかったので、本税は賞与の分を除いた額です。</p>';
     if (sal.unknown) h += '<p class="help">課税の支給が記録されていない明細が ' + esc(sal.unknown) + ' 件あるので、俸給の人員と支給額は出していません。</p>';
     h += '<p class="help">支給額は、非課税の支給（通勤手当の非課税の分・非課税の調整）を除いた課税の支給の合計です。人員は課税の支給があった人の数です。年末調整の2つの欄は「所得税の精算」の行の正と負で分けています（年末調整でない精算も入ります）。</p>';
@@ -285,7 +287,8 @@
       cities.map(function (b) { return '<tr><td>' + (b.name ? esc(b.name) : '<span class="tag warn">納め先が未設定</span>') + '</td><td>' + esc(b.code || '—') + '</td><td class="num">' + esc(b.n) + ' 人</td><td class="num">' + esc(yen(b.amount)) + ' 円</td></tr>'; }).join('') +
       '<tr><th>合計</th><td></td><td class="num">' + esc(ts.residentN) + ' 人</td><td class="num"><b>' + esc(yen(ts.resident)) + ' 円</b></td></tr></tbody></table>' +
       (ts.byCity[''] ? '<p class="help">納め先が未設定の人は、「職員の給与設定」の「税」の欄で住民税の納め先（市町村の名前）を入れてください。</p>' : '') +
-      '<p class="help">市町村へ納める時の振込の依頼のファイル（地方税の共通納税）は、この画面にはまだありません。</p></div></details>';
+      '<p class="help">市町村へ納める時の振込の依頼のファイル（地方税の共通納税）は、この画面にはまだありません。</p>' +
+      (nat ? '' : '<p class="help">祝日の暦を読めなかったので、期限は土日と年末年始だけでずらしています。</p>') + '</div></details>';
     h += taxCard(c, due, nat);
     return h + '</div></div>';
   }

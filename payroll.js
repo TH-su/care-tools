@@ -499,14 +499,18 @@
      この給与の支払日と同じ暦月に支払った確定（確定・書き出し済み）の回だけを1回ずつ読んで、合計（人員・課税の支給・税額・最後の支払日）だけをメモリに持つ（明細は捨てる）。
      賞与のタブの状態（bb・bSel・bGen）には触らない。金額を隠す・鍵の画面・覆い・月分を変えた時に捨て、待つ間に月分・支払日を変えた・隠した・鍵や覆いに変わった・
      開き直した時は答えを捨てる（前月比更新レポートの prevLinesReq と同じ確かめ）。賞与の関数の無い DB は 'nodb'、読めない時は 'err'（su-errors の記録に残す） */
-  var taxB = null;   /* { ym, pd: 給与の支払日, at: 開いた回の番号, state: 'loading'|'ok'|'err'|'nodb', sums } */
+  var taxB = null;   /* { ym, pd: 給与の支払日, at: 開いた回の番号, gen: 賞与の変わった世代, state: 'loading'|'ok'|'err'|'nodb', sums } */
+  /* 賞与の回を確定・確定の取り消し・削除した時は合計を捨て、世代を上げる（反証レビュー 2026-11-29）。読んでいる途中の答えも捨て、
+     給与のタブへ戻って開いたままのカードを描き直した時（afterHtml の wantTax）に読み直す */
+  var taxBGen = 0;
+  function taxBDrop() { taxBGen++; taxB = null; }
   function bonusTaxReq(openN) {
     if (!bs || view !== 'app' || masked || !ym) return;
     var pd = payDate(); if (!isDate(pd)) return;
-    if (taxB && taxB.ym === ym && taxB.pd === pd && taxB.at === openN) return;
+    if (taxB && taxB.ym === ym && taxB.pd === pd && taxB.at === openN && taxB.gen === taxBGen) return;
     var P = window.PayrollList, F = FS();
-    var my = ym, mg = maskGen, pg = pinGen, tok = taxB = { ym: my, pd: pd, at: openN, state: 'loading', sums: null };
-    function stale() { return taxB !== tok || my !== ym || pd !== payDate() || masked || view !== 'app' || mg !== maskGen || pg !== pinGen; }
+    var my = ym, mg = maskGen, pg = pinGen, tok = taxB = { ym: my, pd: pd, at: openN, gen: taxBGen, state: 'loading', sums: null };
+    function stale() { return taxB !== tok || tok.gen !== taxBGen || my !== ym || pd !== payDate() || masked || view !== 'app' || mg !== maskGen || pg !== pinGen; }
     function repaint() { prevPaint(function () { if (taxB === tok && view === 'app' && tab === 'run' && !masked) prevPaintNow(); }); }
     function fail(e) {
       if (stale()) { if (taxB === tok) taxB = null; return; }
@@ -1560,7 +1564,7 @@
       if (!ok) return;
       var done = hold(btn, '消しています…');
       rpc('payroll_bonus_delete', { p_bonus_id: bb.run.bonus_id, p_rev: bb.run.rev }).then(okOr).then(function () {
-        done(); toast('賞与の回を消しました。'); bSel = null; bonusClear(); return bonusLoad(false);
+        done(); taxBDrop(); toast('賞与の回を消しました。'); bSel = null; bonusClear(); return bonusLoad(false);
       })['catch'](function (e) { done(); return bonusFail(e, '賞与の回の削除'); });
     });
   }
@@ -1607,7 +1611,7 @@
         return bonusLoad(false);
       }
       return rpc('payroll_bonus_confirm', { p_bonus_id: fresh.run.bonus_id, p_rev: fresh.run.rev }).then(okOr).then(function () {
-        done(); closeDlg(); toast('賞与を確定しました。');
+        done(); closeDlg(); taxBDrop(); toast('賞与を確定しました。');
         /* 確定した明細を年末調整の累計（source='app'・kind='bonus'）へ入れる。確定は済んでいるので、ここが断られても確定は戻さない（画面に出してやり直せる） */
         var pbid = fresh.run.bonus_id, shown = null; bYtdPending = pbid;
         /* 送っている途中に読み直された時は送った結果が捨てられるので、終わった後に帯が出ていなければ確かめ直す（送らない） */
@@ -1632,7 +1636,7 @@
     if (busy || !dlgCtx || dlgCtx.mode !== 'bonus-unconfirm' || !bb || !bb.run) return;
     var r = v('bu-reason'); if (!r) { say(BNG.reason); return; }
     var done = hold(btn, '取り消しています…');
-    rpc('payroll_bonus_unconfirm', { p_bonus_id: bb.run.bonus_id, p_reason: r }).then(okOr).then(function () { done(); closeDlg(); toast('賞与の確定を取り消しました。'); return bonusLoad(false); })['catch'](function (e) { done(); closeDlg(); return bonusFail(e, '賞与の確定の取り消し'); });
+    rpc('payroll_bonus_unconfirm', { p_bonus_id: bb.run.bonus_id, p_reason: r }).then(okOr).then(function () { done(); closeDlg(); taxBDrop(); toast('賞与の確定を取り消しました。'); return bonusLoad(false); })['catch'](function (e) { done(); closeDlg(); return bonusFail(e, '賞与の確定の取り消し'); });
   }
 
   /* 賞与の明細（画面の見本と紙）。今の月の明細と同じ型（.slip）に「賞与明細」の見出し。紙は A4 縦・1人1ページ（SUPrint の 'bonus-slips'・root #p-print） */

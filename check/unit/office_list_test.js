@@ -100,6 +100,9 @@ console.log('\n— 1d. 所得税徴収高計算書（納付書の欄・休日を
   const w3 = {}; vm.runInNewContext(read('payroll-list.js'), { window: w3, document: { addEventListener() {} }, setTimeout });
   const c7 = (() => { const h = w3.PayrollList.afterHtml(ctx({ state: 'ok', sums: bsum })); return h.slice(h.indexOf('data-plo="tax"')); })();
   t('祝日の暦の部品が無い時: 土日と年末年始だけでずらし（1月11日）、そう添える', /<span class="pl-due">1月11日まで<\/span>/.test(c7) && /祝日の暦を読めなかったので、期限は土日と年末年始だけでずらしています。/.test(c7));
+  const r7 = (() => { const h = w3.PayrollList.afterHtml(ctx({ state: 'ok', sums: bsum })); return h.slice(h.indexOf('data-plo="res"'), h.indexOf('data-plo="tax"')); })();
+  t('祝日の暦の部品が無い時: 住民税の振込の札の中にも同じ一言を出す・暦がある時はどちらにも出さない（反証レビュー 2026-11-29）', /祝日の暦を読めなかったので、期限は土日と年末年始だけでずらしています。/.test(r7) && !/祝日の暦を読めなかった/.test(P2.afterHtml(ctx({ state: 'ok', sums: bsum }))));
+  t('前月の残りの注意書きはいつも出す・還付しきれない時は翌月の納付書の欄に足す文（反証レビュー 2026-11-29・仮置き）', /前月に還付しきれなかった超過額がある時は、その額をこの月の『年末調整による超過税額』の欄に足し、本税から引いてください（この画面は数えていません）。/.test(card) && /前月に還付しきれなかった超過額がある時は/.test(c2) && /還付しきれない超過額 4,000 円は、翌月以降に徴収する税額から還付します。翌月の納付書では、この額を『年末調整による超過税額』の欄に足して書いてください（この画面は前月の残りを数えません）。/.test(c5) && !/還付しきれない超過額/.test(card));
   t('未確定の月はカードを出さない', P2.afterHtml(Object.assign(ctx(null), { frozen: false })) === '');
 }
 
@@ -247,11 +250,12 @@ t('office-list.css は全部 @media screen の中（印刷の紙を変えない�
 {
   const BT = PAY.slice(PAY.indexOf('function bonusTaxReq(openN)'), PAY.indexOf('function bonusTaxState()'));
   t('payroll.js: 所得税徴収高計算書の賞与は開いた回の番号ごとに1回だけ読み、月分・支払日・隠す・鍵・覆い・開き直しで答えを捨てる（2026-11-29）',
-    BT.length > 0 && /if \(taxB && taxB\.ym === ym && taxB\.pd === pd && taxB\.at === openN\) return;/.test(BT) &&
-    /function stale\(\) \{ return taxB !== tok \|\| my !== ym \|\| pd !== payDate\(\) \|\| masked \|\| view !== 'app' \|\| mg !== maskGen \|\| pg !== pinGen; \}/.test(BT) &&
+    BT.length > 0 && /if \(taxB && taxB\.ym === ym && taxB\.pd === pd && taxB\.at === openN && taxB\.gen === taxBGen\) return;/.test(BT) &&
+    /function stale\(\) \{ return taxB !== tok \|\| tok\.gen !== taxBGen \|\| my !== ym \|\| pd !== payDate\(\) \|\| masked \|\| view !== 'app' \|\| mg !== maskGen \|\| pg !== pinGen; \}/.test(BT) &&
     /rpc\('payroll_bonus_bootstrap', \{ p_bonus_id: null \}\)/.test(BT) && /rpc\('payroll_bonus_bootstrap', \{ p_bonus_id: x\.bonus_id \}\)/.test(BT) &&
     (BT.match(/if \(stale\(\)\)/g) || []).length >= 4 && /bonusNoDb\(e\)\) tok\.state = 'nodb'/.test(BT) && /note\('所得税徴収高計算書の賞与', e\)/.test(BT) &&
     !/\bbb = |\bbSel = |\bbGen\b/.test(BT));
+  t('payroll.js: 賞与の回を確定・確定の取り消し・削除した時は合計を捨てて世代を上げる（読んでいる途中の答えも捨て、描き直しで読み直す・反証レビュー 2026-11-29）', /function taxBDrop\(\) \{ taxBGen\+\+; taxB = null; \}/.test(PAY) && /toast\('賞与を確定しました。'\)/.test(PAY) && /closeDlg\(\); taxBDrop\(\); toast\('賞与を確定しました。'\)/.test(PAY) && /closeDlg\(\); taxBDrop\(\); toast\('賞与の確定を取り消しました。'\)/.test(PAY) && /done\(\); taxBDrop\(\); toast\('賞与の回を消しました。'\)/.test(PAY));
   t('payroll.js: 賞与の合計は隠す・鍵・覆い・月分を変えた時に前月の行と一緒に捨てる', (PAY.match(/prevL = null; taxB = null;/g) || []).length === 4);
   t('payroll.js: 一覧の文脈に wantTax・taxBonus を渡す', /wantTax: bonusTaxReq, taxBonus: bonusTaxState/.test(PAY));
   t('payroll-list.js: 開いた時の合図は閉じていた→開いた時だけ（描き直しで open のまま入れ直した時は読み直さない）', /if \(k === 'tax' && d\.open && !was\) \{ st\.taxN\+\+;/.test(PJ));
