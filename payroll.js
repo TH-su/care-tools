@@ -406,6 +406,94 @@
   }
   function profOf(sid) { var ps = bs ? bs.profiles : []; for (var i = 0; i < ps.length; i++) if (ps[i].staff_id === sid) return ps[i]; return null; }
   function prevOf(sid) { var ps = bs ? bs.prev_items : []; for (var i = 0; i < ps.length; i++) if (ps[i].staff_id === sid) return { gross: num(ps[i].gross), net: num(ps[i].net) }; return null; }
+  /* 前月比更新レポートの項目ごとの差（2026-11-29）: 前月の確定した明細の行（sec・code・name・amount・qty だけ）。
+     レポートを開いた時に payroll_bootstrap を前月で1回だけ呼ぶ（読むだけの関数・今の月の bs は書き換えない）。メモリだけに持ち、
+     金額を隠す・鍵の画面・覆いで捨てる。待つ間に月分を変えた・隠した・鍵や覆いに変わった時は答えを捨てる（2125行の書き出しと同じ確かめ） */
+  var prevL = null;   /* { ym, state: 'loading'|'ok'|'unconfirmed'|'none'|'err', mode: 'app'（前月の確定した回）|'ytd'（年の累計）, at: 開いた回の番号, lines: { staff_id: [...] }, ytd: { staff_id: data }, date: 累計の支給日 } */
+  function prevYmOf(y) { var a = /^(\d{4})-(\d{2})$/.exec(String(y || '')); if (!a) return null; var yy = +a[1], mm = +a[2] - 1; if (mm < 1) { mm = 12; yy--; } return yy + '-' + (mm < 10 ? '0' : '') + mm; }
+  function prevLinesReq(openN) {
+    if (!bs || view !== 'app' || masked || !ym) return;
+    if (prevL && prevL.ym === ym && !(prevL.state === 'err' && prevL.at !== openN)) return;
+    var py = prevYmOf(ym); if (!py) return;
+    var my = ym, mg = maskGen, pg = pinGen, tok = prevL = { ym: my, state: 'loading', at: openN, lines: {} };
+    function stale() { return prevL !== tok || my !== ym || masked || view !== 'app' || mg !== maskGen || pg !== pinGen; }
+    function repaint() {
+      prevPaint(function () { if (prevL === tok && view === 'app' && tab === 'run' && !masked) prevPaintNow(); });
+    }
+    rpc('payroll_bootstrap', { p_ym: py }).then(function (r) {
+      if (stale()) { if (prevL === tok) prevL = null; return null; }
+      if (r && r.ok === false) { var e = new Error(r.error || 'ng'); e.payroll = r.error; throw e; }
+      var b = normBoot(r), s = b.run && b.run.status;
+      if (s === 'confirmed' || s === 'exported') {
+        b.items.forEach(function (it) {
+          tok.lines[it.staff_id] = arr(it.lines).filter(function (l) { return l && typeof l === 'object'; }).map(function (l) { return { sec: l.sec, code: l.code, name: l.name, amount: l.amount, qty: l.qty }; });
+        });
+        tok.mode = 'app'; tok.state = 'ok';
+        repaint(); return null;
+      }
+      /* 前月の確定した回が無い: 年の累計（freee から取り込んだ行・統合 0122）の前月の支給日の行と比べる（2026-11-29 追加）。
+         同じ確かめ（月分・隠す・鍵・覆い）で答えを捨てる。累計の口が無い DB・読めない時は今の一言のまま */
+      var st0 = b.run ? 'unconfirmed' : 'none', pd = isDate(obj(obj(r).run).pay_date) ? obj(r).run.pay_date : null, P = window.PayrollList;
+      b = null; r = null;
+      if (!P || typeof P.pickPrevYtd !== 'function' || !FS() || typeof FS().itemToYtd !== 'function') { tok.state = st0; repaint(); return null; }
+      return rpc('payroll_ytd_get', { p_year: +py.slice(0, 4) }).then(function (g) {
+        if (stale()) { if (prevL === tok) prevL = null; return; }
+        var pk = g && g.ok !== false ? P.pickPrevYtd(arr(g.rows), py, pd) : { by: {} };
+        if (Object.keys(pk.by).length) { tok.ytd = pk.by; tok.date = pk.date; tok.mode = 'ytd'; tok.state = 'ok'; } else tok.state = st0;
+        repaint();
+      }, function (e) {
+        if (stale()) { if (prevL === tok) prevL = null; return; }
+        if (!bonusNoDb(e) && !(e && e.code === '42501')) note('前月の累計', e);
+        tok.state = st0; repaint();
+      });
+    })['catch'](function (e) {
+      if (stale()) { if (prevL === tok) prevL = null; return; }
+      note('前月の明細', e);
+      tok.state = 'err'; tok.lines = {}; tok.ytd = null;
+      repaint();
+    });
+  }
+  /* 前月の答えが届いた時の描き直し（反証レビュー 2026-11-29）: 画面の中の入力欄に焦点がある間（打っている・変換の途中）と、
+     ポインタを押している間は描き直さず待つ。入力欄から直接ほかのボタンを押した時は、押したボタンの click とその後の開け閉め（toggle）の処理が済んでから描き直す
+     （先に描き直すと押したボタンが差し替わり、押した操作が空振りするため）。描き直した後は、焦点のあった部品（id か data-act）へ焦点を戻す */
+  var prevPtr = false, prevWait = null, prevHooked = false;
+  function prevBusy() {
+    var a = document.activeElement, main = $('p-main');
+    return prevPtr || !!(a && main && main.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+  }
+  function prevKick() {
+    if (!prevWait) return;
+    /* 少し待つ: click の後に来る出来事（details の開け閉めの toggle など）の処理が済んでから描き直す */
+    setTimeout(function () { if (!prevWait || prevBusy()) return; var f = prevWait; prevWait = null; f(); }, 60);
+  }
+  function prevPaint(f) {
+    if (!prevHooked) {
+      prevHooked = true;
+      document.addEventListener('pointerdown', function () { prevPtr = true; }, true);
+      document.addEventListener('pointercancel', function () { prevPtr = false; prevKick(); }, true);
+      /* 押して離した後は click の処理を待つ（click が来ない時＝ボタンの外で離した時も少し後に描き直す） */
+      document.addEventListener('pointerup', function () { setTimeout(function () { prevPtr = false; prevKick(); }, 250); }, true);
+      document.addEventListener('click', function () { prevPtr = false; prevKick(); });
+      document.addEventListener('focusout', prevKick, true);
+    }
+    if (prevBusy()) { prevWait = f; return; }
+    prevWait = null; f();
+  }
+  function prevPaintNow() {
+    var a = document.activeElement, id = a && a.id, act = a && a.getAttribute ? a.getAttribute('data-act') : null, k = a && a.getAttribute ? a.getAttribute('data-k') : null;
+    paint();
+    var main = $('p-main'), n = null;
+    if (!main) return;
+    if (id) n = document.getElementById(id);
+    else if (act && /^[\w-]+$/.test(act)) n = main.querySelector('[data-act="' + act + '"]' + (k && /^[\w-]+$/.test(k) ? '[data-k="' + k + '"]' : ''));
+    if (n && n !== document.activeElement && main.contains(n) && typeof n.focus === 'function') { try { n.focus(); } catch (_) {} }
+  }
+  function prevLinesState() {
+    var p = prevL && prevL.ym === ym ? prevL : null;
+    if (!p) return null;
+    var src = p.mode === 'ytd' ? (p.ytd || {}) : p.lines;
+    return { state: p.state, mode: p.mode || 'app', date: p.date || null, of: function (sid) { return p.state === 'ok' && Object.prototype.hasOwnProperty.call(src, sid) ? src[sid] : null; } };
+  }
   function savedOf(sid) { var ps = bs ? bs.items : []; for (var i = 0; i < ps.length; i++) if (ps[i].staff_id === sid) return ps[i]; return null; }
   function adjOf(sid) { if (adjEdits[sid]) return adjEdits[sid]; var s = savedOf(sid); return s ? arr(s.adjustments).slice() : []; }
   /* 今見せる行: 確定済みは保存した（凍結した）行、計算した後は計算した行、それ以外は保存した下書き */
@@ -775,7 +863,7 @@
   function plCtx(list) {
     return { ym: ym, list: list, frozen: frozen(), status: status(), dirty: dirty, run: bs.run, openSid: openSid, warnOnly: warnOnly && warnN(list) > 0, canExport: !!X(),
       payDate: payDate, period: period, periodText: periodText, at: at, itemBody: itemBody, sumHtml: sumHtml(list), warnFilterHtml: warnFilterHtml(list),
-      profOf: profOf, prevOf: prevOf, staffOf: function (sid) { return (bs.staff_info || {})[sid] || null; },
+      profOf: profOf, prevOf: prevOf, wantPrev: prevLinesReq, prevLines: prevLinesState, slipOf: function (it) { var f = FS(); if (!f || typeof f.itemToYtd !== 'function' || typeof f.fromItem !== 'function') return null; return { data: f.itemToYtd(it), settle: f.fromItem(it).settle }; }, qtyText: qtyText, lineName: lineName, staffOf: function (sid) { return (bs.staff_info || {})[sid] || null; },
       officeName: function (code) { var d = window.KintaiCalc && window.KintaiCalc.OFFICE_DIV && window.KintaiCalc.OFFICE_DIV[code]; if (!d) return ''; try { return window.SUFacility ? (window.SUFacility.officeName(d) || d) : d; } catch (_) { return d; } } };
   }
   function runHtml() {
@@ -2696,6 +2784,7 @@
     masked = true; maskGen++; closeDlg(); importRows = null; printList = null; audit = null; put($('p-print'), '');
     bPrint = null;   /* 賞与の紙の用意も捨てる（2026-11-23） */
     yePrint = null; yeReset();   /* 年末調整の申告・累計・取り込み・紙も捨てる（2026-11-23） */
+    prevL = null;   /* 前月比更新レポートの前月の行も捨てる（2026-11-29） */
     paint();
   }
   function paintMasked() {
@@ -2770,6 +2859,7 @@
     view = 'lock'; pinGen++; masked = false; maskGen++; closeDlg(); bs = null; kinBand = null; importRows = null; printList = null; audit = null; members = null;
     bb = null; bGen++; bLoading = false; bPrint = null;   /* 賞与の読んだ物も捨てる（入れた賞与額はメモリに残す・2026-11-23） */
     yePrint = null; yeReset();   /* 年末調整の物も捨てる（2026-11-23） */
+    prevL = null;   /* 前月比更新レポートの前月の行も捨てる（2026-11-29） */
     pinMsg = msg || ''; pinMissN = 0;   /* 0144: 違えられた回数の帯は鍵の画面に戻ったら消す */
     $('p-app').hidden = true; put($('p-main'), ''); put($('p-print'), '');
     var st = pinSt || {}, g = $('p-gate'); g.hidden = false;
@@ -2883,6 +2973,7 @@
     view = 'gate'; masked = false; closeDlg(); bs = null; calc = null; importRows = null; audit = null; members = null;
     bGen++; bLoading = false; bonusClear();   /* 賞与も捨てる（2026-11-23） */
     yePrint = null; yeReset();   /* 年末調整も捨てる（2026-11-23） */
+    prevL = null;   /* 前月比更新レポートの前月の行も捨てる（2026-11-29） */
     $('p-app').hidden = true; put($('p-main'), ''); put($('p-print'), '');
     var g = GATE[why] || GATE.denied, gt = $('p-gate'); gt.hidden = false;
     put(gt, '<h2>' + esc(g[0]) + '</h2><p>' + esc(g[1]) + '</p><p><a class="btn pri" href="login.html?next=payroll.html">ログインの画面へ</a> <a class="btn" href="index.html">メニューへ戻る</a></p>');
@@ -2909,7 +3000,7 @@
       return;
     }
     fromKin = null; warnOnly = false;   /* 来た印・警告の絞りは月分を変えたら捨てる（2026-11-26） */
-    ym = nv; $('p-ym').value = nv; paintHop(); bs = null; calc = null; adjEdits = {}; dirty = false; openSid = null; slipSid = null; importRows = null; zcheck = null; notice = null; loadErr = null;
+    ym = nv; $('p-ym').value = nv; paintHop(); bs = null; prevL = null; calc = null; adjEdits = {}; dirty = false; openSid = null; slipSid = null; importRows = null; zcheck = null; notice = null; loadErr = null;
     load(false);
   }
   function bind() {
