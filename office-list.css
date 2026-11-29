@@ -45,6 +45,25 @@
   .pl-d{font-size:14px;color:var(--sub);font-weight:400}
   .pl-d.neg{color:var(--ng)}
   .pl-rep{border:1px solid var(--line);border-radius:8px;padding:4px 12px 10px;margin:0 0 10px}
+  /* 前月比更新レポートの項目ごとの差（2026-11-29）: 人の行は閉じて並べ、押すと変わった項目の表が開く */
+  .pl-rpw{margin:0 0 4px;font-size:15px;color:var(--ink)}
+  .pl-rpl{border-top:1px solid var(--line);margin:4px 0 8px}
+  .pl-rp{border-bottom:1px solid var(--line)}
+  .pl-rp>summary{display:flex;flex-wrap:wrap;align-items:center;gap:2px 16px;min-height:44px;padding:6px 4px;cursor:pointer;list-style:none}
+  .pl-rp>summary::-webkit-details-marker{display:none}
+  .pl-rp>summary::before{content:"›";font-size:20px;line-height:1;color:var(--muted);width:12px;margin-right:-8px}
+  .pl-rp[open]>summary::before{transform:rotate(90deg)}
+  .pl-rpdt{margin-left:12px;color:var(--sub);font-size:14px}
+  .pl-rpm{font-weight:700;min-width:7em}
+  .pl-rpc{font-size:14px;color:var(--ink);background:var(--th);border-radius:4px;padding:1px 8px;font-variant-numeric:tabular-nums}
+  .pl-rpt{font-size:14px;color:var(--sub);font-variant-numeric:tabular-nums}
+  .pl-rpb{padding:0 4px 12px 20px}
+  .pl-rpd{width:auto;min-width:min(100%,420px)}
+  .pl-rpd th,.pl-rpd td{padding:5px 12px;border-bottom:1px solid var(--line);text-align:left}
+  .pl-rpd .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .pl-rpd thead th{font-size:14px;color:var(--sub);font-weight:600}
+  .pl-rpd .pl-rps th{background:var(--th);font-size:14px;color:var(--sub);font-weight:700;padding-top:3px;padding-bottom:3px}
+  .pl-rpd td.neg{color:var(--ng)}
   .pl-st{margin-right:4px}
   .pl-stw{display:inline-flex;gap:4px;flex-wrap:wrap}
   .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -93,6 +112,9 @@
   .pl-cb table{min-width:0;width:100%}
   .pl-q{width:100%}
   .pl-ttl h2{font-size:19px}
+  .pl-rpb{padding:0 0 12px}
+  .pl-rpd{min-width:0;width:100%}
+  .pl-rpd th,.pl-rpd td{padding:5px 6px}
 }
 /* 勤怠一覧・シフト表（kintai-list.js） */
 @media screen {
@@ -108,6 +130,8 @@
   .kl-t .tag{margin-left:6px}
   .kl-code{display:block;font-size:13px;font-weight:400;color:var(--muted)}
   .kl-shift td.kl-s{font-size:14px;min-width:7.2em}
+  .kl-sb{font:inherit;color:inherit;background:none;border:0;padding:0;min-height:36px;width:100%;text-align:left;cursor:pointer}
+  .kl-sb:hover{text-decoration:underline}
   .kl-shift td.kl-s.off{color:var(--focus)}
   .kl-shift td.kl-s.paid{color:var(--ok);font-weight:700}
   .kl-shift th.kl-d{text-align:center;font-size:13px;line-height:1.25}
