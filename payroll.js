@@ -494,6 +494,54 @@
     var src = p.mode === 'ytd' ? (p.ytd || {}) : p.lines;
     return { state: p.state, mode: p.mode || 'app', date: p.date || null, of: function (sid) { return p.state === 'ok' && Object.prototype.hasOwnProperty.call(src, sid) ? src[sid] : null; } };
   }
+  /* 所得税徴収高計算書の賞与の行（2026-11-29 本人指示）: カードを開いた時に1回だけ、賞与の回の一覧（payroll_bonus_bootstrap・読むだけの関数）を読み、
+     この給与の支払日と同じ暦月に支払った確定（確定・書き出し済み）の回だけを1回ずつ読んで、合計（人員・課税の支給・税額・最後の支払日）だけをメモリに持つ（明細は捨てる）。
+     賞与のタブの状態（bb・bSel・bGen）には触らない。金額を隠す・鍵の画面・覆い・月分を変えた時に捨て、待つ間に月分・支払日を変えた・隠した・鍵や覆いに変わった・
+     開き直した時は答えを捨てる（前月比更新レポートの prevLinesReq と同じ確かめ）。賞与の関数の無い DB は 'nodb'、読めない時は 'err'（su-errors の記録に残す） */
+  var taxB = null;   /* { ym, pd: 給与の支払日, at: 開いた回の番号, state: 'loading'|'ok'|'err'|'nodb', sums } */
+  function bonusTaxReq(openN) {
+    if (!bs || view !== 'app' || masked || !ym) return;
+    var pd = payDate(); if (!isDate(pd)) return;
+    if (taxB && taxB.ym === ym && taxB.pd === pd && taxB.at === openN) return;
+    var P = window.PayrollList, F = FS();
+    var my = ym, mg = maskGen, pg = pinGen, tok = taxB = { ym: my, pd: pd, at: openN, state: 'loading', sums: null };
+    function stale() { return taxB !== tok || my !== ym || pd !== payDate() || masked || view !== 'app' || mg !== maskGen || pg !== pinGen; }
+    function repaint() { prevPaint(function () { if (taxB === tok && view === 'app' && tab === 'run' && !masked) prevPaintNow(); }); }
+    function fail(e) {
+      if (stale()) { if (taxB === tok) taxB = null; return; }
+      if (bonusNoDb(e)) tok.state = 'nodb';
+      else { if (!(e && e.code === '42501')) note('所得税徴収高計算書の賞与', e); tok.state = 'err'; }
+      repaint();
+    }
+    if (!P || typeof P.bonusSums !== 'function' || !F || typeof F.bonusToYtd !== 'function') { tok.state = 'err'; repaint(); return; }
+    rpc('payroll_bonus_bootstrap', { p_bonus_id: null }).then(function (r) {
+      if (stale()) { if (taxB === tok) taxB = null; return null; }
+      if (r && r.ok === false && r.error === 'norun') r = {};
+      if (r && r.ok === false) { var e = new Error(r.error || 'ng'); e.payroll = r.error; throw e; }
+      var b = bonusNorm(r), got = [];
+      var want = b.runs.filter(function (x) { return (x.status === 'confirmed' || x.status === 'exported') && x.pay_date.slice(0, 7) === pd.slice(0, 7); });
+      var cur = b.run, curItems = b.items; b = null; r = null;
+      /* 同じ暦月の回を1回ずつ順に読む（一覧の答えに選んだ回の明細があれば使い回す）。読んだ回の状態・支払日は読んだ答えの方で確かめる */
+      return want.reduce(function (pr, x) {
+        return pr.then(function () {
+          if (stale()) return null;
+          if (cur && cur.bonus_id === x.bonus_id) { got.push({ status: cur.status, pay_date: cur.pay_date, items: curItems }); return null; }
+          return rpc('payroll_bonus_bootstrap', { p_bonus_id: x.bonus_id }).then(function (q) {
+            if (stale()) return null;
+            if (q && q.ok === false) { var e2 = new Error(q.error || 'ng'); e2.payroll = q.error; throw e2; }
+            var n = bonusNorm(q);
+            if (n.run && n.run.bonus_id === x.bonus_id) got.push({ status: n.run.status, pay_date: n.run.pay_date, items: n.items });
+            return null;
+          });
+        });
+      }, Promise.resolve()).then(function () {
+        if (stale()) { if (taxB === tok) taxB = null; return null; }
+        tok.sums = P.bonusSums(got, pd, F.bonusToYtd); tok.state = 'ok'; got = null; cur = null; curItems = null;
+        repaint(); return null;
+      });
+    })['catch'](fail);
+  }
+  function bonusTaxState() { var p = taxB && taxB.ym === ym && taxB.pd === payDate() ? taxB : null; return p ? { state: p.state, sums: p.state === 'ok' ? p.sums : null } : null; }
   function savedOf(sid) { var ps = bs ? bs.items : []; for (var i = 0; i < ps.length; i++) if (ps[i].staff_id === sid) return ps[i]; return null; }
   function adjOf(sid) { if (adjEdits[sid]) return adjEdits[sid]; var s = savedOf(sid); return s ? arr(s.adjustments).slice() : []; }
   /* 今見せる行: 確定済みは保存した（凍結した）行、計算した後は計算した行、それ以外は保存した下書き */
@@ -863,7 +911,7 @@
   function plCtx(list) {
     return { ym: ym, list: list, frozen: frozen(), status: status(), dirty: dirty, run: bs.run, openSid: openSid, warnOnly: warnOnly && warnN(list) > 0, canExport: !!X(),
       payDate: payDate, period: period, periodText: periodText, at: at, itemBody: itemBody, sumHtml: sumHtml(list), warnFilterHtml: warnFilterHtml(list),
-      profOf: profOf, prevOf: prevOf, wantPrev: prevLinesReq, prevLines: prevLinesState, slipOf: function (it) { var f = FS(); if (!f || typeof f.itemToYtd !== 'function' || typeof f.fromItem !== 'function') return null; return { data: f.itemToYtd(it), settle: f.fromItem(it).settle }; }, qtyText: qtyText, lineName: lineName, staffOf: function (sid) { return (bs.staff_info || {})[sid] || null; },
+      profOf: profOf, prevOf: prevOf, wantPrev: prevLinesReq, prevLines: prevLinesState, wantTax: bonusTaxReq, taxBonus: bonusTaxState, slipOf: function (it) { var f = FS(); if (!f || typeof f.itemToYtd !== 'function' || typeof f.fromItem !== 'function') return null; return { data: f.itemToYtd(it), settle: f.fromItem(it).settle }; }, qtyText: qtyText, lineName: lineName, staffOf: function (sid) { return (bs.staff_info || {})[sid] || null; },
       officeName: function (code) { var d = window.KintaiCalc && window.KintaiCalc.OFFICE_DIV && window.KintaiCalc.OFFICE_DIV[code]; if (!d) return ''; try { return window.SUFacility ? (window.SUFacility.officeName(d) || d) : d; } catch (_) { return d; } } };
   }
   function runHtml() {
@@ -2784,7 +2832,7 @@
     masked = true; maskGen++; closeDlg(); importRows = null; printList = null; audit = null; put($('p-print'), '');
     bPrint = null;   /* 賞与の紙の用意も捨てる（2026-11-23） */
     yePrint = null; yeReset();   /* 年末調整の申告・累計・取り込み・紙も捨てる（2026-11-23） */
-    prevL = null;   /* 前月比更新レポートの前月の行も捨てる（2026-11-29） */
+    prevL = null; taxB = null;   /* 前月比更新レポートの前月の行と、所得税徴収高計算書の賞与の合計も捨てる（2026-11-29） */
     paint();
   }
   function paintMasked() {
@@ -2859,7 +2907,7 @@
     view = 'lock'; pinGen++; masked = false; maskGen++; closeDlg(); bs = null; kinBand = null; importRows = null; printList = null; audit = null; members = null;
     bb = null; bGen++; bLoading = false; bPrint = null;   /* 賞与の読んだ物も捨てる（入れた賞与額はメモリに残す・2026-11-23） */
     yePrint = null; yeReset();   /* 年末調整の物も捨てる（2026-11-23） */
-    prevL = null;   /* 前月比更新レポートの前月の行も捨てる（2026-11-29） */
+    prevL = null; taxB = null;   /* 前月比更新レポートの前月の行と、所得税徴収高計算書の賞与の合計も捨てる（2026-11-29） */
     pinMsg = msg || ''; pinMissN = 0;   /* 0144: 違えられた回数の帯は鍵の画面に戻ったら消す */
     $('p-app').hidden = true; put($('p-main'), ''); put($('p-print'), '');
     var st = pinSt || {}, g = $('p-gate'); g.hidden = false;
@@ -2973,7 +3021,7 @@
     view = 'gate'; masked = false; closeDlg(); bs = null; calc = null; importRows = null; audit = null; members = null;
     bGen++; bLoading = false; bonusClear();   /* 賞与も捨てる（2026-11-23） */
     yePrint = null; yeReset();   /* 年末調整も捨てる（2026-11-23） */
-    prevL = null;   /* 前月比更新レポートの前月の行も捨てる（2026-11-29） */
+    prevL = null; taxB = null;   /* 前月比更新レポートの前月の行と、所得税徴収高計算書の賞与の合計も捨てる（2026-11-29） */
     $('p-app').hidden = true; put($('p-main'), ''); put($('p-print'), '');
     var g = GATE[why] || GATE.denied, gt = $('p-gate'); gt.hidden = false;
     put(gt, '<h2>' + esc(g[0]) + '</h2><p>' + esc(g[1]) + '</p><p><a class="btn pri" href="login.html?next=payroll.html">ログインの画面へ</a> <a class="btn" href="index.html">メニューへ戻る</a></p>');
@@ -3000,7 +3048,7 @@
       return;
     }
     fromKin = null; warnOnly = false;   /* 来た印・警告の絞りは月分を変えたら捨てる（2026-11-26） */
-    ym = nv; $('p-ym').value = nv; paintHop(); bs = null; prevL = null; calc = null; adjEdits = {}; dirty = false; openSid = null; slipSid = null; importRows = null; zcheck = null; notice = null; loadErr = null;
+    ym = nv; $('p-ym').value = nv; paintHop(); bs = null; prevL = null; taxB = null; calc = null; adjEdits = {}; dirty = false; openSid = null; slipSid = null; importRows = null; zcheck = null; notice = null; loadErr = null;
     load(false);
   }
   function bind() {

@@ -4,7 +4,9 @@
  * ・この部品が読み込めない時は、payroll.js は今の一覧のまま描く（window.PayrollList が無ければ何もしない）。
  * ・絞り込み・探す文字・件数・ページ・合計金額の開け閉めは、この画面のメモリだけに持つ（端末に残さない・月分を変えたら戻す）。
  * ・金額・氏名は描くだけで、端末に残さない・console に出さない。10分で金額を捨てるのは payroll.js の覆い（masked）がこの一覧ごと隠す。
- * ★純関数（filterRows・pageOf・dueDate・diffText・taxSums・lineDiffs・ytdDiffs・pickPrevYtd）は check/unit/office_list_test.js で確かめる。
+ * ★純関数（filterRows・pageOf・dueDate・shiftDue・holidayFn・specialDue・salaryTax・bonusSums・honzei・diffText・taxSums・lineDiffs・ytdDiffs・pickPrevYtd）は check/unit/office_list_test.js で確かめる。
+ * ・所得税徴収高計算書（2026-11-29）: 納付書の欄（俸給、給料等・賞与・年末調整の不足と超過・本税）と、休日をずらした納期限を出すだけ（書き出し・コピーは無い）。
+ *   賞与の回は payroll.js がカードを開いた時に1回読み、合計（人員・課税の支給・税額・支払日）だけをメモリに持つ（c.taxBonus）。
  * ・前月比更新レポートの項目ごとの差（2026-11-29）: 前月の確定した明細の行は payroll.js がレポートを開いた時に1回だけ読み、メモリだけに持つ（c.prevLines）。
  *   前月の確定した回が無い時は、年の累計（freee から取り込んだ行）の前月の支給日の行と、累計の粒（総支給・非課税・課税・社保の5つとその他・源泉所得税・住民税）で比べる。
  *   ここは比べて描くだけ（読みに行かない・端末に残さない）。人の行の開け閉めは st.open（メモリだけ・月分を変えたら戻す）。
@@ -13,7 +15,7 @@
   'use strict';
   var PAY_TYPE = { monthly: '月給', hourly: '時給', daily: '日給', board: '役員報酬' };
   var SIZES = [50, 100, 0];   /* 0 = 全件 */
-  var st = { q: '', f: false, pt: '', of: '', size: 50, page: 0, sum: false, rep: false, repN: 0, ym: null, open: {} }, bq = '', bqKey = null;
+  var st = { q: '', f: false, pt: '', of: '', size: 50, page: 0, sum: false, rep: false, repN: 0, taxN: 0, ym: null, open: {} }, bq = '', bqKey = null, wantTax = null;
   /* 899px 以下（iPhone・iPad 縦）は今の並び: ページ送りをしない（全件） */
   function narrow() { try { return !!(window.matchMedia && window.matchMedia('(max-width:899px)').matches); } catch (_) { return false; } }
 
@@ -117,6 +119,83 @@
     });
     return o;
   }
+  /* ── 所得税徴収高計算書（納付書）に写す値（2026-11-29 本人指示・文は仮置き） ──
+     期限の休日のずらし（国税通則法10条2項・地方税法20条の5）: 土・日・祝日（振替休日・国民の休日を含む）・12/29〜12/31・1/1〜1/3 に当たれば、当たらなくなるまで次の日へ。
+     nat(date) は祝日なら真を返す関数（kintai-holiday.js の nationalHolidays から作る）。無い時は土日と年末年始だけでずらす */
+  function addDay(d) { var t = new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8) + 1)); return t.getUTCFullYear() + '-' + (t.getUTCMonth() < 9 ? '0' : '') + (t.getUTCMonth() + 1) + '-' + (t.getUTCDate() < 10 ? '0' : '') + t.getUTCDate(); }
+  function closedDay(d, nat) {
+    var w = new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8))).getUTCDay(), md = d.slice(5);
+    return w === 0 || w === 6 || md >= '12-29' || md <= '01-03' || (typeof nat === 'function' && !!nat(d));
+  }
+  function shiftDue(d, nat) {
+    if (!isDate(d)) return null;
+    for (var i = 0; i < 20 && closedDay(d, nat); i++) d = addDay(d);
+    return d;
+  }
+  /* 祝日の判定を作る（KintaiHoliday.nationalHolidays を年ごとに1回だけ引く）。部品が無ければ null */
+  function holidayFn(KH) {
+    if (!KH || typeof KH.nationalHolidays !== 'function') return null;
+    var by = {};
+    return function (d) {
+      var y = +d.slice(0, 4);
+      if (!by[y]) { by[y] = {}; arr(KH.nationalHolidays(y)).forEach(function (h) { if (h && isDate(h.date)) by[y][h.date] = 1; }); }
+      return !!by[y][d];
+    };
+  }
+  /* 納期の特例の期限（ずらす前）: 1〜6月の支払分は7月10日、7〜12月の支払分は翌年1月20日 */
+  function specialDue(pay) {
+    if (!isDate(pay)) return null;
+    var y = +pay.slice(0, 4);
+    return +pay.slice(5, 7) <= 6 ? y + '-07-10' : (y + 1) + '-01-20';
+  }
+  /* 「俸給、給料等」の欄と年末調整の2欄（list は確定した給与の明細・toYtd は payroll-freee-slips.js の itemToYtd）。
+     支給額は課税の支給（itemToYtd の taxable＝総支給から非課税の通勤手当・非課税の調整を除いた額）の合計、人員は課税の支給が0より大きい人、税額は所得税（income_tax）の行だけ。
+     課税の支給（taxable）を持たない明細は総支給で代えず、unknown に数える（支給額を出さない）。
+     年末調整は「所得税の精算」（tax_adjust）の行の人ごとの正負で分ける: 正＝不足額の徴収（short）、負＝超過額の還付（over・正の数で持つ）。年末調整でない精算も同じ行に入る（仮置き） */
+  function salaryTax(list, toYtd) {
+    var o = { n: 0, pay: 0, tax: 0, short: 0, shortN: 0, over: 0, overN: 0, unknown: 0 };
+    arr(list).forEach(function (it) {
+      if (!it) return;
+      var adj = 0, tx = 0;
+      arr(it.lines).forEach(function (l) {
+        if (!l || l.sec !== 'deduct') return;
+        if (l.code === 'tax_adjust') adj += num(l.amount);
+        else if (l.code === 'income_tax') tx += num(l.amount);
+      });
+      o.tax += tx;
+      if (adj > 0) { o.short += adj; o.shortN++; } else if (adj < 0) { o.over += -adj; o.overN++; }
+      var d = typeof toYtd === 'function' && typeof it.taxable === 'number' && isFinite(it.taxable) ? toYtd(it) : null;
+      if (!d) { o.unknown++; return; }
+      var tb = num(d.taxable);
+      if (tb > 0) { o.n++; o.pay += tb; }
+    });
+    return o;
+  }
+  /* 「賞与」の欄: 給与の支払日と同じ暦月に支払った、確定（確定・書き出し済み）した回だけを足す。
+     runs は [{ status, pay_date, items: [賞与の明細] }]・toYtd は payroll-freee-slips.js の bonusToYtd。
+     総支給0の人（払わない人）は数えない。人員は回をまたいで同じ人を1人と数える（仮置き）。date は最後の支払日 */
+  function bonusSums(runs, pay, toYtd) {
+    var o = { n: 0, pay: 0, tax: 0, runs: 0, date: null }, who = {};
+    if (!isDate(pay) || typeof toYtd !== 'function') return o;
+    arr(runs).forEach(function (r) {
+      if (!r || (r.status !== 'confirmed' && r.status !== 'exported') || !isDate(r.pay_date) || r.pay_date.slice(0, 7) !== pay.slice(0, 7)) return;
+      o.runs++;
+      if (!o.date || r.pay_date > o.date) o.date = r.pay_date;
+      arr(r.items).forEach(function (it) {
+        if (!it || num(it.gross) <= 0) return;
+        var d = toYtd(it) || {}, tb = num(d.taxable);
+        o.pay += tb; o.tax += num(d.income_tax);
+        if (tb > 0 && typeof it.staff_id === 'string' && !who[it.staff_id]) { who[it.staff_id] = 1; o.n++; }
+      });
+    });
+    return o;
+  }
+  /* 本税（納める額）＝給与の税額＋賞与の税額＋不足税額−超過税額。負の時は 0 にし、引き切れない超過額を carry に持つ */
+  function honzei(sal, bonusTax) {
+    var t = num(sal && sal.tax) + num(bonusTax) + num(sal && sal.short) - num(sal && sal.over);
+    return t < 0 ? { total: 0, carry: -t } : { total: t, carry: 0 };
+  }
+
   /* 絞り込み: 探す文字は氏名・従業員番号の一部（空白は無視）、給与形態・事業所・警告だけ */
   function filterRows(rows, f) {
     f = f || {};
@@ -158,10 +237,40 @@
     h += '<p class="pl-meta"><span>' + esc(c.periodText()) + '</span>' + (per ? '<span><small>賃金計算期間</small> ' + esc(jd(per.from) + '〜' + jd(per.to)) + '</span>' : '') + '<span><small>計算開始</small> 手動</span></p></div>';
     return h;
   }
+  /* 所得税徴収高計算書のカード（2026-11-29 本人指示・文と位置は仮置き）: 納付書の欄の並び（俸給、給料等・賞与・年末調整の不足と超過・本税）。
+     賞与は payroll.js がカードを開いた時に読み、c.taxBonus() で { state: 'loading'|'ok'|'err'|'nodb', sums } を返す（読めない時はその行だけ「読めませんでした」） */
+  var BONUS_NOTE = { loading: '賞与を読んでいます…', err: '賞与を読めませんでした。このカードを閉じて開き直すと、もう一度読みます。', nodb: '賞与を読めませんでした（賞与はまだ使えません）。' };
+  function taxCard(c, due, nat) {
+    var sl = typeof c.slipOf === 'function' ? function (it) { var s = c.slipOf(it); return s ? s.data : null; } : null;
+    var sal = salaryTax(c.list, sl), tb = typeof c.taxBonus === 'function' ? c.taxBonus() : null;
+    var bst = tb && tb.state ? tb.state : 'loading', bs = bst === 'ok' && tb.sums ? tb.sums : null;
+    var hz = honzei(sal, bs ? bs.tax : 0), pay = c.payDate(), sp = shiftDue(specialDue(pay), nat);
+    var md = function (d) { return (+d.slice(5, 7)) + '月' + (+d.slice(8)) + '日'; };
+    var y = function (v) { return esc(yen(v)) + ' 円'; };
+    var h = '<details class="pl-card" data-plo="tax"' + (st.open.tax ? ' open' : '') + '><summary><span class="pl-ci" aria-hidden="true">▤</span><b>所得税徴収高計算書</b><span class="pl-cd">従業員から徴収した所得税額を確かめて納付します。</span>' + (due ? '<span class="pl-due">' + esc(md(due) + 'まで') + '</span>' : '') + '<span class="pl-go" aria-hidden="true">›</span></summary>';
+    h += '<div class="pl-cb"><p class="help">納付書（給与所得・退職所得等の所得税徴収高計算書）の欄に写す値です。</p><div class="tw"><table class="pl-tx"><thead><tr><th>区分</th><th>支払年月日</th><th class="num">人員</th><th class="num">支給額</th><th class="num">税額</th></tr></thead><tbody>';
+    h += '<tr><th scope="row">俸給、給料等</th><td>' + esc(jd(pay)) + '</td><td class="num">' + (sal.unknown ? '—' : esc(sal.n) + ' 人') + '</td><td class="num">' + (sal.unknown ? '—' : y(sal.pay)) + '</td><td class="num">' + y(sal.tax) + '</td></tr>';
+    if (bs && bs.runs) h += '<tr><th scope="row">賞与</th><td>' + esc(jd(bs.date)) + '</td><td class="num">' + esc(bs.n) + ' 人</td><td class="num">' + y(bs.pay) + '</td><td class="num">' + y(bs.tax) + '</td></tr>';
+    else h += '<tr><th scope="row">賞与</th><td colspan="4"' + (bst === 'loading' ? ' role="status"' : '') + '>' + esc(bs ? 'この月に支払った確定済みの賞与はありません。' : BONUS_NOTE[bst] || BONUS_NOTE.err) + '</td></tr>';
+    h += '<tr><th scope="row">年末調整による不足税額</th><td colspan="3"></td><td class="num">' + y(sal.short) + '</td></tr>';
+    h += '<tr><th scope="row">年末調整による超過税額</th><td colspan="3"></td><td class="num">' + y(sal.over) + '</td></tr>';
+    h += '<tr class="pl-txt"><th scope="row">本税（納める額）</th><td colspan="3">' + (bs ? '' : esc(bst === 'loading' ? '賞与を読んだ後に出します' : '賞与を除いた額')) + '</td><td class="num"><b>' + (bs || bst !== 'loading' ? y(hz.total) : '—') + '</b></td></tr></tbody></table></div>';
+    if (hz.carry && bst !== 'loading') h += '<p class="help">超過額 ' + y(hz.carry) + 'は翌月以降に納める税額から差し引きます。</p>';
+    if (!bs && bst !== 'loading') h += '<p class="help">賞与を読めなかったので、本税は賞与の分を除いた額です。</p>';
+    if (sal.unknown) h += '<p class="help">課税の支給が記録されていない明細が ' + esc(sal.unknown) + ' 件あるので、俸給の人員と支給額は出していません。</p>';
+    h += '<p class="help">支給額は、非課税の支給（通勤手当の非課税の分・非課税の調整）を除いた課税の支給の合計です。人員は課税の支給があった人の数です。年末調整の2つの欄は「所得税の精算」の行の正と負で分けています（年末調整でない精算も入ります）。</p>';
+    h += '<p class="help">納付の期限は支払った月の翌月10日（土日・祝日・12月29日〜1月3日に当たる時は次の日）で見ています。' + (sp ? '納期の特例を受けている時は、この月の支払分の期限は' + esc((sp.slice(0, 4) !== pay.slice(0, 4) ? '翌年' : '') + md(sp)) + 'です（1〜6月の支払分は7月10日、7〜12月の支払分は翌年1月20日）。' : '') + '</p>';
+    if (!nat) h += '<p class="help">祝日の暦を読めなかったので、期限は土日と年末年始だけでずらしています。</p>';
+    return h + '</div></details>';
+  }
   /* 確定の後だけ: 書き出しの案内と「確定後の手続き」 */
   function afterHtml(c) {
     if (!c.frozen) return '';
-    var x = c.canExport, ts = taxSums(c.list, function (sid) { var p = c.profOf(sid); return p && p.data && p.data.resident_city && typeof p.data.resident_city === 'object' ? p.data.resident_city : null; }), due = dueDate(c.payDate());
+    wantTax = typeof c.wantTax === 'function' ? c.wantTax : null;
+    if (st.open.tax && st.ym === c.ym && wantTax) wantTax(st.taxN);   /* 開いたまま描き直した時（同じ回の番号なら読み直さない・payroll.js） */
+    var x = c.canExport, ts = taxSums(c.list, function (sid) { var p = c.profOf(sid); return p && p.data && p.data.resident_city && typeof p.data.resident_city === 'object' ? p.data.resident_city : null; });
+    /* 期限は休日をずらした日（所得税・住民税とも・2026-11-29）。祝日の暦が無い時は土日と年末年始だけでずらし、そう添える */
+    var nat = holidayFn(window.KintaiHoliday), due = shiftDue(dueDate(c.payDate()), nat);
     var cities = Object.keys(ts.byCity).sort(function (a, b) { return a === '' ? 1 : b === '' ? -1 : a < b ? -1 : 1; }).map(function (k) { return ts.byCity[k]; });
     var h = '<div class="pl-pc"><div class="pl-info" role="note"><span class="pl-i" aria-hidden="true">i</span><span>賃金台帳（<button type="button" class="pl-lk" data-act="exp" data-k="ledger"' + (x ? '' : ' disabled') + '>CSV</button>）と給与明細一覧表（<button type="button" class="pl-lk" data-act="exp" data-k="list"' + (x ? '' : ' disabled') + '>CSV</button>）がダウンロードできます。全員分の明細の印刷は「<button type="button" class="pl-lk" data-tab="slip">給与明細</button>」からできます。</span></div>';
     h += '<h3 class="pl-sub">確定後の手続き</h3><div class="pl-proc">';
@@ -172,9 +281,7 @@
       '<tr><th>合計</th><td></td><td class="num">' + esc(ts.residentN) + ' 人</td><td class="num"><b>' + esc(yen(ts.resident)) + ' 円</b></td></tr></tbody></table>' +
       (ts.byCity[''] ? '<p class="help">納め先が未設定の人は、「職員の給与設定」の「税」の欄で住民税の納め先（市町村の名前）を入れてください。</p>' : '') +
       '<p class="help">市町村へ納める時の振込の依頼のファイル（地方税の共通納税）は、この画面にはまだありません。</p></div></details>';
-    h += '<details class="pl-card" data-plo="tax"' + (st.open.tax ? ' open' : '') + '><summary><span class="pl-ci" aria-hidden="true">▤</span><b>所得税徴収高計算書</b><span class="pl-cd">従業員から徴収した所得税額を確かめて納付します。</span>' + (due ? '<span class="pl-due">' + esc((+due.slice(5, 7)) + '月' + (+due.slice(8)) + '日まで') + '</span>' : '') + '<span class="pl-go" aria-hidden="true">›</span></summary>' +
-      '<div class="pl-cb"><table><tbody><tr><th>支給年月日</th><td>' + esc(jd(c.payDate())) + '</td></tr><tr><th>人員</th><td class="num">' + esc(ts.n) + ' 人</td></tr><tr><th>支給額（総支給の合計）</th><td class="num">' + esc(yen(ts.gross)) + ' 円</td></tr><tr><th>税額（所得税と精算）</th><td class="num">' + esc(yen(ts.income)) + ' 円</td></tr></tbody></table>' +
-      '<p class="help">納付の期限は支給日の翌月10日で見ています（納期の特例の時は違います）。</p></div></details>';
+    h += taxCard(c, due, nat);
     return h + '</div></div>';
   }
   function toolHtml(c, rows, pg) {
@@ -266,7 +373,7 @@
   }
   /* 一覧: payroll.js の details.it の形（開くと内訳と調整）を保ち、列を足す。足した列は PC だけ（899px 以下は今の並び） */
   function listHtml(c) {
-    if (st.ym !== c.ym) { st = { q: '', f: false, pt: '', of: '', size: 50, page: 0, sum: false, rep: false, repN: st.repN, ym: c.ym, open: {} }; }
+    if (st.ym !== c.ym) { st = { q: '', f: false, pt: '', of: '', size: 50, page: 0, sum: false, rep: false, repN: st.repN, taxN: st.taxN, ym: c.ym, open: {} }; }
     var all = rowsOf(c);
     if (st.rep && typeof c.wantPrev === 'function') c.wantPrev(st.repN);   /* 前月の確定した明細の行を読む（読んだ月分は読み直さない・読めなかった時は開き直した時だけ読み直す・payroll.js） */
     var ph = narrow(), rows = filterRows(all, ph ? { warnOnly: c.warnOnly } : { q: st.q, pt: st.pt, of: st.of, warnOnly: c.warnOnly });
@@ -327,7 +434,12 @@
     }
     document.addEventListener('input', function (e) { var el = e.target; if (!el || (el.id !== 'pl-q' && el.id !== 'pl-bq') || e.isComposing) return; onQ(el); });
     document.addEventListener('compositionend', function (e) { var el = e.target; if (el && (el.id === 'pl-q' || el.id === 'pl-bq')) onQ(el); });
-    document.addEventListener('toggle', function (e) { var d = e.target; if (d && d.getAttribute && d.getAttribute('data-plo')) st.open[d.getAttribute('data-plo')] = !!d.open; }, true);
+    document.addEventListener('toggle', function (e) {
+      var d = e.target, k = d && d.getAttribute ? d.getAttribute('data-plo') : null; if (!k) return;
+      var was = !!st.open[k]; st.open[k] = !!d.open;
+      /* 所得税徴収高計算書を開いた時（閉じていた→開いた時だけ・描き直しで open のまま入れ直した時は数えない）に、賞与を1回読む（payroll.js） */
+      if (k === 'tax' && d.open && !was) { st.taxN++; if (typeof wantTax === 'function') wantTax(st.taxN); }
+    }, true);
     document.addEventListener('change', function (e) {
       var el = e.target; if (!el || !el.id) return;
       if (el.id === 'pl-pt') st.pt = el.value;
@@ -346,5 +458,5 @@
   function bonusQuery(key) { if (key !== bqKey) { bqKey = key; bq = ''; } return bq; }
 
   window.PayrollList = { bonusTool: bonusTool, bonusQuery: bonusQuery, listHtml: listHtml, headHtml: headHtml, afterHtml: afterHtml, bind: bind,
-    filterRows: filterRows, pageOf: pageOf, dueDate: dueDate, diffText: diffText, taxSums: taxSums, lineDiffs: lineDiffs, ytdDiffs: ytdDiffs, pickPrevYtd: pickPrevYtd };
+    filterRows: filterRows, pageOf: pageOf, dueDate: dueDate, shiftDue: shiftDue, holidayFn: holidayFn, specialDue: specialDue, salaryTax: salaryTax, bonusSums: bonusSums, honzei: honzei, diffText: diffText, taxSums: taxSums, lineDiffs: lineDiffs, ytdDiffs: ytdDiffs, pickPrevYtd: pickPrevYtd };
 })();
