@@ -215,6 +215,13 @@ table.sheet { border-collapse: separate; border-spacing: 0; font-size: 0.75rem; 
 table.sheet th, table.sheet td { border-right: 1px solid #000; border-bottom: 1px solid #000;
   padding: 2px 3px; text-align: center; white-space: nowrap; background: #fff; }
 table.sheet { border-left: 1px solid #000; border-top: 1px solid #000; }
+/* 画面で表を下へ送った時、表の一番上の黒い罫線が消え、帯が 1px 上へ動いていた（2026-11-30 本人指示）。
+ * 罫線は表の縁に付いていて、表と一緒に流れて消えていたため、画面に限って帯の1行目のマスの上へ付け替える
+ * （止まる帯と一緒に残る）。罫線の太さ・位置・表の高さは同じ。印刷・印刷の見積もり・全体表示は今のまま。 */
+@media screen {
+  body:not(.printsim):not(.fitscreen) table.sheet { border-top: 0; }
+  body:not(.printsim):not(.fitscreen) table.sheet > thead > tr:first-child > th { border-top: 1px solid #000; }
+}
 table.sheet thead th { position: sticky; background: var(--headbg); color: var(--headink); font-weight: 700; z-index: 20; }
 table.sheet thead tr:nth-child(1) th { top: 0; }
 /* 見出しの2・3行目の止まる位置は、実際の行の高さから JS（fitGridBox）が --hrow2・--hrow3 に入れる（決め打ちの 25・50px は
