@@ -12,32 +12,30 @@
   /* 個人の月: 今までの表（紙の中身）は画面では隠す（紙では出る・.ktc は no-print） */
   .ktc-pp { display: none; }
   .ktc-cd { padding: 0; overflow: hidden; }
-  .ktc { font-size: 14px; }
   .ktc-cond { display: flex; align-items: stretch; background: var(--sul-th, var(--th)); border-bottom: 1px solid var(--line); }
-  .ktc-cl { flex: none; display: flex; align-items: center; padding: 8px 14px; font-size: 13px; color: var(--sub); font-weight: 600; border-right: 1px solid var(--line); }
+  .ktc-cl { flex: none; display: flex; align-items: center; padding: 8px 14px; color: var(--sub); font-weight: 600; border-right: 1px solid var(--line); }
   .ktc-cg { flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 14px; }
   .ktc-cg label { display: inline-flex; align-items: center; gap: 6px; }
-  .ktc-k { font-size: 13px; color: var(--sub); }
+  .ktc-k { color: var(--sub); }
   .ktc-k + .ktc-v, .ktc-k:not(:first-child) { margin-left: 6px; }
   .ktc-v { font-weight: 600; }
   .ktc-v::after { content: " /"; color: var(--sub); font-weight: 400; }
-  .ktc-ck { font-size: 14px; }
   .ktc-ck input { width: 18px; height: 18px; margin: 0; accent-color: var(--sul-accent, var(--focus)); }
   .ktc-ph { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding: 14px 16px 4px; }
   .ktc-per { margin: 0; font-size: 28px; font-weight: 600; letter-spacing: .01em; font-variant-numeric: tabular-nums; line-height: 1.2; }
   .ktc-per small { font-size: 14px; font-weight: 500; }
-  .ktc-pl { color: var(--sub); font-size: 13px; }
+  .ktc-pl { color: var(--sub); }
   .ktc-acts { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 16px 10px; border-bottom: 1px solid var(--line); }
   .ktc-acts [data-act="sched-open"] { background: var(--sul-fill, var(--focus)); color: var(--sul-fill-tx, var(--pri-tx)); border-color: var(--sul-fill, var(--focus)); font-weight: 700; order: -1; }
   .ktc > .band { margin: 10px 16px 0; }
   .ktc-h { margin: 18px 16px 6px; padding-left: 10px; border-left: 4px solid var(--sul-accent, var(--focus)); color: var(--sul-accent, var(--focus)); font-size: 18px; font-weight: 600; line-height: 1.4; }
-  .ktc-h4 { margin: 10px 16px 4px; font-size: 14px; font-weight: 700; }
+  .ktc-h4 { margin: 10px 16px 4px; font-size: 1em; font-weight: 700; }
   .ktc .tw { margin: 0 16px; }
-  .ktc .help { margin: 4px 16px; font-size: 12.5px; color: var(--muted); }
+  .ktc .help { margin: 4px 16px; color: var(--muted); }
   .ktc > .help:last-child { margin-bottom: 14px; }
 
   /* 表（升の線あり・見出しは薄い灰・数字は右揃え） */
-  html:root .ktc table { width: auto; min-width: 0; border-collapse: collapse; background: var(--card); font-size: 13px; }
+  html:root .ktc table { width: auto; min-width: 0; border-collapse: collapse; background: var(--card); }
   html:root .ktc table th, html:root .ktc table td { border: 1px solid var(--sul-rule, var(--line)) !important; padding: 4px 8px !important; vertical-align: middle; white-space: nowrap; line-height: 1.45; }
   html:root .ktc table thead th, html:root .ktc table tbody th { background: var(--sul-th, var(--th)) !important; color: var(--ink) !important; font-weight: 700 !important; text-align: center; }
   html:root .ktc table tbody th[scope="row"] { text-align: right; font-weight: 600 !important; }
@@ -57,13 +55,12 @@
   .ktc .ktc-d { font-variant-numeric: tabular-nums; }
   .ktc .ktc-sat { color: var(--wk); }
   .ktc .ktc-sun { color: var(--ng); }
-  .ktc .ktc-hn { margin-left: 6px; font-size: 11.5px; }
+  .ktc .ktc-hn { margin-left: 6px; font-size: .85em; }
   .ktc .ktc-p { font-variant-numeric: tabular-nums; }
-  .ktc .ktc-pm { display: inline-block; margin-right: 4px; color: var(--sul-accent, var(--focus)); font-size: 11.5px; font-weight: 700; }
+  .ktc .ktc-pm { display: inline-block; margin-right: 4px; color: var(--sul-accent, var(--focus)); font-size: .85em; font-weight: 700; }
   html:root .ktc .ktc-day td.ktc-tg { white-space: normal !important; min-width: 150px; }
-  .ktc .ktc-tg .tag { font-size: 11.5px; }
   .ktc tr.ktc-cont > td { border-top-style: dashed !important; }
-  html:root .ktc tr.ktc-wk > td { background: var(--sul-guide, var(--th)); color: var(--sub); font-size: 12.5px; }
+  html:root .ktc tr.ktc-wk > td { background: var(--sul-guide, var(--th)); color: var(--sub); }
   html:root .ktc tr.ktc-wk > td.num { color: var(--ink); }
   html:root .ktc tr.ktc-all > td { background: var(--sul-th, var(--th)); font-weight: 700; }
   /* 鉛筆の印（押すと「直す」の窓） */
@@ -123,7 +120,14 @@
   html:root[data-su-theme] #g-main .hgrid { gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
   html:root[data-su-theme] #g-main .hbox { padding: 8px 12px; border-radius: 8px; font-size: 13px; }
   html:root[data-su-theme] #g-main .hbox .ht { font-size: 14px; }
-  /* 個人の月: PC はマウスなので鉛筆の押す所を行の高さに合わせる */
+  /* 個人の月: PC だけ字を小さめに（本文14px・表13px・札と印11.5px）。鉛筆の押す所は行の高さに合わせる */
+  .ktc { font-size: 14px; }
+  .ktc-cl, .ktc-k, .ktc-pl { font-size: 13px; }
+  html:root .ktc table { font-size: 13px; }
+  .ktc .help { font-size: 12.5px; }
+  .ktc .ktc-tg .tag, .ktc .ktc-pm, .ktc .ktc-hn { font-size: 11.5px; }
+  html:root .ktc tr.ktc-wk > td { font-size: 12.5px; }
+  html:root #g-app .cd.ktc-cd { padding: 0; }
   .ktc-pen { width: 30px; height: 28px; }
   .ktc-pen::before { width: 17px; height: 17px; }
 }

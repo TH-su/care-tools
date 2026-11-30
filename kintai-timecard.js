@@ -34,6 +34,13 @@
   }
   function addTo(acc, r) { SUMK.forEach(function (k) { acc[k] = (acc[k] || 0) + ((r && r[k]) || 0); }); return acc; }
   function zero() { return addTo({}, null); }
+  /* 打刻が「出・退」の順にそろっている時だけ出勤・退勤の欄に分ける（そろわない日は時刻の順に1つの欄へ） */
+  function pairOk(b) {
+    if (!b || !b.punches.length) return true;
+    var ps = b.punches.slice().sort(function (x, y) { return Date.parse(x.at) - Date.parse(y.at); });
+    for (var i = 0; i < ps.length; i++) if ((ps[i].kind === 'in') !== (i % 2 === 0)) return false;
+    return true;
+  }
   function sl(date) { return date.slice(5).replace('-', '/'); }
 
   function html(c) {
@@ -48,11 +55,11 @@
     }
     var byDate = {}; p.days.forEach(function (d) { byDate[d.date] = d; });
     var dates = c.dates().slice(); p.days.forEach(function (d) { if (dates.indexOf(d.date) < 0) dates.push(d.date); }); dates.sort();
-    var rows = [], wk = null, wsum = zero(), wn = 0, all = zero();
+    var rows = [], wk = null, wk0 = null, wsum = zero(), wn = 0, all = zero();
     var flushWeek = function () {
-      if (opt.week && wk && wn) rows.push('<tr class="ktc-wk"><td></td><td colspan="9">週の小計（' + esc(sl(wk)) + ' からの週）</td>' +
+      if (opt.week && wk && wn) rows.push('<tr class="ktc-wk"><td></td><td colspan="9">週の小計（' + esc(sl(wk0)) + ' からの週）</td>' +
         COLK.map(function (k) { return '<td class="num' + (k === 'workMin' ? ' ktc-tot' : '') + '">' + f(wsum[k]) + '</td>'; }).join('') + '<td></td></tr>');
-      wsum = zero(); wn = 0;
+      wsum = zero(); wn = 0; wk0 = null;
     };
     dates.forEach(function (date) {
       var k = weekKey(date, c.weekStart);
@@ -60,10 +67,10 @@
       var d = byDate[date] || null, bl = d && d.blocks.length ? d.blocks : [null];
       var has = !!(d && (d.blocks.length || d.paidMin || d.absent || (d.absences && d.absences.length) || d.note));
       if (!has && !opt.empty) return;
-      var r = dayRow(d); addTo(wsum, r); addTo(all, r); wn++;
+      var r = dayRow(d); addTo(wsum, r); addTo(all, r); wn++; if (!wk0) wk0 = date;
       var dw = dow(date), cls = (hol[date] || dw === 0) ? 'ktc-sun' : dw === 6 ? 'ktc-sat' : '';
       var worked = d && d.blocks.some(function (b) { return b && (b.sched || b.punches.length); });
-      var kind = !d ? '' : d.holidayMin > 0 ? '法定休日' : d.absent ? '欠勤' : (!d.blocks.length && d.paidMin) ? '有休' : worked ? (lh === dw ? '法定休日' : hol[date] ? '祝日' : '平日') : '';
+      var kind = !d ? '' : (d.holidayMin > 0 && d.holidayMin >= (d.workMin || 0)) ? '法定休日' : d.holidayMin > 0 ? '平日（一部が法定休日）' : d.absent ? '欠勤' : (!d.blocks.length && d.paidMin) ? '有休' : worked ? (lh === dw ? '法定休日' : hol[date] ? '祝日' : '平日') : '';
       bl.forEach(function (b, i) {
         var ins = b ? b.punches.filter(function (q) { return q.kind === 'in'; }) : [], outs = b ? b.punches.filter(function (q) { return q.kind !== 'in'; }) : [];
         var pc = function (q) {
@@ -72,17 +79,17 @@
         };
         var nt = '';
         if (i === 0 && d && d.note) nt = [d.note.early_ok ? '早出を認めた' : '', d.note.early_from ? '早出を ' + hm(d.note.early_from) + ' から認めた' : '', d.note.overtime_ok ? '残業を認めた' : '', d.note.ot_until ? '残業を ' + hm(d.note.ot_until) + ' まで認めた' : '', d.note.break_min != null ? '休憩を' + d.note.break_min + '分に' : '', d.note.note || ''].filter(Boolean).join('・');
-        var ok = b && (b.checked || (d && d.note && (d.note.early_ok || d.note.overtime_ok || d.note.early_from || d.note.ot_until)));
+        var ok = b && b.checked, appr = i === 0 && d && d.note && (d.note.early_ok || d.note.overtime_ok || d.note.early_from || d.note.ot_until);
         var br = b ? dayRow({ blocks: [b] }) : zero();
         rows.push('<tr' + (i ? ' class="ktc-cont"' : '') + '>' +
           '<td class="ktc-ed">' + (i === 0 ? '<button type="button" class="ktc-pen" data-act="edit" data-sid="' + esc(p.staff.staff_id) + '" data-date="' + esc(date) + '" aria-label="' + esc(sl(date)) + ' を直す" title="直す"></button>' + c.exBtn(date) : '') + '</td>' +
           '<td class="ktc-d' + (cls ? ' ' + cls : '') + '">' + (i === 0 ? esc(sl(date)) + '（' + WD[dw] + '）' + (hol[date] ? '<span class="ktc-hn">' + esc(hol[date]) + '</span>' : '') : '') + '</td>' +
           '<td class="ktc-c">' + (lock && i === 0 ? '<span title="締めてある月分">締</span>' : '') + '</td>' +
-          '<td class="ktc-c">' + (ok ? '<span title="確認済み・承認あり">✓</span>' : '') + '</td>' +
+          '<td class="ktc-c">' + (ok ? '<span title="確認済み">✓</span>' : '') + (appr ? '<span title="早出・残業の承認あり">承</span>' : '') + '</td>' +
           '<td>' + (b ? c.schedText(b) : (d && d.paidMin ? '有休' : '')) + '</td>' +
           '<td>' + (i === 0 ? esc(kind) : '') + '</td>' +
-          '<td class="ktc-p">' + ins.map(pc).join('<br>') + '</td>' +
-          '<td class="ktc-p">' + outs.map(pc).join('<br>') + '</td>' +
+          (pairOk(b) ? '<td class="ktc-p">' + ins.map(pc).join('<br>') + '</td><td class="ktc-p">' + outs.map(pc).join('<br>') + '</td>'
+            : '<td class="ktc-p ktc-mix" colspan="2">' + b.punches.slice().sort(function (x, y) { return Date.parse(x.at) - Date.parse(y.at); }).map(function (q) { return (q.kind === 'in' ? '出 ' : '退 ') + pc(q); }).join('　') + '</td>') +
           '<td class="raw">' + (b ? c.countText(b) : '') + '</td>' +
           '<td class="num">' + (b && b.breakMin ? b.breakMin + '分' : '') + '</td>' +
           COLK.map(function (k2) { return '<td class="num' + (k2 === 'workMin' ? ' ktc-tot' : '') + '">' + f(br[k2]) + '</td>'; }).join('') +
@@ -99,8 +106,8 @@
       '<td class="num" rowspan="2">' + f(s.overtimeMin) + '</td><td class="num" rowspan="2">' + f(s.nightMin) + '</td><td class="num" rowspan="2">' + f(s.lateMin) + '</td><td class="num" rowspan="2">' + f(s.earlyLeaveMin) + '</td><td class="num" rowspan="2">' + f(all.breakMin) + '</td><td class="num ktc-tot" rowspan="2">' + fm(s.workMin) + '</td></tr>' +
       '<tr><th scope="row">法定休日</th>' + na + na + na + td(noLh ? '<span class="ktc-na">決めていない</span>' : f(s.holidayMin)) + '</tr></tbody></table>';
     var dayCols = [['出勤', s.workDays + ' 日'], ['休日出勤', (s.holidayWorkDays || 0) + ' 日'], ['遅刻', s.lateCount + ' 回'], ['早退', s.earlyLeaveCount + ' 回'], ['有休', s.paidDays + ' 日・' + fm(s.paidMin)]];
-    if (s.hourlyPaidMin > 0) dayCols.push(['時間単位の有休', fm(s.hourlyPaidMin)]);
-    if (s.specialPaidDays > 0) dayCols.push(['特別休暇（有給）', s.specialPaidDays + ' 日']);
+    if (s.hourlyPaidMin > 0) dayCols.push(['時間単位の有休（有休の時間に含む）', fm(s.hourlyPaidMin)]);
+    if (s.specialPaidDays > 0) dayCols.push(['特別休暇（有給）', s.specialPaidDays + ' 日・' + fm(s.specialPaidMin || 0)]);
     if (s.specialUnpaidDays > 0) dayCols.push(['特別休暇（無給）', s.specialUnpaidDays + ' 日']);
     if (s.compDays > 0) dayCols.push(['代休', s.compDays + ' 日']);
     dayCols = dayCols.concat([['欠勤', s.absentDays + ' 日'], ['打刻なし', s.noPunchDays + ' 日'], ['要確認', s.reviewCount + ' 件'], ['夜勤', (s.nightShiftCount || 0) + ' 回']]);
@@ -120,14 +127,14 @@
       (c.warns.length ? '<div class="band warn">' + c.warns.map(esc).join('<br>') + '</div>' : '') +
       '<h3 class="ktc-h">月別データ</h3>' +
       '<h4 class="ktc-h4">時間集計</h4><div class="tw">' + timeT + '</div>' +
-      '<p class="help">所定内（法定内）は法定の1日8時間・週40時間の中で働いた時間、予定を超えた時間は予定の終わりより後に働いた時間です（法定内残業と法定外に分かれます）。' + (noLh ? '法定休日を決めていないため、休日労働は数えていません（設定のタブで決めます）。' : '') + '打刻のうち丸めで数えなかった時間は ' + esc(fm(s.uncountedMin)) + '。</p>' +
+      '<p class="help">所定内（法定内）・法定内残業・法定外・休日労働の4つを足すと労働合計です（法定外は1日8時間・週40時間・変形の総枠を超えた分）。予定を超えた時間は実働から予定の実働を引いた分で（早出・予定の無い勤務も入る）、4つとは別の数え方です。' + (noLh ? '法定休日を決めていないため、休日労働は数えていません（設定のタブで決めます）。' : '') + '打刻のうち丸めで数えなかった時間は ' + esc(fm(s.uncountedMin)) + '。</p>' +
       '<h4 class="ktc-h4">日数集計</h4><div class="tw">' + daysT + '</div>' +
       '<p class="help">事業所別の実働: ' + esc(c.offices) + '</p>' +
       '<h3 class="ktc-h">日別データ</h3>' +
       '<div class="tw ktc-tw"><table class="ktc-day"><thead><tr><th class="ktc-ed">直す</th><th>日付</th><th class="ktc-c" title="締め">締</th><th class="ktc-c" title="確認済み・承認">認</th><th>予定</th><th>勤務日種別</th><th>出勤</th><th>退勤</th><th>数えた時刻</th><th class="num">休憩</th><th class="num">予定内</th><th class="num">予定超え</th><th class="num">深夜</th><th class="num">休日</th><th class="num">遅刻</th><th class="num">早退</th><th class="num">労働合計</th><th>印・直し</th></tr></thead><tbody>' +
       (rows.join('') || '<tr><td colspan="18" class="empty">この月の予定・打刻はありません</td></tr>') +
       '</tbody><tfoot><tr class="ktc-all"><td></td><td colspan="9">表の合計</td>' + COLK.map(function (k) { return '<td class="num' + (k === 'workMin' ? ' ktc-tot' : '') + '">' + f(all[k]) + '</td>'; }).join('') + '<td></td></tr></tfoot></table></div>' +
-      '<p class="help">出勤・退勤はそのままの打刻（打＝打刻の端末・控＝控えから送った打刻・事＝事務所が足した打刻）。日の行は塊の値を足したもので、上の時間集計は週40時間・変形の総枠・月の丸めまで数えた値です（食い違うことがあります）。</p>' +
+      '<p class="help">出勤・退勤はそのままの打刻（打＝打刻の端末・控＝控えから送った打刻・事＝事務所が足した打刻。出・退の順がそろわない日は時刻の順に並べる）。「予定内」は CSV の「所定内」と同じ（実働−予定超え）で、上の所定内（法定内）とは違います。日の行は塊の値を足したもので、上の時間集計は週40時間・変形の総枠・月の丸めまで数えた値です（食い違うことがあります）。</p>' +
       '</div>';
   }
 
