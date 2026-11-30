@@ -1,8 +1,8 @@
-/* kintai-dense.css — 勤怠管理（kintai.html）の画面だけの見た目（2026-11-30 本人指示）
+/* office-dense.css — 勤怠管理（kintai.html）と給与（payroll.html）の画面だけの見た目（2026-11-30 本人指示）
  *
  * 1. 個人の月のタイムカードの並び（kintai-timecard.js の .ktc）: 表示条件の帯・期間の大きな字・月別データ（時間集計・日数集計）・日別データ（全部の日・週の小計）
  *    表は升の線で区切り、見出しは薄い灰の地、数字は右揃え。土曜は青・日曜と祝日は赤の字（曜日の字も添えるので色だけに頼らない）
- * 2. PC（幅 900px 以上・マウスの端末）だけ、ほかのタブも字を小さめ（本文14px・表13px）にし、余白と押す所の高さを詰めて1画面に多く出す
+ * 2. PC（幅 900px 以上・マウスの端末）だけ、勤怠管理と給与の全部のタブの字を小さめ（本文14px・表13px）にし、余白と押す所の高さを詰めて1画面に多く出す（給与は同じ日の本人指示で足した）
  *    iPad・iPhone（指で押す端末）と 899px 以下は今のまま（押す所 44px・入力の字 16px）
  * ・全部 @media screen の中。印刷の紙は変えない（個人の月の紙は今までの表のまま）。HTML・保存・通信には触れない
  * ・色は画面の色の名前（--ink・--sub・--line・--sul-th・--sul-accent・--wk・--ng など）だけを使う（明るい表示・暗い表示とも同じ名前で切り替わる）
@@ -82,44 +82,58 @@
 
 /* 2. PC（幅 900px 以上・マウスの端末）: 字を小さめに、余白と高さを詰める */
 @media screen and (min-width: 900px) and (hover: hover) and (pointer: fine) {
-  html:root body:has(> #g-app:not([hidden])) { font-size: 14px; }
-  html:root #g-app .btn { min-height: 34px; padding: 0 12px; border-radius: 8px; }
-  html:root #g-app .btn.sm { min-height: 28px; padding: 0 9px; font-size: 13px; }
-  html:root #g-app select, html:root #g-app input:not([type="checkbox"]):not([type="radio"]) { min-height: 30px; font-size: 14px; }
-  html:root #g-app .cd { padding: 10px 12px; margin-bottom: 10px; border-radius: 8px; }
-  html:root #g-app .help { font-size: 12.5px; }
-  html:root #g-app .tag { font-size: 11.5px; padding: 0 5px; }
-  html:root #g-app .raw { font-size: 12.5px; }
-  html:root #g-app .kv { gap: 3px 12px; }
+  html:root body:has(> :is(#g-app, #p-app):not([hidden])) { font-size: 14px; }
+  html:root :is(#g-app, #p-app) .btn { min-height: 34px; padding: 0 12px; border-radius: 8px; }
+  html:root :is(#g-app, #p-app) .btn.sm { min-height: 28px; padding: 0 9px; font-size: 13px; }
+  html:root :is(#g-app, #p-app) select, html:root :is(#g-app, #p-app) input:not([type="checkbox"]):not([type="radio"]) { min-height: 30px; font-size: 14px; }
+  html:root :is(#g-app, #p-app) .cd { padding: 10px 12px; margin-bottom: 10px; border-radius: 8px; }
+  html:root :is(#g-app, #p-app) .help { font-size: 12.5px; }
+  html:root :is(#g-app, #p-app) .tag { font-size: 11.5px; padding: 0 5px; }
+  html:root :is(#g-app, #p-app) .raw { font-size: 12.5px; }
+  html:root :is(#g-app, #p-app) .kv { gap: 3px 12px; }
   /* 表: 13px・詰めた升 */
-  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-main table { font-size: 13px; }
-  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-main table th, html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-main table td { padding: 4px 8px; line-height: 1.45; }
-  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-main table.grid th, html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-main table.grid td { padding: 3px 4px; font-size: 12.5px; }
-  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-main table .btn.sm { min-height: 26px; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) :is(#g-main, #p-main) table { font-size: 13px; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) :is(#g-main, #p-main) table th, html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) :is(#g-main, #p-main) table td { padding: 4px 8px; line-height: 1.45; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) :is(#g-main, #p-main) table.grid th, html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) :is(#g-main, #p-main) table.grid td { padding: 3px 4px; font-size: 12.5px; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) :is(#g-main, #p-main) table .btn.sm { min-height: 26px; }
   /* 左の縦のメニュー */
-  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-app > .tabs > button { min-height: 34px; gap: 10px; padding: 0 10px; font-size: 14px; }
-  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-app > .tabs > button::before { width: 18px; height: 18px; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) :is(#g-app, #p-app) > .tabs > button { min-height: 34px; gap: 10px; padding: 0 10px; font-size: 14px; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) :is(#g-app, #p-app) > .tabs > button::before { width: 18px; height: 18px; }
   /* パンくず・月の並び */
-  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) body:has(> #g-app:not([hidden])) .sul-crumb { font-size: 13px; padding-top: 4px; }
-  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) body:has(> #g-app:not([hidden])) .sul-crumb button, html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) body:has(> #g-app:not([hidden])) .sul-crumb a { min-height: 28px; }
-  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-app .sul-yr { font-size: 20px; }
-  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-app .sul-m { min-width: 38px; height: 36px; font-size: 17px; border-radius: 18px; }
-  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-app .sul-yb { min-width: 32px; height: 32px; font-size: 17px; }
-  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-app > .bar { padding-top: 2px; padding-bottom: 4px; }
-  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-app > main { padding-top: 4px; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) body:has(> :is(#g-app, #p-app):not([hidden])) .sul-crumb { font-size: 13px; padding-top: 4px; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) body:has(> :is(#g-app, #p-app):not([hidden])) .sul-crumb button, html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) body:has(> :is(#g-app, #p-app):not([hidden])) .sul-crumb a { min-height: 28px; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) :is(#g-app, #p-app) .sul-yr { font-size: 20px; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) :is(#g-app, #p-app) .sul-m { min-width: 38px; height: 36px; font-size: 17px; border-radius: 18px; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) :is(#g-app, #p-app) .sul-yb { min-width: 32px; height: 32px; font-size: 17px; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) :is(#g-app, #p-app) > .bar { padding-top: 2px; padding-bottom: 4px; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) :is(#g-app, #p-app) > main { padding-top: 4px; }
   /* ホームの箱 */
-  html:root[data-su-theme] #g-main .hbox .hn { font-size: 20px; }
-  html:root[data-su-theme] #g-main .hbox.ok .hn { font-size: 18px; }
-  html:root[data-su-theme] #g-main .sumbar b { font-size: 18px; }
-  html:root[data-su-theme] #g-main .sumbar > div, html:root[data-su-theme] #g-main .ihd { font-size: 13px; }
-  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-main .hflow { padding: 12px 14px; }
-  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-main .hflow h3 { font-size: 17px; margin-bottom: 8px; }
-  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-main .hflow .su-steps { gap: 4px; }
-  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-main .hflow .su-steps li { padding: 5px 12px; min-height: 36px; font-size: 14px; }
-  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-main .hflow .su-steps li::before { width: 24px; height: 24px; font-size: 13px; }
-  html:root[data-su-theme] #g-main .hgrid { gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
-  html:root[data-su-theme] #g-main .hbox { padding: 8px 12px; border-radius: 8px; font-size: 13px; }
-  html:root[data-su-theme] #g-main .hbox .ht { font-size: 14px; }
+  html:root[data-su-theme] :is(#g-main, #p-main) .hbox .hn { font-size: 20px; }
+  html:root[data-su-theme] :is(#g-main, #p-main) .hbox.ok .hn { font-size: 18px; }
+  html:root[data-su-theme] :is(#g-main, #p-main) .sumbar b { font-size: 18px; }
+  html:root[data-su-theme] :is(#g-main, #p-main) .sumbar > div, html:root[data-su-theme] :is(#g-main, #p-main) .ihd { font-size: 13px; }
+  html:root[data-su-theme] :is(#g-main, #p-main) .hgrid { gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
+  html:root[data-su-theme] :is(#g-main, #p-main) .hbox { padding: 8px 12px; border-radius: 8px; font-size: 13px; }
+  html:root[data-su-theme] :is(#g-main, #p-main) .hbox .ht { font-size: 14px; }
+  /* 給与の画面の字（画面の <style> の 15〜17px を詰める）と、一覧・確定後の手続き（office-list.css・勤怠一覧と給与明細一覧の両方） */
+  html:root #p-app .cd h2 { font-size: 15px; }
+  html:root #p-app .sync, html:root #p-app .ihd { font-size: 13px; }
+  html:root #p-app .slip h3 { font-size: 15px; }
+  html:root #p-app .slip .sl-meta { font-size: 13px; }
+  html:root :is(#g-app, #p-app) .pl-ttl h2 { font-size: 18px; }
+  html:root :is(#g-app, #p-app) .pl-meta, html:root :is(#g-app, #p-app) .pl-info, html:root :is(#g-app, #p-app) .pl-sub,
+  html:root :is(#g-app, #p-app) .pl-cd, html:root :is(#g-app, #p-app) .pl-due { font-size: 13px; }
+  html:root :is(#g-app, #p-app) .pl-info { padding: 6px 10px; margin: 8px 0 4px; }
+  html:root :is(#g-app, #p-app) .pl-proc { gap: 4px; }
+  html:root :is(#g-app, #p-app) button.pl-card, html:root :is(#g-app, #p-app) .pl-card > summary { min-height: 36px; padding: 4px 12px; gap: 10px; }
+  html:root :is(#g-app, #p-app) .pl-card b { font-size: 14px; }
+  html:root :is(#g-app, #p-app) .pl-ci { font-size: 15px; }
+  html:root :is(#g-app, #p-app) .pl-go { font-size: 17px; }
+  html:root :is(#g-app, #p-app) .pl-sum > summary { min-height: 36px; font-size: 14px; }
+  html:root :is(#g-app, #p-app) .pl-sum { margin-bottom: 8px; border-radius: 8px; }
+  /* 「この月分の進み具合」（次に押す所）は詰めない: 字15px・押す所44px のまま（試験 kintai_lockpay_e2e の 8） */
+  html:root :is(#g-main, #p-main) .hflow { font-size: 15px; }
+  html:root :is(#g-main, #p-main) .hflow .btn { min-height: 44px; font-size: 15px; }
   /* 個人の月: PC だけ字を小さめに（本文14px・表13px・札と印11.5px）。鉛筆の押す所は行の高さに合わせる */
   .ktc { font-size: 14px; }
   .ktc-cl, .ktc-k, .ktc-pl { font-size: 13px; }

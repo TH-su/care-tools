@@ -86,8 +86,8 @@ console.log('\n— 6. 端末に残さない・つなぎ —');
 t('kintai-timecard.js は localStorage・sessionStorage を使わない', !/localStorage|sessionStorage/.test(SRC));
 t('kintai.js: 部品が無い時は今までの画面（行のボタン＋personHtml）・紙は ktc-pp の personHtml', /var tcv = tcHtml\(p, a36, sel, acts\);/.test(K) && /\(tcv \? '<div class="cd ktc-cd no-print">' \+ tcv \+ '<\/div><div class="ktc-pp">' : '<div class="cd"><div class="row no-print">' \+ sel \+ acts \+ '<\/div>'\)/.test(K));
 t('kintai.js: 描けない時は記録して今までの画面', /catch \(e\) \{ note\('timecard', e\); return ''; \}/.test(K));
-t('kintai.html: kintai.js の前に読む・見た目のファイルは su-office-look.css の後', H.indexOf('kintai-timecard.js?v=') > 0 && H.indexOf('kintai-timecard.js?v=') < H.indexOf('kintai.js?v=') && H.indexOf('kintai-dense.css?v=') > H.indexOf('su-office-look.css?v='));
-t('.gitignore で公開に入れる', /^!\/kintai-timecard\.js$/m.test(G) && /^!\/kintai-dense\.css$/m.test(G));
+t('kintai.html: kintai.js の前に読む・見た目のファイルは su-office-look.css の後', H.indexOf('kintai-timecard.js?v=') > 0 && H.indexOf('kintai-timecard.js?v=') < H.indexOf('kintai.js?v=') && H.indexOf('office-dense.css?v=') > H.indexOf('su-office-look.css?v='));
+t('.gitignore で公開に入れる', /^!\/kintai-timecard\.js$/m.test(G) && /^!\/office-dense\.css$/m.test(G));
 
 console.log('\n結果: ' + pass + ' 合格 / ' + fail + ' 不合格');
 if (fail) process.exit(1);
