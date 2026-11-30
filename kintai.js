@@ -761,7 +761,7 @@
       var bl = d.blocks.length ? d.blocks : [null];
       bl.forEach(function (b, i) {
         rows.push('<tr><td>' + (i === 0 ? esc(md(d.date)) + '（' + wd(d.date) + '）' : '') + '</td><td>' + (b ? schedText(b) : (d.paidMin ? '有休' : '')) + '</td><td class="raw">' + (b ? esc(rawPunches(b)) : '') + '</td><td>' + (b ? countText(b) : '') + '</td><td class="num">' + (b ? b.breakMin : '') + '</td><td class="num">' + (b ? fm(b.workMin) : '') + '</td><td class="num">' + (b ? fm(b.nightMin) : '') + '</td><td>' + (b ? flagTags(b.flags, b.checked) : '') + (i === 0 && nt ? '<span class="tag">' + esc(nt) + '</span>' : '') + (i === 0 ? absTags(d) + exDayTags(p.staff.staff_id, d.date) : '') + '</td>' +
-          '<td class="no-print">' + (i === 0 ? '<button type="button" class="btn sm" data-act="edit" data-sid="' + esc(p.staff.staff_id) + '" data-date="' + d.date + '">直す</button>' + exDayBtn(p.staff.staff_id, d.date) : '') + '</td></tr>');
+          '<td class="no-print">' + (i === 0 && !pcNoBtn ? '<button type="button" class="btn sm" data-act="edit" data-sid="' + esc(p.staff.staff_id) + '" data-date="' + d.date + '">直す</button>' + exDayBtn(p.staff.staff_id, d.date) : '') + '</td></tr>');
       });
     });
     return (warns.length ? '<div class="band warn">' + warns.map(esc).join('<br>') + '</div>' : '') +
@@ -776,7 +776,22 @@
       '<div class="tw" style="margin-top:10px"><table><thead><tr><th>日</th><th>予定</th><th>打刻（そのまま）</th><th>数えた時刻</th><th class="num">休憩</th><th class="num">実働</th><th class="num">深夜</th><th>印・直し</th><th class="no-print"></th></tr></thead><tbody>' +
       (rows.join('') || '<tr><td colspan="9" class="empty">この月の予定・打刻はありません</td></tr>') + '</tbody></table></div>';
   }
+  /* 個人の月のタイムカードの並び（kintai-timecard.js・画面だけ・数え方は持たない）。部品が無い・描けない時は '' を返し、今までの画面にする */
+  var KTC = window.KintaiTimecard || null;
+  if (KTC) KTC.bind(function () { if (view === 'app' && !busy && !printAll && tab === 'person') paint(); });
+  function tcHtml(p, a36, sel, acts) {
+    if (!KTC) return '';
+    try {
+      return KTC.html({ p: p, esc: esc, fm: fm, hm: hm, sel: sel, acts: acts, warns: warnLines(p, a36), offices: officeBreakdown(p.sum),
+        officeLabel: officeName(p.staff.office) || '事業所なし', period: function () { var q = per(); return q && q.from ? q : null; }, dates: dateList, perLabel: perLabel(),
+        locked: isLocked, legalHoliday: month.config.legal_holiday == null ? null : month.config.legal_holiday, weekStart: month.config.weekStartDow || 0,
+        ids: month.people.map(function (x) { return x.staff.staff_id; }), schedText: schedText, countText: countText, flagTags: flagTags, absTags: absTags,
+        exTags: function (date) { return exDayTags(p.staff.staff_id, date); }, exBtn: function (date) { return exDayBtn(p.staff.staff_id, date); } });
+    } catch (e) { note('timecard', e); return ''; }
+  }
+  var pcNoBtn = false;   /* タイムカードの並びを出す時、紙用に隠す今までの表には押すボタンを入れない（押す所は画面の表に1つだけ・紙は no-print の欄なので変わらない） */
   function paintPerson() {
+    pcNoBtn = false;
     var a36 = a36Map(ym);
     if (L && !leaveSt && !leaveBusy) loadLeave(false);   /* v5 段3: 36協定の帯に使う月分を裏で読む */
     if (printAll) {
@@ -788,7 +803,11 @@
     var sel = '<label>職員 <select id="g-staff">' + month.people.map(function (p) { return '<option value="' + esc(p.staff.staff_id) + '"' + (p.staff.staff_id === selStaff ? ' selected' : '') + '>' + esc(dispName(p.staff)) + '</option>'; }).join('') + '</select></label>';
     var p = personOf(selStaff);
     if (!p) return '<div class="cd"><p class="empty">職員がいません。「職員と番号」でシフトから取り込んでください。</p></div>';
-    return printHead(dispName(p.staff) + ' さん') + '<div class="cd"><div class="row no-print">' + sel + '<button type="button" class="btn sm" data-act="addday">予定の無い日に打刻を足す</button><button type="button" class="btn sm" data-act="work-open">勤務時間を手で入れる</button><button type="button" class="btn sm" data-act="sched-open">出勤予定を直す・入れる</button><button type="button" class="btn sm" data-act="fx-open" data-sid="' + esc(p.staff.staff_id) + '">前提の時間</button><button type="button" class="btn sm" data-act="print">印刷</button><button type="button" class="btn sm" data-act="print-all">全員分を印刷（1人1ページ）</button></div>' +
+    var acts = '<button type="button" class="btn sm" data-act="addday">予定の無い日に打刻を足す</button><button type="button" class="btn sm" data-act="work-open">勤務時間を手で入れる</button><button type="button" class="btn sm" data-act="sched-open">出勤予定を直す・入れる</button><button type="button" class="btn sm" data-act="fx-open" data-sid="' + esc(p.staff.staff_id) + '">前提の時間</button><button type="button" class="btn sm" data-act="print">印刷</button><button type="button" class="btn sm" data-act="print-all">全員分を印刷（1人1ページ）</button>';
+    /* 2026-11-30 本人指示: 画面はタイムカードの並び（kintai-timecard.js）。紙は今までの personHtml のまま（部品が無い時は今までの画面） */
+    var tcv = tcHtml(p, a36, sel, acts);
+    pcNoBtn = !!tcv;
+    return printHead(dispName(p.staff) + ' さん') + (tcv ? '<div class="cd ktc-cd no-print">' + tcv + '</div><div class="ktc-pp">' : '<div class="cd"><div class="row no-print">' + sel + acts + '</div>') +
       personHtml(p, a36) + '</div>' + exPersonHtml(p);   /* 段A1: 補助項目（日ごと）の欄（画面だけ） */
   }
 

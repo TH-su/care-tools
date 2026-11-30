@@ -1,0 +1,129 @@
+/* kintai-dense.css — 勤怠管理（kintai.html）の画面だけの見た目（2026-11-30 本人指示）
+ *
+ * 1. 個人の月のタイムカードの並び（kintai-timecard.js の .ktc）: 表示条件の帯・期間の大きな字・月別データ（時間集計・日数集計）・日別データ（全部の日・週の小計）
+ *    表は升の線で区切り、見出しは薄い灰の地、数字は右揃え。土曜は青・日曜と祝日は赤の字（曜日の字も添えるので色だけに頼らない）
+ * 2. PC（幅 900px 以上・マウスの端末）だけ、ほかのタブも字を小さめ（本文14px・表13px）にし、余白と押す所の高さを詰めて1画面に多く出す
+ *    iPad・iPhone（指で押す端末）と 899px 以下は今のまま（押す所 44px・入力の字 16px）
+ * ・全部 @media screen の中。印刷の紙は変えない（個人の月の紙は今までの表のまま）。HTML・保存・通信には触れない
+ * ・色は画面の色の名前（--ink・--sub・--line・--sul-th・--sul-accent・--wk・--ng など）だけを使う（明るい表示・暗い表示とも同じ名前で切り替わる）
+ * ・他社のロゴ・アイコンの絵・製品名は使わない（鉛筆の絵はこのファイルの中の自前の線の絵）
+ */
+@media screen {
+  /* 個人の月: 今までの表（紙の中身）は画面では隠す（紙では出る・.ktc は no-print） */
+  .ktc-pp { display: none; }
+  .ktc-cd { padding: 0; overflow: hidden; }
+  .ktc { font-size: 14px; }
+  .ktc-cond { display: flex; align-items: stretch; background: var(--sul-th, var(--th)); border-bottom: 1px solid var(--line); }
+  .ktc-cl { flex: none; display: flex; align-items: center; padding: 8px 14px; font-size: 13px; color: var(--sub); font-weight: 600; border-right: 1px solid var(--line); }
+  .ktc-cg { flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 14px; }
+  .ktc-cg label { display: inline-flex; align-items: center; gap: 6px; }
+  .ktc-k { font-size: 13px; color: var(--sub); }
+  .ktc-k + .ktc-v, .ktc-k:not(:first-child) { margin-left: 6px; }
+  .ktc-v { font-weight: 600; }
+  .ktc-v::after { content: " /"; color: var(--sub); font-weight: 400; }
+  .ktc-ck { font-size: 14px; }
+  .ktc-ck input { width: 18px; height: 18px; margin: 0; accent-color: var(--sul-accent, var(--focus)); }
+  .ktc-ph { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding: 14px 16px 4px; }
+  .ktc-per { margin: 0; font-size: 28px; font-weight: 600; letter-spacing: .01em; font-variant-numeric: tabular-nums; line-height: 1.2; }
+  .ktc-per small { font-size: 14px; font-weight: 500; }
+  .ktc-pl { color: var(--sub); font-size: 13px; }
+  .ktc-acts { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 16px 10px; border-bottom: 1px solid var(--line); }
+  .ktc-acts [data-act="sched-open"] { background: var(--sul-fill, var(--focus)); color: var(--sul-fill-tx, var(--pri-tx)); border-color: var(--sul-fill, var(--focus)); font-weight: 700; order: -1; }
+  .ktc > .band { margin: 10px 16px 0; }
+  .ktc-h { margin: 18px 16px 6px; padding-left: 10px; border-left: 4px solid var(--sul-accent, var(--focus)); color: var(--sul-accent, var(--focus)); font-size: 18px; font-weight: 600; line-height: 1.4; }
+  .ktc-h4 { margin: 10px 16px 4px; font-size: 14px; font-weight: 700; }
+  .ktc .tw { margin: 0 16px; }
+  .ktc .help { margin: 4px 16px; font-size: 12.5px; color: var(--muted); }
+  .ktc > .help:last-child { margin-bottom: 14px; }
+
+  /* 表（升の線あり・見出しは薄い灰・数字は右揃え） */
+  html:root .ktc table { width: auto; min-width: 0; border-collapse: collapse; background: var(--card); font-size: 13px; }
+  html:root .ktc table th, html:root .ktc table td { border: 1px solid var(--sul-rule, var(--line)) !important; padding: 4px 8px !important; vertical-align: middle; white-space: nowrap; line-height: 1.45; }
+  html:root .ktc table thead th, html:root .ktc table tbody th { background: var(--sul-th, var(--th)) !important; color: var(--ink) !important; font-weight: 700 !important; text-align: center; }
+  html:root .ktc table tbody th[scope="row"] { text-align: right; font-weight: 600 !important; }
+  html:root .ktc table td.num, html:root .ktc table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  html:root .ktc table thead th.num { text-align: center; }
+  .ktc .ktc-sum td { min-width: 64px; }
+  .ktc .ktc-days td { min-width: 56px; }
+  .ktc .ktc-na { color: var(--muted); }
+  .ktc .ktc-tot { font-weight: 700; }
+  .ktc .ktc-rv { color: var(--warn); font-weight: 700; }
+  html:root .ktc .ktc-day { width: 100%; }
+  html:root .ktc .ktc-day thead th { position: sticky; top: 0; z-index: 2; }
+  html:root .ktc .ktc-day tbody tr:hover > td { background: color-mix(in srgb, var(--sul-th, var(--th)) 55%, var(--card)); }
+  .ktc .ktc-day td.ktc-ed { width: 1%; text-align: center; padding: 2px 4px !important; }
+  .ktc .ktc-day td.ktc-ed .btn { margin-left: 2px; }
+  .ktc .ktc-c { width: 1%; text-align: center; padding-left: 4px !important; padding-right: 4px !important; }
+  .ktc .ktc-d { font-variant-numeric: tabular-nums; }
+  .ktc .ktc-sat { color: var(--wk); }
+  .ktc .ktc-sun { color: var(--ng); }
+  .ktc .ktc-hn { margin-left: 6px; font-size: 11.5px; }
+  .ktc .ktc-p { font-variant-numeric: tabular-nums; }
+  .ktc .ktc-pm { display: inline-block; margin-right: 4px; color: var(--sul-accent, var(--focus)); font-size: 11.5px; font-weight: 700; }
+  html:root .ktc .ktc-day td.ktc-tg { white-space: normal !important; min-width: 150px; }
+  .ktc .ktc-tg .tag { font-size: 11.5px; }
+  .ktc tr.ktc-cont > td { border-top-style: dashed !important; }
+  html:root .ktc tr.ktc-wk > td { background: var(--sul-guide, var(--th)); color: var(--sub); font-size: 12.5px; }
+  html:root .ktc tr.ktc-wk > td.num { color: var(--ink); }
+  html:root .ktc tr.ktc-all > td { background: var(--sul-th, var(--th)); font-weight: 700; }
+  /* 鉛筆の印（押すと「直す」の窓） */
+  .ktc-pen { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 6px; background: transparent; cursor: pointer; vertical-align: middle; }
+  .ktc-pen::before { content: ""; width: 20px; height: 20px; background-color: var(--sul-accent, var(--focus));
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z'/%3E%3Cpath d='M14.5 6.5l3 3'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z'/%3E%3Cpath d='M14.5 6.5l3 3'/%3E%3C/svg%3E") center / contain no-repeat; }
+  .ktc-pen:hover { background: var(--sul-hover, var(--th)); }
+  .ktc-pen:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+}
+@media screen and (max-width: 899px) {
+  .ktc-cond { flex-direction: column; }
+  .ktc-cl { border-right: 0; border-bottom: 1px solid var(--line); padding: 6px 12px; }
+  .ktc-per { font-size: 22px; }
+  .ktc-h, .ktc-h4, .ktc .help { margin-left: 12px; margin-right: 12px; }
+  .ktc .tw { margin: 0 12px; }
+  .ktc-cg select { font-size: 16px; }
+}
+
+/* 2. PC（幅 900px 以上・マウスの端末）: 字を小さめに、余白と高さを詰める */
+@media screen and (min-width: 900px) and (hover: hover) and (pointer: fine) {
+  html:root body:has(> #g-app:not([hidden])) { font-size: 14px; }
+  html:root #g-app .btn { min-height: 34px; padding: 0 12px; border-radius: 8px; }
+  html:root #g-app .btn.sm { min-height: 28px; padding: 0 9px; font-size: 13px; }
+  html:root #g-app select, html:root #g-app input:not([type="checkbox"]):not([type="radio"]) { min-height: 30px; font-size: 14px; }
+  html:root #g-app .cd { padding: 10px 12px; margin-bottom: 10px; border-radius: 8px; }
+  html:root #g-app .help { font-size: 12.5px; }
+  html:root #g-app .tag { font-size: 11.5px; padding: 0 5px; }
+  html:root #g-app .raw { font-size: 12.5px; }
+  html:root #g-app .kv { gap: 3px 12px; }
+  /* 表: 13px・詰めた升 */
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-main table { font-size: 13px; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-main table th, html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-main table td { padding: 4px 8px; line-height: 1.45; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-main table.grid th, html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-main table.grid td { padding: 3px 4px; font-size: 12.5px; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-main table .btn.sm { min-height: 26px; }
+  /* 左の縦のメニュー */
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-app > .tabs > button { min-height: 34px; gap: 10px; padding: 0 10px; font-size: 14px; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-app > .tabs > button::before { width: 18px; height: 18px; }
+  /* パンくず・月の並び */
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) body:has(> #g-app:not([hidden])) .sul-crumb { font-size: 13px; padding-top: 4px; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) body:has(> #g-app:not([hidden])) .sul-crumb button, html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) body:has(> #g-app:not([hidden])) .sul-crumb a { min-height: 28px; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-app .sul-yr { font-size: 20px; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-app .sul-m { min-width: 38px; height: 36px; font-size: 17px; border-radius: 18px; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-app .sul-yb { min-width: 32px; height: 32px; font-size: 17px; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-app > .bar { padding-top: 2px; padding-bottom: 4px; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-app > main { padding-top: 4px; }
+  /* ホームの箱 */
+  html:root[data-su-theme] #g-main .hbox .hn { font-size: 20px; }
+  html:root[data-su-theme] #g-main .hbox.ok .hn { font-size: 18px; }
+  html:root[data-su-theme] #g-main .sumbar b { font-size: 18px; }
+  html:root[data-su-theme] #g-main .sumbar > div, html:root[data-su-theme] #g-main .ihd { font-size: 13px; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-main .hflow { padding: 12px 14px; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-main .hflow h3 { font-size: 17px; margin-bottom: 8px; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-main .hflow .su-steps { gap: 4px; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-main .hflow .su-steps li { padding: 5px 12px; min-height: 36px; font-size: 14px; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-main .hflow .su-steps li::before { width: 24px; height: 24px; font-size: 13px; }
+  html:root[data-su-theme] #g-main .hgrid { gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
+  html:root[data-su-theme] #g-main .hbox { padding: 8px 12px; border-radius: 8px; font-size: 13px; }
+  html:root[data-su-theme] #g-main .hbox .ht { font-size: 14px; }
+  /* 個人の月: PC はマウスなので鉛筆の押す所を行の高さに合わせる */
+  .ktc-pen { width: 30px; height: 28px; }
+  .ktc-pen::before { width: 17px; height: 17px; }
+}
