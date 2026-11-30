@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-pO9bgOvclHZbaoWUDGE6RlS3zDJAjmqp8Rkd7SwNG7c='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-2m5qAos8X3chhvK40drmnx5ODS/EDVJIh7bQic3282w='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, user-scalable=yes">
 <meta http-equiv="Cache-Control" content="no-store">
 <meta name="robots" content="noindex,nofollow">
@@ -196,7 +196,13 @@ main { padding: 0 10px 60px; }
 .view { display: none; } .view.on { display: block; }
 
 /* ── グリッド ── */
-#gridWrap { overflow: auto; background: #fff; border: 1px solid var(--g3); max-height: calc(100vh - 150px); }
+#gridWrap { overflow: auto; background: #fff; border: 1px solid var(--g3); max-height: var(--grid-max-h, calc(100vh - 150px)); }
+/* 表を下へ送る時に日付・曜日の帯が付いてこない時がある不具合の直し（2026-11-30 本人指示）。
+ * 表の箱の中と画面全体の2つのスクロールが重なり、表を送り切った時・表の外で回した時に画面全体が動いて、
+ * 表の箱ごと上のツールバーの裏へ潜り、帯も隠れていた。
+ * (1) 箱の高さ --grid-max-h は画面の高さと上のバーの段数から JS（fitGridBox）が測って入れ、箱を画面の中に収める
+ * (2) ホイールの向きごとの扱いは JS（watchGridBox_）。下向きは表を先に送り、送り切ったら画面全体（下の集計へ）。
+ *     上向きは画面全体が送られていれば先に画面全体を戻す（表の箱と帯を見える所へ戻してから表を送る） */
 /* 全体表示（1画面に収める）: 表をJS計算の縮小率で transform。俯瞰時は固定列/ヘッダを解除 */
 body.fitscreen #gridWrap { overflow: hidden; max-height: none; }
 body.fitscreen table.sheet { transform-origin: top left; }
@@ -211,8 +217,10 @@ table.sheet th, table.sheet td { border-right: 1px solid #000; border-bottom: 1p
 table.sheet { border-left: 1px solid #000; border-top: 1px solid #000; }
 table.sheet thead th { position: sticky; background: var(--headbg); color: var(--headink); font-weight: 700; z-index: 20; }
 table.sheet thead tr:nth-child(1) th { top: 0; }
-table.sheet thead tr:nth-child(2) th { top: 25px; }
-table.sheet thead tr:nth-child(3) th { top: 50px; height: 24px; }
+/* 見出しの2・3行目の止まる位置は、実際の行の高さから JS（fitGridBox）が --hrow2・--hrow3 に入れる（決め打ちの 25・50px は
+ * 実際の行の高さ 23px とずれ、隙間から下の行が透けて帯がちらついていた）。読めない時は今までの値 */
+table.sheet thead tr:nth-child(2) th { top: var(--hrow2, 25px); }
+table.sheet thead tr:nth-child(3) th { top: var(--hrow3, 50px); height: 24px; }
 thead th.sat { background: var(--sat) !important; color: #fff !important; }
 thead th.sun, thead th.hol { background: var(--sun) !important; color: #fff !important; }
 tr.staffline td { border-top: 2.5px solid #000; }
@@ -10850,6 +10858,86 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       document.getElementById('printTitle').textContent =
         this.year + '年' + this.month + '月 勤務表（' + this.layerLabel(this.layer) + '）';
       try { this.applyFitScreen(); } catch (e) {}
+      try { this.fitGridBox(); } catch (e) {}
+    },
+
+    /* 表の箱を画面の中に収め、見出しの行の止まる位置を実際の行の高さにそろえる（2026-11-30 本人指示）。
+     * 箱の高さ＝画面の高さ − 箱の上端（ページの先頭から・上のバーが2段・3段に折り返しても測り直す）− 下の余白 8px。
+     * 狭すぎる画面でも 240px は残す。全体表示・印刷の見積もりの間は触らない（そちらは max-height を外している）。
+     * 書くのは CSS の変数だけ＝保存・通信・印刷は変えない。 */
+    fitGridBox: function () {
+      var wrap = document.getElementById('gridWrap');
+      if (!wrap) return;
+      var bc = document.body.classList;
+      var table = wrap.querySelector('table.sheet');
+      if (table && !bc.contains('fitscreen')) {
+        var rows = table.querySelectorAll(':scope > thead > tr');
+        if (rows.length >= 3) {
+          var h1 = rows[0].getBoundingClientRect().height, h2 = rows[1].getBoundingClientRect().height;
+          if (h1 > 0 && h2 > 0) {
+            table.style.setProperty('--hrow2', h1 + 'px');
+            table.style.setProperty('--hrow3', (h1 + h2) + 'px');
+          }
+        }
+      }
+      if (bc.contains('fitscreen') || bc.contains('printsim') || wrap.offsetParent === null) return;
+      var top = wrap.getBoundingClientRect().top + (window.pageYOffset || 0);
+      var avail = Math.floor(window.innerHeight - top - 8);
+      if (!(avail > 0) || !isFinite(avail)) return;
+      document.documentElement.style.setProperty('--grid-max-h', Math.max(avail, 240) + 'px');
+    },
+    /* 上のバー・知らせの帯の高さが変わった時（折り返し・帯の出入り）と画面の大きさが変わった時に測り直す。1コマに1回だけ */
+    watchGridBox_: function () {
+      var self = this, pending = false;
+      function later() {
+        if (pending) return; pending = true;
+        var raf = window.requestAnimationFrame || function (f) { return setTimeout(f, 16); };
+        raf(function () { pending = false; try { self.fitGridBox(); } catch (e) {} });
+      }
+      window.addEventListener('resize', later);
+      /* シフト表の画面でのホイールの扱い（反証レビュー 2026-11-30 の指摘3件を反映）。
+       * 画面全体が動くと表の箱ごと上のバーの裏へ潜り、日付・曜日の帯が隠れていたため、向きごとに順番を決める。
+       * - 下向き: 表の箱の上端が見えていて、表にまだ送る余地がある間は、表より上（上のバー・ロック中や知らせの帯・
+       *   予定/実績のタブの帯）で回しても表を送る。表を送り切ったら今までどおり画面全体が動き、下の集計へ行ける
+       * - 上向き: 箱の上端が上のバーの裏に潜っている時は、先に画面全体を戻す（箱と帯を見える所へ戻してから、表を上へ送る）
+       * Ctrl・Cmd（拡大）・Shift（横）・横向き・全体表示・シフト表以外の画面・上に重なる窓の中では何もしない。 */
+      var SCOPE = '#toolbar, #lockBanner, #staleBanner, #lockBanner2, #layerBar, #view-grid';
+      var SKIP = '#palette, #overlay, #drawer, dialog';
+      document.addEventListener('wheel', function (e) {
+        try {
+          if (e.ctrlKey || e.metaKey || e.shiftKey || !e.deltaY || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+          if (self.view !== 'grid' || document.body.classList.contains('fitscreen')) return;
+          var t = e.target;
+          if (!t || !t.closest || t.closest(SKIP) || !t.closest(SCOPE)) return;
+          var wrap = document.getElementById('gridWrap');
+          if (!wrap) return;
+          var unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1;
+          var dy = e.deltaY * unit;
+          /* 箱の上端が上のバーの裏に潜っているか（画面全体の位置そのものではなく、見え方で決める。
+           * 帯の出入りでブラウザが画面全体を数 px ずらすことがあるため） */
+          var tb = document.getElementById('toolbar');
+          var barBottom = tb ? tb.getBoundingClientRect().bottom : 0;
+          var hidden = wrap.getBoundingClientRect().top < barBottom - 1;
+          if (dy < 0) {
+            if (hidden && (window.pageYOffset || 0) > 0) { window.scrollBy(0, dy); e.preventDefault(); }
+            return;
+          }
+          if (hidden) return;
+          if (wrap.scrollHeight - wrap.clientHeight - wrap.scrollTop < 1) return;
+          if (wrap.contains(t)) return;   /* 表の中はブラウザがそのまま表を送る */
+          wrap.scrollTop += dy;
+          e.preventDefault();
+        } catch (err) {}
+      }, { passive: false });
+      if (typeof ResizeObserver === 'function') {
+        try {
+          var ro = new ResizeObserver(later);
+          ['toolbar', 'lockBanner', 'staleBanner', 'lockBanner2', 'layerBar', 'printTitle', 'emptyGuide'].forEach(function (id) {
+            var el = document.getElementById(id); if (el) ro.observe(el);
+          });
+        } catch (e) {}
+      }
+      later();
     },
 
     /* 全体表示（1画面に収める）: シフト表をビューポートに収まる縮小率で transform。
@@ -10877,6 +10965,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       if (!on) { var w = document.getElementById('gridWrap'); if (w) w.style.height = ''; }
       try { Store.setLocal('fitscreen', on); } catch (e) {}
       this.applyFitScreen();
+      try { this.fitGridBox(); } catch (e) {}
     },
 
     /* 職員が空のときに開始ガイドを表示（空白画面で運用が止まらないように） */
@@ -11468,6 +11557,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
             document.getElementById('view-' + views[k]).classList.toggle('on', views[k] === v);
           }
           document.getElementById('layerBar').style.display = (v === 'grid') ? '' : 'none';
+          /* シフト表へ戻る時は画面全体を先頭へ（長い画面で送った位置のまま戻ると、表の箱と日付・曜日の帯が上のバーの裏に潜るため・2026-11-30） */
+          if (v === 'grid') { try { window.scrollTo(0, 0); } catch (eS) {} }
           self.rerender();
         });
       }
@@ -11577,6 +11668,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       window.addEventListener('resize', function () {
         if (document.body.classList.contains('fitscreen')) self.applyFitScreen();
       });
+      this.watchGridBox_();
       document.getElementById('btnUndo').addEventListener('click', function () { self.undo(); });
       document.getElementById('btnRedo').addEventListener('click', function () { self.redo(); });
       document.getElementById('btnHistory').addEventListener('click', function () { self.showHistory(); });
