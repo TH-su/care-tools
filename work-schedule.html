@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-YkLLM2wvhKD4n9QGUAi7fIZpHhltbE9BSEF4wpq5LWk='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-9dOL/vHBqpDnBon0Enw8X0M3l/qSmy+phpC5ePStz5A='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, user-scalable=yes">
 <meta http-equiv="Cache-Control" content="no-store">
 <meta name="robots" content="noindex,nofollow">
@@ -5284,6 +5284,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         res.parts.push({ kind: 'nightIn', startMin: stMin,
           pairEndMin: inSym && inSym.pairEnd ? timeToMin(inSym.pairEnd) : null });
         rest = '';
+      } else if (rest === '(') {
+        /* 時刻の無い「(」＝夜勤を有給で休む夜の入りの印（明けの日に「有)」・代表者の決定 2026-12-01）。勤務ではないので盤面に出さず、読めない記号としても知らせない */
+        res.paidNightStart = true;
+        rest = '';
       } else if (rest.charAt(0) === '(') {
         var alt = rest.slice(1);
         if (ALIASES[alt]) alt = ALIASES[alt];
@@ -5291,7 +5295,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         if (altSym && altSym.type !== 'work') { res.parts.push(symbolToPart(altSym)); rest = ''; }
       }
     }
-    if (res.parts.length === 0) res.error = '解釈できない記号: ' + norm;
+    if (res.parts.length === 0 && !res.paidNightStart) res.error = '解釈できない記号: ' + norm;
     else if (rest !== '') res.error = '一部を解釈できません: ' + norm;
     return res;
   }
@@ -22244,7 +22248,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    *   ・WS_APP_VER … 送る盤面に付ける「アプリの版」の印。Supabase の kv_put がこれより古い（または無い）盤面の書き込みを断る
    *   ・眠りから覚めた（時計が5分以上飛んだ）／10分以上隠れていたタブが戻った時は、公開中の版を確かめ終えるまで送受信を止める
    *   ・使っていない時（3分操作なし）は30分ごとに確かめ、新しい版があれば読み込み直す（日付は URL に残る＝同じ画面に戻る） */
-  var WS_BUILD = '20261201105024';
+  var WS_BUILD = '20261201154123';
   var WS_APP_VER = 2026112701;   /* 2026-11-27 週間計画の予約した次の計画（nextPlans）で先の日の盤面を作るようにした。前の版の画面が先の日の盤面を現行の予定で作り直し、
                                   * 予約の予定の札を消して送らないよう上げた（サーバーの下限は配信の後でチーフが決める）
                                   * （2026102701: 2026-10-27 まだ届いていないロックを「外した」に変えて送り、版の進んでいない古い未送信を退避して捨てる前の版の画面が、仕上げたロックの盤面を前の版で上書きしないよう上げた（代表者承認 A・B）
