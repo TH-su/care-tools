@@ -231,6 +231,44 @@ console.log('\n— 5. CSV —');
   t('締めの凍結に氏名を入れない', JSON.stringify(snap).indexOf('試験') < 0 && snap.rows.length === 2);
 }
 
+console.log('\n— 5b. 夜勤を有給で休む書き方「(」「有)」（代表者の決定 2026-12-01: 有給は明けの日に1日・入りの「(」は数えない） —');
+{
+  const r = C.buildSchedule({ ym: YM, plan: { cells: { sT01: { '4': '(', '5': '有)(', '6': '有)', '20': '(', '21': '有)(21', '22': '8)' } } }, nextPlan: {}, staff: STAFF, symbols: Sym.DEFAULT_SYMBOLS, settings: { breakThresholdH: 6, breakH: 1, nightBreakH: 2 } });
+  const mine = r.rows.filter(x => x.staff_id === 'sT01');
+  const sig = mine.map(x => x.work_date.slice(-2) + x.kind).join(',');
+  t('入りの「(」の日は何も作らず、明けの「有)」の日に有給を1日', sig === '05paid,06paid,21paid,21night', sig);
+  const n21 = mine.filter(x => x.kind === 'night')[0];
+  t('「有)(21」の夜勤入りは21時から翌日の明け「8)」まで', !!n21 && n21.start_at.indexOf('T21:00') > 0 && n21.end_at.indexOf('T08:00') > 0);
+  t('読めない記号の知らせを出さない', r.warnings.filter(w => w.staff_id === 'sT01').length === 0, r.warnings);
+  /* 月の集計: 「有)(21」の日の有休は、同じマスの夜勤入りの予定を所定に入れず1日（反証レビュー 2026-12-01: 0.5日に落ちていた） */
+  const NOW5 = Date.parse('2027-01-10T12:00:00+09:00');
+  const at5 = (d, hm) => new Date(C.jstMs(d, +hm.split(':')[0] * 60 + +hm.split(':')[1])).toISOString();
+  const P5 = (id, k, d, hm) => ({ id, staff_id: 'sT01', kind: k, at: at5(d, hm), source: 'tablet', created_at: at5(d, hm) });
+  const K5 = [{ staff_id: 'sT01', name: '試験 甲', office: 'facility', emp_code: '9001' }];
+  const r21 = C.buildSchedule({ ym: YM, plan: { cells: { sT01: { '20': '(', '21': '有)(21', '22': '8)' } } }, nextPlan: {}, staff: STAFF, symbols: Sym.DEFAULT_SYMBOLS, settings: { breakThresholdH: 6, breakH: 1, nightBreakH: 2 } }).rows.filter(x => x.staff_id === 'sT01');
+  for (const punches of [[], [P5('a', 'in', '2026-12-21', '21:00'), P5('b', 'out', '2026-12-22', '08:00')]]) {
+    const pm = C.computeMonth({ ym: YM, staff: K5, schedule: r21, punches, days: [], config: {}, now: NOW5 }).people[0];
+    t('「有)(21」の有休は1日（打刻' + (punches.length ? 'あり' : 'なし') + '）', pm.sum.paidDays === 1, pm.sum.paidDays);
+    if (punches.length) t('「有)(21」の記号の回数は1回（有休と夜勤で2回にしない）', pm.sum.counts['有)(21'] === 1, pm.sum.counts);
+  }
+  /* 反証レビュー2: 前からの書き方の数え方は変えない・日給の有休を落とさない */
+  const mOf = (cells, punches) => C.computeMonth({ ym: YM, staff: K5, schedule: C.buildSchedule({ ym: YM, plan: { cells: { sT01: cells } }, nextPlan: {}, staff: STAFF, symbols: Sym.DEFAULT_SYMBOLS, settings: { breakThresholdH: 6, breakH: 1, nightBreakH: 2 } }).rows.filter(x => x.staff_id === 'sT01'), punches: punches || [], days: [], config: {}, now: NOW5 }).people[0].sum;
+  const pN = [P5('a', 'in', '2026-12-21', '21:00'), P5('b', 'out', '2026-12-22', '08:00')];
+  const sOld = mOf({ '21': '有 (21', '22': '8)' }, pN);
+  t('「有 (21」は今までどおり 0.5日・記号は2回', sOld.paidDays === 0.5 && sOld.counts['有(21'] === 2, [sOld.paidDays, sOld.counts]);
+  const sDay = mOf({ '10': '日1 有' }, [P5('c', 'in', '2026-12-10', '08:00'), P5('d', 'out', '2026-12-10', '17:00')]);
+  t('「日1 有」の記号は今までどおり2回', sDay.counts['日1有'] === 2, sDay.counts);
+  const sNew = mOf({ '20': '(', '21': '有)(21', '22': '8)' }, pN);
+  t('「有)(21」の日に夜勤を打刻しても、働いていない日の有休（日給）と予定の無い日の有休（時給）に1日', sNew.paidOffDays === 1 && sNew.paidNoSchedDays === 1, [sNew.paidOffDays, sNew.paidNoSchedDays]);
+  const wSub = C.buildSchedule({ ym: YM, plan: { cells: { sT01: { '20': '(' } }, subCells: { sT01: { '訪問': { '21': '有)' } } } }, nextPlan: {}, staff: STAFF, symbols: Sym.DEFAULT_SYMBOLS, settings: {} }).warnings.filter(w => w.staff_id === 'sT01' && /翌日/.test(w.msg));
+  t('「(」と「有)」が別の区分の行でも誤って知らせない', wSub.length === 0, wSub);
+  const wEnd = C.buildSchedule({ ym: YM, plan: { cells: { sT01: { '31': '(' } } }, nextPlan: { cells: { sT01: {} } }, staff: STAFF, symbols: Sym.DEFAULT_SYMBOLS, settings: {} }).warnings.filter(w => w.staff_id === 'sT01' && /翌日/.test(w.msg));
+  t('末日の「(」は翌月を確かめない（シフトアプリとそろえる）', wEnd.length === 0, wEnd);
+  const wOf = (cells) => C.buildSchedule({ ym: YM, plan: { cells: { sT01: cells } }, nextPlan: {}, staff: STAFF, symbols: Sym.DEFAULT_SYMBOLS, settings: {} }).warnings.filter(w => w.staff_id === 'sT01').map(w => w.date.slice(-2) + w.msg);
+  t('「(」の翌日が「有)」でない時は入りの日に知らせる', wOf({ '20': '(', '21': '7)' }).some(m => m.indexOf('20「(」の翌日') === 0), wOf({ '20': '(', '21': '7)' }));
+  t('「有)」の前日に夜勤入りがある時は知らせる（二重）', wOf({ '20': '(21', '21': '有)' }).some(m => m.indexOf('21前日に夜勤入り') === 0), wOf({ '20': '(21', '21': '有)' }));
+}
+
 console.log('\n— 6. 記号パーサの写しが原本と同じ —');
 {
   const orig = path.join(process.env.HOME || '', 'Claude', 'Projects', 'シフト作成・管理アプリ', 'src', 'logic', 'symbols.js');

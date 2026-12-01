@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-hid0DiLnKZ2usKKGQvhTOe0UVMJ5Lhi6MgInhSp7NT0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-9dOL/vHBqpDnBon0Enw8X0M3l/qSmy+phpC5ePStz5A='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, user-scalable=yes">
 <meta http-equiv="Cache-Control" content="no-store">
 <meta name="robots" content="noindex,nofollow">
@@ -4866,6 +4866,12 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    * evId のある札は evId の持ち主（現行の events か、その日に効く予約の events にその id がある方）だけで決める。
    * 氏名（空白を除いて）で決めるのは evId の無い札だけで、退去した方（movedOut）は数えない。
    * ymd が日付でない・予約の無いデータでは false。例外を出さない。 */
+  /* その方の今の計画の開始日（planFrom・'YYYY-MM-DD' の文字の時だけ）が ymd より後か（2026-11-28・反証の指摘）。
+   * その日の盤面は前の計画で作ったまま（照合の planLater_ と同じ決まり）＝札の直しを今の計画へ書き戻さない */
+  function cpPlanLater_(res, ymd) {
+    return cpIsObj_(res) && typeof res.planFrom === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(res.planFrom) && res.planFrom > ymd;
+  }
+  /* 今の計画の開始日（planFrom）が ymd より後の方も、予約が効く日と同じく true（その日だけの直しにする・2026-11-28） */
   function careRefPlanDue(db, ref, ymd) {
     try {
       if (!db || !Array.isArray(db.residents) || !ref || !cpIsYmd_(ymd)) return false;
@@ -4873,7 +4879,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       var i, j, r, evs, cur, own;
       for (i = 0; i < db.residents.length; i++) {
         r = db.residents[i];
-        if (!cpIsObj_(r) || !carePlanDue_(r, ymd)) continue;
+        if (!cpIsObj_(r) || !(carePlanDue_(r, ymd) || cpPlanLater_(r, ymd))) continue;   /* 今の計画の開始日より前の日も同じ扱い（2026-11-28） */
         if (ref.evId) {
           own = false;
           cur = Array.isArray(r.events) ? r.events : [];
@@ -4889,7 +4895,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     } catch (e) { return false; }
   }
   /* この利用者にその日（ymd）予約が効いているか（真偽）。例外を出さない */
-  function carePlanDueRes(res, ymd) { try { return !!carePlanDue_(res, ymd); } catch (e) { return false; } }
+  function carePlanDueRes(res, ymd) { try { return !!carePlanDue_(res, ymd) || (cpIsYmd_(ymd) && cpPlanLater_(res, ymd)); } catch (e) { return false; } }   /* 今の計画の開始日より前の日も同じ扱い（2026-11-28） */
   /* 現行の予定 ev（同じ物）を持つ利用者。無ければ null。例外を出さない */
   function careOwnerOf(db, ev) {
     try {
@@ -5256,6 +5262,19 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       var endMin = timeToMin(mo[1]);
       res.parts.push({ kind: 'nightOut', endMin: endMin, pairKnown: !!outSym });
       rest = rest.slice(mo[0].length);
+    } else {
+      /* 明けの側を休みにした書き方「有)」「有)(21」「休)」（2026-12-01 本人報告: 「有)(21」の夜勤入りが盤面に出なかった）。
+       * 「)」の前が休みの記号（有給・公休・休・希望休など＝勤務でない記号）なら、明けの側は休みとして読み、続く「(21」は夜勤入りとして読む。
+       * 従来は先頭が数字でないため丸ごと読めず、同じセルの夜勤入りまで捨てていた。勤務の記号（早・日1 など）は対象にしない。 */
+      var mOff = rest.match(/^([^()0-9:\-]+)\)/);
+      if (mOff) {
+        var offCode = ALIASES[mOff[1]] || mOff[1];
+        var offSym = findSymbol(symbols, offCode);
+        if (offSym && (offSym.type === 'off' || offSym.type === 'paidOff' || offSym.type === 'publicOff')) {
+          res.parts.push(symbolToPart(offSym));
+          rest = rest.slice(mOff[0].length);
+        }
+      }
     }
     if (rest !== '') {
       var mi = rest.match(RE_NIGHT_IN);
@@ -5265,6 +5284,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         res.parts.push({ kind: 'nightIn', startMin: stMin,
           pairEndMin: inSym && inSym.pairEnd ? timeToMin(inSym.pairEnd) : null });
         rest = '';
+      } else if (rest === '(') {
+        /* 時刻の無い「(」＝夜勤を有給で休む夜の入りの印（明けの日に「有)」・代表者の決定 2026-12-01）。勤務ではないので盤面に出さず、読めない記号としても知らせない */
+        res.paidNightStart = true;
+        rest = '';
       } else if (rest.charAt(0) === '(') {
         var alt = rest.slice(1);
         if (ALIASES[alt]) alt = ALIASES[alt];
@@ -5272,7 +5295,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         if (altSym && altSym.type !== 'work') { res.parts.push(symbolToPart(altSym)); rest = ''; }
       }
     }
-    if (res.parts.length === 0) res.error = '解釈できない記号: ' + norm;
+    if (res.parts.length === 0 && !res.paidNightStart) res.error = '解釈できない記号: ' + norm;
     else if (rest !== '') res.error = '一部を解釈できません: ' + norm;
     return res;
   }
@@ -5362,13 +5385,14 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   /* セル文字列を空白区切りで分割し、各トークンをパースして parts を結合する。
    * 分割勤務（同区分で朝＋夜）を1セルに2範囲「7-9 16-19」で記載するケースに対応。
    * 空白が無い通常セル（'早'/'8)(22' 等）は1トークンとして従来どおり処理。 */
-  function partsOf(raw, symbols) {
+  function partsOf(raw, symbols, errs) {
     var out = [];
     var tokens = String(raw === null || raw === undefined ? '' : raw).split(/[\s　]+/);
     for (var i = 0; i < tokens.length; i++) {
       if (!tokens[i]) continue;
       var pr = parseShiftCell(tokens[i], symbols);
       for (var j = 0; j < pr.parts.length; j++) out.push(pr.parts[j]);
+      if (errs && pr.error) errs.push(pr.error);   /* 読めなかった記号（黙って捨てずに知らせるため・2026-12-01） */
     }
     return out;
   }
@@ -5490,7 +5514,12 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
          * 主区分でまとめると施設行の勤務まで訪問扱い等の誤認識になるため、行の区分(division)をそのまま使う。 */
         var nightDiv = (division === '訪問') ? '訪問' : '施設';
         var nightDivs = [nightDiv];
-        var parts = partsOf(rows[ri].raw, symbols);   /* 複数範囲(空白区切り)に対応 */
+        var cellErrs = [];
+        var parts = partsOf(rows[ri].raw, symbols, cellErrs);   /* 複数範囲(空白区切り)に対応 */
+        /* 読めない記号があったセルは opts.unread へ控える（氏名・区分・記号だけ。盤面へ出さなかった勤務を画面で知らせる・2026-12-01） */
+        if (cellErrs.length && opts && opts.unread && opts.unread.push) {
+          opts.unread.push({ name: name, division: division, raw: String(rows[ri].raw), dropped: !parts.length });
+        }
         if (!parts.length) continue;
         for (var p = 0; p < parts.length; p++) {
           var part = parts[p];
@@ -6117,6 +6146,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     for (i = 0; i < staff.length; i++) {
       var st = staff[i];
       if (!st || !st.name || !st.flags || !st.flags.reservedSlot) continue;
+      /* 夜勤の札は予約列(日勤の訪問列)の持ち主として扱わない（2026-12-01 本人指示）。
+       * 予約の印は人に付くため、自由枠職員が夜勤に入った日は夜勤入り/明けの札も印を持つ。従来はそれを①と入れ替え、
+       * 夜勤の時間(例 21:00-24:00)が日勤の①列に出ていた。予約列へ戻すのは日勤の札だけにする。 */
+      if (st.zone === 'night') continue;
       if (String(st.id) !== baseSlotId_(st.id)) continue;  /* 分割ブロック(_bN)自身の主張は主エントリに委ねる */
       var slotId = st.flags.reservedSlot;
       /* 古いフラグ自爆防止(敵対的検証): resolver がある場合、現氏名が同一予約スロットへ解決する owner のみ swap する。
@@ -6148,6 +6181,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         }
       }
       if (target.manual) continue;                    /* 手動保護スロットは尊重（再主張しない） */
+      if (target.zone === 'night') continue;          /* 夜勤の列とは入れ替えない（日勤の札を夜勤列へ送らない） */
       /* 分割ブロック(_bN)対応・予約列の完全入替: オーナーF(st)を予約列(target=①)へ入れる際、
        * ・オーナー側ブロック → 予約列へ移設
        * ・予約先の現占有者X(=非オーナー)の分割ブロック → オーナーの旧列へ移設（Xの分割を保ったまま列ごと入替）
@@ -6214,6 +6248,84 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       swapped++;
     }
     return swapped;
+  }
+
+  /* 日勤の列に入ってしまった夜勤の札を夜勤の列へ戻す（2026-12-01 本人指示・既に保存された盤面の自己修復）。
+   * 旧版の reassertReservedSlots は、予約の印を持つ職員の夜勤入り/明けの札を日勤の予約列(①)と入れ替えていた。
+   * その盤面は shiftStamp（反映したシフトの指紋）が今のシフトと一致するため、シフトの自動反映では組み直されない。
+   * 判定は指紋だけで行う（推測しない）: 日勤の列(施設/訪問)の札の「氏名・開始・終了」が、指紋の日勤には無く
+   * 夜勤(区分・入り/明け)にだけある時に限り、同じ区分・同じ役割の空いた夜勤の札と中身を入れ替える
+   * （旧版の入れ替えのちょうど逆）。空きが無い時は夜勤の列を1本足して入れる。
+   * 支援などの札は列ではなく時刻で振り分ける: 夜勤の時間帯に収まる札だけ夜勤の列へ、それ以外（昼の札）は日勤の列に置く
+   * （旧版の入れ替えで①の昼の札が夜勤の列へ移っていた分も日勤の列へ戻る）。
+   * 手動保護・手入力(fromShift でない)・分割ブロックを持つ札、同じ名前が既に同じ役割の夜勤の札にいる時は触らない。冪等。返値=戻した件数。 */
+  function restoreNightFromDaySlots(staff, columns, tasks, stamp) {
+    if (!staff || !staff.length || !stamp) return 0;
+    var dayKey = {}, nightOf = {}, parts = String(stamp).split(';'), i, k;
+    for (i = 0; i < parts.length; i++) {
+      var f = parts[i].split('|');
+      if (f.length < 6) continue;
+      var key = stripName_(f[3]) + '|' + f[4] + '|' + f[5];
+      if (f[0] === 'night') { if (f[2] === 'ake' || f[2] === 'iri') nightOf[key] = { role: f[2], division: f[1] === '訪問' ? '訪問' : '施設' }; }
+      else dayKey[key] = true;
+    }
+    var byId = {};
+    for (i = 0; i < staff.length; i++) if (staff[i]) byId[staff[i].id] = staff[i];
+    var FIELDS = ['name', 'workStart', 'workEnd', 'fromShift', 'manual', 'facWork', 'flags', 'otherOffice'];
+    var fixed = 0;
+    for (i = 0; i < staff.length; i++) {
+      var st = staff[i];
+      if (!st || !st.name || st.zone === 'night' || st.manual || !st.fromShift) continue;
+      var sid = String(st.id);
+      if (sid !== baseSlotId_(sid)) continue;
+      var nk = stripName_(st.name) + '|' + st.workStart + '|' + st.workEnd;
+      if (dayKey[nk] || !nightOf[nk]) continue;
+      var hasBlock = false;
+      for (k = 0; k < staff.length; k++) { if (staff[k] && String(staff[k].id) !== sid && baseSlotId_(staff[k].id) === sid) { hasBlock = true; break; } }
+      if (hasBlock) continue;
+      var want = nightOf[nk], target = null, dupNight = false;
+      for (k = 0; k < staff.length; k++) {   /* 同じ名前が既に同じ役割の夜勤の札にいる（手で入れ直した等）＝二重にしない */
+        var dn = staff[k];
+        if (dn && dn.zone === 'night' && dn.nightRole === want.role && dn.name && stripName_(dn.name) === stripName_(st.name)) { dupNight = true; break; }
+      }
+      if (dupNight) continue;
+      for (k = 0; k < staff.length; k++) {
+        var cand = staff[k];
+        if (!cand || cand.zone !== 'night' || cand.name || cand.manual || cand.nightRole !== want.role) continue;
+        if (String(cand.id).indexOf('slot_') !== 0 || String(cand.id) !== baseSlotId_(cand.id)) continue;
+        if ((cand.division === '訪問' ? '訪問' : '施設') !== want.division) continue;
+        target = cand; break;
+      }
+      if (!target) {
+        if (!columns) continue;
+        var n = 1, base = (want.division === '訪問') ? 'visit' : 'fac', idA, idI;
+        do { idA = 'slot_night_' + base + 'x' + n + '_ake'; idI = 'slot_night_' + base + 'x' + n + '_iri'; n++; } while (byId[idA] || byId[idI]);
+        var ake = slotStaff_(idA, 'night', n, 'ake', want.division);
+        var iri = slotStaff_(idI, 'night', n, 'iri', want.division);
+        staff.push(ake); staff.push(iri); byId[idA] = ake; byId[idI] = iri;
+        var last = -1;
+        for (k = 0; k < columns.length; k++) if (columns[k].zone === 'night') last = k;
+        columns.splice(last >= 0 ? last + 1 : columns.length, 0, { col: 0, zone: 'night', label: '', staffIds: [idA, idI], division: want.division });
+        target = (want.role === 'iri') ? iri : ake;
+      }
+      var nws = st.workStart, nwe = st.workEnd;   /* 夜勤の時間帯（札の振り分けに使う） */
+      for (k = 0; k < FIELDS.length; k++) { var fk = FIELDS[k], tmp = st[fk]; st[fk] = target[fk]; target[fk] = tmp; }
+      /* 空の札の既定の時刻に戻す（入れ替えで日勤の札に夜勤の時刻が残らないように） */
+      if (!st.name) { st.workStart = 420; st.workEnd = 1260; st.fromShift = false; }
+      if (tasks) for (k = 0; k < tasks.length; k++) {
+        var tk = tasks[k];
+        if (!tk || tk.staffId === null || tk.staffId === undefined) continue;
+        var inNight = (typeof tk.start === 'number' && typeof tk.end === 'number' && tk.start >= nws && tk.end <= nwe);
+        if (tk.staffId === st.id && inNight) tk.staffId = target.id;          /* 夜勤の時間の札は夜勤の列へ */
+        else if (tk.staffId === target.id && !inNight) tk.staffId = st.id;    /* 昼の札は日勤の列へ戻す */
+      }
+      fixed++;
+    }
+    if (fixed && columns) {
+      relabel_(columns);
+      for (i = 0; i < columns.length; i++) for (k = 0; k < columns[i].staffIds.length; k++) { var sc = byId[columns[i].staffIds[k]]; if (sc) sc.col = columns[i].col; }
+    }
+    return fixed;
   }
 
   /* 夜勤支援の区分正規化: 深夜2:00以降(start>=120)の夜勤支援(care)は全て「夜訪問」列(訪問介護員)へ寄せる。
@@ -7336,6 +7448,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     normalizeFacilityOrder: normalizeFacilityOrder,
     normalizeNightCareDivision: normalizeNightCareDivision,
     reassertReservedSlots: reassertReservedSlots,
+    restoreNightFromDaySlots: restoreNightFromDaySlots,
     normLeaderName: normLeaderName_,
     baseSlotId: baseSlotId_,
     RESERVED_EXCLUSIVE_SLOTS: RESERVED_EXCLUSIVE_SLOTS,
@@ -11069,6 +11182,23 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
                    medColor: 'yellow' };   /* 昼食後薬の目印の色（デイの Excel 出力・WSExport.MED_COLORS の key。知らない値は黄色） */
   /* シフト取込系の共通オプション（extractAttendance / otherOfficeByName へ同じ値を渡す＝判定の非対称を作らない） */
   function shiftPickOpts_() { return { hideNonHeadcount: settings.hideNonHeadcount !== false }; }
+  /* シフトの記号を読めず、盤面に出していない勤務を知らせる（2026-12-01 本人報告: 夜勤入りの職員が盤面に出なかった）。
+   * 黙って捨てない。文は「職員名（区分「記号」）」を並べるだけ。自動の反映では同じ日・同じ中身を1回だけ知らせる（毎分の反映で繰り返さない）。
+   * 返値は手動の反映の結果に添える文（無ければ空）。 */
+  var shiftUnreadSeen_ = {};
+  function shiftUnreadNote_(date, list, manual) {
+    if (!list || !list.length) return '';
+    var items = [], i;
+    for (i = 0; i < list.length && items.length < 6; i++) {
+      var u = list[i];
+      if (!u) continue;
+      items.push(String(u.name || '') + '（' + String(u.division || '') + '「' + String(u.raw || '') + '」' + (u.dropped ? '' : '・一部') + '）');
+    }
+    var text = 'シフトの記号を読めず盤面に出していない勤務があります: ' + items.join('、') + (list.length > items.length ? ' ほか' : '') + '。シフトアプリで記号を確かめてください';
+    var sig = date + '|' + text;
+    if (!manual && !shiftUnreadSeen_[sig]) { shiftUnreadSeen_[sig] = true; toast(text, true, 8000); }
+    return text;
+  }
   function loadSettings() {
     var hasStoredRetention = false;   /* ws_settings に保持日数が明示保存されているか */
     try {
@@ -11441,6 +11571,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         /* ロック日は保存配置の凍結が最優先＝現在ロスター基準の列並べ替え・予約席再主張・孤児退避を
          * 一切かけない（開くたびに過去日が今のマスタで組み替わるのを止める）。sanitizeTasks は上で適用済。 */
         if (p.columns && !onceLockedMeta_(p)) {   /* 一度ロックした日も列を並べ直さない（2026-10-16） */
+          try { if (IM.restoreNightFromDaySlots(p.staff, p.columns, p.tasks, p.meta.shiftStamp) > 0) overlapRepairs_++; } catch (eRn) {}   /* 日勤の列へ入った夜勤の札を夜勤の列へ戻す（2026-12-01・空の夜勤列を消す前に・直した盤面はサーバーへ送る） */
           IM.normalizeNightOrder(p.columns, p.staff);           /* 夜勤列を施設→訪問順へ（既存保存日も即反映） */
           IM.normalizeFacilityOrder(p.columns, p.staff);        /* 施設列を出勤時間順へ（早番=左・既存保存日も即反映） */
           IM.normalizeNightCareDivision(p.columns, p.staff, p.tasks);  /* 深夜2:00以降の夜勤支援を夜訪問列へ */
@@ -12395,18 +12526,21 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     }
     var waiters = [done], settled = false, tm = null;
     csGate_.busy = waiters;
-    function fin(v) {
+    /* said: 口が答えたか（2026-11-28・反証の指摘）。cb の2つ目に渡す。答えて「あり」でない＝「なし」と、
+     * 答えなかった（投げた・時間切れ・通信が届かない）を確かめ直しが分けるため。1つ目（あり／なし）の意味は変えない */
+    function fin(v, said) {
       if (settled) return;
       settled = true;
       if (tm) clearTimeout(tm);
       if (v) csGate_.ok = true; else csGate_.at = Date.now();
       csGate_.busy = null;
-      for (var i = 0; i < waiters.length; i++) { try { waiters[i](!!v); } catch (eW) {} }
+      for (var i = 0; i < waiters.length; i++) { try { waiters[i](!!v, !!said); } catch (eW) {} }
     }
     tm = setTimeout(function () { fin(false); }, CS_GATE_CAP_MS);   /* 答えが返らないまま待ち続けない */
     try {
       Promise.resolve(c.rpc('cs_plan_gate')).then(function (r) {
-        fin(!!(r && !r.error && r.data && r.data.ok === true));
+        /* 通信が届かなかった時、supabase-js は投げずに status 0 の error で返す＝答えていない側に数える */
+        fin(!!(r && !r.error && r.data && r.data.ok === true), !!r && !(r.error && r.status === 0));
       }, function (e) {
         try { if (typeof wsNote_ === 'function') wsNote_('週間計画の版の口', e); } catch (eN) {}
         fin(false);
@@ -12658,7 +12792,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    * 締め時刻: 「翌朝6時」＝その日の翌日6:00を過ぎたら締める。深夜まで続く夜勤の記録を
    *   0時で凍結させないための実務ルール（運用要件）。日付境界は既存 todayKey() と同じ端末ローカル時刻。 */
   function autoLockPast_(day) {
-    if (!settings.autoLockPast) return false;              /* 既定OFF＝未設定の端末は従来どおり */
+    if (!settings.autoLockPast) return false;              /* 既定ON（settings の既定 autoLockPast: true）。設定で OFF にした端末だけ従来どおり */
     if (!day || !day.meta || !day.meta.date) return false;
     var dt = day.meta.date;
     if (dt >= todayKey()) return false;                    /* 当日・未来日は対象外 */
@@ -13234,9 +13368,27 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     var dow = careDow(ui.currentDate);
     var events = [];
     var i, j;
+    /* 今の計画の開始日（planFrom）が開いている日より後の方は照合しない（2026-11-28・反証の指摘）。
+     * 切替が済むと予約は空・events は新しい計画になるため、切替日より前の日にも新しい計画が返り、
+     * 前の計画で作った札（実施済み・メモ）が消えていた。その日の盤面は前の計画で作られたまま残す
+     * （札を足さない・動かさない・消さない）。planFrom が 'YYYY-MM-DD' の文字でない方は今までどおり照合する */
+    var boardYmd_ = ui.currentDate;
+    var boardYmdOk_ = typeof boardYmd_ === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(boardYmd_);
+    var planLater_ = {};
+    /* 鍵は空白を除いた氏名（findCareEventByRef_ の norm と同じ・2026-11-28）＝氏名の空白の有無が違っても止まる */
+    var laterKey_ = function (x) { return String(x == null ? '' : x).replace(/[\s　]/g, ''); };
+    /* 札は氏名で結ぶので、止める氏名を先に全員分集め、同じ氏名の方の予定も積まない（積むと誰にも当たらず照合のたびに札が増える） */
+    if (boardYmdOk_) {
+      for (i = 0; i < careDb.residents.length; i++) {
+        var resL_ = careDb.residents[i];
+        if (resL_ && !resL_.movedOut && typeof resL_.planFrom === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(resL_.planFrom) &&
+            resL_.planFrom > boardYmd_) planLater_[laterKey_(resL_.name)] = 1;
+      }
+    }
     for (i = 0; i < careDb.residents.length; i++) {
       var res = careDb.residents[i];
       if (res.movedOut) continue; /* 退去者の予定は当日盤面に追加しない */
+      if (planLater_[laterKey_(res.name)] === 1) continue;   /* 今の計画がこの日より後に始まる方（と同じ氏名の方）は照合しない */
       /* 開いている日に効く予定（予約した次の計画の from 以降ならその予約の events・2026-11-27）。予約の無い利用者は今までどおり events */
       var evs = M.careEventsFor(res, ui.currentDate) || [];
       for (j = 0; j < evs.length; j++) {
@@ -13362,6 +13514,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     for (i = 0; i < day.tasks.length; i++) {
       var t = day.tasks[i];
       if (t.kind !== 'care' || !t.weeklyRef) continue;
+      if (planLater_[laterKey_(t.residentName)] === 1) continue;   /* 今の計画がこの日より後に始まる方の札は触らない（上の planLater_） */
       var hitId = -1;
       if (t.weeklyRef.evId) {
         for (j = 0; j < events.length; j++) {
@@ -13423,7 +13576,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       }
     }
     /* ③どの予定にも当たらなかった札の始末。
-     * evId付き(週間計画由来が明確)は配置済みでも削除＝「削除未反映」「重複表示」の根治を維持。
+     * evId付き(週間計画由来が明確)は配置済みでも削除＝「削除未反映」「重複表示」の根治を維持（今の計画の開始日より前の日の方の札は照合しないのでここへ来ない・2026-11-28）。
      * evId無し(支援マスタ seed 由来)は未配置のみ削除＝従来どおり。
      * 加えて、配置済み×evId無しの残骸も、週間計画がその利用者のその日を把握しているなら削除する
      * （2026-09-21・本人裁定）。従来はここを無条件に保護していたため、週間計画から消えた・時刻が
@@ -13433,6 +13586,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
      *   消す側へ倒さないための歯止め（原則4）。 */
     for (i = 0; i < pend3.length; i++) {
       var t3 = pend3[i];
+      /* evId 付きは人が触っていても消す（直す前と同じ）。今の計画の開始日より前の日の方（planLater_）の札は上で照合から外しているので、ここへ来ない（2026-11-28） */
       if (t3.weeklyRef.evId) { store.dispatch({ type: 'DELETE_TASK', id: t3.id }); removed++; }
       else if (t3.staffId === null) { store.dispatch({ type: 'DELETE_TASK', id: t3.id }); removed++; }
       else if (!M.careHumanTouched(t3) && M.planHasResidentDay(events, t3.residentName)) {
@@ -13460,6 +13614,16 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
      * 共有純関数 M.dedupCareSlots（配置移譲付き）を使い、消える分だけ DELETE_TASK する。
      * care_schedule_v2 本体は不変（DELETE_TASK は day.tasks のみ操作＝支援データは消さない）。 */
     var curTasks_ = store.get().tasks;
+    /* 照合しない方（planLater_）の札は畳みにも入れない＝その日の盤面をそのまま残す（2026-11-28） */
+    var laterAny_ = false, lk_;
+    for (lk_ in planLater_) if (Object.prototype.hasOwnProperty.call(planLater_, lk_)) { laterAny_ = true; break; }
+    if (laterAny_) {
+      var dedupIn_ = [];
+      for (lk_ = 0; lk_ < curTasks_.length; lk_++) {
+        if (!(curTasks_[lk_].kind === 'care' && planLater_[laterKey_(curTasks_[lk_].residentName)] === 1)) dedupIn_.push(curTasks_[lk_]);
+      }
+      curTasks_ = dedupIn_;
+    }
     var keepTasks_ = M.dedupCareSlots(curTasks_);
     if (keepTasks_.length < curTasks_.length) {
       var keepById_ = {}, ki_;
@@ -17925,6 +18089,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   function reassertBoardFixes_(day) {
     if (!day || !day.staff || !day.columns) return;
     if (onceLockedMeta_(day)) return;   /* ロック日・一度ロックした日は列固定の自己修復も凍結（保存配置を保持・2026-10-16） */
+    try { IM.restoreNightFromDaySlots(day.staff, day.columns, day.tasks, day.meta && day.meta.shiftStamp); } catch (eRn) {}   /* 日勤の列へ入った夜勤の札を戻す（2026-12-01） */
     try { SH.applyFlagsFromRoster(day.staff, getRosterStaff_()); } catch (eFl) {}
     try { IM.reassertReservedSlots(day.staff, day.columns, day.tasks, resolveReservedFlags_); } catch (eRs) {}
     try { recordReserveDiag_(day.staff, 'cloud', day.meta && day.meta.date); } catch (eD) {}
@@ -18423,7 +18588,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     for (i = 0; i < day.tasks.length; i++) { ct = {}; for (k in day.tasks[i]) if (Object.prototype.hasOwnProperty.call(day.tasks[i], k)) ct[k] = day.tasks[i][k]; tasks.push(ct); }
     for (i = 0; i < day.columns.length; i++) { co = {}; for (k in day.columns[i]) if (Object.prototype.hasOwnProperty.call(day.columns[i], k)) co[k] = day.columns[i][k]; co.staffIds = (day.columns[i].staffIds || []).slice(); cols.push(co); }
     var n = 0;
-    try { n = IM.reassertReservedSlots(staff, cols, tasks, resolveReservedFlags_); } catch (e) {}
+    try { if (!onceLockedMeta_(day)) n = IM.restoreNightFromDaySlots(staff, cols, tasks, day.meta && day.meta.shiftStamp); } catch (eRn) {}   /* 日勤の列へ入った夜勤の札を戻す（2026-12-01） */
+    try { n += IM.reassertReservedSlots(staff, cols, tasks, resolveReservedFlags_); } catch (e) {}
     if (n > 0) {
       store.dispatch({ type: 'SET_STAFF', staff: staff, columns: cols });
       store.dispatch({ type: 'SET_TASKS', tasks: tasks });
@@ -18712,7 +18878,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
                    : '接続先が未設定のためシフトを取得できません（設定で接続先のURL・合言葉を入力してください）。';
         done(null); return;
       }
-      var att = SH.extractAttendance(date, data.staff, data.symbols, data.plan, shiftPickOpts_());
+      var unreadOpts_ = shiftPickOpts_(); unreadOpts_.unread = [];
+      var att = SH.extractAttendance(date, data.staff, data.symbols, data.plan, unreadOpts_);
+      var unreadMsg_ = '';
+      try { unreadMsg_ = shiftUnreadNote_(date, unreadOpts_.unread, !!(opts.report || opts.toast || opts.force)); } catch (eUr) {}
       /* 予約スロット(自由枠①等)flagsを配置前に前倒し注入＝fillDayが一次配置で①を予約でき、
        * 土曜等の分割勤務日でも後段reassert非依存で列①に固定される（reservedSlotはWSロスター由来）。 */
       try { SH.enrichReservedFlags(att, resolveReservedFlags_); } catch (eEnr) {}
@@ -18784,6 +18953,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           if (exN_) msg += '／設定により ' + exN_ + '名は反映していません（頭数外）';
         } catch (eEx) {}
       }
+      if (unreadMsg_ && (opts.report || opts.toast)) msg += '／' + unreadMsg_;
       if (opts.report || opts.toast) { $('imResult').textContent = msg; toast(msg); }
       else setSyncState('シフト反映 ' + res.filled + '名');
       done(res);
@@ -19939,6 +20109,9 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    * carePullForce_: 次の取得では版が同じでもサーバーを採る（採った時に降ろす）。carePlanStaleAdopted_: 断られた後にサーバーを採った（送れたら降ろす）。
    * 採った後にもう一度断られたら送るのを止め、読み込み直しの知らせに乗せる（同じ中身を送って断られ続ける輪にしない） */
   var carePullForce_ = false, carePlanStaleAdopted_ = false;
+  /* carePlanStaleAdopted_ を結ぶ送信（2026-11-28・反証の指摘）。印は「取り込み直しの後の最初の送信」だけに効く。
+   * null＝まだ結んでいない。結んだ送信と別の送信が始まったら印を降ろす（数時間後の別の planstale で止まらない） */
+  var carePlanStaleSend_ = null;
   function pushCareNow() {
     carePushQueued_ = false;   /* バッジ用の記録だけ（送信の判定には使わない） */
     if (!syncOn()) return;
@@ -19952,6 +20125,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     if (typeof careStripAppVer_ === 'function') careStripAppVer_(data);
     var opsMax = careOpsMaxSeq_();   /* 送信時点までのcare編集op＝成功でジャーナルから除去 */
     var careVerRetried = false;   /* この送信で印つきの送り直しをしたか（1回まで・2026-11-27） */
+    var staleTok = {};   /* この送信の印（carePlanStaleSend_ と同じ物か比べるだけ・2026-11-28） */
     carePushBusy_ = true;
     try { updateSyncBadge_(); } catch (eSb) {}
     /* 版の印は、共通 DB の口 cs_plan_gate が答えた時だけ付ける（反証レビュー 2026-11-27）。確かめていない・なし・エラーは印なし＝改修前と同じ本文。
@@ -19977,7 +20151,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       var raw2 = '', data2 = null;
       try { raw2 = localStorage.getItem(CARE_KEY) || ''; } catch (eR) { wsNote_('pushCare.reread', eR); }
       if (raw2) { try { data2 = JSON.parse(raw2); } catch (eP) { data2 = null; } }
-      if (!data2 || raw2 === lastPushed.care) { stop(); return; }   /* 消えた・壊れた・もう送る物が無い */
+      if (!data2 || raw2 === lastPushed.care) { staleDrop_(); stop(); return; }   /* 消えた・壊れた・もう送る物が無い */
       if (typeof careStripAppVer_ === 'function') careStripAppVer_(data2);
       raw = raw2; data = data2; opsMax = careOpsMaxSeq_();
       careSend_(!!v);
@@ -19986,6 +20160,11 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     csGateCheck_(afterWait, (typeof CS_GATE_WAIT_MS === 'number') ? CS_GATE_WAIT_MS : 3000);
     return;
     function careSend_(withVer) {
+    /* 取り込み直しの後の最初の送信に印を結ぶ。別の送信が先に結んでいたら、その送信はもう済んだ＝印を降ろす（2026-11-28） */
+    if (typeof carePlanStaleSend_ !== 'undefined' && typeof carePlanStaleAdopted_ !== 'undefined' && carePlanStaleAdopted_) {
+      if (!carePlanStaleSend_) carePlanStaleSend_ = staleTok;
+      else if (carePlanStaleSend_ !== staleTok) { carePlanStaleAdopted_ = false; carePlanStaleSend_ = null; }
+    }
     if (withVer && typeof CS_APP_VER === 'number') data.csAppVer = CS_APP_VER;   /* 送るその時の写しにだけ版の印を付ける（Google へ送る時は gasCall が外す・2026-11-27） */
     gas({ action: 'put', key: CARE_KEY, rev: loadRevs().care || 0, data: data }, function (j) {
       carePushBusy_ = false;
@@ -19998,6 +20177,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         noteSyncSuccess_();
         careWipeNotified_ = false;   /* 一度成功したら次の拒否も必ず知らせる（繰り返し失敗を無言にしない） */
         if (typeof carePlanStaleAdopted_ !== 'undefined') carePlanStaleAdopted_ = false;
+        if (typeof carePlanStaleSend_ !== 'undefined') carePlanStaleSend_ = null;
       } else if (j && (j.conflict || j.error === 'bathwipe' || j.error === 'visitwipe')) {
         /* bathwipe/visitwipe（2026-08-05 追加のサーバー側ガード）＝通所の入浴や訪問が一度に大量に
            消える書き込みをサーバーが拒否した。拒否された以上サーバー側が正しいので、競合と同じ経路で
@@ -20040,7 +20220,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     });
     }   /* careSend_ の終わり */
     /* 印なしの送信を oldapp で断られた後の口の確かめ直し（1回の送信につき1回だけ・2026-11-27）。
-     * 「あり」なら送るその時の手元の中身・版・控えの番号で印つきで送る。「なし」・10秒で答えない時は今までどおり止めて読み込み直しを案内する */
+     * 「あり」なら送るその時の手元の中身・版・控えの番号で印つきで送る。口が「なし」と答えた時は今までどおり止めて読み込み直しを案内する。
+     * 答えなかった時（10秒・部品なし・通信が届かない）は止めずに後で送り直す（2026-11-28） */
     function careRecheck_() {
       var settled2 = false, wt2 = null;
       function release() {
@@ -20048,20 +20229,29 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         try { updateSyncBadge_(); } catch (eSb3) { wsNote_('pushCare.recheckBadge', eSb3); }
         if (carePushAgain_) { carePushAgain_ = false; schedulePushCare(); }
       }
-      function afterRecheck(v) {
+      function afterRecheck(v, said) {
         if (settled2) return;
         settled2 = true;
         if (wt2) clearTimeout(wt2);
-        if (!v) {
+        if (!v && said) {
           if (typeof careOldApp_ !== 'undefined') careOldApp_ = true;
           if (typeof handleOldAppReject_ === 'function') handleOldAppReject_(null);
           release(); return;
+        }
+        if (!v) {
+          /* 口が答えなかった（10秒で答えない・ログインの部品がまだ無い・通信が届かない）＝止めずに、今ある送り直しの道で後で送る
+           * （間隔と上限は scheduleRetry_ のまま・2026-11-28・反証の指摘）。控えは残す */
+          wsNote_('pushCare.recheckNoAnswer', new Error('cs_plan_gate no answer'));
+          release();
+          showOfflineIfPersistent_();
+          scheduleRetry_();
+          return;
         }
         if (!syncOn()) { release(); return; }
         var raw3 = '', data3 = null;
         try { raw3 = localStorage.getItem(CARE_KEY) || ''; } catch (eR3) { wsNote_('pushCare.recheckRead', eR3); }
         if (raw3) { try { data3 = JSON.parse(raw3); } catch (eP3) { data3 = null; } }
-        if (!data3 || raw3 === lastPushed.care) { release(); return; }   /* 消えた・壊れた・もう送る物が無い */
+        if (!data3 || raw3 === lastPushed.care) { staleDrop_(); release(); return; }   /* 消えた・壊れた・もう送る物が無い */
         if (typeof careStripAppVer_ === 'function') careStripAppVer_(data3);
         raw = raw3; data = data3; opsMax = careOpsMaxSeq_();
         careSend_(true);
@@ -20069,6 +20259,11 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       var lim = (typeof CS_GATE_RECHECK_MS === 'number') ? CS_GATE_RECHECK_MS : 10000;
       wt2 = setTimeout(function () { afterRecheck(false); }, lim);
       csGateCheck_(afterRecheck, lim, true);
+    }
+    /* 送る物が無かった＝取り込み直しの後の送信は無い。まだどの送信にも結んでいない印はその場で降ろす（2026-11-28） */
+    function staleDrop_() {
+      if (typeof carePlanStaleSend_ !== 'undefined' && !carePlanStaleSend_ &&
+          typeof carePlanStaleAdopted_ !== 'undefined' && carePlanStaleAdopted_) carePlanStaleAdopted_ = false;
     }
   }
   /* ══ 週間計画の未送信編集を踏まない（2026-08-31 追加）══════════════════════════
@@ -20148,7 +20343,9 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     saveRevsPatch({ care: rev });
     lastPushed.care = raw;
     if (typeof noteCareSeal_ === 'function') noteCareSeal_(raw, rev, route0);   /* 起動の軽い道の印（2026-10-28）。この後の再適用で手元が変われば、印と指紋が合わず次の起動は全文を取る */
+    var staleNew_ = typeof carePullForce_ !== 'undefined' && carePullForce_;
     if (typeof carePullForce_ !== 'undefined' && carePullForce_) { carePullForce_ = false; carePlanStaleAdopted_ = true; }   /* planstale の後にサーバーを採った（2026-11-27） */
+    if (staleNew_ && typeof carePlanStaleSend_ !== 'undefined') carePlanStaleSend_ = null;   /* 採り直した印はまだどの送信にも結ばない（2026-11-28） */
     /* サーバー版採用でローカル未送信のcare編集（詳細/入院/昼薬）が巻き戻らないよう再適用（冪等）。
      * マスタ一括適用分は stamp 判定付きの syncCareFromMaster が自然に再適用する。
      * 再適用で raw が変われば saveCareDb→schedulePushCare が自動でマージ結果を再送する。 */
@@ -20157,6 +20354,14 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     if (notify) toast('週間計画の他端末更新を取得しました');
     try { reconcileWeekly(); } catch (e2) {}
     renderAll();
+    /* 取り込み直しの後に送る物が無い（控えの再適用で手元が変わらなかった）＝その場で planstale の印を降ろす（2026-11-28・反証の指摘）。
+     * 残すと、数時間後に別の理由で断られた時に取り直さず止まっていた。まだどの送信にも結んでいない印だけを降ろす */
+    if (typeof carePlanStaleAdopted_ !== 'undefined' && carePlanStaleAdopted_ &&
+        !(typeof carePlanStaleSend_ !== 'undefined' && carePlanStaleSend_)) {
+      var rawNow_ = null;
+      try { rawNow_ = localStorage.getItem(CARE_KEY) || ''; } catch (eRn) { if (typeof wsNote_ === 'function') wsNote_('adoptCare.staleRead', eRn); }
+      if (rawNow_ !== null && rawNow_ === lastPushed.care) carePlanStaleAdopted_ = false;
+    }
   }
   /* 初回 care 取得の完了処理（1回だけ）。クラウドの care が手元に揃ってから
    * マスタ適用・盤面生成を行うことで、起動時の上書き事故を防ぐ */
@@ -22043,7 +22248,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    *   ・WS_APP_VER … 送る盤面に付ける「アプリの版」の印。Supabase の kv_put がこれより古い（または無い）盤面の書き込みを断る
    *   ・眠りから覚めた（時計が5分以上飛んだ）／10分以上隠れていたタブが戻った時は、公開中の版を確かめ終えるまで送受信を止める
    *   ・使っていない時（3分操作なし）は30分ごとに確かめ、新しい版があれば読み込み直す（日付は URL に残る＝同じ画面に戻る） */
-  var WS_BUILD = '20261127204704';
+  var WS_BUILD = '20261201154123';
   var WS_APP_VER = 2026112701;   /* 2026-11-27 週間計画の予約した次の計画（nextPlans）で先の日の盤面を作るようにした。前の版の画面が先の日の盤面を現行の予定で作り直し、
                                   * 予約の予定の札を消して送らないよう上げた（サーバーの下限は配信の後でチーフが決める）
                                   * （2026102701: 2026-10-27 まだ届いていないロックを「外した」に変えて送り、版の進んでいない古い未送信を退避して捨てる前の版の画面が、仕上げたロックの盤面を前の版で上書きしないよう上げた（代表者承認 A・B）
