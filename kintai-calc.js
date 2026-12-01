@@ -180,6 +180,19 @@
       var subs = (plan.subCells || {})[st.id] || {}, nsubs = (next.subCells || {})[st.id] || {};
       for (var dv in subs) if (DIV_OFFICE[dv]) sources.push({ div: dv, cells: subs[dv], nextCells: nsubs[dv] });
       var seqOf = {};
+      /* 夜勤の有給「(」「有)」の前後の日の確かめ（シフトアプリと同じ文・区分の行をまとめて日ごとに見る。月の1日の前日・末日の翌日は分からないので確かめない・2026-12-01） */
+      if (Sym.paidNightCheck && Sym.mergeParsed) {
+        var mgd = {};
+        for (var md = 1; md <= nd; md++) {
+          var ml = [];
+          for (var ms = 0; ms < sources.length; ms++) { var mr = cellOf(sources[ms].cells, md); ml.push(mr ? Sym.parseCell(mr, symbols) : null); }
+          mgd[md] = Sym.mergeParsed(ml);
+        }
+        for (var cd = 1; cd <= nd; cd++) {
+          var pnw = Sym.paidNightCheck(cd > 1 ? mgd[cd - 1] : undefined, mgd[cd], cd < nd ? mgd[cd + 1] : undefined);
+          for (var pw = 0; pw < pnw.length; pw++) warnings.push({ staff_id: st.id, date: dateOf(ym, cd), msg: pnw[pw] });
+        }
+      }
       for (var d = 1; d <= nd; d++) {
         var date = dateOf(ym, d);
         for (var si = 0; si < sources.length; si++) {
@@ -823,6 +836,20 @@
           for (var of in c.officeShare) sum.byOffice[of] = (sum.byOffice[of] || 0) + c.workMin * c.officeShare[of];
         }
         var paidMin = paidBy[st.staff_id + '|' + date] || 0, shiftPaid = paidMin;
+        /* 夜勤を有給で休んだ明けの日に夜勤入りもあるマス「有)(21」（代表者の決定 2026-12-01: 夜勤1回分の有給は明けの日に1日）。
+           同じマスから出た夜勤入りの予定はその夜からの勤務で、有給の日の所定ではない。有休の日数の比の式では、同じ記号の夜勤の予定を所定に入れない（入れると 0.5日に落ちる） */
+        /* 対象は「有)」の形の記号だけ（「日1 有」「有 (21」など前からの書き方の数え方は変えない・反証レビュー2）。夜勤の塊は区分の行の記号を空白でつなぐので、語に分けて照らす */
+        /* 記号の部品（shift-symbols.js）を読まない画面（給与）でも同じに数えるため、文字の形だけで見る（有休の行の記号で、頭が「休みの記号＋)」） */
+        var pSymD = (paidSym[st.staff_id + '|' + date] || []).filter(function (sy) { return /^[^()0-9:\-（）０-９：\s]+[)）]/.test(String(sy)); });
+        var dswP = dsw, dwP = dw;
+        for (var xp = 0; xp < bl.length; xp++) {
+          if (!bl[xp].night || !bl[xp].symbol) continue;
+          var bt = String(bl[xp].symbol).split(' '), hit = false;
+          for (var bi = 0; bi < bt.length; bi++) if (pSymD.indexOf(bt[bi]) >= 0) { hit = true; break; }
+          if (hit) { dswP -= bl[xp].schedWork; dwP -= bl[xp].workMin; }
+        }
+        if (dswP < 0) dswP = 0;
+        if (dwP < 0) dwP = 0;
         /* v4（L8）: 手で入れた有休の日は、手入力の日数（0.5 か 1）で数える。有休時間＝その日の予定の実働（無ければ480分）× 日数（半日は半分）。
            v5（反証A6 2026-11-20）: シフトの有休の行もある日も、日数は手入力を正にする（有給の台帳・画面の文「手入力の方を数える」とそろえる。前はシフトの日数を数えていた）。
            シフトの行もある日の有休時間は、シフトの有休の時間のまま（下の比の式で決まるシフトの日数より手入力の日数が少ない時だけ、その割合で減らす。
@@ -831,15 +858,15 @@
         var lu = leaveBy[st.staff_id + '|' + date], luDays = 0;
         if (lu) {
           luDays = +lu.days === 0.5 ? 0.5 : 1;
-          if (shiftPaid > 0) { var pdShift = shiftPaid / (dsw > 0 ? dsw + shiftPaid : 480) <= 0.5 ? 0.5 : 1; if (luDays < pdShift) paidMin = Math.round(shiftPaid * luDays / pdShift); }
+          if (shiftPaid > 0) { var pdShift = shiftPaid / (dswP > 0 ? dswP + shiftPaid : 480) <= 0.5 ? 0.5 : 1; if (luDays < pdShift) paidMin = Math.round(shiftPaid * luDays / pdShift); }
           else paidMin = Math.round((dsw > 0 ? dsw : 480) * luDays);
         }
         (paidSym[st.staff_id + '|' + date] || []).forEach(function (sy) { sum.counts[sy] = (sum.counts[sy] || 0) + 1; });
         if (dsw > 0 || paidMin > 0) sum.schedDays++;   /* 所定日数＝働く予定か有休のある日（仮置き） */
-        if (dw > 0) (workSym[st.staff_id + '|' + date] || []).forEach(function (sy) { sum.counts[sy] = (sum.counts[sy] || 0) + 1; });   /* 働いた日の予定の記号ごと */
+        if (dw > 0) (workSym[st.staff_id + '|' + date] || []).forEach(function (sy) { if (pSymD.indexOf(sy) < 0) sum.counts[sy] = (sum.counts[sy] || 0) + 1; });   /* 「有)(21」は有休の側で1回数えた（同じマスを2回にしない・2026-12-01） */   /* 働いた日の予定の記号ごと */
         /* 取り込んだ人だけが使う: 予定の働く日の記号を「予定どおり働いた」として数える（有休の記号は上と同じ） */
         (paidSym[st.staff_id + '|' + date] || []).forEach(function (sy) { paidCnt[sy] = (paidCnt[sy] || 0) + 1; schedCnt[sy] = (schedCnt[sy] || 0) + 1; });
-        if (dsw > 0) { schedWorkDays++; (workSym[st.staff_id + '|' + date] || []).forEach(function (sy) { schedCnt[sy] = (schedCnt[sy] || 0) + 1; }); }
+        if (dsw > 0) { schedWorkDays++; (workSym[st.staff_id + '|' + date] || []).forEach(function (sy) { if (pSymD.indexOf(sy) < 0) schedCnt[sy] = (schedCnt[sy] || 0) + 1; }); }
         /* 法定休日の労働は法定外残業に重ねない（v2-9）。legal_holiday が null なら dhol は 0 で従来どおり */
         var legal = Math.max(0, dw - dhol - (cfg.variableMonth ? Math.max(480, dsw) : 480));
         sum.legalOverMin += legal; sum.workMin += dw;
@@ -851,9 +878,9 @@
         /* 有休日数は 0.5 刻み: 有休分 ÷ その日の所定（働く予定もある日は 予定の実働＋有休分・無ければ 480）が 0.5 以下なら 0.5、超えれば 1（仮置き v2-6） */
         var pdays = 0;
         if (luDays) { pdays = luDays; sum.paidDays += pdays; sum.paidMin += paidMin; }
-        else if (paidMin > 0) { pdays = paidMin / (dsw > 0 ? dsw + paidMin : 480) <= 0.5 ? 0.5 : 1; sum.paidDays += pdays; sum.paidMin += paidMin; }
-        if (pdays > 0 && dsw === 0) { sum.paidNoSchedDays += pdays; sum.paidNoSchedMin += paidMin; }   /* 予定の無い日の有休（シフトの「有」の日・手入力で予定の無い日） */
-        if (pdays > 0 && dw === 0) sum.paidOffDays += pdays;   /* 働いていない日の有休（日給は働いた日の有休を上乗せしない） */
+        else if (paidMin > 0) { pdays = paidMin / (dswP > 0 ? dswP + paidMin : 480) <= 0.5 ? 0.5 : 1; sum.paidDays += pdays; sum.paidMin += paidMin; }
+        if (pdays > 0 && dswP === 0) { sum.paidNoSchedDays += pdays; sum.paidNoSchedMin += paidMin; }   /* 「有)(21」は夜の勤務を除いて「有)」だけの日と同じに払う（2026-12-01） */   /* 予定の無い日の有休（シフトの「有」の日・手入力で予定の無い日） */
+        if (pdays > 0 && dwP === 0) sum.paidOffDays += pdays;   /* 「有)(21」の夜の実働はその夜からの勤務（日給の有休を落とさない・反証レビュー2） */   /* 働いていない日の有休（日給は働いた日の有休を上乗せしない） */
         if (noPunchAll && bl.length && paidMin === 0) sum.noPunchDays++;
         /* 給与段4 の反証レビュー（2026-11-20・1）: 欠勤の印がある日でも、その日に休暇（特別休暇・代休・時間単位の有休）があれば欠勤に数えず、休暇として1回だけ数える */
         var ablA = absBy[st.staff_id + '|' + date];
