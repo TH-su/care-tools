@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-UUWlQlVhlLcIZ6RMtq0ZYJ2RNN4vRZMjK8bd2RD8agw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-YkLLM2wvhKD4n9QGUAi7fIZpHhltbE9BSEF4wpq5LWk='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, user-scalable=yes">
 <meta http-equiv="Cache-Control" content="no-store">
 <meta name="robots" content="noindex,nofollow">
@@ -5262,6 +5262,19 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       var endMin = timeToMin(mo[1]);
       res.parts.push({ kind: 'nightOut', endMin: endMin, pairKnown: !!outSym });
       rest = rest.slice(mo[0].length);
+    } else {
+      /* 明けの側を休みにした書き方「有)」「有)(21」「休)」（2026-12-01 本人報告: 「有)(21」の夜勤入りが盤面に出なかった）。
+       * 「)」の前が休みの記号（有給・公休・休・希望休など＝勤務でない記号）なら、明けの側は休みとして読み、続く「(21」は夜勤入りとして読む。
+       * 従来は先頭が数字でないため丸ごと読めず、同じセルの夜勤入りまで捨てていた。勤務の記号（早・日1 など）は対象にしない。 */
+      var mOff = rest.match(/^([^()0-9:\-]+)\)/);
+      if (mOff) {
+        var offCode = ALIASES[mOff[1]] || mOff[1];
+        var offSym = findSymbol(symbols, offCode);
+        if (offSym && (offSym.type === 'off' || offSym.type === 'paidOff' || offSym.type === 'publicOff')) {
+          res.parts.push(symbolToPart(offSym));
+          rest = rest.slice(mOff[0].length);
+        }
+      }
     }
     if (rest !== '') {
       var mi = rest.match(RE_NIGHT_IN);
@@ -5368,13 +5381,14 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   /* セル文字列を空白区切りで分割し、各トークンをパースして parts を結合する。
    * 分割勤務（同区分で朝＋夜）を1セルに2範囲「7-9 16-19」で記載するケースに対応。
    * 空白が無い通常セル（'早'/'8)(22' 等）は1トークンとして従来どおり処理。 */
-  function partsOf(raw, symbols) {
+  function partsOf(raw, symbols, errs) {
     var out = [];
     var tokens = String(raw === null || raw === undefined ? '' : raw).split(/[\s　]+/);
     for (var i = 0; i < tokens.length; i++) {
       if (!tokens[i]) continue;
       var pr = parseShiftCell(tokens[i], symbols);
       for (var j = 0; j < pr.parts.length; j++) out.push(pr.parts[j]);
+      if (errs && pr.error) errs.push(pr.error);   /* 読めなかった記号（黙って捨てずに知らせるため・2026-12-01） */
     }
     return out;
   }
@@ -5496,7 +5510,12 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
          * 主区分でまとめると施設行の勤務まで訪問扱い等の誤認識になるため、行の区分(division)をそのまま使う。 */
         var nightDiv = (division === '訪問') ? '訪問' : '施設';
         var nightDivs = [nightDiv];
-        var parts = partsOf(rows[ri].raw, symbols);   /* 複数範囲(空白区切り)に対応 */
+        var cellErrs = [];
+        var parts = partsOf(rows[ri].raw, symbols, cellErrs);   /* 複数範囲(空白区切り)に対応 */
+        /* 読めない記号があったセルは opts.unread へ控える（氏名・区分・記号だけ。盤面へ出さなかった勤務を画面で知らせる・2026-12-01） */
+        if (cellErrs.length && opts && opts.unread && opts.unread.push) {
+          opts.unread.push({ name: name, division: division, raw: String(rows[ri].raw), dropped: !parts.length });
+        }
         if (!parts.length) continue;
         for (var p = 0; p < parts.length; p++) {
           var part = parts[p];
@@ -11159,6 +11178,23 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
                    medColor: 'yellow' };   /* 昼食後薬の目印の色（デイの Excel 出力・WSExport.MED_COLORS の key。知らない値は黄色） */
   /* シフト取込系の共通オプション（extractAttendance / otherOfficeByName へ同じ値を渡す＝判定の非対称を作らない） */
   function shiftPickOpts_() { return { hideNonHeadcount: settings.hideNonHeadcount !== false }; }
+  /* シフトの記号を読めず、盤面に出していない勤務を知らせる（2026-12-01 本人報告: 夜勤入りの職員が盤面に出なかった）。
+   * 黙って捨てない。文は「職員名（区分「記号」）」を並べるだけ。自動の反映では同じ日・同じ中身を1回だけ知らせる（毎分の反映で繰り返さない）。
+   * 返値は手動の反映の結果に添える文（無ければ空）。 */
+  var shiftUnreadSeen_ = {};
+  function shiftUnreadNote_(date, list, manual) {
+    if (!list || !list.length) return '';
+    var items = [], i;
+    for (i = 0; i < list.length && items.length < 6; i++) {
+      var u = list[i];
+      if (!u) continue;
+      items.push(String(u.name || '') + '（' + String(u.division || '') + '「' + String(u.raw || '') + '」' + (u.dropped ? '' : '・一部') + '）');
+    }
+    var text = 'シフトの記号を読めず盤面に出していない勤務があります: ' + items.join('、') + (list.length > items.length ? ' ほか' : '') + '。シフトアプリで記号を確かめてください';
+    var sig = date + '|' + text;
+    if (!manual && !shiftUnreadSeen_[sig]) { shiftUnreadSeen_[sig] = true; toast(text, true, 8000); }
+    return text;
+  }
   function loadSettings() {
     var hasStoredRetention = false;   /* ws_settings に保持日数が明示保存されているか */
     try {
@@ -18838,7 +18874,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
                    : '接続先が未設定のためシフトを取得できません（設定で接続先のURL・合言葉を入力してください）。';
         done(null); return;
       }
-      var att = SH.extractAttendance(date, data.staff, data.symbols, data.plan, shiftPickOpts_());
+      var unreadOpts_ = shiftPickOpts_(); unreadOpts_.unread = [];
+      var att = SH.extractAttendance(date, data.staff, data.symbols, data.plan, unreadOpts_);
+      var unreadMsg_ = '';
+      try { unreadMsg_ = shiftUnreadNote_(date, unreadOpts_.unread, !!(opts.report || opts.toast || opts.force)); } catch (eUr) {}
       /* 予約スロット(自由枠①等)flagsを配置前に前倒し注入＝fillDayが一次配置で①を予約でき、
        * 土曜等の分割勤務日でも後段reassert非依存で列①に固定される（reservedSlotはWSロスター由来）。 */
       try { SH.enrichReservedFlags(att, resolveReservedFlags_); } catch (eEnr) {}
@@ -18910,6 +18949,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           if (exN_) msg += '／設定により ' + exN_ + '名は反映していません（頭数外）';
         } catch (eEx) {}
       }
+      if (unreadMsg_ && (opts.report || opts.toast)) msg += '／' + unreadMsg_;
       if (opts.report || opts.toast) { $('imResult').textContent = msg; toast(msg); }
       else setSyncState('シフト反映 ' + res.filled + '名');
       done(res);
@@ -22204,7 +22244,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    *   ・WS_APP_VER … 送る盤面に付ける「アプリの版」の印。Supabase の kv_put がこれより古い（または無い）盤面の書き込みを断る
    *   ・眠りから覚めた（時計が5分以上飛んだ）／10分以上隠れていたタブが戻った時は、公開中の版を確かめ終えるまで送受信を止める
    *   ・使っていない時（3分操作なし）は30分ごとに確かめ、新しい版があれば読み込み直す（日付は URL に残る＝同じ画面に戻る） */
-  var WS_BUILD = '20261201095957';
+  var WS_BUILD = '20261201105024';
   var WS_APP_VER = 2026112701;   /* 2026-11-27 週間計画の予約した次の計画（nextPlans）で先の日の盤面を作るようにした。前の版の画面が先の日の盤面を現行の予定で作り直し、
                                   * 予約の予定の札を消して送らないよう上げた（サーバーの下限は配信の後でチーフが決める）
                                   * （2026102701: 2026-10-27 まだ届いていないロックを「外した」に変えて送り、版の進んでいない古い未送信を退避して捨てる前の版の画面が、仕上げたロックの盤面を前の版で上書きしないよう上げた（代表者承認 A・B）
