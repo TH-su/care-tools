@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-2m5qAos8X3chhvK40drmnx5ODS/EDVJIh7bQic3282w='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-bgetLu/AzWGbdxO5i34o+FFLzfHDoRGY6dZbehyG7A8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, user-scalable=yes">
 <meta http-equiv="Cache-Control" content="no-store">
 <meta name="robots" content="noindex,nofollow">
@@ -1140,6 +1140,9 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         var sub = parseCell(nonEmpty[tk], symbols);   /* 各トークンは空白を含まない＝単一解釈へ */
         for (var sp = 0; sp < sub.parts.length; sp++) multi.parts.push(sub.parts[sp]);
         if (sub.error && !multi.error) multi.error = sub.error;
+        if (sub.paidNightStart) multi.paidNightStart = true;
+        if (sub.offBeforeClose) { multi.offBeforeClose = true; multi.offBeforeCloseCode = sub.offBeforeCloseCode; }
+        if (sub.nightAltOff) multi.nightAltOff = true;
       }
       return multi;
     }
@@ -1180,6 +1183,21 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
        * freee 出力では明けの日＝休み扱いのため、時刻が無くても公休/欠勤を決められる。 */
       res.parts.push({ kind: 'nightOut', endMin: null, pairKnown: false });
       rest = rest.slice(1);
+    } else {
+      /* 夜勤を有給で休んだ明けの日「有)」「有)(21」「有)(」（代表者の決定 2026-12-01）。
+       * 「)」の前が休みの記号（有給・公休・休など＝勤務でない記号）なら、その休みとして読む。夜勤の明けの勤務は無い。
+       * 夜勤1回分の有給は明けの日に1日として数える（入りの日の「(」は数えない）。勤務の記号（早・日1 など）は対象にしない。 */
+      var mOff = rest.match(/^([^()0-9:\-]+)\)/);
+      if (mOff) {
+        var offCode = ALIASES[mOff[1]] || mOff[1];
+        var offSym = findSymbol(symbols, offCode);
+        if (offSym && (offSym.type === 'off' || offSym.type === 'paidOff' || offSym.type === 'publicOff')) {
+          res.parts.push(symbolToPart(offSym));
+          res.offBeforeClose = true;   /* 「有)」の形（前後の日の確かめ paidNightCheck に使う） */
+          res.offBeforeCloseCode = mOff[1];
+          rest = rest.slice(mOff[0].length);
+        }
+      }
     }
     if (rest !== '') {
       var mi = rest.match(RE_NIGHT_IN);
@@ -1190,6 +1208,11 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           pairEndMin: inSym && inSym.pairEnd ? timeToMin(inSym.pairEnd) : null };
         res.parts.push(part);
         rest = '';
+      } else if (rest === '(') {
+        /* 時刻の無い「(」＝夜勤を有給で休む夜の入りの印（明けの日に「有)」と書く・代表者の決定 2026-12-01）。
+         * 勤務にも休みにも有給にも数えない（有給は明けの日に1日）。読めない記号として赤くしない。 */
+        res.paidNightStart = true;
+        rest = '';
       } else if (rest.charAt(0) === '(') {
         /* 「(有」のような夜枠の代替記号 */
         var alt = rest.slice(1);
@@ -1197,11 +1220,12 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         var altSym = findSymbol(symbols, alt);
         if (altSym && altSym.type !== 'work') {
           res.parts.push(symbolToPart(altSym));
+          res.nightAltOff = true;   /* 夜の枠を休みにした「(有」「7)(有」（paidNightCheck に使う・2026-12-01） */
           rest = '';
         }
       }
     }
-    if (res.parts.length === 0) {
+    if (res.parts.length === 0 && !res.paidNightStart) {
       res.error = '解釈できない記号: ' + norm;
     } else if (rest !== '') {
       res.error = '一部を解釈できません: ' + norm;
@@ -1341,7 +1365,45 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     return news;
   }
 
+  /* 夜勤を有給で休む書き方（入りの日「(」・明けの日「有)」）の前後の日の確かめ（反証レビュー 2026-12-01）。
+   * 「(」は赤くしない代わりに、翌日が「有)」で始まらない時と、「有)」の前日に夜勤入りがある時（同じ夜を勤務と有給で二重に数える）に知らせる。
+   * prev・cur・next は parseCell の結果（空のマスは null・月の外で分からない時は undefined＝確かめない）。返値は知らせの文の配列（無ければ空）。
+   * 同じ人の区分の行が複数ある時は、日ごとに mergeParsed でまとめてから渡す（「(」と「有)」が別の行に入っても誤って知らせない）。 */
+  function mergeParsed(list) {
+    var out = null;
+    for (var i = 0; i < (list || []).length; i++) {
+      var p = list[i];
+      if (!p) continue;
+      if (!out) out = { parts: [], paidNightStart: false, offBeforeClose: false, offBeforeCloseCode: null, nightAltOff: false };
+      for (var j = 0; j < p.parts.length; j++) out.parts.push(p.parts[j]);
+      if (p.paidNightStart) out.paidNightStart = true;
+      if (p.offBeforeClose) { out.offBeforeClose = true; out.offBeforeCloseCode = p.offBeforeCloseCode; }
+      if (p.nightAltOff) out.nightAltOff = true;
+    }
+    return out;
+  }
+  function paidNightCheck(prev, cur, next) {
+    var out = [];
+    if (!cur) return out;
+    if (cur.paidNightStart && next !== undefined && !(next && next.offBeforeClose)) {
+      out.push('「(」の翌日が「有)」ではありません（夜勤を有給で休む時は明けの日に「有)」と書きます。夜勤に入るなら「(21」のように時刻を書きます）');
+    }
+    if (cur.offBeforeClose && prev) {
+      var mk = '「' + (cur.offBeforeCloseCode || '有') + ')」';
+      for (var i = 0; i < prev.parts.length; i++) {
+        if (prev.parts[i].kind === 'nightIn') {
+          out.push('前日に夜勤入りがあるのに' + mk + 'です（同じ夜を勤務と休みで二重に数えていないか確かめてください。休む夜は前日を「(」と書きます）');
+          break;
+        }
+      }
+      if (prev.nightAltOff) out.push('前日の夜の枠が休みなのに' + mk + 'です（同じ夜を2回休みに数えていないか確かめてください。休む夜は前日を「(」と書きます）');
+    }
+    return out;
+  }
+
   var api = {
+    paidNightCheck: paidNightCheck,
+    mergeParsed: mergeParsed,
     normalizeCell: normalizeCell,
     timeToMin: timeToMin,
     minToTime: minToTime,
@@ -1455,6 +1517,19 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         }
       }
       parsedRows.push({ row: rows[r], parsed: parsed });
+    }
+    /* 夜勤の有給「(」「有)」の前後の日の確かめ。区分の行をまとめて日ごとに見る（月の最後の日の翌日・1日の前日は分からないので確かめない・2026-12-01） */
+    if (Sym.paidNightCheck && Sym.mergeParsed) {
+      var mg = {};
+      for (d = 1; d <= days; d++) {
+        var lst = [];
+        for (var rr = 0; rr < parsedRows.length; rr++) lst.push(parsedRows[rr].parsed[d]);
+        mg[d] = Sym.mergeParsed(lst);
+      }
+      for (d = 1; d <= days; d++) {
+        var pn = Sym.paidNightCheck(d > 1 ? mg[d - 1] : undefined, mg[d], d < days ? mg[d + 1] : undefined);
+        for (var pw = 0; pw < pn.length; pw++) { perDay[d].warnings.push(pn[pw]); warnings.push({ day: d, msg: pn[pw] }); }
+      }
     }
 
     for (d = 1; d <= days; d++) {
@@ -1999,6 +2074,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     for (var j = 0; j < list.length; j++) {
       var code = list[j], p = SymLib.parseCell(code, symbols);
       var row = { code: code, start: '', end: '', breakH: '', hours: '', note: '' };
+      if (!p.error && !p.parts.length && p.paidNightStart) { row.note = '夜勤を有給で休む夜の入りの印（数えない。有給は明けの日の「有)」で1日）'; out.push(row); continue; }
       if (p.error || !p.parts.length) { row.note = '記号マスタに無い書き方です'; out.push(row); continue; }
       var starts = [], ends = [], brMin = 0, workMin = 0, notes = [], unknown = false;
       for (var k = 0; k < p.parts.length; k++) {
@@ -3427,8 +3503,11 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         var parsed = Sym.parseCell(joined, opts.symbols);
         var parts = parsed && parsed.parts ? parsed.parts : [];
         if (!Sym.normalizeCell(joined)) continue;
+        /* 夜勤を有給で休む夜の入りの印「(」だけの日は出さない（有給は明けの日「有)」に1日・代表者の決定 2026-12-01） */
+        if (!parts.length && parsed && parsed.paidNightStart && !parsed.error) continue;
         var info = { raw: joined, norm: Sym.normalizeCell(joined), single: vals.length === 1,
-                     goudou: !!(parsed && parsed.goudou),   /* 同行(早遅手当なし)接尾「/同」 */
+                     goudou: !!(parsed && parsed.goudou),
+                     offBeforeClose: !!(parsed && parsed.offBeforeClose),   /* 「有)」の形（休暇名を記号「有」で引く・2026-12-01） */   /* 同行(早遅手当なし)接尾「/同」 */
                      workParts: [], nightIn: null, nightOut: null, offPart: null };
         for (var pi = 0; pi < parts.length; pi++) {
           var pk = parts[pi].kind;
@@ -3468,6 +3547,11 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           } else {
             warnings.push({ name: st.name, day: d, raw: String(info2.raw),
                             reason: 'パターン未対応（対応表で指定してください）' });
+          }
+          /* 「有)(21」のように同じ日に有給と夜勤入りがある時、freee の1日1行には夜勤だけを出す。有給を黙って落とさない（2026-12-01） */
+          if (info2.offPart && info2.offPart.kind === 'paidOff') {
+            warnings.push({ name: st.name, day: d, raw: String(info2.raw),
+                            reason: '同じ日の有給は出していません（夜勤入りを出しました。有給は freee で手で入れてください）' });
           }
           continue;
         }
@@ -3547,6 +3631,11 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         /* 4) 休みのみ: 「希休」「希望休」等のエイリアスを「希」へ正規化してから休暇名を引く */
         if (info2.offPart) {
           var offKey = (Sym.ALIASES && Sym.ALIASES[norm]) ? Sym.ALIASES[norm] : norm;
+          /* 「有)」「有)(」のように休みの記号に印が付いた日は、休みの記号そのもの（「有」）で休暇名を引く（反証レビュー 2026-12-01: 設定の休暇名が効かなかった） */
+          if (info2.offBeforeClose && !Object.prototype.hasOwnProperty.call(offNames, offKey) && info2.offPart.code) {
+            var ck = Sym.normalizeCell(info2.offPart.code);
+            offKey = (Sym.ALIASES && Sym.ALIASES[ck]) ? Sym.ALIASES[ck] : ck;
+          }
           var name = Object.prototype.hasOwnProperty.call(offNames, offKey)
             ? offNames[offKey]
             : (info2.offPart.kind === 'paidOff' ? '有給休暇' : '公休');
