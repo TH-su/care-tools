@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-dFyiMOatYrBx+BHgx9YlXDVTfE6j+GuocCS6dxHJiW0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-hUNJiFbyNctK2Z9CD1RuDJ+42+90QKE54uYbk5U9JLg='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, user-scalable=yes">
 <meta http-equiv="Cache-Control" content="no-store">
 <meta name="robots" content="noindex,nofollow">
@@ -11630,6 +11630,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       var gz = 1;
       try { gz = Store.getLocal('gridZoom', 1); } catch (e) {}
       if (!(typeof gz === 'number' && isFinite(gz) && gz >= this.GRID_ZOOM_MIN && gz <= this.GRID_ZOOM_MAX)) gz = 1;   /* 知らない値は 100% */
+      if (gz < 1) gz = 1;   /* 縮めた倍率は開き直した時に持ち越さない（トラックパッドのつまみで気づかず縮み、マスの字が小さいまま残った・2026-12-02 本人の報告）。大きくした倍率だけ残す */
       this._gridZoom = Math.round(gz * 100) / 100;
       document.documentElement.style.setProperty('--grid-zoom', String(this._gridZoom));
       this.updateZoomUI_();
