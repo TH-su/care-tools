@@ -656,7 +656,7 @@ function refreshRoster(){
         emptyGuarded=true;
         toast('⚠️ サーバーから空の一覧が返されたため、ローカルの一覧を保持しました');
       }else{
-        roster=list.map(normRosterRow);rosterPurged_=false;saveRosterCache();writeCommonRoster();   // サーバーから取り直せたので「名簿を捨てた印」を下ろす（emptyGuarded 側では下ろさない）
+        roster=list.map(normRosterRow);rosterPurged_=false;rosterFetchedAt_=new Date().toISOString();saveRosterCache();writeCommonRoster();   // サーバーから取り直せたので「名簿を捨てた印」を下ろす（emptyGuarded 側では下ろさない）
         /* 統合 0004（2026-09-26・段階移行の①）: 基本項目の写しを Supabase へ。事務所・管理者として Google で
            ログインしている時だけ書く（それ以外・現場端末では何もしない）。失敗しても一覧の動きは変えない */
         /* 写しの記録には、この一覧と一緒に届いた版数（stateRev・srev）も残す（移行 0019・2026-10-22・反証レビューの指摘）。
@@ -1009,6 +1009,10 @@ var weightIdx={};   // renderRoster が毎回作り直す（体重アプリで�
      ★ここに機微情報（病名・処方・家族連絡先・体重の実測値など）は足さない。
        この値は全アプリの端末 localStorage に残るため、増やすほど回収できなくなる。 */
 var COMMON_KEY='su_residents_common';
+/* この画面がサーバーから名簿を取り直せた時刻（ISO・メモリだけ）。共有名簿に fetchedAt として添える（2026-12-02）。
+   共有名簿の updatedAt は「書いた時刻」で、端末の控えの名簿（何週間も前のことがある）を書いた時にも今の時刻になる。
+   週間計画は介護度をそろえる時に、この「取り直した時刻」で新しさを決める（取り直せていない時は添えない） */
+var rosterFetchedAt_='';
 var COMMON_FIELDS=['name','kana','room','gender','careLevel','height','hospitalized'];
 function writeCommonRoster(){
   /* ★現場端末では書かない（2026-10-01）。切り替えで roster を空にした後に届いた応答（入院トグル・保存の後処理）が、
@@ -1027,7 +1031,9 @@ function writeCommonRoster(){
       if(Array.isArray(r.targetApps))e.targetApps=r.targetApps.slice(); // 対象アプリのフラグも配信
       return e;
     });
-    localStorage.setItem(COMMON_KEY,JSON.stringify({v:1,updatedAt:new Date().toISOString(),residents:residents}));
+    var cm={v:1,updatedAt:new Date().toISOString(),residents:residents};
+    if(typeof rosterFetchedAt_==='string'&&rosterFetchedAt_)cm.fetchedAt=rosterFetchedAt_;
+    localStorage.setItem(COMMON_KEY,JSON.stringify(cm));
   }catch(e){/* 共有キャッシュは失敗しても本体運用に影響させない */}
 }
 
@@ -8589,6 +8595,7 @@ function renderView(r){
      ★期間の記載が無い行（手入力・古い自動記録）は【末尾へ】。落とさないが、
        期間順の中に混ぜると、どこに出るか読めない（レビュー L-3）。 */
   var chist=Array.isArray(r.careLevelHistory)?r.careLevelHistory.slice():[];
+  var chDue=clhNextDue_(r, todayISO());   /* 認定期間が終わり、次の期間が履歴の行にだけある（2026-12-02） */
   if(chist.length){
     var chCur=clhOf_(r);
     if(!clhEmpty_(chCur)) chist=chist.filter(function(s){ return !clhSame_(s,chCur); });
@@ -8605,9 +8612,20 @@ function renderView(r){
                  (s.certEnd?(' 〜 '+(fmtJDate(s.certEnd)||s.certEnd)):'');
       var tail=s.__cur ? '現在'
         : [s.changedAt?('記録 '+(fmtJDate(s.changedAt)||s.changedAt)):'', s.note].filter(Boolean).join(' / ');
-      return'<div style="display:flex;gap:10px;padding:5px 0;border-bottom:1px dotted var(--g3)"><span style="flex:1 1 150px;min-width:120px;font-weight:700;color:var(--pri-d)">'+esc(period||'（認定期間の記載なし）')+'</span><span style="flex-shrink:0;min-width:80px;font-weight:700">'+esc(s.value||'')+'</span><span style="flex:1 1 auto;color:'+(s.__cur?'var(--pri-d);font-weight:700':'var(--g7)')+'">'+esc(tail)+((!s.__cur&&s.changedBy)?'<span class="clh-by"> / 記録した人 '+esc(String(s.changedBy).slice(0,60))+'</span>':'')+'</span></div>';
+      return'<div style="display:flex;gap:10px;padding:5px 0;border-bottom:1px dotted var(--g3)"><span style="flex:1 1 150px;min-width:120px;font-weight:700;color:var(--pri-d)">'+esc(period||'（認定期間の記載なし）')+'</span><span style="flex-shrink:0;min-width:80px;font-weight:700">'+esc(s.value||'')+'</span><span style="flex:1 1 auto;color:'+(s.__cur?'var(--pri-d);font-weight:700':'var(--g7)')+'">'+esc(tail)+((s.__cur&&chDue)?'<span class="clh-due">（'+(chDue.ended?'認定期間が終わっています':'履歴に新しい期間があります')+'）</span>':'')+((!s.__cur&&s.changedBy)?'<span class="clh-by"> / 記録した人 '+esc(String(s.changedBy).slice(0,60))+'</span>':'')+'</span></div>';
     }).join('');
-    h+='<div class="sec"><div class="sec-lbl">介護度の変更履歴</div><div class="sec-body"><div class="cell" style="border-right:none;border-bottom:none">'+chHtml+'</div></div></div>';
+    var chDueHtml='';
+    if(chDue){
+      var dr=chDue.row;
+      chDueHtml='<div class="clh-due" role="alert" style="margin:0 0 8px;padding:10px 12px;border:2px solid var(--ng);border-radius:8px;background:var(--ng-l);color:#5c1410;line-height:1.6">'+
+        (chDue.ended?'<b>⚠ 認定期間（'+esc(fmtJDate(clhNorm_(r.careCertEnd))||clhNorm_(r.careCertEnd))+'まで）が終わっています。</b><br>'
+                    :'<b>⚠ 今の介護度より新しい期間が履歴に入っています。</b><br>')+
+        '新しい期間（'+esc(fmtJDate(clhNorm_(dr.certStart))||clhNorm_(dr.certStart))+'〜'+(clhNorm_(dr.certEnd)?esc(fmtJDate(clhNorm_(dr.certEnd))||clhNorm_(dr.certEnd)):'')+'・'+esc(clhNorm_(dr.value))+'）が履歴にだけ入っていて、今の介護度は '+esc(clhNorm_(r.careLevel)||'未登録')+' のままです。'+
+        '週間計画などほかのアプリは今の介護度で計算します。'+
+        (getDeviceRole()==='field'?'':'<br><button class="btn btn-pri" type="button" data-clh-promote="1" style="margin-top:8px;min-height:44px">新しい期間を今の介護度にする（編集画面で保存）</button>')+
+        '</div>';
+    }
+    h+='<div class="sec"><div class="sec-lbl">介護度の変更履歴</div><div class="sec-body"><div class="cell" style="border-right:none;border-bottom:none">'+chDueHtml+chHtml+'</div></div></div>';
   }
   // 基本事項
   h+='<div class="sec"><div class="sec-lbl">基本事項</div><div class="sec-body">'+
@@ -9098,6 +9116,31 @@ function clhOf_(src){
 function clhEmpty_(s){
   for(var i=0;i<CLH_KEYS.length;i++) if(clhNorm_(s[CLH_KEYS[i]])) return false;
   return true;
+}
+/* 履歴にだけ入れた新しい期間が、今の介護度に移っていない時に、その行を返す（無ければ null）（2026-12-02 本人指示）。
+   今の介護度は自動では切り替わらない。週間計画などほかのアプリは今の介護度（careLevel）だけを読むので、
+   次の期間（更新認定・区分変更）を履歴の行にだけ入れたままにすると、開始日を過ぎても前の介護度で計算され、週間計画の介護度が前の介護度へ戻る。
+   条件: 履歴の行の介護度が入っていて、開始が今日以前・終了が空か今日以後で、
+         開始が今の認定期間(終了)より後（今の期間が終わった＝更新認定）か、今の認定期間(開始)より後（区分変更）。
+   いくつも当たる時は開始がいちばん新しい行。返す ended は今の認定期間が終わっているか。書くのは人が保存した時だけ（ここは読むだけ） */
+var CLH_YMD_RE=/^\d{4}-\d{2}-\d{2}$/;
+function clhNextDue_(r, today){
+  if(!r||!Array.isArray(r.careLevelHistory)) return null;
+  var end=clhNorm_(r.careCertEnd), cst=clhNorm_(r.careCertStart), td=clhNorm_(today);
+  if(!CLH_YMD_RE.test(td)) return null;
+  var endOk=CLH_YMD_RE.test(end), cstOk=CLH_YMD_RE.test(cst);
+  if(!endOk&&!cstOk) return null;
+  var best=null, bi=-1;
+  r.careLevelHistory.forEach(function(s,i){
+    if(!s||typeof s!=='object') return;
+    var st=clhNorm_(s.certStart), en=clhNorm_(s.certEnd);
+    if(!clhNorm_(s.value)||!CLH_YMD_RE.test(st)) return;
+    if(st>td) return;
+    if(en&&(!CLH_YMD_RE.test(en)||en<td)) return;
+    if(!((endOk&&st>end)||(cstOk&&st>cst))) return;
+    if(!best||st>clhNorm_(best.certStart)){ best=s; bi=i; }
+  });
+  return best?{index:bi,row:best,ended:(endOk&&end<td)}:null;
 }
 /* 変更前の一式を1件返す（積む必要が無ければ null）。
    ★editing.careLevelHistory は【書き換えない】。書き換えると、画面に出ている履歴の行と
@@ -10534,6 +10577,28 @@ function collectCareHist(){
       editing.careLevelHistory[i][inp.getAttribute('data-ck')]=inp.value.trim?inp.value.trim():inp.value;
     });
   });
+}
+/* 編集画面で、新しい期間の履歴の行を今の介護度の欄（介護度・認定期間・認定日）へ入れる（保存はしない・2026-12-02）。
+   履歴の行は消さない（備考・変更日・記録した人を残す。詳細画面は今と同じ期間の行を今の行にまとめて出す）。
+   欄が受け取れない値（選択肢に無い介護度・日付でない日付）の時は、どの欄も変えずに止める（空の介護度で保存させない） */
+function clhPromoteInEdit_(due){
+  var box=$('editBox'); if(!box||!editing||!Array.isArray(editing.careLevelHistory)||!due) return false;
+  collectCareHist();
+  var s=editing.careLevelHistory[due.index];
+  if(!s||!clhSame_(s,due.row)){ toast('履歴の行が変わったため入れられません。編集画面で手で入れてください'); return false; }   /* 開いた画面の行が違う時は何もしない（取り違えない） */
+  var want={careLevel:clhNorm_(s.value), careCertStart:clhNorm_(s.certStart), careCertEnd:clhNorm_(s.certEnd), certDate:clhNorm_(s.certDate)};
+  var keys=['careLevel','careCertStart','careCertEnd','certDate'], els={}, old={}, i, k;
+  for(i=0;i<keys.length;i++){ k=keys[i]; els[k]=box.querySelector('[data-k="'+k+'"]'); if(!els[k]){ toast('介護度の欄が見つからないため入れられません。編集画面で手で入れてください'); return false; } old[k]={type:els[k].type,value:els[k].value}; }
+  for(i=1;i<keys.length;i++){ k=keys[i]; if(want[k]&&!isISODate(want[k])){ toast('履歴の行の日付が読めないため入れられません。編集画面で手で入れてください'); return false; } }
+  for(i=0;i<keys.length;i++){ k=keys[i]; if(i>0&&els[k].type==='text') els[k].type='date'; els[k].value=want[k]; }
+  for(i=0;i<keys.length;i++){ k=keys[i];
+    if(els[k].value!==want[k]){
+      for(var j=0;j<keys.length;j++){ els[keys[j]].type=old[keys[j]].type; els[keys[j]].value=old[keys[j]].value; }
+      toast('履歴の行の介護度を選択肢から選べないため入れられません。編集画面で手で入れてください'); return false;
+    }
+  }
+  toast('新しい期間を今の介護度の欄へ入れました。「保存」を押すと反映します');
+  return true;
 }
 /* ── 医療支援経過（訪問診療の受け皿。source='vma' は読み取り専用表示） ── */
 function renderMedLogRows(){
@@ -13623,6 +13688,16 @@ function init(){
     });
   }
   $('editBtn').addEventListener('click',function(){if(curResident)openEdit(curResident)});
+  /* 認定期間が終わった方の「次の期間を今の介護度にする」（2026-12-02）。編集画面を開き、履歴の行を今の介護度の欄へ移すだけで保存はしない。
+     保存を押すと、今までの今の介護度は「区分変更／更新認定（自動記録）」として履歴に残る（clhEntryFor_） */
+  document.addEventListener('click',function(ev){
+    var b=ev.target&&ev.target.closest?ev.target.closest('[data-clh-promote]'):null;
+    if(!b||!curResident) return;
+    var eb=$('editBtn'); if(!eb||eb.disabled) return;
+    var due=clhNextDue_(curResident, todayISO()); if(!due) return;
+    openEdit(curResident);
+    clhPromoteInEdit_(due);
+  });
   /* ★通常の印刷は必ず通常の見た目で刷る（a4-on の残留を構造的に封じる） */
   /* ★a4Off は【刷る直前】に呼ぶ。クリック時に呼ぶだけだと、取得を待っているあいだに
      「A4様式」を押された場合に body.a4-on が付いたままとなり、通常の印刷がA4様式の紙を出す

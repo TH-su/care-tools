@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-9dOL/vHBqpDnBon0Enw8X0M3l/qSmy+phpC5ePStz5A='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-J+nNttUHd19nyk7lvbSRFK4Z2NQHQBf0aXSskfp6F30='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, user-scalable=yes">
 <meta http-equiv="Cache-Control" content="no-store">
 <meta name="robots" content="noindex,nofollow">
@@ -7332,6 +7332,16 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       }
       return n === 1 ? hit.id : base;
     }
+    function fitsDst_(t, dstB) {
+      var bl = blocksOf[dstB] || [], known = false, k;
+      for (k = 0; k < bl.length; k++) {
+        var b = bl[k];
+        if (typeof b.workStart !== 'number' || typeof b.workEnd !== 'number' || !(b.workEnd > b.workStart)) continue;
+        known = true;
+        if (t.start >= b.workStart && t.end <= b.workEnd) return true;
+      }
+      return !known;
+    }
     var moved = 0;
     for (i = 0; i < tasks.length; i++) {
       var t = tasks[i];
@@ -7341,6 +7351,17 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       var old = preSlotName[base];
       /* 旧占有者が分かり、一意に新しい主slotへ移った時だけ主slotを替える（不明・同姓同名・不在は据置＝従来どおり） */
       if (old && !(preNameCount[old] > 1) && postNameCount[old] === 1 && postNameSlot[old] !== base) dstBase = postNameSlot[old];
+      /* 担当者が別の列へ移り、その列の勤務時間に入らない支援は付いて行かず未配置へ出す（2026-12-01: 遅番から夜勤入りに変わった人の
+       * 昼の支援が、夜勤入りの列へまるごと移って赤い「時間外」になっていた）。元の列に残すと、そこへ詰めて入った人の支援と重なって
+       * 正しい方が退避されたり、空いた列に担当のいないまま残ったりする（反証レビュー）。未配置の支援は、この後の自動配置
+       * （placeOrphanCare_）が勤務時間の合う空いた職員へ置き直し、置けなければ未配置に見えて残る。parked は付けない＝自動配置の対象。
+       * 支援以外（手で置いた休憩・施設業務）は今までどおり付いて行く。勤務時間の分からない列へも今までどおり付いて行く */
+      if (dstBase !== base && t.kind === 'care' && !fitsDst_(t, dstBase)) {
+        t.staffId = null;
+        delete t.parked;
+        moved++;
+        continue;
+      }
       var dst = (blocksOf[dstBase] && blocksOf[dstBase].length > 1) ? fitBlock_(t, dstBase) : dstBase;
       if (dstBase === base && dst === base && t.staffId !== base) continue;   /* 時刻の合う勤務枠が決まらない＝今の分割ブロックのまま */
       if (dst === t.staffId) continue;            /* 変化なし */
@@ -22248,7 +22269,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    *   ・WS_APP_VER … 送る盤面に付ける「アプリの版」の印。Supabase の kv_put がこれより古い（または無い）盤面の書き込みを断る
    *   ・眠りから覚めた（時計が5分以上飛んだ）／10分以上隠れていたタブが戻った時は、公開中の版を確かめ終えるまで送受信を止める
    *   ・使っていない時（3分操作なし）は30分ごとに確かめ、新しい版があれば読み込み直す（日付は URL に残る＝同じ画面に戻る） */
-  var WS_BUILD = '20261201154123';
+  var WS_BUILD = '20261201164221';
   var WS_APP_VER = 2026112701;   /* 2026-11-27 週間計画の予約した次の計画（nextPlans）で先の日の盤面を作るようにした。前の版の画面が先の日の盤面を現行の予定で作り直し、
                                   * 予約の予定の札を消して送らないよう上げた（サーバーの下限は配信の後でチーフが決める）
                                   * （2026102701: 2026-10-27 まだ届いていないロックを「外した」に変えて送り、版の進んでいない古い未送信を退避して捨てる前の版の画面が、仕上げたロックの盤面を前の版で上書きしないよう上げた（代表者承認 A・B）

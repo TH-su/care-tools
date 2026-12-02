@@ -91,7 +91,7 @@ function makeBox(withCalc) {
     csLooksLikeSampleOnly: (rs) => !Array.isArray(rs) || rs.length === 0,
     csRealResidentCount: (rs) => (Array.isArray(rs) ? rs.length : 0),
     csApplyMasterHospitalized: () => 0, csApplyMasterNameCut: () => 0,
-    csStateRevCommon_: null, csGetMasterCfg: () => null,
+    csStateRevCommon_: null, csStateRevSureAt_: 0, csGetMasterCfg: () => null,
     ruid: () => 'r_new',
     csWho_: () => '架空 花子',
     document: { body: { classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } } } },
@@ -143,6 +143,8 @@ function makeBox(withCalc) {
     grabDeclAsVar('SU_COMMON_KEY'),
     grabFn('suNormName'),
     'var csPlanLvNotice_ = Object.create(null);',
+    grabDeclAsVar('CS_COMMON_LV_FRESH_MS'),
+    grabFn('csCommonLsFresh_'),
     grabFn('mergeCommonSchedule'),
     'var csEditBase_ = null;',
     'var csUnconfirmed_ = Object.create(null);',
@@ -361,6 +363,172 @@ group('6b. マスタの介護度が文字でない時は直す前と同じ代入
   t('6b-2 null の時も部品の有無で同じ（今の値のまま）', J(B.DB) === J(N.DB) && B.DB.residents[0].careLevel === '要介護2');
 }
 
+group('6c. 古い共有名簿（LS）では介護度を書き換えない（2026-12-02 本人指示「介護度が元に戻る」の直し）');
+{
+  const mk = () => ({ id: 'r1', name: '架空 一郎', masterId: 'm1', careLevel: '要介護3', room: '101', events: [] });
+  /* 入居者マスタが書く形: updatedAt＝書いた時刻（いつも今）・fetchedAt＝サーバーから名簿を取り直せた時刻（取り直せていなければ無い） */
+  const lsPut = (bx, lv, fetchedAt, room, updatedAt) => { const o = { v: 1, updatedAt: updatedAt || new Date().toISOString(),
+    residents: [{ masterId: 'm1', name: '架空 一郎', careLevel: lv, room: room || '101', active: true }] };
+    if (fetchedAt) o.fetchedAt = fetchedAt; bx.__store.su_residents_common = JSON.stringify(o); };
+  const iso = (msAgo) => new Date(Date.now() - msAgo).toISOString();
+  /* 端末で入居者マスタを最後に開いたのが3週間前（その時は要介護2）。今の週間計画はほかの端末がそろえた要介護3 */
+  B.DB = { residents: [mk()] }; B.csStateRevCommon_ = null; lsPut(B, '要介護2', iso(21 * 864e5), '102');
+  B.mergeCommonSchedule();
+  t('6c-1 古い共有名簿（3週間前）では介護度を戻さない（要介護3のまま）', B.DB.residents[0].careLevel === '要介護3', B.DB.residents[0].careLevel);
+  t('6c-2 部屋は今までどおり共有名簿から（介護度だけを止める）', B.DB.residents[0].room === '102', B.DB.residents[0].room);
+  /* 端末の控えの古い名簿を入居者マスタが今書いた（updatedAt は今・取り直せていないので fetchedAt が無い）＝古いと見る（反証レビュー 高2） */
+  B.DB = { residents: [mk()] }; lsPut(B, '要介護2', null, '101', new Date().toISOString());
+  B.mergeCommonSchedule();
+  t('6c-2b 書いた時刻が今でも、取り直した時刻が無ければ戻さない', B.DB.residents[0].careLevel === '要介護3', B.DB.residents[0].careLevel);
+  /* 時刻の無い共有名簿も古いと見る */
+  B.DB = { residents: [mk()] }; B.__store.su_residents_common = JSON.stringify({ residents: [{ masterId: 'm1', name: '架空 一郎', careLevel: '要介護2', active: true }] });
+  B.mergeCommonSchedule();
+  t('6c-3 時刻の無い共有名簿でも戻さない', B.DB.residents[0].careLevel === '要介護3');
+  /* この端末で入居者マスタを今開いた（5分前に書いた共有名簿）→ そろえる */
+  B.DB = { residents: [mk()] }; lsPut(B, '要介護4', iso(5 * 60e3));
+  B.mergeCommonSchedule();
+  t('6c-4 5分前の共有名簿ならマスタにそろえる（要介護4）', B.DB.residents[0].careLevel === '要介護4', B.DB.residents[0].careLevel);
+  /* 16分前は古い */
+  B.DB = { residents: [mk()] }; lsPut(B, '要介護4', iso(16 * 60e3));
+  B.mergeCommonSchedule();
+  t('6c-5 16分前の共有名簿では戻さない', B.DB.residents[0].careLevel === '要介護3');
+  /* 直接読んだ名簿（extData）は今までどおり */
+  B.DB = { residents: [mk()] };
+  B.mergeCommonSchedule({ residents: [{ masterId: 'm1', name: '架空 一郎', careLevel: '要介護1', room: '101', active: true }] });
+  t('6c-6 直接読んだ名簿ならいつもそろえる（要介護1）', B.DB.residents[0].careLevel === '要介護1');
+  /* 直接読んだ写し（スナップショット）があり、共有名簿の方が古い → 写しでそろえる */
+  B.DB = { residents: [mk()] }; lsPut(B, '要介護2', iso(21 * 864e5), '101', iso(21 * 864e5));
+  B.csStateRevCommon_ = { at: Date.now() - 1000, data: { residents: [{ masterId: 'm1', name: '架空 一郎', careLevel: '要介護5', room: '101', active: true }] } };
+  const cfgKeep = B.csGetMasterCfg; B.csGetMasterCfg = () => ({ url: 'https://example.invalid/x', token: 't' });
+  B.mergeCommonSchedule();
+  t('6c-7 写しが新しい時は写しでそろえる（要介護5）', B.DB.residents[0].careLevel === '要介護5', B.DB.residents[0].careLevel);
+  /* 写しの後にこの端末の入居者マスタが共有名簿を書き直し、サーバーから取り直せていた → 共有名簿でそろえる */
+  B.DB = { residents: [mk()] }; lsPut(B, '要介護4', new Date(Date.now() + 1000).toISOString(), '101', new Date(Date.now() + 1000).toISOString());
+  B.mergeCommonSchedule();
+  t('6c-8 写しより新しく、取り直した共有名簿ならそれでそろえる（要介護4）', B.DB.residents[0].careLevel === '要介護4', B.DB.residents[0].careLevel);
+  /* 写しより後に書かれたが、取り直せていない共有名簿（控えの名簿を書いただけ）→ 介護度に触らない（反証レビュー 高2） */
+  B.DB = { residents: [mk()] }; lsPut(B, '要介護2', iso(21 * 864e5), '101', new Date(Date.now() + 1000).toISOString());
+  B.mergeCommonSchedule();
+  t('6c-8b 写しより後に書かれても、取り直した時刻が古ければ戻さない', B.DB.residents[0].careLevel === '要介護3', B.DB.residents[0].careLevel);
+  /* 写しが2時間前で、それから今のマスタと同じと確かめていない（隠れていたタブ・見張りが止まっている）→ 介護度に触らない（反証 中1） */
+  B.DB = { residents: [mk()] }; lsPut(B, '要介護2', iso(21 * 864e5), '101', iso(21 * 864e5));
+  B.csStateRevCommon_ = { at: Date.now() - 2 * 3600e3, data: { residents: [{ masterId: 'm1', name: '架空 一郎', careLevel: '要介護5', room: '103', active: true }] } };
+  B.csStateRevSureAt_ = 0;
+  B.mergeCommonSchedule();
+  t('6c-12 2時間前の写しで、確かめも無ければ介護度に触らない', B.DB.residents[0].careLevel === '要介護3', B.DB.residents[0].careLevel);
+  t('6c-13 その時も部屋は写しから（今までどおり）', B.DB.residents[0].room === '103', B.DB.residents[0].room);
+  /* 写しは2時間前でも、1分前に版数が動いていないと確かめた → 写しは今も同じ＝そろえる */
+  B.DB = { residents: [mk()] }; B.csStateRevSureAt_ = Date.now() - 60e3;
+  B.mergeCommonSchedule();
+  t('6c-14 版数が動いていないと1分前に確かめた写しならそろえる（要介護5）', B.DB.residents[0].careLevel === '要介護5', B.DB.residents[0].careLevel);
+  /* 共有名簿が写しの後に書かれた（updatedAt は新しい）が、取り直したのは写しより前 → 介護度に触らない（反証 低1） */
+  B.csStateRevCommon_ = { at: Date.now() - 5 * 60e3, data: { residents: [{ masterId: 'm1', name: '架空 一郎', careLevel: '要介護5', room: '101', active: true }] } };
+  B.csStateRevSureAt_ = 0;
+  B.DB = { residents: [mk()] }; lsPut(B, '要介護2', iso(10 * 60e3), '101', new Date().toISOString());
+  B.mergeCommonSchedule();
+  t('6c-15 写しの後に書かれても、取り直したのが写しより前なら戻さない', B.DB.residents[0].careLevel === '要介護3', B.DB.residents[0].careLevel);
+  B.csGetMasterCfg = cfgKeep; B.csStateRevCommon_ = null; B.csStateRevSureAt_ = 0; delete B.__store.su_residents_common;
+  /* 判定の関数そのもの */
+  const now = Date.parse('2026-12-02T00:00:00Z');
+  t('6c-9 判定: 先の時刻は5分のずれまで', B.csCommonLsFresh_({ fetchedAt: '2026-12-02T00:04:00Z' }, now) === true && B.csCommonLsFresh_({ fetchedAt: '2026-12-02T00:06:00Z' }, now) === false);
+  t('6c-10 判定: 読めない時刻・文字でない時刻は false', B.csCommonLsFresh_({ fetchedAt: 'x' }, now) === false && B.csCommonLsFresh_({ fetchedAt: 1 }, now) === false && B.csCommonLsFresh_(null, now) === false);
+  t('6c-11 判定: 書いた時刻（updatedAt）だけでは新しいと見ない', B.csCommonLsFresh_({ updatedAt: '2026-12-02T00:00:00Z' }, now) === false);
+}
+
+group('6d. 版数の見張りは初回にも名簿を取り直す（2026-12-02 反証レビュー 高1・低3）');
+{
+  const box = { JSON, Math, Date, Number, String, Promise, isFinite, console, window: {}, document: { hidden: false },
+    SIM_ON: false, suGetDeviceRole: () => 'office', csGetMasterCfg: () => ({ url: 'https://example.invalid/x', token: 't' }),
+    $: () => null, _csBusyEditing: () => false, calls: [], rev: 5 };
+  box.csFetchTimeout_ = () => Promise.resolve({ json: () => ({ ok: true, rev: box.rev }) });
+  box.csStateRevRefresh_ = (cfg, rev) => { box.calls.push(rev); box.csStateRevLast_ = rev; box.csStateRevBusy_ = false; };
+  vm.createContext(box);
+  vm.runInContext([grabDeclAsVar('CS_STATEREV_REPROBE_MS'), grabDeclAsVar('CS_STATEREV_MIN_GAP_MS'), grabDeclAsVar('CS_STATEREV_PROBE_TIMEOUT_MS'),
+    'var csStateRevLast_ = null, csStateSrevLast_ = null, csStateRevOk_ = null, csStateRevProbeAt_ = 0, csStateRevBusy_ = false, csStateRevAt_ = 0, csStateRevSureAt_ = 0;',
+    grabFn('csPickSrev_'), grabFn('csStateRevTick_')].join('\n'), box);
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  global.__p6d = (async () => {
+    box.csStateRevTick_(); await flush(); await flush();
+    t('6d-1 初回（基準が無い）でも名簿を取り直す', box.calls.length === 1 && box.calls[0] === 5, box.calls);
+    box.csStateRevAt_ = 0; box.csStateRevTick_(); await flush(); await flush();
+    t('6d-2 版数が動いていなければ取り直さず、写しが今も同じと分かった時刻を進める', box.calls.length === 1 && box.csStateRevSureAt_ > 0, { calls: box.calls, sure: box.csStateRevSureAt_ });
+    box.rev = 6; box.csStateRevAt_ = 0; box.csStateRevTick_(); await flush(); await flush();
+    t('6d-3 版数が動いたら取り直す', box.calls.length === 2 && box.calls[1] === 6, box.calls);
+    /* 取り直しに失敗（基準が null のまま）→ 次の見張りでもう一度 */
+    box.csStateRevLast_ = null; box.csStateRevRefresh_ = (cfg, rev) => { box.calls.push('fail'); box.csStateRevBusy_ = false; };
+    box.csStateRevAt_ = 0; box.csStateRevTick_(); await flush(); await flush();
+    box.csStateRevAt_ = 0; box.csStateRevTick_(); await flush(); await flush();
+    t('6d-4 取り直しに失敗した時は次の見張りでもう一度試す', box.calls.filter((x) => x === 'fail').length === 2, box.calls);
+  })();
+}
+
+group('6e. 接続先の無い端末は、ログインだけで新しい保存先を読める時だけ見張る（2026-12-02 本人指示「推奨どおり」・反証レビューで強めた）');
+{
+  /* revMode: 'live'＝新しい保存先の版数を返す／'fallback'＝部品が Google の関数（gasFn）へ落ちる（ログイン切れ・写しの期間など）
+     rosterMode: 'live'＝新しい保存先の名簿を返す／'fallback'＝名簿も gasFn へ落ちる（その先の写しの入口 SURoster も Google の関数を呼ぶ） */
+  const mkBox = (o) => {
+    const box = { JSON, Math, Date, Number, String, Array, Object, Promise, isFinite, console, document: { hidden: false },
+      SIM_ON: false, suGetDeviceRole: () => 'office', csGetMasterCfg: () => o.cfg || null,
+      $: () => null, _csBusyEditing: () => false, gasCalls: 0, revAsked: 0, readyAsked: 0, merges: [], rosterAsked: 0 };
+    box.window = {
+      SUResRead: {
+        liveReady: () => { box.readyAsked++; return Promise.resolve(o.ready); },
+        stateRev: (gasFn) => { box.revAsked++; return o.revMode === 'fallback' ? gasFn() : Promise.resolve({ json: () => ({ ok: true, rev: o.rev || 7 }) }); },
+        call: (body, gasFn) => { box.rosterAsked++; return o.rosterMode === 'fallback' ? gasFn(body) : Promise.resolve({ roster: [{ id: 'm1', name: '架空 一郎', careLevel: '要介護4', active: true }] }); },
+      },
+      SURoster: { getRoster: (raw) => raw() },
+    };
+    box.csFetchTimeout_ = () => { box.gasCalls++; return Promise.reject(new Error('Google へ送った')); };
+    box.mergeCommonSchedule = (x) => { box.merges.push(x ? 'direct' : 'ls'); return false; };
+    box.populateResidentSelect = () => {}; box.csRenderOrDefer_ = () => {}; box.csNote_ = () => {};
+    vm.createContext(box);
+    vm.runInContext([grabDeclAsVar('CS_STATEREV_REPROBE_MS'), grabDeclAsVar('CS_STATEREV_MIN_GAP_MS'), grabDeclAsVar('CS_STATEREV_PROBE_TIMEOUT_MS'),
+      grabDeclAsVar('CS_STATEREV_ROSTER_TIMEOUT_MS'),
+      'var csStateRevLast_ = null, csStateSrevLast_ = null, csStateRevOk_ = null, csStateRevProbeAt_ = 0, csStateRevBusy_ = false, csStateRevAt_ = 0, csStateRevSureAt_ = 0, csStateRevCommon_ = null;',
+      'var csLiveNoCfg_ = null, csLiveNoCfgAt_ = 0, csLiveNoCfgBusy_ = false;', grabDeclAsVar('CS_LIVE_NOCFG_REPROBE_MS'),
+      grabFn('csCheckLiveNoCfg_'), grabFn('csNoCfgGas_'), grabFn('csPickSrev_'), grabFn('csRosterToCommon_'),
+      grabFn('csStateRevTick_'), grabFn('csStateRevRefresh_')].join('\n'), box);
+    return box;
+  };
+  const flush = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0)); };
+  global.__p6e = (async () => {
+    /* 読める端末・新しい保存先が答える */
+    const A = mkBox({ ready: true, revMode: 'live', rosterMode: 'live' });
+    A.csStateRevTick_(); await flush();
+    t('6e-1 読める端末: 確かめた後すぐ、新しい保存先の版数を聞き、名簿を直接読んでそろえる（実物の読み直しの関数）',
+      A.revAsked === 1 && A.rosterAsked === 1 && A.merges[0] === 'direct' && A.csStateRevLast_ === 7 && !!A.csStateRevCommon_, { rev: A.revAsked, roster: A.rosterAsked, merges: A.merges, last: A.csStateRevLast_ });
+    t('6e-2 Google へは送らない', A.gasCalls === 0, A.gasCalls);
+    /* 読める端末だが、部品が Google の関数へ落ちる（ログイン切れ・写しの期間）→ 送らずに断り、5分の待ちへ */
+    const F = mkBox({ ready: true, revMode: 'fallback' });
+    F.csStateRevTick_(); await flush();
+    t('6e-3 版数が Google の関数へ落ちても送らない（断って見張りを休む）', F.gasCalls === 0 && F.csStateRevOk_ === false && F.rosterAsked === 0, { gas: F.gasCalls, ok: F.csStateRevOk_ });
+    const R = mkBox({ ready: true, revMode: 'live', rosterMode: 'fallback' });
+    R.csStateRevTick_(); await flush();
+    t('6e-4 名簿が Google の関数・写しの入口へ落ちても送らない（共有名簿だけを取り込み、基準は進めない）',
+      R.gasCalls === 0 && R.merges.join(',') === 'ls' && R.csStateRevLast_ === null && R.csStateRevBusy_ === false, { gas: R.gasCalls, merges: R.merges, last: R.csStateRevLast_ });
+    /* 読めない端末: 何もしない・1分は確かめ直さない・1分を過ぎたら確かめ直す */
+    const N = mkBox({ ready: false });
+    N.csStateRevTick_(); await flush();
+    N.csStateRevAt_ = 0; N.csStateRevTick_(); await flush();
+    t('6e-5 読めない端末: 版数も名簿も読まない・Google へも送らない', N.revAsked === 0 && N.rosterAsked === 0 && N.gasCalls === 0 && N.csLiveNoCfg_ === false);
+    t('6e-6 読めない時は1分の間は確かめ直さない', N.readyAsked === 1, N.readyAsked);
+    N.csLiveNoCfgAt_ = Date.now() - 61000; N.csStateRevAt_ = 0; N.csStateRevTick_(); await flush();
+    t('6e-7 1分を過ぎたら確かめ直す', N.readyAsked === 2, N.readyAsked);
+    /* URL だけで合言葉の無い端末も、読めるなら新しい保存先で見張る（反証 低2） */
+    const U = mkBox({ cfg: { url: 'https://example.invalid/x', token: '' }, ready: true, revMode: 'live', rosterMode: 'live' });
+    U.csStateRevTick_(); await flush();
+    t('6e-8 合言葉の無い端末も、読めるなら名簿を直接読んでそろえる（Google へは送らない）', U.rosterAsked === 1 && U.merges[0] === 'direct' && U.gasCalls === 0, { roster: U.rosterAsked, merges: U.merges, gas: U.gasCalls });
+    /* URL だけで読めない端末は、答えが出た後は今までどおり（URL の Google へ版数を聞く） */
+    const UN = mkBox({ cfg: { url: 'https://example.invalid/x', token: '' }, ready: false });
+    UN.window.SUResRead.stateRev = (gasFn) => { UN.revAsked++; return gasFn(); };
+    UN.csStateRevTick_(); await flush();
+    const g0 = UN.gasCalls;
+    UN.csStateRevAt_ = 0; UN.csStateRevTick_(); await flush();
+    t('6e-10 URL だけで読めない端末: 答えを待つ間は送らず、読めないと分かった後は今までどおり Google の版数を聞く', g0 === 0 && UN.gasCalls === 1, { g0, g1: UN.gasCalls });
+    t('6e-9 Google の代わりの関数は必ず断る', await N.csNoCfgGas_().then(() => false, () => true));
+  })();
+}
+
 group('7. 予約だけ直した時も「最後に直した人」が動く');
 {
   B.DB = { residents: [resBase()] };
@@ -432,5 +600,8 @@ group('9. 2台が同じ世代を別の開始日で作った（反証 F2・2026-1
   t('9-4 サーバーの中身に版の印（csAppVer）が紛れていても、統合の結果に入れない', !Object.prototype.hasOwnProperty.call(o2, 'csAppVer'));
 }
 
-process.stdout.write('\n────────── 合計: ' + ok + ' 件成功 / ' + ng + ' 件失敗 ──────────\n');
-process.exit(ng ? 1 : 0);
+/* 6d（版数の見張り）は非同期なので、終わってから合計を出す */
+Promise.all([global.__p6d, global.__p6e]).catch((e) => { ng++; process.stdout.write('  ✗ 6d が例外で止まった: ' + e + '\n'); }).then(() => {
+  process.stdout.write('\n────────── 合計: ' + ok + ' 件成功 / ' + ng + ' 件失敗 ──────────\n');
+  process.exit(ng ? 1 : 0);
+});
