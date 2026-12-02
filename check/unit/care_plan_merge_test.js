@@ -462,6 +462,38 @@ group('6d. 版数の見張りは初回にも名簿を取り直す（2026-12-02 �
   })();
 }
 
+group('6e. 接続先の無い端末は、ログインだけで新しい保存先を読める時だけ見張る（2026-12-02 本人指示「推奨どおり」）');
+{
+  const mkBox = (ready) => {
+    const box = { JSON, Math, Date, Number, String, Promise, isFinite, console, document: { hidden: false },
+      SIM_ON: false, suGetDeviceRole: () => 'office', csGetMasterCfg: () => null,
+      $: () => null, _csBusyEditing: () => false, calls: [], gasCalls: 0, revAsked: 0 };
+    box.window = { SUResRead: {
+      liveReady: () => Promise.resolve(ready),
+      stateRev: (gasFn) => { box.revAsked++; return Promise.resolve({ json: () => ({ ok: true, rev: 7 }) }); } } };
+    box.csFetchTimeout_ = () => { box.gasCalls++; return Promise.reject(new Error('Google へ送った')); };
+    box.csStateRevRefresh_ = (cfg, rev) => { box.calls.push({ rev, liveOnly: !!cfg.liveOnly, token: cfg.token }); box.csStateRevLast_ = rev; box.csStateRevBusy_ = false; };
+    vm.createContext(box);
+    vm.runInContext([grabDeclAsVar('CS_STATEREV_REPROBE_MS'), grabDeclAsVar('CS_STATEREV_MIN_GAP_MS'), grabDeclAsVar('CS_STATEREV_PROBE_TIMEOUT_MS'),
+      'var csStateRevLast_ = null, csStateSrevLast_ = null, csStateRevOk_ = null, csStateRevProbeAt_ = 0, csStateRevBusy_ = false, csStateRevAt_ = 0, csStateRevSureAt_ = 0;',
+      'var csLiveNoCfg_ = null, csLiveNoCfgAt_ = 0, csLiveNoCfgBusy_ = false;',
+      grabFn('csCheckLiveNoCfg_'), grabFn('csNoCfgGas_'), grabFn('csPickSrev_'), grabFn('csStateRevTick_')].join('\n'), box);
+    return box;
+  };
+  const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)); };
+  global.__p6e = (async () => {
+    const A = mkBox(true);
+    A.csStateRevTick_(); await flush();
+    t('6e-1 読める端末: 確かめた後すぐ新しい保存先の版数で見張り、名簿を取り直す（接続先なしの印つき）', A.revAsked >= 1 && A.calls.length === 1 && A.calls[0].liveOnly === true && A.calls[0].rev === 7, A.calls);
+    t('6e-2 Google へは送らない', A.gasCalls === 0, A.gasCalls);
+    const N = mkBox(false);
+    N.csStateRevTick_(); await flush();
+    N.csStateRevAt_ = 0; N.csStateRevTick_(); await flush();
+    t('6e-3 読めない端末: 今までどおり何もしない（版数も名簿も読まない・5分は確かめ直さない）', N.revAsked === 0 && N.calls.length === 0 && N.gasCalls === 0 && N.csLiveNoCfg_ === false, { rev: N.revAsked, calls: N.calls });
+    t('6e-4 Google の代わりの関数は必ず断る', await N.csNoCfgGas_().then(() => false, () => true));
+  })();
+}
+
 group('7. 予約だけ直した時も「最後に直した人」が動く');
 {
   B.DB = { residents: [resBase()] };
@@ -534,7 +566,7 @@ group('9. 2台が同じ世代を別の開始日で作った（反証 F2・2026-1
 }
 
 /* 6d（版数の見張り）は非同期なので、終わってから合計を出す */
-Promise.resolve(global.__p6d).catch((e) => { ng++; process.stdout.write('  ✗ 6d が例外で止まった: ' + e + '\n'); }).then(() => {
+Promise.all([global.__p6d, global.__p6e]).catch((e) => { ng++; process.stdout.write('  ✗ 6d が例外で止まった: ' + e + '\n'); }).then(() => {
   process.stdout.write('\n────────── 合計: ' + ok + ' 件成功 / ' + ng + ' 件失敗 ──────────\n');
   process.exit(ng ? 1 : 0);
 });

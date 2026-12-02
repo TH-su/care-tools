@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-1otgsEDySjgg7HXe5Y04iegdu5vBMtiETl/REpVXScg='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-9jXxHtTW7VgvWD6asE87yWQmkE1psGw94gFENPLhiHI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- 検索エンジンに載せない（公開URLだが業務用ツールのため） -->
 <meta name="robots" content="noindex,nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=0.2,user-scalable=yes,viewport-fit=cover">
@@ -5915,7 +5915,7 @@ function mergeCommonSchedule(extData){
        cfg(url+token) を外した端末ではスナップショットを使わない＝現状動作へ復帰。 */
     try{
       var snap = csStateRevCommon_, cfg0 = csGetMasterCfg();
-      if (snap && snap.data && cfg0 && cfg0.token){
+      if (snap && snap.data && ((cfg0 && cfg0.token) || csLiveNoCfg_ === true)){   /* 接続先の無い端末も、新しい保存先から読めた写しは使う（2026-12-02） */
         var lsAt = 0;
         try{ lsAt = (data && data.updatedAt) ? new Date(data.updatedAt).getTime() : 0; }catch(e2){ lsAt = 0; }
         /* 介護度の元にするのは、写しが今のマスタと同じと15分以内に分かっている時だけ（隠れていたタブ・版数の見張りが止まっている間の古い写しで戻さない）。
@@ -6051,7 +6051,25 @@ var csStateSrevLast_   = null;   // 取り込み済み基準の srev（null=未�
 var csStateRevOk_      = null;   // null=未判定 / true=対応 / false=失敗フォールバック中（5分後に再プローブ）
 var csStateRevProbeAt_ = 0;      // フォールバックへ落ちた時刻（再プローブ判定）
 var csStateRevAt_      = 0;      // 直近照会時刻（10秒スロットル）
-var csStateRevSureAt_  = 0;      // 直接読んだ写し（csStateRevCommon_）が今のマスタと同じと最後に分かった時刻（取り直した時・版数が動いていないと確かめた時・2026-12-02）
+var csStateRevSureAt_  = 0;
+/* 入居者マスタの接続先が無い端末が、ログインだけで新しい保存先の名簿と版数を読めるか（SUResRead.liveReady・2026-12-02 本人指示「推奨どおり」）。
+   null=まだ確かめていない / true=読める / false=読めない（5分後に確かめ直す）。メモリだけ・端末に残さない */
+var csLiveNoCfg_ = null, csLiveNoCfgAt_ = 0, csLiveNoCfgBusy_ = false;
+function csCheckLiveNoCfg_(){
+  try{
+    if (csLiveNoCfgBusy_) return;
+    if (csLiveNoCfg_ === false && Date.now() - csLiveNoCfgAt_ < CS_STATEREV_REPROBE_MS) return;
+    if (!window.SUResRead || typeof window.SUResRead.liveReady !== 'function'){ csLiveNoCfg_ = false; csLiveNoCfgAt_ = Date.now(); return; }
+    csLiveNoCfgBusy_ = true;
+    Promise.resolve(window.SUResRead.liveReady()).then(function(v){
+      csLiveNoCfgBusy_ = false; csLiveNoCfgAt_ = Date.now();
+      var was = csLiveNoCfg_; csLiveNoCfg_ = (v === true);
+      if (csLiveNoCfg_ && was !== true){ csStateRevAt_ = 0; csStateRevTick_(); }   // 読めると分かったらすぐ1回
+    }, function(){ csLiveNoCfgBusy_ = false; csLiveNoCfg_ = false; csLiveNoCfgAt_ = Date.now(); });
+  }catch(e){ csLiveNoCfgBusy_ = false; csLiveNoCfg_ = false; csLiveNoCfgAt_ = Date.now(); }
+}
+/* 接続先の無い端末で Google へ流れそうになった時の代わり（新しい保存先が読める時だけ見張るので、ふつうは呼ばれない）。Google へは送らない */
+function csNoCfgGas_(){ return Promise.reject(new Error('NO_MASTER_CFG')); }      // 直接読んだ写し（csStateRevCommon_）が今のマスタと同じと最後に分かった時刻（取り直した時・版数が動いていないと確かめた時・2026-12-02）
 var csStateRevBusy_    = false;  // 照会〜取り込みの多重起動防止
 var csStateRevCommon_  = null;   // 直近取得成功の su_residents_common 相当 {at,data}（メモリのみ・LSへ書かない）
 /* 応答から srev（排泄記録GAS発の更新時刻）を取り出す。数値でなければ null＝旧マスタGAS互換で rev のみ判定 */
@@ -6094,7 +6112,12 @@ function csStateRevTick_(){
     if (document.hidden) return;                       // hidden 中はスキップ（表示中のみ照会）
     if (suGetDeviceRole() === 'field') return;         // 現場ガード端末は照会しない（起動時pullと同じ基準）
     var cfg = csGetMasterCfg();
-    if (!cfg) return;                                  // rmaster_cfg の無い端末は現状動作のまま
+    /* 入居者マスタの接続先の無い端末は、ログインだけで新しい保存先を読める時（csLiveNoCfg_）だけ、新しい保存先の版数と名簿で見張る。
+       読めない・確かめていない時は今までどおり何もしない（2026-12-02） */
+    if (!cfg){
+      if (csLiveNoCfg_ !== true){ csCheckLiveNoCfg_(); return; }
+      cfg = { url: '', token: '', liveOnly: true };
+    }
     if (csStateRevOk_ === false){                      // 失敗フォールバック中: 5分ごとに再プローブ
       if (Date.now() - csStateRevProbeAt_ < CS_STATEREV_REPROBE_MS) return;
       csStateRevOk_ = null;
@@ -6110,7 +6133,7 @@ function csStateRevTick_(){
     /* 2026-11-08（写し返しを止める計画・代表者の決定 2026-11-07 問い6=A）: 入居者マスタを新しい保存先へ切り替えた後は、事務所PCで
        事務所・管理者としてログインしている時だけ、新しい保存先の版数を読む（su-res-read.js の stateRev・応答の形は同じ）。
        それ以外・部品が無い時は下の Google への照会をそのまま送る（送り方は変えない） */
-    var csRevGas_ = function(){ return csFetchTimeout_(cfg.url + sep + 'action=stateRev', { method: 'GET', redirect: 'follow' }, CS_STATEREV_PROBE_TIMEOUT_MS); };
+    var csRevGas_ = cfg.liveOnly ? csNoCfgGas_ : function(){ return csFetchTimeout_(cfg.url + sep + 'action=stateRev', { method: 'GET', redirect: 'follow' }, CS_STATEREV_PROBE_TIMEOUT_MS); };
     var csRevP_;
     try{ csRevP_ = (window.SUResRead && window.SUResRead.stateRev) ? window.SUResRead.stateRev(csRevGas_, { key: 'care' }) : csRevGas_(); }
     catch(eV){ csRevP_ = csRevGas_(); }
@@ -6145,7 +6168,7 @@ function csStateRevRefresh_(cfg, rev, srev){
   function applyChanged(changed){
     if (changed){ try{ populateResidentSelect(); csRenderOrDefer_(); }catch(e){} }   // adopt() と同じ反映経路（裏なら見えた時に描く）
   }
-  if (!cfg.token){
+  if (!cfg.token && !cfg.liveOnly){
     /* トークン無し端末は直取得できない。LS再マージだけ行い版数を採用（変化時のみ動く）。
        LSの鮮度は同一端末の resident-master 次第＝現状動作と同じ */
     var ch0 = false;
@@ -6161,7 +6184,7 @@ function csStateRevRefresh_(cfg, rev, srev){
      スイッチ master_roster_read が入・事務所/管理者のログイン・写しが Google と同じ版数の時だけ写しから読み、
      それ以外は raw（今までどおりの Google への要求・形は変えていない）。 */
   /* ログインしている時だけ証明を添える（su-gas-auth.js・GAS が READ_ROLE_CHECK の時に役割を確かめる・代表者の決定 2026-10-29） */
-  var csRosterRaw_ = function(){
+  var csRosterRaw_ = cfg.liveOnly ? csNoCfgGas_ : function(){
     var rb = { action: 'getRoster', token: cfg.token };
     return (window.SUGasAuth ? window.SUGasAuth.addTo(rb) : Promise.resolve(rb)).then(function(b){
       return csFetchTimeout_(cfg.url,
