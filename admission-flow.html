@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-xbbzf0QWrdcsfe25hu+U+6ER2NuPoxWOneEMZG/fOt8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-SJRCVgYaNZ2rLAJ6e8xdVtt0KEpO4lMhOlaI0lnZyzw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
 <!-- 機微情報を含むためキャッシュ無効（入居者マスタ・職員マスタと同じ扱い。
@@ -463,6 +463,7 @@ table.shgrid textarea.shin { resize: vertical; min-height: 3em; }
   border: 1px solid var(--g3); border-radius: var(--r); background: #fff; color: var(--g8); cursor: pointer;
 }
 .ltool .modebtn.on { background: var(--pri-l); border-color: var(--pri); color: var(--pri-d); }
+.ltool [hidden] { display: none !important; }
 .sumbar .pill.f { cursor: pointer; }
 .sumbar .pill.f.on { background: var(--pri); border-color: var(--pri); color: #fff; }
 .sumbar .pill.f.on b { color: #fff; }
@@ -633,6 +634,7 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
         <option value="updated">並び: 最近動いた順</option>
         <option value="name">並び: ふりがな順</option>
       </select>
+      <button class="modebtn" id="listLook" type="button" aria-pressed="false">▢ カード表示</button>
       <button class="modebtn" id="listMode" type="button" aria-pressed="false">▦ ボード表示</button>
       <button class="modebtn" id="listSync" type="button">⇅ 同期・取り込み</button>
     </div>
@@ -2361,6 +2363,9 @@ var LIST_MODES = { rows: 1, board: 1 };
 /* 表示する区分（2026-12-02 本人指示「入居まで至った人がまったく見えない」）。既定は全部 */
 var LIST_GROUPS = { all: 1, working: 1, movedin: 1, lost: 1 };
 var listGroup = 'all';
+/* 一覧の見え方（2026-12-02 本人指示「元の見え方も残す」）: compact＝詰めた表・cards＝元のカード。ボード表示はいつも元のカード */
+var LIST_LOOKS = { compact: 1, cards: 1 };
+var listLook = 'compact';
 var listQ = '';
 var listFilter = '';
 var listSort = 'stage';
@@ -2372,10 +2377,11 @@ function loadListPref() {
     if (o && LIST_SORTS[o.sort]) listSort = o.sort;
     if (o && LIST_MODES[o.mode]) listMode = o.mode;
     if (o && LIST_GROUPS[o.group]) listGroup = o.group;
+    if (o && LIST_LOOKS[o.look]) listLook = o.look;
   } catch (e) {}
 }
 function saveListPref() {
-  try { localStorage.setItem(LIST_KEY, JSON.stringify({ sort: listSort, mode: listMode, group: listGroup })); } catch (e) {}
+  try { localStorage.setItem(LIST_KEY, JSON.stringify({ sort: listSort, mode: listMode, group: listGroup, look: listLook })); } catch (e) {}
 }
 function activeCands() { return DB.candidates.filter(function (c) { return showDeleted ? true : !c.deleted; }); }
 function findCand(id) {
@@ -2698,7 +2704,9 @@ function listCmp(a, b) { return listCmpBy(listSort)(a, b); }
 /* 縦に並べる表示（既定）。段階順の時だけ段階ごとの見出しを立てる */
 function listRowsHtml(cands) {
   var h = '';
+  var classic = (listLook === 'cards');
   if (listSort !== 'stage') {
+    if (classic) { cands.slice().sort(listCmp).forEach(function (c) { h += candCard(c); }); return h; }
     h = '<div class="cgrp">';
     cands.slice().sort(listCmp).forEach(function (c) { h += candCard(c); });
     return h + '</div>';
@@ -2727,8 +2735,8 @@ function listRowsHtml(cands) {
     g.items.sort(listCmp);
     g.items.forEach(function (c) { h += candCard(c); });
   });
-  /* 段階の見出しも同じ箱の中の帯にする（段階ごとの箱にすると1件の段階でも箱の余白が重なる） */
-  return '<div class="cgrp">' + h + '</div>';
+  /* 段階の見出しも同じ箱の中の帯にする（段階ごとの箱にすると1件の段階でも箱の余白が重なる）。カード表示は元のまま */
+  return classic ? h : '<div class="cgrp">' + h + '</div>';
 }
 /* 段階を横に並べる表示（切替。既定の縦並びは置き換えない） */
 function listBoardHtml(cands) {
@@ -2788,6 +2796,20 @@ function candCard(c) {
     }
   }
   /* 段階バー（今どこか）。見送り・削除済みには出さない */
+  /* 元のカードの見え方（カード表示・ボード表示）。2026-12-01 までと同じ組み立て */
+  if (listLook === 'cards' || listMode === 'board') {
+    var csteps = '';
+    if (!c.deleted && c.stage !== 'lost') {
+      var ccur = stageIdx(c.stage);
+      csteps = '<span class="mini-steps" aria-hidden="true">' +
+        STAGES.map(function (s, i) { return '<i class="' + (i < ccur ? 'on' : (i === ccur ? 'on cur' : '')) + '"></i>'; }).join('') +
+        '</span><span class="mini-lbl">' + esc(stageLabel(c.stage)) + '（' + (ccur + 1) + '/' + STAGES.length + '）</span>';
+    }
+    return '<button class="cand' + (c.deleted ? ' del' : '') + (c.id === curId ? ' cur' : '') + '" type="button" data-open="' + esc(c.id) + '">' +
+      '<span class="nm">' + esc(c.name || '（氏名未入力）') + '</span>' +
+      (c.kana ? '<span class="kn">' + esc(c.kana) + '</span>' : '') +
+      '<span class="tags">' + tags + '</span>' + csteps + '</button>';
+  }
   var steps = '';
   if (!c.deleted && c.stage !== 'lost') {
     var cur = stageIdx(c.stage);
@@ -5822,6 +5844,9 @@ $('listQ').addEventListener('input', function () { listQ = this.value; renderLis
 $('listSort').addEventListener('change', function () {
   listSort = LIST_SORTS[this.value] ? this.value : 'stage'; saveListPref(); renderList();
 });
+$('listLook').addEventListener('click', function () {
+  listLook = (listLook === 'cards') ? 'compact' : 'cards'; saveListPref(); syncListTool(); renderList();
+});
 $('listMode').addEventListener('click', function () {
   listMode = (listMode === 'board') ? 'rows' : 'board'; saveListPref(); syncListTool(); renderList();
 });
@@ -5831,6 +5856,12 @@ function syncListTool() {
   b.setAttribute('aria-pressed', listMode === 'board' ? 'true' : 'false');
   b.textContent = (listMode === 'board') ? '▤ 一覧表示' : '▦ ボード表示';
   $('listSort').value = listSort;
+  /* 見え方の切替（詰めた表⇔元のカード）。ボード表示の間は使わない（ボードはいつも元のカード） */
+  var lk = $('listLook');
+  lk.classList.toggle('on', listLook === 'cards');
+  lk.setAttribute('aria-pressed', listLook === 'cards' ? 'true' : 'false');
+  lk.textContent = (listLook === 'cards') ? '☰ 詰めた表示' : '▢ カード表示';
+  lk.hidden = (listMode === 'board');
 }
 bindDateInputs();
 bindSheetCells();
