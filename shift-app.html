@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-bgetLu/AzWGbdxO5i34o+FFLzfHDoRGY6dZbehyG7A8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-kV0TXKbI+TmjeltEjfiy6QDZX10s2IA1C/kK2rS1Oq0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, user-scalable=yes">
 <meta http-equiv="Cache-Control" content="no-store">
 <meta name="robots" content="noindex,nofollow">
@@ -132,7 +132,8 @@ body.edit-mode #toolbar button.primary { background: #fff; color: var(--blue-d);
 body.edit-mode #toolbar button.savebtn { background: #2e7d32; color: #fff; }
 body.edit-mode #toolbar button.savebtn:hover { background: #1b5e20; }
 body.edit-mode #toolbar button.savebtn.saving { background: #66bb6a; color: #fff; }
-body.edit-mode #toolbar #btnFit.on { background: rgba(255,255,255,.65); }   /* 選択中が地に埋もれないよう濃いめ */
+body.edit-mode #toolbar #btnFit.on { background: rgba(255,255,255,.65); }
+body.edit-mode #toolbar #btnDayPin.on { background: rgba(255,255,255,.65); }   /* デイ固定の選択中も同じ（2026-12-02） */   /* 選択中が地に埋もれないよう濃いめ */
 body.edit-mode #toolbar .tabs button.on { background: #fff; color: var(--edit-ink); }
 /* 印刷レイアウトの選択中は黄色文字(#ffd400)だが、この帯の中では濃色＋太字で示す（色だけに頼らない） */
 body.edit-mode #printLayout button.on { background: #fff; color: var(--edit-ink); font-weight: 800; }
@@ -211,6 +212,25 @@ body.fitscreen table.sheet .sticky1, body.fitscreen table.sheet .sticky2 { posit
 body.fitscreen table.sheet .noprint { display: none; }   /* 俯瞰時は連絡事項等の補助列を隠して縮小率を確保 */
 #btnFit.on { background: rgba(255,255,255,.38); }
 #toolbar #btnFit.on:hover { background: rgba(255,255,255,.38); }   /* 指を乗せても「全体表示」を選んでいる印を消さない（ほかのボタンの hover を黒 .1 にしたため・2026-11-13） */
+/* デイ固定（2026-12-02 本人指示）: 選んでいる間はボタンを全体表示と同じ印にする */
+#btnDayPin.on, #toolbar #btnDayPin.on:hover { background: rgba(255,255,255,.38); }
+/* デイ固定: デイサービスの区画（日付・曜日の再掲2行・デイの帯・デイの職員・人数の3行）のマスを表の箱の下に止め、
+ * 上の施設・訪問の行だけを送る。どの行を止めるか・止める位置（--dpb＝その行の下端から表の下端までの高さ）は
+ * JS（applyDayPin）が実際の行の高さから測って入れる。画面だけ・全体表示と印刷の見積もりの間は効かせない（印刷は変えない）。
+ * 重なり順: 上の区画の左2列(15) ＜ 止めたマス(17) ＜ 止めた行の左2列(19) ＜ 上の見出し(20/25) */
+@media screen {
+  body.daypin:not(.fitscreen):not(.printsim) table.sheet > tbody > tr.dpin > td,
+  body.daypin:not(.fitscreen):not(.printsim) table.sheet > tbody > tr.dpin > th { position: sticky; bottom: var(--dpb, 0px); z-index: 17; }
+  body.daypin:not(.fitscreen):not(.printsim) table.sheet > tbody > tr.dpin > .sticky1,
+  body.daypin:not(.fitscreen):not(.printsim) table.sheet > tbody > tr.dpin > .sticky2 { z-index: 19; }
+  /* 画面が低くデイの途中から止めた時（帯と日付の再掲は止めていない時）だけ、止めた所の上端に濃い線を引いて境目を見せる。
+   * マスの内側に重ねる線なので行の高さは変わらない（止める位置の測り直しが要らない） */
+  body.daypin:not(.fitscreen):not(.printsim) table.sheet > tbody > tr.dpin.dpin-cut > *::before { content: ''; position: absolute;
+    left: 0; right: 0; top: 0; height: 3px; background: var(--blue-d, #1a4a80); pointer-events: none; }
+  /* 「非表示行を表示」の淡い行は透かし（opacity）だと下の行が透けるため、止めている間だけ白を重ねて淡く見せる */
+  body.daypin:not(.fitscreen):not(.printsim) table.sheet > tbody > tr.dpin.hiddenrow > td { opacity: 1; color: #8a8a8a;
+    background-image: linear-gradient(rgba(255,255,255,.55), rgba(255,255,255,.55)) !important; }
+}
 table.sheet { border-collapse: separate; border-spacing: 0; font-size: 0.75rem; table-layout: fixed; }
 table.sheet th, table.sheet td { border-right: 1px solid #000; border-bottom: 1px solid #000;
   padding: 2px 3px; text-align: center; white-space: nowrap; background: #fff; }
@@ -518,6 +538,7 @@ html.su-field #frdCSV { display: none !important; }
   <button id="btnActual" title="実績レイヤに切り替えて実際の勤務を記録（予定があれば複製して開始）" aria-label="実績">📝 実績</button>
   <button id="btnFreee" title="freee勤怠スケジュールCSVを出力">freee出力</button>
   <button id="btnFit" title="シフト表全体を1画面に収めて俯瞰／通常表示に戻す">🔍 全体表示</button>
+  <button id="btnDayPin" aria-pressed="false" title="デイサービスの行と人数の欄を表の下に固定し、上の施設・訪問の行だけを送る／固定を外す">📌 デイ固定</button>
   <button id="btnPrint" aria-label="印刷">🖨 印刷</button>
   <span class="tabs" id="printLayout" title="印刷レイアウト（A3横＝従来1枚／A3縦2分割＝氏名+1〜15日・16〜末日の2枚）">
     <button data-pl="landscape" class="on" title="A3横1枚（全日数）">A3横</button>
@@ -1611,6 +1632,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
             }
           } else if (part.kind === 'paidOff') {
             perDay[d].paid = true;
+            if (cell.offBeforeClose) perDay[d].paidNight = true;   /* 夜勤を有給で休んだ明けの日「有)」（休日の数え方に使う・2026-12-02） */
             perDay[d].paidMin = (perDay[d].paidMin || 0) + part.fixedWork * 60;   /* 常勤の確かめ（有休を勤務とみなす）用・設定に関わらず数える */
             /* 有休を入れた行の区分ごと（特定事業所加算の人の要件で、非常勤の休暇を区分ごとに外すため・2026-10-16）。設定に関わらず数える */
             if (!perDay[d].paidDivMin) perDay[d].paidDivMin = {};
@@ -1637,7 +1659,13 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
        * 有給休暇は「支払われる休日」のため休日数に算入する（希望休は元から off で算入済）。
        * ただし勤務系を伴う日(例 7)(有＝夜勤明け+有)は attended 優先で出勤扱い＝休日に重複計上しない。
        * 夜勤専従は1件=2日分(offMult)。paidDays は内訳として別途も保持。 */
-      else if (pd.off || pd.paid) totals.offDays += offMult;
+      /* 夜勤専従（offMult=2）: 「休」などの休みは1件を2日、有給は1件を1日として数える（代表者の決定 2026-12-02「有給の場合は1日・休は2日」）。
+       * 前は有給も2日に数え、夜勤を1回有給で休むと出勤が実際の夜勤の回数より1つ少なく出ていた。日勤の職員（offMult=1）はどちらも1日のまま */
+      else if (pd.off) totals.offDays += offMult;
+      else if (pd.paid) totals.offDays += 1;
+      /* 夜勤専従: 夜勤を有給で休んだ1回（明けの日の「有)」）は、同じ日に次の夜勤入りがあっても（「有)(21」）有給の休日1日に数える。
+       * 日勤の職員（offMult=1）は今までどおり出勤を先に取る。前からの「7)(有」は変えていない */
+      if (pd.attended && offMult > 1 && pd.paidNight) totals.offDays += 1;
       if (pd.paid) totals.paidDays++;
       for (var dv2 in pd.divMin) {
         totals.divMin[dv2] = (totals.divMin[dv2] || 0) + pd.divMin[dv2];
@@ -6200,7 +6228,9 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         if (GROUPS[g].key === 'day' && renderedGroups > 0) h += this.dateHeaderRows(ctx, days, true, pm, dayRange);
         var gc = (ctx.settings.groupColors || {})[GROUPS[g].key] || { bg: '#1a4a80', text: '#ffffff' };
         /* 訪問グループは単一「施設訪問職員」帯で管理(デイ以外＝施設/訪問を分割しない・要件1) */
-        h += '<tr class="grouphead"><td colspan="' + (pm ? (ndays + 2) : (days + 11)) + '" style="background:' + esc(gc.bg) + ';color:' + esc(gc.text) + '">' + esc(GROUPS[g].label) + '</td></tr>';
+        /* 画面のときだけ、デイサービスの帯に目印 data-grp="day" を付ける（デイ固定 applyDayPin が固定する区画の始まりを探す・
+         * 2026-12-02 本人指示）。印刷用（pm）の出力は1字も変えない */
+        h += '<tr class="grouphead"' + (!pm && GROUPS[g].key === 'day' ? ' data-grp="day"' : '') + '><td colspan="' + (pm ? (ndays + 2) : (days + 11)) + '" style="background:' + esc(gc.bg) + ';color:' + esc(gc.text) + '">' + esc(GROUPS[g].label) + '</td></tr>';
         for (var m = 0; m < members.length; m++) h += this.staffRows(members[m], days, pm, dayRange, collectRows);
         /* デイサービス欄の最下部に職種別 出勤者数(介護士/看護師/合計)＝人数確認欄を表示。
          * 画面(!pm)は従来どおり常時。印刷は【A3縦2分割のときだけ】出す＝dayRange 非null が分割の目印
@@ -6563,7 +6593,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         e.preventDefault();
         hidePalette();
         var cell = cellOf(td);
-        if (e.shiftKey && self.anchor) {
+        if (e.shiftKey && self.anchor && !pinHidesBetween(rowElOfCell(self.anchor), closest(td, 'tr'))) {
           self.sel = self.rangeFrom(self.anchor, cell);
         } else if (e.metaKey || e.ctrlKey) {
           self.sel.push(cell);
@@ -6578,6 +6608,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         if (!self.dragging) return;
         var td = closest(e.target, 'td');
         if (!td || !td.classList.contains('daycell')) return;
+        /* デイ固定の間、固定した区画をまたいでなぞると、固定の裏で見えない行まで選ばれるため広げない（反証レビュー 2026-12-02） */
+        if (pinHidesBetween(rowElOfCell(self.anchor), closest(td, 'tr'))) return;
         self.sel = self.rangeFrom(self.anchor, cellOf(td));
         self.applySelClass();
       });
@@ -6653,6 +6685,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       /* 並べ替えドラッグ */
       table.addEventListener('dragstart', function (e) {
         var td = closest(e.target, 'td');
+        self._dragSrcTr = td ? closest(td, 'tr') : null;
         if (td && td.classList.contains('namecell')) {
           e.dataTransfer.setData('text/plain', td.getAttribute('data-sid'));
           e.dataTransfer.effectAllowed = 'move';
@@ -6660,12 +6693,15 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       });
       table.addEventListener('dragover', function (e) {
         var tr = closest(e.target, 'tr');
+        /* デイ固定の間、固定した区画をまたいで落とすと、見えない行ではなく固定したデイの行に落ちて群が変わるため落とさせない（反証レビュー 2026-12-02） */
+        if (tr && tr.getAttribute('data-sid') && pinHidesBetween(self._dragSrcTr, tr)) { markDragRow(null); return; }
         if (tr && tr.getAttribute('data-sid')) { e.preventDefault(); markDragRow(tr); }
       });
       table.addEventListener('drop', function (e) {
         var tr = closest(e.target, 'tr');
         markDragRow(null);
         if (!tr || !tr.getAttribute('data-sid')) return;
+        if (pinHidesBetween(self._dragSrcTr, tr)) return;
         e.preventDefault();
         var sid = e.dataTransfer.getData('text/plain');
         var before = tr.getAttribute('data-sid');
@@ -7032,6 +7068,30 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   }
   function gridActive() {
     return document.getElementById('view-grid').classList.contains('on');
+  }
+  /* デイ固定（2026-12-02）: 2つの行の片方だけが固定した区画（tr.dpin）にあり、固定の裏に隠れて見えない行が
+   * その間にある時 true。固定した区画のすぐ上の行（固定しない最後の行）が固定の上端より下まで来ていれば、隠れた行がある。
+   * 表をいちばん下まで送っていれば隠れた行は無く false＝今までどおり区画をまたいで操作できる。測れない時は false（今までどおり） */
+  function pinHidesBetween(trA, trB) {
+    try {
+      if (!trA || !trB || !trA.classList || !trB.classList) return false;
+      if (trA.classList.contains('dpin') === trB.classList.contains('dpin')) return false;
+      var bc = document.body.classList;
+      if (!bc.contains('daypin') || bc.contains('fitscreen') || bc.contains('printsim')) return false;
+      var first = document.querySelector('#gridWrap tr.dpin');
+      var above = first ? first.previousElementSibling : null;
+      if (!above || !first.firstElementChild) return false;
+      var pinTop = first.firstElementChild.getBoundingClientRect().top;
+      return above.getBoundingClientRect().bottom > pinTop + 1;
+    } catch (e) { return false; }
+  }
+  /* 選んだマス {sid, div, day} の行（tr）。見つからない時は null */
+  function rowElOfCell(c) {
+    if (!c) return null;
+    try {
+      var td = document.querySelector('#gridWrap td.daycell[data-sid="' + ShiftIds.cssAttr(c.sid) + '"][data-div="' + ShiftIds.cssAttr(c.div) + '"]');
+      return td ? closest(td, 'tr') : null;
+    } catch (e) { return null; }
   }
   function markDragRow(tr) {
     var prev = document.querySelector('#gridWrap tr.dragover');
@@ -10955,6 +11015,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         this.year + '年' + this.month + '月 勤務表（' + this.layerLabel(this.layer) + '）';
       try { this.applyFitScreen(); } catch (e) {}
       try { this.fitGridBox(); } catch (e) {}
+      try { this.applyDayPin(); } catch (e) {}
     },
 
     /* 表の箱を画面の中に収め、見出しの行の止まる位置を実際の行の高さにそろえる（2026-11-30 本人指示）。
@@ -10988,9 +11049,15 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       function later() {
         if (pending) return; pending = true;
         var raf = window.requestAnimationFrame || function (f) { return setTimeout(f, 16); };
-        raf(function () { pending = false; try { self.fitGridBox(); } catch (e) {} });
+        raf(function () {
+          pending = false;
+          try { self.fitGridBox(); } catch (e) {}
+          try { self.applyDayPin(); } catch (e) {}   /* 全画面の出入り・窓の大きさ・上のバーの折り返しで測り直す（デイ固定） */
+        });
       }
       window.addEventListener('resize', later);
+      /* 字の読み込みが遅れて行の高さが変わった時も測り直す（デイ固定の止める位置） */
+      try { if (document.fonts && document.fonts.ready) document.fonts.ready.then(later, function () {}); } catch (e) {}
       /* シフト表の画面でのホイールの扱い（反証レビュー 2026-11-30 の指摘3件を反映）。
        * 画面全体が動くと表の箱ごと上のバーの裏へ潜り、日付・曜日の帯が隠れていたため、向きごとに順番を決める。
        * - 下向き: 表の箱の上端が見えていて、表にまだ送る余地がある間は、表より上（上のバー・ロック中や知らせの帯・
@@ -11062,6 +11129,92 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       try { Store.setLocal('fitscreen', on); } catch (e) {}
       this.applyFitScreen();
       try { this.fitGridBox(); } catch (e) {}
+      try { this.applyDayPin(); } catch (e) {}
+    },
+
+    /* デイ固定（2026-12-02 本人指示）: デイサービスの区画（日付・曜日の再掲2行・デイの帯・デイの職員・人数の3行）を
+     * 表の箱の下に止め、上の施設・訪問の行だけを送る。入り切りはこの端末に真偽だけを残す（画面の状態だけ）。 */
+    setDayPin: function (on) {
+      on = on === true;
+      document.body.classList.toggle('daypin', on);
+      try { Store.setLocal('daypin', on); } catch (e) {}
+      try { this.applyDayPin(); } catch (e) {}
+    },
+    /* 止める行と位置を、実際の行の高さから測って入れる（行の高さは分割勤務・字の大きさで変わるため決め打ちしない）。
+     * - 止める位置 --dpb＝その行の下端から表の最後の行の下端までの高さ。名前のマス（rowspan）は、またがる最後の行の値
+     * - 表の箱に、見出しの下で上の区画を送る場所（最低 DAYPIN_MIN_TOP px）が残る分だけを止める。入りきらない時は
+     *   下の行から、職員ごとの切れ目で数え、入る分だけを止める。人数の欄も入らない時は止めない（ボタンの説明に理由を出す）
+     * - 全体表示・印刷の見積もり・シフト表以外の画面・デイの職員がいない月は何もしない（印を外すだけ）
+     * 書くのは行の class と CSS の変数だけ＝保存・通信・印刷は変えない。 */
+    applyDayPin: function () {
+      var DAYPIN_MIN_TOP = 104;   /* 上の区画を送る場所の下限＝職員の行およそ4行分（仮置き） */
+      var bc = document.body.classList;
+      var on = bc.contains('daypin');
+      var btn = document.getElementById('btnDayPin');
+      var wrap = document.getElementById('gridWrap');
+      var table = wrap ? wrap.querySelector(':scope > table.sheet') : null;
+      var TITLE = 'デイサービスの行と人数の欄を表の下に固定し、上の施設・訪問の行だけを送る／固定を外す';
+      function setBtn(note) {
+        if (!btn) return;
+        btn.classList.toggle('on', on);
+        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        btn.textContent = on ? '📌 デイ固定を外す' : '📌 デイ固定';
+        btn.title = note ? (TITLE + '（' + note + '）') : TITLE;
+      }
+      if (table) {
+        var old = table.querySelectorAll('tr.dpin, td.dpinspan');
+        for (var o = 0; o < old.length; o++) {
+          old[o].classList.remove('dpin', 'dpinspan', 'dpin-cut');
+          old[o].style.removeProperty('--dpb');
+        }
+      }
+      if (!on) { setBtn(''); return; }
+      if (bc.contains('fitscreen')) { setBtn('全体表示の間は固定しません。通常表示に戻すと固定します'); return; }
+      if (bc.contains('printsim') || this.view !== 'grid' || !table || !wrap || wrap.offsetParent === null) { setBtn(''); return; }
+      var head = table.querySelector(':scope > tbody > tr.grouphead[data-grp="day"]');
+      if (!head) { setBtn('この月はデイサービスの職員がいないため、固定するものがありません'); return; }
+      var start = head;
+      while (start.previousElementSibling && start.previousElementSibling.classList.contains('rephead')) start = start.previousElementSibling;
+      var rows = [];
+      for (var r = start; r; r = r.nextElementSibling) rows.push(r);
+      var rects = rows.map(function (tr) { return tr.getBoundingClientRect(); });
+      var endB = rects[rects.length - 1].bottom;
+      /* 職員ごとの切れ目: ほかの行の名前のマス（rowspan）にまたがられていない行だけを、止める区画の先頭にしてよい */
+      var coveredTo = -1, canStart = [];
+      for (var i = 0; i < rows.length; i++) {
+        canStart.push(i > coveredTo);
+        var cells = rows[i].children;
+        for (var c = 0; c < cells.length; c++) {
+          var span = cells[c].rowSpan || 1;
+          if (span > 1) coveredTo = Math.max(coveredTo, i + span - 1);
+        }
+      }
+      var thead = table.querySelector(':scope > thead');
+      var headH = thead ? thead.getBoundingClientRect().height : 0;
+      var room = wrap.clientHeight - headH - DAYPIN_MIN_TOP;
+      /* 表が箱に収まっていて送れない時は、どの行も元の位置のまま見える＝全部に印を付けてよい（説明も出さない） */
+      if (wrap.scrollHeight - wrap.clientHeight < 1) room = Infinity;
+      var k = -1;
+      for (var j = 0; j < rows.length; j++) {
+        if (canStart[j] && endB - rects[j].top <= room) { k = j; break; }
+      }
+      /* 人数の欄（デイの最後の行）すら入らない、または止める行が無い時は止めない */
+      if (k < 0 || !(room > 0)) { setBtn('画面の高さが足りないため固定していません。窓を大きくするか全画面にすると固定します'); return; }
+      for (var q = k; q < rows.length; q++) {
+        rows[q].classList.add('dpin');
+        if (q === k && k > 0) rows[q].classList.add('dpin-cut');
+        rows[q].style.setProperty('--dpb', Math.max(0, endB - rects[q].bottom) + 'px');
+        var cs = rows[q].children;
+        for (var x = 0; x < cs.length; x++) {
+          var sp = cs[x].rowSpan || 1;
+          if (sp > 1) {
+            var last = Math.min(q + sp - 1, rows.length - 1);
+            cs[x].classList.add('dpinspan');
+            cs[x].style.setProperty('--dpb', Math.max(0, endB - rects[last].bottom) + 'px');
+          }
+        }
+      }
+      setBtn(k > 0 ? '画面の高さが足りないため、デイの下の ' + (rows.length - k) + ' 行だけを固定しています' : '');
     },
 
     /* 職員が空のときに開始ガイドを表示（空白画面で運用が止まらないように） */
@@ -11755,6 +11908,17 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       document.getElementById('btnFit').addEventListener('click', function () {
         self.setFitScreen(!document.body.classList.contains('fitscreen'));
       });
+      /* デイ固定（2026-12-02 本人指示）。起動時は、この端末に残した入り切りを戻す（真偽の true の時だけ入・ほかは切） */
+      var bDayPin = document.getElementById('btnDayPin');
+      if (bDayPin) {
+        bDayPin.addEventListener('click', function () {
+          self.setDayPin(!document.body.classList.contains('daypin'));
+        });
+        var dpSaved = false;
+        try { dpSaved = Store.getLocal('daypin', false) === true; } catch (e) {}
+        if (dpSaved) document.body.classList.add('daypin');
+        try { self.applyDayPin(); } catch (e) {}
+      }
       /* 起動時に全体表示状態を復元 */
       if (Store.getLocal('fitscreen', false)) {
         document.body.classList.add('fitscreen');
