@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tPUs1s1vax1pYd0Ru542GWIgoZyBgUHWGZf8Jk5wHhE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-fJlz2VshZs+ttuHe2shpNLNmRKfp09c1V4SL9tNTwA8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, user-scalable=yes">
 <meta http-equiv="Cache-Control" content="no-store">
 <meta name="robots" content="noindex,nofollow">
@@ -6373,13 +6373,18 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         var cMain = isMain, cDiv = division;   /* このセルの編集対象（既定はこの行自身） */
         var toMain = false;   /* 訪問の行に寄せて出している施設の休み（2026-12-02） */
         if (isNight) {
-          /* 「純粋な休系(休/有/希/公/欠のみ)」だけを訪問行へ寄せる。夜勤＋休の複合(例 7)(有・8)(有)は
-           * 夜勤(訪問)勤務なので寄せない＝入力した行(訪問)にそのまま保存し、施設へ誤反映しない(要件2)。 */
-          if (division === '施設' && v !== '' && isPureOffValue(v, ctx.symbols)) {
+          /* 休み（休・希・公・明・欠だけ）を訪問行へ寄せる（isNightShiftedOff）。夜勤＋休の複合(例 7)(有・8)(有)は
+           * 夜勤(訪問)勤務なので寄せない＝入力した行(訪問)にそのまま保存し、施設へ誤反映しない(要件2)。
+           * 有給「有」と括弧の付く書き方（「有)」「(有」など）は寄せず、入れた行に出す（2026-12-02 本人の報告:
+           * 施設の行に「有)」「有」を入れても訪問の行に出て、施設の行に入れられなかった。6/17 の約束は「休」を訪問行へ） */
+          /* 寄せるのは訪問の行が空の日だけ。訪問の行に何か入っている日は施設の行にそのまま出す＝見えない休みを作らない
+           * （反証レビュー 2026-12-02: 訪問の行に「有」がある日の主セルの「休」が見えず、freee に公休が出ていた）。主セルの行だけ */
+          var sh = nightShifts(st, ctx.sched, d, ctx.symbols, ctx.revealHidden);   /* 寄せるかは1か所で決める */
+          if (division === '施設' && isMain && sh) {
             v = '';                            /* 施設行では純粋休系を表示しない（訪問行へ寄せる） */
           } else if (division === '訪問' && v === '') {
             var mv = nmain[String(d)] || '';
-            if (mv !== '' && isPureOffValue(mv, ctx.symbols)) {
+            if (sh) {
               v = mv;                          /* 訪問行に純粋休系を表示 */
               /* 編集は主セルへ＝二重登録を防ぐ。マスの番地（data-div）は訪問の行のままにする（2026-12-02 本人の報告）:
                * 番地を施設にすると同じ日の施設の行のマスと同じ番地になり、施設の行を押しても訪問の行が選ばれていた。
@@ -6425,7 +6430,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         /* 空セルには本人の希望休を薄く表示（全レイヤ共通＝予定・編集用・各ドラフト）。
            セルの実データは空のまま（編集・コピーには影響しない＝ヒント表示のみ） */
         var disp = v;
-        if (isMain && v === '' && reqs[d]) {
+        if (isMain && v === '' && reqs[d] && !(isNight && division === '施設' && nightShifts(st, ctx.sched, d, ctx.symbols, ctx.revealHidden))) {
           disp = reqs[d];
           cls += ' reqhint';
           if (!tip) tip = '希望休（未割当）';
@@ -6877,8 +6882,9 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         var moved = false;
         if (e.key === 'ArrowLeft') { self.anchor.day = Math.max(1, self.anchor.day - 1); moved = true; }
         else if (e.key === 'ArrowRight') { self.anchor.day = Math.min(self.ctx.days, self.anchor.day + 1); moved = true; }
-        else if (e.key === 'ArrowUp' && ri > 0) { self.anchor = { sid: rows[ri - 1].sid, div: rows[ri - 1].div, day: self.anchor.day }; moved = true; }
-        else if (e.key === 'ArrowDown' && ri >= 0 && ri < rows.length - 1) { self.anchor = { sid: rows[ri + 1].sid, div: rows[ri + 1].div, day: self.anchor.day }; moved = true; }
+        /* 上下で移る時は行の「主セルか」も持つ（落とすと主の区分の副セルへ書き、画面に出ないのに集計に入っていた・反証レビュー 2026-12-02） */
+        else if (e.key === 'ArrowUp' && ri > 0) { self.anchor = { sid: rows[ri - 1].sid, div: rows[ri - 1].div, day: self.anchor.day, isMain: rows[ri - 1].isMain }; moved = true; }
+        else if (e.key === 'ArrowDown' && ri >= 0 && ri < rows.length - 1) { self.anchor = { sid: rows[ri + 1].sid, div: rows[ri + 1].div, day: self.anchor.day, isMain: rows[ri + 1].isMain }; moved = true; }
         else if (e.key === 'Delete' || e.key === 'Backspace') {
           e.preventDefault(); self.ctx.onCellsChange(self.sel.slice(), ''); return;
         } else if (e.key === 'Enter') {
@@ -6937,10 +6943,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
        * 訪問の行はその休みを返し、施設の行は空を返す（両方に同じ休みを写すと、貼った先で2つ入り有給・実働が倍に数えられる・反証レビュー 2026-12-02） */
       var mv = (sched.cells[row.sid] || {})[String(day)] || '';
       var subV = sched.subCells[row.sid] || {};
-      var vv = (subV['訪問'] || {})[String(day)] || '';
       var stN = findStaff(this.ctx.staff || [], row.sid);
-      var shifted = !!(stN && stN.group === 'night' && (stN.mainDivision || '施設') !== '訪問' &&
-        vv === '' && mv !== '' && isPureOffValue(mv, this.ctx.symbols));
+      var shifted = nightShifts(stN, sched, day, this.ctx.symbols, this.ctx.revealHidden);
       if (row.isMain) return shifted ? '' : mv;
       var sv = (subV[row.div] || {})[String(day)] || '';
       if (shifted && row.div === '訪問') return mv;
@@ -7066,6 +7070,28 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     }
     return true;
   }
+  /* 夜勤者の施設の行から訪問の行へ寄せて出す休み（2026-12-02 本人の報告で絞った）:
+   * 休み・公休・希望休・明け・欠勤だけでできた値（isPureOffValue）で、有給（paidOff）を含まず、括弧（夜勤の入り・明けの印）を含まないもの。
+   * 有給「有」・「有)」「(有」「有)(」などは入れた行に出す（施設の行に入れた有給が訪問の行へ移って見えていた） */
+  function isNightShiftedOff(v, symbols) {
+    if (!v || !isPureOffValue(v, symbols)) return false;
+    if (/[()（）]/.test(String(v))) return false;
+    if (isKetsu_(v)) return true;
+    var p = Sym.parseCell(v, symbols);
+    for (var i = 0; i < p.parts.length; i++) { if (p.parts[i].kind === 'paidOff') return false; }
+    return true;
+  }
+  /* その日の主セル（施設）の休みを訪問の行へ寄せて出すか（表示・写す値・書き込み先が同じ答えを使う・反証レビュー 2026-12-02）:
+   * 夜勤者で主区分が施設・訪問の行が画面に出ている（非表示でない、または「非表示行を表示」中）・訪問の行がその日空・主セルが寄せる休み。
+   * 主区分が通所・訪問の夜勤者、訪問の行を隠した夜勤者は寄せない（入れた行にそのまま出す＝見えない値を作らない） */
+  function nightShifts(st, sched, day, symbols, reveal) {
+    if (!st || st.group !== 'night' || (st.mainDivision || '施設') !== '施設') return false;
+    if ((st.hiddenDivisions || []).indexOf('訪問') >= 0 && !reveal) return false;
+    var dk = String(day);
+    if ((((sched && sched.subCells) || {})[st.id] || {})['訪問'] && sched.subCells[st.id]['訪問'][dk]) return false;
+    var mv = (((sched && sched.cells) || {})[st.id] || {})[dk] || '';
+    return mv !== '' && isNightShiftedOff(mv, symbols);
+  }
   /* 「欠」(欠勤)は既定記号に無くparseCellで休系判定されないため明示的に休系へ含める */
   function isKetsu_(v) {
     var n = Sym.normalizeCell(v);
@@ -7123,7 +7149,9 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     if (tr) tr.classList.add('dragover');
   }
 
-  Grid.isPureOffValue = isPureOffValue;   /* app.js の夜勤の書き込み先の判定が同じ物差しを使う（2026-12-02） */
+  Grid.isPureOffValue = isPureOffValue;
+  Grid.isNightShiftedOff = isNightShiftedOff;
+  Grid.nightShifts = nightShifts;   /* 寄せる休みの物差し（dayCells・cellValue・app.js の putCell_ で同じものを使う） */   /* app.js の夜勤の書き込み先の判定が同じ物差しを使う（2026-12-02） */
   window.ShiftGrid = Grid;
 })();
 /* ===== src/ui/master.js ===== */
@@ -8319,6 +8347,9 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         for (var d in row) {
           var day = String(parseInt(d, 10));
           if (sched.cells[st.id][day]) { skipped++; continue; }
+          /* 夜勤者は訪問の行に夜勤・有給を入れる。訪問の行に入っている日は主セルへ書かない（見えない二重の休みを作らない・2026-12-02） */
+          if (st.group === 'night' && (st.mainDivision || '施設') !== '訪問' &&
+              (((sched.subCells || {})[st.id] || {})['訪問'] || {})[day]) { skipped++; continue; }
           sched.cells[st.id][day] = row[d];
           n++;
         }
@@ -11737,9 +11768,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
 
     writeCells: function (cells, value) {
       this.capture(value === '' ? 'セルをクリア' : '入力「' + value + '」');
-      for (var i = 0; i < cells.length; i++) {
-        this.putCell_(cells[i], value);
-      }
+      this.writeBatch_(cells.map(function (c) { return { cell: c, value: value }; }));
       this.saveSched(this.layer, this.sched);
       this.rerender();
     },
@@ -11750,57 +11779,76 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
      * - 勤務を入れる → 訪問の行に書き、寄せて出していた主セルの休みは消す（今までは主セルに入り、施設の行に出ていた）
      * 寄せて出していない日の訪問の行は、今までどおり訪問の行に書く。ほかの職員・ほかの行は今までと同じ。 */
     putCell_: function (c, value) {
-      var day = String(c.day), st = null, i;
-      if (c.div === '訪問') {
-        var ms = this.monthStaff() || [];
-        for (i = 0; i < ms.length; i++) { if (ms[i] && ms[i].id === c.sid) { st = ms[i]; break; } }
-      }
-      var setMain = function (self, v) {
+      var day = String(c.day), self = this;
+      var st = this.findMonthStaff_(c.sid);
+      var setMain = function (v) {
         if (!self.sched.cells[c.sid]) self.sched.cells[c.sid] = {};
         if (v === '') delete self.sched.cells[c.sid][day];
         else self.sched.cells[c.sid][day] = v;
       };
-      var setSub = function (self, dv, v) {
+      var setSub = function (dv, v) {
         if (!self.sched.subCells[c.sid]) self.sched.subCells[c.sid] = {};
         if (!self.sched.subCells[c.sid][dv]) self.sched.subCells[c.sid][dv] = {};
         if (v === '') delete self.sched.subCells[c.sid][dv][day];
         else self.sched.subCells[c.sid][dv][day] = v;
       };
-      var G = window.ShiftGrid, pure = G && G.isPureOffValue;
-      if (st && st.group === 'night' && (st.mainDivision || '施設') !== '訪問') {
+      var G = window.ShiftGrid;
+      /* 寄せる決まりの対象（夜勤者・主区分が施設）だけ。判定は grid.js の nightShifts と同じ物差し */
+      if (st && st.group === 'night' && (st.mainDivision || '施設') === '施設' && G && G.nightShifts && G.isNightShiftedOff) {
+        var shifted = G.nightShifts(st, this.sched, c.day, this.symbols, this.revealHidden);
+        var shiftOff = value !== '' && G.isNightShiftedOff(value, this.symbols);
+        var offV = value !== '' && G.isPureOffValue(value, this.symbols);   /* 休み・有給（1日に1つだけにする） */
         var sv = ((this.sched.subCells[c.sid] || {})['訪問'] || {})[day] || '';
         var mv = (this.sched.cells[c.sid] || {})[day] || '';
-        if (pure && sv === '' && mv !== '' && pure(mv, this.symbols)) {
-          if (value === '' || pure(value, this.symbols)) { setMain(this, value); return; }
-          setSub(this, '訪問', value); setMain(this, ''); return;
+        var mvOff = mv !== '' && G.isPureOffValue(mv, this.symbols), svOff = sv !== '' && G.isPureOffValue(sv, this.symbols);
+        if (c.div === '訪問') {
+          if (shifted) {   /* 訪問の行に主セルの休みを出している日 */
+            if (value === '' || shiftOff) { setMain(value); return; }
+            setSub('訪問', value); setMain(''); return;   /* 勤務・有給は訪問の行に入れ、寄せた休みは消す */
+          }
+          /* 休み（寄せる物）は主セルに1つ（訪問の行に寄せて出る）。施設の行の休み・有給は置き換える */
+          if (shiftOff && sv === '' && (mv === '' || mvOff)) { setMain(value); return; }
+          /* 有給などを訪問の行に入れる時、施設の行の休み・有給は置き換える（1日に2つ数えない・反証レビュー 2026-12-02） */
+          setSub('訪問', value);
+          if (offV && mvOff) setMain('');
+          return;
         }
-        /* 訪問の行も主セルも空の日に休みを入れる → 休みは主セルに1つ（訪問の行に寄せて出る）。
-         * 貼り付けで施設の行と2つに分かれて入らないようにする（反証レビュー 2026-12-02） */
-        if (pure && sv === '' && mv === '' && value !== '' && pure(value, this.symbols)) { setMain(this, value); return; }
-        setSub(this, '訪問', value);   /* そのほか＝訪問の行のマス */
-        return;
+        if (c.isMain && value === '' && shifted) return;   /* 施設の行の見えている空を書くだけ＝訪問の行に出ている休みを消さない */
+        if (c.isMain && offV && svOff) setSub('訪問', '');   /* 施設の行に休み・有給を入れる時、訪問の行の休み・有給は置き換える */
       }
-      /* 夜勤者の施設の行（主セル）: 休みを訪問の行に寄せて出している日に「空」を書くのは、見えている空をそのまま書くだけ＝
-       * 訪問の行に出ている休みを消さない（範囲で消す時は訪問の行のマスが消す・貼り付けで空が上書きしない） */
-      if (c.isMain && value === '' && c.div !== '訪問') {
-        var ms2 = this.monthStaff() || [], st2 = null;
-        for (i = 0; i < ms2.length; i++) { if (ms2[i] && ms2[i].id === c.sid) { st2 = ms2[i]; break; } }
-        if (st2 && st2.group === 'night' && (st2.mainDivision || '施設') !== '訪問' && pure) {
-          var sv2 = ((this.sched.subCells[c.sid] || {})['訪問'] || {})[day] || '';
-          var mv2 = (this.sched.cells[c.sid] || {})[day] || '';
-          if (sv2 === '' && mv2 !== '' && pure(mv2, this.symbols)) return;
+      if (c.isMain) setMain(value);
+      else setSub(c.div, value);
+    },
+    findMonthStaff_: function (sid) {
+      var ms = this.monthStaff() || [];
+      for (var i = 0; i < ms.length; i++) { if (ms[i] && ms[i].id === sid) return ms[i]; }
+      return null;
+    },
+    /* まとめて書く時（範囲・貼り付け）: 夜勤者の訪問の行と施設の行の同じ日に同じ休み・有給を入れる時は、施設の行（主セル）に1つだけ入れ、
+     * 訪問の行は空にする（両方に入ると有給・実働を2回数える・反証レビュー 2026-12-02） */
+    writeBatch_: function (list) {
+      var G = window.ShiftGrid, pure = G && G.isPureOffValue, mainVal = {}, i, c, v;
+      for (i = 0; i < list.length; i++) {
+        c = list[i].cell; v = list[i].value;
+        if (c && c.isMain && c.div !== '訪問') mainVal[c.sid + '|' + c.day] = v;
+      }
+      for (i = 0; i < list.length; i++) {
+        c = list[i].cell; v = list[i].value;
+        if (pure && c && c.div === '訪問' && v !== '' && pure(v, this.symbols) && mainVal[c.sid + '|' + c.day] === v) {
+          var st = this.findMonthStaff_(c.sid);
+          if (st && st.group === 'night' && (st.mainDivision || '施設') === '施設') {
+            var row = (this.sched.subCells[c.sid] || {})['訪問'];
+            if (row) delete row[String(c.day)];
+            continue;
+          }
         }
+        this.putCell_(c, v);
       }
-      if (c.isMain) setMain(this, value);
-      else setSub(this, c.div, value);
     },
     pasteCells: function (changes) {
       if (this.lockGuard()) return;
       this.capture('貼り付け（' + changes.length + 'セル）');
-      for (var i = 0; i < changes.length; i++) {
-        var ch = changes[i];
-        this.writeCellsSilent([ch.cell], ch.value);
-      }
+      this.writeBatch_(changes.filter(function (ch) { return ch && ch.cell; }));
       this.saveSched(this.layer, this.sched);
       this.rerender();
     },
@@ -12315,15 +12363,37 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           var prevYm = self.month === 1 ? (self.year - 1) + '-12' : self.year + '-' + pad2(self.month - 1);
           var prevSched = Store.get('sched:' + prevYm + ':plan', null) || { cells: {} };
           var prevDays = new Date(self.month === 1 ? self.year - 1 : self.year, self.month === 1 ? 12 : self.month - 1, 0).getDate();
+          /* 夜勤者は訪問の行（subCells['訪問']）に夜勤・有給などを入れる。自動作成は主セルしか見ないため、
+           * 主セルが空で訪問の行に値がある日はその値を「入力済み」として渡し、作った後で主セルを元（空）に戻す
+           * （反証レビュー 2026-12-02: 訪問の行の有給の日に夜勤や休みを重ねて入れていた） */
+          var exist = {}, borrowed = [];
+          for (var es in self.sched.cells) exist[es] = Object.assign({}, self.sched.cells[es]);
+          var msList = self.monthStaff() || [];
+          for (var ei = 0; ei < msList.length; ei++) {
+            var est = msList[ei];
+            if (!est || est.group !== 'night' || (est.mainDivision || '施設') === '訪問') continue;
+            var vrow = ((self.sched.subCells || {})[est.id] || {})['訪問'] || {};
+            for (var vd in vrow) {
+              if (!vrow[vd]) continue;
+              if (!exist[est.id]) exist[est.id] = {};
+              if (exist[est.id][vd]) continue;
+              exist[est.id][vd] = vrow[vd];
+              borrowed.push([est.id, vd]);
+            }
+          }
           var r = window.ShiftAutoAssign.autoAssign({
             year: self.year, month: self.month, days: self.days,
             staff: self.staff, symbols: self.symbols, settings: self.settings,
             isVisible: function (st) { return self.isStaffVisible(st); },   /* 退職月より後の職員は自動作成の対象にしない */
             requests: self.requests, dailyNeeds: self.sched.dailyNeeds,
             monthNeeds: self.sched.monthNeeds,
-            existingCells: self.sched.cells,
+            existingCells: exist,
             prevCells: prevSched.cells, prevDays: prevDays
           });
+          for (var bi = 0; bi < borrowed.length; bi++) {
+            var bc = r.cells[borrowed[bi][0]];
+            if (bc) delete bc[borrowed[bi][1]];   /* 借りた値は主セルに残さない（訪問の行のまま） */
+          }
           self.capture('自動作成');
           self.sched.cells = r.cells;
           self.saveSched(self.layer, self.sched);
