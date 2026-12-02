@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-1zVZhepabXrGaOgLEkdk8s/zMLgCMGOP0Wn7L3Srhbw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-G4w9prBoyvHzjGAIFiNQVONRVlLapElpO2q6os5Arfk='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, user-scalable=yes">
 <meta http-equiv="Cache-Control" content="no-store">
 <meta name="robots" content="noindex,nofollow">
@@ -149,11 +149,11 @@ body.edit-mode #syncBadge.nosync { background: rgba(43,16,0,.75); }
 /* 移行バナー（旧版で溜まった未送信の編集がこの端末に残っている時だけ表示）
    ＋未取得バナー（#staleBanner・表示中の月を読み込めていない時だけ表示）。
    色・余白は同じルールに相乗りさせる＝新しい配色を発明しない。 */
-#lockBanner2, #staleBanner, #absentBanner { background: #fff3cd; border-bottom: 1px solid #ffe69c; color: #7a5b00;
+#lockBanner2, #staleBanner { background: #fff3cd; border-bottom: 1px solid #ffe69c; color: #7a5b00;
   padding: 8px 12px; font-size: 0.8125rem; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 #lockBanner2 button { min-height: 36px; }
 /* 手袋・夜勤帯での誤タップを避けるため、新規ぶんは44px以上（隣接間隔は上の gap:8px）。 */
-#staleBanner button, #absentBanner button { min-height: 44px; }
+#staleBanner button { min-height: 44px; }
 /* 退避データ一覧（マスタ→設定→バックアップ） */
 #rescueList table.plain td { vertical-align: middle; }
 #rescueList .muted { margin: 0; }
@@ -510,6 +510,21 @@ html.su-field .monthxfer,
 html.su-field #btnFreee,
 html.su-field #frCSV,
 html.su-field #frdCSV { display: none !important; }
+
+/* 非表示職員（2026-12-02 本人指示）: ボタンはいる時だけ目立たせる。窓は画面だけ（noprint の dialog は印刷に出ない） */
+#toolbar #btnHiddenStaff.has, body.edit-mode #toolbar #btnHiddenStaff.has { background: #c0392b; color: #fff; font-weight: 700; }
+#toolbar #btnHiddenStaff.has:hover, body.edit-mode #toolbar #btnHiddenStaff.has:hover { background: #a93226; }
+#dlgHiddenStaff { width: min(560px, 92vw); max-width: 560px; }
+#dlgHiddenStaff #hsList { max-height: min(60vh, 520px); overflow: auto; border: 1px solid var(--g3); border-radius: 8px; }
+#dlgHiddenStaff .hsrow { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--g3); min-height: 44px; }
+#dlgHiddenStaff .hsrow:last-child { border-bottom: 0; }
+#dlgHiddenStaff .hsrow.off { background: #fff5f4; }
+#dlgHiddenStaff .hsname { flex: 1; font-weight: 600; }
+#dlgHiddenStaff .hswhy { color: #8a3b30; font-size: 0.8125rem; }
+#dlgHiddenStaff .hssec { padding: 6px 12px; background: var(--g1, #f4f5f7); font-size: 0.8125rem; font-weight: 700; }
+#dlgHiddenStaff label.hstog { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; white-space: nowrap; }
+#dlgHiddenStaff label.hstog input { width: 20px; height: 20px; }
+@media print { #btnHiddenStaff, #dlgHiddenStaff { display: none !important; } }
 </style>
 <script src="su-errors.js?v=2026-11-21"></script>
 <script src="su-dialog.js?v=2026-11-14.2"></script>
@@ -573,6 +588,8 @@ html.su-field #frdCSV { display: none !important; }
     <input type="checkbox" id="togHidden"> 非表示行を表示
   </label>
   <!-- /DO NOT DELETE: 非表示列(行)表示機能 -->
+  <!-- 非表示職員（2026-12-02 本人指示）: この表に出ていない職員がいる時は目立つ色と人数。押すと窓で1人ずつ表示・非表示を変える -->
+  <button id="btnHiddenStaff" class="noprint" aria-haspopup="dialog" title="この表に出ていない職員を見て、1人ずつ表示・非表示を変えます">👤 非表示職員</button>
   <span id="syncBadge" class="nosync" title="クリックで今すぐ同期">同期未設定</span>
   <!-- 最終更新：誰・いつ（Supabase に保存している時だけ出る・印刷には出さない・2026-10-27） -->
   <span id="lastUpdate" class="noprint" hidden></span>
@@ -584,12 +601,6 @@ html.su-field #frdCSV { display: none !important; }
 <div id="staleBanner" class="noprint" style="display:none">
   <span id="staleText"></span>
   <button id="staleRetry" class="act">再取得</button>
-</div>
-
-<!-- 表に出ていない職員の知らせ（2026-12-02 本人の報告）: マスタでは在籍なのに、この表に1行も出ていない人がいる時だけ出る。 -->
-<div id="absentBanner" class="noprint" style="display:none" role="status">
-  <span id="absentText"></span>
-  <button id="absentFix" class="act">表に出す</button>
 </div>
 
 <!-- 移行バナー: 旧版で溜まった未送信の編集がこの端末に残っている時だけ出る（閲覧モード時）。 -->
@@ -856,6 +867,15 @@ html.su-field #frdCSV { display: none !important; }
   <div class="flexrow" id="dlgConfirmBtns" style="justify-content:flex-end">
     <button id="dlgConfirmNo" class="act ghost">キャンセル</button>
     <button id="dlgConfirmYes" class="act">OK</button>
+  </div>
+</dialog>
+
+<dialog id="dlgHiddenStaff" aria-labelledby="hsTitle">
+  <h3 id="hsTitle">非表示職員</h3>
+  <p id="hsNote" class="muted" style="margin:4px 0 10px"></p>
+  <div id="hsList"></div>
+  <div class="flexrow" style="justify-content:flex-end;margin-top:12px">
+    <button id="hsClose" class="act">閉じる</button>
   </div>
 </dialog>
 
@@ -6880,6 +6900,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       this._globalBound = true;
       document.addEventListener('keydown', function (e) {
         if (document.getElementById('view-grid').classList.contains('on') === false) return;
+        /* 窓（dialog）が開いている間は表のキー操作を止める（窓の後ろで選んでいたマスが Delete で消えていた・反証レビュー 2026-12-02） */
+        if (document.querySelector('dialog[open]')) return;
         var tag = (e.target.tagName || '').toLowerCase();
         if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
         if (!self.anchor) return;
@@ -11210,70 +11232,133 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       this.updateEmptyGuide();
       document.getElementById('printTitle').textContent =
         this.year + '年' + this.month + '月 勤務表（' + this.layerLabel(this.layer) + '）';
-      try { this.updateAbsentBanner_(); } catch (e) {}
+      try { this.updateHiddenStaffBtn_(); } catch (e) {}
       try { this.applyFitScreen(); } catch (e) {}
       try { this.fitGridBox(); } catch (e) {}
       try { this.applyDayPin(); } catch (e) {}
     },
 
-    /* マスタでは在籍（この月に出る）なのに、表示中の表に1行も出ていない職員と理由（2026-12-02 本人の報告）。
-     * 理由: 表の名簿の写しに居ない・写しでは退職/休職のまま・行（施設・訪問・通所）が全部非表示・グループが表に無い */
-    absentStaff_: function () {
+    /* 非表示職員（2026-12-02 本人指示）: マスタでこの月に出る人（状態で判断）を、表示中の表に出ているかと理由つきで並べる。
+     * 出ない理由: 行（施設・訪問・通所）がすべて非表示・この表では退職/休職のまま・グループが不明・この表の名簿に居ない（編集用タブの時だけ） */
+    staffShownList_: function () {
       var out = [], roster = this.monthStaff() || [], byId = {}, i;
-      var isMasterRoster = roster === this.staff;
-      /* 知らせるのは今月以降でロックしていない月だけ（過去の月・ロックした月は名簿を凍結した月＝後から入った人が居ないのは正しい・反証レビュー 2026-12-02） */
-      var now = new Date(), curYm = now.getFullYear() + '-' + (now.getMonth() < 9 ? '0' : '') + (now.getMonth() + 1);
-      if (!this.ym || this.ym < curYm || this.isLockedNow()) return out;
-      var inDraft = !!this.draftSnap();
+      var isMasterRoster = roster === this.staff, inDraft = !!this.draftSnap();
       for (i = 0; i < roster.length; i++) if (roster[i] && roster[i].id) byId[roster[i].id] = roster[i];
       for (i = 0; i < this.staff.length; i++) {
         var m = this.staff[i];
         if (!m || !m.id || !this.isVisibleInMonth(m, this.ym) || !validGroup_(m.group)) continue;
         var e = byId[m.id], why = '';
-        if (!e) why = (isMasterRoster || !inDraft) ? '' : 'この表の名簿に居ない';   /* 名簿に居ない人は編集用タブの時だけ（予定の写しは凍結した名簿） */
+        if (!e) { if (isMasterRoster || !inDraft) continue; why = 'この表の名簿に居ない'; }
         else if (!this.isVisibleInMonth(e, this.ym)) why = 'この表では退職・休職のまま';
         else if (!validGroup_(e.group)) why = 'この表のグループが不明';
-        else if (allRowsHidden_(e) && !this.revealHidden) why = '行がすべて非表示';
-        if (why) out.push({ id: m.id, name: m.name, why: why, masterRows: allRowsHidden_(m) });
+        else if (allRowsHidden_(e)) why = '行がすべて非表示';
+        out.push({ id: m.id, name: (e && e.name) || m.name, group: (e && validGroup_(e.group)) ? e.group : m.group, shown: !why, why: why });
       }
       return out;
     },
-    updateAbsentBanner_: function () {
-      var bn = document.getElementById('absentBanner'), tx = document.getElementById('absentText');
-      if (!bn || !tx) return;
-      var list = (this.view === 'grid') ? this.absentStaff_() : [];
-      if (!list.length) { if (bn.style.display !== 'none') bn.style.display = 'none'; return; }
-      var names = list.slice(0, 5).map(function (a) { return a.name + '（' + a.why + '）'; }).join('、') + (list.length > 5 ? ' ほか' + (list.length - 5) + '名' : '');
-      tx.textContent = 'マスタでは在籍なのに、この表に出ていない職員がいます：' + names;
-      bn.style.display = '';
+    /* 今までの呼び名（試験・ほかの呼び出し用）: 出ていない人だけ */
+    absentStaff_: function () {
+      return this.staffShownList_().filter(function (a) { return !a.shown; });
     },
-    /* 「表に出す」: マスタで行が全部非表示の人は主区分の行を表示にし、表の名簿の写しはマスタに合わせる（職員取込と同じ確かめの窓） */
-    fixAbsentStaff_: function () {
-      if (this.leaseGuard()) return;
-      if (this.lockGuard()) return;   /* ロック中は何も書かない（マスタだけ直って表が変わらない、を作らない） */
-      var self = this, list = this.absentStaff_(), fixMaster = list.filter(function (a) { return a.masterRows; });
-      var afterMaster = function () {
-        if (self.usingSnapshot()) { self.mergeMasterIntoMonth(); return; }
-        self.rerender();
+    /* 窓で変えてよい月か: 今月以降でロックしていない月だけ（過去の月はマスタを書くとほかの月にも効く・凍結した名簿を変えない・反証レビュー 2026-12-02） */
+    hiddenStaffEditable_: function () {
+      var now = new Date(), curYm = now.getFullYear() + '-' + (now.getMonth() < 9 ? '0' : '') + (now.getMonth() + 1);
+      return !!this.ym && this.ym >= curYm && !this.isLockedNow();
+    },
+    updateHiddenStaffBtn_: function () {
+      var b = document.getElementById('btnHiddenStaff');
+      if (!b) return;
+      /* 赤くして人数を出すのは、今月以降でロックしていない月だけ（過去・確定した月で鳴り続けない） */
+      var n = (this.view === 'grid' && this.hiddenStaffEditable_()) ? this.absentStaff_().length : 0;
+      b.classList.toggle('has', n > 0);
+      b.textContent = n > 0 ? '👤 非表示職員 ' + n : '👤 非表示職員';
+      b.setAttribute('aria-label', n > 0 ? '非表示職員 ' + n + '名（押すと表示・非表示を変えます）' : '非表示職員（いません）');
+      var dlg = document.getElementById('dlgHiddenStaff');
+      if (dlg && dlg.open) this.renderHiddenStaff_();
+    },
+    openHiddenStaff_: function () {
+      var dlg = document.getElementById('dlgHiddenStaff');
+      if (!dlg) return;
+      this.renderHiddenStaff_();
+      try { if (!dlg.open) dlg.showModal(); } catch (e) { dlg.setAttribute('open', ''); }
+    },
+    renderHiddenStaff_: function (focusSid) {
+      var list = this.staffShownList_(), note = document.getElementById('hsNote'), box = document.getElementById('hsList');
+      if (!box) return;
+      var locked = this.isLockedNow(), past = !locked && !this.hiddenStaffEditable_();
+      var canEdit = !!Store.editMode && !locked && !past && this.monthReady_(this.ym, this.layer);
+      var hidden = list.filter(function (a) { return !a.shown; }), shown = list.filter(function (a) { return a.shown; });
+      if (note) note.textContent = this.layerLabel(this.layer) + '（' + this.ym + '）の表で、チェックを入れた人を表に出します。' +
+        (locked ? 'ロック中は変えられません（ロックを外すと変えられます）。' : past ? '過去の月は変えられません（見るだけです）。' : !Store.editMode ? '閲覧モードでは変えられません（編集モードで変えられます）。' : '外すとその人の行をすべて非表示にします（シフトの中身は消えません）。');
+      var GL = { night: '夜勤専従', visit: '施設訪問職員', day: 'デイサービス' };
+      var row = function (a) {
+        return '<div class="hsrow' + (a.shown ? '' : ' off') + '"><span class="hsname">' + escText(a.name) +
+          ' <span class="muted" style="font-weight:400;font-size:0.8125rem">' + escText(GL[a.group] || '') + '</span>' +
+          (a.why ? '<br><span class="hswhy">' + escText(a.why) + '</span>' : '') + '</span>' +
+          '<label class="hstog"><input type="checkbox" data-sid="' + escText(a.id) + '"' + (a.shown ? ' checked' : '') + (canEdit ? '' : ' disabled') + '> 表に出す</label></div>';
       };
-      if (!fixMaster.length) { afterMaster(); return; }
-      this.confirm('表に出す',
-        'マスタで行（施設・訪問・通所）がすべて非表示になっている人がいます。\n' +
-        fixMaster.map(function (a) { return '・' + a.name; }).join('\n') +
-        '\n\nOK＝主区分の行を表示にします（マスタの職員の編集の「行の表示」と同じ）',
-        function () {
-          if (self.leaseGuard()) return;
-          for (var i = 0; i < fixMaster.length; i++) {
-            var m = self.masterStaffById_(fixMaster[i].id);
-            if (!m) continue;
-            var md = m.mainDivision || '施設';
-            m.hiddenDivisions = (m.hiddenDivisions || []).filter(function (dv) { return dv !== md; });
-          }
-          self.saveStaff();
-          afterMaster();
-        });
+      var h = '<div class="hssec">表に出ていない職員（' + hidden.length + '名）</div>';
+      h += hidden.length ? hidden.map(row).join('') : '<div class="hsrow"><span class="muted">いません</span></div>';
+      h += '<div class="hssec">表に出ている職員（' + shown.length + '名）</div>' + shown.map(row).join('');
+      box.innerHTML = h;
+      /* 描き直した後も、押したチェックに焦点を戻す（焦点が外れると、窓の後ろの表のキー操作が効いてしまう） */
+      var fe = focusSid ? box.querySelector('input[data-sid="' + ShiftIds.cssAttr(focusSid) + '"]') : null;
+      if (!fe) fe = document.getElementById('hsClose');
+      try { if (fe) fe.focus(); } catch (e) {}
     },
-
+    /* 1人の表示・非表示を変える。書くのはこの表の名簿（編集用タブ・ロックしたことのある月は写し、それ以外はマスタ）だけ。
+     * 出す: 名簿に居なければマスタから足す／退職・休職のままなら状態をマスタに合わせる／行がすべて非表示なら主区分の行を出す
+     * 隠す: 行（施設・訪問・通所）をすべて非表示にする（セルは消さない） */
+    setStaffShown_: function (sid, on) {
+      if (this.leaseGuard() || this.lockGuard()) return false;
+      if (!this.hiddenStaffEditable_()) { this.toast('過去の月は変えられません'); return false; }
+      if (!this.monthReady_(this.ym, this.layer)) { this.notReadyToast_(); return false; }
+      var m = this.masterStaffById_(sid);
+      if (!m) return false;
+      var ALL = ['施設', '訪問', '通所'];
+      /* 隠す前の行の表示を控え、出す時に戻す（隠す→出すで、出していた通所などの行が消えたままにならない・反証レビュー 2026-12-02） */
+      var showRows = function (ent) {
+        if (!allRowsHidden_(ent)) return;
+        var prev = Array.isArray(ent.hiddenRowsBefore) ? ent.hiddenRowsBefore.filter(function (dv) { return ALL.indexOf(dv) >= 0; }) : null;
+        delete ent.hiddenRowsBefore;
+        if (prev && prev.length < 3) { ent.hiddenDivisions = prev; return; }
+        var emd = ent.mainDivision || m.mainDivision || '施設';
+        ent.hiddenDivisions = (ent.hiddenDivisions || []).filter(function (dv) { return dv !== emd; });
+      };
+      var hideRows = function (ent) {
+        if (allRowsHidden_(ent)) return;
+        ent.hiddenRowsBefore = (ent.hiddenDivisions || []).slice();
+        ent.hiddenDivisions = ALL.slice();
+      };
+      if (this.usingSnapshot()) {
+        var h = this.snapHost(), snap = h.sched.meta && h.sched.meta.staffSnap;
+        if (!snap) return false;
+        var keep = JSON.stringify(snap);   /* 保存できなかった時に元へ戻す */
+        var e = null, i;
+        for (i = 0; i < snap.length; i++) if (snap[i] && snap[i].id === sid) { e = snap[i]; break; }
+        if (on) {
+          if (!e) { e = JSON.parse(JSON.stringify(m)); snap.push(e); }
+          if (!this.isVisibleInMonth(e, this.ym)) { e.status = m.status; e.retireMonth = m.retireMonth; e.active = m.active; }
+          if (!validGroup_(e.group)) e.group = m.group;
+          showRows(e);
+        } else {
+          if (!e) return false;
+          hideRows(e);
+        }
+        if (this.saveSched(h.layer, h.sched) !== true) {
+          h.sched.meta.staffSnap = JSON.parse(keep);
+          this.refreshMonthMeta(); this.rerender();
+          return false;
+        }
+        this.refreshMonthMeta();
+      } else {
+        if (!this.masterReady_('staff')) return false;   /* 保存できない時は書き換えない（端末に未保存の値を残さない） */
+        if (on) showRows(m); else hideRows(m);
+        this.saveStaff();
+      }
+      this.rerender();
+      return true;
+    },
     /* 表の箱を画面の中に収め、見出しの行の止まる位置を実際の行の高さにそろえる（2026-11-30 本人指示）。
      * 箱の高さ＝画面の高さ − 箱の上端（ページの先頭から・上のバーが2段・3段に折り返しても測り直す）− 下の余白 8px。
      * 狭すぎる画面でも 240px は残す。全体表示・印刷の見積もりの間は触らない（そちらは max-height を外している）。
@@ -11352,7 +11437,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       if (typeof ResizeObserver === 'function') {
         try {
           var ro = new ResizeObserver(later);
-          ['toolbar', 'lockBanner', 'staleBanner', 'absentBanner', 'lockBanner2', 'layerBar', 'printTitle', 'emptyGuide'].forEach(function (id) {
+          ['toolbar', 'lockBanner', 'staleBanner', 'lockBanner2', 'layerBar', 'printTitle', 'emptyGuide'].forEach(function (id) {
             var el = document.getElementById(id); if (el) ro.observe(el);
           });
         } catch (e) {}
@@ -12342,8 +12427,20 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         if (dpSaved) document.body.classList.add('daypin');
         try { self.applyDayPin(); } catch (e) {}
       }
-      var bAbs = document.getElementById('absentFix');
-      if (bAbs) bAbs.addEventListener('click', function () { self.fixAbsentStaff_(); });
+      var bHs = document.getElementById('btnHiddenStaff');
+      if (bHs) bHs.addEventListener('click', function () { self.openHiddenStaff_(); });
+      var hsClose = document.getElementById('hsClose');
+      if (hsClose) hsClose.addEventListener('click', function () { var d = document.getElementById('dlgHiddenStaff'); if (d && d.open) d.close(); });
+      var hsList = document.getElementById('hsList');
+      if (hsList) hsList.addEventListener('change', function (e) {
+        var t = e.target;
+        if (!t || t.type !== 'checkbox' || !t.getAttribute('data-sid')) return;
+        var ok = false;
+        var fsid = t.getAttribute('data-sid');
+        try { ok = self.setStaffShown_(fsid, t.checked); } catch (er) { ok = false; }
+        self.renderHiddenStaff_(fsid);   /* 保存できなかった時はチェックを元へ戻す（描き直しで今の状態を出す・止めた理由は各守りが知らせる） */
+        void ok;
+      });
       /* 表の拡大・縮小（2026-12-02 本人指示）。起動時はこの端末に残した倍率を戻す */
       try { self.bindGridZoom_(); } catch (e) {}
       /* 起動時に全体表示状態を復元 */
