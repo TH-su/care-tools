@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-MRBFyevY3Xu7h5CQrZwC+9qvSVG9iu9uEo7JvCpNPC8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-7tM+9yJuHkSy++R6dTGPdLbOErpuPvoNOR7F2Ph8eMQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
 <!-- 機微情報を含むためキャッシュ無効（入居者マスタ・職員マスタと同じ扱い。
@@ -181,7 +181,9 @@ main { max-width: 760px; margin: 0 auto; padding: 12px max(12px, env(safe-area-i
 @keyframes todoFlash { 0%, 40% { box-shadow: 0 0 0 4px #e0a030; } 100% { box-shadow: 0 0 0 0 rgba(224,160,48,0); } }
 @media (prefers-reduced-motion: reduce) { .todo-flash { animation: none; box-shadow: 0 0 0 3px #e0a030; } }
 @media screen and (max-width: 899px) {
-  .todo-go { min-height: 44px; flex-wrap: wrap; }
+  .todo-go { min-height: 44px; flex-wrap: wrap; gap: 2px 10px; }
+  .todo-go .tt { flex: 1 1 100%; }
+  .todo-go .tgo { margin-left: auto; white-space: normal; text-align: right; }
 }
 
 /* ── 詳細 ── */
@@ -2577,13 +2579,21 @@ function todoTarget(title) {
 function todoFieldEmpty_(r, id) {
   if (id === '#famBox') return !famLive_(r.family).length;
   if (id.indexOf('f-') === 0) return !asStr(r[id.slice(2)]).trim();
+  /* アレルギーの内容は「あり」の時だけ要る（「なし」なら空でよい） */
+  if (id === 'a-allergy' && asStr(asObj(r.assess).allergyExists) !== 'あり') return false;
   if (id.indexOf('a-') === 0) return !asStr(asObj(r.assess)[id.slice(2)]).trim();
   return false;
+}
+/* 欄の件で、欄がもう全部埋まっているか（埋まっていれば、残りは連携タスクで「完了」にするだけ） */
+function todoFilled_(r, tg) {
+  if (!tg || tg.to !== 'edit') return false;
+  for (var i = 0; i < tg.ids.length; i++) if (todoFieldEmpty_(r, tg.ids[i])) return false;
+  return true;
 }
 /* 編集の画面で目立たせる欄（今の段階までに要る件のうち、まだ終わっていない件の欄で、空のもの） */
 function todoNeedIds(r) {
   var out = {};
-  if (!r || r.deleted || r.stage === 'lost') return out;
+  if (!r || r.deleted || r.stage === 'lost' || r.stage === 'movedin') return out;
   var td = stageTodo(r);
   td.missing.map(function (tp) { return tp[1]; }).concat(td.undone.map(function (t) { return t.title; })).forEach(function (title) {
     var tg = todoTarget(title);
@@ -2604,13 +2614,19 @@ function todoFlash_(el) {
 function todoElOf_(id) { return id.charAt(0) === '#' ? $(id.slice(1)) : $(id); }
 function todoGo(c, title, taskId) {
   var tg = todoTarget(title);
-  if (tg.to === 'edit') {
+  /* 欄がもう全部埋まっている件は、連携タスクの行へ（「完了」にすれば行が消える） */
+  if (tg.to === 'edit' && !todoFilled_(c, tg)) {
     openEdit(c.id);
-    var first = null;
-    tg.ids.forEach(function (id) { if (!first && todoElOf_(id) && todoFieldEmpty_(editing, id)) first = todoElOf_(id); });
-    if (!first) first = todoElOf_(tg.ids[0]);
-    var box = (first && first.closest) ? (first.closest('.fld') || first) : first;
-    setTimeout(function () { todoFlash_(box); }, 60);
+    var firstId = null;
+    tg.ids.forEach(function (id) { if (!firstId && todoElOf_(id) && todoFieldEmpty_(editing, id)) firstId = id; });
+    if (!firstId) firstId = tg.ids[0];
+    var el = todoElOf_(firstId);
+    /* 光らせる箱は要記入の印と同じ選び方（枠は .cd・欄は .fld）。枠の時は「追加」のボタンに合わせる */
+    var box = el ? (firstId.charAt(0) === '#' ? (el.closest('.cd') || el) : (el.closest('.fld') || el)) : null;
+    setTimeout(function () {
+      todoFlash_(box);
+      if (firstId === '#famBox' && $('famAdd')) { try { $('famAdd').focus({ preventScroll: true }); } catch (e) {} }
+    }, 60);
     return;
   }
   var key = tg.to === 'files' ? 'fl' : 'tk';
@@ -3245,9 +3261,10 @@ function renderView(c) {
       /* 1件ずつ押せる行にし、記入する所（欄・添付書類・連携タスク）を右に出す（2026-12-02 本人指示） */
       var todoRow = function (title, sub, taskId) {
         var tg = todoTarget(title);
+        var go = todoFilled_(c, tg) ? '☑ 記入済み・連携タスクで完了に' : (tg.to === 'edit' ? '✎ ' : tg.to === 'files' ? '📎 ' : '☑ ') + tg.label;
         return '<button class="todo-go" type="button" data-todo="' + esc(title) + '"' + (taskId ? ' data-todotask="' + esc(taskId) + '"' : '') + '>' +
           '<span class="tt">' + esc(title) + '<span class="ts">' + esc(sub) + '</span></span>' +
-          '<span class="tgo">' + (tg.to === 'edit' ? '✎ ' : tg.to === 'files' ? '📎 ' : '☑ ') + esc(tg.label) + ' へ ›</span></button>';
+          '<span class="tgo">' + esc(go) + ' へ ›</span></button>';
       };
       h += '<div class="note warn todo-box" style="margin-top:8px"><b>' + esc(stageLabel(c.stage)) + ' までに必要で、まだ終わっていないこと（' + (td.undone.length + td.missing.length) + '件）</b>' +
         '<span class="todo-hint">押すと、記入する所へ移ります</span>' +
