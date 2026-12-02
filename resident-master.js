@@ -2850,7 +2850,12 @@ function definePrintViews_(){
     fit:{ mode:'height', measure: measureWith(fitMfSheet, 'mfSheet') } });
   /* 写真つき一覧（2026-12-02 本人指示・用紙は仮置き）。文字の大きさは固定（縮めない）で、人数が多い時は複数ページに流す。
      1人のカードはページをまたがない（印刷の CSS の .pho-card） */
-  def('pho', { label:'写真つき一覧', paper:'A4 portrait', allowUser:['paper','margin'], restoreSel:['phoSheet'], fit:{ mode:'none' } });
+  def('pho', { label:'写真つき一覧', paper:'A4 portrait', allowUser:['paper','margin'], restoreSel:['phoSheet'], fit:{ mode:'none' },
+    /* 見込み枚数はカードを割らない送り方で数える（高さ÷紙の高さだと少なく出る）。多い方を採る＝少なく見せない */
+    pagesOf: function(st, dflt){
+      var n=0; try{ n=(window.RMPhoto&&RMPhoto.pagesOf)?RMPhoto.pagesOf(st.metrics.hPx):0; }catch(e){ n=0; }
+      return Math.max(n||0, dflt||1);
+    } });
   rmSyncPrintTarget_();
 }
 /* いま開いているタブを su-print の印刷対象にする。

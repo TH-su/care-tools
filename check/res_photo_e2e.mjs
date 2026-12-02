@@ -57,6 +57,7 @@ function rpcAnswer(name, a) {
   return { status: 404, body: { code: 'PGRST202', message: 'not served' } };
 }
 
+const SAMPLE = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'facility-profile.sample.json'), 'utf8'));
 const srv = await startServer(process.cwd(), 0);
 const browser = await chromium.launch();
 async function open(opts) {
@@ -73,6 +74,7 @@ async function open(opts) {
     if (res && res.record) fix(res.record);
     route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(res) });
   });
+  await ctx.route('**/facility-profile.json*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(SAMPLE) }));
   for (const rt of (fx.routes || [])) await ctx.route(rt.match, rt.handle);
   /* 写真の関数だけをこの試験の偽物で答える（後に登録した方が先に効く） */
   await ctx.route(SB + '/rest/v1/rpc/res_photo_*', async (route) => {
@@ -132,10 +134,17 @@ try {
   const alt1 = await p.$eval('#viewBox .rph-img', (im) => im.alt);
   t('1c. 枠の写真に読み上げの名前「〇〇さんの写真」', /さんの写真$/.test(alt1), alt1);
   t('1d. 貼った後は「写真を変える」「写真を外す」', /写真を変える/.test(await slotText(p)) && /写真を外す/.test(await slotText(p)));
+  await p.emulateMedia({ media: 'print' });
+  const pr1 = await p.evaluate(() => ({ gl: getComputedStyle(document.querySelector('#viewBox .glance')).display, box: getComputedStyle(document.querySelector('#viewBox .rph-box')).display }));
+  await p.emulateMedia({ media: 'screen' });
+  t('1e. 詳細画面の紙には写真の枠もひと目カードも出ない（紙の様式は変えない）', pr1.gl === 'none' && pr1.box === 'none', pr1);
 
   /* 2. 変える（今の rev を添える） */
+  /* 1回目の「写真を保存しました」がまだ出ていることがあるので、2回目の送信が届き、その答えで描き終わるまで待つ */
+  const puts = () => store.calls.filter((c) => c.name === 'res_photo_put').length;
   await p.setInputFiles('#viewBox .rph-file', { name: 'test2.png', mimeType: 'image/png', buffer: await pngOf(p, 300, 400) });
-  await p.waitForFunction(() => /写真を保存しました/.test(document.getElementById('toast').textContent), null, { timeout: 15000 });
+  for (let i = 0; i < 300 && puts() < 2; i++) await p.waitForTimeout(50);
+  await p.waitForFunction(() => { const b = document.querySelector('#viewBox [data-rph="pick"]'); return b && !b.disabled; }, null, { timeout: 15000 });
   const put2 = lastCall('res_photo_put');
   t('2. 写真を変える時は今の rev を添える', put2.a.p_rev === 1 && store.rows.R01.rev === 2, { rev: put2.a.p_rev });
   /* 衝突: ほかの端末で変わった（rev が進んだ） */
@@ -228,6 +237,27 @@ try {
   });
   t('8. 端末に残すのは表示の選び（pick）だけ。写真は localStorage・sessionStorage・IndexedDB に無い', store8.mode === 'pick' && !store8.jpeg.length && !store8.idb.length && store8.pickKeys.length === 1, store8);
 
+  /* 7g. 一覧の表示のまま詳細で写真を外すと、一覧に戻った時に古い写真が残らない */
+  await p.click('#phoBar [data-pm="all"]');
+  await p.waitForSelector('#phoSheet[data-ph="done"] img.pho-img', { timeout: 15000 });
+  await openRes(p, 'R10');
+  await p.waitForSelector('#viewBox [data-rph="del"]', { timeout: 15000 });
+  await p.click('#viewBox [data-rph="del"]');
+  await p.waitForSelector('.sud-dlg[open] .sud-btn.pri', { timeout: 5000 });
+  await p.keyboard.press('Enter');
+  await p.waitForFunction(() => !document.querySelector('#viewBox .rph-img'), null, { timeout: 15000 });
+  await p.evaluate(() => { showScreen('list'); renderRoster(); });
+  await p.waitForFunction(() => document.querySelector('#phoSheet[data-ph="done"]') && !document.querySelector('#phoSheet .pho-card[data-id="R10"] img'), null, { timeout: 15000 }).catch(() => {});
+  const g7 = await p.evaluate(() => ({ r10: !!document.querySelector('#phoSheet .pho-card[data-id="R10"] img'), r01: !!document.querySelector('#phoSheet .pho-card[data-id="R01"] img') }));
+  t('7g. 一覧の表示のまま詳細で写真を外すと、一覧に戻った時に古い写真が残らない（ほかの方の写真は残る）', !g7.r10 && g7.r01, g7);
+  /* 7h. 印刷のボタン: 写真と施設情報を待ってから設定の窓。見込み枚数はカードを割らない数え方 */
+  await p.click('#phoPrint');
+  await p.waitForSelector('#su-print-dialog[open]', { timeout: 10000 });
+  const est = await p.$eval('#su-print-dialog .su-pd-est', (el) => el.textContent);
+  const real = await p.evaluate(() => { const r = SUPrint.estimate('pho'); return r && r.pages; });
+  await p.keyboard.press('Escape');
+  t('7h. 印刷のボタンで設定の窓が開き、A4縦・見込み 4 枚（架空の16名・カードを割らない送り方＝実際の紙と同じ枚数）', /A4\s*縦/.test(est) && /見込み 4 枚/.test(est) && real === 4, { est, real });
+  await p.click('#phoBar [data-pm="pick"]');   /* 9. の読み込み直しは「選んだ方だけ」のまま確かめる */
   /* 9. 読み込み直しても写真つき一覧のまま（選んだ方は残らない＝案内）→ 全員に戻すと全員 */
   await p.reload({ waitUntil: 'load' });
   await p.waitForSelector('#phoBar', { state: 'visible', timeout: 20000 });

@@ -37,7 +37,7 @@
     var c = C();
     if (!c || !c.photoOk(url)) return null;
     var im = g.document.createElement('img');
-    im.className = cls; im.alt = (name ? name : 'この方') + 'さんの写真'; im.decoding = 'sync';
+    im.className = cls; im.alt = name ? (name + 'さんの写真') : 'この方の写真'; im.decoding = 'sync';
     im.src = url;
     return im;
   }
@@ -168,8 +168,8 @@
   }
   function dDelete() {
     var mem = D.mem; if (!mem || mem.busy || !mem.can || !mem.photo) return;
-    var dg = gen(), nm = String((g.curResident && g.curResident.name) || 'この方');
-    confirmDo(nm + 'さんの写真を外します。よろしいですか？').then(function (ok) {
+    var dg = gen(), nm = String((g.curResident && g.curResident.name) || '');
+    confirmDo((nm ? nm + 'さんの写真' : 'この方の写真') + 'を外します。よろしいですか？').then(function (ok) {
       if (!ok || dStale(mem, dg) || mem.busy) return null;
       mem.busy = '写真を外しています…'; mem.msg = ''; dPaint();
       return P().del(mem.id, mem.rev).then(function (x) {
@@ -241,8 +241,7 @@
     return '<div class="sh-sheet pho-sheet" id="phoSheet" data-ph="' + E(L.ph) + '">' +
       '<div class="sh-hd su-print-head-host"><div class="st1">写真つき一覧</div><span class="su-print-head su-print-head-abs" data-su-print-head="name date"></span></div>' +
       '<div class="pho-list">' + rows.map(cardHtml).join('') + '</div>' +
-      '<div class="sh-ft">' + rows.length + '名　／　対象 在籍のみ・五十音順' + (L.mode === 'pick' ? '（選んだ方だけ）' : '') +
-        '　／　印刷日 ' + E(typeof g.shStamp === 'function' ? g.shStamp() : '') + '</div>' +
+      '<div class="sh-ft">' + rows.length + '名　／　対象 在籍のみ・五十音順' + (L.mode === 'pick' ? '（選んだ方だけ）' : '') + '</div>' +
     '</div>';
   }
   function pickHtml() {
@@ -268,7 +267,7 @@
       if (!g.bkRows && !g.bkLoading && !g.bkErr && base().length && typeof g.bkEnsure === 'function') g.bkEnsure(false);
       var refs = [g.roster, g.fullMap, g.bkRows, g.fullBad, L.mode];
       var root = box.firstElementChild;
-      if (root && root.id === 'phoRoot' && L.refs && refs.every(function (x, i) { return x === L.refs[i]; })) { paintBar(); return; }
+      if (root && root.id === 'phoRoot' && L.refs && refs.every(function (x, i) { return x === L.refs[i]; })) { afterSheet(); return; }
       L.refs = refs;
       box.innerHTML = '<div id="phoRoot">' + pickHtml() + '<div id="phoWrap">' + sheetHtml() + '</div></div>';
       var pk = box.querySelector('.pho-pick'); if (pk) pickBind(pk);
@@ -394,6 +393,25 @@
       else go();
     });
   }
+  /* 紙の見込み枚数（SUPrint の pagesOf から・採寸窓の中＝紙の指定が当たった状態で呼ばれる）。
+     カードはページをまたがないので、高さを足して紙の高さを超えるカードは次の紙へ送る形で数える。数えられない時は 0 */
+  function pagesOf(pageH) {
+    var sh = g.document.getElementById('phoSheet');
+    if (!sh || !(pageH > 0)) return 0;
+    var cards = sh.querySelectorAll('.pho-card');
+    if (!cards.length) return 0;
+    var top0 = g.document.body.getBoundingClientRect().top;
+    var used = cards[0].getBoundingClientRect().top - top0, pages = 1;
+    if (!(used >= 0)) used = 0;
+    for (var i = 0; i < cards.length; i++) {
+      var h = cards[i].getBoundingClientRect().height;
+      if (used > 0 && used + h > pageH + 1) { pages++; used = 0; }
+      used += h;
+    }
+    var ft = sh.querySelector('.sh-ft');
+    if (ft) { var fh = ft.getBoundingClientRect().height; if (used + fh > pageH + 1) pages++; }
+    return pages;
+  }
   /* 帯のボタン（HTML は script より前にある） */
   function bindBar() {
     var bar = g.document.getElementById('phoBar'); if (!bar || bar.getAttribute('data-bound')) return;
@@ -407,5 +425,5 @@
   }
   if (g.document.readyState === 'loading') g.document.addEventListener('DOMContentLoaded', bindBar); else bindBar();
 
-  g.RMPhoto = { paintDetail: paintDetail, reset: reset, purge: purge, listRender: listRender, paintBar: paintBar, printGate: printGate };
+  g.RMPhoto = { paintDetail: paintDetail, reset: reset, purge: purge, listRender: listRender, paintBar: paintBar, printGate: printGate, pagesOf: pagesOf };
 })(window);
