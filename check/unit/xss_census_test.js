@@ -350,6 +350,16 @@ const CENSUS = {
     [E, "$('k-panel').innerHTML = '<div class=\"done\" role=\"alert\">' + (o.name ? '<p class=\"d-name\">' + esc(o.name) + '</p>' : '') + '<p class=\"d-kind\">' + esc(o.big) + '</p>' + (o.time ? '<p class=\"d-time\">' + esc(o.time) + '</p>' : '') + '<p class=\"d-sub\">' + esc(o.sub) + '</p>' + (o.small ? '<p class=\"d-small\">' + esc(o.small) + '</p>' : '') + '<p class=\"d-tap\">画面を押すと、すぐ次の人へ</p>' + '<div class=\"d-bar\" aria-hidden=\"true\"><i></i></div></div>'"]
   ],
   "revenue-calc.js": [],
+  "res-photo-calc.js": [],   // 顔写真の純関数（2026-12-02）: 代入なし
+  "su-res-photo.js": [],   // 顔写真の読み書きの部品（2026-12-02）: 代入なし（canvas と img の src だけ）
+  "resident-photo.js": [   // 顔写真と写真つき一覧（2026-12-02）。写真は img の src へ形を確かめてから入れる（文字の連結で img を作らない）
+    [E, "slot.innerHTML = h"],   /* 固定のボタンと、知らせの文（決まった文）を esc */
+    [F, "box.innerHTML = '<div class=\"empty\">この端末では写真つき一覧を使えません</div>'"],
+    [E, "box.innerHTML = '<div id=\"phoRoot\">' + pickHtml() + '<div id=\"phoWrap\">' + sheetHtml() + '</div></div>'"],   /* 氏名・居室・番号・病名・薬・主治医は esc、人数は数だけ */
+    [F, "box.innerHTML = '<div class=\"empty\">写真つき一覧を作れませんでした</div>'"],
+    [E, "w.innerHTML = sheetHtml()"],   /* 上と同じカードの組み立て */
+    [F, "fig.innerHTML = '<span class=\"pho-none\">写真なし</span>'"],
+  ],
   "accident-report-calc.js": [],
   "accident-report.html": [
     [F, "g.innerHTML='<h2>この画面は事務所のパソコンで使います</h2><p>この端末は「現場」として設定されているため、事故報告書は開きません。</p><p><a class=\"btn\" href=\"index.html\">メニューへ戻る</a></p>'"],
@@ -539,6 +549,7 @@ const CENSUS = {
     [E, "box.innerHTML=items.map(function(a){ return '<a href=\"'+esc(a.href)+'\" target=\"_blank\" rel=\"noopener\">'+ '<span class=\"ai\" aria-hidden=\"true\">'+esc(a.ic)+'</span>'+ '<span class=\"at\"><span>'+esc(facFill(a.name))+'</span><span class=\"ad\">'+esc(facFill(a.desc))+'</span></span></a>'; }).join('')"],
     [F, "if(!vma) box.innerHTML+='<p class=\"applead\" style=\"margin:4px 0 0\">訪問診療アプリは「☁️同期設定」でURLを登録すると表示されます。</p>'"],
     [E, "box.innerHTML=revHtml()"],   // 収支の見通し（2026-11-07）: 氏名・介護度・予定の名前・知らせの文は esc、金額は数だけ（RevenueCalc.yen）
+    [F, "else box.innerHTML='<div class=\"empty\">写真つき一覧の部品を読み込めませんでした。ページを読み込み直してください</div>'"],   // 写真つき一覧の部品が読めない時（2026-12-02）
     [E, "box.innerHTML=mealHtml(q)"],
     [E, "box.innerHTML=mfHtml()"],
     [F, "box.innerHTML='<div class=\"empty\">'+(roster.length?'該当する入居者がいません':'入居者がいません。「同期設定」でURLを設定するか「新規」で登録してください')+'</div>'"],

@@ -50,6 +50,9 @@ jobs:
       - name: 薬情の取り込みの振り分けの画面を通す（check/yakujo_assign_e2e.mjs・2026-11-12）
         if: success() || failure()
         run: node check/yakujo_assign_e2e.mjs --shots check/out/flow
+      - name: 入居者マスタの顔写真と写真つき一覧を通す（check/res_photo_e2e.mjs・2026-12-02）
+        if: success() || failure()
+        run: node check/res_photo_e2e.mjs --shots check/out/flow
 
       - name: 接続先の無い端末のデイ利用表と、合言葉の欄・端末の用途の守りを通す（check/daycare_live_e2e.mjs・2026-11-08）
         if: success() || failure()

@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-dFyiMOatYrBx+BHgx9YlXDVTfE6j+GuocCS6dxHJiW0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-nBOelJW41xVrms1tWPTzKwfSGYyvrZ0wM/eki5ScBIo='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, user-scalable=yes">
 <meta http-equiv="Cache-Control" content="no-store">
 <meta name="robots" content="noindex,nofollow">
@@ -289,6 +289,21 @@ td.divcell { font-size: 0.78125rem; color: #000; font-weight: 600; background: #
 td.daycell { height: 26px; cursor: cell; overflow: hidden; font-size: 0.84375rem; }
 td.daycell.long1, table.eqcols td.long1 { font-size: 0.6875rem; }
 td.daycell.long2, table.eqcols td.long2 { font-size: 0.59375rem; letter-spacing: -0.3px; }
+/* マスの字の大きさ（2026-12-02 本人指示）: 字を「9-12」の大きさにそろえ、長い記号はマスの幅に収まる大きさにする
+   （大きさは grid.js の cellFitPx_ が列の幅で測って --fs に入れる）。印刷・印刷の見積もりも同じ大きさで刷る（本人指示「印刷時にもその大きさで」）。
+   大きくするのはマスの中の箱（.fsv）の字だけで、箱の行の高さを 0 にして行の高さに関わらせない＝マスと行の高さ・用紙への収め方（A3横1枚）は今のまま。
+   画面の全体表示は今のまま。分割勤務の2段には箱を付けない */
+@media screen {
+  body:not(.printsim):not(.fitscreen) td.daycell.fsfit { padding-left: 1px; padding-right: 1px; }
+  body:not(.printsim):not(.fitscreen) td.daycell.fsfit > .fsv { font-size: var(--fs); line-height: 0; vertical-align: middle; letter-spacing: 0; }
+  body:not(.printsim):not(.fitscreen) td.daycell.fsfit.fstight > .fsv { letter-spacing: -0.1em; }
+}
+body.printsim td.daycell.fsfit > .fsv { font-size: var(--fs); line-height: 0; vertical-align: middle; letter-spacing: 0; }
+body.printsim td.daycell.fsfit.fstight > .fsv { letter-spacing: -0.1em; }
+@media print {
+  td.daycell.fsfit > .fsv { font-size: var(--fs); line-height: 0; vertical-align: middle; letter-spacing: 0; }
+  td.daycell.fsfit.fstight > .fsv { letter-spacing: -0.1em; }
+}
 /* 分割勤務(1日2勤務)のセルは2段表示。当該セルを含む行だけ自動的に高くなる（他行・列幅・固定見出しに影響しない）。
    font-sizeはlong1/long2の縮小より優先し、2段が読める大きさを確保する。 */
 td.daycell.multiduty { white-space: normal; line-height: 1.15; overflow: visible;
@@ -6204,6 +6219,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     buildSheet: function (ctx, printMode, dcw, dayRange, sheetCls) {
       var pm = printMode || false;
       dcw = (pm && dcw) ? dcw : 52;
+      this._fitW = Math.max(20, dcw - 6);   /* マスの字の大きさを決める幅（日付の列の幅から左右の余白・罫線・余りを引く。印刷は広げた列の幅で測る） */
       var days = ctx.days;
       var from = dayRange ? dayRange[0] : 1;
       var to = dayRange ? dayRange[1] : days;
@@ -6261,6 +6277,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         for (var i = 0; i < ctx.staff.length; i++) {
           var st = ctx.staff[i];
           if (ctx.isVisible ? !ctx.isVisible(st) : st.active === false) continue;
+          if (pm && staffNoPrint(st)) continue;   /* 印刷に出さない職員（タイミーなど・2026-12-02 本人指示）。印刷の見積もりも同じ道なので、外した分だけ大きく刷れる */
           if ((st.group || 'visit') === GROUPS[g].key) members.push(st);
         }
         if (members.length === 0) continue;
@@ -6478,6 +6495,9 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         if (d === rTo) cls += ' lastday';
         var dl = dispLen(disp);
         if (dl >= 9) cls += ' long2'; else if (dl >= 7) cls += ' long1';
+        /* 画面の字を「9-12」の大きさにそろえ、長い記号はマスの幅（52px）に収まる大きさにする（2026-12-02 本人指示）。CSS は画面だけに当てる（印刷・印刷の見積もり・全体表示・分割勤務の2段は今のまま） */
+        var fit = (disp !== '' && !isMultiDuty(disp)) ? cellFitPx_(disp, this._fitW || 46) : null;
+        if (fit) { cls += ' fsfit' + (fit.tight ? ' fstight' : ''); style = style + (style && style.slice(-1) !== ';' ? ';' : '') + '--fs:' + fit.px + 'px;'; }
         var dispHtml = esc(disp);
         /* 複数勤務（時刻レンジを空白区切りで2つ以上）は1セル内で2段表示にする（分割勤務セル等） */
         if (isMultiDuty(disp)) { cls += ' multiduty'; dispHtml = esc(disp).replace(/[\s　]+/g, '<br>'); }
@@ -6487,6 +6507,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           var otLen = Sym.leadingNightOutOvertime(cells[String(d - 1)] || '', disp, ctx.symbols);
           if (otLen > 0) dispHtml = '<span class="ot-hl">' + esc(disp.slice(0, otLen)) + '</span>' + esc(disp.slice(otLen));
         }
+        /* 大きくした字は内側の箱（fsv）にだけ当てる。マスそのものの字の大きさ・行の高さは今のまま（行の高さを変えないため・2026-12-02 本人指示） */
+        if (fit && cls.indexOf(' multiduty') < 0) dispHtml = '<span class="fsv">' + dispHtml + '</span>';
         h += '<td class="' + cls + '" data-sid="' + esc(st.id) + '" data-div="' + esc(cDiv) +
           '" data-day="' + d + '" data-main="' + (cMain ? 1 : 0) + '"' + (toMain ? ' data-tomain="1"' : '') +
           (style ? ' style="' + esc(style) + '"' : '') + (tip ? ' title="' + esc(tip) + '"' : '') + '>' + dispHtml + '</td>';
@@ -7071,6 +7093,47 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   /* ── ヘルパ ── */
   function dowCls(dow) { return dow === 0 ? 'sun' : (dow === 6 ? 'sat' : ''); }
   /* 表示幅の概算（全角=2・半角=1） */
+  /* マスの字の大きさ（px）。「9-12」の大きさ（マスの幅に収まる大きさ）を上限にそろえ、それより長い記号は
+   * マスの幅に収まるまで小さくする（2026-12-02 本人指示「9-12 の文字サイズくらいで統一」「8:30-17:30 のはみ出しも直す」）。
+   * 字の幅は画面の書体で一度だけ測って控える（記号の種類は少ない）。測れない所（試験など）では 0＝今のまま */
+  var FIT_MIN_PX = 7, FIT_CAP_PX = 16.5, fitCache_ = {}, fitCtx_ = null;   /* 上限 16.5px＝1つ前の版で「9-12」が出ていた大きさ */
+  var FIT_TIGHT_BELOW_PX = 10, FIT_TIGHT_EM = 0.1;   /* 10px より小さくなる長い記号（8:30-17:30 など）は字の間を 0.1 字ぶん詰めて大きくする（2026-12-02 本人指示） */
+  function fitRaw_(s) {
+    if (!fitCtx_ && typeof document !== 'undefined' && document.createElement) {
+      var cv = document.createElement('canvas');
+      fitCtx_ = cv && cv.getContext ? cv.getContext('2d') : null;
+      if (fitCtx_) {
+        var fam = (typeof getComputedStyle === 'function' && document.body) ? getComputedStyle(document.body).fontFamily : 'sans-serif';
+        fitCtx_.font = '100px ' + fam;   /* 普通の太さで測り、幅に 3px の余りを残す（残業の赤太字は頭の数字だけなので収まる） */
+      }
+    }
+    return fitCtx_ ? fitCtx_.measureText(s).width : 0;
+  }
+  /* { px: 字の大きさ, tight: 字の間を詰めるか }。測れない時は null＝今のまま */
+  function cellFitPx_(s, FIT_W_PX) {
+    var ck = FIT_W_PX + '|' + s;
+    if (Object.prototype.hasOwnProperty.call(fitCache_, ck)) return fitCache_[ck];
+    var r = null;
+    try {
+      var w = fitRaw_(s);
+      if (w > 0) {
+        var raw = FIT_W_PX * 100 / w, tight = false;
+        if (raw < FIT_TIGHT_BELOW_PX) {
+          var wt = w - FIT_TIGHT_EM * 100 * s.length;   /* 字の間を詰めた時の幅（字ごとに 0.1 字ぶん狭まる） */
+          if (wt > 0) { raw = FIT_W_PX * 100 / wt; tight = true; }
+        }
+        r = { px: Math.max(FIT_MIN_PX, Math.floor(Math.min(FIT_CAP_PX, raw) * 2) / 2), tight: tight };
+      }
+    } catch (e) { r = null; }
+    fitCache_[ck] = r;
+    return r;
+  }
+  /* 勤務表の印刷に出さない職員か。マスタの「印刷に出す」（noPrint）が決まっていればそれ、
+   * 決まっていない時は氏名に「タイミー」を含む人を出さない（2026-12-02 本人指示「タイミーの行は印刷しない」・ロックした月の名簿の写しにも効く） */
+  function staffNoPrint(st) {
+    if (st && typeof st.noPrint === 'boolean') return st.noPrint;
+    return /タイミー/.test(String((st && st.name) || ''));
+  }
   function dispLen(s) {
     var n = 0;
     for (var i = 0; i < s.length; i++) n += s.charCodeAt(i) > 255 ? 2 : 1;
@@ -7249,6 +7312,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   Grid.isPureOffValue = isPureOffValue;
   Grid.isNightShiftedOff = isNightShiftedOff;
   Grid.nightShifts = nightShifts;   /* 寄せる休みの物差し（dayCells・cellValue・app.js の putCell_ で同じものを使う） */   /* app.js の夜勤の書き込み先の判定が同じ物差しを使う（2026-12-02） */
+  Grid.staffNoPrint = staffNoPrint;
   window.ShiftGrid = Grid;
 })();
 /* ===== src/ui/master.js ===== */
@@ -7517,6 +7581,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       h += '<label>早番に数える開始</label><div><select id="edEarlyStartMax">' + esmOpts + '</select>' +
         '<div class="muted">早番の人数・不足の判定・自動作成の数え方だけに使います。勤務時間・freee出力は変わりません。</div></div>';
       h += '<label>勤務条件メモ</label><textarea id="edNote" style="height:64px">' + esc(r.note || '') + '</textarea>';
+      var noPrintNow = (typeof st.noPrint === 'boolean') ? st.noPrint : /タイミー/.test(String(st.name || ''));
+      h += '<label>印刷に出す</label><label><input type="checkbox" id="edPrint"' + (noPrintNow ? '' : ' checked') + '> 勤務表の印刷に出す（タイミーなど、紙に要らない方は外す）</label>';
       h += '<label>頭数に入れる</label><label><input type="checkbox" id="edCount"' + (st.countInHeadcount !== false ? ' checked' : '') + '> シフト計算・指標に含める（役員は外す）</label>';
       var curStatus = st.status || (st.active === false ? '退職' : '在籍');
       h += '<label>ステータス</label><div><select id="edStatus">';
@@ -7617,6 +7683,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         st.rules.earlyStartMax = (isNaN(esmIn) || esmIn < 0 || esmIn >= 1440) ? null : esmIn;
         st.rules.note = document.getElementById('edNote').value;
         st.countInHeadcount = document.getElementById('edCount').checked;
+        st.noPrint = !document.getElementById('edPrint').checked;   /* 勤務表の印刷に出さない（2026-12-02 本人指示） */
         st.status = document.getElementById('edStatus').value;
         if (st.status === '退職') {
           var rm = document.getElementById('edRetireMonth').value;
@@ -11630,6 +11697,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       var gz = 1;
       try { gz = Store.getLocal('gridZoom', 1); } catch (e) {}
       if (!(typeof gz === 'number' && isFinite(gz) && gz >= this.GRID_ZOOM_MIN && gz <= this.GRID_ZOOM_MAX)) gz = 1;   /* 知らない値は 100% */
+      if (gz < 1) gz = 1;   /* 縮めた倍率は開き直した時に持ち越さない（トラックパッドのつまみで気づかず縮み、マスの字が小さいまま残った・2026-12-02 本人の報告）。大きくした倍率だけ残す */
       this._gridZoom = Math.round(gz * 100) / 100;
       document.documentElement.style.setProperty('--grid-zoom', String(this._gridZoom));
       this.updateZoomUI_();
@@ -12737,6 +12805,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     /* 縮小ループに許す下限。ループの役目は zoom 後の丸め誤差（実測で数%）の吸収であって、
      * 倍率を何分の一にもすることではない。測り方が壊れても被害をここで頭打ちにする。 */
     shrinkFloor_: function (zoom) { return zoom * 0.85; },
+    PRINT_ROW_ROUND_PX: 0.75,   /* 紙の割り付けで1行あたり伸びうる高さ（切り上げの最大1px） */
 
     applyPrintFit: function () {
       /* A3縦2分割モード(グリッドビューのみ)。専用経路へ分岐し、A3横の既存ロジックには一切触れない。
@@ -12798,6 +12867,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
          * 縮むのは表（zoom は表にだけ掛かる）なので、表の合計の高さと、表でない部分の高さを分けて勘定する。
          * シフト記号表（.offsym）は2枚目なので数えない。下の欄が無い時・職員が少ない時は今までどおり（幅で決まる） */
         var pageH = pxH - titleH, tabH = hgt;
+        /* 紙に刷る時、ブラウザは行ごとの高さを切り上げてページに割り付ける（行の多い表で合わせて1行分ほど伸び、
+         * 最後の職員が2枚目へ送られていた・2026-12-02 本人の報告「あと1行分はみ出る」）。行の数×PRINT_ROW_ROUND_PX を先に引いておく */
+        var rowRound = useSim ? table.querySelectorAll('tr').length * (this.PRINT_ROW_ROUND_PX || 0) : 0;
+        pageH -= rowRound;
         if (!useSim) {
           var offEl = document.getElementById('officialTable'), symEl = offEl ? offEl.querySelector('.offsym') : null;
           if (offEl) {
@@ -12824,7 +12897,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         document.body.classList.add('printsim');
         /* 測り方の実装差は visualProbe_ が吸収し、それでも収束しない時は床(既定=計算値の85%)で止める */
         var fitRes = PF.shrinkZoomToFit(zoom, this.visualProbe_(table, 'height'),
-          pxH - titleH, 8, this.shrinkFloor_(zoom));
+          pxH - titleH - rowRound, 8, this.shrinkFloor_(zoom));
         table.style.zoom = '';            /* 画面表示へ影響を残さない（印刷指定は下の fitStyle が担う） */
         document.body.classList.remove('printsim');
         zoom = fitRes.zoom;
