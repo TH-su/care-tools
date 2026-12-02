@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-9jXxHtTW7VgvWD6asE87yWQmkE1psGw94gFENPLhiHI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-2P2NNDQaEt/FelBV9PdHoIB5BcNNybK5F6sHaeYHlUs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- 検索エンジンに載せない（公開URLだが業務用ツールのため） -->
 <meta name="robots" content="noindex,nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=0.2,user-scalable=yes,viewport-fit=cover">
@@ -6051,14 +6051,15 @@ var csStateSrevLast_   = null;   // 取り込み済み基準の srev（null=未�
 var csStateRevOk_      = null;   // null=未判定 / true=対応 / false=失敗フォールバック中（5分後に再プローブ）
 var csStateRevProbeAt_ = 0;      // フォールバックへ落ちた時刻（再プローブ判定）
 var csStateRevAt_      = 0;      // 直近照会時刻（10秒スロットル）
-var csStateRevSureAt_  = 0;
+var csStateRevSureAt_  = 0;      // 直接読んだ写し（csStateRevCommon_）が今のマスタと同じと最後に分かった時刻（取り直した時・版数が動いていないと確かめた時・2026-12-02）
 /* 入居者マスタの接続先が無い端末が、ログインだけで新しい保存先の名簿と版数を読めるか（SUResRead.liveReady・2026-12-02 本人指示「推奨どおり」）。
-   null=まだ確かめていない / true=読める / false=読めない（5分後に確かめ直す）。メモリだけ・端末に残さない */
+   null=まだ確かめていない / true=読める / false=読めない（1分後に確かめ直す。開いた直後はスイッチ・ログインの読み込みが間に合わないことがあるため）。メモリだけ・端末に残さない */
 var csLiveNoCfg_ = null, csLiveNoCfgAt_ = 0, csLiveNoCfgBusy_ = false;
+var CS_LIVE_NOCFG_REPROBE_MS = 60000;
 function csCheckLiveNoCfg_(){
   try{
     if (csLiveNoCfgBusy_) return;
-    if (csLiveNoCfg_ === false && Date.now() - csLiveNoCfgAt_ < CS_STATEREV_REPROBE_MS) return;
+    if (csLiveNoCfg_ === false && Date.now() - csLiveNoCfgAt_ < CS_LIVE_NOCFG_REPROBE_MS) return;
     if (!window.SUResRead || typeof window.SUResRead.liveReady !== 'function'){ csLiveNoCfg_ = false; csLiveNoCfgAt_ = Date.now(); return; }
     csLiveNoCfgBusy_ = true;
     Promise.resolve(window.SUResRead.liveReady()).then(function(v){
@@ -6069,7 +6070,7 @@ function csCheckLiveNoCfg_(){
   }catch(e){ csLiveNoCfgBusy_ = false; csLiveNoCfg_ = false; csLiveNoCfgAt_ = Date.now(); }
 }
 /* 接続先の無い端末で Google へ流れそうになった時の代わり（新しい保存先が読める時だけ見張るので、ふつうは呼ばれない）。Google へは送らない */
-function csNoCfgGas_(){ return Promise.reject(new Error('NO_MASTER_CFG')); }      // 直接読んだ写し（csStateRevCommon_）が今のマスタと同じと最後に分かった時刻（取り直した時・版数が動いていないと確かめた時・2026-12-02）
+function csNoCfgGas_(){ return Promise.reject(new Error('NO_MASTER_CFG')); }
 var csStateRevBusy_    = false;  // 照会〜取り込みの多重起動防止
 var csStateRevCommon_  = null;   // 直近取得成功の su_residents_common 相当 {at,data}（メモリのみ・LSへ書かない）
 /* 応答から srev（排泄記録GAS発の更新時刻）を取り出す。数値でなければ null＝旧マスタGAS互換で rev のみ判定 */
@@ -6114,9 +6115,10 @@ function csStateRevTick_(){
     var cfg = csGetMasterCfg();
     /* 入居者マスタの接続先の無い端末は、ログインだけで新しい保存先を読める時（csLiveNoCfg_）だけ、新しい保存先の版数と名簿で見張る。
        読めない・確かめていない時は今までどおり何もしない（2026-12-02） */
-    if (!cfg){
-      if (csLiveNoCfg_ !== true){ csCheckLiveNoCfg_(); return; }
-      cfg = { url: '', token: '', liveOnly: true };
+    /* URL だけで合言葉の無い端末も同じ（合言葉が無いと名簿を直接読めないため）。読めない間は今までどおり（URL があれば Google の版数を聞き、共有名簿だけを取り込む） */
+    if (!cfg || !cfg.token){
+      if (csLiveNoCfg_ === true) cfg = { url: '', token: '', liveOnly: true };
+      else { csCheckLiveNoCfg_(); if (!cfg || csLiveNoCfg_ === null) return; }   // 答えが出るまでは待つ（読めない と分かった後だけ今までの道）
     }
     if (csStateRevOk_ === false){                      // 失敗フォールバック中: 5分ごとに再プローブ
       if (Date.now() - csStateRevProbeAt_ < CS_STATEREV_REPROBE_MS) return;
