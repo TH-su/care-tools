@@ -1079,7 +1079,7 @@ var curFilter=(function(){try{var v=localStorage.getItem(FILTER_KEY);return FILT
 var VIEW_KEY='rmaster_view';
 /* 配列＋indexOf にする。オブジェクトだと VIEWS['toString'] 等が truthy になり
    不正値がそのまま採用されて「どのタブも点灯しないのに標準表示」になる */
-var VIEWS=['std','fl2','fl4','kana','adm','bday','meal','mf','cm','lvl','room','fam','hist','md','cert','miss','rev'];
+var VIEWS=['std','fl2','fl4','kana','adm','bday','meal','mf','cm','lvl','room','fam','hist','md','cert','miss','rev','pho'];   /* pho＝写真つき一覧（2026-12-02 本人指示・resident-photo.js） */
 /* ★介護ツールメニューの「誕生日一覧」は ?view=bday でこの画面のタブを直接ひらく。
    アプリを増やさず表示だけを指定する（名簿の取得・端末ガード・同期設定を二重に持たない）。
    ・値は VIEWS のホワイトリスト照合
@@ -1150,6 +1150,7 @@ async function setView(v){
      このビューへ入るたびに取り直す。★未保存の変更がある時は取り直さない（入力を捨てないため）。 */
   if(curView==='md'){ bkEnsure(false); fullEnsure(false); mdEnsure(!mdDirty); }
   if(curView==='rev') revEnsure(false);   /* 収支の見通し: 入居日（getBulk）・週間計画の限度額・入院の記録を読む（2026-11-07） */
+  if(curView==='pho'){ bkEnsure(false); fullEnsure(false); }   /* 写真つき一覧: 介護度・主治医（getBulk）と病名・定期薬（getListFull）を使う（2026-12-02） */
 }
 
 /* ═══════════ 入居日順（2026-09-02 指示） ═══════════
@@ -1605,6 +1606,13 @@ function renderRoster(){
     paintShBars();
     return;
   }
+  /* 写真つき一覧（2026-12-02 本人指示）。母集団は名簿の絞り込み前なので、検索語で0名でも「該当なし」にしない。描画は resident-photo.js */
+  if(curView==='pho'){
+    if(cntEl) cntEl.textContent='';
+    if(window.RMPhoto) RMPhoto.listRender(box);
+    else box.innerHTML='<div class="empty">写真つき一覧の部品を読み込めませんでした。ページを読み込み直してください</div>';
+    return;
+  }
   if(!list.length){box.innerHTML='<div class="empty">'+(roster.length?'該当する入居者がいません':'入居者がいません。「同期設定」でURLを設定するか「新規」で登録してください')+'</div>';
     /* 接続先が無い時は、何が足りないかと接続設定へのリンクを添える（2026-11-02 便4・現場端末は接続設定を使わないので出さない） */
     if(!roster.length&&!rmOn_()&&getDeviceRole()!=='field'){ if(box.firstChild) box.firstChild.appendChild(rmNoUrlGuide_()); }
@@ -1805,7 +1813,7 @@ function bkEnsure(force){
   }).catch(function(){ if(dg!==devGen) return; bkErr='取得できませんでした（通信）'; })
     .then(function(){ if(dg!==devGen) return;   // 取得中の印は applyDeviceGuard が下ろし済み（新しい取得の印を消さない）
       bkLoading=false; paintShBars();
-      if(curView==='cm'||curView==='lvl'||curView==='cert'||curView==='miss'||curView==='rev') renderRoster();
+      if(curView==='cm'||curView==='lvl'||curView==='cert'||curView==='miss'||curView==='rev'||curView==='pho') renderRoster();
       admAfterBk_();   /* 入居日順タブは同じ控えから作る（2026-10-29） */
       /* 取得中に保存が通った時は、いま届いた控えは保存前のもの。認定期限を表示中なら1回だけ取り直す
          （失敗しただけの時は seq が同じなので取り直さない＝失敗の繰り返しで往復が止まらなくならない） */
@@ -1914,6 +1922,7 @@ function paintShBars(){
     hb.setAttribute('aria-pressed',mdShowHidden?'true':'false');
   }
   try{ certBadgePaint_(); }catch(e){}   /* 認定期限タブの人数（2026-10-16 第2弾） */
+  try{ if(window.RMPhoto) RMPhoto.paintBar(); }catch(e){}   /* 写真つき一覧の帯（2026-12-02） */
 }
 /* 認定期限タブの人数（期限切れ＋60日以内・2026-10-16 第2弾）。在籍者だけを数える（認定期限一覧と同じ母集団） */
 function certBadgePaint_(){
@@ -2705,7 +2714,7 @@ function shViewActive_(kind){
   return curView===kind && !!sc && sc.classList.contains('on');
 }
 /* su-print へ登録する7帳票。並びは画面のタブ順。 */
-var RM_PRINT_VIEWS=['cm','room','lvl','fam','hist','md','cert','mf'];
+var RM_PRINT_VIEWS=['cm','room','lvl','fam','hist','md','cert','mf','pho'];
 function definePrintViews_(){
   if(!window.SUPrint){
     toast('印刷モジュール（su-print.js）を読み込めていません。ページを再読み込みしてください');
@@ -2839,6 +2848,14 @@ function definePrintViews_(){
   /* 食形態一覧表（配布用・2026-10-15）。A4縦1枚に、文字をできるだけ大きく収める */
   def('mf', { label:'食形態一覧表（配布用）', paper:'A4 portrait', restoreSel:['mfSheet'],
     fit:{ mode:'height', measure: measureWith(fitMfSheet, 'mfSheet') } });
+  /* 写真つき一覧（2026-12-02 本人指示・用紙は仮置き）。文字の大きさは固定（縮めない）で、人数が多い時は複数ページに流す。
+     1人のカードはページをまたがない（印刷の CSS の .pho-card） */
+  def('pho', { label:'写真つき一覧', paper:'A4 portrait', allowUser:['paper','margin'], restoreSel:['phoSheet'], fit:{ mode:'none' },
+    /* 見込み枚数はカードを割らない送り方で数える（高さ÷紙の高さだと少なく出る）。多い方を採る＝少なく見せない */
+    pagesOf: function(st, dflt){
+      var n=0; try{ n=(window.RMPhoto&&RMPhoto.pagesOf)?RMPhoto.pagesOf(st.metrics.hPx):0; }catch(e){ n=0; }
+      return Math.max(n||0, dflt||1);
+    } });
   rmSyncPrintTarget_();
 }
 /* いま開いているタブを su-print の印刷対象にする。
@@ -2855,10 +2872,10 @@ function rmSyncPrintTarget_(){
 }
 /* 印刷ボタンの読み上げラベル。★可視テキスト（「A4横で印刷」等）を必ず含める
    （音声操作は画面に見えている文字で呼ぶため・WCAG 2.5.3）。7本まとめて付ける。 */
-var RM_PRINT_BTN={cm:'cmPrint',room:'roomPrint',lvl:'lvlPrint',fam:'famPrint',hist:'histPrint',md:'mdPrint',cert:'certPrint',mf:'mfPrint'};
+var RM_PRINT_BTN={cm:'cmPrint',room:'roomPrint',lvl:'lvlPrint',fam:'famPrint',hist:'histPrint',md:'mdPrint',cert:'certPrint',mf:'mfPrint',pho:'phoPrint'};
 /* 各帳票の既定の用紙（definePrintViews_ の paper と同じ値。片方だけ変えない） */
 var RM_PRINT_PAPER={cm:'A4 landscape',room:'A4 landscape',lvl:'A4 portrait',fam:'A3 portrait',
-  hist:'A3 portrait',md:'A4 portrait',cert:'A4 portrait',mf:'A4 portrait'};
+  hist:'A3 portrait',md:'A4 portrait',cert:'A4 portrait',mf:'A4 portrait',pho:'A4 portrait'};
 /* ★ボタンの文字は「🖨️ 印刷（A4横）」の形にそろえ、かっこの中はその帳票で【いま使う用紙】を出す
    （2026-10-16 代表者の決定）。設定画面で用紙を変えたら、ボタンの文字も変わる＝文字と紙がずれない */
 function rmPaintPrintLabels_(){
@@ -2886,6 +2903,11 @@ function rmPrint_(kind){
     mdPrintGate_(function(){ return medsFxOk_()&&!mdMap&&getDeviceRole()!=='field'; },
       function(){ return shViewActive_('hist'); },
       function(){ SUPrint.openDialog(kind); });
+    return;
+  }
+  /* 写真つき一覧は、写真の読み込みと施設情報（紙の見出しの施設名）を待ってから設定画面を開く（2026-12-02） */
+  if(kind==='pho'){
+    if(window.RMPhoto) RMPhoto.printGate(function(){ if(shViewActive_('pho')) SUPrint.openDialog(kind); });
     return;
   }
   SUPrint.openDialog(kind);
@@ -2971,7 +2993,7 @@ function fullEnsure(force){
          書きかけ（mdEdits 等）は入力の度にメモリへ控えてあるので描き直しで消えない。表の中で入力している最中だけは
          入力の場所を動かさないよう描き直さない（その時は上の paintShBars で帯の数だけ直す） */
       var mdTyping=curView==='md'&&document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#rosterBox');
-      if(curView==='fam'||curView==='hist'||(curView==='md'&&!mdTyping)){ renderRoster(); if(curView==='hist') fitHistSheet(); }
+      if(curView==='fam'||curView==='hist'||curView==='pho'||(curView==='md'&&!mdTyping)){ renderRoster(); if(curView==='hist') fitHistSheet(); }
     });
 }
 function fullOf(r){ return (fullMap&&fullMap[String(r.id)])||null; }
@@ -5970,6 +5992,8 @@ function yjpWire_(){
   /* ファイルの入力欄（薬情の取り込みの窓の「結果のファイルを選ぶ」など）へのドロップは、ふだんどおりブラウザに任せる */
   function toInput(e){ var t=e.target; return !!(t&&t.closest&&t.closest('input[type="file"]')); }
   function hasFiles(e){ var d=e.dataTransfer; return !!(d&&d.types&&Array.prototype.indexOf.call(d.types,'Files')>=0); }
+  /* 顔写真の枠（resident-photo.js の .rph-box）へのドラッグは、枠の処理に任せる（受け取らない印を付けない・2026-12-02） */
+  function toPhoto(e){ var t=e.target; return !!(t&&t.closest&&t.closest('.rph-box')); }
   document.addEventListener('click',function(e){
     var t=e.target&&e.target.closest?e.target.closest('[data-yjp]'):null; if(!t||t.disabled) return;
     var a=t.getAttribute('data-yjp');
@@ -5982,6 +6006,7 @@ function yjpWire_(){
   });
   function over(e){
     if(!hasFiles(e)||toInput(e)) return;
+    if(toPhoto(e)) return;
     var b=bar(e);
     if(!b){ if(shown()){ e.preventDefault(); try{ e.dataTransfer.dropEffect='none'; }catch(_){} } return; }   /* 帯の外: 受け取らない・ページも切り替えない */
     e.preventDefault();
@@ -5993,6 +6018,7 @@ function yjpWire_(){
   document.addEventListener('dragleave',function(e){ var b=bar(e); if(b&&!(e.relatedTarget&&b.contains(e.relatedTarget))) b.classList.remove('yjp-over'); });
   document.addEventListener('drop',function(e){
     if(!hasFiles(e)||toInput(e)) return;
+    if(toPhoto(e)) return;
     var b=bar(e);
     if(!b){ var sb=shown(); if(sb){ e.preventDefault(); sb.classList.remove('yjp-over'); } return; }   /* 帯の外: 受け取らない・ページも切り替えない */
     e.preventDefault(); b.classList.remove('yjp-over');
@@ -6907,7 +6933,7 @@ function openResident(id){
   showScreen('view');
   saveOpenId(id);   // 再読み込みでこの方の画面に戻れるようにする（番号のみ保存）
   /* 前の方の情報を先に捨てる。取得成功時にだけ入れ直す */
-  curResident=null; setViewActions(false); rmGenoMem_=null;   // 家族構成図の届いた絵も捨てる（開き直したら取り直す・統合 0056）
+  curResident=null; setViewActions(false); rmGenoMem_=null; if(window.RMPhoto) RMPhoto.reset();   // 家族構成図の届いた絵・顔写真も捨てる（開き直したら取り直す・統合 0056・顔写真は 2026-12-02）
   hospPend_={}; hospOpening_=String(id);   // 入院/退院の結果の控えは、この開き直しの間に届いた分だけを使う（2026-10-02）
   if(typeof yjlReset_==='function') yjlReset_();   // 薬情の反映記録は開き直すたびに取り直す（反映の直後も新しい記録が出る）（2026-10-24）
   $('viewBox').innerHTML='<div class="loading">読み込み中…</div>';
@@ -8957,6 +8983,7 @@ function renderView(r){
   if(gb)gb.addEventListener('click',function(){openGenogram(this.getAttribute('data-geno'))});
   /* ほかの端末で描いた家族構成図が新しければ、枠の中身だけ差し替える（統合 0056） */
   rmGenoCloud_(r);
+  try{ if(window.RMPhoto) RMPhoto.paintDetail(r); }catch(e){}   /* 顔写真（ひと目カードの先頭・画面だけ・2026-12-02 本人指示） */
   viewNavPaint_();   /* 目次と、欄をたたむ見出し（画面だけ・2026-10-16 第2弾） */
 }
 
@@ -12478,6 +12505,7 @@ function applyDeviceGuard(){
        ★未保存の入力（mealDirty）は捨てない（原則4）。開いていた方を捨てたら、編集・印刷も押せない状態へ戻す */
     admMap=null; mealRows=null;
     rmGenoMem_=null;   /* ほかの端末から届いた家族構成図の絵（メモリだけ）も捨てる（統合 0056） */
+    try{ if(window.RMPhoto) RMPhoto.purge(); }catch(e){}   /* 顔写真・写真つき一覧の選びと写真（メモリだけ）も捨てる（2026-12-02） */
     mcPurge_();   /* 薬の変更候補（申送の本文・定期薬を持つ）も、確認画面・帯の中身ごと捨てる（2026-10-06） */
     yjPurge_();   /* 薬情の取り込み（書類の画像・読んだ文字・定期薬を持つ）も、中身ごと捨てる（2026-10-22） */
     /* 取得中の印も下ろす。応答側は世代（devGen）で捨てるので、ここで下ろさないと
@@ -12543,6 +12571,7 @@ function loadData(){
   paintShBars();
   if(curView==='cm'||curView==='lvl'||curView==='cert') bkEnsure(false);
   if(curView==='fam'||curView==='hist'||curView==='md'){ bkEnsure(false); fullEnsure(false); mdEnsure(false); }
+  if(curView==='pho'){ bkEnsure(false); fullEnsure(false); }   /* 写真つき一覧のまま読み込み直した時も取りに行く（原則11・2026-12-02） */
   if(rmOn_())refreshRoster();else setSync('未接続');
   srevStart(); // stateRev 追い読み開始（URL未設定中は tick が無動作・二重呼びは内部ガード）
   mcStart();   // 薬の変更候補（管理者だけ・現場端末では何もしない）（2026-10-06）
