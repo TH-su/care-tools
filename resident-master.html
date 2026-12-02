@@ -1652,6 +1652,8 @@ body.meal-on #sc-list{max-width:none}
 <link rel="stylesheet" href="su-print.css?v=2026-11-13">
 <!-- 見た目の共通の型（画面だけ・印刷は変えない・代表者の決定 2026-11-02） -->
 <link rel="stylesheet" href="su-theme.css?v=2026-11-27">
+<!-- 顔写真と写真つき一覧の見た目（2026-12-02 本人指示）。印刷の指定は body.pho-on の中だけ＝ほかの紙は変えない -->
+<link rel="stylesheet" href="resident-photo.css?v=2026-12-02">
 </head>
 <body>
 
@@ -1702,6 +1704,8 @@ body.meal-on #sc-list{max-width:none}
     <button class="vtab"    data-v="hist"  role="tab" aria-selected="false">💊 病歴・薬</button>
     <button class="vtab"    data-v="md"    role="tab" aria-selected="false">🔎 薬効辞書</button>
     <button class="vtab"    data-v="cert"  role="tab" aria-selected="false">⏳ 認定期限</button>
+    <!-- 写真つき一覧（2026-12-02 本人指示・位置は仮置き）。全員か選んだ方だけを、顔写真と年齢・介護度・お薬・病歴で1人1枚のカードにして見る・刷る -->
+    <button class="vtab"    data-v="pho"   role="tab" aria-selected="false">🖼️ 写真つき一覧</button>
    </div>
   </div>
   <!-- 入居日順ビュー専用。並び順だけを切り替える（既定＝新しい順）。
@@ -1771,6 +1775,15 @@ body.meal-on #sc-list{max-width:none}
     <!-- 定期薬の用法から服薬の時間帯を読み取り、care-log の与薬チェックへ送る（2026-09-27 代表指示）。紙には出さない -->
     <button type="button" id="histMedSlots">💊 与薬チェックへ時間帯を送る</button>
     <button type="button" class="btn-print" id="histPrint">🖨️ 印刷（A3縦）</button>
+  </div>
+  <!-- 写真つき一覧ビュー専用（2026-12-02 本人指示）。印刷には出さない（body.pho-on の印刷CSSで消える）。ボタンは resident-photo.js がつなぐ -->
+  <div class="sh-bar" id="phoBar" style="display:none">
+    <span class="lb">出す方</span>
+    <button type="button" data-pm="all" aria-pressed="true">全員</button>
+    <button type="button" data-pm="pick" aria-pressed="false">選んだ方だけ</button>
+    <span class="st" id="phoStatus" role="status" aria-live="polite"></span>
+    <button type="button" id="phoReload">🔄 最新に取り直す</button>
+    <button type="button" class="btn-print" id="phoPrint">🖨️ 印刷（A4縦）</button>
   </div>
   <!-- 薬効辞書ビュー専用。印刷には出さない（body.md-on の印刷CSSで消える） -->
   <div class="sh-bar" id="mdBar" style="display:none">
@@ -2094,6 +2107,10 @@ if(!window.SUDialog) window.SUDialog = {
 <!-- 入居者マスタの写し（統合 0004）。supabase-js と su-auth.js は写す時にだけ読み込む -->
 <script src="su-master-shadow.js?v=2026-11-16"></script>
 <script src="su-res-full.js?v=2026-11-16"></script>
+<!-- 顔写真（共通 DB 0147 の res_photo_*・端末に残さない）と写真つき一覧（2026-12-02 本人指示）。画面の処理より先に読む。読めなくても画面は動く -->
+<script src="res-photo-calc.js?v=2026-12-02"></script>
+<script src="su-res-photo.js?v=2026-12-02"></script>
+<script src="resident-photo.js?v=2026-12-02"></script>
 <!-- 薬の変更候補の判定の区間。朝回診の定期タスクがこの HTML から取り出して指紋を確かめるため、画面の処理（resident-master.js）へ移さずここに残す。
      区間には var と function だけがあり、読み込む時に区間の外の名前を使わないので、画面の処理より先に読んでも動きは同じ -->
 <script>
@@ -2348,7 +2365,7 @@ function mcBuild_(d){
 }
 /* ==== 薬の変更候補の判定ここまで（MC-JUDGE-END） ==== */
 </script>
-<script src="resident-master.js?v=2026-12-02"></script>
+<script src="resident-master.js?v=2026-12-02.2"></script>
 <!-- 見出しの下の初回の案内の帯（2026-11-02 本人の決定）。×で閉じた端末では出さない。画面の動き・保存・印刷には触れない -->
 <script src="su-intro.js?v=2026-11-18"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>

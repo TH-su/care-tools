@@ -1,0 +1,281 @@
+/* check/res_photo_e2e.mjs — 入居者マスタの顔写真と「🖼️ 写真つき一覧」（2026-12-02 本人指示）を、本物の画面と架空の入居者16名で通して確かめる。
+ *
+ *   node check/res_photo_e2e.mjs [--shots <撮影の置き場>]
+ *
+ * 確かめること（共通 DB 0147 の res_photo_get / res_photo_put / res_photo_del は、この試験の中の偽物＝メモリの表で答える）:
+ *   1. 詳細画面: 写真が無い方は「写真なし」の枠と「📷 写真を貼る」。貼ると縮めた JPEG（長い辺 600px 以内）を p_rev=null で送り、枠に出る（読み上げの名前つき）
+ *   2. 変える: 今の rev を添えて送る。ほかの端末で変わっていた（衝突）時は上書きし直さず、読み直して知らせる
+ *   3. 外す: 確かめの窓の OK の後だけ、今の rev で外す
+ *   4. 読めない形式は「この形式の写真は読めません…」と出し、送らない
+ *   5. 関数がまだ無い（PGRST202）時は「この機能はまだ使えません（データベースの準備待ち）」と出し、貼るボタンを出さない
+ *   6. 遅れて届いた前の方の写真を、次に開いた方の枠に出さない
+ *   7. 写真つき一覧: 全員のカード・写真のある方だけ img・危険な文字の氏名もそのまま文字で出る・選んだ方だけにすると、その方の番号だけを読む
+ *   8. 表示の選び（'all'/'pick'）だけが端末に残る。写真・氏名・番号は端末に残らない（localStorage・sessionStorage・IndexedDB）
+ *   9. 写真つき一覧のまま読み込み直しても一覧が出る（原則11）・紙では選びの欄と帯が消え、カードはページをまたがない
+ *  10. 現場の端末・ログインしていない端末では、写真の関数を1本も呼ばない
+ * ★架空データだけ（CLAUDE.md §2-1）。通信は全部横取りし、外へは出ない。
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { startServer, parseArgs, loadPlaywright } from './lib.mjs';
+import * as fx from './fixtures/resident-master.mjs';
+
+const { chromium } = loadPlaywright();
+const args = parseArgs(process.argv.slice(2));
+const shots = args.shots || '';
+let pass = 0, fail = 0;
+const t = (n, c, e) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (e !== undefined ? '  → ' + JSON.stringify(e).slice(0, 400) : '')); } };
+
+const SB = 'https://jhbernqawjrzqwrmqrih.supabase.co';
+const HEAD = 'data:image/jpeg;base64,';
+const DANGER = '架空<b>"見本\'&';   // 5人目の氏名（esc を確かめる・架空）
+/* 共通 DB の写真の表の偽物（メモリだけ） */
+const store = { rows: {}, calls: [], nofunc: false, delay: {}, revSeq: 0 };
+function rpcAnswer(name, a) {
+  if (store.nofunc) return { status: 404, body: { code: 'PGRST202', message: 'Could not find the function public.' + name } };
+  const now = '2026-11-07T01:00:00+00:00';
+  if (name === 'res_photo_get') {
+    const ids = Array.isArray(a.p_ids) ? a.p_ids : [];
+    if (ids.length > 300) return { body: { ok: false, error: 'toomany' } };
+    return { body: { ok: true, rows: ids.filter((id) => store.rows[id]).map((id) => ({ id, photo: store.rows[id].photo, rev: store.rows[id].rev, at: now })) } };
+  }
+  const cur = store.rows[a.p_id];
+  if (name === 'res_photo_put') {
+    if (typeof a.p_photo !== 'string' || !a.p_photo.startsWith(HEAD) || a.p_photo.length > 400000) return { body: { ok: false, error: 'badphoto' } };
+    if (cur && a.p_rev !== cur.rev) return { body: { ok: false, conflict: true, rev: cur.rev } };
+    if (!cur && a.p_rev != null) return { body: { ok: false, conflict: true, rev: null } };
+    const rev = ++store.revSeq;
+    store.rows[a.p_id] = { photo: a.p_photo, rev };
+    return { body: { ok: true, rev, at: now } };
+  }
+  if (name === 'res_photo_del') {
+    if (!cur) return { body: { ok: true, deleted: false, rev: null } };
+    if (a.p_rev !== cur.rev) return { body: { ok: false, conflict: true, rev: cur.rev } };
+    delete store.rows[a.p_id];
+    return { body: { ok: true, deleted: true, rev: cur.rev } };
+  }
+  return { status: 404, body: { code: 'PGRST202', message: 'not served' } };
+}
+
+const srv = await startServer(process.cwd(), 0);
+const browser = await chromium.launch();
+async function open(opts) {
+  const o = Object.assign({ role: 'office', login: true, width: 1280, view: null }, opts || {});
+  const ctx = await browser.newContext({ viewport: { width: o.width, height: 900 }, locale: 'ja-JP', timezoneId: 'Asia/Tokyo' });
+  await ctx.route(fx.match, (route) => {
+    let body = {};
+    try { body = JSON.parse(route.request().postData() || '{}'); } catch (e) { /* 本文の無い要求 */ }
+    const res = fx.respond(body);
+    /* 5人目の氏名を危険な文字にする（名簿・一覧・1人ずつの全部で同じ） */
+    const fix = (r) => { if (r && String(r.id) === 'R05') r.name = DANGER; };
+    if (res && res.roster) res.roster.forEach(fix);
+    if (res && Array.isArray(res.rows)) res.rows.forEach(fix);
+    if (res && res.record) fix(res.record);
+    route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(res) });
+  });
+  for (const rt of (fx.routes || [])) await ctx.route(rt.match, rt.handle);
+  /* 写真の関数だけをこの試験の偽物で答える（後に登録した方が先に効く） */
+  await ctx.route(SB + '/rest/v1/rpc/res_photo_*', async (route) => {
+    const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    const name = route.request().url().split('/rpc/')[1].split('?')[0];
+    let a = {};
+    try { a = JSON.parse(route.request().postData() || '{}'); } catch (e) { a = {}; }
+    store.calls.push({ name, a, role: o.role });
+    const ids = name === 'res_photo_get' ? (a.p_ids || []) : [a.p_id];
+    const wait = Math.max(0, ...ids.map((id) => store.delay[id] || 0));
+    if (wait) await new Promise((r) => setTimeout(r, wait));
+    const x = rpcAnswer(name, a);
+    return route.fulfill({ status: x.status || 200, contentType: 'application/json', headers: cors, body: JSON.stringify(x.body) });
+  });
+  const st = Object.assign({}, fx.storage, { su_device_role: o.role });
+  if (!o.login) delete st['sb-jhbernqawjrzqwrmqrih-auth-token'];
+  if (o.view) st.rmaster_view = o.view;
+  await ctx.addInitScript((s) => { if (!sessionStorage.getItem('__e2e_init')) { for (const k of Object.keys(s)) localStorage.setItem(k, s[k]); sessionStorage.setItem('__e2e_init', '1'); } }, st);
+  const p = await ctx.newPage();
+  await p.clock.setFixedTime(new Date('2026-11-07T10:00:00+09:00'));
+  const errs = [];
+  p.on('pageerror', (e) => errs.push(String(e && e.message)));
+  await p.goto(srv.url + '/resident-master.html', { waitUntil: 'load' });
+  return { ctx, p, errs };
+}
+/* 画面の canvas で試験用の絵（PNG）を作る。透明の所を残す（白で塗ってから描くかを確かめる） */
+async function pngOf(p, w, h) {
+  const url = await p.evaluate(([w, h]) => {
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
+    x.fillStyle = '#7f9bb3'; x.fillRect(0, 0, w / 2, h);
+    return c.toDataURL('image/png');
+  }, [w, h]);
+  return Buffer.from(url.split(',')[1], 'base64');
+}
+async function openRes(p, id) {
+  await p.evaluate((id) => openResident(id), id);
+  await p.waitForFunction((id) => window.curResident && String(curResident.id) === id, id, { timeout: 15000 });
+}
+const lastCall = (name) => store.calls.filter((c) => c.name === name).slice(-1)[0];
+const slotText = (p) => p.$eval('#viewBox .rph-box', (el) => el.textContent).catch(() => '');
+
+try {
+  /* ── 事務所PC・事務所のログイン ── */
+  const { ctx, p, errs } = await open({});
+  await p.waitForFunction(() => window.roster && roster.length > 0, null, { timeout: 20000 });
+  await openRes(p, 'R01');
+  await p.waitForFunction(() => { const b = document.querySelector('#viewBox .rph-box [data-rph="pick"]'); return b && /写真を貼る/.test(b.textContent); }, null, { timeout: 15000 });
+  t('1. 写真の無い方は「写真なし」の枠と「📷 写真を貼る」', /写真なし/.test(await slotText(p)));
+
+  const big = await pngOf(p, 1200, 900);
+  await p.setInputFiles('#viewBox .rph-file', { name: 'test.png', mimeType: 'image/png', buffer: big });
+  await p.waitForSelector('#viewBox .rph-box img.rph-img', { timeout: 15000 });
+  const put1 = lastCall('res_photo_put');
+  const dim = await p.evaluate((u) => new Promise((ok) => { const im = new Image(); im.onload = () => { const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const x = c.getContext('2d'); x.drawImage(im, 0, 0); const d = x.getImageData(im.naturalWidth - 2, 2, 1, 1).data; ok({ w: im.naturalWidth, h: im.naturalHeight, rgb: [d[0], d[1], d[2]] }); }; im.src = u; }), put1.a.p_photo);
+  t('1b. 貼ると縮めた JPEG を p_rev=null で送る（長い辺 600px・透明の所は白）', put1 && put1.a.p_id === 'R01' && put1.a.p_rev === null && put1.a.p_photo.startsWith(HEAD) && dim.w === 600 && dim.h === 450 && dim.rgb.every((v) => v > 240), { rev: put1 && put1.a.p_rev, dim });
+  const alt1 = await p.$eval('#viewBox .rph-img', (im) => im.alt);
+  t('1c. 枠の写真に読み上げの名前「〇〇さんの写真」', /さんの写真$/.test(alt1), alt1);
+  t('1d. 貼った後は「写真を変える」「写真を外す」', /写真を変える/.test(await slotText(p)) && /写真を外す/.test(await slotText(p)));
+
+  /* 2. 変える（今の rev を添える） */
+  await p.setInputFiles('#viewBox .rph-file', { name: 'test2.png', mimeType: 'image/png', buffer: await pngOf(p, 300, 400) });
+  await p.waitForFunction(() => /写真を保存しました/.test(document.getElementById('toast').textContent), null, { timeout: 15000 });
+  const put2 = lastCall('res_photo_put');
+  t('2. 写真を変える時は今の rev を添える', put2.a.p_rev === 1 && store.rows.R01.rev === 2, { rev: put2.a.p_rev });
+  /* 衝突: ほかの端末で変わった（rev が進んだ） */
+  const other = store.rows.R01.photo;   // 今の写真を別の端末で貼り直した写真とみなし、rev だけ進める
+  store.rows.R01 = { photo: other, rev: 99 };
+  const putsBefore = store.calls.filter((c) => c.name === 'res_photo_put').length;
+  await p.setInputFiles('#viewBox .rph-file', { name: 'test3.png', mimeType: 'image/png', buffer: await pngOf(p, 200, 200) });
+  await p.waitForFunction(() => /ほかの端末で写真が変わっていました/.test((document.querySelector('#viewBox .rph-box') || {}).textContent || ''), null, { timeout: 15000 });
+  await p.waitForTimeout(300);
+  const putsAfter = store.calls.filter((c) => c.name === 'res_photo_put').length;
+  t('2b. 衝突の時は上書きし直さず（送るのは1回だけ）、読み直して知らせる', putsAfter - putsBefore === 1 && lastCall('res_photo_get').a.p_ids[0] === 'R01' && store.rows.R01.rev === 99, { putsAfter, putsBefore });
+
+  /* 3. 外す（確かめの窓） */
+  await p.click('#viewBox [data-rph="del"]');
+  await p.waitForSelector('.sud-dlg[open] .sud-btn', { timeout: 5000 });
+  const dialogMsg = await p.$eval('.sud-dlg[open] .sud-msg', (el) => el.textContent);
+  /* 窓の押下は開いた直後を受けない作り（時計を止めた試験では押下が効かない）ので、キーで答える。Esc＝キャンセル */
+  await p.keyboard.press('Escape');
+  await p.waitForTimeout(200);
+  t('3. 外す前に確かめの窓。キャンセルでは外さない', /写真を外します/.test(dialogMsg) && store.rows.R01 && !store.calls.some((c) => c.name === 'res_photo_del'), dialogMsg);
+  await p.click('#viewBox [data-rph="del"]');
+  await p.waitForSelector('.sud-dlg[open] .sud-btn.pri', { timeout: 5000 });
+  await p.keyboard.press('Enter');   // 初めから OK に合っている
+  await p.waitForFunction(() => /写真なし/.test((document.querySelector('#viewBox .rph-box') || {}).textContent || '') && !document.querySelector('#viewBox .rph-img'), null, { timeout: 15000 });
+  const del1 = lastCall('res_photo_del');
+  t('3b. OK の後に今の rev で外し、枠は「写真なし」に戻る', del1 && del1.a.p_id === 'R01' && del1.a.p_rev === 99 && !store.rows.R01, del1 && del1.a);
+
+  /* 4. 読めない形式 */
+  const putsB4 = store.calls.filter((c) => c.name === 'res_photo_put').length;
+  await p.setInputFiles('#viewBox .rph-file', { name: 'x.heic', mimeType: 'image/heic', buffer: Buffer.from('not an image at all') });
+  await p.waitForFunction(() => /この形式の写真は読めません/.test((document.querySelector('#viewBox .rph-box') || {}).textContent || ''), null, { timeout: 15000 });
+  t('4. 読めない形式は知らせて送らない', store.calls.filter((c) => c.name === 'res_photo_put').length === putsB4);
+
+  /* 6. 遅れて届いた前の方の写真を次の方に出さない */
+  store.rows.R03 = { photo: store.rows.R01 ? store.rows.R01.photo : put1.a.p_photo, rev: 7 };
+  store.delay.R03 = 1500;
+  await openRes(p, 'R03');
+  await p.waitForTimeout(200);
+  await openRes(p, 'R04');
+  await p.waitForTimeout(2000);
+  const st6 = await p.evaluate(() => ({ id: String(curResident.id), img: !!document.querySelector('#viewBox .rph-img'), txt: (document.querySelector('#viewBox .rph-box') || {}).textContent || '' }));
+  t('6. 遅れて届いた前の方の写真は、次に開いた方の枠に出さない', st6.id === 'R04' && !st6.img && /写真なし/.test(st6.txt), st6);
+  store.delay = {};
+
+  /* 5. 関数がまだ無い */
+  store.nofunc = true;
+  await openRes(p, 'R02');
+  await p.waitForFunction(() => /準備待ち/.test((document.querySelector('#viewBox .rph-box') || {}).textContent || ''), null, { timeout: 15000 });
+  t('5. 関数が無い時は「この機能はまだ使えません（データベースの準備待ち）」で、貼るボタンを出さない', !(await p.$('#viewBox [data-rph="pick"]')) && /この機能はまだ使えません（データベースの準備待ち）/.test(await slotText(p)));
+  store.nofunc = false;
+  if (shots) { fs.mkdirSync(shots, { recursive: true }); }
+
+  /* 7. 写真つき一覧 */
+  store.rows = {}; ['R01', 'R02', 'R05', 'R10'].forEach((id, i) => { store.rows[id] = { photo: put1.a.p_photo, rev: i + 1 }; });
+  await p.evaluate(() => showScreen('list'));
+  await p.click('.vtab[data-v="pho"]');
+  await p.waitForSelector('#phoSheet[data-ph="done"] .pho-card', { timeout: 30000 });
+  const L1 = await p.evaluate(() => ({ cards: document.querySelectorAll('#phoSheet .pho-card').length, imgs: [...document.querySelectorAll('#phoSheet img.pho-img')].map((im) => im.closest('.pho-card').getAttribute('data-id')).sort(),
+    nm5: document.querySelector('#phoSheet .pho-card[data-id="R05"] .pho-name').textContent, b5: !!document.querySelector('#phoSheet .pho-card[data-id="R05"] b'),
+    alt5: (document.querySelector('#phoSheet .pho-card[data-id="R05"] img') || {}).alt, none: document.querySelectorAll('#phoSheet .pho-none').length,
+    age: document.querySelector('#phoSheet .pho-card .pho-sub').textContent, dt: [...document.querySelectorAll('#phoSheet .pho-card:first-child dt')].map((x) => x.textContent) }));
+  t('7. 全員（在籍16名）のカード・写真のある方だけ img・ほかは「写真なし」', L1.cards === 16 && L1.imgs.join() === 'R01,R02,R05,R10' && L1.none === 12, L1);
+  t('7b. 危険な文字の氏名も文字のまま（タグにならない）・読み上げの名前も同じ', L1.nm5 === DANGER && !L1.b5 && L1.alt5 === DANGER + 'さんの写真', L1);
+  t('7c. 生年月日と今日時点の年齢・介護度・主治医・病気・既往歴・定期薬・頓服・注意を要する薬剤の欄', /歳）/.test(L1.age) && ['介護度・認定期間', '主治医', '治療中の病気', '既往歴', '定期薬', '頓服・外用等', '注意を要する薬剤'].every((k) => L1.dt.includes(k)), L1);
+  const g1 = lastCall('res_photo_get');
+  t('7d. 写真は表示する方の番号で1回に読む', g1 && g1.a.p_ids.length === 16);
+  if (shots) await p.screenshot({ path: path.join(shots, 'pho-all.png'), fullPage: true });
+  /* 検索の打鍵で写真を読み直さない */
+  const getsB = store.calls.filter((c) => c.name === 'res_photo_get').length;
+  await p.fill('#q', '架空'); await p.waitForTimeout(400); await p.fill('#q', '');  await p.waitForTimeout(400);
+  t('7e. 検索の打鍵では写真を読み直さない', store.calls.filter((c) => c.name === 'res_photo_get').length === getsB);
+  /* 選んだ方だけ */
+  await p.click('#phoBar [data-pm="pick"]');
+  await p.waitForSelector('.pho-pick input[data-pk-id]');
+  const emptyTx = await p.$eval('#phoSheet', (el) => el.textContent);
+  await p.check('.pho-pick input[data-pk-id="R02"]');
+  await p.check('.pho-pick input[data-pk-id="R07"]');
+  await p.waitForFunction(() => document.querySelectorAll('#phoSheet .pho-card').length === 2 && document.querySelector('#phoSheet[data-ph="done"]'), null, { timeout: 15000 });
+  const g2 = lastCall('res_photo_get');
+  t('7f. 選んだ方だけにすると、選ぶまでは案内・選んだ2名のカードだけ・その2名の番号だけを読む', /選んでください/.test(emptyTx) && g2.a.p_ids.slice().sort().join() === 'R02,R07', g2 && g2.a);
+  if (shots) await p.screenshot({ path: path.join(shots, 'pho-pick.png'), fullPage: true });
+  /* 8. 端末に残すのは表示の選びだけ */
+  const store8 = await p.evaluate(async () => {
+    const all = [];
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); all.push([k, localStorage.getItem(k)]); }
+    for (let i = 0; i < sessionStorage.length; i++) { const k = sessionStorage.key(i); all.push([k, sessionStorage.getItem(k)]); }
+    const idb = indexedDB.databases ? (await indexedDB.databases()).map((d) => d.name) : [];
+    return { mode: localStorage.getItem('rmaster_pho_mode'), jpeg: all.filter(([k, v]) => /data:image\/jpeg/.test(String(v))).map(([k]) => k), idb,
+      pickKeys: all.filter(([k, v]) => /pho/.test(k)).map(([k, v]) => [k, v]) };
+  });
+  t('8. 端末に残すのは表示の選び（pick）だけ。写真は localStorage・sessionStorage・IndexedDB に無い', store8.mode === 'pick' && !store8.jpeg.length && !store8.idb.length && store8.pickKeys.length === 1, store8);
+
+  /* 9. 読み込み直しても写真つき一覧のまま（選んだ方は残らない＝案内）→ 全員に戻すと全員 */
+  await p.reload({ waitUntil: 'load' });
+  await p.waitForSelector('#phoBar', { state: 'visible', timeout: 20000 });
+  await p.waitForSelector('.pho-pick', { timeout: 20000 });
+  await p.click('#phoBar [data-pm="all"]');
+  await p.waitForSelector('#phoSheet[data-ph="done"] .pho-card', { timeout: 30000 });
+  t('9. 写真つき一覧のまま読み込み直しても一覧が出る（原則11）', (await p.$$('#phoSheet .pho-card')).length === 16);
+  const pr = await p.evaluate(() => { window.print = function () {}; SUPrint.print('pho'); return document.body.classList.contains('pho-on'); });
+  await p.emulateMedia({ media: 'print' });
+  const pr9 = await p.evaluate(() => ({ bar: getComputedStyle(document.getElementById('phoBar')).display, tabs: getComputedStyle(document.getElementById('viewTabs')).display,
+    brk: getComputedStyle(document.querySelector('#phoSheet .pho-card')).breakInside, head: (document.querySelector('#phoSheet [data-su-print-head]') || {}).textContent || '' }));
+  await p.emulateMedia({ media: 'screen' });
+  t('9b. 紙では帯とタブが消え、カードはページをまたがない・見出しに施設名と印刷日の印', pr && pr9.bar === 'none' && pr9.tabs === 'none' && pr9.brk === 'avoid' && /\d/.test(pr9.head), pr9);
+  t('9c. 画面のエラーなし', !errs.length, errs);
+  await ctx.close();
+
+  /* 10. 現場の端末・ログインしていない端末 */
+  const before = store.calls.length;
+  const f = await open({ role: 'field' });
+  await f.p.waitForTimeout(2500);
+  await f.p.evaluate(() => { try { openResident('R01'); } catch (e) { /* 現場では開けない */ } });
+  await f.p.waitForTimeout(1000);
+  t('10. 現場の端末では写真の関数を1本も呼ばない', store.calls.length === before);
+  await f.ctx.close();
+  const nl = await open({ login: false });
+  await nl.p.waitForFunction(() => window.roster && roster.length > 0, null, { timeout: 20000 }).catch(() => {});
+  await nl.p.evaluate(() => { try { openResident('R01'); } catch (e) { /* 開けない時もある */ } });
+  await nl.p.waitForTimeout(2000);
+  const nlSlot = await nl.p.$('#viewBox .rph-box');
+  t('10b. ログインしていない端末では写真の関数を呼ばず、写真の枠も出さない', store.calls.length === before && !nlSlot);
+  await nl.ctx.close();
+
+  /* 5b. 一覧で関数が無い時は写真なしのまま一覧を出し、帯で知らせる */
+  store.nofunc = true;
+  const nf = await open({ view: 'pho' });
+  await nf.p.waitForSelector('#phoSheet[data-ph="nofunc"] .pho-card', { timeout: 30000 }).catch(async (e) => {
+    console.log('    （診断）', await nf.p.evaluate(() => ({ view: curView, ph: (document.getElementById('phoSheet') || {}).outerHTML ? document.getElementById('phoSheet').getAttribute('data-ph') : null, st: (document.getElementById('phoStatus') || {}).textContent, box: document.getElementById('rosterBox').textContent.slice(0, 200) })));
+    throw e;
+  });
+  const nfTx = await nf.p.$eval('#phoStatus', (el) => el.textContent);
+  t('5b. 一覧で関数が無い時は写真なしのまま一覧を出し、帯で知らせる', /準備待ち/.test(nfTx) && (await nf.p.$$('#phoSheet .pho-card')).length === 16 && !(await nf.p.$('#phoSheet img')), nfTx);
+  await nf.ctx.close();
+  store.nofunc = false;
+} catch (e) {
+  fail++; console.log('  ✗ 例外: ' + (e && e.stack || e));
+} finally {
+  await browser.close();
+  await srv.close();
+}
+console.log(`\n合格 ${pass} ／ 不合格 ${fail}`);
+process.exit(fail ? 1 : 0);

@@ -1,0 +1,87 @@
+/* resident-photo.css — 入居者マスタの顔写真（詳細画面のひと目カード）と「🖼️ 写真つき一覧」の見た目（2026-12-02 新設・本人指示 2026-12-02）
+   ★名前は rph-（詳細画面の写真の枠）と pho-（写真つき一覧）だけ。ほかの部品の名前に当てない。
+   ★色は入居者マスタの変数（--pri・--g*）だけを使う。
+   ★印刷の指定は body.pho-on（写真つき一覧を刷る時だけ su-print が付ける）の中に閉じる＝ほかの紙は1画素も変えない。 */
+
+/* ── 詳細画面のひと目カードの写真（画面だけ・.glance は紙に出ない） ── */
+.glance.rph-on{display:grid; grid-template-columns:112px minmax(0,1fr); grid-template-rows:auto 1fr; column-gap:14px; align-items:start}
+.glance.rph-on>.rph-box{grid-row:1 / span 2; grid-column:1}
+.glance.rph-on>.glance-hd,.glance.rph-on>.glance-g{grid-column:2}
+.rph-box{min-width:0; border-radius:8px}
+.rph-box.rph-over{outline:2px dashed var(--pri); outline-offset:3px}
+.rph-fig{width:112px; height:150px; border:1px solid var(--g3); border-radius:8px; background:var(--g1);
+  display:flex; align-items:center; justify-content:center; overflow:hidden}
+.rph-img{width:100%; height:100%; object-fit:cover; display:block}
+.rph-none{font-size:0.875rem; color:var(--g7)}
+.rph-btn{display:block; width:100%; min-height:44px; margin-top:6px; padding:4px 6px; border:1px solid var(--g3);
+  border-radius:8px; background:#fff; color:var(--g9); font-size:0.875rem; cursor:pointer; line-height:1.3}
+.rph-btn:focus-visible{outline:2px solid var(--pri); outline-offset:1px}
+.rph-btn:disabled{color:var(--g6); cursor:default}
+.rph-msg{margin:6px 0 0; font-size:0.8125rem; color:var(--g7); line-height:1.4; overflow-wrap:anywhere}
+.rph-hint{margin:4px 0 0; font-size:0.8125rem; color:var(--g7); line-height:1.4}
+@media screen and (max-width:520px){
+  .glance.rph-on{grid-template-columns:100px minmax(0,1fr); column-gap:10px}
+  .rph-fig{width:100px; height:133px}
+  .rph-btn{padding:4px 2px}
+  .rph-hint{display:none}
+}
+@media print{ .rph-box{display:none !important} }
+
+/* ── 写真つき一覧（表示 pho） ── */
+.pho-pick{background:#fff; border:1px solid var(--g3); border-radius:8px; padding:8px 12px; margin:0 0 10px}
+.pho-pick-hd{display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:6px}
+.pho-pick-n{font-size:0.875rem; color:var(--g7); margin-right:auto}
+.pho-pick-hd button{min-height:44px; padding:6px 12px; border:1px solid var(--g3); border-radius:8px; background:#fff;
+  color:var(--g9); font-size:0.875rem; cursor:pointer}
+.pho-pick-hd button:focus-visible{outline:2px solid var(--pri); outline-offset:1px}
+.pho-pick-list{display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:2px 12px; max-height:40vh; overflow-y:auto}
+.pho-pk{display:flex; align-items:center; gap:8px; min-height:44px; cursor:pointer; font-size:1rem; color:var(--g9)}
+.pho-pk input{width:20px; height:20px; flex:0 0 auto}
+.pho-pk-r{flex:0 0 3.5em; font-size:0.875rem; color:var(--g7); font-variant-numeric:tabular-nums}
+.pho-pk-n{min-width:0; overflow-wrap:anywhere}
+
+.pho-sheet{overflow:visible}
+.pho-list{border-top:1px solid var(--g3)}
+.pho-card{display:flex; gap:14px; padding:12px 2px; border-bottom:1px solid var(--g3)}
+.pho-fig{flex:0 0 auto; width:96px; height:128px; border:1px solid var(--g3); border-radius:6px; background:var(--g1);
+  display:flex; align-items:center; justify-content:center; overflow:hidden}
+.pho-img{width:100%; height:100%; object-fit:cover; display:block}
+.pho-none{font-size:0.875rem; color:var(--g7)}
+.pho-main{flex:1 1 auto; min-width:0}
+.pho-hd{display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px}
+.pho-room{font-size:0.875rem; color:var(--g7); font-variant-numeric:tabular-nums}
+.pho-name{font-size:1.125rem; font-weight:700; color:var(--g9); overflow-wrap:anywhere}
+.pho-kana{font-size:0.875rem; color:var(--g7)}
+.pho-sub{font-size:0.875rem; color:var(--g9); margin-top:2px}
+.pho-dl{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 18px; margin:8px 0 0}
+.pho-it{min-width:0}
+.pho-it.pho-w{grid-column:1 / -1}
+.pho-dl dt{font-size:0.8125rem; color:var(--g7)}
+.pho-dl dd{margin:0; font-size:0.9375rem; color:var(--g9); white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.45}
+.pho-dash{color:var(--g6)}
+@media screen and (max-width:600px){
+  .pho-card{gap:10px}
+  .pho-fig{width:72px; height:96px}
+  .pho-dl{grid-template-columns:minmax(0,1fr)}
+}
+
+@media print{
+  body.pho-on .search-bar, body.pho-on .view-tabs, body.pho-on .filter-row,
+  body.pho-on .roster-count, body.pho-on .sh-bar, body.pho-on .pho-pick{display:none !important}
+  body.pho-on .pho-sheet{padding:0}
+  body.pho-on .sh-hd{margin-bottom:3mm}
+  body.pho-on .pho-list{border-top:0.3mm solid #000}
+  body.pho-on .pho-card{display:flex; gap:4mm; padding:3mm 0; border-bottom:0.2mm solid #888;
+    break-inside:avoid; page-break-inside:avoid}
+  body.pho-on .pho-fig{width:27mm; height:36mm; border:0.2mm solid #888; border-radius:1mm; background:#fff}
+  body.pho-on .pho-none{font-size:9px; color:#000}
+  body.pho-on .pho-room, body.pho-on .pho-kana, body.pho-on .pho-dl dt, body.pho-on .pho-dash{color:#000}
+  body.pho-on .pho-room{font-size:10px}
+  body.pho-on .pho-name{font-size:14px}
+  body.pho-on .pho-kana{font-size:9px}
+  body.pho-on .pho-sub{font-size:10px}
+  body.pho-on .pho-dl{gap:1.2mm 5mm; margin-top:2mm}
+  body.pho-on .pho-dl dt{font-size:8.5px}
+  body.pho-on .pho-dl dd{font-size:10px; line-height:1.35}
+  body.pho-on .sh-ft{color:#000}
+}
