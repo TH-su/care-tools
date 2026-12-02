@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-/JPXxbtt1zC8jAUXzmuYOYBvk1Q8kR+eHPzkIR5QXYc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-nBOelJW41xVrms1tWPTzKwfSGYyvrZ0wM/eki5ScBIo='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, user-scalable=yes">
 <meta http-equiv="Cache-Control" content="no-store">
 <meta name="robots" content="noindex,nofollow">
@@ -6277,6 +6277,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         for (var i = 0; i < ctx.staff.length; i++) {
           var st = ctx.staff[i];
           if (ctx.isVisible ? !ctx.isVisible(st) : st.active === false) continue;
+          if (pm && staffNoPrint(st)) continue;   /* 印刷に出さない職員（タイミーなど・2026-12-02 本人指示）。印刷の見積もりも同じ道なので、外した分だけ大きく刷れる */
           if ((st.group || 'visit') === GROUPS[g].key) members.push(st);
         }
         if (members.length === 0) continue;
@@ -7127,6 +7128,12 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     fitCache_[ck] = r;
     return r;
   }
+  /* 勤務表の印刷に出さない職員か。マスタの「印刷に出す」（noPrint）が決まっていればそれ、
+   * 決まっていない時は氏名に「タイミー」を含む人を出さない（2026-12-02 本人指示「タイミーの行は印刷しない」・ロックした月の名簿の写しにも効く） */
+  function staffNoPrint(st) {
+    if (st && typeof st.noPrint === 'boolean') return st.noPrint;
+    return /タイミー/.test(String((st && st.name) || ''));
+  }
   function dispLen(s) {
     var n = 0;
     for (var i = 0; i < s.length; i++) n += s.charCodeAt(i) > 255 ? 2 : 1;
@@ -7305,6 +7312,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   Grid.isPureOffValue = isPureOffValue;
   Grid.isNightShiftedOff = isNightShiftedOff;
   Grid.nightShifts = nightShifts;   /* 寄せる休みの物差し（dayCells・cellValue・app.js の putCell_ で同じものを使う） */   /* app.js の夜勤の書き込み先の判定が同じ物差しを使う（2026-12-02） */
+  Grid.staffNoPrint = staffNoPrint;
   window.ShiftGrid = Grid;
 })();
 /* ===== src/ui/master.js ===== */
@@ -7573,6 +7581,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       h += '<label>早番に数える開始</label><div><select id="edEarlyStartMax">' + esmOpts + '</select>' +
         '<div class="muted">早番の人数・不足の判定・自動作成の数え方だけに使います。勤務時間・freee出力は変わりません。</div></div>';
       h += '<label>勤務条件メモ</label><textarea id="edNote" style="height:64px">' + esc(r.note || '') + '</textarea>';
+      var noPrintNow = (typeof st.noPrint === 'boolean') ? st.noPrint : /タイミー/.test(String(st.name || ''));
+      h += '<label>印刷に出す</label><label><input type="checkbox" id="edPrint"' + (noPrintNow ? '' : ' checked') + '> 勤務表の印刷に出す（タイミーなど、紙に要らない方は外す）</label>';
       h += '<label>頭数に入れる</label><label><input type="checkbox" id="edCount"' + (st.countInHeadcount !== false ? ' checked' : '') + '> シフト計算・指標に含める（役員は外す）</label>';
       var curStatus = st.status || (st.active === false ? '退職' : '在籍');
       h += '<label>ステータス</label><div><select id="edStatus">';
@@ -7673,6 +7683,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         st.rules.earlyStartMax = (isNaN(esmIn) || esmIn < 0 || esmIn >= 1440) ? null : esmIn;
         st.rules.note = document.getElementById('edNote').value;
         st.countInHeadcount = document.getElementById('edCount').checked;
+        st.noPrint = !document.getElementById('edPrint').checked;   /* 勤務表の印刷に出さない（2026-12-02 本人指示） */
         st.status = document.getElementById('edStatus').value;
         if (st.status === '退職') {
           var rm = document.getElementById('edRetireMonth').value;
@@ -12794,6 +12805,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     /* 縮小ループに許す下限。ループの役目は zoom 後の丸め誤差（実測で数%）の吸収であって、
      * 倍率を何分の一にもすることではない。測り方が壊れても被害をここで頭打ちにする。 */
     shrinkFloor_: function (zoom) { return zoom * 0.85; },
+    PRINT_ROW_ROUND_PX: 0.75,   /* 紙の割り付けで1行あたり伸びうる高さ（切り上げの最大1px） */
 
     applyPrintFit: function () {
       /* A3縦2分割モード(グリッドビューのみ)。専用経路へ分岐し、A3横の既存ロジックには一切触れない。
@@ -12855,6 +12867,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
          * 縮むのは表（zoom は表にだけ掛かる）なので、表の合計の高さと、表でない部分の高さを分けて勘定する。
          * シフト記号表（.offsym）は2枚目なので数えない。下の欄が無い時・職員が少ない時は今までどおり（幅で決まる） */
         var pageH = pxH - titleH, tabH = hgt;
+        /* 紙に刷る時、ブラウザは行ごとの高さを切り上げてページに割り付ける（行の多い表で合わせて1行分ほど伸び、
+         * 最後の職員が2枚目へ送られていた・2026-12-02 本人の報告「あと1行分はみ出る」）。行の数×PRINT_ROW_ROUND_PX を先に引いておく */
+        var rowRound = useSim ? table.querySelectorAll('tr').length * (this.PRINT_ROW_ROUND_PX || 0) : 0;
+        pageH -= rowRound;
         if (!useSim) {
           var offEl = document.getElementById('officialTable'), symEl = offEl ? offEl.querySelector('.offsym') : null;
           if (offEl) {
@@ -12881,7 +12897,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         document.body.classList.add('printsim');
         /* 測り方の実装差は visualProbe_ が吸収し、それでも収束しない時は床(既定=計算値の85%)で止める */
         var fitRes = PF.shrinkZoomToFit(zoom, this.visualProbe_(table, 'height'),
-          pxH - titleH, 8, this.shrinkFloor_(zoom));
+          pxH - titleH - rowRound, 8, this.shrinkFloor_(zoom));
         table.style.zoom = '';            /* 画面表示へ影響を残さない（印刷指定は下の fitStyle が担う） */
         document.body.classList.remove('printsim');
         zoom = fitRes.zoom;
