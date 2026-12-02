@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-RkytqrE/BC93jA2FRoufEkWGURBaPZZ8qnQZZTpFNhQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-EprKevSV0LfekNefc2wWReyd3+E9rMbb3tTn6GTQrn8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, user-scalable=yes">
 <meta http-equiv="Cache-Control" content="no-store">
 <meta name="robots" content="noindex,nofollow">
@@ -6219,7 +6219,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     buildSheet: function (ctx, printMode, dcw, dayRange, sheetCls) {
       var pm = printMode || false;
       dcw = (pm && dcw) ? dcw : 52;
-      this._fitW = Math.max(20, dcw - 6);   /* マスの字の大きさを決める幅（日付の列の幅から左右の余白・罫線・余りを引く。印刷は広げた列の幅で測る） */
+      this._fitW = Math.max(20, dcw - (pm ? 7 : 6));   /* マスの字の大きさを決める幅（日付の列の幅から左右の余白・罫線・余りを引く。印刷は広げた列の幅で測り、大きい字の太字の分の余りを足す） */
+      this._fitCap = pm ? FIT_CAP_PRINT_PX : FIT_CAP_PX;   /* 字の上限。印刷だけ大きくする（2026-12-03 本人指示「印刷時の文字が少し小さく見える」） */
       var days = ctx.days;
       var from = dayRange ? dayRange[0] : 1;
       var to = dayRange ? dayRange[1] : days;
@@ -6496,7 +6497,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         var dl = dispLen(disp);
         if (dl >= 9) cls += ' long2'; else if (dl >= 7) cls += ' long1';
         /* 画面の字を「9-12」の大きさにそろえ、長い記号はマスの幅（52px）に収まる大きさにする（2026-12-02 本人指示）。CSS は画面だけに当てる（印刷・印刷の見積もり・全体表示・分割勤務の2段は今のまま） */
-        var fit = (disp !== '' && !isMultiDuty(disp)) ? cellFitPx_(disp, this._fitW || 46) : null;
+        var fit = (disp !== '' && !isMultiDuty(disp)) ? cellFitPx_(disp, this._fitW || 46, this._fitCap) : null;
         if (fit) { cls += ' fsfit' + (fit.tight ? ' fstight' : ''); style = style + (style && style.slice(-1) !== ';' ? ';' : '') + '--fs:' + fit.px + 'px;'; }
         var dispHtml = esc(disp);
         /* 複数勤務（時刻レンジを空白区切りで2つ以上）は1セル内で2段表示にする（分割勤務セル等） */
@@ -7097,6 +7098,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    * マスの幅に収まるまで小さくする（2026-12-02 本人指示「9-12 の文字サイズくらいで統一」「8:30-17:30 のはみ出しも直す」）。
    * 字の幅は画面の書体で一度だけ測って控える（記号の種類は少ない）。測れない所（試験など）では 0＝今のまま */
   var FIT_MIN_PX = 7, FIT_CAP_PX = 16.5, fitCache_ = {}, fitCtx_ = null;   /* 上限 16.5px＝1つ前の版で「9-12」が出ていた大きさ */
+  var FIT_CAP_PRINT_PX = 21;   /* 印刷だけの上限（行の高さ 26px の中に収まる大きさ。行の高さは line-height:0 で変わらない・2026-12-03 本人指示） */
   var FIT_TIGHT_BELOW_PX = 10, FIT_TIGHT_EM = 0.1;   /* 10px より小さくなる長い記号（8:30-17:30 など）は字の間を 0.1 字ぶん詰めて大きくする（2026-12-02 本人指示） */
   function fitRaw_(s) {
     if (!fitCtx_ && typeof document !== 'undefined' && document.createElement) {
@@ -7110,8 +7112,9 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     return fitCtx_ ? fitCtx_.measureText(s).width : 0;
   }
   /* { px: 字の大きさ, tight: 字の間を詰めるか }。測れない時は null＝今のまま */
-  function cellFitPx_(s, FIT_W_PX) {
-    var ck = FIT_W_PX + '|' + s;
+  function cellFitPx_(s, FIT_W_PX, CAP_PX) {
+    var cap = CAP_PX || FIT_CAP_PX;
+    var ck = FIT_W_PX + '|' + cap + '|' + s;
     if (Object.prototype.hasOwnProperty.call(fitCache_, ck)) return fitCache_[ck];
     var r = null;
     try {
@@ -7122,7 +7125,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           var wt = w - FIT_TIGHT_EM * 100 * s.length;   /* 字の間を詰めた時の幅（字ごとに 0.1 字ぶん狭まる） */
           if (wt > 0) { raw = FIT_W_PX * 100 / wt; tight = true; }
         }
-        r = { px: Math.max(FIT_MIN_PX, Math.floor(Math.min(FIT_CAP_PX, raw) * 2) / 2), tight: tight };
+        r = { px: Math.max(FIT_MIN_PX, Math.floor(Math.min(cap, raw) * 2) / 2), tight: tight };
       }
     } catch (e) { r = null; }
     fitCache_[ck] = r;
