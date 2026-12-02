@@ -4,13 +4,14 @@
  * 希望休・取り込んだ貼り付け・サーバー（同期先）・端末の保存に由来するものは esc を通っていることを確かめた。
  * outerHTML・document.write は2画面とも0か所。
  *
- * 点検表（シフト作成 27か所。場所は正本 src/ のファイル・関数）
+ * 点検表（シフト作成 28か所。場所は正本 src/ のファイル・関数）
  *   grid.js     render・renderSplit（buildSheet）… 職員の氏名・ID・勤務条件メモ・今月の連絡・セルの記号・希望休・祝日名・印刷の題・グループの色 → esc 済み
  *               renderMetrics … 計算した数字だけ（固定文＋数値）
  *               showPalette   … 記号のコード・名称・色・最近使った記号 → esc 済み／★色の履歴（端末に残る色）→ esc が無かった。直した
  *   app.js      renderLayerBar … 編集用タブの名前・ID → esc 済み（escText）
  *               showHistory    … 変更履歴の日時・月・レイヤ・内容 → esc 済み（escText）
  *               起動の失敗の帯（insertAdjacentHTML）… ★エラー文（同期先から届いた文が混ざりうる）→ esc が無かった。直した
+ *               renderHiddenStaff_（非表示職員の窓・2026-12-02）… 職員の氏名・ID → esc 済み（escText）・グループ名・出ない理由・説明は固定文
  *   master.js   renderRescueList（2か所）… 退避データの対象・目安 → esc 済み（無い時は固定文）
  *               renderStaff … 氏名・資格・freee コード・許可パターン・メモ・退職月 → esc 済み
  *               editStaff（openDrawer）… 氏名・職種・兼務・雇用形態・勤務形態・起算日・freee コード・メモ・退職月 → esc 済み／
@@ -326,6 +327,18 @@ console.log('— シフト作成 —');
   const bb = B.document.body.innerHTML;
   t('A3 起動の失敗の帯：前提＝帯が出ている', bb.includes('初期化エラー'), bb);
   t('A3 ★起動の失敗の帯：エラー文に入れても実行される形にならない（2026-10-25 に直した所）', !unsafe(bb) && kept(bb), bb);
+
+  /* A4 非表示職員の窓（hsList ← renderHiddenStaff_・2026-12-02）。名簿の氏名・ID（同期先・取り込みから来る）に入れても実行される形にならない */
+  vm.runInContext('var ShiftIds = { cssAttr: function (v) { return String(v); } }; var Store = { editMode: true };' +
+    'var H = {' + grabMethod(appSrc, 'renderHiddenStaff_') + '};', win);
+  const H = win.H;
+  H.ym = '2026-12'; H.layer = 'draft:x';
+  H.isLockedNow = () => false; H.hiddenStaffEditable_ = () => true; H.monthReady_ = () => true; H.layerLabel = () => '編集用' + EVIL;
+  H.staffShownList_ = () => [{ id: 'a' + ATTR, name: '架空' + EVIL, group: 'visit', shown: false, why: '行がすべて非表示' },
+    { id: BREAK, name: ATTR, group: 'day', shown: true, why: '' }];
+  H.renderHiddenStaff_('a' + ATTR);
+  const hs = els.hsList.innerHTML;
+  t('A4 非表示職員の窓（renderHiddenStaff_）：氏名・ID に入れても実行される形にならない', !unsafe(hs) && kept(hs) && keptAttr(hs), hs);
 }
 
 /* ══════════════════════ シフト分析 ══════════════════════ */
@@ -400,7 +413,7 @@ console.log('\n— シフト分析 —');
 /* 点検した数のまま（増えたら点検して表に足してから通す・10/25 反証レビュー指摘3） */
 {
   const cnt = (src) => (src.match(/\.innerHTML\s*\+?=(?!=)/g) || []).length + (src.match(/insertAdjacentHTML\(/g) || []).length;
-  t('Z シフト作成の HTML の代入は点検した27か所のまま', cnt(APP) === 27, cnt(APP));
+  t('Z シフト作成の HTML の代入は点検した28か所のまま', cnt(APP) === 28, cnt(APP));
   t('Z シフト分析の HTML の代入は点検した12か所のまま', cnt(ANA) === 12, cnt(ANA));
   t('Z 2画面とも outerHTML への代入・document.write は使っていない', !/\.outerHTML\s*\+?=|document\.write/.test(APP + ANA));
 }
