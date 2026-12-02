@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-MNqd0kXYBikOofWvfCUp7byktTjCaWA5fkStEztGKhI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-xbbzf0QWrdcsfe25hu+U+6ER2NuPoxWOneEMZG/fOt8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
 <!-- 機微情報を含むためキャッシュ無効（入居者マスタ・職員マスタと同じ扱い。
@@ -106,6 +106,59 @@ main { max-width: 760px; margin: 0 auto; padding: 12px max(12px, env(safe-area-i
 .mini-steps i.on { background: var(--pri); }
 .mini-steps i.cur { background: var(--pri); box-shadow: 0 0 0 2px var(--pri-l); }
 .mini-lbl { font-size: 0.6875rem; color: var(--g6); margin-top: 3px; }
+
+/* ── 一覧を詰めて洗練する（2026-12-02 本人指示「1画面に出る情報が少なすぎる・入居まで至った人が見えない」）──
+   ・案件は段階ごとに1枚の箱へ行で並べる（1件ずつの箱と影をやめ、行の間は細い線）
+   ・段階は行の右の札（色は段階ごと）と細い進み具合の線で出す（今までの段階バーと「段階（n/7）」と同じ中身）
+   ・上に「すべて・調整中・入居済み・見送り」の切替と件数。既定は「すべて」 */
+.lgrp { display: inline-flex; margin: 0 0 8px; border: 1px solid var(--g3); border-radius: 10px; overflow: hidden; background: #fff; max-width: 100%; }
+.lgrp button { font: inherit; font-size: 0.8125rem; color: var(--g8); background: #fff; border: 0; border-right: 1px solid var(--g3);
+  padding: 6px 12px; min-height: 36px; cursor: pointer; white-space: nowrap; }
+.lgrp button:last-child { border-right: 0; }
+.lgrp button b { margin-left: 5px; font-weight: 700; color: var(--g9); }
+.lgrp button.on { background: var(--pri); color: #fff; }
+.lgrp button.on b { color: #fff; }
+.lgrp button:focus-visible { outline: 2px solid var(--pri); outline-offset: -2px; }
+.sumbar { margin: 0 0 8px; gap: 6px; }
+/* 区分の切替としぼりこみの札は1行に並べる（行を1本減らす） */
+#sc-list .lgrp { vertical-align: middle; margin-right: 6px; }
+#sc-list .sumbar { display: inline-flex; vertical-align: middle; }
+#sc-list .sumbar:empty { display: none; }
+.sumbar .pill { padding: 3px 10px; box-shadow: none; }
+.cgrp > .stage-h { margin: 0; padding: 3px 12px; font-size: 0.75rem; background: var(--g1); border-top: 1px solid var(--g2); color: var(--g7); }
+.cgrp > .stage-h:first-child { border-top: 0; }
+.cgrp > .stage-h + .cand { border-top: 0; }
+.cgrp { background: #fff; border: 1px solid var(--g3); border-radius: var(--r); box-shadow: var(--sh); overflow: hidden; margin: 0 0 6px; }
+.cgrp .cand { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; border: 0; border-top: 1px solid var(--g2);
+  border-radius: 0; box-shadow: none; margin: 0; padding: 7px 12px; min-height: 44px; }
+.cgrp .cand:first-child { border-top: 0; }
+.cgrp .cand:hover { background: var(--g0); }
+.cgrp .cand.cur { background: var(--pri-l); box-shadow: inset 3px 0 0 var(--pri); }
+.cgrp .cand .c-main { flex: 1 1 9em; min-width: 0; }
+.cgrp .cand .tags { order: 3; flex: 1 1 100%; margin-top: 0; }
+.cgrp .cand .c-st { order: 2; }
+.cand .c-st { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.board .cand .c-st { display: flex; margin-top: 6px; }
+.cand .c-st .mini-steps { width: 56px; margin-top: 0; gap: 2px; }
+.cand .c-st .mini-steps i { height: 4px; }
+.cstg { display: inline-flex; align-items: center; gap: 4px; font-size: 0.71875rem; font-weight: 700; border-radius: 999px;
+  padding: 1px 9px; background: var(--g2); color: var(--g8); white-space: nowrap; }
+.cstg .mini-lbl { margin: 0; font-weight: 400; color: inherit; opacity: .8; }
+.cstg.s-tour { background: #e8eefc; color: #2747a0; }
+.cstg.s-applied, .cstg.s-screening { background: #fff3e0; color: #9a4b00; }
+.cstg.s-decided, .cstg.s-contracted { background: #e0f2f1; color: #00695c; }
+.cstg.s-movedin { background: #e8f5e9; color: #1b5e20; }
+.cstg.s-lost, .cstg.s-del { background: var(--g2); color: var(--g7); font-weight: 400; }
+/* 広い画面（一覧だけを出している時）: 1件を1行に。氏名・状況の札・段階を横に並べる */
+@media screen and (min-width: 1100px) {
+  main:not(.split) .cgrp .cand { flex-wrap: nowrap; min-height: 40px; padding: 6px 14px; }
+  main:not(.split) .cgrp .cand .c-main { flex: 0 0 15em; }
+  main:not(.split) .cgrp .cand .tags { order: 2; flex: 1 1 auto; min-width: 0; }
+  main:not(.split) .cgrp .cand .c-st { order: 3; justify-content: flex-end; min-width: 13em; }
+}
+@media screen and (max-width: 899px) {
+  .lgrp button { min-height: 44px; padding: 6px 10px; }
+}
 
 /* ── 詳細 ── */
 .viewbar { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; flex-wrap: wrap; }
@@ -581,7 +634,9 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
         <option value="name">並び: ふりがな順</option>
       </select>
       <button class="modebtn" id="listMode" type="button" aria-pressed="false">▦ ボード表示</button>
+      <button class="modebtn" id="listSync" type="button">⇅ 同期・取り込み</button>
     </div>
+    <div class="lgrp" id="lgrp" role="group" aria-label="表示する案件の区分"></div>
     <div class="sumbar" id="sumbar"></div>
     <div id="listBox"></div>
   </section>
@@ -2303,6 +2358,9 @@ var showDeleted = false;
 var LIST_KEY = 'admf_list';
 var LIST_SORTS = { stage: 1, desired: 1, updated: 1, name: 1 };
 var LIST_MODES = { rows: 1, board: 1 };
+/* 表示する区分（2026-12-02 本人指示「入居まで至った人がまったく見えない」）。既定は全部 */
+var LIST_GROUPS = { all: 1, working: 1, movedin: 1, lost: 1 };
+var listGroup = 'all';
 var listQ = '';
 var listFilter = '';
 var listSort = 'stage';
@@ -2313,10 +2371,11 @@ function loadListPref() {
     /* ★既知の値だけを通す。壊れた値で起動できなくならないようにする */
     if (o && LIST_SORTS[o.sort]) listSort = o.sort;
     if (o && LIST_MODES[o.mode]) listMode = o.mode;
+    if (o && LIST_GROUPS[o.group]) listGroup = o.group;
   } catch (e) {}
 }
 function saveListPref() {
-  try { localStorage.setItem(LIST_KEY, JSON.stringify({ sort: listSort, mode: listMode })); } catch (e) {}
+  try { localStorage.setItem(LIST_KEY, JSON.stringify({ sort: listSort, mode: listMode, group: listGroup })); } catch (e) {}
 }
 function activeCands() { return DB.candidates.filter(function (c) { return showDeleted ? true : !c.deleted; }); }
 function findCand(id) {
@@ -2513,6 +2572,7 @@ document.addEventListener('keydown', function (ev) {
 
 /* ═══════════ 一覧 ═══════════ */
 function renderList() {
+  renderListGroups();
   var cands = listCands();
   var box = $('listBox');
 
@@ -2551,6 +2611,8 @@ function renderList() {
   if (!cands.length) {
     box.innerHTML = (listQ || listFilter)
       ? '<div class="empty">条件に合う案件がありません。<br>検索語を消すか、しぼりこみを解除してください。</div>'
+      : (listGroup !== 'all' && DB.candidates.some(function (c) { return !c.deleted; }))
+      ? '<div class="empty">この区分の案件はありません。<br>上の「すべて」を押すと全部を表示します。</div>'
       : '<div class="empty">まだ案件がありません。<br>問い合わせが来たら右下の「＋」で起票してください。</div>';
     bindSumbar();
     return;
@@ -2597,15 +2659,49 @@ function listCmpBy(sort) {
 function listCands() {
   var q = asStr(listQ).trim().toLowerCase();
   var ym = todayYmd().slice(0, 7);
-  return activeCands().filter(function (c) { return listMatch(c, q, listFilter, ym); });
+  return activeCands().filter(function (c) { return listInGroup(c, listGroup) && listMatch(c, q, listFilter, ym); });
+}
+/* 案件の区分（調整中・入居済み・見送り・削除済み）。★画面の状態を読まない純粋な判定 */
+function listGroupOf(c) {
+  if (c.deleted) return 'del';
+  if (c.stage === 'lost') return 'lost';
+  if (c.stage === 'movedin') return 'movedin';
+  return 'working';
+}
+/* 区分で絞る。「全部」は今までどおり全部（削除済みは「削除済みも表示」の時だけ＝activeCands のまま）。
+   知らない区分は全部出す側へ倒す */
+function listInGroup(c, g) {
+  if (!g || g === 'all' || !LIST_GROUPS[g]) return true;
+  return listGroupOf(c) === g;
+}
+function renderListGroups() {
+  var n = { all: 0, working: 0, movedin: 0, lost: 0 };
+  DB.candidates.forEach(function (c) {
+    var g = listGroupOf(c); if (g === 'del') return;
+    n.all++; n[g]++;
+  });
+  var defs = [['all', 'すべて'], ['working', '調整中'], ['movedin', '入居済み'], ['lost', '見送り']];
+  $('lgrp').innerHTML = defs.map(function (d) {
+    var on = (listGroup === d[0]);
+    return '<button type="button" data-g="' + d[0] + '" class="' + (on ? 'on' : '') + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+      esc(d[1]) + '<b>' + n[d[0]] + '</b></button>';
+  }).join('');
+  Array.prototype.forEach.call($('lgrp').querySelectorAll('[data-g]'), function (b) {
+    b.addEventListener('click', function () {
+      var g = b.getAttribute('data-g');
+      if (!LIST_GROUPS[g] || g === listGroup) return;
+      listGroup = g; saveListPref(); renderList();
+    });
+  });
 }
 function listCmp(a, b) { return listCmpBy(listSort)(a, b); }
 /* 縦に並べる表示（既定）。段階順の時だけ段階ごとの見出しを立てる */
 function listRowsHtml(cands) {
   var h = '';
   if (listSort !== 'stage') {
+    h = '<div class="cgrp">';
     cands.slice().sort(listCmp).forEach(function (c) { h += candCard(c); });
-    return h;
+    return h + '</div>';
   }
   var groups = STAGES.map(function (s) { return { key: s[0], label: s[1], items: [] }; });
   var lost = { key: 'lost', label: '見送り・離脱', items: [] };
@@ -2631,7 +2727,8 @@ function listRowsHtml(cands) {
     g.items.sort(listCmp);
     g.items.forEach(function (c) { h += candCard(c); });
   });
-  return h;
+  /* 段階の見出しも同じ箱の中の帯にする（段階ごとの箱にすると1件の段階でも箱の余白が重なる） */
+  return '<div class="cgrp">' + h + '</div>';
 }
 /* 段階を横に並べる表示（切替。既定の縦並びは置き換えない） */
 function listBoardHtml(cands) {
@@ -2696,13 +2793,15 @@ function candCard(c) {
     var cur = stageIdx(c.stage);
     steps = '<span class="mini-steps" aria-hidden="true">' +
       STAGES.map(function (s, i) { return '<i class="' + (i < cur ? 'on' : (i === cur ? 'on cur' : '')) + '"></i>'; }).join('') +
-      '</span><span class="mini-lbl">' + esc(stageLabel(c.stage)) + '（' + (cur + 1) + '/' + STAGES.length + '）</span>';
+      '</span><span class="cstg s-' + esc(c.stage) + '">' + esc(stageLabel(c.stage)) + '<span class="mini-lbl">' + (cur + 1) + '/' + STAGES.length + '</span></span>';
+  } else {
+    steps = '<span class="cstg s-' + (c.deleted ? 'del' : 'lost') + '">' + (c.deleted ? '削除済み' : '見送り') + '</span>';
   }
   /* 左右2分割の時に「いま開いている案件」が分かるようにする */
   return '<button class="cand' + (c.deleted ? ' del' : '') + (c.id === curId ? ' cur' : '') + '" type="button" data-open="' + esc(c.id) + '">' +
-    '<span class="nm">' + esc(c.name || '（氏名未入力）') + '</span>' +
-    (c.kana ? '<span class="kn">' + esc(c.kana) + '</span>' : '') +
-    '<span class="tags">' + tags + '</span>' + steps + '</button>';
+    '<span class="c-main"><span class="nm">' + esc(c.name || '（氏名未入力）') + '</span>' +
+    (c.kana ? '<span class="kn">' + esc(c.kana) + '</span>' : '') + '</span>' +
+    '<span class="tags">' + tags + '</span><span class="c-st">' + steps + '</span></button>';
 }
 
 /* ═══════════ 今日やること（2026-10-16）═══════════
@@ -5741,6 +5840,8 @@ $('flPick').addEventListener('change', function () {
 });
 bindFileDrop();
 $('syncChip').addEventListener('click', renderSyncModal);
+/* 一覧の道具の行からも同じ窓を開く（右上の丸い札だけでは「控えのファイルから取り込む」が見つからない・2026-12-02 本人指摘） */
+$('listSync').addEventListener('click', renderSyncModal);
 $('reloadBtn').addEventListener('click', function () {
   if (busyEditing()) { toast('編集中は取り込みません。保存してから押してください'); return; }
   afWipeHold_ = false;   // ⟳ を押した＝取り直した後の送信で断られたらもう一度聞く
