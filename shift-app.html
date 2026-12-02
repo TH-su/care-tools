@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-VdBjzBQNusTuUKXJX5oGfdmt/mvtpm4cF4kBgVxmzx8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Mn/90/xxPkvta+nhRFisumsMTnhkEvNYUP/wHGHoPqA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, user-scalable=yes">
 <meta http-equiv="Cache-Control" content="no-store">
 <meta name="robots" content="noindex,nofollow">
@@ -289,10 +289,10 @@ td.divcell { font-size: 0.78125rem; color: #000; font-weight: 600; background: #
 td.daycell { height: 26px; cursor: cell; overflow: hidden; font-size: 0.84375rem; }
 td.daycell.long1, table.eqcols td.long1 { font-size: 0.6875rem; }
 td.daycell.long2, table.eqcols td.long2 { font-size: 0.59375rem; letter-spacing: -0.3px; }
-/* マスの字を画面だけ大きくする（2026-12-02 本人指示「表の中の字を大きく」）: 記号ごとに
-   マスの幅と高さに収まるいちばん大きい字にする（大きさは grid.js の cellFitPx_ が測って --fs に入れる・今より小さくはしない）。全体表示・印刷の見積もり・印刷は今のまま（紙は不変）。分割勤務の2段は下の指定が勝つ */
+/* マスの字を画面だけ大きくする（2026-12-02 本人指示「表の中の字を大きく」）: 字を「9-12」の大きさに
+   そろえ、長い記号はマスの幅に収まる大きさにする（大きさは grid.js の cellFitPx_ が測って --fs に入れる）。全体表示・印刷の見積もり・印刷は今のまま（紙は不変）。分割勤務の2段は下の指定が勝つ */
 @media screen {
-  body:not(.printsim):not(.fitscreen) td.daycell.fsfit:not(.multiduty) { font-size: var(--fs, 0.84375rem); line-height: 1; letter-spacing: 0; }
+  body:not(.printsim):not(.fitscreen) td.daycell.fsfit:not(.multiduty) { font-size: var(--fs, 0.84375rem); line-height: 1; letter-spacing: 0; padding-left: 1px; padding-right: 1px; }
 }
 /* 分割勤務(1日2勤務)のセルは2段表示。当該セルを含む行だけ自動的に高くなる（他行・列幅・固定見出しに影響しない）。
    font-sizeはlong1/long2の縮小より優先し、2段が読める大きさを確保する。 */
@@ -6483,9 +6483,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         if (d === rTo) cls += ' lastday';
         var dl = dispLen(disp);
         if (dl >= 9) cls += ' long2'; else if (dl >= 7) cls += ' long1';
-        /* 画面の字を、マスの幅（52px）と高さ（26px）に収まるいちばん大きい字にする（2026-12-02 本人指示「幅は広げず、幅に影響ない字だけ大きく」）。
-         * 今の字より大きくできる時だけ --fs を渡す。CSS は画面だけに当てる（印刷・印刷の見積もり・全体表示・分割勤務の2段は今のまま） */
-        var fitPx = (disp !== '' && !isMultiDuty(disp)) ? cellFitPx_(disp, dl >= 9 ? 9.5 : dl >= 7 ? 11 : 13.5) : 0;
+        /* 画面の字を「9-12」の大きさにそろえ、長い記号はマスの幅（52px）に収まる大きさにする（2026-12-02 本人指示）。CSS は画面だけに当てる（印刷・印刷の見積もり・全体表示・分割勤務の2段は今のまま） */
+        var fitPx = (disp !== '' && !isMultiDuty(disp)) ? cellFitPx_(disp) : 0;
         if (fitPx) { cls += ' fsfit'; style = style + (style && style.slice(-1) !== ';' ? ';' : '') + '--fs:' + fitPx + 'px;'; }
         var dispHtml = esc(disp);
         /* 複数勤務（時刻レンジを空白区切りで2つ以上）は1セル内で2段表示にする（分割勤務セル等） */
@@ -7080,26 +7079,32 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   /* ── ヘルパ ── */
   function dowCls(dow) { return dow === 0 ? 'sun' : (dow === 6 ? 'sat' : ''); }
   /* 表示幅の概算（全角=2・半角=1） */
-  /* マスに収まるいちばん大きい字の大きさ（px）。今の大きさ cur より大きくならない時は 0。
+  /* マスの字の大きさ（px）。「9-12」の大きさ（マスの幅に収まる大きさ）を上限にそろえ、それより長い記号は
+   * マスの幅に収まるまで小さくする（2026-12-02 本人指示「9-12 の文字サイズくらいで統一」「8:30-17:30 のはみ出しも直す」）。
    * 字の幅は画面の書体で一度だけ測って控える（記号の種類は少ない）。測れない所（試験など）では 0＝今のまま */
-  var FIT_MAX_PX = 21, FIT_W_PX = 43, fitCache_ = {}, fitCtx_ = null;
-  function cellFitPx_(s, cur) {
-    if (Object.prototype.hasOwnProperty.call(fitCache_, s)) { var c0 = fitCache_[s]; return c0 > cur ? c0 : 0; }
-    var px = 0;
-    try {
-      if (!fitCtx_ && typeof document !== 'undefined' && document.createElement) {
-        var cv = document.createElement('canvas');
-        fitCtx_ = cv && cv.getContext ? cv.getContext('2d') : null;
-      }
+  var FIT_W_PX = 46, FIT_MIN_PX = 7, FIT_CAP_PX = 16.5, fitCache_ = {}, fitCtx_ = null;   /* 上限 16.5px＝1つ前の版で「9-12」が出ていた大きさ */
+  function fitRaw_(s) {
+    if (!fitCtx_ && typeof document !== 'undefined' && document.createElement) {
+      var cv = document.createElement('canvas');
+      fitCtx_ = cv && cv.getContext ? cv.getContext('2d') : null;
       if (fitCtx_) {
         var fam = (typeof getComputedStyle === 'function' && document.body) ? getComputedStyle(document.body).fontFamily : 'sans-serif';
-        fitCtx_.font = 'bold 100px ' + fam;   /* 太字で測る（残業の赤太字でもはみ出さない） */
-        var w = fitCtx_.measureText(s).width;
-        if (w > 0) px = Math.floor(Math.min(FIT_MAX_PX, FIT_W_PX * 100 / w) * 2) / 2;
+        fitCtx_.font = '100px ' + fam;   /* 普通の太さで測り、幅に 3px の余りを残す（残業の赤太字は頭の数字だけなので収まる） */
       }
+    }
+    if (!fitCtx_) return 0;
+    var w = fitCtx_.measureText(s).width;
+    return w > 0 ? FIT_W_PX * 100 / w : 0;
+  }
+  function cellFitPx_(s) {
+    if (Object.prototype.hasOwnProperty.call(fitCache_, s)) return fitCache_[s];
+    var px = 0;
+    try {
+      var raw = fitRaw_(s);
+      if (raw > 0) px = Math.max(FIT_MIN_PX, Math.floor(Math.min(FIT_CAP_PX, raw) * 2) / 2);
     } catch (e) { px = 0; }
     fitCache_[s] = px;
-    return px > cur ? px : 0;
+    return px;
   }
   function dispLen(s) {
     var n = 0;
