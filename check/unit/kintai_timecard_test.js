@@ -1,0 +1,93 @@
+/* 勤怠管理の「個人の月」のタイムカードの並び（kintai-timecard.js・2026-11-30 本人指示）の試験
+   実行: node check/unit/kintai_timecard_test.js
+   守りたいこと:
+     1. 数え方は持たない: 日の行は塊の値を足すだけ（予定内＝実働−予定を超えた時間）・週の小計と表の合計は日の行の和
+     2. 週の区切りは設定の週の始まりの曜日（0＝日曜〜6＝土曜）
+     3. 生の打刻を必ず出す（出勤・退勤の欄に打刻の時刻・控えと事務所の印）・数えた時刻は別の欄
+     4. 期間の全部の日を出す（打刻の無い日も）・選びを切ると打刻の無い日を出さない
+     5. 画面に入れる値はエスケープを通す・中身は no-print（紙は今までの personHtml のまま）
+     6. 端末に何も残さない（localStorage・sessionStorage を使わない）・kintai.js は部品が無い時に今までの画面を出す
+   ★職員は架空（試験 甲）。 */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const ROOT = path.join(__dirname, '..', '..');
+const SRC = fs.readFileSync(path.join(ROOT, 'kintai-timecard.js'), 'utf8');
+const K = fs.readFileSync(path.join(ROOT, 'kintai.js'), 'utf8');
+const H = fs.readFileSync(path.join(ROOT, 'kintai.html'), 'utf8');
+const G = fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8');
+let pass = 0, fail = 0;
+function t(n, c, e) { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (e !== undefined ? '  → ' + JSON.stringify(e).slice(0, 600) : '')); } }
+
+const listeners = [];
+const win = { document: { addEventListener: (k, f) => listeners.push(k) } };
+win.window = win;
+vm.runInNewContext(SRC, win);
+const TC = win.KintaiTimecard;
+
+console.log('\n— 1. 数え方は持たない —');
+const r = TC.dayRow({ blocks: [{ workMin: 540, overtimeMin: 60, nightMin: 0, holidayMin: 0, lateMin: 0, earlyLeaveMin: 0, breakMin: 60 }, { workMin: 120, overtimeMin: 0, nightMin: 30, holidayMin: 120, lateMin: 5, earlyLeaveMin: 7, breakMin: 0 }] });
+t('日の行: 予定内＝実働−予定超え・ほかは塊の和', r.inMin === 600 && r.otMin === 60 && r.workMin === 660 && r.nightMin === 30 && r.holMin === 120 && r.lateMin === 5 && r.earlyMin === 7 && r.breakMin === 60, r);
+t('塊の無い日・壊れた入力でも 0（例外を出さない）', TC.dayRow(null).workMin === 0 && TC.dayRow({ blocks: [null] }).workMin === 0);
+t('予定超えが実働より大きくても予定内は負にしない', TC.dayRow({ blocks: [{ workMin: 30, overtimeMin: 60 }] }).inMin === 0);
+
+console.log('\n— 2. 週の区切り —');
+t('日曜始まり: 2025-12-06（土）は 11/30 の週', TC.weekKey('2025-12-06', 0) === '2025-11-30');
+t('日曜始まり: 2025-12-07（日）は 12/07 の週', TC.weekKey('2025-12-07', 0) === '2025-12-07');
+t('月曜始まり: 2025-12-07（日）は 12/01 の週', TC.weekKey('2025-12-07', 1) === '2025-12-01');
+t('土曜始まり: 2025-12-05（金）は 11/29 の週', TC.weekKey('2025-12-05', 6) === '2025-11-29');
+
+console.log('\n— 3〜5. 描いた中身 —');
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fm = (m) => Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0');
+const hm = (v) => { const d = new Date(Date.parse(v) + 9 * 3600000); return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); };
+const blk = (date, ins, outs, src) => ({ staff_id: 's1', work_date: date, sched: true, schedStart: 0, schedEnd: 0, symbol: '日', flags: [], checked: false,
+  punches: [{ kind: 'in', at: date + 'T' + ins + ':00+09:00', source: src || 'tablet' }, { kind: 'out', at: date + 'T' + outs + ':00+09:00', source: 'office' }],
+  countStart: 1, countEnd: 2, breakMin: 60, workMin: 480, overtimeMin: 0, nightMin: 0, holidayMin: 0, lateMin: 0, earlyLeaveMin: 0 });
+const p = { staff: { staff_id: 's1', office: 'facility' }, days: [
+  { date: '2025-12-01', blocks: [blk('2025-12-01', '08:55', '18:02', 'offline')], paidMin: 0, holidayMin: 0, note: { note: '<img src=x onerror=1>' } },
+  { date: '2025-12-02', blocks: [blk('2025-12-02', '09:00', '18:00')], paidMin: 0, holidayMin: 0 },
+  { date: '2025-12-08', blocks: [blk('2025-12-08', '09:00', '18:00')], paidMin: 0, holidayMin: 0 }],
+  sum: { workMin: 1440, schedInMin: 1440, legalInOverMin: 0, legalOverMin: 0, holidayMin: 0, overtimeMin: 0, nightMin: 0, lateMin: 0, earlyLeaveMin: 0, lateCount: 0, earlyLeaveCount: 0,
+    workDays: 3, paidDays: 0, paidMin: 0, absentDays: 0, noPunchDays: 0, reviewCount: 0, uncountedMin: 0, holidayWorkDays: 0, nightShiftCount: 0 } };
+const dates = []; for (let d = 1; d <= 10; d++) dates.push('2025-12-' + String(d).padStart(2, '0'));
+const ctx = (over) => Object.assign({ p, esc, fm, hm, sel: '<select id="g-staff"></select>', acts: '<button data-act="print">印刷</button>', warns: [], offices: '見本 24:00', officeLabel: '見本<b>',
+  period: () => ({ from: '2025-12-01', to: '2025-12-10' }), dates: () => dates, perLabel: '2025年12月分', locked: () => false, legalHoliday: 0, weekStart: 0, ids: ['s1'],
+  schedText: () => '日 09:00〜18:00', countText: () => '09:00〜18:00', flagTags: () => '', absTags: () => '', exTags: () => '', exBtn: () => '' }, over || {});
+const out = TC.html(ctx());
+t('中身は no-print の箱の中だけ', /^<div class="ktc no-print">/.test(out));
+t('生の打刻を出す（08:55・18:02）・控えと事務所の印', /08:55/.test(out) && /18:02/.test(out) && />控</.test(out) && />事</.test(out));
+t('数えた時刻は別の欄', /09:00〜18:00<\/td>/.test(out) && /<th>数えた時刻<\/th>/.test(out));
+t('期間の全部の日（10日）を出す', (out.match(/class="ktc-pen"/g) || []).length === 10);
+t('週の小計は2つ（見出しは期間の中の最初の日 12/01 と 12/07）・小計は日の行の和（16:00 と 8:00）', (out.match(/class="ktc-wk"/g) || []).length === 2 && /12\/01 からの週[\s\S]*?ktc-tot">16:00/.test(out) && /12\/07 からの週[\s\S]*?ktc-tot">8:00/.test(out));
+t('表の合計は日の行の和（24:00）', /表の合計[\s\S]*?ktc-tot">24:00/.test(out));
+const pq = JSON.parse(JSON.stringify(p)); pq.days[1].blocks[0].punches = [{ kind: 'out', at: '2025-12-02T12:00:00+09:00', source: 'tablet' }, { kind: 'in', at: '2025-12-02T13:00:00+09:00', source: 'tablet' }, { kind: 'out', at: '2025-12-02T18:00:00+09:00', source: 'tablet' }];
+const outq = TC.html(ctx({ p: pq }));
+t('出・退の順がそろわない日は時刻の順に1つの欄（退 12:00 → 出 13:00 → 退 18:00）', /ktc-mix" colspan="2">退 [^]*?12:00[^]*?出 [^]*?13:00[^]*?退 [^]*?18:00/.test(outq));
+t('一部だけ法定休日の日は「平日（一部が法定休日）」', (() => { const ph = JSON.parse(JSON.stringify(p)); ph.days[0].holidayMin = 60; ph.days[0].workMin = 480; return /平日（一部が法定休日）/.test(TC.html(ctx({ p: ph }))); })());
+t('メモ・事業所名はエスケープする', out.indexOf('<img src=x') < 0 && out.indexOf('&lt;img src=x onerror=1&gt;') >= 0 && out.indexOf('見本<b>') < 0);
+t('日曜は ktc-sun・土曜は ktc-sat（曜日の字も出す）', /ktc-d ktc-sun">12\/07（日）/.test(out) && /ktc-d ktc-sat">12\/06（土）/.test(out));
+t('法定休日を決めていない時は「決めていない」と出す', /決めていない/.test(TC.html(ctx({ legalHoliday: null }))));
+t('締めてある月分は日に「締」', /title="締めてある月分">締/.test(TC.html(ctx({ locked: () => true }))));
+t('前の人・次の人: 1人だけの時は両方押せない', /data-ktc="prev" disabled/.test(out) && /data-ktc="next" disabled/.test(out));
+
+console.log('\n— 4. 打刻の無い日を出さない選び —');
+const ev = { change: null };
+const win2 = { document: { addEventListener: (k, f) => { ev[k] = f; }, getElementById: () => null } };
+win2.window = win2;
+vm.runInNewContext(SRC, win2);
+let rp = 0; win2.KintaiTimecard.bind(() => { rp++; });
+ev.change({ target: { checked: false, getAttribute: () => 'empty' } });
+const out2 = win2.KintaiTimecard.html(ctx());
+t('切ると描き直し・打刻の無い日を出さない（3日だけ）', rp === 1 && (out2.match(/class="ktc-pen"/g) || []).length === 3);
+
+console.log('\n— 6. 端末に残さない・つなぎ —');
+t('kintai-timecard.js は localStorage・sessionStorage を使わない', !/localStorage|sessionStorage/.test(SRC));
+t('kintai.js: 部品が無い時は今までの画面（行のボタン＋personHtml）・紙は ktc-pp の personHtml', /var tcv = tcHtml\(p, a36, sel, acts\);/.test(K) && /\(tcv \? '<div class="cd ktc-cd no-print">' \+ tcv \+ '<\/div><div class="ktc-pp">' : '<div class="cd"><div class="row no-print">' \+ sel \+ acts \+ '<\/div>'\)/.test(K));
+t('kintai.js: 描けない時は記録して今までの画面', /catch \(e\) \{ note\('timecard', e\); return ''; \}/.test(K));
+t('kintai.html: kintai.js の前に読む・見た目のファイルは su-office-look.css の後', H.indexOf('kintai-timecard.js?v=') > 0 && H.indexOf('kintai-timecard.js?v=') < H.indexOf('kintai.js?v=') && H.indexOf('office-dense.css?v=') > H.indexOf('su-office-look.css?v='));
+t('.gitignore で公開に入れる', /^!\/kintai-timecard\.js$/m.test(G) && /^!\/office-dense\.css$/m.test(G));
+
+console.log('\n結果: ' + pass + ' 合格 / ' + fail + ' 不合格');
+if (fail) process.exit(1);
