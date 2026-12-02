@@ -1,5 +1,6 @@
 ---
 paths:
+  - "check/unit/care_level_next_due_test.js"
   - "resident-master*"
   - "yakujo-calc.js"
   - "revenue-calc.js"

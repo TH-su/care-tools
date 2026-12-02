@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-1IymZM1dh7GqB2AV655gH5vluzMDQ/WVQulNvLvC2ug='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-1otgsEDySjgg7HXe5Y04iegdu5vBMtiETl/REpVXScg='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- 検索エンジンに載せない（公開URLだが業務用ツールのため） -->
 <meta name="robots" content="noindex,nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=0.2,user-scalable=yes,viewport-fit=cover">
@@ -5918,7 +5918,13 @@ function mergeCommonSchedule(extData){
       if (snap && snap.data && cfg0 && cfg0.token){
         var lsAt = 0;
         try{ lsAt = (data && data.updatedAt) ? new Date(data.updatedAt).getTime() : 0; }catch(e2){ lsAt = 0; }
-        if (!(lsAt > snap.at)) { data = snap.data; lvFresh = true; }   /* 共有名簿の方が新しい時は、上の取り直した時刻の判定のまま */
+        /* 介護度の元にするのは、写しが今のマスタと同じと15分以内に分かっている時だけ（隠れていたタブ・版数の見張りが止まっている間の古い写しで戻さない）。
+           共有名簿を選んだ時は、取り直した時刻が15分以内で、写しより後に取り直した時だけ（書いた時刻では比べない）（2026-12-02 反証レビュー 中1・低1） */
+        if (!(lsAt > snap.at)) { data = snap.data; lvFresh = (Date.now() - Math.max(snap.at, csStateRevSureAt_ || 0)) <= CS_COMMON_LV_FRESH_MS; }
+        else {
+          var lsFt = 0; try{ lsFt = new Date(data.fetchedAt).getTime(); }catch(e4){ lsFt = 0; }
+          lvFresh = lvFresh && isFinite(lsFt) && lsFt > snap.at;
+        }
       }
     }catch(e3){}
   }
@@ -6045,6 +6051,7 @@ var csStateSrevLast_   = null;   // 取り込み済み基準の srev（null=未�
 var csStateRevOk_      = null;   // null=未判定 / true=対応 / false=失敗フォールバック中（5分後に再プローブ）
 var csStateRevProbeAt_ = 0;      // フォールバックへ落ちた時刻（再プローブ判定）
 var csStateRevAt_      = 0;      // 直近照会時刻（10秒スロットル）
+var csStateRevSureAt_  = 0;      // 直接読んだ写し（csStateRevCommon_）が今のマスタと同じと最後に分かった時刻（取り直した時・版数が動いていないと確かめた時・2026-12-02）
 var csStateRevBusy_    = false;  // 照会〜取り込みの多重起動防止
 var csStateRevCommon_  = null;   // 直近取得成功の su_residents_common 相当 {at,data}（メモリのみ・LSへ書かない）
 /* 応答から srev（排泄記録GAS発の更新時刻）を取り出す。数値でなければ null＝旧マスタGAS互換で rev のみ判定 */
@@ -6121,7 +6128,7 @@ function csStateRevTick_(){
            （週間計画を開いている端末が無い間にマスタで直した介護度・切り替わった計画の知らせ）。基準は取り直しが決める（失敗したら次の見張りで再び） */
         if (csStateRevLast_ === null){ csStateRevRefresh_(cfg, rev, sv); return; }
         var revCh = (rev !== csStateRevLast_), metaCh = (sv !== null && sv !== csStateSrevLast_);
-        if (!revCh && !metaCh){ csStateRevBusy_ = false; return; }                                // rev も srev も動いていない＝ここで終了（転送ゼロ）
+        if (!revCh && !metaCh){ csStateRevSureAt_ = Date.now(); csStateRevBusy_ = false; return; }   // rev も srev も動いていない＝ここで終了（転送ゼロ）。写しは今も同じと分かった
         csStateRevRefresh_(cfg, rev, sv);              // どちらかが変化: 名簿を取り直して取り込み
       })
       .catch(function(){                               // 通信失敗/タイムアウト/非JSON: 無音フォールバック
@@ -6184,6 +6191,7 @@ function csStateRevRefresh_(cfg, rev, srev){
       }
       var common = { residents: csRosterToCommon_(list) };
       csStateRevCommon_ = { at: Date.now(), data: common };   // メモリのみ保持（adopt後の再マージの巻き戻し防止に使用）
+      csStateRevSureAt_ = Date.now();
       var ch2 = false;
       try{ ch2 = mergeCommonSchedule(common); }catch(e2){ csNote_('マスタの取り込み', e2); }
       /* 仕様の順序どおり mergeCommonSchedule() も再実行する。スナップショット上書き（LSが古い時は
