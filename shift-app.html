@@ -177,6 +177,16 @@ body.edit-mode #syncBadge.nosync { background: rgba(43,16,0,.75); }
   padding: 1px 4px; width: 10em; max-width: 13em; background: #fff; }
 #draftTabs .drafttab .dx { color: var(--g4); font-weight: 700; padding: 0 2px; border-radius: 4px; }
 #draftTabs .drafttab .dx:hover { color: #fff; background: var(--red); }
+/* 選んだタブの見分け（2026-12-02 代表者の決定「案2＋案3」）: 選んだタブを濃い色で塗り白い字に
+   （確定版＝藍・実績と行政提出用＝薄めの藍・編集用＝橙）。確定版タブは選んでいなくても一回り大きく藍の枠と錠の印で別格に。
+   #layerBar だけに効かせ、マスタのタブ（#masterTabs）は変えない。印刷では .layerbar ごと消えるので紙は不変。 */
+#layerBar button[data-layer].on { background: #4a6290; color: #fff; border-color: #4a6290; }
+#layerBar button[data-layer="plan"] { background: #fff; color: #1f3a68; border: 2px solid #1f3a68; border-bottom: none;
+  font-size: 0.9375rem; font-weight: 700; padding: 7px 18px; }
+#layerBar button[data-layer="plan"]::before { content: "\1F512\00A0"; font-size: 0.8125rem; }
+#layerBar button[data-layer="plan"].on { background: #1f3a68; color: #fff; border-color: #1f3a68; }
+#draftTabs .drafttab.on, #draftTabs .drafttab.autopt.on { background: #9a5800; color: #fff; border-color: #9a5800; box-shadow: none; }
+#draftTabs .drafttab.on .dx { color: #fff; }
 .layerbar .adddraft { background: #fff; color: var(--warn); border-color: var(--warn); border-bottom: none; font-weight: 700; }
 .layerbar .confirmdraft { background: var(--ok); color: #fff; border: 1px solid var(--ok); border-radius: 7px;
   align-self: center; margin: 0 4px 4px; padding: 6px 14px; font-weight: 700; }
