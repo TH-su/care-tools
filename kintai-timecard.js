@@ -60,9 +60,10 @@
     var weekRule = function (key) {
       var w = s.weeks && s.weeks[key];
       if (!w || typeof w.inMin !== 'number' || typeof w.overMin !== 'number') return '';
+      var cap = typeof w.capMin === 'number' ? fm(w.capMin) : '40:00', lead = w.leadMin > 0 ? '（前の月分の日の ' + fm(w.leadMin) + ' を合わせて ' + fm(w.inMin + w.leadMin) + '）' : '';
       var txt = w.overMin > 0
-        ? '適用前: 法定内 ' + fm(w.inMin) + '　→　適用後: 法定内 ' + fm(Math.max(0, w.inMin - w.overMin)) + '・法定外 ' + fm(w.overMin) + '（週40時間を超えた分）'
-        : '適用前: 法定内 ' + fm(w.inMin) + '　→　適用後: 同じ（週40時間を超えていない）';
+        ? '適用前: 法定内 ' + fm(w.inMin) + lead + '　→　適用後: 法定内 ' + fm(Math.max(0, w.inMin - w.overMin)) + '・法定外 ' + fm(w.overMin) + '（週の上限 ' + cap + ' を超えた分）'
+        : '適用前: 法定内 ' + fm(w.inMin) + lead + '　→　適用後: 同じ（週の上限 ' + cap + ' を超えていない）';
       return '<tr class="ktc-wk2"><td></td><td colspan="17">' + esc(txt) + '</td></tr>';
     };
     var flushWeek = function () {
@@ -143,7 +144,7 @@
       '<div class="tw ktc-tw"><table class="ktc-day"><thead><tr><th class="ktc-ed">直す</th><th>日付</th><th class="ktc-c" title="締め">締</th><th class="ktc-c" title="確認済み・承認">認</th><th>予定</th><th>勤務日種別</th><th>出勤</th><th>退勤</th><th>数えた時刻</th><th class="num">休憩</th><th class="num">予定内</th><th class="num">予定超え</th><th class="num">深夜</th><th class="num">休日</th><th class="num">遅刻</th><th class="num">早退</th><th class="num">労働合計</th><th>印・直し</th></tr></thead><tbody>' +
       (rows.join('') || '<tr><td colspan="18" class="empty">この月の予定・打刻はありません</td></tr>') +
       '</tbody><tfoot><tr class="ktc-all"><td></td><td colspan="9">表の合計</td>' + COLK.map(function (k) { return '<td class="num' + (k === 'workMin' ? ' ktc-tot' : '') + '">' + f(all[k]) + '</td>'; }).join('') + '<td></td></tr></tfoot></table></div>' +
-      '<p class="help">週の小計の下の行は、週40時間の決まりを当てる前（適用前）と後（適用後）の法定内と法定外です（1日8時間を超えた分と法定休日は除いた値）。出勤・退勤はそのままの打刻（打＝打刻の端末・控＝控えから送った打刻・事＝事務所が足した打刻。出・退の順がそろわない日は時刻の順に並べる）。「予定内」は CSV の「所定内」と同じ（実働−予定超え）で、上の所定内（法定内）とは違います。日の行は塊の値を足したもので、上の時間集計は週40時間・変形の総枠・月の丸めまで数えた値です（食い違うことがあります）。</p>' +
+      '<p class="help">週の小計の下の行は、週の上限を当てる前（適用前）と後（適用後）の法定内と法定外です（1日8時間を超えた分と法定休日は除いた値）。' + (c.variableMonth ? '週の上限は、その週の予定の実働と40時間（期間の端の短い週は日割り）の多い方です。' : '週の上限は40時間で、期間の初日をまたぐ週は前の月分の日も合わせて数えます。') + '出勤・退勤はそのままの打刻（打＝打刻の端末・控＝控えから送った打刻・事＝事務所が足した打刻。出・退の順がそろわない日は時刻の順に並べる）。「予定内」は CSV の「所定内」と同じ（実働−予定超え）で、上の所定内（法定内）とは違います。日の行は塊の値を足したもので、上の時間集計は週40時間・変形の総枠・月の丸めまで数えた値です（食い違うことがあります）。</p>' +
       '</div>';
   }
 

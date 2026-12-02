@@ -61,10 +61,12 @@ t('生の打刻を出す（08:55・18:02）・控えと事務所の印', /08:55/
 t('数えた時刻は別の欄', /09:00〜18:00<\/td>/.test(out) && /<th>数えた時刻<\/th>/.test(out));
 t('期間の全部の日（10日）を出す', (out.match(/class="ktc-pen"/g) || []).length === 10);
 t('週の小計は2つ（見出しは期間の中の最初の日 12/01 と 12/07）・小計は日の行の和（16:00 と 8:00）', (out.match(/class="ktc-wk"/g) || []).length === 2 && /12\/01 からの週[\s\S]*?ktc-tot">16:00/.test(out) && /12\/07 からの週[\s\S]*?ktc-tot">8:00/.test(out));
-const pw = JSON.parse(JSON.stringify(p)); pw.sum.weeks = { '2025-11-30': { inMin: 2700, overMin: 300 }, '2025-12-07': { inMin: 480, overMin: 0 } }; pw.sum.legalFrameMin = 10285;
+const pw = JSON.parse(JSON.stringify(p)); pw.sum.weeks = { '2025-11-30': { inMin: 2700, overMin: 300, capMin: 2400, leadMin: 0 }, '2025-12-07': { inMin: 480, overMin: 0, capMin: 2880, leadMin: 0 } }; pw.sum.legalFrameMin = 10285;
 const outw = TC.html(ctx({ p: pw, variableMonth: true }));
-t('週の適用前・適用後: 超えた週は「法定内 45:00 → 法定内 40:00・法定外 5:00」', /適用前: 法定内 45:00　→　適用後: 法定内 40:00・法定外 5:00/.test(outw));
-t('週の適用前・適用後: 超えない週は「同じ」', /適用前: 法定内 8:00　→　適用後: 同じ/.test(outw));
+t('週の適用前・適用後: 超えた週は「法定内 45:00 → 法定内 40:00・法定外 5:00」', /適用前: 法定内 45:00　→　適用後: 法定内 40:00・法定外 5:00（週の上限 40:00 を超えた分）/.test(outw));
+t('週の適用前・適用後: 超えない週は「同じ」と週の上限（予定48時間の週は 48:00）', /適用前: 法定内 8:00　→　適用後: 同じ（週の上限 48:00 を超えていない）/.test(outw));
+const pl = JSON.parse(JSON.stringify(pw)); pl.sum.weeks['2025-11-30'] = { inMin: 1440, overMin: 960, capMin: 2400, leadMin: 1920 };
+t('前の月分の日を合わせる週は「前の月分の日の 32:00 を合わせて 56:00」と出す', /適用前: 法定内 24:00（前の月分の日の 32:00 を合わせて 56:00）　→　適用後: 法定内 8:00・法定外 16:00/.test(TC.html(ctx({ p: pl }))));
 t('週の値が無い月分（取り込みの月など）は行を出さない', !/ktc-wk2/.test(out));
 t('労働基準時間（171:25）を時間集計の先頭に出す・変形の時の説明', /労働基準時間<\/th>/.test(outw) && /rowspan="2">171:25</.test(outw) && /1か月単位の変形労働時間制/.test(outw));
 t('総枠が無い時は「—」', /労働基準時間[^]*?rowspan="2"><span class="ktc-na">—/.test(out));
@@ -111,7 +113,15 @@ console.log('\n— 7. 計算の部品の見せるだけの値（sum.weeks・sum.
   t('変形なし: 週の法定外の合計は月の週40時間の法定外（weekOverMin）と同じ', Object.values(s1.weeks).reduce((a, w) => a + w.overMin, 0) === s1.weekOverMin, [s1.weekOverMin, s1.weeks]);
   t('労働基準時間: 31日の期間は 40時間×31÷7 の切り捨て（177:08）', s1.legalFrameMin === Math.floor(2400 * 31 / 7) && s1.legalFrameMin === 10628, s1.legalFrameMin);
   const m2 = run({ variableMonth: true, weekStartDow: 0 }), s2 = m2.people[0].sum;
-  t('変形あり: 週の予定が48時間の週は、予定までは法定外にしない（0:00）', s2.weeks['2025-12-07'] && s2.weeks['2025-12-07'].overMin === 0, s2.weeks);
+  t('変形あり: 週の予定が48時間の週は、予定までは法定外にしない（0:00）・上限は 48:00', s2.weeks['2025-12-07'] && s2.weeks['2025-12-07'].overMin === 0 && s2.weeks['2025-12-07'].capMin === 2880, s2.weeks);
+  {
+    const dd2 = ['2025-12-28', '2025-12-29', '2025-12-30', '2025-12-31', '2026-01-01', '2026-01-02', '2026-01-03'];
+    const sch2 = dd2.map((d) => ({ staff_id: 'sX1', work_date: d, seq: 1, office: 'facility', start_at: iso(d, '09:00'), end_at: iso(d, '18:00'), break_min: 60, kind: 'work', symbol: '日', paid_min: 0 }));
+    const pu2 = []; dd2.forEach((d) => { pu2.push({ id: 'r' + (++n), staff_id: 'sX1', kind: 'in', at: iso(d, '09:00'), source: 'tablet', created_at: iso(d, '09:00') }); pu2.push({ id: 'r' + (++n), staff_id: 'sX1', kind: 'out', at: iso(d, '18:00'), source: 'tablet', created_at: iso(d, '18:00') }); });
+    const m3 = C.computeMonth({ ym: '2026-01', staff: [{ staff_id: 'sX1', name: '試験 甲', office: 'facility', emp_code: '9001' }], schedule: sch2, punches: pu2, days: [], config: { variableMonth: false, weekStartDow: 0 }, now: Date.parse('2026-02-10T12:00:00+09:00') });
+    const w3 = m3.people[0].sum.weeks['2025-12-28'];
+    t('変形なし: 期間の初日をまたぐ週は前の月分の日（32:00）を leadMin に残し、法定外 16:00 は月の週の法定外と同じ', w3 && w3.inMin === 1440 && w3.leadMin === 1920 && w3.overMin === 960 && m3.people[0].sum.weekOverMin === 960, w3);
+  }
   const snap = C.snapshotOf(m1);
   const row = (snap.rows || snap.people || snap)[0] || {};
   t('締めの控えには新しい2項目を入れない（給与と比べる値は変わらない）', JSON.stringify(snap).indexOf('legalFrameMin') < 0 && JSON.stringify(snap).indexOf('"weeks"') < 0, Object.keys(row));
