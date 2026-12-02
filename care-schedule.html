@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-jDtCTWFUkZO6ZXtiibOwQEOmenGozG8uXeaxyaWb6S8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-k+KDrW4fBxJrhLKIJuB5W/VOy7MfI4xYbGbNcaKOU84='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- 検索エンジンに載せない（公開URLだが業務用ツールのため） -->
 <meta name="robots" content="noindex,nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=0.2,user-scalable=yes,viewport-fit=cover">
@@ -5879,15 +5879,34 @@ function csApplyMasterNameCut(tgt, c, allowDelete){
    引数なしの既存呼び出し（起動時・adopt）は従来どおり共有名簿(LS)を読む。 */
 /* 入居者マスタの取り込みで決まった介護度の知らせ（利用者id → resolveLevel の notice・hold／mismatch）。保存しない・メモリだけ（2026-11-27） */
 var csPlanLvNotice_ = Object.create(null);
+/* 共有名簿（LS）を介護度の元にしてよいほど新しいか。入居者マスタ（resident-master.js の writeCommonRoster）が書いた時刻 updatedAt が
+   今から15分以内（先の時刻は5分のずれまで）の時だけ true。時刻が無い・読めない時は false（2026-12-02・15分は仮置き） */
+var CS_COMMON_LV_FRESH_MS = 15 * 60 * 1000;
+function csCommonLsFresh_(data, now){
+  try{
+    if (!data || typeof data.updatedAt !== 'string' || !data.updatedAt) return false;
+    var t = new Date(data.updatedAt).getTime();
+    if (!isFinite(t)) return false;
+    return (now - t) <= CS_COMMON_LV_FRESH_MS && (t - now) <= 5 * 60 * 1000;
+  }catch(e){ return false; }
+}
 function mergeCommonSchedule(extData){
   if (SIM_ON) return;   /* 試算中はマスタ取込をしない（利用者が勝手に増減し、試算盤面が壊れる） */
   var data = null;
+  /* 介護度をマスタにそろえてよい（＝今の入居者マスタの値と言える）か（2026-12-02 本人指示「介護度が元に戻る」の直し）。
+     直接読んだ名簿・この画面が直接読んだ写し・この端末の入居者マスタが少し前に書いた共有名簿だけを信じる。
+     共有名簿（LS）は、この端末で入居者マスタを最後に開いた時の名簿で、何週間も前の介護度のことがある。
+     それで介護度を書き換えると、その端末で次に保存した時に古い介護度がほかの端末へ送られ、
+     端末ごとに介護度が行き来していた（起動の直後・クラウドの取り込みの直後・合言葉の無い端末）。
+     古い時は介護度に触らず、今の週間計画の値（新しい名簿を読んだ端末がそろえた値）を残す。部屋・在籍・入院は今までどおり */
+  var lvFresh = false;
   if (extData && typeof extData === 'object' && Array.isArray(extData.residents)){
-    data = extData;
+    data = extData; lvFresh = true;
   } else {
     var raw; try{ raw = localStorage.getItem(SU_COMMON_KEY); }catch(e){ return false; }
     if (!raw) return false;
     try{ data = JSON.parse(raw); }catch(e){ return false; }
+    lvFresh = csCommonLsFresh_(data, Date.now());
     /* 直近の master 直取得スナップショット（csStateRevCommon_・メモリのみ）が LS より新しければ
        そちらを土台にする。adopt(クラウド採用)直後の再マージが古いLSで master常勝項目
        （入院/部屋/在籍）を取得済みの最新値から巻き戻す経路を塞ぐ（消失より復活・multi-device-sync）。
@@ -5898,7 +5917,8 @@ function mergeCommonSchedule(extData){
       if (snap && snap.data && cfg0 && cfg0.token){
         var lsAt = 0;
         try{ lsAt = (data && data.updatedAt) ? new Date(data.updatedAt).getTime() : 0; }catch(e2){ lsAt = 0; }
-        if (!(lsAt > snap.at)) data = snap.data;
+        if (!(lsAt > snap.at)) { data = snap.data; lvFresh = true; }
+        else lvFresh = true;   /* 直接読んだ後に、この端末の入居者マスタが共有名簿を書き直した＝より新しい */
       }
     }catch(e3){}
   }
@@ -5938,7 +5958,8 @@ function mergeCommonSchedule(extData){
       /* ★計画の版（2026-11-27）: 決まりは care-plan-calc.js の resolveLevel の1つ。予約の無い方は今と同じ（マスタが入っていればマスタ）。
          次の予約の介護度にマスタが先に変わっていても、切替日までは今の介護度で計算する（hold）。知らせ（hold・mismatch）は保存せず、メモリだけに控えて帯に出す */
       var CPC_ = (typeof CarePlanCalc !== 'undefined' && CarePlanCalc && typeof CarePlanCalc.resolveLevel === 'function') ? CarePlanCalc : null;
-      if (CPC_ && typeof c.careLevel === 'string') {   /* 文字でない介護度は直す前と同じ代入（2026-11-27） */
+      if (!lvFresh) { /* 古いかもしれない共有名簿では介護度に触らない（知らせもそのまま） */ }
+      else if (CPC_ && typeof c.careLevel === 'string') {   /* 文字でない介護度は直す前と同じ代入（2026-11-27） */
         var lvR = CPC_.resolveLevel({ cur: tgt.careLevel, master: c.careLevel, planLevel: tgt.planLevel, planFrom: tgt.planFrom,
                                       next: tgt.nextPlans, today: CPC_.todayJst(Date.now()) });
         if (c.careLevel && lvR.level && tgt.careLevel !== lvR.level){ tgt.careLevel = lvR.level; changed++; }
