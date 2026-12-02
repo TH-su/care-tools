@@ -28,7 +28,7 @@ t('次に押す塗りの青は印 su-sub の付いたボタンに当てない', 
 
 console.log('\n— 2. 読む画面と公開 —');
 for (const [n, h] of [['勤怠管理', KH], ['給与', PH]]) {
-  t(n + ': </head> の直前で CSS と JS（defer）を読む（その後に office-dense.css）', /<link rel="stylesheet" href="su-office-look\.css\?v=2026-11-28\.1">\n<script src="su-office-look\.js\?v=2026-11-27" defer><\/script>\n<link rel="stylesheet" href="office-dense\.css\?v=2026-12-02">\n<\/head>/.test(h));   /* 2026-11-30: その後に office-dense.css（個人の月のタイムカードの並びと PC の詰め・su-office-look.css より後に読む） */
+  t(n + ': </head> の直前で CSS と JS（defer）を読む（その後に office-dense.css）', /<link rel="stylesheet" href="su-office-look\.css\?v=2026-11-28\.1">\n<script src="su-office-look\.js\?v=2026-11-27" defer><\/script>\n<link rel="stylesheet" href="office-dense\.css\?v=2026-12-02\.1">\n<\/head>/.test(h));   /* 2026-11-30: その後に office-dense.css（個人の月のタイムカードの並びと PC の詰め・su-office-look.css より後に読む） */
 }
 const others = fs.readdirSync(ROOT).filter((f) => /\.html$/.test(f) && f !== 'kintai.html' && f !== 'payroll.html').filter((f) => /su-office-look/.test(read(f)));
 t('ほかの画面は読まない', others.length === 0, others);

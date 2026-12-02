@@ -146,3 +146,19 @@
   .ktc-pen { width: 30px; height: 28px; }
   .ktc-pen::before { width: 17px; height: 17px; }
 }
+
+/* 3. 勤怠管理と給与のほかのタブも、個人の月のタイムカードと同じ見た目にする（2026-12-02 本人指示「他のページもタイムカードのように見本に寄せて」）
+ *    PC（幅 900px 以上）だけ。表は升の線で区切り、見出しの行は薄い灰の地に濃い字（中央そろえ）・数字は右そろえ。
+ *    区画の見出し（h2）は、左に差し色の線を立てた「月別データ」と同じ形。899px 以下（iPhone・iPad 縦）と紙は今のまま */
+@media screen and (min-width: 900px) {
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) :is(#g-main, #p-main) table:not(.grid) { border-collapse: collapse; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) :is(#g-main, #p-main) table:not(.grid) th,
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) :is(#g-main, #p-main) table:not(.grid) td { border: 1px solid var(--sul-rule, var(--line)); padding: 4px 8px; vertical-align: middle; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) :is(#g-main, #p-main) table:not(.grid) thead th { background: var(--sul-th, var(--th)); color: var(--ink); font-weight: 700; text-align: center; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) :is(#g-main, #p-main) table:not(.grid) :is(td, th).num { text-align: right; font-variant-numeric: tabular-nums; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) :is(#g-main, #p-main) table:not(.grid) thead th.num { text-align: center; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) :is(#g-main, #p-main) table:not(.grid) tbody tr:hover > td { background: color-mix(in srgb, var(--sul-th, var(--th)) 55%, var(--card)); }
+  /* 区画の見出し: 左の差し色の線（個人の月の .ktc-h と同じ形・字の大きさは各画面のまま） */
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) :is(#g-main, #p-main) .cd :is(h2):not(.pl-ph-only) { padding-left: 10px; border-left: 4px solid var(--sul-accent, var(--focus)); color: var(--sul-accent, var(--focus)); line-height: 1.4; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) :is(#g-main, #p-main) .cd > h3 { font-weight: 700; color: var(--ink); }
+}
