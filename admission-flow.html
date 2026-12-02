@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-7kB2OoewFrsLU96EMzuXyle6A/JH4iwTUuDYx9mTERk='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-MRBFyevY3Xu7h5CQrZwC+9qvSVG9iu9uEo7JvCpNPC8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
 <!-- 機微情報を含むためキャッシュ無効（入居者マスタ・職員マスタと同じ扱い。
@@ -161,6 +161,27 @@ main { max-width: 760px; margin: 0 auto; padding: 12px max(12px, env(safe-area-i
 }
 @media screen and (max-width: 899px) {
   .lgrp button { min-height: 44px; padding: 6px 10px; }
+}
+
+/* ── 段階の「まだ終わっていないこと」を押せる行に・記入が要る欄を目立たせる（2026-12-02 本人指示） ── */
+.todo-box b { display: block; }
+.todo-hint { display: block; font-size: 0.71875rem; color: var(--g7); margin: 0 0 4px; }
+.todo-go { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 10px; text-align: left; font: inherit;
+  background: #fff; border: 1px solid #f3d9a4; border-radius: 8px; padding: 6px 10px; margin: 4px 0 0; min-height: 40px; cursor: pointer; color: var(--g9); }
+.todo-go:hover { background: #fffaf0; border-color: #d99a2b; }
+.todo-go:focus-visible { outline: 2px solid var(--pri); outline-offset: 1px; }
+.todo-go .tt { flex: 1; min-width: 0; font-size: 0.8125rem; }
+.todo-go .ts { margin-left: 6px; font-size: 0.71875rem; color: var(--g7); }
+.todo-go .tgo { flex: none; font-size: 0.75rem; font-weight: 700; color: #8a4a00; white-space: nowrap; }
+.todo-need { box-shadow: 0 0 0 2px #e0a030; border-radius: 8px; background: #fffaf0; }
+.fld.todo-need { padding: 2px 4px 4px; }
+.fld.todo-need > label::after { content: '　要記入'; color: #8a4a00; font-weight: 700; }
+.cd.todo-need > h3::after { content: '　要記入'; color: #8a4a00; font-size: 0.75rem; }
+.todo-flash { animation: todoFlash 2.4s ease-out; }
+@keyframes todoFlash { 0%, 40% { box-shadow: 0 0 0 4px #e0a030; } 100% { box-shadow: 0 0 0 0 rgba(224,160,48,0); } }
+@media (prefers-reduced-motion: reduce) { .todo-flash { animation: none; box-shadow: 0 0 0 3px #e0a030; } }
+@media screen and (max-width: 899px) {
+  .todo-go { min-height: 44px; flex-wrap: wrap; }
 }
 
 /* ── 詳細 ── */
@@ -2532,6 +2553,78 @@ function stageTodo(c) {
   });
   return { missing: missing, undone: undone };
 }
+/* ── 段階の「まだ終わっていないこと」から、記入する枠へ飛ぶ（2026-12-02 本人指示）──
+   標準タスクの件名ごとに、記入する場所を決める。
+     edit … 編集の画面の欄（ids は入力欄の id・# で始まるものは枠の id）。編集の画面では、まだ空の欄を「要記入」と目立たせる
+     files … 詳細の「添付書類」（書類の受領）
+     書いていない件名 … 詳細の「連携タスク」（その件の行・未起票なら「標準タスクを追加」）
+   ★件名は TEMPLATES と一字一句同じ。表に無い件名はタスクへ飛ぶ（どこにも飛ばない、を作らない） */
+var TODO_TARGETS = {
+  '入居申込書の受領': { to: 'files', label: '添付書類' },
+  '緊急連絡先・キーパーソンの確認': { to: 'edit', label: 'ご家族・キーパーソンの欄', ids: ['#famBox', 'a-kpName', 'a-kpRelation', 'a-kpTel'] },
+  'フェイスシート・アセスメント情報の受領': { to: 'edit', label: 'ご相談シート（病歴・ADL）の欄', ids: ['a-pastHistory', 'a-walking', 'a-bathLv', 'a-mealLv', 'a-excreteLv'] },
+  '介護保険証・負担割合証の写しの受領': { to: 'edit', label: '介護保険の欄', ids: ['f-insuredNo', 'f-insurer', 'f-copayRate', 'f-careCertStart', 'f-careCertEnd'] },
+  '診療情報提供書の受領': { to: 'files', label: '添付書類' },
+  '看護サマリ・退院サマリの受領': { to: 'files', label: '添付書類' },
+  'お薬手帳・薬情の受領': { to: 'edit', label: '定期薬の欄', ids: ['a-medsRegular'] },
+  '服薬管理方法の確認（自己管理／施設管理）': { to: 'edit', label: '服薬管理の欄', ids: ['a-medMgmtNeed'] },
+  '食事形態・アレルギー・禁忌の連絡': { to: 'edit', label: '食事形態・アレルギーの欄', ids: ['a-mealType', 'a-allergyExists', 'a-allergy'] }
+};
+function todoTarget(title) {
+  return Object.prototype.hasOwnProperty.call(TODO_TARGETS, title) ? TODO_TARGETS[title] : { to: 'task', label: '連携タスク' };
+}
+/* 欄が空か（編集の画面の値で見る）。枠（#famBox）は消していないご家族の行が1つも無い時に空 */
+function todoFieldEmpty_(r, id) {
+  if (id === '#famBox') return !famLive_(r.family).length;
+  if (id.indexOf('f-') === 0) return !asStr(r[id.slice(2)]).trim();
+  if (id.indexOf('a-') === 0) return !asStr(asObj(r.assess)[id.slice(2)]).trim();
+  return false;
+}
+/* 編集の画面で目立たせる欄（今の段階までに要る件のうち、まだ終わっていない件の欄で、空のもの） */
+function todoNeedIds(r) {
+  var out = {};
+  if (!r || r.deleted || r.stage === 'lost') return out;
+  var td = stageTodo(r);
+  td.missing.map(function (tp) { return tp[1]; }).concat(td.undone.map(function (t) { return t.title; })).forEach(function (title) {
+    var tg = todoTarget(title);
+    if (tg.to !== 'edit') return;
+    tg.ids.forEach(function (id) { if (todoFieldEmpty_(r, id)) out[id] = tg.label; });
+  });
+  return out;
+}
+/* 飛んだ先を少しの間だけ光らせる（場所が分かるように）。画面だけ・保存しない */
+function todoFlash_(el) {
+  if (!el) return;
+  try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { el.scrollIntoView(); }
+  el.classList.remove('todo-flash'); void el.offsetWidth; el.classList.add('todo-flash');
+  setTimeout(function () { el.classList.remove('todo-flash'); }, 2400);
+  var f = (el.matches && el.matches('input,select,textarea')) ? el : (el.querySelector ? el.querySelector('input,select,textarea') : null);
+  if (f) { try { f.focus({ preventScroll: true }); } catch (e) {} }
+}
+function todoElOf_(id) { return id.charAt(0) === '#' ? $(id.slice(1)) : $(id); }
+function todoGo(c, title, taskId) {
+  var tg = todoTarget(title);
+  if (tg.to === 'edit') {
+    openEdit(c.id);
+    var first = null;
+    tg.ids.forEach(function (id) { if (!first && todoElOf_(id) && todoFieldEmpty_(editing, id)) first = todoElOf_(id); });
+    if (!first) first = todoElOf_(tg.ids[0]);
+    var box = (first && first.closest) ? (first.closest('.fld') || first) : first;
+    setTimeout(function () { todoFlash_(box); }, 60);
+    return;
+  }
+  var key = tg.to === 'files' ? 'fl' : 'tk';
+  var d = $('viewBox').querySelector('details.dcd[data-ds="' + key + '"]');
+  if (!d) return;
+  if (!d.open) { d.open = true; setDsec(key, true); }
+  var target = d;
+  if (key === 'tk') {
+    var rowBtn = null;
+    if (taskId) Array.prototype.forEach.call($('viewBox').querySelectorAll('[data-tk]'), function (b) { if (b.getAttribute('data-tk') === taskId) rowBtn = b; });
+    target = rowBtn ? (rowBtn.closest('.tk') || rowBtn) : ($('tkTplBtn') || d);
+  }
+  todoFlash_(target);
+}
 
 /* ═══════════ 画面遷移 ═══════════ */
 var curId = null;      // 詳細・編集で開いている案件
@@ -3149,11 +3242,18 @@ function renderView(c) {
   if (!c.deleted && c.stage !== 'lost') {
     var td = stageTodo(c);
     if (td.missing.length || td.undone.length) {
-      h += '<p class="note warn" style="margin-top:8px"><b>' + esc(stageLabel(c.stage)) + ' までに必要で、まだ終わっていないこと</b><br>' +
-        td.undone.map(function (t) { return '・' + esc(t.title) + '（' + esc(catLabel(t.cat)) + '）'; }).join('<br>') +
-        (td.undone.length && td.missing.length ? '<br>' : '') +
-        td.missing.map(function (tp) { return '・' + esc(tp[1]) + '（' + esc(catLabel(tp[0])) + '・未起票）'; }).join('<br>') +
-        (td.missing.length ? '<br><span style="color:var(--g7)">未起票のものは「標準タスクを追加」で一括起票できます。</span>' : '') + '</p>';
+      /* 1件ずつ押せる行にし、記入する所（欄・添付書類・連携タスク）を右に出す（2026-12-02 本人指示） */
+      var todoRow = function (title, sub, taskId) {
+        var tg = todoTarget(title);
+        return '<button class="todo-go" type="button" data-todo="' + esc(title) + '"' + (taskId ? ' data-todotask="' + esc(taskId) + '"' : '') + '>' +
+          '<span class="tt">' + esc(title) + '<span class="ts">' + esc(sub) + '</span></span>' +
+          '<span class="tgo">' + (tg.to === 'edit' ? '✎ ' : tg.to === 'files' ? '📎 ' : '☑ ') + esc(tg.label) + ' へ ›</span></button>';
+      };
+      h += '<div class="note warn todo-box" style="margin-top:8px"><b>' + esc(stageLabel(c.stage)) + ' までに必要で、まだ終わっていないこと（' + (td.undone.length + td.missing.length) + '件）</b>' +
+        '<span class="todo-hint">押すと、記入する所へ移ります</span>' +
+        td.undone.map(function (t) { return todoRow(t.title, catLabel(t.cat), t.id); }).join('') +
+        td.missing.map(function (tp) { return todoRow(tp[1], catLabel(tp[0]) + '・未起票', ''); }).join('') +
+        (td.missing.length ? '<span style="display:block;color:var(--g7);margin-top:4px">未起票のものは「標準タスクを追加」で一括起票できます。</span>' : '') + '</div>';
     } else {
       h += '<p class="note ok" style="margin-top:8px">この段階で必要な連携は、すべて起票済み・完了しています。</p>';
     }
@@ -3315,6 +3415,9 @@ function renderView(c) {
 
 /* 詳細画面のイベント配線（renderView が innerHTML を差し替えるたびに張り直す） */
 function bindViewEvents(c) {
+  Array.prototype.forEach.call($('viewBox').querySelectorAll('[data-todo]'), function (b) {
+    b.addEventListener('click', function () { todoGo(c, b.getAttribute('data-todo'), b.getAttribute('data-todotask') || ''); });
+  });
   Array.prototype.forEach.call($('viewBox').querySelectorAll('details.dcd[data-ds]'), function (d) {
     d.addEventListener('toggle', function () { setDsec(d.getAttribute('data-ds'), d.open); });
   });
@@ -4429,6 +4532,21 @@ function renderEdit() {
   h += '</div></div>';
 
   $('editBox').innerHTML = h;
+  /* この段階までに要る件の欄で、まだ空のものを目立たせる（2026-12-02 本人指示）。値は変えない・画面だけ */
+  var need = todoNeedIds(r);
+  Object.keys(need).forEach(function (id) {
+    var el = todoElOf_(id);
+    var box = el ? (id.charAt(0) === '#' ? el.closest('.cd') : el.closest('.fld')) : null;
+    if (box) box.classList.add('todo-need');
+  });
+  var nNeed = Object.keys(need).length;
+  if (nNeed) {
+    var bar = document.createElement('p');
+    bar.className = 'note warn todo-needbar';
+    bar.textContent = stageLabel(r.stage) + ' までに記入が要る欄が ' + nNeed + ' か所あります（黄色の枠・「要記入」）。';
+    var vb = $('editBox').querySelector('.viewbar');
+    if (vb && vb.parentNode) vb.parentNode.insertBefore(bar, vb.nextSibling);
+  }
   bindEditEvents();
 }
 function bindEditEvents() {
