@@ -162,6 +162,8 @@ console.log('\n— 入居調整 —');
     grabLine(AF, /function esc\(s\) \{\n[^\n]*\n[^\n]*\n[^\n]*\n\}/),
     'function todayYmd(){ return TODAY; }',
     'function openView(){} var FILES = {}; var curId = null; var DB = { candidates: [] };',
+    /* 一覧の見え方（詰めた表・元のカード・ボード）。下で両方の見え方を確かめる（2026-12-02） */
+    "var listLook = 'compact', listMode = 'rows';",
     'function dsecIsOpen(){ return true; }',
     grabFn(AF, 'asStr'), grabFn(AF, 'asArr'), grabFn(AF, 'isObj'), grabFn(AF, 'asObj'), grabFn(AF, 'fmtD'), grabFn(AF, 'fmtDt'),
     grabFn(AF, 'telHref'), grabFn(AF, 'afEditedBy_'), grabFn(AF, 'warekiOf'), grabFn(AF, 'ageText'),
@@ -184,6 +186,12 @@ console.log('\n— 入居調整 —');
               room: BREAK, stage: 'lost', lostReason: EVIL, stageDates: {}, tasks: [], nudges: [] };
   const card = box.candCard(c);
   t('A3 一覧のカード：氏名・ふりがな・経路・紹介元・介護度・希望日・居室・見送り理由に入れても実行される形にならない', !unsafe(card) && kept(card), card);
+  const card2 = box.candCard(c, true);
+  t('A3 一覧の詰めた表示の行でも実行される形にならない', !unsafe(card2) && kept(card2), card2);
+  const c2 = Object.assign({}, c, { stage: 'tour' });
+  const card3 = box.candCard(c2);
+  const card4 = box.candCard(c2, true);
+  t('A3 段階の札（見学など）のある行も、両方の見え方で実行される形にならない', !unsafe(card3) && kept(card3) && !unsafe(card4) && kept(card4), card3 + card4);
 
   /* A4 今日やること（todayBox ← renderToday）。★直した所＝14日以上動いていない案件の更新日時 */
   box.DB.candidates = [

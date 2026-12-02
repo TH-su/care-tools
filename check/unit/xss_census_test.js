@@ -196,8 +196,9 @@ const CENSUS = {
   "app-access.html": [],
   "app-access.js": [],
   "admission-flow.html": [
+    [E, "$('lgrp').innerHTML = defs.map(function (d) { var on = (listGroup === d[0]); return '<button type=\"button\" data-g=\"' + d[0] + '\" class=\"' + (on ? 'on' : '') + '\" aria-pressed=\"' + (on ? 'true' : 'false') + '\">' + esc(d[1]) + '<b>' + n[d[0]] + '</b></button>'; }).join('')"],
     [N, "$('sumbar').innerHTML = fpill('month', '今月の問い合わせ', inThisMonth) + fpill('working', '進行中', working) + fpill('movein', '今月入居予定', moveThisMonth) + fpill('nudge', '連絡待ち', nudgeAll, 'border-color:#ffcc80') + fpill('over', '期限超過', overAll, 'border-color:#f5c6c0') + (listFilter ? '<button class=\"pill f\" id=\"clearF\" type=\"button\">✕ しぼりこみを解除</button>' : '') + (delCount ? '<button class=\"pill\" id=\"toggleDel\" type=\"button\" style=\"cursor:pointer\">' + (showDeleted ? '削除済みを隠す' : '削除済みも表示 (' + delCount + ')') + '</button>' : '') + (canUndo() ? '<button class=\"pill\" id=\"undoBtn\" type=\"button\" style=\"cursor:pointer\">↩ 元に戻す</button>' : '')"],   /* 件数と固定のボタン */
-    [F, "box.innerHTML = (listQ || listFilter) ? '<div class=\"empty\">条件に合う案件がありません。<br>検索語を消すか、しぼりこみを解除してください。</div>' : '<div class=\"empty\">まだ案件がありません。<br>問い合わせが来たら右下の「＋」で起票してください。</div>'"],
+    [F, "box.innerHTML = (listQ || listFilter) ? '<div class=\"empty\">条件に合う案件がありません。<br>検索語を消すか、しぼりこみを解除してください。' + (listGroup !== 'all' ? '<br>上の「すべて」を押すと、ほかの区分の案件も対象になります。' : '') + '</div>' : (listGroup !== 'all' && DB.candidates.some(function (c) { return !c.deleted; })) ? '<div class=\"empty\">この区分の案件はありません。<br>上の「すべて」を押すと全部を表示します。</div>' : '<div class=\"empty\">まだ案件がありません。<br>問い合わせが来たら右下の「＋」で起票してください。</div>'"],
     [E, "box.innerHTML = h"],
     [E, "$('todayBox').innerHTML = h"],
     [E, "$('viewBox').innerHTML = h"],

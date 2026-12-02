@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-MNqd0kXYBikOofWvfCUp7byktTjCaWA5fkStEztGKhI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-7tM+9yJuHkSy++R6dTGPdLbOErpuPvoNOR7F2Ph8eMQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
 <!-- 機微情報を含むためキャッシュ無効（入居者マスタ・職員マスタと同じ扱い。
@@ -106,6 +106,85 @@ main { max-width: 760px; margin: 0 auto; padding: 12px max(12px, env(safe-area-i
 .mini-steps i.on { background: var(--pri); }
 .mini-steps i.cur { background: var(--pri); box-shadow: 0 0 0 2px var(--pri-l); }
 .mini-lbl { font-size: 0.6875rem; color: var(--g6); margin-top: 3px; }
+
+/* ── 一覧を詰めて洗練する（2026-12-02 本人指示「1画面に出る情報が少なすぎる・入居まで至った人が見えない」）──
+   ・案件は段階ごとに1枚の箱へ行で並べる（1件ずつの箱と影をやめ、行の間は細い線）
+   ・段階は行の右の札（色は段階ごと）と細い進み具合の線で出す（今までの段階バーと「段階（n/7）」と同じ中身）
+   ・上に「すべて・調整中・入居済み・見送り」の切替と件数。既定は「すべて」 */
+.lgrp { display: inline-flex; flex-wrap: wrap; margin: 0 0 8px; max-width: 100%; }
+/* 狭い幅では折り返す（箱で切ってボタンを隠さない）。ボタンごとに枠を持ち、隣と1px重ねて1本の線に見せる */
+.lgrp button { font: inherit; font-size: 0.8125rem; color: var(--g8); background: #fff; border: 1px solid var(--g3); margin: 0 -1px 0 0;
+  padding: 6px 12px; min-height: 36px; cursor: pointer; white-space: nowrap; }
+.lgrp button:first-child { border-radius: 10px 0 0 10px; }
+.lgrp button:last-child { border-radius: 0 10px 10px 0; margin-right: 0; }
+.lgrp button.on { border-color: var(--pri); position: relative; }
+.lgrp button b { margin-left: 5px; font-weight: 700; color: var(--g9); }
+.lgrp button.on { background: var(--pri); color: #fff; }
+.lgrp button.on b { color: #fff; }
+.lgrp button:focus-visible { outline: 2px solid var(--pri); outline-offset: -2px; }
+.sumbar { margin: 0 0 8px; gap: 6px; }
+/* 区分の切替としぼりこみの札は1行に並べる（行を1本減らす） */
+#sc-list .lgrp { vertical-align: middle; margin-right: 6px; }
+#sc-list .sumbar { display: inline-flex; vertical-align: middle; }
+#sc-list .sumbar:empty { display: none; }
+.sumbar .pill { padding: 3px 10px; box-shadow: none; }
+.cgrp > .stage-h { margin: 0; padding: 3px 12px; font-size: 0.75rem; background: var(--g1); border-top: 1px solid var(--g2); color: var(--g7); }
+.cgrp > .stage-h:first-child { border-top: 0; }
+.cgrp > .stage-h + .cand { border-top: 0; }
+.cgrp { background: #fff; border: 1px solid var(--g3); border-radius: var(--r); box-shadow: var(--sh); overflow: hidden; margin: 0 0 6px; }
+.cgrp .cand { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; border: 0; border-top: 1px solid var(--g2);
+  border-radius: 0; box-shadow: none; margin: 0; padding: 7px 12px; min-height: 44px; }
+.cgrp .cand:first-child { border-top: 0; }
+.cgrp .cand:hover { background: var(--g0); }
+.cgrp .cand.cur { background: var(--pri-l); box-shadow: inset 3px 0 0 var(--pri); }
+.cgrp .cand .c-main { flex: 1 1 9em; min-width: 0; }
+.cgrp .cand .tags { order: 3; flex: 1 1 100%; margin-top: 0; }
+.cgrp .cand .c-st { order: 2; }
+.cand .c-st { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.board .cand .c-st { display: flex; margin-top: 6px; }
+.cand .c-st .mini-steps { width: 56px; margin-top: 0; gap: 2px; }
+.cand .c-st .mini-steps i { height: 4px; }
+.cstg { display: inline-flex; align-items: center; gap: 4px; font-size: 0.71875rem; font-weight: 700; border-radius: 999px;
+  padding: 1px 9px; background: var(--g2); color: var(--g8); white-space: nowrap; }
+.cstg .mini-lbl { margin: 0; font-weight: 400; color: inherit; }
+.cstg.s-tour { background: #e8eefc; color: #2747a0; }
+.cstg.s-applied, .cstg.s-screening { background: #fff3e0; color: #9a4b00; }
+.cstg.s-decided, .cstg.s-contracted { background: #e0f2f1; color: #00695c; }
+.cstg.s-movedin { background: #e8f5e9; color: #1b5e20; }
+.cstg.s-lost, .cstg.s-del { background: var(--g2); color: var(--g7); font-weight: 400; }
+/* 広い画面（一覧だけを出している時）: 1件を1行に。氏名・状況の札・段階を横に並べる */
+@media screen and (min-width: 1100px) {
+  main:not(.split) .cgrp .cand { flex-wrap: nowrap; min-height: 40px; padding: 6px 14px; }
+  main:not(.split) .cgrp .cand .c-main { flex: 0 0 15em; }
+  main:not(.split) .cgrp .cand .tags { order: 2; flex: 1 1 auto; min-width: 0; }
+  main:not(.split) .cgrp .cand .c-st { order: 3; justify-content: flex-end; min-width: 13em; }
+}
+@media screen and (max-width: 899px) {
+  .lgrp button { min-height: 44px; padding: 6px 10px; }
+}
+
+/* ── 段階の「まだ終わっていないこと」を押せる行に・記入が要る欄を目立たせる（2026-12-02 本人指示） ── */
+.todo-box b { display: block; }
+.todo-hint { display: block; font-size: 0.71875rem; color: var(--g7); margin: 0 0 4px; }
+.todo-go { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 10px; text-align: left; font: inherit;
+  background: #fff; border: 1px solid #f3d9a4; border-radius: 8px; padding: 6px 10px; margin: 4px 0 0; min-height: 40px; cursor: pointer; color: var(--g9); }
+.todo-go:hover { background: #fffaf0; border-color: #d99a2b; }
+.todo-go:focus-visible { outline: 2px solid var(--pri); outline-offset: 1px; }
+.todo-go .tt { flex: 1; min-width: 0; font-size: 0.8125rem; }
+.todo-go .ts { margin-left: 6px; font-size: 0.71875rem; color: var(--g7); }
+.todo-go .tgo { flex: none; font-size: 0.75rem; font-weight: 700; color: #8a4a00; white-space: nowrap; }
+.todo-need { box-shadow: 0 0 0 2px #e0a030; border-radius: 8px; background: #fffaf0; }
+.fld.todo-need { padding: 2px 4px 4px; }
+.fld.todo-need > label::after { content: '　要記入'; color: #8a4a00; font-weight: 700; }
+.cd.todo-need > h3::after { content: '　要記入'; color: #8a4a00; font-size: 0.75rem; }
+.todo-flash { animation: todoFlash 2.4s ease-out; }
+@keyframes todoFlash { 0%, 40% { box-shadow: 0 0 0 4px #e0a030; } 100% { box-shadow: 0 0 0 0 rgba(224,160,48,0); } }
+@media (prefers-reduced-motion: reduce) { .todo-flash { animation: none; box-shadow: 0 0 0 3px #e0a030; } }
+@media screen and (max-width: 899px) {
+  .todo-go { min-height: 44px; flex-wrap: wrap; gap: 2px 10px; }
+  .todo-go .tt { flex: 1 1 100%; }
+  .todo-go .tgo { margin-left: auto; white-space: normal; text-align: right; }
+}
 
 /* ── 詳細 ── */
 .viewbar { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; flex-wrap: wrap; }
@@ -256,6 +335,54 @@ main { max-width: 760px; margin: 0 auto; padding: 12px max(12px, env(safe-area-i
 .ageout { display: block; border: 1px solid var(--g3); border-radius: 8px; background: var(--g1);
           color: var(--g8); padding: 9px 10px; font: inherit; min-height: 42px; box-sizing: border-box; }
 
+/* ── 案件の編集の画面だけを上下に詰める（本人指示 2026-12-02「1画面で把握できる情報が少なすぎる」）──
+   ★#sc-edit の中だけに効かせる。詳細・一覧・ご相談シート・印刷は変えない。
+   全部の幅: 箱の余白・見出し・説明の枠・家族と連携先の行の間を詰める（押す所の 44px は変えない）。
+   PC（幅 900px 以上）: 入力欄の高さを 34px にし、欄の幅の下限を狭めて1行に並ぶ欄を増やす。
+   899px 以下（iPad 縦・iPhone）の押す所 44px・入力の文字 16px は su-theme.css のまま。 */
+#sc-edit .viewbar { margin: 0 0 6px; }
+#sc-edit .cd { padding: 8px 12px; margin: 0 0 8px; }
+#sc-edit .cd h3 { margin: 0 0 6px; padding-bottom: 3px; border-bottom-width: 1px; }
+#sc-edit .fgrid { gap: 4px 8px; grid-template-columns: repeat(auto-fill, minmax(9.5em, 1fr)); }
+#sc-edit .dtin::placeholder { font-size: 0.6875rem; }
+#sc-edit .fld { gap: 1px; }
+#sc-edit .fld label { line-height: 1.3; }
+/* 書いてある量に合わせて伸ばす（対応していないブラウザは今までどおり手で広げる） */
+#sc-edit .fld textarea { min-height: 3.4em; field-sizing: content; }
+#sc-edit .note { margin: 4px 0 0; padding: 4px 8px; line-height: 1.45; }
+#sc-edit .asx { margin: 0 0 4px; }
+#sc-edit .asx > h4 { margin: 8px 0 2px; padding-top: 4px; border-top: 1px solid var(--g2); }
+#sc-edit .asx > h4:first-child { border-top: none; padding-top: 0; margin-top: 2px; }
+#sc-edit .subrow { padding: 4px 6px; margin: 0 0 4px; }
+#sc-edit .dnote { margin-top: 0; line-height: 1.3; }
+#sc-edit .frow[style*="margin-top"] { margin-top: 4px !important; }
+/* 新規の丸ボタンは編集の画面では使わない（下の欄に重なって隠すため） */
+body:has(#sc-edit.on) .fab { display: none; }
+@media screen and (min-width: 900px) {
+  #sc-edit .fgrid { grid-template-columns: repeat(auto-fill, minmax(10.5em, 1fr)); }
+  #sc-edit .fld input, #sc-edit .fld select { min-height: 34px; padding: 4px 8px; }
+  #sc-edit .fld textarea { padding: 5px 8px; }
+  #sc-edit .ageout { min-height: 34px; padding: 5px 8px; }
+  #sc-edit .dpick { min-width: 34px; min-height: 34px; }
+  #sc-edit .drow { gap: 2px; }
+  #sc-edit .chk, #sc-edit .chkgrid .chk { min-height: 30px; }
+  #sc-edit .subrow .rm { min-width: 34px; min-height: 34px; }
+  #sc-edit .btn.sm { min-height: 34px; }
+  #sc-edit .frow .fld { min-width: 7em; }
+}
+/* 1行の文の欄（視力の様子・歩行の様子など）は1行まるごとにせず4列ぶんにして、左の選択欄と同じ行に並べる。
+   4列ぶんでも元の画面（幅 760px）の1行まるごとより広い＝書きにくくならない（2026-09-19 指示）。長い文章の欄（複数行）は1行まるごとのまま。
+   ★6列並ぶ幅（1100px 以上）だけ。列が4つ以下の幅で4列ぶんを取ると、隠れた列ができて選択欄が潰れる（反証レビュー） */
+@media screen and (min-width: 1100px) {
+  #sc-edit .fgrid > .fld.wide:not(:has(textarea)) { grid-column: span 4; }
+}
+/* 899px 以下（iPad 縦・iPhone）: 1行に2つ並べると、日付の欄（入力の例が切れる）と、選択肢の長い選択欄（意思の伝達・義歯など）が
+   読めなくなるので、その欄だけ1行まるごとにする（列の数を超えて取ると隠れた列ができるため span でなく 1 / -1） */
+@media screen and (max-width: 899px) {
+  #sc-edit .fgrid > .fld:has(.drow),
+  #sc-edit .fgrid > .fld:has(#a-communicateAbility, #a-decisionAbility, #a-denture, #a-currentPlace) { grid-column: 1 / -1; }
+}
+
 /* ── ご相談シート（様式の格子。画面と紙で同じものを使う） ── */
 .shwrap { overflow-x: auto; background: #fff; padding: 6px; border-radius: var(--r); }
 body.sheetwide main { max-width: 1120px; }
@@ -362,6 +489,7 @@ table.shgrid textarea.shin { resize: vertical; min-height: 3em; }
   border: 1px solid var(--g3); border-radius: var(--r); background: #fff; color: var(--g8); cursor: pointer;
 }
 .ltool .modebtn.on { background: var(--pri-l); border-color: var(--pri); color: var(--pri-d); }
+.ltool [hidden] { display: none !important; }
 .sumbar .pill.f { cursor: pointer; }
 .sumbar .pill.f.on { background: var(--pri); border-color: var(--pri); color: #fff; }
 .sumbar .pill.f.on b { color: #fff; }
@@ -532,8 +660,11 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
         <option value="updated">並び: 最近動いた順</option>
         <option value="name">並び: ふりがな順</option>
       </select>
+      <button class="modebtn" id="listLook" type="button" aria-pressed="false">▢ カード表示</button>
       <button class="modebtn" id="listMode" type="button" aria-pressed="false">▦ ボード表示</button>
+      <button class="modebtn" id="listSync" type="button">⇅ 同期・取り込み</button>
     </div>
+    <div class="lgrp" id="lgrp" role="group" aria-label="表示する案件の区分"></div>
     <div class="sumbar" id="sumbar"></div>
     <div id="listBox"></div>
   </section>
@@ -2255,20 +2386,30 @@ var showDeleted = false;
 var LIST_KEY = 'admf_list';
 var LIST_SORTS = { stage: 1, desired: 1, updated: 1, name: 1 };
 var LIST_MODES = { rows: 1, board: 1 };
+/* 表示する区分（2026-12-02 本人指示「入居まで至った人がまったく見えない」）。既定は全部 */
+var LIST_GROUPS = { all: 1, working: 1, movedin: 1, lost: 1 };
+var listGroup = 'all';
+/* 一覧の見え方（2026-12-02 本人指示「元の見え方も残す」）: compact＝詰めた表・cards＝元のカード。ボード表示はいつも元のカード */
+var LIST_LOOKS = { compact: 1, cards: 1 };
+var listLook = 'compact';
 var listQ = '';
 var listFilter = '';
 var listSort = 'stage';
 var listMode = 'rows';
+function listKnown_(tbl, v) { return typeof v === 'string' && Object.prototype.hasOwnProperty.call(tbl, v); }
 function loadListPref() {
   try {
     var o = JSON.parse(localStorage.getItem(LIST_KEY) || '{}');
     /* ★既知の値だけを通す。壊れた値で起動できなくならないようにする */
-    if (o && LIST_SORTS[o.sort]) listSort = o.sort;
-    if (o && LIST_MODES[o.mode]) listMode = o.mode;
+    /* ★表の持ち物（hasOwnProperty）だけを通す。"constructor" などの名前を既知の値と取り違えないため */
+    if (o && listKnown_(LIST_SORTS, o.sort)) listSort = o.sort;
+    if (o && listKnown_(LIST_MODES, o.mode)) listMode = o.mode;
+    if (o && listKnown_(LIST_GROUPS, o.group)) listGroup = o.group;
+    if (o && listKnown_(LIST_LOOKS, o.look)) listLook = o.look;
   } catch (e) {}
 }
 function saveListPref() {
-  try { localStorage.setItem(LIST_KEY, JSON.stringify({ sort: listSort, mode: listMode })); } catch (e) {}
+  try { localStorage.setItem(LIST_KEY, JSON.stringify({ sort: listSort, mode: listMode, group: listGroup, look: listLook })); } catch (e) {}
 }
 function activeCands() { return DB.candidates.filter(function (c) { return showDeleted ? true : !c.deleted; }); }
 function findCand(id) {
@@ -2414,6 +2555,92 @@ function stageTodo(c) {
   });
   return { missing: missing, undone: undone };
 }
+/* ── 段階の「まだ終わっていないこと」から、記入する枠へ飛ぶ（2026-12-02 本人指示）──
+   標準タスクの件名ごとに、記入する場所を決める。
+     edit … 編集の画面の欄（ids は入力欄の id・# で始まるものは枠の id）。編集の画面では、まだ空の欄を「要記入」と目立たせる
+     files … 詳細の「添付書類」（書類の受領）
+     書いていない件名 … 詳細の「連携タスク」（その件の行・未起票なら「標準タスクを追加」）
+   ★件名は TEMPLATES と一字一句同じ。表に無い件名はタスクへ飛ぶ（どこにも飛ばない、を作らない） */
+var TODO_TARGETS = {
+  '入居申込書の受領': { to: 'files', label: '添付書類' },
+  '緊急連絡先・キーパーソンの確認': { to: 'edit', label: 'ご家族・キーパーソンの欄', ids: ['#famBox', 'a-kpName', 'a-kpRelation', 'a-kpTel'] },
+  'フェイスシート・アセスメント情報の受領': { to: 'edit', label: 'ご相談シート（病歴・ADL）の欄', ids: ['a-pastHistory', 'a-walking', 'a-bathLv', 'a-mealLv', 'a-excreteLv'] },
+  '介護保険証・負担割合証の写しの受領': { to: 'edit', label: '介護保険の欄', ids: ['f-insuredNo', 'f-insurer', 'f-copayRate', 'f-careCertStart', 'f-careCertEnd'] },
+  '診療情報提供書の受領': { to: 'files', label: '添付書類' },
+  '看護サマリ・退院サマリの受領': { to: 'files', label: '添付書類' },
+  'お薬手帳・薬情の受領': { to: 'edit', label: '定期薬の欄', ids: ['a-medsRegular'] },
+  '服薬管理方法の確認（自己管理／施設管理）': { to: 'edit', label: '服薬管理の欄', ids: ['a-medMgmtNeed'] },
+  '食事形態・アレルギー・禁忌の連絡': { to: 'edit', label: '食事形態・アレルギーの欄', ids: ['a-mealType', 'a-allergyExists', 'a-allergy'] }
+};
+function todoTarget(title) {
+  return Object.prototype.hasOwnProperty.call(TODO_TARGETS, title) ? TODO_TARGETS[title] : { to: 'task', label: '連携タスク' };
+}
+/* 欄が空か（編集の画面の値で見る）。枠（#famBox）は消していないご家族の行が1つも無い時に空 */
+function todoFieldEmpty_(r, id) {
+  if (id === '#famBox') return !famLive_(r.family).length;
+  if (id.indexOf('f-') === 0) return !asStr(r[id.slice(2)]).trim();
+  /* アレルギーの内容は「あり」の時だけ要る（「なし」なら空でよい） */
+  if (id === 'a-allergy' && asStr(asObj(r.assess).allergyExists) !== 'あり') return false;
+  if (id.indexOf('a-') === 0) return !asStr(asObj(r.assess)[id.slice(2)]).trim();
+  return false;
+}
+/* 欄の件で、欄がもう全部埋まっているか（埋まっていれば、残りは連携タスクで「完了」にするだけ） */
+function todoFilled_(r, tg) {
+  if (!tg || tg.to !== 'edit') return false;
+  for (var i = 0; i < tg.ids.length; i++) if (todoFieldEmpty_(r, tg.ids[i])) return false;
+  return true;
+}
+/* 編集の画面で目立たせる欄（今の段階までに要る件のうち、まだ終わっていない件の欄で、空のもの） */
+function todoNeedIds(r) {
+  var out = {};
+  if (!r || r.deleted || r.stage === 'lost' || r.stage === 'movedin') return out;
+  var td = stageTodo(r);
+  td.missing.map(function (tp) { return tp[1]; }).concat(td.undone.map(function (t) { return t.title; })).forEach(function (title) {
+    var tg = todoTarget(title);
+    if (tg.to !== 'edit') return;
+    tg.ids.forEach(function (id) { if (todoFieldEmpty_(r, id)) out[id] = tg.label; });
+  });
+  return out;
+}
+/* 飛んだ先を少しの間だけ光らせる（場所が分かるように）。画面だけ・保存しない */
+function todoFlash_(el) {
+  if (!el) return;
+  try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { el.scrollIntoView(); }
+  el.classList.remove('todo-flash'); void el.offsetWidth; el.classList.add('todo-flash');
+  setTimeout(function () { el.classList.remove('todo-flash'); }, 2400);
+  var f = (el.matches && el.matches('input,select,textarea')) ? el : (el.querySelector ? el.querySelector('input,select,textarea') : null);
+  if (f) { try { f.focus({ preventScroll: true }); } catch (e) {} }
+}
+function todoElOf_(id) { return id.charAt(0) === '#' ? $(id.slice(1)) : $(id); }
+function todoGo(c, title, taskId) {
+  var tg = todoTarget(title);
+  /* 欄がもう全部埋まっている件は、連携タスクの行へ（「完了」にすれば行が消える） */
+  if (tg.to === 'edit' && !todoFilled_(c, tg)) {
+    openEdit(c.id);
+    var firstId = null;
+    tg.ids.forEach(function (id) { if (!firstId && todoElOf_(id) && todoFieldEmpty_(editing, id)) firstId = id; });
+    if (!firstId) firstId = tg.ids[0];
+    var el = todoElOf_(firstId);
+    /* 光らせる箱は要記入の印と同じ選び方（枠は .cd・欄は .fld）。枠の時は「追加」のボタンに合わせる */
+    var box = el ? (firstId.charAt(0) === '#' ? (el.closest('.cd') || el) : (el.closest('.fld') || el)) : null;
+    setTimeout(function () {
+      todoFlash_(box);
+      if (firstId === '#famBox' && $('famAdd')) { try { $('famAdd').focus({ preventScroll: true }); } catch (e) {} }
+    }, 60);
+    return;
+  }
+  var key = tg.to === 'files' ? 'fl' : 'tk';
+  var d = $('viewBox').querySelector('details.dcd[data-ds="' + key + '"]');
+  if (!d) return;
+  if (!d.open) { d.open = true; setDsec(key, true); }
+  var target = d;
+  if (key === 'tk') {
+    var rowBtn = null;
+    if (taskId) Array.prototype.forEach.call($('viewBox').querySelectorAll('[data-tk]'), function (b) { if (b.getAttribute('data-tk') === taskId) rowBtn = b; });
+    target = rowBtn ? (rowBtn.closest('.tk') || rowBtn) : ($('tkTplBtn') || d);
+  }
+  todoFlash_(target);
+}
 
 /* ═══════════ 画面遷移 ═══════════ */
 var curId = null;      // 詳細・編集で開いている案件
@@ -2465,6 +2692,7 @@ document.addEventListener('keydown', function (ev) {
 
 /* ═══════════ 一覧 ═══════════ */
 function renderList() {
+  renderListGroups();
   var cands = listCands();
   var box = $('listBox');
 
@@ -2472,6 +2700,8 @@ function renderList() {
   var inThisMonth = 0, working = 0, moveThisMonth = 0, waitAll = 0, overAll = 0, nudgeAll = 0, delCount = 0;
   DB.candidates.forEach(function (c) {
     if (c.deleted) { delCount++; return; }
+    /* しぼりこみの札の数は、選んでいる区分の中で数える（札の数と一覧の数を合わせる） */
+    if (!listInGroup(c, listGroup)) return;
     if ((c.stageDates.inquiry || '').slice(0, 7) === ym) inThisMonth++;
     if (c.stage !== 'movedin' && c.stage !== 'lost') {
       working++;
@@ -2502,14 +2732,17 @@ function renderList() {
 
   if (!cands.length) {
     box.innerHTML = (listQ || listFilter)
-      ? '<div class="empty">条件に合う案件がありません。<br>検索語を消すか、しぼりこみを解除してください。</div>'
+      ? '<div class="empty">条件に合う案件がありません。<br>検索語を消すか、しぼりこみを解除してください。' +
+        (listGroup !== 'all' ? '<br>上の「すべて」を押すと、ほかの区分の案件も対象になります。' : '') + '</div>'
+      : (listGroup !== 'all' && DB.candidates.some(function (c) { return !c.deleted; }))
+      ? '<div class="empty">この区分の案件はありません。<br>上の「すべて」を押すと全部を表示します。</div>'
       : '<div class="empty">まだ案件がありません。<br>問い合わせが来たら右下の「＋」で起票してください。</div>';
     bindSumbar();
     return;
   }
 
   var h = '';
-  if (listQ || listFilter) h += '<p class="lhit">' + cands.length + '件を表示しています</p>';
+  if (listQ || listFilter) h += '<p class="lhit">' + cands.length + '件を表示しています' + (listQ && listGroup !== 'all' ? '（検索はすべての区分から）' : '') + '</p>';
   h += (listMode === 'board') ? listBoardHtml(cands) : listRowsHtml(cands);
   box.innerHTML = h;
   Array.prototype.forEach.call(box.querySelectorAll('[data-open]'), function (b) {
@@ -2549,15 +2782,58 @@ function listCmpBy(sort) {
 function listCands() {
   var q = asStr(listQ).trim().toLowerCase();
   var ym = todayYmd().slice(0, 7);
-  return activeCands().filter(function (c) { return listMatch(c, q, listFilter, ym); });
+  /* 検索している間は区分を問わず全部から探す（区分の外の方を探して0件にならないように）。
+     左右2分割で開いている案件は、区分の外でも左の一覧に出す（今どれを開いているかを見失わないように） */
+  var openId = ($('sc-view') && $('sc-view').classList.contains('on')) ? curId : null;
+  return activeCands().filter(function (c) {
+    return (q || c.id === openId || listInGroup(c, listGroup)) && listMatch(c, q, listFilter, ym);
+  });
+}
+/* 案件の区分（調整中・入居済み・見送り・削除済み）。★画面の状態を読まない純粋な判定 */
+function listGroupOf(c) {
+  if (c.deleted) return 'del';
+  if (c.stage === 'lost') return 'lost';
+  if (c.stage === 'movedin') return 'movedin';
+  return 'working';
+}
+/* 区分で絞る。「全部」は今までどおり全部（削除済みは「削除済みも表示」の時だけ＝activeCands のまま）。
+   知らない区分は全部出す側へ倒す */
+function listInGroup(c, g) {
+  if (!g || g === 'all' || !listKnown_(LIST_GROUPS, g)) return true;
+  /* 削除済みは「削除済みも表示」の時だけ来る（activeCands）。その時はどの区分でも出す */
+  if (c.deleted) return true;
+  return listGroupOf(c) === g;
+}
+function renderListGroups() {
+  var n = { all: 0, working: 0, movedin: 0, lost: 0 };
+  DB.candidates.forEach(function (c) {
+    var g = listGroupOf(c); if (g === 'del') return;
+    n.all++; n[g]++;
+  });
+  var defs = [['all', 'すべて'], ['working', '調整中'], ['movedin', '入居済み'], ['lost', '見送り']];
+  $('lgrp').innerHTML = defs.map(function (d) {
+    var on = (listGroup === d[0]);
+    return '<button type="button" data-g="' + d[0] + '" class="' + (on ? 'on' : '') + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+      esc(d[1]) + '<b>' + n[d[0]] + '</b></button>';
+  }).join('');
+  Array.prototype.forEach.call($('lgrp').querySelectorAll('[data-g]'), function (b) {
+    b.addEventListener('click', function () {
+      var g = b.getAttribute('data-g');
+      if (!listKnown_(LIST_GROUPS, g) || g === listGroup) return;
+      listGroup = g; saveListPref(); renderList();
+    });
+  });
 }
 function listCmp(a, b) { return listCmpBy(listSort)(a, b); }
 /* 縦に並べる表示（既定）。段階順の時だけ段階ごとの見出しを立てる */
 function listRowsHtml(cands) {
   var h = '';
+  var classic = (listLook === 'cards');
   if (listSort !== 'stage') {
-    cands.slice().sort(listCmp).forEach(function (c) { h += candCard(c); });
-    return h;
+    if (classic) { cands.slice().sort(listCmp).forEach(function (c) { h += candCard(c); }); return h; }
+    h = '<div class="cgrp">';
+    cands.slice().sort(listCmp).forEach(function (c) { h += candCard(c, true); });
+    return h + '</div>';
   }
   var groups = STAGES.map(function (s) { return { key: s[0], label: s[1], items: [] }; });
   var lost = { key: 'lost', label: '見送り・離脱', items: [] };
@@ -2575,15 +2851,16 @@ function listRowsHtml(cands) {
     if (!g || !g.items.length) return;
     h += '<div class="stage-h">' + esc(g.label) + '<span class="n">' + g.items.length + '件</span></div>';
     g.items.sort(listCmp);
-    g.items.forEach(function (c) { h += candCard(c); });
+    g.items.forEach(function (c) { h += candCard(c, !classic); });
   });
   [lost, del].forEach(function (g) {
     if (!g.items.length) return;
     h += '<div class="stage-h">' + esc(g.label) + '<span class="n">' + g.items.length + '件</span></div>';
     g.items.sort(listCmp);
-    g.items.forEach(function (c) { h += candCard(c); });
+    g.items.forEach(function (c) { h += candCard(c, !classic); });
   });
-  return h;
+  /* 段階の見出しも同じ箱の中の帯にする（段階ごとの箱にすると1件の段階でも箱の余白が重なる）。カード表示は元のまま */
+  return classic ? h : '<div class="cgrp">' + h + '</div>';
 }
 /* 段階を横に並べる表示（切替。既定の縦並びは置き換えない） */
 function listBoardHtml(cands) {
@@ -2596,6 +2873,8 @@ function listBoardHtml(cands) {
     cols[i].items.push(c);
   });
   var all = cols.concat(extra.filter(function (g) { return g.items.length; }));
+  /* 区分を選んでいる時は、中身のある列だけを出す（空の列「—」が並んで中身が画面の外に行かないように） */
+  if (listGroup !== 'all') all = all.filter(function (g) { return g.items.length; });
   return '<div class="board">' + all.map(function (g) {
     g.items.sort(listCmp);
     return '<div class="bcol"><div class="bh">' + esc(g.label) + '<span class="n">' + g.items.length + '</span></div>' +
@@ -2615,7 +2894,7 @@ function bindSumbar() {
     });
   });
 }
-function candCard(c) {
+function candCard(c, compact) {
   var st = taskStats(c);
   var tags = '';
   if (c.source) tags += '<span class="tag src">' + esc(c.source + (c.sourceDetail ? '：' + c.sourceDetail : '')) + '</span>';
@@ -2643,18 +2922,34 @@ function candCard(c) {
     }
   }
   /* 段階バー（今どこか）。見送り・削除済みには出さない */
+  /* 元のカードの見え方（一覧のカード表示・ボード表示・集計の案件一覧）。2026-12-01 までと同じ組み立て。詰めた行は一覧の詰めた表示だけ */
+  if (!compact) {
+    var csteps = '';
+    if (!c.deleted && c.stage !== 'lost') {
+      var ccur = stageIdx(c.stage);
+      csteps = '<span class="mini-steps" aria-hidden="true">' +
+        STAGES.map(function (s, i) { return '<i class="' + (i < ccur ? 'on' : (i === ccur ? 'on cur' : '')) + '"></i>'; }).join('') +
+        '</span><span class="mini-lbl">' + esc(stageLabel(c.stage)) + '（' + (ccur + 1) + '/' + STAGES.length + '）</span>';
+    }
+    return '<button class="cand' + (c.deleted ? ' del' : '') + (c.id === curId ? ' cur' : '') + '" type="button" data-open="' + esc(c.id) + '">' +
+      '<span class="nm">' + esc(c.name || '（氏名未入力）') + '</span>' +
+      (c.kana ? '<span class="kn">' + esc(c.kana) + '</span>' : '') +
+      '<span class="tags">' + tags + '</span>' + csteps + '</button>';
+  }
   var steps = '';
   if (!c.deleted && c.stage !== 'lost') {
     var cur = stageIdx(c.stage);
     steps = '<span class="mini-steps" aria-hidden="true">' +
       STAGES.map(function (s, i) { return '<i class="' + (i < cur ? 'on' : (i === cur ? 'on cur' : '')) + '"></i>'; }).join('') +
-      '</span><span class="mini-lbl">' + esc(stageLabel(c.stage)) + '（' + (cur + 1) + '/' + STAGES.length + '）</span>';
+      '</span><span class="cstg s-' + esc(c.stage) + '">' + esc(stageLabel(c.stage)) + '<span class="mini-lbl">' + (cur + 1) + '/' + STAGES.length + '</span></span>';
+  } else {
+    steps = '<span class="cstg s-' + (c.deleted ? 'del' : 'lost') + '">' + (c.deleted ? '削除済み' : '見送り') + '</span>';
   }
   /* 左右2分割の時に「いま開いている案件」が分かるようにする */
   return '<button class="cand' + (c.deleted ? ' del' : '') + (c.id === curId ? ' cur' : '') + '" type="button" data-open="' + esc(c.id) + '">' +
-    '<span class="nm">' + esc(c.name || '（氏名未入力）') + '</span>' +
-    (c.kana ? '<span class="kn">' + esc(c.kana) + '</span>' : '') +
-    '<span class="tags">' + tags + '</span>' + steps + '</button>';
+    '<span class="c-main"><span class="nm">' + esc(c.name || '（氏名未入力）') + '</span>' +
+    (c.kana ? '<span class="kn">' + esc(c.kana) + '</span>' : '') + '</span>' +
+    '<span class="tags">' + tags + '</span><span class="c-st">' + steps + '</span></button>';
 }
 
 /* ═══════════ 今日やること（2026-10-16）═══════════
@@ -2963,11 +3258,19 @@ function renderView(c) {
   if (!c.deleted && c.stage !== 'lost') {
     var td = stageTodo(c);
     if (td.missing.length || td.undone.length) {
-      h += '<p class="note warn" style="margin-top:8px"><b>' + esc(stageLabel(c.stage)) + ' までに必要で、まだ終わっていないこと</b><br>' +
-        td.undone.map(function (t) { return '・' + esc(t.title) + '（' + esc(catLabel(t.cat)) + '）'; }).join('<br>') +
-        (td.undone.length && td.missing.length ? '<br>' : '') +
-        td.missing.map(function (tp) { return '・' + esc(tp[1]) + '（' + esc(catLabel(tp[0])) + '・未起票）'; }).join('<br>') +
-        (td.missing.length ? '<br><span style="color:var(--g7)">未起票のものは「標準タスクを追加」で一括起票できます。</span>' : '') + '</p>';
+      /* 1件ずつ押せる行にし、記入する所（欄・添付書類・連携タスク）を右に出す（2026-12-02 本人指示） */
+      var todoRow = function (title, sub, taskId) {
+        var tg = todoTarget(title);
+        var go = todoFilled_(c, tg) ? '☑ 記入済み・連携タスクで完了に' : (tg.to === 'edit' ? '✎ ' : tg.to === 'files' ? '📎 ' : '☑ ') + tg.label;
+        return '<button class="todo-go" type="button" data-todo="' + esc(title) + '"' + (taskId ? ' data-todotask="' + esc(taskId) + '"' : '') + '>' +
+          '<span class="tt">' + esc(title) + '<span class="ts">' + esc(sub) + '</span></span>' +
+          '<span class="tgo">' + esc(go) + ' へ ›</span></button>';
+      };
+      h += '<div class="note warn todo-box" style="margin-top:8px"><b>' + esc(stageLabel(c.stage)) + ' までに必要で、まだ終わっていないこと（' + (td.undone.length + td.missing.length) + '件）</b>' +
+        '<span class="todo-hint">押すと、記入する所へ移ります</span>' +
+        td.undone.map(function (t) { return todoRow(t.title, catLabel(t.cat), t.id); }).join('') +
+        td.missing.map(function (tp) { return todoRow(tp[1], catLabel(tp[0]) + '・未起票', ''); }).join('') +
+        (td.missing.length ? '<span style="display:block;color:var(--g7);margin-top:4px">未起票のものは「標準タスクを追加」で一括起票できます。</span>' : '') + '</div>';
     } else {
       h += '<p class="note ok" style="margin-top:8px">この段階で必要な連携は、すべて起票済み・完了しています。</p>';
     }
@@ -3129,6 +3432,9 @@ function renderView(c) {
 
 /* 詳細画面のイベント配線（renderView が innerHTML を差し替えるたびに張り直す） */
 function bindViewEvents(c) {
+  Array.prototype.forEach.call($('viewBox').querySelectorAll('[data-todo]'), function (b) {
+    b.addEventListener('click', function () { todoGo(c, b.getAttribute('data-todo'), b.getAttribute('data-todotask') || ''); });
+  });
   Array.prototype.forEach.call($('viewBox').querySelectorAll('details.dcd[data-ds]'), function (d) {
     d.addEventListener('toggle', function () { setDsec(d.getAttribute('data-ds'), d.open); });
   });
@@ -4243,6 +4549,21 @@ function renderEdit() {
   h += '</div></div>';
 
   $('editBox').innerHTML = h;
+  /* この段階までに要る件の欄で、まだ空のものを目立たせる（2026-12-02 本人指示）。値は変えない・画面だけ */
+  var need = todoNeedIds(r);
+  Object.keys(need).forEach(function (id) {
+    var el = todoElOf_(id);
+    var box = el ? (id.charAt(0) === '#' ? el.closest('.cd') : el.closest('.fld')) : null;
+    if (box) box.classList.add('todo-need');
+  });
+  var nNeed = Object.keys(need).length;
+  if (nNeed) {
+    var bar = document.createElement('p');
+    bar.className = 'note warn todo-needbar';
+    bar.textContent = stageLabel(r.stage) + ' までに記入が要る欄が ' + nNeed + ' か所あります（黄色の枠・「要記入」）。';
+    var vb = $('editBox').querySelector('.viewbar');
+    if (vb && vb.parentNode) vb.parentNode.insertBefore(bar, vb.nextSibling);
+  }
   bindEditEvents();
 }
 function bindEditEvents() {
@@ -5675,6 +5996,9 @@ $('listQ').addEventListener('input', function () { listQ = this.value; renderLis
 $('listSort').addEventListener('change', function () {
   listSort = LIST_SORTS[this.value] ? this.value : 'stage'; saveListPref(); renderList();
 });
+$('listLook').addEventListener('click', function () {
+  listLook = (listLook === 'cards') ? 'compact' : 'cards'; saveListPref(); syncListTool(); renderList();
+});
 $('listMode').addEventListener('click', function () {
   listMode = (listMode === 'board') ? 'rows' : 'board'; saveListPref(); syncListTool(); renderList();
 });
@@ -5684,6 +6008,12 @@ function syncListTool() {
   b.setAttribute('aria-pressed', listMode === 'board' ? 'true' : 'false');
   b.textContent = (listMode === 'board') ? '▤ 一覧表示' : '▦ ボード表示';
   $('listSort').value = listSort;
+  /* 見え方の切替（詰めた表⇔元のカード）。ボード表示の間は使わない（ボードはいつも元のカード） */
+  var lk = $('listLook');
+  lk.classList.toggle('on', listLook === 'cards');
+  lk.setAttribute('aria-pressed', listLook === 'cards' ? 'true' : 'false');
+  lk.textContent = (listLook === 'cards') ? '☰ 詰めた表示' : '▢ カード表示';
+  lk.hidden = (listMode === 'board');
 }
 bindDateInputs();
 bindSheetCells();
@@ -5693,6 +6023,8 @@ $('flPick').addEventListener('change', function () {
 });
 bindFileDrop();
 $('syncChip').addEventListener('click', renderSyncModal);
+/* 一覧の道具の行からも同じ窓を開く（右上の丸い札だけでは「控えのファイルから取り込む」が見つからない・2026-12-02 本人指摘） */
+$('listSync').addEventListener('click', renderSyncModal);
 $('reloadBtn').addEventListener('click', function () {
   if (busyEditing()) { toast('編集中は取り込みません。保存してから押してください'); return; }
   afWipeHold_ = false;   // ⟳ を押した＝取り直した後の送信で断られたらもう一度聞く
