@@ -4,7 +4,7 @@
      1. 番号は ^[A-Za-z0-9_.:-]{1,80}$ だけ（idOk・cleanIds）
      2. 写真は JPEG の data URL で 400,000 字以内だけ（photoOk）
      3. 縮める寸法は長い辺 600px 以内・比は保つ・拡大しない（fitSize）
-     4. 一度に読むのは 300 人まで（chunk）
+     4. 一度に読むのは 20 人まで（chunk）
      5. 答えは頼んだ番号で形の正しい行だけ（getRows）・失敗の種類の分け方（rpcKind）
      6. 年齢は今日を引数で受けて満年齢（ageOn）・選び（pickIds・normMode）
      7. 写真の部品・画面は写真を端末に書かない（localStorage・sessionStorage・IndexedDB に写真を書く行が無い）・console に出さない
@@ -38,7 +38,7 @@ t('3c. 読めない寸法は null', C.fitSize(0, 10) === null && C.fitSize(NaN, 
 /* 4 */
 const ids = Array.from({ length: 650 }, (_, i) => 'R' + i);
 const ch = C.chunk(ids, C.BATCH);
-t('4. 300人ずつに分ける', C.BATCH === 300 && ch.length === 3 && ch[0].length === 300 && ch[2].length === 50);
+t('4. 20人ずつに分ける（1回の応答の大きさを抑える）', C.BATCH === 20 && ch.length === 33 && ch[0].length === 20 && ch[32].length === 10);
 /* 5 */
 const rows = C.getRows({ ok: true, rows: [
   { id: 'R01', photo: J + 'AAAA', rev: 3, at: '2026-01-01T00:00:00Z' },
@@ -91,10 +91,10 @@ function runPart(ls, rpcLog) {
   const L3 = []; const P3 = runPart({ su_device_role: 'office', 'sb-abc-auth-token': '{}' }, L3);
   const c = await P3.get(['R01', 'bad id']); const u3 = await P3.usable(); const bad = await P3.put('R01', 'data:image/png;base64,AAAA', null);
   t('8c. 事務所のログインでは読む（形の違う番号は送らない）・形の違う写真は送らない', L3.length === 1 && L3[0] === 'res_photo_get' && c.kind === 'ok' && u3.ok === true && bad.kind === 'bad', { L3, c, u3 });
-  const big = Array.from({ length: 301 }, (_, i) => 'R' + i);
+  const big = Array.from({ length: 21 }, (_, i) => 'R' + i);
   const L4 = []; const P4 = runPart({ su_device_role: 'office', 'sb-abc-auth-token': '{}' }, L4);
   await P4.get(big);
-  t('8d. 301人は300人と1人の2回に分けて読む', L4.length === 2);
+  t('8d. 21人は20人と1人の2回に分けて読む', L4.length === 2);
   console.log(`\n合格 ${pass} ／ 不合格 ${fail}`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.log('  ✗ 例外: ' + (e && e.stack || e)); process.exit(1); });
