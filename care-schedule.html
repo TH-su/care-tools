@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-2P2NNDQaEt/FelBV9PdHoIB5BcNNybK5F6sHaeYHlUs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-RhoJwhs2jiIikcjFPWqP6IySY2YM0BYu2C4kUb5OSyk='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- 検索エンジンに載せない（公開URLだが業務用ツールのため） -->
 <meta name="robots" content="noindex,nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=0.2,user-scalable=yes,viewport-fit=cover">
@@ -6135,7 +6135,8 @@ function csStateRevTick_(){
     /* 2026-11-08（写し返しを止める計画・代表者の決定 2026-11-07 問い6=A）: 入居者マスタを新しい保存先へ切り替えた後は、事務所PCで
        事務所・管理者としてログインしている時だけ、新しい保存先の版数を読む（su-res-read.js の stateRev・応答の形は同じ）。
        それ以外・部品が無い時は下の Google への照会をそのまま送る（送り方は変えない） */
-    var csRevGas_ = cfg.liveOnly ? csNoCfgGas_ : function(){ return csFetchTimeout_(cfg.url + sep + 'action=stateRev', { method: 'GET', redirect: 'follow' }, CS_STATEREV_PROBE_TIMEOUT_MS); };
+    var csRevGas_ = function(){ return csFetchTimeout_(cfg.url + sep + 'action=stateRev', { method: 'GET', redirect: 'follow' }, CS_STATEREV_PROBE_TIMEOUT_MS); };
+    if (cfg.liveOnly) csRevGas_ = csNoCfgGas_;   /* 接続先の無い端末の道では Google へ送らない（2026-12-02） */
     var csRevP_;
     try{ csRevP_ = (window.SUResRead && window.SUResRead.stateRev) ? window.SUResRead.stateRev(csRevGas_, { key: 'care' }) : csRevGas_(); }
     catch(eV){ csRevP_ = csRevGas_(); }
@@ -6186,7 +6187,7 @@ function csStateRevRefresh_(cfg, rev, srev){
      スイッチ master_roster_read が入・事務所/管理者のログイン・写しが Google と同じ版数の時だけ写しから読み、
      それ以外は raw（今までどおりの Google への要求・形は変えていない）。 */
   /* ログインしている時だけ証明を添える（su-gas-auth.js・GAS が READ_ROLE_CHECK の時に役割を確かめる・代表者の決定 2026-10-29） */
-  var csRosterRaw_ = cfg.liveOnly ? csNoCfgGas_ : function(){
+  var csRosterRaw_ = function(){
     var rb = { action: 'getRoster', token: cfg.token };
     return (window.SUGasAuth ? window.SUGasAuth.addTo(rb) : Promise.resolve(rb)).then(function(b){
       return csFetchTimeout_(cfg.url,
@@ -6196,6 +6197,7 @@ function csStateRevRefresh_(cfg, rev, srev){
     })
       .then(function(r){ return r.json(); });
   };
+  if (cfg.liveOnly) csRosterRaw_ = csNoCfgGas_;   /* 接続先の無い端末の道では Google へ送らない（2026-12-02） */
   var csRosterOld_ = function(){
     try{ return window.SURoster ? window.SURoster.getRoster(csRosterRaw_, { where: 'care', masterUrl: cfg.url, withRev: true }) : csRosterRaw_(); }
     catch(eR){ return csRosterRaw_(); }
