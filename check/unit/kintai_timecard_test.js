@@ -61,6 +61,13 @@ t('生の打刻を出す（08:55・18:02）・控えと事務所の印', /08:55/
 t('数えた時刻は別の欄', /09:00〜18:00<\/td>/.test(out) && /<th>数えた時刻<\/th>/.test(out));
 t('期間の全部の日（10日）を出す', (out.match(/class="ktc-pen"/g) || []).length === 10);
 t('週の小計は2つ（見出しは期間の中の最初の日 12/01 と 12/07）・小計は日の行の和（16:00 と 8:00）', (out.match(/class="ktc-wk"/g) || []).length === 2 && /12\/01 からの週[\s\S]*?ktc-tot">16:00/.test(out) && /12\/07 からの週[\s\S]*?ktc-tot">8:00/.test(out));
+const pw = JSON.parse(JSON.stringify(p)); pw.sum.weeks = { '2025-11-30': { inMin: 2700, overMin: 300 }, '2025-12-07': { inMin: 480, overMin: 0 } }; pw.sum.legalFrameMin = 10285;
+const outw = TC.html(ctx({ p: pw, variableMonth: true }));
+t('週の適用前・適用後: 超えた週は「法定内 45:00 → 法定内 40:00・法定外 5:00」', /適用前: 法定内 45:00　→　適用後: 法定内 40:00・法定外 5:00/.test(outw));
+t('週の適用前・適用後: 超えない週は「同じ」', /適用前: 法定内 8:00　→　適用後: 同じ/.test(outw));
+t('週の値が無い月分（取り込みの月など）は行を出さない', !/ktc-wk2/.test(out));
+t('労働基準時間（171:25）を時間集計の先頭に出す・変形の時の説明', /労働基準時間<\/th>/.test(outw) && /rowspan="2">171:25</.test(outw) && /1か月単位の変形労働時間制/.test(outw));
+t('総枠が無い時は「—」', /労働基準時間[^]*?rowspan="2"><span class="ktc-na">—/.test(out));
 t('表の合計は日の行の和（24:00）', /表の合計[\s\S]*?ktc-tot">24:00/.test(out));
 const pq = JSON.parse(JSON.stringify(p)); pq.days[1].blocks[0].punches = [{ kind: 'out', at: '2025-12-02T12:00:00+09:00', source: 'tablet' }, { kind: 'in', at: '2025-12-02T13:00:00+09:00', source: 'tablet' }, { kind: 'out', at: '2025-12-02T18:00:00+09:00', source: 'tablet' }];
 const outq = TC.html(ctx({ p: pq }));
@@ -88,6 +95,27 @@ t('kintai.js: 部品が無い時は今までの画面（行のボタン＋person
 t('kintai.js: 描けない時は記録して今までの画面', /catch \(e\) \{ note\('timecard', e\); return ''; \}/.test(K));
 t('kintai.html: kintai.js の前に読む・見た目のファイルは su-office-look.css の後', H.indexOf('kintai-timecard.js?v=') > 0 && H.indexOf('kintai-timecard.js?v=') < H.indexOf('kintai.js?v=') && H.indexOf('office-dense.css?v=') > H.indexOf('su-office-look.css?v='));
 t('.gitignore で公開に入れる', /^!\/kintai-timecard\.js$/m.test(G) && /^!\/office-dense\.css$/m.test(G));
+
+console.log('\n— 7. 計算の部品の見せるだけの値（sum.weeks・sum.legalFrameMin）—');
+{
+  const C = require(path.join(ROOT, 'kintai-calc.js'));
+  const iso = (d, hm) => d + 'T' + hm + ':00+09:00';
+  const dates = ['2025-12-08', '2025-12-09', '2025-12-10', '2025-12-11', '2025-12-12', '2025-12-13'];
+  const schedule = dates.map((d) => ({ staff_id: 'sX1', work_date: d, seq: 1, office: 'facility', start_at: iso(d, '09:00'), end_at: iso(d, '18:00'), break_min: 60, kind: 'work', symbol: '日', paid_min: 0 }));
+  let n = 0; const punches = [];
+  dates.forEach((d) => { punches.push({ id: 'q' + (++n), staff_id: 'sX1', kind: 'in', at: iso(d, '09:00'), source: 'tablet', created_at: iso(d, '09:00') }); punches.push({ id: 'q' + (++n), staff_id: 'sX1', kind: 'out', at: iso(d, '18:00'), source: 'tablet', created_at: iso(d, '18:00') }); });
+  const run = (cfg) => C.computeMonth({ ym: '2025-12', staff: [{ staff_id: 'sX1', name: '試験 甲', office: 'facility', emp_code: '9001' }], schedule, punches, days: [], config: cfg, now: Date.parse('2026-01-10T12:00:00+09:00') });
+  const m1 = run({ variableMonth: false, weekStartDow: 0 }), s1 = m1.people[0].sum;
+  const w1 = s1.weeks['2025-12-07'];
+  t('変形なし: 6日×8時間の週は 適用前 48:00・週40時間で法定外 8:00', w1 && w1.inMin === 2880 && w1.overMin === 480, w1);
+  t('変形なし: 週の法定外の合計は月の週40時間の法定外（weekOverMin）と同じ', Object.values(s1.weeks).reduce((a, w) => a + w.overMin, 0) === s1.weekOverMin, [s1.weekOverMin, s1.weeks]);
+  t('労働基準時間: 31日の期間は 40時間×31÷7 の切り捨て（177:08）', s1.legalFrameMin === Math.floor(2400 * 31 / 7) && s1.legalFrameMin === 10628, s1.legalFrameMin);
+  const m2 = run({ variableMonth: true, weekStartDow: 0 }), s2 = m2.people[0].sum;
+  t('変形あり: 週の予定が48時間の週は、予定までは法定外にしない（0:00）', s2.weeks['2025-12-07'] && s2.weeks['2025-12-07'].overMin === 0, s2.weeks);
+  const snap = C.snapshotOf(m1);
+  const row = (snap.rows || snap.people || snap)[0] || {};
+  t('締めの控えには新しい2項目を入れない（給与と比べる値は変わらない）', JSON.stringify(snap).indexOf('legalFrameMin') < 0 && JSON.stringify(snap).indexOf('"weeks"') < 0, Object.keys(row));
+}
 
 console.log('\n結果: ' + pass + ' 合格 / ' + fail + ' 不合格');
 if (fail) process.exit(1);

@@ -62,6 +62,7 @@
   .ktc tr.ktc-cont > td { border-top-style: dashed !important; }
   html:root .ktc tr.ktc-wk > td { background: var(--sul-guide, var(--th)); color: var(--sub); }
   html:root .ktc tr.ktc-wk > td.num { color: var(--ink); }
+  html:root .ktc tr.ktc-wk2 > td { background: var(--sul-guide, var(--th)); color: var(--sub); border-top-style: dotted !important; }
   html:root .ktc tr.ktc-all > td { background: var(--sul-th, var(--th)); font-weight: 700; }
   /* 鉛筆の印（押すと「直す」の窓） */
   .ktc-pen { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 6px; background: transparent; cursor: pointer; vertical-align: middle; }

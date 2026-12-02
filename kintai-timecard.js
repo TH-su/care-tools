@@ -56,9 +56,18 @@
     var byDate = {}; p.days.forEach(function (d) { byDate[d.date] = d; });
     var dates = c.dates().slice(); p.days.forEach(function (d) { if (dates.indexOf(d.date) < 0) dates.push(d.date); }); dates.sort();
     var rows = [], wk = null, wk0 = null, wsum = zero(), wn = 0, all = zero();
+    /* 週40時間を当てる前（適用前）と後（適用後）の法定内・法定外（計算の部品の sum.weeks をそのまま出す・無い月分は出さない） */
+    var weekRule = function (key) {
+      var w = s.weeks && s.weeks[key];
+      if (!w || typeof w.inMin !== 'number' || typeof w.overMin !== 'number') return '';
+      var txt = w.overMin > 0
+        ? '適用前: 法定内 ' + fm(w.inMin) + '　→　適用後: 法定内 ' + fm(Math.max(0, w.inMin - w.overMin)) + '・法定外 ' + fm(w.overMin) + '（週40時間を超えた分）'
+        : '適用前: 法定内 ' + fm(w.inMin) + '　→　適用後: 同じ（週40時間を超えていない）';
+      return '<tr class="ktc-wk2"><td></td><td colspan="17">' + esc(txt) + '</td></tr>';
+    };
     var flushWeek = function () {
       if (opt.week && wk && wn) rows.push('<tr class="ktc-wk"><td></td><td colspan="9">週の小計（' + esc(sl(wk0)) + ' からの週）</td>' +
-        COLK.map(function (k) { return '<td class="num' + (k === 'workMin' ? ' ktc-tot' : '') + '">' + f(wsum[k]) + '</td>'; }).join('') + '<td></td></tr>');
+        COLK.map(function (k) { return '<td class="num' + (k === 'workMin' ? ' ktc-tot' : '') + '">' + f(wsum[k]) + '</td>'; }).join('') + '<td></td></tr>' + weekRule(wk));
       wsum = zero(); wn = 0; wk0 = null;
     };
     dates.forEach(function (date) {
@@ -101,8 +110,8 @@
     var noLh = lh == null;
     var td = function (v, x) { return '<td class="num' + (x ? ' ' + x : '') + '">' + v + '</td>'; };
     var na = '<td class="num ktc-na" aria-label="なし">—</td>';
-    var timeT = '<table class="ktc-sum"><thead><tr><th></th><th class="num">所定内（法定内）</th><th class="num">法定内残業</th><th class="num">法定外</th><th class="num">休日労働</th><th class="num">予定を超えた時間</th><th class="num">深夜</th><th class="num">遅刻</th><th class="num">早退</th><th class="num">休憩</th><th class="num">労働合計</th></tr></thead><tbody>' +
-      '<tr><th scope="row">平日</th>' + td(f(s.schedInMin)) + td(f(s.legalInOverMin)) + td(f(s.legalOverMin)) + na +
+    var timeT = '<table class="ktc-sum"><thead><tr><th></th><th class="num" title="期間の法定の総枠（40時間×日数÷7）">労働基準時間</th><th class="num">所定内（法定内）</th><th class="num">法定内残業</th><th class="num">法定外</th><th class="num">休日労働</th><th class="num">予定を超えた時間</th><th class="num">深夜</th><th class="num">遅刻</th><th class="num">早退</th><th class="num">休憩</th><th class="num">労働合計</th></tr></thead><tbody>' +
+      '<tr><th scope="row">平日</th><td class="num" rowspan="2">' + (s.legalFrameMin > 0 ? fm(s.legalFrameMin) : '<span class="ktc-na">—</span>') + '</td>' + td(f(s.schedInMin)) + td(f(s.legalInOverMin)) + td(f(s.legalOverMin)) + na +
       '<td class="num" rowspan="2">' + f(s.overtimeMin) + '</td><td class="num" rowspan="2">' + f(s.nightMin) + '</td><td class="num" rowspan="2">' + f(s.lateMin) + '</td><td class="num" rowspan="2">' + f(s.earlyLeaveMin) + '</td><td class="num" rowspan="2">' + f(all.breakMin) + '</td><td class="num ktc-tot" rowspan="2">' + fm(s.workMin) + '</td></tr>' +
       '<tr><th scope="row">法定休日</th>' + na + na + na + td(noLh ? '<span class="ktc-na">決めていない</span>' : f(s.holidayMin)) + '</tr></tbody></table>';
     var dayCols = [['出勤', s.workDays + ' 日'], ['休日出勤', (s.holidayWorkDays || 0) + ' 日'], ['遅刻', s.lateCount + ' 回'], ['早退', s.earlyLeaveCount + ' 回'], ['有休', s.paidDays + ' 日・' + fm(s.paidMin)]];
@@ -127,14 +136,14 @@
       (c.warns.length ? '<div class="band warn">' + c.warns.map(esc).join('<br>') + '</div>' : '') +
       '<h3 class="ktc-h">月別データ</h3>' +
       '<h4 class="ktc-h4">時間集計</h4><div class="tw">' + timeT + '</div>' +
-      '<p class="help">所定内（法定内）・法定内残業・法定外・休日労働の4つを足すと労働合計です（法定外は1日8時間・週40時間・変形の総枠を超えた分）。予定を超えた時間は実働から予定の実働を引いた分で（早出・予定の無い勤務も入る）、4つとは別の数え方です。' + (noLh ? '法定休日を決めていないため、休日労働は数えていません（設定のタブで決めます）。' : '') + '打刻のうち丸めで数えなかった時間は ' + esc(fm(s.uncountedMin)) + '。</p>' +
+      '<p class="help">労働基準時間は、この期間の法定の総枠（40時間×日数÷7・分の端数は切り捨て）です' + (c.variableMonth ? '（1か月単位の変形労働時間制で、これを超えた分が法定外）。' : '（変形を使わない設定なので参考の値。法定外は1日8時間と週40時間で決まる）。') + '所定内（法定内）・法定内残業・法定外・休日労働の4つを足すと労働合計です（法定外は1日8時間・週40時間・変形の総枠を超えた分）。予定を超えた時間は実働から予定の実働を引いた分で（早出・予定の無い勤務も入る）、4つとは別の数え方です。' + (noLh ? '法定休日を決めていないため、休日労働は数えていません（設定のタブで決めます）。' : '') + '打刻のうち丸めで数えなかった時間は ' + esc(fm(s.uncountedMin)) + '。</p>' +
       '<h4 class="ktc-h4">日数集計</h4><div class="tw">' + daysT + '</div>' +
       '<p class="help">事業所別の実働: ' + esc(c.offices) + '</p>' +
       '<h3 class="ktc-h">日別データ</h3>' +
       '<div class="tw ktc-tw"><table class="ktc-day"><thead><tr><th class="ktc-ed">直す</th><th>日付</th><th class="ktc-c" title="締め">締</th><th class="ktc-c" title="確認済み・承認">認</th><th>予定</th><th>勤務日種別</th><th>出勤</th><th>退勤</th><th>数えた時刻</th><th class="num">休憩</th><th class="num">予定内</th><th class="num">予定超え</th><th class="num">深夜</th><th class="num">休日</th><th class="num">遅刻</th><th class="num">早退</th><th class="num">労働合計</th><th>印・直し</th></tr></thead><tbody>' +
       (rows.join('') || '<tr><td colspan="18" class="empty">この月の予定・打刻はありません</td></tr>') +
       '</tbody><tfoot><tr class="ktc-all"><td></td><td colspan="9">表の合計</td>' + COLK.map(function (k) { return '<td class="num' + (k === 'workMin' ? ' ktc-tot' : '') + '">' + f(all[k]) + '</td>'; }).join('') + '<td></td></tr></tfoot></table></div>' +
-      '<p class="help">出勤・退勤はそのままの打刻（打＝打刻の端末・控＝控えから送った打刻・事＝事務所が足した打刻。出・退の順がそろわない日は時刻の順に並べる）。「予定内」は CSV の「所定内」と同じ（実働−予定超え）で、上の所定内（法定内）とは違います。日の行は塊の値を足したもので、上の時間集計は週40時間・変形の総枠・月の丸めまで数えた値です（食い違うことがあります）。</p>' +
+      '<p class="help">週の小計の下の行は、週40時間の決まりを当てる前（適用前）と後（適用後）の法定内と法定外です（1日8時間を超えた分と法定休日は除いた値）。出勤・退勤はそのままの打刻（打＝打刻の端末・控＝控えから送った打刻・事＝事務所が足した打刻。出・退の順がそろわない日は時刻の順に並べる）。「予定内」は CSV の「所定内」と同じ（実働−予定超え）で、上の所定内（法定内）とは違います。日の行は塊の値を足したもので、上の時間集計は週40時間・変形の総枠・月の丸めまで数えた値です（食い違うことがあります）。</p>' +
       '</div>';
   }
 
