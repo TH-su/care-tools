@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-G4w9prBoyvHzjGAIFiNQVONRVlLapElpO2q6os5Arfk='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-dFyiMOatYrBx+BHgx9YlXDVTfE6j+GuocCS6dxHJiW0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, user-scalable=yes">
 <meta http-equiv="Cache-Control" content="no-store">
 <meta name="robots" content="noindex,nofollow">
@@ -525,6 +525,10 @@ html.su-field #frdCSV { display: none !important; }
 #dlgHiddenStaff label.hstog { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; white-space: nowrap; }
 #dlgHiddenStaff label.hstog input { width: 20px; height: 20px; }
 @media print { #btnHiddenStaff, #dlgHiddenStaff { display: none !important; } }
+/* コピー・貼り付け（2026-12-02 本人指示）: 記号の一覧の先頭の段。控えが無い時の貼り付けは押せない見た目 */
+#palette .pal-clip { margin-top: 0; margin-bottom: 6px; }
+#palette .pal-clip button { min-height: 32px; font-size: 0.8125rem; }
+#palette .pal-clip button:disabled { opacity: .45; cursor: default; }
 </style>
 <script src="su-errors.js?v=2026-11-21"></script>
 <script src="su-dialog.js?v=2026-11-14.2"></script>
@@ -6796,6 +6800,11 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       var pal = document.getElementById('palette');
       var h = '';
       if (this.sel.length > 1) h += '<div class="pal-section">' + this.sel.length + 'セルに一括入力</div>';
+      /* コピー・貼り付け（2026-12-02 本人指示）: 選んだマスを写し、別のマスを選んで貼る。キーボードの Cmd/Ctrl＋C・V と同じ控えを使う */
+      var cl = this.clip;
+      h += '<div class="pal-actions pal-clip"><button data-act="copy">📋 コピー</button>' +
+        '<button data-act="paste"' + (cl ? '' : ' disabled') + ' title="' + (cl ? esc('控え: ' + cl.rows + '行×' + cl.cols + '日') : '先にコピーしてください') + '">📥 貼り付け' +
+        (cl ? '（' + (cl.rows * cl.cols === 1 ? '1マス' : cl.rows + '行×' + cl.cols + '日') + '）' : '') + '</button></div>';
       var recentForStaff = this.recentSyms[last.sid] || [];   /* 職員別の最近使用（他職員には出さない） */
       if (recentForStaff.length) {
         h += '<div class="pal-section">最近使用</div>';
@@ -6843,6 +6852,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         if (act) {
           var a = act.getAttribute('data-act');
           if (a === 'clear') { self.applyValue(''); return; }
+          if (a === 'copy') { hidePalette(); self.copySel_(); return; }
+          if (a === 'paste') { hidePalette(); self.pasteClip_(); return; }
           if (a === 'paint') { self.applyColor(pal.querySelector('#palColor').value); return; }
           if (a === 'uncolor') { self.applyColor(null); return; }
           if (a === 'bold') { hidePalette(); self.ctx.onCellsBold(self.sel.slice()); return; }
@@ -6929,7 +6940,9 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       document.addEventListener('copy', function (e) {
         if (!gridActive() || self.sel.length === 0) return;
         e.preventDefault();
-        e.clipboardData.setData('text/plain', self.selectionTSV());
+        var tsv = self.selectionTSV();
+        e.clipboardData.setData('text/plain', tsv);
+        self.setClip_(tsv);   /* 記号の一覧の「貼り付け」でも使えるように同じ控えを持つ */
       });
       document.addEventListener('paste', function (e) {
         if (!gridActive() || !self.anchor) return;
@@ -6979,18 +6992,64 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       return sv;
     },
 
-    pasteTSV: function (text) {
+    /* アプリの中のコピーの控え（2026-12-02 本人指示）。画面を開いている間だけメモリに持つ（端末に残さない） */
+    clip: null,
+    setClip_: function (tsv) {
+      var lines = String(tsv).split('\n');
+      this.clip = { text: String(tsv), rows: lines.length, cols: lines[0].split('\t').length };
+    },
+    copySel_: function () {
+      if (!this.sel.length) return false;
+      var tsv = this.selectionTSV();
+      this.setClip_(tsv);
+      /* 端末のクリップボードにも写す（Excel などへ貼れる）。使えない時は控えだけ */
+      try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(tsv).catch(function () {}); } catch (e) {}
+      var c = this.clip;
+      if (this.ctx.onNotice) this.ctx.onNotice((c.rows * c.cols === 1 ? '1マス' : c.rows + '行×' + c.cols + '日') + 'をコピーしました。貼り付け先のマスを選んで「📥 貼り付け」（または Cmd/Ctrl＋V）');
+      return true;
+    },
+    /* 控えを貼る。1マスの控えを複数のマスへ貼る時は、選んだマス全部に同じ値を入れる。
+     * それ以外は選んだ範囲の左上から、写した形のまま貼る（キーボードの貼り付けと同じ書き込みの道） */
+    pasteClip_: function () {
+      var c = this.clip;
+      if (!c) { if (this.ctx.onNotice) this.ctx.onNotice('先にマスを選んで「📋 コピー」を押してください'); return false; }
+      if (!this.sel.length) return false;
+      if (c.rows === 1 && c.cols === 1 && this.sel.length > 1) {
+        this.ctx.onCellsChange(this.sel.slice(), c.text);
+        return true;
+      }
+      var rows = this.visibleRows, best = null, bri = 1e9, k;
+      for (k = 0; k < this.sel.length; k++) {
+        var ri = rowIndexOf(rows, this.sel[k]);
+        if (ri < 0) continue;
+        if (ri < bri || (ri === bri && this.sel[k].day < best.day)) { bri = ri; best = this.sel[k]; }
+      }
+      var minDay = best ? best.day : 0;
+      for (k = 0; k < this.sel.length; k++) { if (rowIndexOf(rows, this.sel[k]) >= 0 && this.sel[k].day < minDay) minDay = this.sel[k].day; }
+      if (!best) return false;
+      this.pasteTSV(c.text, { sid: best.sid, div: best.div, day: minDay }, true);
+      return true;
+    },
+
+    pasteTSV: function (text, at, exact) {
       var rows = this.visibleRows;
-      var ri = rowIndexOf(rows, this.anchor);
+      var start = at || this.anchor;
+      var ri = rowIndexOf(rows, start);
       if (ri < 0) return;
       var lines = String(text).replace(/\r\n?/g, '\n').split('\n');
+      /* デイ固定の裏に隠れて見えない行をまたいで貼らない（見えない行まで書いてしまう・反証レビュー 2026-12-02） */
+      var lastRi = Math.min(rows.length - 1, ri + lines.length - 1 - (!exact && lines[lines.length - 1] === '' ? 1 : 0));
+      if (lastRi > ri && pinHidesBetween(rowElOfCell(rows[ri]), rowElOfCell(rows[lastRi]))) {
+        if (this.ctx.onNotice) this.ctx.onNotice('デイ固定の裏に隠れた行にかかるため貼りませんでした。表をいちばん下まで送るか、デイ固定を外してから貼ってください');
+        return;
+      }
       var changes = [];
       for (var l = 0; l < lines.length; l++) {
         if (ri + l >= rows.length) break;
-        if (lines[l] === '' && l === lines.length - 1) break;
+        if (!exact && lines[l] === '' && l === lines.length - 1) break;   /* 外から貼った文の末尾の改行（アプリの控えは最後の空の行も貼る） */
         var vals = lines[l].split('\t');
         for (var c = 0; c < vals.length; c++) {
-          var day = this.anchor.day + c;
+          var day = start.day + c;
           if (day > this.ctx.days) break;
           changes.push({ cell: { sid: rows[ri + l].sid, div: rows[ri + l].div, day: day, isMain: rows[ri + l].isMain }, value: vals[c] });
         }
@@ -11708,6 +11767,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           self.changeCells(cells, value);
         },
         onDirectPattern: function (sids, value) { if (self.leaseGuard()) return; self.applyDirectPattern(sids, value); },
+        onNotice: function (msg) { self.toast(msg); },
         onPaste: function (changes) {
           if (self.leaseGuard()) return;
           /* 貼り付けで空のマスを2つ以上作る＝まとめて消す。現場端末では止める（2026-10-14） */
@@ -12000,9 +12060,19 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     /* まとめて書く時（範囲・貼り付け）: 夜勤者の訪問の行と施設の行の同じ日に同じ休み・有給を入れる時は、施設の行（主セル）に1つだけ入れ、
      * 訪問の行は空にする（両方に入ると有給・実働を2回数える・反証レビュー 2026-12-02） */
     writeBatch_: function (list) {
-      var G = window.ShiftGrid, pure = G && G.isPureOffValue, mainVal = {}, pre = {}, i, c, v;
+      var G = window.ShiftGrid, pure = G && G.isPureOffValue, mainVal = {}, pre = {}, visitOff = {}, i, c, v;
       for (i = 0; i < list.length; i++) {
         c = list[i].cell; v = list[i].value;
+        /* 訪問の行へ「寄せる休み」を入れる日（主セルに入る）。同じ日の施設の行の「空」で消さない（写した形のまま貼る・2026-12-02） */
+        if (c && c.div === '訪問' && v !== '' && G && G.isNightShiftedOff && G.isNightShiftedOff(v, this.symbols)) {
+          /* 主セルに入る時だけ（putCell_ と同じ判定: 寄せている日、または訪問の行が空で主セルが空か休み・有給）。
+           * 主セルに勤務がある日は休みは訪問の行に入るので、施設の行の空は今までどおり書く（反証レビュー 2026-12-02） */
+          var dk = String(c.day), svv = ((this.sched.subCells[c.sid] || {})['訪問'] || {})[dk] || '', mvv = (this.sched.cells[c.sid] || {})[dk] || '';
+          var stx = this.findMonthStaff_(c.sid);
+          var lands = G.nightShifts && G.nightShifts(stx, this.sched, c.day, this.symbols, this.revealHidden);
+          if (!lands && svv === '' && (mvv === '' || (pure && pure(mvv, this.symbols)))) lands = true;
+          if (lands) visitOff[c.sid + '|' + c.day] = true;
+        }
         if (c && c.isMain && c.div !== '訪問') {
           mainVal[c.sid + '|' + c.day] = v;
           if (G && G.nightShifts) pre[c.sid + '|' + c.day] = !!G.nightShifts(this.findMonthStaff_(c.sid), this.sched, c.day, this.symbols, this.revealHidden);
@@ -12017,6 +12087,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
             if (row) delete row[String(c.day)];
             continue;
           }
+        }
+        if (c && c.isMain && c.div !== '訪問' && v === '' && visitOff[c.sid + '|' + c.day]) {
+          var stv = this.findMonthStaff_(c.sid);
+          if (stv && stv.group === 'night' && (stv.mainDivision || '施設') === '施設') continue;
         }
         this.putCell_(c, v, (c && c.isMain && c.div !== '訪問') ? pre[c.sid + '|' + c.day] : undefined);
       }
