@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-kV0TXKbI+TmjeltEjfiy6QDZX10s2IA1C/kK2rS1Oq0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tPUs1s1vax1pYd0Ru542GWIgoZyBgUHWGZf8Jk5wHhE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, user-scalable=yes">
 <meta http-equiv="Cache-Control" content="no-store">
 <meta name="robots" content="noindex,nofollow">
@@ -214,6 +214,16 @@ body.fitscreen table.sheet .noprint { display: none; }   /* 俯瞰時は連絡�
 #toolbar #btnFit.on:hover { background: rgba(255,255,255,.38); }   /* 指を乗せても「全体表示」を選んでいる印を消さない（ほかのボタンの hover を黒 .1 にしたため・2026-11-13） */
 /* デイ固定（2026-12-02 本人指示）: 選んでいる間はボタンを全体表示と同じ印にする */
 #btnDayPin.on, #toolbar #btnDayPin.on:hover { background: rgba(255,255,255,.38); }
+/* 表の拡大・縮小（2026-12-02 本人指示）: 画面だけ・表の箱だけ。全体表示と印刷の見積もりの間は倍率を外す（印刷は @media print で効かない） */
+@media screen {
+  body:not(.fitscreen):not(.printsim) #gridWrap { zoom: var(--grid-zoom, 1); }
+}
+#zoomCtl { display: inline-flex; gap: 0; }
+#zoomCtl button { min-width: 36px; }
+#zoomCtl #btnZoomOut { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+#zoomCtl #btnZoomReset { border-radius: 0; min-width: 56px; font-variant-numeric: tabular-nums; }
+#zoomCtl #btnZoomIn { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+#zoomCtl button:disabled { opacity: .45; cursor: default; }
 /* デイ固定: デイサービスの区画（日付・曜日の再掲2行・デイの帯・デイの職員・人数の3行）のマスを表の箱の下に止め、
  * 上の施設・訪問の行だけを送る。どの行を止めるか・止める位置（--dpb＝その行の下端から表の下端までの高さ）は
  * JS（applyDayPin）が実際の行の高さから測って入れる。画面だけ・全体表示と印刷の見積もりの間は効かせない（印刷は変えない）。
@@ -523,7 +533,7 @@ html.su-field #frdCSV { display: none !important; }
   <label id="lockToggle" class="reveal-toggle" title="この月を確定してロック（画面編集を不可に）。実績・行政提出用もこの月の名簿に従います。編集するときはチェックを外してください。">
     <input type="checkbox" id="chkLock"> 🔒 ロック
   </label>
-  <button id="btnMergeStaff" class="noprint" style="display:none" title="マスタの職員のうち、この月にいない人を取り込みます（行が追加されシフトを入力できます）">＋職員取込</button>
+  <button id="btnMergeStaff" class="noprint" style="display:none" title="マスタの職員のうち、この月にいない人を取り込みます（行が追加されシフトを入力できます）。氏名・在籍の状態がマスタと違う人がいれば、合わせるかを確かめます">＋職員取込</button>
   <span class="tabs" id="viewTabs">
     <button data-view="grid" class="on">シフト表</button>
     <button data-view="requests">希望休</button>
@@ -539,6 +549,7 @@ html.su-field #frdCSV { display: none !important; }
   <button id="btnFreee" title="freee勤怠スケジュールCSVを出力">freee出力</button>
   <button id="btnFit" title="シフト表全体を1画面に収めて俯瞰／通常表示に戻す">🔍 全体表示</button>
   <button id="btnDayPin" aria-pressed="false" title="デイサービスの行と人数の欄を表の下に固定し、上の施設・訪問の行だけを送る／固定を外す">📌 デイ固定</button>
+  <span id="zoomCtl" role="group" aria-label="表の大きさ"><button id="btnZoomOut" aria-label="表を小さくする" title="表を小さくする（MacBook は2本指でつまむ）">－</button><button id="btnZoomReset" title="表の大きさを100%に戻す">100%</button><button id="btnZoomIn" aria-label="表を大きくする" title="表を大きくする（MacBook は2本指で広げる）">＋</button></span>
   <button id="btnPrint" aria-label="印刷">🖨 印刷</button>
   <span class="tabs" id="printLayout" title="印刷レイアウト（A3横＝従来1枚／A3縦2分割＝氏名+1〜15日・16〜末日の2枚）">
     <button data-pl="landscape" class="on" title="A3横1枚（全日数）">A3横</button>
@@ -6356,11 +6367,11 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
        * データは主セル(cells)に一本化したまま、訪問行に表示し編集対象も主セルへ向ける（重複登録防止）。 */
       var isNight = st.group === 'night';
       var nmain = isNight ? (ctx.sched.cells[st.id] || {}) : null;
-      var mainDivName = st.mainDivision || '施設';
       for (var d = 1; d <= days; d++) {
         if (dayRange && (d < rFrom || d > rTo)) continue;   /* 分割印刷の範囲外日はセルを出さない */
         var v = cells[String(d)] || '';
         var cMain = isMain, cDiv = division;   /* このセルの編集対象（既定はこの行自身） */
+        var toMain = false;   /* 訪問の行に寄せて出している施設の休み（2026-12-02） */
         if (isNight) {
           /* 「純粋な休系(休/有/希/公/欠のみ)」だけを訪問行へ寄せる。夜勤＋休の複合(例 7)(有・8)(有)は
            * 夜勤(訪問)勤務なので寄せない＝入力した行(訪問)にそのまま保存し、施設へ誤反映しない(要件2)。 */
@@ -6370,7 +6381,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
             var mv = nmain[String(d)] || '';
             if (mv !== '' && isPureOffValue(mv, ctx.symbols)) {
               v = mv;                          /* 訪問行に純粋休系を表示 */
-              cMain = true; cDiv = mainDivName; /* 編集は主セルへ＝二重登録を防ぐ */
+              /* 編集は主セルへ＝二重登録を防ぐ。マスの番地（data-div）は訪問の行のままにする（2026-12-02 本人の報告）:
+               * 番地を施設にすると同じ日の施設の行のマスと同じ番地になり、施設の行を押しても訪問の行が選ばれていた。
+               * 書き込み先は app.js の nightTarget_ が決める（休みは主セル・勤務は訪問の行） */
+              cMain = true; toMain = true;
             }
           }
         }
@@ -6429,7 +6443,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           if (otLen > 0) dispHtml = '<span class="ot-hl">' + esc(disp.slice(0, otLen)) + '</span>' + esc(disp.slice(otLen));
         }
         h += '<td class="' + cls + '" data-sid="' + esc(st.id) + '" data-div="' + esc(cDiv) +
-          '" data-day="' + d + '" data-main="' + (cMain ? 1 : 0) + '"' +
+          '" data-day="' + d + '" data-main="' + (cMain ? 1 : 0) + '"' + (toMain ? ' data-tomain="1"' : '') +
           (style ? ' style="' + esc(style) + '"' : '') + (tip ? ' title="' + esc(tip) + '"' : '') + '>' + dispHtml + '</td>';
       }
       return h;
@@ -6919,8 +6933,18 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
 
     cellValue: function (row, day) {
       var sched = this.ctx.sched;
-      if (row.isMain) return (sched.cells[row.sid] || {})[String(day)] || '';
-      return ((sched.subCells[row.sid] || {})[row.div] || {})[String(day)] || '';
+      /* 夜勤者の施設の休みは訪問の行に寄せて出す（dayCells）。写す時も見えているとおりにする＝
+       * 訪問の行はその休みを返し、施設の行は空を返す（両方に同じ休みを写すと、貼った先で2つ入り有給・実働が倍に数えられる・反証レビュー 2026-12-02） */
+      var mv = (sched.cells[row.sid] || {})[String(day)] || '';
+      var subV = sched.subCells[row.sid] || {};
+      var vv = (subV['訪問'] || {})[String(day)] || '';
+      var stN = findStaff(this.ctx.staff || [], row.sid);
+      var shifted = !!(stN && stN.group === 'night' && (stN.mainDivision || '施設') !== '訪問' &&
+        vv === '' && mv !== '' && isPureOffValue(mv, this.ctx.symbols));
+      if (row.isMain) return shifted ? '' : mv;
+      var sv = (subV[row.div] || {})[String(day)] || '';
+      if (shifted && row.div === '訪問') return mv;
+      return sv;
     },
 
     pasteTSV: function (text) {
@@ -7099,6 +7123,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     if (tr) tr.classList.add('dragover');
   }
 
+  Grid.isPureOffValue = isPureOffValue;   /* app.js の夜勤の書き込み先の判定が同じ物差しを使う（2026-12-02） */
   window.ShiftGrid = Grid;
 })();
 /* ===== src/ui/master.js ===== */
@@ -7429,6 +7454,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         if (app.leaseGuard()) return;
         var name = document.getElementById('edName').value.trim();
         if (!name) { window.ShiftStore.alertBox('氏名を入力してください'); return; }
+        /* 直す前の氏名・在籍の状態（編集用タブ・予定の名簿の写しへ届ける時の照合に使う・2026-12-02） */
+        var before = { name: st.name, status: st.status, retireMonth: st.retireMonth, active: st.active };
         st.name = name;
         st.group = document.getElementById('edGroup').value;
         st.mainDivision = document.getElementById('edDiv').value;
@@ -7475,6 +7502,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           st.active = (st.status === '在籍');
         }
         if (isNew) app.addStaff(st); else app.saveStaff();
+        if (!isNew && app.syncStaffEditToSnaps_) { try { app.syncStaffEditToSnaps_(st, before); } catch (e) {} }
         closeDrawer();
         self.renderStaff();
       };
@@ -10349,12 +10377,123 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       if (this.lockGuard()) return;
       var h = this.snapHost();
       var snap = h.sched.meta.staffSnap, have = {}, added = 0, i, j;
-      for (i = 0; i < snap.length; i++) have[snap[i].id] = true;
+      for (i = 0; i < snap.length; i++) have[snap[i].id] = snap[i];
+      /* 写しに居る人で、氏名・状態・退職月・在籍の印がマスタと違う人（2026-12-02 本人指示: マスタの直しを編集用タブへ）。
+       * 写しの側で別に直した氏名もあり得るため、黙って変えず、一覧を見せて選んでもらう */
+      var F = ['name', 'status', 'retireMonth', 'active'], LB = { name: '氏名', status: '状態', retireMonth: '退職月', active: '在籍の印' };
+      var norm = function (v, f) {
+        if (f === 'active') return v === false ? 'false' : 'true';   /* 印が無い＝在籍（isVisibleInMonth と同じ読み方） */
+        return (v === undefined || v === null) ? '' : String(v);
+      };
+      var diffs = [], lines = [];
       for (j = 0; j < this.staff.length; j++) {
-        if (!have[this.staff[j].id]) { snap.push(JSON.parse(JSON.stringify(this.staff[j]))); added++; }
+        var m = this.staff[j], e = have[m.id];
+        if (!e) continue;
+        var fs = [];
+        for (i = 0; i < F.length; i++) { if (norm(e[F[i]], F[i]) !== norm(m[F[i]], F[i])) fs.push(F[i]); }
+        if (!fs.length) continue;
+        diffs.push({ id: m.id, fields: fs });
+        if (lines.length < 12) {
+          var shown = fs.filter(function (f) { return f !== 'active'; });
+          if (!shown.length) shown = ['active'];
+          lines.push('・' + (e.name || m.name) + '：' + shown.map(function (f) {
+            if (f === 'active') return '休職・非表示の状態「' + (e.active === false ? '休職・非表示' : '在籍') + '」→「' + (m.active === false ? '休職・非表示' : '在籍') + '」';
+            return LB[f] + '「' + (norm(e[f]) || '空') + '」→「' + (norm(m[f]) || '空') + '」';
+          }).join('、'));
+        }
       }
-      if (added) { this.saveSched(h.layer, h.sched); this.refreshMonthMeta(); this.rerender(); }
-      this.toast(added ? (added + '名を取り込みました') : '取り込む新規職員はいません');
+      var self = this, ym0 = this.ym, layer0 = h.layer;
+      var apply = function (withDiffs) {
+        if (self.leaseGuard() || self.lockGuard()) return;
+        if (self.ym !== ym0) return;
+        var h2 = self.snapHost();
+        if (h2.layer !== layer0) return;
+        var snap2 = h2.sched.meta && h2.sched.meta.staffSnap;
+        if (!snap2) return;
+        var have2 = {}, k, n = 0, u = 0;
+        for (k = 0; k < snap2.length; k++) have2[snap2[k].id] = snap2[k];
+        for (k = 0; k < self.staff.length; k++) {
+          if (!have2[self.staff[k].id]) { snap2.push(JSON.parse(JSON.stringify(self.staff[k]))); n++; }
+        }
+        if (withDiffs) {
+          for (k = 0; k < diffs.length; k++) {
+            var ent = have2[diffs[k].id], ms = self.masterStaffById_(diffs[k].id);
+            if (!ent || !ms) continue;
+            for (var q = 0; q < diffs[k].fields.length; q++) ent[diffs[k].fields[q]] = ms[diffs[k].fields[q]];
+            u++;
+          }
+        }
+        if (n || u) { self.saveSched(h2.layer, h2.sched); self.refreshMonthMeta(); self.rerender(); }
+        var msg = [];
+        if (n) msg.push(n + '名を取り込みました');
+        if (u) msg.push(u + '名の氏名・在籍をマスタに合わせました');
+        self.toast(msg.length ? msg.join('／') : '取り込む新規職員はいません');
+      };
+      if (!diffs.length) { apply(false); return; }
+      var done = false;
+      this.confirm('マスタと違う職員がいます',
+        'この表の名簿で、マスタと氏名・在籍の状態が違う人が ' + diffs.length + ' 名います。\n' + lines.join('\n') +
+        (diffs.length > lines.length ? '\n（ほか ' + (diffs.length - lines.length) + ' 名）' : '') +
+        '\n\nOK＝マスタに合わせる（この表だけ直した氏名もマスタの氏名になります）\nキャンセル＝合わせない（居ない人の取り込みだけ行います）',
+        function () { done = true; apply(true); }, function () { done = true; apply(false); });
+      /* Esc で閉じた時は何もしない（取り込みもしない）ことを知らせる（反証レビュー 2026-12-02） */
+      try {
+        var dlg = document.getElementById('dlgConfirm');
+        if (dlg) dlg.addEventListener('close', function () {
+          setTimeout(function () { if (!done) self.toast('取り込みをやめました（何も変えていません）'); }, 0);
+        }, { once: true });
+      } catch (e2) {}
+    },
+    /* 職員の登録で直した氏名・在籍の状態を、表示中の月の名簿の写しへ届ける（2026-12-02 本人指示）。
+     * 編集用タブ（「勤務変更・職員追加」など）は作った時の名簿を写して持つため、あとで登録の氏名を直したり
+     * 退職から在籍へ戻したりしても、そのタブの表に出なかった。
+     * - 届け先: 表示中の月の編集用タブすべて。ただし予定が名簿の写しを持つ月（一度ロックした月）は届けない（凍結した月・ほかの月は変えない）
+     * - 項目: 氏名・状態・退職月・在籍の印の4つだけ。写しの値が直す前の登録の値と同じ項目だけを書き換える
+     *   （そのタブだけの氏名など、写しの側で別に直した値は残す）
+     * - 写しに居ない人は、直して初めてこの月に出るようになった時（退職から在籍へ戻した時など）だけ足す
+     * - セル・並び・ほかの項目は変えない。ほかの月は変えない */
+    syncStaffEditToSnaps_: function (st, before) {
+      if (!st || !st.id || !before) return 0;
+      if (this.serverSeen_ && !this.serverSeen_('staff')) return 0;   /* 登録の保存が止まった時（saveStaff の砦）は写しも変えない */
+      if (!this.monthReady_(this.ym)) return 0;
+      var F = ['name', 'status', 'retireMonth', 'active'];
+      var norm = function (v) { return (v === undefined || v === null) ? '' : v; };
+      var ym = this.ym;
+      var wasVis = this.isVisibleInMonth(before, ym), nowVis = this.isVisibleInMonth(st, ym);
+      /* 予定が名簿の写しを持つ月（一度ロックした月）は、名簿を凍結した月なので届けない（反証レビュー 2026-12-02:
+       * 過去の月の表・様式1が変わる／確定すると予定の古い名簿に戻り、編集用タブと食い違う）。
+       * 届けるのは、予定がマスタに追従している月の編集用タブだけ＝確定しても同じ名簿のまま */
+      var planS = (this.layer === 'plan') ? this.sched : this.getSched('plan');
+      if (planS && planS.meta && planS.meta.staffSnap && planS.meta.staffSnap.length) return 0;
+      var hosts = [], i;
+      var drafts = this.getDrafts() || [];
+      for (i = 0; i < drafts.length; i++) if (drafts[i] && drafts[i].id) hosts.push('draft:' + drafts[i].id);
+      var touched = 0;
+      for (i = 0; i < hosts.length; i++) {
+        var layer = hosts[i];
+        var sched = (layer === this.layer) ? this.sched : this.getSched(layer);
+        var snap = sched && sched.meta && sched.meta.staffSnap;
+        if (!snap || !snap.length) continue;
+        var ent = null, j;
+        for (j = 0; j < snap.length; j++) { if (snap[j] && snap[j].id === st.id) { ent = snap[j]; break; } }
+        var changed = false;
+        if (ent) {
+          for (j = 0; j < F.length; j++) {
+            var f = F[j];
+            if (norm(ent[f]) === norm(before[f]) && norm(ent[f]) !== norm(st[f])) { ent[f] = st[f]; changed = true; }
+          }
+        } else if (!wasVis && nowVis) {
+          snap.push(JSON.parse(JSON.stringify(st)));
+          changed = true;
+        }
+        if (changed && this.saveSched(layer, sched) === true) touched++;
+      }
+      if (touched) {
+        this.refreshMonthMeta();
+        this.rerender();
+        this.toast('この月の表（' + touched + 'か所）にも反映しました');
+      }
+      return touched;
     },
     /* スナップショットの氏名をその場（編集用タブ自身 or 月plan）だけ上書き（マスタ・他月/他タブに非波及） */
     editSnapName: function (sid) {
@@ -11030,7 +11169,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       if (table && !bc.contains('fitscreen')) {
         var rows = table.querySelectorAll(':scope > thead > tr');
         if (rows.length >= 3) {
-          var h1 = rows[0].getBoundingClientRect().height, h2 = rows[1].getBoundingClientRect().height;
+          var zr = this.gridZoomFactors_(wrap).r;   /* 表の倍率（2026-12-02）: 測った高さを表の中の長さへ直す */
+          var h1 = rows[0].getBoundingClientRect().height / zr, h2 = rows[1].getBoundingClientRect().height / zr;
           if (h1 > 0 && h2 > 0) {
             table.style.setProperty('--hrow2', h1 + 'px');
             table.style.setProperty('--hrow3', (h1 + h2) + 'px');
@@ -11039,7 +11179,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       }
       if (bc.contains('fitscreen') || bc.contains('printsim') || wrap.offsetParent === null) return;
       var top = wrap.getBoundingClientRect().top + (window.pageYOffset || 0);
-      var avail = Math.floor(window.innerHeight - top - 8);
+      var avail = Math.floor((window.innerHeight - top - 8) / this.gridZoomFactors_(wrap).z);   /* 箱の高さは箱の倍率で伸び縮みする */
       if (!(avail > 0) || !isFinite(avail)) return;
       document.documentElement.style.setProperty('--grid-max-h', Math.max(avail, 240) + 'px');
     },
@@ -11088,7 +11228,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           if (hidden) return;
           if (wrap.scrollHeight - wrap.clientHeight - wrap.scrollTop < 1) return;
           if (wrap.contains(t)) return;   /* 表の中はブラウザがそのまま表を送る */
-          wrap.scrollTop += dy;
+          wrap.scrollTop += dy / self.gridZoomFactors_(wrap).z;   /* 表の倍率を変えていても、見た目で同じ量だけ送る（2026-12-02） */
           e.preventDefault();
         } catch (err) {}
       }, { passive: false });
@@ -11130,6 +11270,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       this.applyFitScreen();
       try { this.fitGridBox(); } catch (e) {}
       try { this.applyDayPin(); } catch (e) {}
+      try { this.updateZoomUI_(); } catch (e) {}
     },
 
     /* デイ固定（2026-12-02 本人指示）: デイサービスの区画（日付・曜日の再掲2行・デイの帯・デイの職員・人数の3行）を
@@ -11140,6 +11281,115 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       try { Store.setLocal('daypin', on); } catch (e) {}
       try { this.applyDayPin(); } catch (e) {}
     },
+    /* 表の拡大・縮小（2026-12-02 本人指示）: シフト表の箱（#gridWrap）にだけ倍率を当てる。上のバー・ほかの画面・印刷は変えない。
+     * MacBook の2本指のつまみ（Chrome は Ctrl つきのホイール・Safari は gesture の出来事）と、上のバーの －・％・＋ で変える。
+     * 倍率はこの端末に数だけを残す（gridZoom・画面の状態）。全体表示・印刷の見積もりの間は CSS が倍率を外す。 */
+    GRID_ZOOM_MIN: 0.4,
+    GRID_ZOOM_MAX: 1.6,
+    /* z＝箱の倍率（画面の長さ÷箱の中の長さ）。r＝getBoundingClientRect が返す長さの倍率
+     * （Chrome 128 以降は倍率を掛けた見た目の長さ＝z、倍率を掛けないブラウザでは 1）。測って決める */
+    gridZoomFactors_: function (wrap) {
+      var z = 1, r = 1;
+      try {
+        wrap = wrap || document.getElementById('gridWrap');
+        if (wrap) {
+          z = parseFloat(getComputedStyle(wrap).zoom) || 1;
+          var ow = wrap.offsetWidth, rw = wrap.getBoundingClientRect().width;
+          if (ow > 0 && rw > 0) r = rw / ow;
+        }
+      } catch (e) {}
+      if (!(z > 0) || !isFinite(z)) z = 1;
+      if (!(r > 0) || !isFinite(r)) r = 1;
+      return { z: z, r: r };
+    },
+    gridZoom_: function () { var z = this._gridZoom; return (typeof z === 'number' && z > 0) ? z : 1; },
+    /* 倍率を z にする。ax・ay（画面の位置）を渡すと、その下に見えている所が動かないように表を送る */
+    setGridZoom: function (z, ax, ay) {
+      z = +z;
+      if (!isFinite(z) || !(z > 0)) z = 1;
+      z = Math.round(Math.min(this.GRID_ZOOM_MAX, Math.max(this.GRID_ZOOM_MIN, z)) * 100) / 100;
+      var wrap = document.getElementById('gridWrap');
+      var old = this.gridZoomFactors_(wrap).z, anchor = null;
+      if (wrap && typeof ax === 'number' && typeof ay === 'number') {
+        var rc = wrap.getBoundingClientRect();
+        var ox = Math.max(0, ax - rc.left), oy = Math.max(0, ay - rc.top);
+        anchor = { ox: ox, oy: oy, x: wrap.scrollLeft + ox / old, y: wrap.scrollTop + oy / old };
+      }
+      this._gridZoom = z;
+      document.documentElement.style.setProperty('--grid-zoom', String(z));
+      this.updateZoomUI_();
+      try { this.fitGridBox(); } catch (e) {}
+      if (wrap && anchor) {
+        var nz = this.gridZoomFactors_(wrap).z;
+        wrap.scrollLeft = Math.max(0, anchor.x - anchor.ox / nz);
+        wrap.scrollTop = Math.max(0, anchor.y - anchor.oy / nz);
+      }
+      try { this.applyDayPin(); } catch (e) {}
+      var self = this;
+      clearTimeout(this._gridZoomSaveT);
+      this._gridZoomSaveT = setTimeout(function () { try { Store.setLocal('gridZoom', self.gridZoom_()); } catch (e) {} }, 400);
+    },
+    updateZoomUI_: function () {
+      var fit = document.body.classList.contains('fitscreen');
+      var z = this.gridZoom_();
+      var r = document.getElementById('btnZoomReset'), o = document.getElementById('btnZoomOut'), n = document.getElementById('btnZoomIn');
+      if (r) {
+        r.textContent = Math.round(z * 100) + '%';
+        r.title = fit ? '全体表示の間は表の大きさを変えません（通常表示に戻すと使えます）' : '表の大きさを100%に戻す';
+        r.disabled = fit;
+      }
+      if (o) o.disabled = fit || z <= this.GRID_ZOOM_MIN;
+      if (n) n.disabled = fit || z >= this.GRID_ZOOM_MAX;
+    },
+    /* つまむ操作を表の倍率に使う所か（シフト表の画面・全体表示でない・上に重なる窓の中でない） */
+    zoomTarget_: function (t) {
+      if (this.view !== 'grid') return false;
+      var bc = document.body.classList;
+      if (bc.contains('fitscreen') || bc.contains('printsim')) return false;
+      if (!t || !t.closest) return false;
+      if (t.closest('#palette, #overlay, #drawer, dialog')) return false;
+      return true;
+    },
+    bindGridZoom_: function () {
+      var self = this;
+      var bOut = document.getElementById('btnZoomOut'), bIn = document.getElementById('btnZoomIn'), bR = document.getElementById('btnZoomReset');
+      if (bOut) bOut.addEventListener('click', function () { self.setGridZoom(self.gridZoom_() / 1.1); });
+      if (bIn) bIn.addEventListener('click', function () { self.setGridZoom(self.gridZoom_() * 1.1); });
+      if (bR) bR.addEventListener('click', function () { self.setGridZoom(1); });
+      var gz = 1;
+      try { gz = Store.getLocal('gridZoom', 1); } catch (e) {}
+      if (!(typeof gz === 'number' && isFinite(gz) && gz >= this.GRID_ZOOM_MIN && gz <= this.GRID_ZOOM_MAX)) gz = 1;   /* 知らない値は 100% */
+      this._gridZoom = Math.round(gz * 100) / 100;
+      document.documentElement.style.setProperty('--grid-zoom', String(this._gridZoom));
+      this.updateZoomUI_();
+      /* つまむ操作は Mac（触れる画面の無い端末）だけ表の倍率にする。Windows の Ctrl＋ホイール・iPad のピンチは今までどおりブラウザに任せる */
+      var mac = /Mac/i.test(navigator.platform || navigator.userAgent || '') && !(navigator.maxTouchPoints > 0);
+      if (!mac) return;
+      document.addEventListener('wheel', function (e) {
+        try {
+          if (!e.ctrlKey || e.metaKey || !self.zoomTarget_(e.target)) return;
+          e.preventDefault();
+          var unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+          var dy = Math.max(-60, Math.min(60, e.deltaY * unit));
+          self.setGridZoom(self.gridZoom_() * Math.exp(-dy * 0.01), e.clientX, e.clientY);
+        } catch (er) {}
+      }, { passive: false });
+      var g0 = null;
+      document.addEventListener('gesturestart', function (e) {
+        g0 = null;
+        try { if (!self.zoomTarget_(e.target)) return; e.preventDefault(); g0 = self.gridZoom_(); } catch (er) {}
+      }, { passive: false });
+      document.addEventListener('gesturechange', function (e) {
+        if (g0 === null) return;
+        try { e.preventDefault(); if (e.scale > 0) self.setGridZoom(g0 * e.scale, e.clientX, e.clientY); } catch (er) {}
+      }, { passive: false });
+      document.addEventListener('gestureend', function (e) {
+        if (g0 === null) return;
+        try { e.preventDefault(); } catch (er) {}
+        g0 = null;
+      }, { passive: false });
+    },
+
     /* 止める行と位置を、実際の行の高さから測って入れる（行の高さは分割勤務・字の大きさで変わるため決め打ちしない）。
      * - 止める位置 --dpb＝その行の下端から表の最後の行の下端までの高さ。名前のマス（rowspan）は、またがる最後の行の値
      * - 表の箱に、見出しの下で上の区画を送る場所（最低 DAYPIN_MIN_TOP px）が残る分だけを止める。入りきらない時は
@@ -11177,7 +11427,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       while (start.previousElementSibling && start.previousElementSibling.classList.contains('rephead')) start = start.previousElementSibling;
       var rows = [];
       for (var r = start; r; r = r.nextElementSibling) rows.push(r);
-      var rects = rows.map(function (tr) { return tr.getBoundingClientRect(); });
+      var zr = this.gridZoomFactors_(wrap).r;   /* 表の倍率（2026-12-02）: 測った位置を表の中の長さへ直す */
+      var rects = rows.map(function (tr) { var b = tr.getBoundingClientRect(); return { top: b.top / zr, bottom: b.bottom / zr }; });
       var endB = rects[rects.length - 1].bottom;
       /* 職員ごとの切れ目: ほかの行の名前のマス（rowspan）にまたがられていない行だけを、止める区画の先頭にしてよい */
       var coveredTo = -1, canStart = [];
@@ -11190,7 +11441,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         }
       }
       var thead = table.querySelector(':scope > thead');
-      var headH = thead ? thead.getBoundingClientRect().height : 0;
+      var headH = thead ? thead.getBoundingClientRect().height / zr : 0;
       var room = wrap.clientHeight - headH - DAYPIN_MIN_TOP;
       /* 表が箱に収まっていて送れない時は、どの行も元の位置のまま見える＝全部に印を付けてよい（説明も出さない） */
       if (wrap.scrollHeight - wrap.clientHeight < 1) room = Infinity;
@@ -11487,22 +11738,62 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     writeCells: function (cells, value) {
       this.capture(value === '' ? 'セルをクリア' : '入力「' + value + '」');
       for (var i = 0; i < cells.length; i++) {
-        var c = cells[i];
-        if (c.isMain) {
-          if (!this.sched.cells[c.sid]) this.sched.cells[c.sid] = {};
-          if (value === '') delete this.sched.cells[c.sid][String(c.day)];
-          else this.sched.cells[c.sid][String(c.day)] = value;
-        } else {
-          if (!this.sched.subCells[c.sid]) this.sched.subCells[c.sid] = {};
-          if (!this.sched.subCells[c.sid][c.div]) this.sched.subCells[c.sid][c.div] = {};
-          if (value === '') delete this.sched.subCells[c.sid][c.div][String(c.day)];
-          else this.sched.subCells[c.sid][c.div][String(c.day)] = value;
-        }
+        this.putCell_(cells[i], value);
       }
       this.saveSched(this.layer, this.sched);
       this.rerender();
     },
 
+    /* 1マスを書く。夜勤者（主の区分が訪問でない人）の訪問の行は、施設の休みを寄せて出している日がある（grid.js の dayCells）。
+     * その日のマスは見えているとおりに書く（2026-12-02 本人の報告「訪問の行に入れた勤務が施設の行へずれる」）:
+     * - 消す・休みを入れる → 主セル（施設）の休みを書き換える（休みは主セルに1つ＝今までどおり）
+     * - 勤務を入れる → 訪問の行に書き、寄せて出していた主セルの休みは消す（今までは主セルに入り、施設の行に出ていた）
+     * 寄せて出していない日の訪問の行は、今までどおり訪問の行に書く。ほかの職員・ほかの行は今までと同じ。 */
+    putCell_: function (c, value) {
+      var day = String(c.day), st = null, i;
+      if (c.div === '訪問') {
+        var ms = this.monthStaff() || [];
+        for (i = 0; i < ms.length; i++) { if (ms[i] && ms[i].id === c.sid) { st = ms[i]; break; } }
+      }
+      var setMain = function (self, v) {
+        if (!self.sched.cells[c.sid]) self.sched.cells[c.sid] = {};
+        if (v === '') delete self.sched.cells[c.sid][day];
+        else self.sched.cells[c.sid][day] = v;
+      };
+      var setSub = function (self, dv, v) {
+        if (!self.sched.subCells[c.sid]) self.sched.subCells[c.sid] = {};
+        if (!self.sched.subCells[c.sid][dv]) self.sched.subCells[c.sid][dv] = {};
+        if (v === '') delete self.sched.subCells[c.sid][dv][day];
+        else self.sched.subCells[c.sid][dv][day] = v;
+      };
+      var G = window.ShiftGrid, pure = G && G.isPureOffValue;
+      if (st && st.group === 'night' && (st.mainDivision || '施設') !== '訪問') {
+        var sv = ((this.sched.subCells[c.sid] || {})['訪問'] || {})[day] || '';
+        var mv = (this.sched.cells[c.sid] || {})[day] || '';
+        if (pure && sv === '' && mv !== '' && pure(mv, this.symbols)) {
+          if (value === '' || pure(value, this.symbols)) { setMain(this, value); return; }
+          setSub(this, '訪問', value); setMain(this, ''); return;
+        }
+        /* 訪問の行も主セルも空の日に休みを入れる → 休みは主セルに1つ（訪問の行に寄せて出る）。
+         * 貼り付けで施設の行と2つに分かれて入らないようにする（反証レビュー 2026-12-02） */
+        if (pure && sv === '' && mv === '' && value !== '' && pure(value, this.symbols)) { setMain(this, value); return; }
+        setSub(this, '訪問', value);   /* そのほか＝訪問の行のマス */
+        return;
+      }
+      /* 夜勤者の施設の行（主セル）: 休みを訪問の行に寄せて出している日に「空」を書くのは、見えている空をそのまま書くだけ＝
+       * 訪問の行に出ている休みを消さない（範囲で消す時は訪問の行のマスが消す・貼り付けで空が上書きしない） */
+      if (c.isMain && value === '' && c.div !== '訪問') {
+        var ms2 = this.monthStaff() || [], st2 = null;
+        for (i = 0; i < ms2.length; i++) { if (ms2[i] && ms2[i].id === c.sid) { st2 = ms2[i]; break; } }
+        if (st2 && st2.group === 'night' && (st2.mainDivision || '施設') !== '訪問' && pure) {
+          var sv2 = ((this.sched.subCells[c.sid] || {})['訪問'] || {})[day] || '';
+          var mv2 = (this.sched.cells[c.sid] || {})[day] || '';
+          if (sv2 === '' && mv2 !== '' && pure(mv2, this.symbols)) return;
+        }
+      }
+      if (c.isMain) setMain(this, value);
+      else setSub(this, c.div, value);
+    },
     pasteCells: function (changes) {
       if (this.lockGuard()) return;
       this.capture('貼り付け（' + changes.length + 'セル）');
@@ -11515,17 +11806,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     },
     writeCellsSilent: function (cells, value) {
       for (var i = 0; i < cells.length; i++) {
-        var c = cells[i];
-        if (c.isMain) {
-          if (!this.sched.cells[c.sid]) this.sched.cells[c.sid] = {};
-          if (value === '') delete this.sched.cells[c.sid][String(c.day)];
-          else this.sched.cells[c.sid][String(c.day)] = value;
-        } else {
-          if (!this.sched.subCells[c.sid]) this.sched.subCells[c.sid] = {};
-          if (!this.sched.subCells[c.sid][c.div]) this.sched.subCells[c.sid][c.div] = {};
-          if (value === '') delete this.sched.subCells[c.sid][c.div][String(c.day)];
-          else this.sched.subCells[c.sid][c.div][String(c.day)] = value;
-        }
+        this.putCell_(cells[i], value);
       }
     },
 
@@ -11919,6 +12200,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         if (dpSaved) document.body.classList.add('daypin');
         try { self.applyDayPin(); } catch (e) {}
       }
+      /* 表の拡大・縮小（2026-12-02 本人指示）。起動時はこの端末に残した倍率を戻す */
+      try { self.bindGridZoom_(); } catch (e) {}
       /* 起動時に全体表示状態を復元 */
       if (Store.getLocal('fitscreen', false)) {
         document.body.classList.add('fitscreen');
