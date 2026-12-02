@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-nBOelJW41xVrms1tWPTzKwfSGYyvrZ0wM/eki5ScBIo='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-RkytqrE/BC93jA2FRoufEkWGURBaPZZ8qnQZZTpFNhQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, user-scalable=yes">
 <meta http-equiv="Cache-Control" content="no-store">
 <meta name="robots" content="noindex,nofollow">
@@ -12904,6 +12904,31 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         z = zoom.toFixed(3);
         if (fitRes.floored) {
           this.toast('⚠ 印刷倍率の自動調整が下限で止まりました。用紙からはみ出す可能性があります（職員数が多い・行が高い場合）');
+        }
+        /* 横の余りを日付列の幅で埋める（2026-12-03 本人の報告「まだ1枚に収まらない」）。
+         * 高さで倍率が決まると表は紙の横幅より細く（縦長ぎみに）なる。印刷の画面で用紙が A4 などA3 より小さいと、
+         * Chrome は表を紙の横幅に合わせて縮めるため、縦長ぎみの表は下がはみ出した（用紙 A4・余白「最小」で2行）。
+         * 倍率（字と行の高さ）は変えずに列だけ広げ、表の形を紙の形にそろえる。広げて高さか幅が超える時は元の幅に戻す。 */
+        if (!fitRes.floored && dcw) {
+          var limitH = pxH - titleH - rowRound;
+          document.body.classList.add('printsim');
+          var natW = table.scrollWidth;
+          var add = Math.floor((pxW * 0.99 / zoom - natW) / Math.max(1, this.days));
+          var dcw2 = Math.min(220, dcw + add);
+          document.body.classList.remove('printsim');
+          if (add >= 1 && dcw2 > dcw) {
+            Grid.render(this.gridCtx(), true, dcw2);
+            table = document.querySelector('#gridWrap table.sheet');
+            document.body.classList.add('printsim');
+            var okW = this.visualProbe_(table, 'width')(zoom) <= pxW;
+            var okH = this.visualProbe_(table, 'height')(zoom) <= limitH;
+            table.style.zoom = '';
+            document.body.classList.remove('printsim');
+            if (!(okW && okH)) {
+              Grid.render(this.gridCtx(), true, dcw);
+              table = document.querySelector('#gridWrap table.sheet');
+            }
+          }
         }
       }
       /* 用紙に出す前の最終検算（2026-08-13 追加）: A3横は最大構成（31日×日付列220px）でも 0.22、
