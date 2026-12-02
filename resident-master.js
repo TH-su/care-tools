@@ -1032,7 +1032,7 @@ function writeCommonRoster(){
       return e;
     });
     var cm={v:1,updatedAt:new Date().toISOString(),residents:residents};
-    if(rosterFetchedAt_)cm.fetchedAt=rosterFetchedAt_;
+    if(typeof rosterFetchedAt_==='string'&&rosterFetchedAt_)cm.fetchedAt=rosterFetchedAt_;
     localStorage.setItem(COMMON_KEY,JSON.stringify(cm));
   }catch(e){/* 共有キャッシュは失敗しても本体運用に影響させない */}
 }
