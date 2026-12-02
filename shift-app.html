@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-fJlz2VshZs+ttuHe2shpNLNmRKfp09c1V4SL9tNTwA8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-atouE6V7vDzUQM62yUVBjTwDMSCfZqtcVmoM6byZVeE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, user-scalable=yes">
 <meta http-equiv="Cache-Control" content="no-store">
 <meta name="robots" content="noindex,nofollow">
@@ -8348,7 +8348,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           var day = String(parseInt(d, 10));
           if (sched.cells[st.id][day]) { skipped++; continue; }
           /* 夜勤者は訪問の行に夜勤・有給を入れる。訪問の行に入っている日は主セルへ書かない（見えない二重の休みを作らない・2026-12-02） */
-          if (st.group === 'night' && (st.mainDivision || '施設') !== '訪問' &&
+          if (st.group === 'night' && (st.mainDivision || '施設') === '施設' &&
               (((sched.subCells || {})[st.id] || {})['訪問'] || {})[day]) { skipped++; continue; }
           sched.cells[st.id][day] = row[d];
           n++;
@@ -11778,7 +11778,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
      * - 消す・休みを入れる → 主セル（施設）の休みを書き換える（休みは主セルに1つ＝今までどおり）
      * - 勤務を入れる → 訪問の行に書き、寄せて出していた主セルの休みは消す（今までは主セルに入り、施設の行に出ていた）
      * 寄せて出していない日の訪問の行は、今までどおり訪問の行に書く。ほかの職員・ほかの行は今までと同じ。 */
-    putCell_: function (c, value) {
+    putCell_: function (c, value, preShifted) {
       var day = String(c.day), self = this;
       var st = this.findMonthStaff_(c.sid);
       var setMain = function (v) {
@@ -11813,7 +11813,9 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           if (offV && mvOff) setMain('');
           return;
         }
-        if (c.isMain && value === '' && shifted) return;   /* 施設の行の見えている空を書くだけ＝訪問の行に出ている休みを消さない */
+        /* 施設の行の見えている空を書くだけ＝訪問の行に出ている休みを消さない。まとめて書く時は書き始める前の見え方で決める
+         * （先に訪問の行を消すと寄せる日に変わり、選んだ施設の行の「休」が消えずに訪問の行へ移っていた・反証レビュー 2026-12-02） */
+        if (c.isMain && value === '' && (typeof preShifted === 'boolean' ? preShifted : shifted)) return;
         if (c.isMain && offV && svOff) setSub('訪問', '');   /* 施設の行に休み・有給を入れる時、訪問の行の休み・有給は置き換える */
       }
       if (c.isMain) setMain(value);
@@ -11827,10 +11829,13 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     /* まとめて書く時（範囲・貼り付け）: 夜勤者の訪問の行と施設の行の同じ日に同じ休み・有給を入れる時は、施設の行（主セル）に1つだけ入れ、
      * 訪問の行は空にする（両方に入ると有給・実働を2回数える・反証レビュー 2026-12-02） */
     writeBatch_: function (list) {
-      var G = window.ShiftGrid, pure = G && G.isPureOffValue, mainVal = {}, i, c, v;
+      var G = window.ShiftGrid, pure = G && G.isPureOffValue, mainVal = {}, pre = {}, i, c, v;
       for (i = 0; i < list.length; i++) {
         c = list[i].cell; v = list[i].value;
-        if (c && c.isMain && c.div !== '訪問') mainVal[c.sid + '|' + c.day] = v;
+        if (c && c.isMain && c.div !== '訪問') {
+          mainVal[c.sid + '|' + c.day] = v;
+          if (G && G.nightShifts) pre[c.sid + '|' + c.day] = !!G.nightShifts(this.findMonthStaff_(c.sid), this.sched, c.day, this.symbols, this.revealHidden);
+        }
       }
       for (i = 0; i < list.length; i++) {
         c = list[i].cell; v = list[i].value;
@@ -11842,7 +11847,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
             continue;
           }
         }
-        this.putCell_(c, v);
+        this.putCell_(c, v, (c && c.isMain && c.div !== '訪問') ? pre[c.sid + '|' + c.day] : undefined);
       }
     },
     pasteCells: function (changes) {
@@ -12371,7 +12376,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           var msList = self.monthStaff() || [];
           for (var ei = 0; ei < msList.length; ei++) {
             var est = msList[ei];
-            if (!est || est.group !== 'night' || (est.mainDivision || '施設') === '訪問') continue;
+            if (!est || est.group !== 'night' || (est.mainDivision || '施設') !== '施設') continue;   /* 寄せる決まりと同じ対象（主区分が施設の夜勤者） */
             var vrow = ((self.sched.subCells || {})[est.id] || {})['訪問'] || {};
             for (var vd in vrow) {
               if (!vrow[vd]) continue;
