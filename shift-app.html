@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-hUNJiFbyNctK2Z9CD1RuDJ+42+90QKE54uYbk5U9JLg='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-07Xh395Oi+tNXVNNnW9OVFnBqBnmwhsmFEdzICYqc1U='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, user-scalable=yes">
 <meta http-equiv="Cache-Control" content="no-store">
 <meta name="robots" content="noindex,nofollow">
@@ -289,6 +289,12 @@ td.divcell { font-size: 0.78125rem; color: #000; font-weight: 600; background: #
 td.daycell { height: 26px; cursor: cell; overflow: hidden; font-size: 0.84375rem; }
 td.daycell.long1, table.eqcols td.long1 { font-size: 0.6875rem; }
 td.daycell.long2, table.eqcols td.long2 { font-size: 0.59375rem; letter-spacing: -0.3px; }
+/* マスの字を画面だけ大きくする（2026-12-02 本人指示「表の中の字を大きく」）: 記号の長さ（全角2・半角1で数える）が4までのマスを、
+   マスの幅（52px）に収まるいちばん大きい字にする（5以上は今の字でもう幅いっぱいなので変えない）。全体表示・印刷の見積もり・印刷は今のまま（紙は不変）。分割勤務の2段は下の指定が勝つ */
+@media screen {
+  body:not(.printsim):not(.fitscreen) td.daycell.fsS { font-size: 20px; line-height: 1; }
+  body:not(.printsim):not(.fitscreen) td.daycell.fsM { font-size: 18px; line-height: 1; }
+}
 /* 分割勤務(1日2勤務)のセルは2段表示。当該セルを含む行だけ自動的に高くなる（他行・列幅・固定見出しに影響しない）。
    font-sizeはlong1/long2の縮小より優先し、2段が読める大きさを確保する。 */
 td.daycell.multiduty { white-space: normal; line-height: 1.15; overflow: visible;
@@ -6478,6 +6484,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         if (d === rTo) cls += ' lastday';
         var dl = dispLen(disp);
         if (dl >= 9) cls += ' long2'; else if (dl >= 7) cls += ' long1';
+        else if (dl >= 5) { /* 今の大きさのまま */ } else if (dl >= 3) cls += ' fsM'; else if (dl >= 1) cls += ' fsS';   /* 画面の字の大きさの段（短いほど大きく・2026-12-02 本人指示）。CSS は画面だけに当てる */
         var dispHtml = esc(disp);
         /* 複数勤務（時刻レンジを空白区切りで2つ以上）は1セル内で2段表示にする（分割勤務セル等） */
         if (isMultiDuty(disp)) { cls += ' multiduty'; dispHtml = esc(disp).replace(/[\s　]+/g, '<br>'); }
