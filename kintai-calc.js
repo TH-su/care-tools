@@ -802,6 +802,7 @@
         hourlyPaidMin: 0, specialPaidMin: 0, specialPaidDays: 0, specialUnpaidDays: 0, compDays: 0,   /* v5 段4: 休暇の種類（無い時は 0） */
         hourlyPaidEffMin: 0, hourlyPaidOffMin: 0, specialPaidOffDays: 0, absentPartMin: 0,
         noSchedWorkMin: 0, holidayWorkDays: 0,
+        legalFrameMin: 0, weeks: {},   /* 2026-12-02: 見せるだけ（個人の月のタイムカード）。期間の法定の総枠と、週ごとの「週40時間を当てる前の法定内／当てて法定外になった分／その週の上限／前の月分の日の分」。数える値は変えない・締めの控えには入れない */
         paidNoSchedDays: 0, paidNoSchedMin: 0, paidOffDays: 0, holidayDaysMin: [] };   /* 反証レビュー（2026-11-21）: 予定の無い日の有休の日数と分（時給の有休を1日の所定時間で払う分）・働いていない日の有休の日数（日給の有休）・全部が法定休日の日ごとの実働（日給の休日の差） */   /* 給与の額の直し（代表者の決定 2026-11-20）: 予定の無い勤務の実働の分（月給の警告に使う）・法定休日に働いた日の数（日給の基本給の日数から除く） */   /* absentPartMin: 欠勤の印の日の休暇で埋まらない残り（半日ちょうどは absentDays に 0.5 日） */   /* 給与段4 の反証レビュー: 時間単位の有休の効く分・働いていない日の効く分・働いていない日の有給の特別休暇 */
       var leadDays = [], liDay = 0, seqOf = {};
       /* freee の月の集計を取り込んだ人の「予定から数える鍵」（2026-11-23・下の importSum だけが使う。取り込みの無い人の数には効かない） */
@@ -969,7 +970,9 @@
           /* その日に40時間を超えた分は、その日の時刻の後ろから当たる（後ろの残業 → 予定の中 → 早出の順。分割勤務は後ろの塊から）。
              当たった所が法定内残業の候補なら法定内残業から、予定の中なら所定内から減る（週の予定が40時間を超える週・反証レビューの指摘2） */
           var inc = Math.max(0, after - 2400) - Math.max(0, before - 2400);
-          if (!dd.lead) { weekLegal += inc; weekFromLi += tailLi(seqOf[dd.date] || [], inc); }
+          var wr = sum.weeks[wkey] || (sum.weeks[wkey] = { inMin: 0, overMin: 0, capMin: 2400, leadMin: 0 });
+          if (!dd.lead) { weekLegal += inc; weekFromLi += tailLi(seqOf[dd.date] || [], inc); wr.inMin += dd.workMin - dd.legalOverMin - dd.holidayMin; wr.overMin += inc; }
+          else wr.leadMin += dd.workMin - dd.legalOverMin - dd.holidayMin;   /* 見せるだけ: 期間の初日をまたぐ週の、前の月分の日の法定内（週40時間の積み上げに入る） */
         }
       } else {
         var wsum = {}, wsch = {};
@@ -982,13 +985,15 @@
           var ws = wk < first ? first : wk, we = addDays(wk, 6); if (we > lastD) we = lastD;
           var nd0 = periodDays({ from: ws, to: we });
           var cap = nd0 >= 7 ? 2400 : Math.floor(2400 * nd0 / 7);
-          weekLegal += Math.max(0, wsum[wk] - Math.max(cap, wsch[wk]));
+          var wov = Math.max(0, wsum[wk] - Math.max(cap, wsch[wk]));
+          weekLegal += wov; sum.weeks[wk] = { inMin: wsum[wk], overMin: wov, capMin: Math.max(cap, wsch[wk]), leadMin: 0 };   /* 見せるだけ: 週の上限＝予定の実働と40時間（端の週は日割り）の多い方 */
         }
         weekFromLi = weekLegal;   /* 変形ありの週の超過は予定の週の実働を超えた所から出る＝法定内残業から引く */
         var frame = Math.floor(2400 * periodDays(per) / 7);
         sum.frameOverMin = Math.max(0, sum.workMin - dailyLegal - weekLegal - sum.holidayMin - frame);
       }
       sum.weekOverMin = weekLegal;
+      sum.legalFrameMin = Math.floor(2400 * periodDays(per) / 7);   /* 見せるだけ: 期間の法定の総枠（40時間×日数÷7・分の端数は切り捨て）。変形を使わない時は参考の値 */
       sum.legalOverMin += weekLegal + sum.frameOverMin;
       for (var ko in sum.byOffice) sum.byOffice[ko] = Math.round(sum.byOffice[ko]);
       /* v5 段3: 月の30分丸めの前の法定外と休日労働（36協定の判定に使う・反証レビュー 2026-11-20 の指摘4）。後ろの上限（総労働−休日労働）も同じに当てる。
