@@ -656,7 +656,7 @@ function refreshRoster(){
         emptyGuarded=true;
         toast('⚠️ サーバーから空の一覧が返されたため、ローカルの一覧を保持しました');
       }else{
-        roster=list.map(normRosterRow);rosterPurged_=false;saveRosterCache();writeCommonRoster();   // サーバーから取り直せたので「名簿を捨てた印」を下ろす（emptyGuarded 側では下ろさない）
+        roster=list.map(normRosterRow);rosterPurged_=false;rosterFetchedAt_=new Date().toISOString();saveRosterCache();writeCommonRoster();   // サーバーから取り直せたので「名簿を捨てた印」を下ろす（emptyGuarded 側では下ろさない）
         /* 統合 0004（2026-09-26・段階移行の①）: 基本項目の写しを Supabase へ。事務所・管理者として Google で
            ログインしている時だけ書く（それ以外・現場端末では何もしない）。失敗しても一覧の動きは変えない */
         /* 写しの記録には、この一覧と一緒に届いた版数（stateRev・srev）も残す（移行 0019・2026-10-22・反証レビューの指摘）。
@@ -1009,6 +1009,10 @@ var weightIdx={};   // renderRoster が毎回作り直す（体重アプリで�
      ★ここに機微情報（病名・処方・家族連絡先・体重の実測値など）は足さない。
        この値は全アプリの端末 localStorage に残るため、増やすほど回収できなくなる。 */
 var COMMON_KEY='su_residents_common';
+/* この画面がサーバーから名簿を取り直せた時刻（ISO・メモリだけ）。共有名簿に fetchedAt として添える（2026-12-02）。
+   共有名簿の updatedAt は「書いた時刻」で、端末の控えの名簿（何週間も前のことがある）を書いた時にも今の時刻になる。
+   週間計画は介護度をそろえる時に、この「取り直した時刻」で新しさを決める（取り直せていない時は添えない） */
+var rosterFetchedAt_='';
 var COMMON_FIELDS=['name','kana','room','gender','careLevel','height','hospitalized'];
 function writeCommonRoster(){
   /* ★現場端末では書かない（2026-10-01）。切り替えで roster を空にした後に届いた応答（入院トグル・保存の後処理）が、
@@ -1027,7 +1031,9 @@ function writeCommonRoster(){
       if(Array.isArray(r.targetApps))e.targetApps=r.targetApps.slice(); // 対象アプリのフラグも配信
       return e;
     });
-    localStorage.setItem(COMMON_KEY,JSON.stringify({v:1,updatedAt:new Date().toISOString(),residents:residents}));
+    var cm={v:1,updatedAt:new Date().toISOString(),residents:residents};
+    if(rosterFetchedAt_)cm.fetchedAt=rosterFetchedAt_;
+    localStorage.setItem(COMMON_KEY,JSON.stringify(cm));
   }catch(e){/* 共有キャッシュは失敗しても本体運用に影響させない */}
 }
 
@@ -10579,10 +10585,10 @@ function clhPromoteInEdit_(due){
   var box=$('editBox'); if(!box||!editing||!Array.isArray(editing.careLevelHistory)||!due) return false;
   collectCareHist();
   var s=editing.careLevelHistory[due.index];
-  if(!s||!clhSame_(s,due.row)) return false;   /* 開いた画面の行が違う時は何もしない（取り違えない） */
+  if(!s||!clhSame_(s,due.row)){ toast('履歴の行が変わったため入れられません。編集画面で手で入れてください'); return false; }   /* 開いた画面の行が違う時は何もしない（取り違えない） */
   var want={careLevel:clhNorm_(s.value), careCertStart:clhNorm_(s.certStart), careCertEnd:clhNorm_(s.certEnd), certDate:clhNorm_(s.certDate)};
   var keys=['careLevel','careCertStart','careCertEnd','certDate'], els={}, old={}, i, k;
-  for(i=0;i<keys.length;i++){ k=keys[i]; els[k]=box.querySelector('[data-k="'+k+'"]'); if(!els[k]) return false; old[k]={type:els[k].type,value:els[k].value}; }
+  for(i=0;i<keys.length;i++){ k=keys[i]; els[k]=box.querySelector('[data-k="'+k+'"]'); if(!els[k]){ toast('介護度の欄が見つからないため入れられません。編集画面で手で入れてください'); return false; } old[k]={type:els[k].type,value:els[k].value}; }
   for(i=1;i<keys.length;i++){ k=keys[i]; if(want[k]&&!isISODate(want[k])){ toast('履歴の行の日付が読めないため入れられません。編集画面で手で入れてください'); return false; } }
   for(i=0;i<keys.length;i++){ k=keys[i]; if(i>0&&els[k].type==='text') els[k].type='date'; els[k].value=want[k]; }
   for(i=0;i<keys.length;i++){ k=keys[i];

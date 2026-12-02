@@ -366,14 +366,20 @@ group('6b. マスタの介護度が文字でない時は直す前と同じ代入
 group('6c. 古い共有名簿（LS）では介護度を書き換えない（2026-12-02 本人指示「介護度が元に戻る」の直し）');
 {
   const mk = () => ({ id: 'r1', name: '架空 一郎', masterId: 'm1', careLevel: '要介護3', room: '101', events: [] });
-  const lsPut = (bx, lv, at, room) => { bx.__store.su_residents_common = JSON.stringify({ v: 1, updatedAt: at,
-    residents: [{ masterId: 'm1', name: '架空 一郎', careLevel: lv, room: room || '101', active: true }] }); };
+  /* 入居者マスタが書く形: updatedAt＝書いた時刻（いつも今）・fetchedAt＝サーバーから名簿を取り直せた時刻（取り直せていなければ無い） */
+  const lsPut = (bx, lv, fetchedAt, room, updatedAt) => { const o = { v: 1, updatedAt: updatedAt || new Date().toISOString(),
+    residents: [{ masterId: 'm1', name: '架空 一郎', careLevel: lv, room: room || '101', active: true }] };
+    if (fetchedAt) o.fetchedAt = fetchedAt; bx.__store.su_residents_common = JSON.stringify(o); };
   const iso = (msAgo) => new Date(Date.now() - msAgo).toISOString();
   /* 端末で入居者マスタを最後に開いたのが3週間前（その時は要介護2）。今の週間計画はほかの端末がそろえた要介護3 */
   B.DB = { residents: [mk()] }; B.csStateRevCommon_ = null; lsPut(B, '要介護2', iso(21 * 864e5), '102');
   B.mergeCommonSchedule();
   t('6c-1 古い共有名簿（3週間前）では介護度を戻さない（要介護3のまま）', B.DB.residents[0].careLevel === '要介護3', B.DB.residents[0].careLevel);
   t('6c-2 部屋は今までどおり共有名簿から（介護度だけを止める）', B.DB.residents[0].room === '102', B.DB.residents[0].room);
+  /* 端末の控えの古い名簿を入居者マスタが今書いた（updatedAt は今・取り直せていないので fetchedAt が無い）＝古いと見る（反証レビュー 高2） */
+  B.DB = { residents: [mk()] }; lsPut(B, '要介護2', null, '101', new Date().toISOString());
+  B.mergeCommonSchedule();
+  t('6c-2b 書いた時刻が今でも、取り直した時刻が無ければ戻さない', B.DB.residents[0].careLevel === '要介護3', B.DB.residents[0].careLevel);
   /* 時刻の無い共有名簿も古いと見る */
   B.DB = { residents: [mk()] }; B.__store.su_residents_common = JSON.stringify({ residents: [{ masterId: 'm1', name: '架空 一郎', careLevel: '要介護2', active: true }] });
   B.mergeCommonSchedule();
@@ -391,20 +397,25 @@ group('6c. 古い共有名簿（LS）では介護度を書き換えない（2026
   B.mergeCommonSchedule({ residents: [{ masterId: 'm1', name: '架空 一郎', careLevel: '要介護1', room: '101', active: true }] });
   t('6c-6 直接読んだ名簿ならいつもそろえる（要介護1）', B.DB.residents[0].careLevel === '要介護1');
   /* 直接読んだ写し（スナップショット）があり、共有名簿の方が古い → 写しでそろえる */
-  B.DB = { residents: [mk()] }; lsPut(B, '要介護2', iso(21 * 864e5));
+  B.DB = { residents: [mk()] }; lsPut(B, '要介護2', iso(21 * 864e5), '101', iso(21 * 864e5));
   B.csStateRevCommon_ = { at: Date.now() - 1000, data: { residents: [{ masterId: 'm1', name: '架空 一郎', careLevel: '要介護5', room: '101', active: true }] } };
   const cfgKeep = B.csGetMasterCfg; B.csGetMasterCfg = () => ({ url: 'https://example.invalid/x', token: 't' });
   B.mergeCommonSchedule();
   t('6c-7 写しが新しい時は写しでそろえる（要介護5）', B.DB.residents[0].careLevel === '要介護5', B.DB.residents[0].careLevel);
-  /* 写しの後にこの端末の入居者マスタが共有名簿を書き直した → 共有名簿でそろえる */
-  B.DB = { residents: [mk()] }; lsPut(B, '要介護4', new Date(Date.now() + 1000).toISOString());
+  /* 写しの後にこの端末の入居者マスタが共有名簿を書き直し、サーバーから取り直せていた → 共有名簿でそろえる */
+  B.DB = { residents: [mk()] }; lsPut(B, '要介護4', new Date(Date.now() + 1000).toISOString(), '101', new Date(Date.now() + 1000).toISOString());
   B.mergeCommonSchedule();
-  t('6c-8 写しより新しい共有名簿ならそれでそろえる（要介護4）', B.DB.residents[0].careLevel === '要介護4', B.DB.residents[0].careLevel);
+  t('6c-8 写しより新しく、取り直した共有名簿ならそれでそろえる（要介護4）', B.DB.residents[0].careLevel === '要介護4', B.DB.residents[0].careLevel);
+  /* 写しより後に書かれたが、取り直せていない共有名簿（控えの名簿を書いただけ）→ 介護度に触らない（反証レビュー 高2） */
+  B.DB = { residents: [mk()] }; lsPut(B, '要介護2', iso(21 * 864e5), '101', new Date(Date.now() + 1000).toISOString());
+  B.mergeCommonSchedule();
+  t('6c-8b 写しより後に書かれても、取り直した時刻が古ければ戻さない', B.DB.residents[0].careLevel === '要介護3', B.DB.residents[0].careLevel);
   B.csGetMasterCfg = cfgKeep; B.csStateRevCommon_ = null; delete B.__store.su_residents_common;
   /* 判定の関数そのもの */
   const now = Date.parse('2026-12-02T00:00:00Z');
-  t('6c-9 判定: 先の時刻は5分のずれまで', B.csCommonLsFresh_({ updatedAt: '2026-12-02T00:04:00Z' }, now) === true && B.csCommonLsFresh_({ updatedAt: '2026-12-02T00:06:00Z' }, now) === false);
-  t('6c-10 判定: 読めない時刻・文字でない時刻は false', B.csCommonLsFresh_({ updatedAt: 'x' }, now) === false && B.csCommonLsFresh_({ updatedAt: 1 }, now) === false && B.csCommonLsFresh_(null, now) === false);
+  t('6c-9 判定: 先の時刻は5分のずれまで', B.csCommonLsFresh_({ fetchedAt: '2026-12-02T00:04:00Z' }, now) === true && B.csCommonLsFresh_({ fetchedAt: '2026-12-02T00:06:00Z' }, now) === false);
+  t('6c-10 判定: 読めない時刻・文字でない時刻は false', B.csCommonLsFresh_({ fetchedAt: 'x' }, now) === false && B.csCommonLsFresh_({ fetchedAt: 1 }, now) === false && B.csCommonLsFresh_(null, now) === false);
+  t('6c-11 判定: 書いた時刻（updatedAt）だけでは新しいと見ない', B.csCommonLsFresh_({ updatedAt: '2026-12-02T00:00:00Z' }, now) === false);
 }
 
 group('7. 予約だけ直した時も「最後に直した人」が動く');

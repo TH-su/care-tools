@@ -153,5 +153,23 @@ console.log('\n— 3. 画面だけ（印刷で隠す）・現場の端末では�
   t('紙の文言は「現在」のまま（足した文は .clh-due の中＝印刷で隠れる）', /var tail=s\.__cur \? '現在'/.test(RM) && /<span class="clh-due">（'\+\(chDue\.ended/.test(RM));
 }
 
+console.log('\n— 4. 共有名簿に「サーバーから取り直した時刻」を添える（週間計画が介護度の新しさを決める・2026-12-02） —');
+{
+  const store = {};
+  const w = { JSON, Date, Array, String, roster: [{ id: 'm1', name: '架空 一郎', careLevel: '要介護2', active: true }], rosterPurged_: false,
+    getDeviceRole: () => 'office', _ymd: (v) => v, localStorage: { setItem: (k, v) => { store[k] = v; } } };
+  vm.createContext(w);
+  vm.runInContext([line(RM, /var COMMON_KEY=[^\n]*/), line(RM, /var rosterFetchedAt_=[^\n]*/), cutF(RM, 'writeCommonRoster')].join('\n'), w);
+  w.writeCommonRoster();
+  const a = JSON.parse(store.su_residents_common);
+  t('控えの名簿を書いただけ（取り直していない）時は fetchedAt を添えない', typeof a.updatedAt === 'string' && !('fetchedAt' in a), a);
+  w.rosterFetchedAt_ = '2026-12-02T01:00:00.000Z';
+  w.writeCommonRoster();
+  const b2 = JSON.parse(store.su_residents_common);
+  t('取り直せた後は fetchedAt を添える', b2.fetchedAt === '2026-12-02T01:00:00.000Z', b2);
+  t('取り直しに成功した所でだけ時刻を入れる（refreshRoster の取り直しの行）', /roster=list\.map\(normRosterRow\);rosterPurged_=false;rosterFetchedAt_=new Date\(\)\.toISOString\(\);saveRosterCache\(\);writeCommonRoster\(\);/.test(RM)
+    && (RM.match(/rosterFetchedAt_=new Date/g) || []).length === 1);
+}
+
 console.log('\n合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗');
 if (fail) process.exit(1);

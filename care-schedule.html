@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-k+KDrW4fBxJrhLKIJuB5W/VOy7MfI4xYbGbNcaKOU84='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-1IymZM1dh7GqB2AV655gH5vluzMDQ/WVQulNvLvC2ug='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- 検索エンジンに載せない（公開URLだが業務用ツールのため） -->
 <meta name="robots" content="noindex,nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=0.2,user-scalable=yes,viewport-fit=cover">
@@ -5879,13 +5879,14 @@ function csApplyMasterNameCut(tgt, c, allowDelete){
    引数なしの既存呼び出し（起動時・adopt）は従来どおり共有名簿(LS)を読む。 */
 /* 入居者マスタの取り込みで決まった介護度の知らせ（利用者id → resolveLevel の notice・hold／mismatch）。保存しない・メモリだけ（2026-11-27） */
 var csPlanLvNotice_ = Object.create(null);
-/* 共有名簿（LS）を介護度の元にしてよいほど新しいか。入居者マスタ（resident-master.js の writeCommonRoster）が書いた時刻 updatedAt が
-   今から15分以内（先の時刻は5分のずれまで）の時だけ true。時刻が無い・読めない時は false（2026-12-02・15分は仮置き） */
+/* 共有名簿（LS）を介護度の元にしてよいほど新しいか。入居者マスタ（resident-master.js の writeCommonRoster）が添える
+   「サーバーから名簿を取り直せた時刻」fetchedAt が今から15分以内（先の時刻は5分のずれまで）の時だけ true。
+   updatedAt（書いた時刻）は使わない（端末の控えの古い名簿を書いた時も今の時刻になるため）。無い・読めない時は false（2026-12-02・15分は仮置き） */
 var CS_COMMON_LV_FRESH_MS = 15 * 60 * 1000;
 function csCommonLsFresh_(data, now){
   try{
-    if (!data || typeof data.updatedAt !== 'string' || !data.updatedAt) return false;
-    var t = new Date(data.updatedAt).getTime();
+    if (!data || typeof data.fetchedAt !== 'string' || !data.fetchedAt) return false;
+    var t = new Date(data.fetchedAt).getTime();
     if (!isFinite(t)) return false;
     return (now - t) <= CS_COMMON_LV_FRESH_MS && (t - now) <= 5 * 60 * 1000;
   }catch(e){ return false; }
@@ -5917,8 +5918,7 @@ function mergeCommonSchedule(extData){
       if (snap && snap.data && cfg0 && cfg0.token){
         var lsAt = 0;
         try{ lsAt = (data && data.updatedAt) ? new Date(data.updatedAt).getTime() : 0; }catch(e2){ lsAt = 0; }
-        if (!(lsAt > snap.at)) { data = snap.data; lvFresh = true; }
-        else lvFresh = true;   /* 直接読んだ後に、この端末の入居者マスタが共有名簿を書き直した＝より新しい */
+        if (!(lsAt > snap.at)) { data = snap.data; lvFresh = true; }   /* 共有名簿の方が新しい時は、上の取り直した時刻の判定のまま */
       }
     }catch(e3){}
   }
@@ -6117,7 +6117,9 @@ function csStateRevTick_(){
         csStateRevOk_ = true;
         var sv = csPickSrev_(j);
         if (sv !== null && csStateSrevLast_ === null) csStateSrevLast_ = sv;   // srev の初回基準（旧マスタGAS応答では触らない）
-        if (csStateRevLast_ === null){ csStateRevLast_ = rev; csStateRevBusy_ = false; return; }  // 初回は基準確定のみ（ワースケ baseRev 型）
+        /* 初回も名簿を1回取り直す（2026-12-02）。介護度は古い共有名簿では動かさないので、開いた時に今のマスタの介護度を1回読んでそろえる
+           （週間計画を開いている端末が無い間にマスタで直した介護度・切り替わった計画の知らせ）。基準は取り直しが決める（失敗したら次の見張りで再び） */
+        if (csStateRevLast_ === null){ csStateRevRefresh_(cfg, rev, sv); return; }
         var revCh = (rev !== csStateRevLast_), metaCh = (sv !== null && sv !== csStateSrevLast_);
         if (!revCh && !metaCh){ csStateRevBusy_ = false; return; }                                // rev も srev も動いていない＝ここで終了（転送ゼロ）
         csStateRevRefresh_(cfg, rev, sv);              // どちらかが変化: 名簿を取り直して取り込み
