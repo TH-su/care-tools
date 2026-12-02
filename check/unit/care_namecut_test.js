@@ -92,6 +92,8 @@ vm.runInContext([
   cs.grabFn('csApplyMasterHospitalized'),
   cs.grabDeclAsVar('SU_COMMON_KEY'),
   cs.grabFn('csApplyMasterNameCut'),
+  cs.grabDeclAsVar('CS_COMMON_LV_FRESH_MS'),
+  cs.grabFn('csCommonLsFresh_'),
   cs.grabFn('mergeCommonSchedule')
 ].join('\n'), A);
 
