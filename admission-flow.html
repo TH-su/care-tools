@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-SJRCVgYaNZ2rLAJ6e8xdVtt0KEpO4lMhOlaI0lnZyzw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-7kB2OoewFrsLU96EMzuXyle6A/JH4iwTUuDYx9mTERk='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
 <!-- 機微情報を含むためキャッシュ無効（入居者マスタ・職員マスタと同じ扱い。
@@ -111,10 +111,13 @@ main { max-width: 760px; margin: 0 auto; padding: 12px max(12px, env(safe-area-i
    ・案件は段階ごとに1枚の箱へ行で並べる（1件ずつの箱と影をやめ、行の間は細い線）
    ・段階は行の右の札（色は段階ごと）と細い進み具合の線で出す（今までの段階バーと「段階（n/7）」と同じ中身）
    ・上に「すべて・調整中・入居済み・見送り」の切替と件数。既定は「すべて」 */
-.lgrp { display: inline-flex; margin: 0 0 8px; border: 1px solid var(--g3); border-radius: 10px; overflow: hidden; background: #fff; max-width: 100%; }
-.lgrp button { font: inherit; font-size: 0.8125rem; color: var(--g8); background: #fff; border: 0; border-right: 1px solid var(--g3);
+.lgrp { display: inline-flex; flex-wrap: wrap; margin: 0 0 8px; max-width: 100%; }
+/* 狭い幅では折り返す（箱で切ってボタンを隠さない）。ボタンごとに枠を持ち、隣と1px重ねて1本の線に見せる */
+.lgrp button { font: inherit; font-size: 0.8125rem; color: var(--g8); background: #fff; border: 1px solid var(--g3); margin: 0 -1px 0 0;
   padding: 6px 12px; min-height: 36px; cursor: pointer; white-space: nowrap; }
-.lgrp button:last-child { border-right: 0; }
+.lgrp button:first-child { border-radius: 10px 0 0 10px; }
+.lgrp button:last-child { border-radius: 0 10px 10px 0; margin-right: 0; }
+.lgrp button.on { border-color: var(--pri); position: relative; }
 .lgrp button b { margin-left: 5px; font-weight: 700; color: var(--g9); }
 .lgrp button.on { background: var(--pri); color: #fff; }
 .lgrp button.on b { color: #fff; }
@@ -143,7 +146,7 @@ main { max-width: 760px; margin: 0 auto; padding: 12px max(12px, env(safe-area-i
 .cand .c-st .mini-steps i { height: 4px; }
 .cstg { display: inline-flex; align-items: center; gap: 4px; font-size: 0.71875rem; font-weight: 700; border-radius: 999px;
   padding: 1px 9px; background: var(--g2); color: var(--g8); white-space: nowrap; }
-.cstg .mini-lbl { margin: 0; font-weight: 400; color: inherit; opacity: .8; }
+.cstg .mini-lbl { margin: 0; font-weight: 400; color: inherit; }
 .cstg.s-tour { background: #e8eefc; color: #2747a0; }
 .cstg.s-applied, .cstg.s-screening { background: #fff3e0; color: #9a4b00; }
 .cstg.s-decided, .cstg.s-contracted { background: #e0f2f1; color: #00695c; }
@@ -2370,14 +2373,16 @@ var listQ = '';
 var listFilter = '';
 var listSort = 'stage';
 var listMode = 'rows';
+function listKnown_(tbl, v) { return typeof v === 'string' && Object.prototype.hasOwnProperty.call(tbl, v); }
 function loadListPref() {
   try {
     var o = JSON.parse(localStorage.getItem(LIST_KEY) || '{}');
     /* ★既知の値だけを通す。壊れた値で起動できなくならないようにする */
-    if (o && LIST_SORTS[o.sort]) listSort = o.sort;
-    if (o && LIST_MODES[o.mode]) listMode = o.mode;
-    if (o && LIST_GROUPS[o.group]) listGroup = o.group;
-    if (o && LIST_LOOKS[o.look]) listLook = o.look;
+    /* ★表の持ち物（hasOwnProperty）だけを通す。"constructor" などの名前を既知の値と取り違えないため */
+    if (o && listKnown_(LIST_SORTS, o.sort)) listSort = o.sort;
+    if (o && listKnown_(LIST_MODES, o.mode)) listMode = o.mode;
+    if (o && listKnown_(LIST_GROUPS, o.group)) listGroup = o.group;
+    if (o && listKnown_(LIST_LOOKS, o.look)) listLook = o.look;
   } catch (e) {}
 }
 function saveListPref() {
@@ -2586,6 +2591,8 @@ function renderList() {
   var inThisMonth = 0, working = 0, moveThisMonth = 0, waitAll = 0, overAll = 0, nudgeAll = 0, delCount = 0;
   DB.candidates.forEach(function (c) {
     if (c.deleted) { delCount++; return; }
+    /* しぼりこみの札の数は、選んでいる区分の中で数える（札の数と一覧の数を合わせる） */
+    if (!listInGroup(c, listGroup)) return;
     if ((c.stageDates.inquiry || '').slice(0, 7) === ym) inThisMonth++;
     if (c.stage !== 'movedin' && c.stage !== 'lost') {
       working++;
@@ -2616,7 +2623,8 @@ function renderList() {
 
   if (!cands.length) {
     box.innerHTML = (listQ || listFilter)
-      ? '<div class="empty">条件に合う案件がありません。<br>検索語を消すか、しぼりこみを解除してください。</div>'
+      ? '<div class="empty">条件に合う案件がありません。<br>検索語を消すか、しぼりこみを解除してください。' +
+        (listGroup !== 'all' ? '<br>上の「すべて」を押すと、ほかの区分の案件も対象になります。' : '') + '</div>'
       : (listGroup !== 'all' && DB.candidates.some(function (c) { return !c.deleted; }))
       ? '<div class="empty">この区分の案件はありません。<br>上の「すべて」を押すと全部を表示します。</div>'
       : '<div class="empty">まだ案件がありません。<br>問い合わせが来たら右下の「＋」で起票してください。</div>';
@@ -2625,7 +2633,7 @@ function renderList() {
   }
 
   var h = '';
-  if (listQ || listFilter) h += '<p class="lhit">' + cands.length + '件を表示しています</p>';
+  if (listQ || listFilter) h += '<p class="lhit">' + cands.length + '件を表示しています' + (listQ && listGroup !== 'all' ? '（検索はすべての区分から）' : '') + '</p>';
   h += (listMode === 'board') ? listBoardHtml(cands) : listRowsHtml(cands);
   box.innerHTML = h;
   Array.prototype.forEach.call(box.querySelectorAll('[data-open]'), function (b) {
@@ -2665,7 +2673,12 @@ function listCmpBy(sort) {
 function listCands() {
   var q = asStr(listQ).trim().toLowerCase();
   var ym = todayYmd().slice(0, 7);
-  return activeCands().filter(function (c) { return listInGroup(c, listGroup) && listMatch(c, q, listFilter, ym); });
+  /* 検索している間は区分を問わず全部から探す（区分の外の方を探して0件にならないように）。
+     左右2分割で開いている案件は、区分の外でも左の一覧に出す（今どれを開いているかを見失わないように） */
+  var openId = ($('sc-view') && $('sc-view').classList.contains('on')) ? curId : null;
+  return activeCands().filter(function (c) {
+    return (q || c.id === openId || listInGroup(c, listGroup)) && listMatch(c, q, listFilter, ym);
+  });
 }
 /* 案件の区分（調整中・入居済み・見送り・削除済み）。★画面の状態を読まない純粋な判定 */
 function listGroupOf(c) {
@@ -2677,7 +2690,9 @@ function listGroupOf(c) {
 /* 区分で絞る。「全部」は今までどおり全部（削除済みは「削除済みも表示」の時だけ＝activeCands のまま）。
    知らない区分は全部出す側へ倒す */
 function listInGroup(c, g) {
-  if (!g || g === 'all' || !LIST_GROUPS[g]) return true;
+  if (!g || g === 'all' || !listKnown_(LIST_GROUPS, g)) return true;
+  /* 削除済みは「削除済みも表示」の時だけ来る（activeCands）。その時はどの区分でも出す */
+  if (c.deleted) return true;
   return listGroupOf(c) === g;
 }
 function renderListGroups() {
@@ -2695,7 +2710,7 @@ function renderListGroups() {
   Array.prototype.forEach.call($('lgrp').querySelectorAll('[data-g]'), function (b) {
     b.addEventListener('click', function () {
       var g = b.getAttribute('data-g');
-      if (!LIST_GROUPS[g] || g === listGroup) return;
+      if (!listKnown_(LIST_GROUPS, g) || g === listGroup) return;
       listGroup = g; saveListPref(); renderList();
     });
   });
@@ -2708,7 +2723,7 @@ function listRowsHtml(cands) {
   if (listSort !== 'stage') {
     if (classic) { cands.slice().sort(listCmp).forEach(function (c) { h += candCard(c); }); return h; }
     h = '<div class="cgrp">';
-    cands.slice().sort(listCmp).forEach(function (c) { h += candCard(c); });
+    cands.slice().sort(listCmp).forEach(function (c) { h += candCard(c, true); });
     return h + '</div>';
   }
   var groups = STAGES.map(function (s) { return { key: s[0], label: s[1], items: [] }; });
@@ -2727,13 +2742,13 @@ function listRowsHtml(cands) {
     if (!g || !g.items.length) return;
     h += '<div class="stage-h">' + esc(g.label) + '<span class="n">' + g.items.length + '件</span></div>';
     g.items.sort(listCmp);
-    g.items.forEach(function (c) { h += candCard(c); });
+    g.items.forEach(function (c) { h += candCard(c, !classic); });
   });
   [lost, del].forEach(function (g) {
     if (!g.items.length) return;
     h += '<div class="stage-h">' + esc(g.label) + '<span class="n">' + g.items.length + '件</span></div>';
     g.items.sort(listCmp);
-    g.items.forEach(function (c) { h += candCard(c); });
+    g.items.forEach(function (c) { h += candCard(c, !classic); });
   });
   /* 段階の見出しも同じ箱の中の帯にする（段階ごとの箱にすると1件の段階でも箱の余白が重なる）。カード表示は元のまま */
   return classic ? h : '<div class="cgrp">' + h + '</div>';
@@ -2749,6 +2764,8 @@ function listBoardHtml(cands) {
     cols[i].items.push(c);
   });
   var all = cols.concat(extra.filter(function (g) { return g.items.length; }));
+  /* 区分を選んでいる時は、中身のある列だけを出す（空の列「—」が並んで中身が画面の外に行かないように） */
+  if (listGroup !== 'all') all = all.filter(function (g) { return g.items.length; });
   return '<div class="board">' + all.map(function (g) {
     g.items.sort(listCmp);
     return '<div class="bcol"><div class="bh">' + esc(g.label) + '<span class="n">' + g.items.length + '</span></div>' +
@@ -2768,7 +2785,7 @@ function bindSumbar() {
     });
   });
 }
-function candCard(c) {
+function candCard(c, compact) {
   var st = taskStats(c);
   var tags = '';
   if (c.source) tags += '<span class="tag src">' + esc(c.source + (c.sourceDetail ? '：' + c.sourceDetail : '')) + '</span>';
@@ -2796,8 +2813,8 @@ function candCard(c) {
     }
   }
   /* 段階バー（今どこか）。見送り・削除済みには出さない */
-  /* 元のカードの見え方（カード表示・ボード表示）。2026-12-01 までと同じ組み立て */
-  if (listLook === 'cards' || listMode === 'board') {
+  /* 元のカードの見え方（一覧のカード表示・ボード表示・集計の案件一覧）。2026-12-01 までと同じ組み立て。詰めた行は一覧の詰めた表示だけ */
+  if (!compact) {
     var csteps = '';
     if (!c.deleted && c.stage !== 'lost') {
       var ccur = stageIdx(c.stage);
