@@ -57,6 +57,7 @@ function rpcAnswer(name, a) {
   return { status: 404, body: { code: 'PGRST202', message: 'not served' } };
 }
 
+const gasFail = { full: false };
 const SAMPLE = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'facility-profile.sample.json'), 'utf8'));
 const srv = await startServer(process.cwd(), 0);
 const browser = await chromium.launch();
@@ -66,6 +67,8 @@ async function open(opts) {
   await ctx.route(fx.match, (route) => {
     let body = {};
     try { body = JSON.parse(route.request().postData() || '{}'); } catch (e) { /* 本文の無い要求 */ }
+    /* 病名・定期薬の読み取りを失敗させる場面（gasFail.full） */
+    if (gasFail.full && (body.action === 'getListFull' || body.action === 'getResident')) return route.fulfill({ status: 500, contentType: 'text/plain', headers: { 'Access-Control-Allow-Origin': '*' }, body: 'x' });
     const res = fx.respond(body);
     /* 5人目の氏名を危険な文字にする（名簿・一覧・1人ずつの全部で同じ） */
     const fix = (r) => { if (r && String(r.id) === 'R05') r.name = DANGER; };
@@ -257,6 +260,50 @@ try {
   const real = await p.evaluate(() => { const r = SUPrint.estimate('pho'); return r && r.pages; });
   await p.keyboard.press('Escape');
   t('7h. 印刷のボタンで設定の窓が開き、A4縦・見込み 4 枚（架空の16名・カードを割らない送り方＝実際の紙と同じ枚数）', /A4\s*縦/.test(est) && /見込み 4 枚/.test(est) && real === 4, { est, real });
+  /* 7i. 外す答えを遅らせ、届く前に別の方を開いても、一覧へ戻ると外した方の写真は出ず、読み直す */
+  await openRes(p, 'R05');
+  await p.waitForSelector('#viewBox [data-rph="del"]', { timeout: 15000 });
+  store.delay.R05 = 1500;
+  await p.click('#viewBox [data-rph="del"]');
+  await p.waitForSelector('.sud-dlg[open] .sud-btn.pri', { timeout: 5000 });
+  await p.keyboard.press('Enter');
+  for (let i = 0; i < 100 && !(lastCall('res_photo_del') && lastCall('res_photo_del').a.p_id === 'R05'); i++) await p.waitForTimeout(30);
+  await openRes(p, 'R04');
+  await p.waitForTimeout(2000);
+  store.delay = {};
+  const getsI = store.calls.filter((c) => c.name === 'res_photo_get').length;
+  await p.evaluate(() => { showScreen('list'); renderRoster(); });
+  await p.waitForFunction(() => document.querySelector('#phoSheet[data-ph="done"] .pho-card'), null, { timeout: 15000 });
+  await p.waitForTimeout(300);
+  const g7i = await p.evaluate(() => ({ r05: !!document.querySelector('#phoSheet .pho-card[data-id="R05"] img'), r01: !!document.querySelector('#phoSheet .pho-card[data-id="R01"] img') }));
+  const reread = store.calls.filter((c) => c.name === 'res_photo_get').slice(getsI).some((c) => (c.a.p_ids || []).includes('R05'));
+  t('7i. 外す答えが届く前に別の方を開いても、一覧へ戻ると外した方の写真は出ず、読み直す', !store.rows.R05 && !g7i.r05 && g7i.r01 && reread, { g7i, reread, row: !!store.rows.R05 });
+
+  /* 7j. 薬情の帯が出ている時も、写真の枠へのドラッグは受け取りの印が「なし」にならず、落とすと貼れる */
+  await openRes(p, 'R06');
+  await p.waitForSelector('#viewBox [data-rph="pick"]', { timeout: 15000 });
+  const putsJ = store.calls.filter((c) => c.name === 'res_photo_put').length;
+  const pngJ = (await pngOf(p, 120, 160)).toString('base64');
+  const dj = await p.evaluate((b64) => {
+    window.yjpCan_ = function () { return true; };   /* 管理者・Mac・フォルダの道具がある時の帯を出した状態にする */
+    const bar = document.getElementById('yjpBar'); if (bar && !bar.firstChild) bar.innerHTML = '<div class="yjp-test">帯</div>';
+    const bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    const dt = new DataTransfer(); dt.items.add(new File([u8], 'drop.png', { type: 'image/png' }));
+    /* 作った DataTransfer は受け取りの印を書き換えられないので、書いた値を順に控えて最後の値を見る（ブラウザは最後の値で落とせるかを決める） */
+    const effs = []; Object.defineProperty(dt, 'dropEffect', { get() { return effs.length ? effs[effs.length - 1] : 'none'; }, set(v) { effs.push(v); }, configurable: true });
+    const slot = document.querySelector('#viewBox .rph-box .rph-fig') || document.querySelector('#viewBox .rph-box');
+    const ov = new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt });
+    slot.dispatchEvent(ov);
+    const eff = dt.dropEffect;
+    slot.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    return { eff, bar: !!(bar && bar.firstChild), prevented: ov.defaultPrevented };
+  }, pngJ);
+  for (let i = 0; i < 200 && store.calls.filter((c) => c.name === 'res_photo_put').length === putsJ; i++) await p.waitForTimeout(50);
+  const putJ = lastCall('res_photo_put');
+  t('7j. 薬情の帯が出ている時も、写真の枠のドラッグは受け取りの印が copy・落とすと貼れる', dj.bar && dj.eff === 'copy' && dj.prevented && store.calls.filter((c) => c.name === 'res_photo_put').length === putsJ + 1 && putJ.a.p_id === 'R06', { dj, putJ: putJ && putJ.a.p_id });
+  await p.waitForFunction(() => { const b = document.querySelector('#viewBox [data-rph="pick"]'); return b && !b.disabled; }, null, { timeout: 15000 });
+  await p.evaluate(() => showScreen('list'));
+
   await p.click('#phoBar [data-pm="pick"]');   /* 9. の読み込み直しは「選んだ方だけ」のまま確かめる */
   /* 9. 読み込み直しても写真つき一覧のまま（選んだ方は残らない＝案内）→ 全員に戻すと全員 */
   await p.reload({ waitUntil: 'load' });
@@ -289,6 +336,15 @@ try {
   const nlSlot = await nl.p.$('#viewBox .rph-box');
   t('10b. ログインしていない端末では写真の関数を呼ばず、写真の枠も出さない', store.calls.length === before && !nlSlot);
   await nl.ctx.close();
+
+  /* 7k. 病名・定期薬を取れなかった時は、本文も「取得しています…」のまま止めず、取れなかった旨と取り直しの案内を出す */
+  gasFail.full = true;
+  const ff = await open({ view: 'pho' });
+  await ff.p.waitForFunction(() => /最新に取り直す/.test((document.getElementById('phoSheet') || {}).textContent || ''), null, { timeout: 45000 }).catch(() => {});
+  const ffTx = await ff.p.evaluate(() => ({ sheet: (document.getElementById('phoSheet') || {}).textContent || '', bar: (document.getElementById('phoStatus') || {}).textContent || '' }));
+  t('7k. 病名・定期薬を取れなかった時は、本文にも取れなかった旨と取り直しの案内（帯と食い違わない）', /取得できませんでした/.test(ffTx.sheet) && /最新に取り直す/.test(ffTx.sheet) && !/取得しています/.test(ffTx.sheet) && /取得できませんでした/.test(ffTx.bar), ffTx);
+  await ff.ctx.close();
+  gasFail.full = false;
 
   /* 5b. 一覧で関数が無い時は写真なしのまま一覧を出し、帯で知らせる */
   store.nofunc = true;

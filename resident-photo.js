@@ -105,6 +105,7 @@
     slot.addEventListener('dragover', function (e) {
       if (!D.mem || !D.mem.can || D.mem.busy || D.mem.state !== 'ok') return;
       e.preventDefault(); slot.classList.add('rph-over');
+      try { e.dataTransfer.dropEffect = 'copy'; } catch (er) { /* 何もしない */ }
     });
     slot.addEventListener('dragleave', function () { slot.classList.remove('rph-over'); });
     slot.addEventListener('drop', function (e) {
@@ -152,7 +153,9 @@
       if (dStale(mem, dg)) return null;
       if (!s.ok) { mem.busy = ''; mem.msg = s.msg; dPaint(); say(s.msg); return null; }
       mem.busy = '保存しています…'; dPaint();
+      listForget(mem.id);   /* 送る時にも一覧の控えを捨てる（答えを待つ間に一覧へ戻っても古い写真を出さない） */
       return P().put(mem.id, s.dataUrl, mem.photo ? mem.rev : null).then(function (x) {
+        listForget(mem.id);   /* 成功・衝突・失敗のどれでも、画面が古くなっていても先に捨てる（書いたかもしれないため） */
         if (dStale(mem, dg)) return;
         mem.busy = '';
         if (x.kind === 'ok') { mem.photo = s.dataUrl; mem.rev = x.rev; mem.msg = ''; dPaint(); say('写真を保存しました'); listForget(mem.id); return; }
@@ -172,7 +175,9 @@
     confirmDo((nm ? nm + 'さんの写真' : 'この方の写真') + 'を外します。よろしいですか？').then(function (ok) {
       if (!ok || dStale(mem, dg) || mem.busy) return null;
       mem.busy = '写真を外しています…'; mem.msg = ''; dPaint();
+      listForget(mem.id);
       return P().del(mem.id, mem.rev).then(function (x) {
+        listForget(mem.id);   /* 成功・衝突・失敗のどれでも、画面が古くなっていても先に捨てる */
         if (dStale(mem, dg)) return;
         mem.busy = '';
         if (x.kind === 'ok') { mem.photo = null; mem.rev = null; dPaint(); say('写真を外しました'); listForget(mem.id); return; }
@@ -188,7 +193,7 @@
     L.picked = Object.create(null); L.photos = Object.create(null); L.ph = 'idle'; L.key = ''; L.gen++; L.refs = null;
     D.mem = null;
   }
-  function listForget(id) { if (L.photos[id] !== undefined) delete L.photos[id]; L.key = ''; }
+  function listForget(id) { if (L.photos[id] !== undefined) delete L.photos[id]; L.key = ''; if (L.ph === 'load') { L.gen++; L.ph = 'idle'; } }
   function base() { try { return typeof g.shBase === 'function' ? g.shBase() : []; } catch (e) { return []; } }
   function showIds() {
     var c = C(); if (!c) return [];
@@ -232,7 +237,11 @@
   }
   function sheetHtml() {
     var fm = g.fullMap, bk = g.bkRows;
-    if (!fm || !bk) return '<div class="sh-sheet pho-sheet" id="phoSheet"><div class="loading">' + E(dataNote() || '取得しています…') + '</div></div>';
+    if (!fm || !bk) {
+      var bad = !g.fullLoading && !g.bkLoading && (g.fullErr || g.bkErr);
+      return '<div class="sh-sheet pho-sheet" id="phoSheet"><div class="loading">' + E(dataNote() || '取得しています…') +
+        (bad ? E('　上の「🔄 最新に取り直す」を押して、もう一度取ってください') : '') + '</div></div>';
+    }
     var list = base(), ids = showIds(), want = Object.create(null);
     ids.forEach(function (k) { want[k] = 1; });
     var rows = list.filter(function (r) { return want[String(r.id)]; });
@@ -265,7 +274,7 @@
          名簿が届いて在籍者が居る時だけ、1回取り直す（通信の失敗では取り直さない＝繰り返しにならない） */
       if (!g.fullMap && !g.fullLoading && g.fullErr === '在籍者が居ません' && base().length && typeof g.fullEnsure === 'function') g.fullEnsure(false);
       if (!g.bkRows && !g.bkLoading && !g.bkErr && base().length && typeof g.bkEnsure === 'function') g.bkEnsure(false);
-      var refs = [g.roster, g.fullMap, g.bkRows, g.fullBad, L.mode];
+      var refs = [g.roster, g.fullMap, g.bkRows, g.fullBad, L.mode, g.fullErr, g.bkErr, !!g.fullLoading, !!g.bkLoading];
       var root = box.firstElementChild;
       if (root && root.id === 'phoRoot' && L.refs && refs.every(function (x, i) { return x === L.refs[i]; })) { afterSheet(); return; }
       L.refs = refs;

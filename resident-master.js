@@ -5992,6 +5992,8 @@ function yjpWire_(){
   /* ファイルの入力欄（薬情の取り込みの窓の「結果のファイルを選ぶ」など）へのドロップは、ふだんどおりブラウザに任せる */
   function toInput(e){ var t=e.target; return !!(t&&t.closest&&t.closest('input[type="file"]')); }
   function hasFiles(e){ var d=e.dataTransfer; return !!(d&&d.types&&Array.prototype.indexOf.call(d.types,'Files')>=0); }
+  /* 顔写真の枠（resident-photo.js の .rph-box）へのドラッグは、枠の処理に任せる（受け取らない印を付けない・2026-12-02） */
+  function toPhoto(e){ var t=e.target; return !!(t&&t.closest&&t.closest('.rph-box')); }
   document.addEventListener('click',function(e){
     var t=e.target&&e.target.closest?e.target.closest('[data-yjp]'):null; if(!t||t.disabled) return;
     var a=t.getAttribute('data-yjp');
@@ -6004,6 +6006,7 @@ function yjpWire_(){
   });
   function over(e){
     if(!hasFiles(e)||toInput(e)) return;
+    if(toPhoto(e)) return;
     var b=bar(e);
     if(!b){ if(shown()){ e.preventDefault(); try{ e.dataTransfer.dropEffect='none'; }catch(_){} } return; }   /* 帯の外: 受け取らない・ページも切り替えない */
     e.preventDefault();
@@ -6015,6 +6018,7 @@ function yjpWire_(){
   document.addEventListener('dragleave',function(e){ var b=bar(e); if(b&&!(e.relatedTarget&&b.contains(e.relatedTarget))) b.classList.remove('yjp-over'); });
   document.addEventListener('drop',function(e){
     if(!hasFiles(e)||toInput(e)) return;
+    if(toPhoto(e)) return;
     var b=bar(e);
     if(!b){ var sb=shown(); if(sb){ e.preventDefault(); sb.classList.remove('yjp-over'); } return; }   /* 帯の外: 受け取らない・ページも切り替えない */
     e.preventDefault(); b.classList.remove('yjp-over');
