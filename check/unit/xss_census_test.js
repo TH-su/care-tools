@@ -664,6 +664,7 @@ const CENSUS = {
     [E, "dlg.innerHTML = h"],
     [E, "wrap.innerHTML = h"],
     [E, "dr.innerHTML = h"],
+    [E, "box.innerHTML = h"],
     [E, "document.body.insertAdjacentHTML('afterbegin', '<div style=\"background:#c0392b;color:#fff;padding:10px\">初期化エラー: ' + escText(String(e.message || e)) + '</div>')"]
   ],
   "staff-master-calc.js": [],
