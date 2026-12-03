@@ -24,7 +24,7 @@
   'use strict';
   if (!global.SU || !global.SU.data || typeof global.SU.data.register !== 'function') return;  /* 読めなくても画面は gas で動く */
 
-  var NOT_YET = '新しい保存先（Supabase）はまだ使えません。管理者へ連絡してください。';
+  var NOT_YET = '新しい保存先はまだ使えません。管理者へ連絡してください。';
   var CALL_MS = 40000;
   var AI_MS = 150000;
   var AI_RETRY_MS = 2000;   /* 受け口に届く前に切れた時、送り直すまで待つ間（ミリ秒） */   /* su-ai は Anthropic を最長 140 秒待つ。画面の側にも別の時間切れがある */

@@ -994,7 +994,7 @@ async function main(){
     await flush();
     L.last('apiGetRetry:getMealList').reject(new Error('架空の通信失敗'));
     await flush();
-    eq('mealLoad: 通信失敗は従来の文言・mealRows null・mealLoading false', [L.v('mealMsg'), L.v('mealRows'), L.v('mealLoading')], ['取得に失敗しました: 架空の通信失敗', null, false]);
+    eq('mealLoad: 通信失敗は職員向けの文（2026-12-03 全体の見直しで例外の文をそのまま出すのをやめた）・mealRows null・mealLoading false', [L.v('mealMsg'), L.v('mealRows'), L.v('mealLoading')], ['食形態一覧を読めませんでした（架空の通信失敗）。通信を確かめて、もう一度押してください', null, false]);
   }
   {
     const L = load(SRC);
@@ -1028,6 +1028,51 @@ async function main(){
     L.last('apiGetRetry:getResident').reject(new Error('架空の通信失敗'));
     await flush();
     t('openResident: 通信失敗は従来の失敗表示（もう一度読み込むボタンつき）', String(L.els.viewBox.innerHTML).includes('取得に失敗しました: 架空の通信失敗') && String(L.els.viewBox.innerHTML).includes('viewRetry'), L.els.viewBox.innerHTML);
+  }
+
+  /* ── G11b. 別の方を開いた後に遅れて届いた応答を捨てる（2026-12-03 全体の見直し・応答の順を入れ替えて動かす） ── */
+  group('G11b. 別の方を開いた後に遅れて届いた応答を捨てる');
+  {
+    const L = load(SRC);
+    L.box.openResident(901);
+    await flush();
+    const c901 = L.last('apiGetRetry:getResident');
+    L.box.openResident(902);
+    await flush();
+    const c902 = L.last('apiGetRetry:getResident');
+    c902.resolve(recResp(902));
+    await flush();
+    c901.resolve(recResp(901));
+    await flush();
+    eq('901→902 の順に開き、902・901 の順に届く → 画面は 902 のまま（遅れた 901 は描かない）', [(L.v('curResident') || {}).id, L.cnt.renderView], [902, 1]);
+  }
+  {
+    const L = load(SRC);
+    L.box.openResident(901);
+    await flush();
+    const c901 = L.last('apiGetRetry:getResident');
+    L.box.openResident(902);
+    await flush();
+    const c902 = L.last('apiGetRetry:getResident');
+    c902.resolve(recResp(902));
+    await flush();
+    c901.reject(new Error('架空の通信失敗'));
+    await flush();
+    t('901 の失敗が遅れて届く → 902 の画面を「取得に失敗」で塗りつぶさない', (L.v('curResident') || {}).id === 902 && !String(L.els.viewBox.innerHTML).includes('取得に失敗しました'), String(L.els.viewBox.innerHTML).slice(0, 80));
+  }
+  {
+    const L = load(SRC);
+    L.box.openResident(901);
+    await flush();
+    const c901 = L.last('apiGetRetry:getResident');
+    L.box.openResident(902);
+    await flush();
+    c901.resolve(recResp(901));
+    await flush();
+    eq('901→902 の順に開き、901 だけが先に届く → 901 を描かない（902 を待つ）', [L.v('curResident'), L.cnt.renderView], [null, 0]);
+    L.last('apiGetRetry:getResident').resolve(recResp(902));
+    await flush();
+    eq('続いて 902 が届く → 902 を描く', [(L.v('curResident') || {}).id, L.cnt.renderView], [902, 1]);
   }
 
   /* ── G12. 現場端末では取りに行かない ── */
@@ -1273,12 +1318,12 @@ async function main(){
     await flush();
     const stamp = L.last('apiPost:saveResident').args.record.updatedAt;
     if(path === '失敗→取り直し確認側'){ L.last('apiPost:saveResident').reject(new Error('架空の通信失敗')); await flush(); }
-    openEditFake(L, 902);   // 事務所PCのまま別の方を開いても、従来どおり更新される（dg===devGen）
+    openEditFake(L, 902);   // 事務所PCのまま別の方を開いた（2026-12-03 反証レビューで改めた: 別の編集画面の照合の時刻は書き換えない。書き換えると別の方の保存が誤って競合で止まり、同じ方を開き直した時は古い中身が競合で止まらずに書かれた）
     L.set('editBaseUpdatedAt="目印-保存前";');
     if(path === '成功側') L.last('apiPost:saveResident').resolve({ record: { id: 901, name: '架空N', updatedAt: stamp } });
     else L.last('apiGet:getResident').resolve({ record: { id: 901, name: '架空N', updatedAt: stamp } });
     await flush();
-    eq('P2（' + path + '）: 事務所PCのまま → 従来どおり editBaseUpdatedAt を更新する', L.v('editBaseUpdatedAt'), stamp);
+    eq('P2（' + path + '）: 事務所PCのまま別の方の編集を開いた後に届いた応答 → editBaseUpdatedAt は書き換えない', L.v('editBaseUpdatedAt'), '目印-保存前');
   }
 
   group('G13-2. 食形態一覧（mealSeq は進めない・mealLoad は devGen で捨てる・保存の確認は捨てない）');

@@ -93,7 +93,9 @@
       var k = b.getAttribute('data-rph');
       if (k === 'pick') { var f = slot.querySelector('.rph-file'); if (f) { f.value = ''; f.click(); } }
       else if (k === 'del') dDelete();
-      else if (k === 'retry') { if (D.mem) { D.mem.state = 'load'; D.mem.msg = ''; dLoad(D.mem); } }
+      else if (k === 'retry') { if (D.mem) { var rm = D.mem; rm.state = 'load'; rm.msg = '';
+        if (rm.can) dLoad(rm);
+        else { var rdg = gen(); dPaint(); P().usable().then(function (u) { if (dStale(rm, rdg)) return; if (!u.ok) { rm.state = (u.why === 'line') ? 'err' : 'off'; dPaint(); return; } rm.can = true; dLoad(rm); }); } } }
     });
     slot.addEventListener('change', function (e) {
       var f = e.target;
@@ -139,7 +141,8 @@
       var dg = gen();
       P().usable().then(function (u) {
         if (dStale(mem, dg)) return;
-        if (!u.ok) { mem.state = 'off'; dPaint(); return; }
+        /* 通信の失敗（why:'line'）は「もう一度読む」を出す（枠ごと消すとログイン中の管理者が原因を取り違えた・全体の見直し 2026-12-03） */
+        if (!u.ok) { mem.state = (u.why === 'line') ? 'err' : 'off'; dPaint(); return; }
         mem.can = true;
         dLoad(mem);
       });
@@ -335,7 +338,7 @@
     function stale() { return my !== L.gen || dg !== gen() || field(); }
     P0.usable().then(function (u) {
       if (stale()) return null;
-      if (!u.ok) { L.ph = 'off'; return null; }
+      if (!u.ok) { L.ph = (u.why === 'line') ? 'err' : 'off'; return null; }   // 通信の失敗は「写真を読めませんでした」（ログインしていない、とは出さない）
       return P0.get(ids).then(function (x) {
         if (stale()) return;
         ids.forEach(function (k) { if (x.map[k]) L.photos[k] = x.map[k].photo; else if (x.kind === 'ok') delete L.photos[k]; });

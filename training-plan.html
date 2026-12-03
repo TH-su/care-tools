@@ -2,7 +2,7 @@
 <html lang="ja" data-ds="ops" data-su-theme="keep-hdr">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-kH7CDNl9vlrcYtfDZpMlJT8h5IvgFJB6FcUT/iclsgg=' 'sha256-dPPYNKdoSzTZZ8QmTWC88XqhVIunsw4jbVSs9HVISuM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-kH7CDNl9vlrcYtfDZpMlJT8h5IvgFJB6FcUT/iclsgg=' 'sha256-3/laiPTNYQQq8Xg+C++BGj3/QTTR7pWq7XztiuO69lA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-11-16">
@@ -17,7 +17,7 @@
 <link rel="preload" as="script" href="su-app-gate.js?v=2026-11-28.2">
 <link rel="preload" as="script" href="su-data.js?v=2026-11-08.2">
 <link rel="preload" as="script" href="su-data-gas.js?v=2026-10-29">
-<link rel="preload" as="script" href="su-data-supabase.js?v=2026-11-16">
+<link rel="preload" as="script" href="su-data-supabase.js?v=2026-12-03">
 <link rel="preload" as="script" href="su-kv.js?v=2026-11-16">
 <link rel="preload" as="script" href="su-facility.js?v=2026-11-28">
 <link rel="preload" as="script" href="training-plan-form.js?v=2026-09-24">
@@ -999,7 +999,7 @@ body.blocked .sui-band{display:none}
 <script src="su-app-gate.js?v=2026-11-28.2"></script>
 <script src="su-data.js?v=2026-11-08.2"></script>
 <script src="su-data-gas.js?v=2026-10-29"></script>
-<script src="su-data-supabase.js?v=2026-11-16"></script>
+<script src="su-data-supabase.js?v=2026-12-03"></script>
 <!-- 週間計画の保存先の切り替え（統合 0005/0007）。デイ利用者の判定は、切り替え後は Supabase から読む（未ログインは Google） -->
 <script src="su-kv.js?v=2026-11-16"></script>
 <script src="su-facility.js?v=2026-11-28"></script>
@@ -3186,6 +3186,9 @@ function docTotal(doc) {
     (doc && Object.prototype.toString.call(doc.trash) === '[object Array]' ? doc.trash.length : 0);
 }
 
+/* 開く回ごとの番号（2026-12-03 全体の見直し）。A さんの読み込み中に B さんを開くと、遅れて届いた A さんの計画書が
+   B さんの画面と書きかけを上書きしていた。届いた時に番号が今の回と違えば捨てる */
+var tpOpenSeq = 0;
 function openResident(masterId, wantScr, opts) {
   var id = s_(masterId);
   if (!TP.ID_RE.test(id)) { toast('利用者番号の形が違います'); return Promise.resolve(false); }
@@ -3212,7 +3215,9 @@ function openResident(masterId, wantScr, opts) {
     AI_UNDO = {};           /* 「元に戻す」の控えも持ち越さない（別の方の内容を戻さないため） */
     EVAL_WARN_BASE_IDS = [];   /* D34の警告も別の方には持ち越さない（メモリだけ） */
     dirty = false;
+    var myOpen = ++tpOpenSeq;
     return tpGet(docKey(id)).then(function (j) {
+      if (myOpen !== tpOpenSeq) return false;   /* 後から別の方を開いた＝この応答は捨てる */
       if (!j || !j.ok) throw new Error(s_((j && j.error) || '応答エラー'));
       var row = rosterOf(id);
       DOC_REV = Number(j.rev) || 0;
@@ -3249,6 +3254,7 @@ function openResident(masterId, wantScr, opts) {
          索引を直すのは「計画の保存に成功した後」「起動時の自己修復」「索引を再構築」の3つだけ。 */
       return true;
     }).catch(function (e) {
+      if (myOpen !== tpOpenSeq) return false;   /* 後から別の方を開いた＝この失敗は今の画面に出さない */
       setSync('未接続', 'err');
       toast('計画書を読み込めませんでした: ' + errText(e));
       return false;

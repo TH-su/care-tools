@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+a6M7AUchzQy68UCJfqAQyAw8RagRoLRqMJUjx7EXXo=' 'sha256-/xee9X631qv8LnKgWrL6XIRbivsrrpIDuVEQ1jILCCQ=' 'sha256-OagG4+ieNItVeeBBDXuOZ8AQPWElV6UIB21XFxQ0j5I='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+a6M7AUchzQy68UCJfqAQyAw8RagRoLRqMJUjx7EXXo=' 'sha256-/xee9X631qv8LnKgWrL6XIRbivsrrpIDuVEQ1jILCCQ=' 'sha256-/soeecGSBsExBDyIKwsyRK5eYKmJ8OHsIsYe6ikjlP0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-11-16">
@@ -14,7 +14,7 @@
 <link rel="preload" as="script" href="su-weight-shadow.js?v=2026-11-16">
 <link rel="preload" as="script" href="su-weight-live.js?v=2026-11-16">
 <link rel="preload" as="script" href="su-res-read.js?v=2026-11-21">
-<link rel="preload" as="script" href="su-perf.js?v=2026-10-27">
+<link rel="preload" as="script" href="su-perf.js?v=2026-11-02">
 <link rel="preload" as="script" href="su-resident-hop.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-intro.js?v=2026-11-18">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
@@ -86,7 +86,7 @@ try{ const t = (JSON.parse(localStorage.getItem('wtmgr_ui_v1') || '{}') || {}).t
 <script src="su-weight-shadow.js?v=2026-11-16"></script>
 <script src="su-weight-live.js?v=2026-11-16"></script>
 <script src="su-res-read.js?v=2026-11-21"></script>
-<script src="su-perf.js?v=2026-10-27"></script>
+<script src="su-perf.js?v=2026-11-02"></script>
 <script src="su-resident-hop.js?v=2026-11-13"></script>
 <style>
 :root{
@@ -2519,10 +2519,10 @@ async function apiDiagnose(url){
     if(/タイムアウト|時間内に終わりませんでした/.test(errMsg)){
       lines.push('  → Google の受け口の起動に時間がかかっている可能性。数秒後に再試行してください');
       lines.push('  → 続けて失敗する時は、次の順で切り分けてください：');
-      lines.push('     ① 上のURLをブラウザのアドレス欄に貼って開く');
+      lines.push('     1. 上のURLをブラウザのアドレス欄に貼って開く');
       lines.push('        （{"ok":true,…} が出れば連携先は生きています。何も出なければ Google の受け口の側の問題）');
-      if(diagTok) lines.push('     ② 合言葉の欄を空にして、もう一度この診断を押す（送り方が変わります）');
-      lines.push('     ③ Apps Script の「デプロイを管理」で、最新バージョンがデプロイされているか確認');
+      if(diagTok) lines.push('     2. 合言葉の欄を空にして、もう一度この診断を押す（送り方が変わります）');
+      lines.push('     3. Apps Script の「デプロイを管理」で、最新バージョンがデプロイされているか確認');
     }
     return { ok:false, lines };
   }

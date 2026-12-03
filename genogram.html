@@ -2,11 +2,11 @@
 <html lang="ja" data-su-theme="keep-font">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+a02d5oLQskd6guxiWKfI7R2n2AQzm93TCHfpW3/zPM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-ZvCnSkwQz6ljcjmWODFFgeMepEbqfNR/bCCSSsugfh0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-cfg-hint.js?v=2026-11-21.2">
-<link rel="preload" as="script" href="su-perf.js?v=2026-10-27">
+<link rel="preload" as="script" href="su-perf.js?v=2026-11-02">
 <link rel="preload" as="script" href="su-resident-hop.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-geno.js?v=2026-11-16">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
@@ -25,7 +25,7 @@
      （起動時の例外も拾うため）。記録と通知だけを行い、既存の動作は変えない。 -->
 <script src="su-errors.js?v=2026-11-21"></script>
 <script src="su-cfg-hint.js?v=2026-11-21.2"></script>
-<script src="su-perf.js?v=2026-10-27"></script>
+<script src="su-perf.js?v=2026-11-02"></script>
 <script src="su-resident-hop.js?v=2026-11-13"></script>
 <script src="su-geno.js?v=2026-11-16"></script>
 <!-- 止めて知らせる窓（alert・confirm）の代わりに画面の中の窓を出す共通部品（2026-11-12 代表者の決定）。画面のスクリプトより前に置く -->
@@ -349,12 +349,12 @@ textarea.fi{resize:vertical;min-height:60px}
           <li>「接続テスト」で成功と出たら「保存して閉じる」を押します。合言葉の誤りと出た時は、管理者に Google の受け口の側の合言葉（<code>GENOGRAM_TOKEN</code>）も確かめてもらいます。</li>
         </ol>
         <p class="setup-sub" id="cfgNoConnGuide">URL と合言葉が入っていない間は、図はこの端末にだけ保存され、ほかの端末からは見えません。<a href="connection-settings.html">接続設定</a>の画面の「ジェノグラム（家族構成図）」の欄に入れても、ここに入ったことになります。</p>
-        <p class="setup-sub" id="cfgAdminNote" hidden>下の ① は、施設で最初に1回だけ管理者が行う準備です。職員の方は読み飛ばしてかまいません。</p>
+        <p class="setup-sub" id="cfgAdminNote" hidden>下の 1. は、施設で最初に1回だけ管理者が行う準備です。職員の方は読み飛ばしてかまいません。</p>
       </div>
 
       <!-- ① は管理者のログインと確かめられた時だけ出す（既定は隠す・openCloudModal・2026-11-13 第6段 GN-02・仮置き） -->
       <details class="setup-step" id="cfgAdminSetup" open hidden>
-        <summary><strong>① Googleスプレッドシート ＋ Apps Script の準備</strong>（管理者が施設で最初に1回だけ）</summary>
+        <summary><strong>1. Googleスプレッドシート ＋ Apps Script の準備</strong>（管理者が施設で最初に1回だけ）</summary>
         <ol class="setup-list">
           <li>Googleアカウントにログイン → <a href="https://sheets.new" target="_blank" rel="noopener">https://sheets.new</a> で新規スプレッドシートを作成。シート名を「<code>genograms</code>」に変更。</li>
           <li>メニュー「拡張機能」→「Apps Script」を開く。</li>
@@ -373,11 +373,11 @@ textarea.fi{resize:vertical;min-height:60px}
       <div class="setup-form">
         <h3>設定入力</h3>
         <div class="fg">
-          <label class="fl">① Google の受け口の URL <span class="req">*</span></label>
+          <label class="fl">1. Google の受け口の URL <span class="req">*</span></label>
           <input type="url" class="fi" id="cfgGasUrl" placeholder="管理者から受け取った URL（https://script.google.com/ で始まる）" autocomplete="off" aria-label="Google の受け口の URL">
         </div>
         <div class="fg">
-          <label class="fl" for="cfgGasToken">① 合言葉</label>
+          <label class="fl" for="cfgGasToken">1. 合言葉</label>
           <input type="password" class="fi" id="cfgGasToken" placeholder="管理者から知らされた合言葉" autocomplete="new-password">
         </div>
         <div class="setup-actions">
@@ -469,10 +469,10 @@ textarea.fi{resize:vertical;min-height:60px}
     <div id="propsEmpty" class="props-empty">
       シェイプを選択するとここに編集欄が表示されます。<br><br>
       <strong>■ 操作の手順</strong><br>
-      ① 左パレットで「男性/女性/不明」を追加<br>
-      ② キャンバス上でドラッグして配置<br>
-      ③ 関係線・同居枠・テキストを作成<br>
-      ④ 上部「保存」で利用者ごとに記録、「JPG/PDF出力」で書き出し
+      1. 左パレットで「男性/女性/不明」を追加<br>
+      2. キャンバス上でドラッグして配置<br>
+      3. 関係線・同居枠・テキストを作成<br>
+      4. 上部「保存」で利用者ごとに記録、「JPG/PDF出力」で書き出し
       <br><br>
       <strong>■ 関係線の引き方ルール</strong><br>
       <strong>婚姻 ─</strong>: ボタン押下→ 結ぶ2人をクリック（順序不問）。<br>
@@ -4222,7 +4222,10 @@ function keepLocalCopy(name, localDoc, stamp) {
   return copyName;
 }
 
+/* 読み込みの回ごとの番号（2026-12-03 全体の見直し）。A さんの図をクラウドから読む間に B さんの図を開いて描き足すと、
+   遅れて届いた A さんの図が画面を差し替え、B さんの書きかけを「保存済み」扱いにしていた。番号が今の回と違えば捨てる */
 async function loadDoc(name, opts) {
+  const myLoad = loadDoc.seq = (loadDoc.seq || 0) + 1;
   abortSuBackfill();   // まとめ反映の途中なら、先に元の図へ戻してから読み込む
   // silentIfMissing: 文書が無くても警告せず新規扱いに戻す（?resident 起動の初回用）
   const silentIfMissing = !!(opts && opts.silentIfMissing);
@@ -4263,6 +4266,7 @@ async function loadDoc(name, opts) {
     setSyncStatus('syncing', `クラウドから「${name}」を読込中…`);
     try {
       const remote = await CloudSync.get(name, { allowOther: true });
+      if (myLoad !== loadDoc.seq) return;   // 読み込みの間に別の図を開いた＝この応答は捨てる
       /* 別の方・同姓同名の方の図（新しい保存先の守り・統合 0054）: 端末の図も使わない（別の方の家族のことがある）。基準も変えない。
          消えない帯で知らせ、この画面の間はこの名前で保存しない（指摘2） */
       const blockedWhy = CloudSync.blockedWhy(name);
@@ -4333,6 +4337,7 @@ async function loadDoc(name, opts) {
       else if (copyName) setSyncStatus('ok', 'クラウドの版を開きました（この端末の図は「' + copyName + '」として端末に残しました）');
       else setSyncStatus('ok', 'クラウド同期済み');
     } catch (err) {
+      if (myLoad !== loadDoc.seq) return;   // 取得の失敗も、別の図を開いた後なら今の画面に出さない（反証レビュー 2026-12-03）
       cloudFetchFailed = true;
       // 端末データが無い時に「端末データを使用」は実態と違うため、状況で言い分ける
       setSyncStatus('err', (localDoc ? '取得失敗（端末データを使用）: ' : '取得失敗（新規として開始）: ') + genoBandWhy_(err, '読込'));
@@ -4350,11 +4355,13 @@ async function loadDoc(name, opts) {
         CloudSync.markConfirm(name);   // 再読み込みしても、保存の時にクラウドの既存版と突き合わせる
         await SUDialog.alert('クラウドの既存データを確認できませんでした。\nこのまま新規として開始しますが、保存するとクラウドの既存版を上書きする恐れがあります。\n\n通信が回復したらページを再読み込みしてください。');
       }
+      if (myLoad !== loadDoc.seq) return;   // 知らせを閉じる間に別の図を開いた＝書きかけを「保存済み」にしない
       loadedFrom = name;
       render();
       markClean();   // 名前だけの新規として開いた（まだ変更なし）
       return;   // 端末にもクラウドにも無い＝新規作成として続行
     }
+    if (myLoad !== loadDoc.seq) return;   // 別の図を開いた後なら知らせない
     await SUDialog.alert('データが見つかりません: ' + name);
     return;
   }
@@ -4381,6 +4388,7 @@ async function loadDoc(name, opts) {
   if (copyFailed) {
     await SUDialog.alert('「' + name + '」のこの端末の図を別の名前で残せなかったため、クラウドの版には切り替えず、この端末の図のまま開きます。');
   }
+  if (myLoad !== loadDoc.seq) return;   // 知らせを閉じる間に別の図を開いた＝差し替えない
   state.clientName = docName;
   state.doc = {
     nodes: doc.nodes || [],
@@ -4407,6 +4415,9 @@ async function newDoc() {
   abortSuBackfill();   // まとめ反映の途中なら、先に元の図へ戻す（確認の対象を取り違えない）
   if (hasAnyContent() &&
     !(await SUDialog.confirm('現在の内容を破棄して新規作成しますか？\n（保存していない変更は失われます）'))) return;
+  loadDoc.seq = (loadDoc.seq || 0) + 1;   // 読み込みの途中の図が後から届いても、新規の書きかけを差し替えない（反証レビュー 2026-12-03）
+  /* 捨てた読み込みの「読込中…」の札だけを戻す（オフライン・保存の失敗の札は残す・反証レビュー 2026-12-03） */
+  try { const se = $('syncStatus'); if (se && /読込中/.test(se.textContent || '') && typeof applyCloudConfigUI === 'function') applyCloudConfigUI(); } catch (e) { /* 札だけの話・図には触れない */ }
   loadedFrom = '';
   state.clientName = '';
   state.doc = makeEmptyDoc();

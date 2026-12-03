@@ -24,7 +24,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '2026-11-14';
+  var VERSION = '2026-12-03';
 
   /* ── 日付の下ごしらえ（すべて整数演算） ───────────────────────── */
 
@@ -1150,7 +1150,10 @@
     if (loc === LOC_KUMAMOTO) return s;
     return s.split(LOC_KUMAMOTO.name).join(loc.name)
             .split(LOC_KUMAMOTO.short).join(loc.short)
-            .split(LOC_KUMAMOTO.municipality + 'に確認').join(loc.municipality + 'に確認');
+            .split(LOC_KUMAMOTO.municipality + 'に確認').join(loc.municipality + 'に確認')
+            /* 開催の条件の「5年保存（熊本市）」など。ほかの市では年限を確かめてもらう（2026-12-03 全体の見直し・文は仮置き） */
+            .split('（' + LOC_KUMAMOTO.municipality + '）').join(loc.municipality === LOC_KUMAMOTO.municipality
+              ? '（' + LOC_KUMAMOTO.municipality + '）' : '（' + (loc.municipality || '所在自治体') + 'の定めを確認）');
   }
   function localizeDefault(d, loc) {
     if (loc === LOC_KUMAMOTO) return d;
@@ -1765,7 +1768,7 @@
     var meet = {}, m = hasMeet ? COMMITTEE_MEET[c] : {};
     for (i = 0; i < COMMITTEE_MEET_KEYS.length; i++) {
       k = COMMITTEE_MEET_KEYS[i];
-      meet[k] = (typeof m[k] === 'string' && trim(m[k]) !== '') ? m[k] : '—';
+      meet[k] = (typeof m[k] === 'string' && trim(m[k]) !== '') ? localizeText(m[k], LOCALITY) : '—';
     }
     return { docs: docs, meet: meet };
   }

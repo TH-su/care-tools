@@ -33,7 +33,7 @@ t('★初回の案内に技術用語が無い（合言葉の名前 GENOGRAM_TOKE
 t('初回の案内は「Google の受け口の URL」と言う', /管理者から「Google の受け口の URL」と「合言葉」を受け取ります/.test(first));
 const form = block(/<div class="setup-form">([\s\S]*?)<div class="setup-note">/);
 t('★入力欄の名前・見本に技術用語が無い', form !== '' && !TECH.test(form.replace(/id="[^"]*"|class="[^"]*"|type="[^"]*"/g, '')), form.match(TECH));
-t('URL の入力欄は「Google の受け口の URL」', /<label class="fl">① Google の受け口の URL <span class="req">\*<\/span><\/label>/.test(form));
+t('URL の入力欄は「Google の受け口の URL」', /<label class="fl">1\. Google の受け口の URL <span class="req">\*<\/span><\/label>/.test(form));
 t('URL の見本は管理者から受け取ると分かる（/exec の形を出さない）', /id="cfgGasUrl" placeholder="管理者から受け取った URL（https:\/\/script\.google\.com\/ で始まる）"/.test(form));
 const note = block(/<div class="setup-note">([\s\S]*?)<\/div>/);
 t('★「信頼性について」に localStorage・スプシ・リトライキュー・非同期 が無い', note !== '' && !/localStorage|スプシ|リトライキュー|非同期|バージョン/.test(note), note.match(/localStorage|スプシ|リトライキュー|非同期|バージョン/));
@@ -164,7 +164,7 @@ function box(fetchImpl, json, withAbort) {
   {
     const tick = () => new Promise((r) => setTimeout(r, 0));
     t('★管理者向けの準備（①）と「① は管理者の準備」の一文は、HTML の既定で隠す（確かめが遅れても職員向け）',
-      /<details class="setup-step" id="cfgAdminSetup" open hidden>/.test(src) && /<p class="setup-sub" id="cfgAdminNote" hidden>下の ① は/.test(src));
+      /<details class="setup-step" id="cfgAdminSetup" open hidden>/.test(src) && /<p class="setup-sub" id="cfgAdminNote" hidden>下の 1\. は/.test(src));
     /* 実物の openCloudModal を、管理者か（thumbIsAdmin）の答えを変えて動かす */
     const runOpen = async (isAdmin) => {
       const els = { cfgGasUrl: { value: '' }, cfgGasToken: { value: '' }, cloudModal: { hidden: true }, cfgResult: { hidden: false }, cfgAdminSetup: { open: true, hidden: true }, cfgAdminNote: { hidden: true }, btnCopyGas: { hidden: false }, cfgFirstGuide: { hidden: false } };

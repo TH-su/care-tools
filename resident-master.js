@@ -4341,9 +4341,9 @@ async function mdSave(){
       '用量を外した名前にすることをおすすめします。\n\nこのまま進めますか？'))) return;
   if(warn.length && !(await SUDialog.confirm('次の薬は、いまの処方に出ている名前です。\n\n'+warn.join('\n')+
       '\n\n名前を変えると、次の2つが起きます。\n'+
-      '① この方たちの「病歴・薬一覧」の効能列が【空になります】\n'+
+      '1. この方たちの「病歴・薬一覧」の効能列が【空になります】\n'+
       '　（効能は処方欄の薬剤名で引いているためです）\n'+
-      '② 元の名前の行は【一覧に残ります】\n'+
+      '2. 元の名前の行は【一覧に残ります】\n'+
       '　（処方欄から拾っているので、辞書の行を消しても戻ってきます）\n'+
       '　消したい場合は、保存したあと元の名前の行で「削除」も押してください\n\n'+
       '処方欄の書き方そのものを直したい場合は、その方の詳細画面で内服の行を直してください。\n\n'+
@@ -6431,8 +6431,8 @@ function mealLoad(force){
        フェイスシートには1人ずつ取得の逃げ道があるが、こちらは【編集】が目的で、
        保存の口（saveMealList）も同じ貼り替えで入るため、逃げ道を作らず貼り替えを促す。 */
     mealSetMsg_(/不明なaction/.test(String((e&&e.message)||''))
-      ? '食形態一覧を読めません。'+RM_SRV_OLD+'（管理者向け：手順書「DEPLOY-食形態一覧.md」のとおり貼り替えて公開し直してください）'
-      : '取得に失敗しました: '+((e&&e.message)||e));
+      ? '食形態一覧を読めません。'+RM_SRV_OLD+'（管理者向け：入居者マスタの Google の受け口を最新の版に貼り替えて、公開し直してください）'
+      : '食形態一覧を読めませんでした（'+rmErrWords_(e,'食形態一覧の取得')+'）。通信を確かめて、もう一度押してください');
     paintMealBar(); renderRoster();
   });
 }
@@ -6648,7 +6648,7 @@ async function mealSaveGo(){
     if(/不明なaction/.test(m)){
       setSync('保存失敗','err'); mealSetMsg_('');
       await SUDialog.alert('保存できませんでした。1文字も書き込んでいません。\n'+
-        RM_SRV_OLD+'。\n（管理者向け：手順書「DEPLOY-食形態一覧.md」のとおり貼り替えて公開し直してください）');
+        RM_SRV_OLD+'。\n（管理者向け：入居者マスタの Google の受け口を最新の版に貼り替えて、公開し直してください）');
       mealSaving=false; paintMealBar(); return;
     }
     /* ★§13: 失敗表示でも書けていることがある。getMealList で実物を突き合わせる（H2と同じ方針） */
@@ -6948,8 +6948,12 @@ function openResident(id){
   if(getDeviceRole()!=='field') mdEnsure(false);
   /* ★出した時の世代。応答を待つ間に現場用へ切り替わったら、記録を入れない・画面を描かない・失敗表示もしない（2026-10-01） */
   var dg=devGen;
+  /* ★開く回ごとの番号（2026-12-03 全体の見直し）。A さんの応答の前に B さんを開くと、遅れて届いた A さんが
+     B さんの画面に出ていた（取得の失敗も B さんの画面を塗りつぶしていた）。番号が今の回と違えば捨てる */
+  var myOpen=openResident.seq=(openResident.seq||0)+1;
   apiGetRetry({action:'getResident',id:id}).then(function(d){
     if(dg!==devGen) return;
+    if(myOpen!==openResident.seq) return;
     var rec=(d&&d.record)||d;
     if(!rec||rec.id==null){var _ng=new Error('該当データなし');_ng.gone=true;throw _ng}
     hospApplyPend_(rec);   // 開き直す間に届いた入院/退院の結果が、この記録より新しければ当て直す（2026-10-02）
@@ -6963,6 +6967,7 @@ function openResident(id){
     }catch(e2){}
   }).catch(function(e){
     if(dg!==devGen) return;   // 同上（切り替え後の失敗は画面に出さない）
+    if(myOpen!==openResident.seq) return;   // 後から別の方を開いた＝この失敗は今の画面に出さない
     /* ★「その方がもう居ない」時だけ復元先を忘れる。通信失敗では忘れない（原則4・安全側）。
        忘れないと、圏外や同期停止のたびに次の再読み込みが一覧へ落ちて現在地を失う。 */
     if(e&&e.gone)saveOpenId(null);
@@ -10853,14 +10858,16 @@ function saveResident(){
   if(isFinite(Date.parse(editBaseUpdatedAt))) body.baseUpdatedAt=editBaseUpdatedAt;
   var dg=devGen;   // 出した時の世代（後処理 afterSaveOk_ が、切り替え後に届いた応答か見分ける）（2026-10-01）
   var ed=editing;  // 保存を出した時の編集対象（切り替え後に届いた時、この編集画面だけを閉じる）（2026-10-01）
+  var seqAtSave=(typeof openResident==='function'&&openResident.seq)||0;   // 保存を出した時の開く回の番号（待つ間に別の方を開いたら、届いた保存の結果で画面を替えない・反証レビュー 2026-12-03）
   $('saveBtn').disabled=true;setSync('保存中…');
   rmAccessToken_().then(function(at){ if(at) body.accessToken=at; return apiPost(body); }).then(function(d){   /* 証明を添える（2026-10-13） */
     var saved=(d&&d.record)||d;
     setSync('保存OK','ok');toast('✅ 保存しました');
     /* ★切り替えをはさんで届いた応答が、その後に開いた別の方の編集画面の照合用の時刻を書き換えないように。
        事務所PCのままなら常に dg===devGen なので従来どおり（2026-10-01） */
-    if(dg===devGen||editing===ed) editBaseUpdatedAt=String((saved&&saved.updatedAt)||rec.updatedAt||'');
-    afterSaveOk_(rec,saved,dg,ed);
+    /* 照合の時刻は保存を出した編集画面のままの時だけ書く（待つ間に開き直した別の編集画面の時刻を書き換えると、古い中身が競合で止まらずに書かれる・反証レビュー 2026-12-03） */
+    if(editing===ed) editBaseUpdatedAt=String((saved&&saved.updatedAt)||rec.updatedAt||'');
+    afterSaveOk_(rec,saved,dg,ed,seqAtSave);
   }).catch(function(e){
     /* ★楽観ロックの競合（GAS §14）。サーバーは1文字も書いていないと確定しているので、
        §13の「実は書けているかも」の取り直し確認はしない（取り直すと他端末の版で
@@ -10902,8 +10909,8 @@ function saveResident(){
       if(got&&saveStampSame_(got.updatedAt,rec.updatedAt)){
         setSync('保存OK','ok');
         toast('✅ 保存しました（通信の応答は届きませんでしたが、保存されていることを確認しました）');
-        if(dg===devGen||editing===ed) editBaseUpdatedAt=String(got.updatedAt||'');   // 同上（別の方の編集画面へ書き込まない）
-        afterSaveOk_(rec,got,dg,ed);
+        if(editing===ed) editBaseUpdatedAt=String(got.updatedAt||'');   // 同上（別の方・開き直した編集画面へ書き込まない）
+        afterSaveOk_(rec,got,dg,ed,seqAtSave);
         return;
       }
       /* ★取り直した更新時刻が送った時刻より1秒以上新しい時は、この保存の後に一括編集・食形態一覧・訪問診療の
@@ -10994,7 +11001,7 @@ function verifyAppliedRows_(changes,rows){
      GAS が返す record は「保全キーを引き継いだ後の確定値」＝取り直したものと同じなので、
      それで画面を組み立てる。
    ★ただし応答に record が無い／id が取れない時は、従来どおり取り直す（安全側）。 */
-function afterSaveOk_(rec,saved,dg,ed){
+function afterSaveOk_(rec,saved,dg,ed,seqAtSave){
   /* dg を渡さない呼び出し・dg が今の devGen と同じ時は従来どおり */
   if(dg!==undefined&&dg!==devGen){
     /* ★保存の応答を待つ間に端末が現場用へ切り替わった（2026-10-01）。保存そのものは済んでいて知らせ（トースト）も出ている。
@@ -11029,10 +11036,13 @@ function afterSaveOk_(rec,saved,dg,ed){
   if(idx>=0)roster[idx]=row;else roster.push(row);
   saveRosterCache();writeCommonRoster();
   bkMarkStale_();   /* 帳票の控え（getBulk）が古くなった印。認定期限は次に描く時に取り直す */
+  /* 保存を待つ間に別の方を開いていたら、名簿の更新だけにして画面は替えない（押した方の画面を守る） */
+  if(seqAtSave!==undefined&&typeof openResident==='function'&&(openResident.seq||0)!==seqAtSave) return;
   if(!full){ openResident(row.id); return; }        // 応答が不十分な時だけ取り直す
   /* 取り直さずに詳細画面を出す（openResident の描画部分と同じ手順） */
   showScreen('view');
   saveOpenId(full.id);
+  openResident.seq=(openResident.seq||0)+1;   // 開く途中の別の方の応答が後から届いても、この画面を差し替えない（反証レビュー 2026-12-03）
   curResident=full; setViewActions(true); renderView(full);
   try{ paintHospBtn(full); }catch(e){}
   try{ a4EnsureDayMap().then(function(){ patchDayUse(full); }).catch(function(){}); }catch(e){}
@@ -13328,7 +13338,7 @@ function openNameWarn_(nmv,onOk){
     '<div class="nw-names">'+names+'</div>'+
     (nmv.dup.length?('<p class="nw-danger"><b>⚠️ 直した後に同姓同名になります: '+esc(nmv.dup.join('・'))+'</b><br>'+
       '同姓同名の方は、家族構成図や体重の最新値が同じ方のものとして扱われます。</p>'):'')+
-    '<p class="nw-danger"><b>① デイ利用日が、紙の上で誤って読まれることがあります（いちばん重い）</b><br>'+
+    '<p class="nw-danger"><b>1. デイ利用日が、紙の上で誤って読まれることがあります（いちばん重い）</b><br>'+
       'A4様式・詳細画面の印刷・フェイスシートで「▲ 未確認」になります。'+
       '<b>週間計画側の記録が利用者Noで紐づいていない方は「未確認」ではなく【空欄】</b>になり、'+
       '紙の上で「デイ利用なし」と読まれます。この様式は救急搬送先や処方と同じ紙で'+
