@@ -232,6 +232,8 @@
 !/check/kintai_cert_e2e.mjs
 !/check/kintai_staffing_e2e.mjs
 !/kintai-ledger.js
+# シフトの予定から勤怠の予定を作る純関数（2026-12-04・ROOT-v8）。画面の取り込みの写しで、care-backend の受け口 kintai-shift-sync が写して使う
+!/kintai-shift-plan.js
 # 職員本人のスマホの勤怠の画面と純関数（2026-11-20・勤怠 v5 の段5・care-backend 統合 0114）。コードのみ公開。端末に置くのは鍵（受け口が作った乱数）とタブの印だけで、
 # 暗証番号・勤怠・有給・申請・表示名はメモリだけ。読み書きは受け口 kintai-self（service_role の本人の口）だけ
 !/kintai-self.html
