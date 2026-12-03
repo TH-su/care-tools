@@ -275,7 +275,8 @@
       if (!C() || field()) { box.innerHTML = '<div class="empty">この端末では写真つき一覧を使えません</div>'; return; }
       /* 名簿の控えの無い端末でこの表示のまま開くと、名簿が届く前に病名・定期薬の取得が「在籍者が居ません」で止まる。
          名簿が届いて在籍者が居る時だけ、1回取り直す（通信の失敗では取り直さない＝繰り返しにならない） */
-      if (!g.fullMap && !g.fullLoading && g.fullErr === '在籍者が居ません' && base().length && typeof g.fullEnsure === 'function') g.fullEnsure(false);
+      /* 名簿が届く前に呼ばれた取得は、知らせを出さずに待つ（2026-12-03）。届いた後は、その時と「在籍者が居ません」の時に取り直す */
+      if (!g.fullMap && !g.fullLoading && (g.fullErr === '在籍者が居ません' || !g.fullErr) && base().length && typeof g.fullEnsure === 'function') g.fullEnsure(false);
       if (!g.bkRows && !g.bkLoading && !g.bkErr && base().length && typeof g.bkEnsure === 'function') g.bkEnsure(false);
       var refs = [g.roster, g.fullMap, g.bkRows, g.fullBad, L.mode, g.fullErr, g.bkErr, !!g.fullLoading, !!g.bkLoading];
       var root = box.firstElementChild;
