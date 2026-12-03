@@ -534,7 +534,7 @@ var RM_LIVE=false, rmLiveTried_=false, rmLiveP_=null;
 function rmOn_(){ return !!CFG.url||RM_LIVE; }
 function rmProbeLive_(){
   if(rmLiveP_) return rmLiveP_;   /* 確かめている間に呼び直されても、確かめは1本だけ */
-  var p=(window.SUResRead&&typeof window.SUResRead.liveReady==='function')?Promise.resolve().then(function(){ return window.SUResRead.liveReady(); }):Promise.resolve(false);
+  var p=(window.SUResRead&&typeof window.SUResRead.liveReady==='function')?Promise.resolve().then(function(){ return window.SUResRead.liveReady(undefined,{roster:true}); }):Promise.resolve(false);
   rmLiveP_=p.then(function(v){ return v===true; },function(){ return false; }).then(function(v){
     RM_LIVE=v; rmLiveTried_=true;
     if(v&&!CFG.url){ try{ if(window.SUCfgHint&&typeof window.SUCfgHint.quiet==='function') window.SUCfgHint.quiet(); }catch(e){ /* 案内の帯の失敗は止めない */ } }
