@@ -152,6 +152,12 @@
   :root[data-su-theme] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]) {
     min-height: 44px;
   }
+  /* 見出しの「← メニュー」「使い方」のリンク（a.back・a.su-help-link）も押す所を 44px 以上にする。上の決まりは button などだけで a に効かず、
+     貼り薬カレンダーでは 37px だった。字の大きさ・色は変えず、字を縦の中央に置く（2026-12-04 デザインの検品） */
+  :root[data-su-theme] .hdr a.back:not([hidden]),
+  :root[data-su-theme] .hdr a.su-help-link:not([hidden]) {
+    min-height: 44px; display: inline-flex; align-items: center;
+  }
   /* 不具合報告の「画面の指摘」の番号の札は、決まった大きさのまま（伸ばすと番号がずれる） */
   :root[data-su-theme] .sua-badge { min-height: 0; }
   :root[data-su-theme] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]),

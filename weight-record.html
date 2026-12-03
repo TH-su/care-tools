@@ -18,7 +18,7 @@
 <link rel="preload" as="script" href="su-resident-hop.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-intro.js?v=2026-11-18">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
-<link rel="preload" as="script" href="su-report.js?v=2026-11-23.2">
+<link rel="preload" as="script" href="su-report.js?v=2026-12-04">
 <!-- /su-preload -->
 <!-- 機微情報を含むためキャッシュ無効 -->
 <meta http-equiv="Cache-Control" content="no-store">
@@ -917,9 +917,11 @@ input[type="text"],input[type="number"],input[type="month"],input[type="date"],i
 .su-help-link + div{margin-right:auto}
 @media screen and (max-width:899px){.su-help-link{min-height:44px}}
 @media print{.su-help-link{display:none !important}}
+/* 「対象外も表示」のチェックは、iPad 縦と iPhone で字ごと 44px の高さで受ける（チェックの箱の大きさは変えない・2026-12-04 デザインの検品） */
+@media screen and (max-width:899px){label:has(> #wrShowNonTarget){min-height:44px}}
 </style>
 <!-- 見た目の共通の型（画面だけ・印刷は変えない・代表者の決定 2026-11-02） -->
-<link rel="stylesheet" href="su-theme.css?v=2026-11-27">
+<link rel="stylesheet" href="su-theme.css?v=2026-12-04">
 <link rel="stylesheet" href="su-resident-hop.css?v=2026-11-02">
 <link rel="stylesheet" href="su-print.css?v=2026-11-13">   <!-- 紙の見出しの施設名（.su-print-head・印刷だけ・2026-11-13） -->
 </head>
@@ -9085,6 +9087,6 @@ $('#mdResident').addEventListener('click', e=>{
 <!-- 現場から不具合を1タップで報告する共有部品（全画面共通・2026-10-04）。画面の動き・保存・印刷には触れない -->
 <!-- 本番の健康（2026-11-14・統合 0088）: 新しい保存先への保存の失敗を種類と理由だけ数えて送る。保存の動きには触れない・読めなくても動く -->
 <script src="su-health.js?v=2026-11-14"></script>
-<script src="su-report.js?v=2026-11-23.2" data-tool="体重管理システム"></script>
+<script src="su-report.js?v=2026-12-04" data-tool="体重管理システム"></script>
 </body>
 </html>

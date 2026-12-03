@@ -9,6 +9,11 @@
    接続先の案内の帯（su-cfg-hint）はこのボタンの実寸を測って上に乗るので、重ならない */
 .sur-fab{position:fixed;right:14px;bottom:14px;z-index:30;min-height:44px;min-width:44px;padding:10px 16px;border:0;border-radius:999px;background:var(--pri,#0b57d0);color:#fff;font:600 15px/1.2 system-ui,sans-serif;box-shadow:var(--sh,0 1px 6px rgba(0,0,0,.12));cursor:pointer}
 .sur-fab:focus-visible{outline:3px solid #ffbf47;outline-offset:2px}
+/* 暗い表示の時は地を藍（白い字 14.3:1）にする（2026-12-04 デザインの検品）。暗い表示では画面の --pri が淡い色になり、白い字が 2.05:1
+   （申送ビューア）・6.39:1（消耗品）だった。暗い地から見分けられるよう、薄い白の縁を影で足す（大きさは変えない）。
+   明るい表示（data-mode="light" で明るく決めた画面を含む）は変えない。:where() で強さを .sur-fab と同じにし、画面が自分で決めた色（メニュー）を残す。画面だけ */
+@media screen and (prefers-color-scheme:dark){:where(:root:not([data-mode="light"])) .sur-fab{background:#1F2A44;color:#fff;box-shadow:0 0 0 1px rgba(255,255,255,.5),0 1px 6px rgba(0,0,0,.12)}}
+@media screen{:where(:root[data-mode="dark"]) .sur-fab{background:#1F2A44;color:#fff;box-shadow:0 0 0 1px rgba(255,255,255,.5),0 1px 6px rgba(0,0,0,.12)}}
 .sur-dlg{border:0;border-radius:var(--r,12px);padding:0;width:min(560px,94vw);box-shadow:0 8px 30px rgba(0,0,0,.25)}
 .sur-dlg::backdrop{background:rgba(0,0,0,.45)}
 .sur-dlg.sur-fallback{position:fixed;left:3vw;top:5vh;z-index:2147483001;display:none;max-height:90vh;overflow:auto}

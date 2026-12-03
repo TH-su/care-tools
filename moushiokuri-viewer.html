@@ -13,7 +13,7 @@
 <link rel="preload" as="script" href="su-resident-hop.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-ho-read.js?v=2026-11-16">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
-<link rel="preload" as="script" href="su-report.js?v=2026-11-23.2">
+<link rel="preload" as="script" href="su-report.js?v=2026-12-04">
 <!-- /su-preload -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, user-scalable=yes">
 <meta http-equiv="Cache-Control" content="no-store">
@@ -631,6 +631,12 @@ mark { background:var(--mark-bg); color:inherit; padding:0 1px; border-radius:2p
 }
 /* 見出しの「使い方」（「← メニュー」の右隣・同じ大きさと色・使い方の画面のこの画面の節へ・画面だけ・印刷しない・代表者の決定 2026-11-13） */
 @media print{.su-help-link{display:none !important}}
+/* iPad 縦と iPhone（899px 以下）：見出しの「← メニュー」「使い方」の箱そのものを 44px の高さにし（字の大きさ・色は変えない・字は縦の中央）、
+   接続設定の入力の文字を 16px にする（iPhone で入力の時に勝手に拡大されないため）。PC と印刷は変えない（2026-12-04 デザインの検品） */
+@media screen and (max-width:899px){
+  .hdr .back{display:inline-flex;align-items:center;min-height:44px}
+  #cfgUrl,#cfgToken{font-size:16px}
+}
 </style>
 </head>
 <body>
@@ -5173,6 +5179,6 @@ function applyMasterIdParam(){
 <!-- インターネットにつながっていない時の帯（2026-11-12 商用化の見直し・画面だけ・通信と保存には触れない） -->
 <script src="su-net.js?v=2026-11-12.2"></script>
 <!-- 現場から不具合を1タップで報告する共有部品（全画面共通・2026-10-04）。画面の動き・保存・印刷には触れない -->
-<script src="su-report.js?v=2026-11-23.2" data-tool="申送ビューア"></script>
+<script src="su-report.js?v=2026-12-04" data-tool="申送ビューア"></script>
 </body>
 </html>
