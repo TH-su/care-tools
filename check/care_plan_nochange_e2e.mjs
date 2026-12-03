@@ -62,6 +62,16 @@ const BASE_REF = process.env.CS_BASE_REF || 'origin/main';
 execFileSync('bash', ['-c', 'git -C "$1" archive "$3" | tar -x -C "$2"', '_', repoDir, beforeDir, BASE_REF]);
 const NOW_DIR = process.env.CS_NOW_DIR ? path.resolve(process.env.CS_NOW_DIR) : repoDir;
 const sameAsBase = fs.readFileSync(path.join(beforeDir, 'care-schedule.html'), 'utf8') === fs.readFileSync(path.join(NOW_DIR, 'care-schedule.html'), 'utf8');
+/* 比べる元と同じ時は、台本（4本で十数分かかる）を流さずにここで失敗にして終える（比べになっていない結果を待たせない）。
+   ブラウザはまだ起こしておらず、取り出した一時フォルダだけを片づける */
+if (sameAsBase) {
+  console.log('\n— 予約を使わない端末で、改修の前（' + BASE_REF + '）と後の保存データ・送信の中身が同じ —');
+  t('比べる元（' + BASE_REF + '）と今の画面の care-schedule.html が違う（同じなら比べる元と同じなので比べになっていません）', false, '比べる元と同じなので比べになっていません');
+  console.log('    改修を取り込む前のコミットを比べる元に渡してください（例: CS_BASE_REF=<取り込む前のコミット> node check/care_plan_nochange_e2e.mjs）。台本は流していません');
+  try { fs.rmSync(tmpBase, { recursive: true, force: true }); } catch (e) { /* 消せなくても試験の結果は変わらない */ }
+  console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
+  process.exit(1);
+}
 const calcInBefore = fs.existsSync(path.join(beforeDir, 'care-plan-calc.js'));
 if (calcInBefore) fs.unlinkSync(path.join(beforeDir, 'care-plan-calc.js'));   /* 直す前の画面の側には置かない */
 
