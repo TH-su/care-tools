@@ -10858,6 +10858,7 @@ function saveResident(){
   if(isFinite(Date.parse(editBaseUpdatedAt))) body.baseUpdatedAt=editBaseUpdatedAt;
   var dg=devGen;   // 出した時の世代（後処理 afterSaveOk_ が、切り替え後に届いた応答か見分ける）（2026-10-01）
   var ed=editing;  // 保存を出した時の編集対象（切り替え後に届いた時、この編集画面だけを閉じる）（2026-10-01）
+  var seqAtSave=(typeof openResident==='function'&&openResident.seq)||0;   // 保存を出した時の開く回の番号（待つ間に別の方を開いたら、届いた保存の結果で画面を替えない・反証レビュー 2026-12-03）
   $('saveBtn').disabled=true;setSync('保存中…');
   rmAccessToken_().then(function(at){ if(at) body.accessToken=at; return apiPost(body); }).then(function(d){   /* 証明を添える（2026-10-13） */
     var saved=(d&&d.record)||d;
@@ -10865,7 +10866,7 @@ function saveResident(){
     /* ★切り替えをはさんで届いた応答が、その後に開いた別の方の編集画面の照合用の時刻を書き換えないように。
        事務所PCのままなら常に dg===devGen なので従来どおり（2026-10-01） */
     if(dg===devGen||editing===ed) editBaseUpdatedAt=String((saved&&saved.updatedAt)||rec.updatedAt||'');
-    afterSaveOk_(rec,saved,dg,ed);
+    afterSaveOk_(rec,saved,dg,ed,seqAtSave);
   }).catch(function(e){
     /* ★楽観ロックの競合（GAS §14）。サーバーは1文字も書いていないと確定しているので、
        §13の「実は書けているかも」の取り直し確認はしない（取り直すと他端末の版で
@@ -10908,7 +10909,7 @@ function saveResident(){
         setSync('保存OK','ok');
         toast('✅ 保存しました（通信の応答は届きませんでしたが、保存されていることを確認しました）');
         if(dg===devGen||editing===ed) editBaseUpdatedAt=String(got.updatedAt||'');   // 同上（別の方の編集画面へ書き込まない）
-        afterSaveOk_(rec,got,dg,ed);
+        afterSaveOk_(rec,got,dg,ed,seqAtSave);
         return;
       }
       /* ★取り直した更新時刻が送った時刻より1秒以上新しい時は、この保存の後に一括編集・食形態一覧・訪問診療の
@@ -10999,7 +11000,7 @@ function verifyAppliedRows_(changes,rows){
      GAS が返す record は「保全キーを引き継いだ後の確定値」＝取り直したものと同じなので、
      それで画面を組み立てる。
    ★ただし応答に record が無い／id が取れない時は、従来どおり取り直す（安全側）。 */
-function afterSaveOk_(rec,saved,dg,ed){
+function afterSaveOk_(rec,saved,dg,ed,seqAtSave){
   /* dg を渡さない呼び出し・dg が今の devGen と同じ時は従来どおり */
   if(dg!==undefined&&dg!==devGen){
     /* ★保存の応答を待つ間に端末が現場用へ切り替わった（2026-10-01）。保存そのものは済んでいて知らせ（トースト）も出ている。
@@ -11034,6 +11035,8 @@ function afterSaveOk_(rec,saved,dg,ed){
   if(idx>=0)roster[idx]=row;else roster.push(row);
   saveRosterCache();writeCommonRoster();
   bkMarkStale_();   /* 帳票の控え（getBulk）が古くなった印。認定期限は次に描く時に取り直す */
+  /* 保存を待つ間に別の方を開いていたら、名簿の更新だけにして画面は替えない（押した方の画面を守る） */
+  if(seqAtSave!==undefined&&typeof openResident==='function'&&(openResident.seq||0)!==seqAtSave) return;
   if(!full){ openResident(row.id); return; }        // 応答が不十分な時だけ取り直す
   /* 取り直さずに詳細画面を出す（openResident の描画部分と同じ手順） */
   showScreen('view');

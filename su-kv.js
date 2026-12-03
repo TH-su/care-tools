@@ -177,7 +177,7 @@
     if (!sb) return;
     var started = Date.now();
     mirrorBusy[key] = true;
-    sb.rpc('kv_get', { p_key: key }).then(function (r) {
+    withTimeout(sb.rpc('kv_get', { p_key: key })).then(function (r) {   // 答えが来ない時に写し返しが止まったままにならないよう打ち切る（反証レビュー 2026-12-03）
       if (r.error || !r.data) return;
       // 本番（スイッチが入っていて、データベースの mode が live）の時だけ写す。写しの期間・Google へ戻した後に写すと、
       // Google の新しい中身を Supabase の止まった中身で上書きする（force は版を見ない）＝控えを捨てる（反証レビュー 2026-10-16 高）
@@ -343,8 +343,9 @@
        勤務表の保存と編集権の要求（shift_push・shift_lock_*）は打ち切らない・送り直さない（時間切れでも届いていることがあり二重反映を作る・
        代表者の決定 2026-11-01・反証レビュー 2026-12-03） */
   var RPC_TIMEOUT_MS = 15000;
-  var RPC_TIMEOUT_NAMES = { kv_get: 1, kv_head: 1, kv_history_get: 1, kv_history_list: 1, kv_put: 1, kv_put_marks: 1,
-    shift_pull: 1, shift_status: 1, shift_last_update: 1, shift_lock_status: 1 };
+  /* 勤務表（shift_*）は打ち切らない（読み取りはシフト作成の画面が30秒×3回の決まりを持つ・別の正本の画面の動きを変えない） */
+  var RPC_TIMEOUT_NAMES = { kv_get: 1, kv_head: 1, kv_history_get: 1, kv_history_list: 1, kv_put: 1, kv_put_marks: 1 };
+  var RPC_NO_RETRY = { shift_push: 1, shift_lock_acquire: 1, shift_lock_renew: 1, shift_lock_release: 1 };
   function withTimeout(b) {
     if (!b || typeof b.abortSignal !== 'function' || typeof AbortController !== 'function') return b;
     var ac = new AbortController();
@@ -358,7 +359,8 @@
     return once().then(function (r) {
       // 通信の失敗だけ1回やり直す（断り＝データベースの判定はやり直さない）
       // 自分で打ち切った（AbortError）時はやり直さない（待ちを倍にせず、書き込みを2回送らない）
-      if (r.error && !/abort/i.test(String(r.error.message || '') + ' ' + String(r.error.name || '')) &&
+      // 勤務表の保存と編集権の要求は送り直さない（届いていることがあり二重反映・競合を作る・代表者の決定 2026-11-01）
+      if (r.error && RPC_NO_RETRY[name] !== 1 && !/abort/i.test(String(r.error.message || '') + ' ' + String(r.error.name || '')) &&
           /fetch|network|load failed/i.test(String(r.error.message || ''))) return once();
       return r;
     });

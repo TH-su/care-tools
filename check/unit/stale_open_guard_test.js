@@ -72,5 +72,15 @@ t('17 入居者マスタ: 保存の後に取り直さずに描く時も番号を
 t('18 週間計画: 「古い版」の印を下ろすのは、印なしで送り答えが来なかった時だけ（印つきで断られた時は下ろさない）',
   /this\._oldAppUnsure = \(sentStamp === false && !csPlanGate_\.yes\);/.test(cs) && /if \(this\._oldApp && this\._oldAppUnsure && csPlanGate_\.yes\)/.test(cs));
 
+t('19 勤務表の保存と編集権の要求は送り直さない・勤務表は打ち切らない・写し返しの前の読み取りも打ち切る',
+  /var RPC_NO_RETRY = \{ shift_push: 1, shift_lock_acquire: 1, shift_lock_renew: 1, shift_lock_release: 1 \};/.test(kv) &&
+  /RPC_NO_RETRY\[name\] !== 1/.test(kv) && !/shift_/.test((/var RPC_TIMEOUT_NAMES = \{[^}]*\}/.exec(kv) || [''])[0]) &&
+  /withTimeout\(sb\.rpc\('kv_get', \{ p_key: key \}\)\)/.test(kv));
+t('20 入居者マスタ: 保存を待つ間に別の方を開いたら、保存の結果で画面を替えない',
+  /var seqAtSave=\(typeof openResident==='function'&&openResident\.seq\)\|\|0;/.test(rm) && /if\(seqAtSave!==undefined&&typeof openResident==='function'&&\(openResident\.seq\|\|0\)!==seqAtSave\) return;/.test(rm));
+t('21 週間計画: 確かめが後から「あり」になったら、止めていた未送信の送り直しを予約する',
+  /SYNC\._oldApp && SYNC\._oldAppUnsure && SYNC\._dirty\) SYNC\.scheduleAutoPush\(\)/.test(cs));
+t('22 家族構成図: 新規で読み込みの札を戻す', /loadDoc\.seq = \(loadDoc\.seq \|\| 0\) \+ 1;[^\n]*\n\s*if \(typeof applyCloudConfigUI === 'function'\) applyCloudConfigUI\(\);/.test(geno));
+
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 process.exit(fail ? 1 : 0);
