@@ -14,7 +14,7 @@
 <link rel="preload" as="script" href="su-intro.js?v=2026-11-18">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
-<link rel="preload" as="script" href="su-report.js?v=2026-11-23.2">
+<link rel="preload" as="script" href="su-report.js?v=2026-12-04">
 <!-- /su-preload -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Cache-Control" content="no-store">
@@ -695,9 +695,14 @@ body.staff .adm{display:none !important}
 .su-help-link{display:inline-flex;align-items:center;padding:2px 10px;border:1px solid currentColor;border-radius:8px;color:inherit;font-size:0.8125rem;font-weight:700;line-height:1.2}
 @media screen and (max-width:899px){.su-help-link{min-height:44px}}
 @media print{.su-help-link{display:none !important}}
+/* チェックの横の字（「非表示の品目も出す」など）は、iPad 縦と iPhone で 44px の高さで受ける（行の高さは .chkwrap がもう 44px なので見た目は変わらない・2026-12-04 デザインの検品） */
+@media screen and (max-width:899px){.chkwrap>label{display:inline-flex;align-items:center;min-height:44px}}
+/* 暗い表示の下の段の選んでいる所（「一覧」など）の字を、淡い青の地で 7:1 以上に濃くする（6.97:1 だった・この部品だけ・画面だけ・2026-12-04 デザインの検品） */
+@media screen and (prefers-color-scheme: dark){[data-ds="ops"]:not([data-mode]) .bnav button[aria-current="page"]{color:#93D3E3}}
+@media screen{[data-ds="ops"][data-mode="dark"] .bnav button[aria-current="page"]{color:#93D3E3}}
 </style>
 <!-- 見た目の共通の型（画面だけ・印刷は変えない・代表者の決定 2026-11-02） -->
-<link rel="stylesheet" href="su-theme.css?v=2026-11-27">
+<link rel="stylesheet" href="su-theme.css?v=2026-12-04">
 </head>
 <!-- data-print は印刷の行き先（料金表＝sheet／請求明細＝bill）。showScreen が毎回入れ替える -->
 <body data-print="sheet">
@@ -5567,6 +5572,6 @@ if (document.readyState === 'loading') {
 <!-- 現場から不具合を1タップで報告する共有部品（全画面共通・2026-10-04）。画面の動き・保存・印刷には触れない -->
 <!-- 本番の健康（2026-11-14・統合 0088）: 新しい保存先への保存の失敗を種類と理由だけ数えて送る。保存の動きには触れない・読めなくても動く -->
 <script src="su-health.js?v=2026-11-14"></script>
-<script src="su-report.js?v=2026-11-23.2" data-tool="消耗品管理"></script>
+<script src="su-report.js?v=2026-12-04" data-tool="消耗品管理"></script>
 </body>
 </html>
