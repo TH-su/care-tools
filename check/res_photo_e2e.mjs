@@ -340,7 +340,10 @@ try {
   /* 7k. 病名・定期薬を取れなかった時は、本文も「取得しています…」のまま止めず、取れなかった旨と取り直しの案内を出す */
   gasFail.full = true;
   const ff = await open({ view: 'pho' });
-  await ff.p.waitForFunction(() => /最新に取り直す/.test((document.getElementById('phoSheet') || {}).textContent || ''), null, { timeout: 45000 }).catch(() => {});
+  /* 取得が終わるまで（取りに行った後に fullLoading が下りるまで）待つ。名簿が届く前の一瞬は fullEnsure が「在籍者が居ません」で
+     止まって本文にも「最新に取り直す」が出て、名簿が届くと取り直す（resident-photo.js の listRender）。その一瞬を拾うと
+     「取得しています… 0 / 16名」を読んでしまうので、取りに行った印（fullGen が 1 以上）が付いて読み終えた後だけを見る */
+  await ff.p.waitForFunction(() => window.fullGen > 0 && !window.fullLoading && /最新に取り直す/.test((document.getElementById('phoSheet') || {}).textContent || ''), null, { timeout: 45000 }).catch(() => {});
   const ffTx = await ff.p.evaluate(() => ({ sheet: (document.getElementById('phoSheet') || {}).textContent || '', bar: (document.getElementById('phoStatus') || {}).textContent || '' }));
   t('7k. 病名・定期薬を取れなかった時は、本文にも取れなかった旨と取り直しの案内（帯と食い違わない）', /取得できませんでした/.test(ffTx.sheet) && /最新に取り直す/.test(ffTx.sheet) && !/取得しています/.test(ffTx.sheet) && /取得できませんでした/.test(ffTx.bar), ffTx);
   await ff.ctx.close();
