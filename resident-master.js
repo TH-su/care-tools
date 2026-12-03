@@ -4341,9 +4341,9 @@ async function mdSave(){
       '用量を外した名前にすることをおすすめします。\n\nこのまま進めますか？'))) return;
   if(warn.length && !(await SUDialog.confirm('次の薬は、いまの処方に出ている名前です。\n\n'+warn.join('\n')+
       '\n\n名前を変えると、次の2つが起きます。\n'+
-      '① この方たちの「病歴・薬一覧」の効能列が【空になります】\n'+
+      '1. この方たちの「病歴・薬一覧」の効能列が【空になります】\n'+
       '　（効能は処方欄の薬剤名で引いているためです）\n'+
-      '② 元の名前の行は【一覧に残ります】\n'+
+      '2. 元の名前の行は【一覧に残ります】\n'+
       '　（処方欄から拾っているので、辞書の行を消しても戻ってきます）\n'+
       '　消したい場合は、保存したあと元の名前の行で「削除」も押してください\n\n'+
       '処方欄の書き方そのものを直したい場合は、その方の詳細画面で内服の行を直してください。\n\n'+
@@ -6431,8 +6431,8 @@ function mealLoad(force){
        フェイスシートには1人ずつ取得の逃げ道があるが、こちらは【編集】が目的で、
        保存の口（saveMealList）も同じ貼り替えで入るため、逃げ道を作らず貼り替えを促す。 */
     mealSetMsg_(/不明なaction/.test(String((e&&e.message)||''))
-      ? '食形態一覧を読めません。'+RM_SRV_OLD+'（管理者向け：手順書「DEPLOY-食形態一覧.md」のとおり貼り替えて公開し直してください）'
-      : '取得に失敗しました: '+((e&&e.message)||e));
+      ? '食形態一覧を読めません。'+RM_SRV_OLD+'（管理者向け：入居者マスタの Google の受け口を最新の版に貼り替えて、公開し直してください）'
+      : '食形態一覧を読めませんでした（'+rmErrWords_(e,'食形態一覧の取得')+'）。通信を確かめて、もう一度押してください');
     paintMealBar(); renderRoster();
   });
 }
@@ -6648,7 +6648,7 @@ async function mealSaveGo(){
     if(/不明なaction/.test(m)){
       setSync('保存失敗','err'); mealSetMsg_('');
       await SUDialog.alert('保存できませんでした。1文字も書き込んでいません。\n'+
-        RM_SRV_OLD+'。\n（管理者向け：手順書「DEPLOY-食形態一覧.md」のとおり貼り替えて公開し直してください）');
+        RM_SRV_OLD+'。\n（管理者向け：入居者マスタの Google の受け口を最新の版に貼り替えて、公開し直してください）');
       mealSaving=false; paintMealBar(); return;
     }
     /* ★§13: 失敗表示でも書けていることがある。getMealList で実物を突き合わせる（H2と同じ方針） */
@@ -6948,8 +6948,12 @@ function openResident(id){
   if(getDeviceRole()!=='field') mdEnsure(false);
   /* ★出した時の世代。応答を待つ間に現場用へ切り替わったら、記録を入れない・画面を描かない・失敗表示もしない（2026-10-01） */
   var dg=devGen;
+  /* ★開く回ごとの番号（2026-12-03 全体の見直し）。A さんの応答の前に B さんを開くと、遅れて届いた A さんが
+     B さんの画面に出ていた（取得の失敗も B さんの画面を塗りつぶしていた）。番号が今の回と違えば捨てる */
+  var myOpen=openResident.seq=(openResident.seq||0)+1;
   apiGetRetry({action:'getResident',id:id}).then(function(d){
     if(dg!==devGen) return;
+    if(myOpen!==openResident.seq) return;
     var rec=(d&&d.record)||d;
     if(!rec||rec.id==null){var _ng=new Error('該当データなし');_ng.gone=true;throw _ng}
     hospApplyPend_(rec);   // 開き直す間に届いた入院/退院の結果が、この記録より新しければ当て直す（2026-10-02）
@@ -6963,6 +6967,7 @@ function openResident(id){
     }catch(e2){}
   }).catch(function(e){
     if(dg!==devGen) return;   // 同上（切り替え後の失敗は画面に出さない）
+    if(myOpen!==openResident.seq) return;   // 後から別の方を開いた＝この失敗は今の画面に出さない
     /* ★「その方がもう居ない」時だけ復元先を忘れる。通信失敗では忘れない（原則4・安全側）。
        忘れないと、圏外や同期停止のたびに次の再読み込みが一覧へ落ちて現在地を失う。 */
     if(e&&e.gone)saveOpenId(null);
@@ -13328,7 +13333,7 @@ function openNameWarn_(nmv,onOk){
     '<div class="nw-names">'+names+'</div>'+
     (nmv.dup.length?('<p class="nw-danger"><b>⚠️ 直した後に同姓同名になります: '+esc(nmv.dup.join('・'))+'</b><br>'+
       '同姓同名の方は、家族構成図や体重の最新値が同じ方のものとして扱われます。</p>'):'')+
-    '<p class="nw-danger"><b>① デイ利用日が、紙の上で誤って読まれることがあります（いちばん重い）</b><br>'+
+    '<p class="nw-danger"><b>1. デイ利用日が、紙の上で誤って読まれることがあります（いちばん重い）</b><br>'+
       'A4様式・詳細画面の印刷・フェイスシートで「▲ 未確認」になります。'+
       '<b>週間計画側の記録が利用者Noで紐づいていない方は「未確認」ではなく【空欄】</b>になり、'+
       '紙の上で「デイ利用なし」と読まれます。この様式は救急搬送先や処方と同じ紙で'+

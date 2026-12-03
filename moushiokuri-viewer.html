@@ -2,13 +2,13 @@
 <html lang="ja" data-ds="ops">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-N8OCs3KJNcAxOflSqnjR1WVfGBP49Ryt8lEhG+vChdg='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-JllSYdeYMkjoEK8SAwFlMSLDvzUIS1gbMxNtigW+0YM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
-<link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-11-16">
+<link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-cfg-hint.js?v=2026-11-21.2">
-<link rel="preload" as="script" href="su-perf.js?v=2026-10-27">
+<link rel="preload" as="script" href="su-perf.js?v=2026-11-02">
 <link rel="preload" as="script" href="su-facility.js?v=2026-11-28">
 <link rel="preload" as="script" href="su-resident-hop.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-ho-read.js?v=2026-11-16">
@@ -861,11 +861,11 @@ mark { background:var(--mark-bg); color:inherit; padding:0 1px; border-radius:2p
      読めない時は従来どおりの印刷（下の @media print の @page）に倒れる -->
 <link rel="stylesheet" href="su-print.css?v=2026-11-13">
 <link rel="stylesheet" href="su-resident-hop.css?v=2026-11-02">
-<script src="su-print.js?v=2026-11-13"></script>
 <script src="su-errors.js?v=2026-11-21"></script>
 <script src="su-devcfg.js?v=2026-11-16"></script>
+<script src="su-print.js?v=2026-11-13"></script>
 <script src="su-cfg-hint.js?v=2026-11-21.2"></script>
-<script src="su-perf.js?v=2026-10-27"></script>
+<script src="su-perf.js?v=2026-11-02"></script>
 <script src="su-facility.js?v=2026-11-28"></script>   <!-- 紙の見出しの施設名（施設情報から読む・2026-11-13） -->
 <script src="su-resident-hop.js?v=2026-11-13"></script>
 <!-- 出来事・バイタル・食事量を新しい保存先の写しから読む入口（2026-11-05 代表者の決定 案C・段1）。スイッチ moushi_read が切の間・読み込めない時は今までどおり Google から読む -->
@@ -1041,7 +1041,10 @@ function mskCfgOk_(){ var c = loadCfg(); return !!(c.url && c.token); }
 function mskOn_(){ return mskCfgOk_() || MSK_LIVE; }
 function saveCfg(url, token){
   /* このキーは本ツール専用（共有キーではない）ので丸ごと書いてよい。 */
-  lsSet(LS_CFG, JSON.stringify({ url:url, token:token }));
+  var v = JSON.stringify({ url:url, token:token });
+  lsSet(LS_CFG, v);
+  /* 書けたかを読み直して返す（2026-12-03 全体の見直し。プライベートブラウズ等で書けない時も「保存しました」と出ていた） */
+  try{ return localStorage.getItem(LS_CFG) === v; }catch(e){ return false; }
 }
 
 /* ── API ──────────────────────────────────────────── */
@@ -5051,9 +5054,10 @@ function applyMasterIdParam(){
     if(u && !/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec/.test(u)){
       toast('URL の形が違います。管理者から受け取った Google の受け口の URL を、最後まで貼ってください', true); return;
     }
-    saveCfg(u, t);
+    var okSaved = saveCfg(u, t);
     mskGuide_();
-    toast('保存しました');
+    if(okSaved) toast('保存しました');
+    else toast('この端末に保存できませんでした（プライベートブラウズなど）。通常の画面で開き直してから保存してください', true);
   });
   $('cfgTest').addEventListener('click', function(){
     apiRead('ping', {}).then(function(r){

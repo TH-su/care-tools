@@ -1,6 +1,6 @@
 /* 共通部品の版の印（?v=）が画面ごとにばらけていないかの試験（2026-10-12・監査10月版 第3版 4）。
    守ること:
-     1. テーマで直接作る画面では、su-facility.js・su-kv.js・su-kv-shadow.js・su-errors.js を読む ?v= が部品ごとに1種類だけ
+     1. テーマで直接作る画面では、su-facility.js・su-kv.js・su-kv-shadow.js・su-errors.js・su-perf.js（2026-12-03）を読む ?v= が部品ごとに1種類だけ
         （ばらけると、古い印の画面を開いた端末が古い部品を使い続け、施設情報の新しい項目（apps など）を読めない。
          su-errors.js は 10/04 版に記録の口 note が無く、古い印の画面では保存・同期の失敗が記録に残らない＝2026-10-13 に足す）
      2. 正本の deploy.sh で作る画面（シフト作成・シフト分析・ワークスケジュール）は、正本の build スクリプトが
@@ -18,7 +18,7 @@ const DEPLOY_BUILT = ['shift-app.html', 'shift-analyzer.html', 'work-schedule.ht
 let tracked = null;
 try { tracked = require('child_process').execFileSync('git', ['-C', ROOT, 'ls-files', '*.html'], { encoding: 'utf8' }).split('\n').filter(Boolean); } catch (e) { tracked = null; }
 const pages = fs.readdirSync(ROOT).filter(f => /\.html$/.test(f) && DEPLOY_BUILT.indexOf(f) < 0 && (!tracked || tracked.indexOf(f) >= 0));
-for (const part of ['su-facility.js', 'su-kv.js', 'su-kv-shadow.js', 'su-errors.js', 'su-report.js']) {
+for (const part of ['su-facility.js', 'su-kv.js', 'su-kv-shadow.js', 'su-errors.js', 'su-report.js', 'su-perf.js']) {
   const re = new RegExp('<script src="' + part.replace(/\./g, '\\.') + '\\?v=([0-9A-Za-z._-]+)"', 'g');
   const seen = {};
   for (const p of pages) {

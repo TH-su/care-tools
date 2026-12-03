@@ -335,9 +335,21 @@
     });
   }
 
+  /* 新しい保存先への1回の通信の打ち切り（2026-12-03 全体の見直し）。Google の道（1試行15秒）と同じ長さ。
+     打ち切りが無いと、答えが来ない時に画面の送信中の印が立ったままになり、「保存中…」のまま後の送信・取得が空振りしていた。
+     打ち切った時は失敗の形（AbortError の error）で返る＝今ある失敗の道（未同期のまま・次の巡回で送り直し・版の照合）に乗る。
+     中断の印を持たない古い部品・ブラウザでは今までどおり待つ */
+  var RPC_TIMEOUT_MS = 15000;
+  function withTimeout(b) {
+    if (!b || typeof b.abortSignal !== 'function' || typeof AbortController !== 'function') return b;
+    var ac = new AbortController();
+    var timer = setTimeout(function () { ac.abort(); }, RPC_TIMEOUT_MS);
+    return b.abortSignal(ac.signal).then(function (r) { clearTimeout(timer); return r; },
+      function (e) { clearTimeout(timer); throw e; });
+  }
   function rpc(name, args) {
     var sb = window.SUAuth.client();
-    var once = function () { return sb.rpc(name, args); };
+    var once = function () { return withTimeout(sb.rpc(name, args)); };
     return once().then(function (r) {
       // 通信の失敗だけ1回やり直す（断り＝データベースの判定はやり直さない）
       if (r.error && /fetch|network|load failed/i.test(String(r.error.message || ''))) return once();

@@ -12,10 +12,10 @@
 <link rel="preload" as="script" href="su-facility.js?v=2026-11-28">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-cfg-hint.js?v=2026-11-21.2">
-<link rel="preload" as="script" href="su-perf.js?v=2026-10-27">
+<link rel="preload" as="script" href="su-perf.js?v=2026-11-02">
 <link rel="preload" as="script" href="su-resident-hop.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-kv-shadow.js?v=2026-11-16">
-<link rel="preload" as="script" href="su-kv.js?v=2026-11-16">
+<link rel="preload" as="script" href="su-kv.js?v=2026-12-03">
 <link rel="preload" as="script" href="su-roster.js?v=2026-11-17">
 <link rel="preload" as="script" href="care-plan-calc.js?v=2026-11-27">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
@@ -1524,7 +1524,7 @@ select.inp { cursor: pointer; }
           </div>
         </div>
         <div style="margin-top:8px;font-size:11px;color:var(--g6);line-height:1.6">
-          ※減算は①特定事業所加算・特別地域加算の後、②サービス提供体制強化加算の前に適用
+          ※減算は (1) 特定事業所加算・特別地域加算の後、(2) サービス提供体制強化加算の前に適用
         </div>
       </div>
     </div>
@@ -1867,12 +1867,12 @@ if(!window.SUDialog) window.SUDialog = {
 <script src="su-facility.js?v=2026-11-28"></script>   <!-- 施設情報（報酬マスタの「自治体」の既定・監査10月版 #10） -->
 <script src="su-print.js?v=2026-11-13"></script>   <!-- A3 週間予定表の見出しの施設名と、印刷の前に施設情報を待つ門だけに使う（2026-11-13） -->
 <script src="su-cfg-hint.js?v=2026-11-21.2"></script>
-<script src="su-perf.js?v=2026-10-27"></script>
+<script src="su-perf.js?v=2026-11-02"></script>
 <script src="su-resident-hop.js?v=2026-11-13"></script>
 <!-- 同期データの写し（統合 0005・写しの期間）。supabase-js と su-auth.js は写す時にだけ読み込む -->
 <script src="su-kv-shadow.js?v=2026-11-16"></script>
 <!-- 同期データの保存先の切り替え（統合 0005）。スイッチは su-backend.json -->
-<script src="su-kv.js?v=2026-11-16"></script>
+<script src="su-kv.js?v=2026-12-03"></script>
 <script src="su-roster.js?v=2026-11-17"></script>
 <!-- 計画の版（履歴・予約・版ごとの介護度）の決まりの純関数（2026-11-27）。読めない時（window.CarePlanCalc が無い時）は版の機能を出さず今までどおり動く -->
 <script src="care-plan-calc.js?v=2026-11-27"></script>

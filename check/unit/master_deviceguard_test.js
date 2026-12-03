@@ -994,7 +994,7 @@ async function main(){
     await flush();
     L.last('apiGetRetry:getMealList').reject(new Error('架空の通信失敗'));
     await flush();
-    eq('mealLoad: 通信失敗は従来の文言・mealRows null・mealLoading false', [L.v('mealMsg'), L.v('mealRows'), L.v('mealLoading')], ['取得に失敗しました: 架空の通信失敗', null, false]);
+    eq('mealLoad: 通信失敗は職員向けの文（2026-12-03 全体の見直しで例外の文をそのまま出すのをやめた）・mealRows null・mealLoading false', [L.v('mealMsg'), L.v('mealRows'), L.v('mealLoading')], ['食形態一覧を読めませんでした（架空の通信失敗）。通信を確かめて、もう一度押してください', null, false]);
   }
   {
     const L = load(SRC);
