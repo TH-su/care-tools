@@ -261,6 +261,74 @@ await scene_('2. 確定の窓の後に入力が変わる', async () => {
   await o.ctx.close();
 });
 
+/* ── 通勤手当の手段が空の人がいる月は確定させない（画面だけの止め commute_input_missing・代表者の決定 2026-12-04・反証レビューの直し） ──
+   材料（check/fixtures/payroll.mjs）は画素の見比べに使うので変えず、場面の中で s-01 の通勤の手段を空にし、氏名を記号的な架空の名前にする */
+const BLOCK_CM = '通勤手当の手段か片道の距離が空の人は、職員の給与設定で入れてから計算し直してください。';
+const cmSeed = (db) => {
+  const pr = db.profiles.find((q) => q.staff_id === 's-01'); pr.data = Object.assign({}, pr.data, { commute: { monthly: 8000, means: '', distance_km: 6 } });
+  const st = db.staff.find((q) => q.staff_id === 's-01'); st.name = '甲山 一';
+};
+const dlgState = (p) => p.evaluate(() => { const d = document.getElementById('p-dlg'), b = d && d.querySelector('[data-act="confirm-go"]');
+  return { open: !!(d && d.open), go: !!b, disabled: !!(b && b.disabled), ack: !!document.getElementById('c-ack'), band: !!(d && d.querySelector('.band.ng')), text: d ? d.textContent : '',
+    warnN: (() => { const m = /残っている警告（(\d+) 件）/.exec(d ? d.textContent : ''); return m ? Number(m[1]) : -1; })() }; });
+console.log('\n— 通勤手当の手段が空の人がいる月の確定 —');
+await scene_('通勤手当の手段が空の人がいる月は確定の窓で押せない', async () => {
+  const o = await open({ tab: 'run', start: 'none', seed: cmSeed });
+  const p = o.page;
+  await waitApp(p);
+  await p.click('[data-act="compute"]');
+  await p.click('[data-act="save"]');
+  await p.waitForFunction(() => { const b = document.querySelector('[data-act="confirm"]'); return b && !b.disabled; }, null, { timeout: 10000 });
+  const sv = o.routes.calls.filter((c) => c.name === 'payroll_run_save').pop();
+  t('保存した明細の警告は commute_input_missing（下書きは保存できる）', !!sv && sv.args.p_items.some((x) => x.staff_id === 's-01' && x.item.warnings.some((w) => w.code === 'commute_input_missing')));
+  await p.click('[data-act="confirm"]');
+  const d = await dlgState(p);
+  t('確定の窓は開き、止めの帯と止めの文が出る', d.open && d.band && d.text.includes(BLOCK_CM) && /甲山 一：通勤の手段が空/.test(d.text), d.text.slice(0, 400));
+  t('止めでない警告も残っている（チェック欄が出ないのは止めのせい）', d.warnN > 0, d.warnN);
+  t('「確定する」は押せない（disabled）・「警告を確かめました」の欄は出ない', d.go && d.disabled && !d.ack, d);
+  await p.click('[data-act="confirm-go"]', { force: true }).catch(() => {});
+  await p.waitForTimeout(500);
+  t('payroll_run_confirm を呼んでいない（下書きのまま）', !o.routes.calls.some((c) => c.name === 'payroll_run_confirm') && run(o).status === 'draft');
+  t('画面のエラー 0', o.errors.length === 0, o.errors);
+  await o.ctx.close();
+});
+await scene_('通勤の止めの前に保存した下書き（警告が古いコード）で確定を押す', async () => {
+  const o = await open({ tab: 'run', start: 'none', seed: cmSeed });
+  const p = o.page;
+  await waitApp(p);
+  await p.click('[data-act="compute"]');
+  await p.click('[data-act="save"]');
+  await p.waitForFunction(() => { const b = document.querySelector('[data-act="confirm"]'); return b && !b.disabled; }, null, { timeout: 10000 });
+  /* この変更より前に保存した下書きの写し: 保存済みの明細の警告のコードだけを古い commute_limit_unknown に戻す（金額・指紋は保存したまま＝数字は変わっていない） */
+  let n0 = 0;
+  for (const i of o.routes.db.items[YM]) i.item.warnings = (i.item.warnings || []).map((w) => (w && w.code === 'commute_input_missing' ? (n0++, Object.assign({}, w, { code: 'commute_limit_unknown' })) : w));
+  t('古い下書きの材料を作った（s-01 の警告を古いコードにした）', n0 === 1, n0);
+  await p.reload();
+  await waitApp(p); await settle(p);
+  await p.click('[data-act="confirm"]');
+  const d0 = await dlgState(p);
+  t('古い下書きでは窓に止めの帯が出ず、「確定する」は押せる（古いコードは止めでない警告）', d0.open && !d0.band && !d0.disabled && d0.ack, d0);
+  await p.check('#c-ack');
+  await p.click('[data-act="confirm-go"]');
+  await p.waitForFunction(() => /確定していません。確定できない警告（通勤手当の手段か片道の距離が空）/.test(document.getElementById('p-main').textContent), null, { timeout: 10000 }).catch(() => {});
+  const main = await p.textContent('#p-main');
+  t('押すと読み直して数え直し、止めの知らせ（通勤の文）を出す・「数字が変わっていました」ではない', /確定していません。確定できない警告（通勤手当の手段か片道の距離が空）/.test(main) && main.includes(BLOCK_CM) && !/読み直したら数字が変わっていました/.test(main), main.slice(0, 500));
+  t('payroll_run_confirm を呼んでいない（下書きのまま）', !o.routes.calls.some((c) => c.name === 'payroll_run_confirm') && run(o).status === 'draft');
+  /* 数え直した結果を今の計算にした（未保存）ので、一覧の「確定する」は下書き保存まで押せず、同じ窓は開かない（「数字が変わっていました」の道と同じ） */
+  t('知らせの後は一覧の「確定する」が押せず、「下書き保存」が押せる（押せる窓→断る→同じ窓の繰り返しにしない）', await p.isDisabled('[data-act="confirm"]') && !(await p.isDisabled('[data-act="save"]')));
+  /* 下書き保存し直すと保存済みの明細も新しいコードになり、窓は止めの帯で押せない */
+  await p.click('[data-act="save"]');
+  await p.waitForFunction(() => { const b = document.querySelector('[data-act="confirm"]'); return b && !b.disabled; }, null, { timeout: 10000 });
+  const sv2 = o.routes.calls.filter((c) => c.name === 'payroll_run_save').pop();
+  t('下書き保存し直すと保存済みの明細の警告が commute_input_missing になる', o.routes.calls.filter((c) => c.name === 'payroll_run_save').length === 2 && !!sv2 && sv2.args.p_items.some((x) => x.staff_id === 's-01' && x.item.warnings.some((w) => w.code === 'commute_input_missing')));
+  await p.click('[data-act="confirm"]');
+  const d2 = await dlgState(p);
+  t('下書き保存の後に窓を開くと、止めの帯と止めの文が出て「確定する」は押せない・チェック欄なし', d2.open && d2.band && d2.text.includes(BLOCK_CM) && d2.disabled && !d2.ack, d2);
+  t('通しで payroll_run_confirm は0回', o.routes.calls.filter((c) => c.name === 'payroll_run_confirm').length === 0);
+  t('画面のエラー 0', o.errors.length === 0, o.errors);
+  await o.ctx.close();
+});
+
 /* ── 4. 給与明細と印刷 ── */
 console.log('\n— 4. 給与明細と印刷 —');
 await scene_('4. 給与明細と印刷', async () => {

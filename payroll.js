@@ -719,16 +719,29 @@
   }
   /* 確定できない警告（2026-11-21）: 率表・税額表・標準報酬が無い月は保険料・所得税を0円などで数えているので確定させない（最低賃金の未設定のような毎月の警告とは分ける） */
   var BLOCK_WARN = { rate_missing: 1, emp_rate_missing: 1, tax_table_missing: 1, std_missing: 1 };
-  function blockWarns(list) { var out = []; list.forEach(function (it) { arr(it.warnings).forEach(function (w) { if (w && BLOCK_WARN[w.code]) out.push(it.name + '：' + (w.msg || w.code)); }); }); return out; }
+  /* 画面だけの止め（代表者の決定 2026-12-04）: 通勤手当（月の額）の手段か車の片道の距離が空の人は確定させない。
+     DB の確定は止めない（下書きの明細に残るだけ）ので BLOCK_WARN（DB と同じ4つ）とは分けて持つ */
+  var UI_BLOCK_WARN = { commute_input_missing: 1 };
+  function isBlockWarn(w) { return !!(w && (BLOCK_WARN[w.code] || UI_BLOCK_WARN[w.code])); }
+  function blockWarns(list) { var out = []; list.forEach(function (it) { arr(it.warnings).forEach(function (w) { if (isBlockWarn(w)) out.push(it.name + '：' + (w.msg || w.code)); }); }); return out; }
+  /* 止めの文の出し分け: 率表などの止めがある時だけ今の文・通勤の止めがある時だけ通勤の文（文は仮置き 2026-12-04） */
+  function blockKinds(list) { var k = { db: false, cm: false }; arr(list).forEach(function (it) { arr(it.warnings).forEach(function (w) { if (w && BLOCK_WARN[w.code]) k.db = true; if (w && UI_BLOCK_WARN[w.code]) k.cm = true; }); }); return k; }
+  var BLOCK_CM_TEXT = '通勤手当の手段か片道の距離が空の人は、職員の給与設定で入れてから計算し直してください。';
+  function blockSay(list, notice) {
+    var k = blockKinds(list);
+    if (k.cm && !k.db) return (notice ? '確定していません。確定できない警告（通勤手当の手段か片道の距離が空）が残っています。' : '確定できない警告（通勤手当の手段か片道の距離が空）が残っているので、確定できません。') + BLOCK_CM_TEXT;
+    return (notice ? '確定していません。確定できない警告（率表・税額表・標準報酬が無い月）が残っています。設定を直してから計算し直してください。' : '確定できない警告（率表・税額表・標準報酬が無い月）が残っているので、確定できません。設定を直してから計算し直してください。') + (k.cm ? BLOCK_CM_TEXT : '');
+  }
   function openConfirm() {
     if (busy || !bs || status() !== 'draft' || dirty) return;
     var list = items(), t = totals(list), ch = changedList(), h = '';
     var blk = blockWarns(list);
-    var warns = []; list.forEach(function (it) { arr(it.warnings).forEach(function (w) { if (!(w && BLOCK_WARN[w.code])) warns.push(it.name + '：' + (w.msg || w.code)); }); });
+    var warns = []; list.forEach(function (it) { arr(it.warnings).forEach(function (w) { if (!isBlockWarn(w)) warns.push(it.name + '：' + (w.msg || w.code)); }); });
     h += '<p>' + esc(periodText()) + 'の給与を確定します。確定すると、この月の明細と書き出しはこの数字で固まります。</p>';
     h += '<div class="kv"><span>人数</span><b>' + esc(t.n) + ' 人</b><span>総支給の合計</span><b>' + esc(yen(t.gross)) + ' 円</b><span>控除の合計</span><b>' + esc(yen(t.deduct)) + ' 円</b><span>差引の合計</span><b>' + esc(yen(t.net)) + ' 円</b><span>支給日</span><b>' + esc(jdate(payDate()) || '（未定）') + '</b></div>';
+    var bk = blockKinds(list);
     if (blk.length) h += '<div class="band ng" role="alert"><b>確定できない警告（' + esc(blk.length) + ' 件）</b><ul>' + blk.map(function (w) { return '<li>⛔ ' + esc(w) + '</li>'; }).join('') +
-      '</ul>率表・税額表・標準報酬が足りないので、保険料や所得税を正しく数えられていません。管理者が設定（率表・職員の給与設定）を直してから、計算し直してください。</div>';
+      '</ul>' + (bk.db ? '率表・税額表・標準報酬が足りないので、保険料や所得税を正しく数えられていません。管理者が設定（率表・職員の給与設定）を直してから、計算し直してください。' : '') + (bk.cm ? esc(BLOCK_CM_TEXT) : '') + '</div>';
     h += '<h3>残っている警告（' + esc(warns.length) + ' 件）</h3>' + (warns.length ? '<ul>' + warns.map(function (w) { return '<li>⚠ ' + esc(w) + '</li>'; }).join('') + '</ul>' : '<p>ありません。</p>');
     h += '<h3>今月変わった設定と調整（' + esc(ch.length) + ' 件）</h3>' + (ch.length ? '<ul>' + ch.map(function (c) { return '<li>' + esc(c.name) + '：' + esc(c.what) + '</li>'; }).join('') + '</ul>' : '<p>ありません。</p>');
     if (warns.length && !blk.length) h += '<p><label><input type="checkbox" id="c-ack"> 警告を確かめました</label></p>';
@@ -737,7 +750,7 @@
   }
   function confirmGo(btn) {
     if (busy || !dlgCtx || dlgCtx.mode !== 'confirm') return;
-    if (dlgCtx.block || blockWarns(items()).length) { say('確定できない警告（率表・税額表・標準報酬が無い月）が残っているので、確定できません。設定を直してから計算し直してください。'); return; }
+    if (dlgCtx.block || blockWarns(items()).length) { say(blockSay(items(), false)); return; }
     if (dlgCtx.warn && !($('c-ack') && $('c-ack').checked)) { say('警告を確かめたら「警告を確かめました」に印を入れてください。'); return; }
     var shown = dlgCtx.shown, done = hold(btn, '確かめています…'), my = gen, yStop = false;
     /* 年末調整の精算を payroll_yearend_check で確かめ、この月分を精算する月分にした確定済みの人に stale・diff があれば確定しない
@@ -771,7 +784,10 @@
         notice = { cls: 'warn', text: '読み直したら数字が変わっていました。確定していません。数字を確かめて、下書き保存してからもう一度確定してください。' };
         paint(); return null;
       }
-      if (blockWarns(now).length) { done(); closeDlg(); notice = { cls: 'ng', text: '確定していません。確定できない警告（率表・税額表・標準報酬が無い月）が残っています。設定を直してから計算し直してください。' }; paint(); return null; }
+      /* 止めた時も数え直した結果を今の計算にする（上の「数字が変わっていました」と同じ）。止めの前に保存した下書き（警告が古いコード）でも、
+         一覧と次の窓が数え直した止めの警告を出し、押せる窓→断る→同じ窓の繰り返しにしない（反証レビュー 2026-12-04） */
+      if (blockWarns(now).length) { done(); closeDlg(); notice = { cls: 'ng', text: blockSay(now, true) };
+        calc = { items: now, at: Date.now() }; calc.fp = fingerprint(); dirty = true; paint(); return null; }
       return rpc('payroll_run_confirm', { p_ym: ym, p_rev: bs.run.rev }).then(okOr).then(function () {
         done(); closeDlg(); toast('確定しました。'); return load(false);
       });

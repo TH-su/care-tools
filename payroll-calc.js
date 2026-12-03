@@ -500,11 +500,13 @@
       var lim = R.commuteLimit ? R.commuteLimit(payDate, P.commute.means, P.commute.distance_km == null || P.commute.distance_km === '' ? NaN : Number(P.commute.distance_km), P.commute.parking_monthly) : null;
       var nt = cm;
       /* 非課税限度の表は国税庁の表（payroll-rates.js の COMMUTE・支給日で選ぶ）。手段か距離が分からない人・併用の人は今の扱いのまま（全額を非課税）で知らせる（仮置き 2026-11-21） */
+      /* 手段が空・車（自転車も）で片道の距離が空は入力で直せるので commute_input_missing に分ける（画面だけの止め・payroll.js の UI_BLOCK_WARN・代表者の決定 2026-12-04）。
+         併用・率表に無いは今までどおり commute_limit_unknown（止めない・仮置き）。金額の数え方は変えない */
       if (lim == null) {
         var cmMeans = P.commute.means, cmKm = P.commute.distance_km;
-        warn('commute_limit_unknown', !cmMeans ? '通勤の手段が空なので、通勤手当の非課税限度を決められません（全額を非課税として数えました）' :
-          cmMeans === 'car' && (cmKm == null || cmKm === '' || !isFinite(Number(cmKm))) ? '通勤の片道の距離が空なので、通勤手当の非課税限度を決められません（全額を非課税として数えました）' :
-          cmMeans === 'mixed' ? '併用の通勤手当は非課税限度を数えていません（全額を非課税として数えました・分け方を確かめてください）' :
+        if (!cmMeans) warn('commute_input_missing', '通勤の手段が空なので、通勤手当の非課税限度を決められません（全額を非課税として数えました）');
+        else if (cmMeans === 'car' && (cmKm == null || cmKm === '' || !isFinite(Number(cmKm)))) warn('commute_input_missing', '通勤の片道の距離が空なので、通勤手当の非課税限度を決められません（全額を非課税として数えました）');
+        else warn('commute_limit_unknown', cmMeans === 'mixed' ? '併用の通勤手当は非課税限度を数えていません（全額を非課税として数えました・分け方を確かめてください）' :
           '通勤手当の非課税限度が率表にありません（全額を非課税として数えました）');
       }
       else nt = Math.min(cm, lim);

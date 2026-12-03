@@ -367,7 +367,7 @@ console.log('8. マイナスの支給・調整・通勤');
   eq('通勤の超過: 非課税の区分は 4200', it.buckets.nontax, 4200);
   eq('通勤は雇保の基礎に入る（210000×5/1000）', L(it, 'emp'), 1050);
   const it2 = run({ pay_type: 'monthly', base: 200000, ins: {}, tax: { col: 'none' }, commute: { monthly: 10000 } }, {});
-  t('通勤の非課税限度が無い → 警告して全額非課税', W(it2, 'commute_limit_unknown') && it2.taxable === 200000);
+  t('通勤の非課税限度が無い（手段が空） → 警告して全額非課税', W(it2, 'commute_input_missing') && it2.taxable === 200000);
   const it3 = run({ pay_type: 'monthly', base: 200000, ins: {}, tax: { col: 'none' }, commute: { monthly: 3000 } }, {}, { rates: R1 });
   eq('限度の内なら全額非課税', it3.taxable, 200000);
 }
@@ -692,6 +692,28 @@ console.log('13. 区分別の合計と指紋');
   eq('割増の基礎は 1000＋1720÷172＝1010 ×1.25＝1262.5→1263（上限の前の時間単価50を足さない）', L(hc, 'ot_out'), 1263);
   const hn = run({ pay_type: 'monthly', base: 172000, allowances: [{ code: 'h', amount: 50 }], ins: {}, tax: { col: 'none' } }, { workMin: 600, legalOverMin: 60 }, { allowanceDefs: [HRC] });
   eq('上限で止めない月は今までどおり時間単価を足す: 1050 ×1.25＝1312.5→1313', L(hn, 'ot_out'), 1313);
+}
+{ /* 通勤手当（月の額）の入力が空の警告を分ける（代表者の決定 2026-12-04）: 手段が空・車で距離が空は commute_input_missing（画面だけの止め）、
+     併用・率表に無いは commute_limit_unknown のまま。金額（全額を非課税として数える）は変えない */
+  const CMW = (cm) => run({ pay_type: 'monthly', base: 200000, ins: {}, tax: { col: 'none' }, commute: cm }, {});
+  const same = (it) => it.gross === 210000 && it.taxable === 200000 && it.buckets.nontax === 10000;
+  const a = CMW({ monthly: 10000 });
+  t('(a) 月の額>0・手段が空 → commute_input_missing（limit_unknown は出さない）', W(a, 'commute_input_missing') && !W(a, 'commute_limit_unknown'));
+  const b = CMW({ monthly: 10000, means: 'car', distance_km: '' });
+  const b2 = CMW({ monthly: 10000, means: 'car', distance_km: 'abc' });
+  t('(b) 車で片道の距離が空・数として読めない → commute_input_missing', W(b, 'commute_input_missing') && !W(b, 'commute_limit_unknown') && W(b2, 'commute_input_missing'));
+  t('(b) 文は今の文のまま（手段が空・片道の距離が空）', /^通勤の手段が空なので、通勤手当の非課税限度を決められません（全額を非課税として数えました）$/.test(a.warnings.find((w) => w.code === 'commute_input_missing').msg) &&
+    /^通勤の片道の距離が空なので、通勤手当の非課税限度を決められません（全額を非課税として数えました）$/.test(b.warnings.find((w) => w.code === 'commute_input_missing').msg));
+  const c = CMW({ monthly: 10000, means: 'mixed', distance_km: 8 });
+  t('(c) 併用 → commute_limit_unknown のまま（止めない・input_missing は出さない）', W(c, 'commute_limit_unknown') && !W(c, 'commute_input_missing'));
+  const cr = run({ pay_type: 'monthly', base: 200000, ins: {}, tax: { col: 'none' }, commute: { monthly: 10000, means: 'public' } }, {}, { rates: ratesWith({ commuteLimit: () => null }) });
+  t('(c) 率表に無い → commute_limit_unknown のまま', W(cr, 'commute_limit_unknown') && !W(cr, 'commute_input_missing'));
+  const d0 = CMW({ monthly: 0 });
+  t('(d) 月の額0の人は通勤の警告なし', !W(d0, 'commute_input_missing') && !W(d0, 'commute_limit_unknown'));
+  const DYC = { code: 'cmd', name: '通勤手当（日額）', sec: 'pay', calc: 'day', order: 1, attrs: { income_tax: false, overtime_base: false } };
+  const dd = run({ pay_type: 'hourly', base: 1000, allowances: [{ code: 'cmd', amount: 580 }], ins: {}, tax: { col: 'none' } }, { schedInMin: 600, workDays: 22 }, { allowanceDefs: [DYC] });
+  t('(d) 日額の手当（出勤日数×日額・全額非課税）だけの人は通勤の警告なし・額は 580×22＝12760', !W(dd, 'commute_input_missing') && !W(dd, 'commute_limit_unknown') && L(dd, 'fcmd') === 12760);
+  t('(e) 金額は直す前と同じ（総支給 210000・課税 200000・非課税 10000）: 手段が空・距離が空・併用', same(a) && same(b) && same(b2) && same(c), [a.gross, a.taxable, a.buckets, b.buckets, c.buckets]);
 }
 /* 画面向けの口（2026-11-19 結びの段）。支給日の期待値は暦を手で確かめた値 */
 {
