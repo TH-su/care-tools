@@ -130,8 +130,14 @@
         return;
       }
       delete edits[r.key];
-      await load();
-      msg('保存しました。番号 ' + shortNo(r.key) + ' の端末が次にメニューを開いた時から効きます。', 'ok');
+      // 保存は済んだ。直後の読み直しの失敗で「うまくいきませんでした」と言わない（手元の行に保存した値を写す・2026-12-03）
+      var reloaded = true;
+      try { await load(); } catch (e2) {
+        reloaded = false; note('保存の後の読み直し', e2);
+        r.role = c.role || null; r.label = label;
+        if (typeof q.data.updatedAt === 'string') r.updatedAt = q.data.updatedAt;
+      }
+      msg((reloaded ? '保存しました。' : '保存しました（一覧は読み直せませんでした）。') + '番号 ' + shortNo(r.key) + ' の端末が次にメニューを開いた時から効きます。', reloaded ? 'ok' : 'warn');
     } catch (e) {
       note('保存', e); msg(friendly(e), 'ng');
     } finally {

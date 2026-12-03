@@ -3,7 +3,7 @@
 <head>
 <meta name="robots" content="noindex,nofollow">
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Qb2Hy3Ls3VqWj96bJP/wu257rJp2//WOTrjC1iFsF90='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-sH+EUksT8H6zsjmfLLcJQsbcUB5LYFhs335mWJQbbPE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-perf.js?v=2026-11-02">
@@ -3127,13 +3127,23 @@ function submitMove() {
   /* 在庫がマイナスになる記録は止めないが、必ず確認を挟む（設計 §3-6） */
   var neg = willGoNegative(it, type, delta) ? 'この記録で在庫がマイナスになります（登録はできます）。' : '';
   function go() {
+    if (ST.busy) return;         /* 送信中は送らない（sendMoves も送らない）＝控えにも触らない */
     /* 前に送れなかった記録と同じ中身なら、同じ番号で送る（サーバーは同じ番号を二重に登録しない）。
-       中身が違えば控えは捨てる */
+       中身が違えば控えは捨てる。前の出庫が送信待ち（spl_pending）に残っていれば外す
+       （残すと次に開いた時に送られ、直して入れ直した出庫と二重になる・2026-12-03） */
+    var prevNote = '';
     if (ST.retryMove) {
       if (ST.retryMove.fp === moveFingerprint(mv)) mv.id = ST.retryMove.id;
-      else ST.retryMove = null;
+      else {
+        var oldId = txt(ST.retryMove.id);
+        ST.retryMove = null;
+        if (oldId && readPending().some(function (m) { return txt(m && m.id) === oldId; })) {
+          dropPending([oldId]);
+          prevNote = '前の出庫は記録されているかもしれません。入出庫の一覧で確かめてください。';
+        }
+      }
     }
-    sendMoves([mv], type === 'out');
+    sendMoves([mv], type === 'out', prevNote);
   }
   var ask = (type === 'adj') ? neg + '在庫を' + (adjSign() < 0 ? '減らします' : '増やします') + '。よろしいですか？'
     : (neg ? neg + '登録してよろしいですか？' : '');
@@ -3248,8 +3258,16 @@ function refreshStockAfterDup(res) {
     return false;
   });
 }
-function sendMoves(moves, isOut) {
+function sendMoves(moves, isOut, prevNote) {
   if (ST.busy) return;
+  /* 前の出庫の知らせ（prevNote）を、結果の文を消さずに枠の下に1行足す（2026-12-03） */
+  function addPrevNote() {
+    var box = $('mvState');
+    if (!box || !prevNote) return;
+    box.hidden = false;
+    if (!/(^|\s)(err|warn)(\s|$)/.test(txt(box.className))) box.className = 'state warn';
+    box.appendChild(h('p', { text: prevNote }));
+  }
   ST.busy = true;
   $('mvSubmit').disabled = true;
   if (isOut) addPending(moves);
@@ -3260,14 +3278,19 @@ function sendMoves(moves, isOut) {
     dropPending(res.map(function (r) { return txt(r.id); }));
     if (d.stock) mergeStock(d.stock);
     reportMoveResults(res);
+    addPrevNote();
     renderList();
     renderStock();
-    /* 続けて入れられるよう、フォームは閉じずに数量と提供先だけ空にする */
-    $('mvQty').value = '';
-    $('mvResident').value = '';
-    syncResidentNo();
-    $('mvNote').value = '';
-    $('mvCost').value = '';
+    /* 続けて入れられるよう、フォームは閉じずに数量と提供先だけ空にする。
+       登録できなかった記録がある時は入力を残す（直して入れ直せるように・2026-12-03） */
+    var allIn = res.length > 0 && res.every(function (r) { return r && (r.status === 'applied' || r.status === 'existing'); });
+    if (allIn) {
+      $('mvQty').value = '';
+      $('mvResident').value = '';
+      syncResidentNo();
+      $('mvNote').value = '';
+      $('mvCost').value = '';
+    }
     renderPreview();
     refreshStockAfterDup(res);
     askRepriceAfterIn(moves, res);
@@ -3280,9 +3303,11 @@ function sendMoves(moves, isOut) {
     if (!(e && e.userMsg)) {
       setState('mvState', 'err', '記録は入っている可能性があります（' + em + '）',
         '下の「最近の入出庫」の「読み込む」で、入っているか確かめてから操作してください。この画面は読み込み直さないでください。');
+      addPrevNote();
       return;
     }
     setState('mvState', 'err', '記録できませんでした（' + em + '）', errHint(e));
+    addPrevNote();
   }).then(function () {
     ST.busy = false;
     $('mvSubmit').disabled = false;
@@ -4396,13 +4421,17 @@ function loadDetailPrices() {
   var it = itemById(ST.item);
   if (!it) return;
   setState('dtState', '', '読み込み中…', '価格の履歴を取得しています。');
+  /* 応答の前に別の品目を開いたら（同じ品目を開き直した時も）、届いた履歴は捨てる（2026-12-03） */
+  var dt = ST.detail;
   apiPost('listPrices', { itemId: it.id }).then(function (d) {
+    if (ST.item !== it.id || ST.detail !== dt) return;
     ST.detail.prices = Array.isArray(d.prices) ? d.prices : [];
     ST.detail.inputs = Array.isArray(d.inputs) ? d.inputs : [];
     ST.detail.loaded = true;
     setState('dtState', '', '', '');
     renderPriceHistory(it);
   }).catch(function (e) {
+    if (ST.item !== it.id || ST.detail !== dt) return;
     setState('dtState', 'err', '価格の履歴を読み込めませんでした（' + errText(e) + '）', errHint(e), 'もう一度読み込む', loadDetailPrices);
   });
 }
@@ -4589,11 +4618,14 @@ function loadDetailMoves() {
   var ym = to.slice(0, 7);
   var from = SPL().monthRange(SPL().prevMonth(SPL().prevMonth(ym))).from;
   setState('dtMovesState', '', '読み込み中…', '直近3か月の入出庫を取得しています。');
+  var dt = ST.detail;
   apiPost('listMoves', { from: from, to: to, itemId: it.id }).then(function (d) {
+    if (ST.item !== it.id || ST.detail !== dt) return;   /* 別の品目を開いた後に届いた応答は捨てる（2026-12-03） */
     ST.retryMove = null;         /* 入出庫を読み直した＝送れなかった記録の控えは捨てる */
     var moves = (Array.isArray(d.moves) ? d.moves : []).filter(function (m) { return txt(m.itemId) === it.id; });
     renderDetailMoves(it, moves);
   }).catch(function (e) {
+    if (ST.item !== it.id || ST.detail !== dt) return;
     setState('dtMovesState', 'err', '読み込めませんでした（' + errText(e) + '）', errHint(e), 'もう一度読み込む', loadDetailMoves);
   });
 }

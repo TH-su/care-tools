@@ -1103,15 +1103,18 @@ async function bulkSave() {
   updateBulkBar();
   setState('listState', '', '保存中…', 'サーバーに送っています。');
   var cfg = loadCfg();
+  /* 送った項目と値を id ごとに控える（送信中に直したセルを応答で「保存済み」にしないため・2026-12-03） */
+  var sent = {};
+  rows.forEach(function (r) { sent[r.id] = r.fields; });
   apiPost('bulkSave', { rows: rows, by: cfg.by || '' }).then(function (d) {
-    handleSaveResult(d);
+    handleSaveResult(d, sent);
   }).catch(function (e) {
     if (isPartial(e)) {
       /* 途中まで書けている。保存できた分だけ画面に反映し、残りは未保存のまま残す */
       handleSaveResult({
         ver: e.ver, applied: partialList(e, 'applied'), created: partialList(e, 'created'),
         conflicts: partialList(e, 'conflicts'), warnings: partialList(e, 'warnings'), partial: true
-      });
+      }, sent);
       var okN = partialList(e, 'applied').length;
       setState('listState', 'warn', okN + '名は保存できました',
         '残りは保存できていません。一覧を取り直してから、もう一度「一括保存」を押して送り直してください。' + errDetail(e),
@@ -1146,7 +1149,7 @@ function cleanFields(d) {
   return out;
 }
 
-function handleSaveResult(d) {
+function handleSaveResult(d, sent) {
   var applied = Array.isArray(d.applied) ? d.applied : [];
   var conflicts = Array.isArray(d.conflicts) ? d.conflicts : [];
   var warnings = Array.isArray(d.warnings) ? d.warnings : [];
@@ -1154,7 +1157,20 @@ function handleSaveResult(d) {
   applied.forEach(function (a) {
     var id = txt(a && a.id), row = ST.byId[id], dd = ST.dirty[id];
     if (!row) return;
-    if (dd) { Object.keys(dd).forEach(function (k) { row[k] = dd[k]; }); delete ST.dirty[id]; }
+    var sf = sent && Object.prototype.hasOwnProperty.call(sent, id) ? sent[id] : null;
+    if (sf) {
+      /* 送った項目だけを行に写す。未保存から外すのは「今も送った値と同じ」項目だけ。
+         送信中に直した（元へ戻したも含む）項目は、今の値のまま未保存に残す */
+      Object.keys(sf).forEach(function (k) {
+        var has = !!dd && Object.prototype.hasOwnProperty.call(dd, k);
+        var now = has ? dd[k] : row[k];
+        row[k] = sf[k];
+        if (sameVal(now, sf[k], k)) { if (has) delete dd[k]; }
+        else if (dd) dd[k] = now;
+        else { dd = ST.dirty[id] = {}; dd[k] = now; }
+      });
+      if (dd && !Object.keys(dd).length) delete ST.dirty[id];
+    } else if (dd) { Object.keys(dd).forEach(function (k) { row[k] = dd[k]; }); delete ST.dirty[id]; }
     row.rev = Number(a.rev) || row.rev;
     delete ST.conflicts[id];
     var tr = $('listBody').querySelector('tr[data-id="' + cssEsc(id) + '"]');
@@ -2059,7 +2075,10 @@ function revealIns() {
   if (ST.detail.pending) { showDetailPending(); return; }
   showFieldError('f_empIns', 'e_empIns', '');
   $('insShow').disabled = true;
-  apiPost('getSecure', { id: ST.detail.id }).then(function (d) {
+  /* 応答の前に別の職員・新規を開いたら、届いた番号は今の画面に入れない（入れると新規がその番号で登録される・2026-12-03） */
+  var dt = ST.detail;
+  apiPost('getSecure', { id: dt.id }).then(function (d) {
+    if (ST.detail !== dt) return;
     ST.detail.insShown = true;
     ST.detail.insBase = txt(d.empInsNo);
     var f = $('f_empIns');
@@ -2071,6 +2090,7 @@ function revealIns() {
     $('insHide').hidden = false;
     updateDirtyUi();
   }).catch(function (e) {
+    if (ST.detail !== dt) return;
     showFieldError('f_empIns', 'e_empIns', errText(e) + '／' + errHint(e));
   }).then(function () { $('insShow').disabled = false; }, function () { $('insShow').disabled = false; });
 }
@@ -2620,6 +2640,12 @@ async function removeFileEntry(fid, f) {
     }
     toast('書類を削除しました');
   }).catch(function (e) {
+    if (mayHaveWritten(e)) {
+      /* 応答を受け取れなかった＝削除は済んでいるかもしれない。「できませんでした」とは言わない（2026-12-03） */
+      setState('fdState', 'warn', '削除できたか確かめられませんでした' + unsureWhy(e),
+        '一覧を読み込み直してください（閉じて「再読み込み」を押すと最新の状態になります）。' + errDetail(e, 3));
+      return;
+    }
     setState('fdState', 'err', '削除できませんでした（' + errText(e) + '）',
       errHint(e) + ' 一覧はそのままです。閉じて「再読み込み」を押すと最新の状態になります。' + errDetail(e, 3));
   }).then(function () { setFilesBusy(false); }, function () { setFilesBusy(false); });
