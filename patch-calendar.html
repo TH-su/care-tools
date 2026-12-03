@@ -9,7 +9,7 @@
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-patch-sync.js?v=2026-11-16">
 <link rel="preload" as="script" href="su-facility.js?v=2026-11-28">
-<link rel="preload" as="script" href="su-intro.js?v=2026-11-18">
+<link rel="preload" as="script" href="su-intro.js?v=2026-12-04">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-04">
 <!-- /su-preload -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, user-scalable=yes">
@@ -281,7 +281,7 @@ body {
       <summary>端末を替える時（設定の書き出し・読み込み）</summary>
       <p class="hint">この端末の開始日と場所の設定を1つのファイルに書き出し、新しい端末で読み込めます。ファイルに入るのは入居者のID・開始日・場所・設定した人と時刻だけで、氏名は入りません。</p>
       <div class="row">
-        <button class="btn" id="ioExport" type="button">設定を書き出す</button>
+        <button class="btn" id="ioExport" type="button" aria-label="設定を書き出す">設定を書き出す</button>
         <button class="btn" id="ioPick" type="button">設定を読み込む</button>
         <input id="ioFile" type="file" accept="application/json,.json" hidden aria-label="設定を読み込む">
       </div>
@@ -1796,7 +1796,7 @@ el.pv.addEventListener('change', function () {
 </script>
 
 <!-- 見出しの下の初回の案内の帯（2026-11-02 本人の決定）。×で閉じた端末では出さない。画面の動き・保存・印刷には触れない -->
-<script src="su-intro.js?v=2026-11-18"></script>
+<script src="su-intro.js?v=2026-12-04"></script>
 <!-- 現場から不具合を1タップで報告する共有部品（全画面共通・2026-10-04）。画面の動き・保存・印刷には触れない -->
 <script src="su-report.js?v=2026-12-04" data-tool="貼り薬カレンダー"></script>
 </body>

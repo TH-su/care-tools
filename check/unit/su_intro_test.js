@@ -150,7 +150,7 @@ function closeBtn(band) { return band.children[1]; }
     await tick();
     const b = r.band();
     t('見出しの入れ物の直後に入る', r.body.children[0] === r.hdr && r.body.children[1] === b);
-    t('CSS の link を su-intro.css?v=2026-11-13 で読む', r.head.children.some((c) => c.rel === 'stylesheet' && c.href === 'su-intro.css?v=2026-11-13'));
+    t('CSS の link を su-intro.css?v=2026-12-04 で読む', r.head.children.some((c) => c.rel === 'stylesheet' && c.href === 'su-intro.css?v=2026-12-04'));
     const x = closeBtn(b);
     t('×は button・aria-label「案内を閉じる」', x.tag === 'button' && x.attrs['aria-label'] === '案内を閉じる' && x.type === 'button');
     t('帯は印刷に出さない印を持たない（data-k が無い）', !('data-k' in b.attrs));
@@ -253,7 +253,7 @@ function closeBtn(band) { return band.children[1]; }
   for (const id of Object.keys(EXPECT)) {
     const html = read(id + '.html');
     const tags = html.match(/<script src="su-intro\.js\?v=[^"]+"><\/script>/g) || [];
-    t(id + '.html: su-intro.js?v=2026-11-18 を1回だけ読む', tags.length === 1 && tags[0] === '<script src="su-intro.js?v=2026-11-18"></script>', tags);
+    t(id + '.html: su-intro.js?v=2026-12-04 を1回だけ読む', tags.length === 1 && tags[0] === '<script src="su-intro.js?v=2026-12-04"></script>', tags);
     t(id + '.html: 見出しの入れ物（.hdr）が1つあるか、置き場の印 data-su-intro-after が1つある', (html.match(/<(?:header|div) class="hdr(?: noprint| su-shell-hdr)?">/g) || []).length === 1 || (html.match(/ data-su-intro-after[ >]/g) || []).length === 1);
     t(id + '.html: 置き場の印は多くても1つ', (html.match(/ data-su-intro-after[ >]/g) || []).length <= 1);
   }
