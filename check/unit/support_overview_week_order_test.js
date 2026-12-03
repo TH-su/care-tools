@@ -1,0 +1,111 @@
+/* 全支援俯瞰：開く時に、2週目からの盤面の読み取りを予定の型（入院の印のために名簿の答えを待つ）より先に出す（2026-12-03・通信の段を1つ減らす）の試験。
+ * 実物の HTML から loadAll を切り出して動かす（写経しない）。通信は偽物・架空の値だけ。
+ * 確かめること:
+ *   1. 1週目の答えが届いたら、予定の型がまだ届いていなくても2〜4週目の読み取りを出す
+ *   2. 予定の型が届くまでは取り込み（ingestDay）を始めない（取り込みには予定の型が要る）
+ *   3. 取り込みは今週から古い順に1週ずつ・同時に読むのは WEEK_POOL 本まで・全週を読む
+ *   4. 予定の型が失敗した時は、先に出した週の読み取りが終わるのを待ってから失敗を返す */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const ROOT = process.env.SO_ROOT ? path.resolve(process.env.SO_ROOT) : path.resolve(__dirname, '..', '..');
+let ok = 0, ng = 0;
+function t(name, cond, extra) { if (cond) { ok++; console.log('  ✓ ' + name); } else { ng++; console.log('  ✗ ' + name + (extra !== undefined ? '  → ' + JSON.stringify(extra) : '')); } }
+
+function cut(src, head) {
+  const at = src.indexOf(head);
+  if (at < 0) return null;
+  let i = src.indexOf('{', at), depth = 0;
+  for (; i < src.length; i++) {
+    if (src[i] === '{') depth++;
+    else if (src[i] === '}') { depth--; if (depth === 0) return src.slice(at, i + 1); }
+  }
+  return null;
+}
+const SO = fs.readFileSync(path.join(ROOT, 'support-overview.html'), 'utf8');
+const code = cut(SO, 'async function loadAll(');
+t('0 loadAll を切り出せる', !!code);
+if (!code) { console.log('ok ' + ok + ' / ng ' + ng); process.exit(1); }
+
+function defer() { let res, rej; const p = new Promise((a, b) => { res = a; rej = b; }); return { p, res, rej }; }
+const tick = () => new Promise((r) => setImmediate(r));
+
+function mk() {
+  const log = [];
+  const weeks = {};
+  const ctx = {
+    enumerateWeeks: (N) => Array.from({ length: N }, (_, w) => Array.from({ length: 7 }, (_, d) => 'w' + w + 'd' + d)),
+    careDow: (k) => Number(String(k).slice(-1)),
+    ingestDay: (day, dow, wi) => { log.push('ingest:' + wi); },
+    fetchWeek: (days) => {
+      const w = Number(days[0].slice(1, days[0].indexOf('d')));
+      log.push('fetch:' + w);
+      const d = defer();
+      weeks[w] = d;
+      return d.p;
+    },
+    Map, Set, Promise, Array, Number, String, Object
+  };
+  vm.createContext(ctx);
+  vm.runInContext(code, ctx);
+  return { ctx, log, weeks };
+}
+const weekAnswer = (w) => { const data = {}; for (let d = 0; d < 7; d++) data['w' + w + 'd' + d] = { tasks: [] }; return { data, gotResponse: true, hadError: false }; };
+
+(async () => {
+  console.log('— 1・2. 2週目からの読み取りは予定の型を待たない —');
+  {
+    const { ctx, log, weeks } = mk();
+    const masks = defer();
+    const run = ctx.loadAll(8, masks.p, null);
+    await tick();
+    t('1-1 初めは1週目だけ出す', log.join(',') === 'fetch:0', log);
+    weeks[0].res(weekAnswer(0));
+    await tick(); await tick();
+    const fetched = log.filter((x) => x.startsWith('fetch:'));
+    t('1-2 1週目の答えの後、予定の型が届く前に2〜4週目を出す', fetched.join(',') === 'fetch:0,fetch:1,fetch:2,fetch:3', log);
+    t('2-1 予定の型が届くまで取り込みを始めない', !log.some((x) => x.startsWith('ingest:')), log);
+    masks.res({ hosp: {} });
+    for (let w = 1; w < 8; w++) { await tick(); await tick(); if (weeks[w]) weeks[w].res(weekAnswer(w)); }
+    for (let i = 0; i < 20; i++) await tick();
+    // 残りの週は1つ答えるたびに1本ずつ出る
+    for (let w = 4; w < 8; w++) { if (weeks[w]) weeks[w].res(weekAnswer(w)); await tick(); await tick(); }
+    const out = await run;
+    const ing = [...new Set(log.filter((x) => x.startsWith('ingest:')))];
+    t('3-1 全週を読む', out.weeksFetched === 8 && out.weeksTotal === 8, out && { f: out.weeksFetched, t: out.weeksTotal });
+    t('3-2 取り込みは今週から古い順', ing.join(',') === 'ingest:0,ingest:1,ingest:2,ingest:3,ingest:4,ingest:5,ingest:6,ingest:7', ing);
+    t('3-3 取り込みの最初は予定の型が届いた後', log.indexOf('ingest:0') > log.indexOf('fetch:3'), log);
+  }
+  console.log('— 3. 同時に読むのは WEEK_POOL 本まで —');
+  {
+    const { ctx, log, weeks } = mk();
+    const run = ctx.loadAll(8, Promise.resolve({ hosp: {} }), null);
+    await tick();
+    weeks[0].res(weekAnswer(0));
+    for (let i = 0; i < 5; i++) await tick();
+    t('3-4 1週目の後に同時に出るのは3本（2〜4週目）', log.filter((x) => x.startsWith('fetch:')).length === 4, log);
+    for (let w = 1; w < 8; w++) { for (let i = 0; i < 5; i++) await tick(); weeks[w].res(weekAnswer(w)); }
+    const out = await run;
+    t('3-5 全週を読み終える', out.weeksFetched === 8);
+  }
+  console.log('— 4. 予定の型が失敗した時 —');
+  {
+    const { ctx, log, weeks } = mk();
+    const masks = defer();
+    const run = ctx.loadAll(8, masks.p, null);
+    let settled = false;
+    run.then(() => { settled = 'ok'; }, () => { settled = 'ng'; });
+    await tick();
+    weeks[0].res(weekAnswer(0));
+    await tick(); await tick();
+    masks.rej(new Error('x'));
+    for (let i = 0; i < 5; i++) await tick();
+    t('4-1 先に出した週が終わるまで失敗を返さない', settled === false, settled);
+    for (let w = 1; w < 4; w++) if (weeks[w]) weeks[w].res(weekAnswer(w));
+    for (let i = 0; i < 5; i++) await tick();
+    t('4-2 先に出した週が終わったら失敗を返す', settled === 'ng', settled);
+  }
+  console.log('ok ' + ok + ' / ng ' + ng);
+  process.exit(ng ? 1 : 0);
+})().catch((e) => { console.log('✗ 例外 ' + (e && e.stack)); process.exit(1); });

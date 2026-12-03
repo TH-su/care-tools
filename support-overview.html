@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme="keep-hdr">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-82WtLU8ckp4NHdpIjg7aEtMKHtedrIT6pcpOy4zCdLo=' 'sha256-kwAifQBfvhff32cF5SUk9JG2jvWgV6uclGEK+W7/Hfs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Wtocr7bDuvOY1VP6YQr91vNx+O4LHhhqkgUeUKXpOFA=' 'sha256-kwAifQBfvhff32cF5SUk9JG2jvWgV6uclGEK+W7/Hfs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-11-16">
@@ -964,10 +964,11 @@ async function loadAll(N, masks, onProgress) {
   };
   startWeek();
   try {
-  masks = await masks;                                      // 予定の型は週の読み取りを出した後に待つ（取り込みには要る）
+  /* 予定の型（入院の印のために名簿の答えを待つ）は、1週目の答えで残りの週の読み取りを出した後に待つ（2026-12-03・開く時の通信の段を1つ減らす）。
+     先に待つと、2週目からの読み取りが名簿の答えを待ってから出ていた。取り込み（ingestDay）は今までどおり予定の型が届いてから */
   for (let wi = 0; wi < weeks.length; wi++) {
     const res = await pending[wi];
-    if (wi === 0) { for (let k = 0; k < WEEK_POOL; k++) startWeek(); } else startWeek();
+    if (wi === 0) { for (let k = 0; k < WEEK_POOL; k++) startWeek(); masks = await masks; } else startWeek();
     if (res.gotResponse) weeksFetched++;
     if (res.hadError) weeksError++;
     for (const dateKey of weeks[wi]) {
