@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-i9qt5D2d72ViilON7Fp21zSGEddzjKrBeQbOlip9jNA=' 'sha256-OHiRgswtC2UMXUzB1Xl/dUJH5s5DMpfUOiRUc4kXYhw=' 'sha256-XHbrw8FNNV1eJLh8PpKqnXQFNGdWwzBTmsb+7I+cLd0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-i9qt5D2d72ViilON7Fp21zSGEddzjKrBeQbOlip9jNA=' 'sha256-3UDX2UE1ncH58/qGgUjaBoWYTpsuV8i4jSTeD2Hgtpk=' 'sha256-XHbrw8FNNV1eJLh8PpKqnXQFNGdWwzBTmsb+7I+cLd0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-11-16">
@@ -3131,11 +3131,11 @@ function renderFieldView(r){
 /* ═══ 家族の見せ方（2026-09-07 管理者指示）═══
    ★この3つは resident-master.html と facesheet.html で【逐語同一】にすること。
      食い違うと、同じ方の詳細画面とフェイスシートで別の家族表示になる。
-   ・2名以上いる時だけ番号を振る（1名の時に「①」だけ出ても意味がない）
+   ・2名以上いる時だけ番号を振る（1名の時に「(1)」だけ出ても意味がない）
    ・KP（キーパーソン）は氏名の直後に :KP。続柄より前に置く＝氏名とひと続きで読める
    ・番号は【家族の並び順】で固定する。緊急連絡先の列でも同じ番号を使うので、
      どの番号が誰かが2つの列をまたいで一致する（ここを別々に振ると誰の電話か分からなくなる） */
-var FAM_MARKS='①②③④⑤⑥⑦⑧⑨⑩';
+var FAM_MARKS='';   // 丸囲み数字は小さくて読めないので使わない。番号はすべて下の「(1)」の形（代表者の決定 2026-12-03）
 function famNo(i, n){
   if(n<2) return '';
   return (i<FAM_MARKS.length? FAM_MARKS.charAt(i) : ('('+(i+1)+')'))+' ';
