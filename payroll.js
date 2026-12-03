@@ -784,7 +784,10 @@
         notice = { cls: 'warn', text: '読み直したら数字が変わっていました。確定していません。数字を確かめて、下書き保存してからもう一度確定してください。' };
         paint(); return null;
       }
-      if (blockWarns(now).length) { done(); closeDlg(); notice = { cls: 'ng', text: blockSay(now, true) }; paint(); return null; }
+      /* 止めた時も数え直した結果を今の計算にする（上の「数字が変わっていました」と同じ）。止めの前に保存した下書き（警告が古いコード）でも、
+         一覧と次の窓が数え直した止めの警告を出し、押せる窓→断る→同じ窓の繰り返しにしない（反証レビュー 2026-12-04） */
+      if (blockWarns(now).length) { done(); closeDlg(); notice = { cls: 'ng', text: blockSay(now, true) };
+        calc = { items: now, at: Date.now() }; calc.fp = fingerprint(); dirty = true; paint(); return null; }
       return rpc('payroll_run_confirm', { p_ym: ym, p_rev: bs.run.rev }).then(okOr).then(function () {
         done(); closeDlg(); toast('確定しました。'); return load(false);
       });
