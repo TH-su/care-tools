@@ -30,7 +30,10 @@ export const EXCLUDE = ['index.html', 'work-schedule.html', 'shift-app.html', 's
 
 const BEGIN = '<!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->';
 const END = '<!-- /su-preload -->';
-const BLOCK_RE = /\n?<!-- su-preload:[\s\S]*?<!-- \/su-preload -->/;
+/* 区画は全部外す（衝突の解き残しで2つになった・終わりの印が消えた区画も残さない・反証レビュー 2026-12-03） */
+const BLOCK_RE = /\n?<!-- su-preload:[\s\S]*?<!-- \/su-preload -->/g;
+const STRAY_RE = /\n?<!-- (?:su-preload:[^>]*|\/su-preload) -->/g;
+const LINK_RE = /\n?<link rel="preload" as="script" href="[^"]*">/g;
 const CSP_RE = /<meta\b[^>]*\bdata-su-csp\b[^>]*>/;
 
 export function scriptSrcs(html) {
@@ -54,7 +57,8 @@ export function render(html) {
   const csp = CSP_RE.exec(html);
   if (!csp) return null;
   const block = buildBlock(scriptSrcs(html));
-  const without = html.replace(BLOCK_RE, '');
+  /* 道具が作る形の preload（区画の外に取り残された行も）を全部外してから1つだけ入れ直す */
+  const without = html.replace(BLOCK_RE, '').replace(STRAY_RE, '').replace(LINK_RE, '');
   const m = CSP_RE.exec(without);
   const at = m.index + m[0].length;
   return without.slice(0, at) + '\n' + block + without.slice(at);
@@ -72,7 +76,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   const check = args.includes('--check');
   if (!write && !check) { console.error('使い方: node check/preload.mjs --write [画面.html …] | --check'); process.exit(2); }
   const named = args.filter((a) => a.endsWith('.html'));
-  const list = named.length ? named : targets();
+  /* ファイル名を渡した時も対象外の画面には入れない（メニューは手で持つ指示・3画面は別の正本で配る・反証レビュー 2026-12-03） */
+  const skipped = named.filter((f) => EXCLUDE.includes(path.basename(f)));
+  skipped.forEach((f) => console.log('  … ' + f + '（対象外の画面なので何もしない）'));
+  const list = named.length ? named.filter((f) => !skipped.includes(f)) : targets();
   let bad = 0, changed = 0;
   for (const f of list) {
     const p = path.join(ROOT, f);
