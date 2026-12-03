@@ -135,7 +135,8 @@
       try { await load(); } catch (e2) {
         reloaded = false; note('保存の後の読み直し', e2);
         r.role = c.role || null; r.label = label;
-        if (typeof q.data.updatedAt === 'string') r.updatedAt = q.data.updatedAt;
+        if (q.data.deleted === true) r.updatedAt = null;   // 決まりを外した＝データベースに行が無い（次の保存で食い違いと言わせない）
+        else if (typeof q.data.updatedAt === 'string') r.updatedAt = q.data.updatedAt;
       }
       msg((reloaded ? '保存しました。' : '保存しました（一覧は読み直せませんでした）。') + '番号 ' + shortNo(r.key) + ' の端末が次にメニューを開いた時から効きます。', reloaded ? 'ok' : 'warn');
     } catch (e) {

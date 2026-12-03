@@ -5,6 +5,8 @@
      1 雇用保険番号の「表示」の応答の前に別の職員・新規を開いたら、届いた番号を今の画面に入れない（失敗の知らせも出さない）
      2 一括保存の送信中に直したセルは、応答で「保存済み」にしない（送った項目だけを行に写し、
        今も送った値と同じ項目だけを未保存から外す。送信中に元へ戻した項目は戻した値のまま未保存に残す）
+     2' 一括保存の送信中は「取消」「一括編集を終了」で未保存の変更を捨てさせない（押せない・押しても何もしない）。
+       捨てた後に応答が来ると保存前の値が未保存として作り直され、次の一括保存で保存済みの値を古い値で上書きするため
      3 書類の削除で応答を受け取れなかった（書けたか分からない）時は「削除できませんでした」と言わない
    画面の実関数を名前で切り出し、通信と画面の部品は架空のものに差し替えて呼ぶ。氏名・実データは使わない。 */
 'use strict';
@@ -29,7 +31,8 @@ function deferred() { let res, rej; const p = new Promise((a, b) => { res = a; r
 const flush = () => new Promise((r) => setImmediate(r));
 function el(v) { return { value: v || '', hidden: false, disabled: false, readOnly: true, placeholder: '', removeAttribute() {}, focus() {}, querySelector() { return null; } }; }
 
-function makeSb() {
+const hasFn = (n) => SRC.indexOf('\nfunction ' + n + '(') >= 0 || SRC.indexOf('\nasync function ' + n + '(') >= 0;
+function makeSb(extra) {
   const els = { f_empIns: el(''), insShow: el(''), insHide: el(''), listBody: el(''), listState: el(''), bulkSaveBtn: el(''), bulkCount: el('') };
   const sb = {
     ST: { detail: null, byId: {}, dirty: {}, conflicts: {}, busy: false, ver: 0 },
@@ -42,7 +45,7 @@ function makeSb() {
     showFieldError: (f, e, m) => sb.fieldErrs.push(m),
     errText: () => '応答がありません', errHint: () => '', errDetail: () => '',
     updateDirtyUi() {}, updateBulkBar() {}, applyFilter() {}, markRowState() {}, statusInfo: () => ({ mark: '', text: '' }),
-    clearNode() {}, h: () => ({}), cssEsc: (s) => s, buildRow: () => ({}), normRow: (r) => r, showConflictRow() {},
+    clearNode() {}, h: () => ({}), renderList() {}, cssEsc: (s) => s, buildRow: () => ({}), normRow: (r) => r, showConflictRow() {},
     rowErrors: () => ({}), loadCfg: () => ({ by: '' }), loadList() {},
     setState: (id, kind, title, body) => sb.states.push({ id, kind, title, body }),
     setFilesBusy() {}, renderFiles() {}, updateFilesBtn() {}, applyFilesRev() {}, toArr: (v) => (Array.isArray(v) ? v : []),
@@ -53,7 +56,7 @@ function makeSb() {
   };
   vm.createContext(sb);
   vm.runInContext(['sameVal', 'revealIns', 'setDirty', 'cleanFields', 'bulkSave', 'handleSaveResult', 'mergedRow',
-    'isPartial', 'partialList', 'isUnconfirmed', 'isNoAnswer', 'mayHaveWritten', 'unsureWhy', 'removeFileEntry'].map(grab).join('\n'), sb);
+    'isPartial', 'partialList', 'isUnconfirmed', 'isNoAnswer', 'mayHaveWritten', 'unsureWhy', 'removeFileEntry'].concat(extra || []).map(grab).join('\n'), sb);
   return sb;
 }
 
@@ -114,6 +117,31 @@ function makeSb() {
   {
     const sb = await bulkScene(() => {});
     t('2e 送信中に触らなければ未保存から外れる', !sb.ST.dirty.S1 && sb.ST.byId.S1.phone === '111', sb.ST.dirty);
+  }
+
+  console.log("\n— 2' 一括保存の送信中の「取消」「一括編集を終了」 —");
+  {
+    const extra = ['dirtyCount', 'updateBulkBar', 'setBulk'].concat(hasFn('bulkDiscard') ? ['bulkDiscard'] : []);
+    const sb = makeSb(extra);
+    sb.ST.bulk = true;
+    sb.ST.byId.S1 = { id: 'S1', rev: 1, phone: '', note: '' };
+    sb.ST.dirty.S1 = { phone: '111' };
+    const p = sb.bulkSave();
+    await flush(); await flush();
+    t("2'a 送信中は「取消」と「一括編集を終了」を押せない", sb.els.bulkCancel && sb.els.bulkCancel.disabled === true && sb.els.bulkBtn && sb.els.bulkBtn.disabled === true,
+      [sb.els.bulkCancel && sb.els.bulkCancel.disabled, sb.els.bulkBtn && sb.els.bulkBtn.disabled]);
+    await sb.setBulk(false);
+    if (typeof sb.bulkDiscard === 'function') await sb.bulkDiscard();
+    await flush();
+    t("2'b 送信中に押しても一括編集は終わらず、未保存の変更も捨てない", sb.ST.bulk === true && sb.ST.dirty.S1 && sb.ST.dirty.S1.phone === '111', [sb.ST.bulk, sb.ST.dirty]);
+    t("2'c 「取消」は送信中に何もしない部品（bulkDiscard）になっている", typeof sb.bulkDiscard === 'function');
+    sb.calls[0].d.res({ ver: 2, applied: [{ id: 'S1', rev: 2 }] });
+    await p; await flush(); await flush();
+    t("2'd 応答の後は保存済みになり、古い値を未保存として作り直さない", !sb.ST.dirty.S1 && sb.ST.byId.S1.phone === '111', sb.ST.dirty);
+    t("2'e 応答の後は「取消」「一括編集を終了」を押せる", sb.els.bulkCancel.disabled === false && sb.els.bulkBtn.disabled === false);
+    sb.ST.dirty.S1 = { note: 'メモ' };
+    if (typeof sb.bulkDiscard === 'function') await sb.bulkDiscard();
+    t("2'f 送信中でなければ「取消」で今までどおり捨てる", !sb.ST.dirty.S1, sb.ST.dirty);
   }
 
   console.log('\n— 6 書類の削除で応答を受け取れなかった時 —');

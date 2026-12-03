@@ -1,8 +1,10 @@
 /* 消耗品管理（supplies.html）の「直して入れ直した出庫」「遅れて届いた品目の応答」「断られた出庫の入力」の試験（2026-12-03）
    守ること:
-     3 出庫を送れなかった後、中身を直して入れ直す（新しい番号で送る）時は、前の出庫を送信待ち（spl_pending）から外し、
-       「前の出庫は記録されているかもしれません。入出庫の一覧で確かめてください」を出す（成功・失敗のどちらの後も残す）。
-       次に開いた時に前の出庫が送られて二重にならないため。入庫は送信待ちに無いので知らせない
+     3 出庫を送れなかった後、品目・種類・提供先が同じまま中身を直して入れ直す（新しい番号で送る）時は、前の出庫を
+       送信待ち（spl_pending）から外し、「前の出庫は送り直しません。入出庫の一覧に無ければ入れ直してください」を出す
+       （成功・失敗のどちらの後も残す）。次に開いた時に前の出庫が送られて二重にならないため。
+       別の品目・別の方の出庫は別の記録なので、前の控えは残して知らせない（外すと届いていない出庫が失われる）。
+       入庫は送信待ちに無いので知らせない
      4 品目 A の価格の履歴・入出庫の応答が、B（または開き直した A）の詳細に出ない
      5 断られた（rejected）出庫がある時は入力欄を空にしない（全部が入った・登録済みの時だけ空にする）
    画面の実関数を名前で切り出し、入力欄と通信は架空のものに差し替えて呼ぶ。実データなし（品目は「見本品A」「見本品B」）。
@@ -67,7 +69,7 @@ function makeSandbox() {
       profileQtyAmount: () => null, prevMonth: (ym) => ym, monthRange: (ym) => ({ from: ym + '-01', to: ym + '-28' }) }),
     isClosed: () => false, ymOf: (d) => d.slice(0, 7), isAdmin: () => false, isProfile: () => false,
     parseIntStrict: (v) => (/^\d+$/.test(String(v)) ? Number(v) : null), parseDec1: () => null,
-    minIdxOf: () => 0, unitsOf: () => [], adjSign: () => 1, residentIdForMove: () => '',
+    minIdxOf: () => 0, unitsOf: () => [], adjSign: () => 1, residentIdForMove: () => sb.__rid || '',
     willGoNegative: () => false, showMoveErr: noop,
     setState: (id, kind, title, body) => { const b = els[id]; if (!b) return; b.className = 'state' + (kind ? ' ' + kind : ''); b.kids = [title, body]; b.hidden = !kind && !title && !body; },
     mergeStock: noop, refreshStockAfterDup: () => Promise.resolve(false), reportMoveResults: noop, renderList: noop, renderStock: noop,
@@ -93,7 +95,7 @@ function makeSandbox() {
     }
   };
 }
-const NOTE = /前の出庫は記録されているかもしれません。入出庫の一覧で確かめてください/;
+const NOTE = /前の出庫は送り直しません。入出庫の一覧に無ければ入れ直してください/;
 
 (async () => {
   process.stdout.write('\n■ 3 直して入れ直した出庫\n');
@@ -107,7 +109,7 @@ const NOTE = /前の出庫は記録されているかもしれません。入出
     const id2 = c2.body.moves[0].id;
     t('3b 中身を直したら新しい番号で送る（前提）', id2 !== id1);
     t('3c 前の出庫は送信待ちから外れる（次に開いた時に送らない）', x.pending().length === 0, x.pending());
-    t('3d 成功の後も「前の出庫は記録されているかもしれません」が残る', NOTE.test(x.texts('mvState')), x.texts('mvState'));
+    t('3d 成功の後も「前の出庫は送り直しません」の知らせが残る', NOTE.test(x.texts('mvState')), x.texts('mvState'));
   }
   {
     const x = makeSandbox();
@@ -130,6 +132,30 @@ const NOTE = /前の出庫は記録されているかもしれません。入出
     x.els.mvQty.value = '30';
     await x.press();
     t('3h 入庫は送信待ちに無いので、前の出庫の知らせは出さない', !NOTE.test(x.texts('mvState')), x.texts('mvState'));
+  }
+
+  {
+    const x = makeSandbox();
+    const c1 = await x.press('fail');
+    x.els.mvItem.value = 'it_b';                         /* 別の品目の出庫を入れた */
+    const c2 = await x.press();
+    t('3i 別の品目の出庫を入れても、前の品目の出庫は送信待ちに残す', x.pending().join() === c1.body.moves[0].id && c2.body.moves[0].id !== c1.body.moves[0].id, x.pending());
+    t('3j 別の品目の時は前の出庫の知らせ（どの言い方でも）を出さない', !/前の出庫/.test(x.texts('mvState')), x.texts('mvState'));
+  }
+  {
+    const x = makeSandbox();
+    x.sb.__rid = '101';
+    const c1 = await x.press('fail');
+    x.sb.__rid = '102';                                   /* 別の方の分を入れた */
+    await x.press();
+    t('3k 別の方の出庫を入れても、前の方の出庫は送信待ちに残す', x.pending().join() === c1.body.moves[0].id, x.pending());
+  }
+  {
+    const x = makeSandbox();
+    const c1 = await x.press('fail');
+    x.els.mvItem.value = 'it_b';
+    const c2 = await x.press('fail');
+    t('3l 通信が切れたまま別の品目を続けて入れると、両方とも送信待ちに残す', x.pending().sort().join() === [c1.body.moves[0].id, c2.body.moves[0].id].sort().join(), x.pending());
   }
 
   process.stdout.write('\n■ 4 遅れて届いた品目の応答\n');

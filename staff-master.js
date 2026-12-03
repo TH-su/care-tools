@@ -959,8 +959,11 @@ function showReloadNg(stateId, r, label, fn) {
 
 /* ── 一括編集 ─────────────────────────────────────────── */
 async function setBulk(on) {
+  /* 一括保存の送信中は終わらせない（捨てた後に応答が来ると、保存前の値が未保存として作り直される・2026-12-03） */
+  if (ST.busy) return;
   if (!on && dirtyCount().rows > 0) {
     if (!(await window.SUDialog.confirm('保存していない変更があります。破棄して一括編集を終わりますか？'))) return;
+    if (ST.busy) return;
     ST.dirty = {};
   }
   ST.bulk = !!on;
@@ -983,6 +986,16 @@ function updateBulkBar() {
   $('bulkCount').textContent = '✎ 未保存 ' + c.rows + '名 / ' + c.cells + '項目';
   $('bulkSaveBtn').textContent = '一括保存' + (c.cells ? '（' + c.cells + '）' : '');
   $('bulkSaveBtn').disabled = (c.cells === 0) || ST.busy;
+  /* 送信中は「取消」と「一括編集を終了」を押せない（2026-12-03） */
+  $('bulkCancel').disabled = !!ST.busy;
+  $('bulkBtn').disabled = !!ST.busy;
+}
+/* 「取消」＝未保存の変更をすべて捨てる。一括保存の送信中は何もしない（2026-12-03） */
+async function bulkDiscard() {
+  if (ST.busy || !dirtyCount().cells) return;
+  if (!(await window.SUDialog.confirm('未保存の変更をすべて捨てます。よろしいですか？'))) return;
+  if (ST.busy) return;
+  ST.dirty = {}; ST.conflicts = {}; renderList();
 }
 function setDirty(id, f, val) {
   var row = ST.byId[id];
@@ -5666,11 +5679,7 @@ function bindEvents() {
   $('reloadBtn').addEventListener('click', function () { loadList(); });
   $('newBtn').addEventListener('click', function () { openDetail(''); });
   $('bulkBtn').addEventListener('click', function () { setBulk(!ST.bulk); });
-  $('bulkCancel').addEventListener('click', async function () {
-    if (!dirtyCount().cells) return;
-    if (!(await window.SUDialog.confirm('未保存の変更をすべて捨てます。よろしいですか？'))) return;
-    ST.dirty = {}; ST.conflicts = {}; renderList();
-  });
+  $('bulkCancel').addEventListener('click', bulkDiscard);
   $('bulkSaveBtn').addEventListener('click', bulkSave);
   $('q').addEventListener('input', function () { ST.q = txt($('q').value); applyFilter(); });
   /* 委員会の列（既定は出さない）。残すのは表示の状態だけで、業務データは残さない */

@@ -5,7 +5,8 @@
      7 決まりを読めなかった後は「全部を既定に戻す」「保存する」を押せない。押しても書きに行かず、例外を出さない。
        絞り込み（全員・管理者…）を押しても例外を出さない
      8 端末の用途の保存が通った後に一覧の読み直しだけ失敗しても「うまくいきませんでした」と言わず、
-       「保存しました（一覧は読み直せませんでした）」と出す。手元の行は保存した用途・呼び名にする
+       「保存しました（一覧は読み直せませんでした）」と出す。手元の行は保存した用途・呼び名にする。
+       用途を外した（データベースの行が消えた）後に読み直せなかった時は、次の保存を「先に保存されていました」で断らせない
    画面の部品をそのまま偽の画面（DOM）とデータベースの上で動かす。通信は全部偽物・架空データ。 */
 'use strict';
 const fs = require('fs');
@@ -145,6 +146,43 @@ const unhandled = [];
     const opts = sel3.children.filter((o) => o.attrs.selected !== undefined || o.selected);
     t('8d 手元の行は保存した用途で描き直す（保存前の値に見せない）', opts.length === 1 && opts[0].value === 'field', sel3.children.map((o) => [o.value, !!o.selected]));
     t('8e 保存のボタンは押せない（未保存の変更が無い）', li3.children[1].children[2].disabled === true);
+  }
+
+  {
+    const KEY = 'fedcba9876543210fedcba9876543210';
+    let listN = 0;
+    const env = makeEnv({
+      accounts: () => ({ data: [], error: null }),
+      rpc: (name, args) => {
+        if (name === 'device_role_list') {
+          listN++;
+          if (listN >= 2) throw new Error('Failed to fetch');
+          return { data: { ok: true, rows: [{ key: KEY, role: 'office', label: '', updatedAt: '2026-12-01T00:00:00Z' }] }, error: null };
+        }
+        if (name === 'device_role_set') {
+          /* データベースの決まり（0081）と同じ: 行が無いのに前の時刻が付いていれば食い違い */
+          if (args.p_role === null) { env.dbRow = null; return { data: { ok: true, deleted: true }, error: null }; }
+          if (env.dbRow === null && args.p_prev !== null) return { data: { ok: false, error: 'conflict' }, error: null };
+          return { data: { ok: true, updatedAt: '2026-12-03T10:00:00Z' }, error: null };
+        }
+        return { data: null, error: null };
+      }
+    });
+    vm.runInContext(AAD, env.sb);
+    await settle();
+    const pick = (v) => {
+      const sel = env.els('dv-list').children[0].children[1].children[0].children[0];
+      sel.value = v; (sel.handlers.change || []).forEach((fn) => fn({}));
+      env.els('dv-list').children[0].children[1].children[2].click();
+    };
+    pick('');                                            /* 用途の決まりを外す（行が消える） */
+    await settle();
+    t('8f 前提: 外す保存は通り、読み直しだけ失敗した', /保存しました（一覧は読み直せませんでした）/.test(env.els('dv-msg').textContent), env.els('dv-msg').textContent);
+    pick('field');                                       /* もう一度決める */
+    await settle();
+    const last = env.rpcCalls.filter((c) => c.name === 'device_role_set').pop();
+    t('8g 外した後の次の保存は前の時刻を付けずに送る', last && last.args.p_prev === null, last && last.args);
+    t('8h 「ほかの画面で先に保存されていました」と出さない', !/先に保存されていました/.test(env.els('dv-msg').textContent), env.els('dv-msg').textContent);
   }
 
   console.log(`\n${pass} 件合格／${fail} 件不合格`);

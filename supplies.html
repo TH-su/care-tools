@@ -3,7 +3,7 @@
 <head>
 <meta name="robots" content="noindex,nofollow">
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-sH+EUksT8H6zsjmfLLcJQsbcUB5LYFhs335mWJQbbPE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-wDzaY6mISPiIl/IOzNKsodtrRXBo9CEgSRjNTpHKsgk='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-perf.js?v=2026-11-02">
@@ -3129,17 +3129,22 @@ function submitMove() {
   function go() {
     if (ST.busy) return;         /* 送信中は送らない（sendMoves も送らない）＝控えにも触らない */
     /* 前に送れなかった記録と同じ中身なら、同じ番号で送る（サーバーは同じ番号を二重に登録しない）。
-       中身が違えば控えは捨てる。前の出庫が送信待ち（spl_pending）に残っていれば外す
-       （残すと次に開いた時に送られ、直して入れ直した出庫と二重になる・2026-12-03） */
+       中身が違えば控えは捨てる。前の出庫が送信待ち（spl_pending）に残っていて、品目・種類・提供先が同じ
+       （＝直して入れ直した）時だけ、前の出庫を送信待ちから外す（残すと次に開いた時に送られ二重になる・2026-12-03）。
+       別の品目・別の方の分は別の出庫なので、前の控えは残す（外すと届いていない出庫が送り直されずに失われる） */
     var prevNote = '';
     if (ST.retryMove) {
       if (ST.retryMove.fp === moveFingerprint(mv)) mv.id = ST.retryMove.id;
       else {
         var oldId = txt(ST.retryMove.id);
         ST.retryMove = null;
-        if (oldId && readPending().some(function (m) { return txt(m && m.id) === oldId; })) {
+        var fix = oldId && readPending().some(function (m) {
+          return txt(m && m.id) === oldId && txt(m.itemId) === txt(mv.itemId) && txt(m.type) === txt(mv.type)
+            && txt(m.residentId) === txt(mv.residentId);
+        });
+        if (fix) {
           dropPending([oldId]);
-          prevNote = '前の出庫は記録されているかもしれません。入出庫の一覧で確かめてください。';
+          prevNote = '前の出庫は送り直しません。入出庫の一覧に無ければ入れ直してください。';
         }
       }
     }
