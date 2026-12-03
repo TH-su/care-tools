@@ -10,7 +10,7 @@
 <link rel="preload" as="script" href="su-res-read.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
 <link rel="preload" as="script" href="su-cfg-hint.js?v=2026-11-21.2">
-<link rel="preload" as="script" href="su-kv.js?v=2026-12-03">
+<link rel="preload" as="script" href="su-kv.js?v=2026-11-16">
 <link rel="preload" as="script" href="su-perf.js?v=2026-11-02">
 <link rel="preload" as="script" href="su-login-band.js?v=2026-11-16">
 <link rel="preload" as="script" href="su-app-gate.js?v=2026-11-28.2">
@@ -23,7 +23,7 @@
 <link rel="preload" as="script" href="su-res-full.js?v=2026-11-16">
 <link rel="preload" as="script" href="res-photo-calc.js?v=2026-12-02.2">
 <link rel="preload" as="script" href="su-res-photo.js?v=2026-12-02">
-<link rel="preload" as="script" href="resident-photo.js?v=2026-12-02.2">
+<link rel="preload" as="script" href="resident-photo.js?v=2026-12-03">
 <link rel="preload" as="script" href="resident-master.js?v=2026-12-03">
 <link rel="preload" as="script" href="su-intro.js?v=2026-11-18">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
@@ -2121,7 +2121,7 @@ if(!window.SUDialog) window.SUDialog = {
 </script>
 <script src="su-cfg-hint.js?v=2026-11-21.2"></script>
 <!-- 同期データの保存先の切り替え（統合 0005/0007）。見るだけの画面は切り替え後に Supabase から読む（未ログインは Google） -->
-<script src="su-kv.js?v=2026-12-03"></script>
+<script src="su-kv.js?v=2026-11-16"></script>
 <script src="su-perf.js?v=2026-11-02"></script>
 <script src="su-login-band.js?v=2026-11-16"></script>
 <script src="su-app-gate.js?v=2026-11-28.2"></script>
@@ -2137,7 +2137,7 @@ if(!window.SUDialog) window.SUDialog = {
 <!-- 顔写真（共通 DB 0147 の res_photo_*・端末に残さない）と写真つき一覧（2026-12-02 本人指示）。画面の処理より先に読む。読めなくても画面は動く -->
 <script src="res-photo-calc.js?v=2026-12-02.2"></script>
 <script src="su-res-photo.js?v=2026-12-02"></script>
-<script src="resident-photo.js?v=2026-12-02.2"></script>
+<script src="resident-photo.js?v=2026-12-03"></script>
 <!-- 薬の変更候補の判定の区間。朝回診の定期タスクがこの HTML から取り出して指紋を確かめるため、画面の処理（resident-master.js）へ移さずここに残す。
      区間には var と function だけがあり、読み込む時に区間の外の名前を使わないので、画面の処理より先に読んでも動きは同じ -->
 <script>

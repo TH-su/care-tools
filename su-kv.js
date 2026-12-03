@@ -177,7 +177,7 @@
     if (!sb) return;
     var started = Date.now();
     mirrorBusy[key] = true;
-    withTimeout(sb.rpc('kv_get', { p_key: key })).then(function (r) {   // 答えが来ない時に写し返しが止まったままにならないよう打ち切る（反証レビュー 2026-12-03）
+    sb.rpc('kv_get', { p_key: key }).then(function (r) {
       if (r.error || !r.data) return;
       // 本番（スイッチが入っていて、データベースの mode が live）の時だけ写す。写しの期間・Google へ戻した後に写すと、
       // Google の新しい中身を Supabase の止まった中身で上書きする（force は版を見ない）＝控えを捨てる（反証レビュー 2026-10-16 高）
@@ -335,33 +335,12 @@
     });
   }
 
-  /* 新しい保存先への1回の通信の打ち切り（2026-12-03 全体の見直し）。Google の道（1試行15秒）と同じ長さ。
-     打ち切りが無いと、答えが来ない時に画面の送信中の印が立ったままになり、「保存中…」のまま後の送信・取得が空振りしていた。
-     打ち切った時は失敗の形（AbortError の error）で返る＝今ある失敗の道（未同期のまま・次の巡回で送り直し・版の照合）に乗る。
-     中断の印を持たない古い部品・ブラウザでは今までどおり待つ。
-     ★打ち切るのは読み取りと、Google の道も1試行15秒で送る週間計画・ワースケの書き込み（kv_put・kv_put_marks）だけ。
-       勤務表の保存と編集権の要求（shift_push・shift_lock_*）は打ち切らない・送り直さない（時間切れでも届いていることがあり二重反映を作る・
-       代表者の決定 2026-11-01・反証レビュー 2026-12-03） */
-  var RPC_TIMEOUT_MS = 15000;
-  /* 勤務表（shift_*）は打ち切らない（読み取りはシフト作成の画面が30秒×3回の決まりを持つ・別の正本の画面の動きを変えない） */
-  var RPC_TIMEOUT_NAMES = { kv_get: 1, kv_head: 1, kv_history_get: 1, kv_history_list: 1, kv_put: 1, kv_put_marks: 1 };
-  var RPC_NO_RETRY = { shift_push: 1, shift_lock_acquire: 1, shift_lock_renew: 1, shift_lock_release: 1 };
-  function withTimeout(b) {
-    if (!b || typeof b.abortSignal !== 'function' || typeof AbortController !== 'function') return b;
-    var ac = new AbortController();
-    var timer = setTimeout(function () { ac.abort(); }, RPC_TIMEOUT_MS);
-    return b.abortSignal(ac.signal).then(function (r) { clearTimeout(timer); return r; },
-      function (e) { clearTimeout(timer); throw e; });
-  }
   function rpc(name, args) {
     var sb = window.SUAuth.client();
-    var once = function () { return RPC_TIMEOUT_NAMES[name] === 1 ? withTimeout(sb.rpc(name, args)) : sb.rpc(name, args); };
+    var once = function () { return sb.rpc(name, args); };
     return once().then(function (r) {
       // 通信の失敗だけ1回やり直す（断り＝データベースの判定はやり直さない）
-      // 自分で打ち切った（AbortError）時はやり直さない（待ちを倍にせず、書き込みを2回送らない）
-      // 勤務表の保存と編集権の要求は送り直さない（届いていることがあり二重反映・競合を作る・代表者の決定 2026-11-01）
-      if (r.error && RPC_NO_RETRY[name] !== 1 && !/abort/i.test(String(r.error.message || '') + ' ' + String(r.error.name || '')) &&
-          /fetch|network|load failed/i.test(String(r.error.message || ''))) return once();
+      if (r.error && /fetch|network|load failed/i.test(String(r.error.message || ''))) return once();
       return r;
     });
   }

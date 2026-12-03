@@ -1030,6 +1030,51 @@ async function main(){
     t('openResident: 通信失敗は従来の失敗表示（もう一度読み込むボタンつき）', String(L.els.viewBox.innerHTML).includes('取得に失敗しました: 架空の通信失敗') && String(L.els.viewBox.innerHTML).includes('viewRetry'), L.els.viewBox.innerHTML);
   }
 
+  /* ── G11b. 別の方を開いた後に遅れて届いた応答を捨てる（2026-12-03 全体の見直し・応答の順を入れ替えて動かす） ── */
+  group('G11b. 別の方を開いた後に遅れて届いた応答を捨てる');
+  {
+    const L = load(SRC);
+    L.box.openResident(901);
+    await flush();
+    const c901 = L.last('apiGetRetry:getResident');
+    L.box.openResident(902);
+    await flush();
+    const c902 = L.last('apiGetRetry:getResident');
+    c902.resolve(recResp(902));
+    await flush();
+    c901.resolve(recResp(901));
+    await flush();
+    eq('901→902 の順に開き、902・901 の順に届く → 画面は 902 のまま（遅れた 901 は描かない）', [(L.v('curResident') || {}).id, L.cnt.renderView], [902, 1]);
+  }
+  {
+    const L = load(SRC);
+    L.box.openResident(901);
+    await flush();
+    const c901 = L.last('apiGetRetry:getResident');
+    L.box.openResident(902);
+    await flush();
+    const c902 = L.last('apiGetRetry:getResident');
+    c902.resolve(recResp(902));
+    await flush();
+    c901.reject(new Error('架空の通信失敗'));
+    await flush();
+    t('901 の失敗が遅れて届く → 902 の画面を「取得に失敗」で塗りつぶさない', (L.v('curResident') || {}).id === 902 && !String(L.els.viewBox.innerHTML).includes('取得に失敗しました'), String(L.els.viewBox.innerHTML).slice(0, 80));
+  }
+  {
+    const L = load(SRC);
+    L.box.openResident(901);
+    await flush();
+    const c901 = L.last('apiGetRetry:getResident');
+    L.box.openResident(902);
+    await flush();
+    c901.resolve(recResp(901));
+    await flush();
+    eq('901→902 の順に開き、901 だけが先に届く → 901 を描かない（902 を待つ）', [L.v('curResident'), L.cnt.renderView], [null, 0]);
+    L.last('apiGetRetry:getResident').resolve(recResp(902));
+    await flush();
+    eq('続いて 902 が届く → 902 を描く', [(L.v('curResident') || {}).id, L.cnt.renderView], [902, 1]);
+  }
+
   /* ── G12. 現場端末では取りに行かない ── */
   group('G12. 現場端末では取りに行かない');
   {
