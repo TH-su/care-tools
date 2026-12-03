@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme="keep-font">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-DEVMtt/pzJ95eZUbIhMvL3VLMIxB5Bd+8xcQwxOBykQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-ZvCnSkwQz6ljcjmWODFFgeMepEbqfNR/bCCSSsugfh0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-cfg-hint.js?v=2026-11-21.2">
@@ -4416,7 +4416,8 @@ async function newDoc() {
   if (hasAnyContent() &&
     !(await SUDialog.confirm('現在の内容を破棄して新規作成しますか？\n（保存していない変更は失われます）'))) return;
   loadDoc.seq = (loadDoc.seq || 0) + 1;   // 読み込みの途中の図が後から届いても、新規の書きかけを差し替えない（反証レビュー 2026-12-03）
-  if (typeof applyCloudConfigUI === 'function') applyCloudConfigUI();   // 捨てた読み込みの「読込中…」の札を残さない
+  /* 捨てた読み込みの「読込中…」の札だけを戻す（オフライン・保存の失敗の札は残す・反証レビュー 2026-12-03） */
+  try { const se = $('syncStatus'); if (se && /読込中/.test(se.textContent || '') && typeof applyCloudConfigUI === 'function') applyCloudConfigUI(); } catch (e) { /* 札だけの話・図には触れない */ }
   loadedFrom = '';
   state.clientName = '';
   state.doc = makeEmptyDoc();

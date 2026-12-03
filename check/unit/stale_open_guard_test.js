@@ -80,7 +80,10 @@ t('20 入居者マスタ: 保存を待つ間に別の方を開いたら、保存
   /var seqAtSave=\(typeof openResident==='function'&&openResident\.seq\)\|\|0;/.test(rm) && /if\(seqAtSave!==undefined&&typeof openResident==='function'&&\(openResident\.seq\|\|0\)!==seqAtSave\) return;/.test(rm));
 t('21 週間計画: 確かめが後から「あり」になったら、止めていた未送信の送り直しを予約する',
   /SYNC\._oldApp && SYNC\._oldAppUnsure && SYNC\._dirty\) SYNC\.scheduleAutoPush\(\)/.test(cs));
-t('22 家族構成図: 新規で読み込みの札を戻す', /loadDoc\.seq = \(loadDoc\.seq \|\| 0\) \+ 1;[^\n]*\n\s*if \(typeof applyCloudConfigUI === 'function'\) applyCloudConfigUI\(\);/.test(geno));
+t('22 家族構成図: 新規で読み込みの札を戻す', /loadDoc\.seq = \(loadDoc\.seq \|\| 0\) \+ 1;[^\n]*[\s\S]{0,200}\/読込中\/\.test\(se\.textContent \|\| ''\) && typeof applyCloudConfigUI === 'function'\) applyCloudConfigUI\(\);/.test(geno));
+
+t('23 入居者マスタ: 照合の時刻は保存を出した編集画面のままの時だけ書く', /if\(editing===ed\) editBaseUpdatedAt=String\(\(saved&&saved\.updatedAt\)/.test(rm) &&
+  /if\(editing===ed\) editBaseUpdatedAt=String\(got\.updatedAt/.test(rm) && !/if\(dg===devGen\|\|editing===ed\) editBaseUpdatedAt/.test(rm));
 
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 process.exit(fail ? 1 : 0);

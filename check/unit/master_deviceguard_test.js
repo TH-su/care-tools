@@ -1273,12 +1273,12 @@ async function main(){
     await flush();
     const stamp = L.last('apiPost:saveResident').args.record.updatedAt;
     if(path === '失敗→取り直し確認側'){ L.last('apiPost:saveResident').reject(new Error('架空の通信失敗')); await flush(); }
-    openEditFake(L, 902);   // 事務所PCのまま別の方を開いても、従来どおり更新される（dg===devGen）
+    openEditFake(L, 902);   // 事務所PCのまま別の方を開いた（2026-12-03 反証レビューで改めた: 別の編集画面の照合の時刻は書き換えない。書き換えると別の方の保存が誤って競合で止まり、同じ方を開き直した時は古い中身が競合で止まらずに書かれた）
     L.set('editBaseUpdatedAt="目印-保存前";');
     if(path === '成功側') L.last('apiPost:saveResident').resolve({ record: { id: 901, name: '架空N', updatedAt: stamp } });
     else L.last('apiGet:getResident').resolve({ record: { id: 901, name: '架空N', updatedAt: stamp } });
     await flush();
-    eq('P2（' + path + '）: 事務所PCのまま → 従来どおり editBaseUpdatedAt を更新する', L.v('editBaseUpdatedAt'), stamp);
+    eq('P2（' + path + '）: 事務所PCのまま別の方の編集を開いた後に届いた応答 → editBaseUpdatedAt は書き換えない', L.v('editBaseUpdatedAt'), '目印-保存前');
   }
 
   group('G13-2. 食形態一覧（mealSeq は進めない・mealLoad は devGen で捨てる・保存の確認は捨てない）');

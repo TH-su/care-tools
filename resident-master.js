@@ -10865,7 +10865,8 @@ function saveResident(){
     setSync('保存OK','ok');toast('✅ 保存しました');
     /* ★切り替えをはさんで届いた応答が、その後に開いた別の方の編集画面の照合用の時刻を書き換えないように。
        事務所PCのままなら常に dg===devGen なので従来どおり（2026-10-01） */
-    if(dg===devGen||editing===ed) editBaseUpdatedAt=String((saved&&saved.updatedAt)||rec.updatedAt||'');
+    /* 照合の時刻は保存を出した編集画面のままの時だけ書く（待つ間に開き直した別の編集画面の時刻を書き換えると、古い中身が競合で止まらずに書かれる・反証レビュー 2026-12-03） */
+    if(editing===ed) editBaseUpdatedAt=String((saved&&saved.updatedAt)||rec.updatedAt||'');
     afterSaveOk_(rec,saved,dg,ed,seqAtSave);
   }).catch(function(e){
     /* ★楽観ロックの競合（GAS §14）。サーバーは1文字も書いていないと確定しているので、
@@ -10908,7 +10909,7 @@ function saveResident(){
       if(got&&saveStampSame_(got.updatedAt,rec.updatedAt)){
         setSync('保存OK','ok');
         toast('✅ 保存しました（通信の応答は届きませんでしたが、保存されていることを確認しました）');
-        if(dg===devGen||editing===ed) editBaseUpdatedAt=String(got.updatedAt||'');   // 同上（別の方の編集画面へ書き込まない）
+        if(editing===ed) editBaseUpdatedAt=String(got.updatedAt||'');   // 同上（別の方・開き直した編集画面へ書き込まない）
         afterSaveOk_(rec,got,dg,ed,seqAtSave);
         return;
       }
