@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-RhoJwhs2jiIikcjFPWqP6IySY2YM0BYu2C4kUb5OSyk='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-yR08DtFGPH18owaBp+tZU7QJlVdfM95rBsUVYgaw7VQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-11-16">
@@ -4932,6 +4932,12 @@ const SYNC = {
   async push(force) {
     if (SIM_ON) { this.log('🧪 試算モード中は送信しません'); return false; }
     /* 古い版と断られた後は送り直さない（未送信は端末に残す・2026-11-27） */
+    /* 「古い版」の印は、確かめの答えが来なかった（通信）だけの時にも立つ。後から確かめが「あり」と分かったら下ろして送り直す
+       （画面は最新なのに再読み込みまで送信が止まり、原因を取り違えて知らせていた・全体の見直し 2026-12-03） */
+    if (this._oldApp && this._oldAppUnsure && csPlanGate_.yes) {
+      this._oldApp = false; this._oldAppUnsure = false;
+      try { const w = document.getElementById('cs-app-warn'); if (w && w.textContent === 'この画面は古い版です。読み込み直してください') csAppBand_(''); } catch (e) { csNote_('送信を止めた帯', e); }
+    }
     if (this._oldApp) { if (typeof csAppBand_ === 'function') csAppBand_('この画面は古い版です。読み込み直してください'); return false; }
     /* 計画の版の部品が読めない端末で、版の項目を持つデータは送らない（古い統合で今の計画に前の計画の予定が混ざるため・2026-11-27） */
     if (typeof csPlanPartsMissing_ === 'function' && csPlanPartsMissing_(DB)) {
@@ -4996,6 +5002,8 @@ const SYNC = {
         }
         /* 共通 DB の門が「印の無い古い版の画面」と断った（新しい画面では起きないはず）。送り直さず、未送信は端末に残す */
         this._busy = false; this._oldApp = true;
+        /* 印なしで送って確かめ直しても答えが来なかった（印つきで断られたのではない）時だけ、後から「あり」と分かれば下ろせる印 */
+        this._oldAppUnsure = (sentStamp === false && !csPlanGate_.yes);
         this.markDirty(); this.updateStatusUI('未同期…');
         this.log('❌ この画面は古い版です。読み込み直してください（変更はこの端末に残っています）');
         if (typeof csAppBand_ === 'function') csAppBand_('この画面は古い版です。読み込み直してください');

@@ -53,8 +53,24 @@ t('11 申送ビューア: 接続設定は書けた時だけ「保存しました
 
 const kv = read('su-kv.js');
 t('12 新しい保存先への通信（su-kv.js の rpc）に Google の道と同じ15秒の打ち切りがある',
-  /var RPC_TIMEOUT_MS = 15000;/.test(kv) && /var once = function \(\) \{ return withTimeout\(sb\.rpc\(name, args\)\); \};/.test(kv) &&
+  /var RPC_TIMEOUT_MS = 15000;/.test(kv) && /var once = function \(\) \{ return RPC_TIMEOUT_NAMES\[name\] === 1 \? withTimeout\(sb\.rpc\(name, args\)\) : sb\.rpc\(name, args\); \};/.test(kv) &&
   /b\.abortSignal\(ac\.signal\)/.test(kv));
+
+const cs = read('care-schedule.html');
+t('13 週間計画: 確かめが後から「あり」と分かったら「古い版」の印を下ろす（答えが来なかっただけで送信を止め続けない）',
+  /if \(this\._oldApp && this\._oldAppUnsure && csPlanGate_\.yes\) \{\s*this\._oldApp = false;/.test(cs) &&
+  cs.indexOf('if (this._oldApp && this._oldAppUnsure && csPlanGate_.yes)') < cs.indexOf("if (this._oldApp) { if (typeof csAppBand_"));
+
+t('14 新しい保存先の通信の打ち切りは名前で限り、勤務表の保存と編集権の要求（shift_push・shift_lock_acquire・renew・release）は打ち切らない（代表者の決定 2026-11-01）',
+  /var RPC_TIMEOUT_NAMES = \{[^}]*\}/.test(kv) && !/shift_push|shift_lock_acquire|shift_lock_renew|shift_lock_release/.test((/var RPC_TIMEOUT_NAMES = \{[^}]*\}/.exec(kv) || [''])[0]) &&
+  /kv_put: 1/.test(kv) && /RPC_TIMEOUT_NAMES\[name\] === 1 \? withTimeout/.test(kv));
+t('15 自分で打ち切った（AbortError）時は送り直さない', /!\/abort\/i\.test\(/.test(kv));
+t('16 家族構成図: 取得の失敗・図が無い時の知らせ・新規でも番号を照らす／進める',
+  /\} catch \(err\) \{\s*if \(myLoad !== loadDoc\.seq\) return;/.test(ld) && /if \(myLoad !== loadDoc\.seq\) return;[^\n]*\n\s*await SUDialog\.alert\('データが見つかりません/.test(ld) &&
+  /SUDialog\.confirm\('現在の内容を破棄して新規作成しますか？[\s\S]{0,120}loadDoc\.seq = \(loadDoc\.seq \|\| 0\) \+ 1;/.test(geno));
+t('17 入居者マスタ: 保存の後に取り直さずに描く時も番号を進める', /saveOpenId\(full\.id\);\s*openResident\.seq=\(openResident\.seq\|\|0\)\+1;/.test(rm));
+t('18 週間計画: 「古い版」の印を下ろすのは、印なしで送り答えが来なかった時だけ（印つきで断られた時は下ろさない）',
+  /this\._oldAppUnsure = \(sentStamp === false && !csPlanGate_\.yes\);/.test(cs) && /if \(this\._oldApp && this\._oldAppUnsure && csPlanGate_\.yes\)/.test(cs));
 
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 process.exit(fail ? 1 : 0);

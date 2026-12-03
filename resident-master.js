@@ -11038,6 +11038,7 @@ function afterSaveOk_(rec,saved,dg,ed){
   /* 取り直さずに詳細画面を出す（openResident の描画部分と同じ手順） */
   showScreen('view');
   saveOpenId(full.id);
+  openResident.seq=(openResident.seq||0)+1;   // 開く途中の別の方の応答が後から届いても、この画面を差し替えない（反証レビュー 2026-12-03）
   curResident=full; setViewActions(true); renderView(full);
   try{ paintHospBtn(full); }catch(e){}
   try{ a4EnsureDayMap().then(function(){ patchDayUse(full); }).catch(function(){}); }catch(e){}
