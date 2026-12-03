@@ -89,6 +89,22 @@ t('「確定する」は 読み直し → 数え直し → 窓の数字と比べ
 t('数字が違えば確定せずに描き直す（下書き保存からやり直す）', /読み直したら数字が変わっていました。確定していません。/.test(cg) && /dirty = true;/.test(cg));
 t('確定の取り消しは管理者だけ・理由が要る・書き出し後は強い知らせ', /if \(!isAdmin\(\) \|\| !frozen\(\)\) return;/.test(J) && /if \(!r\) \{ say\(NG\.reason\); return; \}/.test(J) && /もう振込データを書き出しています/.test(J));
 t('確定済みの月は保存した（凍結した）明細を見せる', /function items\(\) \{ if \(frozen\(\)\) return bs\.items;/.test(J));
+{ /* 画面だけの止め（代表者の決定 2026-12-04）: 通勤手当（月の額）の手段か車の片道の距離が空（commute_input_missing）は確定させない。
+     BLOCK_WARN（DB と同じ4つ）は変えず、UI_BLOCK_WARN に別に持つ。文の出し分けは仮置き */
+  const blk = J.slice(J.indexOf('  var BLOCK_WARN'), J.indexOf('  function openConfirm('));
+  t('BLOCK_WARN は DB と同じ4つのまま・UI_BLOCK_WARN は commute_input_missing の1つ', /var BLOCK_WARN = \{ rate_missing: 1, emp_rate_missing: 1, tax_table_missing: 1, std_missing: 1 \};/.test(blk) && /var UI_BLOCK_WARN = \{ commute_input_missing: 1 \};/.test(blk) && !/commute_limit_unknown/.test(blk));
+  const F = new Function('arr', blk + '\nreturn { blockWarns: blockWarns, blockSay: blockSay, isBlockWarn: isBlockWarn };')((v) => (Array.isArray(v) ? v : []));
+  const cmOnly = [{ name: '甲山 一', warnings: [{ code: 'commute_input_missing', msg: 'c' }, { code: 'commute_limit_unknown', msg: 'u' }] }];
+  const both = [{ name: '甲山 一', warnings: [{ code: 'commute_input_missing', msg: 'c' }] }, { name: '乙川 二', warnings: [{ code: 'std_missing', msg: 's' }] }];
+  t('通勤の入力が空は止める・併用など（commute_limit_unknown）は止めない', F.blockWarns(cmOnly).join() === '甲山 一：c' && !F.isBlockWarn({ code: 'commute_limit_unknown' }) && F.isBlockWarn({ code: 'commute_input_missing' }));
+  t('通勤だけで止まった時は通勤の文だけ（率表・税額表の文を出さない）', /通勤手当の手段か片道の距離が空/.test(F.blockSay(cmOnly, false)) && !/率表/.test(F.blockSay(cmOnly, false)) && /^確定していません。/.test(F.blockSay(cmOnly, true)) && !/率表/.test(F.blockSay(cmOnly, true)));
+  t('率表などの止めだけの時は今の文のまま（一字も変えない）', F.blockSay([{ name: 'x', warnings: [{ code: 'rate_missing' }] }], false) === '確定できない警告（率表・税額表・標準報酬が無い月）が残っているので、確定できません。設定を直してから計算し直してください。' &&
+    F.blockSay([{ name: 'x', warnings: [{ code: 'rate_missing' }] }], true) === '確定していません。確定できない警告（率表・税額表・標準報酬が無い月）が残っています。設定を直してから計算し直してください。');
+  t('両方ある時は今の文の後に通勤の1文を足す', F.blockSay(both, false) === '確定できない警告（率表・税額表・標準報酬が無い月）が残っているので、確定できません。設定を直してから計算し直してください。通勤手当の手段か片道の距離が空の人は、職員の給与設定で入れてから計算し直してください。');
+  t('確定の窓: 止めない警告の一覧から外し（isBlockWarn）、率表の文は率表の止めがある時だけ・通勤の文は通勤の止めがある時だけ', /if \(!isBlockWarn\(w\)\) warns\.push/.test(oc) && /\(bk\.db \? '率表・税額表・標準報酬が足りないので/.test(oc) && /\(bk\.cm \? esc\(BLOCK_CM_TEXT\) : ''\)/.test(oc) && /data-act="confirm-go"' \+ \(blk\.length \? ' disabled' : ''\)/.test(oc));
+  t('「確定する」の止め（押した時・読み直した後）も同じ出し分けの文', /if \(dlgCtx\.block \|\| blockWarns\(items\(\)\)\.length\) \{ say\(blockSay\(items\(\), false\)\); return; \}/.test(cg) && /if \(blockWarns\(now\)\.length\) \{ done\(\); closeDlg\(\); notice = \{ cls: 'ng', text: blockSay\(now, true\) \};/.test(cg) && cg.indexOf('blockWarns(now)') < cg.indexOf("rpc('payroll_run_confirm'"));
+  t('DB が断った時の文（NG.blockwarn）は今のまま', /blockwarn: '確定できない警告（率表・税額表・標準報酬が無い月）が残っているので、確定できません。設定を直してから計算し直してください。',/.test(J));
+}
 
 console.log('\n— 6. stale の扱い —');
 const hs = fnBody(J, 'handleStale', 'function fail');
@@ -293,7 +309,7 @@ console.log('\n— 給与専用の暗証番号（統合 0110・2026-11-20 代表
   /* ★支給日の欄（既定27・全角と「日」を受ける・空の知らせ・2026-11-24）で 2026-11-24.1 に上げたので、期待の版を改めた */
   { const J = fs.readFileSync(path.join(__dirname, '..', '..', 'payroll.js'), 'utf8');
     t('手当の月の上限（0146）: 欄は回数・日数・時間の手当だけに出し、入れた時と前に値があった時だけ cap を送る（空の人に鍵を足さない）', /calc \|\| 'fixed'\) !== 'fixed'/.test(J) && /if \(cx != null\) row\.cap = cx; else if \('cap' in row\) row\.cap = null;/.test(J)); }
-  t('payroll.js の版を上げた（2026-11-26・手順の段階の入った版・勤怠からの受け渡しで 2026-11-26.1・同じ版の枝と重ならないよう 2026-11-26.2・開いた時の自動の計算で 2026-11-26.3・ファイルの欄を描き直しで作り直さない直しで 2026-11-27・保存の穴の直しで 2026-11-28・main と重ならないよう 2026-11-28.5・暗証番号を違えられた回数の帯（0144）で、開いている PR と重ならないよう 2026-11-28.7・職員の項目を選んで書き出すで 2026-11-28.8・賞与のまとめて入れるで 2026-11-28.9・手当の月の上限（0146）で 2026-11-28.10・前月比更新レポートの項目ごとの差で 2026-11-29・所得税徴収高計算書の納付書の欄で 2026-11-29.2・事業所の都道府県の欄で 2026-12-03）', /payroll\.js\?v=2026-12-03"/.test(H));
+  t('payroll.js の版を上げた（2026-11-26・手順の段階の入った版・勤怠からの受け渡しで 2026-11-26.1・同じ版の枝と重ならないよう 2026-11-26.2・開いた時の自動の計算で 2026-11-26.3・ファイルの欄を描き直しで作り直さない直しで 2026-11-27・保存の穴の直しで 2026-11-28・main と重ならないよう 2026-11-28.5・暗証番号を違えられた回数の帯（0144）で、開いている PR と重ならないよう 2026-11-28.7・職員の項目を選んで書き出すで 2026-11-28.8・賞与のまとめて入れるで 2026-11-28.9・手当の月の上限（0146）で 2026-11-28.10・前月比更新レポートの項目ごとの差で 2026-11-29・所得税徴収高計算書の納付書の欄で 2026-11-29.2・事業所の都道府県の欄で 2026-12-03・通勤手当の入力が空の時の確定の止めで 2026-12-04）', /payroll\.js\?v=2026-12-04"/.test(H));
 }
 
 console.log('\n— 年末調整のタブ（2026-11-23・ROOT-yearend.md の C） —');
@@ -308,7 +324,7 @@ console.log('\n— 年末調整のタブ（2026-11-23・ROOT-yearend.md の C）
   t('新しい5つの部品を payroll.js より前に ?v= つきで読む', iF > 0 && iYR > iF && iY > iYR && iW > iY && iU > iW && iP > iU, [iF, iYR, iY, iW, iU, iP]);
   /* ★賞与の入った main を取り込み 2026-11-23.6 に上げたので、期待の版を改めた */
   /* ★賞与の「freee と比べる」と累計へ入れる（2026-11-23・0124）で 2026-11-23.9 に上げたので、期待の版を改めた */
-  t('payroll.js の版を上げた（2026-11-26・勤怠からの受け渡しで 2026-11-26.1・同じ版の枝と重ならないよう 2026-11-26.2・開いた時の自動の計算で 2026-11-26.3・ファイルの欄を描き直しで作り直さない直しで 2026-11-27・保存の穴の直しで 2026-11-28・main と重ならないよう 2026-11-28.5・暗証番号を違えられた回数の帯（0144）で、開いている PR と重ならないよう 2026-11-28.7・職員の項目を選んで書き出すで 2026-11-28.8・賞与のまとめて入れるで 2026-11-28.9・手当の月の上限（0146）で 2026-11-28.10・前月比更新レポートの項目ごとの差で 2026-11-29・所得税徴収高計算書の納付書の欄で 2026-11-29.2・事業所の都道府県の欄で 2026-12-03）', /payroll\.js\?v=2026-12-03"/.test(H));
+  t('payroll.js の版を上げた（2026-11-26・勤怠からの受け渡しで 2026-11-26.1・同じ版の枝と重ならないよう 2026-11-26.2・開いた時の自動の計算で 2026-11-26.3・ファイルの欄を描き直しで作り直さない直しで 2026-11-27・保存の穴の直しで 2026-11-28・main と重ならないよう 2026-11-28.5・暗証番号を違えられた回数の帯（0144）で、開いている PR と重ならないよう 2026-11-28.7・職員の項目を選んで書き出すで 2026-11-28.8・賞与のまとめて入れるで 2026-11-28.9・手当の月の上限（0146）で 2026-11-28.10・前月比更新レポートの項目ごとの差で 2026-11-29・所得税徴収高計算書の納付書の欄で 2026-11-29.2・事業所の都道府県の欄で 2026-12-03・通勤手当の入力が空の時の確定の止めで 2026-12-04）', /payroll\.js\?v=2026-12-04"/.test(H));
   t('描く物は PayrollYearEndUI.html(ctx)・無ければ「計算の部品が読み込めていません」', /else if \(tab === 'yearend'\) h = YEU\(\) \? YEU\(\)\.html\(yeCtx\(\)\) : '<div class="band ng" role="alert">計算の部品が読み込めていません。/.test(J));
   t('出来事は ye- で始まる act だけ・金額を隠している間は渡さない', /else if \(\/\^ye-\/\.test\(a\) && YEU\(\) && view === 'app' && !masked\) YEU\(\)\.onClick\(yeCtx\(\), a, b\);/.test(J)
     && /YEU\(\)\.onChange\(yeCtx\(\), e\.target\)/.test(J));
