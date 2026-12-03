@@ -23,8 +23,8 @@
 <link rel="preload" as="script" href="su-res-full.js?v=2026-11-16">
 <link rel="preload" as="script" href="res-photo-calc.js?v=2026-12-02.2">
 <link rel="preload" as="script" href="su-res-photo.js?v=2026-12-02">
-<link rel="preload" as="script" href="resident-photo.js?v=2026-12-03.2">
-<link rel="preload" as="script" href="resident-master.js?v=2026-12-03.5">
+<link rel="preload" as="script" href="resident-photo.js?v=2026-12-04">
+<link rel="preload" as="script" href="resident-master.js?v=2026-12-04">
 <link rel="preload" as="script" href="su-intro.js?v=2026-11-18">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
@@ -2137,7 +2137,7 @@ if(!window.SUDialog) window.SUDialog = {
 <!-- 顔写真（共通 DB 0147 の res_photo_*・端末に残さない）と写真つき一覧（2026-12-02 本人指示）。画面の処理より先に読む。読めなくても画面は動く -->
 <script src="res-photo-calc.js?v=2026-12-02.2"></script>
 <script src="su-res-photo.js?v=2026-12-02"></script>
-<script src="resident-photo.js?v=2026-12-03.2"></script>
+<script src="resident-photo.js?v=2026-12-04"></script>
 <!-- 薬の変更候補の判定の区間。朝回診の定期タスクがこの HTML から取り出して指紋を確かめるため、画面の処理（resident-master.js）へ移さずここに残す。
      区間には var と function だけがあり、読み込む時に区間の外の名前を使わないので、画面の処理より先に読んでも動きは同じ -->
 <script>
@@ -2392,7 +2392,7 @@ function mcBuild_(d){
 }
 /* ==== 薬の変更候補の判定ここまで（MC-JUDGE-END） ==== */
 </script>
-<script src="resident-master.js?v=2026-12-03.5"></script>
+<script src="resident-master.js?v=2026-12-04"></script>
 <!-- 見出しの下の初回の案内の帯（2026-11-02 本人の決定）。×で閉じた端末では出さない。画面の動き・保存・印刷には触れない -->
 <script src="su-intro.js?v=2026-11-18"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>

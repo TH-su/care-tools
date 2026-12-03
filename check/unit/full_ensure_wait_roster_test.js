@@ -39,5 +39,21 @@ t('5 薬効辞書・病歴・写真つき一覧でも呼び直す', call('md') =
 t('6 ほかの表・取得済み・取得中・知らせがある・在籍者0人の時は呼ばない',
   call('list') === 0 && call('fam', { fullMap: {} }) === 0 && call('fam', { fullLoading: true }) === 0 &&
   call('fam', { fullErr: 'x' }) === 0 && call('fam', { shBase: () => [] }) === 0);
+console.log('\n名簿待ちの時の帯の文（shLoadNote）');
+{
+  const a0 = src.indexOf('function fullWaitRoster_(');
+  const a1 = src.indexOf('\n}', src.indexOf('function shLoadNote(){')) + 2;
+  t('7 名簿待ちの判定と帯の文を切り出せる', a0 > 0 && a1 > a0);
+  const note = (fetchedAt, rosterN) => {
+    const box = {};
+    vm.createContext(box);
+    vm.runInContext('var roster=' + JSON.stringify(Array.from({ length: rosterN }, (_, k) => ({ id: k }))) + '; var rosterFetchedAt_=' + JSON.stringify(fetchedAt) +
+      '; var fullLoading=false, fullErr="", fullMap=null, fullBad=null, fullDone=0, fullTotal=0, bkErr="", bkRows=[], bkLoading=false, mdErr="", mdDict={}, mdLoading=false;' +
+      src.slice(a0, a1) + '\nvar out=shLoadNote();', box);
+    return vm.runInContext('out', box);
+  };
+  t('8 名簿をまだ受け取っていない時は、名簿待ちだと出す', /名簿をまだ受け取っていません/.test(note('', 0)), note('', 0));
+  t('9 名簿を受け取った後・控えがある時は今までどおり「未取得」', note('2026-12-03T00:00:00.000Z', 0) === '未取得' && note('', 2) === '未取得');
+}
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 process.exit(fail ? 1 : 0);

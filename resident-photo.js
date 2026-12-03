@@ -356,7 +356,7 @@
     var a = [];
     if (g.fullLoading) a.push('取得しています… ' + (g.fullDone || 0) + ' / ' + (g.fullTotal || 0) + '名');
     else if (g.fullErr) a.push(String(g.fullErr));
-    else if (!g.fullMap) a.push('未取得');
+    else if (!g.fullMap) a.push(typeof g.fullWaitRoster_ === 'function' && g.fullWaitRoster_() ? String(g.FULL_WAIT_NOTE) : '未取得');   /* 名簿待ちの時は原因を出す（2026-12-03） */
     else if (g.fullBad && g.fullBad.length) a.push('取得できなかった方が ' + g.fullBad.length + '名います');
     if (g.bkLoading) a.push('介護度・主治医を取得しています…');
     else if (g.bkErr) a.push('介護度・主治医を取得できませんでした（' + g.bkErr + '）');

@@ -3006,11 +3006,14 @@ function fullOf(r){ return (fullMap&&fullMap[String(r.id)])||null; }
 /* ★取得できなかった理由は【全部】出す。1つでも欠けると、その列が全員空欄の紙になり
    「無い」と読まれる（getBulk が落ちれば負担割合が、辞書が落ちれば効能が空欄になる）。
    この画面自身が wCell と §12 で「空欄で刷らない」を明文化しているので、その例外を作らない。 */
+/* 名簿をまだ一度も受け取っていない（控えも無い）か。この間は病名・定期薬の取得（fullEnsure）が待っている（2026-12-03 全体の見直し） */
+function fullWaitRoster_(){ return !rosterFetchedAt_&&!(roster&&roster.length); }
+var FULL_WAIT_NOTE='名簿をまだ受け取っていません（名簿が届くと取りに行きます）';
 function shLoadNote(){
   var a=[];
   if(fullLoading) a.push('取得しています… '+fullDone+' / '+fullTotal+'名');
   else if(fullErr) a.push(fullErr);
-  else if(!fullMap) a.push('未取得');
+  else if(!fullMap) a.push(fullWaitRoster_()?FULL_WAIT_NOTE:'未取得');   /* 名簿待ちの時は原因を出す（反証レビュー 2026-12-03） */
   else if(fullBad&&fullBad.length) a.push('取得できなかった方が '+fullBad.length+'名います');
   if(bkErr) a.push('介護度・負担割合を取得できませんでした（'+bkErr+'）');
   else if(!bkRows&&!bkLoading) a.push('介護度・負担割合が未取得です');
