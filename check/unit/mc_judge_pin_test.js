@@ -59,6 +59,7 @@ function pinGuide(got) {
     '          ・道具の全文の指紋（指示書が確かめている値）を、直した後の道具の文から計算し直した値にする',
     '      (2) 指示書を直した後で、この試験（check/unit/mc_judge_pin_test.js）の PIN を同じ値に直す',
     '      (3) PR の本文に「朝回診の指示書の更新が必要（判定の指紋が変わる）」と1行書く',
+    '    朝回診は公開の画面を読む。(1) の後は、次の朝回診の前に取り込みと公開まで済ませる（取り込みが遅れる時は、(1) も取り込む日に合わせる）。',
     '    人のいない回（夜の自己修復など）は、この試験の PIN を直さない。PR に書いて代表者へ渡す。'
   ].join('\n');
 }
@@ -79,6 +80,7 @@ async function main() {
   let R = null, why = '';
   try { R = region(src); } catch (e) { why = e && e.message; }
   t('★目印（' + BEGIN + '・' + END + '）が1つずつあり、道具と同じ読み方で区間を取り出せる', R !== null, why || undefined);
+  if (R === null) console.log('    朝回診の道具も同じ所で止まり、「薬の変更候補」の件数が出なくなる。目印を1つずつに戻す。区間の置き場を変える時は、先に代表者へ渡す（朝回診の指示書の取り出し方の直しが要る）。');
 
   console.log('\n— B. 区間の指紋が朝回診の道具の PIN と同じ —');
   if (R === null) {
@@ -98,8 +100,7 @@ async function main() {
   const ctx = vm.createContext({
     roster: [], mcSt: null,
     localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
-    fetch: () => Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(FAKE_PROFILE))) }),
-    setTimeout, clearTimeout, console
+    fetch: () => Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(FAKE_PROFILE))) })
   });
   ctx.window = ctx;
   let facOk = false;
