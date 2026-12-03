@@ -183,6 +183,7 @@
   function render() {
     var t = $('mx');
     t.textContent = '';
+    if (!cfg) { paintState(); return; }   // 決まりを読めなかった時は表を描かない（ボタンだけ止める・2026-12-03）
     var thead = el('thead'), hr = el('tr');
     var corner = el('th', 'whoc', '人 ＼ アプリ'); corner.scope = 'col';
     hr.appendChild(corner);
@@ -280,7 +281,8 @@
         accounts.forEach(function (x) { if (x.role !== 'admin' && cellChanged('acct', a.key, x.email)) n++; });
       });
     }
-    $('state').textContent = !canWrite ? '移行 0033 の適用の後に、変える・保存するができます。'
+    $('state').textContent = !cfg ? '決まりを読めなかったので、変える・保存するはできません。ページを読み込み直してください。'
+      : !canWrite ? '移行 0033 の適用の後に、変える・保存するができます。'
       : (d ? '保存していない変更が ' + n + ' か所あります。「保存する」を押すまで、各アプリには効きません。' : 'まだ保存していない変更はありません。');
     $('b-save').disabled = busy || !canWrite || !d;
     $('b-undo').disabled = busy || !d;
@@ -338,7 +340,7 @@
 
   // ── 保存 ──
   async function save(reset) {
-    if (busy || !canWrite) return;
+    if (busy || !canWrite || !cfg) return;
     if (reset && !window.confirm('役割の決まりと、人ごとの決まりを全部消して、既定（管理者・事務所は開ける・現場は開けない）に戻します。よろしいですか？')) return;
     busy = true; paintState(); msg('');
     try {
@@ -381,7 +383,8 @@
       view('gate');
       return;
     }
-    try { await load(); } catch (e) { view('admin'); msg(friendly(e), 'ng'); return; }
+    // 読めなかった時は、変える・保存する・既定に戻すを止めてから知らせる（押すと読めていない決まりで書きに行くため・2026-12-03）
+    try { await load(); } catch (e) { canWrite = false; view('admin'); msg(friendly(e), 'ng'); paintState(); return; }
     var f0 = 'all'; try { f0 = localStorage.getItem(FILTER_KEY) || 'all'; } catch (e) { /* 既定 */ }
     setFilter(f0);
     renderFixed();
