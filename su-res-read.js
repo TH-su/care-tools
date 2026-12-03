@@ -330,10 +330,17 @@
       document.head.appendChild(s);
     });
   }
+  /* 読み込み中は同じ読み込みを使う（同時に呼ばれてもログインの部品を2本差し込まない・反証レビュー 2026-12-03）。失敗は貼り付けない */
+  var authLoading = null;
   function loadAuth() {
     if (root.SUAuth) return Promise.resolve(root.SUAuth);
+    if (authLoading) return authLoading;
     var p = root.supabase ? Promise.resolve() : loadScript('supabase-js-2.112.4.js');
-    return p.then(function () { return root.SUAuth ? null : loadScript('su-auth.js?v=2026-11-21'); }).then(function () { return root.SUAuth || null; });
+    var run = p.then(function () { return root.SUAuth ? null : loadScript('su-auth.js?v=2026-11-21'); }).then(function () { return root.SUAuth || null; });
+    authLoading = run;
+    var clear = function () { if (authLoading === run) authLoading = null; };
+    run.then(clear, clear);
+    return run;
   }
 
   function fail(text, code) { var e = new Error(text); e.code = code || 'res_read'; return e; }
@@ -345,11 +352,12 @@
 
   /* 名簿の口（res_roster）への相乗り（2026-11-16）: 同じログインの部品（sb）で同時に走っている名簿の読み取りがあれば、その答えを使う
      （開いた時の getRoster と getBulk が2本ずつ読んでいた）。走っている間だけ・終わったら外す。答えは読むだけで書き換えない。
-     現場の道（safe）は今までどおり1本ずつ（別の決まりの答えと混ぜない）。1人ずつの記録（res_get・開いた記録を残す）は相乗りさせない */
+     現場の道（safe）は今までどおり1本ずつ（別の決まりの答えと混ぜない）。1人ずつの記録（res_get・開いた記録を残す）は相乗りさせない。
+     相乗りは同じアカウント（メール・役割）の時だけ（ログインの部品の入れ物は1つを使い回すため。別のタブで替わったら読み直す・2026-12-03 反証レビュー） */
   var rosterRun = null;
-  function rosterShared(sb) {
-    if (rosterRun && rosterRun.sb === sb) return rosterRun.p;
-    var run = { sb: sb, p: Promise.resolve(sb.rpc('res_roster')) };
+  function rosterShared(sb, who) {
+    if (rosterRun && rosterRun.sb === sb && rosterRun.who === who) return rosterRun.p;
+    var run = { sb: sb, who: who, p: Promise.resolve(sb.rpc('res_roster')) };
     rosterRun = run;
     var clear = function () { if (rosterRun === run) rosterRun = null; };
     run.p.then(clear, clear);
@@ -358,6 +366,52 @@
 
   /* io（試験で差し替える）: { auth() → Promise<SUAuth> }
    * safe: 現場の端末の現場のアカウントの名簿（officeOnly の現場の道）。名簿の口（res_roster）だけを呼び、1人ずつの記録（res_get）は呼ばない */
+  /* 名簿の口の先回り（2026-12-03・開く時の通信の段を1つ減らす）: 印（res_mode_get）をまだ控えていない時だけ、印の答えを待たずに
+     名簿の口（res_roster）を同時に出し、答えを「先回りの控え」（メモリだけ・端末には残さない）に置く。
+     控えを使うのは印が「切り替えた後」と答えて名簿・一覧を読む時だけで、それ以外（写しの期間・確かめられない）は使わずに捨てる。
+     ・出すのは、ログインして事務所・管理者と確かめられ、端末の用途が現場でない時だけ（現場の端末・現場のアカウントでは出さない）
+     ・名簿・一覧の読み取り（ids を持たない getRoster・getBulk・getListFull・getMealList）と、起動の確かめ（liveReady）を
+       { roster: true } で呼んだ時（この後すぐ名簿を読む入居者マスタだけ）だけ。
+       1人ずつの記録（res_get・医療と家族を含み開いた記録を残す）は先回りしない
+     ・使う時は、出した時と今のアカウント（メール・役割）と入れ物（sb）が同じ時だけ（待つ間にアカウントが替わったら読み直す・反証レビュー）
+     ・控えは、同時に読む組が受け取ったら捨てる（その後の読み直しは読み直す）。受け取られなくても出してから8秒・保存（write）の後で
+       捨てる（古い名簿を使い回さない）。印が「切り替えた後」でない・読めない時も捨てる。断り・届かないは、今までの相乗りと同じく
+       受け取った組の失敗になる
+     ・相乗り（rosterShared）を通すので、同時に開く getRoster と getBulk でも名簿の口は1本
+     ・使われない先回りの失敗は外へ投げない（処理されない失敗を不具合として報告しない） */
+  var AHEAD_MS = 8000;
+  var ahead = null;
+  function whoOf(st) { return st ? String(st.email || '') + '|' + String(st.role || '') : ''; }
+  function rosterPrime(A, st) {
+    try {
+      if (devRole() === 'field') return;
+      if (!A || !st || st.status !== (A.STATUS || {}).OK || (st.role !== 'office' && st.role !== 'admin')) return;
+      var sb = A.client();
+      var who = whoOf(st);
+      if (ahead && ahead.sb === sb && ahead.who === who && Date.now() - ahead.at < AHEAD_MS) return;
+      var slot = { sb: sb, who: who, at: Date.now(), p: null };
+      slot.p = rosterShared(sb, who);
+      slot.p.catch(function () { /* 使われない先回りの失敗は捨てる（本番の読み取りが自分で確かめ直す） */ });
+      ahead = slot;
+    } catch (e) { /* 先回りできなくても今までどおり読む */ }
+  }
+  function rosterAhead(body, io) {
+    var a = body.action;
+    if (a === 'getResident' || a === 'getSection' || a === 'getMedsBulk') return;
+    if (devRole() === 'field') return;
+    Promise.resolve().then(function () { return io && io.auth ? io.auth() : loadAuth(); }).then(function (A) {
+      if (!A) return null;
+      return A.check().then(function (st) { rosterPrime(A, st); });
+    }).catch(function () { /* 確かめられない時は先回りしない */ });
+  }
+  /* 控えを受け取る。受け取った組（同時に読む getRoster と getBulk）が答えを手にしたら捨てるので、その後の読み直しは名簿の口を読み直す */
+  function aheadFor(sb, st) {
+    var s = ahead;
+    if (!s || s.sb !== sb || s.who !== whoOf(st) || Date.now() - s.at >= AHEAD_MS) return null;
+    var done = function () { if (ahead === s) ahead = null; };
+    return s.p.then(function (r) { done(); return r; }, function (e) { done(); throw e; });
+  }
+
   async function readSupabase(body, opts, io, safe) {
     var A = await (io && io.auth ? io.auth() : loadAuth());
     if (!A) throw fail('ログインの部品を読み込めませんでした。ページを読み込み直してください。', 'noauth');
@@ -378,7 +432,9 @@
     else if (action === 'getMedsBulk') ids = String(body.ids == null ? '' : body.ids).split(',').map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 100);
     else {
       // 名簿・一覧は、正本の全員の利用者No をまず読む（res_roster は名簿の項目だけを返す・開いた記録は残さない）
-      var rr = await rosterShared(sb);
+      // 先回りの控えがあればその答え（断り・届かないも今までの相乗りと同じに扱う）、無ければ今までどおり読む
+      var pre = aheadFor(sb, st);
+      var rr = pre ? await pre : await rosterShared(sb, whoOf(st));
       if (rr.error) throw dbErr(rr.error);
       if (!rr.data || rr.data.ok !== true) throw dbErr({ code: rr.data && rr.data.error });
       if (action === 'getRoster') return answer(action, body, rr.data.rows || []);
@@ -400,6 +456,7 @@
       if (!body || ACTIONS.indexOf(body.action) < 0 || !switchOn()) return gasFn(body);
     } catch (e) { return gasFn(body); }
     if (opts && opts.officeOnly) return officeOnly(body, gasFn, opts, io);
+    if (!modeFresh()) rosterAhead(body, io);
     return mode(io).then(function (m) {
       if (m !== 'live') return gasFn(body);
       if (!caughtUp) { caughtUp = true; mirrorSoon(io); }   // 開いた時に1回、Google への写し返しの残りを追いつかせる（待たない・指摘5）
@@ -444,11 +501,14 @@
   /* 走っている確かめへの相乗り（2026-11-16）: 開いた時に名簿と一覧を同時に読む画面（入居者マスタの getRoster と getBulk など）は、
      印を2本ずつ聞いていた。同じ io で走っている間に呼ばれたら、その答え（失敗も同じ）を使う。終わったら外す＝失敗を貼り付けない */
   var modeRun = null;
+  function modeFresh() { return !!(modeCache && Date.now() - modeAt < 60000); }
   function mode(io) {
     if (modeCache && Date.now() - modeAt < 60000) return Promise.resolve(modeCache);
     if (modeRun && modeRun.io === io) return modeRun.p;
     var run = { io: io, p: null };
-    run.p = modeAsk(io);
+    // 印が「切り替えた後」でない・読めなかった時は、名簿の口の先回りの控えを捨てる（失敗した控えでやり直しまで失敗させない・
+    // 前の試みの名簿を使い回さない・2026-12-03 反証レビュー）
+    run.p = modeAsk(io).then(function (m) { if (m !== 'live') ahead = null; return m; }, function (e) { ahead = null; throw e; });
     modeRun = run;
     var clear = function () { if (modeRun === run) modeRun = null; };
     run.p.then(clear, clear);
@@ -512,6 +572,7 @@
       if (!body || typeof body.action !== 'string' || !switchOn()) return gasFn(body);
     } catch (e) { return gasFn(body); }
     var viaDb = false;
+    ahead = null;   // 保存の後の読み直しに、保存の前の名簿の先回りを使わない
     return mode(io).then(function (m) {
       if (m !== 'live') return gasFn(body);
       viaDb = true;
@@ -635,7 +696,7 @@
    * スイッチ master_live が入・現場の端末でない・ログインが確かめられた（OK）・役割が事務所か管理者・印が「切り替えた後」の5つがそろう時だけ true。
    * それ以外・分からない・時間切れ（8秒）は false（false の時、画面は今までどおり接続先の設定を求める）。
    * 読むだけで、端末には何も書かない（スイッチはこの部品の中にだけ覚える）。受け口へも Google へも送らない。例外は外へ出さない */
-  function liveReady(io) {
+  function liveReady(io, opts) {
     try {
       var role = '';
       try { role = String(localStorage.getItem('su_device_role') || ''); } catch (e) { role = ''; }
@@ -649,6 +710,7 @@
           return Promise.resolve().then(function () { return A.check(); }).then(function (st) {
             if (!st || st.status !== (A.STATUS || {}).OK) return false;
             if (st.role !== 'admin' && st.role !== 'office') return false;
+            if (opts && opts.roster === true && !modeFresh()) rosterPrime(A, st);   // 起動の確かめの後に読む名簿を、印と同時に先回り（上の rosterPrime）
             return mode(io).then(function (m) { return m === 'live'; });
           });
         });
@@ -660,5 +722,5 @@
     } catch (e) { return Promise.resolve(false); }
   }
 
-  root.SUResRead = { call: call, write: write, mirror: mirrorSoon, stateRev: stateRev, liveReady: liveReady, refreshFlags: refreshFlags, _answer: answer, _toRow: toRow, _gas: GAS, _reset: function () { modeCache = null; modeAt = 0; modeRun = null; rosterRun = null; ownFlags = null; mirroring = null; mirrorAgain = false; caughtUp = false; revSeq = {}; } };
+  root.SUResRead = { call: call, write: write, mirror: mirrorSoon, stateRev: stateRev, liveReady: liveReady, refreshFlags: refreshFlags, _answer: answer, _toRow: toRow, _gas: GAS, _reset: function () { modeCache = null; modeAt = 0; modeRun = null; rosterRun = null; ahead = null; authLoading = null; ownFlags = null; mirroring = null; mirrorAgain = false; caughtUp = false; revSeq = {}; } };
 })(typeof window !== 'undefined' ? window : this);
