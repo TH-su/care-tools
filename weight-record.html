@@ -3,6 +3,23 @@
 <head>
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+a6M7AUchzQy68UCJfqAQyAw8RagRoLRqMJUjx7EXXo=' 'sha256-/xee9X631qv8LnKgWrL6XIRbivsrrpIDuVEQ1jILCCQ=' 'sha256-OagG4+ieNItVeeBBDXuOZ8AQPWElV6UIB21XFxQ0j5I='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
+<link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
+<link rel="preload" as="script" href="su-devcfg.js?v=2026-11-16">
+<link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
+<link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
+<link rel="preload" as="script" href="su-cfg-hint.js?v=2026-11-21.2">
+<link rel="preload" as="script" href="su-facility.js?v=2026-11-28">
+<link rel="preload" as="script" href="su-print.js?v=2026-11-13">
+<link rel="preload" as="script" href="su-weight-shadow.js?v=2026-11-16">
+<link rel="preload" as="script" href="su-weight-live.js?v=2026-11-16">
+<link rel="preload" as="script" href="su-res-read.js?v=2026-11-21">
+<link rel="preload" as="script" href="su-perf.js?v=2026-10-27">
+<link rel="preload" as="script" href="su-resident-hop.js?v=2026-11-13">
+<link rel="preload" as="script" href="su-intro.js?v=2026-11-18">
+<link rel="preload" as="script" href="su-health.js?v=2026-11-14">
+<link rel="preload" as="script" href="su-report.js?v=2026-11-23.2">
+<!-- /su-preload -->
 <!-- 機微情報を含むためキャッシュ無効 -->
 <meta http-equiv="Cache-Control" content="no-store">
 <!-- 検索エンジンに載せない（公開URLだが業務用ツールのため） -->

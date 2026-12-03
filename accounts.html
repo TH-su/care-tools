@@ -3,6 +3,21 @@
 <head>
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
+<link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
+<link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
+<link rel="preload" as="script" href="supabase-js-2.112.4.js">
+<link rel="preload" as="script" href="su-auth.js?v=2026-11-21">
+<link rel="preload" as="script" href="su-export.js?v=2026-10-26">
+<link rel="preload" as="script" href="su-export-crypt.js?v=2026-10-26.2">
+<link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
+<link rel="preload" as="script" href="accounts-export.js?v=2026-11-13">
+<link rel="preload" as="script" href="su-qr.js?v=2026-11-08">
+<link rel="preload" as="script" href="accounts-enroll.js?v=2026-11-16.3">
+<link rel="preload" as="script" href="accounts.js?v=2026-11-13">
+<link rel="preload" as="script" href="su-shell.js?v=2026-11-28.2">
+<link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
+<!-- /su-preload -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
 <meta name="robots" content="noindex,nofollow">
