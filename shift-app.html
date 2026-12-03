@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-EprKevSV0LfekNefc2wWReyd3+E9rMbb3tTn6GTQrn8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-jADvHtJEutV9hn2NkcN8N+164xYhs/EosVfvKdnja0M='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, user-scalable=yes">
 <meta http-equiv="Cache-Control" content="no-store">
 <meta name="robots" content="noindex,nofollow">
@@ -557,9 +557,9 @@ html.su-field #frdCSV { display: none !important; }
 </style>
 <script src="su-errors.js?v=2026-11-21"></script>
 <script src="su-dialog.js?v=2026-11-14.2"></script>
-<script src="su-perf.js?v=2026-10-27"></script>
+<script src="su-perf.js?v=2026-11-02"></script>
 <script src="su-facility.js?v=2026-11-28"></script>
-<script src="su-kv.js?v=2026-11-16"></script>
+<script src="su-kv.js?v=2026-12-03"></script>
 <script src="su-kv-shadow.js?v=2026-11-16"></script>
 </head>
 <body>
@@ -669,8 +669,8 @@ html.su-field #frdCSV { display: none !important; }
           以前お渡しした <code>staff-roster.json</code> を取り込みます（同期未設定だとこの端末/URLのみ・iOSでは消える可能性あり）。</li>
       </ol>
       <div class="flexrow">
-        <button id="egSync" class="act">① 同期設定を開く</button>
-        <button id="egImport" class="act ghost">② 名簿インポートを開く</button>
+        <button id="egSync" class="act">1. 同期設定を開く</button>
+        <button id="egImport" class="act ghost">2. 名簿インポートを開く</button>
       </div>
       <!-- 作成の流れ（2026-10-11・監査10月版 第2版 シフト作成 第2手）。職員が空の時だけ出る箱の中なので、
            職員がいる画面・印刷は変わらない -->
@@ -6637,9 +6637,9 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       var bar = document.getElementById('metricsBar');
       var h = '';
       /* 行政報告用 訪問資格別 実働時間（①訪問総／②うち介福／③うち介福＋実務者）を、割合%のすぐ上に時間で表示（画面のみ・#metricsBarは印刷非表示） */
-      h += '<div class="sumbox hl"><div class="k">① 訪問 総実働（行政報告）</div><div class="v">' + fmtH(m.visitTotalMin) + '<small>h</small></div></div>';
-      h += '<div class="sumbox hl"><div class="k">② 介護福祉士（訪問・実働）</div><div class="v">' + fmtH(m.visitKaifukuMin) + '<small>h</small></div><div class="v"><small>割合 </small>' + m.kaifukuPctVisit + '<small>%</small></div></div>';
-      h += '<div class="sumbox hl"><div class="k">③ 介福＋実務者（訪問・実働）</div><div class="v">' + fmtH(m.visitKaifukuJitsumuMin) + '<small>h</small></div><div class="v"><small>割合 </small>' + m.kaifukuJitsumuPctVisit + '<small>%</small></div></div>';
+      h += '<div class="sumbox hl"><div class="k">(1) 訪問 総実働（行政報告）</div><div class="v">' + fmtH(m.visitTotalMin) + '<small>h</small></div></div>';
+      h += '<div class="sumbox hl"><div class="k">(2) 介護福祉士（訪問・実働）</div><div class="v">' + fmtH(m.visitKaifukuMin) + '<small>h</small></div><div class="v"><small>割合 </small>' + m.kaifukuPctVisit + '<small>%</small></div></div>';
+      h += '<div class="sumbox hl"><div class="k">(3) 介福＋実務者（訪問・実働）</div><div class="v">' + fmtH(m.visitKaifukuJitsumuMin) + '<small>h</small></div><div class="v"><small>割合 </small>' + m.kaifukuJitsumuPctVisit + '<small>%</small></div></div>';
       var divs = ['施設', '訪問', '通所'];
       for (var i = 0; i < divs.length; i++) {
         var v = m.fteByDivision[divs[i]];
