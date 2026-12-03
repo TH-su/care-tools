@@ -197,14 +197,20 @@ try {
     t('パスフレーズは localStorage・sessionStorage に残らない', !store.includes(PASS), store.length);
     t('パスフレーズはどこにも送らない（データベース・GAS への送信の本文に無い）', state.posts.length > 0 && state.posts.every((b) => !b.includes(PASS)), state.posts.length);
     t('同期データは 2000 行ずつ3回に分けて読んだ', ['kv_entries@0', 'kv_entries@2000', 'kv_entries@4000'].every((x) => state.pages.includes(x)) && state.pages.filter((x) => x.startsWith('kv_entries')).length === 3, state.pages);
-    t('呼んだ順: 始める → 表ごと → 終える', state.calls[0] === 'export_begin' && state.calls[state.calls.length - 1] === 'export_finish', state.calls);
+    /* 書き出しの呼び出しだけで順を見る。端末登録の節（d090530 で足した accounts-enroll.js）は画面を開いた時に
+       device_enroll_* を呼ぶので、それ以外の呼び出しが混ざっていないことも確かめる */
+    const exCalls = state.calls.filter((c) => c.startsWith('export_'));
+    t('呼んだ順: 始める → 表ごと → 終える（ほかは画面を開いた時の端末登録の一覧だけ）',
+      exCalls[0] === 'export_begin' && exCalls[exCalls.length - 1] === 'export_finish' &&
+      state.calls.every((c) => c.startsWith('export_') || c.startsWith('device_enroll_')), state.calls);
     t('終わりの記録: 受け取った件数が数えた件数と同じ・GAS の分・ファイル名',
       JSON.stringify(state.finish.p_got) === JSON.stringify(state.run.db_counts) && state.finish.p_file === dl.suggestedFilename() &&
       state.finish.p_gas['体重管理'].ok === true && state.finish.p_gas['体重管理'].count === 2 && state.finish.p_gas['ジェノグラム（家族構成図）'].ok === false, state.finish);
     t('終わりの記録に合言葉・接続先の URL は入らない', !/tok-|script\.google/.test(JSON.stringify(state.finish)), '');
     t('GAS: 接続設定のある2系統だけに送った（POST・text/plain・合言葉は本文だけ）',
       state.gas.length === 2 && state.gas.every((g) => /text\/plain/.test(g.ct) && !/tok-/.test(g.url) && /"token":"tok-/.test(g.body)), state.gas.map((g) => g.url));
-    t('画面: 保存した旨と件数（4,504 行・Google 2 / 8 系統）を出す', /\.suenc」を保存しました/.test(msgText) && /4504 行/.test(msgText) && /Google 2 \/ 8 系統/.test(msgText), msgText);
+    /* 系統は 14c91b4 で「薬学管理」を足して 9 になった */
+    t('画面: 保存した旨と件数（4,504 行・Google 2 / 9 系統）を出す', /\.suenc」を保存しました/.test(msgText) && /4504 行/.test(msgText) && /Google 2 \/ 9 系統/.test(msgText), msgText);
     t('画面: これまでの書き出しに今回の1行が出る', /保存まで済み/.test(await page.textContent('#ex-runs')), await page.textContent('#ex-runs'));
     t('画面のエラーなし', state.errors.length === 0, state.errors);
 
