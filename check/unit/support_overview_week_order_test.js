@@ -33,11 +33,12 @@ const tick = () => new Promise((r) => setImmediate(r));
 
 function mk() {
   const log = [];
+  const got = [];   // 取り込みに渡った予定の型（約束のままでなく、待ち終えた中身か・反証レビュー 2026-12-03）
   const weeks = {};
   const ctx = {
     enumerateWeeks: (N) => Array.from({ length: N }, (_, w) => Array.from({ length: 7 }, (_, d) => 'w' + w + 'd' + d)),
     careDow: (k) => Number(String(k).slice(-1)),
-    ingestDay: (day, dow, wi) => { log.push('ingest:' + wi); },
+    ingestDay: (day, dow, wi, agg, coverage, masks) => { log.push('ingest:' + wi); got.push(masks); },
     fetchWeek: (days) => {
       const w = Number(days[0].slice(1, days[0].indexOf('d')));
       log.push('fetch:' + w);
@@ -49,14 +50,14 @@ function mk() {
   };
   vm.createContext(ctx);
   vm.runInContext(code, ctx);
-  return { ctx, log, weeks };
+  return { ctx, log, weeks, got };
 }
 const weekAnswer = (w) => { const data = {}; for (let d = 0; d < 7; d++) data['w' + w + 'd' + d] = { tasks: [] }; return { data, gotResponse: true, hadError: false }; };
 
 (async () => {
   console.log('— 1・2. 2週目からの読み取りは予定の型を待たない —');
   {
-    const { ctx, log, weeks } = mk();
+    const { ctx, log, weeks, got } = mk();
     const masks = defer();
     const run = ctx.loadAll(8, masks.p, null);
     await tick();
@@ -66,7 +67,9 @@ const weekAnswer = (w) => { const data = {}; for (let d = 0; d < 7; d++) data['w
     const fetched = log.filter((x) => x.startsWith('fetch:'));
     t('1-2 1週目の答えの後、予定の型が届く前に2〜4週目を出す', fetched.join(',') === 'fetch:0,fetch:1,fetch:2,fetch:3', log);
     t('2-1 予定の型が届くまで取り込みを始めない', !log.some((x) => x.startsWith('ingest:')), log);
-    masks.res({ hosp: {} });
+    const M = { hosp: {} };
+    const atMasks = log.length;   // 予定の型を答えた時点の記録の長さ
+    masks.res(M);
     for (let w = 1; w < 8; w++) { await tick(); await tick(); if (weeks[w]) weeks[w].res(weekAnswer(w)); }
     for (let i = 0; i < 20; i++) await tick();
     // 残りの週は1つ答えるたびに1本ずつ出る
@@ -75,7 +78,8 @@ const weekAnswer = (w) => { const data = {}; for (let d = 0; d < 7; d++) data['w
     const ing = [...new Set(log.filter((x) => x.startsWith('ingest:')))];
     t('3-1 全週を読む', out.weeksFetched === 8 && out.weeksTotal === 8, out && { f: out.weeksFetched, t: out.weeksTotal });
     t('3-2 取り込みは今週から古い順', ing.join(',') === 'ingest:0,ingest:1,ingest:2,ingest:3,ingest:4,ingest:5,ingest:6,ingest:7', ing);
-    t('3-3 取り込みの最初は予定の型が届いた後', log.indexOf('ingest:0') > log.indexOf('fetch:3'), log);
+    t('3-3 取り込みの最初は予定の型が届いた後', log.indexOf('ingest:0') >= atMasks, { at: atMasks, log });
+    t('3-3b 取り込みには待ち終えた予定の型そのもの（約束のままではない）が渡る', got.length > 0 && got.every((m) => m === M), got.map((m) => m === M ? 'M' : (m && typeof m.then === 'function' ? 'Promise' : typeof m)));
   }
   console.log('— 3. 同時に読むのは WEEK_POOL 本まで —');
   {

@@ -668,7 +668,11 @@ function refreshRoster(){
       }
     }
     if(emptyGuarded){setSync('要確認（サーバー応答が空）','err');}else{setSync('同期OK','ok');}
-    renderRoster();return true;
+    renderRoster();
+    /* 病名・定期薬を使う表（家族一覧・病歴・薬効辞書・写真つき一覧）のまま開いた時は、名簿が届くまで取得を待っている（fullEnsure）。
+       届いたここで1回だけ呼び直す（まだ取っていない・取得中でない・知らせが無い時だけ・全体の見直し 2026-12-03 反証レビュー） */
+    if((curView==='fam'||curView==='hist'||curView==='md'||curView==='pho')&&!fullMap&&!fullLoading&&!fullErr&&shBase().length)fullEnsure(false);
+    return true;
   }).catch(function(e){
     if(dg!==devGen||getDeviceRole()==='field')return false;   // 同上（切り替え後の失敗は知らせない）
     setSync('オフライン','err');renderRoster();
@@ -2931,7 +2935,9 @@ function fullEnsure(force){
   if(fullMap&&!force) return;
   if(!rmOn_()){ fullErr='入居者マスタの接続先が入っていません。接続設定の「入居者マスタ・フェイスシート」にURLと合言葉を入れてください（画面下の「☁️ 同期設定」からも入れられます）'; paintShBars(); return; }
   var ids=shBase().map(function(r){ return r.id; });
-  if(!ids.length){ fullErr='在籍者が居ません'; paintShBars(); return; }
+  /* 名簿をまだ一度も受け取っていない（控えも無い）間は「在籍者が居ません」と決めつけない。名簿が届くと名簿の受け取り（refreshRoster）が呼び直す
+     （写真つき一覧のまま開くと、名簿が届くまでの一瞬この文が出ていた・全体の見直し 2026-12-03） */
+  if(!ids.length){ if(!rosterFetchedAt_&&!(roster&&roster.length)){ paintShBars(); return; } fullErr='在籍者が居ません'; paintShBars(); return; }
   var gen=++fullGen;
   fullLoading=true; fullErr=''; fullDone=0; fullTotal=ids.length;
   var got={}, bad=[], LANES=5;
