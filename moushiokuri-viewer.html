@@ -293,7 +293,7 @@ body { padding-bottom: var(--bnav-h, 76px); }
 .bnav { position:fixed; bottom:0; left:0; right:0; z-index:100; background:var(--surf);
         border-top:1px solid var(--g3); display:flex;
         padding-bottom:env(safe-area-inset-bottom); }
-.bnav button { flex:1; padding:12px 2px 14px; border:none; background:none; color:var(--g6);
+.bnav button { flex:1; padding:12px 2px 14px; border:none; background:none; color:var(--g7); /* 選んでいないタブの字も地との差 7:1 以上（--g6 は 5.39:1 だった・2026-12-04 デザインの検品・印刷には出ない部品） */
                font-size: 0.75rem; line-height:1.3; cursor:pointer; min-height:48px; min-width:0; }
 .bnav button[aria-selected="true"] { color:var(--pri); font-weight:700; box-shadow:inset 0 3px 0 var(--pri); }
 .bnav button:focus-visible { outline:2px solid var(--focus); outline-offset:-2px; }
