@@ -132,7 +132,7 @@
     try { closed = window.localStorage.getItem(KEY) === '1'; } catch (e) { closed = false; }
     if (closed) return;
 
-    var CSS_HREF = 'su-intro.css?v=2026-11-13';
+    var CSS_HREF = 'su-intro.css?v=2026-12-04';
     var CSS_WAIT_MS = 3000;
     var placed = false;
 
