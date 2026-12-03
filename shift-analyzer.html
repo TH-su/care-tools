@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme="topbar">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-7rtcUYe15y7yAYWMz9bPw9Afn1jD7TM2rRqZkxerHLg='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-MtoPLdOHPt9q5FMbLNY0ZfUcBOakzBOyK2VmOnw4znw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta http-equiv="Cache-Control" content="no-store">
 <meta name="robots" content="noindex,nofollow">
@@ -115,12 +115,12 @@ code{background:#eef1f4;border-radius:4px;padding:1px 5px;font-size:12px}
 @media screen and (max-width:899px){.su-help-link{min-height:44px}}
 @media print{.su-help-link{display:none !important}}
 </style>
-<script src="su-errors.js?v=2026-11-12"></script>
+<script src="su-errors.js?v=2026-11-21"></script>
 <script src="su-dialog.js?v=2026-11-14.2"></script>
-<script src="su-devcfg.js?v=2026-11-08"></script>
+<script src="su-devcfg.js?v=2026-11-16"></script>
 <script src="su-cfg-hint.js?v=2026-11-21.2"></script>
-<script src="su-perf.js?v=2026-10-27"></script>
-<script src="su-facility.js?v=2026-11-14"></script>
+<script src="su-perf.js?v=2026-11-02"></script>
+<script src="su-facility.js?v=2026-11-28"></script>
 <script src="su-print.js?v=2026-11-13"></script>
 <link rel="stylesheet" href="su-print.css?v=2026-11-13">
 <script src="su-sa.js?v=2026-11-14"></script>
@@ -389,6 +389,9 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         var sub = parseCell(nonEmpty[tk], symbols);   /* 各トークンは空白を含まない＝単一解釈へ */
         for (var sp = 0; sp < sub.parts.length; sp++) multi.parts.push(sub.parts[sp]);
         if (sub.error && !multi.error) multi.error = sub.error;
+        if (sub.paidNightStart) multi.paidNightStart = true;
+        if (sub.offBeforeClose) { multi.offBeforeClose = true; multi.offBeforeCloseCode = sub.offBeforeCloseCode; }
+        if (sub.nightAltOff) multi.nightAltOff = true;
       }
       return multi;
     }
@@ -429,6 +432,21 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
        * freee 出力では明けの日＝休み扱いのため、時刻が無くても公休/欠勤を決められる。 */
       res.parts.push({ kind: 'nightOut', endMin: null, pairKnown: false });
       rest = rest.slice(1);
+    } else {
+      /* 夜勤を有給で休んだ明けの日「有)」「有)(21」「有)(」（代表者の決定 2026-12-01）。
+       * 「)」の前が休みの記号（有給・公休・休など＝勤務でない記号）なら、その休みとして読む。夜勤の明けの勤務は無い。
+       * 夜勤1回分の有給は明けの日に1日として数える（入りの日の「(」は数えない）。勤務の記号（早・日1 など）は対象にしない。 */
+      var mOff = rest.match(/^([^()0-9:\-]+)\)/);
+      if (mOff) {
+        var offCode = ALIASES[mOff[1]] || mOff[1];
+        var offSym = findSymbol(symbols, offCode);
+        if (offSym && (offSym.type === 'off' || offSym.type === 'paidOff' || offSym.type === 'publicOff')) {
+          res.parts.push(symbolToPart(offSym));
+          res.offBeforeClose = true;   /* 「有)」の形（前後の日の確かめ paidNightCheck に使う） */
+          res.offBeforeCloseCode = mOff[1];
+          rest = rest.slice(mOff[0].length);
+        }
+      }
     }
     if (rest !== '') {
       var mi = rest.match(RE_NIGHT_IN);
@@ -439,6 +457,11 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           pairEndMin: inSym && inSym.pairEnd ? timeToMin(inSym.pairEnd) : null };
         res.parts.push(part);
         rest = '';
+      } else if (rest === '(') {
+        /* 時刻の無い「(」＝夜勤を有給で休む夜の入りの印（明けの日に「有)」と書く・代表者の決定 2026-12-01）。
+         * 勤務にも休みにも有給にも数えない（有給は明けの日に1日）。読めない記号として赤くしない。 */
+        res.paidNightStart = true;
+        rest = '';
       } else if (rest.charAt(0) === '(') {
         /* 「(有」のような夜枠の代替記号 */
         var alt = rest.slice(1);
@@ -446,11 +469,12 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         var altSym = findSymbol(symbols, alt);
         if (altSym && altSym.type !== 'work') {
           res.parts.push(symbolToPart(altSym));
+          res.nightAltOff = true;   /* 夜の枠を休みにした「(有」「7)(有」（paidNightCheck に使う・2026-12-01） */
           rest = '';
         }
       }
     }
-    if (res.parts.length === 0) {
+    if (res.parts.length === 0 && !res.paidNightStart) {
       res.error = '解釈できない記号: ' + norm;
     } else if (rest !== '') {
       res.error = '一部を解釈できません: ' + norm;
@@ -590,7 +614,45 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     return news;
   }
 
+  /* 夜勤を有給で休む書き方（入りの日「(」・明けの日「有)」）の前後の日の確かめ（反証レビュー 2026-12-01）。
+   * 「(」は赤くしない代わりに、翌日が「有)」で始まらない時と、「有)」の前日に夜勤入りがある時（同じ夜を勤務と有給で二重に数える）に知らせる。
+   * prev・cur・next は parseCell の結果（空のマスは null・月の外で分からない時は undefined＝確かめない）。返値は知らせの文の配列（無ければ空）。
+   * 同じ人の区分の行が複数ある時は、日ごとに mergeParsed でまとめてから渡す（「(」と「有)」が別の行に入っても誤って知らせない）。 */
+  function mergeParsed(list) {
+    var out = null;
+    for (var i = 0; i < (list || []).length; i++) {
+      var p = list[i];
+      if (!p) continue;
+      if (!out) out = { parts: [], paidNightStart: false, offBeforeClose: false, offBeforeCloseCode: null, nightAltOff: false };
+      for (var j = 0; j < p.parts.length; j++) out.parts.push(p.parts[j]);
+      if (p.paidNightStart) out.paidNightStart = true;
+      if (p.offBeforeClose) { out.offBeforeClose = true; out.offBeforeCloseCode = p.offBeforeCloseCode; }
+      if (p.nightAltOff) out.nightAltOff = true;
+    }
+    return out;
+  }
+  function paidNightCheck(prev, cur, next) {
+    var out = [];
+    if (!cur) return out;
+    if (cur.paidNightStart && next !== undefined && !(next && next.offBeforeClose)) {
+      out.push('「(」の翌日が「有)」ではありません（夜勤を有給で休む時は明けの日に「有)」と書きます。夜勤に入るなら「(21」のように時刻を書きます）');
+    }
+    if (cur.offBeforeClose && prev) {
+      var mk = '「' + (cur.offBeforeCloseCode || '有') + ')」';
+      for (var i = 0; i < prev.parts.length; i++) {
+        if (prev.parts[i].kind === 'nightIn') {
+          out.push('前日に夜勤入りがあるのに' + mk + 'です（同じ夜を勤務と休みで二重に数えていないか確かめてください。休む夜は前日を「(」と書きます）');
+          break;
+        }
+      }
+      if (prev.nightAltOff) out.push('前日の夜の枠が休みなのに' + mk + 'です（同じ夜を2回休みに数えていないか確かめてください。休む夜は前日を「(」と書きます）');
+    }
+    return out;
+  }
+
   var api = {
+    paidNightCheck: paidNightCheck,
+    mergeParsed: mergeParsed,
     normalizeCell: normalizeCell,
     timeToMin: timeToMin,
     minToTime: minToTime,
@@ -705,6 +767,19 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       }
       parsedRows.push({ row: rows[r], parsed: parsed });
     }
+    /* 夜勤の有給「(」「有)」の前後の日の確かめ。区分の行をまとめて日ごとに見る（月の最後の日の翌日・1日の前日は分からないので確かめない・2026-12-01） */
+    if (Sym.paidNightCheck && Sym.mergeParsed) {
+      var mg = {};
+      for (d = 1; d <= days; d++) {
+        var lst = [];
+        for (var rr = 0; rr < parsedRows.length; rr++) lst.push(parsedRows[rr].parsed[d]);
+        mg[d] = Sym.mergeParsed(lst);
+      }
+      for (d = 1; d <= days; d++) {
+        var pn = Sym.paidNightCheck(d > 1 ? mg[d - 1] : undefined, mg[d], d < days ? mg[d + 1] : undefined);
+        for (var pw = 0; pw < pn.length; pw++) { perDay[d].warnings.push(pn[pw]); warnings.push({ day: d, msg: pn[pw] }); }
+      }
+    }
 
     for (d = 1; d <= days; d++) {
       /* 他区分行（非メイン）の勤務区間を収集（重複控除用） */
@@ -785,6 +860,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
             }
           } else if (part.kind === 'paidOff') {
             perDay[d].paid = true;
+            if (cell.offBeforeClose) perDay[d].paidNight = true;   /* 夜勤を有給で休んだ明けの日「有)」（休日の数え方に使う・2026-12-02） */
             perDay[d].paidMin = (perDay[d].paidMin || 0) + part.fixedWork * 60;   /* 常勤の確かめ（有休を勤務とみなす）用・設定に関わらず数える */
             /* 有休を入れた行の区分ごと（特定事業所加算の人の要件で、非常勤の休暇を区分ごとに外すため・2026-10-16）。設定に関わらず数える */
             if (!perDay[d].paidDivMin) perDay[d].paidDivMin = {};
@@ -811,7 +887,13 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
        * 有給休暇は「支払われる休日」のため休日数に算入する（希望休は元から off で算入済）。
        * ただし勤務系を伴う日(例 7)(有＝夜勤明け+有)は attended 優先で出勤扱い＝休日に重複計上しない。
        * 夜勤専従は1件=2日分(offMult)。paidDays は内訳として別途も保持。 */
-      else if (pd.off || pd.paid) totals.offDays += offMult;
+      /* 夜勤専従（offMult=2）: 「休」などの休みは1件を2日、有給は1件を1日として数える（代表者の決定 2026-12-02「有給の場合は1日・休は2日」）。
+       * 前は有給も2日に数え、夜勤を1回有給で休むと出勤が実際の夜勤の回数より1つ少なく出ていた。日勤の職員（offMult=1）はどちらも1日のまま */
+      else if (pd.off) totals.offDays += offMult;
+      else if (pd.paid) totals.offDays += 1;
+      /* 夜勤専従: 夜勤を有給で休んだ1回（明けの日の「有)」）は、同じ日に次の夜勤入りがあっても（「有)(21」）有給の休日1日に数える。
+       * 日勤の職員（offMult=1）は今までどおり出勤を先に取る。前からの「7)(有」は変えていない */
+      if (pd.attended && offMult > 1 && pd.paidNight) totals.offDays += 1;
       if (pd.paid) totals.paidDays++;
       for (var dv2 in pd.divMin) {
         totals.divMin[dv2] = (totals.divMin[dv2] || 0) + pd.divMin[dv2];
@@ -1248,6 +1330,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     for (var j = 0; j < list.length; j++) {
       var code = list[j], p = SymLib.parseCell(code, symbols);
       var row = { code: code, start: '', end: '', breakH: '', hours: '', note: '' };
+      if (!p.error && !p.parts.length && p.paidNightStart) { row.note = '夜勤を有給で休む夜の入りの印（数えない。有給は明けの日の「有)」で1日）'; out.push(row); continue; }
       if (p.error || !p.parts.length) { row.note = '記号マスタに無い書き方です'; out.push(row); continue; }
       var starts = [], ends = [], brMin = 0, workMin = 0, notes = [], unknown = false;
       for (var k = 0; k < p.parts.length; k++) {
@@ -1808,7 +1891,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     if (nameIdx < 0 || shikakuIdx < 0) {
       return {
         ok: false, master: {}, count: 0, unmapped: [], mode: '', nameCol: -1, shikakuCol: -1,
-        error: '氏名列と資格列を特定できませんでした。次のどちらかでお試しください：①「氏名」と「資格」の見出し行を含めて範囲選択してコピー、または ②氏名の列と資格の列の2列だけを選択してコピー。'
+        error: '氏名列と資格列を特定できませんでした。次のどちらかでお試しください：(1)「氏名」と「資格」の見出し行を含めて範囲選択してコピー、または (2)氏名の列と資格の列の2列だけを選択してコピー。'
       };
     }
 
@@ -2218,16 +2301,16 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     /* 月次サマリ(訪問介護・特定事業所加算の人材要件) */
     html += '<section class="card"><h2>月次サマリ（訪問介護）</h2>';
     html += '<div class="grid">';
-    html += cell('① 訪問 総実働', h1(m.visitTotalMin) + ' h');
-    html += cell('② うち 介護福祉士', h1(m.visitKaifukuMin) + ' h');
-    html += cell('③ うち 介福＋実務者', h1(m.visitKaifukuJitsumuMin) + ' h');
-    html += cell('介護福祉士 割合 (②÷①)', '<b class="big">' + pct(m.kaifukuPctVisit) + ' %</b>');
-    html += cell('介福＋実務者 割合 (③÷①)', pct(m.kaifukuJitsumuPctVisit) + ' %');
+    html += cell('(1) 訪問 総実働', h1(m.visitTotalMin) + ' h');
+    html += cell('(2) うち 介護福祉士', h1(m.visitKaifukuMin) + ' h');
+    html += cell('(3) うち 介福＋実務者', h1(m.visitKaifukuJitsumuMin) + ' h');
+    html += cell('介護福祉士 割合 ((2)÷(1))', '<b class="big">' + pct(m.kaifukuPctVisit) + ' %</b>');
+    html += cell('介福＋実務者 割合 ((3)÷(1))', pct(m.kaifukuJitsumuPctVisit) + ' %');
     html += cell('訪問介護員等 常勤換算', r.fteVisit.all.toFixed(2) + ' 人');
     html += cell('うち介福 常勤換算', r.fteVisit.kaifuku.toFixed(1) + ' 人');   /* 介福は小数点第2位以下切り捨て＝小数第1位まで */
     html += cell('常勤換算の分母', r.fteVisit.base + ' h/月');
     html += '</div>';
-    html += '<p class="note">対象=' + parsed.days + '日分 / 割合(①〜③)は<b>全日の実働時間比</b>。「常勤換算 人数」はシフト作成の「特定事業所加算の人の要件」と同じ数え方です' + (r.formInfo && r.formInfo.source === 'snap' ? '' : '（勤務形態は今の名簿で数えています）') + '（常勤で専従（A）・主区分が訪問の人は1人、ほかは<b>28日(4週)</b>の訪問の時間÷分母で1人が上限。総数は小数点第3位で切り上げ、介福は小数点第2位以下切り捨て。有給は常勤（A・B）だけ勤務とみなし、非常勤・未設定の人は含めません）。そのため割合(①〜③)とは一致しません。役員・除外・休職者は分母に含みません。月をまたぐ夜勤は「入り」の月に全計上します。加算の割合基準（全日／28日）は様式・自治体でご確認ください。</p>';
+    html += '<p class="note">対象=' + parsed.days + '日分 / 割合((1)〜(3))は<b>全日の実働時間比</b>。「常勤換算 人数」はシフト作成の「特定事業所加算の人の要件」と同じ数え方です' + (r.formInfo && r.formInfo.source === 'snap' ? '' : '（勤務形態は今の名簿で数えています）') + '（常勤で専従（A）・主区分が訪問の人は1人、ほかは<b>28日(4週)</b>の訪問の時間÷分母で1人が上限。総数は小数点第3位で切り上げ、介福は小数点第2位以下切り捨て。有給は常勤（A・B）だけ勤務とみなし、非常勤・未設定の人は含めません）。そのため割合((1)〜(3))とは一致しません。役員・除外・休職者は分母に含みません。月をまたぐ夜勤は「入り」の月に全計上します。加算の割合基準（全日／28日）は様式・自治体でご確認ください。</p>';
     html += formInfoHTML(r.formInfo);
     html += '</section>';
 
@@ -3007,6 +3090,6 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
 <!-- 本番の健康（2026-11-14・統合 0088）: 新しい保存先への保存の失敗を種類と理由だけ数えて送る。保存の動きには触れない・読めなくても動く -->
 <script src="su-health.js?v=2026-11-14"></script>
 <!-- 現場から不具合を1タップで報告する共有部品（全画面共通・2026-10-04）。画面の動き・保存・印刷には触れない -->
-<script src="su-report.js?v=2026-10-28" data-tool="過去シフト・アナライザ"></script>
+<script src="su-report.js?v=2026-11-23.2" data-tool="過去シフト・アナライザ"></script>
 </body>
 </html>
