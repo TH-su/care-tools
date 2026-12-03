@@ -58,6 +58,9 @@ for (const f of targets) {
   t(f + ': 指示と部品が同じ住所・同じ並び（' + srcs.length + '本）', JSON.stringify(hrefs) === JSON.stringify(srcs), { pre: hrefs, srcs });
   t(f + ': どれも preload・as="script"・crossorigin なし',
     links.length > 0 && links.every((l) => /\srel="preload"/.test(l) && /\sas="script"/.test(l) && !/crossorigin/.test(l)), links);
+  const nBegin = (html.match(/<!-- su-preload:/g) || []).length, nEnd = (html.match(/<!-- \/su-preload -->/g) || []).length;
+  const allPre = (html.match(/<link\b[^>]*\brel="preload"[^>]*\bas="script"[^>]*>/g) || []).length;
+  t(f + ': 区画は1つだけ（始まりと終わりの印が1つずつ）・区画の外にスクリプトの preload が無い', nBegin === 1 && nEnd === 1 && allPre === links.length, { nBegin, nEnd, allPre, inBlock: links.length });
   t(f + ': 区画は CSP の meta の後・最初のスクリプトより前', blk.index > cspAt && (firstScript < 0 || blk.index < firstScript), { blk: blk.index, cspAt, firstScript });
 }
 
