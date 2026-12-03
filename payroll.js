@@ -927,6 +927,8 @@
     var kb0 = !frozen() && bs.kcheck && bs.kcheck.state !== 'checking' ? kintaiBlock() : null;
     if (kb0) h += '<div class="band ng" role="alert">⚠ ' + esc(kb0) + '</div>';
     if (!c) h += '<div class="band ng" role="alert">計算の部品を読み込めませんでした。ページを読み込み直してください。</div>';
+    /* 都道府県が未設定の時は、今までどおり熊本県の料率・最低賃金で数える（計算の部品の既定）ことを知らせる。ほかの都道府県の事業所が黙って熊本の料率で数えないように（全体の見直し 2026-12-03・文は仮置き） */
+    if (!frozen() && !cfg().prefecture) h += '<div class="band warn">⚠ 給与の設定で都道府県を選んでいません。いまは熊本県の社会保険料率・最低賃金で数えています。' + (isAdmin() ? '「設定」のタブで事業所の都道府県を選んでください。' : '管理者に「設定」のタブで都道府県を選んでもらってください。') + '</div>';
     if (YEU()) h += YEU().runBand(yeCtx());   /* 年末調整の精算を入れる（精算する月分だけ・2026-11-23） */
     if (dirty && calc && !(kinBand && kinBand.cls === 'ok')) h += '<div class="band warn">計算した結果はまだ保存していません。「下書き保存」を押すまで、ほかの人には見えません。</div>';
     h += '<div class="row">';
@@ -2044,6 +2046,8 @@
     if (np.length && !fz) h += '<div class="band warn" role="status">給与の設定が無いので賞与の一覧に出ていない職員: ' + esc(np.join('、')) + '（賞与の対象なら職員の給与の設定を先に入れてください）</div>';
     if (run.stale && !fz) h += '<div class="band warn">⚠ 保存した後に給与の設定・前月の給与・ほかの回が変わりました。「計算する」で計算し直してください。</div>';
     if (!c) h += '<div class="band ng" role="alert">計算の部品を読み込めませんでした。ページを読み込み直してください。</div>';
+    /* 賞与も都道府県の料率で引く。未設定の時は熊本県で数えていると知らせる（計算のタブと同じ文・反証レビュー 2026-12-03） */
+    if (!fz && !bonusCfgOf().prefecture) h += '<div class="band warn">⚠ 給与の設定で都道府県を選んでいません。いまは熊本県の社会保険料率で数えています。' + (isAdmin() ? '「設定」のタブで事業所の都道府県を選んでください。' : '管理者に「設定」のタブで都道府県を選んでもらってください。') + '</div>';
     if (bDirty && bCalc) h += '<div class="band warn">計算した結果はまだ保存していません。「下書き保存」を押すまで、ほかの人には見えません。</div>';
     if (bYtdWait && !fz) h += '<div class="band warn" role="status">年末調整の記録を確かめています。終わるまで「下書き保存」と「確定する」は押せません。</div>';
     if (bCfgConflict && !fz) h += '<div class="band ng" role="alert">' + esc(BNG.cfgconflict) + '</div>';
@@ -2675,10 +2679,16 @@
 
   /* ── 設定（管理者だけ） ──
      形は統合 0102 の payroll_settings_ok（知らない鍵・空の文字・null の数は断られる）。空の欄は鍵ごと外して送る（計算の部品の既定で動く） */
+  /* 都道府県の選択肢（コードは JIS の都道府県コード・社会保険料率と最低賃金の表の鍵・2026-12-03）。
+     料率表（payroll-rates.js）に入っている都道府県だけを並べる（数えられない県を選ばせない）。料率表に都道府県を足す時は、ここにも1行足す
+     （試験 payroll_prefecture_test が、選択肢と料率表がそろっていることを確かめる） */
+  var PREF_OPTS = [['', '未設定（熊本県の料率で数える）'], ['43', '熊本県']];
   function settingsHtml() {
     var c = cfg(), ot = obj(c.ot_rates), rd = obj(c.round), bf = obj(c.bank_from), zg = obj(c.zengin);
     var RND = [['ceil', '切り上げ'], ['floor', '切り捨て'], ['round', '四捨五入']];
     var h = '<div class="cd"><h2>給与の設定（管理者だけ）</h2><p class="help">締め日は勤怠管理の設定が正本です（ここでは変えません）。空の欄は既定の値で計算します。</p>';
+    h += '<fieldset><legend>事業所の都道府県</legend><div class="kv">' + sel('s-pref', '都道府県（社会保険料率・最低賃金を選ぶ元）', c.prefecture || '', PREF_OPTS) + '</div>' +
+      '<p class="help">未設定の間は熊本県の料率で数えます。選べるのは料率表に入っている都道府県だけです（ほかの都道府県は料率表を足すと選べるようになります）。</p></fieldset>';
     h += '<fieldset><legend>支給日・徴収</legend><div class="kv">' + inp('s-payday', '支給日（毎月 何日）', c.pay_day != null ? c.pay_day : 27, NUMA) + sel('s-shift', '土日・休みの日の時', c.pay_day_shift || 'before', [['before', '前の営業日'], ['after', '後の営業日'], ['none', '寄せない']]) +
       sel('s-si', '社会保険の徴収', c.si_month || 'next', [['next', '翌月徴収'], ['current', '当月徴収']]) + sel('s-tax', '所得税の出し方', c.tax_method || 'table', [['table', '税額表'], ['computer', '電算機の特例']]) +
       sel('s-night', '深夜の割増', c.night_premium || 'included', [['included', '夜勤手当に含む（不足は警告）'], ['pay', '別に払う']]) + '</div>' +
@@ -2722,6 +2732,7 @@
       return;
     }
     c.pay_day = pd;
+    setTxt(c, 'prefecture', /^(0[1-9]|[1-3][0-9]|4[0-7])$/.test(v('s-pref')) ? v('s-pref') : '');   /* 空は鍵ごと外す（計算の部品の既定＝熊本）・形は DB の payroll_settings_ok と同じ */
     c.pay_day_shift = v('s-shift'); c.si_month = v('s-si'); c.tax_method = v('s-tax'); c.night_premium = v('s-night');
     var hol = v('s-hol').split(/[\s,、]+/).filter(Boolean);
     if (hol.some(function (d) { return !isDate(d) || isNaN(Date.parse(d + 'T00:00:00Z')) || new Date(d + 'T00:00:00Z').toISOString().slice(0, 10) !== d; })) bad.push('休みの日（YYYY-MM-DD）');
