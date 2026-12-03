@@ -607,6 +607,35 @@ function makeKv(o) {
     t('★F スイッチ（shift）が切なら、受け取った通信をそのまま Google（rawGas）へ流す（データベース・ログインに触れない）',
       k.raws.length === 2 && JSON.stringify(k.raws[0]) === JSON.stringify(p0) && k.raws[1].action === 'lockAcquire' && k.rpcs.length === 0 && k.banners.length === 0 && r.ok === true && r5.ok === true,
       { raws: k.raws, rpcs: k.rpcs });
+
+    /* F-5 通信の失敗で送り直さない（代表者の決定 2026-11-01・2026-12-03 の見直し）。
+       勤務表の保存と編集権の要求は、通信が切れても届いていることがある。送り直すと、通っていた保存が
+       同じ版の2回目で「競合」に倒れる・編集権が二重に動く。1回目の答え（通信失敗）をそのまま返す */
+    const once = [
+      ['push', push(), 'shift_push'],
+      ['lockAcquire', { action: 'lockAcquire', deviceId: 'd', name: 'n' }, 'shift_lock_acquire'],
+      ['lockRenew', { action: 'lockRenew', deviceId: 'd', editToken: 'tok-1' }, 'shift_lock_renew'],
+      ['lockRelease', { action: 'lockRelease', deviceId: 'd', editToken: 'tok-1' }, 'shift_lock_release']
+    ];
+    for (const [label, p, fn] of once) {
+      k = makeKv({ flags: ON, rpcThrowOnce: true, shiftRpc: shiftDb() });
+      r = await k.kv.callShift(p, k.raw);
+      t('★F 通信の失敗（Failed to fetch）の時、' + label + '（' + fn + '）は送り直さず「通信失敗」を返す',
+        r.ok === false && r.error === '通信失敗' && k.rpcs.filter(x => x.name === fn).length === 1 && k.raws.length === 0, { r, rpcs: k.rpcs.map(x => x.name) });
+    }
+    /* Safari の言い方（Load failed）でも同じ */
+    {
+      const kk = makeKv({ flags: ON, shiftRpc: (name, args) => { if (!kk._t) { kk._t = 1; return { error: { message: 'Load failed' } }; } return shiftDb()(name, args); } });
+      const rr = await kk.kv.callShift(push(), kk.raw);
+      t('★F Safari の通信の失敗（Load failed）でも shift_push を送り直さない', rr.error === '通信失敗' && kk.rpcs.filter(x => x.name === 'shift_push').length === 1, kk.rpcs.map(x => x.name));
+    }
+    /* 読むだけの関数は今までどおり1回やり直す（何度送っても中身が変わらない） */
+    for (const [label, p, fn] of [['pull', { action: 'pull' }, 'shift_pull'], ['head', { action: 'head', keys: ['staff'] }, 'shift_status'], ['lockStatus', { action: 'lockStatus' }, 'shift_lock_status']]) {
+      k = makeKv({ flags: ON, rpcThrowOnce: true, shiftRpc: shiftDb() });
+      r = await k.kv.callShift(p, k.raw);
+      t('F 読むだけの ' + label + '（' + fn + '）は通信の失敗で1回だけやり直し、通れば答える',
+        r.ok === true && k.rpcs.filter(x => x.name === fn).length === 2, { r, rpcs: k.rpcs.map(x => x.name) });
+    }
   }
 
   console.log('\n— L. 接続先の無い端末でもログインだけで使えるか（SUKv.liveReady・週間計画の起動の確かめ・2026-11-08 代表者の決定）—');

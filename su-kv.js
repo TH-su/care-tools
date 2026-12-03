@@ -335,12 +335,16 @@
     });
   }
 
+  // 通信の失敗でも送り直さない関数（代表者の決定 2026-11-01・2026-12-03 の見直し）。
+  // 勤務表の保存と編集権の要求は、通信が切れても届いていることがある。送り直すと、通っていた保存が同じ版の
+  // 2回目で「競合」に倒れる・編集権が二重に動く。1回目の答えをそのまま返し、送り直しは勤務表アプリの道に任せる
+  var NO_RESEND = { shift_push: 1, shift_lock_acquire: 1, shift_lock_renew: 1, shift_lock_release: 1 };
   function rpc(name, args) {
     var sb = window.SUAuth.client();
     var once = function () { return sb.rpc(name, args); };
     return once().then(function (r) {
       // 通信の失敗だけ1回やり直す（断り＝データベースの判定はやり直さない）
-      if (r.error && /fetch|network|load failed/i.test(String(r.error.message || ''))) return once();
+      if (r.error && !NO_RESEND[name] && /fetch|network|load failed/i.test(String(r.error.message || ''))) return once();
       return r;
     });
   }
