@@ -576,5 +576,15 @@ console.log('\n— 9. v4 手で入れた有休の使用（leave_uses・L8） —
   t('同じ人・同じ日の2行目は数えない（DB も1行だけ）', dayOf(m3, 'sT01', '2026-12-12').paidDays === 1);
 }
 
+{ /* シフトのタイミー枠のマスの数字はデイの人数（2026-12-04）。予定・記号の警告にしない。数字でない値と、タイミー枠でない行の数字は今までどおり */
+  const tStaff = [{ id: 'sTm1', name: 'タイミー介', mainDivision: '訪問', active: true }, { id: 'sTm2', name: '試験 丁', mainDivision: '施設', active: true }];
+  const r = C.buildSchedule({ ym: YM, plan: { cells: { sTm2: { 3: '2' } }, subCells: { sTm1: { '通所': { 1: '2', 2: '０', 3: '9-14', 4: '休' } } } }, nextPlan: {}, staff: tStaff, symbols: Sym.DEFAULT_SYMBOLS, settings: { breakThresholdH: 6, breakH: 1, nightBreakH: 2 } });
+  const tw = r.warnings.filter((w) => w.staff_id === 'sTm1');
+  t('タイミー枠の数字（2・全角０）は記号の警告に出ない', tw.length === 0, tw);
+  t('タイミー枠の数字の日は予定の行を作らない', !r.rows.some((x) => x.staff_id === 'sTm1' && (x.work_date === '2026-12-01' || x.work_date === '2026-12-02')));
+  t('タイミー枠の 9-14 は今までどおり予定になる', r.rows.some((x) => x.staff_id === 'sTm1' && x.kind === 'work'), r.rows.filter((x) => x.staff_id === 'sTm1'));
+  t('タイミー枠でない行の数字は今までどおり警告に出る', r.warnings.some((w) => w.staff_id === 'sTm2'));
+}
+
 console.log(`\n${pass} 件合格 / ${fail} 件不合格`);
 process.exit(fail ? 1 : 0);
