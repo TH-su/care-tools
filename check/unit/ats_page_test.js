@@ -1172,6 +1172,217 @@ const regMsg = (L, id) => String(L.ctx.reg[id || UID(1)] && L.ctx.reg[id || UID(
       /window\.addEventListener\('pageshow',function\(e\)\{ try\{ if\(e&&e\.persisted&&isField\(\)\) onStorage_\(\{key:DEVICE_KEY,newValue:'field'\}\); \}catch\(err\)\{ atsNote_\(/.test(S));
   }
 
+  group('15. メールから読み込む（代表者の決定 2026-12-04）');
+  {
+    const MURL = 'https://script.google.com/macros/s/AKfycbKAKUU_kakuu-0123456789abcdef/exec';
+    const BAD = '<img src=x onerror=alert(1)>';
+    const BADN = '<img src=x onerror=alert()>';   /* 数字の入った氏名は拾わないので、氏名に入れる方は数字なし */
+    const T = CALC.todayJST();
+    const isoAgo = (d) => new Date(Date.now() - d * 86400000).toISOString();
+    const JM = (no) => ['【ジョブメドレー】応募がありました', '■応募求人', '架空事業所 生活相談員（契約職員）', '■応募者', '会員番号 ' + no].join('\n');
+    const ITEMS = [
+      { at: isoAgo(1), site: 'ジョブメドレー', text: JM('7654321') },
+      { at: isoAgo(2), site: 'Indeed', text: 'Indeed\n乙川 花子さんから応募がありました\n介護職員/パート • 架空市' },
+      { at: isoAgo(3), site: 'ジョブメドレー', text: JM('1111111') },
+      { at: isoAgo(4), site: BAD, text: '氏名：' + BADN + '\n' + BAD }
+    ];
+    const SETT = [{ mail_url: MURL }];
+    const base = (o) => Object.assign({ tables: { ats_applicants: [app({ id: UID(1), stage: 'applied', note_text: '（応募の知らせから）\n会員番号: 1111111' })], ats_interviews: [], ats_settings: SETT, staff_names: [], ats_contacts: [] },
+      rpc: { ats_put: (a) => ({ ok: true, row: Object.assign({ id: UID(5), rev: 1, no: 2 }, a.p_row) }) } }, o || {});
+    /* 窓は開いたまま（約束を返さない）にして、閉じるのは試験が決める */
+    function dlgs(L) {
+      const list = [];
+      L.ctx.openDlg_ = (o) => new Promise((r) => { list.push({ o, close: r }); });
+      return list;
+    }
+    function mailFetch(L, answer) {
+      const calls = [];
+      L.ctx.fetch = (url, o) => {
+        calls.push({ url, opt: o, body: JSON.parse(o.body) });
+        if (url !== MURL) return Promise.reject(new Error('知らない宛先'));
+        const r = typeof answer === 'function' ? answer() : answer;
+        if (r === 'NET') return Promise.reject(new Error('Failed to fetch'));
+        if (r && typeof r.then === 'function') return r;
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(JSON.parse(JSON.stringify(r))) });
+      };
+      return calls;
+    }
+    const notes = (L) => { const n = []; L.ctx.window.SUErrors = { note() { n.push(JSON.stringify([].slice.call(arguments))); } }; return n; };
+
+    {
+      const L = await opened(base({ tables: { ats_applicants: [app()], ats_interviews: [], ats_settings: [], staff_names: [], ats_contacts: [] } }));
+      const D = dlgs(L);
+      L.ctx.pasteApplicant_();
+      t('読み込み口が空: 「メールから読み込む」を出さない（今の窓のまま）', L.ctx.settings.mailUrl === '' && D[0] && !/mail-read/.test(D[0].o.bodyHtml) && /id="d-paste"/.test(D[0].o.bodyHtml));
+      t('読み込み口が空: mailRead_ を呼んでも通信しない', (await L.ctx.mailRead_()) === 'nourl' && L.fetches.length === 0);
+    }
+    {
+      const L = await opened(base({ tables: { ats_applicants: [app()], ats_interviews: [], ats_settings: [{ mail_url: 'https://evil.example/macros/s/AKfycbKAKUU_kakuu-0123456789/exec' }], staff_names: [], ats_contacts: [] } }));
+      const D = dlgs(L);
+      L.ctx.pasteApplicant_();
+      t('読み込み口の形が違う値は空として扱う（ボタンを出さない）', L.ctx.settings.mailUrl === '' && !/mail-read/.test(D[0].o.bodyHtml));
+    }
+    {
+      const L = await opened(base());
+      const N = notes(L);
+      const D = dlgs(L);
+      L.ctx.pasteApplicant_();
+      t('読み込み口がある: 窓1に「📧 メールから読み込む」と説明（貼り付けの欄はそのまま）', /data-act="mail-read">📧 メールから読み込む<\/button>/.test(D[0].o.bodyHtml)
+        && D[0].o.bodyHtml.includes('代表のメールに届いた、この30日の応募の知らせ（ジョブメドレー・Indeed）を読み込みます。読んだ文面は保存しません。') && /id="d-paste"/.test(D[0].o.bodyHtml));
+      t('開いただけでは通信しない', L.fetches.length === 0);
+      const calls = mailFetch(L, { ok: true, ver: 1, days: 30, items: ITEMS, more: true });
+      const w0 = L.writes.length;
+      const r = await L.ctx.mailRead_(); await settle();
+      t('押すと読み込み口へ1回だけ送る（POST・text/plain・redirect:follow・action:list とログインの証明）', r === 'ok' && calls.length === 1 && calls[0].opt.method === 'POST'
+        && calls[0].opt.headers['Content-Type'] === 'text/plain;charset=utf-8' && calls[0].opt.redirect === 'follow'
+        && JSON.stringify(calls[0].body) === JSON.stringify({ action: 'list', accessToken: 'at-kakuu' }), calls[0] && calls[0].body);
+      const lw = D[D.length - 1];
+      const h = lw && lw.o.bodyHtml || '';
+      t('一覧の窓: 1行＝1人（4行）・届いた日・サイト・名前（会員番号）・「台帳にあり」か「まだ」', lw && lw.o.noOk === true && (h.match(/<tr><td>/g) || []).length === 4
+        && h.includes('会員番号 7654321') && h.includes('乙川 花子') && /<td>Indeed<\/td>/.test(h) && /<td>ジョブメドレー<\/td>/.test(h), h.slice(0, 400));
+      t('台帳にある方（同じ会員番号）は「台帳にあり」で足すボタンが無い', /会員番号 1111111<\/td><td>台帳にあり<\/td>/.test(h) && (h.match(/data-act="mail-add"/g) || []).length === 3, h);
+      t('more が true なら「新しい50通までを出しています」', lw.o.lines.join('').includes('新しい50通までを出しています'));
+      t('危ない文字（site・text から拾った値）は素のまま出ない・決まった2つ以外のサイトは「その他」', !/<img/i.test(h) && /<td>その他<\/td>/.test(h) && h.includes('&lt;img src=x onerror=alert()&gt;'));
+      t('読んでも端末に何も書かない（localStorage・sessionStorage）', L.writes.length === w0, L.writes.slice(w0));
+      /* 足す: 台帳に無い行（会員番号 7654321）→ 確かめの窓（今の pasteConfirm_）→ 足したら一覧へ戻り「台帳にあり」 */
+      const i0 = L.ctx.mail.rows.findIndex((x) => x.p.member_no === '7654321');
+      let opened5 = '';
+      L.ctx.openDetail_ = (id) => { opened5 = id; };
+      const nd = D.length;
+      const pa = L.ctx.mailAdd_(i0);
+      const cw = D[nd];
+      t('「確かめて足す」: 今の確かめの窓（読み取った内容を確かめる）に会員番号・経路が入る', cw && cw.o.title === '読み取った内容を確かめる' && /value="ジョブメドレー"/.test(cw.o.bodyHtml) && /会員番号: 7654321/.test(cw.o.bodyHtml));
+      t('確かめの窓へ進んでも一覧を捨てない（一覧の窓が閉じた知らせでは捨てない）', (lw.close(null), await settle(), L.ctx.mail !== null));
+      const ROW = { name: '丙田 三郎', kana: null, received_on: T, stage: 'applied', sources: ['ジョブメドレー'], jobs: ['生活相談員'], quals_text: null, gender: null, birth_date: null, phones: [], email: null, address: null, note_text: '（応募の知らせから）\n会員番号: 7654321' };
+      cw.close(ROW);
+      const ok = await pa; await settle();
+      const put = L.rpcs().filter((x) => x.name === 'ats_put');
+      t('足す: ats_put を新規で1回・詳細は開かずに一覧へ戻る', ok === true && put.length === 1 && put[0].args.p_rev === null && opened5 === '' && L.ctx.apps.length === 2);
+      const back = D[D.length - 1];
+      t('戻った一覧ではその行が「台帳にあり」（足すボタンが1つ減る）', back !== cw && back.o.bodyHtml.includes('台帳にあり') && (back.o.bodyHtml.match(/data-act="mail-add"/g) || []).length === 2);
+      t('足した行はもう足せない（窓を出さない）', (await L.ctx.mailAdd_(i0)) === false && D[D.length - 1] === back);
+      t('記録（su-errors の note）に何も出ていない', N.length === 0, N);
+      back.close(null); await settle();
+      t('一覧の窓を閉じたら読んだ一覧は空', L.ctx.mail === null && L.ctx.mailBusy === false);
+      t('通し: 端末に本文・氏名を書かない', !L.writes.some((w) => /甲野|乙川|丙田|会員番号|応募|onerror/.test(String(w[3] || ''))), L.writes);
+    }
+    {
+      /* 名前の無い知らせだけの0件 */
+      const L = await opened(base());
+      dlgs(L); L.ctx.pasteApplicant_();
+      mailFetch(L, { ok: true, items: [], more: false });
+      await L.ctx.mailRead_(); await settle();
+      t('0件: 「この30日に、読み込める応募の知らせはありませんでした」', /この30日に、読み込める応募の知らせはありませんでした/.test(L.els['d-mail-msg'].textContent) && L.ctx.mail === null);
+    }
+    for (const [label, ans, re] of [
+      ['error:auth', { ok: false, error: 'auth', message: '甲野 一郎' }, /管理者（2段階認証）でログインし直してから、もう一度お試しください。/],
+      ['error:gmail', { ok: false, error: 'gmail', message: '甲野 一郎' }, /メールを読み込めませんでした。文面を貼って足してください。/],
+      ['通信の失敗', 'NET', /メールを読み込めませんでした。文面を貼って足してください。/],
+      ['応答の形が違う（items が配列でない）', { ok: true, items: 'x' }, /メールを読み込めませんでした。文面を貼って足してください。/],
+      ['JSON でない', () => Promise.resolve({ ok: true, status: 200, json: () => Promise.reject(new Error('甲野')) }), /メールを読み込めませんでした。/],
+      ['HTTP が成功でない', () => Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({}) }), /メールを読み込めませんでした。/]]) {
+      const L = await opened(base());
+      const N = notes(L);
+      const D = dlgs(L); L.ctx.pasteApplicant_();
+      mailFetch(L, ans);
+      const r = await L.ctx.mailRead_(); await settle();
+      t(label + ': 文を出し、一覧は出さない・貼り付けの窓のまま・押し直せる', re.test(L.els['d-mail-msg'].textContent) && /ng/.test(L.els['d-mail-msg'].className) && D.length === 1 && L.ctx.mail === null && L.ctx.mailBusy === false, { r, m: L.els['d-mail-msg'].textContent });
+      t(label + ': 記録には決まった短い語だけ（応答の文・氏名を出さない）', N.length === 1 && !/甲野|onerror/.test(N[0]), N);
+    }
+    {
+      const L = await opened(base());
+      L.db.auth.getSession = () => Promise.resolve({ data: { session: null } });
+      dlgs(L); L.ctx.pasteApplicant_();
+      const calls = mailFetch(L, { ok: true, items: ITEMS });
+      await L.ctx.mailRead_(); await settle();
+      t('ログインの証明が取れない時は送らずに断る', calls.length === 0 && /管理者（2段階認証）でログインし直して/.test(L.els['d-mail-msg'].textContent));
+    }
+    {
+      /* 20秒の時間切れ */
+      const L = await opened(base());
+      dlgs(L); L.ctx.pasteApplicant_();
+      mailFetch(L, () => new Promise(() => {}));
+      const st = L.ctx.setTimeout;
+      L.ctx.setTimeout = (fn, ms) => { if (ms === 20000) { setImmediate(fn); return 1; } return st(fn, ms); };
+      const r = await L.ctx.mailRead_(); await settle();
+      L.ctx.setTimeout = st;
+      t('20秒で返らなければ打ち切って「読み込めませんでした」', r === 'timeout' && /メールを読み込めませんでした/.test(L.els['d-mail-msg'].textContent) && L.ctx.mailBusy === false, r);
+    }
+    {
+      /* 二重押し・読んでいる間に世代が変わる */
+      const L = await opened(base());
+      const D = dlgs(L); L.ctx.pasteApplicant_();
+      let go; const calls = mailFetch(L, () => new Promise((r) => { go = r; }));
+      const p1 = L.ctx.mailRead_();
+      const r2 = await L.ctx.mailRead_();
+      await settle();
+      t('読んでいる間はもう一度押しても送らない', r2 === 'busy' && calls.length === 1 && L.ctx.mailBusy === true);
+      L.ctx.gen++;
+      go({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, items: ITEMS }) });
+      const r1 = await p1; await settle();
+      t('読んでいる間に世代が変わったら答えを捨てる（一覧を出さない・押し直せる）', r1 === 'stale' && L.ctx.mail === null && D.length === 1 && L.ctx.mailBusy === false, r1);
+    }
+    {
+      /* 読んでいる間に窓1を閉じた */
+      const L = await opened(base());
+      const D = dlgs(L); L.ctx.pasteApplicant_();
+      L.ctx.dlgDone_ = function w1() {};
+      let go; mailFetch(L, () => new Promise((r) => { go = r; }));
+      const p1 = L.ctx.mailRead_(); await settle();
+      L.ctx.dlgDone_ = null;
+      go({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, items: ITEMS }) });
+      t('読んでいる間に窓を閉じたら答えを捨てる', (await p1) === 'stale' && L.ctx.mail === null && D.length === 1);
+    }
+    {
+      /* タブを変えた・10分操作が無い */
+      const L = await opened(base());
+      dlgs(L); L.ctx.pasteApplicant_();
+      mailFetch(L, { ok: true, items: ITEMS });
+      let idle = null; const st = L.ctx.setTimeout;
+      L.ctx.setTimeout = (fn, ms) => { if (ms === 600000) { idle = fn; return 2; } return st(fn, ms); };
+      await L.ctx.mailRead_(); await settle();
+      t('読めた後は10分の時計がある', L.ctx.mail !== null && typeof idle === 'function');
+      idle(); await settle();
+      t('10分操作が無ければ読んだ一覧を捨てる', L.ctx.mail === null);
+      await L.ctx.mailRead_(); await settle();
+      t('読み直した後にタブを変えたら捨てる', L.ctx.mail !== null && (L.ctx.setTab_('dash'), L.ctx.mail === null));
+      L.ctx.setTimeout = st;
+    }
+    {
+      /* 設定: 読み込み口の欄と保存 */
+      const L = await opened(base({ tables: { ats_applicants: [app()], ats_interviews: [], ats_settings: [], staff_names: [], ats_contacts: [] } }));
+      L.ctx.paintSettings_();
+      t('設定に読み込み口の欄（ラベルつき）がある', /<label for="set-mail">応募の知らせのメールの読み込み口（URL）<\/label><input id="set-mail" type="url"/.test(L.els['p-settings'].innerHTML));
+      L.el('set-items').value = '通勤'; L.el('set-retain').value = '6'; L.el('set-lost').value = '90'; L.el('set-iv').value = '';
+      L.el('set-mail').value = '';
+      await L.ctx.saveSettings_(); await settle();
+      t('変えていなければ ats_mail_url_put は呼ばない', !L.rpcs().some((x) => x.name === 'ats_mail_url_put'));
+      L.el('set-mail').value = 'https://evil.example/exec';
+      const n0 = L.rpcs().length;
+      t('違う形の URL は何も保存しない（RPC を呼ばない）', (await L.ctx.saveSettings_()) === false && L.rpcs().length === n0 && /の形で入れてください/.test(L.els['a-msg'].textContent));
+      L.el('set-mail').value = ' ' + MURL + ' ';
+      L.db.rpc = ((orig) => function (name, args) { if (name === 'ats_mail_url_put') { L.log.push({ kind: 'rpc', name, args }); return Promise.resolve({ data: { ok: true, row: { mail_url: args.p_url } }, error: null }); } return orig.call(this, name, args); })(L.db.rpc);
+      const ok = await L.ctx.saveSettings_(); await settle();
+      t('正しい形は ats_mail_url_put（p_url）で保存し、ボタンが出るようになる', ok === true && L.rpcs().some((x) => x.name === 'ats_mail_url_put' && x.args.p_url === MURL) && L.ctx.settings.mailUrl === MURL && /設定を保存しました/.test(L.els['a-msg'].textContent));
+      L.el('set-iv').value = '架空 面接官甲';
+      await L.ctx.saveSettings_(); await settle();
+      t('ほかの設定を保存しても読み込み口は消えない', L.ctx.settings.mailUrl === MURL);
+      L.el('set-mail').value = '';
+      await L.ctx.saveSettings_(); await settle();
+      t('空にすると null で保存し、ボタンを出さない', L.rpcs().filter((x) => x.name === 'ats_mail_url_put').pop().args.p_url === null && L.ctx.settings.mailUrl === '');
+    }
+    {
+      const L = await opened(base({ tables: { ats_applicants: [app()], ats_interviews: [], ats_settings: [], staff_names: [], ats_contacts: [] },
+        rpc: { ats_mail_url_put: () => ({ __error: { code: 'PGRST202', message: 'Could not find the function' } }) } }));
+      L.ctx.paintSettings_();
+      L.el('set-items').value = '通勤'; L.el('set-retain').value = '6'; L.el('set-lost').value = '90'; L.el('set-iv').value = '';
+      L.el('set-mail').value = MURL;
+      const ok = await L.ctx.saveSettings_(); await settle();
+      t('RPC がまだ無い本番: 「まだ使えません」と出し、ほかの設定は保存済み・ボタンは出さない', ok === false && /まだ使えません/.test(L.els['a-msg'].textContent) && /ほかの設定は保存しました/.test(L.els['a-msg'].textContent) && L.ctx.settings.mailUrl === '', L.els['a-msg'].textContent);
+    }
+    t('メールの読み込みは stfPost_・SUStf を通さない（職員マスタの切り替えに乗らない）', !/stfPost_|SUStf/.test(S.slice(S.indexOf('\nfunction mailFetch_('), S.indexOf('\nfunction mailRead_('))));
+  }
+
   say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
   process.exit(fail ? 1 : 0);
 })().catch((e) => { say('  ✗ 試験が途中で止まりました: ' + (e && e.stack || e)); process.exit(1); });
