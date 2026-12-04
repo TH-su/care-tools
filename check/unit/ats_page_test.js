@@ -221,7 +221,7 @@ const regMsg = (L, id) => String(L.ctx.reg[id || UID(1)] && L.ctx.reg[id || UID(
   group('3. 危険な値は文字のまま');
   {
     const BAD = '<img src=x onerror=alert(1)>"><script>alert(2)</script>';
-    const L = await opened({ row: app({ name: BAD, jobs: [BAD], sources: [BAD], wish_text: BAD, note_text: BAD, address: BAD, stage: 'applied', reply_due: BAD }) });
+    const L = await opened({ row: app({ name: BAD, jobs: [BAD], sources: [BAD], wish_text: BAD, note_text: BAD, address: BAD, stage: 'applied', reply_due: BAD, legacy_no: BAD }) });
     L.ctx.ivs = [{ id: UID(9), applicant_id: UID(1), round: 1, held_at: new Date(Date.now() + 3600000).toISOString(), place: BAD, interviewers: [BAD], memo: BAD }];
     L.ctx.staffNames = [BAD];
     const outs = [L.ctx.boardHtml_(), L.ctx.detailHtml_(L.ctx.rowById_(UID(1)))];
@@ -1537,6 +1537,15 @@ const regMsg = (L, id) => String(L.ctx.reg[id || UID(1)] && L.ctx.reg[id || UID(
       go({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, items: [ITEM()] }) });
       t('窓1が今のままで古い答えになった時も、止めと文を片づける', (await p1) === 'stale' && R.L.el('d-mail-msg').textContent === '' && R.L.ctx.mailBusy === false);
     }
+  }
+
+  group('取り込み元の一覧の番号を詳細に出す（2026-12-04）');
+  {
+    const L = await opened({ row: app({ legacy_no: '50' }) });
+    const h = L.ctx.detailHtml_(L.ctx.rowById_(UID(1)));
+    t('取り込んだ方は「取り込み元の一覧の番号: No.50」を出す', /取り込み元の一覧の番号: No\.50</.test(h));
+    const L2 = await opened({ row: app({ legacy_no: null }) });
+    t('番号の無い方には出さない', !/取り込み元の一覧の番号/.test(L2.ctx.detailHtml_(L2.ctx.rowById_(UID(1)))));
   }
 
   say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
