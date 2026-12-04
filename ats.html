@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-7M9d1nuEcawbEjHhERPB3eEd/sJydatbQgosV35Q1V4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-4wmi39O2a6cNOk1+xRX4gzuwf+8ht58Hz5gIzwvc4Dg='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
@@ -1129,9 +1129,10 @@ function newApplicant_(){
 function pasteApplicant_(){
   var body='<div class="fi"><label for="d-paste">知らせの文面</label><textarea id="d-paste" rows="10" maxlength="60000"></textarea></div>';
   /* 読み込み口（設定）がある時だけ「メールから読み込む」を出す。押した時だけ通信する */
+  /* メールの区画の分だけ文面の欄を低くし、窓の下の「やめる」「読み取る」を窓の中に収める */
   if(settings&&settings.mailUrl) body='<div class="mail-in"><button type="button" class="btn" data-act="mail-read">📧 メールから読み込む</button>'+
     '<p class="hint">代表のメールに届いた、この30日の応募の知らせ（ジョブメドレー・Indeed）を読み込みます。読んだ文面は保存しません。</p>'+
-    '<p id="d-mail-msg" class="msg" role="status" aria-live="polite"></p></div>'+body;
+    '<p id="d-mail-msg" class="msg" role="status" aria-live="polite"></p></div>'+body.replace('rows="10"','rows="5"');
   return openDlg_({title:'応募の知らせから足す',lines:['求人サイトの応募の知らせ（メールの本文、または求人サイトの応募者の画面）を全部選んでコピーし、下に貼ってください。','貼った文面は読むだけで、保存しません。'],
     bodyHtml:body,ok:'読み取る',
     collect:function(){ var v=$('d-paste')?String($('d-paste').value||''):''; if(!v.trim()){ toast('文面を貼ってください'); return null; } return v.slice(0,60000); }})
@@ -1252,6 +1253,8 @@ function mailRead_(){
     var rows=AtsCalc.mailRows(r.items,{today:today_(),knownJobs:optionsOf_('jobs')});
     if(!rows.length){ mailMsg_(MAIL_NONE_MSG+(r.more?'（'+MAIL_MORE_MSG+'）':'')+'。','busy'); return 'none'; }
     mail={gen:my,rows:rows.map(function(x){ return {at:x.at,site:x.site,p:x.p,added:false}; }),more:r.more,dlg:null};
+    /* 窓1を自分の閉じ方で閉じてから一覧を開く（openDlg_ の前の窓を閉じる所は、前の窓の約束を返さず聞き手も残すため） */
+    if(w1) w1(null);
     mailTouch_();
     mailList_();
     return 'ok';
@@ -1296,6 +1299,8 @@ function mailAdd_(i){
   var m=mail, r=m.rows[i];
   if(!r||mailInLedger_(r)) return Promise.resolve(false);
   mailAdding=true; mailTouch_();
+  /* 一覧を自分の閉じ方で閉じてから確かめの窓へ（mailAdding を先に立てたので一覧は捨てない） */
+  if(m.dlg&&dlgDone_===m.dlg) m.dlg(null);
   var pr=pasteConfirm_(JSON.parse(JSON.stringify(r.p)),{stay:true});
   m.dlg=dlgDone_;
   var back=function(ok){

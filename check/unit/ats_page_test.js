@@ -1383,6 +1383,40 @@ const regMsg = (L, id) => String(L.ctx.reg[id || UID(1)] && L.ctx.reg[id || UID(
     t('メールの読み込みは stfPost_・SUStf を通さない（職員マスタの切り替えに乗らない）', !/stfPost_|SUStf/.test(S.slice(S.indexOf('\nfunction mailFetch_('), S.indexOf('\nfunction mailRead_('))));
   }
 
+  group('16. メールから読み込む: 本物の窓（openDlg_）で窓1 → 一覧 → 確かめの窓と進む（2026-12-04）');
+  {
+    const MURL = 'https://script.google.com/macros/s/AKfycbKAKUU_kakuu-0123456789abcdef/exec';
+    const JM = ['【ジョブメドレー】応募がありました', '■応募求人', '架空事業所 生活相談員（契約職員）', '■応募者', '会員番号 7654321'].join('\n');
+    const L = await opened({ tables: { ats_applicants: [app({ id: UID(1), stage: 'applied', note_text: '' })], ats_interviews: [], ats_settings: [{ mail_url: MURL }], staff_names: [], ats_contacts: [] },
+      rpc: { ats_put: (a) => ({ ok: true, row: Object.assign({ id: UID(5), rev: 1, no: 2 }, a.p_row) }) } });
+    /* 偽の dialog: 聞き手を数え、開いたままの窓に showModal を呼ぶと投げる（ブラウザと同じ） */
+    const ls = { click: [], cancel: [] };
+    const D = L.els['a-dlg'] = { id: 'a-dlg', innerHTML: '', open: false, showModalErr: 0,
+      addEventListener(k, f) { (ls[k] = ls[k] || []).push(f); }, removeEventListener(k, f) { ls[k] = (ls[k] || []).filter((x) => x !== f); },
+      showModal() { if (this.open) { this.showModalErr++; throw new Error('InvalidStateError'); } this.open = true; }, close() { this.open = false; },
+      querySelector() { return { focus() {} }; } };
+    vm.runInContext(cutF(S, 'openDlg_'), L.ctx);
+    const press = (which) => ls.click.slice().forEach((f) => f({ target: { closest: () => ({ getAttribute: () => which }) } }));
+    L.ctx.fetch = (url, o) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, items: [{ at: new Date(Date.now() - 86400000).toISOString(), site: 'ジョブメドレー', text: JM }], more: false }) });
+    L.ctx.openDetail_ = () => {};
+    let p1done = 'まだ';
+    L.ctx.pasteApplicant_().then((v) => { p1done = v; });
+    t('窓1: 聞き手は1つ・文面の欄は5行（メールの区画の分だけ低くする）', ls.click.length === 1 && D.open && /id="d-paste" rows="5"/.test(D.innerHTML));
+    await L.ctx.mailRead_(); await settle();
+    t('一覧を開く前に窓1を閉じる（窓1の約束が返る・聞き手は1つ・開いたままの窓に showModal を呼ばない）', p1done === false && ls.click.length === 1 && D.open && D.showModalErr === 0 && /mail-add/.test(D.innerHTML), { p1done, n: ls.click.length, e: D.showModalErr });
+    const pa = L.ctx.mailAdd_(0);
+    t('確かめの窓へ進む時も一覧を閉じてから開く（聞き手は1つ・一覧は捨てない）', ls.click.length === 1 && D.showModalErr === 0 && /d-pname/.test(D.innerHTML) && L.ctx.mail !== null);
+    await settle();
+    L.el('d-pname').value = '丙田 三郎'; L.el('d-precv').value = CALC.todayJST(); L.el('d-psrc').value = 'ジョブメドレー'; L.el('d-pnote').value = '（応募の知らせから）\n会員番号: 7654321';
+    const t0 = L.toasts.length;
+    press('ok');
+    const ok = await pa; await settle();
+    t('確かめの窓の「足す」: 足せて、窓1の「文面を貼ってください」が出ない', ok === true && L.rpcs().filter((x) => x.name === 'ats_put').length === 1 && !L.toasts.slice(t0).some((m) => /文面を貼って/.test(m)), L.toasts.slice(t0));
+    t('足した後は一覧へ戻り（聞き手は1つ）その行は「台帳にあり」', ls.click.length === 1 && D.open && D.showModalErr === 0 && /台帳にあり/.test(D.innerHTML) && !/mail-add/.test(D.innerHTML));
+    press('no'); await settle();
+    t('一覧の「閉じる」で窓を閉じ、聞き手は0・読んだ一覧は空', !D.open && ls.click.length === 0 && L.ctx.mail === null && D.innerHTML === '');
+  }
+
   say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
   process.exit(fail ? 1 : 0);
 })().catch((e) => { say('  ✗ 試験が途中で止まりました: ' + (e && e.stack || e)); process.exit(1); });
