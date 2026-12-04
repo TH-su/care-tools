@@ -1587,6 +1587,14 @@ const regMsg = (L, id) => String(L.ctx.reg[id || UID(1)] && L.ctx.reg[id || UID(
     const Lr = await opened({ rpc: { ats_del: () => ({ ok: true, deleted: 1 }) }, storage: { remove: () => ({ data: null, error: { message: 'Failed to fetch' } }) }, tables: { ats_applicants: [app({ tenant_id: UID(99) })], ats_interviews: [], ats_settings: [], staff_names: [], ats_contacts: [], ats_files: [{ id: UID(41), object_key: 'k', file_name: 'x.pdf', applicant_id: UID(1) }] } });
     const rr = await Lr.ctx.delApplicant_();
     t('書類を置き場から消せない → 応募者は消さない（ats_del を呼ばない）', rr === false && !Lr.rpcs().some((x) => x.name === 'ats_del') && Lr.ctx.rowById_(UID(1)) !== null);
+    {
+      /* 手元では消せる方でも、消す直前に読み直して職員マスタへ登録済みなら、書類に触らず止める（反証レビュー 2026-12-04） */
+      const T = { ats_applicants: [app({ tenant_id: UID(99) })], ats_interviews: [], ats_settings: [], staff_names: [], ats_contacts: [], ats_files: [{ id: UID(41), object_key: 'k', file_name: 'x.pdf', applicant_id: UID(1) }] };
+      const Lz = await opened({ tables: T });
+      T.ats_applicants[0] = app({ tenant_id: UID(99), staff_id: 'S0009' });
+      const rz = await Lz.ctx.delApplicant_();
+      t('消す直前に読み直して登録済み → 書類を消さず・ats_del も呼ばず、理由を出す', rz === false && !Lz.stores().some((x) => x.op === 'remove') && Lz.rpcs().length === 0 && /職員マスタへ登録した方は消せません/.test(Lz.els['d-msg'].textContent));
+    }
     for (const [lab, row] of [['職員マスタへ登録した方', app({ staff_id: 'S0001' })], ['確かめ中の方', app({ staff_pending_at: NOW_ISO })]]) {
       const Ls = await opened({ row });
       const hs = Ls.ctx.detailHtml_(Ls.ctx.rowById_(UID(1)));
