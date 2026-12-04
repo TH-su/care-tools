@@ -10,7 +10,8 @@
  *   本文の末尾の部品（script src）を1本読み終えるごとに次を取りに行く（1本ずつ順に読む）。
  *   部品が20〜36本ある画面では、開くたびに「部品の数 × 往復の時間」だけ待たされていた。
  *   メニュー（index.html）は 2026-10-29 から同じ指示を手で持っている（試験 menu_preload_test）。
- *   この道具は、メニューと別の正本から配る3画面を除く CSP のある画面に、同じ指示を印つきの区画で入れる。
+ *   この道具は、メニューを除く CSP のある画面に、同じ指示を印つきの区画で入れる。別の正本から配る3画面は、組み立て（build.sh）が
+ *   --file で入れる。区画が入った後の3画面は --write・--check でもほかの画面と同じに扱う（care-tools 側で版を直接上げた時に直せるように）。
  *
  * 決まり:
  *   ・区画は CSP の meta のすぐ後に置き、印 <!-- su-preload --> 〜 <!-- /su-preload --> の間だけを書き換える
@@ -26,8 +27,10 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-/* 対象から外す画面: メニューは手で持つ指示がある・ワークスケジュールとシフトの3画面は別の正本から配る */
+/* 対象から外す画面: メニューは手で持つ指示がある・ワークスケジュールとシフトの3画面は別の正本から配る（3画面は区画がある時だけ対象・SEP） */
 export const EXCLUDE = ['index.html', 'work-schedule.html', 'shift-app.html', 'shift-analyzer.html'];
+export const SEP = ['work-schedule.html', 'shift-app.html', 'shift-analyzer.html'];
+const hasBlock = (html) => /<!-- su-preload:/.test(html);
 
 const BEGIN = '<!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->';
 const END = '<!-- /su-preload -->';
@@ -67,8 +70,11 @@ export function render(html) {
 
 export function targets() {
   const files = execSync('git ls-files "*.html"', { cwd: ROOT, encoding: 'utf8' }).split('\n').filter(Boolean)
-    .filter((f) => !f.includes('/') && !EXCLUDE.includes(f));
-  return files.filter((f) => CSP_RE.test(fs.readFileSync(path.join(ROOT, f), 'utf8')));
+    .filter((f) => !f.includes('/') && (!EXCLUDE.includes(f) || SEP.includes(f)));
+  return files.filter((f) => {
+    const h = fs.readFileSync(path.join(ROOT, f), 'utf8');
+    return CSP_RE.test(h) && (!SEP.includes(f) || hasBlock(h));
+  });
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
@@ -88,8 +94,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   const check = args.includes('--check');
   if (!write && !check) { console.error('使い方: node check/preload.mjs --write [画面.html …] | --check'); process.exit(2); }
   const named = args.filter((a) => a.endsWith('.html'));
-  /* ファイル名を渡した時も対象外の画面には入れない（メニューは手で持つ指示・3画面は別の正本で配る・反証レビュー 2026-12-03） */
-  const skipped = named.filter((f) => EXCLUDE.includes(path.basename(f)));
+  /* ファイル名を渡した時も対象外の画面には入れない（メニューは手で持つ指示・3画面は区画がまだ無い時は別の正本の組み立てに任せる・反証レビュー 2026-12-03・12-05） */
+  const skipped = named.filter((f) => {
+    const b = path.basename(f);
+    if (!EXCLUDE.includes(b)) return false;
+    if (!SEP.includes(b)) return true;
+    try { return !hasBlock(fs.readFileSync(path.join(ROOT, f), 'utf8')); } catch (e) { return true; }
+  });
   skipped.forEach((f) => console.log('  … ' + f + '（対象外の画面なので何もしない）'));
   const list = named.length ? named.filter((f) => !skipped.includes(f)) : targets();
   let bad = 0, changed = 0;
