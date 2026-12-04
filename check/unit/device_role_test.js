@@ -188,7 +188,8 @@ const tick = () => new Promise((r) => setTimeout(r, 20));
   const v = (s) => (s.match(/su-device-role\.js\?v=([0-9.-]+)/g) || []);
   const vi = v(INDEX), vh = v(HELP);
   t('7c メニューは部品を読み、同時読み込みの指示も同じ版', vi.length === 2 && vi[0] === vi[1] && /<link rel="preload" as="script" href="su-device-role\.js/.test(INDEX), vi);
-  t('7d 使い方の画面は同じ版を「番号を出す」で読む', vh.length === 1 && vh[0] === vi[0] && /su-device-role\.js\?v=[0-9.-]+" data-mode="show"/.test(HELP) && /data-su-device-no/.test(HELP), vh);
+  /* 使い方の画面も 2026-12-05 から同時読み込みの指示（su-preload）を持つ＝部品と指示の2か所が同じ版 */
+  t('7d 使い方の画面は同じ版を「番号を出す」で読む（同時読み込みの指示も同じ版）', vh.length === 2 && vh[0] === vi[0] && vh[1] === vi[0] && /<link rel="preload" as="script" href="su-device-role\.js/.test(HELP) && /su-device-role\.js\?v=[0-9.-]+" data-mode="show"/.test(HELP) && /data-su-device-no/.test(HELP), vh);
   const GI = fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8');
   t('7e 公開の許可リストに部品と管理者の欄がある', /^!\/su-device-role\.js$/m.test(GI) && /^!\/app-access-devices\.js$/m.test(GI), '');
 
