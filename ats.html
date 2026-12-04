@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-1LzQSqYs4yBGPW/FropwFswkaStudTC8zDox5rgJM8I='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-6bDjHyN8ZqIX7t1kVk/Ws8Z5HYBQi7gc1sKBVCUnFo4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
@@ -315,7 +315,7 @@ body.split .pane{width:50vw}
   .alist .c-nm{white-space:nowrap}
   .alist .c-job,.alist .c-src{max-width:16em}
   .alist .c-act{text-align:right; white-space:nowrap; width:1%}
-  .alist .c-act .btn{min-height:40px; padding:2px 12px; margin:2px 0}
+  .alist .c-act .btn{min-height:44px; padding:2px 12px; margin:0}
   .ln{background:none; border:0; padding:0; min-height:44px; font-weight:700; color:var(--pri-d); text-align:left; text-decoration:underline; text-underline-offset:3px}
   .kana{margin-left:8px; font-size:.9375rem; color:var(--g6); font-weight:400}
   .num{text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap}
@@ -330,6 +330,7 @@ body.split .pane{width:50vw}
   .cols{gap:8px; grid-template-columns:repeat(6,minmax(170px,1fr))}
   .col{padding:6px; min-height:120px}
   .col.f-off{display:none}
+  @media (max-width:700px){ .col.f-off:not(.m-off){display:block} }
   .col h3{display:flex; align-items:center; justify-content:space-between; font-size:.9375rem; margin:2px 4px 6px}
   .cards{gap:6px}
   .card{display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:6px; align-items:start; padding:4px 8px 6px; gap:0 6px}
@@ -372,6 +373,7 @@ body.split .pane{width:50vw}
   body.dock:not(.split) #a-main{margin-right:min(620px,42vw)}
   body.dock:not(.split) .sui-band{width:auto; max-width:calc(100% - min(620px,42vw))}
   body.dock .pane{width:min(620px,42vw); box-shadow:none; border-left:1px solid var(--g3)}
+  body.dock.split .pane{width:50vw}
   body.dock .cols{grid-template-columns:repeat(6,minmax(150px,1fr))}
   /* 詳細を並べている間は一覧の幅が狭いので、経路とフリガナを畳み、職種は1行で切る */
   body.dock .alist .c-src,body.dock .alist .kana,body.dock .alist .st .n{display:none}
@@ -809,6 +811,7 @@ function tabFromHash_(){ var h=String(location.hash||'').replace(/^#/,''); retur
 function restoreUi_(){
   tab=tabFromHash_()||readView_()||'board';
   filter=readFilter_();
+  if(filter.stage) mStage=filter.stage;
   calYm=readCalYm_();
   calKinds=readCalKinds_();
 }
@@ -966,7 +969,7 @@ function sumHtml_(base,nEnded){
   var today=today_(), now=Date.now();
   var byFlag=activeList_(base);
   var byStage=base.filter(function(a){ return !filter.stage||a.stage===filter.stage; });
-  var chip=function(kind,val,label,n,on,cls){ return '<button type="button" class="chip'+(cls?' '+cls:'')+'" data-act="sf" data-k="'+kind+'" data-v="'+esc(val)+'" aria-pressed="'+(on?'true':'false')+'">'+esc(label)+'<b>'+esc(n)+'</b></button>'; };
+  var chip=function(kind,val,label,n,on,cls){ return '<button type="button" id="b-sf-'+kind+'-'+(val||'all')+'" class="chip'+(cls?' '+cls:'')+'" data-act="sf" data-k="'+kind+'" data-v="'+esc(val)+'" aria-pressed="'+(on?'true':'false')+'">'+esc(label)+'<b>'+esc(n)+'</b></button>'; };
   return '<div class="sum" id="b-sum" role="group" aria-label="段階と注意で絞り込む">'+
     chip('stage','','すべて',byFlag.length,!filter.stage)+
     AtsCalc.STAGES.map(function(s){ return chip('stage',s.id,s.label,byFlag.filter(function(a){ return a.stage===s.id; }).length,filter.stage===s.id); }).join('')+
@@ -989,8 +992,8 @@ function boardHtml_(){
     (bView==='board'?'<div class="fi m-stage"><label for="b-mstage">段階</label><select id="b-mstage">'+AtsCalc.STAGES.map(function(s){
       var n=list.filter(function(a){ return a.stage===s.id; }).length;
       return '<option value="'+esc(s.id)+'"'+(s.id===mStage?' selected':'')+'>'+esc(s.no+'. '+s.label+'（'+n+'件）')+'</option>'; }).join('')+'</select></div>':'')+
-    '<div class="seg" role="group" aria-label="表示の形"><button type="button" data-act="bview" data-v="list" aria-pressed="'+(bView==='list'?'true':'false')+'">一覧</button><button type="button" data-act="bview" data-v="board" aria-pressed="'+(bView==='board'?'true':'false')+'">ボード</button></div>'+
-    '<div class="bar-r"><button type="button" class="btn pc-only" data-act="paste">📋 応募の知らせから足す</button>'+
+    '<div class="seg" role="group" aria-label="表示の形"><button type="button" id="b-v-list" data-act="bview" data-v="list" aria-pressed="'+(bView==='list'?'true':'false')+'">一覧</button><button type="button" id="b-v-board" data-act="bview" data-v="board" aria-pressed="'+(bView==='board'?'true':'false')+'">ボード</button></div>'+
+    '<div class="bar-r"><button type="button" class="btn" data-act="paste">📋 応募の知らせから足す</button>'+
     '<button type="button" class="btn pri" data-act="new">＋ 応募者を足す</button></div></div>'+
     sumHtml_(base,ended.length);
   if(showEnded){
@@ -998,7 +1001,13 @@ function boardHtml_(){
       (ended.length?ended.map(function(a){ var hired=a.stage==='hired'; return '<tr><td><button type="button" class="ln" data-act="open" data-id="'+esc(a.id)+'">'+esc(a.name)+'</button></td><td>'+esc(AtsCalc.stageLabel(a.stage))+(hired&&a.legacy_hired?'（取り込み元で入職済み）':'')+'</td><td>'+esc(hired?(a.start_on||a.closed_on||''):(a.closed_on||''))+'</td><td>'+esc(a.outcome_reason||'')+'</td></tr>'; }).join('')
         :'<tr><td colspan="4">終わった人はいません。</td></tr>')+'</tbody></table></div>';
   }
-  if(bView==='list') h+='<div id="b-body">'+listHtml_(list)+'</div>';
+  h+='<div id="b-body">'+bodyHtml_(list)+'</div>';
+  return h+calHtml_(all);
+}
+/* 一覧かボードの本体（上の帯の下・カレンダーの上） */
+function bodyHtml_(list){
+  var h='';
+  if(bView==='list') h=listHtml_(list);
   else{
     h+='<p class="hint pc-only">カードをつかんで別の列へ動かせます（置ける列は青い点線・Esc でやめる）。終わりにする時は名前を押して「終わりにする…」から。</p>';
     h+='<div class="cols">'+AtsCalc.STAGES.map(function(s){
@@ -1006,13 +1015,13 @@ function boardHtml_(){
       return '<section class="col'+(s.id===mStage?'':' m-off')+(filter.stage&&filter.stage!==s.id?' f-off':'')+'" data-stage="'+esc(s.id)+'" aria-label="'+esc(s.no+'. '+s.label)+'"><h3>'+esc(s.no+'. '+s.label)+'<span class="n">'+esc(cs.length)+'</span></h3><ul class="cards">'+cs.map(cardHtml_).join('')+'</ul></section>';
     }).join('')+'</div>';
   }
-  return h+calHtml_(all);
+  return h;
 }
 /* 探す文字は、打つたびに一覧と上の数だけを描き直す（帯ごと描き直すと打っている欄から手元が外れるため） */
 function onQuery_(t){
   qText=String(t.value||'').slice(0,60);
   var b=$('b-body'), s=$('b-sum');
-  if(bView==='list'&&b&&s){ var base=activeBase_(); b.innerHTML=listHtml_(activeList_(base)); s.outerHTML=sumHtml_(base,endedCount_()); return; }
+  if(b&&s){ var base=activeBase_(); b.innerHTML=bodyHtml_(activeList_(base)); s.outerHTML=sumHtml_(base,endedCount_()); return; }
   paintBoard_(); refocus_('b-q');
 }
 /* 段階・注意の札を押した（同じ札をもう一度押すと外す） */
@@ -1023,6 +1032,7 @@ function setSumFilter_(k,v){
   else return;
   if(k==='stage'&&filter.stage) mStage=filter.stage;
   saveFilter_(); paintBoard_();
+  refocus_('b-sf-'+k+'-'+(v&&(k==='stage'?isStage_(v):isFlag_(v))?v:'all'));
 }
 /* ── カレンダー（ボードの下。上の職種・経路の絞り込みがそのまま効く。押すとその方の詳細を開く） ── */
 var WD=['日','月','火','水','木','金','土'];
@@ -1061,7 +1071,13 @@ function calHtml_(list){
 }
 /* 描き直した後も、押したボタン・チェックに手元を戻す（キーボード・読み上げで迷わせない） */
 function refocus_(id){ var e=id?$(id):null; if(e&&!e.disabled&&e.focus) try{ e.focus(); }catch(err){ atsNote_('手元を戻す', err); } }
-function paintBoard_(){ var p=$('p-board'); if(p) p.innerHTML=boardHtml_(); }
+function paintBoard_(){
+  var p=$('p-board'); if(!p) return;
+  var keep=function(sel){ try{ var e=p.querySelector?p.querySelector(sel):null; return e?e.scrollLeft:0; }catch(err){ return 0; } };
+  var cx=keep('.cols'), sx=keep('#b-sum');
+  p.innerHTML=boardHtml_();
+  try{ var c=p.querySelector?p.querySelector('.cols'):null, sm=p.querySelector?p.querySelector('#b-sum'):null; if(c&&cx) c.scrollLeft=cx; if(sm&&sx) sm.scrollLeft=sx; }catch(err){ atsNote_('横の位置を戻す', err); }
+}
 
 /* ── ドラッグ（マウス・HTML5）。置ける列だけ強調し、Esc（ブラウザが止める）・外で離した時は何もしない ── */
 function onDragStart_(e){
@@ -2899,7 +2915,7 @@ function onClick_(e){
   else if(act==='paste') pasteApplicant_();
   else if(act==='cal-go'){ var ym=t.getAttribute('data-ym')||''; if(AtsCalc.isYm(ym)){ calYm=ym; saveCalYm_(); paintBoard_(); refocus_(t.id==='cal-now'?'cal-prev':t.id); } }
   else if(act==='ended'){ showEnded=!showEnded; paintBoard_(); refocus_('b-ended'); }
-  else if(act==='bview'){ var bv=t.getAttribute('data-v')==='board'?'board':'list'; if(bv!==bView){ bView=bv; saveBView_(); paintBoard_(); } }
+  else if(act==='bview'){ var bv=t.getAttribute('data-v')==='board'?'board':'list'; if(bv!==bView){ bView=bv; saveBView_(); paintBoard_(); refocus_('b-v-'+bv); } }
   else if(act==='sf') setSumFilter_(t.getAttribute('data-k')||'',t.getAttribute('data-v')||'');
   else if(act==='jump'){ var jt=$(t.getAttribute('data-to')||''); if(jt&&jt.scrollIntoView) try{ jt.scrollIntoView({block:'start'}); }catch(err){ atsNote_('節へ移る', err); } }
   else if(act==='undo'){ var fn=showUndo_.fn; hideUndo_(); if(fn) fn(); }
@@ -2942,7 +2958,7 @@ function onChange_(e){
   var t=e.target; if(!t) return;
   if(t.hasAttribute&&t.hasAttribute('data-filter')){ filter[t.getAttribute('data-filter')]=String(t.value||''); saveFilter_(); paintBoard_(); return; }
   if(t.hasAttribute&&t.hasAttribute('data-calk')){ var ck=t.getAttribute('data-calk'); if(AtsCalc.CAL_KINDS.some(function(k){ return k.id===ck; })){ calKinds=calKinds||calKindAll_(); calKinds[ck]=!!t.checked; saveCalKinds_(); paintBoard_(); refocus_('cal-k-'+ck); } return; }
-  if(t.id==='b-mstage'){ mStage=String(t.value); paintBoard_(); return; }
+  if(t.id==='b-mstage'){ mStage=String(t.value); if(filter.stage&&isStage_(mStage)){ filter.stage=mStage; saveFilter_(); } paintBoard_(); refocus_('b-mstage'); return; }
   if(t.id==='d-stage'){ var a=rowById_(curId); if(a&&t.value!==a.stage){ tryMove_(a,t.value).then(function(){ paintDetail_(); }); } return; }
   if(t.id==='ev-who'){ evalSwitch_(String(t.value)); return; }
   if(t.id==='dash-per'){ dashPeriod=DASH_PERIODS.some(function(x){ return x[0]===t.value; })?t.value:'month'; paintDash_(); return; }

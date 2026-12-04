@@ -1660,6 +1660,10 @@ const regMsg = (L, id) => String(L.ctx.reg[id || UID(1)] && L.ctx.reg[id || UID(
     const nb = L.writes.length;
     L.ctx.onClick_({ target: { closest: () => ({ hasAttribute: (k) => k === 'data-act', getAttribute: (k) => (k === 'data-act' ? 'bview' : k === 'data-v' ? 'board' : null) }) } });
     t('ボードへ切り替える・端末には ats_bview の「board」だけを残す', L.ctx.bView === 'board' && L.els['p-board'].innerHTML.includes('<div class="cols">') && L.writes.slice(nb).map((w) => w.join(':')).join() === 'local:set:ats_bview:board', L.writes.slice(nb));
+    L.els['p-board'].innerHTML = 'X'; L.els['b-body'] = { innerHTML: '' }; L.els['b-sum'] = { outerHTML: '' };
+    L.ctx.onInput_({ target: { id: 'b-q', value: 'コウノ', hasAttribute: () => false } });
+    t('ボードでも探す文字は本体だけを描き直す（探す欄を作り直さない＝打った字が逆順にならない）', L.els['p-board'].innerHTML === 'X' && L.els['b-body'].innerHTML.includes('<div class="cols">') && L.els['b-body'].innerHTML.includes('data-id="' + UID(1) + '"') && !L.els['b-body'].innerHTML.includes('data-id="' + UID(3) + '"'));
+    L.ctx.onInput_({ target: { id: 'b-q', value: '', hasAttribute: () => false } });
     const L2 = load({ local: { ats_bview: '"><x' }, tables: { ats_applicants: rows, ats_interviews: [], ats_settings: [], staff_names: [], ats_contacts: [] } });
     t('控えの表示の形が壊れていれば一覧', L2.ctx.bView === 'list');
     L.ctx.bView = 'list'; L.ctx.paintBoard_();
