@@ -1539,6 +1539,74 @@ const regMsg = (L, id) => String(L.ctx.reg[id || UID(1)] && L.ctx.reg[id || UID(
     }
   }
 
+  group('間違えて入れた記録を消す（0151・2026-12-04 本人指示）');
+  {
+    const CT = { id: UID(21), applicant_id: UID(1), at: NOW_ISO, channel: '電話', direction: 'out', summary: '架空の連絡' };
+    const IV = { id: UID(31), applicant_id: UID(1), round: 1, held_at: NOW_ISO, place: '架空', interviewers: ['架空 面接官'], memo: '' };
+    /* 連絡の記録 */
+    const L = await opened({ rpc: { ats_del: () => ({ ok: true, deleted: 1 }) } });
+    L.ctx.contacts = [CT]; L.ctx.contactsFor = UID(1); L.ctx.ivs = [IV];
+    const h = L.ctx.detailHtml_(L.ctx.rowById_(UID(1)));
+    t('連絡・面接・応募者に「消す」ボタンが出る', /data-act="ct-del" data-cid="[^"]+"/.test(h) && /data-act="iv-del" data-iv="[^"]+"/.test(h) && /data-act="app-del"/.test(h));
+    const r1 = await L.ctx.delContact_(UID(21)); await settle();
+    const c1 = L.rpcs().find((x) => x.name === 'ats_del');
+    t('連絡を消す: 確かめの窓（消す・危険の色）→ ats_del(contact, id) → 「消しました」と一覧から外す',
+      r1 === true && L.asks.length === 1 && L.asks[0].danger === true && c1 && c1.args.p_kind === 'contact' && c1.args.p_id === UID(21)
+      && L.ctx.contacts.length === 0 && /連絡の記録を消しました/.test(L.els['d-msg'].textContent), { r1, m: L.els['d-msg'].textContent });
+    const La = await opened({ answer: false });
+    La.ctx.contacts = [CT]; La.ctx.contactsFor = UID(1);
+    t('やめる を選ぶと送らない', (await La.ctx.delContact_(UID(21))) === false && La.rpcs().length === 0 && La.ctx.contacts.length === 1);
+    const L0 = await opened({ rpc: { ats_del: () => ({ ok: true, deleted: 0 }) } });
+    L0.ctx.contacts = [CT]; L0.ctx.contactsFor = UID(1);
+    const r0 = await L0.ctx.delContact_(UID(21));
+    t('消えた件数が0 → 「消しました」と言わない（もう消えています）', r0 === false && !/消しました/.test(L0.els['d-msg'].textContent) && /もう消えています/.test(L0.els['d-msg'].textContent));
+    const Ln = await opened({ rpc: { ats_del: () => ({ __error: { code: 'PGRST202', message: 'x' } }) } });
+    Ln.ctx.contacts = [CT]; Ln.ctx.contactsFor = UID(1);
+    const rn = await Ln.ctx.delContact_(UID(21));
+    t('データベースにまだ無い → 「まだ使えません」（消しましたと言わない・一覧も残す）', rn === false && /まだ使えません/.test(Ln.els['d-msg'].textContent) && Ln.ctx.contacts.length === 1);
+    /* 面接 */
+    const Li = await opened({ rpc: { ats_del: () => ({ ok: true, deleted: 1, evals: 2 }) } });
+    Li.ctx.ivs = [IV, Object.assign({}, IV, { id: UID(32), round: 2 })]; Li.ctx.evalStat[UID(31)] = { submitted: 2, total: 2 }; Li.ctx.ivEdit = UID(31);
+    const ri = await Li.ctx.delInterview_(UID(31));
+    const ci = Li.rpcs().find((x) => x.name === 'ats_del');
+    t('面接を消す: 評価の件数を窓に出し → ats_del(interview) → 一覧・評価の件数・直している状態から外す',
+      ri === true && /評価（提出済み2件/.test(Li.asks[0].lines.join('')) && ci.args.p_kind === 'interview' && ci.args.p_id === UID(31)
+      && Li.ctx.ivs.length === 1 && Li.ctx.ivs[0].id === UID(32) && !Li.ctx.evalStat[UID(31)] && Li.ctx.ivEdit === '' && /面接を消しました（評価2件も）/.test(Li.els['d-msg'].textContent),
+      { ri, m: Li.els['d-msg'].textContent });
+    /* 応募者 */
+    const Lp = await opened({ rpc: { ats_del: () => ({ ok: true, deleted: 1 }) }, tables: { ats_applicants: [app({ tenant_id: UID(99) })], ats_interviews: [], ats_settings: [], staff_names: [], ats_contacts: [], ats_files: [{ id: UID(41), object_key: UID(99) + '/' + UID(1) + '/' + UID(41) + '.pdf', file_name: '架空.pdf', applicant_id: UID(1) }] } });
+    const rp = await Lp.ctx.delApplicant_();
+    const names = Lp.rpcs().map((x) => x.name).join();
+    const rm = Lp.stores().find((x) => x.op === 'remove');
+    t('応募者を消す: 書類を置き場から消す → 台帳を消す → ats_del(applicant) の順。詳細を閉じ一覧から外す',
+      rp === true && names === 'ats_file_del,ats_del' && rm && rm.args[0].indexOf(UID(99) + '/' + UID(1) + '/' + UID(41) + '.pdf') >= 0
+      && Lp.ctx.rowById_(UID(1)) === null && Lp.ctx.curId === '' && /応募者を消しました/.test(Lp.els['a-msg'].textContent), { rp, names, m: Lp.els['a-msg'].textContent });
+    const Lf = await opened({ rpc: { ats_del: () => ({ ok: false, error: 'files' }) }, tables: { ats_applicants: [app({ tenant_id: UID(99) })], ats_interviews: [], ats_settings: [], staff_names: [], ats_contacts: [], ats_files: [] } });
+    const rf = await Lf.ctx.delApplicant_();
+    t('データベースが断った（書類が残る）→ 消さず理由を出す', rf === false && Lf.ctx.rowById_(UID(1)) !== null && /書類（PDF）が置き場に残っている/.test(Lf.els['d-msg'].textContent));
+    const Lr = await opened({ rpc: { ats_del: () => ({ ok: true, deleted: 1 }) }, storage: { remove: () => ({ data: null, error: { message: 'Failed to fetch' } }) }, tables: { ats_applicants: [app({ tenant_id: UID(99) })], ats_interviews: [], ats_settings: [], staff_names: [], ats_contacts: [], ats_files: [{ id: UID(41), object_key: 'k', file_name: 'x.pdf', applicant_id: UID(1) }] } });
+    const rr = await Lr.ctx.delApplicant_();
+    t('書類を置き場から消せない → 応募者は消さない（ats_del を呼ばない）', rr === false && !Lr.rpcs().some((x) => x.name === 'ats_del') && Lr.ctx.rowById_(UID(1)) !== null);
+    {
+      /* 手元では消せる方でも、消す直前に読み直して職員マスタへ登録済みなら、書類に触らず止める（反証レビュー 2026-12-04） */
+      const T = { ats_applicants: [app({ tenant_id: UID(99) })], ats_interviews: [], ats_settings: [], staff_names: [], ats_contacts: [], ats_files: [{ id: UID(41), object_key: 'k', file_name: 'x.pdf', applicant_id: UID(1) }] };
+      const Lz = await opened({ tables: T });
+      T.ats_applicants[0] = app({ tenant_id: UID(99), staff_id: 'S0009' });
+      const rz = await Lz.ctx.delApplicant_();
+      t('消す直前に読み直して登録済み → 書類を消さず・ats_del も呼ばず、理由を出す', rz === false && !Lz.stores().some((x) => x.op === 'remove') && Lz.rpcs().length === 0 && /職員マスタへ登録した方は消せません/.test(Lz.els['d-msg'].textContent));
+    }
+    for (const [lab, row] of [['職員マスタへ登録した方', app({ staff_id: 'S0001' })], ['確かめ中の方', app({ staff_pending_at: NOW_ISO })]]) {
+      const Ls = await opened({ row });
+      const hs = Ls.ctx.detailHtml_(Ls.ctx.rowById_(UID(1)));
+      t(lab + 'には応募者を消すボタンを出さず、押しても送らない', !/data-act="app-del"/.test(hs) && (await Ls.ctx.delApplicant_()) === false && Ls.rpcs().length === 0);
+    }
+    const BAD = '<img src=x onerror=alert(1)>"><script>alert(2)</script>';
+    const Lb = await opened({ row: app({ name: BAD }) });
+    Lb.ctx.contacts = [Object.assign({}, CT, { id: BAD })]; Lb.ctx.contactsFor = UID(1); Lb.ctx.ivs = [Object.assign({}, IV, { id: BAD })];
+    const hb = Lb.ctx.detailHtml_(Lb.ctx.rowById_(UID(1)));
+    t('危険な値の id はボタンの属性でエスケープ', !/<img|<script/i.test(hb.replace(/&lt;/g, '')) && !/data-cid="[^"]*"[^ >]*onerror/.test(hb));
+  }
+
   group('取り込み元の一覧の番号を詳細に出す（2026-12-04）');
   {
     const L = await opened({ row: app({ legacy_no: '50' }) });

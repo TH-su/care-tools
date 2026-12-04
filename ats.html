@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-dcXuJjSU0McCDCMrcULn8FRytt3LwU1d+UzS8J3jHnY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tXhVJq7V2iEw3P1qXXsRaZMPhRA4eJJuh1gNrApOyI4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
@@ -1020,7 +1020,8 @@ function detailHtml_(a){
   h+='<section class="sec" aria-labelledby="s-docs"><h3 id="s-docs">書類（履歴書など・PDF）</h3><div id="d-files">'+filesInner_(a)+'</div></section>';
   /* 連絡の記録 */
   h+='<section class="sec" aria-labelledby="s-ct"><h3 id="s-ct">連絡の記録</h3>'+
-    (contactsFor===a.id?(contacts.length?'<ul class="list">'+contacts.map(function(c){ return '<li><b>'+esc(fmtDT_(c.at))+'</b> '+esc(c.channel||'')+'（'+esc(c.direction==='out'?'こちらから':'先方から')+'）<br>'+esc(c.summary||'')+'</li>'; }).join('')+'</ul>':'<p class="muted">まだありません。</p>'):'<p class="muted">読み込んでいます…</p>')+
+    (contactsFor===a.id?(contacts.length?'<ul class="list">'+contacts.map(function(c){ return '<li><b>'+esc(fmtDT_(c.at))+'</b> '+esc(c.channel||'')+'（'+esc(c.direction==='out'?'こちらから':'先方から')+'）<br>'+esc(c.summary||'')+
+        '<div class="acts"><button type="button" class="btn sm ng" data-act="ct-del" data-cid="'+esc(c.id)+'"'+(delBusy?' disabled':'')+'>消す</button></div></li>'; }).join('')+'</ul>':'<p class="muted">まだありません。</p>'):'<p class="muted">読み込んでいます…</p>')+
     '<div class="fgrid"><div class="fi"><label for="c-ch">手段</label><select id="c-ch">'+AtsCalc.CHANNELS.map(function(c){ return '<option>'+esc(c)+'</option>'; }).join('')+'</select></div>'+
     '<div class="fi"><label for="c-dir">向き</label><select id="c-dir"><option value="out">こちらから</option><option value="in">先方から</option></select></div></div>'+
     '<div class="fi"><label for="c-sum">内容</label><textarea id="c-sum" maxlength="2000"></textarea></div>'+
@@ -1031,10 +1032,15 @@ function detailHtml_(a){
       var st=evalStat[v.id], tot=(st&&st.total!=null)?st.total:(v.interviewers||[]).length;
       return '<li><b>第'+esc(v.round)+'回</b> '+esc(fmtDT_(v.held_at))+' '+esc(v.place||'')+'<br>面接官: '+esc((v.interviewers||[]).join('・')||'未定')+
         '<br>評価: '+esc(st?AtsCalc.evalStatusText(st.submitted,tot):'数えています…')+(v.memo?'<br>'+esc(v.memo):'')+
-        '<div class="acts"><button type="button" class="btn sm pri" data-act="eval" data-iv="'+esc(v.id)+'">評価を入れる</button><button type="button" class="btn sm" data-act="iv-edit" data-iv="'+esc(v.id)+'">直す</button></div></li>';
+        '<div class="acts"><button type="button" class="btn sm pri" data-act="eval" data-iv="'+esc(v.id)+'">評価を入れる</button><button type="button" class="btn sm" data-act="iv-edit" data-iv="'+esc(v.id)+'">直す</button><button type="button" class="btn sm ng" data-act="iv-del" data-iv="'+esc(v.id)+'"'+(delBusy?' disabled':'')+'>消す</button></div></li>';
     }).join('')+'</ul>':'<p class="muted">まだありません。</p>')+ivFormHtml_(a,mine)+'</section>';
   /* 入職準備と職員マスタへの登録 */
   h+=prepHtml_(a);
+  /* 応募者ごと消す（間違えて登録した時・0151・2026-12-04 本人指示）。職員マスタへ登録した方・確かめている間の方は消せない */
+  h+='<section class="sec" aria-labelledby="s-del"><h3 id="s-del">この応募者を消す</h3>'+
+    (a.staff_id?'<p class="hint">職員マスタへ登録した方は消せません。</p>':isPending_(a)?'<p class="hint">'+esc(PENDING_MSG)+'。確かめ終わるまで消せません。</p>':
+      '<p class="hint">間違えて登録した時に使います。連絡の記録・面接・評価・書類（PDF）も一緒に消え、元に戻せません。</p>'+
+      '<button type="button" class="btn ngf" data-act="app-del"'+(delBusy?' disabled':'')+'>この応募者を消す…</button>')+'</section>';
   return h;
 }
 function ivFormHtml_(a,mine){
@@ -1726,6 +1732,89 @@ function saveInterview_(){
     got.forEach(function(v){ var i; for(i=0;i<ivs.length;i++) if(ivs[i].id===v.id){ ivs[i]=v; return; } ivs.push(v); });
     ivEdit=''; if(curId===id) clearDrafts_('i-'); paintAll_(); paintDetail_(); loadEvalStat_(id); dMsg_('面接を保存しました。','ok'); return true;
   })['catch'](function(e){ atsNote_('面接の保存', e); dMsg_(friendly_(e)); return false; });
+}
+
+/* ── 間違えて入れた記録を消す（0151 の ats_del・2026-12-04 本人指示「どの項目も削除機能がほしい」）──
+   連絡の記録・面接（評価も一緒に消える）・応募者（書類を先に置き場から消してから）を1件ずつ消す。
+   消すのは管理者だけ（データベースが確かめる）。「消しました」と出すのは、消えた件数が1の時だけ。0 は「もう消えています」と出して読み直す */
+var delBusy=false;
+function delFriendly_(e){ return (e&&e.atsFiles)?'書類（PDF）を消せませんでした。応募者は消していません。もう一度押してください。':noDb_(e)?'この機能はまだ使えません（データベースの準備ができていません）。':friendly_(e); }
+function delRun_(kind,id){ return rpc_('ats_del',{p_kind:kind,p_id:id}); }
+function delSet_(on){ delBusy=!!on; ['ct-del','iv-del','app-del'].forEach(function(k){ actBusy_(k,on); }); }
+function delContact_(cid){
+  if(delBusy||!cid) return Promise.resolve(false);
+  var c=null; contacts.forEach(function(x){ if(x&&x.id===cid) c=x; }); if(!c) return Promise.resolve(false);
+  return askConfirm_('この連絡の記録を消しますか？',[fmtDT_(c.at)+' '+(c.channel||'')+' の記録を消します。元に戻せません。'],'消す',true).then(function(ok){
+    if(!ok) return false;
+    var my=gen, id=curId; delSet_(true); dMsg_('消しています…','busy');
+    return delRun_('contact',cid).then(function(d){
+      if(my!==gen) return false;
+      if(d&&d.ok===true&&Number(d.deleted)===1){ contacts=contacts.filter(function(x){ return x.id!==cid; }); if(curId===id){ paintDetail_(); dMsg_('連絡の記録を消しました。','ok'); } return true; }
+      if(curId===id){ dMsg_('もう消えています。読み込み直します。','warn'); loadContacts_(id); }
+      return false;
+    })['catch'](function(e){ atsNote_('連絡の記録を消す', e); if(curId===id) dMsg_(delFriendly_(e)); return false; }).then(function(v){ delSet_(false); return v; });
+  });
+}
+function delInterview_(ivId){
+  if(delBusy||!ivId) return Promise.resolve(false);
+  var v=null; ivs.forEach(function(x){ if(x&&x.id===ivId) v=x; }); if(!v) return Promise.resolve(false);
+  var st=evalStat[ivId], n=st?Number(st.submitted)||0:0;
+  var lines=['第'+(v.round||'')+'回の面接（'+fmtDT_(v.held_at)+'）を消します。'+(n?'この面接の評価（提出済み'+n+'件・下書きも）も一緒に消えます。':'この面接に入れた評価があれば、一緒に消えます。'),'元に戻せません。'];
+  if(ivEdit===ivId&&hasDraft_('i-')) lines.push('直している面接の入力も捨てます。');
+  return askConfirm_('この面接を消しますか？',lines,'消す',true).then(function(ok){
+    if(!ok) return false;
+    var my=gen, id=curId; delSet_(true); dMsg_('消しています…','busy');
+    return delRun_('interview',ivId).then(function(d){
+      if(my!==gen) return false;
+      ivs=ivs.filter(function(x){ return x.id!==ivId; }); delete evalStat[ivId];
+      if(ivEdit===ivId){ ivEdit=''; clearDrafts_('i-'); }
+      paintAll_(); if(curId===id) paintDetail_();
+      if(d&&d.ok===true&&Number(d.deleted)===1){ if(curId===id) dMsg_('面接を消しました'+(Number(d.evals)?'（評価'+Number(d.evals)+'件も）':'')+'。','ok'); return true; }
+      if(curId===id) dMsg_('もう消えています。','warn');
+      return false;
+    })['catch'](function(e){ atsNote_('面接を消す', e); if(curId===id) dMsg_(delFriendly_(e)); return false; }).then(function(v2){ delSet_(false); return v2; });
+  });
+}
+var DEL_APP_NG={staff:'職員マスタへ登録した方は消せません。',pending:PENDING_MSG+'。確かめ終わるまで消せません。',files:'書類（PDF）が置き場に残っているため消していません。もう一度押してください。'};
+function delApplicant_(){
+  var a=rowById_(curId); if(delBusy||!a) return Promise.resolve(false);
+  if(a.staff_id||isPending_(a)){ dMsg_(a.staff_id?DEL_APP_NG.staff:DEL_APP_NG.pending); return Promise.resolve(false); }
+  var nIv=ivs.filter(function(v){ return v.applicant_id===a.id; }).length;
+  var lines=['「'+(a.name||'')+'」さんを消します。','面接'+nIv+'件と、その評価・連絡の記録・段階の記録・書類（PDF）も一緒に消えます。元に戻せません。'];
+  return openDlg_({title:'この応募者を消しますか？',lines:lines,ok:'消す',danger:true}).then(function(ok){
+    if(!ok) return false;
+    var my=gen, id=a.id; delSet_(true); dMsg_('書類を消しています…','busy');
+    /* 書類を先に置き場から消し、台帳の行も消す（応募者だけが消えて書類が残る形を作らない。データベースも書類が残る方は断る）。
+       消す直前に応募者をデータベースから読み直し、別の端末で職員マスタへ登録した・確かめ中になった方の書類は消さない（保管期限の削除と同じ守り） */
+    return Promise.resolve().then(function(){ return db_().from('ats_applicants').select('id,tenant_id,staff_id,staff_pending_at').eq('id',id); }).then(function(r){
+      var x=rows_(r)[0];
+      if(!x) return {ok:true,deleted:0,gone:true};
+      if(x.staff_id||x.staff_pending_at) return {ok:false,error:x.staff_id?'staff':'pending'};
+      return null;
+    }).then(function(pre){
+      if(pre) return pre;
+      return purgeFilesOf_([{id:a.id,tenant_id:a.tenant_id}]).then(function(fr){
+      if(fr.ng&&fr.ng.length) throw {atsFiles:true};
+      var chain=Promise.resolve();
+      (fr.ledger||[]).forEach(function(f){ chain=chain.then(function(){ return rpc_('ats_file_del',{p_id:f.id}); }); });
+      return chain;
+      }).then(function(){
+        if(my!==gen) return null;
+        dMsg_('消しています…','busy');
+        return delRun_('applicant',id);
+      });
+    }).then(function(d){
+      if(my!==gen||d===null) return false;
+      if(d&&d.ok===true){
+        apps=apps.filter(function(x){ return x.id!==id; }); ivs=ivs.filter(function(v){ return v.applicant_id!==id; });
+        if(curId===id) closeDetail_(true);
+        paintAll_(); setMsg(Number(d.deleted)===1?'応募者を消しました。':'もう消えています。',Number(d.deleted)===1?'ok':'warn');
+        return Number(d.deleted)===1;
+      }
+      if(curId===id){ dMsg_(DEL_APP_NG[d&&d.error]||'消せませんでした。'); loadFiles_(id); }
+      return false;
+    })['catch'](function(e){ atsNote_('応募者を消す', e); if(curId===id){ dMsg_(delFriendly_(e)); loadFiles_(id); } return false; }).then(function(v){ delSet_(false); return v; });
+  });
 }
 
 /* ── 評価の入力（面接官ごとに1件。管理者が紙の評価を代わりに入れられる＝面接官をその面接の面接官から選ぶ） ──
@@ -2547,6 +2636,9 @@ function onClick_(e){
     else swIv();
   }
   else if(act==='eval') openEval_(t.getAttribute('data-iv')||'');
+  else if(act==='ct-del') delContact_(t.getAttribute('data-cid')||'');
+  else if(act==='iv-del') delInterview_(t.getAttribute('data-iv')||'');
+  else if(act==='app-del') delApplicant_();
   else if(act==='save-prep') savePrep_();
   else if(act==='reg-start') regStart_();
   else if(act==='reg-check'&&curId) regCheck_(curId,false);
