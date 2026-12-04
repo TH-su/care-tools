@@ -125,6 +125,7 @@ console.log('控えのファイル（.txt）から入れる（2026-12-05）');
   t('入れた後に自分で保存しない（確かめてから保存してもらう）', /確かめてから保存してください/.test(JS) && !/applyImport\([\s\S]{0,800}save_\(/.test(JS));
   t('残りの文は textContent で出す（innerHTML に入れない）', /a-imp-text'\)\.textContent=/.test(JS) || /impText\.textContent=/.test(JS));
   t('読み取った中身を端末・外へ送らない（lsSet・fetch・rpc_ を使わない）', !/lsSet\(|fetch\(|rpc_\(/.test(blk));
+  t('控えで発生日が変わる時も年齢を数え直す（日付の欄・「今」と同じ道）', /ageAfterDateChange\([^;]*r\.fields\.occurDate[\s\S]{0,40}today_\(\)\);\s*\}\s*draft\.data=C\.applyImport\(/.test(JS));
   t('大きすぎる・UTF-8 でないファイルは入れずに知らせる', /160000/.test(JS) && /\\uFFFD|�/.test(JS));
 }
 
