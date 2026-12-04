@@ -762,7 +762,7 @@
   };
   var IMPORT_MAX = 40000;
   function impLabel(s) { return half(str(s)).replace(/[\s　（）()「」【】*_]/g, ''); }
-  var IMPORT_BY = {};
+  var IMPORT_BY = Object.create(null);
   IMPORT_KEYS.forEach(function (k) { IMPORT_BY[impLabel(TEXT_LABEL[k])] = k; });
   Object.keys(IMPORT_ALIASES).forEach(function (a) { IMPORT_BY[impLabel(a)] = IMPORT_ALIASES[a]; });
   /* 「その他特記すべき事項」は欄が2つある（4 の special と 9 の note）。紙の上の位置の名前で分ける */
@@ -774,37 +774,37 @@
     var q = /^◇([^：:\n]{1,40})[：:]/.exec(t);
     return q && (diamond || IMPORT_BY[impLabel(q[1])]) ? t.slice(1) : null;
   }
-  /* 「発生日時」の本文を 発生日・時・分 に分ける。日付の一致の終わりから後を時刻として読む（日付の字数を決め打ちしない）。
-     日付が読めない時は時刻も入れない（別の日に時刻だけが付かないように）。午前・午後と「半」も読む（反証レビュー 2026-12-05） */
+  /* 「発生日時」の本文を 発生日・時・分 に分ける（反証レビュー・差分審査 2026-12-05）。
+     ・日付は行の頭の「年・月・日」だけを読み、日付が読めない時は時刻も入れない（別の日に時刻だけが付かないように）
+     ・時刻は1行目だけから読み、決まった形（曜日のかっこ・午前/午後・時:分[:秒]・時分・時半・頃・後ろの am/pm）だけを受ける。
+       それ以外の文字が1字でも残れば、12時間ずれうるので時刻を入れずに知らせる（語を並べて止めるのでなく、形を決めて受ける）
+     ・午前12時・午後12時は読みが割れるので入れない。am/pm の 12 も同じ */
+  var WD_EN = /^(mon|monday|tue|tues|tuesday|wed|wednesday|thu|thur|thurs|thursday|fri|friday|sat|saturday|sun|sunday|hol|holiday)\.?$/i;
+  function wdParen(s) {
+    var parts = trim(s).split(/\s*[・,\/]\s*/);
+    return parts.length > 0 && parts.every(function (w) { return /^[日月火水木金土祝]曜?日?$/.test(w) || WD_EN.test(w); });
+  }
   function parseOccur(body) {
     var h = half(trim(body)), r = { date: '', hour: null, min: null, warn: '' };
-    var m = /^(\d{4})[ \t　]*[-\/.年][ \t　]*(\d{1,2})[ \t　]*[-\/.月][ \t　]*(\d{1,2})[ \t　]*日?/.exec(h);
+    var m = /^(\d{4})[ \t　]*[-\/.年][ \t　]*(\d{1,2})[ \t　]*[-\/.月][ \t　]*(\d{1,2})(?!\d)[ \t　]*日?/.exec(h);
     var d = m ? m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2) : '';
-    if (!m || !isIso(d)) { r.warn = '発生日時の日付が読めないため、この欄の日付と時刻は入れていません（' + trim(body).slice(0, 20) + '）'; return r; }
+    if (!m || !isIso(d)) { r.warn = '発生日時の日付が読めないため、発生日と時刻は入れていません（' + trim(body).slice(0, 20) + '）'; return r; }
     r.date = d;
-    /* 時刻は1行目だけから読む。全角の点は半角にそろえる（ｐ．ｍ．を p.m. として扱う） */
-    var line = h.slice(m[0].length).split('\n')[0].replace(/．/g, '.').replace(/^[\s　]+/, '');
-    /* 曜日のかっこ（（木）・(土・祝)・（金曜日）・(Thu)）だけを捨てる。曜日の名前だけのかっこに限る（(PM) などは捨てない） */
-    var wq = /^[(（]([^)）]{1,16})[)）]/.exec(line);
-    if (wq && (/^[日月火水木金土祝曜・\s]+$/.test(wq[1]) || /^\s*(mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?(\s*[・,\/]\s*(mon|tue|wed|thu|fri|sat|sun|hol)[a-z]*\.?)*\s*$/i.test(wq[1]))) line = line.slice(wq[0].length);
-    var rest = line.replace(/^[\s　,、T]*/, '');
-    /* 時刻の入ったかっこは外して時刻として読む */
-    var pq = /^[(（]([^)）]*)[)）]/.exec(rest);
-    if (pq && /\d/.test(pq[1])) rest = pq[1] + rest.slice(pq[0].length);
-    if (!trim(rest)) return r;
     var bad = '発生日時の時刻が読めないため、時刻は入れていません';
-    rest = rest.replace(/\b([ap])\s*\.?\s*m\b\.?/gi, function (x, c) { return c.toLowerCase() + 'm'; });
-    /* 時刻の後ろに文（「居室にて」「～18:10」・次の行の本文など）が続いてもよい。秒は読み捨てる */
-    var t = /^(午前|午後|AM|PM|am|pm)?\s*(\d{1,2})\s*(?:[:：]\s*(\d{1,2})(?:\s*[:：]\s*\d{1,2})?\s*分?|時\s*(?:(半)|(\d{1,2})\s*分?)?)\s*(AM|PM|am|pm)?(?:\s*頃|\s*ごろ)?(?=$|[\s　(（～~〜\-、,。])/.exec(rest);
-    if (!t) { r.warn = bad; return r; }
-    if (t[1] && t[6]) { r.warn = bad; return r; }
-    /* 時刻の後ろの同じ行に、午前・午後・朝・昼・夕・晩・夜・am・pm のような時間帯の語が1つでもあれば、12時間ずれうるので入れずに知らせる
-       （「（夕食後）」のような文でも入れない側に倒す。違う時刻が黙って入るより、手で入れてもらう方を選ぶ・審査 2026-12-05） */
-    if (/(午前|午後|朝|昼|夕|晩|夜|深夜|未明|明け方|[ap]m\b)/i.test(rest.slice(t[0].length))) { r.warn = bad; return r; }
-    var hh = +t[2], mm = t[4] ? 30 : (t[3] != null ? +t[3] : (t[5] != null ? +t[5] : 0)), ap = (t[1] || t[6] || '').toLowerCase();
-    if (ap && hh > 12) { r.warn = bad; return r; }
-    if ((ap === '午後' || ap === 'pm') && hh < 12) hh += 12;
-    if ((ap === '午前' || ap === 'am') && hh === 12) hh = 0;
+    var line = trim(h.slice(m[0].length).split('\n')[0].replace(/．/g, '.').replace(/　/g, ' '));
+    var wq = /^[(（]([^)）]{1,20})[)）]/.exec(line);
+    if (wq && wdParen(wq[1])) line = trim(line.slice(wq[0].length));
+    line = line.replace(/^[,、T]\s*/, '');
+    if (!line) return r;
+    /* 時刻だけをかっこで包んだ形（「（18時ごろ）」）は外す。かっこの後ろに字が続く時は外さない */
+    var pq = /^[(（]([^)）]*)[)）]$/.exec(line);
+    if (pq) line = trim(pq[1]);
+    line = line.replace(/([ap])\s*\.?\s*m\.?$/i, function (x, c) { return ' ' + c.toLowerCase() + 'm'; });
+    var t = /^(午前|午後)?\s*(\d{1,2})\s*(?:[:：]\s*(\d{2})(?:\s*[:：]\s*\d{2})?|時\s*(?:(半)|(\d{1,2})\s*分)?)\s*(?:頃|ごろ)?\s*(am|pm)?$/.exec(line);
+    if (!t || (t[1] && t[6])) { r.warn = bad; return r; }
+    var hh = +t[2], mm = t[4] ? 30 : (t[3] != null ? +t[3] : (t[5] != null ? +t[5] : 0)), ap = t[1] || t[6] || '';
+    if (ap && (hh > 12 || hh === 12)) { r.warn = bad; return r; }
+    if (ap === '午後' || ap === 'pm') hh += 12;
     if (hh > 23 || mm > 59) { r.warn = bad; return r; }
     r.hour = String(hh); r.min = String(mm);
     return r;
@@ -813,7 +813,7 @@
     var out = { fields: {}, found: [], unknown: [], preamble: '', warns: [] };
     var src = str(text).replace(/^﻿/, '').replace(/\r\n?/g, '\n');
     if (src.length > IMPORT_MAX) { out.warns.push('ファイルが大きすぎます。1通の報告の控えを選んでください'); return out; }
-    var cur = null, buf = [], pre = [], seen = {}, dateClash = false, timeClash = false;
+    var cur = null, buf = [], pre = [], seen = Object.create(null), dateClash = false, timeClash = false, occBadDate = false, occBadTime = false;
     /* 「◆発生日時」と「◆発生の時・分」で時刻が食い違う時は、時刻を入れずに知らせる */
     function putTime(k, v) {
       if (Object.prototype.hasOwnProperty.call(out.fields, k)) { if (out.fields[k] !== v) timeClash = true; return; }
@@ -838,7 +838,8 @@
         seen[key] = 1;
         if (key === '@occur' || key === 'occurDate') {
           var oc = parseOccur(body);
-          if (oc.warn) out.warns.push(key === 'occurDate' && !oc.date ? '発生日が読めないため、入れていません' : oc.warn);
+          if (oc.warn) out.warns.push(key === 'occurDate' && !oc.date ? '発生日が読めないため、発生日と時刻は入れていません' : oc.warn);
+          if (!oc.date) occBadDate = true; else if (oc.warn) occBadTime = true;
           if (oc.date) putDate(oc.date);
           if (oc.date && oc.hour !== null) { putTime('occurHour', oc.hour); putTime('occurMin', oc.min); }
         } else if (key === 'occurHour' || key === 'occurMin') {
@@ -864,7 +865,8 @@
     flush();
     out.preamble = pre.join('\n').replace(/^\s+|\s+$/g, '');
     if (timeClash && !dateClash) out.warns.push('発生の時刻が2か所で食い違うため、時刻は入れていません');
-    if (dateClash || timeClash) { delete out.fields.occurHour; delete out.fields.occurMin; out.found = out.found.filter(function (k) { return k !== 'occurHour' && k !== 'occurMin'; }); }
+    if (occBadDate) { delete out.fields.occurDate; out.found = out.found.filter(function (k) { return k !== 'occurDate'; }); }
+    if (dateClash || timeClash || occBadDate || occBadTime) { delete out.fields.occurHour; delete out.fields.occurMin; out.found = out.found.filter(function (k) { return k !== 'occurHour' && k !== 'occurMin'; }); }
     if (!out.found.length && !out.warns.length && !out.unknown.length) out.warns.push('「◆欄名：」の印のある欄が見つかりません。仕上げ番の控えのファイルを選んでください');
     if (out.unknown.length) out.warns.push('入れる欄の無い文が ' + out.unknown.length + ' か所あります（下に出しています。必要なら手で写してください）');
     return out;
