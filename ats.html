@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-6bDjHyN8ZqIX7t1kVk/Ws8Z5HYBQi7gc1sKBVCUnFo4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-0bSXoOwR15fE7dVJht2r723TyPVvscOjMMMvL6pqaUg='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
@@ -301,6 +301,29 @@ body.split .pane{width:50vw}
   .chip.fl[aria-pressed="true"]{background:var(--warn-tx); border-color:var(--warn-tx); color:#fff}
   .sum-sep{width:1px; height:28px; background:var(--g3); margin:0 3px}
   /* 一覧（1人1行） */
+  /* 面接予定（1つの表・日のまとまり）と集計（合計の帯・段階と経路を横に） 2026-12-04 */
+  .s-bar h2,.d-bar h2{margin:0}
+  .s-bar .bar-gap{flex:1 1 0}
+  .s-sum{color:var(--g7); font-size:.9375rem} .s-sum b{color:var(--g9); font-size:1.0625rem; font-variant-numeric:tabular-nums}
+  .stbl th,.stbl td{padding:2px 10px; vertical-align:middle; border-width:0 0 1px; border-color:var(--g2)}
+  .stbl thead th{background:none; border-bottom:2px solid var(--g3); color:var(--g7); font-size:.9375rem; padding:4px 10px; white-space:nowrap}
+  .stbl tr.s-grp th{background:var(--g1); color:var(--g9); font-size:.9375rem; padding:4px 10px; border-top:2px solid var(--g3)}
+  .stbl tr.s-grp .n{margin-left:10px; color:var(--g7); font-weight:600}
+  .stbl .s-nm{white-space:nowrap; font-weight:400; background:none}
+  .stbl .s-t{width:1%; font-weight:700}
+  .stbl tr.s-none td{padding:8px 10px}
+  .stbl .s-act{width:1%; white-space:nowrap}
+  .stbl tbody tr:not(.s-grp):hover > *{background:var(--g0)}
+  .kps{display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:0; margin:0 0 12px; border:1px solid var(--g3); border-radius:10px; overflow:hidden; max-width:900px}
+  .kp{padding:6px 12px; background:var(--ats-surface)} .kp+.kp{border-left:1px solid var(--g3)}
+  .kp dt{font-size:.9375rem; color:var(--g7)} .kp dd{margin:0; font-size:1.375rem; font-weight:700; font-variant-numeric:tabular-nums}
+  .d-grid{display:grid; grid-template-columns:minmax(0,1fr); gap:8px 20px}
+  .d-grid h3{margin:4px 0 6px}
+  .d-st-in{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 12px; align-items:start}
+  .d-st-in .chart-box{max-width:none; height:300px}
+  .d-grid .tbl th,.d-grid .tbl td{padding:3px 8px}
+  .d-defs{margin:10px 0 0} .d-defs summary{display:list-item; padding:11px 0; cursor:pointer; font-weight:600; color:var(--pri-d)}
+  .d-defs .hint{margin:2px 0}
   .alist{width:100%; border-collapse:separate; border-spacing:0; background:var(--ats-surface)}
   .alist th,.alist td{padding:0 10px; border-bottom:1px solid var(--g2); text-align:left; vertical-align:middle; font-weight:400}
   .alist thead th{font-size:.9375rem; font-weight:700; color:var(--g7); border-bottom:2px solid var(--g3); padding:3px 10px; white-space:nowrap}
@@ -390,6 +413,25 @@ body.split .pane{width:50vw}
   .alist .c-fl span{display:block; margin:0}
   .fi-q{flex:1 1 150px}
   .fi.inl select{max-width:11em}
+}
+@media screen and (min-width:1280px){
+  .d-grid{grid-template-columns:minmax(0,5fr) minmax(0,6fr)}
+}
+@media screen and (max-width:700px){
+  .kps{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .kp:nth-child(4){border-left:0} .kp:nth-child(n+4){border-top:1px solid var(--g3)}
+  .d-st-in{grid-template-columns:minmax(0,1fr)}
+  .d-st-in .chart-box{height:240px}
+  /* 面接予定: 1件を札の形に（時刻・氏名の行の下に、職種・面接官・回・場所） */
+  .stbl thead{display:none}
+  .stbl,.stbl tbody,.stbl tr,.stbl th,.stbl td{display:block}
+  .stbl tr:not(.s-grp):not(.s-none){display:flex; flex-wrap:wrap; align-items:center; gap:0 8px; padding:4px 4px 8px; border-bottom:1px solid var(--g2)}
+  .stbl tr:not(.s-grp) > *{border:0; padding:0 4px}
+  .stbl .s-t{width:auto; flex:0 0 auto; text-align:left}
+  .stbl .s-nm{flex:1 1 0; min-width:0; white-space:normal}
+  .stbl .s-job{flex:1 0 100%; font-weight:600}
+  .stbl .s-iv,.stbl .s-rd,.stbl .s-pl{flex:0 0 auto; font-size:.9375rem; color:var(--g7); text-align:left}
+  .stbl .s-iv:empty,.stbl .s-pl:empty{display:none}
 }
 @media screen and (max-width:700px){
   .cols{grid-template-columns:minmax(0,1fr)}
@@ -2497,18 +2539,25 @@ function regResend_(){
 }
 
 /* ═══════════ 面接予定 ═══════════ */
-function schedRows_(list){
+/* 今日・明日は時刻だけ、それ以降は日付と時刻（同じ日のまとまりの中で日付をくり返さない） */
+function schedWhen_(v,dayOnly){ var s=fmtDT_(v.held_at); if(dayOnly){ var m=/(\d{1,2}:\d{2})\s*$/.exec(s); if(m) return m[1]; } return s; }
+function schedRows_(list,dayOnly){
   return list.map(function(v){
     var a=rowById_(v.applicant_id)||{};
-    return '<tr><td>'+esc(fmtDT_(v.held_at))+'</td><td><button type="button" class="btn sm" data-act="open" data-id="'+esc(v.applicant_id)+'">'+esc(a.name||'')+'</button></td><td>'+esc((a.jobs||[]).join('・'))+'</td><td>'+esc((v.interviewers||[]).join('・'))+'</td><td class="num">'+esc(v.round)+'</td><td>'+esc(v.place||'')+'</td>'+
-      '<td class="pc-only"><button type="button" class="btn sm" data-act="print-sheet" data-iv="'+esc(v.id)+'">白紙の評価シート</button></td></tr>';
+    return '<tr><td class="s-t num">'+esc(schedWhen_(v,dayOnly))+'</td><th scope="row" class="s-nm"><button type="button" class="ln" data-act="open" data-id="'+esc(v.applicant_id)+'">'+esc(a.name||'')+'</button></th><td class="s-job">'+esc((a.jobs||[]).join('・'))+'</td><td class="s-iv">'+esc((v.interviewers||[]).join('・'))+'</td><td class="s-rd num">第'+esc(v.round)+'回</td><td class="s-pl">'+esc(v.place||'')+'</td>'+
+      '<td class="s-act pc-only"><button type="button" class="btn sm" data-act="print-sheet" data-iv="'+esc(v.id)+'">白紙の評価シート</button></td></tr>';
   }).join('');
 }
 function paintSched_(){
   var b=AtsCalc.scheduleBuckets(ivs,Date.now()), p=$('p-sched'); if(!p) return;
-  var tb=function(title,list){ return '<h3>'+esc(title)+'（'+esc(list.length)+'件）</h3>'+(list.length?'<div class="tbl-wrap"><table class="tbl"><thead><tr><th>時刻</th><th>氏名</th><th>職種</th><th>面接官</th><th class="num">回</th><th>場所</th><th class="pc-only">印刷</th></tr></thead><tbody>'+schedRows_(list)+'</tbody></table></div>':'<p class="muted">ありません。</p>'); };
-  var html='<h2>面接予定</h2><div class="acts pc-only"><button type="button" class="btn" data-act="print-sched">面接予定（今日・明日）を印刷</button></div>'+
-    tb('今日',b.today)+tb('明日',b.tomorrow)+tb('それ以降（7日先まで）',b.later);
+  var n=b.today.length+b.tomorrow.length+b.later.length;
+  var grp=function(title,list,dayOnly){ return '<tbody><tr class="s-grp"><th colspan="7" scope="rowgroup">'+esc(title)+'<span class="n">'+esc(list.length)+'件</span></th></tr>'+
+    (list.length?schedRows_(list,dayOnly):'<tr class="s-none"><td colspan="7" class="muted">ありません</td></tr>')+'</tbody>'; };
+  var html='<div class="bar s-bar"><h2>面接予定</h2><span class="s-sum">今日 <b>'+esc(b.today.length)+'</b>・明日 <b>'+esc(b.tomorrow.length)+'</b>・7日先まで <b>'+esc(b.later.length)+'</b> 件</span><span class="bar-gap"></span>'+
+    '<button type="button" class="btn pc-only" data-act="print-sched">面接予定（今日・明日）を印刷</button></div>';
+  html+=n?'<div class="tbl-wrap"><table class="tbl stbl"><thead><tr><th class="num">時刻</th><th>氏名</th><th>職種</th><th>面接官</th><th class="num">回</th><th>場所</th><th class="pc-only">印刷</th></tr></thead>'+
+    grp('今日',b.today,true)+grp('明日',b.tomorrow,true)+grp('それ以降（7日先まで）',b.later,false)+'</table></div>'
+    :'<p class="empty">7日先までの面接はありません。面接は応募者の詳細の「面接」から足します。</p>';
   p.innerHTML=html;
 }
 /* 印刷の前に施設情報を待つ（入居者マスタ・デイ利用表・フェイスシートと同じ作り） */
@@ -2595,20 +2644,24 @@ function paintDash_(){
   if(!dashPeriod) dashPeriod=AtsCalc.defaultPeriod(apps,today_());
   var f=dashData_(), all=AtsCalc.STAGES.concat(AtsCalc.END_STAGES);
   var per=DASH_PERIODS;
-  var html='<h2>集計</h2><div class="fi" style="max-width:260px"><label for="dash-per">期間（受付日）</label><select id="dash-per">'+per.map(function(x){ return '<option value="'+x[0]+'"'+(x[0]===dashPeriod?' selected':'')+'>'+esc(x[1])+'</option>'; }).join('')+'</select></div>'+
+  var t=f.tot||{}, kp=function(k,v){ return '<div class="kp"><dt>'+esc(k)+'</dt><dd>'+esc(v==null?0:v)+'</dd></div>'; };
+  var html='<div class="bar d-bar"><h2>集計</h2><div class="fi inl"><label for="dash-per">期間（受付日）</label><select id="dash-per">'+per.map(function(x){ return '<option value="'+x[0]+'"'+(x[0]===dashPeriod?' selected':'')+'>'+esc(x[1])+'</option>'; }).join('')+'</select></div></div>'+
+    '<dl class="kps" aria-label="この期間の人数（1人を1回だけ数える）">'+kp('応募',t.n)+kp('面接',t.interviewed)+kp('内定',t.offered)+kp('採用',t.accepted)+kp('入職',t.hired)+kp('辞退',t.declined)+'</dl>'+
     (f.years?'<h3>年ごと（受付日の年）</h3><div class="tbl-wrap"><table class="tbl"><thead><tr><th>年</th><th class="num">応募</th><th class="num">面接</th><th class="num">採用</th><th class="num">入職</th><th class="num">辞退</th></tr></thead><tbody>'+
       (f.years.length?f.years.map(function(y){ return '<tr><td>'+esc(y.year)+'</td><td class="num">'+esc(y.n)+'</td><td class="num">'+esc(y.interviewed)+'</td><td class="num">'+esc(y.accepted)+'</td><td class="num">'+esc(y.hired)+'</td><td class="num">'+esc(y.declined)+'</td></tr>'; }).join(''):'<tr><td colspan="6">応募はありません。</td></tr>')+'</tbody></table></div>':'')+
-    '<h3>段階ごとの人数（'+esc(f.total)+'人）</h3><div class="chart-box"><canvas id="dash-chart" role="img" aria-label="段階ごとの人数の横棒（下の表と同じ数）"></canvas></div>'+
-    '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>段階</th><th class="num">人数</th></tr></thead><tbody>'+all.map(function(s){ return '<tr><td>'+esc(AtsCalc.stageLabel(s.id))+'</td><td class="num">'+esc(f.stages[s.id])+'</td></tr>'; }).join('')+'</tbody></table></div>'+
-    '<h3>経路ごと</h3><div class="tbl-wrap"><table class="tbl"><thead><tr><th>経路</th><th class="num">応募</th><th class="num">面接率</th><th class="num">内定率</th><th class="num">採用率</th><th class="num">入職率</th><th class="num">辞退率</th></tr></thead><tbody>'+
+    '<div class="d-grid"><section class="d-st"><h3>今の段階ごとの人数（'+esc(f.total)+'人）</h3><div class="d-st-in"><div class="chart-box"><canvas id="dash-chart" role="img" aria-label="段階ごとの人数の横棒（横の表と同じ数）"></canvas></div>'+
+    '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>段階</th><th class="num">人数</th></tr></thead><tbody>'+all.map(function(s){ return '<tr><td>'+esc(AtsCalc.stageLabel(s.id))+'</td><td class="num">'+esc(f.stages[s.id])+'</td></tr>'; }).join('')+'</tbody></table></div></div></section>'+
+    '<section class="d-src"><h3>経路ごと</h3><div class="tbl-wrap"><table class="tbl"><thead><tr><th>経路</th><th class="num">応募</th><th class="num">面接率</th><th class="num">内定率</th><th class="num">採用率</th><th class="num">入職率</th><th class="num">辞退率</th></tr></thead><tbody>'+
     (f.sources.length?f.sources.map(function(s){ return '<tr'+(s.few?' class="few"':'')+'><td>'+esc(s.source)+(s.few?'（少数）':'')+'</td><td class="num">'+esc(s.n)+'</td><td class="num">'+esc(AtsCalc.rate(s.interviewed,s.n))+'</td><td class="num">'+esc(AtsCalc.rate(s.offered,s.n))+'</td><td class="num">'+esc(AtsCalc.rate(s.accepted,s.n))+'</td><td class="num">'+esc(AtsCalc.rate(s.hired,s.n))+'</td><td class="num">'+esc(AtsCalc.rate(s.declined,s.n))+'</td></tr>'; }).join('')
-      :'<tr><td colspan="7">この期間の応募はありません。</td></tr>')+'</tbody></table></div>'+
+      :'<tr><td colspan="7">この期間の応募はありません。</td></tr>')+'</tbody></table></div></section></div>'+
+    '<details class="d-defs"><summary>率の数え方</summary>'+
     '<p class="hint">面接率＝面接の記録がある人（取り込みで入れた面接日を含む）／応募。</p>'+
     '<p class="hint">内定率＝内定以上に進んだ人／応募。</p>'+
     '<p class="hint">採用率＝内定以上に進んだ人と、取り込み元で入職済みの人／応募。</p>'+
     '<p class="hint">入職率＝入職完了（取り込み元で入職済みを含む）／応募。</p>'+
     '<p class="hint">辞退率＝辞退／応募。</p>'+
-    '<p class="hint">10件未満の経路は灰色で「少数」と出します。'+(f.multiSource?'経路が2つ以上の応募（'+esc(f.multiSource)+'件）は、それぞれの経路に1件ずつ数えています。':'')+'</p>';
+    '<p class="hint">10件未満の経路は灰色で「少数」と出します。'+(f.multiSource?'経路が2つ以上の応募（'+esc(f.multiSource)+'件）は、それぞれの経路に1件ずつ数えています。':'')+'</p>'+
+    '<p class="hint">上の人数（応募・面接・内定・採用・入職・辞退）は、経路が2つ以上の方も1人として数えます。</p></details>';
   p.innerHTML=html;
   drawChart_(f);
 }
