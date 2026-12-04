@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-jADvHtJEutV9hn2NkcN8N+164xYhs/EosVfvKdnja0M='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-axuC9BufF6LjJFOs+9B4g6nC37uc2nfErWKxiwRA0C4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, user-scalable=yes">
 <meta http-equiv="Cache-Control" content="no-store">
 <meta name="robots" content="noindex,nofollow">
@@ -208,6 +208,10 @@ main { padding: 0 10px 60px; }
 
 /* ── グリッド ── */
 #gridWrap { overflow: auto; background: #fff; border: 1px solid var(--g3); max-height: var(--grid-max-h, calc(100vh - 150px)); }
+/* 記号の時間の1行（2026-12-04 本人指示「シフト表の右上・枠の直上に小さく1行」）: 画面だけ（noprint）。高さは決め打ちの1行で、
+   狭い幅でも折り返さず、はみ出す分は切る（表の箱・上のバーを押し広げない）。字の色は tokens.css の --c-ink2（地との差 8:1） */
+#symTimes { display: block; text-align: right; font-size: 12px; line-height: 18px; height: 18px; color: #414E5A;
+  white-space: nowrap; overflow: hidden; padding: 0 2px; }
 /* 表を下へ送る時に日付・曜日の帯が付いてこない時がある不具合の直し（2026-11-30 本人指示）。
  * 表の箱の中と画面全体の2つのスクロールが重なり、表を送り切った時・表の外で回した時に画面全体が動いて、
  * 表の箱ごと上のツールバーの裏へ潜り、帯も隠れていた。
@@ -276,6 +280,11 @@ tr.staffline td { border-top: 2.5px solid #000; }
    画面には出ない。印刷と計測(printsim)で同一寸法になるよう media非依存の通常ルールにする。 */
 table.sheet tr.splittitle th { text-align: left; font-size: 0.875rem; font-weight: 700;
   background: #fff !important; color: #000 !important; border-bottom: 2px solid #000; padding: 3px 6px; }
+/* 記号の時間の1行（2026-12-04 本人指示）: 分割印刷の題の行の中の右に小さく。行を足さず、折り返さない（題の行の高さを変えない）。
+   入りきらない時は1行の方を右で切る。印刷と計測(printsim)で同じ寸法になるよう media 非依存の通常ルールにする */
+table.sheet tr.splittitle th .splithead { display: flex; align-items: center; justify-content: space-between; gap: 12px; white-space: nowrap; overflow: hidden; }
+table.sheet tr.splittitle th .splitttl { flex: none; }
+table.sheet tr.splittitle th .symtimes-split { flex: 0 1 auto; min-width: 0; overflow: hidden; font-size: 10px; font-weight: 400; }
 /* 印刷範囲（職員行）と必要数・残数行の境目 */
 tfoot tr:first-child td { border-top: 3px double #000; }
 table.sheet .sticky1 { position: sticky; left: 0; z-index: 15; }
@@ -473,8 +482,13 @@ dialog h3 { margin-top: 0; }
   #printTitle { display: inline-block !important; width: auto; max-width: 100%; font-size: 16px; font-weight: 700; margin: 0 0 6px; }
   /* A3縦2分割は各ページ表内の splittitle で識別するため、外側の #printTitle は出さない（1ページ目の重複回避） */
   body.printsplit #printTitle { display: none !important; }
+  /* 記号の時間の1行（2026-12-04 本人指示）: A3横は題と同じ行の右端に小さく（右へ寄せる float）。高さは題の行（30px）より低いので
+     紙の高さ・題の高さ（printTitleH_）・日付の列の幅・倍率は変わらない。シフト表のビューの時だけ JS が hidden を外す。分割印刷は表の中に出す */
+  #printSymTimes:not([hidden]) { display: block !important; float: right; font-size: 11px; line-height: 16px; font-weight: 400; color: #000; white-space: nowrap; margin: 0; }
+  body.printsplit #printSymTimes { display: none !important; }
 }
 #printTitle { display: none; }
+#printSymTimes { display: none; }
 
 /* 印刷サイズ計測用: 印刷時と同じ寸法ルールを画面上で一時適用するためのクラス
    （@media print のテーブル寸法ルールと必ず同期させること） */
@@ -496,6 +510,8 @@ body.printsim table.sheet .sticky1 { border-left: 1px solid #000; }   /* @media 
    6px過小＝その分だけ表が用紙をはみ出す方向に効いていた。計測時だけ印刷と同じ書式で可視化する。 */
 body.printsim #printTitle { display: inline-block !important; width: auto; max-width: 100%; font-size: 16px; font-weight: 700; margin: 0 0 6px; }
 body.printsim.printsplit #printTitle { display: none !important; }   /* 分割印刷はタイトルを出さない(@media print と同期) */
+body.printsim #printSymTimes:not([hidden]) { display: block !important; float: right; font-size: 11px; line-height: 16px; font-weight: 400; color: #000; white-space: nowrap; margin: 0; }   /* @media print と同期（記号の時間の1行） */
+body.printsim.printsplit #printSymTimes { display: none !important; }
 body.printsim td.daycell.consviol { box-shadow: none !important; }    /* @media print と同期(連勤オレンジ枠は紙に出さない) */
 
 /* ════════════════════════════════════════════════════════════
@@ -656,6 +672,8 @@ html.su-field #frdCSV { display: none !important; }
 </div>
 
 <main>
+  <!-- 記号の時間の1行（2026-12-04 本人指示）: A3横の印刷で題の右端に出す。文は app.js が grid.js の SYM_TIMES_LINE から入れ、シフト表のビューの時だけ hidden を外す -->
+  <div id="printSymTimes" hidden></div>
   <div id="printTitle"></div>
 
   <div id="view-grid" class="view on">
@@ -684,6 +702,8 @@ html.su-field #frdCSV { display: none !important; }
         </ol>
       </div>
     </div>
+    <!-- 記号の時間の1行（2026-12-04 本人指示「シフト表の右上・枠の直上に小さく1行」）: 画面だけ。文は app.js が入れる -->
+    <div id="symTimes" class="noprint"></div>
     <div id="gridWrap"></div>
     <div id="metricsBar"></div>
   </div>
@@ -1954,22 +1974,62 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    * - isNurse(st): 看護師/准看護師資格なら true（→看護師、else 介護士）。
    * - isWork(v): セル文字列が勤務(出勤)なら true（休/公/希/有/欠・空欄は false）。
    * - isVisible(st): 当月に表示対象なら true（省略時 active!==false）。 */
+  /* ── タイミー枠（2026-12-04 本人指示「タイミー枠のマスに人数の数字を入れ、その数字を人数として数える」）──
+   * タイミー枠＝氏名に「タイミー」を含む職員。印刷に出さない職員の既定（grid.js の staffNoPrint）と同じ正規表現を使う。
+   * マスタの「印刷に出す」（noPrint）の上書きには左右されない（紙に出すかと、数え方は別の決まり） */
+  var TIMEE_NAME_RE = /タイミー/;
+  function isTimeeStaff(st) { return TIMEE_NAME_RE.test(String((st && st.name) || '')); }
+  /* タイミー枠のマスの人数。前後の空白（全角も）を除き、全角数字を半角に直して数字だけの時にその整数（0 も可・上限なし）。
+   * それ以外（「3人」「9-16」・空）は null */
+  function timeeCount(v) {
+    if (v === null || v === undefined) return null;
+    var s = String(v).replace(/^[\s　]+|[\s　]+$/g, '').replace(/[０-９]/g, function (c) {
+      return String.fromCharCode(c.charCodeAt(0) - 0xFF10 + 48);
+    });
+    return /^\d+$/.test(s) ? parseInt(s, 10) : null;
+  }
+  /* タイミー枠の人数を数えるマス＝通所の行。主区分が通所なら主セル、それ以外は通所の行（subCells['通所']）。
+   * 本番の枠はデイの区画（group==='day'）に置いたまま主区分が通所でなく、施設・訪問の行を隠して通所の行に数字を入れている（2026-12-04 実測）ので、
+   * 区画では決めない */
+  function timeeUsesMain(st) { return !!st && st.mainDivision === '通所'; }
+  /* タイミー枠の数字をヘルプ（「3+…」の右）に入れるか: デイの区画の枠・主区分が通所の枠はデイの人数そのものなので入れない */
+  function timeeIsHelp(st) { return !(st && (st.group === 'day' || st.mainDivision === '通所')); }
+  /* タイミー枠の職種: 看護師の資格があるか氏名に「看」を含めば看護師、ほかは介護士 */
+  function timeeIsNurse(st, isNurse) { return !!(isNurse && isNurse(st)) || /看/.test(String((st && st.name) || '')); }
+  /* 人数の数字として数える行か（主区分が通所なら主の行・それ以外は通所の応援の行だけ）。ほかの行の数字は今までどおり記号の誤り（反証レビュー 2026-12-04） */
+  function timeeCountsRow(st, division, isMain) { return timeeUsesMain(st) ? !!isMain : (!isMain && division === '通所'); }
+
   function countDaycareByProfession(staff, cells, subCells, days, isNurse, isWork, isVisible) {
     var out = [], d;
     for (d = 1; d <= days; d++) out[d] = { care: 0, nurse: 0, total: 0, careHelp: 0, nurseHelp: 0, totalHelp: 0 };
     for (var i = 0; i < staff.length; i++) {
       var st = staff[i];
       if (isVisible ? !isVisible(st) : st.active === false) continue;
-      if (st.countInHeadcount === false) continue;
+      var timee = isTimeeStaff(st);
+      /* タイミー枠の数字は「頭数に入れない」（countInHeadcount===false）でも数える（2026-12-04 本人指示） */
+      if (st.countInHeadcount === false && !timee) continue;
       var nurse = !!(isNurse && isNurse(st));
       var isDaycare = (st.mainDivision === '通所');
       var mainCells = (cells && cells[st.id]) || {};
       var tsuusho = ((subCells && subCells[st.id]) || {})['通所'] || {};
+      var tMain = timee && timeeUsesMain(st), tNurse = timee && timeeIsNurse(st, isNurse), tHelp = timee && timeeIsHelp(st);
       for (d = 1; d <= days; d++) {
+        if (timee) {
+          /* 数字のマスはその数だけ足す。デイの区画でも主区分が通所でもない枠だけヘルプ（「3+…」）に入れる */
+          var tn = timeeCount(tMain ? mainCells[String(d)] : tsuusho[String(d)]);
+          if (tn !== null) {
+            if (tNurse) { out[d].nurse += tn; if (tHelp) out[d].nurseHelp += tn; }
+            else { out[d].care += tn; if (tHelp) out[d].careHelp += tn; }
+          }
+          if (st.countInHeadcount === false) continue;   /* 数字でない値は今までどおり頭数の設定を見る */
+        }
         var v = isDaycare ? (mainCells[String(d)] || '') : (tsuusho[String(d)] || '');
+        if (timee && timeeCount(v) !== null) continue;   /* 数字は上で数えた（同じマスを2度数えない） */
         if (v !== '' && isWork && isWork(v)) {
-          if (nurse) { out[d].nurse++; if (!isDaycare) out[d].nurseHelp++; }
-          else { out[d].care++; if (!isDaycare) out[d].careHelp++; }
+          /* タイミー枠は数字の時と同じ看護・ヘルプの分け方で1人と数える（同じ枠で 9-14 と数字の数え方をそろえる・反証レビュー 2026-12-04） */
+          var cNurse = timee ? tNurse : nurse, cHelp = timee ? tHelp : !isDaycare;
+          if (cNurse) { out[d].nurse++; if (cHelp) out[d].nurseHelp++; }
+          else { out[d].care++; if (cHelp) out[d].careHelp++; }
         }
       }
     }
@@ -2264,7 +2324,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
 
   var api = { computeMetrics: computeMetrics, fteStdByDivision: fteStdByDivision, workFormOf: workFormOf,
     symbolTable: symbolTable, svcMgrNeed: svcMgrNeed, form1Row: form1Row, form1Job: form1Job, form1Kenmu: form1Kenmu, prev3: prev3,
-    tokuteiMonth: tokuteiMonth, tokuteiPeriod: tokuteiPeriod, tokuteiWindows: tokuteiWindows, svcMgrCheck: svcMgrCheck, fullYears: fullYears, prevMonthEnd: prevMonthEnd, countCats: countCats, hasQual: hasQual, qualPctByDivision: qualPctByDivision, qualMinByDivision: qualMinByDivision, countVisitOffDays: countVisitOffDays, countDaycareByProfession: countDaycareByProfession, resolveConsRule: resolveConsRule, CONS_DEFAULT: CONS_DEFAULT };
+    tokuteiMonth: tokuteiMonth, tokuteiPeriod: tokuteiPeriod, tokuteiWindows: tokuteiWindows, svcMgrCheck: svcMgrCheck, fullYears: fullYears, prevMonthEnd: prevMonthEnd, countCats: countCats, hasQual: hasQual, qualPctByDivision: qualPctByDivision, qualMinByDivision: qualMinByDivision, countVisitOffDays: countVisitOffDays, countDaycareByProfession: countDaycareByProfession,
+    TIMEE_NAME_RE: TIMEE_NAME_RE, isTimeeStaff: isTimeeStaff, timeeCount: timeeCount, timeeUsesMain: timeeUsesMain, timeeIsHelp: timeeIsHelp, timeeIsNurse: timeeIsNurse, timeeCountsRow: timeeCountsRow, resolveConsRule: resolveConsRule, CONS_DEFAULT: CONS_DEFAULT };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.ShiftAggregate = api;
 })();
@@ -2536,6 +2597,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     for (i = 0; i < staff.length; i++) {
       st = staff[i];
       if (st.active === false || st.countInHeadcount === false) continue;
+      if (/タイミー/.test(String(st.name || ''))) continue;   /* タイミー枠は人数の数字を人が入れる行＝自動作成で勤務・休みを入れない（aggregate.js の TIMEE_NAME_RE と同じ式・2026-12-04 本人指示の人数入力に合わせた仮置き） */
       if (typeof opts.isVisible === 'function' && !opts.isVisible(st)) continue;   /* 退職月より後の職員には勤務を入れない（2026-11-13） */
       active.push(st);
     }
@@ -6251,7 +6313,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         var base = ctx.printTitle ? ctx.printTitle : (ctx.year + '年' + ctx.month + '月 勤務表');
         var half = (to <= 15) ? '前半' : '後半';
         var ttl = base + '　' + half + '（' + ctx.month + '/' + from + '〜' + ctx.month + '/' + to + '）';
-        h += '<tr class="splittitle"><th colspan="' + (ndays + 2) + '">' + esc(ttl) + '</th></tr>';
+        /* 題の右に記号の時間の1行を小さく出す（2026-12-04 本人指示）。行を足さず、題の行の中に並べる。
+         * 入りきらない時は1行の方を右で切り、題の行の高さを変えない（折り返さない） */
+        h += '<tr class="splittitle"><th colspan="' + (ndays + 2) + '"><div class="splithead"><span class="splitttl">' + esc(ttl) + '</span>' +
+          '<span class="symtimes-split">' + esc(SYM_TIMES_LINE) + '</span></div></th></tr>';
       }
       /* 週行 */
       h += '<tr><th class="sticky1" style="left:0">週</th><th class="sticky2" style="left:100px"></th>';
@@ -6456,9 +6521,12 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         if (dow === 0) cls += ' sun'; else if (dow === 6) cls += ' sat';
         var style = '';
         var tip = '';
+        var tCount = v !== '' ? timeeCountOf_(st, v, division, isMain) : null;   /* タイミー枠の人数の数字（2026-12-04） */
         if (v !== '') {
           if (isMultiDuty(v)) {
             /* 分割勤務(複数レンジ)は単一レンジ前提のparseCellではエラーになるが正当なのでエラー表示しない */
+          } else if (tCount !== null) {
+            tip = 'タイミー ' + tCount + '人';   /* 人数の数字は記号ではないので赤いエラーにしない（見た目はほかは今のまま） */
           } else {
             var p = Sym.parseCell(v, ctx.symbols);
             if (p.error) { cls += ' err'; tip = p.error; }
@@ -7135,8 +7203,22 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    * 決まっていない時は氏名に「タイミー」を含む人を出さない（2026-12-02 本人指示「タイミーの行は印刷しない」・ロックした月の名簿の写しにも効く） */
   function staffNoPrint(st) {
     if (st && typeof st.noPrint === 'boolean') return st.noPrint;
-    return /タイミー/.test(String((st && st.name) || ''));
+    return timeeRe_().test(String((st && st.name) || ''));
   }
+  /* タイミー枠の氏名の判定（aggregate.js の TIMEE_NAME_RE を共用・2026-12-04）。部品が読めない時だけ同じ式で代わりに判定する */
+  function timeeRe_() {
+    var A = (typeof window !== 'undefined') ? window.ShiftAggregate : null;
+    return (A && A.TIMEE_NAME_RE) || /タイミー/;
+  }
+  /* タイミー枠のマスの人数（数字でなければ null）。タイミー枠でない職員・部品が読めない時は null＝今までどおり */
+  function timeeCountOf_(st, v, division, isMain) {
+    var A = (typeof window !== 'undefined') ? window.ShiftAggregate : null;
+    if (!A || !A.isTimeeStaff || !A.timeeCount || !A.timeeCountsRow || !A.isTimeeStaff(st)) return null;
+    if (!A.timeeCountsRow(st, division, isMain)) return null;   /* 数えない行の数字は今までどおり赤くする */
+    return A.timeeCount(v);
+  }
+  /* 記号の時間の1行（2026-12-04 本人指示「シフト表の右上・枠の直上に小さく1行」）。記号マスタから組み立てず、この文のまま出す */
+  var SYM_TIMES_LINE = '早⇒7:00〜16:00　遅⇒12:00〜21:00　日1⇒8:00〜17:00　日2⇒8:30〜17:30　日3⇒9:00〜18:00';
   function dispLen(s) {
     var n = 0;
     for (var i = 0; i < s.length; i++) n += s.charCodeAt(i) > 255 ? 2 : 1;
@@ -7316,6 +7398,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   Grid.isNightShiftedOff = isNightShiftedOff;
   Grid.nightShifts = nightShifts;   /* 寄せる休みの物差し（dayCells・cellValue・app.js の putCell_ で同じものを使う） */   /* app.js の夜勤の書き込み先の判定が同じ物差しを使う（2026-12-02） */
   Grid.staffNoPrint = staffNoPrint;
+  Grid.SYM_TIMES_LINE = SYM_TIMES_LINE;   /* 画面の1行・A3横の題の右（app.js）・A3縦2分割の題の行の中（buildSheet）が同じ文を使う */
   window.ShiftGrid = Grid;
 })();
 /* ===== src/ui/master.js ===== */
@@ -8776,6 +8859,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         for (var d2 = 1; d2 <= days; d2++) {
           /* 様式1転記用: 選択事業所での勤務のみ表示（主区分外の職員は応援行の値） */
           var cv = isMainDiv ? ((sched.cells[st.id] || {})[String(d2)] || '') : subVal(sched, st.id, division, d2);
+          /* タイミー枠の人数の数字は勤務の記号ではない＝様式1 の勤務の欄・記号の表に出さない（反証レビュー 2026-12-04・仮置き） */
+          if (cv && AG.isTimeeStaff && AG.timeeCountsRow && AG.isTimeeStaff(st) && AG.timeeCountsRow(st, division, isMainDiv) && AG.timeeCount(cv) !== null) cv = '';
           cells.push(cv);
           if (cv) symVals.push(cv);
         }
@@ -11325,10 +11410,19 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
 
     /* optDays: 表示中でない月を数える時のその月の日数（特定事業所加算の人の要件・2026-10-16）。省略時は表示中の月 */
     computeFor: function (st, sched, optDays) {
-      var rows = [{ division: st.mainDivision || '施設', cells: sched.cells[st.id] || {}, isMain: true }];
+      /* タイミー枠の人数の数字（2026-12-04 本人指示）は勤務の記号ではない＝勤務時間0。空のマスとして渡し、
+       * 「解釈できない記号」の警告を出さない（写しを作って渡す・sched は書き換えない。timecalc は変えない） */
+      var tOn = !!(AG && AG.isTimeeStaff && AG.timeeCount && AG.timeeCountsRow && AG.isTimeeStaff(st));
+      var tMask = function (c, division, isMain) {
+        if (!tOn || !AG.timeeCountsRow(st, division, isMain)) return c;   /* 人数として数える行だけ（ほかの行の数字は今までどおり警告） */
+        var o = {};
+        for (var k in c) { if (AG.timeeCount(c[k]) === null) o[k] = c[k]; }
+        return o;
+      };
+      var rows = [{ division: st.mainDivision || '施設', cells: tMask(sched.cells[st.id] || {}, st.mainDivision || '施設', true), isMain: true }];
       var subs = sched.subCells[st.id] || {};
       for (var dv in subs) {
-        rows.push({ division: dv, cells: subs[dv], isMain: false });
+        rows.push({ division: dv, cells: tMask(subs[dv], dv, false), isMain: false });
       }
       var isNight = st.group === 'night' || (st.rules && st.rules.nightDedicated);
       /* 特例休憩2h職員(rules.break2h)は出勤日ごと2時間休憩 → 通常休憩を2hに上書きした設定で計算。
@@ -11347,6 +11441,20 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         offDayMultiplier: isNight ? 2 : 1,
         earlyStartMax: Sym.earlyStartMaxOf(ruleSrc)
       });
+    },
+
+    /* 記号の時間の1行（2026-12-04 本人指示）: 画面の #symTimes（シフト表のビューの中・表の箱の直上）と、A3横の印刷の題の右の
+     * #printSymTimes に同じ文（grid.js の SYM_TIMES_LINE）を入れる。印刷の方はシフト表のビューの時だけ出す（行政提出・希望休では出さない）。
+     * A3縦2分割は表の題の行の中に grid.js が出す */
+    syncSymTimes_: function () {
+      var line = (Grid && Grid.SYM_TIMES_LINE) || '';
+      var a = document.getElementById('symTimes');
+      if (a && a.textContent !== line) a.textContent = line;
+      var b = document.getElementById('printSymTimes');
+      if (b) {
+        if (b.textContent !== line) b.textContent = line;
+        b.hidden = this.view !== 'grid';
+      }
     },
 
     isWorkForCons: function (v) {
@@ -11371,6 +11479,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       this.updateEmptyGuide();
       document.getElementById('printTitle').textContent =
         this.year + '年' + this.month + '月 勤務表（' + this.layerLabel(this.layer) + '）';
+      try { this.syncSymTimes_(); } catch (e) {}   /* 表の箱の高さを測る前に入れる（1行の分を箱の上端に含めて測る） */
       try { this.updateHiddenStaffBtn_(); } catch (e) {}
       try { this.applyFitScreen(); } catch (e) {}
       try { this.fitGridBox(); } catch (e) {}
@@ -11576,7 +11685,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       if (typeof ResizeObserver === 'function') {
         try {
           var ro = new ResizeObserver(later);
-          ['toolbar', 'lockBanner', 'staleBanner', 'lockBanner2', 'layerBar', 'printTitle', 'emptyGuide'].forEach(function (id) {
+          ['toolbar', 'lockBanner', 'staleBanner', 'lockBanner2', 'layerBar', 'printTitle', 'emptyGuide', 'symTimes'].forEach(function (id) {
             var el = document.getElementById(id); if (el) ro.observe(el);
           });
         } catch (e) {}
@@ -12815,6 +12924,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
        * printsplit クラスで split 時のみ #printTitle を隠す（各ページは表内 splittitle で識別）。 */
       var split = (Store.getLocal('printLayout', 'landscape') === 'split' && this.view === 'grid');
       document.body.classList.toggle('printsplit', split);
+      try { this.syncSymTimes_(); } catch (e) {}   /* 記号の時間の1行をビューに合わせる（Cmd/Ctrl+P の道も通る） */
       if (split) { this.applyPrintFitSplit(); return; }
       var size = this.settings.printSize || 'A3 landscape';
       var style = document.getElementById('pageStyle');
@@ -14302,6 +14412,6 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
 })();
 </script>
 <!-- 現場から不具合を1タップで報告する共有部品（全画面共通・2026-10-04）。画面の動き・保存・印刷には触れない -->
-<script src="su-report.js?v=2026-11-23.2" data-tool="シフト作成・管理"></script>
+<script src="su-report.js?v=2026-12-04" data-tool="シフト作成・管理"></script>
 </body>
 </html>
