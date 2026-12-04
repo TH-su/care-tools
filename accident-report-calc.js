@@ -768,30 +768,33 @@
   /* 「その他特記すべき事項」は欄が2つある（4 の special と 9 の note）。紙の上の位置の名前で分ける */
   IMPORT_BY[impLabel('その他 特記すべき事項')] = 'special';
   /* ◆ は欄の始まり。◇ は箇条書きにも使う記号なので「◇欄名：」の欄名が知っている欄の時だけ欄の始まりとみなす（反証レビュー 2026-12-05） */
-  function impMark(line) {
+  function impMark(line, diamond) {
     var t = str(line).replace(/^[\s#>*\-+_]+/, '');
     if (/^◆/.test(t)) return t.slice(1);
     var q = /^◇([^：:\n]{1,40})[：:]/.exec(t);
-    return q && IMPORT_BY[impLabel(q[1])] ? t.slice(1) : null;
+    return q && (diamond || IMPORT_BY[impLabel(q[1])]) ? t.slice(1) : null;
   }
   /* 「発生日時」の本文を 発生日・時・分 に分ける。日付の一致の終わりから後を時刻として読む（日付の字数を決め打ちしない）。
      日付が読めない時は時刻も入れない（別の日に時刻だけが付かないように）。午前・午後と「半」も読む（反証レビュー 2026-12-05） */
   function parseOccur(body) {
     var h = half(trim(body)), r = { date: '', hour: null, min: null, warn: '' };
-    var m = /^(\d{4})\s*[-\/.年]\s*(\d{1,2})\s*[-\/.月]\s*(\d{1,2})\s*日?/.exec(h);
+    var m = /^(\d{4})[ \t　]*[-\/.年][ \t　]*(\d{1,2})[ \t　]*[-\/.月][ \t　]*(\d{1,2})[ \t　]*日?/.exec(h);
     var d = m ? m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2) : '';
     if (!m || !isIso(d)) { r.warn = '発生日時の日付が読めないため、この欄の日付と時刻は入れていません（' + trim(body).slice(0, 20) + '）'; return r; }
     r.date = d;
     /* 曜日のかっこ（（木）・(土・祝)・（金曜日））だけを捨てる。時刻の入ったかっこは外して時刻として読む */
-    var rest = h.slice(m[0].length).replace(/^[\s　]*([(（][日月火水木金土祝曜・\s]{1,6}[)）])?[\s　,、T]*/, '');
+    var rest = h.slice(m[0].length).split('\n')[0].replace(/^[\s　]*([(（][日月火水木金土祝曜・\sA-Za-z.]{1,10}[)）])?[\s　,、T]*/, '');
     var pq = /^[(（]([^)）]*)[)）]/.exec(rest);
     if (pq && /\d/.test(pq[1])) rest = pq[1] + rest.slice(pq[0].length);
     if (!trim(rest)) return r;
     var bad = '発生日時の時刻が読めないため、時刻は入れていません';
+    rest = rest.replace(/\b([ap])\s*\.?\s*m\b\.?/gi, function (x, c) { return c.toLowerCase() + 'm'; });
     /* 時刻の後ろに文（「居室にて」「～18:10」・次の行の本文など）が続いてもよい。秒は読み捨てる */
     var t = /^(午前|午後|AM|PM|am|pm)?\s*(\d{1,2})\s*(?:[:：]\s*(\d{1,2})(?:\s*[:：]\s*\d{1,2})?\s*分?|時\s*(?:(半)|(\d{1,2})\s*分?)?)\s*(AM|PM|am|pm)?(?:\s*頃|\s*ごろ)?(?=$|[\s　(（～~〜\-、,。])/.exec(rest);
     if (!t) { r.warn = bad; return r; }
     if (t[1] && t[6]) { r.warn = bad; return r; }
+    /* 時刻の後ろに午前・午後・朝・夜などの語が残る時は、12時間ずれうるので入れない */
+    if (/^[\s　(（、,]*(午前|午後|朝方|夕方|夕刻|夜間|夜|深夜|未明|明け方|[ap]m)/i.test(rest.slice(t[0].length))) { r.warn = bad; return r; }
     var hh = +t[2], mm = t[4] ? 30 : (t[3] != null ? +t[3] : (t[5] != null ? +t[5] : 0)), ap = (t[1] || t[6] || '').toLowerCase();
     if (ap && hh > 12) { r.warn = bad; return r; }
     if ((ap === '午後' || ap === 'pm') && hh < 12) hh += 12;
@@ -827,13 +830,11 @@
       if (!key || seen[key]) { out.unknown.push(cur + (body ? '：' + body : '')); }
       else {
         seen[key] = 1;
-        if (key === '@occur') {
+        if (key === '@occur' || key === 'occurDate') {
           var oc = parseOccur(body);
-          if (oc.warn) out.warns.push(oc.warn);
+          if (oc.warn) out.warns.push(key === 'occurDate' && !oc.date ? '発生日が読めないため、入れていません' : oc.warn);
           if (oc.date) putDate(oc.date);
           if (oc.date && oc.hour !== null) { putTime('occurHour', oc.hour); putTime('occurMin', oc.min); }
-        } else if (key === 'occurDate') {
-          var od = parseOccur(body).date; if (od) putDate(od); else out.warns.push('発生日が読めないため、入れていません');
         } else if (key === 'occurHour' || key === 'occurMin') {
           var n = half(trim(body)).replace(/[時分頃]/g, ''), lim = key === 'occurHour' ? 23 : 59;
           if (/^\d{1,2}$/.test(n) && +n <= lim) putTime(key, String(+n)); else out.warns.push(TEXT_LABEL[key] + 'が読めないため、入れていません');
@@ -842,8 +843,10 @@
         } else if (body) { out.fields[key] = body; out.found.push(key); }
       }
     }
-    src.split('\n').forEach(function (line) {
-      var m = impMark(line);
+    /* ◇ で欄を書いた控え（知っている欄名の ◇ の行がある）では、知らない欄名の ◇ の行も欄の始まりとして残りの文へ回す */
+    var lines = src.split('\n'), diamond = lines.some(function (l) { var q = /^[\s#>*\-+_]*◇([^：:\n]{1,40})[：:]/.exec(l); return !!(q && IMPORT_BY[impLabel(q[1])]); });
+    lines.forEach(function (line) {
+      var m = impMark(line, diamond);
       if (m !== null) {
         flush();
         var p = /^(.*?)[：:](.*)$/.exec(m);
