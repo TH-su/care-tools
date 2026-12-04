@@ -6,7 +6,7 @@
  *   node check/preload.mjs --file <絶対パス>   別の正本から配る3画面の組み立て（build.sh）が、組み立てた画面に指示を入れる（2026-12-05）
  *
  * なぜ要るか:
- *   画面の頭に CSP の meta（data-su-csp）があると、Chrome は先読み（preload scanner）を止め、
+ *   画面の頭に CSP の meta（道具の印 data-su-csp つき・手で書いた印の無いもの）があると、Chrome は先読み（preload scanner）を止め、
  *   本文の末尾の部品（script src）を1本読み終えるごとに次を取りに行く（1本ずつ順に読む）。
  *   部品が20〜36本ある画面では、開くたびに「部品の数 × 往復の時間」だけ待たされていた。
  *   メニュー（index.html）は 2026-10-29 から同じ指示を手で持っている（試験 menu_preload_test）。

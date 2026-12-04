@@ -1,7 +1,7 @@
 /* 業務画面の同時読み込みの指示（preload）の試験（2026-12-03）
    実行: node check/unit/preload_sync_test.js
    守ること:
-     ・CSP の meta（data-su-csp）がある画面は、メニューと別の正本から配る3画面を除き、頭に印つきの区画（su-preload）を持つ
+     ・CSP の meta（道具の印 data-su-csp つき・手で書いた印の無いもの）がある画面は、メニューと別の正本から配る3画面を除き、頭に印つきの区画（su-preload）を持つ
        （CSP の meta があると Chrome の先読みが止まり、部品が1本ずつ順に読まれて開くのが遅くなるため）
      ・区画の指示は、その画面の <script src> と1本ずつ同じ住所（?v= まで同じ）・同じ並び・as="script"・crossorigin なし
        （部品の版を上げて片方だけ直すと、同じ部品を二重に読む・先読みが無駄になるので落とす）
