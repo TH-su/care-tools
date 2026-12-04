@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tXhVJq7V2iEw3P1qXXsRaZMPhRA4eJJuh1gNrApOyI4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-6bDjHyN8ZqIX7t1kVk/Ws8Z5HYBQi7gc1sKBVCUnFo4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
@@ -267,6 +267,162 @@ body.split .pane{width:50vw}
   .hdr,#a-main,#toast,.dlg,.pane,.undo{display:none !important}
   #a-print{display:block; font-size:var(--ap-fs,12px)}
 }
+/* ── 作り直し（2026-12-04 本人指示「シンプルで、1画面で多くの情報が確認できる」）。画面だけ・印刷の紙は変えない ──
+   一覧は1人1行（段階ごとのまとまり）・上の帯の数を押すと絞り込む・広い画面では詳細を右に並べて一覧を残す */
+@media screen{
+  #a-main{max-width:none; padding:8px 16px 12px}
+  .cd{padding:12px 14px; margin-bottom:10px}
+  /* タブ: 下線で今の画面を示す（高さ 44px のまま枠を外す） */
+  .tabs{gap:2px; margin:0 0 10px; border-bottom:1px solid var(--g3); flex-wrap:nowrap; overflow-x:auto}
+  .tab{border:0; border-bottom:3px solid transparent; border-radius:0; background:none; padding:8px 16px; color:var(--g7); white-space:nowrap}
+  .tab:hover{background:var(--g1)}
+  .tab[aria-selected="true"]{background:none; color:var(--pri-d); border-bottom-color:var(--pri)}
+  /* 上の帯（探す・絞り込み・表示の形・足す） */
+  .bar{align-items:center; gap:8px; margin:0 0 8px}
+  .fi.inl{flex-direction:row; align-items:center; gap:6px}
+  .fi.inl label{font-size:.9375rem; font-weight:600; color:var(--g7); white-space:nowrap}
+  .fi.inl select{width:auto; max-width:14em}
+  .fi-q{flex:1 1 200px; max-width:300px}
+  .fi-q input{padding-left:12px}
+  .bar-r{display:flex; flex-wrap:wrap; gap:8px; margin-left:auto; justify-content:flex-end}
+  .seg{display:inline-flex; border:1px solid var(--g5); border-radius:10px; overflow:hidden; flex:0 0 auto}
+  .seg button{min-height:44px; min-width:64px; padding:0 14px; border:0; background:var(--ats-surface); color:var(--g9); font-weight:600}
+  .seg button+button{border-left:1px solid var(--g5)}
+  .seg button[aria-pressed="true"]{background:var(--pri-l); color:var(--pri-d); box-shadow:inset 0 -3px 0 var(--pri)}
+  /* 段階と注意の数（押すと絞り込む） */
+  .sum{display:flex; flex-wrap:wrap; gap:5px; align-items:center; margin:0 0 8px}
+  .chip{display:inline-flex; align-items:center; gap:5px; min-height:44px; padding:0 9px; border:1px solid var(--g3); border-radius:999px; background:var(--ats-surface); color:var(--g9); font-weight:600; font-size:.9375rem}
+  .chip b{font-size:1.0625rem; font-variant-numeric:tabular-nums}
+  .chip:hover{border-color:var(--g5); background:var(--g1)}
+  .chip[aria-pressed="true"]{background:var(--pri); border-color:var(--pri); color:#fff}
+  .chip.fl{color:var(--g7)}
+  .chip.fl.has{border-color:var(--warn-tx); color:var(--warn-tx)}
+  .chip.end{color:var(--g7)}
+  .chip.fl[aria-pressed="true"]{background:var(--warn-tx); border-color:var(--warn-tx); color:#fff}
+  .sum-sep{width:1px; height:28px; background:var(--g3); margin:0 3px}
+  /* 一覧（1人1行） */
+  .alist{width:100%; border-collapse:separate; border-spacing:0; background:var(--ats-surface)}
+  .alist th,.alist td{padding:0 10px; border-bottom:1px solid var(--g2); text-align:left; vertical-align:middle; font-weight:400}
+  .alist thead th{font-size:.9375rem; font-weight:700; color:var(--g7); border-bottom:2px solid var(--g3); padding:3px 10px; white-space:nowrap}
+  .alist tbody+tbody tr.g1 > *{border-top:2px solid var(--g3)}
+  .alist .c-st{width:1%; white-space:nowrap; background:var(--g0); font-size:.9375rem}
+  .alist .st{font-weight:700; color:var(--g9)}
+  .alist .n{margin-left:8px; color:var(--g7); font-weight:600}
+  .alist tbody tr:hover > *{background:var(--g1)}
+  .alist tr.cur > *{background:var(--pri-l)}
+  .alist tr.cur > .c-st{box-shadow:inset 4px 0 0 var(--pri)}
+  .alist tr.late > .c-st{box-shadow:inset 4px 0 0 var(--ng)}
+  .alist .c-nm{white-space:nowrap}
+  .alist .c-job,.alist .c-src{max-width:16em}
+  .alist .c-act{text-align:right; white-space:nowrap; width:1%}
+  .alist .c-act .btn{min-height:44px; padding:2px 12px; margin:0}
+  .ln{background:none; border:0; padding:0; min-height:44px; font-weight:700; color:var(--pri-d); text-align:left; text-decoration:underline; text-underline-offset:3px}
+  .kana{margin-left:8px; font-size:.9375rem; color:var(--g6); font-weight:400}
+  .num{text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap}
+  .sub{margin-left:6px; color:var(--g6); font-size:.9375rem}
+  .c-fl span{display:inline-block; margin-right:10px; font-size:.9375rem; font-weight:700}
+  .fl-late{color:var(--ng)}
+  .fl-due{color:var(--warn-tx)} .fl-due.past{color:var(--ng)}
+  .c-fl .fl-muted{color:var(--g6); font-weight:400}
+  .empty{padding:28px 12px; text-align:center; color:var(--g7)}
+  .tbl-wrap.ended{margin:0 0 12px}
+  /* ボード（列のカードを詰める） */
+  .cols{gap:8px; grid-template-columns:repeat(6,minmax(170px,1fr))}
+  .col{padding:6px; min-height:120px}
+  .col.f-off{display:none}
+  @media (max-width:700px){ .col.f-off:not(.m-off){display:block} }
+  .col h3{display:flex; align-items:center; justify-content:space-between; font-size:.9375rem; margin:2px 4px 6px}
+  .cards{gap:6px}
+  .card{display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:6px; align-items:start; padding:4px 8px 6px; gap:0 6px}
+  .card > *{grid-column:1}
+  .card > .card-nx{grid-column:2; grid-row:1 / span 2; align-self:center}
+  .card.cur{outline:3px solid var(--pri); outline-offset:-1px}
+  .card-h{gap:0 6px; flex-wrap:wrap}
+  .card-n{padding:0; text-decoration:underline; text-underline-offset:3px}
+  .card-nx{min-height:44px; padding:2px 8px; font-size:.9375rem; white-space:nowrap}
+  .card-m{display:flex; flex-wrap:wrap; gap:0 10px}
+  .job-tag{font-size:.9375rem; padding:0 8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%}
+  /* カレンダー（ます目を少し低く） */
+  .calw{margin-top:14px}
+  .cal td{height:76px}
+  /* 詳細（右）。広い画面では一覧を左に残す */
+  .pane{width:min(640px,100vw); padding:0 18px 80px}
+  .pane-h{flex-wrap:wrap; padding:10px 0 0; border-bottom:1px solid var(--g3); gap:4px 8px}
+  .ph-t{flex:1 1 auto; min-width:0; display:flex; align-items:baseline; flex-wrap:wrap; gap:2px 10px}
+  .ph-t h2{margin:0; font-size:1.375rem; flex:0 1 auto}
+  .jump{flex:1 0 100%; display:flex; gap:2px; overflow-x:auto; margin:4px -6px 0}
+  .jump .jl{align-self:center; padding:0 2px 0 6px; color:var(--g7); font-size:.9375rem; white-space:nowrap}
+  .jump button{min-height:44px; padding:0 12px; border:0; border-bottom:3px solid transparent; background:none; color:var(--pri-d); font-weight:600; white-space:nowrap}
+  .jump button:hover{background:var(--g1); border-bottom-color:var(--g3)}
+  .ph-acts{display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:10px 0 8px}
+  .kv{display:grid; grid-template-columns:repeat(auto-fill,minmax(9.5em,1fr)); gap:8px 14px; margin:0 0 8px; padding:10px 12px; background:var(--g1); border-radius:10px}
+  .kv div{min-width:0}
+  .kv dt{font-size:.9375rem; color:var(--g7)}
+  .kv dd{margin:0; font-weight:700; overflow-wrap:anywhere}
+  .kv .due dd{color:var(--warn-tx)} .kv .due.past dd{color:var(--ng)}
+  .sec{padding:2px 0 12px; scroll-margin-top:118px}
+  .sec h3{margin:12px 0 8px; padding-left:10px; border-left:4px solid var(--pri); font-size:1.0625rem}
+  .fgrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr)); gap:8px 10px}
+  .fi.wide{grid-column:1/-1}
+  .fi label{font-size:.9375rem}
+  .fi textarea{min-height:66px}
+  .list li{padding:6px 10px}
+  .list .acts{margin-top:4px}
+}
+@media screen and (min-width:1200px){
+  body.dock:not(.split) #a-main{margin-right:min(620px,42vw)}
+  body.dock:not(.split) .sui-band{width:auto; max-width:calc(100% - min(620px,42vw))}
+  body.dock .pane{width:min(620px,42vw); box-shadow:none; border-left:1px solid var(--g3)}
+  body.dock.split .pane{width:50vw}
+  body.dock .cols{grid-template-columns:repeat(6,minmax(150px,1fr))}
+  /* 詳細を並べている間は一覧の幅が狭いので、経路とフリガナを畳み、職種は1行で切る */
+  body.dock .alist .c-src,body.dock .alist .kana,body.dock .alist .st .n{display:none}
+  body.dock .alist .c-job{white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:9em}
+  body.dock .alist .c-fl span{display:block; margin:0}
+  body.dock .alist .c-day .sub,body.dock .alist .c-act .t{display:none}
+  body.dock .alist .c-act .btn{min-width:44px; padding:2px 8px}
+  body.dock .chip{padding:0 10px}
+}
+/* 中くらいの幅（小さいノートPC・iPad 横）: 一覧の列を詰める（フリガナと段階の人数を畳み、職種・経路は1行で切る） */
+@media screen and (min-width:701px) and (max-width:1279px){
+  .alist .kana,.alist .st .n{display:none}
+  .alist .c-job,.alist .c-src{white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:8em}
+  .alist .c-fl span{display:block; margin:0}
+  .fi-q{flex:1 1 150px}
+  .fi.inl select{max-width:11em}
+}
+@media screen and (max-width:700px){
+  .cols{grid-template-columns:minmax(0,1fr)}
+  .fi-q{flex-basis:100%; max-width:none}
+  .sum-sep{display:none}
+  .bar-r{margin-left:0; justify-content:flex-start; flex:1 1 auto}
+  .sum{flex-wrap:nowrap; overflow-x:auto; padding-bottom:4px}
+  .chip{flex:0 0 auto}
+  .fi.inl{flex:1 1 40%}
+  .fi.inl select{width:100%; max-width:none}
+  .alist thead{display:none}
+  .alist,.alist tbody,.alist tr,.alist th,.alist td{display:block}
+  .tabs{flex-wrap:wrap}
+  .kv{display:none}
+  .alist tr:not(.grp){display:grid; grid-template-columns:max-content max-content minmax(0,1fr) auto; column-gap:0; padding:4px 2px 8px; border-bottom:1px solid var(--g2)}
+  .alist tr:not(.grp) > *{border:0; padding:0 6px}
+  .alist .c-st{grid-column:1/-1; width:auto; background:none}
+  .alist tr:not(.g1) .c-st{position:absolute}
+  .alist tr.g1 .c-st{background:var(--g1); margin:-4px -2px 6px; padding:4px 8px}
+  .alist .c-nm{grid-column:1 / 4; white-space:normal}
+  .alist .c-act{grid-column:4; grid-row:1; width:auto}
+  .alist tr.g1 .c-act{grid-row:2}
+  .alist .c-job{grid-column:1} .alist .c-src{grid-column:2} .alist .c-day{grid-column:3}
+  .alist .c-src::before,.alist .c-day::before{content:"・"}
+  .alist .c-nx,.alist .c-fl{grid-column:1 / -1}
+  .alist .c-job,.alist .c-src,.alist .c-day,.alist .c-nx,.alist .c-fl{font-size:.9375rem; max-width:none}
+  .alist .c-job{color:var(--g9); font-weight:600}
+  .alist .c-src,.alist .c-day{color:var(--g7)}
+  .alist .c-day.num{text-align:left}
+  .alist .c-day::before{content:"・応募 "}
+  .alist .c-nx .muted,.alist .c-src:empty{display:none}
+  .kv{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 /* 初回の案内の帯（su-intro.js）は、現場端末などの止めの案内を出している間は出さない（個別機能訓練計画書と同じ・代表者の決定 2026-11-13・仮置き） */
 body:has(#a-gate:not([hidden])) .sui-band{display:none}
 </style>
@@ -326,7 +482,7 @@ body:has(#a-gate:not([hidden])) .sui-band{display:none}
      （最終の判定はデータベースの RLS と RPC）。この画面は読む・RPC を呼ぶだけ
    - 事務所PCだけ。現場端末（su_device_role==='field'）では何も取りに行かず、案内だけを出す（ログインの部品も読まない）
    - 端末に残すのは UI の状態だけ: localStorage の ats_view（タブ）、sessionStorage の ats_open（開いている応募者の id）と
-     ats_filter（職種・経路の絞り込み）、カレンダーの月（sessionStorage の ats_cal_ym）と出す種類（localStorage の ats_cal_kinds）。
+     ats_filter（職種・経路・段階・注意の絞り込み）、localStorage の ats_bview（一覧かボードか）、カレンダーの月（sessionStorage の ats_cal_ym）と出す種類（localStorage の ats_cal_kinds）。
      応募者の情報は端末に置かない。URL に氏名・番号を載せない
    - 「応募の知らせから足す」は、貼った文面をメモリで読むだけで、どこにも保存しない（拾った値を確かめてから足す）
    - 職員マスタへの登録は、職員マスタの接続先（stfm_cfg を読むだけ・書かない）へ、職員マスタと同じ形で送る。
@@ -397,7 +553,7 @@ var pdfLibP=null;       // pdf.js を読む約束（初めて読み取る時だ�
 var PDFJS_DIR='pdfjs-4.10.38/';
 var ivEdit='';          // 直している面接の id（'' は新しい面接）
 var evalCtx=null;       // 評価の窓の中身
-var filter={job:'',src:''};
+var filter={job:'',src:'',stage:'',flag:''};
 var calYm='';           // カレンダーの月（'YYYY-MM'）
 var calKinds=null;      // カレンダーに出す種類 {iv:true,...}
 var showEnded=false;
@@ -647,14 +803,15 @@ function saveView_(t){ try{ localStorage.setItem(VIEW_KEY,t); }catch(e){ atsNote
 function readOpen_(){ try{ var v=sessionStorage.getItem(OPEN_KEY); return (v&&ID_RE.test(v))?v:''; }catch(e){ return ''; } }
 function saveOpen_(id){ try{ if(id&&ID_RE.test(id)) sessionStorage.setItem(OPEN_KEY,id); else sessionStorage.removeItem(OPEN_KEY); }catch(e){ atsNote_('開いている応募者の保存', e); } }
 function readFilter_(){
-  try{ var o=JSON.parse(sessionStorage.getItem(FILTER_KEY)||'null'); if(o&&typeof o==='object') return {job:String(o.job||'').slice(0,60),src:String(o.src||'').slice(0,60)}; }catch(e){ atsNote_('絞り込みの読込', e); }
-  return {job:'',src:''};
+  try{ var o=JSON.parse(sessionStorage.getItem(FILTER_KEY)||'null'); if(o&&typeof o==='object') return {job:String(o.job||'').slice(0,60),src:String(o.src||'').slice(0,60),stage:isStage_(o.stage)?o.stage:'',flag:isFlag_(o.flag)?o.flag:''}; }catch(e){ atsNote_('絞り込みの読込', e); }
+  return {job:'',src:'',stage:'',flag:''};
 }
-function saveFilter_(){ try{ sessionStorage.setItem(FILTER_KEY,JSON.stringify({job:filter.job,src:filter.src})); }catch(e){ atsNote_('絞り込みの保存', e); } }
+function saveFilter_(){ try{ sessionStorage.setItem(FILTER_KEY,JSON.stringify({job:filter.job,src:filter.src,stage:filter.stage||'',flag:filter.flag||''})); }catch(e){ atsNote_('絞り込みの保存', e); } }
 function tabFromHash_(){ var h=String(location.hash||'').replace(/^#/,''); return TABS.indexOf(h)>=0?h:''; }
 function restoreUi_(){
   tab=tabFromHash_()||readView_()||'board';
   filter=readFilter_();
+  if(filter.stage) mStage=filter.stage;
   calYm=readCalYm_();
   calKinds=readCalKinds_();
 }
@@ -719,48 +876,163 @@ function fmtDT_(iso){
   var d=new Date(t+9*3600000);
   return (d.getUTCMonth()+1)+'/'+d.getUTCDate()+' '+String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0');
 }
+/* ── 選考の一覧とボード（2026-12-04 本人指示「シンプルで、1画面で多くの情報が確認できる」） ──
+   既定は一覧（1人1行・段階ごとのまとまり）。「ボード」に切り替えると段階の列のカード（つかんで動かせる）。
+   上の帯の段階の数・注意の数は押すと絞り込む。名前・フリガナ・電話で探す文字はメモリだけ（端末に残さない） */
+var BVIEW_KEY='ats_bview';             // 一覧かボードかだけ（localStorage・原則11）
+var bView=readBView_();
+var qText='';                          // 探す文字（メモリだけ）
+var FLAGS=[['late','⚠ 初動遅れ'],['due','⏰ 返答期限'],['week','7日内の面接']];
+function readBView_(){ try{ var v=localStorage.getItem(BVIEW_KEY); return v==='board'?'board':'list'; }catch(e){ return 'list'; } }
+function saveBView_(){ try{ localStorage.setItem(BVIEW_KEY,bView); }catch(e){ atsNote_('表示の形の保存', e); } }
+function qNorm_(s){ return String(s==null?'':s).replace(/[\s\u3000\-\uff0d\u2010\u2212]/g,'').toLowerCase(); }
+function hitQ_(a,q){
+  if(!q) return true;
+  if(qNorm_(a.name).indexOf(q)>=0||qNorm_(a.kana).indexOf(q)>=0) return true;
+  return (a.phones||[]).some(function(p){ return qNorm_(p&&p.num).indexOf(q)>=0; });
+}
+function flagOf_(a,k,today,now){
+  if(k==='late') return !!AtsCalc.firstContactLate(a,now);
+  if(k==='due') return !!AtsCalc.replyDueState(a.reply_due,today);
+  if(k==='week'){ var nx=nextIv_(a.id); return !!(nx&&Date.parse(nx.held_at)<=now+7*86400000); }
+  return false;
+}
+function isFlag_(k){ return FLAGS.some(function(f){ return f[0]===k; }); }
+function isStage_(k){ return AtsCalc.STAGES.some(function(s){ return s.id===k; }); }
+/* 段階・注意の絞り込みの前の一覧（職種・経路・探す文字だけ・ボードに出す方） */
+function activeBase_(){
+  var today=today_(), q=qNorm_(qText);
+  return filtered_().filter(function(a){ return !AtsCalc.boardHidden(a,today)&&hitQ_(a,q); });
+}
+function activeList_(base){
+  var today=today_(), now=Date.now();
+  return base.filter(function(a){ return !filter.flag||flagOf_(a,filter.flag,today,now); });
+}
+function nextText_(a){
+  var nx=nextIv_(a.id);
+  if(nx) return '面接 '+fmtDT_(nx.held_at)+(nx.round?'（第'+nx.round+'回）':'');
+  if(a.start_on&&(a.stage==='offer'||a.stage==='prep'||a.stage==='hired')) return '入職 '+a.start_on;
+  return '';
+}
+function flagsHtml_(a,today,now){
+  var late=AtsCalc.firstContactLate(a,now), due=AtsCalc.replyDueState(a.reply_due,today), h='';
+  var md=function(d){ d=String(d||''); return /^\d{4}-\d{2}-\d{2}$/.test(d)?Number(d.slice(5,7))+'/'+Number(d.slice(8,10)):d; };
+  if(late) h+='<span class="fl-late">⚠ 初動遅れ '+esc(late>=48?Math.floor(late/24)+'日':late+'時間')+'</span>';
+  if(due) h+='<span class="fl-due'+(due==='past'?' past':'')+'">⏰ 返答 '+esc(md(a.reply_due))+(due==='past'?'（過ぎた）':'')+'</span>';
+  else if(a.reply_due) h+='<span class="fl-muted">返答 '+esc(md(a.reply_due))+'</span>';
+  return h;
+}
 function cardHtml_(a){
-  var late=AtsCalc.firstContactLate(a,Date.now()), due=AtsCalc.replyDueState(a.reply_due,today_()), nx=nextIv_(a.id);
-  var days=AtsCalc.daysBetween(a.received_on,today_());
+  var today=today_(), now=Date.now();
+  var late=AtsCalc.firstContactLate(a,now), due=AtsCalc.replyDueState(a.reply_due,today), nx=nextIv_(a.id);
+  var days=AtsCalc.daysBetween(a.received_on,today);
   var next=AtsCalc.nextStage(a.stage);
-  return '<li class="card'+(late?' late':'')+(due?' soon':'')+'" draggable="true" data-id="'+esc(a.id)+'">'+
+  return '<li class="card'+(late?' late':'')+(due?' soon':'')+(a.id===curId?' cur':'')+'" draggable="true" data-id="'+esc(a.id)+'">'+
     '<div class="card-h"><button type="button" class="card-n" data-act="open" data-id="'+esc(a.id)+'">'+esc(a.name)+'</button>'+
-    ((a.jobs||[]).length?'<span class="job-tag">'+esc(a.jobs.join('・'))+'</span>':'<span class="job-tag none">職種未入力</span>')+'</div>'+
-    '<span class="card-s">'+esc((a.sources||[]).join('・')||'経路なし')+'</span>'+
+    ((a.jobs||[]).length?'<span class="job-tag">'+esc(a.jobs.join('・'))+'</span>':'<span class="job-tag none">職種未入力</span>')+
+    '</div>'+
+    '<div class="card-m"><span class="card-s">'+esc((a.sources||[]).join('・')||'経路なし')+'</span>'+
     '<span class="card-s">応募から '+esc(days==null?'—':days+'日')+'</span>'+
+    (nx?'<span class="card-s">面接 '+esc(fmtDT_(nx.held_at))+'</span>':'')+'</div>'+
     (late?'<span class="card-late">⚠ 初動遅れ（'+esc(late)+'時間）</span>':'')+
-    (nx?'<span class="card-s">次の面接 '+esc(fmtDT_(nx.held_at))+'</span>':'')+
     (due?'<span class="card-due'+(due==='past'?' past':'')+'">⏰ 返答期限 '+esc(a.reply_due)+(due==='past'?'（過ぎています）':'')+'</span>':'')+
-    (next?'<button type="button" class="btn sm" data-act="next" data-id="'+esc(a.id)+'">次の段階へ</button>':'')+
+    (next?'<button type="button" class="btn sm card-nx" data-act="next" data-id="'+esc(a.id)+'" aria-label="'+esc(a.name+'さんを次の段階へ')+'">次へ →</button>':'')+
     '</li>';
+}
+/* 一覧の1行（氏名を押すと詳細） */
+function rowHtml_(a,today,now,st){
+  var days=AtsCalc.daysBetween(a.received_on,today), next=AtsCalc.nextStage(a.stage), nt=nextText_(a), rv=String(a.received_on||'');
+  var cur=a.id===curId;
+  return '<tr class="'+(AtsCalc.firstContactLate(a,now)?'late':'')+(cur?' cur':'')+(st&&st.first?' g1':'')+'" data-id="'+esc(a.id)+'"'+(cur?' aria-current="true"':'')+'>'+
+    '<td class="c-st">'+(st?(st.first?'<span class="st">'+esc(st.label)+'<span class="n">'+esc(st.n)+'人</span></span>':'<span class="sr">'+esc(st.label)+'</span>'):'')+'</td>'+
+    '<th scope="row" class="c-nm"><button type="button" class="ln" data-act="open" data-id="'+esc(a.id)+'">'+esc(a.name)+'</button>'+(a.kana?'<span class="kana">'+esc(a.kana)+'</span>':'')+'</th>'+
+    '<td class="c-job">'+((a.jobs||[]).length?esc(a.jobs.join('・')):'<span class="muted">未入力</span>')+'</td>'+
+    '<td class="c-src">'+esc((a.sources||[]).join('・')||'—')+'</td>'+
+    '<td class="c-day num">'+esc(/^\d{4}-\d{2}-\d{2}$/.test(rv)?Number(rv.slice(5,7))+'/'+Number(rv.slice(8,10)):'—')+'<span class="sub">'+esc(days==null?'':days+'日')+'</span></td>'+
+    '<td class="c-nx">'+(nt?esc(nt):'<span class="muted">—</span>')+'</td>'+
+    '<td class="c-fl">'+flagsHtml_(a,today,now)+'</td>'+
+    '<td class="c-act">'+(next?'<button type="button" class="btn sm" data-act="next" data-id="'+esc(a.id)+'" aria-label="'+esc(a.name+'さんを次の段階へ')+'"><span class="t">次へ </span>→</button>':'')+'</td></tr>';
+}
+function listHtml_(list){
+  var today=today_(), now=Date.now();
+  var stages=AtsCalc.STAGES.filter(function(s){ return !filter.stage||filter.stage===s.id; });
+  var body=stages.map(function(s){
+    var cs=list.filter(function(a){ return a.stage===s.id; }).sort(function(x,y){ return String(y.received_on||'').localeCompare(String(x.received_on||'')); });
+    if(!cs.length) return '';
+    /* 段階の名前は先頭の行にだけ見せる（まとまりの見出しの行を作らず縦を詰める・読み上げには各行で伝える） */
+    return '<tbody data-stage="'+esc(s.id)+'">'+cs.map(function(a,i){ return rowHtml_(a,today,now,{first:i===0,label:s.no+'. '+s.label,n:cs.length}); }).join('')+'</tbody>';
+  }).join('');
+  if(!body) return '<p class="empty">'+(apps.length?'条件に合う方はいません。上の絞り込みを「すべて」に戻すと出ます。':'まだ応募者はいません。「＋ 応募者を足す」から足せます。')+'</p>';
+  return '<div class="tbl-wrap"><table class="alist"><caption class="sr">選考中の応募者</caption><thead><tr><th scope="col" class="c-st">段階</th><th scope="col" class="c-nm">氏名</th><th scope="col" class="c-job">職種</th><th scope="col" class="c-src">経路</th><th scope="col" class="c-day num">応募日</th><th scope="col" class="c-nx">次の予定</th><th scope="col" class="c-fl">期限・注意</th><th scope="col" class="c-act"><span class="sr">操作</span></th></tr></thead>'+body+'</table></div>';
+}
+function sumHtml_(base,nEnded){
+  var today=today_(), now=Date.now();
+  var byFlag=activeList_(base);
+  var byStage=base.filter(function(a){ return !filter.stage||a.stage===filter.stage; });
+  var chip=function(kind,val,label,n,on,cls){ return '<button type="button" id="b-sf-'+kind+'-'+(val||'all')+'" class="chip'+(cls?' '+cls:'')+'" data-act="sf" data-k="'+kind+'" data-v="'+esc(val)+'" aria-pressed="'+(on?'true':'false')+'">'+esc(label)+'<b>'+esc(n)+'</b></button>'; };
+  return '<div class="sum" id="b-sum" role="group" aria-label="段階と注意で絞り込む">'+
+    chip('stage','','すべて',byFlag.length,!filter.stage)+
+    AtsCalc.STAGES.map(function(s){ return chip('stage',s.id,s.label,byFlag.filter(function(a){ return a.stage===s.id; }).length,filter.stage===s.id); }).join('')+
+    '<span class="sum-sep" aria-hidden="true"></span>'+
+    FLAGS.map(function(f){ var n=byStage.filter(function(a){ return flagOf_(a,f[0],today,now); }).length; return chip('flag',f[0],f[1],n,filter.flag===f[0],'fl'+(n?' has':'')); }).join('')+
+    (nEnded==null?'':'<span class="sum-sep" aria-hidden="true"></span><button type="button" class="chip end" id="b-ended" data-act="ended" aria-expanded="'+(showEnded?'true':'false')+'">終わった人 '+esc(nEnded)+'件 '+(showEnded?'▴':'▾')+'</button>')+
+    '</div>';
 }
 function boardHtml_(){
   /* 取り込み元で入職済みの方・入職日が60日より前の入職完了の方はボードに出さず、「終わった人」の一覧から開く（2026-10-27 本人指示） */
   var today=today_(), all=filtered_();
-  var list=all.filter(function(a){ return !AtsCalc.boardHidden(a,today); });
+  var base=activeBase_(), list=activeList_(base);
   var ended=all.filter(function(a){ return AtsCalc.isEnd(a.stage)||AtsCalc.boardHidden(a,today); });
   var jobs=optionsOf_('jobs'), srcs=optionsOf_('sources');
-  var opt=function(vals,cur){ return '<option value="">すべて</option>'+vals.map(function(v){ return '<option value="'+esc(v)+'"'+(v===cur?' selected':'')+'>'+esc(v)+'</option>'; }).join(''); };
-  var h='<h2 id="b-h">選考</h2><div class="bar">'+
-    '<div class="fi"><label for="b-job">職種</label><select id="b-job" data-filter="job">'+opt(jobs,filter.job)+'</select></div>'+
-    '<div class="fi"><label for="b-src">経路</label><select id="b-src" data-filter="src">'+opt(srcs,filter.src)+'</select></div>'+
-    '<div class="fi m-stage"><label for="b-mstage">段階</label><select id="b-mstage">'+AtsCalc.STAGES.map(function(s){
+  var opt=function(vals,cur,lab){ return '<option value="">'+esc(lab)+'：すべて</option>'+vals.map(function(v){ return '<option value="'+esc(v)+'"'+(v===cur?' selected':'')+'>'+esc(lab+'：'+v)+'</option>'; }).join(''); };
+  var h='<h2 id="b-h" class="sr">選考</h2><div class="bar">'+
+    '<div class="fi fi-q"><label for="b-q" class="sr">名前・フリガナ・電話で探す</label><input id="b-q" type="search" placeholder="名前・フリガナ・電話で探す" autocomplete="off" maxlength="60" value="'+esc(qText)+'"></div>'+
+    '<div class="fi inl"><label for="b-job" class="sr">職種で絞り込む</label><select id="b-job" data-filter="job">'+opt(jobs,filter.job,'職種')+'</select></div>'+
+    '<div class="fi inl"><label for="b-src" class="sr">経路で絞り込む</label><select id="b-src" data-filter="src">'+opt(srcs,filter.src,'経路')+'</select></div>'+
+    (bView==='board'?'<div class="fi m-stage"><label for="b-mstage">段階</label><select id="b-mstage">'+AtsCalc.STAGES.map(function(s){
       var n=list.filter(function(a){ return a.stage===s.id; }).length;
-      return '<option value="'+esc(s.id)+'"'+(s.id===mStage?' selected':'')+'>'+esc(s.no+'. '+s.label+'（'+n+'件）')+'</option>'; }).join('')+'</select></div>'+
-    '<button type="button" class="btn pri" data-act="new">＋ 応募者を足す</button>'+
-    '<button type="button" class="btn" data-act="paste">📋 応募の知らせから足す</button>'+
-    '<button type="button" class="btn" data-act="ended" aria-expanded="'+(showEnded?'true':'false')+'">終わった人 '+esc(ended.length)+'件</button></div>'+
-    '<p class="hint pc-only">カードをつかんで別の列へ動かせます（置ける列は青い点線になります。Esc でやめます）。終わりにする時は名前を押して「終わりにする…」から。</p>';
+      return '<option value="'+esc(s.id)+'"'+(s.id===mStage?' selected':'')+'>'+esc(s.no+'. '+s.label+'（'+n+'件）')+'</option>'; }).join('')+'</select></div>':'')+
+    '<div class="seg" role="group" aria-label="表示の形"><button type="button" id="b-v-list" data-act="bview" data-v="list" aria-pressed="'+(bView==='list'?'true':'false')+'">一覧</button><button type="button" id="b-v-board" data-act="bview" data-v="board" aria-pressed="'+(bView==='board'?'true':'false')+'">ボード</button></div>'+
+    '<div class="bar-r"><button type="button" class="btn" data-act="paste">📋 応募の知らせから足す</button>'+
+    '<button type="button" class="btn pri" data-act="new">＋ 応募者を足す</button></div></div>'+
+    sumHtml_(base,ended.length);
   if(showEnded){
-    h+='<div class="tbl-wrap"><table class="tbl"><caption class="sr">終わった人</caption><thead><tr><th>氏名</th><th>終わり方</th><th>終わった日</th><th>理由</th></tr></thead><tbody>'+
-      (ended.length?ended.map(function(a){ var hired=a.stage==='hired'; return '<tr><td><button type="button" class="btn sm" data-act="open" data-id="'+esc(a.id)+'">'+esc(a.name)+'</button></td><td>'+esc(AtsCalc.stageLabel(a.stage))+(hired&&a.legacy_hired?'（取り込み元で入職済み）':'')+'</td><td>'+esc(hired?(a.start_on||a.closed_on||''):(a.closed_on||''))+'</td><td>'+esc(a.outcome_reason||'')+'</td></tr>'; }).join('')
+    h+='<div class="tbl-wrap ended"><table class="tbl"><caption class="sr">終わった人</caption><thead><tr><th>氏名</th><th>終わり方</th><th>終わった日</th><th>理由</th></tr></thead><tbody>'+
+      (ended.length?ended.map(function(a){ var hired=a.stage==='hired'; return '<tr><td><button type="button" class="ln" data-act="open" data-id="'+esc(a.id)+'">'+esc(a.name)+'</button></td><td>'+esc(AtsCalc.stageLabel(a.stage))+(hired&&a.legacy_hired?'（取り込み元で入職済み）':'')+'</td><td>'+esc(hired?(a.start_on||a.closed_on||''):(a.closed_on||''))+'</td><td>'+esc(a.outcome_reason||'')+'</td></tr>'; }).join('')
         :'<tr><td colspan="4">終わった人はいません。</td></tr>')+'</tbody></table></div>';
   }
-  h+='<div class="cols">'+AtsCalc.STAGES.map(function(s){
-    var cs=list.filter(function(a){ return a.stage===s.id; });
-    return '<section class="col'+(s.id===mStage?'':' m-off')+'" data-stage="'+esc(s.id)+'" aria-label="'+esc(s.no+'. '+s.label)+'"><h3>'+esc(s.no+'. '+s.label)+'（'+esc(cs.length)+'）</h3><ul class="cards">'+cs.map(cardHtml_).join('')+'</ul></section>';
-  }).join('')+'</div>';
+  h+='<div id="b-body">'+bodyHtml_(list)+'</div>';
   return h+calHtml_(all);
+}
+/* 一覧かボードの本体（上の帯の下・カレンダーの上） */
+function bodyHtml_(list){
+  var h='';
+  if(bView==='list') h=listHtml_(list);
+  else{
+    h+='<p class="hint pc-only">カードをつかんで別の列へ動かせます（置ける列は青い点線・Esc でやめる）。終わりにする時は名前を押して「終わりにする…」から。</p>';
+    h+='<div class="cols">'+AtsCalc.STAGES.map(function(s){
+      var cs=list.filter(function(a){ return a.stage===s.id; });
+      return '<section class="col'+(s.id===mStage?'':' m-off')+(filter.stage&&filter.stage!==s.id?' f-off':'')+'" data-stage="'+esc(s.id)+'" aria-label="'+esc(s.no+'. '+s.label)+'"><h3>'+esc(s.no+'. '+s.label)+'<span class="n">'+esc(cs.length)+'</span></h3><ul class="cards">'+cs.map(cardHtml_).join('')+'</ul></section>';
+    }).join('')+'</div>';
+  }
+  return h;
+}
+/* 探す文字は、打つたびに一覧と上の数だけを描き直す（帯ごと描き直すと打っている欄から手元が外れるため） */
+function onQuery_(t){
+  qText=String(t.value||'').slice(0,60);
+  var b=$('b-body'), s=$('b-sum');
+  if(b&&s){ var base=activeBase_(); b.innerHTML=bodyHtml_(activeList_(base)); s.outerHTML=sumHtml_(base,endedCount_()); return; }
+  paintBoard_(); refocus_('b-q');
+}
+/* 段階・注意の札を押した（同じ札をもう一度押すと外す） */
+function endedCount_(){ var today=today_(); return filtered_().filter(function(a){ return AtsCalc.isEnd(a.stage)||AtsCalc.boardHidden(a,today); }).length; }
+function setSumFilter_(k,v){
+  if(k==='stage') filter.stage=(v&&isStage_(v)&&filter.stage!==v)?v:'';
+  else if(k==='flag') filter.flag=(v&&isFlag_(v)&&filter.flag!==v)?v:'';
+  else return;
+  if(k==='stage'&&filter.stage) mStage=filter.stage;
+  saveFilter_(); paintBoard_();
+  refocus_('b-sf-'+k+'-'+(v&&(k==='stage'?isStage_(v):isFlag_(v))?v:'all'));
 }
 /* ── カレンダー（ボードの下。上の職種・経路の絞り込みがそのまま効く。押すとその方の詳細を開く） ── */
 var WD=['日','月','火','水','木','金','土'];
@@ -799,7 +1071,13 @@ function calHtml_(list){
 }
 /* 描き直した後も、押したボタン・チェックに手元を戻す（キーボード・読み上げで迷わせない） */
 function refocus_(id){ var e=id?$(id):null; if(e&&!e.disabled&&e.focus) try{ e.focus(); }catch(err){ atsNote_('手元を戻す', err); } }
-function paintBoard_(){ var p=$('p-board'); if(p) p.innerHTML=boardHtml_(); }
+function paintBoard_(){
+  var p=$('p-board'); if(!p) return;
+  var keep=function(sel){ try{ var e=p.querySelector?p.querySelector(sel):null; return e?e.scrollLeft:0; }catch(err){ return 0; } };
+  var cx=keep('.cols'), sx=keep('#b-sum');
+  p.innerHTML=boardHtml_();
+  try{ var c=p.querySelector?p.querySelector('.cols'):null, sm=p.querySelector?p.querySelector('#b-sum'):null; if(c&&cx) c.scrollLeft=cx; if(sm&&sx) sm.scrollLeft=sx; }catch(err){ atsNote_('横の位置を戻す', err); }
+}
 
 /* ── ドラッグ（マウス・HTML5）。置ける列だけ強調し、Esc（ブラウザが止める）・外で離した時は何もしない ── */
 function onDragStart_(e){
@@ -908,8 +1186,9 @@ function openDetail_(id){
     if(contactsFor!==id){ contacts=[]; contactsFor=''; }
     if(filesFor!==id){ files=[]; filesFor=id; filesState='idle'; }
     fileMsg=''; fileMsgKind='';
-    $('a-pane').hidden=false;
+    $('a-pane').hidden=false; dock_(true);
     paintDetail_();
+    if(tab==='board') paintBoard_();
     loadContacts_(id); loadEvalStat_(id); loadFiles_(id);
     if(!enums&&enumsState!=='loading') loadEnums_();
     /* 開いた時の自動の確かめは、ほかの画面の送り直しで読み直した直後には走らせない（読み直し→開く→確かめ…の繰り返しを止める） */
@@ -919,8 +1198,10 @@ function openDetail_(id){
   if(curId&&curId!==id) return leaveGuard_(go,'別の方を開く').then(function(){});
   go(); return Promise.resolve();
 }
+/* 詳細を開いている間の印（広い画面で一覧を左に残す・CSS だけが読む） */
+function dock_(on){ try{ var b=document.body; if(b&&b.classList) b.classList[on?'add':'remove']('dock'); }catch(e){ atsNote_('詳細の並び', e); } }
 function closeDetail_(force){
-  var go=function(){ curId=''; saveOpen_(''); edDirty=false; clearDrafts_(); closeViewer_(); contacts=[]; contactsFor=''; files=[]; filesFor=''; filesState='idle'; fileMsg=''; var p=$('a-pane'); p.hidden=true; p.innerHTML=''; };
+  var go=function(){ curId=''; saveOpen_(''); edDirty=false; clearDrafts_(); closeViewer_(); contacts=[]; contactsFor=''; files=[]; filesFor=''; filesState='idle'; fileMsg=''; var p=$('a-pane'); p.hidden=true; p.innerHTML=''; dock_(false); if(tab==='board') paintBoard_(); };
   if(!force) return leaveGuard_(go,'閉じる');
   go(); return Promise.resolve(true);
 }
@@ -975,7 +1256,7 @@ function leaveGuard_(go,what){
 function fi_(id,label,value,type,extra){
   return '<div class="fi"><label for="'+id+'">'+esc(label)+'</label><input id="'+id+'" type="'+(type||'text')+'" value="'+esc(value==null?'':value)+'"'+(extra||'')+' data-dirty="1"></div>';
 }
-function ta_(id,label,value,extra){ return '<div class="fi"><label for="'+id+'">'+esc(label)+'</label><textarea id="'+id+'"'+(extra||'')+' data-dirty="1">'+esc(value||'')+'</textarea></div>'; }
+function ta_(id,label,value,extra,wide){ return '<div class="fi'+(wide?' wide':'')+'"><label for="'+id+'">'+esc(label)+'</label><textarea id="'+id+'"'+(extra||'')+' data-dirty="1">'+esc(value||'')+'</textarea></div>'; }
 /* 生年月日の欄（西暦・和暦のどちらでも打てる。打つたびに和暦と満年齢を下に出す。欄を離れた時に 'YYYY-MM-DD' へ直す）。
    dirty が false の欄（足す窓の中）は詳細の「保存していない入力」に数えない */
 function birthFi_(id,label,value,extra,dirty){
@@ -994,12 +1275,23 @@ function birthNote_(el){
 function birthNorm_(el){ var b=birthNote_(el); if((b.state==='ok'||b.state==='warn')&&el.value!==b.ymd) el.value=b.ymd; return b; }
 function detailHtml_(a){
   var ended=AtsCalc.isEnd(a.stage), next=AtsCalc.nextStage(a.stage);
-  var h='<div class="pane-h"><h2 id="a-pane-h" tabindex="-1">'+esc(a.name)+'</h2><button type="button" class="btn" data-act="close" aria-label="詳細を閉じる">閉じる</button></div>';
-  h+='<div class="acts" style="margin:10px 0"><div class="fi"><label for="d-stage">段階</label><select id="d-stage">'+
+  var nx=nextIv_(a.id), days=AtsCalc.daysBetween(a.received_on,today_()), ph=(a.phones||[]).filter(function(p){ return p&&p.label!=='旧'; })[0];
+  var h='<div class="pane-h"><div class="ph-t"><h2 id="a-pane-h" tabindex="-1">'+esc(a.name)+'</h2>'+(a.kana?'<span class="kana">'+esc(a.kana)+'</span>':'')+'</div>'+
+    '<button type="button" class="btn sm" data-act="close" aria-label="詳細を閉じる">閉じる ✕</button>'+
+    '<nav class="jump" aria-label="この方の節へ移る"><span class="jl" aria-hidden="true">移る：</span>'+[['s-basic','基本情報'],['s-docs','書類'],['s-ct','連絡'],['s-iv','面接'],['s-prep','入職準備']].map(function(x){
+      return '<button type="button" data-act="jump" data-to="'+x[0]+'">'+esc(x[1])+'</button>'; }).join('')+'</nav></div>';
+  h+='<div class="ph-acts"><div class="fi inl"><label for="d-stage">段階</label><select id="d-stage">'+
     (ended?'<option value="'+esc(a.stage)+'" selected>'+esc(AtsCalc.stageLabel(a.stage)+'（終わり）')+'</option>':'')+
     AtsCalc.STAGES.map(function(s){ return '<option value="'+esc(s.id)+'"'+(s.id===a.stage?' selected':'')+'>'+esc(s.no+'. '+s.label)+'</option>'; }).join('')+'</select></div>'+
-    (next&&!ended?'<button type="button" class="btn pri" data-act="next" data-id="'+esc(a.id)+'">次の段階へ</button>':'')+
-    (!ended&&a.stage!=='hired'&&!isPending_(a)?'<button type="button" class="btn ng" data-act="end">終わりにする…</button>':'')+'</div>';
+    (next&&!ended?'<button type="button" class="btn sm" data-act="next" data-id="'+esc(a.id)+'">次の段階へ →</button>':'')+
+    (!ended&&a.stage!=='hired'&&!isPending_(a)?'<button type="button" class="btn sm ng" data-act="end">終わりにする…</button>':'')+'</div>';
+  /* 要点（読むだけ）。直す時は下の基本情報で */
+  var kv=function(k,v,cls){ return '<div'+(cls?' class="'+cls+'"':'')+'><dt>'+esc(k)+'</dt><dd>'+(v===''||v==null?'<span class="muted">—</span>':esc(v))+'</dd></div>'; };
+  var due=AtsCalc.replyDueState(a.reply_due,today_());
+  h+='<dl class="kv">'+kv('職種',(a.jobs||[]).join('・'))+kv('経路',(a.sources||[]).join('・'))+
+    kv('受付日',a.received_on?a.received_on+(days==null?'':'（'+days+'日）'):'')+kv('電話',ph?ph.num:'')+
+    kv('次の面接',nx?fmtDT_(nx.held_at)+(nx.round?' 第'+nx.round+'回':''):'')+kv('返答期限',a.reply_due||'',due?'due'+(due==='past'?' past':''):'')+
+    kv('入職予定日',a.start_on||'')+kv('年齢',(function(){ var g=/^\d{4}-\d{2}-\d{2}$/.test(String(a.birth_date||''))?AtsCalc.ageOn(a.birth_date,today_()):null; return typeof g==='number'&&isFinite(g)?g+'歳':''; })())+'</dl>';
   if(ended) h+='<p class="hint">終わり方: '+esc(AtsCalc.stageLabel(a.stage))+'（'+esc(a.closed_on||'')+'・'+esc(a.outcome_reason||'')+'）。保管期限 '+esc(a.retain_until||'')+'</p>';
   /* 取り込み元の一覧の番号（前の採用の一覧から取り込んだ方だけ・読むだけ）。番号から元の一覧の行を探せるように */
   if(a.legacy_no) h+='<p class="hint">取り込み元の一覧の番号: No.'+esc(a.legacy_no)+'</p>';
@@ -1013,9 +1305,9 @@ function detailHtml_(a){
     fi_('f-src','経路（「・」で区切る）',(a.sources||[]).join('・'),'text',' maxlength="400"')+fi_('f-jobs','職種（「・」で区切る）',(a.jobs||[]).join('・'),'text',' maxlength="400"'+lk)+
     fi_('f-quals','資格',a.quals_text,'text',' maxlength="1000"')+fi_('f-addr','住所',a.address,'text',' maxlength="200"'+lk)+
     ta_('f-phones','電話（1行に1つ。古い番号は先頭に「旧」）',(a.phones||[]).map(function(p){ return (p.label?p.label+' ':'')+p.num; }).join('\n'),' maxlength="300"'+lk)+
-    fi_('f-email','メール',a.email,'email',' maxlength="200"')+ta_('f-wish','本人希望',a.wish_text,' maxlength="20000"')+ta_('f-cond','条件',a.cond_text,' maxlength="20000"')+ta_('f-note','備考',a.note_text,' maxlength="20000"')+
-    fi_('f-due','返答期限',a.reply_due,'date')+fi_('f-start','入職予定日',a.start_on,'date',lk)+
-    '</div><button type="button" class="btn pri" data-act="save-basic">基本情報を保存</button></section>';
+    fi_('f-email','メール',a.email,'email',' maxlength="200"')+fi_('f-due','返答期限',a.reply_due,'date')+fi_('f-start','入職予定日',a.start_on,'date',lk)+
+    ta_('f-wish','本人希望',a.wish_text,' maxlength="20000"',true)+ta_('f-cond','条件',a.cond_text,' maxlength="20000"',true)+ta_('f-note','備考',a.note_text,' maxlength="20000"',true)+
+    '</div><div class="acts"><button type="button" class="btn pri" data-act="save-basic">基本情報を保存</button></div></section>';
   /* 書類（PDF） */
   h+='<section class="sec" aria-labelledby="s-docs"><h3 id="s-docs">書類（履歴書など・PDF）</h3><div id="d-files">'+filesInner_(a)+'</div></section>';
   /* 連絡の記録 */
@@ -2622,7 +2914,10 @@ function onClick_(e){
   else if(act==='new') newApplicant_();
   else if(act==='paste') pasteApplicant_();
   else if(act==='cal-go'){ var ym=t.getAttribute('data-ym')||''; if(AtsCalc.isYm(ym)){ calYm=ym; saveCalYm_(); paintBoard_(); refocus_(t.id==='cal-now'?'cal-prev':t.id); } }
-  else if(act==='ended'){ showEnded=!showEnded; paintBoard_(); }
+  else if(act==='ended'){ showEnded=!showEnded; paintBoard_(); refocus_('b-ended'); }
+  else if(act==='bview'){ var bv=t.getAttribute('data-v')==='board'?'board':'list'; if(bv!==bView){ bView=bv; saveBView_(); paintBoard_(); refocus_('b-v-'+bv); } }
+  else if(act==='sf') setSumFilter_(t.getAttribute('data-k')||'',t.getAttribute('data-v')||'');
+  else if(act==='jump'){ var jt=$(t.getAttribute('data-to')||''); if(jt&&jt.scrollIntoView) try{ jt.scrollIntoView({block:'start'}); }catch(err){ atsNote_('節へ移る', err); } }
   else if(act==='undo'){ var fn=showUndo_.fn; hideUndo_(); if(fn) fn(); }
   else if(act==='close') closeDetail_(false);
   else if(act==='end'&&a&&!isPending_(a)) askEnd_(a);
@@ -2663,7 +2958,7 @@ function onChange_(e){
   var t=e.target; if(!t) return;
   if(t.hasAttribute&&t.hasAttribute('data-filter')){ filter[t.getAttribute('data-filter')]=String(t.value||''); saveFilter_(); paintBoard_(); return; }
   if(t.hasAttribute&&t.hasAttribute('data-calk')){ var ck=t.getAttribute('data-calk'); if(AtsCalc.CAL_KINDS.some(function(k){ return k.id===ck; })){ calKinds=calKinds||calKindAll_(); calKinds[ck]=!!t.checked; saveCalKinds_(); paintBoard_(); refocus_('cal-k-'+ck); } return; }
-  if(t.id==='b-mstage'){ mStage=String(t.value); paintBoard_(); return; }
+  if(t.id==='b-mstage'){ mStage=String(t.value); if(filter.stage&&isStage_(mStage)){ filter.stage=mStage; saveFilter_(); } paintBoard_(); refocus_('b-mstage'); return; }
   if(t.id==='d-stage'){ var a=rowById_(curId); if(a&&t.value!==a.stage){ tryMove_(a,t.value).then(function(){ paintDetail_(); }); } return; }
   if(t.id==='ev-who'){ evalSwitch_(String(t.value)); return; }
   if(t.id==='dash-per'){ dashPeriod=DASH_PERIODS.some(function(x){ return x[0]===t.value; })?t.value:'month'; paintDash_(); return; }
@@ -2678,6 +2973,7 @@ function onChange_(e){
 function onInput_(e){
   mailTouch_();
   var t=e.target; if(!t) return;
+  if(t.id==='b-q'){ onQuery_(t); return; }
   if(t.hasAttribute&&t.hasAttribute('data-birth')) birthNote_(t);
   noteDraft_(t);
   if(t.closest&&t.closest('#a-evdlg')&&evalCtx){ evalCtx.dirty=true; return; }

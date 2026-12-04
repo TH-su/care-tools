@@ -576,7 +576,7 @@ const regMsg = (L, id) => String(L.ctx.reg[id || UID(1)] && L.ctx.reg[id || UID(
       app({ id: UID(4), name: '丁田 四郎', stage: 'lost', received_on: '2019-07-04', retain_until: null, closed_on: '2019-07-04' })
     ];
     const L = await opened({ tables: { ats_applicants: rows, ats_interviews: [], ats_settings: [], staff_names: [], ats_contacts: [] } });
-    L.ctx.tab = 'board'; L.ctx.showEnded = true; L.ctx.paintBoard_();
+    L.ctx.tab = 'board'; L.ctx.bView = 'board'; L.ctx.showEnded = true; L.ctx.paintBoard_();  // 列の試験はボードの形で（既定は一覧・2026-12-04）
     const b = L.els['p-board'].innerHTML;
     const cols = b.slice(b.indexOf('<div class="cols">'), b.indexOf('<section class="calw"'));
     const endTbl = b.slice(0, b.indexOf('<div class="cols">'));
@@ -684,7 +684,7 @@ const regMsg = (L, id) => String(L.ctx.reg[id || UID(1)] && L.ctx.reg[id || UID(
     ];
     const ivRows = [{ id: UID(9), applicant_id: UID(1), held_at: T + 'T10:00:00+09:00', round: 2, interviewers: [] }];
     const L = await opened({ tables: { ats_applicants: rows, ats_interviews: ivRows, ats_settings: [], staff_names: [], ats_contacts: [] } });
-    L.ctx.tab = 'board'; L.ctx.paintBoard_();
+    L.ctx.tab = 'board'; L.ctx.bView = 'board'; L.ctx.paintBoard_();  // カードの試験はボードの形で（既定は一覧・2026-12-04）
     const b = L.els['p-board'].innerHTML;
     const cols = b.slice(b.indexOf('<div class="cols">'), b.indexOf('<section class="calw"'));
     t('カード: 氏名の横に職種の札・空の方は「職種未入力」・経路は別の行', /<span class="job-tag">生活相談員<\/span>/.test(cols) && /<span class="job-tag none">職種未入力<\/span>/.test(cols) && /<span class="card-s">ジョブメドレー<\/span>/.test(cols) && !/職種なし／/.test(cols));
@@ -1614,6 +1614,63 @@ const regMsg = (L, id) => String(L.ctx.reg[id || UID(1)] && L.ctx.reg[id || UID(
     t('取り込んだ方は「取り込み元の一覧の番号: No.50」を出す', /取り込み元の一覧の番号: No\.50</.test(h));
     const L2 = await opened({ row: app({ legacy_no: null }) });
     t('番号の無い方には出さない', !/取り込み元の一覧の番号/.test(L2.ctx.detailHtml_(L2.ctx.rowById_(UID(1)))));
+  }
+
+  group('一覧の形と絞り込みの札・探す・詳細を右に並べる（2026-12-04 本人指示「1画面で多くの情報」）');
+  {
+    const T = CALC.todayJST();
+    const BAD = '<img src=x onerror=alert(1)>';
+    const rows = [
+      app({ id: UID(1), name: '甲野 一郎', kana: 'コウノ イチロウ', stage: 'applied', jobs: ['介護職'], sources: ['紹介'], received_on: T, reply_due: T, start_on: null, phones: [{ num: '000-1111-2222', label: '' }] }),
+      app({ id: UID(2), name: BAD, kana: null, stage: 'screening', jobs: [], sources: [BAD], received_on: CALC.addDays(T, -3), reply_due: null, start_on: null, first_contact_at: null, created_at: new Date(Date.now() - 50 * 3600000).toISOString() }),
+      app({ id: UID(3), name: '丙山 三郎', kana: 'ヘイヤマ サブロウ', phones: [{ num: '000-3333-4444', label: '' }], stage: 'interview', jobs: ['看護職'], received_on: CALC.addDays(T, -9), reply_due: null, start_on: null })
+    ];
+    const ivRows = [{ id: UID(9), applicant_id: UID(3), held_at: new Date(Date.now() + 2 * 86400000).toISOString(), round: 1, interviewers: [] }];
+    const L = await opened({ tables: { ats_applicants: rows, ats_interviews: ivRows, ats_settings: [], staff_names: [], ats_contacts: [] } });
+    L.ctx.curId = ''; L.ctx.tab = 'board'; L.ctx.paintBoard_();
+    let b = L.els['p-board'].innerHTML;
+    t('既定は一覧（1人1行）・ボードの列は作らない', L.ctx.bView === 'list' && /<table class="alist">/.test(b) && !b.includes('<div class="cols">'));
+    t('一覧: 段階の名前は先頭の行に見せ、読み上げには各行で伝える', /<span class="st">1\. 応募受付<span class="n">1人<\/span><\/span>/.test(b) && /class="[^"]*g1[^"]*" data-id="/.test(b) && /<span class="sr">|<span class="st">2\. 書類選考/.test(b));
+    t('一覧: 氏名・職種・経路・応募日・次の予定・期限を1行に出す', /data-act="open" data-id="00000000-0000-4000-8000-000000000001">甲野 一郎<\/button><span class="kana">コウノ イチロウ<\/span>/.test(b) && />介護職<\/td>/.test(b) && />紹介<\/td>/.test(b) && /面接 \d+\/\d+ \d\d:\d\d（第1回）/.test(b) && /⏰ 返答 \d+\/\d+/.test(b));
+    t('一覧: 初動遅れの方は行に印と日数・時間の文', /<tr class="late/.test(b) && /⚠ 初動遅れ \d+(日|時間)/.test(b));
+    t('一覧: 危険な氏名・経路は文字のまま', !b.includes(BAD) && b.includes('&lt;img src=x onerror=alert(1)&gt;'));
+    t('上の札: 段階ごとの数・注意の数・終わった人', /data-k="stage" data-v="" aria-pressed="true">すべて<b>3<\/b>/.test(b) && /data-v="applied" aria-pressed="false">応募受付<b>1<\/b>/.test(b) && /data-v="late" aria-pressed="false">⚠ 初動遅れ<b>1<\/b>/.test(b) && /data-v="week" aria-pressed="false">7日内の面接<b>1<\/b>/.test(b) && /終わった人 0件/.test(b));
+    const n0 = L.writes.length;
+    L.ctx.onClick_({ target: { closest: () => ({ hasAttribute: (k) => k === 'data-act', getAttribute: (k) => (k === 'data-act' ? 'sf' : k === 'data-k' ? 'stage' : k === 'data-v' ? 'interview' : null) }) } });
+    b = L.els['p-board'].innerHTML; b = b.slice(0, b.indexOf('<section class="calw"'));
+    t('段階の札を押すとその段階だけ', L.ctx.filter.stage === 'interview' && b.includes('data-id="' + UID(3) + '"') && !b.includes('data-id="' + UID(1) + '"') && !/<tbody data-stage="applied">/.test(b));
+    L.ctx.onClick_({ target: { closest: () => ({ hasAttribute: (k) => k === 'data-act', getAttribute: (k) => (k === 'data-act' ? 'sf' : k === 'data-k' ? 'stage' : k === 'data-v' ? 'interview' : null) }) } });
+    t('同じ札をもう一度押すと外す', L.ctx.filter.stage === '');
+    L.ctx.onClick_({ target: { closest: () => ({ hasAttribute: (k) => k === 'data-act', getAttribute: (k) => (k === 'data-act' ? 'sf' : k === 'data-k' ? 'flag' : k === 'data-v' ? 'late' : null) }) } });
+    b = L.els['p-board'].innerHTML;
+    t('注意の札（初動遅れ）を押すと該当の方だけ', L.ctx.filter.flag === 'late' && /<tbody data-stage="screening">/.test(b) && !/<tbody data-stage="applied">/.test(b));
+    L.ctx.onClick_({ target: { closest: () => ({ hasAttribute: (k) => k === 'data-act', getAttribute: (k) => (k === 'data-act' ? 'sf' : k === 'data-k' ? 'flag' : k === 'data-v' ? 'x"><b' : null) }) } });
+    t('知らない札の値は外す（壊れた値を残さない）', L.ctx.filter.flag === '');
+    const fw = String(L.writes.slice(n0).filter((w) => w[2] === 'ats_filter').map((w) => w[3]).pop() || '');
+    t('絞り込みの控えは決まった値だけ（氏名・探す文字を書かない）', /"stage":""/.test(fw) && /"flag":""/.test(fw) && !/甲野|コウノ/.test(fw));
+    L.els['b-body'] = { innerHTML: '' }; L.els['b-sum'] = { outerHTML: '' };
+    L.ctx.onInput_({ target: { id: 'b-q', value: 'こうの', hasAttribute: () => false } });
+    t('探す: ひらがなは一致しない時は0件の案内', /条件に合う方はいません/.test(L.els['b-body'].innerHTML));
+    L.ctx.onInput_({ target: { id: 'b-q', value: 'コウノ', hasAttribute: () => false } });
+    t('探す: フリガナで見つける・帯は描き直さず一覧だけ', L.els['b-body'].innerHTML.includes('data-id="' + UID(1) + '"') && !L.els['b-body'].innerHTML.includes('data-id="' + UID(3) + '"') && /すべて<b>1<\/b>/.test(L.els['b-sum'].outerHTML));
+    L.ctx.onInput_({ target: { id: 'b-q', value: '1111-2222', hasAttribute: () => false } });
+    t('探す: 電話の番号（ハイフンあり・なし）でも見つける', L.els['b-body'].innerHTML.includes('data-id="' + UID(1) + '"'));
+    t('探す文字は端末に残さない', !L.writes.some((w) => /コウノ|1111/.test(String(w[3]))));
+    L.ctx.onInput_({ target: { id: 'b-q', value: '', hasAttribute: () => false } });
+    const nb = L.writes.length;
+    L.ctx.onClick_({ target: { closest: () => ({ hasAttribute: (k) => k === 'data-act', getAttribute: (k) => (k === 'data-act' ? 'bview' : k === 'data-v' ? 'board' : null) }) } });
+    t('ボードへ切り替える・端末には ats_bview の「board」だけを残す', L.ctx.bView === 'board' && L.els['p-board'].innerHTML.includes('<div class="cols">') && L.writes.slice(nb).map((w) => w.join(':')).join() === 'local:set:ats_bview:board', L.writes.slice(nb));
+    L.els['p-board'].innerHTML = 'X'; L.els['b-body'] = { innerHTML: '' }; L.els['b-sum'] = { outerHTML: '' };
+    L.ctx.onInput_({ target: { id: 'b-q', value: 'コウノ', hasAttribute: () => false } });
+    t('ボードでも探す文字は本体だけを描き直す（探す欄を作り直さない＝打った字が逆順にならない）', L.els['p-board'].innerHTML === 'X' && L.els['b-body'].innerHTML.includes('<div class="cols">') && L.els['b-body'].innerHTML.includes('data-id="' + UID(1) + '"') && !L.els['b-body'].innerHTML.includes('data-id="' + UID(3) + '"'));
+    L.ctx.onInput_({ target: { id: 'b-q', value: '', hasAttribute: () => false } });
+    const L2 = load({ local: { ats_bview: '"><x' }, tables: { ats_applicants: rows, ats_interviews: [], ats_settings: [], staff_names: [], ats_contacts: [] } });
+    t('控えの表示の形が壊れていれば一覧', L2.ctx.bView === 'list');
+    L.ctx.bView = 'list'; L.ctx.paintBoard_();
+    await L.ctx.openDetail_(UID(1)); await settle();
+    t('詳細を開くと今の方の行に印（aria-current）', /aria-current="true"/.test(L.els['p-board'].innerHTML) && L.els['p-board'].innerHTML.indexOf('aria-current') > L.els['p-board'].innerHTML.indexOf('data-id="' + UID(1) + '"') - 200);
+    const dh = L.els['a-pane'].innerHTML;
+    t('詳細の頭: 要点（職種・経路・受付日・電話・返答期限）と節へ移るボタン', /<dl class="kv">/.test(dh) && /<dt>電話<\/dt><dd>000-1111-2222<\/dd>/.test(dh) && /data-act="jump" data-to="s-iv"/.test(dh) && /<div class="due"><dt>返答期限<\/dt>/.test(dh));
   }
 
   say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
