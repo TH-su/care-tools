@@ -15,7 +15,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '2026-11-28.3';
+  var VERSION = '2026-12-05';
 
   function str(v) { return v == null ? '' : String(v); }
   function trim(v) { return str(v).replace(/^[\s　]+|[\s　]+$/g, ''); }
@@ -745,6 +745,164 @@
     (Array.isArray(list) ? list : []).forEach(function (h) { var n = trim(h && h.name); if (!n || seen[n]) return; seen[n] = 1; out.push({ name: n, tel: trim(h.tel) }); });
     return out;
   }
+  /* ═══════════ 控えのファイル（.txt）から欄へ入れる（2026-12-05 本人指示「進めて」・文と位置は仮置き） ═══════════
+     録音から作った控え（事務所の Mac の道具が作る・リポジトリの外）の「◆欄名：本文」を、文字の欄だけに振り分ける。
+     ・入れるのは IMPORT_KEYS の欄だけ。氏名・事業所・法人など「入居者マスタ・施設情報から入る欄」と選択肢は入れない（人が押す）
+     ・「◆発生日時：2026-12-04 18:05」は 発生日・時・分 に分ける。読めない日付・時刻は入れずに知らせる（推測で埋めない）
+     ・上限の字数を超える欄は切り詰めずに入れない（知らせる）。知らない欄名・最初の印より前の文も捨てずに返して知らせる
+     ・外部の AI へは送らない（この部品は計算だけ・通信しない）
+     戻り値 {fields:{鍵:値}, found:[鍵], unknown:[欄名], preamble:'…', warns:['…']} */
+  var IMPORT_KEYS = ['occurDate', 'occurHour', 'occurMin', 'detail', 'special', 'response', 'hospName', 'diagName', 'treatment',
+    'status', 'followup', 'cause', 'prevention', 'note'];
+  var IMPORT_ALIASES = {
+    '発生日時': '@occur', '発生の日時': '@occur', '事故の内容': 'detail', '何が起きたか': 'detail', 'その場の対応': 'response',
+    '本人要因、職員要因、環境要因の分析': 'cause', '再発防止の案': 'prevention',
+    '手順変更、環境変更、その他の対応、再発防止策の評価時期および結果等': 'prevention', '特記すべき事項': 'note',
+    '受診先の医療機関名': 'hospName', 'ご家族への連絡': 'followup'
+  };
+  var IMPORT_MAX = 40000;
+  function impLabel(s) { return half(str(s)).replace(/[\s　（）()「」【】*_]/g, ''); }
+  var IMPORT_BY = Object.create(null);
+  IMPORT_KEYS.forEach(function (k) { IMPORT_BY[impLabel(TEXT_LABEL[k])] = k; });
+  Object.keys(IMPORT_ALIASES).forEach(function (a) { IMPORT_BY[impLabel(a)] = IMPORT_ALIASES[a]; });
+  /* 「その他特記すべき事項」は欄が2つある（4 の special と 9 の note）。紙の上の位置の名前で分ける */
+  IMPORT_BY[impLabel('その他 特記すべき事項')] = 'special';
+  /* ◆ は欄の始まり。◇ は箇条書きにも使う記号なので「◇欄名：」の欄名が知っている欄の時だけ欄の始まりとみなす（反証レビュー 2026-12-05） */
+  function impMark(line, diamond) {
+    var t = str(line).replace(/^[\s#>*\-+_]+/, '');
+    if (/^◆/.test(t)) return t.slice(1);
+    var q = /^◇([^：:\n]{1,40})[：:]/.exec(t);
+    return q && (diamond || IMPORT_BY[impLabel(q[1])]) ? t.slice(1) : null;
+  }
+  /* 「発生日時」の本文を 発生日・時・分 に分ける（反証レビュー・差分審査 2026-12-05）。
+     ・日付は行の頭の「年・月・日」だけを読み、日付が読めない時は時刻も入れない（別の日に時刻だけが付かないように）
+     ・時刻は1行目だけから読み、決まった形（曜日のかっこ・午前/午後・時:分[:秒]・時分・時半・頃・後ろの am/pm）だけを受ける。
+       それ以外の文字が1字でも残れば、12時間ずれうるので時刻を入れずに知らせる（語を並べて止めるのでなく、形を決めて受ける）
+     ・午前12時・午後12時は読みが割れるので入れない。am/pm の 12 も同じ */
+  var WD_EN = /^(mon|monday|tue|tues|tuesday|wed|wednesday|thu|thur|thurs|thursday|fri|friday|sat|saturday|sun|sunday|hol|holiday)\.?$/i;
+  function wdParen(s) {
+    var parts = trim(s).split(/\s*[・,\/]\s*/);
+    return parts.length > 0 && parts.every(function (w) { return /^[日月火水木金土祝]曜?日?$/.test(w) || WD_EN.test(w); });
+  }
+  function parseOccur(body) {
+    var h = half(trim(body)), r = { date: '', hour: null, min: null, warn: '' };
+    var m = /^(\d{4})[ \t　]*[-\/.年][ \t　]*(\d{1,2})[ \t　]*[-\/.月][ \t　]*(\d{1,2})(?!\d)[ \t　]*日?/.exec(h);
+    var d = m ? m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2) : '';
+    if (!m || !isIso(d)) { r.warn = '発生日時の日付が読めないため、発生日と時刻は入れていません（' + trim(body).slice(0, 20) + '）'; return r; }
+    r.date = d;
+    var bad = '発生日時の時刻が読めないため、時刻は入れていません';
+    var ls = h.slice(m[0].length).split('\n'), line = trim(ls[0].replace(/．/g, '.').replace(/　/g, ' '));
+    /* 2行目から後に字がある時は、時刻を入れずに知らせ、その文は残りの文へ回す（黙って捨てない・審査 2026-12-05） */
+    r.extra = trim(ls.slice(1).join('\n'));
+    if (r.extra) { r.warn = '発生日時の欄に2行目から後の文があるため、時刻は入れていません（この欄の文は下に出しています）'; return r; }
+    var wq = /^[(（]([^)）]{1,20})[)）]/.exec(line);
+    if (wq && wdParen(wq[1])) line = trim(line.slice(wq[0].length));
+    line = line.replace(/^[,、T]\s*/, '');
+    if (!line) return r;
+    /* 時刻だけをかっこで包んだ形（「（18時ごろ）」）は外す。かっこの後ろに字が続く時は外さない */
+    var pq = /^[(（]([^)）]*)[)）]$/.exec(line);
+    if (pq) line = trim(pq[1]);
+    line = line.replace(/([ap])\s*\.?\s*m\.?$/i, function (x, c) { return ' ' + c.toLowerCase() + 'm'; });
+    var t = /^(午前|午後)?\s*(\d{1,2})\s*(?:[:：]\s*(\d{2})(?:\s*[:：]\s*\d{2})?|時\s*(?:(半)|(\d{1,2})\s*分)?)\s*(?:頃|ごろ)?\s*(am|pm)?$/.exec(line);
+    if (!t || (t[1] && t[6])) { r.warn = bad; return r; }
+    var hh = +t[2], mm = t[4] ? 30 : (t[3] != null ? +t[3] : (t[5] != null ? +t[5] : 0)), ap = t[1] || t[6] || '';
+    if (ap && (hh > 12 || hh === 12)) { r.warn = bad; return r; }
+    if (ap === '午後' || ap === 'pm') hh += 12;
+    if (hh > 23 || mm > 59) { r.warn = bad; return r; }
+    r.hour = String(hh); r.min = String(mm);
+    return r;
+  }
+  function parseImport(text) {
+    var out = { fields: {}, found: [], unknown: [], preamble: '', warns: [] };
+    var src = str(text).replace(/^﻿/, '').replace(/\r\n?/g, '\n');
+    if (src.length > IMPORT_MAX) { out.warns.push('ファイルが大きすぎます。1通の報告の控えを選んでください'); return out; }
+    var cur = null, buf = [], pre = [], seen = Object.create(null), dateClash = false, timeClash = false, occBadDate = false, occBadTime = false;
+    /* 「◆発生日時」と「◆発生の時・分」で時刻が食い違う時は、時刻を入れずに知らせる */
+    function putTime(k, v) {
+      if (Object.prototype.hasOwnProperty.call(out.fields, k)) { if (out.fields[k] !== v) timeClash = true; return; }
+      out.fields[k] = v; out.found.push(k);
+    }
+    /* 「◆発生日」と「◆発生日時」で日付が食い違う時は、どちらも入れずに知らせる（後の方が黙って勝たないように） */
+    function putDate(v) {
+      if (dateClash) return;
+      if (out.fields.occurDate && out.fields.occurDate !== v) {
+        dateClash = true; delete out.fields.occurDate; out.found = out.found.filter(function (k) { return k !== 'occurDate'; });
+        out.warns.push('発生日が2か所で食い違うため、発生日と時刻は入れていません');
+        return;
+      }
+      if (!out.fields.occurDate) { out.fields.occurDate = v; out.found.push('occurDate'); }
+    }
+    function flush() {
+      if (cur === null) return;
+      var body = buf.join('\n').replace(/^\n+|\n+$/g, '');
+      var key = IMPORT_BY[impLabel(cur)];
+      /* 欄が全部は入らなかった時は、その欄の元の文を丸ごと残りの文に出す（黙って消さない・審査 2026-12-05） */
+      var keepRest = function () { out.unknown.push(cur + (body ? '：' + body : '')); };
+      /* 日時の欄（発生日時・発生日・時・分）が2回ある時は後の方も読み、食い違えば入れずに知らせる（先の方が黙って勝たないように） */
+      var occKey = key === '@occur' || key === 'occurDate' || key === 'occurHour' || key === 'occurMin';
+      if (!key || (seen[key] && !occKey)) { out.unknown.push(cur + (body ? '：' + body : '')); }
+      else {
+        seen[key] = 1;
+        if (key === '@occur' || key === 'occurDate') {
+          var oc = parseOccur(body);
+          if (oc.warn) out.warns.push(key === 'occurDate' && !oc.date ? '発生日が読めないため、発生日と時刻は入れていません' : oc.warn);
+          if (!oc.date) occBadDate = true; else if (oc.warn) occBadTime = true;
+          if (oc.warn) keepRest();
+          if (oc.date) putDate(oc.date);
+          if (oc.date && oc.hour !== null) { putTime('occurHour', oc.hour); putTime('occurMin', oc.min); }
+        } else if (key === 'occurHour' || key === 'occurMin') {
+          var n = half(trim(body)).replace(/[時分頃]/g, ''), lim = key === 'occurHour' ? 23 : 59;
+          if (/^\d{1,2}$/.test(n) && +n <= lim) putTime(key, String(+n)); else { out.warns.push(TEXT_LABEL[key] + 'が読めないため、入れていません'); keepRest(); }
+        } else if (body.length > TEXT_MAX[key]) {
+          out.warns.push('「' + TEXT_LABEL[key] + '」が ' + body.length + ' 字あり、上限の ' + TEXT_MAX[key] + ' 字を超えるため入れていません。控えを短くしてから開き直してください');
+          keepRest();
+        } else if (body) { out.fields[key] = body; out.found.push(key); }
+      }
+    }
+    /* ◇ で欄を書いた控え（知っている欄名の ◇ の行がある）では、知らない欄名の ◇ の行も欄の始まりとして残りの文へ回す */
+    var lines = src.split('\n'), diamond = lines.some(function (l) { var q = /^[\s#>*\-+_]*◇([^：:\n]{1,40})[：:]/.exec(l); return !!(q && IMPORT_BY[impLabel(q[1])]); });
+    lines.forEach(function (line) {
+      var m = impMark(line, diamond);
+      if (m !== null) {
+        flush();
+        var p = /^(.*?)[：:](.*)$/.exec(m);
+        cur = trim(p ? p[1] : m); buf = p && trim(p[2]) ? [trim(p[2])] : [];
+        return;
+      }
+      if (cur === null) pre.push(line); else buf.push(line);
+    });
+    flush();
+    out.preamble = pre.join('\n').replace(/^\s+|\s+$/g, '');
+    if (timeClash && !dateClash) out.warns.push('発生の時刻が2か所で食い違うため、時刻は入れていません');
+    if (occBadDate) { delete out.fields.occurDate; out.found = out.found.filter(function (k) { return k !== 'occurDate'; }); }
+    if (dateClash || timeClash || occBadDate || occBadTime) { delete out.fields.occurHour; delete out.fields.occurMin; out.found = out.found.filter(function (k) { return k !== 'occurHour' && k !== 'occurMin'; }); }
+    if (!out.found.length && !out.warns.length && !out.unknown.length) out.warns.push('「◆欄名：」の印のある欄が見つかりません。仕上げ番の控えのファイルを選んでください');
+    if (out.unknown.length) out.warns.push('入れる欄の無い文が ' + out.unknown.length + ' か所あります（下に出しています。必要なら手で写してください）');
+    return out;
+  }
+  /* 控えから発生日が入るのに時・分がそろって入らない時、今の報告に時刻があれば時・分を空にする組を返す
+     （前の報告の時刻が別の日に黙って残らないように・空にする欄は上書きの確かめに出る・審査 2026-12-05）。
+     戻り値 {fields: 入れる組（元は変えない）, cleared: 空にしたか} */
+  function importTimeReset(data, fields) {
+    var f = {}, d = data || {}, has = function (k) { return Object.prototype.hasOwnProperty.call(fields || {}, k); };
+    Object.keys(fields || {}).forEach(function (k) { f[k] = fields[k]; });
+    if (!has('occurDate')) return { fields: f, cleared: false };
+    var cleared = false;
+    ['occurHour', 'occurMin'].forEach(function (k) { if (!has(k) && trim(d[k]) !== '') { f[k] = ''; cleared = true; } });
+    return { fields: f, cleared: cleared };
+  }
+  /* 入れると上書きになる欄（今の報告に文字が入っている欄）の名前 */
+  function importOverwrites(data, fields) {
+    var d = data || {};
+    return Object.keys(fields || {}).filter(function (k) { return trim(d[k]) !== '' && trim(d[k]) !== trim(fields[k]); })
+      .map(function (k) { return TEXT_LABEL[k]; });
+  }
+  function applyImport(data, fields) {
+    var d = JSON.parse(JSON.stringify(data || {}));
+    IMPORT_KEYS.forEach(function (k) { if (Object.prototype.hasOwnProperty.call(fields || {}, k)) d[k] = str(fields[k]).slice(0, TEXT_MAX[k]); });
+    return d;
+  }
+
   /* 画面の状態（端末に残すのは決まった値だけ） */
   var PANES = ['form', 'paper'];
   function pickPane(v) { return PANES.indexOf(v) >= 0 ? v : 'form'; }
@@ -759,7 +917,8 @@
     blankData: blankData, normData: normData, toggle: toggle, linkOffices: linkOffices, fromResident: fromResident,
     blankReport: blankReport, fromRow: fromRow, toSave: toSave, checkReport: checkReport, sameReport: sameReport, sortReports: sortReports,
     nextNo: nextNo, followUp: followUp, missing: missing, sheetItems: sheetItems, paperHtml: paperHtml,
-    searchResidents: searchResidents, hospitalChoices: hospitalChoices, pickPane: pickPane
+    searchResidents: searchResidents, hospitalChoices: hospitalChoices, pickPane: pickPane,
+    IMPORT_KEYS: IMPORT_KEYS, parseOccur: parseOccur, parseImport: parseImport, importTimeReset: importTimeReset, importOverwrites: importOverwrites, applyImport: applyImport
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.AccidentReportCalc = api;
