@@ -3,6 +3,7 @@
  *   node check/preload.mjs --write            対象の全画面の指示を作り直す（画面の部品の ?v= を上げたら必ず回す）
  *   node check/preload.mjs --write a.html     指定した画面だけ
  *   node check/preload.mjs --check            全画面の指示が今の <script src> と合っているかを確かめる（CI の試験 preload_sync_test も同じ判定）
+ *   node check/preload.mjs --file <絶対パス>   別の正本から配る3画面の組み立て（build.sh）が、組み立てた画面に指示を入れる（2026-12-05）
  *
  * なぜ要るか:
  *   画面の頭に CSP の meta（data-su-csp）があると、Chrome は先読み（preload scanner）を止め、
@@ -72,6 +73,17 @@ export function targets() {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const args = process.argv.slice(2);
+  /* 組み立てた1枚に入れる（別の正本の build.sh 用）。CSP の meta が無い・読めない時は 1 で止める（組み立てを止める側に倒す） */
+  if (args[0] === '--file') {
+    const p = args[1];
+    let html = null;
+    try { html = fs.readFileSync(p, 'utf8'); } catch (e) { html = null; }
+    const next = html === null ? null : render(html);
+    if (next === null) { console.error('先読みの指示を入れられません（ファイルが無いか CSP の meta が無い）: ' + p); process.exit(1); }
+    fs.writeFileSync(p, next);
+    console.log('  ✎ ' + path.basename(p) + '（部品 ' + scriptSrcs(html).length + '本）');
+    process.exit(0);
+  }
   const write = args.includes('--write');
   const check = args.includes('--check');
   if (!write && !check) { console.error('使い方: node check/preload.mjs --write [画面.html …] | --check'); process.exit(2); }
