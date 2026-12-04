@@ -833,7 +833,9 @@
       if (cur === null) return;
       var body = buf.join('\n').replace(/^\n+|\n+$/g, '');
       var key = IMPORT_BY[impLabel(cur)];
-      if (!key || seen[key]) { out.unknown.push(cur + (body ? '：' + body : '')); }
+      /* 日時の欄（発生日時・発生日・時・分）が2回ある時は後の方も読み、食い違えば入れずに知らせる（先の方が黙って勝たないように） */
+      var occKey = key === '@occur' || key === 'occurDate' || key === 'occurHour' || key === 'occurMin';
+      if (!key || (seen[key] && !occKey)) { out.unknown.push(cur + (body ? '：' + body : '')); }
       else {
         seen[key] = 1;
         if (key === '@occur' || key === 'occurDate') {

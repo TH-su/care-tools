@@ -354,6 +354,7 @@ group('控えのファイル（.txt）から欄へ入れる（2026-12-05）');
   t('日の後ろに空白が無く数字が続く日付は読まない', oc('2026/12/118:05') === '|-|-|1');
   t('曜日の英字に pm が付いたかっこは捨てない', oc('2026-12-04（Sunpm）6:05') === '2026-12-04|-|-|1');
   t('発生日時が読めない時は、◆発生の時・分から時刻を入れない', (function () { const a = C.parseImport('◆発生日時：2026-12-04 6時5分（夕食後）\n◆発生の時：6\n◆発生の分：5'); const b = C.parseImport('◆発生日時：令和8年12月4日 午後6時5分\n◆発生の時：6\n◆発生の分：5'); return a.fields.occurDate === '2026-12-04' && !('occurHour' in a.fields) && !('occurMin' in a.fields) && !('occurDate' in b.fields) && !('occurHour' in b.fields); })());
+  t('発生日時の欄が2つあって食い違う時は、先の方を黙って入れず知らせる', (function () { const a = C.parseImport('◆発生日時：2026-12-04 18:05\n◆発生の日時：2026-12-05 6:00'); const b = C.parseImport('◆発生日時：2026-12-04 18:05\n◆発生の日時：2026-12-04 6:00'); return !('occurDate' in a.fields) && !('occurHour' in a.fields) && b.fields.occurDate === '2026-12-04' && !('occurHour' in b.fields) && a.warns.length === 1 && b.warns.length === 1; })());
   t('constructor など素のオブジェクトの名前の欄は入れずに残りの文へ回す', (function () { const x = C.parseImport('◆constructor：x\n◆toString：y'); return Object.keys(x.fields).length === 0 && x.unknown.length === 2; })());
   t('後ろの PM は12を足す・前後の両方は読まない', oc('2026-12-04 6:30 PM') === '2026-12-04|18|30|0' && oc('2026-12-04 午後6:30 PM') === '2026-12-04|-|-|1');
   t('発生日時と発生の時が食い違う時は時刻を入れずに知らせる', (function () { const x = C.parseImport('◆発生日時：2026-12-04 18:05\n◆発生の時：7'); return x.fields.occurDate === '2026-12-04' && !('occurHour' in x.fields) && !('occurMin' in x.fields) && x.warns.some((w) => w.indexOf('時刻が2か所') >= 0); })());

@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-sf1iiE47kzF3qhXPQB7QHu0MT5JH2cYOz+0fFS1pDRw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Vl6exR4JZapg8ToIU5AirFiB643e+c3q7oY/tZBRvvU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-perf.js?v=2026-11-02">
@@ -573,7 +573,7 @@ function takeHosp_(d){
 function showHome_(){
   clearConflict_(); closeBig_();
   cur=null; master=null; reports=[]; draft=null; base=null; autoKeys={}; touched={}; over={};
-  setLoading_(false);
+  setLoading_(false); clearImpRest_();
   $('a-home').hidden=false; $('a-work').hidden=true; $('a-home-btn').hidden=true;
   $('a-who').textContent=''; var b=document.createElement('b'); b.textContent='入居者を選んでください'; $('a-who').appendChild(b);
   paintHome_();
@@ -598,7 +598,7 @@ function pickResident_(id,openId){
     if(!r){ recent.forEach(function(v){ if(!r&&String(v.resident_id)===String(id)) r={id:String(v.resident_id),name:String(v.resident_name||''),room:''}; }); }
     if(!r) return;
     gen++; var my=gen;
-    clearConflict_(); closeBig_(); cur=r; master=null; reports=[]; draft=null; base=null; autoKeys={}; touched={}; over={};
+    clearConflict_(); closeBig_(); clearImpRest_(); cur=r; master=null; reports=[]; draft=null; base=null; autoKeys={}; touched={}; over={};
     $('a-home').hidden=true; $('a-work').hidden=false; $('a-home-btn').hidden=false;
     paintWho_(); setMsg('a-msg',''); setMsg('a-dmsg','');
     $('a-form').innerHTML='<p class="empty">読み込んでいます…</p>'; $('a-past').innerHTML=''; $('a-pv').innerHTML='';
@@ -695,8 +695,10 @@ function choice_(g,label,opt){
 function card_(n,title,body,tool){
   return '<section class="card" aria-labelledby="sec-'+n+'"><h2 id="sec-'+n+'">'+n+'　'+esc(title)+'<span class="miss" data-miss="'+n+'"></span>'+(tool||'')+'</h2>'+body+'</section>';
 }
+/* 控えの残りの文を消す（別の方・別の報告に出したままにしない） */
+function clearImpRest_(){ var ir=$('a-imp-rest'); if(ir){ ir.hidden=true; $('a-imp-text').textContent=''; } }
 function buildForm_(){
-  var ir=$('a-imp-rest'); if(ir){ ir.hidden=true; $('a-imp-text').textContent=''; }   /* 前の報告の控えの残りを、別の報告に出したままにしない */
+  clearImpRest_();   /* 前の報告の控えの残りを、別の報告に出したままにしない */
   if(!draft){ $('a-form').innerHTML=''; return; }
   var h='';
   h+=card_(1,'事故状況',
