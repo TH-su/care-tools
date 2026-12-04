@@ -15,6 +15,9 @@ const { execSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..', '..');
 const EXCLUDE = ['index.html', 'work-schedule.html', 'shift-app.html', 'shift-analyzer.html'];
+/* 別の正本から配る3画面は、組み立ての道具（build.sh が node check/preload.mjs --file を呼ぶ）が区画を入れる（2026-12-05）。
+   配る前の版には区画が無いので、区画がある時だけほかの画面と同じ決まりで確かめる */
+const SEP = ['work-schedule.html', 'shift-app.html', 'shift-analyzer.html'];
 const CSP_RE = /<meta\b[^>]*\bdata-su-csp\b[^>]*>/;
 
 let pass = 0, fail = 0;
@@ -46,7 +49,8 @@ const targets = csp.filter((f) => !EXCLUDE.includes(f));
 console.log('業務画面の同時読み込みの指示');
 t('0 対象の画面が20以上ある（CSP の meta のある画面を見つけられている）', targets.length >= 20, targets.length);
 
-for (const f of targets) {
+const sepWith = csp.filter((f) => SEP.includes(f) && /<!-- su-preload:/.test(fs.readFileSync(path.join(ROOT, f), 'utf8')));
+for (const f of targets.concat(sepWith)) {
   const html = fs.readFileSync(path.join(ROOT, f), 'utf8');
   const blk = /<!-- su-preload:[\s\S]*?<!-- \/su-preload -->/.exec(html);
   if (!blk) { t(f + ': 区画がある（node check/preload.mjs --write ' + f + '）', false, '区画なし'); continue; }
@@ -64,8 +68,8 @@ for (const f of targets) {
   t(f + ': 区画は CSP の meta の後・最初のスクリプトより前', blk.index > cspAt && (firstScript < 0 || blk.index < firstScript), { blk: blk.index, cspAt, firstScript });
 }
 
-/* 外した画面に区画を入れていない（メニューは手で持つ指示・3画面は別の正本で配る時に上書きされる） */
-for (const f of EXCLUDE.filter((x) => files.includes(x))) {
+/* メニューに道具の区画を入れていない（メニューは手で持つ指示） */
+for (const f of EXCLUDE.filter((x) => files.includes(x) && !SEP.includes(x))) {
   const html = fs.readFileSync(path.join(ROOT, f), 'utf8');
   t(f + ': 道具の区画を入れていない（対象外の画面）', !/<!-- su-preload:/.test(html), '');
 }
