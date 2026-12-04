@@ -794,7 +794,7 @@
     var ls = h.slice(m[0].length).split('\n'), line = trim(ls[0].replace(/．/g, '.').replace(/　/g, ' '));
     /* 2行目から後に字がある時は、時刻を入れずに知らせ、その文は残りの文へ回す（黙って捨てない・審査 2026-12-05） */
     r.extra = trim(ls.slice(1).join('\n'));
-    if (r.extra) { r.warn = '発生日時の欄に2行目から後の文があるため、時刻は入れていません（その文は下に出しています）'; return r; }
+    if (r.extra) { r.warn = '発生日時の欄に2行目から後の文があるため、時刻は入れていません（この欄の文は下に出しています）'; return r; }
     var wq = /^[(（]([^)）]{1,20})[)）]/.exec(line);
     if (wq && wdParen(wq[1])) line = trim(line.slice(wq[0].length));
     line = line.replace(/^[,、T]\s*/, '');
@@ -836,6 +836,8 @@
       if (cur === null) return;
       var body = buf.join('\n').replace(/^\n+|\n+$/g, '');
       var key = IMPORT_BY[impLabel(cur)];
+      /* 欄が全部は入らなかった時は、その欄の元の文を丸ごと残りの文に出す（黙って消さない・審査 2026-12-05） */
+      var keepRest = function () { out.unknown.push(cur + (body ? '：' + body : '')); };
       /* 日時の欄（発生日時・発生日・時・分）が2回ある時は後の方も読み、食い違えば入れずに知らせる（先の方が黙って勝たないように） */
       var occKey = key === '@occur' || key === 'occurDate' || key === 'occurHour' || key === 'occurMin';
       if (!key || (seen[key] && !occKey)) { out.unknown.push(cur + (body ? '：' + body : '')); }
@@ -845,14 +847,15 @@
           var oc = parseOccur(body);
           if (oc.warn) out.warns.push(key === 'occurDate' && !oc.date ? '発生日が読めないため、発生日と時刻は入れていません' : oc.warn);
           if (!oc.date) occBadDate = true; else if (oc.warn) occBadTime = true;
-          if (oc.extra) out.unknown.push(cur + '（2行目から）：' + oc.extra);
+          if (oc.warn) keepRest();
           if (oc.date) putDate(oc.date);
           if (oc.date && oc.hour !== null) { putTime('occurHour', oc.hour); putTime('occurMin', oc.min); }
         } else if (key === 'occurHour' || key === 'occurMin') {
           var n = half(trim(body)).replace(/[時分頃]/g, ''), lim = key === 'occurHour' ? 23 : 59;
-          if (/^\d{1,2}$/.test(n) && +n <= lim) putTime(key, String(+n)); else out.warns.push(TEXT_LABEL[key] + 'が読めないため、入れていません');
+          if (/^\d{1,2}$/.test(n) && +n <= lim) putTime(key, String(+n)); else { out.warns.push(TEXT_LABEL[key] + 'が読めないため、入れていません'); keepRest(); }
         } else if (body.length > TEXT_MAX[key]) {
           out.warns.push('「' + TEXT_LABEL[key] + '」が ' + body.length + ' 字あり、上限の ' + TEXT_MAX[key] + ' 字を超えるため入れていません。控えを短くしてから開き直してください');
+          keepRest();
         } else if (body) { out.fields[key] = body; out.found.push(key); }
       }
     }
@@ -883,10 +886,10 @@
   function importTimeReset(data, fields) {
     var f = {}, d = data || {}, has = function (k) { return Object.prototype.hasOwnProperty.call(fields || {}, k); };
     Object.keys(fields || {}).forEach(function (k) { f[k] = fields[k]; });
-    if (!has('occurDate') || (has('occurHour') && has('occurMin'))) return { fields: f, cleared: false };
-    if (trim(d.occurHour) === '' && trim(d.occurMin) === '') return { fields: f, cleared: false };
-    f.occurHour = ''; f.occurMin = '';
-    return { fields: f, cleared: true };
+    if (!has('occurDate')) return { fields: f, cleared: false };
+    var cleared = false;
+    ['occurHour', 'occurMin'].forEach(function (k) { if (!has(k) && trim(d[k]) !== '') { f[k] = ''; cleared = true; } });
+    return { fields: f, cleared: cleared };
   }
   /* 入れると上書きになる欄（今の報告に文字が入っている欄）の名前 */
   function importOverwrites(data, fields) {

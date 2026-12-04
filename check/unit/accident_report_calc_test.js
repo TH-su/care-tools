@@ -332,7 +332,8 @@ group('控えのファイル（.txt）から欄へ入れる（2026-12-05）');
   t('時刻の範囲外（25:00）は時刻だけ入れない', (function () { const x = C.parseImport('◆発生日時：2026-12-04 25:00'); return x.fields.occurDate === '2026-12-04' && !('occurHour' in x.fields); })());
   t('同じ欄が2回ある時は後の方を入れず知らせる', (function () { const x = C.parseImport('◆発生時の対応：一\n◆発生時の対応：二'); return x.fields.response === '一' && x.unknown.length === 1; })());
   /* 反証レビュー 2026-12-05: 日付の字数を決め打ちしない・日付が読めない時は時刻も入れない・午後と半・食い違う発生日 */
-  const oc = (s) => { const x = C.parseImport('◆発生日時：' + s); return [x.fields.occurDate || '', x.fields.occurHour == null ? '-' : x.fields.occurHour, x.fields.occurMin == null ? '-' : x.fields.occurMin, x.warns.length].join('|'); };
+  /* 最後の数は、日時の知らせの数（全部は入らなかった欄を残りの文に出す時の「入れる欄の無い文があります」は数えない。残りの文に出ることは下の試験で確かめる） */
+  const oc = (s) => { const x = C.parseImport('◆発生日時：' + s); return [x.fields.occurDate || '', x.fields.occurHour == null ? '-' : x.fields.occurHour, x.fields.occurMin == null ? '-' : x.fields.occurMin, x.warns.filter((w) => w.indexOf('入れる欄の無い文') < 0).length].join('|'); };
   t('月・日が1桁の日付でも時刻を正しく読む（2026/1/4 18:05）', oc('2026/1/4 18:05') === '2026-01-04|18|5|0');
   t('月・日が1桁の日付でも1桁の時刻を読む（2026-1-4 9:05）', oc('2026-1-4 9:05') === '2026-01-04|9|5|0');
   t('年月日の書き方と曜日つきも読む', oc('2026年12月4日(木) 18時05分') === '2026-12-04|18|5|0');
@@ -370,7 +371,17 @@ group('控えのファイル（.txt）から欄へ入れる（2026-12-05）');
   t('全角の点の ｐ．ｍ．・Ｐ．Ｍ． は12を足す', ['9:30 ｐ．ｍ．', '9:30 Ｐ．Ｍ．', '9:30 p．m．'].every((s) => oc('2026-12-04 ' + s) === '2026-12-04|21|30|0'));
   t('英語の曜日の長い名前・祝日つきも捨てる', oc('2026-12-04 (Wednesday) 21:00') === '2026-12-04|21|0|0' && oc('2026-12-04 (Sat/Hol) 9:00') === '2026-12-04|9|0|0');
   t('英語の曜日のかっこも捨てる', oc('2026-12-04 (Thu) 18:05') === '2026-12-04|18|5|0');
-  t('日付だけの行の次の行の時刻は発生時刻にせず、知らせる', oc('2026-12-04\n10:00 受診') === '2026-12-04|-|-|2');
+  t('日付だけの行の次の行の時刻は発生時刻にせず、知らせる', oc('2026-12-04\n10:00 受診') === '2026-12-04|-|-|1');
+  /* 最終審査 2026-12-05: 欄が全部は入らなかった時は、その欄の元の文を丸ごと残りの文に出す（どの枝でも・半角に直す前の文） */
+  t('日付が読めない発生日時・発生日・読めない時の欄の文は、2行目から後も残りの文に出す', (function () {
+    const a = C.parseImport('◆発生日時：12月4日 18時\n居室Ａ１で転倒しているのを発見。頭部打撲の疑い');
+    const b = C.parseImport('◆発生日：不明\n夜勤が22時に発見');
+    const c = C.parseImport('◆発生の時：18\n夜勤が発見');
+    return a.unknown.some((u) => u.indexOf('居室Ａ１で転倒しているのを発見。頭部打撲の疑い') >= 0) && b.unknown.some((u) => u.indexOf('夜勤が22時に発見') >= 0) && c.unknown.some((u) => u.indexOf('夜勤が発見') >= 0)
+      && Object.keys(a.fields).length === 0 && Object.keys(b.fields).length === 0 && Object.keys(c.fields).length === 0;
+  })());
+  t('上限を超える欄は、入れずに残りの文に出す（決まりの「残りの文として見せる」）', (function () { const x = C.parseImport('◆その他 特記すべき事項：' + 'あ'.repeat(2100)); return Object.keys(x.fields).length === 0 && x.unknown.length === 1 && x.unknown[0].length > 2100; })());
+  t('時か分の片方だけの控えは、控えにある方を入れ、無い方だけを空にする', (function () { const f = C.parseImport('◆発生日：2026-12-04\n◆発生の時：18').fields; const a = C.importTimeReset({ occurHour: '9', occurMin: '30' }, f); const b = C.importTimeReset({ occurHour: '', occurMin: '' }, f); return a.cleared && a.fields.occurHour === '18' && a.fields.occurMin === '' && !b.cleared && b.fields.occurHour === '18' && !('occurMin' in b.fields); })());
   t('◇で欄を書いた控えでは、知らない欄名の◇の行を前の欄に混ぜず残りの文へ回す', (function () { const x = C.parseImport('◇発生時状況、事故内容の詳細：転倒\n◇氏名：架空\n◇発生時の対応：見守り'); return x.fields.detail === '転倒' && x.fields.response === '見守り' && x.unknown.length === 1; })());
   t('「◆発生日」に書いた時刻も読み、発生の時と食い違えば入れない', C.parseImport('◆発生日：2026-12-04（12時ごろ）').fields.occurHour === '12' && !('occurHour' in C.parseImport('◆発生日：2026-12-04 18:05\n◆発生の時：7').fields));
   t('知らない欄だけの控えは「見つかりません」と言わない', (function () { const x = C.parseImport('◆氏名：x'); return x.warns.length === 1 && x.warns[0].indexOf('入れる欄の無い文') >= 0; })());
