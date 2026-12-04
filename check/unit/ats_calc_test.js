@@ -176,6 +176,7 @@ t('集計: 期間の応募だけ・段階ごとの人数', fn.total === 3 && fn.
 t('集計: 複数経路はそれぞれに1件・注記用の件数', shokai.n === 3 && fn.sources.find((s) => s.source === 'ハローワーク').n === 1 && fn.multiSource === 1, fn.sources);
 t('集計: 面接率・内定率（進んだ先で数える）・入職率・辞退率', shokai.interviewed === 2 && shokai.offered === 2 && shokai.hired === 1 && shokai.declined === 1, shokai);
 t('集計: 10件未満は少数', shokai.few === true);
+t('集計: 期間の合計は1人を1回だけ数える（複数経路でも重ねない）', J(fn.tot) === J({ n: 3, interviewed: 2, offered: 2, accepted: 2, hired: 1, declined: 1 }), fn.tot);
 t('率の書き方: 「3/5（60%）」・母数0は「—」', C.rate(3, 5) === '3/5（60%）' && C.rate(0, 0) === '—');
 const PG = [{ id: 'a', retain_until: '2026-10-25' }, { id: 'b', retain_until: '2026-10-26' }, { id: 'c', retain_until: '2026-01-01', staff_id: 'S0001' }, { id: 'd', retain_until: '' }];
 t('保管期限: 今日より前・職員マスタに登録していない行だけ', J(C.purgeable(PG, '2026-10-26').map((x) => x.id)) === J(['a']));

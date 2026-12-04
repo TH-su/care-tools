@@ -596,6 +596,13 @@ const regMsg = (L, id) => String(L.ctx.reg[id || UID(1)] && L.ctx.reg[id || UID(
     t('集計: 今月に1件も無い時は期間の既定を全期間にする', L.ctx.dashPeriod === 'all' && /<option value="all" selected>全期間/.test(d));
     t('集計: 経路ごとの表に採用率の列・定義を1行ずつ', /<th class="num">採用率<\/th>/.test(d) && ['面接率＝', '内定率＝', '採用率＝', '入職率＝', '辞退率＝'].every((k) => d.includes('<p class="hint">' + k)), d.slice(-900));
     t('集計: 期間の選択に「年ごと」', /<option value="year">年ごと<\/option>/.test(d));
+    t('集計: 期間の合計の帯（応募・面接・内定・採用・入職・辞退）と、段階と経路を横に並べる箱・率の数え方はたたむ', /<dl class="kps"/.test(d) && ['応募', '面接', '内定', '採用', '入職', '辞退'].every((k) => d.includes('<dt>' + k + '</dt>')) && /<div class="d-grid"><section class="d-st">/.test(d) && /<section class="d-src">/.test(d) && /<details class="d-defs"><summary>率の数え方<\/summary>/.test(d));
+    L.ctx.ivs = []; L.ctx.paintSched_();
+    t('面接予定: 7日先まで1件も無い時は表を出さず1行で知らせる', /7日先までの面接はありません/.test(L.els['p-sched'].innerHTML) && !/<table/.test(L.els['p-sched'].innerHTML));
+    L.ctx.ivs = [{ id: UID(9), applicant_id: rows[0].id, round: 2, held_at: new Date(Date.now() + 86400000).toISOString(), interviewers: [], place: '' }];
+    L.ctx.paintSched_(); const sh = L.els['p-sched'].innerHTML;
+    t('面接予定: 今日・明日・それ以降を1つの表の日のまとまりにし、件数を帯に出す・氏名は詳細を開く', (sh.match(/<table/g) || []).length === 1 && (sh.match(/class="s-grp"/g) || []).length === 3 && /明日<span class="n">1件<\/span>/.test(sh) && /今日 <b>0<\/b>・明日 <b>1<\/b>/.test(sh) && /class="ln" data-act="open"/.test(sh) && /第2回/.test(sh), sh.slice(0, 900));
+    L.ctx.ivs = [];
     L.ctx.dashPeriod = 'year'; L.ctx.paintDash_(); d = L.els['p-dash'].innerHTML;
     t('年ごと: 年×（応募・面接・採用・入職・辞退）の表を出す', /<h3>年ごと（受付日の年）<\/h3>/.test(d) && /<th>年<\/th><th class="num">応募<\/th><th class="num">面接<\/th><th class="num">採用<\/th><th class="num">入職<\/th><th class="num">辞退<\/th>/.test(d) && /<td>2019<\/td><td class="num">4<\/td><td class="num">0<\/td><td class="num">3<\/td><td class="num">3<\/td><td class="num">0<\/td>/.test(d), d.slice(0, 900));
     L.ctx.onChange_({ target: { id: 'dash-per', value: 'zzz', hasAttribute() { return false; } } });

@@ -992,11 +992,12 @@
       if (!d) return !from && !to;
       return (!from || d >= from) && (!to || d <= to);
     });
-    var stages = {}, bySrc = {}, multi = 0;
+    var stages = {}, bySrc = {}, multi = 0, tot = { n: list.length, interviewed: 0, offered: 0, accepted: 0, hired: 0, declined: 0 };
     STAGES.concat(END_STAGES).forEach(function (s) { stages[s.id] = 0; });
     list.forEach(function (a) {
       if (a.stage in stages) stages[a.stage]++;
       var k = countsOf(a);
+      ['interviewed', 'offered', 'accepted', 'hired', 'declined'].forEach(function (x) { if (k[x]) tot[x]++; });
       var srcs = Array.isArray(a.sources) && a.sources.length ? a.sources : ['（経路なし）'];
       if (srcs.length > 1) multi++;
       srcs.forEach(function (s) {
@@ -1011,7 +1012,8 @@
     });
     var sources = Object.keys(bySrc).map(function (k) { var b = bySrc[k]; b.few = b.n < 10; return b; })
       .sort(function (x, y) { return y.n - x.n || (x.source < y.source ? -1 : 1); });
-    return { total: list.length, stages: stages, sources: sources, multiSource: multi };
+    /* tot は期間の合計（1人を1回だけ数える・経路ごとの表のように重ねない） */
+    return { total: list.length, stages: stages, sources: sources, multiSource: multi, tot: tot };
   }
   /* 年ごとの表（受付日の年 × 応募・面接・採用・入職・辞退）。古い年から並べ、受付日の無い方は最後の「（受付日なし）」の行 */
   var NO_YEAR = '（受付日なし）';
