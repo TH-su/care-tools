@@ -378,6 +378,14 @@ body.split .pane{width:50vw}
   body.dock .alist .c-act{display:none}
   body.dock .chip{padding:0 10px}
 }
+/* 中くらいの幅（小さいノートPC・iPad 横）: 一覧の列を詰める（フリガナと段階の人数を畳み、職種・経路は1行で切る） */
+@media screen and (min-width:701px) and (max-width:1279px){
+  .alist .kana,.alist .st .n{display:none}
+  .alist .c-job,.alist .c-src{white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:8em}
+  .alist .c-fl span{display:block; margin:0}
+  .fi-q{flex:1 1 150px}
+  .fi.inl select{max-width:11em}
+}
 @media screen and (max-width:700px){
   .cols{grid-template-columns:minmax(0,1fr)}
   .fi-q{flex-basis:100%; max-width:none}
