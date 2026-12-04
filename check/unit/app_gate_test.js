@@ -63,6 +63,8 @@ function load(opt) {
       addEventListener(k, fn) { (listeners['doc:' + k] = listeners['doc:' + k] || []).push(fn); } },
     location: { pathname: '/resident-master.html', reload() { cnt.reload++; } }
   };
+  /* memo: ログインの確かめの控え（su-auth.js の同じタブの控え）がある端末。無い時は sessionStorage も置かない（読めない端末と同じ） */
+  if (opt.memo) ctx.sessionStorage = { getItem(k) { return k === 'su_auth_ok_v1' ? JSON.stringify({ v: 1, u: Date.now() + (opt.memo === 'old' ? -1000 : 60000) }) : null; } };
   vm.createContext(ctx);
   vm.runInContext(SRC, ctx, { filename: 'su-app-gate.js' });
   const text = () => JSON.stringify(body.children.filter((x) => x !== under), (k, v) => (k === 'parentNode' ? undefined : v));
@@ -134,9 +136,13 @@ function fakeAuth(st, rpc) {
     L = load({ storage: SESS, auth: fakeAuth({ status: 'ok', role: 'field' }, { data: { ok: true, role: 'field', rules: null, mine: { 'resident-master': true } } }) });
     t('この人だけ開けるにした現場の人は開ける（覆いを外し、下の画面の inert も外す）', (await L.G.run('resident-master')) === true && !L.boxOn() && !('inert' in L.under.attrs));
 
-    L = load({ storage: SESS, auth: fakeAuth({ status: 'signed_out' }, { data: { ok: true, role: 'office' } }) });
+    L = load({ storage: SESS, memo: true, auth: fakeAuth({ status: 'signed_out' }, { data: { ok: true, role: 'office' } }) });
     r = await L.G.run('staff-master');
     t('ログインの印が残るのに「ログインしていない」と答えた時は、確かめられない扱い（もう一度確かめる）', r === false && /もう一度確かめる/.test(L.text()) && L.cnt.rpc === 0);
+    /* 控えが無い時は本人の分を同時に聞き始める（2026-12-05）。答えが「開ける」でも、確かめの結論が先に決まる時は使わない */
+    L = load({ storage: SESS, auth: fakeAuth({ status: 'signed_out' }, { data: { ok: true, role: 'office' } }) });
+    r = await L.G.run('staff-master');
+    t('控えが無い時も、同時に聞いた本人の分では「ログインしていない」の結論を変えない', r === false && /もう一度確かめる/.test(L.text()));
 
     L = load({ storage: SESS, auth: fakeAuth({ status: 'ok', role: 'office' }, { data: { ok: true, role: 'office', rules: { 'staff-master': { office: false } } } }) });
     r = await L.G.run('staff-master');
@@ -155,11 +161,54 @@ function fakeAuth(st, rpc) {
     L = load({ storage: SESS, auth: fakeAuth({ status: 'ok', role: 'office' }, { error: { code: '42501', message: 'not allowed' } }) });
     t('データベースが断ったら（止めた人）開けない', (await L.G.run('staff-master')) === false && /止められています/.test(L.text()));
 
-    L = load({ storage: SESS, auth: fakeAuth({ status: 'ok', role: 'admin' }, { data: { ok: true, role: 'admin' } }) });
-    t('管理者は本人の分を聞かずに開ける', (await L.G.run('staff-master')) === true && L.cnt.rpc === 0);
+    L = load({ storage: SESS, memo: true, auth: fakeAuth({ status: 'ok', role: 'admin' }, { data: { ok: true, role: 'admin' } }) });
+    t('管理者は本人の分を聞かずに開ける（控えがある時）', (await L.G.run('staff-master')) === true && L.cnt.rpc === 0);
+    L = load({ storage: SESS, auth: fakeAuth({ status: 'ok', role: 'admin' }, { data: { ok: true, role: 'office', rules: { 'staff-master': { office: false } } } }) });
+    t('管理者は控えが無い時も開ける（同時に聞いた本人の分は使わない）', (await L.G.run('staff-master')) === true && L.cnt.rpc <= 1);
 
+    L = load({ storage: SESS, memo: true, auth: fakeAuth({ status: 'denied' }, { data: { ok: true, role: 'office' } }) });
+    t('使える人に無いアカウントは開けない・本人の分は聞かない（控えがある時）', (await L.G.run('staff-master')) === false && L.cnt.rpc === 0);
     L = load({ storage: SESS, auth: fakeAuth({ status: 'denied' }, { data: { ok: true, role: 'office' } }) });
-    t('使える人に無いアカウントは開けない・本人の分は聞かない', (await L.G.run('staff-master')) === false && L.cnt.rpc === 0);
+    t('使える人に無いアカウントは控えが無い時も開けない（同時に聞いた本人の分が「開ける」でも）', (await L.G.run('staff-master')) === false && /このページを開けません|開けません/.test(L.text()));
+
+    L = load({ storage: SESS, auth: fakeAuth({ status: 'ok', role: 'office' }, { data: { ok: true, role: 'office' } }) });
+    t('控えが無い時: 本人の分は1回だけ聞いて開ける', (await L.G.run('staff-master')) === true && L.cnt.rpc === 1);
+    {
+      /* 同時に出しているか: 確かめ（check）が呼ばれた時点で、本人の分の問い合わせがもう出ているか */
+      let atCheck = -1;
+      L = load({ storage: SESS, auth: (cnt) => ({ check() { atCheck = cnt.rpc; cnt.check++; return Promise.resolve({ status: 'ok', role: 'office' }); },
+        client() { return { rpc() { cnt.rpc++; return Promise.resolve({ data: { ok: true, role: 'office' } }); } }; } }) });
+      t('控えが無い時: 本人の分を確かめと同時に聞き始める', (await L.G.run('staff-master')) === true && atCheck === 1 && L.cnt.rpc === 1);
+      atCheck = -1;
+      L = load({ storage: SESS, memo: true, auth: (cnt) => ({ check() { atCheck = cnt.rpc; cnt.check++; return Promise.resolve({ status: 'ok', role: 'office' }); },
+        client() { return { rpc() { cnt.rpc++; return Promise.resolve({ data: { ok: true, role: 'office' } }); } }; } }) });
+      t('控えがある時: 確かめの後で聞く（同時には出さない）', (await L.G.run('staff-master')) === true && atCheck === 0 && L.cnt.rpc === 1);
+    }
+    L = load({ storage: SESS, memo: true, auth: fakeAuth({ status: 'ok', role: 'office' }, { data: { ok: true, role: 'office' } }) });
+    t('控えがある時: 確かめの後に本人の分を1回だけ聞いて開ける', (await L.G.run('staff-master')) === true && L.cnt.rpc === 1);
+    {
+      let n = 0;
+      L = load({ storage: SESS, auth: fakeAuth({ status: 'ok', role: 'office' }, () => (++n === 1 ? { error: { code: '500', message: 'jwt expired' } } : { data: { ok: true, role: 'office' } })) });
+      t('同時に聞いた本人の分が断られた時は、確かめの後にもう一度だけ聞き直して開ける', (await L.G.run('staff-master')) === true && L.cnt.rpc === 2);
+    }
+    L = load({ storage: SESS, auth: fakeAuth({ status: 'ok', role: 'office' }, { error: { code: '500', message: 'boom' } }) });
+    t('聞き直しても断られた時は開けない（聞くのは2回まで）', (await L.G.run('staff-master')) === false && L.cnt.rpc === 2 && /もう一度確かめる/.test(L.text()));
+    L = load({ storage: SESS, auth: fakeAuth({ status: 'ok', role: 'office' }, () => new Error('timeout')) });
+    t('同時に聞いた本人の分がこの部品の打ち切り（例外）の時は聞き直さない（待つ時間を延ばさない）', (await L.G.run('staff-master')) === false && L.cnt.rpc === 1);
+    /* supabase-js は通信の失敗を例外にせず { error: { message: 'TypeError: Failed to fetch', code: '' } } で返す（本物の形） */
+    {
+      let n = 0;
+      L = load({ storage: SESS, auth: fakeAuth({ status: 'ok', role: 'office' }, () => (++n === 1 ? { error: { message: 'TypeError: Failed to fetch', code: '' }, status: 0 } : { data: { ok: true, role: 'office' } })) });
+      t('同時に聞いた本人の分が通信の失敗（本物の形）だった時は1回だけ聞き直して開ける', (await L.G.run('staff-master')) === true && L.cnt.rpc === 2);
+    }
+    L = load({ storage: SESS, auth: fakeAuth({ status: 'ok', role: 'office' }, { error: { code: '42501', message: 'not allowed' } }) });
+    t('控えが無い時、データベースが断ったら（42501）聞き直さずに開けない', (await L.G.run('staff-master')) === false && L.cnt.rpc === 1);
+    {
+      let atCheck = -1;
+      L = load({ storage: SESS, memo: 'old', auth: (cnt) => ({ check() { atCheck = cnt.rpc; cnt.check++; return Promise.resolve({ status: 'ok', role: 'office' }); },
+        client() { return { rpc() { cnt.rpc++; return Promise.resolve({ data: { ok: true, role: 'office' } }); } }; } }) });
+      t('期限切れの控えは無いのと同じ扱い（同時に聞き始める）', (await L.G.run('staff-master')) === true && atCheck === 1 && L.cnt.rpc === 1);
+    }
 
     L = load({ storage: SESS });
     t('ログインの部品を読めない時は開けない（読み込みを試みる）', (await L.G.run('staff-master')) === false && L.cnt.scripts >= 1 && /確かめられませんでした/.test(L.text()));
@@ -179,6 +228,17 @@ function fakeAuth(st, rpc) {
     t('別のタブでアカウントが現場に替わったら、入力が無ければ読み込み直す（先に覆う＝取りやめても画面は覆われたまま）', L.cnt.reload === 1 && L.boxOn());
     L.listeners.storage.forEach((f) => f({ key: 'su_menu_v1' })); await settle();
     t('ログインに関係ない鍵では確かめ直さない', L.cnt.reload === 1);
+    {
+      /* 強制（fresh）の確かめ直しでは、本人の分を確かめと同時に出さない（ログインが替わった直後に古い答えを使わない・2026-12-05） */
+      const seen = [];
+      L = load({ storage: SESS, auth: (cnt) => ({ check(o) { seen.push({ fresh: !!(o && o.fresh), rpc: cnt.rpc }); cnt.check++; return Promise.resolve({ status: 'ok', role: 'office' }); },
+        client() { return { rpc() { cnt.rpc++; return Promise.resolve({ data: { ok: true, role: 'office' } }); } }; } }) });
+      await L.G.run('staff-master', { dirty: () => false });
+      const before = L.cnt.rpc;
+      L.listeners.storage.forEach((f) => f({ key: 'sb-kakuu-auth-token' })); await settle();
+      const fr = seen.filter((x) => x.fresh);
+      t('強制の確かめ直しでは、確かめの時点で本人の分をまだ聞いていない', fr.length === 1 && fr[0].rpc === before && L.cnt.rpc === before + 1, { seen, before, rpc: L.cnt.rpc });
+    }
 
     role = 'office';
     L = load({ storage: SESS, auth });
@@ -230,7 +290,7 @@ function fakeAuth(st, rpc) {
       t(file + ': 部品が無い時は開かない（案内だけ）', /if ?\(!window\.SUAppGate\)/.test(entry) && (/読み込めませんでした/.test(entry) || /appGateMissing_\(\)/.test(entry)));
       const startBody = html.slice(m2.index, m2.index + 20000);
       t(file + ': 続きの関数が中身を読む', reads.some((r) => startBody.indexOf(r) >= 0));
-      const tagI = html.indexOf('<script src="su-app-gate.js?v=2026-11-28.2"></script>');
+      const tagI = html.indexOf('<script src="su-app-gate.js?v=2026-12-05"></script>');
       t(file + ': 部品を画面のスクリプトより前に読む', tagI > 0 && tagI < m1.index);
     }
     const af = fs.readFileSync(path.join(ROOT, 'admission-flow.html'), 'utf8');

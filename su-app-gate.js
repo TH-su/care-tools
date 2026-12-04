@@ -152,7 +152,37 @@
     if (!appOf(key)) return Promise.resolve(decide(key, true, null, null));
     if (!hasSession()) return Promise.resolve(decide(key, false, null, null));
     var st = null;
-    return withTimeout(authLoad().then(function () { return window.SUAuth.check(fresh ? { fresh: true } : undefined); }), 15000)
+    /* 本人の分（app_access_mine）は、ログインの確かめの控え（su-auth.js の同じタブの5分の控え）が無い時だけ、確かめと同時に聞き始める
+       （控えが無い時の確かめは my_account・allowed_accounts の往復がある。その後に本人の分を聞くと往復が1つ増えるため・代表者「進めて」2026-12-05）。
+       控えがある時は確かめがすぐ終わるので、今までどおり確かめの後に、要る時だけ聞く（管理者・使える人に無い人には聞かない）。
+       同時に聞いた答えを使うのは、確かめの結論が「本人の分が要る」の時だけ。要らない時は答えを捨てる（記録もしない）。
+       同時に聞いた答えが断り（error。supabase-js は通信の失敗も例外でなく error で返す）だった時は、確かめの後にもう一度だけ聞き直す
+       （確かめの途中のログインの更新と重なった場合に備える）。この部品の15秒の打ち切りは聞き直さない（待つ時間の上限は直す前と同じ約30秒）。 */
+    var early = null;
+    function ask() {
+      return withTimeout(window.SUAuth.client().rpc('app_access_mine'), 15000).then(function (r) {
+        if (r && r.error) {
+          var c = r.error.code, m = String(r.error.message || '');
+          if (c === 'PGRST202' || /app_access_mine/.test(m) && /could not find|not find the function/i.test(m)) return { mine: { missing: true } };
+          if (c === '42501') return { mine: { role: null } };   // 使える人に無い・止められた
+          return { mine: { error: true }, dbErr: r.error };
+        }
+        var d0 = r && r.data;
+        if (!isObj(d0) || d0.ok !== true) return { mine: { error: true } };
+        return { mine: { role: d0.role, rules: isObj(d0.rules) ? d0.rules : null, mine: isObj(d0.mine) ? d0.mine : null } };
+      }, function (e) { return { thrown: e }; });
+    }
+    /* 控えが「使える」形で残っているか（期限切れの控えは su-auth.js が使わず消しもしないので、期限まで見る・反証レビュー 2026-12-05） */
+    function memoHeld() {
+      try {
+        var o = JSON.parse(sessionStorage.getItem('su_auth_ok_v1') || 'null');
+        return !!o && o.v === 1 && typeof o.u === 'number' && Date.now() < o.u;
+      } catch (e) { return false; }
+    }
+    return withTimeout(authLoad().then(function () {
+      if (!fresh && !memoHeld()) { try { early = ask(); } catch (e) { early = null; } }
+      return window.SUAuth.check(fresh ? { fresh: true } : undefined);
+    }), 15000)
       .then(function (s) {
         st = s;
         /* 端末にログインの印が残っているのに「ログインしていない」と答えた時は、期限切れの更新が通信の失敗で通らなかった場合がある
@@ -161,17 +191,11 @@
         /* データベースに聞くまでもない結論（ログインなし・使える人に無い・確かめられない・管理者）はここで決める */
         var pre = decide(key, true, st, { missing: true });
         if (pre.why === 'signedout' || pre.why === 'denied' || pre.why === 'error' || pre.why === 'unknown' || pre.src === 'admin') return { pre: pre };
-        return withTimeout(window.SUAuth.client().rpc('app_access_mine'), 15000).then(function (r) {
-          if (r && r.error) {
-            var c = r.error.code, m = String(r.error.message || '');
-            if (c === 'PGRST202' || /app_access_mine/.test(m) && /could not find|not find the function/i.test(m)) return { mine: { missing: true } };
-            if (c === '42501') return { mine: { role: null } };   // 使える人に無い・止められた
-            note('本人の分を読めない', r.error);
-            return { mine: { error: true } };
-          }
-          var d0 = r && r.data;
-          if (!isObj(d0) || d0.ok !== true) return { mine: { error: true } };
-          return { mine: { role: d0.role, rules: isObj(d0.rules) ? d0.rules : null, mine: isObj(d0.mine) ? d0.mine : null } };
+        var got = early ? early.then(function (x) { return x.dbErr ? ask() : x; }) : ask();
+        return got.then(function (x) {
+          if (x.thrown) throw x.thrown;
+          if (x.dbErr) note('本人の分を読めない', x.dbErr);
+          return x;
         });
       })
       .then(function (x) { return x.pre || decide(key, true, st, x.mine); })
