@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme="topbar">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Ad72pFvm/g50Pa5lkQGCvCxN4NGsMKTZbbzONHbwqgM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-fz9wM9HznplSad8nH1wBAIPFSoF6MugXLjLUO1YLRUo='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta http-equiv="Cache-Control" content="no-store">
 <meta name="robots" content="noindex,nofollow">
@@ -1138,6 +1138,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   function timeeIsHelp(st) { return !(st && (st.group === 'day' || st.mainDivision === '通所')); }
   /* タイミー枠の職種: 看護師の資格があるか氏名に「看」を含めば看護師、ほかは介護士 */
   function timeeIsNurse(st, isNurse) { return !!(isNurse && isNurse(st)) || /看/.test(String((st && st.name) || '')); }
+  /* 人数の数字として数える行か（主区分が通所なら主の行・それ以外は通所の応援の行だけ）。ほかの行の数字は今までどおり記号の誤り（反証レビュー 2026-12-04） */
+  function timeeCountsRow(st, division, isMain) { return timeeUsesMain(st) ? !!isMain : (!isMain && division === '通所'); }
 
   function countDaycareByProfession(staff, cells, subCells, days, isNurse, isWork, isVisible) {
     var out = [], d;
@@ -1166,8 +1168,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         var v = isDaycare ? (mainCells[String(d)] || '') : (tsuusho[String(d)] || '');
         if (timee && timeeCount(v) !== null) continue;   /* 数字は上で数えた（同じマスを2度数えない） */
         if (v !== '' && isWork && isWork(v)) {
-          if (nurse) { out[d].nurse++; if (!isDaycare) out[d].nurseHelp++; }
-          else { out[d].care++; if (!isDaycare) out[d].careHelp++; }
+          /* タイミー枠は数字の時と同じ看護・ヘルプの分け方で1人と数える（同じ枠で 9-14 と数字の数え方をそろえる・反証レビュー 2026-12-04） */
+          var cNurse = timee ? tNurse : nurse, cHelp = timee ? tHelp : !isDaycare;
+          if (cNurse) { out[d].nurse++; if (cHelp) out[d].nurseHelp++; }
+          else { out[d].care++; if (cHelp) out[d].careHelp++; }
         }
       }
     }
@@ -1463,7 +1467,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   var api = { computeMetrics: computeMetrics, fteStdByDivision: fteStdByDivision, workFormOf: workFormOf,
     symbolTable: symbolTable, svcMgrNeed: svcMgrNeed, form1Row: form1Row, form1Job: form1Job, form1Kenmu: form1Kenmu, prev3: prev3,
     tokuteiMonth: tokuteiMonth, tokuteiPeriod: tokuteiPeriod, tokuteiWindows: tokuteiWindows, svcMgrCheck: svcMgrCheck, fullYears: fullYears, prevMonthEnd: prevMonthEnd, countCats: countCats, hasQual: hasQual, qualPctByDivision: qualPctByDivision, qualMinByDivision: qualMinByDivision, countVisitOffDays: countVisitOffDays, countDaycareByProfession: countDaycareByProfession,
-    TIMEE_NAME_RE: TIMEE_NAME_RE, isTimeeStaff: isTimeeStaff, timeeCount: timeeCount, timeeUsesMain: timeeUsesMain, timeeIsHelp: timeeIsHelp, timeeIsNurse: timeeIsNurse, resolveConsRule: resolveConsRule, CONS_DEFAULT: CONS_DEFAULT };
+    TIMEE_NAME_RE: TIMEE_NAME_RE, isTimeeStaff: isTimeeStaff, timeeCount: timeeCount, timeeUsesMain: timeeUsesMain, timeeIsHelp: timeeIsHelp, timeeIsNurse: timeeIsNurse, timeeCountsRow: timeeCountsRow, resolveConsRule: resolveConsRule, CONS_DEFAULT: CONS_DEFAULT };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.ShiftAggregate = api;
 })();
