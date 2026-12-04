@@ -791,7 +791,10 @@
     if (!m || !isIso(d)) { r.warn = '発生日時の日付が読めないため、発生日と時刻は入れていません（' + trim(body).slice(0, 20) + '）'; return r; }
     r.date = d;
     var bad = '発生日時の時刻が読めないため、時刻は入れていません';
-    var line = trim(h.slice(m[0].length).split('\n')[0].replace(/．/g, '.').replace(/　/g, ' '));
+    var ls = h.slice(m[0].length).split('\n'), line = trim(ls[0].replace(/．/g, '.').replace(/　/g, ' '));
+    /* 2行目から後に字がある時は、時刻を入れずに知らせ、その文は残りの文へ回す（黙って捨てない・審査 2026-12-05） */
+    r.extra = trim(ls.slice(1).join('\n'));
+    if (r.extra) { r.warn = '発生日時の欄に2行目から後の文があるため、時刻は入れていません（その文は下に出しています）'; return r; }
     var wq = /^[(（]([^)）]{1,20})[)）]/.exec(line);
     if (wq && wdParen(wq[1])) line = trim(line.slice(wq[0].length));
     line = line.replace(/^[,、T]\s*/, '');
@@ -842,6 +845,7 @@
           var oc = parseOccur(body);
           if (oc.warn) out.warns.push(key === 'occurDate' && !oc.date ? '発生日が読めないため、発生日と時刻は入れていません' : oc.warn);
           if (!oc.date) occBadDate = true; else if (oc.warn) occBadTime = true;
+          if (oc.extra) out.unknown.push(cur + '（2行目から）：' + oc.extra);
           if (oc.date) putDate(oc.date);
           if (oc.date && oc.hour !== null) { putTime('occurHour', oc.hour); putTime('occurMin', oc.min); }
         } else if (key === 'occurHour' || key === 'occurMin') {
@@ -873,6 +877,17 @@
     if (out.unknown.length) out.warns.push('入れる欄の無い文が ' + out.unknown.length + ' か所あります（下に出しています。必要なら手で写してください）');
     return out;
   }
+  /* 控えから発生日が入るのに時・分がそろって入らない時、今の報告に時刻があれば時・分を空にする組を返す
+     （前の報告の時刻が別の日に黙って残らないように・空にする欄は上書きの確かめに出る・審査 2026-12-05）。
+     戻り値 {fields: 入れる組（元は変えない）, cleared: 空にしたか} */
+  function importTimeReset(data, fields) {
+    var f = {}, d = data || {}, has = function (k) { return Object.prototype.hasOwnProperty.call(fields || {}, k); };
+    Object.keys(fields || {}).forEach(function (k) { f[k] = fields[k]; });
+    if (!has('occurDate') || (has('occurHour') && has('occurMin'))) return { fields: f, cleared: false };
+    if (trim(d.occurHour) === '' && trim(d.occurMin) === '') return { fields: f, cleared: false };
+    f.occurHour = ''; f.occurMin = '';
+    return { fields: f, cleared: true };
+  }
   /* 入れると上書きになる欄（今の報告に文字が入っている欄）の名前 */
   function importOverwrites(data, fields) {
     var d = data || {};
@@ -900,7 +915,7 @@
     blankReport: blankReport, fromRow: fromRow, toSave: toSave, checkReport: checkReport, sameReport: sameReport, sortReports: sortReports,
     nextNo: nextNo, followUp: followUp, missing: missing, sheetItems: sheetItems, paperHtml: paperHtml,
     searchResidents: searchResidents, hospitalChoices: hospitalChoices, pickPane: pickPane,
-    IMPORT_KEYS: IMPORT_KEYS, parseOccur: parseOccur, parseImport: parseImport, importOverwrites: importOverwrites, applyImport: applyImport
+    IMPORT_KEYS: IMPORT_KEYS, parseOccur: parseOccur, parseImport: parseImport, importTimeReset: importTimeReset, importOverwrites: importOverwrites, applyImport: applyImport
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.AccidentReportCalc = api;
