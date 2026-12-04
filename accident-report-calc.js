@@ -767,11 +767,12 @@
   Object.keys(IMPORT_ALIASES).forEach(function (a) { IMPORT_BY[impLabel(a)] = IMPORT_ALIASES[a]; });
   /* 「その他特記すべき事項」は欄が2つある（4 の special と 9 の note）。紙の上の位置の名前で分ける */
   IMPORT_BY[impLabel('その他 特記すべき事項')] = 'special';
-  /* ◆ は欄の始まり。◇ は箇条書きにも使う記号なので「◇欄名：」の形の時だけ欄の始まりとみなす（反証レビュー 2026-12-05） */
+  /* ◆ は欄の始まり。◇ は箇条書きにも使う記号なので「◇欄名：」の欄名が知っている欄の時だけ欄の始まりとみなす（反証レビュー 2026-12-05） */
   function impMark(line) {
     var t = str(line).replace(/^[\s#>*\-+_]+/, '');
     if (/^◆/.test(t)) return t.slice(1);
-    return /^◇[^：:\n]{1,40}[：:]/.test(t) ? t.slice(1) : null;
+    var q = /^◇([^：:\n]{1,40})[：:]/.exec(t);
+    return q && IMPORT_BY[impLabel(q[1])] ? t.slice(1) : null;
   }
   /* 「発生日時」の本文を 発生日・時・分 に分ける。日付の一致の終わりから後を時刻として読む（日付の字数を決め打ちしない）。
      日付が読めない時は時刻も入れない（別の日に時刻だけが付かないように）。午前・午後と「半」も読む（反証レビュー 2026-12-05） */
@@ -779,14 +780,19 @@
     var h = half(trim(body)), r = { date: '', hour: null, min: null, warn: '' };
     var m = /^(\d{4})\s*[-\/.年]\s*(\d{1,2})\s*[-\/.月]\s*(\d{1,2})\s*日?/.exec(h);
     var d = m ? m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2) : '';
-    if (!m || !isIso(d)) { r.warn = '発生日時の日付が読めないため、日付も時刻も入れていません（' + trim(body).slice(0, 20) + '）'; return r; }
+    if (!m || !isIso(d)) { r.warn = '発生日時の日付が読めないため、この欄の日付と時刻は入れていません（' + trim(body).slice(0, 20) + '）'; return r; }
     r.date = d;
-    var rest = h.slice(m[0].length).replace(/^[\s　]*([(（][^)）]{0,4}[)）])?[\s　,、]*/, '');
-    if (!rest) return r;
+    /* 曜日のかっこ（（木）・(土・祝)・（金曜日））だけを捨てる。時刻の入ったかっこは外して時刻として読む */
+    var rest = h.slice(m[0].length).replace(/^[\s　]*([(（][日月火水木金土祝曜・\s]{1,6}[)）])?[\s　,、T]*/, '');
+    var pq = /^[(（]([^)）]*)[)）]/.exec(rest);
+    if (pq && /\d/.test(pq[1])) rest = pq[1] + rest.slice(pq[0].length);
+    if (!trim(rest)) return r;
     var bad = '発生日時の時刻が読めないため、時刻は入れていません';
-    var t = /^(午前|午後|AM|PM|am|pm)?\s*(\d{1,2})\s*(?:[:：]\s*(\d{1,2})|時\s*(?:(半)|(\d{1,2})\s*分?)?)(?:\s*頃|\s*ごろ)?\s*$/.exec(rest);
+    /* 時刻の後ろに文（「居室にて」「～18:10」・次の行の本文など）が続いてもよい。秒は読み捨てる */
+    var t = /^(午前|午後|AM|PM|am|pm)?\s*(\d{1,2})\s*(?:[:：]\s*(\d{1,2})(?:\s*[:：]\s*\d{1,2})?\s*分?|時\s*(?:(半)|(\d{1,2})\s*分?)?)\s*(AM|PM|am|pm)?(?:\s*頃|\s*ごろ)?(?=$|[\s　(（～~〜\-、,。])/.exec(rest);
     if (!t) { r.warn = bad; return r; }
-    var hh = +t[2], mm = t[4] ? 30 : (t[3] != null ? +t[3] : (t[5] != null ? +t[5] : 0)), ap = t[1] ? t[1].toLowerCase() : '';
+    if (t[1] && t[6]) { r.warn = bad; return r; }
+    var hh = +t[2], mm = t[4] ? 30 : (t[3] != null ? +t[3] : (t[5] != null ? +t[5] : 0)), ap = (t[1] || t[6] || '').toLowerCase();
     if (ap && hh > 12) { r.warn = bad; return r; }
     if ((ap === '午後' || ap === 'pm') && hh < 12) hh += 12;
     if ((ap === '午前' || ap === 'am') && hh === 12) hh = 0;
@@ -798,13 +804,18 @@
     var out = { fields: {}, found: [], unknown: [], preamble: '', warns: [] };
     var src = str(text).replace(/^﻿/, '').replace(/\r\n?/g, '\n');
     if (src.length > IMPORT_MAX) { out.warns.push('ファイルが大きすぎます。1通の報告の控えを選んでください'); return out; }
-    var cur = null, buf = [], pre = [], seen = {}, dateClash = false;
+    var cur = null, buf = [], pre = [], seen = {}, dateClash = false, timeClash = false;
+    /* 「◆発生日時」と「◆発生の時・分」で時刻が食い違う時は、時刻を入れずに知らせる */
+    function putTime(k, v) {
+      if (Object.prototype.hasOwnProperty.call(out.fields, k)) { if (out.fields[k] !== v) timeClash = true; return; }
+      out.fields[k] = v; out.found.push(k);
+    }
     /* 「◆発生日」と「◆発生日時」で日付が食い違う時は、どちらも入れずに知らせる（後の方が黙って勝たないように） */
     function putDate(v) {
       if (dateClash) return;
       if (out.fields.occurDate && out.fields.occurDate !== v) {
         dateClash = true; delete out.fields.occurDate; out.found = out.found.filter(function (k) { return k !== 'occurDate'; });
-        out.warns.push('発生日が2か所で食い違うため、発生日は入れていません');
+        out.warns.push('発生日が2か所で食い違うため、発生日と時刻は入れていません');
         return;
       }
       if (!out.fields.occurDate) { out.fields.occurDate = v; out.found.push('occurDate'); }
@@ -820,12 +831,12 @@
           var oc = parseOccur(body);
           if (oc.warn) out.warns.push(oc.warn);
           if (oc.date) putDate(oc.date);
-          if (oc.date && oc.hour !== null) { out.fields.occurHour = oc.hour; out.fields.occurMin = oc.min; out.found.push('occurHour', 'occurMin'); }
+          if (oc.date && oc.hour !== null) { putTime('occurHour', oc.hour); putTime('occurMin', oc.min); }
         } else if (key === 'occurDate') {
-          var od = normDate(body); if (od) putDate(od); else out.warns.push('発生日が読めないため、入れていません');
+          var od = parseOccur(body).date; if (od) putDate(od); else out.warns.push('発生日が読めないため、入れていません');
         } else if (key === 'occurHour' || key === 'occurMin') {
           var n = half(trim(body)).replace(/[時分頃]/g, ''), lim = key === 'occurHour' ? 23 : 59;
-          if (/^\d{1,2}$/.test(n) && +n <= lim) { out.fields[key] = String(+n); out.found.push(key); } else out.warns.push(TEXT_LABEL[key] + 'が読めないため、入れていません');
+          if (/^\d{1,2}$/.test(n) && +n <= lim) putTime(key, String(+n)); else out.warns.push(TEXT_LABEL[key] + 'が読めないため、入れていません');
         } else if (body.length > TEXT_MAX[key]) {
           out.warns.push('「' + TEXT_LABEL[key] + '」が ' + body.length + ' 字あり、上限の ' + TEXT_MAX[key] + ' 字を超えるため入れていません。控えを短くしてから開き直してください');
         } else if (body) { out.fields[key] = body; out.found.push(key); }
@@ -843,7 +854,8 @@
     });
     flush();
     out.preamble = pre.join('\n').replace(/^\s+|\s+$/g, '');
-    if (dateClash) { delete out.fields.occurHour; delete out.fields.occurMin; out.found = out.found.filter(function (k) { return k !== 'occurHour' && k !== 'occurMin'; }); }
+    if (timeClash && !dateClash) out.warns.push('発生の時刻が2か所で食い違うため、時刻は入れていません');
+    if (dateClash || timeClash) { delete out.fields.occurHour; delete out.fields.occurMin; out.found = out.found.filter(function (k) { return k !== 'occurHour' && k !== 'occurMin'; }); }
     if (!out.found.length && !out.warns.length && !out.unknown.length) out.warns.push('「◆欄名：」の印のある欄が見つかりません。仕上げ番の控えのファイルを選んでください');
     if (out.unknown.length) out.warns.push('入れる欄の無い文が ' + out.unknown.length + ' か所あります（下に出しています。必要なら手で写してください）');
     return out;
