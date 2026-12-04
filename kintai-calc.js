@@ -199,7 +199,8 @@
           var src = sources[si], raw = cellOf(src.cells, d);
           if (!raw) continue;
           /* シフトのタイミー枠（氏名に「タイミー」を含む行）のマスの数字だけの値はデイの人数で、勤務の記号ではない。予定を作らず、記号の警告にも出さない（シフト作成 2026-12-04 本人指示） */
-          if (/タイミー/.test(String(st.name || '')) && /^[\s　]*[0-9０-９]+[\s　]*$/.test(raw)) continue;
+          /* 数えるのは通所の行だけ（シフト作成の timeeCountsRow と同じ）。ほかの行の数字は今までどおり警告 */
+          if (src.div === '通所' && /タイミー/.test(String(st.name || '')) && /^[\s　]*[0-9０-９]+[\s　]*$/.test(raw)) continue;
           var p = Sym.parseCell(raw, symbols);
           if (p.error) warnings.push({ staff_id: st.id, date: date, msg: p.error });
           for (var k = 0; k < p.parts.length; k++) {

@@ -584,6 +584,10 @@ console.log('\n— 9. v4 手で入れた有休の使用（leave_uses・L8） —
   t('タイミー枠の数字の日は予定の行を作らない', !r.rows.some((x) => x.staff_id === 'sTm1' && (x.work_date === '2026-12-01' || x.work_date === '2026-12-02')));
   t('タイミー枠の 9-14 は今までどおり予定になる', r.rows.some((x) => x.staff_id === 'sTm1' && x.kind === 'work'), r.rows.filter((x) => x.staff_id === 'sTm1'));
   t('タイミー枠でない行の数字は今までどおり警告に出る', r.warnings.some((w) => w.staff_id === 'sTm2'));
+  /* 人数として数えるのは通所の行だけ（シフト作成と同じ）。主の行（訪問）の数字は今までどおり警告 */
+  const r2 = C.buildSchedule({ ym: YM, plan: { cells: { sTm1: { 5: '3' } }, subCells: { sTm1: { '通所': { 1: '2' } } } }, nextPlan: {}, staff: tStaff, symbols: Sym.DEFAULT_SYMBOLS, settings: { breakThresholdH: 6, breakH: 1, nightBreakH: 2 } });
+  t('タイミー枠の主の行（通所でない）の数字は警告に出る', r2.warnings.some((w) => w.staff_id === 'sTm1' && w.date === '2026-12-05'), r2.warnings);
+  t('タイミー枠の通所の行の数字は警告に出ない', !r2.warnings.some((w) => w.staff_id === 'sTm1' && w.date === '2026-12-01'), r2.warnings);
 }
 
 console.log(`\n${pass} 件合格 / ${fail} 件不合格`);
