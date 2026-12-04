@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-4nGxykjR4CfIoUBCIJLNPnbefMgJFO4U3aU6YDBdVbA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-1LzQSqYs4yBGPW/FropwFswkaStudTC8zDox5rgJM8I='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
@@ -340,7 +340,7 @@ body.split .pane{width:50vw}
   .card-n{padding:0; text-decoration:underline; text-underline-offset:3px}
   .card-nx{min-height:44px; padding:2px 8px; font-size:.9375rem; white-space:nowrap}
   .card-m{display:flex; flex-wrap:wrap; gap:0 10px}
-  .job-tag{font-size:.9375rem; padding:0 8px}
+  .job-tag{font-size:.9375rem; padding:0 8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%}
   /* カレンダー（ます目を少し低く） */
   .calw{margin-top:14px}
   .cal td{height:76px}
@@ -350,6 +350,7 @@ body.split .pane{width:50vw}
   .ph-t{flex:1 1 auto; min-width:0; display:flex; align-items:baseline; flex-wrap:wrap; gap:2px 10px}
   .ph-t h2{margin:0; font-size:1.375rem; flex:0 1 auto}
   .jump{flex:1 0 100%; display:flex; gap:2px; overflow-x:auto; margin:4px -6px 0}
+  .jump .jl{align-self:center; padding:0 2px 0 6px; color:var(--g7); font-size:.9375rem; white-space:nowrap}
   .jump button{min-height:44px; padding:0 12px; border:0; border-bottom:3px solid transparent; background:none; color:var(--pri-d); font-weight:600; white-space:nowrap}
   .jump button:hover{background:var(--g1); border-bottom-color:var(--g3)}
   .ph-acts{display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:10px 0 8px}
@@ -369,13 +370,15 @@ body.split .pane{width:50vw}
 }
 @media screen and (min-width:1200px){
   body.dock:not(.split) #a-main{margin-right:min(620px,42vw)}
+  body.dock:not(.split) .sui-band{width:auto; max-width:calc(100% - min(620px,42vw))}
   body.dock .pane{width:min(620px,42vw); box-shadow:none; border-left:1px solid var(--g3)}
   body.dock .cols{grid-template-columns:repeat(6,minmax(150px,1fr))}
   /* 詳細を並べている間は一覧の幅が狭いので、経路とフリガナを畳み、職種は1行で切る */
   body.dock .alist .c-src,body.dock .alist .kana,body.dock .alist .st .n{display:none}
   body.dock .alist .c-job{white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:9em}
   body.dock .alist .c-fl span{display:block; margin:0}
-  body.dock .alist .c-act{display:none}
+  body.dock .alist .c-day .sub,body.dock .alist .c-act .t{display:none}
+  body.dock .alist .c-act .btn{min-width:44px; padding:2px 8px}
   body.dock .chip{padding:0 10px}
 }
 /* 中くらいの幅（小さいノートPC・iPad 横）: 一覧の列を詰める（フリガナと段階の人数を畳み、職種・経路は1行で切る） */
@@ -397,19 +400,24 @@ body.split .pane{width:50vw}
   .fi.inl select{width:100%; max-width:none}
   .alist thead{display:none}
   .alist,.alist tbody,.alist tr,.alist th,.alist td{display:block}
-  .alist tr:not(.grp){display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:8px; padding:4px 2px 8px; border-bottom:1px solid var(--g2)}
+  .tabs{flex-wrap:wrap}
+  .kv{display:none}
+  .alist tr:not(.grp){display:grid; grid-template-columns:max-content max-content minmax(0,1fr) auto; column-gap:0; padding:4px 2px 8px; border-bottom:1px solid var(--g2)}
   .alist tr:not(.grp) > *{border:0; padding:0 6px}
   .alist .c-st{grid-column:1/-1; width:auto; background:none}
   .alist tr:not(.g1) .c-st{position:absolute}
   .alist tr.g1 .c-st{background:var(--g1); margin:-4px -2px 6px; padding:4px 8px}
-  .alist .c-nm{grid-column:1; white-space:normal}
-  .alist .c-act{grid-column:2; grid-row:1; width:auto}
+  .alist .c-nm{grid-column:1 / 4; white-space:normal}
+  .alist .c-act{grid-column:4; grid-row:1; width:auto}
   .alist tr.g1 .c-act{grid-row:2}
-  .alist .c-job,.alist .c-src,.alist .c-day,.alist .c-nx,.alist .c-fl{grid-column:1/-1; font-size:.9375rem; max-width:none}
+  .alist .c-job{grid-column:1} .alist .c-src{grid-column:2} .alist .c-day{grid-column:3}
+  .alist .c-src::before,.alist .c-day::before{content:"・"}
+  .alist .c-nx,.alist .c-fl{grid-column:1 / -1}
+  .alist .c-job,.alist .c-src,.alist .c-day,.alist .c-nx,.alist .c-fl{font-size:.9375rem; max-width:none}
   .alist .c-job{color:var(--g9); font-weight:600}
   .alist .c-src,.alist .c-day{color:var(--g7)}
   .alist .c-day.num{text-align:left}
-  .alist .c-day::before{content:"応募 "}
+  .alist .c-day::before{content:"・応募 "}
   .alist .c-nx .muted,.alist .c-src:empty{display:none}
   .kv{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
@@ -940,7 +948,7 @@ function rowHtml_(a,today,now,st){
     '<td class="c-day num">'+esc(/^\d{4}-\d{2}-\d{2}$/.test(rv)?Number(rv.slice(5,7))+'/'+Number(rv.slice(8,10)):'—')+'<span class="sub">'+esc(days==null?'':days+'日')+'</span></td>'+
     '<td class="c-nx">'+(nt?esc(nt):'<span class="muted">—</span>')+'</td>'+
     '<td class="c-fl">'+flagsHtml_(a,today,now)+'</td>'+
-    '<td class="c-act">'+(next?'<button type="button" class="btn sm" data-act="next" data-id="'+esc(a.id)+'" aria-label="'+esc(a.name+'さんを次の段階へ')+'">次へ →</button>':'')+'</td></tr>';
+    '<td class="c-act">'+(next?'<button type="button" class="btn sm" data-act="next" data-id="'+esc(a.id)+'" aria-label="'+esc(a.name+'さんを次の段階へ')+'"><span class="t">次へ </span>→</button>':'')+'</td></tr>';
 }
 function listHtml_(list){
   var today=today_(), now=Date.now();
@@ -1254,7 +1262,7 @@ function detailHtml_(a){
   var nx=nextIv_(a.id), days=AtsCalc.daysBetween(a.received_on,today_()), ph=(a.phones||[]).filter(function(p){ return p&&p.label!=='旧'; })[0];
   var h='<div class="pane-h"><div class="ph-t"><h2 id="a-pane-h" tabindex="-1">'+esc(a.name)+'</h2>'+(a.kana?'<span class="kana">'+esc(a.kana)+'</span>':'')+'</div>'+
     '<button type="button" class="btn sm" data-act="close" aria-label="詳細を閉じる">閉じる ✕</button>'+
-    '<nav class="jump" aria-label="この方の節へ移る">'+[['s-basic','基本情報'],['s-docs','書類'],['s-ct','連絡'],['s-iv','面接'],['s-prep','入職準備'],['s-del','消す']].map(function(x){
+    '<nav class="jump" aria-label="この方の節へ移る"><span class="jl" aria-hidden="true">移る：</span>'+[['s-basic','基本情報'],['s-docs','書類'],['s-ct','連絡'],['s-iv','面接'],['s-prep','入職準備']].map(function(x){
       return '<button type="button" data-act="jump" data-to="'+x[0]+'">'+esc(x[1])+'</button>'; }).join('')+'</nav></div>';
   h+='<div class="ph-acts"><div class="fi inl"><label for="d-stage">段階</label><select id="d-stage">'+
     (ended?'<option value="'+esc(a.stage)+'" selected>'+esc(AtsCalc.stageLabel(a.stage)+'（終わり）')+'</option>':'')+
