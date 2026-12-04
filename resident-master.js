@@ -6831,11 +6831,14 @@ function msPrintMeal(){
   msMealPageOn();
   var off=function(){ msMealPageOff(); mealScreenReset_(); };
   try{ window.addEventListener('afterprint',off,{once:true}); }catch(e){ window.addEventListener('afterprint',off); }
+  /* ★「抜けた」と読むのは matches:true を一度見た後の false だけ。Chrome 158.0.8127.107 以降の PDF 出力では、
+     beforeprint の中で style を足すと（fitMealSheet の採寸）true より先に false が1回届き、そこで外すと
+     A3 の指定が消えて A4 で刷られていた（2026-12-04 実測）。true が来ない時は afterprint と下の保険が外す */
   try{
     if(window.matchMedia){
-      var mq=window.matchMedia('print');
-      var h=function(ev){ if(!ev.matches){ off();
-        if(mq.removeEventListener)mq.removeEventListener('change',h); else if(mq.removeListener)mq.removeListener(h); } };
+      var mq=window.matchMedia('print'), seen=!!mq.matches;
+      var h=function(ev){ if(ev.matches){ seen=true; return; } if(!seen) return; off();
+        if(mq.removeEventListener)mq.removeEventListener('change',h); else if(mq.removeListener)mq.removeListener(h); };
       if(mq.addEventListener)mq.addEventListener('change',h); else if(mq.addListener)mq.addListener(h);
     }
   }catch(e){}
@@ -6855,12 +6858,15 @@ window.addEventListener('afterprint',msMealAfterPrint_);
 /* 保険その2: afterprint が発火しない環境（一部のiPad等）向け。印刷メディアを抜けたら必ず外す。
    ★ボタン経路(msPrintMeal)は3経路で外すが、Cmd/Ctrl+P・PDF出力は上の beforeprint 経由なので、
      ここで同じ保険を張らないと A3 の用紙指定が残り、次に個票やA4様式を刷るとA3で出る
-     （原則2・2026-08-24 レビュー指摘 H-2。既存の A4様式 _a4mq と同じ作法）。 */
+     （原則2・2026-08-24 レビュー指摘 H-2。既存の A4様式 _a4mq と同じ作法）。
+   ★「抜けた」と読むのは beforeprint の後に matches:true を一度見た後の false だけ（上のボタン経路と同じ理由）。 */
+var msMealMqSeen_=false;
 (function(){
   try{
     if(!window.matchMedia) return;
     var mq=window.matchMedia('print');
-    var h=function(ev){ if(!ev.matches) msMealAfterPrint_(); };
+    window.addEventListener('beforeprint',function(){ msMealMqSeen_=!!mq.matches; });
+    var h=function(ev){ if(ev.matches){ msMealMqSeen_=true; return; } if(!msMealMqSeen_) return; msMealMqSeen_=false; msMealAfterPrint_(); };
     if(mq.addEventListener) mq.addEventListener('change',h); else if(mq.addListener) mq.addListener(h);
   }catch(e){}
 })();
