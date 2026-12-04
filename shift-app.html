@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-zOVc/FbKl2QaIR3KvVRmVqtm9hC34kk1uvsOg4K1bOs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-4iUbixcaPzb3Rlt62tov4kkHdhzykgIQnr8Vrro32/U='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, user-scalable=yes">
 <meta http-equiv="Cache-Control" content="no-store">
 <meta name="robots" content="noindex,nofollow">
@@ -6396,6 +6396,14 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       var to = dayRange ? dayRange[1] : days;
       var d, h = '';
       var rc = repeat ? ' rephead' : '';
+      /* 日付の字は、その月の日付のうちいちばん小さく収まる大きさに全部そろえる（2026-12-04 本人指示「1〜9日だけ大きいので、小さい方に合わせて統一」）。
+       * 1つでも測れない・字詰めが要る時は全部の日付を今のまま（箱なし）にする。曜日は1字ずつ今のまま */
+      var datePx = null;
+      for (d = 1; d <= days; d++) {   /* 分割印刷の前半・後半も同じ大きさにするため、月の全部の日付で測る */
+        var df = cellFitPx_(String(ctx.month + '/' + d), this._fitW || 46, this._fitCap || FIT_CAP_PX, true);
+        if (!df || df.tight) { datePx = null; break; }
+        datePx = datePx === null ? df.px : Math.min(datePx, df.px);
+      }
       /* 日付行 */
       h += '<tr class="rowdate' + rc + '"><th class="sticky1" style="left:0">氏名</th><th class="sticky2" style="left:100px">区分</th>';
       for (d = 1; d <= days; d++) {
@@ -6403,7 +6411,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         var dow = new Date(ctx.year, ctx.month - 1, d).getDay();
         var hcls = ctx.holidays && ctx.holidays[d] ? 'hol' : dowCls(dow);
         var htip = ctx.holidays && ctx.holidays[d] ? ' title="' + esc(ctx.holidays[d]) + '"' : '';
-        h += headFitTh_(hcls + (d === to ? ' lastday' : ''), htip, ctx.month + '/' + d, this._fitW, this._fitCap);
+        h += headFitTh_(hcls + (d === to ? ' lastday' : ''), htip, ctx.month + '/' + d, this._fitW, this._fitCap, datePx === null ? -1 : datePx);
       }
       if (!pm) h += '<th class="pcol">出勤</th><th class="pcol">休日</th><th class="pcol">実働h</th><th class="pcol" title="訪問での実働(兼務は重複帯を按分)">訪問h</th><th class="pcol" title="施設での実働">施設h</th><th class="pcol" title="通所での実働">通所h</th><th class="pcol">残業</th><th class="noprint">勤務形態の特徴</th><th class="noprint">連絡</th>';
       h += '</tr>';
@@ -7191,10 +7199,15 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   }
   /* 日付・曜日の見出しのマス（2026-12-04 本人指示「各人シフトのマスの中と同じ程度の大きさに」）。マスと同じ幅・上限で太字を測り、
    * 中の箱（.hfv）の字だけを大きくする。箱の行の高さは 0 にして、見出しの行の高さ・列の幅・用紙への収め方は今のまま。測れない時は今のまま */
-  function headFitTh_(cls, attr, text, fitW, fitCap) {
-    var fit = cellFitPx_(String(text), fitW || 46, fitCap || FIT_CAP_PX, true);   /* 上限もマスと同じ（画面 16.5px・印刷 21px）。見出しの行はマスより低いが、箱の行の高さは 0 なので行は伸びない */
-    if (!fit || fit.tight) return '<th class="' + cls + '"' + attr + '>' + esc(String(text)) + '</th>';   /* 字の間を詰めないと入らない時は今のまま */
-    return '<th class="' + cls + ' hfit"' + attr + ' style="--fs:' + fit.px + 'px"><span class="hfv">' + esc(String(text)) + '</span></th>';
+  /* fixedPx: 日付は表の中でそろえた大きさを渡す（-1＝そろえられないので今のまま）。曜日は渡さず1字ずつ測る */
+  function headFitTh_(cls, attr, text, fitW, fitCap, fixedPx) {
+    var px = fixedPx;
+    if (px === undefined) {
+      var fit = cellFitPx_(String(text), fitW || 46, fitCap || FIT_CAP_PX, true);   /* 上限もマスと同じ（画面 16.5px・印刷 21px）。見出しの行はマスより低いが、箱の行の高さは 0 なので行は伸びない */
+      px = (!fit || fit.tight) ? -1 : fit.px;   /* 字の間を詰めないと入らない時は今のまま */
+    }
+    if (!(px > 0)) return '<th class="' + cls + '"' + attr + '>' + esc(String(text)) + '</th>';
+    return '<th class="' + cls + ' hfit"' + attr + ' style="--fs:' + px + 'px"><span class="hfv">' + esc(String(text)) + '</span></th>';
   }
   /* { px: 字の大きさ, tight: 字の間を詰めるか }。測れない時は null＝今のまま */
   function cellFitPx_(s, FIT_W_PX, CAP_PX, bold) {
