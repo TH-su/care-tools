@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-4wmi39O2a6cNOk1+xRX4gzuwf+8ht58Hz5gIzwvc4Dg='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-7uGkLJnAP6osfBKIbi/lDVrKQnqJKxGmaWcwB6YJxtk='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
@@ -11,7 +11,7 @@
 <link rel="preload" as="script" href="su-facility.js?v=2026-11-28">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="staff-master-calc.js?v=2026-12-03">
-<link rel="preload" as="script" href="ats-calc.js?v=2026-12-04">
+<link rel="preload" as="script" href="ats-calc.js?v=2026-12-04.2">
 <link rel="preload" as="script" href="su-shell.js?v=2026-11-28.2">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-04">
@@ -37,7 +37,7 @@
 <script src="su-facility.js?v=2026-11-28"></script>
 <script src="su-print.js?v=2026-11-13"></script>
 <script src="staff-master-calc.js?v=2026-12-03"></script>
-<script src="ats-calc.js?v=2026-12-04"></script>
+<script src="ats-calc.js?v=2026-12-04.2"></script>
 <style>
 /* 採用管理（2026-10-26 代表者承認の凍結仕様 v1）。
    色は担当者会議のページと同じ濃さ（コントラスト7:1目標）。ライト固定。段階は色でなく番号と名前で示す。
@@ -419,6 +419,10 @@ var MAIL_AUTH_MSG='管理者（2段階認証）でログインし直してから
 var MAIL_NG_MSG='メールを読み込めませんでした。文面を貼って足してください。';
 var MAIL_NONE_MSG='この30日に、読み込める応募の知らせはありませんでした';
 var MAIL_MORE_MSG='新しい50通までを出しています';
+var MAIL_BUSY_MSG='メールを読み込んでいます…';
+var MAIL_IDLE_MSG='時間がたったので、読み込んだ知らせを閉じました。もう一度読み込んでください';
+var MAIL_RELOAD_MSG='台帳を読み直しました。「台帳にあり」になっていれば、足せています。';
+var MAIL_RELOAD_NG_MSG='台帳を読み直せませんでした。足せたかどうかは、選考のボードで確かめてください。';
 var mail=null;          // {gen, rows:[{at,site,p,added}], more, dlg} 読んだ一覧（メモリだけ）
 var mailSeq=0;          // 読み込みの番号。捨てた時に進め、出した時と違う応答は捨てる
 var mailBusy=false;     // 読んでいる間
@@ -1179,13 +1183,15 @@ function pasteConfirm_(p,opt){
   .then(function(row){
     if(!row) return false;
     var my=gen;
+    /* opt.fail: 足せなかった時の文の出し先（メールの一覧の窓の中へ出す時）。省いた時は今までどおり画面の上の欄 */
+    var fail=(opt&&typeof opt.fail==='function')?opt.fail:function(m){ setMsg(m); };
     setSync('足しています…');
     return rpc_('ats_put',{p_row:row,p_rev:null}).then(function(d){
       if(my!==gen) return false;
       setSync('');
       if(d&&d.ok===true&&d.row){ replaceRow_(d.row); paintAll_(); if(!(opt&&opt.stay)) openDetail_(d.row.id); toast('足しました'); return true; }
-      setMsg(d&&d.error==='badvalue'?'足せませんでした（1件も入っていません）。入れた値をデータベースが受け付けませんでした。日付・メールの形を確かめてください。':'足せませんでした（1件も入っていません）。'); return false;
-    },function(e){ if(my!==gen) return false; setSync(''); atsNote_('応募の知らせから足す', e); setMsg(friendly_(e)); return false; });
+      fail(d&&d.error==='badvalue'?'足せませんでした（1件も入っていません）。入れた値をデータベースが受け付けませんでした。日付・メールの形を確かめてください。':'足せませんでした（1件も入っていません）。',null); return false;
+    },function(e){ if(my!==gen) return false; setSync(''); atsNote_('応募の知らせから足す', e); fail(friendly_(e),e); return false; });
   });
 }
 
@@ -1204,7 +1210,7 @@ function mailDrop_(){
 function mailTouch_(){
   if(!mail&&!mailBusy) return;
   if(mailIdleT) clearTimeout(mailIdleT);
-  mailIdleT=setTimeout(function(){ mailIdleT=null; mailDrop_(); },MAIL_IDLE_MS);
+  mailIdleT=setTimeout(function(){ mailIdleT=null; mailDrop_(); setMsg(MAIL_IDLE_MSG+'。','warn'); toast(MAIL_IDLE_MSG); },MAIL_IDLE_MS);
 }
 function mailMsg_(t,kind){ var e=$('d-mail-msg'); if(!e) return; e.className='msg'+(t?' '+(kind||'ng'):''); e.textContent=t||''; }
 /* 読み込み口へ1回だけ送る（凍結した形: POST・text/plain・redirect:'follow'・res.json()）。
@@ -1231,7 +1237,7 @@ function mailFetch_(url){
   });
 }
 function mailRead_(){
-  if(mailBusy) return Promise.resolve('busy');
+  if(mailBusy){ mailMsg_(MAIL_BUSY_MSG,'busy'); return Promise.resolve('busy'); }
   var url=settings&&settings.mailUrl;
   if(!url) return Promise.resolve('nourl');
   mailDrop_();
@@ -1239,10 +1245,16 @@ function mailRead_(){
   var my=gen, seq=mailSeq, w1=dlgDone_;
   /* 出した時と同じ世代・同じ番号で、窓1が開いたままの時だけ答えを使う */
   var fresh=function(){ return my===gen&&seq===mailSeq&&dlgDone_===w1; };
-  actBusy_('mail-read',true); mailMsg_('メールを読み込んでいます…','busy');
+  actBusy_('mail-read',true); mailMsg_(MAIL_BUSY_MSG,'busy');
   var end=function(){ mailBusy=false; actBusy_('mail-read',false); };
+  /* 古い答え: 捨てる。新しい読み込みが走っていなければ、今の窓1のボタンの止めと「読み込んでいます…」を片づける（押し直せるように） */
+  var stale=function(){
+    if(seq===mailSeq) mailDrop_();
+    if(!mailBusy){ actBusy_('mail-read',false); var e=$('d-mail-msg'); if(e&&e.textContent===MAIL_BUSY_MSG) mailMsg_(''); }
+    return 'stale';
+  };
   return mailFetch_(url).then(function(d){
-    if(!fresh()){ if(seq===mailSeq) mailDrop_(); return 'stale'; }
+    if(!fresh()) return stale();
     end();
     var r=AtsCalc.mailResult(d);
     if(r.kind!=='ok'){
@@ -1259,7 +1271,7 @@ function mailRead_(){
     mailList_();
     return 'ok';
   },function(e){
-    if(!fresh()){ if(seq===mailSeq) mailDrop_(); return 'stale'; }
+    if(!fresh()) return stale();
     end();
     var k=(e&&e.mailKind)||'net';
     atsNote_('メールの読み込み', {message:k});
@@ -1281,12 +1293,13 @@ function mailListHtml_(){
         (have?'台帳にあり':'まだ <button type="button" class="btn sm" data-act="mail-add" data-i="'+esc(i)+'">確かめて足す</button>')+'</td></tr>';
     }).join('')+'</tbody></table></div>';
 }
-function mailList_(){
+/* msg: 足せなかった時の文（一覧の窓の中に出す・画面の上の欄は一覧の陰に隠れるため） */
+function mailList_(msg){
   if(!mail||mail.gen!==gen){ mailDrop_(); return Promise.resolve(false); }
   mailTouch_();
   var m=mail;
   var pr=openDlg_({title:'メールから読み込んだ応募の知らせ',lines:(m.more?[MAIL_MORE_MSG+'。']:[]).concat(['台帳に無い方は「確かめて足す」で、読み取った内容を確かめてから足します。']),
-    bodyHtml:mailListHtml_(),ok:'',noOk:true,no:'閉じる'});
+    bodyHtml:(msg?'<p class="msg ng" role="alert">'+esc(msg)+'</p>':'')+mailListHtml_(),ok:'',noOk:true,no:'閉じる'});
   var me=dlgDone_; m.dlg=me;
   return pr.then(function(){
     /* 人が閉じた時だけ捨てる（確かめの窓へ進んだ時・ほかで捨てた後は何もしない） */
@@ -1301,16 +1314,40 @@ function mailAdd_(i){
   mailAdding=true; mailTouch_();
   /* 一覧を自分の閉じ方で閉じてから確かめの窓へ（mailAdding を先に立てたので一覧は捨てない） */
   if(m.dlg&&dlgDone_===m.dlg) m.dlg(null);
-  var pr=pasteConfirm_(JSON.parse(JSON.stringify(r.p)),{stay:true});
+  var failed=null;   /* 足せなかった時の {msg, unsure}（unsure: 通信の失敗・時間切れで、書けたか分からない） */
+  var pr=pasteConfirm_(JSON.parse(JSON.stringify(r.p)),{stay:true,fail:function(msg,e){ failed={msg:msg,unsure:!!(e&&mailNoAnswer_(e))}; }});
   m.dlg=dlgDone_;
   var back=function(ok){
     if(mail!==m) return false;   /* 確かめている間に捨てた（タブ・読み直し・10分）: 一覧へ戻らない */
     mailAdding=false;
     if(ok===true) r.added=true;
-    mailList_();
-    return ok===true;
+    /* 応答を待つ間にほかの窓を開いていた: その窓を消さないよう一覧へは戻らず、読んだ一覧を捨てる */
+    if(dlgDone_){ mailDrop_(); if(failed) setMsg(failed.msg); return ok===true; }
+    if(!failed){ mailList_(); return ok===true; }
+    if(!failed.unsure){ mailList_(failed.msg); return false; }
+    /* 書けたか分からない: 台帳を読み直してから一覧を出し直す（読み直せない時は一覧を出さず、文だけ出して閉じる） */
+    var my=gen;
+    return mailReloadApps_().then(function(){
+      if(mail!==m||my!==gen) return false;
+      if(dlgDone_){ mailDrop_(); setMsg(failed.msg+MAIL_RELOAD_MSG); return false; }
+      mailList_(failed.msg+MAIL_RELOAD_MSG); return false;
+    },function(e2){
+      if(mail!==m||my!==gen) return false;
+      atsNote_('メールから足した後の読み直し', {message:'reload'});
+      mailDrop_(); setMsg(failed.msg+MAIL_RELOAD_NG_MSG); return false;
+    });
   };
   return pr.then(back,function(e){ atsNote_('メールから足す', {message:'error'}); return back(false); });
+}
+/* 届いたか分からない失敗か（通信の失敗・時間切れ）。friendly_ の「通信できませんでした」と同じ見分け方 */
+function mailNoAnswer_(e){ var m=String(e&&e.message||e||''); return /failed to fetch|network|load failed|timeout|タイムアウト/i.test(m); }
+/* 台帳（応募者）だけを読み直す */
+function mailReloadApps_(){
+  var my=gen;
+  return Promise.resolve().then(function(){ return db_().from('ats_applicants').select('*').order('received_on',{ascending:false}); }).then(function(res){
+    if(my!==gen) return;
+    apps=rows_(res); paintAll_();
+  });
 }
 
 /* ── 連絡の記録（初めての「こちらから」で最初の連絡の時刻を付ける） ── */
@@ -2478,6 +2515,7 @@ function askConfirm_(title,lines,ok,danger){ return openDlg_({title:title,lines:
 
 /* ═══════════ 操作の受け口（インラインの on〜 は使わない・CSP） ═══════════ */
 function onClick_(e){
+  mailTouch_();
   var t=e.target&&e.target.closest?e.target.closest('[data-act],[data-tab],[data-ev]'):null; if(!t) return;
   if(t.hasAttribute('data-tab')){ setTab_(t.getAttribute('data-tab')); return; }
   if(t.hasAttribute('data-ev')){
@@ -2486,7 +2524,6 @@ function onClick_(e){
     return;
   }
   var act=t.getAttribute('data-act'), id=t.getAttribute('data-id')||'', a=id?rowById_(id):rowById_(curId);
-  mailTouch_();
   if(act==='mail-read') mailRead_();
   else if(act==='mail-add') mailAdd_(Number(t.getAttribute('data-i')));
   else if(act==='open'&&id) openDetail_(id);
@@ -2528,6 +2565,7 @@ function onClick_(e){
   else if(act==='save-settings') saveSettings_();
 }
 function onChange_(e){
+  mailTouch_();
   var t=e.target; if(!t) return;
   if(t.hasAttribute&&t.hasAttribute('data-filter')){ filter[t.getAttribute('data-filter')]=String(t.value||''); saveFilter_(); paintBoard_(); return; }
   if(t.hasAttribute&&t.hasAttribute('data-calk')){ var ck=t.getAttribute('data-calk'); if(AtsCalc.CAL_KINDS.some(function(k){ return k.id===ck; })){ calKinds=calKinds||calKindAll_(); calKinds[ck]=!!t.checked; saveCalKinds_(); paintBoard_(); refocus_('cal-k-'+ck); } return; }
@@ -2544,6 +2582,7 @@ function onChange_(e){
   if(t.hasAttribute&&t.hasAttribute('data-dirty')) edDirty=true;
 }
 function onInput_(e){
+  mailTouch_();
   var t=e.target; if(!t) return;
   if(t.hasAttribute&&t.hasAttribute('data-birth')) birthNote_(t);
   noteDraft_(t);

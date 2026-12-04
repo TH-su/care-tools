@@ -525,5 +525,40 @@ console.log('\n— 16. メールから読み込む（代表者の決定 2026-12-
   t('一覧の名前: 氏名 → 会員番号 → 「（氏名なし）」', C.mailName({ name: '甲野 一郎', member_no: '1' }) === '甲野 一郎' && C.mailName({ name: '', member_no: '7654321' }) === '会員番号 7654321' && C.mailName({}) === '（氏名なし）' && C.mailName(null) === '（氏名なし）');
 }
 
+console.log('\n— 17. メールから読み込む: 細工した知らせで止まらない（反証レビュー 2026-12-04）—');
+{
+  const N = 59990;
+  const slow = {
+    '全角空白6万字（見出しの後ろ）': '氏名：甲' + '　'.repeat(N) + 'x',
+    '半角空白6万字（見出しの後ろ）': '氏名：甲' + ' '.repeat(N) + 'x',
+    'タブ6万字': '氏名\t' + '\t'.repeat(N) + 'x',
+    '空白と見えない文字の交互（外すと空白がつながる）': '氏名：甲' + ' ​'.repeat(N / 2) + 'x',
+    '改行の無い文字6万字': 'あ'.repeat(N),
+    '「さん」の繰り返し': 'さん'.repeat(N / 2)
+  };
+  for (const k of Object.keys(slow)) {
+    const t0 = Date.now();
+    C.mailRows([{ at: '2026-11-25T00:00:00Z', site: 'Indeed', text: slow[k] }], { today: '2026-11-30' });
+    const ms = Date.now() - t0;
+    t('1秒以内に返る: ' + k, ms < 1000, ms + 'ms');
+  }
+  t('下ごしらえ: 改行以外の空白の連なりを1つに詰める（タブを含む連なりはタブ）・改行は残す・1行は千字まで・6万字で切る',
+    C.mailText('甲　　 乙\n\n丙\t \t丁') === '甲 乙\n\n丙\t丁' && C.mailText('あ'.repeat(1500) + '\nい').split('\n')[0].length === 1000
+    && C.mailText('a\r\nb') === 'a\r\nb' && C.mailText('あ'.repeat(70000)).length === 1000 && C.mailText(null) === '');
+  /* 通常の知らせ（空白の連なりの無い書き方）は、下ごしらえの前と後で読み取りの結果が一字も変わらない */
+  const NORMAL = [
+    ['【ジョブメドレー】応募がありました', '■応募求人', '架空事業所 生活相談員（契約職員）', '■応募者', '会員番号 7654321', '希望職種', '介護職・ヘルパー', '保有資格', '介護福祉士、普通自動車免許...'].join('\n'),
+    ['Indeed', '甲野 一郎さんから応募がありました', '介護職員/パート • 架空市', '返信先 kakuu-abc@indeedemail.com'].join('\n'),
+    ['氏名：乙川　花子', 'フリガナ：オツカワ ハナコ', '性別：女性', '生年月日：1990年4月1日（36歳）', '電話番号：090-0000-0002', 'メールアドレス：y@example.com', '住所：熊本県架空市4-5-6', '応募日：11/24', '応募職種：看護師'].join('\r\n'),
+    ['氏名\t丙田 三郎', '電話\t000-0000-0001', '年齢\t45歳', '求人\t架空 訪問介護員（パート）'].join('\n'),
+    ['【氏名】丁田 四郎', '【フリガナ】テイダ シロウ', '【応募求人】架空 調理補助（アルバイト）'].join('\n')
+  ];
+  NORMAL.forEach((txt, i) => {
+    const a = C.parsePosting(txt, { today: '2026-11-30' }), b = C.parsePosting(C.mailText(txt), { today: '2026-11-30' });
+    t('通常の知らせ ' + (i + 1) + ': 下ごしらえの前と後で読み取りの結果が同じ', J(a) === J(b) && a.found.length >= 2, [a.found, b.found]);
+  });
+  t('貼り付けの読み取り（parsePosting）はそのまま（下ごしらえは mailRows の中だけ）', !/mailText/.test(C.parsePosting.toString()));
+}
+
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 process.exit(fail ? 1 : 0);

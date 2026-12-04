@@ -1256,6 +1256,17 @@
   /* 受付日が知らせに無い時の知らせの文（parsePosting の「今日の日付」はメールでは誤りなので、外側で差し替える） */
   var MAIL_GUESS_WARN = '受付日が書かれていないため、メールが届いた日にしています。違う時は直してください。';
   function mailSite(s) { return MAIL_SITES.indexOf(s) >= 0 ? s : 'その他'; }
+  /* 読み込む前の下ごしらえ（反証レビュー 2026-12-04）: 見出しの後ろに長い空白の連なりがあると、parsePosting の行の読み取りが
+     字数の2乗で遅くなる（細工した1通で約2分止まった）。メールから読む時だけ、parsePosting の前に次を行う。貼り付けの道は変えない。
+     (1) 6万字で切る (2) NFKC に直し、parsePosting が外す見えない文字を先に外す（外した後で空白がつながらないように）
+     (3) 改行以外の空白の連なりを1つに詰める（タブを含む連なりはタブ1つ・ほかは半角の空白1つ。タブは「見出し（タブ）値」の区切りなので残す）
+     (4) 1行を千字で切る */
+  var MAIL_LINE_MAX = 1000;
+  function mailText(text) {
+    return nfkc(str(text).slice(0, MAIL_TEXT_MAX)).replace(POST_INVISIBLE, '')
+      .replace(/[^\S\r\n]{2,}/g, function (r) { return r.indexOf('\t') >= 0 ? '\t' : ' '; })
+      .split(/(\r\n?|\n)/).map(function (l) { return l.length > MAIL_LINE_MAX ? l.slice(0, MAIL_LINE_MAX) : l; }).join('');
+  }
   /* 受け口の応答 → {kind:'ok', items:[先頭50まで], more} ／ {kind:'auth'} ／ {kind:'ng'}（形が違う・断られた）。message は使わない */
   function mailResult(d) {
     if (!d || typeof d !== 'object') return { kind: 'ng' };
@@ -1275,7 +1286,7 @@
       var day = todayJST(t);
       if (!isDate(day) || day > today) day = today;
       var site = mailSite(it.site);
-      var p = parsePosting(it.text.slice(0, MAIL_TEXT_MAX), { today: day, knownJobs: o.knownJobs });
+      var p = parsePosting(mailText(it.text), { today: day, knownJobs: o.knownJobs });
       /* 経路に入れてよいのは決まった2つだけ（知らせの文面から読めなかった時だけ受け口の値を使う） */
       if (!p.site && site !== 'その他') p.site = site;
       if (p.receivedGuess) {
@@ -1388,7 +1399,7 @@
     scheduleBuckets: scheduleBuckets, periodRange: periodRange, rate: rate, funnel: funnel,
     retainUntil: retainUntil, purgeable: purgeable, purgeLogRow: purgeLogRow, decodeCsv: decodeCsv,
     parsePosting: parsePosting, postingDup: postingDup,
-    normMailUrl: normMailUrl, mailResult: mailResult, mailRows: mailRows, mailSite: mailSite, mailName: mailName, MAIL_MAX: MAIL_MAX, MAIL_TEXT_MAX: MAIL_TEXT_MAX, MAIL_GUESS_WARN: MAIL_GUESS_WARN,
+    normMailUrl: normMailUrl, mailResult: mailResult, mailRows: mailRows, mailText: mailText, mailSite: mailSite, mailName: mailName, MAIL_MAX: MAIL_MAX, MAIL_TEXT_MAX: MAIL_TEXT_MAX, MAIL_GUESS_WARN: MAIL_GUESS_WARN,
     JOB_WORDS: JOB_WORDS, CAL_KINDS: CAL_KINDS, isYm: isYm, calMonth: calMonth, calEvents: calEvents,
     todayJST: todayJST, addDays: addDays, addMonths: addMonths, daysBetween: daysBetween, isDate: isDate
   };

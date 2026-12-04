@@ -1417,6 +1417,128 @@ const regMsg = (L, id) => String(L.ctx.reg[id || UID(1)] && L.ctx.reg[id || UID(
     t('一覧の「閉じる」で窓を閉じ、聞き手は0・読んだ一覧は空', !D.open && ls.click.length === 0 && L.ctx.mail === null && D.innerHTML === '');
   }
 
+  group('17. メールから読み込む: 反証レビューの直し（足す間のほかの窓・窓の中の失敗の文・10分・読んでいる間の開き直し）（2026-12-04）');
+  {
+    const MURL = 'https://script.google.com/macros/s/AKfycbKAKUU_kakuu-0123456789abcdef/exec';
+    const JM = ['【ジョブメドレー】応募がありました', '■応募求人', '架空事業所 生活相談員（契約職員）', '■応募者', '会員番号 7654321'].join('\n');
+    const ITEM = () => ({ at: new Date(Date.now() - 86400000).toISOString(), site: 'ジョブメドレー', text: JM });
+    /* 本物の窓の部品と、聞き手を数える偽の dialog で開く */
+    async function real(o) {
+      const tables = { ats_applicants: [app({ id: UID(1), stage: 'applied', note_text: '' })], ats_interviews: [], ats_settings: [{ mail_url: MURL }], staff_names: [], ats_contacts: [] };
+      const tableErr = {};
+      const L = await opened(Object.assign({ tables, tableErr }, o || {}));
+      const ls = { click: [], cancel: [] };
+      const D = L.els['a-dlg'] = { id: 'a-dlg', innerHTML: '', open: false, err: 0,
+        addEventListener(k, f) { (ls[k] = ls[k] || []).push(f); }, removeEventListener(k, f) { ls[k] = (ls[k] || []).filter((x) => x !== f); },
+        showModal() { if (this.open) { this.err++; throw new Error('InvalidStateError'); } this.open = true; }, close() { this.open = false; },
+        querySelector() { return { focus() {} }; } };
+      vm.runInContext(cutF(S, 'openDlg_'), L.ctx);
+      vm.runInContext(cutF(S, 'askConfirm_'), L.ctx);
+      L.ctx.openDetail_ = () => {};
+      const press = (which) => ls.click.slice().forEach((f) => f({ target: { closest: () => ({ getAttribute: () => which }) } }));
+      const fill = () => { L.el('d-pname').value = '丙田 三郎'; L.el('d-precv').value = CALC.todayJST(); L.el('d-psrc').value = 'ジョブメドレー'; L.el('d-pnote').value = '（応募の知らせから）\n会員番号: 7654321'; };
+      return { L, D, ls, press, fill, tables, tableErr };
+    }
+    const okFetch = () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, items: [ITEM()], more: false }) });
+    /* 窓1 → 一覧 → 確かめの窓まで進め、ats_put の答えを試験が決める */
+    async function toConfirm(R) {
+      let answer; const putP = new Promise((r) => { answer = r; });
+      R.L.db.rpc = ((orig) => function (name, args) { if (name === 'ats_put') { R.L.log.push({ kind: 'rpc', name, args }); return putP; } return orig.call(this, name, args); })(R.L.db.rpc);
+      R.L.ctx.fetch = okFetch;
+      R.L.ctx.pasteApplicant_();
+      await R.L.ctx.mailRead_(); await settle();
+      const pa = R.L.ctx.mailAdd_(0); await settle();
+      R.fill(); R.press('ok'); await settle();
+      return { pa, answer };
+    }
+    {
+      /* 軽1: 足す答えを待つ間にほかの窓を開いた */
+      const R = await real();
+      const { pa, answer } = await toConfirm(R);
+      t('「足す」を押すと確かめの窓は閉じ、答えを待つ', !R.D.open && R.ls.click.length === 0 && R.L.ctx.mail !== null);
+      R.L.ctx.askConfirm_('別の確かめ', ['架空の確かめ'], 'はい');
+      answer({ data: { ok: true, row: Object.assign({ id: UID(5), rev: 1, no: 2 }, { name: '丙田 三郎', received_on: CALC.todayJST(), note_text: '（応募の知らせから）\n会員番号: 7654321' }) }, error: null });
+      const ok = await pa; await settle();
+      t('答えを待つ間にほかの窓を開いていたら、一覧で上書きしない（ほかの窓が残る・聞き手は1つ）', ok === true && R.D.open && /別の確かめ/.test(R.D.innerHTML) && R.ls.click.length === 1 && R.D.err === 0, R.D.innerHTML.slice(0, 120));
+      t('… その時は読んだ一覧を捨てる', R.L.ctx.mail === null);
+    }
+    {
+      /* 軽2: 書けなかったと分かる断り → 一覧の窓の中に文 */
+      const R = await real();
+      const { pa, answer } = await toConfirm(R);
+      answer({ data: { ok: false }, error: null });
+      await pa; await settle();
+      t('足せなかった（断り）: 文を一覧の窓の中に出す（画面の上の欄には出さない）・その行はまだ足せる', R.D.open && /<p class="msg ng" role="alert">足せませんでした（1件も入っていません）。<\/p>/.test(R.D.innerHTML) && /mail-add/.test(R.D.innerHTML) && !R.L.el('a-msg').textContent, R.L.el('a-msg').textContent);
+    }
+    {
+      /* 軽2: 届いたか分からない（通信の失敗）→ 台帳を読み直してから一覧を出し直す */
+      const R = await real();
+      const { pa, answer } = await toConfirm(R);
+      const r0 = R.L.reads().filter((x) => x.table === 'ats_applicants').length;
+      R.tables.ats_applicants.push(app({ id: UID(5), name: '丙田 三郎', stage: 'applied', received_on: CALC.todayJST(), note_text: '（応募の知らせから）\n会員番号: 7654321' }));
+      answer({ data: null, error: { message: 'Failed to fetch' } });
+      await pa; await settle();
+      const h = R.D.innerHTML;
+      t('通信の失敗: 台帳を読み直す', R.L.reads().filter((x) => x.table === 'ats_applicants').length === r0 + 1 && R.L.ctx.apps.length === 2);
+      t('… 読み直した一覧を窓の中の文つきで出し直し、書けていた方は「台帳にあり」（もう一度足せない）', R.D.open && h.includes('通信できませんでした。') && h.includes('台帳を読み直しました。「台帳にあり」になっていれば、足せています。') && /台帳にあり/.test(h) && !/mail-add/.test(h), h.slice(0, 300));
+    }
+    {
+      /* 軽2: 届いたか分からない＋読み直せない → 一覧を出さず、文だけ出して閉じる */
+      const R = await real();
+      const { pa, answer } = await toConfirm(R);
+      R.tableErr.ats_applicants = { message: 'Failed to fetch' };
+      answer({ data: null, error: { message: 'Failed to fetch' } });
+      await pa; await settle();
+      t('通信の失敗で台帳も読み直せない: 一覧を出さず（窓は閉じたまま）、画面の上に文を出して読んだ一覧を捨てる', !R.D.open && R.ls.click.length === 0 && R.L.ctx.mail === null
+        && /台帳を読み直せませんでした。足せたかどうかは、選考のボードで確かめてください。/.test(R.L.el('a-msg').textContent), R.L.el('a-msg').textContent);
+    }
+    {
+      /* 軽3: 窓の中のクリック・入力・選択で10分の時計を巻き直す・10分で一言 */
+      const R = await real();
+      const timers = []; const st = R.L.ctx.setTimeout;
+      R.L.ctx.setTimeout = (fn, ms) => { if (ms === 600000) { timers.push(fn); return timers.length; } return st(fn, ms); };
+      R.L.ctx.fetch = okFetch;
+      R.L.ctx.pasteApplicant_();
+      await R.L.ctx.mailRead_(); await settle();
+      const n0 = timers.length;
+      const stub = { hasAttribute: () => false, getAttribute: () => null, closest: () => null };
+      R.L.ctx.onClick_({ target: stub });
+      t('窓の中の押す所でない所のクリックでも時計を巻き直す', timers.length === n0 + 1);
+      R.L.ctx.onInput_({ target: stub });
+      R.L.ctx.onChange_({ target: stub });
+      t('窓の中の入力・選択でも時計を巻き直す', timers.length === n0 + 3);
+      timers[timers.length - 1](); await settle();
+      t('10分で窓を閉じた時は一言を出す（画面の上の欄と知らせ）', R.L.ctx.mail === null && !R.D.open && /時間がたったので、読み込んだ知らせを閉じました。もう一度読み込んでください/.test(R.L.el('a-msg').textContent)
+        && R.L.toasts.some((m) => /時間がたったので/.test(m)));
+      R.L.ctx.setTimeout = st;
+    }
+    {
+      /* 軽4: 読んでいる間に窓1を閉じて開き直した */
+      const R = await real();
+      let go; R.L.ctx.fetch = () => new Promise((r) => { go = r; });
+      R.L.ctx.pasteApplicant_();
+      const p1 = R.L.ctx.mailRead_(); await settle();
+      R.press('no'); await settle();
+      R.L.ctx.pasteApplicant_();
+      const r2 = await R.L.ctx.mailRead_();
+      t('読んでいる間に開き直して押すと「メールを読み込んでいます…」と出る（黙らない）', r2 === 'busy' && R.L.el('d-mail-msg').textContent === 'メールを読み込んでいます…');
+      go({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, items: [ITEM()] }) });
+      t('古い答えは捨て、今の窓の「読み込んでいます…」を片づけて押し直せるようにする', (await p1) === 'stale' && R.L.el('d-mail-msg').textContent === '' && R.L.ctx.mailBusy === false && R.L.ctx.mail === null);
+      R.L.ctx.fetch = okFetch;
+      t('… もう一度押すと読める', (await R.L.ctx.mailRead_()) === 'ok');
+    }
+    {
+      /* 軽4: 窓1はそのままで世代が変わった */
+      const R = await real();
+      let go; R.L.ctx.fetch = () => new Promise((r) => { go = r; });
+      R.L.ctx.pasteApplicant_();
+      const p1 = R.L.ctx.mailRead_(); await settle();
+      R.L.ctx.gen++;
+      go({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, items: [ITEM()] }) });
+      t('窓1が今のままで古い答えになった時も、止めと文を片づける', (await p1) === 'stale' && R.L.el('d-mail-msg').textContent === '' && R.L.ctx.mailBusy === false);
+    }
+  }
+
   say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
   process.exit(fail ? 1 : 0);
 })().catch((e) => { say('  ✗ 試験が途中で止まりました: ' + (e && e.stack || e)); process.exit(1); });
