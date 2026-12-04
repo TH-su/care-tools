@@ -7,6 +7,31 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co https://script.google.com https://script.googleusercontent.com https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
+<link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
+<link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
+<link rel="preload" as="script" href="supabase-js-2.112.4.js">
+<link rel="preload" as="script" href="su-auth.js?v=2026-11-21">
+<link rel="preload" as="script" href="su-master-shadow.js?v=2026-11-16">
+<link rel="preload" as="script" href="su-kv.js?v=2026-12-03">
+<link rel="preload" as="script" href="su-kv-shadow.js?v=2026-11-16">
+<link rel="preload" as="script" href="su-patch-sync.js?v=2026-11-16">
+<link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
+<link rel="preload" as="script" href="su-res-full.js?v=2026-11-16">
+<link rel="preload" as="script" href="su-tp-full.js?v=2026-11-16">
+<link rel="preload" as="script" href="su-adm-full.js?v=2026-11-16">
+<link rel="preload" as="script" href="su-stf-full.js?v=2026-11-05">
+<link rel="preload" as="script" href="su-sup-full.js?v=2026-11-02.2">
+<link rel="preload" as="script" href="su-sa-full.js?v=2026-11-03.2">
+<link rel="preload" as="script" href="su-geno-full.js?v=2026-11-03">
+<link rel="preload" as="script" href="su-health-calc.js?v=2026-11-14.2">
+<link rel="preload" as="script" href="su-hb-full.js?v=2026-11-05">
+<link rel="preload" as="script" href="su-doc-full.js?v=2026-11-05.2">
+<link rel="preload" as="script" href="su-cutover-gate.js?v=2026-11-28">
+<link rel="preload" as="script" href="shadow-check.js?v=2026-11-15.3">
+<link rel="preload" as="script" href="su-shell.js?v=2026-11-28.2">
+<link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
+<!-- /su-preload -->
 <title>写しの見比べ</title>
 <!--
   入居者マスタの写し（統合 0004・段階移行の②・2026-09-26 新設）

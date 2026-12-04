@@ -8,6 +8,18 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Cache-Control" content="no-store">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
+<!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
+<link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
+<link rel="preload" as="script" href="supabase-js-2.112.4.js">
+<link rel="preload" as="script" href="su-auth.js?v=2026-11-21">
+<link rel="preload" as="script" href="su-app-gate.js?v=2026-12-05">
+<link rel="preload" as="script" href="su-menu.js?v=2026-11-16">
+<link rel="preload" as="script" href="app-access.js?v=2026-12-03">
+<link rel="preload" as="script" href="app-access-devices.js?v=2026-12-03.2">
+<link rel="preload" as="script" href="su-shell.js?v=2026-11-28.2">
+<link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
+<link rel="preload" as="script" href="su-report.js?v=2026-12-04">
+<!-- /su-preload -->
 <title>アプリの使える人</title>
 <!--
   アプリの使える人（2026-10-29 本人指示・代表者の決定）

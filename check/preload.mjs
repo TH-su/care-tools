@@ -38,7 +38,8 @@ const END = '<!-- /su-preload -->';
 const BLOCK_RE = /\n?<!-- su-preload:[\s\S]*?<!-- \/su-preload -->/g;
 const STRAY_RE = /\n?<!-- (?:su-preload:[^>]*|\/su-preload) -->/g;
 const LINK_RE = /\n?<link rel="preload" as="script" href="[^"]*">/g;
-const CSP_RE = /<meta\b[^>]*\bdata-su-csp\b[^>]*>/;
+/* CSP の meta: 道具が指紋を入れる印つき（data-su-csp）と、手で書いた印の無い CSP（スクリプトは同じサイトだけ）の両方（2026-12-05） */
+const CSP_RE = /<meta\b[^>]*\b(?:data-su-csp\b|http-equiv="Content-Security-Policy")[^>]*>/;
 
 export function scriptSrcs(html) {
   const h = html.replace(/<!--[\s\S]*?-->/g, '');

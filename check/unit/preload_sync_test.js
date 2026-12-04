@@ -19,7 +19,8 @@ const EXCLUDE = ['index.html', 'work-schedule.html', 'shift-app.html', 'shift-an
    2026-12-05 に3画面とも区画つきで配った。以後は区画が必ずあること（古い組み立て・手で直した写しから配って消えた時に落とす・反証レビュー 2026-12-05）と、
    ほかの画面と同じ決まりを確かめる */
 const SEP = ['work-schedule.html', 'shift-app.html', 'shift-analyzer.html'];
-const CSP_RE = /<meta\b[^>]*\bdata-su-csp\b[^>]*>/;
+/* CSP の meta: 道具が指紋を入れる印つき（data-su-csp）と、手で書いた印の無い CSP（スクリプトは同じサイトだけ）の両方（2026-12-05） */
+const CSP_RE = /<meta\b[^>]*\b(?:data-su-csp\b|http-equiv="Content-Security-Policy")[^>]*>/;
 
 let pass = 0, fail = 0;
 function t(name, ok, info) {
