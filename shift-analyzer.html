@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme="topbar">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-MtoPLdOHPt9q5FMbLNY0ZfUcBOakzBOyK2VmOnw4znw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-fz9wM9HznplSad8nH1wBAIPFSoF6MugXLjLUO1YLRUo='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta http-equiv="Cache-Control" content="no-store">
 <meta name="robots" content="noindex,nofollow">
@@ -1116,22 +1116,62 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    * - isNurse(st): 看護師/准看護師資格なら true（→看護師、else 介護士）。
    * - isWork(v): セル文字列が勤務(出勤)なら true（休/公/希/有/欠・空欄は false）。
    * - isVisible(st): 当月に表示対象なら true（省略時 active!==false）。 */
+  /* ── タイミー枠（2026-12-04 本人指示「タイミー枠のマスに人数の数字を入れ、その数字を人数として数える」）──
+   * タイミー枠＝氏名に「タイミー」を含む職員。印刷に出さない職員の既定（grid.js の staffNoPrint）と同じ正規表現を使う。
+   * マスタの「印刷に出す」（noPrint）の上書きには左右されない（紙に出すかと、数え方は別の決まり） */
+  var TIMEE_NAME_RE = /タイミー/;
+  function isTimeeStaff(st) { return TIMEE_NAME_RE.test(String((st && st.name) || '')); }
+  /* タイミー枠のマスの人数。前後の空白（全角も）を除き、全角数字を半角に直して数字だけの時にその整数（0 も可・上限なし）。
+   * それ以外（「3人」「9-16」・空）は null */
+  function timeeCount(v) {
+    if (v === null || v === undefined) return null;
+    var s = String(v).replace(/^[\s　]+|[\s　]+$/g, '').replace(/[０-９]/g, function (c) {
+      return String.fromCharCode(c.charCodeAt(0) - 0xFF10 + 48);
+    });
+    return /^\d+$/.test(s) ? parseInt(s, 10) : null;
+  }
+  /* タイミー枠の人数を数えるマス＝通所の行。主区分が通所なら主セル、それ以外は通所の行（subCells['通所']）。
+   * 本番の枠はデイの区画（group==='day'）に置いたまま主区分が通所でなく、施設・訪問の行を隠して通所の行に数字を入れている（2026-12-04 実測）ので、
+   * 区画では決めない */
+  function timeeUsesMain(st) { return !!st && st.mainDivision === '通所'; }
+  /* タイミー枠の数字をヘルプ（「3+…」の右）に入れるか: デイの区画の枠・主区分が通所の枠はデイの人数そのものなので入れない */
+  function timeeIsHelp(st) { return !(st && (st.group === 'day' || st.mainDivision === '通所')); }
+  /* タイミー枠の職種: 看護師の資格があるか氏名に「看」を含めば看護師、ほかは介護士 */
+  function timeeIsNurse(st, isNurse) { return !!(isNurse && isNurse(st)) || /看/.test(String((st && st.name) || '')); }
+  /* 人数の数字として数える行か（主区分が通所なら主の行・それ以外は通所の応援の行だけ）。ほかの行の数字は今までどおり記号の誤り（反証レビュー 2026-12-04） */
+  function timeeCountsRow(st, division, isMain) { return timeeUsesMain(st) ? !!isMain : (!isMain && division === '通所'); }
+
   function countDaycareByProfession(staff, cells, subCells, days, isNurse, isWork, isVisible) {
     var out = [], d;
     for (d = 1; d <= days; d++) out[d] = { care: 0, nurse: 0, total: 0, careHelp: 0, nurseHelp: 0, totalHelp: 0 };
     for (var i = 0; i < staff.length; i++) {
       var st = staff[i];
       if (isVisible ? !isVisible(st) : st.active === false) continue;
-      if (st.countInHeadcount === false) continue;
+      var timee = isTimeeStaff(st);
+      /* タイミー枠の数字は「頭数に入れない」（countInHeadcount===false）でも数える（2026-12-04 本人指示） */
+      if (st.countInHeadcount === false && !timee) continue;
       var nurse = !!(isNurse && isNurse(st));
       var isDaycare = (st.mainDivision === '通所');
       var mainCells = (cells && cells[st.id]) || {};
       var tsuusho = ((subCells && subCells[st.id]) || {})['通所'] || {};
+      var tMain = timee && timeeUsesMain(st), tNurse = timee && timeeIsNurse(st, isNurse), tHelp = timee && timeeIsHelp(st);
       for (d = 1; d <= days; d++) {
+        if (timee) {
+          /* 数字のマスはその数だけ足す。デイの区画でも主区分が通所でもない枠だけヘルプ（「3+…」）に入れる */
+          var tn = timeeCount(tMain ? mainCells[String(d)] : tsuusho[String(d)]);
+          if (tn !== null) {
+            if (tNurse) { out[d].nurse += tn; if (tHelp) out[d].nurseHelp += tn; }
+            else { out[d].care += tn; if (tHelp) out[d].careHelp += tn; }
+          }
+          if (st.countInHeadcount === false) continue;   /* 数字でない値は今までどおり頭数の設定を見る */
+        }
         var v = isDaycare ? (mainCells[String(d)] || '') : (tsuusho[String(d)] || '');
+        if (timee && timeeCount(v) !== null) continue;   /* 数字は上で数えた（同じマスを2度数えない） */
         if (v !== '' && isWork && isWork(v)) {
-          if (nurse) { out[d].nurse++; if (!isDaycare) out[d].nurseHelp++; }
-          else { out[d].care++; if (!isDaycare) out[d].careHelp++; }
+          /* タイミー枠は数字の時と同じ看護・ヘルプの分け方で1人と数える（同じ枠で 9-14 と数字の数え方をそろえる・反証レビュー 2026-12-04） */
+          var cNurse = timee ? tNurse : nurse, cHelp = timee ? tHelp : !isDaycare;
+          if (cNurse) { out[d].nurse++; if (cHelp) out[d].nurseHelp++; }
+          else { out[d].care++; if (cHelp) out[d].careHelp++; }
         }
       }
     }
@@ -1426,7 +1466,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
 
   var api = { computeMetrics: computeMetrics, fteStdByDivision: fteStdByDivision, workFormOf: workFormOf,
     symbolTable: symbolTable, svcMgrNeed: svcMgrNeed, form1Row: form1Row, form1Job: form1Job, form1Kenmu: form1Kenmu, prev3: prev3,
-    tokuteiMonth: tokuteiMonth, tokuteiPeriod: tokuteiPeriod, tokuteiWindows: tokuteiWindows, svcMgrCheck: svcMgrCheck, fullYears: fullYears, prevMonthEnd: prevMonthEnd, countCats: countCats, hasQual: hasQual, qualPctByDivision: qualPctByDivision, qualMinByDivision: qualMinByDivision, countVisitOffDays: countVisitOffDays, countDaycareByProfession: countDaycareByProfession, resolveConsRule: resolveConsRule, CONS_DEFAULT: CONS_DEFAULT };
+    tokuteiMonth: tokuteiMonth, tokuteiPeriod: tokuteiPeriod, tokuteiWindows: tokuteiWindows, svcMgrCheck: svcMgrCheck, fullYears: fullYears, prevMonthEnd: prevMonthEnd, countCats: countCats, hasQual: hasQual, qualPctByDivision: qualPctByDivision, qualMinByDivision: qualMinByDivision, countVisitOffDays: countVisitOffDays, countDaycareByProfession: countDaycareByProfession,
+    TIMEE_NAME_RE: TIMEE_NAME_RE, isTimeeStaff: isTimeeStaff, timeeCount: timeeCount, timeeUsesMain: timeeUsesMain, timeeIsHelp: timeeIsHelp, timeeIsNurse: timeeIsNurse, timeeCountsRow: timeeCountsRow, resolveConsRule: resolveConsRule, CONS_DEFAULT: CONS_DEFAULT };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.ShiftAggregate = api;
 })();
@@ -3090,6 +3131,6 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
 <!-- 本番の健康（2026-11-14・統合 0088）: 新しい保存先への保存の失敗を種類と理由だけ数えて送る。保存の動きには触れない・読めなくても動く -->
 <script src="su-health.js?v=2026-11-14"></script>
 <!-- 現場から不具合を1タップで報告する共有部品（全画面共通・2026-10-04）。画面の動き・保存・印刷には触れない -->
-<script src="su-report.js?v=2026-11-23.2" data-tool="過去シフト・アナライザ"></script>
+<script src="su-report.js?v=2026-12-04" data-tool="過去シフト・アナライザ"></script>
 </body>
 </html>
