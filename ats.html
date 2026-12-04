@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-0bSXoOwR15fE7dVJht2r723TyPVvscOjMMMvL6pqaUg='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Vb4STIFtB6ygalfhtmxpiGzk6vm4JOCh0ZcKb+gIOjQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
@@ -11,7 +11,7 @@
 <link rel="preload" as="script" href="su-facility.js?v=2026-11-28">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="staff-master-calc.js?v=2026-12-03">
-<link rel="preload" as="script" href="ats-calc.js?v=2026-12-04.2">
+<link rel="preload" as="script" href="ats-calc.js?v=2026-12-04.3">
 <link rel="preload" as="script" href="su-shell.js?v=2026-11-28.2">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-04">
@@ -37,7 +37,7 @@
 <script src="su-facility.js?v=2026-11-28"></script>
 <script src="su-print.js?v=2026-11-13"></script>
 <script src="staff-master-calc.js?v=2026-12-03"></script>
-<script src="ats-calc.js?v=2026-12-04.2"></script>
+<script src="ats-calc.js?v=2026-12-04.3"></script>
 <style>
 /* 採用管理（2026-10-26 代表者承認の凍結仕様 v1）。
    色は担当者会議のページと同じ濃さ（コントラスト7:1目標）。ライト固定。段階は色でなく番号と名前で示す。
@@ -416,6 +416,7 @@ body.split .pane{width:50vw}
 }
 @media screen and (min-width:1280px){
   .d-grid{grid-template-columns:minmax(0,5fr) minmax(0,6fr)}
+  body.dock .d-grid{grid-template-columns:minmax(0,1fr)}
 }
 @media screen and (max-width:700px){
   .kps{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -2553,7 +2554,7 @@ function paintSched_(){
   var n=b.today.length+b.tomorrow.length+b.later.length;
   var grp=function(title,list,dayOnly){ return '<tbody><tr class="s-grp"><th colspan="7" scope="rowgroup">'+esc(title)+'<span class="n">'+esc(list.length)+'件</span></th></tr>'+
     (list.length?schedRows_(list,dayOnly):'<tr class="s-none"><td colspan="7" class="muted">ありません</td></tr>')+'</tbody>'; };
-  var html='<div class="bar s-bar"><h2>面接予定</h2><span class="s-sum">今日 <b>'+esc(b.today.length)+'</b>・明日 <b>'+esc(b.tomorrow.length)+'</b>・7日先まで <b>'+esc(b.later.length)+'</b> 件</span><span class="bar-gap"></span>'+
+  var html='<div class="bar s-bar"><h2>面接予定</h2><span class="s-sum">今日 <b>'+esc(b.today.length)+'</b>・明日 <b>'+esc(b.tomorrow.length)+'</b>・それ以降 <b>'+esc(b.later.length)+'</b> 件（7日先まで）</span><span class="bar-gap"></span>'+
     '<button type="button" class="btn pc-only" data-act="print-sched">面接予定（今日・明日）を印刷</button></div>';
   html+=n?'<div class="tbl-wrap"><table class="tbl stbl"><thead><tr><th class="num">時刻</th><th>氏名</th><th>職種</th><th>面接官</th><th class="num">回</th><th>場所</th><th class="pc-only">印刷</th></tr></thead>'+
     grp('今日',b.today,true)+grp('明日',b.tomorrow,true)+grp('それ以降（7日先まで）',b.later,false)+'</table></div>'
