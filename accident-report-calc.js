@@ -782,8 +782,13 @@
     var d = m ? m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2) : '';
     if (!m || !isIso(d)) { r.warn = '発生日時の日付が読めないため、この欄の日付と時刻は入れていません（' + trim(body).slice(0, 20) + '）'; return r; }
     r.date = d;
-    /* 曜日のかっこ（（木）・(土・祝)・（金曜日））だけを捨てる。時刻の入ったかっこは外して時刻として読む */
-    var rest = h.slice(m[0].length).split('\n')[0].replace(/^[\s　]*([(（][日月火水木金土祝曜・\sA-Za-z.]{1,10}[)）])?[\s　,、T]*/, '');
+    /* 時刻は1行目だけから読む。全角の点は半角にそろえる（ｐ．ｍ．を p.m. として扱う） */
+    var line = h.slice(m[0].length).split('\n')[0].replace(/．/g, '.').replace(/^[\s　]+/, '');
+    /* 曜日のかっこ（（木）・(土・祝)・（金曜日）・(Thu)）だけを捨てる。曜日の名前だけのかっこに限る（(PM) などは捨てない） */
+    var wq = /^[(（]([^)）]{1,16})[)）]/.exec(line);
+    if (wq && (/^[日月火水木金土祝曜・\s]+$/.test(wq[1]) || /^\s*(mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?(\s*[・,\/]\s*(mon|tue|wed|thu|fri|sat|sun|hol)[a-z]*\.?)*\s*$/i.test(wq[1]))) line = line.slice(wq[0].length);
+    var rest = line.replace(/^[\s　,、T]*/, '');
+    /* 時刻の入ったかっこは外して時刻として読む */
     var pq = /^[(（]([^)）]*)[)）]/.exec(rest);
     if (pq && /\d/.test(pq[1])) rest = pq[1] + rest.slice(pq[0].length);
     if (!trim(rest)) return r;
@@ -793,8 +798,9 @@
     var t = /^(午前|午後|AM|PM|am|pm)?\s*(\d{1,2})\s*(?:[:：]\s*(\d{1,2})(?:\s*[:：]\s*\d{1,2})?\s*分?|時\s*(?:(半)|(\d{1,2})\s*分?)?)\s*(AM|PM|am|pm)?(?:\s*頃|\s*ごろ)?(?=$|[\s　(（～~〜\-、,。])/.exec(rest);
     if (!t) { r.warn = bad; return r; }
     if (t[1] && t[6]) { r.warn = bad; return r; }
-    /* 時刻の後ろに午前・午後・朝・夜などの語が残る時は、12時間ずれうるので入れない */
-    if (/^[\s　(（、,]*(午前|午後|朝方|夕方|夕刻|夜間|夜|深夜|未明|明け方|[ap]m)/i.test(rest.slice(t[0].length))) { r.warn = bad; return r; }
+    /* 時刻の後ろの同じ行に、午前・午後・朝・昼・夕・晩・夜・am・pm のような時間帯の語が1つでもあれば、12時間ずれうるので入れずに知らせる
+       （「（夕食後）」のような文でも入れない側に倒す。違う時刻が黙って入るより、手で入れてもらう方を選ぶ・審査 2026-12-05） */
+    if (/(午前|午後|朝|昼|夕|晩|夜|深夜|未明|明け方|[ap]m\b)/i.test(rest.slice(t[0].length))) { r.warn = bad; return r; }
     var hh = +t[2], mm = t[4] ? 30 : (t[3] != null ? +t[3] : (t[5] != null ? +t[5] : 0)), ap = (t[1] || t[6] || '').toLowerCase();
     if (ap && hh > 12) { r.warn = bad; return r; }
     if ((ap === '午後' || ap === 'pm') && hh < 12) hh += 12;
