@@ -108,7 +108,7 @@ say('\n— (5) 画面: 施設情報が届いたら文字だけ替える —');
   t('画面に applySiteLabels_ がある', !!m);
   t('施設情報が届いた時に当てる（onReady）', /SUFacility\.onReady\(applySiteLabels_\)/.test(HTML));
   t('施設情報の読み口は siteLabels', /section\('siteLabels'\)/.test(HTML));
-  t('ats-calc.js の版を上げた', /ats-calc\.js\?v=2026-11-14"/.test(HTML));
+  t('ats-calc.js の版を上げた', /ats-calc\.js\?v=2026-12-04\.2"/.test(HTML));
   const smv = /staff-master-calc\.js\?v=([^"]+)"/.exec(HTML);
   t('職員マスタの計算部品（normSiteLabels のある版）を ats-calc.js より前に読む',
     smv && /normSiteLabels/.test(fs.readFileSync(SMC_PATH, 'utf8')) && HTML.indexOf('staff-master-calc.js?v=') < HTML.indexOf('ats-calc.js?v='));

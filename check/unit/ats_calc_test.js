@@ -157,8 +157,8 @@ t('評価の状態の文', C.evalStatusText(1, 2) === '2人中1人提出' && C.e
 t('他の評価は自分が提出した後だけ見られる', C.evalVisible({ status: 'submitted' }) && !C.evalVisible({ status: 'draft' }) && !C.evalVisible(null));
 t('評価の確かめ: 提出は全部要る・下書きは欠けてよい', !C.evalCheck(['経験・技術', '通勤'], { '経験・技術': 3 }, 4, true).ok && C.evalCheck(['経験・技術', '通勤'], { '経験・技術': 3 }, null, false).ok
   && J(C.evalCheck(['経験・技術', '通勤'], { '経験・技術': 3 }, 9, true).missing) === J(['通勤', '総合の点']));
-t('設定: 評価項目の既定6つ・保管6か月・連絡途絶90日', J(C.normSettings(null)) === J({ evalItems: ['経験・技術', '人柄・話し方', '勤務の希望が合うか', '通勤', '長く続けられそうか', '総合'], retainMonths: 6, lostDays: 90, defaultInterviewer: '' }));
-t('設定: 重なり・空・31字以上の項目は外す・範囲外の数は既定', J(C.normSettings({ eval_items: ['通勤', ' 通勤 ', '', 'あ'.repeat(31), '経験'], retain_months: 0, lost_days: 400 })) === J({ evalItems: ['通勤', '経験'], retainMonths: 6, lostDays: 90, defaultInterviewer: '' }));
+t('設定: 評価項目の既定6つ・保管6か月・連絡途絶90日', J(C.normSettings(null)) === J({ evalItems: ['経験・技術', '人柄・話し方', '勤務の希望が合うか', '通勤', '長く続けられそうか', '総合'], retainMonths: 6, lostDays: 90, defaultInterviewer: '', mailUrl: '' }));
+t('設定: 重なり・空・31字以上の項目は外す・範囲外の数は既定', J(C.normSettings({ eval_items: ['通勤', ' 通勤 ', '', 'あ'.repeat(31), '経験'], retain_months: 0, lost_days: 400 })) === J({ evalItems: ['通勤', '経験'], retainMonths: 6, lostDays: 90, defaultInterviewer: '', mailUrl: '' }));
 t('設定: いつもの面接官は前後の空白を落として80字まで（0035）', C.normSettings({ default_interviewer: '　架空 面接官甲 ' }).defaultInterviewer === '架空 面接官甲' && C.normSettings({ default_interviewer: 'あ'.repeat(90) }).defaultInterviewer.length === 80 && C.normSettings({ default_interviewer: null }).defaultInterviewer === '');
 const ivs = [{ id: 1, held_at: '2026-10-26T05:00:00Z' }, { id: 2, held_at: '2026-10-26T01:00:00Z' }, { id: 3, held_at: '2026-10-27T01:00:00Z' }, { id: 4, held_at: '2026-11-02T01:00:00Z' }, { id: 5, held_at: '2026-11-03T01:00:00Z' }, { id: 6, held_at: '2026-10-25T01:00:00Z' }];
 const bk = C.scheduleBuckets(ivs, now);
@@ -470,6 +470,95 @@ t('消した記録: 0039 より前の行（人数だけ）は書類を null（�
 t('消した記録: 人数の無い・形の違う行は出さない', C.purgeLogRow({ at: 'x', fields: ['files:1'] }) === null && C.purgeLogRow({ fields: 'count:1' }) === null && C.purgeLogRow(null) === null
   && C.purgeLogRow({ at: 'x', fields: ['count:-1'] }) === null);
 t('今日より先・読めない生年月日は拾わない', C.parseResume('生年月日 2099年1月1日').birth_date === '' && C.parseResume('生年月日 不明').birth_date === '');
+
+console.log('\n— 16. メールから読み込む（代表者の決定 2026-12-04）—');
+{
+  const GOOD = 'https://script.google.com/macros/s/AKfycbKAKUU_kakuu-0123456789abcdef/exec';
+  t('読み込み口: 決まった形はそのまま（前後の空白は除く）・normSettings の mail_url / mailUrl を読む',
+    C.normMailUrl(' ' + GOOD + ' ') === GOOD && C.normSettings({ mail_url: GOOD }).mailUrl === GOOD && C.normSettings({ mailUrl: GOOD }).mailUrl === GOOD);
+  t('読み込み口: 違う形・空・null は空（http・別のホスト・/dev・短すぎる番号・後ろに何か付く・改行・文字でない）',
+    ['', null, undefined, 123, 'http://script.google.com/macros/s/AKfycbKAKUU_kakuu-0123456789/exec', 'https://script.google.com.evil.example/macros/s/AKfycbKAKUU_kakuu-0123456789/exec',
+      'https://script.google.com/macros/s/AKfycbKAKUU_kakuu-0123456789/dev', 'https://script.google.com/macros/s/short/exec', GOOD + '?x=1', GOOD + '\nx', 'https://script.google.com/macros/s/AKfycb<x>KAKUU_kakuu-0123/exec']
+      .every((v) => C.normMailUrl(v) === '' && C.normSettings({ mail_url: v }).mailUrl === ''));
+  t('応答: 成功は items の先頭50まで・more は true の時か51件以上の時', (() => {
+    const many = Array.from({ length: 60 }, (_, i) => ({ at: '2026-11-01T00:00:00Z', site: 'Indeed', text: 'x' + i }));
+    const a = C.mailResult({ ok: true, items: many, more: false }), b = C.mailResult({ ok: true, items: [], more: true }), c = C.mailResult({ ok: true, items: [{}], more: 'yes' });
+    return a.kind === 'ok' && a.items.length === 50 && a.more === true && b.kind === 'ok' && b.more === true && c.more === false;
+  })());
+  t('応答: auth は auth・ほかの断り・形の違い（items が配列でない・ok が無い・文字・null）は ng（message は返さない）',
+    C.mailResult({ ok: false, error: 'auth', message: '甲野' }).kind === 'auth' && !('message' in C.mailResult({ ok: false, error: 'auth', message: 'x' }))
+    && ['config', 'gmail', 'bad-request', 'zzz'].every((e) => C.mailResult({ ok: false, error: e }).kind === 'ng')
+    && [{ ok: true, items: 'x' }, { ok: true }, { items: [] }, 'ok', null, undefined, 1].every((d) => C.mailResult(d).kind === 'ng'));
+  const JMT = (no, title) => ['【ジョブメドレー】応募がありました', '■応募求人', title || '架空事業所 生活相談員（契約職員）', '■応募者', '会員番号 ' + no].join('\n');
+  const INT = (nm) => ['Indeed', nm + 'さんから応募がありました', '介護職員/パート • 架空市'].join('\n');
+  const rows = C.mailRows([
+    { at: '2026-11-20T01:00:00Z', site: 'ジョブメドレー', text: JMT('7654321') },
+    { at: '2026-11-22T01:00:00Z', site: 'ジョブメドレー', text: JMT('7654321', '架空事業所 介護職員（パート）') },
+    { at: '2026-11-21T15:30:00Z', site: 'Indeed', text: INT('甲野 一郎') },
+    { at: '2026-11-19T01:00:00Z', site: 'Indeed', text: INT('甲野　一郎') },
+    { at: '2026-11-18T01:00:00Z', site: 'ジョブメドレー', text: '応募がありました\n氏名：甲野 一郎' },
+    { at: '2026-11-17T01:00:00Z', site: 'Indeed', text: 'なにもない文' },
+    { at: '2026-11-16T01:00:00Z', site: 'Indeed', text: 'なにもない文2' }
+  ], { today: '2026-11-30' });
+  t('まとめ: 同じ会員番号は新しい1通に（新しい方の応募求人）', rows.filter((r) => r.p.member_no === '7654321').length === 1 && rows.find((r) => r.p.member_no === '7654321').p.posting === '架空事業所 介護職員(パート)', rows.map((r) => r.p.posting));
+  t('まとめ: 同じ氏名＋同じサイトは新しい1通に・サイトが違えば別の行', rows.filter((r) => r.p.name === '甲野 一郎' && r.site === 'Indeed').length === 1 && rows.filter((r) => C.normName(r.p.name) === C.normName('甲野 一郎')).length === 2, rows.map((r) => [r.site, r.p.name]));
+  t('まとめ: 氏名も会員番号も無い知らせはまとめない（2行のまま）', rows.filter((r) => !r.p.name && !r.p.member_no).length === 2);
+  t('並び: 新しい順', rows.every((r, i) => i === 0 || rows[i - 1].t >= r.t));
+  const ind = rows.find((r) => r.p.name === '甲野 一郎' && r.site === 'Indeed');
+  t('受付日の当て: 知らせに受付日が無い時は at の日本時間の日付（UTC 15:30 は翌日）・知らせの文も「メールが届いた日」に差し替える',
+    ind && ind.p.received_on === '2026-11-22' && ind.p.receivedGuess === true && ind.p.warns.includes(C.MAIL_GUESS_WARN) && !ind.p.warns.some((w) => /今日の日付/.test(w)), ind && ind.p);
+  const rv = C.mailRows([{ at: '2026-11-25T00:00:00Z', site: 'Indeed', text: '氏名：乙川 花子\n応募日：11/24\nIndeed' }], { today: '2026-11-30' })[0];
+  t('受付日の当て: 知らせに応募日があればそれを使う（年は at の日から補う）', rv.p.received_on === '2026-11-24' && rv.p.receivedGuess === false, rv.p.received_on);
+  const fut = C.mailRows([{ at: '2026-12-05T00:00:00Z', site: 'Indeed', text: INT('丙田 三郎') }], { today: '2026-11-30' })[0];
+  t('受付日の当て: at が今日より先なら今日に丸める', fut.p.received_on === '2026-11-30');
+  t('サイト: 決まった2つ以外は「その他」・経路（p.site）へは文面から読めた値か決まった2つだけ', (() => {
+    const r = C.mailRows([{ at: '2026-11-25T00:00:00Z', site: '<img src=x onerror=alert(1)>', text: '氏名：丁田 四郎' }, { at: '2026-11-25T00:00:00Z', site: 'Indeed', text: '氏名：戊田 五郎' }], { today: '2026-11-30' });
+    const a = r.find((x) => x.p.name === '丁田 四郎'), b = r.find((x) => x.p.name === '戊田 五郎');
+    return a.site === 'その他' && a.p.site === '' && b.site === 'Indeed' && b.p.site === 'Indeed' && C.mailSite('ジョブメドレー') === 'ジョブメドレー' && C.mailSite(null) === 'その他';
+  })());
+  t('捨てる: text が文字でない・at が無い／読めない・item が null', C.mailRows([null, 1, { at: '2026-11-25T00:00:00Z' }, { at: 'x', text: '氏名：丁田 四郎' }, { text: '氏名：丁田 四郎' }, { at: '2026-11-25T00:00:00Z', text: 5 }], { today: '2026-11-30' }).length === 0
+    && C.mailRows('x').length === 0 && C.mailRows(null).length === 0);
+  t('長さ: text は6万字で切ってから読む（6万字より後の氏名は拾わない）', C.mailRows([{ at: '2026-11-25T00:00:00Z', site: 'Indeed', text: 'あ\n'.repeat(30000) + '氏名：己田 六郎' }], { today: '2026-11-30' })[0].p.name === ''
+    && C.mailRows([{ at: '2026-11-25T00:00:00Z', site: 'Indeed', text: '氏名：己田 六郎\n' + 'あ'.repeat(70000) }], { today: '2026-11-30' })[0].p.name === '己田 六郎');
+  t('件数: 51通目より後は読まない', C.mailRows(Array.from({ length: 60 }, (_, i) => ({ at: '2026-11-25T00:00:00Z', site: 'Indeed', text: '氏名：架空 ' + i })), { today: '2026-11-30' }).length === 50);
+  t('返すのは拾った値だけ（行に文面そのものを持たない）', !JSON.stringify(rows).includes('応募がありました'));
+  t('一覧の名前: 氏名 → 会員番号 → 「（氏名なし）」', C.mailName({ name: '甲野 一郎', member_no: '1' }) === '甲野 一郎' && C.mailName({ name: '', member_no: '7654321' }) === '会員番号 7654321' && C.mailName({}) === '（氏名なし）' && C.mailName(null) === '（氏名なし）');
+}
+
+console.log('\n— 17. メールから読み込む: 細工した知らせで止まらない（反証レビュー 2026-12-04）—');
+{
+  const N = 59990;
+  const slow = {
+    '全角空白6万字（見出しの後ろ）': '氏名：甲' + '　'.repeat(N) + 'x',
+    '半角空白6万字（見出しの後ろ）': '氏名：甲' + ' '.repeat(N) + 'x',
+    'タブ6万字': '氏名\t' + '\t'.repeat(N) + 'x',
+    '空白と見えない文字の交互（外すと空白がつながる）': '氏名：甲' + ' ​'.repeat(N / 2) + 'x',
+    '改行の無い文字6万字': 'あ'.repeat(N),
+    '「さん」の繰り返し': 'さん'.repeat(N / 2)
+  };
+  for (const k of Object.keys(slow)) {
+    const t0 = Date.now();
+    C.mailRows([{ at: '2026-11-25T00:00:00Z', site: 'Indeed', text: slow[k] }], { today: '2026-11-30' });
+    const ms = Date.now() - t0;
+    t('1秒以内に返る: ' + k, ms < 1000, ms + 'ms');
+  }
+  t('下ごしらえ: 改行以外の空白の連なりを1つに詰める（タブを含む連なりはタブ）・改行は残す・1行は千字まで・6万字で切る',
+    C.mailText('甲　　 乙\n\n丙\t \t丁') === '甲 乙\n\n丙\t丁' && C.mailText('あ'.repeat(1500) + '\nい').split('\n')[0].length === 1000
+    && C.mailText('a\r\nb') === 'a\r\nb' && C.mailText('あ'.repeat(70000)).length === 1000 && C.mailText(null) === '');
+  /* 通常の知らせ（空白の連なりの無い書き方）は、下ごしらえの前と後で読み取りの結果が一字も変わらない */
+  const NORMAL = [
+    ['【ジョブメドレー】応募がありました', '■応募求人', '架空事業所 生活相談員（契約職員）', '■応募者', '会員番号 7654321', '希望職種', '介護職・ヘルパー', '保有資格', '介護福祉士、普通自動車免許...'].join('\n'),
+    ['Indeed', '甲野 一郎さんから応募がありました', '介護職員/パート • 架空市', '返信先 kakuu-abc@indeedemail.com'].join('\n'),
+    ['氏名：乙川　花子', 'フリガナ：オツカワ ハナコ', '性別：女性', '生年月日：1990年4月1日（36歳）', '電話番号：090-0000-0002', 'メールアドレス：y@example.com', '住所：熊本県架空市4-5-6', '応募日：11/24', '応募職種：看護師'].join('\r\n'),
+    ['氏名\t丙田 三郎', '電話\t000-0000-0001', '年齢\t45歳', '求人\t架空 訪問介護員（パート）'].join('\n'),
+    ['【氏名】丁田 四郎', '【フリガナ】テイダ シロウ', '【応募求人】架空 調理補助（アルバイト）'].join('\n')
+  ];
+  NORMAL.forEach((txt, i) => {
+    const a = C.parsePosting(txt, { today: '2026-11-30' }), b = C.parsePosting(C.mailText(txt), { today: '2026-11-30' });
+    t('通常の知らせ ' + (i + 1) + ': 下ごしらえの前と後で読み取りの結果が同じ', J(a) === J(b) && a.found.length >= 2, [a.found, b.found]);
+  });
+  t('貼り付けの読み取り（parsePosting）はそのまま（下ごしらえは mailRows の中だけ）', !/mailText/.test(C.parsePosting.toString()));
+}
 
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 process.exit(fail ? 1 : 0);

@@ -826,8 +826,16 @@
       retainMonths: rm >= 1 && rm <= 60 ? Math.floor(rm) : DEFAULT_SETTINGS.retainMonths,
       lostDays: ld >= 7 && ld <= 365 ? Math.floor(ld) : DEFAULT_SETTINGS.lostDays,
       /* いつもの面接官（0035・2026-10-29）。面接を足す時に初めから入れておく。空なら入れない */
-      defaultInterviewer: trim(nfkc(s.default_interviewer != null ? s.default_interviewer : s.defaultInterviewer)).slice(0, 80)
+      defaultInterviewer: trim(nfkc(s.default_interviewer != null ? s.default_interviewer : s.defaultInterviewer)).slice(0, 80),
+      /* 応募の知らせのメールの読み込み口（代表者の決定 2026-12-04）。決まった形の URL の時だけ持ち、違う形・無い時は空（ボタンを出さない） */
+      mailUrl: normMailUrl(s.mail_url != null ? s.mail_url : s.mailUrl)
     };
+  }
+  /* 読み込み口の URL: 代表のアカウントの専用の GAS（https://script.google.com/macros/s/…/exec）の形だけ。前後の空白は除く。違えば '' */
+  var MAIL_URL_RE = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{20,200}\/exec$/;
+  function normMailUrl(v) {
+    var s = typeof v === 'string' ? v.replace(/^\s+|\s+$/g, '') : '';
+    return MAIL_URL_RE.test(s) ? s : '';
   }
 
   /* ── 履歴書の PDF から読んだ文字 → 基本情報の項目（2026-10-29 本人指示「履歴書から各項目へ自動転記」）──
@@ -1240,6 +1248,65 @@
     return hit;
   }
 
+  /* ── メールから読み込む（代表者の決定 2026-12-04）──
+     代表のアカウントの専用の GAS が返す、この30日の応募の知らせ（{at, site, text}）を、上の parsePosting で読む。
+     文面（text）はここで読むだけで、返すのは拾った値だけ（文面そのものは返さない）。parsePosting の中は変えない */
+  var MAIL_MAX = 50, MAIL_TEXT_MAX = 60000;
+  var MAIL_SITES = ['ジョブメドレー', 'Indeed'];
+  /* 受付日が知らせに無い時の知らせの文（parsePosting の「今日の日付」はメールでは誤りなので、外側で差し替える） */
+  var MAIL_GUESS_WARN = '受付日が書かれていないため、メールが届いた日にしています。違う時は直してください。';
+  function mailSite(s) { return MAIL_SITES.indexOf(s) >= 0 ? s : 'その他'; }
+  /* 読み込む前の下ごしらえ（反証レビュー 2026-12-04）: 見出しの後ろに長い空白の連なりがあると、parsePosting の行の読み取りが
+     字数の2乗で遅くなる（細工した1通で約2分止まった）。メールから読む時だけ、parsePosting の前に次を行う。貼り付けの道は変えない。
+     (1) 6万字で切る (2) NFKC に直し、parsePosting が外す見えない文字を先に外す（外した後で空白がつながらないように）
+     (3) 改行以外の空白の連なりを1つに詰める（タブを含む連なりはタブ1つ・ほかは半角の空白1つ。タブは「見出し（タブ）値」の区切りなので残す）
+     (4) 1行を千字で切る */
+  var MAIL_LINE_MAX = 1000;
+  function mailText(text) {
+    return nfkc(str(text).slice(0, MAIL_TEXT_MAX)).replace(POST_INVISIBLE, '')
+      .replace(/[^\S\r\n]{2,}/g, function (r) { return r.indexOf('\t') >= 0 ? '\t' : ' '; })
+      .split(/(\r\n?|\n)/).map(function (l) { return l.length > MAIL_LINE_MAX ? l.slice(0, MAIL_LINE_MAX) : l; }).join('');
+  }
+  /* 受け口の応答 → {kind:'ok', items:[先頭50まで], more} ／ {kind:'auth'} ／ {kind:'ng'}（形が違う・断られた）。message は使わない */
+  function mailResult(d) {
+    if (!d || typeof d !== 'object') return { kind: 'ng' };
+    if (d.ok === false) return { kind: d.error === 'auth' ? 'auth' : 'ng' };
+    if (d.ok !== true || !Array.isArray(d.items)) return { kind: 'ng' };
+    return { kind: 'ok', items: d.items.slice(0, MAIL_MAX), more: d.more === true || d.items.length > MAIL_MAX };
+  }
+  /* 知らせの並び → 一覧の行 [{at(ISO), t, day, site, p(parsePosting の結果)}]（新しい順）。
+     at の日本時間の日付を today として読み、受付日が無ければその日を受付日にする（先の日付の at は今日に丸める・at が無い／読めない知らせ、text が文字でない知らせは捨てる）。
+     同じ人（会員番号が同じ、または氏名＋サイトが同じ）の知らせは新しい1通にまとめる。氏名も会員番号も無い知らせはまとめない */
+  function mailRows(items, opts) {
+    var o = opts || {}, today = isDate(o.today) ? o.today : todayJST(), groups = {}, order = [];
+    (Array.isArray(items) ? items.slice(0, MAIL_MAX) : []).forEach(function (it, idx) {
+      if (!it || typeof it !== 'object' || typeof it.text !== 'string') return;
+      var t = Date.parse(typeof it.at === 'string' ? it.at : '');
+      if (!isFinite(t)) return;
+      var day = todayJST(t);
+      if (!isDate(day) || day > today) day = today;
+      var site = mailSite(it.site);
+      var p = parsePosting(mailText(it.text), { today: day, knownJobs: o.knownJobs });
+      /* 経路に入れてよいのは決まった2つだけ（知らせの文面から読めなかった時だけ受け口の値を使う） */
+      if (!p.site && site !== 'その他') p.site = site;
+      if (p.receivedGuess) {
+        p.received_on = day;
+        p.warns = p.warns.map(function (w) { return /^受付日が書かれていないため/.test(w) ? MAIL_GUESS_WARN : w; });
+      }
+      var key = p.member_no ? 'm:' + p.member_no : (p.name ? 'n:' + normName(p.name) + '|' + site : 'i:' + idx);
+      var row = { at: new Date(t).toISOString(), t: t, day: day, site: site, p: p };
+      if (!groups[key]) { groups[key] = row; order.push(key); }
+      else if (groups[key].t < t) groups[key] = row;
+    });
+    return order.map(function (k) { return groups[k]; }).sort(function (a, b) { return b.t - a.t; });
+  }
+  /* 一覧に出す名前: 氏名 → 会員番号 → 「（氏名なし）」 */
+  function mailName(p) {
+    if (p && p.name) return p.name;
+    if (p && p.member_no) return '会員番号 ' + p.member_no;
+    return '（氏名なし）';
+  }
+
   /* ── カレンダー（選考ボードの下・2026-10-27 本人指示） ──
      日付は日本時間で数える（面接の時刻は ISO を +9 時間して日と時刻を出す）。週は日曜はじまり */
   var CAL_KINDS = [
@@ -1331,7 +1398,9 @@
     evalCheck: evalCheck, normEvalItems: normEvalItems, normSettings: normSettings,
     scheduleBuckets: scheduleBuckets, periodRange: periodRange, rate: rate, funnel: funnel,
     retainUntil: retainUntil, purgeable: purgeable, purgeLogRow: purgeLogRow, decodeCsv: decodeCsv,
-    parsePosting: parsePosting, postingDup: postingDup, JOB_WORDS: JOB_WORDS, CAL_KINDS: CAL_KINDS, isYm: isYm, calMonth: calMonth, calEvents: calEvents,
+    parsePosting: parsePosting, postingDup: postingDup,
+    normMailUrl: normMailUrl, mailResult: mailResult, mailRows: mailRows, mailText: mailText, mailSite: mailSite, mailName: mailName, MAIL_MAX: MAIL_MAX, MAIL_TEXT_MAX: MAIL_TEXT_MAX, MAIL_GUESS_WARN: MAIL_GUESS_WARN,
+    JOB_WORDS: JOB_WORDS, CAL_KINDS: CAL_KINDS, isYm: isYm, calMonth: calMonth, calEvents: calEvents,
     todayJST: todayJST, addDays: addDays, addMonths: addMonths, daysBetween: daysBetween, isDate: isDate
   };
   if (typeof module === 'object' && module.exports) module.exports = api;

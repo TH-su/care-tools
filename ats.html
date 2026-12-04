@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-sCL0Kgc2T3xeiKowQk8v1HuG2Mowzwy+v1Of5Max+hg='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-7uGkLJnAP6osfBKIbi/lDVrKQnqJKxGmaWcwB6YJxtk='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
@@ -11,7 +11,7 @@
 <link rel="preload" as="script" href="su-facility.js?v=2026-11-28">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="staff-master-calc.js?v=2026-12-03">
-<link rel="preload" as="script" href="ats-calc.js?v=2026-11-14">
+<link rel="preload" as="script" href="ats-calc.js?v=2026-12-04.2">
 <link rel="preload" as="script" href="su-shell.js?v=2026-11-28.2">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-04">
@@ -37,7 +37,7 @@
 <script src="su-facility.js?v=2026-11-28"></script>
 <script src="su-print.js?v=2026-11-13"></script>
 <script src="staff-master-calc.js?v=2026-12-03"></script>
-<script src="ats-calc.js?v=2026-11-14"></script>
+<script src="ats-calc.js?v=2026-12-04.2"></script>
 <style>
 /* 採用管理（2026-10-26 代表者承認の凍結仕様 v1）。
    色は担当者会議のページと同じ濃さ（コントラスト7:1目標）。ライト固定。段階は色でなく番号と名前で示す。
@@ -219,6 +219,12 @@ body.split .pane{width:50vw}
 .dlg-in{padding:18px 20px 16px; max-height:86vh; overflow-y:auto}
 .dlg-in h2{margin:0 0 8px}
 .dlg-in p{margin:0 0 6px}
+/* メールから読み込む（2026-12-04）: 貼り付けの欄の上の区切りと、一覧の行の高さ */
+.mail-in{margin:4px 0 12px; padding-bottom:12px; border-bottom:1px solid var(--g3)}
+.mail-in .hint{margin:8px 0 0}
+.mail-tbl td{vertical-align:middle}
+.mail-tbl{min-width:520px}
+.mail-tbl td:first-child,.mail-tbl td:nth-child(2),.mail-tbl .btn{white-space:nowrap}
 .dlg-btns{display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:12px}
 .score{border:0; margin:0 0 10px; padding:0}
 .score legend{font-weight:700; padding:0}
@@ -405,6 +411,23 @@ var MENU_DUE_KEY='ats_menu_due';
 /* help.html の「応募者の方へ 個人情報の取り扱い」に書いている保管の月数（check/unit/ats_page_test.js が文と一致を確かめる） */
 var HELP_RETAIN_MONTHS=6;
 var dlgDone_=null;
+/* メールから読み込む（代表者の決定 2026-12-04）。読んだ一覧はメモリだけ（端末・記録に残さない）。
+   窓を閉じた・タブを変えた・読み直した（gen）・10分操作が無い時は捨てる */
+var MAIL_TIMEOUT_MS=20000;
+var MAIL_IDLE_MS=600000;
+var MAIL_AUTH_MSG='管理者（2段階認証）でログインし直してから、もう一度お試しください。';
+var MAIL_NG_MSG='メールを読み込めませんでした。文面を貼って足してください。';
+var MAIL_NONE_MSG='この30日に、読み込める応募の知らせはありませんでした';
+var MAIL_MORE_MSG='新しい50通までを出しています';
+var MAIL_BUSY_MSG='メールを読み込んでいます…';
+var MAIL_IDLE_MSG='時間がたったので、読み込んだ知らせを閉じました。もう一度読み込んでください';
+var MAIL_RELOAD_MSG='台帳を読み直しました。「台帳にあり」になっていれば、足せています。';
+var MAIL_RELOAD_NG_MSG='台帳を読み直せませんでした。足せたかどうかは、選考のボードで確かめてください。';
+var mail=null;          // {gen, rows:[{at,site,p,added}], more, dlg} 読んだ一覧（メモリだけ）
+var mailSeq=0;          // 読み込みの番号。捨てた時に進め、出した時と違う応答は捨てる
+var mailBusy=false;     // 読んでいる間
+var mailAdding=false;   // 一覧から確かめの窓へ進んでいる間（一覧の窓が閉じても捨てない）
+var mailIdleT=null;
 
 function $(id){return document.getElementById(id)}
 function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}
@@ -448,7 +471,7 @@ function authLoad_(){
     return has(/^su-auth\.js/) ? wait(function(){ return !!window.SUAuth; }) : load('su-auth.js?v=2026-11-21');
   });
 }
-/* データベースの窓口（読み・表への書き込み）。通信はこれと rpc_ と stfPost_ の3つだけを通す */
+/* データベースの窓口（読み・表への書き込み）。通信はこれと rpc_ と stfPost_ と、メールの読み込み口（mailFetch_）の4つだけを通す */
 function db_(){ return window.SUAuth.client(); }
 function rpc_(name,args){
   return Promise.resolve().then(function(){ return db_().rpc(name,args||{}); }).then(function(r){
@@ -649,6 +672,7 @@ function readCalKinds_(){
 function saveCalKinds_(){ try{ localStorage.setItem(CAL_KINDS_KEY,JSON.stringify(AtsCalc.CAL_KINDS.filter(function(k){ return calKinds[k.id]; }).map(function(k){ return k.id; }))); }catch(e){ atsNote_('カレンダーの種類の保存', e); } }
 function setTab_(t){
   if(TABS.indexOf(t)<0) t='board';
+  mailDrop_();   /* タブを変えたらメールから読んだ一覧を捨てる */
   tab=t; saveView_(t);
   try{ if(location.hash!=='#'+t) history.replaceState(null,'','#'+t); }catch(e){ atsNote_('タブの印', e); }
   try{ if(window.SUPrint) SUPrint.setActive(t==='sched'?'sched':null); }catch(e){ atsNote_('印刷の対象', e); }
@@ -1108,6 +1132,11 @@ function newApplicant_(){
    同じ会員番号の方・同じ氏名と受付日の方がもういる時は足さない（取り込み済みの方を二重に作らない） */
 function pasteApplicant_(){
   var body='<div class="fi"><label for="d-paste">知らせの文面</label><textarea id="d-paste" rows="10" maxlength="60000"></textarea></div>';
+  /* 読み込み口（設定）がある時だけ「メールから読み込む」を出す。押した時だけ通信する */
+  /* メールの区画の分だけ文面の欄を低くし、窓の下の「やめる」「読み取る」を窓の中に収める */
+  if(settings&&settings.mailUrl) body='<div class="mail-in"><button type="button" class="btn" data-act="mail-read">📧 メールから読み込む</button>'+
+    '<p class="hint">代表のメールに届いた、この30日の応募の知らせ（ジョブメドレー・Indeed）を読み込みます。読んだ文面は保存しません。</p>'+
+    '<p id="d-mail-msg" class="msg" role="status" aria-live="polite"></p></div>'+body.replace('rows="10"','rows="5"');
   return openDlg_({title:'応募の知らせから足す',lines:['求人サイトの応募の知らせ（メールの本文、または求人サイトの応募者の画面）を全部選んでコピーし、下に貼ってください。','貼った文面は読むだけで、保存しません。'],
     bodyHtml:body,ok:'読み取る',
     collect:function(){ var v=$('d-paste')?String($('d-paste').value||''):''; if(!v.trim()){ toast('文面を貼ってください'); return null; } return v.slice(0,60000); }})
@@ -1117,7 +1146,8 @@ function pasteApplicant_(){
     return pasteConfirm_(p);
   });
 }
-function pasteConfirm_(p){
+/* opt.stay: 足した後に詳細を開かない（メールの一覧へ戻る時）。省いた時は今までどおり */
+function pasteConfirm_(p,opt){
   var srcs=p.site?[p.site]:[];
   var gsel=function(v){ return '<option value="">—</option><option value="M"'+(v==='M'?' selected':'')+'>男</option><option value="F"'+(v==='F'?' selected':'')+'>女</option>'; };
   var lines=[p.found.length?'読み取れた項目: '+p.found.join('・')+'。':'読み取れた項目はありませんでした。入力欄に入れてください。'].concat(p.warns);
@@ -1153,13 +1183,170 @@ function pasteConfirm_(p){
   .then(function(row){
     if(!row) return false;
     var my=gen;
+    /* opt.fail: 足せなかった時の文の出し先（メールの一覧の窓の中へ出す時）。省いた時は今までどおり画面の上の欄 */
+    var fail=(opt&&typeof opt.fail==='function')?opt.fail:function(m){ setMsg(m); };
     setSync('足しています…');
     return rpc_('ats_put',{p_row:row,p_rev:null}).then(function(d){
       if(my!==gen) return false;
       setSync('');
-      if(d&&d.ok===true&&d.row){ replaceRow_(d.row); paintAll_(); openDetail_(d.row.id); toast('足しました'); return true; }
-      setMsg(d&&d.error==='badvalue'?'足せませんでした（1件も入っていません）。入れた値をデータベースが受け付けませんでした。日付・メールの形を確かめてください。':'足せませんでした（1件も入っていません）。'); return false;
-    },function(e){ if(my!==gen) return false; setSync(''); atsNote_('応募の知らせから足す', e); setMsg(friendly_(e)); return false; });
+      if(d&&d.ok===true&&d.row){ replaceRow_(d.row); paintAll_(); if(!(opt&&opt.stay)) openDetail_(d.row.id); toast('足しました'); return true; }
+      fail(d&&d.error==='badvalue'?'足せませんでした（1件も入っていません）。入れた値をデータベースが受け付けませんでした。日付・メールの形を確かめてください。':'足せませんでした（1件も入っていません）。',null); return false;
+    },function(e){ if(my!==gen) return false; setSync(''); atsNote_('応募の知らせから足す', e); fail(friendly_(e),e); return false; });
+  });
+}
+
+/* ── メールから読み込む（代表者の決定 2026-12-04）──
+   「応募の知らせから足す」の窓で押した時だけ、代表のアカウントの専用の GAS（URL は設定の ats_settings.mail_url）から、
+   この30日の応募の知らせを読む。ログインの証明（管理者＋2段階認証）を添え、取れない時は送らない。
+   読んだ文面・一覧はメモリの変数だけに置き、端末・記録（su-errors の note）・console に出さない。足すのは人が確かめた時だけ */
+function mailDrop_(){
+  var d=mail&&mail.dlg;
+  mailSeq++; mail=null; mailBusy=false; mailAdding=false;
+  if(mailIdleT){ clearTimeout(mailIdleT); mailIdleT=null; }
+  /* 一覧・確かめの窓が開いていれば閉じる（氏名を窓に残さない） */
+  if(d&&dlgDone_===d) d(null);
+}
+/* 操作のたびに10分の時計を巻き直す（読んだ一覧がある時だけ） */
+function mailTouch_(){
+  if(!mail&&!mailBusy) return;
+  if(mailIdleT) clearTimeout(mailIdleT);
+  mailIdleT=setTimeout(function(){ mailIdleT=null; mailDrop_(); setMsg(MAIL_IDLE_MSG+'。','warn'); toast(MAIL_IDLE_MSG); },MAIL_IDLE_MS);
+}
+function mailMsg_(t,kind){ var e=$('d-mail-msg'); if(!e) return; e.className='msg'+(t?' '+(kind||'ng'):''); e.textContent=t||''; }
+/* 読み込み口へ1回だけ送る（凍結した形: POST・text/plain・redirect:'follow'・res.json()）。
+   職員マスタの送信（stfPost_・SUStf）には乗せない。失敗は {mailKind} だけで投げる（応答の文・中身は持たない） */
+function mailFetch_(url){
+  if(!AtsCalc.normMailUrl(url)) return Promise.reject({mailKind:'config'});
+  return stfToken_().then(function(tok){
+    if(!tok) throw {mailKind:'auth'};
+    var ctl=(typeof AbortController==='function')?new AbortController():null, timer=0;
+    var opt={method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'list',accessToken:tok}),redirect:'follow'};
+    if(ctl) opt.signal=ctl.signal;
+    var late=new Promise(function(ok,ng){
+      timer=setTimeout(function(){
+        try{ if(ctl) ctl.abort(); }catch(e){ atsNote_('メールの読み込みの打ち切り', {message:'abort'}); }
+        ng({mailKind:'timeout'});
+      },MAIL_TIMEOUT_MS);
+    });
+    var go=Promise.resolve().then(function(){ return fetch(url,opt); }).then(function(res){
+      if(!res||!res.ok) throw {mailKind:'http'};
+      return res.json();
+    });
+    return Promise.race([go,late]).then(function(d){ if(timer) clearTimeout(timer); return d; },
+      function(e){ if(timer) clearTimeout(timer); throw (e&&e.mailKind)?{mailKind:e.mailKind}:{mailKind:'net'}; });
+  });
+}
+function mailRead_(){
+  if(mailBusy){ mailMsg_(MAIL_BUSY_MSG,'busy'); return Promise.resolve('busy'); }
+  var url=settings&&settings.mailUrl;
+  if(!url) return Promise.resolve('nourl');
+  mailDrop_();
+  mailBusy=true;
+  var my=gen, seq=mailSeq, w1=dlgDone_;
+  /* 出した時と同じ世代・同じ番号で、窓1が開いたままの時だけ答えを使う */
+  var fresh=function(){ return my===gen&&seq===mailSeq&&dlgDone_===w1; };
+  actBusy_('mail-read',true); mailMsg_(MAIL_BUSY_MSG,'busy');
+  var end=function(){ mailBusy=false; actBusy_('mail-read',false); };
+  /* 古い答え: 捨てる。新しい読み込みが走っていなければ、今の窓1のボタンの止めと「読み込んでいます…」を片づける（押し直せるように） */
+  var stale=function(){
+    if(seq===mailSeq) mailDrop_();
+    if(!mailBusy){ actBusy_('mail-read',false); var e=$('d-mail-msg'); if(e&&e.textContent===MAIL_BUSY_MSG) mailMsg_(''); }
+    return 'stale';
+  };
+  return mailFetch_(url).then(function(d){
+    if(!fresh()) return stale();
+    end();
+    var r=AtsCalc.mailResult(d);
+    if(r.kind!=='ok'){
+      atsNote_('メールの読み込み', {message:r.kind});
+      mailMsg_(r.kind==='auth'?MAIL_AUTH_MSG:MAIL_NG_MSG,'ng');
+      return r.kind;
+    }
+    var rows=AtsCalc.mailRows(r.items,{today:today_(),knownJobs:optionsOf_('jobs')});
+    if(!rows.length){ mailMsg_(MAIL_NONE_MSG+(r.more?'（'+MAIL_MORE_MSG+'）':'')+'。','busy'); return 'none'; }
+    mail={gen:my,rows:rows.map(function(x){ return {at:x.at,site:x.site,p:x.p,added:false}; }),more:r.more,dlg:null};
+    /* 窓1を自分の閉じ方で閉じてから一覧を開く（openDlg_ の前の窓を閉じる所は、前の窓の約束を返さず聞き手も残すため） */
+    if(w1) w1(null);
+    mailTouch_();
+    mailList_();
+    return 'ok';
+  },function(e){
+    if(!fresh()) return stale();
+    end();
+    var k=(e&&e.mailKind)||'net';
+    atsNote_('メールの読み込み', {message:k});
+    mailMsg_(k==='auth'?MAIL_AUTH_MSG:MAIL_NG_MSG,'ng');
+    return k;
+  });
+}
+/* 行の状態: 足した印があるか、postingDup（貼り付けと同じ判定）で台帳に重なる方がいれば「台帳にあり」 */
+function mailInLedger_(r){
+  if(r.added) return true;
+  return !!AtsCalc.postingDup({name:r.p.name,received_on:r.p.received_on,member_no:r.p.member_no,receivedGuess:r.p.receivedGuess},apps);
+}
+function mailListHtml_(){
+  var rows=(mail&&mail.rows)||[];
+  return '<div class="tbl-wrap"><table class="tbl mail-tbl"><caption class="sr">メールから読み込んだ応募の知らせ</caption><thead><tr><th scope="col">届いた日</th><th scope="col">サイト</th><th scope="col">氏名</th><th scope="col">台帳</th></tr></thead><tbody>'+
+    rows.map(function(r,i){
+      var have=mailInLedger_(r);
+      return '<tr><td>'+esc(fmtDT_(r.at))+'</td><td>'+esc(AtsCalc.mailSite(r.site))+'</td><td>'+esc(AtsCalc.mailName(r.p))+'</td><td>'+
+        (have?'台帳にあり':'まだ <button type="button" class="btn sm" data-act="mail-add" data-i="'+esc(i)+'">確かめて足す</button>')+'</td></tr>';
+    }).join('')+'</tbody></table></div>';
+}
+/* msg: 足せなかった時の文（一覧の窓の中に出す・画面の上の欄は一覧の陰に隠れるため） */
+function mailList_(msg){
+  if(!mail||mail.gen!==gen){ mailDrop_(); return Promise.resolve(false); }
+  mailTouch_();
+  var m=mail;
+  var pr=openDlg_({title:'メールから読み込んだ応募の知らせ',lines:(m.more?[MAIL_MORE_MSG+'。']:[]).concat(['台帳に無い方は「確かめて足す」で、読み取った内容を確かめてから足します。']),
+    bodyHtml:(msg?'<p class="msg ng" role="alert">'+esc(msg)+'</p>':'')+mailListHtml_(),ok:'',noOk:true,no:'閉じる'});
+  var me=dlgDone_; m.dlg=me;
+  return pr.then(function(){
+    /* 人が閉じた時だけ捨てる（確かめの窓へ進んだ時・ほかで捨てた後は何もしない） */
+    if(mail===m&&m.dlg===me&&!mailAdding) mailDrop_();
+    return true;
+  });
+}
+function mailAdd_(i){
+  if(!mail||mail.gen!==gen||mailAdding) return Promise.resolve(false);
+  var m=mail, r=m.rows[i];
+  if(!r||mailInLedger_(r)) return Promise.resolve(false);
+  mailAdding=true; mailTouch_();
+  /* 一覧を自分の閉じ方で閉じてから確かめの窓へ（mailAdding を先に立てたので一覧は捨てない） */
+  if(m.dlg&&dlgDone_===m.dlg) m.dlg(null);
+  var failed=null;   /* 足せなかった時の {msg, unsure}（unsure: 通信の失敗・時間切れで、書けたか分からない） */
+  var pr=pasteConfirm_(JSON.parse(JSON.stringify(r.p)),{stay:true,fail:function(msg,e){ failed={msg:msg,unsure:!!(e&&mailNoAnswer_(e))}; }});
+  m.dlg=dlgDone_;
+  var back=function(ok){
+    if(mail!==m) return false;   /* 確かめている間に捨てた（タブ・読み直し・10分）: 一覧へ戻らない */
+    mailAdding=false;
+    if(ok===true) r.added=true;
+    /* 応答を待つ間にほかの窓を開いていた: その窓を消さないよう一覧へは戻らず、読んだ一覧を捨てる */
+    if(dlgDone_){ mailDrop_(); if(failed) setMsg(failed.msg); return ok===true; }
+    if(!failed){ mailList_(); return ok===true; }
+    if(!failed.unsure){ mailList_(failed.msg); return false; }
+    /* 書けたか分からない: 台帳を読み直してから一覧を出し直す（読み直せない時は一覧を出さず、文だけ出して閉じる） */
+    var my=gen;
+    return mailReloadApps_().then(function(){
+      if(mail!==m||my!==gen) return false;
+      if(dlgDone_){ mailDrop_(); setMsg(failed.msg+MAIL_RELOAD_MSG); return false; }
+      mailList_(failed.msg+MAIL_RELOAD_MSG); return false;
+    },function(e2){
+      if(mail!==m||my!==gen) return false;
+      atsNote_('メールから足した後の読み直し', {message:'reload'});
+      mailDrop_(); setMsg(failed.msg+MAIL_RELOAD_NG_MSG); return false;
+    });
+  };
+  return pr.then(back,function(e){ atsNote_('メールから足す', {message:'error'}); return back(false); });
+}
+/* 届いたか分からない失敗か（通信の失敗・時間切れ）。friendly_ の「通信できませんでした」と同じ見分け方 */
+function mailNoAnswer_(e){ var m=String(e&&e.message||e||''); return /failed to fetch|network|load failed|timeout|タイムアウト/i.test(m); }
+/* 台帳（応募者）だけを読み直す */
+function mailReloadApps_(){
+  var my=gen;
+  return Promise.resolve().then(function(){ return db_().from('ats_applicants').select('*').order('received_on',{ascending:false}); }).then(function(res){
+    if(my!==gen) return;
+    apps=rows_(res); paintAll_();
   });
 }
 
@@ -2240,6 +2427,8 @@ function paintSettings_(){
     '<div class="fi"><label for="set-lost">連絡途絶とみなす日数（取り込みで使う）</label><input id="set-lost" type="number" min="7" max="365" value="'+esc(settings.lostDays)+'"></div></div>'+
     (settings.retainMonths!==HELP_RETAIN_MONTHS?'<p class="msg warn" style="max-width:520px">応募者向けの「個人情報の取り扱い」（使い方・困った時の画面）には、保管期間を「選考が終わった日から'+esc(HELP_RETAIN_MONTHS)+'か月」と書いています。今の設定（'+esc(settings.retainMonths)+'か月）と合いません。文も直す必要があります。</p>':'')+
     '<div class="fi" style="max-width:520px"><label for="set-iv">いつもの面接官（面接を足す時に初めから入る。臨時の時だけ面接の欄で打ち替える）</label><input id="set-iv" type="text" maxlength="80" value="'+esc(settings.defaultInterviewer)+'"></div>'+
+    '<div class="fi" style="max-width:520px"><label for="set-mail">応募の知らせのメールの読み込み口（URL）</label><input id="set-mail" type="url" inputmode="url" maxlength="300" autocomplete="off" spellcheck="false" value="'+esc(settings.mailUrl)+'" aria-describedby="set-mail-h">'+
+    '<p class="hint" id="set-mail-h">代表のアカウントの専用の読み込み口（https://script.google.com/macros/s/…/exec）を入れると、「応募の知らせから足す」に「メールから読み込む」が出ます。空にすると出しません。</p></div>'+
     '<button type="button" class="btn pri" data-act="save-settings">設定を保存</button></div>';
   p.innerHTML=html;
 }
@@ -2249,19 +2438,38 @@ function saveSettings_(){
   if(!items.length){ setMsg('評価項目を1つ以上入れてください。'); return Promise.resolve(false); }
   if(!(rm>=1&&rm<=60)||!(ld>=7&&ld<=365)){ setMsg('月数は1〜60、日数は7〜365で入れてください。'); return Promise.resolve(false); }
   var iv=val_('set-iv').slice(0,80), ivChanged=iv!==settings.defaultInterviewer;
+  /* メールの読み込み口（代表者の決定 2026-12-04）。決まった形か空だけ。違う形なら何も保存しない */
+  var mraw=String(val_('set-mail')||''), mu=AtsCalc.normMailUrl(mraw);
+  if(mraw.trim()&&!mu){ setMsg('メールの読み込み口は https://script.google.com/macros/s/…/exec の形で入れてください（空にもできます）。保存していません。'); return Promise.resolve(false); }
+  var mailChanged=mu!==settings.mailUrl;
   var my=gen;
   return rpc_('ats_settings_put',{p_eval_items:items,p_retain_months:Math.floor(rm),p_lost_days:Math.floor(ld)}).then(function(d){
     if(my!==gen) return false;
     if(!(d&&d.ok===true)){ setMsg('設定を保存できませんでした。'); return false; }
-    var keepIv=settings.defaultInterviewer;
-    settings=AtsCalc.normSettings({eval_items:items,retain_months:rm,lost_days:ld,default_interviewer:keepIv});
-    if(!ivChanged){ paintAll_(); setMsg('設定を保存しました。','ok'); return true; }
-    /* いつもの面接官（0035）。ほかの設定は保存済み */
-    return rpc_('ats_iv_default_put',{p_name:iv}).then(function(d2){
-      if(my!==gen) return false;
-      if(d2&&d2.ok===true){ settings=AtsCalc.normSettings({eval_items:items,retain_months:rm,lost_days:ld,default_interviewer:d2.row&&d2.row.default_interviewer}); paintAll_(); setMsg('設定を保存しました。','ok'); return true; }
-      paintAll_(); setMsg('いつもの面接官を保存できませんでした（ほかの設定は保存しました）。'); return false;
-    },function(e){ atsNote_('いつもの面接官の保存', e); paintAll_(); setMsg('いつもの面接官を保存できませんでした（ほかの設定は保存しました）。'+(noDb_(e)?'データベースの更新（0035）がまだです。':friendly_(e))); return false; });
+    var keepIv=settings.defaultInterviewer, keepMail=settings.mailUrl;
+    settings=AtsCalc.normSettings({eval_items:items,retain_months:rm,lost_days:ld,default_interviewer:keepIv,mail_url:keepMail});
+    if(!ivChanged&&!mailChanged){ paintAll_(); setMsg('設定を保存しました。','ok'); return true; }
+    /* いつもの面接官（0035）。ほかの設定は保存済み。断りの文を返す（'' は保存できた） */
+    var ivStep=!ivChanged?Promise.resolve(''):rpc_('ats_iv_default_put',{p_name:iv}).then(function(d2){
+      if(my!==gen) return null;
+      if(d2&&d2.ok===true){ settings=AtsCalc.normSettings({eval_items:items,retain_months:rm,lost_days:ld,default_interviewer:d2.row&&d2.row.default_interviewer,mail_url:settings.mailUrl}); return ''; }
+      return 'いつもの面接官を保存できませんでした（ほかの設定は保存しました）。';
+    },function(e){ atsNote_('いつもの面接官の保存', e); return 'いつもの面接官を保存できませんでした（ほかの設定は保存しました）。'+(noDb_(e)?'データベースの更新（0035）がまだです。':friendly_(e)); });
+    /* メールの読み込み口（列・RPC がまだ無い本番では「まだ使えません」）。空は null で送る */
+    var mailStep=function(prev){
+      if(prev===null||!mailChanged) return prev;
+      return rpc_('ats_mail_url_put',{p_url:mu||null}).then(function(d3){
+        if(my!==gen) return null;
+        if(d3&&d3.ok===true){ settings.mailUrl=AtsCalc.normMailUrl(d3.row&&d3.row.mail_url!==undefined?d3.row.mail_url:mu); return prev; }
+        return prev+'メールの読み込み口を保存できませんでした（ほかの設定は保存しました）。'+(d3&&d3.error==='bad-url'?'URL の形を確かめてください。':'');
+      },function(e){ atsNote_('メールの読み込み口の保存', noDb_(e)?{message:'nodb'}:e); return prev+'メールの読み込み口を保存できませんでした（ほかの設定は保存しました）。'+(noDb_(e)?'メールからの読み込みはまだ使えません（データベースの更新が必要です）。':friendly_(e)); });
+    };
+    return ivStep.then(mailStep).then(function(ng){
+      if(ng===null) return false;
+      paintAll_();
+      if(ng){ setMsg(ng); return false; }
+      setMsg('設定を保存しました。','ok'); return true;
+    });
   },function(e){ atsNote_('設定の保存', e); setMsg(friendly_(e)); return false; });
 }
 
@@ -2278,7 +2486,7 @@ function openDlg_(o){
   if(dlgDone_){ var old=dlgDone_; dlgDone_=null; old(null); }
   var back=document.activeElement;
   d.innerHTML='<div class="dlg-in"><h2 id="a-dlg-h">'+esc(o.title)+'</h2>'+(o.lines||[]).map(function(l){ return '<p>'+esc(l)+'</p>'; }).join('')+(o.bodyHtml||'')+
-    '<div class="dlg-btns"><button type="button" class="btn" data-dlg="no">やめる</button>'+(o.alt?'<button type="button" class="btn ng" data-dlg="alt">'+esc(o.alt)+'</button>':'')+'<button type="button" class="btn '+(o.danger?'ngf':'pri')+'" data-dlg="ok">'+esc(o.ok)+'</button></div></div>';
+    '<div class="dlg-btns"><button type="button" class="btn" data-dlg="no">'+esc(o.no||'やめる')+'</button>'+(o.alt?'<button type="button" class="btn ng" data-dlg="alt">'+esc(o.alt)+'</button>':'')+(o.noOk?'':'<button type="button" class="btn '+(o.danger?'ngf':'pri')+'" data-dlg="ok">'+esc(o.ok)+'</button>')+'</div></div>';
   return new Promise(function(resolve){
     var done=function(v){
       if(dlgDone_!==done) return;
@@ -2307,6 +2515,7 @@ function askConfirm_(title,lines,ok,danger){ return openDlg_({title:title,lines:
 
 /* ═══════════ 操作の受け口（インラインの on〜 は使わない・CSP） ═══════════ */
 function onClick_(e){
+  mailTouch_();
   var t=e.target&&e.target.closest?e.target.closest('[data-act],[data-tab],[data-ev]'):null; if(!t) return;
   if(t.hasAttribute('data-tab')){ setTab_(t.getAttribute('data-tab')); return; }
   if(t.hasAttribute('data-ev')){
@@ -2315,7 +2524,9 @@ function onClick_(e){
     return;
   }
   var act=t.getAttribute('data-act'), id=t.getAttribute('data-id')||'', a=id?rowById_(id):rowById_(curId);
-  if(act==='open'&&id) openDetail_(id);
+  if(act==='mail-read') mailRead_();
+  else if(act==='mail-add') mailAdd_(Number(t.getAttribute('data-i')));
+  else if(act==='open'&&id) openDetail_(id);
   else if(act==='next'&&a){ var nx=AtsCalc.nextStage(a.stage); if(nx) tryMove_(a,nx); }
   else if(act==='new') newApplicant_();
   else if(act==='paste') pasteApplicant_();
@@ -2354,6 +2565,7 @@ function onClick_(e){
   else if(act==='save-settings') saveSettings_();
 }
 function onChange_(e){
+  mailTouch_();
   var t=e.target; if(!t) return;
   if(t.hasAttribute&&t.hasAttribute('data-filter')){ filter[t.getAttribute('data-filter')]=String(t.value||''); saveFilter_(); paintBoard_(); return; }
   if(t.hasAttribute&&t.hasAttribute('data-calk')){ var ck=t.getAttribute('data-calk'); if(AtsCalc.CAL_KINDS.some(function(k){ return k.id===ck; })){ calKinds=calKinds||calKindAll_(); calKinds[ck]=!!t.checked; saveCalKinds_(); paintBoard_(); refocus_('cal-k-'+ck); } return; }
@@ -2370,6 +2582,7 @@ function onChange_(e){
   if(t.hasAttribute&&t.hasAttribute('data-dirty')) edDirty=true;
 }
 function onInput_(e){
+  mailTouch_();
   var t=e.target; if(!t) return;
   if(t.hasAttribute&&t.hasAttribute('data-birth')) birthNote_(t);
   noteDraft_(t);
@@ -2377,6 +2590,7 @@ function onInput_(e){
   if(t.hasAttribute&&t.hasAttribute('data-dirty')) edDirty=true;
 }
 function onKey_(e){
+  mailTouch_();
   if(e.key==='Escape'){
     if(dragId){ dragId=''; clearDrop_(); return; }
     var ev=$('a-evdlg'); if(ev&&ev.open) return;
