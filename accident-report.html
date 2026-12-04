@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-0KrDtzkH/O70eLqZwkMaoP8xjyA5GOXai0db77UOgnM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-8A+zT2D5XuEai7fkTlfs+Tbg5wpUmkEWQrzHNDIOJ+c='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-perf.js?v=2026-11-02">
@@ -11,7 +11,7 @@
 <link rel="preload" as="script" href="su-res-read.js?v=2026-12-03">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
-<link rel="preload" as="script" href="accident-report-calc.js?v=2026-11-28.3">
+<link rel="preload" as="script" href="accident-report-calc.js?v=2026-12-05">
 <link rel="preload" as="script" href="su-shell.js?v=2026-11-28.2">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-04">
@@ -31,7 +31,7 @@
 <script src="su-res-read.js?v=2026-12-03"></script>
 <script src="su-print.js?v=2026-11-13"></script>
 <script src="su-dialog.js?v=2026-11-14.2"></script>
-<script src="accident-report-calc.js?v=2026-11-28.3"></script>
+<script src="accident-report-calc.js?v=2026-12-05"></script>
 <style>
 /* 事故報告書（2026-11-28 本人指示）。画面は「つむぐケアの型」（su-theme.css の藍と生成り）でライト固定。
    文字は 17px・押せる所は 44px 以上・フォーカスは 3px の枠。塗りのボタンは「保存する」の1つだけ。
@@ -164,6 +164,10 @@ input:focus,textarea:focus{border-color:var(--ink)}
 .card > h2 .miss{font-size:.9375rem; font-weight:700; color:var(--ink2); border:1px solid var(--line2); border-radius:999px; padding:0 10px}
 .card > h2 .miss:empty{display:none}
 .card > h2 .tool{margin-left:auto}
+.card > h2 .tool + .tool{margin-left:8px}
+.imp-rest{border:1px solid var(--line,#ccc); border-radius:8px; padding:10px 12px; margin:0 0 12px; background:#fff}
+.imp-rest pre{white-space:pre-wrap; word-break:break-all; font-family:inherit; font-size:1rem; margin:6px 0 8px; max-height:16em; overflow:auto}
+@media print{ .imp-rest{display:none!important} }
 .fld{margin:0 0 14px}
 .fld:last-child{margin-bottom:0}
 .fld > .lb{display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; font-size:.9375rem; font-weight:700; color:var(--ink2); margin:0 0 6px}
@@ -394,6 +398,8 @@ body.sur-has-fab main{padding-bottom:96px}
           </div>
         </nav>
         <p class="msg" id="a-dmsg" role="alert"></p>
+        <div class="imp-rest" id="a-imp-rest" hidden><p class="lb">控えのファイルの中で、入れる欄の無かった文（入れていません。必要なら手で写してください）</p><pre id="a-imp-text"></pre><button type="button" class="btn sm" data-act="imp-rest-close">閉じる</button></div>
+        <input type="file" id="a-imp" accept=".txt,text/plain" hidden aria-label="控えのファイルを選ぶ">
         <div class="form" id="a-form"></div>
         <div class="endzone" id="a-endzone" hidden>
           <p>この報告を出さないことにした時だけ使います。取り消した報告は一覧から消え、直せなくなります（記録としては残ります）。</p>
@@ -690,6 +696,7 @@ function card_(n,title,body,tool){
   return '<section class="card" aria-labelledby="sec-'+n+'"><h2 id="sec-'+n+'">'+n+'　'+esc(title)+'<span class="miss" data-miss="'+n+'"></span>'+(tool||'')+'</h2>'+body+'</section>';
 }
 function buildForm_(){
+  var ir=$('a-imp-rest'); if(ir){ ir.hidden=true; $('a-imp-text').textContent=''; }   /* 前の報告の控えの残りを、別の報告に出したままにしない */
   if(!draft){ $('a-form').innerHTML=''; return; }
   var h='';
   h+=card_(1,'事故状況',
@@ -718,7 +725,8 @@ function buildForm_(){
     choice_('place','発生場所',{multi:true,after:other_('place','other','その他の場所')})+
     choice_('kind','事故の種別',{multi:true,after:other_('kind','other','その他の種別')})+
     txt_('detail','発生時状況、事故内容の詳細',{area:true,rows:6})+
-    txt_('special','その他 特記すべき事項',{area:true,rows:2}));
+    txt_('special','その他 特記すべき事項',{area:true,rows:2}),
+    '<button type="button" class="btn sm tool" data-act="imp">控えのファイル（.txt）から入れる</button>');
   h+=card_(5,'事故発生時の対応',
     txt_('response','発生時の対応',{area:true,rows:5})+
     choice_('consult','受診方法',{multi:true,after:other_('consult','other','その他の方法')})+
@@ -903,7 +911,7 @@ document.addEventListener('click',function(ev){
   if(t.hasAttribute('data-pane')&&!t.hasAttribute('data-act')){ pane=C.pickPane(t.getAttribute('data-pane')); lsSet(LS_PANE,pane); paintPane_(); if(pane==='paper') paintPaper_(); return; }
   var a=t.getAttribute('data-act');
   /* 取り消しの通信中は、報告を開く・保存・写す・印刷などを止める（応答が来るまで） */
-  if(cancelling&&/^(pick|open-recent|home|new|open|follow-nth|follow-final|save|print|cancel-report|reload-report|refill)$/.test(a)) return;
+  if(cancelling&&/^(pick|open-recent|home|new|open|follow-nth|follow-final|save|print|cancel-report|reload-report|refill|imp)$/.test(a)) return;
   if(a==='big-open') return openBig_();
   if(a==='big-close') return closeBig_();
   if(a==='past-tog'){ var sd=$('a-side'), op=!sd.classList.contains('open'); sd.classList.toggle('open',op); t.setAttribute('aria-expanded',String(op)); return; }
@@ -938,6 +946,8 @@ document.addEventListener('click',function(ev){
   if(a==='today'){ var k=t.getAttribute('data-k'); if(!draft||!k) return; setDate_(k,today_()); return; }
   if(a==='today-submit'){ if(!draft) return; draft.submit_date=today_(); changed_(); return; }
   if(a==='now'){ if(!draft) return; var n=C.nowJST(); setDate_('occurDate',n.date); draft.data.occurHour=n.hour; draft.data.occurMin=n.min; changed_(); return; }
+  if(a==='imp'){ if(!draft||loading||saving) return; var fi=$('a-imp'); if(fi){ fi.value=''; fi.click(); } return; }
+  if(a==='imp-rest-close'){ $('a-imp-rest').hidden=true; $('a-imp-text').textContent=''; return; }
   if(a==='refill'){
     if(!draft) return;
     if(!master||master.missing){ setMsg('a-dmsg',(master&&master.text)||'入居者マスタを読めていないため、入れ直せません。画面を読み込み直してください。'); return; }
@@ -945,6 +955,34 @@ document.addEventListener('click',function(ev){
     relabelOffices_();   /* 入れ直しで事業所の名前の写しが今の名前に変わった時、チップの文字も合わせる */
     toast('入居者マスタと施設情報から入れ直しました'); changed_(); return;
   }
+});
+/* 控えのファイル（.txt）から文字の欄へ入れる（2026-12-05・文と位置は仮置き）。
+   読んだ文字はメモリだけ（端末に残さない・外部の AI へ送らない）。入れるだけで保存はしない（人が見て「保存」を押す）。
+   読んでいる間に別の報告へ移った・閉じた時は捨てる。文字の入っている欄を変える時は先に確かめる */
+document.addEventListener('change',function(ev){
+  var t=ev.target; if(!t||t.id!=='a-imp') return;
+  var f=t.files&&t.files[0]; t.value=''; if(!f||!draft||view!=='app') return;
+  var my=draft, g=gen;
+  if(Number(f.size)>160000){ setMsg('a-dmsg','ファイルが大きすぎます。1通の報告の控えを選んでください。'); return; }
+  var rd=typeof f.text==='function'?Promise.resolve().then(function(){ return f.text(); }):new Promise(function(ok,ng){ var r=new FileReader(); r.onload=function(){ ok(String(r.result||'')); }; r.onerror=function(){ ng(new Error('read')); }; r.readAsText(f,'utf-8'); });
+  rd.then(function(text){
+    if(draft!==my||gen!==g||view!=='app') return;
+    if(/\uFFFD/.test(text)){ setMsg('a-dmsg','ファイルの文字が読めません（UTF-8 で保存したファイルを選んでください）。'); return; }
+    var r=C.parseImport(text), keys=Object.keys(r.fields);
+    var rest=[]; if(r.preamble) rest.push(r.preamble); r.unknown.forEach(function(u){ rest.push('◆'+u); });
+    var showRest=function(){ $('a-imp-text').textContent=rest.join('\n\n'); $('a-imp-rest').hidden=!rest.length; };
+    if(!keys.length){ setMsg('a-dmsg',r.warns.join(' ')); showRest(); return; }
+    var over=C.importOverwrites(draft.data,r.fields);
+    var go=over.length?confirm_('次の欄は、控えの文に置き換わります：'+over.join('・')+'。置き換えますか？'):Promise.resolve(true);
+    return go.then(function(ok){
+      if(!ok||draft!==my||gen!==g) return;
+      draft.data=C.applyImport(draft.data,r.fields);
+      keys.forEach(function(k){ delete autoKeys[k]; touched[k]=1; });
+      setMsg('a-dmsg',r.warns.join(' ')); showRest();
+      toast(keys.length+'つの欄に入れました。確かめてから保存してください');
+      changed_();
+    });
+  }).catch(function(e){ note_('控えのファイル',e); if(draft===my) setMsg('a-dmsg','ファイルを読めませんでした。もう一度選んでください。'); });
 });
 /* 日付を入れた時（発生日は年齢を数え直す。手で直した年齢は上書きしない） */
 function setDate_(k,v){

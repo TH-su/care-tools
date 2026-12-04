@@ -15,7 +15,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '2026-11-28.3';
+  var VERSION = '2026-12-05';
 
   function str(v) { return v == null ? '' : String(v); }
   function trim(v) { return str(v).replace(/^[\s　]+|[\s　]+$/g, ''); }
@@ -745,6 +745,90 @@
     (Array.isArray(list) ? list : []).forEach(function (h) { var n = trim(h && h.name); if (!n || seen[n]) return; seen[n] = 1; out.push({ name: n, tel: trim(h.tel) }); });
     return out;
   }
+  /* ═══════════ 控えのファイル（.txt）から欄へ入れる（2026-12-05 本人指示「進めて」・文と位置は仮置き） ═══════════
+     録音から作った控え（事務所の Mac の道具が作る・リポジトリの外）の「◆欄名：本文」を、文字の欄だけに振り分ける。
+     ・入れるのは IMPORT_KEYS の欄だけ。氏名・事業所・法人など「入居者マスタ・施設情報から入る欄」と選択肢は入れない（人が押す）
+     ・「◆発生日時：2026-12-04 18:05」は 発生日・時・分 に分ける。読めない日付・時刻は入れずに知らせる（推測で埋めない）
+     ・上限の字数を超える欄は切り詰めずに入れない（知らせる）。知らない欄名・最初の印より前の文も捨てずに返して知らせる
+     ・外部の AI へは送らない（この部品は計算だけ・通信しない）
+     戻り値 {fields:{鍵:値}, found:[鍵], unknown:[欄名], preamble:'…', warns:['…']} */
+  var IMPORT_KEYS = ['occurDate', 'occurHour', 'occurMin', 'detail', 'special', 'response', 'hospName', 'diagName', 'treatment',
+    'status', 'followup', 'cause', 'prevention', 'note'];
+  var IMPORT_ALIASES = {
+    '発生日時': '@occur', '発生の日時': '@occur', '事故の内容': 'detail', '何が起きたか': 'detail', 'その場の対応': 'response',
+    '本人要因、職員要因、環境要因の分析': 'cause', '再発防止の案': 'prevention',
+    '手順変更、環境変更、その他の対応、再発防止策の評価時期および結果等': 'prevention', '特記すべき事項': 'note',
+    '受診先の医療機関名': 'hospName', 'ご家族への連絡': 'followup'
+  };
+  var IMPORT_MAX = 40000;
+  function impLabel(s) { return half(str(s)).replace(/[\s　（）()「」【】*_]/g, ''); }
+  var IMPORT_BY = {};
+  IMPORT_KEYS.forEach(function (k) { IMPORT_BY[impLabel(TEXT_LABEL[k])] = k; });
+  Object.keys(IMPORT_ALIASES).forEach(function (a) { IMPORT_BY[impLabel(a)] = IMPORT_ALIASES[a]; });
+  /* 「その他特記すべき事項」は欄が2つある（4 の special と 9 の note）。紙の上の位置の名前で分ける */
+  IMPORT_BY[impLabel('その他 特記すべき事項')] = 'special';
+  function impMark(line) {
+    var t = str(line).replace(/^[\s#>*\-+_]+/, '');
+    return /^[◆◇]/.test(t) ? t.slice(1) : null;
+  }
+  function parseImport(text) {
+    var out = { fields: {}, found: [], unknown: [], preamble: '', warns: [] };
+    var src = str(text).replace(/^﻿/, '').replace(/\r\n?/g, '\n');
+    if (src.length > IMPORT_MAX) { out.warns.push('ファイルが大きすぎます。1通の報告の控えを選んでください'); return out; }
+    var cur = null, buf = [], pre = [], seen = {};
+    function flush() {
+      if (cur === null) return;
+      var body = buf.join('\n').replace(/^\n+|\n+$/g, '');
+      var key = IMPORT_BY[impLabel(cur)];
+      if (!key || seen[key]) { out.unknown.push(cur + (body ? '：' + body : '')); }
+      else {
+        seen[key] = 1;
+        if (key === '@occur') {
+          var h = half(trim(body)), d = normDate(h), tm = /(\d{1,2})[:：時](\d{1,2})?/.exec(h.slice(10).replace(/^\s+/, ''));
+          if (!d) out.warns.push('発生日時の日付が読めないため、入れていません（' + trim(body).slice(0, 20) + '）');
+          else { out.fields.occurDate = d; out.found.push('occurDate'); }
+          if (tm && +tm[1] <= 23 && (tm[2] == null || +tm[2] <= 59)) {
+            out.fields.occurHour = String(+tm[1]); out.fields.occurMin = tm[2] == null ? '0' : String(+tm[2]);
+            out.found.push('occurHour', 'occurMin');
+          } else if (d && /\d{1,2}[:：時]/.test(h.slice(10))) out.warns.push('発生日時の時刻が読めないため、時刻は入れていません');
+        } else if (key === 'occurDate') {
+          var od = normDate(body); if (od) { out.fields.occurDate = od; out.found.push(key); } else out.warns.push('発生日が読めないため、入れていません');
+        } else if (key === 'occurHour' || key === 'occurMin') {
+          var n = half(trim(body)).replace(/[時分頃]/g, ''), lim = key === 'occurHour' ? 23 : 59;
+          if (/^\d{1,2}$/.test(n) && +n <= lim) { out.fields[key] = String(+n); out.found.push(key); } else out.warns.push(TEXT_LABEL[key] + 'が読めないため、入れていません');
+        } else if (body.length > TEXT_MAX[key]) {
+          out.warns.push('「' + TEXT_LABEL[key] + '」が ' + body.length + ' 字あり、上限の ' + TEXT_MAX[key] + ' 字を超えるため入れていません。控えを短くしてから開き直してください');
+        } else if (body) { out.fields[key] = body; out.found.push(key); }
+      }
+    }
+    src.split('\n').forEach(function (line) {
+      var m = impMark(line);
+      if (m !== null) {
+        flush();
+        var p = /^(.*?)[：:](.*)$/.exec(m);
+        cur = trim(p ? p[1] : m); buf = p && trim(p[2]) ? [trim(p[2])] : [];
+        return;
+      }
+      if (cur === null) pre.push(line); else buf.push(line);
+    });
+    flush();
+    out.preamble = pre.join('\n').replace(/^\s+|\s+$/g, '');
+    if (!out.found.length && !out.warns.length) out.warns.push('「◆欄名：」の印のある欄が見つかりません。仕上げ番の控えのファイルを選んでください');
+    if (out.unknown.length) out.warns.push('入れる欄の無い文が ' + out.unknown.length + ' か所あります（下に出しています。必要なら手で写してください）');
+    return out;
+  }
+  /* 入れると上書きになる欄（今の報告に文字が入っている欄）の名前 */
+  function importOverwrites(data, fields) {
+    var d = data || {};
+    return Object.keys(fields || {}).filter(function (k) { return trim(d[k]) !== '' && trim(d[k]) !== trim(fields[k]); })
+      .map(function (k) { return TEXT_LABEL[k]; });
+  }
+  function applyImport(data, fields) {
+    var d = JSON.parse(JSON.stringify(data || {}));
+    IMPORT_KEYS.forEach(function (k) { if (Object.prototype.hasOwnProperty.call(fields || {}, k)) d[k] = str(fields[k]).slice(0, TEXT_MAX[k]); });
+    return d;
+  }
+
   /* 画面の状態（端末に残すのは決まった値だけ） */
   var PANES = ['form', 'paper'];
   function pickPane(v) { return PANES.indexOf(v) >= 0 ? v : 'form'; }
@@ -759,7 +843,8 @@
     blankData: blankData, normData: normData, toggle: toggle, linkOffices: linkOffices, fromResident: fromResident,
     blankReport: blankReport, fromRow: fromRow, toSave: toSave, checkReport: checkReport, sameReport: sameReport, sortReports: sortReports,
     nextNo: nextNo, followUp: followUp, missing: missing, sheetItems: sheetItems, paperHtml: paperHtml,
-    searchResidents: searchResidents, hospitalChoices: hospitalChoices, pickPane: pickPane
+    searchResidents: searchResidents, hospitalChoices: hospitalChoices, pickPane: pickPane,
+    IMPORT_KEYS: IMPORT_KEYS, parseImport: parseImport, importOverwrites: importOverwrites, applyImport: applyImport
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.AccidentReportCalc = api;

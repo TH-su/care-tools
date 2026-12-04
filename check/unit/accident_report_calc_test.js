@@ -315,5 +315,29 @@ group('11. 事業所の名前の写しを保存し直しで変えない（反証
   t('(f) U+00A0 より後の普通の文字（全角の数字・記号）は使う', C.facOf(FAC, { officeAddresses: { 施設: '見本町１－２－３・Ａ棟' } }).offices['施設'].address === '見本町１－２－３・Ａ棟');
 }
 
+group('控えのファイル（.txt）から欄へ入れる（2026-12-05）');
+{
+  const txt = '前置きの文\n◆発生日時：2026-12-04 18:05\n◆発生時状況、事故内容の詳細：\n居室で転倒（架空）\n二行目\n◆発生時の対応：見守りを強めた\n'
+    + '◆再発防止の案：手すりを付ける\n◆氏名：架空 花子\n◆知らない欄：あいう\n◆その他 特記すべき事項：特記の文\n◆特記すべき事項：最後の欄';
+  const r = C.parseImport(txt);
+  t('日時を 発生日・時・分 に分ける', r.fields.occurDate === '2026-12-04' && r.fields.occurHour === '18' && r.fields.occurMin === '5');
+  t('複数行の欄はそのまま・言い換えの欄名も読む', r.fields.detail === '居室で転倒（架空）\n二行目' && r.fields.response === '見守りを強めた' && r.fields.prevention === '手すりを付ける');
+  t('「その他 特記すべき事項」は 4 の欄・「特記すべき事項」は 9 の欄', r.fields.special === '特記の文' && r.fields.note === '最後の欄');
+  t('氏名など入居者マスタから入る欄は入れず、知らない欄と一緒に返す（捨てない）', !('name' in r.fields) && r.unknown.length === 2 && r.unknown[0].indexOf('氏名') === 0 && r.preamble === '前置きの文');
+  t('入れる欄は決まった文字の欄だけ', Object.keys(r.fields).every((k) => C.IMPORT_KEYS.indexOf(k) >= 0) && C.IMPORT_KEYS.every((k) => C.KEYS.indexOf(k) >= 0));
+  const bad = C.parseImport('◆発生日時：昨日の夕方\n◆発生時の対応：' + 'あ'.repeat(4001));
+  t('読めない日付は入れずに知らせる（推測で埋めない）', !('occurDate' in bad.fields) && !('occurHour' in bad.fields) && bad.warns.some((w) => w.indexOf('日付が読めない') >= 0));
+  t('上限を超える欄は切り詰めずに入れない', !('response' in bad.fields) && bad.warns.some((w) => w.indexOf('上限') >= 0));
+  t('印が無いファイルは何も入れずに知らせる', Object.keys(C.parseImport('ただの文').fields).length === 0 && C.parseImport('ただの文').warns.length === 1);
+  t('時刻の範囲外（25:00）は時刻だけ入れない', (function () { const x = C.parseImport('◆発生日時：2026-12-04 25:00'); return x.fields.occurDate === '2026-12-04' && !('occurHour' in x.fields); })());
+  t('同じ欄が2回ある時は後の方を入れず知らせる', (function () { const x = C.parseImport('◆発生時の対応：一\n◆発生時の対応：二'); return x.fields.response === '一' && x.unknown.length === 1; })());
+  const d = C.blankData(); d.detail = '前に書いた文'; d.response = '見守りを強めた';
+  t('上書きになる欄だけを名前で返す（同じ文・空の欄は数えない）', JSON.stringify(C.importOverwrites(d, r.fields)) === JSON.stringify(['発生時状況、事故内容の詳細']));
+  const nd = C.applyImport(d, r.fields);
+  t('入れた後も元の data は変えず、ほかの欄は残る', d.detail === '前に書いた文' && nd.detail === r.fields.detail && nd.name === d.name && C.checkReport({ data: nd, report_kind: 'first', report_no: '', submit_date: '', resident_id: 'x', occurred_on: '' }).every((e) => e.indexOf('時刻') < 0));
+  t('文字の欄の中の < > はそのまま文字として持つ（紙と画面はエスケープして描く）', C.parseImport('◆発生時の対応：<b>x</b>').fields.response === '<b>x</b>'
+    && C.paperHtml({ data: C.applyImport(C.blankData(), { response: '<b>x</b>' }), kind: 'first', fac: FAC, over: {} }).indexOf('<b>x</b>') < 0);
+}
+
 say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 if (fail) process.exitCode = 1;

@@ -116,5 +116,17 @@ t('事業所のチップの名前は保存した時の写しがあれば写し�
 t('入居者マスタから入れ直した時はチップの名前も今の写しに合わせる', /fromResident\(draft\.data,master,fac_\(\),today_\(\)\)\); touched=\{\};\s*relabelOffices_\(\)/.test(JS) && /function relabelOffices_\(\)\{[\s\S]*?C\.officeLabels\(draft&&draft\.data,fac_\(\)\)[\s\S]*?textContent=/.test(JS));
 t('施設情報は section の accidentReport と一緒に calc へ渡す', /C\.facOf\(F\?F\.get\(\):null,\(F&&typeof F\.section==='function'\)\?F\.section\('accidentReport'\):null\)/.test(JS));
 
+console.log('控えのファイル（.txt）から入れる（2026-12-05）');
+{
+  const i = JS.indexOf("getElementById('a-imp')"); const blk = i < 0 ? '' : JS.slice(i - 400, i + 4000);
+  t('ファイルの入力と残りの欄は画面にある・ファイルは .txt だけ', /<input type="file" id="a-imp" accept="\.txt,text\/plain" hidden/.test(H) && /id="a-imp-text"/.test(H));
+  t('読み取りは calc の parseImport・入れるのは applyImport（欄の定義を画面に置かない）', /C\.parseImport\(/.test(JS) && /C\.applyImport\(/.test(JS) && /C\.importOverwrites\(/.test(JS));
+  t('上書きになる時は先に確かめる', /C\.importOverwrites\([\s\S]{0,300}confirm_\(/.test(JS));
+  t('入れた後に自分で保存しない（確かめてから保存してもらう）', /確かめてから保存してください/.test(JS) && !/applyImport\([\s\S]{0,800}save_\(/.test(JS));
+  t('残りの文は textContent で出す（innerHTML に入れない）', /a-imp-text'\)\.textContent=/.test(JS) || /impText\.textContent=/.test(JS));
+  t('読み取った中身を端末・外へ送らない（lsSet・fetch・rpc_ を使わない）', !/lsSet\(|fetch\(|rpc_\(/.test(blk));
+  t('大きすぎる・UTF-8 でないファイルは入れずに知らせる', /160000/.test(JS) && /\\uFFFD|�/.test(JS));
+}
+
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 if (fail) process.exitCode = 1;
