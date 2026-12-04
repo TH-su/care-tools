@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-axuC9BufF6LjJFOs+9B4g6nC37uc2nfErWKxiwRA0C4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-zOVc/FbKl2QaIR3KvVRmVqtm9hC34kk1uvsOg4K1bOs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, user-scalable=yes">
 <meta http-equiv="Cache-Control" content="no-store">
 <meta name="robots" content="noindex,nofollow">
@@ -307,11 +307,21 @@ td.daycell.long2, table.eqcols td.long2 { font-size: 0.59375rem; letter-spacing:
   body:not(.printsim):not(.fitscreen) td.daycell.fsfit > .fsv { font-size: var(--fs); line-height: 0; vertical-align: middle; letter-spacing: 0; }
   body:not(.printsim):not(.fitscreen) td.daycell.fsfit.fstight > .fsv { letter-spacing: -0.1em; }
 }
+/* 日付・曜日の見出しの字の大きさ（2026-12-04 本人指示「各人シフトのマスの中と同じ程度の大きさに・マスの大きさは変えない」）:
+   マスと同じ作り。大きくするのは見出しの中の箱（.hfv）の字だけで、箱の行の高さを 0 にして見出しの行の高さに関わらせない＝
+   見出しとマスの高さ・列の幅・止まる帯の位置・用紙への収め方は今のまま。大きさは grid.js の headFitTh_ が列の幅で測って --fs に入れる。
+   画面の全体表示は今のまま */
+@media screen {
+  body:not(.printsim):not(.fitscreen) th.hfit { padding-left: 1px; padding-right: 1px; }
+  body:not(.printsim):not(.fitscreen) th.hfit > .hfv { font-size: var(--fs); line-height: 0; vertical-align: middle; }
+}
+body.printsim th.hfit > .hfv { font-size: var(--fs); line-height: 0; vertical-align: middle; }
 body.printsim td.daycell.fsfit > .fsv { font-size: var(--fs); line-height: 0; vertical-align: middle; letter-spacing: 0; }
 body.printsim td.daycell.fsfit.fstight > .fsv { letter-spacing: -0.1em; }
 @media print {
   td.daycell.fsfit > .fsv { font-size: var(--fs); line-height: 0; vertical-align: middle; letter-spacing: 0; }
   td.daycell.fsfit.fstight > .fsv { letter-spacing: -0.1em; }
+  th.hfit > .hfv { font-size: var(--fs); line-height: 0; vertical-align: middle; }
 }
 /* 分割勤務(1日2勤務)のセルは2段表示。当該セルを含む行だけ自動的に高くなる（他行・列幅・固定見出しに影響しない）。
    font-sizeはlong1/long2の縮小より優先し、2段が読める大きさを確保する。 */
@@ -6393,7 +6403,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         var dow = new Date(ctx.year, ctx.month - 1, d).getDay();
         var hcls = ctx.holidays && ctx.holidays[d] ? 'hol' : dowCls(dow);
         var htip = ctx.holidays && ctx.holidays[d] ? ' title="' + esc(ctx.holidays[d]) + '"' : '';
-        h += '<th class="' + hcls + (d === to ? ' lastday' : '') + '"' + htip + '>' + ctx.month + '/' + d + '</th>';
+        h += headFitTh_(hcls + (d === to ? ' lastday' : ''), htip, ctx.month + '/' + d, this._fitW, this._fitCap);
       }
       if (!pm) h += '<th class="pcol">出勤</th><th class="pcol">休日</th><th class="pcol">実働h</th><th class="pcol" title="訪問での実働(兼務は重複帯を按分)">訪問h</th><th class="pcol" title="施設での実働">施設h</th><th class="pcol" title="通所での実働">通所h</th><th class="pcol">残業</th><th class="noprint">勤務形態の特徴</th><th class="noprint">連絡</th>';
       h += '</tr>';
@@ -6403,7 +6413,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         if (dayRange && (d < from || d > to)) continue;
         var dw = new Date(ctx.year, ctx.month - 1, d).getDay();
         var hcls2 = ctx.holidays && ctx.holidays[d] ? 'hol' : dowCls(dw);
-        h += '<th class="' + hcls2 + (d === to ? ' lastday' : '') + '">' + DOW[dw] + '</th>';
+        h += headFitTh_(hcls2 + (d === to ? ' lastday' : ''), '', DOW[dw], this._fitW, this._fitCap);
       }
       if (!pm) h += '<th colspan="7" class="pcol"></th><th colspan="2" class="noprint"></th>';
       h += '</tr>';
@@ -7165,28 +7175,35 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   /* マスの字の大きさ（px）。「9-12」の大きさ（マスの幅に収まる大きさ）を上限にそろえ、それより長い記号は
    * マスの幅に収まるまで小さくする（2026-12-02 本人指示「9-12 の文字サイズくらいで統一」「8:30-17:30 のはみ出しも直す」）。
    * 字の幅は画面の書体で一度だけ測って控える（記号の種類は少ない）。測れない所（試験など）では 0＝今のまま */
-  var FIT_MIN_PX = 7, FIT_CAP_PX = 16.5, fitCache_ = {}, fitCtx_ = null;   /* 上限 16.5px＝1つ前の版で「9-12」が出ていた大きさ */
+  var FIT_MIN_PX = 7, FIT_CAP_PX = 16.5, fitCache_ = {}, fitCtx_ = null, fitFam_ = 'sans-serif';   /* 上限 16.5px＝1つ前の版で「9-12」が出ていた大きさ */
   var FIT_CAP_PRINT_PX = 21;   /* 印刷だけの上限（行の高さ 26px の中に収まる大きさ。行の高さは line-height:0 で変わらない・2026-12-03 本人指示） */
   var FIT_TIGHT_BELOW_PX = 10, FIT_TIGHT_EM = 0.1;   /* 10px より小さくなる長い記号（8:30-17:30 など）は字の間を 0.1 字ぶん詰めて大きくする（2026-12-02 本人指示） */
-  function fitRaw_(s) {
+  function fitRaw_(s, bold) {
     if (!fitCtx_ && typeof document !== 'undefined' && document.createElement) {
       var cv = document.createElement('canvas');
       fitCtx_ = cv && cv.getContext ? cv.getContext('2d') : null;
-      if (fitCtx_) {
-        var fam = (typeof getComputedStyle === 'function' && document.body) ? getComputedStyle(document.body).fontFamily : 'sans-serif';
-        fitCtx_.font = '100px ' + fam;   /* 普通の太さで測り、幅に 3px の余りを残す（残業の赤太字は頭の数字だけなので収まる） */
-      }
+      if (fitCtx_) fitFam_ = (typeof getComputedStyle === 'function' && document.body) ? getComputedStyle(document.body).fontFamily : 'sans-serif';
     }
-    return fitCtx_ ? fitCtx_.measureText(s).width : 0;
+    if (!fitCtx_) return 0;
+    /* 普通の太さで測り、幅に 3px の余りを残す（残業の赤太字は頭の数字だけなので収まる）。日付・曜日の見出しは太字なので太字で測る */
+    fitCtx_.font = (bold ? '700 ' : '') + '100px ' + fitFam_;
+    return fitCtx_.measureText(s).width;
+  }
+  /* 日付・曜日の見出しのマス（2026-12-04 本人指示「各人シフトのマスの中と同じ程度の大きさに」）。マスと同じ幅・上限で太字を測り、
+   * 中の箱（.hfv）の字だけを大きくする。箱の行の高さは 0 にして、見出しの行の高さ・列の幅・用紙への収め方は今のまま。測れない時は今のまま */
+  function headFitTh_(cls, attr, text, fitW, fitCap) {
+    var fit = cellFitPx_(String(text), fitW || 46, fitCap || FIT_CAP_PX, true);   /* 上限もマスと同じ（画面 16.5px・印刷 21px）。見出しの行はマスより低いが、箱の行の高さは 0 なので行は伸びない */
+    if (!fit || fit.tight) return '<th class="' + cls + '"' + attr + '>' + esc(String(text)) + '</th>';   /* 字の間を詰めないと入らない時は今のまま */
+    return '<th class="' + cls + ' hfit"' + attr + ' style="--fs:' + fit.px + 'px"><span class="hfv">' + esc(String(text)) + '</span></th>';
   }
   /* { px: 字の大きさ, tight: 字の間を詰めるか }。測れない時は null＝今のまま */
-  function cellFitPx_(s, FIT_W_PX, CAP_PX) {
+  function cellFitPx_(s, FIT_W_PX, CAP_PX, bold) {
     var cap = CAP_PX || FIT_CAP_PX;
-    var ck = FIT_W_PX + '|' + cap + '|' + s;
+    var ck = FIT_W_PX + '|' + cap + '|' + (bold ? 'b|' : '') + s;
     if (Object.prototype.hasOwnProperty.call(fitCache_, ck)) return fitCache_[ck];
     var r = null;
     try {
-      var w = fitRaw_(s);
+      var w = fitRaw_(s, bold);
       if (w > 0) {
         var raw = FIT_W_PX * 100 / w, tight = false;
         if (raw < FIT_TIGHT_BELOW_PX) {
