@@ -2,11 +2,12 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-cGJR+MsHi4aSeUr32yffOTxbCVeHgkEa3GMX8VhaEcA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-aS6k3B1qyyF+4EbWhruDXpLB6LbcXzUHX4hi2Yzg9T4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-10-27">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
 <link rel="preload" as="script" href="su-perf.js?v=2026-10-27">
+<link rel="preload" as="script" href="su-silent.js?v=2026-12-05">
 <link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
 <link rel="preload" as="script" href="su-kv.js?v=2026-12-03">
 <link rel="preload" as="script" href="su-roster.js?v=2026-11-17">
@@ -790,6 +791,7 @@ body.su-print-staff24 #rp-print, body.su-print-staff24range #rp-print { display:
 <script src="su-errors.js?v=2026-10-27"></script>
 <script src="su-dialog.js?v=2026-11-14.2"></script>
 <script src="su-perf.js?v=2026-10-27"></script>
+<script src="su-silent.js?v=2026-12-05"></script>
 <script src="su-gas-auth.js?v=2026-11-17"></script>
 <!-- 同期データの保存先の切り替え（統合 0005）。スイッチは su-backend.json -->
 <script src="su-kv.js?v=2026-12-03"></script>
@@ -1277,11 +1279,16 @@ body.su-print-staff24 #rp-print, body.su-print-staff24range #rp-print { display:
  * SUErrors.note（su-errors.js）へ、種類「空のcatch」・例外の名前（TypeError など英字だけ）・場所の名前（ws:c.関数名.番号）だけを渡す。
  * 例外の文・データ・氏名は渡さない。画面には何も出さず、su-perf.js がこの端末の中で場所ごとに数える
  * （perf-report.html の「黙って失敗した回数」）。su-report.js はこの種類を自動で送らない。
+ * 2026-12-05（本人指示「共通DBへ送る道を作る」）: 先に SUSilent.hit（su-silent.js）へ場所の名前だけを1回ずつ渡す。
+ *   note は同じ場所を30秒に1回に間引くので、回数はその前で数える（全部の端末の分は共通 DB の統合 0161 へ送られる）。
+ *   hit は自分で例外を外へ出さない作り（su-silent.js）なので、ここでは包み直さない。
  * 呼ぶ側は typeof で確かめてから呼ぶので、この部品の無い所（Node の試験など）でも動きは変わらない。
  * ここで例外を外へ出さない（呼んだ catch の後の動きを変えないため）。
  * ★トップレベルの関数宣言にする（ほかのファイルは即時関数の中なので、そこから見えるようにする） */
 function wsCatchNote_(where, e) {
   try {
+    var C = (typeof window !== 'undefined') ? window.SUSilent : null;
+    if (C && typeof C.hit === 'function') C.hit('ws:' + String(where));
     var S = (typeof window !== 'undefined') ? window.SUErrors : null;
     if (!S || typeof S.note !== 'function') return;
     var nm = (e && (typeof e === 'object' || typeof e === 'function')) ? e.name : null;
@@ -20162,6 +20169,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   /* carePlanStaleAdopted_ を結ぶ送信（2026-11-28・反証の指摘）。印は「取り込み直しの後の最初の送信」だけに効く。
    * null＝まだ結んでいない。結んだ送信と別の送信が始まったら印を降ろす（数時間後の別の planstale で止まらない） */
   var carePlanStaleSend_ = null;
+  /* 取り込み直した後の送信が planlost・planold（共通 DB 0138: 予約が消える・古い中身に戻る）で断られた時に、止めずに取り直してよい残りの回数（2026-12-05 反証レビュー 3）。
+   * この2つは、取り直してから送るまでの間にほかの端末が予約を作った・直した時にも起きる（中身の確かめは版の食い違いより先に答える）。
+   * 送れたら元に戻す。使い切ったら止めて、原因に合う知らせを出す（3回は仮置き） */
+  var CARE_PLAN_RACE_MAX = 3, carePlanRaceLeft_ = CARE_PLAN_RACE_MAX;
   function pushCareNow() {
     carePushQueued_ = false;   /* バッジ用の記録だけ（送信の判定には使わない） */
     if (!syncOn()) return;
@@ -20228,6 +20239,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         careWipeNotified_ = false;   /* 一度成功したら次の拒否も必ず知らせる（繰り返し失敗を無言にしない） */
         if (typeof carePlanStaleAdopted_ !== 'undefined') carePlanStaleAdopted_ = false;
         if (typeof carePlanStaleSend_ !== 'undefined') carePlanStaleSend_ = null;
+        if (typeof carePlanRaceLeft_ !== 'undefined') carePlanRaceLeft_ = CARE_PLAN_RACE_MAX;
       } else if (j && (j.conflict || j.error === 'bathwipe' || j.error === 'visitwipe')) {
         /* bathwipe/visitwipe（2026-08-05 追加のサーバー側ガード）＝通所の入浴や訪問が一度に大量に
            消える書き込みをサーバーが拒否した。拒否された以上サーバー側が正しいので、競合と同じ経路で
@@ -20243,7 +20255,20 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         noteAuthBlock_(j.error);   /* ログイン・権限で断られた＝再試行しない（2026-10-11） */
       } else if (j && j.error === 'planstale') {
         /* 手元の週間計画が古い計画のまま（古い版のタブが書いた等）とサーバーが断った（2026-11-27）。未送信の控えは残す */
-        if (typeof carePlanStaleAdopted_ !== 'undefined' && carePlanStaleAdopted_) {
+        var planRace_ = j.reason === 'planlost' || j.reason === 'planold';   /* 予約の食い違い（0138）＝ほかの端末の保存と入れ違った時にも起きる */
+        if (typeof carePlanStaleAdopted_ !== 'undefined' && carePlanStaleAdopted_ && planRace_ && typeof carePlanRaceLeft_ !== 'undefined' && carePlanRaceLeft_ > 0) {
+          /* 採った後でも、予約の食い違いは「古い版」と決めつけず、もう一度サーバーを取り直して送る（回数は carePlanRaceLeft_ まで・2026-12-05 反証レビュー 3）。
+           * 次の送信に印を結び直す（前の送信の印のままだと、次の送信で印が降りて回数の守りが効かないため） */
+          carePlanRaceLeft_--;
+          carePlanStaleSend_ = null;
+          if (typeof carePullForce_ !== 'undefined') carePullForce_ = true;
+          pullCareNow(true);
+        } else if (typeof carePlanStaleAdopted_ !== 'undefined' && carePlanStaleAdopted_ && planRace_) {
+          /* 取り直しても予約の食い違いが続いた＝送るのを止める。この画面が古いのではないので「古い版」とは言わない */
+          if (typeof careOldApp_ !== 'undefined') careOldApp_ = true;
+          notePush_(null, 'blocked', '週間計画の予約の食い違いが続いた');
+          toast('ほかの端末で週間計画の予約が続けて変わっているため、週間計画を送るのを止めました。画面を読み込み直してください（直した内容はこの端末に残っています）', true);
+        } else if (typeof carePlanStaleAdopted_ !== 'undefined' && carePlanStaleAdopted_) {
           if (typeof careOldApp_ !== 'undefined') careOldApp_ = true;   /* 採った後も断られた＝送るのを止めて読み込み直しを案内する */
           if (typeof handleOldAppReject_ === 'function') handleOldAppReject_(null);
         } else {
@@ -22298,7 +22323,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    *   ・WS_APP_VER … 送る盤面に付ける「アプリの版」の印。Supabase の kv_put がこれより古い（または無い）盤面の書き込みを断る
    *   ・眠りから覚めた（時計が5分以上飛んだ）／10分以上隠れていたタブが戻った時は、公開中の版を確かめ終えるまで送受信を止める
    *   ・使っていない時（3分操作なし）は30分ごとに確かめ、新しい版があれば読み込み直す（日付は URL に残る＝同じ画面に戻る） */
-  var WS_BUILD = '20261205125659';
+  var WS_BUILD = '20261205170904';
   var WS_APP_VER = 2026112701;   /* 2026-11-27 週間計画の予約した次の計画（nextPlans）で先の日の盤面を作るようにした。前の版の画面が先の日の盤面を現行の予定で作り直し、
                                   * 予約の予定の札を消して送らないよう上げた（サーバーの下限は配信の後でチーフが決める）
                                   * （2026102701: 2026-10-27 まだ届いていないロックを「外した」に変えて送り、版の進んでいない古い未送信を退避して捨てる前の版の画面が、仕上げたロックの盤面を前の版で上書きしないよう上げた（代表者承認 A・B）
