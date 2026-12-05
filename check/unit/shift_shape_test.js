@@ -268,7 +268,7 @@ const same = (a, b) => JSON.stringify(shape(a)) === JSON.stringify(shape(b));
       const el = { textContent: '', hidden: true };
       const resolvers = [];
       const sukv = { shiftLastUpdate: () => new Promise(ok => resolvers.push(ok)) };
-      const app = new Function('document', 'window', 'SUKv', 'return {' + ['refreshLastUpdate_', 'showLastUpdate_', 'lastUpdateText_'].map(methodOf).join(',\n') + '};')(
+      const app = new Function('document', 'window', 'SUKv', 'return {' + ['refreshLastUpdate_', 'showLastUpdate_', 'lastUpdateText_', 'lastUpdateFp_'].map(methodOf).filter(Boolean).join(',\n') + '};')(
         { getElementById: id => (id === 'lastUpdate' ? el : null) }, { SUKv: sukv }, sukv);
       app.ym = '2026-10';
       app.monthSyncKeys_ = ym => ['sched:' + ym + ':plan', 'req:' + ym];
@@ -288,7 +288,10 @@ const same = (a, b) => JSON.stringify(shape(a)) === JSON.stringify(shape(b));
     t('I 表示は textContent で入れる（innerHTML を使わない）', /showLastUpdate_: function \(el, text\) \{\n\s*el\.textContent = text \|\| '';\n\s*el\.hidden = !text;/.test(HTML));
     t('I 読み込んだ時（loadMonth の終わり）と、同期中（または保存の応答待ちの知らせの後）→同期済みの時に読み直す',
       /this\.maybePullDraftBody_\(\);\n\s*this\.refreshLastUpdate_\(\);/.test(HTML) && /return status === 'synced' && \(prevStatus === 'syncing' \|\| !!pushWaited\);/.test(HTML)
-      && /if \(self\.lastUpdateDue_\(status, prevStatus, pushWaited\)\) self\.refreshLastUpdate_\(\);/.test(HTML));
+      /* 2026-12-05 から同期済みの読み直しは版を見る入口（refreshLastUpdateOnSync_）を通り、版が変わった時・応答待ちの後に refreshLastUpdate_ を呼ぶ */
+      && (/if \(self\.lastUpdateDue_\(status, prevStatus, pushWaited\)\) self\.refreshLastUpdate_\(\);/.test(HTML)
+        || (/if \(self\.lastUpdateDue_\(status, prevStatus, pushWaited\)\) self\.refreshLastUpdateOnSync_\(pushWaited\);/.test(HTML)
+          && /refreshLastUpdateOnSync_: function \(pushWaited\) \{[\s\S]{0,600}?if \(!pushWaited && [^\n]*\) return;\n\s*this\.refreshLastUpdate_\(\);/.test(HTML))));
   }
 
   console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');

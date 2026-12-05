@@ -19,7 +19,7 @@
   'use strict';
   var isNode = typeof require !== 'undefined' && typeof window === 'undefined';
   var Rates = isNode ? require('./payroll-rates.js') : root.PayrollRates;
-  var CALC_VER = 'payroll-calc-4';   /* 2026-11-28: 回数・日数・時間の手当の月の上限（cap・統合 0146）を足した。 2026-11-23: 電算機特例に令和9年分の式を足した。 2026-11-21: 時給・日給の有休、日給の法定休日の差、乙欄、通勤手当の非課税限度を直した（確定した明細の指紋で前の版と区別する） */
+  var CALC_VER = 'payroll-calc-5';   /* 2026-12-05: 控除の定義の印「賃金から外す」（wage_out）を足した（選択制の掛金を支給のマイナスにする）。 2026-11-28: 回数・日数・時間の手当の月の上限（cap・統合 0146）を足した。 2026-11-23: 電算機特例に令和9年分の式を足した。 2026-11-21: 時給・日給の有休、日給の法定休日の差、乙欄、通勤手当の非課税限度を直した（確定した明細の指紋で前の版と区別する） */
 
   var DEFAULTS = {
     si_month: 'next', tax_method: 'table', prefecture: '43', emp_ins_kind: 'general',
@@ -132,7 +132,8 @@
     return {
       income_tax: b(a.income_tax, true), social_ins: b(a.social_ins, true), labor_ins: b(a.labor_ins, true),
       overtime_base: b(a.overtime_base, true), attendance_base: b(a.attendance_base, false), fixed_wage: b(a.fixed_wage, fixed),
-      min_wage: b(a.min_wage, fixed), prorate: b(a.prorate, false), includes_night_premium: b(a.includes_night_premium, false)
+      min_wage: b(a.min_wage, fixed), prorate: b(a.prorate, false), includes_night_premium: b(a.includes_night_premium, false),
+      wage_out: b(a.wage_out, false)
     };
   }
 
@@ -528,6 +529,18 @@
       else if (x.kind === 'tax_adjust') adjTax += v;
     });
 
+    /* 控除の定義で「賃金から外す」（wage_out）の印があるもの（選択制の確定拠出年金の掛金など）は、控除でなく支給のマイナスの行にする。
+       総支給・課税の支給・社会保険と労働保険の賃金から外れ、社会保険料等には入れない（年末調整・源泉徴収票の収入にも入らない）。
+       freee は本人選択の 401k をこの形で払っていた（2026-12-05 に11月の明細で確かめた）。印は既定で外し、iDeCo などには付けない */
+    order.forEach(function (def) {
+      if (def.sec !== 'deduct' || !(def.attrs && def.attrs.wage_out === true)) return;
+      (Array.isArray(P.deductions) ? P.deductions : []).forEach(function (x) {
+        if (!x || x.code !== def.code) return;
+        var v = int(x.amount);
+        if (v) pay('d:' + def.code, def.name || def.code, null, null, -v, '選択制の掛金（支給から外す）', { fixed: false });
+      });
+    });
+
     /* 支給の合計と区分 */
     var gross = 0, nontax = 0, labor = 0, fixedW = 0;
     pays.forEach(function (p) {
@@ -598,7 +611,7 @@
     /* 定額の控除（定義の並び）。定義で social_ins が true のものは「社会保険料として扱う」＝税の基礎から引く */
     var pd = Array.isArray(P.deductions) ? P.deductions : [], fixedDed = [], fixedSi = 0;
     order.forEach(function (def) {
-      if (def.sec !== 'deduct') return;
+      if (def.sec !== 'deduct' || (def.attrs && def.attrs.wage_out === true)) return;   /* 賃金から外す印の控除は上で支給のマイナスにした */
       pd.forEach(function (x) {
         if (!x || x.code !== def.code) return;
         var v = int(x.amount), asSi = !!(def.attrs && def.attrs.social_ins === true);
@@ -667,7 +680,7 @@
 
     item.gross = gross; item.taxable = taxable; item.si_total = siTotal; item.emp_ins_base = empBase; item.tax_base = taxBase;
     item.deduct = dsum; item.net = gross - dsum;
-    item.buckets = { taxable: taxable, nontax: nontax, emp_ins_base: empBase, labor_ins_base: board ? 0 : labor, fixed_wage: fixedW, si_by_kind: si };
+    item.buckets = { taxable: taxable, nontax: nontax, emp_ins_base: empBase, labor_ins_base: board ? 0 : Math.max(0, labor), fixed_wage: fixedW, si_by_kind: si };
 
     /* 警告 */
     if (item.net < 0) warn('net_negative', '差引支給額がマイナスです');
@@ -779,6 +792,11 @@
       if (!x || !x.code) return;
       var def = defs[x.code], amt = int(x.amount);
       if (!def && x.code !== 'bonus') { warn('def_missing', '手当・控除の定義が無い項目があります（' + x.code + '）・計算に入れていません'); return; }
+      if (def && def.sec === 'deduct' && def.attrs && def.attrs.wage_out === true) {   /* 賃金から外す印の控除は支給のマイナス（月の給与と同じ・2026-12-05） */
+        gross -= amt; taxable -= amt; siBase -= amt; laborBase -= amt;
+        line('pay', 'd:' + def.code, def.name || def.code, -amt, '選択制の掛金（支給から外す）');
+        return;
+      }
       if (def && def.sec === 'deduct') {
         var asSi = !!(def.attrs && def.attrs.social_ins === true);
         if (asSi) dedSi += amt;

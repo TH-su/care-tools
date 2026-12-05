@@ -169,7 +169,7 @@ export function settingsOk(c) {
 }
 export function allowanceOk(d) {
   if (!isObj(d) || !reOk(d.code, /^[A-Za-z0-9_-]{1,40}$/) || !txtOk(d.name, 40, 1) || !['pay', 'deduct'].includes(d.sec) || !['fixed', 'count', 'hour', 'day', 'night_shift'].includes(d.calc)) return false;
-  const AT = ['income_tax', 'social_ins', 'labor_ins', 'emp_ins', 'overtime_base', 'attendance_base', 'fixed_wage', 'min_wage', 'prorate', 'includes_night_premium', 'si_as_deduct'];
+  const AT = ['income_tax', 'social_ins', 'labor_ins', 'emp_ins', 'overtime_base', 'attendance_base', 'fixed_wage', 'min_wage', 'prorate', 'includes_night_premium', 'si_as_deduct', 'wage_out'];   /* wage_out は統合 0157（2026-12-05） */
   for (const [k, v] of Object.entries(d)) {
     if (['code', 'name', 'sec', 'calc'].includes(k)) continue;
     if (k === 'unit') { if (!(nul(v) || typeof v === 'number')) return false; }
