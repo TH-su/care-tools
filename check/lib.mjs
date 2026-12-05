@@ -15,8 +15,56 @@ const require = createRequire(import.meta.url);
 export function loadPlaywright() {
   const c = ['playwright', '/opt/node-tools/node_modules/playwright'];
   for (const p of (process.env.NODE_PATH || '').split(path.delimiter).filter(Boolean)) c.push(path.join(p, 'playwright'));
-  for (const name of c) { try { return require(name); } catch (e) { /* 次を試す */ } }
+  for (const name of c) { let pw = null; try { pw = require(name); } catch (e) { /* 次を試す */ } if (pw) return guardLiveNet(pw); }
   throw new Error('playwright が見つかりません。check/ で `npm install` を実行するか、NODE_PATH を設定してください。');
+}
+
+/* 本番へ出かける通信の止め（2026-12-05）。
+ * 試験が偽のログイン（sb-…-auth-token）を入れたまま、横取りしていない Supabase の関数を呼ぶと、本物の共通 DB に届いていた
+ * （本番の記録に、試験のブラウザからの device_config_get の 502 が2件残っていた）。
+ * そこで、この部品から開くブラウザの全部の窓口（newContext・newPage）に、いちばん最初の横取りとして
+ * 「Supabase（*.supabase.co）と GAS（script.google.com・script.googleusercontent.com）への通信は止める」を置く。
+ * 横取りは後から足したものが先に効くので、各試験の偽物の答えは今までどおり先に答え、どこも答えなかった（fallback した）通信だけがここへ来る。
+ * 止めた通信は1回ずつ標準エラーに「本番へ出かけた通信を止めました」と住所（関数名まで・本文は出さない）を出す。
+ * 止めるのは本番への通信だけで、同じサイトのファイル・偽の住所（CHECK-FIXTURE-DUMMY など）は今までどおり。
+ * 本物へ出す必要のある道具だけ、環境変数 SU_CHECK_LIVE_NET=1 で外せる。 */
+const LIVE_RE = /^https:\/\/([a-z0-9-]+\.supabase\.co|script\.google\.com|script\.googleusercontent\.com)\//i;
+export const liveNetHits = [];
+function liveGuard(route) {
+  const u = route.request().url();
+  if (/\/macros\/s\/CHECK-FIXTURE-/.test(u)) return route.fallback();
+  const where = u.split('?')[0].replace(/\/macros\/s\/[^/]+/, '/macros/s/…');
+  liveNetHits.push(where);
+  process.stderr.write('本番へ出かけた通信を止めました: ' + route.request().method() + ' ' + where + '\n');
+  return route.abort('blockedbyclient');
+}
+function guardContext(ctx) {
+  if (!ctx || ctx.__suLiveGuard) return Promise.resolve(ctx);
+  ctx.__suLiveGuard = true;
+  return ctx.route(LIVE_RE, liveGuard).then(() => ctx);
+}
+function guardBrowser(b) {
+  if (!b || b.__suLiveGuard) return b;
+  b.__suLiveGuard = true;
+  const nc = b.newContext.bind(b), np = b.newPage.bind(b);
+  b.newContext = (...a) => nc(...a).then(guardContext);
+  b.newPage = (...a) => np(...a).then((p) => guardContext(p.context()).then(() => p));
+  return b;
+}
+function guardLiveNet(pw) {
+  if (!pw || pw.__suLiveGuard || process.env.SU_CHECK_LIVE_NET === '1') return pw;
+  for (const k of ['chromium', 'firefox', 'webkit']) {
+    const bt = pw[k];
+    if (!bt || typeof bt.launch !== 'function') continue;
+    const l = bt.launch.bind(bt);
+    bt.launch = (...a) => l(...a).then(guardBrowser);
+    if (typeof bt.launchPersistentContext === 'function') {
+      const lp = bt.launchPersistentContext.bind(bt);
+      bt.launchPersistentContext = (...a) => lp(...a).then(guardContext);
+    }
+  }
+  pw.__suLiveGuard = true;
+  return pw;
 }
 
 /* 検証の対象にする画面。ホワイトリスト（.gitignore の !/xxx.html）から読む */

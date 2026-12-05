@@ -44,6 +44,10 @@ jobs:
       - name: 業務の流れを通す（check/flow_e2e.mjs）
         run: node check/flow_e2e.mjs --shots check/out/flow
 
+      - name: 試験のブラウザから本番の共通 DB と GAS へ通信が出ないことを確かめる（check/unit/live_net_guard_test.js・2026-12-05）
+        if: success() || failure()
+        run: node check/unit/live_net_guard_test.js
+
       - name: ワークスケジュールの空だった catch を記録つきにした前後で動きが同じかを比べる（check/ws_catch_note_e2e.mjs・2026-12-05）
         if: success() || failure()
         run: node check/ws_catch_note_e2e.mjs
