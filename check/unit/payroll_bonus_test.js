@@ -299,13 +299,15 @@ console.log('11. 出す物の形・行の合計・ほかの知らせ');
   t('役員は雇用保険を見ない', r7.ins.emp === 0 && r7.ins.health === 25200);
 }
 
-console.log('賞与: 控除の「労働保険の賃金から引く」（wage_out・2026-12-05）');
+console.log('賞与: 控除の定義の印「賃金から外す」（wage_out・2026-12-05）');
 {
   const K = { code: 'k401', name: '401k（本人選択）', sec: 'deduct', calc: 'fixed', order: 130, attrs: { social_ins: true, labor_ins: false, wage_out: true } };
   const a = run(300000, { extra: { allowanceDefs: [K], bonus: { pay_date: '2026-12-24', lines: [{ code: 'bonus', amount: 300000 }, { code: 'k401', amount: 10000 }] } } });
   const b = run(290000);
   const em = (r) => { const l = r.lines.find((x) => x.code === 'emp'); return l ? l.amount : undefined; };
   t('印あり: 賞与の雇用保険料は 290000 の賞与と同じ', em(a) !== undefined && em(a) === em(b), [em(a), em(b)]);
+  t('印あり: 賞与の総支給は 290000・支給の行にマイナスで出る', a.gross === 290000 && a.lines.some((x) => x.sec === 'pay' && x.code === 'd:k401' && x.amount === -10000), a.lines);
+  t('印あり: 賞与の所得税は 290000 の賞与と同じ', JSON.stringify(a.lines.find((x) => x.code === 'income_tax')) === JSON.stringify(b.lines.find((x) => x.code === 'income_tax')));
 }
 
 console.log('\n' + (fail ? '✗' : '✓') + ' payroll_bonus ' + pass + ' 件成功／' + fail + ' 件失敗');
