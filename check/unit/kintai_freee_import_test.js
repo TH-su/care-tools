@@ -3,7 +3,7 @@
    守りたいこと:
      1. 読み口: 見出しの別名（日本語・API の名前）・「時:分」・見出しに「分」のある列の整数の分・全角・BOM・CRLF・引用符・表題の行・空の欄は 0・
         小数の時間・形の分からない値はその行の誤り・必要な列が無い／同じ意味の列が2つはファイルの誤り・API の月の集計（入れ子の日数と時間・複数時給）
-     2. toImport: 従業員コードの照合（A901→0901）・法定外＝所定外−法定内残業・60時間超・4つの和が合わない行は取り込まない・
+     2. toImport: 従業員コードの照合（A901→0901）・法定外＝所定外（freee の所定外は法定内残業を含まない）・60時間超・4つの和が合わない行は取り込まない・
         当てはめ方の決まっていない欄（特別休暇・代休・振休・有休の時間・みなし・不足時間・所定内法定外・知らない欄）が 0 でない人は取り込まない・
         警告（休日・深夜・欠勤・遅刻早退・予定の働く日の数の違い）・同じ番号の行が2つ／同じ従業員コードの職員が2人は取り込まない・freee に無い職員・氏名は ok の行に入らない
      3. computeMonth の置き換え: 取り込んだ人の合計＝取り込みの値・要確認 0（要確認の一覧にも出ない）・勤務中／まだ出勤していないの印を外す・
@@ -112,7 +112,7 @@ console.log('\n— 1. 読み口（CSV・API） —');
 }
 
 console.log('\n— 2. toImport（突き合わせ・取り込まない・警告） —');
-const SRC = (o) => Object.assign({ work_days: 20, total_work_mins: 9600, total_normal_work_mins: 9000, total_overtime_except_normal_work_mins: 600, total_overtime_within_statutory_work_mins: 120 }, o || {});
+const SRC = (o) => Object.assign({ work_days: 20, total_work_mins: 9600, total_normal_work_mins: 9000, total_overtime_except_normal_work_mins: 480, total_overtime_within_statutory_work_mins: 120 }, o || {});
 {
   const staff = [{ staff_id: 'sF1', emp_code: '0901', schedDays: 20 }, { staff_id: 'sF2', emp_code: 'A902', schedDays: 19 }, { staff_id: 'sF3', emp_code: '9903', schedDays: 5 },
     { staff_id: 'sF4', emp_code: '9904', schedDays: 0 }, { staff_id: 'sF5', emp_code: '9905', schedDays: 3 }, { staff_id: 'sF6', emp_code: '9905', schedDays: 3 }];
@@ -124,7 +124,7 @@ const SRC = (o) => Object.assign({ work_days: 20, total_work_mins: 9600, total_n
   ];
   const r = F.toImport(rows, staff);
   const o1 = r.ok.find((x) => x.staff_id === 'sF1');
-  t('A901 と 0901 を同じ人として結ぶ・vals は仕様の表どおり（法定外＝所定外−法定内残業）', o1 && J(o1.vals) === J({ workDays: 20, workMin: 9600, schedInMin: 9000, legalInOverMin: 120, legalOverMin: 480, holidayMin: 0, nightMin: 0, over60Min: 0, absentDays: 0, lateMin: 0, paidDays: 0 }), o1);
+  t('A901 と 0901 を同じ人として結ぶ・vals は仕様の表どおり（法定外＝所定外・freee の所定外は法定内残業を含まない・2026-12-05 に直した）', o1 && J(o1.vals) === J({ workDays: 20, workMin: 9600, schedInMin: 9000, legalInOverMin: 120, legalOverMin: 480, holidayMin: 0, nightMin: 0, over60Min: 0, absentDays: 0, lateMin: 0, paidDays: 0 }), o1);
   t('ok の行に氏名が入らない・src は数だけ', o1 && !J(o1).includes('試験') && Object.values(o1.src).every((v) => typeof v === 'number'));
   const o2 = r.ok.find((x) => x.staff_id === 'sF2');
   t('深夜・欠勤・遅刻早退は取り込んで警告（給与の払い方は未検証）・予定の働く日の数の違いも警告', o2 && o2.vals.nightMin === 90 && o2.vals.absentDays === 1 && o2.vals.lateMin === 25
@@ -148,12 +148,15 @@ const SRC = (o) => Object.assign({ work_days: 20, total_work_mins: 9600, total_n
   t('4つの和（所定内＋法定内残業＋法定外＋法定休日）が総労働と合わない行は取り込まない', mis.ok.length === 0 && /総労働/.test(mis.refused[0].why), mis.refused);
   const hol = ref({ total_work_mins: 10080, total_holiday_work_mins: 480 });
   t('法定休日の労働は holidayMin（4つの和に入る）・警告2つ（払い方・法定休日に働いた日の数）', hol.ok.length === 1 && hol.ok[0].vals.holidayMin === 480 && hol.warn.filter((w) => /法定休日/.test(w.why)).length === 2, hol);
-  const big = ref({ total_work_mins: 9000 + 120 + 4000, total_overtime_except_normal_work_mins: 4120 });
+  const big = ref({ total_work_mins: 9000 + 120 + 4000, total_overtime_except_normal_work_mins: 4000 });
   const half = ref({ work_days: 20.5 });
   t('勤務日数の半日（20.5）は取り込まない（給与の attFromKintai が整数に丸めて freee の値と違ってしまうため）', half.ok.length === 0 && /勤務日数が整数ではありません/.test(half.refused[0].why), half.refused);
   t('60時間超＝法定外−3600', big.ok.length === 1 && big.ok[0].vals.legalOverMin === 4000 && big.ok[0].vals.over60Min === 400, big.ok[0] && big.ok[0].vals);
   const neg = ref({ total_overtime_except_normal_work_mins: 0 });
-  t('所定外が法定内残業より少ない（法定外が負）は 0 にして4つの和で断る', neg.ok.length === 0 && neg.refused.length === 1);
+  t('所定外が足りない（4つの和が総労働より少ない）は断る', neg.ok.length === 0 && neg.refused.length === 1);
+  /* 本番の形（2026-12-05）: 法定内残業と所定外の両方がある人。総労働＝所定内＋法定内残業＋所定外。前の読み方では所定外から法定内残業を引いて4つの和が合わず断っていた */
+  const both = ref({ total_work_mins: 9000 + 90 + 930, total_overtime_within_statutory_work_mins: 90, total_overtime_except_normal_work_mins: 930 });
+  t('法定内残業と所定外の両方がある人を取り込む（法定内残業＝90・法定外＝所定外の930のまま）', both.ok.length === 1 && both.ok[0].vals.legalInOverMin === 90 && both.ok[0].vals.legalOverMin === 930 && both.ok[0].vals.workMin === 10020, both);
   const rng = F.toImport([{ code: '9903', src: SRC({ total_work_mins: 50000, total_normal_work_mins: 49400 }) }], staff);
   t('分が 31日×24時間を超える値は取り込まない', rng.ok.length === 0 && /範囲/.test(rng.refused[0].why), rng.refused);
   const er = F.toImport([{ code: '9903', src: {}, err: '読めない値があります（見本）' }, { code: '', src: {} }], staff);
@@ -264,7 +267,7 @@ console.log('\n— 4. 給与との通し（受入条件1） —');
   t('payroll.js の attFromKintai・attSame を読めた', !!(PT && PT.attFromKintai && PT.attSame));
   /* freee の CSV（API の名前の見出し）→ 読む → 突き合わせ（画面と同じ職員の一覧） */
   const srcOf = (v) => ({ work_days: v.workDays, total_work_mins: v.workMin, total_normal_work_mins: v.schedInMin, total_overtime_within_statutory_work_mins: v.legalInOverMin,
-    total_overtime_except_normal_work_mins: v.legalInOverMin + v.legalOverMin, total_holiday_work_mins: v.holidayMin, total_latenight_work_mins: v.nightMin, num_absences: v.absentDays,
+    total_overtime_except_normal_work_mins: v.legalOverMin, total_holiday_work_mins: v.holidayMin, total_latenight_work_mins: v.nightMin, num_absences: v.absentDays,
     total_lateness_and_early_leaving_mins: v.lateMin, num_paid_holidays: v.paidDays });
   const csv = F.toCanonicalCsv([{ code: '9901', src: srcOf(VALS.sQ1) }, { code: '9902', src: srcOf(VALS.sQ2) }, { code: '9903', src: srcOf(VALS.sQ3) }]);
   const before = calc(staffWith({}));
