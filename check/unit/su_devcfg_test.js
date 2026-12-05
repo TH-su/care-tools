@@ -16,8 +16,10 @@ const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..', '..');
+const { ovFile } = require('./ov-view');   // 全支援俯瞰は訪問の盤面も持つので、盤面ごとに組み直して読む（2026-12-05）
+const ovRd_ = (f, rd) => /^(visit|support)-overview\.html$/.test(f) ? ovFile(ROOT, f) : rd(f);
 const SRC = fs.readFileSync(path.join(ROOT, 'su-devcfg.js'), 'utf8');
-const read = (f) => readMaster(path.join(ROOT, f));
+const read = (f) => ovRd_(f, g => readMaster(path.join(ROOT, g)));
 let ok = 0, ng = 0, finished = false;
 process.on('exit', () => { if (!finished) { process.stdout.write('\n試験が終わる前に止まりました\n'); process.exitCode = 1; } });
 const say = (m) => process.stdout.write(m + '\n');
