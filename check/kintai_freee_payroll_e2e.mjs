@@ -11,7 +11,7 @@
  *   変えると、照合は通るのに計算は元の値のままになり、取り込みの値が給与に届くかを確かめられない）。
  * 確かめること:
  *   1. 給与の画面が「勤怠は締めてあります」を出し、勤怠の確かめ（verifyKintai）で止まらない。計算して下書き保存が成功する
- *   2. 保存した入力（payroll_run_save の p_items）の s-02 の勤怠の値が取り込みの値どおり（基本給の分＝所定内・法定内残業・時間外＝所定外−法定内残業）
+ *   2. 保存した入力（payroll_run_save の p_items）の s-02 の勤怠の値が取り込みの値どおり（基本給の分＝所定内・法定内残業・時間外＝所定外（法定内残業を含まない））
  *   3. 画面のエラー0
  *   4. 逆の場面: 控えの値を1つ変えると「控えと、今の勤怠の記録が合わない人がいます」で止まり、計算も保存もしない
  * 外へは通信しない（Supabase は全部横取り）。★架空データだけ。
@@ -139,7 +139,7 @@ console.log('\n— 1. 取り込んだ月を締めた後、給与の画面で計�
   const basic = x ? (x.item.lines || []).find((l) => l.code === 'basic') : null;
   t('保存した s-02 の勤怠: 所定内＝取り込みの所定内', a.schedInMin === VALS.schedInMin, a);
   t('保存した s-02 の勤怠: 法定内残業＝取り込みの法定内残業', a.legalInOverMin === VALS.legalInOverMin, a);
-  t('保存した s-02 の勤怠: 時間外＝取り込みの（所定外−法定内残業）', a.legalOverMin === VALS.legalOverMin, a);
+  t('保存した s-02 の勤怠: 時間外＝取り込みの所定外', a.legalOverMin === VALS.legalOverMin, a);
   t('保存した s-02 の勤怠: 総労働・出勤日数も取り込みの値', a.workMin === VALS.workMin && a.workDays === VALS.workDays, a);
   t('保存した s-02 の基本給の分（時給・所定内＋有休）＝取り込みの所定内（有休 0）', !!basic && basic.qty === VALS.schedInMin, basic);
   const ot = x ? (x.item.lines || []).filter((l) => l.code === 'ot_in' || l.code === 'ot_out').map((l) => [l.code, l.qty]) : [];
