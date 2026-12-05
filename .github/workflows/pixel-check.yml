@@ -64,6 +64,13 @@ jobs:
             echo "実名の一覧: なし（実名ガードは未実施と出ます）"
           fi
 
+      - name: 調べ（使い捨て）フェイスシートの札の大きさを置き場ごとに書き出す
+        run: |
+          git worktree add --detach /tmp/probe-base origin/$BASE_REF
+          node check/probe-fs.mjs /tmp/probe-base "$PWD"
+        env:
+          BASE_REF: ${{ github.base_ref }}
+
       - name: 直す前と後を撮って見比べる
         id: run
         env:
