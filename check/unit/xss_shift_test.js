@@ -84,9 +84,14 @@ function grabMethod(src, name) {
 }
 function grabLine(src, re) { const m = re.exec(src); if (!m) throw new Error('見つかりません: ' + re); return m[0]; }
 /* 画面の中の部品（/* ===== src/…/名前.js ===== *\/ の区切りから次の区切りまで）。業務の入力ではないので本物をそのまま使う */
+/* 勤務表の解析の3つ（symbols・timecalc・aggregate）は、2026-12-05 から共通の部品 shift-parse.js に1本だけある（本人指示「二重の解析を共通の部品にまとめる」）。
+   画面の1枚の中に区切りが無く、1枚が部品を読んでいる時は、部品から切り出す（前の1枚の形でもそのまま通る） */
+const SHIFT_PARSE_PARTS = ['src/logic/symbols.js', 'src/logic/timecalc.js', 'src/logic/aggregate.js'];
+function shiftParseSrc_() { return fs.readFileSync(process.env.SHIFT_PARSE_JS || path.join(__dirname, '..', '..', 'shift-parse.js'), 'utf8') + '\n</script>'; }
 function section(src, file) {
   const mark = '/* ===== ' + file + ' ===== */';
   const s = src.indexOf(mark);
+  if (s < 0 && SHIFT_PARSE_PARTS.includes(file) && src.indexOf('shift-parse.js?v=') >= 0) return section(shiftParseSrc_(), file);
   if (s < 0) throw new Error('部品が見つかりません: ' + file);
   let e = src.indexOf('\n/* ===== src/', s + mark.length);
   const e2 = src.indexOf('</script>', s);
@@ -325,8 +330,11 @@ console.log('— シフト作成 —');
   const boot = grabLine(appSrc, /\/\* 旧Safari対策[\s\S]*?catch \(e2\) \{\}\n\s*\}/);
   vm.runInContext('var App = { boot: function () { throw new Error(' + JSON.stringify('Unexpected token ' + EVIL) + '); } };\n' + boot, win);
   const bb = B.document.body.innerHTML;
-  t('A3 起動の失敗の帯：前提＝帯が出ている', bb.includes('初期化エラー'), bb);
-  t('A3 ★起動の失敗の帯：エラー文に入れても実行される形にならない（2026-10-25 に直した所）', !unsafe(bb) && kept(bb), bb);
+  /* 2026-12-05 から帯は例外の文を出さず「画面を起動できませんでした。…」の1文だけ（本人指示「英語の例外文は職員向けの1文に」）。
+     部品 shift-parse.js と同じ PR で配られるので、部品を読む1枚は次の形だけ、読まない1枚は前の形（エスケープした例外の文）だけを正とする */
+  const bootNew = APP.indexOf('shift-parse.js?v=') >= 0;
+  t('A3 起動の失敗の帯：前提＝帯が出ている', bootNew ? bb.includes('画面を起動できませんでした') : bb.includes('初期化エラー'), bb);
+  t('A3 ★起動の失敗の帯：エラー文に入れても実行される形にならない（2026-10-25 に直した所）', !unsafe(bb) && (bootNew ? !bb.includes('Unexpected token') : kept(bb)), bb);
 
   /* A4 非表示職員の窓（hsList ← renderHiddenStaff_・2026-12-02）。名簿の氏名・ID（同期先・取り込みから来る）に入れても実行される形にならない */
   vm.runInContext('var ShiftIds = { cssAttr: function (v) { return String(v); } }; var Store = { editMode: true };' +
@@ -361,6 +369,8 @@ console.log('\n— シフト分析 —');
     ['h1', 'pct', 'markCorrupt', 'showCorruptWarning', 'loadMaster', 'settings', 'run', 'render', 'formInfoHTML', 'cell', 'numH',
      'cellStyle', 'renderGridHTML', 'loadMonths', 'renderMonths', 'renderCombined', 'renderMaster', 'oldMethodNoticeHTML',
      'facilityKey', 'unknownDivHTML']
+      /* 2026-12-05 から英語の例外の文は記録へ回し、場面の1文を出す（staffErr_・saNote_）。その形の1枚だけで足す */
+      .concat(/function staffErr_\(/.test(ui) ? ['saNote_', 'staffErr_'] : [])
       .map((n) => grabFn(ui, n)).join('\n')
   ].join('\n'), win);
 
@@ -371,7 +381,14 @@ console.log('\n— シフト分析 —');
   const r2 = runWith({ parseGrid() { return { ok: false, error: BREAK + EVIL }; } });
   const r3 = runWith({ parseGrid() { return { ok: true, staff: [], days: 1 }; }, ymFromLabel() { return ''; }, readShiftStaffForms() { return null; },
                        analyze() { throw new Error(EVIL); } });
-  t('S1 集計の失敗：読み取りの失敗・読めない理由・集計の失敗の文に入れても実行される形にならない', [r1, r2, r3].every((h) => !unsafe(h) && kept(h)), r1 + r2 + r3);
+  /* 例外の文（r1・r3）は、新しい形では画面に出さず場面の1文だけ。読めない理由（r2・日本語の文の道）はエスケープして出す */
+  const staffWords = ANA.indexOf('shift-parse.js?v=') >= 0;   /* 部品を読む1枚＝例外の文を出さない形（同じ PR で配られる） */
+  t('S1 前提：部品を読む1枚には職員向けの1文に置き換える関数がある（読まない1枚には無い）', staffWords === /function staffErr_\(/.test(ui));
+  /* 日本語の文の例外はそのまま出す道（staffErr_ が日本語を返す）も、esc を通る */
+  const r4 = runWith({ parseGrid() { throw new Error('読み取れません' + EVIL); } });
+  t('S1 日本語の例外の文に入れても実行される形にならない（文は残る）', !unsafe(r4) && kept(r4), r4);
+  t('S1 集計の失敗：読み取りの失敗・読めない理由・集計の失敗の文に入れても実行される形にならない',
+    [r1, r2, r3].every((h) => !unsafe(h)) && kept(r2) && (staffWords ? [r1, r3].every((h) => !h.includes('onerror') && /ませんでした。/.test(h)) : kept(r1) && kept(r3)), r1 + r2 + r3);
 
   /* S2 集計の結果（results ← render） */
   const r = {
