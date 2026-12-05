@@ -2784,7 +2784,7 @@
   /* 手当・控除の定義（管理者だけ・統合 0102 の payroll_allowance_put。消さずに「隠す」） */
   var CALC_KIND = [['fixed', '定額（月）'], ['count', '回数×単価'], ['night_shift', '夜勤の回数×単価'], ['day', '出勤日数×単価'], ['hour', '労働時間×単価']];
   var ATTRS = [['income_tax', '所得税の対象'], ['social_ins', '社会保険の対象（控除は「社会保険料として扱う」）'], ['labor_ins', '労働保険の対象'], ['overtime_base', '割増の基礎に入れる'],
-    ['attendance_base', '欠勤・遅刻の控除の基礎に入れる'], ['fixed_wage', '固定的賃金'], ['min_wage', '最低賃金の判定に入れる'], ['prorate', '入社・退社の月は日割り'], ['includes_night_premium', '深夜の割増を含む（夜勤手当）']];
+    ['attendance_base', '欠勤・遅刻の控除の基礎に入れる'], ['fixed_wage', '固定的賃金'], ['min_wage', '最低賃金の判定に入れる'], ['prorate', '入社・退社の月は日割り'], ['includes_night_premium', '深夜の割増を含む（夜勤手当）'], ['wage_out', '控除だけ: 労働保険の賃金から引く（選択制の確定拠出年金の掛金など・iDeCo は引かない）']];
   function kindName(list, k) { for (var i = 0; i < list.length; i++) if (list[i][0] === k) return list[i][1]; return k || '—'; }
   function allowancesHtml() {
     var list = bs.allowances.slice().sort(function (a, b) { return num(a.order) - num(b.order) || (a.code < b.code ? -1 : 1); });
@@ -2817,7 +2817,10 @@
     var d = a ? JSON.parse(JSON.stringify(a)) : {};
     delete d.rev;
     d.code = code; d.name = name; d.sec = v('w-sec'); d.calc = v('w-calc'); d.order = ord == null ? 0 : ord; d.round = v('w-round'); d.hidden = on('w-hidden');
-    var at = Object.assign({}, obj(d.attrs)); ATTRS.forEach(function (x) { at[x[0]] = on('w-a-' + x[0]); }); d.attrs = at;
+    var at = Object.assign({}, obj(d.attrs)); ATTRS.forEach(function (x) { at[x[0]] = on('w-a-' + x[0]); });
+    /* wage_out は統合 0157 より前の DB が知らない印なので、付けた時と前に値があった時だけ送る（手当の月の上限 cap と同じ守り・2026-12-05） */
+    if (at.wage_out === false && !('wage_out' in obj(d.attrs))) delete at.wage_out;
+    d.attrs = at;
     var done = hold(btn, '保存しています…');
     rpc('payroll_allowance_put', { p_def: d, p_rev: a ? a.rev : 0 }).then(okOr).then(function () { done(); closeDlg(); toast('手当・控除の定義を保存しました。計算し直してください。'); return load(true); })['catch'](function (e) { done(); fail(e, '手当の定義の保存'); });
   }

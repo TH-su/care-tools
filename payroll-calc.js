@@ -19,7 +19,7 @@
   'use strict';
   var isNode = typeof require !== 'undefined' && typeof window === 'undefined';
   var Rates = isNode ? require('./payroll-rates.js') : root.PayrollRates;
-  var CALC_VER = 'payroll-calc-4';   /* 2026-11-28: 回数・日数・時間の手当の月の上限（cap・統合 0146）を足した。 2026-11-23: 電算機特例に令和9年分の式を足した。 2026-11-21: 時給・日給の有休、日給の法定休日の差、乙欄、通勤手当の非課税限度を直した（確定した明細の指紋で前の版と区別する） */
+  var CALC_VER = 'payroll-calc-5';   /* 2026-12-05: 控除の「労働保険の賃金から引く」（wage_out）を足した。 2026-11-28: 回数・日数・時間の手当の月の上限（cap・統合 0146）を足した。 2026-11-23: 電算機特例に令和9年分の式を足した。 2026-11-21: 時給・日給の有休、日給の法定休日の差、乙欄、通勤手当の非課税限度を直した（確定した明細の指紋で前の版と区別する） */
 
   var DEFAULTS = {
     si_month: 'next', tax_method: 'table', prefecture: '43', emp_ins_kind: 'general',
@@ -132,7 +132,8 @@
     return {
       income_tax: b(a.income_tax, true), social_ins: b(a.social_ins, true), labor_ins: b(a.labor_ins, true),
       overtime_base: b(a.overtime_base, true), attendance_base: b(a.attendance_base, false), fixed_wage: b(a.fixed_wage, fixed),
-      min_wage: b(a.min_wage, fixed), prorate: b(a.prorate, false), includes_night_premium: b(a.includes_night_premium, false)
+      min_wage: b(a.min_wage, fixed), prorate: b(a.prorate, false), includes_night_premium: b(a.includes_night_premium, false),
+      wage_out: b(a.wage_out, false)
     };
   }
 
@@ -535,6 +536,12 @@
       if (p.fixed) fixedW += p.amount;
     });
     var taxable = gross - nontax;
+    /* 控除のうち「労働保険の賃金から引く」（wage_out）の印があるもの（選択制の確定拠出年金の掛金など）は、雇用保険・労災の賃金から引く。
+       freee は本人選択の 401k を支給のマイナスで払い、雇用保険の賃金から外していた（2026-12-05 に11月の明細で確かめた）。印は既定で外し、iDeCo などは引かない */
+    (Array.isArray(P.deductions) ? P.deductions : []).forEach(function (x) {
+      var dd = x && x.code ? defs[x.code] : null;
+      if (dd && dd.sec === 'deduct' && dd.attrs && dd.attrs.wage_out === true) labor -= int(x.amount);
+    });
     if (board) labor = 0;
     var empOn = !!(!board && P.ins && P.ins.emp && P.ins.emp.on && empCovered(P.ins.emp, P, period));
     var empBase = empOn ? Math.max(0, labor) : 0;
@@ -780,6 +787,7 @@
       if (def && def.sec === 'deduct') {
         var asSi = !!(def.attrs && def.attrs.social_ins === true);
         if (asSi) dedSi += amt;
+        if (def.attrs && def.attrs.wage_out === true) laborBase -= amt;   /* 選択制の掛金は労働保険の賃金から引く（月の給与と同じ・2026-12-05） */
         dedLines.push({ code: 'd:' + def.code, name: def.name || def.code, amount: amt, basis: asSi ? '定額（社会保険料として扱う）' : '定額' });
         return;
       }

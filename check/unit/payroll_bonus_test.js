@@ -254,7 +254,7 @@ console.log('11. 出す物の形・行の合計・ほかの知らせ');
   const sum = (sec) => r.lines.filter((l) => l.sec === sec).reduce((s, l) => s + l.amount, 0);
   t('支給の行の和＝総支給・控除の行の和＝総控除・差引＝総支給−総控除', sum('pay') === r.gross && sum('deduct') === r.deduct && r.net === r.gross - r.deduct);
   t('住民税の行は無い', !r.lines.some((l) => l.code === 'resident_tax'));
-  eq('月の給与の版は賞与で変えていない（2026-11-28 に手当の月の上限で payroll-calc-4 へ上げた）', C.CALC_VER, 'payroll-calc-4');
+  eq('月の給与の版は賞与で変えていない（2026-11-28 に手当の月の上限で payroll-calc-4・2026-12-05 に控除の wage_out で payroll-calc-5 へ上げた）', C.CALC_VER, 'payroll-calc-5');
   /* 2026-11-23 反証レビュー（指摘1・3）で leave_check と tax_col を止めに足した */
   eq('止めの警告の一覧', Object.keys(C.BONUS_BLOCK).sort(), ['badinput', 'calc_error', 'emp_rate_missing', 'leave_check', 'prev_missing', 'prev_unconfirmed', 'rate_missing', 'std_missing', 'tax_col', 'tax_table_missing']);
   t('過去12か月に4回目の賞与は知らせ four_times', has(run(500000, { extra: { count12: 2, count12Other: 1 } }), 'four_times'));
@@ -297,6 +297,15 @@ console.log('11. 出す物の形・行の合計・ほかの知らせ');
   t('乙欄で扶養0人なら otsu_dependents は出さない', !has(run(500000, { profile: prof({ ins: OFF, tax: { col: 'otsu', dependents: 0, dependents_checked: true } }) }), 'otsu_dependents'));
   const r7 = run(500000, { profile: prof({ pay_type: 'board' }) });
   t('役員は雇用保険を見ない', r7.ins.emp === 0 && r7.ins.health === 25200);
+}
+
+console.log('賞与: 控除の「労働保険の賃金から引く」（wage_out・2026-12-05）');
+{
+  const K = { code: 'k401', name: '401k（本人選択）', sec: 'deduct', calc: 'fixed', order: 130, attrs: { social_ins: true, labor_ins: false, wage_out: true } };
+  const a = run(300000, { extra: { allowanceDefs: [K], bonus: { pay_date: '2026-12-24', lines: [{ code: 'bonus', amount: 300000 }, { code: 'k401', amount: 10000 }] } } });
+  const b = run(290000);
+  const em = (r) => { const l = r.lines.find((x) => x.code === 'emp'); return l ? l.amount : undefined; };
+  t('印あり: 賞与の雇用保険料は 290000 の賞与と同じ', em(a) !== undefined && em(a) === em(b), [em(a), em(b)]);
 }
 
 console.log('\n' + (fail ? '✗' : '✓') + ' payroll_bonus ' + pass + ' 件成功／' + fail + ' 件失敗');
