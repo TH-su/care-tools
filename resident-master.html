@@ -16,7 +16,7 @@
 <link rel="preload" as="script" href="su-app-gate.js?v=2026-12-05">
 <link rel="preload" as="script" href="su-facility.js?v=2026-11-28">
 <link rel="preload" as="script" href="meds-effect-dict.js?v=2026-09-24">
-<link rel="preload" as="script" href="yakujo-calc.js?v=2026-11-13">
+<link rel="preload" as="script" href="yakujo-calc.js?v=2026-12-05">
 <link rel="preload" as="script" href="revenue-calc.js?v=2026-11-07">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-master-shadow.js?v=2026-11-16">
@@ -24,7 +24,9 @@
 <link rel="preload" as="script" href="res-photo-calc.js?v=2026-12-02.2">
 <link rel="preload" as="script" href="su-res-photo.js?v=2026-12-02">
 <link rel="preload" as="script" href="resident-photo.js?v=2026-12-04">
-<link rel="preload" as="script" href="resident-master.js?v=2026-12-04.2">
+<link rel="preload" as="script" href="resident-master.js?v=2026-12-05">
+<link rel="preload" as="script" href="hv-med-calc.js?v=2026-12-05">
+<link rel="preload" as="script" href="rm-hvmed.js?v=2026-12-05">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-05">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
@@ -669,6 +671,11 @@ input,select,textarea{font-family:inherit; font-size: 0.9375rem}
 .yj-skip{margin:8px 0}
 .yj-skip summary{cursor:pointer; min-height:44px; line-height:44px}
 .yj-actions{display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; margin:12px 0 4px}
+/* 受診の結果の薬（2026-12-05）: 今の定期薬と直し案を左右に。狭い幅では縦に */
+.hvm-cols{display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:10px 0}
+.hvm-cols textarea{width:100%; box-sizing:border-box; font-size:1rem}
+.hvm-skip{margin-top:12px; border-top:1px solid var(--g3); padding-top:8px}
+@media (max-width:700px){.hvm-cols{grid-template-columns:1fr}}
 .yj-actions .btn{min-height:44px}
 .yj-queue .yj-qrow{display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; justify-content:space-between; border:1px solid var(--g2); border-radius:8px; padding:8px 10px; margin:0 0 6px}
 .yj-work{display:grid; grid-template-columns:minmax(260px,40%) 1fr; gap:14px; align-items:start}
@@ -1706,6 +1713,8 @@ body.meal-on #sc-list{max-width:none}
     <button class="bulk-open" id="yjOpen" type="button" hidden>📥 薬情の取り込み</button>
     <!-- 薬情の反映の見直し（2026-11-11 代表者の決定）。管理者が事務所PCでログインしている時だけ出す（yjGate_）。印刷しない -->
     <button class="bulk-open" id="yrOpen" type="button" hidden>🔎 薬情の見直し</button>
+    <!-- 受診の結果の薬（2026-12-05 本人指示）。受診連絡から渡された薬の変更の反映待ちがある時だけ、事務所・管理者でログインした事務所PCに出す（rm-hvmed.js）。印刷しない -->
+    <button class="bulk-open" id="hvmOpen" type="button" hidden>🏥 受診の結果の薬</button>
   </div>
   <!-- 2026-10-16 第2弾: 「見る」（並べ方）と「帳票」（印刷する表）の2段に分けた。押せば1回で開くのは従来どおり。
        ★段と見出しは見た目のまとまりだけ（role="presentation"）。←→の移動は2段をまたいで14個を順に回る -->
@@ -2060,6 +2069,16 @@ body.meal-on #sc-list{max-width:none}
     <div id="yrBody"></div>
   </div>
 </div>
+<!-- 受診の結果の薬（2026-12-05 本人指示・rm-hvmed.js）。確かめてから反映する。自動では書き換えない -->
+<div class="modal" id="mHvMed" role="dialog" aria-modal="true" aria-labelledby="mHvMedH">
+  <div class="box">
+    <div class="mc-head">
+      <h2 id="mHvMedH" tabindex="-1">🏥 受診の結果の薬（反映の候補）</h2>
+      <span><button class="btn btn-gray" id="hvmReload" type="button">読み直す</button> <button class="btn btn-gray" id="hvmClose" type="button">閉じる</button></span>
+    </div>
+    <div id="hvmBody"></div>
+  </div>
+</div>
 
 <div class="modal" id="mYakujo" role="dialog" aria-modal="true" aria-labelledby="mYakujoH">
   <div class="box">
@@ -2128,7 +2147,7 @@ if(!window.SUDialog) window.SUDialog = {
 <script src="su-facility.js?v=2026-11-28"></script>
 <script src="meds-effect-dict.js?v=2026-09-24"></script>
 <!-- 薬情の取り込みの判定・組み立て（純関数・2026-10-22）。読めない時は入口のボタンを出さない（yjCalcOk_） -->
-<script src="yakujo-calc.js?v=2026-11-13"></script>
+<script src="yakujo-calc.js?v=2026-12-05"></script>
 <script src="revenue-calc.js?v=2026-11-07"></script>
 <script src="su-print.js?v=2026-11-13"></script>
 <!-- 入居者マスタの写し（統合 0004）。supabase-js と su-auth.js は写す時にだけ読み込む -->
@@ -2392,7 +2411,10 @@ function mcBuild_(d){
 }
 /* ==== 薬の変更候補の判定ここまで（MC-JUDGE-END） ==== */
 </script>
-<script src="resident-master.js?v=2026-12-04.2"></script>
+<script src="resident-master.js?v=2026-12-05"></script>
+<!-- 受診の結果の薬（2026-12-05）。純関数と窓。resident-master.js の後に読む -->
+<script src="hv-med-calc.js?v=2026-12-05"></script>
+<script src="rm-hvmed.js?v=2026-12-05"></script>
 <!-- 見出しの下の初回の案内の帯（2026-11-02 本人の決定）。×で閉じた端末では出さない。画面の動き・保存・印刷には触れない -->
 <script src="su-intro.js?v=2026-12-05"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>

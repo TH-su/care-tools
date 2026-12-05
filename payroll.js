@@ -564,15 +564,31 @@
     if (isDate(pd)) f.pay_date = pd;   /* 支給日（DB は照合から外して月に控える・統合 0102） */
     return f;
   }
+  /* 1人分の計算の入力（computeAll と freee と比べる時の数え直し whatIf で同じ物を使う） */
+  function inputOf(p, adjs) {
+    var a = p.data.no_attendance === true ? null : (bs.kintai.summary_by_staff[p.staff_id] || null);
+    return { ym: ym, period: period(), payDate: payDate(), settings: cfg(), profile: p.data, allowanceDefs: bs.allowances,
+      att: a, adjustments: adjs, prevItem: prevOf(p.staff_id),
+      profile_rev: p.rev, settings_rev: bs.settings.rev };
+  }
+  /* freee と比べる時だけ: 画面の明細に調整を足してメモリの中で数え直す（保存しない・確定した月と、今の設定で数えた額が画面の明細と違う時は null） */
+  function whatIf(it, extra) {
+    var c = C(); if (!c || !bs || frozen() || !it) return null;
+    var p = bs.profiles.filter(function (x) { return x.staff_id === it.staff_id && !x.none && x.data.exclude !== true; })[0];
+    if (!p) return null;
+    var base = arr(it.adjustments);
+    var b = c.computeItem(inputOf(p, base));
+    if (!b || num(b.gross) !== num(it.gross) || num(b.deduct) !== num(it.deduct) || num(b.net) !== num(it.net)) return null;
+    var w = c.computeItem(inputOf(p, base.concat(arr(extra))));
+    return w ? Object.assign({}, w, { staff_id: it.staff_id, name: it.name }) : null;
+  }
   function computeAll() {
     var c = C(); if (!c || !bs) return null;
-    var p0 = period(), pd = payDate(), out = [];
+    var pd = payDate(), out = [];
     bs.profiles.forEach(function (p) {
       if (p.none || p.data.exclude === true) return;
       var a = p.data.no_attendance === true ? null : (bs.kintai.summary_by_staff[p.staff_id] || null);
-      var input = { ym: ym, period: p0, payDate: pd, settings: cfg(), profile: p.data, allowanceDefs: bs.allowances,
-        att: a, adjustments: adjOf(p.staff_id), prevItem: prevOf(p.staff_id),
-        profile_rev: p.rev, settings_rev: bs.settings.rev };
+      var input = inputOf(p, adjOf(p.staff_id));
       var it;
       try { it = c.computeItem(input); } catch (e) { note('計算', e); it = { lines: [], gross: 0, deduct: 0, net: 0, warnings: [{ code: 'calcerr', msg: '計算できませんでした（設定の形を確かめてください）' }] }; }
       it = Object.assign({}, it, { staff_id: p.staff_id, name: p.name, adjustments: adjOf(p.staff_id), bank_last4: p.bank_last4, pay_date: isDate(pd) ? pd : null });
@@ -1061,7 +1077,7 @@
   function YEU() { var u = window.PayrollYearEndUI; return u && typeof u.html === 'function' ? u : null; }
   function yeReset() { try { if (YEU()) YEU().reset(); } catch (e) { note('年末調整を捨てる', e); } }
   function yeCtx() {
-    return { rpc: rpc, esc: esc, yen: yen, bs: bs, calc: calc, items: bs ? items() : [], ym: ym, paint: paint, toast: toast, openDlg: openDlg, closeDlg: closeDlg, isAdmin: isAdmin, note: note,
+    return { rpc: rpc, esc: esc, yen: yen, bs: bs, calc: calc, items: bs ? items() : [], whatIf: whatIf, ym: ym, paint: paint, toast: toast, openDlg: openDlg, closeDlg: closeDlg, isAdmin: isAdmin, note: note,
       parseCsv: parseCsv, decode: decode, put: put, fileSlot: fileSlot, say: say, ask: ask, fail: fail, noDb: noDb, download: download,
       frozen: !!bs && frozen(), runRev: bs && bs.run ? bs.run.rev : 0, payDate: bs ? payDate() : '', corpName: corpName(),
       adjOf: adjOf, setAdj: function (sid, list) { if (!frozen()) adjEdits[sid] = list; }, compute: doCompute, printSlips: printYe };
