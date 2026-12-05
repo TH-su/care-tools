@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme="keep-font">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-plXjyKFXc0nNQs6VoJRzi34WhtEbJNvxTATzIdCuMp8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-ecrzRfaShOj+aOFbPNVydIjDJZkfqS24RbNnAo838hg='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-11-16">
@@ -1250,15 +1250,23 @@ function dcrSetAuthSt_(v) {
   dcrAuthSt_ = v;
   try { if (DB) renderAll(DB); } catch (e) { dcrGateNote_('昼食薬のログインの描き直し', e); }
 }
+/* 確かめられなかった時（通信の失敗など）は、30秒後に取り直す（つながった時（online）にも取り直す）。
+   取り直すまで「していない」のままにして押させない（反証レビュー 2026-12-05 低4・最大で30秒待てば戻る） */
+const DCR_WHO_RETRY_MS = 30000;
+let dcrWhoRetry_ = null;
+function dcrWhoRetryLater_() {
+  if (dcrWhoRetry_) return;
+  dcrWhoRetry_ = setTimeout(function () { dcrWhoRetry_ = null; try { dcrResolveWho_(); } catch (e) { dcrGateNote_('昼食薬のログインの取り直し', e); } }, DCR_WHO_RETRY_MS);
+}
 function dcrResolveWho_() {
   const gen = ++dcrWhoGen_;
   if (!dcrHasSession_()) { dcrWhoAcct_ = ''; dcrSetAuthSt_('no'); return; }
   dcrAuthLoad_().then(() => (window.SUAuth ? SUAuth.check() : null)).then(st => {
     if (gen !== dcrWhoGen_) return;
-    if (!st || st.status === 'error') { if (dcrAuthSt_ === 'wait') dcrSetAuthSt_('no'); return; }   // 確かめられない時は前の値のまま（初めてなら「していない」）
+    if (!st || st.status === 'error') { if (dcrAuthSt_ === 'wait') dcrSetAuthSt_('no'); dcrWhoRetryLater_(); return; }   // 確かめられない時は前の値のまま（初めてなら「していない」）・後で取り直す
     dcrWhoAcct_ = (st.status === 'ok' && st.email) ? String(st.email).split('@')[0].slice(0, 40) : '';
     dcrSetAuthSt_(dcrWhoAcct_ ? 'ok' : 'no');
-  }).catch(() => { if (gen === dcrWhoGen_ && dcrAuthSt_ === 'wait') dcrSetAuthSt_('no'); });   // 読めない時は前の値のまま
+  }).catch(() => { if (gen === dcrWhoGen_) { if (dcrAuthSt_ === 'wait') dcrSetAuthSt_('no'); dcrWhoRetryLater_(); } });   // 読めない時は前の値のまま・後で取り直す
 }
 
 function pendingKey_(item, field) {
@@ -1426,7 +1434,7 @@ const DCR_LM_FIELD_MSG = 'この端末（現場用）では、昼食薬のチェ
 const DCR_LM_FIELD_OFF_MSG = 'この端末（現場用）では、週間計画が新しい保存先へ切り替わるまで、昼食薬のチェックは付けられません。事務所PCで付けてください';
 const DCR_LM_WAIT_MS = 20000;
 const dcrLmPending_ = new Map();   // 識別子 → {rid, masterId, name, sid（週間計画の利用者の id）, value, prev, log, seq}
-let dcrLmRunning_ = false, dcrLmSeq_ = 0, dcrLmRefetch_ = false;
+let dcrLmRunning_ = false, dcrLmSeq_ = 0, dcrLmRefetch_ = false, dcrLmTouch_ = 0;
 function dcrLmRouted_() { try { return !!(window.SUKv && typeof SUKv.routed === 'function' && SUKv.routed(LS_KEY)); } catch (e) { return false; } }
 /* チェック欄の状態: can＝付けられるか・msg＝付けられない理由か現場の案内（無ければ ''）・login＝ログインの画面への案内を出すか */
 function dcrLmState_() {
@@ -1436,15 +1444,21 @@ function dcrLmState_() {
   return { can: true, msg: dcrIsField_() ? DCR_LM_FIELD_MSG : '', login: false };
 }
 function dcrLmRestore_(r, prev) { if (prev === undefined) delete r.lunchMed; else r.lunchMed = !!prev; }
-// 送る途中の昼食薬を、手元の見た目へ当てる（取り直した中身の上に）
+// 送る途中の昼食薬を、取り直した中身（サーバーの中身）の上に当てる。取り直した中身にその記録の id が既にあれば、口はサーバーで確定している
+// （返事がまだ届いていないだけ）ので、確定の印 done を付け、巻き戻し先 prev をサーバーの値にする＝塊の保存で外さない（反証レビュー 2026-12-05 高1）
 function dcrLmApplyPending_(residents) {
   if (!Array.isArray(residents)) return;
-  for (const p of dcrLmPending_.values()) { const r = findServerResident_(residents, p); if (r) { r.lunchMed = !!p.value; dcrAddLog_(r, p.log); } }
+  for (const p of dcrLmPending_.values()) {
+    const r = findServerResident_(residents, p);
+    if (!r) continue;
+    if (Array.isArray(r.dcrFlagLog) && r.dcrFlagLog.some(x => x && x.id === p.log.id)) { p.done = true; p.prev = !!r.lunchMed; continue; }
+    r.lunchMed = !!p.value; dcrAddLog_(r, p.log);
+  }
 }
-// 塊の保存に乗せる写しから、送る途中の昼食薬と仮の記録を外す（確かめた値へ戻す）
+// 塊の保存に乗せる写しから、送る途中（サーバーで確定していない）の昼食薬と仮の記録を外す（確かめた値へ戻す）
 function dcrLmStripPending_(residents) {
   if (!Array.isArray(residents)) return;
-  for (const p of dcrLmPending_.values()) { const r = findServerResident_(residents, p); if (r) { dcrLmRestore_(r, p.prev); dcrRemoveLogs_(r, [p.log]); } }
+  for (const p of dcrLmPending_.values()) { if (p.done) continue; const r = findServerResident_(residents, p); if (r) { dcrLmRestore_(r, p.prev); dcrRemoveLogs_(r, [p.log]); } }
 }
 async function dcrLmSend_(items) {
   await dcrAuthLoad_();
@@ -1488,12 +1502,13 @@ function writeLunchMed(items, value) {
     const prev = ex ? ex.prev : (Object.prototype.hasOwnProperty.call(r, 'lunchMed') ? !!r.lunchMed : undefined);
     if (ex) dcrRemoveLogs_(r, [ex.log]);
     const log = dcrMakeLog_('lunchMed', value);   // 見た目のための仮の記録（誰がはログインのアカウント）。返事の記録で置き換える
-    dcrLmPending_.set(key, { rid: it.rid, masterId: it.masterId, name: it.name, sid: r.id, value: !!value, prev: prev, log: log, seq: ++dcrLmSeq_ });
+    dcrLmPending_.set(key, { rid: it.rid, masterId: it.masterId, name: it.name, sid: r.id, value: !!value, prev: prev, log: log, seq: ++dcrLmSeq_, done: false });
     r.lunchMed = !!value;
     dcrAddLog_(r, log);
     applied++;
   }
   if (applied < items.length) toast('一覧が更新されました。もう一度開き直してください', true);
+  dcrLmTouch_++;   // 取得の往復中に押した＝その取得の結果は捨てる（refresh・反証レビュー 2026-12-05 中2）
   renderAll(DB);
   if (dcrLmPending_.size) dcrLmRun_();
 }
@@ -1505,6 +1520,7 @@ async function dcrLmRun_() {
   try {
     let guard = 0;
     while (dcrLmPending_.size && guard++ < 20) {
+      let w = 0; while (busy && w++ < 300) await new Promise(r => setTimeout(r, 10));   // 取得の往復中は終わるまで待つ（最大3秒・runSaver と同じ）
       const batch = [...dcrLmPending_.entries()].map(([k, p]) => ({ k: k, seq: p.seq, p: p }));
       let res = null, err = null;
       try { res = await dcrLmSend_(batch.map(b => ({ id: b.p.sid, v: !!b.p.value, lid: b.p.log.id }))); }
@@ -1525,9 +1541,11 @@ async function dcrLmRun_() {
       sent++;
       const rv = Number(res.rev), pv = Number(res.prevRev);
       if (Number.isFinite(rv) && Number.isFinite(pv) && pv === careRev) careRev = rv;   // 手元の版のすぐ後の書き込みの時だけ進める
-      else if (Number(res.applied) > 0) dcrLmRefetch_ = true;                           // ほかの端末の保存を挟んだ＝送り終えてから取り直す
+      else if (Number(res.applied) > 0 && rv !== careRev) dcrLmRefetch_ = true;         // ほかの端末の保存を挟んだ＝送り終えてから取り直す（取り直し済みで版が合っていれば要らない）
       const byId = {};
-      (Array.isArray(res.residents) ? res.residents : []).forEach(x => { if (x && typeof x === 'object' && x.id != null) byId[String(x.id)] = x; });
+      const dupId = {};   // 同じ id が返事に2度ある時は、その方には当てない（取り消す・反証レビュー 2026-12-05 中3）
+      (Array.isArray(res.residents) ? res.residents : []).forEach(x => { if (x && typeof x === 'object' && x.id != null) { const k = String(x.id); if (byId[k]) dupId[k] = true; byId[k] = x; } });
+      Object.keys(dupId).forEach(k => { delete byId[k]; });
       for (const b of batch) {
         const cur = dcrLmPending_.get(b.k);
         const sv = byId[String(b.p.sid)];
@@ -1541,7 +1559,7 @@ async function dcrLmRun_() {
         if (r) { r.lunchMed = !!sv.lunchMed; r.dcrFlagLog = Array.isArray(sv.dcrFlagLog) ? sv.dcrFlagLog.filter(x => x && typeof x === 'object') : []; }   // 返事が正
         if (!cur) continue;
         if (cur.seq === b.seq) { dcrLmPending_.delete(b.k); continue; }
-        cur.prev = !!sv.lunchMed;                                // 送る間に押し直した分は次の周で送る（巻き戻し先は確かめた値）
+        cur.prev = !!sv.lunchMed; cur.done = false;               // 送る間に押し直した分は次の周で送る（巻き戻し先は確かめた値）
         if (r) { r.lunchMed = !!cur.value; dcrAddLog_(r, cur.log); }
       }
       if (DB) renderAll(DB);
@@ -3517,10 +3535,12 @@ async function refresh(silent) {
   busy = true;
   $('btnRefresh').disabled = true;
   setSyncState('取得中…');
+  const lmTouch0 = dcrLmTouch_;
   try {
     const remote = await fetchRemote(silent);
     // 取得の往復中にトグルが始まっていたら、この結果は破棄（未送信の楽観的変更をサーバ版で潰さない）。
-    if (saverRunning || pendingFlags.size || dcrLmPending_.size || dcrLmRunning_) { setSyncState(DB && DB.residents ? ('端末表示（' + DB.residents.length + '名）') : ''); return; }
+    // 昼食薬は往復中に押して送り終えていても捨てる（返事の方が新しい・反証レビュー 2026-12-05 中2）
+    if (saverRunning || pendingFlags.size || dcrLmPending_.size || dcrLmRunning_ || dcrLmTouch_ !== lmTouch0) { setSyncState(DB && DB.residents ? ('端末表示（' + DB.residents.length + '名）') : ''); return; }
     // 接続先が無く、ログインだけでも読めなかった端末: 状態の表示は起動の時のまま（「クラウドにデータなし」と言わない）
     if (!dcrOn_()) { setSyncState(DB && DB.residents ? ('端末キャッシュ表示（' + DB.residents.length + '名）') : 'データなし'); return; }
     if (remote) {
@@ -3755,6 +3775,7 @@ function init() {
   window.addEventListener('storage', function (e) { if (e.key === DCR_DEVICE_KEY) { try { renderAll(DB); } catch (e2) {} } });
   dcrResolveWho_();   // 変更記録の「誰が」（事務所PCでだけ・裏で）
   window.addEventListener('storage', function (e) { if (e.key === null || DCR_SESSION_RE.test(e.key)) { try { dcrResolveWho_(); } catch (e2) {} } });
+  window.addEventListener('online', function () { try { dcrResolveWho_(); } catch (e4) { dcrGateNote_('昼食薬のログインの取り直し', e4); } });   // つながったら取り直す（2026-12-05）
   setInterval(function(){ try{ dcrWatchMasterState(); }catch(e){} }, 60000);
   document.addEventListener('visibilitychange', function(){
     if (!document.hidden) { try{ dcrWatchMasterState(); }catch(e){} try { dcrResolveWho_(); } catch (e3) {} }   // 復帰時に即時1回（誰がの取り直しも）

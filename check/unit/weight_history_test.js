@@ -138,7 +138,7 @@ console.log('\n— D. 記録した人の取り直し（体重）—');
     vm.createContext(db);
     vm.runInContext([decl(DCR, 'DCR_SESSION_RE'), cut(DCR, 'dcrHasSession_'), 'var dcrWhoAcct_ = "", dcrWhoGen_ = 0;',
       /* 2026-12-05: 昼食薬を付けてよいかのログインの状態（dcrAuthSt_）も同じ関数が決める。描き直しは偽物 */
-      ...(DCR.indexOf('\nfunction dcrSetAuthSt_(') >= 0 ? ['var dcrAuthSt_ = "wait", DB = null; function renderAll() {} function dcrGateNote_() {}', cut(DCR, 'dcrSetAuthSt_')] : []),
+      ...(DCR.indexOf('\nfunction dcrSetAuthSt_(') >= 0 ? ['var dcrAuthSt_ = "wait", DB = null, dcrWhoRetry_ = null; function renderAll() {} function dcrGateNote_() {} function setTimeout() { return 0; }', decl(DCR, 'DCR_WHO_RETRY_MS'), cut(DCR, 'dcrSetAuthSt_'), cut(DCR, 'dcrWhoRetryLater_')] : []),
       cut(DCR, 'dcrWho_'), cut(DCR, 'dcrResolveWho_')].join('\n'), db);
     ls.set(db.SK, '{}'); db.dcrResolveWho_(); await tick(); await tick();
     t('ログインするとアカウントの名前', db.dcrWho_() === 'staff-a', db.dcrWho_());

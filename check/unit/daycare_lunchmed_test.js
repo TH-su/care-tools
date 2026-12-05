@@ -13,7 +13,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.join(__dirname, '..', '..');
-const SRC = fs.readFileSync(path.join(ROOT, 'daycare-roster.html'), 'utf8');
+const SRC = fs.readFileSync(process.env.DCR_HTML || path.join(ROOT, 'daycare-roster.html'), 'utf8');
 let pass = 0, fail = 0;
 function t(n, c, e) { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (e !== undefined ? '  → ' + JSON.stringify(e) : '')); } }
 const tick = () => new Promise(r => setImmediate(r));
@@ -59,6 +59,7 @@ function makeServer(opt) {
         residents: sv.data.residents.filter(r => ids.indexOf(String(r.id)) >= 0).map(r => ({ id: r.id, lunchMed: !!r.lunchMed, dcrFlagLog: r.dcrFlagLog || [] })) }, error: null };
     };
     if (opt.holdRpc) return new Promise(ok => { sv.hold = () => ok(run()); });
+    if (opt.holdReply) { const d = run(); return new Promise(ok => { sv.hold = () => ok(d); }); }   // サーバーでは確定・返事だけ遅れる
     return Promise.resolve(run());
   };
   return sv;
@@ -83,13 +84,22 @@ function makeBox(opt) {
     dcrGateNote_() {},
     dcrPutStamp_: null, dcrGateRecheck_: () => Promise.resolve(false),
     gasCall: q => {
-      if (q.action === 'put') { out.puts.push(clone(q)); return Promise.resolve({ ok: true, rev: (q.rev || 0) + 1 }); }
-      out.gets++; return Promise.resolve({ ok: true, rev: sv.rev, data: clone(sv.data) });
+      if (q.action === 'put') {
+        out.puts.push(clone(q));
+        if (!opt.realPut) return Promise.resolve({ ok: true, rev: (q.rev || 0) + 1 });
+        if (q.rev !== sv.rev) return Promise.resolve({ ok: false, conflict: true, rev: sv.rev });   // 本物の kv_put と同じ版の確かめ
+        sv.data = clone(q.data); sv.rev++; return Promise.resolve({ ok: true, rev: sv.rev });
+      }
+      out.gets++;
+      if (opt.holdGet) return new Promise(ok => { const d = { ok: true, rev: sv.rev, data: clone(sv.data) }; out.releaseGet = () => ok(d); });
+      return Promise.resolve({ ok: true, rev: sv.rev, data: clone(sv.data) });
     }
   };
   box.window = box;
   box.SUKv = { routed: k => k === 'care_schedule_v2' && opt.routed !== false };
-  box.SUAuth = { client: () => ({ rpc: sv.rpc }), check: () => Promise.resolve(opt.authSt || { status: 'ok', email: (opt.acct || 'office1') + '@example.com' }) };
+  let checkN = 0;
+  box.SUAuth = { client: () => ({ rpc: sv.rpc }), check: () => { checkN++; if (opt.authSeq) return Promise.resolve(opt.authSeq[Math.min(checkN, opt.authSeq.length) - 1]); return Promise.resolve(opt.authSt || { status: 'ok', email: (opt.acct || 'office1') + '@example.com' }); } };
+  out.checks = () => checkN;
   vm.createContext(box);
   vm.runInContext([
     "var LS_KEY = 'care_schedule_v2';", 'var busy = false;', 'var DB = null;',
@@ -99,12 +109,14 @@ function makeBox(opt) {
     'var dcrLogSeq_ = 0, dcrWhoAcct_ = "", dcrWhoGen_ = 0;',
     grabDecl('dcrAuthSt_'), grabDecl('DCR_SESSION_RE'),
     grabDecl('DCR_LM_NOLOGIN_MSG'), grabDecl('DCR_LM_FIELD_MSG'), grabDecl('DCR_LM_FIELD_OFF_MSG'), grabDecl('DCR_LM_WAIT_MS'),
-    'var dcrLmPending_ = new Map();', 'var dcrLmRunning_ = false, dcrLmSeq_ = 0, dcrLmRefetch_ = false;',
+    'var dcrLmPending_ = new Map();', 'var dcrLmRunning_ = false, dcrLmSeq_ = 0, dcrLmRefetch_ = false, dcrLmTouch_ = 0;',
+    grabDecl('DCR_WHO_RETRY_MS'), 'var dcrWhoRetry_ = null;',
     ...['dcrOn_', 'suNormName_', 'findServerResident_', 'pendingKey_', 'dcrIsField_', 'dcrNoCfgToast_', 'dcrWho_', 'dcrStamp_', 'dcrMakeLog_',
         'dcrAddLog_', 'dcrRemoveLogs_', 'applyPendingFlag_', 'getRemoteWithRev', 'queueFlags', 'runSaver', 'writeResidentFlag',
-        'dcrSaveErrText_', 'dcrSaveErrWords_', 'dcrSetAuthSt_', 'dcrHasSession_', 'dcrResolveWho_',
+        'dcrSaveErrText_', 'dcrSaveErrWords_', 'dcrSetAuthSt_', 'dcrHasSession_', 'dcrWhoRetryLater_', 'dcrResolveWho_',
         'dcrLmRouted_', 'dcrLmState_', 'dcrLmRestore_', 'dcrLmApplyPending_', 'dcrLmStripPending_', 'dcrLmSend_', 'dcrLmErrText_',
-        'writeLunchMed', 'dcrLmRun_'].map(grabFn)
+        'writeLunchMed', 'dcrLmRun_'].map(grabFn),
+    ...(opt.realRefresh ? ['function $() { return { disabled: false }; }', 'async function fetchRemote() { const j = await gasCall({ action: "get", key: LS_KEY }); return { data: j.data, rev: j.rev }; }', grabFn('refresh')] : [])
   ].join('\n'), box, { filename: 'daycare-roster(切り出し)' });
   box.DB = clone(data); box.careRev = opt.careRev != null ? opt.careRev : 5;
   if (opt.auth !== undefined) box.dcrAuthSt_ = opt.auth; else box.dcrAuthSt_ = 'ok';
@@ -252,6 +264,49 @@ const r1 = b => b.DB.residents.find(r => r.id === 'r1');
     box.localStorage = { getItem: () => null, setItem() {}, length: 1, key: () => 'sb-abcdef-auth-token' };
     box.dcrResolveWho_(); await settle();
     t('控えはあるがログインが切れている: 「していない」', box.dcrAuthSt_ === 'no' && box.dcrWhoAcct_ === '');
+  }
+
+  console.log('\n— J. 反証レビュー 2026-12-05 の場面 —');
+  {
+    /* 高1: 口はサーバーで確定・返事だけ遅れる間に、非表示の塊の保存が競合→取り直し→送り直しをしても、確定した昼食薬と記録を消さない */
+    const { box, sv, out } = makeBox({ holdReply: true, realPut: true, acct: 'office1', careRev: 5 });
+    box.writeLunchMed(R1, true); await settle();
+    t('前提: サーバーでは昼食薬が確定（版 6）・返事はまだ', sv.data.residents[0].lunchMed === true && sv.rev === 6 && box.dcrLmPending_.size === 1);
+    box.writeResidentFlag([{ rid: 'r2', masterId: 102, name: '架空 花子' }], 'dcrHidden', true, '非表示'); await settle();
+    t('非表示の保存は競合→取り直し→送り直しで通った', out.puts.length === 2 && sv.data.residents[1].dcrHidden === true, out.puts.length);
+    t('★高1: 送り直しの後もサーバーの昼食薬は付いたまま・記録も残る（確定した分を外さない）',
+      sv.data.residents[0].lunchMed === true && (sv.data.residents[0].dcrFlagLog || []).length === 1, sv.data.residents[0]);
+    sv.hold(); await settle();
+    t('遅れた返事の後も、手元とサーバーが同じ（昼食薬あり・記録1件）・送る途中は空',
+      r1(box).lunchMed === true && r1(box).dcrFlagLog.length === 1 && box.dcrLmPending_.size === 0);
+  }
+  {
+    /* 中2: 取得の往復中に押して送り終えても、遅れて届いた古い取得の結果で表示と版を戻さない */
+    const { box, sv, out } = makeBox({ holdGet: true, realRefresh: true, careRev: 5 });
+    const pr = box.refresh(true); await settle();
+    box.writeLunchMed(R1, true);
+    for (let i = 0; i < 400 && !box.dcrLmPending_.size === false; i++) await tick();
+    out.releaseGet(); await pr; await settle();
+    t('★中2: 押した後に届いた古い取得の結果は捨てる（手元は昼食薬あり・版はサーバーと同じ）',
+      r1(box).lunchMed === true && sv.data.residents[0].lunchMed === true && box.careRev === sv.rev, { lm: r1(box).lunchMed, careRev: box.careRev, sv: sv.rev });
+  }
+  {
+    /* 中3: 返事に同じ id が2度ある（同じ id の方が2人）時は、その方に当てず取り消す */
+    const { box, out } = makeBox({ reply: { ok: true, rev: 5, prevRev: 5, applied: 0, unchanged: 0, missing: 1,
+      residents: [{ id: 'r1', lunchMed: false, dcrFlagLog: [] }, { id: 'r1', lunchMed: true, dcrFlagLog: [{ id: 'x', t: '2026-12-05 10:00:00', f: 'dcrStar', v: 1, w: 'b' }] }] } });
+    box.writeLunchMed(R1, true); await settle();
+    t('★中3: ほかの方の値と記録を写さず、元に戻して「反映できませんでした」と知らせる',
+      r1(box).lunchMed === false && r1(box).dcrFlagLog.length === 0 && out.toasts.some(x => x.ng && /反映できませんでした/.test(x.m)), { r: r1(box), toasts: out.toasts });
+  }
+  {
+    /* 低4: ログインの確かめが一度失敗しても、30秒後に取り直して付けられるようになる */
+    const { box, out } = makeBox({ auth: 'wait', authSeq: [{ status: 'error' }, { status: 'ok', email: 'office1@example.com' }] });
+    box.localStorage = { getItem: () => null, setItem() {}, length: 1, key: () => 'sb-abcdef-auth-token' };
+    box.dcrResolveWho_(); await settle();
+    t('1回目は確かめられず「していない」', box.dcrAuthSt_ === 'no' && out.timers.length === 1);
+    const rt = out.timers.shift(); if (rt) rt(); await settle();
+    t('★低4: 30秒後の取り直しで「ログイン中」になり付けられる', box.dcrAuthSt_ === 'ok' && box.dcrLmState_().can === true && out.checks() === 2, { st: box.dcrAuthSt_, n: out.checks() });
+    t('つながった時（online）にも取り直す', /addEventListener\('online', function \(\) \{ try \{ dcrResolveWho_\(\);/.test(SRC));
   }
 
   console.log('\n— I. チェック欄の描き方 —');
