@@ -214,13 +214,14 @@ console.log('\n— B. suFacReady_（待ち方）—');
   {
     const out = { toasts: [], went: 0 };
     const mk = ok => {
-      const box = { Promise, toast: m => out.toasts.push(m), suFacReady_: () => Promise.resolve(ok), SU_FAC_NG_MSG: '⚠️ 施設情報が読めません。' };
+      /* フェイスシートの関門は、フェイスシート専用の案内（FS_FAC_NG_MSG・2026-12-05）を出す。定数は実物から入れる */
+      const box = { Promise, toast: (m, ms) => out.toasts.push([m, ms]), suFacReady_: () => Promise.resolve(ok) };
       vm.createContext(box);
-      vm.runInContext('var fsFacWaiting_=false;\n' + grab(PAGES.face, 'function fsFacGate_(go){'), box);
+      vm.runInContext('var fsFacWaiting_=false;\n' + faceMsgVars() + '\n' + grab(PAGES.face, 'function fsFacGate_(go){'), box);
       return box;
     };
     mk(false).fsFacGate_(() => { out.went++; }); await settle();
-    const ngOk = out.went === 0 && /施設情報が読めません/.test(out.toasts[0] || '');
+    const ngOk = out.went === 0 && /施設情報が読め/.test((out.toasts[0] || [''])[0]);
     mk(true).fsFacGate_(() => { out.went++; }); await settle();
     t('関門（fsFacGate_）: 読めなければ知らせて止め、読めたら進む', ngOk && out.went === 1, out);
   }
@@ -261,9 +262,9 @@ console.log('\n— B. suFacReady_（待ち方）—');
   {
     const out = { toasts: [], went: 0 };
     let rel = [];
-    const box = { Promise, toast: m => out.toasts.push(m), suFacReady_: () => new Promise(r => rel.push(r)), SU_FAC_NG_MSG: '⚠️ 施設情報が読めません。' };
+    const box = { Promise, toast: m => out.toasts.push(m), suFacReady_: () => new Promise(r => rel.push(r)) };
     vm.createContext(box);
-    vm.runInContext(lineOfFace() + '\n' + grab(PAGES.face, 'function fsFacGate_(go){'), box);
+    vm.runInContext(lineOfFace() + '\n' + faceMsgVars() + '\n' + grab(PAGES.face, 'function fsFacGate_(go){'), box);
     box.fsFacGate_(() => { out.went++; }); box.fsFacGate_(() => { out.went++; });
     t('フェイスシート: 待っている間の2回目の押下は無視する（待ちは1本）', rel.length === 1, rel.length);
     rel[0](true); await settle();
@@ -272,6 +273,12 @@ console.log('\n— B. suFacReady_（待ち方）—');
     t('フェイスシート: 読めなかった時も止めを外す（その次は押せる）', out.went === 1 && box.fsFacWaiting_ === false && rel.length === 2, out);
     box.fsFacGate_(() => { out.went++; });
     t('フェイスシート: 止めを外した後は、また待ちを始める', rel.length === 3);
+  }
+  /* フェイスシートの案内の定数2つ（実物の行をそのまま使う） */
+  function faceMsgVars() {
+    const a = /var FS_FAC_NG_MS=\d+;/.exec(PAGES.face), b = /var FS_FAC_NG_MSG='[^'\n]*';/.exec(PAGES.face);
+    if (!a || !b) throw new Error('FS_FAC_NG_MS / FS_FAC_NG_MSG が見つかりません');
+    return a[0] + '\n' + b[0];
   }
   function lineOfFace() { const m = /var fsFacWaiting_=false;/.exec(PAGES.face); if (!m) throw new Error('fsFacWaiting_ が見つかりません'); return m[0]; }
   t('入居者マスタの A4様式は、今までどおり待つ間の連打を無視する（a4Printing）', /if\(a4Printing\)return;\n  a4Printing=true;/.test(PAGES.master));
