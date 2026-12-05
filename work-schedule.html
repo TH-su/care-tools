@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-jCZ05bs8O0g23gX6JVjzRM+i7qKapY0UsMbvsfXNl4g='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-cGJR+MsHi4aSeUr32yffOTxbCVeHgkEa3GMX8VhaEcA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-10-27">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
@@ -13,7 +13,7 @@
 <link rel="preload" as="script" href="su-res-read.js?v=2026-12-03">
 <link rel="preload" as="script" href="su-kv-shadow.js?v=2026-11-16">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
-<link rel="preload" as="script" href="su-report.js?v=2026-12-04">
+<link rel="preload" as="script" href="su-report.js?v=2026-12-05">
 <!-- /su-preload -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, user-scalable=yes">
 <meta http-equiv="Cache-Control" content="no-store">
@@ -1271,6 +1271,23 @@ body.su-print-staff24 #rp-print, body.su-print-staff24range #rp-print { display:
 
 <div id="toast"></div>
 <script>
+/* ===== src/logic/catchnote.js ===== */
+/* catchnote.js — 空だった catch の記録（2026-12-05・本人指示）
+ * src の catch のうち中が空・コメントだけだった所（tools/catch-note.mjs が置き換えた所）から呼ばれる。
+ * SUErrors.note（su-errors.js）へ、種類「空のcatch」・例外の名前（TypeError など英字だけ）・場所の名前（ws:c.関数名.番号）だけを渡す。
+ * 例外の文・データ・氏名は渡さない。画面には何も出さず、su-perf.js がこの端末の中で場所ごとに数える
+ * （perf-report.html の「黙って失敗した回数」）。su-report.js はこの種類を自動で送らない。
+ * 呼ぶ側は typeof で確かめてから呼ぶので、この部品の無い所（Node の試験など）でも動きは変わらない。
+ * ここで例外を外へ出さない（呼んだ catch の後の動きを変えないため）。
+ * ★トップレベルの関数宣言にする（ほかのファイルは即時関数の中なので、そこから見えるようにする） */
+function wsCatchNote_(where, e) {
+  try {
+    var S = (typeof window !== 'undefined') ? window.SUErrors : null;
+    if (!S || typeof S.note !== 'function') return;
+    var nm = (e && (typeof e === 'object' || typeof e === 'function')) ? e.name : null;
+    S.note('空のcatch', (typeof nm === 'string' && /^[A-Za-z]{1,40}$/.test(nm)) ? nm : '例外', 'ws:' + String(where));
+  } catch (_) { /* 記録の失敗は捨てる（記録の記録はしない） */ }
+}
 /* ===== src/logic/lzstring.js ===== */
 /* lzstring.js — LZ-String v1.4.4 (minified) localStorage圧縮用
  * compressToUTF16 / decompressFromUTF16 のみ store.js から使用。
@@ -1610,14 +1627,14 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       if (!bak) return null;
       var p = normalize(JSON.parse(bak));
       if ((p.setupDone === true) || (p.facilityName !== '')) return p;   /* 設定済みの退避のみ採用 */
-    } catch (e) {}
+    } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.restoreFromBackup.1', e); }
     return null;
   }
   function loadFacilityProfile() {
     try {
       var raw = localStorage.getItem(PROFILE_KEY);
       if (raw) return normalize(JSON.parse(raw));
-    } catch (e) { /* 破損時は退避からの復旧を試す */ }
+    } catch (e) { /* 破損時は退避からの復旧を試す */ if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.loadFacilityProfile.1', e); }
     return restoreFromBackup() || defaultProfile();
   }
   /* ★戻り値は「保存に成功した」を意味しない。空上書きを拒否した場合は既存値を返す。
@@ -1639,8 +1656,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         var nextBlank = (norm.setupDone !== true) && (norm.facilityName === '');
         if (prevConfigured && nextBlank) return prev;   /* 空上書きを拒否し既存を温存 */
       }
-    } catch (e) { /* 退避・判定に失敗しても保存自体は続行する */ }
-    try { localStorage.setItem(PROFILE_KEY, JSON.stringify(norm)); } catch (e) {}
+    } catch (e) { /* 退避・判定に失敗しても保存自体は続行する */ if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.saveFacilityProfile.1', e); }
+    try { localStorage.setItem(PROFILE_KEY, JSON.stringify(norm)); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.saveFacilityProfile.2', e); }
     return norm;
   }
   function officeByKey(key) {
@@ -5593,7 +5610,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       if (!e || !e.name) continue;
       if (e.flags && e.flags.reservedSlot) continue;   /* 既に予約flags有=触らない */
       var rf = null;
-      try { rf = resolver(e.name); } catch (er) {}
+      try { rf = resolver(e.name); } catch (er) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.enrichReservedFlags.1', er); }
       if (!(rf && rf.reservedSlot)) continue;
       var merged = {};
       if (e.flags) for (k in e.flags) if (Object.prototype.hasOwnProperty.call(e.flags, k)) merged[k] = e.flags[k];
@@ -6150,7 +6167,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         var s0 = staff[i];
         if (!s0 || !s0.name || (s0.flags && s0.flags.reservedSlot)) continue;   /* 既に予約フラグ有=触らない */
         var rf = null;
-        try { rf = resolveFlags(s0.name); } catch (eRf) {}
+        try { rf = resolveFlags(s0.name); } catch (eRf) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reassertReservedSlots.1', eRf); }
         if (rf && rf.reservedSlot) s0.flags = rf;                                /* ヒット時のみ付与(非破壊) */
       }
     }
@@ -6169,7 +6186,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
        * ＝在職職員が正当に居る予約列を、非在職者名の古いフラグで追い出さない(ケア誤配置の安全影響を防ぐ)。 */
       if (typeof resolveFlags === 'function') {
         var rfChk = null;
-        try { rfChk = resolveFlags(st.name); } catch (eChk) {}
+        try { rfChk = resolveFlags(st.name); } catch (eChk) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reassertReservedSlots.2', eChk); }
         if (!(rfChk && rfChk.reservedSlot === slotId)) continue;
       }
       if (seen[slotId]) continue;                     /* 同一予約スロットの主張は先頭のみ（fillDayと同じ） */
@@ -6223,7 +6240,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
        * skip しない（別スロット判定でskipすると二オーナー相互誤配置が恒久デッドロック化する＝敵対的検証で検出）。 */
       if (target.name && typeof resolveFlags === 'function') {
         var rfT = null;
-        try { rfT = resolveFlags(target.name); } catch (eT) {}
+        try { rfT = resolveFlags(target.name); } catch (eT) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reassertReservedSlots.3', eT); }
         if (rfT && rfT.reservedSlot === slotId) continue;
       }
       var hasBlocks = (ownerBlocks.length + targetBlocks.length) > 0;
@@ -8529,7 +8546,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     }
     function notify() {
       for (var i = 0; i < subs.length; i++) {
-        try { subs[i](day); } catch (e) { /* 購読者の例外は伝播させない */ }
+        try { subs[i](day); } catch (e) { /* 購読者の例外は伝播させない */ if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.notify.1', e); }
       }
     }
     function enforce_(prevTasks, next) {
@@ -10857,7 +10874,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         hc.textContent = '⇄ ' + (drag.headText || '列を移動');
         document.body.appendChild(hc);
         dragChip = hc;
-        if (navigator.vibrate) { try { navigator.vibrate(10); } catch (e0) {} }
+        if (navigator.vibrate) { try { navigator.vibrate(10); } catch (e0) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.startDragVisual.1', e0); } }
         return;
       }
       var day = opts.getDay();
@@ -10880,7 +10897,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           drag.grabOffsetMin = Math.max(0, startedAtMin - task.start);
         }
       }
-      if (navigator.vibrate) { try { navigator.vibrate(10); } catch (e) {} }
+      if (navigator.vibrate) { try { navigator.vibrate(10); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.startDragVisual.2', e); } }
     }
 
     function onDown(e) {
@@ -11157,7 +11174,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   }
   function wsAlert_(msg) {
     var D = wsDlg_();
-    if (D) { try { D.alert(msg); return; } catch (e) { /* ブラウザの窓へ */ } }
+    if (D) { try { D.alert(msg); return; } catch (e) { /* ブラウザの窓へ */ if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.wsAlert_.1', e); } }
     window.alert(msg);
   }
   function wsConfirm_(msg, onOk, onNo) {
@@ -11192,7 +11209,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   function wsAfterDialog_(fn) {
     if (!wsDialogBusy_()) return false;
     var D = wsDlg_();
-    try { if (typeof D.idle === 'function') { D.idle().then(function () { try { fn(); } catch (e) { wsNote_('窓の後の処理', e); } }); return true; } } catch (e) { /* そのまま進む */ }
+    try { if (typeof D.idle === 'function') { D.idle().then(function () { try { fn(); } catch (e) { wsNote_('窓の後の処理', e); } }); return true; } } catch (e) { /* そのまま進む */ if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.wsAfterDialog_.1', e); }
     return false;
   }
 
@@ -11245,7 +11262,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           hasStoredRetention = Object.prototype.hasOwnProperty.call(p, 'retentionDays');
         }
       }
-    } catch (e) { /* 既定値で続行 */ }
+    } catch (e) { /* 既定値で続行 */ if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.loadSettings.1', e); }
     /* 保持日数の既定30日は「新しい端末」だけに当てる（2026-09-23）。保持日数を保存したことが無いのに
      * 日データ(wsday_<date>)を既に持っている端末＝既定90日の頃から使っている端末は、その起動中は90日で扱う。
      * 同期していない端末は日データに未送信の印が付かないため、30日にすると直後の pruneOld が31〜90日前の
@@ -11259,7 +11276,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           if (listSavedDates().length > 0) settings.retentionDays = 90;          /* 既存端末（印なし・日データあり） */
           else localStorage.setItem(RETENTION_DEFAULT_KEY, '1');                 /* 新しい端末＝以後ずっと30日既定 */
         }
-      } catch (eRt) {}
+      } catch (eRt) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.loadSettings.2', eRt); }
     }
     /* 共通キーがあれば接続先を優先採用（他アプリで設定した接続先を引き継ぐ） */
     try {
@@ -11268,7 +11285,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         var c = JSON.parse(craw);
         if (c && c.endpoint) { settings.endpoint = c.endpoint; settings.token = c.token || ''; }
       }
-    } catch (e2) { /* 無視 */ }
+    } catch (e2) { /* 無視 */ if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.loadSettings.3', e2); }
     /* 接続先・トークンの前後空白を除去（コピペ時の混入で unauthorized になるのを防ぐ） */
     settings.endpoint = String(settings.endpoint || '').trim();
     settings.token = String(settings.token || '').trim();
@@ -11293,7 +11310,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
             { endpoint: settings.endpoint, token: settings.token || '', updatedAt: Date.now() }));
         }
       }
-    } catch (e3) { /* 無視 */ }
+    } catch (e3) { /* 無視 */ if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.saveSettings.1', e3); }
   }
 
   /* ===== 日次データ永続化（localStorage・保持期間つき） ===== */
@@ -11319,7 +11336,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           if (memo.length > 4) memo.shift();
           return LZ_MAGIC + c;
         }
-      } catch (e) {}
+      } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.encodeDay_.1', e); }
     }
     return s;   /* 圧縮不可環境は平文フォールバック */
   }
@@ -11344,15 +11361,15 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   function reclaimKeepDays_(keepDate) {
     var keep = {}, t = null;
     if (keepDate) keep[keepDate] = 1;
-    try { if (typeof ui !== 'undefined' && ui && ui.currentDate) keep[ui.currentDate] = 1; } catch (eU) {}
-    try { var h = parseDateHash_(location.hash); if (h) keep[h] = 1; } catch (eH) {}
-    try { t = todayKey(); keep[t] = 1; keep[shiftDate(t, 1)] = 1; } catch (eT) {}
+    try { if (typeof ui !== 'undefined' && ui && ui.currentDate) keep[ui.currentDate] = 1; } catch (eU) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reclaimKeepDays_.1', eU); }
+    try { var h = parseDateHash_(location.hash); if (h) keep[h] = 1; } catch (eH) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reclaimKeepDays_.2', eH); }
+    try { t = todayKey(); keep[t] = 1; keep[shiftDate(t, 1)] = 1; } catch (eT) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reclaimKeepDays_.3', eT); }
     return keep;
   }
   /* quota時: 冗長/古いデータを解放（当日/将来日 wsday_・care_schedule_v2本体・master・共有キーは不可侵）。 */
   function reclaimSpaceWs_(keepDate) {
     var freed = false;
-    try { if (localStorage.getItem(CARE_KEY + '_backup_ws') !== null) { localStorage.removeItem(CARE_KEY + '_backup_ws'); freed = true; } } catch (e) {}
+    try { if (localStorage.getItem(CARE_KEY + '_backup_ws') !== null) { localStorage.removeItem(CARE_KEY + '_backup_ws'); freed = true; } } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reclaimSpaceWs_.1', e); }
     try {
       var limit = shiftDate(todayKey(), -Math.max(7, settings.retentionDays));
       /* 未送信編集がある日(ws_dirty_v1)と取り直し待ちの日(ws_refetch_v1)は、保持期限を過ぎていても解放しない。
@@ -11368,7 +11385,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       var dates = listSavedDates(), i;
       for (i = 0; i < dates.length; i++) {
         if (dates[i] < limit && dates[i] !== keepDate && !dirty[dates[i]]) {
-          try { localStorage.removeItem(dayKey(dates[i])); freed = true; } catch (e2) {}
+          try { localStorage.removeItem(dayKey(dates[i])); freed = true; } catch (e2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reclaimSpaceWs_.2', e2); }
         }
       }
       /* quota逼迫時は3-way祖先も解放（keepDate分は残す・祖先欠損はunionフォールバックで安全）。
@@ -11376,7 +11393,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
        * (wsbase_<date>=3-way祖先)は3-wayマージに要るため解放しない（監査B-2）。 */
       /* 最後の手段として週間計画の世代退避も解放する（本体 care_schedule_v2 と
          未送信データには触れない）。ここまで来ている＝日データの解放でも足りていない。 */
-      try { if (localStorage.getItem(CARE_KEY + '_gens_ws') !== null) { localStorage.removeItem(CARE_KEY + '_gens_ws'); freed = true; } } catch (e5) {}
+      try { if (localStorage.getItem(CARE_KEY + '_gens_ws') !== null) { localStorage.removeItem(CARE_KEY + '_gens_ws'); freed = true; } } catch (e5) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reclaimSpaceWs_.3', e5); }
       var keepB = (typeof reclaimKeepDays_ === 'function') ? reclaimKeepDays_(keepDate) : {};   /* 表示中の日・今日・明日の土台は残す */
       for (i = localStorage.length - 1; i >= 0; i--) {
         var k = localStorage.key(i);
@@ -11385,9 +11402,9 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         if (k === 'wsbase_' + keepDate) continue;
         if (keepB[k.substring(7)]) continue;                  /* 表示中の日・URL の日・今日・明日の3-way祖先は温存 */
         if (dirty[k.substring(7)]) continue;                  /* 未送信編集の3-way祖先は温存 */
-        try { localStorage.removeItem(k); freed = true; } catch (e4) {}
+        try { localStorage.removeItem(k); freed = true; } catch (e4) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reclaimSpaceWs_.4', e4); }
       }
-    } catch (e3) {}
+    } catch (e3) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reclaimSpaceWs_.5', e3); }
     return freed;
   }
   /* quota の2段目（2026-10-28・現場報告 #3／#4 の「保存・同期の失敗」）: 上の回収でも書けない時だけ、
@@ -11408,11 +11425,11 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   var offlineHeld_ = false;   /* 印を書けなかった時の控え（書こうとした時刻の文字列）。false＝控えなし */
   function markOffline_() {
     if (syncOn()) return true;
-    try { if (localStorage.getItem(OFFLINE_KEY) !== null) return true; } catch (eG) {}
+    try { if (localStorage.getItem(OFFLINE_KEY) !== null) return true; } catch (eG) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.markOffline_.1', eG); }
     var v = String(Date.now());
     try { localStorage.setItem(OFFLINE_KEY, v); offlineHeld_ = false; return true; }
     catch (e) {
-      try { if (reclaimSpaceWs_(null)) { localStorage.setItem(OFFLINE_KEY, v); offlineHeld_ = false; return true; } } catch (e2) {}
+      try { if (reclaimSpaceWs_(null)) { localStorage.setItem(OFFLINE_KEY, v); offlineHeld_ = false; return true; } } catch (e2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.markOffline_.2', e2); }
       offlineHeld_ = v;   /* 控えは書こうとした時刻（同期OFFになった時刻）＝後で書き直す時もこの値を書く */
       wsNote_('同期OFFの印', e);
       return false;
@@ -11423,7 +11440,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       if (!syncOn()) return false;
       /* 同期OFFの印がある端末・メモリに控えがある画面では消さない（控えがある時は、空いていれば印を書き直しておく） */
       if (typeof offlineHeld_ !== 'undefined' && offlineHeld_) {
-        try { localStorage.setItem(OFFLINE_KEY, String(offlineHeld_)); offlineHeld_ = false; } catch (eO) {}
+        try { localStorage.setItem(OFFLINE_KEY, String(offlineHeld_)); offlineHeld_ = false; } catch (eO) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reclaimSyncedDayWs_.1', eO); }
         return false;
       }
       if (localStorage.getItem(OFFLINE_KEY) !== null) return false;   /* 読めない＝catch で何も消さない */
@@ -11440,16 +11457,16 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         try { p = decodeDay_(localStorage.getItem(dayKey(d))); } catch (eD) { p = null; }
         if (!p || !p.meta || !((p.meta.rev || 0) > 0)) continue;
         localStorage.removeItem(dayKey(d));
-        if (typeof retryDirtyMarks_ === 'function') { try { retryDirtyMarks_(); } catch (eR) {} }   /* 空けた場所で印を先に付け直す */
+        if (typeof retryDirtyMarks_ === 'function') { try { retryDirtyMarks_(); } catch (eR) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reclaimSyncedDayWs_.2', eR); } }   /* 空けた場所で印を先に付け直す */
         return true;
       }
-    } catch (e) {}
+    } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reclaimSyncedDayWs_.3', e); }
     return false;
   }
   /* 2段目の回収で1日ずつ空けては書き直す。書けたら true。書けないまま空けられる日が尽きたら false */
   function lsWriteFreeingSynced_(key, enc, keepDate) {
     while (reclaimSyncedDayWs_(keepDate)) {
-      try { localStorage.setItem(key, enc); return true; } catch (e) {}
+      try { localStorage.setItem(key, enc); return true; } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.lsWriteFreeingSynced_.1', e); }
     }
     return false;
   }
@@ -11470,7 +11487,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     var s = new Array(HEADROOM_PROBE_LEN + 1).join('0');
     try { localStorage.setItem(HEADROOM_PROBE_KEY, s); return true; }
     catch (e) { return e || false; }
-    finally { try { localStorage.removeItem(HEADROOM_PROBE_KEY); } catch (eR) {} }
+    finally { try { localStorage.removeItem(HEADROOM_PROBE_KEY); } catch (eR) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.headroomProbeWs_.1', eR); } }
   }
   function ensureHeadroomWs_() {
     if (!syncOn()) return;
@@ -11533,7 +11550,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       /* 覚えるのは新しい方から24キーまで（据え置きで何十日も開いたままの端末でメモリを食わない）。忘れたキーは次に書く＝今までどおり */
       var ks = Object.keys(lsStored_);
       while (ks.length > 24) delete lsStored_[ks.shift()];
-    } catch (e) { try { delete lsStored_[key]; } catch (e2) {} }
+    } catch (e) { try { delete lsStored_[key]; } catch (e2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.lsNoteStored_.1', e2); } }
   }
   /* ignoreAt=true … 保存の時刻（meta.updatedAt）の違いは見ない（doSave が「中身は前のまま」を見分ける時だけ） */
   function lsSameAsStored_(key, obj, ignoreAt) {
@@ -11577,7 +11594,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       toast(okStash
         ? dateLabel(date) + ' の保存データを読み込めませんでした。原本を退避し、新規として開きます'
         : dateLabel(date) + ' の保存データを読み込めませんでした（原本の退避にも失敗）。新規として開きます', true);
-    } catch (e2) {}
+    } catch (e2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.stashCorruptDay_.1', e2); }
   }
   function loadDayData(date) {
     var raw = null;
@@ -11604,16 +11621,16 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         /* ロック日は保存配置の凍結が最優先＝現在ロスター基準の列並べ替え・予約席再主張・孤児退避を
          * 一切かけない（開くたびに過去日が今のマスタで組み替わるのを止める）。sanitizeTasks は上で適用済。 */
         if (p.columns && !onceLockedMeta_(p)) {   /* 一度ロックした日も列を並べ直さない（2026-10-16） */
-          try { if (IM.restoreNightFromDaySlots(p.staff, p.columns, p.tasks, p.meta.shiftStamp) > 0) overlapRepairs_++; } catch (eRn) {}   /* 日勤の列へ入った夜勤の札を夜勤の列へ戻す（2026-12-01・空の夜勤列を消す前に・直した盤面はサーバーへ送る） */
+          try { if (IM.restoreNightFromDaySlots(p.staff, p.columns, p.tasks, p.meta.shiftStamp) > 0) overlapRepairs_++; } catch (eRn) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.loadDayData.1', eRn); }   /* 日勤の列へ入った夜勤の札を夜勤の列へ戻す（2026-12-01・空の夜勤列を消す前に・直した盤面はサーバーへ送る） */
           IM.normalizeNightOrder(p.columns, p.staff);           /* 夜勤列を施設→訪問順へ（既存保存日も即反映） */
           IM.normalizeFacilityOrder(p.columns, p.staff);        /* 施設列を出勤時間順へ（早番=左・既存保存日も即反映） */
           IM.normalizeNightCareDivision(p.columns, p.staff, p.tasks);  /* 深夜2:00以降の夜勤支援を夜訪問列へ */
           IM.mergeStrayNightCols(p.columns, p.staff, p.tasks);         /* 誤判定で増えた夜勤3列目(care無し)を除去＝2列に */
           /* 列固定の自己修復: flags欠落をrosterから復元→予約スロット(訪問1/訪問12等)の再主張(人+タスク入替)。
            * rescueOrphanTasks より前＝入替で勤務時間外になった枠は直後のrescueが従来どおり退避する。 */
-          try { SH.applyFlagsFromRoster(p.staff, getRosterStaff_()); } catch (eFl) {}
-          try { IM.reassertReservedSlots(p.staff, p.columns, p.tasks, resolveReservedFlags_); } catch (eRs) {}
-          try { recordReserveDiag_(p.staff, 'load', date); } catch (eD) {}
+          try { SH.applyFlagsFromRoster(p.staff, getRosterStaff_()); } catch (eFl) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.loadDayData.2', eFl); }
+          try { IM.reassertReservedSlots(p.staff, p.columns, p.tasks, resolveReservedFlags_); } catch (eRs) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.loadDayData.3', eRs); }
+          try { recordReserveDiag_(p.staff, 'load', date); } catch (eD) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.loadDayData.4', eD); }
           IM.rescueOrphanTasks(p.staff, p.tasks);   /* 安全網: 参照先を失った支援枠を未配置トレイへ(消失防止・要件1) */
           /* 重畳解消（2026-09-10）: 上の整形(夜勤寄せ・予約席再主張)は同一列の時間重複を再生成し得るため、読込の出口で
            * 不変条件(同一職員の枠は重ならない)を通す。非当日の送信 pushDayFor_ もこの出力を使う＝サーバーへ重畳版を送らない。
@@ -11622,12 +11639,12 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
             try {
               var ovlL_ = M.normalizeOverlap(null, p.tasks, p.staff);
               if (ovlL_.changed) { p.tasks = ovlL_.tasks; overlapRepairs_++; }
-            } catch (eOvL) {}
+            } catch (eOvL) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.loadDayData.5', eOvL); }
           }
         }
         return p;
       }
-    } catch (e) { /* 破損時は新規扱い（下で原本を退避してから返す） */ }
+    } catch (e) { /* 破損時は新規扱い（下で原本を退避してから返す） */ if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.loadDayData.6', e); }
     /* ここに到達＝原本はあるのに復号／スキーマ検証を通らなかった。新規扱いで上書きされる前に退避する。
      * raw が空・不存在の場合は上の early return 済み＝退避不要（未作成の日は破損ではない）。 */
     if (raw) stashCorruptDay_(date, raw);
@@ -11641,7 +11658,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         /* 日付形式のキーのみ＝破損退避(wsday_<date>_corrupt)を「保存日」として拾わない */
         if (k && k.indexOf('wsday_') === 0 && /^\d{4}-\d{2}-\d{2}$/.test(k.substring(6))) out.push(k.substring(6));
       }
-    } catch (e) {}
+    } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.listSavedDates.1', e); }
     out.sort();
     return out;
   }
@@ -11666,13 +11683,13 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         var k = localStorage.key(i);
         var mCorrupt = k && /^wsday_(\d{4}-\d{2}-\d{2})_corrupt$/.exec(k);
         if (mCorrupt) {
-          if (mCorrupt[1] < limit) { try { localStorage.removeItem(k); } catch (e3) {} }
+          if (mCorrupt[1] < limit) { try { localStorage.removeItem(k); } catch (e3) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.pruneOld.1', e3); } }
           continue;
         }
         if (!k || k.indexOf('wsbase_') !== 0) continue;
         var isConflict = k.indexOf('wsbase_conflict_') === 0;
         var dt = k.replace('wsbase_conflict_', '').replace('wsbase_', '');
-        if (dt < limit && !(!isConflict && dirty[dt])) { try { localStorage.removeItem(k); } catch (e2) {} }
+        if (dt < limit && !(!isConflict && dirty[dt])) { try { localStorage.removeItem(k); } catch (e2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.pruneOld.2', e2); } }
       }
       /* 古い3-way祖先(wsbase_<date>)を保持期限より早く掃除する（容量対策・2026-09-23）。
        * 祖先はサーバー版を採用するたびに saveBase_ が作り直す（日データと同じ大きさ）ため、閲覧しただけの
@@ -11693,9 +11710,9 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
        * 競合退避(wsbase_conflict_)・破損退避・他アプリのキーはこの規則の対象外（上の保持期限掃除のみ）。 */
       var baseLimit = shiftDate(todayKey(), -BASE_KEEP_DAYS);
       var curDate = null;
-      try { curDate = (typeof ui !== 'undefined' && ui) ? ui.currentDate : null; } catch (eUi) {}
+      try { curDate = (typeof ui !== 'undefined' && ui) ? ui.currentDate : null; } catch (eUi) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.pruneOld.3', eUi); }
       var hashDate = null;
-      try { hashDate = parseDateHash_(location.hash); } catch (eHd) {}
+      try { hashDate = parseDateHash_(location.hash); } catch (eHd) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.pruneOld.4', eHd); }
       var oldBases = [], mBase, bObj;
       for (i = 0; i < localStorage.length; i++) {
         k = localStorage.key(i);
@@ -11709,8 +11726,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         oldBases.push(k);
       }
       /* 走査中に消すと添字がずれるため、集めてから消す */
-      for (i = 0; i < oldBases.length; i++) { try { localStorage.removeItem(oldBases[i]); } catch (e5) {} }
-    } catch (e) {}
+      for (i = 0; i < oldBases.length; i++) { try { localStorage.removeItem(oldBases[i]); } catch (e5) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.pruneOld.5', e5); } }
+    } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.pruneOld.6', e); }
   }
   /* localStorage 全キーの使用量を用途別に集計する（読み取り専用・表示用）。
    * 戻り値: { bytes, dayCount, groups:[{label, bytes}] }。groups は表示順固定で、合計は bytes と一致する。
@@ -11828,13 +11845,13 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   /* 手動保存（💾ボタン / Ctrl・Cmd+S）。編集中入力を確定→localStorage即保存(400msデバウンス迂回)→クラウドへ即時push。
    * 同期先未設定でも端末には保存される。 */
   function manualSave() {
-    try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e0) {}
+    try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e0) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.manualSave.1', e0); }
     if (ui.altId) { doSave(); altPushNow_(); return; }   /* 案はサーバーへすぐ送る（案の保存の表示は altPushNow_ が出す） */
     doSave();
     var synced = false;
-    try { if (typeof syncOn === 'function' && syncOn()) { pushDayNow(); synced = true; } } catch (e1) {}
+    try { if (typeof syncOn === 'function' && syncOn()) { pushDayNow(); synced = true; } } catch (e1) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.manualSave.2', e1); }
     /* 取り直し待ちの日は push が入口で止まる＝クラウドへは行っていない。「保存しました」と言い切らない */
-    try { if (isRefetchHeld_(store.get().meta.date)) synced = false; } catch (e2) {}
+    try { if (isRefetchHeld_(store.get().meta.date)) synced = false; } catch (e2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.manualSave.3', e2); }
     if (versionHold_) synced = false;   /* 公開中の版を確かめている間は送っていない（2026-10-17） */
     var btn = $('btnSave');
     if (btn) {
@@ -11868,12 +11885,12 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     if (typeof ui !== 'undefined' && ui.altId) leaveAltCore_();   /* 案を見ていたら、案の保存を確定してから本番へ戻る（案の盤面を本番として保存しない） */
     /* 離れる日: 人の編集があれば「仮の盤面」の印を消す。メモリの印は捨てる（戻った時に古い入れ替え回数と比べて
      * 端末の印まで消さないように。戻った時は rearmSeeded_ が数え直す・反証レビュー 2026-10-13） */
-    if (altLeaving_) { altLeaving_ = false; try { delete seedMark_[ui.currentDate]; } catch (eSl) {} }   /* 案の盤面の数えで本番の印を消さない */
-    else { try { seededUntouched_(ui.currentDate); delete seedMark_[ui.currentDate]; } catch (eSd) {} }
+    if (altLeaving_) { altLeaving_ = false; try { delete seedMark_[ui.currentDate]; } catch (eSl) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.switchDate.1', eSl); } }   /* 案の盤面の数えで本番の印を消さない */
+    else { try { seededUntouched_(ui.currentDate); delete seedMark_[ui.currentDate]; } catch (eSd) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.switchDate.2', eSd); } }
     if (saveTimer) { clearTimeout(saveTimer); doSave(); }
     /* 切替前の未送信pushを確実に送る。残タイマーを放置すると
      * ①直前2.5秒以内の編集が未送信のまま滞留 ②切替後に発火して新日付を旧revで送る自己競合、の両方が起きる */
-    if (pushDayTimer) { clearTimeout(pushDayTimer); pushDayTimer = null; try { pushDayNow(); } catch (ePd) {} }
+    if (pushDayTimer) { clearTimeout(pushDayTimer); pushDayTimer = null; try { pushDayNow(); } catch (ePd) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.switchDate.3', ePd); } }
     ui.currentDate = date;
     ui.selectedIds = [];
     /* 日付ルーティング: URLハッシュを現在日に更新（履歴エントリ生成＝ブラウザ戻る/進むで日付移動・
@@ -11881,18 +11898,18 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
      * 自己更新フラグで hashchange の再帰を防ぐ。 */
     try {
       if (location.hash !== '#' + date) { hashNavigating_ = true; location.hash = '#' + date; }
-    } catch (eHash) {}
+    } catch (eHash) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.switchDate.4', eHash); }
     var repSw0_ = overlapRepairs_;   /* この切替で重畳解消が起きたか（下の偽dirty補正の抑止判定） */
-    try { ensureBase_(date); } catch (eEb) {}   /* 祖先の作り直しは読込・自動調整より前（ensureBase_ のコメント） */
+    try { ensureBase_(date); } catch (eEb) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.switchDate.5', eEb); }   /* 祖先の作り直しは読込・自動調整より前（ensureBase_ のコメント） */
     var day = loadDayData(date) || S.emptyDay(date);
     day.meta.date = date;
     var wasDirtySw = false;
-    try { wasDirtySw = isDayDirty_(date) || !!(typeof dirtyWriteFailed_ === 'object' && dirtyWriteFailed_ && dirtyWriteFailed_[date]); } catch (eDs) {}   /* 印を書けず控えだけの日も未送信（偽dirty補正で控えを落とさない） */
+    try { wasDirtySw = isDayDirty_(date) || !!(typeof dirtyWriteFailed_ === 'object' && dirtyWriteFailed_ && dirtyWriteFailed_[date]); } catch (eDs) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.switchDate.6', eDs); }   /* 印を書けず控えだけの日も未送信（偽dirty補正で控えを落とさない） */
     store.dispatch({ type: 'INIT_DAY', day: day, frozen: initFrozen_(day) });
-    try { rearmSeeded_(day.meta.date || ui.currentDate); } catch (eRs) {}
-    try { noteLoadMark_(date, wasDirtySw); } catch (eLm) {}
-    try { store.auto(seedFromMaster); } catch (e) {}   /* 自動生成は履歴非汚染(手動imMasterSeedは非ラップ=Undo可) */
-    try { reconcileWeekly(); } catch (e) {}   /* ラッパ内で autoPlaceCareInStore_ も走る(要件2) */
+    try { rearmSeeded_(day.meta.date || ui.currentDate); } catch (eRs) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.switchDate.7', eRs); }
+    try { noteLoadMark_(date, wasDirtySw); } catch (eLm) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.switchDate.8', eLm); }
+    try { store.auto(seedFromMaster); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.switchDate.9', e); }   /* 自動生成は履歴非汚染(手動imMasterSeedは非ラップ=Undo可) */
+    try { reconcileWeekly(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.switchDate.10', e); }   /* ラッパ内で autoPlaceCareInStore_ も走る(要件2) */
     /* 偽dirty補正（seed/reconcile の後で行う）：INIT_DAY→subscribe→schedulePushDay は
      * lastPushed.day(全日付共有の単一スロット)比較で判定するため、切替のたびに新日付を偽dirtyにする。
      * さらに空日のマスタ自動生成(seedFromMaster)も subscribe 経由で dirty を立てる。実際に未送信でない日は
@@ -11907,7 +11924,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         clearDayDirty_(date);
         if (pushDayTimer) { clearTimeout(pushDayTimer); pushDayTimer = null; }
       }
-    } catch (eSw) {}
+    } catch (eSw) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.switchDate.11', eSw); }
     /* クラウドの当日盤面を取得後、シフト出勤者を自動反映（手動編集は保護）。
      * care 取得完了 → 当日盤面 pull の順序を担保（pullAll と同方針）。
      * pullDayNow は INIT_DAY 直後に reconcile(剪定強化版)を掛けるため、先にローカル care を
@@ -11916,13 +11933,13 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     try {
       pullCareLight_(function () {
         pullDayNow(date, false, null, function () {
-          try { store.auto(migrateDay); } catch (eM) {}   /* migrateDay の自動書換を履歴非汚染に */
+          try { store.auto(migrateDay); } catch (eM) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.switchDate.12', eM); }   /* migrateDay の自動書換を履歴非汚染に */
           /* 並びの当てはめはシフトの反映が済んでから（前回の勤務で列を決めない） */
-          if (settings.shiftAuto) { try { applyShiftForDate(date, { auto: true }, function () { routineAfterPull_(date); }); } catch (e2) {} }
+          if (settings.shiftAuto) { try { applyShiftForDate(date, { auto: true }, function () { routineAfterPull_(date); }); } catch (e2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.switchDate.13', e2); } }
           else routineAfterPull_(date);
         });
       });
-    } catch (e) {}
+    } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.switchDate.14', e); }
   }
 
   /* ===== 控えの案（2026-10-20 本人指示「職員の出勤次第でいくつかワークスケジュールを事前準備しておく」・本人選択） =====
@@ -11949,7 +11966,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   }
   function altAvailable_() {
     if (wsIsFieldDevice_()) return false;
-    try { if (fieldMarksOnly_(ui.currentDate)) return false; } catch (eF) {}
+    try { if (fieldMarksOnly_(ui.currentDate)) return false; } catch (eF) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.altAvailable_.1', eF); }
     try { if (!(window.SUKv && window.SUKv.routed && window.SUKv.routed(dayKey(ui.currentDate)))) return false; } catch (eR) { return false; }
     return syncOn();
   }
@@ -12137,7 +12154,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     ui.altId = null;
     altLastSig_ = '';
     altLeaving_ = true;   /* 次の switchDate は「仮の盤面」の数えを案の盤面で比べない（本番の印を消さない） */
-    try { document.body.classList.remove('alt-mode'); } catch (eB) {}
+    try { document.body.classList.remove('alt-mode'); } catch (eB) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.leaveAltCore_.1', eB); }
   }
   function leaveAlt_() {
     if (!ui.altId) return;
@@ -12155,7 +12172,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     if (!ui.altId) {
       /* 本番の保留をここで確定（案に切り替える前に、本番の保存と送信を済ませる） */
       if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; doSave(); }
-      if (pushDayTimer) { clearTimeout(pushDayTimer); pushDayTimer = null; try { pushDayNow(); } catch (ePd) {} }
+      if (pushDayTimer) { clearTimeout(pushDayTimer); pushDayTimer = null; try { pushDayNow(); } catch (ePd) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.enterAlt_.1', ePd); } }
     } else if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; doSave(); }
     var src = altBoardFor_(a);
     var b = JSON.parse(JSON.stringify(src.board));
@@ -12164,11 +12181,11 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     delete b.meta.locked; delete b.meta.lockedAt;
     ui.altId = id;
     ui.selectedIds = [];
-    try { document.body.classList.add('alt-mode'); } catch (eB) {}
+    try { document.body.classList.add('alt-mode'); } catch (eB) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.enterAlt_.2', eB); }
     try {
       var h = '#' + ui.currentDate + '~alt-' + id;
       if (location.hash !== h) { hashNavigating_ = true; location.hash = h; }
-    } catch (eH) {}
+    } catch (eH) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.enterAlt_.3', eH); }
     altLastSig_ = '';
     store.dispatch({ type: 'INIT_DAY', day: b, frozen: false });
     altLastSig_ = daySig(store.get());
@@ -12178,7 +12195,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   }
   function openAltById_(id) {
     if (!altAvailable_()) { toast('案は事務所の PC で、サーバーにつながっている時だけ使えます', true); return; }
-    loadAlts_(ui.currentDate).then(function () { if (!enterAlt_(id)) { try { hashNavigating_ = true; location.replace('#' + ui.currentDate); } catch (e) {} } })
+    loadAlts_(ui.currentDate).then(function () { if (!enterAlt_(id)) { try { hashNavigating_ = true; location.replace('#' + ui.currentDate); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.openAltById_.1', e); } } })
       .catch(function () { toast('案を読めませんでした（回線を確かめてください）', true); });
   }
   /* ほかの PC が案を直したかの確かめ（pollTick_ から・案を表示中だけ） */
@@ -12202,7 +12219,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         toast('この案はほかの PC で直されたため、最新を表示しました');
         renderAll();
       });
-    }).catch(function () {});
+    }).catch(function () { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.altPoll_.1', arguments[0]); });
   }
   function newAltId_() {
     var s = '';
@@ -12434,7 +12451,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     if (!id || ui.altId) return;
     if (!altAvailable_()) {
       if (tries < 20 && !wsIsFieldDevice_()) { setTimeout(function () { restoreAltFromHash_(tries + 1); }, 1000); return; }
-      try { hashNavigating_ = true; location.replace('#' + ui.currentDate); } catch (e) {}
+      try { hashNavigating_ = true; location.replace('#' + ui.currentDate); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.restoreAltFromHash_.1', e); }
       return;
     }
     openAltById_(id);
@@ -12567,7 +12584,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       if (tm) clearTimeout(tm);
       if (v) csGate_.ok = true; else csGate_.at = Date.now();
       csGate_.busy = null;
-      for (var i = 0; i < waiters.length; i++) { try { waiters[i](!!v, !!said); } catch (eW) {} }
+      for (var i = 0; i < waiters.length; i++) { try { waiters[i](!!v, !!said); } catch (eW) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.fin.1', eW); } }
     }
     tm = setTimeout(function () { fin(false); }, CS_GATE_CAP_MS);   /* 答えが返らないまま待ち続けない */
     try {
@@ -12575,7 +12592,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         /* 通信が届かなかった時、supabase-js は投げずに status 0 の error で返す＝答えていない側に数える */
         fin(!!(r && !r.error && r.data && r.data.ok === true), !!r && !(r.error && r.status === 0));
       }, function (e) {
-        try { if (typeof wsNote_ === 'function') wsNote_('週間計画の版の口', e); } catch (eN) {}
+        try { if (typeof wsNote_ === 'function') wsNote_('週間計画の版の口', e); } catch (eN) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.csGateCheck_.1', eN); }
         fin(false);
       });
     } catch (e) { fin(false); }
@@ -12618,7 +12635,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         var p = JSON.parse(raw);
         if (p && p.weekdays) return IM.stripMasterDaycare_(p);
       }
-    } catch (e) {}
+    } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.loadMaster.1', e); }
     return null;
   }
   function loadCareDb() {
@@ -12650,7 +12667,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       if (old) localStorage.setItem(CARE_KEY + '_backup_ws', old);
       if (typeof careStripAppVer_ === 'function') careStripAppVer_(db);   /* 版の印は端末に残さない（反証レビュー 2026-11-27） */
       localStorage.setItem(CARE_KEY, JSON.stringify(db));
-      try { schedulePushCare(); } catch (e2) {}
+      try { schedulePushCare(); } catch (e2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.saveCareDb.1', e2); }
       return true;
     } catch (e) { return false; }
   }
@@ -12891,7 +12908,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     dupToastTimer_ = setTimeout(function () {
       var n = dupToastN_; dupToastN_ = 0; dupToastTimer_ = null;
       /* 件数は「消した余分の数」（2026-10-09 本人指示で文言を修正: 旧文言は支援がその件数ぶん消えたように読めた） */
-      try { toast('同じ支援が二重になっていた分を整理しました（余分な ' + n + '件を削除。担当・内容・チェック・実施済みは残した方へ引き継ぎ済み）'); } catch (e) {}
+      try { toast('同じ支援が二重になっていた分を整理しました（余分な ' + n + '件を削除。担当・内容・チェック・実施済みは残した方へ引き継ぎ済み）'); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reportDupClean_.1', e); }
     }, 1600);
   }
   /* 全消失ガード（M.rebaseDay）が働いた時の告知。支援が丸ごと消える統合結果を差し戻した＝
@@ -12899,10 +12916,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   function reportWipeGuard_(mg, date) {
     try {
       var n = mg && mg.wipeKept;
-      try { delete mg.wipeKept; } catch (eW0) {}   /* 保存・送信物には残さない */
+      try { delete mg.wipeKept; } catch (eW0) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reportWipeGuard_.1', eW0); }   /* 保存・送信物には残さない */
       if (!(n > 0)) return;
       toast('⚠️ ' + date + ' の支援が消える同期を止めました（' + n + '件を復元）。全ての端末でページを再読み込みしてください', true);
-    } catch (eW) {}
+    } catch (eW) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reportWipeGuard_.2', eW); }
   }
   function reportOverlapRepair_() {
     var rep = null;
@@ -13018,7 +13035,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         var ch = !wsHospRev || j.rev !== wsHospRev.rev || j.srev !== wsHospRev.srev;
         wsHospRev = { rev: j.rev, srev: j.srev };
         if (ch) wsFetchHosp_();   /* 次の描画から新しい値が使われる */
-      }).catch(function () {});
+      }).catch(function () { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.wsWatchMasterState_.1', arguments[0]); });
   }
 
   /* 件数は【日付とセット】で持つ。日付を跨いでも前日の件数が出続けないようにするため
@@ -13101,7 +13118,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       if (d && d.meta && d.meta.fromAlt) return 'fromalt';
       if (typeof shiftFbShown_ !== 'undefined' && shiftFbShown_) return 'stale';
       if (onceLockedMeta_(d)) return 'held';
-    } catch (e) {}
+    } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.shiftHeldReason_.1', e); }
     return (!settings.shiftAuto) ? 'autooff' : '';
   }
   /* ★定期検知（2026-08-03）。従来は日付切替・起動・手動取込・同期受信のときしか調べておらず、
@@ -13132,7 +13149,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         lockedShiftChg_ = { date: date, n: n };
         paintShiftChgBadge_();
       });
-    } catch (e) {}
+    } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.watchPendingShift_.1', e); }
   }
   function paintShiftChgBadge_() {
     var b = $('badgeShiftChg');
@@ -13174,7 +13191,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       var o = seedLs_();
       if (on) o[date] = 1; else delete o[date];
       localStorage.setItem(SEED_LS, JSON.stringify(o));
-    } catch (e) {}
+    } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.seedLsSet_.1', e); }
   }
   function seedMarkNow_() {
     try { return store.userSeq ? (store.initSeq() + ':' + store.userSeq()) : null; } catch (e) { return null; }
@@ -13253,7 +13270,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    * Core_ の早期return(イベント無し等)に依らず未配置ケアの自動配置を保証する(要件2)。 */
   function reconcileWeekly() {
     /* ロック中・一度ロックした日は週間計画同期・自動配置をしない。変更があるかだけ数えて印で知らせる（2026-10-16） */
-    if (autoHeld_()) { try { countWeeklyPending_(); } catch (eWp) {} return; }
+    if (autoHeld_()) { try { countWeeklyPending_(); } catch (eWp) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reconcileWeekly.1', eWp); } return; }
     /* この端末にまだ無い日（空の盤面）で、サーバーの盤面をまだ取れていない間は同期しない（2026-10-16）。
      * 取る前に空の盤面へ作った支援が、届いた盤面と合わせる時に「この端末で足した支援」として残り、
      * 一度ロックした日にも週間計画の支援が入っていた（実画面の確かめで判明）。取れた後の同期（adoptServerDay_ の後）で入る */
@@ -13264,8 +13281,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     }
     weeklyChg_ = { date: '', n: 0 }; paintWeeklyChgBadge_();
     store.auto(function () {   /* 自動同期の全dispatchを履歴非汚染に＝Ctrl+Zはユーザー操作だけ戻す */
-      try { reconcileWeeklyCore_(); } catch (e) {}
-      try { autoPlaceCareInStore_(); } catch (eAP) {}
+      try { reconcileWeeklyCore_(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reconcileWeekly.2', e); }
+      try { autoPlaceCareInStore_(); } catch (eAP) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reconcileWeekly.3', eAP); }
     });
   }
   /* ── 週間計画の未反映の数え（2026-10-16）──
@@ -13325,8 +13342,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     careReconcileTimer = setTimeout(function () {
       careReconcileTimer = null;
       if (wsAfterDialog_(scheduleCareReconcile)) return;   /* 止めて知らせる窓が出ている間は盤面を組み直さず、閉じた後に回す（2026-11-13） */
-      try { reconcileWeekly(); } catch (e) {}
-      try { renderAll(); } catch (e2) {}
+      try { reconcileWeekly(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.scheduleCareReconcile.1', e); }
+      try { renderAll(); } catch (e2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.scheduleCareReconcile.2', e2); }
     }, 400);
   }
   /* 同一端末の別タブでシフトアプリが localStorage を更新したら、GAS往復を待たずに当日盤面へ即時反映する。
@@ -13388,8 +13405,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
             rememberRoster_(loc.staff);
           } else { shiftCache.at = 0; }   /* revは壊さない（正常なクラウドキャッシュのrevを温存） */
         } else { shiftCache.at = 0; }     /* 別月plan/staff/symbols＝クラウド優先で取り直させる */
-      } catch (e) {}
-      try { applyShiftForDate(ui.currentDate, { auto: true }); } catch (e2) {}
+      } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.scheduleShiftApply_.1', e); }
+      try { applyShiftForDate(ui.currentDate, { auto: true }); } catch (e2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.scheduleShiftApply_.2', e2); }
     }, 400);
   }
   function reconcileWeeklyCore_() {
@@ -13519,10 +13536,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           if (t.detailBase && !careContentsSame_(newContents, t.detailBase)) {
             patch.detailDirty = false; patch.detailBase = null;
             patch.contents = newContents;                  /* 週間計画の内容を表示に採る */
-            try { toast('週間計画で支援内容が変わっていたため、ワークスケジュール側の入力は反映しませんでした（週間計画の内容を表示します）', true); } catch (eT2) {}
+            try { toast('週間計画で支援内容が変わっていたため、ワークスケジュール側の入力は反映しませんでした（週間計画の内容を表示します）', true); } catch (eT2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.claim.1', eT2); }
           } else {
             var wbFixed = false, wbRef_ = { residentName: t.residentName, dow: dow, start: ev2.start, evId: ev2.id };
-            try { wbFixed = writeBackCareDetail_(wbRef_, t.contents, ui.currentDate); } catch (eWbC) {}
+            try { wbFixed = writeBackCareDetail_(wbRef_, t.contents, ui.currentDate); } catch (eWbC) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.claim.2', eWbC); }
             if (wbFixed) { patch.detailDirty = false; patch.detailBase = null; }
             else if (M.careRefPlanDue(careDb, wbRef_, ui.currentDate)) patch.detailLocal = true;   /* 予約が効く日の直し＝その日だけの直しとして残す */
           }
@@ -13774,10 +13791,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
      * （fail-closed に倒す）。※デイ予定と階は 2026-08-05 以降マスタ反映の対象外＝visit だけで判定する。 */
     if ((age_ >= 3 || age_ < 0) && imp_.replacedEv > 0) {
       var wk_ = 'ws_master_stale_warned', warned_ = '';
-      try { warned_ = localStorage.getItem(wk_) || ''; } catch (e0) {}
+      try { warned_ = localStorage.getItem(wk_) || ''; } catch (e0) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.syncCareFromMaster.1', e0); }
       if (warned_ !== stamp && staleWarned_ !== stamp) {
         staleWarned_ = stamp;
-        try { localStorage.setItem(wk_, stamp); } catch (e1) {}
+        try { localStorage.setItem(wk_, stamp); } catch (e1) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.syncCareFromMaster.2', e1); }
         toast('支援マスタが' + (age_ >= 0 ? age_ + 'か月前の版' : '版の分からない内容') +
               'のため、週間計画へは反映しません（週間計画の予定はそのままです）', true);
       }
@@ -13796,7 +13813,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   var careNamesCache_ = { raw: null, hosp: {}, moved: {}, pre: {} };
   function careNameSets_() {
     var raw = null;
-    try { raw = localStorage.getItem(CARE_KEY); } catch (e) {}
+    try { raw = localStorage.getItem(CARE_KEY); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.careNameSets_.1', e); }
     if (raw === careNamesCache_.raw) return careNamesCache_;
     var hosp = {}, moved = {}, pre = {};
     if (raw) {
@@ -13812,7 +13829,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
             if (r.preAdmitted) pre[r.name] = true;
           }
         }
-      } catch (e2) {}
+      } catch (e2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.careNameSets_.2', e2); }
     }
     careNamesCache_ = { raw: raw, hosp: hosp, moved: moved, pre: pre };
     return careNamesCache_;
@@ -13870,16 +13887,16 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           if (!p || !p.weekdays) { syncCareFromMaster(); return; }
           IM.stripMasterDaycare_(p);   /* ★唯一の自動経路かつ無条件 push。ここを漏らすと防御が成立しない */
           var raw = '';
-          try { raw = localStorage.getItem(MASTER_KEY) || ''; } catch (e0) {}
+          try { raw = localStorage.getItem(MASTER_KEY) || ''; } catch (e0) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.autoLoadMaster.1', e0); }
           keepRoutines_(p);   /* 固定した起床・就寝の並びは取込で消さない（2026-10-15） */
           var next = JSON.stringify(p);
           if (next === raw) { syncCareFromMaster(); return; }
           try { localStorage.setItem(MASTER_KEY, next); } catch (e) { return; }
           toast(raw ? '支援マスタを新版に更新しました' : '支援マスタを自動取込しました');
           syncCareFromMaster();
-          try { store.auto(seedFromMaster); } catch (e2) {}   /* マスタ自動取込＝履歴非汚染 */
-          try { reconcileWeekly(); } catch (e3) {}
-          try { pushMasterNow(); } catch (e4) {}
+          try { store.auto(seedFromMaster); } catch (e2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.autoLoadMaster.2', e2); }   /* マスタ自動取込＝履歴非汚染 */
+          try { reconcileWeekly(); } catch (e3) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.autoLoadMaster.3', e3); }
+          try { pushMasterNow(); } catch (e4) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.autoLoadMaster.4', e4); }
           renderAll();
         })
         .catch(function () { syncCareFromMaster(); });
@@ -13983,7 +14000,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     var alerts = M.computeAlerts(day, settings);
     B.markHeadAlerts($('board'), day, alerts.noBreak);
 
-    try { paintAltBadge_(); } catch (eAb) {}   /* 表示中の案（2026-10-20） */
+    try { paintAltBadge_(); } catch (eAb) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.renderAll.1', eAb); }   /* 表示中の案（2026-10-20） */
     try { paintConflictRestore_(); } catch (eCr) { wsNote_('控えから戻すの表示', eCr); }   /* 退避した控えから戻す入口（2026-10-27） */
     paintShiftChgBadge_();   /* ロック中のシフト変化バッジ（日付切替・再描画でも消えないよう毎回塗り直す） */
     paintWeeklyChgBadge_();   /* 週間計画の未反映（日付が変われば 0 として消える・2026-10-16） */
@@ -14132,14 +14149,14 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       if (o.key === '通所') o.closedWeekdays = closedDay;
     }
     prof.setupDone = true;
-    try { window.SUFacility.saveFacilityProfile(prof); } catch (e) {}
+    try { window.SUFacility.saveFacilityProfile(prof); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.saveFacilityFromModal.1', e); }
     hideModals();
-    try { renderAll(); } catch (e2) {}
+    try { renderAll(); } catch (e2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.saveFacilityFromModal.2', e2); }
     toast('施設情報を保存しました');
   }
   function skipFacilityWizard() {
     var prof = loadProfileSafe_();
-    if (prof) { prof.setupDone = true; try { window.SUFacility.saveFacilityProfile(prof); } catch (e) {} }
+    if (prof) { prof.setupDone = true; try { window.SUFacility.saveFacilityProfile(prof); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.skipFacilityWizard.1', e); } }
     hideModals();
   }
   /* 未設定(setupDone=false)なら初回ウィザードを表示。shift-app が先に setupDone=true にしていれば非表示。 */
@@ -14457,7 +14474,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
      * 保存した枠のみ変換＝既存データの一括改変はしない。一方向(freeへ)のみ。 */
     if (kind === 'facility') {
       var resHit_ = null;
-      try { resHit_ = findCareResidentByName_(loadCareDb(), patch.label); } catch (eRes_) {}
+      try { resHit_ = findCareResidentByName_(loadCareDb(), patch.label); } catch (eRes_) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.saveEditor.1', eRes_); }
       if (resHit_ && !resHit_.movedOut) { patch.kind = 'free'; patch.src = 'manual'; patch.facManual = true; }
     }
 
@@ -14491,7 +14508,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       /* その日だけの直しの札（detailLocal）は、切替の後に直しても週間計画へ書き戻さない（2026-11-27） */
       if (needWb_ && beforeTask && beforeTask.detailLocal) needWb_ = false;
       if (needWb_) {
-        try { wbOk = writeBackCareDetail_(beforeTask.weeklyRef, patch.contents, ui.currentDate); } catch (eW) {}
+        try { wbOk = writeBackCareDetail_(beforeTask.weeklyRef, patch.contents, ui.currentDate); } catch (eW) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.saveEditor.2', eW); }
       }
       /* ★サービス区分は週間計画アプリが正本（2026-09-12 本人裁定）＝ここからは書き戻さない。
        * ws で区分を変えた時は、書き戻す代わりに「区分は週間計画で変えてください」と伝える
@@ -14536,7 +14553,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     /* 入院フラグ（resident単位）を週間計画(care_schedule_v2)へ即時連携（要件4-1/4-2）。
      * 基準値(editHospInitial)から変わった時だけ書込む＝未操作の新規枠で誤って退院にしない。 */
     if (kind === 'care' && $('edHospitalized') && $('edHospitalized').checked !== ui.editHospInitial) {
-      try { setResidentHospitalized_(residentName, $('edHospitalized').checked); } catch (eH) {}
+      try { setResidentHospitalized_(residentName, $('edHospitalized').checked); } catch (eH) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.saveEditor.3', eH); }
     }
     if (ootReason_) toast('⏰ ' + ootReason_ + '（指定時間のまま保存しました）');   /* 勤務時間外を含む枠の非ブロッキング告知（保存はブロックしない） */
     hideModals();
@@ -14620,7 +14637,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     var day = store.get();
     /* 手動TSV貼付は氏名のみで flags が無い＝予約スロット(自由枠①/外部支援専任⑫)が発火しないため、
      * fillSlots へ渡す前に非公開 roster から特例フラグを解決して付与する（roster 未取得時は無変更）。 */
-    try { var roster0 = getRosterStaff_(); if (roster0) SH.applyFlagsFromRoster(r.staff, roster0); } catch (eRf) {}
+    try { var roster0 = getRosterStaff_(); if (roster0) SH.applyFlagsFromRoster(r.staff, roster0); } catch (eRf) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.applyShiftText.1', eRf); }
     /* スロット日: 配置済みの支援はそのまま、列へ職員名を流し込む（手動貼付け＝明示取込なので全上書き） */
     var fillRes = IM.fillSlots(day.staff, day.columns, r.staff, { force: true });
     var msg;
@@ -14632,10 +14649,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         for (tiM = 0; tiM < day.tasks.length; tiM++) { var cM = {}; for (tkM in day.tasks[tiM]) { if (Object.prototype.hasOwnProperty.call(day.tasks[tiM], tkM)) cM[tkM] = day.tasks[tiM][tkM]; } tcM.push(cM); }
         var movedM = IM.remapTasksToOccupant(day.staff, fillRes.staff, tcM);
         if (movedM > 0) store.dispatch({ type: 'SET_TASKS', tasks: tcM });
-      } catch (eRmT) {}
+      } catch (eRmT) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.applyShiftText.2', eRmT); }
       store.dispatch({ type: 'SET_STAFF', staff: fillRes.staff, columns: fillRes.columns });
-      try { store.dispatch({ type: 'SET_META', patch: { shiftStamp: SH.attendanceStamp(r.staff) } }); } catch (e) {}
-      try { runManual_(finalizeBoard); } catch (eF) {}   /* 本人の貼り付け＝一度ロックした日でも仕上げを通す（2026-10-16） */
+      try { store.dispatch({ type: 'SET_META', patch: { shiftStamp: SH.attendanceStamp(r.staff) } }); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.applyShiftText.3', e); }
+      try { runManual_(finalizeBoard); } catch (eF) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.applyShiftText.4', eF); }   /* 本人の貼り付け＝一度ロックした日でも仕上げを通す（2026-10-16） */
       msg = '出勤者 ' + fillRes.filled + '名を列へ反映しました（支援の配置は維持）';
       if (fillRes.added) msg += '／列を ' + fillRes.added + '追加';
     } else {
@@ -14704,7 +14721,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     store.dispatch({ type: 'ADD_TASKS', tasks: r.tasks });
     /* 取込直後に reconcile を一回走らせ、既に盤面にある同一eventタスクとの二重を即収束させる
      * （置換チェック未時に同一evIdが並ぶのを根治。reconcileはevId冪等で既存挙動を壊さない）。 */
-    try { runManual_(reconcileWeekly); } catch (eRW) {}   /* 本人の取込＝一度ロックした日でも二重の収束を通す（2026-10-16） */
+    try { runManual_(reconcileWeekly); } catch (eRW) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.applyWeeklyJson.1', eRW); }   /* 本人の取込＝一度ロックした日でも二重の収束を通す（2026-10-16） */
     var msg = 'タスク ' + r.tasks.length + '件を生成' +
       (preset ? '（前回実績から ' + preset + '件を自動配置）' : '') +
       (r.errors.length ? '／スキップ ' + r.errors.length + '件' : '');
@@ -14721,7 +14738,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      setTimeout(function () { try { URL.revokeObjectURL(a.href); } catch (e) {} }, 4000);
+      setTimeout(function () { try { URL.revokeObjectURL(a.href); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.downloadFile.1', e); } }, 4000);
       toast(name + ' をダウンロードしました');
     } catch (e) {
       toast('ダウンロードに失敗しました', true);
@@ -14788,7 +14805,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         var v = window.SUKv.marksOnlyFor(dayKey(date || ui.currentDate));
         if (v === true || v === false) return v;
       }
-    } catch (e) {}
+    } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.fieldMarksOnly_.1', e); }
     return marksOnlySeen_;
   }
   /* ═══ 現場の端末の盤面ガード（2026-10-11・監査10月版 第2版 ワークスケジュール 第2手）═══
@@ -14824,7 +14841,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   function fieldToast_() {
     var now = Date.now();
     fieldBlockedAt_ = now;   /* 止めた操作の呼び手が続けて出す「〜しました」を抑える（toast） */
-    if (now - fieldToastAt_ > 4000) { fieldToastAt_ = now; try { toast(FIELD_BOARD_MSG, true); } catch (e) {} }
+    if (now - fieldToastAt_ > 4000) { fieldToastAt_ = now; try { toast(FIELD_BOARD_MSG, true); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.fieldToast_.1', e); } }
   }
   /* 本人の操作から始まる作り直しの入口で呼ぶ。現場の端末なら知らせて true（呼び手はそこで止める） */
   function fieldBlock_() {
@@ -14838,7 +14855,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     st.dispatch = function (action) {
       if (wsIsFieldDevice_() && !(st.inAuto && st.inAuto()) && !fieldAllows_(action)) {
         fieldToast_();
-        try { renderAll(); } catch (eR) {}   /* ドラッグ中の見た目を元に戻す */
+        try { renderAll(); } catch (eR) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.dispatch.1', eR); }   /* ドラッグ中の見た目を元に戻す */
         return;
       }
       return raw.call(st, action);
@@ -14934,7 +14951,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     }
   }
   function renderExportPane() {
-    try { renderMedColorName_(); } catch (eMc) {}
+    try { renderMedColorName_(); } catch (eMc) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.renderExportPane.1', eMc); }
     var wrap = $('exMedList');
     wrap.innerHTML = '';
     var care = loadCareDb();
@@ -15349,14 +15366,14 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       board.style.minWidth = '0'; board.style.width = '';
       w = measurePrintW_(board);
     }
-    try { fitPrintText(board); } catch (e) {}   /* 時刻拡大/名前1行/内容折返し(zoom前に実測) */
+    try { fitPrintText(board); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.fitPrint.1', e); }   /* 時刻拡大/名前1行/内容折返し(zoom前に実測) */
     /* 両軸フィット: 横幅・縦高とも用紙内に収める等方zoom＝A3縦1枚に必ず収める。拡大はしない */
     var hgt = board.scrollHeight || 1;          /* ヘッダ+canvas の全高 */
     var z = Math.min(PRINT_AVAIL.w / w, PRINT_AVAIL.h / hgt);
     if (z > 1) z = 1;
     board.style.width = w + 'px';
     board.style.zoom = z;
-    try { addPrintNotes(board, scrBoardW, scrBoardH); } catch (e) {}   /* 全体コメントを盤面へ静的複製(zoom後＝1ページ測定に影響させない・画面座標を写像) */
+    try { addPrintNotes(board, scrBoardW, scrBoardH); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.fitPrint.2', e); }   /* 全体コメントを盤面へ静的複製(zoom後＝1ページ測定に影響させない・画面座標を写像) */
     } catch (eFit) {
       /* 途中失敗時は印刷状態を残さず画面へ復帰＝崩れ・印刷ロックを防ぐ(要件1) */
       try { unfitPrint(); } catch (e2) {
@@ -15368,7 +15385,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     /* 冪等化(要件1): 既に復元済みなら何もしない＝afterprint/タイマー/matchMediaの多重呼びでrenderAll連発を防ぐ */
     if (!printActive && !document.body.classList.contains('printing')) return;
     var board = $('board');
-    try { removePrintNotes(board); } catch (e) {}
+    try { removePrintNotes(board); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.unfitPrint.1', e); }
     document.body.classList.remove('printing');
     clearBoardStyle_(board);
     var wrap = $('boardWrap');
@@ -15380,10 +15397,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       printSavedScroll = null;
     }
     printActive = false;
-    try { renderAll(); } catch (e) {}   /* 画面scale+レイアウト(printMode無)へ復元 */
-    try { renderNotes(); } catch (e) {}   /* 印刷中に抑止していたノート再描画を復帰 */
+    try { renderAll(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.unfitPrint.2', e); }   /* 画面scale+レイアウト(printMode無)へ復元 */
+    try { renderNotes(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.unfitPrint.3', e); }   /* 印刷中に抑止していたノート再描画を復帰 */
     /* 印刷中に止めていたサーバー取込を取り戻す（20秒ギャップを外して1回だけ即pull） */
-    try { if (syncOn()) { lastPullAt = 0; pullAll(false); } } catch (e) {}
+    try { if (syncOn()) { lastPullAt = 0; pullAll(false); } } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.unfitPrint.4', e); }
   }
 
   /* ===== 24時間配置・食事対応表（A4縦・2026-10-27 本人指示） =====
@@ -15431,7 +15448,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     for (i = 0; i < r.meals.length; i++) if (!r.meals[i].ok) msg.push('<span class="ng">× ' + escH_(r.meals[i].label) + '（' + escH_(WSStaffing.minToHM(r.meals[i].from) + '〜' + WSStaffing.minToHM(r.meals[i].to)) + '）に食事対応の枠がありません</span>');
     for (i = 0; i < r.excluded.length; i++) if (r.excluded[i].why !== 'サービス提供責任者') msg.push('<span class="ng">' + escH_(r.excluded[i].name) + '：' + escH_(r.excluded[i].why) + '</span>');
     if (ui.altId) msg.push('<span class="ng">控えの案を表示しています。紙の見出しに「（案：' + escH_(st.info.altName) + '）」と出ます</span>');
-    try { if (isDayDirty_(ui.currentDate)) msg.push('まだ送っていない変更があります（この端末の盤面で作っています）'); } catch (eD) {}
+    try { if (isDayDirty_(ui.currentDate)) msg.push('まだ送っていない変更があります（この端末の盤面で作っています）'); } catch (eD) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.staff24Render_.1', eD); }
     if (!msg.length) msg.push('24時間の配置・食事対応の枠とも、抜けはありません。');
     msg.push('このプレビューは開いた時点の盤面です。印刷する時に、その時点の盤面で作り直します。');
     $('rpMsg').innerHTML = msg.join('<br>');
@@ -15482,7 +15499,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     $('rpFrom').value = ui.currentDate; $('rpTo').value = shiftDate(ui.currentDate, 6);
     staff24RenderSm_();
     staff24Render_();
-    try { ($('rpPrint').disabled ? $('rpClose') : $('rpPrint')).focus(); } catch (e) {}
+    try { ($('rpPrint').disabled ? $('rpClose') : $('rpPrint')).focus(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.openStaff24_.1', e); }
     /* 施設職員は最低1名が前提。誰もいない時間があれば、開いた時にアラートで知らせる（2026-10-27 本人指示）。窓を描いてから出す */
     setTimeout(function () {
       var st = staff24State_();
@@ -15497,7 +15514,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     staff24RangeReset_();   /* 読んだ期間の盤面（氏名を含む）を捨てる */
     var p = $('rpPreview'); if (p) p.innerHTML = '';
     var sl = $('rpSmList'); if (sl) sl.innerHTML = '';
-    try { $('btnStaff24').focus(); } catch (e) {}
+    try { $('btnStaff24').focus(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.closeStaff24_.1', e); }
   }
   function printStaff24_(ok_) {
     if (!window.SUPrint) { toast('印刷の部品（su-print.js）を読み込めていません。ページを読み込み直してください', true); return; }
@@ -15724,12 +15741,12 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       var d_ = store.get();
       d_.meta.notes = notesSnap_ ? JSON.parse(notesSnap_) : (d_.meta.notes || []);
       fieldBlock_();
-      try { renderNotes(); } catch (eRn) {}
+      try { renderNotes(); } catch (eRn) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.persistNotes_.1', eRn); }
       return;
     }
     /* 既存の日次保存(saveTimer)へ相乗り＝switchDate が saveTimer をflushするのでノートも取りこぼさない */
-    try { scheduleSave(); } catch (e) {}
-    try { schedulePushDay(); } catch (e) {}
+    try { scheduleSave(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.persistNotes_.2', e); }
+    try { schedulePushDay(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.persistNotes_.3', e); }
   }
   function applyNoteStyle_(box, n) {
     var body = box.querySelector('.b-note-body');
@@ -15992,14 +16009,14 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           if (!d.days[k]) d.days[k] = dirtyWriteFailed_[k];
         }
       }
-    } catch (eM) {}
+    } catch (eM) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.saveDirty_.1', eM); }
     try { localStorage.setItem(DIRTY_KEY, JSON.stringify(d)); ok = true; } catch (e) { err = e; }
     try {
       if (typeof dirtyWriteFailed_ === 'object' && dirtyWriteFailed_ && d && d.days) {
         if (ok) { for (k in dirtyWriteFailed_) { if (Object.prototype.hasOwnProperty.call(dirtyWriteFailed_, k) && d.days[k]) delete dirtyWriteFailed_[k]; } }
         else { for (k in d.days) { if (Object.prototype.hasOwnProperty.call(d.days, k) && !dirtyWriteFailed_[k]) dirtyWriteFailed_[k] = d.days[k]; } }
       }
-    } catch (eF) {}
+    } catch (eF) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.saveDirty_.2', eF); }
     /* 容量いっぱいで印が書けない時は、その場で1段目・2段目の順に空けて付け直す（2026-10-28 反証レビュー指摘）。
      * メモリの控えだけでは、読み込み直す・閉じると守りが消え、次に容量が足りない時に2段目がその日を
      * 「サーバーへ届いた日」とみなして消す。2段目は控えた日を消さない。空けても書けなければ今までどおり控えのまま */
@@ -16010,10 +16027,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         if (typeof reclaimSpaceWs_ === 'function' && reclaimSpaceWs_(null)) retryDirtyMarks_();
         while (left_() && typeof reclaimSyncedDayWs_ === 'function' && reclaimSyncedDayWs_(null)) {}   /* 2段目は1日空けるたびに retryDirtyMarks_ を呼ぶ */
         ok = !left_();
-      } catch (eR) {} finally { dirtyFreeing_ = false; }
+      } catch (eR) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.saveDirty_.3', eR); } finally { dirtyFreeing_ = false; }
     }
     if (!ok && err && !(typeof dirtyFreeing_ === 'boolean' && dirtyFreeing_)) wsNote_('未送信の印', err);
-    try { updateSyncBadge_(); } catch (eB) {}
+    try { updateSyncBadge_(); } catch (eB) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.saveDirty_.4', eB); }
   }
   /* 書けなかった未送信の印を付け直す（容量の2段目で場所を空けた直後に呼ぶ）。書けなければメモリの控えのまま残す */
   function retryDirtyMarks_() {
@@ -16059,7 +16076,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     return Math.max(0, Date.now() - v);
   }
   function clearDayDirty_(date) {
-    try { if (date && typeof dirtyWriteFailed_ === 'object' && dirtyWriteFailed_) delete dirtyWriteFailed_[date]; } catch (eF) {}   /* 送れた・送らない日＝書けなかった印の控えからも外す */
+    try { if (date && typeof dirtyWriteFailed_ === 'object' && dirtyWriteFailed_) delete dirtyWriteFailed_[date]; } catch (eF) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.clearDayDirty_.1', eF); }   /* 送れた・送らない日＝書けなかった印の控えからも外す */
     var d = loadDirty_();
     if (d.days && d.days[date]) { delete d.days[date]; saveDirty_(d); }
   }
@@ -16099,7 +16116,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         if (!n) { localStorage.removeItem(REFETCH_KEY); } else { localStorage.setItem(REFETCH_KEY, JSON.stringify(d)); } }
       else localStorage.removeItem(REFETCH_KEY);
     } catch (e) { wsNote_('取り直し待ちの印', e); }
-    try { updateSyncBadge_(); } catch (eB) {}
+    try { updateSyncBadge_(); } catch (eB) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.saveRefetch_.1', eB); }
   }
   function markRefetch_(date) {
     if (!date) return;
@@ -16110,7 +16127,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   function clearRefetch_(date) {
     var d = loadRefetch_();
     if (d.days && d.days[date]) { delete d.days[date]; saveRefetch_(d); }
-    try { delete refetchSeq_[date]; } catch (e) {}
+    try { delete refetchSeq_[date]; } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.clearRefetch_.1', e); }
   }
   function isRefetchHeld_(date) {
     var d = loadRefetch_();
@@ -16164,11 +16181,11 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       /* 書けない時（容量いっぱい・2026-10-29・代表者承認）: 1段目の回収 → 書き直し → 2段目（サーバーに届いた過去の日を1日ずつ空けて書き直す）。
        * それでも書けなければメモリの控えに入れる（帯の理由はこちらで見える）。typeof＝切り出して試す試験でも落ちない */
       if (!ok && typeof reclaimSpaceWs_ === 'function') {
-        try { reclaimSpaceWs_(null); } catch (eR) {}
+        try { reclaimSpaceWs_(null); } catch (eR) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.notePush_.1', eR); }
         try { localStorage.setItem(PUSHLOG_KEY, json); ok = true; } catch (eW2) { e1 = eW2; }
       }
       if (!ok && typeof lsWriteFreeingSynced_ === 'function') {
-        try { ok = !!lsWriteFreeingSynced_(PUSHLOG_KEY, json, null); } catch (eF) {}
+        try { ok = !!lsWriteFreeingSynced_(PUSHLOG_KEY, json, null); } catch (eF) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.notePush_.2', eF); }
       }
       if (typeof pushLogMem_ === 'object' && pushLogMem_) {
         if (ok) delete pushLogMem_[date];
@@ -16207,7 +16224,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    * （markDayDirty_ の入口ガードの副作用・2026-09-24 レビュー指摘）。 */
   function markDayDirtyByUser_(date) {
     if (!date) return;
-    try { clearSeeded_(date); } catch (eCs) {}   /* 人が変えた日（翌週コピー等）は、もう仮の盤面ではない */
+    try { clearSeeded_(date); } catch (eCs) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.markDayDirtyByUser_.1', eCs); }   /* 人が変えた日（翌週コピー等）は、もう仮の盤面ではない */
     if (isRefetchHeld_(date)) {
       clearRefetch_(date);
       toast('この日（' + date + '）は取り直し待ちでしたが、この端末で変更したため通常の送信に戻します');
@@ -16239,18 +16256,18 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    * 取得できなかった日は印を残す＝次の契機で再試行し、その間もこの端末からは送らない。 */
   function runRefetch_(cb) {
     var list = refetchList_();
-    if (!syncOn() || !list.length) { if (cb) { try { cb(null); } catch (e) {} } return; }
-    if (refetchBusy_) { if (cb) { try { cb({ busy: true }); } catch (eB0) {} } return; }
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) { if (cb) { try { cb(null); } catch (e) {} } return; }
+    if (!syncOn() || !list.length) { if (cb) { try { cb(null); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.runRefetch_.1', e); } } return; }
+    if (refetchBusy_) { if (cb) { try { cb({ busy: true }); } catch (eB0) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.runRefetch_.2', eB0); } } return; }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) { if (cb) { try { cb(null); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.runRefetch_.3', e); } } return; }
     refetchBusy_ = true;
     var i = 0, ok = 0, gone = 0, none = 0, ng = 0, lastErr = '';
     function step() {
       if (i >= list.length) {
         refetchBusy_ = false;
         if (ng) scheduleRetry_();
-        try { renderUnsentDiag_(); } catch (eR) {}
-        try { updateSyncBadge_(); } catch (eB) {}
-        if (cb) { try { cb({ ok: ok, gone: gone, none: none, ng: ng, err: lastErr }); } catch (eC) {} }
+        try { renderUnsentDiag_(); } catch (eR) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.step.1', eR); }
+        try { updateSyncBadge_(); } catch (eB) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.step.2', eB); }
+        if (cb) { try { cb({ ok: ok, gone: gone, none: none, ng: ng, err: lastErr }); } catch (eC) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.step.3', eC); } }
         return;
       }
       var date = list[i++];
@@ -16270,7 +16287,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
             var named_ = 0;
             try { named_ = dNone_ ? M.countNamedStaff(dNone_.staff) : 0; } catch (eN2) { named_ = 0; }
             if (!named_ && !(ui.currentDate === date && !ui.altId)) {
-              try { localStorage.removeItem(dayKey(date)); localStorage.removeItem(baseKey_(date)); } catch (eR2) {}
+              try { localStorage.removeItem(dayKey(date)); localStorage.removeItem(baseKey_(date)); } catch (eR2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.step.4', eR2); }
               gone++;
             } else {
               markDayDirty_(date);   /* 唯一の版なので消さず、通常の送信に戻す（クラウドは空＝誰の実績も潰さない） */
@@ -16361,20 +16378,20 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     var first = authBlock_ !== e;
     authBlock_ = e;
     clearRetry_();                       /* 自動の再試行を止める（断られ続けるだけのため） */
-    try { setSyncState(authBlockText_(e)); } catch (eS) {}
+    try { setSyncState(authBlockText_(e)); } catch (eS) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.noteAuthBlock_.1', eS); }
     if (first) {
       try {
         toast(e === 'login' ? 'ログインしていないため保存できません。ログインすると自動で送ります（入力はこの端末に残っています）'
                             : 'このアカウントでは保存できません。事務所・管理者のアカウントでログインするか、管理者に相談してください（入力はこの端末に残っています）', true);
-      } catch (eT) {}
+      } catch (eT) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.noteAuthBlock_.2', eT); }
     }
-    try { updateSyncBadge_(); } catch (eB) {}
+    try { updateSyncBadge_(); } catch (eB) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.noteAuthBlock_.3', eB); }
   }
   function clearAuthBlock_(retryNow) {
     if (!authBlock_) return false;
     authBlock_ = '';
-    try { updateSyncBadge_(); } catch (eB) {}
-    if (retryNow) { try { recoverNow_(); } catch (eR) {} }
+    try { updateSyncBadge_(); } catch (eB) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.clearAuthBlock_.1', eB); }
+    if (retryNow) { try { recoverNow_(); } catch (eR) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.clearAuthBlock_.2', eR); } }
     return true;
   }
   function scheduleRetry_() {
@@ -16387,16 +16404,16 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   function recoverNow_() {
     if (!syncOn()) return;
     if (navigator.onLine === false) { scheduleRetry_(); return; }  /* 明確な切断中は無駄打ちせず次tickへ */
-    try { runRefetch_(); } catch (eRf) {}   /* 取り直し待ちを先に片付ける（送信より前＝古い内容を上げない） */
+    try { runRefetch_(); } catch (eRf) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.recoverNow_.1', eRf); }   /* 取り直し待ちを先に片付ける（送信より前＝古い内容を上げない） */
     var dates = dirtyDayList_(), i, acted = false;
     for (i = 0; i < dates.length; i++) {
       acted = true;
-      if ((ui.currentDate === dates[i] && !ui.altId)) { try { pushDayNow(); } catch (e1) {} }
-      else { try { pushDayFor_(dates[i]); } catch (e2) {} }
+      if ((ui.currentDate === dates[i] && !ui.altId)) { try { pushDayNow(); } catch (e1) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.recoverNow_.2', e1); } }
+      else { try { pushDayFor_(dates[i]); } catch (e2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.recoverNow_.3', e2); } }
     }
-    try { schedulePushCare(); } catch (e3) {}      /* 未送信careがあれば送る（raw比較で自動no-op） */
-    if (masterUnsent_()) { try { pushMasterNow(); } catch (e5) {} }   /* 支援マスタの送信失敗を回収 */
-    if (!acted) { try { pullAll(false); } catch (e4) {} }
+    try { schedulePushCare(); } catch (e3) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.recoverNow_.4', e3); }      /* 未送信careがあれば送る（raw比較で自動no-op） */
+    if (masterUnsent_()) { try { pushMasterNow(); } catch (e5) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.recoverNow_.5', e5); } }   /* 支援マスタの送信失敗を回収 */
+    if (!acted) { try { pullAll(false); } catch (e4) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.recoverNow_.6', e4); } }
   }
   /* 表示していない日付の未送信を送る（focus/visibility/online 復帰時の回収。
    * 当日は schedulePushDay が担当・非当日は成功経路でリトライtickが張られないため復帰契機で送る）。 */
@@ -16404,7 +16421,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     if (!syncOn()) return;
     var dates = dirtyDayList_(), i;
     for (i = 0; i < dates.length; i++) {
-      if (!(ui.currentDate === dates[i] && !ui.altId)) { try { pushDayFor_(dates[i]); } catch (e) {} }   /* 案を表示中は本番も表示していない日として回収 */
+      if (!(ui.currentDate === dates[i] && !ui.altId)) { try { pushDayFor_(dates[i]); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.flushDirtyDays_.1', e); } }   /* 案を表示中は本番も表示していない日として回収 */
     }
   }
   /* 同期成功の共通処理: リトライ解除＋オフラインバッジからの復帰表示 */
@@ -16435,7 +16452,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         var d = new Date();
         el.textContent = '✓同期 ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
       }
-    } catch (e) {}
+    } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.noteSyncSuccess_.1', e); }
   }
 
   /* --- careオペレーションジャーナル（ws側のcare編集をサーバー版採用後に再適用＝巻き戻り防止） --- */
@@ -16450,7 +16467,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   }
   function saveCareOps_(p) {
     try { localStorage.setItem(CARE_OPS_KEY, JSON.stringify(p)); } catch (e) { wsNote_('週間計画の未送信', e); }
-    try { updateSyncBadge_(); } catch (eB) {}   /* 週間計画の未送信も同期状態バッジに含める */
+    try { updateSyncBadge_(); } catch (eB) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.saveCareOps_.1', eB); }   /* 週間計画の未送信も同期状態バッジに含める */
   }
   function careOpKey_(op) {
     if (op.t === 'detail' || op.t === 'svc') {
@@ -16557,8 +16574,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         if (keep) kept.push(op);
       }
       if (kept.length !== p.ops.length) { p.ops = kept; saveCareOps_(p); }   /* 不要opを掃く */
-      if (lunchDropped) { try { toast('ほかの端末で昼食薬が変えられたため、この端末の切替は取り下げました'); } catch (eT) {} }
-      if (genDropped) { try { toast('計画が切り替わったため、切り替える前に入れた支援内容の直し ' + genDropped + '件は、新しい計画には反映していません（盤面は新しい計画の内容になります）'); } catch (eTg) {} }
+      if (lunchDropped) { try { toast('ほかの端末で昼食薬が変えられたため、この端末の切替は取り下げました'); } catch (eT) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.replayCareOps_.1', eT); } }
+      if (genDropped) { try { toast('計画が切り替わったため、切り替える前に入れた支援内容の直し ' + genDropped + '件は、新しい計画には反映していません（盤面は新しい計画の内容になります）'); } catch (eTg) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.replayCareOps_.2', eTg); } }
       if (changed) saveCareDb(db);   /* saveCareDb→schedulePushCare＝マージ結果を自動再送 */
     } finally { careReplay_ = false; }
   }
@@ -16608,12 +16625,12 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     try { localStorage.setItem(SYNC_SEAL_KEY, JSON.stringify(o)); }
     catch (e) {
       /* 書けない時は印を消す（古い印を残すと、次の起動で古い中身と同じ版だと取り違える） */
-      try { delete o[name]; localStorage.setItem(SYNC_SEAL_KEY, JSON.stringify(o)); } catch (e2) { try { localStorage.removeItem(SYNC_SEAL_KEY); } catch (e3) {} }
+      try { delete o[name]; localStorage.setItem(SYNC_SEAL_KEY, JSON.stringify(o)); } catch (e2) { try { localStorage.removeItem(SYNC_SEAL_KEY); } catch (e3) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.saveSeal_.1', e3); } }
       wsNote_('起動の印', e);
     }
   }
   function kvRoute_(key) {
-    try { if (window.SUKv && typeof window.SUKv.routed === 'function') return window.SUKv.routed(key) ? 'sb' : 'gas'; } catch (e) {}
+    try { if (window.SUKv && typeof window.SUKv.routed === 'function') return window.SUKv.routed(key) ? 'sb' : 'gas'; } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.kvRoute_.1', e); }
     return null;
   }
   /* 週間計画: サーバーから受け取った中身 raw が、その版 rev のサーバーの中身だと分かった時に呼ぶ（取り込んだ時・同版で中身が一致した時）。
@@ -16648,10 +16665,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
                  lastOkAt: p.lastOkAt || 0,
                  events: (p.events && typeof p.events.length === 'number') ? p.events : [] };
       }
-    } catch (e) {}
+    } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.loadNetDiag_.1', e); }
     return { ok: 0, fail: 0, rej: 0, since: new Date().toISOString(), lastOkAt: 0, events: [] };
   }
-  function saveNetDiag_(d) { try { localStorage.setItem(NET_DIAG_KEY, JSON.stringify(d)); } catch (e) {} }
+  function saveNetDiag_(d) { try { localStorage.setItem(NET_DIAG_KEY, JSON.stringify(d)); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.saveNetDiag_.1', e); } }
   /* ok/fail は「呼び出し（gasCall 1回）」を数える。成功は1回だけ通るのでここで+1。 */
   function noteNetOk_(now) {
     var d = loadNetDiag_();
@@ -16734,7 +16751,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     function fin(v, j) {
       if (done) return; done = true;
       if (t) { clearTimeout(t); t = null; }
-      try { cb(v, j || null); } catch (e) {}
+      try { cb(v, j || null); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.fin.2', e); }
     }
     if (!url) { fin('offline'); return; }
     t = setTimeout(function () { fin('offline'); }, timeoutMs || 30000);
@@ -16762,11 +16779,11 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   /* 控えへ戻す。cb(true)＝戻した。控えが無い・いまと同じ・確かめて 'ok' でない時は何もしない（cb(false)）。 */
   var lkgBusy_ = false;
   function tryRestoreLkg_(cb) {
-    function done(v) { lkgBusy_ = false; if (cb) { try { cb(v); } catch (e) {} } }
-    if (lkgBusy_) { if (cb) { try { cb(false); } catch (e0) {} } return; }
+    function done(v) { lkgBusy_ = false; if (cb) { try { cb(v); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.done.1', e); } } }
+    if (lkgBusy_) { if (cb) { try { cb(false); } catch (e0) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.tryRestoreLkg_.1', e0); } } return; }
     var l = loadLkg_();
     var cur = String(settings.endpoint || '').trim() + '|' + String(settings.token || '').trim();
-    if (!l || (String(l.endpoint).trim() + '|' + String(l.token || '').trim()) === cur) { if (cb) { try { cb(false); } catch (e1) {} } return; }
+    if (!l || (String(l.endpoint).trim() + '|' + String(l.token || '').trim()) === cur) { if (cb) { try { cb(false); } catch (e1) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.tryRestoreLkg_.2', e1); } } return; }
     lkgBusy_ = true;
     pingSyncTarget_(l.endpoint, l.token || '', function (v) {
       if (v !== 'ok') { done(false); return; }
@@ -16776,13 +16793,13 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       settings.token = String(l.token || '').trim();
       saveSettings({ writeCommon: true });          /* ws_settings と su_sync_common（3アプリ共通）を両方直す（確かめ済み） */
       saveLkg_(settings.endpoint, settings.token);  /* 確かめた時刻を更新 */
-      try { resetSyncStat_(); } catch (eR) {}
-      try { dead.reset(); } catch (eD) {}
-      try { setSyncState('✓ 同期先を元に戻しました'); } catch (eS) {}
+      try { resetSyncStat_(); } catch (eR) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.tryRestoreLkg_.3', eR); }
+      try { dead.reset(); } catch (eD) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.tryRestoreLkg_.4', eD); }
+      try { setSyncState('✓ 同期先を元に戻しました'); } catch (eS) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.tryRestoreLkg_.5', eS); }
       try {
         toast('同期先が別のアプリの接続先に変わっていたため、前回正常に同期できていた同期先へ戻しました'
             + '（週間計画・シフトも同じ同期先に戻ります）');
-      } catch (eT) {}
+      } catch (eT) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.tryRestoreLkg_.6', eT); }
       done(true);
     }, 15000);
   }
@@ -16801,22 +16818,22 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           if (!c0 || !c0.endpoint) saveSettings({ writeCommon: true });
         } catch (eC0) { wsNote_('共通の接続先の確認', eC0); }
         /* 設定を保存した直後だけ、正しいことも伝える（貼り直した人がその場で確かめられる） */
-        if (announceOk) { try { toast('✓ ワークスケジュールの同期先を確認しました'); } catch (eOk) {} }
+        if (announceOk) { try { toast('✓ ワークスケジュールの同期先を確認しました'); } catch (eOk) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.checkEndpointIdentity_.1', eOk); } }
         return;
       }
       if (verdict !== 'wrong') return;             /* 断定できない＝何も言わない（誤警告を作らない） */
       /* 別アプリのGASだと断定できた。控えがあれば確かめ直して自動で戻す（2026-09-25） */
       tryRestoreLkg_(function (restored) {
         if (restored) {
-          try { pullAll(false); } catch (eP) {}
-          try { recoverNow_(); } catch (eR) {}
+          try { pullAll(false); } catch (eP) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.checkEndpointIdentity_.2', eP); }
+          try { recoverNow_(); } catch (eR) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.checkEndpointIdentity_.3', eR); }
           return;
         }
-        try { setSyncState('⚠ 同期先が違います（設定の確認が必要）'); } catch (e1) {}
+        try { setSyncState('⚠ 同期先が違います（設定の確認が必要）'); } catch (e1) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.checkEndpointIdentity_.4', e1); }
         try {
           toast('この端末の同期先（接続先のURL）が、ワークスケジュールの同期先ではありません。'
               + 'このままでは送信できません。正常な端末の設定からURLをコピーして貼り直してください', true);
-        } catch (e2) {}
+        } catch (e2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.checkEndpointIdentity_.5', e2); }
       });
     }, 20000);
   }
@@ -16836,7 +16853,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       var cur = ($('saveState') && $('saveState').textContent) || '';
       if (cur.indexOf('⚠ 同期先') === 0) return;
       if (NP.offlineVisible(net.failStreak, net.lastOkAt, Date.now())) setSyncState('⚠ オフライン（自動再試行）');
-    } catch (e) {}
+    } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.showOfflineIfPersistent_.1', e); }
   }
   /* ═══ 同期状態バッジ（#badgeSync・2026-09-23）═══════════════════════════════
      #saveState の文言は保存のたびに上書きされる一時表示のため、「✓同期済み」を確かめてから
@@ -16851,7 +16868,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     syncStat_.seq++;
     if (j && j.ok === true) { syncStat_.okSeq = syncStat_.seq; syncStat_.okAt = Date.now(); }
     else { syncStat_.failSeq = syncStat_.seq; syncStat_.failAt = Date.now(); }
-    try { updateSyncBadge_(); } catch (e) {}
+    try { updateSyncBadge_(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.noteSyncResult_.1', e); }
   }
   /* 接続先・トークンを変えたら、前の接続先での成否は持ち越さない（「確認中」から出直す） */
   function resetSyncStat_() {
@@ -17086,7 +17103,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     var done = function (kind) {
       if (unsentDiagRun_.seq !== seq || !unsentDiagRun_.busy) return;
       unsentDiagRun_.busy = false;
-      if (timer !== null) { try { clearTimeout(timer); } catch (eT) {} timer = null; }
+      if (timer !== null) { try { clearTimeout(timer); } catch (eT) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.done.2', eT); } timer = null; }
       if (kind === 'server') unsentDiag_ = { at: Date.now(), kind: kind };
       else if (kind === '') unsentDiag_ = { at: 0, kind: '' };
       if (typeof paintUnsentBar_ === 'function') { try { paintUnsentBar_(); } catch (eP) { wsNote_('未送信の帯', eP); } }
@@ -17249,12 +17266,12 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       if ((ui.currentDate === rows[i].date && !ui.altId)) {
         /* 表示中の日は、保留中の送信タイマーも消し lastPushed を現内容に合わせる
            （タイマーが後から発火して「送ろうとした」跡を残さない） */
-        try { if (pushDayTimer) { clearTimeout(pushDayTimer); pushDayTimer = null; } } catch (eT) {}
-        try { lastPushed.day = daySig(store.get()); } catch (eL) {}
-        try { if (store.userSeq) refetchSeq_[rows[i].date] = store.initSeq() + ':' + store.userSeq(); } catch (eS) {}
+        try { if (pushDayTimer) { clearTimeout(pushDayTimer); pushDayTimer = null; } } catch (eT) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.discardUnsentDays_.1', eT); }
+        try { lastPushed.day = daySig(store.get()); } catch (eL) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.discardUnsentDays_.2', eL); }
+        try { if (store.userSeq) refetchSeq_[rows[i].date] = store.initSeq() + ':' + store.userSeq(); } catch (eS) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.discardUnsentDays_.3', eS); }
       }
     }
-    try { updateSyncBadge_(); } catch (eB1) {}
+    try { updateSyncBadge_(); } catch (eB1) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.discardUnsentDays_.4', eB1); }
     if ($('stUnsentMsg')) $('stUnsentMsg').textContent = '取り直しています…（0/' + total + '）';
     runRefetch_(function (r) {
       var m;
@@ -17275,9 +17292,9 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       }
       if ($('stUnsentMsg')) $('stUnsentMsg').textContent = m;
       toast(m, !r || !!r.ng);
-      try { renderUnsentDiag_(); } catch (eR3) {}
-      try { updateSyncBadge_(); } catch (eB) {}
-      try { renderAll(); } catch (eR2) {}
+      try { renderUnsentDiag_(); } catch (eR3) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.discardUnsentDays_.5', eR3); }
+      try { updateSyncBadge_(); } catch (eB) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.discardUnsentDays_.6', eB); }
+      try { renderAll(); } catch (eR2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.discardUnsentDays_.7', eR2); }
     });
   }
 
@@ -17436,7 +17453,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           recoverNow_();
         }
       }
-    } catch (e) {}
+    } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.syncBadgeClick_.1', e); }
     updateSyncBadge_();
   }
   /* GASエラー文字列を利用者向けに翻訳（原因の切り分けを助ける） */
@@ -17519,7 +17536,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       }
       try { cb(j); } finally {
         try { noteSyncResult_(j); } catch (eN) { wsNote_('gas.syncResult', eN); }
-        for (var k = 0; k < riders.length; k++) { try { riders[k](copies[k]); } catch (eR) {} }
+        for (var k = 0; k < riders.length; k++) { try { riders[k](copies[k]); } catch (eR) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.gas.1', eR); } }
       }
     }, false);
   }
@@ -17585,8 +17602,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     /* スイッチが読めていて、明らかに切＝今までどおり（callShift のスイッチの読み込み待ちを足さない） */
     try {
       var fl = (typeof K._flags === 'function') ? K._flags() : null;
-      if (fl && fl.supabase && fl.supabase.shift !== true) { shiftHeadFailAt_ = 0; try { shiftFallbackBanner_(false); } catch (eB) {} return false; }
-    } catch (eF) {}
+      if (fl && fl.supabase && fl.supabase.shift !== true) { shiftHeadFailAt_ = 0; try { shiftFallbackBanner_(false); } catch (eB) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.shiftReadViaSupabase_.1', eB); } return false; }
+    } catch (eF) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.shiftReadViaSupabase_.2', eF); }
     function isShiftKey(k) { return typeof k === 'string' && !!k && K.handlesShift({ action: 'head', keys: [k] }); }
     var single = false, shiftKeys = [], rest = [];
     if (payload.action === 'pull') {
@@ -17600,7 +17617,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     } else return false;
 
     var done = false;
-    function out(j) { if (done) return; done = true; try { cb(j); } catch (e) {} }
+    function out(j) { if (done) return; done = true; try { cb(j); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.out.1', e); } }
     /* 記録は種類ごとに一度だけ。場所の文字は定数で渡す（save_sync_note.test.js の約束） */
     function note(kind, why) {
       if (shiftReadNoted_[kind]) return;
@@ -17620,9 +17637,9 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       gasCall(payload, function (g) {
         try {
           if (g && g.entries) Object.keys(g.entries).forEach(function (k) { if (g.entries[k]) g.entries[k].rev = null; });
-        } catch (eR) {}
+        } catch (eR) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.pullFromGoogle.1', eR); }
         /* Google の写しから読めた時だけ知らせる（Google も読めない時は表示中の勤務表が変わらないので出し入れしない） */
-        try { if (g && g.ok !== false && g.entries) shiftFallbackBanner_(true); } catch (eB) {}
+        try { if (g && g.ok !== false && g.entries) shiftFallbackBanner_(true); } catch (eB) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.pullFromGoogle.2', eB); }
         out(g);
       });
     }
@@ -17652,7 +17669,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     } catch (eC) { settle(function () { failed('例外'); }); return true; }
     Promise.resolve(p).then(function (j) {
       settle(function () {
-        if (off) { shiftHeadFailAt_ = 0; try { shiftFallbackBanner_(false); } catch (eB) {} asBefore(); return; }   /* スイッチ切＝何も変えない（Google が正本＝知らせは消す） */
+        if (off) { shiftHeadFailAt_ = 0; try { shiftFallbackBanner_(false); } catch (eB) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.shiftReadViaSupabase_.3', eB); } asBefore(); return; }   /* スイッチ切＝何も変えない（Google が正本＝知らせは消す） */
         if (payload.action === 'pull') {
           if (!(j && j.ok === true && j.entries && typeof j.entries === 'object')) { failed(j && j.error); return; }
           /* 成功なのに勤務表のキーが1つも無い＝手順違い（読む範囲・権限の取り違え）。空の勤務表を取り込まない */
@@ -17661,7 +17678,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
             pullFromGoogle(); return;
           }
           shiftHeadFailAt_ = 0;   /* 勤務表が読めた＝失敗の続きは途切れた */
-          try { shiftFallbackBanner_(false); } catch (eB) {}   /* Supabase から読めた＝知らせを消す */
+          try { shiftFallbackBanner_(false); } catch (eB) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.shiftReadViaSupabase_.4', eB); }   /* Supabase から読めた＝知らせを消す */
           out(j); return;
         }
         var okRevs = !!(j && j.ok === true && j.revs && shiftKeys.every(function (k) { return typeof j.revs[k] === 'number'; }));
@@ -17683,7 +17700,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         });
       });
     }, function () {
-      settle(function () { if (off) { shiftHeadFailAt_ = 0; try { shiftFallbackBanner_(false); } catch (eB) {} asBefore(); } else failed('例外'); });
+      settle(function () { if (off) { shiftHeadFailAt_ = 0; try { shiftFallbackBanner_(false); } catch (eB) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.shiftReadViaSupabase_.5', eB); } asBefore(); } else failed('例外'); });
     });
     return true;
   }
@@ -17697,7 +17714,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     if (payload && payload.__raw) delete payload.__raw;
     else if (window.SUKv && SUKv.handles(payload)) {
       SUKv.call(payload, function (p) { return new Promise(function (res) { p.__raw = true; gasCall(p, res); }); })
-        .then(function (j) { try { cb(j); } catch (e) {} }, function () { try { cb(null); } catch (e) {} });
+        .then(function (j) { try { cb(j); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.gasCall.1', e); } }, function () { try { cb(null); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.gasCall.2', e); } });
       return;
     }
     /* 週間計画の版の印（csAppVer）は新しい保存先だけの物＝Google へ送る本文からは外す（今までと同じ形で送る・2026-11-27） */
@@ -17722,20 +17739,20 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
             /* 切替先も無い＝この端末の接続先が古いまま。原因と直し方を画面に出す
                （「オフライン（自動再試行）」だけでは、待っても直らないことが伝わらない）。 */
             if (v.error === 'deadendpoint') {
-              try { setSyncState('⚠ 同期先が見つかりません（設定の確認が必要）'); } catch (e2) {}
-              try { toast('この端末の同期先（接続先のURL）が見つかりません。正常な端末の設定からURLをコピーして貼り直してください', true); } catch (e3) {}
+              try { setSyncState('⚠ 同期先が見つかりません（設定の確認が必要）'); } catch (e2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.deliver.1', e2); }
+              try { toast('この端末の同期先（接続先のURL）が見つかりません。正常な端末の設定からURLをコピーして貼り直してください', true); } catch (e3) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.deliver.2', e3); }
             } else {
               /* 'unknown action'／'不明なaction'＝応答は返るが、相手がこのアプリの同期GASではない。
                * 待っても直らないので、待てば直ると誤解される「オフライン」表示にしない。 */
-              try { setSyncState('⚠ 同期先が違います（設定の確認が必要）'); } catch (e4) {}
-              try { toast('この端末の同期先（接続先のURL）が、ワークスケジュールの同期先ではありません。正常な端末の設定からURLをコピーして貼り直してください', true); } catch (e5) {}
+              try { setSyncState('⚠ 同期先が違います（設定の確認が必要）'); } catch (e4) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.deliver.3', e4); }
+              try { toast('この端末の同期先（接続先のURL）が、ワークスケジュールの同期先ではありません。正常な端末の設定からURLをコピーして貼り直してください', true); } catch (e5) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.deliver.4', e5); }
             }
-            try { cb(v); } catch (e) {}
+            try { cb(v); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.deliver.5', e); }
           }
         });
         return;
       }
-      try { cb(v); } catch (e) {}
+      try { cb(v); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.deliver.6', e); }
     }
     function once(v) { if (called) return; called = true; deliver(v); }
     var action_ = String(payload.action || '-');
@@ -17771,7 +17788,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       if (!logged) noteNetFail_(action_, resLabel_(status, errKind), elapsed, n, Date.now(), isFinal);
       if (!isFinal) { setTimeout(function () { attempt_(n + 1); }, wait); return; }
       net.failStreak++;
-      try { updateSyncBadge_(); } catch (eSb) {}
+      try { updateSyncBadge_(); } catch (eSb) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.transient_.1', eSb); }
       if (errKind || !status) { once(null); return; }        /* null＝通信失敗（上位の契約を維持） */
       once({ error: 'HTTP ' + status });                      /* 未確定の404も 'HTTP 404' で返す */
     }
@@ -17781,12 +17798,12 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       if (kind === 'ok') {
         net.failStreak = 0;
         net.lastOkAt = now;
-        try { updateSyncBadge_(); } catch (eSb) {}
+        try { updateSyncBadge_(); } catch (eSb) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.handle_.1', eSb); }
         dead.note('ok', now, elapsed);
         noteNetOk_(now);
         /* 200 だが ok:false ＝ サーバが拒否した。競合以外は失敗一覧に残す（原因が見えるように） */
         if (j && j.ok !== true && j.error && !j.conflict) {
-          try { noteNetRej_(action_, j.error, elapsed, now); } catch (eRj) {}
+          try { noteNetRej_(action_, j.error, elapsed, now); } catch (eRj) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.handle_.2', eRj); }
         }
         /* 統合 0007（2026-09-26）: Google が返した版をそのまま Supabase へ写す（写しの期間だけ・事務所／管理者のログイン時だけ）。
            写すのは data だけ（合言葉は送らない）。アプリの動きは変えない（失敗しても何もしない） */
@@ -17809,7 +17826,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
               noteNetFail_(action_, '404', elapsed, n, now, false);
               noteNetFail_(action_, 'deadendpoint確定', 0, n, Date.now(), true);
               net.failStreak++;
-              try { updateSyncBadge_(); } catch (eSb) {}
+              try { updateSyncBadge_(); } catch (eSb) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.handle_.3', eSb); }
               once({ error: 'deadendpoint' });   /* 既存の healStaleTarget 経路へ */
             } else {
               dead.reset();                      /* 生きていた＝一時障害として扱う */
@@ -17830,7 +17847,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
      404 が返ったときだけ true＝「本当にそのデプロイは無い」。無応答・他のエラーは false。 */
   function confirmDead_(cb) {
     var done = false;
-    function fin(v) { if (done) return; done = true; if (t) { clearTimeout(t); t = null; } try { cb(v); } catch (e) {} }
+    function fin(v) { if (done) return; done = true; if (t) { clearTimeout(t); t = null; } try { cb(v); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.fin.3', e); } }
     var t = setTimeout(function () { fin(false); }, NP.CONFIRM_TIMEOUT_MS);
     try {
       fetch(settings.endpoint, { method: 'POST', body: JSON.stringify({ action: 'ping', token: settings.token }) })
@@ -17979,7 +17996,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     dayPushBusy_ = true;
     var pushT0_ = Date.now();
     markDayDirty_(date);
-    try { updateSyncBadge_(); } catch (eSb0) {}   /* 「送信中」をバッジの説明に出す */
+    try { updateSyncBadge_(); } catch (eSb0) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.pushDayNow.1', eSb0); }   /* 「送信中」をバッジの説明に出す */
     var reqPut_ = { action: 'put', key: dayKey(date), rev: day.meta.rev || 0, data: (typeof withAppVer_ === 'function' ? withAppVer_(day) : day) };   /* アプリの版の印（サーバーが古い版を断る・2026-10-17） */
     if (unlockForceDates_[date] && !unlockFresh_(date)) delete unlockForceDates_[date];   /* 外してから60分を過ぎた解除は送らない（F） */
     if (unlockForceDates_[date]) reqPut_.lockOverride = true;   /* 解除putだけロック防波堤を通す(force と違い rev楽観ロック/staffwipe保護は維持) */
@@ -18041,7 +18058,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         if (!j) { try { verifyPutLanded_(date, sig); } catch (eV) { wsNote_('pushDay.verify', eV); } }   /* B: 時間切れでも届いていたか確認 */
         if (report) $('stResult').textContent = '送信エラー: ' + friendlyErr(j && j.error);
       }
-      try { updateSyncBadge_(); } catch (eSb1) {}   /* 「送信中」の表示を降ろす */
+      try { updateSyncBadge_(); } catch (eSb1) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.pushDayNow.2', eSb1); }   /* 「送信中」の表示を降ろす */
       if (dayPushAgain_) { dayPushAgain_ = false; schedulePushDay(); }
     });
   }
@@ -18112,7 +18129,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       schedulePushDay();
     } else {
       var d = loadDayData(date);
-      if (d && d.meta) { d.meta.rev = 0; lsSetDay_(date, d); try { pushDayFor_(date); } catch (e) {} }
+      if (d && d.meta) { d.meta.rev = 0; lsSetDay_(date, d); try { pushDayFor_(date); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.resetDayRevAndPush_.1', e); } }
       else clearDayDirty_(date);
     }
   }
@@ -18122,10 +18139,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   function reassertBoardFixes_(day) {
     if (!day || !day.staff || !day.columns) return;
     if (onceLockedMeta_(day)) return;   /* ロック日・一度ロックした日は列固定の自己修復も凍結（保存配置を保持・2026-10-16） */
-    try { IM.restoreNightFromDaySlots(day.staff, day.columns, day.tasks, day.meta && day.meta.shiftStamp); } catch (eRn) {}   /* 日勤の列へ入った夜勤の札を戻す（2026-12-01） */
-    try { SH.applyFlagsFromRoster(day.staff, getRosterStaff_()); } catch (eFl) {}
-    try { IM.reassertReservedSlots(day.staff, day.columns, day.tasks, resolveReservedFlags_); } catch (eRs) {}
-    try { recordReserveDiag_(day.staff, 'cloud', day.meta && day.meta.date); } catch (eD) {}
+    try { IM.restoreNightFromDaySlots(day.staff, day.columns, day.tasks, day.meta && day.meta.shiftStamp); } catch (eRn) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reassertBoardFixes_.1', eRn); }   /* 日勤の列へ入った夜勤の札を戻す（2026-12-01） */
+    try { SH.applyFlagsFromRoster(day.staff, getRosterStaff_()); } catch (eFl) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reassertBoardFixes_.2', eFl); }
+    try { IM.reassertReservedSlots(day.staff, day.columns, day.tasks, resolveReservedFlags_); } catch (eRs) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reassertBoardFixes_.3', eRs); }
+    try { recordReserveDiag_(day.staff, 'cloud', day.meta && day.meta.date); } catch (eD) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reassertBoardFixes_.4', eD); }
   }
   /* 古い未送信の判定（2026-10-17）: 印を付けてから STALE_DIRTY_MS を過ぎていて、かつ祖先（最後に同期した版）から
    * サーバーの版が変わっている＝その間にほかの端末が書いた。祖先が無い時は変わったとみなす（どちらが新しいか分からない） */
@@ -18179,7 +18196,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         var a = String(ov[i].a.id), b = String(ov[i].b.id);
         out[a < b ? a + '|' + b : b + '|' + a] = 1;
       }
-    } catch (e) {}
+    } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.overlapPairKeys_.1', e); }
     return out;
   }
   function mergeOverlapGuard_(date, merged, localDay, serverDay) {
@@ -18213,7 +18230,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
                       tasks: M.dedupCareSlots(M.sanitizeTasks(serverDay.tasks || [])) };
         dupCleaned_ += countDupOnce_(date, sDupN_);
       }
-    } catch (eSD) {}
+    } catch (eSD) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.adoptServerDay_.1', eSD); }
     serverDay.meta.rev = serverRev;
     serverDay.meta.date = date;
     var isCur = (ui.currentDate === date && !ui.altId);   /* 案を表示中は本番を「表示していない日」として受け取る（端末の控えへ・2026-10-20） */
@@ -18272,8 +18289,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       }
       srvLk_.meta.locked = true;
       var mergedLk_ = M.rebaseDay(loadBase_(date), localDay, srvLk_);
-      try { if (mergedLk_.dupRemoved > 0) dupCleaned_ += mergedLk_.dupRemoved; } catch (eML) {}
-      try { delete mergedLk_.dupRemoved; } catch (eML2) {}
+      try { if (mergedLk_.dupRemoved > 0) dupCleaned_ += mergedLk_.dupRemoved; } catch (eML) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.adoptServerDay_.2', eML); }
+      try { delete mergedLk_.dupRemoved; } catch (eML2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.adoptServerDay_.3', eML2); }
       reportWipeGuard_(mergedLk_, date);
       mergedLk_.meta = mergedLk_.meta || {};
       mergedLk_.meta.locked = true;   /* ロック保持端末が正＝解除は明示操作(lockOverride)でのみ行う */
@@ -18329,7 +18346,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         store.dispatch({ type: 'INIT_DAY', day: srvAdopt_, frozen: initFrozen_(srvAdopt_) });
         /* INIT_DAY はクラウド盤面で tasks を全置換するため、置換直後に reconcile を掛け直して
          * 週間計画＝正本へ再追従（careInitDone前はローカルcare未確定のため掛けない）。 */
-        if (careInitDone) { try { reconcileWeekly(); } catch (eRD) {} }
+        if (careInitDone) { try { reconcileWeekly(); } catch (eRD) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.adoptServerDay_.4', eRD); } }
         if (notify) toast('他端末の更新を取得しました');
       } else {
         lsSetDay_(date, srvAdopt_);   /* 表示していない日にも畳み済みを保存＝重複のまま送り返さない */
@@ -18353,10 +18370,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       /* E（2026-10-13）: サーバーの版がロック中（確定）なら、端末とサーバーの両方が変えた札・職員の並びはサーバーを採る。
        * 前日の調整中に開いていた端末が古い位置を送り直し、最後に動かした支援を戻した（10/14 13:29）。片方だけの変更・印・全体コメントは今までどおり */
       merged = M.rebaseDay(anc, localDay, serverDay, { serverWinsBoard: serverDay.meta.locked === true });
-      try { if (merged.dupRemoved > 0) dupCleaned_ += merged.dupRemoved; } catch (eMD) {}
-      try { delete merged.dupRemoved; } catch (eMD2) {}   /* 保存・送信物には残さない */
+      try { if (merged.dupRemoved > 0) dupCleaned_ += merged.dupRemoved; } catch (eMD) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.adoptServerDay_.5', eMD); }
+      try { delete merged.dupRemoved; } catch (eMD2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.adoptServerDay_.6', eMD2); }   /* 保存・送信物には残さない */
       /* 列の番号は同じでも人が違う札を、元の版の職員の列へ付け直す（2026-10-13・M.reKeyByOccupant） */
-      try { M.reKeyByOccupant(merged, localDay, serverDay); } catch (eRk) {}
+      try { M.reKeyByOccupant(merged, localDay, serverDay); } catch (eRk) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.adoptServerDay_.7', eRk); }
     }
     if (fieldLost_ > 0) toast('事務所で札が作り直されていたため、' + date + ' の印 ' + fieldLost_ + '件を保存できませんでした。作り直された札に、もう一度付けてください。', true);
     reportWipeGuard_(merged, date);
@@ -18377,7 +18394,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     if (isCur) {
       reassertBoardFixes_(merged);   /* 列固定の自己修復（マージ結果にも適用） */
       store.dispatch({ type: 'INIT_DAY', day: merged, frozen: initFrozen_(merged) });
-      if (careInitDone) { try { reconcileWeekly(); } catch (eRD2) {} }
+      if (careInitDone) { try { reconcileWeekly(); } catch (eRD2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.adoptServerDay_.8', eRD2); } }
       schedulePushDay();
       if (notify) toast('他端末の更新をこの端末の編集と統合しました');
     } else {
@@ -18435,14 +18452,14 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         noteF_('fail', typeof failReason_ === 'function' ? failReason_(j && j.error) : '');
         if (typeof headroomTick_ === 'function') headroomTick_(60 * 1000);   /* 端末の空きを確かめる（1分に1回まで・2026-10-29・代表者承認） */
         scheduleRetry_();
-        if (!j) { try { verifyPutLanded_(date, daySig(day)); } catch (eV) {} }   /* B: 時間切れでも届いていたか確認 */
+        if (!j) { try { verifyPutLanded_(date, daySig(day)); } catch (eV) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.pushDayFor_.1', eV); } }   /* B: 時間切れでも届いていたか確認 */
       }
     });
   }
   /* サーバーの盤面を取れた日（並びの当てはめはこの日だけ・2026-10-15）。取れなかった時に消す */
   var dayPullOk_ = {};
   function pullDayNow(date, notify, report, done, deferred) {
-    function fin() { if (done) { try { done(); } catch (e) {} } }
+    function fin() { if (done) { try { done(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.fin.4', e); } } }
     if (!syncOn()) { if (report) $('stResult').textContent = '接続先が未設定です'; fin(); return; }
     if (versionHold_ && !report) { fin(); return; }   /* 古い版のまま取り込んで統合しない（確かめた後の取得に任せる・2026-10-17） */
     if (printing_()) { fin(); return; }   /* 印刷中は取込しない（§10保護・done は必ず呼ぶ） */
@@ -18487,7 +18504,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       /* 取る前で見送った同期を掛け直す（採用の後は adoptServerDay_ が掛けるので、残っていれば一度だけ） */
       if (weeklyAfterPull_[date]) {
         delete weeklyAfterPull_[date];
-        if ((ui.currentDate === date && !ui.altId) && careInitDone) { try { reconcileWeekly(); renderAll(); } catch (eWa) {} }
+        if ((ui.currentDate === date && !ui.altId) && careInitDone) { try { reconcileWeekly(); renderAll(); } catch (eWa) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.pullDayNow.1', eWa); } }
       }
       fin();
     });
@@ -18531,7 +18548,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
      * 設定の趣旨に反する（従来はOFF端末が本体を取りに行かないため構造的に起きなかった）。 */
     if (wasEmpty && store && store.get && !ui.altId && !onceLockedMeta_(store.get()) && !shiftHeldBack_()) {   /* 案の盤面には掛けない（2026-10-20） */   /* 一度ロックした日も（2026-10-16） */
       /* ロック日は表示中でも予約列の再主張をかけない（保存配置を凍結） */
-      try { store.auto(function () { reassertOnStore_('roster-arrived'); }); renderAll(); } catch (e) {}
+      try { store.auto(function () { reassertOnStore_('roster-arrived'); }); renderAll(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.rememberRoster_.1', e); }
     }
   }
   function getRosterStaff_() {
@@ -18540,13 +18557,13 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     try {
       var st = readLS_(SHIFT_LS_PREFIX + 'staff');   /* LZ圧縮対応（生JSON.parseでは読めない） */
       if (st && st.length) { rosterStaffCache = st; persistRosterSnap_(st); return st; }
-    } catch (e) {}
+    } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.getRosterStaff_.1', e); }
     /* フォールバック: 一度でも見た有効rosterのWSスナップショット。シフトロスターが一時的に参照不能でも
      * 予約オーナー(自由枠①等)の固定を維持する＝土曜①固定バグの roster-null 原因の根治。 */
     try {
       var snap = JSON.parse(localStorage.getItem(WS_ROSTER_SNAP_KEY) || 'null');
       if (snap && snap.length) { rosterStaffCache = snap; return snap; }
-    } catch (eR) {}
+    } catch (eR) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.getRosterStaff_.2', eR); }
     return null;
   }
   /* 予約オーナー(自由枠①/外部支援専任)の flags を氏名から解決する resolver。reassertReservedSlots へ注入し、
@@ -18571,14 +18588,14 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     var diag = { date: date || ui.currentDate, path: path || '', rosterLen: r ? r.length : 0,
                  ownerResolvableCount: ownerCount, visitNamedCount: visitNamed,
                  slot1Manual: !!slot1.manual, at: (typeof Date !== 'undefined' ? Date.now() : 0) };
-    try { localStorage.setItem('ws_reserve_diag', JSON.stringify(diag)); } catch (eD) {}
+    try { localStorage.setItem('ws_reserve_diag', JSON.stringify(diag)); } catch (eD) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.recordReserveDiag_.1', eD); }
   }
   /* 設定画面に表示する予約列①診断（端末でDevToolsを使わず真因を確認するため・人間可読）。
    * reassert を clone 上でシミュレーションし「①へ戻せるか・戻せないなら理由」まで表示する。 */
   function buildReserveDiag_() {
     var L = [], r = null, snap = null, i, k, s, rf;
-    try { r = getRosterStaff_(); } catch (e1) {}
-    try { snap = JSON.parse(localStorage.getItem(WS_ROSTER_SNAP_KEY) || 'null'); } catch (e2) {}
+    try { r = getRosterStaff_(); } catch (e1) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.buildReserveDiag_.1', e1); }
+    try { snap = JSON.parse(localStorage.getItem(WS_ROSTER_SNAP_KEY) || 'null'); } catch (e2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.buildReserveDiag_.2', e2); }
     L.push('ロスター取得: ' + (r && r.length ? (r.length + '名 OK') : '未取得 ★原因の可能性大'));
     L.push('snapshot: ' + (snap && snap.length ? (snap.length + '名') : 'なし'));
     var day = store.get(), slot1 = null, owner = null, ownerBlocks = 0;
@@ -18596,7 +18613,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     for (i = 0; i < day.staff.length; i++) { var c = {}; for (k in day.staff[i]) c[k] = day.staff[i][k]; simS.push(c); }
     for (i = 0; i < day.tasks.length; i++) { var ct = {}; for (k in day.tasks[i]) ct[k] = day.tasks[i][k]; simT.push(ct); }
     for (i = 0; i < day.columns.length; i++) { var cc = {}; for (k in day.columns[i]) cc[k] = day.columns[i][k]; cc.staffIds = (day.columns[i].staffIds || []).slice(); simC.push(cc); }
-    try { simN = IM.reassertReservedSlots(simS, simC, simT, resolveReservedFlags_); } catch (eSim) {}
+    try { simN = IM.reassertReservedSlots(simS, simC, simT, resolveReservedFlags_); } catch (eSim) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.buildReserveDiag_.3', eSim); }
     var reason = '';
     if (simN <= 0 && owner) {
       if (!slot1) reason = '（訪問1スロットが盤面に無い）';
@@ -18621,13 +18638,13 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     for (i = 0; i < day.tasks.length; i++) { ct = {}; for (k in day.tasks[i]) if (Object.prototype.hasOwnProperty.call(day.tasks[i], k)) ct[k] = day.tasks[i][k]; tasks.push(ct); }
     for (i = 0; i < day.columns.length; i++) { co = {}; for (k in day.columns[i]) if (Object.prototype.hasOwnProperty.call(day.columns[i], k)) co[k] = day.columns[i][k]; co.staffIds = (day.columns[i].staffIds || []).slice(); cols.push(co); }
     var n = 0;
-    try { if (!onceLockedMeta_(day)) n = IM.restoreNightFromDaySlots(staff, cols, tasks, day.meta && day.meta.shiftStamp); } catch (eRn) {}   /* 日勤の列へ入った夜勤の札を戻す（2026-12-01） */
-    try { n += IM.reassertReservedSlots(staff, cols, tasks, resolveReservedFlags_); } catch (e) {}
+    try { if (!onceLockedMeta_(day)) n = IM.restoreNightFromDaySlots(staff, cols, tasks, day.meta && day.meta.shiftStamp); } catch (eRn) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reassertOnStore_.1', eRn); }   /* 日勤の列へ入った夜勤の札を戻す（2026-12-01） */
+    try { n += IM.reassertReservedSlots(staff, cols, tasks, resolveReservedFlags_); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reassertOnStore_.2', e); }
     if (n > 0) {
       store.dispatch({ type: 'SET_STAFF', staff: staff, columns: cols });
       store.dispatch({ type: 'SET_TASKS', tasks: tasks });
     }
-    try { recordReserveDiag_(staff, path, day.meta && day.meta.date); } catch (eD) {}
+    try { recordReserveDiag_(staff, path, day.meta && day.meta.date); } catch (eD) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reassertOnStore_.3', eD); }
   }
 
   function readShiftLocal(ym) {
@@ -18637,7 +18654,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       var sy = readLS_(SHIFT_LS_PREFIX + 'symbols');
       var pl = readLS_(SHIFT_LS_PREFIX + 'sched:' + ym + ':plan');
       if (st && pl) return { staff: st, symbols: sy, plan: pl };
-    } catch (e) {}
+    } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.readShiftLocal.1', e); }
     return null;
   }
   /* rev だけを問い合わせる軽量 get（data 非返却）。cb(rev, supported):
@@ -18682,7 +18699,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   function revNeedsPull_(h, l) { h = h || 0; l = l || 0; return (h > l) || (h === 0 && l > 0); }
   function pollTick_() {
     if (pollInFlight_) return;                 /* 前回のheadがまだ返っていない＝今回は見送る */
-    if (ui.altId) { try { altPoll_(); } catch (eAp) {} }   /* 表示中の案をほかの PC が直したか（2026-10-20）。本番の確かめは下で続ける */
+    if (ui.altId) { try { altPoll_(); } catch (eAp) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.pollTick_.1', eAp); } }   /* 表示中の案をほかの PC が直したか（2026-10-20）。本番の確かめは下で続ける */
     /* 並びの固定（2026-10-15）: 表示中の日のサーバーの盤面をまだ取れていない（日付を移った時に前の日の送信と重なって
      * 取り損ねた等）なら、版が変わっていなくても取り直す＝取れた後に並びを当てはめる。取れた後は通常の確認に戻る */
     if (routinesNow_() && !dayPullOk_[ui.currentDate] && !fieldMarksOnly_(ui.currentDate)) { pullAll(false); return; }
@@ -18701,7 +18718,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     var ymNow = shiftMonth(ui.currentDate);
     var pk = cloudPlanKey(ymNow);
     var revs = loadRevs(), dayRev = 0;
-    try { var d0 = ui.altId ? loadDayData(ui.currentDate) : store.get(); dayRev = (d0 && d0.meta && d0.meta.rev) || 0; } catch (eD) {}   /* 案を表示中は本番の版を端末の控えから（案の盤面の版 0 で毎回取り直さない） */
+    try { var d0 = ui.altId ? loadDayData(ui.currentDate) : store.get(); dayRev = (d0 && d0.meta && d0.meta.rev) || 0; } catch (eD) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.pollTick_.2', eD); }   /* 案を表示中は本番の版を端末の控えから（案の盤面の版 0 で毎回取り直さない） */
     var sk = cloudStaffKey(), yk = cloudSymbolsKey();
     /* staff/symbols も head で追跡する（職員のrulesフラグ・勤務記号定義の変更は plan rev を動かさないため、
      * 追跡しないと「タブを開いている限り永久に届かない」＝旧60秒TTLが担っていた保証の喪失になる）。
@@ -18745,13 +18762,13 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           } else if (typeof pr === 'number' && pr > shiftLsHold_.baseRev) {
             shiftLsHold_ = null;
             shiftCache.at = 0; shiftCache.rev = null;
-            try { applyShiftForDate(ui.currentDate, { auto: true }); } catch (eA) {}
+            try { applyShiftForDate(ui.currentDate, { auto: true }); } catch (eA) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.pollTick_.3', eA); }
           }
         } else if ((typeof pr === 'number' && shiftCache.rev !== pr) ||
                    (typeof r[sk] === 'number' && shiftCache.staffRev !== r[sk]) ||
                    (typeof r[yk] === 'number' && shiftCache.symRev !== r[yk])) {
           shiftCache.at = 0; shiftCache.rev = null;             /* 本体を確実に取り直させる */
-          try { applyShiftForDate(ui.currentDate, { auto: true }); } catch (eA2) {}
+          try { applyShiftForDate(ui.currentDate, { auto: true }); } catch (eA2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.pollTick_.4', eA2); }
         }
       }
       /* いずれも変化なし＝本体取得ゼロ */
@@ -18865,7 +18882,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    * cb(result|null) は完了時に呼ぶ（任意）。 */
   function applyShiftForDate(date, opts, cb) {
     opts = opts || {};
-    function done(r) { if (cb) { try { cb(r); } catch (e) {} } }
+    function done(r) { if (cb) { try { cb(r); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.done.3', e); } } }
     /* 印刷中は反映しない。renderAll(953)の間接ガードだけでは pullDayNow が印刷中も fin() を呼ぶ経路から
      * ここへ入り、store書換＋push が印刷中に走る。A3フィットを守るため入口で止める（復帰後に取り直す）。 */
     if (printing_()) { done(null); return; }
@@ -18914,10 +18931,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       var unreadOpts_ = shiftPickOpts_(); unreadOpts_.unread = [];
       var att = SH.extractAttendance(date, data.staff, data.symbols, data.plan, unreadOpts_);
       var unreadMsg_ = '';
-      try { unreadMsg_ = shiftUnreadNote_(date, unreadOpts_.unread, !!(opts.report || opts.toast || opts.force)); } catch (eUr) {}
+      try { unreadMsg_ = shiftUnreadNote_(date, unreadOpts_.unread, !!(opts.report || opts.toast || opts.force)); } catch (eUr) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.shiftBody_.1', eUr); }
       /* 予約スロット(自由枠①等)flagsを配置前に前倒し注入＝fillDayが一次配置で①を予約でき、
        * 土曜等の分割勤務日でも後段reassert非依存で列①に固定される（reservedSlotはWSロスター由来）。 */
-      try { SH.enrichReservedFlags(att, resolveReservedFlags_); } catch (eEnr) {}
+      try { SH.enrichReservedFlags(att, resolveReservedFlags_); } catch (eEnr) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.shiftBody_.2', eEnr); }
       var stamp = SH.attendanceStamp(att);
       var day = store.get();
       /* churn防止のスキップは「自動・無報告」時のみ。手動ボタン(report)/再取込(force)は必ず反映・必ず結果表示。
@@ -18934,7 +18951,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         done(null); return;
       }
       /* 反映後に余分な夜勤列(氏名もケアも無い＝前日等の残留)を除去＝当日実績の出勤者のみに保つ(要件2/3) */
-      try { IM.mergeStrayNightCols(res.columns, res.staff, day.tasks); } catch (eMs) {}
+      try { IM.mergeStrayNightCols(res.columns, res.staff, day.tasks); } catch (eMs) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.shiftBody_.3', eMs); }
       /* 別事業所時間(訪問/施設メインが勤務途中に別事業所へ入る時間)を氏名一致でスロットへ付与＝名前欄に赤字表示 */
       try {
         var otherMap = SH.otherOfficeByName(data.plan, data.staff, data.symbols, date, shiftPickOpts_());
@@ -18943,7 +18960,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           if (!slot) continue;
           slot.otherOffice = (slot.name && otherMap[slot.name]) ? otherMap[slot.name] : null;
         }
-      } catch (eOO) {}
+      } catch (eOO) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.shiftBody_.4', eOO); }
       store.auto(function () {   /* シフト自動反映の全dispatch(SET_STAFF/META＋自動充填)を履歴非汚染に */
         /* ★占有者すり替わり対策: fillSlots で列の占有者(氏名)が workStart 順に並べ替わった際、
          * ケア/手動枠を「元の担当者(氏名)」の新スロットへ張り替える(人物追従)。SET_STAFF 前に確定させ、
@@ -18953,12 +18970,12 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           for (_ti = 0; _ti < day.tasks.length; _ti++) { var _c = {}; for (_tk in day.tasks[_ti]) { if (Object.prototype.hasOwnProperty.call(day.tasks[_ti], _tk)) _c[_tk] = day.tasks[_ti][_tk]; } _tc.push(_c); }
           var _moved = IM.remapTasksToOccupant(day.staff, res.staff, _tc);
           if (_moved > 0) store.dispatch({ type: 'SET_TASKS', tasks: _tc });
-        } catch (eRm) {}
+        } catch (eRm) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.shiftBody_.5', eRm); }
         store.dispatch({ type: 'SET_STAFF', staff: res.staff, columns: res.columns });
         store.dispatch({ type: 'SET_META', patch: { shiftStamp: stamp } });
-        try { finalizeBoard(); } catch (eF) {}   /* 空き列詰め＋施設業務/休憩の自動充填(ケア自動配置含む) */
-        try { rescueOrphansInStore_(); } catch (eR) {}   /* 安全網: 孤児化した支援枠を未配置トレイへ(消失防止・要件1) */
-        try { autoPlaceCareInStore_(); } catch (eAP2) {}  /* 退避した夜勤訪問ケア等を新出勤者の列へ即再配置(要件2) */
+        try { finalizeBoard(); } catch (eF) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.shiftBody_.6', eF); }   /* 空き列詰め＋施設業務/休憩の自動充填(ケア自動配置含む) */
+        try { rescueOrphansInStore_(); } catch (eR) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.shiftBody_.7', eR); }   /* 安全網: 孤児化した支援枠を未配置トレイへ(消失防止・要件1) */
+        try { autoPlaceCareInStore_(); } catch (eAP2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.shiftBody_.8', eAP2); }  /* 退避した夜勤訪問ケア等を新出勤者の列へ即再配置(要件2) */
       });
       var msg;
       if (res.filled === 0) {
@@ -18984,7 +19001,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
             if (!inNow_) { exSeen_[an_] = true; exN_++; }
           }
           if (exN_) msg += '／設定により ' + exN_ + '名は反映していません（頭数外）';
-        } catch (eEx) {}
+        } catch (eEx) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.shiftBody_.9', eEx); }
       }
       if (unreadMsg_ && (opts.report || opts.toast)) msg += '／' + unreadMsg_;
       if (opts.report || opts.toast) { $('imResult').textContent = msg; toast(msg); }
@@ -19050,7 +19067,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       var res = null, stamp = '';
       if (data && data.plan && data.staff) {
         var att = SH.extractAttendance(nd, data.staff, data.symbols || [], data.plan, shiftPickOpts_());
-        try { SH.enrichReservedFlags(att, resolveReservedFlags_); } catch (eEnr2) {}   /* 翌週コピーも①予約を前倒し(反映主経路と整合) */
+        try { SH.enrichReservedFlags(att, resolveReservedFlags_); } catch (eEnr2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.copyCareToNextWeek.1', eEnr2); }   /* 翌週コピーも①予約を前倒し(反映主経路と整合) */
         res = IM.fillSlots(src.staff, src.columns, att, { force: true });
         if (res) { try { stamp = SH.attendanceStamp(att); } catch (eSt) { stamp = ''; } }
       }
@@ -19182,7 +19199,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       try {
         var Rc_ = routinesNow_();
         if (Rc_) day.meta.routineDone = Rc_.chains.map(function (c) { return c.id; });
-      } catch (eRc) {}
+      } catch (eRc) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.copyCareToNextWeek.2', eRc); }
       /* コピーの自己検証: コピー元と生成後で kind 別の件数が一致することを機械的に確かめる。
        * 未配置トレイ落ち(staffId=null)も件数に含まれるため誤検知しない。newTask のスキーマ漏れ等で
        * 枠が黙って落ちる回帰を、翌週を開く前にここで捕まえて中止する。 */
@@ -19209,8 +19226,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         var dupC_ = tasks.length;
         tasks = M.dedupCareSlots(tasks);
         if (tasks.length !== dupC_) { day.tasks = tasks; conflicts += (dupC_ - tasks.length); }
-      } catch (eOvC) {}
-      try { ensureBase_(nd); } catch (eEb) {}   /* 上書き前の保存版から祖先を作る（書込み後は編集入りになる） */
+      } catch (eOvC) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.copyCareToNextWeek.3', eOvC); }
+      try { ensureBase_(nd); } catch (eEb) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.copyCareToNextWeek.4', eEb); }   /* 上書き前の保存版から祖先を作る（書込み後は編集入りになる） */
       if (!lsSetDay_(nd, day)) {
         toast('翌週への保存に失敗したためコピーを中止しました（端末の空き容量をご確認ください）', true);
         return;
@@ -19329,7 +19346,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     }
     if (changed) {
       store.dispatch({ type: 'SET_STAFF', staff: staff, columns: day.columns });
-      try { flushAll_(); } catch (e) {}
+      try { flushAll_(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.saveColEdit_.1', e); }
       toast('職員を手動設定しました（シフト再反映から保護されます）');
     }
     hideModals();
@@ -19375,7 +19392,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     for (i = 0; i < cols.length; i++) for (m = 0; m < cols[i].staffIds.length; m++) colBy[cols[i].staffIds[m]] = cols[i].col;
     for (i = 0; i < nstaff.length; i++) if (colBy[nstaff[i].id] !== undefined) nstaff[i].col = colBy[nstaff[i].id];
     store.dispatch({ type: 'SET_STAFF', staff: nstaff, columns: cols });
-    try { flushAll_(); } catch (e) {}
+    try { flushAll_(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.deleteColEdit_.1', e); }
     /* 実挙動どおりに伝える: 列内タスクの削除は store.auto＝履歴に載らないため、Undo で戻るのは列だけ。
      * 自動の施設業務/休憩はシフト再反映で再生成されるが、手動枠は戻らない。 */
     toast('列を削除しました（Undoで戻るのは列のみ・列内の枠は戻りません。自動の施設業務/休憩はシフト再反映で再生成されます）');
@@ -19387,7 +19404,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     var r = IM.addEmptyColumn(day.columns, day.staff, zone, division || null);
     if (!r) return;
     store.dispatch({ type: 'SET_STAFF', staff: r.staff, columns: r.columns });
-    try { flushAll_(); } catch (e) {}
+    try { flushAll_(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.addColumn_.1', e); }
     hideModals();
     toast('空の列を追加しました（列ヘッダのタップで職員名を入力・Undoで取消可）');
   }
@@ -19841,11 +19858,11 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    * 取る前の端末の控えで当てはめない＝古い控えで並べた盤面が、別の PC で人が並べた盤面を上書きしないように */
   function routineAfterPull_(date) {
     if (date !== ui.currentDate || ui.altId) return;   /* 案には並びを当てはめない（2026-10-20） */
-    try { if (routineDue_()) finalizeBoard(); } catch (e) {}
+    try { if (routineDue_()) finalizeBoard(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.routineAfterPull_.1', e); }
     /* 並びの固定・翌週へコピーがトレイへ送った起床・就寝の支援を、開いた時に自動配置へ戻す（2026-10-23 本人選択・反証レビュー:
      * 翌週へコピーした日は並びの済みの印と勤務表の印があるため仕上げ（finalizeBoard）が呼ばれず、戻す処理が走らなかった） */
-    try { store.auto(function () { if (releaseRoutineTray_()) autoPlaceCareInStore_(); }); } catch (eRl) {}
-    try { routineNotice_(date); } catch (e2) {}
+    try { store.auto(function () { if (releaseRoutineTray_()) autoPlaceCareInStore_(); }); } catch (eRl) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.routineAfterPull_.2', eRl); }
+    try { routineNotice_(date); } catch (e2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.routineAfterPull_.3', e2); }
   }
   /* 翌日へ反映が済んだ日を開いた時の知らせ（2026-10-15 本人の指摘「組み替えましたと出ない」）。
    * 組み替えは最初に開いた1台だけが行い（印 routineNextAt）、ほかの PC・後から開いた時は何も出なかった。
@@ -19958,22 +19975,22 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   }
   function finalizeBoard() {
     store.auto(function () {   /* 空き列詰め・施設業務/休憩自動充填・自動配置の全dispatchを履歴非汚染に */
-    try { applyRosterFlagsToBoard_(); } catch (eRF) {}   /* 全進入路(手動貼付/旧データ)の day.staff へ roster から特例フラグを再付与＝特例の発火漏れ防止 */
-    try { reassertOnStore_('finalize'); } catch (eRs) {}   /* ★穴B根治: flags復元後に予約オーナー(自由枠①等)を所定列へ戻す（trim前に実行＝swapで空いた列も下のtrimで詰まる） */
+    try { applyRosterFlagsToBoard_(); } catch (eRF) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.finalizeBoard.1', eRF); }   /* 全進入路(手動貼付/旧データ)の day.staff へ roster から特例フラグを再付与＝特例の発火漏れ防止 */
+    try { reassertOnStore_('finalize'); } catch (eRs) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.finalizeBoard.2', eRs); }   /* ★穴B根治: flags復元後に予約オーナー(自由枠①等)を所定列へ戻す（trim前に実行＝swapで空いた列も下のtrimで詰まる） */
     try {
       var trimmed = trimEmptyCols(store.get());
       if (trimmed) store.dispatch({ type: 'SET_STAFF', staff: trimmed.staff, columns: trimmed.columns });
-    } catch (e) {}
-    try { routineStep_(); } catch (eRt) {}   /* 起床・就寝の並びの固定（2026-10-15）。施設業務窓・自動配置・施設業務充填より前＝空いた時間へ敷き直す */
-    try { releaseRoutineTray_(); } catch (eRr) {}   /* 並びの固定がトレイへ送った起床・就寝の支援を自動配置に戻す（2026-10-23 本人選択）。自動配置より前 */
-    try { rebuildFacWindowTasks(); } catch (eN) {}   /* 訪問列内の施設業務窓を施設業務枠として配置 */
-    try { autoPlaceCareInStore_(); } catch (eP) {}   /* 未配置ケアを出勤職員の列へ(夜勤訪問ケアの消失防止・要件2)。施設業務充填の前に占有化 */
-    try { fillFreeWorkFrames(store.get()); } catch (eU) {}   /* 自由枠職員(freeWork): 12-13休憩＋自由枠を敷き詰め */
-    try { fillFixedBreaks(store.get()); } catch (eFB) {}  /* 固定休憩職員(fixedBreak): 固定休憩(施設業務充填の前に占有化) */
+    } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.finalizeBoard.3', e); }
+    try { routineStep_(); } catch (eRt) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.finalizeBoard.4', eRt); }   /* 起床・就寝の並びの固定（2026-10-15）。施設業務窓・自動配置・施設業務充填より前＝空いた時間へ敷き直す */
+    try { releaseRoutineTray_(); } catch (eRr) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.finalizeBoard.5', eRr); }   /* 並びの固定がトレイへ送った起床・就寝の支援を自動配置に戻す（2026-10-23 本人選択）。自動配置より前 */
+    try { rebuildFacWindowTasks(); } catch (eN) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.finalizeBoard.6', eN); }   /* 訪問列内の施設業務窓を施設業務枠として配置 */
+    try { autoPlaceCareInStore_(); } catch (eP) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.finalizeBoard.7', eP); }   /* 未配置ケアを出勤職員の列へ(夜勤訪問ケアの消失防止・要件2)。施設業務充填の前に占有化 */
+    try { fillFreeWorkFrames(store.get()); } catch (eU) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.finalizeBoard.8', eU); }   /* 自由枠職員(freeWork): 12-13休憩＋自由枠を敷き詰め */
+    try { fillFixedBreaks(store.get()); } catch (eFB) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.finalizeBoard.9', eFB); }  /* 固定休憩職員(fixedBreak): 固定休憩(施設業務充填の前に占有化) */
     try {
       var add = fillFacilityWork(store.get());
       if (add.length) store.dispatch({ type: 'ADD_TASKS', tasks: add });
-    } catch (e2) {}
+    } catch (e2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.finalizeBoard.10', e2); }
     });
   }
 
@@ -19989,7 +20006,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       if (t && t.src === 'facwork' && !t.facManual) {
         store.dispatch({ type: 'UPDATE_TASK', id: taskId, patch: { facManual: true } });
       }
-    } catch (e) {}
+    } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.markFacTouched_.1', e); }
   }
 
   /* 夜勤表示帯(0-9時 or 21-24時)に収まるか */
@@ -20113,12 +20130,12 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   function schedulePushCare() {
     if (!syncOn()) return;
     var raw = '';
-    try { raw = localStorage.getItem(CARE_KEY) || ''; } catch (e) {}
+    try { raw = localStorage.getItem(CARE_KEY) || ''; } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.schedulePushCare.1', e); }
     if (!careRawPending_(raw)) return;
     if (pushCareTimer) clearTimeout(pushCareTimer);
     pushCareTimer = setTimeout(pushCareNow, 2000);
     carePushQueued_ = true;   /* バッジ用。pushCareTimer は発火後も null に戻らないため別に持つ */
-    try { updateSyncBadge_(); } catch (eSb) {}
+    try { updateSyncBadge_(); } catch (eSb) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.schedulePushCare.2', eSb); }
   }
   var carePushBusy_ = false, carePushAgain_ = false, careWipeNotified_ = false;
   var carePushQueued_ = false;   /* 同期状態バッジ用: 送信待ち(2秒)の間だけ true。pushCareNow に入った時点で降ろす */
@@ -20131,7 +20148,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    *        未送信とは言わず、バッジは「確認中」に留める（取得できれば基準ができる）。 */
   function careSyncState_() {
     var raw = '';
-    try { raw = localStorage.getItem(CARE_KEY) || ''; } catch (e) {}
+    try { raw = localStorage.getItem(CARE_KEY) || ''; } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.careSyncState_.1', e); }
     var known = !raw || lastPushed.care !== '';
     var own = carePushQueued_ || carePushBusy_ || (known && careRawPending_(raw));   /* ワースケが送れる物 */
     var tab = careEditingElsewhere_();
@@ -20160,7 +20177,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     var careVerRetried = false;   /* この送信で印つきの送り直しをしたか（1回まで・2026-11-27） */
     var staleTok = {};   /* この送信の印（carePlanStaleSend_ と同じ物か比べるだけ・2026-11-28） */
     carePushBusy_ = true;
-    try { updateSyncBadge_(); } catch (eSb) {}
+    try { updateSyncBadge_(); } catch (eSb) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.pushCareNow.1', eSb); }
     /* 版の印は、共通 DB の口 cs_plan_gate が答えた時だけ付ける（反証レビュー 2026-11-27）。確かめていない・なし・エラーは印なし＝改修前と同じ本文。
      * 送信は待たせない。ただし印を求められる週間計画（予約・planGen 1 以上）で、まだ確かめていない時だけ答えを最大3秒待つ（無ければ印なしで送り、
      * サーバーの oldapp の断りは今ある扱いに任せる）。Google へ送ると決まっている時は確かめない（gasCall が外すので本文は改修前と同じ） */
@@ -20353,7 +20370,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     if (carePendingTimer_) { clearInterval(carePendingTimer_); carePendingTimer_ = null; }
     /* 保留していた版は古くなっている可能性があるので、取り直してから取り込む
        （保留中の版をそのまま当てると、待っている間の他端末の更新を落とす）。 */
-    try { pullCareNow(notify); } catch (e) {}
+    try { pullCareNow(notify); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.careFlushPendingAdopt_.1', e); }
   }
   function adoptCare(data, rev, notify, route0) {
     if (careEditingElsewhere_()) {
@@ -20382,10 +20399,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     /* サーバー版採用でローカル未送信のcare編集（詳細/入院/昼薬）が巻き戻らないよう再適用（冪等）。
      * マスタ一括適用分は stamp 判定付きの syncCareFromMaster が自然に再適用する。
      * 再適用で raw が変われば saveCareDb→schedulePushCare が自動でマージ結果を再送する。 */
-    try { syncCareFromMaster(); } catch (eM2) {}
-    try { replayCareOps_(); } catch (eJ2) {}
+    try { syncCareFromMaster(); } catch (eM2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.adoptCare.1', eM2); }
+    try { replayCareOps_(); } catch (eJ2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.adoptCare.2', eJ2); }
     if (notify) toast('週間計画の他端末更新を取得しました');
-    try { reconcileWeekly(); } catch (e2) {}
+    try { reconcileWeekly(); } catch (e2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.adoptCare.3', e2); }
     renderAll();
     /* 取り込み直しの後に送る物が無い（控えの再適用で手元が変わらなかった）＝その場で planstale の印を降ろす（2026-11-28・反証の指摘）。
      * 残すと、数時間後に別の理由で断られた時に取り直さず止まっていた。まだどの送信にも結んでいない印だけを降ろす */
@@ -20401,9 +20418,9 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   function markCareInit() {
     if (careInitDone) return;
     careInitDone = true;
-    try { syncCareFromMaster(); } catch (e) {}
-    try { store.auto(seedFromMaster); } catch (e) {}   /* 自動生成は履歴非汚染(手動imMasterSeedは非ラップ=Undo可) */
-    try { reconcileWeekly(); } catch (e) {}
+    try { syncCareFromMaster(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.markCareInit.1', e); }
+    try { store.auto(seedFromMaster); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.markCareInit.2', e); }   /* 自動生成は履歴非汚染(手動imMasterSeedは非ラップ=Undo可) */
+    try { reconcileWeekly(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.markCareInit.3', e); }
     renderAll();
   }
   /* done(任意): care 取得が一段落した後に呼ぶ best-effort コールバック。
@@ -20421,18 +20438,18 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    * 道を判定できない（su-kv が無い等）・控えた時の道が分からない（再読み込みの後の最初の日送り）時も省かない */
   var careRevRoute_ = null;   /* 'sb' / 'gas' / null。手元の週間計画の版を控えた時の道（メモリだけ） */
   function careRoute_() {
-    try { if (window.SUKv && typeof window.SUKv.routed === 'function') return window.SUKv.routed(CARE_KEY) ? 'sb' : 'gas'; } catch (e) {}
+    try { if (window.SUKv && typeof window.SUKv.routed === 'function') return window.SUKv.routed(CARE_KEY) ? 'sb' : 'gas'; } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.careRoute_.1', e); }
     return null;
   }
   function pullCareLight_(done) {
-    function fin() { if (done) { try { done(); } catch (e) {} } }
+    function fin() { if (done) { try { done(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.fin.5', e); } } }
     var localRev = 0, raw = '';
     try { localRev = loadRevs().care || 0; raw = localStorage.getItem(CARE_KEY) || ''; } catch (e) { localRev = 0; }
     if (!syncOn() || printing_() || !careInitDone || localRev <= 0 || !raw || raw !== lastPushed.care ||
         careRoute_() !== 'sb' || careRevRoute_ !== 'sb') { pullCareNow(false, done); return; }
     headRev_(CARE_KEY, function (rev) {
       var rawNow = '';
-      try { rawNow = localStorage.getItem(CARE_KEY) || ''; } catch (e2) {}
+      try { rawNow = localStorage.getItem(CARE_KEY) || ''; } catch (e2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.pullCareLight_.1', e2); }
       /* head の往復の間に手元が変わった・版が進んだ（または無くなった）・道が変わった・head が失敗した時は今までどおり全文を取る。
        * head の失敗で get へ上げる（その分遅れる）のは、古い週間計画で照合しないため＝データを守る側に倒している（反証レビュー指摘 低2・そのまま） */
       if (typeof rev !== 'number' || rev !== (loadRevs().care || 0) || rawNow !== lastPushed.care ||
@@ -20442,7 +20459,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     });
   }
   function pullCareNow(notify, done) {
-    function fin() { if (done) { try { done(); } catch (e) {} } }
+    function fin() { if (done) { try { done(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.fin.6', e); } } }
     if (!syncOn()) { fin(); return; }
     if (printing_()) { fin(); return; }   /* 印刷中は取込しない（§10保護・done は必ず呼ぶ） */
     var route0 = (typeof kvRoute_ === 'function') ? kvRoute_(CARE_KEY) : null;   /* 要求を出す前の道（起動の軽い道の印・2026-10-28） */
@@ -20462,10 +20479,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       /* サーバーと同版: 週間計画アプリ単独で行われた未送信編集を検出して push する
        * （一方向同期化後、care_schedule_v2 をクラウドへ運ぶのはワースケの役目のため） */
       var raw = '';
-      try { raw = localStorage.getItem(CARE_KEY) || ''; } catch (e) {}
+      try { raw = localStorage.getItem(CARE_KEY) || ''; } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.pullCareNow.1', e); }
       if (!raw) { adoptCare(j.data, j.rev || 0, false, route0); markCareInit(); fin(); return; }
       var serverRaw = '';
-      try { serverRaw = JSON.stringify(j.data); } catch (e2) {}
+      try { serverRaw = JSON.stringify(j.data); } catch (e2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.pullCareNow.2', e2); }
       if (raw === serverRaw) {
         lastPushed.care = raw;
         saveRevsPatch({ care: j.rev || 0 });
@@ -20486,12 +20503,12 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   function masterUnsent_() { try { return localStorage.getItem(MASTER_UNSENT_KEY) === '1'; } catch (e) { return false; } }
   function setMasterUnsent_(on) {
     try { if (on) localStorage.setItem(MASTER_UNSENT_KEY, '1'); else localStorage.removeItem(MASTER_UNSENT_KEY); } catch (e) { wsNote_('支援マスタの未送信の印', e); }
-    try { updateSyncBadge_(); } catch (eB) {}
+    try { updateSyncBadge_(); } catch (eB) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.setMasterUnsent_.1', eB); }
   }
   function pushMasterNow() {
     if (!syncOn()) return;
     var raw = '';
-    try { raw = localStorage.getItem(MASTER_KEY) || ''; } catch (e) {}
+    try { raw = localStorage.getItem(MASTER_KEY) || ''; } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.pushMasterNow.1', e); }
     if (!raw || raw === lastPushed.master) { if (masterUnsent_()) setMasterUnsent_(false); return; }
     var data = null;
     try { data = JSON.parse(raw); } catch (e) { return; }
@@ -20502,7 +20519,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         saveRevsPatch({ master: j.rev }); lastPushed.master = raw;
         if (typeof noteMasterSeal_ === 'function') noteMasterSeal_(j.rev, route0);   /* 起動の軽い道の印（2026-10-28） */
         var nowRaw_ = '';
-        try { nowRaw_ = localStorage.getItem(MASTER_KEY) || ''; } catch (eR) {}
+        try { nowRaw_ = localStorage.getItem(MASTER_KEY) || ''; } catch (eR) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.pushMasterNow.2', eR); }
         if (nowRaw_ === raw) setMasterUnsent_(false);   /* 送信中に変わっていたら印は残す（次の送信で降ろす） */
       }
       else if (j && j.conflict) pullMasterNow();
@@ -20529,9 +20546,9 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         if (typeof noteMasterSeal_ === 'function') noteMasterSeal_(before_ === after_ ? j.rev : 0, route0);
         if (before_ === after_ && masterUnsent_()) setMasterUnsent_(false);   /* サーバー版を採用＝送る物は無い */
         toast('支援マスタを同期しました');
-        if (before_ !== after_) { try { pushMasterNow(); } catch (e5) {} }   /* サーバーの汚染版を治す */
+        if (before_ !== after_) { try { pushMasterNow(); } catch (e5) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.pullMasterNow.1', e5); } }   /* サーバーの汚染版を治す */
         syncCareFromMaster();
-        try { store.auto(seedFromMaster); } catch (e3) {}   /* マスタ同期＝履歴非汚染 */
+        try { store.auto(seedFromMaster); } catch (e3) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.pullMasterNow.2', e3); }   /* マスタ同期＝履歴非汚染 */
         /* 並びの固定（2026-10-15）: 盤面より後に届いた登録（別の PC で押した・翌日へ反映）も、表示中の日へ当てはめる */
         routineAfterPull_(ui.currentDate);
         renderAll();
@@ -20559,8 +20576,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
      * 先にローカル care を最新化しておかないと配置済みケアを誤削除しうる。 */
     pullCareNow(notify, function () {
       pullDayNow(d0, notify, null, function () {
-        try { store.auto(migrateDay); } catch (eM) {}   /* migrateDay の自動書換を履歴非汚染に */
-        if (settings.shiftAuto) { try { applyShiftForDate(d0, { auto: true }, function () { routineAfterPull_(d0); }); } catch (e) {} }
+        try { store.auto(migrateDay); } catch (eM) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.pullAll.1', eM); }   /* migrateDay の自動書換を履歴非汚染に */
+        if (settings.shiftAuto) { try { applyShiftForDate(d0, { auto: true }, function () { routineAfterPull_(d0); }); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.pullAll.2', e); } }
         else routineAfterPull_(d0);
       });
     });
@@ -20608,7 +20625,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     if (Date.now() - e.at > BOOT_PRE_TTL_MS) { e.waiter = null; e.dead = true; return false; }   /* 古い＝今までどおり要求を出す */
     if (e.has) {
       var j = e.j;
-      setTimeout(function () { try { cb(j); } catch (er) {} }, 0);   /* 応答が届いた時と同じく、後で呼ぶ */
+      setTimeout(function () { try { cb(j); } catch (er) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.bootPreTake_.1', er); } }, 0);   /* 応答が届いた時と同じく、後で呼ぶ */
       return true;
     }
     e.waiter = cb;
@@ -20620,7 +20637,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     var e = { at: Date.now(), has: false, j: null, waiter: null, dead: false };
     bootPre_[sig] = e;
     gas(payload, function (j) {
-      if (e.waiter) { var w = e.waiter; e.waiter = null; try { w(j); } catch (er) {} return; }
+      if (e.waiter) { var w = e.waiter; e.waiter = null; try { w(j); } catch (er) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.bootPrefetch_.1', er); } return; }
       if (e.dead || bootPre_[sig] !== e) return;          /* 捨てられた（書き込みが出た・古くなった） */
       if (!j || j.ok === false) { delete bootPre_[sig]; return; }   /* 失敗は取っておかない＝順番が来た時に出し直す */
       e.has = true; e.j = j;
@@ -20660,8 +20677,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     /* ★この中は pullAll の pullCareNow の後ろと一字一句同じにする（notify は false）。試験 boot-light.test.js が比べる */
     function afterCare() {
       pullDayNow(d0, false, null, function () {
-        try { store.auto(migrateDay); } catch (eM) {}   /* migrateDay の自動書換を履歴非汚染に */
-        if (settings.shiftAuto) { try { applyShiftForDate(d0, { auto: true }, function () { routineAfterPull_(d0); }); } catch (e) {} }
+        try { store.auto(migrateDay); } catch (eM) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.afterCare.1', eM); }   /* migrateDay の自動書換を履歴非汚染に */
+        if (settings.shiftAuto) { try { applyShiftForDate(d0, { auto: true }, function () { routineAfterPull_(d0); }); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.afterCare.2', e); } }
         else routineAfterPull_(d0);
       });
     }
@@ -21011,7 +21028,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       else { var ld_ = store.get().meta.date; if (ld_) { delete unlockForceDates_[ld_]; unlockIntentSet_(ld_, false); } }   /* ロックし直した＝外す意図は終わり */
       /* 即時反映: dispatch直後の subscribe が張った 400ms デバウンス保存を待たず flushAll_ で
        * 同期localStorage確定＋即push。ロック直後にリロードしても wsday_ に必ず残る（消失根治）。 */
-      try { flushAll_(); } catch (eFl) {}
+      try { flushAll_(); } catch (eFl) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.onLockChange_.1', eFl); }
       if (on) toast('🔒 ロック中：シフト反映・週間計画同期・自動配置を停止します（手動編集は可能）');
       else {
         toast('🔓 ロックを解除しました');
@@ -21033,13 +21050,13 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
               '※ 「いいえ」を選んでも、後から［取込］→［シフト］でいつでも反映できます。', function () {
             if (wsView_() === v1_ && !fieldBlock_() && !(store.get().meta && store.get().meta.locked === true)) {
               lockedShiftChg_ = { date: '', n: 0 }; paintShiftChgBadge_();
-              try { applyShiftForDate(ui.currentDate, { auto: true, ask: true }); } catch (eUL) {}   /* 本人が「はい」を選んだ反映＝一度ロックした日でも通す */
+              try { applyShiftForDate(ui.currentDate, { auto: true, ask: true }); } catch (eUL) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.onLockChange_.2', eUL); }   /* 本人が「はい」を選んだ反映＝一度ロックした日でも通す */
             }
-            try { countWeeklyPending_(); } catch (eWc) {}
-          }, function () { try { countWeeklyPending_(); } catch (eWc) {} });
+            try { countWeeklyPending_(); } catch (eWc) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.onLockChange_.3', eWc); }
+          }, function () { try { countWeeklyPending_(); } catch (eWc) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.onLockChange_.4', eWc); } });
           return;
         }
-        try { countWeeklyPending_(); } catch (eWc) {}   /* 外した直後に週間計画の未反映を数えて印に出す（反映はしない） */
+        try { countWeeklyPending_(); } catch (eWc) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.onLockChange_.5', eWc); }   /* 外した直後に週間計画の未反映を数えて印に出す（反映はしない） */
       }
     }
     if ($('chkLock')) $('chkLock').addEventListener('change', function () { onLockChange_(); });
@@ -21083,7 +21100,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         /* ロックは「勝手に反映しない」約束。解除はユーザーの明示操作に委ね、導線だけ示す
          * （解除時に既存の確認ダイアログが出て反映可否を選べる）。 */
         toast('🔒 この日はロック中です（未反映 ' + n + '件）。上部の🔒を外すと反映するか尋ねます', true);
-        try { var lb = $('lockLabel'); if (lb && lb.scrollIntoView) lb.scrollIntoView({ block: 'nearest' }); } catch (e) {}
+        try { var lb = $('lockLabel'); if (lb && lb.scrollIntoView) lb.scrollIntoView({ block: 'nearest' }); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.wire.1', e); }
         return;
       }
       /* 自動反映OFF: 反映すると職員の列が作り直され、手で動かした支援の位置が変わりうるため必ず尋ねる。
@@ -21099,7 +21116,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
          * シフトが未登録・当日分が消えた等では att が空になり、この経路が到達しうる
          * （lockedShiftDiff_ は del 側で n>0 になるためバッジは点灯する）。
          * ロック解除時の同じ確認ダイアログも {auto:true} で反映している＝挙動を揃える。 */
-        try { applyShiftForDate(ui.currentDate, { fresh: true }); } catch (eB) {}
+        try { applyShiftForDate(ui.currentDate, { fresh: true }); } catch (eB) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.wire.2', eB); }
       });
     });
 
@@ -21110,7 +21127,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       if (fieldBlock_()) return;   /* 現場の端末では盤面へ反映しない */
       if (store.get().meta.locked) {
         toast('🔒 この日はロック中です（週間計画の未反映 ' + n + '件）。上部の🔒を外してから、この印を押すと反映できます', true);
-        try { var lb2 = $('lockLabel'); if (lb2 && lb2.scrollIntoView) lb2.scrollIntoView({ block: 'nearest' }); } catch (e) {}
+        try { var lb2 = $('lockLabel'); if (lb2 && lb2.scrollIntoView) lb2.scrollIntoView({ block: 'nearest' }); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.wire.3', e); }
         return;
       }
       /* 確かめは画面の中の窓（OK の後に日付・端末の用途・ロックを取り直す・WS-04 2026-11-14） */
@@ -21119,8 +21136,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           '※ 反映すると、週間計画で増えた支援は空いている列へ自動で置かれ、なくなった支援は盤面から消えます。\n' +
           '※ 「いいえ」を選んでも、後からこの印を押せばいつでも反映できます。', function () {
         if (wsView_() !== v0_ || fieldBlock_() || store.get().meta.locked) return;
-        try { runManual_(reconcileWeekly); } catch (eRw) {}
-        try { renderAll(); } catch (eRa) {}
+        try { runManual_(reconcileWeekly); } catch (eRw) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.wire.4', eRw); }
+        try { renderAll(); } catch (eRa) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.wire.5', eRa); }
       });
     });
 
@@ -21227,7 +21244,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
            * ADDで復活する（削除の自癒＝根治）。イベント取得不能時は署名なし＝従来どおり恒久墓標。 */
           var entry = { ref: ref, at: (typeof Date !== 'undefined' ? Date.now() : 0) };
           var cev = null;
-          try { cev = findCareEventByRef_(loadCareDb(), t.weeklyRef, ui.currentDate); } catch (eSig) {}
+          try { cev = findCareEventByRef_(loadCareDb(), t.weeklyRef, ui.currentDate); } catch (eSig) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.wire.6', eSig); }
           if (cev) {
             var cs = TS.timeToMin(cev.startTime), ce = TS.timeToMin(cev.endTime);
             if (cs !== null && ce !== null) entry.sig = { s: cs, e: ce, d: cev.detail || '' };
@@ -21318,7 +21335,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     $('imMasterApply').addEventListener('click', function () {
       if (fieldBlock_()) return;   /* 現場の端末では支援マスタを取り込まない（全端末の盤面が作り直されるため・2026-10-11） */
       var p = null;
-      try { p = JSON.parse($('imMasterText').value); } catch (e) {}
+      try { p = JSON.parse($('imMasterText').value); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.wire.7', e); }
       if (!p || !p.weekdays) {
         $('imResult').textContent = 'マスタのファイルの中身を読み取れません';
         return;
@@ -21334,7 +21351,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       for (var k in p.weekdays) n += (p.weekdays[k] || []).length;
       $('imResult').textContent = 'マスタを取込みました（' + n + '件）';
       toast('支援マスタを取込みました');
-      try { pushMasterNow(); } catch (e3) {}
+      try { pushMasterNow(); } catch (e3) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.wire.8', e3); }
     });
     $('imMasterSeed').addEventListener('click', function () {
       if (fieldBlock_()) return;   /* 現場の端末ではマスタから盤面を作らない（2026-10-11） */
@@ -21469,7 +21486,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         var mqlHandler = function (m) { if (m.matches) fitPrint(); else unfitPrint(); };
         if (mqlPrint.addEventListener) mqlPrint.addEventListener('change', mqlHandler);
         else if (mqlPrint.addListener) mqlPrint.addListener(mqlHandler);
-      } catch (e) {}
+      } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.wire.9', e); }
     }
     $('navBoard').addEventListener('click', hideModals);
     $('navSettings').addEventListener('click', function () {
@@ -21484,13 +21501,13 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       if ($('stHideNonHeadcount')) $('stHideNonHeadcount').checked = settings.hideNonHeadcount !== false;
       fillMedColorSelect_();
       $('stResult').textContent = '';
-      try { if ($('stReserveDiag')) $('stReserveDiag').value = buildReserveDiag_(); } catch (eDg) {}
-      try { if ($('stNetDiag')) $('stNetDiag').value = NP.formatDiag(loadNetDiag_()); } catch (eNd) {}
-      try { renderUnsentDiag_(); } catch (eUd) {}   /* 未送信の日の一覧（この端末だけに残っている変更） */
-      try { runRefetch_(); } catch (eRf3) {}        /* 取り直し待ちがあれば、画面を開いた時にも取り直す */
+      try { if ($('stReserveDiag')) $('stReserveDiag').value = buildReserveDiag_(); } catch (eDg) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.wire.10', eDg); }
+      try { if ($('stNetDiag')) $('stNetDiag').value = NP.formatDiag(loadNetDiag_()); } catch (eNd) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.wire.11', eNd); }
+      try { renderUnsentDiag_(); } catch (eUd) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.wire.12', eUd); }   /* 未送信の日の一覧（この端末だけに残っている変更） */
+      try { runRefetch_(); } catch (eRf3) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.wire.13', eRf3); }        /* 取り直し待ちがあれば、画面を開いた時にも取り直す */
       if ($('stUnsentMsg')) $('stUnsentMsg').textContent = '';
       if ($('stNetMsg')) $('stNetMsg').textContent = '';
-      try { updateStorageUsage_(); } catch (eSu) {}   /* この端末の使用量（読み取り専用・保持日数の直下に表示） */
+      try { updateStorageUsage_(); } catch (eSu) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.wire.14', eSu); }   /* この端末の使用量（読み取り専用・保持日数の直下に表示） */
       if ($('stDiagMsg')) $('stDiagMsg').textContent = '';
       showModal('mSettings');
     });
@@ -21504,8 +21521,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       var held_ = refetchList_();
       function sendNow_() {
         if ($('stUnsentMsg')) $('stUnsentMsg').textContent = '送信しています…';
-        try { recoverNow_(); } catch (e) {}
-        setTimeout(function () { try { renderUnsentDiag_(); } catch (e2) {}
+        try { recoverNow_(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.sendNow_.1', e); }
+        setTimeout(function () { try { renderUnsentDiag_(); } catch (e2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.sendNow_.2', e2); }
           if ($('stUnsentMsg')) $('stUnsentMsg').textContent = '送信を試みました（残りは一覧をご確認ください）'; }, 2500);
       }
       if (held_.length) {
@@ -21516,7 +21533,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           if (!syncOn()) { toast('同期先が未設定です', true); return; }
           held_ = refetchList_();
           for (var h_ = 0; h_ < held_.length; h_++) { clearRefetch_(held_[h_]); markDayDirty_(held_[h_]); }
-          try { lastPushed.day = ''; } catch (eL2) {}   /* 表示中の日も確実に送信対象へ戻す */
+          try { lastPushed.day = ''; } catch (eL2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.wire.15', eL2); }   /* 表示中の日も確実に送信対象へ戻す */
           sendNow_();
         }, function () { if ($('stUnsentMsg')) $('stUnsentMsg').textContent = '中止しました'; });
         return;
@@ -21615,21 +21632,21 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       if (fieldBlock_()) return;   /* 現場の端末では再反映しない（2026-10-11） */
       if (dayLocked_()) {
         if ($('stDiagMsg')) $('stDiagMsg').textContent = '🔒 ロック中のため再反映しません。解除してから実行してください。';
-        try { renderAll(); } catch (eL1) {}
-        try { if ($('stReserveDiag')) $('stReserveDiag').value = buildReserveDiag_(); } catch (eL2) {}
+        try { renderAll(); } catch (eL1) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.wire.16', eL1); }
+        try { if ($('stReserveDiag')) $('stReserveDiag').value = buildReserveDiag_(); } catch (eL2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.wire.17', eL2); }
         return;
       }
       if ($('stDiagMsg')) $('stDiagMsg').textContent = 'シフトから再反映中…';
       var doneCb = function () {
         if (dayLocked_()) {   /* 飛行中にロックされた場合も再構成しない(保存/pushもしない) */
           if ($('stDiagMsg')) $('stDiagMsg').textContent = '🔒 ロック中のため再反映しません。解除してから実行してください。';
-          try { renderAll(); } catch (eL3) {}
+          try { renderAll(); } catch (eL3) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.doneCb.1', eL3); }
           return;
         }
-        try { finalizeBoard(); } catch (e) {}   /* 予約列reassert＋空列trimも実行して整える */
-        try { renderAll(); } catch (e2) {}
-        try { flushAll_(); } catch (e3) {}
-        try { if ($('stReserveDiag')) $('stReserveDiag').value = buildReserveDiag_(); } catch (e4) {}
+        try { finalizeBoard(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.doneCb.2', e); }   /* 予約列reassert＋空列trimも実行して整える */
+        try { renderAll(); } catch (e2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.doneCb.3', e2); }
+        try { flushAll_(); } catch (e3) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.doneCb.4', e3); }
+        try { if ($('stReserveDiag')) $('stReserveDiag').value = buildReserveDiag_(); } catch (e4) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.doneCb.5', e4); }
         if ($('stDiagMsg')) $('stDiagMsg').textContent = '再反映しました（列「訪問1」をご確認ください）';
       };
       try { applyShiftForDate(ui.currentDate, { fresh: true, report: true }, doneCb); }
@@ -21655,11 +21672,11 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       if (stSaveBusy_) return;
       stSaveBusy_ = true;
       var btn_ = this;
-      try { btn_.disabled = true; } catch (eDb) {}
+      try { btn_.disabled = true; } catch (eDb) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.wire.18', eDb); }
       $('stResult').textContent = '同期先を確かめています…（最長30秒）';
       pingSyncTarget_(epIn, tokIn, function (v) {
         stSaveBusy_ = false;
-        try { btn_.disabled = false; } catch (eDb2) {}
+        try { btn_.disabled = false; } catch (eDb2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.wire.19', eDb2); }
         if (v !== 'ok') {
           var why_ = NP.syncTargetMessage(v);
           $('stResult').textContent = '✗ ' + why_ + '。保存していません（いまの同期先のままです）';
@@ -21686,20 +21703,20 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       var prevHideNH_ = settings.hideNonHeadcount !== false;
       if ($('stHideNonHeadcount')) settings.hideNonHeadcount = $('stHideNonHeadcount').checked;
       if ($('stMedColor')) settings.medColor = medColorOf_($('stMedColor').value).key;
-      try { renderMedColorName_(); } catch (eMc) {}
+      try { renderMedColorName_(); } catch (eMc) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.commitSettings_.1', eMc); }
       var hideNHChanged_ = (settings.hideNonHeadcount !== false) !== prevHideNH_;
       saveSettings({ writeCommon: !!verified });   /* 共通キーは確かめた時だけ（空欄＝同期オフも共通キーに触れない） */
-      if (prevSyncSig_ !== settings.endpoint + '|' + settings.token) { try { resetSyncStat_(); } catch (eRs) {} }
-      try { updateSyncBadge_(); } catch (eSb) {}   /* 同期の設定・解除をすぐ反映 */
-      try { clearAuthBlock_(true); } catch (eAb) {}   /* 設定を変えた＝ログイン・権限の止めを外して試し直す（2026-10-11） */
-      if (!settings.endpoint) { try { markOffline_(); } catch (eOf) {} }   /* 接続先を空にした＝同期OFFの印を書く（印が既にあれば何もしない） */
+      if (prevSyncSig_ !== settings.endpoint + '|' + settings.token) { try { resetSyncStat_(); } catch (eRs) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.commitSettings_.2', eRs); } }
+      try { updateSyncBadge_(); } catch (eSb) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.commitSettings_.3', eSb); }   /* 同期の設定・解除をすぐ反映 */
+      try { clearAuthBlock_(true); } catch (eAb) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.commitSettings_.4', eAb); }   /* 設定を変えた＝ログイン・権限の止めを外して試し直す（2026-10-11） */
+      if (!settings.endpoint) { try { markOffline_(); } catch (eOf) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.commitSettings_.5', eOf); } }   /* 接続先を空にした＝同期OFFの印を書く（印が既にあれば何もしない） */
       hideModals();
       renderAll();
       /* 「頭数外を出さない」を切り替えたら、表示中の日へ即座に反映する。
        * 反映しないと「保存したのに盤面が変わらない＝効いていない」と見え、次の反映契機まで無反応になる。
        * auto経路で通す＝churn-skip・出勤0安全弁・ロック判定をそのまま効かせる（強制上書きはしない）。 */
       if (hideNHChanged_) {
-        try { applyShiftForDate(ui.currentDate, { auto: true }); } catch (eHN) {}
+        try { applyShiftForDate(ui.currentDate, { auto: true }); } catch (eHN) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.commitSettings_.6', eHN); }
       }
       var syncChanged_ = (prevSyncSig_ !== settings.endpoint + '|' + settings.token);
       if (settings.endpoint && !hadEndpoint) {
@@ -21708,9 +21725,9 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       } else if (settings.endpoint && syncChanged_) {
         /* 接続先・合言葉を直した（2026-09-24 の現場の対処がこれ）。再試行の間隔は最長60秒まで
          * 伸びているので、それを待たずにすぐ取得・送信する＝直したことがその場で分かる。 */
-        try { clearRetry_(); } catch (eCr) {}
-        try { pullAll(true); } catch (ePa) {}
-        try { recoverNow_(); } catch (eRn) {}
+        try { clearRetry_(); } catch (eCr) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.commitSettings_.7', eCr); }
+        try { pullAll(true); } catch (ePa) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.commitSettings_.8', ePa); }
+        try { recoverNow_(); } catch (eRn) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.commitSettings_.9', eRn); }
       }
       /* 接続先を変えた保存は、保存の前に確かめ済み（上の pingSyncTarget_）。ここで重ねて確かめない */
     }
@@ -22255,7 +22272,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         store.dispatch({ type: 'SET_STAFF', staff: res.staff, columns: res.columns });
         toast('列を移動しました');
       },
-      onColumnTap: function (col) { try { editColumnStaff(col); } catch (e) {} },
+      onColumnTap: function (col) { try { editColumnStaff(col); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.onColumnTap.1', e); } },
       onTaskTap: function (taskId, additive) {
         if (additive) {
           /* Ctrl/Cmd+クリック: 複数選択トグル（一括消去・複製の対象） */
@@ -22281,7 +22298,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    *   ・WS_APP_VER … 送る盤面に付ける「アプリの版」の印。Supabase の kv_put がこれより古い（または無い）盤面の書き込みを断る
    *   ・眠りから覚めた（時計が5分以上飛んだ）／10分以上隠れていたタブが戻った時は、公開中の版を確かめ終えるまで送受信を止める
    *   ・使っていない時（3分操作なし）は30分ごとに確かめ、新しい版があれば読み込み直す（日付は URL に残る＝同じ画面に戻る） */
-  var WS_BUILD = '20261205063517';
+  var WS_BUILD = '20261205125659';
   var WS_APP_VER = 2026112701;   /* 2026-11-27 週間計画の予約した次の計画（nextPlans）で先の日の盤面を作るようにした。前の版の画面が先の日の盤面を現行の予定で作り直し、
                                   * 予約の予定の札を消して送らないよう上げた（サーバーの下限は配信の後でチーフが決める）
                                   * （2026102701: 2026-10-27 まだ届いていないロックを「外した」に変えて送り、版の進んでいない古い未送信を退避して捨てる前の版の画面が、仕上げたロックの盤面を前の版で上書きしないよう上げた（代表者承認 A・B）
@@ -22334,22 +22351,22 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         toast('新しい版を読み込めませんでした。少し待ってから画面を閉じて開き直してください', true);
         return;
       }
-    } catch (eS) {}
+    } catch (eS) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reloadForNewBuild_.1', eS); }
     /* 編集画面・確認の画面が開いている間は待つ（入力中の内容を消さない）。送受信は止めたまま */
     if (editorOpen_()) {
       if (!deferSince_) deferSince_ = Date.now();
       if (!versionHold_) holdSince_ = Date.now();   /* 待ちの間に確かめ直しが失敗しても、止めの上限をここから数える */
       if (Date.now() - deferSince_ < 30 * 60 * 1000) { versionHold_ = true; setTimeout(function () { reloadForNewBuild_(pb); }, 10000); return; }
       deferSince_ = 0; versionHold_ = false;   /* 30分たっても入力の途中＝止めを外して送る（読み込み直しは次の確かめで） */
-      try { schedulePushDay(); } catch (eD) {}
+      try { schedulePushDay(); } catch (eD) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reloadForNewBuild_.2', eD); }
       return;
     }
     deferSince_ = 0;
-    try { if (pb) sessionStorage.setItem('ws_reload_target', pb); } catch (eS2) {}
+    try { if (pb) sessionStorage.setItem('ws_reload_target', pb); } catch (eS2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reloadForNewBuild_.3', eS2); }
     reloadPending_ = true; versionHold_ = true;
-    try { if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; doSave(); } } catch (e) {}   /* 端末へは保存してから（送信はしない） */
+    try { if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; doSave(); } } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reloadForNewBuild_.4', e); }   /* 端末へは保存してから（送信はしない） */
     toast('新しい版のワークスケジュールが出ています。読み込み直します（未送信の変更はこの端末に残り、読み込み直した後に確かめて送ります）', true);
-    setTimeout(function () { try { location.reload(); } catch (e2) {} }, 1500);
+    setTimeout(function () { try { location.reload(); } catch (e2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reloadForNewBuild_.5', e2); } }, 1500);
   }
   function checkBuildThen_(why) {
     if (reloadPending_ || !/^\d{14}$/.test(WS_BUILD)) return;
@@ -22360,8 +22377,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       /* 確かめられなかった（目覚めた直後で回線がまだ無い等）＝止めたまま20秒ごとに確かめ直す。30分たったら外す（回線の無い間は送れない） */
       if (pb === null && Date.now() - holdSince_ < 30 * 60 * 1000) { setTimeout(function () { checkBuildThen_(why); }, 20000); return; }
       versionHold_ = false;
-      try { schedulePushDay(); } catch (e) {}
-      try { flushDirtyDays_(); } catch (e2) {}
+      try { schedulePushDay(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.checkBuildThen_.1', e); }
+      try { flushDirtyDays_(); } catch (e2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.checkBuildThen_.2', e2); }
     });
   }
   function startVersionWatch_() {
@@ -22393,10 +22410,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
 
   function boot() {
     startVersionWatch_();   /* ほかの visibilitychange より先に登録する＝戻った時の送信より前に止める */
-    try { loadSettings(); } catch (e) {}
-    try { ensureHeadroomWs_(); } catch (eHr) {}   /* 端末の空きを確かめ、足りなければ今ある回収で空ける（同期OFFでは何もしない・2026-10-29・代表者承認） */
-    try { pruneOld(); } catch (e) {}
-    try { markOffline_(); } catch (eOf) {}   /* 同期OFFで起動した＝同期OFFの印を書く（容量の2段目を止める・印が既にあれば何もしない） */
+    try { loadSettings(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.1', e); }
+    try { ensureHeadroomWs_(); } catch (eHr) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.2', eHr); }   /* 端末の空きを確かめ、足りなければ今ある回収で空ける（同期OFFでは何もしない・2026-10-29・代表者承認） */
+    try { pruneOld(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.3', e); }
+    try { markOffline_(); } catch (eOf) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.4', eOf); }   /* 同期OFFで起動した＝同期OFFの印を書く（容量の2段目を止める・印が既にあれば何もしない） */
     /* serviceDict(サービスコード辞書)を初回 renderAll 前に確実に適用する素振り。
      * reconcileWeekly→loadCareDb 経路は dayLocked_ 時に走らず、renderAll は loadCareDb を経由しない
      * （careNameSets_ は raw を直読み）ため、boot での適用を保証する。戻り値は未使用（メモ化で冪等）。 */
@@ -22412,13 +22429,13 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         hashNavigating_ = true;
         try { location.replace('#' + d0); } catch (eLR) { location.hash = '#' + d0; }
       }
-    } catch (eBd) {}
+    } catch (eBd) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.5', eBd); }
 
     /* ★基準は loadDayData の【前】で採る（2026-09-21）: 読込時の重複畳み・重畳解消は overlapRepairs_ を
      * 増やすが、基準を後から採ると増分が見えず「変化なし」と誤判定して偽dirty補正が push を消す
      * ＝畳んだ結果がこの端末の画面だけで直り、クラウドと他端末は重複したままになる。 */
     var repBoot0_ = overlapRepairs_;
-    try { ensureBase_(ui.currentDate); } catch (eEb) {}   /* 祖先の作り直しは読込・自動調整より前（ensureBase_ のコメント） */
+    try { ensureBase_(ui.currentDate); } catch (eEb) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.6', eEb); }   /* 祖先の作り直しは読込・自動調整より前（ensureBase_ のコメント） */
     var day = null;
     try { day = loadDayData(ui.currentDate); } catch (e) { day = null; }
     if (!day) day = S.emptyDay(ui.currentDate);
@@ -22427,7 +22444,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     store = guardFieldDispatch_(S.createStore(S.emptyDay(ui.currentDate)));   /* 現場の端末は盤面を変えさせない（2026-10-11） */
     renderFieldBanner_();
     /* 重畳解消の集計は購読の先頭で取り出す（印刷中は renderAll が早期 return するため、そこでは取りこぼす） */
-    store.subscribe(function () { reportDupClean_(); reportOverlapRepair_(); scheduleSave(); schedulePushDay(); renderAll(); try { renderNotes(); } catch (e) {} });
+    store.subscribe(function () { reportDupClean_(); reportOverlapRepair_(); scheduleSave(); schedulePushDay(); renderAll(); try { renderNotes(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.7', e); } });
     /* 初回読込も INIT_DAY reducer を通し、正規化(混入tags除去/ケア重複収束/contents重複+checks再マップ/退化枠一掃)を確実化。
      * 従来は createStore(day) で初期dayをreducer非経由で設定していたため、初回のみ正規化が走らなかった(要件1/2)。 */
     /* 未送信(dirty)でない日はブート時に lastPushed を現内容へ初期化＝無変更ブートの空push(rev空回り)を抑止。
@@ -22435,18 +22452,18 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
      * dispatch前のdirty状態を捕まえ、dispatch後にタイマー解除・dirty解除まで行う。
      * 本当にdirtyな日は何もしない＝デバウンス後に自動再送。他日付/careの未送信はリトライtickが回収する。 */
     var wasDirtyBoot = false;
-    try { wasDirtyBoot = isDayDirty_(ui.currentDate); } catch (eD0) {}
+    try { wasDirtyBoot = isDayDirty_(ui.currentDate); } catch (eD0) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.8', eD0); }
     store.dispatch({ type: 'INIT_DAY', day: day, frozen: initFrozen_(day) });
-    try { rearmSeeded_(day.meta.date || ui.currentDate); } catch (eRs) {}
-    try { noteLoadMark_(ui.currentDate, wasDirtyBoot); } catch (eLm) {}
+    try { rearmSeeded_(day.meta.date || ui.currentDate); } catch (eRs) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.9', eRs); }
+    try { noteLoadMark_(ui.currentDate, wasDirtyBoot); } catch (eLm) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.10', eLm); }
 
     try { wire(); } catch (e) { if (window.console) console.error('wire失敗', e); }
     try { wireDrag(); } catch (e) { if (window.console) console.error('drag初期化失敗', e); }
     try { wireCommentDrag(); } catch (e) { if (window.console) console.error('コメントD&D初期化失敗', e); }
     try { wireNotes(); renderNotes(); } catch (e) { if (window.console) console.error('全体コメント初期化失敗', e); }
-    try { store.auto(seedFromMaster); } catch (e) {}   /* 自動生成は履歴非汚染(手動imMasterSeedは非ラップ=Undo可) */
-    try { reconcileWeekly(); } catch (e) {}   /* ラッパ内で autoPlaceCareInStore_ も走る(要件2) */
-    try { autoLoadMaster(); } catch (e) {}
+    try { store.auto(seedFromMaster); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.11', e); }   /* 自動生成は履歴非汚染(手動imMasterSeedは非ラップ=Undo可) */
+    try { reconcileWeekly(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.12', e); }   /* ラッパ内で autoPlaceCareInStore_ も走る(要件2) */
+    try { autoLoadMaster(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.13', e); }
     /* 偽dirty補正（seed/reconcile の後）：INIT_DAY と空日のマスタ自動生成が subscribe→schedulePushDay 経由で
      * 立てる偽dirtyを打ち消す。実際に未送信でない日は seed後の盤面で lastPushed を合わせ dirty/タイマーを解除。
      * 本当にdirtyな日は何もしない＝デバウンス後に自動再送。他日付/careの未送信はリトライtickが回収する。 */
@@ -22457,73 +22474,73 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         if (pushDayTimer) { clearTimeout(pushDayTimer); pushDayTimer = null; }
       }
       if (syncOn() && (dirtyDayList_().length || refetchList_().length || loadCareOps_().ops.length || masterUnsent_())) scheduleRetry_();
-    } catch (eDirty) {}
-    try { pullAllBoot_(); } catch (e) {}   /* 起動だけの入口（2026-10-28・版が同じなら全文を取らない・日と勤務表は先に要求を出す） */
-    try { runRefetch_(); } catch (eRf0) {}   /* 起動時: 取り直し待ちの日を取り直す（前回オフラインで取れなかった分） */
+    } catch (eDirty) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.14', eDirty); }
+    try { pullAllBoot_(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.15', e); }   /* 起動だけの入口（2026-10-28・版が同じなら全文を取らない・日と勤務表は先に要求を出す） */
+    try { runRefetch_(); } catch (eRf0) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.16', eRf0); }   /* 起動時: 取り直し待ちの日を取り直す（前回オフラインで取れなかった分） */
     /* 接続先が本当に同期GASかを1回だけ確認。全端末の一斉再読み込みで同じ瞬間に集中しないよう3〜10秒ばらす（2026-09-25） */
-    setTimeout(function () { try { checkEndpointIdentity_(); } catch (eCe) {} }, NP.startJitterMs(3000, 10000));
-    try { updateSyncBadge_(); } catch (eSb) {}
+    setTimeout(function () { try { checkEndpointIdentity_(); } catch (eCe) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.17', eCe); } }, NP.startJitterMs(3000, 10000));
+    try { updateSyncBadge_(); } catch (eSb) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.18', eSb); }
     try { paintUnsentBar_(); } catch (eUb) { wsNote_('未送信の帯', eUb); }
     /* 同期状態バッジの定期更新（通信はしない・オフライン表示の時間条件などを拾う）。boot二重呼び対策に一度だけ束縛。
      * 裏のタブでは飛ばし、見えた時に1回更新する（2026-10-24・アプリ間連携の見直し 段1） */
     if (!syncBadgeBound_) {
       syncBadgeBound_ = true;
-      setInterval(function () { try { syncBadgeTick_(); } catch (e) {} }, SYNC_BADGE_REFRESH_MS);
-      document.addEventListener('visibilitychange', function () { try { syncBadgeTick_(); } catch (e) {} });
+      setInterval(function () { try { syncBadgeTick_(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.19', e); } }, SYNC_BADGE_REFRESH_MS);
+      document.addEventListener('visibilitychange', function () { try { syncBadgeTick_(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.20', e); } });
     }
     /* オフライン（クラウド未設定）でも同一端末のシフト(localStorage)から自動反映する。
      * オンライン時は pullAll→pullDayNow 完了後に反映するためここでは行わない。 */
-    try { store.auto(migrateDay); } catch (eM) {}   /* migrateDay の自動書換を履歴非汚染に */
+    try { store.auto(migrateDay); } catch (eM) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.21', eM); }   /* migrateDay の自動書換を履歴非汚染に */
     if (!syncOn() && settings.shiftAuto) {
-      try { applyShiftForDate(ui.currentDate, { auto: true }); } catch (e) {}
+      try { applyShiftForDate(ui.currentDate, { auto: true }); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.22', e); }
     }
     window.addEventListener('focus', function () {
       /* 他端末の更新を取り込む（10秒スロットル）＋未送信があれば送る（pullだけだと滞留する） */
       if (syncOn() && Date.now() - lastPullAt > 10000) pullAll(false);
-      try { runRefetch_(); } catch (eRf) {}   /* 取り直し待ちの日を取り直す（送信より前） */
-      try { schedulePushDay(); schedulePushCare(); } catch (eP) {}
-      try { flushDirtyDays_(); } catch (eFd) {}   /* 非当日の未送信も回収（成功経路でタイマーが張られないため） */
-      try { scheduleCareReconcile(); } catch (e) {}  /* 週間計画の更新を盤面へ確実反映（cloud-off/storage取りこぼし保険・冪等） */
+      try { runRefetch_(); } catch (eRf) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.23', eRf); }   /* 取り直し待ちの日を取り直す（送信より前） */
+      try { schedulePushDay(); schedulePushCare(); } catch (eP) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.24', eP); }
+      try { flushDirtyDays_(); } catch (eFd) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.25', eFd); }   /* 非当日の未送信も回収（成功経路でタイマーが張られないため） */
+      try { scheduleCareReconcile(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.26', e); }  /* 週間計画の更新を盤面へ確実反映（cloud-off/storage取りこぼし保険・冪等） */
     });
     /* ネットワーク復帰で即再同期（オフライン固着の自動復帰）。スロットルを解除して確実に取得＋未送信を送る。 */
     window.addEventListener('online', function () {
       if (!syncOn()) return;
-      if (versionHold_) { try { checkBuildThen_('回線が戻った'); } catch (eVh) {} return; }   /* 確かめ中は、確かめ終えてから送る（2026-10-17） */
+      if (versionHold_) { try { checkBuildThen_('回線が戻った'); } catch (eVh) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.27', eVh); } return; }   /* 確かめ中は、確かめ終えてから送る（2026-10-17） */
       lastPullAt = 0;
-      try { pullAll(false); } catch (e) {}
-      try { runRefetch_(); } catch (eRf) {}   /* 回線が戻ったら取り直し待ちを片付ける */
-      try { schedulePushDay(); } catch (e2) {}
-      try { schedulePushCare(); } catch (e3) {}
-      try { flushDirtyDays_(); } catch (e4) {}   /* 非当日の未送信も回収 */
+      try { pullAll(false); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.28', e); }
+      try { runRefetch_(); } catch (eRf) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.29', eRf); }   /* 回線が戻ったら取り直し待ちを片付ける */
+      try { schedulePushDay(); } catch (e2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.30', e2); }
+      try { schedulePushCare(); } catch (e3) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.31', e3); }
+      try { flushDirtyDays_(); } catch (e4) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.32', e4); }   /* 非当日の未送信も回収 */
     });
     /* タブ復帰でも他端末の更新を取り込む（10秒スロットル）＋週間計画の更新を盤面へ再同期。
      * 離脱(hidden)時は保留中の保存・送信をフラッシュ（自由枠等の消失防止）。 */
     document.addEventListener('visibilitychange', function () {
-      if (document.hidden) { try { flushAll_(); } catch (e0) {} return; }
+      if (document.hidden) { try { flushAll_(); } catch (e0) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.33', e0); } return; }
       if (syncOn() && Date.now() - lastPullAt > 10000) pullAll(false);
-      try { runRefetch_(); } catch (eRf2) {}   /* 取り直し待ちの日を取り直す（送信より前） */
-      try { schedulePushDay(); schedulePushCare(); } catch (eP2) {}  /* 復帰時に未送信も送る */
-      try { flushDirtyDays_(); } catch (eFd2) {}   /* 非当日の未送信も回収 */
-      try { scheduleCareReconcile(); } catch (e) {}
+      try { runRefetch_(); } catch (eRf2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.34', eRf2); }   /* 取り直し待ちの日を取り直す（送信より前） */
+      try { schedulePushDay(); schedulePushCare(); } catch (eP2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.35', eP2); }  /* 復帰時に未送信も送る */
+      try { flushDirtyDays_(); } catch (eFd2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.36', eFd2); }   /* 非当日の未送信も回収 */
+      try { scheduleCareReconcile(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.37', e); }
     });
     /* タブを閉じる/リロード/iOSの離脱(beforeunload不発)で確実にフラッシュ */
-    window.addEventListener('pagehide', function () { try { flushAll_(); } catch (e) {} });
+    window.addEventListener('pagehide', function () { try { flushAll_(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.38', e); } });
     window.addEventListener('beforeunload', unsentLeaveGuard_);   /* 送れていない変更がある間だけ止める（unsentLeaveGuard_） */
     /* URLハッシュ日付ルーティング: ブラウザ戻る/進む（hashchange）で日付を移動。
      * 自己更新(switchDate内のlocation.hash代入)は hashNavigating_ フラグで消費し再帰を防ぐ。 */
-    setTimeout(function () { try { restoreAltFromHash_(); } catch (eRa) {} }, 1500);   /* 再読み込みで見ていた案へ戻す（原則11・2026-10-20） */
+    setTimeout(function () { try { restoreAltFromHash_(); } catch (eRa) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.39', eRa); } }, 1500);   /* 再読み込みで見ていた案へ戻す（原則11・2026-10-20） */
     window.addEventListener('hashchange', function () {
       if (hashNavigating_) { hashNavigating_ = false; return; }
       var d = parseDateHash_(location.hash), aH = parseAltHash_(location.hash);
-      if (d && d !== ui.currentDate) { try { switchDate(d); } catch (eHC) {} if (aH) { try { openAltById_(aH); } catch (eHA) {} } return; }
-      if (d && aH !== ui.altId) { try { if (aH) openAltById_(aH); else leaveAlt_(); } catch (eHB) {} }
+      if (d && d !== ui.currentDate) { try { switchDate(d); } catch (eHC) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.40', eHC); } if (aH) { try { openAltById_(aH); } catch (eHA) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.41', eHA); } } return; }
+      if (d && aH !== ui.altId) { try { if (aH) openAltById_(aH); else leaveAlt_(); } catch (eHB) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.42', eHB); } }
     });
     /* 同一端末の別タブ（週間計画アプリ等）が care_schedule_v2 を更新したら、クラウドへ送りつつ盤面を再同期 */
     window.addEventListener('storage', function (ev) {
       if (!ev || !ev.key) return;
       if (ev.key === CARE_KEY) { schedulePushCare(); scheduleCareReconcile(); return; }
       /* 別のタブでログイン・ログアウトした（Supabase のログインの控えが変わった）＝止めを外して試し直す（2026-10-11） */
-      if (AUTH_SESSION_RE.test(ev.key)) { try { clearAuthBlock_(true); } catch (eAb) {} return; }
+      if (AUTH_SESSION_RE.test(ev.key)) { try { clearAuthBlock_(true); } catch (eAb) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.43', eAb); } return; }
       /* シフトアプリ（同一オリジンの別タブ）の更新＝GAS往復ゼロで即時反映する。
        * 対象は出勤構成に効く3種のみ（内部キー _meta 等では反応しない）。予定レイヤ(:plan)限定＝
        * ワースケが読むのは plan のため、実績/下書きの編集で無駄な再反映を走らせない。
@@ -22548,32 +22565,32 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           if (Date.now() - lastPullAt < POLL_MIN_GAP_MS) return;
           if (Date.now() < pollNextAt_) return;          /* head の失敗が続く間は間隔を伸ばす（2026-09-25） */
           pollTick_();                                   /* head で変更の有無を確かめてから本体を取る */
-        } catch (e) {}
+        } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.44', e); }
       }, POLL_INTERVAL_MS);
     }
     renderAll();
-    try { if (window.SUPerf) SUPerf.ready(); } catch (e) {}
+    try { if (window.SUPerf) SUPerf.ready(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.45', e); }
     /* 施設プロファイル未設定なら初回セットアップ・ウィザードを表示（shift-app 完了済みなら非表示） */
-    try { maybeShowFacilityWizard(); } catch (eWz) {}
+    try { maybeShowFacilityWizard(); } catch (eWz) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.46', eWz); }
 
     /* 入居者マスタの入院を重ねる（表示のみ／保存経路には触れない）。
        接続設定（rmaster_cfg）が無い端末では何も起きない＝従来どおりの表示。 */
     try {
-      wsFetchHosp_().then(function (ok) { if (ok) { try { renderAll(); } catch (e) {} } });
-      setInterval(function () { try { wsWatchMasterState_(); } catch (e) {} }, 60000);
+      wsFetchHosp_().then(function (ok) { if (ok) { try { renderAll(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.47', e); } } });
+      setInterval(function () { try { wsWatchMasterState_(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.48', e); } }, 60000);
       /* シフトの未反映を定期的に見張る（可視タブのみ）。差分が無ければ head だけで転送ゼロ。
        * 間隔は90秒。fetchShiftData のキャッシュTTLが60秒なので、60秒間隔にすると
        * head 非対応の環境（旧GAS・同期OFF）で毎回フル取得になってしまう。 */
-      setInterval(function () { try { watchPendingShift_(); } catch (e) {} }, 90000);
+      setInterval(function () { try { watchPendingShift_(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.49', e); } }, 90000);
       /* 起動直後にも1回。一斉再読み込みで集中しないよう4〜12秒の間でばらす（2026-09-25・従来は2.5秒固定） */
-      setTimeout(function () { try { watchPendingShift_(); } catch (e) {} }, NP.startJitterMs(4000, 12000));
+      setTimeout(function () { try { watchPendingShift_(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.50', e); } }, NP.startJitterMs(4000, 12000));
       document.addEventListener('visibilitychange', function () {
         if (!document.hidden) {
-          try { wsWatchMasterState_(); } catch (e) {}
-          try { watchPendingShift_(); } catch (e2) {}   /* 復帰時にも見張る（最短間隔で連打は抑止済み） */
+          try { wsWatchMasterState_(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.51', e); }
+          try { watchPendingShift_(); } catch (e2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.52', e2); }   /* 復帰時にも見張る（最短間隔で連打は抑止済み） */
         }
       });
-    } catch (eHz) {}
+    } catch (eHz) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.53', eHz); }
   }
 
   if (document.readyState === 'loading') {
@@ -22584,6 +22601,6 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
 })();
 </script>
 <!-- 現場から不具合を1タップで報告する共有部品（全画面共通・2026-10-04）。画面の動き・保存・印刷には触れない -->
-<script src="su-report.js?v=2026-12-04" data-tool="ワークスケジュール"></script>
+<script src="su-report.js?v=2026-12-05" data-tool="ワークスケジュール"></script>
 </body>
 </html>
