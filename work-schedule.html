@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-aS6k3B1qyyF+4EbWhruDXpLB6LbcXzUHX4hi2Yzg9T4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Dl3pFiO1ZSut5trUpcz2kXIfGYD5AApTto+C9ziFVZc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-10-27">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
@@ -12553,7 +12553,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   /* 週間計画の「アプリの版」の印（2026-11-27・チーフの決定）。共通 DB の kv_put は、予約した次の計画（nextPlans）か planGen 1 以上の利用者がいる
    * 週間計画を、最上位の csAppVer がこれより古い（または無い）書き込みで断る（oldapp）＝古い版の画面が切り替えた後の計画へ前の計画での直しを書かない。
    * 印は新しい保存先へ送るその時の写しにだけ付ける（端末の保存・控え・Google へは付けない・受け取った印は捨てる。サーバーも保存の前に取り除く） */
-  var CS_APP_VER = 2026112701;
+  var CS_APP_VER = 2026120501;   /* 2026-12-06 週間計画・デイ利用表と同じ数へ上げた（#754 より前の開いたままの画面の保存を共通 DB の下限で断るため） */
   /* 週間計画の中身から印（csAppVer）を取り除く（受け取った中身・端末の中身に紛れた時）。同じ物を返す */
   function careStripAppVer_(data) {
     if (data && typeof data === 'object' && Object.prototype.hasOwnProperty.call(data, 'csAppVer')) delete data.csAppVer;
@@ -22323,7 +22323,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    *   ・WS_APP_VER … 送る盤面に付ける「アプリの版」の印。Supabase の kv_put がこれより古い（または無い）盤面の書き込みを断る
    *   ・眠りから覚めた（時計が5分以上飛んだ）／10分以上隠れていたタブが戻った時は、公開中の版を確かめ終えるまで送受信を止める
    *   ・使っていない時（3分操作なし）は30分ごとに確かめ、新しい版があれば読み込み直す（日付は URL に残る＝同じ画面に戻る） */
-  var WS_BUILD = '20261205170904';
+  var WS_BUILD = '20261206083931';
   var WS_APP_VER = 2026112701;   /* 2026-11-27 週間計画の予約した次の計画（nextPlans）で先の日の盤面を作るようにした。前の版の画面が先の日の盤面を現行の予定で作り直し、
                                   * 予約の予定の札を消して送らないよう上げた（サーバーの下限は配信の後でチーフが決める）
                                   * （2026102701: 2026-10-27 まだ届いていないロックを「外した」に変えて送り、版の進んでいない古い未送信を退避して捨てる前の版の画面が、仕上げたロックの盤面を前の版で上書きしないよう上げた（代表者承認 A・B）
