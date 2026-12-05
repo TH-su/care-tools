@@ -46,7 +46,7 @@ jobs:
 
       - name: 試験のブラウザから本番の共通 DB と GAS へ通信が出ないことを確かめる（check/unit/live_net_guard_test.js・2026-12-05）
         if: success() || failure()
-        run: node check/unit/live_net_guard_test.js
+        run: SU_REQUIRE_BROWSER=1 node check/unit/live_net_guard_test.js
 
       - name: ワークスケジュールの空だった catch を記録つきにした前後で動きが同じかを比べる（check/ws_catch_note_e2e.mjs・2026-12-05）
         if: success() || failure()
