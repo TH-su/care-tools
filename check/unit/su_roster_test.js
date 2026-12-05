@@ -19,6 +19,8 @@
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.join(__dirname, '..', '..');
+const { ovFile } = require('./ov-view');   // 全支援俯瞰は訪問の盤面も持つので、盤面ごとに組み直して読む（2026-12-05）
+const ovRd_ = (f, rd) => /^(visit|support)-overview\.html$/.test(f) ? ovFile(ROOT, f) : rd(f);
 const SRC = fs.readFileSync(path.join(ROOT, 'su-roster.js'), 'utf8');
 let pass = 0, fail = 0;
 function t(n, c, e) { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (e !== undefined ? '  → ' + JSON.stringify(e) : '')); } }
@@ -253,7 +255,7 @@ const ON = { supabase: { care_schedule_v2: true, master_roster_read: true } };
   }
   console.log('F 週間俯瞰2画面のつなぎ');
   for (const [file, pre] of [['visit-overview.html', 'vo'], ['support-overview.html', 'so']]) {
-    const html = fs.readFileSync(path.join(ROOT, file), 'utf8');
+    const html = ovFile(ROOT, file);
     const grab = name => { const i = html.indexOf('function ' + name + '('); let d = 0, j = html.indexOf('{', i); for (; j < html.length; j++) { if (html[j] === '{') d++; else if (html[j] === '}' && --d === 0) break; } return html.slice(i, j + 1); };
     const code = 'var ' + pre.toUpperCase() + '_CFG_KEY=\'rmaster_cfg\';var ' + pre + 'HospMap=null,' + pre + 'HospRev=null,' + pre + 'HospBusy=false;' +
       'var DB=null;this.__renders=0;function render(){__renders++;}function refresh(){__renders++;}' +

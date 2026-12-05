@@ -28,7 +28,8 @@ const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..', '..');
-const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+const { ovFile } = require('./ov-view');   // 訪問 週間俯瞰は全支援俯瞰の「訪問だけ」（?view=visit）へ統合した（2026-12-05）。盤面ごとに組み直して読む
+const read = f => ovFile(ROOT, f);
 const HTML = fs.readFileSync(process.env.OC_HTML || path.join(ROOT, 'overview-compare.html'), 'utf8');
 
 let pass = 0, fail = 0;
@@ -129,7 +130,7 @@ function ready(opt) {
 console.log('\n— 1. 2画面の取り込み —');
 {
   const ifr = [...HTML.matchAll(/<iframe id="(\w+)"[^>]*src="([^"]+)"/g)].map(m => m[1] + '=' + m[2]);
-  t('枠は2つで、左＝訪問 週間俯瞰・右＝全支援 週間俯瞰（同じ場所の相対パス）', ifr.join() === 'fVisit=visit-overview.html,fSupport=support-overview.html', ifr);
+  t('枠は2つで、左＝訪問 週間俯瞰（全支援俯瞰の「訪問だけ」）・右＝全支援 週間俯瞰（同じ場所の相対パス・転送のページを通さない）', ifr.join() === 'fVisit=support-overview.html?view=visit,fSupport=support-overview.html', ifr);
   t('枠を開ける決まり（frame-src \'self\'）が CSP にある', /Content-Security-Policy[^>]*frame-src 'self'/.test(HTML), '');
   t('氏名を残さない決まり（Cache-Control no-store）がある', /<meta http-equiv="Cache-Control" content="no-store">/.test(HTML), '');
   for (const f of ['visit-overview.html', 'support-overview.html']) {
@@ -342,8 +343,8 @@ console.log('\n— 9. 連動できない時に片方だけで見る道（2026-11
   const as = alt(r);
   t('あきらめたら、知らせの後ろに左・右それぞれを開くリンクを2つ出す', as.length === 2 && as.every(a => a.tagName === 'A'), as);
   t('左＝訪問 週間俯瞰・右＝全支援 週間俯瞰（見出しの「訪問だけ」「全支援だけ」と同じ行き先）',
-    as[0] && as[0].href === 'visit-overview.html' && as[1] && as[1].href === 'support-overview.html'
-    && /href="visit-overview\.html"[^>]*>訪問だけ</.test(HTML) && /href="support-overview\.html"[^>]*>全支援だけ</.test(HTML), as);
+    as[0] && as[0].href === 'support-overview.html?view=visit' && as[1] && as[1].href === 'support-overview.html'
+    && /href="support-overview\.html\?view=visit"[^>]*>訪問だけ</.test(HTML) && /href="support-overview\.html"[^>]*>全支援だけ</.test(HTML), as);
   t('リンクの文は「訪問だけで見る」「全支援だけで見る」', as[0] && as[0].textContent === '訪問だけで見る' && as[1] && as[1].textContent === '全支援だけで見る', as);
   t('知らせの文はそのまま（リンクは知らせの後ろ）', r.legend.children[0] && r.legend.children[0].className === 'sync-warn' && r.legend.children[0].textContent.indexOf('ページを読み込み直してください') >= 0, r.legend.textContent);
   t('同じタブで開く（target を付けない）', !/target/.test(SRC.slice(SRC.indexOf('GIVEUP_ALT'), SRC.indexOf('warn = el;'))), '');
