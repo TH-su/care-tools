@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-dIq8uXxV1hUFQFQYCBwbjb7PuhMvC1Nx1DP4ATbLKUM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-jgVVQGYSUhZ/2x1v8DeALzO/BLXvoDGixjq65GIASfE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-11-16">
@@ -5285,8 +5285,8 @@ const SYNC = {
    黙って戻すと、自分がさっき外した入浴が入浴ありに復活したまま再送され、加算の過大計上になる。 */
 var csBathRestored_ = 0;
 /* 版の印（2026-11-27）: 新しい保存先へ送る週間計画の写しの最上位に付ける数。共通 DB の門が、予約か世代1以上の利用者がいるデータで
-   この印（2026112701 以上）の無い保存を断る（oldapp）。受け取ったデータに紛れていたら捨てる（DB に持ち込まない・送り返さない） */
-var CS_APP_VER = 2026112701;
+   この印（共通 DB の下限 cs_min_app_ver 以上）の無い保存を断る（oldapp）。受け取ったデータに紛れていたら捨てる（DB に持ち込まない・送り返さない） */
+var CS_APP_VER = 2026120501;
 var CS_FORCE_STALE_MSG = '切り替えた後の計画を、前の計画で上書きすることはできません。読み込み直してから直してください';
 /* 共通 DB が中身を確かめて断った理由（planstale の reason）ごとの文（2026-12-05 反証レビュー 4）。force＝強制保存の時。知らない理由・理由の無い古い答えは今までの文 */
 function csPlanStaleMsg_(reason, force) {
