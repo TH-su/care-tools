@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-4iUbixcaPzb3Rlt62tov4kkHdhzykgIQnr8Vrro32/U='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-i4Cai3efYJ+RqVmlizhk7FXj2oTgOWR1K2Rwe6IJ70E='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
@@ -10530,21 +10530,36 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
      * ツールバーの #lastUpdate に出す。保存先が Supabase（スイッチ shift 入り）でログイン中の時だけ値が来る
      * （SUKv.shiftLastUpdate）。null・空の時は何も出さない（Google のまま・未ログイン・関数がまだ無い時）。
      * 表示は textContent だけ。印刷には出さない（noprint・ツールバーごと印刷で消える）。
-     * 月を切り替えた後に遅れて届いた応答は捨てる（出した時の月と世代が違えば書かない）。 */
+     * 月を切り替えた後に遅れて届いた応答は捨てる（出した時の月と世代が違えば書かない）。
+     * 同じ月の問い合わせが走っている間に頼まれた分は1回にまとめ、答えが届いた後に1回だけ読み直す（2026-12-05・開いた直後は
+     * 同期が続けて終わるので4回聞いていた）。同じ月の読み直しでは先に消さない（出ている表示をちらつかせない）。
+     * 出してから 8秒（ログインの確かめを相乗りさせる長さと同じ）を過ぎた問い合わせは、答えが来ないものとみなして新しく聞く
+     * （答えが返らないまま、同じ月の読み直しが全部止まらないように・反証レビュー 2026-12-05） */
     refreshLastUpdate_: function () {
       var el = document.getElementById('lastUpdate');
       if (!el) return;
-      var self = this, ym = this.ym, gen = (this._luGen = (this._luGen || 0) + 1);
-      this.showLastUpdate_(el, '');   /* 先に消す（月を切り替えた直後に前の月の「最終更新」を残さない） */
+      var self = this, ym = this.ym;
+      var now = Date.now();
+      if (this._luBusy && this._luBusyYm === ym && now - this._luBusyAt >= 0 && now - this._luBusyAt < 8000) { this._luAgain = true; return; }
+      var gen = (this._luGen = (this._luGen || 0) + 1);
+      this._luBusy = true; this._luBusyYm = ym; this._luBusyAt = now; this._luAgain = false;
+      if (this._luShownYm !== ym) this.showLastUpdate_(el, '');   /* 先に消す（月を切り替えた直後に前の月の「最終更新」を残さない） */
+      this._luShownYm = ym;
       var keys = this.monthSyncKeys_(ym);
       var p = null;
       try { p = (window.SUKv && typeof SUKv.shiftLastUpdate === 'function') ? SUKv.shiftLastUpdate(keys) : null; } catch (e) { p = null; }
-      if (!p || typeof p.then !== 'function') { this.showLastUpdate_(el, ''); return; }
+      if (!p || typeof p.then !== 'function') { this._luBusy = false; this.showLastUpdate_(el, ''); return; }
+      var fin = function () {
+        if (gen !== self._luGen) return;   /* 後から出した問い合わせが受け持つ */
+        self._luBusy = false;
+        if (self._luAgain && ym === self.ym) { self._luAgain = false; self.refreshLastUpdate_(); }
+      };
       p.then(function (items) {
-        if (gen !== self._luGen || ym !== self.ym) return;
-        self.showLastUpdate_(el, self.lastUpdateText_(items, keys));
+        if (gen === self._luGen && ym === self.ym) self.showLastUpdate_(el, self.lastUpdateText_(items, keys));
+        fin();
       }, function () {
         if (gen === self._luGen) self.showLastUpdate_(el, '');
+        fin();
       });
     },
     /* 「最終更新」を読み直す時か（純関数）: 同期済みになった時に、前が同期中か、保存の応答待ちの知らせの後だった時 */
