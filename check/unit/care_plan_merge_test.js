@@ -126,6 +126,8 @@ function makeBox(withCalc) {
     grabFn('csTakeNewerEdit_'),
     grabDeclAsVar('csBathRestored_'),
     grabDeclAsVar('csPlanDropped_'),
+    grabDeclAsVar('csPlanLost_'),
+    grabDeclAsVar('csPlanEdited_'),
     grabDeclAsVar('csPlanTook_'),
     grabFn('csRebaseEdits'),
     grabFn('csPlanDroppedNotify_'),
@@ -598,6 +600,41 @@ group('9. 2台が同じ世代を別の開始日で作った（反証 F2・2026-1
   const sv = db(cp(X)); sv.csAppVer = 2026112701;
   const o2 = B.csRebaseEdits(sv, db(cp(X)));
   t('9-4 サーバーの中身に版の印（csAppVer）が紛れていても、統合の結果に入れない', !Object.prototype.hasOwnProperty.call(o2, 'csAppVer'));
+}
+
+group('10. 予約が残らなかった時の知らせ（2026-12-05 反証レビュー 1・2）');
+{
+  /* 時計の遅れた端末（反証 1）・同じ開始日の予約（反証 2）で、統合が予約を採らなかった・外した時に「保存完了」だけで終わらせない */
+  const pa = { id: 'pl_a', from: '2099-01-01', careLevel: '要介護2', baseLevel: '要介護2', note: '', events: [], updatedAt: '2026-11-01T00:00:00.000Z' };
+  const pb = { id: 'pl_b', from: '2099-06-01', careLevel: '', baseLevel: '要介護2', note: '', events: [], updatedAt: '2026-11-02T00:00:00.000Z' };
+  const base = { id: 'r1', name: '架空 一郎', careLevel: '要介護2', events: [ev('e1', 1, '09:00', '09:30')], planGen: 1, planFrom: '2026-04-01', nextPlans: [pa, pb], planGone: [] };
+  /* (a) 同じ開始日: サーバーで pl_b を 2099-01-01 へ動かした。外した方は planGone に載り、いつも知らせる */
+  const sv = cp(base); sv.nextPlans[1].from = '2099-01-01'; sv.nextPlans[1].updatedAt = '2026-11-03T00:00:00.000Z';
+  B.toasts.length = 0; B.logs.length = 0;
+  const o1 = B.csRebaseEdits(db(sv, other()), db(cp(base), other()));
+  const r1 = o1.residents.find((x) => x.id === 'r1');
+  t('10-1 同じ開始日の2つは1つにし、外した予約を planGone に載せる', r1.nextPlans.length === 1 && !r1.planGone.some((g) => g.id === r1.nextPlans[0].id) && r1.planGone.length === 1, [r1.nextPlans.map((p) => p.id), r1.planGone]);
+  t('10-2 外した予約は共通 DB の planlost に当たらない', C.staleReason(db(sv, other()), o1) === null, C.staleReason(db(sv, other()), o1));
+  t('10-3 外した予約を知らせる（「予約 1件は…」）', B.csPlanLost_ === 1 && B.csPlanDroppedNotify_() === true && B.toasts.some((m) => /予約 1件は/.test(m)), [B.csPlanLost_, B.toasts]);
+  /* (b) 同じ予約を2台で直した。このタブで直した予約がサーバーの内容になった時だけ知らせる（古い写しのままの予約では知らせない） */
+  const sv2 = cp(base); sv2.nextPlans[0].note = '甲の端末'; sv2.nextPlans[0].updatedAt = '2026-11-30T00:00:00.000Z';
+  const mine2 = cp(base); mine2.nextPlans[0].note = '乙の端末'; mine2.nextPlans[0].updatedAt = '2026-11-29T00:00:00.000Z';
+  B.toasts.length = 0;
+  for (const k of Object.keys(B.csPlanEdited_)) delete B.csPlanEdited_[k];
+  B.csRebaseEdits(db(sv2, other()), db(cp(base), other()));
+  t('10-4 このタブで直していない予約（古い写し）は知らせない', B.csPlanLost_ === 0 && B.csPlanDroppedNotify_() === false, B.csPlanLost_);
+  B.csPlanEdited_.pl_a = 1;
+  const o4 = B.csRebaseEdits(db(sv2, other()), db(mine2, other()));
+  t('10-5 このタブで直した予約がほかの端末の内容になった時は知らせる', B.csPlanLost_ === 1 && B.csPlanDroppedNotify_() === true && o4.residents[0].nextPlans[0].note === '甲の端末', B.csPlanLost_);
+  delete B.csPlanEdited_.pl_a;
+  /* (c) 時計の遅れた端末: 直した時刻を stampAfter で刻めば、統合でもこの端末の直しが残り、知らせも出ない */
+  const sv3 = cp(base); sv3.nextPlans[0].updatedAt = '2026-11-10T00:00:00.000Z';
+  const mine3 = cp(sv3); mine3.nextPlans[0].careLevel = '要介護3'; mine3.nextPlans[0].updatedAt = C.stampAfter(sv3.nextPlans[0].updatedAt, Date.parse('2026-11-09T23:00:00.000Z'));
+  B.csPlanEdited_.pl_a = 1;
+  const o5 = B.csRebaseEdits(db(sv3, other()), db(mine3, other()));
+  t('10-6 時計の遅れた端末の直しも残る（統合の結果は直した介護度）・知らせなし・共通 DB も断らない',
+    o5.residents[0].nextPlans.find((p) => p.id === 'pl_a').careLevel === '要介護3' && B.csPlanLost_ === 0 && C.staleReason(db(sv3, other()), o5) === null);
+  delete B.csPlanEdited_.pl_a;
 }
 
 /* 6d（版数の見張り）は非同期なので、終わってから合計を出す */
