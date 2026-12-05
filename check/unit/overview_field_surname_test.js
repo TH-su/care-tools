@@ -14,6 +14,8 @@ const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..', '..');
+const { ovFile } = require('./ov-view');   // 全支援俯瞰は訪問の盤面も持つので、盤面ごとに組み直して読む（2026-12-05）
+const ovRd_ = (f, rd) => /^(visit|support)-overview\.html$/.test(f) ? ovFile(ROOT, f) : rd(f);
 let pass = 0, fail = 0;
 function t(name, ok, info) {
   if (ok) { pass++; console.log('  ✓ ' + name); }
@@ -28,7 +30,7 @@ function cutF(src, name) {
 const FNS = ['ovIsField_', 'ovBareName_', 'ovSplitName_', 'ovNameLabeler_', 'ovCutsFrom_'];
 
 for (const file of ['support-overview.html', 'visit-overview.html']) {
-  const SRC = fs.readFileSync(path.join(ROOT, file), 'utf8');
+  const SRC = ovFile(ROOT, file);
   console.log('\n— ' + file + ' —');
   function box(role) {
     const store = role ? { su_device_role: role } : {};
@@ -89,8 +91,8 @@ for (const file of ['support-overview.html', 'visit-overview.html']) {
 
 console.log('\n— 描画の出口 —');
 {
-  const SO = fs.readFileSync(path.join(ROOT, 'support-overview.html'), 'utf8');
-  const VO = fs.readFileSync(path.join(ROOT, 'visit-overview.html'), 'utf8');
+  const SO = ovFile(ROOT, 'support-overview.html');
+  const VO = ovFile(ROOT, 'visit-overview.html');
   t('全支援俯瞰：カードの氏名と吹き出し・読み上げ（lbl）が ovLabel を通る', /nm\.textContent = ovLabel\(b\.name\);/.test(SO) && /const lbl = ovLabel\(b\.name\) \+/.test(SO) && !/nm\.textContent = b\.name;/.test(SO), '');
   t('全支援俯瞰：入院・退去・外部の名寄せは元の氏名のまま（表示だけ変える）', /masks\.moved\[name\]/.test(SO) && /masks\.hosp\[b\.name\]/.test(SO), '');
   t('週間計画俯瞰：カードの氏名と吹き出しが ovLabel を通る', /nm\.textContent = ovLabel\(ev\.name\);/.test(VO) && /card\.title = ovLabel\(ev\.name\) \+/.test(VO) && !/nm\.textContent = ev\.name;/.test(VO), '');

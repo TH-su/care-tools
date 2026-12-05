@@ -16,11 +16,13 @@ const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..', '..');
+const { ovFile } = require('./ov-view');   // 全支援俯瞰は訪問の盤面も持つので、盤面ごとに組み直して読む（2026-12-05）
+const ovRd_ = (f, rd) => /^(visit|support)-overview\.html$/.test(f) ? ovFile(ROOT, f) : rd(f);
 /* 職員マスタの画面のスクリプトは 2026-11-12 に staff-master.js へ移した。読み込みの札をその中身に戻し、移す前と同じ文字で確かめる */
 const stfmPage_ = (h) => h.replace(/<script src="staff-master\.js\?v=[^"]*"><\/script>/, () => '<script>\n' + fs.readFileSync(path.join(__dirname, '..', '..', 'staff-master.js'), 'utf8') + '</script>');
 const SRC = fs.readFileSync(process.env.GAS_AUTH_JS || path.join(ROOT, 'su-gas-auth.js'), 'utf8');
 /* MUT_FILE・MUT_PATH: 変異の検査の時だけ、そのファイルを差し替えて読む */
-const read0_ = (f) => process.env.MUT_FILE === f && process.env.MUT_PATH ? fs.readFileSync(process.env.MUT_PATH, 'utf8') : readMaster(path.join(ROOT, f));
+const read0_ = (f) => process.env.MUT_FILE === f && process.env.MUT_PATH ? fs.readFileSync(process.env.MUT_PATH, 'utf8') : ovRd_(f, g => readMaster(path.join(ROOT, g)));
 const read = (f) => f === 'staff-master.html' && !(process.env.MUT_FILE === f && process.env.MUT_PATH) ? stfmPage_(read0_(f)) : read0_(f);
 let ok = 0, ng = 0;
 let finished = false;

@@ -20,8 +20,10 @@ const vm = require('vm');
 const { readMaster } = require('../master-page.cjs');
 
 const ROOT = path.join(__dirname, '..', '..');
-const raw = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
-const read = (f) => readMaster(path.join(ROOT, f));
+const { ovFile } = require('./ov-view');   // 全支援俯瞰は訪問の盤面も持つので、盤面ごとに組み直して読む（2026-12-05）
+const ovRd_ = (f, rd) => /^(visit|support)-overview\.html$/.test(f) ? ovFile(ROOT, f) : rd(f);
+const raw = (f) => ovRd_(f, g => fs.readFileSync(path.join(ROOT, g), 'utf8'));
+const read = (f) => ovRd_(f, g => readMaster(path.join(ROOT, g)));
 let pass = 0, fail = 0;
 function t(name, ok, info) {
   if (ok) { pass++; console.log('  ✓ ' + name); }

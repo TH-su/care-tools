@@ -54,6 +54,7 @@ async function measure(pg) {
     if (fn === 'res_mode_get') return { mode: 'live', stateRev: 1 };
     if (fn === 'res_roster') return { ok: true, rows: recs };
     if (fn === 'res_get') { const ids = (b.p_ids || []).map(String); return { ok: true, rows: recs.filter((r) => ids.includes(String(r.id))) }; }
+    if (fn === 'kv_put') return { ok: true, rev: (Number(b.p_rev) || 0) + 1, updatedAt: '' };   /* 保存は通った答え。答えが無いと画面は失敗とみなして送り直し、回数を正しく測れない */
     if (fn === 'kv_get') return b.p_key === 'care_schedule_v2' ? { ok: true, rev: 1, data: F.careDb(), mode: 'live', updatedAt: '' } : { ok: true, rev: 1, data: null, mode: 'live', updatedAt: '' };
     if (fn === 'kv_head') return { revs: {} };
     /* 勤務表（スイッチ shift）は、頼まれたキーごとに中身の無い項目で答える（偽物が答えず、画面が Google へ戻した記録を出していた・2026-12-05）。
