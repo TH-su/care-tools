@@ -34,7 +34,7 @@
     si_support: ['子ども・子育て支援金', '子ども子育て支援金', '子ども・子育て支援金額'],
     si_pension: ['厚生年金保険料', '厚生年金保険', '厚生年金'],
     si_emp: ['雇用保険料', '雇用保険'],
-    si_total: ['社会保険料等控除合計', '社会保険料合計', '社会保険料等合計', '社会保険料計', '社保合計'],
+    si_total: ['社会保険料等控除合計', '社会保険料控除合計', '社会保険料合計', '社会保険料等合計', '社会保険料計', '社保合計'],
     income_tax: ['所得税', '源泉所得税'],
     resident_tax: ['住民税'],
     deduct_total: ['控除合計', '総控除額', '控除額合計', '控除計'],
@@ -124,8 +124,9 @@
     var head = all.map(function (r, i) { return i === 0 ? WIDE_KIND : String(r[0] == null ? '' : r[0]); });
     var pdRow = -1;
     HEAD.pay_date.some(function (h) { var j = lab.indexOf(nk(h)); if (j >= 0) { pdRow = j; return true; } return false; });
-    var grossRow = -1;
+    var grossRow = -1, dedRow = -1;
     HEAD.gross.some(function (h) { var j = lab.indexOf(nk(h)); if (j >= 0) { grossRow = j; return true; } return false; });
+    HEAD.deduct_total.some(function (h) { var j = lab.indexOf(nk(h)); if (j >= 0) { dedRow = j; return true; } return false; });
     var rows = [], kinds = [], cols = [], skipped = { total: 0, other: 0, empty: 0 };
     var width = all.reduce(function (w, r) { return Math.max(w, r.length); }, 0);
     for (var j = 1; j < width; j++) {
@@ -135,8 +136,9 @@
       if (!k) { skipped.other++; continue; }
       if (opt.kind && k !== opt.kind) { skipped.other++; continue; }
       var cell = function (i) { var r = all[i]; return r && r[j] != null ? String(r[j]) : ''; };
-      /* 払っていない回（支給日が空で総支給が0か空）は回として数えない（賞与の無い人にも賞与の列がある） */
-      if ((pdRow < 0 || nk(cell(pdRow)) === '') && (grossRow < 0 || toYen(cell(grossRow)) === 0)) { skipped.empty++; continue; }
+      /* 払っていない回（支給日が空で総支給も控除も0か空）は回として数えない（賞与の無い人にも賞与の列がある）。
+         控除（社保だけの回など）がある列は、支給日が空でも落とさず読む（縦持ちと同じく支給日の無い行として出る） */
+      if ((pdRow < 0 || nk(cell(pdRow)) === '') && (grossRow < 0 || toYen(cell(grossRow)) === 0) && (dedRow < 0 || toYen(cell(dedRow)) === 0)) { skipped.empty++; continue; }
       rows.push(all.map(function (r, i) { return cell(i); }));
       kinds.push(k); cols.push(j + 1);
     }
@@ -342,6 +344,11 @@
     var it = isObj(row && row.items) ? row.items : {};
     return Object.keys(it).reduce(function (s, n) { return K401.test(nk(n)) ? s + int(it[n]) : s; }, 0);
   }
+  /* 自社が出勤日数×日額で払う通勤手当（手当の定義の名前に「通勤」・月の額の通勤手当 commute ではない）の行があるか。
+     freee は勤怠管理Plus の通勤回数で払うので、この人の非課税の差だけを勤怠管理Plus 由来に入れる（反証レビュー 2026-12-05） */
+  function dailyCommute(it) {
+    return arr(it && it.lines).some(function (l) { return l && l.sec === 'pay' && l.code !== 'commute' && /通勤/.test(nk(l.name)) && !/^adj/.test(String(l.code || '')); });
+  }
   function ourNontax(it) {
     if (isObj(it.buckets) && it.buckets.nontax != null) return int(it.buckets.nontax);
     return int(it.gross) - (it.taxable != null ? int(it.taxable) : int(it.gross));
@@ -373,11 +380,13 @@
   /* explainSlips(ours, freeeRows, whatIf) → 人ごとの分類 { same, k401, plus, rest }（給与だけ）
      whatIf(item, adjustments) は自社の計算を足した調整で数え直した明細を返す（無い・数え直せない時は null）。
      plus の各要素は { staff_id, emp_num, name_short, plus:[{name,amount}], nontax_diff, k401 }。
+     nontax は、数え直しで合うが、非課税の差が日数払いの通勤手当で説明できない人（月の額の通勤手当の設定の違い・交通費・旅費など）。
+     合格にしない（人が確かめる・反証レビュー 2026-12-05）。要素の形は plus と同じ。
      rest は { staff_id, emp_num, name_short, diffs:[{item,ours,freee,diff}], whatIf: 数え直した後の差か }。
      pass は比べた人が1人以上で rest が0（片方だけの人は compareSlips の others で別に見る） */
   function explainSlips(ours, freeeRows, whatIf) {
     var keys = ITEMS;
-    var fr = arr(freeeRows).filter(Boolean), out = { same: [], k401: [], plus: [], rest: [] };
+    var fr = arr(freeeRows).filter(Boolean), out = { same: [], k401: [], plus: [], nontax: [], rest: [] };
     arr(ours).forEach(function (a) {
       if (!a || typeof a.staff_id !== 'string' || excluded(a.emp_num)) return;
       var hits = fr.filter(function (r) { return r.staff_id && r.staff_id === a.staff_id; });
@@ -392,7 +401,9 @@
       if (W) {
         var B = fromItem(W), al2 = alignFreee(F0, row, W), left = diffsOf(B, al2.F, keys);
         if (!left.length) {
-          out.plus.push(Object.assign(base, { plus: plusOf(row), nontax_diff: adj.filter(function (x) { return x.kind === 'pay_commute'; }).reduce(function (s, x) { return s + x.amount; }, 0), k401: al2.k401 }));
+          var nd = adj.filter(function (x) { return x.kind === 'pay_commute'; }).reduce(function (s, x) { return s + x.amount; }, 0);
+          var rec = Object.assign(base, { plus: plusOf(row), nontax_diff: nd, k401: al2.k401 });
+          (nd && !dailyCommute(a) ? out.nontax : out.plus).push(rec);
           return;
         }
         out.rest.push(Object.assign(base, { diffs: left, whatIf: true, plus: plusOf(row) }));
@@ -400,7 +411,7 @@
       }
       out.rest.push(Object.assign(base, { diffs: diffsOf(A, al.F, keys), whatIf: false, plus: plusOf(row) }));
     });
-    out.pass = (out.same.length + out.k401.length + out.plus.length + out.rest.length) > 0 && !out.rest.length;
+    out.pass = (out.same.length + out.k401.length + out.plus.length + out.nontax.length + out.rest.length) > 0 && !out.rest.length && !out.nontax.length;
     return out;
   }
 
