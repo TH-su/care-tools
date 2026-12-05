@@ -56,6 +56,10 @@ async function measure(pg) {
     if (fn === 'res_get') { const ids = (b.p_ids || []).map(String); return { ok: true, rows: recs.filter((r) => ids.includes(String(r.id))) }; }
     if (fn === 'kv_get') return b.p_key === 'care_schedule_v2' ? { ok: true, rev: 1, data: F.careDb(), mode: 'live', updatedAt: '' } : { ok: true, rev: 1, data: null, mode: 'live', updatedAt: '' };
     if (fn === 'kv_head') return { revs: {} };
+    /* 勤務表（スイッチ shift）は、頼まれたキーごとに中身の無い項目で答える（偽物が答えず、画面が Google へ戻した記録を出していた・2026-12-05）。
+       キーが1つも無い答えは画面が手順違いとして Google へ戻すので、空の entries にはしない */
+    if (fn === 'shift_pull') return { ok: true, entries: Object.fromEntries((b.p_keys || []).map((k) => [k, { rev: 1, data: null }])) };
+    if (fn === 'shift_status') return { ok: true, revs: {} };
     return undefined;
   };
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: 'Asia/Tokyo', locale: 'ja-JP' });
