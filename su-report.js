@@ -63,6 +63,11 @@
      以前は合計1件だけで、最初の軽い失敗が、後から別の場所で起きた本物の失敗の報告を塞いでいた。 */
   var AUTO_NOTE_MAX = 3;
   var autoNoteWhere = {};
+  /* 空だった catch を機械で記録つきにした分（種類「空のcatch」・2026-12-05・本人指示）は、速さの記録（su-perf.js）が
+     端末の中で場所ごとに数えるだけにし、ここでは自動で送らず、報告に付ける控えにも載せない。
+     数百か所あり、ふだんから起きてよい失敗（端末の保存領域・読めない控えなど）も含むため、送ると報告の Issue が溢れ、
+     本物のエラーの控え（直近5件）も押し出すため。数える場所の多い順は perf-report.html の「黙って失敗した回数」で見る。 */
+  var QUIET_KIND = '空のcatch';
 
   /* エラー文からは「種類」だけを取り出す（文の中身は送らない）。where は ファイル名:行 だけ（クエリは落とす） */
   function errType(msg) {
@@ -358,6 +363,7 @@
   try {
     if (window.SUErrors && typeof window.SUErrors.onReport === 'function') {
       window.SUErrors.onReport(function (kind, brief, where, from, hint) {
+        if (String(kind) === QUIET_KIND && from === 'note') return;
         try {
           var line = String(kind || 'エラー') + '：' + errType(brief) + (cleanWhere(where) ? ' @' + cleanWhere(where) : '');
           if (String(kind) === NOTE_KIND) pushErr(line, NOTES, 3); else pushErr(line);
