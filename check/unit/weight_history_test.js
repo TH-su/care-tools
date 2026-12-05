@@ -136,13 +136,17 @@ console.log('\n— D. 記録した人の取り直し（体重）—');
       dcrAuthLoad_: () => Promise.resolve(), dcrIsField_: () => false, window: {} };
     db.SUAuth = { check: () => Promise.resolve(reply) }; db.window.SUAuth = db.SUAuth;
     vm.createContext(db);
-    vm.runInContext([decl(DCR, 'DCR_SESSION_RE'), cut(DCR, 'dcrHasSession_'), 'var dcrWhoAcct_ = "", dcrWhoGen_ = 0;', cut(DCR, 'dcrWho_'), cut(DCR, 'dcrResolveWho_')].join('\n'), db);
+    vm.runInContext([decl(DCR, 'DCR_SESSION_RE'), cut(DCR, 'dcrHasSession_'), 'var dcrWhoAcct_ = "", dcrWhoGen_ = 0;',
+      /* 2026-12-05: 昼食薬を付けてよいかのログインの状態（dcrAuthSt_）も同じ関数が決める。描き直しは偽物 */
+      ...(DCR.indexOf('\nfunction dcrSetAuthSt_(') >= 0 ? ['var dcrAuthSt_ = "wait", DB = null; function renderAll() {} function dcrGateNote_() {}', cut(DCR, 'dcrSetAuthSt_')] : []),
+      cut(DCR, 'dcrWho_'), cut(DCR, 'dcrResolveWho_')].join('\n'), db);
     ls.set(db.SK, '{}'); db.dcrResolveWho_(); await tick(); await tick();
     t('ログインするとアカウントの名前', db.dcrWho_() === 'staff-a', db.dcrWho_());
     reply = { status: 'error' }; db.dcrResolveWho_(); await tick(); await tick();
     t('確かめられない時は前の値のまま', db.dcrWho_() === 'staff-a');
     reply = { status: 'signed_out' }; db.dcrResolveWho_(); await tick(); await tick();
     t('★ログアウトしたら「事務所PC」へ戻す', db.dcrWho_() === '事務所PC', db.dcrWho_());
+    if (DCR.indexOf('\nfunction dcrSetAuthSt_(') >= 0) t('★ログアウトしたら昼食薬は付けられない状態（no）', db.dcrAuthSt_ === 'no', db.dcrAuthSt_);
     t('★別のタブでのログイン・ログアウトと、画面に戻った時に取り直す（結線）',
       /addEventListener\('storage', function \(e\) \{ if \(e\.key === null \|\| DCR_SESSION_RE\.test\(e\.key\)\)/.test(DCR) && !/DCR_SESSION_KEY|sb-jhbernqawjrzqwrmqrih/.test(DCR) && /try \{ dcrResolveWho_\(\); \} catch \(e3\) \{\}/.test(DCR));
   }

@@ -115,7 +115,7 @@ function makeBox(fac) {
     $, els, calls,
     dcrName: s => '見本' + s, dcrOfficeName: () => '見本', dcrClinicLabel_: () => '見本クリニック', frameDaylist_() {}, setRosterPrintCols_() {},
     stampPrintDate_() {}, MODEL: [], hiddenNowCount: 0, preAdmittedNowCount: 0, preAdmittedHiddenCount: 0,
-    dcrIsField_: () => false, DCR_FIELD_MSG: '', dcrRecentLogs_: () => [], dcrLogText_: () => ({ when: '', what: '' }), writeLunchMed() {}, toast() {},
+    dcrIsField_: () => false, DCR_FIELD_MSG: '', dcrLmState_: () => ({ can: true, msg: '', login: false }), dcrRecentLogs_: () => [], dcrLogText_: () => ({ when: '', what: '' }), writeLunchMed() {}, toast() {},
     renderAll: () => { calls.render++; }
   };
   box.window = box;
