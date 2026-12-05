@@ -540,7 +540,7 @@ console.log('\n— 12. 取り込みの一致率（correctionKinds・metricOf・s
   t('★名簿の不一致: 人が選び直した', Y.metricOf({ autoId: '11', pickId: '12', rows }).match === false);
   t('★名簿の不一致: 自動で振り分けられなかった', Y.metricOf({ autoId: '', pickId: '12', rows }).match === false);
   t('★自動で振り分けられなかった時は、人の方が空・未定でも一致にしない', Y.metricOf({ autoId: '', pickId: '', rows }).match === false && Y.metricOf({ rows }).match === false);
-  t('記録の項目は決まった9つだけ', Object.keys(m).sort().join() === 'at,dose,fixed,match,name,other,rows,time,unit', Object.keys(m));
+  t('記録の項目は決まった10だけ（2026-12-06 に用法を読めなかった行 unread を足した）', Object.keys(m).sort().join() === 'at,dose,fixed,match,name,other,rows,time,unit,unread', Object.keys(m));
   const leak = JSON.stringify(Y.metricOf({ at: '2026-10-26T01:00:00.000Z', autoId: '架空 太郎', pickId: '架空 太郎', name: '架空 太郎', rows }));
   t('★記録に氏名・薬名・入居者の番号・行の文字が入らない', !/架空|錠|朝食|太郎/.test(leak) && leak.indexOf('"11"') < 0, leak);
   t('★反映先を空にした行（judge が反映しない行）は直しに数えない', Y.metricOf({ rows: [{ kind: 'add', action: 'add', auto: A, line: '  ' }, { kind: 'change', action: 'change', auto: A, line: '' }] }).fixed === 0);
@@ -906,6 +906,7 @@ console.log('\n[まとめて反映の画面（resident-master.html）]');
 console.log('\n— 12b. 一致率の注意（metricAlert・2026-12-06 本人指示・値は仮置き）—');
 {
   const A = Y.METRIC_ALERT;
+  const rec0 = () => ({ at: '2026-11-01T00:00:00.000Z', rows: 5, match: true, fixed: 0, name: 0, dose: 0, unit: 0, time: 0, other: 0 });
   const S = o => Object.assign({ n: 10, match: 10, rows: 100, fixed: 0, name: 0, dose: 0, unit: 0, time: 0, other: 0 }, o);
   t('目安の値は 最少5件・名簿90%・行80%（仮置き）', A.minN === 5 && A.match === 90 && A.line === 80, A);
   t('★どちらも目安以上なら出さない', Y.metricAlert(S({})) === '');
@@ -916,11 +917,27 @@ console.log('\n— 12b. 一致率の注意（metricAlert・2026-12-06 本人指�
   t('★行の一致が目安未満（79%）なら出す', /直さずに使えた行 79%（目安 80% 以上）/.test(w2) && !/名簿の一致/.test(w2), w2);
   const w3 = Y.metricAlert(S({ n: 6, match: 3, rows: 10, fixed: 5 }));
   t('★両方下回れば両方を書く', /名簿の一致 50%/.test(w3) && /直さずに使えた行 50%/.test(w3), w3);
-  t('★小数は1桁（2/3 → 66.7%）', /名簿の一致 66\.7%/.test(Y.metricAlert(S({ n: 6, match: 4 }))), Y.metricAlert(S({ n: 6, match: 4 })));
+  t('★小数は1桁へ切り捨て（2/3 → 66.6%・目安を下回った値を目安と同じに見せない）', /名簿の一致 66\.6%/.test(Y.metricAlert(S({ n: 6, match: 4 }))), Y.metricAlert(S({ n: 6, match: 4 })));
+  const w95 = Y.metricAlert(S({ n: 30, match: 30, rows: 404, fixed: 81 }));
+  t('★目安をわずかに下回る（79.95%）も出し、79.9% と書く（丸めた値で比べない・反証レビュー 指摘2）', /直さずに使えた行 79\.9%/.test(w95), w95);
+  const wu = Y.metricAlert(S({ rows: 50, fixed: 0, unread: 20 }));
+  t('★用法を読めなかった行は「直さずに使えた行」に入れない（反証レビュー 指摘1）', /直さずに使えた行 60%/.test(wu), wu);
+  t('★前からの記録（unread なし）は0として数える', Y.metricAlert(S({ rows: 50, fixed: 10 })) === '');
   t('★記録が最少件数未満（4件）なら、低くても出さない', Y.metricAlert(S({ n: 4, match: 0, rows: 10, fixed: 10 })) === '');
   t('★最少件数ちょうど（5件）からは出す', Y.metricAlert(S({ n: 5, match: 0 })) !== '');
   t('★行が0の時は行の一致を見ない（0で割らない）', Y.metricAlert(S({ rows: 0, fixed: 0 })) === '' && !/NaN|Infinity/.test(Y.metricAlert(S({ match: 0, rows: 0 }))));
   t('★集計が無い・壊れている時は出さない', Y.metricAlert(null) === '' && Y.metricAlert(undefined) === '' && Y.metricAlert('x') === '' && Y.metricAlert({}) === '' && Y.metricAlert(Y.summarize(null)) === '');
+  /* metricOf: 用法を読めなかった行（buildRows の印） */
+  const UW = '書類の用法を読めなかったので、今の行のままにしています（原本と見比べてください）';
+  const mu = Y.metricOf({ rows: [
+    { kind: 'change', action: 'keep', auto: '架空錠K 1錠分1 朝食後', line: '架空錠K 1錠分1 朝食後', warns: [UW] },
+    { kind: 'change', action: 'keep', auto: '架空錠L 1錠分1 朝食後', line: '架空錠L 1錠分1 朝食後', warns: [UW] },
+    { kind: 'change', action: 'change', auto: '架空錠J 1錠分1 朝食後', line: '架空錠J 2錠分2 朝夕食後', warns: [UW] },
+    { kind: 'add', action: 'skip', auto: '架空軟膏 1日2回', line: '架空軟膏 1日2回', warns: [] },
+    { kind: 'same', action: 'keep', auto: '架空錠S 1錠分1 朝食後', line: '架空錠S 1錠分1 朝食後', warns: [] },
+  ] });
+  t('★metricOf: 用法を読めなかった行を数え、人が直して使った行は直した方にだけ数える・外用で足さない行は数えない', mu.rows === 5 && mu.unread === 2 && mu.fixed === 1, mu);
+  t('★unread の形が違う記録は捨てる・前からの記録（unread なし）は読む', Y.metricsLoad(JSON.stringify({ v: 1, list: [Object.assign(rec0(), { unread: -1 }), Object.assign(rec0(), { unread: 'x' }), rec0(), Object.assign(rec0(), { unread: 5, fixed: 1 })] })).length === 1);
   /* 端末の控え → 集計 → 注意（直近30件だけで決まる） */
   const r = (match, rows, fixed, i) => ({ at: '2026-11-' + String(1 + (i % 28)).padStart(2, '0') + 'T00:00:00.000Z', rows, match, fixed, name: fixed, dose: 0, unit: 0, time: 0, other: 0 });
   let raw = null;
