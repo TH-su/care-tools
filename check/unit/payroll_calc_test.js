@@ -350,6 +350,31 @@ console.log('8. マイナスの支給・調整・通勤');
   eq('社会保険料として扱わない控除（既定）は税の基礎を変えない', b.tax_base, 300000);
   eq('扱わない控除: 所得税 7930', L(b, 'income_tax'), 7930);
 }
+{ /* 控除の定義の印「賃金から外す」（wage_out・選択制の 401k の掛金など・2026-12-05）。freee と同じく支給のマイナスにする */
+  const K = (o) => ({ code: 'k401', name: '401k（本人選択）', sec: 'deduct', calc: 'fixed', order: 130, attrs: Object.assign({ social_ins: true, labor_ins: false, income_tax: false }, o) });
+  const P = (d) => ({ pay_type: 'monthly', base: 300000, ins: { emp: { on: true } }, tax: { col: 'kou', dependents: 0 }, deductions: d });
+  const on = run(P([{ code: 'k401', amount: 10000 }]), {}, { allowanceDefs: [K({ wage_out: true })] });
+  const off = run(P([{ code: 'k401', amount: 10000 }]), {}, { allowanceDefs: [K({})] });
+  const ref = run({ pay_type: 'monthly', base: 290000, ins: { emp: { on: true } }, tax: { col: 'kou', dependents: 0 } }, {});
+  const pl = on.lines.find((x) => x.code === 'd:k401');
+  t('印あり: 支給の行にマイナスで出る', !!pl && pl.sec === 'pay' && pl.amount === -10000, pl);
+  t('印あり: 控除の行には出ない', !on.lines.some((x) => x.sec === 'deduct' && x.code === 'd:k401'));
+  eq('印あり: 総支給は 300000−10000', on.gross, 290000);
+  eq('印あり: 課税の支給も 290000', on.taxable, 290000);
+  eq('印あり: 雇保の基礎は 290000', on.emp_ins_base, 290000);
+  eq('印あり: 労災の基礎も 290000', on.buckets.labor_ins_base, 290000);
+  eq('印あり: 雇用保険料は 290000 の人と同じ', L(on, 'emp'), L(ref, 'emp'));
+  eq('印あり: 所得税は 290000 の人と同じ', L(on, 'income_tax'), L(ref, 'income_tax'));
+  eq('印あり: 社会保険料等に掛金を入れない（雇用保険料だけ）', on.si_total, L(on, 'emp'));
+  eq('印あり: 差引は 290000 の人と同じ', on.net, ref.net);
+  eq('印なし（既定）: 今までどおり控除の行で雇保の基礎は 300000', off.emp_ins_base, 300000);
+  eq('印なし（既定）: 控除の行', L(off, 'd:k401'), 10000);
+  t('attrsOf の既定は wage_out=false', C.attrsOf({ sec: 'deduct' }).wage_out === false);
+  const pay = run({ pay_type: 'monthly', base: 300000, ins: { emp: { on: true } }, tax: { col: 'none' }, allowances: [{ code: 'pz', amount: 10000 }] }, {}, { allowanceDefs: [{ code: 'pz', name: '支給の手当', sec: 'pay', calc: 'fixed', order: 1, attrs: { wage_out: true } }] });
+  eq('支給の手当に印があっても何もしない', pay.emp_ins_base, 310000);
+  const zero = run({ pay_type: 'hourly', base: 1000, ins: { emp: { on: true } }, tax: { col: 'none' }, deductions: [{ code: 'k401', amount: 10000 }] }, {}, { allowanceDefs: [K({ wage_out: true })] });
+  t('働かなかった月: 雇保・労災の基礎はマイナスにしない', zero.emp_ins_base === 0 && zero.buckets.labor_ins_base === 0, zero.buckets);
+}
 { /* 定義の無い code */
   const it = run({ pay_type: 'monthly', base: 200000, allowances: [{ code: 'nodef', amount: 5000 }], deductions: [{ code: 'nodef2', amount: 100 }], ins: {}, tax: { col: 'none' } }, {});
   t('定義の無い手当・控除は警告（黙って落とさない）', W(it, 'def_missing'));
