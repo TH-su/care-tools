@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-zID9aZ1+jR6TAuvNOLXjkvDEvYqOgDu1TCegRIWH/lI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-dIq8uXxV1hUFQFQYCBwbjb7PuhMvC1Nx1DP4ATbLKUM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-11-16">
@@ -17,7 +17,7 @@
 <link rel="preload" as="script" href="su-kv-shadow.js?v=2026-11-16">
 <link rel="preload" as="script" href="su-kv.js?v=2026-12-03">
 <link rel="preload" as="script" href="su-roster.js?v=2026-11-17">
-<link rel="preload" as="script" href="care-plan-calc.js?v=2026-11-27">
+<link rel="preload" as="script" href="care-plan-calc.js?v=2026-12-05">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-05">
 <!-- /su-preload -->
@@ -1878,7 +1878,7 @@ if(!window.SUDialog) window.SUDialog = {
 <script src="su-kv.js?v=2026-12-03"></script>
 <script src="su-roster.js?v=2026-11-17"></script>
 <!-- 計画の版（履歴・予約・版ごとの介護度）の決まりの純関数（2026-11-27）。読めない時（window.CarePlanCalc が無い時）は版の機能を出さず今までどおり動く -->
-<script src="care-plan-calc.js?v=2026-11-27"></script>
+<script src="care-plan-calc.js?v=2026-12-05"></script>
 <script>
 /* ══ 画面が黙って壊れないようにする（2026-08-29 追加）════════════════════════
  * これまで window.onerror も unhandledrejection も無く、描画中や非同期処理の例外は
@@ -5068,7 +5068,7 @@ const SYNC = {
          強制保存では上書きしない。送り直しも断られたら、それ以上送らずに帯を出す（未送信は端末に残す） */
       if (j && j.error === 'planstale' && (force || this._rebasing)) {
         this._busy = false; this.markDirty(); this.updateStatusUI('未同期…');
-        const msg_ = force ? CS_FORCE_STALE_MSG : 'ほかの端末で計画が切り替わっています。読み込み直してください';
+        const msg_ = csPlanStaleMsg_(j.reason, force);   /* 理由（gen・from・gone・planlost・planold）に合う文（2026-12-05） */
         this.log('❌ ' + msg_ + '（変更はこの端末に残っています）');
         if (typeof csAppBand_ === 'function') csAppBand_(msg_);
         if (force) { try { await SUDialog.alert(msg_); } catch (e) { csNote_('強制保存の断り', e); } }
@@ -5288,6 +5288,12 @@ var csBathRestored_ = 0;
    この印（2026112701 以上）の無い保存を断る（oldapp）。受け取ったデータに紛れていたら捨てる（DB に持ち込まない・送り返さない） */
 var CS_APP_VER = 2026112701;
 var CS_FORCE_STALE_MSG = '切り替えた後の計画を、前の計画で上書きすることはできません。読み込み直してから直してください';
+/* 共通 DB が中身を確かめて断った理由（planstale の reason）ごとの文（2026-12-05 反証レビュー 4）。force＝強制保存の時。知らない理由・理由の無い古い答えは今までの文 */
+function csPlanStaleMsg_(reason, force) {
+  if (reason === 'planlost') return 'ほかの端末で作った・直した予約が、この端末にありません。上書きすると予約が消えるため保存しません。読み込み直してから直してください';
+  if (reason === 'planold') return 'ほかの端末で直した予約を、この端末の前の内容で戻すことになるため保存しません。読み込み直してから直してください';
+  return force ? CS_FORCE_STALE_MSG : 'ほかの端末で計画が切り替わっています。読み込み直してください';
+}
 function csStripAppVerResp_(j) {
   try {
     if (j && typeof j === 'object' && j.data && typeof j.data === 'object' && Object.prototype.hasOwnProperty.call(j.data, 'csAppVer')) {
@@ -5364,6 +5370,8 @@ function csPlanDataHasPlans_(db) {
 /* 相手（別タブの書いた中身）が、この端末より前の計画を持つ利用者を含むか（共通 DB の planstale と同じ3つの見方）。部品が無い時・版の項目が無い時は false */
 function csPlanOlderThanMine_(other, mine) {
   if (typeof CarePlanCalc === 'undefined' || !other || !mine || !Array.isArray(other.residents) || !Array.isArray(mine.residents)) return false;
+  /* 共通 DB と同じ5つの見方（消える予約・古い予約を含む・2026-12-05）。部品が古い時は下の3つの見方 */
+  if (typeof CarePlanCalc.staleReason === 'function') return !!CarePlanCalc.staleReason(mine, other);
   const byId = {};
   mine.residents.forEach(r => { if (r && r.id !== undefined && !byId[r.id]) byId[r.id] = r; });
   const pf = r => (r && r.planFrom != null) ? String(r.planFrom) : '';
@@ -5392,12 +5400,15 @@ function csAppBand_(msg) {
    版の項目（planFrom・planGen・planLevel・planNote・nextPlans・planGone）がどちらにも無い利用者は mergePlans を通さない＝今までと1バイトも同じ。
    部品が読めない時（CarePlanCalc が無い時）も今までどおり（版の項目はサーバーのまま）。 */
 var csPlanDropped_ = 0;
+var csPlanLost_ = 0;   /* 直近の統合で、中身が残らなかった予約の数（このタブで直した予約をほかの端末の内容にした・同じ開始日で外した・2026-12-05） */
+var csPlanEdited_ = Object.create(null);   /* このタブで作った・直した予約の id（メモリだけ・端末に残さない）。統合で採らなかった時に知らせるかを決める */
 var csPlanTook_ = {};
 function csRebaseEdits(server, mine) {
   csBathRestored_ = 0;
   csFieldsKept_ = 0;
   csFieldChanges_ = [];
   csPlanDropped_ = 0;
+  csPlanLost_ = 0;
   csPlanTook_ = {};
   if (!server || !mine || !Array.isArray(server.residents) || !Array.isArray(mine.residents)) return server;
   var CPC_ = (typeof CarePlanCalc !== 'undefined' && CarePlanCalc && typeof CarePlanCalc.mergePlans === 'function') ? CarePlanCalc : null;
@@ -5417,6 +5428,8 @@ function csRebaseEdits(server, mine) {
        世代も開始日も同じ時は、予約（nextPlans・planGone）だけ mergePlans の和を入れ、予定は下の今までの id 単位の統合を通す。 */
     if (CPC_ && PLAN_KEYS_.some(function (k) { return hasKey_(sr, k) || hasKey_(mr, k); })) {
       var mp = CPC_.mergePlans(sr, mr);
+      csPlanLost_ += (Array.isArray(mp.lostDup) ? mp.lostDup.length : 0)
+        + (Array.isArray(mp.lostSame) ? mp.lostSame.filter(function (pid) { return typeof csPlanEdited_ !== 'undefined' && !!csPlanEdited_[pid]; }).length : 0);
       csPlanTook_[mr.id] = mp.tookGen;
       if (mp.tookGen === 'server' || mp.tookGen === 'mine') {
         if (mp.tookGen === 'server') {
@@ -5522,11 +5535,16 @@ function csRebaseEdits(server, mine) {
 /* 統合で「ほかの端末で計画が切り替わったため」載せなかったこの端末の未送信の変更を知らせる（2026-11-27・入浴の csBathRestored_ と同じ作法）。
    黙って捨てない。知らせた時だけ true */
 function csPlanDroppedNotify_() {
-  const n = Number(csPlanDropped_) || 0;
-  if (n <= 0) return false;
-  const msg = 'ほかの端末で計画が切り替わったため、この端末の未送信の変更 ' + n + '件は反映していません';
-  try { showToast(msg); } catch (e) { csNote_('計画の切り替えの知らせ', e); }
-  try { SYNC.log('⚠ ' + msg); } catch (e) { csNote_('計画の切り替えの知らせ', e); }
+  const n = Number(csPlanDropped_) || 0, lost = Number(csPlanLost_) || 0;
+  if (n <= 0 && lost <= 0) return false;
+  const msgs = [];
+  if (n > 0) msgs.push('ほかの端末で計画が切り替わったため、この端末の未送信の変更 ' + n + '件は反映していません');
+  /* 予約の中身が残らなかった時も黙って「保存完了」にしない（2026-12-05 反証レビュー 1・2・文は仮置き） */
+  if (lost > 0) msgs.push('予約 ' + lost + '件は、ほかの端末の内容（または同じ開始日のもう1つの予約）にそろえました。この端末で直していた時は、予約を開いて確かめてください');
+  msgs.forEach(function (msg) {
+    try { showToast(msg); } catch (e) { csNote_('計画の切り替えの知らせ', e); }
+    try { SYNC.log('⚠ ' + msg); } catch (e) { csNote_('計画の切り替えの知らせ', e); }
+  });
   return true;
 }
 
@@ -5814,13 +5832,20 @@ async function syncForcePush() {
       if (j && j.ok && j.data) {
         /* 計画の版（2026-11-27）: サーバーより計画の世代が小さい方がいれば、切り替えた後の計画を前の計画で上書きすることになる */
         /* 共通 DB が断る（planstale）ので、サーバーより計画の世代が小さい方がいる時は強制保存を行わない（2026-11-27 門まわりの反証 3回目） */
-        let older = 0;
+        /* 共通 DB と同じ決まり（CarePlanCalc.staleReason＝世代・開始日・使った予約・消える予約・古い予約）で、断られる中身なら強制保存を行わない（2026-12-05）。
+           部品が古い時は今までの世代だけの確かめ */
+        let staleWhy = '';
         try {
-          const sg = {};
-          (Array.isArray(j.data.residents) ? j.data.residents : []).forEach(r => { if (r && r.id !== undefined) sg[r.id] = csPlanGenOf_(r); });
-          older = (DB.residents || []).filter(r => r && sg[r.id] !== undefined && csPlanGenOf_(r) < sg[r.id]).length;
+          if (typeof CarePlanCalc !== 'undefined' && CarePlanCalc && typeof CarePlanCalc.staleReason === 'function') {
+            const sr_ = CarePlanCalc.staleReason(j.data, DB);
+            if (sr_) staleWhy = csPlanStaleMsg_(sr_.reason, true);
+          } else {
+            const sg = {};
+            (Array.isArray(j.data.residents) ? j.data.residents : []).forEach(r => { if (r && r.id !== undefined) sg[r.id] = csPlanGenOf_(r); });
+            if ((DB.residents || []).some(r => r && sg[r.id] !== undefined && csPlanGenOf_(r) < sg[r.id])) staleWhy = CS_FORCE_STALE_MSG;
+          }
         } catch (e) { csNote_('強制保存の計画の確かめ', e); }
-        if (older > 0) { await SUDialog.alert(CS_FORCE_STALE_MSG); return; }
+        if (staleWhy) { await SUDialog.alert(staleWhy); return; }
         const sv = csCountBathing(j.data), lc = csCountBathing(DB);
         if (sv > lc) {
           if (!(await SUDialog.confirm('⚠ 通所の入浴（加算）が減ります\n\nクラウド: ' + sv + ' 件\nこの端末: ' + lc + ' 件\n\n' +
@@ -10374,12 +10399,14 @@ const SIM = {
     const now = new Date().toISOString(), who = csWho_();
     if (!Array.isArray(r.nextPlans)) r.nextPlans = [];
     if (pl.isNew) {
-      r.nextPlans.push({ id: csPlanNewId_(), from: pl.from, careLevel: careLevel, baseLevel: r.careLevel || '', events: events,
+      const nid_ = csPlanNewId_();
+      csPlanEdited_[nid_] = 1;
+      r.nextPlans.push({ id: nid_, from: pl.from, careLevel: careLevel, baseLevel: r.careLevel || '', events: events,
                          note: String(pl.note || '').slice(0, C.NOTE_MAX), createdAt: now, createdBy: who, updatedAt: now, updatedBy: who });
     } else {
       const p = r.nextPlans.find(x => x && x.id === pl.planId);
       p.from = pl.from; p.careLevel = careLevel; p.events = events; p.note = String(pl.note || '').slice(0, C.NOTE_MAX);
-      p.updatedAt = now; p.updatedBy = who;
+      p.updatedAt = (typeof C.stampAfter === 'function') ? C.stampAfter(csPlanLaterAt_(p.updatedAt, srvRes, pl.planId), Date.now()) : now; p.updatedBy = who; csPlanEdited_[p.id] = 1;   /* 時計の遅れた端末でも前の時刻より後（2026-12-05 反証レビュー 1） */
     }
     r.nextPlans = C.sortPlans(r.nextPlans);
     const saved = csPlanCommit_('予約を保存');
@@ -10506,6 +10533,14 @@ async function csPlanServerRes_(rid) {
     if (!j || !j.ok || !j.data || !Array.isArray(j.data.residents)) return { ok: false };
     return { ok: true, res: j.data.residents.find(r => r && r.id === rid) || null };
   } catch (e) { csNote_('予約の保存の前の確かめ', e); return { ok: false }; }
+}
+/* 予約を直した時刻の元: 手元とサーバー（読めた時）の updatedAt の遅い方（手元が古い時も、サーバーの時刻より後で刻む・反証レビュー 2026-12-05） */
+function csPlanLaterAt_(localAt, srvRes, planId) {
+  try {
+    const sp = srvRes && srvRes.ok && srvRes.res && Array.isArray(srvRes.res.nextPlans) ? srvRes.res.nextPlans.find(x => x && x.id === planId) : null;
+    if (sp && Date.parse(sp.updatedAt) > (Date.parse(localAt) || -Infinity)) return sp.updatedAt;
+  } catch (e) { csNote_('予約の時刻の元', e); }
+  return localAt;
 }
 /* 予約を保存してよいか（だめなら職員に分かる理由の文） */
 function csPlanSaveBlock_(realRes, pl, careLevel) {
@@ -11120,19 +11155,35 @@ function csPlanOpenForm_(o) {
       SIM.persist(); SIM.syncButtons(); renderAll();
       showToast('開始日・介護度を変えました（まだ保存していません）');
     } else {
-      csPlanUpdateMeta_(o.resId, o.planId, input.from, fLv.value, note);
+      csPlanUpdateMeta_(o.resId, o.planId, input.from, fLv.value, note).catch(function (e) { csNote_('予約の開始日・介護度', e); });
     }
   }));
   md.appendChild(bs);
   mk.classList.add('open');
   try { fFrom.focus(); } catch (e) { /* 焦点を当てられない端末でも窓は使える（何も失わない） */ }
 }
-function csPlanUpdateMeta_(rid, planId, from, careLevel, note) {
+async function csPlanUpdateMeta_(rid, planId, from, careLevel, note) {
   const C = csPlanCalc_();
+  /* 手元の控えだけでなく、サーバーの今の姿でも同じ開始日の予約が無いかを確かめる（予約を保存する時と同じ・2026-12-05 反証レビュー 2）。
+     同じ開始日の予約が2つになると統合が片方を外すため。届かない時は手元の確かめだけで進む（仮置き） */
+  let srv = { ok: false };
+  try {
+    srv = await csPlanServerRes_(rid);
+    if (srv.ok) {
+      const whyS = csPlanSaveBlock_(srv.res, { isNew: false, planId: planId, from: from }, careLevel);
+      if (whyS) { await SUDialog.alert(whyS); return; }
+    }
+  } catch (e) { csNote_('予約の開始日の確かめ', e); }
+  /* 確かめを待つ間に予約の編集（試算の砂場）へ入った時は、砂場の写しを直してしまうので止める（反証レビュー 2026-12-05） */
+  if (SIM_ON) { showToast('予約の編集を開いたため、開始日・介護度は変えていません。編集を閉じてから、もう一度変えてください'); return; }
   const r = (DB.residents || []).find(x => x && x.id === rid);
   const p = r && Array.isArray(r.nextPlans) ? r.nextPlans.find(q => q && q.id === planId) : null;
   if (!p) { showToast('この予約は、ほかの端末で取り消されたか、もう今の計画に切り替わっています'); return; }
-  p.from = from; p.careLevel = careLevel; p.note = note; p.updatedAt = new Date().toISOString(); p.updatedBy = csWho_();
+  /* 待っている間に手元が変わったかもしれない＝手元でももう一度確かめる */
+  const v = C.validatePlanInput({ id: planId, from: from, careLevel: careLevel }, r, csPlanToday_());
+  if (!v.ok) { await SUDialog.alert(v.errors.map(e => e.msg).join('\n')); return; }
+  p.from = from; p.careLevel = careLevel; p.note = note; csPlanEdited_[p.id] = 1;
+  p.updatedAt = (typeof C.stampAfter === 'function') ? C.stampAfter(csPlanLaterAt_(p.updatedAt, srv, planId), Date.now()) : new Date().toISOString(); p.updatedBy = csWho_();   /* 前の時刻より後（反証レビュー 1） */
   r.nextPlans = C.sortPlans(r.nextPlans);
   if (csPlanCommit_('予約の開始日・介護度')) { csPlanRefreshBar_(); if (document.getElementById('mk-plan') && document.getElementById('mk-plan').classList.contains('open')) csPlanRenderYear_(); showToast('予約の開始日・介護度を変えました'); }
 }

@@ -13,7 +13,9 @@ const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..', '..');
-const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+const { ovFile } = require('./ov-view');   // 全支援俯瞰は訪問の盤面も持つので、盤面ごとに組み直して読む（2026-12-05）
+const ovRd_ = (f, rd) => /^(visit|support)-overview\.html$/.test(f) ? ovFile(ROOT, f) : rd(f);
+const read = (f) => ovRd_(f, g => fs.readFileSync(path.join(ROOT, g), 'utf8'));
 const SRC = read('su-intro.js');
 const CSS = read('su-intro.css');
 const GI = read('.gitignore');
@@ -87,6 +89,7 @@ function load(opt) {
   Object.defineProperty(win, 'localStorage', { get() { if (opt.lsGetterThrows) throw new Error('SecurityError'); return ls; } });
   const doc = {
     body, head, readyState: opt.loading ? 'loading' : 'complete',
+    documentElement: { getAttribute(k) { return k === 'data-ov-mode' && opt.ovMode ? opt.ovMode : null; } },   // 全支援俯瞰の「訪問だけ」の印（2026-12-05）
     createElement: mkEl,
     querySelector(sel) { if (sel === '[data-su-intro-after]') return body.children.find((c) => 'data-su-intro-after' in c.attrs) || null; if (sel !== 'body > .hdr') throw new Error('予定外のセレクタ: ' + sel); return body.children.find((c) => c.className === 'hdr') || null; },
     addEventListener(k, fn) { if (k === 'DOMContentLoaded') docReady = fn; },
@@ -188,6 +191,28 @@ function closeBtn(band) { return band.children[1]; }
     t('見出しの入れ物が無い時は何もしない・例外なし', !r.band() && !r.thrown && r.body.children.length === 1);
   }
 
+  say('— B2 全支援俯瞰の「訪問だけ」（?view=visit・頭の印 data-ov-mode="visit"）は訪問 週間俯瞰の文と閉じた印を使う（2026-12-05 統合） —');
+  {
+    const r = load({ path: '/care-tools/support-overview.html', ovMode: 'visit' }); await tick();
+    const b = r.band();
+    t('訪問の盤面では訪問 週間俯瞰の文を一字一句そのまま出す', !!b && JSON.stringify(texts(b)) === JSON.stringify(EXPECT['visit-overview']), b && texts(b));
+    closeBtn(b).listeners.click.forEach((fn) => fn());
+    t('閉じた印は統合の前と同じ su_intro_closed_visit-overview', r.store.get('su_intro_closed_visit-overview') === '1' && !r.store.has('su_intro_closed_support-overview'), [...r.store.keys()]);
+  }
+  {
+    const r = load({ path: '/care-tools/support-overview.html' }); await tick();
+    const b = r.band();
+    t('印が無い時（全支援の盤面）は今までどおり全支援の文', !!b && JSON.stringify(texts(b)) === JSON.stringify(EXPECT['support-overview']), b && texts(b));
+  }
+  {
+    const r = load({ path: '/care-tools/support-overview.html', ovMode: 'visit', storage: { 'su_intro_closed_visit-overview': '1' } }); await tick();
+    t('統合の前に訪問 週間俯瞰で閉じた端末では、訪問の盤面でも出さない', !r.band() && !r.thrown);
+  }
+  {
+    const r = load({ path: '/care-tools/visit-overview.html', ovMode: 'visit' }); await tick();
+    t('ほかの画面の名前には印を当てない（訪問の印は全支援俯瞰の時だけ読む）', !!r.band() && JSON.stringify(texts(r.band())) === JSON.stringify(EXPECT['visit-overview']));
+  }
+
   say('— C 出さない場面 —');
   {
     const r = load({ path: '/visit-overview.html', inFrame: true });
@@ -253,7 +278,7 @@ function closeBtn(band) { return band.children[1]; }
   for (const id of Object.keys(EXPECT)) {
     const html = read(id + '.html');
     const tags = html.match(/<script src="su-intro\.js\?v=[^"]+"><\/script>/g) || [];
-    t(id + '.html: su-intro.js?v=2026-12-04 を1回だけ読む', tags.length === 1 && tags[0] === '<script src="su-intro.js?v=2026-12-04"></script>', tags);
+    t(id + '.html: su-intro.js?v=2026-12-05 を1回だけ読む', tags.length === 1 && tags[0] === '<script src="su-intro.js?v=2026-12-05"></script>', tags);
     t(id + '.html: 見出しの入れ物（.hdr）が1つあるか、置き場の印 data-su-intro-after が1つある', (html.match(/<(?:header|div) class="hdr(?: noprint| su-shell-hdr)?">/g) || []).length === 1 || (html.match(/ data-su-intro-after[ >]/g) || []).length === 1);
     t(id + '.html: 置き場の印は多くても1つ', (html.match(/ data-su-intro-after[ >]/g) || []).length <= 1);
   }

@@ -163,7 +163,7 @@ async function run(html, scene) {
         const o = {};
         for (let i = 0; i < localStorage.length; i++) {
           const k = localStorage.key(i);
-          if (/^(su_perf|su_report_auto)/.test(k)) continue;
+          if (/^(su_perf|su_report_auto|su_silent_)/.test(k)) continue;   /* 記録の控え（回数を送る部品 su-silent.js の控えは、置き換えた版にだけできる＝下で別に確かめる） */
           let v = localStorage.getItem(k);
           /* 縮めて書いた控え（頭が \u0001）は広げて比べる（縮めた文字は中身の時刻1つの違いで全体が変わるため） */
           if (v && v.charCodeAt(0) === 1 && window.LZString) { try { v = 'lz:' + window.LZString.decompressFromUTF16(v.slice(1)); } catch (e) { v = 'lz:（広げられない）'; } }
@@ -171,6 +171,11 @@ async function run(html, scene) {
         }
         return Object.keys(o).sort().map((k) => [k, o[k]]);
       });
+      /* 控えへ書くのは5秒ごとか画面を隠す時なので、隠した印（visibilitychange）を送ってから読む（反証レビュー2回目の指摘3） */
+      out['sq' + round] = await page.evaluate(() => {
+        try { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); } catch (e) { /* 試験の道具 */ }
+        return localStorage.getItem('su_silent_q');
+      });   /* 回数の控え（su-silent.js・統合 0161） */
       out.notes.push(...(await page.evaluate(() => window.__notes)));
       await page.close();
     }
@@ -186,6 +191,7 @@ async function run(html, scene) {
       req: Object.keys(reqCount).sort().map((k) => k + '×' + reqCount[k]), errors: st.errors, dialogs: st.dialogs, ext: st.ext,
       reports: st.reports.length },
     reportBodies: st.reports,
+    silentQ: [out.sq1, out.sq2],
     notes: out.notes
   };
 }
@@ -235,6 +241,12 @@ try {
     if (sc === 'B') {
       t('B: 置き換えた後は「空のcatch」の記録が届く（場所は ws:c.… だけ・中身は例外の名前だけ）', mine.length > 0 && mine.every((n) => /^ws:c\.[A-Za-z0-9_$]+\.\d+$/.test(n.where) && /^[A-Za-z]+$|^例外$/.test(n.msg)),
         [...new Set(mine.map((n) => n.where + ' ' + n.msg))].slice(0, 20));
+      if (/src="su-silent\.js/.test(NEW)) {
+        let q = {};
+        try { q = JSON.parse(after.silentQ[1] || '{}'); } catch (e) { q = { 崩れた控え: after.silentQ[1] }; }
+        const ks = Object.keys(q);
+        t('B: 回数の控え（su-silent.js）は 日|ws|場所の名前 と回数だけ', ks.length > 0 && ks.every((k) => /^\d{4}-\d{2}-\d{2}\|ws\|c\.[A-Za-z0-9_$]+\.\d+$/.test(k) && Number.isInteger(q[k]) && q[k] > 0), q);
+      }
       console.log('    （参考: B で記録された場所 ' + [...new Set(mine.map((n) => n.where))].length + ' 種類: ' + [...new Set(mine.map((n) => n.where))].slice(0, 12).join('・') + '）');
     }
     if (sc === 'A' || sc === 'B') t(sc + ': 置き換える前の版は「空のcatch」を記録しない', before.notes.every((n) => n.kind !== '空のcatch'), before.notes.filter((n) => n.kind === '空のcatch').slice(0, 3));

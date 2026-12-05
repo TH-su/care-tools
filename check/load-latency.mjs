@@ -1,6 +1,6 @@
 /* check/load-latency.mjs — 画面を開いてから使えるまでの通信を数える道具（2026-11-16 新設）
  *
- *   node check/load-latency.mjs [--pages a.html,b.html] [--lat 700] [--device office|field] [--json 保存先] [--root 測るフォルダ]
+ *   node check/load-latency.mjs [--pages a.html,b.html] [--lat 700] [--device office|field] [--json 保存先] [--root 測るフォルダ] [--live] [--warm]
  *
  * 本物の Chromium で画面を開き、通信を全部横取りして偽物が答える（check/fixtures/flow.mjs と同じ架空データ）。
  * 外への通信（GAS・Supabase）は1本ごとに --lat ミリ秒（既定 700）遅らせて答え、同じサイトのファイルは
@@ -13,6 +13,11 @@
  *   直列  … 外への通信が「前の通信の答えを待ってから」出た段の数のいちばん長い鎖（多いほど待たされる）
  *   重複  … 同じ相手・同じ中身の外への通信が2回以上出た組（無駄な往復）
  *   静的KB … 同じサイトから読んだファイルの合計
+ *
+ * --warm（2026-12-05）: 画面ごとに1回開いて捨ててから、もう1回開いて測る。1回目に画面が保存した物（新しい保存先の kv_put・
+ *   Google の統合 KV）は偽物が覚えて、2回目の読み取りに返す。架空データに足りない値（週間計画の単位数・名前の区切りの位置など）を
+ *   画面が初めて埋めて保存する分を測りから外し、本番と同じ「保存済みの状態」で開いた時の通信を数えるため。端末の控え（localStorage）は
+ *   2回目も初めの架空の控えのまま（新しい窓口で開く）。
  *
  * 読むだけ・ネットへは出ない（横取りしていない外への通信は止めて「外へ出かけた」に数える）。
  */
@@ -32,6 +37,15 @@ const WATCH_MS = Number(args.watch || 12000);
 /* --live: 切り替えスイッチを測る側の su-backend.json のまま使い（本番と同じ道）、新しい保存先の主な読み取り
    （res_mode_get・res_roster・res_get・kv_get・kv_head・kv_entries）に架空の答えを返す。ほかの関数は「無い」と答える */
 const LIVE = !!args.live;
+const WARM = !!args.warm;
+/* --warm の時、画面ごとの偽物の覚え（Google の入居者マスタ・統合 KV・新しい保存先の kv）を1回目と2回目で使い回す */
+const kept = new Map();
+function fakesFor(pg) {
+  const mk = () => ({ master: F.createMaster(), kv: F.createKv({ care_schedule_v2: F.careDb() }), saved: new Map() });
+  if (!WARM) return mk();
+  if (!kept.has(pg)) kept.set(pg, mk());
+  return kept.get(pg);
+}
 const pages = args.pages ? String(args.pages).split(',').map((s) => s.trim()).filter(Boolean) : listPages(repoDir);
 const { chromium } = loadPlaywright();
 
@@ -41,8 +55,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
 
 async function measure(pg) {
-  const master = F.createMaster();
-  const kv = F.createKv({ care_schedule_v2: F.careDb() });
+  const { master, kv, saved } = fakesFor(pg);
   const st = { sb: [] };
   const sbFake = F.supabase(st, 'office');
   const reqs = [];
@@ -54,6 +67,8 @@ async function measure(pg) {
     if (fn === 'res_mode_get') return { mode: 'live', stateRev: 1 };
     if (fn === 'res_roster') return { ok: true, rows: recs };
     if (fn === 'res_get') { const ids = (b.p_ids || []).map(String); return { ok: true, rows: recs.filter((r) => ids.includes(String(r.id))) }; }
+    if (fn === 'kv_put') { const rev = (Number(b.p_rev) || 0) + 1; if (WARM) saved.set(String(b.p_key), { rev, data: b.p_data }); return { ok: true, rev, updatedAt: '' }; }
+    if (fn === 'kv_get' && WARM && saved.has(String(b.p_key))) { const v = saved.get(String(b.p_key)); return { ok: true, rev: v.rev, data: v.data, mode: 'live', updatedAt: '' }; }   /* 保存は通った答え。答えが無いと画面は失敗とみなして送り直し、回数を正しく測れない */
     if (fn === 'kv_get') return b.p_key === 'care_schedule_v2' ? { ok: true, rev: 1, data: F.careDb(), mode: 'live', updatedAt: '' } : { ok: true, rev: 1, data: null, mode: 'live', updatedAt: '' };
     if (fn === 'kv_head') return { revs: {} };
     /* 勤務表（スイッチ shift）は、頼まれたキーごとに中身の無い項目で答える（偽物が答えず、画面が Google へ戻した記録を出していた・2026-12-05）。
@@ -159,6 +174,7 @@ async function measure(pg) {
 
 const out = [];
 for (const pg of pages) {
+  if (WARM) await measure(pg);   /* 1回目は捨てる（画面が初めて埋めて保存する分を偽物に覚えさせる） */
   const r = await measure(pg);
   out.push(r);
   console.log([r.page.padEnd(26), 'load ' + String(r.loadAt).padStart(5), 'ready ' + String(r.ready == null ? '―' : r.ready).padStart(5), 'idle ' + String(r.idle).padStart(5),
