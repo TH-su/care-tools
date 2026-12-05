@@ -287,7 +287,8 @@ const same = (a, b) => JSON.stringify(shape(a)) === JSON.stringify(shape(b));
     t('I 印刷ではツールバーと noprint を消す（@media print）', /@media print \{[\s\S]{0,200}#toolbar,[^}]*\.noprint[^}]*display: none !important/.test(HTML));
     t('I 表示は textContent で入れる（innerHTML を使わない）', /showLastUpdate_: function \(el, text\) \{\n\s*el\.textContent = text \|\| '';\n\s*el\.hidden = !text;/.test(HTML));
     t('I 読み込んだ時（loadMonth の終わり）と、同期中（または保存の応答待ちの知らせの後）→同期済みの時に読み直す',
-      /this\.maybePullDraftBody_\(\);\n\s*this\.refreshLastUpdate_\(\);/.test(HTML) && /return status === 'synced' && \(prevStatus === 'syncing' \|\| !!pushWaited\);/.test(HTML)
+      /* 読み込んだ時（loadMonth の終わり）は 2026-12-05 から版を見る入口（月を変えた時・版が変わった時に聞く）を通る */
+      /this\.maybePullDraftBody_\(\);\n(?:[^\n]*\n)?\s*this\.refreshLastUpdate(?:OnSync)?_\((?:false)?\);/.test(HTML) && /return status === 'synced' && \(prevStatus === 'syncing' \|\| !!pushWaited\);/.test(HTML)
       /* 2026-12-05 から同期済みの読み直しは版を見る入口（refreshLastUpdateOnSync_）を通り、版が変わった時・応答待ちの後に refreshLastUpdate_ を呼ぶ */
       && (/if \(self\.lastUpdateDue_\(status, prevStatus, pushWaited\)\) self\.refreshLastUpdate_\(\);/.test(HTML)
         || (/if \(self\.lastUpdateDue_\(status, prevStatus, pushWaited\)\) self\.refreshLastUpdateOnSync_\(pushWaited\);/.test(HTML)
