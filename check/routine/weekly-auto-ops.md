@@ -159,6 +159,9 @@ bulk as (
   select distinct r->>0 as k from mc
    where r->>1 = '薬情' and coalesce(r->>4, '') ~ '・まとめて反映$'
 ),
+hv as (
+  select distinct r->>0 as k from mc where r->>1 = '受診'
+),
 lg as (
   select (r->>0)::timestamptz as at, coalesce(r->>1, '') as rid, coalesce(r->>2, '') as k, coalesce(r->>4, '') as doc,
          case when coalesce(r->>8, '') ~ '^\d{4}-\d{2}-\d{2}T' then r->>8 end as rev
@@ -174,7 +177,8 @@ c as (
   from lg
 ),
 k as (
-  select c.*, case when is_bulk and (chg + edt + stp + stpall) > 0 then 'bulk'
+  select c.*, case when c.k in (select k from hv) then 'hv'
+                   when is_bulk and (chg + edt + stp + stpall) > 0 then 'bulk'
                    when stpall > 0 then 'all'
                    when stp > 0 and at >= timestamptz '2026-11-10T12:47:00Z' and at < timestamptz '2026-11-10T15:00:00Z' then 'auto'
               end as kind
@@ -188,6 +192,9 @@ select
   coalesce(sum(stp + stpall) filter (where kind = 'all' and at >= p.f and at < p.t), 0) as all_stopped,
   coalesce(sum(chg + edt) filter (where kind = 'all' and at >= p.f and at < p.t), 0) as all_changed,
   count(*) filter (where kind = 'auto' and at >= p.f and at < p.t) as auto_docs,
+  count(*) filter (where kind = 'hv' and at >= p.f and at < p.t) as hv_docs,
+  coalesce(sum(stp) filter (where kind = 'hv' and at >= p.f and at < p.t), 0) as hv_stopped,
+  coalesce(sum(chg) filter (where kind = 'hv' and at >= p.f and at < p.t), 0) as hv_changed,
   count(*) filter (where kind is not null and at >= p.f and at < p.t and trunc) as truncated_docs,
   count(distinct (rid, k, at)) filter (where kind is not null and at >= p.f and at < p.t and rev is not null) as week_reviewed,
   count(distinct (rid, k, at)) filter (where kind is not null and at >= p.f and at < p.t and rev is null) as week_unreviewed,
@@ -198,6 +205,7 @@ select
   to_char(max(at) at time zone 'Asia/Tokyo', 'YYYY-MM-DD HH24:MI') as newest_jst
 from k, p;
 ```
+- 受診の結果の反映（2026-12-05 本人指示）: 受診連絡から渡された薬の変更を入居者マスタで反映した数 hv_docs（中止 hv_stopped 行・変える hv_changed 行）。判断の記録（med_cand）の種類が「受診」の印の反映で、足すだけでも見直し待ちに入る（`yakujo-calc.js` の reviewKind の hv と同じ）。
 - 読み方: 書類の数（bulk_docs・all_docs）・消した薬の行（*_stopped＝中止と「中止（すべて入れ替え）」）・変えた薬の行（*_changed＝変えると直す）。足すだけの書類は数えない（画面の印と同じ）。
 - 見直し: 先週の分の済み week_reviewed・まだ week_unreviewed。今の時点で印が出ている「見直し待ち」now_pending（期限切れも含む）と、そのうち7日を過ぎた「期限切れ」now_overdue（メニューの札と同じ数）。14日を過ぎて印が消えたのに見直されていない expired_unreviewed が1件以上なら目立たせる。
 - truncated_docs が1件以上なら「記録が長くて切れた書類があり、行の数は少ない側」と添える。
@@ -226,6 +234,7 @@ from k, p;
 | 日時 | 正本 | 切り替え／戻し | 押した人 |
 ## 5. 端末登録の QR: 発行 N・使われた N（結べた N）・期限切れ N・取り消し N
 ## 6. 薬情: まとめて反映 N書類（消した N行・変えた N行）／すべて入れ替え N書類（消した N行・変えた N行）
+- 受診の結果の反映 N件（中止 N行・変える N行）
 - 先週の分の見直し: 済み N・まだ N
 - 今の見直し待ち N（うち期限切れ N）／14日を過ぎて見直されていない N
 
