@@ -276,11 +276,34 @@
     if (!cur || cur.busy || !S.canDecide || cur.wrote || cur.unsure) return;
     var sel = el('hvmWhy'), inp = el('hvmWhyMore');
     var why = sel ? sel.value : '', more = inp ? String(inp.value || '').trim() : '';
+    cur.why = why; cur.whyMore = inp ? String(inp.value || '') : '';
     if (!why) { cur.msg = '見送る理由を選んでください'; paint(); try { el('hvmWhy').focus(); } catch (e) { /* そのまま */ } return; }
     if (why === 'そのほか' && !more) { cur.msg = '「そのほか」の時は理由を書いてください'; paint(); return; }
     var note = (why + (more ? '：' + more : '')).slice(0, 200);
-    cur.busy = true; cur.writing = true; cur.msg = '残しています…'; paint();
-    done(cur, 'skipped', null, note, null, '「見送り」を残しました（定期薬は書き換えていません）').then(function () { cur.busy = false; cur.writing = false; if (st && st.cur === cur) paint(); });
+    var dg = devGen, src = cur.src;
+    cur.busy = true; cur.writing = true; cur.msg = '反映済みでないかを確かめています…'; paint();
+    /* 見送る前に、この候補（受診と渡した内容の印）が定期薬へ反映済みでないかを受け口に聞く。開き直した・読み直した後でも、
+       反映済みの候補を「見送り」にしない（反証レビュー3回目）。中身は書かない問い合わせ（受診前と同じ文を送り、反映済みなら already が返る） */
+    rmAccessToken_()['catch'](function () { return ''; }).then(function (at) {
+      if (dg !== devGen) return;
+      if (!at) { cur.msg = 'ログインし直してから押してください（何も残していません）'; return; }
+      /* 受診連絡が渡した受診前の文を送る（今の定期薬が空・「（不明）」を含む時に、確かめの前で断られないように） */
+      var before = String(cur.row.med_before || '');
+      return apiPostRaw({ action: 'medCand', op: 'apply', id: src.id, name: cur.name || String(cur.row.resident_name || ''), srcKey: src.key, srcKind: '受診', srcDate: src.date,
+        srcText: C.srcText(cur.row), before: before, after: before, note: '', by: email, docRows: '（変更なし）', accessToken: at }, 40000).then(function (r) {
+        if (dg !== devGen) return;
+        if (r && r.already === '反映') { cur.wrote = true; return done(cur, 'applied', src.key, '', null, 'この受診の薬の変更は、既に定期薬へ反映されていました。見送りにせず「反映済み」と残しました'); }
+        if (r && (r.denied || r.unverified)) { cur.msg = String((r && r.error) || 'ログインを確かめられませんでした（何も残していません）'); return; }
+        /* 受け口が「反映済みか」を見た後でしか返さない答え（今の定期薬と違う・同じ日・見送り済み・氏名や名簿・同じ）の時だけ見送りへ進む。
+           混み合い・切り替えの断り・形の断りなど、確かめる前の断りでは見送りを残さない */
+        var checked = r && r.ok === false && (r.conflict || r.sameDay || r.already === '見送り' || /今の定期薬と同じ|氏名が違います|名簿に見つかりません|退去済み/.test(String(r.error || '')));
+        if (!checked) { cur.msg = '反映済みかを確かめられませんでした（何も残していません）。少し待ってもう一度押してください'; return; }
+        return done(cur, 'skipped', null, note, null, '「見送り」を残しました（定期薬は書き換えていません）');
+      });
+    }).catch(function () {
+      if (dg !== devGen) return;
+      cur.msg = '反映済みかを確かめられませんでした（何も残していません）。通信を確かめてもう一度押してください';
+    }).then(function () { cur.busy = false; cur.writing = false; if (st && st.cur === cur) paint(); });
   }
 
   /* ── 描く ── */
@@ -331,8 +354,8 @@
     var h = '';
     {
       h += '<div class="hvm-skip"><label class="yr-note" for="hvmWhy">反映しない時は理由を残す（受診連絡に「見送り」と出ます）</label><div class="yj-actions">' +
-        '<select id="hvmWhy"><option value="">（理由を選ぶ）</option>' + SKIP_WHY.map(function (w) { return '<option>' + esc(w) + '</option>'; }).join('') + '</select>' +
-        '<input type="text" id="hvmWhyMore" maxlength="150" placeholder="補足（任意）" aria-label="見送る理由の補足">' +
+        '<select id="hvmWhy"><option value="">（理由を選ぶ）</option>' + SKIP_WHY.map(function (w) { return '<option' + (cur.why === w ? ' selected' : '') + '>' + esc(w) + '</option>'; }).join('') + '</select>' +
+        '<input type="text" id="hvmWhyMore" maxlength="150" placeholder="補足（任意）" aria-label="見送る理由の補足" value="' + esc(cur.whyMore || '') + '">' +
         '<button type="button" class="btn btn-sec" data-hvm="skip"' + (cur.busy ? ' disabled' : '') + '>見送る</button></div></div>';
     }
     return h;
@@ -350,6 +373,11 @@
     if (a === 'back') return back();
     if (a === 'apply') return apply();
     if (a === 'skip') return skip();
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Escape') return;
+    var m = el('mHvMed'); if (!m || !m.classList.contains('on') || !ev.target || !m.contains(ev.target)) return;
+    close(false);
   });
   document.addEventListener('input', function (ev) {
     var t = ev.target; if (!t || !st || !st.cur) return;

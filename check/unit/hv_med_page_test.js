@@ -305,7 +305,7 @@ const rpcs = (h, n) => h.calls.filter((c) => c.rpc === n);
 
   group('B3. 入居者マスタ: 見送り');
   {
-    const h = rmHarness();
+    const h = rmHarness({ apply: () => Promise.resolve({ ok: false, error: '直し案が今の定期薬と同じです（1文字も書いていません）' }) });
     h.els.hvmWhy = { value: '' }; h.els.hvmWhyMore = { value: '' };
     h.click({ id: 'hvmOpen' }); await tick(); h.click({ 'data-hvm-pick': VID }); await tick();
     h.click({ 'data-hvm': 'skip' }); await tick();
@@ -316,7 +316,23 @@ const rpcs = (h, n) => h.calls.filter((c) => c.rpc === n);
     h.els.hvmWhy.value = '受診連絡の書き間違い'; h.els.hvmWhyMore.value = '架空の補足';
     h.click({ 'data-hvm': 'skip' }); await tick();
     const d = rpcs(h, 'hv_med_done')[0];
-    t('見送りは理由つきで共通 DB に残し、定期薬は送らない', d && d.args.p_state === 'skipped' && d.args.p_note === '受診連絡の書き間違い：架空の補足' && posts(h, 'apply').length === 0, d);
+    const ap = posts(h, 'apply');
+    t('見送りは理由つきで共通 DB に残し、定期薬を変える送り方はしない（反映済みかの問い合わせ＝受診前と同じ文を1回だけ・反証レビュー3回目で仕様を変えた）', d && d.args.p_state === 'skipped' && d.args.p_note === '受診連絡の書き間違い：架空の補足' && ap.length === 1 && ap[0].after === ap[0].before && ap[0].docRows === '（変更なし）' && ap[0].srcKind === '受診', { d, ap });
+  }
+  {
+    const h = rmHarness({ apply: () => Promise.resolve({ ok: false, already: '反映' }) });
+    h.els.hvmWhy = { value: 'ほかの記録で反映済み' }; h.els.hvmWhyMore = { value: '' };
+    h.click({ id: 'hvmOpen' }); await tick(); h.click({ 'data-hvm-pick': VID }); await tick();
+    h.click({ 'data-hvm': 'skip' }); await tick(12);
+    const ds = rpcs(h, 'hv_med_done');
+    t('開き直した候補が反映済みなら、見送りにせず「反映済み」と残す', ds.length === 1 && ds[0].args.p_state === 'applied' && h.calls.some((c) => c.toast && /既に定期薬へ反映されていました/.test(c.toast)), ds);
+  }
+  {
+    const h = rmHarness({ apply: () => Promise.reject(new Error('network')) });
+    h.els.hvmWhy = { value: '受診連絡の書き間違い' }; h.els.hvmWhyMore = { value: '' };
+    h.click({ id: 'hvmOpen' }); await tick(); h.click({ 'data-hvm-pick': VID }); await tick();
+    h.click({ 'data-hvm': 'skip' }); await tick(12);
+    t('反映済みかを確かめられない時は見送りを残さない', rpcs(h, 'hv_med_done').length === 0 && /確かめられませんでした/.test(h.els.hvmBody.innerHTML));
   }
 
   group('B5. 入居者マスタ: 開いている間の変わり目（反証レビュー 2026-12-05）');
@@ -347,12 +363,34 @@ const rpcs = (h, n) => h.calls.filter((c) => c.rpc === n);
     t('候補を読み直せなければ送らない', posts(h, 'apply').length === 0 && /確かめられませんでした/.test(h.els.hvmBody.innerHTML));
   }
   {
-    const h = rmHarness({ rpc: (n) => (n === 'hv_med_done' ? Promise.resolve({ data: { ok: false, error: 'stale' } }) : null) });
+    const h = rmHarness({ apply: () => Promise.resolve({ ok: false, error: '直し案が今の定期薬と同じです（1文字も書いていません）' }), rpc: (n) => (n === 'hv_med_done' ? Promise.resolve({ data: { ok: false, error: 'stale' } }) : null) });
     h.click({ id: 'hvmOpen' }); await tick(); h.click({ 'data-hvm-pick': VID }); await tick();
     h.click({ 'data-hvm': 'skip' }); await tick();
     h.els.hvmWhy = { value: '医師に確認中' }; h.els.hvmWhyMore = { value: '' };
     h.click({ 'data-hvm': 'skip' }); await tick(6);
     t('共通 DB が版の違い（stale）で断ったら、開き直しを知らせる', /渡し直されました/.test(h.els.hvmBody.innerHTML));
+  }
+  {
+    const h = rmHarness({ apply: () => Promise.resolve({ ok: false, error: '混み合っています。少し待ってもう一度押してください' }) });
+    h.els.hvmWhy = { value: '医師に確認中' }; h.els.hvmWhyMore = { value: '' };
+    h.click({ id: 'hvmOpen' }); await tick(); h.click({ 'data-hvm-pick': VID }); await tick();
+    h.click({ 'data-hvm': 'skip' }); await tick(12);
+    t('反映済みかを確かめる前の断り（混み合い）では見送りを残さない', rpcs(h, 'hv_med_done').length === 0 && /確かめられませんでした/.test(h.els.hvmBody.innerHTML));
+  }
+  {
+    const h = rmHarness({ apply: () => Promise.resolve({ ok: true }) });
+    h.els.hvmWhy = { value: '医師に確認中' }; h.els.hvmWhyMore = { value: '' };
+    h.click({ id: 'hvmOpen' }); await tick(); h.click({ 'data-hvm-pick': VID }); await tick();
+    h.click({ 'data-hvm': 'skip' }); await tick(12);
+    t('問い合わせの答えが確かめた形でない時は見送りを残さない', rpcs(h, 'hv_med_done').length === 0);
+  }
+  {
+    const h = rmHarness({ apply: () => Promise.resolve({ ok: false, error: '混み合っています' }) });
+    h.els.hvmWhy = { value: '受診連絡の書き間違い' }; h.els.hvmWhyMore = { value: '架空の補足' };
+    h.click({ id: 'hvmOpen' }); await tick(); h.click({ 'data-hvm-pick': VID }); await tick();
+    h.click({ 'data-hvm': 'skip' }); await tick(12);
+    const html = h.els.hvmBody.innerHTML;
+    t('描き直しても選んだ理由と補足を消さない', /<option selected>受診連絡の書き間違い<\/option>/.test(html) && /value="架空の補足"/.test(html));
   }
   {
     const h = rmHarness({ current: A + '\n' + B1 + '\n' + C, apply: (b) => Promise.resolve({ ok: false, already: '反映' }) });
@@ -404,6 +442,17 @@ const rpcs = (h, n) => h.calls.filter((c) => c.rpc === n);
     h.click({ 'data-hvm': 'apply' }); await tick(12);
     const b = h.els.hvmBody.innerHTML;
     t('書いた後に渡し直されて記録を断られたら、押し直しを勧めず見比べを頼む', /定期薬は書き換えました/.test(b) && /渡し直された/.test(b) && !/もう一度「反映」を押すと/.test(b) && !/data-hvm="apply"/.test(b) && !/data-hvm="skip"/.test(b), b.slice(0, 300));
+  }
+
+  {
+    const h = rmHarness();
+    h.click({ id: 'hvmOpen' }); await tick();
+    h.els.mHvMed.contains = () => true;
+    t('窓を開いている', h.els.mHvMed.classList.contains('on'));
+    h.handlers.keydown({ key: 'Enter', target: {} }); await tick();
+    t('Esc 以外では閉じない', h.els.mHvMed.classList.contains('on'));
+    h.handlers.keydown({ key: 'Escape', target: {} }); await tick();
+    t('Esc で窓を閉じる（ほかの窓とそろえる）', !h.els.mHvMed.classList.contains('on'));
   }
 
   group('B4. 端末に残さない・捨てる');

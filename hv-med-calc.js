@@ -35,19 +35,28 @@
     return n.length >= 2 ? n : '';
   }
 
-  /* 診察内容から【…受診前】【…受診後】の塊を取り出す（2026-12-05・反証レビュー2回で直した）。
-     見出しは行の頭の【…】（同じ行に文が続いてもよい・「【所見】血圧安定」も見出し）。ただし【般】で始まる薬の行は見出しにしない。
+  /* 診察内容から【…受診前】【…受診後】の塊を取り出す（2026-12-05・反証レビュー4回で直した）。
+     見出しは行の頭の【…】のうち、名前に「受診」を含むか、名前全体が欄の名前（所見・検査・指示・処置・次回 など SEC）のものだけ。
+     【臨時】【頓用】【劇】【般】【処置薬】など、ほかの【…】で始まる行は見出しにせず、剤形の語（錠・mg・包・貼 など FORM）がある時だけ薬の行として読む。
+     剤形の語の無い【…】の行（【今後】様子観察・【処方】28日分・【内服】だけの行）は読み飛ばす（塊を切らない・薬にもしない）。
+     見出しと同じ行の文も、剤形の語がある時だけ塊に入れる（「Do 28日分」「（下記のとおり）」は入れない）。
      渡す塊は見出しの次の行から、次の見出しか最初の空行まで（空行の後の所見・説明を薬として渡さない＝増やす側に倒さない）。
-     空行の後に書いた薬は渡らないが、読み取りで外れた行は handoff が受診後の欄の全体と照らし、同じ文が残っていれば中止にしない。
+     空行の後に書いた薬は渡らないが、読み取りで外れた行は handoff が欄の全体と照らし、同じ文が残っていれば中止・追加にしない。
      渡す行は受診連絡の画面に並べ、人が確かめる */
-  var HEAD = /^[ \t　]*【(?!般】)([^】\n]*)】/;
+  var HEAD = /^[ \t　]*【([^】\n]*)】(.*)$/;
+  var SEC = /^[\s　]*(?:[0-9０-９／\/月日\s　]*)?(?:所見|検査|検査結果|指示|医師の指示|処置|診断|経過|次回|次回受診|予約|備考|その他|方針|今後の方針|説明|結果|主訴|病名|状態|様子|メモ|コメント|連絡|申し?送り|バイタル)[\s　]*$/;
+  var FORM = /錠|カプセル|包|散|顆粒|シロップ|ドライシロップ|内用液|液|貼|テープ|パップ|軟膏|クリーム|ゲル|ローション|吸入|点眼|点鼻|坐|注|[mｍ][gｇ]|㎎|μg|[mｍ][lLｌＬ]|単位/;
+  function isSec(name) { return /受診/.test(name) || SEC.test(name); }
+  function head(line) { var m = HEAD.exec(line); return m && isSec(m[1]) ? m : null; }
+  /* 欄でない【…】で始まる行のうち、剤形の語が無いもの（説明・印だけ）は読み飛ばす */
+  function label(line) { var m = HEAD.exec(line); return !!m && !isSec(m[1]) && !FORM.test(m[2]); }
   function section(text, re) {
-    var ls = str(text).replace(/\r\n?/g, '\n').split('\n'), i = 0, out = [];
-    for (; i < ls.length; i++) { var m = HEAD.exec(ls[i]); if (m && re.test(m[1])) break; }
+    var ls = str(text).replace(/\r\n?/g, '\n').split('\n'), i = 0, out = [], m = null;
+    for (; i < ls.length; i++) { m = head(ls[i]); if (m && re.test(m[1])) break; }
     if (i >= ls.length) return null;
-    var rest = ls[i].replace(HEAD, '').replace(/^[\s　]+|[\s　]+$/g, '');
-    if (rest) out.push(rest);
-    for (i++; i < ls.length && !HEAD.test(ls[i]); i++) out.push(ls[i]);
+    var rest = m[2].replace(/^[\s　]+|[\s　]+$/g, '');
+    if (rest && FORM.test(rest) && !/^[（(]/.test(rest)) out.push(rest);
+    for (i++; i < ls.length && !head(ls[i]); i++) if (!label(ls[i])) out.push(ls[i]);
     return out;
   }
   function cut(raw) {
@@ -83,6 +92,13 @@
     d.removed.forEach(function (l) { if (rawA[cmp(l)]) al.push(l); });
     d.added.forEach(function (l) { if (rawB[cmp(l)]) bl.push(l); });
     d = diff(bl, al);
+    /* 受診後に薬が1行も無いのに受診前にある時は、全部の中止として渡さない（読めない書き方の時に飲んでいる薬を消さない・反証レビュー3回目）。
+       全部やめる時は「（定期薬の記載なし）」と書いてもらう */
+    if (!al.length && bl.length && !/（定期薬の記載なし）/.test(b.after))
+      return { ok: false, why: '受診後の欄に薬の行がありません（「Do」「下記のとおり」などの書き方は読めません）。受診後の薬を1行ずつ書いてください。全部やめる時は「（定期薬の記載なし）」と1行書いてください。' };
+    /* 受診前の薬が全部「中止」になり、足す行にも剤形の語（錠・mg など）が1つも無い時は渡さない（「前回と同じ 14日分」のような1行だけの受診後で、飲んでいる薬を全部消さない・反証レビュー4回目） */
+    if (bl.length && d.removed.length === bl.length && !/（定期薬の記載なし）/.test(b.after) && !d.added.some(function (x) { return FORM.test(x); }))
+      return { ok: false, why: '受診前の薬がすべて中止になる書き方です（受診後の欄が「前回と同じ」などで、薬の名前が読めません）。受診後の薬を1行ずつ書いてください。全部やめる時は「（定期薬の記載なし）」と1行書いてください。' };
     if (!d.added.length && !d.removed.length) return { ok: false, why: '受診前と受診後の薬が同じです（渡す変更がありません）。' };
     var before = bl.join('\n') || '（定期薬の記載なし）', after = al.join('\n') || '（定期薬の記載なし）';
     if (before.length > 5000 || after.length > 5000) return { ok: false, why: '薬の欄が長すぎます（5000字まで）。' };
