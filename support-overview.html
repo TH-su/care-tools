@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme="keep-hdr">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Wtocr7bDuvOY1VP6YQr91vNx+O4LHhhqkgUeUKXpOFA=' 'sha256-kwAifQBfvhff32cF5SUk9JG2jvWgV6uclGEK+W7/Hfs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-IZAkZ3yi3k1c/CEezLY9ViQcKp4dLLDFhy+q5/luoRU=' 'sha256-kwAifQBfvhff32cF5SUk9JG2jvWgV6uclGEK+W7/Hfs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-11-16">
@@ -581,28 +581,46 @@ function applyCopyBand_(on) {
   var el = document.getElementById('copyBand');
   if (el) el.hidden = !on;
 }
-async function gasCall(payload) {
+/* Google（GAS）へ同時に出すのは GAS_MAX 本まで（2026-12-05・反証レビューの指摘）。週の読み取りは1週目を新しい保存先から読めた時に
+   一度に出すが、2週目からが Google へ流れる時（新しい保存先が一時的に答えない・ログインが切れた）に同時に7本以上を GAS へ出さない。
+   4本＝今までの最大（予定の型1本＋週3本）と同じ */
+const GAS_MAX = 4;
+let gasBusy_ = 0;
+const gasWait_ = [];
+function gasSlot_() {
+  if (gasBusy_ < GAS_MAX) { gasBusy_++; return Promise.resolve(); }
+  return new Promise((r) => gasWait_.push(r));
+}
+function gasFree_() {
+  const next = gasWait_.shift();
+  if (next) next(); else gasBusy_--;
+}
+async function gasCall(payload, meta) {
   /* 統合（2026-09-27）: 週間計画・ワースケの日データの保存先を Supabase に切り替えた後は、ログインしている端末だけ
      Supabase から読む（速い）。スイッチが切・未ログイン・失敗の時は null が返り、下の Google へ（写し返しで最新）。 */
   const keys_ = Array.isArray(payload.keys) ? payload.keys : [payload.key];
-  if (window.SUKv && SUKv.readRouted) { const v = await SUKv.readRouted(payload); if (v) { noteCopyRead_(keys_, false); return v; } }
+  if (window.SUKv && SUKv.readRouted) { const v = await SUKv.readRouted(payload); if (v) { noteCopyRead_(keys_, false); if (meta) meta.fresh = true; return v; } }
   /* 接続先の無い端末（ログインだけで使う端末・2026-11-12）は、新しい保存先から読めなければ Google へは送らない（空の接続先へ送るとこの画面自身へ送ってしまう） */
   if (!TARGET.endpoint) throw new Error('新しい保存先から読めませんでした');
-  const res = await fetch(TARGET.endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify(payload),                          // ホワイトリスト: action / keys|key / token のみ
-    redirect: 'follow'
-  });
-  if (!res.ok) throw new Error('HTTP ' + res.status);
-  const j = await res.json();
-  if (!j.ok) throw new Error(j.error || '応答エラー');
-  noteCopyRead_(keys_, true);
-  return j;
+  await gasSlot_();
+  try {
+    const res = await fetch(TARGET.endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload),                          // ホワイトリスト: action / keys|key / token のみ
+      redirect: 'follow'
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const j = await res.json();
+    if (!j.ok) throw new Error(j.error || '応答エラー');
+    noteCopyRead_(keys_, true);
+    return j;
+  } finally { gasFree_(); }
 }
 
 // 1週(月〜日の7キー)を取得。pull(一括)優先・未対応なら単一 get にフォールバック。
-// 返り値: { data, gotResponse, hadError }。gotResponse=1件でも応答が得られたか／hadError=通信/HTTP例外あり。
+// 返り値: { data, gotResponse, hadError, fresh }。gotResponse=1件でも応答が得られたか／hadError=通信/HTTP例外あり。
+// fresh=一括の読み取りを新しい保存先から読めた（同時に読む本数を決める・2026-12-05）。
 // これで「正当な空(data:null)」と「通信失敗」を上流で区別し、失敗を 0枠成功と誤表示しない。
 async function fetchWeek(weekDates) {
   const keys = weekDates.map(dayKey);
@@ -610,14 +628,15 @@ async function fetchWeek(weekDates) {
   let gotResponse = false, hadError = false;
   if (!getOnlyMode) {
     try {
-      const j = await gasCall({ action: 'pull', keys: keys, token: TARGET.token });
+      const meta = {};
+      const j = await gasCall({ action: 'pull', keys: keys, token: TARGET.token }, meta);
       if (j && j.entries) {                                 // entries があれば pull 対応
         gotResponse = true;
         for (const d of weekDates) {
           const ent = j.entries[dayKey(d)];
           out[d] = (ent && ent.data) ? ent.data : null;
         }
-        return { data: out, gotResponse: gotResponse, hadError: hadError };
+        return { data: out, gotResponse: gotResponse, hadError: hadError, fresh: !!meta.fresh };
       }
       if (!TARGET.endpoint) return { data: out, gotResponse: false, hadError: true };   // ログインだけで使う端末: 1日ずつの読み直しに切り替えない（2026-11-12）
       getOnlyMode = true;                                   // entries 無し＝pull 非対応 → 以後 get（例外ではない）
@@ -952,8 +971,11 @@ async function loadAll(N, masks, onProgress) {
 
   /* 週の読み取りは先に出しておく（2026-11-16・1週ずつ答えを待つと8週で8往復かかっていた）。
      1週目の答えで一括の読み取り（pull）が使えるか（getOnlyMode）が決まるので1週目だけ先に読み、その後は同時に WEEK_POOL 本まで。
-     取り込み（ingestDay）と進み具合（onProgress）は今までどおり今週から古い順に1週ずつ＝集計の結果・並びは変わらない */
+     取り込み（ingestDay）と進み具合（onProgress）は今までどおり今週から古い順に1週ずつ＝集計の結果・並びは変わらない。
+     1週目を新しい保存先から読めた時（fresh）は、残りの週を一度に出す（2026-12-05・GAS の同時実行を気にしなくてよい道のため。
+     8週で通信の段が3つ減る）。Google から読んだ時・1日ずつの読み取りの時は今までどおり WEEK_POOL 本まで */
   const WEEK_POOL = 3;
+  let pool = WEEK_POOL;
   const pending = new Array(weeks.length);
   let nextWeek = 0;
   const startWeek = () => {
@@ -968,7 +990,7 @@ async function loadAll(N, masks, onProgress) {
      先に待つと、2週目からの読み取りが名簿の答えを待ってから出ていた。取り込み（ingestDay）は今までどおり予定の型が届いてから */
   for (let wi = 0; wi < weeks.length; wi++) {
     const res = await pending[wi];
-    if (wi === 0) { for (let k = 0; k < WEEK_POOL; k++) startWeek(); masks = await masks; } else startWeek();
+    if (wi === 0) { if (res && res.fresh === true) pool = weeks.length; for (let k = 0; k < pool; k++) startWeek(); masks = await masks; } else startWeek();
     if (res.gotResponse) weeksFetched++;
     if (res.hadError) weeksError++;
     for (const dateKey of weeks[wi]) {
