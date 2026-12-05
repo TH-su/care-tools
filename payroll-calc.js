@@ -522,6 +522,8 @@
       var v = int(x.amount), nm = x.name || '調整';
       if (x.kind === 'pay') pay('adj:' + i, nm, null, null, v, x.reason || '', {});
       else if (x.kind === 'pay_nontax') pay('adj_nontax:' + i, nm, null, null, v, x.reason || '', { tax: false, labor: false, nontax: v, si: false });
+      /* 非課税だが雇用保険・社保の報酬には入る支給（通勤手当・交通費と同じ扱い）。今は freee と比べる時のメモリの中の計算だけが使い、保存の形には無い（2026-12-05） */
+      else if (x.kind === 'pay_commute') pay('adj_commute:' + i, nm, null, null, v, x.reason || '', { tax: false, nontax: v });
       else if (x.kind === 'deduct') adjDeduct.push({ code: 'adj:' + i, name: nm, amount: v, si: false, basis: x.reason || '' });
       else if (x.kind === 'deduct_si') { adjDeduct.push({ code: 'adj:' + i, name: nm, amount: v, si: true, basis: x.reason || '' }); adjSi += v; }
       else if (x.kind === 'tax_adjust') adjTax += v;
