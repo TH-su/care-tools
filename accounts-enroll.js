@@ -15,6 +15,10 @@
  *   （画面の説明の1行に書いてある・仮置き）。短い番号は合わない番号が多いとデータベースが止め、その間は QR だけになる（統合 0095）。
  * ★QR に入れるのは受け取りページの住所と番号だけ（合言葉・メール・鍵は入れない）。番号は URL の # の後ろ＝サーバーへは送られない。
  * ★データベースの関数がまだ無い時は「まだ使えません」と出すだけ（ほかの欄は今までどおり動く）。表示はすべて textContent。
+ * 7. 「登録した端末」（2026-12-05 本人指示・care-backend 統合 0160）: 同じ一覧の読み直しから、結んでいて取り消していない端末だけを
+ *    別の欄に1台1行で出す（呼び名・アカウント・用途・登録した日・最後に使った日・切れるまでの日数）。取り消しは上の 5 と同じ口と確かめ。
+ *    用途は QR を出した時に選んだ値（端末の用途の割り当て＝アプリの使える人とは別）。最後に使った日はデータベースが 0160 の後だけ返す
+ *    （0160 の前は「分かりません」と出し、ほかは今までどおり）。
  */
 (function () {
   'use strict';
@@ -54,6 +58,26 @@
     badrole: '端末の用途を選び直してください。',
     badlabel: '端末の呼び名は20字までにしてください。'
   };
+  var IDLE_DAYS = 180;   // 最後に使ってから180日で切れる（統合 0085）
+  function day(iso) {
+    var d = new Date(iso);
+    if (!iso || isNaN(d)) return '';
+    return d.getFullYear() + '/' + (d.getMonth() + 1) + '/' + d.getDate();
+  }
+  function daysSince(iso, now) {
+    var d = new Date(iso);
+    if (!iso || isNaN(d)) return null;
+    return Math.max(0, Math.floor(((now || Date.now()) - d.getTime()) / 86400000));
+  }
+  /* 暦の日で何日前か（その日の0時どうしの差）。経過の時間で数えると、前の日の夜に使った端末が「今日」と出るため（反証レビュー 2026-12-05） */
+  function calDaysAgo(iso, now) {
+    var d = new Date(iso);
+    if (!iso || isNaN(d)) return null;
+    var n = new Date(now || Date.now());
+    var a = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+    var b = Date.UTC(n.getFullYear(), n.getMonth(), n.getDate());
+    return Math.max(0, Math.round((b - a) / 86400000));
+  }
   function fmt(iso) {
     var d = new Date(iso);
     if (isNaN(d)) return '';
@@ -83,6 +107,7 @@
   }
 
   function renderList(rows) {
+    renderDevices(rows);
     var ul = $('en-list');
     if (!rows.length) { ul.replaceChildren(el('li', 'muted', 'まだありません。')); return; }
     ul.replaceChildren.apply(ul, rows.map(function (r) {
@@ -105,6 +130,47 @@
         b.addEventListener('click', function () { revoke(r, b); });
         ops.appendChild(b);
       }
+      li.appendChild(ops);
+      return li;
+    }));
+  }
+
+  /* 登録した端末（結んでいて取り消していない端末だけ・最後に使った日の新しい順） */
+  function renderDevices(rows) {
+    var ul = $('dv-list');
+    if (!ul) return;
+    var devs = rows.filter(function (r) { return isLogin(r.state); });
+    devs.sort(function (a, b) { return String(b.lastUsedAt || b.boundAt || '').localeCompare(String(a.lastUsedAt || a.boundAt || '')); });
+    $('dv-count').textContent = devs.length ? devs.length + '台' : '';
+    if (!devs.length) { ul.replaceChildren(el('li', 'muted', '登録した端末はありません。')); return; }
+    var now = Date.now();
+    ul.replaceChildren.apply(ul, devs.map(function (r) {
+      var li = el('li');
+      var left = el('div');
+      left.appendChild(el('div', 'nm', r.deviceLabel || '（呼び名なし）'));
+      left.appendChild(el('div', 'em', (r.label || '（名前なし）') + ' ・ ' + r.email));
+      var tags = el('div', 'tags');
+      tags.appendChild(el('span', 'tag', r.deviceRole ? '用途: ' + (DEV[r.deviceRole] || r.deviceRole) : '用途: 決めていない'));
+      if (r.boundAt) tags.appendChild(el('span', 'tag', '登録 ' + day(r.boundAt)));
+      var hasLast = Object.prototype.hasOwnProperty.call(r, 'lastUsedAt');
+      var idle = hasLast ? daysSince(r.lastUsedAt, now) : null;
+      if (idle == null) tags.appendChild(el('span', 'tag', '最後に使った日: 分かりません'));
+      else {
+        var ago = calDaysAgo(r.lastUsedAt, now);
+        tags.appendChild(el('span', 'tag', '最後に使った日 ' + day(r.lastUsedAt) + (ago === 0 ? '（今日）' : '（' + ago + '日前）')));
+      }
+      if (idle != null && IDLE_DAYS - idle <= 30) {
+        var left30 = Math.max(0, IDLE_DAYS - idle);
+        tags.appendChild(el('span', 'tag st-lapsed', left30 ? 'あと' + left30 + '日使わないと切れます' : 'まもなく切れます'));
+      }
+      left.appendChild(tags);
+      li.appendChild(left);
+      var ops = el('div', 'ops');
+      var b = el('button', 'btn sm ng', 'この端末を取り消す');
+      b.type = 'button';
+      b.setAttribute('aria-label', (r.deviceLabel || '呼び名なし') + ' の端末を取り消す');
+      b.addEventListener('click', function () { revoke(r, b); });
+      ops.appendChild(b);
       li.appendChild(ops);
       return li;
     }));
@@ -150,11 +216,19 @@
       await rpc('device_enroll_revoke', { p_id: r.id });
       if (live && live.id === r.id) hideQr();
       note('取り消しました。', 'ok');
+      dvNote(isLogin(r.state) ? '端末を取り消しました。' : '', 'ok');
       await reload();
     } catch (e) {
       btn.disabled = false;
       note(friendly(e));
+      dvNote(isLogin(r.state) ? friendly(e) : '', 'ng');
     }
+  }
+  function dvNote(text, kind) {
+    var m = $('dv-msg');
+    if (!m) return;
+    m.className = 'msg ' + (text ? kind || 'ng' : '');
+    m.textContent = text || '';
   }
 
   async function issue() {
@@ -230,12 +304,16 @@
     var sec = $('sec-enroll');
     if (!sec || !window.SUQr) return;
     sec.hidden = false;
+    var dv = $('sec-devices');
+    if (dv) dv.hidden = false;
     try {
       await reload();
       $('en-form').hidden = false;
     } catch (e) {
       $('en-form').hidden = true;
       note(missing(e) ? 'まだ使えません（データベースの準備が済んでいません）。' : friendly(e), 'warn');
+      var dm = $('dv-msg');
+      if (dm) { dm.className = 'msg warn'; dm.textContent = missing(e) ? 'まだ使えません（データベースの準備が済んでいません）。' : friendly(e); }
     }
   }
 
@@ -265,5 +343,5 @@
   // 画面を離れる時は QR を消す（戻るボタンの控えに残さない）
   window.addEventListener('pagehide', hideQr);
 
-  window.SUAccountsEnroll = { show: show };
+  window.SUAccountsEnroll = { show: show, _renderDevices: renderDevices };
 })();

@@ -147,6 +147,7 @@
     $('b-menu').hidden = st.role !== 'admin';
     $('b-access').hidden = st.role !== 'admin';
     $('b-shadow').hidden = st.role !== 'admin' && st.role !== 'office';
+    if (window.SULoginInvite) window.SULoginInvite.toggle(st.role === 'admin');   // 招待の案内の印刷（管理者だけ・2026-12-05・login-invite.js）
     officeMfa(st);
     var n = nextPage();
     var b = $('b-next');

@@ -13,8 +13,9 @@
 <link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
 <link rel="preload" as="script" href="accounts-export.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-qr.js?v=2026-11-08">
-<link rel="preload" as="script" href="accounts-enroll.js?v=2026-11-16.3">
-<link rel="preload" as="script" href="accounts.js?v=2026-11-13">
+<link rel="preload" as="script" href="accounts-enroll.js?v=2026-12-05">
+<link rel="preload" as="script" href="accounts-mfa.js?v=2026-12-05">
+<link rel="preload" as="script" href="accounts.js?v=2026-12-05">
 <link rel="preload" as="script" href="su-shell.js?v=2026-11-28.2">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <!-- /su-preload -->
@@ -45,6 +46,8 @@
     （同じ施設の有効な現場だけ・事務所と管理者は選べない・登録したログインは180日使わないと切れる）でログインさせる1回限り・10分の QR を出す。端末はカメラで読むと enroll.html が開いてログインする。
     QR に入れるのは enroll.html の住所と番号（# の後ろ）だけ。番号は画面のメモリにだけ持ち、データベースにはハッシュだけを置く。画面だけで印刷しない。
     QR の下に8文字の「登録の番号」（2026-11-16 代表者の決定 案A・統合 0095）を出す。ホーム画面に置いたアプリはログインの画面でこれを打って登録する（QR と同じ1回限り・10分・QR を消すと画面からも消える）。
+  ★「登録した端末」（2026-12-05 本人指示・accounts-enroll.js・care-backend 統合 0160）: QR でログインした端末を1台ずつ、用途・登録した日・最後に使った日と一緒に出し、1台ずつ取り消せる。
+  ★「2段階認証を外す」（2026-12-05 本人指示・代表者の決定・accounts-mfa.js・統合 0160）: 管理者が依頼し、依頼した人とも外される人とも別の管理者が承認した時だけ外れる（判定はデータベース）。
 -->
 <link rel="stylesheet" href="su-auth.css?v=2026-09-26">
 <link rel="stylesheet" href="su-enroll.css?v=2026-11-16">
@@ -163,6 +166,33 @@
       </div>
     </section>
 
+    <section class="cd" id="sec-devices" hidden>
+      <h2>登録した端末 <span class="muted" id="dv-count"></span></h2>
+      <p class="muted">端末登録の QR でログインした端末です。最後に使った日から180日使わないと、ログインは自動で切れます。なくした・使わなくなった端末は、ここで1台ずつ取り消してください（その端末はその場で何も見られなくなります）。用途は QR を出した時に選んだものです。</p>
+      <div id="dv-msg" class="msg" role="status" aria-live="polite"></div>
+      <ul class="acct" id="dv-list"></ul>
+    </section>
+
+    <section class="cd" id="sec-mfa" hidden>
+      <h2>2段階認証を外す（認証アプリをなくした人）</h2>
+      <p class="muted">認証アプリの入ったスマートフォンをなくした・替えた管理者・事務所の人の2段階認証を外します。管理者が依頼を出し、依頼した人とも外される人とも別の管理者が承認した時だけ外れます。承認できるのは、依頼の7日より前から管理者で、依頼より前に2段階認証を登録していた管理者です。依頼は24時間で切れます。外れた人はログインが切れ（今開いている画面は長くても1時間ほどで使えなくなります）、管理者は、次に Google でログインした時に出る登録の画面で登録し直します。事務所の人は、ログインした後の画面で「2段階認証を登録する」を押して登録し直します。</p>
+      <div id="mf-msg" class="msg" role="status" aria-live="polite"></div>
+      <div id="mf-form" hidden>
+        <p class="msg warn" id="mf-few" hidden></p>
+        <div class="fld">
+          <label for="mf-target">2段階認証を外す人</label>
+          <select id="mf-target" class="sel"></select>
+          <span class="hint">本人から頼まれたことを、口頭か電話で確かめてから依頼してください。</span>
+        </div>
+        <div class="acts">
+          <button type="button" class="btn ng" id="b-mf-request">外す依頼を出す</button>
+          <button type="button" class="btn" id="b-mf-reload">読み直す</button>
+        </div>
+        <h3>依頼（直近30日）</h3>
+        <ul class="acct" id="mf-list"></ul>
+      </div>
+    </section>
+
     <section class="cd" id="sec-export" hidden>
       <h2>全データの書き出し</h2>
       <p class="muted">この事業者のデータベースの全部の表と、この端末の接続設定で読める Google の分を、1つの ZIP（JSON・表計算用の CSV・表の説明書き）にして、この端末に保存します。書き出した日時・人・件数は記録に残ります。</p>
@@ -228,8 +258,9 @@
 <script src="su-gas-auth.js?v=2026-11-17"></script>
 <script src="accounts-export.js?v=2026-11-13"></script>
 <script src="su-qr.js?v=2026-11-08"></script>
-<script src="accounts-enroll.js?v=2026-11-16.3"></script>
-<script src="accounts.js?v=2026-11-13"></script>
+<script src="accounts-enroll.js?v=2026-12-05"></script>
+<script src="accounts-mfa.js?v=2026-12-05"></script>
+<script src="accounts.js?v=2026-12-05"></script>
 <script src="su-shell.js?v=2026-11-28.2"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>
 </body>

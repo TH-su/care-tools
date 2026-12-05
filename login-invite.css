@@ -1,0 +1,27 @@
+/* login-invite.css — ログインの画面の「新しい職員への招待の案内」の紙（2026-12-05 本人指示・login-invite.js）
+   ・画面には出さない（紙の箱は hidden）。印刷の間だけ login-invite.js が html に su-inv-print を付けて箱を出し、ここで紙だけを残す
+   ・用紙は名前つきのページ（inv）で A4 縦に決める＝ログインの画面をふつうに印刷した時の用紙は変えない
+   ・名前は inv- の接頭辞と箱の id だけ（共通部品の決まり） */
+#invite-sheet { page: inv; }
+@page inv { size: A4 portrait; margin: 14mm 16mm; }
+@media print {
+  html.su-inv-print body { background: #fff; padding: 0; }
+  html.su-inv-print body > *:not(#invite-sheet) { display: none !important; }
+  html.su-inv-print #invite-sheet { display: block !important; }
+  #invite-sheet { color: #000; font-size: 10.5pt; line-height: 1.65; }
+  #invite-sheet .inv-h { font-size: 15pt; margin: 0 0 4mm; padding-bottom: 2mm; border-bottom: 1.5pt solid #000; }
+  #invite-sheet .inv-h .su-print-head { font-size: 8.5pt; font-weight: 400; }
+  #invite-sheet h2 { font-size: 12pt; margin: 5mm 0 1.5mm; }
+  #invite-sheet p { margin: 0 0 2mm; }
+  #invite-sheet ol, #invite-sheet ul { margin: 0 0 2mm; padding-left: 6mm; }
+  #invite-sheet li { margin: 0 0 1mm; }
+  #invite-sheet .inv-form { width: 100%; border-collapse: collapse; margin: 1mm 0 2mm; }
+  #invite-sheet .inv-form th, #invite-sheet .inv-form td { border: 0.75pt solid #000; height: 11mm; padding: 0 3mm; vertical-align: middle; }
+  #invite-sheet .inv-form th { width: 34%; text-align: left; font-weight: 700; background: #f2f2f2; }
+  #invite-sheet .inv-open { display: flex; gap: 6mm; align-items: center; }
+  #invite-sheet .inv-open > div:first-child { flex: 1; min-width: 0; }
+  #invite-sheet .inv-url { font-size: 11pt; font-weight: 700; word-break: break-all; border: 0.75pt solid #000; padding: 2mm 3mm; }
+  #invite-sheet .inv-qr svg { width: 32mm; height: 32mm; display: block; }
+}
+/* 画面では、印刷の間（箱の hidden を外している間）も出さない */
+@media screen { #invite-sheet { display: none !important; } }

@@ -1,0 +1,116 @@
+/*
+ * login-invite.js — ログインの画面（login.html）の「新しい職員への招待の案内」を印刷する（2026-12-05 本人指示・代表者の決定「管理者のログイン後だけ」）
+ * ════════════════════════════════════════════════════════════════
+ * 1. login.js が「使える状態」を出す時に toggle(管理者か) を呼ぶ。管理者の時だけボタンの欄を出す（判定はデータベースの役割＝my_role の答え）
+ * 2. ボタンを押すと、初めての時だけ部品（su-facility.js・su-print.js・su-qr.js と、紙の見た目 su-print.css・login-invite.css・どれも同じサイト）を読み込む
+ *    ＝ふだんのログイン（現場の端末も）の読み込みは変えない（版は各画面と同じ値・試験 accounts_devices_mfa_test が照らし合わせる）
+ * 3. 紙にこのサイトのログインの住所と、その QR を入れ、施設情報が読めるのを待ってから（SUPrint.facGate・最大3秒）刷る。読めなければ刷らずに知らせる
+ * 4. 印刷の間だけ html に印 su-inv-print を付け、印刷の CSS（login-invite.css）が紙だけを出す。終わったら印を外す
+ * ★紙に入れるのは住所（このサイトの login.html・? と # は付けない）と手順だけ。氏名・メール・施設名は文に書かない（見出しの右上の施設名と印刷日は su-print.js）。
+ * ★端末には何も残さない。表示はすべて textContent。
+ */
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var PARTS = ['su-facility.js?v=2026-11-28', 'su-print.js?v=2026-11-13', 'su-qr.js?v=2026-11-08'];
+  var STYLES = ['su-print.css?v=2026-11-13', 'login-invite.css?v=2026-12-05'];
+  var loading = null;
+  var printing = false;
+  var clearTm = null;
+
+  function note(text, kind) {
+    var m = $('invite-msg');
+    if (!m) return;
+    m.className = 'msg ' + (text ? kind || 'ng' : '');
+    m.textContent = text || '';
+  }
+  function loadOne(src) {
+    return new Promise(function (ok, ng) {
+      var s = document.createElement('script');
+      s.src = src;
+      s.onload = function () { ok(); };
+      s.onerror = function () { ng(new Error('load ' + src)); };
+      document.head.appendChild(s);
+    });
+  }
+  function loadCss(href) {
+    return new Promise(function (ok, ng) {
+      var l = document.createElement('link');
+      l.rel = 'stylesheet';
+      l.href = href;
+      l.onload = function () { ok(); };
+      l.onerror = function () { if (l.parentNode) l.parentNode.removeChild(l); ng(new Error('load ' + href)); };
+      document.head.appendChild(l);
+    });
+  }
+  var cssDone = false;
+  function loadParts() {
+    if (window.SUPrint && window.SUFacility && window.SUQr && cssDone) return Promise.resolve();
+    if (!loading) {
+      var css = cssDone ? Promise.resolve() : Promise.all(STYLES.map(loadCss)).then(function () { cssDone = true; });
+      loading = Promise.all([css, PARTS.reduce(function (p, src) { return p.then(function () { return loadOne(src); }); }, Promise.resolve())])
+        .catch(function (e) { loading = null; throw e; });
+    }
+    return loading;
+  }
+  /* ログインの住所（このサイトの login.html。? と # は付けない＝次の画面・戻り先・番号を紙に載せない） */
+  function loginUrl() {
+    var u = new URL('login.html', location.href);
+    u.search = '';
+    u.hash = '';
+    return u.href;
+  }
+  function fill() {
+    var url = loginUrl();
+    $('invite-url').textContent = url;
+    var box = $('invite-qr');
+    var svg = null;
+    try { svg = window.SUQr.svg(url, { px: 160, label: 'ログインの画面の QR コード' }); } catch (e) { svg = null; }
+    if (svg) box.replaceChildren(svg); else box.replaceChildren();
+  }
+  function done() {
+    if (clearTm) { clearTimeout(clearTm); clearTm = null; }
+    document.documentElement.classList.remove('su-inv-print');
+    var sh = $('invite-sheet');
+    if (sh) sh.hidden = true;
+    printing = false;
+  }
+  function go() {
+    fill();
+    $('invite-sheet').hidden = false;
+    document.documentElement.classList.add('su-inv-print');
+    try { if (window.SUPrint && window.SUPrint.fillHeads) window.SUPrint.fillHeads($('invite-sheet')); } catch (e) { /* 見出しは beforeprint でも入る */ }
+    clearTm = setTimeout(done, 60000);   // afterprint が来ない端末（iOS など）の保険
+    window.print();
+  }
+  async function print() {
+    if (printing) return;
+    printing = true;
+    note('');
+    var btn = $('b-invite');
+    btn.disabled = true;
+    try {
+      await loadParts();
+    } catch (e) {
+      btn.disabled = false;
+      printing = false;
+      note('印刷の部品を読み込めませんでした。電波・Wi-Fi を確かめてから、もう一度押してください。');
+      return;
+    }
+    btn.disabled = false;
+    var ran = false;
+    await window.SUPrint.facGate(function () { ran = true; go(); }, function (msg) { note(msg || '施設情報が読めません。'); });
+    if (!ran) printing = false;
+  }
+  function toggle(on) {
+    var box = $('ok-invite');
+    if (box) box.hidden = !on;
+    if (!on) note('');
+  }
+
+  window.addEventListener('afterprint', function () { if (printing) done(); });
+  var b = $('b-invite');
+  if (b) b.addEventListener('click', print);
+
+  window.SULoginInvite = { toggle: toggle, _loginUrl: loginUrl };
+})();
