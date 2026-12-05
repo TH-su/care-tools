@@ -60,6 +60,7 @@ async function measure(pg) {
        キーが1つも無い答えは画面が手順違いとして Google へ戻すので、空の entries にはしない */
     if (fn === 'shift_pull') return { ok: true, entries: Object.fromEntries((b.p_keys || []).map((k) => [k, { rev: 1, data: null }])) };
     if (fn === 'shift_status') return { ok: true, revs: {} };
+    if (fn === 'shift_last_update') return { ok: true, items: {} };   /* 読めた答え（保存の記録なし）。答えが無いと画面は読めなかったとみなして聞き直す */
     /* 申送ビューアの出来事・バイタル・食事量（写しの道とケアログの道）。記録の無い期間として答える（偽物が答えず、画面が失敗として報告を送り読み直していた・2026-12-05） */
     if (fn === 'ho_events' || fn === 'ho_events_cl') return { ok: true, from: String(b.p_from || ''), to: String(b.p_to || ''), events: [], ingestedDates: [] };
     if (fn === 'ho_measures' || fn === 'ho_measures_cl') return { ok: true, from: String(b.p_from || ''), to: String(b.p_to || ''), vitals: [], meals: [], vitalDates: [], mealDates: [] };
