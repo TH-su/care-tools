@@ -7,13 +7,15 @@
 <meta name="robots" content="noindex,nofollow">
 <!-- Google から戻る時の引換券（?code=）を、よそのサイトへ Referer で渡さない -->
 <meta name="referrer" content="no-referrer">
-<!-- 読み込めるのはこのサイトのファイルと Supabase（care-log のプロジェクト）だけ。画面内に直書きのスクリプトは置かない -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
+<!-- 読み込めるのはこのサイトのファイルと Supabase（care-log のプロジェクト）だけ。画面内に直書きのスクリプトは置かない。
+     connect-src の 'self' は招待の案内の紙に施設名を入れるため（facility-profile.json・2026-12-05） -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="supabase-js-2.112.4.js">
 <link rel="preload" as="script" href="su-auth.js?v=2026-11-21">
-<link rel="preload" as="script" href="login.js?v=2026-11-19">
+<link rel="preload" as="script" href="login-invite.js?v=2026-12-05">
+<link rel="preload" as="script" href="login.js?v=2026-12-05">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <!-- /su-preload -->
 <title>ログイン</title>
@@ -31,11 +33,18 @@
   ★「登録の番号で登録（ホーム画面のアプリ）」（2026-11-16 代表者の決定 案A・care-backend 統合 0095）: iPhone のホーム画面に置いたアプリは
     Safari と保存場所が別で、カメラで読んだ QR のログインが届かない。管理者が QR の下に出す8文字を打つと、そろえてから
     端末の登録（enroll.html）へ # の後ろに入れて移り、このアプリが登録される。番号は端末に保存しない（入れた欄も移る前に空にする）。
+  ★「認証アプリをなくした時」（2026-12-05 本人指示）: 6桁を求める所に、外してもらう手順（管理者の依頼→別の管理者の承認・統合 0160）を出す。
+  ★「新しい職員への招待の案内」（2026-12-05 本人指示・代表者の決定「管理者のログイン後だけ」・login-invite.js）: 管理者としてログインしている時だけ
+    印刷のボタンを出す。紙はこのサイトのログインの住所・その QR・手順だけで、氏名・メール・施設名は文に書かない（見出しの右上の施設名と印刷日は
+    ほかの紙と同じく su-print.js が施設情報から入れる）。部品（su-facility.js・su-print.js・su-qr.js）は押した時に初めて読む＝現場の端末の読み込みは変えない。
 -->
 <link rel="stylesheet" href="su-auth.css?v=2026-09-26">
 <link rel="stylesheet" href="su-enroll.css?v=2026-11-16">
 <!-- 見た目の共通の型（画面だけ・印刷は変えない・代表者の決定 2026-11-02） -->
 <link rel="stylesheet" href="su-theme.css?v=2026-12-04">
+<!-- 招待の案内の紙（印刷の時だけ・画面には出さない・2026-12-05） -->
+<link rel="stylesheet" href="su-print.css?v=2026-11-13">
+<link rel="stylesheet" href="login-invite.css?v=2026-12-05">
 </head>
 <body>
 <header class="hdr">
@@ -111,6 +120,17 @@
     <div class="acts"><button type="button" class="btn pri wide" id="b-verify">確認</button></div>
     <p class="muted mt" id="verify-skip-note">6桁を入れずに進むと、管理者ではなく「事務所」として使えます。</p>
     <div class="acts"><button type="button" class="btn" data-act="skip" id="verify-skip">事務所として進む</button></div>
+    <!-- 認証アプリをなくした時（2026-12-05 本人指示・使える人の管理の「2段階認証を外す」・care-backend 統合 0160） -->
+    <details class="secret lost" id="mfa-lost">
+      <summary>認証アプリをなくした時・スマートフォンを替えた時</summary>
+      <p>認証アプリの入ったスマートフォンをなくした・初期化した・機種を替えた時は、ご自分では2段階認証を外せません。次の順で外してもらいます。</p>
+      <ol class="steps">
+        <li>管理者に「2段階認証を外してほしい」と、口頭か電話で伝えます（チャットやメールで6桁や QR を送らないでください）。</li>
+        <li>管理者が「使える人の管理」で外す依頼を出し、別の管理者が承認すると外れます（依頼は24時間で切れます）。</li>
+        <li>外れたら、この画面で Google からログインし直します。2段階認証の登録の画面が出るので、新しいスマートフォンの認証アプリで登録します。</li>
+      </ol>
+      <p class="muted">外れるまでの間も、上のボタンで進めば、2段階認証の要らない画面は使えます。</p>
+    </details>
   </section>
 
   <!-- 使える -->
@@ -127,6 +147,12 @@
       <a class="btn" id="b-shadow" href="shadow-check.html" hidden>写しの見比べ</a>
       <a class="btn" id="b-menu" href="menu-settings.html" hidden>メニューの設定</a>
       <a class="btn" id="b-access" href="app-access.html" hidden>アプリの使える人</a>
+    </div>
+    <!-- 管理者: 新しい職員への招待の案内（印刷用・2026-12-05 本人指示・代表者の決定「管理者のログイン後だけ」・login-invite.js） -->
+    <div id="ok-invite" hidden>
+      <p class="muted mt">新しい職員に渡す、ログインの始め方の案内（A4 縦1枚）を印刷できます。氏名・メールは印刷せず、本人が手で書く欄にしてあります。</p>
+      <div class="acts"><button type="button" class="btn" id="b-invite">新しい職員への招待の案内を印刷</button></div>
+      <div id="invite-msg" class="msg" role="status" aria-live="polite"></div>
     </div>
     <!-- 事務所のアカウント: 2段階認証（給与の画面など、要る画面を使う人だけ・2026-11-19 本人指示） -->
     <div id="ok-mfa" hidden>
@@ -157,12 +183,50 @@
   </section>
 </main>
 
+<!-- 招待の案内の紙（印刷の時だけ出す・中身は login-invite.js が開く時に入れる・施設名と印刷日は su-print.js が入れる） -->
+<section id="invite-sheet" class="inv-sheet" hidden>
+  <h1 class="inv-h su-print-head-host">介護ツールを使い始める方へ（ログインの案内）<span class="su-print-head su-print-head-abs" data-su-print-head="name date"></span></h1>
+  <p>事業所の介護ツール（記録・予定・勤怠など）を使い始める方への案内です。上から順に進めてください。</p>
+  <h2>1. 管理者にメールアドレスを伝える</h2>
+  <p>使うのは、ご自分の Google アカウント（Gmail など）です。下の欄に書いて管理者に渡してください。管理者が「使える人」に登録します。</p>
+  <table class="inv-form">
+    <tr><th scope="row">お名前</th><td></td></tr>
+    <tr><th scope="row">Google のメールアドレス</th><td></td></tr>
+    <tr><th scope="row">主に使う所（現場・事務所）</th><td></td></tr>
+  </table>
+  <h2>2. ログインの画面を開く</h2>
+  <div class="inv-open">
+    <div>
+      <p>スマートフォンかパソコンで、次の住所を開きます。右の QR コードをカメラで読んでも開けます。</p>
+      <p class="inv-url" id="invite-url"></p>
+    </div>
+    <div class="inv-qr" id="invite-qr"></div>
+  </div>
+  <h2>3. Google でログインする</h2>
+  <ol>
+    <li>「Google でログイン」を押します。</li>
+    <li>管理者に伝えたアカウントを選びます。</li>
+    <li>「ログインしています」と出れば準備ができました。「メニューへ」を押すと使い始められます。</li>
+  </ol>
+  <p>「このアカウントでは使えません」と出た時は、まだ登録が済んでいないか、別のアカウントを選んでいます。管理者に伝えてください。</p>
+  <h2>4. 現場のスマートフォンで使う時</h2>
+  <p>現場のスマートフォンは、Google ではなく、管理者が出す「端末登録の QR」を読んでログインすることもできます。管理者に声をかけてください。</p>
+  <h2>5. 守ってほしいこと</h2>
+  <ul>
+    <li>パスワード・認証アプリの6桁・登録の番号は、人に教えたり、チャットやメールで送ったりしないでください。</li>
+    <li>入居者・ご家族・職員の情報を、写真に撮ったり、外へ持ち出したりしないでください。</li>
+    <li>共用の端末で自分のアカウントに入った時は、使い終わったらログインの画面の「この端末でログアウト」を押してください。</li>
+  </ul>
+  <p>分からない時は、管理者に聞いてください。</p>
+</section>
+
 <p class="foot">この画面は氏名や記録を表示しません。ここでのログインは、同じ端末の記録アプリ（care-log）と共通です。</p>
 
 <script src="su-errors.js?v=2026-11-21"></script>
 <script src="supabase-js-2.112.4.js"></script>
 <script src="su-auth.js?v=2026-11-21"></script>
-<script src="login.js?v=2026-11-19"></script>
+<script src="login-invite.js?v=2026-12-05"></script>
+<script src="login.js?v=2026-12-05"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>
 </body>
 </html>

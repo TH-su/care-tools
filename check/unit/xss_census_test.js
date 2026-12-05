@@ -186,6 +186,8 @@ const CENSUS = {
   "accounts.html": [],
   "accounts-export.js": [],
   "accounts-enroll.js": [],   // 端末登録の QR（2026-11-08）: 代入なし（textContent と createElementNS だけ）
+  "accounts-mfa.js": [],   // 2段階認証を外す（2026-12-05）: 代入なし（textContent と replaceChildren だけ）
+  "login-invite.js": [],   // 招待の案内の紙（2026-12-05）: 代入なし（textContent と replaceChildren だけ）
   "enroll.html": [],
   "unsent.html": [],
   "unsent.js": [],   // 未送信の一覧（2026-11-14）: 代入なし（textContent だけ）

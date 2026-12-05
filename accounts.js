@@ -209,6 +209,7 @@ if (!window.SUDialog) window.SUDialog = {
       view('admin');
       if (window.SUAccountsExport) window.SUAccountsExport.show();   // 全データの書き出し（2026-10-26・accounts-export.js）
       if (window.SUAccountsEnroll) window.SUAccountsEnroll.show();   // 端末登録の QR（2026-11-08・accounts-enroll.js）
+      if (window.SUAccountsMfa) window.SUAccountsMfa.show();         // 2段階認証を外す（2026-12-05・accounts-mfa.js）
     } catch (e) {
       $('gate-why').textContent = friendly(e);
       view('gate');

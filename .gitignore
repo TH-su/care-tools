@@ -406,6 +406,8 @@ mailer/.DS_Store
 # 秘密の鍵（service_role / sb_secret_）・パスワード・氏名は一切含まない。supabase-js は npm の原本を同梱（MIT）
 !/login.html
 !/login.js
+!/login-invite.js
+!/login-invite.css
 !/su-auth.js
 !/supabase-js-2.112.4.js
 # 使える人の管理（許可リスト・管理者だけ）と、ログイン画面と共通の見た目。氏名・メールはデータベースにだけあり、ファイルには含まない
@@ -414,6 +416,7 @@ mailer/.DS_Store
 !/accounts-export.js
 # 端末登録の QR（2026-11-08 段4・care-backend 統合 0082）: 使える人の管理の欄・QR の絵の部品・端末の受け取りページ（番号はファイルに含まない）
 !/accounts-enroll.js
+!/accounts-mfa.js
 !/su-qr.js
 !/su-enroll.css
 !/enroll.html
