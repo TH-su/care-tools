@@ -14,7 +14,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = 'freee-slips-2026-11-23.3';
+  var VERSION = 'freee-slips-2026-12-05';
   /* freee に登録の無い人（比べる対象外）の従業員コードの頭（今は契約社員の A901・A902・2026-11-23 代表者）。
      自社の側（職員の給与設定の freee の番号）で判定する。番号が空の人は対象外にしない（止まる側） */
   var EXCLUDE_PREFIX = 'A9';
@@ -25,7 +25,7 @@
     name: ['氏名', '従業員名', '従業員氏名', '名前', '表示名'],
     sei: ['姓'],
     mei: ['名'],
-    pay_date: ['支給日', '支払日', '給与支給日', '賞与支給日', '支払年月日'],
+    pay_date: ['支給日', '支払日', '給与支給日', '賞与支給日', '支払年月日', '支給月日'],
     gross: ['総支給額', '支給合計', '支給額合計', '総支給金額', '支給総額', '賞与総支給額'],
     taxable: ['課税支給額合計', '課税支給額', '課税支給合計', '課税合計'],   /* 課税対象額は社保を引いた後の額なので候補にしない */
     nontax: ['非課税支給額合計', '非課税支給額', '非課税支給合計', '非課税合計', '通勤手当(非課税)', '非課税通勤手当'],
@@ -111,12 +111,45 @@
 
   /* parse(text, opt) → { rows, cols:{found:[鍵], missing:[名前]}, kind, head }
      opt.kind: 'salary'|'bonus'（呼ぶ側が決める）。無ければ見出しに「賞与」があれば bonus、無ければ salary */
+  /* 横持ちの賃金台帳（freee の実物・2026-12-05 に確かめた形）: 1列目が項目の名前、1行目が「YYYY年M月 給与／賞与」と「総合計」、
+     2列目からが人ごとの回（人の境目は1行目の「総合計」）。従業員番号の行は無い（氏名で結ぶ）。
+     wideOf(all, opt) → 縦持ちに直した表（1行目が見出し・1行＝1人の1回）と、列ごとの区分（給与・賞与）。横持ちでなければ null */
+  var WIDE_NAME = '従業員名', WIDE_KIND = '支給の区分';
+  function wideOf(all, opt) {
+    if (!all.length || nk(all[0][0]) !== '') return null;
+    var lab = all.map(function (r) { return nk(r[0]); });
+    if (lab.indexOf(nk(WIDE_NAME)) < 0) return null;
+    var hasGross = HEAD.gross.some(function (h) { return lab.indexOf(nk(h)) >= 0; });
+    if (!hasGross) return null;
+    var head = all.map(function (r, i) { return i === 0 ? WIDE_KIND : String(r[0] == null ? '' : r[0]); });
+    var pdRow = -1;
+    HEAD.pay_date.some(function (h) { var j = lab.indexOf(nk(h)); if (j >= 0) { pdRow = j; return true; } return false; });
+    var grossRow = -1;
+    HEAD.gross.some(function (h) { var j = lab.indexOf(nk(h)); if (j >= 0) { grossRow = j; return true; } return false; });
+    var rows = [], kinds = [], cols = [], skipped = { total: 0, other: 0, empty: 0 };
+    var width = all.reduce(function (w, r) { return Math.max(w, r.length); }, 0);
+    for (var j = 1; j < width; j++) {
+      var label = nk(all[0][j]);
+      if (/総合計|合計/.test(label)) { skipped.total++; continue; }
+      var k = /賞与/.test(label) ? 'bonus' : /給与/.test(label) ? 'salary' : null;
+      if (!k) { skipped.other++; continue; }
+      if (opt.kind && k !== opt.kind) { skipped.other++; continue; }
+      var cell = function (i) { var r = all[i]; return r && r[j] != null ? String(r[j]) : ''; };
+      /* 払っていない回（支給日が空で総支給が0か空）は回として数えない（賞与の無い人にも賞与の列がある） */
+      if ((pdRow < 0 || nk(cell(pdRow)) === '') && (grossRow < 0 || toYen(cell(grossRow)) === 0)) { skipped.empty++; continue; }
+      rows.push(all.map(function (r, i) { return cell(i); }));
+      kinds.push(k); cols.push(j + 1);
+    }
+    return { head: head, rows: rows, kinds: kinds, cols: cols, skipped: skipped };
+  }
+
   function parse(text, opt) {
     opt = opt || {};
-    var all = parseCsv(text);
+    var all = parseCsv(text), wide = wideOf(all, opt);
+    if (wide) all = [wide.head].concat(wide.rows);
     if (!all.length) return { rows: [], cols: { found: [], missing: ['見出し'], required: ['見出し'] }, kind: opt.kind || 'salary', head: [], refused: true };
     var head = all[0], cm = colsOf(head), col = cm.col;
-    var kind = opt.kind === 'bonus' || opt.kind === 'salary' ? opt.kind : (head.some(function (h) { return /賞与/.test(nk(h)); }) ? 'bonus' : 'salary');
+    var kind = opt.kind === 'bonus' || opt.kind === 'salary' ? opt.kind : wide ? (wide.kinds.length && wide.kinds.every(function (k) { return k === 'bonus'; }) ? 'bonus' : 'salary') : (head.some(function (h) { return /賞与/.test(nk(h)); }) ? 'bonus' : 'salary');
     var found = Object.keys(col).filter(function (k) { return col[k] >= 0; });
     var missing = [];
     if (col.emp_num < 0 && col.name < 0 && !(col.sei >= 0 && col.mei >= 0)) missing.push('従業員番号・氏名');
@@ -132,7 +165,7 @@
     if (required.length) return { rows: [], cols: { found: found, missing: missing, required: required }, kind: kind, head: head.slice(), refused: true };
     var rows = all.slice(1).map(function (r, i) {
       var g = function (k) { return col[k] >= 0 ? String(r[col[k]] == null ? '' : r[col[k]]) : ''; };
-      var o = { line: i + 2, kind: kind, emp_num: nk(g('emp_num')), name: '', pay_date: null, bad: [], badKeys: [], items: {}, has: {} };
+      var o = { line: wide ? wide.cols[i] : i + 2, kind: wide ? wide.kinds[i] : kind, emp_num: nk(g('emp_num')), name: '', pay_date: null, bad: [], badKeys: [], items: {}, has: {} };
       o.name = col.name >= 0 ? String(g('name')).trim() : (String(g('sei')).trim() + ' ' + String(g('mei')).trim()).trim();
       if (col.pay_date >= 0) { o.pay_date = toDate(g('pay_date')); if (!o.pay_date) { o.bad.push(head[col.pay_date] || '支給日'); o.badDate = true; } }   /* 列はあるが読めない（R8.7.10 など）＝支給日の無い行と分ける */
       MONEY.forEach(function (k) {
@@ -149,7 +182,7 @@
       });
       return o;
     });
-    return { rows: rows, cols: { found: found, missing: missing, required: [] }, kind: kind, head: head.slice(), refused: false };
+    return { rows: rows, cols: { found: found, missing: missing, required: [] }, kind: kind, head: head.slice(), refused: false, wide: wide ? { skipped: wide.skipped } : null };
   }
 
   function empOf(s) { var v = s && (s.emp_num != null ? s.emp_num : (isObj(s.data) ? s.data.freee_emp_num : null)); return v == null ? '' : nk(v); }
@@ -292,6 +325,85 @@
       pass: compared > 0 && diffCount === 0 && otherN === 0, totals: c.totals, counts: c.counts, settle: c.settle };
   }
 
+  /* ── 説明のつく差（12月分の突き合わせ・代表者の決定 2026-12-05「推奨どおり」）──
+     12月分は freee が勤怠管理Plus の回数（早遅・日曜出勤）と通勤回数で払い、自社はまだ数えない（1月分から #684）。
+     そこで freee の明細のその額を自社の計算にメモリの中で足して数え直し（whatIf・保存しない）、全項目が1円で合えば
+     「勤怠管理Plus 由来の差」として分けて数える。雇用保険・所得税のつられた差も、数え直しで合うことで確かめる（推測で寄せない）。
+     401k（freee は支給のマイナス・自社は控除）は、自社に同じ額の控除の行がある時だけ総支給・課税支給・控除の合計の見え方をそろえる。
+     ★手当の名前は freee の賃金台帳の行の名前（2026-12-05 に実物で確かめた）。freee を止めた後（1月分から）は使わない */
+  var PLUS_ITEMS = ['早遅手当', '日曜出勤手当', '日曜出勤 割増分', '日曜出勤割増分'];
+  var K401 = /401k|確定拠出/i;
+  function plusOf(row) {
+    var it = isObj(row && row.items) ? row.items : {}, want = PLUS_ITEMS.map(nk), out = [];
+    Object.keys(it).forEach(function (n) { if (want.indexOf(nk(n)) >= 0 && int(it[n]) !== 0) out.push({ name: n, amount: int(it[n]) }); });
+    return out;
+  }
+  function k401Of(row) {
+    var it = isObj(row && row.items) ? row.items : {};
+    return Object.keys(it).reduce(function (s, n) { return K401.test(nk(n)) ? s + int(it[n]) : s; }, 0);
+  }
+  function ourNontax(it) {
+    if (isObj(it.buckets) && it.buckets.nontax != null) return int(it.buckets.nontax);
+    return int(it.gross) - (it.taxable != null ? int(it.taxable) : int(it.gross));
+  }
+  /* freee の行を自社の見え方にそろえる（401k の控除の行が自社にある時だけ）。そろえた時は k401 に額（負）を返す */
+  function alignFreee(F, row, it) {
+    var k = k401Of(row);
+    if (!k) return { F: F, k401: 0 };
+    var has = arr(it.lines).some(function (l) { return l && l.sec === 'deduct' && K401.test(nk(l.name)) && int(l.amount) === -k; });
+    if (!has) return { F: F, k401: 0 };
+    var G = Object.assign({}, F);
+    G.gross = F.gross - k; G.taxable = F.taxable - k; G.deduct_total = F.deduct_total - k;
+    /* 自社で「社会保険料として扱う控除」にしている時は、自社の社保等の合計に入っている（freee の社会保険料控除合計には無い） */
+    var A = fromItem(it), siLines = SI.reduce(function (s, x) { return s + A[x]; }, 0);
+    if (A.si_total - siLines === -k) G.si_total = F.si_total - k;
+    return { F: G, k401: k };
+  }
+  function diffsOf(A, F, keys) {
+    return keys.filter(function (x) { return !F.bad[x[0]] && A[x[0]] !== F[x[0]]; }).map(function (x) { return { key: x[0], item: x[1], ours: A[x[0]], freee: F[x[0]], diff: A[x[0]] - F[x[0]] }; })
+      .concat(keys.filter(function (x) { return F.bad[x[0]]; }).map(function (x) { return { key: x[0], item: x[1], ours: A[x[0]], freee: null, diff: null, bad: true }; }));
+  }
+  /* whatIfAdj(row, it) → 数え直しに足す調整（freee の回数の手当の額・非課税の支給の差）。足す物が無ければ [] */
+  function whatIfAdj(row, it) {
+    var out = plusOf(row).map(function (p) { return { kind: 'pay', name: p.name + '（freee の額）', amount: p.amount, reason: 'freee と比べる時だけ' }; });
+    var nt = row && row.nontax != null ? int(row.nontax) : 0, d = nt - ourNontax(it);
+    if (d) out.push({ kind: 'pay_commute', name: '非課税の支給の差（freee との差）', amount: d, reason: 'freee と比べる時だけ' });
+    return out;
+  }
+  /* explainSlips(ours, freeeRows, whatIf) → 人ごとの分類 { same, k401, plus, rest }（給与だけ）
+     whatIf(item, adjustments) は自社の計算を足した調整で数え直した明細を返す（無い・数え直せない時は null）。
+     plus の各要素は { staff_id, emp_num, name_short, plus:[{name,amount}], nontax_diff, k401 }。
+     rest は { staff_id, emp_num, name_short, diffs:[{item,ours,freee,diff}], whatIf: 数え直した後の差か }。
+     pass は比べた人が1人以上で rest が0（片方だけの人は compareSlips の others で別に見る） */
+  function explainSlips(ours, freeeRows, whatIf) {
+    var keys = ITEMS;
+    var fr = arr(freeeRows).filter(Boolean), out = { same: [], k401: [], plus: [], rest: [] };
+    arr(ours).forEach(function (a) {
+      if (!a || typeof a.staff_id !== 'string' || excluded(a.emp_num)) return;
+      var hits = fr.filter(function (r) { return r.staff_id && r.staff_id === a.staff_id; });
+      if (!hits.length) return;
+      var row = hits[0], base = { staff_id: a.staff_id, emp_num: a.emp_num ? nk(a.emp_num) : '', name_short: nameShort(a.name) };
+      var F0 = fromFreee(row), al = alignFreee(F0, row, a), A = fromItem(a);
+      if (hits.length > 1) { out.rest.push(Object.assign(base, { diffs: [{ item: 'freee の同じ月の明細が ' + hits.length + ' 行あります', ours: null, freee: null, diff: null, bad: true }], whatIf: false })); return; }
+      if (!diffsOf(A, F0, keys).length) { out.same.push(base); return; }
+      if (!diffsOf(A, al.F, keys).length) { out.k401.push(Object.assign(base, { k401: al.k401 })); return; }
+      var adj = whatIfAdj(row, a), W = null;
+      if (adj.length && typeof whatIf === 'function') { try { W = whatIf(a, adj); } catch (_) { W = null; } }
+      if (W) {
+        var B = fromItem(W), al2 = alignFreee(F0, row, W), left = diffsOf(B, al2.F, keys);
+        if (!left.length) {
+          out.plus.push(Object.assign(base, { plus: plusOf(row), nontax_diff: adj.filter(function (x) { return x.kind === 'pay_commute'; }).reduce(function (s, x) { return s + x.amount; }, 0), k401: al2.k401 }));
+          return;
+        }
+        out.rest.push(Object.assign(base, { diffs: left, whatIf: true, plus: plusOf(row) }));
+        return;
+      }
+      out.rest.push(Object.assign(base, { diffs: diffsOf(A, al.F, keys), whatIf: false, plus: plusOf(row) }));
+    });
+    out.pass = (out.same.length + out.k401.length + out.plus.length + out.rest.length) > 0 && !out.rest.length;
+    return out;
+  }
+
   /* toYtd(rows, kind) → payroll_ytd_put の p_rows（source='freee'）。返す配列に warnings・skipped を添える（送る時は配列だけが JSON になる）
      data の鍵へ写す。課税支給が無い時は 総支給−非課税。si_other は社保等の合計の列がある時だけ、そこから各社保を引いた残り（負なら0・警告） */
   function toYtd(rows, kind) {
@@ -396,7 +508,7 @@
   }
 
   var api = { VERSION: VERSION, EXCLUDE_PREFIX: EXCLUDE_PREFIX, excluded: excluded, bonusToYtd: bonusToYtd, planBonusYtd: planBonusYtd, pickByDate: pickByDate, HEAD: HEAD, ITEMS: ITEMS, YTD_KEYS: YTD_KEYS, parseCsv: parseCsv, toYen: toYen, toDate: toDate,
-    parse: parse, match: match, compare: compare, compareSlips: compareSlips, toYtd: toYtd, fromItem: fromItem, itemToYtd: itemToYtd, nameShort: nameShort };
+    parse: parse, match: match, compare: compare, compareSlips: compareSlips, explainSlips: explainSlips, whatIfAdj: whatIfAdj, plusOf: plusOf, PLUS_ITEMS: PLUS_ITEMS, toYtd: toYtd, fromItem: fromItem, itemToYtd: itemToYtd, nameShort: nameShort };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.PayrollFreeeSlips = api;
 })(typeof window !== 'undefined' ? window : null);

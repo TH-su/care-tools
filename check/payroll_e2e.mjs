@@ -768,6 +768,42 @@ await scene_('年末調整のタブ', async () => {
   await o.ctx.close();
 });
 
+/* ── freee と比べる: 横持ちの賃金台帳（freee の実物の形）と説明のつく差（2026-12-05・代表者の決定「推奨どおり」）──
+   今月の給与で計算した後、年末調整のタブで横持ちの CSV を読む。1回目で自社の値を表から読み、2回目は
+   所得税だけ 10円ずらし・早遅手当の行を足した CSV で、画面の数え直し（whatIf）が動いたこと（「回数の手当を足した後」）を見る */
+await scene_('freee と比べる（横持ちの賃金台帳・説明のつく差）', async () => {
+  const o = await open({ tab: 'run', start: 'none' });
+  const p = o.page;
+  await waitApp(p);
+  await p.click('[data-act="compute"]');
+  await p.waitForSelector('details.it[data-sid="s-01"]');
+  await p.click('[data-tab="yearend"]');
+  await p.waitForFunction(() => /freee と比べる/.test(document.getElementById('p-main').textContent), null, { timeout: 10000 });
+  await settle(p);
+  const ITEM_ROWS = ['総支給額', '課税支給額合計', '健康保険料', '介護保険料', '子ども・子育て支援金', '厚生年金保険料', '雇用保険料', '社会保険料控除合計', '所得税', '住民税', '控除合計', '差引支給金額'];
+  const wide = (vals, extra) => '﻿,2026年11月 給与,2026年11月 賞与,総合計\r\n従業員名,見本 一郎,見本 一郎,\r\n支給月日,2026/11/27,,\r\n'
+    + (extra || '') + ITEM_ROWS.map((k) => k + ',' + (vals[k] == null ? 1 : vals[k]) + ',0,').join('\r\n') + '\r\n';
+  await p.setInputFiles('#ye-cmpfile', { name: 'wage-ledger.csv', mimeType: 'text/csv', buffer: Buffer.from(wide({}), 'utf8') });
+  await p.waitForFunction(() => /差あり|差の内訳/.test(document.getElementById('p-main').textContent), null, { timeout: 10000 });
+  t('横持ちの賃金台帳を読む（見出しが読めないと断らない）', !/読めなかった見出し/.test(await p.textContent('#p-main')));
+  const LBL = { '総支給': '総支給額', '課税の総支給': '課税支給額合計', '健康保険': '健康保険料', '介護保険': '介護保険料', '子ども子育て支援金': '子ども・子育て支援金', '厚生年金': '厚生年金保険料', '雇用保険': '雇用保険料', '社保等の合計': '社会保険料控除合計', '所得税': '所得税', '住民税': '住民税', '控除の合計': '控除合計', '差引の支給額': '差引支給金額' };
+  if (!(await p.isChecked('#ye-cmpall'))) { await p.check('#ye-cmpall'); await settle(p); }
+  const ours = await p.evaluate((LBL) => { const o = {}; document.querySelectorAll('#p-main table tr').forEach((tr) => { const td = tr.querySelectorAll('td'); if (td.length >= 5 && /見本 一郎/.test(td[0].textContent) && LBL[td[1].textContent.trim()]) o[LBL[td[1].textContent.trim()]] = Number(td[2].textContent.replace(/[^\d-]/g, '')); }); return o; }, LBL);
+  t('自社の12項目の値を表から読めた', Object.keys(ours).length === 12, ours);
+  const v2 = Object.assign({}, ours, { '所得税': ours['所得税'] + 10, '控除合計': ours['控除合計'] + 10, '差引支給金額': ours['差引支給金額'] - 10 });
+  await p.setInputFiles('#ye-cmpfile', { name: 'wage-ledger.csv', mimeType: 'text/csv', buffer: Buffer.from(wide(v2, '早遅手当,"3,000",,"3,000"\r\n'), 'utf8') });
+  await p.waitForFunction(() => /回数の手当を足した後|数え直せませんでした/.test(document.getElementById('p-main').textContent), null, { timeout: 10000 }).catch(() => null);
+  const main = await p.textContent('#p-main');
+  const at = main.indexOf('差の内訳');
+  t('差の内訳の節が出る・説明のつかない差 1 人', /差の内訳（説明のつく差を分けた後）/.test(main) && /説明のつかない差 1 人/.test(main), main.slice(at, at + 400));
+  t('画面の数え直し（whatIf）が動いた（「回数の手当を足した後」・「数え直せませんでした」ではない）', /回数の手当を足した後/.test(main) && !/数え直せませんでした/.test(main), main.slice(at, at + 1200));
+  t('数え直しは保存しない（下書き保存・確定の口を呼ばない）', !o.routes.calls.some((c) => /payroll_run_save|payroll_run_confirm/.test(c.name)));
+  t('比べた CSV・金額を端末に残さない', await p.evaluate(() => { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k === 'su_facility_json_v1' || /auth-token/.test(k)) continue; if (/見本 一郎|早遅手当/.test(localStorage.getItem(k) || '')) return false; } return true; }));
+  t('freee と比べる（横持ち）: 画面のエラー 0', o.errors.length === 0, o.errors);
+  t('freee と比べる（横持ち）: 外へ通信しない', o.outside.length === 0, o.outside);
+  await o.ctx.close();
+});
+
 /* ── 年末調整の精算（今月の給与のタブ）: 確定した人の過不足を「年末調整の精算を入れる」で入れ、確定の前の確かめ（payroll_yearend_check）を通す・合わなければ止める ── */
 console.log('\n— 年末調整の精算（今月の給与） —');
 await scene_('年末調整の精算（精算を入れて確定する）', async () => {

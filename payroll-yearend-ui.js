@@ -151,6 +151,7 @@
     /* 比べた後に計算し直した・読み直した時は、古い結果で合格の帯を出さない */
     if (c.fp !== cmpFp(ctx)) return h + '<div class="band warn" role="status">比べた後にこの月分の計算が変わりました。もう一度 CSV を選んで比べ直してください。</div><div class="row"><button type="button" class="btn" data-act="ye-cmp-clear">比べた結果を消す</button></div></div>';
     h += cmpBand(esc, r);
+    if (c.ex) h += explainHtml(ctx, c.ex, r);
     if (c.nodate) h += '<p class="help">⚠ 支給日の列の無い行（' + esc(c.nodate) + ' 行）は、この月分として比べました。この月分の CSV かどうかは人が確かめてください。</p>';
     h += '<div class="tw"><table><caption class="help" style="text-align:left">項目ごとの合計</caption><thead><tr><th>項目</th><th class="num">自社</th><th class="num">freee</th><th class="num">差</th><th class="num">一致の人数</th><th class="num">差ありの人数</th></tr></thead><tbody>' +
       F().ITEMS.filter(function (x) { return r.totals[x[0]]; }).map(function (x) {
@@ -165,6 +166,27 @@
       return '<tr><td class="nm">' + esc(x.staff_id ? nameOf(ctx, x.staff_id) : x.name_short) + '</td><td>' + esc(x.item) + '</td><td class="num">' + esc(yen(x.ours)) + '</td><td class="num">' + esc(x.bad ? '⚠ 読めない値' : yen(x.freee)) + '</td><td class="num"' + (x.diff !== 0 ? ' style="color:var(--ng);font-weight:700"' : '') + '>' + esc(x.bad ? '⚠ 読めない値' : (x.diff ? '⚠ ' : '') + yen(x.diff)) + '</td><td class="num">' + esc(x.key === 'income_tax' && x.settle ? yen(x.settle) : '') + '</td></tr>';
     }).join('') + '</tbody></table></div>' : '<p class="help">差のある行はありません。</p>';
     return h + '<div class="row"><button type="button" class="btn" data-act="ye-cmp-clear">比べた結果を消す</button></div></div>';
+  }
+
+  /* 説明のつく差の内訳（給与だけ・2026-12-05）。人の並びは職員番号つき（12/22 の手順の「名指しの差」と照らすため） */
+  function explainHtml(ctx, ex, r) {
+    var esc = ctx.esc, yen = ctx.yen;
+    var who = function (x) { return esc((x.emp_num ? x.emp_num + ' ' : '') + nameOf(ctx, x.staff_id)); };
+    var h = '<div class="cd" style="margin-top:8px"><h3>差の内訳（説明のつく差を分けた後）</h3>' +
+      '<p class="help">freee の明細にある勤怠管理Plus の回数の手当（' + esc(F().PLUS_ITEMS.join('・')) + '）と、非課税の支給（通勤手当・交通費）の freee との差を、この画面の計算にメモリの中で足して数え直しました（保存しません）。それで全項目が1円まで合う人は「勤怠管理Plus 由来の差」です（1月分からは自社で数えます）。401k は、freee が支給のマイナス・自社が控除なので、総支給・課税の総支給・控除の合計の見え方だけをそろえました。</p>';
+    var nRest = ex.rest.length;
+    h += nRest || r.others ? '<div class="band ng" role="status">⚠ 説明のつかない差 ' + esc(nRest) + ' 人' + (r.others ? '・片方だけの人 ' + esc(r.others) + ' 人' : '') + '（下の表を手順書の「原因の分かっている差」と照らしてください）</div>'
+      : '<div class="band ok" role="status"><b>✓ 説明のつかない差はありません</b>（勤怠管理Plus 由来の差 ' + esc(ex.plus.length) + ' 人・401k の見え方だけ ' + esc(ex.k401.length) + ' 人・そのまま一致 ' + esc(ex.same.length) + ' 人）</div>';
+    h += '<p class="help">そのまま一致 ' + esc(ex.same.length) + ' 人・401k の見え方だけ ' + esc(ex.k401.length) + ' 人・勤怠管理Plus 由来 ' + esc(ex.plus.length) + ' 人・説明のつかない差 ' + esc(nRest) + ' 人</p>';
+    if (ex.plus.length) h += '<div class="tw"><table><caption class="help" style="text-align:left">勤怠管理Plus 由来の差（freee の額）</caption><thead><tr><th>職員番号・氏名</th><th>回数の手当（freee）</th><th class="num">非課税の支給の差（freee−自社）</th></tr></thead><tbody>' + ex.plus.map(function (x) {
+      return '<tr><td class="nm">' + who(x) + '</td><td>' + esc(arr(x.plus).map(function (p) { return p.name + ' ' + yen(p.amount); }).join('・') || '—') + '</td><td class="num">' + esc(x.nontax_diff ? yen(x.nontax_diff) : '—') + '</td></tr>';
+    }).join('') + '</tbody></table></div>';
+    if (nRest) h += '<div class="tw"><table><caption class="help" style="text-align:left">説明のつかない差</caption><thead><tr><th>職員番号・氏名</th><th>項目</th><th class="num">自社</th><th class="num">freee</th><th class="num">差</th><th>数え直し</th></tr></thead><tbody>' + ex.rest.map(function (x) {
+      return arr(x.diffs).map(function (d) {
+        return '<tr><td class="nm">' + who(x) + '</td><td>' + esc(d.item) + '</td><td class="num">' + esc(d.ours == null ? '—' : yen(d.ours)) + '</td><td class="num">' + esc(d.bad ? '⚠ 読めない値' : d.freee == null ? '—' : yen(d.freee)) + '</td><td class="num" style="color:var(--ng);font-weight:700">' + esc(d.diff == null ? '—' : '⚠ ' + yen(d.diff)) + '</td><td>' + esc(x.whatIf ? '回数の手当を足した後' : arr(x.plus).length ? '数え直せませんでした' : '') + '</td></tr>';
+      }).join('');
+    }).join('') + '</tbody></table></div>';
+    return h + '</div>';
   }
 
   /* 合格の帯（給与と賞与で同じ文・payroll.js の賞与のタブも window.PayrollYearEndUI.cmpBand を使う） */
@@ -339,7 +361,7 @@
         /* 必須の見出し（総支給額・所得税・課税支給額か非課税支給額）が無いファイルは、行を作らずファイルごと断る */
         fl.push({ name: g.name, kind: p.kind, n: p.rows.length, missing: p.cols.missing, refused: !!p.refused, required: arr(p.cols.required) });
         if (p.refused) return;
-        p.rows.forEach(function (r) { r.src_fp = g.fp; r.src_name = g.name; r.src_i = gi; r.kind = p.kind; rows.push(r); });
+        p.rows.forEach(function (r) { r.src_fp = g.fp; r.src_name = g.name; r.src_i = gi; r.kind = r.kind === 'bonus' || r.kind === 'salary' ? r.kind : p.kind; rows.push(r); });
       });
       var m = F().match(rows, staffList(ctx));
       var inYear = m.matched.filter(function (r) { return r.pay_date && +r.pay_date.slice(0, 4) === year; });
@@ -444,7 +466,10 @@
       fr = pk.rows;
       var ours = arr(ctx.items).map(function (it) { var q = profOf(ctx, it.staff_id); return Object.assign({}, it, { emp_num: q ? obj(q.data).freee_emp_num : null }); });
       if (!ours.length) { S.cmpErr = 'この月分の計算がまだありません。「今月の給与」で「計算する」を押してから比べてください。'; ctx.paint(); return; }
-      S.cmp = { ym: ym, fp: cmpFp(ctx), nodate: pk.nodate, res: F().compareSlips(ours, fr, 'salary') };
+      var res = F().compareSlips(ours, fr, 'salary');
+      /* 差のある時だけ、freee の回数の手当と非課税の支給の差を足して数え直し、説明のつく差を分ける（代表者の決定 2026-12-05・保存しない） */
+      var ex = !res.pass && typeof F().explainSlips === 'function' ? F().explainSlips(ours, fr, typeof ctx.whatIf === 'function' ? ctx.whatIf : null) : null;
+      S.cmp = { ym: ym, fp: cmpFp(ctx), nodate: pk.nodate, res: res, ex: ex };
       ctx.paint();
     })['catch'](function (e) { if (ctx.note) ctx.note('freee と比べる', e); S.cmpErr = '読めませんでした。freee の給与の明細の CSV を選んでください。'; ctx.paint(); });
   }
