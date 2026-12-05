@@ -4,6 +4,8 @@
 (function () {
 'use strict';
 if (document.documentElement.getAttribute('data-ov-mode') !== 'visit') return;
+/* 統合の前は訪問の toast が window.toast だった（su-errors.js の知らせが使う）。関数で包んだので、全支援の toast ではなく訪問の toast を置き直す（反証レビュー 2026-12-05） */
+window.toast = toast;
 
 /* ============================================================================
    訪問 週間俯瞰ビュー — 読み取り専用

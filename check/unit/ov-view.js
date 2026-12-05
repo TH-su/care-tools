@@ -22,7 +22,8 @@ function ovView(ROOT, mode) {
   if (mode === 'support') return cut(s, '<template id="ovTplVisit">', '</template>');
   if (mode !== 'visit') throw new Error('ov-view: mode は support か visit');
   s = cut(s, '<template id="ovTplSupport">', '</template>');
-  // 全支援の直書きのスクリプト（'use strict' で始まる本体と、リンクキット）は訪問の盤面では最初の行で戻るので、中身を除く
+  // 全支援の直書きのスクリプト（'use strict' で始まる本体と、リンクキット）を除く。本体は訪問の盤面でも関数・定数の宣言までは動くが、起動（init）・読み上げの見張り・
+  // リンクキットは印で止めてあり、画面に効くのは window.toast だけ（訪問の処理が置き直す・ov_visit_mode_test で確かめる）。ここでは訪問の処理だけを読む形にする
   s = s.replace(/<script>\n'use strict';[\s\S]*?<\/script>/, '<script></script>');
   s = s.replace(/<script>\n\/\* =+\n   週間俯瞰リンクキット[\s\S]*?<\/script>/, '<script></script>');
   const js = fs.readFileSync(path.join(ROOT, 'visit-overview.js'), 'utf8');

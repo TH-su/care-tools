@@ -113,6 +113,7 @@ console.log('\n— 4. それぞれの処理はもう片方の盤面で動かな�
   t('全支援の盤面では visit-overview.js は何もしない（document・端末の控え・時計に触れない）', !err && touched.length === 0, err ? String(err) : touched);
   t('visit-overview.js の1本目は関数の中（全支援の処理と名前がぶつからない）・厳格モードのまま',
     /^\/\*[\s\S]*?\*\/\n\(function \(\) \{\n'use strict';\nif \(document\.documentElement\.getAttribute\('data-ov-mode'\) !== 'visit'\) return;\n/.test(VJS));
+  t('訪問の盤面では window.toast を訪問の toast に置き直す（su-errors.js の知らせ・統合の前と同じ）', /return;\n\/\*[^\n]*\*\/\nwindow\.toast = toast;\n/.test(VJS) && /\nfunction toast\(msg, isNg\) \{/.test(VJS));
   t('visit-overview.js のリンクキットは役割 visit のまま（左右比較の連動）', /if \(document\.documentElement\.getAttribute\('data-ov-mode'\) !== 'visit'\) return;\n  var ROLE = 'visit';/.test(VJS));
   t('訪問の端末の控えの名前は統合の前のまま（vov_view＝施設／外部・care_schedule_v2 は読むだけ）', /const VIEW_KEY = 'vov_view';/.test(VJS) && /const LS_KEY  = 'care_schedule_v2';/.test(VJS));
   t('報告の画面名は頭で決めた題を使う（data-tool を書かない）', /<script src="su-report\.js\?v=[^"]+"><\/script>/.test(SO) && !/su-report\.js[^>]*data-tool/.test(SO));
