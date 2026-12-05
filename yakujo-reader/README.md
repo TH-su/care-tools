@@ -28,10 +28,78 @@
 | PDF のページ | 1つにつき10ページまで（それより後は読まず、結果と画面に知らせる） |
 | 結果のファイル | 読んだ文字・位置・ページの画像（縮小）。**個人情報そのもの**なので、本人だけが読める権限で書く |
 | 読み終えた書類 | 読めない所が無かった書類だけを、結果のファイルを書けた後に Mac のごみ箱へ移す（代表者の決定 2026-10-23）。読んでいる間に置き換わったファイル・読めない所があった書類（開けない写真・11ページ以上の PDF・読めないページ）・文字が1行も見つからなかった書類・読まなかったファイルは「入れる」に残す |
-| 結果のファイルの消え方 | 24時間たつと、次にこの道具を動かした時に消える（本人の決定 2026-10-22）。動かさない間は残るので、取り込みが終わったら「結果」の中を消してもよい |
+| 結果のファイルの消え方 | 24時間たつと、次にこの道具を動かした時に消える（本人の決定 2026-10-22）。下の「1日1回の消去」を入れた Mac では、道具を動かさない日も毎朝4時（眠っていた時は起きた時・ログインした時）に消える。どちらも「24時間を過ぎたか」を見る時にだけ消すので、長くて2日ほど残ることがある。取り込みが終わったら「結果」の中を消してもよい |
 | Time Machine | 「薬情よみとり」フォルダを写しから外す（初回に自動で設定・管理者の権限は要らない）。Mac の中の一時的な写し（ローカルスナップショット）は外せないが、ふつう24時間ほどで消える |
 | 写真の向き | 写真の情報（縦横）どおりに直してから読む。6000万画素を超える写真は読まない |
 | PDF の入力欄・注釈 | 入力欄に書かれた文字・注釈も描いてから読む |
+
+## 1日1回の消去（launchd・この道具を使う Mac に1回だけ入れる）
+
+「読む」を動かさない日が続くと、結果のファイル（個人情報そのもの）が残り続けます。
+Mac の定期実行の仕組み（launchd）で、24時間を過ぎた結果のファイルを毎日1回消します。
+
+- 消す物は「読む」が動いた時に消す物と同じ（`結果` の中の `薬情よみとり_*.json` で24時間を過ぎた物と、書きかけの `.薬情よみとり_*.json.tmp` で1時間を過ぎた物）。ほかのファイル・「入れる」の書類・ごみ箱には触らない
+- 動くのは毎朝4時。その時刻に Mac が眠っていれば起きた時に、電源が切れていればログインした時に動く
+- 何も画面に出さず、外へは送らない。「薬情よみとり」フォルダが無い時は何もしない
+
+### 入れ方
+
+1. 「ターミナル」を開く（Finder →「アプリケーション」→「ユーティリティ」→「ターミナル」）
+2. 次の全体をコピーしてターミナルに貼り、Enter を押す（設定のファイルを作る。何も出なければ成功）
+
+```bash
+mkdir -p ~/Library/LaunchAgents && cat > ~/Library/LaunchAgents/local.yakujo-reader.cleanup.plist <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>local.yakujo-reader.cleanup</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>OUT="$HOME/薬情よみとり/結果"; [ -d "$OUT" ] || exit 0; find "$OUT" -maxdepth 1 -type f -name '薬情よみとり_*.json' -mmin +1440 -delete 2&gt;/dev/null; find "$OUT" -maxdepth 1 -type f -name '.薬情よみとり_*.json.tmp' -mmin +60 -delete 2&gt;/dev/null; exit 0</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>4</integer><key>Minute</key><integer>0</integer></dict>
+  <key>RunAtLoad</key><true/>
+</dict>
+</plist>
+EOF
+```
+
+3. 次の1行を貼って Enter を押す（形の確かめ。`OK` と出れば成功）
+
+```bash
+plutil -lint ~/Library/LaunchAgents/local.yakujo-reader.cleanup.plist
+```
+
+4. 次の1行を貼って Enter を押す（動かし始める。何も出なければ成功。その場で1回消す）
+
+```bash
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.yakujo-reader.cleanup.plist
+```
+
+5. 次の1行を貼って Enter を押す（入ったかの確かめ。`last exit code = 0` の行があれば成功）
+
+```bash
+launchctl print gui/$(id -u)/local.yakujo-reader.cleanup | grep -E 'state|last exit code'
+```
+
+### 止め方・外し方
+
+次の2行を1行ずつ貼って Enter を押す（止める → 設定のファイルを消す）。消した後は、前と同じく「読む」を動かした時だけ消える。
+
+```bash
+launchctl bootout gui/$(id -u)/local.yakujo-reader.cleanup
+```
+
+```bash
+rm ~/Library/LaunchAgents/local.yakujo-reader.cleanup.plist
+```
+
+- 中身を変えた時（この README の設定が新しくなった時）は、止め方の1行目 → 入れ方の2〜4 の順に、入れ直す
+- 消す物の決まり（名前・24時間・1時間）は `読む.command` の「24時間を過ぎた結果のファイルを消す」と同じにする。片方を変えたら両方を変える
 
 ## 初回の準備（Mac に必要なもの）
 
