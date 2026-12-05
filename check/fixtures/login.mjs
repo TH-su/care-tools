@@ -32,6 +32,15 @@ export const sheets = [
       const wait = async (fn) => { for (let i = 0; i < 150; i++) { let v = null; try { v = fn(); } catch (e) { v = null; } if (v) return v; await new Promise((r) => setTimeout(r, 100)); } return null; };
       if (!(await wait(() => window.SULoginInvite && document.getElementById('b-invite')))) return false;
       window.print = function () {};
+      /* 紙の QR と住所は location から作る。試験のサーバーは撮るたびに番号（ポート）が変わり、直す前と後で QR の絵が必ず違ったので、
+         この撮影の中だけ住所の頭を決まった値に置き換える（login-invite.js は変えない・2026-12-05） */
+      const RealURL = window.URL, here = location.origin;
+      window.URL = class extends RealURL {
+        constructor(u, b) {
+          const fix = (s) => (typeof s === 'string' && s.indexOf(here) === 0 ? 'http://care-tools.test' + s.slice(here.length) : s);
+          super(fix(u), fix(b));
+        }
+      };
       window.SULoginInvite.toggle(true);
       document.getElementById('b-invite').click();
       return !!(await wait(() => document.documentElement.classList.contains('su-inv-print')));

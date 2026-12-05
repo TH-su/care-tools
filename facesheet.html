@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-i9qt5D2d72ViilON7Fp21zSGEddzjKrBeQbOlip9jNA=' 'sha256-Yr3G+rKoJvDkagZPiaNqk48az6D5yaxBhXRC5B+lwSw=' 'sha256-XHbrw8FNNV1eJLh8PpKqnXQFNGdWwzBTmsb+7I+cLd0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-i9qt5D2d72ViilON7Fp21zSGEddzjKrBeQbOlip9jNA=' 'sha256-edTx5bFm8s1ygvWWQGjxfvPKzM4pwEM/CU0/fn+BVhs=' 'sha256-XHbrw8FNNV1eJLh8PpKqnXQFNGdWwzBTmsb+7I+cLd0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-11-16">
@@ -128,6 +128,10 @@ input,select{font-family:inherit; font-size: 0.9375rem}
 /* ── 一覧のビュー切替・区画（2026-08-15: 入居者マスタと同じ見た目・同じ機能に揃える）──
    ★以下は resident-master.html の一覧CSSからの移植。あちらを直したらこちらも直す。 */
 .view-tabs{display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; border-bottom:2px solid var(--g2)}
+/* 入居者マスタの「写真つき一覧」を開く入口（2026-12-05）。事務所の端末だけ（applyRoleBadge が hidden を切り替える）。画面だけ・紙には出さない */
+.pho-link-row{margin:-4px 0 8px}
+.pho-link{display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:0 4px; color:var(--pri-d); font-size:1rem; font-weight:600; text-decoration:underline; text-underline-offset:3px}
+.pho-link:focus-visible{outline:3px solid var(--focus); outline-offset:2px; border-radius:4px}
 .vtab{min-height:44px; padding:8px 14px; border:none; border-bottom:3px solid transparent; margin-bottom:-2px;
       background:none; font-size: 0.875rem; font-weight:700; color:var(--g6); cursor:pointer}
 .vtab.on{color:var(--pri); border-bottom-color:var(--pri)}
@@ -463,7 +467,7 @@ button.geno-box{width:100%; margin:0; padding:0; font:inherit; color:inherit; li
 /* ── 印刷（自己完結・A4・1人1シート） ── */
 @media print{
   body{padding:0; background:var(--fs-surface)}
-  .hdr,.bnav,.detail-actions,.ftabs,#toast,.modal{display:none !important}
+  .hdr,.bnav,.detail-actions,.ftabs,#toast,.modal,.pho-link-row{display:none !important}
   .scr{padding:0; max-width:none}
   .scr:not(.on){display:none}
   .fpanel{display:block !important}      /* 全カテゴリを印刷 */
@@ -603,6 +607,11 @@ button.geno-box{width:100%; margin:0; padding:0; font:inherit; color:inherit; li
     <button class="vtab" role="tab" aria-selected="false" data-v="kana">五十音</button>
     <button class="vtab" role="tab" aria-selected="false" data-v="bday">🎂 誕生日</button>
     <button class="vtab" role="tab" aria-selected="false" data-v="meal">🍚 食形態一覧</button>
+  </div>
+  <!-- 写真・年齢・介護度・お薬・病歴を1人1枚で見る・刷るのは入居者マスタの「写真つき一覧」に一本化する（2026-12-05・二重の一覧を作らない）。
+       事務所の端末だけ出す（既定は隠し・applyRoleBadge が出す）。写真は事務所・管理者のログインの時だけ入居者マスタが出す -->
+  <div class="pho-link-row" id="phoLinkRow" hidden>
+    <a class="pho-link" id="phoLink" href="resident-master.html?view=pho" target="_blank" rel="noopener">🖼️ 写真つき一覧（1人1枚）は入居者マスタで開く ↗</a>
   </div>
   <!-- 誕生日ビューの操作（年度送り・印刷）。既定は非表示 -->
   <div class="bday-bar" id="bdayBar" style="display:none">
@@ -863,7 +872,8 @@ function fsErrWords_(e, where, fallback){
   if(!/Failed to fetch|Load failed|NetworkError|network|timeout|timed out|abort|タイムアウト|時間切れ|届きませんでした|オフライン/i.test(m)) fsNote_(where, e);
   return fallback;
 }
-function toast(m){var t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toast._t);toast._t=setTimeout(function(){t.classList.remove('on')},2600)}
+/* ms: 出しておく長さ（既定 2.6 秒）。読み切るのに時間の掛かる案内（印刷を止めた理由と頼み先）だけ長くする（2026-12-05） */
+function toast(m,ms){var t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toast._t);toast._t=setTimeout(function(){t.classList.remove('on')},(typeof ms==='number'&&ms>0)?ms:2600)}
 function setSync(txt,cls){var e=$('syncStatus');e.textContent=txt;e.className='sync'+(cls?(' '+cls):'')}
 function getDeviceRole(){try{return localStorage.getItem(DEVICE_KEY)||'office'}catch(e){return'office'}}
 function setDeviceRole(v){try{localStorage.setItem(DEVICE_KEY,v)}catch(e){}}
@@ -957,8 +967,20 @@ function fsMealOnFacility_(){
   if(sig===null||sig===fsMealSig_) return;
   try{ renderFaceSheet(curRec); }catch(e){ fsNoteAs_('描き直しの失敗', 'meal.rerender', String((e&&e.name)||'Error').slice(0,40)); }
 }
+/* 施設情報が後から届いた時に、階別の一覧を1回だけ描き直す（2026-12-05）。
+   ★描いた時の階の並び（fsFloorSig_）と届いた後の並びが違う時だけ描き直す（施設情報が既定の2階建てなら何もしない＝画面は変わらない）。
+   ★一覧の画面で「階別」「階別4列」を見ている時だけ。まだ描いていない（印が無い）時は何もしない */
+var fsFloorSig_=null;
+function fsFloorOnFacility_(){
+  if(fsFloorSig_===null) return;
+  if(typeof curView==='undefined'||(curView!=='fl2'&&curView!=='fl4')) return;
+  var sc=$('sc-list'); if(!sc||!sc.classList.contains('on')) return;
+  if(fsFloorNos_().join('/')===fsFloorSig_) return;
+  try{ renderRoster(); }catch(e){ fsNoteAs_('描き直しの失敗', 'floor.rerender', String((e&&e.name)||'Error').slice(0,40)); }
+}
 document.addEventListener('DOMContentLoaded',function(){
   try{ if(window.SUFacility&&typeof SUFacility.onReady==='function') SUFacility.onReady(fsMealOnFacility_); }catch(e){ /* 捨ててよい: 読み口が無ければ既定のまま描く（描き直す相手が無い） */ }
+  try{ if(window.SUFacility&&typeof SUFacility.onReady==='function') SUFacility.onReady(fsFloorOnFacility_); }catch(e){ /* 捨ててよい: 読み口が無ければ既定の2階建てのまま */ }
 });
 function calcAge(birthISO){if(!birthISO)return'';var b=new Date(birthISO);if(isNaN(b))return'';var n=new Date();var a=n.getFullYear()-b.getFullYear();var m=n.getMonth()-b.getMonth();if(m<0||(m===0&&n.getDate()<b.getDate()))a--;return a>=0&&a<140?a:''}
 function calcBMI(h,w){h=parseFloat(h);w=parseFloat(w);if(!h||!w)return'';var b=w/Math.pow(h/100,2);return isFinite(b)?b.toFixed(1):''}
@@ -1283,10 +1305,16 @@ function suFacReady_(ms) {
 /* ★施設情報を待つ数秒の間の二重押しを無視する（2回押すと印刷の画面が2回開いていた・2026-10-14 監査10月版 第4版 7）。
    suFacReady_ は必ず終わる（最大3秒）ので、印は必ず外れる */
 var fsFacWaiting_=false;
+/* 印刷を止めた時の職員向けの案内（2026-12-05）。1文で「次にすること（読み込み直す）」と「直らない時に誰へ何を伝えるか」を書く。
+   ★この案内が出る時は施設情報そのものが読めていない＝問い合わせ先（SUFacility.support()）も空なので、頼む相手は決まりの言い方
+     （メニューの「困った時」と同じ「施設の管理者」）で書く。
+   ★入居者マスタ・デイ利用表と一字一句そろえる区画（SU_FAC_NG_MSG・試験 facility_print_gate）は変えない。フェイスシートの関門だけがこちらを出す */
+var FS_FAC_NG_MS=10000;   /* 10秒（70字ほどを読み切る長さ） */
+var FS_FAC_NG_MSG='⚠️ 施設情報が読めず印刷を止めたので、画面を読み込み直しても同じ時は、施設の管理者に「フェイスシートで施設情報が読めない」と伝えてください';
 function fsFacGate_(go){
   if(fsFacWaiting_)return;
   fsFacWaiting_=true;
-  suFacReady_().then(function(ok){ fsFacWaiting_=false; if(!ok){ toast(SU_FAC_NG_MSG); return; } go(); });
+  suFacReady_().then(function(ok){ fsFacWaiting_=false; if(!ok){ toast(FS_FAC_NG_MSG,FS_FAC_NG_MS); return; } go(); });
 }
 /* 居室 → 階（0 = 判定できない）。全角数字は半角へ寄せる */
 function roomToFloor(room){
@@ -1298,6 +1326,21 @@ function roomToFloor(room){
   var m=s.match(/^([12])/);
   return m?parseInt(m[1],10):0;
 }
+/* FLOOR-NOS-BEGIN 階別の一覧に並べる階の番号（下の階から）。施設情報の floors() だけから作る（2026-12-05）。
+   ★以前は １階・２階 を必ず置き、3階以上だけを floors から足していた＝平屋や1階の無い施設でも空の「２階入居者」が出ていた。
+   ★floors() の no は 1〜9 の整数だけを使う（floorOf が居室番号の先頭1桁で判定するため）。重なりは1つにする。
+   ★使える階が1つも無い・施設情報の部品が無い・例外の時は １階・２階（floors() の既定と同じ＝今までの紙と画面のまま） */
+function fsFloorNos_(){
+  var fs=null, out=[];
+  try{ fs=(window.SUFacility&&typeof SUFacility.floors==='function')?SUFacility.floors():null; }catch(e){ fs=null; /* 捨ててよい: 読めない時は既定の2階建て */ }
+  (Array.isArray(fs)?fs:[]).forEach(function(x){
+    var n=x&&x.no;
+    if(typeof n==='number'&&n%1===0&&n>=1&&n<=9&&out.indexOf(n)<0) out.push(n);
+  });
+  if(!out.length) out=[1,2];
+  return out.sort(function(a,b){return a-b});
+}
+/* FLOOR-NOS-END */
 /* 階の見出し（１階 など）。施設情報の floors から引く */
 function floorLbl(no){
   return (window.SUFacility && typeof SUFacility.floorLabel==='function') ? SUFacility.floorLabel(no) : (no===1?'１階':no===2?'２階':no+'階');
@@ -1393,8 +1436,8 @@ function renderRoster(){
   var html;
   if(curView==='fl2'||curView==='fl4'){
     /* ★階が判定できない人（居室未登録等）を必ず「階未設定」として出す。落とすと誰も気づけない */
-    /* 区画は １階・２階 と、施設情報の floors にある3階以上（下の階から・2026-11-14 第6段 K5）。3階以上が無ければ今と同じ並び */
-    var fNos=[1,2]; ((window.SUFacility&&typeof SUFacility.floors==='function')?SUFacility.floors():[]).forEach(function(x){ if(x&&x.no>2&&fNos.indexOf(x.no)<0) fNos.push(x.no); }); fNos.sort(function(a,b){return a-b});
+    /* 区画は施設情報の floors() の階だけ（下の階から・2026-12-05）。既定（floors 未設定）は １階・２階＝今までと同じ並び */
+    var fNos=fsFloorNos_(); fsFloorSig_=fNos.join('/');
     var fb={0:[]}; fNos.forEach(function(n){fb[n]=[]});
     list.forEach(function(r){var f=roomToFloor(r.room);(fb[f]||fb[0]).push(r)});
     fNos.forEach(function(n){fb[n].sort(byRoom)}); fb[0].sort(byKana);
@@ -3562,6 +3605,7 @@ function applyRoleBadge(){
   if(f&&curView==='meal') setView('std');
   $('printBtn').style.display=f?'none':'';
   var pa=$('printAllBtn'); if(pa) pa.style.display=f?'none':'';   /* 現場端末では印刷させない（従来と同じ） */
+  var pl=$('phoLinkRow'); if(pl) pl.hidden=f;   /* 写真つき一覧の入口は事務所の端末だけ（入居者マスタは事務所向け・現場では写真を出さない） */
   if(f) saveOpenId(null);   /* 現場端末では開いていた方を覚えない */
   /* ★現場端末になったら、週間計画から取ったデイ利用の控え（全利用者の氏名を含む）も捨てる。
      localStorage には元から書いていないが、メモリに残すと再読み込みまで端末内に居続ける。
