@@ -797,6 +797,40 @@ await scene_('freee と比べる（横持ちの賃金台帳・説明のつく差
   const at = main.indexOf('差の内訳');
   t('差の内訳の節が出る・説明のつかない差 1 人', /差の内訳（説明のつく差を分けた後）/.test(main) && /説明のつかない差 1 人/.test(main), main.slice(at, at + 400));
   t('画面の数え直し（whatIf）が動いた（「回数の手当を足した後」・「数え直せませんでした」ではない）', /回数の手当を足した後/.test(main) && !/数え直せませんでした/.test(main), main.slice(at, at + 1200));
+  /* 反証レビュー 2026-12-05: 日数で払う通勤手当の無い人（見本の s-01）の非課税の差は「確かめる人」（黄の帯）に出す。
+     1回目は非課税の差 2,000 だけを入れた CSV で、つられた雇用保険などを数え直した後の自社の値を表から読み、
+     2回目はその値にそろえた CSV で、説明のつかない差が無く非課税の差だけが残る時の帯と表を見る */
+  const v3 = Object.assign({}, ours, { '総支給額': ours['総支給額'] + 2000, '差引支給金額': ours['差引支給金額'] + 2000 });
+  const ntRow = (n) => '非課税支給額合計,"' + n.toLocaleString('en-US') + '",0,\r\n';
+  await p.setInputFiles('#ye-cmpfile', { name: 'wage-ledger.csv', mimeType: 'text/csv', buffer: Buffer.from(wide(v3, ntRow(2000)), 'utf8') });
+  await p.waitForFunction(() => /差の内訳/.test(document.getElementById('p-main').textContent) && /2,000|説明のつかない差/.test(document.getElementById('p-main').textContent), null, { timeout: 10000 }).catch(() => null);
+  await settle(p);
+  const re = await p.evaluate((LBL) => { const o = {}; const cap = [...document.querySelectorAll('#p-main caption')].find((c) => c.textContent === '説明のつかない差'); if (!cap) return o; cap.closest('table').querySelectorAll('tbody tr').forEach((tr) => { const td = tr.querySelectorAll('td'); const k = LBL[td[1].textContent.trim()]; if (k) o[k] = Number(td[2].textContent.replace(/[^\d-]/g, '')); }); return o; }, LBL);
+  const v4 = Object.assign({}, v3, re);
+  await p.setInputFiles('#ye-cmpfile', { name: 'wage-ledger.csv', mimeType: 'text/csv', buffer: Buffer.from(wide(v4, ntRow(2000)), 'utf8') });
+  await p.waitForFunction(() => /非課税の支給の差を確かめる人（/.test(document.getElementById('p-main').textContent), null, { timeout: 10000 }).catch(() => null);
+  const m4 = await p.textContent('#p-main');
+  const a4 = m4.indexOf('差の内訳');
+  t('日数払いの通勤手当の無い人の非課税の差は「確かめる人」の表に出る・勤怠管理Plus 由来に入れない', /非課税の支給の差を確かめる人（/.test(m4) && /非課税の支給の差を確かめる 1 人・説明のつかない差 0 人/.test(m4) && /勤怠管理Plus 由来 0 人/.test(m4), m4.slice(a4, a4 + 600));
+  t('説明のつかない差が無くても非課税の差がある時は黄の帯（緑の「説明のつかない差はありません」は出さない）', await p.evaluate(() => !!document.querySelector('#p-main .band.warn') && !/✓ 説明のつかない差はありません/.test(document.getElementById('p-main').textContent)));
+  /* 説明のつかない差もある時は赤の帯のまま、非課税の差の表も下に出る（12/22 の見え方） */
+  const v5 = Object.assign({}, v4, { '所得税': v4['所得税'] + 10, '控除合計': v4['控除合計'] + 10, '差引支給金額': v4['差引支給金額'] - 10 });
+  const o2 = Object.assign({}, v5);
+  await p.setInputFiles('#ye-cmpfile', { name: 'wage-ledger.csv', mimeType: 'text/csv', buffer: Buffer.from(wide(o2, ntRow(2000)), 'utf8') });
+  await p.waitForFunction(() => /説明のつかない差 1 人/.test(document.getElementById('p-main').textContent), null, { timeout: 10000 }).catch(() => null);
+  const m5 = await p.textContent('#p-main');
+  t('同じ人に説明のつかない差もある時は「説明のつかない差」に入る（非課税の表で隠さない）', /説明のつかない差 1 人/.test(m5) && !/非課税の支給の差を確かめる人（/.test(m5), m5.slice(m5.indexOf('差の内訳'), m5.indexOf('差の内訳') + 600));
+  /* 累計の取り込み: 種類を「給与」にして給与と賞与の列がある横持ちを読むと、賞与の列を読まなかったことを知らせる。種類を選ばなければ「給与と賞与」 */
+  const mix = '﻿,2026年11月 給与,2026年12月 賞与,総合計\r\n従業員名,見本 一郎,見本 一郎,\r\n支給月日,2026/11/27,2026/12/10,\r\n総支給額,"200,000","100,000","300,000"\r\n課税支給額合計,"200,000","100,000","300,000"\r\n所得税,"4,000","2,000","6,000"\r\n控除合計,"4,000","2,000","6,000"\r\n差引支給金額,"196,000","98,000","294,000"\r\n';
+  const filesTxt = async () => { const m = (await p.textContent('#p-main')).match(/読んだファイル:[^\n]*/); return m ? m[0].slice(0, 200) : ''; };
+  await p.selectOption('#ye-kind', 'salary');
+  await p.setInputFiles('#ye-files', { name: 'ledger-mix.csv', mimeType: 'text/csv', buffer: Buffer.from(mix, 'utf8') });
+  await p.waitForFunction(() => /ledger-mix\.csv（/.test(document.getElementById('p-main').textContent), null, { timeout: 10000 }).catch(() => null);
+  t('取り込み: 種類を「給与」にすると、賞与の列を読まなかったことを数で知らせる', /ledger-mix\.csv（給与・1回・選んだ種類でない列 1 列は読んでいません/.test(await p.textContent('#p-main')), await filesTxt());
+  await p.selectOption('#ye-kind', '');
+  await p.setInputFiles('#ye-files', { name: 'ledger-mix2.csv', mimeType: 'text/csv', buffer: Buffer.from(mix, 'utf8') });
+  await p.waitForFunction(() => /ledger-mix2\.csv（/.test(document.getElementById('p-main').textContent), null, { timeout: 10000 }).catch(() => null);
+  t('取り込み: 種類を選ばなければ給与と賞与の両方を読み「給与と賞与・2回」と出す', /ledger-mix2\.csv（給与と賞与・2回）/.test(await p.textContent('#p-main')), await filesTxt());
   t('数え直しは保存しない（下書き保存・確定の口を呼ばない）', !o.routes.calls.some((c) => /payroll_run_save|payroll_run_confirm/.test(c.name)));
   t('比べた CSV・金額を端末に残さない', await p.evaluate(() => { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k === 'su_facility_json_v1' || /auth-token/.test(k)) continue; if (/見本 一郎|早遅手当/.test(localStorage.getItem(k) || '')) return false; } return true; }));
   t('freee と比べる（横持ち）: 画面のエラー 0', o.errors.length === 0, o.errors);
