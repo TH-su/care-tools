@@ -230,10 +230,10 @@ t('1列目が空でない表は横持ちとして読まない', FS.parse('従業
 {
 const C = require(path.join(ROOT, 'payroll-calc.js'));
 const PERIOD = { from: '2026-11-16', to: '2026-12-15' };
-const DEFS = [{ code: 'k401', sec: 'deduct', name: '401k（本人選択）', attrs: { social_ins: true } }, { code: 'cmd', sec: 'pay', name: '通勤手当（日額）', calc: 'day', order: 3, attrs: { income_tax: false, labor_ins: true } }];
+const DEFS = [{ code: 'k401', sec: 'deduct', name: '401k（本人選択）', attrs: { social_ins: true } }, { code: 'cmd', sec: 'pay', name: '通勤手当（日額）', calc: 'day', order: 3, attrs: { income_tax: false, labor_ins: true } }, { code: 'cmf', sec: 'pay', name: '通勤手当', calc: 'fixed', order: 4, attrs: { income_tax: false, labor_ins: true } }];
 const prof = (base, ded, alw) => ({ pay_type: 'monthly', base, ins: { emp: { on: true } }, tax: { col: 'kou', dependents: 0 }, deductions: ded || [], allowances: alw || [] });
 const calc = (sid, profile, adj) => Object.assign(C.computeItem({ ym: '2026-12', period: PERIOD, payDate: '2026-12-25', settings: {}, profile, allowanceDefs: DEFS, att: { workDays: 20 }, adjustments: adj || [] }), { staff_id: sid, name: '見本 ' + sid, adjustments: adj || [] });
-const PROF = { 's-1': prof(200000, [], [{ code: 'cmd', amount: 250 }]), 's-5': prof(190000), 's-2': prof(180000), 's-3': prof(220000), 's-4': prof(250000, [{ code: 'k401', amount: 10000 }]) };
+const PROF = { 's-1': prof(200000, [], [{ code: 'cmd', amount: 250 }]), 's-5': prof(190000), 's-6': prof(190000, [], [{ code: 'cmf', amount: 10000 }]), 's-7': prof(190000, [], [{ code: 'cmd', amount: 0 }]), 's-2': prof(180000), 's-3': prof(220000), 's-4': prof(250000, [{ code: 'k401', amount: 10000 }]) };
 const whatIf = (it, extra) => calc(it.staff_id, PROF[it.staff_id], (it.adjustments || []).concat(extra));
 /* freee の行を「自社の計算に回数の手当・非課税の差を足した結果」から作る（freee の払い方の見本） */
 const toRow = (sid, it, items) => {
@@ -273,7 +273,16 @@ t('負の非課税の差も同じ（自社の方が多い）', FS.explainSlips([
 const f5c = calc('s-5', PROF['s-5'], [{ kind: 'pay', amount: 1500 }, { kind: 'pay_commute', amount: 700 }]);
 t('回数の手当があっても、日数払いの通勤手当が無い人の非課税の差は確かめる側', FS.explainSlips([o5], [toRow('s-5', f5c, { '日曜出勤手当': 1500 })], whatIf).nontax.length === 1);
 t('日数払いの通勤手当のある人は非課税の差も勤怠管理Plus 由来（通勤回数の差）', ex.plus.length === 1 && ex.plus[0].staff_id === 's-1' && ex.nontax.length === 0, ex);
-t('横持ち: 支給月日が空で総支給0でも、控除のある列は読む（社保だけの回を落とさない）', FS.parse(',2026年8月 給与,総合計\r\n従業員名,見本 三,\r\n支給月日,,\r\n総支給額,0,0\r\n健康保険料,"9,000","9,000"\r\n所得税,0,0\r\n非課税支給額合計,0,0\r\n控除合計,"9,000","9,000"\r\n', { kind: 'salary' }).rows.length === 1);
+/* 2回目の反証レビュー 2026-12-05 の high-1: 支給日が空で控除だけの列を行にすると、支給日の読めない行として比べる処理ごと止まる。読まずに数だけ持つ */
+const pDed = FS.parse(',2026年8月 給与,2026年8月 給与,総合計\r\n従業員名,見本 二,見本 三,\r\n支給月日,2026/08/27,,\r\n総支給額,100,0,100\r\n健康保険料,0,"9,000","9,000"\r\n所得税,0,0,0\r\n非課税支給額合計,0,0,0\r\n控除合計,0,"9,000","9,000"\r\n', { kind: 'salary' });
+t('横持ち: 支給月日が空で控除だけの列は読まず、数（dedOnly）を持つ', pDed.rows.length === 1 && pDed.wide.skipped.dedOnly === 1 && pDed.wide.skipped.empty === 0, pDed.wide);
+t('横持ち: 控除だけの列があっても、比べる月分の選び出しは止まらない（支給日の読めない行を作らない）', FS.pickByDate(pDed.rows, '2026-08', { month: true }).off === false && !pDed.rows.some((r) => r.badDate));
+t('横持ち: 1行目の見出しが給与・賞与でない列は「選んだ種類でない列」に数えない', (() => { const q = FS.parse(',2026年8月 給与,総合計\r\n従業員名,見本 二,,\r\n支給月日,2026/08/27,,\r\n総支給額,100,100,\r\n所得税,0,0,\r\n非課税支給額合計,0,0,\r\n控除合計,0,0,\r\n'); return q.wide.skipped.other === 0 && q.wide.skipped.nolabel === 1; })());
+/* 2回目の反証レビュー 2026-12-05 の medium-2: 名前に「通勤」があっても、定額の手当・単価0の日額の手当では勤怠管理Plus 由来に入れない */
+const o6 = calc('s-6', PROF['s-6']), f6 = calc('s-6', PROF['s-6'], [{ kind: 'pay_commute', amount: 2000 }]);
+t('定額の通勤手当の人の非課税の差は「確かめる人」（設定の違いを隠さない）', FS.explainSlips([o6], [toRow('s-6', f6)], whatIf).nontax.length === 1);
+const o7 = calc('s-7', PROF['s-7']), f7 = calc('s-7', PROF['s-7'], [{ kind: 'pay_commute', amount: 5000 }]);
+t('日額の通勤手当でも単価0（額0）の人の非課税の差は「確かめる人」（単価の入れ忘れを隠さない）', FS.explainSlips([o7], [toRow('s-7', f7)], whatIf).nontax.length === 1);
 t('横持ち: 「社会保険料控除合計」の行を社保等の合計として読む（実物の行の名前）', FS.parse(',2026年8月 給与,総合計\r\n従業員名,見本 三,\r\n支給月日,2026/08/27,\r\n総支給額,100,100\r\n所得税,0,0\r\n非課税支給額合計,0,0\r\n社会保険料控除合計,50,50\r\n', { kind: 'salary' }).rows[0].si_total === 50);
 t('A9 始まり（freee に登録の無い人）は分けない', FS.explainSlips([Object.assign({}, ours[1], { emp_num: 'A901' })], [fr[1]], whatIf).same.length === 0);
 }

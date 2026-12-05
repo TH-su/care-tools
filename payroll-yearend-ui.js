@@ -120,7 +120,7 @@
       im.ok.forEach(function (r) { (by[r.staff_id] = by[r.staff_id] || []).push(r); });
       var okF = im.files.filter(function (f) { return !f.refused; }), ngF = im.files.filter(function (f) { return f.refused; });
       if (ngF.length) h += '<div class="band ng" role="alert"><b>読めなかったファイル（入れません）</b><ul>' + ngF.map(function (f) { return '<li>' + esc(f.name + '：読めなかった見出し ' + f.required.join('・')) + '</li>'; }).join('') + '</ul>freee の給与・賞与の明細の CSV か確かめてください。</div>';
-      if (okF.length) h += '<p class="help">読んだファイル: ' + esc(okF.map(function (f) { return f.name + '（' + (f.kind === 'mixed' ? '給与と賞与' : f.kind === 'bonus' ? '賞与' : '給与') + '・' + f.n + '回' + (f.wideOther ? '・選んだ種類でない列 ' + f.wideOther + ' 列は読んでいません' : '') + (f.missing.length ? '・読めなかった見出し: ' + f.missing.join('・') : '') + '）'; }).join('／')) + '</p>';
+      if (okF.length) h += '<p class="help">読んだファイル: ' + esc(okF.map(function (f) { return f.name + '（' + (f.kind === 'mixed' ? '給与と賞与' : f.kind === 'bonus' ? '賞与' : '給与') + '・' + f.n + '回' + (f.wideOther ? '・選んだ種類でない列 ' + f.wideOther + ' 列は読んでいません' : '') + (f.wideDed ? '・支給日が空で控除だけの列 ' + f.wideDed + ' 列は入れていません（年末調整の社会保険料控除は freee の賃金台帳で確かめてください）' : '') + (f.missing.length ? '・読めなかった見出し: ' + f.missing.join('・') : '') + '）'; }).join('／')) + '</p>';
       if (arr(im.dups).length) h += '<div class="band warn"><b>同じ人・支給日・種類の明細が2つのファイルにあります（後のファイルの行を入れます）</b><ul>' + im.dups.map(function (d) { return '<li>' + esc(nameOf(ctx, d.staff_id) + '・' + d.pay_date + '・' + (d.kind === 'bonus' ? '賞与' : '給与') + '：' + d.files.join('／') + ' → 入れるのは「' + d.chosen + '」') + '</li>'; }).join('') + '</ul>違うファイルを入れたい時は、そのファイルだけ選び直してください。</div>';
       h += '<div class="tw"><table><thead><tr><th>職員</th><th>支給日・種類・総支給・所得税</th></tr></thead><tbody>' + Object.keys(by).map(function (sid) {
         return '<tr><td class="nm">' + esc(nameOf(ctx, sid)) + '</td><td>' + by[sid].map(function (r) { return esc(r.pay_date + ' ' + (r.kind === 'bonus' ? '賞与' : '給与') + ' ' + yen(r.data.gross) + '円・税 ' + yen(r.data.income_tax) + '円' + (r.rev ? '（置き換え）' : '') + (r.dup ? '（⚠ 2つのファイルにあり・「' + r.src_name + '」の行）' : '')); }).join('<br>') + '</td></tr>';
@@ -152,6 +152,7 @@
     if (c.fp !== cmpFp(ctx)) return h + '<div class="band warn" role="status">比べた後にこの月分の計算が変わりました。もう一度 CSV を選んで比べ直してください。</div><div class="row"><button type="button" class="btn" data-act="ye-cmp-clear">比べた結果を消す</button></div></div>';
     h += cmpBand(esc, r);
     if (c.ex) h += explainHtml(ctx, c.ex, r);
+    if (c.dedOnly) h += '<p class="help">⚠ 支給日が空で控除だけがある列（' + esc(c.dedOnly) + ' 列）は、どの月分か分からないので比べていません。freee の賃金台帳でその人の控除を確かめてください。</p>';
     if (c.nodate) h += '<p class="help">⚠ 支給日の列の無い行（' + esc(c.nodate) + ' 行）は、この月分として比べました。この月分の CSV かどうかは人が確かめてください。</p>';
     h += '<div class="tw"><table><caption class="help" style="text-align:left">項目ごとの合計</caption><thead><tr><th>項目</th><th class="num">自社</th><th class="num">freee</th><th class="num">差</th><th class="num">一致の人数</th><th class="num">差ありの人数</th></tr></thead><tbody>' +
       F().ITEMS.filter(function (x) { return r.totals[x[0]]; }).map(function (x) {
@@ -363,7 +364,7 @@
         var p = F().parse(ctx.decode(g.buf), { kind: kindSel || undefined });
         g.buf = null;
         /* 必須の見出し（総支給額・所得税・課税支給額か非課税支給額）が無いファイルは、行を作らずファイルごと断る */
-        fl.push({ name: g.name, kind: p.wide ? (p.rows.some(function (r) { return r.kind === 'bonus'; }) && p.rows.some(function (r) { return r.kind === 'salary'; }) ? 'mixed' : p.rows.length && p.rows[0].kind) || p.kind : p.kind, n: p.rows.length, missing: p.cols.missing, refused: !!p.refused, required: arr(p.cols.required), wideOther: p.wide ? p.wide.skipped.other : 0 });
+        fl.push({ name: g.name, kind: p.wide ? (p.rows.some(function (r) { return r.kind === 'bonus'; }) && p.rows.some(function (r) { return r.kind === 'salary'; }) ? 'mixed' : p.rows.length && p.rows[0].kind) || p.kind : p.kind, n: p.rows.length, missing: p.cols.missing, refused: !!p.refused, required: arr(p.cols.required), wideOther: p.wide ? p.wide.skipped.other : 0, wideDed: p.wide ? p.wide.skipped.dedOnly : 0 });
         if (p.refused) return;
         p.rows.forEach(function (r) { r.src_fp = g.fp; r.src_name = g.name; r.src_i = gi; r.kind = r.kind === 'bonus' || r.kind === 'salary' ? r.kind : p.kind; rows.push(r); });
       });
@@ -473,7 +474,7 @@
       var res = F().compareSlips(ours, fr, 'salary');
       /* 差のある時だけ、freee の回数の手当と非課税の支給の差を足して数え直し、説明のつく差を分ける（代表者の決定 2026-12-05・保存しない） */
       var ex = !res.pass && typeof F().explainSlips === 'function' ? F().explainSlips(ours, fr, typeof ctx.whatIf === 'function' ? ctx.whatIf : null) : null;
-      S.cmp = { ym: ym, fp: cmpFp(ctx), nodate: pk.nodate, res: res, ex: ex };
+      S.cmp = { ym: ym, fp: cmpFp(ctx), nodate: pk.nodate, dedOnly: p.wide ? p.wide.skipped.dedOnly : 0, res: res, ex: ex };
       ctx.paint();
     })['catch'](function (e) { if (ctx.note) ctx.note('freee と比べる', e); S.cmpErr = '読めませんでした。freee の給与の明細の CSV を選んでください。'; ctx.paint(); });
   }

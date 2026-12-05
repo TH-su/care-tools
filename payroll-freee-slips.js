@@ -127,18 +127,22 @@
     var grossRow = -1, dedRow = -1;
     HEAD.gross.some(function (h) { var j = lab.indexOf(nk(h)); if (j >= 0) { grossRow = j; return true; } return false; });
     HEAD.deduct_total.some(function (h) { var j = lab.indexOf(nk(h)); if (j >= 0) { dedRow = j; return true; } return false; });
-    var rows = [], kinds = [], cols = [], skipped = { total: 0, other: 0, empty: 0 };
+    var rows = [], kinds = [], cols = [], skipped = { total: 0, other: 0, nolabel: 0, empty: 0, dedOnly: 0 };
     var width = all.reduce(function (w, r) { return Math.max(w, r.length); }, 0);
     for (var j = 1; j < width; j++) {
       var label = nk(all[0][j]);
       if (/総合計|合計/.test(label)) { skipped.total++; continue; }
       var k = /賞与/.test(label) ? 'bonus' : /給与/.test(label) ? 'salary' : null;
-      if (!k) { skipped.other++; continue; }
+      if (!k) { skipped.nolabel++; continue; }
       if (opt.kind && k !== opt.kind) { skipped.other++; continue; }
       var cell = function (i) { var r = all[i]; return r && r[j] != null ? String(r[j]) : ''; };
-      /* 払っていない回（支給日が空で総支給も控除も0か空）は回として数えない（賞与の無い人にも賞与の列がある）。
-         控除（社保だけの回など）がある列は、支給日が空でも落とさず読む（縦持ちと同じく支給日の無い行として出る） */
-      if ((pdRow < 0 || nk(cell(pdRow)) === '') && (grossRow < 0 || toYen(cell(grossRow)) === 0) && (dedRow < 0 || toYen(cell(dedRow)) === 0)) { skipped.empty++; continue; }
+      /* 払っていない回（支給日が空で総支給が0か空）は回として数えない（賞与の無い人にも賞与の列がある）。
+         そのうち控除（社保だけの回など）がある列は、どの月分か決められず、行にすると支給日の読めない行として比べる処理ごと止まるので、
+         読まずに数（dedOnly）だけを持ち、画面で人に確かめてもらう（2回目の反証レビュー 2026-12-05） */
+      if ((pdRow < 0 || nk(cell(pdRow)) === '') && (grossRow < 0 || toYen(cell(grossRow)) === 0)) {
+        if (dedRow >= 0 && toYen(cell(dedRow)) !== 0) skipped.dedOnly++; else skipped.empty++;
+        continue;
+      }
       rows.push(all.map(function (r, i) { return cell(i); }));
       kinds.push(k); cols.push(j + 1);
     }
@@ -344,10 +348,11 @@
     var it = isObj(row && row.items) ? row.items : {};
     return Object.keys(it).reduce(function (s, n) { return K401.test(nk(n)) ? s + int(it[n]) : s; }, 0);
   }
-  /* 自社が出勤日数×日額で払う通勤手当（手当の定義の名前に「通勤」・月の額の通勤手当 commute ではない）の行があるか。
+  /* 自社が出勤日数×日額で払う通勤手当（手当の定義の名前に「通勤」・月の額の通勤手当 commute ではない・計算が出勤日数×単価で額が0でない）の行があるか。
+     定額の通勤手当や単価0の日額の手当は入れない（設定の違い・入れ忘れを隠さない・2回目の反証レビュー 2026-12-05）。
      freee は勤怠管理Plus の通勤回数で払うので、この人の非課税の差だけを勤怠管理Plus 由来に入れる（反証レビュー 2026-12-05） */
   function dailyCommute(it) {
-    return arr(it && it.lines).some(function (l) { return l && l.sec === 'pay' && l.code !== 'commute' && /通勤/.test(nk(l.name)) && !/^adj/.test(String(l.code || '')); });
+    return arr(it && it.lines).some(function (l) { return l && l.sec === 'pay' && l.code !== 'commute' && /通勤/.test(nk(l.name)) && !/^adj/.test(String(l.code || '')) && /^出勤日数×単価/.test(String(l.basis || '')) && int(l.amount) !== 0; });
   }
   function ourNontax(it) {
     if (isObj(it.buckets) && it.buckets.nontax != null) return int(it.buckets.nontax);
