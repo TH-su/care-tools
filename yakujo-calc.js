@@ -1151,16 +1151,18 @@
     lines(before).forEach(function (l) { if (left[l] > 0) left[l]--; else out.push(l); });
     return out;
   }
-  /* 記録の1件の種類。'bulk' まとめて反映で消した・変えた／'all' すべて入れ替え／'auto' 自動の中止の期間の中止／null 印の対象外 */
+  /* 記録の1件の種類。'bulk' まとめて反映で消した・変えた／'all' すべて入れ替え／'auto' 自動の中止の期間の中止／
+     'hv' 受診の結果の反映（受診連絡から渡した薬の変更・how が '受診'・2026-12-05 本人指示。どの変更も見直しの対象）／null 印の対象外 */
   function reviewKind(e) {
     if (!e || typeof e !== 'object') return null;
     var c = logCount(e.docRows), t = atMs(e.at);
+    if (e.how === '受診') return 'hv';
     if (e.how === 'まとめて反映' && (c.change + c.stop + c.stopAll + c.edit) > 0) return 'bulk';
     if (c.stopAll > 0) return 'all';
     if (c.stop > 0 && t >= AUTO_STOP_FROM && t < AUTO_STOP_TO) return 'auto';
     return null;
   }
-  var KIND_LABEL = { bulk: 'まとめて反映', all: 'すべて入れ替え', auto: '完全入れ替え' };
+  var KIND_LABEL = { bulk: 'まとめて反映', all: 'すべて入れ替え', auto: '完全入れ替え', hv: '受診の結果の反映' };
   function str(v) { return typeof v === 'string' ? v : ''; }
   /* 印（詳細画面の「薬剤情報」の欄）。出さない時は null。nowMs は今（ミリ秒）
      出すのは: 種類がある・反映から14日未満・見直していない（reviewedAt が空）・時刻が読める・先の時刻でない（1分のずれまで）
@@ -1200,7 +1202,7 @@
   function replaceAudit(rows) {
     var out = [];
     (Array.isArray(rows) ? rows : []).forEach(function (e) {
-      if (!e || typeof e !== 'object') return;
+      if (!e || typeof e !== 'object' || e.how === '受診') return;   /* 受診の結果の反映は入れ替えではない（見直し待ちの表に出す・2026-12-05） */
       var t = atMs(e.at), c = logCount(e.docRows), type = null;
       if (!isFinite(t) || t < AUTO_STOP_FROM) return;
       if (c.stopAll > 0) type = 'all';
