@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme="keep-font">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-2Dnq1nONDrcnD5YnvC+7ByPDvKHbeha7+IDeuK0IB6U='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-ecrzRfaShOj+aOFbPNVydIjDJZkfqS24RbNnAo838hg='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-11-16">
@@ -31,7 +31,9 @@
    5タブは全て「デイ母集団 × 月〜土 × {デイ利用 or 2階食堂で昼食}」という単一データモデルの別表現。
    ★書き込みは利用者フィールドの昼食薬(lunchMed)・非表示(dcrHidden)・同姓の目印(dcrStar)の3点のみ
      （2026-07-23/27/28・2026-09-01）。変えるたびに、その方の変更記録 dcrFlagLog へ1件積む（2026-10-07）。
-     現場の端末（su_device_role==='field'）では3点とも見るだけ（2026-10-07 本人裁定）。
+     現場の端末（su_device_role==='field'）では非表示・同姓の目印は見るだけ（2026-10-07 本人裁定）。昼食薬だけは、ログインしていて
+     週間計画を新しい保存先へ切り替えた後なら、共通 DB の口 kv_put_lunchmed（統合 0159）で付けられる（2026-12-05 本人指示）。
+     昼食薬はログインしていない端末では付けられない（記録の「誰が」はログインのアカウント）。
      楽観的UI＋背景保存（queueFlags/runSaver）で全端末共通に同期する。通常はrevキャッシュで1往復PUT、
      版ずれ時のみ最新GET＋自分の未確定フラグを載せ直して再PUT（rev競合ガード維持）。
      予定・時刻・辞書・rev運用や他フィールドには書き込まない＝他端末が編集中の週間計画を壊さない。 */
@@ -368,6 +370,7 @@ table.sheet .star { font-size: var(--sh-fs); }
 .chk-item input:disabled, .modal-item input:disabled { cursor: not-allowed; }
 /* 現場の端末では見るだけ（2026-10-07）。チェックを押せない理由を出す */
 .dcr-ro { color: var(--ng); font-size: 0.6875rem; line-height: 1.4; margin: 4px 0; }
+.chk-login { display: inline-flex; align-items: center; min-height: 44px; font-size: 0.75rem; color: var(--pri); }
 /* 最近の変更（画面だけ・印刷されない）。誰が・いつ変えたかを全端末で見られる */
 .chk-log { padding: 4px 0; border-top: 1px solid var(--g2); line-height: 1.4; overflow-wrap: anywhere; }
 .chk-log .cl-when { display: block; color: var(--g6); font-size: 0.625rem; }
@@ -783,6 +786,7 @@ table.wk tr.wk-total td.wk-sum { border-top: 2px solid var(--g9); padding-top: 7
      デイサービスマスタ手書き floor は、room が取れない時のフォールバックとして残す）。
    ★書込みは昼食薬(lunchMed)・非表示(dcrHidden)・同姓の目印(dcrStar)の3利用者フィールドのみ。
      予定/時刻/辞書/rev運用には書き込まない。3点を変えた記録は同じ利用者の dcrFlagLog に積む（2026-10-07）。
+     昼食薬は、ログインしている端末だけが付けられ、切り替えた後は共通 DB の口 kv_put_lunchmed で1項目だけを書く（2026-12-05・下の「昼食薬」の節）。
    5タブは「デイ母集団 × 月〜土 × {デイ利用 or 2階食堂で昼食}」の単一モデルの別表現。
    「２階」は居室の階(floor)ではなく『その日デイに行かない人が2階食堂で昼食を摂る』場所の意味。
    既知の制約: 自費区分（赤/緑）は週間計画に無いため非対応。
@@ -1005,7 +1009,8 @@ async function gasCall(payload) {
    接続先の無い端末では、取得のたびにこの口で読み、読めた時だけ DCR_LIVE を真にする（端末には何も書かない・Google へは送らない）。
    ★読めないと分かる時（スイッチが切・ログインしていない・確かめられない・通信の失敗・8秒の時間切れ）は null＝今までどおり接続先の設定を求める。
    ★時間切れの後に答えが届いても使わない（Promise.race で先に決まった方だけを使う）。
-   ★保存（queueFlags → runSaver → gasCall）は SUKv.call が受け持つので、事務所・管理者のアカウントだけが書ける（現場のアカウントは断られて、断りの文が出る）。 */
+   ★保存（queueFlags → runSaver → gasCall）は SUKv.call が受け持つので、事務所・管理者のアカウントだけが書ける（現場のアカウントは断られて、断りの文が出る）。
+     昼食薬だけは共通 DB の口 kv_put_lunchmed で書く（現場のアカウントも書ける・2026-12-05・下の「昼食薬」の節）。 */
 let DCR_LIVE = false;
 const DCR_LIVE_WAIT_MS = 8000;
 function dcrOn_() { return !!syncTarget().endpoint || DCR_LIVE; }
@@ -1108,7 +1113,7 @@ function flushPendingBeacon_() {
    pendingFlags は空になり、確認は出ない。★iPhone の Safari は beforeunload を出さないことがあるので、
    これは保険であって保証ではない。 */
 function dcrConfirmLeave_(e) {
-  if (!pendingFlags.size) return;
+  if (!pendingFlags.size && !dcrLmPending_.size) return;
   e.preventDefault();
   e.returnValue = '';
   return '';
@@ -1237,16 +1242,31 @@ function dcrHasSession_() {
   return false;
 }
 let dcrWhoGen_ = 0;
+/* 昼食薬を付けてよいかのログインの状態（2026-12-05 本人指示）: 'wait' 確かめ中 / 'ok' ログイン中（dcrWhoAcct_ がそのアカウント）/ 'no' していない・確かめられない。
+   現場の端末でも確かめる（昼食薬は現場もログインして付けるため）。状態が変わった時だけ描き直す（チェック欄の押せる・押せないを合わせる） */
+let dcrAuthSt_ = 'wait';
+function dcrSetAuthSt_(v) {
+  if (dcrAuthSt_ === v) return;
+  dcrAuthSt_ = v;
+  try { if (DB) renderAll(DB); } catch (e) { dcrGateNote_('昼食薬のログインの描き直し', e); }
+}
+/* 確かめられなかった時（通信の失敗など）は、30秒後に取り直す（つながった時（online）にも取り直す）。
+   取り直すまで「していない」のままにして押させない（反証レビュー 2026-12-05 低4・最大で30秒待てば戻る） */
+const DCR_WHO_RETRY_MS = 30000;
+let dcrWhoRetry_ = null;
+function dcrWhoRetryLater_() {
+  if (dcrWhoRetry_) return;
+  dcrWhoRetry_ = setTimeout(function () { dcrWhoRetry_ = null; try { dcrResolveWho_(); } catch (e) { dcrGateNote_('昼食薬のログインの取り直し', e); } }, DCR_WHO_RETRY_MS);
+}
 function dcrResolveWho_() {
   const gen = ++dcrWhoGen_;
-  if (dcrIsField_()) return;
-  let has = false;
-  has = dcrHasSession_();
-  if (!has) { dcrWhoAcct_ = ''; return; }
+  if (!dcrHasSession_()) { dcrWhoAcct_ = ''; dcrSetAuthSt_('no'); return; }
   dcrAuthLoad_().then(() => (window.SUAuth ? SUAuth.check() : null)).then(st => {
-    if (gen !== dcrWhoGen_ || !st || st.status === 'error') return;   // 確かめられない時は前の値のまま
+    if (gen !== dcrWhoGen_) return;
+    if (!st || st.status === 'error') { if (dcrAuthSt_ === 'wait') dcrSetAuthSt_('no'); dcrWhoRetryLater_(); return; }   // 確かめられない時は前の値のまま（初めてなら「していない」）・後で取り直す
     dcrWhoAcct_ = (st.status === 'ok' && st.email) ? String(st.email).split('@')[0].slice(0, 40) : '';
-  }).catch(() => {});   // 読めない時は前の値のまま（記録も保存も止めない）
+    dcrSetAuthSt_(dcrWhoAcct_ ? 'ok' : 'no');
+  }).catch(() => { if (gen === dcrWhoGen_) { if (dcrAuthSt_ === 'wait') dcrSetAuthSt_('no'); dcrWhoRetryLater_(); } });   // 読めない時は前の値のまま・後で取り直す
 }
 
 function pendingKey_(item, field) {
@@ -1330,6 +1350,7 @@ async function runSaver() {
       for (const p of pendingFlags.values()) { if (!applyPendingFlag_(DB.residents, p)) notFound++; lastLabel = p.label || lastLabel; }   // 値と記録（記録は id で重複しない）
       const snapshot = JSON.parse(JSON.stringify(DB));
       if (!snapshot || !Array.isArray(snapshot.residents) || !snapshot.residents.length) throw new Error('手元データが空のため中止');
+      dcrLmStripPending_(snapshot.residents);   // 共通 DB の口で送る途中の昼食薬（画面の名乗りの記録つき）を塊の保存に乗せない（2026-12-05）
       const sentSeq = new Map(), sentAs = new Map();   // 送信時の版と、送った値・記録を控える
       for (const [k, v] of pendingFlags) { sentSeq.set(k, v.seq); sentAs.set(k, { value: v.value, ids: (v.logs || []).map(x => x.id) }); }
       dcrPutStamp_ = null;
@@ -1356,6 +1377,7 @@ async function runSaver() {
         const f = await getRemoteWithRev();             // read-freshフォールバック（他端末の更新を取り込む）
         if (!f.data || !Array.isArray(f.data.residents) || !f.data.residents.length) throw new Error('クラウドが空');
         for (const p of pendingFlags.values()) applyPendingFlag_(f.data.residents, p);   // 他端末の記録は残し、自分の分だけ足す
+        dcrLmApplyPending_(f.data.residents);           // 送る途中の昼食薬は手元の見た目にだけ戻す（塊の保存では上で外す）
         DB = f.data; careRev = f.rev; renderAll(DB);    // 併合結果を反映して再PUT
         saveDirty = true;
       } else if (res && res.error === 'oldapp' && sentStamp === false && !oldAppRetried && await dcrGateRecheck_()) {
@@ -1386,6 +1408,7 @@ async function runSaver() {
     try { const f = await getRemoteWithRev(); if (f && f.data && Array.isArray(f.data.residents) && f.data.residents.length) { DB = f.data; careRev = f.rev; restored = true; } } catch (e2) {}
     if (!restored) { for (const k of keys) { const p = pendingFlags.get(k); if (!p) continue; const r = findServerResident_(DB.residents, p); if (r) { r[p.field] = !!p.prev; dcrRemoveLogs_(r, p.logs); } } }   // GET不可＝prevで巻き戻し（積んだ記録も外す）
     keys.forEach(k => pendingFlags.delete(k));
+    if (restored) dcrLmApplyPending_(DB.residents);   // 取り直した中身の上に、送る途中の昼食薬の見た目を戻す
     renderAll(DB);
     setSyncState('保存失敗');
     var why = dcrSaveErrText_(e && e.message);
@@ -1397,8 +1420,164 @@ async function runSaver() {
   }
 }
 function writeResidentFlag(items, field, value, label) { queueFlags(items, field, value, label || '設定'); }
-// 昼食薬（従来の呼び出し元はこのラッパを使う）
-function writeLunchMed(items, value) { return writeResidentFlag(items, 'lunchMed', value, '昼食薬'); }
+/* ── 昼食薬（2026-12-05 本人指示）────────────────────────────────────────────
+   ★付ける・外すのはログインしている端末だけ（dcrAuthSt_ が 'ok'）。記録の「誰が」はログインのアカウント（「事務所PC」の名乗りは使わない）。
+   ★週間計画を新しい保存先へ切り替えた後（SUKv.routed）は、どの端末も共通 DB の口 kv_put_lunchmed（統合 0159）で昼食薬の1項目だけを書く。
+     記録の誰が・いつはサーバーが決める（画面は見た目のための仮の記録を手元に出し、返事の記録で置き換える）。現場の端末もこの口でだけ書ける。
+     非表示・同姓の目印・ほかの欄は、現場の端末では今までどおり見るだけ（queueFlags の止めはそのまま）。
+   ★切り替えていない時は、事務所PCだけが今までどおり塊の保存（queueFlags）で書く（記録の誰がはログインのアカウント）。現場の端末は書けない。
+   ★送るのは1本ずつ（dcrLmRunning_）。返事の前の版（prevRev）が手元の版（careRev）と同じ時だけ版を進める。違えば版は進めず、返ってきた方の値だけを
+     手元へ当て、送り終えてから取り直す（ほかの端末の保存を、次の塊の保存で巻き戻さない）。送る途中の昼食薬は塊の保存に乗せない（dcrLmStripPending_）。
+   ★送れなかった時は、その変更を取り消して知らせる（Google へは流さない・「保存しました」と言わない）。端末には何も残さない（メモリだけ）。 */
+const DCR_LM_NOLOGIN_MSG = 'ログインすると昼食薬のチェックを付けられます（付けた人をログインのアカウントで残すため）';
+const DCR_LM_FIELD_MSG = 'この端末（現場用）では、昼食薬のチェックだけを付けられます。ほかの欄は事務所PCで変えてください';
+const DCR_LM_FIELD_OFF_MSG = 'この端末（現場用）では、週間計画が新しい保存先へ切り替わるまで、昼食薬のチェックは付けられません。事務所PCで付けてください';
+const DCR_LM_WAIT_MS = 20000;
+const dcrLmPending_ = new Map();   // 識別子 → {rid, masterId, name, sid（週間計画の利用者の id）, value, prev, log, seq}
+let dcrLmRunning_ = false, dcrLmSeq_ = 0, dcrLmRefetch_ = false, dcrLmTouch_ = 0;
+function dcrLmRouted_() { try { return !!(window.SUKv && typeof SUKv.routed === 'function' && SUKv.routed(LS_KEY)); } catch (e) { return false; } }
+/* チェック欄の状態: can＝付けられるか・msg＝付けられない理由か現場の案内（無ければ ''）・login＝ログインの画面への案内を出すか */
+function dcrLmState_() {
+  if (dcrIsField_() && !dcrLmRouted_()) return { can: false, msg: DCR_LM_FIELD_OFF_MSG, login: false };
+  if (dcrAuthSt_ === 'wait') return { can: false, msg: 'ログインを確かめています…', login: false };
+  if (dcrAuthSt_ !== 'ok') return { can: false, msg: DCR_LM_NOLOGIN_MSG, login: true };
+  return { can: true, msg: dcrIsField_() ? DCR_LM_FIELD_MSG : '', login: false };
+}
+function dcrLmRestore_(r, prev) { if (prev === undefined) delete r.lunchMed; else r.lunchMed = !!prev; }
+// 送る途中の昼食薬を、取り直した中身（サーバーの中身）の上に当てる。取り直した中身にその記録の id が既にあれば、口はサーバーで確定している
+// （返事がまだ届いていないだけ）ので、確定の印 done を付け、巻き戻し先 prev をサーバーの値にする＝塊の保存で外さない（反証レビュー 2026-12-05 高1）
+function dcrLmApplyPending_(residents) {
+  if (!Array.isArray(residents)) return;
+  for (const p of dcrLmPending_.values()) {
+    const r = findServerResident_(residents, p);
+    if (!r) continue;
+    if (Array.isArray(r.dcrFlagLog) && r.dcrFlagLog.some(x => x && x.id === p.log.id)) { p.done = true; p.prev = !!r.lunchMed; continue; }
+    r.lunchMed = !!p.value; dcrAddLog_(r, p.log);
+  }
+}
+// 塊の保存に乗せる写しから、送る途中（サーバーで確定していない）の昼食薬と仮の記録を外す（確かめた値へ戻す）
+function dcrLmStripPending_(residents) {
+  if (!Array.isArray(residents)) return;
+  for (const p of dcrLmPending_.values()) { if (p.done) continue; const r = findServerResident_(residents, p); if (r) { dcrLmRestore_(r, p.prev); dcrRemoveLogs_(r, [p.log]); } }
+}
+async function dcrLmSend_(items) {
+  await dcrAuthLoad_();
+  const sb = (window.SUAuth && typeof SUAuth.client === 'function') ? SUAuth.client() : null;
+  if (!sb || typeof sb.rpc !== 'function') throw new Error('ログインの部品を読めませんでした');
+  let tm = null;
+  const late = new Promise(function (ok, ng) { tm = setTimeout(function () { const e = new Error('timeout'); e.lmTimeout = true; ng(e); }, DCR_LM_WAIT_MS); });
+  try {
+    const r = await Promise.race([Promise.resolve(sb.rpc('kv_put_lunchmed', { p_items: items })), late]);
+    if (r && r.error) { const e = new Error(String(r.error.message || '')); e.code = r.error.code; throw e; }
+    return r ? r.data : null;
+  } finally { clearTimeout(tm); }
+}
+function dcrLmErrText_(e, res) {
+  if (res && res.ok === false) {
+    if (res.error === 'shadow') return '保存先の切り替えがまだ終わっていません。少し待ってから、もう一度押してください';
+    if (res.error === 'nokey' || res.error === 'nodata') return '週間計画がまだ保存されていません。事務所に連絡してください';
+    if (res.error === 'badinput') return '送る中身の形が合いませんでした。画面を読み込み直してください';
+    return 'サーバーから思わぬ返事がありました';
+  }
+  const code = (e && e.code) ? String(e.code) : '';
+  if (code === '42501') return 'このアカウントでは保存できません。ログインし直してください';
+  if (code === 'PGRST202' || code === '42883') return '保存の口がまだ用意されていません。事務所に連絡してください';
+  if (e && e.lmTimeout) return '通信がうまくいきませんでした';
+  return dcrSaveErrWords_(e);
+}
+// 昼食薬のチェック・全解除の入口（従来の呼び出し元はこの関数を使う）
+function writeLunchMed(items, value) {
+  const st = dcrLmState_();
+  if (!st.can) { toast(st.msg, true); if (DB) renderAll(DB); return; }   // 見た目だけ変わったチェックを戻す
+  if (!dcrLmRouted_()) return writeResidentFlag(items, 'lunchMed', value, '昼食薬');   // 切り替えていない時: 事務所PCの塊の保存（現場は上で止まる）
+  if (!DB || !Array.isArray(DB.residents)) { toast('データがありません', true); return; }
+  if (!items || !items.length) return;
+  let applied = 0;
+  for (const it of items) {
+    const r = findServerResident_(DB.residents, it);
+    if (!r || r.id == null || r.id === '') continue;   // 週間計画の番号の無い方には送れない（下でまとめて知らせる）
+    const key = pendingKey_(it, 'lunchMed');
+    const ex = dcrLmPending_.get(key);
+    if (!ex && !!r.lunchMed === !!value) { applied++; continue; }   // 変わらない
+    const prev = ex ? ex.prev : (Object.prototype.hasOwnProperty.call(r, 'lunchMed') ? !!r.lunchMed : undefined);
+    if (ex) dcrRemoveLogs_(r, [ex.log]);
+    const log = dcrMakeLog_('lunchMed', value);   // 見た目のための仮の記録（誰がはログインのアカウント）。返事の記録で置き換える
+    dcrLmPending_.set(key, { rid: it.rid, masterId: it.masterId, name: it.name, sid: r.id, value: !!value, prev: prev, log: log, seq: ++dcrLmSeq_, done: false });
+    r.lunchMed = !!value;
+    dcrAddLog_(r, log);
+    applied++;
+  }
+  if (applied < items.length) toast('一覧が更新されました。もう一度開き直してください', true);
+  dcrLmTouch_++;   // 取得の往復中に押した＝その取得の結果は捨てる（refresh・反証レビュー 2026-12-05 中2）
+  renderAll(DB);
+  if (dcrLmPending_.size) dcrLmRun_();
+}
+async function dcrLmRun_() {
+  if (dcrLmRunning_) return;
+  dcrLmRunning_ = true;
+  setSyncState('保存中…');
+  let ngMsg = '', missing = 0, sent = 0;
+  try {
+    let guard = 0;
+    while (dcrLmPending_.size && guard++ < 20) {
+      let w = 0; while (busy && w++ < 300) await new Promise(r => setTimeout(r, 10));   // 取得の往復中は終わるまで待つ（最大3秒・runSaver と同じ）
+      const batch = [...dcrLmPending_.entries()].map(([k, p]) => ({ k: k, seq: p.seq, p: p }));
+      let res = null, err = null;
+      try { res = await dcrLmSend_(batch.map(b => ({ id: b.p.sid, v: !!b.p.value, lid: b.p.log.id }))); }
+      catch (e) { err = e; }
+      if (err || !res || res.ok !== true) {
+        ngMsg = dcrLmErrText_(err, res);
+        if (err && err.lmTimeout) dcrLmRefetch_ = true;   // 時間切れは届いたかが分からない＝送り終えてから取り直す
+        // 今回送った方（送る間に押し直した分も）を確かめた値へ戻す
+        for (const b of batch) {
+          const cur = dcrLmPending_.get(b.k);
+          if (!cur) continue;
+          const r = DB && Array.isArray(DB.residents) ? findServerResident_(DB.residents, cur) : null;
+          if (r) { dcrLmRestore_(r, cur.prev); dcrRemoveLogs_(r, [cur.log]); }
+          dcrLmPending_.delete(b.k);
+        }
+        break;
+      }
+      sent++;
+      const rv = Number(res.rev), pv = Number(res.prevRev);
+      if (Number.isFinite(rv) && Number.isFinite(pv) && pv === careRev) careRev = rv;   // 手元の版のすぐ後の書き込みの時だけ進める
+      else if (Number(res.applied) > 0 && rv !== careRev) dcrLmRefetch_ = true;         // ほかの端末の保存を挟んだ＝送り終えてから取り直す（取り直し済みで版が合っていれば要らない）
+      const byId = {};
+      const dupId = {};   // 同じ id が返事に2度ある時は、その方には当てない（取り消す・反証レビュー 2026-12-05 中3）
+      (Array.isArray(res.residents) ? res.residents : []).forEach(x => { if (x && typeof x === 'object' && x.id != null) { const k = String(x.id); if (byId[k]) dupId[k] = true; byId[k] = x; } });
+      Object.keys(dupId).forEach(k => { delete byId[k]; });
+      for (const b of batch) {
+        const cur = dcrLmPending_.get(b.k);
+        const sv = byId[String(b.p.sid)];
+        const r = DB && Array.isArray(DB.residents) ? findServerResident_(DB.residents, b.p) : null;
+        if (!sv) {   // サーバーで見つからなかった方: 取り消す
+          missing++;
+          if (r) { dcrLmRestore_(r, b.p.prev); dcrRemoveLogs_(r, [b.p.log]); }
+          if (cur && cur.seq === b.seq) dcrLmPending_.delete(b.k);
+          continue;
+        }
+        if (r) { r.lunchMed = !!sv.lunchMed; r.dcrFlagLog = Array.isArray(sv.dcrFlagLog) ? sv.dcrFlagLog.filter(x => x && typeof x === 'object') : []; }   // 返事が正
+        if (!cur) continue;
+        if (cur.seq === b.seq) { dcrLmPending_.delete(b.k); continue; }
+        cur.prev = !!sv.lunchMed; cur.done = false;               // 送る間に押し直した分は次の周で送る（巻き戻し先は確かめた値）
+        if (r) { r.lunchMed = !!cur.value; dcrAddLog_(r, cur.log); }
+      }
+      if (DB) renderAll(DB);
+    }
+  } finally {
+    dcrLmRunning_ = false;
+  }
+  if (DB) renderAll(DB);
+  if (ngMsg) {
+    setSyncState('保存失敗');
+    toast('昼食薬を保存できませんでした（' + ngMsg + '）。変更を取り消しました', true);
+  } else if (sent) {
+    setSyncState('保存OK（全端末に同期）');
+    toast('昼食薬を保存しました（全端末に同期）' + (missing ? ('・' + missing + '名は反映できませんでした') : ''), !!missing);
+  }
+  if (dcrLmPending_.size) { setTimeout(dcrLmRun_, 0); return; }   // 失敗の後に押した分は送る（失敗した分は上で取り消し済み）
+  if (dcrLmRefetch_ && !saverRunning && !pendingFlags.size) { dcrLmRefetch_ = false; setTimeout(function () { refresh(true); }, 0); }
+}
 
 /* ============================================================================
    統一データモデル — 5タブ全てがここから生成される
@@ -2644,8 +2823,15 @@ function renderMed(ppl) {
   chk.textContent = '';
   chk.appendChild(el('div', 'chk-h', '昼食薬チェック'));
   chk.appendChild(el('div', 'chk-sub', 'チェック＝昼食後に薬がある方。全端末に保存・同期されます（枠の色は印刷にも出ます／このチェック欄自体は印刷されません）'));
-  const ro = dcrIsField_();   // 現場の端末では見るだけ（2026-10-07）
-  if (ro) chk.appendChild(el('div', 'dcr-ro', DCR_FIELD_MSG));
+  /* 付けられるのはログインしている端末だけ。現場の端末は切り替えた後の昼食薬だけ（2026-12-05 本人指示・dcrLmState_） */
+  const lmSt = dcrLmState_();
+  const ro = !lmSt.can;
+  if (lmSt.msg) chk.appendChild(el('div', ro ? 'dcr-ro' : 'chk-sub', lmSt.msg));
+  if (lmSt.login) {
+    const a = el('a', 'chk-login', 'ログインの画面を開く');
+    a.setAttribute('href', 'login.html?next=' + encodeURIComponent('daycare-roster.html'));
+    chk.appendChild(a);
+  }
   const addGroup = (list, label) => {
     if (!list.length) return;
     chk.appendChild(el('div', 'chk-flr', label));
@@ -3345,14 +3531,16 @@ async function refresh(silent) {
   if (busy) return;
   // 未送信の楽観的変更がある間は取得しない（サーバ版でDBを差し替えると未保存分を取りこぼす）。
   // 背景ワーカーが送信中／キューに残っている間はスキップし、送信完了後の取得に委ねる。
-  if (saverRunning || pendingFlags.size) { if (!silent) toast('保存中です。完了後にお試しください', true); return; }
+  if (saverRunning || pendingFlags.size || dcrLmPending_.size || dcrLmRunning_) { if (!silent) toast('保存中です。完了後にお試しください', true); return; }
   busy = true;
   $('btnRefresh').disabled = true;
   setSyncState('取得中…');
+  const lmTouch0 = dcrLmTouch_;
   try {
     const remote = await fetchRemote(silent);
     // 取得の往復中にトグルが始まっていたら、この結果は破棄（未送信の楽観的変更をサーバ版で潰さない）。
-    if (saverRunning || pendingFlags.size) { setSyncState(DB && DB.residents ? ('端末表示（' + DB.residents.length + '名）') : ''); return; }
+    // 昼食薬は往復中に押して送り終えていても捨てる（返事の方が新しい・反証レビュー 2026-12-05 中2）
+    if (saverRunning || pendingFlags.size || dcrLmPending_.size || dcrLmRunning_ || dcrLmTouch_ !== lmTouch0) { setSyncState(DB && DB.residents ? ('端末表示（' + DB.residents.length + '名）') : ''); return; }
     // 接続先が無く、ログインだけでも読めなかった端末: 状態の表示は起動の時のまま（「クラウドにデータなし」と言わない）
     if (!dcrOn_()) { setSyncState(DB && DB.residents ? ('端末キャッシュ表示（' + DB.residents.length + '名）') : 'データなし'); return; }
     if (remote) {
@@ -3587,6 +3775,7 @@ function init() {
   window.addEventListener('storage', function (e) { if (e.key === DCR_DEVICE_KEY) { try { renderAll(DB); } catch (e2) {} } });
   dcrResolveWho_();   // 変更記録の「誰が」（事務所PCでだけ・裏で）
   window.addEventListener('storage', function (e) { if (e.key === null || DCR_SESSION_RE.test(e.key)) { try { dcrResolveWho_(); } catch (e2) {} } });
+  window.addEventListener('online', function () { try { dcrResolveWho_(); } catch (e4) { dcrGateNote_('昼食薬のログインの取り直し', e4); } });   // つながったら取り直す（2026-12-05）
   setInterval(function(){ try{ dcrWatchMasterState(); }catch(e){} }, 60000);
   document.addEventListener('visibilitychange', function(){
     if (!document.hidden) { try{ dcrWatchMasterState(); }catch(e){} try { dcrResolveWho_(); } catch (e3) {} }   // 復帰時に即時1回（誰がの取り直しも）
