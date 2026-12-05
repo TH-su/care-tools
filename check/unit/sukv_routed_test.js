@@ -431,16 +431,19 @@ function makeKv(o) {
         "var LS_KEY = 'care_schedule_v2';", 'var busy = false;', 'var DB = null;',
         'var careRev = 0, saveDirty = false, saverRunning = false, flagSeq = 0, saverRetry_ = null;',
         'var pendingFlags = new Map();',
+        'var dcrLmPending_ = new Map();',   /* 昼食薬を共通 DB の口で送る途中の分（2026-12-05）。この試験では空 */
         dDecl('DCR_DEVICE_KEY'), dDecl('DCR_FIELD_MSG'), dDecl('DCR_LOG_MAX'), dDecl('DCR_LOG_FIELDS'),
         'var dcrLogSeq_ = 0, dcrWhoAcct_ = "";',
         'var DCR_LIVE = false;',   /* 接続先の無い端末でログインだけで使えるか（2026-11-08）。この試験は接続先のある端末 */
         ...(DCR.indexOf('\nfunction dcrOn_(') >= 0 ? [dFn('dcrOn_')] : []),
         ...['suNormName_', 'findServerResident_', 'pendingKey_', 'dcrIsField_', 'dcrWho_', 'dcrStamp_', 'dcrMakeLog_',
-            'dcrAddLog_', 'dcrRemoveLogs_', 'applyPendingFlag_', 'getRemoteWithRev', 'queueFlags', 'runSaver', 'writeResidentFlag', 'writeLunchMed']
+            'dcrAddLog_', 'dcrRemoveLogs_', 'applyPendingFlag_', 'dcrLmRestore_', 'dcrLmApplyPending_', 'dcrLmStripPending_', 'getRemoteWithRev', 'queueFlags', 'runSaver', 'writeResidentFlag', 'writeLunchMed']
             .concat(DCR.indexOf('\nfunction dcrSaveErrText_(') >= 0 ? ['dcrSaveErrText_'] : []).concat(DCR.indexOf('\nfunction dcrSaveErrWords_(') >= 0 ? ['dcrSaveErrWords_'] : []).map(dFn)   /* 断りの言い換え（2026-10-12〜） */
       ].join('\n'), box, { filename: 'daycare-roster(切り出し)' });
       box.DB = clone(k.db.data); box.careRev = 5;
-      box.writeLunchMed([{ rid: 'r1', masterId: 101, name: '架空 一郎' }], true);
+      /* 2026-12-05: 昼食薬の画面の入口（writeLunchMed）は、切り替えた後は共通 DB の口 kv_put_lunchmed へ送る（試験は daycare_lunchmed_test.js）。
+         ここは塊の保存（queueFlags → runSaver）の断りの扱いを確かめるので、塊の保存の入口から昼食薬を送る */
+      box.writeResidentFlag([{ rid: 'r1', masterId: 101, name: '架空 一郎' }], 'lunchMed', true, '昼食薬');
       for (let i = 0; i < 200 && (box.saverRunning || box.pendingFlags.size); i++) await tick();
       return { box, toasts, k };
     }

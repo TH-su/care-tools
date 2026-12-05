@@ -4,10 +4,11 @@
  * 何を守るか（代表者の決定 2026-11-08「端末ごとの設定を極限までなくす」）:
  *   1. 接続先・合言葉の無い事務所PCでも、事務所のアカウントでログインしていて週間計画を新しい保存先へ切り替えた後なら、
  *      開いた時に週間計画を新しい保存先（kv_get）から読み、利用表に架空の方が並ぶ。「接続先がまだ入っていません」の案内は出さない
- *   2. 昼食薬のチェック（本物のチェック欄を押す）は新しい保存先（kv_put）へ保存し、Google へは1本も送らない
+ *   2. 昼食薬のチェック（本物のチェック欄を押す）は新しい保存先の昼食薬だけの口（kv_put_lunchmed・統合 0159）へ送り、
+ *      塊の保存（kv_put）にも Google にも送らない。送るのは番号・入切・記録の番号だけ（誰がは送らない＝サーバーがログインで決める・2026-12-05 本人指示）
  *   3. 入院・居室の重ね読みは、入居者マスタの接続先が無くても名簿の口（res_roster）で読みに行く（Google へは送らない）
  *   4. ログインしていない端末・スイッチが切の端末は今までどおり: 案内が出て、新しい保存先にも Google にも読みに行かない
- *   5. 現場の端末（現場のアカウント）は読めるが、チェックは押せない（見るだけ）
+ *   5. 現場の端末（現場のアカウント）は読めて、昼食薬のチェックだけは付けられる（昼食薬だけの口へ送る・塊の保存は送らない・2026-12-05 本人指示）
  *   6. フェイスシートの ☁️設定 の合言葉の欄は伏せ字で、保存した合言葉を入れて開かない（空欄のまま保存しても今のまま）
  *   7. 訪問俯瞰・全支援俯瞰は、別のタブで端末の用途が変わったら読み込み直す（CLAUDE.md §2-5）
  * ★通信は全部横取りする（外へは出ない）。データは check/fixtures/flow.mjs の架空の入居者だけ。
@@ -46,7 +47,7 @@ const NAMES = F.masterRecords().map((r) => r.name);
 
 /* 1台の端末。device＝端末の用途、role＝ログインのアカウントの役割（null＝ログインしていない）、flags＝su-backend.json */
 async function run({ device = 'office', role = 'office', flags = FLAGS_ON, label }) {
-  const st = { sb: [], gas: [], ext: [], errors: [], kv: { rev: 3, data: F.careDb() }, puts: [] };
+  const st = { sb: [], gas: [], ext: [], errors: [], kv: { rev: 3, data: F.careDb() }, puts: [], lm: [] };
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: 'Asia/Tokyo', locale: 'ja-JP' });
   const s = F.storage(device);
   delete s.rmaster_cfg; delete s.su_sync_common; delete s.ws_settings;   // 接続先・合言葉の無い端末
@@ -64,7 +65,7 @@ async function run({ device = 'office', role = 'office', flags = FLAGS_ON, label
     }
     if (u.startsWith('https://script.google.com/')) { st.gas.push(u.slice(0, 80)); return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":false,"error":"test"}' }); }
     if (u.startsWith(F.SB + '/')) {
-      const m = /\/rest\/v1\/rpc\/(kv_get|kv_put|kv_head|res_mode_get|res_roster)$/.exec(new URL(u).pathname);
+      const m = /\/rest\/v1\/rpc\/(kv_get|kv_put|kv_put_lunchmed|kv_head|res_mode_get|res_roster)$/.exec(new URL(u).pathname);
       if (!m || req.method() === 'OPTIONS') return base(route);
       let b = {}; try { b = JSON.parse(req.postData() || '{}'); } catch (e) { b = {}; }
       st.sb.push(req.method() + ' /rest/v1/rpc/' + m[1]);
@@ -75,6 +76,26 @@ async function run({ device = 'office', role = 'office', flags = FLAGS_ON, label
       else if (m[1] === 'kv_put') {
         if (Number(b.p_rev) !== st.kv.rev) out = { ok: false, conflict: true, rev: st.kv.rev };
         else { st.kv.rev += 1; st.kv.data = b.p_data; st.puts.push(b.p_data); out = { ok: true, rev: st.kv.rev }; }
+      }
+      else if (m[1] === 'kv_put_lunchmed') {
+        /* 統合 0159 の口の偽物: 番号で1人に決まった方の lunchMed と記録だけを変える。誰がはサーバーが決める（ここでは役割の名前） */
+        const items = Array.isArray(b.p_items) ? b.p_items : [];
+        st.lm.push(items);
+        const prevRev = st.kv.rev, res = st.kv.data.residents, ids = [];
+        let applied = 0;
+        for (const it of items) {
+          const hit = res.filter((r) => String(r.id) === String(it.id));
+          if (hit.length !== 1) continue;
+          ids.push(String(it.id));
+          const r = hit[0];
+          if (!!r.lunchMed === !!it.v || (r.dcrFlagLog || []).some((x) => x.id === it.lid)) continue;
+          r.lunchMed = !!it.v;
+          r.dcrFlagLog = [{ id: it.lid, t: '2026-12-05 10:00:0' + applied, f: 'lunchMed', v: it.v ? 1 : 0, w: 'test-' + (role || 'none') }].concat(r.dcrFlagLog || []).slice(0, 10);
+          applied++;
+        }
+        if (applied) st.kv.rev += 1;
+        out = { ok: true, rev: st.kv.rev, prevRev, applied, unchanged: items.length - applied, missing: items.length - ids.length,
+          residents: res.filter((r) => ids.includes(String(r.id))).map((r) => ({ id: r.id, lunchMed: !!r.lunchMed, dcrFlagLog: r.dcrFlagLog || [] })) };
       }
       else if (m[1] === 'res_mode_get') out = { mode: 'live', stateRev: 1 };
       else out = { ok: true, rows: [] };
@@ -88,6 +109,7 @@ async function run({ device = 'office', role = 'office', flags = FLAGS_ON, label
   await page.goto(srv.url + '/daycare-roster.html', { waitUntil: 'load' });
   return { page, st, context, label };
 }
+const st_lunch = (E) => E.st.kv.data.residents.filter((r) => !!r.lunchMed).length;
 const bodyText = (page) => page.evaluate(() => document.body.innerText);
 const NOCFG = '週間計画の接続先（Google の受け口の URL と合言葉）がまだ入っていません';
 
@@ -109,20 +131,27 @@ const NOCFG = '週間計画の接続先（Google の受け口の URL と合言�
   await cb.waitFor({ state: 'visible', timeout: 10000 });
   const was = await cb.isChecked();
   await cb.click();
-  const put = await waitFor(() => E.st.puts.length > 0);
-  t('事務所PC: 昼食薬のチェックは新しい保存先（kv_put）へ保存する', !!put, E.st.sb);
+  const put = await waitFor(() => E.st.lm.length > 0);
+  t('事務所PC: 昼食薬のチェックは新しい保存先の昼食薬だけの口（kv_put_lunchmed）へ送る', !!put, E.st.sb);
+  t('事務所PC: 塊の保存（kv_put）は送らない', !E.st.sb.includes('POST /rest/v1/rpc/kv_put'), E.st.sb);
+  const it0 = put ? E.st.lm[0] : [];
+  t('事務所PC: 送るのは1名分の番号・入切・記録の番号だけ（誰が・氏名は送らない）', it0.length === 1 && Object.keys(it0[0]).sort().join() === 'id,lid,v' && it0[0].v === !was, it0);
   const before = F.careDb().residents.filter((r) => !!r.lunchMed).length;
-  const after = put ? E.st.puts[0].residents.filter((r) => !!r.lunchMed).length : -1;
-  t('事務所PC: 保存した中身で1名だけ昼食薬が変わっている', after === before + (was ? -1 : 1), { before, after });
+  const after = st_lunch(E);
+  t('事務所PC: 保存先の中身で1名だけ昼食薬が変わっている', after === before + (was ? -1 : 1), { before, after });
+  const wOf = () => E.page.evaluate(() => { const r = (DB && DB.residents || []).find((x) => (x.dcrFlagLog || []).length); return r ? r.dcrFlagLog[0].w : ''; });
+  await waitFor(async () => (await wOf()) === 'test-office', 5000);
+  const logW = await wOf();
+  t('事務所PC: 手元の記録の「誰が」はサーバーの返事（ログインのアカウント）に置き換わり、「事務所PC」と名乗らない', logW === 'test-office', logW);
   // 一度読み損なっても（遅い回線の時間切れ等）「ログインだけで使える」は外さず、取得の失敗として知らせ、次のチェックも保存できる（反証レビュー 2026-11-08）
   E.st.kvFail = true;
   await E.page.click('#btnRefresh');
   const failed = await waitFor(async () => /取得失敗/.test(await E.page.textContent('#syncState')));
   t('事務所PC: 読み損なった時は「取得失敗」と出す', !!failed, await E.page.textContent('#syncState'));
   E.st.kvFail = false;
-  const nPut = E.st.puts.length;
+  const nPut = E.st.lm.length;
   await E.page.locator('#chkMed input[type=checkbox]').nth(1).click();
-  const put2 = await waitFor(() => E.st.puts.length > nPut);
+  const put2 = await waitFor(() => E.st.lm.length > nPut);
   t('事務所PC: 読み損なった後も、次のチェックは新しい保存先へ保存する（接続先を入れる案内を出さない）', !!put2 && !(await bodyText(E.page)).includes('接続先のURLと合言葉を入れてください'), E.st.sb.slice(-4));
   t('事務所PC: Google へは1本も送らない', E.st.gas.length === 0, E.st.gas);
   t('事務所PC: 画面のエラーなし・外への通信なし', !E.st.errors.length && !E.st.ext.length, [E.st.errors, E.st.ext]);
@@ -145,15 +174,20 @@ for (const c of [
   await E.context.close();
 }
 
-/* 5: 現場の端末（現場のアカウント）は読めるが、チェックは押せない */
+/* 5: 現場の端末（現場のアカウント）は読めて、昼食薬のチェックだけは付けられる（2026-12-05 本人指示） */
 {
   const E = await run({ label: '現場の端末', device: 'field', role: 'field' });
   const ok = await waitFor(async () => /取得OK（\d+名）/.test(await E.page.textContent('#syncState')));
   t('現場の端末: ログインしていれば週間計画を読める（取得OK）', !!ok && E.st.sb.includes('POST /rest/v1/rpc/kv_get'), E.st.sb);
   await E.page.click('#tnav [data-sc="sc-med"]');
-  const dis = await waitFor(async () => { const n = await E.page.locator('#chkMed input[type=checkbox]').count(); return n && E.page.locator('#chkMed input[type=checkbox]').first().isDisabled(); });
-  t('現場の端末: 昼食薬のチェックは押せない（見るだけ）', !!dis);
-  t('現場の端末: 保存（kv_put）を送らない', !E.st.sb.includes('POST /rest/v1/rpc/kv_put'), E.st.sb);
+  const en = await waitFor(async () => { const n = await E.page.locator('#chkMed input[type=checkbox]').count(); return n && E.page.locator('#chkMed input[type=checkbox]').first().isEnabled(); });
+  t('現場の端末: 昼食薬のチェックは押せる', !!en);
+  t('現場の端末: 昼食薬だけを付けられると案内する', (await bodyText(E.page)).includes('昼食薬のチェックだけを付けられます'));
+  if (en) await E.page.locator('#chkMed input[type=checkbox]').first().click();
+  const lm = await waitFor(() => E.st.lm.length > 0);
+  t('現場の端末: 昼食薬は昼食薬だけの口（kv_put_lunchmed）へ送る', !!lm, E.st.sb);
+  await E.page.waitForTimeout(500);
+  t('現場の端末: 塊の保存（kv_put）は送らない＝ほかの欄は書かない', !E.st.sb.includes('POST /rest/v1/rpc/kv_put'), E.st.sb);
   t('現場の端末: Google へは送らない', E.st.gas.length === 0, E.st.gas);
   t('現場の端末: 画面のエラーなし・外への通信なし', !E.st.errors.length && !E.st.ext.length, [E.st.errors, E.st.ext]);
   await E.context.close();
