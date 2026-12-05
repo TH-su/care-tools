@@ -8053,7 +8053,7 @@ function yrPaint_(){
   A.rows.forEach(function(e){ var k=YakujoCalc.reviewMark(e, now); if(k){ pend.push(k); if(k.overdue===true) nOver++; } });
   var open=function(id){ return '<button type="button" class="btn btn-gray yr-go" data-id="'+esc(id)+'">開く</button>'; };
   h+='<h3 class="yr-sec">見直し待ち '+pend.length+' 件'+(nOver?'（うち<span class="yr-over-n">期限切れ '+nOver+' 件</span>）':'')+'</h3>';
-  h+='<p class="yr-note">まとめて反映・すべて入れ替えで定期薬を消した・変えた方です。反映から7日間、詳細画面の「薬剤情報」の欄に印が出ます。7日を過ぎて見直されていない方は「期限切れ」（赤）にし、反映から14日まで印を出します。</p>';
+  h+='<p class="yr-note">まとめて反映・すべて入れ替えで定期薬を消した・変えた方と、受診連絡から渡された受診の結果を反映した方です。反映から7日間、詳細画面の「薬剤情報」の欄に印が出ます。7日を過ぎて見直されていない方は「期限切れ」（赤）にし、反映から14日まで印を出します。</p>';
   if(pend.length){
     h+='<div class="yr-wrap"><table class="yr-tbl"><thead><tr><th scope="col">番号</th><th scope="col">印</th><th scope="col">無くなった行</th><th scope="col">見直しの期限</th><th scope="col"></th></tr></thead><tbody>'+
       pend.map(function(k){
@@ -11129,6 +11129,8 @@ function navTopModal(){
   if($('mYakujo')&&$('mYakujo').classList.contains('on'))return function(){return yjClose_(true)};
   /* 薬情の見直し（2026-11-11）。読むだけの一覧なので、いつでも閉じる */
   if($('mYjRev')&&$('mYjRev').classList.contains('on'))return function(){yrClose_();return true};
+  /* 受診の結果の薬（2026-12-05）。反映・見送りの送信中は閉じない（false＝開いたまま） */
+  if(typeof RmHvMed!=='undefined'&&RmHvMed&&RmHvMed.isOpen())return function(){return RmHvMed.close(true)};
   if($('mBulk')&&$('mBulk').classList.contains('on'))return function(){var p=closeBulk(true);if(p&&typeof p.then==='function')return p.then(function(){return !$('mBulk').classList.contains('on')});return !$('mBulk').classList.contains('on')};
   if($('mSync')&&$('mSync').classList.contains('on'))return function(){closeSync();return true};
   if($('mApps')&&$('mApps').classList.contains('on'))return function(){closeApps();return true};
@@ -12533,6 +12535,7 @@ function applyDeviceGuard(){
     try{ if(window.RMPhoto) RMPhoto.purge(); }catch(e){}   /* 顔写真・写真つき一覧の選びと写真（メモリだけ）も捨てる（2026-12-02） */
     mcPurge_();   /* 薬の変更候補（申送の本文・定期薬を持つ）も、確認画面・帯の中身ごと捨てる（2026-10-06） */
     yjPurge_();   /* 薬情の取り込み（書類の画像・読んだ文字・定期薬を持つ）も、中身ごと捨てる（2026-10-22） */
+    if(typeof RmHvMed!=='undefined'&&RmHvMed) RmHvMed.purge();   /* 受診の結果の薬（候補と定期薬を持つ）も捨てる（2026-12-05） */
     /* 取得中の印も下ろす。応答側は世代（devGen）で捨てるので、ここで下ろさないと
        事務所PCへ戻した時に「取得中」のまま二度と取りに行かない（fullLoading と同じ）（2026-10-01）。
        ★mealSeq は進めない。食形態一覧の保存の確認（取り直しで突き合わせる所）が mealSeq を見ているので、
@@ -12601,6 +12604,7 @@ function loadData(){
   srevStart(); // stateRev 追い読み開始（URL未設定中は tick が無動作・二重呼びは内部ガード）
   mcStart();   // 薬の変更候補（管理者だけ・現場端末では何もしない）（2026-10-06）
   yjGate_();   // 薬情の取り込みの入口（管理者だけ・現場端末では出さない）（2026-10-22）
+  if(typeof RmHvMed!=='undefined'&&RmHvMed) RmHvMed.gate();   // 受診の結果の薬（rm-hvmed.js・事務所・管理者だけ・現場端末では出さない）（2026-12-05）
 }
 
 /* ═══════════ 同期設定 ═══════════ */
