@@ -49,6 +49,7 @@ async function shot(page, name) {
   if (!shots) return;
   try { await page.screenshot({ path: path.join(shots, name + '.png') }); } catch (e) { /* 撮れなくても試験は続ける */ }
 }
+const J = (x) => JSON.stringify(x);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function waitFor(fn, timeout = 15000, step = 200) {
   const t0 = Date.now();
@@ -781,6 +782,87 @@ if (run(13)) {
       t('(13' + tag + ') 送り終えた後の画面にも残る', await page.evaluate((w) => w.every(([r, id]) => DB.residents.find((x) => x.id === r).events.some((e) => e.id === id)), want));
       await page.close();
     } finally { endChecks(env, '(13' + tag + ')'); await env.context.close(); }
+  }
+}
+
+/* ═════ (14) 共通 DB の 0138（planlost・planold）を流した後の門でも、正しい保存が断られない・回復する（2026-12-05 反証レビュー 1・2・4） ═════ */
+if (run(14)) {
+  const LATER2 = addDays(today, 60);
+  const mkPlan = (id, from, upd, extra) => Object.assign({ id, from, careLevel: '', baseLevel: '要介護1', note: '', events: [], createdAt: '2026-11-01T00:00:00.000Z', updatedAt: upd }, extra || {});
+  const hookToasts = (page) => page.evaluate(() => { window.__toasts = []; const o = showToast; window.showToast = function (m) { window.__toasts.push(String(m)); return o.apply(this, arguments); }; });
+  const putLog = (env, n0) => (env.st.sbKv.log || []).slice(n0).map((x) => x.result);
+  {
+    console.log('\n— (14a) 時計の遅れた端末が予約の開始日を変える → 0138 の門でも planold にならず、直しがサーバーに残る —');
+    /* サーバーの予約は時計の進んだ端末が付けた時刻（今より2日後）を持つ */
+    const fut = new Date(Date.now() + 2 * 86400000).toISOString();
+    const db0 = baseDb((me) => { me.nextPlans = [mkPlan('pl_s', LATER, fut)]; });
+    const env = await makeEnv({ db: db0, flags: ROUTED });
+    env.st.sbKv.v0138 = true;
+    try {
+      const page = await openCs(env);
+      await hookToasts(page);
+      const n0 = (env.st.sbKv.log || []).length;
+      await page.evaluate((f) => csPlanUpdateMeta_('fl01', 'pl_s', f, '', '架空のメモ'), LATER2);
+      const done = await waitFor(async () => (env.st.sbKv.log || []).length > n0 && await page.evaluate(() => !SYNC._busy && !SYNC._dirty), 12000);
+      await sleep(2500);   /* 続けて送る送信・知らせが後から出ないかも見る */
+      const sp = env.st.sbKv.data.residents[0].nextPlans.find((p) => p.id === 'pl_s');
+      t('(14a) 送信は planold で断られずに通る（断りの送信が1本も無い）', !!done && putLog(env, n0).length >= 1 && putLog(env, n0).every((x) => x === 'ok'), putLog(env, n0));
+      t('(14a) サーバーの予約は直した開始日・時刻は前より後', !!sp && sp.from === LATER2 && Date.parse(sp.updatedAt) > Date.parse(fut), sp && { from: sp.from, at: sp.updatedAt });
+      t('(14a) 「予約…そろえました」の知らせは出ない', !(await page.evaluate(() => window.__toasts.some((m) => /予約 \d+件は/.test(m)))));
+      await page.close();
+    } finally { endChecks(env, '(14a)'); await env.context.close(); }
+  }
+  {
+    console.log('\n— (14b) 手元にない予約と同じ開始日へ動かして送る → planlost で断られ、統合が外した予約を取り消しの印に載せて送り直しで通る —');
+    const db0 = baseDb((me) => { me.nextPlans = [mkPlan('pl_a', LATER, '2026-11-01T00:00:00.000Z'), mkPlan('pl_b', LATER2, '2026-11-20T00:00:00.000Z')]; });
+    const env = await makeEnv({ db: db0, flags: ROUTED });
+    env.st.sbKv.v0138 = true;
+    try {
+      const page = await openCs(env);
+      await hookToasts(page);
+      const n0 = (env.st.sbKv.log || []).length;
+      /* 端末の手元は pl_b を知らない（古い控え）まま、pl_a を pl_b と同じ開始日へ動かして送る */
+      const r = await page.evaluate(async (f) => {
+        SYNC.stopPolling();
+        const me = DB.residents.find((x) => x.id === 'fl01');
+        me.nextPlans = me.nextPlans.filter((p) => p.id !== 'pl_b');
+        const p = me.nextPlans.find((q) => q.id === 'pl_a');
+        p.from = f; p.updatedAt = CarePlanCalc.stampAfter(p.updatedAt, Date.now()); csPlanEdited_[p.id] = 1;
+        saveDB(); if (SYNC._pushTimer) { clearTimeout(SYNC._pushTimer); SYNC._pushTimer = null; }
+        const ok = await SYNC.push();
+        await new Promise((res) => setTimeout(res, 300));
+        return { ok, dirty: SYNC._dirty === true, band: (document.getElementById('cs-app-warn') || {}).textContent || '' };
+      }, LATER2);
+      await waitFor(() => page.evaluate(() => !SYNC._busy && !SYNC._dirty), 12000);
+      const me = env.st.sbKv.data.residents[0];
+      t('(14b) 送信は2本: planlost で断られ、統合して送り直すと通る', J(putLog(env, n0)) === J(['planstale:planlost', 'ok']), putLog(env, n0));
+      t('(14b) サーバーの予約は1つ（同じ開始日の2つにしない）・外した予約は planGone に開始日で載る', (me.nextPlans || []).length === 1
+        && (me.planGone || []).some((g) => g.id !== me.nextPlans[0].id && (g.id === 'pl_a' || g.id === 'pl_b') && g.at === LATER2), { plans: (me.nextPlans || []).map((p) => p.id + ':' + p.from), gone: me.planGone });
+      t('(14b) 黙って「保存完了」にせず「予約 1件は…」を知らせる・未送信は残らない', await page.evaluate(() => window.__toasts.some((m) => /予約 1件は/.test(m)) && !SYNC._dirty), [r, await page.evaluate(() => window.__toasts)]);
+      await page.close();
+    } finally { endChecks(env, '(14b)'); await env.context.close(); }
+  }
+  {
+    console.log('\n— (14c) 強制保存: 手元にサーバーの予約が無い時は上書きせず、理由に合う文を出す —');
+    const db0 = baseDb((me) => { me.nextPlans = [mkPlan('pl_a', LATER, '2026-11-01T00:00:00.000Z'), mkPlan('pl_b', LATER2, '2026-11-20T00:00:00.000Z')]; });
+    const env = await makeEnv({ db: db0, flags: ROUTED });
+    env.st.sbKv.v0138 = true;
+    try {
+      const page = await openCs(env);
+      await page.evaluate(() => { SYNC.stopPolling(); const me = DB.residents.find((x) => x.id === 'fl01'); me.nextPlans = me.nextPlans.filter((p) => p.id !== 'pl_b'); saveLocalOnly(); });
+      const n0 = env.st.rpc.filter((r) => r.fn === 'kv_put').length;
+      const p = page.evaluate(() => syncForcePush());
+      await waitFor(() => page.evaluate(() => { const d = document.querySelector('dialog.sud-dlg[open]'); return d && /このローカルのデータで上書きします/.test(d.innerText); }), 10000);
+      await sudOk(page);
+      const msg = await waitFor(() => page.evaluate(() => { const d = document.querySelector('dialog.sud-dlg[open]'); return d && !/このローカルのデータで上書きします/.test(d.innerText) ? d.innerText : null; }), 10000);
+      t('(14c) 「ほかの端末で作った・直した予約が、この端末にありません…」を出す', !!msg && msg.includes('ほかの端末で作った・直した予約が、この端末にありません'), msg);
+      if (msg) await sudOk(page);
+      await Promise.race([p.catch(() => {}), sleep(10000)]);
+      await sleep(800);
+      const after = env.st.rpc.filter((r) => r.fn === 'kv_put').slice(n0);
+      t('(14c) 強制保存（p_force）は送らない・サーバーの予約は2つのまま', !after.some((r) => r.body.p_force === true) && env.st.sbKv.data.residents[0].nextPlans.length === 2, after.length);
+      await page.close();
+    } finally { endChecks(env, '(14c)'); await env.context.close(); }
   }
 }
 
