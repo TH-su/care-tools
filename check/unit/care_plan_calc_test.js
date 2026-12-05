@@ -372,5 +372,86 @@ console.log('■ 共通 DB の写し（SQL）と同じ答え（check/fixtures/ca
   t('10-1 全件で applyDue の答えが expected と一字一句同じ', bad.length === 0, bad);
 }
 
+console.log('■ 11. 共通 DB の 0138（planlost・planold）を流しても正しい保存が断られない（2026-12-05 反証レビュー）');
+{
+  /* 直す前の部品（関数が無い）でも落ちずに✗を数えられるように、無い時は必ず外れる代わりを使う */
+  const SR = typeof C.staleReason === 'function' ? C.staleReason : () => ({ missing: true });
+  const SA = typeof C.stampAfter === 'function' ? C.stampAfter : (p, n) => new Date(n).toISOString();
+  /* 共通 DB の private.cs_plan_reject_stale（0136＋0138）の写し staleReason。0138 の試験 98cp-13 の場面を写す（架空の利用者 cpv-r1・cpv-r2） */
+  const dres = () => ({ residents: [
+    { id: 'cpv-r1', events: [ev('e1', 1, '09:00', '09:30')], planGen: 1, planFrom: '2026-04-01', planGone: [{ id: 'pl_x', at: '2026-04-01' }],
+      nextPlans: [{ id: 'pl_a', from: '2099-01-01', careLevel: '要介護2', note: '見本の予約', events: [ev('e5', 4, '13:00', '13:30')], updatedAt: '2026-11-01T00:00:00.000Z' },
+                  { id: 'pl_b', from: '2099-06-01', careLevel: '', events: [], updatedAt: '2026-11-02T00:00:00.000Z' }] },
+    { id: 'cpv-r2', events: [ev('e2', 2, '10:00', '10:30')] }] });
+  const R = (o) => J(SR(dres(), o));
+  const lost = J({ rid: 'cpv-r1', reason: 'planlost' }), old = J({ rid: 'cpv-r1', reason: 'planold' });
+  let d = dres(); d.residents[0].nextPlans.shift();
+  t('11-1 planlost: 予約を planGone に載せずに消す（13a）', R(d) === lost, R(d));
+  d = dres(); d.residents[0].nextPlans = [];
+  t('11-2 planlost: 全部消す（13a）', R(d) === lost);
+  d = dres(); delete d.residents[0].nextPlans; delete d.residents[0].planGone;
+  t('11-3 planlost: 予約の無い端末の中身（13c）', R(d) === lost);
+  d = dres(); d.residents[0].nextPlans[0].updatedAt = '2026-10-01T00:00:00.000Z';
+  t('11-4 planold: 同じ予約の時刻が前より前（13b）', R(d) === old, R(d));
+  d = dres(); d.residents[0].nextPlans[0].updatedAt = '2026-11-01T08:59:59+09:00';
+  t('11-5 planold: 時差つきの1秒前（13b）', R(d) === old);
+  d = dres(); d.residents[0].planGen = 0; d.residents[0].nextPlans = [];
+  t('11-6 今の3つが先: 世代が下がる → gen（13f）', J(SR(dres(), d)) === J({ rid: 'cpv-r1', reason: 'gen' }));
+  d = dres(); d.residents[0].planFrom = '2026-05-01'; d.residents[0].nextPlans = [];
+  t('11-7 今の3つが先: 開始日が違う → from（13f）', J(SR(dres(), d)) === J({ rid: 'cpv-r1', reason: 'from' }));
+  d = dres(); d.residents[0].nextPlans.shift(); d.residents[0].planGone.push({ id: 'pl_a', at: '2026-11-28T01:00:00.000Z' });
+  t('11-8 通る: 取り消し（planGone に載せて消す・13g）', SR(dres(), d) === null);
+  d = dres(); d.residents[0].nextPlans[0].updatedAt = '2026-11-28T00:00:00.000Z'; d.residents[0].nextPlans[0].from = '2099-02-01';
+  t('11-9 通る: 新しい時刻で直す・同じ中身（13i）', SR(dres(), d) === null && SR(dres(), dres()) === null);
+  d = dres(); d.residents[0].nextPlans[0].updatedAt = '2026-01-01T00:00:00';
+  t('11-10 通る: 時刻が読めない（時差の無い形）は planold にしない（13j）', SR(dres(), d) === null);
+  d = dres(); d.residents[1].events[0].startTime = '11:30';
+  t('11-11 通る: 予約の無い方の予定の変更・その方を消す（13k）', SR(dres(), d) === null && SR(dres(), { residents: [dres().residents[0]] }) === null);
+  const due0 = dres(); due0.residents[0].nextPlans[0].from = '2026-11-01';
+  const sw = { residents: [C.applyDue(due0.residents[0], '2026-11-28').res, due0.residents[1]] };
+  t('11-12 通る: 切替で使った予約が planGone に載って消える（13h）', SR(due0, sw) === null && sw.residents[0].planGen === 2);
+  t('11-13 崩れた入力は null（13n）', SR(null, dres()) === null && SR(dres(), { residents: [null, 5, 'x', { id: 5 }] }) === null && SR({}, 'x') === null);
+
+  /* 反証レビュー 1: 時計の遅れた端末が予約を直す。前の updatedAt（時計の進んだ端末が付けた）より「今」が前でも、直した時刻は前より後になる */
+  const T = '2026-11-10T00:00:00.000Z', slowNow = Date.parse(T) - 3600000;
+  t('11-14 stampAfter: 今が前の時刻より前なら、前の1ミリ秒後', SA(T, slowNow) === '2026-11-10T00:00:00.001Z', SA(T, slowNow));
+  t('11-15 stampAfter: 今が後なら今・前が読めなければ今', SA(T, Date.parse(T) + 5000) === '2026-11-10T00:00:05.000Z' && SA('x', slowNow) === new Date(slowNow).toISOString() && SA(undefined, slowNow) === new Date(slowNow).toISOString());
+  const srv = dres(); srv.residents[0].nextPlans[0].updatedAt = T;
+  const naive = cp(srv); naive.residents[0].nextPlans[0].careLevel = '要介護3'; naive.residents[0].nextPlans[0].updatedAt = new Date(slowNow).toISOString();
+  t('11-16 （直す前）端末の時計で刻むと、共通 DB の 0138 は planold で断る', J(SR(srv, naive)) === old);
+  const mNaive = C.mergePlans(srv.residents[0], naive.residents[0]).res.nextPlans.find((p) => p.id === 'pl_a');
+  t('11-17 （直す前）統合はサーバーの古い方を採り、直した介護度が消える', mNaive.careLevel === '要介護2');
+  const fixed = cp(srv); fixed.residents[0].nextPlans[0].careLevel = '要介護3'; fixed.residents[0].nextPlans[0].updatedAt = SA(T, slowNow);
+  t('11-18 （直した後）前の時刻より後で刻めば断られない', SR(srv, fixed) === null);
+  const mFixed = C.mergePlans(srv.residents[0], fixed.residents[0]);
+  t('11-19 （直した後）統合でも直した方が残り、知らせの数は0', mFixed.res.nextPlans.find((p) => p.id === 'pl_a').careLevel === '要介護3' && mFixed.lostPlans === 0, mFixed.lostPlans);
+
+  /* 反証レビュー 2: 手元だけの確かめで、同じ開始日の予約が2つになる（サーバーで pl_b を 2099-01-01 に動かした・この端末は pl_a のまま） */
+  const s2 = dres(); s2.residents[0].nextPlans[1].from = '2099-01-01'; s2.residents[0].nextPlans[1].updatedAt = '2026-11-20T00:00:00.000Z';
+  const m2 = dres(); m2.residents[0].nextPlans[0].note = 'この端末で直したメモ'; m2.residents[0].nextPlans[0].updatedAt = '2026-11-21T00:00:00.000Z';
+  const mg = C.mergePlans(s2.residents[0], m2.residents[0]);
+  const ids = mg.res.nextPlans.map((p) => p.id);
+  t('11-20 同じ開始日の2つは1つだけ残す（updatedAt の新しい pl_a）', J(ids) === J(['pl_a']), ids);
+  t('11-21 外した pl_b は planGone に {id, at: 開始日} で載る', mg.res.planGone.some((g) => g.id === 'pl_b' && g.at === '2099-01-01'), mg.res.planGone);
+  const after = { residents: [mg.res, s2.residents[1]] };
+  t('11-22 統合の結果は共通 DB の planlost に当たらない（送り直しで回復する）', SR(s2, after) === null, SR(s2, after));
+  t('11-23 外した予約は（ほかの端末の物でも）lostDup に入る', J(mg.lostDup) === J(['pl_b']) && J(mg.lostSame) === '[]', [mg.lostDup, mg.lostSame]);
+  const m3 = dres(); m3.residents[0].nextPlans[1].from = '2099-01-01'; m3.residents[0].nextPlans[1].updatedAt = '2026-11-20T00:00:00.000Z';
+  const s3 = dres(); s3.residents[0].nextPlans[0].updatedAt = '2026-11-25T00:00:00.000Z';
+  const mg3 = C.mergePlans(s3.residents[0], m3.residents[0]);
+  t('11-24 この端末で動かした pl_b が負けた時は planGone に載り lostDup に入る・古い写しの pl_a は lostSame（画面はこのタブで直した予約だけ知らせる）', mg3.res.planGone.some((g) => g.id === 'pl_b') && J(mg3.lostDup) === J(['pl_b']) && J(mg3.lostSame) === J(['pl_a']) && SR(s3, { residents: [mg3.res] }) === null, [mg3.lostDup, mg3.lostSame]);
+  /* 同じ id でサーバーの方を採り、この端末の中身と違う時も数える（2台で同時に直した） */
+  const s4 = dres(); s4.residents[0].nextPlans[0].note = '甲の端末'; s4.residents[0].nextPlans[0].updatedAt = '2026-11-30T00:00:00.000Z';
+  const m4 = dres(); m4.residents[0].nextPlans[0].note = '乙の端末'; m4.residents[0].nextPlans[0].updatedAt = '2026-11-29T00:00:00.000Z';
+  t('11-25 2台で同じ予約を直した時、採らなかった方を lostSame に入れる', J(C.mergePlans(s4.residents[0], m4.residents[0]).lostSame) === J(['pl_a']));
+  /* 反証レビューの指摘（2026-12-05）: 共通 DB が鍵を並べ替えても、中身が同じなら lostSame に入れない */
+  const s5 = dres(), m5 = dres();
+  s5.residents[0].nextPlans[0] = JSON.parse(JSON.stringify(Object.keys(s5.residents[0].nextPlans[0]).sort().reduce((o, k) => { o[k] = s5.residents[0].nextPlans[0][k]; return o; }, {})));
+  t('11-27 鍵の並びだけが違う予約は lostSame に入れない', J(C.mergePlans(s5.residents[0], m5.residents[0]).lostSame) === '[]');
+  d = dres(); d.residents[0].nextPlans[0].updatedAt = '2026-10-01T00:00:00+0000';
+  t('11-28 時差にコロンの無い形は SQL と同じく読まない（planold にしない）', SR(dres(), d) === null, SR(dres(), d));
+  t('11-26 予約の無い方の統合は lostPlans 0・項目を足さない', (() => { const a = resNoPlan(), r = C.mergePlans(a, cp(a)); return r.lostPlans === 0 && J(r.res) === J(a); })());
+}
+
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 process.exit(fail ? 1 : 0);

@@ -27,7 +27,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '2026-11-27';
+  var VERSION = '2026-12-05';
   var NOTE_MAX = 80;
   var GONE_MAX = 20;
   /* diffEvents と mergePlans の droppedMine が比べる項目（units と著者印は比べない） */
@@ -205,8 +205,10 @@
     all.sort(function (x, y) { var d = ms(y.at) - ms(x.at); if (d) return d > 0 ? 1 : -1; return x.id < y.id ? -1 : (x.id > y.id ? 1 : 0); });
     return all.slice(0, GONE_MAX).sort(function (x, y) { var d = ms(x.at) - ms(y.at); if (d) return d > 0 ? 1 : -1; return x.id < y.id ? -1 : (x.id > y.id ? 1 : 0); });
   }
-  /* planGone の id を消し、from が重なった予約は updatedAt の新しい方だけ残す（崩れた予約・id の無い物はそのまま残す） */
-  function tidyPlans(list, goneList) {
+  /* planGone の id を消し、from が重なった予約は updatedAt の新しい方だけ残す（崩れた予約・id の無い物はそのまま残す）。
+     負けて外した予約は lost に {id, at: その予約の from} で返す（呼び出し側が planGone に載せる＝共通 DB の planlost に当たらないため・
+     at は applyDue と同じく開始日で、時計を使わない・2026-12-05 反証レビュー 2） */
+  function tidyPlans(list, goneList, lost) {
     var gone = {};
     goneList.forEach(function (g) { gone[g.id] = 1; });
     var keep = [], bestByFrom = {};
@@ -215,7 +217,11 @@
       keep.push(p);
       if (validPlan(p)) { var c = bestByFrom[p.from]; if (!c || cmpPlan(p, c) < 0) bestByFrom[p.from] = p; }
     });
-    keep = keep.filter(function (p) { return !validPlan(p) || bestByFrom[p.from] === p; });
+    keep = keep.filter(function (p) {
+      if (!validPlan(p) || bestByFrom[p.from] === p) return true;
+      if (Array.isArray(lost)) lost.push({ id: p.id, at: p.from });
+      return false;
+    });
     return sortPlans(keep);
   }
   function mergePlans(serverRes, mineRes) {
@@ -248,17 +254,95 @@
     }
     /* 予約はどの場合も「両方の id の和 − 両方の planGone の和」（2026-11-27 反証レビュー A2）。切替で使った予約は applyDue が planGone に
        載せるので生き返らない。負けた側で新しく作った・直した予約は残る。同じ id は updatedAt の新しい方（同じならサーバー） */
-    var byId = {}, extra = [];
+    /* lostPlans … 統合で中身が残らなかった予約の数（この端末の予約で、同じ id でサーバーの方を採って中身が違う物と、同じ開始日で負けて外した予約・同じ予約は1つと数える）。
+       lostSame＝同じ id でサーバーの方を採った予約の id（この端末の古い写しも入る＝画面はこのタブで直した予約だけを知らせる）、lostDup＝同じ開始日で外した予約の id（いつも知らせる）。
+       （2026-12-05 反証レビュー 1・2・数え方は仮置き） */
+    var byId = {}, extra = [], lostIds = {}, mineById = {};
     sPlans.forEach(function (p) { if (isObj(p) && typeof p.id === 'string' && p.id !== '') { if (!has(byId, p.id)) byId[p.id] = p; } else extra.push(p); });
     mPlans.forEach(function (p) {
       if (!(isObj(p) && typeof p.id === 'string' && p.id !== '')) return; /* id の無い物はサーバー側のものだけ残す */
+      if (!has(mineById, p.id)) mineById[p.id] = p;
       if (!has(byId, p.id) || ms(p.updatedAt) > ms(byId[p.id].updatedAt)) byId[p.id] = p;
     });
+    var goneSet = {};
+    gone.forEach(function (g) { goneSet[g.id] = 1; });
+    Object.keys(mineById).forEach(function (id) {
+      if (goneSet[id] || !has(byId, id) || byId[id] === mineById[id]) return;
+      if (canon(byId[id]) !== canon(mineById[id])) lostIds[id] = 1;   /* 鍵の並びに依らずに比べる（共通 DB の jsonb は鍵を並べ替える・反証レビュー 2） */
+    });
     var base = clone(Object.keys(byId).map(function (k) { return byId[k]; }).concat(extra));
-    var plans = tidyPlans(base, gone);
+    var lost = [];
+    var plans = tidyPlans(base, gone, lost);
+    if (lost.length) {
+      lost.forEach(function (g) { lostIds[g.id] = 1; });   /* 同じ開始日で外した予約は、どちらの端末の物でも数える（黙って外さない） */
+      gone = mergeGone(gone, lost);
+    }
+    var lostPlans = Object.keys(lostIds).length;
+    var lostDup = lost.map(function (g) { return g.id; });
+    var lostSame = Object.keys(lostIds).filter(function (id) { return lostDup.indexOf(id) < 0; });
     if (hadPlans || plans.length) out.nextPlans = plans;
     if (hadGone || gone.length) out.planGone = gone;
-    return { res: out, tookGen: tookGen, droppedMine: dropped };
+    return { res: out, tookGen: tookGen, droppedMine: dropped, lostPlans: lostPlans, lostSame: lostSame, lostDup: lostDup };
+  }
+
+  /* ── 予約を直した時の時刻（2026-12-05 反証レビュー 1） ──
+     予約の updatedAt は端末の時計なので、時計の遅れた端末が直すと前の時刻より前になり、統合でサーバーの古い方が勝ち、共通 DB の planold にも当たる。
+     直した時は「今の時刻」と「前の updatedAt の 1 ミリ秒後」の遅い方を書く（前が読めない時は今の時刻）。比べ方（mergePlans・cmpPlan・共通 DB）は変えない */
+  /* 鍵の並びに依らない写し（中身が同じかを比べるだけに使う） */
+  function canon(x) {
+    if (Array.isArray(x)) return '[' + x.map(canon).join(',') + ']';
+    if (isObj(x)) return '{' + Object.keys(x).sort().map(function (k) { return JSON.stringify(k) + ':' + canon(x[k]); }).join(',') + '}';
+    return JSON.stringify(x === undefined ? null : x);
+  }
+  function stampAfter(prevIso, nowMs) {
+    var now = typeof nowMs === 'number' && isFinite(nowMs) ? nowMs : Date.now();
+    var p = ms(prevIso), t = p === -Infinity ? now : Math.max(now, p + 1);
+    try { return new Date(t).toISOString(); } catch (e) { return new Date(now).toISOString(); }
+  }
+
+  /* ── 共通 DB が保存を断る中身か（private.cs_plan_reject_stale の 0136＋0138 の写し・2026-12-05） ──
+     prev＝サーバーの今の中身、next＝送る中身（どちらも { residents: [...] }）。断る時は { rid, reason }（reason は gen・from・gone・planlost・planold）、
+     断らない時は null。前の版の同じ id は先の1人、新の版は同じ id の全員を比べる。崩れた入力で例外を出さない（null） */
+  /* 共通 DB の private.cs_plan_ms と同じ読み方: Z・時差つきの日時と日付だけの形だけを読む（時差の無い日時は読まない＝JS では端末の時刻で読むため） */
+  function msDb(s) {
+    if (typeof s !== 'string') return -Infinity;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s) && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(s)) return -Infinity;
+    if (s.slice(0, 4) === '0000') return -Infinity;   /* SQL は 0 年を読まない */
+    return ms(s);
+  }
+  function staleReason(prev, next) {
+    try {
+      if (!isObj(prev) || !Array.isArray(prev.residents) || !isObj(next) || !Array.isArray(next.residents)) return null;
+      var old = {};
+      prev.residents.forEach(function (o) { if (isObj(o) && typeof o.id === 'string' && o.id !== '' && !has(old, o.id)) old[o.id] = o; });
+      var pfOf = function (r) { return typeof r.planFrom === 'string' ? r.planFrom : ''; };
+      var idsOf = function (list) { var m = {}; (Array.isArray(list) ? list : []).forEach(function (q) { if (isObj(q) && typeof q.id === 'string' && q.id !== '') m[q.id] = 1; }); return m; };
+      for (var i = 0; i < next.residents.length; i++) {
+        var n = next.residents[i];
+        if (!(isObj(n) && typeof n.id === 'string' && n.id !== '')) continue;
+        var o = old[n.id];
+        if (!o) continue;
+        var rid = n.id, og = gen(o), ng = gen(n);
+        if (ng < og) return { rid: rid, reason: 'gen' };
+        if (ng === og && og >= 1 && pfOf(o) !== pfOf(n)) return { rid: rid, reason: 'from' };
+        var nPlans = Array.isArray(n.nextPlans) ? n.nextPlans : [];
+        if (Array.isArray(o.planGone) && Array.isArray(n.nextPlans)) {
+          var og_ = idsOf(o.planGone);
+          if (nPlans.some(function (q) { return isObj(q) && typeof q.id === 'string' && og_[q.id]; })) return { rid: rid, reason: 'gone' };
+        }
+        if (!Array.isArray(o.nextPlans)) continue;
+        var nIds = idsOf(nPlans), nGone = idsOf(n.planGone), seen = {};
+        for (var j = 0; j < o.nextPlans.length; j++) {
+          var p = o.nextPlans[j];
+          if (!validPlan(p) || seen[p.id]) continue;
+          seen[p.id] = 1;
+          if (!nIds[p.id] && !nGone[p.id]) return { rid: rid, reason: 'planlost' };
+          var at = msDb(p.updatedAt);
+          if (at !== -Infinity && nPlans.some(function (q) { return isObj(q) && q.id === p.id && msDb(q.updatedAt) !== -Infinity && msDb(q.updatedAt) < at; })) return { rid: rid, reason: 'planold' };
+        }
+      }
+      return null;
+    } catch (e) { return null; }
   }
 
   /* ── 年表の材料 ── */
@@ -297,7 +381,7 @@
   var api = { VERSION: VERSION, NOTE_MAX: NOTE_MAX, GONE_MAX: GONE_MAX, EV_FIELDS: EV_FIELDS, EV_LABELS: EV_LABELS,
     todayJst: todayJst, isYmd: isYmd, sortPlans: sortPlans, normPlans: normPlans, eventsFor: eventsFor, levelFor: levelFor,
     applyDue: applyDue, resolveLevel: resolveLevel, mergePlans: mergePlans, diffEvents: diffEvents, planSummary: planSummary,
-    validatePlanInput: validatePlanInput };
+    validatePlanInput: validatePlanInput, stampAfter: stampAfter, staleReason: staleReason };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CarePlanCalc = api;
 })(typeof window !== 'undefined' ? window : this);
