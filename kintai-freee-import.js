@@ -239,11 +239,14 @@
     return rows;
   }
 
-  /* rows の src → 勤怠の合計の値（vals）。欄が無い時は 0 */
+  /* rows の src → 勤怠の合計の値（vals）。欄が無い時は 0
+     freee の所定外（overtime_except_normal）は法定内残業（overtime_within_statutory）を含まない。総労働＝所定内＋法定内残業＋所定外＋法定休日で、
+     明細の時間外労働（1.25倍）の時間は所定外の欄と同じ（2026-12-05 に本番の取り込み済み375行と11月の明細で確かめた）。
+     前は所定外から法定内残業を引いていたため、両方がある人の法定外が少なくなり、4つの和が合わず取り込みで断っていた */
   function valsOf(src) {
     var g = function (k) { var n = src[k]; return typeof n === 'number' && isFinite(n) ? n : 0; };
     var li = g('total_overtime_within_statutory_work_mins');
-    var lo = Math.max(0, g('total_overtime_except_normal_work_mins') - li);
+    var lo = g('total_overtime_except_normal_work_mins');
     return {
       workDays: g('work_days'), workMin: g('total_work_mins'), schedInMin: g('total_normal_work_mins'),
       legalInOverMin: li, legalOverMin: lo, holidayMin: g('total_holiday_work_mins'), nightMin: g('total_latenight_work_mins'),
