@@ -614,8 +614,8 @@ console.log('\n— 12. 取り込みの一致率（correctionKinds・metricOf・s
   t('★取り込みを開いた時に欄を描く', /yjMetPaint_\(\)/.test(cut3(RM3, 'yjOpen_')));
   t('★現場用への切り替えでは欄を空にする（端末の記録は消さない）', /mt\.textContent=''/.test(cut3(RM3, 'yjPurge_')) && !/removeItem/.test(cut3(RM3, 'yjPurge_')));
   const modal = RM3.slice(RM3.indexOf('<div class="modal" id="mYakujo"'), RM3.indexOf('<!-- 端末用途ガード'));
-  t('★欄は取り込みの窓（#mYakujo）の中にあり、窓ごと印刷しない', /<div class="box">[\s\S]*<p class="yj-met" id="yjMetric"><\/p>\s*<div class="yj-body" id="yjBody"><\/div>\s*<\/div>\s*<\/div>\s*$/.test(modal.trim() + '\n') && /@media print\{ #mYakujo,#yjOpen\{display:none !important\} \}/.test(RM3));
-  t('共有部品の版（?v=）を上げた', /yakujo-calc\.js\?v=2026-12-05"/.test(RM3));
+  t('★欄は取り込みの窓（#mYakujo）の中にあり、窓ごと印刷しない', /<div class="box">[\s\S]*<p class="yj-met" id="yjMetric"><\/p>\s*<!--[^\n]*-->\s*<p class="yj-met-warn" id="yjMetWarn" role="status" hidden><\/p>\s*<div class="yj-body" id="yjBody"><\/div>\s*<\/div>\s*<\/div>\s*$/.test(modal.trim() + '\n') && /@media print\{ #mYakujo,#yjOpen\{display:none !important\} \}/.test(RM3));
+  t('共有部品の版（?v=）を上げた', /yakujo-calc\.js\?v=2026-12-06"/.test(RM3));
 }
 
 /* ── まとめて反映できるか（bulkCheck・半自動・代表者の決定 2026-11-04）──
@@ -901,6 +901,66 @@ console.log('\n[まとめて反映の画面（resident-master.html）]');
   t('★判定は YakujoCalc.bulkCheck で行い、確認表と同じ組み立て（yjBuild_）で行を作る', /yjBuild_\(cur, x\.d, r\[1\]\)/.test(pl) && /YakujoCalc\.bulkCheck\(/.test(pl));
   t('★読んだ定期薬・行を端末に保存しない', !/localStorage|sessionStorage|indexedDB|console\./.test(ba + pl + bh));
   t('★一覧に出す文字はすべて esc を通す', !/\+\s*(c\.name|r\.cur|r\.line)\s*\+/.test(bh.replace(/esc\([^)]*\)/g, '')));
+}
+
+console.log('\n— 12b. 一致率の注意（metricAlert・2026-12-06 本人指示・値は仮置き）—');
+{
+  const A = Y.METRIC_ALERT;
+  const S = o => Object.assign({ n: 10, match: 10, rows: 100, fixed: 0, name: 0, dose: 0, unit: 0, time: 0, other: 0 }, o);
+  t('目安の値は 最少5件・名簿90%・行80%（仮置き）', A.minN === 5 && A.match === 90 && A.line === 80, A);
+  t('★どちらも目安以上なら出さない', Y.metricAlert(S({})) === '');
+  t('★ちょうど目安（名簿 90%・行 80%）は「下回った」ではないので出さない', Y.metricAlert(S({ n: 10, match: 9, rows: 100, fixed: 20 })) === '', Y.metricAlert(S({ match: 9, fixed: 20 })));
+  const w1 = Y.metricAlert(S({ n: 10, match: 8 }));
+  t('★名簿の一致が目安未満（80%）なら出し、名簿の％と目安を書く・行は書かない', /^⚠ 直近 10 件/.test(w1) && /名簿の一致 80%（目安 90% 以上）/.test(w1) && !/直さずに使えた行/.test(w1), w1);
+  const w2 = Y.metricAlert(S({ rows: 100, fixed: 21 }));
+  t('★行の一致が目安未満（79%）なら出す', /直さずに使えた行 79%（目安 80% 以上）/.test(w2) && !/名簿の一致/.test(w2), w2);
+  const w3 = Y.metricAlert(S({ n: 6, match: 3, rows: 10, fixed: 5 }));
+  t('★両方下回れば両方を書く', /名簿の一致 50%/.test(w3) && /直さずに使えた行 50%/.test(w3), w3);
+  t('★小数は1桁（2/3 → 66.7%）', /名簿の一致 66\.7%/.test(Y.metricAlert(S({ n: 6, match: 4 }))), Y.metricAlert(S({ n: 6, match: 4 })));
+  t('★記録が最少件数未満（4件）なら、低くても出さない', Y.metricAlert(S({ n: 4, match: 0, rows: 10, fixed: 10 })) === '');
+  t('★最少件数ちょうど（5件）からは出す', Y.metricAlert(S({ n: 5, match: 0 })) !== '');
+  t('★行が0の時は行の一致を見ない（0で割らない）', Y.metricAlert(S({ rows: 0, fixed: 0 })) === '' && !/NaN|Infinity/.test(Y.metricAlert(S({ match: 0, rows: 0 }))));
+  t('★集計が無い・壊れている時は出さない', Y.metricAlert(null) === '' && Y.metricAlert(undefined) === '' && Y.metricAlert('x') === '' && Y.metricAlert({}) === '' && Y.metricAlert(Y.summarize(null)) === '');
+  /* 端末の控え → 集計 → 注意（直近30件だけで決まる） */
+  const r = (match, rows, fixed, i) => ({ at: '2026-11-' + String(1 + (i % 28)).padStart(2, '0') + 'T00:00:00.000Z', rows, match, fixed, name: fixed, dose: 0, unit: 0, time: 0, other: 0 });
+  let raw = null;
+  for (let i = 0; i < 10; i++) raw = Y.metricsSave(Y.metricsLoad(raw), r(false, 5, 3, i));
+  t('★控えから: 低い記録が続くと出す', Y.metricAlert(Y.summarize(Y.metricsLoad(raw))) !== '');
+  for (let i = 0; i < 30; i++) raw = Y.metricsSave(Y.metricsLoad(raw), r(true, 5, 0, i));
+  t('★控えから: 新しい30件が良ければ、古い低い記録は数えず出さない', Y.metricAlert(Y.summarize(Y.metricsLoad(raw))) === '');
+  t('★壊れた控えでも出さず止めない', Y.metricAlert(Y.summarize(Y.metricsLoad('{壊れた'))) === '');
+  const txt = Y.metricAlert(S({ n: 10, match: 0, rows: 10, fixed: 10 }));
+  t('★文に出すのは件数・％・目安だけ（数字と決まった語）', !/[<>]/.test(txt) && txt.replace(/[0-9.%]/g, '').indexOf('件') > 0, txt);
+
+  /* 画面の配線: 帯（#yjMetWarn）を偽の localStorage で動かす */
+  const RMw = readMaster(path.join(ROOT, 'resident-master.html'));
+  const cutw = (src, name) => { const h = src.indexOf('function ' + name + '('); let i = src.indexOf('{', h), d = 0; for (; i < src.length; i++) { if (src[i] === '{') d++; else if (src[i] === '}') { d--; if (d === 0) return src.slice(h, i + 1); } } };
+  const box = (role, list) => {
+    const store = {}, el = { textContent: '' }, wn = { textContent: '前', hidden: false };
+    if (list) store.yj_metrics = JSON.stringify({ v: 1, list });
+    const b = { YakujoCalc: Y, String, JSON, Date, role, localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } },
+      $: id => (id === 'yjMetric' ? el : id === 'yjMetWarn' ? wn : null), el, wn };
+    b.getDeviceRole = () => b.role;
+    vm.createContext(b);
+    vm.runInContext(RMw.match(/var YJ_MET_KEY='[^']*';/)[0] + '\n' + ['yjCalcOk_', 'yjMetOk_', 'yjMetRead_', 'yjMetAdd_', 'yjMetPaint_'].map(n => cutw(RMw, n)).join('\n'), b);
+    return b;
+  };
+  const lowL = Array.from({ length: 6 }, (_, i) => r(false, 5, 2, i)), hiL = Array.from({ length: 6 }, (_, i) => r(true, 5, 0, i));
+  const lo = box('office', lowL); lo.yjMetPaint_();
+  t('★事務所PC・低い記録: 開いた時に帯を出し、文を textContent で入れる', lo.wn.hidden === false && /^⚠ 直近 6 件/.test(lo.wn.textContent), lo.wn);
+  const hi = box('office', hiL); hi.yjMetPaint_();
+  t('★事務所PC・良い記録: 帯を隠して空にする', hi.wn.hidden === true && hi.wn.textContent === '', hi.wn);
+  const fl = box('field', lowL); fl.yjMetPaint_();
+  t('★現場端末: 低い記録が残っていても帯を出さない', fl.wn.hidden === true && fl.wn.textContent === '', fl.wn);
+  const z = box('office'); z.yjMetPaint_();
+  t('★記録0件: 帯を出さない', z.wn.hidden === true);
+  const ad = box('office', Array.from({ length: 4 }, (_, i) => r(false, 5, 2, i))); ad.yjMetPaint_();
+  const before = ad.wn.hidden; ad.yjMetAdd_(Y.metricOf({ autoId: '', pickId: '12', rows: [] }));
+  t('★反映して5件目の低い記録が入ると、その場で帯を出す', before === true && ad.wn.hidden === false, ad.wn);
+  const pw = cutw(RMw, 'yjMetPaint_');
+  t('★帯は textContent と hidden だけで出す（innerHTML を使わない）', /wn\.textContent=w; wn\.hidden=!w;/.test(pw) && !/innerHTML/.test(pw));
+  t('★現場用への切り替えで帯も消す（端末の記録は消さない）', /mw\.hidden=true/.test(cutw(RMw, 'yjPurge_')) && !/removeItem/.test(cutw(RMw, 'yjPurge_')));
+  t('★帯の見た目は画面の注意の色（地 --warn-bg・字 #8a3a00）', /\.yj-met-warn\{[^}]*background:var\(--warn-bg\)[^}]*color:var\(--mpk-warn,#8a3a00\)/.test(RMw));
 }
 
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');

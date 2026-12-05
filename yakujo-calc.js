@@ -1107,6 +1107,27 @@
       s.fixed + '/' + s.rows + ' 行（薬名 ' + s.name + '・量 ' + s.dose + '・単位 ' + s.unit + '・時点 ' + s.time + '・その他 ' + s.other + '）';
   }
 
+  /* 一致率の注意（2026-12-06 本人指示・値は仮置き）──
+     直近の記録（summarize の戻り値）で、名簿の一致率か行の一致率（人が直さずに使えた行の割合）が目安を「下回った」（未満）時だけ、
+     取り込み画面の上に出す注意の文を返す。出さない時は ''。
+     ★記録が METRIC_ALERT.minN 件に満たない時は出さない（1・2件の外れで出し続けない）。行が0の時は行の一致率を見ない。
+     ★文に出すのは件数と％と目安だけ（氏名・薬名は記録に無い）。画面は textContent で入れる */
+  var METRIC_ALERT = { minN: 5, match: 90, line: 80 };
+  function pct(a, b) { return Math.round(a / b * 1000) / 10; }
+  function metricAlert(s) {
+    if (!s || typeof s !== 'object' || !(s.n >= METRIC_ALERT.minN)) return '';
+    var low = [];
+    var mr = pct(s.match, s.n);
+    if (isFinite(mr) && mr < METRIC_ALERT.match) low.push('名簿の一致 ' + mr + '%（目安 ' + METRIC_ALERT.match + '% 以上）');
+    if (s.rows > 0) {
+      var lr = pct(s.rows - s.fixed, s.rows);
+      if (isFinite(lr) && lr < METRIC_ALERT.line) low.push('直さずに使えた行 ' + lr + '%（目安 ' + METRIC_ALERT.line + '% 以上）');
+    }
+    if (!low.length) return '';
+    return '⚠ 直近 ' + s.n + ' 件の読み取りの一致が下がっています：' + low.join('・') +
+      '。この先の書類は、振り分けた方と確認表の薬名・量・時点を、いつもより丁寧に確かめてから反映してください。';
+  }
+
   /* ── 12. 反映の見直しの印（2026-11-11 代表者の決定）──
      まとめて反映・完全入れ替えで定期薬を消した・変えた方に、詳細画面の「薬剤情報」の欄で7日間「見直してください」の印を出し、
      7日を過ぎて見直されていない方は赤い「期限切れ」の印にして反映から14日まで残し（2026-11-13 代表者の決定）、
@@ -1260,8 +1281,8 @@
     parseRows: parseRows, looksDrug: looksDrug, stripEnum: stripEnum, snap: snap, lineSpec: lineSpec, shortDays: shortDays, splitMaker: splitMaker, stem: stem, matchCurrent: matchCurrent, sameMeaning: sameMeaning, buildRows: buildRows, judge: judge, buildAfter: buildAfter,
     startDate: startDate, useDate: useDate, bulkCheck: bulkCheck, clinicPlan: clinicPlan, planRows: planRows, replaceAll: replaceAll, parseLabeled: parseLabeled, cleanDrugName: cleanDrugName, canonKey: canonKey, yjIndex: yjIndex, yjOf: yjOf, yjLookup: function (text) { var idx = yjIndex(text); return idx ? function (name) { return yjOf(name, idx); } : null; }, lineName: lineName, drugKey: drugKey,
     fnv8: fnv8, srcKey: srcKey, logRows: logRows, nz: nz, kn: kn, dist: dist,
-    correctionKinds: correctionKinds, metricOf: metricOf, metricsLoad: metricsLoad, metricsSave: metricsSave, summarize: summarize, metricText: metricText,
-    METRIC_MAX: METRIC_MAX,
+    correctionKinds: correctionKinds, metricOf: metricOf, metricsLoad: metricsLoad, metricsSave: metricsSave, summarize: summarize, metricText: metricText, metricAlert: metricAlert,
+    METRIC_MAX: METRIC_MAX, METRIC_ALERT: METRIC_ALERT,
     logCount: logCount, goneLines: goneLines, reviewKind: reviewKind, reviewMark: reviewMark, reviewPending: reviewPending, reviewCounts: reviewCounts,
     reviewMenuDue: reviewMenuDue, replaceAudit: replaceAudit, jst: jst, REVIEW_DAYS: REVIEW_DAYS, REVIEW_KEEP_DAYS: REVIEW_KEEP_DAYS, AUTO_STOP_FROM: AUTO_STOP_FROM, AUTO_STOP_TO: AUTO_STOP_TO, nameZoom: nameZoom };
   if (typeof module === 'object' && module.exports) module.exports = api;

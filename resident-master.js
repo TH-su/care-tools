@@ -5139,7 +5139,7 @@ function yjPurge_(){
   yjpPurge_();   /* 写真を入れる帯（2026-10-23） */
   try{ $('mYakujo').classList.remove('on'); $('yjBody').innerHTML=''; var b=$('yjOpen'); if(b) b.hidden=true; }catch(e){}
   if(typeof yrPurge_==='function') yrPurge_();   /* 薬情の見直しの一覧（全員の記録をメモリに持つ）も捨てる（2026-11-11） */
-  try{ var mt=$('yjMetric'); if(mt) mt.textContent=''; }catch(e){}   /* 一致率の欄も消す（端末の記録は消さない） */
+  try{ var mt=$('yjMetric'); if(mt) mt.textContent=''; var mw=$('yjMetWarn'); if(mw){ mw.textContent=''; mw.hidden=true; } }catch(e){}   /* 一致率の欄と注意も消す（端末の記録は消さない） */
 }
 
 /* ── 取り込みの一致率（2026-10-26 代表者の決定）──
@@ -5159,9 +5159,15 @@ function yjMetAdd_(rec){
   yjMetPaint_();
 }
 function yjMetPaint_(){
-  var el=$('yjMetric'); if(!el) return;
-  if(getDeviceRole()==='field'||!yjMetOk_()){ el.textContent=''; return; }
-  el.textContent=YakujoCalc.metricText(YakujoCalc.summarize(yjMetRead_()));
+  var el=$('yjMetric'), wn=$('yjMetWarn');
+  var off=function(){ if(wn){ wn.textContent=''; wn.hidden=true; } };
+  if(!el){ off(); return; }
+  if(getDeviceRole()==='field'||!yjMetOk_()){ el.textContent=''; off(); return; }
+  var sum=YakujoCalc.summarize(yjMetRead_());
+  el.textContent=YakujoCalc.metricText(sum);
+  /* 一致率が目安を下回った時だけ、取り込みの前（ファイルを選ぶ前から）に注意を出す（2026-12-06 本人指示・値は仮置き） */
+  var w=(typeof YakujoCalc.metricAlert==='function')?YakujoCalc.metricAlert(sum):'';
+  if(wn){ wn.textContent=w; wn.hidden=!w; }
 }
 
 /* ── 1. 結果のファイルを読む ── */
