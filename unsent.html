@@ -7,6 +7,16 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
+<!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
+<link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
+<link rel="preload" as="script" href="supabase-js-2.112.4.js">
+<link rel="preload" as="script" href="su-auth.js?v=2026-11-21">
+<link rel="preload" as="script" href="unsent-calc.js?v=2026-11-14">
+<link rel="preload" as="script" href="unsent.js?v=2026-11-14.2">
+<link rel="preload" as="script" href="su-shell.js?v=2026-11-28.2">
+<link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
+<link rel="preload" as="script" href="su-report.js?v=2026-12-04">
+<!-- /su-preload -->
 <title>未送信の一覧</title>
 <!--
   未送信の一覧（代表者の決定 2026-11-14【訂正】）

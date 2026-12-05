@@ -9,6 +9,18 @@
 <meta http-equiv="Cache-Control" content="no-store">
 <!-- 読み込めるのはこのサイトのファイルと、受け口 kintai-self（1つの住所）だけ。画面内に直書きのスクリプトは置かない -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://jhbernqawjrzqwrmqrih.supabase.co/functions/v1/kintai-self; base-uri 'none'; form-action 'none'; object-src 'none'">
+<!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
+<link rel="preload" as="script" href="shift-symbols.js?v=2026-12-01">
+<link rel="preload" as="script" href="kintai-calc.js?v=2026-12-04">
+<link rel="preload" as="script" href="kintai-leave.js?v=2026-11-20.4">
+<link rel="preload" as="script" href="kintai-self-calc.js?v=2026-11-27">
+<link rel="preload" as="script" href="kintai-self.js?v=2026-11-28.2">
+<link rel="preload" as="script" href="kintai-extras.js?v=2026-11-25">
+<link rel="preload" as="script" href="kintai-board-calc.js?v=2026-11-25">
+<link rel="preload" as="script" href="kintai-self-board.js?v=2026-11-25">
+<link rel="preload" as="script" href="kintai-self-slip.js?v=2026-11-28">
+<link rel="preload" as="script" href="su-report.js?v=2026-12-04">
+<!-- /su-preload -->
 <title>自分の勤怠</title>
 <!--
   自分の勤怠（職員本人のスマホの画面・2026-11-20 新設・契約 ~/Claude/Work/勤怠管理アプリ/ROOT-v5-freee.md「段5」と「段5 の設計の改め」・care-backend 統合 0114・受け口 kintai-self）
