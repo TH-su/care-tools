@@ -189,7 +189,7 @@ function supabaseBox() {
     const pick = (re) => (R.match(re) || [''])[0];
     const code = [
       "var TOOL = '見本の画面', FILE = 'kintai.html';",
-      pick(/var NOTE_KIND = '[^']*';/), pick(/var AUTO_NOTE_MAX = \d+;/), pick(/var AUTO_MAX_PER_LOAD = \d+;/),
+      pick(/var NOTE_KIND = '[^']*';/), pick(/var AUTO_NOTE_MAX = \d+;/), pick(/var QUIET_KIND = '[^']*';/), pick(/var AUTO_MAX_PER_LOAD = \d+;/),
       'var ERRORS = [], NOTES = [], autoSent = 0, autoNoteSent = 0, autoNoteWhere = {};',
       pick(/var HINT_CLS = \[[^\]]*\];/),
       'function canSend() { return true; } function autoThrottled() { return false; }',
@@ -197,7 +197,8 @@ function supabaseBox() {
       'function send(b) { sent.push(b); return Promise.resolve(); }',
       cut(R, 'function errType('), cut(R, 'function cleanWhere('), cut(R, 'function pushErr('), cut(R, 'function hintLine('),
       cut(R, 'function composeAuto('), cut(R, 'function autoSend('),
-      cut(R, 'window.SUErrors.onReport(function') + ');'
+      cut(R, 'window.SUErrors.onReport(function') + ');',
+      'window.__lists = function () { return [ERRORS.length, NOTES.length]; };'
     ].join('\n');
     new Function('window', 'sent', code)({ SUErrors: C.E }, sent);
     C.E.note('保存・同期の失敗', { code: 'PGRST303', message: 'JWT issued at future 見本 太郎' }, 'kintai:読み込み');
@@ -207,6 +208,18 @@ function supabaseBox() {
     t('★送る本文のどこにも文の中身（氏名）が無い', sent.length === 1 && !/見本 太郎|issued/.test(body), body);
     C.E.report('保存の失敗', 'ただの文字', 'kintai:保存');
     t('手がかりの区分が 不明 の時も行は出る（区分 不明）', /\n手がかり: 区分 不明\n/.test(sent[1] || ''), sent[1]);
+    /* 空だった catch を機械で記録つきにした分（種類「空のcatch」・2026-12-05）は、送らず控えにも載せない（速さの記録だけが数える） */
+    const W = { SUErrors: C.E };
+    new Function('window', 'sent', code)(W, sent);   /* 登録した時に前の記録が渡って送られる分は数えない */
+    const n0 = sent.length;
+    const before = W.__lists();
+    C.E.note('空のcatch', 'TypeError', 'ws:c.renderBoard.1');
+    C.E.note('空のcatch', { name: 'QuotaExceededError', code: '22' }, 'ws:c.lsSet.2');
+    t('★「空のcatch」の note は自動で送らない', sent.length === n0, sent.slice(n0));
+    t('★「空のcatch」の note は報告に付ける控え（エラー・保存の記録）にも載せない', JSON.stringify(W.__lists()) === JSON.stringify(before), { before, after: W.__lists() });
+    const n1 = sent.filter((b) => /空のcatch/.test(b)).length;
+    C.E.report('空のcatch', 'TypeError', 'ws:c.x.1');
+    t('同じ種類の名前でも report（画面に帯を出す方）は今までどおり送る（受け手は2つ登録してある）', n1 === 0 && sent.filter((b) => /空のcatch/.test(b)).length === 2, sent.length);
   }
 
   finished = true;

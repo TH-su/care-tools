@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-i4Cai3efYJ+RqVmlizhk7FXj2oTgOWR1K2Rwe6IJ70E='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-bvQKpBVDkDJHPjKdNVBFrn33A3K4o1o77z7LFc7EfPY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
@@ -10543,24 +10543,47 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       if (this._luBusy && this._luBusyYm === ym && now - this._luBusyAt >= 0 && now - this._luBusyAt < 8000) { this._luAgain = true; return; }
       var gen = (this._luGen = (this._luGen || 0) + 1);
       this._luBusy = true; this._luBusyYm = ym; this._luBusyAt = now; this._luAgain = false;
+      this._luFp = this.lastUpdateFp_(ym); this._luFpYm = ym;   /* 聞いた時の版の並び（同期の後の読み直しを省く目印） */
       if (this._luShownYm !== ym) this.showLastUpdate_(el, '');   /* 先に消す（月を切り替えた直後に前の月の「最終更新」を残さない） */
       this._luShownYm = ym;
       var keys = this.monthSyncKeys_(ym);
       var p = null;
       try { p = (window.SUKv && typeof SUKv.shiftLastUpdate === 'function') ? SUKv.shiftLastUpdate(keys) : null; } catch (e) { p = null; }
-      if (!p || typeof p.then !== 'function') { this._luBusy = false; this.showLastUpdate_(el, ''); return; }
+      if (!p || typeof p.then !== 'function') { this._luBusy = false; this._luFp = null; this.showLastUpdate_(el, ''); return; }
       var fin = function () {
         if (gen !== self._luGen) return;   /* 後から出した問い合わせが受け持つ */
         self._luBusy = false;
         if (self._luAgain && ym === self.ym) { self._luAgain = false; self.refreshLastUpdate_(); }
       };
       p.then(function (items) {
+        /* 読めなかった時も null で返る（su-kv.js の shiftLastUpdate は断られても失敗にしない）＝次の同期で聞き直す */
+        if (gen === self._luGen && (!items || typeof items !== 'object')) self._luFp = null;
         if (gen === self._luGen && ym === self.ym) self.showLastUpdate_(el, self.lastUpdateText_(items, keys));
         fin();
       }, function () {
-        if (gen === self._luGen) self.showLastUpdate_(el, '');
+        if (gen === self._luGen) { self._luFp = null; self.showLastUpdate_(el, ''); }   /* 失敗した時は次の同期で聞き直す */
         fin();
       });
+    },
+    /* 今の月の勤務表のキーごとの版を並べた目印。この端末が見た版（Store.meta.revs）が前に聞いた時と同じなら、
+     * 保存も取り込みも起きていない＝「最終更新」も変わらない。読めない時は null（省かずに聞く）（2026-12-05） */
+    lastUpdateFp_: function (ym) {
+      try {
+        var revs = (typeof Store !== 'undefined' && Store && Store.meta && Store.meta.revs) ? Store.meta.revs : null;
+        if (!revs) return null;
+        var keys = this.monthSyncKeys_(ym), out = [];
+        for (var i = 0; i < keys.length; i++) out.push(keys[i] + '=' + (Number(revs[keys[i]]) || 0));
+        return out.join('|');
+      } catch (e) { return null; }
+    },
+    /* 同期が終わった時の読み直し。版が前に聞いた時と同じ・同じ月・保存の応答待ちの後でない時は聞かない
+     * （取り込みのたびに同じ答えを聞き直していた・2026-12-05） */
+    refreshLastUpdateOnSync_: function (pushWaited) {
+      var fp = this.lastUpdateFp_(this.ym);
+      var age = Date.now() - (this._luBusyAt || 0);
+      var stale = !!this._luBusy && (age < 0 || age >= 8000);   /* 答えが返らないまま8秒を過ぎた問い合わせは当てにしない */
+      if (!pushWaited && !stale && fp !== null && this._luFp === fp && this._luFpYm === this.ym) return;
+      this.refreshLastUpdate_();
     },
     /* 「最終更新」を読み直す時か（純関数）: 同期済みになった時に、前が同期中か、保存の応答待ちの知らせの後だった時 */
     lastUpdateDue_: function (status, prevStatus, pushWaited) {
@@ -14370,7 +14393,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         /* 取得・保存が終わった時（同期中→同期済み）に「最終更新」を読み直す（2026-10-27）。
          * 保存の応答待ちの知らせの後に応答が届いて同期済みになった時も読み直す（2026-11-01） */
         if (status === 'dirty' && Store._pushWaitNotice) pushWaited = true;
-        if (self.lastUpdateDue_(status, prevStatus, pushWaited)) self.refreshLastUpdate_();
+        if (self.lastUpdateDue_(status, prevStatus, pushWaited)) self.refreshLastUpdateOnSync_(pushWaited);
         if (status !== 'dirty' && status !== 'syncing') pushWaited = false;
         prevStatus = status;
         badge.className = status;
