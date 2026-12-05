@@ -13,7 +13,8 @@ const fs = require('fs'), path = require('path'), http = require('http');
 const { readMaster } = require('../master-page.cjs');
 const { pathToFileURL } = require('url');
 const ROOT = path.join(__dirname, '..', '..');
-const read = f => readMaster(path.join(ROOT, f));
+const { ovFile } = require('./ov-view');   // 訪問 週間俯瞰は全支援俯瞰の「訪問だけ」（?view=visit）へ統合した（2026-12-05）。表の名前はそのまま、盤面ごとに組み直して読む
+const read = f => /^(visit|support)-overview\.html$/.test(f) ? ovFile(ROOT, f) : readMaster(path.join(ROOT, f));
 let pass = 0, fail = 0;
 function t(n, c, e) { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (e !== undefined ? '  → ' + JSON.stringify(e) : '')); } }
 

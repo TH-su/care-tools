@@ -777,6 +777,8 @@ const CENSUS = {
   "universe-sandbox/js/physics.js": [],
   "universe-sandbox/sw.js": [],
   "visit-overview.html": [],
+  "visit-overview.js": [],
+  "visit-overview-go.js": [],
   "weight-record.html": [
     [F, "b.innerHTML = '✅ 同期中'"],
     [F, "b.innerHTML = '⚠️ 接続エラー'"],

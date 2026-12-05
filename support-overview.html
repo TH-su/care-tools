@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme="keep-hdr">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-IZAkZ3yi3k1c/CEezLY9ViQcKp4dLLDFhy+q5/luoRU=' 'sha256-kwAifQBfvhff32cF5SUk9JG2jvWgV6uclGEK+W7/Hfs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-g5YbNgkDCnQ48mSM4j9Q9xyjw75VDiy5f2/P+IgLQOs=' 'sha256-sy3sXYqMjnkt23jj2bhCYI907L8rQsswZRuqDiV0jC8=' 'sha256-Jr9RwqNYtI8y5r7hVp/MiEhlrZRPqnqdzwWaZdTq1uE=' 'sha256-OMeRU7DTsrJm1GWjEVj002dxbzlpqh03ESBNhlK2y7I='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-11-16">
@@ -14,7 +14,8 @@
 <link rel="preload" as="script" href="su-perf.js?v=2026-11-02">
 <link rel="preload" as="script" href="su-facility.js?v=2026-11-28">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
-<link rel="preload" as="script" href="su-intro.js?v=2026-12-04">
+<link rel="preload" as="script" href="visit-overview.js?v=2026-12-05">
+<link rel="preload" as="script" href="su-intro.js?v=2026-12-05">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-05">
 <!-- /su-preload -->
@@ -24,6 +25,9 @@
 <!-- 実在入居者の氏名を表示する読み取り専用ビュー: キャッシュ残留を防ぐ -->
 <meta http-equiv="Cache-Control" content="no-store">
 <title>全支援 週間俯瞰</title>
+<script>/* 「訪問だけ」（?view=visit）の時は訪問の盤面（週間計画の予定）にする。訪問 週間俯瞰をこの画面へ統合（本人指示 2026-12-05）。
+   受ける値は visit だけで、ほかの値・無い時は全支援。端末には残さない（URL だけで決まる＝読み込み直しても同じ盤面） */
+(function () { try { if (new URLSearchParams(location.search).get('view') === 'visit') { document.documentElement.setAttribute('data-ov-mode', 'visit'); document.title = '訪問 週間俯瞰'; } } catch (e) {} })();</script>
 <style>
 /* 全支援 週間俯瞰ビュー — ワースケ(work-schedule)の実配置 wsday_<date> を読み取り専用で参照。
    直近N週の kind='care' 支援枠(施設列/訪問列/夜勤列すべて)を曜日×時間帯で重ね、標準パターンを可視化する。
@@ -81,6 +85,7 @@ body {
   color: #fff; border-radius: 6px; padding: 6px 14px; font-size: 0.8125rem; cursor: pointer;
   white-space: nowrap;
 }
+:where(:root[data-ov-mode="visit"]) .hdr-btn { min-height: 40px; min-width: auto; }   /* 訪問の盤面は統合の前の大きさのまま */
 .hdr-btn:hover { background: rgba(255,255,255,.28); }
 .hdr-btn:disabled { opacity: .4; cursor: default; }
 .hdr-btn:focus-visible, .hdr-sel:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
@@ -88,6 +93,7 @@ body {
 /* 施設/外部セグメントトグル（表示対象の切替・.hdr-btn が既に最小44px） */
 .seg { display: inline-flex; }
 .seg-btn { min-width: 52px; border-radius: 0; }
+:where(:root[data-ov-mode="visit"]) .seg-btn { min-height: 44px; }
 .seg-btn:first-child { border-radius: 6px 0 0 6px; }
 .seg-btn:last-child { border-radius: 0 6px 6px 0; border-left: none; }
 .seg-btn[aria-pressed="true"] { background: #fff; color: var(--pri-d); font-weight: 700; }
@@ -175,6 +181,7 @@ body {
   font-size: 0.65625rem; line-height: 1.2; padding: 2px 4px 2px 7px; overflow: hidden;
   box-shadow: var(--sh-flat);
 }
+:where(:root[data-ov-mode="visit"]) .b-task { padding: 2px 4px; box-shadow: 0 1px 2px rgba(0,0,0,.08); }   /* 訪問の盤面は定着度の左の帯を持たない */
 .b-task.k-phys { background: var(--c-phys); border-color: var(--c-phys-b); --bar-color: var(--c-phys-b); }
 .b-task.k-life { background: var(--c-life); border-color: var(--c-life-b); --bar-color: var(--c-life-b); }
 .b-task.k-mix  { background: var(--c-mix);  border-color: var(--c-mix-b);  --bar-color: var(--c-mix-b); }
@@ -185,7 +192,7 @@ body {
 .b-task.est-mid  { border-width: 1px; }                                        /* 準常設 */
 .b-task.est-rare { border-style: dashed; box-shadow: var(--sh-flat); }         /* 散発 */
 /* 左プレゼンスバー＝定着度の塗り率(副・冗長)。--fill は JS が 0〜100% で付与 */
-.b-task::before {
+:where(:root:not([data-ov-mode="visit"])) .b-task::before {
   content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: var(--accent-w);
   background: linear-gradient(to top,
      var(--bar-color) 0, var(--bar-color) var(--fill, 100%),
@@ -202,6 +209,11 @@ body {
 }
 /* 現在入院中の常設枠＝「今この時間は空いている」機会。塗りは変えず淡い斜線で軽く示す（opacityは使わない＝印刷退色回避） */
 .b-task.is-hosp { background-image: repeating-linear-gradient(45deg, rgba(0,0,0,.10) 0 5px, transparent 5px 12px); }
+/* 訪問の盤面の入院中: グレースケール＋斜線でその枠が現在空いていることを示す（ワースケの hosp 表現を踏襲） */
+:where(:root[data-ov-mode="visit"]) .b-task.hosp {
+  opacity: .5; filter: grayscale(1); -webkit-filter: grayscale(1);
+  background-image: repeating-linear-gradient(45deg, rgba(0,0,0,.28) 0 5px, transparent 5px 12px);
+}
 
 /* ===== 空・トースト ===== */
 .board-empty {
@@ -254,12 +266,12 @@ body {
 
 /* ===== 全支援ビューの識別色：ヘッダー帯を薄オレンジに（訪問=青 と対）=====
    すべて .hdr 子孫に限定＝ヘッダー外の .hdr-btn.solid（空状態の #btnRefresh2）は青のまま保護。 */
-.hdr { background: #ffe0b2; color: #5f3300; }
-.hdr .hdr-btn { background: rgba(93,51,0,.10); border-color: rgba(93,51,0,.42); color: #5f3300; }
-.hdr .hdr-btn:hover { background: rgba(93,51,0,.18); }
-.hdr .hdr-btn:focus-visible, .hdr .hdr-sel:focus-visible { outline-color: #5f3300; }
-.hdr .hdr-sel { background: rgba(93,51,0,.08); border-color: rgba(93,51,0,.42); color: #5f3300; }
-.hdr .seg-btn[aria-pressed="true"] { background: #5f3300; color: #fff; }   /* 施設/外部の選択中＝濃茶で明示 */
+:where(:root:not([data-ov-mode="visit"])) .hdr { background: #ffe0b2; color: #5f3300; }
+:where(:root:not([data-ov-mode="visit"])) .hdr .hdr-btn { background: rgba(93,51,0,.10); border-color: rgba(93,51,0,.42); color: #5f3300; }
+:where(:root:not([data-ov-mode="visit"])) .hdr .hdr-btn:hover { background: rgba(93,51,0,.18); }
+:where(:root:not([data-ov-mode="visit"])) .hdr .hdr-btn:focus-visible, :where(:root:not([data-ov-mode="visit"])) .hdr .hdr-sel:focus-visible { outline-color: #5f3300; }
+:where(:root:not([data-ov-mode="visit"])) .hdr .hdr-sel { background: rgba(93,51,0,.08); border-color: rgba(93,51,0,.42); color: #5f3300; }
+:where(:root:not([data-ov-mode="visit"])) .hdr .seg-btn[aria-pressed="true"] { background: #5f3300; color: #fff; }   /* 施設/外部の選択中＝濃茶で明示 */
 
 /* ===== 週間俯瞰リンクキット（切替スイッチ・ズーム・即時ツールチップ）=====
    既存の盤面・印刷・render には非干渉。追加UIはヘッダー内（印刷時 .hdr は非表示）。 */
@@ -274,6 +286,11 @@ body {
 .ovsw-btn.is-visit[aria-current="page"]   { color: var(--pri-d); }   /* 訪問=青 */
 .ovsw-btn.is-support[aria-current="page"] { color: #b45309; }        /* 全支援=オレンジ */
 .ovsw-btn:focus-visible { outline: 2px solid #5f3300; outline-offset: -2px; }
+/* 訪問の盤面は青い見出しのまま（統合の前と同じ白の線と字） */
+:where(:root[data-ov-mode="visit"]) .ovsw { border-color: rgba(255,255,255,.55); }
+:where(:root[data-ov-mode="visit"]) .ovsw-btn { color: #fff; }
+:where(:root[data-ov-mode="visit"]) .ovsw-btn + .ovsw-btn { border-left-color: rgba(255,255,255,.55); }
+:where(:root[data-ov-mode="visit"]) .ovsw-btn:focus-visible { outline-color: #fff; }
 .ovcmp { text-decoration: none; }
 .ovzoom { display: inline-flex; align-items: center; gap: 2px; }
 .ovzoom .hdr-btn { min-width: 44px; padding: 6px 10px; }
@@ -295,7 +312,7 @@ body {
 /* 字と地の差を 7:1 以上にそろえる（画面だけ・色合いはそのまま濃くする・印刷の紙は元の色のまま・代表者「推奨どおり色も7:1にそろえて」2026-11-03） */
 @media screen {
   :root[data-su-theme] .ovsw-btn.is-support[aria-current="page"] { color: #904207; }   /* 全支援の橙（白地 7.1:1） */
-  :root[data-su-theme] .hdr-sub, :root[data-su-theme] .hdr-ctl label, :root[data-su-theme] .sync-state { opacity: 1; }   /* 見出しの補足の字の透け（6.6:1）をやめる */
+  :root[data-su-theme]:where(:not([data-ov-mode="visit"])) .hdr-sub, :root[data-su-theme]:where(:not([data-ov-mode="visit"])) .hdr-ctl label, :root[data-su-theme]:where(:not([data-ov-mode="visit"])) .sync-state { opacity: 1; }   /* 見出しの補足の字の透け（6.6:1）をやめる */
 }
 /* 見出しの「← メニュー」（ホーム画面から開いた iPhone でもメニューへ戻れるように・画面だけ・印刷しない・2026-11-12） */
 .su-menu-back{display:inline-flex;align-items:center;flex:0 0 auto;white-space:nowrap;text-decoration:none}
@@ -310,10 +327,10 @@ body {
 /* PC の幅（900〜1439px）で見出しを1段に収める（「使い方」を足して1280px 前後で2段に折り返したため・文言とボタンの並びはそのまま・
    ボタンの左右の余白を少し詰め、補足の字と集計の状態は2行まで折り返す・1440px 以上と iPhone・iPad 縦・印刷は変えない・代表者「推奨どおり」2026-11-13） */
 @media screen and (min-width:900px) and (max-width:1439px){
-  .hdr{gap:6px}
-  .hdr .hdr-btn{padding-left:10px;padding-right:10px}   /* 見出しの中だけ（本文の「クラウドから集計」は変えない） */
-  .hdr .ovsw-btn{padding:0 10px}
-  .hdr .hdr-sub,.hdr .sync-state{white-space:normal;max-width:12em;line-height:1.25}
+  :where(:root:not([data-ov-mode="visit"])) .hdr{gap:6px}
+  :where(:root:not([data-ov-mode="visit"])) .hdr .hdr-btn{padding-left:10px;padding-right:10px}   /* 見出しの中だけ（本文の「クラウドから集計」は変えない） */
+  :where(:root:not([data-ov-mode="visit"])) .hdr .ovsw-btn{padding:0 10px}
+  :where(:root:not([data-ov-mode="visit"])) .hdr .hdr-sub,:where(:root:not([data-ov-mode="visit"])) .hdr .sync-state{white-space:normal;max-width:12em;line-height:1.25}
 }
 </style>
 <!-- 見た目の共通の型（画面だけ・印刷は変えない・代表者の決定 2026-11-02） -->
@@ -322,11 +339,13 @@ body {
 </head>
 <body>
 
+<!-- 全支援の盤面（既定）と訪問の盤面（?view=visit・統合の前の訪問 週間俯瞰そのまま）。頭の印（data-ov-mode）に合う方だけを下の1行で置く -->
+<template id="ovTplSupport">
 <header class="hdr">
   <span class="su-menu-row"><a class="hdr-btn su-menu-back" href="index.html">← メニュー</a> <a class="hdr-btn su-help-link" href="help.html?sec=support-overview">使い方</a></span>
   <span class="hdr-title">全支援 週間俯瞰</span>
   <span class="ovsw" role="group" aria-label="ビュー切替（訪問／全支援）">
-    <a class="ovsw-btn is-visit" href="visit-overview.html">訪問</a>
+    <a class="ovsw-btn is-visit" href="support-overview.html?view=visit">訪問</a>
     <a class="ovsw-btn is-support" href="support-overview.html" aria-current="page">全支援</a>
   </span>
   <a class="hdr-btn ovcmp" href="overview-compare.html" aria-label="訪問と全支援を左右で並べて比較">⇄ 比較</a>
@@ -384,6 +403,59 @@ body {
 </main>
 
 <div id="toast" role="status" aria-live="polite"></div>
+</template>
+<template id="ovTplVisit">
+<header class="hdr">
+  <span class="su-menu-row"><a class="hdr-btn su-menu-back" href="index.html">← メニュー</a> <a class="hdr-btn su-help-link" href="help.html?sec=visit-overview">使い方</a></span>
+  <span class="hdr-title">訪問 週間俯瞰</span>
+  <span class="ovsw" role="group" aria-label="ビュー切替（訪問／全支援）">
+    <a class="ovsw-btn is-visit" href="support-overview.html?view=visit" aria-current="page">訪問</a>
+    <a class="ovsw-btn is-support" href="support-overview.html">全支援</a>
+  </span>
+  <a class="hdr-btn ovcmp" href="overview-compare.html" aria-label="訪問と全支援を左右で並べて比較">⇄ 比較</a>
+  <span class="hdr-sub" id="hdrSub">月〜日／施設利用者の訪問支援枠</span>
+  <span class="hdr-sp"></span>
+  <span class="seg" role="group" aria-label="表示対象（施設利用者／外部利用者）">
+    <button class="hdr-btn seg-btn" id="segFac" aria-pressed="true" aria-label="施設利用者を表示">施設</button>
+    <button class="hdr-btn seg-btn" id="segExt" aria-pressed="false" aria-label="外部利用者を表示">外部</button>
+  </span>
+  <span class="ovzoom" id="ovZoom" role="group" aria-label="表示倍率">
+    <button class="hdr-btn" id="ovZoomOut" aria-label="表示を縮小">−</button>
+    <button class="hdr-btn ovz-lv" id="ovZoomLv" aria-label="表示倍率（押すと等倍に戻す）">100%</button>
+    <button class="hdr-btn" id="ovZoomIn" aria-label="表示を拡大">＋</button>
+  </span>
+  <span class="sync-state" id="syncState">読込中…</span>
+  <button class="hdr-btn" id="btnRefresh" aria-label="クラウドから最新の週間計画を取得">更新</button>
+  <button class="hdr-btn" id="btnPrint" aria-label="A3縦で印刷">印刷</button>
+  <span class="src-state" id="srcState" role="status" hidden></span>   <!-- 読み先の札は見出しの最後（出す時だけ下に1行・ボタンを動かさない） -->
+</header>
+<div id="copyBand" class="copy-band" role="status" aria-live="polite" hidden>⚠️ 共通のデータベースから読めず、Google の写しから表示しています。写しは古いことがあります。ログインし直すか、時間をおいて読み込み直してください。</div>
+
+<div class="legend" aria-hidden="false">
+  <span class="lg"><span class="lg-sw k-phys"></span>身体</span>
+  <span class="lg"><span class="lg-sw k-life"></span>生活</span>
+  <span class="lg"><span class="lg-sw k-mix"></span>複合</span>
+  <span class="lg"><span class="lg-sw k-sogo"></span>総合事業</span>
+  <span class="lg-note">各枠＝氏名＋支援コード／斜線＝入院中（現在空き）／「外部」＝週間計画で外部指定の利用者</span>
+</div>
+
+<div class="print-title su-print-head-host" id="printTitle"><span id="printTitleTx">訪問支援 週間俯瞰（月〜日）</span><span class="su-print-head su-print-head-abs ov-fac" data-su-print-head="name date"></span></div>
+
+<main class="board-wrap" id="boardWrap">
+  <div class="board" id="board" role="table" aria-label="訪問支援の週間俯瞰表">
+    <div class="b-heads" id="bHeads" role="row"></div>
+    <div class="b-canvas" id="bCanvas" role="row"></div>
+  </div>
+  <div class="board-empty" id="boardEmpty">
+    <div id="emptyMsg">週間計画のデータが見つかりません。</div>
+    <a id="emptyCsLink" href="connection-settings.html" hidden>接続設定の画面を開く</a>
+    <button class="hdr-btn solid" id="btnRefresh2">クラウドから取得</button>
+  </div>
+</main>
+
+<div id="toast" role="status" aria-live="polite"></div>
+</template>
+<script>(function () { var t = document.getElementById(document.documentElement.getAttribute('data-ov-mode') === 'visit' ? 'ovTplVisit' : 'ovTplSupport'); document.body.appendChild(t.content.cloneNode(true)); })();</script>
 
 <!-- 画面が黙って壊れないようにする共通モジュール。このツールのスクリプトより前に置く
      （起動時の例外も拾うため）。記録と通知だけを行い、既存の動作は変えない。 -->
@@ -479,6 +551,7 @@ const $ = id => document.getElementById(id);
 /* 盤面が空の間は、中身の無い表を読み上げに渡さない（aria-hidden）。空の表示（#boardEmpty の on）と見出しの有無に合わせる。
    見た目・印刷は変えない（アクセシビリティの点検 2026-11-03） */
 (function () {
+  if (document.documentElement.getAttribute('data-ov-mode') === 'visit') return;   // 訪問の盤面は visit-overview.js が同じ見張りを持つ
   const em = $('boardEmpty'), bd = $('board'), hd = $('bHeads');
   if (!em || !bd || !hd || typeof MutationObserver !== 'function') return;
   const sync = () => { if (em.classList.contains('on') || !hd.hasChildNodes()) bd.setAttribute('aria-hidden', 'true'); else bd.removeAttribute('aria-hidden'); };
@@ -1444,7 +1517,7 @@ function init() {
     if(!document.hidden){ try{ soWatchState(); }catch(e){} }
   });
 }
-init();
+if (document.documentElement.getAttribute('data-ov-mode') !== 'visit') init();   // 訪問の盤面（?view=visit）は visit-overview.js が描く
 </script>
 
 <script>
@@ -1458,6 +1531,7 @@ init();
      （ズーム倍率も非保存＝セッション限り）。 */
 (function () {
   'use strict';
+  if (document.documentElement.getAttribute('data-ov-mode') === 'visit') return;   // 訪問の盤面のリンクキットは visit-overview.js
   var ROLE = 'support';                     // ★ 訪問側は 'visit'
   var HOUR_PX = 54;                         // 両ボード共通（render と同値・座標復元に使用）
   var wrap  = document.getElementById('boardWrap');
@@ -1671,11 +1745,13 @@ init();
   else boot();
 })();
 </script>
+<!-- 訪問の盤面（?view=visit）の処理。全支援の盤面では何もしない -->
+<script src="visit-overview.js?v=2026-12-05"></script>
 <!-- 見出しの下の初回の案内の帯（2026-11-02 本人の決定）。×で閉じた端末では出さない。画面の動き・保存・印刷には触れない -->
-<script src="su-intro.js?v=2026-12-04"></script>
+<script src="su-intro.js?v=2026-12-05"></script>
 <!-- インターネットにつながっていない時の帯（2026-11-12 商用化の見直し・画面だけ・通信と保存には触れない） -->
 <script src="su-net.js?v=2026-11-12.2"></script>
 <!-- 現場から不具合を1タップで報告する共有部品（全画面共通・2026-10-04）。画面の動き・保存・印刷には触れない -->
-<script src="su-report.js?v=2026-12-05" data-tool="全支援 週間俯瞰"></script>
+<script src="su-report.js?v=2026-12-05"></script>   <!-- 報告の画面名は頭で決めた題（全支援 週間俯瞰／訪問 週間俯瞰）を使う -->
 </body>
 </html>

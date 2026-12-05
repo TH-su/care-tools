@@ -7,6 +7,8 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const ROOT = path.resolve(__dirname, '..', '..');
+const { ovFile } = require('./ov-view');   // 全支援俯瞰は訪問の盤面も持つので、盤面ごとに組み直して読む（2026-12-05）
+const ovRd_ = (f, rd) => /^(visit|support)-overview\.html$/.test(f) ? ovFile(ROOT, f) : rd(f);
 const SRC = fs.readFileSync(path.join(ROOT, 'su-net.js'), 'utf8');
 let ok = 0, ng = 0;
 function t(name, cond, extra){ if(cond){ ok++; console.log('  ✓ ' + name); } else { ng++; console.log('  ✗ ' + name + (extra !== undefined ? '  → ' + JSON.stringify(extra) : '')); } }
@@ -96,7 +98,7 @@ const WITH_NOERR = ['login', 'accounts', 'app-access', 'menu-settings', 'perf-re
 const SELF = ['admission-flow', 'care-schedule', 'genogram', 'shift-app', 'patch-calendar',
   'shift-analyzer', 'weight-record', 'work-schedule'];
 for (const p of WITH) {
-  const s = fs.readFileSync(path.join(ROOT, p + '.html'), 'utf8');
+  const s = ovRd_(p + '.html', g => fs.readFileSync(path.join(ROOT, g), 'utf8'));
   const i = s.indexOf('<script src="su-net.js?v='), j = s.indexOf('<script src="su-errors.js?v=');
   t(p + '.html: su-net.js を su-errors.js の後に読む', i > j && j >= 0);
 }

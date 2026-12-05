@@ -15,6 +15,8 @@ const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..', '..');
+const { ovFile } = require('./ov-view');   // 全支援俯瞰は訪問の盤面も持つので、盤面ごとに組み直して読む（2026-12-05）
+const ovRd_ = (f, rd) => /^(visit|support)-overview\.html$/.test(f) ? ovFile(ROOT, f) : rd(f);
 let pass = 0, fail = 0;
 function t(name, ok, info) {
   if (ok) { pass++; console.log('  ✓ ' + name); }
@@ -48,7 +50,7 @@ const HOUSE_SV = svSrc ? vm.runInNewContext('(' + svSrc.slice('sogoVisit:'.lengt
 t('週間計画の報酬マスタ（sogoVisit）を切り出せる', !!HOUSE_SV && typeof HOUSE_SV === 'object', svSrc && svSrc.slice(0, 40));
 
 const SRCS = {};
-for (const file of ['visit-overview.html', 'support-overview.html']) SRCS[file] = fs.readFileSync(path.join(ROOT, file), 'utf8');
+for (const file of ['visit-overview.html', 'support-overview.html']) SRCS[file] = ovRd_(file, g => fs.readFileSync(path.join(ROOT, g), 'utf8'));
 const R1 = region(SRCS['visit-overview.html']), R2 = region(SRCS['support-overview.html']);
 t('2画面に印の区間がある', !!R1 && !!R2, { visit: !!R1, support: !!R2 });
 t('2画面の印の区間が一字一句同じ', !!R1 && R1 === R2, '');
