@@ -10,7 +10,7 @@
  *   3. 受診後に増えた行は末尾に足す。今の定期薬に同じ文の行が既にある時は足さない（二重にしない）。同じ薬の名前の行がある時は ⚠
  *   4. 自動では書かない。直し案は人が直せ、反映は人が押す。記録の行（docRows）は、送る時の「今の定期薬」と「直し案」の違いから作る
  *      （人が直した所も含めて、実際に定期薬へ効く違いだけを書く。扱いの語は 変える・足す・中止＝反映記録の数え方 yakujo-calc.js の logCount と同じ）
- *   5. 印（srcKey）は受診ごとに1つ（'S|利用者No|受診日|受診の番号の指紋8桁'）。同じ受診から二重に反映しない
+ *   5. 印（srcKey）は受診と渡した内容ごとに1つ（'S|利用者No|受診日|受診の番号と渡した内容の指紋8桁'）。同じ内容を二重に反映しない
  */
 (function (root) {
   'use strict';
@@ -35,34 +35,54 @@
     return n.length >= 2 ? n : '';
   }
 
-  /* 診察内容から【…受診前】【…受診後】の塊を取り出す（見出しの読み方は受診連絡の画面の splitBeforeAfter と同じ）。
-     塊は見出しの次の行から、次の【…】か最初の空行の手前まで（受診連絡の書き始めは1行1剤を空行なしで並べる。
-     その下に空行を空けて書いた所見・説明は薬として渡さない・2026-12-05 仮置き）。渡す行は受診連絡の画面に並べて人が確かめる */
-  function cut(body) {
-    var t = str(body).replace(/\r\n?/g, '\n').replace(/^[ \t　]*\n+/, '');
-    var m = /\n[ \t　]*\n/.exec(t);
-    return m ? t.slice(0, m.index) : t;
+  /* 診察内容から【…受診前】【…受診後】の塊を取り出す（2026-12-05・反証レビューで直した）。
+     見出しは【…】だけの行（「【般】アムロジピン…」のように行の頭に【…】の付いた薬の行は見出しにしない）。
+     塊は見出しの次の行から次の見出しの行まで。空行の後は、薬の形の語（錠・カプセル・散・【般】など）を含む行が続く間だけ読み、
+     薬らしくない行（所見・説明）が来たらそこで終える（空行で読みやすく分けた薬の行を落とさない・下の所見は薬にしない）。
+     渡す行は受診連絡の画面に並べ、人が確かめる */
+  var HEAD = /^[ \t　]*【([^】\n]*)】[ \t　]*$/;
+  var MEDISH = /【般】|錠|カプセル|散|顆粒|細粒|末|液|シロップ|ゼリー|DS|テープ|貼付|軟膏|クリーム|ローション|点眼|点鼻|点耳|吸入|坐剤|坐薬|注射|インスリン|パップ|ドライシロップ|包|mg|ｍｇ|μg|mL|ml/;
+  function section(text, re) {
+    var ls = str(text).replace(/\r\n?/g, '\n').split('\n'), i = 0, out = [];
+    for (; i < ls.length; i++) { var m = HEAD.exec(ls[i]); if (m && re.test(m[1])) break; }
+    if (i >= ls.length) return null;
+    for (i++; i < ls.length && !HEAD.test(ls[i]); i++) out.push(ls[i]);
+    return out;
+  }
+  function cut(raw) {
+    var out = [], gap = false, started = false;
+    for (var i = 0; i < raw.length; i++) {
+      var l = raw[i].replace(/^[\s　]+|[\s　]+$/g, '');
+      if (l === '') { if (started) gap = true; continue; }
+      if (gap && !MEDISH.test(nfkc(l))) break;
+      out.push(l); started = true;
+    }
+    return out.join('\n');
   }
   function blocks(text) {
-    var s = str(text), out = { before: '', after: '' }, seenB = false, seenA = false;
-    var re = /【([^】]*)】([\s\S]*?)(?=【[^】]*】|$)/g, m;
-    while ((m = re.exec(s))) {
-      var h = m[1];
-      if (/受診前/.test(h) && !seenB) { seenB = true; out.before = cut(m[2]); }
-      else if (/受診後/.test(h) && !seenA) { seenA = true; out.after = cut(m[2]); }
-    }
-    return out;
+    var b = section(text, /受診前/), a = section(text, /受診後/);
+    return { before: b ? cut(b) : '', after: a ? cut(a) : '', hasBefore: !!b, hasAfter: !!a,
+             rawBefore: b ? b.join('\n') : '', rawAfter: a ? a.join('\n') : '' };
   }
   /* 「（定期薬の記載なし）」の行は薬ではない */
   function medOnly(text) { return lines(text).filter(function (l) { return !/^（定期薬の記載なし）$/.test(l); }); }
 
-  /* 受診連絡の画面が渡す形。{ok:true, before, after, added, removed} か {ok:false, why}（why は職員向けの文） */
+  /* 受診連絡の画面が渡す形。{ok:true, before, after, added, removed} か {ok:false, why}（why は職員向けの文）
+     読み取りで外した行のために、無くなった行が受診後の欄のどこかに同じ文で残っていれば「中止」にしない（受診後へ戻す）。
+     増えた行が受診前の欄のどこかに同じ文で残っていれば「追加」にしない（受診前へ戻す）＝取り違えは消す側に倒さない */
   function handoff(resultBody) {
-    var b = blocks(resultBody), bl = medOnly(b.before), al = medOnly(b.after);
-    if (!/【[^】]*受診前】/.test(str(resultBody)) || !/【[^】]*受診後】/.test(str(resultBody)))
+    var b = blocks(resultBody);
+    if (!b.hasBefore || !b.hasAfter)
       return { ok: false, why: '診察内容に【受診前】と【受診後】の薬の欄がありません。「今の定期薬で書き始める」で欄を入れてから、受診後の薬を直してください。' };
+    var bl = medOnly(b.before), al = medOnly(b.after);
     if (!bl.length && !al.length) return { ok: false, why: '受診前・受診後の薬が書かれていません。' };
+    var rawA = {}, rawB = {};
+    lines(b.rawAfter).forEach(function (l) { rawA[cmp(l)] = 1; });
+    lines(b.rawBefore).forEach(function (l) { rawB[cmp(l)] = 1; });
     var d = diff(bl, al);
+    d.removed.forEach(function (l) { if (rawA[cmp(l)]) al.push(l); });
+    d.added.forEach(function (l) { if (rawB[cmp(l)]) bl.push(l); });
+    d = diff(bl, al);
     if (!d.added.length && !d.removed.length) return { ok: false, why: '受診前と受診後の薬が同じです（渡す変更がありません）。' };
     var before = bl.join('\n') || '（定期薬の記載なし）', after = al.join('\n') || '（定期薬の記載なし）';
     if (before.length > 5000 || after.length > 5000) return { ok: false, why: '薬の欄が長すぎます（5000字まで）。' };
@@ -117,6 +137,7 @@
       r.note = same.length ? '同じ名前の薬の行が今の定期薬にあります（' + same.join('、') + '）。2行になってよいか確かめてください' : '';
     });
     var bSet = bl.map(cmp).sort().join('\n'), cSet = cur.map(cmp).sort().join('\n');
+    if (!bl.length && cur.length) warn.push('受診前の薬が「記載なし」ですが、今の定期薬には薬があります。今の定期薬を見ながら直し案を確かめてください。');
     if (bl.length && bSet !== cSet) warn.push('受診前の薬（受診連絡に書いたもの）と、今の定期薬が同じではありません。受診の後にほかで変わった可能性があります。今の定期薬を見ながら直し案を確かめてください。');
     if (rows.some(function (r) { return r.state === 'missing'; })) warn.push('今の定期薬に見つからない行があります（⚠ の行）。直し案に入れていないので、必要なら下の欄で直してください。');
     if (rows.some(function (r) { return r.state === 'ok' && r.note && r.kind === 'add'; })) warn.push('同じ名前の薬が2行になる所があります（⚠ の行）。量・時点が重ならないか確かめてください。');
@@ -163,7 +184,8 @@
     if (!/^[0-9A-Za-z_-]{1,40}$/.test(id) || !vid) return null;
     var date = isIso(row.visit_date) ? str(row.visit_date) : jstDate(row.handed_at);
     if (!isIso(date)) return null;
-    return { id: id, date: date, key: 'S|' + id + '|' + date + '|' + fnv8('hv:' + vid.toLowerCase()) };
+    /* 印は受診と渡した内容ごとに1つ（渡し直した新しい内容を、前の内容の反映済みと取り違えない・反証レビュー 2026-12-05） */
+    return { id: id, date: date, key: 'S|' + id + '|' + date + '|' + fnv8('hv:' + vid.toLowerCase() + '|' + str(row.med_before) + '|' + str(row.med_after)) };
   }
   /* 記録の本文（判断の記録 med_cand の本文。氏名・薬は入れない） */
   function srcText(row) {

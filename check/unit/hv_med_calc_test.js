@@ -79,6 +79,23 @@ t('番号の形が違えば作らない', H.srcOf(Object.assign({}, row, { resid
 t('記録の本文に受診日と病院（氏名・薬は入れない）', H.srcText(row) === '受診の結果・受診日 2026-12-01・見本医院・受診連絡から渡した薬の変更');
 t('印の形は受け口の決まり（S|番号|日付|8桁）', /^S\|[0-9A-Za-z_-]{1,40}\|\d{4}-\d{2}-\d{2}\|[0-9a-f]{8}$/.test(s1.key));
 
+console.log('■ 8. 反証レビューの場面（2026-12-05）');
+const G = '【般】見本ファモ錠10mg 1錠 朝食後';
+let g = H.handoff(body([A, B2], [A, G, B2]));
+t('行の頭の【般】は見出しにしない（足した薬が渡り、続く薬を中止にしない）', g.ok && g.added.length === 1 && g.added[0] === G && g.removed.length === 0, g);
+g = H.handoff(body([A, G, B2], [A, G, B1]));
+t('受診前・受診後の両方に【般】の行があっても、その下の変更が渡る', g.ok && g.removed[0] === B2 && g.added[0] === B1, g);
+g = H.handoff('【受診前】\n' + A + '\n' + B2 + '\n' + C + '\n\n【受診後】\n' + A + '\n\n' + B2 + '\n' + C + '\n' + D + '\n\n所見: 架空');
+t('受診後の途中の空行の下の薬も読む（中止にしない・足した薬が渡る）', g.ok && g.removed.length === 0 && g.added.length === 1 && g.added[0] === D, g);
+g = H.handoff('【受診前】\n' + A + '\n' + B2 + '\n\n【受診後】\n' + A + '\n\n架空の説明の文\n' + B2);
+t('読み取りで外れた行でも、受診後の欄に同じ文が残っていれば中止にしない', !g.ok || g.removed.indexOf(B2) < 0, g);
+g = H.handoff('【受診前】\n' + A + '\n\n【受診後】\n' + A + '\n\n架空の説明の文\n' + C);
+t('説明の文の下の行は渡さない（薬らしくない行で読み終える）', !g.ok && /同じ/.test(g.why), g);
+const r1 = { resident_id: '20', visit_id: 'AAAAAAAA-0000-4000-8000-000000000001', visit_date: '2026-12-01', med_before: A, med_after: B1 };
+t('渡し直した内容が違えば印も違う（前の内容の反映済みと取り違えない）', H.srcOf(r1).key !== H.srcOf(Object.assign({}, r1, { med_after: C })).key && H.srcOf(r1).key === H.srcOf(Object.assign({}, r1)).key);
+p = H.plan(A, '（定期薬の記載なし）', C);
+t('受診前が「記載なし」で今の定期薬に薬がある時は ⚠', p.warn.some(w => /記載なし/.test(w)), p.warn);
+
 console.log('■ 7. 画面に頼らない');
 const src = require('fs').readFileSync(path.join(__dirname, '..', '..', 'hv-med-calc.js'), 'utf8');
 const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
