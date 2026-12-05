@@ -1,0 +1,392 @@
+/* rm-hvmed.js — 入居者マスタ：受診の結果の薬の変更を、確かめてから定期薬へ反映する窓（2026-12-05 本人指示）
+ *
+ * 受診連絡（hospital-visit.html）が「反映の候補」として渡した受診前・受診後の薬（共通 DB の hv_med_handoffs・統合 0158）を一覧にし、
+ * 今の定期薬から直し案を作って（HvMedCalc.plan）、人が確かめてから反映する。自動では書かない。
+ *  - 反映は薬の変更候補と同じ受け口（medCand 'apply'・srcKind '受診'）。前後の照合（conflict）・二重の反映（already）・同じ日（sameDay）・
+ *    定期薬の変更履歴・反映記録（確かめたメール・日時）は受け口が持つ。反映記録は「薬情の見直し」の一覧に「受診の結果の反映」として出る
+ *  - 反映・見送りができるのは、管理者が「アプリの使える人」の「薬の見直し」で許した方（看護職・薬剤師）と管理者だけ（受け口と共通 DB が確かめる）
+ *  - 事務所PCで事務所・管理者としてログインしている時だけ出す。現場の端末では読まない・出さない
+ *  - 読んだ候補・定期薬はメモリだけ（端末に残さない）。端末の用途が変わった時（devGen）は捨てる
+ * resident-master.js の部品（$・esc・toast・devGen・apiPostRaw・apiGetRetry・rmAccessToken_ など）を使う。resident-master.js の後に読む。
+ */
+(function () {
+  'use strict';
+  var C = window.HvMedCalc;
+  var st = null;        // {rows, canDecide, server:'?'|'ok'|'old'|'ng', cur, msg}
+  var gen = 0, countGen = 0, opener = null, email = '';
+  var SKIP_WHY = ['医師・薬局に確かめた結果、変えない', '受診連絡の書き間違い', 'ほかの記録で反映済み', 'そのほか'];
+
+  function el(id) { return document.getElementById(id); }
+  function live() { return typeof getDeviceRole === 'function' && getDeviceRole() !== 'field'; }
+  function rpc(name, args) {
+    return msAuthLoad_().then(function () { return window.SUAuth.client().rpc(name, args || {}); }).then(function (r) {
+      if (r && r.error) throw r.error;
+      return r ? r.data : null;
+    });
+  }
+  function noFn(e) { var c = e && e.code; return c === 'PGRST202' || c === '42883' || c === 'PGRST205' || c === '42P01'; }
+  function whenWho(at, by) {
+    var d = at ? new Date(at) : null;
+    var t = d && !isNaN(d) ? d.toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+    return [t, by ? String(by) : ''].filter(Boolean).join('・');
+  }
+  function md(iso) { var m = /^\d{4}-(\d{2})-(\d{2})$/.exec(String(iso || '')); return m ? (+m[1]) + '/' + (+m[2]) : ''; }
+
+  /* ── 入口のボタン（事務所・管理者としてログインした事務所PCで、反映待ちがある時だけ） ── */
+  function hideBtn() { var b = el('hvmOpen'); if (b) b.hidden = true; }
+  function gate() {
+    hideBtn();
+    if (!C || !live() || typeof mcHasLogin_ !== 'function' || !mcHasLogin_() || typeof Promise === 'undefined') { purge(); return; }
+    var dg = devGen, my = ++countGen;
+    msAuthLoad_().then(function () { return window.SUAuth.check(); }).then(function (s) {
+      if (dg !== devGen || my !== countGen || !live()) return;
+      if (!(s && s.status === window.SUAuth.STATUS.OK && (s.role === 'admin' || s.role === 'office'))) { purge(); return; }
+      email = String(s.email || '');
+      return rpc('hv_med_list', { p_resident: null }).then(function (d) {
+        if (dg !== devGen || my !== countGen || !live() || !d || d.ok !== true) return;
+        paintBtn((Array.isArray(d.rows) ? d.rows : []).length);
+      });
+    }).catch(function () { /* 聞けない・共通 DB にまだ無い時は出さない */ });
+  }
+  function paintBtn(n) {
+    var b = el('hvmOpen'); if (!b) return;
+    b.textContent = '🏥 受診の結果の薬' + (n ? '（反映待ち ' + n + '）' : '');
+    b.hidden = !n && !(el('mHvMed') && el('mHvMed').classList.contains('on'));
+  }
+
+  /* ── 窓 ── */
+  function open() {
+    if (!live()) return;
+    var m = el('mHvMed'); if (!m) return;
+    opener = document.activeElement;
+    st = { rows: [], canDecide: false, server: '?', cur: null, msg: '', loading: true };
+    m.classList.add('on'); navEnter();
+    try { el('mHvMedH').focus(); } catch (e) { /* 焦点を移せない時もそのまま */ }
+    load(); ping();
+  }
+  function close(fromPop) {
+    var m = el('mHvMed'); if (!m || !m.classList.contains('on')) return true;
+    if (st && st.cur && st.cur.writing) return false;   /* 反映・見送りを送っている間は閉じない */
+    var finish = function () {
+      gen++; st = null; m.classList.remove('on'); el('hvmBody').innerHTML = '';
+      if (!fromPop && el('sc-list') && el('sc-list').classList.contains('on')) navLeave();
+      try { if (opener && opener.focus && document.contains(opener)) opener.focus(); } catch (e) { /* そのまま */ }
+      gate();
+      return true;
+    };
+    if (st && st.cur && st.cur.edited) {
+      if (fromPop) return window.confirm('直し案を直したまま閉じます（定期薬は書き換えていません）。閉じてよいですか？') ? finish() : false;
+      return SUDialog.confirm('直し案を直したまま閉じます（定期薬は書き換えていません）。閉じてよいですか？').then(function (ok) { return ok ? finish() : false; });
+    }
+    return finish();
+  }
+  function purge() {
+    gen++; countGen++; st = null; email = '';
+    try { var m = el('mHvMed'); if (m) m.classList.remove('on'); var b = el('hvmBody'); if (b) b.innerHTML = ''; hideBtn(); } catch (e) { /* そのまま */ }
+  }
+  function load() {
+    var S = st, my = ++gen, dg = devGen;
+    if (!S) return;
+    S.loading = true; paint();
+    rpc('hv_med_list', { p_resident: null }).then(function (d) {
+      if (my !== gen || dg !== devGen || st !== S) return;
+      if (!d || d.ok !== true) throw new Error('bad');
+      S.rows = Array.isArray(d.rows) ? d.rows : []; S.canDecide = d.can_decide === true; S.msg = '';
+      paintBtn(S.rows.length);
+    }).catch(function (e) {
+      if (my !== gen || dg !== devGen || st !== S) return;
+      S.msg = noFn(e) ? 'まだ使えません（共通のデータベースの更新が要ります）。管理者に知らせてください。' : '一覧を読めませんでした。「読み直す」を押してください。';
+    }).then(function () { if (st === S) { S.loading = false; paint(); } });
+  }
+  /* 受け口が「受診」の反映を受ける版か（貼り替えの前は反映できない） */
+  function ping() {
+    var S = st, dg = devGen;
+    apiPostRaw({ action: 'medCand', op: 'ping' }, 20000).then(function (r) {
+      if (st !== S || dg !== devGen) return;
+      S.server = (r && r.ok !== false && /受診の結果/.test(String(r.build || ''))) ? 'ok' : 'old';
+    }).catch(function (e) {
+      if (st !== S || dg !== devGen) return;
+      S.server = /不明なaction/.test(String(e && e.message || e)) ? 'old' : 'ng';
+    }).then(function () { if (st === S) paint(); });
+  }
+
+  /* 1件を開く: 今の定期薬を読み、直し案を作る */
+  function pick(vid, msgAfter) {
+    var S = st; if (!S || (S.cur && S.cur.writing)) return;
+    var row = null; S.rows.forEach(function (r) { if (String(r.visit_id) === String(vid)) row = r; });
+    var src = row ? C.srcOf(row) : null;
+    if (!row || !src) { S.msg = 'この候補は番号か日付の形が違うため開けません。'; paint(); return; }
+    var cur = { row: row, src: src, loaded: false, busy: true, msg: '定期薬を読んでいます…', edited: false, ack: false };
+    S.cur = cur; paint();
+    var my = gen, dg = devGen;
+    apiGetRetry({ action: 'getResident', id: src.id }, 25000).then(function (d) {
+      if (my !== gen || dg !== devGen || st !== S || S.cur !== cur) return;
+      var rec = (d && d.record) || d;
+      if (!rec || String(rec.id) !== src.id || mcNorm_(rec.name) !== mcNorm_(row.resident_name)) throw new Error('この方の記録を読めませんでした（受診連絡の名前と入居者マスタの名前が合いません）');
+      cur.name = String(rec.name || '');
+      cur.before = String(rec.medsRegular == null ? '' : rec.medsRegular).replace(/\r\n?/g, '\n');
+      cur.plan = C.plan(cur.before, row.med_before, row.med_after);
+      cur.after = cur.plan.after; cur.loaded = true; cur.msg = msgAfter || '';
+    }).catch(function (e) {
+      if (my !== gen || dg !== devGen || st !== S || S.cur !== cur) return;
+      cur.msg = '読み込めませんでした: ' + (/記録を読めません/.test(String(e && e.message)) ? e.message : rmErrWords_(e, '定期薬の読み込み'));
+    }).then(function () { if (st === S && S.cur === cur) { cur.busy = false; paint(); } });
+  }
+  function reload() {
+    var S = st; if (!S || (S.cur && S.cur.writing)) return;
+    var go = function () { if (st === S) { S.cur = null; S.msg = ''; load(); } };
+    if (S.cur && S.cur.edited) return SUDialog.confirm('直し案を直したまま読み直します（直した所は消えます・定期薬は書き換えていません）。読み直しますか？').then(function (ok) { if (ok) go(); });
+    go();
+  }
+  function back() {
+    var S = st; if (!S || !S.cur || S.cur.writing) return;
+    var go = function () { if (st === S) { S.cur = null; paint(); } };
+    if (S.cur.edited) return SUDialog.confirm('直し案を直したまま一覧へ戻ります（定期薬は書き換えていません）。戻りますか？').then(function (ok) { if (ok) go(); });
+    go();
+  }
+
+  /* 反映（送る値を固定する・書き込みは再試行しない） */
+  function apply() {
+    var S = st, cur = S && S.cur;
+    if (!cur || cur.busy || !cur.loaded || !S.canDecide || S.server !== 'ok') return;
+    if ((el('sc-edit') && el('sc-edit').classList.contains('on')) || (el('mBulk') && el('mBulk').classList.contains('on'))) {
+      cur.msg = '編集画面・一括編集を閉じてから反映してください'; paint(); return;
+    }
+    var ta = el('hvmAfter'); if (ta) cur.after = String(ta.value || '').replace(/\r\n?/g, '\n');
+    var doc = C.docRows(cur.before, cur.after);
+    if (!doc) return probe(S, cur);
+    var fixed = cur.after;
+    var cnt = { '変える': 0, '足す': 0, '中止': 0 };
+    doc.split('\n').forEach(function (l) { var k = l.split('｜')[0]; if (cnt[k] != null) cnt[k]++; });
+    var dg0 = devGen, g0 = gen;
+    SUDialog.confirm(cur.name + ' 様の「薬剤情報（定期）」を直し案のとおりに書き換えます。\n変える ' + cnt['変える'] + '行・足す ' + cnt['足す'] + '行・中止 ' + cnt['中止'] + '行\n' +
+      cur.plan.warn.map(function (w) { return '⚠ ' + w; }).join('\n') + '\n\nほかの端末でこの方の編集画面・一括編集を開いている場合は、先に閉じてください。\nよろしいですか？').then(function (ok) {
+      if (!ok) return false;
+      if (!cnt['中止']) return true;
+      return SUDialog.confirm('「中止」が ' + cnt['中止'] + '行あります。受診の結果どおりの中止で、飲んでいる薬を消していないことを確かめましたか？');
+    }).then(function (ok) {
+      if (!ok || dg0 !== devGen || g0 !== gen || st !== S || S.cur !== cur || cur.busy || !cur.loaded) return;
+      cur.busy = true; cur.msg = '候補を確かめています…'; paint();
+      return fresh(cur).then(function (why) {
+        if (dg0 !== devGen || st !== S || S.cur !== cur) return;
+        cur.busy = false;
+        if (why) { cur.msg = why; paint(); return; }
+        return send(S, cur, doc, fixed);
+      });
+    });
+  }
+  /* 送る直前に候補を共通 DB から読み直す（開いている間に受診連絡で渡し直された・取り消された・ほかの方が決めた時は送らない・反証レビュー 2026-12-05）。
+     読めた・同じなら ''、違えば職員向けの文 */
+  function fresh(cur) {
+    var r0 = cur.row;
+    return rpc('hv_med_list', { p_resident: String(r0.resident_id || '') }).then(function (d) {
+      var now = null;
+      ((d && d.ok === true && Array.isArray(d.rows)) ? d.rows : []).forEach(function (r) { if (String(r.visit_id) === String(r0.visit_id)) now = r; });
+      if (!now) return 'この候補が見つかりません（受診連絡で取り消された可能性があります）。何も書いていません。「読み直す」を押してください。';
+      if (now.cancelled === true) return 'この受診は受診連絡で取り消されました。何も書いていません。「読み直す」を押してください。';
+      if (now.state !== 'pending') return 'この候補はほかの方が既に' + (now.state === 'applied' ? '反映' : '見送り') + 'にしています。何も書いていません。「読み直す」を押してください。';
+      if (now.rev !== r0.rev || now.med_before !== r0.med_before || now.med_after !== r0.med_after)
+        return '開いている間に受診連絡で渡し直されました。何も書いていません。「一覧に戻る」から開き直してください。';
+      return '';
+    }, function (e) { return '候補を確かめられませんでした（' + rmErrWords_(e, '候補の読み込み') + '）。何も書いていません。'; });
+  }
+  /* 直し案が今の定期薬と同じ時: 前に定期薬を書いた後で「反映済み」を残せなかった場合だけ、受け口が already を返すので記録だけを残し直す。
+     受け口は already を中身の確かめより先に返し、同じ中身では何も書かない（med-cand.gs の _mcApply） */
+  function probe(S, cur) {
+    var dg = devGen, src = cur.src, row = cur.row;
+    cur.busy = true; cur.writing = true; cur.msg = '確かめています…'; paint();
+    return rmAccessToken_()['catch'](function () { return ''; }).then(function (at) {
+      if (dg !== devGen) return;
+      if (!at) { cur.msg = 'ログインし直してから押してください（何も書いていません）'; return; }
+      return apiPostRaw({ action: 'medCand', op: 'apply', id: src.id, name: cur.name, srcKey: src.key, srcKind: '受診', srcDate: src.date,
+        srcText: C.srcText(row), before: cur.before, after: cur.before, note: '', by: email, docRows: '（変更なし）', accessToken: at }, 40000).then(function (r) {
+        if (dg !== devGen) return;
+        if (r && r.already === '反映') return done(cur, 'applied', src.key, '', null, 'この受診の薬の変更は、既に反映されていました（記録を残し直しました）');
+        if (r && r.denied) { cur.msg = String(r.error || '反映する許しがありません（何も書いていません）'); return; }
+        cur.msg = '直し案が今の定期薬と同じです（反映するものがありません）。反映しない時は「見送る」で理由を残してください。';
+      });
+    }).catch(function () {
+      if (dg !== devGen) return;
+      cur.msg = '直し案が今の定期薬と同じです（反映するものがありません）。反映しない時は「見送る」で理由を残してください。';
+    }).then(function () { cur.busy = false; cur.writing = false; if (st && st.cur === cur) paint(); });
+  }
+  function send(S, cur, doc, fixed) {
+    {
+      var dg = devGen, sent = fixed, before = cur.before, row = cur.row, src = cur.src;
+      var body = { action: 'medCand', op: 'apply', id: src.id, name: cur.name, srcKey: src.key, srcKind: '受診', srcDate: src.date,
+        srcText: C.srcText(row), before: before, after: sent, note: '', by: email, docRows: doc };
+      if (cur.ack) body.ackSameDay = true;
+      cur.busy = true; cur.writing = true; cur.msg = '反映しています…'; paint();
+      return rmAccessToken_()['catch'](function () { return ''; }).then(function (at) {
+        if (dg !== devGen) return;
+        if (!at) { cur.msg = 'ログインし直してから反映してください（何も書いていません）'; return; }
+        body.accessToken = at;
+        return apiPostRaw(body, 40000).then(function (r) {
+          if (dg !== devGen) return;
+          if (r && r.ok === true) return done(cur, 'applied', src.key, '', sent, '✅ 定期薬を書き換えました（変更履歴と薬情の見直しにも残りました）');
+          if (r && r.already === '反映') return done(cur, 'applied', src.key, '', null, 'この受診の薬の変更は、既に反映されていました');
+          if (r && r.unverified) { cur.msg = 'ログインを確かめられませんでした。ログインし直してから反映してください（何も書いていません）'; return; }
+          if (r && r.denied) { cur.msg = String(r.error || '反映する許しがありません（何も書いていません）'); return; }
+          if (r && r.sameDay) { cur.sameDay = String(r.sameDay); cur.msg = '同じ日のこの方の記録から既に反映しています（何も書いていません）。変更履歴と見比べ、それでも反映する時は ✔ を付けてもう一度押してください'; return; }
+          if (r && r.conflict) { cur.writing = false; cur.busy = false; pick(row.visit_id, '見比べている間に定期薬が変わりました（何も書いていません）。今の定期薬で直し案を作り直したので、もう一度見比べてください'); return; }
+          if (r && r.unknown) { cur.loaded = false; cur.unsure = true; cur.msg = '反映できたか確かめられませんでした。閉じて、この方の定期薬と変更履歴を確かめてください（もう一度押さないでください）'; return; }
+          cur.msg = '反映できませんでした: ' + String((r && r.error) || '不明な応答');
+        });
+      }).catch(function (e) {
+        if (dg !== devGen) return;
+        var m = String(e && e.message || e);
+        if (mcNoWrite_(m)) { cur.msg = (/不明なaction/.test(m) ? ('まだ反映できません。' + RM_SRV_OLD) : '反映できませんでした（' + rmErrWords_(m, '定期薬の反映') + '）') + '（何も書いていません）'; return; }
+        cur.loaded = false; cur.unsure = true;
+        cur.msg = '反映できたか確かめられませんでした（' + rmErrWords_(m, '定期薬の反映') + '）。閉じて、この方の定期薬と変更履歴を確かめてください（もう一度押さないでください）';
+      }).then(function () { cur.busy = false; cur.writing = false; if (st && st.cur === cur) paint(); });
+    }
+  }
+  /* 反映・見送りを共通 DB の候補に残す。定期薬を書いた後に残せなかった時は、もう一度押すと受け口が already を返して残し直せる */
+  function done(cur, state, key, note, sent, msg) {
+    var S = st, dg = devGen;
+    if (state === 'applied') {
+      cur.wrote = true;   /* 定期薬を書いた（か既に書いてあった）候補は、記録を残せなくても見送らせない（反証レビュー2回目） */
+      if (sent != null && typeof fullMap !== 'undefined' && fullMap && fullMap[cur.src.id]) fullMap[cur.src.id].medsRegular = sent;
+      cur.edited = false;
+      if (typeof curResident !== 'undefined' && curResident && String(curResident.id) === cur.src.id && el('sc-view') && el('sc-view').classList.contains('on')) openResident(cur.src.id);
+      if (typeof refreshRoster === 'function') refreshRoster();
+      if (typeof yrAfterApply_ === 'function') yrAfterApply_();
+    }
+    return rpc('hv_med_done', { p_id: cur.row.visit_id, p_state: state, p_key: key || null, p_note: note || null, p_rev: cur.row.rev == null ? null : cur.row.rev }).then(function (d) {
+      if (dg !== devGen) return;
+      if (d && d.ok === true) { toast(msg); if (st === S && S.cur === cur) S.cur = null; load(); return; }
+      var why = { denied: '残す許しがありません。', reason: '見送る理由を書いてください。', applied: 'この候補は既に反映済みです。', notfound: 'この候補が見つかりません。',
+        stale: '開いている間に受診連絡で渡し直されました。「一覧に戻る」から開き直してください。', cancelled: 'この受診は受診連絡で取り消されました。' }[d && d.error];
+      if (d && d.error === 'applied') { if (st === S && S.cur === cur) S.cur = null; load(); toast(why); return; }
+      if (state === 'applied' && d && (d.error === 'stale' || d.error === 'cancelled')) {
+        /* 書いた後に受診連絡で渡し直された・取り消された: 押し直しても記録は残らないので、押させずに確かめを頼む */
+        cur.loaded = false; cur.unsure = true;
+        cur.msg = '定期薬は書き換えました。ただ、その間に受診連絡で' + (d.error === 'stale' ? '渡し直された' : '受診が取り消された') +
+          'ため、受診連絡への「反映済み」の記録は残せませんでした。この方の定期薬と受診連絡の内容を見比べてください（もう一度押さないでください）。';
+        return;
+      }
+      cur.msg = (state === 'applied' ? '定期薬は書き換えました。' : '') + (why || '記録を残せませんでした。') + (state === 'applied' ? 'もう一度「反映」を押すと、記録だけを残し直します。' : '');
+    }, function (e) {
+      if (dg !== devGen) return;
+      cur.msg = (state === 'applied' ? '定期薬は書き換えました。受診連絡への「反映済み」の記録を残せませんでした（' + rmErrWords_(e, '記録') + '）。もう一度「反映」を押すと、記録だけを残し直します。' : '見送りを残せませんでした（' + rmErrWords_(e, '記録') + '）。');
+    }).then(function () { if (st === S) paint(); });
+  }
+  function skip() {
+    var S = st, cur = S && S.cur;
+    if (!cur || cur.busy || !S.canDecide || cur.wrote || cur.unsure) return;
+    var sel = el('hvmWhy'), inp = el('hvmWhyMore');
+    var why = sel ? sel.value : '', more = inp ? String(inp.value || '').trim() : '';
+    cur.why = why; cur.whyMore = inp ? String(inp.value || '') : '';
+    if (!why) { cur.msg = '見送る理由を選んでください'; paint(); try { el('hvmWhy').focus(); } catch (e) { /* そのまま */ } return; }
+    if (why === 'そのほか' && !more) { cur.msg = '「そのほか」の時は理由を書いてください'; paint(); return; }
+    var note = (why + (more ? '：' + more : '')).slice(0, 200);
+    var dg = devGen, src = cur.src;
+    cur.busy = true; cur.writing = true; cur.msg = '反映済みでないかを確かめています…'; paint();
+    /* 見送る前に、この候補（受診と渡した内容の印）が定期薬へ反映済みでないかを受け口に聞く。開き直した・読み直した後でも、
+       反映済みの候補を「見送り」にしない（反証レビュー3回目）。中身は書かない問い合わせ（受診前と同じ文を送り、反映済みなら already が返る） */
+    rmAccessToken_()['catch'](function () { return ''; }).then(function (at) {
+      if (dg !== devGen) return;
+      if (!at) { cur.msg = 'ログインし直してから押してください（何も残していません）'; return; }
+      /* 受診連絡が渡した受診前の文を送る（今の定期薬が空・「（不明）」を含む時に、確かめの前で断られないように） */
+      var before = String(cur.row.med_before || '');
+      return apiPostRaw({ action: 'medCand', op: 'apply', id: src.id, name: cur.name || String(cur.row.resident_name || ''), srcKey: src.key, srcKind: '受診', srcDate: src.date,
+        srcText: C.srcText(cur.row), before: before, after: before, note: '', by: email, docRows: '（変更なし）', accessToken: at }, 40000).then(function (r) {
+        if (dg !== devGen) return;
+        if (r && r.already === '反映') { cur.wrote = true; return done(cur, 'applied', src.key, '', null, 'この受診の薬の変更は、既に定期薬へ反映されていました。見送りにせず「反映済み」と残しました'); }
+        if (r && (r.denied || r.unverified)) { cur.msg = String((r && r.error) || 'ログインを確かめられませんでした（何も残していません）'); return; }
+        /* 受け口が「反映済みか」を見た後でしか返さない答え（今の定期薬と違う・同じ日・見送り済み・氏名や名簿・同じ）の時だけ見送りへ進む。
+           混み合い・切り替えの断り・形の断りなど、確かめる前の断りでは見送りを残さない */
+        var checked = r && r.ok === false && (r.conflict || r.sameDay || r.already === '見送り' || /今の定期薬と同じ|氏名が違います|名簿に見つかりません|退去済み/.test(String(r.error || '')));
+        if (!checked) { cur.msg = '反映済みかを確かめられませんでした（何も残していません）。少し待ってもう一度押してください'; return; }
+        return done(cur, 'skipped', null, note, null, '「見送り」を残しました（定期薬は書き換えていません）');
+      });
+    }).catch(function () {
+      if (dg !== devGen) return;
+      cur.msg = '反映済みかを確かめられませんでした（何も残していません）。通信を確かめてもう一度押してください';
+    }).then(function () { cur.busy = false; cur.writing = false; if (st && st.cur === cur) paint(); });
+  }
+
+  /* ── 描く ── */
+  var KIND = { change: '変える', stop: '中止', add: '足す' };
+  function paint() {
+    var box = el('hvmBody'); if (!box || !st) return;
+    var S = st, h = '';
+    if (S.server === 'old') h += '<p class="yj-stop" role="status">まだ反映できません。' + esc(RM_SRV_OLD) + '</p>';
+    if (S.server === 'ng') h += '<p class="yj-stop" role="status">入居者マスタの受け口に届きませんでした。通信を確かめて、閉じて開き直してください。</p>';
+    if (!S.canDecide && !S.loading && !S.msg) h += '<p class="yr-note">反映・見送りは、管理者が「アプリの使える人」の「薬の見直し」で許した方（看護職・薬剤師）と管理者だけができます。見ることはできます。</p>';
+    if (S.msg) h += '<p class="yj-stop" role="status">' + esc(S.msg) + '</p>';
+    if (S.cur) { box.innerHTML = h + detail(S, S.cur); return; }
+    if (S.loading) { box.innerHTML = h + '<p class="yr-note">読み込んでいます…</p>'; return; }
+    h += '<p class="yr-note">受診連絡で「薬の変更を入居者マスタへ渡す」を押した受診です。開くと、今の定期薬から作った直し案を確かめて反映できます。自動では書き換えません。</p>';
+    if (!S.rows.length) { box.innerHTML = h + '<p class="yr-note">反映待ちはありません。</p>'; return; }
+    h += '<div style="overflow-x:auto"><table class="yr-tbl"><thead><tr><th>受診日</th><th>利用者</th><th>病院</th><th>渡した</th><th></th></tr></thead><tbody>' +
+      S.rows.map(function (r) {
+        return '<tr><td>' + esc(md(r.visit_date) || '日付なし') + '</td><td>' + esc(String(r.resident_name || '') + '（' + String(r.resident_id || '') + '）') + '</td><td>' + esc(r.hospital_name || '') +
+          '</td><td>' + esc(whenWho(r.handed_at, r.handed_by)) + '</td><td><button type="button" class="btn btn-sec" data-hvm-pick="' + esc(r.visit_id) + '">開く</button></td></tr>';
+      }).join('') + '</tbody></table></div>';
+    box.innerHTML = h;
+  }
+  function detail(S, cur) {
+    var r = cur.row, h = '<div class="hvm-cur">';
+    h += '<p><b>' + esc(r.resident_name || '') + ' 様</b>　受診日 ' + esc(md(r.visit_date) || '日付なし') + '　' + esc(r.hospital_name || '') + '</p>';
+    h += '<p class="yr-note">渡した: ' + esc(whenWho(r.handed_at, r.handed_by)) + '</p>';
+    if (cur.msg) h += '<p class="' + (cur.loaded ? 'yj-warn' : 'yj-stop') + '" role="status">' + esc(cur.msg) + '</p>';
+    if (!cur.loaded) return h + '<div class="yj-actions"><button type="button" class="btn btn-gray" data-hvm="back"' + (cur.writing ? ' disabled' : '') + '>一覧に戻る</button></div>' +
+      (S.canDecide && !cur.busy && !cur.writing && !cur.unsure && !cur.wrote ? skipHtml(cur) : '') + '</div>';
+    var p = cur.plan;
+    p.warn.forEach(function (w) { h += '<p class="yj-warn">⚠ ' + esc(w) + '</p>'; });
+    h += '<div style="overflow-x:auto"><table class="yr-tbl"><thead><tr><th>扱い</th><th>受診前</th><th>受診後</th><th>直し案</th></tr></thead><tbody>' +
+      p.rows.map(function (x) {
+        var s = x.state === 'ok' ? (x.note ? '⚠ 入れた（' + x.note + '）' : '入れた') : (x.state === 'already' ? x.note : '⚠ ' + x.note);
+        return '<tr' + (x.state === 'missing' ? ' class="yr-over"' : '') + '><td>' + esc(KIND[x.kind] || '') + '</td><td>' + esc(x.from || '') + '</td><td>' + esc(x.to || '') + '</td><td>' + esc(s) + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+    h += '<div class="hvm-cols"><div><label class="yr-note" for="hvmNow">今の定期薬（入居者マスタ）</label><textarea id="hvmNow" rows="10" readonly>' + esc(cur.before) + '</textarea></div>' +
+      '<div><label class="yr-note" for="hvmAfter">直し案（ここで直せます）</label><textarea id="hvmAfter" rows="10" maxlength="5000"' + (S.canDecide ? '' : ' readonly') + '>' + esc(cur.after) + '</textarea></div></div>';
+    if (cur.sameDay) h += '<label class="yj-chk yj-warn"><input type="checkbox" id="hvmAck"' + (cur.ack ? ' checked' : '') + '> 同じ日の記録（' + esc(cur.sameDay) + '）と見比べ、それでも反映する</label>';
+    var can = S.canDecide && S.server === 'ok' && !cur.busy;
+    h += '<div class="yj-actions"><button type="button" class="btn btn-pri" data-hvm="apply"' + (can && (!cur.sameDay || cur.ack) ? '' : ' disabled') + '>この直し案で定期薬に反映する</button>' +
+      '<button type="button" class="btn btn-gray" data-hvm="back"' + (cur.writing ? ' disabled' : '') + '>一覧に戻る（反映しない）</button></div>';
+    if (S.canDecide && !cur.wrote) h += skipHtml(cur);
+    return h + '</div>';
+  }
+  /* 見送りの欄（定期薬を読めなかった時も出す＝名前が合わない方の候補も理由を残して閉じられる・反証レビュー 2026-12-05） */
+  function skipHtml(cur) {
+    var h = '';
+    {
+      h += '<div class="hvm-skip"><label class="yr-note" for="hvmWhy">反映しない時は理由を残す（受診連絡に「見送り」と出ます）</label><div class="yj-actions">' +
+        '<select id="hvmWhy"><option value="">（理由を選ぶ）</option>' + SKIP_WHY.map(function (w) { return '<option' + (cur.why === w ? ' selected' : '') + '>' + esc(w) + '</option>'; }).join('') + '</select>' +
+        '<input type="text" id="hvmWhyMore" maxlength="150" placeholder="補足（任意）" aria-label="見送る理由の補足" value="' + esc(cur.whyMore || '') + '">' +
+        '<button type="button" class="btn btn-sec" data-hvm="skip"' + (cur.busy ? ' disabled' : '') + '>見送る</button></div></div>';
+    }
+    return h;
+  }
+
+  /* ── つなぐ ── */
+  document.addEventListener('click', function (ev) {
+    var t = ev.target && ev.target.closest ? ev.target.closest('#hvmOpen,#hvmClose,#hvmReload,[data-hvm],[data-hvm-pick]') : null;
+    if (!t) return;
+    if (t.id === 'hvmOpen') return open();
+    if (t.id === 'hvmClose') return close(false);
+    if (t.id === 'hvmReload') return reload();
+    if (t.hasAttribute('data-hvm-pick')) return pick(t.getAttribute('data-hvm-pick'));
+    var a = t.getAttribute('data-hvm');
+    if (a === 'back') return back();
+    if (a === 'apply') return apply();
+    if (a === 'skip') return skip();
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Escape') return;
+    var m = el('mHvMed'); if (!m || !m.classList.contains('on') || !ev.target || !m.contains(ev.target)) return;
+    close(false);
+  });
+  document.addEventListener('input', function (ev) {
+    var t = ev.target; if (!t || !st || !st.cur) return;
+    if (t.id === 'hvmAfter') { st.cur.after = String(t.value || '').replace(/\r\n?/g, '\n'); st.cur.edited = st.cur.after !== st.cur.plan.after; }
+  });
+  document.addEventListener('change', function (ev) {
+    var t = ev.target; if (!t || !st || !st.cur) return;
+    if (t.id === 'hvmAck') { st.cur.ack = !!t.checked; var ta = el('hvmAfter'); if (ta) st.cur.after = String(ta.value || ''); paint(); }
+  });
+
+  window.RmHvMed = { gate: gate, purge: purge, isOpen: function () { var m = el('mHvMed'); return !!(m && m.classList.contains('on')); }, close: close };
+})();
