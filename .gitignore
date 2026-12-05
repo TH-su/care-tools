@@ -45,6 +45,9 @@
 # care-backend の受け口 kintai-shift-sync が写す3つのファイルの sha256（見張りは check/unit/kintai_vendor_hash_test.js・2026-12-04）
 !/check/kintai-vendor.json
 !/check/lib.mjs
+# ワークスケジュールの空だった catch を記録つきにした前後の通しの比べと、足した1文の取り除き（2026-12-05）
+!/check/ws_catch_note_e2e.mjs
+!/check/ws-catch-note-strip.cjs
 !/check/load-latency.mjs
 !/check/snap.mjs
 !/check/compare.mjs
