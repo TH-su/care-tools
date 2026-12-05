@@ -330,9 +330,10 @@ console.log('— シフト作成 —');
   const boot = grabLine(appSrc, /\/\* 旧Safari対策[\s\S]*?catch \(e2\) \{\}\n\s*\}/);
   vm.runInContext('var App = { boot: function () { throw new Error(' + JSON.stringify('Unexpected token ' + EVIL) + '); } };\n' + boot, win);
   const bb = B.document.body.innerHTML;
-  /* 2026-12-05 から帯は例外の文を出さず「画面を起動できませんでした。…」の1文だけ（本人指示「英語の例外文は職員向けの1文に」）。前の形（エスケープした例外の文）も通す */
-  const bootNew = bb.includes('画面を起動できませんでした');
-  t('A3 起動の失敗の帯：前提＝帯が出ている', bb.includes('初期化エラー') || bootNew, bb);
+  /* 2026-12-05 から帯は例外の文を出さず「画面を起動できませんでした。…」の1文だけ（本人指示「英語の例外文は職員向けの1文に」）。
+     部品 shift-parse.js と同じ PR で配られるので、部品を読む1枚は次の形だけ、読まない1枚は前の形（エスケープした例外の文）だけを正とする */
+  const bootNew = APP.indexOf('shift-parse.js?v=') >= 0;
+  t('A3 起動の失敗の帯：前提＝帯が出ている', bootNew ? bb.includes('画面を起動できませんでした') : bb.includes('初期化エラー'), bb);
   t('A3 ★起動の失敗の帯：エラー文に入れても実行される形にならない（2026-10-25 に直した所）', !unsafe(bb) && (bootNew ? !bb.includes('Unexpected token') : kept(bb)), bb);
 
   /* A4 非表示職員の窓（hsList ← renderHiddenStaff_・2026-12-02）。名簿の氏名・ID（同期先・取り込みから来る）に入れても実行される形にならない */
@@ -381,7 +382,11 @@ console.log('\n— シフト分析 —');
   const r3 = runWith({ parseGrid() { return { ok: true, staff: [], days: 1 }; }, ymFromLabel() { return ''; }, readShiftStaffForms() { return null; },
                        analyze() { throw new Error(EVIL); } });
   /* 例外の文（r1・r3）は、新しい形では画面に出さず場面の1文だけ。読めない理由（r2・日本語の文の道）はエスケープして出す */
-  const staffWords = /function staffErr_\(/.test(ui);
+  const staffWords = ANA.indexOf('shift-parse.js?v=') >= 0;   /* 部品を読む1枚＝例外の文を出さない形（同じ PR で配られる） */
+  t('S1 前提：部品を読む1枚には職員向けの1文に置き換える関数がある（読まない1枚には無い）', staffWords === /function staffErr_\(/.test(ui));
+  /* 日本語の文の例外はそのまま出す道（staffErr_ が日本語を返す）も、esc を通る */
+  const r4 = runWith({ parseGrid() { throw new Error('読み取れません' + EVIL); } });
+  t('S1 日本語の例外の文に入れても実行される形にならない（文は残る）', !unsafe(r4) && kept(r4), r4);
   t('S1 集計の失敗：読み取りの失敗・読めない理由・集計の失敗の文に入れても実行される形にならない',
     [r1, r2, r3].every((h) => !unsafe(h)) && kept(r2) && (staffWords ? [r1, r3].every((h) => !h.includes('onerror') && /ませんでした。/.test(h)) : kept(r1) && kept(r3)), r1 + r2 + r3);
 

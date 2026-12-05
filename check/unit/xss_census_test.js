@@ -941,8 +941,9 @@ for (const { f, src } of targets) {
 }
 
 /* 配信で作る2画面（シフト作成・シフト分析）の次の形（2026-12-05 本人指示「英語の例外文は職員向けの1文に」）。
- * 配信の PR は画面だけを置くので、公開中の形と次の形のどちらでも通す。置き換えた4か所はどれも固定の文か esc を通る（例外の文は画面に出さない）。
- * 配信が済んだら、点検表の本体を次の形に直し、ここを消す。 */
+ * 部品 shift-parse.js と2画面は同じ PR で配られる（deploy.sh）。部品が公開中に無い間は今の形だけ、部品がある時は次の形だけを正とする
+ * （どちらでも通す形にはしない＝配った後に古い形へ戻ったら落ちる）。置き換えた4か所はどれも固定の文か esc を通る（例外の文は画面に出さない）。
+ * 配信が済んだら、点検表の本体を次の形に直し、ここを消してよい。 */
 const CENSUS_NEXT_SWAP = {
   "shift-analyzer.html": [
     ["out.innerHTML = '<p class=\"err\">読み取りに失敗しました: ' + esc(e.message) + '</p>'",
@@ -957,6 +958,7 @@ const CENSUS_NEXT_SWAP = {
      "document.body.insertAdjacentHTML('afterbegin', '<div style=\"background:#c0392b;color:#fff;padding:10px\">画面を起動できませんでした。ページを読み込み直してください。</div>')"],
   ],
 };
+const PARSE_PUBLISHED = fs.existsSync(path.join(ROOT, 'shift-parse.js'));
 function censusNext_(f) {
   const sw = CENSUS_NEXT_SWAP[f];
   if (!sw) return null;
@@ -969,7 +971,7 @@ const missing = targets.map((x) => x.f).filter((f) => !Object.prototype.hasOwnPr
 t('公開中の対象ファイル ' + targets.length + ' 本が全部、点検表に載っている（新しいファイルは点検して足す）', missing.length === 0,
   '点検表に無いファイル: ' + missing.map((f) => f + '（代入 ' + actual[f].length + 'か所）').join('、'));
 /* shift-parse.js は配信の PR で初めて置かれる（それまでは公開中に無くてよい・2026-12-05） */
-const stale = Object.keys(CENSUS).filter((f) => !actual[f] && !(f === 'shift-parse.js' && !fs.existsSync(path.join(ROOT, f))));
+const stale = Object.keys(CENSUS).filter((f) => !actual[f] && !(f === 'shift-parse.js' && !PARSE_PUBLISHED));
 t('点検表に、公開中に無いファイルが残っていない', stale.length === 0, '公開中に無い: ' + stale.join('、'));
 
 /* ══════════════ (b) ファイルごとに一致する ══════════════ */
@@ -987,11 +989,11 @@ for (const f of Object.keys(actual).sort()) {
     for (const [s, n] of want) for (let i = (got.get(s) || 0); i < n; i++) minus.push(s);
     return { plus, minus };
   };
-  const { plus, minus } = diffOf(CENSUS[f]);
+  const nx = PARSE_PUBLISHED ? censusNext_(f) : null;
+  const rows = nx || CENSUS[f];
+  const { plus, minus } = diffOf(rows);
   if (!plus.length && !minus.length) { nOk++; continue; }
-  const nx = censusNext_(f);
-  if (nx) { const d2 = diffOf(nx); if (!d2.plus.length && !d2.minus.length) { nOk++; continue; } }
-  t(f + '：代入 ' + actual[f].length + 'か所が点検表（' + CENSUS[f].length + 'か所）と一致する', false,
+  t(f + '：代入 ' + actual[f].length + 'か所が点検表（' + rows.length + 'か所）と一致する' + (nx ? '（部品を読む次の形）' : ''), false,
     '\n      点検表に無い（増えた・文が変わった）:\n' + plus.map((s) => '        + ' + s).join('\n') +
     '\n      実物に無い（減った・文が変わった）:\n' + minus.map((s) => '        - ' + s).join('\n'));
 }
