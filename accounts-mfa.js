@@ -23,8 +23,13 @@
     samerequester: '自分で出した依頼は承認できません。別の管理者に承認してもらってください。',
     notpending: 'この依頼は、もう承認か取り下げが済んでいます。',
     expired: 'この依頼は期限（24時間）が過ぎました。もう一度依頼を出してください。',
-    notfound: 'この依頼は見つかりません。読み直してください。'
+    notfound: 'この依頼は見つかりません。読み直してください。',
+    newapprover: '承認できるのは、依頼の7日より前から管理者で、依頼より前に2段階認証を登録していた管理者だけです。ほかの管理者に承認してもらってください。',
+    badrequester: '依頼した管理者が止められたか、管理者でなくなりました。この依頼は承認できません。取り下げて、もう一度依頼を出してください。',
+    nouser: 'この人のログインの記録が見つからないため外せません。代表者に Supabase の管理画面で確かめてもらってください。'
   };
+  /* 外した後の登録し直し方（管理者は登録の画面が自動で出る・事務所の人は自分で「2段階認証を登録する」を押す） */
+  function again(role) { return role === 'admin' ? '管理者は、次に Google でログインした時に出る登録の画面で登録し直します。' : '事務所の人は、ログインした後の画面で「2段階認証を登録する」を押して登録し直します。'; }
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -78,10 +83,12 @@
     if (keep) sel.value = keep;
     var few = $('mf-few');
     var admins = typeof st.admins === 'number' ? st.admins : 0;
+    // 承認できるのは、7日より前から管理者で、2段階認証を登録している人（古いデータベースは seasoned を返さないので admins で数える）
+    var ready = typeof st.seasoned === 'number' ? st.seasoned : admins;
     // 依頼・承認・外される人が別人＝管理者を外すには管理者3人・事務所の人を外すには管理者2人が要る
-    if (admins < 3) {
+    if (ready < 3) {
       few.hidden = false;
-      few.textContent = '今いる管理者は' + admins + '人です。依頼した人・外される人とは別の管理者が承認するため、管理者の2段階認証を外すには管理者が3人、事務所の人の2段階認証を外すには管理者が2人いる必要があります。足りない間は、代表者が Supabase の管理画面で外します。';
+      few.textContent = '今いる管理者は' + admins + '人で、そのうち承認できる管理者（7日より前から管理者で、2段階認証を登録している人）は' + ready + '人です。依頼した人・外される人とは別の管理者が承認するため、管理者の2段階認証を外すには承認できる管理者が3人、事務所の人の2段階認証を外すには2人いる必要があります。足りない間は、代表者が Supabase の管理画面で外します。';
     } else {
       few.hidden = true;
       few.textContent = '';
@@ -166,7 +173,7 @@
 
   async function approve(r, btn) {
     var name = who(r.targetLabel, r.targetEmail);
-    if (!(await window.SUDialog.confirm(name + ' の2段階認証を外しますか？\n\n外すと、その人の今のログインもすべて切れます。その人は次に Google でログインした時に、2段階認証を登録し直します。\n本人から頼まれたことを確かめてから承認してください。'))) return;
+    if (!(await window.SUDialog.confirm(name + ' の2段階認証を外しますか？\n\n外すと、その人のログインも切れます（今開いている画面は、長くても1時間ほどで使えなくなります）。' + again(r.targetRole) + '\n本人から頼まれたことを確かめてから承認してください。'))) return;
     /* 窓の答えを待つ間に、ほかの管理者が承認・取り下げをしたかもしれない。今の状態で確かめ直し、まだ承認できる時だけ送る */
     var now;
     try { now = find(await reload(), r.id); } catch (e) { note(friendly(e)); return; }
@@ -175,7 +182,8 @@
     try {
       var res = await rpc('mfa_reset_approve', { p_id: r.id });
       if (!res || res.ok !== true) note(REFUSE[res && res.error] || '外せませんでした。');
-      else note(name + ' の2段階認証を外しました。その人は次に Google でログインした時に、2段階認証を登録し直します。', 'ok');
+      else if (res.factorsRemoved === 0) note(name + ' の2段階認証は、もう外れていました（外したものはありません）。依頼は承認済みにしました。', 'ok');
+      else note(name + ' の2段階認証を外しました。' + again(r.targetRole), 'ok');
       await reload();
     } catch (e) {
       btn.disabled = false;

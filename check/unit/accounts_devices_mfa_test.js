@@ -101,6 +101,13 @@ async function testDevices() {
   t('台数を見出しに出す', r.els['dv-count'].textContent === '4台', r.els['dv-count'].textContent);
   t('用途（QR を出した時の値）を出す・決めていない時はそう出す', /用途: 現場の端末/.test(txt[2]) && /用途: 決めていない/.test(txt[3]) && /用途: 事務所PC/.test(txt[0]), txt);
   t('最後に使った日と何日前か・今日なら（今日）', /最後に使った日 \d{4}\/\d{1,2}\/\d{1,2}（12日前）/.test(txt[2]) && /（今日）/.test(txt[0]), txt);
+  // 日付の変わり目: 前の日の 23:59 に使った端末は、今朝見ても「（1日前）」（経過の時間でなく暦の日で数える・反証レビュー 2026-12-05）
+  const y = new Date(); y.setDate(y.getDate() - 1); y.setHours(23, 59, 0, 0);
+  const rowY = { id: 17, state: 'active', email: 'dv-g@example.invalid', label: '架空 現場G', deviceLabel: '前の日の夜', deviceRole: 'field', boundAt: iso(9), lastUsedAt: y.toISOString(), createdAt: iso(9) };
+  const ry = runEnroll({ rows: [rowY] });
+  ry.ctx.SUAccountsEnroll._renderDevices([rowY]);
+  const ty = textOf(ry.els['dv-list'].children[0]);
+  t('前の日の夜に使った端末は「今日」でなく「（1日前）」と出す', /（1日前）/.test(ty) && !/今日/.test(ty), ty);
   t('登録した日を出す', /登録 \d{4}\/\d{1,2}\/\d{1,2}/.test(txt[2]), txt[2]);
   t('180日まで30日を切った端末に「あとN日使わないと切れます」', /あと20日使わないと切れます/.test(txt[3]) && !/使わないと切れます/.test(txt[2]), txt);
   t('データベースが 0160 の前（最後に使った時刻が来ない）は「分かりません」と出し、ほかは出す', /最後に使った日: 分かりません/.test(txt[1]) && /用途: 事務所PC/.test(txt[1]), txt[1]);
@@ -235,8 +242,12 @@ async function testMfa() {
   buttons(r.els['mf-list'].children[0])[0].click();
   await settle();
   const ap = r.calls.filter((c) => c[0] === 'mfa_reset_approve');
-  t('承認は窓の後に読み直し、まだ承認できる時だけ番号を送る', /今のログインもすべて切れます/.test(r.confirms[0]) && ap.length === 1 && JSON.stringify(ap[0][1]) === JSON.stringify({ p_id: 7 }), { confirms: r.confirms, ap });
-  t('外せたら、次に Google でログインした時に登録し直す旨を出す', /外しました。その人は次に Google でログインした時に/.test(r.els['mf-msg'].textContent), r.els['mf-msg'].textContent);
+  t('承認は窓の後に読み直し、まだ承認できる時だけ番号を送る', /ログインも切れます（今開いている画面は、長くても1時間ほどで使えなくなります）/.test(r.confirms[0]) && /管理者は、次に Google でログインした時に出る登録の画面で登録し直します/.test(r.confirms[0]) && ap.length === 1 && JSON.stringify(ap[0][1]) === JSON.stringify({ p_id: 7 }), { confirms: r.confirms, ap });
+  t('外せたら、管理者は次に Google でログインした時に登録し直す旨を出す', /外しました。管理者は、次に Google でログインした時に/.test(r.els['mf-msg'].textContent), r.els['mf-msg'].textContent);
+  { const src = read('accounts-mfa.js');
+    t('事務所の人には「2段階認証を登録する」を押して登録し直す旨・外すものが無かった時は別の文（反証レビュー 2026-12-05）',
+      /事務所の人は、ログインした後の画面で「2段階認証を登録する」を押して登録し直します/.test(src) && /res\.factorsRemoved === 0\) note\([^)]*もう外れていました/.test(src)
+      && /newapprover:/.test(src) && /badrequester:/.test(src) && /nouser:/.test(src), ''); }
   // 承認（窓の間に別の管理者が済ませた）
   const done = mkState();
   done.requests[0] = Object.assign({}, done.requests[0], { state: 'approved', canApprove: false, canCancel: false });
@@ -342,6 +353,21 @@ function testFiles() {
   const iInv = login.indexOf('src="login-invite.js'), iLogin = login.indexOf('src="login.js');
   t('読み込みの順番: login-invite.js は login.js の前', iInv > 0 && iLogin > iInv, [iInv, iLogin]);
   t('login.js は管理者の時だけ欄を出す（役割はデータベースの答え）', /window\.SULoginInvite\.toggle\(st\.role === 'admin'\)/.test(read('login.js')), '');
+  // 押した時に読む部品の版は、ほかの画面の版とそろえる（部品ごとに全画面で1種類・反証レビュー 2026-12-05）
+  const fs = require('fs'), path = require('path');
+  const root = path.join(__dirname, '..', '..');
+  const htmls = fs.readdirSync(root).filter((f) => /\.html$/.test(f) && f !== 'login.html').map((f) => fs.readFileSync(path.join(root, f), 'utf8'));
+  const lazy = (/var PARTS = \[([^\]]*)\]/.exec(inv) || ['', ''])[1] + (/var STYLES = \[([^\]]*)\]/.exec(inv) || ['', ''])[1];
+  const pairs = [...lazy.matchAll(/'([\w.-]+)\?v=([\d.-]+)'/g)].map((m) => [m[1], m[2]]);
+  const off = pairs.filter(([f, v]) => {
+    if (f === 'login-invite.css') return false;
+    const seen = new Set();
+    for (const h of htmls) for (const m of h.matchAll(new RegExp('(?:src|href)="' + f.replace(/\./g, '\\.') + '\\?v=([\\d.-]+)"', 'g'))) seen.add(m[1]);
+    return seen.size !== 1 || !seen.has(v);
+  });
+  t('押した時に読む部品（3つの JS と su-print.css）の版が、ほかの画面の版と同じ', pairs.length === 5 && off.length === 0, { pairs, off });
+  t('ふだんのログインでは紙の CSS（su-print.css・login-invite.css）を読まない（押した時に読む）',
+    !/href="su-print\.css/.test(login) && !/href="login-invite\.css/.test(login), '');
   t('紙の CSS: 名前つきのページで A4 縦・紙の箱は画面に出さない・名前は箱の id と inv- と su-inv-print だけ',
     /@page inv \{ size: A4 portrait;/.test(css) && /@media screen \{ #invite-sheet \{ display: none !important; \} \}/.test(css)
     && css.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((l) => /\{/.test(l) && !/^\s*@/.test(l)).every((l) => /#invite-sheet|su-inv-print/.test(l)), '');

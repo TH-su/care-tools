@@ -2,7 +2,8 @@
  * login-invite.js — ログインの画面（login.html）の「新しい職員への招待の案内」を印刷する（2026-12-05 本人指示・代表者の決定「管理者のログイン後だけ」）
  * ════════════════════════════════════════════════════════════════
  * 1. login.js が「使える状態」を出す時に toggle(管理者か) を呼ぶ。管理者の時だけボタンの欄を出す（判定はデータベースの役割＝my_role の答え）
- * 2. ボタンを押すと、初めての時だけ部品（su-facility.js・su-print.js・su-qr.js・どれも同じサイト）を読み込む＝現場の端末の読み込みは変えない
+ * 2. ボタンを押すと、初めての時だけ部品（su-facility.js・su-print.js・su-qr.js と、紙の見た目 su-print.css・login-invite.css・どれも同じサイト）を読み込む
+ *    ＝ふだんのログイン（現場の端末も）の読み込みは変えない（版は各画面と同じ値・試験 accounts_devices_mfa_test が照らし合わせる）
  * 3. 紙にこのサイトのログインの住所と、その QR を入れ、施設情報が読めるのを待ってから（SUPrint.facGate・最大3秒）刷る。読めなければ刷らずに知らせる
  * 4. 印刷の間だけ html に印 su-inv-print を付け、印刷の CSS（login-invite.css）が紙だけを出す。終わったら印を外す
  * ★紙に入れるのは住所（このサイトの login.html・? と # は付けない）と手順だけ。氏名・メール・施設名は文に書かない（見出しの右上の施設名と印刷日は su-print.js）。
@@ -12,6 +13,7 @@
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
   var PARTS = ['su-facility.js?v=2026-11-28', 'su-print.js?v=2026-11-13', 'su-qr.js?v=2026-11-08'];
+  var STYLES = ['su-print.css?v=2026-11-13', 'login-invite.css?v=2026-12-05'];
   var loading = null;
   var printing = false;
   var clearTm = null;
@@ -31,10 +33,22 @@
       document.head.appendChild(s);
     });
   }
+  function loadCss(href) {
+    return new Promise(function (ok, ng) {
+      var l = document.createElement('link');
+      l.rel = 'stylesheet';
+      l.href = href;
+      l.onload = function () { ok(); };
+      l.onerror = function () { if (l.parentNode) l.parentNode.removeChild(l); ng(new Error('load ' + href)); };
+      document.head.appendChild(l);
+    });
+  }
+  var cssDone = false;
   function loadParts() {
-    if (window.SUPrint && window.SUFacility && window.SUQr) return Promise.resolve();
+    if (window.SUPrint && window.SUFacility && window.SUQr && cssDone) return Promise.resolve();
     if (!loading) {
-      loading = PARTS.reduce(function (p, src) { return p.then(function () { return loadOne(src); }); }, Promise.resolve())
+      var css = cssDone ? Promise.resolve() : Promise.all(STYLES.map(loadCss)).then(function () { cssDone = true; });
+      loading = Promise.all([css, PARTS.reduce(function (p, src) { return p.then(function () { return loadOne(src); }); }, Promise.resolve())])
         .catch(function (e) { loading = null; throw e; });
     }
     return loading;

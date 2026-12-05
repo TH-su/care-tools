@@ -69,6 +69,15 @@
     if (!iso || isNaN(d)) return null;
     return Math.max(0, Math.floor(((now || Date.now()) - d.getTime()) / 86400000));
   }
+  /* 暦の日で何日前か（その日の0時どうしの差）。経過の時間で数えると、前の日の夜に使った端末が「今日」と出るため（反証レビュー 2026-12-05） */
+  function calDaysAgo(iso, now) {
+    var d = new Date(iso);
+    if (!iso || isNaN(d)) return null;
+    var n = new Date(now || Date.now());
+    var a = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+    var b = Date.UTC(n.getFullYear(), n.getMonth(), n.getDate());
+    return Math.max(0, Math.round((b - a) / 86400000));
+  }
   function fmt(iso) {
     var d = new Date(iso);
     if (isNaN(d)) return '';
@@ -146,7 +155,10 @@
       var hasLast = Object.prototype.hasOwnProperty.call(r, 'lastUsedAt');
       var idle = hasLast ? daysSince(r.lastUsedAt, now) : null;
       if (idle == null) tags.appendChild(el('span', 'tag', '最後に使った日: 分かりません'));
-      else tags.appendChild(el('span', 'tag', '最後に使った日 ' + day(r.lastUsedAt) + (idle === 0 ? '（今日）' : '（' + idle + '日前）')));
+      else {
+        var ago = calDaysAgo(r.lastUsedAt, now);
+        tags.appendChild(el('span', 'tag', '最後に使った日 ' + day(r.lastUsedAt) + (ago === 0 ? '（今日）' : '（' + ago + '日前）')));
+      }
       if (idle != null && IDLE_DAYS - idle <= 30) {
         var left30 = Math.max(0, IDLE_DAYS - idle);
         tags.appendChild(el('span', 'tag st-lapsed', left30 ? 'あと' + left30 + '日使わないと切れます' : 'まもなく切れます'));
