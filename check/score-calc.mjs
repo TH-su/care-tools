@@ -84,7 +84,7 @@ export const REPORT_EXEMPT = ['login.html', 'accounts.html', 'perf-report.html',
    ・kind 'moved'    … ほかのサイトへ移した案内だけ（移転の札）
    ・kind 'transfer' … 前の URL を残すための転送だけのページ。点の代わりに、to（行き先）へ移ることを
                        check/unit/score_transfer_test.js が確かめる（script＝転送を行う同じサイトの部品・行き先の住所の形は to で始まる）
-   ・画面を統合して前の URL を転送のページにした時は、ここに1行足す（中身のある画面は足さない。試験が「転送だけか」を確かめて落とす） */
+   ・画面を統合して前の URL を転送のページにした時は、ここに1行足す（中身のある画面は足さない。試験がどの行も「中身の無い案内のページか」を確かめて落とす） */
 export const SCORE_EXCLUDE = [
   { page: 'kotowaza-jiten.html', kind: 'moved', reason: '家庭用のため学習ツールの別サイトへ移した案内だけ（2026-09-24）' },
   { page: 'visit-overview.html', kind: 'transfer', to: 'support-overview.html?view=visit', script: 'visit-overview-go.js',

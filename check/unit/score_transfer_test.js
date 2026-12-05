@@ -1,8 +1,8 @@
 /* 採点しない画面の表（check/score-calc.mjs の SCORE_EXCLUDE）の試験（2026-12-06）
    転送だけのページ（kind 'transfer'）は点を付けない代わりに、ここで「正しい行き先へ移ること」だけを確かめる。
    1. 表の形（ページ・理由・転送の行き先と部品）がそろい、行き先の画面が実在する
-   2. そのページは転送だけ（読むスクリプトは転送の部品の1本だけ・直書きのスクリプトなし・小さい・業務の部品を読まない）
-      ＝中身のある画面を表に入れて点から隠すことはできない
+   2. 表のどの行（移転の案内も転送も）も中身の無い案内のページ（小さい・業務の部品や入力欄が無い・ほかの場所へ移す）。
+      転送の行は、読むスクリプトが転送の部品の1本だけで直書きのスクリプトも無い＝中身のある画面を表に入れて点から隠すことはできない
    3. 転送の部品を偽の location で動かすと、行き先へ replace で移る（#t= は数字の時だけ渡す・ほかの値は捨てる・例外を外に出さない）
    4. 自動で移らない時のリンクも同じ行き先・公開の許可にページと部品がある
    ファイルの文字と小さな偽の location だけを使う（通信・ブラウザ・架空データも使わない）。 */
@@ -29,6 +29,15 @@ function t(n, c, e) { if (c) { pass++; console.log('  ✓ ' + n); } else { fail+
   t('表のページはどれも実在する', EX.every((x) => fs.existsSync(path.join(ROOT, x.page))), EX.filter((x) => !fs.existsSync(path.join(ROOT, x.page))).map((x) => x.page));
   t('メニュー（index.html）は表に入れない', !EX.some((x) => x.page === 'index.html'));
 
+  /* どの行（移転の案内も転送も）も、中身の無い案内のページだけ。中身のある画面を種類を変えて入れても落ちる */
+  for (const x of EX.filter((y) => fs.existsSync(path.join(ROOT, y.page)))) {
+    const h = read(x.page);
+    t(x.page + ' は小さい（4KB 以下）', Buffer.byteLength(h) <= 4096, Buffer.byteLength(h));
+    t(x.page + ' は業務の部品（su-*.js）・入力欄・盤面を持たない', !/su-[a-z-]+\.js/.test(h) && !/<(input|select|textarea|form|iframe)\b/i.test(h) && !/id="board"/.test(h));
+    t(x.page + ' はほかの場所へ移す（location.replace か meta refresh か転送の部品）',
+      /location\.replace\(/.test(h) || /http-equiv="refresh"/i.test(h) || (x.kind === 'transfer' && !!x.script));
+  }
+
   const TR = EX.filter((x) => x.kind === 'transfer');
   t('転送のページが1件以上ある（visit-overview.html）', TR.some((x) => x.page === 'visit-overview.html'));
 
@@ -45,8 +54,6 @@ function t(n, c, e) { if (c) { pass++; console.log('  ✓ ' + n); } else { fail+
     const esc = x.script.replace(/[.]/g, '\\.');
     t('読むスクリプトは転送の部品の1本だけ', srcs.length === 1 && new RegExp('\\bsrc="' + esc + '(\\?v=[^"]+)?"').test(srcs[0][1]), srcs.map((m) => m[1].trim()));
     t('直書きのスクリプトを持たない', srcs.every((m) => !m[2].trim()));
-    t('ページは小さい（4KB 以下）', Buffer.byteLength(html) <= 4096, Buffer.byteLength(html));
-    t('業務の部品（su-*.js）・入力欄・盤面を持たない', !/su-[a-z-]+\.js/.test(html) && !/<(input|select|textarea|form|iframe)\b/i.test(html) && !/id="board"/.test(html));
 
     /* 3. 偽の location で動かす */
     const code = read(x.script);
@@ -62,7 +69,7 @@ function t(n, c, e) { if (c) { pass++; console.log('  ✓ ' + n); } else { fail+
     const a = [...html.matchAll(/<a\b[^>]*\bhref="([^"]+)"/gi)].map((m) => m[1].replace(/&amp;/g, '&'));
     t('自動で移らない時のリンクが同じ行き先', a.length >= 1 && a.every((h) => h === x.to), a);
     const okGi = (f) => new RegExp('^!/' + f.replace(/[.]/g, '\\.') + '$', 'm').test(GI);
-    t('公開の許可にページと転送の部品がある', okGi(x.page) && okGi(x.script));
+    t('公開の許可にページと転送の部品と行き先の画面がある（行き先が採点の一覧に入る）', okGi(x.page) && okGi(x.script) && okGi(target));
   }
 
   console.log('\n— 結果 — 合格 ' + pass + '・不合格 ' + fail);
