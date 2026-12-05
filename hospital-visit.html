@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-fEVhKy/CrOXUWPvO3nrOdmFs6EY7f7hnbZgoCmYksoU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-BUg7P96kf2WopZF4wj+aXsmBXyzjnZOR+7AAgWgSWHc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-perf.js?v=2026-11-02">
@@ -12,6 +12,7 @@
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
 <link rel="preload" as="script" href="hospital-visit-calc.js?v=2026-11-28.2">
+<link rel="preload" as="script" href="hv-med-calc.js?v=2026-12-05">
 <link rel="preload" as="script" href="su-shell.js?v=2026-11-28.2">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-05">
@@ -32,6 +33,7 @@
 <script src="su-print.js?v=2026-11-13"></script>
 <script src="su-dialog.js?v=2026-11-14.2"></script>
 <script src="hospital-visit-calc.js?v=2026-11-28.2"></script>
+<script src="hv-med-calc.js?v=2026-12-05"></script>
 <style>
 /* 受診連絡（2026-11-27 本人指示）。色は勤怠管理・給与の画面と同じ「グレージュ＋ピンク」（2026-11-28 本人指示「勤怠管理・給与アプリの色に合わせよ」・
    値は勤怠管理・給与の見た目の部品（明るい表示）の値と同じ・その部品は読まずに値だけを写す）。ライト固定。
@@ -167,6 +169,12 @@ body.sur-has-fab .foot{padding-right:150px}
 @media (max-width:700px){ body.sur-has-fab .foot{padding-right:16px; padding-bottom:64px} }
 .foot .state.dirty{color:var(--ink); font-weight:700}
 .msg{margin:8px 0; padding:0; color:var(--ng); font-weight:700}
+/* 薬の変更を入居者マスタへ渡す欄（画面だけ・印刷しない） */
+.hvmed{border:1px solid var(--line); border-radius:10px; background:var(--surf); padding:10px 12px; margin:12px 0 0}
+.hvmed h3{margin:0 0 6px}
+.hvmed p{margin:4px 0; font-size:1rem}
+.hvmed .who{color:var(--ink2); font-size:.9375rem}
+@media print{.hvmed{display:none!important}}
 .msg:empty{display:none}
 .msg.ok{color:var(--ink)}
 .gate{background:var(--surf); border-radius:var(--r); padding:20px}
@@ -345,6 +353,8 @@ var visits=[];         // その方の受診（全項目）
 var draft=null, base=null; // 書いている受診と、読み込んだ時（保存した時）の形
 var prevId='';         // 左に出している前回の受診（空＝自動）
 var ltab='prev', rtab='letter', printOn=false, saving=false;
+var hvMed={st:'loading',rows:[]}; // 薬の変更を入居者マスタへ渡した記録（この方の分・メモリだけ）。st: loading / ok / none（共通 DB にまだ無い）/ ng
+var hvSending=false;
 
 function $(id){return document.getElementById(id)}
 var esc=C.esc;
@@ -508,6 +518,7 @@ function pickResident_(id,openVid){
       if(!d||d.ok!==true) throw {hvText:'この方の受診を読めませんでした。読み直してください。'};
       visits=C.sortVisits(d.visits); takeShared_(d);
     });
+    hvMed={st:'loading',rows:[]}; loadHvMed_(r.id,my);
     var pM=resRead_({action:'getSection',id:r.id,section:'medical'}).then(function(d){
       if(my!==gen) return;
       var s=d&&d.section;
@@ -666,6 +677,73 @@ function opt_(list,v){
   if(v&&!has) h+='<option selected>'+esc(v)+'</option>';   // 設定から外した値も、入っている値のまま出す
   return h;
 }
+/* ═══════════ 薬の変更を入居者マスタへ「反映の候補」として渡す（2026-12-05 本人指示） ═══════════
+   渡すだけで、入居者マスタの定期薬は書き換えない。反映は入居者マスタで、薬の見直しを許された方（看護職・薬剤師）が確かめてから押す */
+var HVMED_ERR={empty:'受診前・受診後の薬が書かれていません。',toolong:'薬の欄が長すぎます（5000字まで）。',same:'受診前と受診後の薬が同じです（渡す変更がありません）。',
+  notfound:'この受診が見つかりません。読み直してください。',cancelled:'取り消した受診は渡せません。',applied:'この受診の薬の変更は、入居者マスタで反映済みです（渡し直せません）。'};
+function loadHvMed_(rid,my){
+  return rpc_('hv_med_list',{p_resident:String(rid)}).then(function(d){
+    if(my!==gen) return;
+    if(!d||d.ok!==true) throw {hvText:'x'};
+    hvMed={st:'ok',rows:Array.isArray(d.rows)?d.rows:[]};
+  },function(e){
+    if(my!==gen) return;
+    hvMed={st:noDb_(e)?'none':'ng',rows:[]};
+    if(!noDb_(e)) note_('薬の変更の渡し',e);
+  }).then(function(){ if(my===gen) paintHvMed_(); });
+}
+function hvMedRow_(){ var r=null; if(draft&&draft.id) hvMed.rows.forEach(function(x){ if(String(x.visit_id)===String(draft.id)) r=x; }); return r; }
+function whenWho_(at,by){
+  var d=at?new Date(at):null, t=d&&!isNaN(d)?d.toLocaleString('ja-JP',{timeZone:'Asia/Tokyo',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+  return [t,by?String(by):''].filter(Boolean).join('・');
+}
+function hvMedHtml_(){
+  var h='<h3>薬の変更を入居者マスタへ渡す</h3>';
+  if(hvMed.st==='loading') return h+'<p class="who">読み込んでいます…</p>';
+  if(hvMed.st==='none') return h+'<p class="who">まだ使えません（共通のデータベースの更新が要ります）。</p>';
+  if(hvMed.st==='ng') return h+'<p class="who">渡した記録を読めませんでした。この方を開き直してください。</p>';
+  var r=hvMedRow_(), ho=draft?HvMedCalc.handoff(draft.result_body):{ok:false};
+  var same=r&&ho.ok&&r.med_before===ho.before&&r.med_after===ho.after;
+  if(r){
+    if(r.state==='applied') return h+'<p><b>入居者マスタで反映済み</b></p><p class="who">反映: '+esc(whenWho_(r.done_at,r.done_by))+'</p>'+
+      (ho.ok&&!same?'<p class="who">反映した後に診察内容の薬を直しています。定期薬をさらに直す時は、入居者マスタで直してください。</p>':'');
+    h+=r.state==='skipped'
+      ?'<p><b>入居者マスタで見送り</b>（理由: '+esc(r.done_note||'')+'）</p><p class="who">'+esc(whenWho_(r.done_at,r.done_by))+'</p>'
+      :'<p><b>反映待ち</b>（入居者マスタで、薬の見直しを許された方が確かめてから反映します）</p><p class="who">渡した: '+esc(whenWho_(r.handed_at,r.handed_by))+'</p>';
+    if(same) return h;
+    if(ho.ok) h+='<p class="who">渡した後に診察内容の薬を直しています。「渡し直す」で今の内容に置き換えます。</p>';
+  }else{
+    h+='<p class="who">診察内容の【受診前】と【受診後】の違いを、入居者マスタの定期薬の「反映の候補」にします。ここでは定期薬を書き換えません。</p>';
+  }
+  if(!ho.ok) return h+'<p class="who">'+esc(ho.why||'')+'</p>';
+  var ls=function(t,arr){ return arr.length?'<p><b>'+t+'</b><br>'+arr.map(esc).join('<br>')+'</p>':''; };
+  return h+'<p class="who">渡す行（【受診前】【受診後】の欄の、最初の空行まで。空行の後に書いた薬は渡りません）</p>'+ls('受診後に増えた薬',ho.added)+ls('受診後に無くなった薬',ho.removed)+
+    '<div class="acts"><button type="button" class="btn orange sm" data-act="hvmed-send"'+(hvSending?' disabled':'')+'>💊 '+(r?'渡し直す':'薬の変更を入居者マスタへ渡す')+'</button></div>';
+}
+function paintHvMed_(){ var b=$('rp-hvmed'); if(b) b.innerHTML=hvMedHtml_(); }
+function hvMedSend_(){
+  if(hvSending||saving||!draft||!cur) return;
+  readForm_();
+  var ho=HvMedCalc.handoff(draft.result_body);
+  if(!ho.ok){ setMsg('h-dmsg',ho.why); return; }
+  var my=gen;
+  var ready=(isDirty_()||!draft.id)?save_():Promise.resolve(true);
+  return ready.then(function(ok){
+    if(!ok||my!==gen||!draft||!draft.id) return;
+    ho=HvMedCalc.handoff(draft.result_body); if(!ho.ok){ setMsg('h-dmsg',ho.why); return; }
+    return confirm_('受診後の薬の変更（増えた薬 '+ho.added.length+'・無くなった薬 '+ho.removed.length+'）を、入居者マスタの定期薬の「反映の候補」として渡します。\n定期薬はまだ書き換えません。入居者マスタで、薬の見直しを許された方が確かめてから反映します。渡しますか？').then(function(yes){
+      if(!yes||my!==gen) return;
+      var vid=draft.id, rid=cur.id;
+      hvSending=true; paintHvMed_(); setSync('渡しています…');
+      return rpc_('hv_med_handoff',{p_id:vid,p_before:ho.before,p_after:ho.after}).then(function(d){
+        if(my!==gen) return;
+        if(d&&d.ok===true){ toast(d.already?'同じ内容を渡し済みです':'入居者マスタへ渡しました'); setMsg('h-dmsg',''); }
+        else setMsg('h-dmsg',HVMED_ERR[d&&d.error]||'渡せませんでした。少し待ってから、もう一度試してください。');
+      },function(e){ if(my!==gen) return; note_('薬の変更の渡し',e); setMsg('h-dmsg',noDb_(e)?'まだ使えません（共通のデータベースの更新が要ります）。':friendly_(e)); })
+      .then(function(){ hvSending=false; setSync(''); if(my===gen) return loadHvMed_(rid,my); });
+    });
+  });
+}
 function paintRight_(){
   ['letter','result','paper'].forEach(function(k){ $('rt-'+k).setAttribute('aria-selected',String(rtab===k)); $('rp-'+k).hidden=rtab!==k; });
   var v=draft, hc=C.hospitalChoices(hospitals,medical&&!medical.missing?medical:null,visits);
@@ -701,7 +779,8 @@ function paintRight_(){
       '<button type="button" class="btn quiet sm" data-act="am-clear">選び直す</button></div></div>'+
     '<div class="fi"><label for="f-added_med_note">追加薬の内容</label><input type="text" id="f-added_med_note" maxlength="200" value="'+esc(v.added_med_note)+'"></div></div>'+
     '<div class="grid2" style="margin-top:12px"><div class="fi"><label for="f-next_date">次回の受診日</label><input type="date" id="f-next_date" value="'+esc(v.next_date)+'"></div><div></div></div>'+
-    '<div class="fi" style="margin-top:10px"><label for="f-result_note">備考</label><textarea id="f-result_note" rows="4" maxlength="4000">'+esc(v.result_note)+'</textarea></div>';
+    '<div class="fi" style="margin-top:10px"><label for="f-result_note">備考</label><textarea id="f-result_note" rows="4" maxlength="4000">'+esc(v.result_note)+'</textarea></div>'+
+    '<div class="hvmed" id="rp-hvmed">'+hvMedHtml_()+'</div>';
   /* 紙の見本 */
   $('rp-paper').innerHTML='<div class="paperwrap">'+C.letterHtml(v,settings,facName_())+'</div>'+
     '<p class="sub" style="color:var(--ink2);font-size:.9375rem">署名（施設名・肩書と氏名）と定型文は「設定」で変えられます。</p>';
@@ -994,6 +1073,7 @@ document.addEventListener('click',function(ev){
     else { draft.result_body=C.resultStarter(medical&&medical.medsRegular,draft.visit_date); paintRight_(); paintState_(); }
     return;
   }
+  if(a==='hvmed-send') return hvMedSend_();
   if(a==='am-clear'){ Array.prototype.forEach.call(document.querySelectorAll('input[name=f-added_med]'),function(r){ r.checked=false; }); readForm_(); paintState_(); return; }
   if(a==='hosp-open'){ hEdit=null; return hospDlg_(); }
   if(a==='hosp-edit'){ var id=t.getAttribute('data-id'); hEdit=null; hospitals.forEach(function(h){ if(String(h.id)===id) hEdit=h; }); return hospDlg_(); }
@@ -1010,7 +1090,7 @@ document.addEventListener('input',function(ev){
   if(/^f-/.test(t.id)||t.name==='f-added_med'){
     if(t.id==='f-visit_date2'){ var o=$('f-visit_date'); draft.visit_date=t.value; if(o) o.value=t.value; }
     readForm_(); paintState_();
-    if(t.id==='f-result_body'){ var dv=document.querySelector('#rp-result .diff'), nh=diffHtml_(t.value); if(dv) dv.outerHTML=nh||''; else if(nh) t.parentNode.insertAdjacentHTML('afterend',nh); }
+    if(t.id==='f-result_body'){ paintHvMed_(); var dv=document.querySelector('#rp-result .diff'), nh=diffHtml_(t.value); if(dv) dv.outerHTML=nh||''; else if(nh) t.parentNode.insertAdjacentHTML('afterend',nh); }
   }
 });
 document.addEventListener('change',function(ev){
