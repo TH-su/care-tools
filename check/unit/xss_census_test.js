@@ -297,6 +297,8 @@ const CENSUS = {
   "kintai-self-board.js": [], /* 段B（2026-11-25）: 本人の画面の部品。表示は textContent と createElement だけ（代入0か所） */
   "kintai-self-slip.js": [],   // 自分の勤怠の給与明細（2026-11-28）: 代入なし（textContent だけ）
   "shift-symbols.js": [],
+  /* 勤務表の解析の部品（シフト作成・シフト分析が読む・2026-12-05）。画面に HTML を入れる所は無い */
+  "shift-parse.js": [],
   "payroll-calc.js": [],
   "payroll-rates.js": [],
   "payroll-tax-table.js": [],
@@ -938,12 +940,36 @@ for (const { f, src } of targets) {
   total += out.length;
 }
 
+/* 配信で作る2画面（シフト作成・シフト分析）の次の形（2026-12-05 本人指示「英語の例外文は職員向けの1文に」）。
+ * 配信の PR は画面だけを置くので、公開中の形と次の形のどちらでも通す。置き換えた4か所はどれも固定の文か esc を通る（例外の文は画面に出さない）。
+ * 配信が済んだら、点検表の本体を次の形に直し、ここを消す。 */
+const CENSUS_NEXT_SWAP = {
+  "shift-analyzer.html": [
+    ["out.innerHTML = '<p class=\"err\">読み取りに失敗しました: ' + esc(e.message) + '</p>'",
+     "out.innerHTML = '<p class=\"err\">' + esc(staffErr_(e, '勤務表を読み取れませんでした。日付の行・氏名・区分を含めて選び直して、もう一度貼り付けてください。', '勤務表の読み取り')) + '</p>'"],
+    ["out.innerHTML = '<p class=\"err\">集計中にエラーが発生しました: ' + esc(e2.message) + '</p>'",
+     "out.innerHTML = '<p class=\"err\">' + esc(staffErr_(e2, '集計できませんでした。ページを読み込み直してから、もう一度「集計」を押してください。', '集計')) + '</p>'"],
+  ],
+  "shift-app.html": [
+    ["out.innerHTML = '<div class=\"panel\"><p class=\"muted\">数えられませんでした（' + esc(String(e && e.message || e)) + '）。</p></div>'",
+     "out.innerHTML = '<div class=\"panel\"><p class=\"muted\">数えられませんでした。ページを読み込み直してから、もう一度押してください。</p></div>'"],
+    ["document.body.insertAdjacentHTML('afterbegin', '<div style=\"background:#c0392b;color:#fff;padding:10px\">初期化エラー: ' + escText(String(e.message || e)) + '</div>')",
+     "document.body.insertAdjacentHTML('afterbegin', '<div style=\"background:#c0392b;color:#fff;padding:10px\">画面を起動できませんでした。ページを読み込み直してください。</div>')"],
+  ],
+};
+function censusNext_(f) {
+  const sw = CENSUS_NEXT_SWAP[f];
+  if (!sw) return null;
+  return CENSUS[f].map(([k, x]) => { const hit = sw.find((p) => p[0] === x); return [k, hit ? hit[1] : x]; });
+}
+
 /* ══════════════ (a) 全部のファイルが点検表に載っている ══════════════ */
 console.log('— (a) 点検表に載っているか —');
 const missing = targets.map((x) => x.f).filter((f) => !Object.prototype.hasOwnProperty.call(CENSUS, f));
 t('公開中の対象ファイル ' + targets.length + ' 本が全部、点検表に載っている（新しいファイルは点検して足す）', missing.length === 0,
   '点検表に無いファイル: ' + missing.map((f) => f + '（代入 ' + actual[f].length + 'か所）').join('、'));
-const stale = Object.keys(CENSUS).filter((f) => !actual[f]);
+/* shift-parse.js は配信の PR で初めて置かれる（それまでは公開中に無くてよい・2026-12-05） */
+const stale = Object.keys(CENSUS).filter((f) => !actual[f] && !(f === 'shift-parse.js' && !fs.existsSync(path.join(ROOT, f))));
 t('点検表に、公開中に無いファイルが残っていない', stale.length === 0, '公開中に無い: ' + stale.join('、'));
 
 /* ══════════════ (b) ファイルごとに一致する ══════════════ */
@@ -951,14 +977,20 @@ console.log('— (b) ファイルごとの代入の一覧が点検表と一致�
 let nOk = 0;
 for (const f of Object.keys(actual).sort()) {
   if (!Object.prototype.hasOwnProperty.call(CENSUS, f)) continue;
-  const want = new Map();
-  for (const [, s] of CENSUS[f]) want.set(s, (want.get(s) || 0) + 1);
-  const got = new Map();
-  for (const s of actual[f]) got.set(s, (got.get(s) || 0) + 1);
-  const plus = [], minus = [];
-  for (const [s, n] of got) for (let i = (want.get(s) || 0); i < n; i++) plus.push(s);
-  for (const [s, n] of want) for (let i = (got.get(s) || 0); i < n; i++) minus.push(s);
+  const diffOf = (rows) => {
+    const want = new Map();
+    for (const [, s] of rows) want.set(s, (want.get(s) || 0) + 1);
+    const got = new Map();
+    for (const s of actual[f]) got.set(s, (got.get(s) || 0) + 1);
+    const plus = [], minus = [];
+    for (const [s, n] of got) for (let i = (want.get(s) || 0); i < n; i++) plus.push(s);
+    for (const [s, n] of want) for (let i = (got.get(s) || 0); i < n; i++) minus.push(s);
+    return { plus, minus };
+  };
+  const { plus, minus } = diffOf(CENSUS[f]);
   if (!plus.length && !minus.length) { nOk++; continue; }
+  const nx = censusNext_(f);
+  if (nx) { const d2 = diffOf(nx); if (!d2.plus.length && !d2.minus.length) { nOk++; continue; } }
   t(f + '：代入 ' + actual[f].length + 'か所が点検表（' + CENSUS[f].length + 'か所）と一致する', false,
     '\n      点検表に無い（増えた・文が変わった）:\n' + plus.map((s) => '        + ' + s).join('\n') +
     '\n      実物に無い（減った・文が変わった）:\n' + minus.map((s) => '        - ' + s).join('\n'));

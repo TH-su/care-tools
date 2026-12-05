@@ -170,6 +170,8 @@
 !/app-icon-maskable-512.png
 !/apple-touch-icon.png
 !/shift-analyzer.html
+# シフト作成・シフト分析が読む勤務表の解析の部品（記号・1か月の時間・常勤換算と特定事業所加算）。正本はシフト作成の src/logic の3つで、配信の道具が画面と同じ PR で置く（2026-12-05 本人指示「二重の解析を共通の部品にまとめる」）
+!/shift-parse.js
 !/patch-calendar.html
 !/moushiokuri-viewer.html
 !/connection-settings.html

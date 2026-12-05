@@ -16,9 +16,12 @@
      5 分母（訪問介護員等の総数）は切り捨てず、小数点第3位で切り上げて第2位まで……当社の決め
        （分母を切り捨てると割合が上に振れ、届いていないのに「満たす」と出るため・割合を甘く見せない側）
      6 常勤（A・B）の休暇（有休）は勤務とみなし、非常勤の休暇は入れない……事務連絡（平成14年3月28日）
-     7 今の数え方：常勤で専従（A）で主区分が訪問の職員は、訪問の勤務が少しでもあれば1人（月の途中の入退職でも）。
-       主区分がほかの A の訪問の勤務は時間で換算する……国の文書では未確認。代表者の決定 2026-10-25 で据え置き
-       （入退職日が無く、休みの多い普通の月と見分けられないため）
+     7 常勤で専従（A）で主区分が訪問の職員は、訪問の勤務が少しでもあれば1人（月の途中の入退職でも）。
+       主区分がほかの A の訪問の勤務は時間で換算する……国の文書で確認済み（確かめた日 2026-12-05・本文を取得して検索）:
+         標準様式1 https://www.mhlw.go.jp/content/12300000/001232278.pdf の (13)「常勤の従業者については常勤換算方法によらず、実人数で計算する」。
+         同じ様式・老企25号 第2の2 https://www.mhlw.go.jp/web/t_doc?dataId=00ta4369&dataType=1&pageNo=1 とも、月の途中の入退職を時間で割り直す定めは無い。
+         常勤の休暇は暦月1月以内なら勤務とみなす（事務連絡 平成14年3月28日 https://www.mhlw.go.jp/topics/kaigo/qa/dl/qa-2014.pdf）。
+       代表者の決定 2026-10-25 の据え置きと同じ。シフト作成の正本の試験 tests/fte_midmonth.test.js も同じ数え方を固定している
      8 サービス提供責任者は 介護福祉士で実務経験3年以上、または 実務者研修・看護師で5年以上（告示95号 第三号イ(6)）。
        起算日を1日目に数える（2023-04-01 起算なら 2026-03-31 で満3年）……当社の読み
    職員は 'S1' 等の記号だけを使う（氏名は使わない）。 */
@@ -30,9 +33,14 @@ const vm = require('vm');
 const ROOT = path.join(__dirname, '..', '..');
 const HTML = fs.readFileSync(process.env.SHIFT_ANALYZER_HTML || path.join(ROOT, 'shift-analyzer.html'), 'utf8');
 
+/* 勤務表の解析の3つ（symbols・timecalc・aggregate）は、2026-12-05 から共通の部品 shift-parse.js に1本だけある（本人指示「二重の解析を共通の部品にまとめる」）。
+   画面の1枚の中に区切りが無く、1枚が部品を読んでいる時は、部品から切り出す（前の1枚の形でもそのまま通る） */
+const SHIFT_PARSE_PARTS = ['src/logic/symbols.js', 'src/logic/timecalc.js', 'src/logic/aggregate.js'];
+function shiftParseSrc_() { return fs.readFileSync(process.env.SHIFT_PARSE_JS || path.join(__dirname, '..', '..', 'shift-parse.js'), 'utf8') + '\n</script>'; }
 function section(html, file) {
   const head = '/* ===== ' + file + ' ===== */';
   const s = html.indexOf(head);
+  if (s < 0 && SHIFT_PARSE_PARTS.includes(file) && html.indexOf('shift-parse.js?v=') >= 0) return section(shiftParseSrc_(), file);
   if (s < 0) throw new Error('shift-analyzer.html に ' + file + ' がありません');
   const e = html.indexOf('\n/* ===== src/', s + head.length);   /* 区切りは行頭の「/* ===== src/…」だけ */
   return html.slice(s, e < 0 ? html.indexOf('</script>', s) : e);
@@ -102,10 +110,10 @@ console.log('\n— b. 休暇 —');
 
 console.log('\n— c. 月の途中の入退職・数えない職員 —');
 {
-  /* 今の数え方：A は勤務が少しでもあれば1人（月の途中の入退職でも）。国の文書では未確認。
-   * 代表者の決定 2026-10-25 で据え置き（入退職日が無く、休みの多い普通の月と見分けられないため） */
+  /* A は勤務が少しでもあれば1人（月の途中の入退職でも）。標準様式1 の (13)「常勤の従業者は実人数で計算する」（規則7・2026-12-05 に確認）。
+   * 代表者の決定 2026-10-25 の据え置きと同じ */
   const m = month([ST('S1', 'A', KF)], { S1: R(90) });
-  t('c-A: 今の数え方：A は勤務が少しでもあれば1人（月の途中の入退職でも）→ 月の途中の入職（訪問 90h）も1人・介護福祉士も1人（国の文書では未確認・代表者の決定 2026-10-25 で据え置き）',
+  t('c-A: 今の数え方：A は勤務が少しでもあれば1人（月の途中の入退職でも）→ 月の途中の入職（訪問 90h）も1人・介護福祉士も1人（標準様式1 の (13) 実人数・2026-12-05 に確認）',
     m.den.full === 1 && m.den.convMin === 0 && m.den.fte === 1 && m.kf.fte === 1, { den: m.den, kf: m.kf });
   const lv = month([ST('S1', 'A')], { S1: R(100, 20, NOPAID) }, NOPAID);
   t('c-A: 今の数え方：A で 100h＋有休 20h（休みの多い月）も1人（代表者の決定 2026-10-25 で据え置き）', lv.den.full === 1 && lv.den.fte === 1, lv.den);
