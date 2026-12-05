@@ -19,9 +19,14 @@ const vm = require('vm');
 const ROOT = path.join(__dirname, '..', '..');
 const ANA = fs.readFileSync(process.env.SHIFT_ANALYZER_HTML || path.join(ROOT, 'shift-analyzer.html'), 'utf8');
 
+/* 勤務表の解析の3つ（symbols・timecalc・aggregate）は、2026-12-05 から共通の部品 shift-parse.js に1本だけある（本人指示「二重の解析を共通の部品にまとめる」）。
+   画面の1枚の中に区切りが無く、1枚が部品を読んでいる時は、部品から切り出す（前の1枚の形でもそのまま通る） */
+const SHIFT_PARSE_PARTS = ['src/logic/symbols.js', 'src/logic/timecalc.js', 'src/logic/aggregate.js'];
+function shiftParseSrc_() { return fs.readFileSync(process.env.SHIFT_PARSE_JS || path.join(__dirname, '..', '..', 'shift-parse.js'), 'utf8') + '\n</script>'; }
 function section(src, file) {
   const mark = '/* ===== ' + file + ' ===== */';
   const s = src.indexOf(mark);
+  if (s < 0 && SHIFT_PARSE_PARTS.includes(file) && src.indexOf('shift-parse.js?v=') >= 0) return section(shiftParseSrc_(), file);
   if (s < 0) throw new Error('部品が見つかりません: ' + file);
   let e = src.indexOf('\n/* ===== src/', s + mark.length);
   const e2 = src.indexOf('</script>', s);

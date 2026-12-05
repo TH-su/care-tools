@@ -11,13 +11,15 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const ROOT = path.resolve(__dirname, '..', '..');
+const { ovFile } = require('./ov-view');   // 全支援俯瞰は訪問の盤面も持つので、盤面ごとに組み直して読む（2026-12-05）
+const ovRd_ = (f, rd) => /^(visit|support)-overview\.html$/.test(f) ? ovFile(ROOT, f) : rd(f);
 let ok = 0, ng = 0;
 function t(name, cond, extra){ if(cond){ ok++; console.log('  ✓ ' + name); } else { ng++; console.log('  ✗ ' + name + (extra !== undefined ? '  → ' + JSON.stringify(extra) : '')); } }
 
 function slice(src, from, to){ const i = src.indexOf(from); const j = src.indexOf(to, i); return i >= 0 && j > i ? src.slice(i, j) : ''; }
 
 for (const [file, P, where] of [['support-overview.html', 'so', 'support'], ['visit-overview.html', 'vo', 'visit']]) {
-  const src = fs.readFileSync(path.join(ROOT, file), 'utf8');
+  const src = ovFile(ROOT, file);
   const code = slice(src, 'var ' + P.toUpperCase() + '_CFG_KEY', '\n/* ── 現場の端末では氏名を姓だけで出す') || slice(src, 'var ' + P.toUpperCase() + '_CFG_KEY', '\nfunction render(db) {');
   t('入院を重ねる関数を切り出せる', code.indexOf('function ' + P + 'HospLoginOnly_') >= 0 && code.indexOf('function ' + P + 'WatchState') >= 0);
 

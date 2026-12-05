@@ -44,7 +44,22 @@ function block(src) {
 }
 const count = (src, name) => src.split('function ' + name + '(').length - 1;
 
-const A = block(APP), B = block(ANA);
+/* 2026-12-05 から、この写しは2つの画面の中ではなく共通の部品 shift-parse.js に1本だけある（本人指示「二重の解析を共通の部品にまとめる」）。
+   2つの画面が両方とも部品を読む形なら、「同じ版の部品を読む」「部品の中にひとかたまりが1回だけある」を確かめる。
+   片方だけが部品を読む形（配る途中）は、数字が食い違いうるので落とす。 */
+const verOf = src => { const m = /<script src="shift-parse\.js\?v=([0-9a-f]{12})"><\/script>/.exec(src); return m ? m[1] : null; };
+const vApp = verOf(APP), vAna = verOf(ANA);
+let SRC_APP = APP, SRC_ANA = ANA;
+if (vApp || vAna) {
+  t('2つの画面が両方とも共通の部品 shift-parse.js を読む（片方だけではない）', !!vApp && !!vAna, { app: vApp, analyzer: vAna });
+  t('2つの画面が同じ版の部品を読む', vApp === vAna, { app: vApp, analyzer: vAna });
+  t('画面の1枚の中に写しが残っていない', block(APP) === null && block(ANA) === null);
+  const P = fs.readFileSync(path.join(ROOT, 'shift-parse.js'), 'utf8');
+  const crypto = require('crypto');
+  t('公開中の部品の中身が、画面の読む版（中身の指紋）と同じ', crypto.createHash('sha256').update(P).digest('hex').slice(0, 12) === vApp, vApp);
+  SRC_APP = SRC_ANA = P;
+}
+const A = block(SRC_APP), B = block(SRC_ANA);
 t('2つの画面に floor1〜svcMgrCheck のひとかたまりがある', !!A && !!B && A.length > 5000);
 t('ひとかたまりが一字一句同じ（シフト作成とシフト分析）', A !== null && A === B, A && B ? { app: A.length, analyzer: B.length } : null);
 
@@ -52,8 +67,8 @@ const MUST = ['floor1', 'fteStdByDivision', 'tkFinishDen', 'fullYears', 'svcMgrC
 const inBlock = A ? [...A.matchAll(/(?:^|\n)\s*function (\w+)\(/g)].map(m => m[1]) : [];
 t('かたまりの中に、決めた5つの関数がそろっている', MUST.every(n => inBlock.includes(n)), inBlock);
 for (const n of inBlock) {
-  t(n + ': 各画面に1回だけあり、一字一句同じ', count(APP, n) === 1 && count(ANA, n) === 1 && cut(APP, n) === cut(ANA, n),
-    { app: count(APP, n), analyzer: count(ANA, n) });
+  t(n + ': 各画面に1回だけあり、一字一句同じ', count(SRC_APP, n) === 1 && count(SRC_ANA, n) === 1 && cut(SRC_APP, n) === cut(SRC_ANA, n),
+    { app: count(SRC_APP, n), analyzer: count(SRC_ANA, n) });
 }
 
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
