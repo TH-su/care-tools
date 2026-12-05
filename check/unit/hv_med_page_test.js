@@ -388,6 +388,24 @@ const rpcs = (h, n) => h.calls.filter((c) => c.rpc === n);
     t('反映できたか分からない時は見送りを出さない（書いたかもしれない候補を見送りにしない）', !/data-hvm="skip"/.test(h.els.hvmBody.innerHTML) && /確かめられませんでした/.test(h.els.hvmBody.innerHTML));
   }
 
+  {
+    const h = rmHarness({ rpc: (n) => (n === 'hv_med_done' ? Promise.resolve({ error: { message: 'network' } }) : null) });
+    h.els.hvmWhy = { value: '医師に確認中' }; h.els.hvmWhyMore = { value: '' };
+    h.click({ id: 'hvmOpen' }); await tick(); h.click({ 'data-hvm-pick': VID }); await tick();
+    h.click({ 'data-hvm': 'apply' }); await tick(12);
+    t('定期薬を書いた後に記録を残せなかった候補には「見送る」を出さない', /定期薬は書き換えました/.test(h.els.hvmBody.innerHTML) && !/data-hvm="skip"/.test(h.els.hvmBody.innerHTML));
+    const n0 = rpcs(h, 'hv_med_done').length;
+    h.click({ 'data-hvm': 'skip' }); await tick(6);
+    t('押されても見送りを残さない', rpcs(h, 'hv_med_done').length === n0);
+  }
+  {
+    const h = rmHarness({ rpc: (n) => (n === 'hv_med_done' ? Promise.resolve({ data: { ok: false, error: 'stale' } }) : null) });
+    h.click({ id: 'hvmOpen' }); await tick(); h.click({ 'data-hvm-pick': VID }); await tick();
+    h.click({ 'data-hvm': 'apply' }); await tick(12);
+    const b = h.els.hvmBody.innerHTML;
+    t('書いた後に渡し直されて記録を断られたら、押し直しを勧めず見比べを頼む', /定期薬は書き換えました/.test(b) && /渡し直された/.test(b) && !/もう一度「反映」を押すと/.test(b) && !/data-hvm="apply"/.test(b) && !/data-hvm="skip"/.test(b), b.slice(0, 300));
+  }
+
   group('B4. 端末に残さない・捨てる');
   {
     const code = RM.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');

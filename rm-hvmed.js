@@ -245,6 +245,7 @@
   function done(cur, state, key, note, sent, msg) {
     var S = st, dg = devGen;
     if (state === 'applied') {
+      cur.wrote = true;   /* 定期薬を書いた（か既に書いてあった）候補は、記録を残せなくても見送らせない（反証レビュー2回目） */
       if (sent != null && typeof fullMap !== 'undefined' && fullMap && fullMap[cur.src.id]) fullMap[cur.src.id].medsRegular = sent;
       cur.edited = false;
       if (typeof curResident !== 'undefined' && curResident && String(curResident.id) === cur.src.id && el('sc-view') && el('sc-view').classList.contains('on')) openResident(cur.src.id);
@@ -257,6 +258,13 @@
       var why = { denied: '残す許しがありません。', reason: '見送る理由を書いてください。', applied: 'この候補は既に反映済みです。', notfound: 'この候補が見つかりません。',
         stale: '開いている間に受診連絡で渡し直されました。「一覧に戻る」から開き直してください。', cancelled: 'この受診は受診連絡で取り消されました。' }[d && d.error];
       if (d && d.error === 'applied') { if (st === S && S.cur === cur) S.cur = null; load(); toast(why); return; }
+      if (state === 'applied' && d && (d.error === 'stale' || d.error === 'cancelled')) {
+        /* 書いた後に受診連絡で渡し直された・取り消された: 押し直しても記録は残らないので、押させずに確かめを頼む */
+        cur.loaded = false; cur.unsure = true;
+        cur.msg = '定期薬は書き換えました。ただ、その間に受診連絡で' + (d.error === 'stale' ? '渡し直された' : '受診が取り消された') +
+          'ため、受診連絡への「反映済み」の記録は残せませんでした。この方の定期薬と受診連絡の内容を見比べてください（もう一度押さないでください）。';
+        return;
+      }
       cur.msg = (state === 'applied' ? '定期薬は書き換えました。' : '') + (why || '記録を残せませんでした。') + (state === 'applied' ? 'もう一度「反映」を押すと、記録だけを残し直します。' : '');
     }, function (e) {
       if (dg !== devGen) return;
@@ -265,7 +273,7 @@
   }
   function skip() {
     var S = st, cur = S && S.cur;
-    if (!cur || cur.busy || !S.canDecide) return;
+    if (!cur || cur.busy || !S.canDecide || cur.wrote || cur.unsure) return;
     var sel = el('hvmWhy'), inp = el('hvmWhyMore');
     var why = sel ? sel.value : '', more = inp ? String(inp.value || '').trim() : '';
     if (!why) { cur.msg = '見送る理由を選んでください'; paint(); try { el('hvmWhy').focus(); } catch (e) { /* そのまま */ } return; }
@@ -301,7 +309,7 @@
     h += '<p class="yr-note">渡した: ' + esc(whenWho(r.handed_at, r.handed_by)) + '</p>';
     if (cur.msg) h += '<p class="' + (cur.loaded ? 'yj-warn' : 'yj-stop') + '" role="status">' + esc(cur.msg) + '</p>';
     if (!cur.loaded) return h + '<div class="yj-actions"><button type="button" class="btn btn-gray" data-hvm="back"' + (cur.writing ? ' disabled' : '') + '>一覧に戻る</button></div>' +
-      (S.canDecide && !cur.busy && !cur.writing && !cur.unsure ? skipHtml(cur) : '') + '</div>';
+      (S.canDecide && !cur.busy && !cur.writing && !cur.unsure && !cur.wrote ? skipHtml(cur) : '') + '</div>';
     var p = cur.plan;
     p.warn.forEach(function (w) { h += '<p class="yj-warn">⚠ ' + esc(w) + '</p>'; });
     h += '<div style="overflow-x:auto"><table class="yr-tbl"><thead><tr><th>扱い</th><th>受診前</th><th>受診後</th><th>直し案</th></tr></thead><tbody>' +
@@ -315,7 +323,7 @@
     var can = S.canDecide && S.server === 'ok' && !cur.busy;
     h += '<div class="yj-actions"><button type="button" class="btn btn-pri" data-hvm="apply"' + (can && (!cur.sameDay || cur.ack) ? '' : ' disabled') + '>この直し案で定期薬に反映する</button>' +
       '<button type="button" class="btn btn-gray" data-hvm="back"' + (cur.writing ? ' disabled' : '') + '>一覧に戻る（反映しない）</button></div>';
-    if (S.canDecide) h += skipHtml(cur);
+    if (S.canDecide && !cur.wrote) h += skipHtml(cur);
     return h + '</div>';
   }
   /* 見送りの欄（定期薬を読めなかった時も出す＝名前が合わない方の候補も理由を残して閉じられる・反証レビュー 2026-12-05） */

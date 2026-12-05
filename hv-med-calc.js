@@ -35,27 +35,27 @@
     return n.length >= 2 ? n : '';
   }
 
-  /* 診察内容から【…受診前】【…受診後】の塊を取り出す（2026-12-05・反証レビューで直した）。
-     見出しは【…】だけの行（「【般】アムロジピン…」のように行の頭に【…】の付いた薬の行は見出しにしない）。
-     塊は見出しの次の行から次の見出しの行まで。空行の後は、薬の形の語（錠・カプセル・散・【般】など）を含む行が続く間だけ読み、
-     薬らしくない行（所見・説明）が来たらそこで終える（空行で読みやすく分けた薬の行を落とさない・下の所見は薬にしない）。
+  /* 診察内容から【…受診前】【…受診後】の塊を取り出す（2026-12-05・反証レビュー2回で直した）。
+     見出しは行の頭の【…】（同じ行に文が続いてもよい・「【所見】血圧安定」も見出し）。ただし【般】で始まる薬の行は見出しにしない。
+     渡す塊は見出しの次の行から、次の見出しか最初の空行まで（空行の後の所見・説明を薬として渡さない＝増やす側に倒さない）。
+     空行の後に書いた薬は渡らないが、読み取りで外れた行は handoff が受診後の欄の全体と照らし、同じ文が残っていれば中止にしない。
      渡す行は受診連絡の画面に並べ、人が確かめる */
-  var HEAD = /^[ \t　]*【([^】\n]*)】[ \t　]*$/;
-  var MEDISH = /【般】|錠|カプセル|散|顆粒|細粒|末|液|シロップ|ゼリー|DS|テープ|貼付|軟膏|クリーム|ローション|点眼|点鼻|点耳|吸入|坐剤|坐薬|注射|インスリン|パップ|ドライシロップ|包|mg|ｍｇ|μg|mL|ml/;
+  var HEAD = /^[ \t　]*【(?!般】)([^】\n]*)】/;
   function section(text, re) {
     var ls = str(text).replace(/\r\n?/g, '\n').split('\n'), i = 0, out = [];
     for (; i < ls.length; i++) { var m = HEAD.exec(ls[i]); if (m && re.test(m[1])) break; }
     if (i >= ls.length) return null;
+    var rest = ls[i].replace(HEAD, '').replace(/^[\s　]+|[\s　]+$/g, '');
+    if (rest) out.push(rest);
     for (i++; i < ls.length && !HEAD.test(ls[i]); i++) out.push(ls[i]);
     return out;
   }
   function cut(raw) {
-    var out = [], gap = false, started = false;
+    var out = [];
     for (var i = 0; i < raw.length; i++) {
       var l = raw[i].replace(/^[\s　]+|[\s　]+$/g, '');
-      if (l === '') { if (started) gap = true; continue; }
-      if (gap && !MEDISH.test(nfkc(l))) break;
-      out.push(l); started = true;
+      if (l === '') { if (out.length) break; continue; }
+      out.push(l);
     }
     return out.join('\n');
   }
