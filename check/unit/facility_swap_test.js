@@ -69,7 +69,10 @@ function get(url) {
   t('表は20行', files.length === 20, files.length);
   t('全アプリの20画面が全部ある', ALL20.every((f) => files.includes(f)), ALL20.filter((f) => !files.includes(f)));
   t('表に20画面以外が無い・重なりが無い', files.every((f) => ALL20.includes(f)) && new Set(files).size === files.length);
-  const loadsFacility = (f) => /<script[^>]*\bsrc="su-facility\.js[?"]/.test(read(f));
+  // 左右比較の最上位の窓は su-facility.js を読み込むが、印 data-su-idle で部品を休ませ施設情報を読まない（枠の中の画面が読む・2026-12-06）
+  const IDLE_TOP = ['overview-compare.html'];
+  const loadsFacility = (f) => /<script[^>]*\bsrc="su-facility\.js[?"]/.test(read(f)) && !IDLE_TOP.includes(f);
+  t('左右比較の最上位の窓は印 data-su-idle を付ける（施設情報を読まない理由）', /setAttribute\('data-su-idle'/.test(fs.readFileSync(path.join(ROOT, 'support-overview.html'), 'utf8')));
   const wrongReads = swap.PAGES.filter((p) => p.reads !== loadsFacility(p.file)).map((p) => p.file);
   t('「施設情報を読む」の印は画面が su-facility.js を読み込むかと一致する', wrongReads.length === 0, wrongReads);
   const badShows = swap.PAGES.filter((p) => p.shows && !p.reads).map((p) => p.file);
