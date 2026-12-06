@@ -18,7 +18,7 @@
  * 共通 DB の口 cs_plan_gate（移行 0136）の有る無しで2回流す（反証 F1・2026-11-27）:
  *   口が無い（0136 より前の本番を真似る: 口が無く、kv_put は門を持たず csAppVer を取り除かずに保存する）… 今の画面が送った本文は、改修の前の画面と
  *     【何も除かずに】一字一句同じ（版の印も無い）。偽のサーバーが保存した中身にも印が無い
- *   口がある（0136 の門の偽物）… 送った本文には版の印（2026112701）が付き、その最上位の csAppVer だけを除くと改修の前と一字一句同じ
+ *   口がある（0136 の門の偽物）… 送った本文には版の印（2026120501）が付き、その最上位の csAppVer だけを除くと改修の前と一字一句同じ
  * editedAt・新しい予定の id は固定した時計と乱数で両方同じ値になるので、そのまま比べる。端末の控えの care_schedule_v2 には csAppVer が無いことも確かめる。
  * 比べないもの: care_schedule_v2 以外の端末の控え（世代の控え・土台・書き手の印など。中身でなく端末の作業用）。
  * データはすべて架空（check/fixtures/care-schedule.mjs の38名・版の項目は1つも持たない）。通信は全部横取りし、外へは出ない。
@@ -290,7 +290,7 @@ async function runScript(dir, label, isNow, planOn = true, gate = false) {
       t(label + ': 偽のサーバーが保存した中身に版の印が紛れ込まない', !JSON.stringify(st.kv.data).includes('csAppVer'));
       /* 口がある時: 予約の無い中身は確かめの答えを待たずに送る（反証 F1 の仕様）ので、読み込み直した直後の送信が答えより先なら印なしが正しい。
          「必ず付く」は予約ありで待ちが効く場面（care_plan_oldtab_e2e の G2・care_plan_daycare_e2e・care_plan_e2e の (11)）が受け持つ */
-      if (gate) t(label + ': 送った本文の版の印は 2026112701 か無しのどちらかで、1本以上に付いている', st.vers.length > 0 && st.vers.every((v) => v === 2026112701 || v === null) && st.vers.some((v) => v === 2026112701), st.vers);
+      if (gate) t(label + ': 送った本文の版の印は 2026120501 か無しのどちらかで、1本以上に付いている', st.vers.length > 0 && st.vers.every((v) => v === 2026120501 || v === null) && st.vers.some((v) => v === 2026120501), st.vers);
       else t(label + ': 口が無いので、送った本文に版の印が1本も付いていない', st.vers.length > 0 && st.vers.every((v) => v === null), st.vers);
     }
   } finally {
