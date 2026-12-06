@@ -195,7 +195,7 @@ const items = (o) => () => ({ data: { ok: true, role: 'office', items: o, ver: '
     'care-meeting.html', 'resident-master.html', 'facesheet.html', 'training-plan.html', 'moushiokuri-viewer.html', 'connection-settings.html'];
   for (const p of PAGES) {
     const h = read(p);
-    t(p + ' は su-errors.js の直後で su-devcfg.js を読む', h.indexOf('<script src="su-errors.js?v=2026-11-21"></script>\n<script src="su-devcfg.js?v=2026-11-16"></script>') >= 0);
+    t(p + ' は su-errors.js の直後で su-devcfg.js を読む', h.indexOf('<script src="su-errors.js?v=2026-11-21"></script>\n<script src="su-devcfg.js?v=2026-12-06"></script>') >= 0);
   }
   const fnBody = (h, head) => { const i = h.indexOf(head); return i < 0 ? '' : h.slice(i, i + 600); };
   const firstGet = (body, key) => { const i = body.indexOf("SUDevCfg.get('" + key + "')"), j = body.indexOf('localStorage'); return i >= 0 && (j < 0 || i < j); };
@@ -246,6 +246,32 @@ const items = (o) => () => ({ data: { ok: true, role: 'office', items: o, ver: '
   t('接続設定: 配る系統に過去シフト分析（analyzer・端末の欄 analyzer・戻した時だけ）がある', /\{ key:'analyzer', sys:'analyzer', old:true \}/.test(CON));
   t('接続設定: 過去シフト分析の端末の欄は shiftanalyzer:v1:cloud の url・token', /\{ id:'analyzer', title:'過去シフト分析',\s*apps:'過去シフト分析', shape:'obj', key:'shiftanalyzer:v1:cloud', urlF:'url', tokenF:'token',/.test(CON));
   t('接続の案内: 過去シフト分析の端末の控えは配った analyzer を見る', /'shiftanalyzer:v1:cloud': 'analyzer'/.test(read('su-cfg-hint.js')));
+
+  group('7. 受け取った版 ver()（統合 0164・2026-12-06 本人指示）');
+  {
+    const x = load({ ls: { [SKEY]: sess('kakuu-v1') }, answer: () => ({ data: { ok: true, role: 'office', items: {}, ver: null, allVer: '2026-12-01T09:00:00.123456+00:00' } }) });
+    await x.D.ready(50); await settle();
+    t('部品は ver を出す', typeof x.D.ver === 'function');
+    t('配った値が自分の役割に無くても、事業者の allVer を受け取った版として返す', x.D.ver() === '2026-12-01T09:00:00.123456+00:00', x.D.ver());
+    t('版も同じタブの控えにだけ置く（localStorage に書かない）', x.cnt.lsSet === 0 && String(x.ss.get('su_devcfg_v1') || '').includes('2026-12-01T09:00:00'));
+    x.ls.set(SKEY, sess('kakuu-v2'));
+    t('アカウントが変わったら前の版を返さない', x.D.ver() === null, x.D.ver());
+  }
+  {
+    const x = load({ ls: { [SKEY]: sess('kakuu-v3') }, answer: () => ({ data: { ok: true, role: 'office', items: {}, ver: null, allVer: 'not-a-date<script>' } }) });
+    await x.D.ready(50); await settle();
+    t('日時の形でない allVer は落とす', x.D.ver() === null, x.D.ver());
+  }
+  {
+    const x = load({ ls: { [SKEY]: sess('kakuu-v4') }, answer: () => ({ data: { ok: true, role: 'office', items: {}, ver: null } }) });
+    await x.D.ready(50); await settle();
+    t('古いデータベース（allVer が無い）は null', x.D.ver() === null);
+  }
+  {
+    const x = load({ ls: {} });
+    await x.D.ready(50);
+    t('ログインの印が無い端末は null', x.D.ver() === null);
+  }
 
   finished = true;
   say('\n成功 ' + ok + ' 件／失敗 ' + ng + ' 件');
