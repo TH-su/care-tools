@@ -82,8 +82,10 @@
       h += '<p class="rph-cs" data-agreed="' + (mem.consent && mem.consent.agreed ? '1' : '0') + '">' + E(ctx) + '</p>';
       if (mem.cs === 'ok' && !mem.cfOpen) h += '<button type="button" class="rph-btn" data-rph="cs"' + (mem.busy ? ' disabled' : '') + '>同意を記録する</button>';
       if (mem.cs === 'ok' && !canPut(mem) && !mem.photo) h += '<p class="rph-hint rph-hint-k">写真を貼るには、先に同意ありを記録してください</p>';
+      if (mem.cs === 'err') h += '<button type="button" class="rph-btn" data-rph="csretry"' + (mem.busy ? ' disabled' : '') + '>同意の記録をもう一度読む</button>';
     }
-    if (mem.can && mem.state === 'ok' && mem.cs === 'ok' && !canPut(mem) && mem.photo) {
+    /* 写真を外すのは同意の記録が無くても・読めなくてもできる（前からの操作を残す・審査 2026-12-06） */
+    if (mem.can && mem.state === 'ok' && !can && mem.photo && mem.cs !== 'load') {
       h += '<button type="button" class="rph-btn" data-rph="del"' + (mem.busy ? ' disabled' : '') + '>写真を外す</button>';
     }
     if (can) {
@@ -108,6 +110,7 @@
       if (k === 'pick') { var f = slot.querySelector('.rph-file'); if (f) { f.value = ''; f.click(); } }
       else if (k === 'del') dDelete();
       else if (k === 'cs') { if (D.mem) { D.mem.cfOpen = true; D.mem.cf = null; dPaint(); var s0 = g.document.querySelector('.rph-cform select'); if (s0) try { s0.focus(); } catch (er) { /* 何もしない */ } } }
+      else if (k === 'csretry') { if (D.mem && D.mem.cs === 'err') { D.mem.msg = ''; cLoad(D.mem); } }
       else if (k === 'retry') { if (D.mem) { var rm = D.mem; rm.state = 'load'; rm.msg = '';
         if (rm.can) dLoad(rm);
         else { var rdg = gen(); dPaint(); P().usable().then(function (u) { if (dStale(rm, rdg)) return; if (!u.ok) { rm.state = (u.why === 'line') ? 'err' : 'off'; dPaint(); return; } rm.can = true; dLoad(rm); }); } } }
@@ -530,8 +533,8 @@
   function rRoster() {
     var list = Array.isArray(g.roster) ? g.roster : [];
     return list.map(function (r) {
-      var dd = '';
-      try { var b = typeof g.bkOf === 'function' ? g.bkOf(r) : null; dd = String((b && b.dischargeDate) || r.dischargeDate || '').slice(0, 10); } catch (e) { dd = String(r.dischargeDate || '').slice(0, 10); }
+      /* 退去日は取り直した名簿の値だけを使う（控え bkRows は取り直さないので、直した退去日が古いまま残る・審査 2026-12-06）。読めなければ nodate（選ばない） */
+      var dd = String(r.dischargeDate || '').slice(0, 10);
       return { id: String(r.id), active: r.active !== false, dischargeDate: dd, name: r.name || '', room: r.room || '' };
     });
   }
@@ -591,7 +594,7 @@
     var again = (R.state === 'ok' || R.state === 'err' || R.state === 'noroster') ? '<button type="button" data-ret="again"' + (R.busy ? ' disabled' : '') + '>取り直す</button>' : '';
     return '<section class="pho-ret" aria-label="消す期限を過ぎた写真">' + hd + body +
       (line ? '<p class="pho-ret-msg" role="status">' + E(line) + '</p>' : '') +
-      '<div class="pho-ret-act">' + again + '<button type="button" data-ret="close">閉じる</button></div></section>';
+      '<div class="pho-ret-act">' + again + '<button type="button" data-ret="close"' + (R.busy ? ' disabled' : '') + '>閉じる</button></div></section>';
   }
   function rPaint() { var b = g.document.getElementById('phoRetBox'); if (b) b.innerHTML = rHtml(); }
   function rBind(box) {
@@ -617,12 +620,36 @@
     var my = R.gen, dg = gen();
     confirmDo('選んだ ' + pick.length + ' 枚の写真を消します。消した写真は画面から元に戻せません（全データの書き出しと夜の控えには、しばらく残ります）。よろしいですか？').then(function (ok) {
       if (!ok || my !== R.gen || dg !== gen() || field() || R.busy) return null;
+      /* 消す直前に名簿をもう一度取り直し、選んだ方がまだ同じわけで対象かを確かめる（一覧を出した後の再入居・退去日の直しを見る・審査 2026-12-06）。
+         取り直せない時は1枚も消さない */
+      R.busy = '名簿を確かめています…'; rPaint();
+      var t0 = typeof g.rosterFetchedAt_ === 'string' ? g.rosterFetchedAt_ : '', r0 = g.roster, rr;
+      try { rr = Promise.resolve(typeof g.refreshRoster === 'function' ? g.refreshRoster() : false); } catch (e) { rr = Promise.resolve(false); }
+      return rr.catch(function () { return false; }).then(function () {
+        if (my !== R.gen || dg !== gen() || field()) { R.busy = ''; return null; }
+        var t1 = typeof g.rosterFetchedAt_ === 'string' ? g.rosterFetchedAt_ : '';
+        if (!t1 || (t1 === t0 && g.roster === r0) || !Array.isArray(g.roster) || !g.roster.length) {
+          R.busy = ''; R.msg = '名簿を取り直せなかったので、写真は消していません。インターネットにつながっているか確かめて、もう一度押してください';
+          say(R.msg); rPaint(); return null;
+        }
+        var c = C(), now = c.retainList(pick.map(function (it) { return { id: it.id, rev: it.rev, agreed: it.agreed }; }), rRoster(), todayYmd(), c.RETAIN_DAYS);
+        var still = Object.create(null);
+        now.forEach(function (it) { still[it.id] = it.reason; });
+        var go = pick.filter(function (it) { return still[it.id] === it.reason; });
+        var moved = pick.length - go.length;
+        return delRun(go, moved);
+      });
+    }).catch(function () { R.busy = ''; R.msg = '写真を消せませんでした'; rPaint(); });
+  }
+  function delRun(pick, moved) {
+    var my = R.gen, dg = gen();
+    {
       var done = 0, skip = 0, fail = 0, i = 0;
       function next() {
         if (my !== R.gen || dg !== gen() || field()) { R.busy = ''; return null; }
         if (i >= pick.length) {
           R.busy = '';
-          var m = done + ' 枚を消しました' + (skip ? '。ほかの端末で変わっていた ' + skip + ' 枚は消していません' : '') + (fail ? '。消せなかった写真が ' + fail + ' 枚あります' : '');
+          var m = done + ' 枚を消しました' + (moved ? '。名簿が変わって対象でなくなった ' + moved + ' 枚は消していません' : '') + (skip ? '。ほかの端末で変わっていた ' + skip + ' 枚は消していません' : '') + (fail ? '。消せなかった写真が ' + fail + ' 枚あります' : '');
           say(m); rLoad(); R.msg = m; rPaint(); return null;
         }
         var it = pick[i++];
@@ -637,7 +664,7 @@
         });
       }
       return next();
-    }).catch(function () { R.busy = ''; R.msg = '写真を消せませんでした'; rPaint(); });
+    }
   }
 
   /* 帳票の帯（#phoBar）。表示の切り替えのたびに paintShBars から呼ぶ */
