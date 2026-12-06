@@ -23,6 +23,9 @@
  *   SUDevCfg.onChange(fn)  → 受け取った値が変わった時に呼ぶ（画面が控えた接続先を作り直す時）
  *   SUDevCfg.refresh()     → 控えを使わず読み直す（接続設定で配った・止めた後）
  *   SUDevCfg.forget()      → このタブの控えを捨てる
+ *   SUDevCfg.ver()         → 最後に受け取れた時の、事業者の配った値のいちばん新しい日時（統合 0164 の allVer・日時の文字）| null
+ *                            日時だけで、接続先・合言葉・系統の名前は含まない。端末の印の受け口 device-seen へ「ここまで受け取った」と
+ *                            添えるためだけに使う（su-login-band.js）。今のログインの指紋と控えが合う時だけ返す（2026-12-06 本人指示）
  */
 (function () {
   'use strict';
@@ -40,7 +43,7 @@
   var URL_RE = /^https:\/\/script\.google\.com\/(macros|a\/macros\/[A-Za-z0-9.-]+)\/s\/[A-Za-z0-9_-]{10,200}\/exec$/;
   var TOKEN_RE = /^[^\s\u0000-\u001f\u007f]{8,256}$/;
 
-  var mem = { f: '', at: 0, items: {} };     // 今のタブで使う値（指紋・受け取った時刻・系統ごとの {url, token}）
+  var mem = { f: '', at: 0, items: {}, ver: null };     // 今のタブで使う値（指紋・受け取った時刻・系統ごとの {url, token}）
   var inflight = null, gen = 0, listeners = [];
   var lastRaw = null, lastFp = '';
 
@@ -102,9 +105,12 @@
   function fire() {
     for (var i = 0; i < listeners.length; i++) { try { listeners[i](); } catch (e) { note('知らせ', e); } }
   }
-  function setMem(f, at, items) {
+  /* allVer（0164）: 日時の文字だけを受ける（形の違う値・古いデータベースで無い時は null） */
+  var VER_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$/;
+  function cleanVer(v) { return typeof v === 'string' && v.length <= 40 && VER_RE.test(v) && !isNaN(Date.parse(v)) ? v : null; }
+  function setMem(f, at, items, ver) {
     var before = mem.items;
-    mem = { f: f, at: at, items: items };
+    mem = { f: f, at: at, items: items, ver: cleanVer(ver) };
     if (!same(before, items)) fire();
   }
   function memoForget() {
@@ -114,11 +120,11 @@
     try {
       var o = JSON.parse(sessionStorage.getItem(MEMO_KEY) || 'null');
       if (!o || o.v !== 1 || !f || o.f !== f || typeof o.at !== 'number') return null;
-      return { at: o.at, items: clean(o.items, isField()) };
+      return { at: o.at, items: clean(o.items, isField()), ver: cleanVer(o.ver) };
     } catch (e) { return null; }
   }
-  function memoWrite(f, at, items) {
-    try { sessionStorage.setItem(MEMO_KEY, JSON.stringify({ v: 1, f: f, at: at, items: items })); } catch (e) { /* 書けなくても毎回受け取るだけ */ }
+  function memoWrite(f, at, items, ver) {
+    try { sessionStorage.setItem(MEMO_KEY, JSON.stringify({ v: 1, f: f, at: at, items: items, ver: cleanVer(ver) })); } catch (e) { /* 書けなくても毎回受け取るだけ */ }
   }
   function forget() { gen++; inflight = null; memoForget(); setMem('', 0, {}); }
 
@@ -169,8 +175,8 @@
       var d = r && r.data;
       if (!d || d.ok !== true) { memoForget(); setMem(f, 0, {}); return; }
       var items = clean(d.items, field), at = Date.now();
-      memoWrite(f, at, items);
-      setMem(f, at, items);
+      memoWrite(f, at, items, d.allVer);
+      setMem(f, at, items, d.allVer);
     })['catch'](function (e) { note('受け取り', e); })
       .then(function () { if (my === gen) inflight = null; });
     return inflight;
@@ -183,7 +189,7 @@
       if (!f) { if (mem.f || Object.keys(mem.items).length) forget(); return Promise.resolve(); }
       if (mem.f !== f) {
         var m = memoRead(f);
-        if (m) { setMem(f, m.at, m.items); if (isField()) memoWrite(f, m.at, m.items); }   // 現場の端末では現場用の系統だけを控え直す
+        if (m) { setMem(f, m.at, m.items, m.ver); if (isField()) memoWrite(f, m.at, m.items, m.ver); }   // 現場の端末では現場用の系統だけを控え直す
         else setMem(f, 0, {});
       }
       var now = Date.now();
@@ -217,6 +223,9 @@
       return Promise.race([p, new Promise(function (ok) { setTimeout(ok, wait); })]).then(function () { return undefined; }, function () { return undefined; });
     } catch (e) { return Promise.resolve(); }
   }
+  function ver() {
+    try { var f = curFp(); return f && f === mem.f ? mem.ver : null; } catch (e) { return null; }
+  }
   function onChange(fn) { if (typeof fn === 'function') listeners.push(fn); }
   function refresh() {
     try { gen++; inflight = null; memoForget(); mem.at = 0; return fetchNow(); } catch (e) { return Promise.resolve(); }
@@ -232,8 +241,8 @@
           if (curFp() !== mem.f) { gen++; inflight = null; }
           if (e && e.key === 'su_device_role' && isField()) {        // 現場の端末になった時は、事務所の分をすぐ捨てる
             var fi = clean(mem.items, true);
-            if (mem.f) memoWrite(mem.f, mem.at, fi);
-            setMem(mem.f, mem.at, fi);
+            if (mem.f) memoWrite(mem.f, mem.at, fi, mem.ver);
+            setMem(mem.f, mem.at, fi, mem.ver);
           }
           tick();
         }
@@ -245,5 +254,5 @@
     }, 5 * 60 * 1000);
   } catch (e) { note('起動', e); }
 
-  window.SUDevCfg = { get: get, ready: ready, onChange: onChange, refresh: refresh, forget: forget };
+  window.SUDevCfg = { get: get, ready: ready, onChange: onChange, refresh: refresh, forget: forget, ver: ver };
 })();
