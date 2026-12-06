@@ -42,7 +42,7 @@
      先に全部の読み込みを始めさせる。読む順番と中身は変えない。部品の ?v= を上げたら、ここも同じ値にする（試験 menu_preload_test で確かめる） -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-cfg-hint.js?v=2026-11-21.2">
-<link rel="preload" as="script" href="su-perf.js?v=2026-12-06">
+<link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-menu.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-itomari.js?v=2026-11-19">
 <link rel="preload" as="script" href="su-sync-stale.js?v=2026-10-26">
@@ -50,13 +50,13 @@
 <link rel="preload" as="script" href="su-health-badge.js?v=2026-11-14">
 <link rel="preload" as="script" href="su-device-role.js?v=2026-11-08">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
-<link rel="preload" as="script" href="su-report.js?v=2026-12-06">
+<link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-facility.js?v=2026-11-28">
 <!-- 画面が黙って壊れないようにする共通モジュール。このツールのスクリプトより前に置く
      （起動時の例外も拾うため）。記録と通知だけを行い、既存の動作は変えない。 -->
 <script src="su-errors.js?v=2026-11-21"></script>
 <script src="su-cfg-hint.js?v=2026-11-21.2"></script>
-<script src="su-perf.js?v=2026-12-06"></script>
+<script src="su-perf.js?v=2026-12-06.2"></script>
 <script src="su-menu.js?v=2026-12-06"></script>
 <!-- メニューの毬（藤の手毬・菊かがり・麻の葉）を描く部品（2026-10-26 代表者の決定・藤の手毬は 2026-11-10 本人指示）。読めなくてもメニューは動く（毬のボタンを出さないだけ） -->
 <script src="su-itomari.js?v=2026-11-19"></script>
@@ -1065,7 +1065,7 @@ main {
 
 <!-- インターネットにつながっていない時の帯（2026-11-12 商用化の見直し・画面だけ・通信と保存には触れない） -->
 <script src="su-net.js?v=2026-11-12.2"></script>
-<script src="su-report.js?v=2026-12-06" data-tool="介護ツール メニュー"></script>
+<script src="su-report.js?v=2026-12-06.2" data-tool="介護ツール メニュー"></script>
 <!-- 事業所の呼び名は施設情報（facility-profile.json）から差し込む。読めない時は一般名のまま -->
 <script src="su-facility.js?v=2026-11-28"></script>
 <script>
