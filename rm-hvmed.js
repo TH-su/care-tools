@@ -12,6 +12,8 @@
 (function () {
   'use strict';
   var C = window.HvMedCalc;
+  var AL = window.HvMedAlert;   // 知らせの印（hv-med-alert.js・2026-12-07）。読めない時は印を出さないだけで、ほかは今までどおり
+  var yj = { state: '', yjOf: null, text: '' };   // 薬価基準の一覧（成分コード）。''＝まだ／'wait'＝読んでいる／'ok'／'ng'
   var st = null;        // {rows, canDecide, server:'?'|'ok'|'old'|'ng', cur, msg}
   var gen = 0, countGen = 0, opener = null, email = '';
   var SKIP_WHY = ['医師・薬局に確かめた結果、変えない', '受診連絡の書き間違い', 'ほかの記録で反映済み', 'そのほか'];
@@ -127,6 +129,7 @@
       cur.before = String(rec.medsRegular == null ? '' : rec.medsRegular).replace(/\r\n?/g, '\n');
       cur.plan = C.plan(cur.before, row.med_before, row.med_after);
       cur.after = cur.plan.after; cur.loaded = true; cur.msg = msgAfter || '';
+      needYj(function () { if (st === S && S.cur === cur) paintAlert(); });
     }).catch(function (e) {
       if (my !== gen || dg !== devGen || st !== S || S.cur !== cur) return;
       cur.msg = '読み込めませんでした: ' + (/記録を読めません/.test(String(e && e.message)) ? e.message : rmErrWords_(e, '定期薬の読み込み'));
@@ -158,8 +161,9 @@
     var fixed = cur.after;
     var cnt = { '変える': 0, '足す': 0, '中止': 0 };
     doc.split('\n').forEach(function (l) { var k = l.split('｜')[0]; if (cnt[k] != null) cnt[k]++; });
-    var dg0 = devGen, g0 = gen;
+    var dg0 = devGen, g0 = gen, nMark = marksOf(cur).marks.length;
     SUDialog.confirm(cur.name + ' 様の「薬剤情報（定期）」を直し案のとおりに書き換えます。\n変える ' + cnt['変える'] + '行・足す ' + cnt['足す'] + '行・中止 ' + cnt['中止'] + '行\n' +
+      (nMark ? '知らせの印 ' + nMark + '件（重なり・飲み合わせ・腎機能）を見てから決めてください（印は知らせだけです）\n' : '') +
       cur.plan.warn.map(function (w) { return '⚠ ' + w; }).join('\n') + '\n\nほかの端末でこの方の編集画面・一括編集を開いている場合は、先に閉じてください。\nよろしいですか？').then(function (ok) {
       if (!ok) return false;
       if (!cnt['中止']) return true;
@@ -335,6 +339,7 @@
       (S.canDecide && !cur.busy && !cur.writing && !cur.unsure && !cur.wrote ? skipHtml(cur) : '') + '</div>';
     var p = cur.plan;
     p.warn.forEach(function (w) { h += '<p class="yj-warn">⚠ ' + esc(w) + '</p>'; });
+    h += '<div id="hvmAlert" class="hvm-alert" role="region" aria-label="知らせの印">' + alertHtml(cur) + '</div>';
     h += '<div style="overflow-x:auto"><table class="yr-tbl"><thead><tr><th>扱い</th><th>受診前</th><th>受診後</th><th>直し案</th></tr></thead><tbody>' +
       p.rows.map(function (x) {
         var s = x.state === 'ok' ? (x.note ? '⚠ 入れた（' + x.note + '）' : '入れた') : (x.state === 'already' ? x.note : '⚠ ' + x.note);
@@ -349,6 +354,45 @@
     if (S.canDecide && !cur.wrote) h += skipHtml(cur);
     return h + '</div>';
   }
+  /* ── 知らせの印（2026-12-07 本人指示）: 同じ成分・同じ働きの重なり・よく知られた飲み合わせ・腎機能で量に注意が要る薬。
+     ★知らせだけ。直し案・送る中身・反映と見送りのボタンには触れない。印の元と確かめた日を1つずつ出す ── */
+  function needYj(after) {
+    if (yj.state === 'ok' || yj.state === 'wait') { if (yj.state === 'ok') after(); else yj.wait.push(after); return; }
+    if (typeof yjYakka_ !== 'function' || !window.YakujoCalc || typeof Promise === 'undefined') { yj.state = 'ng'; after(); return; }
+    yj.state = 'wait'; yj.wait = [after];
+    var fin = function () { var w = yj.wait || []; yj.wait = []; w.forEach(function (f) { try { f(); } catch (e) { /* 描き直せない時はそのまま */ } }); };
+    yjYakka_().then(function () {
+      var t = window.MedsYakkaYJ && typeof window.MedsYakkaYJ.text === 'string' ? window.MedsYakkaYJ.text : '';
+      var f = null;
+      try { f = t && typeof window.YakujoCalc.yjLookup === 'function' ? window.YakujoCalc.yjLookup(t) : null; } catch (e) { f = null; }
+      if (t && typeof f === 'function') { yj.text = t; yj.yjOf = f; yj.state = 'ok'; } else yj.state = 'ng';
+    }, function () { yj.state = 'ng'; }).then(fin, function () { yj.state = 'ng'; fin(); });
+  }
+  function marksOf(cur) {
+    if (!AL || !cur || !cur.loaded || !cur.plan) return { marks: [], newLines: [], byCode: false };
+    /* 直し案に入らなかった受診の結果の行（今の定期薬に前の行が無かった変更）も見る。人が直し案から消した行は見ない */
+    var inc = cur.plan.rows.filter(function (r) { return r.state === 'missing' && r.to; }).map(function (r) { return r.to; });
+    try { return AL.alerts(cur.before, cur.after, inc, yj.state === 'ok' ? { yjOf: yj.yjOf, yjText: yj.text } : {}); }
+    catch (e) { return { marks: [], newLines: [], byCode: false, err: true }; }
+  }
+  function alertHtml(cur) {
+    var h = '<p class="hvm-al-h"><b>知らせの印</b>（反映するかどうかは看護職・薬剤師が決めてください）</p>';
+    if (!AL) return h + '<p class="yr-note">印の部品を読み込めませんでした。印は出ていません。</p>';
+    var r = marksOf(cur);
+    if (r.err) return h + '<p class="yr-note">印を作れませんでした。印は出ていません。</p>';
+    if (yj.state === 'wait') h += '<p class="yr-note">薬価基準の一覧を読んでいます…（読めるまでは名前だけで調べています）</p>';
+    else if (yj.state === 'ng') h += '<p class="yr-note">薬価基準の一覧を読めなかったため、名前だけで調べました（名前の違う同じ成分の薬は見分けられません）。</p>';
+    if (!r.newLines.length) h += '<p class="yr-note">新しく入る行はありません。</p>';
+    else if (!r.marks.length) h += '<p class="yr-note">新しく入る ' + r.newLines.length + '行に印はありません。</p>';
+    else h += '<ul class="hvm-al-list">' + r.marks.map(function (m) {
+      return '<li><span class="hvm-al-k">' + esc(AL.KIND[m.kind] || '') + '</span> 「' + esc(m.line) + '」' + (m.other ? ' と 「' + esc(m.other) + '」' : '') +
+        '：' + esc(m.text) + '<br><span class="hvm-al-src">' + esc(AL.srcLine(m.src)) + '</span>' +
+        (m.src && m.src.url ? ' <a href="' + esc(m.src.url) + '" target="_blank" rel="noopener noreferrer">添付文書を開く</a>' : '') + '</li>';
+    }).join('') + '</ul>';
+    return h + '<p class="yr-note">印は知らせだけです。印が無いことは、重なりや飲み合わせが無いことを意味しません。腎機能の印はその薬の性質の知らせで、この方の腎機能の値は見ていません。</p>';
+  }
+  function paintAlert() { var b = el('hvmAlert'); if (b && st && st.cur) b.innerHTML = alertHtml(st.cur); }
+
   /* 見送りの欄（定期薬を読めなかった時も出す＝名前が合わない方の候補も理由を残して閉じられる・反証レビュー 2026-12-05） */
   function skipHtml(cur) {
     var h = '';
@@ -381,7 +425,7 @@
   });
   document.addEventListener('input', function (ev) {
     var t = ev.target; if (!t || !st || !st.cur) return;
-    if (t.id === 'hvmAfter') { st.cur.after = String(t.value || '').replace(/\r\n?/g, '\n'); st.cur.edited = st.cur.after !== st.cur.plan.after; }
+    if (t.id === 'hvmAfter') { st.cur.after = String(t.value || '').replace(/\r\n?/g, '\n'); st.cur.edited = st.cur.after !== st.cur.plan.after; paintAlert(); }
   });
   document.addEventListener('change', function (ev) {
     var t = ev.target; if (!t || !st || !st.cur) return;
