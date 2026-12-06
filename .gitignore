@@ -341,6 +341,11 @@
 !/help.html
 # 使い方の「画面ごとの使い方」へ ?sec=<画面> で飛ぶ部品（2026-11-13）
 !/help-sec.js
+!/help-find-calc.js
+!/help-find.js
+!/su-help-send.js
+!/help-stats.js
+!/check/help_find_e2e.mjs
 !/help-img/
 /help-img/*
 !/help-img/*.webp

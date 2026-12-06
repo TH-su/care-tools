@@ -519,6 +519,9 @@ const CENSUS = {
     [F, "sel.innerHTML = '<option value=\"\">— 保存済みから読込 —</option>'"]
   ],
   "help-sec.js": [],
+  "help-find-calc.js": [],   /* 使い方の探す入口の純関数・画面に入れない（2026-12-06） */
+  "help-find.js": [],        /* 結果は textContent だけで入れる（2026-12-06） */
+  "help-stats.js": [],       /* 管理者の回数の表は textContent だけで入れる（2026-12-06） */
   "help.html": [],
   "index.html": [],
   "kotowaza-jiten.html": [],
@@ -748,6 +751,7 @@ const CENSUS = {
   "su-sync-stale.js": [],
   "su-health-calc.js": [],   /* 判定の純関数・画面に入れない（2026-11-14） */
   "su-health.js": [],        /* 保存の失敗を数えて送るだけ・画面に入れない（2026-11-14） */
+  "su-help-send.js": [],     /* 使い方で探した回数を送るだけ・画面に入れない（2026-12-06） */
   "su-silent.js": [],        /* 空だった catch の回数を数えて送るだけ・画面に入れない（2026-12-05） */
   "su-health-badge.js": [],  /* 札の文は数と時間を textContent で入れる（2026-11-14） */
   "su-weight-shadow.js": [],

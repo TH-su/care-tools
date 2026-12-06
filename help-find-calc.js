@@ -1,0 +1,213 @@
+/*
+ * help-find-calc.js — 使い方の頁（help.html）の「困っていることから探す」の純関数（2026-12-06 本人指示）
+ * ════════════════════════════════════════════════════════════════
+ * ★探す相手は help.html の各節の「よくある困りごと」（dt と dd）そのもの。困りごとの文を二重に持たない。
+ *   ここに持つのは、言葉のまとまり（TOPICS: 印・見出し・言い換え）だけ。「保存できない」と打っても、画面の文は「保存されていません」
+ *   「保存できたか確認できませんでした」なので、まとまりの言い換え（保存・保存され・保存でき など）で当てる。
+ * ★回数は「中身なし」で数える。当たった時は、まとまりの印（英小文字の決まった値。どれにも入らない言葉で当たった時は word）だけ、
+ *   見つからなかった時は印 '-' と回数だけ。打った文字そのものは控えにも送る行にも入れない（入力欄には氏名が打たれうるため）。
+ *   控え（su_help_q）は {"日|hit|印": 回数, "日|miss|-": 回数} だけ（日は日本時間の YYYY-MM-DD・100組まで）。
+ * ★各画面の断りの文から飛ぶ時は help.html?t=<印>&from=<画面> で開く（印は TOPICS にある値だけ・画面は英小文字と - だけ。それ以外は何もしない）。
+ * 画面の動き・保存・通信には触れない。試験は check/unit/help_find_test.js。
+ */
+(function (root) {
+  'use strict';
+
+  /* 言葉のまとまり（仮置き 2026-12-06）。id は英小文字（共通 DB 統合 0166 の印の形 ^[a-z][a-z0-9-]{0,23}$）。
+     words は正規化した後の形（ひらがな・カタカナ・英字は小文字）で書く。短すぎて何にでも当たる語（ない・できない など）は入れない */
+  var TOPICS = [
+    { id: 'save', label: '保存できない', words: ['保存', '書き込め', '上書き', '保存されて', '保存でき', '確認できませんでした', '変更を保存'] },
+    { id: 'print', label: '印刷が崩れる', words: ['印刷', '刷れ', '刷る', '紙', 'はみ出', '崩れ', '1枚', 'ページ', 'a3', 'a4', '用紙', 'pdf'] },
+    { id: 'login', label: 'ログインできない', words: ['ログイン', '2段階', '6桁', '認証', 'パスワード', 'サインイン', 'google', 'アカウント', 'ろぐいん'] },
+    { id: 'unsent', label: '送信待ちが消えない', words: ['送信待ち', '未送信', '送信', '送れ', '同期', '写し返し', '今すぐ送信'] },
+    { id: 'open', label: '画面が開けない', words: ['開けな', '開けません', '開かな', '現場用', '使える人', '開く必要', '入れな'] },
+    { id: 'offline', label: 'つながらない', words: ['インターネット', '電波', 'wi-fi', 'wifi', '通信', 'つなが', 'オフライン', '確かめられませんでした'] },
+    { id: 'conflict', label: 'ほかの端末と食い違う', words: ['ほかの端末', '他の端末', '別の端末', '先に保存', '食い違', '競合', '最新', '古い画面', '古いため'] },
+    { id: 'missing', label: '出ない・見つからない', words: ['出ない', '出ません', '見つから', '見当たら', '消えた', '表示されな', '無い', 'いない'] },
+    { id: 'slow', label: '遅い・動かない', words: ['遅い', '読み込', '固ま', '動かな', '止ま', '真っ白', '待っても'] },
+    { id: 'photo', label: '写真が貼れない', words: ['写真', '画像', 'heic', 'jpeg', 'png', '顔写真'] },
+    { id: 'device', label: '端末の登録', words: ['端末の登録', 'qr', '端末登録', '登録できませんでした', '現場の端末', '事務所pc'] },
+    { id: 'import', label: '取り込めない', words: ['取り込', '読み込めな', 'csv', 'ファイル', '薬情', '貼り付け'] },
+    { id: 'undo', label: '間違えた・戻したい', words: ['間違', '取り消', '取消', '消したい', '戻したい', '戻す', '削除', '消してしま'] }
+  ];
+  var TOPIC_RE = /^[a-z][a-z0-9-]{0,23}$/;
+  var MAX_Q = 40, MAX_KEYS = 100, MAX_N = 10000, KEEP_DAYS = 8;
+  /* 語の終わりの言い回し（取って本体の語でも探す）。長い方から */
+  var TAILS = ['できませんでした', 'できません', 'できない', '出来ない', 'されません', 'されない', 'られません', 'られない', 'れません', 'れない',
+    'しません', 'しない', 'ません', 'ない', 'が', 'を', 'は', 'に', 'の', 'で', 'も'];
+
+  function topicById(id) {
+    for (var i = 0; i < TOPICS.length; i++) if (TOPICS[i].id === id) return TOPICS[i];
+    return null;
+  }
+  /* 正規化: 全角半角をそろえ（NFKC）、英字は小文字、空白・句読点・括弧・記号を除く。40字まで */
+  function norm(s) {
+    var t = String(s == null ? '' : s);
+    try { t = t.normalize('NFKC'); } catch (e) { /* 古い端末はそのまま */ }
+    t = t.toLowerCase().replace(/[\s　「」『』（）()［］[\]【】、。・，．,.!?！？:：;；"'“”‘’〜~…⚠️]/g, '');
+    return t.slice(0, MAX_Q);
+  }
+  /* 終わりの言い回しを取った語（2字以上残る時だけ） */
+  function stem(q) {
+    var s = q, changed = true, guard = 0;
+    while (changed && guard++ < 4) {
+      changed = false;
+      for (var i = 0; i < TAILS.length; i++) {
+        var tl = TAILS[i];
+        if (s.length - tl.length >= 2 && s.slice(-tl.length) === tl) { s = s.slice(0, -tl.length); changed = true; break; }
+      }
+    }
+    return s;
+  }
+  /* 打った言葉が入る言葉のまとまり（id の並び・TOPICS の順） */
+  function topicsOf(q) {
+    var n = norm(q);
+    if (n.length < 2) return [];
+    var st = stem(n), out = [];
+    TOPICS.forEach(function (tp) {
+      var hit = tp.words.some(function (w) {
+        return n.indexOf(w) >= 0 || (st.length >= 2 && w.indexOf(st) >= 0) || (n.length >= 2 && w.indexOf(n) >= 0);
+      }) || norm(tp.label) === n;
+      if (hit) out.push(tp.id);
+    });
+    return out;
+  }
+  /* 探す語: 打った言葉・言い回しを取った語・当たったまとまりの言い換え（重ならないように） */
+  function termsOf(q) {
+    var n = norm(q);
+    if (n.length < 2) return [];
+    var seen = {}, out = [];
+    function add(w, own) { if (w && w.length >= (own ? 2 : 1) && !seen[w]) { seen[w] = 1; out.push({ w: w, own: !!own }); } }
+    add(n, true);
+    add(stem(n), true);
+    topicsOf(q).forEach(function (id) { topicById(id).words.forEach(function (w) { add(w, false); }); });
+    return out;
+  }
+  /* 索引の1件: {sec: 画面の印, screen: 画面の名前, title: 困りごとの見出し, text: 見出しと対処}（正規化した写しを足して返す） */
+  function prep(entries) {
+    return (entries || []).map(function (e, i) {
+      return { i: i, sec: String(e.sec || ''), screen: String(e.screen || ''), title: String(e.title || ''), nt: norm2(e.title), nx: norm2(String(e.title || '') + ' ' + String(e.text || '')) };
+    });
+  }
+  /* 本文の正規化（40字で切らない） */
+  function norm2(s) {
+    var t = String(s == null ? '' : s);
+    try { t = t.normalize('NFKC'); } catch (e) { /* そのまま */ }
+    return t.toLowerCase().replace(/[\s　「」『』（）()［］[\]【】、。・，．,.!?！？:：;；"'“”‘’〜~…⚠️]/g, '');
+  }
+  /* 探す: 当たった索引の件を、来た画面の分 → 点の高い順 → 頁の順に並べる。{ list: [{i, sec, screen, title, score}], topics, terms } */
+  function search(index, q, from) {
+    var terms = termsOf(q), topics = topicsOf(q);
+    if (!terms.length) return { list: [], topics: topics, terms: [] };
+    var list = [];
+    (index || []).forEach(function (e) {
+      var sc = 0, th = false;
+      terms.forEach(function (t) {
+        if (e.nt.indexOf(t.w) >= 0) { sc += t.own ? 5 : 3; th = true; }
+        else if (e.nx.indexOf(t.w) >= 0) sc += t.own ? 2 : 1;
+      });
+      if (sc > 0) list.push({ i: e.i, sec: e.sec, screen: e.screen, title: e.title, score: sc, title_hit: th });
+    });
+    list.sort(function (a, b) {
+      var fa = from && a.sec === from ? 1 : 0, fb = from && b.sec === from ? 1 : 0;
+      if (fa !== fb) return fb - fa;
+      var ca = a.sec === 'common' ? 1 : 0, cb = b.sec === 'common' ? 1 : 0;
+      if (from && ca !== cb) return cb - ca;
+      if (a.score !== b.score) return b.score - a.score;
+      return a.i - b.i;
+    });
+    return { list: list, topics: topics, terms: terms.map(function (t) { return t.w; }) };
+  }
+  /* 数える印: 当たった時は {k:'hit', t: まとまりの印 か 'word'}、見つからなかった時は {k:'miss', t:'-'}。2字未満は数えない（null） */
+  function countKey(q, res) {
+    if (norm(q).length < 2) return null;
+    if (!res || !res.list || !res.list.length) return { k: 'miss', t: '-' };
+    var t = res.topics && res.topics.length ? res.topics[0] : 'word';
+    return { k: 'hit', t: TOPIC_RE.test(t) ? t : 'word' };
+  }
+
+  /* ── 端末の控え（su_help_q）──
+     日本時間の日 */
+  function jstDay(ms) { return new Date(ms + 9 * 3600000).toISOString().slice(0, 10); }
+  function okKey(k) {
+    var p = String(k).split('|');
+    if (p.length !== 3 || !/^\d{4}-\d{2}-\d{2}$/.test(p[0])) return null;
+    if (p[1] === 'hit' && TOPIC_RE.test(p[2])) return p;
+    if (p[1] === 'miss' && p[2] === '-') return p;
+    return null;
+  }
+  /* 読み直し: 形の合う組だけ・回数は1〜MAX_N の整数・今日より先の日と KEEP_DAYS より前の日は捨てる */
+  function clean(q, now) {
+    var out = {}, n = 0, today = jstDay(now), oldest = jstDay(now - KEEP_DAYS * 86400000);
+    if (!q || typeof q !== 'object' || Array.isArray(q)) return out;
+    Object.keys(q).forEach(function (k) {
+      if (n >= MAX_KEYS) return;
+      var p = okKey(k), v = q[k];
+      if (!p || p[0] > today || p[0] < oldest) return;
+      if (typeof v !== 'number' || !isFinite(v) || v < 1 || Math.floor(v) !== v) return;
+      out[k] = Math.min(v, MAX_N); n++;
+    });
+    return out;
+  }
+  /* 1回分を足した新しい控え（組が多すぎる時は新しい組を足さない）。key は countKey の答え */
+  function bump(q, key, now) {
+    if (!key || (key.k !== 'hit' && key.k !== 'miss')) return q;
+    var k = jstDay(now) + '|' + key.k + '|' + key.t;
+    if (!okKey(k)) return q;
+    var out = {}, n = 0;
+    Object.keys(q || {}).forEach(function (x) { out[x] = q[x]; n++; });
+    if (out[k] == null && n >= MAX_KEYS) return out;
+    out[k] = Math.min((out[k] || 0) + 1, MAX_N);
+    return out;
+  }
+  /* 送る行（50行まで）: [{k, t, d, n}] */
+  function items(q) {
+    return Object.keys(q || {}).sort().slice(0, 50).map(function (k) {
+      var p = k.split('|');
+      return { k: p[1], t: p[2], d: p[0], n: q[k] };
+    });
+  }
+  /* 送れた分を引いた新しい控え（送っている間に増えた分は残る） */
+  function subtract(q, sent) {
+    var out = {};
+    Object.keys(q || {}).forEach(function (k) { out[k] = q[k]; });
+    (sent || []).forEach(function (e) {
+      var k = e.d + '|' + e.k + '|' + e.t;
+      if (out[k] == null) return;
+      var left = out[k] - e.n;
+      if (left > 0) out[k] = left; else delete out[k];
+    });
+    return out;
+  }
+
+  /* ── 断りの文から飛ぶ住所 ── */
+  /* 住所の ?t=<印>&why=<覆いの理由>&from=<画面> を読む。印は TOPICS にある値だけ・理由は GATE_DT にある値だけ・画面は英小文字・数字・- の40字まで。
+     印が合わなければ null（理由・画面が合わない時はその分だけ捨てる） */
+  function parseLink(search) {
+    var s = String(search || '');
+    var mt = /[?&]t=([a-z][a-z0-9-]{0,23})(?:&|$)/.exec(s);
+    if (!mt || !topicById(mt[1])) return null;
+    var mf = /[?&]from=([a-z0-9][a-z0-9-]{0,39})(?:&|$)/.exec(s);
+    var mw = /[?&]why=([a-z]{1,12})(?:&|$)/.exec(s);
+    return { t: mt[1], from: mf ? mf[1] : '', why: mw && Object.prototype.hasOwnProperty.call(GATE_DT, mw[1]) ? mw[1] : '' };
+  }
+  /* 断りの文から飛ぶ住所を作る（画面のファイル名から .html を除いた値を from に） */
+  function linkFor(topic, page) {
+    if (!topicById(topic)) return 'help.html';
+    var m = /([a-z0-9][a-z0-9-]{0,39})\.html$/.exec(String(page || ''));
+    return 'help.html?t=' + topic + (m ? '&from=' + m[1] : '');
+  }
+  /* 事務所向けのアプリを開く前の覆い（su-app-gate.js）の理由 → まとまりの印 */
+  var GATE_TOPIC = { field: 'open', role: 'open', denied: 'open', unknown: 'open', signedout: 'login', mfa: 'login', error: 'offline' };
+  /* 覆いの理由 → 「どの画面でも出る断り」の見出しの id（help.html の sec-common の dt と同じ値） */
+  var GATE_DT = { field: 'f-common-open', role: 'f-common-open', denied: 'f-common-denied', unknown: 'f-common-unknown',
+    signedout: 'f-common-signedout', mfa: 'f-common-mfa', error: 'f-common-error' };
+
+  var api = {
+    TOPICS: TOPICS, GATE_TOPIC: GATE_TOPIC, GATE_DT: GATE_DT, topicById: topicById, norm: norm, stem: stem, topicsOf: topicsOf, termsOf: termsOf,
+    prep: prep, search: search, countKey: countKey, jstDay: jstDay, clean: clean, bump: bump, items: items, subtract: subtract,
+    parseLink: parseLink, linkFor: linkFor
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else if (root && !root.HelpFindCalc) root.HelpFindCalc = api;
+})(typeof window !== 'undefined' ? window : this);

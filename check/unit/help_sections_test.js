@@ -4,7 +4,7 @@
  *   A 公開している画面（.gitignore で公開を許した直下の .html）に、節が1つずつ残らずある（節の無い画面が残ったら落ちる）。
  *     各節は「できること」ちょうど3つ・「よくある困りごと」ちょうど3組（見出しと対処）と、画面の絵（help-img/<画面>.webp・
  *     公開の許可リストにある・ファイルがある・形が webp）を持つ。目次から全部の節へ飛べる。見出しは焦点を当てられる（tabindex="-1"）。
- *     「はじめて使う時」はいちばん上のまま
+ *     「はじめて使う時」は先頭の「困っていることから探す」のすぐ下のまま
  *   B help-sec.js の対応表の値が、節の見出しの id と一致する（足し忘れ・余りが無い）。help.html は同じサイトの部品として読む。
  *     公開の許可リストに部品がある
  *   C 決まった値の時だけ、その見出しへスクロールして焦点を当てる。決まっていない値・壊れた値・タグ入りの値では何もしない
@@ -65,7 +65,8 @@ for (const k of KEYS) {
 t('画面の絵は公開の許可リストにあり、webp のほかは公開しない（フォルダを開けた後に中を閉じ、webp だけ開ける）', /^!\/help-img\/\n\/help-img\/\*\n!\/help-img\/\*\.webp$/m.test(GI));
 t('画面の絵を撮る道具は公開の許可リストにある', /^!\/check\/help-shots\.mjs$/m.test(GI) || /^!\/check\/\*\.mjs$/m.test(GI));
 const s = H.indexOf('id="h-start"'), toc = H.indexOf('id="h-screens"'), tr = H.indexOf('id="h-trouble"');
-t('「はじめて使う時」はいちばん上のまま（目次はその下）', s > 0 && toc > s && tr > toc, [s, toc, tr]);
+const hf = H.indexOf('id="hf-box"');
+t('「はじめて使う時」は探す入口（2026-12-06 本人指示で頁の先頭）のすぐ下のまま（目次はその下）', hf > 0 && s > hf && toc > s && tr > toc, [hf, s, toc, tr]);
 t('「ログインが必要です」の帯の節（#h-login）はそのまま残っている', /<h2 id="h-login"[ >]/.test(H));
 t('応募者向けの欄（#privacy）はそのまま残っている', /<section class="cd" id="privacy" aria-labelledby="h-privacy">/.test(H));
 

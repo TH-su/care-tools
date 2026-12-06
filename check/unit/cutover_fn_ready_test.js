@@ -168,7 +168,7 @@ function fn(name) {
 
   console.log('E 版と決まり');
   t('部品の版を上げた（su-cutover-gate.js?v=2026-11-07 以降）', /su-cutover-gate\.js\?v=2026-11-(0[7-9]|[1-3]\d)/.test(HTML));
-  t('画面の動きの版を上げた（shadow-check.js?v=2026-11-07 以降）', /shadow-check\.js\?v=2026-11-(0[7-9]|[1-3]\d)/.test(HTML));
+  t('画面の動きの版を上げた（shadow-check.js?v=2026-11-07 以降）', ((v) => { const a = String(v || '').split('.'), b = '2026-11-07'.split('.'); return a[0] > b[0] || (a[0] === b[0] && Number(a[1] || 0) >= Number(b[1] || 0)); })((/shadow-check\.js\?v=([0-9]{4}-[0-9]{2}-[0-9]{2}(?:\.[0-9]+)?)"/.exec(HTML) || [])[1]));
   t('CSP の通信先に Supabase がある（受け口の確かめが届く）', /connect-src [^;]*https:\/\/jhbernqawjrzqwrmqrih\.supabase\.co/.test(HTML));
   t('console.log を足していない', !/console\.log/.test(fs.readFileSync(path.join(ROOT, 'su-cutover-gate.js'), 'utf8')) && !/console\.log/.test(fn('fnOk') + fn('fnFetch')));
 
