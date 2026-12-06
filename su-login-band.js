@@ -19,6 +19,10 @@
  *     「端末の印・端末の用途・ログインの有無」の3つだけを送る。最後に開いた日はデータベースが日本時間の日付で決める。
  *     送るのは1日1回と、用途かログインの有無が変わった時だけ（su_seen_sent に「日付|用途|有無」を控える）
  *   ・端末の印は、この端末で1回だけ作る32文字の乱数（su_device_key）。人・名前・メール・機種と結びつかない
+ *   ・ログインしている時は、管理者が配った接続先を最後に受け取れた時の版（su-devcfg.js の SUDevCfg.ver()・事業者の配った値の
+ *     いちばん新しい日時の文字だけ・統合 0164）を cfg として添える（接続先・合言葉・系統の名前・アカウントは添えない）。
+ *     受け取りを最大8秒待ってから送り、版が変わった時もその時に送る（控えの印に版を含める）。部品が無い・受け取れていない時は今までどおり3つだけ。
+ *     管理者は接続設定の「配った接続先を受け取っていない端末」でこの版が古い端末を見る（2026-12-06 本人指示）
  *   ・氏名・記録・メール・トークンは残さない・送らない
  *
  * ★共通部品の決まり: 読み込むだけで効く・読み込めなくても画面は今までどおり・例外を外に出さない。印刷には出さない。
@@ -126,20 +130,45 @@
     }
     return flagP;
   }
+  /* 配った接続先を受け取った版（0164）。ログインしている時だけ、受け取りを最大8秒待ってから読む。無い・読めない時は '' */
+  var CFG_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$/;
+  function cfgVer(login) {
+    try {
+      var D = window.SUDevCfg;
+      if (!login || !D || typeof D.ver !== 'function' || typeof D.ready !== 'function') return Promise.resolve('');
+      return Promise.resolve(D.ready(8000)).then(function () {
+        var v = D.ver();
+        return typeof v === 'string' && v.length <= 40 && CFG_RE.test(v) ? v : '';
+      }, function () { return ''; });
+    } catch (e) { return Promise.resolve(''); }
+  }
   function record(login) {
     try { if (window.SUPerf && typeof SUPerf.login === 'function') SUPerf.login(login); } catch (e) {}
-    var r = role(), mark = today() + '|' + r + '|' + (login ? '1' : '0');
-    try { if (localStorage.getItem(SENT_LS) === mark) return; } catch (e) { return; }
-    sendOn().then(function (on) {
+    var r = role();
+    cfgVer(login).then(function (cv) {
+      var mark = today() + '|' + r + '|' + (login ? '1' : '0') + (cv ? '|' + cv : '');
+      try { if (localStorage.getItem(SENT_LS) === mark) return null; } catch (e) { return null; }
+      return sendOn().then(function (on) {
       if (!on) return;
       var k = deviceKey();
       if (!k) return;
-      return fetch(ENDPOINT, {
-        method: 'POST', credentials: 'omit',   // keepalive は付けない（事前の確かめと併せると古い端末で断られることがある・開いた時に送るので要らない）
-        headers: { 'Content-Type': 'application/json', apikey: PUBLISHABLE },
-        body: JSON.stringify({ k: k, role: r, login: !!login })
+      var body = { k: k, role: r, login: !!login };
+      if (cv) body.cfg = cv;
+      function post(b) {
+        return fetch(ENDPOINT, {
+          method: 'POST', credentials: 'omit',   // keepalive は付けない（事前の確かめと併せると古い端末で断られることがある・開いた時に送るので要らない）
+          headers: { 'Content-Type': 'application/json', apikey: PUBLISHABLE },
+          body: JSON.stringify(b)
+        });
+      }
+      return post(body).then(function (res) {
+        /* cfg を知らない古い受け口（0164 より前・戻した時）は本文の形で断る（400）。その時だけ cfg を外して今までの3つで送り直す
+           （最後に開いた日を止めない・2026-12-06 反証レビュー） */
+        if (res && res.status === 400 && body.cfg) { delete body.cfg; return post(body); }
+        return res;
       }).then(function (res) {
         if (res && res.ok) { try { localStorage.setItem(SENT_LS, mark); } catch (e) {} }
+      });
       });
     }).catch(function () {});   // 届かない時は次に開いた時にもう一度送る（画面は止めない）
   }
