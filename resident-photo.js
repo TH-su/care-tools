@@ -166,14 +166,15 @@
   /* 同意を記録する欄（ひと目カードの下に全幅で出す・画面だけ） */
   function cFormHtml(mem) {
     var c = C(), cur = mem.consent || null, f = mem.cf || {};
-    var ag = f.agreed != null ? f.agreed : (cur ? cur.agreed : true);
-    var on = f.on || todayYmd(), by = f.by || (cur ? cur.by : 'family'), doc = f.doc || (cur ? cur.doc : 'form');
+    var ag = f.agreed != null ? f.agreed : (cur ? cur.agreed : null);   // 記録の無い方は（選ぶ）から始める（確かめずに1回で同意ありを残させない・反証レビュー 2026-12-06）
+    // 直す時は前に記録した日のまま（今日に書き換えない）
+    var on = f.on || (cur && cur.on) || todayYmd(), by = f.by || (cur ? cur.by : 'family'), doc = f.doc || (cur ? cur.doc : 'form');
     var bys = Object.keys(c.BY_LABEL).map(function (k) { return opt(k, c.BY_LABEL[k], by); }).join('');
     var docs = Object.keys(c.DOC_LABEL).map(function (k) { return opt(k, c.DOC_LABEL[k], doc); }).join('');
     return '<fieldset class="rph-cf"><legend>写真の利用の同意を記録する</legend>' +
       '<p class="rph-cf-note">写真は、入居者の取り違えを防ぐ本人確認だけに使います。退去日から ' + c.RETAIN_DAYS + ' 日を過ぎたら消します。</p>' +
       '<div class="rph-cf-row">' +
-        '<label>同意<select data-rcf="agreed">' + opt('yes', '同意あり', ag ? 'yes' : 'no') + opt('no', '同意なし・取り下げ', ag ? 'yes' : 'no') + '</select></label>' +
+        '<label>同意<select data-rcf="agreed">' + (ag == null ? opt('', '（選ぶ）', '') : '') + opt('yes', '同意あり', ag === true ? 'yes' : ag === false ? 'no' : '') + opt('no', '同意なし・取り下げ', ag === true ? 'yes' : ag === false ? 'no' : '') + '</select></label>' +
         '<label>日付<input type="date" data-rcf="on" value="' + E(on) + '"></label>' +
         '<label>同意した方<select data-rcf="by">' + bys + '</select></label>' +
         '<label>書面<select data-rcf="doc">' + docs + '</select></label>' +
@@ -192,7 +193,8 @@
   }
   function cRead(el) {
     function v(k) { var x = el.querySelector('[data-rcf="' + k + '"]'); return x ? String(x.value || '') : ''; }
-    return { agreed: v('agreed') === 'yes', on: v('on'), by: v('by'), doc: v('doc') };
+    var a = v('agreed');
+    return { agreed: a === 'yes' ? true : a === 'no' ? false : null, on: v('on'), by: v('by'), doc: v('doc') };
   }
   function cBind(el) {
     el.addEventListener('change', function () { if (D.mem) D.mem.cf = cRead(el); });
@@ -225,7 +227,7 @@
           dPaint(); say(x.photoDeleted ? '同意なしを記録し、写真を消しました' : '同意の記録を保存しました');
           return;
         }
-        if (x.kind === 'conflict') { mem.msg = msg('conflict'); say(msg('conflict')); cLoad(mem); return; }
+        if (x.kind === 'conflict') { mem.msg = msg('consentConflict'); say(msg('consentConflict')); cLoad(mem); return; }
         var m = x.kind === 'bad' ? msg('consentBad') : x.kind === 'denied' ? msg('denied') : x.kind === 'line' ? msg('line') : msg('consentFail');
         if (x.kind === 'fail') note('res_photo_consent_put', x.code || x.kind);
         mem.msg = m; dPaint(); say(m);
@@ -538,11 +540,20 @@
     if (!P0 || !c || typeof P0.index !== 'function' || field()) return;
     var my = ++R.gen, dg = gen();
     R.items = []; R.sel = Object.create(null);
-    var fresh = typeof g.rosterFetchedAt_ === 'string' && g.rosterFetchedAt_ !== '' && Array.isArray(g.roster) && g.roster.length > 0;
-    if (!fresh) { R.state = 'noroster'; rPaint(); return; }
+    /* 名簿は開くたびにその場で取り直し、取り直せた時だけ判定する（何日も前の名簿で在籍の方を「名簿に居ない」と取り違えないため・反証レビュー 2026-12-06）。
+       取り直せた時だけ名簿の配列が作り直され、印 rosterFetchedAt_ が付く。どちらも変わらない（失敗・空の答えの守り・未接続）時は判定しない */
+    if (typeof g.refreshRoster !== 'function') { R.state = 'noroster'; rPaint(); return; }
+    var t0 = typeof g.rosterFetchedAt_ === 'string' ? g.rosterFetchedAt_ : '', r0 = g.roster;
     R.state = 'load'; rPaint();
-    P0.index().then(function (x) {
-      if (my !== R.gen || dg !== gen() || field()) return;
+    var rr;
+    try { rr = Promise.resolve(g.refreshRoster()); } catch (e) { rr = Promise.resolve(false); }
+    rr.catch(function () { return false; }).then(function () {
+      if (my !== R.gen || dg !== gen() || field()) return null;
+      var t1 = typeof g.rosterFetchedAt_ === 'string' ? g.rosterFetchedAt_ : '';
+      if (!t1 || (t1 === t0 && g.roster === r0) || !Array.isArray(g.roster) || !g.roster.length) { R.state = 'noroster'; rPaint(); return null; }
+      return P0.index();
+    }).then(function (x) {
+      if (!x || my !== R.gen || dg !== gen() || field()) return;
       if (x.kind === 'ok') {
         R.items = c.retainList(x.rows, rRoster(), todayYmd(), c.RETAIN_DAYS);
         R.items.forEach(function (it) { if (it.pick) R.sel[it.id] = true; });
@@ -558,7 +569,7 @@
       ' 日を過ぎた方と名簿に居ない方の写真は消します。退去日の読めない方・同意の記録の無い方は、確かめてから選んでください。</span></div>';
     var body;
     if (R.state === 'load') body = '<p class="pho-ret-msg" role="status">読み込んでいます…</p>';
-    else if (R.state === 'noroster') body = '<p class="pho-ret-msg" role="status">名簿をまだ取り直していないので判定できません。上の「🔄 最新に取り直す」を押してから、もう一度開いてください。</p>';
+    else if (R.state === 'noroster') body = '<p class="pho-ret-msg" role="status">名簿を取り直せなかったので判定できません。インターネットにつながっているか確かめてから、下の「取り直す」を押してください。</p>';
     else if (R.state === 'denied') body = '<p class="pho-ret-msg" role="status">管理者（2段階認証）としてログインしている時だけ使えます。</p>';
     else if (R.state === 'nofunc') body = '<p class="pho-ret-msg" role="status">' + E(msg('nofunc')) + '</p>';
     else if (R.state === 'err') body = '<p class="pho-ret-msg" role="status">一覧を読めませんでした（インターネットにつながっているか確かめてください）。</p>';

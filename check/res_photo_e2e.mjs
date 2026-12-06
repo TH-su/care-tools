@@ -85,7 +85,7 @@ function rpcAnswer(name, a, role) {
   return { status: 404, body: { code: 'PGRST202', message: 'not served' } };
 }
 
-const gasFail = { full: false };
+const gasFail = { full: false, roster: false };
 const SAMPLE = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'facility-profile.sample.json'), 'utf8'));
 const srv = await startServer(process.cwd(), 0);
 const browser = await chromium.launch();
@@ -96,7 +96,7 @@ async function open(opts) {
     let body = {};
     try { body = JSON.parse(route.request().postData() || '{}'); } catch (e) { /* 本文の無い要求 */ }
     /* 病名・定期薬の読み取りを失敗させる場面（gasFail.full） */
-    if (gasFail.full && (body.action === 'getListFull' || body.action === 'getResident')) return route.fulfill({ status: 500, contentType: 'text/plain', headers: { 'Access-Control-Allow-Origin': '*' }, body: 'x' });
+    if ((gasFail.full && (body.action === 'getListFull' || body.action === 'getResident')) || (gasFail.roster && body.action === 'getRoster')) return route.fulfill({ status: 500, contentType: 'text/plain', headers: { 'Access-Control-Allow-Origin': '*' }, body: 'x' });
     const res = fx.respond(body);
     /* 5人目の氏名を危険な文字にする（名簿・一覧・1人ずつの全部で同じ） */
     const fix = (r) => { if (r && String(r.id) === 'R05') r.name = DANGER; if (o.numId && r && String(r.id) === 'R12') r.id = '912';
@@ -478,8 +478,15 @@ try {
   await c12.p.click('#viewBox .rph-box [data-rph="cs"]');
   await c12.p.waitForSelector('#viewBox .rph-cform select[data-rcf="agreed"]', { timeout: 5000 });
   const f12 = await c12.p.evaluate(() => ({ on: document.querySelector('.rph-cform [data-rcf="on"]').value, legend: document.querySelector('.rph-cform legend').textContent,
-    labels: Array.from(document.querySelectorAll('.rph-cform label')).length, note: /本人確認だけ/.test(document.querySelector('.rph-cform').textContent) }));
-  t('12b. 記録の欄: 日付は今日・4つの欄にラベル・利用目的と期限の説明がある', f12.on === '2026-11-07' && f12.labels === 4 && f12.note, f12);
+    labels: Array.from(document.querySelectorAll('.rph-cform label')).length, note: /本人確認だけ/.test(document.querySelector('.rph-cform').textContent),
+    ag: document.querySelector('.rph-cform [data-rcf="agreed"]').value }));
+  t('12b. 記録の欄: 日付は今日・4つの欄にラベル・利用目的と期限の説明がある・同意は（選ぶ）から始まる', f12.on === '2026-11-07' && f12.labels === 4 && f12.note && f12.ag === '', f12);
+  const cpN = store.calls.filter((c) => c.name === 'res_photo_consent_put').length;
+  await c12.p.click('.rph-cform [data-rph="csave"]');
+  await c12.p.waitForTimeout(300);
+  t('12b2. 同意のあり・なしを選ばずに「記録する」を押しても送らず、選び直すよう出る',
+    store.calls.filter((c) => c.name === 'res_photo_consent_put').length === cpN && /同意のあり・なし/.test(await slotText(c12.p)));
+  await c12.p.selectOption('.rph-cform [data-rcf="agreed"]', 'yes');
   await c12.p.selectOption('.rph-cform [data-rcf="by"]', 'guardian');
   await c12.p.selectOption('.rph-cform [data-rcf="doc"]', 'contract');
   await c12.p.click('.rph-cform [data-rph="csave"]');
@@ -547,6 +554,14 @@ try {
   await ad.p.emulateMedia({ media: 'screen' });
   t('13f. 一覧は紙に出ない', pr13 === 'none', pr13);
   if (shots) { await ad.p.screenshot({ path: path.join(shots, 'res-photo-retain.png'), fullPage: false }); }
+  /* 名簿を取り直せない時は、前に読めた名簿があっても判定しない（何日も前の名簿で在籍の方を「名簿に居ない」と取り違えない・反証レビュー 2026-12-06） */
+  gasFail.roster = true;
+  const ixB = store.calls.filter((c) => c.name === 'res_photo_index').length;
+  await ad.p.click('.pho-ret [data-ret="again"]');
+  await ad.p.waitForFunction(() => /名簿を取り直せなかった/.test((document.querySelector('.pho-ret') || {}).textContent || ''), null, { timeout: 10000 }).catch(() => {});
+  const nr = await ad.p.evaluate(() => ({ msg: /名簿を取り直せなかった/.test((document.querySelector('.pho-ret') || {}).textContent || ''), boxes: document.querySelectorAll('.pho-ret input[data-ret-id]').length, del: !!document.querySelector('.pho-ret [data-ret="del"]') }));
+  t('13g. 名簿を取り直せない時は一覧を出さず（消すボタンも無い）、写真の目録も読まない', nr.msg && nr.boxes === 0 && !nr.del && store.calls.filter((c) => c.name === 'res_photo_index').length === ixB, nr);
+  gasFail.roster = false;
   await ad.ctx.close();
   store.consentOn = false;
 } catch (e) {
