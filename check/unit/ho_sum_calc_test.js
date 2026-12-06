@@ -16,7 +16,7 @@ const C = require(path.join(ROOT, 'ho-sum-calc.js'));
 let pass = 0, fail = 0;
 function t(n, c, e) { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (e !== undefined ? '  → ' + JSON.stringify(e) : '')); } }
 
-const SELF = { key: '甲野一郎', name: '甲野 一郎', kana: 'こうの いちろう' };
+const SELF = { key: '甲野一郎', name: '甲野 一郎', kana: 'こうの いちろう', dup: 1 };
 const OTHERS = [{ name: '乙山 花子', kana: 'オツヤマ ハナコ' }, { name: '丙川太郎', kana: '' }];
 const row = (o) => Object.assign({ kind: 'resident', name: '甲野 一郎', shift: 'day', reporter: '記入者丁', facility: '2階' }, o);
 const ROWS = [
@@ -117,7 +117,7 @@ console.log('5. 大きさ・答えの読み取り');
 console.log('6. 反証レビューの指摘（伏せ方・同姓同名・番号の数・数と単位・漢数字・薬の種類・相対の日付・時半）');
 {
   // 空白の無い氏名の姓だけ・1字の姓・名簿に無い呼び方は、敬称の前を〔ある方〕に伏せる
-  const S2 = { key: '甲野一郎', name: '甲野一郎', kana: '' };
+  const S2 = { key: '甲野一郎', name: '甲野一郎', kana: '', dup: 1 };
   const r2 = C.buildRequest(S2, [row({ name: '甲野一郎', date: '2026-12-01', time: '10:00', body: '甲野さん発熱。丙さんと談笑。記入者戊田看護師さんへ報告。娘さん来所。昨日乙村様来所。様子観察。同様。氏名確認。' })], []);
   const c2 = r2.ok ? r2.body.messages[0].content : '';
   t('空白の無い氏名の姓だけも伏せる', r2.ok && c2.indexOf('甲野') < 0, r2.error);
@@ -128,11 +128,11 @@ console.log('6. 反証レビューの指摘（伏せ方・同姓同名・番号�
   t('「様子」「同様」「氏名」は敬称として読まない', c2.indexOf('様子観察') >= 0 && c2.indexOf('同様') >= 0 && c2.indexOf('氏名確認') >= 0);
   t('中で始まる姓の「中」を残さない（1字の語は剥がさない）', C.maskHonor('中乙さん').text === '〔ある方〕さん');
   // 名簿と申し送りの別の表記（alias）も本人として伏せる
-  const r3 = C.buildRequest({ key: '甲野一郎', name: '甲野一郎', kana: '', alias: ['甲野 一郎'] }, [row({ name: '甲野一郎', date: '2026-12-01', body: '一郎は元気。' })], []);
+  const r3 = C.buildRequest({ key: '甲野一郎', name: '甲野一郎', kana: '', alias: ['甲野 一郎'], dup: 1 }, [row({ name: '甲野一郎', date: '2026-12-01', body: '一郎は元気。' })], []);
   t('名簿の表記（空白あり）から名だけも伏せる', r3.ok && r3.body.messages[0].content.indexOf('一郎') < 0);
   // 同姓同名
-  t('名簿に同じお名前の方が2人以上なら送らない', C.buildRequest(Object.assign({ dup: 2 }, SELF), ROWS, OTHERS).error === 'dup');
-  t('1人なら送れる', C.buildRequest(Object.assign({ dup: 1 }, SELF), ROWS, OTHERS).ok === true);
+  t('名簿に同じお名前の方が2人以上なら送らない', C.buildRequest(Object.assign({}, SELF, { dup: 2 }), ROWS, OTHERS).error === 'dup');
+  t('1人なら送れる', C.buildRequest(Object.assign({}, SELF, { dup: 1 }), ROWS, OTHERS).ok === true);
   t('同姓同名の断りの文がある', typeof C.BUILD_MSG.dup === 'string');
   const reason = (items) => { const v = ok(items); return v.ok ? 'ok' : v.reason; };
   // 番号の数
@@ -162,6 +162,42 @@ console.log('6. 反証レビューの指摘（伏せ方・同姓同名・番号�
   const R6 = C.buildRequest(SELF, [row({ date: '2026-12-01', time: '09:00', body: 'BP130/80。' })], OTHERS);
   t('血圧 130/80 は日付として扱わない', C.verify([{ text: 'BP130/80。', refs: [1] }], R6.refs, R6.dict).ok === true);
   t('答えに敬称つきの名前があれば止まる', reason([{ text: '丁原さんと談笑。', refs: [2] }]) === 'name');
+}
+
+console.log('7. 2回目の反証レビューの指摘（単位の組・医療の語と続き柄・かな2字の名・職種の後置・日数・名簿）');
+{
+  const one = (body, date) => C.buildRequest(SELF, [row({ date: date || '2026-12-01', time: '09:00', body })], OTHERS);
+  const rv = (R, text) => { const v = C.verify([{ text, refs: [1] }], R.refs, R.dict); return v.ok ? 'ok' : v.reason; };
+  // 1. 単位のある数は同じ単位の組だけで照らす
+  t('SpO2 の「2」で「2錠」は通らない', rv(one('SpO2 96%。眠剤1錠服用。'), '眠剤2錠服用。') === 'num');
+  t('SpO2 96% はそのまま書けば通る', rv(one('SpO2 96%。眠剤1錠服用。'), 'SpO2 96%。眠剤1錠服用。') === 'ok');
+  t('血圧の80で「80単位」は通らない', rv(one('インスリン8単位。BP130/80。'), 'インスリン80単位。') === 'num');
+  t('排便2回の2で「2単位」は通らない', rv(one('インスリン8単位。排便2回。'), 'インスリン2単位。') === 'num');
+  t('8単位はそのまま書けば通る', rv(one('インスリン8単位。排便2回。'), 'インスリン8単位。') === 'ok');
+  t('血圧の組を入れ替えると止まる', rv(one('BP130/80。'), 'BP130/90。') === 'num');
+  t('KT37.5 を37.5度と書くのは通る', rv(one('KT37.5'), '37.5度。') === 'ok');
+  t('μg・カプセルも単位として読む', rv(one('1カプセル服用。'), '2カプセル服用。') === 'num');
+  // 5. 「2日間」は日付の日ではない
+  t('記録の日付の3日で「3日間」は通らない', rv(one('2日間排便なし。', '2026-12-03'), '3日間排便なし。') === 'num');
+  t('記録の日付の3日で「3日に」は通る', rv(one('受診。', '2026-12-03'), '3日に受診。') === 'ok');
+  // 2. 医療の語・続き柄・職種は名前として伏せない
+  const keep = ['水様便あり', 'タール様便', '右殿部に発赤', '長女さん来所', '長男様より電話', '次女さん', '義母さん', 'ご主人様', '訪看さん', '訪問看護師さん', '歯医者さん受診', '訪問歯科さん来所', '薬局さん', '夜勤者さん', '摂氏37度', '主治医師', '担当ケアマネ', 'みなさん', 'おばあさん', 'ご本人様', '担当者様', '施設長さん', '栄養士さん', '同室者さん'];
+  keep.forEach(w => t('「' + w + '」はそのまま送る', C.maskText(w, []) === w, C.maskText(w, [])));
+  t('文の頭の場面の語は残して名前だけ伏せる', C.maskText('夕食後甲さん来所', []) === '夕食後〔ある方〕さん来所' && C.maskText('トイレ介助時甲さん', []) === 'トイレ介助時〔ある方〕さん');
+  t('元の記録にある「水様便」「長女さん」を答えに書いても止まらない', rv(one('水様便あり。長女さん来所。'), '水様便あり、長女さん来所。') === 'ok');
+  // 4. 職種の後置・空白・かな混じり・並びの名前も伏せる
+  const hide = [['記入者戊田みちこさんへ報告', '戊田'], ['乙川 様来所', '乙川'], ['乙川先生往診', '乙川'], ['乙川医師', '乙川'], ['戊田看護師へ報告', '戊田'], ['乙川Nsへ報告', '乙川'], ['乙川CMさん', '乙川'], ['乙川・丙山さんと談笑', '乙川']];
+  hide.forEach(([s, w]) => t('「' + s + '」の名前を伏せる', C.maskText(s, []).indexOf(w) < 0, C.maskText(s, [])));
+  t('答えに「〇〇先生」があれば止まる', rv(one('往診あり。'), '乙川先生の往診あり。') === 'name');
+  // 3. かな2字の名は単独では伏せない（敬称つきだけ伏せる）
+  const D3 = C.maskDict({ name: '甲野一郎' }, [{ name: '乙川 なか', kana: 'おとかわ なか' }]);
+  t('「おなか」は伏せない', C.maskText('おなかが張る。', D3) === 'おなかが張る。', C.maskText('おなかが張る。', D3));
+  t('「なかさん」は伏せる', C.maskText('なかさんと口論', D3).indexOf('なか') < 0, C.maskText('なかさんと口論', D3));
+  t('かな2字の名でも「おなか」の答えは止まらない', (() => { const R = C.buildRequest(SELF, [row({ date: '2026-12-01', body: 'おなかが張る。' })], [{ name: '乙川 なか', kana: '' }]); return C.verify([{ text: 'おなかが張る。', refs: [1] }], R.refs, R.dict).ok; })());
+  // 6. 名簿で確かめられない時は送らない
+  t('名簿の人数が無い時は送らない', C.buildRequest({ key: '甲野一郎', name: '甲野 一郎' }, ROWS, OTHERS).error === 'no_roster');
+  t('名簿の人数が0の時は送らない', C.buildRequest(Object.assign({}, SELF, { dup: 0 }), ROWS, OTHERS).error === 'no_roster');
+  t('名簿で確かめられない時の断りの文がある', typeof C.BUILD_MSG.no_roster === 'string');
 }
 
 console.log('\n合格 ' + pass + ' / 不合格 ' + fail);

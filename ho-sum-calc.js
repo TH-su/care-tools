@@ -53,7 +53,12 @@
       add(s.replace(/\s+/g, ''));
       add(s.replace(/\s+/g, ' '));
       var parts = s.split(/\s+/).filter(Boolean);
-      if (parts.length >= 2) parts.forEach(add);
+      if (parts.length >= 2) parts.forEach(function (p) {
+        /* かなだけの2字以下の姓・名（なか・すみ）は、ふつうの語（おなか・おやすみ）を壊すので単独では伏せない。
+           敬称が続く時だけ伏せる（「なかさん」）。漢字を含む姓・名は今までどおり */
+        if (/^[ぁ-ゖァ-ヶー]{1,2}$/.test(p)) { ['さん', 'さま', '様', 'ちゃん', 'くん', '君'].forEach(function (h) { add(p + h); }); return; }
+        add(p);
+      });
     }
     addAll(name);
     if (kana) { addAll(hira(nfkc(kana))); addAll(kata(nfkc(kana))); }
@@ -79,28 +84,47 @@
   /* 敬称の前の語（名簿に無い呼び方・空白の無い氏名の姓・1字の姓・記入者の名前）を〔ある方〕に伏せる。
      続き柄・職種（娘さん・看護師さん）と時の語（昨日・今朝）は残し、その前に付いた名前だけを伏せる。
      「様子」「同様」「氏名」は敬称として読まない */
-  var HON_RE = /([一-龥々〆ヵヶァ-ヴー]{1,6})(さん|さま|様(?![子々式相])|氏(?!名)|君|くん|ちゃん|殿)/g;
-  var LEAD_RE = /^(?:一昨日|昨日|今日|明日|本日|今朝|今夜|昨夜|昨晩|夕方|夜間|日中|先日|毎日|前回|今回|後日|翌日|前日)/;  // 1字の語は姓の頭と見分けられないので剥がさない（「中」で始まる姓の頭を残さない）
-  var ROLE_RE = /(?:娘|息子|奥|嫁|妻|夫|旦那|孫|姉|兄|妹|弟|皆|看護師|職員|先生|主治医|医師|家族|利用者|入居者|患者|ヘルパー|ケアマネージャー|ケアマネ|薬剤師|ドクター|管理者|相談員|担当|業者|友人|知人|方|母|父|叔母|叔父|伯母|伯父|姪|甥|運転手|ドライバー)$/;
-  var NOT_NAME = /^(?:同|模|仕|異|多|各|貴|皆|今|一)$/;
+  var HON_RE = /([一-龥々〆ヵヶァ-ヴー]{1,10}(?:[ぁ-ゖ]{1,4})?)[ \u3000]?(さん|さま|様(?![子々式相便の])|氏(?!名)|君|くん|ちゃん|殿(?!部)|先生|医師|看護師|ns|dr|cm|pt|ot|st|ケアマネ)(?![a-z])/gi;
+  var LEAD_RE = /^(?:一昨日|昨日|今日|明日|本日|今朝|今夜|昨夜|昨晩|夕方|夜間|日中|先日|毎日|前回|今回|後日|翌日|前日|朝食後|昼食後|夕食後|朝食前|昼食前|夕食前|朝食時|昼食時|夕食時|食後|食前|入浴後|入浴前|入浴時|入浴中|介助時|介助中|排泄時|起床時|就寝前|就寝時|訪問時|来所時|来訪時|面会時|面会中|帰宅後|受診後|受診時|記入者|報告者|朝方|夜中|午前|午後|トイレ|リハビリ|デイ|居室|食堂|ホール)/;  // 1字の語は姓の頭と見分けられないので剥がさない（「中」で始まる姓の頭を残さない）
+  var ROLE_RE = /(?:ご本人|本人|お客|客|担当者|施設長|看護主任|主任|栄養士|介護福祉士|介護士|事務所|事務|厨房|同室者|隣室者|調理員|調理師|理学療法士|作業療法士|言語聴覚士|機能訓練指導員|指導員|師長|所長|社長|部長|課長|係長|リーダー|サ責|サービス提供責任者|生活相談員|支援員|訪問看護師|歯医者|訪問歯科|訪問診療|看護師長|長女|長男|次女|次男|三女|三男|主人|婿|義母|義父|義姉|義兄|義妹|義弟|医者|歯科|訪看|訪問看護|看護|薬局|病院|夜勤者|日勤者|夜勤|日勤|早番|遅番|娘|息子|奥|嫁|妻|夫|旦那|孫|姉|兄|妹|弟|皆|看護師|職員|先生|主治医|医師|家族|利用者|入居者|患者|ヘルパー|ケアマネージャー|ケアマネ|薬剤師|ドクター|管理者|相談員|担当|業者|友人|知人|方|母|父|叔母|叔父|伯母|伯父|姪|甥|運転手|ドライバー)$/;
+  var NOT_NAME = /^(?:同|模|仕|異|多|各|貴|皆|今|一|摂|水|ご|お)$/;
+  var JOB_HON = /^(?:先生|医師|看護師|ns|dr|cm|pt|ot|st|ケアマネ)$/i;
+  var KANA_ONLY = /^[ぁ-ゖ]+$/;
+  var PRE_JOB = /(?:訪問|担当|主治|当直|病棟|外来|往診|夜勤|日勤|看護|介護|在宅|施設|嘱託|訪看|歯科|科|院|局|所|センター|ステーション|デイ|担当の|の)$/;
   function maskHonor(t) {
     var n = 0;
+    var hits = [];
     var out = String(t).replace(HON_RE, function (m, w, hon) {
       var lead = '', mm;
+      if (KANA_ONLY.test(w)) return m;                       // かなだけ（みなさん・おばあさん）は名前として読まない
+      if (hon === '氏' && /摂$/.test(w)) return m;          // 摂氏
+      if (JOB_HON.test(hon) && /^[ァ-ヴー]+$/.test(w)) return m;   // カタカナだけ＋職種（デイ看護師・リハビリ先生）は読まない
+      if (JOB_HON.test(hon) && PRE_JOB.test(w)) return m;          // 訪問看護師・担当ケアマネ・主治医師・内科医師は名前ではない
       while (w && (mm = LEAD_RE.exec(w))) { lead += mm[0]; w = w.slice(mm[0].length); }
       if (!w || NOT_NAME.test(w)) return lead + w + hon;
       var role = '', rm = ROLE_RE.exec(w);
       if (rm) { role = rm[0]; w = w.slice(0, w.length - role.length); }
       if (!w || NOT_NAME.test(w)) return lead + w + role + hon;
       n++;
+      hits.push(w + role + hon);
       return lead + SOME + role + hon;
     });
-    return { text: out, count: n };
+    return { text: out, count: n, hits: hits };
+  }
+  /* 「乙川・丙山さん」のように「・」で並んだ名前は、敬称の前の名前と同じく前の語も伏せる */
+  function maskList(t) {
+    return String(t).replace(/([一-龥々〆ヵヶ]{1,4})((?:・[一-龥々〆ヵヶ]{1,4})*・〔ある方〕)/g, function (m, w, rest) {
+      if (NOT_NAME.test(w) || ROLE_RE.test(w)) return m;
+      return SOME + rest.replace(/・[一-龥々〆ヵヶ]{1,4}(?=・)/g, '・' + SOME);
+    });
   }
   function maskText(s, dict) {
     var t = nfkc(s);
-    for (var i = 0; i < dict.length; i++) t = t.split(dict[i].w).join(dict[i].tag);
-    return maskHonor(t).text;
+    for (var i = 0; i < dict.length; i++) {
+      var hm = /(さん|さま|様|ちゃん|くん|君)$/.exec(dict[i].w);
+      t = t.split(dict[i].w).join(dict[i].tag + (hm && /^[ぁ-ゖァ-ヶー]{1,2}(さん|さま|様|ちゃん|くん|君)$/.test(dict[i].w) ? hm[1] : ''));
+    }
+    return maskList(maskHonor(t).text);
   }
 
   function okYmd(s) { return /^\d{4}-\d{2}-\d{2}$/.test(String(s)); }
@@ -153,6 +177,7 @@
       var r = rows[i];
       if (!r || r.kind !== 'resident' || !r.name || normName(r.name) !== person.key) return { ok: false, error: 'mixed' };
     }
+    if (!(Number(person.dup) >= 1)) return { ok: false, error: 'no_roster' };   // 名簿で確かめられない時は送らない側に倒す
     if (rows.length > MAX_ROWS) return { ok: false, error: 'too_long' };
     var dict = maskDict(person, others);
     var sorted = rows.slice().sort(function (a, b) {
@@ -254,13 +279,20 @@
     return { list: out, rest: s };
   }
   /* 数と単位の組（'37.5|度'・'3|回'・単位なしは '3|'）。単位を入れ替えた答えを止めるため */
-  var NUM_RE = /(\d+(?:\.\d+)?)\s*(度|°c|%|回|割|錠|包|個|枚|日|分|人|本|杯|口|週|か月|ヶ月|ケ月|カ月|月|年|歳|才|時間|秒|粒|滴|袋|食|kg|mmhg|mg|ml|cc|cm|g|l(?![a-z]))?/g;
+  var NUM_RE = /(\d+(?:\.\d+)?)\s*(度|°c|%|回|割|単位|カプセル|cap|錠|包|個|枚|日|分|人|本|杯|口|週|か月|ヶ月|ケ月|カ月|月|年|歳|才|時間|秒|粒|滴|袋|食|kg|mmhg|μg|µg|mcg|ug|meq|iu|mg|ml|cc|cm|g|l(?![a-z]))?/g;
   function takeNums(s) {
     var out = [];
-    String(s).replace(NUM_RE, function (m, n, u) {
+    s = String(s).replace(/(spo|sao|sat|co|o)2(?![\d.])/g, '$1 ');   // SpO2・O2 の「2」は数に数えない
+    s = s.replace(/(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/g, function (m, a, b) {   // 血圧 130/80 は組で1つ
+      out.push({ n: String(Number(a)) + '/' + String(Number(b)), u: '/' }); return ' ';
+    });
+    s.replace(NUM_RE, function (m, n, u, off) {
       u = u || '';
+      if (u === '日' && /^(?:間|目|中|分|程|ほど|ぶり)/.test(s.slice(off + m.length))) u = '日間';   // 「2日間」は日数（日付の日ではない）
       if (u === '°c') u = '度';
       if (/^[ヶケカ]月$/.test(u)) u = 'か月';
+      if (u === 'cap') u = 'カプセル';
+      if (/^(?:μg|µg|ug)$/.test(u)) u = 'mcg';
       out.push({ n: String(Number(n)), u: u });
       return m;
     });
@@ -297,7 +329,7 @@
       td.years.forEach(function (y) { years[y] = 1; });
       var tt = takeTimes(td.rest);
       tt.list.forEach(function (k) { if (k.length === 5) { times[k] = 1; } hours[k.slice(0, 3)] = 1; });
-      takeNums(tt.rest).forEach(function (o) { nums[o.n + '|' + o.u] = 1; bare[o.n] = 1; });   // 日付・時刻を抜いた後の文から取る
+      takeNums(tt.rest).forEach(function (o) { nums[o.n + '|' + o.u] = 1; if (o.u !== '/') bare[o.n] = 1; });   // 日付・時刻を抜いた後の文から取る
     });
     return { hay: hay, md: md, ymd: ymd, years: years, days: days, times: times, hours: hours, nums: nums, bare: bare };
   }
@@ -324,7 +356,8 @@
       /* 氏名（伏せ字の辞書の語・敬称の付いた名前）が出ていれば出さない */
       var tn = nfkc(text);
       for (var d = 0; d < (dict || []).length; d++) if (tn.indexOf(dict[d].w) >= 0) return { ok: false, reason: 'name', at: i };
-      if (maskHonor(tn).count) return { ok: false, reason: 'name', at: i };
+      var hh = maskHonor(tn).hits, sent = rl.map(function (r) { return nfkc(r.text); }).join('\n');
+      for (var h2 = 0; h2 < hh.length; h2++) if (sent.indexOf(hh[h2]) < 0) return { ok: false, reason: 'name', at: i };
       var src = sourceOf(rl);
       var p = prep(text);
       var rel = p.match(REL_RE) || [];
@@ -343,7 +376,11 @@
       var ns = takeNums(tt.rest);
       for (var c = 0; c < ns.length; c++) {
         var o = ns[c];
-        var okN = o.u ? (src.nums[o.n + '|' + o.u] || src.nums[o.n + '|'] || (o.u === '日' && src.days[o.n])) : src.bare[o.n];
+        /* 単位のある数は同じ単位の組だけで照らす（単位なしの数へは逃がさない）。例外は2つ:
+           単位なしの体温らしい数（KT37.5）を「度」で書いた時と、記録の日付の「日」（3日に受診）だけ */
+        var okN = o.u === '/' ? src.nums[o.n + '|/']
+          : o.u ? (src.nums[o.n + '|' + o.u] || (o.u === '度' && src.nums[o.n + '|'] && Number(o.n) >= 34 && Number(o.n) <= 42) || (o.u === '日' && src.days[o.n]))
+          : src.bare[o.n];
         if (!okN) return { ok: false, reason: 'num', at: i };
       }
       var ws = takeWords(p);
@@ -370,6 +407,7 @@
     mixed: 'この方の記録だけを取り出せなかったため、AI へ送りませんでした。',
     too_long: '記録が多すぎるため送りませんでした。期間を短くしてからもう一度押してください。',
     name_left: '氏名を伏せきれなかったため、AI へ送りませんでした。',
+    no_roster: 'この端末の入居者マスタの名簿でこの方を確かめられないため、AI へ送りませんでした。入居者マスタを一度開いてから、もう一度押してください。',
     dup: '入居者マスタの名簿に同じお名前の方が2人以上いるため、この方の記録だけを取り出せません。AI へ送りませんでした。'
   };
 

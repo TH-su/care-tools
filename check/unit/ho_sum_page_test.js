@@ -65,10 +65,10 @@ const ROWS_A = [
 const ROWS_B = [{ kind: 'resident', name: '乙山 花子', date: '2026-12-01', time: '10:00', shift: 'day', body: '目印ゼータ 嘔吐あり' }];
 const OTHERS_A = [{ name: '乙山 花子', kana: 'おつやま はなこ' }];
 function ctxA(stamp, nodes) {
-  return { key: '甲野一郎', name: '甲野 一郎', kana: 'こうの いちろう', rows: ROWS_A, others: OTHERS_A, stamp: stamp || 's1',
+  return { key: '甲野一郎', name: '甲野 一郎', kana: 'こうの いちろう', dup: 1, rows: ROWS_A, others: OTHERS_A, stamp: stamp || 's1',
            nodeOf: r => (nodes ? nodes.get(r) : null) };
 }
-function ctxB() { return { key: '乙山花子', name: '乙山 花子', kana: '', rows: ROWS_B, others: [{ name: '甲野 一郎', kana: '' }], stamp: 's1', nodeOf: () => null }; }
+function ctxB() { return { key: '乙山花子', name: '乙山 花子', kana: '', dup: 1, rows: ROWS_B, others: [{ name: '甲野 一郎', kana: '' }], stamp: 's1', nodeOf: () => null }; }
 function mount(W, ctx) { const host = el('div'); const p = W.HoSum.panel(ctx); if (p) host.appendChild(p); return host; }
 const GOOD = { ok: true, status: 200, data: { content: [{ type: 'text', text: JSON.stringify({ items: [
   { text: '12/1 14:05にKT37.8℃、カロナール200mgを1錠服用。', refs: [1] }, { text: '朝食8割摂取。', refs: [2] }] }) }] } };
