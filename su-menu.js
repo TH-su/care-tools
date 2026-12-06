@@ -68,16 +68,24 @@
   // 施設で足したタイル（0166）。件数と字数の上限はデータベース（menu_put）と同じ
   var ADD_MAX = 30;
   var REL_RE = /^[A-Za-z0-9_-]{1,80}\.html(?:[?#][A-Za-z0-9_.=&#%~-]{0,100})?$/;
-  var ABS_RE = /^https:\/\/[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?::[0-9]{1,5})?(?:[\/?#][A-Za-z0-9_.:\/?=&#%~-]*)?$/;
+  /* https の住所は % を使えない（%2E などで .html を隠して役割の引き継ぎを外させないため・データベースも同じ・反証レビュー 2026-12-06） */
+  var ABS_RE = /^https:\/\/[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?::[0-9]{1,5})?(?:[\/?#][A-Za-z0-9_.:\/?=&#~-]*)?$/;
   function tileHrefOk(h) {
     return typeof h === 'string' && h.length <= 200 && KEY_RE.test(h) && (REL_RE.test(h) || ABS_RE.test(h));
   }
-  /* リンク先の最後のファイル名（? と # の前）。同じサイトの画面か・どのアプリかを見るのに使う */
+  /* リンク先の最後のファイル名（? と # の前・小文字）。同じサイトの画面か・どのアプリかを見るのに使う。
+     https の住所は拡張子なし（…/payroll）・末尾の / や .・.htm でも同じ画面が開くことがあるので、名前.html に直して見る
+     （引き継ぎを外させない側に倒す・反証レビュー 2026-12-06） */
   function baseFile(h) {
     if (typeof h !== 'string') return '';
     var p = h.split(/[?#]/)[0];
-    if (/^https:\/\//.test(p)) { p = p.replace(/^https:\/\/[^\/]*/, ''); p = p.slice(p.lastIndexOf('/') + 1); }
-    return /^[A-Za-z0-9_-]{1,80}\.html$/.test(p) ? p : '';
+    if (/^https:\/\//.test(p)) {
+      p = p.replace(/^https:\/\/[^\/]*/, '').replace(/[\/.]+$/, '');
+      p = p.slice(p.lastIndexOf('/') + 1);
+      var m = /^([A-Za-z0-9_-]{1,80})(?:\.html?)?$/i.exec(p);
+      return m ? m[1].toLowerCase() + '.html' : '';
+    }
+    return /^[A-Za-z0-9_-]{1,80}\.html$/.test(p) ? p.toLowerCase() : '';
   }
   function cleanAddOne(v) {
     if (!isObj(v) || !tileHrefOk(v.href) || !textOk(v.nm, 1, 20) || typeof v.sec !== 'string' || !SEC_RE.test(v.sec)) return null;

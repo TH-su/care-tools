@@ -31,6 +31,9 @@
   var addOk = false;       // データベースが施設で足したタイル（add・0166）を受け付けるか（menu_get の addOk）
   var custom = {};         // 足したタイルの鍵（href）→ {href, nm, ic, note, officeOnly}（管理者が付けた分だけ。引き継いだ印は持たない）
   var tileEdit = null;     // 直している足したタイルの鍵（null は新しく足す）
+  // 「タイルを足す」の欄に入れかけた文字（メモリだけ）。一覧の操作で欄を描き直しても消さない（反証レビュー 2026-12-06）
+  var addDraft = null;
+  function clearDraft() { addDraft = null; }
 
   function msg(text, kind) {
     var m = $('msg');
@@ -282,11 +285,12 @@
     delete custom[href];
     model.secs.forEach(function (s) { s.tiles = s.tiles.filter(function (t) { return !(t && t.custom && t.href === href); }); });
     ROLES.forEach(function (r) { delete model.hide[r[0]][href]; });
-    if (tileEdit === href) tileEdit = null;
+    if (tileEdit === href) { tileEdit = null; clearDraft(); }
     render('addtile');
   }
   function openTileForm(href) {
     tileEdit = href;
+    clearDraft();
     drawAddCard();
     var card = $('add-card');
     if (card) card.scrollIntoView({ block: 'nearest' });
@@ -319,6 +323,8 @@
     var hr = field('リンク先（https:// で始まる住所か、〇〇.html）', c ? c.href : '', 200, null, 'href');
     hr.inp.inputMode = 'url'; hr.inp.spellcheck = false; hr.inp.setAttribute('autocapitalize', 'off');
     var nt = field('説明（40字まで・なくてもよい）', c ? c.note : '', 80, null, 'note');
+    var dk = tileEdit || '';
+    var dr = addDraft && addDraft.k === dk ? addDraft : null;
     var sl = el('label', 'ms-field');
     sl.appendChild(el('span', null, '区分'));
     var dd = document.createElement('select');
@@ -328,10 +334,17 @@
       if ((curSec || model.secs[0].id) === o.id) op.selected = true;
       dd.appendChild(op);
     });
+    if (dr && dr.sec && model.secs.some(function (o) { return o.id === dr.sec; })) dd.value = dr.sec;
     sl.appendChild(dd);
     var oo = el('label', 'ms-chk');
     var cb = document.createElement('input');
     cb.type = 'checkbox'; cb.checked = !!(c && c.officeOnly);
+    if (dr) { nm.inp.value = dr.nm; ic.inp.value = dr.ic; hr.inp.value = dr.href; nt.inp.value = dr.note; cb.checked = dr.oo; }
+    function keep() {
+      addDraft = { k: dk, nm: nm.inp.value, ic: ic.inp.value, href: hr.inp.value, note: nt.inp.value, sec: dd.value, oo: cb.checked };
+    }
+    [nm.inp, ic.inp, hr.inp, nt.inp].forEach(function (inp) { inp.addEventListener('input', keep); });
+    dd.addEventListener('change', keep); cb.addEventListener('change', keep);
     oo.appendChild(cb);
     oo.appendChild(document.createTextNode('現場端末・現場のアカウントには出さない'));
     var err = el('p', 'ms-err');
@@ -368,7 +381,7 @@
         model.secs.forEach(function (s) { if (s.id === secId) s.tiles.push(t); });
       }
       custom[v.href] = { href: v.href, nm: v.nm, ic: v.ic, note: v.note, officeOnly: v.officeOnly };
-      tileEdit = null;
+      tileEdit = null; clearDraft();
       render('tile:' + secId + ':' + v.href + ':up');
       msg(c ? '足したタイルを直しました。「保存する」を押すと各端末のメニューに反映されます。'
             : 'タイルを足しました。「保存する」を押すと各端末のメニューに反映されます。', 'ok');
@@ -377,7 +390,7 @@
     if (c) {
       var ng = el('button', 'btn sm', 'やめる');
       ng.type = 'button';
-      ng.addEventListener('click', function () { tileEdit = null; drawAddCard(); });
+      ng.addEventListener('click', function () { tileEdit = null; clearDraft(); drawAddCard(); });
       acts.appendChild(ng);
     }
     [nm.inp, ic.inp, hr.inp, nt.inp].forEach(function (inp) {
@@ -600,7 +613,7 @@
       return;
     }
     updatedAt = d.updatedAt;
-    editing = null; tileEdit = null;
+    editing = null; tileEdit = null; clearDraft();
     model = toModel(cfg);
     baseline = JSON.stringify(toConfig());
     render();
@@ -613,7 +626,7 @@
   });
   $('b-undo').addEventListener('click', function () {
     if (!confirm('保存していない変更を取り消して、保存されている設定に戻しますか？')) return;
-    editing = null; tileEdit = null;
+    editing = null; tileEdit = null; clearDraft();
     model = toModel(JSON.parse(baseline));
     render(); msg('');
   });
@@ -622,7 +635,10 @@
     save(null, '既定に戻しました。各端末でメニューを開き直すと反映されます。');
   });
 
-  function guard(e) { if (model && dirty()) { e.preventDefault(); e.returnValue = ''; } }
+  function hasDraft() {
+    return !!addDraft && !!(addDraft.nm.trim() || addDraft.ic.trim() || addDraft.href.trim() || addDraft.note.trim());
+  }
+  function guard(e) { if (model && (dirty() || hasDraft())) { e.preventDefault(); e.returnValue = ''; } }
   window.addEventListener('beforeunload', guard);
 
   async function start() {

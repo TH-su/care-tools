@@ -345,7 +345,46 @@ console.log('13 施設で足したタイル');
   t('13v 端末の控えから読む時も形の違う1件を捨てる', !!c13 && c13.config.add.length === 1 && c13.config.add[0].href === A1.href, c13);
   t('13w 名前の確かめ（cleanName）・帯の文（bandText）', M.cleanName(' 架空 ') === '架空' && M.cleanName(3) === '' && M.bandText('架空', 'admin') === '架空でログイン中（管理者）' && M.bandText('', 'field') === '現場としてログイン中' && M.bandText('架空', 'pending') === '');
   t('13x who() は初めは空（名前を端末から読まない）', M.who().name === '' && M.who().role === null);
+  // 反証レビュー 2026-12-06: 拡張子なし・%2E・末尾の / の https の住所でも、役割の決まりと施設のアプリの絞りを外させない
+  t('13y https の住所は % を使えない（%2E で .html を隠させない）', !M.tileHrefOk('https://example.com/care/payroll%2Ehtml') && !M.tileHrefOk('https://example.com/a?q=%41'));
+  const sneak = ['https://example.com/care/payroll', 'https://example.com/care/Payroll.HTML', 'https://example.com/care/payroll.html/', 'https://example.com/care/payroll.htm', 'https://example.com/care/payroll.'];
+  t('13z 拡張子なし・大文字・末尾の / や .・.htm の https の住所も名前.html として見る', sneak.every((h) => M.baseFile(h) === 'payroll.html') && M.baseFile('https://example.com/') === '' && M.baseFile('https://example.com/a.php') === '', sneak.map(M.baseFile));
+  const vs = M.view(DEF, { ver: 1, add: sneak.concat(['https://example.com/care/resident-master']).map((h, i) => ({ href: h, nm: 'x' + i, sec: 'sec-staff' })) }, 'field', ['ws']);
+  t('13za 現場のアカウントにはそれらの足したタイルを出さず、使わないアプリも絞る', sneak.every((h) => !find(vs, h)) && !find(vs, 'https://example.com/care/resident-master'));
+  const vs2 = M.view(DEF, { ver: 1, add: [{ href: 'https://example.com/care/resident-master/', nm: 'm', sec: 'sec-staff' }] }, 'admin', ['ws']);
+  t('13zb 管理者でも施設で使わないアプリの足したタイルは出さない（拡張子なしでも）', !find(vs2, 'https://example.com/care/resident-master/'));
 }
 
-console.log(`\n合格 ${pass} / 不合格 ${fail}`);
-process.exit(fail ? 1 : 0);
+// 14 帯の名前の流れを実際に動かして確かめる（文字の照らし合わせだけにしない・反証レビュー 2026-12-06）:
+//    偽のログインと menu_get（架空の名前つき）で startSync を回し、onDone の第2引数に名前が渡り、端末の控えには名前が入らないこと
+async function syncRun(resp) {
+  const ls = {
+    _d: { 'sb-abc-auth-token': '{}' }, writes: [],
+    getItem(k) { return Object.prototype.hasOwnProperty.call(this._d, k) ? this._d[k] : null; },
+    setItem(k, v) { this.writes.push([k, String(v)]); this._d[k] = String(v); },
+    removeItem(k) { delete this._d[k]; },
+    key(i) { return Object.keys(this._d)[i]; },
+    get length() { return Object.keys(this._d).length; }
+  };
+  const ss = { setItem(k, v) { ls.writes.push(['session:' + k, String(v)]); }, getItem: () => null, removeItem() {} };
+  const quiet = (f, ms) => { const h = setTimeout(f, ms); if (h && h.unref) h.unref(); return h; };
+  const win = { localStorage: ls, sessionStorage: ss, addEventListener() {},
+    SUAuth: { client: () => ({ auth: { getSession: async () => ({ data: { session: {} } }) }, rpc: async () => ({ data: resp }) }) } };
+  const ctx = { window: win, localStorage: ls, sessionStorage: ss, document: { readyState: 'complete', getElementsByTagName: () => [] }, JSON, Promise, setTimeout: quiet };
+  vm.createContext(ctx);
+  vm.runInContext(SRC, ctx);
+  const got = await new Promise((ok) => { win.SUMenu.startSync(() => {}, (kind, info) => ok({ kind, info })); quiet(() => ok({ kind: 'timeout' }), 3000); });
+  return { got, writes: ls.writes, who: win.SUMenu.who() };
+}
+(async () => {
+  console.log('14 帯の名前の流れ（startSync を動かす）');
+  const NAME = '架空 帯名';
+  const r1 = await syncRun({ ok: true, role: 'admin', config: { ver: 1, add: [{ href: 'https://example.com/x', nm: '外', sec: 'sec-staff' }] }, updatedAt: 't', name: NAME, addOk: true });
+  t('14a onDone の第2引数に名前と役割が渡る', r1.got.kind === 'ok' && r1.got.info && r1.got.info.name === NAME && r1.got.info.role === 'admin', r1.got);
+  t('14b 端末の控え（localStorage・sessionStorage）に名前は書かない（控えそのものは書く）', r1.writes.length > 0 && r1.writes.every(([k, v]) => v.indexOf(NAME) < 0 && v.indexOf('帯名') < 0), r1.writes.map(w => w[0]));
+  t('14c who() はメモリの名前を返す', r1.who.name === NAME);
+  const r2 = await syncRun({ ok: true, role: 'office', config: null, updatedAt: 't', name: 'あ\nい' });
+  t('14d 形の違う名前（改行入り）は渡さない（帯は名前の無い文になる）', r2.got.kind === 'ok' && r2.got.info.name === '' && r2.got.info.role === 'office', r2.got);
+  console.log(`\n合格 ${pass} / 不合格 ${fail}`);
+  process.exit(fail ? 1 : 0);
+})();

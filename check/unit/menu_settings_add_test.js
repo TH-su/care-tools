@@ -61,6 +61,7 @@ function run(opt) {
   const pvs = ['fuji', 'asanoha'].map(v => { const s = makeEl('span'); s.setAttribute('data-ball', v); return s; });
   const db = { config: opt.config === undefined ? null : opt.config, puts: [], updatedAt: 't0' };
   const confirms = [];
+  const winL = {};
   const box = {
     JSON, Array, String, Object, Error, Math, Number, Promise, setTimeout, isFinite, parseInt, Date,
     document: {
@@ -78,7 +79,7 @@ function run(opt) {
     DOMParser: function () { this.parseFromString = () => ({ getElementById: id => (id === 'menuDef' ? { textContent: DEF_JSON } : null) }); },
     confirm: m => { confirms.push(m); return true; },
     location: { reload() {} },
-    addEventListener() {}, removeEventListener() {},
+    addEventListener(ev, fn) { (winL[ev] = winL[ev] || []).push(fn); }, removeEventListener() {},
     SUAuth: {
       STATUS: { OK: 'ok', MFA_VERIFY: 'mfa', MFA_ENROLL: 'enroll', SIGNED_OUT: 'out', ERROR: 'error' },
       check: async () => ({ status: 'ok', role: 'admin' }),
@@ -105,7 +106,7 @@ function run(opt) {
   const settle = async () => { for (let i = 0; i < 20; i++) await tick(); };
   const pick = v => { const r = radios.find(x => x.value === v); radios.forEach(x => { x.checked = x === r; }); r.fire('change'); };
   const firstCheckbox = () => { let c = null; ids.secs.walk(x => { if (!c && x.tagName === 'INPUT' && x.type === 'checkbox' && !x.disabled) c = x; }); return c; };
-  return { ids, radios, pvs, db, confirms, settle, pick, firstCheckbox, box };
+  return { ids, radios, pvs, db, confirms, settle, pick, firstCheckbox, box, winL };
 }
 
 
@@ -163,10 +164,12 @@ function boxesIn(el) { const o = []; el.walk(x => { if (x.tagName === 'INPUT' &&
     t('3c 保存すると add に1件（区分・名前・絵文字・説明・リンク先）', a && a.length === 1 && a[0].href === 'https://example.com/x' && a[0].sec === 'sec-resident' && a[0].nm === '架空の外部' && a[0].ic === '🔗' && a[0].note === '架空の説明' && !('officeOnly' in a[0]), a);
     t('3d 並びにも足したタイルが入る', p.db.puts[0].order['sec-resident'].slice(-1)[0] === 'https://example.com/x', p.db.puts[0].order['sec-resident']);
     const bad = [['javascript:alert(1)', /リンク先は/], ['//example.com/x', /リンク先は/], ['http://example.com/', /リンク先は/], ['weight-record.html', /最初からあるボタンと同じ/], ['https://example.com/x', /同じリンク先/]];
+    let bi = 0;
     for (const [href, re] of bad) {
-      fill(p, { nm: '架空', href });
+      const nm = '架空の断り' + (++bi);   // 1件ごとに別の名前で、その行が増えていないことを見る（反証レビュー 2026-12-06）
+      fill(p, { nm, href });
       addBtn(p).click(); await p.settle();
-      t('4 足さない: ' + href, re.test(errText(p)) && !rowOf(p, '架空 '), errText(p));
+      t('4 足さない: ' + href, re.test(errText(p)) && !rowOf(p, nm), errText(p));
     }
     fill(p, { nm: '', href: 'a.html' }); addBtn(p).click(); await p.settle();
     t('4f 名前が空なら足さない', /名前を入れて/.test(errText(p)));
@@ -200,6 +203,26 @@ function boxesIn(el) { const o = []; el.walk(x => { if (x.tagName === 'INPUT' &&
     t('5f 消すと一覧から消える（確かめの窓を出す）', !rowOf(p, '架空の画面2') && p.confirms.some(m => /足したタイル「架空の画面2」を消しますか/.test(m)));
     p.ids['b-save'].click(); await p.settle();
     t('5g 保存すると add: [] で、非表示の印も残らない', p.db.puts[2].add.length === 0 && p.db.puts[2].hide.field.indexOf('my-page2.html') < 0, p.db.puts[2]);
+  }
+
+  console.log('\n— 5h. 入れかけた文字を消さない（反証レビュー 2026-12-06）—');
+  {
+    const p = run({ config: null });
+    await p.settle();
+    const leaving = () => { let blocked = false; (p.winL.beforeunload || []).forEach(fn => fn({ preventDefault() { blocked = true; }, set returnValue(v) {} })); return blocked; };
+    t('5h-0 前提: 何も入れていない時は離れる確かめを出さない', !leaving());
+    fill(p, { nm: '架空の入れかけ', href: 'https://example.com/draft', note: '架空のメモ', sec: 'sec-resident', officeOnly: true });
+    inputs(p).forEach(x => x.fire(x.tagName === 'SELECT' || x.type === 'checkbox' ? 'change' : 'input'));
+    let dn = null; p.ids.secs.walk(x => { if (!dn && x.tagName === 'BUTTON' && x.textContent === '↓' && !x.disabled) dn = x; });
+    dn.click(); await p.settle();
+    const f = inputs(p);
+    t('5h-1 一覧の ↓ を押しても欄に入れかけた文字・区分・チェックが残る', f[0].value === '架空の入れかけ' && f[2].value === 'https://example.com/draft' && f[3].value === '架空のメモ' && f[4].value === 'sec-resident' && f[5].checked === true, f.map(x => x.value));
+    t('5h-2 入れかけた文字がある時は、画面を離れる前に確かめる', leaving());
+    addBtn(p).click(); await p.settle();
+    t('5h-3 足した後は欄が空に戻る', inputs(p)[0].value === '' && inputs(p)[2].value === '' && !!rowOf(p, '架空の入れかけ'));
+    const li = rowOf(p, '架空の入れかけ');
+    btnIn(li, '直す').click(); await p.settle();
+    t('5h-4 直すを押すと、その足したタイルの今の値が入る（入れかけの文字は持ち込まない）', inputs(p)[0].value === '架空の入れかけ' && inputs(p)[2].value === 'https://example.com/draft');
   }
 
   console.log('\n— 6. 引き継ぐ印 —');
