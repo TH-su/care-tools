@@ -1116,6 +1116,9 @@ async function bulkSave() {
   }).filter(function (r) { return Object.keys(r.fields).length > 0; });
   if (!rows.length) { toast('送る変更がありません'); return; }
   var c = { rows: rows.length, cells: rows.reduce(function (n, r) { return n + Object.keys(r.fields).length; }, 0) };
+  /* 主たる事業所・兼務比率を送る時は、足した区分の所属（今の値）も添える（受け口は sitesJson の無い保存を旧い画面とみなし、
+     足した区分の主たる事業所を空にする変更を受けないため・2026-12-06）。数（c.cells）には数えない */
+  rows.forEach(function (r) { withSitesJson(r.fields, xSitesOf(ST.byId[r.id])); });
   var msg = c.rows + '名 / ' + c.cells + '項目を保存します。直した項目だけが書き換わります。'
     + (willRetire ? '\n※ ' + willRetire + '名に退職日が入ります（退職済の扱いになります）。' : '');
   if (!(await window.SUDialog.confirm(msg))) return;
@@ -1308,6 +1311,13 @@ var SITE_CHK_BY_COL = {};
 SITE_UI.forEach(function (s) { SITE_CHK_BY_COL[s.col] = s.chk; });
 var SITE_ACTIVE_DEF = ['facility', 'visit', 'day'];   /* 居宅は休止中のため入力欄の既定から外す */
 var XCODE_RE_UI = /^x[a-z0-9]{6}$/;
+/* 送る変更に主たる事業所か兼務比率がある時は、足した区分の所属も添える（受け口が区分の一覧に対応している時だけ）。
+   受け口は「sitesJson を送る保存＝区分の一覧を知る画面」とみなし、そうでない保存では足した区分の主たる事業所・比率を守る */
+function withSitesJson(fields, xs) {
+  if (!fields || !capsHas('siteList') || Object.prototype.hasOwnProperty.call(fields, 'sitesJson')) return;
+  if (!Object.prototype.hasOwnProperty.call(fields, 'primarySite') && !Object.prototype.hasOwnProperty.call(fields, 'siteRatiosJson')) return;
+  fields.sitesJson = Array.isArray(xs) ? xs.slice() : [];
+}
 /* 職員の行の足した区分（sitesJson）。calc.js の sitesOf が正。古い版なら空 */
 function xSitesOf(row) {
   var f = SC() ? SC().sitesOf : null;
@@ -1985,6 +1995,7 @@ function saveDetail() {
       }
     }
     if (!Object.keys(fields).length) { toast('変更はありません'); return; }
+    withSitesJson(fields, cur.sitesJson || xSitesOf(ST.detail.base));
     body = { rows: [{ id: ST.detail.id, rev: ST.detail.rev, fields: fields }], by: cfg.by || '' };
   } else {
     body = { creates: [{ tempId: 'new1', fields: cur }], by: cfg.by || '' };

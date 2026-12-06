@@ -43,6 +43,7 @@ const STAFF = JSON.parse(JSON.stringify(fx.STAFF));
 STAFF[0].sitesJson = [XCODE];
 
 const sent = [];
+const saves = [];
 function respond(body) {
   const a = (body && body.action) || 'ping';
   if (a === 'ping') {
@@ -52,6 +53,7 @@ function respond(body) {
   }
   if (a === 'list') return { ok: true, ver: 1, rows: JSON.parse(JSON.stringify(STAFF)) };
   if (a === 'getCorp') return { ok: true, ver: 1, corp: JSON.parse(JSON.stringify(CORP)), isDefault: false, corpAt: '', corpBy: '' };
+  if (a === 'bulkSave') { saves.push(body); return { ok: true, ver: 1, results: [] }; }
   if (a === 'setCorp') {
     sent.push(body);
     return { ok: true, ver: 1, corp: body.corp, corpAt: '2026-12-06T10:00:00+09:00', corpBy: '検証PC' };
@@ -119,6 +121,14 @@ try {
   t('詳細の所属に足した区分のチェックが出て、付いている', !!xs && await xs.isChecked(), !!xs);
   const xs2 = await page.$('#f_xs_' + added[0]);
   t('保存した新しい区分も所属の欄に出る（付いていない）', !!xs2 && !(await xs2.isChecked()), !!xs2);
+
+  /* 4b. 主たる事業所を直す保存には、足した区分の所属（今の値）を添える（受け口が旧い画面と見分けるため） */
+  await page.selectOption('#f_primarySite', 'visit');
+  await page.evaluate(() => { saveDetail(); });
+  await page.waitForTimeout(500);
+  const sv = saves[saves.length - 1];
+  const sf = sv && sv.rows && sv.rows[0] && sv.rows[0].fields;
+  t('主たる事業所の保存に sitesJson（今の所属）を添える', !!sf && sf.primarySite === 'visit' && JSON.stringify(sf.sitesJson) === JSON.stringify([XCODE]), sv);
 
   /* 5. 変更の記録 */
   t('変更の記録の箱が出る', await page.$eval('#histBox', (e) => !e.hidden), null);
