@@ -97,41 +97,64 @@
      （発熱があり医師・眠剤を医師・同じ様に・お疲れ様）は名前として読まない。2字以上のかなの名（とし・ひろし・あき）は名前として読む */
   var TAIL_ONE = /^(?:[をにでがへはもとやのてたるじくれっしいかけせ]|より|から|まで|にて|して|では|には|とは|にも|でも)$/;
   var TAIL_END = /(?:あり|なし|にて|して|った|ない|がる|たく|られ|され|ため|ので|について|につき|ており|とのこと|のこと)$/;
-  var TAIL_PART = /^[ぁ-ゖ]+[をにでがへはもやてたっ]$/;   // 2字以上で助詞・てた で終わる（熱が高いので・夕方には）
-  function tailNotName(k) { return TAIL_ONE.test(k) || TAIL_END.test(k) || TAIL_PART.test(k); }
+  /* 2字以上のかなで、よく使う言い回しで終わる時（熱が高いので・夕方には・念のため）。かなの名（とも・あや・たつや）は含めない */
+  var TAIL_PHRASE = /(?:ので|のため|ため|には|では|とは|にも|でも|ても|ながら|ように|ような|けど|けれど|ずつ|から|まで)$/;
+  function tailNotName(k) { return TAIL_ONE.test(k) || TAIL_END.test(k) || TAIL_PHRASE.test(k); }
+  /* 照合の w の中に前の人の敬称・職種が入った時（甲乙さんが丙丁さん・甲乙さんが看護師）は、そこで切ってそれぞれ読む */
+  var INNER_HON = /(さん|さま|様|ちゃん|くん|君|殿|先生|医師|看護師|主任|師長|リーダー|ケアマネ|ns|dr|cm|pt|ot|st)(?=[ぁ-ゖ])/gi;
+  var PRE_JOB_LONG = /(?:訪問|担当|主治|当直|病棟|外来|往診|夜勤|日勤|看護|介護|在宅|施設|嘱託|訪看|歯科|センター|ステーション|デイ|担当の)$/;
   function maskHonor(t) {
     var n = 0;
     var hits = [];
-    var out = String(t).replace(HON_RE, function (m, w, hon) {
-      var lead = '', mm;
-      if (KANA_ONLY.test(w)) return m;                       // かなだけ（みなさん・おばあさん）は名前として読まない
-      var mid = /^(.*?[一-龥々〆ヵヶァ-ヴー])([ぁ-ゖ]+)([一-龥々]{1,2})$/.exec(w);   // 漢字＋かな＋漢字（ちよ子・家族と甲）
+    function one(w, hon, m) {
+      var lead = '', mm, role = '';
+      var cut = -1, cm;
+      INNER_HON.lastIndex = 0;
+      while ((cm = INNER_HON.exec(w))) cut = cm.index + cm[0].length;
+      if (cut > 0) {   // 前の人は前の人として読む
+        var r = maskHonor(w.slice(0, cut));
+        n += r.count; hits = hits.concat(r.hits);
+        return r.text + one(w.slice(cut), hon, w.slice(cut) + hon);
+      }
+      if (KANA_ONLY.test(w)) return m;                      // かなだけ（みなさん・おばあさん・が）は名前として読まない
+      var mid = /^(.*?[一-龥々〆ヵヶァ-ヴー])([ぁ-ゖ]+)([一-龥々]{1,2})$/.exec(w);   // 漢字＋かな＋漢字（とも子・家族と甲）
       if (mid && tailNotName(mid[2])) { lead = mid[1] + mid[2]; w = mid[3]; }      // 間のかなが助詞なら、後ろの漢字だけを名前として読む
       var tail = (/[ぁ-ゖ]+$/.exec(w) || [''])[0];
-      if (tail && tailNotName(tail)) return m;   // 助詞・語尾で終わるかな（医師に報告・たくさん・念のため）は名前ではない
-      if (JOB_HON.test(hon) && JOB_NOUN.test(w)) return m;   // 嚥下評価ST・状態確認ケアマネ
-      if (hon === '氏' && /摂$/.test(w)) return m;          // 摂氏
-      if (JOB_HON.test(hon) && /^[ァ-ヴー]+$/.test(w)) return m;   // カタカナだけ＋職種（デイ看護師・リハビリ先生）は読まない
-      if (JOB_HON.test(hon) && PRE_JOB.test(w)) return m;          // 訪問看護師・担当ケアマネ・主治医師・内科医師は名前ではない
+      if (tail && tailNotName(tail)) return lead + w + hon;   // 助詞・言い回しで終わるかな（医師に報告・たくさん・念のため）は名前ではない
+      if (hon === '師長' && /看護$/.test(w)) { w = w.slice(0, -2); hon = '看護師長'; }   // 〇〇看護師長
+      if (hon === '氏' && /摂$/.test(w)) return lead + w + hon;   // 摂氏
+      if (JOB_HON.test(hon)) {
+        var pj = PRE_JOB_LONG.exec(w);                              // 甲乙介護主任は職種の前を名前として読む（漏れより伏せすぎを選ぶ）
+        if (!pj && JOB_NOUN.test(w)) return lead + w + hon;       // 嚥下評価ST・状態確認ケアマネ
+        if (/^[ァ-ヴー]+$/.test(w)) return lead + w + hon;       // カタカナだけ＋職種（デイ看護師・リハビリ先生）
+        if (pj) { role = pj[0]; w = w.slice(0, w.length - role.length); if (!w) return lead + role + hon; }   // 訪問看護師・甲乙介護主任
+        else if (PRE_JOB.test(w)) return lead + w + hon;          // 内科医師・薬局の先生（1字の科・院・局・所）
+      }
       while (w && (mm = LEAD_RE.exec(w))) { lead += mm[0]; w = w.slice(mm[0].length); }
-      if (!w || NOT_NAME.test(w) || (lead && JOB_HON.test(hon) && JOB_NOUN.test(w))) return lead + w + hon;
-      var role = '', rm = ROLE_RE.exec(w);
-      if (rm) { role = rm[0]; w = w.slice(0, w.length - role.length); }
+      if (!w || NOT_NAME.test(w) || (lead && JOB_HON.test(hon) && !role && JOB_NOUN.test(w))) return lead + w + role + hon;
+      if (!role) { var rm = ROLE_RE.exec(w); if (rm) { role = rm[0]; w = w.slice(0, w.length - role.length); } }
       if (!w || NOT_NAME.test(w)) return lead + w + role + hon;
       n++;
       hits.push(w + role + hon);
       return lead + SOME + role + hon;
+    }
+    var out = String(t).replace(/([一-龥々]{1,4})[ 　]([ぁ-ゖ]{2,4})(さん|さま|様|ちゃん|くん)/g, function (m, sei, mei, hon) {   // 「乙川 ともさん」
+      if (NOT_NAME.test(sei) || ROLE_RE.test(sei)) return m;
+      n++; hits.push(sei + ' ' + mei + hon); return SOME + hon;
     });
+    out = out.replace(HON_RE, function (m, w, hon) { return one(w, hon, m); });
     return { text: out, count: n, hits: hits };
   }
   /* 「乙川・丙山さん」「丙川と丁山さん」のように並んだ名前と、「乙川 二郎さん」の空白の前の姓も伏せる（「、」は区切りの読点が多いので読まない） */
+  /* 読点の前によく来るふつうの語（本日、・転倒、）。読点で並んだ名前（甲乙、丙丁さん）は伏せ、この語だけは残す */
+  var COMMON_WORD = /(?:本日|昨日|今日|今朝|夕方|夜間|日中|午前|午後|朝食|昼食|夕食|朝|昼|夜|時|分|転倒|発熱|嘔吐|入浴|排便|排尿|受診|服薬|内服|摂取|全量|完食|入院|退院|面会|来所|帰宅|外出|起床|就寝|食事|水分|体温|血圧|脈拍|特変|異常|変化|様子|状態|居室|食堂|夜勤|日勤|報告|連絡|確認|対応|実施|終了|開始|継続|中止|良好|安定|不穏)$/;
   function maskList(t) {
     t = String(t).replace(/(^|[^一-龥々〆ヵヶ])([一-龥々〆ヵヶ]{1,3})[ \u3000]〔ある方〕/g, function (m, pre, w) {   // 「乙川 二郎さん」の空白の前の姓
       return (NOT_NAME.test(w) || ROLE_RE.test(w) || /^(?:本日|昨日|今日|今朝|夕方|夜間|日中|朝|昼|夜|午前|午後)$/.test(w)) ? m : pre + SOME + ' 〔ある方〕';
     });
-    return t.replace(/([一-龥々〆ヵヶ]{1,4})((?:[・と][一-龥々〆ヵヶ]{1,4})*[・と]〔(?:ある方|他の方|本人)〕)/g, function (m, w, rest) {
-      if (NOT_NAME.test(w) || ROLE_RE.test(w)) return m;
-      return SOME + rest.replace(/([・と])[一-龥々〆ヵヶ]{1,4}(?=[・と])/g, function (x, sep) {
+    return t.replace(/(^|[^0-9０-９])([一-龥々〆ヵヶ]{1,4})((?:[・、と][一-龥々〆ヵヶ]{1,4})*[・、と]〔(?:ある方|他の方|本人)〕)/g, function (m, pre, w, rest) {
+      if (NOT_NAME.test(w) || ROLE_RE.test(w) || (/^、/.test(rest) && COMMON_WORD.test(w))) return m;
+      return pre + SOME + rest.replace(/([・、と])[一-龥々〆ヵヶ]{1,4}(?=[・、と])/g, function (x, sep) {
         var v = x.slice(1);
         return (NOT_NAME.test(v) || ROLE_RE.test(v)) ? x : sep + SOME;
       });
