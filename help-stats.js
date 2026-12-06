@@ -18,12 +18,19 @@
   /* 答え（{ok, days, from, to, rows:[{kind, topic, n}]}）から出す形を作る（純関数・試験 check/unit/help_find_test.js） */
   function shape(resp) {
     if (!resp || resp.ok !== true || !Array.isArray(resp.rows)) return null;
-    var hits = [], miss = 0, hitN = 0;
+    var hits = [], miss = 0, hitN = 0, other = null, C = window.HelpFindCalc;
     resp.rows.forEach(function (r) {
       var n = Math.max(0, Math.floor(Number(r && r.n) || 0));
       if (!n) return;
       if (r.kind === 'miss') miss += n;
-      else if (r.kind === 'hit' && typeof r.topic === 'string') { hits.push({ topic: r.topic, label: label(r.topic), n: n }); hitN += n; }
+      else if (r.kind === 'hit' && typeof r.topic === 'string') {
+        hitN += n;
+        /* 知らない印は1行にまとめる（同じ見出しの行を並べない・反証レビュー） */
+        if (r.topic !== 'word' && !(C && C.topicById(r.topic))) {
+          if (!other) { other = { topic: '-other', label: label(r.topic), n: 0 }; hits.push(other); }
+          other.n += n;
+        } else hits.push({ topic: r.topic, label: label(r.topic), n: n });
+      }
     });
     hits.sort(function (a, b) { return b.n - a.n || (a.topic < b.topic ? -1 : 1); });
     var all = hitN + miss;

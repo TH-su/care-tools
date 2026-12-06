@@ -54,7 +54,7 @@
   }
 
   /* 数える（1つの言葉につき1回。打った文字は残さない） */
-  var counted = {};   // この頁を開いている間に数えた言葉（A→B→A と戻っても A は1回・メモリだけ）
+  var counted = Object.create(null);   // この頁を開いている間に数えた言葉（A→B→A と戻っても A は1回・メモリだけ）
   function count(q, res) {
     try {
       var n = C.norm(q);

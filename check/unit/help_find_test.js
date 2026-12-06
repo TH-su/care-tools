@@ -207,6 +207,8 @@ const today = C.jstDay(Date.now());
     t('見つかった回数は多い順・見出しは札の言葉', v && v.hits.map((x) => x.label).slice(0, 2).join() === '保存できない,印刷が崩れる', v);
     t('合計と見つからなかった割合', v && v.all === 12 && v.hitN === 9 && v.miss === 3 && v.missRate === 25);
     t('知らない印は字のまま出さず伏せる・word は説明の文（反証レビュー）', v && !v.hits.some((x) => x.label === 'zz') && v.hits.some((x) => x.label === '（この版に無いまとまり）') && v.hits.some((x) => /まとまりに無い言葉/.test(x.label)));
+    const v2 = shape({ ok: true, rows: [{ kind: 'hit', topic: 'zz', n: 2 }, { kind: 'hit', topic: 'yy', n: 3 }, { kind: 'hit', topic: 'save', n: 1 }] });
+    t('知らない印が2つあっても1行にまとめる（回数は足す）', v2 && v2.hits.filter((x) => x.label === '（この版に無いまとまり）').length === 1 && v2.hits[0].n === 5 && v2.hitN === 6, v2);
     t('答えが崩れている時は null', shape(null) === null && shape({ ok: false }) === null && shape({ ok: true, rows: 'x' }) === null);
   }
 
@@ -225,7 +227,7 @@ const today = C.jstDay(Date.now());
   t('help-find.js が端末に書くのは su_help_q だけ（印と回数）', (F.match(/localStorage\.setItem\(/g) || []).length === 1 && /localStorage\.setItem\(QKEY, JSON\.stringify\(C\.bump\(/.test(F) && /var QKEY = 'su_help_q'/.test(F));
   t('help-find.js は通信しない', !/fetch\(|XMLHttpRequest|\.rpc\(|sendBeacon/.test(F));
   t('断りの文から来た時は数えない', /counted\[C\.norm\(tp\.label\)\] = 1;/.test(F));
-  t('数えた言葉は組で持つ（A→B→A と戻っても A は1回）', /var counted = \{\};/.test(F) && /if \(!n \|\| counted\[n\]\) return;/.test(F));
+  t('数えた言葉は組で持つ（A→B→A と戻っても A は1回・constructor なども数える）', /var counted = Object\.create\(null\);/.test(F) && /if \(!n \|\| counted\[n\]\) return;/.test(F));
   {
     /* ログインしていない端末の帯（su-login-band.js）から対処へ（反証レビュー） */
     const B = read('su-login-band.js');
