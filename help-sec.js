@@ -6,38 +6,46 @@
  */
 (function () {
   'use strict';
-  /* 受ける値 → 見出しの id（help.html の各節の h2）。ここに無い値は受けない */
+  /* 受ける値 → 見出しの id（help.html の各節の h2）。ここに無い値は受けない。
+     値は画面のファイル名から .html を除いたもの（ログインの画面だけは、前からある「ログインが必要です」の帯の節 h-login と分けて h-login-screen・2026-12-06）。
+     公開している画面（.html）に節が無いと check/unit/help_sections_test.js が落ちる */
   var SEC = {
-    'care-schedule': 'h-care-schedule',
-    'work-schedule': 'h-work-schedule',
-    'shift-app': 'h-shift-app',
-    'shift-analyzer': 'h-shift-analyzer',
+    'index': 'h-index',
+    'login': 'h-login-screen',
+    'enroll': 'h-enroll',
     'resident-master': 'h-resident-master',
-    'weight-record': 'h-weight-record',
     'facesheet': 'h-facesheet',
     'genogram': 'h-genogram',
+    'weight-record': 'h-weight-record',
     'patch-calendar': 'h-patch-calendar',
     'moushiokuri-viewer': 'h-moushiokuri-viewer',
     'admission-flow': 'h-admission-flow',
     'care-meeting': 'h-care-meeting',
-    'supplies': 'h-supplies',
-    'equip-log': 'h-equip-log',
     'hospital-visit': 'h-hospital-visit',
     'accident-report': 'h-accident-report',
-    'kintai': 'h-kintai',
-    'payroll': 'h-payroll',
+    'equip-log': 'h-equip-log',
+    'supplies': 'h-supplies',
+    'care-schedule': 'h-care-schedule',
+    'work-schedule': 'h-work-schedule',
     'visit-overview': 'h-visit-overview',
     'support-overview': 'h-support-overview',
     'overview-compare': 'h-overview-compare',
     'daycare-roster': 'h-daycare-roster',
     'training-plan': 'h-training-plan',
+    'shift-app': 'h-shift-app',
+    'shift-analyzer': 'h-shift-analyzer',
     'staff-master': 'h-staff-master',
     'ats': 'h-ats',
+    'kintai': 'h-kintai',
+    'kintai-clock': 'h-kintai-clock',
+    'kintai-self': 'h-kintai-self',
+    'payroll': 'h-payroll',
     'connection-settings': 'h-connection-settings',
     'accounts': 'h-accounts',
     'app-access': 'h-app-access',
     'menu-settings': 'h-menu-settings',
     'shadow-check': 'h-shadow-check',
+    'perf-report': 'h-perf-report',
     'unsent': 'h-unsent'
   };
   function want() {

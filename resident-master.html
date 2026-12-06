@@ -16,7 +16,7 @@
 <link rel="preload" as="script" href="su-app-gate.js?v=2026-12-05">
 <link rel="preload" as="script" href="su-facility.js?v=2026-11-28">
 <link rel="preload" as="script" href="meds-effect-dict.js?v=2026-09-24">
-<link rel="preload" as="script" href="yakujo-calc.js?v=2026-12-05">
+<link rel="preload" as="script" href="yakujo-calc.js?v=2026-12-06">
 <link rel="preload" as="script" href="revenue-calc.js?v=2026-11-07">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-master-shadow.js?v=2026-11-16">
@@ -24,7 +24,7 @@
 <link rel="preload" as="script" href="res-photo-calc.js?v=2026-12-02.2">
 <link rel="preload" as="script" href="su-res-photo.js?v=2026-12-02">
 <link rel="preload" as="script" href="resident-photo.js?v=2026-12-06">
-<link rel="preload" as="script" href="resident-master.js?v=2026-12-06">
+<link rel="preload" as="script" href="resident-master.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="hv-med-calc.js?v=2026-12-05">
 <link rel="preload" as="script" href="rm-hvmed.js?v=2026-12-05">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-05">
@@ -698,6 +698,7 @@ input,select,textarea{font-family:inherit; font-size: 0.9375rem}
 .yj-w{margin-top:6px; color:#8a3a00; font-size:0.875rem}
 .yj-after{margin:12px 0 0}
 .yj-met{margin:0 0 8px; font-size:0.875rem; color:var(--g7)}
+.yj-met-warn{margin:0 0 10px; padding:8px 10px; border:1px solid var(--warn-tx); border-radius:8px; background:var(--warn-bg); color:var(--mpk-warn,#8a3a00); font-size:0.875rem; font-weight:700; overflow-wrap:anywhere}
 /* まとめて反映（2026-11-04）。違いの一覧は文字で出す（色だけで伝えない） */
 .yj-bulk{border:2px solid var(--pri); border-radius:10px; padding:10px 12px; margin:0 0 14px; background:var(--pri-l)}
 .yj-brow{border:1px solid var(--g2); border-radius:8px; padding:6px 10px; margin:0 0 6px; background:#fff}
@@ -2088,6 +2089,8 @@ body.meal-on #sc-list{max-width:none}
     </div>
     <!-- 取り込みの一致率（2026-10-26 代表者の決定）。中身は yjMetPaint_ が textContent で入れる -->
     <p class="yj-met" id="yjMetric"></p>
+    <!-- 一致率の注意（2026-12-06 本人指示・値は仮置き）。目安を下回った時だけ yjMetPaint_ が textContent で入れて出す -->
+    <p class="yj-met-warn" id="yjMetWarn" role="status" hidden></p>
     <div class="yj-body" id="yjBody"></div>
   </div>
 </div>
@@ -2147,7 +2150,7 @@ if(!window.SUDialog) window.SUDialog = {
 <script src="su-facility.js?v=2026-11-28"></script>
 <script src="meds-effect-dict.js?v=2026-09-24"></script>
 <!-- 薬情の取り込みの判定・組み立て（純関数・2026-10-22）。読めない時は入口のボタンを出さない（yjCalcOk_） -->
-<script src="yakujo-calc.js?v=2026-12-05"></script>
+<script src="yakujo-calc.js?v=2026-12-06"></script>
 <script src="revenue-calc.js?v=2026-11-07"></script>
 <script src="su-print.js?v=2026-11-13"></script>
 <!-- 入居者マスタの写し（統合 0004）。supabase-js と su-auth.js は写す時にだけ読み込む -->
@@ -2411,7 +2414,7 @@ function mcBuild_(d){
 }
 /* ==== 薬の変更候補の判定ここまで（MC-JUDGE-END） ==== */
 </script>
-<script src="resident-master.js?v=2026-12-06"></script>
+<script src="resident-master.js?v=2026-12-06.2"></script>
 <!-- 受診の結果の薬（2026-12-05）。純関数と窓。resident-master.js の後に読む -->
 <script src="hv-med-calc.js?v=2026-12-05"></script>
 <script src="rm-hvmed.js?v=2026-12-05"></script>
