@@ -91,12 +91,20 @@
   var JOB_HON = /^(?:先生|医師|看護師|ns|dr|cm|pt|ot|st|ケアマネ)$/i;
   var KANA_ONLY = /^[ぁ-ゖ]+$/;
   var PRE_JOB = /(?:訪問|担当|主治|当直|病棟|外来|往診|夜勤|日勤|看護|介護|在宅|施設|嘱託|訪看|歯科|科|院|局|所|センター|ステーション|デイ|担当の|の)$/;
+  var ABBR_HON = /^(?:ns|dr|cm|pt|ot|st)$/i;
+  /* 職種の前の漢字の語が、記録のふつうの語（嚥下評価・状態確認 など）で終わる時は名前として読まない */
+  var JOB_NOUN = /(?:評価|低下|上昇|報告|確認|連絡|相談|指示|受診|処置|往診|訪問|面談|面会|説明|依頼|対応|診察|診療|検査|測定|服薬|内服|投与|発熱|転倒|嘔吐|疼痛|状態|経過|様子|来訪|来所|同行|同席|不在|変更|中止|開始|継続|処方|指導|介入|予定|希望|要望)$/;
+  /* かなの尻尾が助詞・活用の語尾で終わる時（発熱があり・同じ様に・痛がる様な・お疲れ様）は名前として読まない */
+  var TAIL_NG = /[をにでがへはもとやのてたるじくれっんしいかけせ]$/;
   function maskHonor(t) {
     var n = 0;
     var hits = [];
     var out = String(t).replace(HON_RE, function (m, w, hon) {
       var lead = '', mm;
       if (KANA_ONLY.test(w)) return m;                       // かなだけ（みなさん・おばあさん）は名前として読まない
+      var tail = (/[ぁ-ゖ]+$/.exec(w) || [''])[0];
+      if (tail && (JOB_HON.test(hon) || TAIL_NG.test(tail) || /^たく$/.test(tail))) return m;   // 職種の前のかな・助詞や語尾で終わるかな（医師に報告・たくさん）は名前ではない
+      if (JOB_HON.test(hon) && (JOB_NOUN.test(w) || (ABBR_HON.test(hon) && w.length > 3))) return m;   // 嚥下評価ST・状態確認ケアマネ
       if (hon === '氏' && /摂$/.test(w)) return m;          // 摂氏
       if (JOB_HON.test(hon) && /^[ァ-ヴー]+$/.test(w)) return m;   // カタカナだけ＋職種（デイ看護師・リハビリ先生）は読まない
       if (JOB_HON.test(hon) && PRE_JOB.test(w)) return m;          // 訪問看護師・担当ケアマネ・主治医師・内科医師は名前ではない
@@ -113,9 +121,12 @@
   }
   /* 「乙川・丙山さん」のように「・」で並んだ名前は、敬称の前の名前と同じく前の語も伏せる */
   function maskList(t) {
-    return String(t).replace(/([一-龥々〆ヵヶ]{1,4})((?:・[一-龥々〆ヵヶ]{1,4})*・〔ある方〕)/g, function (m, w, rest) {
+    return String(t).replace(/([一-龥々〆ヵヶ]{1,4})((?:[・、と][一-龥々〆ヵヶ]{1,4})*[・、と]〔(?:ある方|他の方|本人)〕)/g, function (m, w, rest) {
       if (NOT_NAME.test(w) || ROLE_RE.test(w)) return m;
-      return SOME + rest.replace(/・[一-龥々〆ヵヶ]{1,4}(?=・)/g, '・' + SOME);
+      return SOME + rest.replace(/([・、と])[一-龥々〆ヵヶ]{1,4}(?=[・、と])/g, function (x, sep) {
+        var v = x.slice(1);
+        return (NOT_NAME.test(v) || ROLE_RE.test(v)) ? x : sep + SOME;
+      });
     });
   }
   function maskText(s, dict) {
@@ -228,7 +239,7 @@
   var KUNIT = { '十': 10, '百': 100, '千': 1000 };
   /* 漢数字は、数え方の語（回・割・錠・度・日・時・分 など）が後ろに続く時だけ数にする。
      「一時的」「十分（じゅうぶん）」「一緒」は数にしない。位取り（三十八・二百）も並び（三八＝38）も読む */
-  var KCNT = /^(?:回|割|錠|包|度|個|枚|日|時(?![的中停預帰外期])|分(?!の)|人|本|杯|口|週|か月|ヶ月|ケ月|カ月|年|歳|才|秒|粒|滴|袋|食|ml|mg|kg|cc|g|%|％|℃|・|点)/;
+  var KCNT = /^(?:回|割|錠|包|度|個|枚|日|時(?![的中停預帰外期])|分(?!の)|人|本|杯|口|週|か月|ヶ月|ケ月|カ月|年|歳|才|秒|粒|滴|袋|食|ml|mg|kg|cc|g|%|％|℃|・|点|単位|カプセル|cap|μg|µg|mcg|ug|meq|iu)/;
   function kanjiVal(m) {
     var i, c;
     if (!/[十百千]/.test(m)) { var d = ''; for (i = 0; i < m.length; i++) d += KNUM[m.charAt(i)]; return Number(d); }
@@ -293,7 +304,10 @@
       if (/^[ヶケカ]月$/.test(u)) u = 'か月';
       if (u === 'cap') u = 'カプセル';
       if (/^(?:μg|µg|ug)$/.test(u)) u = 'mcg';
-      out.push({ n: String(Number(n)), u: u });
+      var o = { n: String(Number(n)), u: u };
+      if (!u && /(?:kt|bt|体温|検温|熱)\s*[:：]?\s*$/.test(s.slice(Math.max(0, off - 4), off))) o.t = 1;   // 体温の数（KT37.5）
+      if (u === '日' && /^(?:に|の|は|から|まで|朝|昼|夕|夜|午|、)/.test(s.slice(off + m.length))) o.dd = 1;   // 「5日に受診」の日付の日
+      out.push(o);
       return m;
     });
     return out;
@@ -314,7 +328,7 @@
 
   /* refs の指す記録から、照らし合わせる材料を作る */
   function sourceOf(refList) {
-    var hay = '', md = {}, ymd = {}, years = {}, days = {}, times = {}, hours = {}, nums = {}, bare = {};
+    var hay = '', md = {}, ymd = {}, years = {}, days = {}, times = {}, hours = {}, nums = {}, bare = {}, tmp = {};
     function addDate(y, k) { md[k] = 1; days[k.split('-')[1]] = 1; if (y) { ymd[y + '-' + k] = 1; years[y] = 1; } }
     refList.forEach(function (r) {
       var p = prep(r.text);
@@ -329,9 +343,9 @@
       td.years.forEach(function (y) { years[y] = 1; });
       var tt = takeTimes(td.rest);
       tt.list.forEach(function (k) { if (k.length === 5) { times[k] = 1; } hours[k.slice(0, 3)] = 1; });
-      takeNums(tt.rest).forEach(function (o) { nums[o.n + '|' + o.u] = 1; if (o.u !== '/') bare[o.n] = 1; });   // 日付・時刻を抜いた後の文から取る
+      takeNums(tt.rest).forEach(function (o) { nums[o.n + '|' + o.u] = 1; if (o.u !== '/') bare[o.n] = 1; if (o.t) tmp[o.n] = 1; });   // 日付・時刻を抜いた後の文から取る
     });
-    return { hay: hay, md: md, ymd: ymd, years: years, days: days, times: times, hours: hours, nums: nums, bare: bare };
+    return { hay: hay, md: md, ymd: ymd, years: years, days: days, times: times, hours: hours, nums: nums, bare: bare, tmp: tmp };
   }
 
   /* 返った items を確かめる。refs は buildRequest の refs、dict は伏せ字の辞書。
@@ -376,10 +390,16 @@
       var ns = takeNums(tt.rest);
       for (var c = 0; c < ns.length; c++) {
         var o = ns[c];
-        /* 単位のある数は同じ単位の組だけで照らす（単位なしの数へは逃がさない）。例外は2つ:
-           単位なしの体温らしい数（KT37.5）を「度」で書いた時と、記録の日付の「日」（3日に受診）だけ */
+        /* 単位のある数は同じ単位の組だけで照らす。例外: 記録で体温の後の単位なしの数（KT37.5）を「度」で書いた時・
+           記録の日付の「日」を日付として書いた時（3日に受診）・「3日」と「3日間」・記録で単位なしの数に
+           %（50〜100）・回（30〜200）・kg（20〜150）を付けた時（SpO2 96→96%・P72→72回） */
+        var v = Number(o.n), un = src.nums[o.n + '|'];
         var okN = o.u === '/' ? src.nums[o.n + '|/']
-          : o.u ? (src.nums[o.n + '|' + o.u] || (o.u === '度' && src.nums[o.n + '|'] && Number(o.n) >= 34 && Number(o.n) <= 42) || (o.u === '日' && src.days[o.n]))
+          : o.u ? (src.nums[o.n + '|' + o.u]
+            || (o.u === '度' && src.tmp[o.n] && v >= 34 && v <= 42)
+            || (o.u === '日' && o.dd && src.days[o.n])
+            || (o.u === '日' && src.nums[o.n + '|日間']) || (o.u === '日間' && src.nums[o.n + '|日'])
+            || (un && ((o.u === '%' && v >= 50 && v <= 100) || (o.u === '回' && v >= 30 && v <= 200) || (o.u === 'kg' && v >= 20 && v <= 150))))
           : src.bare[o.n];
         if (!okN) return { ok: false, reason: 'num', at: i };
       }
