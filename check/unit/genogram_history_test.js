@@ -173,7 +173,7 @@ function page(o) {
     fmtTsLabel: (s) => /^\d{4}-/.test(String(s)) ? String(s).slice(0, 16).replace('T', ' ') : '',
     isFieldDevice: () => !!o.field,
     FIELD_READONLY_MSG: '閲覧専用',
-    abortSuBackfill: () => {},
+    abortSuBackfill: () => { calls.abortBf = (calls.abortBf || 0) + 1; },
     genoBandWhy_: (e) => String(e && e.message),
     setSyncStatus: () => {}, flashStatus: (m) => { calls.flash = m; },
     hasUnsavedChanges: () => !!o.unsaved,
@@ -199,7 +199,7 @@ function page(o) {
           { seq: 11, at: '2026-12-01T00:00:00.000Z', by: 'gas@example.com', current: false, restoredFrom: null }
         ] }; },
       histGet: async (name, seq) => { calls.histGet++; calls.histGetArgs = [name, seq]; return o.getReply || { ok: true, doc: { clientName: '架空 一郎', canvasSize: { w: 900, h: 700 }, nodes: [{ id: 'old' }], lines: [], frames: [], texts: [] }, at: '2026-12-01T00:00:00.000Z', by: 'gas@example.com' }; },
-      restore: async (name, seq, base) => { calls.restore.push([name, seq, base]); if (o.loadChange) w.loadDoc.seq = 8; if (o.restoreErr) throw o.restoreErr; return o.restoreReply || { ok: true, saved: { name, updatedAt: 'C4', cas: 1 }, restored: true, from: '2026-12-01T00:00:00.000Z' }; },
+      restore: async (name, seq, base) => { calls.restore.push([name, seq, base]); if (o.during) o.during(w, els, calls); if (o.loadChange) w.loadDoc.seq = 8; if (o.restoreErr) throw o.restoreErr; return o.restoreReply || { ok: true, saved: { name, updatedAt: 'C4', cas: 1 }, restored: true, from: '2026-12-01T00:00:00.000Z' }; },
       markRestored: (name, at) => { calls.markRestored.push([name, at]); }
     },
     Promise, JSON, Object, Error, String, Number, Array, Set
@@ -311,6 +311,35 @@ async function partE() {
   }
 }
 
+async function partE2() {
+  say('\n■ E2 戻す（反証レビュー 2026-12-06 の3件）');
+  {
+    const p = page({ during: (w, els, calls) => { w.GenoHist.close(); calls.hiddenDuring = els.histModal.hidden; } });
+    await openFirstOld(p);
+    p.els.btnHistRestore.click(); await tick(); await tick(); await tick();
+    t('戻す通信を待つ間は、×・Esc・外側を押しても窓を閉じない', p.calls.hiddenDuring === false);
+    t('戻す前と画面を差し替える前に、まとめ反映を止める', p.calls.abortBf >= 2, p.calls.abortBf);
+  }
+  {
+    const p = page({ during: (w) => { w.state.doc = { nodes: [{ id: 'edited' }], lines: [], frames: [], texts: [] }; } });
+    await openFirstOld(p);
+    const before = p.lsWrites.length;
+    p.els.btnHistRestore.click(); await tick(); await tick(); await tick(); await tick();
+    t('待つ間に画面の図が変わった時: 画面の図・端末の図・同期の基準を変えない',
+      p.lsWrites.length === before && p.calls.markRestored.length === 0 && p.w.state.doc.nodes[0].id === 'edited' && p.calls.thumbs === 0, p.lsWrites.slice(before));
+    t('待つ間に画面の図が変わった時: クラウドでは戻したこと・画面は差し替えていないことを知らせる', /クラウドでは .* の版に戻しました/.test(p.calls.alerts.join('|')) && /画面の図は差し替えていません/.test(p.calls.alerts.join('|')), p.calls.alerts);
+  }
+  {
+    const p = page({ restoreErr: new Error('新しい保存先の応答が時間切れになりました。もう一度お試しください（保存は、読み込み直して確かめてください）') });
+    await openFirstOld(p);
+    const before = p.lsWrites.length;
+    p.els.btnHistRestore.click(); await tick(); await tick(); await tick();
+    const a = p.calls.alerts.join('|');
+    t('時間切れ: 端末に何も書かない・「変わっていません」と言い切らず、版の履歴で確かめるよう出す',
+      p.lsWrites.length === before && p.calls.markRestored.length === 0 && !/変わっていません/.test(a) && /版の履歴を開き直すと確かめられます/.test(a), a);
+  }
+}
+
 async function partF() {
   say('\n■ F 現場の端末');
   const p = page({ field: true });
@@ -322,6 +351,7 @@ async function partF() {
   partC();
   await partD();
   await partE();
+  await partE2();
   await partF();
   say('\n合格 ' + pass + ' / 不合格 ' + fail);
   process.exit(fail ? 1 : 0);
