@@ -47,6 +47,8 @@
 
   var TOOL = (document.currentScript && document.currentScript.dataset.tool) || document.title || location.pathname;
   var FILE = (location.pathname.split('/').pop() || location.pathname).split('?')[0];
+  /* 全支援俯瞰の「訪問だけ」（?view=visit・頭の印 data-ov-mode）は、統合の前の訪問 週間俯瞰の名前で報告し、自動報告の間引きも分ける（2026-12-06） */
+  try { if (FILE === 'support-overview.html' && document.documentElement.getAttribute('data-ov-mode') === 'visit') FILE = 'visit-overview.html'; } catch (e) {}
   var T0 = Date.now();
   var ERRORS = [];   // 直近のJSエラー（種類と場所だけ・最大5件）
   var NOTES = [];    // 画面に出さない記録（su-errors.js の note）の控え（種類と場所だけ・最大3件）。ERRORS と分ける＝本物のエラーを押し出さない
