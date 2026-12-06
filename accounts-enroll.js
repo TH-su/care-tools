@@ -124,10 +124,15 @@
     var v = $('en-acct').value;
     return !!(v && Object.prototype.hasOwnProperty.call(invites, v));
   }
+  var prevRole = '';
   function syncInvite() {
     var inv = isInvite();
     var role = $('en-role');
-    if (inv) { role.value = 'field'; role.disabled = true; } else role.disabled = false;
+    /* 招待で「現場の端末」に決めた後に招待でない人へ戻った時は、招待の前の用途へ戻す（黙って現場のまま送らない） */
+    if (inv) {
+      if (!role.disabled) prevRole = role.value;
+      role.value = 'field'; role.disabled = true;
+    } else if (role.disabled) { role.value = prevRole; role.disabled = false; }
     $('b-enroll').textContent = inv ? '招待の QR を出す' : 'QR を出す';
     var h = $('en-invite-hint'); if (h) h.hidden = !inv;
   }
@@ -352,7 +357,7 @@
     var email = $('en-acct').value;
     if (!email) { note('取り消すアカウントを選んでください。'); $('en-acct').focus(); return; }
     var opt = $('en-acct').selectedOptions[0];
-    var name = opt ? opt.textContent.replace(/ … まだログインしていない$/, '') : email;
+    var name = opt ? opt.textContent.replace(INVITE_SUFFIX, '').replace(/ … まだログインしていない$/, '') : email;
     if (!(await window.SUDialog.confirm(name + ' で登録した端末と、まだ使われていない QR を全部取り消しますか？\n\nその端末はその場で何も見られなくなります。'))) return;
     var btn = $('b-enroll-revoke-all');
     btn.disabled = true;
