@@ -187,6 +187,7 @@ const CENSUS = {
   "accounts-export.js": [],
   "accounts-enroll.js": [],   // 端末登録の QR（2026-11-08）: 代入なし（textContent と createElementNS だけ）
   "accounts-mfa.js": [],   // 2段階認証を外す（2026-12-05）: 代入なし（textContent と replaceChildren だけ）
+  "accounts-history.js": [],   // 取り消しと2段階認証の記録（2026-12-06）: 代入なし（textContent と replaceChildren だけ）
   "login-invite.js": [],   // 招待の案内の紙（2026-12-05）: 代入なし（textContent と replaceChildren だけ）
   "enroll.html": [],
   "unsent.html": [],
@@ -218,6 +219,12 @@ const CENSUS = {
   ],
   "ats-calc.js": [],
   "ats.html": [
+    [E, "p.innerHTML=h+'</div><p class=\"muted\">職種の入った応募者がいません。詳細の「応募の職種」を入れると比べられます。</p>'"],  // 評価の比較（職種・氏名・面接官・所見は esc を通す・2026-12-06）
+    [E, "p.innerHTML=h+'<p class=\"muted\" role=\"status\">読み込んでいます…</p>'"],  // 評価の比較（職種・氏名・面接官・所見は esc を通す・2026-12-06）
+    [E, "p.innerHTML=h+'<p class=\"muted\" role=\"status\">読み込んでいます…</p>'"],  // 評価の比較（職種・氏名・面接官・所見は esc を通す・2026-12-06）
+    [E, "p.innerHTML=h+'<p class=\"msg warn\" role=\"alert\">'+esc(cmpData.err)+'</p>'"],  // 評価の比較（職種・氏名・面接官・所見は esc を通す・2026-12-06）
+    [E, "p.innerHTML=h+'<p class=\"muted\">この職種で、提出済みの評価のある方はまだいません'+(m.none?'（評価の無い方 '+esc(m.none)+' 人）':'')+'。</p>'"],  // 評価の比較（職種・氏名・面接官・所見は esc を通す・2026-12-06）
+    [E, "p.innerHTML=h"],  // 評価の比較（職種・氏名・面接官・所見は esc を通す・2026-12-06）
     [F, "g.innerHTML='<h2>この画面は事務所のパソコンで使います</h2><p>この端末は「現場」として設定されているため、採用管理は開きません。</p><p><a class=\"btn\" href=\"index.html\">メニューへ戻る</a></p>'"],
     [E, "g.innerHTML='<h2>管理者だけが使える画面です</h2><p>'+esc(why)+'</p><p><a class=\"btn pri\" href=\"login.html?next=ats.html\">ログインの画面へ</a></p>'"],
     [F, "$('a-pane').innerHTML=''"],
@@ -252,6 +259,7 @@ const CENSUS = {
   "care-meeting-calc.js": [],
   "care-plan-calc.js": [],
   "care-meeting.html": [
+    [E, "w.innerHTML=stepsHtml_(ed)"],   /* 2026-12-06: 手順の帯（足りない欄の名前と理由は FIELDS の名前と決まった文・esc を通る） */
     [F, "if(el) el.innerHTML=''"],
     [F, "if(g) g.innerHTML='<p>担当者会議の記録は事務所PCだけで使えます</p>'"],
     [F, "if(kind==='nocfg') g.innerHTML='<p>接続設定で入居者マスタの接続先を入れてください</p><p><a class=\"btn\" href=\"connection-settings.html\">接続設定を開く</a></p>'"],
@@ -260,7 +268,7 @@ const CENSUS = {
     [F, "el.innerHTML=''"],
     [F, "el.innerHTML='<p class=\"al-none\">記録の一覧を読めていないため、期限の知らせは出していません。</p>'"],
     [E, "el.innerHTML=alertsHtml_(alertsFor_(cur,meetings,CareMeetingCalc.todayJST()))"],
-    [E, "if(el) el.innerHTML=cur?listHtml_(meetings,ed&&ed.mode==='edit'?ed.meetingId:'',listState,listErr):''"],
+    [E, "if(el) el.innerHTML=cur?bulkHtml_()+listHtml_(meetings,ed&&ed.mode==='edit'?ed.meetingId:'',listState,listErr):''"],   /* 2026-12-06: まとめての取り消し（開催日・開催の理由・知らせの文は esc を通る） */
     [F, "el.innerHTML=''"],
     [E, "el.innerHTML=prevHtml_(prevOf_(meetings,ed))"],
     [E, "box.innerHTML=editorHtml_(ed,cur)"],
@@ -551,6 +559,8 @@ const CENSUS = {
   "su-gas-auth.js": [],
   "moushiokuri-viewer.html": [],
   "overview-compare.html": [],
+  "overview-compare.js": [],
+  "overview-compare-go.js": [],
   "patch-calendar.html": [],
   "perf-report.html": [],
   "perf-report.js": [

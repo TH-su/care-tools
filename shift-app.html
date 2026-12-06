@@ -2,16 +2,16 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-ofaKAPhmkSoYYTT4abVKwj/tXgrwa3AurhBlMFfk+ak='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-osCh6X22EVWMHZKNN95fzngdtc2YRRRaOLF0efjiTgs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
-<link rel="preload" as="script" href="su-perf.js?v=2026-11-02">
+<link rel="preload" as="script" href="su-perf.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-facility.js?v=2026-11-28">
 <link rel="preload" as="script" href="su-kv.js?v=2026-12-03">
 <link rel="preload" as="script" href="su-kv-shadow.js?v=2026-11-16">
 <link rel="preload" as="script" href="shift-parse.js?v=41d36d66c8dd">
-<link rel="preload" as="script" href="su-report.js?v=2026-12-05">
+<link rel="preload" as="script" href="su-report.js?v=2026-12-06">
 <!-- /su-preload -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, user-scalable=yes">
 <meta http-equiv="Cache-Control" content="no-store">
@@ -593,14 +593,15 @@ html.su-field #frdCSV { display: none !important; }
 </style>
 <script src="su-errors.js?v=2026-11-21"></script>
 <script src="su-dialog.js?v=2026-11-14.2"></script>
-<script src="su-perf.js?v=2026-11-02"></script>
+<script src="su-perf.js?v=2026-12-06"></script>
 <script src="su-facility.js?v=2026-11-28"></script>
 <script src="su-kv.js?v=2026-12-03"></script>
 <script src="su-kv-shadow.js?v=2026-11-16"></script>
 <script src="shift-parse.js?v=41d36d66c8dd"></script>
 </head>
 <body>
-<div id="toolbar">
+<!-- 見出しの型（care-tools の共通の型 topbar・過去シフト・アナライザと同じ名前）。印だけで、この画面の見た目は #toolbar の指定のまま（2026-12-06） -->
+<div id="toolbar" class="topbar">
   <!-- メニュー（index.html）へ戻る（care-tools のほかの画面と同じ形・2026-11-13）。移る時の保存は pagehide の flushNow_ が確定し、
        編集中で送っていない変更がある時は beforeunload の確認が出る。右隣の「使い方」も同じタブで移るので同じ確認になる（代表者の決定 2026-11-13） -->
   <a class="su-menu-back" href="index.html">← メニュー</a>
@@ -5145,8 +5146,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         var ttl = base + '　' + half + '（' + ctx.month + '/' + from + '〜' + ctx.month + '/' + to + '）';
         /* 題の右に記号の時間の1行を小さく出す（2026-12-04 本人指示）。行を足さず、題の行の中に並べる。
          * 入りきらない時は1行の方を右で切り、題の行の高さを変えない（折り返さない） */
-        h += '<tr class="splittitle"><th colspan="' + (ndays + 2) + '"><div class="splithead"><span class="splitttl">' + esc(ttl) + '</span>' +
-          '<span class="symtimes-split">' + esc(SYM_TIMES_LINE) + '</span></div></th></tr>';
+        h += '<tr class="splittitle"><th colspan="' + (ndays + 2) + '"><div class="splithead"><span class="splitttl">' + ShiftEsc.esc(ttl) + '</span>' +
+          '<span class="symtimes-split">' + ShiftEsc.esc(SYM_TIMES_LINE) + '</span></div></th></tr>';
       }
       /* 週行 */
       h += '<tr><th class="sticky1" style="left:0">週</th><th class="sticky2" style="left:100px"></th>';
@@ -5194,7 +5195,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         /* 訪問グループは単一「施設訪問職員」帯で管理(デイ以外＝施設/訪問を分割しない・要件1) */
         /* 画面のときだけ、デイサービスの帯に目印 data-grp="day" を付ける（デイ固定 applyDayPin が固定する区画の始まりを探す・
          * 2026-12-02 本人指示）。印刷用（pm）の出力は1字も変えない */
-        h += '<tr class="grouphead"' + (!pm && GROUPS[g].key === 'day' ? ' data-grp="day"' : '') + '><td colspan="' + (pm ? (ndays + 2) : (days + 11)) + '" style="background:' + esc(gc.bg) + ';color:' + esc(gc.text) + '">' + esc(GROUPS[g].label) + '</td></tr>';
+        h += '<tr class="grouphead"' + (!pm && GROUPS[g].key === 'day' ? ' data-grp="day"' : '') + '><td colspan="' + (pm ? (ndays + 2) : (days + 11)) + '" style="background:' + ShiftEsc.esc(gc.bg) + ';color:' + ShiftEsc.esc(gc.text) + '">' + ShiftEsc.esc(GROUPS[g].label) + '</td></tr>';
         for (var m = 0; m < members.length; m++) h += this.staffRows(members[m], days, pm, dayRange, collectRows);
         /* デイサービス欄の最下部に職種別 出勤者数(介護士/看護師/合計)＝人数確認欄を表示。
          * 画面(!pm)は従来どおり常時。印刷は【A3縦2分割のときだけ】出す＝dayRange 非null が分割の目印
@@ -5230,7 +5231,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         if (dayRange && (d < from || d > to)) continue;
         var dow = new Date(ctx.year, ctx.month - 1, d).getDay();
         var hcls = ctx.holidays && ctx.holidays[d] ? 'hol' : dowCls(dow);
-        var htip = ctx.holidays && ctx.holidays[d] ? ' title="' + esc(ctx.holidays[d]) + '"' : '';
+        var htip = ctx.holidays && ctx.holidays[d] ? ' title="' + ShiftEsc.esc(ctx.holidays[d]) + '"' : '';
         h += headFitTh_(hcls + (d === to ? ' lastday' : ''), htip, ctx.month + '/' + d, this._fitW, this._fitCap, datePx === null ? -1 : datePx);
       }
       if (!pm) h += '<th class="pcol">出勤</th><th class="pcol">休日</th><th class="pcol">実働h</th><th class="pcol" title="訪問での実働(兼務は重複帯を按分)">訪問h</th><th class="pcol" title="施設での実働">施設h</th><th class="pcol" title="通所での実働">通所h</th><th class="pcol">残業</th><th class="noprint">勤務形態の特徴</th><th class="noprint">連絡</th>';
@@ -5285,14 +5286,14 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         var isMain = ln.div === mainDiv;
         var trCls = (L > 0 ? 'subrow' : 'staffline')
           + (ln.hidden ? ' hiddenrow' : '');
-        h += '<tr data-sid="' + esc(st.id) + '"' + (trCls.trim() ? ' class="' + trCls.trim() + '"' : '') + '>';
+        h += '<tr data-sid="' + ShiftEsc.esc(st.id) + '"' + (trCls.trim() ? ' class="' + trCls.trim() + '"' : '') + '>';
         if (L === 0) {
-          h += '<td class="namecell sticky1" style="left:0" rowspan="' + rowSpan + '" draggable="true" data-sid="' + esc(st.id) + '" title="ドラッグで並べ替え／ダブルクリックで編集">' + esc(st.name) + '</td>';
+          h += '<td class="namecell sticky1" style="left:0" rowspan="' + rowSpan + '" draggable="true" data-sid="' + ShiftEsc.esc(st.id) + '" title="ドラッグで並べ替え／ダブルクリックで編集">' + ShiftEsc.esc(st.name) + '</td>';
         }
-        h += '<td class="divcell sticky2" style="left:100px">' + esc(ln.div) +
+        h += '<td class="divcell sticky2" style="left:100px">' + ShiftEsc.esc(ln.div) +
           (ln.hidden
-            ? ' <span class="showbtn" data-sid="' + esc(st.id) + '" data-div="' + esc(ln.div) + '" title="この行を再表示">表示</span>'
-            : ' <span class="hidebtn" data-sid="' + esc(st.id) + '" data-div="' + esc(ln.div) + '" title="この行を非表示（月をまたいで維持）">×</span>') +
+            ? ' <span class="showbtn" data-sid="' + ShiftEsc.esc(st.id) + '" data-div="' + ShiftEsc.esc(ln.div) + '" title="この行を再表示">表示</span>'
+            : ' <span class="hidebtn" data-sid="' + ShiftEsc.esc(st.id) + '" data-div="' + ShiftEsc.esc(ln.div) + '" title="この行を非表示（月をまたいで維持）">×</span>') +
           '</td>';
         h += this.dayCells(st, ln.div, isMain, days, dayRange);
         if (L === 0 && !pm) {
@@ -5304,8 +5305,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           h += '<td class="sumcell pcol" rowspan="' + rowSpan + '">' + (t && (t.divMin['施設'] || 0) > 0 ? fmtH(t.divMin['施設']) : '') + '</td>';
           h += '<td class="sumcell pcol" rowspan="' + rowSpan + '">' + (t && (t.divMin['通所'] || 0) > 0 ? fmtH(t.divMin['通所']) : '') + '</td>';
           h += '<td class="sumcell pcol" rowspan="' + rowSpan + '">' + (t && t.overtimeCount ? t.overtimeCount + '回' : '') + '</td>';
-          h += '<td class="notecell noprint" rowspan="' + rowSpan + '" title="' + esc(note) + '">' + esc(note) + '</td>';
-          h += '<td class="notecell monthnote noprint" rowspan="' + rowSpan + '" data-sid="' + esc(st.id) + '" title="クリックで今月の連絡事項を編集">' + esc(mnote) + '</td>';
+          h += '<td class="notecell noprint" rowspan="' + rowSpan + '" title="' + ShiftEsc.esc(note) + '">' + ShiftEsc.esc(note) + '</td>';
+          h += '<td class="notecell monthnote noprint" rowspan="' + rowSpan + '" data-sid="' + ShiftEsc.esc(st.id) + '" title="クリックで今月の連絡事項を編集">' + ShiftEsc.esc(mnote) + '</td>';
         }
         h += '</tr>';
         /* 範囲指定(分割印刷)では visibleRows を構築しない＝画面の選択/コピペ/矢印移動の行集合を汚さない */
@@ -5405,20 +5406,20 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         /* 画面の字を「9-12」の大きさにそろえ、長い記号はマスの幅（52px）に収まる大きさにする（2026-12-02 本人指示）。CSS は画面だけに当てる（印刷・印刷の見積もり・全体表示・分割勤務の2段は今のまま） */
         var fit = (disp !== '' && !isMultiDuty(disp)) ? cellFitPx_(disp, this._fitW || 46, this._fitCap) : null;
         if (fit) { cls += ' fsfit' + (fit.tight ? ' fstight' : ''); style = style + (style && style.slice(-1) !== ';' ? ';' : '') + '--fs:' + fit.px + 'px;'; }
-        var dispHtml = esc(disp);
+        var dispHtml = ShiftEsc.esc(disp);
         /* 複数勤務（時刻レンジを空白区切りで2つ以上）は1セル内で2段表示にする（分割勤務セル等） */
-        if (isMultiDuty(disp)) { cls += ' multiduty'; dispHtml = esc(disp).replace(/[\s　]+/g, '<br>'); }
+        if (isMultiDuty(disp)) { cls += ' multiduty'; dispHtml = ShiftEsc.esc(disp).replace(/[\s　]+/g, '<br>'); }
         else {
           /* 夜勤上がりが定時から延長＝残業なら、先頭の上がり(例「8)」)のみ赤太字でハイライト（要件2）。
            * インラインspanのみ＝セル寸法・印刷レイアウトは不変。前日入りで定時上がりを判定。 */
           var otLen = Sym.leadingNightOutOvertime(cells[String(d - 1)] || '', disp, ctx.symbols);
-          if (otLen > 0) dispHtml = '<span class="ot-hl">' + esc(disp.slice(0, otLen)) + '</span>' + esc(disp.slice(otLen));
+          if (otLen > 0) dispHtml = '<span class="ot-hl">' + ShiftEsc.esc(disp.slice(0, otLen)) + '</span>' + ShiftEsc.esc(disp.slice(otLen));
         }
         /* 大きくした字は内側の箱（fsv）にだけ当てる。マスそのものの字の大きさ・行の高さは今のまま（行の高さを変えないため・2026-12-02 本人指示） */
         if (fit && cls.indexOf(' multiduty') < 0) dispHtml = '<span class="fsv">' + dispHtml + '</span>';
-        h += '<td class="' + cls + '" data-sid="' + esc(st.id) + '" data-div="' + esc(cDiv) +
+        h += '<td class="' + cls + '" data-sid="' + ShiftEsc.esc(st.id) + '" data-div="' + ShiftEsc.esc(cDiv) +
           '" data-day="' + d + '" data-main="' + (cMain ? 1 : 0) + '"' + (toMain ? ' data-tomain="1"' : '') +
-          (style ? ' style="' + esc(style) + '"' : '') + (tip ? ' title="' + esc(tip) + '"' : '') + '>' + dispHtml + '</td>';
+          (style ? ' style="' + ShiftEsc.esc(style) + '"' : '') + (tip ? ' title="' + ShiftEsc.esc(tip) + '"' : '') + '>' + dispHtml + '</td>';
       }
       return h;
     },
@@ -5742,35 +5743,35 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       /* コピー・貼り付け（2026-12-02 本人指示）: 選んだマスを写し、別のマスを選んで貼る。キーボードの Cmd/Ctrl＋C・V と同じ控えを使う */
       var cl = this.clip;
       h += '<div class="pal-actions pal-clip"><button data-act="copy">📋 コピー</button>' +
-        '<button data-act="paste"' + (cl ? '' : ' disabled') + ' title="' + (cl ? esc('控え: ' + cl.rows + '行×' + cl.cols + '日') : '先にコピーしてください') + '">📥 貼り付け' +
+        '<button data-act="paste"' + (cl ? '' : ' disabled') + ' title="' + (cl ? ShiftEsc.esc('控え: ' + cl.rows + '行×' + cl.cols + '日') : '先にコピーしてください') + '">📥 貼り付け' +
         (cl ? '（' + (cl.rows * cl.cols === 1 ? '1マス' : cl.rows + '行×' + cl.cols + '日') + '）' : '') + '</button></div>';
       var recentForStaff = this.recentSyms[last.sid] || [];   /* 職員別の最近使用（他職員には出さない） */
       if (recentForStaff.length) {
         h += '<div class="pal-section">最近使用</div>';
         for (var r = 0; r < recentForStaff.length; r++) {
-          h += '<span class="symbtn" data-v="' + esc(recentForStaff[r]) + '">' + esc(recentForStaff[r]) + '</span>';
+          h += '<span class="symbtn" data-v="' + ShiftEsc.esc(recentForStaff[r]) + '">' + ShiftEsc.esc(recentForStaff[r]) + '</span>';
         }
       }
       h += '<div class="pal-section">勤務</div>';
       for (var i = 0; i < allowed.length; i++) {
         var s = allowed[i];
         if (s.type === 'off' || s.type === 'paidOff' || s.type === 'publicOff') continue;
-        h += '<span class="symbtn" data-v="' + esc(s.code) + '" title="' + esc(s.label || '') + '"' +
-          (s.color ? ' style="background:' + esc(s.color) + '"' : '') + '>' + esc(s.code) + '</span>';
+        h += '<span class="symbtn" data-v="' + ShiftEsc.esc(s.code) + '" title="' + ShiftEsc.esc(s.label || '') + '"' +
+          (s.color ? ' style="background:' + ShiftEsc.esc(s.color) + '"' : '') + '>' + ShiftEsc.esc(s.code) + '</span>';
       }
       h += '<div class="pal-section">休み</div>';
       for (var j = 0; j < allowed.length; j++) {
         var s2 = allowed[j];
         if (s2.type !== 'off' && s2.type !== 'paidOff' && s2.type !== 'publicOff') continue;
-        h += '<span class="symbtn" data-v="' + esc(s2.code) + '" title="' + esc(s2.label || '') + '">' + esc(s2.code) + '</span>';
+        h += '<span class="symbtn" data-v="' + ShiftEsc.esc(s2.code) + '" title="' + ShiftEsc.esc(s2.label || '') + '">' + ShiftEsc.esc(s2.code) + '</span>';
       }
       h += '<input type="text" id="palFree" placeholder="直接入力（例 9-12, 8)(22）— Enterで確定">';
       h += '<div class="pal-section">セルの色（使った色は下に残ります）</div><div class="palcolors">';
       var recents = ctx.recentColors || [];
       for (var rc = 0; rc < recents.length; rc++) {
-        h += '<span class="colorsw" data-c="' + esc(recents[rc]) + '" style="background:' + esc(recents[rc]) + '" title="' + esc(recents[rc]) + '"></span>';
+        h += '<span class="colorsw" data-c="' + ShiftEsc.esc(recents[rc]) + '" style="background:' + ShiftEsc.esc(recents[rc]) + '" title="' + ShiftEsc.esc(recents[rc]) + '"></span>';
       }
-      h += '<input type="color" id="palColor" value="' + esc(recents[0] || '#fff3a0') + '" title="新しい色を選ぶ">';
+      h += '<input type="color" id="palColor" value="' + ShiftEsc.esc(recents[0] || '#fff3a0') + '" title="新しい色を選ぶ">';
       h += '<button class="palcolbtn" data-act="paint">塗る</button><button class="palcolbtn" data-act="uncolor">色なし</button></div>';
       h += '<div class="pal-actions"><button data-act="bold"><b>太字</b> 切替</button><button data-act="clear">記号クリア</button><button data-act="close">閉じる</button></div>';
       pal.innerHTML = h;
@@ -6026,8 +6027,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       var fit = cellFitPx_(String(text), fitW || 46, fitCap || FIT_CAP_PX, true);   /* 上限もマスと同じ（画面 16.5px・印刷 21px）。見出しの行はマスより低いが、箱の行の高さは 0 なので行は伸びない */
       px = (!fit || fit.tight) ? -1 : fit.px;   /* 字の間を詰めないと入らない時は今のまま */
     }
-    if (!(px > 0)) return '<th class="' + cls + '"' + attr + '>' + esc(String(text)) + '</th>';
-    return '<th class="' + cls + ' hfit"' + attr + ' style="--fs:' + px + 'px"><span class="hfv">' + esc(String(text)) + '</span></th>';
+    if (!(px > 0)) return '<th class="' + cls + '"' + attr + '>' + ShiftEsc.esc(String(text)) + '</th>';
+    return '<th class="' + cls + ' hfit"' + attr + ' style="--fs:' + px + 'px"><span class="hfv">' + ShiftEsc.esc(String(text)) + '</span></th>';
   }
   /* { px: 字の大きさ, tight: 字の間を詰めるか }。測れない時は null＝今のまま */
   function cellFitPx_(s, FIT_W_PX, CAP_PX, bold) {
@@ -6074,14 +6075,13 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     for (var i = 0; i < s.length; i++) n += s.charCodeAt(i) > 255 ? 2 : 1;
     return n;
   }
-  function esc(s) { return ShiftEsc.esc(s); }   /* 中身は src/logic/esc.js の1か所（2026-10-14） */
   function hasAny(obj) { for (var k in obj) { if (obj[k] !== '') return true; } return false; }
   function fmtH(min) { return Math.round(min / 60 * 100) / 100; }
   function divTitle(t) {
     if (!t) return '';
     var parts = [];
     for (var dv in t.divMin) parts.push(dv + ' ' + fmtH(t.divMin[dv]) + 'h');
-    return esc(parts.join(' / '));
+    return ShiftEsc.esc(parts.join(' / '));
   }
   function needOf(ctx, day, cat) {
     var dn = ctx.sched.dailyNeeds || {};
@@ -6339,9 +6339,9 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       var h = '<table class="plain"><tr><th>退避日時</th><th>種別</th><th>対象</th><th>内容の目安</th><th></th></tr>';
       for (i = 0; i < rows.length; i++) {
         var label = (app && app.keyLabel_) ? app.keyLabel_(rows[i].srcKey) : rows[i].srcKey;
-        h += '<tr><td>' + esc(fmtRescueTime_(rows[i].savedAt)) + '</td><td>' + esc(rows[i].kind) + '</td>' +
-          '<td>' + esc(label) + '</td><td>' + esc(rows[i].hint) + '</td>' +
-          '<td><button class="act ghost rescueDl" data-k="' + esc(rows[i].local) + '">ファイルに保存</button></td></tr>';
+        h += '<tr><td>' + ShiftEsc.esc(fmtRescueTime_(rows[i].savedAt)) + '</td><td>' + ShiftEsc.esc(rows[i].kind) + '</td>' +
+          '<td>' + ShiftEsc.esc(label) + '</td><td>' + ShiftEsc.esc(rows[i].hint) + '</td>' +
+          '<td><button class="act ghost rescueDl" data-k="' + ShiftEsc.esc(rows[i].local) + '">ファイルに保存</button></td></tr>';
       }
       el.innerHTML = h + '</table>';
       var self = this;
@@ -6375,17 +6375,17 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       for (var i = 0; i < staff.length; i++) {
         var st = staff[i];
         var stStatus = st.status || (st.active === false ? '退職' : '在籍');
-        var statusLabel = esc(stStatus) + (stStatus === '退職' && st.retireMonth ? '（' + esc(st.retireMonth) + '〜非表示）' : '');
+        var statusLabel = ShiftEsc.esc(stStatus) + (stStatus === '退職' && st.retireMonth ? '（' + ShiftEsc.esc(st.retireMonth) + '〜非表示）' : '');
         var dim = (st.active === false || stStatus === '退職');
-        h += '<tr data-sid="' + esc(st.id) + '" draggable="true" style="cursor:pointer' + (dim ? ';opacity:.45' : '') + '">' +
+        h += '<tr data-sid="' + ShiftEsc.esc(st.id) + '" draggable="true" style="cursor:pointer' + (dim ? ';opacity:.45' : '') + '">' +
           '<td title="ドラッグで並べ替え">↕</td>' +
-          '<td><b>' + esc(st.name) + '</b></td>' +
-          '<td>' + esc(groupLabel(st.group)) + '</td>' +
-          '<td>' + esc(st.mainDivision || '施設') + '</td>' +
-          '<td>' + esc((st.qualifications || []).join('・')) + '</td>' +
-          '<td' + (st.empCode ? '' : ' class="muted"') + '>' + (st.empCode ? esc(st.empCode) : '—') + '</td>' +
-          '<td>' + esc(st.allowedSymbols && st.allowedSymbols.length ? st.allowedSymbols.join(' ') : '全て') + '</td>' +
-          '<td class="muted">' + esc((st.rules && st.rules.note) || '') + '</td>' +
+          '<td><b>' + ShiftEsc.esc(st.name) + '</b></td>' +
+          '<td>' + ShiftEsc.esc(groupLabel(st.group)) + '</td>' +
+          '<td>' + ShiftEsc.esc(st.mainDivision || '施設') + '</td>' +
+          '<td>' + ShiftEsc.esc((st.qualifications || []).join('・')) + '</td>' +
+          '<td' + (st.empCode ? '' : ' class="muted"') + '>' + (st.empCode ? ShiftEsc.esc(st.empCode) : '—') + '</td>' +
+          '<td>' + ShiftEsc.esc(st.allowedSymbols && st.allowedSymbols.length ? st.allowedSymbols.join(' ') : '全て') + '</td>' +
+          '<td class="muted">' + ShiftEsc.esc((st.rules && st.rules.note) || '') + '</td>' +
           '<td>' + (st.countInHeadcount === false ? '除外' : '○') + '</td>' +
           '<td>' + statusLabel + '</td></tr>';
       }
@@ -6423,7 +6423,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       }
       var r = st.rules || {};
       var h = '<h2>' + (isNew ? '職員を追加' : '職員を編集') + '</h2><div class="formgrid">';
-      h += '<label>氏名</label><input type="text" id="edName" value="' + esc(st.name) + '">';
+      h += '<label>氏名</label><input type="text" id="edName" value="' + ShiftEsc.esc(st.name) + '">';
       h += '<label>グループ</label><select id="edGroup">';
       for (var g = 0; g < GROUPS.length; g++) {
         h += '<option value="' + GROUPS[g].key + '"' + ((st.group || 'visit') === GROUPS[g].key ? ' selected' : '') + '>' + GROUPS[g].label + '</option>';
@@ -6451,18 +6451,18 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       /* 特定事業所加算のサービス提供責任者の要件（実務経験3年／5年）に使う（2026-10-16 本人選択「起算日を手で入れる」）。
        * 空欄で保存すると項目を消す（未入力＝要件は「起算日が未入力」と出す） */
       /* 勤務形態一覧表（標準様式1）の職種と兼務状況（2026-10-16 本人選択「自動＋職員マスタで書き足す」）。空欄なら自動 */
-      h += '<label for="edJobTitle">職種（様式1）</label><div><input type="text" id="edJobTitle" maxlength="40" value="' + esc(typeof st.jobTitle === 'string' ? st.jobTitle : '') + '" placeholder="空欄なら自動（サービス提供責任者／訪問介護員）">' +
+      h += '<label for="edJobTitle">職種（様式1）</label><div><input type="text" id="edJobTitle" maxlength="40" value="' + ShiftEsc.esc(typeof st.jobTitle === 'string' ? st.jobTitle : '') + '" placeholder="空欄なら自動（サービス提供責任者／訪問介護員）">' +
         '<div class="muted">行政提出の一覧表の職種の欄に出します。例: 管理者、生活相談員、看護職員</div></div>';
-      h += '<label for="edKenmuNote">兼務状況・特記（様式1）</label><div><input type="text" id="edKenmuNote" maxlength="80" value="' + esc(typeof st.kenmuNote === 'string' ? st.kenmuNote : '') + '" placeholder="例: 管理者と兼務">' +
+      h += '<label for="edKenmuNote">兼務状況・特記（様式1）</label><div><input type="text" id="edKenmuNote" maxlength="80" value="' + ShiftEsc.esc(typeof st.kenmuNote === 'string' ? st.kenmuNote : '') + '" placeholder="例: 管理者と兼務">' +
         '<div class="muted">ほかの区分での勤務と短時間勤務制度の利用は自動で出ます。ここには兼務する職務の内容などを書き足します。</div></div>';
       var ceVal = (typeof st.careExpSince === 'string') ? st.careExpSince : '';
-      h += '<label for="edCareExpSince">介護の実務経験の起算日</label><div><input type="date" id="edCareExpSince" value="' + esc(ceVal) + '">' +
+      h += '<label for="edCareExpSince">介護の実務経験の起算日</label><div><input type="date" id="edCareExpSince" value="' + ShiftEsc.esc(ceVal) + '">' +
         '<div class="muted">施設・在宅を問わず、介護の仕事を始めた日（ほかの事業所や資格を取る前の期間も含む）。特定事業所加算のサービス提供責任者の要件（介護福祉士は3年・実務者研修等は5年）の確かめに使います。</div></div>';
       h += '<label>雇用形態</label><select id="edEmploy">';
       var emps = ['役員', '正社員', '契約社員', 'パート', '派遣'];
       /* 一覧に無い既存値(旧形態等)は option として先頭に足し selected＝保存で「役員」へ黙って書き換わる事故を防ぐ(元値温存) */
       var curEmp = st.employment || '契約社員';
-      if (emps.indexOf(curEmp) < 0) h += '<option selected>' + esc(curEmp) + '</option>';
+      if (emps.indexOf(curEmp) < 0) h += '<option selected>' + ShiftEsc.esc(curEmp) + '</option>';
       for (var em = 0; em < emps.length; em++) {
         h += '<option' + (curEmp === emps[em] ? ' selected' : '') + '>' + emps[em] + '</option>';
       }
@@ -6474,10 +6474,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       h += '<label>勤務形態（様式1）</label><div><select id="edWorkForm">';
       var wfKnown = false;
       for (var wf = 0; wf < wfOpts.length; wf++) { if (wfOpts[wf][0] === wfCur) wfKnown = true; h += '<option value="' + wfOpts[wf][0] + '"' + (wfOpts[wf][0] === wfCur ? ' selected' : '') + '>' + wfOpts[wf][1] + '</option>'; }
-      if (!wfKnown) h += '<option value="' + esc(wfCur) + '" selected>' + esc(wfCur) + '</option>';   /* 一覧に無い値は残す（保存で黙って消さない） */
-      h += '</select><div class="muted">常勤・非常勤は雇用の形態ではなく、この事業所での勤務時間が常勤の時間（4週 ' + esc(app.settings.fteBaseHours) + 'h）に達しているかで決まります（様式1の注）。</div>' +
+      if (!wfKnown) h += '<option value="' + ShiftEsc.esc(wfCur) + '" selected>' + ShiftEsc.esc(wfCur) + '</option>';   /* 一覧に無い値は残す（保存で黙って消さない） */
+      h += '</select><div class="muted">常勤・非常勤は雇用の形態ではなく、この事業所での勤務時間が常勤の時間（4週 ' + ShiftEsc.esc(app.settings.fteBaseHours) + 'h）に達しているかで決まります（様式1の注）。</div>' +
         '<label><input type="checkbox" id="edShortTime"' + (st.shortTime ? ' checked' : '') + '> 短時間勤務制度（育児・介護休業法）を利用（週30時間以上なら常勤の時間に届いたものとする）</label></div>';
-      h += '<label>freee従業員コード</label><div><input type="text" id="edEmpCode" value="' + esc(st.empCode || '') + '" placeholder="A000" style="width:130px" autocomplete="off">' +
+      h += '<label>freee従業員コード</label><div><input type="text" id="edEmpCode" value="' + ShiftEsc.esc(st.empCode || '') + '" placeholder="A000" style="width:130px" autocomplete="off">' +
         '<div class="muted">freee勤怠CSVの突合キー（freeeの従業員番号）。1人ずつ個別に設定。空欄の職員はfreee出力の対象外になります。</div></div>';
       h += '<label>区分行の表示</label><div id="edRowVis">';
       var allDivs = ['施設', '訪問', '通所'];
@@ -6493,8 +6493,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       var mcVal = (typeof r.maxConsecutive === 'number' && r.maxConsecutive > 0 && r.maxConsecutive !== 4) ? r.maxConsecutive : '';
       h += '<label>連勤上限</label><input type="number" id="edMaxCons" min="1" max="10" value="' + mcVal + '" style="width:70px" placeholder="既定4">';
       h += '<div class="muted">空欄＝既定4連勤を超えたら画面にオレンジ枠。値を入れるとその職員はオレンジを出しません（自動作成の上限には反映されます）。オレンジ枠は印刷されません。</div>';
-      h += '<label>月間出勤目標</label><input type="number" id="edTarget" min="0" max="31" value="' + esc(r.monthlyTarget || '') + '" style="width:70px" placeholder="なし">';
-      h += '<label>遅番回数上限</label><input type="number" id="edLateMax" min="0" max="31" value="' + esc(r.lateMax || '') + '" style="width:70px" placeholder="なし">';
+      h += '<label>月間出勤目標</label><input type="number" id="edTarget" min="0" max="31" value="' + ShiftEsc.esc(r.monthlyTarget || '') + '" style="width:70px" placeholder="なし">';
+      h += '<label>遅番回数上限</label><input type="number" id="edLateMax" min="0" max="31" value="' + ShiftEsc.esc(r.lateMax || '') + '" style="width:70px" placeholder="なし">';
       h += '<label>固定休曜日</label><div id="edFixedOff">';
       var dows = ['日', '月', '火', '水', '木', '金', '土'];
       for (var w = 0; w < 7; w++) {
@@ -6516,7 +6516,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       }
       h += '<label>早番に数える開始</label><div><select id="edEarlyStartMax">' + esmOpts + '</select>' +
         '<div class="muted">早番の人数・不足の判定・自動作成の数え方だけに使います。勤務時間・freee出力は変わりません。</div></div>';
-      h += '<label>勤務条件メモ</label><textarea id="edNote" style="height:64px">' + esc(r.note || '') + '</textarea>';
+      h += '<label>勤務条件メモ</label><textarea id="edNote" style="height:64px">' + ShiftEsc.esc(r.note || '') + '</textarea>';
       var noPrintNow = (typeof st.noPrint === 'boolean') ? st.noPrint : /タイミー/.test(String(st.name || ''));
       h += '<label>印刷に出す</label><label><input type="checkbox" id="edPrint"' + (noPrintNow ? '' : ' checked') + '> 勤務表の印刷に出す（タイミーなど、紙に要らない方は外す）</label>';
       h += '<label>頭数に入れる</label><label><input type="checkbox" id="edCount"' + (st.countInHeadcount !== false ? ' checked' : '') + '> シフト計算・指標に含める（役員は外す）</label>';
@@ -6529,8 +6529,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       h += '</select><div class="muted">休職・非表示は全ての月で即時に非表示になります（常勤換算・資格割合の計算からも除外）</div></div>';
       h += '<label id="edRetireLbl" style="' + (curStatus === '退職' ? '' : 'display:none') + '">退職月</label>' +
         '<div id="edRetireWrap" style="' + (curStatus === '退職' ? '' : 'display:none') + '">' +
-        '<input type="month" id="edRetireMonth" value="' + esc(st.retireMonth || '') + '" placeholder="2026-07" style="width:140px">' +
-        '<div class="muted">この月までは表示・集計に残り、<b>翌月以降だけ自動で非表示</b>になります（過去の確定シフト・様式1は維持）。空欄なら現在表示中の月（' + esc(app.ym) + '）を退職月とします。</div></div>';
+        '<input type="month" id="edRetireMonth" value="' + ShiftEsc.esc(st.retireMonth || '') + '" placeholder="2026-07" style="width:140px">' +
+        '<div class="muted">この月までは表示・集計に残り、<b>翌月以降だけ自動で非表示</b>になります（過去の確定シフト・様式1は維持）。空欄なら現在表示中の月（' + ShiftEsc.esc(app.ym) + '）を退職月とします。</div></div>';
       h += '</div><div class="flexrow" style="margin-top:14px">';
       h += '<button class="act" id="edSave">保存</button>';
       h += '<button class="act ghost" id="edCancel">キャンセル</button>';
@@ -6660,14 +6660,14 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       for (var i = 0; i < app.symbols.length; i++) {
         var s = app.symbols[i];
         h += '<tr data-idx="' + i + '"' + (s.disabled ? ' style="opacity:.4"' : '') + '>' +
-          '<td><input type="text" data-f="code" value="' + esc(s.code) + '" style="width:52px"></td>' +
-          '<td><input type="text" data-f="label" value="' + esc(s.label || '') + '"></td>' +
+          '<td><input type="text" data-f="code" value="' + ShiftEsc.esc(s.code) + '" style="width:52px"></td>' +
+          '<td><input type="text" data-f="label" value="' + ShiftEsc.esc(s.label || '') + '"></td>' +
           '<td>' + typeSelect(s.type) + '</td>' +
-          '<td><input type="text" data-f="start" value="' + esc(s.start || '') + '" style="width:52px"></td>' +
-          '<td><input type="text" data-f="end" value="' + esc(s.end || s.pairEnd || '') + '" style="width:52px"></td>' +
+          '<td><input type="text" data-f="start" value="' + ShiftEsc.esc(s.start || '') + '" style="width:52px"></td>' +
+          '<td><input type="text" data-f="end" value="' + ShiftEsc.esc(s.end || s.pairEnd || '') + '" style="width:52px"></td>' +
           '<td>' + catSelect(s.cat) + '</td>' +
-          '<td><input type="color" data-f="color" value="' + esc(s.color || '#ffffff') + '"></td>' +
-          '<td><input type="color" data-f="textColor" value="' + esc(s.textColor || '#2b3138') + '"></td>' +
+          '<td><input type="color" data-f="color" value="' + ShiftEsc.esc(s.color || '#ffffff') + '"></td>' +
+          '<td><input type="color" data-f="textColor" value="' + ShiftEsc.esc(s.textColor || '#2b3138') + '"></td>' +
           '<td><input type="checkbox" data-f="bold"' + (s.bold ? ' checked' : '') + '></td>' +
           '<td>' + colorDivSelect(s.colorDiv) + '</td>' +
           '<td class="muted">' + preview(s, app) + '</td>' +
@@ -6839,8 +6839,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       for (var s = 0; s < app.symbols.length; s++) {
         var sym = app.symbols[s];
         if (sym.disabled) continue;
-        h += '<label><input type="checkbox" class="edSymOne" value="' + esc(sym.code) + '"' +
-          (checkedSet[sym.code] ? ' checked' : '') + '> ' + esc(sym.code) + '</label>';
+        h += '<label><input type="checkbox" class="edSymOne" value="' + ShiftEsc.esc(sym.code) + '"' +
+          (checkedSet[sym.code] ? ' checked' : '') + '> ' + ShiftEsc.esc(sym.code) + '</label>';
       }
       return h;
     },
@@ -6897,15 +6897,15 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         var p = r.staff[j];
         var ex = existing[p.normName];
         h += '<tr><td>' + (ex ? '<span class="badge upd">更新</span>' : '<span class="badge new">新規</span>') + '</td>' +
-          '<td>' + esc(p.name) + '</td><td>' + esc(p.mainDivision) + '</td>' +
-          '<td>' + esc(p.qualifications.join('・')) + '</td><td class="muted">' + esc(p.note) + '</td></tr>';
+          '<td>' + ShiftEsc.esc(p.name) + '</td><td>' + ShiftEsc.esc(p.mainDivision) + '</td>' +
+          '<td>' + ShiftEsc.esc(p.qualifications.join('・')) + '</td><td class="muted">' + ShiftEsc.esc(p.note) + '</td></tr>';
       }
       for (var k = 0; k < r.excluded.length; k++) {
-        h += '<tr><td><span class="badge ex">除外</span></td><td>' + esc(r.excluded[k]) + '</td><td colspan="3" class="muted">設定の「取込で除外する姓」に一致</td></tr>';
+        h += '<tr><td><span class="badge ex">除外</span></td><td>' + ShiftEsc.esc(r.excluded[k]) + '</td><td colspan="3" class="muted">設定の「取込で除外する姓」に一致</td></tr>';
       }
       var skipped = r.skipped || [];
       for (var k2 = 0; k2 < skipped.length; k2++) {
-        h += '<tr><td><span class="badge ex">形式外</span></td><td>' + esc(skipped[k2]) + '</td><td colspan="3" class="muted">氏名として認識できず取込対象外（要確認・手動登録可）</td></tr>';
+        h += '<tr><td><span class="badge ex">形式外</span></td><td>' + ShiftEsc.esc(skipped[k2]) + '</td><td colspan="3" class="muted">氏名として認識できず取込対象外（要確認・手動登録可）</td></tr>';
       }
       h += '</table><div class="flexrow" style="margin-top:8px"><button class="act" id="staffImportGo">この内容で取り込む</button></div>';
       document.getElementById('staffImportPreview').innerHTML = h;
@@ -6973,11 +6973,11 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       h += '<label>休憩控除の閾値</label><select id="setThresh">' +
         '<option value="6"' + (s.breakThresholdH === 6 ? ' selected' : '') + '>拘束6時間以上で1h控除</option>' +
         '<option value="7"' + (s.breakThresholdH === 7 ? ' selected' : '') + '>拘束7時間以上で1h控除</option></select>';
-      h += '<label>夜勤の休憩</label><input type="number" id="setNightBreak" step="0.5" value="' + esc(s.nightBreakH) + '" style="width:70px"> ';
+      h += '<label>夜勤の休憩</label><input type="number" id="setNightBreak" step="0.5" value="' + ShiftEsc.esc(s.nightBreakH) + '" style="width:70px"> ';
       h += '<label>有給の扱い</label><label><input type="checkbox" id="setPaid"' + (s.paidLeaveCountsAsWork ? ' checked' : '') + '> 実働8hとして算入する</label>';
-      h += '<label>常勤換算の分母</label><input type="number" id="setFte" value="' + esc(s.fteBaseHours) + '" style="width:70px"> h（4週）';
+      h += '<label>常勤換算の分母</label><input type="number" id="setFte" value="' + ShiftEsc.esc(s.fteBaseHours) + '" style="width:70px"> h（4週）';
       h += '<label for="setExclude">取込で除外する姓</label><div><input type="text" id="setExclude" value="' +
-        esc((s.excludeSurnames || []).join('、')) + '" style="width:220px" placeholder="例）見本、サンプル">' +
+        ShiftEsc.esc((s.excludeSurnames || []).join('、')) + '" style="width:220px" placeholder="例）見本、サンプル">' +
         '<div class="muted">希望休フォーム・職員マスタの貼り付け取込で、この姓で始まる氏名を自動除外します（テスト用のダミー回答を弾く用途）。' +
         '複数は「、」か「,」で区切ってください。空欄なら除外しません。' +
         '入力した内容は他の設定と同じく同期先（Drive）に保存され他の端末にも反映されます。公開されるアプリ本体には含まれません</div></div>';
@@ -6994,8 +6994,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       for (var gi = 0; gi < gdefs.length; gi++) {
         var gc = gcs[gdefs[gi][0]] || { bg: '#1a4a80', text: '#ffffff' };
         h += '<tr><td>' + gdefs[gi][1] + '</td>' +
-          '<td><input type="color" class="setGc" data-g="' + gdefs[gi][0] + '" data-k="bg" value="' + esc(gc.bg) + '"></td>' +
-          '<td><input type="color" class="setGc" data-g="' + gdefs[gi][0] + '" data-k="text" value="' + esc(gc.text) + '"></td></tr>';
+          '<td><input type="color" class="setGc" data-g="' + gdefs[gi][0] + '" data-k="bg" value="' + ShiftEsc.esc(gc.bg) + '"></td>' +
+          '<td><input type="color" class="setGc" data-g="' + gdefs[gi][0] + '" data-k="text" value="' + ShiftEsc.esc(gc.text) + '"></td></tr>';
       }
       h += '</table><div style="margin-top:10px"><button class="act" id="setSave">設定を保存</button> <span class="muted" id="setMsg"></span></div>';
       document.getElementById('settingsForm').innerHTML = h;
@@ -7196,7 +7196,6 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   };
 
   /* helpers */
-  function esc(s) { return ShiftEsc.esc(s); }   /* 中身は src/logic/esc.js の1か所（2026-10-14） */
   /* 退避データの「内容の目安」。中身を開かずに、どれを取り出すか選べる程度の情報だけ出す
    * （氏名・勤務内容は一覧に並べない＝肩越しの覗き見を想定）。 */
   function rescueHint_(data) {
@@ -7344,10 +7343,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         var st = staff[i];
         var nm = IM.normalizeName(st.name);
         var row = reqs[nm] || {};
-        h += '<tr data-sid="' + esc(st.id) + '" draggable="true"><td style="cursor:grab" title="ドラッグで並べ替え（希望休画面専用の並び順）">' + esc(st.name) + '</td>';
+        h += '<tr data-sid="' + ShiftEsc.esc(st.id) + '" draggable="true"><td style="cursor:grab" title="ドラッグで並べ替え（希望休画面専用の並び順）">' + ShiftEsc.esc(st.name) + '</td>';
         for (var d2 = 1; d2 <= days; d2++) {
           var v = row[d2] || row[String(d2)] || '';
-          h += '<td style="text-align:center;cursor:pointer" data-nm="' + esc(nm) + '" data-day="' + d2 + '">' +
+          h += '<td style="text-align:center;cursor:pointer" data-nm="' + ShiftEsc.esc(nm) + '" data-day="' + d2 + '">' +
             (v === '希' ? '<span style="color:#c0392b">希</span>' : v === '有' ? '<span style="color:#b7950b">有</span>' : '') + '</td>';
         }
         h += '</tr>';
@@ -7404,14 +7403,14 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       for (var nm in r.entries) names.push(nm);
       var h = '<h3>解析結果</h3><p>' +
         '<span class="badge new">一致 ' + r.matched.length + '名</span>' +
-        (r.unmatched.length ? '<span class="badge ex">不一致 ' + r.unmatched.length + '名: ' + esc(r.unmatched.join('、')) + '</span>' : '') +
+        (r.unmatched.length ? '<span class="badge ex">不一致 ' + r.unmatched.length + '名: ' + ShiftEsc.esc(r.unmatched.join('、')) + '</span>' : '') +
         (r.excluded.length ? '<span class="badge ex">除外 ' + r.excluded.length + '名</span>' : '') + '</p>';
       h += '<table class="plain"><tr><th>氏名</th><th>希望休・有休</th></tr>';
       for (var i = 0; i < names.length; i++) {
         var e = r.entries[names[i]];
         var ds = [];
         for (var d in e) ds.push(d + '日:' + e[d]);
-        h += '<tr><td>' + esc(names[i]) + '</td><td>' + esc(ds.join(' ')) + '</td></tr>';
+        h += '<tr><td>' + ShiftEsc.esc(names[i]) + '</td><td>' + ShiftEsc.esc(ds.join(' ')) + '</td></tr>';
       }
       h += '</table><div class="flexrow" style="margin-top:8px"><button class="act" id="reqImportGo">この内容で登録する（既存の希望休と統合）</button></div>';
       document.getElementById('reqPreview').innerHTML = h;
@@ -7478,7 +7477,6 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     return out;
   }
 
-  function esc(s) { return ShiftEsc.esc(s); }   /* 中身は src/logic/esc.js の1か所（2026-10-14） */
 
   window.ShiftRequests = Requests;
 })();
@@ -7595,7 +7593,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         return '<td' + (p < base ? ' style="color:#b00020;font-weight:bold"' : '') + '>' + p + '%</td>';
       };
       var h = '<div class="panel"><h2>特定事業所加算（Ⅰ）の人の要件（訪問介護・' + label(ym) + ' 時点）</h2>';
-      if (r.failed) h += '<p style="color:#b00020">サーバーから過去の月を読めませんでした（' + esc(r.failed === 'login' ? 'ログインが切れています。ログインし直してから、もう一度押してください' : (Store.staffNetMsgOnce_ ? Store.staffNetMsgOnce_(r.failed) : r.failed)) + '）。この端末に残っている月だけで数えています（参考）。</p>';
+      if (r.failed) h += '<p style="color:#b00020">サーバーから過去の月を読めませんでした（' + ShiftEsc.esc(r.failed === 'login' ? 'ログインが切れています。ログインし直してから、もう一度押してください' : (Store.staffNetMsgOnce_ ? Store.staffNetMsgOnce_(r.failed) : r.failed)) + '）。この端末に残っている月だけで数えています（参考）。</p>';
       else if (r.nosync) h += '<p class="muted">同期が設定されていないため、この端末に残っている月だけで数えています（参考）。</p>';
       /* 期間の表 */
       var periods = [
@@ -7611,7 +7609,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         var judge = !P.n ? '勤務表なし' : (P.ok5 ? '満たす' : '<b style="color:#b00020">届いていません</b>');
         /* 期間の月が欠けている・サーバーを読めなかった時は、判定を参考に落とす（欠けた月のある数字で言い切らない） */
         if (P.n && (P.n < pr[1].length || r.failed || r.nosync)) judge += '（参考: ' + P.n + '/' + pr[1].length + 'か月' + (r.failed || r.nosync ? '・端末の分だけ' : '') + '）';
-        h += '<tr><th>' + esc(pr[0]) + '</th><td>' + P.n + ' / ' + pr[1].length + 'か月</td><td>' + (P.n ? P.den : '—') + '</td><td>' + (P.n ? P.kf : '—') + '</td>' +
+        h += '<tr><th>' + ShiftEsc.esc(pr[0]) + '</th><td>' + P.n + ' / ' + pr[1].length + 'か月</td><td>' + (P.n ? P.den : '—') + '</td><td>' + (P.n ? P.kf : '—') + '</td>' +
           pctTd(P.kfPct, 30) + '<td>' + (P.n ? P.g50 : '—') + '</td>' + pctTd(P.g50Pct, 50) + '<td>' + (P.g50jPct === null ? '—' : P.g50jPct + '%') + '</td><td>' + judge + '</td></tr>';
       });
       h += '</table>';
@@ -7622,27 +7620,27 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       months.forEach(function (m) {
         var t = byM[m];
         if (!t) { h += '<tr><th>' + label(m) + '</th><td colspan="9" class="muted">勤務表なし</td></tr>'; return; }
-        h += '<tr><th>' + label(m) + '</th><td>' + t.layer + '</td><td>' + esc(t.src) + '</td><td>' + t.persons + '人</td><td>' + t.den.fte + '</td><td>' + t.kf.fte + '</td>' +
+        h += '<tr><th>' + label(m) + '</th><td>' + t.layer + '</td><td>' + ShiftEsc.esc(t.src) + '</td><td>' + t.persons + '人</td><td>' + t.den.fte + '</td><td>' + t.kf.fte + '</td>' +
           pctTd(AG.tokuteiPeriod([t]).kfPct, 30) + '<td>' + t.g50.fte + '</td>' + pctTd(AG.tokuteiPeriod([t]).g50Pct, 50) +
           '<td>' + (t.svc.length ? t.svcOk + ' / ' + t.svc.length + '人' : '登録なし') + '</td></tr>';
       });
       h += '</table></details>';
       /* (6) サービス提供責任者（表示中の月） */
       var cur = byM[ym];
-      h += '<h3>(6) サービス提供責任者（' + label(ym) + '・' + (cur ? esc(cur.asOf) : '') + ' 時点の実務経験）</h3>';
+      h += '<h3>(6) サービス提供責任者（' + label(ym) + '・' + (cur ? ShiftEsc.esc(cur.asOf) : '') + ' 時点の実務経験）</h3>';
       if (!cur) h += '<p class="muted">この月の勤務表がありません。</p>';
       else if (!cur.svc.length) h += '<p style="color:#b00020">この月に訪問の勤務があるサービス提供責任者がいません（職員マスタの「サービス提供責任者」の印を確かめてください）。</p>';
       else {
         h += '<table class="plain" style="max-width:980px"><tr><th>氏名</th><th>資格</th><th>実務経験の起算日</th><th>満年数</th><th>必要な年数</th><th>常勤（A・B）</th><th>判定</th></tr>';
         cur.svc.forEach(function (c) {
           var nm = cur.nameOf[c.sid] || { name: c.sid, quals: '', exp: '' };
-          h += '<tr><td>' + esc(nm.name) + '</td><td>' + esc(nm.quals) + '</td><td>' + esc(nm.exp || '未入力') + '</td><td>' + (c.years >= 0 ? c.years + '年' : '—') + '</td><td>' + (c.need ? c.need + '年' : '—') + '</td>' +
-            '<td>' + (c.fullTime ? 'はい' : 'いいえ') + '</td><td>' + (c.ok ? '満たす' : '<b style="color:#b00020">' + esc(c.reason) + '</b>') + (c.noWork ? '<br><span class="muted">この月は訪問の勤務がありません</span>' : '') + '</td></tr>';
+          h += '<tr><td>' + ShiftEsc.esc(nm.name) + '</td><td>' + ShiftEsc.esc(nm.quals) + '</td><td>' + ShiftEsc.esc(nm.exp || '未入力') + '</td><td>' + (c.years >= 0 ? c.years + '年' : '—') + '</td><td>' + (c.need ? c.need + '年' : '—') + '</td>' +
+            '<td>' + (c.fullTime ? 'はい' : 'いいえ') + '</td><td>' + (c.ok ? '満たす' : '<b style="color:#b00020">' + ShiftEsc.esc(c.reason) + '</b>') + (c.noWork ? '<br><span class="muted">この月は訪問の勤務がありません</span>' : '') + '</td></tr>';
         });
         h += '</table>';
         h += '<p class="muted">常勤のサービス提供責任者は ' + cur.svcFull + '人です。利用者の数（前3月の平均）が40人を超えてサービス提供責任者を2人以上置く事業所は、常勤のサービス提供責任者が2人以上必要です。利用者の数はこの画面では数えていません。</p>';
       }
-      h += '<p class="muted">※数え方: 訪問の勤務（1〜28日）を常勤の時間（4週 ' + esc(this.app.settings.fteBaseHours) + 'h）で割った常勤換算（勤務形態 A で主区分が訪問の職員は1人、ほかは1人あたり常勤の時間が上限）。資格者の換算は小数点第2位以下切り捨て、総数は割合を甘く見せないよう切り捨てません（県の様式は両方を切り捨てるため、境目では様式の値と少し違うことがあります）。' +
+      h += '<p class="muted">※数え方: 訪問の勤務（1〜28日）を常勤の時間（4週 ' + ShiftEsc.esc(this.app.settings.fteBaseHours) + 'h）で割った常勤換算（勤務形態 A で主区分が訪問の職員は1人、ほかは1人あたり常勤の時間が上限）。資格者の換算は小数点第2位以下切り捨て、総数は割合を甘く見せないよう切り捨てません（県の様式は両方を切り捨てるため、境目では様式の値と少し違うことがあります）。' +
         '常勤（A・B）の休暇は勤務とみなし、非常勤の休暇は含めません。分母はサービス提供責任者を含む訪問介護員等の全員。看護師は1級課程修了者として50%の側に数えます。准看護師は県の計算様式の注記だけが根拠のため参考の列に分けました。' +
         '資格は今の職員マスタ（確定した月はその時点の名簿）で数えています（決まりは各月の前月の末日時点）。勤務形態が未設定の職員は非常勤として数えています。介護職員基礎研修・1級課程は資格の選択肢に無いため数えていません（少なく出ます）。今の職員マスタで休職中の職員は、確定した名簿の無い月では数えていません。表示中の月も今年度の平均に入ります。重度者等の割合（要件の(7)）はこの画面では数えていません。</p>';
       h += '</div>';
@@ -7820,12 +7818,12 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       var data = this.buildData();
       var showHours = data.cellMode === 'hours', isMonth = data.period === 'month';
       var weekBase = Math.round(app.settings.fteBaseHours / 4 * 100) / 100;
-      var h = '<div class="panel"><h2>' + app.year + '年' + app.month + '月 勤務形態一覧（' + esc(data.division) + '）</h2>';
+      var h = '<div class="panel"><h2>' + app.year + '年' + app.month + '月 勤務形態一覧（' + ShiftEsc.esc(data.division) + '）</h2>';
       /* 欄外（様式1 の見出し・(1)〜(3)） */
       h += '<div class="offhead">（標準様式1）従業者の勤務の体制及び勤務形態一覧表　' +
-        'サービス種別: ' + esc(serviceTypeOf(data.division)) + '　事業所名: ' + esc(officeLabel(data.division)) +
+        'サービス種別: ' + ShiftEsc.esc(serviceTypeOf(data.division)) + '　事業所名: ' + ShiftEsc.esc(officeLabel(data.division)) +
         '　(1) ' + (isMonth ? '暦月' : '4週') + '　(2) ' + ({ plan: '予定', actual: '実績', official: '実績' })[data.layer] +
-        '　(3) 常勤の従業者が勤務すべき時間数: ' + esc(weekBase) + '時間/週（4週 ' + esc(app.settings.fteBaseHours) + '時間）' +
+        '　(3) 常勤の従業者が勤務すべき時間数: ' + ShiftEsc.esc(weekBase) + '時間/週（4週 ' + ShiftEsc.esc(app.settings.fteBaseHours) + '時間）' +
         '　当月の日数: ' + data.days + '日</div>';
       var nWeekCols = 4;
       var colW = 28 + 96 + 64 + 130 + 90 + data.days * 46 + nWeekCols * 44 + 52 + 52 + 56 + 150;
@@ -7839,19 +7837,19 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       h += '<th>1週</th><th>2週</th><th>3週</th><th>4週</th><th>' + (isMonth ? '1か月計h' : '4週計h') + '</th><th>週平均h</th><th>常勤換算</th><th>兼務状況</th></tr>';
       for (var i = 0; i < data.rows.length; i++) {
         var r = data.rows[i];
-        h += '<tr data-sid="' + esc(r.sid) + '" draggable="true"><td>' + (i + 1) + '</td>' +
-          '<td title="' + esc(r.job) + '">' + esc(r.job) + '</td>' +
-          '<td title="' + esc(r.employment) + '">' + esc(r.employment) + '</td>' +
-          '<td title="' + esc(r.quals) + '">' + esc(r.quals) + '</td>' +
-          '<td style="cursor:grab" title="' + esc(r.name) + '／ドラッグで並べ替え（行政提出専用）">' + esc(r.name) + '</td>';
+        h += '<tr data-sid="' + ShiftEsc.esc(r.sid) + '" draggable="true"><td>' + (i + 1) + '</td>' +
+          '<td title="' + ShiftEsc.esc(r.job) + '">' + ShiftEsc.esc(r.job) + '</td>' +
+          '<td title="' + ShiftEsc.esc(r.employment) + '">' + ShiftEsc.esc(r.employment) + '</td>' +
+          '<td title="' + ShiftEsc.esc(r.quals) + '">' + ShiftEsc.esc(r.quals) + '</td>' +
+          '<td style="cursor:grab" title="' + ShiftEsc.esc(r.name) + '／ドラッグで並べ替え（行政提出専用）">' + ShiftEsc.esc(r.name) + '</td>';
         var src = showHours ? r.hourCells : r.cells;
         for (var c = 0; c < src.length; c++) {
           var dl = dispLen(src[c]);
-          h += '<td style="text-align:center"' + (dl >= 9 ? ' class="long2"' : dl >= 7 ? ' class="long1"' : '') + '>' + esc(src[c]) + '</td>';
+          h += '<td style="text-align:center"' + (dl >= 9 ? ' class="long2"' : dl >= 7 ? ' class="long1"' : '') + '>' + ShiftEsc.esc(src[c]) + '</td>';
         }
         for (var w = 1; w <= 4; w++) h += '<td>' + fmtH(r.weekMin[w] || 0) + '</td>';
         h += '<td><b>' + fmtH(r.totalMin) + '</b></td><td>' + r.weekAvgH + '</td><td><b>' + r.fte + '</b></td>' +
-          '<td title="' + esc(r.kenmu) + '" style="text-align:left">' + esc(r.kenmu) + '</td></tr>';
+          '<td title="' + ShiftEsc.esc(r.kenmu) + '" style="text-align:left">' + ShiftEsc.esc(r.kenmu) + '</td></tr>';
       }
       var totalAll = 0;
       for (var j = 0; j < data.rows.length; j++) totalAll += data.rows[j].totalMin;
@@ -7860,11 +7858,11 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       h += '</table>';
       if (!isMonth && data.days > 28) h += '<p class="muted">29日以降は表に出していますが、4週の合計・週平均には入れていません（4週＝1〜28日）。</p>';
       /* 行政保管用 指標（印刷に含まれる） */
-      h += '<div class="offstats"><b>行政保管用 指標（' + app.year + '年' + app.month + '月・' + esc(data.division) + '・' + ({plan:'予定',actual:'実績',official:'行政提出用'})[data.layer] + 'レイヤ）</b><table class="plain" style="max-width:520px;margin-top:6px">';
+      h += '<div class="offstats"><b>行政保管用 指標（' + app.year + '年' + app.month + '月・' + ShiftEsc.esc(data.division) + '・' + ({plan:'予定',actual:'実績',official:'行政提出用'})[data.layer] + 'レイヤ）</b><table class="plain" style="max-width:520px;margin-top:6px">';
       h += '<tr><th>介護福祉士 割合（実働）</th><td><b>' + data.kaifukuPct + '%</b></td></tr>';
       h += '<tr><th>介護福祉士＋実務者研修 割合（実働）</th><td><b>' + data.kaifukuJitsumuPct + '%</b></td></tr>';
       h += '<tr><th>常勤（A・実人数）</th><td><b>' + data.std.full + '人</b></td></tr>';
-      h += '<tr><th>常勤換算の対象時間数（週平均）</th><td><b>' + data.std.weekAvgH + 'h</b> ÷ 常勤が週に勤務すべき時間数 ' + esc(weekBase) + 'h ＝ <b>' + data.std.conv + '</b>（小数点第2位以下切り捨て）</td></tr>';
+      h += '<tr><th>常勤換算の対象時間数（週平均）</th><td><b>' + data.std.weekAvgH + 'h</b> ÷ 常勤が週に勤務すべき時間数 ' + ShiftEsc.esc(weekBase) + 'h ＝ <b>' + data.std.conv + '</b>（小数点第2位以下切り捨て）</td></tr>';
       h += '<tr><th>常勤換算 合計（常勤＋換算）</th><td><b>' + data.std.total + '</b>' + (isMonth ? '（常勤換算は週の基準・1〜28日で数えています）' : '') + '</td></tr>';
       h += '</table>';
       /* (13) 人員基準の確認（勤務形態ごと） */
@@ -7892,7 +7890,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
             var v = val(rw[0], m);
             if (v !== '') sum += rw[0] === 'tsuin' ? Number(v) * 0.1 : Number(v);
             /* 画面は入力欄、印刷は保存した値（入れただけで保存していない値を紙に出さない・反証レビュー指摘） */
-            h += '<td><input type="number" min="0" step="1" inputmode="numeric" class="noprint svcUsersIn" id="' + rw[2] + m + '" value="' + esc(v) + '" aria-label="' + esc(rw[1] + ' ' + (+months[m].slice(5, 7)) + '月') + '" style="width:5em"><span class="printonly">' + esc(v) + '</span></td>';
+            h += '<td><input type="number" min="0" step="1" inputmode="numeric" class="noprint svcUsersIn" id="' + rw[2] + m + '" value="' + ShiftEsc.esc(v) + '" aria-label="' + ShiftEsc.esc(rw[1] + ' ' + (+months[m].slice(5, 7)) + '月') + '" style="width:5em"><span class="printonly">' + ShiftEsc.esc(v) + '</span></td>';
           }
           h += '<td>' + (Math.round(sum * 10) / 10) + '</td></tr>';
         });
@@ -7908,7 +7906,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       }
       /* 知らせは画面だけ（氏名を含むので行政保管用の印刷に出さない・反証レビュー指摘） */
       if (data.warns.length) {
-        h += '<div class="muted noprint" style="margin-top:6px"><b>確かめてください（' + data.warns.length + '件）</b><br>' + data.warns.map(esc).join('<br>') + '</div>';
+        h += '<div class="muted noprint" style="margin-top:6px"><b>確かめてください（' + data.warns.length + '件）</b><br>' + data.warns.map(ShiftEsc.esc).join('<br>') + '</div>';
       }
       if (data.snapDiff) {
         h += '<div class="muted noprint" style="margin-top:6px">この月は確定した時点の名簿で数えています。職員マスタの勤務形態・短時間勤務制度（' + data.snapDiff + '名）は、この月には入っていません（過去の月はマスタの変更に追従しません）。</div>';
@@ -7922,7 +7920,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       if (!data.symTable.length) h += '<tr><td colspan="7" class="muted">この月の表に記号がありません</td></tr>';
       for (var sy = 0; sy < data.symTable.length; sy++) {
         var t = data.symTable[sy];
-        h += '<tr><td>' + (sy + 1) + '</td><td>' + esc(t.code) + '</td><td>' + esc(t.start) + '</td><td>' + esc(t.end) + '</td><td>' + esc(t.breakH) + '</td><td>' + esc(t.hours === '' ? '' : t.hours + '時間') + '</td><td style="text-align:left">' + esc(t.note) + '</td></tr>';
+        h += '<tr><td>' + (sy + 1) + '</td><td>' + ShiftEsc.esc(t.code) + '</td><td>' + ShiftEsc.esc(t.start) + '</td><td>' + ShiftEsc.esc(t.end) + '</td><td>' + ShiftEsc.esc(t.breakH) + '</td><td>' + ShiftEsc.esc(t.hours === '' ? '' : t.hours + '時間') + '</td><td style="text-align:left">' + ShiftEsc.esc(t.note) + '</td></tr>';
       }
       h += '</table></div></div>';
       document.getElementById('officialTable').innerHTML = h;
@@ -8039,7 +8037,6 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     s = String(s === undefined || s === null ? '' : s);
     return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
-  function esc(s) { return ShiftEsc.esc(s); }   /* 中身は src/logic/esc.js の1か所（2026-10-14） */
 
   window.ShiftOfficial = Official;
 })();
@@ -8053,7 +8050,6 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   var Sym = window.ShiftSymbols;
   var Store = window.ShiftStore;
 
-  function esc(s) { return ShiftEsc.esc(s); }   /* 中身は src/logic/esc.js の1か所（2026-10-14） */
 
   var FreeeUI = {
     app: null,
@@ -8192,9 +8188,9 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       for (var i = 0; i < staff.length; i++) {
         var st = staff[i];
         if (st.active === false) continue;
-        h += '<tr><td>' + esc(st.name) + '</td>' +
-          '<td><input data-sid="' + esc(st.id) + '" class="fr-emp" style="width:90px" ' +
-          'value="' + esc(st.empCode || '') + '" placeholder="A000"></td></tr>';
+        h += '<tr><td>' + ShiftEsc.esc(st.name) + '</td>' +
+          '<td><input data-sid="' + ShiftEsc.esc(st.id) + '" class="fr-emp" style="width:90px" ' +
+          'value="' + ShiftEsc.esc(st.empCode || '') + '" placeholder="A000"></td></tr>';
       }
       h += '</table>';
       el.innerHTML = h;
@@ -8253,20 +8249,20 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         var isWork = sd.type === 'work' || sd.type === 'nightIn';
         var isOff = sd.type === 'off' || sd.type === 'publicOff' || sd.type === 'paidOff';
         if (sd.type === 'nightOut') {
-          h += '<tr><td>' + esc(sd.code) + '</td><td>夜勤上がり</td>' +
+          h += '<tr><td>' + ShiftEsc.esc(sd.code) + '</td><td>夜勤上がり</td>' +
             '<td colspan="3" class="muted">前日の夜勤入りとペアで判定（明けのみの日は公休を出力）</td></tr>';
           continue;
         }
         var sug = isWork ? F.suggestForSymbol(symbols, sd.code) : null;
-        h += '<tr><td>' + esc(sd.code) + '</td><td>' + esc(sd.label || '') + '</td>' +
-          '<td>' + (sug ? esc(sug.code + ' ' + sug.name) : '<span class="muted">—</span>') + '</td>' +
+        h += '<tr><td>' + ShiftEsc.esc(sd.code) + '</td><td>' + ShiftEsc.esc(sd.label || '') + '</td>' +
+          '<td>' + (sug ? ShiftEsc.esc(sug.code + ' ' + sug.name) : '<span class="muted">—</span>') + '</td>' +
           '<td>' + (isWork
-            ? '<input class="fr-pat" data-sym="' + esc(norm) + '" style="width:70px" value="' +
-              esc(cfg.patternMap[norm] || '') + '" placeholder="' + (sug ? esc(sug.code) : '') + '">'
+            ? '<input class="fr-pat" data-sym="' + ShiftEsc.esc(norm) + '" style="width:70px" value="' +
+              ShiftEsc.esc(cfg.patternMap[norm] || '') + '" placeholder="' + (sug ? ShiftEsc.esc(sug.code) : '') + '">'
             : '') + '</td>' +
           '<td>' + (isOff
-            ? '<input class="fr-off" data-sym="' + esc(norm) + '" style="width:110px" value="' +
-              esc(Object.prototype.hasOwnProperty.call(cfg.offNames, norm)
+            ? '<input class="fr-off" data-sym="' + ShiftEsc.esc(norm) + '" style="width:110px" value="' +
+              ShiftEsc.esc(Object.prototype.hasOwnProperty.call(cfg.offNames, norm)
                 ? cfg.offNames[norm]
                 : (sd.type === 'paidOff' ? '有給休暇' : '公休')) + '">'
             : '') + '</td></tr>';
@@ -8375,7 +8371,6 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   var wiz = null;   /* 作業中プロファイル */
   var wizStep = 1;
 
-  function esc(s) { return ShiftEsc.esc(s); }   /* 中身は src/logic/esc.js の1か所（2026-10-14） */
 
   function defaultProfile() {
     return {
@@ -8575,11 +8570,11 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       wizFacShown = facN;
       if (facN) {
         h += '<p class="muted">施設名は施設情報に書いてある名前を使います（ここで入れる必要はありません）。</p>';
-        h += '<div class="formgrid"><label>施設名</label><span id="wizFacNameFixed">' + esc(facN) + '</span></div>';
+        h += '<div class="formgrid"><label>施設名</label><span id="wizFacNameFixed">' + ShiftEsc.esc(facN) + '</span></div>';
       } else {
         h += '<p class="muted">施設名を設定します。ワークスケジュールアプリと共通の設定です（同じ端末なら一度の設定で両アプリに反映されます）。</p>';
         h += '<div class="formgrid"><label>施設名</label>' +
-          '<input type="text" id="wizFacName" value="' + esc(wiz.facilityName) + '" placeholder="例: ○○ホーム"></div>';
+          '<input type="text" id="wizFacName" value="' + ShiftEsc.esc(wiz.facilityName) + '" placeholder="例: ○○ホーム"></div>';
       }
     } else if (wizStep === 2) {
       h += '<p class="muted">使用する事業所と、その表示名・定休日を設定します（表示名は空欄可＝区分名のみ表示）。</p>';
@@ -8590,8 +8585,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       for (var i = 0; i < wiz.offices.length; i++) {
         var o = wiz.offices[i];
         h += '<tr><td style="text-align:center"><input type="checkbox" id="wizEn_' + i + '"' + (o.enabled ? ' checked' : '') + '></td>' +
-          '<td>' + esc(o.key) + '</td>' +
-          '<td><input type="text" id="wizLb_' + i + '" value="' + esc(o.label) + '" style="width:120px"></td><td>';
+          '<td>' + ShiftEsc.esc(o.key) + '</td>' +
+          '<td><input type="text" id="wizLb_' + i + '" value="' + ShiftEsc.esc(o.label) + '" style="width:120px"></td><td>';
         for (var d = 0; d < 7; d++) {
           h += '<label style="margin-right:5px"><input type="checkbox" id="wizCw_' + i + '_' + d + '"' +
             (o.closedWeekdays.indexOf(d) >= 0 ? ' checked' : '') + '>' + DOW[d] + '</label>';
@@ -8601,7 +8596,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       h += '</table>';
     } else {
       h += '<p class="muted">職員名を改行区切りで入力すると、職員マスタへ一括登録します（グループ等は後から編集できます）。空欄でも構いません。</p>';
-      h += '<textarea id="wizNames" rows="8" style="width:100%" placeholder="山本 一郎&#10;見本 太郎">' + esc(wiz._names || '') + '</textarea>';
+      h += '<textarea id="wizNames" rows="8" style="width:100%" placeholder="見本 甲&#10;見本 乙">' + ShiftEsc.esc(wiz._names || '') + '</textarea>';
     }
     h += '<div class="flexrow" style="justify-content:space-between;margin-top:12px">';
     h += '<button id="wizSkip" class="act ghost">あとで設定する</button><span>';
@@ -9836,10 +9831,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           var lay = 'draft:' + d.id;
           var on = (this.layer === lay) ? ' on' : '';
           var auto = d.auto ? ' autopt' : '';
-          h += '<span class="drafttab' + on + auto + '" data-layer="' + escText(lay) + '" title="' +
-            escText(d.label) + (d.auto ? '（自動退避・確定前の予定）' : '／クリックで開く・ダブルクリックで名称変更') + '">' +
-            '<span class="dlabel">' + escText(d.label) + '</span>' +
-            '<span class="dx" data-del="' + escText(d.id) + '" title="この編集用を削除">×</span></span>';
+          h += '<span class="drafttab' + on + auto + '" data-layer="' + ShiftEsc.esc(lay) + '" title="' +
+            ShiftEsc.esc(d.label) + (d.auto ? '（自動退避・確定前の予定）' : '／クリックで開く・ダブルクリックで名称変更') + '">' +
+            '<span class="dlabel">' + ShiftEsc.esc(d.label) + '</span>' +
+            '<span class="dx" data-del="' + ShiftEsc.esc(d.id) + '" title="この編集用を削除">×</span></span>';
         }
         wrap.innerHTML = h;
       }
@@ -10433,10 +10428,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         (locked ? 'ロック中は変えられません（ロックを外すと変えられます）。' : past ? '過去の月は変えられません（見るだけです）。' : !Store.editMode ? '閲覧モードでは変えられません（編集モードで変えられます）。' : '外すとその人の行をすべて非表示にします（シフトの中身は消えません）。');
       var GL = { night: '夜勤専従', visit: '施設訪問職員', day: 'デイサービス' };
       var row = function (a) {
-        return '<div class="hsrow' + (a.shown ? '' : ' off') + '"><span class="hsname">' + escText(a.name) +
-          ' <span class="muted" style="font-weight:400;font-size:0.8125rem">' + escText(GL[a.group] || '') + '</span>' +
-          (a.why ? '<br><span class="hswhy">' + escText(a.why) + '</span>' : '') + '</span>' +
-          '<label class="hstog"><input type="checkbox" data-sid="' + escText(a.id) + '"' + (a.shown ? ' checked' : '') + (canEdit ? '' : ' disabled') + '> 表に出す</label></div>';
+        return '<div class="hsrow' + (a.shown ? '' : ' off') + '"><span class="hsname">' + ShiftEsc.esc(a.name) +
+          ' <span class="muted" style="font-weight:400;font-size:0.8125rem">' + ShiftEsc.esc(GL[a.group] || '') + '</span>' +
+          (a.why ? '<br><span class="hswhy">' + ShiftEsc.esc(a.why) + '</span>' : '') + '</span>' +
+          '<label class="hstog"><input type="checkbox" data-sid="' + ShiftEsc.esc(a.id) + '"' + (a.shown ? ' checked' : '') + (canEdit ? '' : ' disabled') + '> 表に出す</label></div>';
       };
       var h = '<div class="hssec">表に出ていない職員（' + hidden.length + '名）</div>';
       h += hidden.length ? hidden.map(row).join('') : '<div class="hsrow"><span class="muted">いません</span></div>';
@@ -11004,7 +10999,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       h += '<table class="plain">';
       for (var i = this._undo.length - 1; i >= 0; i--) {
         var e = this._undo[i];
-        h += '<tr><td>' + escText(e.at) + '</td><td>' + escText(e.ym) + '/' + escText(e.layer) + '</td><td>' + escText(e.label) + '</td>' +
+        h += '<tr><td>' + ShiftEsc.esc(e.at) + '</td><td>' + ShiftEsc.esc(e.ym) + '/' + ShiftEsc.esc(e.layer) + '</td><td>' + ShiftEsc.esc(e.label) + '</td>' +
           '<td><button class="act ghost histjump" data-i="' + i + '">この直前へ戻す</button></td></tr>';
       }
       h += '</table><p class="muted">※職員マスタ・記号・設定の変更は履歴の対象外です。アプリを閉じると履歴は消えます。</p>';
@@ -12531,8 +12526,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         tip = (Store.lockCapable === false) ? '共有ロックはサーバー更新後に有効になります'
                                             : '編集するには「✎ 編集」をオンにしてください';
       }
-      /* 端末名は textContent で入れる＝HTMLとして解釈されない（innerHTML 経路の escText は不要・
-       * ここで escText を通すと「&」等がそのまま文字として見えてしまう）。 */
+      /* 端末名は textContent で入れる＝HTMLとして解釈されない（innerHTML 経路の ShiftEsc.esc は不要・
+       * ここで ShiftEsc.esc を通すと「&」等がそのまま文字として見えてしまう）。 */
       el.textContent = txt;
       el.title = tip;
     },
@@ -13253,7 +13248,6 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
      " を素通しすると、編集用シフトの名称（prompt の自由入力）に " を含めるだけで
      属性が閉じて任意のイベントハンドラを注入できてしまう。
      テキストノードで使う場合も &quot; / &#39; は表示時に復号されるため見た目は変わらない。 */
-  function escText(t) { return ShiftEsc.esc(t); }   /* 中身は src/logic/esc.js の1か所（2026-10-14） */
   function fmtDateTime(iso) {
     if (!iso) return '';
     try {
@@ -13307,6 +13301,6 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
 })();
 </script>
 <!-- 現場から不具合を1タップで報告する共有部品（全画面共通・2026-10-04）。画面の動き・保存・印刷には触れない -->
-<script src="su-report.js?v=2026-12-05" data-tool="シフト作成・管理"></script>
+<script src="su-report.js?v=2026-12-06" data-tool="シフト作成・管理"></script>
 </body>
 </html>

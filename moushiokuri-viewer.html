@@ -5,15 +5,15 @@
 <meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-JllSYdeYMkjoEK8SAwFlMSLDvzUIS1gbMxNtigW+0YM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
-<link rel="preload" as="script" href="su-devcfg.js?v=2026-11-16">
+<link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-cfg-hint.js?v=2026-11-21.2">
-<link rel="preload" as="script" href="su-perf.js?v=2026-12-06">
+<link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-facility.js?v=2026-11-28">
 <link rel="preload" as="script" href="su-resident-hop.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-ho-read.js?v=2026-11-16">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
-<link rel="preload" as="script" href="su-report.js?v=2026-12-06">
+<link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
 <!-- /su-preload -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, user-scalable=yes">
 <meta http-equiv="Cache-Control" content="no-store">
@@ -870,10 +870,10 @@ mark { background:var(--mark-bg); color:inherit; padding:0 1px; border-radius:2p
 <link rel="stylesheet" href="su-print.css?v=2026-11-13">
 <link rel="stylesheet" href="su-resident-hop.css?v=2026-11-02">
 <script src="su-errors.js?v=2026-11-21"></script>
-<script src="su-devcfg.js?v=2026-11-16"></script>
+<script src="su-devcfg.js?v=2026-12-06"></script>
 <script src="su-print.js?v=2026-11-13"></script>
 <script src="su-cfg-hint.js?v=2026-11-21.2"></script>
-<script src="su-perf.js?v=2026-12-06"></script>
+<script src="su-perf.js?v=2026-12-06.2"></script>
 <script src="su-facility.js?v=2026-11-28"></script>   <!-- 紙の見出しの施設名（施設情報から読む・2026-11-13） -->
 <script src="su-resident-hop.js?v=2026-11-13"></script>
 <!-- 出来事・バイタル・食事量を新しい保存先の写しから読む入口（2026-11-05 代表者の決定 案C・段1）。スイッチ moushi_read が切の間・読み込めない時は今までどおり Google から読む -->
@@ -5181,6 +5181,6 @@ function applyMasterIdParam(){
 <!-- インターネットにつながっていない時の帯（2026-11-12 商用化の見直し・画面だけ・通信と保存には触れない） -->
 <script src="su-net.js?v=2026-11-12.2"></script>
 <!-- 現場から不具合を1タップで報告する共有部品（全画面共通・2026-10-04）。画面の動き・保存・印刷には触れない -->
-<script src="su-report.js?v=2026-12-06" data-tool="申送ビューア"></script>
+<script src="su-report.js?v=2026-12-06.2" data-tool="申送ビューア"></script>
 </body>
 </html>

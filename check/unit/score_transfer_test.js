@@ -40,6 +40,7 @@ function t(n, c, e) { if (c) { pass++; console.log('  ✓ ' + n); } else { fail+
 
   const TR = EX.filter((x) => x.kind === 'transfer');
   t('転送のページが1件以上ある（visit-overview.html）', TR.some((x) => x.page === 'visit-overview.html'));
+  t('左右比較の前の URL も転送のページ（overview-compare.html）', TR.some((x) => x.page === 'overview-compare.html'));
 
   for (const x of TR) {
     console.log('\n— 転送: ' + x.page + ' → ' + x.to + ' —');
@@ -60,8 +61,12 @@ function t(n, c, e) { if (c) { pass++; console.log('  ✓ ' + n); } else { fail+
     const go = (hash) => { let to = null, n = 0; vm.runInNewContext(code, { location: { hash, replace(u) { to = u; n++; } }, String }); return { to, n }; };
     const g0 = go('');
     t('#t= が無い時は行き先へ replace で1回だけ移る', g0.to === x.to && g0.n === 1, g0);
-    t('#t=数字 は渡す（行き来しても同じ時刻）', go('#t=630').to === x.to + '#t=630');
-    t('数字でない・長すぎる・ほかの値は渡さない', ['#t=abc', '#t=12345', '#x=<b>', '#t=6&evil=1', '#t=6#t=7'].every((h) => go(h).to === x.to));
+    if (x.passHash) {
+      t('#t=数字 は渡す（行き来しても同じ時刻）', go('#t=630').to === x.to + '#t=630');
+      t('数字でない・長すぎる・ほかの値は渡さない', ['#t=abc', '#t=12345', '#x=<b>', '#t=6&evil=1', '#t=6#t=7'].every((h) => go(h).to === x.to));
+    } else {
+      t('行き先は何も受けないので、#以降は1つも渡さない', ['#t=630', '#t=abc', '#x=<b>', '#t=6&evil=1'].every((h) => go(h).to === x.to));
+    }
     t('移る先は同じサイトの相対の住所だけ（外のサイト・javascript: へ移らない）', !/^[a-z]+:|^\/\//i.test(g0.to));
     t('location が例外を出しても外に出さない', (() => { try { vm.runInNewContext(code, { location: { get hash() { throw new Error('x'); } }, String }); return true; } catch (e) { return false; } })());
 

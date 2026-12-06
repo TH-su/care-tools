@@ -117,6 +117,7 @@
 !/check/master-page.cjs
 # 体重管理の推移図：点の詳しい情報がグラフの外を押すと閉じるか（2026-11-04・iPhone の押し方を再現）
 !/check/weight_tooltip_outside_e2e.mjs
+!/check/cs_live_collapse_e2e.mjs
 # 画面・共通部品の純関数の試験（2026-10-08・CI の「試験」で回す）。*.js は試験、run-all.mjs は全部を回す道具
 !/check/unit
 /check/unit/*
@@ -166,6 +167,8 @@
 !/visit-overview.html
 !/visit-overview.js
 !/visit-overview-go.js
+!/overview-compare.js
+!/overview-compare-go.js
 !/daycare-roster.html
 !/overview-compare.html
 !/support-overview.html
@@ -433,6 +436,7 @@ mailer/.DS_Store
 # 端末登録の QR（2026-11-08 段4・care-backend 統合 0082）: 使える人の管理の欄・QR の絵の部品・端末の受け取りページ（番号はファイルに含まない）
 !/accounts-enroll.js
 !/accounts-mfa.js
+!/accounts-history.js
 !/su-qr.js
 !/su-enroll.css
 !/enroll.html

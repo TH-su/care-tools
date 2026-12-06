@@ -61,9 +61,34 @@ const MEETING = {
   nextText: '架空の次回の時期（6か月後）', nameChecked: true,
 };
 
+/* 出席者20名（保存できる上限）・所属（職種）は上限の40字・本文も長めの確定した架空の会議（2026-12-06 本人指示「2段組みにして20名まで刷れる」）。
+   紙が A4 横1枚に収まり、出席者が2段組みの表（左右2組×10段）に全員入ることを撮って見る */
+const ROLE40 = '架空の居宅介護支援事業所みほん（第二）介護支援専門員の主任担当者の補佐の係'.slice(0, 40);
+const MEETING20 = Object.assign({}, MEETING, {
+  meetingId: 'M-C01-2', heldDate: '2026-01-05', createdDate: '2026-01-06', count: '1回目',
+  attendees: Array.from({ length: 20 }, (_, i) => ({ role: ROLE40, name: '架空 出席' + (i + 1) })),
+  items: Array.from({ length: 4 }, (_, i) => '架空の検討項目' + (i + 1) + '（' + 'あ'.repeat(40) + '）').join('\n'),
+  content: Array.from({ length: 8 }, (_, i) => '架空の検討内容' + (i + 1) + '（' + 'い'.repeat(60) + '）').join('\n'),
+  conclusion: Array.from({ length: 3 }, (_, i) => '架空の結論' + (i + 1) + '（' + 'う'.repeat(50) + '）').join('\n'),
+  issues: Array.from({ length: 3 }, (_, i) => '架空の残された課題' + (i + 1) + '（' + 'え'.repeat(40) + '）').join('\n'),
+});
+
 export const sheets = [
   { key: 'meeting', arg: { id: 'C01', mid: 'M-C01-1' }, ready: '#cm-print *',
     /* ページの中で動く。方を開き、確定した会議を開いて、印刷部品で紙を組む（印刷のダイアログは開かない） */
+    prepare: async (a) => {
+      const wait = async (fn) => { for (let i = 0; i < 150; i++) { let v = null; try { v = fn(); } catch (e) { v = null; } if (v) return v; await new Promise((r) => setTimeout(r, 100)); } return null; };
+      if (!(await wait(() => typeof openPerson_ === 'function' && window.SUPrint))) return false;
+      await openPerson_(a.id);
+      if (!(await wait(() => typeof cur !== 'undefined' && cur && listState === 'ok'))) return false;
+      const ok = await openMeeting_(a.mid, true);
+      if (!ok) return false;
+      window.print = function () {};
+      window.SUPrint.print('meeting');
+      return document.body.classList.contains('su-printing');
+    } },
+  /* 出席者20名の2段組み（2026-12-06）。開く会議の番号だけが違う */
+  { key: 'meeting20', arg: { id: 'C01', mid: 'M-C01-2' }, ready: '#cm-print .pv-att2',
     prepare: async (a) => {
       const wait = async (fn) => { for (let i = 0; i < 150; i++) { let v = null; try { v = fn(); } catch (e) { v = null; } if (v) return v; await new Promise((r) => setTimeout(r, 100)); } return null; };
       if (!(await wait(() => typeof openPerson_ === 'function' && window.SUPrint))) return false;
@@ -85,7 +110,7 @@ export function respond(body) {
     return { ok: true, record: { id: 'C01', name: '架空 一郎', room: '101', careLevel: '要介護2', careCertStart: '2025-02-01', careCertEnd: '2026-01-31' } };
   }
   if (a === 'meeting') {
-    if (body.op === 'list') return { ok: true, rows: String(body.id) === 'C01' ? [JSON.parse(JSON.stringify(MEETING))] : [] };
+    if (body.op === 'list') return { ok: true, rows: String(body.id) === 'C01' ? [JSON.parse(JSON.stringify(MEETING)), JSON.parse(JSON.stringify(MEETING20))] : [] };
     if (body.op === 'summary') return { ok: true, residents: { C01: { lastHeld: MEETING.heldDate } } };
     return { ok: true };
   }
