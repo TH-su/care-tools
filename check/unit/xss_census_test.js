@@ -769,6 +769,8 @@ const CENSUS = {
   "su-adm-full.js": [],
   "su-res-read.js": [],
   "su-ho-read.js": [],
+  "ho-sum-calc.js": [],
+  "ho-sum.js": [],
   "su-stf.js": [],
   "su-stf-full.js": [],
   "su-sup.js": [],
