@@ -908,11 +908,11 @@
     var overall = rowOf('総合の点', false, function (r) { return r.overall; }, null);
     return { cols: cols, rows: outRows, overall: overall, none: none };
   }
-  /* 応募者の職種の一覧（重ならない・出てきた順・空は除く） */
+  /* 応募者の職種の一覧（重ならない・出てきた順・空と200字を超えるものは除く＝比べる口の上限と同じ） */
   function jobList(apps) {
     var out = [];
     (apps || []).forEach(function (a) {
-      (a && Array.isArray(a.jobs) ? a.jobs : []).forEach(function (j) { var t = trim(j); if (t && out.indexOf(t) < 0) out.push(t); });
+      (a && Array.isArray(a.jobs) ? a.jobs : []).forEach(function (j) { var t = trim(j); if (t && t.length <= 200 && out.indexOf(t) < 0) out.push(t); });
     });
     return out;
   }

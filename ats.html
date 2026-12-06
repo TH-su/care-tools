@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-z4p+CT40s5MNZ/+h8xKizEs0SgDeXDMUQxMGRoMrdZ0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-lStApMghx3qHqIRSGDNWQBr/lMDGxkjelgqChvsBSEA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
@@ -825,7 +825,7 @@ function loadAll_(){
     c.auth.getSession()
   ]).then(function(r){
     if(my!==gen) return;
-    apps=rows_(r[0]); ivs=rows_(r[1]);
+    apps=rows_(r[0]); ivs=rows_(r[1]); cmpData=null;
     var st=rows_(r[2]); settings=AtsCalc.normSettings(st[0]||null);
     myUid=(r[3]&&r[3].data&&r[3].data.session&&r[3].data.session.user&&r[3].data.session.user.id)||'';
     view='app';
@@ -2240,6 +2240,7 @@ function evalKeep_(e,row){
 function evalSwitch_(who){
   var e=evalCtx; if(!e||who===e.who) return Promise.resolve(false);
   var go=function(){ evalLoad_(e,who); paintEval_(); return true; };
+  readEval_();
   if(e.dirty) return askConfirm_('保存していない評価があります',['書きかけの評価を捨てて、面接官を変えますか？'],'捨てて変える',true).then(function(ok){ if(ok) return go(); paintEval_(); return false; });
   return Promise.resolve(go());
 }
@@ -2264,14 +2265,21 @@ function saveEval_(submit){
 }
 function putEval_(e,scores,notes,comment,submit){
   var my=gen;
-  return rpc_('ats_eval_put_v2',{p_interview_id:e.iv.id,p_interviewer:e.who,p_scores:scores,p_notes:notes,p_overall:e.overall||null,p_comment:comment,p_submit:!!submit,p_rev:e.row?e.row.rev:null}).then(function(d){
+  var args={p_interview_id:e.iv.id,p_interviewer:e.who,p_scores:scores,p_notes:notes,p_overall:e.overall||null,p_comment:comment,p_submit:!!submit,p_rev:e.row?e.row.rev:null};
+  var newNotes=Object.keys(AtsCalc.normEvalNotes(settings.evalItems,notes)).length>0;
+  return rpc_('ats_eval_put_v2',args)['catch'](function(err){
+    /* 所見つきの口がまだ無い（0163 の前・戻した後）: 所見を入れていなければ前の口で点だけを保存する。所見がある時は保存しない */
+    if(!noDb_(err)||newNotes) throw err;
+    var a1={}; Object.keys(args).forEach(function(k){ if(k!=='p_notes') a1[k]=args[k]; });
+    return rpc_('ats_eval_put',a1);
+  }).then(function(d){
     if(my!==gen||evalCtx!==e) return false;
-    if(d&&d.ok===true&&d.row) cmpData=null;
+    if(d&&d.ok===true&&d.row){ cmpData=null; if(tab==='cmp') paintCmp_(); }
     if(d&&d.ok===true&&d.row){ evalKeep_(e,d.row); e.dirty=false; e.msg=submit?'提出しました。':'下書きを保存しました。'; paintEval_(); loadEvalStat_(e.iv.applicant_id); return true; }
     if(d&&d.conflict){ if(d.row) evalKeep_(e,d.row); e.msg='他で直されました。閉じてから、もう一度開いてください。'; paintEval_(); return false; }
     if(d&&d.reason==='other_author'){ e.msg='この評価はほかの方が入れたため直せません。'; paintEval_(); return false; }
     if(d&&d.error==='badinterviewer'){ e.msg='面接官は、この面接の面接官から選んでください。'; paintEval_(); return false; }
-    if(d&&d.error==='badnotes'){ e.msg='所見は1項目'+AtsCalc.EVAL_NOTE_MAX+'字までにしてください。保存していません。'; paintEval_(); return false; }
+    if(d&&d.error==='badnotes'){ e.msg='所見が長すぎて保存できませんでした（1項目'+AtsCalc.EVAL_NOTE_MAX+'字まで）。短くしてから、もう一度押してください。保存していません。'; paintEval_(); return false; }
     e.msg='保存できませんでした。'; paintEval_(); return false;
   },function(err){ atsNote_('評価の保存', err); e.msg=noDb_(err)?'所見を保存する仕組みがまだ使えません（データベースの更新が必要です）。保存していません。':friendly_(err); paintEval_(); return false; });
 }
@@ -2686,25 +2694,25 @@ function dashData_(){
    画面だけで印刷しない。端末に残すのは選んだ職種の名前だけ（sessionStorage の ats_cmp_job） */
 var EVAL_NOTE_HINT='所見は短く、仕事に関わることだけを書きます（例：「夜勤は月4回まで可」「車で15分」「入浴介助の経験3年」）。病歴・健康、家族、結婚・妊娠・出産・育児、本籍・出身地、住まい・資産、宗教・支持政党などは、聞かない・書かない事項です。本人が自分から話した時も、仕事の条件の結論だけを書いてください。';
 var CMP_ENDED=['rejected','declined','lost'];
-function readCmpJob_(){ try{ return String(sessionStorage.getItem(CMP_JOB_KEY)||'').slice(0,40); }catch(e){ atsNote_('比較の職種の読込', e); return ''; } }
-function saveCmpJob_(j){ try{ if(j) sessionStorage.setItem(CMP_JOB_KEY,String(j).slice(0,40)); else sessionStorage.removeItem(CMP_JOB_KEY); }catch(e){ atsNote_('比較の職種の保存', e); } }
+function readCmpJob_(){ try{ return String(sessionStorage.getItem(CMP_JOB_KEY)||'').slice(0,200); }catch(e){ atsNote_('比較の職種の読込', e); return ''; } }
+function saveCmpJob_(j){ try{ if(j) sessionStorage.setItem(CMP_JOB_KEY,String(j).slice(0,200)); else sessionStorage.removeItem(CMP_JOB_KEY); }catch(e){ atsNote_('比較の職種の保存', e); } }
 function cmpJobNow_(){
   var jobs=AtsCalc.jobList(apps), j=readCmpJob_();
   return jobs.indexOf(j)>=0?j:(jobs[0]||'');
 }
 function loadCmp_(job){
-  var my=gen;
-  cmpData={job:job,loading:true};
-  return rpc_('ats_eval_compare',{p_job:job}).then(function(d){
-    if(my!==gen||!cmpData||cmpData.job!==job) return false;
-    if(d&&d.ok===true){ cmpData={job:job,rows:Array.isArray(d.rows)?d.rows:[],hidden:Number(d.hidden)||0}; }
-    else cmpData={job:job,err:'読み込めませんでした。「読み直す」を押してください。'};
+  var my=gen, ended=!!cmpEnded;
+  cmpData={job:job,ended:ended,loading:true};
+  return rpc_('ats_eval_compare',{p_job:job,p_ended:ended}).then(function(d){
+    if(my!==gen||!cmpData||cmpData.job!==job||cmpData.ended!==ended) return false;
+    if(d&&d.ok===true){ cmpData={job:job,ended:ended,rows:Array.isArray(d.rows)?d.rows:[],hidden:Number(d.hidden)||0}; }
+    else cmpData={job:job,ended:ended,err:'読み込めませんでした。「読み直す」を押してください。'};
     if(tab==='cmp') paintCmp_();
     return true;
   },function(err){
     atsNote_('評価の比較', err);
-    if(my!==gen||!cmpData||cmpData.job!==job) return false;
-    cmpData={job:job,err:noDb_(err)?'評価の比較はまだ使えません（データベースの更新が必要です）。':friendly_(err)};
+    if(my!==gen||!cmpData||cmpData.job!==job||cmpData.ended!==ended) return false;
+    cmpData={job:job,ended:ended,err:noDb_(err)?'評価の比較はまだ使えません（データベースの更新が必要です）。':friendly_(err)};
     if(tab==='cmp') paintCmp_();
     return false;
   });
@@ -2728,7 +2736,7 @@ function paintCmp_(){
     '<label class="chk"><input type="checkbox" id="cmp-ended"'+(cmpEnded?' checked':'')+'>選考が終わった方（不採用・辞退・連絡途絶）も出す</label>'+
     '<button type="button" class="btn" data-act="cmp-reload">読み直す</button></div>'+
     '<p class="hint">同じ職種の応募者を、設定の評価項目ごとに並べます。数は提出済みの評価の平均（1〜5）で、下に面接官ごとの所見を出します。いちばん高い方に「最も高い」と出します。この表は画面だけで、印刷しません。</p>';
-  if(!cmpData||cmpData.job!==job){ p.innerHTML=h+'<p class="muted" role="status">読み込んでいます…</p>'; loadCmp_(job); return; }
+  if(!cmpData||cmpData.job!==job||cmpData.ended!==!!cmpEnded){ p.innerHTML=h+'<p class="muted" role="status">読み込んでいます…</p>'; loadCmp_(job); return; }
   if(cmpData.loading){ p.innerHTML=h+'<p class="muted" role="status">読み込んでいます…</p>'; return; }
   if(cmpData.err){ p.innerHTML=h+'<p class="msg warn" role="alert">'+esc(cmpData.err)+'</p>'; return; }
   var list=apps.filter(function(a){ return (a.jobs||[]).some(function(j){ return String(j).trim()===job; })&&(cmpEnded||CMP_ENDED.indexOf(a.stage)<0); });
