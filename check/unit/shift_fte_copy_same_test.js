@@ -12,7 +12,8 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..', '..');
-const APP = fs.readFileSync(path.join(ROOT, 'shift-app.html'), 'utf8');
+/* シフト作成は画面のスクリプトを部品（shift-app-*.js）へ出したので、部品を元の位置へ戻した形で見る（部品の中に写しが紛れても見逃さない・2026-12-07 反証レビュー） */
+const APP = require('./shift-app-view.js').shiftAppView(ROOT);
 const ANA = fs.readFileSync(path.join(ROOT, 'shift-analyzer.html'), 'utf8');
 
 let pass = 0, fail = 0;

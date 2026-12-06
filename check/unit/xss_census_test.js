@@ -935,9 +935,15 @@ t('公開中の .html・.js を数えられた（0件で空振りにしない）
 const exclUsed = { file: new Set(), block: new Set(), stmt: new Set() };
 const excludedFiles = [];
 const targets = [];
+/* シフト作成は 2026-12-07 から画面のスクリプトを部品 shift-app-*.js に出した。点検表は今までどおり shift-app.html の1件で持ち、
+   画面が読む部品を元の位置へ戻した形で数える（部品だけを別に数えない・画面が読まない shift-app-*.js は別のファイルとして数える） */
+const SHIFT_VIEW = require('./shift-app-view.js');
+const SHIFT_APP_PARTS = files.includes('shift-app.html') ? SHIFT_VIEW.shiftAppParts(fs.readFileSync(path.join(ROOT, 'shift-app.html'), 'utf8')) : [];
 for (const f of files) {
   if (EXCLUDE_DIRS.some((d) => f.startsWith(d.dir))) continue;
-  const src = fs.readFileSync(path.join(ROOT, f), 'utf8');
+  if (SHIFT_APP_PARTS.includes(f)) continue;
+  let src = fs.readFileSync(path.join(ROOT, f), 'utf8');
+  if (f === 'shift-app.html') src = SHIFT_VIEW.shiftAppView(ROOT, src);
   const ex = EXCLUDE_FILES.find((x) => x.re.test(f) && src.slice(0, 2000).includes(x.head));
   if (ex) { exclUsed.file.add(ex); excludedFiles.push(f); continue; }
   targets.push({ f, src });

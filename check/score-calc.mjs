@@ -29,7 +29,7 @@
  *          入力欄（input・select・textarea・contenteditable）が静的にも JS の文字にも無い画面は対象外
  * ★その画面のための部品（2026-11-12 直し）: 画面が <script src> で読む同じサイトの部品のうち、ファイル名が画面名と同じか「画面名-」で始まる .js
  *          （isOwnScript。例 menu-settings.html → menu-settings.js、staff-master.html → staff-master.js・staff-master-calc.js）は、
- *          入力欄の有無・leave の beforeunload の形・engmsg・hex の JS の部分・dialog で、画面の中のスクリプトと同じに数える
+ *          入力欄の有無・net の online／offline・leave の beforeunload の形・engmsg・hex の JS の部分・dialog で、画面の中のスクリプトと同じに数える
  *          （画面の中から部品へ移しただけで点が動かないように）。leave の confirm の語は部品の中では数えない
  *          （部品の書き出し・消す処理の confirm の「保存」「消え」で「あり」にしない・代表者の決定 2026-11-12 推奨1・仮置き。移した時に動くのは下がる向きだけ）。
  *          共通部品の su-*.js・ほかの画面の部品（ats.html が借りる staff-master-calc.js など）・外の部品の同梱物は見ない
@@ -390,7 +390,9 @@ export function scorePage(name, html, opts = {}) {
   else r.help = hasHelpLink ? bool(true, '使い方へのリンクあり') : NA('メニューへ戻る道で数える');
 
   /* 失わない */
-  const ownNet = /addEventListener\(\s*['"`](online|offline)['"`]|navigator\.onLine|\bon(online|offline)\s*=/.test(js);
+  /* 画面のための部品（isOwnScript）の中も見る（2026-12-07・シフト作成が画面の中のスクリプトを shift-app-*.js へ出した時、
+     画面の中から部品へ移しただけで「なし」に下がった。上の★の「移しても点が見かけだけ動かない」をこの項目にも当てる） */
+  const ownNet = /addEventListener\(\s*['"`](online|offline)['"`]|navigator\.onLine|\bon(online|offline)\s*=/.test(jsAll);
   r.net = bool(loadsPart(parts, js, 'su-net.js') || ownNet, loadsPart(parts, js, 'su-net.js') ? 'su-net.js' : ownNet ? '画面が自分で扱う' : 'なし');
   r.errors = bool(loadsPart(parts, js, 'su-errors.js'), '');
   const editable = labelStats(parts.markup).total > 0 || /contenteditable/i.test(parts.markup)
