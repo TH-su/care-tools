@@ -64,9 +64,17 @@ export function seed() {
     ],
     places: [{ id: 'p-1', tenant_id: T, kind: 'visit', name: '見本の車', sort: 10, rev: 1 }],
     fields: [{ id: 'f-1', tenant_id: T, target: 'event', name: '見積番号', ftype: 'text', options: null, sort: 10, disabled: false, rev: 1 }],
-    files: [],
+    /* 添付の台帳（2026-12-06・写真・PDF の見本）。中身は下の FILE_BYTES の見本の絵と見本の PDF */
+    files: [
+      { id: 'fl-1', tenant_id: T, event_id: 'e-3', name: '見本の故障箇所.jpg', mime: 'image/jpeg', size: 812345, object_key: T + '/e-3/fl-1.jpg', rev: 1, created_at: '2025-08-05T10:00:00+09:00' },
+      { id: 'fl-2', tenant_id: T, event_id: 'e-3', name: '見本の交換後.png', mime: 'image/png', size: 456789, object_key: T + '/e-3/fl-2.png', rev: 1, created_at: '2025-08-05T10:01:00+09:00' },
+      { id: 'fl-3', tenant_id: T, event_id: 'e-3', name: '見本の領収書.pdf', mime: 'application/pdf', size: 123456, object_key: T + '/e-3/fl-3.pdf', rev: 1, created_at: '2025-08-05T10:02:00+09:00' },
+      { id: 'fl-4', tenant_id: T, event_id: 'e-2', name: '見本の点検票.pdf', mime: 'application/pdf', size: 98765, object_key: T + '/e-2/fl-4.pdf', rev: 1, created_at: '2025-10-10T10:00:00+09:00' },
+    ],
   };
 }
+/* 見本の絵（160×120 の単色の PNG・架空）。置き場（Storage）の読み出しの答えに使う */
+const PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAKAAAAB4CAIAAAD6wG44AAABA0lEQVR42u3RIREAIBAAwU9HHDQh0Giq4ZBEoAXi2ZlLcBtrHyUuLAAswAIswAIswAIMWIAFWIAFWIAFGLAAC7AAC7AAC7AAAxZgARZgARZgAQb8rFLnPwEGDBgwYMCAAQMGDBgwYMCAAQMGDBgwYMCAAQMGDBgwYMCAAQMGDBgwYMCAAQMGDBgwYMCAAQMGDBgwYMCAAQMGDBgwYMCAAQMGDBgwYMCAAQMGDBgwYMCAAQMGDBgwYMCAAQMGDBgwYMCAAQMGDBgwYMCAAQMGDBgwYAEWYAEWYMBKBDx6U+IAAxZgARZgARZgAQYswAIswAIswAIMWIAFWIAFWIAFWIA/6AKqEweWB6JY5wAAAABJRU5ErkJggg==';
 
 const LIST = { eq_save_asset: 'assets', eq_save_event: 'events', eq_save_vendor: 'vendors', eq_save_place: 'places', eq_save_field: 'fields' };
 /* 施設情報（facility-profile.json）は公開リポジトリに無い。撮影の道具（lib.mjs の startServer）と同じく、無い時は見本を返す。
@@ -115,7 +123,21 @@ export function routesFor(opt = {}) {
       if (/\/rest\/v1\/rpc\/my_account/.test(u)) return json({ role: 'office', mfa: false });
       if (/\/rest\/v1\/allowed_accounts/.test(u)) return json({ role: 'office', label: '' });
       if (/\/rest\/v1\/rpc\/app_access_mine/.test(u)) return json({ ok: true, role: 'office', rules: null, mine: null, updatedAt: null });
-      if (/\/rest\/v1\/eq_files/.test(u)) return (prep || process.env.EQ_FIXTURE_PREP === '1') ? json({ code: '42P01', message: 'check fixture: no table' }, 404) : json([]);
+      if (/\/rest\/v1\/eq_files/.test(u)) {
+        if (prep || process.env.EQ_FIXTURE_PREP === '1') return json({ code: '42P01', message: 'check fixture: no table' }, 404);
+        const q = new globalThis.URL(u).searchParams, eqv = /^eq\.(.+)$/.exec(q.get('event_id') || ''), inv = /^in\.\((.*)\)$/.exec(q.get('event_id') || '');
+        const ids = inv ? inv[1].split(',').map((x) => x.replace(/^"|"$/g, '')) : null;
+        return json(db.files.filter((f) => (eqv ? f.event_id === eqv[1] : ids ? ids.includes(f.event_id) : true)));
+      }
+      /* 置き場（Storage の eq-files）: 置く・読む・消す・見るためのリンク（中身はメモリだけ・見本の絵） */
+      const so = /\/storage\/v1\/object\/(sign\/|authenticated\/)?eq-files\/(.+)$/.exec(u.split('?')[0]);
+      if (so) {
+        const key = decodeURIComponent(so[2]);
+        if (so[1] === 'sign/') return json({ signedURL: '/object/sign/eq-files/' + key + '?token=check' });
+        if (req.method() === 'POST' || req.method() === 'PUT') return json({ Key: 'eq-files/' + key });
+        if (req.method() === 'GET') return route.fulfill({ status: 200, contentType: 'image/png', headers: cors, body: Buffer.from(PNG_B64, 'base64') });
+      }
+      if (/\/storage\/v1\/object\/eq-files$/.test(u.split('?')[0]) && req.method() === 'DELETE') return json([]);
       const m = /\/rest\/v1\/rpc\/(eq_[a-z_]+)/.exec(u);
       if (!m) return missing();
       if (prep || process.env.EQ_FIXTURE_PREP === '1') return missing();
@@ -124,6 +146,8 @@ export function routesFor(opt = {}) {
       const name = m[1];
       if (name === 'eq_list') return json(Object.assign({}, db, { ok: true }));
       if (LIST[name]) return json(save(LIST[name], p));
+      if (name === 'eq_register_file') { const id = 'fl-new-' + (++n); const ext = p.p_mime === 'application/pdf' ? 'pdf' : p.p_mime === 'image/png' ? 'png' : 'jpg'; const row = { id, tenant_id: T, event_id: p.p_event_id, name: p.p_name, mime: p.p_mime, size: p.p_size, object_key: T + '/' + p.p_event_id + '/' + id + '.' + ext, rev: 1, created_at: now() }; db.files.push(row); return json({ ok: true, row }); }
+      if (name === 'eq_remove_file') { db.files = db.files.filter((f) => f.id !== p.p_file_id); return json({ ok: true }); }
       if (name === 'eq_cancel_event') return json(state('events', p, { cancelled_at: now(), cancelled_by: '00000000-0000-4000-8000-0000000c4eck' }));
       if (name === 'eq_retire_asset') return json(state('assets', p, { status: 'retired' }));
       return missing();

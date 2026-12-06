@@ -297,5 +297,22 @@ group('メニューの札の件数と「法定」の印（2026-11-13 代表者�
   t('壊れた入力でも落ちない', JSON.stringify(C.menuDueSummary(null, null, null, D)) === JSON.stringify({ v: 1, at: D, eq: true, overdue: 0, soon: 0, legal: 0 }));
 }
 
+group('添付の判定・縮める大きさ・一覧の数・いまの状況（2026-12-06 本人指示）');
+{
+  const P = (f) => C.fileUploadPlan(f);
+  t('PDF は 10MB までそのまま・超えたら断る（理由つき）', P({ type: 'application/pdf', size: 10485760 }).action === 'keep' && P({ type: 'application/pdf', size: 10485761 }).action === 'reject' && /10MB/.test(P({ type: 'application/pdf', size: 10485761 }).reason));
+  t('JPEG・PNG は 3MB までそのまま・超えたら縮める', P({ type: 'image/jpeg', size: 3145728 }).action === 'keep' && P({ type: 'image/png', size: 3145729 }).action === 'shrink');
+  t('HEIC・WebP など置き場が受けない写真は縮めて JPEG にする（種類が空でも拡張子で決める）', P({ type: 'image/heic', size: 100 }).action === 'shrink' && P({ name: 'IMG_0001.HEIC', type: '', size: 100 }).action === 'shrink' && P({ name: 'a.webp', size: 1 }).type === 'image/webp');
+  t('写真でも PDF でもない・空のファイルは断る', P({ type: 'application/zip', size: 10 }).action === 'reject' && P({ type: 'image/jpeg', size: 0 }).action === 'reject' && P(null).action === 'reject');
+  t('image/jpg・image/pjpeg は JPEG とみなす', C.fileTypeOf({ type: 'image/jpg' }) === 'image/jpeg' && C.fileTypeOf({ type: 'image/pjpeg' }) === 'image/jpeg');
+  t('縮めた大きさ: 長い辺を 2560 に・比を保つ・小さい物は大きくしない', JSON.stringify(C.shrinkSize(4032, 3024, 2560)) === '{"w":2560,"h":1920}' && JSON.stringify(C.shrinkSize(3024, 4032, 2560)) === '{"w":1920,"h":2560}' && JSON.stringify(C.shrinkSize(800, 600, 2560)) === '{"w":800,"h":600}' && C.shrinkSize(0, 5) === null);
+  t('縮めた名前は拡張子を .jpg に（制御文字を除く・空なら「写真」）', C.jpegName('IMG_1.HEIC') === 'IMG_1.jpg' && C.jpegName('a\u0001b.png') === 'ab.jpg' && C.jpegName('') === '写真.jpg');
+  t('大きさの表示（KB・MB）', C.sizeLabel(10) === '1KB' && C.sizeLabel(2048) === '2KB' && C.sizeLabel(1500000) === '1.4MB' && C.sizeLabel(0) === '0KB');
+  t('記録ごとの添付の数（壊れた行は数えない）', JSON.stringify(C.fileCounts([{ event_id: 'e1' }, { event_id: 'e1' }, { event_id: 'e2' }, null, {}])) === '{"e1":2,"e2":1}' && JSON.stringify(C.fileCounts(null)) === '{}');
+  const o = C.overview([{ id: 'a', status: 'repairing', next_due: '2026-10-01', place_key: 'room:1' }, { id: 'b', status: 'active', next_due: '2026-11-20', place_key: 'room:2' }, { id: 'c', status: 'retired', next_due: '2026-01-01', place_key: 'room:3' }],
+    [{ id: 'e', amount: 500, handled_on: '2026-11-01', place_key: 'room:1' }, { id: 'f', amount: 900, handled_on: '2026-11-02', cancelled_at: '2026-11-02T00:00:00Z', place_key: 'room:1' }, { id: 'g', amount: 700, handled_on: '2026-03-31', place_key: 'room:1' }], '2026-11-03');
+  t('いまの状況: 期限切れ1・30日以内1・修理中1・使っている2（廃棄を除く）・2026年度 500円1件（取り消し・前の年度を除く）', JSON.stringify(o) === JSON.stringify({ overdue: 1, soon: 1, repairing: 1, active: 2, fy: 2026, fyAmount: 500, fyCount: 1 }), o);
+}
+
 say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 process.exit(fail ? 1 : 0);

@@ -139,7 +139,7 @@ function load(opt) {
     /* 表から読むのは添付の台帳（eq_files）だけ。opt.tables で行を差し替える */
     from(table) {
       const b = { ops: [] };
-      ['select', 'eq', 'in', 'order', 'insert', 'update', 'delete', 'upsert'].forEach((k) => { b[k] = function () { b.ops.push([k].concat([].slice.call(arguments))); return b; }; });
+      ['select', 'eq', 'in', 'order', 'range', 'insert', 'update', 'delete', 'upsert'].forEach((k) => { b[k] = function () { b.ops.push([k].concat([].slice.call(arguments))); return b; }; });
       b.then = function (ok, ng) { log.push({ kind: 'table', table, ops: b.ops }); return Promise.resolve({ data: JSON.parse(JSON.stringify((opt.tables || {})[table] || [])), error: null }).then(ok, ng); };
       return b;
     },
@@ -224,7 +224,9 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
   group('3. 開けた時: 一覧を読み、図面の部屋を押すとその部屋の設備と履歴が出る');
   {
     const L = await opened();
-    t('起動: eq_list を1回（全部の事業所 p_kind=null）だけ呼ぶ・表は直接読まない', L.rpcs().length === 1 && L.rpcs()[0].name === 'eq_list' && L.rpcs()[0].args.p_kind === null && !L.log.some((x) => x.kind === 'table'), L.rpcs());
+    const bt = L.log.filter((x) => x.kind === 'table');
+    t('起動: eq_list を1回（全部の事業所 p_kind=null）だけ呼ぶ', L.rpcs().length === 1 && L.rpcs()[0].name === 'eq_list' && L.rpcs()[0].args.p_kind === null, L.rpcs());
+    t('起動: 表は添付の台帳の記録の id（event_id）だけを1回読む（一覧の「添付」の数・表へは書かない・2026-12-06）', bt.length === 1 && bt[0].table === 'eq_files' && JSON.stringify(bt[0].ops) === JSON.stringify([['select', 'event_id'], ['order', 'id', { ascending: true }], ['range', 0, 999]]), bt);
     t('起動: アプリの欄を出し、準備中の帯は出さない', !L.els['e-app'].hidden && L.els['e-gate'].hidden && L.els['e-band'].hidden && L.ctx.dbState === 'ok');
     const map = L.els['p-map'].innerHTML;
     t('図面: 部屋番号と名前の箱を 44px 以上のボタンで描く（1階の 101・102・厨房）', /data-key="room:101"/.test(map) && /data-key="room:102"/.test(map) && /data-key="area:f1:厨房"/.test(map) && !/room:201/.test(map));
@@ -438,7 +440,7 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
   {
     const L = await opened({ rpc: { eq_list: okList(), eq_register_file: (a) => ({ ok: true, row: { id: 'fl1', event_id: a.p_event_id, name: a.p_name, mime: a.p_mime, size: a.p_size, object_key: 't1/e1/fl1.' + (a.p_mime === 'application/pdf' ? 'pdf' : 'jpg') } }), eq_remove_file: () => ({ ok: true }) } });
     L.ctx.openEvent_('e1'); await settle();
-    const tr = L.log.filter((x) => x.kind === 'table');
+    const tr = L.log.filter((x) => x.kind === 'table' && JSON.stringify(x.ops) !== JSON.stringify([['select', 'event_id'], ['order', 'id', { ascending: true }], ['range', 0, 999]]));
     t('記録を開くと添付の台帳（eq_files）をその記録の分だけ読む（表へは書かない）', tr.length === 1 && tr[0].table === 'eq_files' && tr[0].ops.some((o) => o[0] === 'eq' && o[1] === 'event_id' && o[2] === 'e1') && !tr[0].ops.some((o) => /insert|update|delete|upsert/.test(o[0])), tr);
     await L.ctx.uploadFiles_([{ name: '架空.gif', type: 'image/gif', size: 10 }, { name: '大きい.pdf', type: 'application/pdf', size: 10485761 }]); await settle();
     t('種類違い・10MB 超えは台帳にも置き場にも送らない', L.rpcs('eq_register_file').length === 0 && L.stores().length === 0 && /JPEG・PNG・PDF/.test(L.els['d-fmsg'].textContent) && /10MB/.test(L.els['d-fmsg'].textContent));
@@ -576,7 +578,7 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     t('カルテ: その設備の対応の時系列（新しい順・取り消しも印つきで残す・ほかの設備の記録は出さない）', !!tl && tl[1].indexOf('data-id="e4"') < tl[1].indexOf('data-id="e3"') && tl[1].indexOf('data-id="e3"') < tl[1].indexOf('data-id="e1"') && /class="cxl"/.test(tl[1]) && /取り消し<\/span>/.test(tl[1]), tl && tl[1].slice(0, 300));
     t('カルテ: 「直す」「＋ 記録を足す」（設備・場所入り）「廃棄にする」のボタン', /data-act="asset-fix" data-id="a1">直す<\/button>/.test(c) && /data-act="event-new" data-key="room:101" data-asset="a1">＋ 記録を足す<\/button>/.test(c) && /data-act="asset-retire" data-id="a1">廃棄にする<\/button>/.test(c));
     await settle();
-    const tr = L.log.filter((x) => x.kind === 'table');
+    const tr = L.log.filter((x) => x.kind === 'table' && JSON.stringify(x.ops) !== JSON.stringify([['select', 'event_id'], ['order', 'id', { ascending: true }], ['range', 0, 999]]));
     t('カルテ: 添付の台帳を1回だけ読む（その設備の記録の id で in・表へは書かない）', tr.length === 1 && tr[0].table === 'eq_files' && tr[0].ops.some((o) => o[0] === 'select' && o[1] === 'id,event_id')
       && tr[0].ops.some((o) => o[0] === 'in' && o[1] === 'event_id' && JSON.stringify(o[2]) === JSON.stringify(['e4', 'e3', 'e1'])) && !tr[0].ops.some((o) => /insert|update|delete|upsert/.test(o[0])), tr);
     c = L.els['d-card-ev'].innerHTML;
@@ -708,6 +710,70 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     X.ctx.openEvent_(null, 'room:101'); X.ctx.vqOpen_('v-vendor'); X.el('d-vq-name').value = BAD; await X.ctx.vqSave_('v-vendor'); await settle(); h += X.els['e-dlg'].innerHTML + X.els['v-vendor-w'].innerHTML;
     X.ctx.onDlgInput_({ target: { id: 'v-content' } }); X.ctx.closeAsk_(''); h += X.els['d-ask'].innerHTML;
     t('検索語・カルテ・業者のその場の追加・確かめに <img onerror> が入っても要素が生まれない', !/<img|<script/i.test(h) && (h.match(/&lt;img src=x onerror=alert\(1\)&gt;/g) || []).length >= 8, (h.match(/<(img|script)[^>]*/gi) || []).slice(0, 3));
+  }
+
+  group('11b. 写真・PDF（2026-12-06 本人指示: 保存前にも付けられる・一覧に数・縮める判定・大きく見る）');
+  {
+    const store = {};
+    const reg = (a) => ({ ok: true, row: { id: 'fn' + a.p_name.length, event_id: a.p_event_id, name: a.p_name, mime: a.p_mime, size: a.p_size, object_key: 't1/' + a.p_event_id + '/fn' + a.p_name.length + '.' + (a.p_mime === 'application/pdf' ? 'pdf' : 'jpg') } });
+    const L = await opened({ rpc: { eq_list: okList(), eq_save_event: saver(store), eq_register_file: reg, eq_remove_file: () => ({ ok: true }) }, tables: { eq_files: [{ event_id: 'e1' }, { event_id: 'e1' }] } });
+    L.ctx.tab = 'events'; L.ctx.paintAll_();
+    let ev = L.els['p-events'].innerHTML;
+    t('一覧: 「添付」の列に記録ごとの数（e1 は 📎 2）', /<th scope="col" class="c-att">添付<\/th>/.test(ev) && /<td data-label="添付" class="c-att"><div class="v"><span class="clip-n" aria-label="添付 2件">📎 2<\/span><\/div><\/td>/.test(ev), ev.slice(0, 200));
+    t('一覧: 基準日を押すとその記録を開く（行の中の主な入口）', /<button type="button" class="lk" data-act="event-edit" data-id="e1">2026-05-03<\/button>/.test(ev));
+    t('一覧: 4つの日付は入っている日だけを1行で短く出す（基準日と同じ年は 月/日）', /<span class="dts"><span>故障 5\/1<\/span><span>対応 5\/3<\/span><\/span>/.test(ev) && !/依頼 /.test(ev));
+    const k = L.els['e-kpi'];
+    t('いまの状況: 札を出し、押すとそのタブへ（期限切れ→予定・費用→費用）', !k.hidden && /data-tab="sched"><span class="kl">期限切れの予定<\/span>/.test(k.innerHTML) && /data-tab="cost"><span class="kl">2026年度の費用<\/span><span class="kn">11,000<span class="ku">円<\/span>/.test(k.innerHTML), k.innerHTML.slice(0, 300));
+    t('タブの数: 設備 1・対応の記録 1・業者 1', L.els['tc-assets'].textContent === '1' && L.els['tc-events'].textContent === '1' && L.els['tc-vendors'].textContent === '1');
+    L.ctx.openEvent_(null, 'room:101', 'a1');
+    let dlg = L.els['e-dlg'].innerHTML;
+    t('新しい記録の窓: 保存の前でも写真・PDF の置き場所（選ぶ・ドラッグ・貼り付け）がある', /写真・PDF（現場の写真・領収書・見積書・点検票）/.test(dlg) && /<div class="drop" id="d-drop">/.test(dlg) && /data-act="file-pick"/.test(dlg) && /id="d-file" type="file"/.test(dlg) && !/記録を保存した後に/.test(dlg));
+    t('カメラのボタンはタッチの端末だけ（PC では出さない）', !/data-act="file-cam"/.test(dlg));
+    t('保存と閉じるは窓の下の帯（dlg-foot）にまとめる', /<div class="dlg-foot"><p class="msg" id="d-msg" role="alert"><\/p>/.test(dlg));
+    await L.ctx.addFiles_([{ name: '現場.jpg', type: 'image/jpeg', size: 2048 }, { name: '大きい.pdf', type: 'application/pdf', size: 10485761 }, { name: '表.xlsx', type: 'application/vnd.ms-excel', size: 10 }]); await settle();
+    t('保存前: 選んだ写真は並べるだけで、まだ送らない（台帳・置き場とも0）', L.ctx.pend.length === 1 && L.rpcs('eq_register_file').length === 0 && L.stores().length === 0 && /class="pend"/.test(L.els['d-files'].innerHTML) && /保存すると、この1件も一緒に付けます/.test(L.els['d-files'].innerHTML));
+    t('保存前: 10MB を超える PDF・写真でも PDF でもない物は並べず、理由を出す', /PDF は 10MB までです/.test(L.els['d-fmsg'].textContent) && /JPEG・PNG・PDF と写真だけ/.test(L.els['d-fmsg'].textContent));
+    t('保存前: 並べたら「保存していない入力」として閉じる前に確かめる', L.ctx.form.dirty === true);
+    L.ctx.act_('file-view', { getAttribute: (kk) => (kk === 'data-fid' ? 'p:1' : null) });
+    t('写真を押すと窓の中で大きく見られる（閉じるボタンつき）', /class="viewer"/.test(L.els['d-viewer'].innerHTML) && /<img src="blob:kakuu-1" alt="現場.jpg">/.test(L.els['d-viewer'].innerHTML) && /data-act="view-close"/.test(L.els['d-viewer'].innerHTML));
+    L.ctx.act_('view-close', null);
+    t('大きく見る窓を閉じる', L.els['d-viewer'].innerHTML === '' && L.ctx.viewAt === '');
+    L.el('v-place').value = 'room:101'; L.el('v-asset').value = 'a1'; L.el('v-etype').value = 'inspection'; L.el('v-handled').value = '2026-11-02'; L.el('v-amount').value = '0';
+    const ok = await L.ctx.saveForm_(); await settle(80);
+    const se = L.rpcs('eq_save_event')[0], rg = L.rpcs('eq_register_file'), up = L.stores().filter((x) => x.op === 'upload');
+    t('保存: 記録を保存してから、並べた写真を台帳 → 置き場の順で付ける', ok === true && !!se && rg.length === 1 && rg[0].args.p_event_id === 'new-1' && rg[0].args.p_mime === 'image/jpeg' && up.length === 1 && up[0].args[1] === '現場.jpg', { rg, up });
+    t('保存: 全部付いたら窓を閉じ「保存しました（写真・PDF 1件）」・一覧の数も 1', L.ctx.form === null && L.toasts.some((x) => /保存しました（写真・PDF 1件）/.test(x)) && L.ctx.fileCnt['new-1'] === 1 && L.ctx.pend.length === 0, L.toasts);
+    const F = await opened({ rpc: { eq_list: okList(), eq_save_event: saver({}), eq_register_file: reg, eq_remove_file: () => ({ ok: true }) }, storage: { upload: () => ({ data: null, error: { message: 'boom' } }) } });
+    F.ctx.openEvent_(null, 'room:101', 'a1');
+    await F.ctx.addFiles_([{ name: '領収書.pdf', type: 'application/pdf', size: 4096 }]); await settle();
+    F.el('v-place').value = 'room:101'; F.el('v-etype').value = 'repair'; F.el('v-amount').value = '0';
+    await F.ctx.saveForm_(); await settle(80);
+    t('保存: 置けなかった時は台帳から外し、保存済みの記録の窓を開き直して理由を出す（記録は残る）', F.rpcs('eq_remove_file').length === 1 && F.ctx.form && F.ctx.form.kind === 'event' && F.ctx.form.row.id === 'new-1'
+      && /記録は保存しました。/.test(F.els['d-msg'].textContent) && /領収書.pdf: 置けませんでした/.test(F.els['d-msg'].textContent), F.els['d-msg'].textContent);
+    const G = await opened({ rpc: { eq_list: okList(), eq_register_file: reg } });
+    G.ctx.openEvent_('e1'); await settle();
+    await G.ctx.uploadFiles_([{ name: 'iPhone.HEIC', type: '', size: 4000000 }]); await settle();
+    t('縮められない写真（HEIC などを読めない端末）は送らず、JPEG・PNG・PDF で付けるよう案内する', G.rpcs('eq_register_file').length === 0 && /この形式の写真は読めませんでした/.test(G.els['d-fmsg'].textContent));
+    G.ctx.filter = { etype: 'repair', kind: '', place: '', vendor: 'v1', fy: '' }; G.ctx.tab = 'events'; G.ctx.paintAll_();
+    t('絞り込みがある時だけ「絞り込みを外す」を出し、押すと全部外す', /data-act="f-clear"/.test(G.els['p-events'].innerHTML) && (G.ctx.act_('f-clear', null), G.ctx.filter.etype === '' && G.ctx.filter.vendor === '' && !/data-act="f-clear"/.test(G.els['p-events'].innerHTML)));
+    G.ctx.closeDlg_();
+    const H = await opened({ rpc: { eq_list: okList(), eq_save_event: saver({}) } });
+    H.ctx.openEvent_(null, 'room:101', null);
+    await H.ctx.addFiles_([{ name: BAD + '.jpg', type: 'image/jpeg', size: 100 }]); await settle();
+    H.ctx.act_('file-view', { getAttribute: (kk) => (kk === 'data-fid' ? 'p:1' : null) });
+    const fh = H.els['d-files'].innerHTML + H.els['d-viewer'].innerHTML;
+    t('危険なファイル名も小さな絵・大きく見る窓でエスケープする', /&lt;img src=x onerror=alert\(1\)&gt;/.test(fh) && !/<img src=x/.test(fh) && !/<script>/.test(fh));
+    H.ctx.act_('view-close', null);
+    H.ctx.prepN = 1; H.el('v-place').value = 'room:101'; H.el('v-amount').value = '0';
+    const blocked = await H.ctx.saveForm_();
+    t('写真を確かめている間は保存しない（縮めた写真が黙って消えないように）', blocked === false && H.rpcs('eq_save_event').length === 0 && /確かめ終えるまで/.test(H.els['d-msg'].textContent));
+    t('写真を確かめている間は閉じない', H.ctx.closeAsk_('') === false && H.ctx.form !== null);
+    H.ctx.prepN = 0;
+    let pv = false; const ta = { tagName: 'TEXTAREA' };
+    H.ctx.onPaste_({ target: ta, clipboardData: { files: [{ name: 'x.png', type: 'image/png', size: 5 }], getData: () => '表の文字' }, preventDefault() { pv = true; } });
+    t('入力欄へ文字と絵の両方を貼る時は横取りしない（文字がそのまま入る）', pv === false);
+    G.ctx.closeDlg_();
+    t('窓を閉じると保存前の写真と小さな絵（blob の URL）を捨てる', G.ctx.pend.length === 0 && Object.keys(G.ctx.thumbs).length === 0);
   }
 
   group('12. 読み込む部品の並び・CSP・作法');
