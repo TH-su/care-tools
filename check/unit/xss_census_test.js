@@ -431,8 +431,6 @@ const CENSUS = {
     [F, "$('h-who').innerHTML='<b>入居者を選んでください</b>'"]
   ],
   "equip-log.html": [
-    [F, "g.innerHTML='<h2>この画面は事務所のパソコンで使います</h2><p>この端末は「現場」として設定されているため、設備・修繕の記録は開きません。</p><p><a class=\"btn\" href=\"index.html\">メニューへ戻る</a></p>'"],
-    [F, "if(x) x.innerHTML=''"],
     [E, "if(tab==='map') p.innerHTML=mapHtml_()"],
     [E, "else if(tab==='assets') p.innerHTML=assetsHtml_()"],
     [E, "else if(tab==='events') p.innerHTML=eventsHtml_()"],
@@ -443,14 +441,9 @@ const CENSUS = {
     [E, "w.innerHTML=vendorInner_(id,cur)"],
     [E, "if(c&&form&&form.kind==='card'&&String(form.row.id)===cardFor) c.innerHTML=cardEventsHtml_(form.row)"],
     [E, "d.innerHTML='<div class=\"dlg-in\">'+html+'</div>'"],
-    [F, "d.innerHTML=''"],
     [E, "c.innerHTML=form.row.id!=null?filesHtml_(form.row):pendHtml_()"],   /* 添付の一覧（保存済みは台帳の名前・保存前は選んだファイルの名前。名前・大きさ・blob の URL は全部 esc を通る・2026-12-06） */
     [E, "if(v) v.innerHTML=viewerHtml_()"],   /* 写真を大きく見る窓（名前・blob の URL は esc を通る） */
-    [F, "k.innerHTML=''"],
-    [E, "k.innerHTML=card(o.overdue?'over':'','sched','期限切れの予定',o.overdue,'件')+card(o.soon?'soon':'','sched','30日以内の予定',o.soon,'件')+ card(o.repairing?'soon':'','assets','修理中の設備',o.repairing,'台')+card('','assets','使っている設備',o.active,'台','active')+ card('','cost',o.fy+'年度の費用',Number(o.fyAmount).toLocaleString('ja-JP'),'円')+card('','events',o.fy+'年度の記録',o.fyCount,'件','fycount')"],   /* いまの状況の札（数と決まった文だけ・card が esc を通す） */
     [E, "if(p) p.innerHTML=evPrintHtml_()"],   /* 点検・修繕の記録の紙（2026-11-14）。記録・業者・設備・場所・増やした項目・検索語は全部 esc を通る */
-    [F, "if(p) p.innerHTML=''"],
-    [F, "a.innerHTML='<p>保存していない入力があります。保存せずに閉じますか？</p><div class=\"acts\"><button type=\"button\" class=\"btn\" data-act=\"ask-no\">入力に戻る</button><button type=\"button\" class=\"btn ng\" data-act=\"ask-ok\">保存せずに閉じる</button></div>'"]
   ],
   "care-schedule.html": [
     [E, "p.innerHTML = h"],   /* 「この方の画面 ▾」の一覧。部品（su-resident-hop.js）が全部の値を esc して返す（試験 resident_hop_test） */
