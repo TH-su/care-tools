@@ -72,7 +72,7 @@
 
   /* 伏せ字の辞書。self は本人 {name, kana}、others はほかの方の {name, kana} の一覧（文字列だけ・記録は持たない）。
      長い語から先に置き換える。本人とほかの方で同じ語（同じ姓など）は本人を優先しない＝〔他の方〕にもしない（あいまいなので本人側に寄せる） */
-  function maskDict(self, others) {
+  function maskDict(self, others, staff) {
     var dict = [];
     var seen = {};
     function push(w, tag) { if (seen[w]) return; seen[w] = tag; dict.push({ w: w, tag: tag }); }
@@ -83,21 +83,30 @@
       if (normName(o.name) === normName(self && self.name)) return;
       nameVariants(o.name, o.kana).forEach(function (w) { push(w, OTHER); });
     });
+    /* 記入者（職員）の名前は〔ある方〕に伏せる。役割・時の語だけの記入（夜勤者・日勤）は辞書に入れない */
+    (staff || []).forEach(function (nm) {
+      var s0 = nfkc(nm).replace(/[(（][^)）]*[)）]/g, '').replace(/(様|さん|殿)$/, '').trim();
+      if (!s0 || ROLE_RE.test(s0) || COMMON_WORD.test(s0) || /^(?:夜勤|日勤|早番|遅番|デイ|事務所|職員|不明)/.test(s0)) return;
+      nameVariants(s0, '').forEach(function (w) { if (!/^[ぁ-ゖァ-ヶー]{1,2}$/.test(w)) push(w, SOME); });
+    });
     dict.sort(function (a, b) { return b.w.length - a.w.length; });
     return dict;
   }
   /* 敬称の前の語（名簿に無い呼び方・空白の無い氏名の姓・1字の姓・記入者の名前）を〔ある方〕に伏せる。
      続き柄・職種（娘さん・看護師さん）と時の語（昨日・今朝）は残し、その前に付いた名前だけを伏せる。
      「様子」「同様」「氏名」は敬称として読まない */
-  var HON_RE = /([一-龥々〆ヵヶァ-ヴー]{1,10}(?:[ぁ-ゖ]{1,6}(?:[一-龥々]{1,2})?)?)[ \u3000]{0,2}(さん|さま|様(?![子々式相便])|氏(?!名)|君|くん|ちゃん|殿(?!部)|先生|医師|看護師|看護婦|主任|師長|婦長|リーダー|ナース|ドクター|生活相談員|相談員|施設長|院長|所長|管理者|サ責|ヘルパー|薬剤師|栄養士|msw|ns|dr|cm|cw|sw|pt|ot|st|ケアマネ)(?![a-z])/gi;
+  /* 敬称と職種の一覧は1つだけ持ち、照合の式はここから作る（一覧どうしのずれから名前が漏れたため）。長い語を先に置く */
+  var JOBS = '先生|医師|看護師|看護婦|看護助手|主任|師長|婦長|リーダー|ナース|ドクター|生活相談員|相談員|施設長|院長|所長|事務長|部長|課長|係長|管理者|サ責|ヘルパー|ケアワーカー|介護福祉士|介護士|理学療法士|作業療法士|言語聴覚士|歯科衛生士|機能訓練指導員|指導員|支援員|事務員|薬剤師|栄養士|psw|msw|ns|dr|cm|cw|sw|pt|ot|st|ケアマネ';
+  var POLITE = 'さん|さま|様(?![子々式相便])|氏(?!名)|君|くん|ちゃん|殿(?!部)';
+  var HON_RE = new RegExp('([一-龥々〆ヵヶァ-ヴー]{1,10}(?:[ぁ-ゖ]{1,6}(?:[一-龥々]{1,2})?)?)[ \\u3000]{0,2}(' + POLITE + '|' + JOBS + ')(?![a-z])', 'gi');
   var LEAD_RE = /^(?:一昨日|昨日|今日|明日|本日|今朝|今夜|昨夜|昨晩|夕方|夜間|日中|先日|毎日|前回|今回|後日|翌日|前日|朝食後|昼食後|夕食後|朝食前|昼食前|夕食前|朝食時|昼食時|夕食時|食後|食前|入浴後|入浴前|入浴時|入浴中|介助時|介助中|排泄時|起床時|就寝前|就寝時|訪問時|来所時|来訪時|面会時|面会中|帰宅後|受診後|受診時|記入者|報告者|訪問看護(?![師])|訪問診療|訪看(?![師護])|主治医(?![師])|往診|嚥下評価|担当(?![者])|朝方|夜中|午前|午後|トイレ|リハビリ|デイ|居室|食堂|ホール)/;  // 1字の語は姓の頭と見分けられないので剥がさない（「中」で始まる姓の頭を残さない）
   var ROLE_RE = /(?:ご本人|本人|お客|客|担当者|施設長|看護主任|主任|栄養士|介護福祉士|介護士|事務所|事務|厨房|同室者|隣室者|調理員|調理師|理学療法士|美容師|理容師|作業療法士|言語聴覚士|機能訓練指導員|指導員|師長|所長|社長|部長|課長|係長|リーダー|サ責|サービス提供責任者|生活相談員|支援員|訪問看護師|歯医者|訪問歯科|訪問診療|看護師長|長女|長男|次女|次男|三女|三男|主人|婿|義母|義父|義姉|義兄|義妹|義弟|医者|歯科|訪看|訪問看護|看護|薬局|病院|夜勤者|日勤者|夜勤|日勤|早番|遅番|娘|息子|奥|嫁|妻|夫|旦那|孫|姉|兄|妹|弟|皆|看護師|職員|先生|主治医|医師|家族|利用者|入居者|患者|ヘルパー|ケアマネージャー|ケアマネ|薬剤師|ドクター|管理者|相談員|担当|業者|友人|知人|方|母|父|叔母|叔父|伯母|伯父|姪|甥|運転手|ドライバー)$/;
   var NOT_NAME = /^(?:同|模|仕|異|多|各|貴|皆|今|一|摂|水|ご|お|准|仏|神)$/;
-  var JOB_HON = /^(?:先生|医師|看護師|看護婦|主任|師長|婦長|リーダー|ナース|ドクター|生活相談員|相談員|施設長|院長|所長|管理者|サ責|ヘルパー|薬剤師|栄養士|msw|ns|dr|cm|cw|sw|pt|ot|st|ケアマネ)$/i;
+  var JOB_HON = new RegExp('^(?:' + JOBS + ')$', 'i');
   var KANA_ONLY = /^[ぁ-ゖ]+$/;
   var PRE_JOB = /(?:訪問|担当|主治|当直|病棟|外来|往診|夜勤|日勤|看護|介護|在宅|施設|嘱託|訪看|歯科|科|院|局|所|センター|ステーション|デイ|担当の|の)$/;
   /* 職種の前の漢字の語が、記録のふつうの語（嚥下評価・状態確認 など）で終わる時は名前として読まない */
-  var JOB_NOUN = /(?:評価|低下|上昇|報告|確認|連絡|相談|指示|受診|処置|往診|訪問|面談|面会|説明|依頼|対応|診察|診療|検査|測定|服薬|内服|投与|発熱|転倒|嘔吐|疼痛|状態|経過|様子|来訪|来所|同行|同席|不在|変更|中止|開始|継続|処方|指導|介入|予定|希望|要望|訓練|ケア|リハ|リハビリ|包括|居宅|整形|嚥下|内科|外科|介護|看護|生活|管理|病|科)$/;
+  var JOB_NOUN = /(?:評価|低下|上昇|報告|確認|連絡|相談|指示|受診|処置|往診|訪問|面談|面会|説明|依頼|対応|診察|診療|検査|測定|服薬|内服|投与|発熱|転倒|嘔吐|疼痛|状態|経過|様子|来訪|来所|同行|同席|不在|変更|中止|開始|継続|処方|指導|介入|予定|回診|希望|要望|訓練|ケア|リハ|リハビリ|包括|居宅|整形|嚥下|内科|外科|介護|看護|生活|管理|病|科)$/;
   /* かなの尻尾が助詞・送りがな1字（を・に・し・く・じ・れ）か、あり・なし・にて・より などで終わる時
      （発熱があり医師・眠剤を医師・同じ様に・お疲れ様）は名前として読まない。2字以上のかなの名（とし・ひろし・あき）は名前として読む */
   var TAIL_ONE = /^(?:[をにでがへはもとやのてたるじくれっしいかけせ]|より|から|まで|にて|して|では|には|とは|にも|でも)$/;
@@ -106,13 +115,14 @@
   var TAIL_PHRASE = /(?:ので|のため|ため|には|では|とは|にも|でも|ても|ながら|ように|ような|けど|けれど|ずつ|から|まで)$/;
   function tailNotName(k) { return TAIL_ONE.test(k) || TAIL_END.test(k) || TAIL_PHRASE.test(k); }
   /* 照合の w の中に前の人の敬称・職種が入った時（甲乙さんが丙丁さん・甲乙さんが看護師）は、そこで切ってそれぞれ読む */
-  var INNER_HON = /(さん|さま|様|ちゃん|くん|君|殿|先生|医師|看護師|看護婦|主任|師長|婦長|リーダー|ナース|ドクター|相談員|施設長|院長|所長|管理者|サ責|ヘルパー|薬剤師|栄養士|ケアマネ|ns|dr|cm|pt|ot|st)(?=[ぁ-ゖ])/gi;
+  var INNER_HON = new RegExp('(さん|さま|様|ちゃん|くん|君|殿|' + JOBS + ')(?=[ぁ-ゖ])', 'gi');
   var KATA_JOB = /^(?:デイ|デイサービス|リハビリ|リハ|ケア|ホーム|クリニック|ステーション|センター|ショート|ショートステイ|サービス|ナース|ヘルパー|ケアマネ|ドクター|ベテラン|フロア|ユニット|チーム|メイン|サブ|パート|ボランティア)$/;
-  var PRE_JOB_LONG = /(?:訪問|担当|主治|当直|病棟|外来|往診|夜勤|日勤|看護|介護|在宅|施設|嘱託|訪看|歯科|センター|ステーション|デイ|担当の)$/;
+  var PRE_JOB_LONG = /(?:機能訓練|生活|管理|訪問|担当|主治|当直|病棟|外来|往診|夜勤|日勤|看護|介護|在宅|施設|嘱託|訪看|歯科|センター|ステーション|デイ|担当の)$/;
   /* ひらがなだけの2〜6字の語に敬称・職種が付いた形。前がかな・漢字でない所からだけ読む（漢字＋かなの名は HON_RE が読む） */
-  var KANA_NAME_RE = /(^|[^ぁ-ゖ一-龥々〆ヵヶァ-ヴー])([ぁ-ゖ]{2,6})([ \u3000]{0,2})(さん|さま|ちゃん|くん|先生|医師|看護師|看護婦|主任|師長|リーダー|ns|dr|ケアマネ)(?![a-z])/gi;
+  var KANA_NAME_RE = new RegExp('(^|[^ぁ-ゖ一-龥々〆ヵヶァ-ヴー])([ぁ-ゖ]{2,6}|[ぁ-ゖ]{1,4}[子江代美恵枝世乃香奈])([ \\u3000]{0,2})(' + POLITE + '|' + JOBS + ')(?![a-z])', 'gi');
   /* ひらがなで書くふつうの呼び方（みなさん・おばあさん・たくさん・あかちゃん） */
-  var KANA_WORD = /^(?:みな|みんな|おばあ|おじい|ばあ|じい|おかあ|かあ|おとう|とう|おねえ|ねえ|おにい|にい|おく|おじ|おば|あか|ぼっ|おじょう|じょう|たく|おつかれ|ごくろう|おかげ|おきゃく|おいしゃ|おまわり|おひめ|おぼっ|おこ|おかみ|だんな|おしゃれ|ごしゅじん|しゅじん|おまえ|こども|あいて|むすめ|むすこ|まご|およめ)$/;
+  var KANA_WORD = /^(?:みな|みんな|おばあ|おじい|ばあ|じい|おかあ|かあ|おとう|とう|おねえ|ねえ|おにい|にい|おく|おじ|おば|あか|ぼっ|おじょう|じょう|たく|おつかれ|ごくろう|おかげ|おきゃく|おいしゃ|おまわり|おひめ|おぼっ|おこ|おかみ|だんな|おしゃれ|ごしゅじん|しゅじん|おまえ|こども|あいて|むすめ|むすこ|まご|およめ|ごちそう|おせわ|おだいじ|おきのどく|おまち|おそまつ|おひさし)$/;
+  var COMMON_WORD = /(?:本日|昨日|今日|今朝|夕方|夜間|日中|午前|午後|朝食|昼食|夕食|朝|昼|夜|時|分|転倒|発熱|嘔吐|入浴|排便|排尿|受診|服薬|内服|摂取|全量|完食|入院|退院|面会|来所|帰宅|外出|起床|就寝|食事|水分|体温|血圧|脈拍|特変|異常|変化|様子|状態|居室|食堂|夜勤|日勤|報告|連絡|確認|対応|実施|終了|開始|継続|中止|良好|安定|不穏)$/;
   function maskHonor(t) {
     var n = 0;
     var hits = [];
@@ -126,11 +136,22 @@
         n += r.count; hits = hits.concat(r.hits);
         return r.text + one(w.slice(cut), hon, w.slice(cut) + hon);
       }
-      if (KANA_ONLY.test(w)) return m;                      // かなだけ（みなさん・おばあさん・が）は名前として読まない
+      if (KANA_ONLY.test(w)) {                              // かなだけ（みなさん・おばあさん・が）は名前として読まない
+        var kp = /^([のがはにへとをも]?)([ぁ-ゖ]{2,6})$/.exec(w);   // 職種・敬称の後の「の」＋かなの名（看護師のゆみさん）は伏せる
+        if (!kp || KANA_WORD.test(kp[2]) || tailNotName(kp[2]) || /[をにでがへはて]$/.test(kp[2])) return m;
+        n++; hits.push(kp[2] + hon); return kp[1] + SOME + hon;
+      }
       var mid = /^(.*?[一-龥々〆ヵヶァ-ヴー])([ぁ-ゖ]+)([一-龥々]{1,2})$/.exec(w);   // 漢字＋かな＋漢字（とも子・家族と甲）
       if (mid && tailNotName(mid[2])) { lead = mid[1] + mid[2]; w = mid[3]; }      // 間のかなが助詞なら、後ろの漢字だけを名前として読む
       var tail = (/[ぁ-ゖ]+$/.exec(w) || [''])[0];
       if (tail && tailNotName(tail)) return lead + w + hon;   // 助詞・言い回しで終わるかな（医師に報告・たくさん・念のため）は名前ではない
+      var kt = /^(.*?[一-龥々〆ヵヶァ-ヴー])([のがはと])([ぁ-ゖ]{2,6})$/.exec(w);   // 「本人のおばあさん」「甲乙のおばあさん」: かなの呼び方の前だけを名前として読む
+      if (kt && KANA_WORD.test(kt[3])) {
+        var hd = kt[1];
+        while (hd && (mm = LEAD_RE.exec(hd))) { lead += mm[0]; hd = hd.slice(mm[0].length); }
+        if (!hd || NOT_NAME.test(hd) || ROLE_RE.test(hd) || COMMON_WORD.test(hd) || /^ご?本人$/.test(hd)) return lead + hd + kt[2] + kt[3] + hon;
+        n++; hits.push(hd); return lead + SOME + kt[2] + kt[3] + hon;
+      }
       if (hon === '師長' && /看護$/.test(w)) { w = w.slice(0, -2); hon = '看護師長'; }   // 〇〇看護師長
       if (hon === '氏' && /摂$/.test(w)) return lead + w + hon;   // 摂氏
       if (JOB_HON.test(hon)) {
@@ -148,23 +169,36 @@
       hits.push(w + role + hon);
       return lead + SOME + role + hon;
     }
-    var out = String(t).replace(KANA_NAME_RE, function (m, pre, w, sp, hon) {   // 「ゆみさんへ」「こうの先生」
-      if (KANA_WORD.test(w) || tailNotName(w) || /[をにでがへはて]$/.test(w) || (/^(?:医師|看護師|看護婦)$/.test(hon) && /[てでりくい]$/.test(w))) return m;
+    var out = String(t).replace(/(さん|さま|様|ちゃん|くん|君)の([ぁ-ゖ]{2,6})(さん|さま|様|ちゃん|くん|君)/g, function (m, h1, w, h2) {   // 「お嫁さんのあやさん」
+      if (KANA_WORD.test(w) || tailNotName(w) || /[をにでがへはて]$/.test(w)) return m;
+      n++; hits.push(w + h2); return h1 + 'の' + SOME + h2;
+    });
+    out = out.replace(KANA_NAME_RE, function (m, pre, w, sp, hon) {   // 「ゆみさんへ」「こうの先生」
+      if (KANA_WORD.test(w) || tailNotName(w) || /[をにでがへはて]$/.test(w) || (/^(?:医師|看護師|看護婦)$/.test(hon) && /[てでく]$/.test(w))) return m;
       n++; hits.push(w + sp + hon); return pre + SOME + hon;
     });
-    out = out.replace(/([一-龥々]{1,4})[ 　]{1,2}([ぁ-ゖ]{2,6})(さん|さま|様|ちゃん|くん)/g, function (m, sei, mei, hon) {   // 「乙川 ともさん」
+    out = out.replace(/([一-龥々]{1,4})[ 　]{1,2}([ぁ-ゖ]{2,6}|[ぁ-ゖ]{1,4}[一-龥々]{1,2})(さん|さま|様|ちゃん|くん)/g, function (m, sei, mei, hon) {   // 「乙川 ともさん」
       if (NOT_NAME.test(sei) || ROLE_RE.test(sei)) return m;
       n++; hits.push(sei + ' ' + mei + hon); return SOME + hon;
+    });
+    out = out.replace(/(^|[^a-z])(dr|ns|cm|pt|ot|st)[.．・ 　]{0,2}([一-龥々〆ヵヶ]{1,6})(?=[ぁ-ゖ、。・ 　)）]|$)/gi, function (m, pre, ab, w) {   // 「Dr.甲乙より」「Ns甲乙へ」「Dr甲乙指示」
+      var dn = /済$/.test(w) ? '済' : ''; w = dn ? w.slice(0, -1) : w;   // 「Ns処置済み」
+      if (!w) return m;
+      var tl = /^(.+?)(指示|往診|回診|診察|処方|処置|来訪|来所|対応|確認|報告|連絡|相談|判断|許可)$/.exec(w);
+      if (tl && !NOT_NAME.test(tl[1]) && !ROLE_RE.test(tl[1]) && !JOB_NOUN.test(tl[1]) && !COMMON_WORD.test(tl[1])) { n++; hits.push(ab + tl[1]); return pre + ab + SOME + tl[2] + dn; }
+      if (NOT_NAME.test(w) || ROLE_RE.test(w) || JOB_NOUN.test(w) || COMMON_WORD.test(w) || /^(?:回診|指示|処方|診察|来訪|来所|対応|判断|許可|同行|不在|休み)$/.test(w)) return m;
+      n++; hits.push(ab + w); return pre + ab + SOME + dn;
     });
     out = out.replace(HON_RE, function (m, w, hon) { return one(w, hon, m); });
     return { text: out, count: n, hits: hits };
   }
   /* 「乙川・丙山さん」「丙川と丁山さん」のように並んだ名前と、「乙川 二郎さん」の空白の前の姓も伏せる（「、」は区切りの読点が多いので読まない） */
   /* 読点の前によく来るふつうの語（本日、・転倒、）。読点で並んだ名前（甲乙、丙丁さん）は伏せ、この語だけは残す */
-  var COMMON_WORD = /(?:本日|昨日|今日|今朝|夕方|夜間|日中|午前|午後|朝食|昼食|夕食|朝|昼|夜|時|分|転倒|発熱|嘔吐|入浴|排便|排尿|受診|服薬|内服|摂取|全量|完食|入院|退院|面会|来所|帰宅|外出|起床|就寝|食事|水分|体温|血圧|脈拍|特変|異常|変化|様子|状態|居室|食堂|夜勤|日勤|報告|連絡|確認|対応|実施|終了|開始|継続|中止|良好|安定|不穏)$/;
   function maskList(t) {
-    t = String(t).replace(/(^|[^一-龥々〆ヵヶ])([一-龥々〆ヵヶ]{1,3})[ \u3000]〔ある方〕/g, function (m, pre, w) {   // 「乙川 二郎さん」の空白の前の姓
-      return (NOT_NAME.test(w) || ROLE_RE.test(w) || /^(?:本日|昨日|今日|今朝|夕方|夜間|日中|朝|昼|夜|午前|午後)$/.test(w)) ? m : pre + SOME + ' 〔ある方〕';
+    t = String(t).replace(/(^|[^一-龥々〆ヵヶぁ-ゖァ-ヴー])([一-龥々〆ヵヶ]{1,3}|[ぁ-ゖ]{2,5}|[ァ-ヴー]{2,6})[ \u3000]〔ある方〕/g, function (m, pre, w) {   // 「乙川 二郎さん」「こうの いちろうさん」の空白の前の姓
+      if (/^[ぁ-ゖ]+$/.test(w) && (KANA_WORD.test(w) || tailNotName(w) || /[をにでがへはて]$/.test(w))) return m;
+      if (/^[ァ-ヴー]+$/.test(w) && KATA_JOB.test(w)) return m;
+      return (NOT_NAME.test(w) || ROLE_RE.test(w) || /^(?:本日|昨日|今日|今朝|夕方|夜間|日中|朝|昼|夜|午前|午後|記入|担当|報告|連絡)$/.test(w)) ? m : pre + SOME + ' 〔ある方〕';
     });
     return t.replace(/(^|[^0-9０-９])([一-龥々〆ヵヶ]{1,4})((?:[・、とや,/][一-龥々〆ヵヶ]{1,4})*[・、とや,/]〔(?:ある方|他の方|本人)〕)/g, function (m, pre, w, rest) {
       if (NOT_NAME.test(w) || ROLE_RE.test(w) || (/^[、や,/]/.test(rest) && COMMON_WORD.test(w))) return m;
@@ -224,7 +258,7 @@
      rows   = その方の行だけの配列 [{kind:'resident', name, date:'YYYY-MM-DD', time, shift, body}]
      others = ほかの方の {name, kana} の一覧（伏せ字の辞書にだけ使う）
      → { ok:true, body, refs:[{n, row, date, time}] } か { ok:false, error } */
-  function buildRequest(person, rows, others) {
+  function buildRequest(person, rows, others, staff) {
     if (!person || typeof person.key !== 'string' || !person.key) return { ok: false, error: 'no_person' };
     if (!Array.isArray(rows) || !rows.length) return { ok: false, error: 'empty' };
     if (normName(person.name) !== person.key) return { ok: false, error: 'mixed' };
@@ -235,7 +269,7 @@
     }
     if (!(Number(person.dup) >= 1)) return { ok: false, error: 'no_roster' };   // 名簿で確かめられない時は送らない側に倒す
     if (rows.length > MAX_ROWS) return { ok: false, error: 'too_long' };
-    var dict = maskDict(person, others);
+    var dict = maskDict(person, others, staff);
     var sorted = rows.slice().sort(function (a, b) {
       var x = String(a.date || '') + ' ' + String(a.time || ''), y = String(b.date || '') + ' ' + String(b.time || '');
       return x < y ? -1 : x > y ? 1 : 0;
