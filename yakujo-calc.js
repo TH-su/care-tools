@@ -17,6 +17,19 @@
   'use strict';
 
   var MAX_DOCS = 20, MAX_PAGES = 10, MAX_LINES = 3000, MAX_TEXT = 300;
+  /* 手で入れる印の理由（薬情よみとり 1.3 が読んだ直後に付ける・2026-12-06 本人指示）。決まった符号だけを受け取り、並びもこの順にそろえる */
+  var MANUAL_CODES = ['skew', 'small', 'hand', 'faint'];
+  var MANUAL_WORDS = { skew: '傾き', small: '字が小さい', hand: '手書きらしい', faint: 'かすれ（FAX など）' };
+  function manualOf(m) {
+    var w = m && typeof m === 'object' && Array.isArray(m.why) ? m.why : [];
+    var why = MANUAL_CODES.filter(function (c) { return w.indexOf(c) >= 0; });
+    var on = !!(m && typeof m === 'object' && m.on === true) && why.length > 0;
+    return { on: on, why: on ? why : [] };
+  }
+  /* 理由の符号 → 画面の文（「傾き・字が小さい」）。知らない符号は出さない */
+  function manualText(why) {
+    return (Array.isArray(why) ? MANUAL_CODES.filter(function (c) { return why.indexOf(c) >= 0; }) : []).map(function (c) { return MANUAL_WORDS[c]; }).join('・');
+  }
 
   function nfkc(s) { var t = String(s == null ? '' : s); try { t = t.normalize('NFKC'); } catch (e) {} return t; }
   /* 照合用: NFKC・空白を除く・末尾の敬称を除く */
@@ -69,7 +82,9 @@
       });
       docs.push({ no: i + 1, file: String(x.file == null ? '' : x.file).slice(0, 200), type: x.type === 'pdf' ? 'pdf' : 'photo',
         error: String(x.error == null ? '' : x.error).slice(0, 200), note: String(x.note == null ? '' : x.note).slice(0, 300),
-        pagesTotal: Math.round(num(x.pagesTotal, 0, 9999)) || pages.length, pages: pages });
+        pagesTotal: Math.round(num(x.pagesTotal, 0, 9999)) || pages.length, pages: pages,
+        /* 手で入れる印（薬情よみとり 1.3 から）。前の版の結果のファイルには無い＝印なし。読めない書類には付けない */
+        manual: x.error ? { on: false, why: [] } : manualOf(x.manual) });
     });
     var skipped = (Array.isArray(d.skipped) ? d.skipped : []).slice(0, 200).map(function (s) {
       return { file: String(s && s.file || '').slice(0, 200), why: String(s && s.why || '').slice(0, 200) };
@@ -355,6 +370,28 @@
         rest: rest.trim().slice(0, 200), use: use, topical: TOPICAL.test(name + ' ' + own), labeled: true });
     });
     return out.length ? out : null;
+  }
+
+  /* 手で入れた行（手で入れる印の書類で、人が原本を見て打った行・2026-12-06 本人指示）→ parseRows と同じ形の行。
+     1行に1剤。行の頭の番号は外し、名前と用法を最初の「空白＋数字・1日・毎食・朝・昼・夕・就寝」で分ける（parseRows の薬名の行と同じ切り方）。
+     施設の定期薬の書き方（「2錠分2 朝夕食後」）は1日量として読む。薬に見えない行も捨てずに返し、名前の一致の確かめ（lineSpec の ⚠）に任せる。
+     page は 0・box は null（原本に枠を描かない）・typed の印を付ける。最大 60 行・1行 200 字 */
+  function typedRows(text, opts) {
+    opts = opts || {};
+    var out = [];
+    String(text == null ? '' : text).replace(/\r\n?/g, '\n').split('\n').slice(0, 200).forEach(function (l) {
+      if (out.length >= 60) return;
+      var t0 = stripEnum(l).replace(/[\t　]+/g, ' ').trim().slice(0, 200);
+      if (!t0) return;
+      var name = t0.replace(/\s+/g, ''), rest = '';
+      /* 規格（5mg・0.5% など・単位はインスリンの量にも使うので切る）の前の空白では切らない（名前から規格が落ちないように・反証レビュー 2026-12-06 指摘2） */
+      var cut = /\s(?=(?:\d(?![\d.,]*\s*(?:mg|ｍｇ|μg|µg|mcg|%|％|mEq)))|1日|毎食|朝|昼|夕|就寝)/i.exec(t0);
+      if (cut) { name = t0.slice(0, cut.index).replace(/\s+/g, ''); rest = t0.slice(cut.index).trim(); }
+      var use = parseUse(rest, null, opts.prnRe);
+      if (!use.per && new RegExp('\\d(?:\\.\\d+)?' + UNIT + '分\\d').test(nfkc(rest).replace(/\s+/g, ''))) use.per = 'day';
+      out.push({ page: 0, box: null, raw: name, own: rest, rest: rest, use: use, topical: TOPICAL.test(name + ' ' + rest), typed: true });
+    });
+    return out;
   }
 
   /* 書類の薬の行を組み立てる。opts.prnRe（頓用の言葉・画面の MED_PRN_RE を渡す） */
@@ -937,6 +974,9 @@
       if (pages.some(function (p) { return !p || p.error; })) why.push('読めなかったページがあります');
       else if (pages.some(function (p) { return !p.img; })) why.push('原本の画像が無いページがあります');
       if (doc.pagesTotal && doc.pagesTotal > pages.length) why.push('全部のページを読んでいません');
+      /* 読み取りの一致が低くなりそうな書類（手で入れる印）は、まとめて反映に入れない（2026-12-06 本人指示） */
+      var mo = manualOf(doc.manual);
+      if (mo.on) why.push('手で入れる印の書類です（' + manualText(mo.why) + '）');
     }
     var j = judge({ id: st.id, dates: st.dates, date: date, today: st.today, identity: true, server: st.server, rows: rows, current: st.current,
       lastChange: st.lastChange, oldChecked: true, sameDay: st.sameDay, ack: false, dupChecked: false, dateChecked: false, yjOf: st.yjOf });
@@ -1051,6 +1091,11 @@
     var rows = (Array.isArray(inp.rows) ? inp.rows : []).filter(function (r) { return r && typeof r === 'object'; });
     var rec = { at: String(inp.at || ''), rows: 0, match: !!inp.autoId && String(inp.autoId) === String(inp.pickId == null ? '' : inp.pickId),
       fixed: 0, name: 0, dose: 0, unit: 0, time: 0, other: 0, unread: 0 };
+    /* 手で入れる印の理由（符号だけ）と、手で入れた行で反映したか（2026-12-06）。手で入れた行は読み取りの行ではないので、行の数に入れない
+       （入れると「直さずに使えた行」が上がり、一致率の注意が出なくなる） */
+    var mo = manualOf(inp.manual);
+    if (mo.on) rec.mk = mo.why;
+    if (inp.typed) { rec.typed = true; return rec; }
     rows.forEach(function (r) {
       if (r.kind === 'left') return;
       rec.rows++;
@@ -1080,6 +1125,14 @@
     });
     /* unread（用法を読めなかった行）は 2026-12-06 に足した項目。前からの記録には無いので、無ければ0（あって形が違えば壊れた記録） */
     if (o.unread !== undefined) { if (!isN(o.unread)) bad = true; else rec.unread = o.unread; }
+    /* mk（手で入れる印の理由）・typed（手で入れた行で反映した）は 2026-12-06 に足した項目。無ければ付けない。
+       mk は決まった符号だけの並び（知らない符号・空・並びでない時は壊れた記録）。typed の記録は読み取りの行を数えない */
+    if (o.mk !== undefined) {
+      if (!Array.isArray(o.mk) || !o.mk.length || o.mk.some(function (c) { return MANUAL_CODES.indexOf(c) < 0; })) bad = true;
+      else rec.mk = MANUAL_CODES.filter(function (c) { return o.mk.indexOf(c) >= 0; });
+    }
+    if (o.typed !== undefined) { if (o.typed !== true) bad = true; else rec.typed = true; }
+    if (rec.typed && rec.rows) bad = true;
     if (bad || rec.fixed + rec.unread > rec.rows) return null;
     return rec;
   }
@@ -1098,9 +1151,11 @@
   }
   /* 直近の集計。{n, match, rows, fixed, name, dose, unit, time, other} */
   function summarize(list) {
-    var s = { n: 0, match: 0, rows: 0, fixed: 0, name: 0, dose: 0, unit: 0, time: 0, other: 0, unread: 0 };
+    var s = { n: 0, match: 0, rows: 0, fixed: 0, name: 0, dose: 0, unit: 0, time: 0, other: 0, unread: 0, mk: 0, typed: 0, mkWhy: {} };
     (Array.isArray(list) ? list : []).map(cleanMetric).filter(function (x) { return x; }).slice(-METRIC_MAX).forEach(function (r) {
       s.n++; if (r.match) s.match++;
+      if (r.mk) { s.mk++; r.mk.forEach(function (c) { s.mkWhy[c] = (s.mkWhy[c] || 0) + 1; }); }
+      if (r.typed) s.typed++;
       ['rows', 'fixed', 'name', 'dose', 'unit', 'time', 'other', 'unread'].forEach(function (k) { s[k] += r[k]; });
     });
     return s;
@@ -1109,7 +1164,8 @@
   function metricText(s) {
     if (!s || !(s.n > 0)) return 'まだ記録がありません';
     return '直近 ' + s.n + ' 件：名簿の一致 ' + s.match + '/' + s.n + ' 件（' + Math.round(s.match / s.n * 100) + '%）・人が直した行 ' +
-      s.fixed + '/' + s.rows + ' 行（薬名 ' + s.name + '・量 ' + s.dose + '・単位 ' + s.unit + '・時点 ' + s.time + '・その他 ' + s.other + '）';
+      s.fixed + '/' + s.rows + ' 行（薬名 ' + s.name + '・量 ' + s.dose + '・単位 ' + s.unit + '・時点 ' + s.time + '・その他 ' + s.other + '）' +
+      (s.mk > 0 ? '・手で入れる印 ' + s.mk + ' 件（' + MANUAL_CODES.filter(function (c) { return s.mkWhy && s.mkWhy[c]; }).map(function (c) { return MANUAL_WORDS[c] + ' ' + s.mkWhy[c]; }).join('・') + '／手で入れた行で反映 ' + (s.typed || 0) + ' 件）' : '');
   }
 
   /* 一致率の注意（2026-12-06 本人指示・値は仮置き）──
@@ -1288,7 +1344,7 @@
   }
 
   var api = { parseResult: parseResult, assign: assign, findDates: findDates, datesIn: datesIn, parseUse: parseUse,
-    parseRows: parseRows, looksDrug: looksDrug, stripEnum: stripEnum, snap: snap, lineSpec: lineSpec, shortDays: shortDays, splitMaker: splitMaker, stem: stem, matchCurrent: matchCurrent, sameMeaning: sameMeaning, buildRows: buildRows, judge: judge, buildAfter: buildAfter,
+    parseRows: parseRows, typedRows: typedRows, manualOf: manualOf, manualText: manualText, MANUAL_CODES: MANUAL_CODES, looksDrug: looksDrug, stripEnum: stripEnum, snap: snap, lineSpec: lineSpec, shortDays: shortDays, splitMaker: splitMaker, stem: stem, matchCurrent: matchCurrent, sameMeaning: sameMeaning, buildRows: buildRows, judge: judge, buildAfter: buildAfter,
     startDate: startDate, useDate: useDate, bulkCheck: bulkCheck, clinicPlan: clinicPlan, planRows: planRows, replaceAll: replaceAll, parseLabeled: parseLabeled, cleanDrugName: cleanDrugName, canonKey: canonKey, yjIndex: yjIndex, yjOf: yjOf, yjLookup: function (text) { var idx = yjIndex(text); return idx ? function (name) { return yjOf(name, idx); } : null; }, lineName: lineName, drugKey: drugKey,
     fnv8: fnv8, srcKey: srcKey, logRows: logRows, nz: nz, kn: kn, dist: dist,
     correctionKinds: correctionKinds, metricOf: metricOf, metricsLoad: metricsLoad, metricsSave: metricsSave, summarize: summarize, metricText: metricText, metricAlert: metricAlert,

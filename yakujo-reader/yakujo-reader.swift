@@ -9,6 +9,8 @@
 // - 結果のファイル（読んだ文字・ページの画像＝個人情報）は、本人だけが読める権限（600）で書く
 // - 画面（ターミナル）には件数と時間だけを出す。ファイル名・読んだ文字は出さない
 // - 読まなかったもの（ファイル・ページ）は、理由を結果に残す。黙って捨てない
+// - 一致率が低くなりそうな書類（傾き・字が小さい・手書きらしい・かすれ）は、読んだ直後に見分けて「手で入れる」の印（manual）を付ける。
+//   見分けの理由と測った値は、ファイル名・読んだ文字を入れずに記録のファイル（3つ目の引数）へ足す（本人指示 2026-12-06・目安の値は仮置き）
 import Foundation
 import Vision
 import ImageIO
@@ -16,7 +18,7 @@ import CoreGraphics
 import PDFKit
 import UniformTypeIdentifiers
 
-let READER_VERSION = "1.2"
+let READER_VERSION = "1.3"
 let MAX_DOCS = 20                 // 1回に読む書類の数
 let MAX_BYTES = 10 * 1024 * 1024  // 1ファイルの大きさ
 let MAX_PAGES = 10                // PDF 1つのページ数
@@ -25,13 +27,23 @@ let OCR_LONG_SIDE = 4032          // 読む時の画像の長い辺
 let IMG_LONG_SIDE = 2000          // 結果に入れるページの画像の長い辺
 let IMG_QUALITY = 0.75
 let IMAGE_EXT: Set<String> = ["heic", "heif", "jpg", "jpeg", "png"]
+// 手で入れる印の目安（2026-12-06・仮置き。記録の値を見て直す）
+let Q_MIN_LINES = 3               // 行がこれより少ないページは見分けない
+let Q_SKEW_DEG = 2.5              // 行の傾き（真ん中の値）がこれ以上なら「傾き」
+let Q_SMALL_PX = 20.0             // 行の高さ（読む時の画素・真ん中の値）がこれより小さければ「字が小さい」
+let Q_LOW_SHARE = 0.6             // 確からしさの低い行（0.35 未満＝読み取りが返す 0.3 の段）の割合がこれ以上で…
+let Q_SPREAD_DEG = 1.5            // …行ごとの傾きのばらつき（真ん中からの差の真ん中）がこれ以上なら「手書きらしい」、少なければ「かすれ」
+let Q_LOG_MAX = 2000              // 記録のファイルに残す行の数
+let Q_CODES = ["skew", "small", "hand", "faint"]
+let Q_WORDS = ["skew": "傾き", "small": "字が小さい", "hand": "手書きらしい", "faint": "かすれ"]
 
 func out(_ s: String) { FileHandle.standardOutput.write((s + "\n").data(using: .utf8)!) }
 
 let args = CommandLine.arguments
-guard args.count == 3 else { out("使い方: yakujo-reader <入れるフォルダ> <結果のファイル>"); exit(2) }
+guard args.count == 3 || args.count == 4 else { out("使い方: yakujo-reader <入れるフォルダ> <結果のファイル> [見分けの記録のファイル]"); exit(2) }
 let inDir = URL(fileURLWithPath: args[1], isDirectory: true)
 let outFile = URL(fileURLWithPath: args[2])
+let logFile: URL? = args.count == 4 ? URL(fileURLWithPath: args[3]) : nil
 
 // ---- 画像を作る・縮める ----
 func newContext(_ w: Int, _ h: Int) -> CGContext? {
@@ -116,11 +128,24 @@ func readPage(_ img: CGImage) -> [String: Any] {
   req.usesLanguageCorrection = false        // 補正を入れても薬名の一字一致は増えず、遅くなった（2026-10-22 の試し）
   do { try VNImageRequestHandler(cgImage: img, options: [:]).perform([req]) } catch { err = "文字を読み取れませんでした" }
   var lines: [[String: Any]] = []
+  var angs: [Double] = [], hpx: [Double] = [], confs: [Double] = []
+  let IW = Double(img.width), IH = Double(img.height)
   for o in (req.results ?? []) {
     guard let c = o.topCandidates(1).first else { continue }
     let b = o.boundingBox   // 左下が原点 → 左上を原点にそろえる
     lines.append(["t": c.string, "x": r4(b.minX), "y": r4(1 - b.maxY), "w": r4(b.width), "h": r4(b.height),
                   "c": (Double(c.confidence) * 100).rounded() / 100])
+    // 見分けに使う形（画素で測る）: 行の下の辺の傾き・左の辺の長さ（行の高さ）・確からしさ
+    let dx = Double(o.bottomRight.x - o.bottomLeft.x) * IW, dy = Double(o.bottomRight.y - o.bottomLeft.y) * IH
+    let hx = Double(o.topLeft.x - o.bottomLeft.x) * IW, hy = Double(o.topLeft.y - o.bottomLeft.y) * IH
+    if dx != 0 || dy != 0 {
+      // 上下逆・横向きの書類は向きの違い（90度の倍数）を除いた傾きだけを見る（-45〜45度に折り返す・反証レビュー 2026-12-06）
+      var a = atan2(dy, dx) * 180 / Double.pi
+      a = a - 90 * (a / 90).rounded()
+      angs.append(a)
+    }
+    hpx.append((hx * hx + hy * hy).squareRoot())
+    confs.append(Double(c.confidence))
   }
   // 並びは上から下。高さの近い行（先頭の行との差が 0.004 以内）をひとまとまりにして、その中は左から右。
   // 傾いた写真では崩れるので、使う側は位置（x・y）で組み直す
@@ -137,7 +162,35 @@ func readPage(_ img: CGImage) -> [String: Any] {
   let codes = breq.results ?? []
   let qr = codes.filter { $0.symbology == .qr }.count
   return ["w": img.width, "h": img.height, "lines": sorted, "error": err,
-          "codes": ["qr": qr, "other": codes.count - qr], "img": jpegDataURL(img) ?? ""]
+          "codes": ["qr": qr, "other": codes.count - qr], "img": jpegDataURL(img) ?? "",
+          "q": quality(angs: angs, hpx: hpx, confs: confs)]
+}
+
+// ---- 一致率が低くなりそうなページを見分ける（2026-12-06 本人指示・目安は仮置き）----
+// 返す q: { "n": 行の数, "skew": 傾き（度）, "hpx": 行の高さ（画素）, "low": 確からしさの低い行の割合, "spread": 行ごとの傾きのばらつき（度）, "why": [理由の符号] }
+// ★Apple の文字読み取りに手書きの判定は無いので、「手書きらしい」は確からしさが低く行の傾きがばらつくことからの見当
+func median(_ a: [Double]) -> Double {
+  if a.isEmpty { return 0 }
+  let s = a.sorted(), n = s.count
+  return n % 2 == 1 ? s[n / 2] : (s[n / 2 - 1] + s[n / 2]) / 2
+}
+func r1(_ v: Double) -> Double { (v * 10).rounded() / 10 }
+func r2(_ v: Double) -> Double { (v * 100).rounded() / 100 }
+func quality(angs: [Double], hpx: [Double], confs: [Double]) -> [String: Any] {
+  let n = confs.count
+  if n < Q_MIN_LINES { return ["n": n, "skew": 0, "hpx": 0, "low": 0, "spread": 0, "why": [String]()] }
+  let mAng = median(angs), skew = abs(mAng)
+  let spread = median(angs.map { abs($0 - mAng) })
+  let h = median(hpx)
+  let low = Double(confs.filter { $0 < 0.35 }.count) / Double(n)
+  var why: [String] = []
+  if skew >= Q_SKEW_DEG { why.append("skew") }
+  if h < Q_SMALL_PX { why.append("small") }
+  if low >= Q_LOW_SHARE {
+    if spread >= Q_SPREAD_DEG { why.append("hand") }
+    else if !why.contains("small") && !why.contains("skew") { why.append("faint") }   // 字が小さい・傾きで確からしさが下がった時は「かすれ」と重ねない（差分レビュー 2026-12-06）
+  }
+  return ["n": n, "skew": r1(skew), "hpx": r1(h), "low": r2(low), "spread": r1(spread), "why": why]
 }
 
 // ---- 入れるフォルダを見る ----
@@ -153,7 +206,9 @@ var skipped: [[String: Any]] = []
 // 読み終えた書類（読めない所が無かったもの）。読んだ時の大きさと更新日時を持ち、ごみ箱へ移す前に同じかを確かめる
 struct Done { let url: URL; let size: Int?; let mod: Date? }
 var done: [Done] = []
-var nPages = 0, nLines = 0, nQR = 0, nErr = 0, nCut = 0, nLater = 0, nBlank = 0
+var nPages = 0, nLines = 0, nQR = 0, nErr = 0, nCut = 0, nLater = 0, nBlank = 0, nManual = 0
+var nWhy: [String: Int] = [:]
+var logRows: [String] = []     // 見分けの記録（ファイル名・読んだ文字・氏名は入れない）
 let t0 = Date()
 for url in entries {
   let ext = url.pathExtension.lowercased()
@@ -187,7 +242,8 @@ for url in entries {
     for (i, im) in imgs.enumerated() {
       var pg: [String: Any]
       if let im = im { pg = readPage(im) }
-      else { pg = ["w": 0, "h": 0, "lines": [], "error": "このページを画像にできませんでした", "codes": ["qr": 0, "other": 0], "img": ""] }
+      else { pg = ["w": 0, "h": 0, "lines": [], "error": "このページを画像にできませんでした", "codes": ["qr": 0, "other": 0], "img": "",
+                   "q": ["n": 0, "skew": 0, "hpx": 0, "low": 0, "spread": 0, "why": [String]()]] }
       pg["no"] = i + 1          // 元の PDF のページ番号（読めないページも番号を詰めない）
       nLines += (pg["lines"] as? [Any])?.count ?? 0
       nQR += ((pg["codes"] as? [String: Int])?["qr"]) ?? 0
@@ -197,6 +253,24 @@ for url in entries {
     doc["pages"] = pages
     nPages += pages.count
   }
+  // 手で入れる印（manual）: どれかのページに理由があれば付ける。理由は決まった符号だけ（並びは Q_CODES の順）
+  let pqs = ((doc["pages"] as? [[String: Any]]) ?? []).compactMap { $0["q"] as? [String: Any] }
+  var whySet = Set<String>()
+  for q in pqs { for w in (q["why"] as? [String]) ?? [] { whySet.insert(w) } }
+  let why = Q_CODES.filter { whySet.contains($0) }
+  doc["manual"] = ["on": !why.isEmpty, "why": why]
+  if !why.isEmpty { nManual += 1; for w in why { nWhy[w, default: 0] += 1 } }
+  // 記録の1行（日時・書類の番号・種類・ページ数・印・理由・測った値の一番悪いページの値）。ファイル名は入れない（氏名が入ることがある）
+  let worst = { (k: String, f: ([Double]) -> Double) -> String in
+    let vs = pqs.filter { (($0["n"] as? Int) ?? 0) >= Q_MIN_LINES }.compactMap { ($0[k] as? Double) ?? Double(($0[k] as? Int) ?? 0) }
+    return vs.isEmpty ? "-" : String(format: "%.2f", f(vs))
+  }
+  logRows.append([
+    "", String(docs.count + 1), (doc["type"] as? String) ?? "", String(pqs.count),
+    why.isEmpty ? "-" : "手で入れる", why.isEmpty ? "-" : why.map { Q_WORDS[$0] ?? $0 }.joined(separator: "・"),
+    worst("skew", { $0.max()! }), worst("hpx", { $0.min()! }), worst("low", { $0.max()! }), worst("spread", { $0.max()! }),
+    String(pqs.reduce(0) { $0 + (($1["n"] as? Int) ?? 0) }),
+  ].joined(separator: "\t"))
   // 文字が1行も見つからなかった書類（ピンぼけ・暗い・白紙）は、撮り直せるように「入れる」に残す
   let docLines = ((doc["pages"] as? [[String: Any]]) ?? []).reduce(0) { $0 + (($1["lines"] as? [Any])?.count ?? 0) }
   if (doc["error"] as? String ?? "") != "" || (doc["note"] as? String ?? "") != "" { nErr += 1 }
@@ -224,6 +298,25 @@ do {
   try fm.moveItem(at: tmp, to: outFile)
 } catch { try? fm.removeItem(at: tmp); out("結果を書けませんでした"); exit(5) }
 
+// ---- 見分けの記録を足す（2026-12-06 本人指示）----
+// ★入れるのは日時・書類の番号・種類・ページ数・印・理由・測った値・行の数だけ（ファイル名・読んだ文字・氏名は入れない）。
+// ★本人だけが読める権限（600）・新しい Q_LOG_MAX 行だけ残す。書けなくても読み取りの結果は変えない（知らせるだけ）
+var logOk = true
+if let lf = logFile, !logRows.isEmpty {
+  let stamp = iso.string(from: Date())
+  let head = "日時\t書類\t種類\tページ\t印\t理由\t傾き（度）\t行の高さ（画素）\t確からしさの低い行の割合\t傾きのばらつき（度）\t行の数"
+  var old: [String] = []
+  if let s = try? String(contentsOf: lf, encoding: .utf8) { old = s.split(separator: "\n", omittingEmptySubsequences: true).map(String.init).filter { $0 != head } }
+  let rows = (old + logRows.map { stamp + $0 }).suffix(Q_LOG_MAX)
+  let text = ([head] + rows).joined(separator: "\n") + "\n"
+  let ltmp = lf.deletingLastPathComponent().appendingPathComponent("." + lf.lastPathComponent + ".tmp")
+  try? fm.createDirectory(at: lf.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+  if fm.createFile(atPath: ltmp.path, contents: text.data(using: .utf8), attributes: [.posixPermissions: 0o600]) {
+    do { if fm.fileExists(atPath: lf.path) { try fm.removeItem(at: lf) }; try fm.moveItem(at: ltmp, to: lf) }
+    catch { try? fm.removeItem(at: ltmp); logOk = false }
+  } else { logOk = false }
+}
+
 // ---- 読み終えた書類をごみ箱へ移す（代表者の決定 2026-10-23）----
 // ★ここに来るのは結果のファイルを書けた時だけ（書けなかった時は上で止まっている）。読めない所が無かった書類だけ。
 // ★読んでいる間に置き換わった（大きさ・更新日時が違う）ファイルは移さない。消すのではなく、ごみ箱へ移す（取り出せる）
@@ -236,6 +329,8 @@ for d in done {
 
 let sec = Date().timeIntervalSince(t0)
 out("読んだ書類 \(docs.count) 件（\(nPages) ページ・文字の行 \(nLines)・QR \(nQR)）／読めない所がある書類 \(nErr) 件／読まなかったファイル \(skipped.count) 件／\(String(format: "%.1f", sec)) 秒")
+if nManual > 0 { out("※ 手で入れる印を付けた書類が \(nManual) 件あります（" + Q_CODES.filter { nWhy[$0] != nil }.map { "\(Q_WORDS[$0]!) \(nWhy[$0]!)" }.joined(separator: "・") + "）。入居者マスタの取り込みで、手で入れる欄が先に開きます。") }
+if !logOk { out("※ 見分けの記録を書けませんでした（読み取りの結果はできています）。") }
 if nCut > 0 { out("※ 11ページ以上の PDF が \(nCut) 件あります。はじめの \(MAX_PAGES) ページだけを読みました（残りは読んでいません）。") }
 if nTrash > 0 { out("読み終えた書類 \(nTrash) 件を、Mac のごみ箱へ移しました（取り出せます）。") }
 if nKeep > 0 { out("※ ごみ箱へ移せなかった書類が \(nKeep) 件あります（「入れる」に残っています。取り込みが終わったら消してください）。") }

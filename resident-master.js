@@ -5227,6 +5227,7 @@ function yjAssignHtml_(){
       '<div class="yj-ainfo"><b>書類'+d.no+'</b>（'+(d.type==='pdf'?'PDF '+d.pages.length+'ページ':'写真')+'）'+
       (d.error?'<div class="yj-warn">⚠ '+esc(d.error)+'</div>':'')+
       (d.note?'<div class="yj-warn">⚠ '+esc(d.note)+'</div>':'')+
+      yjHandTag_(d)+
       (x.a.id?'<div class="yj-ok">✓ '+esc(x.a.how)+'：'+esc(who?((who.room?who.room+' ':'')+who.name):'')+'</div>'
              :(!d.error?'<div class="yj-warn">⚠ 振り分けていません：'+esc(x.a.why||'')+'</div>':''))+
       ((x.a.cands||[]).filter(function(c){ return c.id!==x.a.id; }).length?'<div class="yj-sub">候補：'+x.a.cands.filter(function(c){ return c.id!==x.a.id; }).map(function(c){ var w=yjWho_(c.id); return esc((w?w.name:'')+'（'+c.how+'）'); }).join('・')+'</div>':'')+
@@ -5271,7 +5272,7 @@ function yjQueueHtml_(){
     /* まとめて反映の調べの結果（2026-11-04）: 1人ずつにする理由・まとめての対象か */
     var pr=x.status||!x.pre?'':x.pre.st==='busy'?'<span class="yj-sub">調べています…</span>':x.pre.st==='ok'?'<span class="yj-sub">まとめて反映の対象（上の一覧）</span>'
       :x.pre.st==='none'?'<span class="yj-sub">変更なし（上の一覧）</span>':'<span class="yj-sub">1人ずつ確かめる理由：'+esc((x.pre.why||[]).join('・'))+'</span>';
-    h+='<div class="yj-qrow"><span><b>書類'+x.d.no+'</b>　'+esc(w?((w.room?w.room+' ':'')+w.name):'')+'</span>'+st+pr+
+    h+='<div class="yj-qrow"><span><b>書類'+x.d.no+'</b>　'+esc(w?((w.room?w.room+' ':'')+w.name):'')+'</span>'+(x.status?'':yjHandTag_(x.d))+st+pr+
       (x.status?'':'<button type="button" class="btn btn-sec" data-yjdoc="'+i+'"'+(S.bulkBusy?' disabled':'')+'>確かめる</button>')+'</div>';
   });
   return h+'</div><div class="yj-actions"><button type="button" class="btn btn-gray" id="yjBack"'+(S.bulkBusy?' disabled':'')+'>振り分けに戻る</button></div>';
@@ -5287,7 +5288,9 @@ function yjStartDoc_(i, msgAfter){
   var keep=S.cur&&S.cur.di===i?S.cur:null, sd=YakujoCalc.startDate(dates);
   S.cur={di:i, id:String(w.id), name:w.name, room:w.room||'', rec:null, before:'', rows:[], dates:dates,
     date:keep?keep.date:sd.date, importDay:keep?!!keep.importDay:sd.importDay, identity:keep?keep.identity:false, dateChecked:keep?keep.dateChecked:false,
-    oldChecked:false, sameDay:'', ack:false, dupChecked:false, busy:true, writing:false, loaded:false, touched:false, msg:msgAfter||'読み込んでいます…'};
+    oldChecked:false, sameDay:'', ack:false, dupChecked:false, busy:true, writing:false, loaded:false, touched:false, msg:msgAfter||'読み込んでいます…',
+    /* 手で入れる印の書類（2026-12-06 本人指示）は、手で入れる欄を先に開く（mode 'ask'）。読み直しでは打った行と選んだ道を引き継ぐ */
+    manual:yjHand_(x.d), typedText:keep?keep.typedText:'', mode:keep?keep.mode:(yjHand_(x.d)?'ask':'ocr'), focusTyped:!keep&&yjHand_(x.d)};
   S.phase='work'; yjPaint_();
   var cur=S.cur;
   Promise.all([apiGetRetry({action:'getResident',id:cur.id},25000), yjYakka_()]).then(function(r){
@@ -5310,7 +5313,9 @@ function yjSlotWarn_(line){
 }
 function yjBuild_(cur, d, items){
   var Y=YakujoCalc, current=cur.before.split('\n').filter(function(l){ return l.trim(); });
-  var prs=Y.parseRows(d,{prnRe:MED_PRN_RE}), shorts=Y.shortDays(prs), used=yjUsed_(cur.id);
+  cur.items=items;   /* 手で入れた行で作り直す時に、同じ薬価基準の品目を使う */
+  var typed=cur.mode==='typed'&&typeof Y.typedRows==='function';
+  var prs=typed?Y.typedRows(cur.typedText,{prnRe:MED_PRN_RE}):Y.parseRows(d,{prnRe:MED_PRN_RE}), shorts=Y.shortDays(prs), used=yjUsed_(cur.id);
   var yjText=window.MedsYakkaYJ&&typeof window.MedsYakkaYJ.text==='string'?window.MedsYakkaYJ.text:'';
   var specs=prs.map(function(r){ return Y.lineSpec(r, Y.snap(r.raw,{current:current, used:used, items:items||[], yj:yjText})); });
   var lines=specs.map(function(sp){
@@ -5321,6 +5326,10 @@ function yjBuild_(cur, d, items){
   var slotWarn=lines.map(function(l,i){ return specs[i].spec.free?'':yjSlotWarn_(l); });
   cur.yjOf=yjText?Y.yjLookup(yjText):null;   /* 名前の違う同じ薬（コード9桁）を、知らせと重なりの確かめにも使う（2026-11-05） */
   cur.rows=Y.buildRows(m.pairs, m.left, specs, {short:shorts, slotWarn:slotWarn, yjOf:cur.yjOf});
+  /* 手で入れた行・手で入れる印の書類の読み取りの行は、変える・足す行の全部に ⚠ を付け、原本と見比べた印を求める（2026-12-06 本人指示）。
+     ★書類に無い今の行（left）は今までどおり（自動で中止にしない） */
+  var hw=typed?'手で入れた行です（原本と見比べてください）':(yjHand_(d)?'手で入れる印の書類です（'+Y.manualText(d.manual.why)+'）。読み取りの一致が低いかもしれません。原本と見比べてください':'');
+  if(hw) cur.rows.forEach(function(r){ if(r.kind==='change'||r.kind==='add') r.warns.push(hw); });
   /* かかりつけ病院の新しい薬情かどうかは、知らせに使うだけ（本人指示 2026-11-10）。書類に無い今の行を自動で「中止」にしない。
      全部を書類どおりにする時は、人が「すべて入れ替え」を押す（YakujoCalc.replaceAll） */
   cur.plan=typeof Y.clinicPlan==='function'?Y.clinicPlan({hospital:cur.rec&&cur.rec.hospital, doc:d, rows:cur.rows, current:cur.before}):null;
@@ -5384,6 +5393,8 @@ function yjWorkHtml_(){
   h+='</div><div class="yj-side">';
   h+='<h3 class="yj-h3">書類'+d.no+'　'+esc((c.room?c.room+' ':'')+c.name)+' 様</h3>';
   if(c.msg) h+='<p class="mc-msg" role="status">'+esc(c.msg)+'</p>';
+  if(c.manual) h+=yjHandHtml_(c, d);
+  if(c.manual&&c.mode==='ask'&&c.loaded) return h+'<div class="yj-actions"><button type="button" class="btn btn-gray" id="yjQueue"'+(c.writing?' disabled':'')+'>一覧に戻る（反映しない）</button></div></div></div>';
   if(!c.loaded) return h+(c.busy?'':'<div class="yj-actions"><button type="button" class="btn btn-sec" id="yjRetry">読み直す</button>'+
     '<button type="button" class="btn btn-gray" id="yjQueue">一覧に戻る</button></div>')+'</div></div>';
   var today=todayISO(), j=yjJudge_(today), d=YakujoCalc.useDate(c, today);
@@ -5412,15 +5423,39 @@ function yjWorkHtml_(){
   if(j.dupStems&&j.dupStems.length) h+='<label class="yj-chk yj-warn"><input type="checkbox" id="yjDup"'+(c.dupChecked?' checked':'')+'> ⚠ 同じ名前の薬が2行になります（'+esc(j.dupStems.join('・'))+'）。量・時点が重ならないことを確かめた</label>';
   if(j.stop) h+='<p class="yj-stop" role="status">反映できません：'+esc(j.stop)+'</p>';
   var noChange=!j.counts.change&&!j.counts.add&&!j.counts.stop;
-  h+='<div class="yj-actions"><button type="button" class="btn btn-pri" id="yjApply"'+(j.stop||c.busy?' disabled':'')+'>この内容で反映する</button>'+
+  h+='<div class="yj-actions"><button type="button" class="btn btn-pri" id="yjApply"'+(j.stop||c.busy||c.stale?' disabled':'')+'>この内容で反映する</button>'+
     (noChange&&!c.writing?'<button type="button" class="btn btn-sec" id="yjNone">変更なし（この書類は終わり）</button>':'')+
     '<button type="button" class="btn btn-gray" id="yjQueue"'+(c.writing?' disabled':'')+'>一覧に戻る（反映しない）</button></div>';
   return h+'</div></div>';
 }
+/* ── 手で入れる印（2026-12-06 本人指示）──
+   薬情よみとり 1.3 が、傾き・字が小さい・手書きらしい・かすれの書類に、読んだ直後に「手で入れる」の印（doc.manual）を付ける。
+   印の書類は、確かめる時に「手で入れる欄」を先に開き、人が原本を見て打った行（YakujoCalc.typedRows）で確認表を作る。
+   読み取った行で確かめることもできる（その時も変える・足す行に ⚠）。まとめて反映には入れない（YakujoCalc.bulkCheck）。
+   ★打った行はメモリ（yjSt.cur）だけに置き、端末に保存しない・印刷しない（#mYakujo ごと） */
+function yjHand_(d){ return !!(d&&d.manual&&d.manual.on&&typeof YakujoCalc.manualText==='function'); }
+function yjHandTag_(d){
+  return yjHand_(d)?'<div class="yj-handtag">✍ 手で入れる書類（'+esc(YakujoCalc.manualText(d.manual.why))+'）</div>':'';
+}
+var YJ_STALE_MSG='手で入れる欄を直しました。「この行で確認表を作る」を押し直すか「読み取った行に戻す」を押すまで反映できません';
+function yjHandHtml_(c, d){
+  var h='<div class="yj-hand" role="group" aria-labelledby="yjHandH"><h4 class="yj-handh" id="yjHandH">✍ 手で入れる書類です（'+esc(YakujoCalc.manualText(d.manual.why))+'）</h4>'+
+    '<p class="yj-sub">読み取りの一致が低くなりそうな書類です。原本を見て、薬の行を1行に1剤ずつ入れ、「この行で確認表を作る」を押してください（例：〇〇錠5mg 1錠分1 朝食後）。</p>'+
+    '<label class="yj-handl" for="yjTyped">手で入れる薬の行</label>'+
+    '<textarea class="yj-line yj-typed" id="yjTyped" rows="6" spellcheck="false"'+(c.busy||!c.loaded?' disabled':'')+'>'+esc(c.typedText||'')+'</textarea>'+
+    '<div class="yj-actions"><button type="button" class="btn btn-pri" id="yjTypedGo"'+(c.busy||!c.loaded?' disabled':'')+'>この行で確認表を作る</button>'+
+    (c.mode==='ocr'?'<span class="yj-sub">今は読み取った行で確かめています</span>'
+      :'<button type="button" class="btn btn-sec" id="yjUseOcr"'+(c.busy||!c.loaded?' disabled':'')+'>'+(c.mode==='typed'?'読み取った行に戻す':'読み取った行で確かめる（手で入れない）')+'</button>')+
+    '</div>';
+  h+='<p class="yj-warn" id="yjTypedStale" role="status"'+(c.stale?'':' hidden')+'>'+esc(YJ_STALE_MSG)+'</p>';
+  if(c.mode==='typed') h+='<p class="yj-sub">下の確認表は、手で入れた行で作っています。</p>';
+  return h+'</div>';
+}
+
 /* 反映で送る本文（1人ずつの反映と、まとめて反映で同じ形・同じ受け口 medCand 'apply'）。how は記録の文に足す言葉（まとめて反映の時だけ） */
 function yjBody_(c, x, j, date, rows, how){
   var body={action:'medCand', op:'apply', id:c.id, name:c.name, srcKey:YakujoCalc.srcKey(c.id,date,j.after), srcKind:'薬情', srcDate:date,
-    srcText:('薬情の取り込み・調剤日 '+date+(j.importDay?'（書類から読めず取り込んだ日）':'')+'・書類'+x.d.no+'（'+(x.d.type==='pdf'?'PDF '+x.d.pages.length+'ページ':'写真')+'）・薬の行 '+rows.filter(function(r){ return r.kind!=='left'; }).length+'・文字読み取り（薬情よみとり）'+(how?'・'+how:'')),
+    srcText:('薬情の取り込み・調剤日 '+date+(j.importDay?'（書類から読めず取り込んだ日）':'')+'・書類'+x.d.no+'（'+(x.d.type==='pdf'?'PDF '+x.d.pages.length+'ページ':'写真')+'）・薬の行 '+rows.filter(function(r){ return r.kind!=='left'; }).length+(c.mode==='typed'?'・手で入れた行（原本から）':'・文字読み取り（薬情よみとり）')+(how?'・'+how:'')),
     before:c.before, after:j.after, note:'', by:yjBy};
   if(c.ack) body.ackSameDay=true;
   /* 変更記録に残す「書類の行と扱い」（確認表の行・人が選んだ扱い・2026-10-24 代表者の決定） */
@@ -5430,6 +5465,8 @@ function yjBody_(c, x, j, date, rows, how){
 /* 送る値を固定して反映する（薬の変更候補の反映と同じ守り・同じ受け口） */
 async function yjApply_(){
   var S=yjSt; if(!S||!S.cur||S.cur.busy||!S.cur.loaded) return;
+  if(S.cur.mode==='ask') return;   /* 手で入れる印の書類で、まだ行の道を選んでいない時は送らない（2026-12-06） */
+  if(S.cur.stale){ S.cur.msg=YJ_STALE_MSG; yjPaint_(); return; }   /* 手で入れる欄を直した後は、確認表を作り直すまで送らない（反証レビュー 2026-12-06 指摘1） */
   /* 判定と送る調剤日は同じ「今日」で決める（取り込んだ日を選んでいる時に0時をまたいでも食い違わない） */
   var c=S.cur, x=S.docs[c.di], today=todayISO(), j=yjJudge_(today);
   if(j.stop){ c.msg='反映できません：'+j.stop; yjPaint_(); return; }
@@ -5444,7 +5481,7 @@ async function yjApply_(){
   var dg=devGen, gen=yjGen, sent=j.after, date=YakujoCalc.useDate(c, today);
   var body=yjBody_(c, x, j, date, c.rows, '');
   /* 取り込みの一致率の記録（数だけ）。送る時点の確認表で作り、反映できた時だけ端末に置く */
-  var met=yjMetOk_()?YakujoCalc.metricOf({autoId:x.a&&x.a.id, pickId:x.pick, rows:c.rows}):null;
+  var met=yjMetOk_()?YakujoCalc.metricOf({autoId:x.a&&x.a.id, pickId:x.pick, rows:c.rows, manual:x.d.manual, typed:c.mode==='typed'}):null;
   c.busy=true; c.writing=true; c.msg='反映しています…'; yjPaint_();
   /* ログインの証明を添える（保存と同じ取り方・GAS が確かめて変更記録に確かめたメールを残す）。取れない時は送らない */
   rmAccessToken_()['catch'](function(){ return ''; }).then(function(at){
@@ -5606,7 +5643,7 @@ async function yjBulkApply_(){
     if(!live()||k>=ok.length||stopAll) return Promise.resolve();
     var i=ok[k], x=S.docs[i], p=x.pre, c=p.cur, j=p.bc.judged;
     var body=yjBody_(c, x, j, p.bc.date, p.bc.rows, 'まとめて反映');
-    var met=yjMetOk_()?YakujoCalc.metricOf({autoId:x.a&&x.a.id, pickId:x.pick, rows:p.bc.rows}):null;
+    var met=yjMetOk_()?YakujoCalc.metricOf({autoId:x.a&&x.a.id, pickId:x.pick, rows:p.bc.rows, manual:x.d.manual}):null;
     var back=function(why){ x.pre={st:'ng', why:[why]}; res.back++; };
     return rmAccessToken_()['catch'](function(){ return ''; }).then(function(at){
       if(!live()) return;
@@ -5677,6 +5714,11 @@ function yjPaint_(){
   var pg2=box.querySelector('.yj-pages'); if(pg2) pg2.scrollTop=keepPg;
   box.scrollTop=keepBody;
   if(fsel){ try{ var f=box.querySelector(fsel); if(f&&!f.disabled) f.focus({preventScroll:true}); }catch(e){} }
+  /* 手で入れる印の書類は、読み込めたら手で入れる欄に焦点を置く（1回だけ・2026-12-06 本人指示） */
+  if(S.phase==='work'&&S.cur&&S.cur.focusTyped&&S.cur.loaded&&!S.cur.busy){
+    S.cur.focusTyped=false;
+    try{ var ty=$('yjTyped'); if(ty&&!ty.disabled){ ty.focus({preventScroll:true}); ty.scrollIntoView({block:'nearest'}); } }catch(e){}
+  }
 }
 function yjWire_(){
   var ob=$('yjOpen'), m=$('mYakujo');
@@ -5713,6 +5755,13 @@ function yjWire_(){
         ra.warns=ra.warns.map(function(w){ return w===ra.twinWarn?'今の定期薬の「'+YakujoCalc.lineName(rl.cur)+'」を中止にして、この行に置き換えます。原本と見比べてください':w; });
         ra.checked=false; cw.dupChecked=false; cw.touched=true; }
       yjPaint_(); return; }
+    if((t.id==='yjTypedGo'||t.id==='yjUseOcr')&&yjSt.cur&&yjSt.cur.loaded&&!yjSt.cur.busy&&!yjSt.cur.writing){
+      var ch=yjSt.cur, ta=$('yjTyped');
+      if(ta) ch.typedText=String(ta.value||'');
+      if(t.id==='yjTypedGo'&&!YakujoCalc.typedRows(ch.typedText,{prnRe:MED_PRN_RE}).length){ ch.msg='手で入れる薬の行がありません（原本を見て、1行に1剤ずつ入れてください）'; yjPaint_(); return; }
+      ch.mode=t.id==='yjTypedGo'?'typed':'ocr'; ch.msg=''; ch.stale=false;
+      yjBuild_(ch, yjSt.docs[ch.di].d, ch.items);
+      ch.touched=true; yjPaint_(); return; }
     if(t.id==='yjRetry'&&yjSt.cur&&!yjSt.cur.busy){ yjStartDoc_(yjSt.cur.di); return; }
     if(t.id==='yjNone'&&yjSt.cur&&!yjSt.cur.writing){ yjSt.docs[yjSt.cur.di].status='none'; yjSt.cur=null; yjGen++; yjSt.phase='queue'; yjPaint_(); return; }
     if(t.id==='yjQueue'&&yjSt.cur&&!yjSt.cur.writing){
@@ -5725,6 +5774,11 @@ function yjWire_(){
   /* 行を打っている間は描き直さない（打っている欄が消えないように）。打ち始めたら「反映する」はすぐ止める */
   m.addEventListener('input',function(e){
     var t=e.target, c=yjSt&&yjSt.cur; if(!t||!c||!c.loaded||c.busy) return;
+    if(t.id==='yjTyped'){ c.typedText=String(t.value||''); c.touched=true;
+      /* 確認表を作った後に欄を直したら、作り直すまで「反映する」を止める（直す前の表で書かないように・反証レビュー 2026-12-06 指摘1） */
+      /* 読み取った行で確かめている時は欄を使わないので止めない（止めを外すボタンが無いため・差分レビュー 2026-12-06） */
+      if(c.mode==='typed'){ c.stale=true; var sb=$('yjApply'); if(sb) sb.disabled=true; var sn=$('yjTypedStale'); if(sn) sn.hidden=false; }
+      return; }
     if(t.getAttribute('data-yjline')!=null){ c.touched=true; var ab=$('yjApply'); if(ab) ab.disabled=true; }
   });
   m.addEventListener('change',function(e){
