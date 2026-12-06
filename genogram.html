@@ -2,13 +2,13 @@
 <html lang="ja" data-su-theme="keep-font">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-ZvCnSkwQz6ljcjmWODFFgeMepEbqfNR/bCCSSsugfh0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-5B8oMLu9o+CzSfzpUaC9gg4fkQNFJHEE3y8fuee4sLs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-cfg-hint.js?v=2026-11-21.2">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-resident-hop.js?v=2026-11-13">
-<link rel="preload" as="script" href="su-geno.js?v=2026-11-16">
+<link rel="preload" as="script" href="su-geno.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
 <link rel="preload" as="script" href="konva-9.3.22.min.js">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
@@ -27,7 +27,7 @@
 <script src="su-cfg-hint.js?v=2026-11-21.2"></script>
 <script src="su-perf.js?v=2026-12-06"></script>
 <script src="su-resident-hop.js?v=2026-11-13"></script>
-<script src="su-geno.js?v=2026-11-16"></script>
+<script src="su-geno.js?v=2026-12-06"></script>
 <!-- 止めて知らせる窓（alert・confirm）の代わりに画面の中の窓を出す共通部品（2026-11-12 代表者の決定）。画面のスクリプトより前に置く -->
 <script src="su-dialog.js?v=2026-11-14.2"></script>
 <script src="konva-9.3.22.min.js"></script>
@@ -286,6 +286,25 @@ textarea.fi{resize:vertical;min-height:60px}
 /* 家族構成図の保存先の仕組み（受け口）が古い時の消せない帯（代表者の指示 2026-11-13・画面だけ・印刷しない） */
 .geno-stale-bar{background:var(--warn-bg);color:var(--g9);border-bottom:2px solid var(--warn-tx);padding:6px 14px;font-size:0.875rem;font-weight:700;text-align:center}
 @media print{.geno-stale-bar{display:none !important}}
+/* 版の履歴の窓（統合 0162・本人指示 2026-12-06・画面だけ・印刷しない） */
+.hist-note{font-size:0.9375rem;color:var(--g9);margin:0 0 12px;line-height:1.6}
+.hist-row{display:flex;align-items:center;gap:12px;padding:10px 4px;border-bottom:1px solid var(--g2)}
+.hist-row-main{flex:1;min-width:0}
+.hist-at{font-weight:700;font-variant-numeric:tabular-nums}
+.hist-by{font-size:0.9375rem;color:var(--g9);overflow-wrap:anywhere}
+.hist-tag{display:inline-block;margin-left:8px;padding:1px 8px;border:1px solid var(--pri);border-radius:10px;font-size:0.9375rem;color:var(--pri);font-weight:700}
+.hist-from{font-size:0.9375rem;color:var(--g9)}
+#histModal .hbtn{height:auto;min-height:44px;padding:0 16px;font-size:0.9375rem;background:var(--g3);color:var(--g9)}
+#histModal .hbtn:hover{background:var(--g2)}
+#histModal .hbtn.primary{background:var(--pri);color:var(--gn-on-pri)}
+#histModal .hbtn.primary:hover{background:var(--pri-d)}
+.hist-row .hbtn{min-width:72px}
+.hist-head{font-weight:700;margin:0 0 10px;overflow-wrap:anywhere}
+.hist-img-wrap{border:1px solid var(--g2);border-radius:8px;background:#fff;padding:8px;text-align:center;max-height:55vh;overflow:auto}
+.hist-img-wrap img{max-width:100%;height:auto}
+.hist-empty{padding:30px 0;color:var(--g9)}
+.hist-actions{display:flex;gap:12px;justify-content:space-between;margin-top:14px;flex-wrap:wrap}
+@media print{#histModal,#btnHistory{display:none !important}}
 </style>
 <!-- 見た目の共通の型（画面だけ・印刷は変えない・代表者の決定 2026-11-02） -->
 <link rel="stylesheet" href="su-theme.css?v=2026-12-04">
@@ -309,6 +328,7 @@ textarea.fi{resize:vertical;min-height:60px}
       <button class="hbtn" id="btnNew">新規</button>
       <button class="hbtn primary" id="btnSave">保存</button>
       <button class="hbtn danger" id="btnDelete">削除</button>
+      <button class="hbtn" id="btnHistory" title="保存した版の履歴を見て、前の版に戻す">版の履歴</button>
       <button class="hbtn primary" id="btnExportJPG">JPG出力</button>
       <button class="hbtn primary" id="btnExportPDF">PDF出力</button>
       <button class="hbtn" id="btnCloudSettings" title="クラウド同期設定">⚙ 設定</button>
@@ -324,6 +344,28 @@ textarea.fi{resize:vertical;min-height:60px}
   <div class="srh-bar" id="suHopBar" role="status" aria-live="polite" hidden></div>
   <!-- 保存先の仕組み（受け口）が古い時だけ出す消せない帯（代表者の指示 2026-11-13・画面だけ・閉じるボタンは置かない） -->
   <div class="geno-stale-bar" id="genoStaleBar" role="alert" hidden></div>
+</div>
+
+<!-- 版の履歴（統合 0162・本人指示 2026-12-06）: 保存した版の一覧（日時・直した人）・前の版を絵で開く・その版に戻す。画面だけ・印刷しない -->
+<div class="modal-overlay" id="histModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="histTitle">
+    <div class="modal-head">
+      <h2 id="histTitle">版の履歴</h2>
+      <button class="modal-close" id="btnHistClose" aria-label="閉じる">×</button>
+    </div>
+    <div class="modal-body">
+      <p class="hist-note">保存するたびに前の版を残しています（図ごとに新しい10件・90日まで）。前の版を開いて確かめ、「この版に戻す」を押すと、その版を新しい版として保存します。戻す前の版も履歴に残ります。</p>
+      <div id="histList" role="list" aria-label="保存した版"></div>
+      <div id="histView" hidden>
+        <p class="hist-head" id="histViewHead"></p>
+        <div class="hist-img-wrap" id="histImgWrap"><img id="histImg" alt="前の版の家族構成図"></div>
+        <div class="hist-actions">
+          <button class="hbtn" id="btnHistBack">← 一覧へ戻る</button>
+          <button class="hbtn primary" id="btnHistRestore">この版に戻す</button>
+        </div>
+      </div>
+    </div>
+  </div>
 </div>
 
 <!-- Cloud Settings Modal -->
@@ -2761,7 +2803,8 @@ const CloudSync = (function() {
      同期GAS（genogram-sync.gs の verifyEditor_）が確かめ、図ごとの「最後に直した人」を決める（画面の名前は使わない）。
      ログインの控えが端末に無ければ問い合わせずに ''。取り出せない・3秒で返らない時も ''（GAS は「未確認」と記録し、保存は止めない）。
      証明は書く要求（save・delete）の本文にだけ添え、保留の控え・端末・URL・記録には残さない */
-  const GENO_WRITE_ACTIONS = ['save', 'delete'];
+  const GENO_WRITE_ACTIONS = ['save', 'delete', 'restore'];
+  /* 版の履歴（統合 0162）: 新しい保存先にしか無い。su-geno.js が無い時も Google へは送らない */
   const GENO_SESSION_RE = /^sb-[a-z0-9]+-auth-token$/;
   function genoHasLogin_() {
     try { for (let i = 0; i < localStorage.length; i++) if (GENO_SESSION_RE.test(localStorage.key(i) || '')) return true; } catch (e) { /* 読めない端末はログインなし */ }
@@ -2806,6 +2849,7 @@ const CloudSync = (function() {
     return suGenoMasterIdFor(name, mid, window._suMasterName) ? String(mid) : null;
   }
   async function gasCall(action, params, opts) {
+    if ((action === 'hist' || action === 'histget' || action === 'restore') && !window.SUGeno) { const e = new Error('版の履歴は、事務所か管理者のアカウントでログインした事務所の端末で使えます（新しい保存先に入っている図だけ）'); e.refused = true; throw e; }
     const useGet = opts && opts.method === 'GET';
     /* 新しい保存先（統合 0054）へ切り替えた後は、su-geno.js がデータベースへ送る（スイッチが切・写しの期間は下の Google への送信をそのまま呼ぶ）。
        利用者No は、入居者マスタから ?resident= で開いた方の図の時だけ添える（ほかの方・同姓同名の方の図に書かないための守り） */
@@ -3417,8 +3461,22 @@ const CloudSync = (function() {
       .catch(function () { return false; });
   }
 
+  /* 版の履歴（統合 0162・本人指示 2026-12-06）。答えは受け口の形のまま返す（断りは例外。食い違いは err.conflict） */
+  function hist(name) { return syncCall('hist', { name }); }
+  function histGet(name, seq) { return syncCall('histget', { name, seq }); }
+  /* 戻せた後に、この端末の基準をその版へ（保存が通った時と同じ。端末の図を書けた時だけ呼ぶ） */
+  function markRestored(name, at) {
+    setBaseline(name, at, true);
+    clearDirty(name);
+    clearConfirm(name);
+    clearPendingFor(name);
+  }
+
   return {
     thumbRpc, thumbIsAdmin, hasLogin: genoHasLogin_, note: genoNote_,
+    hist, histGet, markRestored,
+    // 前の版に戻す（クラウドへの書き込みの列を通す・base は一覧を開いた時の今の版）
+    restore: (name, seq, base) => serial(() => syncCall('restore', { name, seq, base })),
     getCfg, setCfg, isConfigured, purgeRetiredGithubCfg,
     ping, list, get, save, setBaseline, authCheck, authWatch,
     // クラウドへの書き込みは列を通す（直接の保存・削除・再送が重ならない）
@@ -4189,6 +4247,246 @@ async function saveDoc() {
   thumbDone();   // 保存の知らせを出し終えた（絵を送れなかった知らせはこの後に出す）
 }
 
+/* ── 版の履歴（統合 0162・本人指示 2026-12-06「保存した版の履歴（直した人・日時）を出し、前の版を開いて戻せるように。戻した時も履歴に残すこと」）──
+   版はクラウド（新しい保存先）にだけある（保存のたびに前の版を図ごとに新しい10件・90日まで残す・0054）。端末には何も控えない。
+   ・一覧: 今の版と前の版を新しい順に、日時・直した人・「〇〇の版から戻した」の印で出す（文字は textContent だけで入れる）
+   ・開く: 前の版の図を受け取り、作図の画面を一瞬だけその図に替えて絵（PNG）にし、すぐ元の図に戻す（同期の処理の中だけ・端末に書かない・下書きにも残らない）。
+     作図の画面は変えないので、見ている間に図を直されることも、保存されることもない
+   ・戻す: サーバーがその版をふつうの保存と同じ口で保存し直す（新しい版になり、戻す前の版は前の版として残る・戻した印もサーバーに残る）。
+     一覧を開いた時の今の版を元の版として送り、その後にほかの端末で保存されていれば何も書かない（食い違い）。
+     戻せた後にだけ、この端末の図・一覧・同期の基準・ほかの画面に出す絵を、保存が通った時と同じに直す。
+     この端末にクラウドへまだ送っていない図があれば、先に「この端末の控え」として別の名前で残す（黙って捨てない）
+   ・使えるのは事務所・管理者のログインで、新しい保存先に入っている図だけ（それ以外は su-geno.js が職員向けの文で断り、Google へは送らない）。現場の端末にはボタンを出さない */
+const GenoHist = (function () {
+  let list = null;      // { name, base, items }
+  let view = null;      // { seq, at, by, doc }
+  let busy = false;
+  let restoring = false;   // 戻す通信を待つ間だけ（窓を閉じさせない）
+  const arr = (v) => Array.isArray(v) ? v : [];
+  const atLabel = (s) => fmtTsLabel(s) || String(s == null ? '' : s) || '（日時不明）';
+  const whoLabel = (s) => String(s == null ? '' : s).trim() || '不明';
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = String(text);
+    return e;
+  }
+  function why(err) { return genoBandWhy_(err, '版の履歴'); }
+  /* 前の版の図を絵にする（作図の画面の図・選択を同期の処理の中だけ差し替え、必ず元に戻す）。中身が無い・描けない時は '' */
+  function picture(doc) {
+    const keep = { doc: state.doc, sid: state.selectedId, st: state.selectedType };
+    const uiVis = layerUI.visible();
+    try {
+      state.doc = { nodes: arr(doc.nodes), lines: arr(doc.lines), frames: arr(doc.frames), texts: arr(doc.texts) };
+      state.selectedId = null; state.selectedType = null;
+      render();
+      if (!hasAnyContent(state.doc)) return '';
+      const b = getContentBounds();
+      layerUI.visible(false);
+      return stage.toDataURL({ x: b.x, y: b.y, width: b.width, height: b.height, pixelRatio: 1, mimeType: 'image/png' });
+    } catch (e) {
+      CloudSync.note('版の履歴:絵', e);
+      return '';
+    } finally {
+      layerUI.visible(uiVis);
+      state.doc = keep.doc; state.selectedId = keep.sid; state.selectedType = keep.st;
+      render();
+    }
+  }
+  function close() {
+    if (restoring) return;   // 戻す通信を待つ間は閉じない（閉じて直した図が、戻した版で黙って差し替わらないように・反証レビュー 2026-12-06）
+    $('histModal').hidden = true;
+    list = null; view = null;
+    $('histImg').removeAttribute('src');
+  }
+  function showList() {
+    view = null;
+    $('histView').hidden = true;
+    $('histImg').removeAttribute('src');
+    const box = $('histList');
+    box.hidden = false;
+    box.replaceChildren();
+    if (!list || !list.items.length) { box.appendChild(el('p', 'hist-empty', '版の履歴はまだありません。')); return; }
+    list.items.forEach(function (it) {
+      const row = el('div', 'hist-row');
+      row.setAttribute('role', 'listitem');
+      const main = el('div', 'hist-row-main');
+      const at = el('div', 'hist-at', atLabel(it.at));
+      if (it.current) at.appendChild(el('span', 'hist-tag', '今の版'));
+      main.appendChild(at);
+      main.appendChild(el('div', 'hist-by', '直した人: ' + whoLabel(it.by)));
+      if (it.restoredFrom) main.appendChild(el('div', 'hist-from', atLabel(it.restoredFrom) + ' の版から戻した版'));
+      row.appendChild(main);
+      if (!it.current && it.seq != null) {
+        const b = el('button', 'hbtn', '開く');
+        b.type = 'button';
+        b.setAttribute('aria-label', atLabel(it.at) + ' の版を開く');
+        b.addEventListener('click', function () { openVersion(it); });
+        row.appendChild(b);
+      }
+      box.appendChild(row);
+    });
+  }
+  async function open() {
+    if (busy) return;
+    if (isFieldDevice()) { await SUDialog.alert(FIELD_READONLY_MSG); return; }
+    abortSuBackfill();
+    const name = $('clientName').value.trim();
+    if (!name || loadedFrom !== name) { await SUDialog.alert('保存した図を開いてから押してください（版の履歴は、クラウドに保存した図ごとにあります）'); return; }
+    if (!CloudSync.isConfigured()) { await SUDialog.alert('版の履歴は、事務所か管理者のアカウントでログインした事務所の端末で使えます（新しい保存先に入っている図だけ）'); return; }
+    busy = true;
+    const myLoad = loadDoc.seq;
+    let r;
+    try {
+      setSyncStatus('syncing', '版の履歴を読み込み中…');
+      r = await CloudSync.hist(name);
+      setSyncStatus('ok', 'クラウド同期済み');
+    } catch (err) {
+      setSyncStatus('err', '版の履歴を読めませんでした');
+      busy = false;
+      await SUDialog.alert('版の履歴を読めませんでした。\n' + why(err));
+      return;
+    }
+    busy = false;
+    if (myLoad !== loadDoc.seq || $('clientName').value.trim() !== name) return;   // 待つ間に別の図を開いた
+    if (r && (r.otherResident || r.ambiguous)) { await SUDialog.alert('この図は、入居者マスタのほかの方・同じお名前の方の図と区別できないため、版の履歴を開けません。'); return; }
+    if (!r || r.name == null) { await SUDialog.alert('この図はまだクラウドに入っていません。保存すると版の履歴ができます。'); return; }
+    if (String(r.name) !== name) { await SUDialog.alert('開いている図と、クラウドの図の名前が違うため、版の履歴を開けません。図を開き直してからお試しください。'); return; }
+    list = { name, base: String(r.cur == null ? '' : r.cur), items: arr(r.items).filter(x => x && typeof x === 'object') };
+    showList();
+    $('histModal').hidden = false;
+    $('btnHistClose').focus();
+  }
+  async function openVersion(it) {
+    if (busy || !list) return;
+    busy = true;
+    let r;
+    try { r = await CloudSync.histGet(list.name, it.seq); }
+    catch (err) { busy = false; await SUDialog.alert('この版を開けませんでした。\n' + why(err)); return; }
+    busy = false;
+    if (!list) return;   // 待つ間に閉じた
+    const doc = r && r.doc;
+    if (!doc || typeof doc !== 'object' || Array.isArray(doc)) { await SUDialog.alert('この版は見つかりませんでした（前の版は図ごとに新しい10件・90日まで残ります）。版の履歴を開き直してください。'); return; }
+    view = { seq: it.seq, at: it.at, by: it.by, doc };
+    $('histList').hidden = true;
+    $('histViewHead').textContent = atLabel(it.at) + ' の版（直した人: ' + whoLabel(it.by) + '）';
+    const url = picture(doc);
+    const img = $('histImg');
+    if (url) { img.src = url; img.hidden = false; $('histImgWrap').querySelector('.hist-empty') && $('histImgWrap').querySelector('.hist-empty').remove(); }
+    else {
+      img.removeAttribute('src'); img.hidden = true;
+      if (!$('histImgWrap').querySelector('.hist-empty')) $('histImgWrap').appendChild(el('p', 'hist-empty', 'この版は図が空か、絵にできませんでした。'));
+    }
+    $('histView').hidden = false;
+    $('btnHistBack').focus();
+  }
+  async function restore() {
+    if (busy || !list || !view) return;
+    const name = list.name, v = view, base = list.base;
+    const unsaved = hasUnsavedChanges();
+    const ok = await SUDialog.confirm(atLabel(v.at) + ' の版（直した人: ' + whoLabel(v.by) + '）に戻しますか？\n'
+      + 'この版を新しい版として保存します。今の版も版の履歴に残ります。'
+      + (unsaved ? '\n\n画面の保存していない変更はなくなります。' : ''));
+    if (!ok || !list || view !== v) return;
+    if ($('clientName').value.trim() !== name || loadedFrom !== name) { await SUDialog.alert('開いている図が変わったため、戻していません。'); return; }
+    /* この端末にクラウドへまだ送っていない図があれば、先に別の名前で残す（戻すと消えてしまうため） */
+    let kept = '';
+    if (CloudSync.hasUnsynced(name)) {
+      let localDoc = null;
+      try { localDoc = JSON.parse(localStorage.getItem(LS_DOC_PREFIX + name) || 'null'); } catch (e) { localDoc = null; }
+      if (localDoc && typeof localDoc === 'object') {
+        kept = keepLocalCopy(name, localDoc, localCopyStamp());
+        if (!kept) { await SUDialog.alert('この端末に、クラウドへまだ送っていない図があります。控えを残せなかったため、戻していません。先に保存してからお試しください。'); return; }
+      }
+    }
+    busy = true; restoring = true;
+    abortSuBackfill();   // まとめ反映の途中で画面の図を差し替えない（ほかの方の図を取り消しの履歴へ積まないため）
+    const myLoad = loadDoc.seq;
+    const before = JSON.stringify(state.doc);   // 待つ間に画面の図が変わったかを見る
+    let r;
+    try {
+      setSyncStatus('syncing', '前の版に戻しています…');
+      r = await CloudSync.restore(name, v.seq, base);
+    } catch (err) {
+      busy = false; restoring = false;
+      setSyncStatus('err', '前の版に戻せませんでした');
+      if (err && err.conflict) {
+        await SUDialog.alert('ほかの端末で新しい版が保存されていたため、戻していません。\n版の履歴を開き直して、もう一度お選びください。' + (kept ? '\n\nこの端末の図は「' + kept + '」として残しました。' : ''));
+        close();
+      } else {
+        await SUDialog.alert('前の版に戻せませんでした。\n' + why(err) + '\n\n戻せたかどうかは、版の履歴を開き直すと確かめられます（今の版に「〇〇の版から戻した版」と出ていれば戻せています）。' + (kept ? '\n\nこの端末の図は「' + kept + '」として残しました。' : ''));
+      }
+      return;
+    }
+    busy = false; restoring = false;
+    const at = r && r.saved && r.saved.updatedAt ? String(r.saved.updatedAt) : '';
+    if (!at) { setSyncStatus('err', '前の版に戻せたか分かりません'); await SUDialog.alert('戻せたか確かめられませんでした。ページを読み込み直して、図を確かめてください。'); return; }
+    close();
+    if (r.restored === false) {
+      setSyncStatus('ok', 'クラウド同期済み');
+      await SUDialog.alert('その版は今の版と同じ中身のため、戻す必要はありませんでした。');
+      return;
+    }
+    /* 待つ間に別の図を開いた時は、画面と端末の図は変えない（次にこの図を開くと、クラウドの戻した版が出る） */
+    if (myLoad !== loadDoc.seq || $('clientName').value.trim() !== name) {
+      flashStatus('「' + name + '」を ' + atLabel(v.at) + ' の版に戻しました（開いている図は変えていません）');
+      return;
+    }
+    abortSuBackfill();
+    /* 待つ間に画面の図が変わった時は、画面と端末の図・同期の基準を変えない（次に保存すると食い違いの確かめが出る） */
+    if (JSON.stringify(state.doc) !== before) {
+      setSyncStatus('err', 'クラウドの版と画面の図が違います');
+      await SUDialog.alert('クラウドでは ' + atLabel(v.at) + ' の版に戻しました。\n戻す間に画面の図が変わったため、画面の図は差し替えていません。\n戻した版を開く時は、ページを読み込み直してください（画面の図を保存すると、食い違いの確かめが出ます）。');
+      return;
+    }
+    const d = v.doc;
+    const doc = { clientName: name, updatedAt: at, canvasSize: (d.canvasSize && typeof d.canvasSize === 'object') ? d.canvasSize : { w: STAGE_W, h: STAGE_H },
+      nodes: arr(d.nodes), lines: arr(d.lines), frames: arr(d.frames), texts: arr(d.texts) };
+    beforeChange();   // 元に戻す（Ctrl+Z）で戻す前の画面に戻れる（その時は保存していない変更になる）
+    state.doc = { nodes: doc.nodes, lines: doc.lines, frames: doc.frames, texts: doc.texts };
+    state.clientName = name;
+    state.selectedId = null; state.selectedType = null;
+    render();
+    showProperties();
+    let local = true;
+    try {
+      localStorage.setItem(LS_DOC_PREFIX + name, JSON.stringify(doc));
+      const idx = listDocs().filter(e => e.name !== name);
+      idx.push({ name, updatedAt: at });
+      idx.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+      localStorage.setItem(LS_INDEX, JSON.stringify(idx));
+      localStorage.setItem(LS_LAST, name);
+    } catch (e) {
+      local = false;
+      CloudSync.note('版の履歴:端末', e);
+    }
+    markClean();
+    loadedFrom = name;
+    if (local) {
+      CloudSync.markRestored(name, at);   // 端末の図とクラウドの版がそろった
+      cloudUnverified.delete(name);
+      authUnverified.delete(name);
+    }
+    refreshDocList();
+    writeSuGenogram(name, {});   // ほかの画面に出す絵も戻した版に（送れなかった時は次の保存で送り直す）
+    setSyncStatus('ok', 'クラウド同期済み');
+    flashStatus('「' + name + '」を ' + atLabel(v.at) + ' の版に戻しました（戻す前の版も履歴に残っています）');
+    if (!local) await SUDialog.alert('前の版に戻しました（クラウドに入りました）。この端末への保存だけ失敗しました。端末に保存できる量がいっぱいの可能性があります。ページを読み込み直すとクラウドの版を開けます。');
+    else if (kept) await SUDialog.alert('前の版に戻しました。\nこの端末でクラウドへまだ送っていなかった図は「' + kept + '」として残しました。');
+  }
+  function bind() {
+    const btn = $('btnHistory');
+    if (isFieldDevice()) { btn.hidden = true; return; }   // 現場の端末は見るだけ（版の履歴は事務所・管理者だけ）
+    btn.addEventListener('click', open);
+    $('btnHistClose').addEventListener('click', close);
+    $('btnHistBack').addEventListener('click', showList);
+    $('btnHistRestore').addEventListener('click', restore);
+    $('histModal').addEventListener('click', function (e) { if (e.target === $('histModal')) close(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('histModal').hidden) close(); });
+  }
+  return { bind, open, close, _picture: picture };
+})();
+
 /* 未反映の端末の図を、クラウドの版に切り替える前に別の名前で端末にだけ残す（2026-09-23 根治）。
    クラウドへは送らず、保留にも積まない。残せたらその名前、残せなかったら ''（呼び出し側は切り替えない） */
 function localCopyStamp() {
@@ -4816,6 +5114,7 @@ function bindUIEvents() {
   $('btnSave').addEventListener('click', saveDoc);
   $('btnDelete').addEventListener('click', deleteCurrentDoc);
   applyFieldReadonly();
+  GenoHist.bind();   // 版の履歴（統合 0162）
   $('btnExportJPG').addEventListener('click', exportJPG);
   $('btnExportPDF').addEventListener('click', exportPDFWhenReady);   // 部品を読み終えてから出す（最初の1回だけ読み込む）
   $('clientName').addEventListener('input', () => { state.clientName = $('clientName').value.trim(); });
