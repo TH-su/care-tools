@@ -127,6 +127,8 @@
     var ID = FILE.replace(/\.html$/, '');
     /* 全支援俯瞰の「訪問だけ」（?view=visit・頭の印 data-ov-mode）は、統合の前の訪問 週間俯瞰の文と閉じた印を使う（本人指示 2026-12-05） */
     try { if (ID === 'support-overview' && document.documentElement.getAttribute('data-ov-mode') === 'visit') ID = 'visit-overview'; } catch (e) {}
+    /* 「左右比較」（?view=compare）は、統合の前の左右比較の文と閉じた印を使う（本人指示 2026-12-06） */
+    try { if (ID === 'support-overview' && document.documentElement.getAttribute('data-ov-mode') === 'compare') ID = 'overview-compare'; } catch (e) {}
     if (!ID || !Object.prototype.hasOwnProperty.call(TEXT, ID)) return;
     var KEY = 'su_intro_closed_' + ID;
 

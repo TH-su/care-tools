@@ -30,7 +30,8 @@ const vm = require('vm');
 const ROOT = path.join(__dirname, '..', '..');
 const { ovFile } = require('./ov-view');   // 訪問 週間俯瞰は全支援俯瞰の「訪問だけ」（?view=visit）へ統合した（2026-12-05）。盤面ごとに組み直して読む
 const read = f => ovFile(ROOT, f);
-const HTML = fs.readFileSync(process.env.OC_HTML || path.join(ROOT, 'overview-compare.html'), 'utf8');
+/* 左右比較は 2026-12-06 に全支援 週間俯瞰の「左右比較」（?view=compare）へ統合した（本人指示）。比較の盤面を組み直した形（check/unit/ov-view.js）を読む */
+const HTML = process.env.OC_HTML ? fs.readFileSync(process.env.OC_HTML, 'utf8') : require('./ov-view').ovView(ROOT, 'compare');
 
 let pass = 0, fail = 0;
 function t(name, ok, info) {

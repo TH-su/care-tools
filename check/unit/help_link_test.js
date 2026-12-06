@@ -21,7 +21,7 @@ const { readMaster } = require('../master-page.cjs');
 
 const ROOT = path.join(__dirname, '..', '..');
 const { ovFile } = require('./ov-view');   // 全支援俯瞰は訪問の盤面も持つので、盤面ごとに組み直して読む（2026-12-05）
-const ovRd_ = (f, rd) => /^(visit|support)-overview\.html$/.test(f) ? ovFile(ROOT, f) : rd(f);
+const ovRd_ = (f, rd) => /^((visit|support)-overview|overview-compare)\.html$/.test(f) ? ovFile(ROOT, f) : rd(f);   // 左右比較も全支援俯瞰の「左右比較」へ統合した（2026-12-06）
 const raw = (f) => ovRd_(f, g => fs.readFileSync(path.join(ROOT, g), 'utf8'));
 const read = (f) => ovRd_(f, g => readMaster(path.join(ROOT, g)));
 let pass = 0, fail = 0;

@@ -14,7 +14,7 @@ const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..', '..');
 const { ovFile } = require('./ov-view');   // 全支援俯瞰は訪問の盤面も持つので、盤面ごとに組み直して読む（2026-12-05）
-const ovRd_ = (f, rd) => /^(visit|support)-overview\.html$/.test(f) ? ovFile(ROOT, f) : rd(f);
+const ovRd_ = (f, rd) => /^((visit|support)-overview|overview-compare)\.html$/.test(f) ? ovFile(ROOT, f) : rd(f);   // 左右比較も全支援俯瞰の「左右比較」へ統合した（2026-12-06）
 const read = (f) => ovRd_(f, g => fs.readFileSync(path.join(ROOT, g), 'utf8'));
 const SRC = read('su-intro.js');
 const CSS = read('su-intro.css');
@@ -278,7 +278,7 @@ function closeBtn(band) { return band.children[1]; }
   for (const id of Object.keys(EXPECT)) {
     const html = read(id + '.html');
     const tags = html.match(/<script src="su-intro\.js\?v=[^"]+"><\/script>/g) || [];
-    t(id + '.html: su-intro.js?v=2026-12-05 を1回だけ読む', tags.length === 1 && tags[0] === '<script src="su-intro.js?v=2026-12-05"></script>', tags);
+    t(id + '.html: su-intro.js?v=2026-12-06 を1回だけ読む', tags.length === 1 && tags[0] === '<script src="su-intro.js?v=2026-12-06"></script>', tags);
     t(id + '.html: 見出しの入れ物（.hdr）が1つあるか、置き場の印 data-su-intro-after が1つある', (html.match(/<(?:header|div) class="hdr(?: noprint| su-shell-hdr)?">/g) || []).length === 1 || (html.match(/ data-su-intro-after[ >]/g) || []).length === 1);
     t(id + '.html: 置き場の印は多くても1つ', (html.match(/ data-su-intro-after[ >]/g) || []).length <= 1);
   }
