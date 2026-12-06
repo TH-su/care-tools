@@ -20,7 +20,7 @@
     14. 印の無い議事録は見出しから欄の候補を出し、✔︎を付けて押した時だけ欄へ入れる（2026-11-13 代表者の指示）
     15. ほかの形の表（CSV・貼り付け）から過去の会議を、まず書かずに一覧を作ってから確定で取り込む（管理者だけ・2026-11-17 代表者の決定）
 
-   ── 12 の点検表（innerHTML への代入17か所。insertAdjacentHTML・outerHTML は0か所。行番号は 2026-10-25 時点の目安） ──
+   ── 12 の点検表（innerHTML への代入18か所（2026-12-06 に 18 を足した）。insertAdjacentHTML・outerHTML は0か所。行番号は 2026-10-25 時点の目安） ──
    画面のスクリプトの innerHTML への代入を全部洗い、入る値が記録・名簿・自由入力・サーバーの文に由来するものは
    esc を通っていることを確かめた。漏れは見つからなかった（直した所なし）。
       1 showFieldOnly_  6つの箱を空にする（''）                         … 固定文だけ
@@ -41,6 +41,7 @@
      15 openDlg_        閉じた時に空にする（''）                          … 固定文だけ
      16 definePrint_    印刷の前の紙面 printHtml_（利用者名と記録の全欄・出席者の続き）     … esc を通る
      17 definePrint_    印刷の後に空にする（''）                          … 固定文だけ
+     18 paintSteps_     stepsHtml_（手順の帯・足りない欄の名前と理由＝FIELDS の名前と決まった文・字数）… esc を通る（2026-12-06）
    固定する約束（記録の各欄・NotebookLM から振り分ける欄・名簿・サーバーの文に <img src=x onerror=…> や "><script> を
    入れても、出来上がった HTML に実行される形＝img・script 要素や属性を抜けた on〜 が入らない。値は文字として残る）。
    CARE_MEETING_HTML で差し替えるのは、わざと esc を外した版で落ちるかの確認用（既定は care-meeting.html）。
@@ -220,7 +221,7 @@ async function opened(opt) {
     const head = HTML.slice(0, HTML.indexOf('</head>'));
     const srcs = [...head.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
     t('head の部品は su-errors → su-devcfg → su-gas-auth → su-res-read → su-cfg-hint → su-perf → su-login-band → su-app-gate → su-facility → su-print → care-meeting-calc → su-resident-hop の順（su-cfg-hint は改善プロンプト第6弾の2・su-gas-auth と su-res-read は 2026-10-29・su-devcfg は統合 0080）', JSON.stringify(srcs) === JSON.stringify(
-      ['su-errors.js?v=2026-11-21', 'su-devcfg.js?v=2026-12-06', 'su-gas-auth.js?v=2026-11-17', 'su-res-read.js?v=2026-12-03', 'su-cfg-hint.js?v=2026-11-21.2', 'su-perf.js?v=2026-12-06.2', 'su-login-band.js?v=2026-12-06', 'su-app-gate.js?v=2026-12-05', 'su-facility.js?v=2026-11-28', 'su-print.js?v=2026-11-13', 'care-meeting-calc.js?v=2026-11-17', 'su-resident-hop.js?v=2026-11-13']), srcs);
+      ['su-errors.js?v=2026-11-21', 'su-devcfg.js?v=2026-12-06', 'su-gas-auth.js?v=2026-11-17', 'su-res-read.js?v=2026-12-03', 'su-cfg-hint.js?v=2026-11-21.2', 'su-perf.js?v=2026-12-06.2', 'su-login-band.js?v=2026-12-06', 'su-app-gate.js?v=2026-12-05', 'su-facility.js?v=2026-11-28', 'su-print.js?v=2026-11-13', 'care-meeting-calc.js?v=2026-12-06', 'su-resident-hop.js?v=2026-11-13']), srcs);
     t('su-print.css を読み、su-errors.js より前にスクリプトが無い', /<link rel="stylesheet" href="su-print\.css\?v=2026-11-13">/.test(head) && head.indexOf('<script') === head.indexOf('<script src="su-errors.js'));
     t('CSP・拡大を禁止しない viewport・no-store・noindex・題', /data-su-csp/.test(head) && /<meta name="viewport" content="width=device-width,initial-scale=1">/.test(head) && !/user-scalable=no|maximum-scale=1[^.0-9]/.test(head) &&
       /Cache-Control" content="no-store"/.test(head) && /robots" content="noindex/.test(head) && /<title>担当者会議の記録<\/title>/.test(head));
@@ -964,7 +965,7 @@ async function opened(opt) {
 
     /* 全数: 代入の数と、固定文だけの代入が本当に固定文か */
     const assigns = S.split('\n').filter((l) => /\.innerHTML\s*=(?!=)/.test(l)).reduce((n, l) => n + (l.match(/\.innerHTML\s*=(?!=)/g) || []).length, 0);
-    t('innerHTML への代入は17か所（増えたら点検表に足す）', assigns === 17, assigns);
+    t('innerHTML への代入は18か所（増えたら点検表に足す）', assigns === 18, assigns);
     t('insertAdjacentHTML・outerHTML・document.write は使わない', !/insertAdjacentHTML|outerHTML|document\.write/.test(S));
     const fixed = [...S.matchAll(/\.innerHTML\s*=\s*('(?:[^'\\]|\\.)*')\s*;/g)].map((m) => m[1]);
     t('固定文だけの代入は8か所で、文字列に値をつないでいない', fixed.length === 8 && fixed.every((x) => x.indexOf("'+") < 0), fixed.length);
@@ -1018,7 +1019,7 @@ async function opened(opt) {
     T.ctx.definePrint_();
     pdef.before();
     const pv = T.el('cm-print').innerHTML;
-    t('16 印刷の紙面（definePrint_ の before→printHtml_）：利用者名・全欄・出席者の表と続き', okH(pv) && kept2(pv) && /class="pv-more"/.test(pv), pv.slice(0, 400));
+    t('16 印刷の紙面（definePrint_ の before→printHtml_）：利用者名・全欄・出席者の表と続き', okH(pv) && kept2(pv) && /class="pv-t pv-att pv-att2"/.test(pv), pv.slice(0, 400));
     pdef.after();
     t('17 印刷の後は紙面を空にする', T.el('cm-print').innerHTML === '');
     /* 12 NotebookLM の議事録を貼って振り分ける（cmParse_ → applyParse_ → paintEditor_） */
@@ -1071,7 +1072,10 @@ async function opened(opt) {
     const d = T.ctx.printHtml_(T.ctx.cur, r, 'draft'), f = T.ctx.printHtml_(T.ctx.cur, r, 'final');
     t('表題「サービス担当者会議の要点」・下書きは表題の横に「下書き」', /サービス担当者会議の要点<\/span><span class="pv-draft">下書き<\/span>/.test(d) && !/pv-draft/.test(f));
     t('開催の理由は紙に出さない', d.indexOf('区分変更') < 0 && d.indexOf('開催の理由') < 0);
-    t('出席者の表は9名、10名目からは表の下に続けて書く', /架空8<\/td>/.test(d) && /class="pv-more">（出席者の続き）職種9／架空9、職種10／架空10</.test(d));
+    t('出席者が10名以上の時は2段組みの表に全員を書き、表の下に続けない（2026-12-06 本人指示）', /class="pv-t pv-att pv-att2"/.test(d) && /架空8<\/td>/.test(d) && /架空10<\/td>/.test(d) && !/pv-more/.test(d));
+    const r9 = T.ctx.recOf_(row({ attendees: Array.from({ length: 9 }, (_, i) => ({ role: '職種' + i, name: '架空' + i })) }));
+    const d9 = T.ctx.printHtml_(T.ctx.cur, r9, 'final');
+    t('9名までは今の様式の3組×3段の表のまま（2段組みにしない）', /<th rowspan="4">会議出席者<\/th>/.test(d9) && !/pv-att2/.test(d9) && /架空8<\/td>/.test(d9));
     t('見出しの欄（利用者名・作成担当者・作成年月日・開催日・開催場所・開催時間・開催回数・検討した項目・検討内容・結論・残された課題・次回の開催時期）',
       ['利用者名', '作成担当者', '作成年月日', '開催日', '開催場所', '開催時間', '開催回数', '会議出席者', '検討した項目', '検討内容', '結論', '残された課題', '次回の開催時期'].every((w) => d.indexOf('<th>' + w + '</th>') >= 0 || d.indexOf('>' + w + '</th>') >= 0));
     t('SUPrint.define は A4 横・余白8・root #cm-print・--cm-fs で高さに合わせる（7〜16px・0.25刻み・当て方は cmFitApply_・2026-10-25 A4 横に目一杯）',
@@ -1602,6 +1606,125 @@ async function opened(opt) {
     V.ctx.onEdChange_({ target: tgt(slow) }); await settle();
     const e0 = V.ctx.ed; V.ctx.ed = Object.assign({}, e0); release('◆結論：遅れて届いた'); await settle(); await settle();
     t('16 読んでいる間に別の記録へ移ったら、届いた中身を捨てる', V.ctx.ed.rec.conclusion !== '遅れて届いた' && e0.rec.conclusion !== '遅れて届いた');
+  }
+
+  group('17. 1画面の手順（1 開く → 2 足りない欄 → 3 確定）・確定した記録のまとめての取り消し（2026-12-06 本人指示）');
+  {
+    const EVIL = '<img src=x onerror=alert(1)>';
+    const bad = (h) => /<img/i.test(h) || /<script/i.test(h) || /["']\s*on[a-z]+\s*=/i.test(h);
+    const T = await opened();
+    await T.ctx.openNew_('');
+    const st = (e) => T.ctx.stepsHtml_(e);
+    let h = st(T.ctx.ed);
+    t('17-1 新しい記録は手順1が「今ここ」・確定するは押せない・足りない欄の一覧はまだ出さない',
+      /stp-i stp-now" aria-current="step"><span class="stp-n" aria-hidden="true">1<\/span>/.test(h) && /data-act="final" disabled>確定する/.test(h) && /議事録を開くと押せます/.test(h) && !/stp-need/.test(h), h);
+    t('17-1 手順1に「議事録のファイルを開く」のボタン（貼り付けの箱のファイルの選び口を開く）', /data-act="step-file">議事録のファイルを開く<\/button>/.test(h) && /bx\.open=true/.test(cutF(S, 'stepFile_')) && /fi\.click\(\)/.test(cutF(S, 'stepFile_')));
+    t('17-1 帯は記録の欄より前（題・見比べの直後）に、描き直せる箱 cm-steps-w の中に置く', /h\+='<div id="cm-steps-w">'\+stepsHtml_\(e\)\+'<\/div>';\n  if\(e\.view\)/.test(cutF(S, 'editorHtml_')));
+    /* 振り分けた後（開催日・出席者・結論が無い議事録） */
+    T.el('cm-paste').value = '◆利用者名：架空 一郎\n◆検討した項目：架空の項目\n◆検討内容：架空の内容';
+    await T.ctx.cmParse_(); await settle();
+    h = st(T.ctx.ed);
+    t('17-2 振り分けた後は手順1が済み・手順2が「今ここ」', /stp-i stp-done"><span class="stp-n" aria-hidden="true">✓<\/span><span class="stp-b"><span class="stp-t">1\./.test(h) && /stp-i stp-now" aria-current="step"><span class="stp-n" aria-hidden="true">2/.test(h), h);
+    t('17-2 足りない欄を欄の名前のボタンで並べる（開催日・出席者・結論）', /data-act="goto" data-k="heldDate">⚠ 開催日<\/button>：入っていません/.test(h) && /data-k="attendees">⚠ 出席者<\/button>/.test(h) && /data-k="conclusion">⚠ 結論<\/button>：空です/.test(h) && !/data-k="items">⚠/.test(h));
+    t('17-2 確かめてほしい欄（確定はできる）は別に並べる', /確かめてほしい欄（確定はできます）/.test(h) && /class="lk wn" data-act="goto" data-k="place">開催場所<\/button>/.test(h));
+    t('17-2 足りない欄がある間は確定するを押せない', /data-act="final" disabled>確定する/.test(h) && /⚠ の印の付いた欄を埋めると押せます/.test(h));
+    t('17-2 欄の印は手順1が済んでから・finalGaps の need だけ・文字でも「⚠ 確定に必要」', /if\(!ed\|\|ed\.view\|\|!openedOf_\(ed\)\) return;/.test(cutF(S, 'paintNeed_')) && /gapsOf_\(ed\)\.need\.forEach/.test(cutF(S, 'paintNeed_')) && /'⚠ 確定に必要：'\+n\.why/.test(cutF(S, 'paintNeed_')) && /m\.textContent=/.test(cutF(S, 'paintNeed_')));
+    t('17-2 入力のたびに帯と印だけを描き直す（欄・出席者・確かめの印・開催の理由・日付）', (cutF(S, 'onEdInput_').match(/paintSteps_\(\)/g) || []).length === 2 && (cutF(S, 'onEdChange_').match(/paintSteps_\(\)/g) || []).length === 2 && /paintNeed_\(\);\n\}/.test(cutF(S, 'paintEditor_')));
+    /* 足りない欄を埋めた */
+    Object.assign(T.ctx.ed.rec, fullRec(T.ctx));
+    h = st(T.ctx.ed);
+    t('17-3 足りない欄が無くなると手順3が「今ここ」で確定するを押せる（押すと今の確定の道 cmFinal_）', /stp-i stp-now" aria-current="step"><span class="stp-n" aria-hidden="true">3/.test(h) && /<button type="button" class="btn pri" data-act="final">確定する<\/button>/.test(h) && /確定に足りない欄はありません/.test(h) && /else if\(a==='final'\) cmFinal_\(\);/.test(cutF(S, 'onEdClick_')));
+    T.ctx.ed.busy = true; h = st(T.ctx.ed); T.ctx.ed.busy = false;
+    t('17-3 送っている間は手順のボタンも押せない', /data-act="final" disabled/.test(h) && /data-act="step-file" disabled/.test(h));
+    T.ctx.ed.rec.sourceName = EVIL; T.ctx.ed.rec.heldDate = EVIL;
+    h = st(T.ctx.ed);
+    t('17-4 帯の中身は esc を通る（危ない値を入れても img・on〜 が出ない）', !bad(h) && /data-k="sourceName">⚠ 利用者名/.test(h) && /data-k="heldDate">⚠ 開催日<\/button>：形が違います/.test(h), h);
+    const V = await opened({ gas: { list: () => ({ ok: true, rows: [row({ meetingId: 'M20260401100000' + '1101', status: 'final' })] }) } });
+    await V.ctx.openMeeting_('M20260401100000' + '1101', true);
+    h = V.ctx.stepsHtml_(V.ctx.ed);
+    /* 長すぎる議事録は振り分けていないので手順1を済みにしない（反証レビュー 低8） */
+    const LT = await opened();
+    await LT.ctx.openNew_('');
+    LT.el('cm-paste').value = '◆結論：' + 'あ'.repeat(CALC.INPUT_MAX + 10);
+    await LT.ctx.cmParse_(); await settle();
+    t('17-4b 長すぎて振り分けなかった時は手順1を「今ここ」のままにする', LT.ctx.ed.parse && LT.ctx.ed.parse.tooLong === true && LT.ctx.openedOf_(LT.ctx.ed) === false && /stp-now" aria-current="step"><span class="stp-n" aria-hidden="true">1/.test(LT.ctx.stepsHtml_(LT.ctx.ed)));
+    t('17-4c 人数の文は2段組みの紙に合わせる（「表の下に続けて」と言わない・反証レビュー 中1）', T.ctx.attCountText_(12) === '12 名（保存・印刷は 20 名まで。10名からは印刷の表を2段組みにします）' && !/表の下に続けて/.test(S));
+    t('17-4d 焦点は押した段（手順の帯か下のボタンの段）へ戻す（反証レビュー 低5）', /var inSteps=!!\(act&&a\.closest&&a\.closest\('#cm-steps-w'\)\);/.test(cutF(S, 'paintEditor_')) && /box\.querySelector\('\.ed-act'\)/.test(cutF(S, 'paintEditor_')));
+    t('17-5 確定した記録は3つとも済み・ボタンは出さない', (h.match(/stp-done/g) || []).length === 3 && !/data-act="final"/.test(h) && !/data-act="step-file"/.test(h) && /まとめて取り消す時は/.test(h));
+  }
+  {
+    const F1 = row({ meetingId: 'M20260401100000' + '2001', status: 'final', heldDate: '2026-04-01', rev: 4 });
+    const F2 = row({ meetingId: 'M20260501100000' + '2002', status: 'final', heldDate: '2026-05-01', rev: 7 });
+    const D1 = row({ meetingId: 'M20260601100000' + '2003', status: 'draft', heldDate: '2026-06-01', rev: 1 });
+    const L = () => ({ ok: true, rows: [JSON.parse(JSON.stringify(D1)), JSON.parse(JSON.stringify(F2)), JSON.parse(JSON.stringify(F1))] });
+    const T = await opened({ gas: { list: L } });
+    let lh = T.el('cm-list').innerHTML;
+    t('17-6 確定の記録がある時だけ「確定した記録をまとめて取り消す」を出す', /data-act="bulk-start">確定した記録をまとめて取り消す<\/button>/.test(lh));
+    const Dr = await opened({ gas: { list: () => ({ ok: true, rows: [JSON.parse(JSON.stringify(D1))] }) } });
+    t('17-6 下書きだけの方には出さない', !/bulk-start/.test(Dr.el('cm-list').innerHTML));
+    T.ctx.bulkStart_();
+    lh = T.el('cm-list').innerHTML;
+    t('17-7 選ぶ一覧は確定の記録だけ（下書きは出さない）・初めは✔︎なしで押せない', /data-bk="M202604011000002001"/.test(lh) && /data-bk="M202605011000002002"/.test(lh) && !/data-bk="M202606011000002003"/.test(lh) && /data-act="bulk-run" disabled>選んだ 0 件を取り消す/.test(lh));
+    T.ctx.bulkPick_(F1.meetingId, true); T.ctx.bulkPick_(F2.meetingId, true); T.ctx.bulkPick_(D1.meetingId, true);
+    t('17-7 下書きの番号を混ぜても数えない（2件）', /選んだ 2 件を取り消す/.test(T.el('cm-list').innerHTML));
+    const before = T.meetCalls().length;
+    const ok = await T.ctx.bulkRun_(); await settle();
+    const rms = T.meetCalls().slice(before).filter((c) => c.body.op === 'remove');
+    t('17-8 理由を1回だけ聞き、各記録の今の版で「取り消す」を開催日の新しい順に1件ずつ送る', ok === true && T.cnt.ask.filter((x) => /まとめて取り消す/.test(x.title)).length === 1 &&
+      rms.length === 2 && rms[0].body.meetingId === F2.meetingId && rms[0].body.baseRev === 7 && rms[1].body.meetingId === F1.meetingId && rms[1].body.baseRev === 4 &&
+      rms.every((c) => c.body.editNote === '架空の理由' && c.body.id === '901'), rms.map((c) => c.body));
+    t('17-8 取り消し以外の書き込み（保存・確定）を送らない', T.sent().slice(0).every((c) => c.body.op === 'remove'));
+    t('17-8 終わったら「取り消しました：2 件」を出し、一覧を取り直す・選ぶ状態を閉じる', T.ctx.bulk === null && /✓ 取り消しました：2 件/.test(T.el('cm-list').innerHTML) && T.meetCalls().slice(before).some((c) => c.body.op === 'list'));
+    const allowed = (w) => (w[1] === 'remove' && w[2] === 'cm_open_meeting') || cmDueW(w);
+    t('17-8 端末に書かない（開いていた記録の印と札の件数だけ）', T.writes.every(allowed), T.writes);
+    /* 途中で断られた */
+    const C = await opened({ gas: { list: L, remove: (b) => b.meetingId === F2.meetingId ? { ok: false, code: 'conflict' } : { ok: true, record: row({ meetingId: b.meetingId, deleted: true }) } } });
+    C.ctx.bulkStart_(); C.ctx.bulkPick_(F1.meetingId, true); C.ctx.bulkPick_(F2.meetingId, true);
+    const okC = await C.ctx.bulkRun_(); await settle();
+    t('17-9 ほかの端末で直されていた（conflict）ら、そこで止めて残りは送らない', okC === false && C.meetCalls().filter((c) => c.body.op === 'remove').length === 1 &&
+      /⚠ 取り消しました：0 件。「2026年5月1日」の記録で止めました：選んだ後に、ほかの端末でこの記録が直されていました/.test(C.el('cm-list').innerHTML) && /止めた記録を含む 2 件は取り消していません/.test(C.el('cm-list').innerHTML), C.el('cm-list').innerHTML);
+    const N = await opened({ gas: { list: L, remove: () => NET } });
+    N.ctx.bulkStart_(); N.ctx.bulkPick_(F1.meetingId, true); N.ctx.bulkPick_(F2.meetingId, true);
+    await N.ctx.bulkRun_(); await settle();
+    t('17-10 通信が切れたら「取り消せたか確かめられませんでした」で止め、送り直さない', N.meetCalls().filter((c) => c.body.op === 'remove').length === 1 && /取り消せたか確かめられませんでした/.test(N.el('cm-list').innerHTML));
+    t('17-10 届いたか分からない1件を「取り消していません」と言い切らず、一覧で確かめるよう出す（反証レビュー 中2）', !/取り消していません/.test(N.el('cm-list').innerHTML) && /一覧に残っているかで確かめてください。ほかの 1 件は送っていません/.test(N.el('cm-list').innerHTML), N.el('cm-list').innerHTML);
+    t('17-10 接続先の無い端末に戻った時（NO_URL）は「何も送っていません」と分ける', /String\(r\.err&&r\.err\.message\|\|r\.err\)==='NO_URL'/.test(cutF(S, 'bulkRun_')) && /この記録から先は何も送っていません/.test(cutF(S, 'bulkRun_')));
+    t('17-9 競合で止めた時は「選んだ後に、ほかの端末でこの記録が直されていました」（並べた表示の文を出さない・反証レビュー 低3）', /選んだ後に、ほかの端末でこの記録が直されていました/.test(C.el('cm-list').innerHTML) && !/横に並べています/.test(C.el('cm-list').innerHTML));
+    const G = await opened({ gas: { list: L, remove: (b) => b.meetingId === F2.meetingId ? { ok: false, code: 'not_found' } : { ok: true, record: row({ meetingId: b.meetingId, deleted: true }) } } });
+    G.ctx.bulkStart_(); G.ctx.bulkPick_(F1.meetingId, true); G.ctx.bulkPick_(F2.meetingId, true);
+    await G.ctx.bulkRun_(); await settle();
+    t('17-11 ほかの端末ですでに取り消されていた記録は数えずに続ける', G.meetCalls().filter((c) => c.body.op === 'remove').length === 2 && /✓ 取り消しました：1 件（ほかの端末ですでに取り消されていた 1 件を除く）/.test(G.el('cm-list').innerHTML));
+    const Q = await opened({ gas: { list: L }, text: null });
+    Q.ctx.bulkStart_(); Q.ctx.bulkPick_(F1.meetingId, true);
+    await Q.ctx.bulkRun_(); await settle();
+    /* 一覧の取り直しに失敗しても件数の知らせは隠さない（反証レビュー 低4） */
+    const LF = await opened({ gas: { list: L } });
+    LF.ctx.bulkNote = { t: '取り消しました：1 件', ng: false }; LF.ctx.listState = 'error';
+    t('17-11 一覧を読めない時も、何件取り消したかの知らせは出す', /取り消しました：1 件/.test(LF.ctx.bulkHtml_()) && !/bulk-start/.test(LF.ctx.bulkHtml_()));
+    /* 送っている途中は移れない（反証レビュー 低6） */
+    LF.ctx.bulk = { sel: {}, busy: true, done: 0, total: 1 };
+    const lv = await LF.ctx.confirmLeave_();
+    t('17-11 まとめて取り消している途中は、ほかの方・記録へ移らない（離れる確かめにも数える）', lv === false && LF.cnt.toast.some((m) => /まとめて取り消している途中/.test(m)) && LF.ctx.cmLeaveDirty_() === true);
+    LF.ctx.bulk = null;
+    /* 関係のない書きかけでは「消して移る」を聞かず、書きかけを残す（反証レビュー 低7） */
+    const KW = await opened({ gas: { list: L } });
+    await KW.ctx.openNew_(''); KW.ctx.ed.rec.conclusion = '書きかけ'; KW.ctx.ed.touched = true; const keep = KW.ctx.ed;
+    KW.ctx.bulkStart_(); KW.ctx.bulkPick_(F1.meetingId, true);
+    await KW.ctx.bulkRun_(); await settle();
+    t('17-11 取り消す記録でない書きかけは聞かずに残す', !KW.cnt.ask.some((x) => /保存していない入力があります/.test(x.title)) && KW.ctx.ed === keep && keep.rec.conclusion === '書きかけ' && KW.meetCalls().some((c) => c.body.op === 'remove'));
+    t('17-12 理由の窓でやめたら何も送らない', Q.meetCalls().filter((c) => c.body.op === 'remove').length === 0 && Q.ctx.bulk !== null);
+    const E = await opened({ gas: { list: L } });
+    await E.ctx.openMeeting_(F1.meetingId, true);
+    E.ctx.bulkStart_(); E.ctx.bulkPick_(F1.meetingId, true);
+    await E.ctx.bulkRun_(); await settle();
+    t('17-13 開いていた記録を取り消したら、右側を閉じる', E.ctx.ed === null);
+    const Fd = await opened({ gas: { list: L } });
+    Fd.ls.m.set('su_device_role', 'field');
+    t('17-14 現場端末・書く操作を止めている時は出さない', Fd.ctx.bulkHtml_() === '' && (() => { Fd.ls.m.set('su_device_role', 'office'); Fd.ctx.writeStop = true; const r = Fd.ctx.bulkHtml_() === ''; Fd.ctx.writeStop = false; return r; })());
+    const X = await opened({ gas: { list: () => ({ ok: true, rows: [row({ meetingId: 'M20260401100000' + '2009', status: 'final', kind: '<img src=x onerror=alert(1)>' })] }) } });
+    X.ctx.bulkStart_();
+    t('17-15 選ぶ一覧の開催の理由は esc を通る', !/<img/i.test(X.el('cm-list').innerHTML) && /&lt;img/.test(X.el('cm-list').innerHTML));
+    t('17-16 一覧の✔︎は change で受け、まとめて送る間は記録を開かない', /\$\('cm-list'\)\.addEventListener\('change',onListChange_\);/.test(S) && /if\(a==='open'\)\{ if\(bulk&&bulk\.busy\) return;/.test(cutF(S, 'onListClick_')));
   }
 
   say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');

@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-FGtMlMtzwt4ExycMziqPry+Jh+xicdHXUvXBPH3PJqQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-ZW2kKtDKzwS+ClwVmWg3tTrOUyOSgA+4mI5dxaQ0Vrs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06">
@@ -14,7 +14,7 @@
 <link rel="preload" as="script" href="su-app-gate.js?v=2026-12-05">
 <link rel="preload" as="script" href="su-facility.js?v=2026-11-28">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
-<link rel="preload" as="script" href="care-meeting-calc.js?v=2026-11-17">
+<link rel="preload" as="script" href="care-meeting-calc.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-resident-hop.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
@@ -40,7 +40,7 @@
 <script src="su-app-gate.js?v=2026-12-05"></script>
 <script src="su-facility.js?v=2026-11-28"></script>
 <script src="su-print.js?v=2026-11-13"></script>
-<script src="care-meeting-calc.js?v=2026-11-17"></script>
+<script src="care-meeting-calc.js?v=2026-12-06"></script>
 <script src="su-resident-hop.js?v=2026-11-13"></script>
 <style>
 /* サービス担当者会議の記録（2026-10-23 代表者の決定・段階2）。
@@ -197,6 +197,36 @@ h3{font-size:1.0625rem; margin:14px 0 6px}
 .cnt.ng{color:var(--ng); font-weight:700}
 .fhint{font-size:0.9375rem; color:var(--g7)}
 .nb{border:2px solid var(--g3); border-radius:10px; padding:8px 12px; margin:0 0 12px}
+/* 1画面の手順（1 開く → 2 足りない欄 → 3 確定・2026-12-06 本人指示・画面だけ）。状態は色と文字（✓・今ここ・まだ）の両方で示す */
+.stp{border:2px solid var(--pri); border-radius:10px; padding:8px 12px; margin:0 0 12px; background:var(--pri-l)}
+.stp-l{list-style:none; margin:0; padding:0; display:grid; gap:8px}
+.stp-i{display:flex; gap:10px; align-items:flex-start}
+.stp-n{flex:0 0 auto; width:32px; height:32px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-weight:700;
+  border:2px solid var(--g7); background:#fff; color:var(--g9)}
+.stp-done .stp-n{border-color:var(--ok); background:var(--ok); color:#fff}
+.stp-now .stp-n{border-color:var(--pri); background:var(--pri); color:#fff}
+.stp-b{display:flex; flex-direction:column; gap:4px; min-width:0; flex:1 1 auto}
+.stp-t{font-weight:700}
+.stp-s{font-size:0.9375rem; color:var(--g7)}
+.stp-now .stp-s{color:var(--pri-d); font-weight:700}
+.stp-done .stp-s{color:var(--ok); font-weight:700}
+.stp-need{margin:0; padding-left:1.2em}
+.stp-need li{margin:2px 0}
+.stp-row{display:flex; flex-wrap:wrap; gap:8px; align-items:center}
+.lk{min-height:44px; padding:6px 4px; border:0; background:none; color:var(--ng); font-weight:700; text-decoration:underline; cursor:pointer; font-size:1rem; text-align:left}
+.lk.wn{color:var(--warn-tx)}
+/* 確定に足りない欄の印（欄の枠を太くし、文字でも「⚠ 確定に必要」と示す） */
+.need{outline:3px solid var(--ng); outline-offset:3px; border-radius:6px}
+.need-m{margin:4px 0 0; color:var(--ng); font-weight:700; font-size:0.9375rem}
+/* 確定した記録のまとめての取り消し（2026-12-06 本人指示・画面だけ） */
+.bk{border:2px solid var(--ng); border-radius:10px; padding:8px 12px; margin:0 0 10px}
+.bk legend{font-weight:700; padding:0 4px}
+.bk-l{list-style:none; margin:6px 0; padding:0; display:grid; gap:4px}
+.bk-l label{display:flex; gap:8px; align-items:center; min-height:44px; cursor:pointer}
+.bk-l input{width:22px; height:22px; flex:0 0 auto}
+.bk-row{display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:6px}
+.bk-open{margin:0 0 8px}
+.bk-msg{margin:0 0 8px}
 .nb-ok{margin:4px 0; color:var(--ok); font-weight:600}
 .nb-ng{margin:4px 0; padding:8px 10px; border-radius:8px; background:var(--ng-l); border:2px solid var(--ng); color:var(--ng)}
 .nb-ng p{margin:0 0 6px; font-weight:700}
@@ -306,6 +336,8 @@ h3{font-size:1.0625rem; margin:14px 0 6px}
 .pv-t th{background:#eee; font-weight:700}
 .pv-pre{white-space:pre-wrap}
 .pv-att th.pv-ath{text-align:center}
+/* 出席者が10名以上の時の2段組み（左右2組・最大10段・2026-12-06 本人指示） */
+.pv-att2 td.pv-ac{padding:.15em .4em}
 .pv-more{margin:0; padding:.25em .4em; border:1px solid #000; border-top:0; font-size:1em}
 
 @media print{
@@ -1278,7 +1310,7 @@ function nameStateHtml_(e){
 }
 function attCountText_(n){
   var M=CareMeetingCalc.ATTENDEE_MAX, P=CareMeetingCalc.ATTENDEE_PRINT;
-  return n>M?'⚠ '+n+' 名います。保存できるのは '+M+' 名までです':n+' 名（保存は '+M+' 名まで・印刷の表は '+P+' 名。10名目からは表の下に続けて出します）';
+  return n>M?'⚠ '+n+' 名います。保存できるのは '+M+' 名までです':n+' 名（保存・印刷は '+M+' 名まで。'+(P+1)+'名からは印刷の表を2段組みにします）';
 }
 /* 出席者の✔︎の候補（この方のほかの会議＝下書きも含む・開いている記録を除く、の出席者・開催日の新しい順）。一覧を読めていない時は出さない */
 function attCands_(e){
@@ -1374,6 +1406,79 @@ function viewHtml_(r){
   });
   return h;
 }
+/* ═══ 1画面の手順（1 議事録のファイルを開く → 2 足りない欄を埋める → 3 確定・2026-12-06 本人指示・文と位置は仮置き） ═══
+   今ある道（ファイル → cmParse_ → 振り分けの知らせ → checkFinal → cmFinal_）に帯を被せるだけで、別の道は作らない。
+   足りない欄は CareMeetingCalc.finalGaps（checkFinal と同じ条件を欄ごとに並べたもの）で数える */
+var STEP_LB=['議事録のファイルを開く（各欄へ振り分けます）','足りない欄を埋める（⚠ の印の付いた欄）','確定する'];
+function gapsOf_(e){ return CareMeetingCalc.finalGaps(sendRec_(e.rec),{today:CareMeetingCalc.todayJST(),residentOk:residentOk_(e.rec)}); }
+/* 手順1が済んだか＝この記録で振り分けた、または本文の欄（検討した項目・検討内容・結論）に文が入っている */
+function openedOf_(e){ return !!(e&&((e.parse&&!e.parse.tooLong)||['items','content','conclusion'].some(function(k){ return String(e.rec[k]||'').trim(); }))); }
+function stepsHtml_(e){
+  var fin=!!(e.view&&e.status==='final'), g=fin?{need:[],warn:[]}:gapsOf_(e), op=fin||openedOf_(e);
+  var st=CareMeetingCalc.flowSteps({opened:op,need:g.need.length,final:fin});
+  var stop=e.busy||writeStop||!!e.conflict;
+  var h='<nav class="stp" id="cm-steps" aria-label="記録の手順"><ol class="stp-l">';
+  st.forEach(function(s,i){
+    var sl=s.state==='done'?'済み':s.state==='now'?'今ここ':'まだ';
+    h+='<li class="stp-i stp-'+s.state+'"'+(s.state==='now'?' aria-current="step"':'')+'><span class="stp-n" aria-hidden="true">'+(s.state==='done'?'✓':s.n)+'</span>'+
+      '<span class="stp-b"><span class="stp-t">'+s.n+'. '+esc(STEP_LB[i])+'</span><span class="stp-s">'+sl+'</span>';
+    if(!e.view&&i===0) h+='<span class="stp-row"><button type="button" class="btn'+(op?'':' pri')+'" data-act="step-file"'+(stop?' disabled':'')+'>議事録のファイルを開く</button>'+
+      '<span class="fhint">貼り付ける時は下の「議事録を貼り付けて、各欄へ振り分ける」</span></span>';
+    if(!e.view&&i===1&&op){
+      if(g.need.length) h+='<ul class="stp-need" aria-label="確定に足りない欄">'+g.need.map(function(n){
+        return '<li>'+(n.key?'<button type="button" class="lk" data-act="goto" data-k="'+esc(n.key)+'">⚠ '+esc(n.label)+'</button>':'⚠ '+esc(n.label))+'：'+esc(n.why)+'</li>'; }).join('')+'</ul>';
+      else h+='<span class="stp-s">確定に足りない欄はありません。</span>';
+      if(g.warn.length) h+='<span class="stp-s">確かめてほしい欄（確定はできます）：</span><ul class="stp-need">'+g.warn.map(function(n){
+        return '<li><button type="button" class="lk wn" data-act="goto" data-k="'+esc(n.key)+'">'+esc(n.label)+'</button>：'+esc(n.why)+'</li>'; }).join('')+'</ul>';
+    }
+    if(!e.view&&i===2) h+='<span class="stp-row"><button type="button" class="btn pri" data-act="final"'+(stop||!op||g.need.length?' disabled':'')+'>確定する</button>'+
+      (!op?'<span class="fhint">議事録を開くと押せます</span>':g.need.length?'<span class="fhint">⚠ の印の付いた欄を埋めると押せます</span>':'')+'</span>';
+    if(fin&&i===2) h+='<span class="stp-s">確定した記録です。まとめて取り消す時は「これまでの記録」の「確定した記録をまとめて取り消す」から選べます。</span>';
+    h+='</span></li>';
+  });
+  return h+'</ol></nav>';
+}
+/* 足りない欄の印（欄の枠と「⚠ 確定に必要：…」の文）。手順1が済むまでは出さない（新しい記録で最初から全部を赤くしない） */
+function needTarget_(k){
+  if(k==='sourceName') return $('cm-nb');
+  if(k==='attendees'){ var h=$('cm-att-h'); return h?h.parentNode:null; }
+  var f=$('cm-f-'+k); return f&&f.closest?f.closest('.fi'):null;
+}
+function paintNeed_(){
+  var box=$('cm-detail'); if(!box) return;
+  if(typeof box.querySelectorAll!=='function') return;
+  Array.prototype.forEach.call(box.querySelectorAll('.need-m'),function(x){ if(x.parentNode) x.parentNode.removeChild(x); });
+  Array.prototype.forEach.call(box.querySelectorAll('.need'),function(x){ if(x.classList) x.classList.remove('need'); });
+  if(!ed||ed.view||!openedOf_(ed)) return;
+  gapsOf_(ed).need.forEach(function(n){
+    var t=needTarget_(n.key); if(!t||typeof t.appendChild!=='function'||!t.classList) return;
+    t.classList.add('need');
+    var m=document.createElement('p'); m.className='need-m'; m.textContent='⚠ 確定に必要：'+n.why; t.appendChild(m);
+  });
+}
+/* 入力のたびに帯と印だけを描き直す（欄の入力は描き直さない＝焦点と入力中の文字を失わない） */
+function paintSteps_(){
+  var w=$('cm-steps-w'); if(!w||!ed) return;
+  var a=document.activeElement, act=(a&&a.getAttribute&&typeof w.contains==='function'&&w.contains(a))?a.getAttribute('data-act'):'', k=act==='goto'?a.getAttribute('data-k'):'';
+  w.innerHTML=stepsHtml_(ed);
+  if(act&&typeof w.querySelector==='function'){ var b=w.querySelector('[data-act="'+act+'"]'+(k?'[data-k="'+k+'"]':'')); if(b&&!b.disabled) try{ b.focus(); }catch(e){} }
+  paintNeed_();
+}
+/* 手順1のボタン：貼り付けの箱を開き、ファイルを選ぶ窓を開く（読んだ後は今までどおり pasteFile_ → cmParse_） */
+function stepFile_(){
+  if(!ed||ed.view||ed.busy) return;
+  var bx=$('cm-paste-box'), fi=$('cm-paste-file');
+  if(bx) bx.open=true;
+  if(fi) try{ fi.click(); }catch(e){ cmNote_('議事録のファイルを開く', e); }
+}
+/* 手順2の欄の名前を押した：その欄へ移る */
+function gotoField_(k){
+  if(!ed||ed.view) return;
+  var el=k==='attendees'?(document.querySelector('#cm-detail [data-ai][data-ap="name"]')||document.querySelector('#cm-detail [data-act="att-add"]')):$('cm-f-'+k);
+  if(!el) return;
+  try{ el.scrollIntoView({block:'center'}); }catch(e){}
+  try{ el.focus(); }catch(e){}
+}
 function btnHtml_(act,label,cls,dis){return '<button type="button" class="btn'+(cls?' '+cls:'')+'" data-act="'+act+'"'+(dis?' disabled':'')+'>'+esc(label)+'</button>'}
 function actionsHtml_(e){
   var dis=e.busy||writeStop, h='<div class="ed-act">';
@@ -1391,6 +1496,7 @@ function editorHtml_(e,c){
     '<p class="hint">左（狭い画面では上）の一覧から記録を選ぶか、「＋ 新しい記録」を押してください。</p>';
   var r=e.rec, h='<h2 id="cm-ed-h" class="ed-h">'+esc(edTitle_(e))+'</h2>';
   h+=conflictHtml_(e);
+  h+='<div id="cm-steps-w">'+stepsHtml_(e)+'</div>';
   if(e.view) return h+viewHtml_(r)+actionsHtml_(e);
   h+='<fieldset class="ed-fs" id="cm-fs"'+(e.busy?' disabled':'')+'><legend class="sr">記録の欄</legend>';
   h+='<details class="paste" id="cm-paste-box"'+((e.mode==='new'&&!e.parse)||e.fileMsg?' open':'')+'><summary>議事録を貼り付けて、各欄へ振り分ける</summary>'+
@@ -1418,7 +1524,7 @@ function editorHtml_(e,c){
    見出しの列はどの表も 12%（2026-10-25: 文字を最大16pxまで大きくしたので「検討した項目」「次回の開催時期」が折り返さない幅にそろえた） */
 function printHtml_(c,rec,status){
   rec=sendRec_(rec);   // 保存と同じ形（1行の欄の改行は空白1つ・出席者の空の行は落とす）で紙に出す
-  var att=rec.attendees, P=CareMeetingCalc.ATTENDEE_PRINT, td=function(v){return '<td>'+esc(v)+'</td>'};
+  var att=rec.attendees, td=function(v){return '<td>'+esc(v)+'</td>'};
   /* 出席者の枠は、空でも人が入った枠と同じ高さにする（空の段が細く潰れないよう、空の枠には空白1文字を置く＝様式の3段×3組の見た目） */
   var tdA=function(v){return '<td class="pv-ac">'+(v?esc(v):'&nbsp;')+'</td>'};
   var h='<div class="pv"><div class="pv-h su-print-head-host"><span class="pv-title">サービス担当者会議の要点</span>'+(status==='final'?'':'<span class="pv-draft">下書き</span>')+'<span class="su-print-head su-print-head-abs cm-fac" data-su-print-head="name date"></span></div>';
@@ -1426,15 +1532,23 @@ function printHtml_(c,rec,status){
     '<tr><th>利用者名</th>'+td(c.name)+'<th>作成担当者</th>'+td(rec.author)+'<th>作成年月日</th>'+td(fmtDate_(rec.createdDate))+'</tr></table>';
   h+='<table class="pv-t"><colgroup><col style="width:12%"><col style="width:15%"><col style="width:9%"><col style="width:23%"><col style="width:9%"><col style="width:14%"><col style="width:9%"><col style="width:9%"></colgroup>'+
     '<tr><th>開催日</th>'+td(fmtDate_(rec.heldDate))+'<th>開催場所</th>'+td(rec.place)+'<th>開催時間</th>'+td(rec.timeText)+'<th>開催回数</th>'+td(countText_(rec.count))+'</tr></table>';
-  h+='<table class="pv-t pv-att"><colgroup><col style="width:12%"><col style="width:14.66%"><col style="width:14.66%"><col style="width:14.67%"><col style="width:14.67%"><col style="width:14.67%"><col style="width:14.67%"></colgroup>'+
-    '<tr><th rowspan="4">会議出席者</th><th class="pv-ath">所属（職種）</th><th class="pv-ath">氏名</th><th class="pv-ath">所属（職種）</th><th class="pv-ath">氏名</th><th class="pv-ath">所属（職種）</th><th class="pv-ath">氏名</th></tr>';
-  for(var i=0;i<3;i++){
-    h+='<tr>';
-    for(var j=0;j<3;j++){ var a=att[i*3+j]; h+=tdA(a?a.role:'')+tdA(a?a.name:''); }
-    h+='</tr>';
+  /* 9名までは様式の3組×3段（今の紙のまま）。10〜20名は2段組み（左右2組・左の段を上から先に埋める・2026-12-06 本人指示） */
+  var lay=CareMeetingCalc.printAttRows(att), AM=CareMeetingCalc.ATTENDEE_MAX;
+  if(lay.mode==='3x3'){
+    h+='<table class="pv-t pv-att"><colgroup><col style="width:12%"><col style="width:14.66%"><col style="width:14.66%"><col style="width:14.67%"><col style="width:14.67%"><col style="width:14.67%"><col style="width:14.67%"></colgroup>'+
+      '<tr><th rowspan="4">会議出席者</th><th class="pv-ath">所属（職種）</th><th class="pv-ath">氏名</th><th class="pv-ath">所属（職種）</th><th class="pv-ath">氏名</th><th class="pv-ath">所属（職種）</th><th class="pv-ath">氏名</th></tr>';
+  }else{
+    h+='<table class="pv-t pv-att pv-att2"><colgroup><col style="width:12%"><col style="width:26%"><col style="width:18%"><col style="width:26%"><col style="width:18%"></colgroup>'+
+      '<tr><th rowspan="'+(lay.rows.length+1)+'">会議出席者</th><th class="pv-ath">所属（職種）</th><th class="pv-ath">氏名</th><th class="pv-ath">所属（職種）</th><th class="pv-ath">氏名</th></tr>';
   }
+  lay.rows.forEach(function(row){
+    h+='<tr>';
+    row.forEach(function(a){ h+=tdA(a?a.role:'')+tdA(a?a.name:''); });
+    h+='</tr>';
+  });
   h+='</table>';
-  if(att.length>P) h+='<p class="pv-more">（出席者の続き）'+esc(att.slice(P).map(function(a){return (a.role?a.role+'／':'')+a.name}).join('、'))+'</p>';
+  /* 保存できる人数（20名）を超えた下書きを刷る時だけ、表に入らない分を下に続ける（紙から黙って落とさない） */
+  if(att.length>AM) h+='<p class="pv-more">（出席者の続き）'+esc(att.slice(AM).map(function(a){return (a.role?a.role+'／':'')+a.name}).join('、'))+'</p>';
   h+='<table class="pv-t pv-body"><colgroup><col style="width:12%"><col style="width:88%"></colgroup>';
   [['items','検討した項目'],['content','検討内容'],['conclusion','結論'],['issues','残された課題']].forEach(function(f){
     h+='<tr><th>'+esc(f[1])+'</th><td class="pv-pre">'+esc(rec[f[0]])+'</td></tr>';
@@ -1482,7 +1596,7 @@ function paintAlerts_(){
   el.innerHTML=alertsHtml_(alertsFor_(cur,meetings,CareMeetingCalc.todayJST()));
 }
 function paintList_(){
-  var el=$('cm-list'); if(el) el.innerHTML=cur?listHtml_(meetings,ed&&ed.mode==='edit'?ed.meetingId:'',listState,listErr):'';
+  var el=$('cm-list'); if(el) el.innerHTML=cur?bulkHtml_()+listHtml_(meetings,ed&&ed.mode==='edit'?ed.meetingId:'',listState,listErr):'';
   var nb=$('cm-new'); if(nb) nb.disabled=!cur||writeStop;
 }
 function paintPrev_(){
@@ -1493,9 +1607,12 @@ function paintPrev_(){
 function paintEditor_(){
   var box=$('cm-detail'); if(!box) return;
   var a=document.activeElement, act=(a&&a.getAttribute&&box.contains(a))?a.getAttribute('data-act'):'';
+  /* 手順の帯と下のボタンの段に同じ data-act（final）があるので、押した方の段へ焦点を戻す */
+  var inSteps=!!(act&&a.closest&&a.closest('#cm-steps-w'));
   box.innerHTML=editorHtml_(ed,cur);
   Array.prototype.forEach.call(box.querySelectorAll('textarea[data-f]'),grow_);
-  if(act){ var b=box.querySelector('[data-act="'+act+'"]'); if(b&&!b.disabled) try{ b.focus(); }catch(e){} }
+  if(act){ var sc=(inSteps?box.querySelector('#cm-steps-w'):box.querySelector('.ed-act'))||box, b=sc.querySelector('[data-act="'+act+'"]'); if(b&&!b.disabled) try{ b.focus(); }catch(e){} }
+  paintNeed_();
 }
 function paintNameBand_(){ var st=$('cm-nb-st'); if(st&&ed&&!ed.view) st.innerHTML=nameStateHtml_(ed); }
 function paintPerson_(){
@@ -1503,6 +1620,104 @@ function paintPerson_(){
   paintWho_(); paintAlerts_(); paintList_(); paintEditor_(); paintPrev_();
 }
 function grow_(t){ try{ t.style.height='auto'; t.style.height=(t.scrollHeight+2)+'px'; }catch(e){} }
+/* ═══ 確定した記録のまとめての取り消し（2026-12-06 本人指示・文と位置は仮置き） ═══
+   ・事務所PCで、一覧を読めている時だけ。✔︎で選んだ確定の記録を、理由1つで今ある「取り消す」（op:'remove'・行は消さずに印を付ける）へ1件ずつ順に送る
+   ・新しい受け口は作らない。各記録は一覧で読んだ版（rev）で送り、ほかの端末で直されていたら（conflict）そこで止める
+   ・取り消せたか分からない応答・断りが出たら、そこで止めて残りは送らない（偽らない）。最後に一覧を取り直す */
+var bulk=null;       // まとめての取り消しを選んでいる間 {sel:{meetingId:true}, busy:false, done:0, total:0}
+var bulkNote=null;   // 終わった時の知らせ {t, ng}。ほかの方を開くまで一覧の上に出す
+function bulkFinals_(){ return meetings.filter(function(m){ return m&&!m.deleted&&m.status!=='draft'&&m.meetingId; }); }
+function bulkHtml_(){
+  if(!cur||isField()) return '';
+  /* 終わった時の知らせは、一覧の取り直しに失敗した時・書く操作を止めた時も出す（何件取り消したかを隠さない） */
+  var h=bulkNote?'<p class="msg bk-msg'+(bulkNote.ng?' ng':'')+'" role="'+(bulkNote.ng?'alert':'status')+'">'+(bulkNote.ng?'⚠ ':'✓ ')+esc(bulkNote.t)+'</p>':'';
+  if(listState!=='ok'||writeStop) return h;
+  var fins=bulkFinals_();
+  if(!bulk){
+    if(fins.length) h+='<div class="bk-open"><button type="button" class="btn sm ng" data-act="bulk-start"'+(ed&&ed.busy?' disabled':'')+'>確定した記録をまとめて取り消す</button></div>';
+    return h;
+  }
+  var n=CareMeetingCalc.bulkRemoveTargets(meetings,Object.keys(bulk.sel)).length;
+  h+='<fieldset class="bk"'+(bulk.busy?' disabled':'')+'><legend>取り消す確定の記録を選ぶ</legend>'+
+    '<p class="fhint">✔︎を付けた記録を、1つの理由でまとめて取り消します（記録の行は消さずに「取り消し」の印を付けます・下書きは記録を開いて取り消します）。</p><ul class="bk-l">';
+  fins.forEach(function(m){
+    var on=!!bulk.sel[String(m.meetingId)];
+    h+='<li><label><input type="checkbox" data-bk="'+esc(m.meetingId)+'"'+(on?' checked':'')+'><span>'+esc(m.heldDate?fmtDate_(m.heldDate):'開催日なし')+'・'+esc(m.kind?String(m.kind):'開催の理由なし')+'</span></label></li>';
+  });
+  h+='</ul><div class="bk-row">'+(bulk.busy?'<span role="status">取り消しています…（'+bulk.done+'／'+bulk.total+' 件）</span>':
+    '<button type="button" class="btn ng" data-act="bulk-run"'+(n?'':' disabled')+'>選んだ '+n+' 件を取り消す</button><button type="button" class="btn" data-act="bulk-cancel">やめる</button>')+'</div></fieldset>';
+  return h;
+}
+function bulkStart_(){
+  if(!cur||isField()||listState!=='ok'||writeStop||(ed&&ed.busy)) return;
+  bulk={sel:{},busy:false,done:0,total:0}; bulkNote=null; paintList_();
+  var c=document.querySelector('#cm-list [data-bk]'); if(c) try{ c.focus(); }catch(e){}
+}
+function bulkPick_(mid,on){
+  if(!bulk||bulk.busy) return;
+  if(on) bulk.sel[String(mid)]=true; else delete bulk.sel[String(mid)];
+  paintList_();
+  var cbs=document.querySelectorAll('#cm-list [data-bk]');
+  for(var i=0;i<cbs.length;i++) if(cbs[i].getAttribute('data-bk')===String(mid)){ try{ cbs[i].focus(); }catch(e){} break; }
+}
+function bulkCancel_(){ if(!bulk||bulk.busy) return; bulk=null; paintList_(); }
+function bulkRun_(){
+  if(!bulk||bulk.busy||!cur||isField()||writeStop) return Promise.resolve(false);
+  var b=bulk, c=cur, tg=CareMeetingCalc.bulkRemoveTargets(meetings,Object.keys(b.sel));
+  if(!tg.length){ toast('取り消す記録に✔︎を付けてください'); return Promise.resolve(false); }
+  var dates=tg.map(function(m){ return m.heldDate?fmtDate_(m.heldDate):'開催日なし'; }).join('、');
+  /* 取り消す記録を開いていて保存していない入力がある時だけ、先に確かめる（その記録は閉じる）。ほかの記録の書きかけはそのまま残すので聞かない */
+  var hit=!!(ed&&ed.mode==='edit'&&tg.some(function(m){ return String(m.meetingId)===String(ed.meetingId); }));
+  if(hit&&ed.busy){ toast('送っている途中です。終わるまで少し待ってください'); return Promise.resolve(false); }
+  return (hit?confirmLeave_():Promise.resolve(true)).then(function(go){
+    if(!go||bulk!==b||cur!==c) return null;
+    return askText_('確定した記録をまとめて取り消す',tg.length+' 件の確定した記録（'+dates+'）を取り消します。取り消す理由を書いてください（'+NOTE_MAX+'字まで・各記録の履歴に残ります）。','まとめて取り消す');
+  }).then(function(note){
+    if(note==null||bulk!==b||b.busy||cur!==c) return false;
+    var g=gen, done=0, gone=0, stopAt=null, why='', unsure=false;
+    if(ed&&ed.mode==='edit'&&tg.some(function(m){ return String(m.meetingId)===String(ed.meetingId); })){ ed=null; saveOpenMeeting_(null); paintEditor_(); paintPrev_(); }
+    b.busy=true; b.total=tg.length; b.done=0; paintList_(); setSync('送っています…');
+    return cmAccessToken_().then(function(at){
+      var i=0;
+      var next=function(){
+        if(g!==gen||cur!==c||isField()) return Promise.resolve('gone');
+        if(i>=tg.length) return Promise.resolve('all');
+        var m=tg[i], body={action:'meeting',op:'remove',id:c.id,name:c.name,meetingId:m.meetingId,baseRev:Number(m.rev)||0,editNote:note};
+        if(at) body.accessToken=at;
+        return meetingPost_(body).then(function(d){return{d:d}},function(err){return{err:err}}).then(function(r){
+          delete body.accessToken;
+          if(g!==gen||cur!==c) return 'gone';
+          /* 接続先の無い端末に戻った時は、この1件は送っていない（届いたか分からない、ではない） */
+          if(r.err&&String(r.err&&r.err.message||r.err)==='NO_URL'){ stopAt=m; why='送れませんでした（この記録から先は何も送っていません）。この端末は接続設定が要る状態に戻りました'; unsure=false; return 'stop'; }
+          if(r.err){ stopAt=m; why='取り消せたか確かめられませんでした（通信が途中で切れました）'; unsure=true; return 'stop'; }
+          var k=classify_(r.d);
+          if(k==='ok'){ upsertRow_({meetingId:m.meetingId,deleted:true}); done++; i++; b.done=done; paintList_(); return next(); }
+          if(k==='not_found'||k==='deleted'){ upsertRow_({meetingId:m.meetingId,deleted:true}); gone++; i++; return next(); }
+          stopAt=m; unsure=k==='unknown';
+          why=k==='unknown'?'取り消せたか確かめられませんでした':k==='conflict'?'選んだ後に、ほかの端末でこの記録が直されていました':codeMsg_(k,r.d);
+          return 'stop';
+        });
+      };
+      return next();
+    }).then(function(res){
+      setSync('');
+      if(res==='gone') return false;
+      bulk=null;
+      var t='取り消しました：'+done+' 件'+(gone?'（ほかの端末ですでに取り消されていた '+gone+' 件を除く）':'');
+      if(stopAt){
+        var rest=tg.length-done-gone, sd='「'+(stopAt.heldDate?fmtDate_(stopAt.heldDate):'開催日なし')+'」';
+        t+='。'+sd+'の記録で止めました：'+why+'。';
+        /* 届いたか分からない時は、止めた1件を「取り消していない」と言い切らない（偽らない）。残りだけを「送っていない」と言う */
+        t+=unsure?sd+'の記録が取り消されたかは、取り直した一覧に残っているかで確かめてください。ほかの '+(rest-1)+' 件は送っていません。'
+          :'止めた記録を含む '+rest+' 件は取り消していません。';
+        t+='一覧を取り直したので、確かめてからもう一度選んでください';
+      }
+      bulkNote={t:t,ng:!!stopAt};
+      paintList_(); paintPrev_(); paintAlerts_(); loadList_(); refreshMenuDue_();
+      return !stopAt;
+    });
+  });
+}
 function scrollToEditor_(){ try{ var b=$('cm-detail'); if(b&&b.scrollIntoView) b.scrollIntoView({block:'start'}); }catch(e){} }
 
 /* ═══════════ 入居者を開く・選ぶ ═══════════ */
@@ -1532,7 +1747,7 @@ function applyList_(l){
 function openPerson_(id){
   if(isField()){ showFieldOnly_(); return Promise.resolve(); }
   gen++; var g=gen, seq=++listSeq;
-  openId=String(id); cur=null; personErr=''; meetings=[]; listState='loading'; listErr=''; ed=null; edNotice=''; writeStop=false;
+  openId=String(id); cur=null; personErr=''; meetings=[]; listState='loading'; listErr=''; ed=null; edNotice=''; writeStop=false; bulk=null; bulkNote=null;
   roster=readRoster_();
   paintPerson_(); setSync('読み込み中…');
   var pr=apiGetRetry({action:'getResident',id:id}).then(function(d){return{d:d}},function(e){return{e:e}});
@@ -1628,6 +1843,7 @@ function dropMenuDue_(){
 }
 /* 保存していない入力があれば、移る前に確かめる */
 function confirmLeave_(){
+  if(bulk&&bulk.busy){ toast('確定した記録をまとめて取り消している途中です。終わるまで少し待ってください'); return Promise.resolve(false); }
   if(ed&&ed.busy){ toast('送っている途中です。終わるまで少し待ってください'); return Promise.resolve(false); }
   if(!isDirty_(ed)) return Promise.resolve(true);
   return askConfirm_('保存していない入力があります',['このまま移ると、書いた内容は消えます（端末には残していません）。'],'消して移る',true);
@@ -1970,7 +2186,7 @@ function cmParse_(){
   var e=ed, ta=$('cm-paste'), text=ta?ta.value:e.paste;
   e.paste=text; e.guess=null;
   var res=CareMeetingCalc.parse(text);
-  if(res.tooLong){ e.parse={warns:res.warns.slice(),unknown:[],preamble:'',missing:[]}; paintEditor_(); return Promise.resolve(false); }
+  if(res.tooLong){ e.parse={warns:res.warns.slice(),unknown:[],preamble:'',missing:[],tooLong:true}; paintEditor_(); return Promise.resolve(false); }
   /* 印が1つも無い時は欄に入れず、見出しから欄の候補を出す（人が選んで押した時だけ入れる・2026-11-13 代表者の指示） */
   if(!res.found.length){
     var g=CareMeetingCalc.guess(text);
@@ -2007,7 +2223,7 @@ function cmGuessApply_(){
   var e=ed, g=e.guess;
   var res=CareMeetingCalc.guessApply(g,g.cands.map(function(c,i){ return g.sel[i]?g.keys[i]:''; }));
   if(!res.chosen){ toast('欄に入れる見出しに✔︎を付けてください'); return Promise.resolve(false); }
-  if(res.tooLong){ e.parse={warns:res.warns.slice(),unknown:[],preamble:'',missing:[]}; paintEditor_(); return Promise.resolve(false); }
+  if(res.tooLong){ e.parse={warns:res.warns.slice(),unknown:[],preamble:'',missing:[],tooLong:true}; paintEditor_(); return Promise.resolve(false); }
   var plan=parsePlan_(e.rec,res), lines=[];
   if(plan.over.length) lines.push('次の欄は、選んだ見出しの文に置き換わります：'+plan.over.join('・'));
   if(plan.keep.length) lines.push('選んだ見出しに無いため、前の内容のまま残る欄：'+plan.keep.join('・'));
@@ -2041,6 +2257,7 @@ function onEdInput_(ev){
     if(t.tagName==='TEXTAREA') grow_(t);
     if(f==='sourceName') paintNameBand_();
     if(f==='heldDate') paintPrev_();
+    paintSteps_();
     return;
   }
   var ai=t.getAttribute('data-ai'), part=t.getAttribute('data-ap');
@@ -2052,6 +2269,7 @@ function onEdInput_(ev){
     if(ng) ng.hidden=!(String(x.role).trim().length>L||String(x.name).trim().length>L);
     var n=cleanAtt_(ed.rec.attendees).length, cn=$('cm-att-n');
     if(cn){ cn.textContent=attCountText_(n); cn.className='att-n'+(n>CareMeetingCalc.ATTENDEE_MAX?' ng':''); }
+    paintSteps_();
   }
 }
 function onEdChange_(ev){
@@ -2061,8 +2279,8 @@ function onEdChange_(ev){
   var gi=t.getAttribute('data-gi'); if(gi!=null){ guessPick_(parseInt(gi,10),t.checked===true); return; }
   var gk=t.getAttribute('data-gk'); if(gk!=null){ guessKey_(parseInt(gk,10),String(t.value)); return; }
   var f=t.getAttribute('data-f');
-  if(f==='nameChecked'){ setField_('nameChecked',t.checked===true); paintNameBand_(); }
-  else if(f==='kind'||f==='heldDate'||f==='createdDate'){ setField_(f,t.value); if(f==='heldDate') paintPrev_(); }
+  if(f==='nameChecked'){ setField_('nameChecked',t.checked===true); paintNameBand_(); paintSteps_(); }
+  else if(f==='kind'||f==='heldDate'||f==='createdDate'){ setField_(f,t.value); if(f==='heldDate') paintPrev_(); paintSteps_(); }
 }
 /* ✔︎を付けた・外した（k は候補の組の印 attKey）。付けた時は空の行があればそこへ、無ければ末尾へ入れる。外した時は同じ組の行を消す。
    今の候補に無い印（並びが変わった後の古い画面など）なら何もせず描き直す */
@@ -2120,12 +2338,21 @@ function onEdClick_(ev){
   else if(a==='att-add') attAdd_();
   else if(a==='att-del') attDel_(parseInt(b.getAttribute('data-i'),10));
   else if(a==='reopen') reopenCurrent_();
+  else if(a==='step-file') stepFile_();
+  else if(a==='goto') gotoField_(String(b.getAttribute('data-k')||''));
 }
 function onListClick_(ev){
   var b=ev.target&&ev.target.closest?ev.target.closest('[data-act]'):null; if(!b) return;
   var a=b.getAttribute('data-act');
-  if(a==='open'){ var mid=b.getAttribute('data-mid'); if(MID_RE.test(String(mid||''))) openMeeting_(mid,false).then(function(ok){ if(ok) scrollToEditor_(); }); }
+  if(a==='open'){ if(bulk&&bulk.busy) return; var mid=b.getAttribute('data-mid'); if(MID_RE.test(String(mid||''))) openMeeting_(mid,false).then(function(ok){ if(ok) scrollToEditor_(); }); }
   else if(a==='reload-list') loadList_();
+  else if(a==='bulk-start') bulkStart_();
+  else if(a==='bulk-run'&&!b.disabled) bulkRun_();
+  else if(a==='bulk-cancel') bulkCancel_();
+}
+function onListChange_(ev){
+  var t=ev.target; if(!t||!t.getAttribute) return;
+  var mid=t.getAttribute('data-bk'); if(mid!=null) bulkPick_(mid,t.checked===true);
 }
 /* 知らせの横の「臨時の会議を記録」＝開催の理由を選んだ状態で新しい記録を開く */
 function onAlertsClick_(ev){
@@ -2277,7 +2504,7 @@ function onDeviceRoleChange_(e){
 var cmLeaveOk_=false;
 /* ほかの形の表の取り込みは、表を読んでから取り込み終わるまで（列の当て方・一覧・✔︎を選んでいる間も）を保存していない変更として数える
    （第8回の監査の気づき4・2026-11-18。前は送信中だけで、列を選んだ後に離れると確かめなしで消えていた）。取り込みが断られて終わった後も、やり直すまで数える */
-function cmLeaveDirty_(){ return !!(isDirty_(ed)||(ed&&ed.busy)||(impSt&&impSt.phase==='applying')||
+function cmLeaveDirty_(){ return !!(isDirty_(ed)||(ed&&ed.busy)||(typeof bulk!=='undefined'&&bulk&&bulk.busy)||(impSt&&impSt.phase==='applying')||
   (typeof impcSt!=='undefined'&&impcSt&&impcSt.tbl&&(impcSt.phase==='loaded'||impcSt.phase==='planning'||impcSt.phase==='planned'||impcSt.phase==='applying'||(impcSt.phase==='done'&&impcSt.err)))); }
 function onHdrLeaveClick_(e){
   var a=e.target&&e.target.closest?e.target.closest('a.su-menu-back, a[href="resident-master.html"]'):null;
@@ -2308,6 +2535,7 @@ function bindEvents_(){
   $('cm-detail').addEventListener('change',onEdChange_);
   $('cm-detail').addEventListener('click',onEdClick_);
   $('cm-list').addEventListener('click',onListClick_);
+  $('cm-list').addEventListener('change',onListChange_);
   $('cm-alerts').addEventListener('click',onAlertsClick_);
   $('cm-who').addEventListener('click',onWhoClick_);
   $('cm-pick').addEventListener('click',onPickClick_);

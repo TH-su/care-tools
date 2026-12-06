@@ -20,7 +20,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '2026-11-17';
+  var VERSION = '2026-12-06';
   /* 様式の欄（並びは様式どおり）。max は1欄の上限の文字数（GAS の meeting.gs と同じ値）。optional は無くても知らせない欄 */
   var FIELDS = [
     { key: 'sourceName', label: '利用者名', max: 40 },
@@ -61,7 +61,7 @@
   ];
   var ATTENDEE_MAX = 20;      // 保存できる人数（GAS と同じ）
   var ATTENDEE_LEN = 40;      // 所属（職種）・氏名の上限の文字数（GAS と同じ）
-  var ATTENDEE_PRINT = 9;     // 様式の表に入る人数（3列×3段）
+  var ATTENDEE_PRINT = 9;     // 様式の表に入る人数（3列×3段）。これより多い時は2段組みの表（左右2組×最大10段）にして、保存できる人数（20名）まで刷る
   var INPUT_MAX = 30000;      // 貼り付けを振り分ける上限の文字数（議事録の実測の最大より十分に大きい）
 
   function nfkc(s) { s = String(s == null ? '' : s); return s.normalize ? s.normalize('NFKC') : s; }
@@ -134,7 +134,6 @@
       out.push({ role: role, name: name });
     });
     if (out.length > ATTENDEE_MAX) warns.push('出席者が ' + out.length + ' 名あります。保存できるのは ' + ATTENDEE_MAX + ' 名までです。保存の前に減らしてください');
-    else if (out.length > ATTENDEE_PRINT) warns.push('出席者が ' + out.length + ' 名あります。印刷の表に入るのは ' + ATTENDEE_PRINT + ' 名までで、残りは表の下に続けて出します');
     return { list: out, warns: warns };
   }
 
@@ -808,9 +807,81 @@
     return { items: items, counts: counts };
   }
 
+  /* ── 確定に足りない欄（2026-12-06 本人指示「足りない欄の印」） ──
+     checkFinal は最初の1つだけを返すので、止まる所をすべて欄ごとに並べる。
+     戻り値 {need:[{key,label,why}], warn:[{key,label,why}]}。key は FIELDS の key（今日の日付が読めない時だけ ''）。
+     ★need が空 ⇔ checkFinal(rec, ctx).stop が空（試験で確かめる）。同じ欄は need に1回だけ */
+  function finalGaps(rec, ctx) {
+    rec = rec || {}; ctx = ctx || {};
+    var need = [], warn = [], seen = Object.create(null);
+    var lab = function (k) { var f = fieldOf(k); return f ? f.label : '今日の日付'; };
+    var add = function (list, k, why) { if (list === need) { if (seen[k]) return; seen[k] = true; } list.push({ key: k, label: lab(k), why: why }); };
+    if (ctx.residentOk !== true) add(need, 'sourceName', '利用者名が開いている方と一致しません（原本で確かめてください）');
+    if (!ymdOk(rec.heldDate)) add(need, 'heldDate', rec.heldDate ? '形が違います（YYYY-MM-DD）' : '入っていません');
+    else if (ymdOk(ctx.today) && String(rec.heldDate) > String(ctx.today)) add(need, 'heldDate', '今日より後の日付です');
+    if (!ymdOk(ctx.today)) add(need, '', '今日の日付が読めません（画面を開き直してください）');
+    var att = Array.isArray(rec.attendees) ? rec.attendees.filter(function (a) { return a && String(a.name || '').trim(); }) : [];
+    if (!att.length) add(need, 'attendees', '1名以上入れてください');
+    ['items', 'content', 'conclusion'].forEach(function (k) { if (!String(rec[k] || '').trim()) add(need, k, '空です'); });
+    /* 保存の形の誤り（字数・日付の形・開催の理由・出席者の人数と字数） */
+    FIELDS.forEach(function (f) {
+      var v = rec[f.key];
+      if (f.max && typeof v === 'string' && v.length > f.max) add(need, f.key, f.max + ' 字を超えています（' + v.length + ' 字）');
+    });
+    if (rec.createdDate && !ymdOk(rec.createdDate)) add(need, 'createdDate', '形が違います（YYYY-MM-DD）');
+    if (rec.kind && KINDS.indexOf(rec.kind) < 0) add(need, 'kind', '決まりにない値です（選び直してください）');
+    var sv = checkSave(rec).stop;
+    if (sv && /出席者/.test(sv)) add(need, 'attendees', sv);
+    else if (sv && !need.length) add(need, '', sv);
+    if (!String(rec.issues || '').trim()) warn.push({ key: 'issues', label: lab('issues'), why: '空です（無ければ「なし」と書いてください）' });
+    if (!String(rec.place || '').trim()) warn.push({ key: 'place', label: lab('place'), why: '空です' });
+    if (!rec.kind) warn.push({ key: 'kind', label: lab('kind'), why: '選ばれていません' });
+    if (rec.createdDate && rec.heldDate && String(rec.createdDate) < String(rec.heldDate)) warn.push({ key: 'createdDate', label: lab('createdDate'), why: '開催日より前です' });
+    return { need: need, warn: warn };
+  }
+  /* ── 1画面の手順（1 開く・振り分ける → 2 足りない欄を埋める → 3 確定）の状態 ──
+     input: {opened:議事録を振り分けた（または本文の欄に文が入っている）か, need:足りない欄の数, final:確定済みか}
+     戻り値 [{n, state:'done'|'now'|'todo'}] の3つ。最初のまだの手順が 'now' */
+  function flowSteps(input) {
+    input = input || {};
+    var fin = input.final === true, done = [fin || input.opened === true, fin || (input.opened === true && !(Number(input.need) > 0)), fin];
+    var nowSet = false;
+    return done.map(function (d, i) {
+      var st = d ? 'done' : (nowSet ? 'todo' : 'now');
+      if (!d) nowSet = true;
+      return { n: i + 1, state: st };
+    });
+  }
+  /* ── 紙の出席者の表の並び ── 9名までは様式の3組×3段（今の紙）。10〜20名は2段組み（左右2組・上から下へ、左の段を先に埋める）
+     戻り値 {mode:'3x3'|'2col', rows:[[a|null, ...], ...]}。人数が上限を超える分は紙に出さない（保存できない人数のため） */
+  function printAttRows(att) {
+    var a = (Array.isArray(att) ? att : []).slice(0, ATTENDEE_MAX), rows = [], i;
+    if (a.length <= ATTENDEE_PRINT) {
+      for (i = 0; i < 3; i++) rows.push([a[i * 3] || null, a[i * 3 + 1] || null, a[i * 3 + 2] || null]);
+      return { mode: '3x3', rows: rows };
+    }
+    var h = Math.ceil(a.length / 2);
+    for (i = 0; i < h; i++) rows.push([a[i] || null, a[h + i] || null]);
+    return { mode: '2col', rows: rows };
+  }
+  /* ── 確定した記録のまとめての取り消し（2026-12-06 本人指示）──
+     list: その方の記録の一覧・ids: 選んだ meetingId。確定（status が draft でない）で取り消されていない記録だけを、開催日の新しい順に返す。
+     同じ番号は1回だけ。下書き・取り消し済み・一覧に無い番号は落とす */
+  function bulkRemoveTargets(list, ids) {
+    var want = Object.create(null);
+    (Array.isArray(ids) ? ids : []).forEach(function (x) { if (x != null && String(x) !== '') want[String(x)] = true; });
+    var seen = Object.create(null);
+    return (Array.isArray(list) ? list : []).filter(function (m) {
+      if (!m || m.deleted || m.status === 'draft' || !m.meetingId) return false;
+      var k = String(m.meetingId);
+      if (!want[k] || seen[k]) return false;
+      seen[k] = true; return true;
+    }).sort(function (x, y) { return String(x.heldDate || '') < String(y.heldDate || '') ? 1 : String(x.heldDate || '') > String(y.heldDate || '') ? -1 : 0; });
+  }
+
   var api = { VERSION: VERSION, FIELDS: FIELDS, KINDS: KINDS, ATTENDEE_MAX: ATTENDEE_MAX, ATTENDEE_LEN: ATTENDEE_LEN, ATTENDEE_PRINT: ATTENDEE_PRINT, INPUT_MAX: INPUT_MAX,
     parse: parse, guess: guess, guessApply: guessApply, guessHead: guessHead, normDate: normDate, normTime: normTime, normCount: normCount, normKind: normKind, parseAttendees: parseAttendees,
-    residentMatch: residentMatch, checkSave: checkSave, checkFinal: checkFinal, dueAlerts: dueAlerts, lastHeld: lastHeld, menuDueSummary: menuDueSummary,
+    residentMatch: residentMatch, checkSave: checkSave, checkFinal: checkFinal, finalGaps: finalGaps, flowSteps: flowSteps, printAttRows: printAttRows, bulkRemoveTargets: bulkRemoveTargets, dueAlerts: dueAlerts, lastHeld: lastHeld, menuDueSummary: menuDueSummary,
     addMonths: addMonths, todayJST: todayJST, hospitalState: hospitalState, lastCareChange: lastCareChange,
     attKey: attKey, attendeeCandidates: attendeeCandidates,
     IMP_ROWS_MAX: IMP_ROWS_MAX, IMP_BYTES_MAX: IMP_BYTES_MAX, IMP_STATUSES: IMP_STATUSES,
