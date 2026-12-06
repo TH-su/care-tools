@@ -16,7 +16,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '2026-11-13';
+  var VERSION = '2026-12-06';
 
   /* 設備の種類（ROOT の 10 種・固定）。保存するのは code */
   var CATEGORIES = [
@@ -501,6 +501,70 @@
     return { events: list, total: total };
   }
 
+  /* ── 添付（写真・PDF・2026-12-06 本人指示「点検・修理の記録に写真（PDF・画像）を添えられるように・1件10MBまで」） ──
+     置き場（Storage の非公開の eq-files）が受けるのは JPEG・PNG・PDF・1件 10MB まで（共通 DB 0061 と同じ決まり）。
+     画面は送る前にこの判定で振り分ける:
+       keep   … そのまま送る（JPEG・PNG は 3MB まで・PDF は 10MB まで）
+       shrink … 写真を端末の中で縮めて JPEG にしてから送る（3MB を超える JPEG・PNG、HEIC・WebP など置き場が受けない写真）
+       reject … 送らない（PDF の 10MB 超え・写真でも PDF でもない・空のファイル）。reason は職員に出す文
+     縮めるのは長い辺 IMG_MAX_SIDE まで・JPEG の質 0.85（領収書の字が読める大きさ・仮置き） */
+  var FILE_MAX = 10485760;
+  var IMG_KEEP_MAX = 3145728;
+  var IMG_MAX_SIDE = 2560;
+  var FILE_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'application/pdf': 'pdf' };
+  var EXT_TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', pdf: 'application/pdf', heic: 'image/heic', heif: 'image/heif', webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp' };
+  function fileTypeOf(f) {
+    var t = f && typeof f === 'object' ? String(f.type || '').toLowerCase() : '';
+    if (t === 'image/jpg' || t === 'image/pjpeg') t = 'image/jpeg';
+    if (t) return t;
+    var m = /\.([A-Za-z0-9]{1,5})$/.exec(String(f && f.name || ''));
+    return m && has(EXT_TYPES, m[1].toLowerCase()) ? EXT_TYPES[m[1].toLowerCase()] : '';
+  }
+  function fileUploadPlan(f) {
+    var type = fileTypeOf(f), size = Number(f && f.size);
+    if (!(size > 0)) return { action: 'reject', type: type, reason: '空のファイルは付けられません' };
+    if (type === 'application/pdf') return size <= FILE_MAX ? { action: 'keep', type: type } : { action: 'reject', type: type, reason: 'PDF は 10MB までです' };
+    if (type === 'image/jpeg' || type === 'image/png') return size <= IMG_KEEP_MAX ? { action: 'keep', type: type } : { action: 'shrink', type: type };
+    if (/^image\//.test(type)) return { action: 'shrink', type: type };
+    return { action: 'reject', type: type, reason: 'JPEG・PNG・PDF と写真だけ付けられます' };
+  }
+  /* 縮めた後の大きさ（長い辺を max に・小さい物は大きくしない・整数） */
+  function shrinkSize(w, h, max) {
+    w = Math.floor(Number(w)); h = Math.floor(Number(h)); max = Math.floor(Number(max)) || IMG_MAX_SIDE;
+    if (!(w > 0) || !(h > 0)) return null;
+    var r = Math.min(1, max / Math.max(w, h));
+    return { w: Math.max(1, Math.round(w * r)), h: Math.max(1, Math.round(h * r)) };
+  }
+  /* 縮めて JPEG にした時の名前（拡張子を .jpg に替える・200字まで） */
+  function jpegName(name) {
+    var s = String(name == null ? '' : name).replace(/[\u0000-\u001f]/g, '').trim();
+    s = s.replace(/\.[A-Za-z0-9]{1,5}$/, '');
+    return (s || '写真').slice(0, 196) + '.jpg';
+  }
+  /* ファイルの大きさを読みやすく（1KB 未満も 1KB・1MB 以上は小数1桁） */
+  function sizeLabel(n) {
+    n = Number(n);
+    if (!(n > 0)) return '0KB';
+    if (n < 1048576) return Math.max(1, Math.ceil(n / 1024)) + 'KB';
+    return (Math.round(n / 104857.6) / 10).toFixed(1) + 'MB';
+  }
+  /* 台帳の行（{event_id}）から記録ごとの添付の数 {記録の id: 件数} */
+  function fileCounts(rows) {
+    var out = {};
+    (Array.isArray(rows) ? rows : []).forEach(function (r) { if (isObj(r) && r.event_id != null) { var k = String(r.event_id); out[k] = (out[k] || 0) + 1; } });
+    return out;
+  }
+  /* 画面の上の「いまの状況」（期限切れ・30日以内・修理中・使用中の設備・今年度の費用と件数） */
+  function overview(assets, events, today) {
+    var t = isDate(today) ? today : todayJST();
+    var sc = schedule(assets, events, t), out = { overdue: 0, soon: 0, repairing: 0, active: 0, fy: fiscalYearOf(t), fyAmount: 0, fyCount: 0 };
+    sc.forEach(function (x) { if (x.status === 'overdue') out.overdue++; else if (x.status === 'soon') out.soon++; });
+    (Array.isArray(assets) ? assets : []).forEach(function (a) { if (!isObj(a) || a.status === 'retired') return; out.active++; if (a.status === 'repairing') out.repairing++; });
+    var s = summarize(events, out.fy, {});
+    out.fyAmount = s.total.amount; out.fyCount = s.total.count;
+    return out;
+  }
+
   function restoreUiState(raw, ctx) {
     raw = isObj(raw) ? raw : {};
     var floors = (ctx && Array.isArray(ctx.floors)) ? ctx.floors : [];
@@ -529,7 +593,9 @@
     buildCsv: buildCsv, restoreUiState: restoreUiState,
     queryTerms: queryTerms, matchQuery: matchQuery, assetTexts: assetTexts, eventTexts: eventTexts, matchAsset: matchAsset, matchEvent: matchEvent, matchSchedule: matchSchedule,
     placeMarks: placeMarks, floorLabel: floorLabel, daysUntil: daysUntil, assetHistory: assetHistory,
-    isLegalAsset: isLegalAsset, menuDueSummary: menuDueSummary
+    isLegalAsset: isLegalAsset, menuDueSummary: menuDueSummary,
+    FILE_MAX: FILE_MAX, IMG_KEEP_MAX: IMG_KEEP_MAX, IMG_MAX_SIDE: IMG_MAX_SIDE, FILE_TYPES: FILE_TYPES,
+    fileTypeOf: fileTypeOf, fileUploadPlan: fileUploadPlan, shrinkSize: shrinkSize, jpegName: jpegName, sizeLabel: sizeLabel, fileCounts: fileCounts, overview: overview
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.EquipCalc = api;
