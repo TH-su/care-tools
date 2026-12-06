@@ -221,5 +221,47 @@
     } catch (e) { return Promise.resolve(false); }
   }
 
-  root.SUStf = { send: send, liveReady: liveReady, refreshFlags: refreshFlags, _forgetMode: function () { modeCache = null; modeAt = 0; }, _reset: function () { modeCache = null; modeAt = 0; ownFlags = null; flagsAt = 0; flagsP = null; mirroring = null; mirrorAgain = false; routeOf = {}; } };
+  /* 職員ごとの変更の記録（2026-12-06 本人指示・共通 DB の stf_history）。読むだけ・端末に何も残さない・例外を外へ出さない。
+   * 答え: {ok:true, items:[{at,by,op,keys}], since} ／ {ok:false, why}。why は
+   *   'google'（切り替える前・スイッチが切・現場の端末＝この保存先ではまだ見られない）・'login'（ログインしていない）・
+   *   'denied'（事務所・管理者でない）・'old'（関数がまだ無い）・'error'（届かない・時間切れ・形が違う） */
+  function history(id) {
+    try {
+      if (typeof id !== 'string' || !id || id.length > 100) return Promise.resolve({ ok: false, why: 'error' });
+      if (fieldDevice()) return Promise.resolve({ ok: false, why: 'google' });
+      var tm = null;
+      var late = new Promise(function (ok) { tm = setTimeout(function () { ok({ ok: false, why: 'error' }); }, 20000); });
+      var probe = refreshFlags().then(function () {
+        if (!switchOn()) return { ok: false, why: 'google' };
+        return loadAuth().then(function (A) {
+          if (!A) return { ok: false, why: 'error' };
+          return Promise.resolve().then(function () { return A.check(); }).then(function (st) {
+            if (!st || st.status !== (A.STATUS || {}).OK) return { ok: false, why: 'login' };
+            if (st.role !== 'admin' && st.role !== 'office') return { ok: false, why: 'denied' };
+            return mode(A).then(function (m) {
+              if (m === 'denied') return { ok: false, why: 'denied' };
+              if (m !== 'live') return { ok: false, why: 'google' };
+              return Promise.resolve(A.client().rpc('stf_history', { p_id: id })).then(function (r) {
+                var c = String(r && r.error && (r.error.code || '') || '');
+                if (r && r.error && /PGRST202|42883/.test(c)) return { ok: false, why: 'old' };
+                if (r && r.error && c === '42501') return { ok: false, why: 'denied' };
+                var d = r && r.data;
+                if (!d || typeof d !== 'object') return { ok: false, why: 'error' };
+                if (d.ok !== true) return { ok: false, why: d.error === 'shadow' ? 'google' : 'error' };
+                if (!Array.isArray(d.items)) return { ok: false, why: 'error' };
+                var items = d.items.filter(function (x) { return x && typeof x === 'object'; }).slice(0, 100).map(function (x) {
+                  return { at: String(x.at == null ? '' : x.at).slice(0, 40), by: String(x.by == null ? '' : x.by).slice(0, 200), op: String(x.op == null ? '' : x.op).slice(0, 40),
+                           keys: Array.isArray(x.keys) ? x.keys.filter(function (k) { return typeof k === 'string' && /^[A-Za-z]{1,40}$/.test(k); }) : [] };
+                });
+                return { ok: true, items: items, since: typeof d.since === 'string' ? d.since.slice(0, 40) : null };
+              });
+            });
+          });
+        });
+      }).then(null, function (e) { note('変更の記録', e); return { ok: false, why: 'error' }; });
+      return Promise.race([probe, late]).then(function (v) { clearTimeout(tm); return v; });
+    } catch (e) { return Promise.resolve({ ok: false, why: 'error' }); }
+  }
+
+  root.SUStf = { send: send, liveReady: liveReady, history: history, refreshFlags: refreshFlags, _forgetMode: function () { modeCache = null; modeAt = 0; }, _reset: function () { modeCache = null; modeAt = 0; ownFlags = null; flagsAt = 0; flagsP = null; mirroring = null; mirrorAgain = false; routeOf = {}; } };
 })(typeof window !== 'undefined' ? window : this);
