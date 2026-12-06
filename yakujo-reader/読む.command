@@ -4,6 +4,7 @@
 #   ~/薬情よみとり/入れる … ここに写真・PDF を置く（読み終えた書類は、結果を書けた後に Mac のごみ箱へ移す・2026-10-23）
 #   ~/薬情よみとり/結果   … 読んだ結果のファイルができる（24時間たつと、次に動かした時に消える）
 #   ~/薬情よみとり/読む.command … この起動用ファイルへの近道（次からはここをダブルクリック）
+#   ~/薬情よみとり/記録/見分けの記録.tsv … 手で入れる印の見分けの記録（理由と測った値だけ・ファイル名・氏名・読んだ文字は入れない・2026-12-06）
 set -u
 
 # 近道から開かれても、本物の置き場（リポジトリの yakujo-reader/）を見つける
@@ -20,11 +21,13 @@ IN="$BASE/入れる"
 OUT="$BASE/結果"
 BIN_DIR="$BASE/.道具"
 BIN="$BIN_DIR/yakujo-reader"
+LOG_DIR="$BASE/記録"
+LOG="$LOG_DIR/見分けの記録.tsv"
 
 finish() { echo ""; read -r -p "Enterキーで閉じます..." _; exit "${1:-0}"; }
 
-mkdir -p "$IN" "$OUT" "$BIN_DIR" || { echo "フォルダを作れませんでした。"; finish 1; }
-chmod 700 "$BASE" "$OUT" "$BIN_DIR" 2>/dev/null
+mkdir -p "$IN" "$OUT" "$BIN_DIR" "$LOG_DIR" || { echo "フォルダを作れませんでした。"; finish 1; }
+chmod 700 "$BASE" "$OUT" "$BIN_DIR" "$LOG_DIR" 2>/dev/null
 
 # 「薬情よみとり」フォルダを Time Machine の写しから外す（結果のファイル・写真が何か月も写しに残らないように）。
 # 管理者の権限は要らない。外せなかった時は知らせるだけで、読み取りは続ける
@@ -83,7 +86,7 @@ fi
 STAMP="$(date +%Y%m%d-%H%M%S)"
 RES="$OUT/薬情よみとり_${STAMP}.json"
 echo "読んでいます（${N} 件）。この Mac の中だけで読み、外へは送りません…"
-if ! "$BIN" "$IN" "$RES"; then
+if ! "$BIN" "$IN" "$RES" "$LOG"; then
   echo "読み取りが途中で止まりました。結果のファイルは作っていません。"
   finish 1
 fi
