@@ -198,7 +198,7 @@ function page(o) {
           { seq: 12, at: '2026-12-02T00:00:00.000Z', by: '<img src=x onerror=alert(1)>', current: false, restoredFrom: null },
           { seq: 11, at: '2026-12-01T00:00:00.000Z', by: 'gas@example.com', current: false, restoredFrom: null }
         ] }; },
-      histGet: async (name, seq) => { calls.histGet++; calls.histGetArgs = [name, seq]; return o.getReply || { ok: true, doc: { clientName: '架空 一郎', canvasSize: { w: 900, h: 700 }, nodes: [{ id: 'old' }], lines: [], frames: [], texts: [] }, at: '2026-12-01T00:00:00.000Z', by: 'gas@example.com' }; },
+      histGet: async (name, seq) => { calls.histGet++; if (o.duringGet) o.duringGet(w, els, calls); calls.histGetArgs = [name, seq]; return o.getReply || { ok: true, doc: { clientName: '架空 一郎', canvasSize: { w: 900, h: 700 }, nodes: [{ id: 'old' }], lines: [], frames: [], texts: [] }, at: '2026-12-01T00:00:00.000Z', by: 'gas@example.com' }; },
       restore: async (name, seq, base) => { calls.restore.push([name, seq, base]); if (o.during) o.during(w, els, calls); if (o.loadChange) w.loadDoc.seq = 8; if (o.restoreErr) throw o.restoreErr; return o.restoreReply || { ok: true, saved: { name, updatedAt: 'C4', cas: 1 }, restored: true, from: '2026-12-01T00:00:00.000Z' }; },
       markRestored: (name, at) => { calls.markRestored.push([name, at]); }
     },
@@ -220,6 +220,7 @@ async function openFirstOld(p) {
 async function partD() {
   say('\n■ D 版の履歴の窓: 開いても端末に何も書かない・画面の図は元のまま');
   t('窓の部品に innerHTML を使わない', !/innerHTML/.test(MOD));
+  t('窓の補助の文字は 15px（0.9375rem）以上', ['hist-note', 'hist-by', 'hist-tag', 'hist-from'].every(c => { const m = new RegExp('\\.' + c + '\\{[^}]*font-size:([0-9.]+)rem').exec(PAGE); return m && Number(m[1]) >= 0.9375; }));
   const p = page();
   p.els.btnHistory.click(); await tick(); await tick();
   t('一覧を開く（窓が出る）', p.els.histModal.hidden === false && p.calls.hist === 1);
@@ -313,6 +314,11 @@ async function partE() {
 
 async function partE2() {
   say('\n■ E2 戻す（反証レビュー 2026-12-06 の3件）');
+  {
+    const p = page({ duringGet: (w, els, calls) => { w.GenoHist.close(); calls.hiddenDuringGet = els.histModal.hidden; } });
+    await openFirstOld(p);
+    t('前の版を「開く」の通信を待つ間は、×・Esc で閉じられる（止めるのは戻す間だけ）', p.calls.hiddenDuringGet === true && p.els.histModal.hidden === true);
+  }
   {
     const p = page({ during: (w, els, calls) => { w.GenoHist.close(); calls.hiddenDuring = els.histModal.hidden; } });
     await openFirstOld(p);

@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme="keep-font">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-2VbG0E17XctjAZOJYqaVidba6rqQdgs1WgrJR86gUkg='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-5B8oMLu9o+CzSfzpUaC9gg4fkQNFJHEE3y8fuee4sLs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-cfg-hint.js?v=2026-11-21.2">
@@ -287,13 +287,13 @@ textarea.fi{resize:vertical;min-height:60px}
 .geno-stale-bar{background:var(--warn-bg);color:var(--g9);border-bottom:2px solid var(--warn-tx);padding:6px 14px;font-size:0.875rem;font-weight:700;text-align:center}
 @media print{.geno-stale-bar{display:none !important}}
 /* 版の履歴の窓（統合 0162・本人指示 2026-12-06・画面だけ・印刷しない） */
-.hist-note{font-size:0.875rem;color:var(--g9);margin:0 0 12px;line-height:1.6}
+.hist-note{font-size:0.9375rem;color:var(--g9);margin:0 0 12px;line-height:1.6}
 .hist-row{display:flex;align-items:center;gap:12px;padding:10px 4px;border-bottom:1px solid var(--g2)}
 .hist-row-main{flex:1;min-width:0}
 .hist-at{font-weight:700;font-variant-numeric:tabular-nums}
-.hist-by{font-size:0.875rem;color:var(--g9);overflow-wrap:anywhere}
-.hist-tag{display:inline-block;margin-left:8px;padding:1px 8px;border:1px solid var(--pri);border-radius:10px;font-size:0.8125rem;color:var(--pri);font-weight:700}
-.hist-from{font-size:0.8125rem;color:var(--g9)}
+.hist-by{font-size:0.9375rem;color:var(--g9);overflow-wrap:anywhere}
+.hist-tag{display:inline-block;margin-left:8px;padding:1px 8px;border:1px solid var(--pri);border-radius:10px;font-size:0.9375rem;color:var(--pri);font-weight:700}
+.hist-from{font-size:0.9375rem;color:var(--g9)}
 #histModal .hbtn{height:auto;min-height:44px;padding:0 16px;font-size:0.9375rem;background:var(--g3);color:var(--g9)}
 #histModal .hbtn:hover{background:var(--g2)}
 #histModal .hbtn.primary{background:var(--pri);color:var(--gn-on-pri)}
@@ -4261,6 +4261,7 @@ const GenoHist = (function () {
   let list = null;      // { name, base, items }
   let view = null;      // { seq, at, by, doc }
   let busy = false;
+  let restoring = false;   // 戻す通信を待つ間だけ（窓を閉じさせない）
   const arr = (v) => Array.isArray(v) ? v : [];
   const atLabel = (s) => fmtTsLabel(s) || String(s == null ? '' : s) || '（日時不明）';
   const whoLabel = (s) => String(s == null ? '' : s).trim() || '不明';
@@ -4293,7 +4294,7 @@ const GenoHist = (function () {
     }
   }
   function close() {
-    if (busy) return;   // 戻す通信を待つ間は閉じない（閉じて直した図が、戻した版で黙って差し替わらないように・反証レビュー 2026-12-06）
+    if (restoring) return;   // 戻す通信を待つ間は閉じない（閉じて直した図が、戻した版で黙って差し替わらないように・反証レビュー 2026-12-06）
     $('histModal').hidden = true;
     list = null; view = null;
     $('histImg').removeAttribute('src');
@@ -4398,7 +4399,7 @@ const GenoHist = (function () {
         if (!kept) { await SUDialog.alert('この端末に、クラウドへまだ送っていない図があります。控えを残せなかったため、戻していません。先に保存してからお試しください。'); return; }
       }
     }
-    busy = true;
+    busy = true; restoring = true;
     abortSuBackfill();   // まとめ反映の途中で画面の図を差し替えない（ほかの方の図を取り消しの履歴へ積まないため）
     const myLoad = loadDoc.seq;
     const before = JSON.stringify(state.doc);   // 待つ間に画面の図が変わったかを見る
@@ -4407,7 +4408,7 @@ const GenoHist = (function () {
       setSyncStatus('syncing', '前の版に戻しています…');
       r = await CloudSync.restore(name, v.seq, base);
     } catch (err) {
-      busy = false;
+      busy = false; restoring = false;
       setSyncStatus('err', '前の版に戻せませんでした');
       if (err && err.conflict) {
         await SUDialog.alert('ほかの端末で新しい版が保存されていたため、戻していません。\n版の履歴を開き直して、もう一度お選びください。' + (kept ? '\n\nこの端末の図は「' + kept + '」として残しました。' : ''));
@@ -4417,7 +4418,7 @@ const GenoHist = (function () {
       }
       return;
     }
-    busy = false;
+    busy = false; restoring = false;
     const at = r && r.saved && r.saved.updatedAt ? String(r.saved.updatedAt) : '';
     if (!at) { setSyncStatus('err', '前の版に戻せたか分かりません'); await SUDialog.alert('戻せたか確かめられませんでした。ページを読み込み直して、図を確かめてください。'); return; }
     close();
