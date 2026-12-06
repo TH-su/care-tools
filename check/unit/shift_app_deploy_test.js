@@ -96,10 +96,11 @@ function previousDeploy(current) {
   t('見出しが共通の型（class に hdr か topbar）を持つ', hdr && hdr.status === '合格', hdr && hdr.status);
 
   say('\n— 2. esc の定義は1つ —');
-  const parts = S.splitHtml(html);
+  /* 画面の中のスクリプトと、画面が読む部品 shift-app-*.js（2026-12-07 から画面のスクリプトはここにある）を合わせて数える */
+  const parts = S.splitHtml(require('./shift-app-view.js').shiftAppView(ROOT, html));
   const js = parts.scripts.filter((s) => S.parseAttrs(s.attrs).src == null).map((s) => S.stripJsComments(s.body)).join('\n;\n');
   const n = countEscDefs(js);
-  t('画面の中のスクリプトの esc の定義がちょうど1つ', n === 1, n + '個');
+  t('画面の中のスクリプトと画面の部品（shift-app-*.js）の esc の定義がちょうど1つ', n === 1, n + '個');
   /* 数え方の見本（架空の小さい文） */
   t('見本: 包み・別名・写し・短い書き方・矢印を数える',
     countEscDefs('function esc(s){} var esc = X.esc; f.esc2=1; let escText=(t)=>t; o={esc(s){return s}}; p={esc: function(){}}; q={esc: (s)=>s}; window.esc = 1; var { esc } = ShiftEsc; var {a, esc} = Y;') === 9);

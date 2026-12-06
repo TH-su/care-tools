@@ -50,7 +50,9 @@ const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..', '..');
-const APP = fs.readFileSync(process.env.SHIFT_APP_HTML || path.join(ROOT, 'shift-app.html'), 'utf8');
+/* 2026-12-07 から画面のスクリプトは部品 shift-app-*.js にある。画面が読む部品を元の位置へ戻した形で読む（前の1枚の形もそのまま通る・shift-app-view.js） */
+const APP_FILE = process.env.SHIFT_APP_HTML || path.join(ROOT, 'shift-app.html');
+const APP = require('./shift-app-view.js').shiftAppView(path.dirname(APP_FILE), fs.readFileSync(APP_FILE, 'utf8'));
 const ANA = fs.readFileSync(process.env.SHIFT_ANALYZER_HTML || path.join(ROOT, 'shift-analyzer.html'), 'utf8');
 
 function scanBlock(src, from, open, close) {
