@@ -220,6 +220,7 @@
 !/hospital-visit.html
 !/hospital-visit-calc.js
 !/hv-med-calc.js
+!/hv-med-alert.js
 !/rm-hvmed.js
 # 事故報告書の画面と純関数（2026-11-28 本人指示）。コードのみ公開。報告書は共通ログインのデータベース（事務所・管理者だけ）にあり、端末には残さない
 !/accident-report.html

@@ -403,13 +403,15 @@ const CENSUS = {
   ],
   "hospital-visit-calc.js": [],
   "hv-med-calc.js": [],
+  "hv-med-alert.js": [],
   "rm-hvmed.js": [
     [F, "el('hvmBody').innerHTML = ''"],
     [F, "if (b) b.innerHTML = ''"],
     [E, "box.innerHTML = h + detail(S, S.cur)"],
     [E, "box.innerHTML = h + '<p class=\"yr-note\">読み込んでいます…</p>'"],
     [E, "box.innerHTML = h + '<p class=\"yr-note\">反映待ちはありません。</p>'"],
-    [E, "box.innerHTML = h"]
+    [E, "box.innerHTML = h"],
+    [E, "if (b && st && st.cur) b.innerHTML = alertHtml(st.cur)"]   /* 知らせの印（文・元・住所は esc を通す・住所は pmda の決まった形だけ） */
   ],
   "hospital-visit.html": [
     [F, "g.innerHTML='<h2>この画面は事務所のパソコンで使います</h2><p>この端末は「現場」として設定されているため、受診連絡は開きません。</p><p><a class=\"btn\" href=\"index.html\">メニューへ戻る</a></p>'"],
