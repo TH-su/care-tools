@@ -5339,6 +5339,10 @@ function yjBuild_(cur, d, items){
   cur.lastChange=last;
   cur.oldChecked=false; cur.ack=false; cur.dupChecked=false; cur.touched=false;
   yjSameDay_(cur);
+  cur.tblSig=yjTblSig_(cur);   /* 作った時の確認表の形（手で入れる⇄読み取った行の切り替えで、直した行・印が消える時だけ確かめる・2026-12-06 本人指示） */
+}
+function yjTblSig_(cur){
+  return JSON.stringify([(cur.rows||[]).map(function(r){ return [r.action, r.line, !!r.checked]; }), !!cur.oldChecked, !!cur.ack, !!cur.dupChecked]);
 }
 function yjSameDay_(cur, today){
   var d=YakujoCalc.useDate(cur, today||todayISO());
@@ -5759,6 +5763,12 @@ function yjWire_(){
       var ch=yjSt.cur, ta=$('yjTyped');
       if(ta) ch.typedText=String(ta.value||'');
       if(t.id==='yjTypedGo'&&!YakujoCalc.typedRows(ch.typedText,{prnRe:MED_PRN_RE}).length){ ch.msg='手で入れる薬の行がありません（原本を見て、1行に1剤ずつ入れてください）'; yjPaint_(); return; }
+      /* 確認表で直した行・付けた印があれば、作り直す前に確かめる（黙って捨てない・2026-12-06 本人指示） */
+      if(ch.mode!=='ask'&&ch.tblSig!=null&&yjTblSig_(ch)!==ch.tblSig){
+        if(!(await SUDialog.confirm('確認表で直した行・付けた印は消えます。'+(t.id==='yjTypedGo'?'手で入れた行で':'読み取った行で')+'確認表を作り直してよいですか？'))) return;
+        if(!yjSt||yjSt.cur!==ch||!ch.loaded||ch.busy||ch.writing) return;   /* 窓の間に確認表が変わった・反映が始まった時は作り直さない */
+        if(ta&&$('yjTyped')) ch.typedText=String($('yjTyped').value||'');
+      }
       ch.mode=t.id==='yjTypedGo'?'typed':'ocr'; ch.msg=''; ch.stale=false;
       yjBuild_(ch, yjSt.docs[ch.di].d, ch.items);
       ch.touched=true; yjPaint_(); return; }

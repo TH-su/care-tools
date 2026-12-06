@@ -72,7 +72,8 @@ async function run(withMark, viewport) {
       if (!g || g.__seen) return;
       g.__seen = true;
       window.__sudSeen((g.querySelector('.sud-msg') || {}).textContent || '');
-      setTimeout(() => { const b = g.querySelector('.sud-btn.pri'); if (b) b.click(); }, 0);
+      /* window.__sudManual の間は自動で OK を押さない（窓の答えを試験が選ぶ時） */
+      setTimeout(() => { if (window.__sudManual) return; const b = g.querySelector('.sud-btn.pri'); if (b) b.click(); }, 0);
     }).observe(document, { subtree: true, childList: true, attributes: true });
   });
   await p.goto(srv.url + '/resident-master.html', { waitUntil: 'load' });
@@ -137,6 +138,8 @@ try {
   t('★止めを外して押しても送らない（直す前の表で書かない）', st.status !== 'done' && r.applied.length === 0 && /押すまで反映できません/.test(st.m || ''), st);
   await r.p.fill('#yjTyped', 'マグミット錠250mg 2錠分2 朝夕食後\nランソプラゾールOD錠15mg「ケミファ」 1錠分1 夕食後');
   await r.p.click('#yjTypedGo');
+  /* 印を付けた確認表を作り直すので確かめの窓が出る（OK は run の見張りが押す） */
+  await r.p.waitForFunction(() => !window.yjSt.cur.stale, null, { timeout: 5000 });
   st = await r.p.evaluate(() => ({ stale: window.yjSt.cur.stale, note: !document.getElementById('yjTypedStale').hidden }));
   t('「この行で確認表を作る」を押し直すと止めが外れる', st.stale === false && st.note === false, st);
 
@@ -173,6 +176,28 @@ try {
   await r.p.fill('#yjTyped', 'カクウ錠1mg 1錠分1 朝食後');
   { const so = await r.p.evaluate(() => ({ stale: !!window.yjSt.cur.stale, note: !document.getElementById('yjTypedStale').hidden }));
     t('★読み取った行で確かめている時は、欄を触っても「反映する」の止めを立てない（止めを外すボタンが無いため）', so.stale === false && so.note === false, so); }
+  /* 6b. 確認表に印を付けた後に書き方を切り替えると、作り直す前に確かめる（2026-12-06 本人指示） */
+  await r.p.locator('[data-yjchk]:not(:checked)').first().click();
+  await r.p.evaluate(() => { window.__sudManual = true; });
+  await r.p.click('#yjTypedGo');
+  await r.p.waitForSelector('dialog.sud-dlg[open]', { timeout: 10000 });
+  const dq = await r.p.textContent('dialog.sud-dlg[open] .sud-msg');
+  t('★印を付けた後の切り替えは確かめの窓を出す', /確認表で直した行・付けた印は消えます。手で入れた行で確認表を作り直してよいですか？/.test(dq), dq);
+  await r.p.evaluate(() => document.querySelector('dialog.sud-dlg[open] .sud-btn:not(.pri)').click());
+  await r.p.waitForTimeout(200);
+  let sw = await r.p.evaluate(() => ({ mode: window.yjSt.cur.mode, ck: window.yjSt.cur.rows.filter((x) => x.checked).length }));
+  t('★キャンセルなら作り直さない（読み取った行のまま・印も残る）', sw.mode === 'ocr' && sw.ck >= 1, sw);
+  await r.p.click('#yjTypedGo');
+  await r.p.waitForSelector('dialog.sud-dlg[open]', { timeout: 10000 });
+  await r.p.evaluate(() => document.querySelector('dialog.sud-dlg[open] .sud-btn.pri').click());
+  await r.p.waitForFunction(() => window.yjSt.cur.mode === 'typed', null, { timeout: 5000 });
+  sw = await r.p.evaluate(() => ({ mode: window.yjSt.cur.mode, ck: window.yjSt.cur.rows.filter((x) => x.checked).length, dlg: !!document.querySelector('dialog.sud-dlg[open]') }));
+  await r.p.evaluate(() => { window.__sudManual = false; });
+  t('★OK なら手で入れた行で作り直す（印は外れる）', sw.mode === 'typed' && sw.ck === 0 && !sw.dlg, sw);
+  await r.p.click('#yjUseOcr');
+  await r.p.waitForTimeout(300);
+  sw = await r.p.evaluate(() => ({ mode: window.yjSt.cur.mode, dlg: !!document.querySelector('dialog.sud-dlg[open]') }));
+  t('★何も直していなければ確かめずに切り替える', sw.mode === 'ocr' && !sw.dlg, sw);
   t('★読み取った行でも、変える・足す行に「手で入れる印の書類です」の ⚠', w.rows.length > 0 && w.rows.every((ws) => ws.some((m) => /^手で入れる印の書類です（傾き・手書きらしい）/.test(m))), w.rows);
   await r.p.emulateMedia({ media: 'print' });
   const pv = await r.p.evaluate(() => getComputedStyle(document.getElementById('mYakujo')).display);
