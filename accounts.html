@@ -13,9 +13,10 @@
 <link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
 <link rel="preload" as="script" href="accounts-export.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-qr.js?v=2026-11-08">
-<link rel="preload" as="script" href="accounts-enroll.js?v=2026-12-05">
+<link rel="preload" as="script" href="accounts-enroll.js?v=2026-12-06">
 <link rel="preload" as="script" href="accounts-mfa.js?v=2026-12-05">
-<link rel="preload" as="script" href="accounts.js?v=2026-12-05">
+<link rel="preload" as="script" href="accounts-history.js?v=2026-12-06">
+<link rel="preload" as="script" href="accounts.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <!-- /su-preload -->
@@ -123,13 +124,14 @@
     <section class="cd" id="sec-enroll" hidden>
       <h2>端末登録の QR</h2>
       <p class="muted">現場の端末のカメラでこの QR を読むと、選んだ現場のアカウントでその端末がログインします（Google のアカウントを端末に入れなくてよくなります）。QR は1回だけ・10分まで使えます。登録した端末のログインは、180日使わないと切れます（使っている間は切れません）。</p>
+      <p class="muted">新しい職員の招待: まだ一度もログインしていない現場の人を選ぶと「招待の QR」になります。本人が自分のスマホのカメラで読むか、スマホのログインの画面の『登録の番号』に8文字を入れると、そのスマホだけで初めてのログインと端末の登録が済みます（Google のアカウントは要りません）。</p>
       <div id="en-msg" class="msg" role="status" aria-live="polite"></div>
       <div id="en-form" hidden>
         <div class="grid2">
           <div class="fld">
             <label for="en-acct">ログインさせるアカウント</label>
             <select id="en-acct" class="sel"></select>
-            <span class="hint">選べるのは現場のアカウントだけです（事務所・管理者は今までどおり Google でログインします）。一度 Google でログインしたことのあるアカウントだけ選べます。</span>
+            <span class="hint">選べるのは現場のアカウントだけです（事務所・管理者は今までどおり Google でログインします）。「まだログインしていない」人は招待になります。</span>
           </div>
           <div class="fld">
             <label for="en-role">端末の用途</label>
@@ -138,6 +140,7 @@
               <option value="field">現場の端末</option>
               <option value="office">事務所PC</option>
             </select>
+            <span class="hint" id="en-invite-hint" hidden>招待は本人のスマホを「現場の端末」として登録します（変えられません）。</span>
           </div>
         </div>
         <div class="fld">
@@ -152,6 +155,7 @@
         <div class="en-qr" id="en-qr" hidden>
           <div id="en-qr-img"></div>
           <p class="en-for" id="en-qr-for"></p>
+          <p class="en-short-note muted" id="en-qr-invite" hidden>本人が自分のスマホのカメラでこの QR を読むと、初めてのログインと端末の登録が済みます。QR が読めない時やホーム画面に置いたアプリでは、スマホのログインの画面の『登録の番号』に下の8文字を入れます。ホーム画面に置いて使う人は、先にログインの画面をホーム画面に追加し、そのアプリで8文字を入れてもらってください。目の前で画面を見せるか口で伝えてください（チャット・メールでは送らないでください）。</p>
           <div class="en-short" id="en-qr-short-box" hidden>
             <p class="en-short-lb">登録の番号</p>
             <p class="en-short-code" id="en-qr-short"></p>
@@ -191,6 +195,14 @@
         <h3>依頼（直近30日）</h3>
         <ul class="acct" id="mf-list"></ul>
       </div>
+    </section>
+
+    <section class="cd" id="sec-history" hidden>
+      <h2>取り消しと2段階認証の記録</h2>
+      <p class="muted">端末登録の QR・招待を出した・端末を登録した・取り消した記録と、2段階認証を外す依頼・承認・取り下げの記録です（誰が・いつ・承認した人）。新しい順に最大300件。端末の記録は、使われなかった QR は出してから90日ほど、取り消した端末は取り消してから90日ほどで消えます（使っている端末の記録は消えません）。2段階認証の記録は1年分です。</p>
+      <div id="hi-msg" class="msg" role="status" aria-live="polite"></div>
+      <div class="acts"><button type="button" class="btn" id="b-hi-reload">読み直す</button></div>
+      <ul class="acct" id="hi-list"></ul>
     </section>
 
     <section class="cd" id="sec-export" hidden>
@@ -258,9 +270,10 @@
 <script src="su-gas-auth.js?v=2026-11-17"></script>
 <script src="accounts-export.js?v=2026-11-13"></script>
 <script src="su-qr.js?v=2026-11-08"></script>
-<script src="accounts-enroll.js?v=2026-12-05"></script>
+<script src="accounts-enroll.js?v=2026-12-06"></script>
 <script src="accounts-mfa.js?v=2026-12-05"></script>
-<script src="accounts.js?v=2026-12-05"></script>
+<script src="accounts-history.js?v=2026-12-06"></script>
+<script src="accounts.js?v=2026-12-06"></script>
 <script src="su-shell.js?v=2026-12-06"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>
 </body>
