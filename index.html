@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-JBnkDodB84cjeBkJ9lJB7zin6OrZNuWWqazCcm05Nt0=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-NMwbY7+4hWACPFQiyOJP8mHYR1FJM0MPD+KwM2EA1bk=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <!-- 検索エンジンにこのページと配下ツールを辿らせない。
@@ -349,7 +349,7 @@ main {
 <!-- メニューの定義（JSON）。画面はここから組み立てる（2026-10-09・監査10月版 #15）。読めなかった時は、この下の script が案内を出す -->
 <script type="application/json" id="menuDef">
 {
- "_note": "メニューのタイルの定義（2026-10-09・監査10月版 #15）。この定義から画面を組み立てる（下の script）。新しいツールはここに1件足す。区分（sections）の中の順番がそのまま画面の並び＝2列の行割り。区分の項目: id・mk（絵文字）・title（名前・{{通所}} 等は事業所名）・officeOnly・tiles。tile の項目: href・ic（絵文字）・nm（名前）・note（説明）・ext（別サイト）・newrow（新しい行から始める）・officeOnly（現場端末・現場のアカウントでは出さない）・adminOnly（管理者のアカウントにだけ出す・2026-10-29）・due（期限の件数の札を出す時の端末の控えの名前・2026-10-24）・_why（理由のメモ・画面には出ない）。名前と説明の {{通所}} 等は施設情報の事業所名。ログインの役割ごとの並び・非表示は管理者が「メニューの設定」（menu-settings.html）で決め、su-menu.js がこの定義に当てる（2026-10-23）。ボタンの鍵は href なので、href を変えると設定の並び・非表示が外れて既定の位置に戻る",
+ "_note": "メニューのタイルの定義（2026-10-09・監査10月版 #15）。この定義から画面を組み立てる（下の script）。新しいツールはここに1件足す。区分（sections）の中の順番がそのまま画面の並び＝2列の行割り。区分の項目: id・mk（絵文字）・title（名前・{{通所}} 等は事業所名）・officeOnly・tiles。tile の項目: href・ic（絵文字）・nm（名前）・note（説明）・ext（別サイト）・newrow（新しい行から始める）・officeOnly（現場端末・現場のアカウントでは出さない）・adminOnly（管理者のアカウントにだけ出す・2026-10-29）・due（期限の件数の札を出す時の端末の控えの名前・2026-10-24）・_why（理由のメモ・画面には出ない）・go（開く先だけを鍵の href と別にする時の同じサイトの画面の URL。鍵は href のまま・2026-12-06）。名前と説明の {{通所}} 等は施設情報の事業所名。ログインの役割ごとの並び・非表示は管理者が「メニューの設定」（menu-settings.html）で決め、su-menu.js がこの定義に当てる（2026-10-23）。ボタンの鍵は href なので、href を変えると設定の並び・非表示が外れて既定の位置に戻る",
  "sections": [
   {
    "id": "sec-staff",
@@ -444,6 +444,8 @@ main {
     },
     {
      "href": "visit-overview.html",
+     "go": "support-overview.html?view=visit",
+     "_why": "訪問 週間俯瞰は全支援 週間俯瞰の「訪問だけ」に統合した（2026-12-05）。鍵は前の URL のまま（設定の並び・非表示・毬の色を保つ）で、開く先だけ転送を通さず直接にする（本人指示 2026-12-06）",
      "ic": "🗺️",
      "nm": "週間計画俯瞰",
      "note": "訪問の週間まとめ"
@@ -816,7 +818,7 @@ main {
     var field = document.documentElement.classList.contains('is-field');
     var tiles = main.querySelectorAll('a.tile');
     for (var i = 0; i < tiles.length; i++) {
-      var h = tiles[i].getAttribute('href');
+      var h = tiles[i].getAttribute('data-key') || tiles[i].getAttribute('href');   // 開く先を別にしたタイルは鍵で数える（2026-12-06）
       if (!Object.prototype.hasOwnProperty.call(set, h)) continue;
       if (field && tiles[i].closest('[data-office-only]')) continue;
       delete set[h];   // 同じリンク先のボタンが2枚あっても1本と数える
@@ -1021,6 +1023,8 @@ main {
         var a = el('a', 'tile' + (t.ext ? ' ext' : '') + (t.newrow ? ' newrow' : ''));
         if (t.officeOnly) a.setAttribute('data-office-only', '');
         a.setAttribute('href', t.href);
+        /* 開く先が鍵と違うタイル（統合した画面の前の URL を鍵に残す）は、開く先だけを直接にし、鍵は data-key に残す（本人指示 2026-12-06） */
+        if (typeof t.go === 'string' && /^[a-z0-9-]+\.html(\?[a-z0-9=&-]+)?$/.test(t.go)) { a.setAttribute('href', t.go); a.setAttribute('data-key', t.href); }
         /* 絵の地の色の分野（毬のロゴの5色・2026-10-29 本人指示）。業務ツールでない区分（設定・困った時）と、毬の部品が無い時は付けない＝無地のまま出す */
         if (s.id !== 'sec-setup' && s.id !== 'sec-help' && window.SUItomari && typeof SUItomari.familyOf === 'function') { var fam = SUItomari.familyOf(t.href); if (fam >= 0 && fam <= 4) a.setAttribute('data-fam', String(fam)); }
         var ic = el('span', 'ic', t.ic); ic.setAttribute('aria-hidden', 'true');
