@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-/Hw5BpAHf68s5J+TeCvs4ip9E6ZuRMt8Ky+E1ahl9DQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-7tJwGDCZ1nAIi8LhIES54/X6SzVDh5h6MTuX/DL9sas='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -17,7 +17,7 @@
 <link rel="preload" as="script" href="su-data-gas.js?v=2026-10-29">
 <link rel="preload" as="script" href="su-data-supabase.js?v=2026-12-03">
 <link rel="preload" as="script" href="su-adm-full.js?v=2026-11-16">
-<link rel="preload" as="script" href="su-doc-live.js?v=2026-11-16">
+<link rel="preload" as="script" href="su-doc-live.js?v=2026-12-07">
 <link rel="preload" as="script" href="staff-master-calc.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
@@ -777,7 +777,7 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
   <div class="md">
     <h2 id="fl-h">書類を追加<button class="md-close" type="button" data-close="mk-file" aria-label="閉じる">✕</button></h2>
     <p class="note">対象: <b id="flWho"></b><br>
-      ファイルは Google ドライブに保存します。この端末には残しません。<br>
+      ファイルは新しい保存先（非公開）に保存します。この端末には残しません。<br>
       PDF・写真（JPEG/PNG）・Word・Excel、1つ 10MB まで。<br>
       メールに届いたPDFは、<b>この画面へ直接ドラッグ＆ドロップ</b>できます。<br>
       <b>保存には15〜30秒ほどかかります。</b>この画面を閉じずにお待ちください。</p>
@@ -885,7 +885,7 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
 <script src="su-data-gas.js?v=2026-10-29"></script>
 <script src="su-data-supabase.js?v=2026-12-03"></script>
 <script src="su-adm-full.js?v=2026-11-16"></script>
-<script src="su-doc-live.js?v=2026-11-16"></script>
+<script src="su-doc-live.js?v=2026-12-07"></script>
 <!-- 日付の和暦⇔西暦変換。職員マスタと同じものを使う（規則を2か所に書かない） -->
 <script src="staff-master-calc.js?v=2026-12-06" defer></script>
 <!-- 止めて知らせる窓（alert・confirm）の代わりに画面の中の窓を出す共通部品（2026-11-12 代表者の決定）。画面のスクリプトより前に置く -->
@@ -3367,7 +3367,7 @@ function renderView(c) {
   /* 入居前アセスメント（入居者マスタの様式と同じ項目） */
   h += dsec('as', '入居前アセスメント', assessSub(c), assessViewHtml(c), false);
 
-  /* 添付書類（PDF・写真。本体は Google ドライブ） */
+  /* 添付書類（PDF・写真。本体は新しい保存先の非公開の置き場 doc-files） */
   h += dsec('fl', '添付書類', (candFiles(c.id).length || 0) + '件', filesCardHtml(c), false);
 
   /* 連携先 */
@@ -3595,6 +3595,9 @@ function bindViewEvents(c) {
   Array.prototype.forEach.call($('viewBox').querySelectorAll('[data-fdl]'), function (b) {
     b.addEventListener('click', function () { downloadFileEntry(c, b.getAttribute('data-fdl')); });
   });
+  Array.prototype.forEach.call($('viewBox').querySelectorAll('[data-fopen]'), function (b) {
+    b.addEventListener('click', function () { openFileEntry(c, b.getAttribute('data-fopen')); });
+  });
   Array.prototype.forEach.call($('viewBox').querySelectorAll('[data-fdel]'), function (b) {
     b.addEventListener('click', function () { removeFileEntry(c, b.getAttribute('data-fdel')); });
   });
@@ -3789,11 +3792,13 @@ $('cnSaveBtn').addEventListener('click', function () {
 /* ═══════════════════════════════════════════════════════════════
    添付書類（PDF・写真・Word/Excel）
    ---------------------------------------------------------------
-   ・画面が持つのは目録（見出し）だけ。本体は Google ドライブ。
+   ・画面が持つのは目録（見出し）だけ。本体は新しい保存先の非公開の置き場（doc-files）だけ（2026-12-07 本人指示）。
+     Google ドライブへは GAS が1時間ごとに写し返すだけで、画面からドライブへは送らない・ドライブから開かない。
    ・目録はサーバー専用。台帳（DB）には1文字も混ぜない
      ＝古いコードの端末が台帳を丸ごと送っても、書類の一覧は消えない。
    ・端末（localStorage）には目録も本体も残さない（個人情報を持ち歩かない）。
-   ・「開く」＝Drive（Googleログイン要）／「ダウンロード」＝アプリ経由（合言葉だけ）。
+   ・「開く」＝置き場から取り出して新しいタブ（PDF・写真だけ）／「ダウンロード」＝置き場から取り出して保存。
+   ・切り替える前にドライブだけに入れた書類は、管理者が同期の窓の「Google ドライブに残っている書類」で選んで移す（統合 0174）。
    ═══════════════════════════════════════════════════════════════ */
 var FILE_KINDS = [
   ['medinfo', '診療情報提供書'], ['nursesum', '看護サマリー'], ['adl', 'ADL・介護サマリー'],
@@ -3845,26 +3850,17 @@ function fmtBytes(v) {
 }
 function candFiles(id) { return asArr(FILES[asStr(id)]); }
 
+/* 添付書類は新しい保存先の非公開の置き場（doc-files）だけで扱う（2026-12-07 本人指示・su-doc-live.js の liveOnly）。
+   書類の一覧・置く・開く・消すを Google へは送らない。新しい保存先を使えない時（ログインしていない・使えないアカウント・切り替えた後でない）は断りの文を返す */
+var AF_DOC_NOPART = '書類の部品を読み込めませんでした。画面を読み込み直してください。';
 function apiFiles(payload) {
   if (!SU_DATA_READY) return Promise.reject(new Error('共通の部品を読み込めませんでした'));
-  if (!syncTarget().endpoint) {
-    /* 接続先の無い端末で、ログインだけで使える時（AF_LIVE）は、書類の正本も新しい保存先の時だけ扱う。Google へは送らない（2026-11-08） */
-    if (!(AF_LIVE && window.SUDocLive)) return Promise.reject(new Error(AF_NOCFG_MSG));
-    return window.SUDocLive.adm(payload, function () { return Promise.reject(new Error(AF_NOCFG_MSG)); });
-  }
-  /* 添付書類の正本の切り替え（統合 0065・su-doc-live.js）。切り替えた後は書類の一覧・置く・開く・消すを新しい保存先で扱い、Google と同じ形の答えを返す。
-     スイッチが切・部品が無い時は今までどおり Google へ（送り方は変えない） */
-  if (window.SUDocLive) return window.SUDocLive.adm(payload, function () { return SU.data.kvRaw(payload); });
-  return SU.data.kvRaw(payload);
+  if (!(window.SUDocLive && typeof window.SUDocLive.adm === 'function')) return Promise.reject(new Error(AF_DOC_NOPART));
+  return window.SUDocLive.adm(payload, function () { return Promise.reject(new Error(AF_DOC_NOPART)); }, { liveOnly: true });
 }
 
 /* 目録を取り直す。失敗しても画面は動かす（添付だけが使えない状態にする） */
-var AF_NOCFG_WHY = '接続先が未設定です。接続設定ページで「入居調整」の接続先を入れてください。';
 function refreshFiles() {
-  if (!syncTarget().endpoint && !AF_LIVE) {
-    FILES = {}; filesState = { ready: false, why: '接続先が未設定です。接続設定ページで「入居調整」の接続先を入れてください。' };
-    return Promise.resolve(false);
-  }
   return apiFiles({ action: 'filesGet' }).then(function (r) {
     if (r && r.ok) {
       FILES = asObj(r.files);
@@ -3878,8 +3874,6 @@ function refreshFiles() {
       : { ready: false, why: '書類の一覧を取れませんでした（' + ((r && r.error) ? afErrWords_(r.error, '書類の一覧') : '応答がありませんでした') + '）。右上の ⟳ で取り直してください。' };
     return false;
   }).catch(function (e) {
-    /* 接続先の無い端末で、書類の正本がまだ Google の時は、今までと同じ「接続先が未設定です」 */
-    if (e && e.message === AF_NOCFG_MSG && !syncTarget().endpoint) { FILES = {}; filesState = { ready: false, why: AF_NOCFG_WHY }; return false; }
     filesState = { ready: false, why: '書類の一覧を取れませんでした（' + afErrWords_(e, '書類の一覧') + '）。右上の ⟳ で取り直してください。' };
     return false;
   });
@@ -3917,8 +3911,8 @@ function filesCardHtml(c) {
       '<div class="mt">' + (asStr(f && f.title) ? esc(asStr(f && f.name)) + '　' : '') + esc(fmtBytes(f && f.size)) +
       (f && f.addedAt ? '　' + esc(fmtD(asStr(f.addedAt).slice(0, 10))) : '') + '</div></div>' +
       '<div class="acts">' +
-      (FID_RE.test(fid)
-        ? '<a class="btn sm" href="https://drive.google.com/file/d/' + esc(fid) + '/view" target="_blank" rel="noopener" aria-label="' + esc(nm) + ' を Google ドライブで開く">開く</a>'
+      (FID_RE.test(fid) && AF_OPEN_MIMES.indexOf(asStr(f && f.mime).toLowerCase()) >= 0
+        ? '<button class="btn sm" type="button" data-fopen="' + esc(fid) + '" aria-label="' + esc(nm) + ' を新しいタブで開く">開く</button>'
         : '') +
       '<button class="btn sm" type="button" data-fdl="' + esc(fid) + '" aria-label="' + esc(nm) + ' をダウンロード">⬇ ダウンロード</button>' +
       '<button class="btn sm warn" type="button" data-fdel="' + esc(fid) + '" aria-label="' + esc(nm) + ' を削除">削除</button>' +
@@ -3930,9 +3924,7 @@ function filesCardHtml(c) {
   if (arr.length >= FILE_MAX_COUNT) {
     h += '<p class="note warn">この方の書類は上限（' + FILE_MAX_COUNT + '件）です。古いものを削除してください。</p>';
   } else if (arr.length) {
-    h += '<p class="note">「開く」は Google ドライブで表示します。<b>このドライブへの権限がある端末だけ</b>で使えます' +
-      '（権限が無いと「アクセス権をリクエスト」画面になります。<b>そこから申請しないでください</b>）。' +
-      'それ以外の端末では「⬇ ダウンロード」をお使いください。こちらはどの端末でも使えます。</p>';
+    h += '<p class="note">「開く」は新しいタブで表示します（PDF・写真だけ）。Word・Excel は「⬇ ダウンロード」をお使いください。</p>';
   }
   return h + '</div>';
 }
@@ -4150,6 +4142,35 @@ function saveBlobAs(blob, name) {
   setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) {} }, 60000);
 }
 
+/* ── 開く（置き場から取り出して新しいタブで見せる・PDF と写真だけ・2026-12-07） ──
+   返事を待ってからタブを開くとブラウザが止めるので、先に空のタブを開き、取り出せたら中身を入れる。中身は端末に残さない（blob の URL を5分で捨てる） */
+var AF_OPEN_MIMES = ['application/pdf', 'image/jpeg', 'image/png'];
+function openFileEntry(c, fid) {
+  if (filesBusy) { toast('ほかの書類の処理中です。少し待ってからお試しください'); return; }
+  var f = candFiles(c.id).filter(function (x) { return asStr(x && x.fid) === asStr(fid); })[0];
+  if (!f) { toast('この書類は見つかりません。⟳ で取り直してください'); return; }
+  var w = null;
+  try { w = window.open('', '_blank'); } catch (e) { w = null; }
+  if (!w) { toast('新しいタブを開けませんでした。「⬇ ダウンロード」をお使いください'); return; }
+  try { w.opener = null; } catch (e) { /* 何もしない */ }
+  function shut() { try { w.close(); } catch (e) { /* 何もしない */ } }
+  filesBusy = true;
+  toast('取り出しています…（5〜20秒かかります）');
+  apiFiles({ action: 'downloadFile', cid: c.id, fid: fid }).then(function (r) {
+    filesBusy = false;
+    if (!r || !r.ok) { shut(); toast((r && r.error) ? afErrWords_(r.error, '書類を開く（断り）') : '取り出せませんでした'); return; }
+    var mime = asStr(r.mime).toLowerCase();
+    if (AF_OPEN_MIMES.indexOf(mime) < 0) mime = asStr(f.mime).toLowerCase();
+    if (AF_OPEN_MIMES.indexOf(mime) < 0) { shut(); toast('この形式は開けません。「⬇ ダウンロード」をお使いください'); return; }
+    var url = URL.createObjectURL(b64ToBlob(r.dataB64, mime));
+    try { w.location.href = url; } catch (e) { shut(); toast('新しいタブを開けませんでした。「⬇ ダウンロード」をお使いください'); }
+    setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) { /* 何もしない */ } }, 300000);
+  }).catch(function (e) {
+    filesBusy = false; shut();
+    toast('取り出せませんでした（' + afErrWords_(e, '書類を開く') + '）');
+  });
+}
+
 function downloadFileEntry(c, fid) {
   if (filesBusy) { toast('ほかの書類の処理中です。少し待ってからお試しください'); return; }
   var f = candFiles(c.id).filter(function (x) { return asStr(x && x.fid) === asStr(fid); })[0];
@@ -4173,7 +4194,7 @@ function removeFileEntry(c, fid) {
   var f = candFiles(c.id).filter(function (x) { return asStr(x && x.fid) === asStr(fid); })[0];
   var nm = f ? (asStr(f.title) || asStr(f.name) || 'この書類') : 'この書類';
   var cid = c.id;
-  SUDialog.confirm('書類「' + nm + '」を一覧から外しますか？\n\nGoogle ドライブの「削除済み」フォルダへ移すだけで、実体は消えません。').then(function (ok) {
+  SUDialog.confirm('書類「' + nm + '」を一覧から外しますか？\n\n一覧から外すだけで、書類の控えは消えません（Google ドライブでは「削除済み」フォルダへ移ります）。').then(function (ok) {
     if (!ok) return;
     /* 窓の間にほかの書類の処理が始まった時は、最初と同じ断りで止める。案件・書類が無くなった・別の案件を開いた時は何もしない（2026-11-13） */
     if (filesBusy) { toast('ほかの書類の処理中です。少し待ってからお試しください'); return; }
@@ -5944,7 +5965,9 @@ function renderSyncModal() {
     '<div class="btn-row" style="justify-content:flex-start">' +
     '<button class="btn sm" id="syExport" type="button">⬇️ 控えのファイルに書き出す</button>' +
     '<button class="btn sm" id="syImport" type="button">⬆️ 控えのファイルから取り込む</button></div>' +
-    '<p class="note">書き出したファイルには合言葉は含まれません。取り込みは<b>置き換えではなく統合</b>です（今ある案件は消えません）。</p>';
+    '<p class="note">書き出したファイルには合言葉は含まれません。取り込みは<b>置き換えではなく統合</b>です（今ある案件は消えません）。</p>' +
+    (afIsAdmin_ ? '<h2 style="font-size:0.9375rem;margin:12px 0 6px">Google ドライブに残っている書類</h2><div id="syDrv">' + afDrvHtml_() + '</div>' : '');
+  afDrvBind_();
   if ($('syPing')) $('syPing').addEventListener('click', pingServer);
   if ($('syR1')) $('syR1').addEventListener('click', function () { restoreFromBackup(CACHE_BAK); closeModal('mk-sync'); });
   if ($('syR2')) $('syR2').addEventListener('click', function () { restoreFromBackup(CACHE_BAK2); closeModal('mk-sync'); });
@@ -5954,6 +5977,105 @@ function renderSyncModal() {
   $('syImport').addEventListener('click', function () { $('importFile').click(); });
   openModal('mk-sync');
 }
+/* ═══════════ Google ドライブに残っている書類（管理者・2段階認証だけ・統合 0174・2026-12-07 本人指示） ═══════════
+   書類は新しい保存先だけで扱うので、切り替える前にドライブだけに入れた書類は一覧に出ない。
+   「調べる」で Google の目録（filesGet）と台帳にある id（doc_drive_ids）を比べ、台帳に無い書類だけを並べる。
+   選んだ書類だけを、Google から取り出して（downloadFile）新しい保存先へ置き、ドライブの id のまま台帳に足す（SUDocLive.adopt）。
+   ドライブの書類は消さない・動かさない。読んだ中身はメモリだけで端末に残さない。Google への送り方は今までと同じ（SU.data.kvRaw） */
+var afDrv_ = { st: 'idle', list: [], pick: {}, msg: '', gen: 0 };
+function afDrvRow_(x) {
+  var f = x.file, c = findCand(x.cid), id = asStr(f.fid);
+  var nm = asStr(f.title) || asStr(f.name) || 'この書類';
+  return '<label class="fl" style="cursor:pointer"><input type="checkbox" data-drvpick="' + esc(id) + '"' + (afDrv_.pick[id] ? ' checked' : '') +
+    ' aria-label="' + esc(nm) + ' を選ぶ" style="width:22px;height:22px;margin-right:8px">' +
+    '<span class="knd">' + esc(fileKindLabel(f.kind)) + '</span>' +
+    '<span class="bd"><span class="ti">' + esc(nm) + '</span>' +
+    '<span class="mt">' + esc(c ? (asStr(c.name) || '名前の無い案件') : '案件が見つかりません') + '　' + esc(fmtBytes(f.size)) +
+    (f.addedAt ? '　' + esc(fmtD(asStr(f.addedAt).slice(0, 10))) : '') + '</span></span></label>';
+}
+function afDrvHtml_() {
+  var d = afDrv_, h = '';
+  if (d.msg) h += '<p class="note' + (d.err ? ' warn' : '') + '">' + esc(d.msg) + '</p>';
+  if (d.st === 'busy') return h + '<p class="note">調べています…</p>';
+  if (d.st === 'moving') return h;
+  if (d.st === 'done' && d.list.length) {
+    h += '<p class="note">新しい保存先に無い書類が ' + d.list.length + '件あります。移す書類を選んでください（Google ドライブの書類はそのまま残ります）。</p>';
+    d.list.forEach(function (x) { h += afDrvRow_(x); });
+    h += '<div class="btn-row" style="justify-content:flex-start">' +
+      '<button class="btn sm" id="syDrvAll" type="button">全部選ぶ</button>' +
+      '<button class="btn sm pri" id="syDrvGo" type="button">選んだ書類を新しい保存先へ移す</button>' +
+      '<button class="btn sm" id="syDrvScan" type="button">調べ直す</button></div>';
+    return h;
+  }
+  if (d.st === 'done') return h + '<p class="note">Google ドライブだけに残っている書類はありません。</p>' +
+    '<div class="btn-row" style="justify-content:flex-start"><button class="btn sm" id="syDrvScan" type="button">調べ直す</button></div>';
+  if (d.st === 'idle') h += '<p class="note">新しい保存先へ切り替える前に Google ドライブだけに入れた書類があるかを調べます（2段階認証を済ませた管理者だけ）。</p>';
+  return h + '<div class="btn-row" style="justify-content:flex-start"><button class="btn sm" id="syDrvScan" type="button">調べる</button></div>';
+}
+function afDrvPaint_() { var el = $('syDrv'); if (el) { el.innerHTML = afDrvHtml_(); afDrvBind_(); } }
+function afDrvBind_() {
+  if ($('syDrvScan')) $('syDrvScan').addEventListener('click', function () { afDrv_.msg = ''; afDrv_.err = false; afDrvScan_(); });
+  if ($('syDrvAll')) $('syDrvAll').addEventListener('click', function () {
+    afDrv_.list.forEach(function (x) { afDrv_.pick[asStr(x.file.fid)] = true; }); afDrvPaint_();
+  });
+  if ($('syDrvGo')) $('syDrvGo').addEventListener('click', afDrvMove_);
+  var el = $('syDrv');
+  if (el) Array.prototype.forEach.call(el.querySelectorAll('[data-drvpick]'), function (b) {
+    b.addEventListener('change', function () { afDrv_.pick[b.getAttribute('data-drvpick')] = !!b.checked; });
+  });
+}
+function afDrvFail_(gen, msg) { if (gen !== afDrv_.gen) return; afDrv_.st = 'idle'; afDrv_.err = true; afDrv_.msg = msg; afDrv_.list = []; afDrvPaint_(); }
+function afDrvScan_() {
+  var gen = ++afDrv_.gen;
+  if (!SU_DATA_READY || !(window.SUDocLive && typeof window.SUDocLive.driveIds === 'function')) { afDrvFail_(gen, AF_DOC_NOPART); return; }
+  if (!syncTarget().endpoint) { afDrvFail_(gen, 'この端末には入居調整の接続先が無いため、Google ドライブの目録を読めません。接続先のある事務所の端末でお試しください。'); return; }
+  afDrv_.st = 'busy'; afDrv_.list = []; afDrv_.pick = {}; afDrvPaint_();
+  Promise.all([SU.data.kvRaw({ action: 'filesGet' }), window.SUDocLive.driveIds('adm')]).then(function (rs) {
+    if (gen !== afDrv_.gen) return;
+    var g = rs[0], d = rs[1];
+    if (!d || d.ok !== true) { afDrvFail_(gen, asStr(d && d.error) || '新しい保存先の書類を確かめられませんでした。'); return; }
+    if (!g || g.ok !== true) { afDrvFail_(gen, 'Google ドライブの目録を読めませんでした（' + afErrWords_(g && g.error ? g.error : '応答がありませんでした', 'ドライブの目録') + '）。'); return; }
+    afDrv_.list = window.SUDocLive.leftOnDrive(g.files, d.ids);
+    afDrv_.st = 'done'; afDrvPaint_();
+  }).catch(function (e) { afDrvFail_(gen, 'Google ドライブの目録を読めませんでした（' + afErrWords_(e, 'ドライブの目録') + '）。'); });
+}
+function afDrvMove_() {
+  var items = afDrv_.list.filter(function (x) { return afDrv_.pick[asStr(x.file.fid)]; });
+  if (!items.length) { toast('移す書類を選んでください'); return; }
+  if (filesBusy) { toast('ほかの書類の処理中です。少し待ってからお試しください'); return; }
+  SUDialog.confirm('選んだ ' + items.length + '件の書類を、Google ドライブから新しい保存先へ移します。\n\nGoogle ドライブの書類は消さずにそのまま残ります。よろしいですか？').then(function (ok) {
+    if (!ok) return null;
+    if (filesBusy) { toast('ほかの書類の処理中です。少し待ってからお試しください'); return null; }
+    var gen = ++afDrv_.gen, n = { ok: 0, already: 0, ng: 0, why: '' }, i = 0;
+    filesBusy = true; afDrv_.st = 'moving'; afDrv_.err = false;
+    function step() {
+      if (i >= items.length) return null;
+      var x = items[i++], f = x.file;
+      afDrv_.msg = '移しています… ' + i + ' / ' + items.length + '件'; afDrvPaint_();
+      return SU.data.kvRaw({ action: 'downloadFile', cid: x.cid, fid: f.fid }).then(function (r) {
+        if (!r || r.ok !== true || !r.dataB64) return { ok: false, error: (r && r.error) ? afErrWords_(r.error, 'ドライブから取り出す') : 'Google ドライブから取り出せませんでした' };
+        return window.SUDocLive.adopt(x.cid, { fid: f.fid, name: asStr(f.name) || asStr(r.name), kind: f.kind, title: f.title,
+          mime: asStr(r.mime) || asStr(f.mime), dataB64: r.dataB64, addedAt: f.addedAt, by: f.by });
+      }).catch(function (e) { return { ok: false, error: afErrWords_(e, 'ドライブから移す') }; }).then(function (res) {
+        if (res && res.ok && res.already) n.already++;
+        else if (res && res.ok) n.ok++;
+        else { n.ng++; if (!n.why) n.why = asStr(res && res.error); }
+        return step();
+      });
+    }
+    return Promise.resolve(step()).then(function () {
+      filesBusy = false;
+      var msg = '移しました ' + n.ok + '件' + (n.already ? '・もう移してあった ' + n.already + '件' : '') +
+        (n.ng ? '・移せなかった ' + n.ng + '件（' + n.why + '）' : '') + '。';
+      return refreshFiles().then(function () {
+        renderAll();
+        afDrvScan_();
+        afDrv_.msg = msg; afDrv_.err = n.ng > 0; afDrvPaint_();
+      });
+    }, function (e) { filesBusy = false; throw e; });
+  }).catch(function (e) { filesBusy = false; afDlgNote_('ドライブの書類を移す', e); });
+}
+
 function pingServer() {
   if (!SU_DATA_READY) { toast('共通の部品を読み込めませんでした。画面を読み込み直してください'); return; }
   if (!syncTarget().endpoint && !AF_LIVE) { toast('同期先が未設定です'); return; }
