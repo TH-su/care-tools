@@ -532,7 +532,7 @@ const regMsg = (L, id) => String(L.ctx.reg[id || UID(1)] && L.ctx.reg[id || UID(
   {
     const IV = { id: UID(7), applicant_id: UID(1), round: 1, held_at: NOW_ISO, interviewers: ['乙川 花子', '丙山 三郎'] };
     const L = await opened({ tables: { ats_applicants: [app()], ats_evaluations: [{ id: 'e1', interview_id: UID(7), interviewer: '乙川 花子', status: 'submitted', rev: 2, scores: {}, overall: 4 }] },
-      rpc: { ats_eval_put: (a) => ({ ok: true, row: { id: 'e2', interview_id: UID(7), interviewer: a.p_interviewer, status: a.p_submit ? 'submitted' : 'draft', rev: 1, scores: a.p_scores, overall: a.p_overall } }),
+      rpc: { ats_eval_put_v2: (a) => ({ ok: true, row: { id: 'e2', interview_id: UID(7), interviewer: a.p_interviewer, status: a.p_submit ? 'submitted' : 'draft', rev: 1, scores: a.p_scores, overall: a.p_overall } }),
         ats_eval_peek: (a) => (Object.keys(a).join() === 'p_interview_id' ? { ok: true, own: [{ id: 'e1', interview_id: UID(7), interviewer: '乙川 花子', status: 'submitted', rev: 3, peeked_at: NOW_ISO, scores: {} }], rows: [{ interviewer: '丁田 四郎', status: 'submitted', overall: 5, scores: {}, edited_after_peek: true }] } : { ok: false }),
         ats_eval_status: () => ({ ok: true, submitted: 1, drafts: 0, interviewers: 2 }) } });
     L.ctx.ivs = [IV];
@@ -540,19 +540,19 @@ const regMsg = (L, id) => String(L.ctx.reg[id || UID(1)] && L.ctx.reg[id || UID(
     t('開いた時は、まだ入れていない面接官を選ぶ', L.ctx.evalCtx.who === '丙山 三郎' && L.ctx.evalCtx.row === null);
     L.ctx.evalCtx.overall = 3;
     await L.ctx.saveEval_(false); await settle();
-    const put = L.rpcs().find((x) => x.name === 'ats_eval_put');
+    const put = L.rpcs().find((x) => x.name === 'ats_eval_put_v2');
     t('保存は面接官の名前（p_interviewer）つき・新しい行は版なし', put && put.args.p_interviewer === '丙山 三郎' && put.args.p_rev === null && put.args.p_submit === false, put && put.args);
-    t('提出は全部の点が要る（足りなければ送らない）', (await L.ctx.saveEval_(true)) === false && L.rpcs().filter((x) => x.name === 'ats_eval_put').length === 1);
+    t('提出は全部の点が要る（足りなければ送らない）', (await L.ctx.saveEval_(true)) === false && L.rpcs().filter((x) => x.name === 'ats_eval_put_v2').length === 1);
     await L.ctx.evalSwitch_('乙川 花子'); await settle();
     t('面接官を選び直すと、その面接官の行を使う', L.ctx.evalCtx.row && L.ctx.evalCtx.row.id === 'e1');
     await L.ctx.peekEval_(); await settle();
     t('ほかの評価を見る → 提出済みだけ出し、自分の行は own の版にする', L.ctx.evalCtx.peek.length === 1 && L.ctx.evalCtx.row.rev === 3, L.ctx.evalCtx.row);
     L.ctx.evalCtx.overall = 4; settingsAll(L.ctx);
     await L.ctx.saveEval_(true); await settle();
-    const put2 = L.rpcs().filter((x) => x.name === 'ats_eval_put').pop();
+    const put2 = L.rpcs().filter((x) => x.name === 'ats_eval_put_v2').pop();
     t('見た後の保存は own の版（3）で送る', put2.args.p_rev === 3 && put2.args.p_interviewer === '乙川 花子', put2.args);
     t('見た後に入れた評価には「ほかの評価を見た後に入力」と出す', /ほかの評価を見た後に入力/.test(L.ctx.evalHtml_()));
-    const L2 = await opened({ rpc: { ats_eval_put: () => ({ ok: false, reason: 'other_author' }) } });
+    const L2 = await opened({ rpc: { ats_eval_put_v2: () => ({ ok: false, reason: 'other_author' }) } });
     L2.ctx.ivs = [IV];
     await L2.ctx.openEval_(UID(7)); await settle();
     L2.ctx.evalCtx.overall = 2;
@@ -1678,6 +1678,101 @@ const regMsg = (L, id) => String(L.ctx.reg[id || UID(1)] && L.ctx.reg[id || UID(
     t('詳細を開くと今の方の行に印（aria-current）', /aria-current="true"/.test(L.els['p-board'].innerHTML) && L.els['p-board'].innerHTML.indexOf('aria-current') > L.els['p-board'].innerHTML.indexOf('data-id="' + UID(1) + '"') - 200);
     const dh = L.els['a-pane'].innerHTML;
     t('詳細の頭: 要点（職種・経路・受付日・電話・返答期限）と節へ移るボタン', /<dl class="kv">/.test(dh) && /<dt>電話<\/dt><dd>000-1111-2222<\/dd>/.test(dh) && /data-act="jump" data-to="s-iv"/.test(dh) && /<div class="due"><dt>返答期限<\/dt>/.test(dh));
+  }
+
+  group('18. 評価の項目ごとの所見・聞いてはいけない事項の注意・評価の比較（2026-12-06 本人指示）');
+  {
+    const IV = { id: UID(7), applicant_id: UID(1), round: 1, held_at: NOW_ISO, interviewers: ['乙川 花子'] };
+    const putOk = (a) => ({ ok: true, row: { id: 'e9', interview_id: UID(7), interviewer: a.p_interviewer, status: a.p_submit ? 'submitted' : 'draft', rev: 1, scores: a.p_scores, notes: a.p_notes, overall: a.p_overall } });
+    const L = await opened({ tables: { ats_applicants: [app()], ats_evaluations: [{ id: 'e1', interview_id: UID(7), interviewer: '乙川 花子', status: 'draft', rev: 2, scores: {}, notes: { 前の項目: '前の所見', '経験・技術': '<img src=x onerror=alert(1)>' }, overall: 4 }] },
+      rpc: { ats_eval_put_v2: putOk } });
+    L.ctx.ivs = [IV];
+    await L.ctx.openEval_(UID(7)); await settle();
+    const h = L.ctx.evalHtml_();
+    const items = L.ctx.settings.evalItems;
+    t('評価の窓: 項目ごとに所見の欄（100字まで・説明につなぐ）がある',
+      items.every((k, i) => new RegExp('<label class="ev-nl" for="ev-n' + i + '">所見（100字まで）</label><input type="text" class="ev-n" id="ev-n' + i + '" maxlength="100" aria-describedby="ev-nh"').test(h)));
+    t('評価の窓: 入力欄の説明に、聞かない・書かない事項（病歴・家族・結婚や出産・本籍・住まい・宗教や支持政党）を出す',
+      /id="ev-nh"/.test(h) && ['病歴', '家族', '結婚・妊娠・出産・育児', '本籍', '住まい', '宗教・支持政党', '聞かない・書かない事項'].every((w) => h.includes(w)) && /id="ev-c"[^>]*aria-describedby="ev-nh"/.test(h));
+    t('評価の窓: 保存済みの所見の危険な値は文字のまま', h.includes('value="&lt;img src=x onerror=alert(1)&gt;"') && !h.includes('<img src=x'));
+
+    /* 聞いてはいけない語のある所見 → 保存の前に確かめる。初めの手元は「戻って直す」 */
+    L.el('ev-n1').value = '子どもが小さく夜勤は難しい';
+    let asked = null; L.ctx.openDlg_ = (o) => { asked = o; return Promise.resolve(false); };
+    const n0 = L.rpcs().length;
+    const r0 = await L.ctx.saveEval_(false); await settle();
+    t('聞いてはいけない語 → 保存の前に確かめの窓（題・当たった項目と種類・「戻って直す」と「このまま保存」）',
+      asked && /聞いてはいけない事項/.test(asked.title) && asked.no === '戻って直す' && asked.ok === 'このまま保存' && !asked.danger
+      && asked.lines.some((l) => l === items[1] + '：家族のこと') && asked.lines.some((l) => /結論だけ/.test(l)), asked);
+    t('「戻って直す」→ 送らない（保存したと出さない）', r0 === false && L.rpcs().length === n0 && !/保存しました|提出しました/.test(L.ctx.evalCtx.msg));
+    t('戻った後も書いた所見は窓に残る', L.ctx.evalCtx.notes[items[1]] === '子どもが小さく夜勤は難しい');
+    L.ctx.openDlg_ = (o) => { asked = o; return Promise.resolve(true); };
+    await L.ctx.saveEval_(false); await settle();
+    const put = L.rpcs().filter((x) => x.name === 'ats_eval_put_v2').pop();
+    t('「このまま保存」→ 所見つきの口（ats_eval_put_v2）で送る・前の設定の項目の所見も消さずに送る',
+      put && put.args.p_notes[items[1]] === '子どもが小さく夜勤は難しい' && put.args.p_notes['前の項目'] === '前の所見' && put.args.p_rev === 2 && /下書きを保存しました/.test(L.ctx.evalCtx.msg), put && put.args);
+    t('前の口（ats_eval_put）は呼ばない', !L.rpcs().some((x) => x.name === 'ats_eval_put'));
+
+    /* 語の無い所見は確かめずに送る。全体のコメントも確かめる */
+    L.el('ev-n1').value = '入浴介助の経験3年';
+    asked = null;
+    await L.ctx.saveEval_(false); await settle();
+    t('当たる語が無ければ確かめの窓を出さずに送る', asked === null && L.rpcs().filter((x) => x.name === 'ats_eval_put_v2').pop().args.p_notes[items[1]] === '入浴介助の経験3年');
+    L.el('ev-c').value = '持病の話が出た';
+    L.ctx.openDlg_ = (o) => { asked = o; return Promise.resolve(false); };
+    await L.ctx.saveEval_(false); await settle();
+    t('全体のコメントに当たる語 → 「全体のコメント：病歴・健康のこと」で確かめる', asked && asked.lines.includes('全体のコメント：病歴・健康のこと'));
+    L.el('ev-c').value = '';
+
+    /* 断り・口が無い時 */
+    const L2 = await opened({ tables: { ats_applicants: [app()], ats_evaluations: [] }, rpc: { ats_eval_put_v2: () => ({ __error: { code: 'PGRST202', message: 'no fn' } }) } });
+    L2.ctx.ivs = [IV];
+    await L2.ctx.openEval_(UID(7)); await settle();
+    L2.ctx.evalCtx.overall = 3;
+    t('所見つきの口がまだ無い → 「保存していません」と出し、保存したと言わない',
+      (await L2.ctx.saveEval_(false)) === false && /所見を保存する仕組みがまだ使えません.*保存していません/.test(L2.ctx.evalCtx.msg), L2.ctx.evalCtx.msg);
+    const L3 = await opened({ tables: { ats_applicants: [app()], ats_evaluations: [] }, rpc: { ats_eval_put_v2: () => ({ ok: false, error: 'badnotes' }) } });
+    L3.ctx.ivs = [IV];
+    await L3.ctx.openEval_(UID(7)); await settle();
+    L3.ctx.evalCtx.overall = 3;
+    t('所見の形を断られた → 「100字まで」と出して保存したと言わない', (await L3.ctx.saveEval_(false)) === false && /100字まで.*保存していません/.test(L3.ctx.evalCtx.msg));
+
+    /* 評価の比較 */
+    const X = '<img src=x onerror=alert(1)>';
+    const A = [app({ id: UID(1), name: '甲野 一郎', jobs: ['介護職'], stage: 'interview' }), app({ id: UID(2), name: X, jobs: ['介護職', '看護職'], stage: 'offer' }),
+      app({ id: UID(3), name: '丙山 三郎', jobs: ['介護職'], stage: 'rejected' }), app({ id: UID(4), name: '丁田 四郎', jobs: ['調理'], stage: 'interview' })];
+    const cmpRows = [
+      { applicant_id: UID(1), interviewer: '乙川 花子', scores: { '経験・技術': 4 }, notes: { '経験・技術': '入浴介助3年' }, overall: 4, mine: true },
+      { applicant_id: UID(2), interviewer: X, scores: { '経験・技術': 5 }, notes: { '経験・技術': X }, overall: 5, mine: false },
+      { applicant_id: UID(3), interviewer: '乙川 花子', scores: { '経験・技術': 3 }, notes: {}, overall: 2, mine: true }
+    ];
+    const LC = await opened({ tables: { ats_applicants: A, ats_interviews: [], ats_settings: [], staff_names: [], ats_contacts: [] },
+      rpc: { ats_eval_compare: (a) => ({ ok: true, rows: a.p_job === '介護職' ? cmpRows : [], hidden: 2 }) } });
+    const w0 = LC.writes.length;
+    LC.ctx.tab = 'cmp';
+    LC.ctx.paintCmp_(); await settle();
+    const ph = LC.els['p-cmp'].innerHTML;
+    const cr = LC.rpcs().filter((x) => x.name === 'ats_eval_compare');
+    t('比較: 初めは最初の職種で ats_eval_compare を1回呼ぶ（職種だけを送る）', cr.length === 1 && JSON.stringify(cr[0].args) === JSON.stringify({ p_job: '介護職' }), cr);
+    t('比較: 職種の選び（介護職・看護職・調理）と、終わった方を出すかの印がある',
+      /<select id="cmp-job"><option value="介護職" selected>介護職<\/option><option value="看護職">看護職<\/option><option value="調理">調理<\/option><\/select>/.test(ph) && /id="cmp-ended"/.test(ph));
+    t('比較: 項目ごとの行・総合の点の行・平均と件数・所見', ph.includes('<th scope="row" class="cmp-k">経験・技術</th>') && ph.includes('総合の点') && ph.includes('4.0') && ph.includes('（1件）') && ph.includes('入浴介助3年'));
+    t('比較: いちばん高い方に「最も高い」', /cmp-best"><b class="cmp-v">5\.0<\/b>/.test(ph) && ph.includes('最も高い'));
+    t('比較: 危険な値（氏名・面接官・所見）は文字のまま', !ph.includes('<img src=x') && ph.includes('&lt;img src=x onerror=alert(1)&gt;'));
+    t('比較: 選考が終わった方（不採用）は初めは出さない・調理の方は出ない', !ph.includes('丙山 三郎') && !ph.includes('丁田 四郎'));
+    t('比較: 自分の評価を出していない面接の評価の件数を知らせる', ph.includes('まだ評価を提出していない面接の評価が 2 件'));
+    t('比較: 名前を押すと詳細を開く', ph.includes('data-act="open" data-id="' + UID(1) + '"'));
+    LC.ctx.onChange_({ target: { id: 'cmp-ended', checked: true, hasAttribute: () => false, closest: () => null } }); await settle();
+    t('比較: 終わった方も出すにすると出る（読み直さない）', LC.els['p-cmp'].innerHTML.includes('丙山 三郎') && LC.rpcs().filter((x) => x.name === 'ats_eval_compare').length === 1);
+    LC.ctx.onChange_({ target: { id: 'cmp-job', value: '看護職', hasAttribute: () => false, closest: () => null } }); await settle();
+    const cr2 = LC.rpcs().filter((x) => x.name === 'ats_eval_compare');
+    t('比較: 職種を変えると読み直す', cr2.length === 2 && cr2[1].args.p_job === '看護職');
+    t('比較: 端末に残すのは sessionStorage の ats_cmp_job（職種の名前）だけ', LC.writes.slice(w0).every((w) => w.join(':') === 'session:set:ats_cmp_job:看護職') && LC.writes.length > w0, LC.writes.slice(w0));
+    const LN = await opened({ tables: { ats_applicants: A, ats_interviews: [], ats_settings: [], staff_names: [], ats_contacts: [] }, rpc: { ats_eval_compare: () => ({ __error: { code: 'PGRST202', message: 'no' } }) } });
+    LN.ctx.tab = 'cmp'; LN.ctx.paintCmp_(); await settle();
+    t('比較: 口がまだ無い → 「まだ使えません」', /評価の比較はまだ使えません/.test(LN.els['p-cmp'].innerHTML));
+    t('比較: タブの名前は既知の一覧に入る（hash・控えから戻せる）', LC.ctx.TABS.indexOf('cmp') >= 0);
+    t('比較の表は印刷に出さない（印刷の対象は面接予定だけ・比較のタブでは何も選ばない）', /SUPrint\.setActive\(t==='sched'\?'sched':null\)/.test(S));
   }
 
   say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');

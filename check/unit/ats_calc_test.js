@@ -561,5 +561,49 @@ console.log('\n— 17. メールから読み込む: 細工した知らせで止�
   t('貼り付けの読み取り（parsePosting）はそのまま（下ごしらえは mailRows の中だけ）', !/mailText/.test(C.parsePosting.toString()));
 }
 
+console.log('\n— 20. 評価の項目ごとの所見・聞いてはいけない事項・比べる表（2026-12-06 本人指示） —');
+{
+  const items = ['介護への考え', '経験', '夜勤の可否', '通勤', '人柄'];
+  const n = C.normEvalNotes(items, { 通勤: '  車で\n15分 ', 経験: 'あ'.repeat(150), 人柄: '', 総合: '前の項目', 夜勤の可否: 3 });
+  t('所見を整える: 改行は空白・前後の空白を除く・100字まで・空と文字でない値と今の項目に無いものは入れない',
+    J(n) === J({ 経験: 'あ'.repeat(100), 通勤: '車で 15分' }), n);
+  t('所見を整える: 形の違う値は空', J(C.normEvalNotes(items, null)) === '{}' && J(C.normEvalNotes(items, ['a'])) === '{}' && C.EVAL_NOTE_MAX === 100);
+  t('聞いてはいけない語: 持病・通院は「病歴・健康のこと」', J(C.evalNgHits('持病があり通院中')) === J(['病歴・健康のこと']));
+  t('聞いてはいけない語: 「子どもが小さく保育園の迎えがある」は家族と育児の2つ', J(C.evalNgHits('子どもが小さく保育園の迎えがある')) === J(['家族のこと', '結婚・妊娠・出産・育児のこと']));
+  t('聞いてはいけない語: 空白・全角が入っても拾う（持 病・ＰＣの全角でも）', J(C.evalNgHits('持　病 あり')) === J(['病歴・健康のこと']));
+  t('聞いてはいけない語: 本籍・持ち家・支持政党・ご主人の転勤',
+    J(C.evalNgHits('本籍は架空県')) === J(['本籍・出身地のこと']) && J(C.evalNgHits('持ち家')) === J(['住まい・資産のこと'])
+    && J(C.evalNgHits('支持政党')) === J(['思想・信条のこと']) && J(C.evalNgHits('ご主人の転勤')) === J(['家族のこと']));
+  t('仕事の条件の結論だけなら当たらない（夜勤は月4回まで可・車で15分・工夫して説明・入浴介助の経験3年）',
+    ['夜勤は月4回まで可', '車で15分', '工夫して説明できる', '入浴介助の経験3年', '', null].every((x) => C.evalNgHits(x).length === 0));
+  const ck = C.evalNgCheck(items, { 夜勤の可否: '妻が夜勤', 通勤: '車で15分' }, '病気の話あり');
+  t('全部の欄を確かめる: 当たった項目と全体のコメントだけを、項目の並びで返す',
+    J(ck) === J([{ field: '夜勤の可否', kinds: ['家族のこと'] }, { field: '全体のコメント', kinds: ['病歴・健康のこと'] }]), ck);
+  t('全部の欄を確かめる: 何も当たらなければ空', C.evalNgCheck(items, {}, '').length === 0 && C.evalNgCheck(null, null, null).length === 0);
+
+  const A1 = 'a1', A2 = 'a2', A3 = 'a3';
+  const rows = [
+    { applicant_id: A1, interviewer: '架空 面接官甲', scores: { 通勤: 4, 人柄: 5, 前の項目: 2 }, notes: { 通勤: '車で15分' }, overall: 4 },
+    { applicant_id: A1, interviewer: '架空 面接官乙', scores: { 通勤: 5, 人柄: 4 }, notes: { 通勤: '  ', 人柄: '明るい' }, overall: 5 },
+    { applicant_id: A2, interviewer: '架空 面接官甲', scores: { 通勤: 3, 人柄: 9, 経験: 2.5 }, notes: {}, overall: 3 },
+    { applicant_id: 'よその方', interviewer: 'x', scores: { 通勤: 1 }, overall: 1 },
+    null, { scores: {} }
+  ];
+  const apps = [{ id: A2, name: '乙川 花子', stage: 'interview' }, { id: A1, name: '甲野 一郎', stage: 'offer' }, { id: A3, name: '丙山 三郎', stage: 'applied' }];
+  const m = C.evalCompare(rows, apps, items);
+  t('比べる表: 列は渡した方の並びで、評価のある方だけ（評価の無い方は数だけ・渡していない方の評価は使わない）',
+    J(m.cols.map((c) => [c.id, c.evals])) === J([[A2, 1], [A1, 2]]) && m.none === 1, m.cols);
+  const r = (k) => m.rows.find((x) => x.item === k);
+  t('比べる表: 行は今の設定の項目の並び＋前の設定の項目（old）', J(m.rows.map((x) => [x.item, x.old])) === J(items.map((k) => [k, false]).concat([['前の項目', true]])));
+  t('比べる表: 平均は小数1桁・件数つき（甲野＝通勤 4.5 の2件）', r('通勤').cells[1].avg === 4.5 && r('通勤').cells[1].n === 2 && r('通勤').cells[0].avg === 3);
+  t('比べる表: 1〜5 の整数でない点（9・2.5）は数えない', r('人柄').cells[0].avg === null && r('人柄').cells[0].n === 0 && r('経験').cells[0].avg === null);
+  t('比べる表: いちばん高い平均（2人以上の時だけ）', r('通勤').best === 4.5 && r('人柄').best === null && m.overall.best === 4.5 && m.overall.cells[1].avg === 4.5);
+  t('比べる表: 所見は面接官の名前つき・空白だけの所見は出さない',
+    J(r('通勤').cells[1].notes) === J([{ who: '架空 面接官甲', text: '車で15分' }]) && J(r('人柄').cells[1].notes) === J([{ who: '架空 面接官乙', text: '明るい' }]));
+  t('比べる表: 前の設定の項目の点も捨てずに出す', r('前の項目').cells[1].avg === 2);
+  t('比べる表: 形の違う入力でも止まらない', C.evalCompare(null, null, null).cols.length === 0 && C.evalCompare('x', [{}], ['a']).none === 0);
+  t('職種の一覧: 重ならない・出てきた順・空は除く', J(C.jobList([{ jobs: ['介護職', ' 看護職 '] }, { jobs: ['介護職', ''] }, { jobs: null }, null])) === J(['介護職', '看護職']));
+}
+
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 process.exit(fail ? 1 : 0);
