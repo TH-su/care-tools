@@ -75,28 +75,40 @@ console.log('\n— 2. 番号の無い古いタスクを件名から結び付け�
 {
   const b = box();
   t('{{訪問}} のまま起票した件名', b.tplIdOf(task('t1', 'homecare', '訪問介護（{{訪問}}）の計画作成依頼')) === 'hc-plan', '');
-  t('名前入りで起票した件名', b.tplIdOf(task('t1', 'homecare', '訪問介護（架空ヘルパー）の計画作成依頼')) === 'hc-plan', '');
   t('名前なしで起票した件名（括弧ごと消えた形）', b.tplIdOf(task('t1', 'homecare', '訪問介護の計画作成依頼')) === 'hc-plan', '');
-  t('デイの（該当時）つきの件名', b.tplIdOf(task('t1', 'daycare', 'デイ（架空デイ）の利用調整（該当時）')) === 'dc-adjust'
-    && b.tplIdOf(task('t1', 'daycare', 'デイの利用調整（該当時）')) === 'dc-adjust', '');
+  t('デイの（該当時）つきの件名（名前なし・{{通所}} のまま）', b.tplIdOf(task('t1', 'daycare', 'デイの利用調整（該当時）')) === 'dc-adjust'
+    && b.tplIdOf(task('t1', 'daycare', 'デイ（{{通所}}）の利用調整（該当時）')) === 'dc-adjust', '');
   t('名前の無い件名', b.tplIdOf(task('t1', 'family', '入居申込書の受領')) === 'apply', '');
   t('分類が違えば結び付けない', b.tplIdOf(task('t1', 'gov', '入居申込書の受領')) === '', '');
   t('手で書いた件名には付けない', b.tplIdOf(task('t1', 'family', '入居申込書の受領（再送）')) === '' && b.tplIdOf(task('t1', 'family', '')) === '', '');
   t('番号を持つタスクは番号が先（件名が違っても）', b.tplIdOf(task('t1', 'family', '書き換わった件名', { tplId: 'apply' })) === 'apply', '');
   t('知らない番号は件名で決め直す', b.tplIdOf(task('t1', 'family', '入居申込書の受領', { tplId: 'zz-future' })) === 'apply', '');
+  /* 反証レビュー 2026-12-07: 括弧の中を広く当てると、手で書いた似た件名に番号が付いて外せなくなる */
+  const named = box({ '訪問': '架空ヘルパー', '通所': '架空デイ' });
+  t('今の施設名を差し込んだ件名', named.tplIdOf(task('t1', 'homecare', '訪問介護（架空ヘルパー）の計画作成依頼')) === 'hc-plan'
+    && named.tplIdOf(task('t1', 'daycare', 'デイ（架空デイ）の利用調整（該当時）')) === 'dc-adjust', '');
+  t('手で書いた似た件名（括弧の中だけ違う）には付けない',
+    ['訪問介護（夜間追加）の計画作成依頼', '訪問介護（再）の計画作成依頼'].every(x => named.tplIdOf(task('t1', 'homecare', x)) === '')
+    && named.tplIdOf(task('t1', 'daycare', 'デイ（変更）の利用調整（該当時）')) === '', '');
+  /* 施設名に全角の括弧があっても、今の名前の件名なら結び付く（直す前と同じ） */
+  const paren = box({ '訪問': '架空（本店）' });
+  t('施設名に全角の括弧がある件名', paren.tplIdOf(task('t1', 'homecare', '訪問介護（架空（本店））の計画作成依頼')) === 'hc-plan', '');
 }
 
 console.log('\n— 3. 施設名が変わっても未起票に出ない —');
 {
-  /* 起票した時は「架空ヘルパー」、今は「架空ケア」 */
+  /* 起票した時は「架空ヘルパー」、今は「架空ケア」。番号を持って起票したタスクは、件名が古い名前のままでも番号で合う */
   const b = box({ '訪問': '架空ケア', '通所': '架空デイ' }); b.fill();
   t('今の件名は新しい名前で差し込まれている', b.tplById('hc-plan')[1] === '訪問介護（架空ケア）の計画作成依頼', b.tplById('hc-plan')[1]);
-  const c = b.normalizeCand(cand([task('t1', 'homecare', '訪問介護（架空ヘルパー）の計画作成依頼')]));
+  const c = b.normalizeCand(cand([task('t1', 'homecare', '訪問介護（架空ヘルパー）の計画作成依頼', { tplId: 'hc-plan' })]));
   const td = b.stageTodo(c);
   t('起票済みの件は未起票（missing）に出ない', !td.missing.some(tp => tp[5] === 'hc-plan'), td.missing.map(tp => tp[5]));
   t('終わっていない件として（undone に）出る', td.undone.some(x => x.id === 't1'), td.undone.map(x => x.id));
   c.tasks[0].st = 'done';
   t('完了にすれば残りから消える', !b.stageTodo(c).undone.some(x => x.id === 't1') && !b.stageTodo(c).missing.some(tp => tp[5] === 'hc-plan'), '');
+  /* 施設名が読めた後でも、名前なし・{{訪問}} のままで起票した古いタスクは結び付く */
+  const c3 = b.normalizeCand(cand([task('t1', 'homecare', '訪問介護の計画作成依頼'), task('t2', 'daycare', 'デイ（{{通所}}）の利用調整（該当時）')]));
+  t('施設名が読めた後も、名前なしの古い件名は番号が付く', c3.tasks[0].tplId === 'hc-plan' && c3.tasks[1].tplId === 'dc-adjust', c3.tasks);
   /* 同じ番号が2件（終わった方と終わっていない方）→ 終わっていない方を残す */
   const c2 = b.normalizeCand(cand([task('t1', 'homecare', '訪問介護の計画作成依頼', { st: 'wait' }), task('t2', 'homecare', '訪問介護（架空ケア）の計画作成依頼', { st: 'done' })]));
   t('同じ番号が2件の時は終わっていない方を出す', b.stageTodo(c2).undone.some(x => x.id === 't1'), b.stageTodo(c2).undone.map(x => x.id));
@@ -105,15 +117,18 @@ console.log('\n— 3. 施設名が変わっても未起票に出ない —');
 console.log('\n— 4. 読み込みで番号を付ける —');
 {
   const b1 = box(), b2 = box({ '訪問': '架空ケア' });
-  const raw = cand([task('t1', 'family', '入居申込書の受領'), task('t2', 'homecare', '訪問介護（架空ヘルパー）の計画作成依頼'),
-    task('t3', 'family', '手で書いたタスク'), task('t4', 'family', '入居申込書の受領', { tplId: 'zz-future' })]);
+  const raw = cand([task('t1', 'family', '入居申込書の受領'), task('t2', 'homecare', '訪問介護の計画作成依頼'),
+    task('t3', 'family', '手で書いたタスク'), task('t4', 'family', '入居申込書の受領', { tplId: 'zz-future' }),
+    task('t5', 'homecare', '訪問介護（架空ケア）の計画作成依頼')]);
   const A = b1.normalizeCand(clone(raw)), B = b2.normalizeCand(clone(raw));
   t('古い標準タスクに番号が付く', A.tasks[0].tplId === 'apply' && A.tasks[1].tplId === 'hc-plan', A.tasks.map(x => x.tplId));
   t('手で書いたタスクには付けない', !('tplId' in A.tasks[2]), A.tasks[2]);
   t('知らない番号（後の版の番号）は消さずに残す', A.tasks[3].tplId === 'zz-future', A.tasks[3]);
-  t('2台（施設名の読めた・読めない）で同じ番号', A.tasks.map(x => x.tplId).join() === B.tasks.map(x => x.tplId).join(), [A.tasks.map(x => x.tplId), B.tasks.map(x => x.tplId)]);
+  t('2台（施設名の読めた・読めない）で付けた番号は食い違わない（付けない側は空のまま）',
+    A.tasks.every((x, i) => !x.tplId || !B.tasks[i].tplId || x.tplId === B.tasks[i].tplId) && B.tasks[4].tplId === 'hc-plan' && !('tplId' in A.tasks[4]),
+    [A.tasks.map(x => x.tplId), B.tasks.map(x => x.tplId)]);
   t('時刻（updatedAt）を進めない', A.tasks.every(x => x.updatedAt === T0) && A.updatedAt === T0, A.tasks.map(x => x.updatedAt));
-  t('件名は書き換えない', A.tasks[1].title === '訪問介護（架空ヘルパー）の計画作成依頼', A.tasks[1].title);
+  t('件名は書き換えない', B.tasks[4].title === '訪問介護（架空ケア）の計画作成依頼', B.tasks[4].title);
   t('もう一度読んでも変わらない', JSON.stringify(b1.normalizeCand(clone(A))) === JSON.stringify(A), '');
 }
 

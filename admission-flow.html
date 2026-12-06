@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-650gPs+ZZ1vmhVLon2M3ItWlUzdU5WGaxsNtE+YlJyQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-/Hw5BpAHf68s5J+TeCvs4ip9E6ZuRMt8Ky+E1ahl9DQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -1184,21 +1184,16 @@ var TPL_ID_RE = /^[a-z][a-z0-9-]{1,31}$/;
 var TPL_BY_ID = {};
 TEMPLATES.forEach(function (t) { TPL_BY_ID[t[5]] = t; });
 function tplById(id) { var k = asStr(id); return TPL_ID_RE.test(k) && Object.prototype.hasOwnProperty.call(TPL_BY_ID, k) ? TPL_BY_ID[k] : null; }
-/* 番号の無い古いタスクを、起票した時の件名から番号に結び付けるための形（読み込みの時の件名の元の文から作る）。
-   差し込みの名前は、起票した時の施設情報によって「（名前）」が入る・入らない・{{訪問}} のまま、のどれでも残りうるので、
-   「（{{訪問}}）」は「（何か）」が有っても無くても、裸の {{訪問}} は何でも合うようにする */
-var TPL_TITLE_RE = {};
-TEMPLATES.forEach(function (t) {
-  var raw = String(t[1]);
-  var re = '', rest = raw, m, tokRe = /（\{\{(?:施設名|施設|訪問|通所)\}\}）|\{\{(?:施設名|施設|訪問|通所)\}\}/;
-  while ((m = tokRe.exec(rest))) {
-    re += rest.slice(0, m.index).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    re += m[0].charAt(0) === '（' ? '(?:（[^（）]*）)?' : '.*?';
-    rest = rest.slice(m.index + m[0].length);
-  }
-  re += rest.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  TPL_TITLE_RE[t[5]] = new RegExp('^' + re + '$');
-});
+/* 番号の無い古いタスクを、起票した時の件名から番号に結び付ける（2026-12-07）。
+   当てるのは一字一句同じ件名だけ: 差し込む前の元の文（{{訪問}} のまま）・名前の無い時の文（「（{{訪問}}）」ごと消えた形）・今の施設名を差し込んだ文。
+   「（何か）」を広く当てると、手で書いた似た件名（例「訪問介護（再）の計画作成依頼」）にも番号が付いて外せなくなるため、形では当てない（反証レビュー 2026-12-07）。
+   施設名を変える前に起票した番号の無いタスクは結び付かない（直す前と同じ）。元の文は差し込み（applyFacilityNames）の前にここで控える */
+var TPL_RAW_TITLE = {};
+TEMPLATES.forEach(function (t) { TPL_RAW_TITLE[t[5]] = String(t[1]); });
+function tplNoName_(raw) {
+  FAC_TOKEN_RE.lastIndex = 0;
+  return String(raw).replace(FAC_TOKEN_RE, '').replace(/（）/g, '').replace(/【　/g, '【').replace(/ {2,}/g, ' ').replace(/ +$/g, '');
+}
 /* タスクの標準タスクの番号。持っている番号が今の表にあればそれ、無ければ（古いタスク・知らない番号）分類と件名から決める。どれでもなければ '' */
 function tplIdOf(t) {
   if (!t) return '';
@@ -1206,7 +1201,9 @@ function tplIdOf(t) {
   var cat = asStr(t.cat), title = asStr(t.title).trim();
   if (!title) return '';
   for (var i = 0; i < TEMPLATES.length; i++) {
-    if (TEMPLATES[i][0] === cat && TPL_TITLE_RE[TEMPLATES[i][5]].test(title)) return TEMPLATES[i][5];
+    if (TEMPLATES[i][0] !== cat) continue;
+    var raw = TPL_RAW_TITLE[TEMPLATES[i][5]];
+    if (title === raw || title === tplNoName_(raw) || title === facFill(raw)) return TEMPLATES[i][5];
   }
   return '';
 }
