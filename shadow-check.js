@@ -111,6 +111,8 @@ if (!window.SUDialog) window.SUDialog = {
     var box = $('hl-box');
     if (!box) return;
     box.hidden = !(me && me.role === 'admin');
+    /* 使い方で探した回数の箱（help-stats.js・2026-12-06）も、本番の健康と同じく管理者の時だけ出す */
+    var hfs = $('hfs-box'); if (hfs) hfs.hidden = box.hidden;
     if (box.hidden) return;
     var verdict = $('hl-verdict'), wrap = $('hl-table');
     if (!window.SUHealthCalc) { verdict.className = 'msg warn'; verdict.textContent = '判定の部品を読み込めませんでした。ページを読み込み直してください。'; wrap.replaceChildren(); return; }

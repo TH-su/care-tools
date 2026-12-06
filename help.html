@@ -9,8 +9,10 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-36B0Nx8CT+kjN8LjV/HLwj7CKdPZrNKvLH/5EOGuv4s='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
-<link rel="preload" as="script" href="su-facility.js?v=2026-11-28">
+<link rel="preload" as="script" href="su-facility.js?v=2026-12-06">
 <link rel="preload" as="script" href="help-sec.js?v=2026-12-06">
+<link rel="preload" as="script" href="help-find-calc.js?v=2026-12-06">
+<link rel="preload" as="script" href="help-find.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-device-role.js?v=2026-11-08">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
@@ -95,6 +97,25 @@ main { max-width: 1120px; }
   .hs-fig { position: sticky; top: 12px; }
 }
 @media print { .hs-fig, .hs-back { display: none !important; } .hs-grid { display: block; } }
+/* 困っていることから探す（2026-12-06 本人指示・help-find.js・画面だけ・印刷しない） */
+.hf-form { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
+.hf-form label { flex: 0 0 100%; font-weight: 700; }
+.hf-form input { flex: 1 1 14em; min-width: 0; min-height: 44px; padding: 8px 12px; font: inherit; font-size: 1.0625rem; border: 1px solid var(--g7); border-radius: 8px; }
+.hf-form button, .hf-chip { min-height: 44px; padding: 0 16px; font: inherit; border-radius: 8px; cursor: pointer; }
+.hf-form button { background: var(--pri); color: #fff; border: 1px solid var(--pri); font-weight: 700; }
+.hf-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
+.hf-chip { background: var(--pri-l); color: var(--g9); border: 1px solid var(--g3); font-size: 0.9375rem; padding: 0 12px; }
+.hf-form input:focus-visible, .hf-form button:focus-visible, .hf-chip:focus-visible, .hf-res a:focus-visible { outline: 3px solid #ffbf47; outline-offset: 2px; }
+.hf-st { margin: 8px 0 4px !important; }
+.hf-res { list-style: none; margin: 0; padding: 0 !important; }
+.hf-res li { margin: 0 0 4px !important; }
+.hf-res a { display: flex; flex-direction: column; min-height: 44px; justify-content: center; padding: 6px 12px; border: 1px solid var(--g3); border-radius: 8px; background: #fff; color: var(--g9); text-decoration: none; }
+.hf-res a:hover { background: var(--pri-l); }
+.hf-scr { color: var(--g7); font-size: 0.9375rem; }
+.hf-t { color: var(--pri); font-weight: 700; text-decoration: underline; }
+dt.hf-lit { background: #fff4cc; border-radius: 4px; box-shadow: 0 0 0 4px #fff4cc; }
+dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
+@media print { #hf-box { display: none !important; } }
 </style>
 <!-- 見た目の共通の型（画面だけ・印刷は変えない・代表者の決定 2026-11-02） -->
 <link rel="stylesheet" href="su-theme.css?v=2026-12-04">
@@ -106,6 +127,23 @@ main { max-width: 1120px; }
 </header>
 
 <main>
+  <!-- 困っていることから探す（2026-12-06 本人指示・文と位置は仮置き）。全画面の「よくある困りごと」を言葉で横断して引く（help-find.js・help-find-calc.js）。
+       打った言葉は端末にも住所にも残さず、当たった／見つからなかった回数だけを数える（言葉のまとまりの印だけ・共通 DB 統合 0166）。
+       部品が読めない時は隠れたまま（下の画面ごとの使い方はそのまま読める） -->
+  <section class="cd" id="hf-box" aria-labelledby="h-find" hidden>
+    <h2 id="h-find" tabindex="-1">困っていることから探す</h2>
+    <form class="hf-form" id="hf-form" role="search" autocomplete="off">
+      <label for="hf-q">困っていることや、画面に出た文を入れてください</label>
+      <input id="hf-q" type="search" maxlength="40" enterkeyhint="search" autocomplete="off" spellcheck="false" placeholder="例: 保存できない・印刷が崩れる">
+      <button type="submit">探す</button>
+    </form>
+    <div class="hf-chips" id="hf-chips" role="group" aria-label="よくある困りごと"></div>
+    <p class="hf-st muted" id="hf-st" role="status" aria-live="polite"></p>
+    <ol class="hf-res" id="hf-res" aria-label="見つかった困りごと"></ol>
+    <p class="muted" id="hf-more" hidden></p>
+    <p class="muted">入れた言葉はどこにも残しません（よく探される困りごとを知るため、見つかったかどうかの回数だけを数えます）。氏名は入れないでください。</p>
+  </section>
+
   <!-- はじめに（2026-11-12 商用化の見直し・仮置きの文）。新しい施設・新しい職員が最初に迷うログインと端末の登録を、ここに1か所でまとめる -->
   <section class="cd" aria-labelledby="h-start">
     <h2 id="h-start">はじめて使う時（ログインと端末の登録）</h2>
@@ -240,6 +278,31 @@ main { max-width: 1120px; }
     <p>帯が出ている間に週間計画・ワークスケジュールへ入力した内容は、端末に残っています。ログインした後にその画面を開き直すと送られます。</p>
     <p>デイ利用表のチェック（昼食薬など）は、保存できなかった時は元に戻ります。ログインした後に、もう一度押してください。</p>
     <p>現場の端末で帯が出た時は、帯の <span class="key">ログインする</span> は押さずに、管理者に端末登録の QR を出してもらい、読み取ってログインし直してください（ログインが切れた・まだ登録していない・アカウントが止められた時などに出ます）。</p>
+  </section>
+
+  <!-- どの画面でも出る断り（2026-12-06 本人指示・文は仮置き）。事務所向けのアプリを開く前の覆い（su-app-gate.js）の文と、通信の札（su-net.js）の文のとおり。
+       覆いの「対処を見る」（help.html?t=<印>&why=<理由>&from=<画面>）は、理由ごとにここの決まった見出し（f-common-<理由>）へ移る（help-find.js・反証レビュー）。
+       見出しの id は help-find-calc.js の GATE_DT と同じにする（check/unit/help_find_test.js が確かめる） -->
+  <section class="cd" id="sec-common" aria-labelledby="h-common">
+    <h2 id="h-common" tabindex="-1">どの画面でも出る断り</h2>
+    <dl class="hs-faq">
+      <dt id="f-common-open">「このページは開けません」と出た</dt>
+      <dd>いまのアカウントでは開けない画面です。開ける人は、管理者が「アプリの使える人」の画面で決めています。開く必要がある時は、管理者に伝えてください。「現場」のアカウントの時は、事務所・管理者の Google アカウントでログインし直すと開けます。</dd>
+      <dt id="f-common-signedout">「ログインしてください」と出た</dt>
+      <dd><span class="key">ログインの画面へ</span> を押し、事務所・管理者の Google アカウントでログインします。ログインした後、元の画面に戻ります。</dd>
+      <dt id="f-common-mfa">「2段階認証を済ませてください」と出た</dt>
+      <dd>管理者のアカウントは、ログインの画面で認証アプリの6桁を入れると開けます。<span class="key">ログインの画面へ</span> を押してください。</dd>
+      <dt id="f-common-error">「確かめられませんでした」「ログインを確かめられませんでした」と出た</dt>
+      <dd>電波・Wi-Fi を確かめてから <span class="key">もう一度確かめる</span> を押します。続く時は、少し待ってからページを読み込み直してください。</dd>
+      <dt id="f-common-denied">「このアカウントは、介護ツールを使える人に入っていないか、止められています」と出た</dt>
+      <dd>管理者に、使える人の管理でアカウントを確かめてもらってください。</dd>
+      <dt id="f-common-unknown">「このページの決まりを読めませんでした」と出た</dt>
+      <dd><span class="key">読み込み直す</span> を押します。続く時は、少し待ってからもう一度開き、それでも同じ時は「不具合を報告」から知らせてください。</dd>
+      <dt id="f-common-loginband">「この端末はログインしていないため、入居者の情報を表示できません」の帯が出ている</dt>
+      <dd>帯の <span class="key">ログインの画面へ</span> を押し、事務所・管理者（現場の端末なら現場）のアカウントでログインします。ログインした後、元の画面に戻ります。ログインしているのに帯が消えない時は、画面を読み込み直してください。</dd>
+      <dt id="f-common-offline">「インターネットにつながっていません」の札が出ている</dt>
+      <dd>電波・Wi-Fi を確かめてください。つながると札は消えます。入力の途中なら、つながってから保存し直してください。</dd>
+    </dl>
   </section>
 
   <!-- 画面ごとの節（2026-11-13 代表者の指示・2026-12-06 本人指示で「できること3つ・よくある困りごと3つと対処」と画面の絵の形にした・文は仮置き）。
@@ -1694,7 +1757,7 @@ main { max-width: 1120px; }
 </main>
 
 <!-- 問い合わせ先は施設情報（facility-profile.json）の support から差し込む。読めない時・空の項目は決まりの文言のまま -->
-<script src="su-facility.js?v=2026-11-28"></script>
+<script src="su-facility.js?v=2026-12-06"></script>
 <script>
 /* HELP_SUPPORT（2026-10-26 本人指示）。文字は textContent で入れる（電話も tel: のリンクにせず、選んで写せる文字のまま） */
 (function () {
@@ -1722,6 +1785,9 @@ main { max-width: 1120px; }
 <!-- この端末の番号（端末の印の頭の8文字だけ・2026-11-08 代表者の決定 段3 案A）。この画面では送らない・印を作らない -->
 <!-- 住所の ?sec=<画面> から画面ごとの節へ飛ぶ（対応表 SEC にある値だけ・2026-11-13） -->
 <script src="help-sec.js?v=2026-12-06"></script>
+<!-- 困っていることから探す（2026-12-06 本人指示）。言葉のまとまりと当てる規則は help-find-calc.js -->
+<script src="help-find-calc.js?v=2026-12-06"></script>
+<script src="help-find.js?v=2026-12-06"></script>
 <script src="su-device-role.js?v=2026-11-08" data-mode="show"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>
 <script src="su-report.js?v=2026-12-06.2" data-tool="使い方・困った時"></script>
