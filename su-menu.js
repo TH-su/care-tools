@@ -22,6 +22,12 @@
  *         事務所専用の区分（officeOnly）から移したボタンは、移した先でも事務所専用のまま（現場端末で出さない仕組みを外さない）
  *   設定に無い区分（後から足した区分）は、既定で前にある区分の直後に置く（末尾に回さない）。
  *   ball  施設の既定の毬の柄。'asanoha' の時だけ書く（無い＝藤の手毬・2026-11-10 本人指示）。'kiku' やほかの値は捨てる（菊かがりは各端末で毬を押して選ぶ）
+ *   add   施設で足したタイル（共通 DB 0167・2026-12-06 本人指示）。[{href, nm, ic?, note?, sec, officeOnly?}…] 最大 ADD_MAX 件。
+ *         公開のコード（index.html）には既定の並びだけを置き、施設ごとのタイルはここ（共通 DB の施設ごとの設定）にだけ置く。
+ *         href は「https:// で始まる住所」か「同じサイトの 名前.html（?…・#… つき可）」だけ（javascript: などは捨てる・DB も同じ規則で断る）。
+ *         既定のタイルと同じ href は捨てる（既定が勝つ）。同じサイトの画面（https の住所でも最後のファイル名）が既定のタイルと同じなら、
+ *         その既定のタイルの事務所専用・管理者専用を引き継ぐ（足したタイルで役割の決まりを外せないように）。adminOnly・due・ext は受け取らない
+ *         （ext は href から決める）。形の違う1件だけを捨てる。並べ替え・非表示・移し先は既定のタイルと同じく href を鍵に効く。
  *
  * 毬の柄（2026-10-26 代表者の決定・藤の手毬は 2026-11-10 本人指示）:
  *   ★端末に書いてよいのは鍵 su_menu_ball だけ、値は 'fuji'・'kiku'・'asanoha' だけ。書くのはここの setBall だけ（メニューの画面は書かない）。
@@ -59,6 +65,37 @@
   var CTRL_RE = /[\u0000-\u001f\u007f-\u009f]/;
   // 隠せないボタン（全部を隠してもメニューが空にならないよう、困った時の入口だけは必ず残す）
   var KEEP = { 'help.html': 1 };
+  // 施設で足したタイル（0167）。件数と字数の上限はデータベース（menu_put）と同じ
+  var ADD_MAX = 30;
+  var REL_RE = /^[A-Za-z0-9_-]{1,80}\.html(?:[?#][A-Za-z0-9_.=&#%~-]{0,100})?$/;
+  /* https の住所は % を使えない（%2E などで .html を隠して役割の引き継ぎを外させないため・データベースも同じ・反証レビュー 2026-12-06） */
+  var ABS_RE = /^https:\/\/[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?::[0-9]{1,5})?(?:[\/?#][A-Za-z0-9_.:\/?=&#~-]*)?$/;
+  function tileHrefOk(h) {
+    return typeof h === 'string' && h.length <= 200 && KEY_RE.test(h) && (REL_RE.test(h) || ABS_RE.test(h));
+  }
+  /* リンク先の最後のファイル名（? と # の前・小文字）。同じサイトの画面か・どのアプリかを見るのに使う。
+     https の住所は拡張子なし（…/payroll）・末尾の / や .・.htm でも同じ画面が開くことがあるので、名前.html に直して見る
+     （引き継ぎを外させない側に倒す・反証レビュー 2026-12-06） */
+  function baseFile(h) {
+    if (typeof h !== 'string') return '';
+    var p = h.split(/[?#]/)[0];
+    if (/^https:\/\//.test(p)) {
+      p = p.replace(/^https:\/\/[^\/]*/, '').replace(/[\/.]+$/, '');
+      p = p.slice(p.lastIndexOf('/') + 1);
+      var m = /^([A-Za-z0-9_-]{1,80})(?:\.html?)?$/i.exec(p);
+      return m ? m[1].toLowerCase() + '.html' : '';
+    }
+    return /^[A-Za-z0-9_-]{1,80}\.html$/.test(p) ? p.toLowerCase() : '';
+  }
+  function cleanAddOne(v) {
+    if (!isObj(v) || !tileHrefOk(v.href) || !textOk(v.nm, 1, 20) || typeof v.sec !== 'string' || !SEC_RE.test(v.sec)) return null;
+    if (v.ic != null && !textOk(v.ic, 0, 8)) return null;
+    if (v.note != null && !textOk(v.note, 0, 40)) return null;
+    if (v.officeOnly != null && typeof v.officeOnly !== 'boolean') return null;
+    var o = { href: v.href, nm: v.nm, ic: v.ic || '', note: v.note || '', sec: v.sec };
+    if (v.officeOnly) o.officeOnly = true;
+    return o;
+  }
   // ログインの部品。各画面が読む時と同じ版を書く（su-auth.js を直して ?v= を上げたら、ここも上げる・su-report.js と同じ）
   var AUTH_SRC = ['supabase-js-2.112.4.js', 'su-auth.js?v=2026-11-21'];
 
@@ -103,6 +140,16 @@
     });
     // 0025 の施設の既定の毬の柄。'asanoha' の時だけ持つ（'kiku'・ほかの値は捨てる＝無い時は藤の手毬）
     if (cfg.ball === 'asanoha') out.ball = 'asanoha';
+    // 0167 の施設で足したタイル。形の違う1件と、同じ href の2件目からを捨てる
+    out.add = [];
+    if (Array.isArray(cfg.add)) {
+      var seenAdd = {};
+      cfg.add.forEach(function (v) {
+        if (out.add.length >= ADD_MAX) return;
+        var o = cleanAddOne(v);
+        if (o && !seenAdd[o.href]) { seenAdd[o.href] = 1; out.add.push(o); }
+      });
+    }
     return out;
   }
 
@@ -130,6 +177,47 @@
   }
 
   function hrefOf(t) { return t && typeof t.href === 'string' ? t.href : null; }
+
+  /* 既定のタイルから、ファイル名ごとの事務所専用・管理者専用を集める（足したタイルが引き継ぐ） */
+  function defFlags(def) {
+    var f = {}, hrefs = {};
+    def.sections.forEach(function (s) {
+      if (!s || !Array.isArray(s.tiles)) return;
+      s.tiles.forEach(function (t) {
+        var h = hrefOf(t);
+        if (h == null) return;
+        hrefs[h] = 1;
+        var b = baseFile(h);
+        if (!b) return;
+        var x = f[b] || (f[b] = { officeOnly: false, adminOnly: false });
+        if (t.officeOnly || s.officeOnly) x.officeOnly = true;
+        if (t.adminOnly) x.adminOnly = true;
+      });
+    });
+    return { byFile: f, hrefs: hrefs };
+  }
+  /* 足したタイルを置く。置き先の区分が無い・消した区分なら、最初の区分（壊れていない・消していない）へ置く＝ボタンを失わない */
+  function addTiles(def, cfg, byId, gone, shells) {
+    if (!cfg.add || !cfg.add.length) return;
+    var df = defFlags(def);
+    var first = null;
+    shells.forEach(function (s, i) { if (!first && s && s !== def.sections[i] && Array.isArray(s.tiles) && !gone[s.id]) first = s; });
+    cfg.add.forEach(function (a) {
+      if (df.hrefs[a.href]) return;   // 既定のタイルと同じリンク先は既定が勝つ
+      // 置き先は移し先（mv）があればそれ、無ければ足した時の区分（sec）。どちらも無い・消した区分なら最初の区分
+      var to = cfg.mv[a.href], dest = null;
+      if (to && byId[to] && !gone[to]) dest = byId[to];
+      else if (byId[a.sec] && !gone[a.sec]) dest = byId[a.sec];
+      else dest = first;
+      if (!dest) return;
+      var t = { href: a.href, ic: a.ic, nm: a.nm, note: a.note, custom: true };
+      if (/^https:\/\//.test(a.href)) t.ext = true;
+      var inh = df.byFile[baseFile(a.href)];
+      if (a.officeOnly || (inh && inh.officeOnly)) t.officeOnly = true;
+      if (inh && inh.adminOnly) t.adminOnly = true;
+      dest.tiles.push(t);
+    });
+  }
 
   /* 非表示を当てる前の配置。cfg は clean() を通したもの */
   function layout(def, cfg) {
@@ -166,6 +254,7 @@
       });
     });
     moved.forEach(function (m) { m[0].tiles.push(m[1]); });
+    addTiles(def, cfg, byId, gone, shells);
     var out = [];
     shells.forEach(function (ns, i) {
       if (!ns || !Array.isArray(ns.tiles) || ns === def.sections[i]) { out.push(ns); return; }
@@ -253,6 +342,14 @@
   function appOf(href) {
     return typeof href === 'string' && Object.prototype.hasOwnProperty.call(APP_OF, href) ? APP_OF[href] : null;
   }
+  /* 施設で足したタイル（0167）は、最後のファイル名が表のどれかと同じならそのアプリとして絞る（? や # を付けて絞りを外せないように） */
+  var APP_OF_FILE = {};
+  Object.keys(APP_OF).forEach(function (k) { var b = baseFile(k); if (b && !APP_OF_FILE[b]) APP_OF_FILE[b] = APP_OF[k]; });
+  function appOfTile(t) {
+    var id = appOf(t.href);
+    if (id == null && t.custom) { var b = baseFile(t.href); if (b && Object.prototype.hasOwnProperty.call(APP_OF_FILE, b)) id = APP_OF_FILE[b]; }
+    return id;
+  }
   /* apps は id の文字列の配列だけを受け付ける。それ以外（null・壊れた値）は「絞らない」 */
   function appsView(view, apps) {
     if (!Array.isArray(apps) || !apps.every(function (x) { return typeof x === 'string'; })) return view;
@@ -262,7 +359,7 @@
       if (!s || !Array.isArray(s.tiles)) return s;
       var keep = s.tiles.filter(function (t) {
         if (!t || KEEP[t.href]) return true;
-        var id = appOf(t.href);
+        var id = appOfTile(t);
         return id == null || apps.indexOf(id) >= 0;
       });
       if (keep.length === s.tiles.length) return s;
@@ -353,13 +450,29 @@
           if (r.error) return { kind: (r.error.code === '42501' || r.error.code === 'PGRST202') ? 'out' : 'error' };
           var d = r.data;
           if (!d || d.ok !== true || ROLES.indexOf(d.role) < 0) return { kind: 'error' };
-          return { kind: 'ok', role: d.role, config: clean(d.config) };
+          return { kind: 'ok', role: d.role, config: clean(d.config), name: cleanName(d.name) };
         });
       });
     });
   }
 
   function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+  /* ログインしている人の表示名（使える人の管理の名前・0167 の menu_get の name）。1〜40字・制御文字なし・前後の空白を除く。
+     ★端末（localStorage・sessionStorage）には残さない。メモリだけ（who()）。無い・形が違う時は '' */
+  function cleanName(n) {
+    if (typeof n !== 'string') return '';
+    var t = n.trim();
+    return textOk(t, 1, 40) ? t : '';
+  }
+  var lastWho = { name: '', role: null };
+  function who() { return { name: lastWho.name, role: lastWho.role }; }
+  /* 帯の文（2026-12-06 本人指示）: 名前がある時「○○でログイン中（管理者）」、無い時は今までの「管理者としてログイン中」 */
+  var ROLE_JA = { admin: '管理者', office: '事務所', field: '現場' };
+  function bandText(name, role) {
+    if (!ROLE_JA[role]) return '';
+    var n = cleanName(name);
+    return n ? n + 'でログイン中（' + ROLE_JA[role] + '）' : ROLE_JA[role] + 'としてログイン中';
+  }
 
   /* ── 毬の柄（2026-10-26 代表者の決定）── */
   function chooseBall(device, config) {
@@ -389,7 +502,7 @@
   function startSync(onChange, onDone) {
     if (typeof Promise === 'undefined') return;
     function done(kind) {
-      try { if (typeof onDone === 'function') onDone(kind); }
+      try { if (typeof onDone === 'function') onDone(kind, who()); }
       catch (e) { try { if (window.SUErrors) window.SUErrors.report('メニュー', e, 'su-menu.js'); } catch (e2) { /* 何もしない */ } }
     }
     function run() {
@@ -397,6 +510,7 @@
       var t = new Promise(function (ok) { setTimeout(function () { ok({ kind: 'error' }); }, 15000); });
       Promise.race([fetchMenu(), t]).catch(function () { return { kind: 'error' }; }).then(function (r) {
         try {
+          lastWho = (r && r.kind === 'ok') ? { name: r.name || '', role: r.role } : { name: '', role: null };
           if (r.kind === 'ok') {
             writeCache(r.role, r.config);
             if (!before || before.role !== r.role || !same(before.config, r.config)) onChange(r.config, r.role);
@@ -421,5 +535,7 @@
   window.SUMenu = { arrange: arrange, view: view, roleView: roleView, autoHidden: autoHidden, perfLinkShown: perfLinkShown, appsView: appsView, appOf: appOf, layout: layout, clean: clean, readCache: readCache, clearCache: clearCache, startSync: startSync, ROLES: ROLES, KEEP: KEEP,
     ball: ball, getBall: getBall, setBall: setBall, chooseBall: chooseBall, BALLS: BALLS.slice(),
     // 写しが止まっている時の札（su-sync-stale.js・2026-10-26 本人指示）が、同じログインの部品を二重に読み込まないために使う
-    hasLogin: hasLogin, loadAuth: loadAuth };
+    hasLogin: hasLogin, loadAuth: loadAuth,
+    // 施設で足したタイル（0167）とログインの表示名（2026-12-06 本人指示）
+    tileHrefOk: tileHrefOk, baseFile: baseFile, ADD_MAX: ADD_MAX, who: who, bandText: bandText, cleanName: cleanName };
 })();
