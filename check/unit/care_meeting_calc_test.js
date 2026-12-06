@@ -131,7 +131,7 @@ console.log('\n— 4. 出席者 —');
   t('番号・記号を外し、／・/・：で分ける', a.list.length === 4 && a.list[0].role === '看護師' && a.list[1].name === '架空 二郎' && a.list[2].role === '家族', a.list);
   t('★所属（職種）の無い人は知らせる（氏名は残す）', a.list[3].name === '架空 四郎' && a.list[3].role === '' && a.warns.some(w => /所属（職種）がありません/.test(w)), a);
   const ten = C.parseAttendees(Array.from({ length: 10 }, (_, i) => '職種' + i + '／架空 ' + i).join('\n'));
-  t('9名を超えると、印刷の表に入らないことを知らせる（保存はする）', ten.list.length === 10 && ten.warns.some(w => /印刷の表に入るのは 9 名まで/.test(w)), ten.warns);
+  t('9名を超えても印刷は2段組みで全員刷れるので、印刷の知らせは出さない（2026-12-06 本人指示）', ten.list.length === 10 && !ten.warns.some(w => /印刷/.test(w)), ten.warns);
   const many = C.parseAttendees(Array.from({ length: 22 }, (_, i) => '職種／架空 ' + i).join('\n'));
   t('★20名を超える時は切り詰めずに知らせる', many.list.length === 22 && many.warns.some(w => /20 名まで/.test(w)), many.warns);
   const long = C.parseAttendees('職種／' + 'あ'.repeat(41));
@@ -601,6 +601,61 @@ console.log('— 9. 審査の指摘（2026-11-17）の直し —');
   const row = [{ rec: { sourceName: '甲野 一郎', heldDate: '2024-04-01' } }];
   t('9-4 名簿に同じ番号の方が2回あっても1名に数え、番号の違う同名2名は今までどおり入れない',
     C.impPlan(row, dupRoster, '2026-11-17').items[0].status === 'new' && C.impPlan(row, twoRoster, '2026-11-17').items[0].status === 'ambiguous');
+}
+
+console.log('\n— 10. 確定に足りない欄・手順・紙の2段組み・まとめての取り消し（2026-12-06 本人指示） —');
+{
+  const today = '2026-12-06';
+  const full = { heldDate: '2026-12-01', createdDate: '2026-12-02', place: '架空の会議室', kind: '新規', attendees: [{ role: '介護支援専門員', name: '架空 担当' }],
+    items: '架空の項目', content: '架空の内容', conclusion: '架空の結論', issues: 'なし', sourceName: '架空 一郎' };
+  const g0 = C.finalGaps(full, { today, residentOk: true });
+  t('10-1 全部そろった記録は足りない欄も確かめてほしい欄も無い', g0.need.length === 0 && g0.warn.length === 0, g0);
+  const g1 = C.finalGaps({ items: '架空' }, { today, residentOk: false });
+  t('10-1 足りない欄を全部並べる（利用者名・開催日・出席者・検討内容・結論）', JSON.stringify(g1.need.map((x) => x.key)) === JSON.stringify(['sourceName', 'heldDate', 'attendees', 'content', 'conclusion']), g1.need);
+  t('10-1 確かめてほしい欄（残された課題・開催場所・開催の理由）は need に入れない', JSON.stringify(g1.warn.map((x) => x.key)) === JSON.stringify(['issues', 'place', 'kind']));
+  t('10-1 開催日が今日より後・形の違いは理由を分ける', C.finalGaps(Object.assign({}, full, { heldDate: '2026-12-07' }), { today, residentOk: true }).need[0].why === '今日より後の日付です' &&
+    C.finalGaps(Object.assign({}, full, { heldDate: '2026/12/01' }), { today, residentOk: true }).need[0].why === '形が違います（YYYY-MM-DD）');
+  t('10-1 字数の超え・21名の出席者・40字を超える出席者も欄で示す', C.finalGaps(Object.assign({}, full, { content: 'あ'.repeat(5001) }), { today, residentOk: true }).need[0].key === 'content' &&
+    C.finalGaps(Object.assign({}, full, { attendees: Array.from({ length: 21 }, (_, i) => ({ role: 'r', name: 'n' + i })) }), { today, residentOk: true }).need[0].key === 'attendees' &&
+    C.finalGaps(Object.assign({}, full, { attendees: [{ role: 'あ'.repeat(41), name: '架空' }] }), { today, residentOk: true }).need[0].key === 'attendees');
+  t('10-1 今日の日付が読めない時は欄の無い1件で止める', C.finalGaps(full, { today: '', residentOk: true }).need.some((x) => x.key === '' && /今日の日付/.test(x.why)));
+  /* ★足りない欄が無い ⇔ checkFinal で止まらない（でたらめな記録 3000 件で確かめる） */
+  let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const pick = (a) => a[Math.floor(rnd() * a.length)];
+  let agree = 0, warnAgree = 0, n = 3000, bad = null;
+  for (let i = 0; i < n; i++) {
+    const r = {
+      heldDate: pick(['', '2026-12-01', '2026-12-07', '2026-13-01', '2026/12/01', today]),
+      createdDate: pick(['', '2026-11-30', '2026-12-03', 'x']),
+      kind: pick(['', '新規', 'でたらめ']), place: pick(['', '架空']),
+      attendees: pick([[], [{ role: 'r', name: '' }], [{ role: 'r', name: '架空' }], Array.from({ length: 21 }, () => ({ role: 'r', name: 'n' })), [{ role: 'あ'.repeat(41), name: 'n' }], 'x']),
+      items: pick(['', ' ', '架空']), content: pick(['', '架空', 'あ'.repeat(5001)]), conclusion: pick(['', '架空']), issues: pick(['', 'なし']),
+      nextText: pick(['', 'あ'.repeat(201)])
+    };
+    const ctx = { today: pick([today, today, '']), residentOk: pick([true, true, false]) };
+    const cf = C.checkFinal(r, ctx), gp = C.finalGaps(r, ctx);
+    if ((cf.stop === '') === (gp.need.length === 0)) agree++; else if (!bad) bad = { r, ctx, cf, gp };
+    if (JSON.stringify(cf.warns) === JSON.stringify(gp.warn.map((w) => w.label === '残された課題' ? '「残された課題」が空です（無ければ「なし」と書いてください）' : w.label === '開催場所' ? '「開催場所」が空です' : w.label === '開催の理由' ? '「開催の理由」が選ばれていません' : '作成年月日が開催日より前です'))) warnAgree++;
+  }
+  t('10-2 ★足りない欄が無い時だけ checkFinal で止まらない（でたらめな記録 3000 件で全部一致）', agree === n, bad);
+  t('10-2 確かめてほしい欄は checkFinal の warns と同じ並び（3000 件）', warnAgree === n);
+  t('10-2 同じ欄は need に1回だけ', [C.finalGaps({ heldDate: '2026/12/01', content: 'あ'.repeat(5001) }, { today, residentOk: true })].every((g) => new Set(g.need.map((x) => x.key)).size === g.need.length));
+  const fs = (o) => C.flowSteps(o).map((x) => x.state).join(',');
+  t('10-3 手順の状態（開いていない → 1が今ここ／足りない欄あり → 2／無し → 3／確定 → 全部済み）',
+    fs({ opened: false, need: 3 }) === 'now,todo,todo' && fs({ opened: true, need: 2 }) === 'done,now,todo' && fs({ opened: true, need: 0 }) === 'done,done,now' && fs({ final: true }) === 'done,done,done' && fs() === 'now,todo,todo');
+  const A = (k) => Array.from({ length: k }, (_, i) => ({ role: 'r' + i, name: 'n' + i }));
+  const p0 = C.printAttRows([]), p9 = C.printAttRows(A(9)), p10 = C.printAttRows(A(10)), p11 = C.printAttRows(A(11)), p20 = C.printAttRows(A(20)), p22 = C.printAttRows(A(22));
+  t('10-4 9名までは様式の3組×3段（0名も3段）', p0.mode === '3x3' && p0.rows.length === 3 && p0.rows.every((r) => r.length === 3 && r.every((x) => x === null)) && p9.mode === '3x3' && p9.rows[2][2].name === 'n8' && p9.rows[0][1].name === 'n1');
+  t('10-4 10名から2段組み（左右2組）。左の段を上から先に埋める', p10.mode === '2col' && p10.rows.length === 5 && p10.rows[0][0].name === 'n0' && p10.rows[0][1].name === 'n5' && p10.rows[4][1].name === 'n9');
+  t('10-4 奇数の時は右の段の最後が空', p11.rows.length === 6 && p11.rows[5][0].name === 'n5' && p11.rows[5][1] === null && p11.rows[4][1].name === 'n10');
+  t('10-4 20名は10段に全員入る', p20.rows.length === 10 && p20.rows.flat().filter(Boolean).length === 20 && p20.rows[9][1].name === 'n19');
+  t('10-4 保存できる人数を超えた分は表に入れない（画面が表の下に続ける）', p22.rows.flat().filter(Boolean).length === 20);
+  const list = [
+    { meetingId: 'M1', status: 'final', heldDate: '2026-04-01' }, { meetingId: 'M2', status: 'draft', heldDate: '2026-06-01' },
+    { meetingId: 'M3', status: 'final', heldDate: '2026-05-01' }, { meetingId: 'M4', status: 'final', heldDate: '2026-03-01', deleted: true }, null ];
+  const bt = C.bulkRemoveTargets(list, ['M1', 'M2', 'M3', 'M3', 'M4', 'M9', '', null]).map((m) => m.meetingId);
+  t('10-5 まとめて取り消すのは確定で取り消されていない記録だけ・開催日の新しい順・同じ番号は1回', JSON.stringify(bt) === JSON.stringify(['M3', 'M1']), bt);
+  t('10-5 選んでいない・形の違う入力では空', C.bulkRemoveTargets(list, []).length === 0 && C.bulkRemoveTargets(null, ['M1']).length === 0 && C.bulkRemoveTargets(list, 'M1').length === 0);
 }
 
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
