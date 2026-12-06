@@ -96,7 +96,7 @@ function runOpen(cfgUrl, rejectWith, field){
   const notes = [];
   const box = {
     $, CFG: { url: cfgUrl, token: '' }, openSeq: 0, fromMasterActive: false, openingFromMaster: false,
-    showScreen(){}, saveOpenId(){}, setFromMasterBar(){}, setSync(){}, isField(){ return !!field; },
+    showScreen(){}, saveOpenId(){}, fsPhoLinkFor_(){}, setFromMasterBar(){}, setSync(){}, isField(){ return !!field; },
     fsMdEnsure_(){ return Promise.resolve(); }, renderFaceSheet(){}, fsNote_(w, e){ notes.push(w + ':' + (e && e.message)); },
     apiGet(){ return Promise.reject(rejectWith); }, curRec: null, notes, els,
   };
