@@ -243,7 +243,7 @@ const same = (a, b) => JSON.stringify(shape(a)) === JSON.stringify(shape(b));
 
   console.log('\n— I. 画面の表示の組み立て（shift-app.html の本物） —');
   {
-    const HTML = read('shift-app.html');
+    const HTML = require('./shift-app-view.js').shiftAppView(ROOT);   /* 部品 shift-app-*.js を元の位置へ戻した形（2026-12-07） */
     const start = HTML.indexOf('    lastUpdateText_: function');
     let fn = null;
     if (start >= 0) {

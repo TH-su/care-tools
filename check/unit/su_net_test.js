@@ -111,7 +111,8 @@ for (const p of WITH_NOERR) {
 for (const p of SELF) {
   const f = path.join(ROOT, p + '.html');
   if (!fs.existsSync(f)) continue;
-  const s = fs.readFileSync(f, 'utf8');
+  /* シフト作成は画面のスクリプトを部品（shift-app-*.js）へ出したので、部品を元の位置へ戻した形で見る（2026-12-07） */
+  const s = p === 'shift-app' ? require('./shift-app-view.js').shiftAppView(ROOT) : fs.readFileSync(f, 'utf8');
   t(p + '.html: 通信切れを本当に自分で扱っている', /addEventListener\(\s*['"`](online|offline)['"`]|navigator\.onLine|\bon(online|offline)\s*=/.test(s));
 }
 for (const p of SELF) {

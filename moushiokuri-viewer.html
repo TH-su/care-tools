@@ -2,7 +2,7 @@
 <html lang="ja" data-ds="ops">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-JllSYdeYMkjoEK8SAwFlMSLDvzUIS1gbMxNtigW+0YM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-7vGAXL+FufeH3z565qZON9KskrBJO41BCciB6BtpUCs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -12,6 +12,8 @@
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-resident-hop.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-ho-read.js?v=2026-11-16">
+<link rel="preload" as="script" href="ho-sum-calc.js?v=2026-12-07">
+<link rel="preload" as="script" href="ho-sum.js?v=2026-12-07">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
 <!-- /su-preload -->
@@ -364,6 +366,18 @@ button.btn:focus-visible, select:focus-visible, input:focus-visible { outline:2p
 .sum .cat { margin:3px 0 0; }
 .sum .cat .tag { background:var(--surf); color:var(--pri-d); border:1px solid var(--sum-bd); margin-right:4px; }
 .sum .body { font-size: 0.875rem; line-height:1.5; }
+/* AI要約（1人ずつ・2026-12-07）。画面だけ（noprint） */
+.hsum { margin:6px 0 8px; }
+.sum.hsum .lbl { font-size:0.9375rem; display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; }
+.hsum .hsum-list { margin:2px 0 0; padding-left:1.2em; font-size:1rem; }
+.hsum .hsum-list li { margin:4px 0; }
+.hsum .hsum-ref { font:inherit; font-size:0.9375rem; padding:2px 10px; min-height:44px; margin:2px 2px 0 0; border:1px solid var(--sum-bd); border-radius:6px; background:var(--surf); color:var(--pri-d); cursor:pointer; }
+.sum.hsum .acts .hsum-go { font:inherit; font-size:0.9375rem; padding:4px 14px; min-height:44px; border:1px solid var(--sum-bd); border-radius:6px; background:var(--surf); color:var(--pri-d); cursor:pointer; }
+.sum.hsum .acts .hsum-go:disabled { opacity:.6; cursor:default; }
+.hsum .hsum-ng { font-weight:700; font-size:1rem; }
+.hsum .body.muted { font-size:0.9375rem; color:var(--g9); }
+.hsum .hsum-note { font-size:0.9375rem; margin:6px 0 0; color:var(--g9); }
+@media screen { .ev.hsum-hit { outline:3px solid var(--pri-d); outline-offset:2px; } }   /* 紙には出さない（.daygrp.jumped と同じ考え） */
 
 .muted { color:var(--g6); font-size: 0.8125rem; }
 .note { background:var(--warn-bg); color:var(--warn-tx); border-radius:8px; padding:10px 12px;
@@ -878,6 +892,9 @@ mark { background:var(--mark-bg); color:inherit; padding:0 1px; border-radius:2p
 <script src="su-resident-hop.js?v=2026-11-13"></script>
 <!-- 出来事・バイタル・食事量を新しい保存先の写しから読む入口（2026-11-05 代表者の決定 案C・段1）。スイッチ moushi_read が切の間・読み込めない時は今までどおり Google から読む -->
 <script src="su-ho-read.js?v=2026-11-16"></script>
+<!-- AI要約（1人ずつ・氏名を伏せて送る・元の記録で確かめてから出す・2026-12-07 本人指示）。計算は ho-sum-calc.js・箱と通信は ho-sum.js -->
+<script src="ho-sum-calc.js?v=2026-12-07"></script>
+<script src="ho-sum.js?v=2026-12-07"></script>
 <script>
 'use strict';
 /* ══════════════════════════════════════════════════════════════════
@@ -906,7 +923,8 @@ var DATA = { from:'', to:'', reqFrom:'', reqTo:'', reqMode:'', reqDays:0,
              events:[], ledger:[], loadedAt:0 };
 /* ★AI要約は一旦表示しない（2026-10-09 本人指示）。要約の文に他の入居者の内容が
      混ざることがあるため。サーバーが返しても受け取った時点で捨て、どのタブにも出さない
-     （入居者別・日付別・検索・まとめコピー・カテゴリの印）。戻す時はここを true にする。 */
+     （入居者別・日付別・検索・まとめコピー・カテゴリの印）。戻す時はここを true にする。
+   ★入居者別の「AI要約（1人ずつ・ho-sum.js・2026-12-07）」はこの要約とは別物。1人の記録だけを材料に作るので混ざらない。 */
 var SHOW_AI_SUMMARY = false;
 function ledgerRows(v){ return SHOW_AI_SUMMARY ? normRows(v) : []; }
 /* 出来事（events）を読む時の引数。要約を出さない間は GAS に「要約を返さない」（noLedger）を頼み、応答を軽くする（2026-10-28 本人指示）。
@@ -1694,6 +1712,25 @@ function renderTimeline(){
   $('who').appendChild(who);
   $('ractions').hidden = false;
 
+  /* AI要約（1人ずつ・2026-12-07 本人指示）。送る材料はこの方の行（rows）だけ。ほかの方は氏名とヨミだけを伏せ字の辞書に渡す */
+  var hsNodes = (typeof WeakMap === 'function') ? new WeakMap() : null;
+  if(typeof HoSum === 'object' && HoSum){
+    /* 伏せ字の辞書は、申し送りの表記と名簿の表記の両方から作る（空白のある表記からだけ姓・名を分けられるため）。
+       名簿に同じお名前の方が2人以上いれば、この方の記録だけを取り出せないので送らない（dup） */
+    var others = [], seenRaw = {}, alias = [], dup = 0;
+    function addOther(nm, kn){ var k = normName(nm); if(!nm || seenRaw[nm]) return; seenRaw[nm] = 1;
+      if(k === SEL){ alias.push(nm); return; } others.push({ name:nm, kana:kn || '' }); }
+    DATA.events.forEach(function(e){ if(e.name){ var rr = rosterByNorm(normName(e.name)); addOther(e.name, rr ? rr.kana : ''); } });
+    ROSTER.forEach(function(r){ if(r.norm === SEL) dup++; addOther(r.name, r.kana); });
+    /* 記入者の名前も伏せ字の辞書に渡す（文字列だけ。記入者そのものは送らない） */
+    var staff = [], seenSt = {};
+    DATA.events.forEach(function(e){ var w = e.reporter ? String(e.reporter) : ''; if(w && !seenSt[w]){ seenSt[w] = 1; staff.push(w); } });
+    var hp = HoSum.panel({ key:SEL, name:name, kana: m ? m.kana : '', alias:alias, dup:dup, rows:rows, others:others, staff:staff,
+                           stamp: DATA.from + '|' + DATA.to + '|' + DATA.loadedAt,
+                           nodeOf: function(r){ return hsNodes ? (hsNodes.get(r) || null) : null; } });
+    if(hp) box.appendChild(hp);
+  }
+
   var byDate = groupByDate(rows);
   var lgByDate = groupByDate(lg);
   var dates = Object.keys(byDate).concat(Object.keys(lgByDate));
@@ -1709,7 +1746,7 @@ function renderTimeline(){
     grp.appendChild(hd);
 
     (lgByDate[d] || []).forEach(function(l){ grp.appendChild(sumNode(l)); });
-    (byDate[d] || []).sort(sortWithin).forEach(function(e){ grp.appendChild(evNode(e, d)); });
+    (byDate[d] || []).sort(sortWithin).forEach(function(e){ var en = evNode(e, d); if(hsNodes) hsNodes.set(e, en); grp.appendChild(en); });
     box.appendChild(grp);
   });
 }
