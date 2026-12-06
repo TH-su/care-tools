@@ -1050,15 +1050,17 @@
     inp = inp || {};
     var rows = (Array.isArray(inp.rows) ? inp.rows : []).filter(function (r) { return r && typeof r === 'object'; });
     var rec = { at: String(inp.at || ''), rows: 0, match: !!inp.autoId && String(inp.autoId) === String(inp.pickId == null ? '' : inp.pickId),
-      fixed: 0, name: 0, dose: 0, unit: 0, time: 0, other: 0 };
+      fixed: 0, name: 0, dose: 0, unit: 0, time: 0, other: 0, unread: 0 };
     rows.forEach(function (r) {
       if (r.kind === 'left') return;
       rec.rows++;
+      /* 用法を読めなかった行（buildRows が今の行のままにして印を付けた行）。人が直して使った行は直した行の方に数える（2026-12-06 反証レビュー 指摘1） */
+      var unread = Array.isArray(r.warns) && r.warns.some(function (w) { return /用法を読めなかった/.test(String(w)); });
       /* 反映に使った行（judge と同じく、反映先が空の行は使っていない） */
       var used = ((r.kind === 'change' && r.action === 'change') || (r.kind === 'add' && r.action === 'add')) && !!String(r.line || '').trim();
-      if (!used || typeof r.auto !== 'string') return;
+      if (!used || typeof r.auto !== 'string') { if (unread) rec.unread++; return; }
       var k = correctionKinds(r.auto, r.line);
-      if (!k.changed) return;
+      if (!k.changed) { if (unread) rec.unread++; return; }
       rec.fixed++;
       METRIC_KINDS.concat('other').forEach(function (n) { if (k[n]) rec[n]++; });
     });
@@ -1070,12 +1072,15 @@
     var at = String(o.at || '');
     if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(at) || isNaN(Date.parse(at))) return null;
     if (typeof o.match !== 'boolean') return null;
-    var rec = { at: at, rows: 0, match: o.match, fixed: 0, name: 0, dose: 0, unit: 0, time: 0, other: 0 }, bad = false;
+    var rec = { at: at, rows: 0, match: o.match, fixed: 0, name: 0, dose: 0, unit: 0, time: 0, other: 0, unread: 0 }, bad = false;
+    var isN = function (n) { return typeof n === 'number' && isFinite(n) && n >= 0 && n <= 10000 && Math.floor(n) === n; };
     ['rows', 'fixed', 'name', 'dose', 'unit', 'time', 'other'].forEach(function (k) {
       var n = o[k];
-      if (typeof n !== 'number' || !isFinite(n) || n < 0 || n > 10000 || Math.floor(n) !== n) bad = true; else rec[k] = n;
+      if (!isN(n)) bad = true; else rec[k] = n;
     });
-    if (bad || rec.fixed > rec.rows) return null;
+    /* unread（用法を読めなかった行）は 2026-12-06 に足した項目。前からの記録には無いので、無ければ0（あって形が違えば壊れた記録） */
+    if (o.unread !== undefined) { if (!isN(o.unread)) bad = true; else rec.unread = o.unread; }
+    if (bad || rec.fixed + rec.unread > rec.rows) return null;
     return rec;
   }
   /* 端末に置いた文字列 → 記録の並び（古い順）。読めない・版が違う・形が違う時は空（壊れた1件は捨てる） */
@@ -1093,10 +1098,10 @@
   }
   /* 直近の集計。{n, match, rows, fixed, name, dose, unit, time, other} */
   function summarize(list) {
-    var s = { n: 0, match: 0, rows: 0, fixed: 0, name: 0, dose: 0, unit: 0, time: 0, other: 0 };
+    var s = { n: 0, match: 0, rows: 0, fixed: 0, name: 0, dose: 0, unit: 0, time: 0, other: 0, unread: 0 };
     (Array.isArray(list) ? list : []).map(cleanMetric).filter(function (x) { return x; }).slice(-METRIC_MAX).forEach(function (r) {
       s.n++; if (r.match) s.match++;
-      ['rows', 'fixed', 'name', 'dose', 'unit', 'time', 'other'].forEach(function (k) { s[k] += r[k]; });
+      ['rows', 'fixed', 'name', 'dose', 'unit', 'time', 'other', 'unread'].forEach(function (k) { s[k] += r[k]; });
     });
     return s;
   }
@@ -1105,6 +1110,32 @@
     if (!s || !(s.n > 0)) return 'まだ記録がありません';
     return '直近 ' + s.n + ' 件：名簿の一致 ' + s.match + '/' + s.n + ' 件（' + Math.round(s.match / s.n * 100) + '%）・人が直した行 ' +
       s.fixed + '/' + s.rows + ' 行（薬名 ' + s.name + '・量 ' + s.dose + '・単位 ' + s.unit + '・時点 ' + s.time + '・その他 ' + s.other + '）';
+  }
+
+  /* 一致率の注意（2026-12-06 本人指示・値は仮置き）──
+     直近の記録（summarize の戻り値）で、名簿の一致率か行の一致率（人が直さずに使えた行の割合）が目安を「下回った」（未満）時だけ、
+     取り込み画面の上に出す注意の文を返す。出さない時は ''。
+     行の一致率＝（読めた行 − 人が直した行 − 用法を読めなかった行）÷ 読めた行。外用・頓服で足さなかった行は読めた行のまま数える。
+     ★記録が METRIC_ALERT.minN 件に満たない時は出さない（1・2件の外れで出し続けない）。行が0の時は行の一致率を見ない。
+     ★文に出すのは件数と％と目安だけ（氏名・薬名は記録に無い）。画面は textContent で入れる */
+  var METRIC_ALERT = { minN: 5, match: 90, line: 80 };
+  /* 目安との比べは丸める前の整数で行う（a/b < th% ⇔ a×100 < th×b）。出す％は小数1桁へ切り捨て（79.95% を 80% と見せない・反証レビュー 指摘2） */
+  function below(a, b, th) { return a * 100 < th * b; }
+  function pct(a, b) { return Math.floor(a / b * 1000) / 10; }
+  function metricAlert(s) {
+    if (!s || typeof s !== 'object' || !(s.n >= METRIC_ALERT.minN)) return '';
+    var low = [], num = function (v) { return typeof v === 'number' && isFinite(v) && v >= 0 ? v : 0; };
+    var n = num(s.n), match = Math.min(num(s.match), n);
+    if (below(match, n, METRIC_ALERT.match)) low.push('名簿の一致 ' + pct(match, n) + '%（目安 ' + METRIC_ALERT.match + '% 以上）');
+    var rows = num(s.rows);
+    if (rows > 0) {
+      /* 直さずに使えた行＝読めた行から、人が直した行と用法を読めなかった行（今の行のままにした行）を除いた行 */
+      var good = Math.max(0, rows - num(s.fixed) - num(s.unread));
+      if (below(good, rows, METRIC_ALERT.line)) low.push('直さずに使えた行 ' + pct(good, rows) + '%（目安 ' + METRIC_ALERT.line + '% 以上）');
+    }
+    if (!low.length) return '';
+    return '⚠ 直近 ' + s.n + ' 件の読み取りの一致が下がっています：' + low.join('・') +
+      '。この先の書類は、振り分けた方と確認表の薬名・量・時点を、いつもより丁寧に確かめてから反映してください。';
   }
 
   /* ── 12. 反映の見直しの印（2026-11-11 代表者の決定）──
@@ -1260,8 +1291,8 @@
     parseRows: parseRows, looksDrug: looksDrug, stripEnum: stripEnum, snap: snap, lineSpec: lineSpec, shortDays: shortDays, splitMaker: splitMaker, stem: stem, matchCurrent: matchCurrent, sameMeaning: sameMeaning, buildRows: buildRows, judge: judge, buildAfter: buildAfter,
     startDate: startDate, useDate: useDate, bulkCheck: bulkCheck, clinicPlan: clinicPlan, planRows: planRows, replaceAll: replaceAll, parseLabeled: parseLabeled, cleanDrugName: cleanDrugName, canonKey: canonKey, yjIndex: yjIndex, yjOf: yjOf, yjLookup: function (text) { var idx = yjIndex(text); return idx ? function (name) { return yjOf(name, idx); } : null; }, lineName: lineName, drugKey: drugKey,
     fnv8: fnv8, srcKey: srcKey, logRows: logRows, nz: nz, kn: kn, dist: dist,
-    correctionKinds: correctionKinds, metricOf: metricOf, metricsLoad: metricsLoad, metricsSave: metricsSave, summarize: summarize, metricText: metricText,
-    METRIC_MAX: METRIC_MAX,
+    correctionKinds: correctionKinds, metricOf: metricOf, metricsLoad: metricsLoad, metricsSave: metricsSave, summarize: summarize, metricText: metricText, metricAlert: metricAlert,
+    METRIC_MAX: METRIC_MAX, METRIC_ALERT: METRIC_ALERT,
     logCount: logCount, goneLines: goneLines, reviewKind: reviewKind, reviewMark: reviewMark, reviewPending: reviewPending, reviewCounts: reviewCounts,
     reviewMenuDue: reviewMenuDue, replaceAudit: replaceAudit, jst: jst, REVIEW_DAYS: REVIEW_DAYS, REVIEW_KEEP_DAYS: REVIEW_KEEP_DAYS, AUTO_STOP_FROM: AUTO_STOP_FROM, AUTO_STOP_TO: AUTO_STOP_TO, nameZoom: nameZoom };
   if (typeof module === 'object' && module.exports) module.exports = api;
