@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Vb4STIFtB6ygalfhtmxpiGzk6vm4JOCh0ZcKb+gIOjQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-cu6icZapAo7lMIHu3ymgSGmecauzVsbdImThuE2hIbo='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
@@ -11,7 +11,7 @@
 <link rel="preload" as="script" href="su-facility.js?v=2026-11-28">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="staff-master-calc.js?v=2026-12-03">
-<link rel="preload" as="script" href="ats-calc.js?v=2026-12-04.3">
+<link rel="preload" as="script" href="ats-calc.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-05">
@@ -37,7 +37,7 @@
 <script src="su-facility.js?v=2026-11-28"></script>
 <script src="su-print.js?v=2026-11-13"></script>
 <script src="staff-master-calc.js?v=2026-12-03"></script>
-<script src="ats-calc.js?v=2026-12-04.3"></script>
+<script src="ats-calc.js?v=2026-12-06"></script>
 <style>
 /* 採用管理（2026-10-26 代表者承認の凍結仕様 v1）。
    色は担当者会議のページと同じ濃さ（コントラスト7:1目標）。ライト固定。段階は色でなく番号と名前で示す。
@@ -231,6 +231,22 @@ body.split .pane{width:50vw}
 .score-r{display:flex; gap:6px; flex-wrap:wrap}
 .score-r label{display:inline-flex; align-items:center; justify-content:center; min-width:44px; min-height:44px; border:1px solid var(--g5); border-radius:8px; gap:4px; padding:0 8px; cursor:pointer}
 .score-r input{width:20px; height:20px}
+/* 評価の項目ごとの所見と、評価の比較の表（2026-12-06 本人指示・画面だけ） */
+.ev-nl{display:block; margin-top:6px; font-size:.9em; color:var(--g6)}
+.ev-n{width:100%; min-height:44px; font-size:16px}
+.ev-ng{border-left:4px solid var(--g5); padding-left:8px}
+.cmp-wrap{overflow-x:auto; max-width:100%}
+.cmp{border-collapse:collapse; min-width:100%}
+.cmp th,.cmp td{border-bottom:1px solid var(--g3); padding:6px 8px; text-align:left; vertical-align:top; min-width:9em}
+.cmp thead th{border-bottom:2px solid var(--g5)}
+.cmp .cmp-k{position:sticky; left:0; background:var(--ats-surface); min-width:7em; z-index:1}
+.cmp-v{font-size:1.15em}
+.cmp-best{background:var(--pri-l)}
+.cmp-top{display:inline-block; border:1px solid var(--g6); border-radius:6px; padding:0 4px; font-size:.9em}
+.cmp-nt{list-style:none; margin:4px 0 0; padding:0; font-size:.9em}
+.cmp-nt li{margin:2px 0}
+.cmp-all th,.cmp-all td{border-top:2px solid var(--g5)}
+.cmp-old th,.cmp-old td{opacity:.85}
 
 #toast{position:fixed; bottom:24px; left:50%; transform:translateX(-50%) translateY(20px); background:var(--g9); color:#fff;
   padding:10px 18px; border-radius:22px; font-size:1rem; z-index:200; opacity:0; transition:.25s; pointer-events:none; max-width:90%; text-align:center}
@@ -491,6 +507,7 @@ body:has(#a-gate:not([hidden])) .sui-band{display:none}
     <nav class="tabs" role="tablist" aria-label="採用管理の画面">
       <button type="button" class="tab" role="tab" id="t-board" data-tab="board" aria-controls="p-board">選考</button>
       <button type="button" class="tab" role="tab" id="t-sched" data-tab="sched" aria-controls="p-sched">面接予定</button>
+      <button type="button" class="tab" role="tab" id="t-cmp" data-tab="cmp" aria-controls="p-cmp">評価の比較</button>
       <button type="button" class="tab" role="tab" id="t-dash" data-tab="dash" aria-controls="p-dash">集計</button>
       <button type="button" class="tab" role="tab" id="t-import" data-tab="import" aria-controls="p-import">取り込み</button>
       <button type="button" class="tab" role="tab" id="t-expire" data-tab="expire" aria-controls="p-expire">保管期限</button>
@@ -500,6 +517,7 @@ body:has(#a-gate:not([hidden])) .sui-band{display:none}
 
     <section class="cd" id="p-board" role="tabpanel" aria-labelledby="t-board" hidden></section>
     <section class="cd" id="p-sched" role="tabpanel" aria-labelledby="t-sched" hidden></section>
+    <section class="cd" id="p-cmp" role="tabpanel" aria-labelledby="t-cmp" hidden></section>
     <section class="cd" id="p-dash" role="tabpanel" aria-labelledby="t-dash" hidden></section>
     <section class="cd" id="p-import" role="tabpanel" aria-labelledby="t-import" hidden></section>
     <section class="cd" id="p-expire" role="tabpanel" aria-labelledby="t-expire" hidden></section>
@@ -525,7 +543,7 @@ body:has(#a-gate:not([hidden])) .sui-band{display:none}
      （最終の判定はデータベースの RLS と RPC）。この画面は読む・RPC を呼ぶだけ
    - 事務所PCだけ。現場端末（su_device_role==='field'）では何も取りに行かず、案内だけを出す（ログインの部品も読まない）
    - 端末に残すのは UI の状態だけ: localStorage の ats_view（タブ）、sessionStorage の ats_open（開いている応募者の id）と
-     ats_filter（職種・経路・段階・注意の絞り込み）、localStorage の ats_bview（一覧かボードか）、カレンダーの月（sessionStorage の ats_cal_ym）と出す種類（localStorage の ats_cal_kinds）。
+     ats_filter（職種・経路・段階・注意の絞り込み）、localStorage の ats_bview（一覧かボードか）、カレンダーの月（sessionStorage の ats_cal_ym）と出す種類（localStorage の ats_cal_kinds）、評価の比較で選んだ職種（sessionStorage の ats_cmp_job）。
      応募者の情報は端末に置かない。URL に氏名・番号を載せない
    - 「応募の知らせから足す」は、貼った文面をメモリで読むだけで、どこにも保存しない（拾った値を確かめてから足す）
    - 職員マスタへの登録は、職員マスタの接続先（stfm_cfg を読むだけ・書かない）へ、職員マスタと同じ形で送る。
@@ -546,9 +564,10 @@ var VIEW_KEY='ats_view';               // タブの名前だけ（localStorage�
 var OPEN_KEY='ats_open';               // 開いている応募者の id だけ（sessionStorage）
 var FILTER_KEY='ats_filter';           // 職種・経路の絞り込みだけ（sessionStorage）
 var CAL_YM_KEY='ats_cal_ym';           // カレンダーの月だけ（sessionStorage）
+var CMP_JOB_KEY='ats_cmp_job';         // 評価の比較で選んだ職種の名前だけ（sessionStorage・点・所見・氏名は残さない）
 var CAL_KINDS_KEY='ats_cal_kinds';     // カレンダーに出す種類の id だけ（localStorage）
 var STF_CFG_KEY='stfm_cfg';            // 職員マスタの接続設定（読むだけ・書かない）
-var TABS=['board','sched','dash','import','expire','settings'];
+var TABS=['board','sched','cmp','dash','import','expire','settings'];
 var ID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 var STF_URL_OK_RE=/^(https:\/\/|http:\/\/127\.0\.0\.1[:\/])/;
 /* 職員マスタの GAS（staff-api.gs）の FLUSH_FAIL_MSG の写し。★1文字も違えない（違うと「確かめ中」を見分けられない） */
@@ -596,6 +615,8 @@ var pdfLibP=null;       // pdf.js を読む約束（初めて読み取る時だ�
 var PDFJS_DIR='pdfjs-4.10.38/';
 var ivEdit='';          // 直している面接の id（'' は新しい面接）
 var evalCtx=null;       // 評価の窓の中身
+var cmpData=null;       // 評価の比較の答え（メモリだけ）{job, rows, hidden, err}
+var cmpEnded=false;     // 評価の比較に選考が終わった方も出すか（メモリだけ）
 var filter={job:'',src:'',stage:'',flag:''};
 var calYm='';           // カレンダーの月（'YYYY-MM'）
 var calKinds=null;      // カレンダーに出す種類 {iv:true,...}
@@ -804,7 +825,7 @@ function loadAll_(){
     c.auth.getSession()
   ]).then(function(r){
     if(my!==gen) return;
-    apps=rows_(r[0]); ivs=rows_(r[1]);
+    apps=rows_(r[0]); ivs=rows_(r[1]); cmpData=null;
     var st=rows_(r[2]); settings=AtsCalc.normSettings(st[0]||null);
     myUid=(r[3]&&r[3].data&&r[3].data.session&&r[3].data.session.user&&r[3].data.session.user.id)||'';
     view='app';
@@ -834,7 +855,7 @@ function replaceRow_(row){
 function onStorage_(e){
   if(!e||e.key!==DEVICE_KEY) return;
   if(e.newValue==='field'){
-    gen++; apps=[]; ivs=[]; contacts=[]; importPlan=null; evalCtx=null;
+    gen++; apps=[]; ivs=[]; contacts=[]; importPlan=null; evalCtx=null; cmpData=null;
     try{ $('a-pane').innerHTML=''; $('a-print').innerHTML=''; }catch(_){}
     try{ location.reload(); }catch(err){ atsNote_('読み込み直し', err); }
   }
@@ -890,6 +911,7 @@ function paintAll_(){
   });
   if(tab==='board') paintBoard_();
   else if(tab==='sched') paintSched_();
+  else if(tab==='cmp') paintCmp_();
   else if(tab==='dash') paintDash_();
   else if(tab==='import') paintImport_();
   else if(tab==='expire') paintExpire_();
@@ -2158,6 +2180,7 @@ function evalRowOf_(e,who){ var r=null; e.mine.forEach(function(x){ if(x&&x.inte
 function evalLoad_(e,who){
   e.who=who; e.row=evalRowOf_(e,who);
   e.scores=Object.assign({},e.row&&e.row.scores||{}); e.overall=e.row?e.row.overall:null; e.comment=e.row?e.row.comment||'':'';
+  e.notes=Object.assign({},e.row&&e.row.notes&&typeof e.row.notes==='object'?e.row.notes:{});
   e.dirty=false; e.peek=null; e.msg='';
 }
 function openEval_(ivId){
@@ -2185,13 +2208,15 @@ function evalHtml_(){
     '<p class="hint">1（よくない）〜5（とてもよい）。ほかの面接官の評価は、評価を1つ提出すると見られます。</p>'+
     (e.row&&e.row.edited_after_peek?'<p class="msg warn">この評価は、ほかの評価を見た後に入力されています。</p>':'')+
     (e.row&&e.row.peeked_at&&!e.row.edited_after_peek?'<p class="msg warn">ほかの面接官の評価を見た後に直すと、直した印が残ります。</p>':'')+
-    items.map(function(k,i){ return '<fieldset class="score"><legend>'+esc(k)+'</legend><div class="score-r">'+radios('ev'+i,e.scores[k])+'</div></fieldset>'; }).join('')+
+    '<p class="hint ev-ng" id="ev-nh">'+esc(EVAL_NOTE_HINT)+'</p>'+
+    items.map(function(k,i){ return '<fieldset class="score"><legend>'+esc(k)+'</legend><div class="score-r">'+radios('ev'+i,e.scores[k])+'</div>'+
+      '<label class="ev-nl" for="ev-n'+i+'">所見（'+esc(AtsCalc.EVAL_NOTE_MAX)+'字まで）</label><input type="text" class="ev-n" id="ev-n'+i+'" maxlength="'+esc(AtsCalc.EVAL_NOTE_MAX)+'" aria-describedby="ev-nh" value="'+esc(e.notes&&typeof e.notes[k]==='string'?e.notes[k]:'')+'"></fieldset>'; }).join('')+
     '<fieldset class="score"><legend>総合の点</legend><div class="score-r">'+radios('evo',e.overall)+'</div></fieldset>'+
-    '<div class="fi"><label for="ev-c">コメント</label><textarea id="ev-c" maxlength="4000">'+esc(e.comment)+'</textarea></div>'+
+    '<div class="fi"><label for="ev-c">コメント</label><textarea id="ev-c" maxlength="4000" aria-describedby="ev-nh">'+esc(e.comment)+'</textarea></div>'+
     '<div class="msg'+(e.msg?' warn':'')+'" role="status">'+esc(e.msg)+'</div>';
   if(e.peek) h+='<h3>ほかの面接官の評価（提出済み）</h3>'+(e.peek.length?'<ul class="list">'+e.peek.map(function(p){
       return '<li><b>'+esc(p.interviewer||'')+'</b> 総合 '+esc(p.overall==null?'—':p.overall)+(p.edited_after_peek?'（ほかの評価を見た後に入力）':'')+'<br>'+
-        items.map(function(k){ return esc(k)+' '+esc(p.scores&&p.scores[k]!=null?p.scores[k]:'—'); }).join('・')+(p.comment?'<br>'+esc(p.comment):'')+'</li>'; }).join('')+'</ul>':'<p class="muted">ほかの提出済みの評価はまだありません。</p>');
+        items.map(function(k){ var nt=p.notes&&typeof p.notes[k]==='string'?p.notes[k]:''; return esc(k)+' '+esc(p.scores&&p.scores[k]!=null?p.scores[k]:'—')+(nt?'（'+esc(nt)+'）':''); }).join('・')+(p.comment?'<br>'+esc(p.comment):'')+'</li>'; }).join('')+'</ul>':'<p class="muted">ほかの提出済みの評価はまだありません。</p>');
   h+='<div class="dlg-btns">'+(submitted?'<button type="button" class="btn" data-ev="peek">ほかの評価を見る</button>':'<span class="muted">提出すると見られます</span>')+
     '<button type="button" class="btn" data-ev="close">閉じる</button><button type="button" class="btn" data-ev="draft">下書き保存</button><button type="button" class="btn pri" data-ev="submit">提出</button></div></div>';
   return h;
@@ -2202,6 +2227,8 @@ function readEval_(){
   settings.evalItems.forEach(function(k,i){ var c=document.querySelector('input[name="ev'+i+'"]:checked'); if(c) e.scores[k]=Number(c.value); });
   var o=document.querySelector('input[name="evo"]:checked'); if(o) e.overall=Number(o.value);
   var t=$('ev-c'); if(t) e.comment=String(t.value);
+  if(!e.notes||typeof e.notes!=='object') e.notes={};
+  settings.evalItems.forEach(function(k,i){ var n=$('ev-n'+i); if(n) e.notes[k]=String(n.value); });
 }
 function evalKeep_(e,row){
   if(!row) return;
@@ -2213,6 +2240,7 @@ function evalKeep_(e,row){
 function evalSwitch_(who){
   var e=evalCtx; if(!e||who===e.who) return Promise.resolve(false);
   var go=function(){ evalLoad_(e,who); paintEval_(); return true; };
+  readEval_();
   if(e.dirty) return askConfirm_('保存していない評価があります',['書きかけの評価を捨てて、面接官を変えますか？'],'捨てて変える',true).then(function(ok){ if(ok) return go(); paintEval_(); return false; });
   return Promise.resolve(go());
 }
@@ -2224,15 +2252,36 @@ function saveEval_(submit){
   settings.evalItems.forEach(function(k){ var n=Number(e.scores[k]); if(n>=1&&n<=5) scores[k]=n; });
   var chk=AtsCalc.evalCheck(settings.evalItems,scores,e.overall,submit);
   if(!chk.ok){ e.msg='提出するには全部の点を選んでください（'+chk.missing.join('・')+'）。'; paintEval_(); return Promise.resolve(false); }
+  var notes=AtsCalc.normEvalNotes(settings.evalItems,e.notes), comment=String(e.comment).slice(0,4000);
+  /* 前の項目の所見（設定を変える前に入れた分）は消さずにそのまま送る */
+  Object.keys(e.row&&e.row.notes&&typeof e.row.notes==='object'?e.row.notes:{}).forEach(function(k){ if(settings.evalItems.indexOf(k)<0&&typeof e.row.notes[k]==='string') notes[k]=e.row.notes[k]; });
+  /* 聞いてはいけない事項の手がかりの語があれば、保存の前に確かめる（初めの手元は「戻って直す」） */
+  var ng=AtsCalc.evalNgCheck(settings.evalItems,notes,comment);
+  var gate=ng.length?openDlg_({title:'聞いてはいけない事項が書かれていないか確かめてください',
+    lines:['次の欄に、採用の選考で聞かない・書かない事項に当たりそうな言葉があります。'].concat(ng.map(function(x){ return x.field+'：'+x.kinds.join('・'); }),
+      ['本人が自分から話した時も、所見には「夜勤は月4回まで可」のように仕事の条件の結論だけを書いてください。']),
+    ok:'このまま保存',no:'戻って直す'}).then(function(v){ return v===true; }):Promise.resolve(true);
+  return gate.then(function(go){ if(!go||evalCtx!==e) return false; return putEval_(e,scores,notes,comment,submit); });
+}
+function putEval_(e,scores,notes,comment,submit){
   var my=gen;
-  return rpc_('ats_eval_put',{p_interview_id:e.iv.id,p_interviewer:e.who,p_scores:scores,p_overall:e.overall||null,p_comment:String(e.comment).slice(0,4000),p_submit:!!submit,p_rev:e.row?e.row.rev:null}).then(function(d){
+  var args={p_interview_id:e.iv.id,p_interviewer:e.who,p_scores:scores,p_notes:notes,p_overall:e.overall||null,p_comment:comment,p_submit:!!submit,p_rev:e.row?e.row.rev:null};
+  var newNotes=Object.keys(AtsCalc.normEvalNotes(settings.evalItems,notes)).length>0;
+  return rpc_('ats_eval_put_v2',args)['catch'](function(err){
+    /* 所見つきの口がまだ無い（0165 の前・戻した後）: 所見を入れていなければ前の口で点だけを保存する。所見がある時は保存しない */
+    if(!noDb_(err)||newNotes) throw err;
+    var a1={}; Object.keys(args).forEach(function(k){ if(k!=='p_notes') a1[k]=args[k]; });
+    return rpc_('ats_eval_put',a1);
+  }).then(function(d){
     if(my!==gen||evalCtx!==e) return false;
+    if(d&&d.ok===true&&d.row){ cmpData=null; if(tab==='cmp') paintCmp_(); }
     if(d&&d.ok===true&&d.row){ evalKeep_(e,d.row); e.dirty=false; e.msg=submit?'提出しました。':'下書きを保存しました。'; paintEval_(); loadEvalStat_(e.iv.applicant_id); return true; }
     if(d&&d.conflict){ if(d.row) evalKeep_(e,d.row); e.msg='他で直されました。閉じてから、もう一度開いてください。'; paintEval_(); return false; }
     if(d&&d.reason==='other_author'){ e.msg='この評価はほかの方が入れたため直せません。'; paintEval_(); return false; }
     if(d&&d.error==='badinterviewer'){ e.msg='面接官は、この面接の面接官から選んでください。'; paintEval_(); return false; }
+    if(d&&d.error==='badnotes'){ e.msg='所見が長すぎて保存できませんでした（1項目'+AtsCalc.EVAL_NOTE_MAX+'字まで）。短くしてから、もう一度押してください。保存していません。'; paintEval_(); return false; }
     e.msg='保存できませんでした。'; paintEval_(); return false;
-  },function(err){ atsNote_('評価の保存', err); e.msg=friendly_(err); paintEval_(); return false; });
+  },function(err){ atsNote_('評価の保存', err); e.msg=noDb_(err)?'所見を保存する仕組みがまだ使えません（データベースの更新が必要です）。保存していません。':friendly_(err); paintEval_(); return false; });
 }
 function peekEval_(){
   var e=evalCtx; if(!e) return Promise.resolve(false);
@@ -2639,6 +2688,71 @@ function dashData_(){
   if(dashPeriod==='year') f.years=AtsCalc.yearTable(list);
   return f;
 }
+/* ═══════════ 評価の比較（同じ職種の応募者を項目ごとに並べる・2026-12-06 本人指示） ═══════════
+   読むのは ats_eval_compare（0165）。返るのは自分が入れた評価と、自分が提出済みの面接のほかの方の提出済みだけ
+   （自分の評価を出す前にほかの評価を見ない決まり＝ats_eval_peek と同じ門）。出せなかった件数は hidden で知らせる。
+   画面だけで印刷しない。端末に残すのは選んだ職種の名前だけ（sessionStorage の ats_cmp_job） */
+var EVAL_NOTE_HINT='所見は短く、仕事に関わることだけを書きます（例：「夜勤は月4回まで可」「車で15分」「入浴介助の経験3年」）。病歴・健康、家族、結婚・妊娠・出産・育児、本籍・出身地、住まい・資産、宗教・支持政党などは、聞かない・書かない事項です。本人が自分から話した時も、仕事の条件の結論だけを書いてください。';
+var CMP_ENDED=['rejected','declined','lost'];
+function readCmpJob_(){ try{ return String(sessionStorage.getItem(CMP_JOB_KEY)||'').slice(0,200); }catch(e){ atsNote_('比較の職種の読込', e); return ''; } }
+function saveCmpJob_(j){ try{ if(j) sessionStorage.setItem(CMP_JOB_KEY,String(j).slice(0,200)); else sessionStorage.removeItem(CMP_JOB_KEY); }catch(e){ atsNote_('比較の職種の保存', e); } }
+function cmpJobNow_(){
+  var jobs=AtsCalc.jobList(apps), j=readCmpJob_();
+  return jobs.indexOf(j)>=0?j:(jobs[0]||'');
+}
+function loadCmp_(job){
+  var my=gen, ended=!!cmpEnded;
+  cmpData={job:job,ended:ended,loading:true};
+  return rpc_('ats_eval_compare',{p_job:job,p_ended:ended}).then(function(d){
+    if(my!==gen||!cmpData||cmpData.job!==job||cmpData.ended!==ended) return false;
+    if(d&&d.ok===true){ cmpData={job:job,ended:ended,rows:Array.isArray(d.rows)?d.rows:[],hidden:Number(d.hidden)||0}; }
+    else cmpData={job:job,ended:ended,err:'読み込めませんでした。「読み直す」を押してください。'};
+    if(tab==='cmp') paintCmp_();
+    return true;
+  },function(err){
+    atsNote_('評価の比較', err);
+    if(my!==gen||!cmpData||cmpData.job!==job||cmpData.ended!==ended) return false;
+    cmpData={job:job,ended:ended,err:noDb_(err)?'評価の比較はまだ使えません（データベースの更新が必要です）。':friendly_(err)};
+    if(tab==='cmp') paintCmp_();
+    return false;
+  });
+}
+function cmpCell_(c,best){
+  if(!c||c.avg==null) return '<td class="cmp-c"><span class="muted">—</span>'+cmpNotes_(c)+'</td>';
+  var top=best!=null&&c.avg===best;
+  return '<td class="cmp-c'+(top?' cmp-best':'')+'"><b class="cmp-v">'+esc(c.avg.toFixed(1))+'</b> <span class="muted">（'+esc(c.n)+'件）</span>'+(top?' <span class="cmp-top">最も高い</span>':'')+cmpNotes_(c)+'</td>';
+}
+function cmpNotes_(c){
+  if(!c||!c.notes||!c.notes.length) return '';
+  return '<ul class="cmp-nt">'+c.notes.map(function(n){ return '<li>'+(n.who?'<span class="muted">'+esc(n.who)+'：</span>':'')+esc(n.text)+'</li>'; }).join('')+'</ul>';
+}
+function paintCmp_(){
+  var p=$('p-cmp'); if(!p) return;
+  var jobs=AtsCalc.jobList(apps), job=cmpJobNow_();
+  var h='<div class="bar cmp-bar"><h2>評価の比較</h2>';
+  if(!jobs.length){ p.innerHTML=h+'</div><p class="muted">職種の入った応募者がいません。詳細の「応募の職種」を入れると比べられます。</p>'; return; }
+  h+='<div class="fi inl"><label for="cmp-job">職種</label><select id="cmp-job">'+
+    jobs.map(function(j){ return '<option value="'+esc(j)+'"'+(j===job?' selected':'')+'>'+esc(j)+'</option>'; }).join('')+'</select></div>'+
+    '<label class="chk"><input type="checkbox" id="cmp-ended"'+(cmpEnded?' checked':'')+'>選考が終わった方（不採用・辞退・連絡途絶）も出す</label>'+
+    '<button type="button" class="btn" data-act="cmp-reload">読み直す</button></div>'+
+    '<p class="hint">同じ職種の応募者を、設定の評価項目ごとに並べます。数は提出済みの評価の平均（1〜5）で、下に面接官ごとの所見を出します。いちばん高い方に「最も高い」と出します。この表は画面だけで、印刷しません。</p>';
+  if(!cmpData||cmpData.job!==job||cmpData.ended!==!!cmpEnded){ p.innerHTML=h+'<p class="muted" role="status">読み込んでいます…</p>'; loadCmp_(job); return; }
+  if(cmpData.loading){ p.innerHTML=h+'<p class="muted" role="status">読み込んでいます…</p>'; return; }
+  if(cmpData.err){ p.innerHTML=h+'<p class="msg warn" role="alert">'+esc(cmpData.err)+'</p>'; return; }
+  var list=apps.filter(function(a){ return (a.jobs||[]).some(function(j){ return String(j).trim()===job; })&&(cmpEnded||CMP_ENDED.indexOf(a.stage)<0); });
+  var m=AtsCalc.evalCompare(cmpData.rows,list,settings.evalItems);
+  if(cmpData.hidden) h+='<p class="msg warn">あなたがまだ評価を提出していない面接の評価が '+esc(cmpData.hidden)+' 件あります。自分の評価を出す前にほかの方の評価を見ない決まりのため、表に入れていません。</p>';
+  if(!m.cols.length){ p.innerHTML=h+'<p class="muted">この職種で、提出済みの評価のある方はまだいません'+(m.none?'（評価の無い方 '+esc(m.none)+' 人）':'')+'。</p>'; return; }
+  h+='<div class="cmp-wrap" role="region" aria-label="評価の比較の表" tabindex="0"><table class="cmp"><thead><tr><th scope="col" class="cmp-k">項目</th>'+
+    m.cols.map(function(c){ return '<th scope="col"><button type="button" class="ln" data-act="open" data-id="'+esc(c.id)+'">'+esc(c.name)+'</button><br><span class="muted">'+esc(AtsCalc.stageLabel(c.stage))+'・評価'+esc(c.evals)+'件</span></th>'; }).join('')+
+    '</tr></thead><tbody>'+
+    m.rows.map(function(r){ return '<tr'+(r.old?' class="cmp-old"':'')+'><th scope="row" class="cmp-k">'+esc(r.item)+(r.old?'<br><span class="muted">（前の設定の項目）</span>':'')+'</th>'+r.cells.map(function(c){ return cmpCell_(c,r.best); }).join('')+'</tr>'; }).join('')+
+    '<tr class="cmp-all"><th scope="row" class="cmp-k">総合の点</th>'+m.overall.cells.map(function(c){ return cmpCell_(c,m.overall.best); }).join('')+'</tr>'+
+    '</tbody></table></div>'+
+    (m.none?'<p class="muted">この職種で評価がまだ無い方：'+esc(m.none)+' 人（表に出していません）</p>':'');
+  p.innerHTML=h;
+}
+
 function paintDash_(){
   var p=$('p-dash'); if(!p) return;
   if(stageLog==null){ p.innerHTML='<h2>集計</h2><p class="muted">読み込んでいます…</p>'; loadStageLog_(); return; }
@@ -2995,6 +3109,7 @@ function onClick_(e){
   else if(act==='enums-retry') loadEnums_();
   else if(act==='print-sched') printGo_('sched','');
   else if(act==='print-sheet') printGo_('evalsheet',t.getAttribute('data-iv')||'');
+  else if(act==='cmp-reload'){ cmpData=null; paintCmp_(); }
   else if(act==='imp-run') runImport_();
   else if(act==='imp-clear'){ importPlan=null; importStaff=''; paintImport_(); }
   else if(act==='purge') runPurge_();
@@ -3015,6 +3130,8 @@ function onChange_(e){
   if(t.id==='b-mstage'){ mStage=String(t.value); if(filter.stage&&isStage_(mStage)){ filter.stage=mStage; saveFilter_(); } paintBoard_(); refocus_('b-mstage'); return; }
   if(t.id==='d-stage'){ var a=rowById_(curId); if(a&&t.value!==a.stage){ tryMove_(a,t.value).then(function(){ paintDetail_(); }); } return; }
   if(t.id==='ev-who'){ evalSwitch_(String(t.value)); return; }
+  if(t.id==='cmp-job'){ saveCmpJob_(String(t.value)); cmpData=null; paintCmp_(); refocus_('cmp-job'); return; }
+  if(t.id==='cmp-ended'){ cmpEnded=!!t.checked; paintCmp_(); refocus_('cmp-ended'); return; }
   if(t.id==='dash-per'){ dashPeriod=DASH_PERIODS.some(function(x){ return x[0]===t.value; })?t.value:'month'; paintDash_(); return; }
   if(t.id==='d-file'){ uploadFiles_(t.files); try{ t.value=''; }catch(err){ atsNote_('書類の選択', err); } return; }
   if(t.hasAttribute&&t.hasAttribute('data-birth')) birthNorm_(t);
