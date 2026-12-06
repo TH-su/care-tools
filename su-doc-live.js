@@ -135,7 +135,8 @@
   function route(kind) {
     if (fieldDevice()) return Promise.resolve({ gas: true, why: '' });
     return refreshFlags().then(function () {
-      if (!switchOn()) { liveSeen[kind] = false; return { gas: true, why: '', off: true }; }
+      /* unk: スイッチをまだ一度も読めていない（届かない・遅い）。新しい保存先だけの道では「取り直して」の文にする（反証レビュー 2026-12-07） */
+      if (!switchOn()) { liveSeen[kind] = false; return { gas: true, why: '', off: true, unk: !flags() }; }
       if (!hasLoginRecord()) { liveSeen[kind] = false; return { gas: true, why: 'login' }; }
       return loadAuth().then(function (A) {
         if (!A) throw new Error('auth');
@@ -152,7 +153,7 @@
     }).catch(function (e) {
       note('印', e);
       if (liveSeen[kind]) return { err: MSG.mode };
-      return { gas: true, why: '' };
+      return { gas: true, why: '', unk: true };
     });
   }
 
@@ -188,7 +189,8 @@
     list: '書類の一覧を新しい保存先から読めませんでした。少し待ってから、もう一度お試しください。',
     only: '書類は新しい保存先だけで扱います。今は新しい保存先を使えないため、書類を扱えません。管理者へ連絡してください。',
     adminOnly: 'Google ドライブに残っている書類を移せるのは、2段階認証を済ませた管理者だけです。',
-    notyet: 'この機能はまだ使えません（新しい保存先の準備が済んでいません）。管理者へ連絡してください。'
+    notyet: 'この機能はまだ使えません（新しい保存先の準備が済んでいません）。管理者へ連絡してください。',
+    unk: '書類の保存先を確かめられませんでした。通信の状態を確かめ、⟳ で取り直してください。'
   };
   function why(code) { return MSG[String(code || '')] || MSG.put; }
 
@@ -400,7 +402,7 @@
     try { return go(); } catch (e) { note('入居調整', e); return liveOnly ? Promise.resolve({ ok: false, error: MSG.only }) : gasCall(); }
   }
   /* 新しい保存先を使えない時の断り（ログインしていない・使えないアカウント・切り替えた後でない） */
-  function refuseOf(rt) { return { ok: false, error: (rt && rt.why && MSG[rt.why]) || MSG.only }; }
+  function refuseOf(rt) { return { ok: false, error: (rt && rt.why && MSG[rt.why]) || (rt && rt.unk ? MSG.unk : MSG.only) }; }
 
   /* ── Google ドライブに残っている書類を移す（統合 0174・管理者と2段階認証だけ）── */
   var DRIVE_ID_RE = /^[A-Za-z0-9_-]{10,128}$/;

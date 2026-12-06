@@ -76,5 +76,45 @@ console.log('E 行の値は esc を通す');
   vm.runInContext('this.out = afDrvHtml_();', ctx);
   t('E 残っている書類が無い時は、その旨と「調べ直す」', /Google ドライブだけに残っている書類はありません/.test(ctx.out) && /id="syDrvScan"/.test(ctx.out));
 }
-console.log(`\n合格 ${pass} / 不合格 ${fail}`);
-process.exitCode = fail ? 1 : 0;
+console.log('M 移す処理の動き（架空データ・反証レビュー 2026-12-07）');
+async function moveRun(o) {
+  const st = { dl: [], adopt: [], confirms: 0, toasts: [], refreshed: 0, scanned: 0 };
+  const ctx = {
+    afDrv_: { st: 'done', gen: 0, msg: '', err: false, pick: o.pick, list: [
+      { cid: 'case-1', file: { fid: 'drvMIHON0000000001', name: 'a.pdf', mime: 'application/pdf' } },
+      { cid: 'case-1', file: { fid: 'drvMIHON0000000002', name: 'b.pdf', mime: 'application/pdf' } },
+      { cid: 'case-2', file: { fid: 'drvMIHON0000000003', name: 'c.pdf', mime: 'application/pdf' } },
+      { cid: 'case-2', file: { fid: 'drvMIHON0000000004', name: 'd.pdf', mime: 'application/pdf' } }] },
+    filesBusy: !!o.busy, Promise, String,
+    asStr: v => (v == null ? '' : String(v)),
+    toast: m => st.toasts.push(m),
+    afErrWords_: (e, w) => w + 'で失敗',
+    afDlgNote_: () => {},
+    afDrvPaint_: () => {}, renderAll: () => {}, afDrvScan_: () => { st.scanned++; },
+    refreshFiles: () => { st.refreshed++; return Promise.resolve(); },
+    SUDialog: { confirm: () => { st.confirms++; return Promise.resolve(o.confirm !== false); } },
+    SU: { data: { kvRaw: p => { st.dl.push(p.fid); return Promise.resolve(p.fid === o.dlFail ? { ok: false, error: 'x' } : { ok: true, dataB64: 'QQ==', mime: 'application/pdf' }); } } },
+    window: { SUDocLive: { adopt: (cid, f) => { st.adopt.push(f.fid); return Promise.resolve(f.fid === o.already ? { ok: true, already: true } : { ok: true }); } } }
+  };
+  vm.createContext(ctx);
+  vm.runInContext(body('afDrvMove_') + '\nthis.go = afDrvMove_;', ctx);
+  ctx.go();
+  for (let k = 0; k < 50; k++) await new Promise(r => setImmediate(r));
+  return { ctx, st };
+}
+(async () => {
+  const pick = { drvMIHON0000000001: true, drvMIHON0000000003: true, drvMIHON0000000004: true };
+  const a = await moveRun({ pick, already: 'drvMIHON0000000003', dlFail: 'drvMIHON0000000004' });
+  t('M 選んだ書類だけを、確かめた後に1件ずつ取り出して移す', a.st.confirms === 1 && JSON.stringify(a.st.dl) === JSON.stringify(['drvMIHON0000000001', 'drvMIHON0000000003', 'drvMIHON0000000004'])
+    && JSON.stringify(a.st.adopt) === JSON.stringify(['drvMIHON0000000001', 'drvMIHON0000000003']), a.st);
+  t('M 移した・もう移してあった・移せなかったの数を知らせ、失敗の色にする', /移しました 1件・もう移してあった 1件・移せなかった 1件/.test(a.ctx.afDrv_.msg) && a.ctx.afDrv_.err === true, a.ctx.afDrv_.msg);
+  t('M 終わったら書類の処理の止めを外し、一覧を取り直して調べ直す', a.ctx.filesBusy === false && a.st.refreshed === 1 && a.st.scanned === 1);
+  const b = await moveRun({ pick, confirm: false });
+  t('M 確かめで「キャンセル」→ 何も取り出さない・止めを残さない', b.st.dl.length === 0 && b.st.adopt.length === 0 && b.ctx.filesBusy === false);
+  const c = await moveRun({ pick: {} });
+  t('M 何も選んでいない → 確かめを出さず知らせるだけ', c.st.confirms === 0 && c.st.dl.length === 0 && /選んでください/.test(c.st.toasts[0] || ''));
+  const d = await moveRun({ pick, busy: true });
+  t('M ほかの書類の処理中 → 確かめを出さず待つよう知らせる', d.st.confirms === 0 && d.st.dl.length === 0 && /処理中/.test(d.st.toasts[0] || ''));
+  console.log(`\n合格 ${pass} / 不合格 ${fail}`);
+  process.exitCode = fail ? 1 : 0;
+})();

@@ -60,7 +60,7 @@ function world(o = {}) {
     setTimeout, clearTimeout, Promise, Object, Error, String, Number, JSON, Math, Array, Uint8Array, Blob, atob, btoa,
     crypto: crypto.webcrypto,
     localStorage: { get length() { return Object.keys(ls).length; }, key: i => Object.keys(ls)[i], getItem: k => (k in ls ? ls[k] : null), setItem: () => {}, removeItem: () => {} },
-    fetch: async () => ({ ok: true, json: async () => ({ supabase: { docs: !!o.flag } }) }),
+    fetch: async () => { if (o.fetchFail) throw new Error('offline'); return { ok: true, json: async () => ({ supabase: { docs: !!o.flag } }) }; },
     SUAuth: { STATUS: { OK: 'ok' }, check: async () => ({ status: o.status }), client: () => client }
   };
   w.window = w; vm.createContext(w); vm.runInContext(SRC, w);
@@ -87,6 +87,10 @@ const LIVE = { liveOnly: true };
     const w2 = world();
     const r2 = await w2.D.adm({ action: 'filesGet' }, w2.gasCall, LIVE);
     t('N 切り替えた後は新しい保存先の台帳から一覧を作る（Google へ送らない）', w2.st.gas === 0 && r2.ok === true && w2.st.rpcs.includes('doc_list'), r2);
+    /* 反証レビュー 2026-12-07: スイッチを一度も読めない（通信が切れている）時は「新しい保存先だけ」ではなく「取り直して」と出す */
+    const w3 = world({ fetchFail: true });
+    const r3 = await w3.D.adm({ action: 'filesGet', cid: 'case-1' }, w3.gasCall, LIVE);
+    t('N スイッチを読めない（通信が切れている）→ Google へ送らず「取り直して」の文', w3.st.gas === 0 && r3.ok === false && /取り直して/.test(String(r3.error)) && !/新しい保存先だけ/.test(String(r3.error)), r3);
     t('N 断りの文に技術用語を出さない', !/rpc|PGRST|Supabase|storage|bucket/i.test(String((await world({ adm: 'shadow' }).D.adm({ action: 'filesGet' }, () => 0, LIVE)).error)));
   }
   console.log('D ドライブの id（doc_drive_ids）');
