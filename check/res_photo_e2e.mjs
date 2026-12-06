@@ -481,6 +481,7 @@ try {
     labels: Array.from(document.querySelectorAll('.rph-cform label')).length, note: /本人確認だけ/.test(document.querySelector('.rph-cform').textContent),
     ag: document.querySelector('.rph-cform [data-rcf="agreed"]').value }));
   t('12b. 記録の欄: 日付は今日・4つの欄にラベル・利用目的と期限の説明がある・同意は（選ぶ）から始まる', f12.on === '2026-11-07' && f12.labels === 4 && f12.note && f12.ag === '', f12);
+  if (shots) await c12.p.screenshot({ path: path.join(shots, 'res-photo-consent.png'), fullPage: false });
   const cpN = store.calls.filter((c) => c.name === 'res_photo_consent_put').length;
   await c12.p.click('.rph-cform [data-rph="csave"]');
   await c12.p.waitForTimeout(300);
