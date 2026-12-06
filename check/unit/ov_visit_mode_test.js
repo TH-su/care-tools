@@ -127,5 +127,24 @@ console.log('\n— 5. 左右比較とメニュー —');
   t('メニューのボタンは前の URL のまま（ブックマークと同じ・転送で「訪問だけ」へ移る）', /"href": "visit-overview\.html"/.test(IDX));
 }
 
+console.log('\n— 6. 速さの記録と不具合の報告の画面名（2026-12-06） —');
+{
+  const ctxOf = (path, mode) => ({ location: { pathname: path }, document: { documentElement: { getAttribute: (k) => (k === 'data-ov-mode' ? mode : null) } } });
+  const PERF = read('su-perf.js');
+  const m = /\n  function appName\(\) \{[\s\S]*?\n  \}\n/.exec(PERF);
+  t('su-perf.js の画面名の関数が見つかる', !!m);
+  const appName = (path, mode) => vm.runInNewContext(m[0] + '\nappName();', ctxOf(path, mode));
+  t('速さの記録：訪問の盤面は visit-overview.html', appName('/care-tools/support-overview.html', 'visit') === 'visit-overview.html');
+  t('速さの記録：全支援の盤面は support-overview.html のまま', appName('/care-tools/support-overview.html', null) === 'support-overview.html');
+  t('速さの記録：ほかの画面は印があっても変えない', appName('/care-tools/care-schedule.html', 'visit') === 'care-schedule.html');
+  const REP = read('su-report.js');
+  const r = /\n  var FILE = [^\n]*\n  \/\*[^\n]*\*\/\n  try \{[^\n]*\n/.exec(REP);
+  t('su-report.js の画面名の行が見つかる', !!r);
+  const file = (path, mode) => vm.runInNewContext(r[0] + '\nFILE;', ctxOf(path, mode));
+  t('不具合の報告：訪問の盤面は visit-overview.html（自動報告の間引きも分かれる）', file('/care-tools/support-overview.html', 'visit') === 'visit-overview.html');
+  t('不具合の報告：全支援の盤面は support-overview.html のまま', file('/care-tools/support-overview.html', null) === 'support-overview.html');
+  t('不具合の報告：ほかの画面は印があっても変えない', file('/care-tools/index.html', 'visit') === 'index.html');
+}
+
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 process.exit(fail ? 1 : 0);
