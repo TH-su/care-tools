@@ -95,9 +95,54 @@ const pressCloud = async () => {
   await new Promise((r) => setTimeout(r, 4000));
   return bs.length;
 };
+/* 架空の勤務表（シフト）の答え（shift_pull）。勤怠管理・シフト作成の絵で「シフトが移っていない」の帯を出さないため。職員は架空の見本の名前だけ */
+const SHIFT_STAFF = [
+  { id: 'sK01', name: '見本 一郎', mainDivision: '施設', employment: '常勤' },
+  { id: 'sK02', name: '見本 二美', mainDivision: '訪問', employment: 'パート' },
+  { id: 'sK03', name: '見本 三郎', mainDivision: '通所', employment: '常勤' },
+];
+function shiftPlan(ym, days) {
+  const cells = {}; const marks = ['早', '日1', '遅', '日2'];
+  SHIFT_STAFF.forEach((st, i) => { cells[st.id] = {}; for (let d = 1; d <= days; d++) if ((d + i) % 7 !== 0 && (d + i) % 7 !== 3) cells[st.id][String(d)] = marks[(d + i) % 4]; });
+  return { cells, meta: { confirmedAt: 1 } };
+}
+function shiftEntries() {
+  const ent = (data) => ({ data, rev: 1, updatedAt: '2026-01-10T00:00:00Z' });
+  return { staff: ent(SHIFT_STAFF), symbols: ent([]), settings: ent({ breakThresholdH: 6, breakH: 1, nightBreakH: 2, paidLeaveCountsAsWork: true, fteBaseHours: 160, weekStartDow: 6 }),
+    'sched:2025-12:plan': ent(shiftPlan('2025-12', 31)), 'sched:2026-01:plan': ent(shiftPlan('2026-01', 31)), 'sched:2026-02:plan': ent(shiftPlan('2026-02', 28)) };
+}
+const SHIFT_ROUTE = { match: SB + '/rest/v1/rpc/shift_pull', handle: (route) => {
+  let p = {}; try { p = JSON.parse(route.request().postData() || '{}'); } catch (e) { p = {}; }
+  const all = shiftEntries(); const want = Array.isArray(p.p_keys) && p.p_keys.length ? p.p_keys : Object.keys(all);
+  const entries = {}; want.forEach((k) => { if (all[k]) entries[k] = all[k]; });
+  return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ ok: true, role: 'rw', entries }) });
+} };
+/* 申送ビューアの受け口の架空の答え（events は架空の2名の申し送り・ほかは中身なし・flow_e2e の偽物と同じ形） */
+const MSK_URL = 'https://script.google.com/macros/s/CHECK-HELP-MSK/exec';
+function mskDay(off) { return new Date(FIXED_TIME.getTime() + 9 * 3600e3 + off * 86400e3).toISOString().slice(0, 10); }
+const MSK_ROUTE = { match: (u) => String(u).startsWith(MSK_URL), handle: (route) => {
+  let b = {}; try { b = JSON.parse(route.request().postData() || '{}'); } catch (e) { b = {}; }
+  let out = { ok: true };
+  if (b.action === 'events') {
+    const y = mskDay(-1), t = mskDay(0), got = [];
+    for (let i = -60; i <= 0; i++) got.push(mskDay(i));
+    out = { ok: true, from: b.from, to: b.to, ingestedDates: got, events: [
+      { kind: 'resident', name: '見本 一郎', date: t, time: '08:30', shift: 'day', body: '朝食は全量。表情も穏やか。' },
+      { kind: 'resident', name: '見本 一郎', date: y, time: '21:00', shift: 'night', body: '夜間は良眠。巡視時に変わりなし。' },
+      { kind: 'resident', name: '見本 花子', date: y, time: '14:00', shift: 'day', body: '散歩に参加。帰室後に水分200ml。' }] };
+  } else if (b.action === 'measures') out = { ok: true, rows: [] };
+  return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(out) });
+} };
+/* 写しの見比べの「本番の健康」（save_health）の架空の答え: 全部の種類が切り替え済み・失敗0・写し返しは10分前 */
+function healthRows() {
+  const at = new Date(FIXED_TIME.getTime() - 10 * 60e3).toISOString();
+  return { ok: true, now: FIXED_TIME.toISOString(), rows: ['res', 'tp', 'adm', 'stf', 'sup', 'sa', 'geno', 'doc_stf', 'doc_adm', 'weight']
+    .map((k, i) => ({ kind: k, mode: 'live', ok: 3 + i, fails: {}, last_mirror_at: at, last_kind: 'ack', mirror_seen: true, pending: 0, oldest_pending_at: null })) };
+}
+
 const SHOTS = {
   /* 写しの見比べ: 知らない関数にも空の一覧で答える（「データベースの準備が足りません」の帯を出さない） */
-  'shadow-check': { rpcEmpty: true },
+  'shadow-check': { rpcEmpty: true, rpc: { save_health: () => healthRows() } },
   'index': { file: 'index.html' },
   'visit-overview': { file: 'support-overview.html?view=visit', fixture: 'work-schedule', prepare: pressCloud },
   'kintai-clock': { fixture: 'kintai' },
@@ -120,6 +165,26 @@ const SHOTS = {
   'overview-compare': { fixture: 'work-schedule', before: 'work-schedule.html', prepare: pressCloud },
   'hospital-visit': { storage: { su_backend_flags: JSON.stringify({ supabase: { master_live: true } }) } },
   'kintai-self': { fixture: 'kintai' },
+  'kintai': { storage: { su_backend_flags: JSON.stringify({ supabase: { shift: true } }) }, routes: [SHIFT_ROUTE] },
+  'shift-app': { storage: { su_backend_flags: JSON.stringify({ supabase: { shift: true } }), su_sync_common: JSON.stringify({ endpoint: 'https://script.google.com/macros/s/CHECK-FIXTURE-DUMMY/exec', token: 'check-dummy', updatedAt: 1 }) }, routes: [SHIFT_ROUTE] },
+  'moushiokuri-viewer': { storage: { msk_cfg: JSON.stringify({ url: MSK_URL, token: 'check-dummy' }) }, routes: [MSK_ROUTE], prepare: async () => {
+    let b = null;
+    for (let i = 0; i < 50 && !b; i++) { b = Array.from(document.querySelectorAll('button')).find((x) => /^見本 一郎/.test(x.textContent.trim()) && x.offsetParent); if (!b) await new Promise((r) => setTimeout(r, 100)); }
+    if (!b) return 'no';
+    b.click(); window.scrollTo(0, 0); return 'ok';
+  } },
+  'training-plan': {
+    storage: { su_sync_common: JSON.stringify({ endpoint: 'https://script.google.com/macros/s/CHECK-FIXTURE-DUMMY/exec', token: 'check-dummy', updatedAt: 1 }) },
+    respond: (b) => (b && b.action === 'get' && b.key === 'care_schedule_v2')
+      ? { ok: true, rev: 1, data: { residents: [
+        { masterId: 'T01', name: '架空 一郎', events: [{ serviceType: 'daycare', dayOfWeek: 1, startTime: '09:30', endTime: '16:00' }] },
+        { masterId: 'T02', name: '見本 花子', events: [{ serviceType: 'daycare', dayOfWeek: 3, startTime: '09:30', endTime: '16:00' }] }] } }
+      : (b && b.action === 'get' && b.key === 'training_plan:index')
+        ? { ok: true, rev: 1, data: { v: 1, rows: {
+          T01: { nameNorm: '架空一郎', latestPlanId: 'P-T01-1', latestPlanDate: '2025-12-01', nextDue: '2026-03-01', status: 'signed', count: 1, gapCount: 0, prevMismatch: 0, missingCount: 0, aiDraftCount: 0, stop: null } } } }
+        : undefined
+  },
+  'app-access': { rpc: { app_access_get: { ok: true, config: null, updatedAt: null } } },
   /* 消耗品管理: 接続先の無い端末では「接続先がまだ設定されていません」だけになるので、画面のメモリへ架空の品目を入れて一覧を描く（材料 supplies.mjs と同じ見本の語） */
   'supplies': { fixture: 'supplies', prepare: async () => {
     for (let i = 0; i < 50 && typeof ST !== 'object'; i++) await new Promise((r) => setTimeout(r, 100));
@@ -176,13 +241,17 @@ for (const key of pages) {
     return route.abort();
   });
   if (fx) {
+    /* 画面ごとの答え（cfg.respond）があれば、材料の答えより先に聞く（undefined なら材料の答え） */
+    const answer = (body) => { const v = cfg.respond ? cfg.respond(body) : undefined; return v === undefined ? fx.respond(body) : v; };
     if (fx.match && fx.respond) await context.route(fx.match, (route) => {
       let body = {}; try { body = JSON.parse(route.request().postData() || '{}'); } catch (e) { /* 本文なし */ }
-      if (DEBUG) { const a = fx.respond(body); console.log('  GAS ' + (body.action || '?') + ' ' + (body.key || (body.keys || []).join(',') || '').slice(0, 80) + ' → ' + JSON.stringify(a).slice(0, 120)); }
-      route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(fx.respond(body)) });
+      if (DEBUG) { const a = answer(body); console.log('  GAS ' + (body.action || '?') + ' ' + (body.key || (body.keys || []).join(',') || '').slice(0, 80) + ' → ' + JSON.stringify(a).slice(0, 120)); }
+      route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(answer(body)) });
     });
     for (const rt of (fx.routes || [])) if (rt && rt.match && rt.handle) await context.route(rt.match, rt.handle);
   }
+  /* 画面ごとに足す横取り（材料の横取りより後に足す＝こちらが先に効く） */
+  for (const rt of (cfg.routes || [])) if (rt && rt.match && rt.handle) await context.route(rt.match, rt.handle);
   await context.addInitScript((st) => { try { for (const k of Object.keys(st)) localStorage.setItem(k, st[k]); } catch (e) { /* 入れられない時は空の画面 */ } }, storage);
   await context.addInitScript(() => {
     document.addEventListener('DOMContentLoaded', () => {
