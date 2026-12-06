@@ -259,7 +259,7 @@ if (run(1) || run(2)) {
     const putsAfter = env.st.rpc.slice(rpcMark).filter((r) => r.fn === 'kv_put');
     t('(1) 押した後の送信はどれも予約が入っている（予約の無い姿を送らない）', putsAfter.length >= 1 && putsAfter.every((r) => { const x = ((r.body.p_data && r.body.p_data.residents) || []).find((y) => y && y.id === 'fl01'); return x && Array.isArray(x.nextPlans) && x.nextPlans.length === 1; }), rpcAfter());
     const srvMe = (env.st.sbKv.data.residents || []).find((x) => x && x.id === 'fl01');
-    t('(a) 今の画面の保存には版の印（csAppVer 2026112701）が付き、門を通る', sent && sent.body.p_data.csAppVer === 2026112701 && !env.st.oldapp && ((srvMe && srvMe.nextPlans) || []).length === 1, { ver: sent && sent.body.p_data && sent.body.p_data.csAppVer, oldapp: env.st.oldapp || 0, srv: ((srvMe && srvMe.nextPlans) || []).length, rpc: rpcAfter() });
+    t('(a) 今の画面の保存には版の印（csAppVer 2026120501）が付き、門を通る', sent && sent.body.p_data.csAppVer === 2026120501 && !env.st.oldapp && ((srvMe && srvMe.nextPlans) || []).length === 1, { ver: sent && sent.body.p_data && sent.body.p_data.csAppVer, oldapp: env.st.oldapp || 0, srv: ((srvMe && srvMe.nextPlans) || []).length, rpc: rpcAfter() });
     t('(a) 版の印は端末の控え・サーバーに保存した中身に入らない', !(await lsRaw(page)).includes('csAppVer') && !JSON.stringify(env.st.sbKv.data).includes('csAppVer'));
     t('(1) 集計の段に「次の計画 M/D〜」が出る', await page.evaluate(() => /^次の計画 \d+\/\d+〜$/.test(document.getElementById('cs-plan-badge').textContent)));
     await page.close();
@@ -581,7 +581,7 @@ if (run(11)) {
       const t0 = Date.now(); await SYNC.push(); return Date.now() - t0;
     });
     const sent = env.st.rpc.filter((r) => r.fn === 'kv_put').slice(n0);
-    t('(11) 答えを待ってから送り（' + ms + 'ミリ秒）、送った本文に版の印（2026112701）が付いて門を通る', sent.length >= 1 && sent[0].body.p_data.csAppVer === 2026112701 && ms >= 750 && !env.st.oldapp
+    t('(11) 答えを待ってから送り（' + ms + 'ミリ秒）、送った本文に版の印（2026120501）が付いて門を通る', sent.length >= 1 && sent[0].body.p_data.csAppVer === 2026120501 && ms >= 750 && !env.st.oldapp
       && env.st.sbKv.data.residents.find((x) => x.id === 'fl01').events[0].notes === '待ちの架空の直し', { ms, ver: sent[0] && sent[0].body.p_data.csAppVer, oldapp: env.st.oldapp });
     t('(11) 端末の控え・サーバーに保存した中身に版の印が入らない', !(await lsRaw(page)).includes('csAppVer') && !JSON.stringify(env.st.sbKv.data).includes('csAppVer'));
     await page.close();
@@ -612,7 +612,7 @@ if (run(12)) {
         const t0 = Date.now(); const ok = await SYNC.push(); return { ok, ms: Date.now() - t0, oldApp: !!SYNC._oldApp, dirty: SYNC._dirty === true, retry: !!SYNC._oldAppRetry };
       });
       const log = (env.st.sbKv.log || []).slice(n0);
-      t('(12a) 送信はちょうど2本: 印なしで oldapp → 印つき（2026112701）で通る', log.length === 2 && log[0].ver === null && log[0].result === 'oldapp' && log[1].ver === 2026112701 && log[1].result === 'ok', log);
+      t('(12a) 送信はちょうど2本: 印なしで oldapp → 印つき（2026120501）で通る', log.length === 2 && log[0].ver === null && log[0].result === 'oldapp' && log[1].ver === 2026120501 && log[1].result === 'ok', log);
       t('(12a) 口の確かめは送信の間に1本だけ（確かめの最中の答えを待つ）', gateCalls(env) - g0 === 1, gateCalls(env) - g0);
       t('(12a) 保存は成功（' + r.ms + 'ミリ秒）・古い版の印を立てない・未送信が残らない・送り直しの印は戻る', r.ok === true && r.oldApp === false && r.dirty === false && r.retry === false && r.ms >= 4000, r);
       t('(12a) 帯「この画面は古い版です」は出ない', !(await bandOn(page)));
@@ -640,7 +640,7 @@ if (run(12)) {
       });
       await sleep(1500);
       const log = (env.st.sbKv.log || []).slice(n0);
-      t('(12b) 送信は1本だけ（印つき・oldapp）・送り直さない', log.length === 1 && log[0].ver === 2026112701 && log[0].result === 'oldapp', { log, 送る前: pre, 数え始めより前の送信: preLog, 答え: r });
+      t('(12b) 送信は1本だけ（印つき・oldapp）・送り直さない', log.length === 1 && log[0].ver === 2026120501 && log[0].result === 'oldapp', { log, 送る前: pre, 数え始めより前の送信: preLog, 答え: r });
       t('(12b) 口を確かめ直さない', gateCalls(env) === g0, [g0, gateCalls(env)]);
       t('(12b) 止めて案内（古い版の印・未送信は端末に残る・帯が出る）', r.ok === false && r.oldApp === true && r.dirty === true && await bandOn(page), r);
       await page.close();
@@ -690,7 +690,7 @@ if (run(12)) {
       await page.evaluate(() => SYNC.push());
       await sleep(1500);
       const log = env.st.sbKv.log || [];
-      t('(12d) 送信は全部でちょうど2本: 印なしで oldapp → 印つきで oldapp（3本目は送らない）', log.length === 2 && log[0].ver === null && log[0].result === 'oldapp' && log[1].ver === 2026112701 && log[1].result === 'oldapp', log);
+      t('(12d) 送信は全部でちょうど2本: 印なしで oldapp → 印つきで oldapp（3本目は送らない）', log.length === 2 && log[0].ver === null && log[0].result === 'oldapp' && log[1].ver === 2026120501 && log[1].result === 'oldapp', log);
       t('(12d) 止めて案内（古い版の印・未送信は端末に残る・帯が出る・送り直しの印は戻る）', await page.evaluate(() => !!SYNC._oldApp && SYNC._dirty === true && !SYNC._oldAppRetry) && await bandOn(page), r);
       await page.close();
     } finally { endChecks(env, '(12d)'); await env.context.close(); }

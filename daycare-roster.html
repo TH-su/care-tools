@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme="keep-font">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-ecrzRfaShOj+aOFbPNVydIjDJZkfqS24RbNnAo838hg='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-yjllcFTxV487WPFxwcz7ZQZHQFpD1471Ia9hupjhS/Y='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-11-16">
@@ -897,7 +897,7 @@ function syncTarget() {
    ★action で名前付き契約（kvGet / kvPut）へ振り分ける。逃げ道の kvRaw に主経路を通したままだと、
      rev 楽観ロックの契約がデータ層を一度も通らず、バックエンドを差し替える時に結局ここを
      もう一度書き直すことになる（＝Phase 0 の目的が果たせない）。 */
-var DCR_APP_VER = 2026112701;   /* 週間計画の画面の CS_APP_VER と同じ数 */
+var DCR_APP_VER = 2026120501;   /* 週間計画の画面の CS_APP_VER と同じ数 */
 function dcrStripAppVer_(j) {
   try {
     if (j && typeof j === 'object' && j.data && typeof j.data === 'object' && Object.prototype.hasOwnProperty.call(j.data, 'csAppVer')) { var d = Object.assign({}, j.data); delete d.csAppVer; return Object.assign({}, j, { data: d }); }

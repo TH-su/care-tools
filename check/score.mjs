@@ -15,10 +15,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { listPages, parseArgs, startServer, loadPlaywright, ensureDir } from './lib.mjs';
-import { scorePage, localAssets, isOwnScript, AXES, ITEMS, AXIS_POINTS } from './score-calc.mjs';
+import { scorePage, localAssets, isOwnScript, AXES, ITEMS, AXIS_POINTS, SCORE_EXCLUDE, SCORE_EXCLUDE_PAGES } from './score-calc.mjs';
 
-/* 採点しない画面（移転の案内だけの画面） */
-export const EXCLUDE = ['kotowaza-jiten.html'];
+/* 採点しない画面（移転の案内・転送だけのページ）。表と理由は check/score-calc.mjs の SCORE_EXCLUDE */
+export const EXCLUDE = SCORE_EXCLUDE_PAGES;
 
 const args = parseArgs(process.argv.slice(2));
 const repoDir = path.resolve(args.dir || '.');
@@ -134,7 +134,8 @@ L.push('# 画面ごとの商用の点（機械の物差し・仮置きの配点�
 L.push(`- 日時: ${out.generatedAt}　コミット: ${out.commit ? out.commit.slice(0, 7) : '不明'}`);
 L.push(`- 画面: ${results.length}　全体の平均: **${fmt(avg)}** / 100`);
 L.push(`- 動的の項目: ${!DYNAMIC ? '測っていない' : dyn.note ? '測れなかった（' + dyn.note + '）' : '測った（測れなかった画面は表の右の列）'}。未測定は点から外し、満点を比例で直す`);
-L.push('- 各軸 ' + AXIS_POINTS + '点。「対象外」「未測定」の項目は点から外す。採点は知らせであって門ではない', '');
+L.push('- 各軸 ' + AXIS_POINTS + '点。「対象外」「未測定」の項目は点から外す。採点は知らせであって門ではない');
+L.push('- 採点しない画面（平均に入れない）: ' + SCORE_EXCLUDE.map((x) => `${x.page}（${x.kind === 'transfer' ? '転送だけ→ ' + x.to : '移転の案内だけ'}）`).join('・'), '');
 L.push('| 画面 | 合計 | ' + AXES.map((a) => a.label.replace(/（.*）/, '')).join(' | ') + ' | 動的 |');
 L.push('|---|---:|' + AXES.map(() => '---:').join('|') + '|---|');
 for (const r of [...results].sort((a, b) => (a.total ?? 999) - (b.total ?? 999) || a.page.localeCompare(b.page))) {

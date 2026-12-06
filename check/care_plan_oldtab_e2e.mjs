@@ -356,9 +356,9 @@ if (run('G')) {
   const editPush = (page, note) => page.evaluate((n) => { const r = DB.residents.find((x) => x.id === 'fl03'); if (r.events[0]) r.events[0].notes = n; saveDB(); if (SYNC._pushTimer) { clearTimeout(SYNC._pushTimer); SYNC._pushTimer = null; } return SYNC.push(); }, note);
   for (const c of [
     { k: 'G1', title: '0136 より前（口が無い・印を除かずに保存する）・予約あり', gate: false, pre0136: true, dirty: false, want: null },
-    { k: 'G2', title: '0136 あり（口が答える）・予約あり', gate: true, pre0136: false, dirty: false, want: 2026112701 },
+    { k: 'G2', title: '0136 あり（口が答える）・予約あり', gate: true, pre0136: false, dirty: false, want: 2026120501 },
     { k: 'G3', title: '0136 より前の本番に印が保存されていた（取得した中身に csAppVer）・口が無い', gate: false, pre0136: true, dirty: true, want: null },
-    { k: 'G4', title: '取得した中身に csAppVer があり、口は答える', gate: true, pre0136: false, dirty: true, want: 2026112701 },
+    { k: 'G4', title: '取得した中身に csAppVer があり、口は答える', gate: true, pre0136: false, dirty: true, want: 2026120501 },
   ]) {
     const db = planDb(); if (c.dirty) db.csAppVer = 2026112701;
     const env = await makeEnv({ db, gate: c.gate, pre0136: c.pre0136 });
