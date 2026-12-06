@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-gIOjkOrDfP13+5g2vhEeUeRXeksYH/BHD5Ut2z9MM10=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-wC9uD0MJEj9fabLgZkF4n1nzpGsCKI7g+StBr5+mSDk=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <!-- 検索エンジンにこのページと配下ツールを辿らせない。
@@ -26,6 +26,7 @@
        担当者会議の記録が数えて残した前回から6か月の件数（cm_menu_due・件数と数えた日だけ・氏名なし）も同じ作りで読む（2026-11-13）。
        未送信の一覧が数えて残した送信待ちの件数（unsent_menu_due・件数と数えた日だけ・種類名と氏名なし）も同じ作りで読む（2026-11-14）。
        受診連絡が数えて残した結果がまだの受診の件数（hv_menu_due・件数と数えた日だけ・氏名と病院名なし）も同じ作りで読む（2026-11-28）。
+       事故報告書が数えて残した提出の期限（acc_menu_due・期限の日付と期限を数えられない件数と数えた日だけ・氏名と番号なし）も同じ作りで読む（2026-12-06）。
        管理者（Google＋2段階認証）でログイン中の事務所の端末でだけ、写しの記録（master_sync_runs の at・failed だけ）を読み、
        最後の成功が24時間より前なら入居者マスタのタイルに札を出す（su-sync-stale.js・2026-10-26 本人指示）。札に出すのは時刻だけ。
      ★端末に書くのは、見出しの毬を押した時の毬の柄（su_menu_ball・値は 'fuji'・'kiku'・'asanoha' だけ）だけで、
@@ -85,7 +86,7 @@
 <style>
 /* care-tools 共通の CSS 変数体系（各アプリと同じ見た目に揃える）。
    このページは氏名・記録を持たない。localStorage は読み取りのみ（端末用途 su_device_role・メニューの設定の控え su_menu_v1・
-   期限の件数の控え tp_menu_due・eql_menu_due・cm_menu_due・hv_menu_due・未送信の件数の控え unsent_menu_due・毬の柄 su_menu_ball）。毬の柄だけは、毬を押した時に su-menu.js の SUMenu.setBall が書く。 */
+   期限の件数の控え tp_menu_due・eql_menu_due・cm_menu_due・hv_menu_due・acc_menu_due・未送信の件数の控え unsent_menu_due・毬の柄 su_menu_ball）。毬の柄だけは、毬を押した時に su-menu.js の SUMenu.setBall が書く。 */
 /* 現場端末では事務所専用のタイルを出さない（押してもブロック画面になるだけの行き止まりを作らない）。
    ★data-office-only を付ける条件＝リンク先が su_device_role==='field' で起動をブロックするタイル。
    ★現在この属性が付いているのは誕生日一覧・入居調整・接続設定の3つ
@@ -548,7 +549,8 @@ main {
      "nm": "事故報告書",
      "note": "行政へ出す事故の報告",
      "officeOnly": true,
-     "_why": "事故報告書（2026-11-28 本人指示）。行政の様式（自社で手を入れた版）を写した紙を、入居者マスタの値を入れて書き、利用者ごとに残して印刷する。区分の末尾に足す（途中へ挿すと上の指定ペアの行割りが崩れる）。officeOnly: 入居者の状態・事故の中身を扱う事務所業務のため現場端末では出さない（アプリ側も現場端末では何も読まず、ログインの役割を su-app-gate.js で確かめる＝二重）"
+     "due": "acc_menu_due",
+     "_why": "事故報告書（2026-11-28 本人指示）。due: 事故報告書の画面が事務所の端末で読み込めた時に残した提出の期限（acc_menu_due・期限の日付と期限を数えられない件数と数えた日だけ・氏名と番号なし）の札「期限切れn・次はあとn日・期限を数えられないn」（2026-12-06 本人指示・ほかの札と同じく現場端末では読まない）。行政の様式（自社で手を入れた版）を写した紙を、入居者マスタの値を入れて書き、利用者ごとに残して印刷する。区分の末尾に足す（途中へ挿すと上の指定ペアの行割りが崩れる）。officeOnly: 入居者の状態・事故の中身を扱う事務所業務のため現場端末では出さない（アプリ側も現場端末では何も読まず、ログインの役割を su-app-gate.js で確かめる＝二重）"
     }
    ]
   },
@@ -685,7 +687,9 @@ main {
      eq（2026-11-13 代表者の指示・設備・修繕の記録）: {"v":1,"at":…,"eq":true,"overdue":n,"soon":n,"legal":n} は点検・清掃の期限で、
      「期限切れn・30日以内n」と書く。legal（法定の期限切れ・overdue の内数）は dueLegal が別の赤の札にする。legal が overdue より多い時は出さない
      cm（2026-11-13 代表者の決定・担当者会議の記録・仮置き）: {"v":1,"at":…,"cm":true,"overdue":n,"soon":n} は前回から6か月の期限で、
-     「期限切れn・30日以内n（6か月の分だけ・m/d時点）」と書く（認定の更新・区分変更・退院の後は数えていないため、注記で分かるようにする） */
+     「期限切れn・30日以内n（6か月の分だけ・m/d時点）」と書く（認定の更新・区分変更・退院の後は数えていないため、注記で分かるようにする）
+     acc（2026-12-06 本人指示・事故報告書）: {"v":1,"at":…,"acc":true,"due":["YYYY-MM-DD"…（500件まで）],"open":n} は提出の期限の日付と、期限を数えられない件数（最終報告の日数が施設情報に無い・発生日が無い）。
+     今日の日付で数え、「期限切れa・次はあとd日（今日なら「今日まで」）・期限を数えられないn（m/d時点）」と書く。形が1つでも違えば出さない */
   function dueText(raw, today, role) {
     var d;
     try { d = JSON.parse(raw); } catch (e) { return ''; }
@@ -718,6 +722,21 @@ main {
       if (d.hv !== true || !dueNum(d.wait)) return '';
       return d.wait > 0 ? '結果まだ' + d.wait + when : '';
     }
+    if (d.acc != null) {
+      if (d.acc !== true || !Array.isArray(d.due) || d.due.length > 500 || !dueNum(d.open)) return '';
+      var tdn = dueDay(String(today)), od = 0, next = null;
+      if (tdn === null) return '';
+      for (var a = 0; a < d.due.length; a++) {
+        var dn = typeof d.due[a] === 'string' ? dueDay(d.due[a]) : null;
+        if (dn === null) return '';
+        if (dn < tdn) od++; else if (next === null || dn - tdn < next) next = dn - tdn;
+      }
+      var acp = [];
+      if (od > 0) acp.push('期限切れ' + od);
+      if (next !== null) acp.push(next === 0 ? '今日まで' : '次はあと' + next + '日');
+      if (d.open > 0) acp.push('期限を数えられない' + d.open);
+      return acp.length ? acp.join('・') + when : '';
+    }
     if (d.eq != null) {
       if (!dueEq(d)) return '';
       var eqp = [];
@@ -744,6 +763,14 @@ main {
     if (!parts.length) return '';
     /* 年が違う時は年も書く（去年の同じ月日を今年の日と読み違えないため） */
     return parts.join('・') + when;
+  }
+  /* YYYY-MM-DD を日の通し番号にする（実在しない日・形の違う文字は null・時差に左右されない Date.UTC） */
+  function dueDay(s) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+    if (!m) return null;
+    var t = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])), dt = new Date(t);
+    if (dt.getUTCFullYear() !== Number(m[1]) || dt.getUTCMonth() !== Number(m[2]) - 1 || dt.getUTCDate() !== Number(m[3])) return null;
+    return Math.round(t / 86400000);
   }
   function dueNum(n) { return typeof n === 'number' && isFinite(n) && n >= 0 && n <= 9999 && Math.floor(n) === n; }
   function dueEq(d) { return d.eq === true && dueNum(d.overdue) && dueNum(d.soon) && dueNum(d.legal) && d.legal <= d.overdue; }

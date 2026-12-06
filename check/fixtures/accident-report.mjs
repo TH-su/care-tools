@@ -1,7 +1,8 @@
 /* check/fixtures/accident-report.mjs — 事故報告書を、架空の入居者・架空の報告で開くための材料（2026-11-28 新設）
  *
  * snap.mjs の材料の形（URL・match・storage・routes・sheets・respond）。
- *   sheets … 事故報告書の紙（SUPrint の 'accident'・A4 縦）を、普通の文量（2ページ）と長い文量（2ページ＋別紙）の2通りで撮る
+ *   sheets … 事故報告書の紙（SUPrint の 'accident'・A4 縦）を、普通の文量（2ページ）と長い文量（2ページ＋別紙）の2通りで撮る。
+ *            月ごとの集計の紙（SUPrint の 'accstats'・A4 縦・2026年3月）も撮る（2026-12-06）
  * 手元の確かめ（ブラウザで開いて押す）でも同じ routes で通信を横取りする:
  *   storage … 事務所PCとして開き、架空の事務所のアカウントでログインしている端末にする
  *   routes  … 切り替えスイッチ（su-backend.json）は master_live だけ入（入居者マスタは新しい保存先から読む道）。
@@ -68,12 +69,17 @@ export function seed() {
 }
 
 const EDIT_KEYS = ['id', 'resident_id', 'resident_name', 'occurred_on', 'report_kind', 'report_no', 'submit_date', 'prev_id', 'data'];
+/* 架空の提出の期限（出典の URL は架空の example.jp） */
+export const DEADLINES = { firstDays: 5, firstNote: '見本の注記', finalDays: 30, sourceUrl: 'https://example.jp/accident', checkedOn: '2026-12-06' };
 const SAMPLE_PROFILE = new globalThis.URL('../../facility-profile.sample.json', import.meta.url);
 const PROFILE_ROUTE = {
   match: '**/facility-profile.json',
   async handle(route) {
     const fs = await import('node:fs');
-    return route.fulfill({ status: 200, contentType: 'application/json; charset=utf-8', body: fs.readFileSync(SAMPLE_PROFILE, 'utf8') });
+    /* 提出の期限（accidentReport.deadlines・2026-12-06）は見本の施設情報に書かないので、ここで架空の値を足して返す（期限の欄と集計の紙を撮るため） */
+    const prof = JSON.parse(fs.readFileSync(SAMPLE_PROFILE, 'utf8'));
+    prof.accidentReport = Object.assign({}, prof.accidentReport, { deadlines: DEADLINES });
+    return route.fulfill({ status: 200, contentType: 'application/json; charset=utf-8', body: JSON.stringify(prof) });
   },
 };
 const FLAGS_ROUTE = { match: '**/su-backend.json*', handle: (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ supabase: { master_live: true } }) }) };
@@ -147,6 +153,17 @@ export function routesFor(opt = {}) {
       if (/\/rest\/v1\/rpc\/my_account/.test(u)) return json({ role: 'office', mfa: false });
       if (/\/rest\/v1\/allowed_accounts/.test(u)) return json({ role: 'office', label: '' });
       if (/\/rest\/v1\/rpc\/app_access_mine/.test(u)) return json({ ok: true, role: 'office', rules: null, mine: null, updatedAt: null });
+      /* 期限の見張りと月ごとの集計の読み取り（表 acc_reports を直接・data は5つの鍵だけ・取り消した行も cancelled_at つき・offset と limit で頁に分ける） */
+      if (/\/rest\/v1\/acc_reports\b/.test(u) && req.method() === 'GET') {
+        if (log) log.push({ name: 'acc_reports', body: u.slice(u.indexOf('?')) });
+        const q = new globalThis.URL(u).searchParams, off = Number(q.get('offset')) || 0, lim = q.get('limit') == null ? Infinity : Number(q.get('limit'));
+        const rows = db.slice().sort((a, b) => (a.occurred_on == null ? (b.occurred_on == null ? String(a.id).localeCompare(String(b.id)) : 1) : b.occurred_on == null ? -1
+          : (String(b.occurred_on).localeCompare(String(a.occurred_on)) || String(a.id).localeCompare(String(b.id)))))
+          .map((r) => ({ id: r.id, resident_id: r.resident_id, resident_name: r.resident_name, occurred_on: r.occurred_on, report_kind: r.report_kind, report_no: r.report_no, submit_date: r.submit_date,
+            prev_id: r.prev_id, updated_at: r.updated_at, cancelled_at: r.cancelled_at || null, kind: (r.data && r.data.kind) || null, place: (r.data && r.data.place) || null,
+            careLevel: (r.data && r.data.careLevel) || null, occurHour: (r.data && r.data.occurHour) || null, sent: r.data && 'sent' in r.data ? r.data.sent : null }));
+        return json(rows.slice(off, off + lim));
+      }
       const m = /\/rest\/v1\/rpc\/([a-z_]+)/.exec(u);
       if (!m) return missing();
       let p = {};
@@ -177,9 +194,21 @@ function sheetPrep(arg) {
     return !!(await wait(() => document.body.classList.contains('su-printing')));
   })(arg);
 }
+/* 月ごとの集計の紙（A4 縦・SUPrint の 'accstats'）。集計の画面を開き、2026年3月を選んで押した時と同じ道（statsPrint_）で組む */
+function statsPrep(arg) {
+  return (async (a) => {
+    const wait = async (fn) => { for (let i = 0; i < 150; i++) { let v = null; try { v = fn(); } catch (e) { v = null; } if (v) return v; await new Promise((r) => setTimeout(r, 100)); } return null; };
+    if (!(await wait(() => typeof showStats_ === 'function' && window.SUPrint && view === 'app' && chainState === 'ok'))) return false;
+    window.print = function () {};
+    showStats_(); statsYm = a.ym; paintStats_();
+    statsPrint_();
+    return !!(await wait(() => document.body.classList.contains('su-printing')));
+  })(arg);
+}
 export const sheets = [
   { key: 'report', arg: { rid: 'K001', aid: 'a0000000-0000-4000-8000-000000000001' }, ready: '#a-print .ar-page', prepare: sheetPrep },
   { key: 'long', arg: { rid: 'K002', aid: 'a0000000-0000-4000-8000-000000000002' }, ready: '#a-print .ar-sheet2', prepare: sheetPrep },
+  { key: 'stats', arg: { ym: '2026-03' }, ready: '#a-stats-print .as-root', prepare: statsPrep },
 ];
 
 /* snap.mjs の形に合わせた応答（match に当たる要求＝acc_list に一覧を返す。routes の方が先に答えるので、通常は使われない） */

@@ -109,8 +109,8 @@ const withDue = tiles.filter((x) => x.due);
    「事務所専用のタイルだけ」の決まりを「事務所専用か、管理者だけに出す札か」に広げた */
 /* 2026-11-14: 未送信の一覧のタイルに、一覧の画面が残した件数の札を足した（代表者の決定）。未送信の一覧は現場端末でも出すタイルだが、
    札は件数と数えた日だけの鍵で、ほかの札と同じく現場端末では読まない（dueBadge）ので、入居者マスタと同じく「事務所専用」の決まりの外に置く */
-t('札を出すのは個別機能訓練計画書と採用管理（2026-10-29）と入居者マスタ（2026-11-11・管理者だけの札）と設備・修繕の記録と担当者会議の記録（2026-11-13）と未送信の一覧（2026-11-14）と受診連絡（2026-11-28）のタイルだけ',
-  withDue.length === 7 && withDue.some((x) => x.href === 'equip-log.html' && x.due === 'eql_menu_due')
+t('札を出すのは個別機能訓練計画書と採用管理（2026-10-29）と入居者マスタ（2026-11-11・管理者だけの札）と設備・修繕の記録と担当者会議の記録（2026-11-13）と未送信の一覧（2026-11-14）と受診連絡（2026-11-28）と事故報告書（2026-12-06）のタイルだけ',
+  withDue.length === 8 && withDue.some((x) => x.href === 'accident-report.html' && x.due === 'acc_menu_due') && withDue.some((x) => x.href === 'equip-log.html' && x.due === 'eql_menu_due')
   && withDue.some((x) => x.href === 'hospital-visit.html' && x.due === 'hv_menu_due')
   && withDue.some((x) => x.href === 'unsent.html' && x.due === 'unsent_menu_due')
   && withDue.some((x) => x.href === 'care-meeting.html' && x.due === 'cm_menu_due') && withDue.filter((x) => x.href !== 'resident-master.html' && x.href !== 'unsent.html').every((x) => x.officeOnly === true)
@@ -192,6 +192,19 @@ t('担当者会議: 形の違う数・印の違う控え・数えた日が先の
   [{ overdue: 1.5 }, { soon: '3' }, { overdue: -1 }, { cm: 'true' }, { soon: undefined }, { at: '2026-10-25' }, { v: 2 }].every((o) => dueText(cm(o), TODAY) === '')
   && dueLegal(cm({}), TODAY) === '', '');
 t('担当者会議: 年が違う時は年も書く', dueText(cm({ at: '2025-12-30' }), TODAY) === '期限切れ2・30日以内3（6か月の分だけ・2025/12/30時点）', dueText(cm({ at: '2025-12-30' }), TODAY));
+
+/* 事故報告書（2026-12-06 本人指示）: 提出の期限の日付と期限なしの件数だけ。メニューが今日の日付で数える */
+const acc = (o) => JSON.stringify(Object.assign({ v: 1, at: '2026-10-24', acc: true, due: ['2026-10-20', '2026-10-22', '2026-10-27', '2026-11-30'], open: 1 }, o));
+t('事故報告書: 「期限切れa・次はあとd日・期限を数えられないn（m/d時点）」', dueText(acc({}), TODAY) === '期限切れ2・次はあと3日・期限を数えられない1（10/24時点）', dueText(acc({}), TODAY));
+t('事故報告書: 今日が期限なら「今日まで」・今日ちょうどは期限切れに数えない', dueText(acc({ due: ['2026-10-24'], open: 0 }), TODAY) === '今日まで（10/24時点）', dueText(acc({ due: ['2026-10-24'], open: 0 }), TODAY));
+t('事故報告書: 前に数えた控えでも今日の日付で数える（日数は今日から）', dueText(acc({ at: '2026-10-01', due: ['2026-10-23', '2026-10-30'], open: 0 }), TODAY) === '期限切れ1・次はあと6日（10/1時点）', dueText(acc({ at: '2026-10-01', due: ['2026-10-23', '2026-10-30'], open: 0 }), TODAY));
+t('事故報告書: 年またぎ（12/30 に 1/2 の期限はあと3日）', dueText(acc({ at: '2026-12-30', due: ['2027-01-02'], open: 0 }), '2026-12-30') === '次はあと3日（12/30時点）', dueText(acc({ at: '2026-12-30', due: ['2027-01-02'], open: 0 }), '2026-12-30'));
+t('事故報告書: 期限なしの件数だけでも出す・何も無ければ出さない', dueText(acc({ due: [], open: 2 }), TODAY) === '期限を数えられない2（10/24時点）' && dueText(acc({ due: [], open: 0 }), TODAY) === '', dueText(acc({ due: [], open: 2 }), TODAY));
+t('事故報告書: 数えた日が今日より先の控えは出さない', dueText(acc({ at: '2026-10-25' }), TODAY) === '');
+t('事故報告書: 形が1つでも違えば出さない（印・並びでない・日付の形・実在しない日・501件・open の数）',
+  [{ acc: 'true' }, { due: '2026-10-20' }, { due: ['2026/10/20'] }, { due: ['2026-02-30'] }, { due: [20261020] }, { due: Array(501).fill('2026-10-30') }, { open: 1.5 }, { open: '1' }, { open: -1 }, { open: undefined }, { v: 2 }]
+    .every((o) => dueText(acc(o), TODAY) === '') && dueLegal(acc({}), TODAY) === '', '');
+t('事故報告書: 500件ちょうどは読む', dueText(acc({ due: Array(500).fill('2026-10-30'), open: 0 }), TODAY) === '次はあと6日（10/24時点）');
 
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 process.exit(fail ? 1 : 0);

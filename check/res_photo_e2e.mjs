@@ -13,6 +13,10 @@
  *   8. 表示の選び（'all'/'pick'）だけが端末に残る。写真・氏名・番号は端末に残らない（localStorage・sessionStorage・IndexedDB）
  *   9. 写真つき一覧のまま読み込み直しても一覧が出る（原則11）・紙では選びの欄と帯が消え、カードはページをまたがない
  *  10. 現場の端末・ログインしていない端末では、写真の関数を1本も呼ばない
+ *  12. 同意の記録（統合 0169・2026-12-06）: 同意の記録が無い方は「同意の記録なし」と出て貼るボタンが無い。「同意を記録する」で有無・日付・同意した方・書面を送ると貼れる。
+ *      同意なしにすると確かめの窓の後に写真も消える。同意の関数がまだ無い時は今までどおり貼れる（1〜11 はその場面）
+ *  13. 消す期限を過ぎた写真（管理者だけ）: 帯のボタンは管理者の時だけ出る。退去日から 90 日を過ぎた方・名簿に居ない方の写真は初めから選ばれ、
+ *      期限の前の方は出ず、同意の記録の無い方は選ばれずに出る。確かめの窓の OK の後に選んだ写真だけを版つきで消す。紙には出さない
  *  11. ?view=pho&id=番号（フェイスシートの入口・2026-12-06）: 一覧がその方のカードの位置で開き、そのカードだけを目立たせる。
  *      番号は URL から外れ、端末に残らない。知らない番号・形の違う番号は一覧の先頭のまま。詳細画面は開かない。現場の端末では何もしない。
  *      「選んだ方だけ」の表示の端末では、その方を選んだ方に足して（メモリだけ）カードへ送る
@@ -33,10 +37,33 @@ const SB = 'https://jhbernqawjrzqwrmqrih.supabase.co';
 const HEAD = 'data:image/jpeg;base64,';
 const DANGER = '架空<b>"見本\'&';   // 5人目の氏名（esc を確かめる・架空）
 /* 共通 DB の写真の表の偽物（メモリだけ） */
-const store = { rows: {}, calls: [], nofunc: false, delay: {}, revSeq: 0 };
-function rpcAnswer(name, a) {
+const store = { rows: {}, calls: [], nofunc: false, delay: {}, revSeq: 0, consentOn: false, consent: {}, consentFail: false };
+const rosterOnly = {};   /* 名簿（getRoster）の退去日だけを変える（控えの getBulk は変えない）・番号→退去日 */
+function rpcAnswer(name, a, role) {
   if (store.nofunc) return { status: 404, body: { code: 'PGRST202', message: 'Could not find the function public.' + name } };
   const now = '2026-11-07T01:00:00+00:00';
+  /* 0169 の同意と管理者の一覧（consentOn の時だけ。切ってある時は関数が無い＝0169 の前と同じ） */
+  if (/^res_photo_(consent_get|consent_put|index)$/.test(name) && !store.consentOn) return { status: 404, body: { code: 'PGRST202', message: 'not served' } };
+  if (name === 'res_photo_consent_get' && store.consentFail) return { status: 500, body: { code: 'XX000', message: 'x' } };
+  if (name === 'res_photo_consent_get') {
+    const ids = Array.isArray(a.p_ids) ? a.p_ids : [];
+    return { body: { ok: true, rows: ids.filter((id) => store.consent[id]).map((id) => Object.assign({ id, at: now }, store.consent[id])) } };
+  }
+  if (name === 'res_photo_consent_put') {
+    const c = store.consent[a.p_id];
+    if (c && a.p_rev !== c.rev) return { body: { ok: false, conflict: true, rev: c.rev } };
+    if (!c && a.p_rev != null) return { body: { ok: false, conflict: true, rev: null } };
+    store.consent[a.p_id] = { agreed: a.p_agreed, on: a.p_on, by: a.p_by, doc: a.p_doc, rev: (c ? c.rev : 0) + 1 };
+    let del = false;
+    if (!a.p_agreed && store.rows[a.p_id]) { delete store.rows[a.p_id]; del = true; }
+    return { body: { ok: true, rev: store.consent[a.p_id].rev, at: now, photoDeleted: del } };
+  }
+  if (name === 'res_photo_index') {
+    if (role !== 'admin') return { status: 403, body: { code: '42501', message: 'denied' } };
+    return { body: { ok: true, rows: Object.keys(store.rows).sort().map((id) => ({ id, rev: store.rows[id].rev, at: now,
+      agreed: store.consent[id] ? store.consent[id].agreed : null, on: store.consent[id] ? store.consent[id].on : null })) } };
+  }
+  if (name === 'res_photo_put' && store.consentOn && !(store.consent[a.p_id] && store.consent[a.p_id].agreed)) return { body: { ok: false, error: 'noconsent' } };
   if (name === 'res_photo_get') {
     const ids = Array.isArray(a.p_ids) ? a.p_ids : [];
     if (ids.length > 300) return { body: { ok: false, error: 'toomany' } };
@@ -60,22 +87,24 @@ function rpcAnswer(name, a) {
   return { status: 404, body: { code: 'PGRST202', message: 'not served' } };
 }
 
-const gasFail = { full: false };
+const gasFail = { full: false, roster: false };
 const SAMPLE = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'facility-profile.sample.json'), 'utf8'));
 const srv = await startServer(process.cwd(), 0);
 const browser = await chromium.launch();
 async function open(opts) {
-  const o = Object.assign({ role: 'office', login: true, width: 1280, view: null, q: '', numId: false }, opts || {});
+  const o = Object.assign({ role: 'office', login: true, width: 1280, view: null, q: '', numId: false, admin: false, outs: null }, opts || {});
   const ctx = await browser.newContext({ viewport: { width: o.width, height: 900 }, locale: 'ja-JP', timezoneId: 'Asia/Tokyo' });
   await ctx.route(fx.match, (route) => {
     let body = {};
     try { body = JSON.parse(route.request().postData() || '{}'); } catch (e) { /* 本文の無い要求 */ }
     /* 病名・定期薬の読み取りを失敗させる場面（gasFail.full） */
-    if (gasFail.full && (body.action === 'getListFull' || body.action === 'getResident')) return route.fulfill({ status: 500, contentType: 'text/plain', headers: { 'Access-Control-Allow-Origin': '*' }, body: 'x' });
+    if ((gasFail.full && (body.action === 'getListFull' || body.action === 'getResident')) || (gasFail.roster && body.action === 'getRoster')) return route.fulfill({ status: 500, contentType: 'text/plain', headers: { 'Access-Control-Allow-Origin': '*' }, body: 'x' });
     const res = fx.respond(body);
     /* 5人目の氏名を危険な文字にする（名簿・一覧・1人ずつの全部で同じ） */
-    const fix = (r) => { if (r && String(r.id) === 'R05') r.name = DANGER; if (o.numId && r && String(r.id) === 'R12') r.id = '912'; };   /* 数字の番号の方（架空・本番の利用者No と同じ形） */
+    const fix = (r) => { if (r && String(r.id) === 'R05') r.name = DANGER; if (o.numId && r && String(r.id) === 'R12') r.id = '912';
+      if (o.outs && r && o.outs[String(r.id)] !== undefined) { r.active = false; r.dischargeDate = o.outs[String(r.id)]; } };   /* 退去の方（架空） */   /* 数字の番号の方（架空・本番の利用者No と同じ形） */
     if (res && res.roster) res.roster.forEach(fix);
+    if (res && res.roster && body.action === 'getRoster') res.roster.forEach((r) => { if (r && rosterOnly[String(r.id)] !== undefined) { r.active = false; r.dischargeDate = rosterOnly[String(r.id)]; } });
     if (res && Array.isArray(res.rows)) res.rows.forEach(fix);
     if (res && res.record) fix(res.record);
     route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(res) });
@@ -89,13 +118,20 @@ async function open(opts) {
     const name = route.request().url().split('/rpc/')[1].split('?')[0];
     let a = {};
     try { a = JSON.parse(route.request().postData() || '{}'); } catch (e) { a = {}; }
-    store.calls.push({ name, a, role: o.role });
+    store.calls.push({ name, a, role: o.role, admin: o.admin });
     const ids = name === 'res_photo_get' ? (a.p_ids || []) : [a.p_id];
     const wait = Math.max(0, ...ids.map((id) => store.delay[id] || 0));
     if (wait) await new Promise((r) => setTimeout(r, wait));
-    const x = rpcAnswer(name, a);
+    const x = rpcAnswer(name, a, o.admin ? 'admin' : 'office');
     return route.fulfill({ status: x.status || 200, contentType: 'application/json', headers: cors, body: JSON.stringify(x.body) });
   });
+  if (o.admin) {
+    await ctx.route(SB + '/rest/v1/rpc/my_account*', (route) => {
+      const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ role: 'admin', mfa: true }) });
+    });
+  }
   const st = Object.assign({}, fx.storage, { su_device_role: o.role });
   if (!o.login) delete st['sb-jhbernqawjrzqwrmqrih-auth-token'];
   if (o.view) st.rmaster_view = o.view;
@@ -432,6 +468,150 @@ try {
   t('11h. 「選んだ方だけ」の表示でも、その方を選んだ方に足してカードの位置で開く（選びは端末に残さない）',
     rp.cards.length === 1 && rp.cards[0] === 'R12' && rp.on[0] === 'R12' && rp.box && /1名/.test(rp.n) && rp.mode === 'pick' && !rp.kept.length && !pk.errs.length, Object.assign(rp, { errs: pk.errs }));
   await pk.ctx.close();
+
+  /* ── 12. 同意の記録（0169） ── */
+  store.consentOn = true; store.rows = {}; store.consent = {};
+  const c12 = await open({});
+  await c12.p.waitForFunction(() => window.roster && roster.length > 0, null, { timeout: 20000 });
+  await openRes(c12.p, 'R02');
+  await c12.p.waitForFunction(() => /同意の記録なし/.test((document.querySelector('#viewBox .rph-box') || {}).textContent || ''), null, { timeout: 15000 });
+  const s12 = await c12.p.evaluate(() => ({ pick: !!document.querySelector('#viewBox .rph-box [data-rph="pick"]'), cs: !!document.querySelector('#viewBox .rph-box [data-rph="cs"]'),
+    hint: /先に同意ありを記録/.test(document.querySelector('#viewBox .rph-box').textContent) }));
+  t('12a. 同意の記録が無い方は「同意の記録なし」・貼るボタンが無く、先に記録するよう出る', !s12.pick && s12.cs && s12.hint, s12);
+  await c12.p.click('#viewBox .rph-box [data-rph="cs"]');
+  await c12.p.waitForSelector('#viewBox .rph-cform select[data-rcf="agreed"]', { timeout: 5000 });
+  const f12 = await c12.p.evaluate(() => ({ on: document.querySelector('.rph-cform [data-rcf="on"]').value, legend: document.querySelector('.rph-cform legend').textContent,
+    labels: Array.from(document.querySelectorAll('.rph-cform label')).length, note: /本人確認だけ/.test(document.querySelector('.rph-cform').textContent),
+    ag: document.querySelector('.rph-cform [data-rcf="agreed"]').value }));
+  t('12b. 記録の欄: 日付は今日・4つの欄にラベル・利用目的と期限の説明がある・同意は（選ぶ）から始まる', f12.on === '2026-11-07' && f12.labels === 4 && f12.note && f12.ag === '', f12);
+  if (shots) await c12.p.screenshot({ path: path.join(shots, 'res-photo-consent.png'), fullPage: false });
+  const cpN = store.calls.filter((c) => c.name === 'res_photo_consent_put').length;
+  await c12.p.click('.rph-cform [data-rph="csave"]');
+  await c12.p.waitForTimeout(300);
+  t('12b2. 同意のあり・なしを選ばずに「記録する」を押しても送らず、選び直すよう出る',
+    store.calls.filter((c) => c.name === 'res_photo_consent_put').length === cpN && /同意のあり・なし/.test(await slotText(c12.p)));
+  await c12.p.selectOption('.rph-cform [data-rcf="agreed"]', 'yes');
+  await c12.p.selectOption('.rph-cform [data-rcf="by"]', 'guardian');
+  await c12.p.selectOption('.rph-cform [data-rcf="doc"]', 'contract');
+  await c12.p.click('.rph-cform [data-rph="csave"]');
+  await c12.p.waitForSelector('#viewBox .rph-box [data-rph="pick"]', { timeout: 10000 });
+  const cp = lastCall('res_photo_consent_put');
+  t('12c. 「記録する」で有無・日付・同意した方・書面を版なしで送り、貼るボタンが出る',
+    cp && cp.a.p_id === 'R02' && cp.a.p_agreed === true && cp.a.p_on === '2026-11-07' && cp.a.p_by === 'guardian' && cp.a.p_doc === 'contract' && cp.a.p_rev === null
+    && /同意あり（2026\/11\/7・後見人・入居契約書）/.test(await slotText(c12.p)), cp && cp.a);
+  await c12.p.setInputFiles('#viewBox .rph-file', { name: 'a.png', mimeType: 'image/png', buffer: await pngOf(c12.p, 300, 400) });
+  await c12.p.waitForSelector('#viewBox .rph-box img.rph-img', { timeout: 15000 });
+  t('12d. 同意ありの後は貼れる', !!store.rows.R02);
+  await c12.p.click('#viewBox .rph-box [data-rph="cs"]');
+  await c12.p.waitForSelector('.rph-cform select[data-rcf="agreed"]');
+  await c12.p.selectOption('.rph-cform [data-rcf="agreed"]', 'no');
+  await c12.p.click('.rph-cform [data-rph="csave"]');
+  await c12.p.waitForSelector('.sud-dlg[open] .sud-btn', { timeout: 5000 });
+  const dlg12 = await c12.p.$eval('.sud-dlg[open] .sud-msg', (el) => el.textContent);
+  await c12.p.keyboard.press('Escape');   /* 窓は開いた直後の押下を受けない（時計を止めた試験）のでキーで答える */
+  await c12.p.waitForFunction(() => !document.querySelector('.sud-dlg[open]'), null, { timeout: 5000 }).catch(() => {});
+  const kept = !!store.rows.R02 && (await c12.p.$('#viewBox .rph-box img.rph-img')) !== null;
+  t('12e. 同意なしは確かめの窓を出し、キャンセルなら何も送らない（写真は残る）', /写真も消えます/.test(dlg12) && kept && store.consent.R02.agreed === true, { dlg12, kept });
+  async function okDialog(p) { await p.waitForSelector('.sud-dlg[open] .sud-btn.pri', { timeout: 5000 }); await p.keyboard.press('Enter'); }
+  await c12.p.click('.rph-cform [data-rph="csave"]');
+  await okDialog(c12.p);
+  await c12.p.waitForFunction(() => /同意なし/.test((document.querySelector('#viewBox .rph-box') || {}).textContent || '') && !document.querySelector('#viewBox .rph-box img.rph-img'), null, { timeout: 10000 }).catch(() => {});
+  t('12f. OK で同意なしを送ると写真も消え、貼るボタンが無くなる', !store.rows.R02 && store.consent.R02.agreed === false && !(await c12.p.$('#viewBox .rph-box [data-rph="pick"]')) && !c12.errs.length, { errs: c12.errs, txt: await slotText(c12.p) });
+  const keys12 = await c12.p.evaluate(() => Object.keys(localStorage).concat(Object.keys(sessionStorage)).map((k) => k + '=' + (localStorage.getItem(k) || sessionStorage.getItem(k) || '')).filter((x) => /guardian|contract|consent|agreed|同意/.test(x)));
+  t('12g. 同意の記録は端末に残らない', keys12.length === 0, keys12);
+  const off12 = await c12.p.evaluate(() => { const b = document.getElementById('phoRetain'); return b ? b.hidden : null; });
+  await c12.ctx.close();
+
+  /* ── 13. 消す期限を過ぎた写真（管理者だけ） ── */
+  store.rows = { R03: { photo: HEAD + 'AAAA', rev: 3 }, R04: { photo: HEAD + 'BBBB', rev: 4 }, R06: { photo: HEAD + 'CCCC', rev: 6 }, X99: { photo: HEAD + 'DDDD', rev: 9 }, R07: { photo: HEAD + 'EEEE', rev: 7 } };
+  store.consent = { R03: { agreed: true, on: '2026-01-01', by: 'family', doc: 'form', rev: 1 }, R04: { agreed: true, on: '2026-01-01', by: 'family', doc: 'form', rev: 1 },
+    R07: { agreed: true, on: '2026-01-01', by: 'self', doc: 'form', rev: 1 } };
+  const ofc = await open({ view: 'pho' });
+  await ofc.p.waitForSelector('#phoSheet[data-ph="done"]', { timeout: 30000 }).catch(() => {});
+  const hid = await ofc.p.evaluate(() => { const b = document.getElementById('phoRetain'); return b ? b.hidden : null; });
+  t('13a. 事務所のログインでは帯の「🗑 消す期限を過ぎた写真」が出ない', hid === true && off12 !== false, { hid });
+  await ofc.ctx.close();
+  const ad = await open({ view: 'pho', admin: true, outs: { R03: '2026-07-01', R04: '2026-10-01' } });
+  await ad.p.waitForSelector('#phoSheet[data-ph="done"]', { timeout: 30000 }).catch(() => {});
+  await ad.p.waitForFunction(() => { const b = document.getElementById('phoRetain'); return b && !b.hidden; }, null, { timeout: 15000 }).catch(() => {});
+  await ad.p.click('#phoRetain');
+  await ad.p.waitForSelector('.pho-ret-t', { timeout: 15000 }).catch(() => {});
+  const r13 = await ad.p.evaluate(() => Array.from(document.querySelectorAll('.pho-ret-t tbody tr')).map((tr) => ({ id: tr.querySelector('input').getAttribute('data-ret-id'), on: tr.querySelector('input').checked, why: tr.children[3].textContent })));
+  const byId13 = Object.fromEntries(r13.map((x) => [x.id, x]));
+  t('13b. 退去日から 90 日を過ぎた方・名簿に居ない方は選ばれて出る・同意の記録の無い方は選ばれずに出る・期限の前と在籍で同意ありの方は出ない',
+    byId13.R03 && byId13.R03.on && /期限を過ぎた/.test(byId13.R03.why) && byId13.X99 && byId13.X99.on && byId13.R06 && !byId13.R06.on && !byId13.R04 && !byId13.R07 && r13.length === 3, r13);
+  const ix = store.calls.filter((c) => c.name === 'res_photo_index');
+  t('13c. 一覧は写真の中身の来ない口（res_photo_index）で読み、写真は読み直さない', ix.length >= 1 && ix.every((c) => c.admin), ix.length);
+  const delB = store.calls.filter((c) => c.name === 'res_photo_del').length;
+  await ad.p.click('.pho-ret [data-ret="del"]');
+  await ad.p.waitForSelector('.sud-dlg[open] .sud-btn', { timeout: 5000 });
+  await ad.p.keyboard.press('Escape');
+  await ad.p.waitForFunction(() => !document.querySelector('.sud-dlg[open]'), null, { timeout: 5000 }).catch(() => {});
+  t('13d. 確かめの窓のキャンセルでは何も消さない', store.calls.filter((c) => c.name === 'res_photo_del').length === delB && !!store.rows.R03);
+  await ad.p.click('.pho-ret [data-ret="del"]');
+  await okDialog(ad.p);
+  await ad.p.waitForFunction(() => /2 枚を消しました/.test((document.querySelector('.pho-ret') || {}).textContent || ''), null, { timeout: 10000 }).catch(() => {});
+  const dels = store.calls.filter((c) => c.name === 'res_photo_del').slice(delB).map((c) => c.a.p_id + ':' + c.a.p_rev).sort();
+  t('13e. OK の後に選んだ2枚だけを版つきで消し、件数を知らせる（同意の記録の無い方は残る）', dels.join() === 'R03:3,X99:9' && !store.rows.R03 && !store.rows.X99 && !!store.rows.R06 && !!store.rows.R04 && !ad.errs.length, { dels, errs: ad.errs });
+  await ad.p.emulateMedia({ media: 'print' });
+  const pr13 = await ad.p.evaluate(() => { const b = document.querySelector('.pho-ret'); return b ? getComputedStyle(b).display : 'none'; });
+  await ad.p.emulateMedia({ media: 'screen' });
+  t('13f. 一覧は紙に出ない', pr13 === 'none', pr13);
+  if (shots) { await ad.p.screenshot({ path: path.join(shots, 'res-photo-retain.png'), fullPage: false }); }
+  /* 名簿を取り直せない時は、前に読めた名簿があっても判定しない（何日も前の名簿で在籍の方を「名簿に居ない」と取り違えない・反証レビュー 2026-12-06） */
+  gasFail.roster = true;
+  const ixB = store.calls.filter((c) => c.name === 'res_photo_index').length;
+  await ad.p.click('.pho-ret [data-ret="again"]');
+  await ad.p.waitForFunction(() => /名簿を取り直せなかった/.test((document.querySelector('.pho-ret') || {}).textContent || ''), null, { timeout: 10000 }).catch(() => {});
+  const nr = await ad.p.evaluate(() => ({ msg: /名簿を取り直せなかった/.test((document.querySelector('.pho-ret') || {}).textContent || ''), boxes: document.querySelectorAll('.pho-ret input[data-ret-id]').length, del: !!document.querySelector('.pho-ret [data-ret="del"]') }));
+  t('13g. 名簿を取り直せない時は一覧を出さず（消すボタンも無い）、写真の目録も読まない', nr.msg && nr.boxes === 0 && !nr.del && store.calls.filter((c) => c.name === 'res_photo_index').length === ixB, nr);
+  gasFail.roster = false;
+  await ad.ctx.close();
+
+  /* 退去日は取り直した名簿の値で判定し、古い控え（getBulk）の値を使わない・消す直前に名簿を取り直して対象でなくなった方は消さない（審査 2026-12-06） */
+  store.rows = { R08: { photo: HEAD + 'FFFF', rev: 8 }, R09: { photo: HEAD + 'GGGG', rev: 9 } };
+  store.consent = { R08: { agreed: true, on: '2026-01-01', by: 'family', doc: 'form', rev: 1 }, R09: { agreed: true, on: '2026-01-01', by: 'family', doc: 'form', rev: 1 } };
+  rosterOnly.R08 = '2026-11-20';   /* 控えは 2026-07-01（期限を過ぎた）・名簿は直した後の 2026-11-20（期限の前） */
+  const a2 = await open({ view: 'pho', admin: true, outs: { R08: '2026-07-01', R09: '2026-07-01' } });
+  await a2.p.waitForSelector('#phoSheet[data-ph="done"]', { timeout: 30000 }).catch(() => {});
+  await a2.p.waitForFunction(() => { const b = document.getElementById('phoRetain'); return b && !b.hidden; }, null, { timeout: 15000 }).catch(() => {});
+  await a2.p.evaluate(() => { if (typeof bkEnsure === 'function') return bkEnsure(true); return null; }).catch(() => {});
+  await a2.p.click('#phoRetain');
+  await a2.p.waitForSelector('.pho-ret-t, .pho-ret-msg', { timeout: 15000 }).catch(() => {});
+  await a2.p.waitForFunction(() => !/読み込んでいます/.test((document.querySelector('.pho-ret') || {}).textContent || ''), null, { timeout: 15000 }).catch(() => {});
+  const r13h = await a2.p.evaluate(() => Array.from(document.querySelectorAll('.pho-ret input[data-ret-id]')).map((x) => x.getAttribute('data-ret-id')));
+  t('13h. 退去日は取り直した名簿の値で判定する（控えに古い退去日が残っていても期限の前の方は出ない）', r13h.join() === 'R09', r13h);
+  delete rosterOnly.R08;
+  await a2.p.click('.pho-ret [data-ret="again"]');
+  await a2.p.waitForFunction(() => document.querySelectorAll('.pho-ret input[data-ret-id]').length === 2, null, { timeout: 15000 }).catch(() => {});
+  rosterOnly.R08 = '2026-11-20';   /* 一覧を出した後に、ほかの端末で退去日を直した */
+  const d2B = store.calls.filter((c) => c.name === 'res_photo_del').length;
+  await a2.p.click('.pho-ret [data-ret="del"]');
+  await okDialog(a2.p);
+  const closeOff = await a2.p.evaluate(() => { const b = document.querySelector('.pho-ret [data-ret="close"]'); return !!(b && b.disabled); });
+  await a2.p.waitForFunction(() => /枚を消しました/.test((document.querySelector('.pho-ret') || {}).textContent || ''), null, { timeout: 15000 }).catch(() => {});
+  const d2 = store.calls.filter((c) => c.name === 'res_photo_del').slice(d2B).map((c) => c.a.p_id);
+  const m2 = await a2.p.evaluate(() => (document.querySelector('.pho-ret') || {}).textContent || '');
+  t('13i. 消す直前に名簿を取り直し、対象でなくなった方は消さずに数を知らせる（対象のままの方だけ消す）', d2.join() === 'R09' && !!store.rows.R08 && /対象でなくなった 1 枚/.test(m2), { d2, m2: m2.slice(0, 200) });
+  t('13j. 消している間は「閉じる」を押せない', closeOff === true, closeOff);
+  delete rosterOnly.R08;
+  await a2.ctx.close();
+
+  /* 同意の記録を読めない時も、写真のある方は「写真を外す」ができ、同意を読み直せる（審査 2026-12-06） */
+  store.rows = { R02: { photo: HEAD + 'HHHH', rev: 2 } }; store.consent = {}; store.consentFail = true;
+  const c3 = await open({});
+  await c3.p.waitForFunction(() => window.roster && roster.length > 0, null, { timeout: 20000 });
+  await openRes(c3.p, 'R02');
+  await c3.p.waitForFunction(() => /同意の記録を読めませんでした/.test((document.querySelector('#viewBox .rph-box') || {}).textContent || ''), null, { timeout: 15000 }).catch(() => {});
+  const s3 = await c3.p.evaluate(() => ({ del: !!document.querySelector('#viewBox .rph-box [data-rph="del"]'), retry: !!document.querySelector('#viewBox .rph-box [data-rph="csretry"]'), pick: !!document.querySelector('#viewBox .rph-box [data-rph="pick"]') }));
+  t('13k. 同意を読めない時: 「写真を外す」と「同意の記録をもう一度読む」が出て、貼る・変えるは出ない', s3.del && s3.retry && !s3.pick, s3);
+  store.consentFail = false; store.consent = { R02: { agreed: true, on: '2026-01-01', by: 'self', doc: 'contract', rev: 1 } };
+  await c3.p.click('#viewBox .rph-box [data-rph="csretry"]');
+  await c3.p.waitForSelector('#viewBox .rph-box [data-rph="pick"]', { timeout: 10000 }).catch(() => {});
+  t('13l. 「もう一度読む」で同意を読み直し、同意ありなら写真を変えられる', !!(await c3.p.$('#viewBox .rph-box [data-rph="pick"]')) && !c3.errs.length, c3.errs);
+  store.rows = {}; store.consent = {};
+  await c3.ctx.close();
+  store.consentOn = false;
 } catch (e) {
   fail++; console.log('  ✗ 例外: ' + (e && e.stack || e));
 } finally {

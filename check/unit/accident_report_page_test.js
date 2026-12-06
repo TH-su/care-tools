@@ -5,8 +5,13 @@
      2. 遅れて届いた応答は世代（gen）で捨てる。入居者マスタの1人分は、返ってきた番号が選んだ方と同じ時だけ使う
      3. 保存済みの報告を開いた時は入居者マスタの値で上書きしない（入れ直しのボタンを押した時だけ）
      4. 通信は共通 DB の acc_list・acc_save・acc_cancel と入居者マスタの読み取り（SUResRead）だけ。Google へは送らない
-     5. 端末に残すのは入力／紙の見た目の切り替え（acc_pane）だけ。console.log・service worker・外の配信元なし
-     6. 印刷は SUPrint の 'accident'（A4 縦）。右上の施設名・印刷日の印は付けない。水色の枠は印刷でも白くしない。紙に zoom・transform を使わない
+     5. 端末に残すのは入力／紙の見た目の切り替え（acc_pane）と、一覧か集計か（acc_view・'home'・'stats' だけ）と、メニューの札の控え（acc_menu_due・期限の日付と件数だけ）。
+        console.log・service worker・外の配信元なし（2026-12-06 に acc_view・acc_menu_due を足した・本人指示）
+     6. 印刷は SUPrint の 'accident'（A4 縦）。様式の紙には右上の施設名・印刷日の印は付けない（印は月ごとの集計の紙 'accstats' の枠の1か所だけ・2026-12-06）。
+        水色の枠は印刷でも白くしない。紙に zoom・transform を使わない
+     9. 提出の期限の見張りと月ごとの集計（2026-12-06）: 表の読み取りは data の5つの鍵だけ・取り消した行も印つきで読む・1000件ずつ5000件まで・世代と読み直しの番号の守り・0件の守り、
+        「この報告を市へ出した」の印・読み直す・施設情報が読めない時の文・
+        期限の欄・集計の画面・集計の紙（'accstats'・施設情報の門）・acc_view の白リスト・期限の無い時は acc_menu_due を消す
      7. 見出しの「← メニュー」・使い方（su-shell.js）・不具合の報告（su-report.js）・共通部品の版
      8. 保存していないまま印刷を押したら先に保存し、保存できなければ刷らない。保存していない変更は離れる前に確かめる
    画面のコードは書き換えず、ソースを読むだけ。 */
@@ -63,7 +68,13 @@ t('保存の本文は計算の部品（toSave）で作る＝決まった8つの�
 
 console.log('5. 端末に残す物・書いてはいけない物');
 const sets = [...JS.matchAll(/lsSet\(([^,]+),/g)].map((m) => m[1]).filter((k) => k !== 'k');   // k は関数の定義の引数
-t('端末に書くのは acc_pane だけ（決まった値）', sets.length > 0 && sets.every((k) => k === 'LS_PANE') && /LS_PANE='acc_pane'/.test(JS) && /localStorage\.setItem/.test(JS) && (JS.match(/localStorage\.setItem/g) || []).length === 1);
+/* 2026-12-06（本人指示）: 書く鍵を acc_pane だけから、acc_view（一覧か集計か）と acc_menu_due（メニューの札の控え）を足した3つちょうどに広げた。書く道は lsSet の1か所のまま */
+t('端末に書くのは acc_pane・acc_view・acc_menu_due だけ（lsSet の1か所を通す）', sets.length > 0 && sets.every((k) => ['LS_PANE', 'LS_VIEW', 'C.MENU_DUE_KEY'].indexOf(k) >= 0)
+  && ['LS_PANE', 'LS_VIEW', 'C.MENU_DUE_KEY'].every((k) => sets.indexOf(k) >= 0)
+  && /LS_PANE='acc_pane', LS_VIEW='acc_view'/.test(JS) && (JS.match(/localStorage\.setItem/g) || []).length === 1, [...new Set(sets)]);
+t('端末から消すのは acc_menu_due だけ（lsDel の1か所を通す）', (JS.match(/localStorage\.removeItem/g) || []).length === 1
+  && [...JS.matchAll(/lsDel\(([^,)]+)\)/g)].map((m) => m[1]).filter((k) => k !== 'k').every((k) => k === 'C.MENU_DUE_KEY'));
+t('acc_view は計算の部品の白リスト（pickView）を通して読む', /var v0=C\.pickView\(lsGet\(LS_VIEW\)\);/.test(JS) && (JS.match(/lsSet\(LS_VIEW,'([a-z]+)'\)/g) || []).every((x) => /'(home|stats)'/.test(x)));
 t('console.log を書かない', !/console\.(log|info|debug)/.test(H));
 t('service worker を入れない', !/serviceWorker/.test(H));
 t('外の配信元のスクリプトを読まない', [...H.matchAll(/<script src="([^"]+)"/g)].every((m) => !/^https?:/.test(m[1])));
@@ -73,7 +84,10 @@ t('CSP の指紋がある（node check/csp.mjs で一致を確かめる）', /sc
 console.log('6. 印刷');
 t("SUPrint の 'accident'（A4 縦・余白 10mm）で刷る", /SUPrint\.define\('accident',\{label:'事故報告書',paper:'A4 portrait',margin:10,root:'#a-print'/.test(JS));
 t('施設情報を待ってから刷る（facGate）', /window\.SUPrint\.facGate\(go,/.test(fn('print_')));
-t('右上の施設名・印刷日の印（data-su-print-head）を付けない', !/data-su-print-head/.test(H) && !/data-su-print-head/.test(fs.readFileSync(path.join(ROOT, 'accident-report-calc.js'), 'utf8')));
+/* 2026-12-06: 月ごとの集計の紙（'accstats'）にはほかの帳票と同じ印を付ける。様式の紙（calc の paperHtml）と 'accident' には付けないまま */
+t('様式の紙には右上の施設名・印刷日の印（data-su-print-head）を付けない（印は集計の紙の枠の1か所だけ）', !/data-su-print-head/.test(fs.readFileSync(path.join(ROOT, 'accident-report-calc.js'), 'utf8'))
+  && (H.match(/data-su-print-head/g) || []).length === 1 && /function statsPrintHtml_\(\)\{[\s\S]{0,200}data-su-print-head="name date"/.test(JS)
+  && !/data-su-print-head/.test(fn('definePrint_')) && !/data-su-print-head/.test(fn('print_')));
 t('水色の枠は印刷でも白くしない（print-color-adjust: exact）', /\.ar-c\.ar-bl\{background:#DEEAF8; -webkit-print-color-adjust:exact; print-color-adjust:exact\}/.test(CSS) && /\.ar-red\{[^}]*print-color-adjust:exact/.test(CSS));
 t('紙と印刷の CSS に zoom・transform を使わない（縮めるのは画面の見本の .pv だけ）', (function () {
   const paper = CSS.slice(CSS.indexOf('/* ═══ 紙'));
@@ -129,6 +143,74 @@ console.log('控えのファイル（.txt）から入れる（2026-12-05）');
   t('別の方を開いた時・入居者を選ぶ前に戻った時は、控えの残りの文を消す（読み込み中に前の方の文を見せない）', /function showHome_\(\)\{[\s\S]{0,300}clearImpRest_\(\)/.test(JS) && /closeBig_\(\); clearImpRest_\(\); cur=r;/.test(JS));
   t('控えから日付だけが入る時は importTimeReset を通し、空にする時・分も上書きの確かめと入れる組に使う', /C\.importTimeReset\(draft\.data,r\.fields\)/.test(JS) && /C\.importOverwrites\(draft\.data,fields\)/.test(JS) && /C\.applyImport\(draft\.data,fields\)/.test(JS));
   t('大きすぎる・UTF-8 でないファイルは入れずに知らせる', /160000/.test(JS) && /\\uFFFD|�/.test(JS));
+}
+
+console.log('9. 提出の期限の見張りと月ごとの集計（2026-12-06）');
+{
+  const rc = fn('readChains_');
+  const sel = (JS.match(/var ACC_SEL='([^']+)';/) || [])[1] || '';
+  t('表は acc_reports を読むだけ（insert・update・delete・upsert を使わない）', /db_\(\)\.from\('acc_reports'\)\.select\(ACC_SEL\)/.test(rc) && !/\.(insert|update|delete|upsert)\(/.test(JS.replace(/classList\.(add|remove)/g, '')) && (JS.match(/\.from\(/g) || []).length === 1);
+  t('select は data 全体を取らない（data の5つの鍵 kind・place・careLevel・occurHour・sent だけ）', sel !== '' && !/(^|,)\s*data\s*(,|$)/.test(sel) && !/\*/.test(sel)
+    && (sel.match(/data->/g) || []).length === 5 && ['kind:data->kind', 'place:data->place', 'careLevel:data->careLevel', 'occurHour:data->occurHour', 'sent:data->sent'].every((k) => sel.indexOf(k) >= 0), sel);
+  /* 構造の検品 2026-12-06 の 1・4: 取り消した行も cancelled_at つきで読み（鎖をつなぐため・数えるのは calc）、1000件ずつ・5000件まで */
+  t('取り消した報告も cancelled_at つきで読む（読み取りでは絞らない）', /(^|,)cancelled_at(,|$)/.test(sel) && !/cancelled_at/.test(rc.replace(/select\(ACC_SEL\)/, '')) && !/\.is\(/.test(rc));
+  t('1000件ずつ読み（id を2つ目の並びにして頁の境目で抜けない）、1000件未満で止め、5000件で止めて capped', /var ACC_CAP=5000, ACC_PAGE=1000;/.test(JS)
+    && /\.order\('occurred_on',\{ascending:false,nullsFirst:false\}\)\.order\('id',\{ascending:true\}\)\.range\(from,from\+ACC_PAGE-1\)/.test(rc)
+    && /if\(r\.data\.length<ACC_PAGE\) return \{rows:rows,capped:false\};/.test(rc) && /if\(rows\.length>=ACC_CAP\) return \{rows:rows\.slice\(0,ACC_CAP\),capped:true\};/.test(rc)
+    && /return page\(from\+ACC_PAGE\);/.test(rc) && !/\.limit\(/.test(rc));
+  const lh = fn('loadHome_'), lc = fn('loadChains_'), ac = fn('applyChains_');
+  /* 構造の検品 2026-12-06 の 3: 期限の材料は一覧の Promise.all から外して別に走らせる */
+  t('期限の材料は一覧・名簿を待たずに別に走らせる（Promise.all に入れない）', /loadChains_\(false\);\s*return Promise\.all\(\[pList[\s\S]*pRos[^\]]*\]\)/.test(lh) && !/readChains_|pChain/.test(lh));
+  t('読み取りは世代と読み直しの番号で捨て、読めなくても保存の状態（dbState）を変えない', /var my=gen, seq=\+\+chainSeq;/.test(lc) && (lc.match(/if\(my!==gen\|\|seq!==chainSeq\) return;/g) || []).length === 2
+    && !/dbState=/.test(lc) && /chainRead='ng'; chainRows=\[\]; chainCapped=false;/.test(lc) && /chainRows=res\.rows; chainCapped=res\.capped; chainRead='ok';/.test(lc));
+  t('保存・取り消しの後の読み直し（keep）は、読めない時に前の材料のまま', /if\(keep&&chainRead==='ok'\) return;/.test(lc) && /loadChains_\(true\);/.test(fn('refreshRecent_')));
+  t('一覧が1件以上あるのに表が0件の時は読めていないとみなす（仮置き）・一覧と表のどちらが先に届いても当たる', /if\(st==='ok'&&chainRows\.length===0\)\{/.test(ac) && /if\(dbState==='loading'\) st='loading';/.test(ac)
+    && /else if\(dbState==='ok'&&recent\.length>0&&!chainPending\)\{ st='ng';/.test(ac) && /chainPending=true;/.test(lc) && (lc.match(/return;\s*chainPending=false;/g) || []).length === 2 && /chainState=st;/.test(ac) && /applyChains_\(\);/.test(lh) && (lc.match(/applyChains_\(\);/g) || []).length >= 2);
+  t('メニューの札は一覧が読めた後・表の読み直しが返った後だけ書く（0件の守りの前に空の札を書かない）', /if\(dbState==='ok'&&!chainPending\) saveMenuDue_\(\);/.test(ac) && !/saveMenuDue_\(/.test(lh) && !/saveMenuDue_\(/.test(fn('refreshRecent_')));
+  /* 構造の検品 2026-12-06 の 5 */
+  t('一覧の読み直しは番号を振り、いちばん新しい応答だけ使い、0件の守りを当て直す', /var my=gen, seq=\+\+listSeq;/.test(fn('refreshRecent_')) && /if\(my!==gen\|\|seq!==listSeq\|\|!d\|\|d\.ok!==true\) return;[^\n]*applyChains_\(\);/.test(fn('refreshRecent_'))
+    && /var lseq=\+\+listSeq;/.test(lh) && /if\(my!==gen\|\|lseq!==listSeq\) return;/.test(lh));
+  t('上限に当たった時は集計（画面と紙）の注記に古い分を数えていないと出す', /function statsOpts_\(\)\{ return \{cap:chainCapped\?ACC_CAP:0\}; \}/.test(JS)
+    && /C\.monthStats\(chains,statsYm,statsOpts_\(\)\)/.test(fn('paintStats_')) && /C\.monthStats\(chains,statsYm,statsOpts_\(\)\)/.test(fn('statsPrintHtml_')));
+  const pd = fn('paintDue_');
+  t('期限の欄: 期限が無い時・読めない時・0件の文', /施設情報に事故報告の期限が書かれていないため、期限は見ていません。/.test(pd) && /期限を数えられませんでした。読み直してください。/.test(pd) && /期限の近い報告はありません。/.test(pd));
+  /* 構造の検品 2026-12-06 の 6・8・2・9・10 */
+  t('施設情報が読めない時は「施設情報を読めないため、期限を数えられません」を先に出す', /if\(!facOk_\(\)\) h='<p class="due-ng">施設情報を読めないため、期限を数えられません。/.test(pd) && pd.indexOf('facOk_()') < pd.indexOf('!dlInfo')
+    && /F\.ready\(\)/.test(fn('facOk_')));
+  t('期限の欄と集計の断りの横に「読み直す」（期限の材料だけ読み直す・ボタンの型 btn＝44px 以上）', /期限を数えられませんでした。読み直してください。<\/p><button type="button" class="btn sm" data-act="due-reload">読み直す<\/button>/.test(pd)
+    && /集計できません。読み直してください。<\/p><button type="button" class="btn sm" data-act="due-reload">読み直す<\/button>/.test(fn('paintStats_'))
+    && /if\(a==='due-reload'\) return loadChains_\(false\);/.test(JS) && /\.btn\{[^}]*min-height:44px/.test(H) && !/\.btn\.sm\{[^}]*min-height/.test(H));
+  t('発生日の無い事故は「発生日なし・期限を数えられません」', /w\.noDate\?'発生日なし・期限を数えられません'/.test(pd) && /w\.noDate\?'発生日なし'/.test(pd) && /w\.noDate\?'発生日なし'/.test(fn('watchTag_')));
+  t('期限の欄の行は、名簿にも最近の一覧にも無い方でも鎖の方の番号と名前で開く', /watch\.concat\(chains\)\.forEach\(function\(v\)\{ if\(!r&&v&&String\(v\.resident_id\)!==''&&String\(v\.resident_id\)===String\(id\)\) r=\{id:String\(v\.resident_id\),name:String\(v\.resident_name\|\|''\),room:''\}; \}\); \}/.test(fn('pickResident_')));
+  t('集計から一覧へ戻る時は読み込みをやり直さない（書く画面から戻る時は今までどおり）', /if\(a==='home'&&sub==='stats'\)\{ showHome_\(\); setMsg\('a-msg',''\); return; \}/.test(JS)
+    && /if\(a==='home'\)\{ var back=function\(\)\{ gen\+\+; showHome_\(\); setMsg\('a-msg',''\); loadHome_\(\); \};/.test(JS));
+  /* 反証レビュー 2026-12-06: 「この報告を市へ出した」の印（data.sent）。保存しただけでは出したことにしない */
+  t('上の段に「この報告を市へ出した」のチェック（44px 以上・data-k を付けない・提出日の隣）', /<label class="sent" for="a-sent"><input type="checkbox" id="a-sent"><span>この報告を市へ出した<\/span><\/label>/.test(H)
+    && H.indexOf('id="a-sent"') > H.indexOf('id="a-submit"') && H.indexOf('id="a-sent"') < H.indexOf('data-act="save"') && /\.bar \.sent\{[^}]*min-height:44px/.test(H) && !/id="a-sent"[^>]*data-k/.test(H));
+  t('チェックは change で data.sent に真偽だけを入れ、描き直しで映す', /if\(!t\|\|t\.id!=='a-sent'\|\|view!=='app'\|\|!draft\) return;\s*draft\.data\.sent=t\.checked===true; changed_\(\);/.test(JS)
+    && /var sn=\$\('a-sent'\); if\(sn&&sn\.checked!==\(d\.sent===true\)\) sn\.checked=d\.sent===true;/.test(fn('syncForm_')));
+  t('期限の欄の行は「最近の事故報告書」と同じ動き（open-recent でいちばん新しい報告を開く）', /data-act="open-recent" data-rid="'\+esc\(w\.resident_id\)\+'" data-aid="'\+esc\(w\.latestId\)\+'"/.test(pd));
+  t('期限の欄の決まりの行と出典のリンク（新しいタブ・noopener noreferrer・URL は esc）', /発生日の翌日から数えて/.test(pd) && /日数が施設情報に無いため、まだの件数だけ出します/.test(pd)
+    && /<a href="'\+esc\(dlInfo\.sourceUrl\)\+'" target="_blank" rel="noopener noreferrer">出典<\/a>/.test(pd));
+  t('期限の欄は「最近の事故報告書」の上', H.indexOf('id="a-due"') > 0 && H.indexOf('id="a-due"') < H.indexOf('id="a-recent"'));
+  t('最近の事故報告書の行にも見張りの札（esc を通す）', /watchTag_\(wOf\[String\(r\.id\)\]\)/.test(fn('paintHome_')) && /esc\(stageLabel_\(w\)\+' '\+/.test(fn('watchTag_')));
+  const sm = fn('saveMenuDue_');
+  t('メニューの札: 期限が施設情報に無い時は acc_menu_due を消す', /if\(!dlInfo\)\{ if\(lsGet\(C\.MENU_DUE_KEY\)!==null\) lsDel\(C\.MENU_DUE_KEY\); return; \}/.test(sm));
+  t('メニューの札: 読めた時だけ・同じ値なら書かない・施設情報が読めていない時は触らない', /if\(chainState!=='ok'\) return;/.test(sm) && /if\(lsGet\(C\.MENU_DUE_KEY\)!==v\) lsSet\(C\.MENU_DUE_KEY,v\);/.test(sm) && /F\.ready\(\)\) return;/.test(sm)
+    && /var v=C\.menuDue\(watch,today_\(\)\)/.test(sm));
+  t('集計の画面: 一覧と書く画面を隠し、見出しの「事故報告書の一覧へ」で戻る', /\$\('a-home'\)\.hidden=true; \$\('a-work'\)\.hidden=true; \$\('a-stats'\)\.hidden=false; \$\('a-home-btn'\)\.hidden=false;/.test(fn('showStats_'))
+    && /\$\('a-stats'\)\.hidden=true;/.test(fn('showHome_')) && /\$\('a-stats'\)\.hidden=true;/.test(fn('pickResident_')));
+  t('集計の画面: 月の選び（input type=month・前の月・次の月）・既定は前の月・表は calc の statsHtml', /<input type="month" id="a-stats-ym"/.test(H) && /data-act="stats-prev">← 前の月</.test(H) && /data-act="stats-next">次の月 →</.test(H)
+    && /statsYm=C\.addMonths\(today_\(\)\.slice\(0,7\),-1\)/.test(fn('showStats_')) && /body\.innerHTML=C\.statsHtml\(C\.monthStats\(chains,statsYm,statsOpts_\(\)\)\)/.test(fn('paintStats_')));
+  t('月ごとの集計（委員会の資料）のボタンは入居者を選ぶ前の画面に置く', (function () { const i = H.indexOf('data-act="stats">月ごとの集計（委員会の資料）'); return i > H.indexOf('id="a-home"') && i < H.indexOf('id="a-work"'); })());
+  const dps = fn('definePrintStats_');
+  t("集計の紙は SUPrint の 'accstats'（A4 縦）・別の枠 #a-stats-print・後始末で空にする", /SUPrint\.define\('accstats',\{label:'事故の集計',paper:'A4 portrait',margin:10,root:'#a-stats-print'/.test(dps)
+    && /after:function\(\)\{ var p=\$\('a-stats-print'\); if\(p\) p\.innerHTML=''; statsPrintOn=false; \}/.test(dps) && /<div id="a-stats-print"><\/div>/.test(H));
+  t("集計の紙の when は集計の旗と集計の画面だけ・様式の紙の when は集計の旗を見ない（互いに動かない）", /when:function\(\)\{ return statsPrintOn&&view==='app'&&sub==='stats'; \}/.test(dps)
+    && /when:function\(\)\{ return printOn&&view==='app'; \}/.test(fn('definePrint_')) && !/statsPrintOn/.test(fn('definePrint_')) && !/printOn=true/.test(fn('statsPrint_')) && !/statsPrintOn=true/.test(fn('print_')));
+  t('集計の印刷は施設情報を待つ（facGate）', /window\.SUPrint\.facGate\(go,/.test(fn('statsPrint_')));
+  t('集計の紙の CSS は印刷の時だけ出す（ふだんは隠す）', /#a-stats-print\{display:none\}/.test(H) && /body\.su-print-accstats #a-stats-print\{display:block/.test(H));
+  t('再読み込みで集計の画面に戻る（acc_view が stats の時だけ）・URL の入居者が先', /if\(v0==='stats'\) showStats_\(\);/.test(fn('startApp_')) && /openFromUrl_\(\)/.test(fn('startApp_')));
 }
 
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
