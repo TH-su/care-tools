@@ -49,14 +49,14 @@ function makeSb(extra) {
     rowErrors: () => ({}), loadCfg: () => ({ by: '' }), loadList() {},
     setState: (id, kind, title, body) => sb.states.push({ id, kind, title, body }),
     setFilesBusy() {}, renderFiles() {}, updateFilesBtn() {}, applyFilesRev() {}, toArr: (v) => (Array.isArray(v) ? v : []),
-    SC: () => null, toRatioObj: (v) => v, cmtNormList: (v) => v,
+    SC: () => null, toRatioObj: (v) => v, cmtNormList: (v) => v, capsHas: () => false,
     window: { SUDialog: { confirm: () => Promise.resolve(true) } },
     apiPost: (action, body) => { const d = deferred(); sb.calls.push({ action, body, d }); return d.p; },
     els
   };
   vm.createContext(sb);
   vm.runInContext(['sameVal', 'revealIns', 'setDirty', 'cleanFields', 'bulkSave', 'handleSaveResult', 'mergedRow',
-    'isPartial', 'partialList', 'isUnconfirmed', 'isNoAnswer', 'mayHaveWritten', 'unsureWhy', 'removeFileEntry'].concat(extra || []).map(grab).join('\n'), sb);
+    'isPartial', 'partialList', 'isUnconfirmed', 'isNoAnswer', 'mayHaveWritten', 'unsureWhy', 'removeFileEntry', 'withSitesJson', 'xSitesOf'].concat(extra || []).map(grab).join('\n'), sb);
   return sb;
 }
 
