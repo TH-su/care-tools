@@ -433,6 +433,7 @@ mailer/.DS_Store
 # 端末登録の QR（2026-11-08 段4・care-backend 統合 0082）: 使える人の管理の欄・QR の絵の部品・端末の受け取りページ（番号はファイルに含まない）
 !/accounts-enroll.js
 !/accounts-mfa.js
+!/accounts-history.js
 !/su-qr.js
 !/su-enroll.css
 !/enroll.html
