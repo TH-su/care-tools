@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-m0LmAuhPsAGBYQOcmoGCczo1M0erkpr+ZJx6uk92CFk=' 'sha256-9d2mnH/ZrFdCBvgWEvtaf9cIeoCQagaT844+bOcdaXk=' 'sha256-uUeXzar4l+ammtRZb4M2uuNRVVZWPL3Y5/MFBO71jSM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-m0LmAuhPsAGBYQOcmoGCczo1M0erkpr+ZJx6uk92CFk=' 'sha256-+aKq9ihKWyl74nCYX/h+BQPA3S4s9Dbin6cqNJ5cixo=' 'sha256-uUeXzar4l+ammtRZb4M2uuNRVVZWPL3Y5/MFBO71jSM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -16,6 +16,7 @@
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-resident-hop.js?v=2026-11-13">
 <link rel="preload" as="script" href="meds-effect-dict.js?v=2026-09-24">
+<link rel="preload" as="script" href="res-photo-calc.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
@@ -753,6 +754,8 @@ if(!window.SUDialog) window.SUDialog = {
 <script src="su-facility.js?v=2026-12-06"></script>
 <script src="su-resident-hop.js?v=2026-11-13"></script>
 <script src="meds-effect-dict.js?v=2026-09-24"></script>
+<!-- 年齢の数え方を入居者マスタの写真つき一覧と同じ部品から読む（2026-12-07 本人指示）。読めなくても画面は今までの数え方で動く -->
+<script src="res-photo-calc.js?v=2026-12-06.2"></script>
 <script>
 /* ═══════════════════════════════════════════════════════════════
    フェイスシート（閲覧・印刷専用ビューア）
@@ -1000,7 +1003,10 @@ document.addEventListener('DOMContentLoaded',function(){
   try{ if(window.SUFacility&&typeof SUFacility.onReady==='function') SUFacility.onReady(fsMealOnFacility_); }catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.mealOnFac.1', e); /* 捨ててよい: 読み口が無ければ既定のまま描く（描き直す相手が無い） */ }
   try{ if(window.SUFacility&&typeof SUFacility.onReady==='function') SUFacility.onReady(fsFloorOnFacility_); }catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.floorOnFac.1', e); /* 捨ててよい: 読み口が無ければ既定の2階建てのまま */ }
 });
-function calcAge(birthISO){if(!birthISO)return'';var b=new Date(birthISO);if(isNaN(b))return'';var n=new Date();var a=n.getFullYear()-b.getFullYear();var m=n.getMonth()-b.getMonth();if(m<0||(m===0&&n.getDate()<b.getDate()))a--;return a>=0&&a<140?a:''}
+/* 年齢は入居者マスタの写真つき一覧と同じ部品（res-photo-calc.js の ageOn）で数える（2026-12-07 本人指示・同じ計算を2つ持たない）。
+   ★部品に渡すのは「YYYY-MM-DD」ちょうどの時だけ。時刻つき（…T15:00:00Z など）や別の書き方・無い日付（2月30日など）・部品が読めない時は、
+     今までの数え方（端末の時計の日付）のまま＝表示は変わらない */
+function calcAge(birthISO){if(!birthISO)return'';try{var P=(typeof window!=='undefined')?window.ResPhotoCalc:null;if(P&&typeof P.ageOn==='function'&&/^\d{4}-\d{2}-\d{2}$/.test(String(birthISO))){var d0=new Date(),t0=d0.getFullYear()+'-'+String(d0.getMonth()+1).padStart(2,'0')+'-'+String(d0.getDate()).padStart(2,'0'),a0=P.ageOn(String(birthISO),t0);if(a0!=null)return a0}}catch(e){if(typeof fsCatchNote_==='function') fsCatchNote_('c.calcAge.1',e)}var b=new Date(birthISO);if(isNaN(b))return'';var n=new Date();var a=n.getFullYear()-b.getFullYear();var m=n.getMonth()-b.getMonth();if(m<0||(m===0&&n.getDate()<b.getDate()))a--;return a>=0&&a<140?a:''}
 function calcBMI(h,w){h=parseFloat(h);w=parseFloat(w);if(!h||!w)return'';var b=w/Math.pow(h/100,2);return isFinite(b)?b.toFixed(1):''}
 /* 入居期間（日数）。退去日があればそこまで、無ければ今日まで。不正な日付は空を返す
    （入居者マスタ calcStayDays と同じ考え方。閲覧専用なので計算だけを持つ） */
@@ -2059,7 +2065,12 @@ function openResident(id){
        届くまでは効能欄なしの1列＋画面だけの「読み込み中」、届いたら fsMdPatch_ が欄の中身だけ差し替える。
      ★取れた辞書はこの画面を開いている間だけ控える（毎回取り直さない）。取れなかった時は次に開いた時に取り直す。
      ★現場端末では取らない（薬剤情報は現場に出さない） */
-  if(!isField()) fsMdEnsure_(false,false).catch(function(){ /* 理由は fsMdErr（画面に出す） */ });
+  if(!isField()) fsMdEnsure_(false,false).catch(function(e){
+    /* 取れなかった理由は fsMdErr（画面に出す）。その失敗と捨てた古い応答（STALE）は印 fsMdQuiet が付くので記録しない＝接続先の無い端末で開くたびに記録が溜まらない。
+       それ以外（欄の差し替えの中の例外など）だけ記録する（2026-12-07 本人指示） */
+    if(e&&e.fsMdQuiet) return;
+    if(typeof fsCatchNote_==='function') fsCatchNote_('c.mdEnsure.1', e);
+  });
   req.then(function(d){
     if(seq!==openSeq)return;                    // 旧要求の応答＝別人の内容なので捨てる
     var rec=isField()?((d&&d.section)||d):((d&&d.record)||d);
@@ -2230,26 +2241,30 @@ function fsMdFetch_(retry){
    ★fsMdGen は取得の世代。現場端末へ切り替わったら進め、それより前の応答は捨てる（控えを埋め直させない）。
    ★届いたら（成否どちらでも）いま開いている方の欄だけ差し替える（fsMdPatch_ が data-meds-id で確かめる）。 */
 var fsMdPromise=null, fsMdPromiseRetry=false, fsMdGen=0;
+/* 想定どおりの断り（現場の端末・捨てた古い応答 STALE・取れなかった理由を画面に出した失敗）の例外に印を付ける。
+   先取りの受け口はこの印の無い例外（欄の差し替えの中の例外など）だけを記録する。共有の fsMdErr を後から読まないので、
+   受け口が走る順に左右されない（2026-12-07 反証レビュー指摘） */
+function fsMdQuiet_(e){ if(e&&typeof e==='object'&&Object.isExtensible(e)) e.fsMdQuiet=true; return e; }
 function fsMdEnsure_(force, retry){
   if(fsMdPromise){
     if(!retry||fsMdPromiseRetry) return fsMdPromise;
     return fsMdPromise.catch(function(){ return fsMdEnsure_(false,true); });
   }
   if(fsMdMap&&!force) return Promise.resolve(fsMdMap);
-  if(isField()) return Promise.reject(new Error('FIELD'));
+  if(isField()) return Promise.reject(fsMdQuiet_(new Error('FIELD')));
   var gen=fsMdGen;
   fsMdLoading=true; fsMdErr=''; fsMdPromiseRetry=!!retry;
   fsMdPatch_();
   var p=fsMdFetch_(retry).then(function(map){
-    if(gen!==fsMdGen) throw new Error('STALE');
+    if(gen!==fsMdGen) throw fsMdQuiet_(new Error('STALE'));
     fsMdMap=map; fsMdErr='';
   },function(e){
-    if(gen!==fsMdGen) throw new Error('STALE');
+    if(gen!==fsMdGen) throw fsMdQuiet_(new Error('STALE'));
     fsMdErr=String((e&&e.message)||'');
   }).then(function(){
     fsMdLoading=false; fsMdPromise=null;
     fsMdPatch_();
-    if(!fsMdMap) throw new Error(fsMdErr||'薬効辞書を取得できませんでした');
+    if(!fsMdMap) throw fsMdQuiet_(new Error(fsMdErr||'薬効辞書を取得できませんでした'));
     return fsMdMap;
   });
   fsMdPromise=p;
@@ -3520,7 +3535,7 @@ function renderOfficeView(r){
      ★現場端末では a4EnsureDayMap が取りに行かない＝この欄は「未確認」のまま
        （そもそも現場向けの表示には事業所欄が無いので画面には出ない）。 */
   try{
-    a4EnsureDayMap().then(function(){ patchDayUse(r); }).catch(function(){});
+    a4EnsureDayMap().then(function(){ patchDayUse(r); }).catch(function(e){ fsNoteAs_('デイ利用日', '欄の差し替え', e); });
   }catch(e){ fsNoteAs_('デイ利用日', '取得の呼び出し', e); }
 
   Array.prototype.forEach.call($('ftabs').querySelectorAll('.ftab'),function(b){
