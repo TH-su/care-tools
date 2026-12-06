@@ -107,6 +107,7 @@ async function testInvite() {
   pick(r.els, OLD);
   t('ログインしたことのある人に選び直すと、用途を選べるようにしボタンを「QR を出す」に戻す',
     r.els['en-role'].disabled === false && r.els['b-enroll'].textContent === 'QR を出す' && r.els['en-invite-hint'].hidden === true);
+  t('選び直すと用途を招待の前の値（決めない＝空）へ戻し、現場のまま送らない', r.els['en-role'].value === '', r.els['en-role'].value);
 
   // 古いデータベース（0163 の前・invite を返さない）
   const r2 = runEnroll([{ email: NEW, label: '架空 新しい職員', role: 'field', ready: false }], res);
