@@ -4,7 +4,7 @@
      2. 端末の用途の切り替え（storage・pageshow の受け口と読み込み直し）・印刷の準備（食形態一覧と誕生日表の1枚収め）・
         デイ利用日の取得の呼び出しは、失敗を空の catch で黙らせず記録する
      3. 本当に失敗した時に記録される（受け口の中で例外が出た時・読み込み直しが失敗した時）
-     4. 空の catch は、業務に響かないものだけ（数の上限で見張る）
+     4. 空の catch は、記録の口の中と入居者マスタと逐語同一の部品だけ（数の上限で見張る・ほかは fsCatchNote_ で記録する）
    実行: node check/unit/facesheet_note_test.js（FACESHEET_HTML で別の facesheet.html を当てられる） */
 'use strict';
 const fs = require('fs'), vm = require('vm'), path = require('path');
@@ -61,9 +61,9 @@ console.log('\n— 3. 本当に失敗した時に記録される —');
 }
 
 console.log('\n— 4. 空の catch の数 —');
-const empties = (src.match(/catch *(\([a-z_]*\))? *\{ *\}/g) || []).length;
+const empties = (src.match(/catch *(\([a-z_]*\))? *\{ *(\/\*[^*]*\*\/)? *\}/g) || []).length;   /* 中が空・コメントだけの両方を数える（2026-12-06） */
 /* 2026-10-17: 動作の速さの記録（SUPerf.ready）の1か所を足した。計測だけで業務に響かない */
-t('空の catch は 19 か所以下（業務に響かないもの17＋動作の速さの記録の1＋記録の口の中の1）', empties <= 19, empties);
+t('空の catch（中が空・コメントだけ）は 7 か所以下（記録の口の中の3＋施設情報の待ち方 suFacReady_ の1＋デイ利用日の部品の3＝入居者マスタ・デイ利用表と一字一句そろえる区画・ほかは fsCatchNote_ で記録する・2026-12-06 本人指示）', empties <= 7, empties);
 
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 process.exit(fail ? 1 : 0);
