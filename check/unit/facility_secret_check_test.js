@@ -215,6 +215,19 @@ const leaks = (lines) => lines.filter(l => SECRET_WORDS.some(w => l.includes(w))
     t('offices に無い kind の鍵は NG', (() => { const p = good(); p.offices = p.offices.filter((o) => o.kind !== '通所'); p.accidentReport = { officeNames: { 通所: '見本デイ事業所' } }; const r = run(p); return has(r, /^accidentReport\.officeNames\.通所：.*offices にありません/); })());
     t('鍵と値を取り違えても NG の文に名前を出さない', (() => { const r = withAr({ officeNames: { '試験の丘ホーム': '施設' }, ['試験の丘']: {} }); return !r.ok && leaks(r.errors).length === 0 && r.errors.length === 2; })(), (() => { const r = withAr({ officeNames: { '試験の丘ホーム': '施設' }, ['試験の丘']: {} }); return r.errors.length; })());
     t('NG の文に値を出さない', (() => { const r = withAr({ officeNames: { 施設: '試験の丘' + 'あ'.repeat(60) } }); return !r.ok && leaks(r.errors).length === 0; })());
+    /* 提出の期限（deadlines・2026-12-06 本人指示）: 画面と同じ deadlinesOf で確かめ、崩れた所は値を出さずに NG */
+    const DLOK = { firstDays: 5, sourceUrl: 'https://example.jp/accident', checkedOn: '2026-12-06' };
+    t('OK: 提出の期限（必須の3つ・任意の注記と最終報告の日数）', withAr({ deadlines: DLOK }).ok && withAr({ deadlines: Object.assign({ firstNote: '見本の注記', finalDays: 30, finalNote: '見本' }, DLOK) }).ok);
+    t('OK: 期限と事業所名を一緒に書ける（officeNames の決まりは deadlines を知らない項目にしない）', withAr({ officeNames: { 施設: '見本ホーム事業所' }, deadlines: DLOK }).ok);
+    for (const [n, v, re] of [
+      ['期限の日数が31', Object.assign({}, DLOK, { firstDays: 31 }), /^accidentReport\.deadlines\.firstDays：/],
+      ['URL が https でない', Object.assign({}, DLOK, { sourceUrl: 'http://example.jp/a' }), /^accidentReport\.deadlines\.sourceUrl：/],
+      ['確かめた日が無い日', Object.assign({}, DLOK, { checkedOn: '2026-02-30' }), /^accidentReport\.deadlines\.checkedOn：/],
+      ['期限に知らない項目', Object.assign({}, DLOK, { tel: '000' }), /^accidentReport\.deadlines：知らない項目/],
+      ['任意の最終報告の日数だけ崩れた', Object.assign({}, DLOK, { finalDays: 400 }), /^accidentReport\.deadlines\.finalDays：/],
+      ['期限が塊でない', '5日', /^accidentReport\.deadlines：/]
+    ]) { const r = withAr({ deadlines: v }); t('NG: ' + n, !r.ok && has(r, re), r.errors); }
+    t('期限の NG の文に値を出さない', (() => { const r = withAr({ deadlines: Object.assign({}, DLOK, { firstNote: '試験の丘' + 'あ'.repeat(80) }) }); return !r.ok && leaks(r.errors).length === 0; })());
     t('見本（facility-profile.sample.json）に accidentReport を書いていない時も今までどおり', !('accidentReport' in JSON.parse(SAMPLE_SRC)) && run(good()).ok);
   }
 
