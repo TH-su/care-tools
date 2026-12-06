@@ -64,6 +64,8 @@
 !/check/care_plan_oldtab_e2e.mjs
 # デイ利用表が週間計画を送る時の版の印（共通 DB の口が答えた時だけ付ける）を確かめる通し試験（架空データ）
 !/check/care_plan_daycare_e2e.mjs
+# 週間計画の新しい版が公開されたら読み込み直す見張りの通し試験（2026-12-06・架空データ・通信は全部偽物）
+!/check/cs_version_reload_e2e.mjs
 !/check/res-read-gas-sync.mjs
 !/check/name-guard.mjs
 !/check/run.mjs

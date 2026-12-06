@@ -133,6 +133,10 @@ jobs:
         if: success() || failure()
         run: node check/care_plan_oldtab_e2e.mjs
 
+      - name: 週間計画の新しい版が公開されたら読み込み直す見張りを通す（check/cs_version_reload_e2e.mjs）
+        if: success() || failure()
+        run: node check/cs_version_reload_e2e.mjs
+
       - name: 画面の写し（架空データ）を成果物として残す
         if: failure()
         uses: actions/upload-artifact@v4
