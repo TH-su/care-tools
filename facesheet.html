@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-i9qt5D2d72ViilON7Fp21zSGEddzjKrBeQbOlip9jNA=' 'sha256-edTx5bFm8s1ygvWWQGjxfvPKzM4pwEM/CU0/fn+BVhs=' 'sha256-XHbrw8FNNV1eJLh8PpKqnXQFNGdWwzBTmsb+7I+cLd0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-i9qt5D2d72ViilON7Fp21zSGEddzjKrBeQbOlip9jNA=' 'sha256-s9N5eaczefHV20Sv7MZYiBu/5Z/WwhKGXEsuquRZn+U=' 'sha256-XHbrw8FNNV1eJLh8PpKqnXQFNGdWwzBTmsb+7I+cLd0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-11-16">
@@ -132,6 +132,7 @@ input,select{font-family:inherit; font-size: 0.9375rem}
 .pho-link-row{margin:-4px 0 8px}
 .pho-link{display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:0 4px; color:var(--pri-d); font-size:1rem; font-weight:600; text-decoration:underline; text-underline-offset:3px}
 .pho-link:focus-visible{outline:3px solid var(--focus); outline-offset:2px; border-radius:4px}
+.pho-link[hidden]{display:none !important}   /* 詳細画面の入口（display:inline-flex が hidden に勝たないように） */
 .vtab{min-height:44px; padding:8px 14px; border:none; border-bottom:3px solid transparent; margin-bottom:-2px;
       background:none; font-size: 0.875rem; font-weight:700; color:var(--g6); cursor:pointer}
 .vtab.on{color:var(--pri); border-bottom-color:var(--pri)}
@@ -642,6 +643,8 @@ button.geno-box{width:100%; margin:0; padding:0; font:inherit; color:inherit; li
     <button class="btn btn-gray" id="backBtn">← 一覧</button>
     <button class="btn btn-sec" id="printBtn">🖨️ 印刷</button>
     <button class="btn btn-sec" id="printAllBtn" title="入居者マスタと同じ1枚ものの形で印刷します">🖨️ 全体を印刷</button>
+    <!-- 開いている方のカードの位置で入居者マスタの写真つき一覧を開く（番号だけを渡す・氏名は渡さない）。事務所の端末だけ（applyRoleBadge）・紙には出ない（.detail-actions）・2026-12-06・仮置き -->
+    <a class="pho-link" id="phoLinkView" href="resident-master.html?view=pho" target="_blank" rel="noopener" hidden>🖼️ この方を写真つき一覧で開く ↗</a>
     <span class="vname" id="vName"></span>
   </div>
   <div id="hlBand"></div>
@@ -1954,11 +1957,18 @@ var curRec=null;
    画面を書き換えると、いま開いている方の画面に別人の内容が出る（取り違え）。
    自分の世代が最新でなければ、応答は黙って捨てる。 */
 var openSeq=0;
+/* 詳細画面の「この方を写真つき一覧で開く」の行き先。番号だけを付ける（形が違えば番号なし＝一覧の先頭で開く）。氏名は付けない（2026-12-06） */
+function fsPhoLinkFor_(id){
+  var a=$('phoLinkView'); if(!a) return;
+  var s=id==null?'':String(id).trim();
+  a.setAttribute('href','resident-master.html?view=pho'+(/^[0-9A-Za-z_-]{1,32}$/.test(s)?'&id='+encodeURIComponent(s):''));
+}
 function openResident(id){
   var seq=++openSeq;
   fsGenoMem_=null;   /* 前の方に届いた家族構成図の絵を捨てる（開き直したら取り直す・統合 0056） */
   showScreen('view');
   saveOpenId(id);   /* 再読み込みでこの方の画面へ戻すための印（利用者Noのみ・sessionStorage） */
+  fsPhoLinkFor_(id);   /* 詳細画面の写真つき一覧の入口を、この方の番号つきにする（2026-12-06） */
   /* 一覧から別の方を選んだ時は、前の方のバーを必ず消す（バーが取り違えの元にならないように）。
      マスタから来た直後は boot() が改めて出すので、ここで消して差し支えない。 */
   if(fromMasterActive&&!openingFromMaster)setFromMasterBar('off');
@@ -3605,7 +3615,8 @@ function applyRoleBadge(){
   if(f&&curView==='meal') setView('std');
   $('printBtn').style.display=f?'none':'';
   var pa=$('printAllBtn'); if(pa) pa.style.display=f?'none':'';   /* 現場端末では印刷させない（従来と同じ） */
-  var pl=$('phoLinkRow'); if(pl) pl.hidden=f;   /* 写真つき一覧の入口は事務所の端末だけ（入居者マスタは事務所向け・現場では写真を出さない） */
+  var pl=$('phoLinkRow'); if(pl) pl.hidden=f;
+  var pv=$('phoLinkView'); if(pv) pv.hidden=f;   /* 詳細画面の入口も同じ（2026-12-06） */   /* 写真つき一覧の入口は事務所の端末だけ（入居者マスタは事務所向け・現場では写真を出さない） */
   if(f) saveOpenId(null);   /* 現場端末では開いていた方を覚えない */
   /* ★現場端末になったら、週間計画から取ったデイ利用の控え（全利用者の氏名を含む）も捨てる。
      localStorage には元から書いていないが、メモリに残すと再読み込みまで端末内に居続ける。
