@@ -212,6 +212,8 @@
     mfa: '管理者のアカウントは、ログインの画面で2段階認証（認証アプリの6桁）を済ませると開けます。',
     unknown: 'このページの決まりを読めませんでした。ページを読み込み直してください。'
   };
+  /* 覆いの理由 → 使い方の言葉のまとまりの印（help-find-calc.js の GATE_TOPIC と同じ） */
+  var HELP_TOPIC = { field: 'open', role: 'open', denied: 'open', unknown: 'open', signedout: 'login', mfa: 'login', error: 'offline' };
   var box = null, mo = null;
   function inertOne(c) {
     if (c !== box && c.setAttribute && !c.hasAttribute('inert')) { c.setAttribute('inert', ''); c.setAttribute('data-sug-inert', ''); }
@@ -277,6 +279,14 @@
       a.href = 'login.html' + (nx ? '?next=' + encodeURIComponent(nx) : '');
       acts.appendChild(a);
     }
+    /* 断りの文から、使い方の「困っていることから探す」の対処へ1押しで飛ぶ（2026-12-06 本人指示・文は仮置き）。
+       印は help-find-calc.js の GATE_TOPIC と同じ値（check/unit/help_find_test.js が確かめる）。画面の名前（ファイル名）だけを渡す */
+    var hlp = el('a', 'sug-btn', '対処を見る（使い方）');
+    var nxh = nextName();
+    hlp.href = 'help.html?t=' + (HELP_TOPIC[d.why] || 'open') + (HELP_TOPIC[d.why] ? '&why=' + d.why : '') + (nxh ? '&from=' + nxh.replace(/\.html$/, '') : '');
+    /* 保存していない入力がある時は、案内（別のタブで…）と同じく別のタブで開く（同じタブで離れて入力を失わない・反証レビュー） */
+    if (d.dirty) { hlp.target = '_blank'; hlp.rel = 'noopener'; }
+    acts.appendChild(hlp);
     var m = el('a', 'sug-btn', 'メニューへ'); m.href = 'index.html';
     acts.appendChild(m);
     cd.appendChild(acts);
