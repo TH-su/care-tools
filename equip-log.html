@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-kL4OAo/3s2Kuqrsg+Aj8TAS3/uGOs4nJQQ7837gcRhQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-zxAvD/jvNJitaC0TOE13MnM4yFFXB6tFURJHH+F4/4Y='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
@@ -528,7 +528,11 @@ function showFieldOnly_(){
   view='field';
   $('e-app').hidden=true;
   var g=$('e-gate'); g.hidden=false;
-  g.innerHTML='<h2>この画面は事務所のパソコンで使います</h2><p>この端末は「現場」として設定されているため、設備・修繕の記録は開きません。</p><p><a class="btn" href="index.html">メニューへ戻る</a></p>';
+  /* 文だけの覆い。HTML を組まず、決まった文を textContent で入れる（2026-12-06） */
+  var h2=document.createElement('h2'); h2.textContent='この画面は事務所のパソコンで使います';
+  var p1=document.createElement('p'); p1.textContent='この端末は「現場」として設定されているため、設備・修繕の記録は開きません。';
+  var p2=document.createElement('p'), a=document.createElement('a'); a.className='btn'; a.href='index.html'; a.textContent='メニューへ戻る'; p2.appendChild(a);
+  g.textContent=''; g.appendChild(h2); g.appendChild(p1); g.appendChild(p2);
 }
 function boot_(){
   gen++;
@@ -635,7 +639,7 @@ function onStorage_(e){
   if(!e||e.key!==DEVICE_KEY) return;
   if(e.newValue==='field'){
     gen++; data={assets:[],events:[],vendors:[],places:[],fields:[],files:[]}; form=null;
-    try{ ['p-map','p-assets','p-events','p-sched','p-cost','p-vendors','p-fields'].forEach(function(id){ var x=$(id); if(x) x.innerHTML=''; }); }catch(_){}
+    try{ ['p-map','p-assets','p-events','p-sched','p-cost','p-vendors','p-fields'].forEach(function(id){ var x=$(id); if(x) x.textContent=''; }); }catch(_){}
     try{ location.reload(); }catch(err){ eqNote_('読み込み直し', err); }
   }
 }
@@ -727,14 +731,21 @@ function paintKpi_(){
   tc('tc-assets',o&&o.active); tc('tc-events',ok?data.events.filter(function(e){ return !e.cancelled_at; }).length:0);
   tc('tc-sched',o&&o.overdue?o.overdue:(o&&o.soon),o&&o.overdue?'over':''); tc('tc-vendors',ok?data.vendors.filter(function(v){ return !v.disabled; }).length:0);
   if(!k) return;
-  if(!ok){ k.hidden=true; k.innerHTML=''; return; }
+  if(!ok){ k.hidden=true; k.textContent=''; return; }
+  /* 札は数と決まった文だけなので、HTML を組まず部品を作って textContent で入れる（2026-12-06） */
+  function span_(cls,t){ var e=document.createElement('span'); e.className=cls; e.textContent=t==null?'':String(t); return e; }
   function card(cls,goto,label,n,unit,key){
-    return '<button type="button" class="kpi'+(cls?' '+cls:'')+'" data-tab="'+esc(goto)+'"'+(key?' data-k="'+esc(key)+'"':'')+'><span class="kl">'+esc(label)+'</span><span class="kn">'+esc(n)+'<span class="ku">'+esc(unit)+'</span></span></button>';
+    var b=document.createElement('button'); b.type='button'; b.className='kpi'+(cls?' '+cls:''); b.setAttribute('data-tab',String(goto));
+    if(key) b.setAttribute('data-k',String(key));
+    var kn=span_('kn',n); kn.appendChild(span_('ku',unit));
+    b.appendChild(span_('kl',label)); b.appendChild(kn);
+    return b;
   }
   k.hidden=false;
-  k.innerHTML=card(o.overdue?'over':'','sched','期限切れの予定',o.overdue,'件')+card(o.soon?'soon':'','sched','30日以内の予定',o.soon,'件')+
-    card(o.repairing?'soon':'','assets','修理中の設備',o.repairing,'台')+card('','assets','使っている設備',o.active,'台','active')+
-    card('','cost',o.fy+'年度の費用',Number(o.fyAmount).toLocaleString('ja-JP'),'円')+card('','events',o.fy+'年度の記録',o.fyCount,'件','fycount');
+  k.textContent='';
+  [card(o.overdue?'over':'','sched','期限切れの予定',o.overdue,'件'),card(o.soon?'soon':'','sched','30日以内の予定',o.soon,'件'),
+    card(o.repairing?'soon':'','assets','修理中の設備',o.repairing,'台'),card('','assets','使っている設備',o.active,'台','active'),
+    card('','cost',o.fy+'年度の費用',Number(o.fyAmount).toLocaleString('ja-JP'),'円'),card('','events',o.fy+'年度の記録',o.fyCount,'件','fycount')].forEach(function(b){ k.appendChild(b); });
 }
 function ctx_(){ return {vendors:data.vendors,fields:data.fields,assets:data.assets,events:data.events}; }
 function hasQuery_(){ return EquipCalc.queryTerms(query).length>0; }
@@ -1033,7 +1044,7 @@ function definePrint_(){
     fit:{mode:'height',cssVar:'--ep-fs',base:12,min:9,step:0.25,minFallback:'base'},
     when:function(){ return evPrintOn_&&view==='app'; },
     before:function(){ var p=$('e-print'); if(p) p.innerHTML=evPrintHtml_(); },
-    after:function(){ var p=$('e-print'); if(p) p.innerHTML=''; evPrintOn_=false; }});
+    after:function(){ var p=$('e-print'); if(p) p.textContent=''; evPrintOn_=false; }});
 }
 function evPrint_(){
   if(view!=='app') return false;
@@ -1133,7 +1144,7 @@ function closeDlg_(){
   clearPend_(); clearThumbs_(); viewFrom=''; prepN=0;
   if(!d) return;
   try{ if(typeof d.close==='function') d.close(); else d.removeAttribute('open'); }catch(e){ d.removeAttribute('open'); }
-  d.innerHTML='';
+  d.textContent='';
 }
 function formMsg_(t,kind){ var e=$('d-msg'); if(!e) return; e.className='msg'+(t?' '+(kind||'ng'):''); e.textContent=t||''; }
 function dlgBtns_(saveLabel){
@@ -1992,7 +2003,11 @@ function paintAsk_(){
   var a=$('d-ask'); if(!a) return;
   if(askFor==null){ a.hidden=true; a.textContent=''; return; }
   a.hidden=false;
-  a.innerHTML='<p>保存していない入力があります。保存せずに閉じますか？</p><div class="acts"><button type="button" class="btn" data-act="ask-no">入力に戻る</button><button type="button" class="btn ng" data-act="ask-ok">保存せずに閉じる</button></div>';
+  /* 決まった文とボタンだけなので、HTML を組まず textContent で入れる（2026-12-06） */
+  var q=document.createElement('p'); q.textContent='保存していない入力があります。保存せずに閉じますか？';
+  var acts=document.createElement('div'); acts.className='acts';
+  [['btn','ask-no','入力に戻る'],['btn ng','ask-ok','保存せずに閉じる']].forEach(function(x){ var b=document.createElement('button'); b.type='button'; b.className=x[0]; b.setAttribute('data-act',x[1]); b.textContent=x[2]; acts.appendChild(b); });
+  a.textContent=''; a.appendChild(q); a.appendChild(acts);
 }
 function runAfter_(after){
   if(after&&EquipCalc.TABS.indexOf(after)>=0){ tab=after; saveTab_(); paintAll_(); }
