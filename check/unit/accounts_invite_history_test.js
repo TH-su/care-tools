@@ -122,6 +122,16 @@ async function testInvite() {
   r3.els['b-enroll'].click();
   await settle();
   t('招待でない QR は「招待：」を付けず、招待の説明を出さない', !/^招待/.test(r3.els['en-qr-for'].textContent) && r3.els['en-qr-invite'].hidden === true, r3.els['en-qr-for'].textContent);
+
+  // 招待の途中で止まった人（利用者はある＝ready・まだ端末を登録していない＝invite）も招待のまま（反証レビュー 2026-12-06）
+  const r4 = runEnroll([{ email: NEW, label: '架空 新しい職員', role: 'field', ready: true, invite: true }], res);
+  await r4.ctx.SUAccountsEnroll.show();
+  await settle();
+  const o4 = r4.els['en-acct'].children.find((o) => o.value === NEW);
+  pick(r4.els, NEW);
+  t('招待の途中で止まった人（ready かつ invite）も「招待になります」で、用途は現場に決まり変えられない',
+    o4 && !o4.disabled && /招待になります）$/.test(o4.textContent) && r4.els['en-role'].value === 'field' && r4.els['en-role'].disabled === true,
+    o4 && o4.textContent);
 }
 
 /* ── 2. 記録 ── */

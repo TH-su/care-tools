@@ -106,8 +106,9 @@
     opts[0].value = '';
     rows.forEach(function (a) {
       // 0163: データベースが invite を返す時は、まだログインしていない人も「招待」として選べる。返さない古いデータベースでは今までどおり選べない
-      var inv = !a.ready && a.invite === true;
-      var o = el('option', null, (a.label || '（名前なし）') + '（' + (ROLE[a.role] || a.role) + '）' + (a.ready ? '' : inv ? INVITE_SUFFIX : ' … まだログインしていない'));
+      // 招待の途中で止まった人（利用者はあるが、まだ端末を登録していない）も、データベースが invite と返せば招待（反証レビュー 2026-12-06）
+      var inv = a.invite === true;
+      var o = el('option', null, (a.label || '（名前なし）') + '（' + (ROLE[a.role] || a.role) + '）' + (inv ? INVITE_SUFFIX : a.ready ? '' : ' … まだログインしていない'));
       o.value = a.email;
       if (inv) invites[a.email] = true;
       if (!a.ready && !inv) o.disabled = true;
