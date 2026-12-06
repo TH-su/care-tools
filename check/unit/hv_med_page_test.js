@@ -13,6 +13,9 @@ const path = require('path');
 const vm = require('vm');
 const ROOT = path.join(__dirname, '..', '..');
 const HV = require(path.join(ROOT, 'hv-med-calc.js'));
+const HAL = require(path.join(ROOT, 'hv-med-alert.js'));
+const YKC = require(path.join(ROOT, 'yakujo-calc.js'));
+const YJTEXT = (() => { const g = {}; vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'meds-yakka-yj.js'), 'utf8'), { window: g }); return g.MedsYakkaYJ; })();
 let pass = 0, fail = 0;
 const say = (m) => process.stdout.write(m + '\n');
 function t(name, ok, info) {
@@ -70,7 +73,7 @@ function rmHarness(opt) {
   opt = opt || {};
   const calls = [], handlers = {};
   const els = {};
-  ['hvmOpen', 'mHvMed', 'mHvMedH', 'hvmBody', 'sc-list', 'sc-edit', 'mBulk', 'sc-view'].forEach((id) => { els[id] = { id, hidden: true, textContent: '', innerHTML: '', value: '', classList: cls(), focus() {} }; });
+  ['hvmOpen', 'mHvMed', 'mHvMedH', 'hvmBody', 'hvmAlert', 'sc-list', 'sc-edit', 'mBulk', 'sc-view'].forEach((id) => { els[id] = { id, hidden: true, textContent: '', innerHTML: '', value: '', classList: cls(), focus() {} }; });
   const rows = opt.rows || [{ visit_id: VID, resident_id: '20', resident_name: '見本 丁', visit_date: '2026-12-01', hospital_name: '見本医院',
     med_before: A + '\n' + B2, med_after: A + '\n' + B1 + '\n' + C, state: 'pending', rev: 1, handed_at: '2026-12-02T01:00:00Z', handed_by: 'clerk@example.test' }];
   const ctx = {
@@ -97,6 +100,9 @@ function rmHarness(opt) {
       if (b.op === 'ping') return Promise.resolve({ ok: true, build: opt.oldServer ? '2026-11-01 反映記録' : '2026-12-05a 受診の結果' });
       return opt.apply ? opt.apply(b) : Promise.resolve({ ok: true });
     },
+    HvMedAlert: opt.alert ? (opt.hal || HAL) : undefined,
+    YakujoCalc: opt.alert ? YKC : undefined,
+    yjYakka_: opt.yjDefer ? () => new Promise((res) => { opt.yjDefer.go = () => { ctx.MedsYakkaYJ = YJTEXT; res([]); }; }) : opt.yj ? () => { ctx.MedsYakkaYJ = YJTEXT; return Promise.resolve([]); } : (opt.yjFail ? () => Promise.reject(new Error('x')) : undefined),
     fullMap: null, curResident: null, refreshRoster() { calls.push({ roster: 1 }); }, yrAfterApply_() { calls.push({ yr: 1 }); }, openResident() {},
   };
   ctx.window = ctx;
@@ -453,6 +459,53 @@ const rpcs = (h, n) => h.calls.filter((c) => c.rpc === n);
     t('Esc 以外では閉じない', h.els.mHvMed.classList.contains('on'));
     h.handlers.keydown({ key: 'Escape', target: {} }); await tick();
     t('Esc で窓を閉じる（ほかの窓とそろえる）', !h.els.mHvMed.classList.contains('on'));
+  }
+
+  group('B6. 知らせの印（重なり・飲み合わせ・腎機能・2026-12-07）');
+  {
+    const W = 'ワーファリン錠1mg 1錠 朝食後', L = 'ロキソニン錠60mg 3錠 毎食後';
+    const row = { visit_id: VID, resident_id: '20', resident_name: '見本 丁', visit_date: '2026-12-01', hospital_name: '見本医院',
+      med_before: A, med_after: A + '\n' + L, state: 'pending', rev: 1, handed_at: '2026-12-02T01:00:00Z', handed_by: 'clerk@example.test' };
+    const run = async (o) => {
+      const h = rmHarness(Object.assign({ rows: [Object.assign({}, row)], current: A + '\n' + W }, o));
+      h.click({ id: 'hvmOpen' }); await tick(); h.click({ 'data-hvm-pick': VID }); await tick(12);
+      return h;
+    };
+    const h = await run({ alert: true, yj: true });
+    const body = h.els.hvmBody.innerHTML;
+    t('新しく入る行に飲み合わせの印と、元・確かめた日・添付文書へのつなぎを出す', /hvmAlert/.test(body) && /飲み合わせ/.test(body) && body.indexOf(L) > 0 &&
+      /元：添付文書（PMDA）・ワーファリン錠 添付文書 10\.2 併用注意/.test(body) && /確かめた日 2026-12-07/.test(body) && /href="https:\/\/www\.pmda\.go\.jp\/[^"]+" target="_blank" rel="noopener noreferrer"/.test(body), body.slice(0, 600));
+    t('知らせだけ・決めるのは看護職・薬剤師・印が無くても安全とは限らない、を出す', /看護職・薬剤師が決めて/.test(body) && /印が無いことは、重なりや飲み合わせが無いことを意味しません/.test(body) && /腎機能の値は見ていません/.test(body));
+    t('印があっても反映・見送りのボタンは止めない', /data-hvm="apply">/.test(body) && /data-hvm="skip"/.test(body));
+    h.click({ 'data-hvm': 'apply' }); await tick(12);
+    const p1 = posts(h, 'apply')[0];
+    const h0 = await run({});
+    const noPart = /印の部品を読み込めませんでした/.test(h0.els.hvmBody.innerHTML);
+    h0.click({ 'data-hvm': 'apply' }); await tick(12);
+    const p0 = posts(h0, 'apply')[0];
+    t('印は送る中身（定期薬・記録の行・印 srcKey）を変えない', p1 && p0 && JSON.stringify(p1) === JSON.stringify(p0), [p1, p0]);
+    t('確かめの窓に印の件数を添える（文だけ）', h.calls.some((c) => c.confirm && /知らせの印 1件/.test(c.confirm)));
+    t('印の部品が無い画面では「印は出ていません」と出し、ほかは今までどおり', noPart && !!p0);
+    const h2 = await run({ alert: true, yjFail: true });
+    t('薬価基準の一覧が読めない時は、名前だけで調べたと出す（印は名前で出る）', /名前だけで調べました/.test(h2.els.hvmBody.innerHTML) && /飲み合わせ/.test(h2.els.hvmBody.innerHTML));
+    const h3 = await run({ alert: true, yj: true });
+    h3.handlers.input({ target: { id: 'hvmAfter', value: A + '\n' + W } });
+    /* 印を作る部品が例外を出しても、窓と反映のボタンは今までどおり */
+    const h4 = await run({ alert: true, yj: true, hal: Object.assign({}, HAL, { alerts: () => { throw new Error('x'); } }) });
+    t('印の部品が例外を出しても「印を作れませんでした」と出し、反映のボタンは残る', /印を作れませんでした/.test(h4.els.hvmBody.innerHTML) && /data-hvm="apply">/.test(h4.els.hvmBody.innerHTML), h4.els.hvmBody.innerHTML.slice(0, 400));
+    /* 危ない文字の入った行（架空）: 文は esc を通る */
+    const X = 'ロキソニン<img src=x onerror=alert(1)>錠 1錠';
+    const h5 = await run({ alert: true, yj: true, rows: [Object.assign({}, row, { med_after: A + '\n' + X })] });
+    t('印の箱に危ない文字をそのまま入れない（esc を通る）', !/<img/.test(h5.els.hvmBody.innerHTML) && /&lt;img/.test(h5.els.hvmBody.innerHTML) && /飲み合わせ/.test(h5.els.hvmBody.innerHTML));
+    /* 一覧の読み込みを待つ間に窓を閉じても、古い描き直しが窓を描かない */
+    const D = {};
+    const h6 = rmHarness({ rows: [Object.assign({}, row)], current: A + '\n' + W, alert: true, yjDefer: D });
+    h6.click({ id: 'hvmOpen' }); await tick(); h6.click({ 'data-hvm-pick': VID }); await tick(12);
+    const waiting = /読んでいます/.test(h6.els.hvmBody.innerHTML);
+    h6.RmHvMed.close(true); await tick();
+    D.go && D.go(); await tick(12);
+    t('一覧の読み込みを待つ間に窓を閉じると、届いた後も窓は閉じたまま・中身を描かない', waiting && !h6.els.mHvMed.classList.contains('on') && !/hvmAlert/.test(h6.els.hvmBody.innerHTML), h6.els.hvmBody.innerHTML.slice(0, 200));
+    t('直し案を直すと印の箱だけを描き直す（直し案から消した行には付けない）', /新しく入る行はありません/.test(h3.els.hvmAlert.innerHTML) && !/hvm-al-k/.test(h3.els.hvmAlert.innerHTML), h3.els.hvmAlert.innerHTML);
   }
 
   group('B4. 端末に残さない・捨てる');
