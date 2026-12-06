@@ -370,10 +370,12 @@ const CENSUS = {
   "resident-photo.js": [   // 顔写真と写真つき一覧（2026-12-02）。写真は img の src へ形を確かめてから入れる（文字の連結で img を作らない）
     [E, "slot.innerHTML = h"],   /* 固定のボタンと、知らせの文（決まった文）を esc */
     [F, "box.innerHTML = '<div class=\"empty\">この端末では写真つき一覧を使えません</div>'"],
-    [E, "box.innerHTML = '<div id=\"phoRoot\">' + pickHtml() + '<div id=\"phoWrap\">' + sheetHtml() + '</div></div>'"],   /* 氏名・居室・番号・病名・薬・主治医は esc、人数は数だけ */
+    [E, "box.innerHTML = '<div id=\"phoRoot\"><div id=\"phoRetBox\"></div>' + pickHtml() + '<div id=\"phoWrap\">' + sheetHtml() + '</div></div>'"],   /* 氏名・居室・番号・病名・薬・主治医は esc、人数は数だけ */
     [F, "box.innerHTML = '<div class=\"empty\">写真つき一覧を作れませんでした</div>'"],
     [E, "w.innerHTML = sheetHtml()"],   /* 上と同じカードの組み立て */
     [F, "fig.innerHTML = '<span class=\"pho-none\">写真なし</span>'"],
+    [E, "el.innerHTML = cFormHtml(mem)"],   /* 同意の欄（2026-12-06・統合 0169）: 日付・選択肢の値と表示名は esc（表示名は決まった表の文字） */
+    [E, "if (b) b.innerHTML = rHtml()"],   /* 消す期限を過ぎた写真の一覧（2026-12-06）: 番号・氏名・居室・わけ・日付は esc、件数は数だけ */
   ],
   "accident-report-calc.js": [],
   "accident-report.html": [
