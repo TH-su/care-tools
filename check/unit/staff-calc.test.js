@@ -865,7 +865,7 @@ test('setEnums のあとも既定の18資格・5区分は引ける（既定コ�
   assert.equal(S.visibleEnum('employmentType').length, 5);
   assert.equal(S.ENUMS.employmentType.officer, '役員兼使用人');
   assert.equal(S.ENUMS.qualCodes.cw, '介護福祉士');
-  assert.equal(S.VERSION, '2026-12-03');   // 2026-12-03 開催の条件の自治体の置き換えで版を上げた
+  assert.equal(S.VERSION, '2026-12-06');   // 2026-12-06 事業所の区分を足す・消す（法人設定の sites）で版を上げた
 });
 
 /* ── 委員会と構成員（spec-committee.md §1・§4）────────────────────
