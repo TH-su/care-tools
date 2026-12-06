@@ -6,7 +6,7 @@
      C スイッチが入でも、データベースの印が切り替える前（shadow）・0042 の前なら gas の道を同じ本文で
      D 切り替えた後（live）は adm-write へ（合言葉なし）。保存できたら Google へ写し返し（admMirror・ログインの証明つき）。
        Google が「切り替えた後」（switched）と返した読み取りは使わない。ログインしていない時は断り、Google へ流さない
-     E 画面: 台帳の読み書き・閉じる直前の送信・ping は入口を通る。添付書類の操作は kvRaw（Google）。書類の正本を切り替えた後だけ su-doc-live.js の道（統合 0065）
+     E 画面: 台帳の読み書き・閉じる直前の送信・ping は入口を通る。添付書類の操作は su-doc-live.js の新しい保存先だけ（2026-12-07 本人指示・前は kvRaw（Google）で、切り替えた後だけ su-doc-live.js の道・統合 0065）
      L 接続先・合言葉の無い端末でも、ログインだけで使える時（2026-11-08）の判定（SU.data.admission.liveReady）と画面の分け方
    実行: node check/unit/adm_entry_test.js
    架空データのみ。 */
@@ -140,7 +140,9 @@ async function both(oldFn, newFn, o) {
     t('台帳の読み取りは入口（kvGet(KV_KEY) を直接呼ばない）', !/SU\.data\.kvGet\(KV_KEY\)/.test(H) && (H.match(/SU\.data\.admission\.get\(KV_KEY\)/g) || []).length === 5);   /* 2026-11-14: サーバーの内容に合わせる道（afTakeServer_）の取り直しを足して4→5 */
     t('台帳の保存は入口（force・証明は extra で渡す）', /return SU\.data\.admission\.put\(KV_KEY, snap, rev, ex\);/.test(H) && !/action: 'put', key: KV_KEY/.test(H));
     t('閉じる直前の送信・ping は入口', /SU\.data\.admission\.putBeacon\(KV_KEY, DB, kvRev\)/.test(H) && /SU\.data\.admission\.ping\(\)/.test(H) && !/SU\.data\.kvPutBeacon/.test(H));
-    t('添付書類の操作は kvRaw（Google）・切り替えた後だけ su-doc-live.js が新しい保存先へ（統合 0065）', /function apiFiles\(payload\) \{[\s\S]{0,700}if \(window\.SUDocLive\) return window\.SUDocLive\.adm\(payload, function \(\) \{ return SU\.data\.kvRaw\(payload\); \}\);\s*return SU\.data\.kvRaw\(payload\);/.test(H)
+    /* 2026-12-07 本人指示: 添付書類は新しい保存先（doc-files）だけで扱う。前の決まり（Google へ送り、切り替えた後だけ su-doc-live.js）を確かめていた試験を、新しい決まりに書き換えた */
+    t('添付書類の操作は su-doc-live.js の新しい保存先だけ（liveOnly・Google へ送る関数を渡さない・2026-12-07）', /function apiFiles\(payload\) \{[\s\S]{0,500}return window\.SUDocLive\.adm\(payload, function \(\) \{ return Promise\.reject\(new Error\(AF_DOC_NOPART\)\); \}, \{ liveOnly: true \}\);\s*\}/.test(H)
+      && !/SUDocLive\.adm\(payload, function \(\) \{ return SU\.data\.kvRaw\(payload\); \}\)/.test(H)
       && /<script src="su-doc-live\.js\?v=/.test(H));
     t('中身が同じかの見比べは項目の並びを問わない（反証レビュー 指摘6）', (H.match(/var same = afCanon_\(/g) || []).length === 2 && /function afCanon_\(v\)/.test(H));
     t('送れていない変更があり、閉じる直前の送信もできなかった時は閉じる前に止める（反証レビュー 指摘11）', /if \(dirty && afBeaconLost_\) \{ ev\.preventDefault\(\);/.test(H)
@@ -250,9 +252,10 @@ async function both(oldFn, newFn, o) {
     t('L 画面: 接続先の無い端末は起動の時に1回だけ確かめる（afLiveTried_）・使える時（AF_LIVE）だけ台帳を読み書きする',
       /if \(!t\.endpoint && !AF_LIVE && !afLiveTried_\) return afProbeLive_\(\)\.then\(function \(\) \{ return startupPull\(\); \}\);/.test(H)
       && (H.match(/if \(!t\.endpoint && !AF_LIVE\) \{ setSync\('未接続'\);/g) || []).length === 3);
-    t('L 画面: 書類は、接続先が無い時は使える時だけ su-doc-live.js へ。Google へ送る関数は渡さない（今までと同じ断り）',
-      /if \(!\(AF_LIVE && window\.SUDocLive\)\) return Promise\.reject\(new Error\(AF_NOCFG_MSG\)\);\s*return window\.SUDocLive\.adm\(payload, function \(\) \{ return Promise\.reject\(new Error\(AF_NOCFG_MSG\)\); \}\);/.test(H)
-      && H.indexOf('return window.SUDocLive.adm(payload, function () { return Promise.reject(') < H.indexOf('return window.SUDocLive.adm(payload, function () { return SU.data.kvRaw(payload); });'));
+    /* 2026-12-07 本人指示: 書類は接続先の有無にかかわらず新しい保存先だけ（使えない時は su-doc-live.js が断りの文を返す）。前の「接続先が無い時だけ」の分け方を確かめていた試験を書き換えた */
+    t('L 画面: 書類は接続先の有無で分けず、いつも su-doc-live.js の新しい保存先だけへ。Google へ送る関数は渡さない',
+      !/if \(!\(AF_LIVE && window\.SUDocLive\)\) return Promise\.reject/.test(H)
+      && (H.match(/window\.SUDocLive\.adm\(/g) || []).length === 1);
     t('L 画面: 台帳の写し（Google から読む）は接続先がある時だけ（今までどおり）', /admFullBlocked_\(\) \|\| !syncTarget\(\)\.endpoint\) return;/.test(H));
     t('L 画面: 使える端末では接続先の帯（su-cfg-hint.js）を出さない', /if \(AF_LIVE\) \{ try \{ if \(window\.SUCfgHint && typeof window\.SUCfgHint\.quiet === 'function'\) window\.SUCfgHint\.quiet\(\);/.test(H)
       && /function quiet\(\) \{/.test(read('su-cfg-hint.js')) && /if \(quieted \|\| !missing\(p\)\) return;/.test(read('su-cfg-hint.js')) && /if \(!quieted && missing\(p\)\) show\(\);/.test(read('su-cfg-hint.js')));

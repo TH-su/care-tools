@@ -4,6 +4,9 @@
  * 職員マスタ（staff-master.html）と入居調整（admission-flow.html）が書類のために GAS へ送る1回の送信だけを、ここに通す。
  *   SUDocLive.staff(本文, Google へ送る関数) … fetch と同じ形（ok・status・text()）の答え（職員マスタ）
  *   SUDocLive.adm(本文, Google へ送る関数)   … GAS の応答と同じ形の物（入居調整）
+ *   SUDocLive.adm(本文, 関数, { liveOnly: true }) … 入居調整は書類を新しい保存先だけで扱う（2026-12-07 本人指示）。新しい保存先を使えない時も Google へ送らず断る
+ *   SUDocLive.driveIds(種類) / SUDocLive.adopt(案件 id, 書類) / SUDocLive.leftOnDrive(目録, ids)
+ *     … Google ドライブに残っている書類を管理者（2段階認証）が選んで新しい保存先へ移す（統合 0174）。移した書類はドライブの id のまま台帳に入る
  * ・スイッチ su-backend.json の supabase.docs が切・読めない・現場の端末・ログインしていない・書類の本文でない時は、Google へ送る関数をそのまま呼ぶ
  *   ＝本文も送り方も1バイトも変わらない（CLAUDE.md §2-3）。
  * ・スイッチが入で、事務所・管理者のログインがあり、データベースの印（doc_mode_get）がその種類を「切り替えた後」と答えた時だけ、新しい保存先で置く・開く・消す・一覧を作る。
@@ -182,7 +185,10 @@
     longname: 'ファイル名が長すぎます（上限 120字）。名前を短くしてから選び直してください。',
     put: '書類を新しい保存先に置けませんでした。もう一度お試しください。',
     read: '書類を新しい保存先から取り出せませんでした。もう一度お試しください。',
-    list: '書類の一覧を新しい保存先から読めませんでした。少し待ってから、もう一度お試しください。'
+    list: '書類の一覧を新しい保存先から読めませんでした。少し待ってから、もう一度お試しください。',
+    only: '書類は新しい保存先だけで扱います。今は新しい保存先を使えないため、書類を扱えません。管理者へ連絡してください。',
+    adminOnly: 'Google ドライブに残っている書類を移せるのは、2段階認証を済ませた管理者だけです。',
+    notyet: 'この機能はまだ使えません（新しい保存先の準備が済んでいません）。管理者へ連絡してください。'
   };
   function why(code) { return MSG[String(code || '')] || MSG.put; }
 
@@ -356,9 +362,11 @@
   }
 
   /* ── 入居調整: filesGet・uploadFile・removeFile・downloadFile ── */
-  function adm(p, gasCall) {
+  function adm(p, gasCall, opts) {
     var a = p && typeof p.action === 'string' ? p.action : '';
     if (a !== 'filesGet' && a !== 'uploadFile' && a !== 'removeFile' && a !== 'downloadFile') return gasCall();
+    /* 新しい保存先だけ（2026-12-07 本人指示）: 使えない時は Google へ送らずに断る（gasCall を呼ばない） */
+    var liveOnly = !!(opts && opts.liveOnly === true);
     var tries = 0;
     function viaGas(rt) {
       return Promise.resolve(gasCall()).then(function (r) {
@@ -371,7 +379,7 @@
     function go() {
       return route('adm').then(function (rt) {
         if (rt.err) { if (a === 'uploadFile' || a === 'removeFile') health('adm', { network: true }); return { ok: false, error: rt.err }; }
-        if (!rt.A) return viaGas(rt);
+        if (!rt.A) return liveOnly ? refuseOf(rt) : viaGas(rt);
         var A = rt.A;
         var cid = String(p.cid == null ? '' : p.cid).trim();
         if (a === 'filesGet') {
@@ -389,7 +397,91 @@
         }, function (e) { note('開く', e); return { ok: false, error: e && e.refused ? e.refused : MSG.read }; });
       });
     }
-    try { return go(); } catch (e) { note('入居調整', e); return gasCall(); }
+    try { return go(); } catch (e) { note('入居調整', e); return liveOnly ? Promise.resolve({ ok: false, error: MSG.only }) : gasCall(); }
+  }
+  /* 新しい保存先を使えない時の断り（ログインしていない・使えないアカウント・切り替えた後でない） */
+  function refuseOf(rt) { return { ok: false, error: (rt && rt.why && MSG[rt.why]) || MSG.only }; }
+
+  /* ── Google ドライブに残っている書類を移す（統合 0174・管理者と2段階認証だけ）── */
+  var DRIVE_ID_RE = /^[A-Za-z0-9_-]{10,128}$/;
+  function adminRefuse(d) {
+    if (d && d.error === 'doc_not_live') forget();
+    return { ok: false, error: d && d.error === 'denied' ? MSG.adminOnly : why(d && d.error) };
+  }
+  function thrownMsg(e) { return /PGRST202|42883/.test(String(e && e.message || '')) ? MSG.notyet : (e && e.name === 'AbortError' ? MSG.mode : MSG.list); }
+  /* 台帳にある書類の id とドライブの id（消した書類も）→ {ok:true, ids:[…]} / {ok:false, error} */
+  function driveIds(kind) {
+    kind = kind === 'stf' ? 'stf' : 'adm';
+    return route(kind).then(function (rt) {
+      if (rt.err) return { ok: false, error: rt.err };
+      if (!rt.A) return refuseOf(rt);
+      return rpc(rt.A, 'doc_drive_ids', { p_kind: kind }).then(function (d) {
+        if (d && d.ok === true && Array.isArray(d.ids)) return { ok: true, ids: d.ids.map(String) };
+        return adminRefuse(d);
+      });
+    }).catch(function (e) { note('ドライブの id', e); return { ok: false, error: thrownMsg(e) }; });
+  }
+  /* ドライブの目録（GAS の filesGet の files）から、台帳にまだ無い書類だけを選ぶ（純関数）→ [{cid, file}] 案件・置いた日の順 */
+  function leftOnDrive(files, ids) {
+    var have = {}, out = [];
+    (Array.isArray(ids) ? ids : []).forEach(function (x) { have[String(x)] = 1; });
+    var src = files && typeof files === 'object' && !Array.isArray(files) ? files : {};
+    Object.keys(src).sort().forEach(function (cid) {
+      if (!OWNER_RE.test(cid) || !Array.isArray(src[cid])) return;
+      src[cid].forEach(function (f) {
+        var id = f && typeof f === 'object' ? String(f.fid == null ? '' : f.fid) : '';
+        if (!DRIVE_ID_RE.test(id) || have[id]) return;
+        have[id] = 1;   // 同じ id が2度あっても1件
+        out.push({ cid: cid, file: elemOf(f) });
+      });
+    });
+    out.sort(function (x, y) { return x.cid < y.cid ? -1 : x.cid > y.cid ? 1 : (x.file.addedAt < y.file.addedAt ? -1 : x.file.addedAt > y.file.addedAt ? 1 : 0); });
+    return out;
+  }
+  /* ドライブから読んだ書類（dataB64）を置き場へ置き、ドライブの id のまま台帳に足す（doc_adopt）。
+   * → {ok:true, file} / {ok:true, already:true}（もう移してあった）/ {ok:false, error}。この送信で置いた物は、足せなかった時に消す */
+  function adopt(owner, b) {
+    owner = String(owner == null ? '' : owner).trim();
+    b = b && typeof b === 'object' ? b : {};
+    var did = String(b.fid == null ? '' : b.fid).trim(), mime = String(b.mime || '').toLowerCase();
+    return route('adm').then(function (rt) {
+      if (rt.err) return { ok: false, error: rt.err };
+      if (!rt.A) return refuseOf(rt);
+      var A = rt.A;
+      if (!OWNER_RE.test(owner) || !DRIVE_ID_RE.test(did)) return { ok: false, error: MSG.badrow };
+      if (MIMES.adm.indexOf(mime) < 0) return { ok: false, error: MSG.badtype };
+      var bytes;
+      try { bytes = b64ToBytes(b.dataB64); } catch (e) { return { ok: false, error: MSG.read }; }
+      if (!bytes.length) return { ok: false, error: MSG.read };
+      if (bytes.length > MAX_BYTES) return { ok: false, error: MSG.toolarge };
+      var tenant = modeCache && modeCache.tenant, key = '', placed = false;
+      if (!TENANT_RE.test(String(tenant || ''))) return { ok: false, error: MSG.doc_not_live };
+      var store = A.client().storage.from(BUCKET);
+      return Promise.resolve(root.crypto.subtle.digest('SHA-256', bytes)).then(function (d) {
+        var sha = hex(d);
+        key = tenant + '/adm/' + owner + '/' + did + '/' + sha.slice(0, 16);
+        return withTime(store.upload(key, new root.Blob([bytes], { type: mime }), { contentType: mime, upsert: false, cacheControl: '0' }), CALL_MS).then(function (u) {
+          if (u && u.error) {
+            // 前の試みで置いた物がもうある（同じ名前＝同じ中身）時は、そのまま台帳へ足す
+            var sc = String(u.error.statusCode || ''), em = String(u.error.message || u.error.error || '');
+            if (!(sc === '409' || /duplicate|already exists/i.test(em))) { note('移す', new Error(sc || 'upload')); return { ok: false, error: MSG.put }; }
+          } else placed = true;
+          var meta = { name: String(b.name == null ? '' : b.name).slice(0, 200), kind: String(b.kind == null ? '' : b.kind).slice(0, 40),
+                       title: String(b.title == null ? '' : b.title).slice(0, 200), size: bytes.length, mime: mime,
+                       addedAt: String(b.addedAt == null ? '' : b.addedAt), by: String(b.by == null ? '' : b.by).slice(0, 60) };
+          return rpc(A, 'doc_adopt', { p_kind: 'adm', p_owner: owner, p_drive_id: did, p_meta: meta, p_sha256: sha }).then(function (r) {
+            if (r && r.ok === true && r.file) { keyOf['adm/' + owner + '/' + did] = key; return { ok: true, file: elemOf(r.file) }; }
+            var res = r && r.error === 'dup' ? { ok: true, already: true } : adminRefuse(r);
+            if (!placed) return res;
+            return Promise.resolve(store.remove([key])).catch(function (e) { note('置いた物を消す', e); }).then(function () { return res; });
+          }, function (e) {
+            // 口が無い・断られた時は置いた物を消す。時間切れは台帳へ入ったか分からないので消さない（次の試みが「移してあった」と分かる）
+            if (!placed || (e && e.name === 'AbortError')) throw e;
+            return Promise.resolve(store.remove([key])).catch(function (x) { note('置いた物を消す', x); }).then(function () { throw e; });
+          });
+        });
+      });
+    }).catch(function (e) { note('移す', e); return { ok: false, error: thrownMsg(e) === MSG.list ? MSG.put : thrownMsg(e) }; });
   }
 
   /* ── 職員マスタの「開く」: 切り替えた後だけ使う（liveNow が true の時）。→ {ok, blob} / {ok:false, error} ── */
@@ -405,6 +497,7 @@
 
   root.SUDocLive = {
     staff: staff, adm: adm, open: open, liveNow: liveNow, refreshFlags: refreshFlags,
+    driveIds: driveIds, adopt: adopt, leftOnDrive: leftOnDrive,
     _times: function (ms) { CALL_MS = ms; MODE_CALL_MS = ms; },   // 試験だけが使う（時計を短くする）
     _reset: function () { forget(); ownFlags = null; flagsAt = 0; flagsP = null; keyOf = {}; liveSeen = { stf: false, adm: false }; }
   };

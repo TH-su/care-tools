@@ -81,7 +81,8 @@ async function run() {
   t('2-2 ブラウザの知らせの窓を直接呼ばない（受け口の window.alert だけ）', bareAlert === 0 && (code.match(/window\.alert\(/g) || []).length === 1, bareAlert);
   /* 2026-11-14（#579 の反証）: 合わせる前の控えの［消す］の確かめを足して15か所 */
   /* 2026-11-14: 上書きの確かめの「キャンセル」の後の「サーバーの内容に合わせますか」と、合わせる前の控えから戻す確かめの2か所を足した（代表者の決定 2026-11-14） */
-  t('2-3 画面の中の窓で聞く所は15か所・知らせる所は4か所', (code.match(/SUDialog\.confirm\(/g) || []).length === 15 && (code.match(/SUDialog\.alert\(/g) || []).length === 4,
+  /* 2026-12-07: Google ドライブに残っている書類を移す確かめを足して16か所 */
+  t('2-3 画面の中の窓で聞く所は16か所・知らせる所は4か所', (code.match(/SUDialog\.confirm\(/g) || []).length === 16 && (code.match(/SUDialog\.alert\(/g) || []).length === 4,
     [(code.match(/SUDialog\.confirm\(/g) || []).length, (code.match(/SUDialog\.alert\(/g) || []).length]);
   const TEXTS = [
     "SUDialog.confirm('バックアップ（' + (slot === CACHE_BAK ? '1世代前' : '2世代前') + '・案件' + n.candidates.length + '件）を読み込みます。\\n\\n' +\n    '今この端末にある内容（' + DB.candidates.length + '件）は消えません（統合します）。よろしいですか？')",
@@ -90,7 +91,8 @@ async function run() {
     "SUDialog.alert(j.error === 'toolarge'\n        ? '台帳が大きくなりすぎて保存できません。\\n\\n右上のバッジ →「⬇️ 控えのファイルに書き出す」でファイルに残したうえで、'\n          + '入居済み・見送りの古い案件を削除してください（削除しても「削除済みも表示」から戻せます）。'\n        : '送るデータが空のため、サーバーが保存を拒否しました。\\n\\n画面を再読み込みしてから、もう一度お試しください。');",
     "SUDialog.confirm('タスク「' + t.title + '」を削除しますか？\\n（「↩ 元に戻す」で戻せます）')",
     "SUDialog.confirm('「' + (c.name || 'この案件') + '」を削除しますか？\\n\\n内容は消えません。一覧の「削除済みも表示」から元に戻せます。\\n（見送りの場合は削除ではなく「見送りにする」を使ってください）')",
-    "SUDialog.confirm('書類「' + nm + '」を一覧から外しますか？\\n\\nGoogle ドライブの「削除済み」フォルダへ移すだけで、実体は消えません。')",
+    "SUDialog.confirm('書類「' + nm + '」を一覧から外しますか？\\n\\n一覧から外すだけで、書類の控えは消えません（Google ドライブでは「削除済み」フォルダへ移ります）。')",
+    "SUDialog.confirm('選んだ ' + items.length + '件の書類を、Google ドライブから新しい保存先へ移します。\\n\\nGoogle ドライブの書類は消さずにそのまま残ります。よろしいですか？')",
     "SUDialog.confirm('この行を削除しますか？')",
     "SUDialog.confirm('この連携先を削除しますか？')",
     "SUDialog.confirm('保存していない入力があります。破棄してよろしいですか？')",
