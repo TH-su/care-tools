@@ -356,7 +356,8 @@ function testFiles() {
   // 押した時に読む部品の版は、ほかの画面の版とそろえる（部品ごとに全画面で1種類・反証レビュー 2026-12-05）
   const fs = require('fs'), path = require('path');
   const root = path.join(__dirname, '..', '..');
-  const htmls = fs.readdirSync(root).filter((f) => /\.html$/.test(f) && f !== 'login.html').map((f) => fs.readFileSync(path.join(root, f), 'utf8'));
+  // 別の正本から配る3画面（ワークスケジュール・シフト作成・シフト分析）は版を後から追うので数えない（shared_version_test と同じ・2026-12-06）
+  const htmls = fs.readdirSync(root).filter((f) => /\.html$/.test(f) && f !== 'login.html' && !/^(work-schedule|shift-app|shift-analyzer)\.html$/.test(f)).map((f) => fs.readFileSync(path.join(root, f), 'utf8'));
   const lazy = (/var PARTS = \[([^\]]*)\]/.exec(inv) || ['', ''])[1] + (/var STYLES = \[([^\]]*)\]/.exec(inv) || ['', ''])[1];
   const pairs = [...lazy.matchAll(/'([\w.-]+)\?v=([\d.-]+)'/g)].map((m) => [m[1], m[2]]);
   const off = pairs.filter(([f, v]) => {
