@@ -1642,6 +1642,14 @@ async function opened(opt) {
     const V = await opened({ gas: { list: () => ({ ok: true, rows: [row({ meetingId: 'M20260401100000' + '1101', status: 'final' })] }) } });
     await V.ctx.openMeeting_('M20260401100000' + '1101', true);
     h = V.ctx.stepsHtml_(V.ctx.ed);
+    /* 長すぎる議事録は振り分けていないので手順1を済みにしない（反証レビュー 低8） */
+    const LT = await opened();
+    await LT.ctx.openNew_('');
+    LT.el('cm-paste').value = '◆結論：' + 'あ'.repeat(CALC.INPUT_MAX + 10);
+    await LT.ctx.cmParse_(); await settle();
+    t('17-4b 長すぎて振り分けなかった時は手順1を「今ここ」のままにする', LT.ctx.ed.parse && LT.ctx.ed.parse.tooLong === true && LT.ctx.openedOf_(LT.ctx.ed) === false && /stp-now" aria-current="step"><span class="stp-n" aria-hidden="true">1/.test(LT.ctx.stepsHtml_(LT.ctx.ed)));
+    t('17-4c 人数の文は2段組みの紙に合わせる（「表の下に続けて」と言わない・反証レビュー 中1）', T.ctx.attCountText_(12) === '12 名（保存・印刷は 20 名まで。10名からは印刷の表を2段組みにします）' && !/表の下に続けて/.test(S));
+    t('17-4d 焦点は押した段（手順の帯か下のボタンの段）へ戻す（反証レビュー 低5）', /var inSteps=!!\(act&&a\.closest&&a\.closest\('#cm-steps-w'\)\);/.test(cutF(S, 'paintEditor_')) && /box\.querySelector\('\.ed-act'\)/.test(cutF(S, 'paintEditor_')));
     t('17-5 確定した記録は3つとも済み・ボタンは出さない', (h.match(/stp-done/g) || []).length === 3 && !/data-act="final"/.test(h) && !/data-act="step-file"/.test(h) && /まとめて取り消す時は/.test(h));
   }
   {
@@ -1674,11 +1682,14 @@ async function opened(opt) {
     C.ctx.bulkStart_(); C.ctx.bulkPick_(F1.meetingId, true); C.ctx.bulkPick_(F2.meetingId, true);
     const okC = await C.ctx.bulkRun_(); await settle();
     t('17-9 ほかの端末で直されていた（conflict）ら、そこで止めて残りは送らない', okC === false && C.meetCalls().filter((c) => c.body.op === 'remove').length === 1 &&
-      /⚠ 取り消しました：0 件。「2026年5月1日」の記録で止めました：ほかの端末で直されました/.test(C.el('cm-list').innerHTML) && /止めた記録を含む 2 件は取り消していません/.test(C.el('cm-list').innerHTML), C.el('cm-list').innerHTML);
+      /⚠ 取り消しました：0 件。「2026年5月1日」の記録で止めました：選んだ後に、ほかの端末でこの記録が直されていました/.test(C.el('cm-list').innerHTML) && /止めた記録を含む 2 件は取り消していません/.test(C.el('cm-list').innerHTML), C.el('cm-list').innerHTML);
     const N = await opened({ gas: { list: L, remove: () => NET } });
     N.ctx.bulkStart_(); N.ctx.bulkPick_(F1.meetingId, true); N.ctx.bulkPick_(F2.meetingId, true);
     await N.ctx.bulkRun_(); await settle();
     t('17-10 通信が切れたら「取り消せたか確かめられませんでした」で止め、送り直さない', N.meetCalls().filter((c) => c.body.op === 'remove').length === 1 && /取り消せたか確かめられませんでした/.test(N.el('cm-list').innerHTML));
+    t('17-10 届いたか分からない1件を「取り消していません」と言い切らず、一覧で確かめるよう出す（反証レビュー 中2）', !/取り消していません/.test(N.el('cm-list').innerHTML) && /一覧に残っているかで確かめてください。ほかの 1 件は送っていません/.test(N.el('cm-list').innerHTML), N.el('cm-list').innerHTML);
+    t('17-10 接続先の無い端末に戻った時（NO_URL）は「何も送っていません」と分ける', /String\(r\.err&&r\.err\.message\|\|r\.err\)==='NO_URL'/.test(cutF(S, 'bulkRun_')) && /この記録から先は何も送っていません/.test(cutF(S, 'bulkRun_')));
+    t('17-9 競合で止めた時は「選んだ後に、ほかの端末でこの記録が直されていました」（並べた表示の文を出さない・反証レビュー 低3）', /選んだ後に、ほかの端末でこの記録が直されていました/.test(C.el('cm-list').innerHTML) && !/横に並べています/.test(C.el('cm-list').innerHTML));
     const G = await opened({ gas: { list: L, remove: (b) => b.meetingId === F2.meetingId ? { ok: false, code: 'not_found' } : { ok: true, record: row({ meetingId: b.meetingId, deleted: true }) } } });
     G.ctx.bulkStart_(); G.ctx.bulkPick_(F1.meetingId, true); G.ctx.bulkPick_(F2.meetingId, true);
     await G.ctx.bulkRun_(); await settle();
@@ -1686,6 +1697,21 @@ async function opened(opt) {
     const Q = await opened({ gas: { list: L }, text: null });
     Q.ctx.bulkStart_(); Q.ctx.bulkPick_(F1.meetingId, true);
     await Q.ctx.bulkRun_(); await settle();
+    /* 一覧の取り直しに失敗しても件数の知らせは隠さない（反証レビュー 低4） */
+    const LF = await opened({ gas: { list: L } });
+    LF.ctx.bulkNote = { t: '取り消しました：1 件', ng: false }; LF.ctx.listState = 'error';
+    t('17-11 一覧を読めない時も、何件取り消したかの知らせは出す', /取り消しました：1 件/.test(LF.ctx.bulkHtml_()) && !/bulk-start/.test(LF.ctx.bulkHtml_()));
+    /* 送っている途中は移れない（反証レビュー 低6） */
+    LF.ctx.bulk = { sel: {}, busy: true, done: 0, total: 1 };
+    const lv = await LF.ctx.confirmLeave_();
+    t('17-11 まとめて取り消している途中は、ほかの方・記録へ移らない（離れる確かめにも数える）', lv === false && LF.cnt.toast.some((m) => /まとめて取り消している途中/.test(m)) && LF.ctx.cmLeaveDirty_() === true);
+    LF.ctx.bulk = null;
+    /* 関係のない書きかけでは「消して移る」を聞かず、書きかけを残す（反証レビュー 低7） */
+    const KW = await opened({ gas: { list: L } });
+    await KW.ctx.openNew_(''); KW.ctx.ed.rec.conclusion = '書きかけ'; KW.ctx.ed.touched = true; const keep = KW.ctx.ed;
+    KW.ctx.bulkStart_(); KW.ctx.bulkPick_(F1.meetingId, true);
+    await KW.ctx.bulkRun_(); await settle();
+    t('17-11 取り消す記録でない書きかけは聞かずに残す', !KW.cnt.ask.some((x) => /保存していない入力があります/.test(x.title)) && KW.ctx.ed === keep && keep.rec.conclusion === '書きかけ' && KW.meetCalls().some((c) => c.body.op === 'remove'));
     t('17-12 理由の窓でやめたら何も送らない', Q.meetCalls().filter((c) => c.body.op === 'remove').length === 0 && Q.ctx.bulk !== null);
     const E = await opened({ gas: { list: L } });
     await E.ctx.openMeeting_(F1.meetingId, true);

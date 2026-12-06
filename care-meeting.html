@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Dcm+6/Di/1YHGOHHLsrZybEiy3jWrykle1BS05gqTOM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-br90/UDbfhzotDQsB4/RqmJal5AP1FlUnseOvWAy4eU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-11-16">
@@ -1310,7 +1310,7 @@ function nameStateHtml_(e){
 }
 function attCountText_(n){
   var M=CareMeetingCalc.ATTENDEE_MAX, P=CareMeetingCalc.ATTENDEE_PRINT;
-  return n>M?'⚠ '+n+' 名います。保存できるのは '+M+' 名までです':n+' 名（保存は '+M+' 名まで・印刷の表は '+P+' 名。10名目からは表の下に続けて出します）';
+  return n>M?'⚠ '+n+' 名います。保存できるのは '+M+' 名までです':n+' 名（保存・印刷は '+M+' 名まで。'+(P+1)+'名からは印刷の表を2段組みにします）';
 }
 /* 出席者の✔︎の候補（この方のほかの会議＝下書きも含む・開いている記録を除く、の出席者・開催日の新しい順）。一覧を読めていない時は出さない */
 function attCands_(e){
@@ -1412,7 +1412,7 @@ function viewHtml_(r){
 var STEP_LB=['議事録のファイルを開く（各欄へ振り分けます）','足りない欄を埋める（⚠ の印の付いた欄）','確定する'];
 function gapsOf_(e){ return CareMeetingCalc.finalGaps(sendRec_(e.rec),{today:CareMeetingCalc.todayJST(),residentOk:residentOk_(e.rec)}); }
 /* 手順1が済んだか＝この記録で振り分けた、または本文の欄（検討した項目・検討内容・結論）に文が入っている */
-function openedOf_(e){ return !!(e&&(e.parse||['items','content','conclusion'].some(function(k){ return String(e.rec[k]||'').trim(); }))); }
+function openedOf_(e){ return !!(e&&((e.parse&&!e.parse.tooLong)||['items','content','conclusion'].some(function(k){ return String(e.rec[k]||'').trim(); }))); }
 function stepsHtml_(e){
   var fin=!!(e.view&&e.status==='final'), g=fin?{need:[],warn:[]}:gapsOf_(e), op=fin||openedOf_(e);
   var st=CareMeetingCalc.flowSteps({opened:op,need:g.need.length,final:fin});
@@ -1607,9 +1607,11 @@ function paintPrev_(){
 function paintEditor_(){
   var box=$('cm-detail'); if(!box) return;
   var a=document.activeElement, act=(a&&a.getAttribute&&box.contains(a))?a.getAttribute('data-act'):'';
+  /* 手順の帯と下のボタンの段に同じ data-act（final）があるので、押した方の段へ焦点を戻す */
+  var inSteps=!!(act&&a.closest&&a.closest('#cm-steps-w'));
   box.innerHTML=editorHtml_(ed,cur);
   Array.prototype.forEach.call(box.querySelectorAll('textarea[data-f]'),grow_);
-  if(act){ var b=box.querySelector('[data-act="'+act+'"]'); if(b&&!b.disabled) try{ b.focus(); }catch(e){} }
+  if(act){ var sc=(inSteps?box.querySelector('#cm-steps-w'):box.querySelector('.ed-act'))||box, b=sc.querySelector('[data-act="'+act+'"]'); if(b&&!b.disabled) try{ b.focus(); }catch(e){} }
   paintNeed_();
 }
 function paintNameBand_(){ var st=$('cm-nb-st'); if(st&&ed&&!ed.view) st.innerHTML=nameStateHtml_(ed); }
@@ -1626,8 +1628,10 @@ var bulk=null;       // まとめての取り消しを選んでいる間 {sel:{m
 var bulkNote=null;   // 終わった時の知らせ {t, ng}。ほかの方を開くまで一覧の上に出す
 function bulkFinals_(){ return meetings.filter(function(m){ return m&&!m.deleted&&m.status!=='draft'&&m.meetingId; }); }
 function bulkHtml_(){
-  if(!cur||isField()||listState!=='ok'||writeStop) return '';
+  if(!cur||isField()) return '';
+  /* 終わった時の知らせは、一覧の取り直しに失敗した時・書く操作を止めた時も出す（何件取り消したかを隠さない） */
   var h=bulkNote?'<p class="msg bk-msg'+(bulkNote.ng?' ng':'')+'" role="'+(bulkNote.ng?'alert':'status')+'">'+(bulkNote.ng?'⚠ ':'✓ ')+esc(bulkNote.t)+'</p>':'';
+  if(listState!=='ok'||writeStop) return h;
   var fins=bulkFinals_();
   if(!bulk){
     if(fins.length) h+='<div class="bk-open"><button type="button" class="btn sm ng" data-act="bulk-start"'+(ed&&ed.busy?' disabled':'')+'>確定した記録をまとめて取り消す</button></div>';
@@ -1662,13 +1666,15 @@ function bulkRun_(){
   var b=bulk, c=cur, tg=CareMeetingCalc.bulkRemoveTargets(meetings,Object.keys(b.sel));
   if(!tg.length){ toast('取り消す記録に✔︎を付けてください'); return Promise.resolve(false); }
   var dates=tg.map(function(m){ return m.heldDate?fmtDate_(m.heldDate):'開催日なし'; }).join('、');
-  /* 開いている記録に保存していない入力があれば先に確かめる（取り消す記録を開いていた時は閉じる） */
-  return confirmLeave_().then(function(go){
+  /* 取り消す記録を開いていて保存していない入力がある時だけ、先に確かめる（その記録は閉じる）。ほかの記録の書きかけはそのまま残すので聞かない */
+  var hit=!!(ed&&ed.mode==='edit'&&tg.some(function(m){ return String(m.meetingId)===String(ed.meetingId); }));
+  if(hit&&ed.busy){ toast('送っている途中です。終わるまで少し待ってください'); return Promise.resolve(false); }
+  return (hit?confirmLeave_():Promise.resolve(true)).then(function(go){
     if(!go||bulk!==b||cur!==c) return null;
     return askText_('確定した記録をまとめて取り消す',tg.length+' 件の確定した記録（'+dates+'）を取り消します。取り消す理由を書いてください（'+NOTE_MAX+'字まで・各記録の履歴に残ります）。','まとめて取り消す');
   }).then(function(note){
     if(note==null||bulk!==b||b.busy||cur!==c) return false;
-    var g=gen, done=0, gone=0, stopAt=null, why='';
+    var g=gen, done=0, gone=0, stopAt=null, why='', unsure=false;
     if(ed&&ed.mode==='edit'&&tg.some(function(m){ return String(m.meetingId)===String(ed.meetingId); })){ ed=null; saveOpenMeeting_(null); paintEditor_(); paintPrev_(); }
     b.busy=true; b.total=tg.length; b.done=0; paintList_(); setSync('送っています…');
     return cmAccessToken_().then(function(at){
@@ -1681,11 +1687,15 @@ function bulkRun_(){
         return meetingPost_(body).then(function(d){return{d:d}},function(err){return{err:err}}).then(function(r){
           delete body.accessToken;
           if(g!==gen||cur!==c) return 'gone';
-          if(r.err){ stopAt=m; why='取り消せたか確かめられませんでした（通信が途中で切れました）'; return 'stop'; }
+          /* 接続先の無い端末に戻った時は、この1件は送っていない（届いたか分からない、ではない） */
+          if(r.err&&String(r.err&&r.err.message||r.err)==='NO_URL'){ stopAt=m; why='送れませんでした（この記録から先は何も送っていません）。この端末は接続設定が要る状態に戻りました'; unsure=false; return 'stop'; }
+          if(r.err){ stopAt=m; why='取り消せたか確かめられませんでした（通信が途中で切れました）'; unsure=true; return 'stop'; }
           var k=classify_(r.d);
           if(k==='ok'){ upsertRow_({meetingId:m.meetingId,deleted:true}); done++; i++; b.done=done; paintList_(); return next(); }
           if(k==='not_found'||k==='deleted'){ upsertRow_({meetingId:m.meetingId,deleted:true}); gone++; i++; return next(); }
-          stopAt=m; why=k==='unknown'?CODE_MSG.unknown:codeMsg_(k,r.d); return 'stop';
+          stopAt=m; unsure=k==='unknown';
+          why=k==='unknown'?'取り消せたか確かめられませんでした':k==='conflict'?'選んだ後に、ほかの端末でこの記録が直されていました':codeMsg_(k,r.d);
+          return 'stop';
         });
       };
       return next();
@@ -1695,8 +1705,12 @@ function bulkRun_(){
       bulk=null;
       var t='取り消しました：'+done+' 件'+(gone?'（ほかの端末ですでに取り消されていた '+gone+' 件を除く）':'');
       if(stopAt){
-        var rest=tg.length-done-gone;
-        t+='。「'+(stopAt.heldDate?fmtDate_(stopAt.heldDate):'開催日なし')+'」の記録で止めました：'+why+'。止めた記録を含む '+rest+' 件は取り消していません。一覧を取り直したので、確かめてからもう一度選んでください';
+        var rest=tg.length-done-gone, sd='「'+(stopAt.heldDate?fmtDate_(stopAt.heldDate):'開催日なし')+'」';
+        t+='。'+sd+'の記録で止めました：'+why+'。';
+        /* 届いたか分からない時は、止めた1件を「取り消していない」と言い切らない（偽らない）。残りだけを「送っていない」と言う */
+        t+=unsure?sd+'の記録が取り消されたかは、取り直した一覧に残っているかで確かめてください。ほかの '+(rest-1)+' 件は送っていません。'
+          :'止めた記録を含む '+rest+' 件は取り消していません。';
+        t+='一覧を取り直したので、確かめてからもう一度選んでください';
       }
       bulkNote={t:t,ng:!!stopAt};
       paintList_(); paintPrev_(); paintAlerts_(); loadList_(); refreshMenuDue_();
@@ -1829,6 +1843,7 @@ function dropMenuDue_(){
 }
 /* 保存していない入力があれば、移る前に確かめる */
 function confirmLeave_(){
+  if(bulk&&bulk.busy){ toast('確定した記録をまとめて取り消している途中です。終わるまで少し待ってください'); return Promise.resolve(false); }
   if(ed&&ed.busy){ toast('送っている途中です。終わるまで少し待ってください'); return Promise.resolve(false); }
   if(!isDirty_(ed)) return Promise.resolve(true);
   return askConfirm_('保存していない入力があります',['このまま移ると、書いた内容は消えます（端末には残していません）。'],'消して移る',true);
@@ -2171,7 +2186,7 @@ function cmParse_(){
   var e=ed, ta=$('cm-paste'), text=ta?ta.value:e.paste;
   e.paste=text; e.guess=null;
   var res=CareMeetingCalc.parse(text);
-  if(res.tooLong){ e.parse={warns:res.warns.slice(),unknown:[],preamble:'',missing:[]}; paintEditor_(); return Promise.resolve(false); }
+  if(res.tooLong){ e.parse={warns:res.warns.slice(),unknown:[],preamble:'',missing:[],tooLong:true}; paintEditor_(); return Promise.resolve(false); }
   /* 印が1つも無い時は欄に入れず、見出しから欄の候補を出す（人が選んで押した時だけ入れる・2026-11-13 代表者の指示） */
   if(!res.found.length){
     var g=CareMeetingCalc.guess(text);
@@ -2208,7 +2223,7 @@ function cmGuessApply_(){
   var e=ed, g=e.guess;
   var res=CareMeetingCalc.guessApply(g,g.cands.map(function(c,i){ return g.sel[i]?g.keys[i]:''; }));
   if(!res.chosen){ toast('欄に入れる見出しに✔︎を付けてください'); return Promise.resolve(false); }
-  if(res.tooLong){ e.parse={warns:res.warns.slice(),unknown:[],preamble:'',missing:[]}; paintEditor_(); return Promise.resolve(false); }
+  if(res.tooLong){ e.parse={warns:res.warns.slice(),unknown:[],preamble:'',missing:[],tooLong:true}; paintEditor_(); return Promise.resolve(false); }
   var plan=parsePlan_(e.rec,res), lines=[];
   if(plan.over.length) lines.push('次の欄は、選んだ見出しの文に置き換わります：'+plan.over.join('・'));
   if(plan.keep.length) lines.push('選んだ見出しに無いため、前の内容のまま残る欄：'+plan.keep.join('・'));
@@ -2489,7 +2504,7 @@ function onDeviceRoleChange_(e){
 var cmLeaveOk_=false;
 /* ほかの形の表の取り込みは、表を読んでから取り込み終わるまで（列の当て方・一覧・✔︎を選んでいる間も）を保存していない変更として数える
    （第8回の監査の気づき4・2026-11-18。前は送信中だけで、列を選んだ後に離れると確かめなしで消えていた）。取り込みが断られて終わった後も、やり直すまで数える */
-function cmLeaveDirty_(){ return !!(isDirty_(ed)||(ed&&ed.busy)||(impSt&&impSt.phase==='applying')||
+function cmLeaveDirty_(){ return !!(isDirty_(ed)||(ed&&ed.busy)||(bulk&&bulk.busy)||(impSt&&impSt.phase==='applying')||
   (typeof impcSt!=='undefined'&&impcSt&&impcSt.tbl&&(impcSt.phase==='loaded'||impcSt.phase==='planning'||impcSt.phase==='planned'||impcSt.phase==='applying'||(impcSt.phase==='done'&&impcSt.err)))); }
 function onHdrLeaveClick_(e){
   var a=e.target&&e.target.closest?e.target.closest('a.su-menu-back, a[href="resident-master.html"]'):null;
