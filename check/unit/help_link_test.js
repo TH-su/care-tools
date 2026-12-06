@@ -85,7 +85,7 @@ let SEC = null;
   t('表の値ごとに help.html に節の見出しがある', want.every((k) => help.indexOf('id="' + SEC[k] + '"') >= 0), want);
   const H = shellRun.win.SUShell.helpHref;
   t('節のある画面は help.html?sec=<画面>', H('care-schedule.html') === 'help.html?sec=care-schedule' && H('weight-record.html') === 'help.html?sec=weight-record');
-  t('節の無い画面・壊れた値は help.html', H('perf-report.html') === 'help.html' && H('index.html') === 'help.html' && H('') === 'help.html' && H('__proto__') === 'help.html' && H('constructor') === 'help.html');
+  t('節の無い画面・壊れた値は help.html', H('kotowaza-jiten.html') === 'help.html' && H('no-such-screen.html') === 'help.html' && H('') === 'help.html' && H('__proto__') === 'help.html' && H('constructor') === 'help.html');
 }
 const expHref = (f) => (Object.prototype.hasOwnProperty.call(HELP_SEC || {}, f) ? 'help.html?sec=' + HELP_SEC[f] : 'help.html');
 
