@@ -42,7 +42,7 @@ console.log('\n— 1. 前の URL は転送だけ —');
 
 console.log('\n— 2. 頭の1行（?view=visit の時だけ） —');
 const HEAD = (SO.match(/<script>(\/\* 「訪問だけ」[\s\S]*?)<\/script>/) || [])[1] || '';
-t('頭の1行が <title> の直後にある（盤面を描く前・CSS より前に印が付く）', HEAD !== '' && SO.indexOf('<title>全支援 週間俯瞰</title>\n<script>/* 「訪問だけ」') >= 0 && SO.indexOf(HEAD) < SO.indexOf('<style>'));
+t('頭の1行が <title> の直後にある（盤面を描く前・CSS より前に印が付く）', HEAD !== '' && SO.indexOf('<title>全支援 週間俯瞰</title>\n<script>/* 「訪問だけ」') >= 0 && SO.indexOf(HEAD) < SO.indexOf('<style id="ovCss">'));   // 見た目の塊は 2026-12-06 に左右比較を取り込んだ時に id を付けた
 function head(search) {
   const attrs = {};
   const doc = { title: '全支援 週間俯瞰', documentElement: { setAttribute(k, v) { attrs[k] = v; } } };
@@ -81,7 +81,7 @@ const TS = tpl('ovTplSupport'), TV = tpl('ovTplVisit');
     TS.indexOf('href="support-overview.html?view=visit">訪問</a>') >= 0 && TV.indexOf('<a class="ovsw-btn is-support" href="support-overview.html">全支援</a>') >= 0
     && SO.indexOf('href="visit-overview.html"') < 0);
   // 置く1行：印に合う template の中身を body に足す
-  const PLACE = (SO.match(/<script>(\(function \(\) \{ var t = document\.getElementById\(document\.documentElement\.getAttribute\('data-ov-mode'\)[\s\S]*?)<\/script>/) || [])[1] || '';
+  const PLACE = (SO.match(/<script>(\(function \(\) \{ var m = document\.documentElement\.getAttribute\('data-ov-mode'\); var t = document\.getElementById\([\s\S]*?)<\/script>/) || [])[1] || '';   // 2026-12-06 から比較の盤面を含む3つから選ぶ（ov_compare_mode_test）
   t('置く1行は2つの template の直後にある', PLACE !== '' && SO.indexOf(PLACE) > SO.indexOf('<template id="ovTplVisit">'));
   const place = (mode) => {
     const added = [];
@@ -100,8 +100,8 @@ const TS = tpl('ovTplSupport'), TV = tpl('ovTplVisit');
 
 console.log('\n— 4. それぞれの処理はもう片方の盤面で動かない —');
 {
-  t('全支援の起動（init）は訪問の盤面では呼ばない', /\nif \(document\.documentElement\.getAttribute\('data-ov-mode'\) !== 'visit'\) init\(\);/.test(SO) && !/\ninit\(\);\n/.test(SO));
-  t('全支援のリンクキットは訪問の盤面では最初に戻る', /var ROLE = 'support';/.test(SO) && /if \(document\.documentElement\.getAttribute\('data-ov-mode'\) === 'visit'\) return;[^\n]*\n  var ROLE = 'support';/.test(SO));
+  t('全支援の起動（init）は訪問の盤面では呼ばない（印の無い全支援の盤面だけ・2026-12-06 に比較の盤面を足して印の有無で分けた）', /\nif \(!document\.documentElement\.hasAttribute\('data-ov-mode'\)\) init\(\);/.test(SO) && !/\ninit\(\);\n/.test(SO));
+  t('全支援のリンクキットは訪問の盤面では最初に戻る', /var ROLE = 'support';/.test(SO) && /if \(document\.documentElement\.hasAttribute\('data-ov-mode'\)\) return;[^\n]*\n  var ROLE = 'support';/.test(SO));
   t('訪問の処理は全支援の処理の後に読む', SO.indexOf('<script src="visit-overview.js?v=') > SO.lastIndexOf("var ROLE = 'support';"));
   // 全支援の盤面で visit-overview.js を動かしても、何も読まない・置かない・例外を出さない
   const touched = [];
@@ -121,7 +121,7 @@ console.log('\n— 4. それぞれの処理はもう片方の盤面で動かな�
 
 console.log('\n— 5. 左右比較とメニュー —');
 {
-  const OC = read('overview-compare.html');
+  const OC = require('./ov-view').ovView(ROOT, 'compare');   // 左右比較は 2026-12-06 に全支援俯瞰の「左右比較」へ統合した。比較の盤面を組み直して読む
   t('左右比較は転送のページを通さず「訪問だけ」を開く', OC.indexOf('visit-overview.html') < 0 && OC.indexOf('src="support-overview.html?view=visit"') >= 0);
   const IDX = read('index.html');
   t('メニューのボタンは前の URL のまま（ブックマークと同じ・転送で「訪問だけ」へ移る）', /"href": "visit-overview\.html"/.test(IDX));

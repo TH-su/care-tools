@@ -558,6 +558,8 @@ const CENSUS = {
   "su-gas-auth.js": [],
   "moushiokuri-viewer.html": [],
   "overview-compare.html": [],
+  "overview-compare.js": [],
+  "overview-compare-go.js": [],
   "patch-calendar.html": [],
   "perf-report.html": [],
   "perf-report.js": [
