@@ -22,7 +22,7 @@
  *         事務所専用の区分（officeOnly）から移したボタンは、移した先でも事務所専用のまま（現場端末で出さない仕組みを外さない）
  *   設定に無い区分（後から足した区分）は、既定で前にある区分の直後に置く（末尾に回さない）。
  *   ball  施設の既定の毬の柄。'asanoha' の時だけ書く（無い＝藤の手毬・2026-11-10 本人指示）。'kiku' やほかの値は捨てる（菊かがりは各端末で毬を押して選ぶ）
- *   add   施設で足したタイル（共通 DB 0166・2026-12-06 本人指示）。[{href, nm, ic?, note?, sec, officeOnly?}…] 最大 ADD_MAX 件。
+ *   add   施設で足したタイル（共通 DB 0167・2026-12-06 本人指示）。[{href, nm, ic?, note?, sec, officeOnly?}…] 最大 ADD_MAX 件。
  *         公開のコード（index.html）には既定の並びだけを置き、施設ごとのタイルはここ（共通 DB の施設ごとの設定）にだけ置く。
  *         href は「https:// で始まる住所」か「同じサイトの 名前.html（?…・#… つき可）」だけ（javascript: などは捨てる・DB も同じ規則で断る）。
  *         既定のタイルと同じ href は捨てる（既定が勝つ）。同じサイトの画面（https の住所でも最後のファイル名）が既定のタイルと同じなら、
@@ -65,7 +65,7 @@
   var CTRL_RE = /[\u0000-\u001f\u007f-\u009f]/;
   // 隠せないボタン（全部を隠してもメニューが空にならないよう、困った時の入口だけは必ず残す）
   var KEEP = { 'help.html': 1 };
-  // 施設で足したタイル（0166）。件数と字数の上限はデータベース（menu_put）と同じ
+  // 施設で足したタイル（0167）。件数と字数の上限はデータベース（menu_put）と同じ
   var ADD_MAX = 30;
   var REL_RE = /^[A-Za-z0-9_-]{1,80}\.html(?:[?#][A-Za-z0-9_.=&#%~-]{0,100})?$/;
   /* https の住所は % を使えない（%2E などで .html を隠して役割の引き継ぎを外させないため・データベースも同じ・反証レビュー 2026-12-06） */
@@ -140,7 +140,7 @@
     });
     // 0025 の施設の既定の毬の柄。'asanoha' の時だけ持つ（'kiku'・ほかの値は捨てる＝無い時は藤の手毬）
     if (cfg.ball === 'asanoha') out.ball = 'asanoha';
-    // 0166 の施設で足したタイル。形の違う1件と、同じ href の2件目からを捨てる
+    // 0167 の施設で足したタイル。形の違う1件と、同じ href の2件目からを捨てる
     out.add = [];
     if (Array.isArray(cfg.add)) {
       var seenAdd = {};
@@ -342,7 +342,7 @@
   function appOf(href) {
     return typeof href === 'string' && Object.prototype.hasOwnProperty.call(APP_OF, href) ? APP_OF[href] : null;
   }
-  /* 施設で足したタイル（0166）は、最後のファイル名が表のどれかと同じならそのアプリとして絞る（? や # を付けて絞りを外せないように） */
+  /* 施設で足したタイル（0167）は、最後のファイル名が表のどれかと同じならそのアプリとして絞る（? や # を付けて絞りを外せないように） */
   var APP_OF_FILE = {};
   Object.keys(APP_OF).forEach(function (k) { var b = baseFile(k); if (b && !APP_OF_FILE[b]) APP_OF_FILE[b] = APP_OF[k]; });
   function appOfTile(t) {
@@ -457,7 +457,7 @@
   }
 
   function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
-  /* ログインしている人の表示名（使える人の管理の名前・0166 の menu_get の name）。1〜40字・制御文字なし・前後の空白を除く。
+  /* ログインしている人の表示名（使える人の管理の名前・0167 の menu_get の name）。1〜40字・制御文字なし・前後の空白を除く。
      ★端末（localStorage・sessionStorage）には残さない。メモリだけ（who()）。無い・形が違う時は '' */
   function cleanName(n) {
     if (typeof n !== 'string') return '';
@@ -536,6 +536,6 @@
     ball: ball, getBall: getBall, setBall: setBall, chooseBall: chooseBall, BALLS: BALLS.slice(),
     // 写しが止まっている時の札（su-sync-stale.js・2026-10-26 本人指示）が、同じログインの部品を二重に読み込まないために使う
     hasLogin: hasLogin, loadAuth: loadAuth,
-    // 施設で足したタイル（0166）とログインの表示名（2026-12-06 本人指示）
+    // 施設で足したタイル（0167）とログインの表示名（2026-12-06 本人指示）
     tileHrefOk: tileHrefOk, baseFile: baseFile, ADD_MAX: ADD_MAX, who: who, bandText: bandText, cleanName: cleanName };
 })();
