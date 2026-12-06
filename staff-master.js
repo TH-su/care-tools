@@ -131,7 +131,7 @@ var FALLBACK_LABELS = {
   siteVisit: '訪問', siteDay: '通所', siteCm: '居宅', primarySite: '主たる事業所',
   workStyle: '勤務形態', hireDate: '入職日', retireDate: '退職日', onLeave: '休職',
   careStartDate: '介護就職', qualsJson: '資格', empInsNo: '雇用保険番号', note: '備考',
-  siteRatiosJson: '兼務比率', committeesJson: '所属委員会'
+  siteRatiosJson: '兼務比率', committeesJson: '所属委員会', sitesJson: '所属（足した区分）', filesJson: '添付書類'
 };
 
 /* ── 列の型 ──────────────────────────────────────────── */
@@ -167,6 +167,8 @@ function normRow(raw) {
   r.filesJson = toArr(raw ? raw.filesJson : null);
   /* 兼務比率。所属の正は真偽4列で、こちらは表示・保存のためだけに持つ（集計には使わない） */
   r.siteRatiosJson = toRatioObj(raw ? raw.siteRatiosJson : null);
+  /* 足した区分の所属（2026-12-06）。形の違う値は落とす。受け口が古い版の時は空 */
+  r.sitesJson = toArr(raw ? raw.sitesJson : null).filter(function (c, i, a) { return typeof c === 'string' && /^x[a-z0-9]{6}$/.test(c) && a.indexOf(c) === i; });
   return r;
 }
 
@@ -179,15 +181,18 @@ function toRatioObj(v) {
     try { src = JSON.parse(src); } catch (e) { return out; }
   }
   if (!src || typeof src !== 'object' || Array.isArray(src)) return out;
-  for (i = 0; i < SITE_UI.length; i++) {
-    if (!Object.prototype.hasOwnProperty.call(src, SITE_UI[i].code)) continue;
-    n = Number(src[SITE_UI[i].code]);
+  /* 並びは SITE_UI の順、その後に欄のまだ無い足した区分（法人設定を読む前に読んだ行でも、足した区分の比率を落とさない） */
+  var codes = SITE_UI.map(function (s) { return s.code; });
+  Object.keys(src).sort().forEach(function (c) { if (/^x[a-z0-9]{6}$/.test(c) && codes.indexOf(c) < 0) codes.push(c); });
+  for (i = 0; i < codes.length; i++) {
+    if (!Object.prototype.hasOwnProperty.call(src, codes[i])) continue;
+    n = Number(src[codes[i]]);
     if (!isFinite(n)) continue;
     n = Math.round(n);
     /* 0〜100 の外は 0/100 へ丸めずに落とす（算出モジュールと同じ扱い）。
        100 に丸めると合計がちょうど100になり、値がおかしいことに誰も気づけなくなる */
     if (n < 0 || n > 100) continue;
-    out[SITE_UI[i].code] = n;
+    out[codes[i]] = n;
   }
   return out;
 }
@@ -201,6 +206,8 @@ function sameVal(a, b, key) {
   }
   /* 所属委員会も並びをマスタ順にそろえてから比べる（同じ理由） */
   if (key === 'committeesJson') return JSON.stringify(cmtNormList(a)) === JSON.stringify(cmtNormList(b));
+  /* 足した区分の所属は並びを問わない（開いた直後に未保存扱いにしないため） */
+  if (key === 'sitesJson') return JSON.stringify(xSitesOf({ sitesJson: a }).sort()) === JSON.stringify(xSitesOf({ sitesJson: b }).sort());
   if (Array.isArray(a) || Array.isArray(b)) return JSON.stringify(a || []) === JSON.stringify(b || []);
   if (typeof a === 'boolean' || typeof b === 'boolean') return !!a === !!b;
   return txt(a) === txt(b);
@@ -1300,6 +1307,72 @@ var SITE_UI = [
 var SITE_CHK_BY_COL = {};
 SITE_UI.forEach(function (s) { SITE_CHK_BY_COL[s.col] = s.chk; });
 var SITE_ACTIVE_DEF = ['facility', 'visit', 'day'];   /* 居宅は休止中のため入力欄の既定から外す */
+var XCODE_RE_UI = /^x[a-z0-9]{6}$/;
+/* 職員の行の足した区分（sitesJson）。calc.js の sitesOf が正。古い版なら空 */
+function xSitesOf(row) {
+  var f = SC() ? SC().sitesOf : null;
+  if (typeof f === 'function') { try { var a = f(row); if (Array.isArray(a)) return a.slice(); } catch (e) { /* 古い版に備える */ } }
+  return [];
+}
+/* ── 足した区分の欄（2026-12-06 本人指示）──
+   旧い4つ（施設・訪問・通所・居宅）は HTML に書いた欄のまま。足した区分（x の区分）の欄は、法人設定の区分の一覧から
+   この関数が #siteRow の末尾に作り、SITE_UI の後ろに足す（col は無い＝所属は sitesJson）。消した区分も、印の付いた方にだけ出す。
+   作り直す時は、開いている方の入力中のチェックと比率を引き継ぐ（法人設定の読み込みで入力を消さない） */
+function rebuildXSites() {
+  var row = $('siteRow');
+  if (!row) return;
+  var keep = {};
+  SITE_UI.forEach(function (s) {
+    if (s.col) return;
+    var c = $(s.chk), r = $(s.ratio);
+    keep[s.code] = { on: !!(c && c.checked), v: r ? r.value : '' };
+    var g = $(s.grp); if (g && g.parentNode) g.parentNode.removeChild(g);
+  });
+  for (var i = SITE_UI.length - 1; i >= 0; i--) if (!SITE_UI[i].col) SITE_UI.splice(i, 1);
+  var L = SC() ? SC().SITE_LABEL : null, live = (SC() && Array.isArray(SC().SITE_X)) ? SC().SITE_X.slice() : [];
+  var codes = live.slice();
+  if (L) Object.keys(L).forEach(function (c) { if (XCODE_RE_UI.test(c) && codes.indexOf(c) < 0) codes.push(c); });
+  codes.forEach(function (code) {
+    var e = { code: code, col: '', label: siteLabelOf(code), chk: 'f_xs_' + code, ratio: 'f_xr_' + code, grp: 'sg_' + code, x: true };
+    SITE_UI.push(e);
+    var g = h('span', { cls: 'sgrp', id: e.grp });
+    var cb = h('input', { type: 'checkbox', id: e.chk });
+    g.appendChild(cb);
+    g.appendChild(h('label', { 'for': e.chk }, e.label));
+    g.appendChild(h('label', { cls: 'sr-only', 'for': e.ratio }, e.label + 'の兼務比率（パーセント）'));
+    var ri = h('input', { type: 'number', cls: 'ratio', id: e.ratio, min: '0', max: '100', step: '1', inputmode: 'numeric', autocomplete: 'off', 'aria-describedby': 'w_sites' });
+    g.appendChild(ri);
+    g.appendChild(h('span', { cls: 'unit', 'aria-hidden': 'true' }, '%'));
+    g.hidden = live.indexOf(code) < 0;
+    row.appendChild(g);
+    cb.addEventListener('change', function () { syncSiteRatios(); onFormInput(); });
+    ri.addEventListener('input', function () { syncSiteRatios(); onFormInput(); });
+    ri.addEventListener('change', function () { syncSiteRatios(); onFormInput(); });
+    if (keep[code]) { cb.checked = keep[code].on; ri.value = keep[code].v; }
+  });
+  if (ST.detail) {
+    /* 開いている方の欄の出し分け（使わない区分は印のある方だけ）と主たる事業所の選択肢を今の一覧に合わせる */
+    SITE_UI.forEach(function (s) {
+      var grp = $(s.grp), c = $(s.chk);
+      if (grp) grp.hidden = !siteIsActive(s.code) && !(c && c.checked);
+    });
+    syncSiteRatios();
+  }
+  refillPrimarySite();
+}
+/* 主たる事業所の選択肢。使う区分と厨房、それに開いている方が今持っている値（消した区分でも残す＝保存で落とさない） */
+function refillPrimarySite() {
+  var sel = $('f_primarySite');
+  if (!sel) return;
+  var cur = sel.value, keepCode = (ST.detail && ST.detail.base) ? txt(ST.detail.base.primarySite) : '';
+  fillSelect('f_primarySite', 'primarySite', '—', keepCode);
+  for (var i = sel.options.length - 1; i >= 0; i--) {
+    var v = sel.options[i].value;
+    if (XCODE_RE_UI.test(v) && !siteIsActive(v) && v !== keepCode && v !== cur) sel.remove(i);
+  }
+  addKeptOption(sel, 'primarySite', cur);
+  sel.value = cur;
+}
 /* 区分の名前。施設情報（corpSettings.siteLabels）で calc.js が差し替えた名前を読む。古い calc.js なら上の表の名前（第6段 SM-02） */
 function siteLabelOf(code) {
   var L = SC() ? SC().SITE_LABEL : null;
@@ -1335,13 +1408,17 @@ function siteRatiosOf(row) {
    判定と比率は算出モジュールに任せる＝同じ規則を画面側に書き写さない。導出が働かなければ null */
 function kitchenDerivedOf(base) {
   if (!base) return null;
-  var any = false;
-  SITE_UI.forEach(function (s) { if (truthy(base[s.col])) any = true; });
+  var any = xSitesOf(base).length > 0;                         /* 足した区分の印も入力値が正 */
+  SITE_UI.forEach(function (s) { if (s.col && truthy(base[s.col])) any = true; });
   if (any) return null;                                        /* 印があるなら入力値が正 */
   var ratios = siteRatiosOf(base);
   if (!ratios || !Object.keys(ratios).length) return null;     /* 厨房でなければ空が返る */
-  var out = {};
-  SITE_UI.forEach(function (s) { out[s.col] = Object.prototype.hasOwnProperty.call(ratios, s.code); });
+  var out = {}, xs = [];
+  SITE_UI.forEach(function (s) {
+    var on = Object.prototype.hasOwnProperty.call(ratios, s.code);
+    if (s.col) out[s.col] = on; else if (on) xs.push(s.code);
+  });
+  if (xs.length) out.sitesJson = xs;
   out.siteRatiosJson = ratios;
   return out;
 }
@@ -1554,8 +1631,72 @@ function openDetail(id) {
   updateDerived();
   updateDirtyUi();
   updateFilesBtn();
+  resetHist();
   showScreen('detail');
   $('f_name').focus();
+}
+
+/* ── 変更の記録（2026-12-06 本人指示「職員ごとの変更の記録（誰が・いつ・何を）を詳細の画面で見られるように」）──
+   共通 DB の控え（stf_bak）から、保存ごとの「いつ・誰が・どの項目」を読む（SUStf.history・値は受け取らない＝雇用保険番号・連絡先は出さない）。
+   ・開いた時だけ読む（開くたびに取り直す）。端末には何も残さない
+   ・読んでいる間に別の方へ移った・閉じた時は答えを捨てる（世代 HIST.gen と開いている方の番号で見る）
+   ・読めない時は「確かめられません」と出し、「記録はありません」とは言わない
+   ・Google の保存先（切り替える前）では「この保存先ではまだ見られません」 */
+var HIST = { gen: 0 };
+var HIST_OP = { bulkSave: '保存', importRows: 'CSV の取り込み', uploadFile: '書類を足した', removeFile: '書類を外した' };
+function resetHist() {
+  var b = $('histBox');
+  if (!b) return;
+  HIST.gen++;
+  b.open = false;
+  b.hidden = !(ST.detail && ST.detail.id);
+  clearNode($('histList'));
+  setState('histState', '', '', '');
+}
+function onHistToggle() {
+  var b = $('histBox');
+  if (!b || !b.open) { HIST.gen++; return; }
+  if (!ST.detail || !ST.detail.id) return;
+  loadHist(ST.detail.id);
+}
+function histWhyText(why) {
+  if (why === 'google') return ['この保存先ではまだ見られません', '変更の記録は、職員マスタを新しい保存先に切り替えた後の端末で見られます。'];
+  if (why === 'login') return ['確かめられません', 'この端末はログインしていません。ログインしてから、もう一度開いてください。'];
+  if (why === 'denied') return ['確かめられません', 'このアカウントでは変更の記録を見られません（事務所・管理者だけ）。'];
+  if (why === 'old') return ['確かめられません', '変更の記録の仕組みがまだ用意されていません。管理者へ知らせてください。'];
+  return ['確かめられません', '記録を読めませんでした。少し待ってから、閉じてもう一度開いてください。'];
+}
+function loadHist(id) {
+  var gen = ++HIST.gen, list = $('histList');
+  clearNode(list);
+  if (!window.SUStf || typeof window.SUStf.history !== 'function') {
+    setState('histState', 'warn', '確かめられません', '画面の部品が古い版です。この画面を読み込み直してください。');
+    return;
+  }
+  setState('histState', '', '読み込み中…', '');
+  window.SUStf.history(id).then(function (d) {
+    if (gen !== HIST.gen || !ST.detail || ST.detail.id !== id) return;   /* 別の方へ移った・閉じた＝捨てる */
+    if (!d || d.ok !== true) {
+      var w = histWhyText(d && d.why);
+      setState('histState', d && d.why === 'google' ? '' : 'warn', w[0], w[1]);
+      return;
+    }
+    if (!d.items.length) {
+      setState('histState', '', '記録はまだありません', '新しい保存先に切り替えた後、この方を保存した記録がありません。');
+      return;
+    }
+    setState('histState', '', '', '');
+    d.items.forEach(function (it) {
+      var keys = it.keys.map(function (k) { return fieldLabel(k); }).filter(function (v, i, a) { return v && a.indexOf(v) === i; });
+      var when = fmtUpdatedAt(it.at) || txt(it.at);
+      var li = h('li');
+      li.appendChild(h('span', { cls: 'hist-when' }, when));
+      li.appendChild(document.createTextNode('　' + (txt(it.by) || '（不明）') + '　' + (HIST_OP[it.op] || '保存')));
+      li.appendChild(h('span', { cls: 'hist-what' }, keys.length ? keys.join('・') : '（項目の変わりなし）'));
+      list.appendChild(li);
+    });
+    if (d.since) list.appendChild(h('li', { cls: 'muted' }, (fmtUpdatedAt(d.since) || txt(d.since)) + ' より前の記録はありません（切り替えた後の分だけ）'));
+  });
 }
 
 /* 所属事業所の欄をこの方の値で作り直す。居宅（休止中）は付いている方にだけ出す＝外せる */
@@ -1668,6 +1809,17 @@ function collectForm() {
     var chk = $(SITE_CHK_BY_COL[k] || '');
     o[k] = chk ? !!chk.checked : !!(ST.detail && ST.detail.base[k]);
   });
+  /* 足した区分の所属は、受け口が区分の一覧に対応している時だけ送る。欄の無い区分（知らない区分）の印は持ち回る */
+  if (capsHas('siteList')) {
+    var xs = [];
+    SITE_UI.forEach(function (s) { var c = $(s.chk); if (!s.col && c && c.checked) xs.push(s.code); });
+    xSitesOf(ST.detail ? ST.detail.base : null).forEach(function (c) {
+      var known = false;
+      SITE_UI.forEach(function (s) { if (s.code === c) known = true; });
+      if (!known && xs.indexOf(c) < 0) xs.push(c);
+    });
+    o.sitesJson = xs;
+  }
   /* 兼務比率はサーバーが対応している時だけ送る（対応していない版は受け付けない項目として全件中止になる） */
   if (capsHas('siteRatio')) {
     var ratios = {};
@@ -1805,14 +1957,17 @@ function saveDetail() {
        送らないと印が false のままで、次に開いた時にまた導出が働く（人が外した所属が戻る） */
     if (ST.detail.kitchenDerived) {
       var siteTouched = false;
-      SITE_UI.forEach(function (su) { if (!!cur[su.col] !== !!ST.detail.base[su.col]) siteTouched = true; });
+      SITE_UI.forEach(function (su) { if (su.col && !!cur[su.col] !== !!ST.detail.base[su.col]) siteTouched = true; });
+      if (cur.sitesJson && !sameVal(cur.sitesJson, ST.detail.base.sitesJson, 'sitesJson')) siteTouched = true;
       if (capsHas('siteRatio')) {
-        SITE_UI.forEach(function (su) { fields[su.col] = !!cur[su.col]; });
+        SITE_UI.forEach(function (su) { if (su.col) fields[su.col] = !!cur[su.col]; });
+        if (cur.sitesJson) fields.sitesJson = cur.sitesJson;
         fields.siteRatiosJson = cur.siteRatiosJson || {};
       } else if (siteTouched) {
         /* 兼務比率を保存できない版。所属だけは確定させないと、外した所属がまた導出で戻る。
            所属を触っていないなら何も送らない＝導出の 50:50 を黙って捨てない（レビュー 中2） */
-        SITE_UI.forEach(function (su) { fields[su.col] = !!cur[su.col]; });
+        SITE_UI.forEach(function (su) { if (su.col) fields[su.col] = !!cur[su.col]; });
+        if (cur.sitesJson) fields.sitesJson = cur.sitesJson;
       }
     }
     if (!Object.keys(fields).length) { toast('変更はありません'); return; }
@@ -3202,6 +3357,8 @@ var EXPORT_COLS = ['id', 'legacyNo', 'name', 'kana', 'birthDate', 'gender', 'pho
 
 function exportCell(row, k) {
   if (BOOL_FIELDS.indexOf(k) >= 0) return row[k] ? '1' : '0';
+  /* 足した区分の所属は区分の名前を「・」でつなぐ（2026-12-06・取り込みは今は読まない＝仮置き） */
+  if (k === 'sitesJson') return xSitesOf(row).map(function (c) { return siteLabelOf(c); }).join('・');
   if (k === 'qualsJson') {
     return toArr(row.qualsJson).map(function (q) {
       return labelOf('qualCodes', q && q.code) + (q && q.acquiredOn ? '(' + txt(q.acquiredOn) + ')' : '');
@@ -3227,6 +3384,9 @@ async function runExport() {
   var withIns = !!$('expIns').checked;
   var withCalc = !!$('expCalc').checked;
   var cols = EXPORT_COLS.slice();
+  /* 足した区分がある時だけ、兼務比率の前に1列足す（足した区分が無ければ今と同じ列） */
+  var hasX = (SC() && Array.isArray(SC().SITE_X) && SC().SITE_X.length) || ST.rows.some(function (r) { return xSitesOf(r).length > 0; });
+  if (hasX) cols.splice(cols.indexOf('siteRatiosJson'), 0, 'sitesJson');
   if (withIns) cols.push('empInsNo');
   var msg = ST.rows.length + '名を CSV に書き出します。\n列数: ' + (cols.length + (withCalc ? 2 : 0))
     + '\n雇用保険番号: ' + (withIns ? '含める（取り扱いに注意してください）' : '含めない')
@@ -3326,7 +3486,7 @@ function onTest() {
 var CORP_CONFLICT_MSG = '他の端末が先に法人設定を変えました。開き直してから、もう一度お願いします';
 var CORP_CODES_DEF = ['facility', 'visit', 'day', 'cm'];
 /* gen: 読み込みと保存の世代。遅れて届いた古い読み込みの応答は捨てる（保存の後に保存前の値へ戻さない） */
-var CORP = { at: null, by: '', isDefault: true, loaded: false, busy: false, gen: 0 };
+var CORP = { at: null, by: '', isDefault: true, loaded: false, busy: false, gen: 0, listOn: false, list: null };
 
 function corpCodes() { return (SC() && Array.isArray(SC().SITE_CODES)) ? SC().SITE_CODES : CORP_CODES_DEF; }
 function corpLabel(code) { var L = SC() ? SC().SITE_LABEL : null; return (L && L[code]) || code; }
@@ -3356,6 +3516,7 @@ function buildCorpForm() {
   fillCorpForm(corpNow());
 }
 function fillCorpForm(c) {
+  if (CORP.listOn) { CORP.list = corpSeedList(c); buildCorpListForm(c.kitchenSites); return; }
   corpCodes().forEach(function (code) {
     var cb = $('corpA_' + code), ki = $('corpK_' + code);
     if (cb) cb.checked = c.activeSites.indexOf(code) >= 0;
@@ -3365,6 +3526,7 @@ function fillCorpForm(c) {
 }
 /* 使わない事業所の比率欄は押せなくする（値は残す＝チェックを戻せば元どおり。送るのは押せる欄だけ） */
 function syncCorpForm() {
+  if (CORP.listOn) { syncCorpList(); return; }
   var sum = 0, n = 0, locked = !!corpWhy() || CORP.busy;
   corpCodes().forEach(function (code) {
     var cb = $('corpA_' + code), ki = $('corpK_' + code);
@@ -3377,6 +3539,7 @@ function syncCorpForm() {
   if (el) el.textContent = n ? ('合計 ' + sum + '%' + (sum !== 100 ? '（100 にしてください）' : '')) : '兼務先がありません（1つ以上に比率を入れてください）';
 }
 function readCorpForm() {
+  if (CORP.listOn) return readCorpList();
   var out = { activeSites: [], kitchenSites: {} };
   corpCodes().forEach(function (code) {
     var cb = $('corpA_' + code), ki = $('corpK_' + code);
@@ -3387,18 +3550,175 @@ function readCorpForm() {
 }
 /* 保存の前に画面で見る（サーバーも同じ規則で見る）。問題が無ければ '' */
 function corpFormError(o) {
+  if (o.sites) { var le = corpListError(o); if (le) return le; }
   var ks = Object.keys(o.kitchenSites), sum = 0, bad = '';
   if (!o.activeSites.length) return '使う事業所を1つ以上選んでください';
   if (!ks.length) return '厨房の方の兼務先を1つ以上選び、比率を入れてください';
   ks.forEach(function (k) {
     var v = o.kitchenSites[k];
-    if (!isFinite(v) || Math.floor(v) !== v || v < 1 || v > 100) bad = bad || ('比率は 1〜100 の整数で入れてください（' + corpLabel(k) + '）');
+    if (!isFinite(v) || Math.floor(v) !== v || v < 1 || v > 100) bad = bad || ('比率は 1〜100 の整数で入れてください（' + (o.sites ? corpListLabel(k) : corpLabel(k)) + '）');
     else sum += v;
   });
   if (bad) return bad;
   if (sum !== 100) return '厨房の比率の合計を 100 にしてください（いま ' + sum + '）';
   if (SC() && typeof SC().normCorp === 'function' && !SC().normCorp(o)) return '法人設定の形が正しくありません';
   return '';
+}
+/* ── 事業所の区分の一覧の編集（2026-12-06 本人指示「5つ以上も作れる様にし、削除・編集もできる様にして」）──
+   受け口が 'siteList' を名乗る時だけ、「使う事業所」のチェックをこの一覧に替える。一覧＝使う区分。
+   ・足す: 名前の欄を1行足す（コードは保存の時に決まったものを変えない）。12まで
+   ・名前を変える: 欄を直す（旧い4つも変えられる。法人設定の名前が施設情報の名前より先・仮置き）
+   ・消す: 在職中の職員（休職中・厨房の兼務を含む）が1人でもいる区分は消せない（2026-12-06 本人決定）。サーバーも保存の時に同じ判定で断る。
+     足した区分は消しても墓標（gone）で一覧に残す＝コードを使い回さない・退職者の古い印に名前を出す
+   ・初めて開いた時（法人設定に一覧が無い）は、今の使う事業所のうち、施設情報の offices に書いた事業所の分から始める
+     （offices に無い事業所でも、在職中の職員がいれば残す＝勝手に消さない） */
+var CORP_SITES_NOTE = '職員の詳細で、所属の欄を出す事業所です。外しても、その事業所に所属が付いている方には欄が出ます（外せるように）。';
+var CORP_LIST_NOTE = '職員の詳細で所属の欄を出す区分です。足す・名前を変える・消すができます（' + 12 + 'まで・名前は8字まで）。在職中の職員がいる区分は消せません。保存を押すまで確定しません。';
+var KIND_OF_SITE = { facility: '施設', visit: '訪問', day: '通所' };
+function corpListMode() { return capsHas('siteList') && !!(SC() && typeof SC().normSites === 'function' && typeof SC().sitesInUse === 'function'); }
+function corpListLabel(code) {
+  var L = CORP.list || [];
+  for (var i = 0; i < L.length; i++) if (L[i].code === code) return txt(L[i].label) || corpLabel(code);
+  return corpLabel(code);
+}
+/* 施設情報の offices に名前が書いてある種類（施設・訪問・通所）。読めない時は null（絞らない） */
+function officeKindsPresent() {
+  try {
+    var g = (window.SUFacility && typeof window.SUFacility.get === 'function') ? window.SUFacility.get() : null;
+    if (!g || !Array.isArray(g.offices)) return null;
+    var out = {};
+    g.offices.forEach(function (o) { if (o && txt(o.name).trim()) out[o.kind] = true; });
+    return out;
+  } catch (e) { return null; }
+}
+function corpSeedList(c) {
+  if (c && Array.isArray(c.sites)) return JSON.parse(JSON.stringify(c.sites));
+  var kinds = officeKindsPresent(), out = [];
+  (c && Array.isArray(c.activeSites) ? c.activeSites : []).forEach(function (code) {
+    if (kinds && KIND_OF_SITE[code] && !kinds[KIND_OF_SITE[code]]) {
+      /* offices に無い事業所は始めの一覧に入れない。ただし在職中の職員がいる（または一覧を読めていない）時は残す */
+      if (!ST.loaded || SC().sitesInUse(ST.rows, [code], SC().today()).length) out.push({ code: code, label: corpLabel(code) });
+      return;
+    }
+    out.push({ code: code, label: corpLabel(code) });
+  });
+  if (!out.length) (c && Array.isArray(c.activeSites) ? c.activeSites : []).forEach(function (code) { out.push({ code: code, label: corpLabel(code) }); });
+  return out;
+}
+function corpLiveList() { return (CORP.list || []).filter(function (x) { return !x.gone; }); }
+/* 一覧と厨房の比率の欄を作り直す。kitchen: 比率の初めの値（無ければ今の欄の値を引き継ぐ） */
+function buildCorpListForm(kitchen) {
+  var lw = $('corpList'), kw = $('corpKitchen');
+  if (!lw || !kw) return;
+  var keepK = {};
+  Array.prototype.forEach.call(kw.querySelectorAll('input[id^="corpK_"]'), function (el) { keepK[el.id.slice(6)] = el.value; });
+  clearNode(lw); clearNode(kw);
+  corpLiveList().forEach(function (it) {
+    var idx = CORP.list.indexOf(it);
+    var row = h('div', { cls: 'row corp-site', 'data-code': it.code });
+    var inId = 'corpL_' + it.code;
+    row.appendChild(h('label', { cls: 'sr-only', 'for': inId }, '区分の名前'));
+    var inp = h('input', { type: 'text', id: inId, maxlength: '8', autocomplete: 'off', val: it.label, 'aria-describedby': 'corpListNote' });
+    inp.addEventListener('input', function () {
+      CORP.list[idx].label = inp.value;
+      var kl = document.querySelector('label[for="corpK_' + it.code + '"]'); if (kl) kl.textContent = (inp.value.trim() || '（名前なし）') + '（%）';
+      syncCorpList();
+    });
+    row.appendChild(inp);
+    row.appendChild(h('button', { type: 'button', cls: 'btn sm', 'aria-label': '「' + (it.label || '名前なし') + '」の区分を消す', onclick: function () { onCorpSiteDelete(it.code); } }, '消す'));
+    lw.appendChild(row);
+    var f = h('div', { cls: 'fld s3' });
+    f.appendChild(h('label', { 'for': 'corpK_' + it.code }, (txt(it.label).trim() || '（名前なし）') + '（%）'));
+    var ki = h('input', { type: 'number', id: 'corpK_' + it.code, min: '1', max: '100', step: '1', inputmode: 'numeric', autocomplete: 'off' });
+    if (kitchen) ki.value = Object.prototype.hasOwnProperty.call(kitchen, it.code) ? String(kitchen[it.code]) : '';
+    else ki.value = keepK[it.code] || '';
+    ki.addEventListener('input', syncCorpForm);
+    f.appendChild(ki); kw.appendChild(f);
+  });
+  syncCorpList();
+}
+function syncCorpList() {
+  var sum = 0, n = 0, locked = !!corpWhy() || CORP.busy, live = corpLiveList();
+  live.forEach(function (it) {
+    var ki = $('corpK_' + it.code), inp = $('corpL_' + it.code);
+    if (inp) inp.disabled = locked;
+    if (!ki) return;
+    ki.disabled = locked;
+    if (txt(ki.value).trim() !== '') { sum += Number(ki.value) || 0; n++; }
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('#corpList button'), function (b) { b.disabled = locked || live.length <= 1; });
+  var add = $('corpSiteAdd');
+  if (add) add.disabled = locked || live.length >= ((SC() && SC().SITE_MAX) || 12);
+  var el = $('corpSum');
+  if (el) el.textContent = n ? ('合計 ' + sum + '%' + (sum !== 100 ? '（100 にしてください）' : '')) : '兼務先がありません（1つ以上に比率を入れてください）';
+}
+function readCorpList() {
+  var out = { sites: [], activeSites: [], kitchenSites: {} };
+  (CORP.list || []).forEach(function (it) {
+    var x = { code: it.code, label: txt(it.label).trim() };
+    if (it.gone) x.gone = true;
+    out.sites.push(x);
+    if (it.gone) return;
+    out.activeSites.push(it.code);
+    var ki = $('corpK_' + it.code);
+    if (ki && txt(ki.value).trim() !== '') out.kitchenSites[it.code] = Number(ki.value);
+  });
+  return out;
+}
+/* 外した区分（今の使う区分にあって、新しい一覧に無い区分）。在職中の職員の判定に使う */
+function corpRemovedCodes(o) {
+  var now = corpNow().activeSites || [];
+  return now.filter(function (c) { return o.activeSites.indexOf(c) < 0; });
+}
+function corpInUseText(hits) {
+  return hits.map(function (x) { return x.label + ': ' + x.n + '名（' + x.names.join('、') + (x.n > x.names.length ? ' ほか' : '') + '）'; }).join('／');
+}
+function corpListError(o) {
+  var live = o.sites.filter(function (x) { return !x.gone; }), names = [], i;
+  if (!live.length) return '区分を1つ以上残してください';
+  if (live.length > ((SC() && SC().SITE_MAX) || 12)) return '区分は' + ((SC() && SC().SITE_MAX) || 12) + 'までです';
+  for (i = 0; i < live.length; i++) {
+    var e = SC().siteLabelError(live[i].label, names);
+    if (e) return e;
+    names.push(SC().normName(live[i].label.trim()));
+  }
+  var rm = corpRemovedCodes(o);
+  if (rm.length) {
+    if (!ST.loaded) return '区分を消す時は、先に職員の一覧を読み込んでください（在職中の方がいないかを確かめるため）';
+    var hits = SC().sitesInUse(ST.rows, rm, SC().today());
+    if (hits.length) return '区分を消せません（在職中の職員がいます）。先にその方々の所属を外してください。' + corpInUseText(hits);
+  }
+  return '';
+}
+async function onCorpSiteDelete(code) {
+  if (corpWhy() || CORP.busy) return;
+  var lab = corpListLabel(code);
+  if (ST.loaded) {
+    var hits = SC().sitesInUse(ST.rows, [code], SC().today());
+    if (hits.length) {
+      setState('corpState', 'warn', '「' + lab + '」は消せません', 'この区分に在職中の職員がいます。先にその方々の所属を外してください。' + corpInUseText(hits));
+      return;
+    }
+  }
+  if (!(await window.SUDialog.confirm('「' + lab + '」の区分を一覧から消します。\n保存を押すまで確定しません。よろしいですか？'))) return;
+  var saved = (corpNow().sites || []).some(function (x) { return x.code === code; });
+  CORP.list = CORP.list.map(function (x) { return x; }).filter(function (x) {
+    if (x.code !== code) return true;
+    if (SC().XCODE_RE.test(code) && saved) { x.gone = true; return true; }   /* 保存した足した区分は墓標で残す */
+    return false;
+  });
+  setState('corpState', '', '', '');
+  buildCorpListForm(null);
+}
+function onCorpSiteAdd() {
+  if (corpWhy() || CORP.busy) return;
+  if (corpLiveList().length >= ((SC() && SC().SITE_MAX) || 12)) return;
+  var taken = (CORP.list || []).map(function (x) { return x.code; });
+  var code = SC().newSiteCode(function () { var a = new Uint32Array(1); window.crypto.getRandomValues(a); return a[0] / 4294967296; }, taken);
+  if (!code) return;
+  CORP.list.push({ code: code, label: '' });
+  buildCorpListForm(null);
+  var inp = $('corpL_' + code); if (inp) inp.focus();
 }
 function corpWhy() {
   var cfg = loadCfg();
@@ -3412,6 +3732,17 @@ function corpWhy() {
 function updateCorpUi() {
   var why = corpWhy(), s = $('corpSave'), r = $('corpReload'), w = $('corpWhy');
   if (!s) return;
+  /* 受け口が区分の一覧に対応したら、使う事業所のチェックを区分の一覧の編集に替える（対応していない間は今のまま） */
+  var lm = corpListMode();
+  if (lm !== !!CORP.listOn && !CORP.busy) {
+    CORP.listOn = lm;
+    var sw = $('corpSites'), lw = $('corpListBox');
+    if (sw) sw.hidden = lm;
+    if (lw) lw.hidden = !lm;
+    var note = $('corpSitesNote'); if (note) note.textContent = lm ? CORP_LIST_NOTE : CORP_SITES_NOTE;
+    var lg = $('corpSitesLegend'); if (lg) lg.textContent = lm ? '事業所の区分' : '使う事業所';
+    if (lm) fillCorpForm(corpNow()); else buildCorpForm();
+  }
   s.disabled = !!why || CORP.busy;
   if (r) r.disabled = CORP.busy || !capsHas('corp');
   if (w) { w.textContent = why; w.hidden = !why; }
@@ -3431,6 +3762,7 @@ function updateCorpUi() {
 function applyCorpResp(d) {
   var before = JSON.stringify(corpNow());
   var ok = !!(SC() && typeof SC().setCorp === 'function' && SC().setCorp(d && d.corp));
+  if (ok) { rebuildXSites(); refreshSiteLabelsDom(); }   /* 区分の一覧・名前が変わったら詳細の欄と名前を合わせる */
   CORP.at = (d && typeof d.corpAt === 'string') ? d.corpAt : null;
   CORP.by = txt(d && d.corpBy).replace(/[\r\n\t]/g, ' ').trim().slice(0, 40);
   CORP.isDefault = !!(d && d.isDefault === true);
@@ -4451,6 +4783,13 @@ function applySiteLabelsNow() {
   var changed = false;
   try { changed = SC().setSiteLabels(sl); } catch (e) { changed = false; }
   if (!changed) return;
+  refreshSiteLabelsDom();
+  if (ST.loaded) renderList();
+  if (ST.screen === 'dash') renderDash();
+  if (ST.screen === 'cmt') renderCmt();
+}
+/* 区分の名前を画面の欄（所属のチェック・比率・法人設定・主たる事業所）に当て直す。文字だけを変え、値は変えない */
+function refreshSiteLabelsDom() {
   SITE_UI.forEach(function (u) {
     var lab = siteLabelOf(u.code), el;
     el = document.querySelector('label[for="' + u.chk + '"]'); if (el) el.textContent = lab;
@@ -4460,9 +4799,6 @@ function applySiteLabelsNow() {
     var sel = $('f_primarySite'), i;
     if (sel) for (i = 0; i < sel.options.length; i++) { if (sel.options[i].value === u.code) sel.options[i].textContent = lab; }
   });
-  if (ST.loaded) renderList();
-  if (ST.screen === 'dash') renderDash();
-  if (ST.screen === 'cmt') renderCmt();
 }
 function loadCommittees() {
   if (!cfgReady()) { failCommittees(); return Promise.resolve(false); }
@@ -5793,6 +6129,8 @@ function bindEvents() {
   $('enumBtn').addEventListener('click', openEnums);
   $('corpSave').addEventListener('click', saveCorp);
   $('corpReload').addEventListener('click', onCorpReload);
+  $('corpSiteAdd').addEventListener('click', onCorpSiteAdd);
+  $('histBox').addEventListener('toggle', onHistToggle);
   $('wizClose').addEventListener('click', closeWiz);
   $('edClose').addEventListener('click', closeEnums);
   $('edSave').addEventListener('click', saveEnums);

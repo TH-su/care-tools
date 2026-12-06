@@ -460,7 +460,17 @@ h3.sub{font-size:var(--fs-lg);font-weight:var(--fw-bold);margin-bottom:var(--sp-
 .chkwrap input{width:auto;min-width:var(--tap-min)}
 /* 法人設定と初回の案内（2026-10-11）。設定タブの中だけ＝ほかの画面と紙は変わらない */
 .corp-fs{border:0;margin:var(--sp-3) 0 0;padding:0;min-width:0}
+.hist{margin-top:var(--sp-3)}
+.hist>summary{min-height:var(--tap-min);display:flex;align-items:center;cursor:pointer;font-weight:600}
+.hist-list{list-style:none;margin:var(--sp-1) 0 0;padding:0}
+.hist-list li{padding:var(--sp-1) 0;border-top:1px solid var(--c-border)}
+.hist-list .hist-when{font-variant-numeric:tabular-nums}
+.hist-list .hist-what{display:block;color:var(--c-ink2);font-size:var(--fs-sm)}
 .corp-fs legend{font-size:var(--fs-sm);font-weight:600;padding:0;margin-bottom:var(--sp-1)}
+#corpList .corp-site{gap:var(--sp-2);margin-bottom:var(--sp-1);flex-wrap:nowrap}
+#corpList .corp-site input[type="text"]{max-width:14em;flex:1 1 auto;min-height:var(--tap-min)}
+#corpList .corp-site .btn{min-height:var(--tap-min)}
+#corpSiteAdd{min-height:var(--tap-min);margin-top:var(--sp-1)}
 .wiz-steps{margin:var(--sp-2) 0 0;padding-left:1.5em;display:flex;flex-direction:column;gap:var(--sp-1)}
 .wiz-steps li{font-size:var(--fs-sm);line-height:var(--lh-base)}
 .wiz-mk{display:inline-block;min-width:3.5em;font-weight:700;color:var(--c-ink2)}
@@ -1106,6 +1116,14 @@ body.cmt-print{page:cmt}
     <div class="fld s1"><label for="f_cwYears" title="取得日から自動計算">取得後</label><input type="text" id="f_cwYears" readonly aria-readonly="true" tabindex="-1"></div>
     <div class="fld s9"><label for="f_note">備考</label><textarea id="f_note" rows="2"></textarea></div>
   </div>
+
+  <!-- 変更の記録（2026-12-06 本人指示）。開いた時だけ読む。値は出さず、いつ・誰が・どの項目だけ -->
+  <details class="hist" id="histBox" hidden>
+    <summary>変更の記録（いつ・誰が・どの項目）</summary>
+    <p class="muted" id="histNote">新しい保存先に切り替えた後の保存だけが載ります。値（雇用保険番号・連絡先など）は出しません。</p>
+    <div id="histState" class="state" role="status" hidden></div>
+    <ol class="hist-list" id="histList"></ol>
+  </details>
 </section>
 
 <!-- ══ ダッシュボード ══ -->
@@ -1359,9 +1377,14 @@ body.cmt-print{page:cmt}
     <h3 class="sub">法人設定</h3>
     <p class="muted">全端末で共通です（サーバーに保存します）。事業所の種類と、職員の所属・兼務比率の保存値は変えません。</p>
     <fieldset class="corp-fs">
-      <legend>使う事業所</legend>
-      <p class="muted">職員の詳細で、所属の欄を出す事業所です。外しても、その事業所に所属が付いている方には欄が出ます（外せるように）。</p>
+      <legend id="corpSitesLegend">使う事業所</legend>
+      <p class="muted" id="corpSitesNote">職員の詳細で、所属の欄を出す事業所です。外しても、その事業所に所属が付いている方には欄が出ます（外せるように）。</p>
       <div class="row" id="corpSites"></div>
+      <div id="corpListBox" hidden>
+        <p class="sr-only" id="corpListNote">区分の名前は8字まで。空白や記号は使えません</p>
+        <div id="corpList"></div>
+        <button type="button" class="btn" id="corpSiteAdd">＋ 区分を足す</button>
+      </div>
     </fieldset>
     <fieldset class="corp-fs">
       <legend>厨房の方の兼務先と比率（%）</legend>

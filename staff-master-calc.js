@@ -456,18 +456,129 @@
     return out;
   }
   /* 当てる。名前が変わった時だけ true（画面は true の時だけ描き直す） */
+  var FAC_LABEL = SITE_LABEL_DEF;   /* 施設情報の名前（無ければ今の名前） */
   function setSiteLabels(o) {
     var n = normSiteLabels(o) || SITE_LABEL_DEF;
     var key = (n === SITE_LABEL_DEF) ? '' : JSON.stringify(n);
     if (key === SITE_LABEL_KEY) return false;
     SITE_LABEL_KEY = key;
-    for (var i = 0; i < SITE_CODES.length; i++) {
-      var c = SITE_CODES[i];
-      SITE_LABEL[c] = n[c];
-      LABELS[SITE_COL[c]] = n[c];
-      ENUMS.primarySite[c] = n[c];
-    }
+    FAC_LABEL = n;
+    applySiteLabels();
     return true;
+  }
+  /* 区分の名前を当てる。法人設定の区分の一覧（sites）に名前があればそれが先、無ければ施設情報、無ければ今の名前（仮置き 2026-12-06）。
+     x の区分は一覧の名前（消した区分も名前を残す＝退職者の古い印に名前を出すため） */
+  function applySiteLabels() {
+    var i, c, ks = Object.keys(SITE_LABEL);
+    for (i = 0; i < ks.length; i++) if (XCODE_RE.test(ks[i])) { delete SITE_LABEL[ks[i]]; delete ENUMS.primarySite[ks[i]]; }
+    for (i = 0; i < SITE_CODES.length; i++) {
+      c = SITE_CODES[i];
+      var lab = Object.prototype.hasOwnProperty.call(SITE_CORP_LABEL, c) ? SITE_CORP_LABEL[c] : FAC_LABEL[c];
+      SITE_LABEL[c] = lab;
+      LABELS[SITE_COL[c]] = lab;
+      ENUMS.primarySite[c] = lab;
+    }
+    ks = Object.keys(SITE_XLABEL);
+    for (i = 0; i < ks.length; i++) { SITE_LABEL[ks[i]] = SITE_XLABEL[ks[i]]; ENUMS.primarySite[ks[i]] = SITE_XLABEL[ks[i]]; }
+  }
+
+  /* ── 区分の一覧（2026-12-06 本人指示「5つ以上も作れる様にし、削除・編集もできる様にして」）──
+     ・旧い4つ（facility・visit・day・cm）は今の真偽4列のまま（勤怠・採用管理・ケアログ・シフトは今のまま読む）。
+     ・足した区分は 'x' と英小文字・数字6字のコード（作った時に決め、変えない）。所属は職員の行の sitesJson（配列）に持つ。
+     ・一覧は法人設定の sites（[{code,label}]・消した区分は {code,label,gone:true} の墓標で残す＝コードを使い回さない）。
+       sites の無い法人設定は今と1字も変わらない（区分は旧い4つ・名前は施設情報）。
+     ・規則は staff-api.gs の validateCorp_ と同じ（両方を同じ試験で突き合わせる） */
+  var XCODE_RE = /^x[a-z0-9]{6}$/;
+  var SITE_MAX = 12, SITE_ALL_MAX = 40, SITE_LABEL_MAX = 8;
+  var SITE_X = [];              /* 使う x の区分（並びは一覧の並び）。公開API が同じ実体を指すので中身だけを入れ替える */
+  var SITE_XLABEL = {};         /* x の区分 → 名前（消した区分も含む） */
+  var SITE_ORDER = [];          /* 一覧の並び（消した区分を除く）。sites が無い時は空＝今の並び */
+  var SITE_CORP_LABEL = {};     /* 一覧に書いた旧い4つの名前 */
+  var CORP_SITES = null;        /* 受け取った一覧の写し（sites が無ければ null） */
+
+  /* 区分の名前1つを確かめる。others は同じ一覧のほかの名前（正規化済み）。良ければ整えた名前、だめなら '' */
+  function normOneSiteLabel(v, others) {
+    if (typeof v !== 'string') return '';
+    v = v.trim();
+    if (!v || v.length > SITE_LABEL_MAX || /[\s<>&"'`=,;:\/\\\u0000-\u001f\u007f]/.test(v)) return '';
+    var nv = normName(v);
+    if (SITE_LABEL_RESERVED.indexOf(nv) >= 0) return '';
+    if (others && others.indexOf(nv) >= 0) return '';
+    return v;
+  }
+  /* 名前がだめな理由（画面の断りの文）。良ければ '' */
+  function siteLabelError(v, others) {
+    var s = (typeof v === 'string') ? v.trim() : '';
+    if (!s) return '区分の名前を入れてください';
+    if (s.length > SITE_LABEL_MAX) return '区分の名前は' + SITE_LABEL_MAX + '字までです（' + s + '）';
+    if (/[\s<>&"'`=,;:\/\\\u0000-\u001f\u007f]/.test(s)) return '区分の名前に空白や記号は使えません（' + s + '）';
+    var nv = normName(s);
+    if (SITE_LABEL_RESERVED.indexOf(nv) >= 0) return '「' + s + '」は表の見出しの言葉なので区分の名前に使えません';
+    if (others && others.indexOf(nv) >= 0) return '同じ名前の区分があります（' + s + '）';
+    return '';
+  }
+  /* 一覧を確かめて整えた写しを返す。1つでも外れれば null */
+  function normSites(a) {
+    if (Object.prototype.toString.call(a) !== '[object Array]' || !a.length || a.length > SITE_ALL_MAX) return null;
+    var out = [], seen = {}, names = [], live = 0, i;
+    for (i = 0; i < a.length; i++) {
+      var s = a[i];
+      if (!s || typeof s !== 'object' || Object.prototype.toString.call(s) === '[object Array]') return null;
+      var ks = Object.keys(s), gone = s.gone === true;
+      for (var j = 0; j < ks.length; j++) if (ks[j] !== 'code' && ks[j] !== 'label' && !(ks[j] === 'gone' && gone)) return null;
+      if (typeof s.code !== 'string' || (SITE_CODES.indexOf(s.code) < 0 && !XCODE_RE.test(s.code)) || seen[s.code]) return null;
+      var lab = normOneSiteLabel(s.label, gone ? null : names);
+      if (!lab) return null;
+      seen[s.code] = true;
+      if (!gone) { names.push(normName(lab)); live++; }
+      out.push(gone ? { code: s.code, label: lab, gone: true } : { code: s.code, label: lab });
+    }
+    if (!live || live > SITE_MAX) return null;
+    return out;
+  }
+  function liveCodes(sites) {
+    var out = [];
+    for (var i = 0; i < sites.length; i++) if (!sites[i].gone) out.push(sites[i].code);
+    return out;
+  }
+  /* 職員の行の足した区分（sitesJson）。配列か JSON の文字列。形の違う値は落とす */
+  function sitesOf(row) {
+    var v = row ? row.sitesJson : null;
+    if (typeof v === 'string') { try { v = v.trim() ? JSON.parse(v) : []; } catch (e) { v = []; } }
+    if (Object.prototype.toString.call(v) !== '[object Array]') return [];
+    var out = [];
+    for (var i = 0; i < v.length; i++) if (typeof v[i] === 'string' && XCODE_RE.test(v[i]) && out.indexOf(v[i]) < 0) out.push(v[i]);
+    return out;
+  }
+  /* 画面に出す区分の並び。一覧があればその並び（使う区分）、無ければ旧い4つ */
+  function siteCodes() { return SITE_ORDER.length ? SITE_ORDER.slice() : SITE_CODES.slice(); }
+  /* 知っている区分か（旧い4つか、一覧に載った x の区分＝消した区分を含む） */
+  function knownSite(code) { return SITE_CODES.indexOf(code) >= 0 || Object.prototype.hasOwnProperty.call(SITE_XLABEL, code); }
+  /* 新しい x のコード。rnd は 0 以上 1 未満を返す関数（試験で固定できるように受け取る）。今の一覧（消した区分を含む）と重ならない */
+  function newSiteCode(rnd, taken) {
+    var abc = 'abcdefghijklmnopqrstuvwxyz0123456789', r = (typeof rnd === 'function') ? rnd : Math.random;
+    for (var t = 0; t < 50; t++) {
+      var c = 'x';
+      for (var i = 0; i < 6; i++) c += abc.charAt(Math.floor(r() * abc.length) % abc.length);
+      if (!(taken && taken.indexOf(c) >= 0) && !Object.prototype.hasOwnProperty.call(SITE_XLABEL, c)) return c;
+    }
+    return '';
+  }
+  /* 区分を外す時の止め（2026-12-06 本人決定: 在職中の職員で止める）。
+     removed の区分ごとに、asOf（YYYY-MM-DD）の時点で在職中（退職日が空か asOf より後・休職中を含む）の方を数える。
+     所属は belongsTo（厨房の導出を含む・今の厨房の兼務先で見る）。返すのは1人以上いる区分だけ [{code,label,n,names}] */
+  function sitesInUse(rows, removed, asOf) {
+    var a = asOf || today(), out = [], list = (rows && rows.length) ? rows : [];
+    for (var i = 0; i < (removed || []).length; i++) {
+      var code = removed[i], names = [];
+      for (var j = 0; j < list.length; j++) {
+        var r = list[j], rd = (r && typeof r.retireDate === 'string') ? r.retireDate.trim() : '';
+        if (rd && rd <= a) continue;
+        if (belongsTo(r, code)) names.push(trim(r.name || ''));
+      }
+      if (names.length) out.push({ code: code, label: SITE_LABEL[code] || code, n: names.length, names: names.slice(0, 10) });
+    }
+    return out;
   }
 
   /* ── 法人設定（2026-10-11・監査10月版 第2版 職員マスタ）────────────────
@@ -478,7 +589,7 @@
      ・厨房の兼務先を変えると、過去の期間の事業所別の人数も新しい設定で数え直す（履歴は持たない・本人裁定 2026-10-11）
      ・規則は staff-api.gs の validateCorp_ と同じ（両方を同じ試験で突き合わせる） */
   var CORP_DEFAULT = { activeSites: SITE_ACTIVE.slice(), kitchenSites: { facility: 50, day: 50 } };
-  var CORP_KEYS = ['activeSites', 'kitchenSites'];
+  var CORP_KEYS = ['activeSites', 'kitchenSites', 'sites'];
 
   /* 形と中身を確かめて整えた写しを返す。1つでも外れれば null（中途半端に差し替えない） */
   function normCorp(o) {
@@ -486,27 +597,38 @@
     var ks = Object.keys(o), i;
     for (i = 0; i < ks.length; i++) if (CORP_KEYS.indexOf(ks[i]) < 0) return null;
     var a = o.activeSites, k = o.kitchenSites;
-    if (Object.prototype.toString.call(a) !== '[object Array]' || !a.length || a.length > SITE_CODES.length) return null;
+    /* 区分の一覧（sites）がある時は、使う区分＝一覧の消していない区分（同じ集合でなければ外れ） */
+    var sites = null, live = null;
+    if (Object.prototype.hasOwnProperty.call(o, 'sites')) {
+      sites = normSites(o.sites);
+      if (!sites) return null;
+      live = liveCodes(sites);
+    }
+    if (Object.prototype.toString.call(a) !== '[object Array]' || !a.length || a.length > (live ? SITE_MAX : SITE_CODES.length)) return null;
     var seen = {};
     for (i = 0; i < a.length; i++) {
-      if (typeof a[i] !== 'string' || SITE_CODES.indexOf(a[i]) < 0 || seen[a[i]]) return null;
+      if (typeof a[i] !== 'string' || seen[a[i]]) return null;
+      if (live ? live.indexOf(a[i]) < 0 : SITE_CODES.indexOf(a[i]) < 0) return null;
       seen[a[i]] = true;
     }
+    if (live && live.length !== a.length) return null;
     if (!k || typeof k !== 'object' || Object.prototype.toString.call(k) === '[object Array]') return null;
     var kk = Object.keys(k), sum = 0;
     if (!kk.length) return null;
     for (i = 0; i < kk.length; i++) {
       var v = k[kk[i]];
-      if (SITE_CODES.indexOf(kk[i]) < 0 || !seen[kk[i]]) return null;       /* 兼務先は使う事業所の中から */
+      if (!seen[kk[i]]) return null;                                       /* 兼務先は使う事業所の中から */
       if (typeof v !== 'number' || !isFinite(v) || Math.floor(v) !== v || v < 1 || v > 100) return null;
       sum += v;
     }
     if (sum !== 100) return null;
     var out = { activeSites: [], kitchenSites: {} };
-    for (i = 0; i < SITE_CODES.length; i++) {                                /* 並びは SITE_CODES の順にそろえる */
-      if (seen[SITE_CODES[i]]) out.activeSites.push(SITE_CODES[i]);
-      if (Object.prototype.hasOwnProperty.call(k, SITE_CODES[i])) out.kitchenSites[SITE_CODES[i]] = k[SITE_CODES[i]];
+    var order = live || SITE_CODES;                                          /* 並びは一覧の順（無ければ SITE_CODES の順）にそろえる */
+    for (i = 0; i < order.length; i++) {
+      if (seen[order[i]]) out.activeSites.push(order[i]);
+      if (Object.prototype.hasOwnProperty.call(k, order[i])) out.kitchenSites[order[i]] = k[order[i]];
     }
+    if (sites) out.sites = sites;
     return out;
   }
   /* 差し替え。null・undefined は既定へ戻す。形が違えば何もしないで false（今の値のまま動かす） */
@@ -519,12 +641,29 @@
     for (i = 0; i < kk.length; i++) delete KITCHEN_SITES[kk[i]];
     kk = Object.keys(c.kitchenSites);
     for (i = 0; i < kk.length; i++) KITCHEN_SITES[kk[i]] = c.kitchenSites[kk[i]];
+    /* 区分の一覧。無ければ空に戻す（今の4つ・施設情報の名前） */
+    CORP_SITES = c.sites ? JSON.parse(JSON.stringify(c.sites)) : null;
+    SITE_X.length = 0; SITE_ORDER.length = 0;
+    kk = Object.keys(SITE_XLABEL); for (i = 0; i < kk.length; i++) delete SITE_XLABEL[kk[i]];
+    kk = Object.keys(SITE_CORP_LABEL); for (i = 0; i < kk.length; i++) delete SITE_CORP_LABEL[kk[i]];
+    if (CORP_SITES) {
+      for (i = 0; i < CORP_SITES.length; i++) {
+        var s = CORP_SITES[i];
+        if (XCODE_RE.test(s.code)) SITE_XLABEL[s.code] = s.label;
+        else if (!s.gone) SITE_CORP_LABEL[s.code] = s.label;
+        if (s.gone) continue;
+        SITE_ORDER.push(s.code);
+        if (XCODE_RE.test(s.code)) SITE_X.push(s.code);
+      }
+    }
+    applySiteLabels();
     return true;
   }
   /* いまの値の写し（画面の欄を作る・既定かどうかを見る用） */
   function corp() {
     var out = { activeSites: SITE_ACTIVE.slice(), kitchenSites: {} }, kk = Object.keys(KITCHEN_SITES);
     for (var i = 0; i < kk.length; i++) out.kitchenSites[kk[i]] = KITCHEN_SITES[kk[i]];
+    if (CORP_SITES) out.sites = JSON.parse(JSON.stringify(CORP_SITES));
     return out;
   }
   function corpDefault() { return normCorp(CORP_DEFAULT); }
@@ -540,13 +679,18 @@
     for (var i = 0; i < SITE_CODES.length; i++) {
       if (isOn(row[SITE_COL[SITE_CODES[i]]])) return false;     /* 1つでも印があれば入力値が正 */
     }
+    if (sitesOf(row).length) return false;                      /* 足した区分の印も同じ */
     return row.primarySite === 'kitchen';
   }
 
   function belongsTo(row, site) {
     if (!row || typeof row !== 'object') return false;
-    if (!Object.prototype.hasOwnProperty.call(SITE_COL, site)) return false;
-    if (isOn(row[SITE_COL[site]])) return true;
+    if (typeof site === 'string' && XCODE_RE.test(site)) {
+      if (sitesOf(row).indexOf(site) >= 0) return true;
+    } else {
+      if (!Object.prototype.hasOwnProperty.call(SITE_COL, site)) return false;
+      if (isOn(row[SITE_COL[site]])) return true;
+    }
     if (!isKitchenDerived(row)) return false;
     return Object.prototype.hasOwnProperty.call(KITCHEN_SITES, site);
   }
@@ -604,9 +748,9 @@
   function siteStats(rows, from, to, asOf, opt) {
     var a = asOf || today();
     var list = (rows && rows.length) ? rows : [];
-    var out = [], i, j;
-    for (i = 0; i < SITE_CODES.length; i++) {
-      var code = SITE_CODES[i];
+    var out = [], i, j, codes = SITE_CODES.concat(SITE_X);   /* 足した区分は旧い4つの後（一覧が無ければ今のまま） */
+    for (i = 0; i < codes.length; i++) {
+      var code = codes[i];
       var sub = [];
       for (j = 0; j < list.length; j++) if (belongsTo(list[j], code)) sub.push(list[j]);
       out.push(siteStatRow(code, SITE_LABEL[code], sub, from, to, a, opt));
@@ -614,8 +758,8 @@
     var rest = [];
     for (j = 0; j < list.length; j++) {
       var hit = false;
-      for (i = 0; i < SITE_CODES.length; i++) {
-        if (belongsTo(list[j], SITE_CODES[i])) { hit = true; break; }
+      for (i = 0; i < codes.length; i++) {
+        if (belongsTo(list[j], codes[i])) { hit = true; break; }
       }
       if (!hit) rest.push(list[j]);
     }
@@ -2286,6 +2430,17 @@
     normSiteLabels: normSiteLabels,
     SITE_LABEL_RESERVED: SITE_LABEL_RESERVED,
     setSiteLabels: setSiteLabels,
+    SITE_X: SITE_X,
+    SITE_MAX: SITE_MAX,
+    SITE_LABEL_MAX: SITE_LABEL_MAX,
+    XCODE_RE: XCODE_RE,
+    normSites: normSites,
+    siteLabelError: siteLabelError,
+    sitesOf: sitesOf,
+    siteCodes: siteCodes,
+    knownSite: knownSite,
+    newSiteCode: newSiteCode,
+    sitesInUse: sitesInUse,
     KITCHEN_SITES: KITCHEN_SITES,
     normCorp: normCorp,
     setCorp: setCorp,
