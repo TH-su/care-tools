@@ -61,6 +61,9 @@ jobs:
       - name: 薬情の取り込みの一致率の注意を通す（check/yakujo_metric_e2e.mjs・2026-12-06）
         if: success() || failure()
         run: node check/yakujo_metric_e2e.mjs --shots check/out/flow
+      - name: 使い方の「困っていることから探す」を通す（check/help_find_e2e.mjs・2026-12-06）
+        if: success() || failure()
+        run: node check/help_find_e2e.mjs
       - name: 入居者マスタの顔写真と写真つき一覧を通す（check/res_photo_e2e.mjs・2026-12-02）
         if: success() || failure()
         run: node check/res_photo_e2e.mjs --shots check/out/flow

@@ -69,8 +69,13 @@
       var nx = nextName();
       a.href = 'login.html' + (nx ? '?next=' + encodeURIComponent(nx) : '');
       a.textContent = 'ログインの画面へ';
+      /* 帯の対処を使い方の頁で見る（同じタブ・画面の名前と理由だけを渡す・2026-12-06 本人指示） */
+      var h = document.createElement('a');
+      h.href = 'help.html?t=login&why=loginband' + (nx ? '&from=' + nx.replace(/\.html$/, '') : '');
+      h.textContent = '対処を見る（使い方）';
       el.appendChild(p);
       el.appendChild(a);
+      el.appendChild(h);
     }
     return el;
   }

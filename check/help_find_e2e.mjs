@@ -70,6 +70,13 @@ try {
     await page.press('#hf-q', 'Enter');
     const after = Object.values(JSON.parse(await store(page))).reduce((a, b) => a + b, 0);
     t('同じ言葉は1回だけ数える', before === after, [before, after]);
+    /* A→B→A と戻っても A は1回 */
+    await page.fill('#hf-q', '印刷が崩れる'); await page.press('#hf-q', 'Enter');
+    const ab = Object.values(JSON.parse(await store(page))).reduce((a, b) => a + b, 0);
+    await page.fill('#hf-q', 'HEIC'); await page.press('#hf-q', 'Enter');
+    await page.fill('#hf-q', '印刷が崩れる'); await page.press('#hf-q', 'Enter');
+    const aba = Object.values(JSON.parse(await store(page))).reduce((a, b) => a + b, 0);
+    t('前に探した言葉へ戻っても数えない（A→B→A）', ab === aba, [ab, aba]);
     /* 見つからない言葉（架空の氏名） */
     await page.fill('#hf-q', '見本甲乙');
     await page.press('#hf-q', 'Enter');
@@ -101,6 +108,15 @@ try {
     await page.waitForFunction(() => document.activeElement && document.activeElement.tagName === 'DT', null, { timeout: 5000 }).catch(() => {});
     const sec = await page.evaluate(() => { const a = document.activeElement; return a && a.closest('section') && a.closest('section').id; });
     t('来た画面に合う困りごとが無い時は「どの画面でも出る断り」へ移る（勤怠管理・つながらない）', sec === 'sec-kintai' || sec === 'sec-common', sec);
+    await ctx.close();
+  }
+  {
+    /* ログインしていない端末の帯から来た時 */
+    const { ctx, page } = await open(browser, server.url, '?t=login&why=loginband&from=facesheet');
+    await page.waitForFunction(() => document.activeElement && document.activeElement.tagName === 'DT', null, { timeout: 5000 }).catch(() => {});
+    const st = await page.evaluate(() => { const a = document.activeElement; return { id: a && a.id, sec: a && a.closest('section') && a.closest('section').id }; });
+    t('ログインしていない端末の帯から来た時は、共通の節の帯の見出しへ移る（フェイスシートから）', st.id === 'f-common-loginband' && st.sec === 'sec-common', st);
+    t('帯から来た時も数えない', (await store(page)) === null);
     await ctx.close();
   }
   for (const [why, want] of [['denied', '止められています'], ['signedout', 'ログインしてください'], ['error', '確かめられませんでした'], ['unknown', '決まりを読めませんでした'], ['mfa', '2段階認証']]) {

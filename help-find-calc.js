@@ -31,7 +31,7 @@
     { id: 'undo', label: '間違えた・戻したい', words: ['間違', '取り消', '取消', '消したい', '戻したい', '戻す', '削除', '消してしま'] }
   ];
   var TOPIC_RE = /^[a-z][a-z0-9-]{0,23}$/;
-  var MAX_Q = 40, MAX_KEYS = 100, MAX_N = 10000, KEEP_DAYS = 8;
+  var MAX_Q = 40, MAX_KEYS = 150, MAX_N = 10000, KEEP_DAYS = 8;
   /* 語の終わりの言い回し（取って本体の語でも探す）。長い方から */
   var TAILS = ['できませんでした', 'できません', 'できない', '出来ない', 'されません', 'されない', 'られません', 'られない', 'れません', 'れない',
     'しません', 'しない', 'ません', 'ない', 'が', 'を', 'は', 'に', 'の', 'で', 'も'];
@@ -63,14 +63,19 @@
   function topicsOf(q) {
     var n = norm(q);
     if (n.length < 2) return [];
-    var st = stem(n), out = [];
-    TOPICS.forEach(function (tp) {
-      var hit = tp.words.some(function (w) {
-        return n.indexOf(w) >= 0 || (st.length >= 2 && w.indexOf(st) >= 0) || (n.length >= 2 && w.indexOf(n) >= 0);
-      }) || norm(tp.label) === n;
-      if (hit) out.push(tp.id);
+    /* 当たりの強さ: 札の言葉そのもの 4・打った言葉に言い換えが入る 3（長い言い換えほど強い）・言い換えに打った言葉が入る 1。
+       言い換えの中に打った言葉を探すのは、漢字・片仮名・英字を含む時だけ（「できない」だけで「保存できない」に当てない・反証レビュー） */
+    var st = stem(n), rev = /[^\u3041-\u309f]/.test(st), out = [];
+    TOPICS.forEach(function (tp, order) {
+      var best = norm(tp.label) === n ? 400 : 0;
+      tp.words.forEach(function (w) {
+        if (n.indexOf(w) >= 0) best = Math.max(best, 300 + w.length);
+        else if (rev && st.length >= 2 && (w.indexOf(st) >= 0 || w.indexOf(n) >= 0)) best = Math.max(best, 100);
+      });
+      if (best) out.push({ id: tp.id, s: best, o: order });
     });
-    return out;
+    out.sort(function (a, b) { return b.s - a.s || a.o - b.o; });
+    return out.map(function (x) { return x.id; });
   }
   /* 探す語: 打った言葉・言い回しを取った語・当たったまとまりの言い換え（重ならないように） */
   function termsOf(q) {
@@ -189,7 +194,7 @@
     if (!mt || !topicById(mt[1])) return null;
     var mf = /[?&]from=([a-z0-9][a-z0-9-]{0,39})(?:&|$)/.exec(s);
     var mw = /[?&]why=([a-z]{1,12})(?:&|$)/.exec(s);
-    return { t: mt[1], from: mf ? mf[1] : '', why: mw && Object.prototype.hasOwnProperty.call(GATE_DT, mw[1]) ? mw[1] : '' };
+    return { t: mt[1], from: mf ? mf[1] : '', why: mw && whyDt(mw[1]) ? mw[1] : '' };
   }
   /* 断りの文から飛ぶ住所を作る（画面のファイル名から .html を除いた値を from に） */
   function linkFor(topic, page) {
@@ -202,9 +207,16 @@
   /* 覆いの理由 → 「どの画面でも出る断り」の見出しの id（help.html の sec-common の dt と同じ値） */
   var GATE_DT = { field: 'f-common-open', role: 'f-common-open', denied: 'f-common-denied', unknown: 'f-common-unknown',
     signedout: 'f-common-signedout', mfa: 'f-common-mfa', error: 'f-common-error' };
+  /* 覆いでない帯の理由 → 見出しの id（ログインしていない端末の帯 su-login-band.js） */
+  var BAND_DT = { loginband: 'f-common-loginband' };
+  function whyDt(why) {
+    if (Object.prototype.hasOwnProperty.call(GATE_DT, why)) return GATE_DT[why];
+    if (Object.prototype.hasOwnProperty.call(BAND_DT, why)) return BAND_DT[why];
+    return '';
+  }
 
   var api = {
-    TOPICS: TOPICS, GATE_TOPIC: GATE_TOPIC, GATE_DT: GATE_DT, topicById: topicById, norm: norm, stem: stem, topicsOf: topicsOf, termsOf: termsOf,
+    TOPICS: TOPICS, GATE_TOPIC: GATE_TOPIC, GATE_DT: GATE_DT, BAND_DT: BAND_DT, whyDt: whyDt, topicById: topicById, norm: norm, stem: stem, topicsOf: topicsOf, termsOf: termsOf,
     prep: prep, search: search, countKey: countKey, jstDay: jstDay, clean: clean, bump: bump, items: items, subtract: subtract,
     parseLink: parseLink, linkFor: linkFor
   };

@@ -93,11 +93,15 @@ const NAME = '見本甲乙';   // 架空の氏名
   t('送れた分だけ引く（増えた分は残る）', JSON.stringify(C.subtract({ '2026-12-06|hit|save': 5, '2026-12-06|miss|-': 1 }, [{ k: 'hit', t: 'save', d: '2026-12-06', n: 3 }, { k: 'miss', t: '-', d: '2026-12-06', n: 1 }]))
     === JSON.stringify({ '2026-12-06|hit|save': 2 }));
   let big = {};
-  for (let i = 0; i < 120; i++) big['2026-12-06|hit|w' + i] = 1;
+  for (let i = 0; i < 170; i++) big['2026-12-06|hit|w' + i] = 1;
   big = C.clean(big, day);
-  t('控えは100組まで・送る行は50行まで', Object.keys(big).length === 100 && C.items(big).length === 50);
-  t('100組の後は新しい組を足さない', Object.keys(C.bump(big, { k: 'hit', t: 'zz' }, day)).length === 100);
+  t('控えは150組まで（9日×まとまり13＋word・miss を入れられる）・送る行は50行まで', Object.keys(big).length === 150 && C.items(big).length === 50 && 150 >= 9 * (C.TOPICS.length + 2));
+  t('150組の後は新しい組を足さない', Object.keys(C.bump(big, { k: 'hit', t: 'zz' }, day)).length === 150);
 }
+/* 当たりの強さ（反証レビュー） */
+t('「できない」だけでは、どのまとまりにも当てない（平仮名だけの語で言い換えの中を探さない）', C.topicsOf('できない').length === 0 && C.topicsOf('ない').length === 0, C.topicsOf('できない'));
+t('いちばん強く当たったまとまりを先に数える（保存できない→save が先）', C.topicsOf('保存できない')[0] === 'save' && C.countKey('保存できない', { list: [1], topics: C.topicsOf('保存できない') }).t === 'save');
+t('札の言葉そのものは、その札のまとまりが先', C.TOPICS.every((tp) => C.topicsOf(tp.label)[0] === tp.id), C.TOPICS.map((tp) => [tp.label, C.topicsOf(tp.label)]));
 
 console.log('\n— C. 断りの文から飛ぶ住所 —');
 t('決まった印と画面だけを受ける', JSON.stringify(C.parseLink('?t=save&from=resident-master')) === '{"t":"save","from":"resident-master","why":""}'
@@ -105,7 +109,7 @@ t('決まった印と画面だけを受ける', JSON.stringify(C.parseLink('?t=s
 for (const bad of ['', '?t=', '?t=nope', '?t=SAVE', '?t=save%3Cimg', '?t=<img src=x>', '?t=__proto__', '?t=constructor', '?tt=save', '?xt=save']) {
   t('受けない値 ' + JSON.stringify(bad), C.parseLink(bad) === null);
 }
-t('覆いの理由（why）は決まった7つだけ受け、ほかは捨てる', C.parseLink('?t=open&why=denied&from=kintai').why === 'denied'
+t('覆いの理由（why）は決まった7つと帯の理由だけ受け、ほかは捨てる', C.parseLink('?t=open&why=denied&from=kintai').why === 'denied' && C.parseLink('?t=login&why=loginband').why === 'loginband'
   && C.parseLink('?t=open&why=nope').why === '' && C.parseLink('?t=open&why=__proto__').why === '' && C.parseLink('?t=open&why=<x>').why === '');
 t('画面の形でない from は捨てる', C.parseLink('?t=save&from=<x>').from === '' && C.parseLink('?t=save&from=Resident').from === '');
 t('住所を作る: 画面のファイル名から .html を除いた値だけ', C.linkFor('open', '/care-tools/resident-master.html') === 'help.html?t=open&from=resident-master'
@@ -202,7 +206,7 @@ const today = C.jstDay(Date.now());
     const v = shape({ ok: true, days: 30, from: '2026-11-07', to: '2026-12-06', rows: [{ kind: 'hit', topic: 'print', n: 2 }, { kind: 'miss', topic: '-', n: 3 }, { kind: 'hit', topic: 'save', n: 5 }, { kind: 'hit', topic: 'word', n: 1 }, { kind: 'hit', topic: 'zz', n: 1 }] });
     t('見つかった回数は多い順・見出しは札の言葉', v && v.hits.map((x) => x.label).slice(0, 2).join() === '保存できない,印刷が崩れる', v);
     t('合計と見つからなかった割合', v && v.all === 12 && v.hitN === 9 && v.miss === 3 && v.missRate === 25);
-    t('知らない印は印のまま・word は説明の文', v && v.hits.some((x) => x.label === 'zz') && v.hits.some((x) => /まとまりに無い言葉/.test(x.label)));
+    t('知らない印は字のまま出さず伏せる・word は説明の文（反証レビュー）', v && !v.hits.some((x) => x.label === 'zz') && v.hits.some((x) => x.label === '（この版に無いまとまり）') && v.hits.some((x) => /まとまりに無い言葉/.test(x.label)));
     t('答えが崩れている時は null', shape(null) === null && shape({ ok: false }) === null && shape({ ok: true, rows: 'x' }) === null);
   }
 
@@ -220,7 +224,17 @@ const today = C.jstDay(Date.now());
   const F = read('help-find.js');
   t('help-find.js が端末に書くのは su_help_q だけ（印と回数）', (F.match(/localStorage\.setItem\(/g) || []).length === 1 && /localStorage\.setItem\(QKEY, JSON\.stringify\(C\.bump\(/.test(F) && /var QKEY = 'su_help_q'/.test(F));
   t('help-find.js は通信しない', !/fetch\(|XMLHttpRequest|\.rpc\(|sendBeacon/.test(F));
-  t('断りの文から来た時は数えない', /counted = C\.norm\(tp\.label\);/.test(F));
+  t('断りの文から来た時は数えない', /counted\[C\.norm\(tp\.label\)\] = 1;/.test(F));
+  t('数えた言葉は組で持つ（A→B→A と戻っても A は1回）', /var counted = \{\};/.test(F) && /if \(!n \|\| counted\[n\]\) return;/.test(F));
+  {
+    /* ログインしていない端末の帯（su-login-band.js）から対処へ（反証レビュー） */
+    const B = read('su-login-band.js');
+    t('帯に「対処を見る（使い方）」があり、理由 loginband と画面の名前だけを渡す', B.indexOf("h.href = 'help.html?t=login&why=loginband' + (nx ? '&from=' + nx.replace(/\\.html$/, '') : '');") > 0 && B.indexOf("h.textContent = '対処を見る（使い方）';") > 0);
+    const m = /<dt id="f-common-loginband">([^<]*)<\/dt>/.exec(H);
+    t('帯の理由の見出しが共通の節にあり、帯の文を含む', !!m && C.whyDt('loginband') === 'f-common-loginband' && m[1].indexOf('ログインしていないため、入居者の情報を表示できません') >= 0 && B.indexOf('ログインしていないため、入居者の情報を表示できません') > 0);
+    const banded = fs.readdirSync(ROOT).filter((f) => /\.html$/.test(f) && /su-login-band\.js\?v=/.test(read(f)));
+    t('帯を出す画面は全部、使い方に節がある', banded.length >= 5 && banded.every((f) => H.indexOf('id="sec-' + f.replace(/\.html$/, '') + '"') > 0), banded);
+  }
   const I = read('index.html');
   t('メニューは calc → 送る部品の順に読む', I.indexOf('<script src="help-find-calc.js?v=') > 0 && I.indexOf('<script src="help-find-calc.js?v=') < I.indexOf('<script src="su-help-send.js?v='));
   const SC = read('shadow-check.html');

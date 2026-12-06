@@ -54,14 +54,14 @@
   }
 
   /* 数える（1つの言葉につき1回。打った文字は残さない） */
-  var counted = '';
+  var counted = {};   // この頁を開いている間に数えた言葉（A→B→A と戻っても A は1回・メモリだけ）
   function count(q, res) {
     try {
       var n = C.norm(q);
-      if (!n || n === counted) return;
+      if (!n || counted[n]) return;
       var key = C.countKey(q, res);
       if (!key) return;
-      counted = n;
+      counted[n] = 1;
       var cur = {};
       try { cur = C.clean(JSON.parse(localStorage.getItem(QKEY) || '{}'), Date.now()); } catch (e) { cur = {}; }
       localStorage.setItem(QKEY, JSON.stringify(C.bump(cur, key, Date.now())));
@@ -130,9 +130,9 @@
     var from = lk.from && $('sec-' + lk.from) ? lk.from : '';
     inp.value = tp.label;
     var r = render(tp.label, from);
-    counted = C.norm(tp.label);   // 職員が打った言葉ではないので数えない
+    counted[C.norm(tp.label)] = 1;   // 職員が打った言葉ではないので数えない
     /* 覆いの理由が分かる時は、理由ごとに決めた「どの画面でも出る断り」の見出しへ直接移る（言葉の当たりで選ばない・反証レビュー） */
-    var fixed = lk.why && C.GATE_DT[lk.why] ? $(C.GATE_DT[lk.why]) : null;
+    var fixed = lk.why && C.whyDt(lk.why) ? $(C.whyDt(lk.why)) : null;
     if (fixed) { jump(fixed); return; }
     if (!r || !r.list.length) { try { box.scrollIntoView(); } catch (e) { /* 何もしない */ } return; }
     /* 来た画面の困りごとは、見出しに言葉が当たった時だけ先に選ぶ（本文の言い換えだけの弱い当たりで関係の無い対処へ行かない） */

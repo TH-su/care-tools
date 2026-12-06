@@ -13,7 +13,7 @@
   function label(t) {
     if (t === 'word') return 'まとまりに無い言葉（探した言葉で直接見つかった）';
     var C = window.HelpFindCalc, tp = C && C.topicById(t);
-    return tp ? tp.label : t;
+    return tp ? tp.label : '（この版に無いまとまり）';   // 知らない印は字のまま出さない（反証レビュー）
   }
   /* 答え（{ok, days, from, to, rows:[{kind, topic, n}]}）から出す形を作る（純関数・試験 check/unit/help_find_test.js） */
   function shape(resp) {
