@@ -12,14 +12,14 @@
 <link rel="preload" as="script" href="su-facility.js?v=2026-11-28">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-cfg-hint.js?v=2026-11-21.2">
-<link rel="preload" as="script" href="su-perf.js?v=2026-11-02">
+<link rel="preload" as="script" href="su-perf.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-resident-hop.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-kv-shadow.js?v=2026-11-16">
 <link rel="preload" as="script" href="su-kv.js?v=2026-12-03">
 <link rel="preload" as="script" href="su-roster.js?v=2026-11-17">
 <link rel="preload" as="script" href="care-plan-calc.js?v=2026-12-05">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
-<link rel="preload" as="script" href="su-report.js?v=2026-12-05">
+<link rel="preload" as="script" href="su-report.js?v=2026-12-06">
 <!-- /su-preload -->
 <!-- 検索エンジンに載せない（公開URLだが業務用ツールのため） -->
 <meta name="robots" content="noindex,nofollow">
@@ -1870,7 +1870,7 @@ if(!window.SUDialog) window.SUDialog = {
 <script src="su-facility.js?v=2026-11-28"></script>   <!-- 施設情報（報酬マスタの「自治体」の既定・監査10月版 #10） -->
 <script src="su-print.js?v=2026-11-13"></script>   <!-- A3 週間予定表の見出しの施設名と、印刷の前に施設情報を待つ門だけに使う（2026-11-13） -->
 <script src="su-cfg-hint.js?v=2026-11-21.2"></script>
-<script src="su-perf.js?v=2026-11-02"></script>
+<script src="su-perf.js?v=2026-12-06"></script>
 <script src="su-resident-hop.js?v=2026-11-13"></script>
 <!-- 同期データの写し（統合 0005・写しの期間）。supabase-js と su-auth.js は写す時にだけ読み込む -->
 <script src="su-kv-shadow.js?v=2026-11-16"></script>
@@ -11604,6 +11604,6 @@ function csRunAction_(el, type, e) {
 <div class="srh-pop" id="cs-hop-pop" role="group" aria-label="この方の画面" hidden></div>
 <!-- 本番の健康（2026-11-14・統合 0088）: 新しい保存先への保存の失敗を種類と理由だけ数えて送る。保存の動きには触れない・読めなくても動く -->
 <script src="su-health.js?v=2026-11-14"></script>
-<script src="su-report.js?v=2026-12-05" data-tool="週間計画"></script>
+<script src="su-report.js?v=2026-12-06" data-tool="週間計画"></script>
 </body>
 </html>
