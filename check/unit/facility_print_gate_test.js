@@ -5,7 +5,7 @@
        su-facility.js が無い・応答しない・例外でも false（止まらない）／結果は1回だけ
      C 入居者マスタの A4様式（a4Print）: 読めなければ「施設情報が読めません」と出して刷らない。読めれば1回だけ刷る
      D デイ利用表の印刷ボタン: 読めなければ刷らずに知らせる。読めたら表題を施設の名前にしてから印刷の画面を開く
-     E フェイスシート: 印刷・まとめて印刷・誕生日一覧・食形態一覧の4つのボタンが同じ関門（fsFacGate_）を通る
+     E フェイスシート: 誕生日一覧・食形態一覧は関門（fsFacGate_）を、印刷・まとめて印刷は A4 の関門（fsFacGateA4_）を通る
      F 待つ間の二重押しを無視し、待った後のデイ利用表は本文も描き直す（2026-10-14 監査10月版 第4版 7）
    ★画面の本物の関数を切り出して動かす。偽物にするのは SUFacility・タイマー・印刷・知らせだけ。 */
 'use strict';
@@ -228,8 +228,10 @@ console.log('\n— B. suFacReady_（待ち方）—');
   const F = PAGES.face;
   t('誕生日一覧の印刷ボタンが関門を通る', /\$\('bdayPrint'\)\.addEventListener\('click',function\(\)\{fsFacGate_\(bdayPrintGo_\)\}\);/.test(F));
   t('食形態一覧の印刷ボタンが関門を通る', /\$\('mealPrint'\)\.addEventListener\('click',function\(\)\{fsFacGate_\(fsPrintMeal\)\}\);/.test(F));
-  t('フェイスシートの印刷ボタンが関門を通る（その後は今までどおり）', /\$\('printBtn'\)\.addEventListener\('click',function\(\)\{fsFacGate_\(function\(\)\{fsMdPrintGate_\(/.test(F));
-  t('まとめて印刷ボタンが関門を通る（その後は今までどおり）', /\$\('printAllBtn'\)\.addEventListener\('click',function\(\)\{fsFacGate_\(function\(\)\{fsMdPrintGate_\(/.test(F));
+  /* A4 の紙（1人分・全体）は、施設情報が読めなくても止めずに未設定の印を付けて刷る関門（fsFacGateA4_）を通す（2026-12-06 本人指示）。
+     動きの試験は check/unit/facesheet_fac_unset_print_test.js */
+  t('フェイスシートの印刷ボタンが A4 の関門を通る（その後は今までどおり）', /\$\('printBtn'\)\.addEventListener\('click',function\(\)\{fsFacGateA4_\(function\(\)\{fsMdPrintGate_\(/.test(F));
+  t('まとめて印刷ボタンが A4 の関門を通る（その後は今までどおり）', /\$\('printAllBtn'\)\.addEventListener\('click',function\(\)\{fsFacGateA4_\(function\(\)\{fsMdPrintGate_\(/.test(F));
   t('関門を通らずに刷るボタンが残っていない（click から直接 print 系を呼ばない）',
     !/addEventListener\('click',\s*(function\(\)\{)?\s*(bdayPrintGo_|fsPrintMeal|fsMdPrintGate_|window\.print)/.test(F));
 

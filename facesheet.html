@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-i9qt5D2d72ViilON7Fp21zSGEddzjKrBeQbOlip9jNA=' 'sha256-s9N5eaczefHV20Sv7MZYiBu/5Z/WwhKGXEsuquRZn+U=' 'sha256-XHbrw8FNNV1eJLh8PpKqnXQFNGdWwzBTmsb+7I+cLd0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-m0LmAuhPsAGBYQOcmoGCczo1M0erkpr+ZJx6uk92CFk=' 'sha256-9d2mnH/ZrFdCBvgWEvtaf9cIeoCQagaT844+bOcdaXk=' 'sha256-uUeXzar4l+ammtRZb4M2uuNRVVZWPL3Y5/MFBO71jSM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -719,13 +719,28 @@ function fsNote_(where, e){ try{ if(window.SUErrors && typeof window.SUErrors.no
    kind: '印刷の準備' … 食形態一覧・誕生日表を1枚に収める処理（失敗すると紙が黙って崩れる）
          '端末の用途' … 現場用へ変わった時の切り替え（失敗すると現場の端末に事務所の表示が残る）
          'デイ利用日' … 週間計画からデイ利用日を取りに行く呼び出し
-   ★空の catch のまま残すのは、失敗しても業務に響かないものだけ（表示の状態の保存・カーソル・履歴の書き換え・
-     古いブラウザ向けの印刷の保険の登録・トーストの失敗）。同じ失敗の連続は su-errors が間引く */
+   ★空の catch（中が空・コメントだけ）は残さない（2026-12-06 本人指示）。業務に響かないもの（表示の状態の保存・カーソル・履歴の書き換え・
+     印刷の保険の登録・トーストの失敗）も、下の fsCatchNote_ で場所の名前と例外の名前だけを残す。残すのは記録の口そのものの中
+     （ここ・fsNote_・fsCatchNote_）と、入居者マスタ・デイ利用表と一字一句そろえる区画（施設情報の待ち方 suFacReady_・
+     デイ利用日の部品 a4SyncTarget の接続先の読み取り）だけ。呼ぶ所は typeof で確かめる（関数を切り出す試験でも落ちない）。
+     同じ失敗の連続は su-errors が間引く */
 function fsNoteAs_(kind, where, e){ try{ if(window.SUErrors && typeof window.SUErrors.note === 'function') window.SUErrors.note(kind, e, 'facesheet:' + where); }catch(_){} }
+/* 空だった catch の記録（2026-12-06 本人指示「空の catch は SUErrors.note に置き換える」）。ワークスケジュールの wsCatchNote_ と同じ作り。
+   場所の名前（c.関数名.番号）と例外の名前だけを渡し、例外の文は渡さない。su-silent.js を読み込んだ画面ではその回数も数える
+   （フェイスシートは今は読み込んでいないので、SUErrors.note の記録だけになる）。
+   ★ここで例外を外へ出さない（呼んだ catch の後の動きを変えない） */
+function fsCatchNote_(where, e){
+  try{
+    var C=window.SUSilent; if(C && typeof C.hit==='function') C.hit('facesheet:' + String(where));
+    var S=window.SUErrors; if(!S || typeof S.note!=='function') return;
+    var nm=(e && (typeof e==='object' || typeof e==='function')) ? e.name : null;
+    S.note('空のcatch', (typeof nm==='string' && /^[A-Za-z]{1,40}$/.test(nm)) ? nm : '例外', 'facesheet:' + String(where));
+  }catch(_){ /* 記録の失敗は捨てる（記録の記録はしない） */ }
+}
 /* 画面の中の窓（su-dialog.js）が読めなかった時の受け口（入居者マスタと同じ形・2026-11-13）。ブラウザの窓に落とし、呼ぶ側と同じ約束（Promise）で答える */
 if(!window.SUDialog) window.SUDialog = {
-  alert: function(m){ try{ window.alert(m); }catch(_){ /* ブラウザの窓も出せない時は何もしない */ } return Promise.resolve(); },
-  confirm: function(m){ var r = false; try{ r = !!window.confirm(m); }catch(_){ /* 出せない時はキャンセル扱い */ } return Promise.resolve(r); },
+  alert: function(m){ try{ window.alert(m); }catch(_){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.dlgAlert.1', _); /* ブラウザの窓も出せない時は何もしない */ } return Promise.resolve(); },
+  confirm: function(m){ var r = false; try{ r = !!window.confirm(m); }catch(_){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.dlgConfirm.1', _); /* 出せない時はキャンセル扱い */ } return Promise.resolve(r); },
   busy: function(){ return false; },
   idle: function(){ return Promise.resolve(); }
 };
@@ -761,7 +776,7 @@ var TAB_KEY='fsheet_tab';        // 詳細のカテゴリタブを端末に保�
    ★復元は openResident＝サーバーから取り直す（キャッシュを出さない）。
    入居者マスタの rmaster_open_id と同じ契約（.claude/rules/data-contracts.md §2）。 */
 var OPEN_KEY='fsheet_open_id';
-function saveOpenId(id){try{if(id==null||id==='')sessionStorage.removeItem(OPEN_KEY);else sessionStorage.setItem(OPEN_KEY,String(id))}catch(e){}}
+function saveOpenId(id){try{if(id==null||id==='')sessionStorage.removeItem(OPEN_KEY);else sessionStorage.setItem(OPEN_KEY,String(id))}catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.saveOpenId.1', e); }}
 function readOpenId(){try{var v=sessionStorage.getItem(OPEN_KEY);return(v&&/^[0-9A-Za-z_-]{1,32}$/.test(v))?v:null}catch(e){return null}}
 var GENOGRAM_APP='genogram.html';
 var CFG={url:'',token:''};
@@ -772,11 +787,11 @@ function readSavedCfg_(){
 }
 /* 使う接続先: 管理者が全端末へ配った値（su-devcfg.js・統合 0080）が先、配っていない時だけ保存済みの端末の値。
    設定の窓の入力欄に出すのは端末の値だけ（配った合言葉は画面に出さない） */
-function fsDistCfg_(){ try{ var d=window.SUDevCfg&&window.SUDevCfg.get('master'); if(d) return {url:d.url, token:d.token}; }catch(e){ /* 部品が無い・壊れている時は端末の値で動く */ } return null; }
+function fsDistCfg_(){ try{ var d=window.SUDevCfg&&window.SUDevCfg.get('master'); if(d) return {url:d.url, token:d.token}; }catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.fsDistCfg_.1', e); /* 部品が無い・壊れている時は端末の値で動く */ } return null; }
 function fsEffCfg_(){ return fsDistCfg_()||readSavedCfg_(); }
 (function loadCfg(){var o=fsEffCfg_();CFG.url=o.url;CFG.token=o.token})();
 /* 配った値が後から届いた・変わった時は使う接続先を作り直す（設定の窓を開いている間は触らない＝試しの値を上書きしない） */
-try{ if(window.SUDevCfg) window.SUDevCfg.onChange(function(){ var m=document.getElementById('mSync'); if(m&&m.classList.contains('on')) return; var o=fsEffCfg_(); CFG.url=o.url; CFG.token=o.token; }); }catch(e){ /* 部品が無い・壊れている時は端末の値で動く */ }
+try{ if(window.SUDevCfg) window.SUDevCfg.onChange(function(){ var m=document.getElementById('mSync'); if(m&&m.classList.contains('on')) return; var o=fsEffCfg_(); CFG.url=o.url; CFG.token=o.token; }); }catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.devCfgChange.1', e); /* 部品が無い・壊れている時は端末の値で動く */ }
 
 // 現場タブレットで閲覧してよい安全項目（resident-master.html / master.gs の facesheet_safe と一致）
 // 服薬管理3項目は現場ケアに直結するため安全情報に含める（2026-07 決定）。
@@ -879,7 +894,7 @@ function fsErrWords_(e, where, fallback){
 function toast(m,ms){var t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toast._t);toast._t=setTimeout(function(){t.classList.remove('on')},(typeof ms==='number'&&ms>0)?ms:2600)}
 function setSync(txt,cls){var e=$('syncStatus');e.textContent=txt;e.className='sync'+(cls?(' '+cls):'')}
 function getDeviceRole(){try{return localStorage.getItem(DEVICE_KEY)||'office'}catch(e){return'office'}}
-function setDeviceRole(v){try{localStorage.setItem(DEVICE_KEY,v)}catch(e){}}
+function setDeviceRole(v){try{localStorage.setItem(DEVICE_KEY,v)}catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.setDeviceRole.1', e); }}
 function isField(){return getDeviceRole()==='field'}
 /* いまの画面が「どちらの用途として描かれているか」。applyRoleBadge が毎回書く（起動前は null）。
    事務所PCとして描いた画面のまま用途が現場用に変わった時（同じタブの設定保存・別のタブ・「戻る」での復元）に、
@@ -982,8 +997,8 @@ function fsFloorOnFacility_(){
   try{ renderRoster(); }catch(e){ fsNoteAs_('描き直しの失敗', 'floor.rerender', String((e&&e.name)||'Error').slice(0,40)); }
 }
 document.addEventListener('DOMContentLoaded',function(){
-  try{ if(window.SUFacility&&typeof SUFacility.onReady==='function') SUFacility.onReady(fsMealOnFacility_); }catch(e){ /* 捨ててよい: 読み口が無ければ既定のまま描く（描き直す相手が無い） */ }
-  try{ if(window.SUFacility&&typeof SUFacility.onReady==='function') SUFacility.onReady(fsFloorOnFacility_); }catch(e){ /* 捨ててよい: 読み口が無ければ既定の2階建てのまま */ }
+  try{ if(window.SUFacility&&typeof SUFacility.onReady==='function') SUFacility.onReady(fsMealOnFacility_); }catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.mealOnFac.1', e); /* 捨ててよい: 読み口が無ければ既定のまま描く（描き直す相手が無い） */ }
+  try{ if(window.SUFacility&&typeof SUFacility.onReady==='function') SUFacility.onReady(fsFloorOnFacility_); }catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.floorOnFac.1', e); /* 捨ててよい: 読み口が無ければ既定の2階建てのまま */ }
 });
 function calcAge(birthISO){if(!birthISO)return'';var b=new Date(birthISO);if(isNaN(b))return'';var n=new Date();var a=n.getFullYear()-b.getFullYear();var m=n.getMonth()-b.getMonth();if(m<0||(m===0&&n.getDate()<b.getDate()))a--;return a>=0&&a<140?a:''}
 function calcBMI(h,w){h=parseFloat(h);w=parseFloat(w);if(!h||!w)return'';var b=w/Math.pow(h/100,2);return isFinite(b)?b.toFixed(1):''}
@@ -1036,7 +1051,7 @@ function fsProbeLive_(){
   var p=(window.SUResRead&&typeof window.SUResRead.liveReady==='function')?Promise.resolve().then(function(){ return window.SUResRead.liveReady(); }):Promise.resolve(false);
   fsLiveP_=p.then(function(v){ return v===true; },function(){ return false; }).then(function(v){
     FS_LIVE=v; fsLiveTried_=true;
-    if(v&&!CFG.url){ try{ if(window.SUCfgHint&&typeof window.SUCfgHint.quiet==='function') window.SUCfgHint.quiet(); }catch(e){ /* 案内の帯の失敗は止めない */ } }
+    if(v&&!CFG.url){ try{ if(window.SUCfgHint&&typeof window.SUCfgHint.quiet==='function') window.SUCfgHint.quiet(); }catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.cfgHintQuiet.1', e); /* 案内の帯の失敗は止めない */ } }
     return v;
   });
   return fsLiveP_;
@@ -1131,7 +1146,7 @@ function fsStripViewParam(){
     p.delete('view');
     var q=p.toString();
     history.replaceState(null,'',location.pathname+(q?'?'+q:'')+location.hash);
-  }catch(e){}
+  }catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.fsStripViewParam.1', e); }
 }
 var curView=(function(){
   var fromUrl=null;
@@ -1139,7 +1154,7 @@ var curView=(function(){
     var v=new URLSearchParams(location.search).get('view');
     if(v&&VIEWS.indexOf(v)>=0) fromUrl=v;
     else if(v!==null) fsStripViewParam();   // 未知の値は残さない
-  }catch(e){/* URLSearchParams 非対応の旧ブラウザ等は保存値で続行 */}
+  }catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.viewParamRead.1', e); /* URLSearchParams 非対応の旧ブラウザ等は保存値で続行 */ }
   if(fromUrl) return fromUrl;
   try{var s=localStorage.getItem(VIEW_KEY);return VIEWS.indexOf(s)>=0?s:'std'}catch(e){return'std'}
 })();
@@ -1156,7 +1171,7 @@ function setView(v){
      タブも隠しているが、保存値や将来の呼び出し経路からも入れないよう入口で止める。
      ★食形態一覧も同じ（主食・副食・備考は安全情報に無く、現場端末には値が来ない）。 */
   if(isField()&&(curView==='bday'||curView==='meal')) curView='std';
-  try{localStorage.setItem(VIEW_KEY,curView)}catch(e){}
+  try{localStorage.setItem(VIEW_KEY,curView)}catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.saveView.1', e); }
   fsStripViewParam();
   paintTabs(); paintBdayBar(); paintMealBar(); renderRoster();
   if(curView==='meal') mealLoad(false);   /* 表を出してから取りに行く（進捗を画面に出すため） */
@@ -1319,6 +1334,68 @@ function fsFacGate_(go){
   fsFacWaiting_=true;
   suFacReady_().then(function(ok){ fsFacWaiting_=false; if(!ok){ toast(FS_FAC_NG_MSG,FS_FAC_NG_MS); return; } go(); });
 }
+/* ── A4 の紙（1人分の「印刷」と「全体を印刷」）は、施設情報が読めなくても止めずに刷る（2026-12-06 本人指示）──
+   ・施設情報を待つのは上と同じ（最大3秒・二重押しは無視）。読めた時は今までどおり
+   ・読めない時は、階・食事の時刻は既定のままの今の紙で刷り（紙に施設名・事業所番号の欄はもともと無い）、紙の右上の余白に「施設情報が未設定」の印を付ける
+     （印は beforeprint の fsFacUnsetOn_ が施設情報の今の状態を見て付ける。待つ間に届いた時は付かない）
+   ・待つ間に別の方・一覧へ移った時は刷らない（押した時に開いていた方の詳細の画面のままの時だけ刷る）
+   ・知らせは印刷の後に出す（fsFacUnsetOff_）。刷る前に出すと、印刷の窓・デイ利用日の知らせに隠れて読めなかった
+   ・誕生日一覧・食形態一覧は今までどおり止める（fsFacGate_） */
+var FS_FAC_UNSET_MS=8000;
+var FS_FAC_UNSET_MSG='施設情報が読めなかったため、紙の右上に「施設情報が未設定」の印を付けて印刷しました';
+function fsFacGateA4_(go){
+  if(fsFacWaiting_)return;
+  fsFacWaiting_=true;
+  var rec0=curRec;
+  suFacReady_().then(function(ok){
+    fsFacWaiting_=false;
+    var v=document.getElementById('sc-view');
+    if(!rec0 || curRec!==rec0 || !(v && v.classList.contains('on'))) return;   /* 待つ間に画面が移った */
+    go();
+  });
+}
+/* 施設情報が読めているか（読めない・確かめられない時は false＝未設定として印を出す） */
+function fsFacIsSet_(){
+  try{ return !!(window.SUFacility && typeof SUFacility.ready==='function' && SUFacility.ready()); }
+  catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.fsFacIsSet_.1', e); return false; }
+}
+/* 印刷の直前に印を付ける。A4 の紙（その方の詳細の画面＝1人分・全体）を刷る時で、施設情報が読めていない時だけ。
+   一覧の画面（誕生日一覧・食形態一覧を含む）の紙には付けない。ボタンからも Cmd/Ctrl+P からも beforeprint を通る。
+   ★印は紙の上の余白（@page の右上の箱）に出す。本文の中に置くと、2枚目からの表の見出しに重なった（2026-12-06 実測）。
+     余白に置くので本文は1pxも動かず、どのページにも出る。
+   ★用紙の指定と同じく、静的な CSS に書かず印刷の直前だけ <style id="fsFacUnsetPage"> を足し、終わったら必ず外す
+     （外す経路は afterprint／印刷メディアの終了・食形態一覧の A3 の指定と同じ作り） */
+var FS_FAC_UNSET_CSS='@media print{@page{@top-right{content:"施設情報が未設定";font-size:7pt;color:#000;vertical-align:bottom;padding-bottom:1mm}}}';
+function fsFacUnsetOn_(){
+  var on=false, v=document.getElementById('sc-view');
+  try{ on=!!(v && v.classList.contains('on')) && !fsFacIsSet_(); }catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.fsFacUnsetOn_.1', e); on=false; }
+  document.body.classList.toggle('fs-fac-unset-on', on);
+  var st=document.getElementById('fsFacUnsetPage');
+  if(on && !st){
+    st=document.createElement('style'); st.id='fsFacUnsetPage'; st.textContent=FS_FAC_UNSET_CSS;
+    document.head.appendChild(st);
+  }else if(!on && st && st.parentNode){ st.parentNode.removeChild(st); }
+}
+function fsFacUnsetOff_(){
+  var was=document.body.classList.contains('fs-fac-unset-on');
+  document.body.classList.remove('fs-fac-unset-on');
+  if(was){ try{ toast(FS_FAC_UNSET_MSG,FS_FAC_UNSET_MS); }catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.fsFacUnsetOff_.1', e); } }
+  var st=document.getElementById('fsFacUnsetPage'); if(st && st.parentNode) st.parentNode.removeChild(st);
+}
+window.addEventListener('beforeprint',fsFacUnsetOn_);
+window.addEventListener('afterprint',fsFacUnsetOff_);
+/* afterprint が来ない環境向け（印刷メディアを抜けたら外す）。
+   ★「抜けた」と読むのは beforeprint の後に matches:true を一度見た後の false だけ。beforeprint の中で style を足すと
+     true より先に false が1回届く Chrome の PDF 出力があり（食形態一覧の A3 で実測・2026-12-04）、そこで外すと印が紙に出ない */
+var fsFacUnsetMqSeen_=false;
+try{
+  if(window.matchMedia){
+    var _fsfumq=window.matchMedia('print');
+    window.addEventListener('beforeprint',function(){ fsFacUnsetMqSeen_=!!_fsfumq.matches; });
+    var _fsfuFn=function(ev){ if(ev.matches){ fsFacUnsetMqSeen_=true; return; } if(!fsFacUnsetMqSeen_) return; fsFacUnsetMqSeen_=false; fsFacUnsetOff_(); };
+    if(_fsfumq.addEventListener)_fsfumq.addEventListener('change',_fsfuFn); else if(_fsfumq.addListener)_fsfumq.addListener(_fsfuFn);
+  }
+}catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.fsFacUnsetMq.1', e); }
 /* 居室 → 階（0 = 判定できない）。全角数字は半角へ寄せる */
 function roomToFloor(room){
   /* ★2026-09-24: 階の決め方は施設情報（facility-profile.json の floors・su-facility.js）に従う。
@@ -1921,7 +1998,7 @@ function fsPrintMeal(){
         if(mq.removeEventListener)mq.removeEventListener('change',h); else if(mq.removeListener)mq.removeListener(h); };
       if(mq.addEventListener)mq.addEventListener('change',h); else if(mq.addListener)mq.addListener(h);
     }
-  }catch(e){}
+  }catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.fsPrintMeal.1', e); }
   setTimeout(off,60000);           /* 保険: afterprint が来ないブラウザでも必ず戻す */
   window.print();
 }
@@ -1948,7 +2025,7 @@ var fsMealMqSeen_=false;
     window.addEventListener('beforeprint',function(){ fsMealMqSeen_=!!mq.matches; });
     var h=function(ev){ if(ev.matches){ fsMealMqSeen_=true; return; } if(!fsMealMqSeen_) return; fsMealMqSeen_=false; fsMealPageOff(); };
     if(mq.addEventListener) mq.addEventListener('change',h); else if(mq.addListener) mq.addListener(h);
-  }catch(e){}
+  }catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.fsMealMq.1', e); }
 })();
 
 /* ═══════════ 詳細取得（都度取得・キャッシュしない） ═══════════ */
@@ -2386,7 +2463,7 @@ function applyPrintHide(box,r){
 function nopOf(html,key){
   var s=String(html);
   var out=s.replace(/<div class="(cell[^"]*)"/, '<div class="$1" data-nop-of="'+key+'"');
-  if(out===s){ try{ toast('⚠ 印刷除外の紐づけに失敗しました（'+key+'）'); }catch(e){} }
+  if(out===s){ try{ toast('⚠ 印刷除外の紐づけに失敗しました（'+key+'）'); }catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.printExcludeToast.1', e); } }
   return out;
 }
 /* ═══ 介護度・認定期間の履歴（2026-09-19 管理者指示）═══
@@ -2960,7 +3037,7 @@ function fsMdWaitUi_(msg, acts){
     box.appendChild(b);
   });
   m.classList.add('on');
-  var f=box.querySelector('button'); if(f){ try{ f.focus(); }catch(e){} }
+  var f=box.querySelector('button'); if(f){ try{ f.focus(); }catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.dlgFocus.1', e); } }
 }
 /* 待っている印刷を取り消す（キャンセル・やめる の共通） */
 function fsMdPrintCancel_(){ fsMdPrintSeq++; fsMdWaitUi_(null); }
@@ -3021,7 +3098,7 @@ try{
   var _fsmdmqFn=function(e){ if(!e.matches) fsPrintWarnFlush_(); };
   if(_fsmdmq.addEventListener)_fsmdmq.addEventListener('change',_fsmdmqFn);
   else if(_fsmdmq.addListener)_fsmdmq.addListener(_fsmdmqFn);
-}catch(e){}
+}catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.fsPrintWarnMq.1', e); }
 /* 印刷の直前に、デイ利用日が「取得中…」のまま紙に載るのを防ぐ。取得を待って画面を
    差し替えてから刷る。★取れなくても必ず刷る（欄が「未確認」になるだけ）。
    ★★待っているあいだに別の方の画面へ移っていたら刷らない。A4様式（a4Print）と同じ守りで、
@@ -3449,7 +3526,7 @@ function renderOfficeView(r){
   Array.prototype.forEach.call($('ftabs').querySelectorAll('.ftab'),function(b){
     b.addEventListener('click',function(){
       var k=this.getAttribute('data-tab');
-      try{localStorage.setItem(TAB_KEY,k)}catch(e){}   // 次に開いたとき同じカテゴリで開く
+      try{localStorage.setItem(TAB_KEY,k)}catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.saveTab.1', e); }   // 次に開いたとき同じカテゴリで開く
       Array.prototype.forEach.call($('ftabs').querySelectorAll('.ftab'),function(x){x.classList.toggle('on',x===b);x.setAttribute('aria-selected',x===b?'true':'false')});
       Array.prototype.forEach.call($('viewBox').querySelectorAll('.fpanel'),function(p){p.classList.toggle('on',p.getAttribute('data-panel')===k)});
       window.scrollTo(0,0);
@@ -3656,7 +3733,7 @@ function fsPrintAll(){
         if(mq.removeEventListener)mq.removeEventListener('change',h); else if(mq.removeListener)mq.removeListener(h); } };
       if(mq.addEventListener)mq.addEventListener('change',h); else if(mq.addListener)mq.addListener(h);
     }
-  }catch(e){}
+  }catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.fsPrintAll.1', e); }
   setTimeout(off,60000);   /* 保険: afterprint が来ないブラウザでも必ず戻す */
   window.print();
 }
@@ -3759,7 +3836,7 @@ function saveSync(){
     if(!_b||typeof _b!=='object')_b={};
     saved=(String(_b.url==null?'':_b.url)===CFG.url && String(_b.token==null?'':_b.token)===CFG.token);
   }catch(e){saved=false}
-  try{ var _dc=window.SUDevCfg&&window.SUDevCfg.get('master'); if(_dc){CFG.url=_dc.url;CFG.token=_dc.token} }catch(e){ /* 部品が無い・壊れている時は端末の値で動く */ }   /* 配った値がある間は、それを使い続ける */
+  try{ var _dc=window.SUDevCfg&&window.SUDevCfg.get('master'); if(_dc){CFG.url=_dc.url;CFG.token=_dc.token} }catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.distCfgBoot.1', e); /* 部品が無い・壊れている時は端末の値で動く */ }   /* 配った値がある間は、それを使い続ける */
   setDeviceRole($('cfgDeviceRole').value==='field'?'field':'office');
   /* ★現場用へ切り替えた時は、起動し直さずにページごと読み込み直す（2026-10-01）。
      用途を書けなかった時（プライベートモード等）は isField() が偽のままなので、従来どおり下へ進み失敗を知らせる */
@@ -3812,7 +3889,7 @@ function readMasterIdParam(){
   if(!p.get('masterId'))return null;                        // 指定なし＝通常起動
   var id=String(p.get('masterId')).trim();
   if(!/^[0-9A-Za-z_-]{1,32}$/.test(id)){                    // 想定外の形式は開かない
-    try{toast('⚠️ 指定された入居者を開けませんでした（一覧から選んでください）')}catch(e){}
+    try{toast('⚠️ 指定された入居者を開けませんでした（一覧から選んでください）')}catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.openFailToast.1', e); }
     return null;
   }
   return {id:id};
@@ -3839,7 +3916,7 @@ function setFromMasterBar(state,name,id){
 }
 /* 一覧へ戻ったら URL の指定も消す。残すと設定保存など boot() の再実行で勝手に開き直す。 */
 function clearMasterIdParam(){
-  try{ if(location.search) history.replaceState(null,'',location.pathname); }catch(e){}
+  try{ if(location.search) history.replaceState(null,'',location.pathname); }catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.clearQuery.1', e); }
 }
 var _fsRestored=false;   /* 画面復元は起動時の1回だけ（設定保存の再起動で勝手に開き直さない） */
 function boot(){
@@ -3849,7 +3926,7 @@ function boot(){
   var has=loadCommonRoster();
   paintTabs(); paintBdayBar(); paintMealBar();
   renderRoster();
-  try { if (window.SUPerf) SUPerf.ready(); } catch (e) {}
+  try { if (window.SUPerf) SUPerf.ready(); } catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.perfReady.1', e); }
   /* 食形態一覧を開いたまま再読み込みした時も、そのビューのまま中身を取りに行く（原則11）。
      ★名簿が届いてから呼ぶ。1人ずつ取得へ落ちる経路は名簿を土台にするため、
        空の名簿のまま呼ぶと「0名の表」ができてしまう（それを紙にすると全員が消えて見える）。 */
@@ -3925,7 +4002,7 @@ document.addEventListener('DOMContentLoaded',function(){
   Array.prototype.forEach.call($('filterRow').querySelectorAll('.chip'),function(c){
     c.addEventListener('click',function(){
       curFilter=this.getAttribute('data-f');
-      try{localStorage.setItem(FILTER_KEY,curFilter)}catch(e){}   /* 次回も同じ絞り込みで開く */
+      try{localStorage.setItem(FILTER_KEY,curFilter)}catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.saveFilter.1', e); }   /* 次回も同じ絞り込みで開く */
       Array.prototype.forEach.call($('filterRow').querySelectorAll('.chip'),function(x){x.classList.toggle('on',x===c)});
       renderRoster();
     });
@@ -3937,8 +4014,8 @@ document.addEventListener('DOMContentLoaded',function(){
   $('btnMaster').addEventListener('click',function(){window.open('resident-master.html','_blank')});
   $('backBtn').addEventListener('click',function(){curRec=null;showScreen('list')});
   /* ★薬効辞書（med_dict）が届くまで待ってから、従来どおりデイ利用日を待って刷る（2026-09-24 本人決定 Q2） */
-  $('printBtn').addEventListener('click',function(){fsFacGate_(function(){fsMdPrintGate_(function(){printWithDayUse(curRec,duCurId_,function(){fsPrintByBtn_(function(){window.print()})})})})});
-  $('printAllBtn').addEventListener('click',function(){fsFacGate_(function(){fsMdPrintGate_(function(){printWithDayUse(curRec,duCurId_,function(){fsPrintByBtn_(fsPrintAll)})})})});
+  $('printBtn').addEventListener('click',function(){fsFacGateA4_(function(){fsMdPrintGate_(function(){printWithDayUse(curRec,duCurId_,function(){fsPrintByBtn_(function(){window.print()})})})})});
+  $('printAllBtn').addEventListener('click',function(){fsFacGateA4_(function(){fsMdPrintGate_(function(){printWithDayUse(curRec,duCurId_,function(){fsPrintByBtn_(fsPrintAll)})})})});
   Array.prototype.forEach.call(document.querySelectorAll('.bnav button'),function(b){
     b.addEventListener('click',function(){var sc=this.getAttribute('data-sc');if(sc==='sync')openSync();else showScreen(sc)});
   });
@@ -3959,7 +4036,7 @@ document.addEventListener('DOMContentLoaded',function(){
     set();
     if (window.ResizeObserver) new ResizeObserver(set).observe(hdr);
     else window.addEventListener('resize', set);
-  } catch (e) { /* 失敗しても従来の 48px で表示する */ }
+  } catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.fontSizeInit.1', e); /* 失敗しても従来の 48px で表示する */ }
 })();
 </script>
 <!-- 見出しの下の初回の案内の帯（2026-11-02 本人の決定）。×で閉じた端末では出さない。画面の動き・保存・印刷には触れない -->

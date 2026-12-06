@@ -121,9 +121,30 @@ function load(opt) {
   const ls = fakeStorage(writes, opt.local || {});
   if (opt.role) ls.m.set('su_device_role', opt.role);
   const els = {};
+  /* 部品を作って textContent・appendChild で入れる所（2026-12-06）を確かめるための小さな部品。
+     本物のブラウザと同じ書き出し（属性は付けた順・文字と属性の値はエスケープ）で innerHTML の文にする */
+  const escT = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const escA = (v) => escT(v).replace(/"/g, '&quot;');
+  const node = (tag) => {
+    const at = new Map(), kids = [];
+    let text = '';
+    const n = {
+      tag, setAttribute(k, v) { at.set(k, String(v)); }, getAttribute(k) { return at.has(k) ? at.get(k) : null; },
+      appendChild(c) { kids.push(c); return c; },
+      click() { log.push({ kind: 'download', name: this.download }); },
+      get outerHTML() { return '<' + tag + [...at].map(([k, v]) => ' ' + k + '="' + escA(v) + '"').join('') + '>' + escT(text) + kids.map((c) => c.outerHTML).join('') + '</' + tag + '>'; }
+    };
+    for (const [prop, attr] of [['className', 'class'], ['type', 'type'], ['href', 'href']]) {
+      Object.defineProperty(n, prop, { get() { return at.get(attr) || ''; }, set(v) { at.set(attr, String(v)); } });
+    }
+    Object.defineProperty(n, 'textContent', { get() { return text + kids.map((c) => c.textContent).join(''); }, set(v) { kids.length = 0; text = v == null ? '' : String(v); } });
+    return n;
+  };
   const mk = (id) => {
     const attrs = {};
-    return { id, innerHTML: '', textContent: '', className: '', hidden: id === 'e-app' || id === 'e-gate' || id === 'e-band', disabled: false, value: '', checked: false, files: [], style: {}, open: false,
+    let txt = '';
+    return { id, innerHTML: '', get textContent() { return txt; }, set textContent(v) { txt = v == null ? '' : String(v); this.innerHTML = escT(txt); },
+      appendChild(c) { this.innerHTML += c.outerHTML; txt += c.textContent; return c; }, className: '', hidden: id === 'e-app' || id === 'e-gate' || id === 'e-band', disabled: false, value: '', checked: false, files: [], style: {}, open: false,
       classList: { add() {}, remove() {} }, setAttribute(k, v) { attrs[k] = String(v); }, getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; }, removeAttribute(k) { delete attrs[k]; },
       addEventListener() {}, focus() {}, click() { log.push({ kind: 'click', id }); }, showModal() { this.open = true; }, close() { this.open = false; } };
   };
@@ -166,7 +187,7 @@ function load(opt) {
     URL: { createObjectURL: () => 'blob:kakuu-1', revokeObjectURL() {} },
     setTimeout(fn, ms) { if (!(ms >= 1000)) setImmediate(fn); return 0; }, clearTimeout() {},
     localStorage: ls, window: win, EquipCalc: CALC,
-    document: { hidden: false, getElementById: el, body, createElement(tag) { return { tag, setAttribute() {}, click() { log.push({ kind: 'download', name: this.download }); } }; }, addEventListener() {} },
+    document: { hidden: false, getElementById: el, body, createElement(tag) { return node(tag); }, addEventListener() {} },
     location: { hash: '', reload() { log.push({ kind: 'reload' }); } }
   };
   vm.createContext(ctx);
