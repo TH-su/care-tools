@@ -95,6 +95,40 @@ function runPart(ls, rpcLog) {
   const L4 = []; const P4 = runPart({ su_device_role: 'office', 'sb-abc-auth-token': '{}' }, L4);
   await P4.get(big);
   t('8d. 21人は20人と1人の2回に分けて読む', L4.length === 2);
+  /* 9. 同意の記録と、消す期限（統合 0169・2026-12-06 代表者「推奨どおり」） */
+  t('9a. 期限は退去日から 90 日（仮置き）', C.RETAIN_DAYS === 90 && C.addDays('2026-07-01', 90) === '2026-09-29' && C.addDays('2026-12-31', 1) === '2027-01-01');
+  {
+    const idx = [{ id: 'A', rev: 1, agreed: true }, { id: 'B', rev: 2, agreed: true }, { id: 'C', rev: 3, agreed: null }, { id: 'D', rev: 4, agreed: true },
+      { id: 'E', rev: 5, agreed: false }, { id: 'G', rev: 6, agreed: true }, { id: 'bad id', rev: 1 }, { id: 'A', rev: 9 }, { id: 'H', rev: null }, { id: 'I', rev: 1, agreed: true }];
+    const ros = [{ id: 'A', active: false, dischargeDate: '2026-07-01' }, { id: 'B', active: false, dischargeDate: '2026-09-08' }, { id: 'C', active: true },
+      { id: 'D', active: true }, { id: 'E', active: true }, { id: 'I', active: false, dischargeDate: '2026-09-07' }];
+    const r = C.retainList(idx, ros, '2026-12-06');
+    const m = Object.fromEntries(r.map((x) => [x.id, x]));
+    t('9b. 退去日から 90 日を過ぎた方は expired で選ぶ（期限の日の当日・前日は残す）', m.A && m.A.reason === 'expired' && m.A.pick && m.A.due === '2026-09-29'
+      && !m.I && !m.B, r);
+    t('9c. 名簿に居ない方は gone で選ぶ', m.G && m.G.reason === 'gone' && m.G.pick);
+    t('9d. 在籍で同意ありの方は出ない・同意の記録の無い／同意なしの方は noconsent で選ばない', !m.D && m.C && m.C.reason === 'noconsent' && !m.C.pick && m.E && m.E.reason === 'noconsent' && !m.E.pick);
+    t('9e. 形の違う番号・版の無い行・同じ番号の2行目は捨てる', !m['bad id'] && !m.H && m.A.rev === 1 && r.length === 4, r.map((x) => x.id));
+    const nd = C.retainList([{ id: 'N', rev: 1, agreed: true }], [{ id: 'N', active: false, dischargeDate: '未定' }], '2026-12-06');
+    t('9f. 退去の印があるのに退去日が読めない方は nodate で選ばない', nd.length === 1 && nd[0].reason === 'nodate' && !nd[0].pick, nd);
+    t('9g. 今日が読めない時・名簿が空の時の扱い（今日が読めなければ何も返さない）', C.retainList(idx, ros, '').length === 0 && C.retainList(idx, [], '2026-12-06').every((x) => x.reason === 'gone' || !x.pick));
+    const b14 = C.retainList([{ id: 'B', rev: 2, agreed: true }], [{ id: 'B', active: false, dischargeDate: '2026-09-07' }], '2026-12-06');
+    t('9h. 日数を渡せば別の期限で数える（期限の当日は残し、翌日から消す側）', b14.length === 0 && C.retainList([{ id: 'B', rev: 2, agreed: true }], [{ id: 'B', active: false, dischargeDate: '2026-09-07' }], '2026-12-07').length === 1 && C.retainList([{ id: 'B', rev: 2, agreed: true }], [{ id: 'B', active: false, dischargeDate: '2026-09-07' }], '2026-12-06', 89).length === 1);
+  }
+  t('9i. 送る同意の値: 決まった値・日付は 2000 年から今日の翌日まで',
+    JSON.stringify(C.consentArgs({ agreed: true, on: '2026-12-07', by: 'family', doc: 'form' }, '2026-12-06')) === '{"agreed":true,"on":"2026-12-07","by":"family","doc":"form"}'
+    && C.consentArgs({ agreed: true, on: '2026-12-08', by: 'family', doc: 'form' }, '2026-12-06') === null
+    && C.consentArgs({ agreed: true, on: '1999-12-31', by: 'family', doc: 'form' }, '2026-12-06') === null
+    && C.consentArgs({ agreed: 'yes', on: '2026-12-01', by: 'family', doc: 'form' }, '2026-12-06') === null
+    && C.consentArgs({ agreed: false, on: '2026-12-01', by: 'friend', doc: 'form' }, '2026-12-06') === null
+    && C.consentArgs({ agreed: false, on: '2026-12-01', by: 'self', doc: 'memo' }, '2026-12-06') === null
+    && C.consentArgs({ agreed: false, on: '2026-02-30', by: 'self', doc: 'form' }, '2026-12-06') === null
+    && C.consentArgs({ agreed: false, on: '2026-12-01', by: 'toString', doc: 'form' }, '2026-12-06') === null);
+  const cr = C.consentRows({ rows: [{ id: 'A', agreed: true, on: '2026-01-02', by: 'self', doc: 'form', rev: 2 }, { id: 'B', agreed: 'x', on: '2026-01-02', by: 'self', doc: 'form' },
+    { id: 'Z', agreed: true, on: '2026-01-02', by: 'self', doc: 'form', rev: 1 }, { id: 'A', agreed: false, on: '2026-01-03', by: 'self', doc: 'form', rev: 3 }] }, ['A', 'B']);
+  t('9j. 読んだ同意: 頼んだ番号で形の正しい行だけ・同じ番号は先の行', cr.A && cr.A.rev === 2 && cr.A.agreed === true && !cr.B && !cr.Z, cr);
+  t('9k. 同意の文', C.consentText(null) === '同意の記録なし' && C.consentText({ agreed: true, on: '2026-02-02', by: 'guardian', doc: 'contract' }) === '同意あり（2026/2/2・後見人・入居契約書）'
+    && C.consentText({ agreed: false, on: '2026-02-05', by: 'family', doc: 'form' }) === '同意なし（2026/2/5・ご家族・同意書）');
   console.log(`\n合格 ${pass} ／ 不合格 ${fail}`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.log('  ✗ 例外: ' + (e && e.stack || e)); process.exit(1); });

@@ -21,9 +21,9 @@
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-master-shadow.js?v=2026-11-16">
 <link rel="preload" as="script" href="su-res-full.js?v=2026-11-16">
-<link rel="preload" as="script" href="res-photo-calc.js?v=2026-12-02.2">
-<link rel="preload" as="script" href="su-res-photo.js?v=2026-12-02">
-<link rel="preload" as="script" href="resident-photo.js?v=2026-12-06">
+<link rel="preload" as="script" href="res-photo-calc.js?v=2026-12-06">
+<link rel="preload" as="script" href="su-res-photo.js?v=2026-12-06">
+<link rel="preload" as="script" href="resident-photo.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="resident-master.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="hv-med-calc.js?v=2026-12-05">
 <link rel="preload" as="script" href="rm-hvmed.js?v=2026-12-05">
@@ -1688,7 +1688,7 @@ body.meal-on #sc-list{max-width:none}
 <!-- 見た目の共通の型（画面だけ・印刷は変えない・代表者の決定 2026-11-02） -->
 <link rel="stylesheet" href="su-theme.css?v=2026-12-04">
 <!-- 顔写真と写真つき一覧の見た目（2026-12-02 本人指示）。印刷の指定は body.pho-on の中だけ＝ほかの紙は変えない -->
-<link rel="stylesheet" href="resident-photo.css?v=2026-12-06">
+<link rel="stylesheet" href="resident-photo.css?v=2026-12-06.2">
 </head>
 <body>
 
@@ -1820,6 +1820,7 @@ body.meal-on #sc-list{max-width:none}
     <button type="button" data-pm="pick" aria-pressed="false">選んだ方だけ</button>
     <span class="st" id="phoStatus" role="status" aria-live="polite"></span>
     <button type="button" id="phoReload">🔄 最新に取り直す</button>
+    <button type="button" id="phoRetain" hidden>🗑 消す期限を過ぎた写真</button>
     <button type="button" class="btn-print" id="phoPrint">🖨️ 印刷（A4縦）</button>
   </div>
   <!-- 薬効辞書ビュー専用。印刷には出さない（body.md-on の印刷CSSで消える） -->
@@ -2157,9 +2158,9 @@ if(!window.SUDialog) window.SUDialog = {
 <script src="su-master-shadow.js?v=2026-11-16"></script>
 <script src="su-res-full.js?v=2026-11-16"></script>
 <!-- 顔写真（共通 DB 0147 の res_photo_*・端末に残さない）と写真つき一覧（2026-12-02 本人指示）。画面の処理より先に読む。読めなくても画面は動く -->
-<script src="res-photo-calc.js?v=2026-12-02.2"></script>
-<script src="su-res-photo.js?v=2026-12-02"></script>
-<script src="resident-photo.js?v=2026-12-06"></script>
+<script src="res-photo-calc.js?v=2026-12-06"></script>
+<script src="su-res-photo.js?v=2026-12-06"></script>
+<script src="resident-photo.js?v=2026-12-06.2"></script>
 <!-- 薬の変更候補の判定の区間。朝回診の定期タスクがこの HTML から取り出して指紋を確かめるため、画面の処理（resident-master.js）へ移さずここに残す。
      区間には var と function だけがあり、読み込む時に区間の外の名前を使わないので、画面の処理より先に読んでも動きは同じ -->
 <script>

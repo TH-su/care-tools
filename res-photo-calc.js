@@ -11,10 +11,16 @@
  *   5. 答えは「頼んだ番号の行」で、写真の形が正しい行だけを受け取る（getRows）。ほかは捨てる
  *   6. 失敗の種類は nofunc（関数がまだ無い）・denied（権限が無い）・line（届かない）・fail（そのほか）に分ける（rpcKind）
  *   7. 年齢は「今日」を引数で受けて満年齢を数える（ageOn）。画面の時計に頼らない
+ *   8. 同意の記録（共通 DB 0169 の res_photo_consent_get / _put）の形（consentRows・consentArgs）。続柄・書面は決まった値だけ
+ *   9. 写真を消す期限（RETAIN_DAYS＝退去日から 90 日・仮置き 2026-12-06）と、管理者の一覧に出す写真の振り分け（retainList）。
+ *      名簿（退去者を含む）と res_photo_index の行と「今日」を引数で受ける。画面の時計・通信に頼らない
+ *
+ * 決まり（代表者「推奨どおり」2026-12-06）: 写真は入居者の取り違えを防ぐ本人確認だけに使う。貼る前に同意（有無・日付・続柄・書面の種類）を記録し、
+ *   同意ありの方だけ貼れる（データベースも断る）。退去日から 90 日を過ぎた方・名簿に居ない方の写真は、管理者が一覧から消す。
  */
 (function (root) {
   'use strict';
-  var VERSION = '2026-12-02';
+  var VERSION = '2026-12-06';
   var ID_RE = /^[A-Za-z0-9_.:-]{1,80}$/;
   var PHOTO_HEAD = 'data:image/jpeg;base64,';
   var PHOTO_MAX = 400000;      /* 共通 DB と同じ上限（字数） */
@@ -33,8 +39,14 @@
     fail: '写真を保存できませんでした',
     conflict: 'ほかの端末で写真が変わっていました。今の写真を出し直しました。貼り直す時は、もう一度選んでください',
     readfail: '写真を読めませんでした',
-    nofile: '写真のファイルを選んでください'
+    nofile: '写真のファイルを選んでください',
+    noconsent: '写真を使う同意の記録がないので貼れません。先に「同意を記録する」で同意ありを入れてください',
+    consentBad: '同意の記録の入れ方が違います。日付・同意した方・書面を選び直してください',
+    consentFail: '同意の記録を保存できませんでした'
   };
+  var RETAIN_DAYS = 90;   /* 退去日からこの日数を過ぎたら消す（仮置き 2026-12-06） */
+  var BY_LABEL = { self: 'ご本人', family: 'ご家族', guardian: '後見人', other: 'そのほか' };
+  var DOC_LABEL = { contract: '入居契約書', form: '同意書', other: 'そのほか' };
 
   function idOk(id) { return typeof id === 'string' && ID_RE.test(id); }
 
@@ -154,10 +166,88 @@
     return String(s == null ? '' : s).split(/\r?\n/).map(function (x) { return x.trim(); }).filter(String);
   }
 
+
+  function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  function ymdOk(s) { return typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !!parseYmd(s); }
+  function ymdNum(s) { var p = parseYmd(s); return p ? Date.UTC(p.y, p.m - 1, p.d) : NaN; }
+  function addDays(ymd, n) {
+    var t = ymdNum(ymd); if (isNaN(t)) return '';
+    var d = new Date(t + n * 86400000);
+    return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + d.getUTCDate()).slice(-2);
+  }
+
+  /* res_photo_consent_get の rows → {番号: {agreed, on, by, doc, rev}}（形の正しい行だけ・頼んだ番号だけ） */
+  function consentRows(data, wantIds) {
+    var want = Object.create(null), out = Object.create(null);
+    cleanIds(wantIds).forEach(function (k) { want[k] = 1; });
+    (data && Array.isArray(data.rows) ? data.rows : []).forEach(function (w) {
+      if (!w || typeof w !== 'object') return;
+      var id = w.id == null ? '' : String(w.id);
+      if (!want[id] || out[id] || typeof w.agreed !== 'boolean' || !ymdOk(w.on) || !has(BY_LABEL, w.by) || !has(DOC_LABEL, w.doc)) return;
+      out[id] = { agreed: w.agreed, on: w.on, by: w.by, doc: w.doc, rev: revOk(w.rev) ? w.rev : null };
+    });
+    return out;
+  }
+  /* 画面の入力 → 送る値。today（YYYY-MM-DD）より2日以上先・2000年より前・決まっていない値は null */
+  function consentArgs(o, today) {
+    if (!o || typeof o !== 'object' || typeof o.agreed !== 'boolean') return null;
+    var on = String(o.on == null ? '' : o.on).trim();
+    if (!ymdOk(on) || on < '2000-01-01') return null;
+    var lim = addDays(today, 1);
+    if (!lim || on > lim) return null;
+    if (!has(BY_LABEL, o.by) || !has(DOC_LABEL, o.doc)) return null;
+    return { agreed: o.agreed, on: on, by: o.by, doc: o.doc };
+  }
+  /* 同意の記録の1行の文（画面に出す） */
+  function consentText(c) {
+    if (!c) return '同意の記録なし';
+    var p = parseYmd(c.on), d = p ? (p.y + '/' + p.m + '/' + p.d) : '';
+    return (c.agreed ? '同意あり' : '同意なし') + '（' + [d, BY_LABEL[c.by] || '', DOC_LABEL[c.doc] || ''].filter(Boolean).join('・') + '）';
+  }
+
+  /* 管理者の一覧の振り分け（res_photo_index の rows・名簿（退去者を含む [{id, active, dischargeDate}]）・今日）
+     返り: [{id, rev, reason, due, discharge, agreed, pick}]（番号の順）。消していない写真の行だけを受ける。
+       reason: 'gone'    名簿に居ない方の写真（消す・初めから選ぶ）
+               'expired' 退去日から RETAIN_DAYS 日を過ぎた（消す・初めから選ぶ）。due は消す期限の日（退去日＋日数）
+               'nodate'  退去の印があるのに退去日が読めない（人が確かめる・初めは選ばない）
+               'noconsent' 在籍中か期限の前だが、同意ありの記録が無い（同意を記録するか消す・初めは選ばない）
+       期限の前で同意ありの写真は返さない */
+  function retainList(indexRows, roster, today, days) {
+    var lim = typeof days === 'number' && days >= 0 ? Math.floor(days) : RETAIN_DAYS;
+    if (!ymdOk(today)) return [];
+    var byId = Object.create(null);
+    (Array.isArray(roster) ? roster : []).forEach(function (r) {
+      if (r && r.id != null && String(r.id) !== '' && !byId[String(r.id)]) byId[String(r.id)] = r;
+    });
+    var seen = Object.create(null), out = [];
+    (Array.isArray(indexRows) ? indexRows : []).forEach(function (w) {
+      if (!w || typeof w !== 'object') return;
+      var id = w.id == null ? '' : String(w.id);
+      if (!idOk(id) || seen[id] || !revOk(w.rev)) return;
+      seen[id] = 1;
+      var agreed = w.agreed === true ? true : (w.agreed === false ? false : null);
+      var r = byId[id], it = { id: id, rev: w.rev, reason: '', due: '', discharge: '', agreed: agreed, pick: false };
+      if (!r) { it.reason = 'gone'; it.pick = true; }
+      else if (r.active === false) {
+        var dd = String(r.dischargeDate == null ? '' : r.dischargeDate).trim().slice(0, 10);
+        if (!ymdOk(dd)) it.reason = 'nodate';
+        else {
+          it.discharge = dd; it.due = addDays(dd, lim);
+          if (today > it.due) { it.reason = 'expired'; it.pick = true; }
+        }
+      }
+      if (!it.reason && agreed !== true) it.reason = 'noconsent';
+      if (it.reason) out.push(it);
+    });
+    return out.sort(function (a, b) { return a.id < b.id ? -1 : a.id > b.id ? 1 : 0; });
+  }
+
   var api = { VERSION: VERSION, PHOTO_HEAD: PHOTO_HEAD, PHOTO_MAX: PHOTO_MAX, SIDE_MAX: SIDE_MAX, BATCH: BATCH,
               QUALITIES: QUALITIES, MSG: MSG, idOk: idOk, photoOk: photoOk, fitSize: fitSize, chunk: chunk,
               cleanIds: cleanIds, rpcKind: rpcKind, getRows: getRows, saveResult: saveResult, ageOn: ageOn,
-              normMode: normMode, pickIds: pickIds, lines: lines };
+              normMode: normMode, pickIds: pickIds, lines: lines,
+              RETAIN_DAYS: RETAIN_DAYS, BY_LABEL: BY_LABEL, DOC_LABEL: DOC_LABEL, consentRows: consentRows,
+              consentArgs: consentArgs, consentText: consentText, retainList: retainList, addDays: addDays };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.ResPhotoCalc = api;
 })(typeof window !== 'undefined' ? window : this);

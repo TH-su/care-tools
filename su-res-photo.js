@@ -17,6 +17,10 @@
  *   SUResPhoto.put(id, url, rev) → {kind:'ok', rev, at, unchanged} / {kind:'conflict', rev} / {kind:'bad'|…}
  *   SUResPhoto.del(id, rev)    → {kind:'ok', rev, deleted} / {kind:'conflict', rev} / …
  *   SUResPhoto.shrink(file)    → {ok:true, dataUrl, w, h} / {ok:false, msg}   （長い辺 600px・JPEG・位置情報などは落ちる）
+ *   SUResPhoto.consentGet(ids) → {kind:'ok', map:{番号:{agreed,on,by,doc,rev}}} / {kind:…, map}   （統合 0169）
+ *   SUResPhoto.consentPut(id, {agreed,on,by,doc}, rev, today) → {kind:'ok', rev, photoDeleted} / {kind:'conflict', rev} / {kind:'bad', code}
+ *   SUResPhoto.index()         → {kind:'ok', rows:[{id,rev,at,agreed,on}]} / {kind:'denied'|'nofunc'|…}  管理者（2段階認証）だけ・写真の中身は来ない
+ *   put は同意の記録が無い方で {kind:'noconsent'} を返す（データベースが断る・0169）
  *   SUResPhoto.MSG             職員に出す文（res-photo-calc.js の MSG）
  * 純関数は res-photo-calc.js（window.ResPhotoCalc）。こちらより先に読み込む。
  */
@@ -95,6 +99,7 @@
     if (!C.idOk(id)) return Promise.resolve({ kind: 'bad', code: 'badid' });
     if (!C.photoOk(dataUrl)) return Promise.resolve({ kind: 'bad', code: 'badphoto' });
     return rpc('res_photo_put', { p_id: id, p_photo: dataUrl, p_rev: rev == null ? null : rev }).then(function (x) {
+      if (x.kind === 'bad' && x.code === 'noconsent') return { kind: 'noconsent' };
       if (x.kind !== 'ok') return x;
       var s = C.saveResult(x.data);
       return s ? { kind: 'ok', rev: s.rev, at: s.at, unchanged: s.unchanged } : { kind: 'fail', code: 'shape' };
@@ -109,6 +114,46 @@
       if (x.kind !== 'ok') return x;
       var s = C.saveResult(x.data);
       return s ? { kind: 'ok', rev: s.rev, deleted: s.deleted } : { kind: 'fail', code: 'shape' };
+    });
+  }
+
+
+  /* 同意の記録（統合 0169）。読むのも書くのも事務所・管理者だけ（データベースが決める） */
+  function consentGet(ids) {
+    if (!C || typeof C.consentRows !== 'function') return Promise.resolve({ kind: 'nocalc', map: {} });
+    var list = C.cleanIds(ids), map = Object.create(null);
+    if (!list.length) return Promise.resolve({ kind: 'ok', map: map });
+    var parts = C.chunk(list, 200), i = 0;
+    function next() {
+      if (i >= parts.length) return Promise.resolve({ kind: 'ok', map: map });
+      var part = parts[i++];
+      return rpc('res_photo_consent_get', { p_ids: part }).then(function (x) {
+        if (x.kind !== 'ok') return { kind: x.kind, code: x.code, map: map };
+        var got = C.consentRows(x.data, part);
+        for (var k in got) map[k] = got[k];
+        return next();
+      });
+    }
+    return next().catch(function () { return { kind: 'line', map: map }; });
+  }
+  function consentPut(id, o, rev, today) {
+    if (!C || typeof C.consentArgs !== 'function') return Promise.resolve({ kind: 'nocalc' });
+    id = id == null ? '' : String(id);
+    if (!C.idOk(id)) return Promise.resolve({ kind: 'bad', code: 'badid' });
+    var a = C.consentArgs(o, today);
+    if (!a) return Promise.resolve({ kind: 'bad', code: 'badvalue' });
+    return rpc('res_photo_consent_put', { p_id: id, p_agreed: a.agreed, p_on: a.on, p_by: a.by, p_doc: a.doc,
+                                          p_rev: rev == null ? null : rev }).then(function (x) {
+      if (x.kind !== 'ok') return x;
+      var d = x.data || {};
+      return { kind: 'ok', rev: (typeof d.rev === 'number') ? d.rev : null, photoDeleted: d.photoDeleted === true, unchanged: d.unchanged === true };
+    });
+  }
+  /* 管理者の一覧（写真の中身は来ない）。行の形は res-photo-calc.js の retainList が確かめる */
+  function index() {
+    return rpc('res_photo_index', {}).then(function (x) {
+      if (x.kind !== 'ok') return x;
+      return { kind: 'ok', rows: (x.data && Array.isArray(x.data.rows)) ? x.data.rows : [] };
     });
   }
 
@@ -162,5 +207,6 @@
   }
 
   g.SUResPhoto = { configure: configure, usable: usable, get: get, put: put, del: del, shrink: shrink,
+                   consentGet: consentGet, consentPut: consentPut, index: index,
                    MSG: C ? C.MSG : {}, isField: isField };
 })(typeof window !== 'undefined' ? window : this);

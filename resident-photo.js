@@ -9,6 +9,10 @@
  *   ・別の方を開いた・用途が現場へ変わった後に届いた答えは捨てる（端末の世代 devGen・開いている方・開いた回ごとの印で比べる）
  *   ・紙の様式（A4 様式・個票など既存の印刷）は変えない。詳細画面の写真は画面だけ（.glance は紙に出ない）
  *   ・写真つき一覧の紙は SUPrint の 'pho'（A4 縦・仮置き）。1人のカードはページをまたがない
+ *   ・同意の記録（統合 0169・2026-12-06 代表者「推奨どおり」）: 詳細画面の写真の下に同意の有無を出し、「同意を記録する」で有無・日付・同意した方・書面を入れる。
+ *     同意ありの方だけ写真を貼れる（データベースも断る）。同意なしにすると写真も消える（確かめの窓を出す）。同意の関数がまだ無い時は今までどおり
+ *   ・消す期限を過ぎた写真（管理者だけ・画面だけ）: 写真つき一覧の帯の「🗑 消す期限を過ぎた写真」で、退去日から 90 日を過ぎた方・名簿に居ない方・
+ *     退去日の読めない方・同意の記録の無い方の写真を並べ、選んだ写真を確かめの窓の後に消す。名簿を今日取り直していない時は判定しない
  */
 (function (g) {
   'use strict';
@@ -57,7 +61,7 @@
     var gl = box.querySelector('.glance');
     if (!gl) return;
     var slot = gl.querySelector('.rph-box');
-    if (!mem || mem.state === 'off' || field()) { if (slot) slot.parentNode.removeChild(slot); gl.classList.remove('rph-on'); return; }
+    if (!mem || mem.state === 'off' || field()) { if (slot) slot.parentNode.removeChild(slot); gl.classList.remove('rph-on'); cPaint(null); return; }
     if (!slot) {
       /* 見出し（氏名）の後に置く。並びは CSS の格子で左へ出す（読み上げ・文字の順は氏名が先） */
       slot = g.document.createElement('div'); slot.className = 'rph-box';
@@ -72,7 +76,16 @@
     if (im) fig.appendChild(im);
     else { var s = g.document.createElement('span'); s.className = 'rph-none'; s.textContent = mem.state === 'load' ? '読み込み中…' : '写真なし'; fig.appendChild(s); }
     var h = '';
-    var can = mem.can && mem.state === 'ok';
+    var can = mem.can && mem.state === 'ok' && canPut(mem);
+    if (mem.can && mem.state === 'ok' && mem.cs && mem.cs !== 'nofunc') {
+      var ctx = mem.cs === 'load' ? '同意の記録を読み込み中…' : mem.cs === 'err' ? '同意の記録を読めませんでした' : C().consentText(mem.consent);
+      h += '<p class="rph-cs" data-agreed="' + (mem.consent && mem.consent.agreed ? '1' : '0') + '">' + E(ctx) + '</p>';
+      if (mem.cs === 'ok' && !mem.cfOpen) h += '<button type="button" class="rph-btn" data-rph="cs"' + (mem.busy ? ' disabled' : '') + '>同意を記録する</button>';
+      if (mem.cs === 'ok' && !canPut(mem) && !mem.photo) h += '<p class="rph-hint rph-hint-k">写真を貼るには、先に同意ありを記録してください</p>';
+    }
+    if (mem.can && mem.state === 'ok' && mem.cs === 'ok' && !canPut(mem) && mem.photo) {
+      h += '<button type="button" class="rph-btn" data-rph="del"' + (mem.busy ? ' disabled' : '') + '>写真を外す</button>';
+    }
     if (can) {
       h += '<button type="button" class="rph-btn" data-rph="pick"' + (mem.busy ? ' disabled' : '') + '>' + (mem.photo ? '写真を変える' : '📷 写真を貼る') + '</button>';
       if (mem.photo) h += '<button type="button" class="rph-btn" data-rph="del"' + (mem.busy ? ' disabled' : '') + '>写真を外す</button>';
@@ -85,6 +98,7 @@
     slot.innerHTML = h;
     slot.insertBefore(fig, slot.firstChild);
     slot.classList.toggle('rph-drop', !!can);
+    cPaint(mem);
   }
   function dBind(slot) {
     slot.addEventListener('click', function (e) {
@@ -93,6 +107,7 @@
       var k = b.getAttribute('data-rph');
       if (k === 'pick') { var f = slot.querySelector('.rph-file'); if (f) { f.value = ''; f.click(); } }
       else if (k === 'del') dDelete();
+      else if (k === 'cs') { if (D.mem) { D.mem.cfOpen = true; D.mem.cf = null; dPaint(); var s0 = g.document.querySelector('.rph-cform select'); if (s0) try { s0.focus(); } catch (er) { /* 何もしない */ } } }
       else if (k === 'retry') { if (D.mem) { var rm = D.mem; rm.state = 'load'; rm.msg = '';
         if (rm.can) dLoad(rm);
         else { var rdg = gen(); dPaint(); P().usable().then(function (u) { if (dStale(rm, rdg)) return; if (!u.ok) { rm.state = (u.why === 'line') ? 'err' : 'off'; dPaint(); return; } rm.can = true; dLoad(rm); }); } } }
@@ -105,14 +120,14 @@
       if (file) dUpload(file);
     });
     slot.addEventListener('dragover', function (e) {
-      if (!D.mem || !D.mem.can || D.mem.busy || D.mem.state !== 'ok') return;
+      if (!D.mem || !D.mem.can || D.mem.busy || D.mem.state !== 'ok' || !canPut(D.mem)) return;
       e.preventDefault(); slot.classList.add('rph-over');
       try { e.dataTransfer.dropEffect = 'copy'; } catch (er) { /* 何もしない */ }
     });
     slot.addEventListener('dragleave', function () { slot.classList.remove('rph-over'); });
     slot.addEventListener('drop', function (e) {
       slot.classList.remove('rph-over');
-      if (!D.mem || !D.mem.can || D.mem.busy || D.mem.state !== 'ok') return;
+      if (!D.mem || !D.mem.can || D.mem.busy || D.mem.state !== 'ok' || !canPut(D.mem)) return;
       e.preventDefault();
       var file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
       if (file) dUpload(file);
@@ -128,7 +143,94 @@
       else if (x.kind === 'field' || x.kind === 'nologin' || x.kind === 'denied') mem.state = 'off';
       else { mem.state = 'err'; if (x.kind === 'fail') note('res_photo_get', x.code); }
       dPaint();
+      if (mem.state === 'ok') cLoad(mem);
     });
+  }
+  /* 同意の記録を読む（写真が読めた後）。cs: 'load'｜'ok'｜'nofunc'（0169 がまだ無い＝今までどおり貼れる）｜'err' */
+  function cLoad(mem) {
+    var dg = gen();
+    mem.cs = 'load'; dPaint();
+    if (typeof P().consentGet !== 'function') { mem.cs = 'nofunc'; dPaint(); return; }
+    P().consentGet([mem.id]).then(function (x) {
+      if (dStale(mem, dg)) return;
+      if (x.kind === 'ok') { mem.consent = x.map[mem.id] || null; mem.cs = 'ok'; }
+      else if (x.kind === 'nofunc') mem.cs = 'nofunc';
+      else { mem.cs = 'err'; if (x.kind === 'fail') note('res_photo_consent_get', x.code); }
+      dPaint();
+    });
+  }
+  /* 写真を貼れるか: 同意ありの記録がある時（0169 がまだ無い時は今までどおり） */
+  function canPut(mem) { return mem.cs === 'nofunc' || (mem.cs === 'ok' && !!(mem.consent && mem.consent.agreed)); }
+  function todayYmd() { try { return typeof g.todayISO === 'function' ? String(g.todayISO()).slice(0, 10) : ''; } catch (e) { return ''; } }
+  function opt(v, label, cur) { return '<option value="' + E(v) + '"' + (v === cur ? ' selected' : '') + '>' + E(label) + '</option>'; }
+  /* 同意を記録する欄（ひと目カードの下に全幅で出す・画面だけ） */
+  function cFormHtml(mem) {
+    var c = C(), cur = mem.consent || null, f = mem.cf || {};
+    var ag = f.agreed != null ? f.agreed : (cur ? cur.agreed : true);
+    var on = f.on || todayYmd(), by = f.by || (cur ? cur.by : 'family'), doc = f.doc || (cur ? cur.doc : 'form');
+    var bys = Object.keys(c.BY_LABEL).map(function (k) { return opt(k, c.BY_LABEL[k], by); }).join('');
+    var docs = Object.keys(c.DOC_LABEL).map(function (k) { return opt(k, c.DOC_LABEL[k], doc); }).join('');
+    return '<fieldset class="rph-cf"><legend>写真の利用の同意を記録する</legend>' +
+      '<p class="rph-cf-note">写真は、入居者の取り違えを防ぐ本人確認だけに使います。退去日から ' + c.RETAIN_DAYS + ' 日を過ぎたら消します。</p>' +
+      '<div class="rph-cf-row">' +
+        '<label>同意<select data-rcf="agreed">' + opt('yes', '同意あり', ag ? 'yes' : 'no') + opt('no', '同意なし・取り下げ', ag ? 'yes' : 'no') + '</select></label>' +
+        '<label>日付<input type="date" data-rcf="on" value="' + E(on) + '"></label>' +
+        '<label>同意した方<select data-rcf="by">' + bys + '</select></label>' +
+        '<label>書面<select data-rcf="doc">' + docs + '</select></label>' +
+      '</div>' +
+      '<div class="rph-cf-act"><button type="button" class="rph-btn" data-rph="csave"' + (mem.busy ? ' disabled' : '') + '>記録する</button>' +
+      '<button type="button" class="rph-btn" data-rph="ccancel">やめる</button></div></fieldset>';
+  }
+  function cPaint(mem) {
+    var box = g.document.getElementById('viewBox'), gl = box && box.querySelector('.glance');
+    if (!gl) return;
+    var el = gl.querySelector('.rph-cform');
+    var show = !!(mem && mem.cfOpen && mem.cs === 'ok' && mem.can && !field());
+    if (!show) { if (el) el.parentNode.removeChild(el); return; }
+    if (!el) { el = g.document.createElement('div'); el.className = 'rph-cform'; gl.appendChild(el); cBind(el); }
+    el.innerHTML = cFormHtml(mem);
+  }
+  function cRead(el) {
+    function v(k) { var x = el.querySelector('[data-rcf="' + k + '"]'); return x ? String(x.value || '') : ''; }
+    return { agreed: v('agreed') === 'yes', on: v('on'), by: v('by'), doc: v('doc') };
+  }
+  function cBind(el) {
+    el.addEventListener('change', function () { if (D.mem) D.mem.cf = cRead(el); });
+    el.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('[data-rph]') : null;
+      if (!b || b.disabled || !D.mem) return;
+      var k = b.getAttribute('data-rph');
+      if (k === 'ccancel') { D.mem.cfOpen = false; D.mem.cf = null; dPaint(); }
+      else if (k === 'csave') cSave(cRead(el));
+    });
+  }
+  function cSave(o) {
+    var mem = D.mem; if (!mem || mem.busy || mem.cs !== 'ok') return;
+    var c = C(), today = todayYmd();
+    if (!c.consentArgs(o, today)) { mem.msg = msg('consentBad'); dPaint(); say(msg('consentBad')); return; }
+    var dg = gen(), nm = String((g.curResident && g.curResident.name) || '');
+    var ask = (!o.agreed && mem.photo) ? confirmDo((nm ? nm + 'さん' : 'この方') + 'の写真の同意を「同意なし」にします。写真も消えます。よろしいですか？') : Promise.resolve(true);
+    ask.then(function (ok) {
+      if (!ok || dStale(mem, dg) || mem.busy) return null;
+      mem.busy = '同意の記録を保存しています…'; mem.msg = ''; dPaint();
+      listForget(mem.id);
+      return P().consentPut(mem.id, o, mem.consent ? mem.consent.rev : null, today).then(function (x) {
+        listForget(mem.id);
+        if (dStale(mem, dg)) return;
+        mem.busy = '';
+        if (x.kind === 'ok') {
+          mem.consent = { agreed: o.agreed, on: o.on, by: o.by, doc: o.doc, rev: x.rev };
+          mem.cfOpen = false; mem.cf = null;
+          if (x.photoDeleted) { mem.photo = null; mem.rev = null; }
+          dPaint(); say(x.photoDeleted ? '同意なしを記録し、写真を消しました' : '同意の記録を保存しました');
+          return;
+        }
+        if (x.kind === 'conflict') { mem.msg = msg('conflict'); say(msg('conflict')); cLoad(mem); return; }
+        var m = x.kind === 'bad' ? msg('consentBad') : x.kind === 'denied' ? msg('denied') : x.kind === 'line' ? msg('line') : msg('consentFail');
+        if (x.kind === 'fail') note('res_photo_consent_put', x.code || x.kind);
+        mem.msg = m; dPaint(); say(m);
+      });
+    }).catch(function () { if (!dStale(mem, dg)) { mem.busy = ''; mem.msg = msg('consentFail'); dPaint(); } });
   }
   /* 詳細画面を描いた後に呼ぶ（renderView の最後）。同じ方の描き直しでは取り直さない */
   function paintDetail(r) {
@@ -136,7 +238,7 @@
       if (!P() || !C() || field() || !r || r.id == null || r.id === '') return;
       var id = String(r.id);
       if (D.mem && D.mem.id === id) { dPaint(); return; }
-      var mem = { id: id, seq: ++D.seq, state: 'load', photo: null, rev: null, can: false, busy: '', msg: '' };
+      var mem = { id: id, seq: ++D.seq, state: 'load', photo: null, rev: null, can: false, busy: '', msg: '', cs: '', consent: null, cfOpen: false, cf: null };
       D.mem = mem;
       var dg = gen();
       P().usable().then(function (u) {
@@ -149,7 +251,7 @@
     } catch (e) { /* 写真が出ないだけで画面は動く */ }
   }
   function dUpload(file) {
-    var mem = D.mem; if (!mem || mem.busy || !mem.can) return;
+    var mem = D.mem; if (!mem || mem.busy || !mem.can || !canPut(mem)) return;
     var dg = gen();
     mem.busy = '写真を縮めています…'; mem.msg = ''; dPaint();
     P().shrink(file).then(function (s) {
@@ -168,6 +270,7 @@
   }
   function dFail(mem, x, where) {
     if (x.kind === 'conflict') { mem.msg = msg('conflict'); say(msg('conflict')); listForget(mem.id); dLoad(mem); return; }
+    if (x.kind === 'noconsent') { mem.msg = msg('noconsent'); say(msg('noconsent')); cLoad(mem); return; }
     var m = x.kind === 'nofunc' ? msg('nofunc') : x.kind === 'denied' ? msg('denied') : x.kind === 'line' ? msg('line') : msg('fail');
     if (x.kind === 'fail' || x.kind === 'bad') note(where, x.code || x.kind);
     mem.msg = m; dPaint(); say(m);
@@ -195,6 +298,7 @@
   function purge() {
     L.picked = Object.create(null); L.photos = Object.create(null); L.ph = 'idle'; L.key = ''; L.gen++; L.refs = null;
     D.mem = null;
+    R.open = false; R.items = []; R.sel = Object.create(null); R.state = 'idle'; R.busy = ''; R.msg = ''; R.gen++; R.admin = false;
   }
   function listForget(id) { if (L.photos[id] !== undefined) delete L.photos[id]; L.key = ''; if (L.ph === 'load') { L.gen++; L.ph = 'idle'; } }
   function base() { try { return typeof g.shBase === 'function' ? g.shBase() : []; } catch (e) { return []; } }
@@ -282,7 +386,8 @@
       var root = box.firstElementChild;
       if (root && root.id === 'phoRoot' && L.refs && refs.every(function (x, i) { return x === L.refs[i]; })) { afterSheet(); return; }
       L.refs = refs;
-      box.innerHTML = '<div id="phoRoot">' + pickHtml() + '<div id="phoWrap">' + sheetHtml() + '</div></div>';
+      box.innerHTML = '<div id="phoRoot"><div id="phoRetBox"></div>' + pickHtml() + '<div id="phoWrap">' + sheetHtml() + '</div></div>';
+      var rb = g.document.getElementById('phoRetBox'); if (rb) rBind(rb);
       var pk = box.querySelector('.pho-pick'); if (pk) pickBind(pk);
       afterSheet();
     } catch (e) { box.innerHTML = '<div class="empty">写真つき一覧を作れませんでした</div>'; note('写真つき一覧', 'render'); }
@@ -311,6 +416,7 @@
     });
   }
   function afterSheet() {
+    rPaint();
     paintImgs();
     var sh = g.document.getElementById('phoSheet');
     if (sh && sh.querySelector('.pho-card')) ensurePhotos();
@@ -379,6 +485,7 @@
     function stale() { return my !== L.gen || dg !== gen() || field(); }
     P0.usable().then(function (u) {
       if (stale()) return null;
+      R.admin = !!(u.ok && u.role === 'admin');
       if (!u.ok) { L.ph = (u.why === 'line') ? 'err' : 'off'; return null; }   // 通信の失敗は「写真を読めませんでした」（ログインしていない、とは出さない）
       return P0.get(ids).then(function (x) {
         if (stale()) return;
@@ -410,6 +517,118 @@
     if (L.ph === 'err') return '写真を読めませんでした（写真なしで出しています）';
     return '';
   }
+
+  /* ═══════════ 消す期限を過ぎた写真（管理者だけ・画面だけ・統合 0169・2026-12-06 代表者「推奨どおり」） ═══════════
+     ・一覧の行は res_photo_index（写真の中身は来ない）と、今日取り直した名簿（退去者を含む・退去日）から res-photo-calc.js の retainList で作る
+     ・名簿をまだ取り直していない（控えの名簿だけ）時は判定しない（古い名簿で在籍の方を「名簿に居ない」と取り違えないため）
+     ・消すのは選んだ写真だけ・確かめの窓の後に1枚ずつ res_photo_del（版つき）。ほかの端末で変わっていた写真は消さずに数える
+     ・番号・氏名・選びはメモリだけ（端末に残さない）。紙には出さない（resident-photo.css の @media print） */
+  var R = { open: false, items: [], sel: Object.create(null), state: 'idle', busy: '', msg: '', gen: 0, admin: false };
+  var REASON = { gone: '名簿に居ない方', expired: '退去日から期限を過ぎた', nodate: '退去日が読めない（確かめてください）', noconsent: '同意の記録なし' };
+  function rRoster() {
+    var list = Array.isArray(g.roster) ? g.roster : [];
+    return list.map(function (r) {
+      var dd = '';
+      try { var b = typeof g.bkOf === 'function' ? g.bkOf(r) : null; dd = String((b && b.dischargeDate) || r.dischargeDate || '').slice(0, 10); } catch (e) { dd = String(r.dischargeDate || '').slice(0, 10); }
+      return { id: String(r.id), active: r.active !== false, dischargeDate: dd, name: r.name || '', room: r.room || '' };
+    });
+  }
+  function rLoad() {
+    var P0 = P(), c = C();
+    if (!P0 || !c || typeof P0.index !== 'function' || field()) return;
+    var my = ++R.gen, dg = gen();
+    R.items = []; R.sel = Object.create(null);
+    var fresh = typeof g.rosterFetchedAt_ === 'string' && g.rosterFetchedAt_ !== '' && Array.isArray(g.roster) && g.roster.length > 0;
+    if (!fresh) { R.state = 'noroster'; rPaint(); return; }
+    R.state = 'load'; rPaint();
+    P0.index().then(function (x) {
+      if (my !== R.gen || dg !== gen() || field()) return;
+      if (x.kind === 'ok') {
+        R.items = c.retainList(x.rows, rRoster(), todayYmd(), c.RETAIN_DAYS);
+        R.items.forEach(function (it) { if (it.pick) R.sel[it.id] = true; });
+        R.state = 'ok';
+      } else R.state = x.kind === 'nofunc' ? 'nofunc' : x.kind === 'denied' ? 'denied' : 'err';
+      if (x.kind === 'fail') note('res_photo_index', x.code);
+      rPaint();
+    });
+  }
+  function rHtml() {
+    if (!R.open || !R.admin || field()) return '';
+    var c = C(), hd = '<div class="pho-ret-hd"><strong>消す期限を過ぎた写真</strong><span class="pho-ret-sub">退去日から ' + c.RETAIN_DAYS +
+      ' 日を過ぎた方と名簿に居ない方の写真は消します。退去日の読めない方・同意の記録の無い方は、確かめてから選んでください。</span></div>';
+    var body;
+    if (R.state === 'load') body = '<p class="pho-ret-msg" role="status">読み込んでいます…</p>';
+    else if (R.state === 'noroster') body = '<p class="pho-ret-msg" role="status">名簿をまだ取り直していないので判定できません。上の「🔄 最新に取り直す」を押してから、もう一度開いてください。</p>';
+    else if (R.state === 'denied') body = '<p class="pho-ret-msg" role="status">管理者（2段階認証）としてログインしている時だけ使えます。</p>';
+    else if (R.state === 'nofunc') body = '<p class="pho-ret-msg" role="status">' + E(msg('nofunc')) + '</p>';
+    else if (R.state === 'err') body = '<p class="pho-ret-msg" role="status">一覧を読めませんでした（インターネットにつながっているか確かめてください）。</p>';
+    else if (!R.items.length) body = '<p class="pho-ret-msg" role="status">消す写真はありません。</p>';
+    else {
+      var byId = Object.create(null); rRoster().forEach(function (r) { byId[r.id] = r; });
+      var n = R.items.filter(function (it) { return R.sel[it.id]; }).length;
+      body = '<table class="pho-ret-t"><thead><tr><th scope="col">消す</th><th scope="col">居室</th><th scope="col">氏名</th><th scope="col">わけ</th><th scope="col">退去日・期限</th><th scope="col">同意</th></tr></thead><tbody>' +
+        R.items.map(function (it) {
+          var r = byId[it.id], nm = r ? r.name : '（名簿に居ません）';
+          var dd = it.discharge ? (ymdTx(it.discharge) + '（期限 ' + ymdTx(it.due) + '）') : '—';
+          var ag = it.agreed === true ? 'あり' : it.agreed === false ? 'なし' : '記録なし';
+          return '<tr><td><input type="checkbox" data-ret-id="' + E(it.id) + '" aria-label="' + E(nm + 'の写真を消す') + '"' + (R.sel[it.id] ? ' checked' : '') + (R.busy ? ' disabled' : '') + '></td>' +
+            '<td>' + dash(r ? r.room : '') + '</td><td>' + E(nm) + '</td><td>' + E(REASON[it.reason] || '') + '</td><td>' + E(dd) + '</td><td>' + E(ag) + '</td></tr>';
+        }).join('') + '</tbody></table>' +
+        '<div class="pho-ret-act"><button type="button" class="pho-ret-del" data-ret="del"' + (n && !R.busy ? '' : ' disabled') + '>選んだ ' + n + ' 枚の写真を消す</button></div>';
+    }
+    var line = R.busy || R.msg;
+    var again = (R.state === 'ok' || R.state === 'err' || R.state === 'noroster') ? '<button type="button" data-ret="again"' + (R.busy ? ' disabled' : '') + '>取り直す</button>' : '';
+    return '<section class="pho-ret" aria-label="消す期限を過ぎた写真">' + hd + body +
+      (line ? '<p class="pho-ret-msg" role="status">' + E(line) + '</p>' : '') +
+      '<div class="pho-ret-act">' + again + '<button type="button" data-ret="close">閉じる</button></div></section>';
+  }
+  function rPaint() { var b = g.document.getElementById('phoRetBox'); if (b) b.innerHTML = rHtml(); }
+  function rBind(box) {
+    box.addEventListener('change', function (e) {
+      var t = e.target, id = t && t.getAttribute ? t.getAttribute('data-ret-id') : null;
+      if (id == null || R.busy) return;
+      if (t.checked) R.sel[id] = true; else delete R.sel[id];
+      rPaint();
+    });
+    box.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('[data-ret]') : null;
+      if (!b || b.disabled) return;
+      var k = b.getAttribute('data-ret');
+      if (k === 'close') { R.open = false; R.msg = ''; R.gen++; rPaint(); }
+      else if (k === 'again') { R.msg = ''; rLoad(); }
+      else if (k === 'del') rDelete();
+    });
+  }
+  function rDelete() {
+    if (R.busy || R.state !== 'ok') return;
+    var pick = R.items.filter(function (it) { return R.sel[it.id]; });
+    if (!pick.length) return;
+    var my = R.gen, dg = gen();
+    confirmDo('選んだ ' + pick.length + ' 枚の写真を消します。消した写真は画面から元に戻せません（全データの書き出しと夜の控えには、しばらく残ります）。よろしいですか？').then(function (ok) {
+      if (!ok || my !== R.gen || dg !== gen() || field() || R.busy) return null;
+      var done = 0, skip = 0, fail = 0, i = 0;
+      function next() {
+        if (my !== R.gen || dg !== gen() || field()) { R.busy = ''; return null; }
+        if (i >= pick.length) {
+          R.busy = '';
+          var m = done + ' 枚を消しました' + (skip ? '。ほかの端末で変わっていた ' + skip + ' 枚は消していません' : '') + (fail ? '。消せなかった写真が ' + fail + ' 枚あります' : '');
+          say(m); rLoad(); R.msg = m; rPaint(); return null;
+        }
+        var it = pick[i++];
+        R.busy = '写真を消しています… ' + i + ' / ' + pick.length; rPaint();
+        listForget(it.id);
+        if (D.mem && D.mem.id === it.id) D.mem = null;
+        return P().del(it.id, it.rev).then(function (x) {
+          if (x.kind === 'ok') done++;
+          else if (x.kind === 'conflict') skip++;
+          else { fail++; if (x.kind === 'fail' || x.kind === 'bad') note('res_photo_del', x.code || x.kind); }
+          return next();
+        });
+      }
+      return next();
+    }).catch(function () { R.busy = ''; R.msg = '写真を消せませんでした'; rPaint(); });
+  }
+
   /* 帳票の帯（#phoBar）。表示の切り替えのたびに paintShBars から呼ぶ */
   function paintBar() {
     var bar = g.document.getElementById('phoBar'); if (!bar) return;
@@ -421,6 +640,8 @@
     });
     var st = g.document.getElementById('phoStatus');
     if (st) st.textContent = [dataNote(), photoNote()].filter(Boolean).join('　／　');
+    var rbtn = g.document.getElementById('phoRetain');
+    if (rbtn) rbtn.hidden = !R.admin;
   }
   function setMode(m) {
     var c = C(); m = c ? c.normMode(m) : 'all';
@@ -473,6 +694,7 @@
       var b = e.target && e.target.closest ? e.target.closest('button') : null; if (!b) return;
       if (b.hasAttribute('data-pm')) setMode(b.getAttribute('data-pm'));
       else if (b.id === 'phoReload') reload();
+      else if (b.id === 'phoRetain') { if (R.admin) { R.open = true; R.msg = ''; rLoad(); } }
       else if (b.id === 'phoPrint') { if (typeof g.rmPrint_ === 'function') g.rmPrint_('pho'); }
     });
   }
