@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-lStApMghx3qHqIRSGDNWQBr/lMDGxkjelgqChvsBSEA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-cu6icZapAo7lMIHu3ymgSGmecauzVsbdImThuE2hIbo='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
@@ -2268,7 +2268,7 @@ function putEval_(e,scores,notes,comment,submit){
   var args={p_interview_id:e.iv.id,p_interviewer:e.who,p_scores:scores,p_notes:notes,p_overall:e.overall||null,p_comment:comment,p_submit:!!submit,p_rev:e.row?e.row.rev:null};
   var newNotes=Object.keys(AtsCalc.normEvalNotes(settings.evalItems,notes)).length>0;
   return rpc_('ats_eval_put_v2',args)['catch'](function(err){
-    /* 所見つきの口がまだ無い（0163 の前・戻した後）: 所見を入れていなければ前の口で点だけを保存する。所見がある時は保存しない */
+    /* 所見つきの口がまだ無い（0165 の前・戻した後）: 所見を入れていなければ前の口で点だけを保存する。所見がある時は保存しない */
     if(!noDb_(err)||newNotes) throw err;
     var a1={}; Object.keys(args).forEach(function(k){ if(k!=='p_notes') a1[k]=args[k]; });
     return rpc_('ats_eval_put',a1);
@@ -2689,7 +2689,7 @@ function dashData_(){
   return f;
 }
 /* ═══════════ 評価の比較（同じ職種の応募者を項目ごとに並べる・2026-12-06 本人指示） ═══════════
-   読むのは ats_eval_compare（0163）。返るのは自分が入れた評価と、自分が提出済みの面接のほかの方の提出済みだけ
+   読むのは ats_eval_compare（0165）。返るのは自分が入れた評価と、自分が提出済みの面接のほかの方の提出済みだけ
    （自分の評価を出す前にほかの評価を見ない決まり＝ats_eval_peek と同じ門）。出せなかった件数は hidden で知らせる。
    画面だけで印刷しない。端末に残すのは選んだ職種の名前だけ（sessionStorage の ats_cmp_job） */
 var EVAL_NOTE_HINT='所見は短く、仕事に関わることだけを書きます（例：「夜勤は月4回まで可」「車で15分」「入浴介助の経験3年」）。病歴・健康、家族、結婚・妊娠・出産・育児、本籍・出身地、住まい・資産、宗教・支持政党などは、聞かない・書かない事項です。本人が自分から話した時も、仕事の条件の結論だけを書いてください。';
