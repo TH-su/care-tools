@@ -103,7 +103,7 @@
   function sameCtx(ctx) { return CUR && ctx && CUR.key === ctx.key && CUR.stamp === ctx.stamp; }
 
   function run(ctx) {
-    var built = C.buildRequest({ key: ctx.key, name: ctx.name, kana: ctx.kana }, ctx.rows, ctx.others);
+    var built = C.buildRequest({ key: ctx.key, name: ctx.name, kana: ctx.kana, alias: ctx.alias, dup: ctx.dup }, ctx.rows, ctx.others);
     var my = ++GEN;
     if (!built.ok) {
       ST = { key: ctx.key, stamp: ctx.stamp, status: 'ng', msg: C.BUILD_MSG[built.error] || C.BUILD_MSG.mixed };
@@ -136,7 +136,7 @@
 
   function md(d) { var p = String(d || '').split('-'); return p.length === 3 ? Number(p[1]) + '/' + Number(p[2]) : ''; }
 
-  /* 箱を作る。ctx = { key, name, kana, rows, others, stamp, nodeOf(row) } */
+  /* 箱を作る。ctx = { key, name, kana, alias, dup, rows, others, stamp, nodeOf(row) } */
   function panel(ctx) {
     if (!C || !ctx || !ctx.key || role() === 'field') return null;
     if (!sameCtx(ctx)) { GEN++; }                               // 前の方の答えを待っていれば捨てる

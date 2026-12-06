@@ -128,6 +128,13 @@ const goBtn = host => all(host, n => n.className === 'hsum-go')[0];
     t('古い受け口（用途を知らない）は「まだ使えません」', /まだ AI要約を使えません/.test(host.textContent));
   }
 
+  {
+    const W = world();
+    const host = mount(W, Object.assign(ctxA(), { dup: 2 }));
+    goBtn(host).click(); await tick(); await tick();
+    t('名簿に同じお名前の方が2人以上なら送らない', W.calls.length === 0 && /同じお名前の方が2人以上/.test(host.textContent));
+  }
+
   console.log('3. 別の方・別の期間へ移った後の答えは捨てる');
   {
     const W = world();
@@ -164,8 +171,9 @@ const goBtn = host => all(host, n => n.className === 'hsum-go')[0];
     const s = src.indexOf('function renderTimeline(');
     const body = src.slice(s, src.indexOf('\nfunction ', s + 10));
     t('部品を読み込む', /<script src="ho-sum-calc\.js\?v=[\d-.]+"><\/script>/.test(src) && /<script src="ho-sum\.js\?v=[\d-.]+"><\/script>/.test(src));
-    t('渡す行は選んだ方の行（eventsFor(SEL)）だけ', /var rows = eventsFor\(SEL\);/.test(body) && /HoSum\.panel\(\{ key:SEL, name:name, kana: m \? m\.kana : '', rows:rows, others:others/.test(body));
-    t('ほかの方は氏名とヨミだけを渡す', /others\.push\(\{ name:e\.name, kana: rr \? rr\.kana : '' \}\)/.test(body) && /others\.push\(\{ name:r\.name, kana:r\.kana \}\)/.test(body) && !/others\.push\(e\)/.test(body));
+    t('渡す行は選んだ方の行（eventsFor(SEL)）だけ', /var rows = eventsFor\(SEL\);/.test(body) && /HoSum\.panel\(\{ key:SEL, name:name, kana: m \? m\.kana : '', alias:alias, dup:dup, rows:rows, others:others/.test(body));
+    t('ほかの方は氏名とヨミだけを渡す（申し送りと名簿の両方の表記）', /others\.push\(\{ name:nm, kana:kn \|\| '' \}\)/.test(body) && /addOther\(e\.name, rr \? rr\.kana : ''\)/.test(body) && /addOther\(r\.name, r\.kana\)/.test(body) && !/others\.push\(e\)/.test(body));
+    t('名簿で同じお名前の方を数えて渡す', /if\(r\.norm === SEL\) dup\+\+;/.test(body));
     t('前の AI 要約（ledger）は止めたまま', /var SHOW_AI_SUMMARY = false;/.test(src));
     t('.gitignore で公開する', ['ho-sum-calc.js', 'ho-sum.js'].every(f => fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8').split('\n').indexOf('!/' + f) >= 0));
   }

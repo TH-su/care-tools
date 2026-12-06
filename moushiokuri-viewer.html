@@ -2,7 +2,7 @@
 <html lang="ja" data-ds="ops">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-wKycvEzfNg0JrENsMMLFHeOm3aTAEIVb0W3T7QAWoAE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-mGu1v0P0CfFT1XUT0Kb32Omgp+PXGQiqMgiglyzKSWU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -377,7 +377,7 @@ button.btn:focus-visible, select:focus-visible, input:focus-visible { outline:2p
 .hsum .hsum-ng { font-weight:700; font-size:1rem; }
 .hsum .body.muted { font-size:0.9375rem; color:var(--g9); }
 .hsum .hsum-note { font-size:0.9375rem; margin:6px 0 0; color:var(--g9); }
-.ev.hsum-hit { outline:3px solid var(--pri-d); outline-offset:2px; }
+@media screen { .ev.hsum-hit { outline:3px solid var(--pri-d); outline-offset:2px; } }   /* 紙には出さない（.daygrp.jumped と同じ考え） */
 
 .muted { color:var(--g6); font-size: 0.8125rem; }
 .note { background:var(--warn-bg); color:var(--warn-tx); border-radius:8px; padding:10px 12px;
@@ -1715,18 +1715,14 @@ function renderTimeline(){
   /* AI要約（1人ずつ・2026-12-07 本人指示）。送る材料はこの方の行（rows）だけ。ほかの方は氏名とヨミだけを伏せ字の辞書に渡す */
   var hsNodes = (typeof WeakMap === 'function') ? new WeakMap() : null;
   if(typeof HoSum === 'object' && HoSum){
-    var others = [], seenN = {};
-    seenN[SEL] = 1;
-    DATA.events.forEach(function(e){
-      if(!e.name) return;
-      var k = normName(e.name);
-      if(seenN[k]) return;
-      seenN[k] = 1;
-      var rr = rosterByNorm(k);
-      others.push({ name:e.name, kana: rr ? rr.kana : '' });
-    });
-    ROSTER.forEach(function(r){ if(r.norm && !seenN[r.norm]){ seenN[r.norm] = 1; others.push({ name:r.name, kana:r.kana }); } });
-    var hp = HoSum.panel({ key:SEL, name:name, kana: m ? m.kana : '', rows:rows, others:others,
+    /* 伏せ字の辞書は、申し送りの表記と名簿の表記の両方から作る（空白のある表記からだけ姓・名を分けられるため）。
+       名簿に同じお名前の方が2人以上いれば、この方の記録だけを取り出せないので送らない（dup） */
+    var others = [], seenRaw = {}, alias = [], dup = 0;
+    function addOther(nm, kn){ var k = normName(nm); if(!nm || seenRaw[nm]) return; seenRaw[nm] = 1;
+      if(k === SEL){ alias.push(nm); return; } others.push({ name:nm, kana:kn || '' }); }
+    DATA.events.forEach(function(e){ if(e.name){ var rr = rosterByNorm(normName(e.name)); addOther(e.name, rr ? rr.kana : ''); } });
+    ROSTER.forEach(function(r){ if(r.norm === SEL) dup++; addOther(r.name, r.kana); });
+    var hp = HoSum.panel({ key:SEL, name:name, kana: m ? m.kana : '', alias:alias, dup:dup, rows:rows, others:others,
                            stamp: DATA.from + '|' + DATA.to + '|' + DATA.loadedAt,
                            nodeOf: function(r){ return hsNodes ? (hsNodes.get(r) || null) : null; } });
     if(hp) box.appendChild(hp);

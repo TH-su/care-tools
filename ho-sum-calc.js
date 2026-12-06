@@ -8,7 +8,9 @@
  *      行の中に別の方（氏名の正規化キーが違う）・氏名の無い行・施設全体の連絡が1つでもあれば作らない（mixed）。
  *      ほかの方の氏名は伏せ字の辞書（文字列の一覧）としてだけ受け取り、その方々の記録は受け取らない
  *   2. 氏名は伏せて送る。本人は〔本人〕、ほかの方は〔他の方〕に置き換える（姓名・空白あり／なし・姓だけ・名だけ（2字以上）・
- *      ヨミのひらがな／カタカナ）。記入者・居室・入居者の番号は送らない。記録の番号は 1,2,3… の連番だけ
+ *      ヨミのひらがな／カタカナ・名簿と申し送りの両方の表記）。名簿に無い呼び方でも、敬称（さん・様など）の前の語は〔ある方〕に伏せる
+ *      （空白の無い氏名の姓だけ・1字の姓・記入者の名前を含む）。名簿に同じお名前の方が2人以上いれば送らない（dup）。
+ *      記入者・居室・入居者の番号は送らない。記録の番号は 1,2,3… の連番だけ
  *   3. AI には「文ごとに、元にした記録の番号（refs）」を必ず付けさせる（JSON の形を指定）。番号を元の行の日時へ戻す
  *   4. 返った文に、refs の指す記録に無い日付・時刻・数値・薬名らしい語（カタカナ3字以上・英字2字以上・漢方の名前）が
  *      1つでもあれば、要約を丸ごと出さない（verify が ok:false）。名簿の氏名が出た時も出さない
@@ -26,8 +28,10 @@
   var MAX_CHARS = 60000;                 // 送る文の上限（su-ai の 200KB より十分小さく）
   var MAX_ITEMS = 30;
   var MAX_ITEM_LEN = 400;
+  var MAX_REFS = 3;                      // 1つの文が元にできる記録の数（多すぎる番号で何でも通るのを防ぐ）
   var SELF = '〔本人〕';
   var OTHER = '〔他の方〕';
+  var SOME = '〔ある方〕';
 
   /* 申送ビューアの normName と同じ規則（空白除去＋敬称除去・NFKC はかけない） */
   function normName(s) {
@@ -63,6 +67,7 @@
     var seen = {};
     function push(w, tag) { if (seen[w]) return; seen[w] = tag; dict.push({ w: w, tag: tag }); }
     nameVariants(self && self.name, self && self.kana).forEach(function (w) { push(w, SELF); });
+    ((self && self.alias) || []).forEach(function (a) { nameVariants(a, '').forEach(function (w) { push(w, SELF); }); });
     (others || []).forEach(function (o) {
       if (!o) return;
       if (normName(o.name) === normName(self && self.name)) return;
@@ -71,10 +76,31 @@
     dict.sort(function (a, b) { return b.w.length - a.w.length; });
     return dict;
   }
+  /* 敬称の前の語（名簿に無い呼び方・空白の無い氏名の姓・1字の姓・記入者の名前）を〔ある方〕に伏せる。
+     続き柄・職種（娘さん・看護師さん）と時の語（昨日・今朝）は残し、その前に付いた名前だけを伏せる。
+     「様子」「同様」「氏名」は敬称として読まない */
+  var HON_RE = /([一-龥々〆ヵヶァ-ヴー]{1,6})(さん|さま|様(?![子々式相])|氏(?!名)|君|くん|ちゃん|殿)/g;
+  var LEAD_RE = /^(?:一昨日|昨日|今日|明日|本日|今朝|今夜|昨夜|昨晩|夕方|夜間|日中|先日|毎日|前回|今回|後日|翌日|前日)/;  // 1字の語は姓の頭と見分けられないので剥がさない（「中」で始まる姓の頭を残さない）
+  var ROLE_RE = /(?:娘|息子|奥|嫁|妻|夫|旦那|孫|姉|兄|妹|弟|皆|看護師|職員|先生|主治医|医師|家族|利用者|入居者|患者|ヘルパー|ケアマネージャー|ケアマネ|薬剤師|ドクター|管理者|相談員|担当|業者|友人|知人|方|母|父|叔母|叔父|伯母|伯父|姪|甥|運転手|ドライバー)$/;
+  var NOT_NAME = /^(?:同|模|仕|異|多|各|貴|皆|今|一)$/;
+  function maskHonor(t) {
+    var n = 0;
+    var out = String(t).replace(HON_RE, function (m, w, hon) {
+      var lead = '', mm;
+      while (w && (mm = LEAD_RE.exec(w))) { lead += mm[0]; w = w.slice(mm[0].length); }
+      if (!w || NOT_NAME.test(w)) return lead + w + hon;
+      var role = '', rm = ROLE_RE.exec(w);
+      if (rm) { role = rm[0]; w = w.slice(0, w.length - role.length); }
+      if (!w || NOT_NAME.test(w)) return lead + w + role + hon;
+      n++;
+      return lead + SOME + role + hon;
+    });
+    return { text: out, count: n };
+  }
   function maskText(s, dict) {
     var t = nfkc(s);
     for (var i = 0; i < dict.length; i++) t = t.split(dict[i].w).join(dict[i].tag);
-    return t;
+    return maskHonor(t).text;
   }
 
   function okYmd(s) { return /^\d{4}-\d{2}-\d{2}$/.test(String(s)); }
@@ -87,8 +113,8 @@
     '守ること:',
     '1. 記録に書かれていない事実・推測・助言を書かない。',
     '2. 日付・時刻・数値・薬の名前・カタカナ語・英字の略語は、元の記録にある表記のまま書く。記録に無いものは書かない。',
-    '3. 1つの文には、その文の元にした記録の番号（refs）を必ず1つ以上付ける。番号は渡した【記録n】の n だけを使う。',
-    '4. 氏名は書かない。本人は「〔本人〕」、ほかの方は「〔他の方〕」のまま書く。',
+    '3. 1つの文には、その文の元にした記録の番号（refs）を必ず1つ以上・3つまで付ける。番号は渡した【記録n】の n だけを使う。',
+    '4. 氏名は書かない。本人は「〔本人〕」、ほかの方は「〔他の方〕」「〔ある方〕」のまま書く。',
     '5. 体調の変化・事故・受診・服薬の変更・食事や排泄の変化など、引き継ぎに要る出来事を優先し、1文は短くする。',
     '6. 答えは指定した JSON の形だけで返す。'
   ].join('\n');
@@ -114,7 +140,7 @@
   };
 
   /* 1人分の送る材料を作る。
-     person = { key: 氏名の正規化キー, name, kana }
+     person = { key: 氏名の正規化キー, name, kana, alias:[名簿・申し送りのほかの表記], dup: 名簿で同じキーの方の人数 }
      rows   = その方の行だけの配列 [{kind:'resident', name, date:'YYYY-MM-DD', time, shift, body}]
      others = ほかの方の {name, kana} の一覧（伏せ字の辞書にだけ使う）
      → { ok:true, body, refs:[{n, row, date, time}] } か { ok:false, error } */
@@ -122,6 +148,7 @@
     if (!person || typeof person.key !== 'string' || !person.key) return { ok: false, error: 'no_person' };
     if (!Array.isArray(rows) || !rows.length) return { ok: false, error: 'empty' };
     if (normName(person.name) !== person.key) return { ok: false, error: 'mixed' };
+    if (Number(person.dup) > 1) return { ok: false, error: 'dup' };
     for (var i = 0; i < rows.length; i++) {
       var r = rows[i];
       if (!r || r.kind !== 'resident' || !r.name || normName(r.name) !== person.key) return { ok: false, error: 'mixed' };
@@ -173,69 +200,106 @@
 
   /* ── 確かめ ─────────────────────────────────── */
   var KNUM = { '〇': 0, '零': 0, '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9 };
-  /* 漢数字（十まで組み合わせ・九十九まで）を算用数字へ。「一回」「三日」の見落としを防ぐ */
+  var KUNIT = { '十': 10, '百': 100, '千': 1000 };
+  /* 漢数字は、数え方の語（回・割・錠・度・日・時・分 など）が後ろに続く時だけ数にする。
+     「一時的」「十分（じゅうぶん）」「一緒」は数にしない。位取り（三十八・二百）も並び（三八＝38）も読む */
+  var KCNT = /^(?:回|割|錠|包|度|個|枚|日|時(?![的中停預帰外期])|分(?!の)|人|本|杯|口|週|か月|ヶ月|ケ月|カ月|年|歳|才|秒|粒|滴|袋|食|ml|mg|kg|cc|g|%|％|℃|・|点)/;
+  function kanjiVal(m) {
+    var i, c;
+    if (!/[十百千]/.test(m)) { var d = ''; for (i = 0; i < m.length; i++) d += KNUM[m.charAt(i)]; return Number(d); }
+    var total = 0, cur = 0;
+    for (i = 0; i < m.length; i++) {
+      c = m.charAt(i);
+      if (KUNIT[c]) { total += (cur || 1) * KUNIT[c]; cur = 0; } else cur = cur * 10 + KNUM[c];
+    }
+    return total + cur;
+  }
   function kanjiNum(s) {
-    return String(s).replace(/[〇零一二三四五六七八九十]+/g, function (m) {
-      if (!/^([一二三四五六七八九]?十)?[〇零一二三四五六七八九]?$/.test(m) || m === '') return m;
-      var v = 0, i = m.indexOf('十');
-      if (i >= 0) { v += (i === 0 ? 1 : KNUM[m.charAt(0)]) * 10; m = m.slice(i + 1); }
-      if (m) v += KNUM[m];
-      return String(v);
-    });
+    s = String(s);
+    return s.replace(/[〇零一二三四五六七八九十百千]+/g, function (m, off) {
+      var nx = s.slice(off + m.length);
+      if (!KCNT.test(nx)) return m;
+      if (m === '十' && nx.charAt(0) === '分') return m;   // 十分（じゅうぶん）
+      return String(kanjiVal(m));
+    }).replace(/(\d)[・点](\d)/g, '$1.$2');                 // 三七・五度 → 37.5度
   }
-  /* 比べる前の正規化（全角→半角・漢数字→数字・小文字） */
-  function prep(s) { return kanjiNum(nfkc(s)).toLowerCase(); }
+  /* 比べる前の正規化（全角→半角・漢数字→数字・小文字・午後の時刻を24時間へ） */
+  function prep(s) {
+    return kanjiNum(nfkc(s)).toLowerCase()
+      .replace(/午後\s*(\d{1,2})(?=\s*[時:])/g, function (m, h) { h = Number(h); return String(h < 12 ? h + 12 : h); })
+      .replace(/午前\s*(?=\d)/g, '');
+  }
   function z2(n) { return ('0' + n).slice(-2); }
+  function okMD(mo, d) { mo = Number(mo); d = Number(d); return mo >= 1 && mo <= 12 && d >= 1 && d <= 31; }
 
-  /* 文から日付（月/日）を抜く。戻り値は 'M-D' の一覧と、抜いた後の文 */
+  /* 文から日付を抜く。戻り値は {y,md} の一覧（y は年が書いてある時だけ）・年だけの一覧・抜いた後の文 */
   function takeDates(s) {
-    var out = [];
-    s = s.replace(/(\d{4})\s*[-\/年.]\s*(\d{1,2})\s*[-\/月.]\s*(\d{1,2})\s*日?/g, function (m, y, mo, d) { out.push(Number(mo) + '-' + Number(d)); return ' '; });
-    s = s.replace(/(\d{1,2})\s*月\s*(\d{1,2})\s*日/g, function (m, mo, d) { out.push(Number(mo) + '-' + Number(d)); return ' '; });
-    s = s.replace(/(\d{1,2})\/(\d{1,2})(?![\d\/])/g, function (m, mo, d) { out.push(Number(mo) + '-' + Number(d)); return ' '; });
-    return { list: out, rest: s };
+    var out = [], years = [];
+    s = s.replace(/(\d{4})\s*[-\/年.]\s*(\d{1,2})\s*[-\/月.]\s*(\d{1,2})\s*日?/g, function (m, y, mo, d) { out.push({ y: Number(y), md: Number(mo) + '-' + Number(d) }); return ' '; });
+    s = s.replace(/(\d{1,2})\s*月\s*(\d{1,2})\s*日/g, function (m, mo, d) { out.push({ y: 0, md: Number(mo) + '-' + Number(d) }); return ' '; });
+    s = s.replace(/(^|[^\d\/.])(\d{1,2})\/(\d{1,2})(?![\d\/])/g, function (m, pre, mo, d) {
+      if (!okMD(mo, d)) return m;                            // 血圧 130/80 などは日付にしない
+      out.push({ y: 0, md: Number(mo) + '-' + Number(d) }); return pre + ' ';
+    });
+    s = s.replace(/(\d{4})\s*年/g, function (m, y) { years.push(Number(y)); return ' '; });
+    return { list: out, years: years, rest: s };
   }
-  /* 文から時刻を抜く。'HH:MM' か 'HH:'（時だけ） */
+  /* 文から時刻を抜く。'HH:MM' か 'HH:'（時だけ）。「14時半」は 14:30 */
   function takeTimes(s) {
     var out = [];
     s = s.replace(/(\d{1,2})\s*[:]\s*(\d{2})(?!\d)/g, function (m, h, mi) { out.push(z2(Number(h)) + ':' + mi); return ' '; });
     s = s.replace(/(\d{1,2})\s*時\s*(\d{1,2})\s*分/g, function (m, h, mi) { out.push(z2(Number(h)) + ':' + z2(Number(mi))); return ' '; });
+    s = s.replace(/(\d{1,2})\s*時\s*半/g, function (m, h) { out.push(z2(Number(h)) + ':30'); return ' '; });
     s = s.replace(/(\d{1,2})\s*時(?!間)/g, function (m, h) { out.push(z2(Number(h)) + ':'); return ' '; });
     return { list: out, rest: s };
   }
+  /* 数と単位の組（'37.5|度'・'3|回'・単位なしは '3|'）。単位を入れ替えた答えを止めるため */
+  var NUM_RE = /(\d+(?:\.\d+)?)\s*(度|°c|%|回|割|錠|包|個|枚|日|分|人|本|杯|口|週|か月|ヶ月|ケ月|カ月|月|年|歳|才|時間|秒|粒|滴|袋|食|kg|mmhg|mg|ml|cc|cm|g|l(?![a-z]))?/g;
   function takeNums(s) {
     var out = [];
-    String(s).replace(/\d+(?:\.\d+)?/g, function (m) { out.push(String(Number(m))); return m; });
+    String(s).replace(NUM_RE, function (m, n, u) {
+      u = u || '';
+      if (u === '°c') u = '度';
+      if (/^[ヶケカ]月$/.test(u)) u = 'か月';
+      out.push({ n: String(Number(n)), u: u });
+      return m;
+    });
     return out;
   }
-  /* 薬名らしい語・元の表記のまま書かせる語: カタカナ3字以上・英字2字以上・漢方らしい名前（漢字2字以上＋湯・散・丸・錠） */
+  /* 薬名らしい語・元の表記のまま書かせる語: カタカナ3字以上・英字2字以上・漢方らしい名前（漢字2字以上＋湯・散・丸・錠）・薬の種類の語 */
+  var DRUG_KIND_RE = /眠剤|睡眠薬|睡眠導入剤|下剤|緩下剤|座薬|坐薬|頓服|頓用|解熱剤|鎮痛剤|痛み止め|降圧剤|降圧薬|抗生剤|抗生物質|湿布|軟膏|点眼|目薬|インスリン|貼付剤|浣腸|吸入|酸素/g;
   function takeWords(s) {
     var out = [];
-    var t = String(s).replace(/〔本人〕|〔他の方〕/g, ' ');
+    var t = String(s).replace(/〔本人〕|〔他の方〕|〔ある方〕/g, ' ');
     (t.match(/[ァ-ヶー]{3,}/g) || []).forEach(function (w) { if (!/^ー+$/.test(w)) out.push(w); });
     (t.match(/[a-z][a-z0-9]*[a-z0-9]/g) || []).forEach(function (w) { if (w.length >= 2) out.push(w); });
     (t.match(/[一-龥]{2,}(?:湯|散|丸|錠)/g) || []).forEach(function (w) { out.push(w); });
+    (t.match(DRUG_KIND_RE) || []).forEach(function (w) { out.push(w); });
     return out;
   }
+  /* 相対の日付・曜日（昨日・翌日・月曜 など）。元の記録に同じ語が無ければ止める */
+  var REL_RE = /一昨日|昨日|今日|明日|本日|前日|翌日|昨夜|昨晩|今朝|今夜|[月火水木金土日]曜/g;
 
   /* refs の指す記録から、照らし合わせる材料を作る */
   function sourceOf(refList) {
-    var hay = '', dates = {}, times = {}, hours = {}, nums = {};
+    var hay = '', md = {}, ymd = {}, years = {}, days = {}, times = {}, hours = {}, nums = {}, bare = {};
+    function addDate(y, k) { md[k] = 1; days[k.split('-')[1]] = 1; if (y) { ymd[y + '-' + k] = 1; years[y] = 1; } }
     refList.forEach(function (r) {
       var p = prep(r.text);
       hay += '\n' + p;
       if (okYmd(r.date)) {
         var d = r.date.split('-');
-        dates[Number(d[1]) + '-' + Number(d[2])] = 1;   // ★日付・時刻の数は数値の照らし合わせに入れない（「3回」が3日の記録で通らないように）
+        addDate(Number(d[0]), Number(d[1]) + '-' + Number(d[2]));   // ★日付・時刻の数は数値の照らし合わせに入れない（「3回」が3日の記録で通らないように）
       }
       if (okHm(r.time)) { times[r.time] = 1; hours[r.time.slice(0, 3)] = 1; }
       var td = takeDates(p);
-      td.list.forEach(function (k) { dates[k] = 1; });
+      td.list.forEach(function (o) { addDate(o.y, o.md); });
+      td.years.forEach(function (y) { years[y] = 1; });
       var tt = takeTimes(td.rest);
       tt.list.forEach(function (k) { if (k.length === 5) { times[k] = 1; } hours[k.slice(0, 3)] = 1; });
-      takeNums(p).forEach(function (k) { nums[k] = 1; });
+      takeNums(tt.rest).forEach(function (o) { nums[o.n + '|' + o.u] = 1; bare[o.n] = 1; });   // 日付・時刻を抜いた後の文から取る
     });
-    return { hay: hay, dates: dates, times: times, hours: hours, nums: nums };
+    return { hay: hay, md: md, ymd: ymd, years: years, days: days, times: times, hours: hours, nums: nums, bare: bare };
   }
 
   /* 返った items を確かめる。refs は buildRequest の refs、dict は伏せ字の辞書。
@@ -250,30 +314,41 @@
       if (!it || typeof it.text !== 'string' || !Array.isArray(it.refs)) return { ok: false, reason: 'shape', at: i };
       var text = it.text.trim();
       if (!text || text.length > MAX_ITEM_LEN) return { ok: false, reason: 'shape', at: i };
-      if (!it.refs.length) return { ok: false, reason: 'ref', at: i };
+      if (!it.refs.length || it.refs.length > MAX_REFS) return { ok: false, reason: 'ref', at: i };
       var rl = [], seen = {};
       for (var k = 0; k < it.refs.length; k++) {
         var n = it.refs[k];
         if (typeof n !== 'number' || Math.floor(n) !== n || !byN[n]) return { ok: false, reason: 'ref', at: i };
         if (!seen[n]) { seen[n] = 1; rl.push(byN[n]); }
       }
-      /* 氏名（伏せ字の辞書の語）が出ていれば出さない */
+      /* 氏名（伏せ字の辞書の語・敬称の付いた名前）が出ていれば出さない */
       var tn = nfkc(text);
       for (var d = 0; d < (dict || []).length; d++) if (tn.indexOf(dict[d].w) >= 0) return { ok: false, reason: 'name', at: i };
+      if (maskHonor(tn).count) return { ok: false, reason: 'name', at: i };
       var src = sourceOf(rl);
       var p = prep(text);
+      var rel = p.match(REL_RE) || [];
+      for (var q = 0; q < rel.length; q++) if (src.hay.indexOf(rel[q]) < 0) return { ok: false, reason: 'date', at: i };
       var td = takeDates(p);
-      for (var a = 0; a < td.list.length; a++) if (!src.dates[td.list[a]]) return { ok: false, reason: 'date', at: i };
+      for (var a = 0; a < td.list.length; a++) {
+        var dt = td.list[a];
+        if (dt.y ? !src.ymd[dt.y + '-' + dt.md] : !src.md[dt.md]) return { ok: false, reason: 'date', at: i };
+      }
+      for (var y = 0; y < td.years.length; y++) if (!src.years[td.years[y]]) return { ok: false, reason: 'date', at: i };
       var tt = takeTimes(td.rest);
       for (var b = 0; b < tt.list.length; b++) {
         var tk = tt.list[b];
         if (tk.length === 5 ? !src.times[tk] : !src.hours[tk]) return { ok: false, reason: 'time', at: i };
       }
       var ns = takeNums(tt.rest);
-      for (var c = 0; c < ns.length; c++) if (!src.nums[ns[c]]) return { ok: false, reason: 'num', at: i };
+      for (var c = 0; c < ns.length; c++) {
+        var o = ns[c];
+        var okN = o.u ? (src.nums[o.n + '|' + o.u] || src.nums[o.n + '|'] || (o.u === '日' && src.days[o.n])) : src.bare[o.n];
+        if (!okN) return { ok: false, reason: 'num', at: i };
+      }
       var ws = takeWords(p);
       for (var e = 0; e < ws.length; e++) if (src.hay.indexOf(ws[e]) < 0) return { ok: false, reason: 'word', at: i };
-      rl.sort(function (x, y) { return x.n - y.n; });
+      rl.sort(function (x, y2) { return x.n - y2.n; });
       out.push({ text: text, refs: rl.map(function (r) { return { n: r.n, date: r.date, time: r.time, row: r.row }; }) });
     }
     return { ok: true, items: out };
@@ -294,14 +369,15 @@
     empty: 'この期間にこの方の記録がありません。',
     mixed: 'この方の記録だけを取り出せなかったため、AI へ送りませんでした。',
     too_long: '記録が多すぎるため送りませんでした。期間を短くしてからもう一度押してください。',
-    name_left: '氏名を伏せきれなかったため、AI へ送りませんでした。'
+    name_left: '氏名を伏せきれなかったため、AI へ送りませんでした。',
+    dup: '入居者マスタの名簿に同じお名前の方が2人以上いるため、この方の記録だけを取り出せません。AI へ送りませんでした。'
   };
 
   var api = {
-    VERSION: VERSION, PURPOSE: PURPOSE, MODEL: MODEL, MAX_ROWS: MAX_ROWS, MAX_CHARS: MAX_CHARS, SELF: SELF, OTHER: OTHER,
+    VERSION: VERSION, PURPOSE: PURPOSE, MODEL: MODEL, MAX_ROWS: MAX_ROWS, MAX_CHARS: MAX_CHARS, MAX_REFS: MAX_REFS, SELF: SELF, OTHER: OTHER, SOME: SOME,
     SYSTEM: SYSTEM, SCHEMA: SCHEMA, REASON_MSG: REASON_MSG, BUILD_MSG: BUILD_MSG,
     normName: normName, nameVariants: nameVariants, maskDict: maskDict, maskText: maskText,
-    buildRequest: buildRequest, parseReply: parseReply, verify: verify, kanjiNum: kanjiNum
+    buildRequest: buildRequest, parseReply: parseReply, verify: verify, kanjiNum: kanjiNum, maskHonor: maskHonor
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.HoSumCalc = api;

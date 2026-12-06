@@ -114,5 +114,55 @@ console.log('5. 大きさ・答えの読み取り');
   t('理由ごとの職員向けの文がある', ['shape', 'ref', 'name', 'date', 'time', 'num', 'word'].every((k) => typeof C.REASON_MSG[k] === 'string'));
 }
 
+console.log('6. 反証レビューの指摘（伏せ方・同姓同名・番号の数・数と単位・漢数字・薬の種類・相対の日付・時半）');
+{
+  // 空白の無い氏名の姓だけ・1字の姓・名簿に無い呼び方は、敬称の前を〔ある方〕に伏せる
+  const S2 = { key: '甲野一郎', name: '甲野一郎', kana: '' };
+  const r2 = C.buildRequest(S2, [row({ name: '甲野一郎', date: '2026-12-01', time: '10:00', body: '甲野さん発熱。丙さんと談笑。記入者戊田看護師さんへ報告。娘さん来所。昨日乙村様来所。様子観察。同様。氏名確認。' })], []);
+  const c2 = r2.ok ? r2.body.messages[0].content : '';
+  t('空白の無い氏名の姓だけも伏せる', r2.ok && c2.indexOf('甲野') < 0, r2.error);
+  t('1字の姓（敬称つき）も伏せる', c2.indexOf('丙さん') < 0 && c2.indexOf('〔ある方〕さんと談笑') >= 0);
+  t('職種の前の名前は伏せ、職種は残す', c2.indexOf('戊田') < 0 && c2.indexOf('〔ある方〕看護師さん') >= 0);
+  t('続き柄（娘さん）は伏せない', c2.indexOf('娘さん来所') >= 0);
+  t('時の語（昨日）は残して名前だけ伏せる', c2.indexOf('昨日〔ある方〕様来所') >= 0 && c2.indexOf('乙村') < 0);
+  t('「様子」「同様」「氏名」は敬称として読まない', c2.indexOf('様子観察') >= 0 && c2.indexOf('同様') >= 0 && c2.indexOf('氏名確認') >= 0);
+  t('中で始まる姓の「中」を残さない（1字の語は剥がさない）', C.maskHonor('中乙さん').text === '〔ある方〕さん');
+  // 名簿と申し送りの別の表記（alias）も本人として伏せる
+  const r3 = C.buildRequest({ key: '甲野一郎', name: '甲野一郎', kana: '', alias: ['甲野 一郎'] }, [row({ name: '甲野一郎', date: '2026-12-01', body: '一郎は元気。' })], []);
+  t('名簿の表記（空白あり）から名だけも伏せる', r3.ok && r3.body.messages[0].content.indexOf('一郎') < 0);
+  // 同姓同名
+  t('名簿に同じお名前の方が2人以上なら送らない', C.buildRequest(Object.assign({ dup: 2 }, SELF), ROWS, OTHERS).error === 'dup');
+  t('1人なら送れる', C.buildRequest(Object.assign({ dup: 1 }, SELF), ROWS, OTHERS).ok === true);
+  t('同姓同名の断りの文がある', typeof C.BUILD_MSG.dup === 'string');
+  const reason = (items) => { const v = ok(items); return v.ok ? 'ok' : v.reason; };
+  // 番号の数
+  t('1文の番号は3つまで（4つは止める）', reason([{ text: '発熱。', refs: [1, 2, 3] }]) === 'ok' && reason([{ text: '発熱。', refs: [1, 2, 3, 1] }]) === 'ref');
+  // 数と単位
+  t('数と単位を入れ替えると止まる（2回→2割）', reason([{ text: '夜間トイレ2割。', refs: [3] }]) === 'num');
+  t('℃と度は同じに読む', reason([{ text: 'KT37.8度。', refs: [1] }]) === 'ok');
+  // 日付・時刻の数は数値の材料にしない（日付を抜いた後の文から取る）
+  const R4 = C.buildRequest(SELF, [row({ date: '2026-12-01', time: '09:00', body: '12/3に受診予定。' })], OTHERS);
+  t('元の記録の日付の数（3）は回数に使えない', C.verify([{ text: '3回受診。', refs: [1] }], R4.refs, R4.dict).reason === 'num');
+  // 漢数字
+  t('一時的・十分は数にしない', C.kanjiNum('一時的に十分休む') === '一時的に十分休む');
+  t('三十八度・三八度・二百ml・三七・五度を読む', C.kanjiNum('三十八度') === '38度' && C.kanjiNum('三八度') === '38度' && C.kanjiNum('二百ml') === '200ml' && C.kanjiNum('三七・五度') === '37.5度');
+  t('作り話の「一時的」で時刻が止まらない', reason([{ text: '〔本人〕は一時的に寒さを訴えた。', refs: [1] }]) === 'ok');
+  // 薬の種類の語
+  t('元に無い薬の種類の語（眠剤）は止まる', reason([{ text: '眠剤を服用。', refs: [3] }]) === 'word');
+  // 相対の日付・年
+  t('元に無い「昨日」は止まる', reason([{ text: '昨日発熱。', refs: [1] }]) === 'date');
+  t('元に無い曜日は止まる', reason([{ text: '月曜に発熱。', refs: [1] }]) === 'date');
+  t('違う年の日付は止まる', reason([{ text: '2025年12月1日に発熱。', refs: [1] }]) === 'date');
+  t('同じ年の日付は通る', reason([{ text: '2026年12月1日に発熱。', refs: [1] }]) === 'ok');
+  // 時半
+  const R5 = C.buildRequest(SELF, [row({ date: '2026-12-01', time: '14:00', body: '発熱。' })], OTHERS);
+  t('「14時半」は 14:00 の記録で止まる', C.verify([{ text: '14時半に発熱。', refs: [1] }], R5.refs, R5.dict).reason === 'time');
+  t('「午後2時」は 14:00 の記録で通る', C.verify([{ text: '午後2時に発熱。', refs: [1] }], R5.refs, R5.dict).ok === true);
+  // 血圧は日付にしない
+  const R6 = C.buildRequest(SELF, [row({ date: '2026-12-01', time: '09:00', body: 'BP130/80。' })], OTHERS);
+  t('血圧 130/80 は日付として扱わない', C.verify([{ text: 'BP130/80。', refs: [1] }], R6.refs, R6.dict).ok === true);
+  t('答えに敬称つきの名前があれば止まる', reason([{ text: '丁原さんと談笑。', refs: [2] }]) === 'name');
+}
+
 console.log('\n合格 ' + pass + ' / 不合格 ' + fail);
 process.exit(fail ? 1 : 0);
