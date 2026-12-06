@@ -27,7 +27,7 @@ const { chromium } = loadPlaywright();
 let pass = 0, fail = 0;
 function t(name, ok, info) {
   if (ok) { pass++; console.log('  ✓ ' + name); }
-  else { fail++; console.log('  ✗ ' + name + '  → ' + JSON.stringify(info).slice(0, 400)); }
+  else { fail++; console.log('  ✗ ' + name + '  → ' + String(JSON.stringify(info)).slice(0, 400)); }
 }
 
 const XCODE = 'xjimu01';
@@ -98,13 +98,18 @@ try {
   const rows2 = await page.$$eval('#corpList .corp-site', (els) => els.map((e) => e.getAttribute('data-code')));
   const added = rows2.filter((c) => !rows1.some((r) => r[0] === c));
   t('＋ 区分を足すで欄が1つ増える（x コード）', added.length === 1 && /^x[a-z0-9]{6}$/.test(added[0]), rows2);
-  if (added[0]) await page.fill('#corpL_' + added[0], '居宅');
+  if (added[0]) await page.fill('#corpL_' + added[0], '相談');
+  await page.click('#corpSiteAdd');
+  const rows3 = await page.$$eval('#corpList .corp-site', (els) => els.map((e) => e.getAttribute('data-code')));
+  const added2 = rows3.filter((c) => rows2.indexOf(c) < 0);
+  if (added2[0]) await page.fill('#corpL_' + added2[0], '居宅');
   if (shots) await (await page.$('#corpCard')).screenshot({ path: path.join(shots, 'corp-list-added.png') });
   await page.click('#corpSave');
   await page.waitForTimeout(800);
   const last = sent[sent.length - 1];
   const sites = last && last.corp && last.corp.sites;
-  t('保存で sites に新しい区分が入って送られる', Array.isArray(sites) && sites.some((s) => s.code === added[0] && s.label === '居宅') && last.corp.activeSites.indexOf(added[0]) >= 0, last && last.corp);
+  t('保存で sites に新しい区分が入って送られる', Array.isArray(sites) && sites.some((s) => s.code === added[0] && s.label === '相談') && last.corp.activeSites.indexOf(added[0]) >= 0, last && last.corp);
+  t('一覧に無い旧い区分と同じ名前（居宅）で足すと、新しいコードを作らず旧い区分（cm）を戻す', Array.isArray(sites) && sites.some((s) => s.code === 'cm' && s.label === '居宅') && !sites.some((s) => s.code === added2[0]) && last.corp.activeSites.indexOf('cm') >= 0, sites);
 
   /* 4. 詳細の所属の欄 */
   await page.evaluate(() => { showScreen('list'); });
@@ -135,6 +140,41 @@ try {
   t('記録が いつ・誰が・項目の名前 で並ぶ', items.length === 3 && /架空 管理者/.test(items[0]) && /連絡先/.test(items[0]) && !/0\d{1,4}-/.test(items.join('')) && /CSV の取り込み/.test(items[1]), items);
   if (shots) await (await page.$('#histBox')).screenshot({ path: path.join(shots, 'history.png') });
   t('画面のエラー 0', errs.length === 0, errs);
+
+  /* 6. 法人設定が詳細を開いた後に届く順（反証レビュー 2026-12-06）: 足した区分の所属と比率を、開いただけ・保存で落とさない */
+  {
+    const staff2 = JSON.parse(JSON.stringify(fx.STAFF));
+    staff2[0].sitesJson = [XCODE];
+    staff2[0].siteRatiosJson = { facility: 60, [XCODE]: 40 };
+    let release; const gate = new Promise((r) => { release = r; });
+    const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await ctx2.route(fx.match, async (route) => {
+      let body = {};
+      try { body = JSON.parse(route.request().postData() || '{}'); } catch (e) { body = {}; }
+      const a = body.action || 'ping';
+      let r;
+      if (a === 'list') r = { ok: true, ver: 1, rows: JSON.parse(JSON.stringify(staff2)) };
+      else if (a === 'getCorp') { await gate; r = respond(body); }
+      else r = respond(body);
+      route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(r) });
+    });
+    for (const rt of fx.routes) await ctx2.route(rt.match, rt.handle);
+    await ctx2.addInitScript((st) => { for (const k of Object.keys(st)) localStorage.setItem(k, st[k]); }, fx.storage);
+    const p2 = await ctx2.newPage();
+    await p2.goto(srv.url + '/staff-master.html');
+    await p2.waitForFunction(() => typeof ST === 'object' && ST && ST.loaded && Array.isArray(ST.caps), null, { timeout: 20000 });
+    const early = await p2.evaluate(() => !CORP.loaded);
+    await p2.evaluate((id) => openDetail(id), 'S0001');
+    const before = await p2.evaluate(() => ({ f: collectForm(), dirty: detailDirty() }));
+    t('法人設定の前に開いても、所属と比率をそのまま持ち、未保存にならない', early && JSON.stringify(before.f.sitesJson) === JSON.stringify([XCODE]) && before.f.siteRatiosJson[XCODE] === 40 && !before.dirty, before);
+    release();
+    await p2.waitForFunction(() => CORP.loaded, null, { timeout: 10000 });
+    await p2.waitForTimeout(300);
+    const after = await p2.evaluate((c) => { const e = document.getElementById('f_xs_' + c), r = document.getElementById('f_xr_' + c);
+      return { on: !!(e && e.checked), v: r ? r.value : null, diff: SC().diffFields(Object.assign({}, ST.detail.base), collectForm()) }; }, XCODE);
+    t('法人設定が届いた後、欄はその方の値で付き、保存の差は無い', after.on && after.v === '40' && Object.keys(after.diff).length === 0, after);
+    await ctx2.close();
+  }
 } finally {
   await browser.close();
   await srv.close();

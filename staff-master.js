@@ -1349,6 +1349,12 @@ function rebuildXSites() {
     ri.addEventListener('input', function () { syncSiteRatios(); onFormInput(); });
     ri.addEventListener('change', function () { syncSiteRatios(); onFormInput(); });
     if (keep[code]) { cb.checked = keep[code].on; ri.value = keep[code].v; }
+    else if (ST.detail && ST.detail.base) {
+      /* 法人設定が詳細を開いた後に届いた時: 欄はその方の保存済みの値で付ける（作った欄を空のまま保存して所属を消さない・反証レビュー 2026-12-06） */
+      var b = ST.detail.base, rv = (b.siteRatiosJson && typeof b.siteRatiosJson === 'object') ? b.siteRatiosJson[code] : undefined;
+      cb.checked = xSitesOf(b).indexOf(code) >= 0;
+      ri.value = (typeof rv === 'number' && isFinite(rv)) ? String(rv) : '';
+    }
   });
   if (ST.detail) {
     /* 開いている方の欄の出し分け（使わない区分は印のある方だけ）と主たる事業所の選択肢を今の一覧に合わせる */
@@ -1831,6 +1837,14 @@ function collectForm() {
       var nv = Number(v);
       if (nv < 0 || nv > 100) return;
       ratios[s.code] = nv;
+    });
+    /* 欄の無い足した区分（法人設定がまだ届かない・読めない）の比率は、所属と同じく持ち回る（反証レビュー 2026-12-06） */
+    var br = (ST.detail && ST.detail.base && ST.detail.base.siteRatiosJson && typeof ST.detail.base.siteRatiosJson === 'object') ? ST.detail.base.siteRatiosJson : {};
+    Object.keys(br).forEach(function (c) {
+      if (!XCODE_RE_UI.test(c) || Object.prototype.hasOwnProperty.call(ratios, c)) return;
+      var known = false;
+      SITE_UI.forEach(function (s) { if (s.code === c) known = true; });
+      if (!known && xSitesOf(ST.detail.base).indexOf(c) >= 0) ratios[c] = br[c];
     });
     o.siteRatiosJson = ratios;
   }
@@ -3551,6 +3565,8 @@ function readCorpForm() {
 /* 保存の前に画面で見る（サーバーも同じ規則で見る）。問題が無ければ '' */
 function corpFormError(o) {
   if (o.sites) { var le = corpListError(o); if (le) return le; }
+  /* 区分の一覧が保存済みなのに、受け口が一覧に対応していない（1版戻した等）時は、旧い形で上書きして一覧を落とさない（受け口も断る） */
+  else if (corpNow().sites) return '区分の一覧が新しい形で保存されています。受け口が古い版のため、ここでは保存できません。管理者へ知らせてください';
   var ks = Object.keys(o.kitchenSites), sum = 0, bad = '';
   if (!o.activeSites.length) return '使う事業所を1つ以上選んでください';
   if (!ks.length) return '厨房の方の兼務先を1つ以上選び、比率を入れてください';
@@ -3654,7 +3670,23 @@ function syncCorpList() {
 }
 function readCorpList() {
   var out = { sites: [], activeSites: [], kitchenSites: {} };
+  /* まだ保存していない足した区分の名前が、一覧に無い旧い区分（居宅など）の名前と同じなら、その旧い区分を戻す
+     （新しいコードを作らない＝その区分の旧い印を持つ方の所属がそのまま生きる・仮置き 2026-12-06） */
+  var savedCodes = (corpNow().sites || []).map(function (x) { return x.code; });
+  var inList = (CORP.list || []).map(function (x) { return x.code; });
+  var legFree = {};
+  ['facility', 'visit', 'day', 'cm'].forEach(function (c) { if (inList.indexOf(c) < 0) legFree[SC().normName(siteLabelOf(c))] = c; });
   (CORP.list || []).forEach(function (it) {
+    var code = it.code, lab = txt(it.label).trim();
+    if (!it.gone && SC().XCODE_RE.test(code) && savedCodes.indexOf(code) < 0 && lab && legFree[SC().normName(lab)]) {
+      var leg = legFree[SC().normName(lab)];
+      delete legFree[SC().normName(lab)];
+      var ki0 = $('corpK_' + code);
+      out.sites.push({ code: leg, label: lab });
+      out.activeSites.push(leg);
+      if (ki0 && txt(ki0.value).trim() !== '') out.kitchenSites[leg] = Number(ki0.value);
+      return;
+    }
     var x = { code: it.code, label: txt(it.label).trim() };
     if (it.gone) x.gone = true;
     out.sites.push(x);
@@ -3682,6 +3714,16 @@ function corpListError(o) {
     if (e) return e;
     names.push(SC().normName(live[i].label.trim()));
   }
+  /* 一覧に入っていない旧い区分（居宅など）の今の名前とも重ねない（ダッシュボード・所属の欄に同じ名前が2つ並ぶため・反証レビュー 2026-12-06） */
+  var inList = o.sites.map(function (x) { return x.code; });
+  var LEG = ['facility', 'visit', 'day', 'cm'];
+  for (i = 0; i < LEG.length; i++) {
+    if (inList.indexOf(LEG[i]) >= 0) continue;
+    var ln = siteLabelOf(LEG[i]);
+    for (var j = 0; j < live.length; j++) {
+      if (SC().normName(live[j].label.trim()) === SC().normName(ln)) return '「' + live[j].label.trim() + '」は、一覧に無い区分（' + ln + '）と同じ名前です。別の名前にしてください';
+    }
+  }
   var rm = corpRemovedCodes(o);
   if (rm.length) {
     if (!ST.loaded) return '区分を消す時は、先に職員の一覧を読み込んでください（在職中の方がいないかを確かめるため）';
@@ -3701,10 +3743,12 @@ async function onCorpSiteDelete(code) {
     }
   }
   if (!(await window.SUDialog.confirm('「' + lab + '」の区分を一覧から消します。\n保存を押すまで確定しません。よろしいですか？'))) return;
-  var saved = (corpNow().sites || []).some(function (x) { return x.code === code; });
+  var savedIt = null;
+  (corpNow().sites || []).forEach(function (x) { if (x.code === code) savedIt = x; });
+  var saved = !!savedIt;
   CORP.list = CORP.list.map(function (x) { return x; }).filter(function (x) {
     if (x.code !== code) return true;
-    if (SC().XCODE_RE.test(code) && saved) { x.gone = true; return true; }   /* 保存した足した区分は墓標で残す */
+    if (SC().XCODE_RE.test(code) && saved) { x.gone = true; x.label = savedIt.label; return true; }   /* 墓標の名前は保存した名前（直しかけの名前で形の確かめに落ちない） */   /* 保存した足した区分は墓標で残す */
     return false;
   });
   setState('corpState', '', '', '');

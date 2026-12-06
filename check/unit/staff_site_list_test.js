@@ -133,6 +133,7 @@ console.log('\n— 5 画面: 区分の一覧の編集と保存の前の止め �
   const sb = { SC: () => S, txt: (v) => (v === undefined || v === null ? '' : String(v)), ST: { loaded: true, rows: [] }, CORP: { list: null } };
   sb.corpLabel = (c) => S.SITE_LABEL[c] || c;
   sb.corpNow = () => S.corp();
+  sb.siteLabelOf = (c) => S.SITE_LABEL[c] || c;
   vm.createContext(sb);
   vm.runInContext(['corpListError', 'corpRemovedCodes', 'corpInUseText', 'corpLiveList', 'corpListLabel'].map(grab).join('\n'), sb);
   const keep = { sites: SITES, activeSites: ['facility', 'visit', 'day', XA], kitchenSites: { facility: 50, day: 50 } };
@@ -146,6 +147,8 @@ console.log('\n— 5 画面: 区分の一覧の編集と保存の前の止め �
   t('一覧を読めていない時は消させない', /読み込んでください/.test(sb.corpListError(drop)));
   sb.ST.loaded = true; sb.ST.rows = [];
   t('名前の誤りを先に出す', /8字まで/.test(sb.corpListError({ sites: [{ code: 'facility', label: 'あいうえおかきくけ' }], activeSites: ['facility'], kitchenSites: { facility: 100 } })));
+  t('一覧に無い旧い区分（居宅）と同じ名前は止める（反証レビュー 2026-12-06）', /同じ名前/.test(sb.corpListError({ sites: [{ code: 'facility', label: '施設' }, { code: XA, label: '居宅' }], activeSites: ['facility', XA], kitchenSites: { facility: 100 } })));
+  t('一覧に入っている旧い区分の名前と同じなら、重なりの断り（同じ名前の欄）で止まる', !!sb.corpListError({ sites: [{ code: 'cm', label: '居宅' }, { code: XA, label: '居宅' }], activeSites: ['cm', XA], kitchenSites: { cm: 100 } }));
   t('区分を全部消すと止める', /1つ以上/.test(sb.corpListError({ sites: [{ code: XA, label: 'あ', gone: true }], activeSites: [], kitchenSites: {} })));
   const del = grab('onCorpSiteDelete');
   t('消す前に在職中の方を見て、いれば消さずに理由を出す', del.indexOf('sitesInUse') >= 0 && del.indexOf('sitesInUse') < del.indexOf('SUDialog.confirm'));
