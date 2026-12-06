@@ -184,11 +184,15 @@ async function run(html, scene) {
   }
   const kv = {};
   for (const [k, v] of st.kv.kv) kv[k] = v && v.data;
+  /* 送った要求は、書く要求（put など）は回数まで、読む要求（getRoster・get・pull・stateRev・ping）は送ったかどうかだけを比べる。
+     読む要求は画面の見張りが時間で読み直すので、同じ版を2回開いても回数が1つずれる（getRoster×2／×3・CI で実測 2026-12-06）。
+     書く回数・読んだ種類が変わった時は今までどおり違いとして出す */
+  const READ = /^(?:master|sync):(?:get[A-Za-z]*|pull|stateRev|ping)$/;
   const reqCount = {};
-  st.req.forEach((r) => { reqCount[r] = (reqCount[r] || 0) + 1; });
+  st.req.forEach((r) => { reqCount[r] = READ.test(r) ? 1 : (reqCount[r] || 0) + 1; });
   return {
     cmp: { board1: out.board1, board2: out.board2, ls1: out.ls1, ls2: out.ls2, server: Object.keys(kv).sort().map((k) => [k, kv[k]]),
-      req: Object.keys(reqCount).sort().map((k) => k + '×' + reqCount[k]), errors: st.errors, dialogs: st.dialogs, ext: st.ext,
+      req: Object.keys(reqCount).sort().map((k) => (READ.test(k) ? k + '（読んだ）' : k + '×' + reqCount[k])), errors: st.errors, dialogs: st.dialogs, ext: st.ext,
       reports: st.reports.length },
     reportBodies: st.reports,
     silentQ: [out.sq1, out.sq2],
