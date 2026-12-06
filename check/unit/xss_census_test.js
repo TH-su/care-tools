@@ -259,6 +259,7 @@ const CENSUS = {
   "care-meeting-calc.js": [],
   "care-plan-calc.js": [],
   "care-meeting.html": [
+    [E, "w.innerHTML=stepsHtml_(ed)"],   /* 2026-12-06: 手順の帯（足りない欄の名前と理由は FIELDS の名前と決まった文・esc を通る） */
     [F, "if(el) el.innerHTML=''"],
     [F, "if(g) g.innerHTML='<p>担当者会議の記録は事務所PCだけで使えます</p>'"],
     [F, "if(kind==='nocfg') g.innerHTML='<p>接続設定で入居者マスタの接続先を入れてください</p><p><a class=\"btn\" href=\"connection-settings.html\">接続設定を開く</a></p>'"],
@@ -267,7 +268,7 @@ const CENSUS = {
     [F, "el.innerHTML=''"],
     [F, "el.innerHTML='<p class=\"al-none\">記録の一覧を読めていないため、期限の知らせは出していません。</p>'"],
     [E, "el.innerHTML=alertsHtml_(alertsFor_(cur,meetings,CareMeetingCalc.todayJST()))"],
-    [E, "if(el) el.innerHTML=cur?listHtml_(meetings,ed&&ed.mode==='edit'?ed.meetingId:'',listState,listErr):''"],
+    [E, "if(el) el.innerHTML=cur?bulkHtml_()+listHtml_(meetings,ed&&ed.mode==='edit'?ed.meetingId:'',listState,listErr):''"],   /* 2026-12-06: まとめての取り消し（開催日・開催の理由・知らせの文は esc を通る） */
     [F, "el.innerHTML=''"],
     [E, "el.innerHTML=prevHtml_(prevOf_(meetings,ed))"],
     [E, "box.innerHTML=editorHtml_(ed,cur)"],
