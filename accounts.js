@@ -178,8 +178,12 @@ if (!window.SUDialog) window.SUDialog = {
     $('f-email').value = '';
     $('f-label').value = '';
     $('f-role').value = 'field';
-    msg(email + ' を追加しました。本人に「ログイン」の画面（login.html）から Google で入るよう伝えてください。', 'ok');
+    // 0163: 現場の人は Google を使わずに、本人のスマホだけで初めてのログインができる（下の「端末登録の QR」の招待）
+    msg(role === 'field'
+      ? email + ' を追加しました。下の「端末登録の QR」でこの人を選ぶと、招待の QR と8文字の番号を出せます（本人のスマホだけで初めてのログインと端末の登録ができます）。Google で入ることもできます。'
+      : email + ' を追加しました。本人に「ログイン」の画面（login.html）から Google で入るよう伝えてください。', 'ok');
     await reload();
+    if (role === 'field' && window.SUAccountsEnroll && window.SUAccountsEnroll.refresh) window.SUAccountsEnroll.refresh();
   });
 
   async function start() {
@@ -210,6 +214,7 @@ if (!window.SUDialog) window.SUDialog = {
       if (window.SUAccountsExport) window.SUAccountsExport.show();   // 全データの書き出し（2026-10-26・accounts-export.js）
       if (window.SUAccountsEnroll) window.SUAccountsEnroll.show();   // 端末登録の QR（2026-11-08・accounts-enroll.js）
       if (window.SUAccountsMfa) window.SUAccountsMfa.show();         // 2段階認証を外す（2026-12-05・accounts-mfa.js）
+      if (window.SUAccountsHistory) window.SUAccountsHistory.show(); // 取り消し・2段階認証を外した記録（2026-12-06・accounts-history.js）
     } catch (e) {
       $('gate-why').textContent = friendly(e);
       view('gate');
