@@ -370,16 +370,18 @@ const CENSUS = {
   "resident-photo.js": [   // 顔写真と写真つき一覧（2026-12-02）。写真は img の src へ形を確かめてから入れる（文字の連結で img を作らない）
     [E, "slot.innerHTML = h"],   /* 固定のボタンと、知らせの文（決まった文）を esc */
     [F, "box.innerHTML = '<div class=\"empty\">この端末では写真つき一覧を使えません</div>'"],
-    [E, "box.innerHTML = '<div id=\"phoRoot\">' + pickHtml() + '<div id=\"phoWrap\">' + sheetHtml() + '</div></div>'"],   /* 氏名・居室・番号・病名・薬・主治医は esc、人数は数だけ */
+    [E, "box.innerHTML = '<div id=\"phoRoot\"><div id=\"phoRetBox\"></div>' + pickHtml() + '<div id=\"phoWrap\">' + sheetHtml() + '</div></div>'"],   /* 氏名・居室・番号・病名・薬・主治医は esc、人数は数だけ */
     [F, "box.innerHTML = '<div class=\"empty\">写真つき一覧を作れませんでした</div>'"],
     [E, "w.innerHTML = sheetHtml()"],   /* 上と同じカードの組み立て */
     [F, "fig.innerHTML = '<span class=\"pho-none\">写真なし</span>'"],
+    [E, "el.innerHTML = cFormHtml(mem)"],   /* 同意の欄（2026-12-06・統合 0169）: 日付・選択肢の値と表示名は esc（表示名は決まった表の文字） */
+    [E, "if (b) b.innerHTML = rHtml()"],   /* 消す期限を過ぎた写真の一覧（2026-12-06）: 番号・氏名・居室・わけ・日付は esc、件数は数だけ */
   ],
   "accident-report-calc.js": [],
   "accident-report.html": [
     [F, "g.innerHTML='<h2>この画面は事務所のパソコンで使います</h2><p>この端末は「現場」として設定されているため、事故報告書は開きません。</p><p><a class=\"btn\" href=\"index.html\">メニューへ戻る</a></p>'"],
     [E, "$('a-res').innerHTML=list.length?list.map(function(r){ return '<li><button type=\"button\" data-act=\"pick\" data-id=\"'+esc(r.id)+'\"><span class=\"rm\">'+esc(r.room)+'</span><span class=\"nm\">'+esc(r.name)+'</span></button></li>'; }).join(''):'<li class=\"empty\">'+(roster.length?'見つかりません。名前・ふりがな・居室の番号で探してください。':'入居者の名簿を読めていません。')+'</li>'"],
-    [E, "$('a-recent').innerHTML=rows.length?rows.map(function(r){ return '<li><button type=\"button\" data-act=\"open-recent\" data-rid=\"'+esc(r.resident_id)+'\" data-aid=\"'+esc(r.id)+'\">'+ '<span class=\"dt\">'+esc(C.mdw(r.occurred_on)||'発生日なし')+'</span><span class=\"nm\">'+esc(r.resident_name||'（名前なし）')+'</span>'+kindTag_(r)+'</button></li>'; }).join(''):'<li class=\"empty\">まだ事故報告書はありません。左で入居者を選ぶと書き始められます。</li>'"],
+    [E, "$('a-recent').innerHTML=rows.length?rows.map(function(r){ return '<li><button type=\"button\" data-act=\"open-recent\" data-rid=\"'+esc(r.resident_id)+'\" data-aid=\"'+esc(r.id)+'\">'+ '<span class=\"dt\">'+esc(C.mdw(r.occurred_on)||'発生日なし')+'</span><span class=\"nm\">'+esc(r.resident_name||'（名前なし）')+watchTag_(wOf[String(r.id)])+'</span>'+kindTag_(r)+'</button></li>'; }).join(''):'<li class=\"empty\">まだ事故報告書はありません。左で入居者を選ぶと書き始められます。</li>'"],   /* 見張りの札（watchTag_）は段階の名前と日数の文を esc（2026-12-06） */
     [F, "$('a-form').innerHTML='<p class=\"empty\">読み込んでいます…</p>'"],
     [F, "$('a-past').innerHTML=''"],
     [F, "$('a-pv').innerHTML=''"],
@@ -391,7 +393,13 @@ const CENSUS = {
     [E, "root.innerHTML=C.paperHtml(paperModel_())"],
     [E, "if(p) p.innerHTML=C.paperHtml(paperModel_())"],
     [F, "if(p) p.innerHTML=''"],
-    [F, "$('a-bigpv').innerHTML=''"]
+    [F, "$('a-bigpv').innerHTML=''"],
+    [E, "box.innerHTML=h"],   /* 提出の期限の欄（2026-12-06）。氏名・番号・日付・注記・出典の URL は esc、決まった文は固定 */
+    [F, "body.innerHTML='<p class=\"as-none\">読み込んでいます…</p>'"],
+    [F, "body.innerHTML='<div class=\"due-ngrow\"><p class=\"due-ng\">事故報告書を読めなかったため、集計できません。読み直してください。</p><button type=\"button\" class=\"btn sm\" data-act=\"due-reload\">読み直す</button></div>'"],
+    [E, "body.innerHTML=C.statsHtml(C.monthStats(chains,statsYm,statsOpts_()))"],   /* 集計の表（calc の statsHtml が選択肢の名前と件数を esc） */
+    [E, "if(p) p.innerHTML=statsPrintHtml_()"],   /* 集計の紙（固定の印の枠＋statsHtml） */
+    [F, "if(p) p.innerHTML=''"]
   ],
   "hospital-visit-calc.js": [],
   "hv-med-calc.js": [],
@@ -431,8 +439,6 @@ const CENSUS = {
     [F, "$('h-who').innerHTML='<b>入居者を選んでください</b>'"]
   ],
   "equip-log.html": [
-    [F, "g.innerHTML='<h2>この画面は事務所のパソコンで使います</h2><p>この端末は「現場」として設定されているため、設備・修繕の記録は開きません。</p><p><a class=\"btn\" href=\"index.html\">メニューへ戻る</a></p>'"],
-    [F, "if(x) x.innerHTML=''"],
     [E, "if(tab==='map') p.innerHTML=mapHtml_()"],
     [E, "else if(tab==='assets') p.innerHTML=assetsHtml_()"],
     [E, "else if(tab==='events') p.innerHTML=eventsHtml_()"],
@@ -443,11 +449,9 @@ const CENSUS = {
     [E, "w.innerHTML=vendorInner_(id,cur)"],
     [E, "if(c&&form&&form.kind==='card'&&String(form.row.id)===cardFor) c.innerHTML=cardEventsHtml_(form.row)"],
     [E, "d.innerHTML='<div class=\"dlg-in\">'+html+'</div>'"],
-    [F, "d.innerHTML=''"],
-    [E, "if(c&&form&&form.kind==='event'&&form.row) c.innerHTML=filesHtml_(form.row)"],
+    [E, "c.innerHTML=form.row.id!=null?filesHtml_(form.row):pendHtml_()"],   /* 添付の一覧（保存済みは台帳の名前・保存前は選んだファイルの名前。名前・大きさ・blob の URL は全部 esc を通る・2026-12-06） */
+    [E, "if(v) v.innerHTML=viewerHtml_()"],   /* 写真を大きく見る窓（名前・blob の URL は esc を通る） */
     [E, "if(p) p.innerHTML=evPrintHtml_()"],   /* 点検・修繕の記録の紙（2026-11-14）。記録・業者・設備・場所・増やした項目・検索語は全部 esc を通る */
-    [F, "if(p) p.innerHTML=''"],
-    [F, "a.innerHTML='<p>保存していない入力があります。保存せずに閉じますか？</p><div class=\"acts\"><button type=\"button\" class=\"btn\" data-act=\"ask-no\">入力に戻る</button><button type=\"button\" class=\"btn ng\" data-act=\"ask-ok\">保存せずに閉じる</button></div>'"]
   ],
   "care-schedule.html": [
     [E, "p.innerHTML = h"],   /* 「この方の画面 ▾」の一覧。部品（su-resident-hop.js）が全部の値を esc して返す（試験 resident_hop_test） */

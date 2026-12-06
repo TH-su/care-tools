@@ -134,6 +134,22 @@ t('保存済みの事業所の正式名の写しは、施設情報が読めな�
 })());
 t('並び: 発生日の新しい順 → 更新の新しい順', C.sortReports([{ id: 'a', occurred_on: '2026-01-01', updated_at: '1' }, { id: 'b', occurred_on: '2026-02-01', updated_at: '1' }, { id: 'c', occurred_on: '2026-01-01', updated_at: '2' }]).map((x) => x.id).join() === 'b,c,a');
 t('変更の有無は保存の形で比べる（写した正式名は比べない）', C.sameReport(rep, JSON.parse(JSON.stringify(rep))) && !C.sameReport(rep, Object.assign({}, rep, { submit_date: '' })));
+/* 反証レビュー 2026-12-06: 「この報告を市へ出した」の印 sent（既定 false・真の時だけ true・続報では false に戻す・紙・未記入の数には出さない） */
+t('印 sent は既定 false・normData は真偽の true の時だけ true', C.blankData().sent === false && C.blankReport({ id: 'K001' }, '2026-11-28').data.sent === false
+  && C.normData({ sent: true }).sent === true && C.normData({ sent: 'true' }).sent === false && C.normData({ sent: 1 }).sent === false && C.normData({}).sent === false && C.KEYS.indexOf('sent') >= 0);
+t('続報（第n報・最終報告）を写す時は sent を false に戻す', (function () {
+  const sentRow = Object.assign({}, row, { data: Object.assign({}, row.data, { sent: true }) });
+  return C.fromRow(sentRow).data.sent === true && C.followUp(sentRow, 'nth', '2026-11-28').data.sent === false && C.followUp(sentRow, 'final', '2026-11-28').data.sent === false;
+})());
+t('sent の違いは「変更あり」・保存の本文の data に入る', (function () {
+  const on = JSON.parse(JSON.stringify(rep)); on.data.sent = true;
+  return !C.sameReport(rep, on) && C.toSave(on, FAC).data.sent === true && C.toSave(rep, FAC).data.sent === false && C.sameReport(on, JSON.parse(JSON.stringify(on)));
+})());
+t('sent は紙と未記入の数を変えない', (function () {
+  const d0 = JSON.parse(JSON.stringify(rep.data)), d1 = Object.assign({}, d0, { sent: true });
+  const m = (d) => C.paperHtml({ data: d, kind: 'first', no: '', submit: '2026-02-16', fac: FAC, over: {} });
+  return m(d0) === m(d1) && JSON.stringify(C.missing(d0)) === JSON.stringify(C.missing(d1));
+})());
 
 group('6. 未記入の数');
 const m0 = C.missing(C.blankData());
@@ -391,6 +407,184 @@ group('控えのファイル（.txt）から欄へ入れる（2026-12-05）');
   t('入れた後も元の data は変えず、ほかの欄は残る', d.detail === '前に書いた文' && nd.detail === r.fields.detail && nd.name === d.name && C.checkReport({ data: nd, report_kind: 'first', report_no: '', submit_date: '', resident_id: 'x', occurred_on: '' }).every((e) => e.indexOf('時刻') < 0));
   t('文字の欄の中の < > はそのまま文字として持つ（紙と画面はエスケープして描く）', C.parseImport('◆発生時の対応：<b>x</b>').fields.response === '<b>x</b>'
     && C.paperHtml({ data: C.applyImport(C.blankData(), { response: '<b>x</b>' }), kind: 'first', fac: FAC, over: {} }).indexOf('<b>x</b>') < 0);
+}
+
+
+group('期限の見張り（2026-12-06）: 施設情報の deadlines の確かめ');
+{
+  const OK = { firstDays: 5, firstNote: '見本の注記', finalDays: 30, finalNote: '見本の最終の注記', sourceUrl: 'https://example.jp/accident', checkedOn: '2026-12-06' };
+  const dl = (o) => C.deadlinesOf({ deadlines: Object.assign({}, OK, o) });
+  const strip = (o) => { const x = Object.assign({}, OK); Object.keys(o).forEach((k) => { if (o[k] === undefined) delete x[k]; else x[k] = o[k]; }); return C.deadlinesOf({ deadlines: x }); };
+  t('正しい形は全部の項目を返す', JSON.stringify(dl({}).dl) === JSON.stringify(OK) && dl({}).bad.length === 0, dl({}));
+  t('deadlines が無い・accidentReport が無い時は dl:null・bad なし', C.deadlinesOf({ officeNames: {} }).dl === null && C.deadlinesOf({}).bad.length === 0 && C.deadlinesOf(null).dl === null && C.deadlinesOf(undefined).bad.length === 0);
+  t('任意の項目は書かなくてよい（finalDays は null・注記は空）', (function () { const r = strip({ firstNote: undefined, finalDays: undefined, finalNote: undefined }); return r.dl && r.dl.finalDays === null && r.dl.firstNote === '' && r.dl.finalNote === '' && r.bad.length === 0; })());
+  t('必須が崩れたら丸ごと捨てる（firstDays 0・31・小数・文字／URL が http・空白・引用符・301字／日付が無い日）',
+    [{ firstDays: 0 }, { firstDays: 31 }, { firstDays: 2.5 }, { firstDays: '5' }, { sourceUrl: 'http://example.jp/a' }, { sourceUrl: 'https://example.jp/a b' }, { sourceUrl: 'https://example.jp/"x' },
+      { sourceUrl: 'https://example.jp/' + 'a'.repeat(290) }, { sourceUrl: 'https://example.jp/<x>' }, { checkedOn: '2026-02-30' }, { checkedOn: '2026/12/06' }]
+      .every((o) => dl(o).dl === null && dl(o).bad.length >= 1)
+    && strip({ firstDays: undefined }).dl === null && strip({ sourceUrl: undefined }).dl === null && strip({ checkedOn: undefined }).dl === null);
+  t('知らない鍵があれば丸ごと捨て、鍵の名前と値は理由に出さない', (function () { const r = dl({ secretTel: '000-0000' }); return r.dl === null && r.bad.length === 1 && r.bad.every((b) => b.why.indexOf('secretTel') < 0 && b.why.indexOf('000-0000') < 0 && b.where === 'accidentReport.deadlines'); })());
+  t('塊でない deadlines は bad', C.deadlinesOf({ deadlines: '5日' }).dl === null && C.deadlinesOf({ deadlines: [] }).bad.length === 1 && C.deadlinesOf({ deadlines: null }).bad.length === 1);
+  t('任意の項目だけ崩れたらその項目だけ捨てる（finalDays 0・366・注記 81字・改行・< ）', (function () {
+    const a = dl({ finalDays: 366 }), b = dl({ firstNote: 'あ'.repeat(81) }), c = dl({ finalNote: '見本\n注記' }), d = dl({ firstNote: '<b>' }), e = dl({ finalDays: 0 });
+    return a.dl && a.dl.finalDays === null && a.bad.length === 1 && b.dl && b.dl.firstNote === '' && b.bad.length === 1 && c.dl && c.dl.finalNote === '' && d.dl && d.dl.firstNote === '' && e.dl && e.dl.finalDays === null
+      && [a, b, c, d].every((r) => r.bad.every((x) => x.why.indexOf('あああ') < 0 && x.why.indexOf('<b>') < 0));
+  })());
+  t('accidentLabelsOf は deadlines を知らない項目にしない（ここでは確かめない）', C.accidentLabelsOf({ deadlines: { firstDays: 99 } }, FAC.offices).bad.length === 0
+    && C.accidentLabelsOf({ other: 1 }, FAC.offices).bad[0].why.indexOf('officeNames・officeAddresses・deadlines') >= 0);
+}
+
+group('日付の数え方・鎖・見張り');
+{
+  t('addDays・daysBetween は日付の文字だけで数える（月末・閏年・年またぎ）', C.addDays('2026-12-30', 5) === '2027-01-04' && C.addDays('2028-02-28', 1) === '2028-02-29' && C.addDays('2026-03-01', -365) === '2025-03-01'
+    && C.daysBetween('2026-12-30', '2027-01-04') === 5 && C.daysBetween('2027-01-04', '2026-12-30') === -5 && C.daysBetween('x', '2026-01-01') === null && C.addDays('2026-02-30', 1) === '');
+  t('addMonths（年またぎ）', C.addMonths('2027-01', -1) === '2026-12' && C.addMonths('2026-12', 1) === '2027-01' && C.addMonths('2026-03', -11) === '2025-04' && C.addMonths('2026-13', 1) === '');
+  const R = (id, o) => Object.assign({ id, resident_id: 'R9001', resident_name: '架空乃 花子', occurred_on: '2026-12-01', report_kind: 'first', report_no: null, submit_date: null, prev_id: null, updated_at: '2026-12-01T10:00:00Z', kind: ['fall'], place: ['room1'], careLevel: '要介護2', occurHour: '6' }, o);
+  const TD = '2026-12-06';
+  const rows = [R('a1', { submit_date: '2026-12-03', sent: true }), R('a2', { prev_id: 'a1', report_kind: 'nth', report_no: 2, updated_at: '2026-12-04T10:00:00Z', kind: ['drop'] }),
+    R('b1', { resident_id: 'R9002', resident_name: '架空 二', occurred_on: '2026-12-05' }),
+    R('c1', { prev_id: 'c2' }), R('c2', { prev_id: 'c1', report_kind: 'final', updated_at: '2026-11-01T00:00:00Z' }),
+    R('d1', { prev_id: 'zz-none' })];
+  const ch = C.chainsOf(rows, TD);
+  const of = (id) => ch.find((c) => c.rowIds.indexOf(id) >= 0);
+  t('続報は prev_id でたどって1つの鎖にまとめる・latest は番号の大きい続報', of('a1') === of('a2') && of('a1').rootId === 'a1' && of('a1').latest.id === 'a2' && of('a1').firstDone === true && of('a1').finalDone === false);
+  t('輪になった prev_id は1つの鎖（根は輪の中のいちばん小さい id）・final が latest', of('c1') === of('c2') && of('c1').rootId === 'c1' && of('c1').latest.id === 'c2');
+  t('行に無い prev_id はそこで止める（自分が根）', of('d1').rootId === 'd1' && of('d1').rowIds.length === 1);
+  t('鎖の数は事故の数（4つ）', ch.length === 4, ch.map((c) => c.rowIds));
+  t('提出日が今日より先・無い時は済みにしない', C.chainsOf([R('x1', { submit_date: '2026-12-07', sent: true })], TD)[0].firstDone === false && C.chainsOf([R('x1', { submit_date: null, sent: true })], TD)[0].firstDone === false
+    && C.chainsOf([R('x1', { submit_date: '2026-12-06', sent: true })], TD)[0].firstDone === true);
+  /* 反証レビュー 2026-12-06: 提出日は書く時に今日が入るので、保存しただけ（印 sent が偽）では出したことにしない */
+  t('印 sent が無い・偽なら提出日が今日以前でも済みにしない（保存しただけ・印の無い前の報告）', C.chainsOf([R('x1', { submit_date: '2026-12-06' })], TD)[0].firstDone === false
+    && C.chainsOf([R('x1', { submit_date: '2026-12-01', sent: false })], TD)[0].firstDone === false && C.chainsOf([R('x1', { submit_date: '2026-12-01', sent: 'true' })], TD)[0].firstDone === false
+    && C.chainsOf([R('x1', { submit_date: '2026-12-01', data: { sent: true } })], TD)[0].firstDone === true);
+  const DL = { firstDays: 5, firstNote: '', finalDays: 30, finalNote: '', sourceUrl: 'https://example.jp/accident', checkedOn: '2026-12-06' };
+  const w = C.watchList(ch, DL, TD);
+  t('第1報がまだ→第1報の期限（発生日＋5日）', (function () { const x = w.find((i) => i.rootId === 'b1'); return x && x.stage === 'first' && x.due === '2026-12-10' && x.days === 4; })(), w);
+  t('第1報を出した→最終報告の期限（発生日＋30日）・latest の id を持つ', (function () { const x = w.find((i) => i.rootId === 'a1'); return x && x.stage === 'final' && x.due === '2026-12-31' && x.latestId === 'a2'; })(), w);
+  t('最終報告を出していない鎖だけ（c は final が未提出なので残る）', w.length === 4);
+  t('最終報告を出した鎖は見張らない', C.watchList(C.chainsOf([R('f1', { submit_date: '2026-12-02', sent: true }), R('f2', { prev_id: 'f1', report_kind: 'final', submit_date: '2026-12-05', sent: true })], TD), DL, TD).length === 0);
+  t('最終報告を保存しただけ（sent 偽）では見張りから消えない（最終報告の期限で出る）', (function () {
+    const x = C.watchList(C.chainsOf([R('f1', { submit_date: '2026-12-02', sent: true }), R('f2', { prev_id: 'f1', report_kind: 'final', submit_date: '2026-12-05' })], TD), DL, TD);
+    return x.length === 1 && x[0].stage === 'final' && x[0].due === '2026-12-31';
+  })());
+  t('第1報を保存しただけ（sent 偽）では第1報の期限が出る・sent 真で提出日が今日以前なら出ない・提出日が先なら出る', (function () {
+    const w0 = C.watchList(C.chainsOf([R('s1', { submit_date: TD, sent: false })], TD), DL, TD);
+    const w1 = C.watchList(C.chainsOf([R('s1', { submit_date: TD, sent: true })], TD), DL, TD);
+    const w2 = C.watchList(C.chainsOf([R('s1', { submit_date: '2026-12-08', sent: true })], TD), DL, TD);
+    return w0.length === 1 && w0[0].stage === 'first' && w0[0].due === '2026-12-06' && w1.length === 1 && w1[0].stage === 'final' && w2.length === 1 && w2[0].stage === 'first';
+  })());
+  /* 構造の検品 2026-12-06 の 7: 第1報が出ていなくても、同じ鎖に出した第n報か最終報告があれば第1報は済み（仮置き） */
+  t('出した第n報があれば第1報は済み（第1報の印が無くても）', (function () {
+    const c = C.chainsOf([R('k1', { submit_date: '2026-12-02' }), R('k2', { prev_id: 'k1', report_kind: 'nth', report_no: 2, submit_date: '2026-12-04', sent: true })], TD)[0];
+    const x = C.watchList([c], DL, TD);
+    return c.firstDone === true && c.finalDone === false && x.length === 1 && x[0].stage === 'final';
+  })());
+  t('出した最終報告だけの鎖は第1報も最終報告も済み', (function () { const c = C.chainsOf([R('k1'), R('k3', { prev_id: 'k1', report_kind: 'final', submit_date: '2026-12-04', sent: true })], TD)[0]; return c.firstDone === true && c.finalDone === true; })());
+  /* 構造の検品 2026-12-06 の 1: 取り消した行も鎖をつなぐのに使い、数える・見張る・latest・出したかは取り消していない行だけ */
+  const CX = [R('t1', { submit_date: '2026-12-02', sent: true }), R('t2', { prev_id: 't1', report_kind: 'nth', report_no: 2, cancelled_at: '2026-12-03T00:00:00Z' }),
+    R('t3', { prev_id: 't2', report_kind: 'final', submit_date: '2026-12-05', sent: true, updated_at: '2026-12-05T00:00:00Z' })];
+  t('途中の報告を取り消しても鎖は1つ（第1報←取り消した第2報←最終報告）・見張りに出ない', (function () {
+    const c = C.chainsOf(CX, TD);
+    return c.length === 1 && c[0].rootId === 't1' && c[0].rowIds.join() === 't1,t3' && c[0].latest.id === 't3' && c[0].finalDone === true && C.watchList(c, DL, TD).length === 0;
+  })(), C.chainsOf(CX, TD).map((c) => c.rowIds));
+  t('取り消しを挟んだ鎖も集計は1件で再発0', (function () {
+    const st = C.monthStats(C.chainsOf(CX, TD), '2026-12'); const rc = st.groups.find((x) => x.key === 'recur').rows;
+    return st.total.cur === 1 && rc[0].cur === 0 && rc[1].cur === 1;
+  })());
+  t('取り消していない行が無い鎖は捨てる・取り消した行は latest にも出したかにも使わない', (function () {
+    const a = C.chainsOf([R('g1', { cancelled_at: '2026-12-02' }), R('g2', { prev_id: 'g1', report_kind: 'nth', report_no: 2, cancelled_at: '2026-12-02' })], TD);
+    const b = C.chainsOf([R('h1'), R('h2', { prev_id: 'h1', report_kind: 'final', submit_date: '2026-12-02', sent: true, cancelled_at: '2026-12-03' })], TD);
+    return a.length === 0 && b.length === 1 && b[0].latest.id === 'h1' && b[0].firstDone === false && b[0].finalDone === false && b[0].rowIds.join() === 'h1';
+  })());
+  t('取り消した根の発生日・名前は使わない（取り消していない行から取る）', (function () {
+    const c = C.chainsOf([R('u1', { occurred_on: '2026-11-01', resident_name: '取消乃 根', cancelled_at: '2026-12-01' }), R('u2', { prev_id: 'u1', report_kind: 'nth', report_no: 2, occurred_on: null, resident_name: '架空乃 花子' })], TD)[0];
+    return c.rootId === 'u1' && c.occurred_on === '' && c.resident_name === '架空乃 花子' && c.latest.id === 'u2';
+  })());
+  t('finalDays が無い時は最終報告の期限なし（due・days が null・並びは最後）', (function () {
+    const x = C.watchList(ch, Object.assign({}, DL, { finalDays: null }), TD); const last = x[x.length - 1];
+    return last.due === null && last.days === null && last.stage === 'final' && x[0].due !== null;
+  })());
+  t('期限の早い順（過ぎた方が先）', (function () { const x = C.watchList(C.chainsOf([R('p1', { occurred_on: '2026-11-20' }), R('p2', { occurred_on: '2026-12-04' })], TD), DL, TD); return x[0].rootId === 'p1' && x[0].days === -11 && x[1].days === 3; })());
+  /* 構造の検品 2026-12-06 の 2: 発生日の無い事故も見張りから漏らさない（期限を数えられない行・並びは最後） */
+  t('deadlines が無い時は見張らない', C.watchList(ch, null, TD).length === 0);
+  t('発生日の無い鎖は期限を数えられない行で出す（due・days が null・noDate・並びは最後・最終報告を出したら出ない）', (function () {
+    const x = C.watchList(C.chainsOf([R('n1', { occurred_on: null }), R('p9', { occurred_on: '2026-12-04' }), R('n2', { resident_id: 'R9', occurred_on: '2026/12/01', submit_date: '2026-12-02', sent: true }),
+      R('n3', { resident_id: 'R8', occurred_on: null, report_kind: 'final', submit_date: '2026-12-02', sent: true })], TD), Object.assign({}, DL, { finalDays: null }), TD);
+    const nd = x.filter((i) => i.noDate);
+    return x.length === 3 && x[0].rootId === 'p9' && nd.length === 2 && x[1].noDate && x[2].noDate && nd.every((i) => i.due === null && i.days === null && i.occurred_on === '')
+      && nd.find((i) => i.rootId === 'n1').stage === 'first' && nd.find((i) => i.rootId === 'n2').stage === 'final' && JSON.parse(C.menuDue(x, TD)).open === 2;
+  })());
+  t('期限なし（最終報告の日数なし）の行は発生日なしの行より前', (function () {
+    const x = C.watchList(C.chainsOf([R('n1', { occurred_on: null }), R('q1', { resident_id: 'R7', submit_date: '2026-12-02', sent: true })], TD), Object.assign({}, DL, { finalDays: null }), TD);
+    return x.length === 2 && x[0].rootId === 'q1' && !x[0].noDate && x[0].due === null && x[1].noDate === true;
+  })());
+  t('daysText', C.daysText(-2) === '2日過ぎ' && C.daysText(0) === '今日まで' && C.daysText(3) === 'あと3日' && C.daysText(null) === '');
+  const md = C.menuDue(w, TD);
+  t('menuDue は期限の日付と期限なしの件数だけ（氏名・番号・発生日を入れない）', (function () {
+    const o = JSON.parse(md);
+    return o.v === 1 && o.at === TD && o.acc === true && Array.isArray(o.due) && o.open === 0 && md.indexOf('架空') < 0 && md.indexOf('R900') < 0 && md.indexOf('2026-12-01') < 0 && C.MENU_DUE_KEY === 'acc_menu_due';
+  })(), md);
+  t('menuDue は 500件まで・日付でない today は null・期限なしは open', JSON.parse(C.menuDue(Array(600).fill({ due: '2026-12-10' }), TD)).due.length === 500 && C.menuDue([], '2026/12/06') === null
+    && JSON.parse(C.menuDue([{ due: null }, { due: null }], TD)).open === 2);
+  t('acc_view は home・stats だけ（ほかは home）', C.pickView('stats') === 'stats' && C.pickView('home') === 'home' && C.pickView('work') === 'home' && C.pickView(null) === 'home');
+}
+
+group('月ごとの集計');
+{
+  const R = (id, o) => Object.assign({ id, resident_id: 'R9001', resident_name: '架空乃 花子', occurred_on: '2026-03-10', report_kind: 'first', report_no: null, submit_date: null, prev_id: null, updated_at: '2026-03-10T00:00:00Z', kind: ['fall'], place: ['room1'], careLevel: '要介護2', occurHour: '6' }, o);
+  const rows = [
+    R('m1', { kind: ['fall'], occurHour: '2' }),
+    R('m2', { prev_id: 'm1', report_kind: 'final', updated_at: '2026-03-20T00:00:00Z', kind: ['fall', 'choke'], occurHour: '3', place: ['toilet', 'other'] }),
+    R('m3', { resident_id: 'R9002', occurred_on: '2026-03-15', kind: [], place: null, careLevel: '', occurHour: '' }),
+    R('m4', { resident_id: 'R9003', occurred_on: '2026-02-01', kind: ['med'], careLevel: '要支援1', occurHour: '23' }),
+    R('m5', { resident_id: 'R9004', occurred_on: '2025-04-01', kind: ['drop'] }),
+    R('m6', { resident_id: 'R9005', occurred_on: '2025-03-31', kind: ['drop'] }),
+    R('m7', { resident_id: 'R9006', occurred_on: null })
+  ];
+  const st = C.monthStats(C.chainsOf(rows, '2026-12-06'), '2026-03');
+  const g = (k) => st.groups.find((x) => x.key === k);
+  const row = (k, label) => g(k).rows.find((r) => r.label === label);
+  t('続報・最終報告は1件にまとめる（今月2件・前月1件・12か月4件）', st.total.cur === 2 && st.total.prev === 1 && st.total.y12 === 4, st.total);
+  t('事故の種別は latest の値で数え、複数はそれぞれに数える', row('kind', '転倒').cur === 1 && row('kind', '誤嚥・窒息').cur === 1 && row('kind', '未記入').cur === 1 && row('kind', '誤薬、与薬もれ等').prev === 1 && row('kind', '転落').y12 === 1);
+  t('時間帯の境（2時は0〜2時台・3時は3〜5時台・23時は21〜23時台・空は未記入）', row('band', '3〜5時台').cur === 1 && row('band', '0〜2時台').cur === 0 && row('band', '未記入').cur === 1 && row('band', '21〜23時台').prev === 1
+    && g('band').rows.length === 9 && g('band').rows[0].label === '0〜2時台'
+    && C.monthStats(C.chainsOf([R('h2', { occurHour: '2' })], '2026-12-06'), '2026-03').groups[1].rows[0].cur === 1);
+  t('発生場所（複数・その他はそのまま「その他」・未記入）', row('place', 'トイレ').cur === 1 && row('place', 'その他').cur === 1 && row('place', '未記入').cur === 1 && row('place', '居室（個室）').y12 === 2);
+  t('要介護度（未記入）', row('careLevel', '要介護2').cur === 1 && row('careLevel', '未記入').cur === 1 && row('careLevel', '要支援1').prev === 1);
+  t('群の並びと名前', st.groups.map((x) => x.label).join() === '事故の種別,時間帯,発生場所,要介護度,再発の有無' && g('kind').rows.length === C.OPTS.kind.opts.length + 1 && g('kind').multi === true && g('band').multi === false);
+  t('発生日の無い報告は数えず件数を notes に', st.notes.noDate === 1);
+  t('年またぎ: 2027-01 の前月は 2026-12', (function () { const s2 = C.monthStats(C.chainsOf([R('y1', { occurred_on: '2026-12-31' }), R('y2', { resident_id: 'R9', occurred_on: '2027-01-01' })], '2027-01-05'), '2027-01'); return s2.prevYm === '2026-12' && s2.total.cur === 1 && s2.total.prev === 1 && s2.total.y12 === 2; })());
+  t('月の形が違えば null', C.monthStats([], '2026-3') === null && C.monthStats([], '2026-13') === null);
+  const recurOf = (list, ym) => C.monthStats(C.chainsOf(list, '2027-12-31'), ym).groups.find((x) => x.key === 'recur').rows;
+  t('再発: 同じ日の2件は早い時刻の方が初回・後が再発', (function () { const r = recurOf([R('s1', { occurred_on: '2026-03-10', occurHour: '9' }), R('s2', { occurred_on: '2026-03-10', occurHour: '5' })], '2026-03'); return r[0].cur === 1 && r[1].cur === 1; })());
+  t('再発: 366日前の前の事故は初回（前の事故が集計の月の外でも見る）', (function () { const r = recurOf([R('o1', { occurred_on: '2025-03-09' }), R('o2', { occurred_on: '2026-03-10' })], '2026-03'); return r[0].cur === 0 && r[1].cur === 1; })());
+  t('再発: 365日前の前の事故は再発', (function () { const r = recurOf([R('o1', { occurred_on: '2025-03-10' }), R('o2', { occurred_on: '2026-03-10' })], '2026-03'); return r[0].cur === 1 && r[1].cur === 0; })());
+  t('再発: 別の方の事故は数えない', (function () { const r = recurOf([R('q1', { resident_id: 'R1', occurred_on: '2026-03-01' }), R('q2', { resident_id: 'R2', occurred_on: '2026-03-02' })], '2026-03'); return r[1].cur === 2 && r[0].cur === 0; })());
+  const html = C.statsHtml(C.monthStats(C.chainsOf(rows.concat([R('z1', { occurred_on: '2026-03-02', placeOther: 'ベランダ', kindOther: 'ベランダ', place: ['other'] })]), '2026-12-06'), '2026-03'));
+  t('集計の HTML に氏名・番号・その他の文が出ない', html.indexOf('架空乃') < 0 && html.indexOf('花子') < 0 && html.indexOf('R9001') < 0 && html.indexOf('ベランダ') < 0 && /事故の集計　2026年3月/.test(html));
+  t('集計の HTML に注記（まとめて1件・複数・再発の仮の決まり・発生日なしの件数）', html.indexOf('続報・最終報告をまとめて1件と数えます') >= 0 && html.indexOf('合計が件数と合わないことがあります') >= 0
+    && html.indexOf('再発の数え方：同じ方の前の事故から1年以内（仮の決まり）') >= 0 && html.indexOf('発生日の無い報告書 1件は数えていません') >= 0);
+  t('集計の HTML は型の名前が as- だけ・値は esc を通す', (function () {
+    const cls = [...html.matchAll(/class="([^"]+)"/g)].flatMap((m) => m[1].split(' '));
+    const fake = { ym: '2026-03', prevYm: '2026-02', fromYm: '2025-04', total: { cur: 1, prev: 0, y12: 1 }, notes: { noDate: 0 }, groups: [{ key: 'kind', label: '<i>x</i>', multi: false, rows: [{ label: '<b>y</b>', cur: 1, prev: 0, y12: 1 }] }] };
+    const h2 = C.statsHtml(fake);
+    return cls.length > 5 && cls.every((c) => /^as-/.test(c)) && h2.indexOf('<b>y</b>') < 0 && h2.indexOf('&lt;b&gt;y') >= 0 && h2.indexOf('<i>x</i>') < 0;
+  })());
+  t('月が無い時の HTML', C.statsHtml(null).indexOf('as-none') >= 0);
+  /* 構造の検品 2026-12-06 の 10・4 */
+  t('再発は鎖を作る時に1回だけ作って鎖に持たせ、monthStats はそれを使う', (function () {
+    const c = C.chainsOf([R('v1', { occurred_on: '2026-03-01' }), R('v2', { occurred_on: '2026-03-05' }), R('v3', { occurred_on: null })], '2026-12-06');
+    const v2 = c.find((x) => x.rootId === 'v2'), v1 = c.find((x) => x.rootId === 'v1'), v3 = c.find((x) => x.rootId === 'v3');
+    const flipped = c.map((x) => Object.assign({}, x, { recur: !x.recur }));
+    const rc = C.monthStats(flipped, '2026-03').groups.find((x) => x.key === 'recur').rows;
+    return v2.recur === true && v1.recur === false && v3.recur === false && rc[0].cur === 1 && rc[1].cur === 1
+      && C.monthStats(flipped.filter((x) => x.rootId === 'v1'), '2026-03').groups.find((x) => x.key === 'recur').rows[0].cur === 1;
+  })());
+  t('上限に当たった注記（opts.cap）は集計の HTML に出る（画面と紙で同じ）・無ければ出ない', (function () {
+    const ch2 = C.chainsOf([R('w1')], '2026-12-06');
+    const h1 = C.statsHtml(C.monthStats(ch2, '2026-03', { cap: 5000 })), h0 = C.statsHtml(C.monthStats(ch2, '2026-03'));
+    return h1.indexOf('新しい方から5000件だけを数えています（それより古い分は数えていません）') >= 0 && h0.indexOf('件だけを数えています') < 0 && C.monthStats(ch2, '2026-03').notes.cap === 0;
+  })());
 }
 
 say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
