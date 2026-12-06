@@ -8,10 +8,10 @@
  *   grid.js     render・renderSplit（buildSheet）… 職員の氏名・ID・勤務条件メモ・今月の連絡・セルの記号・希望休・祝日名・印刷の題・グループの色 → esc 済み
  *               renderMetrics … 計算した数字だけ（固定文＋数値）
  *               showPalette   … 記号のコード・名称・色・最近使った記号 → esc 済み／★色の履歴（端末に残る色）→ esc が無かった。直した
- *   app.js      renderLayerBar … 編集用タブの名前・ID → esc 済み（escText）
- *               showHistory    … 変更履歴の日時・月・レイヤ・内容 → esc 済み（escText）
+ *   app.js      renderLayerBar … 編集用タブの名前・ID → esc 済み（escText・2026-12-06 から ShiftEsc.esc）
+ *               showHistory    … 変更履歴の日時・月・レイヤ・内容 → esc 済み（escText・2026-12-06 から ShiftEsc.esc）
  *               起動の失敗の帯（insertAdjacentHTML）… ★エラー文（同期先から届いた文が混ざりうる）→ esc が無かった。直した
- *               renderHiddenStaff_（非表示職員の窓・2026-12-02）… 職員の氏名・ID → esc 済み（escText）・グループ名・出ない理由・説明は固定文
+ *               renderHiddenStaff_（非表示職員の窓・2026-12-02）… 職員の氏名・ID → esc 済み（escText・2026-12-06 から ShiftEsc.esc）・グループ名・出ない理由・説明は固定文
  *   master.js   renderRescueList（2か所）… 退避データの対象・目安 → esc 済み（無い時は固定文）
  *               renderStaff … 氏名・資格・freee コード・許可パターン・メモ・退職月 → esc 済み
  *               editStaff（openDrawer）… 氏名・職種・兼務・雇用形態・勤務形態・起算日・freee コード・メモ・退職月 → esc 済み／
@@ -311,7 +311,8 @@ console.log('— シフト作成 —');
   const appSrc = section(APP, 'src/ui/app.js');
   vm.runInContext(section(APP, 'src/logic/esc.js'), win);
   vm.runInContext([
-    grabLine(appSrc, /function escText\(t\) \{[^\n]*\}/),
+    /* 2026-12-06 から app.js は包み escText を持たず ShiftEsc.esc（上の esc.js）を直に呼ぶ（本人指示「esc の重複を1つに」）。前の形の1枚ではそのまま包みを切り出す */
+    (/function escText\(t\) \{[^\n]*\}/.test(appSrc) ? grabLine(appSrc, /function escText\(t\) \{[^\n]*\}/) : (/escText\(/.test(appSrc) ? 'throw new Error("escText の定義が無いのに呼ぶ所がある")' : '')),
     'function fmtDateTime(){ return ""; }',
     'var M = {' + grabMethod(appSrc, 'renderLayerBar') + ',' + grabMethod(appSrc, 'showHistory') + '};'
   ].join('\n'), win);
