@@ -38,6 +38,12 @@
 .ms-field { display: flex; flex-direction: column; gap: 4px; font-size: 0.9375rem; font-weight: 700; }
 .ms-field input { max-width: none; width: 16em; }
 .ms-field.mk input { width: 6em; }
+/* 施設で足したタイル（2026-12-06 本人指示）。リンク先と説明は長いので広く */
+.ms-field.href input { width: 26em; }
+.ms-field.note input { width: 20em; }
+.ms-field select { min-height: 44px; padding: 6px 10px; border: 1px solid var(--g3); border-radius: 10px; font: inherit; font-size: 1rem; color: var(--g9); }
+.ms-field select:focus-visible { outline: 3px solid var(--pri); outline-offset: 2px; }
+.ms-tile-form .ms-chk { align-self: flex-end; }
 .ms-err { flex-basis: 100%; margin: 0; color: var(--ng); font-weight: 700; }
 .ms-err:empty { display: none; }
 .ms-add { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -49,7 +55,7 @@
   .ms-list li > .ms-roles { grid-area: roles; }
   .ms-list li > .ms-to { grid-area: to; }
   .ms-to select { max-width: none; flex: 1; }
-  .ms-field, .ms-field input { width: 100%; }
+  .ms-field, .ms-field input, .ms-field.href input, .ms-field.note input, .ms-field select { width: 100%; }
 }
 /* メニューの毬の柄（施設の既定・2026-10-26 代表者の決定）。見本つきの2つの選択。文字ごと押せる・押せる高さは44px以上（HIG） */
 .ms-ball { display: flex; gap: 10px; flex-wrap: wrap; margin: 4px 0 8px; }

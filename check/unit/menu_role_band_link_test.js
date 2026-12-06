@@ -12,12 +12,13 @@ let ok = 0, ng = 0;
 function t(name, cond, extra){ if(cond){ ok++; console.log('  ✓ ' + name); } else { ng++; console.log('  ✗ ' + name + (extra !== undefined ? '  → ' + JSON.stringify(extra) : '')); } }
 
 const bandSrc = (SRC.match(/  var BAND = \{[\s\S]*?\};\n/) || [''])[0];
-const i = SRC.indexOf('  function drawRole(state) {');
+const i = SRC.indexOf('  function drawRole(state');
 const j = SRC.indexOf('\n  }\n', i);
 const drawSrc = i >= 0 && j > i ? SRC.slice(i, j + 4) : '';
 t('BAND と drawRole を切り出せる', !!bandSrc && !!drawSrc);
 
-function run(state, field){
+const MENU = fs.readFileSync(path.join(ROOT, 'su-menu.js'), 'utf8');
+function run(state, field, name){
   const kids = [];
   const band = { textContent: '', hidden: true, attrs: {},
     setAttribute(k, v){ this.attrs[k] = v; },
@@ -28,8 +29,11 @@ function run(state, field){
     createTextNode: (s) => ({ text: s }),
     createElement: (tag) => ({ tag, href: '', className: '', textContent: '' })
   };
-  const ctx = vm.createContext({ document });
-  vm.runInContext(bandSrc + drawSrc + '\ndrawRole(' + JSON.stringify(state) + ');', ctx);
+  const win = {};
+  const ctx = vm.createContext({ document, window: win, localStorage: { getItem: () => null, setItem(){}, removeItem(){} } });
+  ctx.window = ctx;
+  if (name !== undefined) vm.runInContext(MENU, ctx);   // 名前を出す場面だけ su-menu.js（SUMenu.bandText）を読む
+  vm.runInContext(bandSrc + drawSrc + '\ndrawRole(' + JSON.stringify(state) + (name !== undefined ? ', ' + JSON.stringify(name) : '') + ');', ctx);
   return { band, kids };
 }
 
@@ -55,6 +59,26 @@ for (const [st, txt] of [['admin', '管理者としてログイン中'], ['offic
 {
   const r = run('unsure', true);
   t('確かめられない（現場の端末）: 何も足さない（ログインの記録はある）', r.kids.length === 0);
+}
+/* 2026-12-06 本人指示: 表示名があれば「○○でログイン中（役割）」。無い時・形が違う時は今までの文 */
+for (const [st, txt] of [['admin', '架空 太郎でログイン中（管理者）'], ['office', '架空 太郎でログイン中（事務所）'], ['field', '架空 太郎でログイン中（現場）']]) {
+  const r = run(st, false, '架空 太郎');
+  t(st + ': 名前があれば「○○でログイン中（役割）」', r.band.textContent === txt && r.kids.length === 0, r.band.textContent);
+}
+{
+  t('名前が空なら今までの文', run('admin', false, '').band.textContent === '管理者としてログイン中');
+  t('名前が空白だけなら今までの文', run('office', false, '   ').band.textContent === '事務所としてログイン中');
+  t('名前に改行などが入っていれば今までの文', run('admin', false, 'a\nb').band.textContent === '管理者としてログイン中');
+  t('名前が41字なら今までの文', run('admin', false, 'あ'.repeat(41)).band.textContent === '管理者としてログイン中');
+  t('名前の前後の空白は除く', run('field', false, ' 架空 ').band.textContent === '架空でログイン中（現場）');
+  const r = run('none', false, '架空 太郎');
+  t('ログインしていない時は名前を出さない', r.band.textContent === 'ログインしていません');
+  t('確かめ中は名前を出さない', run('pending', false, '架空 太郎').band.textContent === 'ログインを確かめています…');
+  t('名前は textContent で入れる（タグの形の名前もそのまま文字）', run('admin', false, '<b>x</b>').band.textContent === '<b>x</b>でログイン中（管理者）');
+}
+{
+  t('メニュー: 名前は確かめが ok の時だけ帯に渡す', /drawRole\(kind === 'error' \? 'unsure' : \(role \|\| 'none'\), kind === 'ok' && info \? info\.name : ''\)/.test(SRC));
+  t('su-menu.js: 名前を端末に残さない（控えに name を書かない）', !/setItem\([^)]*name/.test(MENU) && /writeCache\(r\.role, r\.config\)/.test(MENU));
 }
 {
   const r = run('壊れた値', false);
