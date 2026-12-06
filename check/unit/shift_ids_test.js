@@ -15,7 +15,9 @@ const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..', '..');
-const HTML = fs.readFileSync(process.env.SHIFT_HTML || path.join(ROOT, 'shift-app.html'), 'utf8');
+/* 2026-12-07 から画面のスクリプトは部品 shift-app-*.js にある。画面が読む部品を元の位置へ戻した形で読む（前の1枚の形もそのまま通る・shift-app-view.js） */
+const HTML_FILE = process.env.SHIFT_HTML || path.join(ROOT, 'shift-app.html');
+const HTML = require('./shift-app-view.js').shiftAppView(path.dirname(HTML_FILE), fs.readFileSync(HTML_FILE, 'utf8'));
 
 /* 組み立ての区切り「/* ===== src/logic/<名前> ===== *\/」から、次の行頭の区切りの手前までを切り出す */
 /* 勤務表の解析の3つ（symbols・timecalc・aggregate）は、2026-12-05 から共通の部品 shift-parse.js に1本だけある（本人指示「二重の解析を共通の部品にまとめる」）。
