@@ -817,6 +817,105 @@
     });
     return out.slice(0, 12);
   }
+  /* ── 項目ごとの短い所見（2026-12-06 本人指示） ── */
+  var EVAL_NOTE_MAX = 100;
+  /* 所見を整える: 今の項目だけ・改行とタブは空白に・前後の空白を除く・100字まで・空は入れない */
+  function normEvalNotes(items, notes) {
+    var out = {}, src = notes && typeof notes === 'object' && !Array.isArray(notes) ? notes : {};
+    (items || []).forEach(function (k) {
+      if (!Object.prototype.hasOwnProperty.call(src, k) || typeof src[k] !== 'string') return;
+      var v = trim(src[k].replace(/[\r\n\t]+/g, ' ')).slice(0, EVAL_NOTE_MAX);
+      if (v) out[k] = v;
+    });
+    return out;
+  }
+  /* 聞いてはいけない事項（厚生労働省「公正な採用選考の基本」の、本人に責任の無い事項・本来自由であるべき事項）の手がかりの語。
+     語の一致は完全ではないので、止めずに保存の前に確かめるだけ（2026-12-06 本人指示・語の並びは仮置き）。
+     夜勤の可否・通勤の所見に書きやすい、子ども・育児・家族の介護・住まいも入れる */
+  var EVAL_NG = [
+    { label: '病歴・健康のこと', words: ['病歴', '持病', '既往', '病気', '通院', '入院歴', '服薬', '薬を飲', '手術', '障害', '障がい', '診断', '治療中', 'うつ病', '精神科', '心療内科'] },
+    { label: '家族のこと', words: ['家族', '両親', '父親', '母親', '父が', '母が', '父の', '母の', '兄弟', '姉妹', '配偶者', 'ご主人', '主人が', '夫が', '夫の', '妻が', '妻の', '旦那', '奥さん', '子ども', '子供', 'こども', '息子', '娘', '親の介護', '介護している', '実家', '家庭の事情', '家庭環境'] },
+    { label: '結婚・妊娠・出産・育児のこと', words: ['結婚', '既婚', '未婚', '独身', '離婚', '妊娠', '出産', '育児', '子育て', '産休', '保育園'] },
+    { label: '本籍・出身地のこと', words: ['本籍', '出身地', '出生地', '生まれ', '国籍'] },
+    { label: '住まい・資産のこと', words: ['持ち家', '持家', '借家', '賃貸', '住宅ローン', '資産', '財産', '借金'] },
+    { label: '思想・信条のこと', words: ['宗教', '信仰', '支持政党', '政党', '思想', '労働組合', '組合活動', '尊敬する人', '愛読書', '購読', '人生観'] }
+  ];
+  /* 文の中の手がかりの語 → 当たった種類の名前（並びは EVAL_NG の順・重ねない） */
+  function evalNgHits(text) {
+    var t = nfkc(text).replace(/[\s　]+/g, '');
+    if (!t) return [];
+    var out = [];
+    EVAL_NG.forEach(function (g) {
+      if (g.words.some(function (w) { return t.indexOf(w) >= 0; })) out.push(g.label);
+    });
+    return out;
+  }
+  /* 評価の全部の欄（項目ごとの所見と全体のコメント）を確かめる → [{field: 項目名 か '全体のコメント', kinds: [...]}] */
+  function evalNgCheck(items, notes, comment) {
+    var out = [], n = notes || {};
+    (items || []).forEach(function (k) { var h = evalNgHits(n[k]); if (h.length) out.push({ field: k, kinds: h }); });
+    var c = evalNgHits(comment);
+    if (c.length) out.push({ field: '全体のコメント', kinds: c });
+    return out;
+  }
+  /* ── 同じ職種の応募者を項目ごとに比べる表（2026-12-06 本人指示） ──
+     rows: ats_eval_compare の rows（提出済みだけ）。apps: 画面にいる応募者（その職種で絞った後）。items: 今の設定の項目。
+     返り: { cols: [{id, name, stage, evals}], rows: [{item, old, cells: [{avg, n, notes:[{who, text}]}], best}], overall: 同じ形, none: 評価の無い方の数 }
+       ・平均は小数1桁（四捨五入）。best はその行の最も高い平均（2人以上が比べられる時だけ・それ以外は null）
+       ・今の設定に無い項目（設定を変える前の評価）は捨てずに old: true の行で後ろに出す
+       ・列は apps の並び（評価が1件も無い方は列に出さず none に数える） */
+  function round1(x) { return Math.round(x * 10) / 10; }
+  function evalCompare(rows, apps, items) {
+    var byApp = {};
+    (Array.isArray(rows) ? rows : []).forEach(function (r) {
+      if (!r || !r.applicant_id) return;
+      (byApp[r.applicant_id] = byApp[r.applicant_id] || []).push(r);
+    });
+    var cols = [], none = 0;
+    (apps || []).forEach(function (a) {
+      if (!a || !a.id) return;
+      if (byApp[a.id] && byApp[a.id].length) cols.push({ id: a.id, name: str(a.name), stage: str(a.stage), evals: byApp[a.id].length });
+      else none++;
+    });
+    var cur = [], seen = {}, old = [];
+    (items || []).forEach(function (k) { if (!seen[k]) { seen[k] = 1; cur.push(k); } });
+    var objOf = function (o) { return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; };
+    cols.forEach(function (c) {
+      byApp[c.id].forEach(function (r) {
+        Object.keys(objOf(r.scores)).concat(Object.keys(objOf(r.notes))).forEach(function (k) { if (!seen[k]) { seen[k] = 1; old.push(k); } });
+      });
+    });
+    function cellOf(list, pick, noteOf) {
+      var sum = 0, n = 0, notes = [];
+      list.forEach(function (r) {
+        var v = Number(pick(r));
+        if (v >= 1 && v <= 5 && Math.floor(v) === v) { sum += v; n++; }
+        var t = noteOf ? noteOf(r) : '';
+        if (typeof t === 'string' && trim(t)) notes.push({ who: str(r.interviewer), text: trim(t).slice(0, 200) });
+      });
+      return { avg: n ? round1(sum / n) : null, n: n, notes: notes };
+    }
+    function rowOf(item, isOld, pick, noteOf) {
+      var cells = cols.map(function (c) { return cellOf(byApp[c.id], pick, noteOf); });
+      var vals = cells.filter(function (x) { return x.avg != null; }).map(function (x) { return x.avg; });
+      return { item: item, old: isOld, cells: cells, best: vals.length >= 2 ? Math.max.apply(null, vals) : null };
+    }
+    var byKey = function (k) {
+      return [function (r) { return objOf(r.scores)[k]; }, function (r) { return objOf(r.notes)[k]; }];
+    };
+    var outRows = cur.map(function (k) { var f = byKey(k); return rowOf(k, false, f[0], f[1]); })
+      .concat(old.map(function (k) { var f = byKey(k); return rowOf(k, true, f[0], f[1]); }));
+    var overall = rowOf('総合の点', false, function (r) { return r.overall; }, null);
+    return { cols: cols, rows: outRows, overall: overall, none: none };
+  }
+  /* 応募者の職種の一覧（重ならない・出てきた順・空と200字を超えるものは除く＝比べる口の上限と同じ） */
+  function jobList(apps) {
+    var out = [];
+    (apps || []).forEach(function (a) {
+      (a && Array.isArray(a.jobs) ? a.jobs : []).forEach(function (j) { var t = trim(j); if (t && t.length <= 200 && out.indexOf(t) < 0) out.push(t); });
+    });
+    return out;
+  }
   function normSettings(o) {
     var s = o || {}, items = normEvalItems(s.eval_items || s.evalItems);
     var rm = Number(s.retain_months != null ? s.retain_months : s.retainMonths);
@@ -1398,6 +1497,8 @@
     sameStaff: sameStaff, staffMatches: staffMatches, sameNameActive: sameNameActive, staffVerdict: staffVerdict, staffWaitMinutes: staffWaitMinutes, staffResult: staffResult,
     firstContactLate: firstContactLate, replyDueState: replyDueState, evalStatusText: evalStatusText, evalVisible: evalVisible,
     evalCheck: evalCheck, normEvalItems: normEvalItems, normSettings: normSettings,
+    EVAL_NOTE_MAX: EVAL_NOTE_MAX, EVAL_NG: EVAL_NG, normEvalNotes: normEvalNotes, evalNgHits: evalNgHits, evalNgCheck: evalNgCheck,
+    evalCompare: evalCompare, jobList: jobList,
     scheduleBuckets: scheduleBuckets, periodRange: periodRange, rate: rate, funnel: funnel,
     retainUntil: retainUntil, purgeable: purgeable, purgeLogRow: purgeLogRow, decodeCsv: decodeCsv,
     parsePosting: parsePosting, postingDup: postingDup,

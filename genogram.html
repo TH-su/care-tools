@@ -79,6 +79,12 @@ body{font-family:'Hiragino Kaku Gothic ProN','Hiragino Sans','Yu Gothic UI','Mei
   .hdr-r{justify-content:flex-start}
   .hbtn{height:30px;padding:0 8px;font-size: 0.75rem}
   .hdr-r input,.hdr-r select{height:30px;font-size: 0.75rem}
+  /* iPhone の幅（375〜430px）で見出しを3段（メニュー・題／利用者名・読込・新規／保存〜設定）に収める。
+     「版の履歴」を足して設定のボタンだけが4段目に落ちていたため、間と余白と利用者名の幅を詰める（本人指示 2026-12-06・画面だけ） */
+  .hdr-r{gap:4px}
+  .hdr-r input{width:110px}
+  .hdr-r select{max-width:190px}
+  .hdr-r .hbtn{padding:0 7px}
 }
 
 /* main 3-col layout */
