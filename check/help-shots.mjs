@@ -1,6 +1,6 @@
 /* check/help-shots.mjs — 使い方（help.html）の画面ごとの節に添える「画面の絵」を、架空データで撮る（2026-12-06 本人指示）
  *
- *   node check/help-shots.mjs [--pages care-schedule,kintai] [--out help-img] [--keep-png]
+ *   node check/help-shots.mjs [--pages care-schedule,kintai] [--out help-img] [--keep-png]（元の大きさの png は check/out/help-png へ）
  *
  * 撮るもの: help-img/<画面>.webp（PC 幅 1280×800 の最初の画面を 800×500 に縮めた絵・1枚ずつ）
  *   画面の一覧は help-sec.js の対応表（SEC）の値。help.html の節と同じ並び。
@@ -66,6 +66,8 @@ function sbDefault(rpc, rpcEmpty) {
       if (rpcEmpty) return json([]);
       return json({ code: 'PGRST202', message: 'help-shots: not served' }, 404);
     }
+    /* メニューの「写しが止まっています」の札が偽の警報にならないよう、写しの記録は1時間前の成功を1件答える */
+    if (/\/rest\/v1\/master_sync_runs/.test(u.pathname)) return json([{ at: new Date(FIXED_TIME.getTime() - 3600e3).toISOString(), failed: 0 }]);
     if (/\/rest\/v1\/allowed_accounts/.test(u.pathname)) {
       /* 1行だけを求める読み（maybeSingle）は本人の行、一覧の読みは架空の3人 */
       if (/vnd\.pgrst\.object/.test(req.headers()['accept'] || '')) return json({ role: 'admin', label: '' });
@@ -207,9 +209,11 @@ for (const key of pages) {
     await p.waitForTimeout(cfg.wait || 3000);
     if (cfg.prepare) { const pr = await p.evaluate(cfg.prepare, cfg.arg === undefined ? null : cfg.arg).catch((e) => console.log('  準備に失敗: ' + key + ' ' + String(e.message).split('\n')[0].slice(0, 160))); if (DEBUG) console.log('  準備の答え: ' + JSON.stringify(pr)); await p.waitForTimeout(cfg.after || 1500); }
     if (!cfg.prepare) await p.evaluate(() => { try { window.scrollTo(0, 0); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e) { /* 何もしない */ } });
+    /* CSP で差し込んだ style が効かない画面もあるので、撮る直前に「不具合を報告」と初回の案内を画面から外す（撮影の中だけ） */
+    await p.evaluate(() => { try { document.querySelectorAll('.sur-fab,.sur-dlg,.sui-band').forEach((n) => n.remove()); } catch (e) { /* 何もしない */ } });
     await p.waitForTimeout(300);
     const png = await p.screenshot({ animations: 'disabled', caret: 'hide' });
-    if (keepPng) fs.writeFileSync(path.join(outDir, key + '.png'), png);
+    if (keepPng) { const pd = ensureDir(path.join(repoDir, 'check', 'out', 'help-png')); fs.writeFileSync(path.join(pd, key + '.png'), png); }   /* 元の大きさの絵は公開しない置き場（check/out）へ */
     const data = await shrink.evaluate(async ({ b64, ow, oh }) => {
       const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
       const c = document.getElementById('c'); c.width = ow; c.height = oh;

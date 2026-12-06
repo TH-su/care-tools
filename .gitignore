@@ -340,6 +340,7 @@
 # 使い方の「画面ごとの使い方」へ ?sec=<画面> で飛ぶ部品（2026-11-13）
 !/help-sec.js
 !/help-img/
+/help-img/*
 !/help-img/*.webp
 !/check/help-shots.mjs
 !/perf-report.js

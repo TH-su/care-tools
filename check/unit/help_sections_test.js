@@ -62,7 +62,7 @@ for (const k of KEYS) {
   t(name + ': 絵のファイルがあり webp の形', isWebp);
   t(name + ': 目次から節へ飛べる', H.indexOf('<a href="#' + hid + '">' + name + '</a>') > 0);
 }
-t('画面の絵は公開の許可リストにある', /^!\/help-img\/$/m.test(GI) && /^!\/help-img\/\*\.webp$/m.test(GI));
+t('画面の絵は公開の許可リストにあり、webp のほかは公開しない（フォルダを開けた後に中を閉じ、webp だけ開ける）', /^!\/help-img\/\n\/help-img\/\*\n!\/help-img\/\*\.webp$/m.test(GI));
 t('画面の絵を撮る道具は公開の許可リストにある', /^!\/check\/help-shots\.mjs$/m.test(GI) || /^!\/check\/\*\.mjs$/m.test(GI));
 const s = H.indexOf('id="h-start"'), toc = H.indexOf('id="h-screens"'), tr = H.indexOf('id="h-trouble"');
 t('「はじめて使う時」はいちばん上のまま（目次はその下）', s > 0 && toc > s && tr > toc, [s, toc, tr]);
