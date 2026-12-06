@@ -190,7 +190,7 @@
   }
 
   /* ═══════════ 写真つき一覧（表示 'pho'） ═══════════ */
-  var L = { mode: 'all', picked: Object.create(null), photos: Object.create(null), ph: 'idle', key: '', gen: 0, refs: null };
+  var L = { mode: 'all', picked: Object.create(null), photos: Object.create(null), ph: 'idle', key: '', gen: 0, refs: null, focus: null };
   try { var m0 = g.localStorage.getItem(MODE_KEY); L.mode = (m0 === 'pick') ? 'pick' : 'all'; } catch (e) { L.mode = 'all'; }
   function purge() {
     L.picked = Object.create(null); L.photos = Object.create(null); L.ph = 'idle'; L.key = ''; L.gen++; L.refs = null;
@@ -315,6 +315,46 @@
     var sh = g.document.getElementById('phoSheet');
     if (sh && sh.querySelector('.pho-card')) ensurePhotos();
     paintBar();
+    focusTry();
+  }
+  /* ═══════════ 開いた時にその方のカードへ送る（フェイスシートの入口 ?view=pho&id=番号・2026-12-06・仮置き） ═══════════
+     ・受けるのは番号だけ（su-resident-hop.js と同じ形）。番号はメモリだけに持ち、1回送ったら捨てる（端末に残さない）
+     ・カードが出来るまで（介護度・病名の読み取りが届くまで）待つ。読み終えてもその方のカードが無い時（知らない番号・退去）は何もしない＝今の一覧の先頭のまま。
+       「選んだ方だけ」の表示の時は、在籍の名簿に居ればその方を選んだ方に足す（メモリだけ）
+     ・現場の端末では何もしない。職員がタブを選び直した時は捨てる（遅れて届いた読み取りで画面を動かさない）
+     ・目立たせる枠は画面だけ（紙は変えない・resident-photo.css の @media screen） */
+  var FOCUS_RE = /^[0-9A-Za-z_-]{1,32}$/;
+  function focusTo(id) {
+    id = id == null ? '' : String(id).trim();
+    L.focus = (FOCUS_RE.test(id) && !field()) ? id : null;
+    if (L.focus) focusTry();
+  }
+  function focusTry() {
+    if (!L.focus) return;
+    if (field()) { L.focus = null; return; }
+    var sh = g.document.getElementById('phoSheet'); if (!sh) return;
+    /* 「選んだ方だけ」の表示で来た時は、その方を選んだ方に足して描き直す（選びはメモリだけ・在籍の名簿に居る方だけ・表示の選びは変えない） */
+    if (L.mode === 'pick' && !L.picked[L.focus] && g.fullMap && g.bkRows && base().some(function (r) { return String(r.id) === L.focus; })) {
+      L.picked[L.focus] = true;
+      var pk = g.document.querySelectorAll('.pho-pick input[data-pk-id]');
+      for (var j = 0; j < pk.length; j++) { if (pk[j].getAttribute('data-pk-id') === L.focus) pk[j].checked = true; }
+      redrawSheet();   /* 描き直しの後の afterSheet がもう一度ここへ来て、カードへ送る */
+      return;
+    }
+    var cards = sh.querySelectorAll('.pho-card');
+    if (!cards.length) {
+      /* 読み終えたのに一人も出ていない（在籍者0名・選んだ方0名）時だけ捨てる。読み取り中・失敗の時は待つ（取り直しで出来る） */
+      if (g.fullMap && g.bkRows && !g.fullLoading && !g.bkLoading) L.focus = null;
+      return;
+    }
+    var want = L.focus, hit = null;
+    L.focus = null;
+    for (var i = 0; i < cards.length; i++) { if (cards[i].getAttribute('data-id') === want) { hit = cards[i]; break; } }
+    if (!hit) return;
+    hit.classList.add('pho-focus');
+    hit.setAttribute('tabindex', '-1');
+    try { hit.scrollIntoView({ block: 'start' }); } catch (e) { note('写真つき一覧', 'focus'); }
+    try { hit.focus({ preventScroll: true }); } catch (e) { /* 古いブラウザは焦点を当てずに続ける */ }
   }
   function paintImgs() {
     var sh = g.document.getElementById('phoSheet'); if (!sh) return;
@@ -438,5 +478,5 @@
   }
   if (g.document.readyState === 'loading') g.document.addEventListener('DOMContentLoaded', bindBar); else bindBar();
 
-  g.RMPhoto = { paintDetail: paintDetail, reset: reset, purge: purge, listRender: listRender, paintBar: paintBar, printGate: printGate, pagesOf: pagesOf };
+  g.RMPhoto = { paintDetail: paintDetail, reset: reset, purge: purge, listRender: listRender, paintBar: paintBar, printGate: printGate, pagesOf: pagesOf, focusTo: focusTo };
 })(window);

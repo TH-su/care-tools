@@ -13,6 +13,9 @@
  *   8. 表示の選び（'all'/'pick'）だけが端末に残る。写真・氏名・番号は端末に残らない（localStorage・sessionStorage・IndexedDB）
  *   9. 写真つき一覧のまま読み込み直しても一覧が出る（原則11）・紙では選びの欄と帯が消え、カードはページをまたがない
  *  10. 現場の端末・ログインしていない端末では、写真の関数を1本も呼ばない
+ *  11. ?view=pho&id=番号（フェイスシートの入口・2026-12-06）: 一覧がその方のカードの位置で開き、そのカードだけを目立たせる。
+ *      番号は URL から外れ、端末に残らない。知らない番号・形の違う番号は一覧の先頭のまま。詳細画面は開かない。現場の端末では何もしない。
+ *      「選んだ方だけ」の表示の端末では、その方を選んだ方に足して（メモリだけ）カードへ送る
  * ★架空データだけ（CLAUDE.md §2-1）。通信は全部横取りし、外へは出ない。
  */
 import fs from 'node:fs';
@@ -62,7 +65,7 @@ const SAMPLE = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'facility-pro
 const srv = await startServer(process.cwd(), 0);
 const browser = await chromium.launch();
 async function open(opts) {
-  const o = Object.assign({ role: 'office', login: true, width: 1280, view: null }, opts || {});
+  const o = Object.assign({ role: 'office', login: true, width: 1280, view: null, q: '', numId: false }, opts || {});
   const ctx = await browser.newContext({ viewport: { width: o.width, height: 900 }, locale: 'ja-JP', timezoneId: 'Asia/Tokyo' });
   await ctx.route(fx.match, (route) => {
     let body = {};
@@ -71,7 +74,7 @@ async function open(opts) {
     if (gasFail.full && (body.action === 'getListFull' || body.action === 'getResident')) return route.fulfill({ status: 500, contentType: 'text/plain', headers: { 'Access-Control-Allow-Origin': '*' }, body: 'x' });
     const res = fx.respond(body);
     /* 5人目の氏名を危険な文字にする（名簿・一覧・1人ずつの全部で同じ） */
-    const fix = (r) => { if (r && String(r.id) === 'R05') r.name = DANGER; };
+    const fix = (r) => { if (r && String(r.id) === 'R05') r.name = DANGER; if (o.numId && r && String(r.id) === 'R12') r.id = '912'; };   /* 数字の番号の方（架空・本番の利用者No と同じ形） */
     if (res && res.roster) res.roster.forEach(fix);
     if (res && Array.isArray(res.rows)) res.rows.forEach(fix);
     if (res && res.record) fix(res.record);
@@ -96,12 +99,13 @@ async function open(opts) {
   const st = Object.assign({}, fx.storage, { su_device_role: o.role });
   if (!o.login) delete st['sb-jhbernqawjrzqwrmqrih-auth-token'];
   if (o.view) st.rmaster_view = o.view;
+  if (o.pick) st.rmaster_pho_mode = 'pick';
   await ctx.addInitScript((s) => { if (!sessionStorage.getItem('__e2e_init')) { for (const k of Object.keys(s)) localStorage.setItem(k, s[k]); sessionStorage.setItem('__e2e_init', '1'); } }, st);
   const p = await ctx.newPage();
   await p.clock.setFixedTime(new Date('2026-11-07T10:00:00+09:00'));
   const errs = [];
   p.on('pageerror', (e) => errs.push(String(e && e.message)));
-  await p.goto(srv.url + '/resident-master.html', { waitUntil: 'load' });
+  await p.goto(srv.url + '/resident-master.html' + o.q, { waitUntil: 'load' });
   return { ctx, p, errs };
 }
 /* 画面の canvas で試験用の絵（PNG）を作る。透明の所を残す（白で塗ってから描くかを確かめる） */
@@ -360,6 +364,74 @@ try {
   t('5b. 一覧で関数が無い時は写真なしのまま一覧を出し、帯で知らせる', /準備待ち/.test(nfTx) && (await nf.p.$$('#phoSheet .pho-card')).length === 16 && !(await nf.p.$('#phoSheet img')), nfTx);
   await nf.ctx.close();
   store.nofunc = false;
+
+  /* 11. ?view=pho&id=番号 で、その方のカードの位置で開く */
+  const fc = await open({ q: '?view=pho&id=R12' });
+  await fc.p.waitForSelector('#phoSheet .pho-card.pho-focus', { timeout: 30000 }).catch(() => {});
+  await fc.p.waitForTimeout(400);
+  const f11 = await fc.p.evaluate(() => {
+    const on = Array.from(document.querySelectorAll('#phoSheet .pho-card.pho-focus')).map((c) => c.getAttribute('data-id'));
+    const c = document.querySelector('#phoSheet .pho-card[data-id="R12"]');
+    const hdr = document.querySelector('.hdr'); const hb = hdr ? hdr.getBoundingClientRect().bottom : 0;
+    const top = c ? c.getBoundingClientRect().top : -1;
+    const store = [];
+    for (const S of [localStorage, sessionStorage]) for (let i = 0; i < S.length; i++) { const v = String(S.getItem(S.key(i))); if (/"name"/.test(v)) continue; store.push(S.key(i) + '=' + v); }   /* 名簿の控え（氏名つきの一覧・もとから在る）は除く */
+    return { on, top, hb, y: window.scrollY, act: document.activeElement === c, url: location.search, list: document.getElementById('sc-list').classList.contains('on'),
+      kept: store.filter((x) => /R12/.test(x)), outline: c ? getComputedStyle(c).outlineStyle : '' };
+  });
+  t('11. ?view=pho&id=R12 で、その方のカードだけを目立たせ、見出しのすぐ下の位置で開く（焦点もそのカード）',
+    f11.on.length === 1 && f11.on[0] === 'R12' && f11.y > 0 && f11.top >= f11.hb - 1 && f11.top < f11.hb + 80 && f11.act && f11.outline === 'solid', f11);
+  t('11b. 番号は URL から外れ、端末に残らない・詳細画面は開かない', f11.url === '?view=pho' && !f11.kept.length && f11.list, f11);
+  await fc.p.emulateMedia({ media: 'print' });
+  const pOut = await fc.p.$eval('#phoSheet .pho-card[data-id="R12"]', (c) => getComputedStyle(c).outlineStyle);
+  await fc.p.emulateMedia({ media: 'screen' });
+  t('11c. 目立たせる枠は紙に出さない', pOut === 'none', pOut);
+  /* 職員がタブを選び直した後に、遅れて描き直しても動かさない */
+  t('11d. 画面のエラーなし', !fc.errs.length, fc.errs);
+  await fc.ctx.close();
+  for (const [q, nm] of [['?view=pho&id=ZZ99', '知らない番号'], ['?view=pho&id=a%20b', '形の違う番号'], ['?view=pho&id=' + encodeURIComponent('<b>'), '危険な文字']]) {
+    const u = await open({ q });
+    await u.p.waitForSelector('#phoSheet[data-ph="done"] .pho-card', { timeout: 30000 }).catch(() => {});
+    await u.p.waitForTimeout(400);
+    const r = await u.p.evaluate(() => ({ n: document.querySelectorAll('#phoSheet .pho-card').length, on: document.querySelectorAll('.pho-focus').length, y: window.scrollY, url: location.search }));
+    t('11e. ' + nm + 'は一覧の先頭のまま（目立たせない・URL から外す）', r.n === 16 && r.on === 0 && r.y === 0 && r.url === '?view=pho' && !u.errs.length, Object.assign(r, { errs: u.errs }));
+    await u.ctx.close();
+  }
+  const before11 = store.calls.length;
+  const ff11 = await open({ role: 'field', q: '?view=pho&id=R12' });
+  await ff11.p.waitForTimeout(2500);
+  const r11 = await ff11.p.evaluate(() => ({ on: document.querySelectorAll('.pho-focus').length, cards: document.querySelectorAll('.pho-card').length }));
+  t('11f. 現場の端末では何もしない（カードも写真の関数も無し）', r11.on === 0 && r11.cards === 0 && store.calls.length === before11, r11);
+  await ff11.ctx.close();
+  /* 読み取りが届く前に職員が別のタブを選んだら、届いた後に一覧へ戻っても動かさない */
+  const sw = await open({ q: '?view=pho&id=R12' });
+  await sw.p.evaluate(() => setView('std'));
+  await sw.p.waitForTimeout(1500);
+  await sw.p.evaluate(() => setView('pho'));
+  await sw.p.waitForSelector('#phoSheet[data-ph="done"] .pho-card', { timeout: 30000 }).catch(() => {});
+  await sw.p.waitForTimeout(400);
+  const rs = await sw.p.evaluate(() => ({ on: document.querySelectorAll('.pho-focus').length }));
+  t('11g. タブを選び直した後は、その方のカードへ送らない', rs.on === 0, rs);
+  await sw.ctx.close();
+  /* 11i. 数字の番号（本番の利用者No と同じ形）でも、その方のカードの位置で開く。view の無い ?id= の口に取られて詳細画面が開かない */
+  const nm = await open({ q: '?view=pho&id=912', numId: true });
+  await nm.p.waitForSelector('#phoSheet .pho-card.pho-focus', { timeout: 30000 }).catch(() => {});
+  await nm.p.waitForTimeout(400);
+  const rn = await nm.p.evaluate(() => ({ on: Array.from(document.querySelectorAll('.pho-focus')).map((c) => c.getAttribute('data-id')), y: window.scrollY, url: location.search,
+    list: document.getElementById('sc-list').classList.contains('on'), view: curView }));
+  t('11i. 数字の番号（架空 912）でもその方のカードの位置で開き、詳細画面は開かない・URL から外れる', rn.on.length === 1 && rn.on[0] === '912' && rn.y > 0 && rn.list && rn.view === 'pho' && rn.url === '?view=pho' && !nm.errs.length, Object.assign(rn, { errs: nm.errs }));
+  await nm.ctx.close();
+  /* 11h. 「選んだ方だけ」の表示の端末でも、その方のカードが出てその位置で開く。表示の選びは pick のまま・選んだ番号は端末に残らない */
+  const pk = await open({ q: '?view=pho&id=R12', pick: true });
+  await pk.p.waitForSelector('#phoSheet .pho-card.pho-focus', { timeout: 30000 }).catch(() => {});
+  await pk.p.waitForTimeout(400);
+  const rp = await pk.p.evaluate(() => ({ cards: Array.from(document.querySelectorAll('#phoSheet .pho-card')).map((c) => c.getAttribute('data-id')),
+    on: Array.from(document.querySelectorAll('.pho-focus')).map((c) => c.getAttribute('data-id')),
+    box: !!(document.querySelector('.pho-pick input[data-pk-id="R12"]') || {}).checked, n: (document.querySelector('.pho-pick-n') || {}).textContent,
+    mode: localStorage.getItem('rmaster_pho_mode'), kept: Object.keys(sessionStorage).concat(Object.keys(localStorage)).filter((k) => /R12/.test(k + (/"name"/.test(String(localStorage.getItem(k) || sessionStorage.getItem(k))) ? '' : String(localStorage.getItem(k) || sessionStorage.getItem(k))))) }));
+  t('11h. 「選んだ方だけ」の表示でも、その方を選んだ方に足してカードの位置で開く（選びは端末に残さない）',
+    rp.cards.length === 1 && rp.cards[0] === 'R12' && rp.on[0] === 'R12' && rp.box && /1名/.test(rp.n) && rp.mode === 'pick' && !rp.kept.length && !pk.errs.length, Object.assign(rp, { errs: pk.errs }));
+  await pk.ctx.close();
 } catch (e) {
   fail++; console.log('  ✗ 例外: ' + (e && e.stack || e));
 } finally {

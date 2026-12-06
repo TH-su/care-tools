@@ -11,6 +11,8 @@
        伝える言葉を含む。10秒出す。入居者マスタ・デイ利用表と一字一句そろえる SU_FAC_NG_MSG は変えていない
      E 写真つき一覧の入口: resident-master.html?view=pho を新しいタブで開くリンク。既定は隠し、事務所の端末だけ出す。
        紙には出さない。フェイスシートの中に写真つき一覧の表示（data-v="pho"）を作っていない
+     F 詳細画面の入口（2026-12-06）: 開いている方の番号だけを付けて ?view=pho&id=番号 で開く（氏名は付けない・形の違う番号は付けない）。
+       既定は隠し、事務所の端末だけ出す。紙には出さない（.detail-actions ごと消える）。一覧の画面の入口は番号なしのまま
    架空データだけを使う。実行: node check/unit/facesheet_floor_print_test.js
    ★出力に console.log を使わない（個人情報を出力に流さないための決まり・facesheet の他の試験と同じ） */
 'use strict';
@@ -209,6 +211,30 @@ function sectionE() {
   t('タブの並び（tablist）の外に置く（リンクをタブに混ぜない）', SRC.indexOf('id="phoLinkRow"') > SRC.indexOf('data-v="meal"'));
   const tap = /\.pho-link\{[^}]*min-height:44px/.test(SRC);
   t('押せる高さは 44px 以上', tap);
+  sectionF();
+}
+function sectionF() {
+  say('\n— F. 詳細画面の入口（その方のカードへ） —');
+  const a = (/<a class="pho-link" id="phoLinkView"[^>]*>/.exec(SRC) || [''])[0];
+  t('詳細画面に入口がある・既定は隠し・新しいタブ', /href="resident-master\.html\?view=pho"/.test(a) && /\shidden>$/.test(a) && /target="_blank" rel="noopener"/.test(a), a);
+  const view = (/<section class="scr" id="sc-view">[^]*?<\/section>/.exec(SRC) || [''])[0];
+  const acts = (/<div class="detail-actions">[^]*?<\/div>/.exec(view) || [''])[0];
+  t('詳細画面の操作の段（.detail-actions）の中に置く', acts.indexOf('id="phoLinkView"') > 0);
+  t('紙には出さない（.detail-actions は印刷で消える）', /\.hdr,\.bnav,\.detail-actions,[^{]*\{display:none !important\}/.test(SRC));
+  t('hidden が inline-flex に負けない', /\.pho-link\[hidden\]\{display:none !important\}/.test(SRC));
+  t('事務所の端末だけ出す（applyRoleBadge が現場では隠す）', /var pv=\$\('phoLinkView'\); if\(pv\) pv\.hidden=f;/.test(SRC));
+  t('方を開くたびに行き先をその方の番号にする（openResident）', /function openResident\(id\)\{[^]*?fsPhoLinkFor_\(id\);/.test(SRC));
+  /* 本物の fsPhoLinkFor_ を偽物の $ で動かす（架空の番号だけ） */
+  const el = { h: '', setAttribute(k, v) { if (k === 'href') this.h = v; } };
+  const ctx = { $: (id) => (id === 'phoLinkView' ? el : null), encodeURIComponent };
+  vm.createContext(ctx);
+  vm.runInContext(grabFn(SRC, 'fsPhoLinkFor_'), ctx);
+  const go = (id) => { el.h = ''; ctx.fsPhoLinkFor_(id); return el.h; };
+  t('数字の番号はそのまま付ける', go(12) === 'resident-master.html?view=pho&id=12', go(12));
+  t('英数字の番号（架空 R01）も付ける', go('R01') === 'resident-master.html?view=pho&id=R01');
+  t('形の違う番号（空白・記号・日本語・長すぎ）は付けない＝一覧の先頭で開く', ['', null, 'a b', '1&view=std', '架空', 'x'.repeat(33)].every((v) => go(v) === 'resident-master.html?view=pho'));
+  t('氏名・ほかの項目を載せない', !/name=|masterId=/.test(grabFn(SRC, 'fsPhoLinkFor_')));
+  t('一覧の画面の入口は番号なしのまま', /<a class="pho-link" id="phoLink" href="resident-master\.html\?view=pho" target/.test(SRC));
 }
 function done() {
   say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
