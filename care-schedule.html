@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-jgVVQGYSUhZ/2x1v8DeALzO/BLXvoDGixjq65GIASfE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-4zhT0nXSt7wZQMf9KeTaliIZJcySWJiUUt41/kkb/SA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-11-16">
@@ -5010,6 +5010,8 @@ const SYNC = {
         this.markDirty(); this.updateStatusUI('未同期…');
         this.log('❌ この画面は古い版です。読み込み直してください（変更はこの端末に残っています）');
         if (typeof csAppBand_ === 'function') csAppBand_('この画面は古い版です。読み込み直してください');
+        /* 公開中に新しい版があれば、入力の途中でない時に読み込み直す（2026-12-06） */
+        try { if (typeof csVerCheck_ === 'function') csVerCheck_('oldapp', false); } catch (eV) { csNote_('版の見張り（断られた時）', eV); }
         return false;
       }
       if (!j.ok && this.isWrongEndpointErr(j.error) && !this._healPushing && await this.healStaleTarget()) {
@@ -11349,6 +11351,136 @@ setInterval(function () { try { csPlanSwitchTick_(); } catch (e) { csNote_('計�
 // 起動直後に1回だけ基準revを確定（名簿は取らない）＝直後の変化を次tickで拾えるようにする。
 setInterval(csStateRevTick_, CS_STATEREV_TICK_MS);
 setTimeout(csStateRevTick_, 1500);   // 起動時の基準確定（起動直後の startupPull と重ねない）
+/* ── 新しい版が公開されたら読み込み直す（2026-12-06 代表者の選択「1」・ワークスケジュールの版の見張りと同じ考え方）──────
+   12/02 の介護度の直し（#754）を公開した後も、その前から開いたままだった週間計画の画面が古い処理のまま動き続け、
+   端末に残った古い名簿で介護度を前の値へ戻して保存した（12/02・12/04）。公開しても、開いたままの画面には届かない。
+   ・版の指紋 … CSP の meta（画面の中のスクリプトの指紋）と、読み込む部品の src（?v= つき）の並び。
+     この画面を読み込んだ時の DOM と、公開中のページ（キャッシュを使わずに取り直す）の両方から作って比べ、違えば別の版が出ている
+     （この画面には組み立ての段が無いので、時刻ではなく指紋で比べる）
+   ・確かめる時: 10分以上隠れていたタブが戻った時／眠りから覚めた（時計が5分以上飛んだ）時／使っていない（3分操作なし）間の30分ごと／
+     共通 DB が古い版の保存を断った（oldapp）時
+   ・読み込み直すのは、窓（編集・利用者・画面の窓）もドラッグも無く、送信中でも試算中でもない時だけ。そうでなければ10秒ごとに待ち直す
+     （30分たっても入力の途中なら、その回はやめて次の確かめを待つ）。30分ごとの確かめの時は、その間に操作が始まったら読み込み直さない
+   ・端末の控え（localStorage）は保存のたびにすぐ書いているので、未送信の変更はこの端末に残り、読み込み直した後に今までどおり確かめて送る
+   ・同じ指紋へは1回だけ（配信の控えに古い HTML が残って読み込み直しを繰り返さない）。sessionStorage に指紋の短い数だけを置く（業務データは置かない）
+   ・http(s) で開いた時だけ見張る（ファイルとして開いた時は比べる相手が無い） */
+var CS_VER_RELOAD_KEY = 'cs_reload_target';
+var CS_VER_WAIT_MS = 30 * 60 * 1000;
+var csVerPending_ = false, csVerHiddenAt_ = 0, csVerLastTick_ = Date.now(), csVerLastInput_ = Date.now();
+var csVerDeferSince_ = 0, csVerDeferTimer_ = null, csVerChecking_ = false, csVerSameNoted_ = false;
+function csVerFp_(doc) {
+  try {
+    var m = doc && doc.querySelector ? doc.querySelector('meta[data-su-csp]') : null;
+    var csp = m ? String(m.getAttribute('content') || '') : '';
+    if (!csp) return null;   /* CSP の meta が無い（読み違い・別のページ・エラーの画面）時は比べない */
+    var parts = [csp], ss = doc.querySelectorAll('script[src]');
+    for (var i = 0; i < ss.length; i++) parts.push(String(ss[i].getAttribute('src') || ''));
+    return parts.join('\n');
+  } catch (e) { return null; }
+}
+/* FNV-1a（32bit）の16進。sessionStorage に長い文字を置かないため */
+function csVerHash_(s) {
+  var h = 0x811c9dc5;
+  for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return ('0000000' + h.toString(16)).slice(-8);
+}
+function csVerPublished_(cb) {
+  var done = false, fin = function (v) { if (!done) { done = true; cb(v); } };
+  setTimeout(function () { fin(null); }, 15000);
+  try {
+    fetch(location.pathname + '?vc=' + Date.now(), { cache: 'no-store', credentials: 'same-origin' })
+      .then(function (r) { return r && r.ok ? r.text() : ''; })
+      .then(function (t) {
+        if (!t) { fin(null); return; }
+        fin(csVerFp_(new DOMParser().parseFromString(t, 'text/html')));
+      }, function () { fin(null); });
+  } catch (e) { fin(null); }
+}
+/* 読み込み直してはいけない時（入力の途中・送信中・試算中） */
+function csVerBusy_() {
+  try {
+    if (SIM_ON) return true;
+    if (typeof SYNC !== 'undefined' && SYNC && SYNC._busy) return true;
+    if (_csBusyEditing()) return true;
+    if (document.querySelector('.mk.open')) return true;
+    /* 文字を打つ欄だけを入力中に数える。選択欄（利用者の選択など）は選んだ時に値が決まり書きかけが無いので数えない
+       （常設の選択欄にフォーカスが残ったまま見張りが止まらないように・2026-12-06 反証） */
+    var ae = document.activeElement;
+    if (!ae) return false;
+    if (ae.tagName === 'TEXTAREA' || ae.isContentEditable) return true;
+    return ae.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|reset|file|range|color|image|hidden)$/i.test(ae.type || '');
+  } catch (e) { return true; }
+}
+function csVerReload_(pub, idleOnly) {
+  if (csVerPending_) return;
+  var h = csVerHash_(pub), tries = 0;
+  /* 控えは「指紋|時刻|回数」。同じ版へは15分（配信の控え max-age=600 より長く）あけて最大3回まで。
+     配信の控えが古いうちに読み込んで古い版のまま起動しても、控えが新しくなった後に取り直せるように（2026-12-06 反証） */
+  try {
+    var prev = String(sessionStorage.getItem(CS_VER_RELOAD_KEY) || '').split('|');
+    if (prev[0] === h) {
+      tries = parseInt(prev[2], 10) || 1;
+      if (tries >= 3 || Date.now() - (parseInt(prev[1], 10) || 0) < 15 * 60 * 1000) {
+        if (!csVerSameNoted_) { csVerSameNoted_ = true; showToast('新しい版を読み込めませんでした。少し待ってから画面を閉じて開き直してください'); }
+        return;
+      }
+    }
+  } catch (e) { csNote_('版の見張り（控えを読む）', e); }
+  if (csVerBusy_() || (idleOnly && Date.now() - csVerLastInput_ < 3 * 60 * 1000)) {
+    if (idleOnly) return;   /* 30分ごとの確かめ中に操作が始まった＝次の確かめで */
+    if (!csVerDeferSince_) csVerDeferSince_ = Date.now();
+    if (Date.now() - csVerDeferSince_ >= CS_VER_WAIT_MS) { csVerDeferSince_ = 0; return; }
+    if (!csVerDeferTimer_) csVerDeferTimer_ = setTimeout(function () { csVerDeferTimer_ = null; csVerReload_(pub, false); }, 10000);
+    return;
+  }
+  csVerDeferSince_ = 0;
+  try { sessionStorage.setItem(CS_VER_RELOAD_KEY, h + '|' + Date.now() + '|' + (tries + 1)); } catch (e) { csNote_('版の見張り（控えを書く）', e); }
+  csVerPending_ = true;
+  try { showToast('新しい版の週間計画が出ています。読み込み直します（未送信の変更はこの端末に残ります）'); } catch (e) { csNote_('版の見張り（知らせ）', e); }
+  setTimeout(function () {
+    if (csVerBusy_()) { csVerPending_ = false; try { sessionStorage.removeItem(CS_VER_RELOAD_KEY); } catch (e0) {} csVerReload_(pub, false); return; }   /* 知らせの間に操作が始まった */
+    try { location.reload(); } catch (e) { csVerPending_ = false; csNote_('版の見張り（読み込み直し）', e); }
+  }, 1500);
+}
+/* 公開の版が開いている画面より新しいか。CSP の行（中の部品の指紋を全部含む）が違うか、公開の版の script が開いている画面に無い時だけ「新しい」。
+   開いた後に部品の読み込み（ログイン・同期の部品）が足した script は公開の版に無いので、開いている側に多い分は比べない（2026-12-06・取り違えて読み込み直さないため） */
+function csVerNewer_(mine, pub) {
+  if (!mine || !pub || mine === pub) return false;
+  var a = mine.split('\n'), b = pub.split('\n');
+  if (a[0] !== b[0]) return true;
+  for (var i = 1; i < b.length; i++) if (a.indexOf(b[i], 1) < 0) return true;
+  return false;
+}
+function csVerCheck_(why, idleOnly) {
+  if (csVerPending_ || csVerChecking_) return;
+  var mine = csVerFp_(document);
+  if (!mine) return;
+  csVerChecking_ = true;
+  csVerPublished_(function (pub) {
+    csVerChecking_ = false;
+    /* 取れなかった（通信の失敗・15秒切れ）時は「同じ版」と扱わず、1分後に1回だけやり直す（眠りから覚めた直後のつながる前など・2026-12-06 反証） */
+    if (!pub) { if (why !== 'やり直し') setTimeout(function () { csVerCheck_('やり直し', idleOnly); }, 60000); return; }
+    if (csVerNewer_(mine, pub)) csVerReload_(pub, !!idleOnly);
+  });
+}
+(function csVerWatch_() {
+  try { if (!/^https?:$/.test(location.protocol)) return; } catch (e) { return; }
+  ['pointerdown', 'keydown', 'touchstart'].forEach(function (ev) {
+    document.addEventListener(ev, function () { csVerLastInput_ = Date.now(); }, true);
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { csVerHiddenAt_ = Date.now(); return; }
+    if (csVerHiddenAt_ && Date.now() - csVerHiddenAt_ > 10 * 60 * 1000) csVerCheck_('戻った', false);
+    csVerHiddenAt_ = 0;
+  });
+  window.addEventListener('online', function () { csVerCheck_('つながり直した', false); });
+  setInterval(function () {
+    var now = Date.now(), gap = now - csVerLastTick_;
+    csVerLastTick_ = now;
+    if (gap > 5 * 60 * 1000) { csVerCheck_('眠りから覚めた', false); return; }
+    if (!document.hidden && now - csVerLastInput_ > 3 * 60 * 1000 && (now / 60000 | 0) % 30 === 0) csVerCheck_('30分ごと', true);
+  }, 60000);
+})();
 document.addEventListener('visibilitychange', () => {
   if (SIM_ON) return;                        /* 試算中は名簿の取り直しをしない */
   if (!document.hidden) csStateRevTick_();   // visible 復帰で即時1回（10秒スロットル・hidden中スキップは tick 内）
