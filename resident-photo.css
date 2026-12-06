@@ -93,3 +93,35 @@
   body.pho-on .pho-dl dd{font-size:10px; line-height:1.35}
   body.pho-on .sh-ft{color:#000}
 }
+
+/* 写真の同意の記録（詳細画面・画面だけ・統合 0169・2026-12-06） */
+.rph-cs{margin:6px 0 0; font-size:0.9375rem; line-height:1.4; color:var(--g7); overflow-wrap:anywhere}
+.rph-cs[data-agreed="1"]{color:var(--g9)}
+.rph-hint.rph-hint-k{display:block}
+.glance.rph-on>.rph-cform{grid-column:1 / -1}
+.rph-cform{margin-top:10px}
+.rph-cf{margin:0; padding:10px 12px; border:1px solid var(--g3); border-radius:8px; background:#fff}
+.rph-cf legend{padding:0 4px; font-weight:700; font-size:1rem}
+.rph-cf-note{margin:0 0 8px; font-size:0.9375rem; color:var(--g7); line-height:1.5}
+.rph-cf-row{display:flex; flex-wrap:wrap; gap:8px 16px}
+.rph-cf-row label{display:flex; flex-direction:column; gap:4px; font-size:0.9375rem}
+.rph-cf-row select,.rph-cf-row input{min-height:44px; font-size:1rem; padding:4px 8px; border:1px solid var(--g3); border-radius:6px; background:#fff}
+.rph-cf-act{display:flex; gap:8px; margin-top:8px}
+.rph-cf-act .rph-btn{display:inline-block; width:auto; min-width:7em; margin-top:0; padding:4px 14px}
+
+/* 消す期限を過ぎた写真（写真つき一覧・管理者だけ・画面だけ） */
+.pho-ret{background:#fff; border:1px solid var(--g3); border-radius:8px; padding:10px 12px; margin:0 0 10px}
+.pho-ret-hd{display:flex; flex-direction:column; gap:4px; margin-bottom:8px}
+.pho-ret-hd strong{font-size:1.0625rem}
+.pho-ret-sub,.pho-ret-msg{font-size:0.9375rem; color:var(--g7); line-height:1.5; margin:4px 0}
+.pho-ret-t{width:100%; border-collapse:collapse; font-size:0.9375rem}
+.pho-ret-t th,.pho-ret-t td{border-bottom:1px solid var(--g3); padding:6px 8px; text-align:left; vertical-align:middle}
+.pho-ret-t input[type=checkbox]{width:24px; height:24px}
+.pho-ret-t td:first-child{width:44px; text-align:center}
+.pho-ret-act{display:flex; flex-wrap:wrap; gap:8px; margin-top:8px}
+.pho-ret-act button{min-height:44px; padding:4px 14px; font-size:1rem; border:1px solid var(--g3); border-radius:6px; background:#fff; cursor:pointer}
+.pho-ret-act button:disabled{color:var(--g6); cursor:default}
+.pho-ret-act .pho-ret-del{border-color:var(--ng); color:var(--ng); font-weight:700}
+.pho-ret-act .pho-ret-del:disabled{border-color:var(--g3); color:var(--g6); font-weight:400}
+@media (max-width:700px){ .pho-ret-t{font-size:0.9375rem} .pho-ret-t th:nth-child(6),.pho-ret-t td:nth-child(6){display:none} }
+@media print{ .rph-cform, .pho-ret, #phoRetBox{display:none !important} }
