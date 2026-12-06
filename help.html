@@ -10,7 +10,7 @@
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-facility.js?v=2026-11-28">
-<link rel="preload" as="script" href="help-sec.js?v=2026-11-28">
+<link rel="preload" as="script" href="help-sec.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-device-role.js?v=2026-11-08">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-05">
@@ -57,6 +57,44 @@ main { max-width: 720px; margin: 0 auto; padding: 16px; }
 .key { display: inline-block; max-width: 100%; padding: 0 8px; border: 1px solid var(--g3); border-radius: 1em; background: var(--pri-l); }
 /* 書き方の見本（担当者会議の記録の節・2026-11-14） */
 .ex { margin: 0 0 8px; padding: 8px 12px; background: var(--g0); border: 1px solid var(--g3); border-radius: 8px; font: inherit; font-size: 0.9375rem; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+/* 画面ごとの節（2026-12-06 本人指示「一画面で把握できる情報を多く・文字数を詰めて」）。
+   PC（幅 900px 以上）は本文と画面の絵を2列に並べ、目次は分野ごとに段組みにする。狭い画面は1列（絵は本文の下）。印刷では絵と「目次へ」を出さない */
+main { max-width: 1120px; }
+.toc-wrap { display: grid; grid-template-columns: repeat(auto-fit, minmax(10.5em, 1fr)); gap: 4px 24px; margin: 0 0 8px; }
+.toc-h { margin: 8px 0 0; font-size: 1.0625rem; font-weight: 700; color: var(--g7); }
+.toc { list-style: none; padding: 0 !important; }
+.hs-grp { margin: 32px 0 12px; padding: 0 0 0 12px; border-left: 4px solid var(--su-ink, #1F2A44); font-size: 1.25rem; line-height: 1.4; }
+.cd.hs { padding: 12px 20px 16px; line-height: 1.6; }
+.hs-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; margin: 0 0 4px; }
+.hs-top h2 { margin: 0; min-width: 0; overflow-wrap: anywhere; font-size: 1.1875rem; }
+.hs-back { margin-left: auto; display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; padding: 0 4px; font-size: 1.0625rem; white-space: nowrap; }
+.hs-grid { display: grid; gap: 12px; }
+.hs-txt { min-width: 0; }
+.hs-lead { margin: 0 0 4px !important; color: var(--g7); font-size: 1.0625rem; }
+.hs-h { margin: 12px 0 4px !important; padding: 0 0 2px; border-bottom: 1px solid var(--g2); font-size: 1.0625rem; font-weight: 700; color: var(--g9); }
+.hs-can { margin: 0 !important; }
+.hs-can li { margin: 0 0 4px !important; }
+.hs-faq { margin: 0; }
+.hs-faq dt { font-weight: 700; margin: 8px 0 0; }
+.hs-faq dt:first-child { margin-top: 0; }
+.hs-faq dd { margin: 0 0 0 1em; }
+.hs-more { margin: 12px 0 0; border-top: 1px dashed var(--g3); }
+.hs-more summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; color: var(--pri); font-size: 1.0625rem; font-weight: 700; }
+.hs-more summary::-webkit-details-marker { display: none; }
+.hs-more summary::before { content: '▸'; display: inline-block; width: 1.2em; }
+.hs-more[open] > summary::before { content: '▾'; }
+.hs-more summary:focus-visible, .hs-back:focus-visible, .hs-fig a:focus-visible { outline: 3px solid #ffbf47; outline-offset: 2px; }
+.hs-more[open] summary { margin-bottom: 4px; }
+.hs-more ul, .hs-more dl { margin-bottom: 8px; }
+.hs-fig { margin: 0; max-width: 480px; }
+.hs-fig a { display: block; border-radius: 8px; }
+.hs-fig img { display: block; width: 100%; height: auto; border: 1px solid var(--g3); border-radius: 8px; background: var(--g0); }
+.hs-fig figcaption { margin: 4px 0 0; color: var(--g7); font-size: 0.9375rem; }
+@media screen and (min-width: 900px) {
+  .hs-grid { grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; align-items: start; }
+  .hs-fig { position: sticky; top: 12px; }
+}
+@media print { .hs-fig, .hs-back { display: none !important; } .hs-grid { display: block; } }
 </style>
 <!-- 見た目の共通の型（画面だけ・印刷は変えない・代表者の決定 2026-11-02） -->
 <link rel="stylesheet" href="su-theme.css?v=2026-12-04">
@@ -83,39 +121,70 @@ main { max-width: 720px; margin: 0 auto; padding: 16px; }
   <nav class="cd" aria-labelledby="h-screens">
     <h2 id="h-screens">画面ごとの使い方</h2>
     <p>よく使う画面の「できること」と「よくある困りごと」を、画面ごとにまとめています。</p>
-    <ul class="toc">
-      <li><a href="#h-care-schedule">週間計画</a></li>
-      <li><a href="#h-work-schedule">ワークスケジュール</a></li>
-      <li><a href="#h-shift-app">シフト作成</a></li>
-      <li><a href="#h-shift-analyzer">過去シフト分析</a></li>
-      <li><a href="#h-resident-master">入居者マスタ</a></li>
-      <li><a href="#h-weight-record">体重管理</a></li>
-      <li><a href="#h-facesheet">フェイスシート</a></li>
-      <li><a href="#h-genogram">家族構成図（ジェノグラム）</a></li>
-      <li><a href="#h-patch-calendar">貼り薬カレンダー</a></li>
-      <li><a href="#h-moushiokuri-viewer">申送ビューア</a></li>
-      <li><a href="#h-admission-flow">入居調整</a></li>
-      <li><a href="#h-care-meeting">担当者会議の記録</a></li>
-      <li><a href="#h-supplies">消耗品管理</a></li>
-      <li><a href="#h-equip-log">設備・修繕の記録</a></li>
-      <li><a href="#h-hospital-visit">受診連絡</a></li>
-      <li><a href="#h-accident-report">事故報告書</a></li>
-      <li><a href="#h-kintai">勤怠管理・出勤退勤の打刻</a></li>
-      <li><a href="#h-payroll">給与</a></li>
-      <li><a href="#h-visit-overview">訪問 週間俯瞰</a></li>
-      <li><a href="#h-support-overview">全支援 週間俯瞰</a></li>
-      <li><a href="#h-overview-compare">訪問／全支援 左右比較</a></li>
-      <li><a href="#h-daycare-roster">デイ利用表</a></li>
-      <li><a href="#h-training-plan">個別機能訓練計画書</a></li>
-      <li><a href="#h-staff-master">職員マスタ</a></li>
-      <li><a href="#h-ats">採用管理</a></li>
-      <li><a href="#h-connection-settings">接続設定</a></li>
-      <li><a href="#h-accounts">使える人の管理</a></li>
-      <li><a href="#h-app-access">アプリの使える人</a></li>
-      <li><a href="#h-menu-settings">メニューの設定</a></li>
-      <li><a href="#h-shadow-check">写しの見比べ</a></li>
-      <li><a href="#h-unsent">未送信の一覧</a></li>
-    </ul>
+    <div class="toc-wrap">
+      <div class="toc-g">
+        <p class="toc-h">メニューとログイン</p>
+        <ul class="toc">
+          <li><a href="#h-index">メニュー</a></li>
+          <li><a href="#h-login-screen">ログイン</a></li>
+          <li><a href="#h-enroll">端末の登録</a></li>
+        </ul>
+      </div>
+      <div class="toc-g">
+        <p class="toc-h">入居者</p>
+        <ul class="toc">
+          <li><a href="#h-resident-master">入居者マスタ</a></li>
+          <li><a href="#h-facesheet">フェイスシート</a></li>
+          <li><a href="#h-genogram">家族構成図（ジェノグラム）</a></li>
+          <li><a href="#h-weight-record">体重管理</a></li>
+          <li><a href="#h-patch-calendar">貼り薬カレンダー</a></li>
+          <li><a href="#h-moushiokuri-viewer">申送ビューア</a></li>
+          <li><a href="#h-admission-flow">入居調整</a></li>
+          <li><a href="#h-care-meeting">担当者会議の記録</a></li>
+          <li><a href="#h-hospital-visit">受診連絡</a></li>
+          <li><a href="#h-accident-report">事故報告書</a></li>
+          <li><a href="#h-equip-log">設備・修繕の記録</a></li>
+          <li><a href="#h-supplies">消耗品管理</a></li>
+        </ul>
+      </div>
+      <div class="toc-g">
+        <p class="toc-h">予定・デイ</p>
+        <ul class="toc">
+          <li><a href="#h-care-schedule">週間計画</a></li>
+          <li><a href="#h-work-schedule">ワークスケジュール</a></li>
+          <li><a href="#h-visit-overview">訪問 週間俯瞰</a></li>
+          <li><a href="#h-support-overview">全支援 週間俯瞰</a></li>
+          <li><a href="#h-overview-compare">訪問／全支援 左右比較</a></li>
+          <li><a href="#h-daycare-roster">デイ利用表</a></li>
+          <li><a href="#h-training-plan">個別機能訓練計画書</a></li>
+        </ul>
+      </div>
+      <div class="toc-g">
+        <p class="toc-h">職員・勤務・給与</p>
+        <ul class="toc">
+          <li><a href="#h-shift-app">シフト作成</a></li>
+          <li><a href="#h-shift-analyzer">過去シフト分析</a></li>
+          <li><a href="#h-staff-master">職員マスタ</a></li>
+          <li><a href="#h-ats">採用管理</a></li>
+          <li><a href="#h-kintai">勤怠管理</a></li>
+          <li><a href="#h-kintai-clock">出勤・退勤の打刻</a></li>
+          <li><a href="#h-kintai-self">自分の勤怠</a></li>
+          <li><a href="#h-payroll">給与</a></li>
+        </ul>
+      </div>
+      <div class="toc-g">
+        <p class="toc-h">設定・管理</p>
+        <ul class="toc">
+          <li><a href="#h-connection-settings">接続設定</a></li>
+          <li><a href="#h-accounts">使える人の管理</a></li>
+          <li><a href="#h-app-access">アプリの使える人</a></li>
+          <li><a href="#h-menu-settings">メニューの設定</a></li>
+          <li><a href="#h-shadow-check">写しの見比べ</a></li>
+          <li><a href="#h-perf-report">動作の速さの記録</a></li>
+          <li><a href="#h-unsent">未送信の一覧</a></li>
+        </ul>
+      </div>
+    </div>
     <p class="muted">ここに無い困りごとや、書いてあるとおりにしても直らない時は、<a href="#h-trouble">「不具合を報告」</a>から知らせるか、<a href="#h-contact">連絡先</a>へお問い合わせください。</p>
   </nav>
 
@@ -173,719 +242,1433 @@ main { max-width: 720px; margin: 0 auto; padding: 16px; }
     <p>現場の端末で帯が出た時は、帯の <span class="key">ログインする</span> は押さずに、管理者に端末登録の QR を出してもらい、読み取ってログインし直してください（ログインが切れた・まだ登録していない・アカウントが止められた時などに出ます）。</p>
   </section>
 
-  <!-- 画面ごとの節（2026-11-13 代表者の指示・文は仮置き）。困りごとの「」の中は、その画面が実際に出す文のとおり。
-       見出しの id は help-sec.js の対応表と同じにする（check/unit/help_sections_test.js が確かめる） -->
-  <section class="cd" id="sec-care-schedule" aria-labelledby="h-care-schedule">
-    <h2 id="h-care-schedule" tabindex="-1">週間計画</h2>
-    <p><strong>できること</strong></p>
-    <ul>
-      <li>利用者を選んで、曜日ごとの予定を盤面に並べ、単位数の合計を見ます。</li>
-      <li><span class="key">🧪 試算</span> を押すと、今の予定を変えずに盤面を試せます。試した内容は <span class="key">✅ 実装</span> を押すまで、ワークスケジュール・デイ利用表には届きません。</li>
-      <li><span class="key">↩ 元に戻す</span> で直前の操作を取り消し、<span class="key">💾 保存</span> で今すぐ保存します。<span class="key">🖨</span> で週ボードを印刷します。</li>
-      <li>事務所PCで使う画面です。</li>
-      <li><strong>次の計画を先に作る</strong>：<span class="key">🗓 計画の履歴・予約</span> → <span class="key">＋ 次の計画を作る</span> で、適用開始日・この計画の介護度を決めて作ります。見出しが藍色の間は予約の編集で、<span class="key">💾 予約を保存</span> を押すまでどこにも届きません。保存すると、適用開始日から自動で今の計画に替わります。ワークスケジュールは、適用開始日以降の日からこの内容で出ます（それより前の日は今の計画のまま）。</li>
-      <li><strong>前の計画を見る</strong>：<span class="key">🗓 計画の履歴・予約</span> の「過去の計画」の <span class="key">見る</span> で、前の計画を盤面に出します（見るだけで、動かせません）。<span class="key">写して次の計画を作る</span> で、それを元に次の計画を作れます。</li>
-      <li><strong>いつ・誰が変えたかを見る</strong>：<span class="key">🗓 計画の履歴・予約</span> の「変更の記録」に、日時・人・足した／変えた／消した予定が新しい順に出ます。</li>
-    </ul>
-    <p><strong>よくある困りごと</strong></p>
-    <dl class="sup">
-      <dt>「〇〇さんの △月△日からの計画が、まだ切り替わっていません」と出た</dt>
-      <dd>適用開始日を過ぎたのに、自動の切り替えがまだ届いていません。帯を押して <span class="key">今すぐ切り替える</span> を押すと、この画面から切り替わり、ほかの端末とワークスケジュールにも届きます。</dd>
-      <dt>「この計画は △△ で作られています。入居者マスタは □□ です」と出た</dt>
-      <dd>予約を作った時の介護度と、入居者マスタの介護度が違います。単位は入居者マスタの介護度で計算しています。計画の見直しが要るか確かめ、そのままでよければ帯を押して <span class="key">今の介護度のままでよい</span> を押すと消えます。</dd>
-      <dt>「この機能は、ログインしている事務所の端末で使えます」と出て、次の計画を作れない</dt>
-      <dd>次の計画を作る・直す・取り消す・切り替えるは、事務所の端末で事務所か管理者としてログインしている時だけ使えます。今ある予約と今の計画は見ることができます。</dd>
-      <dt>「この機能はまだ使い始めていません（準備ができたら使えるようになります）」と出た</dt>
-      <dd>次の計画（予約）の機能は、管理者が使い始めの準備を済ませるまで使えません。今ある予約と今の計画は見ることができます。</dd>
-      <dt>「切り替えた後の計画を、前の計画で上書きすることはできません。読み込み直してから直してください」と出た</dt>
-      <dd>この端末の内容が、切り替わる前の計画のままです。強制保存はできません。画面を読み込み直して今の計画を出してから、直してください。</dd>
-      <dt>「ほかの端末で計画が切り替わっています。読み込み直してください」と出た</dt>
-      <dd>保存の途中で、ほかの端末か自動の切り替えで計画が切り替わりました。画面を読み込み直してください。それまでの変更はこの端末に残っています。</dd>
-      <dt>「この画面は古い版です。読み込み直してください」「計画の部品を読めませんでした。読み込み直してください」と出た</dt>
-      <dd>画面を読み込み直してください。それまでの変更はこの端末に残っていて、読み込み直した後に送られます。</dd>
-      <dt>「変更の記録」「過去の計画」に「記録を読めません」と出た</dt>
-      <dd>ログインしていない時や、事務所・管理者でないアカウントの時は記録を読めません。予約と今の計画はそのまま使えます。</dd>
-      <dt>「この端末は現場用に設定されています」と出て開けない</dt>
-      <dd>週間計画は事務所PCで使う画面です。事務所PCで開いてください。端末の用途（事務所PC・現場の端末）は管理者が決めています。</dd>
-      <dt>「🔒 ロック中です。動かすには「🔒 ロック中」を押して解除してください」と出て、枠が動かない</dt>
-      <dd>盤面の <span class="key">🔒 ロック中</span> を押すと解除され、<span class="key">🔓 移動ロック</span> に戻ります。ロック中でも、枠を押して内容を見る・直すことはできます。ロックはその端末だけに効きます。</dd>
-      <dt>「介護度は入居者マスタで直してください」と出て、介護度を直せない</dt>
-      <dd>入居者マスタとつながっている方の介護度は、入居者マスタの値を使います。入居者マスタで直すと、週間計画もそれにそろいます。</dd>
-      <dt>まだ送れていない記録が残っていないか確かめたい</dt>
-      <dd><a href="unsent.html">未送信の一覧</a>で、この端末に残っている送信待ちの件数と、いちばん古い時刻を確かめられます。一覧のボタンを押すと、この画面へ戻ります（送り直しはこの画面が行います）。</dd>
-    </dl>
-    <p class="muted">画面の下に赤い帯が出た時は、上の<a href="#h-login">「Google でのログインが必要です」の赤い帯が出た時</a>を見てください。</p>
+  <!-- 画面ごとの節（2026-11-13 代表者の指示・2026-12-06 本人指示で「できること3つ・よくある困りごと3つと対処」と画面の絵の形にした・文は仮置き）。
+       困りごとの「」の中は、その画面が実際に出す文のとおり。3つ・3組に入らなかった項目は「くわしい使い方・ほかの困りごと」に残す。
+       画面の絵は help-img/<画面>.webp（架空のデータ・check/help-shots.mjs で撮る）。見出しの id は help-sec.js の対応表と同じにする
+       （check/unit/help_sections_test.js が、節の無い画面が残っていないか・数・絵を確かめる） -->
+  <h2 class="hs-grp" id="g-start">メニューとログイン</h2>
+
+  <section class="cd hs" id="sec-index" aria-labelledby="h-index">
+    <div class="hs-top"><h2 id="h-index" tabindex="-1">メニュー</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">どの端末でも、使うアプリを選んで開く入口の画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li>ボタンを押してアプリを開きます。「↗」の付いたものは別サイトへ移ります。</li>
+        <li>上の帯で、今のログインの役割（「管理者としてログイン中」など）を確かめます。</li>
+        <li>ボタンの札（「未送信」「期限切れ」と件数）で、確かめが要る件数を見ます。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「ログインしていません」と出ている</dt>
+        <dd>事務所PCは帯の <span class="key">ログインする</span> を押します。現場の端末は、管理者に端末登録の QR を出してもらってください。</dd>
+        <dt>「ログインを確かめられませんでした（通信を確かめてください）」と出ている</dt>
+        <dd>電波・Wi-Fi を確かめてから、メニューを読み込み直してください。</dd>
+        <dt>使いたいアプリのボタンが無い</dt>
+        <dd>現場の端末や役割によっては出ません。出すボタンは、管理者が「メニューの設定」で決めています。</dd>
+      </dl>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/index.webp" target="_blank" rel="noopener" aria-label="メニューの画面の例を大きく開く（新しいタブ）"><img src="help-img/index.webp" width="800" height="500" loading="lazy" decoding="async" alt="メニューの画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
   </section>
 
-  <section class="cd" id="sec-work-schedule" aria-labelledby="h-work-schedule">
-    <h2 id="h-work-schedule" tabindex="-1">ワークスケジュール</h2>
-    <p><strong>できること</strong></p>
-    <ul>
-      <li>1日ごとに、職員の列へ支援の枠を並べた盤面を見て、直します。<span class="key">◀</span> <span class="key">▶</span> で日を、<span class="key">先週</span> <span class="key">今日</span> <span class="key">来週</span> で週を移ります。</li>
-      <li>シフトの職員と、週間計画の支援を盤面に取り込みます。置けなかった支援は「未配置トレイ」に並びます。</li>
-      <li>見出しの <span class="key">🔒ロック</span> にチェックを入れると、その日の盤面は自動では書き換わりません（シフトの反映・週間計画の取り込み・自動の配置を止めます。手で直すことはできます）。</li>
-      <li>事務所PCでは <span class="key">🧾 24時間配置表</span> で、その日の施設職員の配置と食事対応の枠を A4 縦1枚の確認表にできます。</li>
-      <li>現場の端末では、盤面は見るだけです（実施・チェック・コメントは付けられます）。</li>
-    </ul>
-    <p><strong>よくある困りごと</strong></p>
-    <dl class="sup">
-      <dt>「この端末の変更がまだ送れていません（日付）」の帯が出た</dt>
-      <dd>帯の後ろに理由が出ます。「インターネットのつながりを確かめてください」の時は電波・Wi-Fi を確かめてから、帯の <span class="key">今すぐ送信する</span> を押します。「ログインが切れています」の時はログインし直し（<a href="#h-login">ログインの帯の節</a>）、「画面が古いため送れません」の時は画面を読み込み直してください。ほかの理由の時は、帯の文のとおりにしてください。</dd>
-      <dt>「🔒 ロック中のためシフト反映をスキップしました（ロックを外してください）」と出た</dt>
-      <dd>その日はロックされているので、自動では書き換わりません。反映したい時は、見出しの <span class="key">🔒ロック</span> のチェックを外してから、もう一度反映・取り込みをしてください。</dd>
-      <dt>「サービス区分は週間計画アプリが正本です」「週間計画アプリ側に未送信があります」と出た</dt>
-      <dd>サービス区分は週間計画で直します。週間計画にまだ送れていない変更がある時は、週間計画を開くと送られます。どちらも見出しの <span class="key">📅 週間計画</span> から開けます。</dd>
-      <dt>「合言葉が違います（設定の合言葉を確かめてください）」と出た</dt>
-      <dd>この端末の接続先の合言葉が通らず、変更を送れませんでした。入れた変更は端末に残っています。管理者に知らせて、接続先と合言葉を入れ直してもらってください（<a href="#h-connection-settings">接続設定の節</a>）。</dd>
-      <dt>設定で接続先を保存した時に「合言葉が違うか、別のアプリの接続先です」と出た</dt>
-      <dd>入れた接続先と合言葉の組が確かめられなかったので、保存していません（今までの接続先のままです）。管理者から受け取った接続先と合言葉を入れ直してから、もう一度保存してください。</dd>
-    </dl>
+  <section class="cd hs" id="sec-login" aria-labelledby="h-login-screen">
+    <div class="hs-top"><h2 id="h-login-screen" tabindex="-1">ログイン</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">事務所PCで、Google のアカウントにログインする画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li><span class="key">Google でログイン</span> で、事業所で登録されたアカウントにログインします。</li>
+        <li>管理者や給与の画面を使う人は、認証アプリの6桁で2段階認証を済ませます。</li>
+        <li>ホーム画面のアプリは、QR の下の8文字を入れて <span class="key">この番号で登録する</span> を押します。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「このアカウントでは使えません」と出た</dt>
+        <dd><span class="key">別のアカウントでログイン</span> で登録したアカウントを選び直すか、管理者に確かめてください。</dd>
+        <dt>「6桁の数字が違うか、時間切れです。認証アプリの今の数字を入れ直してください。」と出た</dt>
+        <dd>認証アプリに今出ている6桁を、数字が変わる前に入れ直してください。</dd>
+        <dt>認証アプリをなくした・スマートフォンを替えた</dt>
+        <dd>管理者に口頭か電話で伝え、2段階認証を外してもらいます。外れたら新しい認証アプリで登録し直します。</dd>
+      </dl>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/login.webp" target="_blank" rel="noopener" aria-label="ログインの画面の例を大きく開く（新しいタブ）"><img src="help-img/login.webp" width="800" height="500" loading="lazy" decoding="async" alt="ログインの画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
   </section>
 
-  <section class="cd" id="sec-shift-app" aria-labelledby="h-shift-app">
-    <h2 id="h-shift-app" tabindex="-1">シフト作成</h2>
-    <p><strong>できること</strong></p>
-    <ul>
-      <li>月ごとの職員のシフト表を作り、直します。<span class="key">◀</span> <span class="key">▶</span> で月を移ります。</li>
-      <li><span class="key">⚡ 自動作成</span> でシフトの案を作ります。<span class="key">希望休</span> <span class="key">行政提出</span> <span class="key">マスタ</span> のタブで、希望休・提出用の表・職員の設定を見ます。</li>
-      <li><span class="key">📝 実績</span> で実際の勤務を記録し、<span class="key">🖨 印刷</span> で A3 横1枚か A3 縦2枚に印刷します。</li>
-      <li>同時に直せるのは1台だけです。見出しの <span class="key">✎ 編集</span> をオンにした端末だけが直せ、ほかの端末は閲覧モードのまま自動で新しくなります。</li>
-    </ul>
-    <p><strong>よくある困りごと</strong></p>
-    <dl class="sup">
-      <dt>「👁 閲覧モードです。編集するには右上の「✎ 編集」をオンにしてください」と出て、直せない</dt>
-      <dd>見出しの <span class="key">✎ 編集</span> にチェックを入れてから直してください。何も操作しない時間が30分続くと「無操作が30分続いたため編集モードを解除しました」と出て閲覧モードに戻ります。続ける時は、もう一度オンにします。</dd>
-      <dt>「他の端末が編集中です」の窓が出た</dt>
-      <dd>ほかの端末が編集モードです。見るだけなら <span class="key">閲覧モード維持</span> を押し、相手が終わるのを待ってください。<span class="key">強制引継</span> を押すと相手の画面は閲覧モードになります（相手がまだ送っていない編集は、相手の端末に退避されます）。相手に声をかけてから押してください。</dd>
-      <dt>「🔒 ロック中です。編集するにはロックを外してください」と出た</dt>
-      <dd>その月は確定してロックしてあります。直す時は、見出しの <span class="key">🔒 ロック</span> のチェックを外してください。直し終わったら、もう一度ロックします。</dd>
-      <dt>新しく入った職員を足したい</dt>
-      <dd><span class="key">マスタ</span> のタブの <span class="key">＋ 職員を追加</span> で、新しい行として作ってください。辞めた職員の行の名前を書き換えて使い回さないでください（同じ行は勤怠・給与でも同じ人として扱われ、前の人の給与明細が新しい人のスマホに見えてしまいます）。辞めた職員は、その職員の編集でステータスを「退職」にし、退職月を入れます。</dd>
-    </dl>
+  <section class="cd hs" id="sec-enroll" aria-labelledby="h-enroll">
+    <div class="hs-top"><h2 id="h-enroll" tabindex="-1">端末の登録</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">現場の端末で QR を読み、ログインを入れる画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li>管理者が出した「端末登録の QR」を端末のカメラで読むと開き、ログインします。</li>
+        <li>「この端末を登録しました」と出たら、<span class="key">メニューへ</span> で使い始めます。</li>
+        <li>通信が切れて止まった時は、<span class="key">もう一度試す</span> で登録し直します。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「この QR は使えません（使ったことのある QR・期限の10分を過ぎた QR・取り消した QR のどれかです）。管理者にもう一度 QR を出してもらってください。」と出た</dt>
+        <dd>管理者に新しい QR を出してもらい、10分以内に読み直してください。</dd>
+        <dt>「通信できませんでした。電波・Wi-Fi を確かめてから「もう一度試す」を押してください。」と出た</dt>
+        <dd>電波・Wi-Fi を確かめてから、<span class="key">もう一度試す</span> を押してください。</dd>
+        <dt>「QR を読んで開いてください」と出た</dt>
+        <dd>ホーム画面に置いたアプリでは、ログインの画面の「登録の番号」に QR の下の8文字を入れます。</dd>
+      </dl>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/enroll.webp" target="_blank" rel="noopener" aria-label="端末の登録の画面の例を大きく開く（新しいタブ）"><img src="help-img/enroll.webp" width="800" height="500" loading="lazy" decoding="async" alt="端末の登録の画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
   </section>
 
-  <section class="cd" id="sec-shift-analyzer" aria-labelledby="h-shift-analyzer">
-    <h2 id="h-shift-analyzer" tabindex="-1">過去シフト分析</h2>
-    <p><strong>できること</strong></p>
-    <ul>
-      <li>過去の勤務表を貼り付けて <span class="key">集計</span> を押すと、訪問介護員の勤務時間・介護福祉士の割合・常勤換算を出します（今のシフト作成の表は変えません）。</li>
-      <li><span class="key">この月を保存</span> で月ごとに残し、あとから見返したり、前3月・前年度の平均を出したりします。</li>
-      <li>「資格マスタ」に職員の資格を一度登録すると、資格の列が無い勤務表でも氏名で判定します。</li>
-      <li>「クラウド同期」で、保存した月をほかの端末と共有できます（接続先と合言葉は管理者から受け取ります）。</li>
-    </ul>
-    <p><strong>よくある困りごと</strong></p>
-    <dl class="sup">
-      <dt>「日付ヘッダ行が見つかりません。7/1 7/2 … の日付行を含めて選択してコピーしてください。」と出た</dt>
-      <dd>貼り付けた範囲に日付の見出しの行が入っていません。勤務表で、日付の行から氏名・介護福祉士の列までを選び直してコピーし、貼り付け直してください。</dd>
-      <dt>「⚠ 資格が不明な訪問職員が …名います」と出た</dt>
-      <dd>資格の分からない職員は介護福祉士に数えていません。下の「資格マスタ」の <span class="key">この勤務表から取り込む</span> か、氏名を追加して資格を登録してから、もう一度 <span class="key">集計</span> を押してください。</dd>
-      <dt>「接続失敗: 合言葉が違います」「この合言葉は閲覧専用です（保存には編集用の合言葉が要ります）」と出た</dt>
-      <dd>クラウド同期の合言葉が違うか、見るだけの合言葉です。管理者から受け取った合言葉を入れ直してください。クラウドへ保存するには、編集用の合言葉が要ります。</dd>
-    </dl>
+  <h2 class="hs-grp" id="g-resident">入居者</h2>
+
+  <section class="cd hs" id="sec-resident-master" aria-labelledby="h-resident-master">
+    <div class="hs-top"><h2 id="h-resident-master" tabindex="-1">入居者マスタ</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">入居者の基本情報を見て直す、事務所PCの画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li>入居者お一人ずつの基本情報・病歴と薬・家族などを見て、直します。週間計画の介護度・居室は、ここの値にそろいます。</li>
+        <li>帳票（<span class="key">🍚 食形態</span> <span class="key">📋 ケアマネ一覧</span> <span class="key">📊 介護度別</span> <span class="key">🗺️ 居室一覧</span> <span class="key">👪 家族情報</span> <span class="key">💊 病歴・薬</span> <span class="key">⏳ 認定期限</span>）を見て、印刷します。</li>
+        <li><span class="key">📊 一括編集</span> で、何人分かをまとめて直せます。対象アプリ（排泄記録・体重記録・週間計画）の切り替えもできます。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「⚠️ 他の端末がこの方を先に保存しています。」と出た</dt>
+        <dd>保存されていません。直した所を控え、一覧からこの方を開き直して最新を確かめてから、もう一度直して保存します（開き直さないと保存できません）。</dd>
+        <dt>「保存できたか確認できませんでした」と出た</dt>
+        <dd>1人ずつの時は、読み込み直して入っているか確かめます。一括編集の時は黄色の変更が残っているので、もう一度 <span class="key">💾 変更を保存</span>（食形態一覧は <span class="key">💾 保存</span>）を押します。</dd>
+        <dt>「この端末は現場用に設定されています」「このページは開けません」と出て開けない</dt>
+        <dd>事務所PCで、事務所・管理者のアカウントでログインして開きます。「ログインを確かめられませんでした」の時は電波・Wi-Fi を確かめて <span class="key">もう一度確かめる</span> を押します。</dd>
+      </dl>
+      <details class="hs-more">
+        <summary>くわしい使い方・ほかの困りごと</summary>
+        <ul>
+          <li>お一人ずつの画面の上の枠に、顔写真を貼れます。<span class="key">📷 写真を貼る</span> を押して写真を選ぶか、枠へ写真を落とします（写真は小さく縮めてから保存します）。貼った後は <span class="key">写真を変える</span> <span class="key">写真を外す</span> が出ます。写真はこの端末には残りません。</li>
+          <li><span class="key">🖼️ 写真つき一覧</span> で、顔写真と年齢・介護度・主治医・病気・お薬を1人1枚にまとめて見て、印刷します（A4縦）。<span class="key">全員</span> か <span class="key">選んだ方だけ</span> を選べます。</li>
+          <li>事務所PCで、事務所・管理者のアカウントでログインして開く画面です。</li>
+        </ul>
+        <dl class="sup">
+          <dt>「この機能はまだ使えません（データベースの準備待ち）」と出て写真を貼れない</dt>
+          <dd>写真を置く場所の準備が済んでいません。済むまでは写真なしでお使いください。写真つき一覧は写真なしのまま出せます。</dd>
+          <dt>「この形式の写真は読めません。JPEG か PNG で選んでください」と出た</dt>
+          <dd>iPhone の写真（HEIC）など、この画面で読めない形式です。写真をスクリーンショットで撮り直すか、JPEG か PNG の写真を選んでください。</dd>
+          <dt>写真つき一覧に写真が出ない</dt>
+          <dd>写真は、事務所・管理者のアカウントでログインしている時だけ出ます。ログインしてから <span class="key">🔄 最新に取り直す</span> を押してください。</dd>
+          <dt>「この端末は現場用に設定されています」「このページは開けません」と出て開けない</dt>
+          <dd>入居者マスタは、事務所PCで、事務所・管理者のアカウントでログインして開きます。開ける人は管理者が決めています。開く必要がある時は、管理者に伝えてください。「ログインを確かめられませんでした」の時は、電波・Wi-Fi を確かめてから <span class="key">もう一度確かめる</span> を押します。</dd>
+          <dt>「保存できたか確認できませんでした」と出た</dt>
+          <dd>1人ずつの編集画面の時は、もう一度保存する前に、画面を読み込み直して内容が入っているかを確かめてください。一括編集の時は、変更が黄色のまま残っています。電波の良い所で、もう一度 <span class="key">💾 変更を保存</span>（食形態一覧は <span class="key">💾 保存</span>）を押してください（同じ値の上書きなので、二重には入りません）。</dd>
+        </dl>
+      </details>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/resident-master.webp" target="_blank" rel="noopener" aria-label="入居者マスタの画面の例を大きく開く（新しいタブ）"><img src="help-img/resident-master.webp" width="800" height="500" loading="lazy" decoding="async" alt="入居者マスタの画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
   </section>
 
-  <section class="cd" id="sec-resident-master" aria-labelledby="h-resident-master">
-    <h2 id="h-resident-master" tabindex="-1">入居者マスタ</h2>
-    <p><strong>できること</strong></p>
-    <ul>
-      <li>入居者お一人ずつの基本情報・病歴と薬・家族などを見て、直します。週間計画の介護度・居室は、ここの値にそろいます。</li>
-      <li><span class="key">📊 一括編集</span> で、何人分かをまとめて直せます。対象アプリ（排泄記録・体重記録・週間計画）の切り替えもできます。</li>
-      <li>帳票（<span class="key">🍚 食形態</span> <span class="key">📋 ケアマネ一覧</span> <span class="key">📊 介護度別</span> <span class="key">🗺️ 居室一覧</span> <span class="key">👪 家族情報</span> <span class="key">💊 病歴・薬</span> <span class="key">⏳ 認定期限</span>）を見て、印刷します。</li>
-      <li>お一人ずつの画面の上の枠に、顔写真を貼れます。<span class="key">📷 写真を貼る</span> を押して写真を選ぶか、枠へ写真を落とします（写真は小さく縮めてから保存します）。貼った後は <span class="key">写真を変える</span> <span class="key">写真を外す</span> が出ます。写真はこの端末には残りません。</li>
-      <li><span class="key">🖼️ 写真つき一覧</span> で、顔写真と年齢・介護度・主治医・病気・お薬を1人1枚にまとめて見て、印刷します（A4縦）。<span class="key">全員</span> か <span class="key">選んだ方だけ</span> を選べます。</li>
-      <li>事務所PCで、事務所・管理者のアカウントでログインして開く画面です。</li>
-    </ul>
-    <p><strong>よくある困りごと</strong></p>
-    <dl class="sup">
-      <dt>「この機能はまだ使えません（データベースの準備待ち）」と出て写真を貼れない</dt>
-      <dd>写真を置く場所の準備が済んでいません。済むまでは写真なしでお使いください。写真つき一覧は写真なしのまま出せます。</dd>
-      <dt>「この形式の写真は読めません。JPEG か PNG で選んでください」と出た</dt>
-      <dd>iPhone の写真（HEIC）など、この画面で読めない形式です。写真をスクリーンショットで撮り直すか、JPEG か PNG の写真を選んでください。</dd>
-      <dt>写真つき一覧に写真が出ない</dt>
-      <dd>写真は、事務所・管理者のアカウントでログインしている時だけ出ます。ログインしてから <span class="key">🔄 最新に取り直す</span> を押してください。</dd>
-      <dt>「この端末は現場用に設定されています」「このページは開けません」と出て開けない</dt>
-      <dd>入居者マスタは、事務所PCで、事務所・管理者のアカウントでログインして開きます。開ける人は管理者が決めています。開く必要がある時は、管理者に伝えてください。「ログインを確かめられませんでした」の時は、電波・Wi-Fi を確かめてから <span class="key">もう一度確かめる</span> を押します。</dd>
-      <dt>「⚠️ 他の端末がこの方を先に保存しています。」と出た</dt>
-      <dd>この画面の内容は保存されていません。いま直した所を控え（メモ・スクリーンショット）、一覧に戻ってこの方を開き直し、最新の内容を確かめてから、もう一度直して保存します。開き直さずに保存しても、同じ理由で保存できません。</dd>
-      <dt>「保存できたか確認できませんでした」と出た</dt>
-      <dd>1人ずつの編集画面の時は、もう一度保存する前に、画面を読み込み直して内容が入っているかを確かめてください。一括編集の時は、変更が黄色のまま残っています。電波の良い所で、もう一度 <span class="key">💾 変更を保存</span>（食形態一覧は <span class="key">💾 保存</span>）を押してください（同じ値の上書きなので、二重には入りません）。</dd>
-    </dl>
+  <section class="cd hs" id="sec-facesheet" aria-labelledby="h-facesheet">
+    <div class="hs-top"><h2 id="h-facesheet" tabindex="-1">フェイスシート</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">入居者マスタの内容をお一人ずつ見て印刷する画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li>入居者マスタの内容をお一人ずつ見ます（この画面では直せません）。直す時は <span class="key">👤 入居者マスタ</span> から直します。</li>
+        <li>一覧は <span class="key">標準</span> <span class="key">階別</span> <span class="key">階別4列</span> <span class="key">五十音</span> で並べ替え、上の検索の欄で氏名・ふりがな・居室から探せます。</li>
+        <li>開いた方は <span class="key">🖨️ 印刷</span>（開いているタブ）か <span class="key">🖨️ 全体を印刷</span>（入居者マスタと同じ1枚ものの形）で印刷します。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「別の方の画面へ移ったため、印刷を中止しました。もう一度押してください」と出た</dt>
+        <dd>取り違えを防ぐため、何も印刷していません。印刷したい方を開いているか確かめて、もう一度押してください。</dd>
+        <dt>「薬効辞書の読み込み前に印刷されたため、効能欄なしで印刷されました。画面の印刷ボタンをお使いください」と出た</dt>
+        <dd>ブラウザの印刷で刷ったため、効能の欄がありません。画面の <span class="key">🖨️ 印刷</span> を押すと、辞書が届いてから印刷します。</dd>
+        <dt>「⚠️ 指定された入居者を開けませんでした（一覧から選んでください）」と出た</dt>
+        <dd>一覧から、その方を選んで開いてください。</dd>
+      </dl>
+      <details class="hs-more">
+        <summary>くわしい使い方・ほかの困りごと</summary>
+        <ul>
+          <li>事務所PCでは <span class="key">🎂 誕生日</span>（年度ごと）と <span class="key">🍚 食形態一覧</span>（A3縦）も見て、印刷できます。</li>
+        </ul>
+      </details>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/facesheet.webp" target="_blank" rel="noopener" aria-label="フェイスシートの画面の例を大きく開く（新しいタブ）"><img src="help-img/facesheet.webp" width="800" height="500" loading="lazy" decoding="async" alt="フェイスシートの画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
   </section>
 
-  <section class="cd" id="sec-weight-record" aria-labelledby="h-weight-record">
-    <h2 id="h-weight-record" tabindex="-1">体重管理</h2>
-    <p><strong>できること</strong></p>
-    <ul>
-      <li>入居者ごとに月ごとの体重を記録し、前の記録との差を見ます。上のタブ（一覧・入力・個別・集計・アラート）で切り替えます。</li>
-      <li>車椅子で測る方は、車椅子ごと測った値から車椅子の重さを引いて体重にします。</li>
-      <li>現場の端末でも記録できます（記録を直したり消したりもできます）。「設定」のタブは事務所PCだけに出ます。</li>
-    </ul>
-    <p><strong>よくある困りごと</strong></p>
-    <dl class="sup">
-      <dt>「この端末はログインしていません。」の帯が出た</dt>
-      <dd>ログインしていないと、体重をサーバーへ送れません。事務所PCはメニューの <span class="key">ログインする</span> から、現場の端末は管理者に端末登録の QR を出してもらってログインします（上の<a href="#h-start">「はじめて使う時」</a>）。ログインすると帯は消えます。</dd>
-      <dt>「⚠ この端末はサーバーに接続されていません。」の帯が出た</dt>
-      <dd>記録はこの端末にだけ残っていて、事務所PCや他の端末には届いていません。ブラウザのデータを消さずに、事務所に連絡してください。つなぐ設定は、管理者が事務所PCで行います。</dd>
-      <dt>「前回の測定から大きく変わっています。」と出た</dt>
-      <dd>体重計の置き方・服装・車椅子の重さを確かめて、測り直してください。測り直しても同じ値なら <span class="key">OK</span>（「測り直し済み」の印が付いて保存されます）、測り直す時は <span class="key">キャンセル</span>（保存せずに戻ります）を押します。</dd>
-      <dt>まだ送れていない記録が残っていないか確かめたい</dt>
-      <dd><a href="unsent.html">未送信の一覧</a>で、この端末に残っている送信待ちの件数と、いちばん古い時刻を確かめられます。一覧のボタンを押すと、この画面へ戻ります（送り直しはこの画面が行います）。</dd>
-    </dl>
+  <section class="cd hs" id="sec-genogram" aria-labelledby="h-genogram">
+    <div class="hs-top"><h2 id="h-genogram" tabindex="-1">家族構成図（ジェノグラム）</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">ご本人を中心にした家族の図を描く画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li>ご本人を中心にした家族の図を描きます。<span class="key">保存</span> で、この端末と、つないであればクラウドへ保存します。</li>
+        <li><span class="key">JPG出力</span> <span class="key">PDF出力</span> で、図を画像や PDF にします。</li>
+        <li>入居者マスタから開いた方の図は、ログインしている端末で保存すると、フェイスシート・入居者マスタの家族構成図の欄にも出ます。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「利用者名を入力してから保存してください」と出た</dt>
+        <dd>図は利用者名ごとに保存します。上の「利用者名」の欄に名前を入れてから、もう一度 <span class="key">保存</span> を押してください。</dd>
+        <dt>「クラウドへの保存を中止しました。」と出た</dt>
+        <dd>内容はこの端末にだけ保存されています。同じ窓に出る理由の文のとおりにしてください。</dd>
+        <dt>「端末への保存に失敗しました。端末に保存できる量がいっぱいの可能性があります。使わなくなった図を削除してから、もう一度保存してください。」と出た</dt>
+        <dd>この端末に保存できる量がいっぱいです。使わなくなった図を削除してから、もう一度 <span class="key">保存</span> を押してください。</dd>
+      </dl>
+      <details class="hs-more">
+        <summary>くわしい使い方・ほかの困りごと</summary>
+        <dl class="sup">
+          <dt>「クラウドへの保存を中止しました。」と出た</dt>
+          <dd>内容はこの端末にだけ保存されています。別の端末で新しい版が保存された・図が削除されたなどの理由が、同じ窓に出ます。窓の文のとおりにしてください（ページを読み込み直すと、クラウドの版を開くか、この端末の図のままにするかを選べる時があります）。</dd>
+          <dt>まだ送れていない記録が残っていないか確かめたい</dt>
+          <dd><a href="unsent.html">未送信の一覧</a>で、この端末に残っている送信待ちの件数と、いちばん古い時刻を確かめられます。一覧の <span class="key">この画面を開いて確かめる</span> でこの画面へ戻り、<span class="key">↻ 同期</span> を押すと送り直します（開いただけでは送りません）。</dd>
+        </dl>
+      </details>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/genogram.webp" target="_blank" rel="noopener" aria-label="家族構成図（ジェノグラム）の画面の例を大きく開く（新しいタブ）"><img src="help-img/genogram.webp" width="800" height="500" loading="lazy" decoding="async" alt="家族構成図（ジェノグラム）の画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
   </section>
 
-  <section class="cd" id="sec-facesheet" aria-labelledby="h-facesheet">
-    <h2 id="h-facesheet" tabindex="-1">フェイスシート</h2>
-    <p><strong>できること</strong></p>
-    <ul>
-      <li>入居者マスタの内容を、お一人ずつのフェイスシートとして見ます。この画面では直せません。直す時は <span class="key">👤 入居者マスタ</span> から入居者マスタで直します。</li>
-      <li>一覧は <span class="key">標準</span> <span class="key">階別</span> <span class="key">階別4列</span> <span class="key">五十音</span> で並べ替え、上の検索の欄で氏名・ふりがな・居室から探せます。</li>
-      <li>開いた方は <span class="key">🖨️ 印刷</span>（開いているタブ）か <span class="key">🖨️ 全体を印刷</span>（入居者マスタと同じ1枚ものの形）で印刷します。</li>
-      <li>事務所PCでは <span class="key">🎂 誕生日</span>（年度ごと）と <span class="key">🍚 食形態一覧</span>（A3縦）も見て、印刷できます。</li>
-    </ul>
-    <p><strong>よくある困りごと</strong></p>
-    <dl class="sup">
-      <dt>「別の方の画面へ移ったため、印刷を中止しました。もう一度押してください」と出た</dt>
-      <dd>印刷の準備を待っている間に、別の方を開いたためです。取り違えを防ぐため、何も印刷していません。印刷したい方を開いていることを確かめてから、もう一度印刷のボタンを押してください。</dd>
-      <dt>「薬効辞書の読み込み前に印刷されたため、効能欄なしで印刷されました。画面の印刷ボタンをお使いください」と出た</dt>
-      <dd>ブラウザの印刷（キーボードの印刷など）で刷ったため、薬の効能の欄が入っていません。効能の欄を付けたい時は、画面の <span class="key">🖨️ 印刷</span> を押してください（辞書が届くまで待ってから印刷します）。</dd>
-      <dt>「⚠️ 指定された入居者を開けませんでした（一覧から選んでください）」と出た</dt>
-      <dd>ほかの画面から、その方を指定して開くことができませんでした。一覧から、その方を選んで開いてください。</dd>
-    </dl>
+  <section class="cd hs" id="sec-weight-record" aria-labelledby="h-weight-record">
+    <div class="hs-top"><h2 id="h-weight-record" tabindex="-1">体重管理</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">入居者の体重を毎月記録する画面です（現場でも可）。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li>入居者ごとに月ごとの体重を記録し、前の記録との差を見ます。上のタブ（一覧・入力・個別・集計・アラート）で切り替えます。</li>
+        <li>車椅子で測る方は、車椅子ごと測った値から車椅子の重さを引いて体重にします。</li>
+        <li>現場の端末でも記録できます（記録を直したり消したりもできます）。「設定」のタブは事務所PCだけに出ます。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「この端末はログインしていません。」の帯が出た</dt>
+        <dd>事務所PCはメニューの <span class="key">ログインする</span> から、現場の端末は管理者に端末登録の QR を出してもらってログインします。</dd>
+        <dt>「前回の測定から大きく変わっています。」と出た</dt>
+        <dd>体重計の置き方・服装・車椅子の重さを確かめて測り直します。同じ値なら <span class="key">OK</span>（「測り直し済み」の印で保存）、測り直す時は <span class="key">キャンセル</span>（保存せずに戻ります）を押します。</dd>
+        <dt>「⚠ この端末はサーバーに接続されていません。」の帯が出た</dt>
+        <dd>記録はこの端末にだけあり、ほかの端末には届いていません。ブラウザのデータを消さずに事務所へ連絡してください（つなぐのは管理者です）。</dd>
+      </dl>
+      <details class="hs-more">
+        <summary>くわしい使い方・ほかの困りごと</summary>
+        <dl class="sup">
+          <dt>「この端末はログインしていません。」の帯が出た</dt>
+          <dd>ログインしていないと、体重をサーバーへ送れません。事務所PCはメニューの <span class="key">ログインする</span> から、現場の端末は管理者に端末登録の QR を出してもらってログインします（上の<a href="#h-start">「はじめて使う時」</a>）。ログインすると帯は消えます。</dd>
+          <dt>まだ送れていない記録が残っていないか確かめたい</dt>
+          <dd><a href="unsent.html">未送信の一覧</a>で、この端末に残っている送信待ちの件数と、いちばん古い時刻を確かめられます。一覧のボタンを押すと、この画面へ戻ります（送り直しはこの画面が行います）。</dd>
+        </dl>
+      </details>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/weight-record.webp" target="_blank" rel="noopener" aria-label="体重管理の画面の例を大きく開く（新しいタブ）"><img src="help-img/weight-record.webp" width="800" height="500" loading="lazy" decoding="async" alt="体重管理の画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
   </section>
 
-  <section class="cd" id="sec-genogram" aria-labelledby="h-genogram">
-    <h2 id="h-genogram" tabindex="-1">家族構成図（ジェノグラム）</h2>
-    <p><strong>できること</strong></p>
-    <ul>
-      <li>ご本人を中心にした家族の図を描きます。<span class="key">保存</span> で、この端末と、つないであればクラウドへ保存します。</li>
-      <li><span class="key">JPG出力</span> <span class="key">PDF出力</span> で、図を画像や PDF にします。</li>
-      <li>入居者マスタから開いた方の図は、ログインしている端末で保存すると、フェイスシート・入居者マスタの家族構成図の欄にも出ます。</li>
-    </ul>
-    <p><strong>よくある困りごと</strong></p>
-    <dl class="sup">
-      <dt>「利用者名を入力してから保存してください」と出た</dt>
-      <dd>図は利用者名ごとに保存します。上の「利用者名」の欄に名前を入れてから、もう一度 <span class="key">保存</span> を押してください。</dd>
-      <dt>「端末への保存に失敗しました。端末に保存できる量がいっぱいの可能性があります。使わなくなった図を削除してから、もう一度保存してください。」と出た</dt>
-      <dd>この端末に保存できる量がいっぱいです。使わなくなった図を削除してから、もう一度 <span class="key">保存</span> を押してください。</dd>
-      <dt>「クラウドへの保存を中止しました。」と出た</dt>
-      <dd>内容はこの端末にだけ保存されています。別の端末で新しい版が保存された・図が削除されたなどの理由が、同じ窓に出ます。窓の文のとおりにしてください（ページを読み込み直すと、クラウドの版を開くか、この端末の図のままにするかを選べる時があります）。</dd>
-      <dt>まだ送れていない記録が残っていないか確かめたい</dt>
-      <dd><a href="unsent.html">未送信の一覧</a>で、この端末に残っている送信待ちの件数と、いちばん古い時刻を確かめられます。一覧の <span class="key">この画面を開いて確かめる</span> でこの画面へ戻り、<span class="key">↻ 同期</span> を押すと送り直します（開いただけでは送りません）。</dd>
-    </dl>
+  <section class="cd hs" id="sec-patch-calendar" aria-labelledby="h-patch-calendar">
+    <div class="hs-top"><h2 id="h-patch-calendar" tabindex="-1">貼り薬カレンダー</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">貼り薬を貼る場所の1か月の表を作る画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li>「開始日」と「開始日に貼る場所」から、背中の8か所を1日ずつ進める1か月の表を作ります。</li>
+        <li>表の □ は、印刷して手書きでチェックする欄です。画面の上のチェックは記録として保存しません。</li>
+        <li>貼り薬の種類が複数ある施設では、「貼り薬の種類」の欄でその方の貼り薬を選びます。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「⚠ この方の開始日と場所はまだ設定されていません（仮の値です）。実際の貼付予定に合わせて入力してください。」と出た</dt>
+        <dd>「開始日」と「開始日に貼る場所」を、実際の貼付予定に合わせて入れてください。印刷の前にも確かめます。</dd>
+        <dt>「同じ場所へ2日続けて貼る表になります。どちらかを直してください。」と出た</dt>
+        <dd>「前日に貼ってある場所（はがす）」と「開始日に貼る場所」が同じ番号です。どちらかを実際の場所に直します。</dd>
+        <dt>「⚠ 貼り薬の種類を替えました。開始日と場所を入れ直してください（入れるまでは仮の値です）。」と出た</dt>
+        <dd>その貼り薬の「開始日」と「開始日に貼る場所」を入れると、その方の種類として覚えます。元の種類に戻すと、前の設定に戻ります。</dd>
+      </dl>
+      <details class="hs-more">
+        <summary>くわしい使い方・ほかの困りごと</summary>
+        <ul>
+          <li>「開始日」と「開始日に貼る場所」を入れると、背中の8か所を1日ずつ進める1か月の表を作ります。<span class="key">◀ 前月</span> <span class="key">今月</span> <span class="key">翌月 ▶</span> で月を移り、<span class="key">🖨 印刷</span> で印刷します。</li>
+          <li><span class="key">設定を書き出す</span> <span class="key">設定を読み込む</span> で、入居者ごとの設定を新しい端末へ移せます。</li>
+          <li>施設で貼り薬の種類を複数決めてある時は、入居者を選ぶ欄のすぐ下に「貼り薬の種類」の欄が出ます。その方の貼り薬を選び、「開始日」と「開始日に貼る場所」を入れ直してください（入れ直すと、その方の種類として覚えます）。</li>
+        </ul>
+        <dl class="sup">
+          <dt>「⚠ 貼り薬の種類と、開始日・場所の設定が食い違っています」「⚠ 選んであった貼り薬の種類が施設情報にありません」と出た</dt>
+          <dd>ほかの端末で直している途中か、施設の貼り薬の種類が変わったため、仮の値で出ています。実際の貼り薬を「貼り薬の種類」で選び直してから、「開始日」と「開始日に貼る場所」を入れ直して印刷してください（選び直すまでは保存しません）。「貼り薬の種類」の欄が出ていない時は、施設情報が読めるまで（または管理者が貼り薬の種類を直すまで）保存できません。</dd>
+          <dt>「この施設では入居者ごとに貼り薬の種類を選べるため、現場の端末では印刷できません。」と出た</dt>
+          <dd>施設で貼り薬の種類を複数決めてある時は、現場の端末では印刷しません（現場の端末は、ほかの端末で替えた種類を受け取らないためです）。事務所PCで開いて印刷してください。</dd>
+          <dt>「サーバーに届かないため、この端末の控えを表示しています」と出た</dt>
+          <dd>事務所PCで、サーバーの設定を読めなかったため、この端末の控えで表示しています。電波・Wi-Fi とログインを確かめてください。帯が出ている間は、60秒ごとと、画面に戻った時・つながりが戻った時・ログインし直した時に読み直し、届けば帯は消えます。</dd>
+          <dt>まだ送れていない記録が残っていないか確かめたい</dt>
+          <dd><a href="unsent.html">未送信の一覧</a>で、この端末に残っている送信待ちの件数と、いちばん古い時刻を確かめられます。一覧のボタンを押すと、この画面へ戻ります（送り直しはこの画面が行います）。</dd>
+        </dl>
+      </details>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/patch-calendar.webp" target="_blank" rel="noopener" aria-label="貼り薬カレンダーの画面の例を大きく開く（新しいタブ）"><img src="help-img/patch-calendar.webp" width="800" height="500" loading="lazy" decoding="async" alt="貼り薬カレンダーの画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
   </section>
 
-  <section class="cd" id="sec-patch-calendar" aria-labelledby="h-patch-calendar">
-    <h2 id="h-patch-calendar" tabindex="-1">貼り薬カレンダー</h2>
-    <p><strong>できること</strong></p>
-    <ul>
-      <li>「開始日」と「開始日に貼る場所」を入れると、背中の8か所を1日ずつ進める1か月の表を作ります。<span class="key">◀ 前月</span> <span class="key">今月</span> <span class="key">翌月 ▶</span> で月を移り、<span class="key">🖨 印刷</span> で印刷します。</li>
-      <li>表の □ は、印刷して手書きでチェックする欄です。画面の上のチェックは記録として保存しません。</li>
-      <li><span class="key">設定を書き出す</span> <span class="key">設定を読み込む</span> で、入居者ごとの設定を新しい端末へ移せます。</li>
-      <li>施設で貼り薬の種類を複数決めてある時は、入居者を選ぶ欄のすぐ下に「貼り薬の種類」の欄が出ます。その方の貼り薬を選び、「開始日」と「開始日に貼る場所」を入れ直してください（入れ直すと、その方の種類として覚えます）。</li>
-    </ul>
-    <p><strong>よくある困りごと</strong></p>
-    <dl class="sup">
-      <dt>「⚠ 貼り薬の種類を替えました。開始日と場所を入れ直してください（入れるまでは仮の値です）。」と出た</dt>
-      <dd>種類を選び直した直後です。その貼り薬の「開始日」と「開始日に貼る場所」を入れると、その方の種類として覚えます。元の種類に戻すと、前の設定で表示し直します。</dd>
-      <dt>「⚠ 貼り薬の種類と、開始日・場所の設定が食い違っています」「⚠ 選んであった貼り薬の種類が施設情報にありません」と出た</dt>
-      <dd>ほかの端末で直している途中か、施設の貼り薬の種類が変わったため、仮の値で出ています。実際の貼り薬を「貼り薬の種類」で選び直してから、「開始日」と「開始日に貼る場所」を入れ直して印刷してください（選び直すまでは保存しません）。「貼り薬の種類」の欄が出ていない時は、施設情報が読めるまで（または管理者が貼り薬の種類を直すまで）保存できません。</dd>
-      <dt>「この施設では入居者ごとに貼り薬の種類を選べるため、現場の端末では印刷できません。」と出た</dt>
-      <dd>施設で貼り薬の種類を複数決めてある時は、現場の端末では印刷しません（現場の端末は、ほかの端末で替えた種類を受け取らないためです）。事務所PCで開いて印刷してください。</dd>
-      <dt>「⚠ この方の開始日と場所はまだ設定されていません（仮の値です）。実際の貼付予定に合わせて入力してください。」と出た</dt>
-      <dd>表は仮の値で出ています。「開始日」と「開始日に貼る場所」を、実際の貼付予定に合わせて入れてください。印刷する前にも、もう一度確かめます。</dd>
-      <dt>「同じ場所へ2日続けて貼る表になります。どちらかを直してください。」と出た</dt>
-      <dd>「前日に貼ってある場所（はがす）」と「開始日に貼る場所」が同じ番号です。どちらかを、実際の場所に直してください。</dd>
-      <dt>「サーバーに届かないため、この端末の控えを表示しています」と出た</dt>
-      <dd>事務所PCで、サーバーの設定を読めなかったため、この端末の控えで表示しています。電波・Wi-Fi とログインを確かめてください。帯が出ている間は、60秒ごとと、画面に戻った時・つながりが戻った時・ログインし直した時に読み直し、届けば帯は消えます。</dd>
-      <dt>まだ送れていない記録が残っていないか確かめたい</dt>
-      <dd><a href="unsent.html">未送信の一覧</a>で、この端末に残っている送信待ちの件数と、いちばん古い時刻を確かめられます。一覧のボタンを押すと、この画面へ戻ります（送り直しはこの画面が行います）。</dd>
-    </dl>
+  <section class="cd hs" id="sec-moushiokuri-viewer" aria-labelledby="h-moushiokuri-viewer">
+    <div class="hs-top"><h2 id="h-moushiokuri-viewer" tabindex="-1">申送ビューア</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">申し送りの記録を読むだけの画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li>申し送りの記録を、<span class="key">入居者別</span> <span class="key">日付別</span> <span class="key">バイタル・食事</span> <span class="key">排泄</span> のタブで見ます。記録を読むだけで、この画面では直せません。</li>
+        <li>期間を選んで <span class="key">読み込み</span> を押すと、その期間の記録を出します。<span class="key">検索</span> のタブで言葉から探せます。</li>
+        <li><span class="key">数値をコピー</span> でバイタルの数字を写し、<span class="key">印刷</span> で印刷します。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「期間が変わりました。「読み込み」を押してください。」と出た</dt>
+        <dd>期間を変えた後、まだ読み込んでいません。<span class="key">読み込み</span> を押すと、選んだ期間の記録が出ます。</dd>
+        <dt>「名簿の氏名と申し送りの表記が一致しないため、この方の記録を特定できませんでした。上の一覧から選び直してください。」と出た</dt>
+        <dd>上の一覧から、その方をもう一度選んでください。選び直しても出ない時は、<a href="#h-trouble">「不具合を報告」</a>から知らせてください（氏名は書かないでください）。</dd>
+        <dt>「この日の「−」は「測っていない」ではなく「取り込めていない」です。」と出た</dt>
+        <dd>その日の記録が、まだこの画面に取り込まれていません。自動の取り込みが30分ごとに埋めます。半日たっても減らない時は、管理者へ連絡してください。</dd>
+      </dl>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/moushiokuri-viewer.webp" target="_blank" rel="noopener" aria-label="申送ビューアの画面の例を大きく開く（新しいタブ）"><img src="help-img/moushiokuri-viewer.webp" width="800" height="500" loading="lazy" decoding="async" alt="申送ビューアの画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
   </section>
 
-  <section class="cd" id="sec-moushiokuri-viewer" aria-labelledby="h-moushiokuri-viewer">
-    <h2 id="h-moushiokuri-viewer" tabindex="-1">申送ビューア</h2>
-    <p><strong>できること</strong></p>
-    <ul>
-      <li>申し送りの記録を、<span class="key">入居者別</span> <span class="key">日付別</span> <span class="key">バイタル・食事</span> <span class="key">排泄</span> のタブで見ます。記録を読むだけで、この画面では直せません。</li>
-      <li>期間を選んで <span class="key">読み込み</span> を押すと、その期間の記録を出します。<span class="key">検索</span> のタブで言葉から探せます。</li>
-      <li><span class="key">数値をコピー</span> でバイタルの数字を写し、<span class="key">印刷</span> で印刷します。</li>
-    </ul>
-    <p><strong>よくある困りごと</strong></p>
-    <dl class="sup">
-      <dt>「期間が変わりました。「読み込み」を押してください。」と出た</dt>
-      <dd>期間を変えた後、まだ読み込んでいません。<span class="key">読み込み</span> を押すと、選んだ期間の記録が出ます。</dd>
-      <dt>「名簿の氏名と申し送りの表記が一致しないため、この方の記録を特定できませんでした。上の一覧から選び直してください。」と出た</dt>
-      <dd>上の一覧から、その方をもう一度選んでください。選び直しても出ない時は、<a href="#h-trouble">「不具合を報告」</a>から知らせてください（氏名は書かないでください）。</dd>
-      <dt>「この日の「−」は「測っていない」ではなく「取り込めていない」です。」と出た</dt>
-      <dd>その日の記録が、まだこの画面に取り込まれていません。自動の取り込みが30分ごとに埋めます。半日たっても減らない時は、管理者へ連絡してください。</dd>
-    </dl>
+  <section class="cd hs" id="sec-admission-flow" aria-labelledby="h-admission-flow">
+    <div class="hs-top"><h2 id="h-admission-flow" tabindex="-1">入居調整</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">入居のご相談から入居までを管理する画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li>入居のご相談から入居までの案件を、段階ごとに管理します。<span class="key">▦ ボード表示</span> で段階を横に並べる形に切り替えられます。</li>
+        <li>案件ごとに、次にやること（タスク）・連絡の記録（<span class="key">📝 連絡を記録</span>）・ご家族や連携先を残し、書類を保存します。</li>
+        <li><span class="key">📄 ご相談シート</span> で、施設の様式どおりのご相談シートを書いて印刷できます。<span class="key">↩ 元に戻す</span> で直前の操作を取り消せます。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「理由を選んでください（集計に使います）」と出た</dt>
+        <dd>見送りにする時は、理由を選ぶ必要があります。理由を選んでから、もう一度 <span class="key">見送りにする</span> を押してください。</dd>
+        <dt>「この書類は見つかりません。⟳ で取り直してください」と出た</dt>
+        <dd>書類の一覧が古くなっています。<span class="key">⟳</span> を押して一覧を取り直してから、もう一度開いてください。</dd>
+        <dt>「⚠️ サーバー側の台帳が大きく減っています。」と出た</dt>
+        <dd>この端末の内容を消さないため、取り込みを止めています（この端末の内容はそのままです）。別の端末で誤った操作が無かったかを確かめ、管理者に知らせてください。</dd>
+      </dl>
+      <details class="hs-more">
+        <summary>くわしい使い方・ほかの困りごと</summary>
+        <dl class="sup">
+          <dt>「サーバーの内容に合わせました」の後で、捨てた変更を戻したい</dt>
+          <dd>右上のバッジ →「端末のバックアップ」の「合わせる前の控え」の <span class="key">復元</span> を押すと、今の内容と統合して戻せます（控えより後に直された欄は、新しい方が残ります。控えはこの端末に1つだけ、戻した後も7日間残ります。いらなくなった控えは「消す」で消せます）。</dd>
+          <dt>まだ送れていない記録が残っていないか確かめたい</dt>
+          <dd><a href="unsent.html">未送信の一覧</a>で、この端末に残っている送信待ちの件数と、いちばん古い時刻を確かめられます。一覧のボタンを押すと、この画面へ戻ります（送り直しはこの画面が行います）。</dd>
+        </dl>
+      </details>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/admission-flow.webp" target="_blank" rel="noopener" aria-label="入居調整の画面の例を大きく開く（新しいタブ）"><img src="help-img/admission-flow.webp" width="800" height="500" loading="lazy" decoding="async" alt="入居調整の画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
   </section>
 
-  <section class="cd" id="sec-admission-flow" aria-labelledby="h-admission-flow">
-    <h2 id="h-admission-flow" tabindex="-1">入居調整</h2>
-    <p><strong>できること</strong></p>
-    <ul>
-      <li>入居のご相談から入居までの案件を、段階ごとに管理します。<span class="key">▦ ボード表示</span> で段階を横に並べる形に切り替えられます。</li>
-      <li>案件ごとに、次にやること（タスク）・連絡の記録（<span class="key">📝 連絡を記録</span>）・ご家族や連携先を残し、書類を保存します。</li>
-      <li><span class="key">📄 ご相談シート</span> で、施設の様式どおりのご相談シートを書いて印刷できます。<span class="key">↩ 元に戻す</span> で直前の操作を取り消せます。</li>
-    </ul>
-    <p><strong>よくある困りごと</strong></p>
-    <dl class="sup">
-      <dt>「理由を選んでください（集計に使います）」と出た</dt>
-      <dd>見送りにする時は、理由を選ぶ必要があります。理由を選んでから、もう一度 <span class="key">見送りにする</span> を押してください。</dd>
-      <dt>「この書類は見つかりません。⟳ で取り直してください」と出た</dt>
-      <dd>書類の一覧が古くなっています。<span class="key">⟳</span> を押して一覧を取り直してから、もう一度開いてください。</dd>
-      <dt>「⚠️ サーバー側の台帳が大きく減っています。」と出た</dt>
-      <dd>この端末の内容を消さないため、取り込みを止めています（この端末の内容はそのままです）。心当たりが無ければ、別の端末で誤った操作が無かったかを確かめ、管理者に知らせてください。</dd>
-      <dt>「サーバーの内容に合わせました」の後で、捨てた変更を戻したい</dt>
-      <dd>右上のバッジ →「端末のバックアップ」の「合わせる前の控え」の <span class="key">復元</span> を押すと、今の内容と統合して戻せます（控えより後に直された欄は、新しい方が残ります。控えはこの端末に1つだけ、戻した後も7日間残ります。いらなくなった控えは「消す」で消せます）。</dd>
-      <dt>まだ送れていない記録が残っていないか確かめたい</dt>
-      <dd><a href="unsent.html">未送信の一覧</a>で、この端末に残っている送信待ちの件数と、いちばん古い時刻を確かめられます。一覧のボタンを押すと、この画面へ戻ります（送り直しはこの画面が行います）。</dd>
-    </dl>
+  <section class="cd hs" id="sec-care-meeting" aria-labelledby="h-care-meeting">
+    <div class="hs-top"><h2 id="h-care-meeting" tabindex="-1">担当者会議の記録</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">担当者会議の要点を記録する、事務所PCの画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li>入居者ごとに、サービス担当者会議の要点を記録します。<span class="key">＋ 新しい記録</span> で書き始め、<span class="key">下書き保存</span> と <span class="key">確定</span> で残します。</li>
+        <li>「◆欄名：」の印の付いた議事録を貼り付けて <span class="key">振り分ける</span> を押すと、各欄へ入ります（外部の AI へは送りません）。</li>
+        <li>記録は A4 横1枚に収めて印刷します。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「保存できませんでした。入力は残しています。もう一度「下書き保存」を押してください」と出た</dt>
+        <dd>入力は画面に残っています。電波・Wi-Fi を確かめてから、もう一度 <span class="key">下書き保存</span> を押してください。</dd>
+        <dt>「ほかの端末で直された記録です。「今の記録で開き直す」を押してから直してください」と出た</dt>
+        <dd>同じ記録が別の端末で先に直されています。<span class="key">今の記録で開き直す</span> を押すと最新の記録が開きます。直したい所は、先に控えてから開き直してください。</dd>
+        <dt>「欄に入れる見出しに✔︎を付けてください」と出た</dt>
+        <dd>欄に入れる見出しに ✔︎ を付け、入れる欄を確かめてから、もう一度押してください。✔︎ の無い見出しは欄に入りません。</dd>
+      </dl>
+      <details class="hs-more">
+        <summary>くわしい使い方・ほかの困りごと</summary>
+        <ul>
+          <li>印が無い議事録でも、見出しの行（「議題：」「話し合い：」「今後の方針：」「決まったこと：」「次回まで：」「宿題：」など）から欄の候補が並びます。✔︎ を付けた見出しだけが欄に入ります。</li>
+          <li>管理者は「入居者を選ぶ」画面の下の「過去の記録の取り込み（ほかの形の表・管理者だけ）」で、ほかの仕組みや表計算から書き出した表（CSV のファイルか、コピーして貼った表・1行が1回の会議）を読み、列ごとに入れる欄を選んでから <span class="key">一覧を作る（書かない）</span> で確かめ、<span class="key">取り込む（確定）</span> で入れられます（.xlsx は CSV で書き出してから読みます）。</li>
+          <li>事務所PCで使う画面です。</li>
+        </ul>
+        <p><strong>この形で書けば振り分けられます（見本・架空の文）</strong></p>
+        <p class="muted">1行に「◆欄名：」と書き、その後ろか次の行から中身を書きます。この形なら <span class="key">振り分ける</span> を押すだけで各欄へ入ります。</p>
+        <pre class="ex">◆開催日：2026/11/14
+  ◆開催場所：架空の相談室
+  ◆出席者：
+  介護支援専門員／甲野 花子
+  介護職員／乙野 一郎
+  ◆検討した項目：夜間の見守り
+  ◆検討内容：
+  夜中に一人で起きることが増えたと報告があった。
+  ◆結論：夜2時と5時に様子を見に行く。
+  ◆残された課題：転ばないための用具を検討する。
+  ◆次回の開催時期：6か月後</pre>
+        <p class="muted">印を付けずに「議題：」「話し合い：」「今後の方針：」「次回まで：」のような見出しで書いた議事録は、見出しから欄の候補が並びます。入れる見出しに ✔︎ を付けて <span class="key">選んだ見出しを振り分ける</span> を押してください。</p>
+        <dl class="sup">
+          <dt>「取り込めたか分かりません。一覧を作り直して確かめてください」と出た</dt>
+          <dd>通信が途中で切れ、入ったかどうかが分かりません。もう一度 <span class="key">一覧を作る（書かない）</span> を押すと、入った分は「送信済み」と出ます（同じ記録が2回入ることはありません）。</dd>
+        </dl>
+      </details>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/care-meeting.webp" target="_blank" rel="noopener" aria-label="担当者会議の記録の画面の例を大きく開く（新しいタブ）"><img src="help-img/care-meeting.webp" width="800" height="500" loading="lazy" decoding="async" alt="担当者会議の記録の画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
   </section>
 
-  <section class="cd" id="sec-care-meeting" aria-labelledby="h-care-meeting">
-    <h2 id="h-care-meeting" tabindex="-1">担当者会議の記録</h2>
-    <p><strong>できること</strong></p>
-    <ul>
-      <li>入居者ごとに、サービス担当者会議の要点を記録します。<span class="key">＋ 新しい記録</span> で書き始め、<span class="key">下書き保存</span> と <span class="key">確定</span> で残します。</li>
-      <li>「◆欄名：」の印の付いた議事録を貼り付けて <span class="key">振り分ける</span> を押すと、各欄へ入ります（外部の AI へは送りません）。</li>
-      <li>印が無い議事録でも、見出しの行（「議題：」「話し合い：」「今後の方針：」「決まったこと：」「次回まで：」「宿題：」など）から欄の候補が並びます。✔︎ を付けた見出しだけが欄に入ります。</li>
-      <li>記録は A4 横1枚に収めて印刷します。</li>
-      <li>管理者は「入居者を選ぶ」画面の下の「過去の記録の取り込み（ほかの形の表・管理者だけ）」で、ほかの仕組みや表計算から書き出した表（CSV のファイルか、コピーして貼った表・1行が1回の会議）を読み、列ごとに入れる欄を選んでから <span class="key">一覧を作る（書かない）</span> で確かめ、<span class="key">取り込む（確定）</span> で入れられます（.xlsx は CSV で書き出してから読みます）。</li>
-      <li>事務所PCで使う画面です。</li>
-    </ul>
-    <p><strong>この形で書けば振り分けられます（見本・架空の文）</strong></p>
-    <p class="muted">1行に「◆欄名：」と書き、その後ろか次の行から中身を書きます。この形なら <span class="key">振り分ける</span> を押すだけで各欄へ入ります。</p>
-    <pre class="ex">◆開催日：2026/11/14
-◆開催場所：架空の相談室
-◆出席者：
-介護支援専門員／甲野 花子
-介護職員／乙野 一郎
-◆検討した項目：夜間の見守り
-◆検討内容：
-夜中に一人で起きることが増えたと報告があった。
-◆結論：夜2時と5時に様子を見に行く。
-◆残された課題：転ばないための用具を検討する。
-◆次回の開催時期：6か月後</pre>
-    <p class="muted">印を付けずに「議題：」「話し合い：」「今後の方針：」「次回まで：」のような見出しで書いた議事録は、見出しから欄の候補が並びます。入れる見出しに ✔︎ を付けて <span class="key">選んだ見出しを振り分ける</span> を押してください。</p>
-    <p><strong>よくある困りごと</strong></p>
-    <dl class="sup">
-      <dt>「ほかの端末で直された記録です。「今の記録で開き直す」を押してから直してください」と出た</dt>
-      <dd>同じ記録が別の端末で先に直されています。<span class="key">今の記録で開き直す</span> を押すと最新の記録が開きます。直したい所は、先に控えてから開き直してください。</dd>
-      <dt>「保存できませんでした。入力は残しています。もう一度「下書き保存」を押してください」と出た</dt>
-      <dd>入力は画面に残っています。電波・Wi-Fi を確かめてから、もう一度 <span class="key">下書き保存</span> を押してください。</dd>
-      <dt>「欄に入れる見出しに✔︎を付けてください」と出た</dt>
-      <dd>「◆欄名：」の印が無い議事録の時は、見出しの候補が並びます。欄に入れる見出しに ✔︎ を付け、入れる欄を確かめてから、もう一度押してください。✔︎ の無い見出しは欄に入りません。</dd>
-      <dt>「取り込めたか分かりません。一覧を作り直して確かめてください」と出た</dt>
-      <dd>通信が途中で切れ、入ったかどうかが分かりません。もう一度 <span class="key">一覧を作る（書かない）</span> を押すと、入った分は「送信済み」と出ます（同じ記録が2回入ることはありません）。</dd>
-    </dl>
+  <section class="cd hs" id="sec-hospital-visit" aria-labelledby="h-hospital-visit">
+    <div class="hs-top"><h2 id="h-hospital-visit" tabindex="-1">受診連絡</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">事務所PCで受診の手紙と結果を書く画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li>入居者を選び、<span class="key">前回の受診</span> と <span class="key">服薬中の薬</span> を見ながら書きます。</li>
+        <li><span class="key">手紙を印刷</span> で、病院あての手紙（A4 縦）を印刷します。</li>
+        <li>受診の後は <span class="key">受診の結果</span> に診察内容・結果・追加薬を書きます。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「入居者マスタを読めませんでした。」と出た</dt>
+        <dd>事務所・管理者のアカウントでログインし直し、画面を読み込み直してください。</dd>
+        <dt>「ほかの人（または別の画面）がこの受診を先に直しました。」と出た</dt>
+        <dd>書いた内容を控えてから <span class="key">読み直す</span> を押し、今の内容に書き足してください。</dd>
+        <dt>手紙の最後に施設長の名前が出ない</dt>
+        <dd><span class="key">設定</span> の「署名の2行目（肩書と氏名）」に入れてください。1行目が空の時は、施設情報の施設の呼び名を刷ります。</dd>
+      </dl>
+      <details class="hs-more">
+        <summary>くわしい使い方・ほかの困りごと</summary>
+        <ul>
+          <li>入居者を選ぶと、左に <span class="key">前回の受診</span>（その時の手紙と結果）と <span class="key">服薬中の薬</span>（入居者マスタの定期薬）が出ます。見比べながら、右で今回の手紙と結果を書きます。</li>
+          <li><span class="key">手紙</span> のタブで宛先の病院を選び、本文を書きます。本文が空の時は <span class="key">前回の薬で書き始める</span> で、前回の受診前・受診後の薬を写して始められます。</li>
+          <li><span class="key">手紙を印刷</span> で、病院あての手紙（身体状況のご報告・A4 縦）を印刷します。<span class="key">紙の見本</span> のタブで刷る前の形を確かめられます。</li>
+          <li>受診の後は、同じ受診を開いて <span class="key">受診の結果</span> に診察内容・結果・追加薬・次回の受診日を書きます。受診前と受診後で薬が変わると、増えた薬・無くなった薬が色の線つきで出ます。</li>
+          <li>入居者を選ぶ前の画面に、結果がまだ書かれていない受診が先に並びます。</li>
+          <li><span class="key">病院の台帳</span> で宛先の病院・科・医師を、<span class="key">設定</span> で手紙の定型文・署名・選択肢を変えられます。</li>
+          <li>事務所PCで、事務所・管理者のアカウントで使う画面です。</li>
+        </ul>
+      </details>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/hospital-visit.webp" target="_blank" rel="noopener" aria-label="受診連絡の画面の例を大きく開く（新しいタブ）"><img src="help-img/hospital-visit.webp" width="800" height="500" loading="lazy" decoding="async" alt="受診連絡の画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
   </section>
 
-  <section class="cd" id="sec-supplies" aria-labelledby="h-supplies">
-    <h2 id="h-supplies" tabindex="-1">消耗品管理</h2>
-    <p><strong>できること</strong></p>
-    <ul>
-      <li>消耗品の品目と価格・在庫を管理し、入居者への出庫を記録します。</li>
-      <li><span class="key">前月の月額出庫を複写</span> で、毎月決まった出庫を今月へ写せます（事務所・管理者の時だけ出ます）。</li>
-      <li>ご利用明細と <span class="key">料金表を印刷</span> で印刷し、<span class="key">CSV を書き出す</span> で表にして持ち出せます（明細・集計・料金表は事務所・管理者の時だけ出ます）。</li>
-    </ul>
-    <p><strong>よくある困りごと</strong></p>
-    <dl class="sup">
-      <dt>「この月は締め済みです。設定画面で締めを解除してから登録してください。」と出た</dt>
-      <dd>その月は締めてあるため、記録を足せません。画面の文のとおり、設定画面で締めを解除してから登録します。</dd>
-      <dt>「この日付に使える価格がありません。先に価格の改定を登録してください。」と出た</dt>
-      <dd>その日付の品目の価格がまだありません。先に価格の改定を登録してから、記録を入れ直してください。</dd>
-      <dt>「ほかの人が同時に書き込んでいます。少し待ってからもう一度お試しください。」と出た</dt>
-      <dd>同じ時に別の人が書き込んでいます。少し待ってから、もう一度登録してください。</dd>
-      <dt>まだ送れていない記録が残っていないか確かめたい</dt>
-      <dd><a href="unsent.html">未送信の一覧</a>で、この端末に残っている送信待ちの件数と、いちばん古い時刻を確かめられます。一覧のボタンを押すと、この画面へ戻ります（送り直しはこの画面が行います）。</dd>
-    </dl>
+  <section class="cd hs" id="sec-accident-report" aria-labelledby="h-accident-report">
+    <div class="hs-top"><h2 id="h-accident-report" tabindex="-1">事故報告書</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">事務所PCで行政へ出す事故報告書を書く画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li>入居者を選ぶと、対象者と事業所の欄が入居者マスタと施設情報から入ります。</li>
+        <li><span class="key">保存する</span> で残し、<span class="key">この報告を写して第2報を作る</span> で続きを作ります。</li>
+        <li><span class="key">印刷</span> で様式の紙（A4 縦・2枚）を刷ります。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「入居者マスタを読めませんでした。」と出た</dt>
+        <dd>事務所・管理者のアカウントでログインし直してください。読めない間は「3 対象者」を手で入れられます。</dd>
+        <dt>「ほかの人（または別の画面）がこの報告を先に直しました。」と出た</dt>
+        <dd>書いた内容を控えてから <span class="key">読み直す</span> を押し、今の内容に書き足してください。</dd>
+        <dt>入居者マスタの介護度を直したのに、前に書いた報告の要介護度が変わらない</dt>
+        <dd>保存した報告は書いた時のままです。「3 対象者」の <span class="key">入居者マスタから入れ直す</span> を押してください。</dd>
+      </dl>
+      <details class="hs-more">
+        <summary>くわしい使い方・ほかの困りごと</summary>
+        <ul>
+          <li>入居者を選ぶと新しい事故報告書が始まり、「3 対象者」（氏名・年齢・性別・サービス提供開始日・保険者・住所・要介護度・認知症の自立度）と「2 事業所の概要」（法人名・施設・入所・所在地）が入居者マスタと施設情報から入ります。入った欄には「入居者マスタから」と出ます。</li>
+          <li>丸を付ける選択肢は、押すだけで選べます（もう一度押すと外れます）。右の <span class="key">紙の見た目</span> の上の選択肢を押しても丸が付きます。紙が小さくて見にくい時は <span class="key">大きく開く</span> で画面いっぱいに開けます（そこでも押して選べます・閉じるか Esc で戻ります）。「その他」を選ぶと、括弧の中に書く欄が出ます。</li>
+          <li>節の見出しの <span class="key">未記入 n</span> は、まだ書いていない欄の数です（知らせだけで、保存は止めません）。第1報では少なくとも1から6までを書きます。</li>
+          <li><span class="key">保存する</span> で、その方の事故報告書として残ります。左の一覧から過去の報告を開けます。開いた報告の <span class="key">この報告を写して第2報を作る</span>・<span class="key">この報告を写して最終報告を作る</span> で、同じ事故の続きを作れます。</li>
+          <li>出さないことにした報告は、入力のいちばん下の <span class="key">この報告を取り消す</span> で取り消せます（確かめの窓が出ます）。</li>
+          <li><span class="key">印刷</span> で様式の紙（A4 縦・2枚）を刷ります。保存していない時は先に保存します。長くて枠に入らない欄は「別紙のとおり」と書き、3枚目以降の別紙に全文を刷ります。</li>
+          <li>事務所PCで、事務所・管理者のアカウントで使う画面です。</li>
+        </ul>
+      </details>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/accident-report.webp" target="_blank" rel="noopener" aria-label="事故報告書の画面の例を大きく開く（新しいタブ）"><img src="help-img/accident-report.webp" width="800" height="500" loading="lazy" decoding="async" alt="事故報告書の画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
   </section>
 
-  <section class="cd" id="sec-equip-log" aria-labelledby="h-equip-log">
-    <h2 id="h-equip-log" tabindex="-1">設備・修繕の記録</h2>
-    <p><strong>できること</strong></p>
-    <ul>
-      <li><span class="key">図面</span> で部屋を押すと、その場所の設備と最近の記録が出ます。<span class="key">設備</span> にエアコン・冷蔵庫・給湯器など、点検や修理を記録したい物を足します。</li>
-      <li>修理・点検・清掃・購入をしたら <span class="key">対応の記録</span> に残します。<span class="key">予定</span> に次の点検・清掃の予定が、<span class="key">費用</span> に年度ごとの費用が並びます。</li>
-      <li><span class="key">対応の記録</span> の <span class="key">一覧を印刷（A4 横）</span> で、今の絞り込み（事業所・種類・場所・業者・年度・探す）に合う点検・修繕の記録を、設備ごとにまとめて印刷できます。</li>
-      <li><span class="key">業者</span> に修理・点検を頼む会社を、<span class="key">項目の設定</span> で設備や記録に残したい項目を足せます。</li>
-      <li>事務所PCで、事務所・管理者のアカウントで使う画面です。</li>
-    </ul>
-    <p><strong>よくある困りごと</strong></p>
-    <dl class="sup">
-      <dt>「他で直されました。読み直してください」と出た</dt>
-      <dd>同じ設備や記録が、別の画面で先に直されています。画面を読み直して最新の内容を確かめてから、もう一度直してください。</dd>
-      <dt>「この操作をする権限がありません。事務所・管理者のアカウントでログインしているか確かめてください。」と出た</dt>
-      <dd>今のログインでは保存できません。事務所・管理者のアカウントでログインし直してください。</dd>
-      <dt>「予定はまだありません。」と出て、予定が並ばない</dt>
-      <dd>予定は、点検・清掃の周期と次回予定日から出します。設備を開いて <span class="key">直す</span> から「点検・清掃の周期（月）」か「次回予定日」を入れると、ここに並びます。</dd>
-    </dl>
-  </section>
-  <section class="cd" id="sec-hospital-visit" aria-labelledby="h-hospital-visit">
-    <h2 id="h-hospital-visit" tabindex="-1">受診連絡</h2>
-    <p><strong>できること</strong></p>
-    <ul>
-      <li>入居者を選ぶと、左に <span class="key">前回の受診</span>（その時の手紙と結果）と <span class="key">服薬中の薬</span>（入居者マスタの定期薬）が出ます。見比べながら、右で今回の手紙と結果を書きます。</li>
-      <li><span class="key">手紙</span> のタブで宛先の病院を選び、本文を書きます。本文が空の時は <span class="key">前回の薬で書き始める</span> で、前回の受診前・受診後の薬を写して始められます。</li>
-      <li><span class="key">手紙を印刷</span> で、病院あての手紙（身体状況のご報告・A4 縦）を印刷します。<span class="key">紙の見本</span> のタブで刷る前の形を確かめられます。</li>
-      <li>受診の後は、同じ受診を開いて <span class="key">受診の結果</span> に診察内容・結果・追加薬・次回の受診日を書きます。受診前と受診後で薬が変わると、増えた薬・無くなった薬が色の線つきで出ます。</li>
-      <li>入居者を選ぶ前の画面に、結果がまだ書かれていない受診が先に並びます。</li>
-      <li><span class="key">病院の台帳</span> で宛先の病院・科・医師を、<span class="key">設定</span> で手紙の定型文・署名・選択肢を変えられます。</li>
-      <li>事務所PCで、事務所・管理者のアカウントで使う画面です。</li>
-    </ul>
-    <p><strong>よくある困りごと</strong></p>
-    <dl class="sup">
-      <dt>「入居者マスタを読めませんでした。」と出た</dt>
-      <dd>今のログインでは入居者マスタを読めません。事務所・管理者のアカウントでログインし直してから、画面を読み込み直してください。</dd>
-      <dt>「ほかの人（または別の画面）がこの受診を先に直しました。」と出た</dt>
-      <dd>同じ受診が別の画面で先に直されています。書いた内容を控えてから <span class="key">読み直す</span> を押し、今の内容に書き足してください。</dd>
-      <dt>手紙の最後に施設長の名前が出ない</dt>
-      <dd><span class="key">設定</span> の「署名の2行目（肩書と氏名）」に入れてください。1行目が空の時は、施設情報の施設の呼び名を刷ります。</dd>
-    </dl>
-  </section>
-  <section class="cd" id="sec-accident-report" aria-labelledby="h-accident-report">
-    <h2 id="h-accident-report" tabindex="-1">事故報告書</h2>
-    <p><strong>できること</strong></p>
-    <ul>
-      <li>入居者を選ぶと新しい事故報告書が始まり、「3 対象者」（氏名・年齢・性別・サービス提供開始日・保険者・住所・要介護度・認知症の自立度）と「2 事業所の概要」（法人名・施設・入所・所在地）が入居者マスタと施設情報から入ります。入った欄には「入居者マスタから」と出ます。</li>
-      <li>丸を付ける選択肢は、押すだけで選べます（もう一度押すと外れます）。右の <span class="key">紙の見た目</span> の上の選択肢を押しても丸が付きます。紙が小さくて見にくい時は <span class="key">大きく開く</span> で画面いっぱいに開けます（そこでも押して選べます・閉じるか Esc で戻ります）。「その他」を選ぶと、括弧の中に書く欄が出ます。</li>
-      <li>節の見出しの <span class="key">未記入 n</span> は、まだ書いていない欄の数です（知らせだけで、保存は止めません）。第1報では少なくとも1から6までを書きます。</li>
-      <li><span class="key">保存する</span> で、その方の事故報告書として残ります。左の一覧から過去の報告を開けます。開いた報告の <span class="key">この報告を写して第2報を作る</span>・<span class="key">この報告を写して最終報告を作る</span> で、同じ事故の続きを作れます。</li>
-      <li>出さないことにした報告は、入力のいちばん下の <span class="key">この報告を取り消す</span> で取り消せます（確かめの窓が出ます）。</li>
-      <li><span class="key">印刷</span> で様式の紙（A4 縦・2枚）を刷ります。保存していない時は先に保存します。長くて枠に入らない欄は「別紙のとおり」と書き、3枚目以降の別紙に全文を刷ります。</li>
-      <li>事務所PCで、事務所・管理者のアカウントで使う画面です。</li>
-    </ul>
-    <p><strong>よくある困りごと</strong></p>
-    <dl class="sup">
-      <dt>「入居者マスタを読めませんでした。」と出た</dt>
-      <dd>今のログインでは入居者マスタを読めません。事務所・管理者のアカウントでログインし直してから、画面を読み込み直してください。読めない間は「3 対象者」を手で入れられます。</dd>
-      <dt>「ほかの人（または別の画面）がこの報告を先に直しました。」と出た</dt>
-      <dd>同じ報告が別の画面で先に直されています。書いた内容を控えてから <span class="key">読み直す</span> を押し、今の内容に書き足してください。</dd>
-      <dt>入居者マスタの介護度を直したのに、前に書いた報告の要介護度が変わらない</dt>
-      <dd>保存した報告は、書いた時の内容のまま残ります。今の値にしたい時は、報告を開いて「3 対象者」の <span class="key">入居者マスタから入れ直す</span> を押してください。</dd>
-    </dl>
+  <section class="cd hs" id="sec-equip-log" aria-labelledby="h-equip-log">
+    <div class="hs-top"><h2 id="h-equip-log" tabindex="-1">設備・修繕の記録</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">事務所PCで設備の修理・点検・清掃を記録する画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li>修理・点検・清掃・購入をしたら <span class="key">対応の記録</span> に残します。</li>
+        <li><span class="key">図面</span> で部屋を押すと、その場所の設備と最近の記録が出ます。</li>
+        <li><span class="key">一覧を印刷（A4 横）</span> で、絞り込んだ記録を設備ごとに印刷します。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「他で直されました。読み直してください」と出た</dt>
+        <dd>別の画面で先に直されています。読み直して最新の内容を確かめてから、もう一度直してください。</dd>
+        <dt>「この操作をする権限がありません。事務所・管理者のアカウントでログインしているか確かめてください。」と出た</dt>
+        <dd>事務所・管理者のアカウントでログインし直してください。</dd>
+        <dt>「予定はまだありません。」と出て、予定が並ばない</dt>
+        <dd>設備の <span class="key">直す</span> で「点検・清掃の周期（月）」か「次回予定日」を入れると並びます。</dd>
+      </dl>
+      <details class="hs-more">
+        <summary>くわしい使い方・ほかの困りごと</summary>
+        <ul>
+          <li><span class="key">図面</span> で部屋を押すと、その場所の設備と最近の記録が出ます。<span class="key">設備</span> にエアコン・冷蔵庫・給湯器など、点検や修理を記録したい物を足します。</li>
+          <li>修理・点検・清掃・購入をしたら <span class="key">対応の記録</span> に残します。<span class="key">予定</span> に次の点検・清掃の予定が、<span class="key">費用</span> に年度ごとの費用が並びます。</li>
+          <li><span class="key">対応の記録</span> の <span class="key">一覧を印刷（A4 横）</span> で、今の絞り込み（事業所・種類・場所・業者・年度・探す）に合う点検・修繕の記録を、設備ごとにまとめて印刷できます。</li>
+          <li><span class="key">業者</span> に修理・点検を頼む会社を、<span class="key">項目の設定</span> で設備や記録に残したい項目を足せます。</li>
+          <li>事務所PCで、事務所・管理者のアカウントで使う画面です。</li>
+        </ul>
+      </details>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/equip-log.webp" target="_blank" rel="noopener" aria-label="設備・修繕の記録の画面の例を大きく開く（新しいタブ）"><img src="help-img/equip-log.webp" width="800" height="500" loading="lazy" decoding="async" alt="設備・修繕の記録の画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
   </section>
 
-  <section class="cd" id="sec-kintai" aria-labelledby="h-kintai">
-    <h2 id="h-kintai" tabindex="-1">勤怠管理・出勤退勤の打刻</h2>
-    <p><strong>できること</strong></p>
-    <ul>
-      <li><span class="key">出勤・退勤の打刻</span>（タブレット）: 大きな <span class="key">出勤</span> か <span class="key">退勤</span> を押し、自分の名前を選び、パスコード（自分の打刻の番号）を入れて <span class="key">決定</span> を押します。色の付いた画面（出勤は青・退勤は赤）に名前と時刻が出たら完了です。画面の右（縦向きでは下）の <span class="key">今日の打刻</span> に、今日の打刻が新しい順に出ます。時刻はデータベースの時計で記録します。</li>
-      <li>名前が出ない時は、最初の画面の <span class="key">名前が出ない時は 番号で打刻</span> を押し、番号を入れて <span class="key">決定</span>、名前を確かめて <span class="key">出勤</span> か <span class="key">退勤</span> を押します。</li>
-      <li>通信できない時は、タブレットに番号と時刻を控え、つながったら自動で送ります（画面の隅に「送信待ち」の件数が出ます）。</li>
-      <li><span class="key">勤怠管理</span>（事務所PC）: 開いた月のシフトを自動で取り込み、打刻と突き合わせます。予定より早い出勤は予定の開始から、予定より遅い退勤は予定の終わりまで数えます。</li>
-      <li>ずれが大きい打刻・打刻の漏れは <span class="key">月の一覧</span> に黄色・赤で出ます。押すと、打刻を足す・取り消す・早出や残業を認める・休憩を直す、ができます（理由が必ず要り、直しの履歴に残ります）。</li>
-      <li><span class="key">締めと出力</span> で月を締め、給与計算へ渡す CSV（月の集計・日ごとの明細）を書き出します。要確認が残っている月は締められません。<span class="key">要確認を1件目から決める</span> を押し、早出・残業は1件ずつ <span class="key">認める</span>（打刻どおり数える）か <span class="key">認めない</span>（予定の時刻で数える・理由を書く）を選んで <span class="key">決めて次へ</span> を押します。認めなかった時間と理由は、日ごとの明細の「数えなかった時間」「数えなかった理由」の列に出ます。</li>
-      <li>要確認が0件の時は、管理者は <span class="key">この月を締めて、給与へ渡す</span> を押すと、締めた後にそのまま給与の画面でこの月分が計算されます（締めの確かめの窓はいつもどおり出ます。保存した下書きや確定した給与がもうある月分は、計算し直しません（勤怠を締め直して下書きが古くなった時は、計算し直します））。自社の給与の画面は締めた勤怠をそのまま読むので、CSV の書き出し・取り込みは要りません。CSV はほかの給与ソフトへ渡す時だけ使います。</li>
-      <li>直しは事務所・管理者のアカウントだけ、締めの解除と設定の保存は管理者だけができます。</li>
-    </ul>
-    <p><strong>よくある困りごと</strong></p>
-    <dl class="sup">
-      <dt>番号を忘れた・番号を他の人に知られた</dt>
-      <dd>事務所PCの <span class="key">職員と番号</span> で番号を確かめるか、<span class="key">番号を振り直す</span> で新しい番号にします。</dd>
-      <dt>「パスコードが違います」と出た</dt>
-      <dd>選んだ名前とパスコードが合っていません。3回違うと最初の画面に戻るので、名前から選び直してください。</dd>
-      <dt>「番号の間違いが続いたため、少しの間打刻を止めています」と出た</dt>
-      <dd>番号の間違いが続くと、のぞき見で番号を当てられないよう10分ほど止まります。待ってから入れ直してください。</dd>
-      <dt>早く来て仕事をしたのに、予定の開始からしか数えられていない</dt>
-      <dd>事務所が、その日を開いて「早出を認める」を入れると打刻どおりに数えます。終業後の残業も同じく「残業を認める」です。</dd>
-      <dt>「要確認が残っているため、締められません」と出た</dt>
-      <dd><span class="key">要確認を1件目から決める</span> を押して、残っている1件ずつを決めてください。打刻の漏れ（出勤・退勤の打刻がない）は、窓の <span class="key">打刻・欠勤を直す</span> で打刻を足すか欠勤の印を付けます。全部決めると締められます。</dd>
-      <dt>「送れなかった打刻」が出た</dt>
-      <dd>控えの時刻が古すぎるか、番号が見つからなかった打刻です。押すと番号と時刻が出るので、事務所が勤怠管理で打刻を足してから「消す」を押します。</dd>
-    </dl>
-  </section>
-  <section class="cd" id="sec-payroll" aria-labelledby="h-payroll">
-    <h2 id="h-payroll" tabindex="-1">給与</h2>
-    <p><strong>できること</strong></p>
-    <ul>
-      <li>勤怠管理で締めた月分（例: 1月分＝12/16〜1/15）から給与を計算し、<span class="key">下書き保存</span> → <span class="key">確定する</span> の順で固めます。行を開くと、支給・控除の内訳と計算の根拠、勤怠の数字が出ます。</li>
-      <li>締めた勤怠は給与の画面がそのまま読みます（CSV は要りません）。勤怠管理の <span class="key">この月を締めて、給与へ渡す</span> から来た時は、その月分を1回だけ自動で計算します。数字を確かめてから <span class="key">下書き保存</span> を押してください（保存と確定は自動ではしません）。</li>
-      <li>締めてある月分は、開くと自動で計算します。確かめてから <span class="key">下書き保存</span> を押します。保存した下書きや確定した給与がもうある月分は、計算し直しません（下書きを計算し直す時は <span class="key">計算する</span> を押します。確定した月分は、確定を取り消さない限り変わりません）。</li>
-      <li>その月だけの手当・控除は、行を開いて <span class="key">＋ その月だけの調整を足す</span> から足します（理由が必ず要ります）。</li>
-      <li><span class="key">給与明細</span> で1人ずつ、または全員分を印刷します（A4 縦・1人1枚・口座は下4桁だけ）。</li>
-      <li><span class="key">振込と書き出し</span> は確定した月だけ使えます。仕訳・賃金台帳・明細一覧の CSV と、管理者が「設定」で使うようにした時は振込データ（全銀形式）を書き出し、総額を照らし合わせます。</li>
-      <li>使えるのは管理者と、管理者が給与の名簿に入れた人だけで、二段階のログイン（認証アプリの6桁）が要ります。確定の取り消し・設定・取り込みは管理者だけです。</li>
-    </ul>
-    <p><strong>よくある困りごと</strong></p>
-    <dl class="sup">
-      <dt>「勤怠が未締め」と出て保存できない</dt>
-      <dd>勤怠管理の <span class="key">締めと出力</span> でその月を締めてから、もう一度 <span class="key">計算する</span> を押してください。</dd>
-      <dt>「計算した後に変わりました」と出た</dt>
-      <dd>計算の後に勤怠・職員の給与設定・給与の設定のどれかが変わりました。画面が計算し直したので、数字を確かめてからもう一度保存・確定してください。</dd>
-      <dt>「金額を隠しました」と出た</dt>
-      <dd>10分のあいだ操作が無かったため、覗き見を防ぐために金額を消しました。<span class="key">金額を表示する</span> を押すと戻ります。</dd>
-      <dt>書き出したファイルを消したい</dt>
-      <dd>Finder の「ダウンロード」でファイルを選び、ごみ箱へ入れて「ごみ箱を空にする」まで行ってください。メール・チャット・共有のフォルダには入れないでください。</dd>
-      <dt>「給与の画面は開けません」と出た</dt>
-      <dd>給与の名簿に入っていないアカウントです。必要な時は管理者に伝えてください。</dd>
-    </dl>
+  <section class="cd hs" id="sec-supplies" aria-labelledby="h-supplies">
+    <div class="hs-top"><h2 id="h-supplies" tabindex="-1">消耗品管理</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">消耗品の在庫と、入居者への出庫を記録する画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li>消耗品の品目と価格・在庫を管理し、入居者への出庫を記録します。</li>
+        <li><span class="key">前月の月額出庫を複写</span> で、毎月の出庫を今月へ写します（事務所・管理者だけ）。</li>
+        <li>ご利用明細と <span class="key">料金表を印刷</span> で印刷し、<span class="key">CSV を書き出す</span> で表にします（明細・集計・料金表は事務所・管理者だけ）。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「この月は締め済みです。設定画面で締めを解除してから登録してください。」と出た</dt>
+        <dd>その月は締めてあります。設定画面で締めを解除してから登録します。</dd>
+        <dt>「この日付に使える価格がありません。先に価格の改定を登録してください。」と出た</dt>
+        <dd>先に価格の改定を登録してから、記録を入れ直してください。</dd>
+        <dt>「ほかの人が同時に書き込んでいます。少し待ってからもう一度お試しください。」と出た</dt>
+        <dd>別の人が同時に書き込んでいます。少し待ってから、もう一度登録してください。</dd>
+      </dl>
+      <details class="hs-more">
+        <summary>くわしい使い方・ほかの困りごと</summary>
+        <dl class="sup">
+          <dt>まだ送れていない記録が残っていないか確かめたい</dt>
+          <dd><a href="unsent.html">未送信の一覧</a>で、この端末に残っている送信待ちの件数と、いちばん古い時刻を確かめられます。一覧のボタンを押すと、この画面へ戻ります（送り直しはこの画面が行います）。</dd>
+        </dl>
+      </details>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/supplies.webp" target="_blank" rel="noopener" aria-label="消耗品管理の画面の例を大きく開く（新しいタブ）"><img src="help-img/supplies.webp" width="800" height="500" loading="lazy" decoding="async" alt="消耗品管理の画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
   </section>
 
-  <section class="cd" id="sec-visit-overview" aria-labelledby="h-visit-overview">
-    <h2 id="h-visit-overview" tabindex="-1">訪問 週間俯瞰</h2>
-    <p><strong>できること</strong></p>
-    <ul>
-      <li>週間計画の訪問の支援を、月曜から日曜まで1枚に並べて見ます。見るだけで、ここでは直せません。</li>
-      <li>全支援 週間俯瞰の見出しの <span class="key">訪問</span> を押した時の画面です（「訪問だけ」）。前の訪問 週間俯瞰のブックマーク・ホーム画面のアイコンから開いても、ここへ移ります。</li>
-      <li><span class="key">施設</span> <span class="key">外部</span> で表示する利用者を切り替え、<span class="key">−</span> <span class="key">＋</span> で大きさを変えます。</li>
-      <li><span class="key">更新</span> で最新の週間計画を取り直し、<span class="key">印刷</span> で A3 縦に印刷します。見出しの <span class="key">全支援</span> <span class="key">⇄ 比較</span> でほかの見方へ移れます。</li>
-    </ul>
-    <p><strong>よくある困りごと</strong></p>
-    <dl class="sup">
-      <dt>「取得に失敗しました。通信環境を確認してください」と出た</dt>
-      <dd>電波・Wi-Fi とログインを確かめてから、もう一度 <span class="key">更新</span> を押してください。</dd>
-      <dt>「この端末には週間計画・ワースケ・シフトの接続先が入っていません。事務所に知らせてください。」と出た</dt>
-      <dd>この端末では週間計画を読めません。事務所に知らせてください。</dd>
-      <dt>「週間計画のデータが見つかりません。」と出た</dt>
-      <dd>週間計画をまだ読めていません。<span class="key">クラウドから取得</span> を押してください。続く時は、ログインしているかを確かめてください。</dd>
-    </dl>
+  <h2 class="hs-grp" id="g-plan">予定・デイ</h2>
+
+  <section class="cd hs" id="sec-care-schedule" aria-labelledby="h-care-schedule">
+    <div class="hs-top"><h2 id="h-care-schedule" tabindex="-1">週間計画</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">利用者の週の予定を盤面に並べる、事務所PCの画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li>利用者を選んで、曜日ごとの予定を盤面に並べ、単位数の合計を見ます。</li>
+        <li><span class="key">↩ 元に戻す</span> で直前の操作を取り消し、<span class="key">💾 保存</span> で今すぐ保存します。<span class="key">🖨</span> で週ボードを印刷します。</li>
+        <li><span class="key">🗓 計画の履歴・予約</span> → <span class="key">＋ 次の計画を作る</span> で、適用開始日からの次の計画を先に作ります。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「〇〇さんの △月△日からの計画が、まだ切り替わっていません」と出た</dt>
+        <dd>適用開始日を過ぎても、自動の切り替えが届いていません。帯を押して <span class="key">今すぐ切り替える</span> を押すと、ほかの端末とワークスケジュールにも届きます。</dd>
+        <dt>「🔒 ロック中です。動かすには「🔒 ロック中」を押して解除してください」と出て、枠が動かない</dt>
+        <dd><span class="key">🔒 ロック中</span> を押すと解除されます（<span class="key">🔓 移動ロック</span> に戻ります）。ロック中でも枠の内容は見る・直すことができ、ロックはその端末だけに効きます。</dd>
+        <dt>「介護度は入居者マスタで直してください」と出て、介護度を直せない</dt>
+        <dd>入居者マスタとつながっている方は、入居者マスタで直します。週間計画もそれにそろいます。</dd>
+      </dl>
+      <details class="hs-more">
+        <summary>くわしい使い方・ほかの困りごと</summary>
+        <ul>
+          <li><span class="key">🧪 試算</span> を押すと、今の予定を変えずに盤面を試せます。試した内容は <span class="key">✅ 実装</span> を押すまで、ワークスケジュール・デイ利用表には届きません。</li>
+          <li>事務所PCで使う画面です。</li>
+          <li><strong>次の計画を先に作る</strong>：<span class="key">🗓 計画の履歴・予約</span> → <span class="key">＋ 次の計画を作る</span> で、適用開始日・この計画の介護度を決めて作ります。見出しが藍色の間は予約の編集で、<span class="key">💾 予約を保存</span> を押すまでどこにも届きません。保存すると、適用開始日から自動で今の計画に替わります。ワークスケジュールは、適用開始日以降の日からこの内容で出ます（それより前の日は今の計画のまま）。</li>
+          <li><strong>前の計画を見る</strong>：<span class="key">🗓 計画の履歴・予約</span> の「過去の計画」の <span class="key">見る</span> で、前の計画を盤面に出します（見るだけで、動かせません）。<span class="key">写して次の計画を作る</span> で、それを元に次の計画を作れます。</li>
+          <li><strong>いつ・誰が変えたかを見る</strong>：<span class="key">🗓 計画の履歴・予約</span> の「変更の記録」に、日時・人・足した／変えた／消した予定が新しい順に出ます。</li>
+        </ul>
+        <dl class="sup">
+          <dt>「この計画は △△ で作られています。入居者マスタは □□ です」と出た</dt>
+          <dd>予約を作った時の介護度と、入居者マスタの介護度が違います。単位は入居者マスタの介護度で計算しています。計画の見直しが要るか確かめ、そのままでよければ帯を押して <span class="key">今の介護度のままでよい</span> を押すと消えます。</dd>
+          <dt>「この機能は、ログインしている事務所の端末で使えます」と出て、次の計画を作れない</dt>
+          <dd>次の計画を作る・直す・取り消す・切り替えるは、事務所の端末で事務所か管理者としてログインしている時だけ使えます。今ある予約と今の計画は見ることができます。</dd>
+          <dt>「この機能はまだ使い始めていません（準備ができたら使えるようになります）」と出た</dt>
+          <dd>次の計画（予約）の機能は、管理者が使い始めの準備を済ませるまで使えません。今ある予約と今の計画は見ることができます。</dd>
+          <dt>「切り替えた後の計画を、前の計画で上書きすることはできません。読み込み直してから直してください」と出た</dt>
+          <dd>この端末の内容が、切り替わる前の計画のままです。強制保存はできません。画面を読み込み直して今の計画を出してから、直してください。</dd>
+          <dt>「ほかの端末で計画が切り替わっています。読み込み直してください」と出た</dt>
+          <dd>保存の途中で、ほかの端末か自動の切り替えで計画が切り替わりました。画面を読み込み直してください。それまでの変更はこの端末に残っています。</dd>
+          <dt>「この画面は古い版です。読み込み直してください」「計画の部品を読めませんでした。読み込み直してください」と出た</dt>
+          <dd>画面を読み込み直してください。それまでの変更はこの端末に残っていて、読み込み直した後に送られます。</dd>
+          <dt>「変更の記録」「過去の計画」に「記録を読めません」と出た</dt>
+          <dd>ログインしていない時や、事務所・管理者でないアカウントの時は記録を読めません。予約と今の計画はそのまま使えます。</dd>
+          <dt>「この端末は現場用に設定されています」と出て開けない</dt>
+          <dd>週間計画は事務所PCで使う画面です。事務所PCで開いてください。端末の用途（事務所PC・現場の端末）は管理者が決めています。</dd>
+          <dt>まだ送れていない記録が残っていないか確かめたい</dt>
+          <dd><a href="unsent.html">未送信の一覧</a>で、この端末に残っている送信待ちの件数と、いちばん古い時刻を確かめられます。一覧のボタンを押すと、この画面へ戻ります（送り直しはこの画面が行います）。</dd>
+        </dl>
+        <p class="muted">画面の下に赤い帯が出た時は、上の<a href="#h-login">「Google でのログインが必要です」の赤い帯が出た時</a>を見てください。</p>
+      </details>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/care-schedule.webp" target="_blank" rel="noopener" aria-label="週間計画の画面の例を大きく開く（新しいタブ）"><img src="help-img/care-schedule.webp" width="800" height="500" loading="lazy" decoding="async" alt="週間計画の画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
   </section>
 
-  <section class="cd" id="sec-support-overview" aria-labelledby="h-support-overview">
-    <h2 id="h-support-overview" tabindex="-1">全支援 週間俯瞰</h2>
-    <p><strong>できること</strong></p>
-    <ul>
-      <li>ワークスケジュールに実際に置いた支援の枠を、直近の週で重ね合わせて、月曜から日曜まで1枚に並べて見ます。見るだけで、ここでは直せません。</li>
-      <li><span class="key">施設</span> <span class="key">外部</span> で表示する利用者を切り替え、<span class="key">−</span> <span class="key">＋</span> で大きさを変えます。</li>
-      <li><span class="key">更新</span> で最新の実配置を集計し直し、<span class="key">印刷</span> で A3 縦に印刷します。</li>
-    </ul>
-    <p><strong>よくある困りごと</strong></p>
-    <dl class="sup">
-      <dt>「取得に失敗しました。通信環境と、ログインしているかをご確認ください」と出た</dt>
-      <dd>電波・Wi-Fi と、ログインしているかを確かめてから、もう一度 <span class="key">更新</span> を押してください。</dd>
-      <dt>「一部の週を取得できませんでした（」で始まる知らせが出た</dt>
-      <dd>読めた週だけで表示しています。電波の良い所で、もう一度 <span class="key">更新</span> を押してください。</dd>
-      <dt>「前回取得分を表示中（最新の取得は失敗）」と出ている</dt>
-      <dd>表示は前に読んだ分で、最新ではありません。つながりを確かめてから、もう一度 <span class="key">更新</span> を押してください。</dd>
-    </dl>
+  <section class="cd hs" id="sec-work-schedule" aria-labelledby="h-work-schedule">
+    <div class="hs-top"><h2 id="h-work-schedule" tabindex="-1">ワークスケジュール</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">職員の列に1日の支援を並べて見る・直す画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li>1日ごとに、職員の列へ支援の枠を並べた盤面を見て、直します。<span class="key">◀</span> <span class="key">▶</span> で日を、<span class="key">先週</span> <span class="key">今日</span> <span class="key">来週</span> で週を移ります。</li>
+        <li>シフトの職員と、週間計画の支援を盤面に取り込みます。置けなかった支援は「未配置トレイ」に並びます。</li>
+        <li>現場の端末では、盤面は見るだけです（実施・チェック・コメントは付けられます）。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「この端末の変更がまだ送れていません（日付）」の帯が出た</dt>
+        <dd>帯の後ろの理由を見ます。つながりの時は電波・Wi-Fi を確かめて <span class="key">今すぐ送信する</span>、ログイン切れはログインし直し、画面が古い時は読み込み直します。</dd>
+        <dt>「🔒 ロック中のためシフト反映をスキップしました（ロックを外してください）」と出た</dt>
+        <dd>その日はロック中です。見出しの <span class="key">🔒ロック</span> のチェックを外してから、もう一度反映・取り込みをしてください。</dd>
+        <dt>「サービス区分は週間計画アプリが正本です」「週間計画アプリ側に未送信があります」と出た</dt>
+        <dd>サービス区分は週間計画で直します。週間計画の未送信は、見出しの <span class="key">📅 週間計画</span> から開くと送られます。</dd>
+      </dl>
+      <details class="hs-more">
+        <summary>くわしい使い方・ほかの困りごと</summary>
+        <ul>
+          <li>見出しの <span class="key">🔒ロック</span> にチェックを入れると、その日の盤面は自動では書き換わりません（シフトの反映・週間計画の取り込み・自動の配置を止めます。手で直すことはできます）。</li>
+          <li>事務所PCでは <span class="key">🧾 24時間配置表</span> で、その日の施設職員の配置と食事対応の枠を A4 縦1枚の確認表にできます。</li>
+        </ul>
+        <dl class="sup">
+          <dt>「この端末の変更がまだ送れていません（日付）」の帯が出た</dt>
+          <dd>帯の後ろに理由が出ます。「インターネットのつながりを確かめてください」の時は電波・Wi-Fi を確かめてから、帯の <span class="key">今すぐ送信する</span> を押します。「ログインが切れています」の時はログインし直し（<a href="#h-login">ログインの帯の節</a>）、「画面が古いため送れません」の時は画面を読み込み直してください。ほかの理由の時は、帯の文のとおりにしてください。</dd>
+          <dt>「合言葉が違います（設定の合言葉を確かめてください）」と出た</dt>
+          <dd>この端末の接続先の合言葉が通らず、変更を送れませんでした。入れた変更は端末に残っています。管理者に知らせて、接続先と合言葉を入れ直してもらってください（<a href="#h-connection-settings">接続設定の節</a>）。</dd>
+          <dt>設定で接続先を保存した時に「合言葉が違うか、別のアプリの接続先です」と出た</dt>
+          <dd>入れた接続先と合言葉の組が確かめられなかったので、保存していません（今までの接続先のままです）。管理者から受け取った接続先と合言葉を入れ直してから、もう一度保存してください。</dd>
+        </dl>
+      </details>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/work-schedule.webp" target="_blank" rel="noopener" aria-label="ワークスケジュールの画面の例を大きく開く（新しいタブ）"><img src="help-img/work-schedule.webp" width="800" height="500" loading="lazy" decoding="async" alt="ワークスケジュールの画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
   </section>
 
-  <section class="cd" id="sec-overview-compare" aria-labelledby="h-overview-compare">
-    <h2 id="h-overview-compare" tabindex="-1">訪問／全支援 左右比較</h2>
-    <p><strong>できること</strong></p>
-    <ul>
-      <li>左に訪問の予定（週間計画）、右にワークスケジュールの実配置（直近の週を重ねたもの）を、同じ時刻で並べて見比べます。見るだけで、ここでは直せません。</li>
-      <li>「時刻・曜日・倍率を連動」にチェックが入っている間は、片方を動かすと、もう片方も同じ時刻・曜日・倍率にそろいます。</li>
-      <li>スマートフォンなど幅の狭い画面では、「訪問」「全支援」のタブで片方ずつ見ます。</li>
-    </ul>
-    <p><strong>よくある困りごと</strong></p>
-    <dl class="sup">
-      <dt>「連動を切っています：左右は別々に動きます。」と出て、左右がそろわない</dt>
-      <dd>見出しの「時刻・曜日・倍率を連動」にチェックを入れると、次に動かした時から、またそろいます。</dd>
-      <dt>「連動の準備ができませんでした。ページを読み込み直してください」と出た</dt>
-      <dd>ページを読み込み直してください（画面を下に引く・ブラウザの ↻）。</dd>
-      <dt>この画面から印刷できない（「印刷は各単独画面から →」と出ている）</dt>
-      <dd>この画面は見比べるだけです。印刷は、見出しの <span class="key">訪問だけ</span> か <span class="key">全支援だけ</span> を開いて、その画面の <span class="key">印刷</span> から行います。</dd>
-    </dl>
+  <section class="cd hs" id="sec-visit-overview" aria-labelledby="h-visit-overview">
+    <div class="hs-top"><h2 id="h-visit-overview" tabindex="-1">訪問 週間俯瞰</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">訪問の予定を1週間1枚で見る、見るだけの画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li>週間計画の訪問の支援を、月曜から日曜まで1枚に並べて見ます。見るだけで、ここでは直せません。</li>
+        <li><span class="key">施設</span> <span class="key">外部</span> で表示する利用者を切り替え、<span class="key">−</span> <span class="key">＋</span> で大きさを変えます。</li>
+        <li><span class="key">更新</span> で最新の週間計画を取り直し、<span class="key">印刷</span> で A3 縦に印刷します。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「取得に失敗しました。通信環境を確認してください」と出た</dt>
+        <dd>電波・Wi-Fi とログインを確かめてから、もう一度 <span class="key">更新</span> を押してください。</dd>
+        <dt>「この端末には週間計画・ワースケ・シフトの接続先が入っていません。事務所に知らせてください。」と出た</dt>
+        <dd>この端末では週間計画を読めません。事務所に知らせてください。</dd>
+        <dt>「週間計画のデータが見つかりません。」と出た</dt>
+        <dd>週間計画をまだ読めていません。<span class="key">クラウドから取得</span> を押してください。続く時は、ログインしているかを確かめてください。</dd>
+      </dl>
+      <details class="hs-more">
+        <summary>くわしい使い方・ほかの困りごと</summary>
+        <ul>
+          <li>全支援 週間俯瞰の見出しの <span class="key">訪問</span> を押した時の画面です（「訪問だけ」）。前の訪問 週間俯瞰のブックマーク・ホーム画面のアイコンから開いても、ここへ移ります。</li>
+          <li><span class="key">更新</span> で最新の週間計画を取り直し、<span class="key">印刷</span> で A3 縦に印刷します。見出しの <span class="key">全支援</span> <span class="key">⇄ 比較</span> でほかの見方へ移れます。</li>
+        </ul>
+      </details>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/visit-overview.webp" target="_blank" rel="noopener" aria-label="訪問 週間俯瞰の画面の例を大きく開く（新しいタブ）"><img src="help-img/visit-overview.webp" width="800" height="500" loading="lazy" decoding="async" alt="訪問 週間俯瞰の画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
   </section>
 
-  <section class="cd" id="sec-daycare-roster" aria-labelledby="h-daycare-roster">
-    <h2 id="h-daycare-roster" tabindex="-1">デイ利用表</h2>
-    <p><strong>できること</strong></p>
-    <ul>
-      <li>週間計画のデイの予定から、<span class="key">利用表</span> <span class="key">デイ利用者一覧表</span> <span class="key">全員リスト</span> <span class="key">薬用</span> <span class="key">週間名簿</span> を作ります。タブで切り替え、<span class="key">印刷</span> で表示中のタブを印刷します。</li>
-      <li><span class="key">クラウドから取得</span> で最新の週間計画を取り直します。</li>
-      <li><span class="key">🙈 非表示設定</span> で一覧に出さない利用者を決めます（全端末に同じく効きます）。昼食薬のチェックも全端末に反映されます。</li>
-      <li>施設の入居者でない方も通うデイでは、施設情報に外部の利用者の印を書くと、週間計画で「外部」にした方（居室の無い方）を「外部利用者」の区画にまとめます。その方は、デイに行かない日の <span class="key">デイ休み</span> と週間名簿には入りません。</li>
-    </ul>
-    <p><strong>よくある困りごと</strong></p>
-    <dl class="sup">
-      <dt>「この端末（現場用）では変えられません。事務所PCで変えてください」と出た</dt>
-      <dd>現場の端末では、デイ利用表は見るだけです。チェックや設定は、事務所PCで変えてください。</dd>
-      <dt>「一覧が更新されました。もう一度開き直してください」と出た</dt>
-      <dd>開いている間に一覧が新しくなりました。いったん閉じて、もう一度開いてください。</dd>
-      <dt>「⚠️ 施設情報が読めません。施設名や階を正しく刷れないため、印刷を中止しました。通信を確かめて画面を再読み込みしてから、もう一度押してください」と出た</dt>
-      <dd>何も印刷していません。電波・Wi-Fi を確かめ、画面を読み込み直してから、もう一度 <span class="key">印刷</span> を押してください。ログインの赤い帯が出た時は、上の<a href="#h-login">ログインの帯の節</a>を見てください。</dd>
-    </dl>
+  <section class="cd hs" id="sec-support-overview" aria-labelledby="h-support-overview">
+    <div class="hs-top"><h2 id="h-support-overview" tabindex="-1">全支援 週間俯瞰</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">支援の実際の配置を1週間1枚で見る、見るだけの画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li>ワークスケジュールに置いた支援の枠を、月曜から日曜まで1枚に並べて見ます。</li>
+        <li><span class="key">施設</span> <span class="key">外部</span> で表示する利用者を切り替え、<span class="key">−</span> <span class="key">＋</span> で大きさを変えます。</li>
+        <li><span class="key">更新</span> で最新の実配置を集計し直し、<span class="key">印刷</span> で A3 縦に印刷します。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「取得に失敗しました。通信環境と、ログインしているかをご確認ください」と出た</dt>
+        <dd>電波・Wi-Fi と、ログインしているかを確かめてから、もう一度 <span class="key">更新</span> を押してください。</dd>
+        <dt>「一部の週を取得できませんでした（」で始まる知らせが出た</dt>
+        <dd>読めた週だけで表示しています。電波の良い所で、もう一度 <span class="key">更新</span> を押してください。</dd>
+        <dt>「前回取得分を表示中（最新の取得は失敗）」と出ている</dt>
+        <dd>表示は前に読んだ分で、最新ではありません。つながりを確かめてから、もう一度 <span class="key">更新</span> を押してください。</dd>
+      </dl>
+      <details class="hs-more">
+        <summary>くわしい使い方・ほかの困りごと</summary>
+        <ul>
+          <li>ワークスケジュールに実際に置いた支援の枠を、直近の週で重ね合わせて、月曜から日曜まで1枚に並べて見ます。見るだけで、ここでは直せません。</li>
+        </ul>
+      </details>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/support-overview.webp" target="_blank" rel="noopener" aria-label="全支援 週間俯瞰の画面の例を大きく開く（新しいタブ）"><img src="help-img/support-overview.webp" width="800" height="500" loading="lazy" decoding="async" alt="全支援 週間俯瞰の画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
   </section>
 
-  <section class="cd" id="sec-training-plan" aria-labelledby="h-training-plan">
-    <h2 id="h-training-plan" tabindex="-1">個別機能訓練計画書</h2>
-    <p><strong>できること</strong></p>
-    <ul>
-      <li>デイの利用者ごとに、個別機能訓練計画書を作って保存します。一覧は期限順などに並べ替え、次回の期限を見ます。</li>
-      <li><span class="key">計画書</span> <span class="key">報告書</span> を選んで <span class="key">印刷</span> します。</li>
-      <li>退去・機能訓練の中止などの時は、「通知を止める」で期限のお知らせを止められます。</li>
-      <li>事務所PCで使う画面です。</li>
-    </ul>
-    <p><strong>よくある困りごと</strong></p>
-    <dl class="sup">
-      <dt>「先ほど開いていた方は保存できませんでした（他の端末と重なった可能性があります）。一覧から開き直して内容を確かめてください。」と出た</dt>
-      <dd>別の端末と同じ方の保存が重なりました。一覧からその方を開き直し、内容が入っているかを確かめてから、足りない所を入れ直してください。</dd>
-      <dt>「説明日が空です。先に説明日を入れてから「家族署名受領済」にしてください」と出た</dt>
-      <dd>先に <span class="key">説明日を入力</span> で説明した日を入れてから、もう一度押してください。</dd>
-      <dt>「作成日に未来の日付は入れられません」と出た</dt>
-      <dd>作成日は今日までの日付にしてください（年-月-日で入れます）。</dd>
-    </dl>
+  <section class="cd hs" id="sec-overview-compare" aria-labelledby="h-overview-compare">
+    <div class="hs-top"><h2 id="h-overview-compare" tabindex="-1">訪問／全支援 左右比較</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">訪問の予定と全支援の配置を、左右に並べて見比べる画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li>左に訪問の予定、右に全支援の実配置を、同じ時刻で並べて見比べます。</li>
+        <li>「時刻・曜日・倍率を連動」の間は、片方を動かすと、もう片方もそろいます。</li>
+        <li>スマートフォンなど幅の狭い画面では、「訪問」「全支援」のタブで片方ずつ見ます。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「連動を切っています：左右は別々に動きます。」と出て、左右がそろわない</dt>
+        <dd>見出しの「時刻・曜日・倍率を連動」にチェックを入れると、次に動かした時から、またそろいます。</dd>
+        <dt>「連動の準備ができませんでした。ページを読み込み直してください」と出た</dt>
+        <dd>ページを読み込み直してください（画面を下に引く・ブラウザの ↻）。</dd>
+        <dt>この画面から印刷できない（「印刷は各単独画面から →」と出ている）</dt>
+        <dd>この画面は見比べるだけです。印刷は、見出しの <span class="key">訪問だけ</span> か <span class="key">全支援だけ</span> を開いて、その画面の <span class="key">印刷</span> から行います。</dd>
+      </dl>
+      <details class="hs-more">
+        <summary>くわしい使い方・ほかの困りごと</summary>
+        <ul>
+          <li>左に訪問の予定（週間計画）、右にワークスケジュールの実配置（直近の週を重ねたもの）を、同じ時刻で並べて見比べます。見るだけで、ここでは直せません。</li>
+          <li>「時刻・曜日・倍率を連動」にチェックが入っている間は、片方を動かすと、もう片方も同じ時刻・曜日・倍率にそろいます。</li>
+        </ul>
+      </details>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/overview-compare.webp" target="_blank" rel="noopener" aria-label="訪問／全支援 左右比較の画面の例を大きく開く（新しいタブ）"><img src="help-img/overview-compare.webp" width="800" height="500" loading="lazy" decoding="async" alt="訪問／全支援 左右比較の画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
   </section>
 
-  <section class="cd" id="sec-staff-master" aria-labelledby="h-staff-master">
-    <h2 id="h-staff-master" tabindex="-1">職員マスタ</h2>
-    <p><strong>できること</strong></p>
-    <ul>
-      <li>職員お一人ずつの情報を見て、直します。<span class="key">＋ 新規</span> で職員を足し、<span class="key">一括編集</span> で何人分かをまとめて直せます。</li>
-      <li><span class="key">一覧</span> のほかに、<span class="key">ダッシュボード</span> <span class="key">委員会</span> の画面に切り替えられます。</li>
-      <li>職員ごとに書類（PDF・JPEG・PNG）を置けます。一覧は <span class="key">印刷（A4横）</span> で印刷し、<span class="key">CSV を書き出す</span> で表にして持ち出せます。</li>
-    </ul>
-    <p><strong>よくある困りごと</strong></p>
-    <dl class="sup">
-      <dt>「⚠ 他の端末がこの方を先に保存しています」と出た</dt>
-      <dd>この画面の内容は保存されていません。どちらを残すかを選びます。<span class="key">サーバー値を採用（入力を破棄）</span> は先に保存された内容に入れ替えます。<span class="key">自分の値で上書き（もう一度 保存を押す）</span> を押した後に、もう一度 <span class="key">保存</span> を押すと、この画面の内容で上書きします。</dd>
-      <dt>「保存できたか確かめられませんでした」と出た</dt>
-      <dd>入力は画面に残っています。もう一度 <span class="key">保存</span> を押すと送り直します（二重には書きません）。保存できていた時は「他の端末がこの方を先に保存しています」と出るので、<span class="key">サーバー値を採用（入力を破棄）</span> を選んでください。</dd>
-      <dt>「赤い欄を直してください」と出た</dt>
-      <dd>直す必要のある欄が赤くなり、欄の下に理由が出ています。赤い欄を直してから、もう一度 <span class="key">保存</span> を押してください。</dd>
-    </dl>
+  <section class="cd hs" id="sec-daycare-roster" aria-labelledby="h-daycare-roster">
+    <div class="hs-top"><h2 id="h-daycare-roster" tabindex="-1">デイ利用表</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">週間計画のデイの予定から、利用表や名簿を作る画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li>タブで表を切り替え、<span class="key">印刷</span> で表示中のタブを印刷します。</li>
+        <li><span class="key">クラウドから取得</span> で最新の週間計画を取り直します。</li>
+        <li>昼食薬のチェックは、ログインしている端末で付けます（全端末に反映）。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「ログインすると昼食薬のチェックを付けられます（付けた人をログインのアカウントで残すため）」と出た</dt>
+        <dd>ログインしてから、もう一度チェックを付けてください。付けた人はログインのアカウントで残ります。</dd>
+        <dt>「この端末（現場用）では変えられません。事務所PCで変えてください」と出た</dt>
+        <dd>現場の端末で変えられるのは昼食薬のチェックだけです（付けられない時は理由が出ます）。ほかは事務所PCで変えてください。</dd>
+        <dt>「⚠️ 施設情報が読めません。施設名や階を正しく刷れないため、印刷を中止しました。通信を確かめて画面を再読み込みしてから、もう一度押してください」と出た</dt>
+        <dd>何も印刷していません。電波・Wi-Fi を確かめ、画面を読み込み直してから、もう一度 <span class="key">印刷</span> を押してください。ログインの赤い帯が出た時は、上の<a href="#h-login">ログインの帯の節</a>を見てください。</dd>
+      </dl>
+      <details class="hs-more">
+        <summary>くわしい使い方・ほかの困りごと</summary>
+        <ul>
+          <li>週間計画のデイの予定から、<span class="key">利用表</span> <span class="key">デイ利用者一覧表</span> <span class="key">全員リスト</span> <span class="key">薬用</span> <span class="key">週間名簿</span> を作ります。タブで切り替え、<span class="key">印刷</span> で表示中のタブを印刷します。</li>
+          <li><span class="key">🙈 非表示設定</span> で一覧に出さない利用者を決めます（全端末に同じく効きます）。昼食薬のチェックも全端末に反映されます。</li>
+          <li>施設の入居者でない方も通うデイでは、施設情報に外部の利用者の印を書くと、週間計画で「外部」にした方（居室の無い方）を「外部利用者」の区画にまとめます。その方は、デイに行かない日の <span class="key">デイ休み</span> と週間名簿には入りません。</li>
+        </ul>
+        <dl class="sup">
+          <dt>「一覧が更新されました。もう一度開き直してください」と出た</dt>
+          <dd>開いている間に一覧が新しくなりました。いったん閉じて、もう一度開いてください。</dd>
+        </dl>
+      </details>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/daycare-roster.webp" target="_blank" rel="noopener" aria-label="デイ利用表の画面の例を大きく開く（新しいタブ）"><img src="help-img/daycare-roster.webp" width="800" height="500" loading="lazy" decoding="async" alt="デイ利用表の画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
   </section>
 
-  <section class="cd" id="sec-ats" aria-labelledby="h-ats">
-    <h2 id="h-ats" tabindex="-1">採用管理</h2>
-    <p><strong>できること</strong></p>
-    <ul>
-      <li>応募から入職までを、<span class="key">選考</span> で段階ごとに並べて管理します。初めは1人1行の <span class="key">一覧</span> で、職種・経路・応募日・次の予定・返答期限を1行で見られます。<span class="key">ボード</span> に切り替えると段階の列のカードになり、つかんで別の列へ動かせます。<span class="key">面接予定</span> <span class="key">集計</span> <span class="key">保管期限</span> のタブもあります。</li>
-      <li>上の札（<span class="key">応募受付</span> <span class="key">⚠ 初動遅れ</span> <span class="key">⏰ 返答期限</span> など）は数を出し、押すとその方だけに絞り込みます。もう一度押すと外れます。名前・フリガナ・電話の番号でも探せます（探した文字は残しません）。</li>
-      <li>名前を押すと詳細が開きます。広い画面では詳細を右に出し、左の一覧はそのまま見られます。詳細の上には要点（職種・経路・受付日・電話・次の面接・返答期限など）と、節へ移るボタンがあります。</li>
-      <li><span class="key">＋ 応募者を足す</span> か、求人サイトの知らせの文面を貼る <span class="key">応募の知らせから足す</span> で応募者を足します（貼った文面は保存しません）。</li>
-      <li>設定でメールの読み込み口を入れてあると、<span class="key">応募の知らせから足す</span> の中に <span class="key">📧 メールから読み込む</span> が出ます。押すと、代表のメールに届いたこの30日の応募の知らせを一覧にし、台帳にまだ無い方だけ <span class="key">確かめて足す</span> で足せます（読んだ文面は保存しません）。</li>
-      <li>入職が決まった方は、詳細の <span class="key">職員マスタへ登録</span> で職員マスタへ送ります。</li>
-      <li>間違えて入れた連絡の記録・面接は、その行の <span class="key">消す</span> で消せます（面接を消すと、その面接の評価も消えます）。応募者ごと消す時は、詳細のいちばん下の <span class="key">この応募者を消す…</span> を押します（書類も一緒に消え、元に戻せません。職員マスタへ登録した方は消せません）。</li>
-      <li>事務所PCで、管理者が2段階認証まで済ませて使う画面です。</li>
-    </ul>
-    <p><strong>よくある困りごと</strong></p>
-    <dl class="sup">
-      <dt>「メールを読み込めませんでした。文面を貼って足してください。」と出た</dt>
-      <dd>メールの知らせを開き、本文を全部選んでコピーし、同じ窓の「知らせの文面」に貼って <span class="key">読み取る</span> を押してください。</dd>
-      <dt>「管理者として使うには、ログインの画面で2段階認証（認証アプリの6桁）を済ませてください。」と出て開けない</dt>
-      <dd>ログインの画面で、認証アプリの6桁を入れて2段階認証を済ませてから、開き直してください。</dd>
-      <dt>「先に職員マスタへ登録してください」と出て、入職完了へ動かせない</dt>
-      <dd>入職完了へ動かせるのは、職員マスタへ登録した方だけです。その方の詳細で <span class="key">職員マスタへ登録</span> を押してから動かしてください。</dd>
-      <dt>「書類（PDF）が置き場に残っているため消していません。もう一度押してください。」と出た</dt>
-      <dd>書類を消し終わる前に止まりました。応募者は消えていません。少し待ってから、もう一度 <span class="key">この応募者を消す…</span> を押してください。</dd>
-      <dt>「他で直されました。読み直してから、もう一度動かしてください。」と出た</dt>
-      <dd>同じ方が別の画面で先に直されています。画面を読み直し、最新の段階を確かめてから、もう一度動かしてください。</dd>
-    </dl>
+  <section class="cd hs" id="sec-training-plan" aria-labelledby="h-training-plan">
+    <div class="hs-top"><h2 id="h-training-plan" tabindex="-1">個別機能訓練計画書</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">デイの利用者の計画書を、事務所PCで作って刷る画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li>利用者ごとに計画書を作って保存し、一覧を期限順などに並べて次回の期限を見ます。</li>
+        <li><span class="key">計画書</span> <span class="key">報告書</span> を選んで <span class="key">印刷</span> します。</li>
+        <li>退去・機能訓練の中止などの時は、「通知を止める」で期限のお知らせを止めます。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「先ほど開いていた方は保存できませんでした（他の端末と重なった可能性があります）。一覧から開き直して内容を確かめてください。」と出た</dt>
+        <dd>別の端末と保存が重なりました。一覧からその方を開き直し、内容を確かめて足りない所を入れ直してください。</dd>
+        <dt>「説明日が空です。先に説明日を入れてから「家族署名受領済」にしてください」と出た</dt>
+        <dd>先に <span class="key">説明日を入力</span> で説明した日を入れてから、もう一度押してください。</dd>
+        <dt>「作成日に未来の日付は入れられません」と出た</dt>
+        <dd>作成日は今日までの日付にしてください（年-月-日で入れます）。</dd>
+      </dl>
+      <details class="hs-more">
+        <summary>くわしい使い方・ほかの困りごと</summary>
+        <ul>
+          <li>事務所PCで使う画面です。</li>
+        </ul>
+      </details>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/training-plan.webp" target="_blank" rel="noopener" aria-label="個別機能訓練計画書の画面の例を大きく開く（新しいタブ）"><img src="help-img/training-plan.webp" width="800" height="500" loading="lazy" decoding="async" alt="個別機能訓練計画書の画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
   </section>
 
-  <section class="cd" id="sec-connection-settings" aria-labelledby="h-connection-settings">
-    <h2 id="h-connection-settings" tabindex="-1">接続設定</h2>
-    <p><strong>できること</strong></p>
-    <ul>
-      <li>各アプリの接続先（URL）と合言葉を、この端末に入れます。使っているアプリの分だけで足ります。</li>
-      <li>新しい端末では、上の案内から順に入れて確かめます。「合言葉も確かめる」で、この端末に保存した合言葉が通るかを見ます（読むだけで、何も書きません）。</li>
-      <li>「設定の控え」で、接続先と合言葉を暗証番号で暗号化した控えにし、消えた時に一括で戻せます。</li>
-      <li>事務所PCで使う画面です。</li>
-    </ul>
-    <p><strong>よくある困りごと</strong></p>
-    <dl class="sup">
-      <dt>「この端末は現場用に設定されています」と出て開けない</dt>
-      <dd>接続設定には合言葉が含まれるため、事務所の端末で行います。端末の用途は管理者が決めています。</dd>
-      <dt>「合言葉が違います」と出た</dt>
-      <dd>この端末に保存した合言葉が通りませんでした。管理者から受け取った合言葉を、その欄に入れ直して保存し、もう一度確かめてください。</dd>
-      <dt>「先に接続先のURLを入力してください（合言葉だけでは保存できません）。」と出た</dt>
-      <dd>合言葉だけでは保存できません。管理者から受け取った接続先の URL も入れてから、保存してください。</dd>
-    </dl>
+  <h2 class="hs-grp" id="g-staff">職員・勤務・給与</h2>
+
+  <section class="cd hs" id="sec-shift-app" aria-labelledby="h-shift-app">
+    <div class="hs-top"><h2 id="h-shift-app" tabindex="-1">シフト作成</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">職員の月ごとのシフト表を作り、印刷する画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li>月ごとの職員のシフト表を作り、直します。<span class="key">◀</span> <span class="key">▶</span> で月を移ります。</li>
+        <li><span class="key">⚡ 自動作成</span> でシフトの案を作ります。<span class="key">希望休</span> <span class="key">行政提出</span> <span class="key">マスタ</span> のタブで、希望休・提出用の表・職員の設定を見ます。</li>
+        <li><span class="key">📝 実績</span> で実際の勤務を記録し、<span class="key">🖨 印刷</span> で A3 横1枚か A3 縦2枚に印刷します。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「👁 閲覧モードです。編集するには右上の「✎ 編集」をオンにしてください」と出て、直せない</dt>
+        <dd>見出しの <span class="key">✎ 編集</span> にチェックを入れてから直します。30分操作が無いと閲覧モードに戻るので、もう一度オンにします。</dd>
+        <dt>「他の端末が編集中です」の窓が出た</dt>
+        <dd>見るだけなら <span class="key">閲覧モード維持</span> を押して待ちます。<span class="key">強制引継</span> は相手を閲覧モードにする（相手の未送信の編集は相手の端末に退避）ので、声をかけてから押してください。</dd>
+        <dt>「🔒 ロック中です。編集するにはロックを外してください」と出た</dt>
+        <dd>その月は確定済みです。見出しの <span class="key">🔒 ロック</span> のチェックを外して直し、終わったらもう一度ロックします。</dd>
+      </dl>
+      <details class="hs-more">
+        <summary>くわしい使い方・ほかの困りごと</summary>
+        <ul>
+          <li>同時に直せるのは1台だけです。見出しの <span class="key">✎ 編集</span> をオンにした端末だけが直せ、ほかの端末は閲覧モードのまま自動で新しくなります。</li>
+        </ul>
+        <dl class="sup">
+          <dt>「👁 閲覧モードです。編集するには右上の「✎ 編集」をオンにしてください」と出て、直せない</dt>
+          <dd>見出しの <span class="key">✎ 編集</span> にチェックを入れてから直してください。何も操作しない時間が30分続くと「無操作が30分続いたため編集モードを解除しました」と出て閲覧モードに戻ります。続ける時は、もう一度オンにします。</dd>
+          <dt>新しく入った職員を足したい</dt>
+          <dd><span class="key">マスタ</span> のタブの <span class="key">＋ 職員を追加</span> で、新しい行として作ってください。辞めた職員の行の名前を書き換えて使い回さないでください（同じ行は勤怠・給与でも同じ人として扱われ、前の人の給与明細が新しい人のスマホに見えてしまいます）。辞めた職員は、その職員の編集でステータスを「退職」にし、退職月を入れます。</dd>
+        </dl>
+      </details>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/shift-app.webp" target="_blank" rel="noopener" aria-label="シフト作成の画面の例を大きく開く（新しいタブ）"><img src="help-img/shift-app.webp" width="800" height="500" loading="lazy" decoding="async" alt="シフト作成の画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
   </section>
 
-  <section class="cd" id="sec-accounts" aria-labelledby="h-accounts">
-    <h2 id="h-accounts" tabindex="-1">使える人の管理</h2>
-    <p><strong>できること</strong></p>
-    <ul>
-      <li>ログインして使える人（アカウント）を足し、役割を変え、停止します（停止した人は後で戻せます）。</li>
-      <li>現場の端末を登録する QR を出します（QR は1回だけ・10分で使えなくなります）。</li>
-      <li>全データの書き出しをします（既定で暗号化します）。</li>
-      <li>管理者が2段階認証まで済ませて使う画面です。</li>
-    </ul>
-    <p><strong>よくある困りごと</strong></p>
-    <dl class="sup">
-      <dt>「管理者として使うには、ログインの画面で2段階認証（認証アプリの6桁）を済ませてください。」と出た</dt>
-      <dd>ログインの画面で、認証アプリの6桁を入れて2段階認証を済ませてから、開き直してください。</dd>
-      <dt>「この内容では登録できません（メールアドレスの形や役割を確かめてください）。」と出た</dt>
-      <dd>メールアドレスに打ち間違いが無いか、役割を選んでいるかを確かめてから、もう一度足してください。</dd>
-      <dt>「自分の行はここでは変えられません」と出た</dt>
-      <dd>今ログインしている自分のアカウントの役割や停止は、この画面では変えられません。</dd>
-    </dl>
+  <section class="cd hs" id="sec-shift-analyzer" aria-labelledby="h-shift-analyzer">
+    <div class="hs-top"><h2 id="h-shift-analyzer" tabindex="-1">過去シフト分析</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">過去の勤務表から常勤換算などを出す画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li>過去の勤務表を貼り付けて <span class="key">集計</span> を押し、介護福祉士の割合・常勤換算を出します。</li>
+        <li><span class="key">この月を保存</span> で月ごとに残し、あとから見返したり、前3月・前年度の平均を出したりします。</li>
+        <li>「資格マスタ」に職員の資格を一度登録すると、資格の列が無い勤務表でも氏名で判定します。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「日付ヘッダ行が見つかりません。7/1 7/2 … の日付行を含めて選択してコピーしてください。」と出た</dt>
+        <dd>勤務表で、日付の行から氏名・介護福祉士の列までを選び直してコピーし、貼り付け直してください。</dd>
+        <dt>「⚠ 資格が不明な訪問職員が …名います」と出た</dt>
+        <dd>資格の分からない職員は介護福祉士に数えません。「資格マスタ」の <span class="key">この勤務表から取り込む</span> か氏名の追加で資格を登録し、もう一度 <span class="key">集計</span> を押してください。</dd>
+        <dt>「接続失敗: 合言葉が違います」「この合言葉は閲覧専用です（保存には編集用の合言葉が要ります）」と出た</dt>
+        <dd>管理者から受け取った合言葉を入れ直してください。クラウドへ保存するには、編集用の合言葉が要ります。</dd>
+      </dl>
+      <details class="hs-more">
+        <summary>くわしい使い方・ほかの困りごと</summary>
+        <ul>
+          <li>過去の勤務表を貼り付けて <span class="key">集計</span> を押すと、訪問介護員の勤務時間・介護福祉士の割合・常勤換算を出します（今のシフト作成の表は変えません）。</li>
+          <li>「クラウド同期」で、保存した月をほかの端末と共有できます（接続先と合言葉は管理者から受け取ります）。</li>
+        </ul>
+      </details>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/shift-analyzer.webp" target="_blank" rel="noopener" aria-label="過去シフト分析の画面の例を大きく開く（新しいタブ）"><img src="help-img/shift-analyzer.webp" width="800" height="500" loading="lazy" decoding="async" alt="過去シフト分析の画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
   </section>
 
-  <section class="cd" id="sec-app-access" aria-labelledby="h-app-access">
-    <h2 id="h-app-access" tabindex="-1">アプリの使える人</h2>
-    <p><strong>できること</strong></p>
-    <ul>
-      <li>事務所向けのアプリを、どの役割の人・どの人が開けるかを決めます。管理者はいつでも開けます。</li>
-      <li>端末の用途（事務所・現場）を、端末の番号ごとに決めます。</li>
-      <li>管理者が2段階認証まで済ませて使う画面です。</li>
-    </ul>
-    <p><strong>よくある困りごと</strong></p>
-    <dl class="sup">
-      <dt>変えたのに、各アプリに効かない（「「保存する」を押すまで、各アプリには効きません。」と出ている）</dt>
-      <dd>変えた所は、<span class="key">保存する</span> を押すまで効きません。<span class="key">保存する</span> を押してください。</dd>
-      <dt>「ほかの画面で先に保存されていました。ページを読み込み直してから、もう一度変えてください（いまの変更は消えます）。」と出た</dt>
-      <dd>別の画面で先に保存されています。ページを読み込み直し、最新の決まりを確かめてから、もう一度変えて保存してください。</dd>
-      <dt>「管理者として使うには、ログインの画面で2段階認証（認証アプリの6桁）を済ませてください。」と出た</dt>
-      <dd>ログインの画面で、認証アプリの6桁を入れて2段階認証を済ませてから、開き直してください。</dd>
-    </dl>
+  <section class="cd hs" id="sec-staff-master" aria-labelledby="h-staff-master">
+    <div class="hs-top"><h2 id="h-staff-master" tabindex="-1">職員マスタ</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">職員お一人ずつの情報と書類を、事務所PCで持つ画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li>職員の情報を直します。<span class="key">＋ 新規</span> で足し、<span class="key">一括編集</span> で何人分かをまとめて直せます。</li>
+        <li><span class="key">一覧</span> のほかに、<span class="key">ダッシュボード</span> <span class="key">委員会</span> の画面に切り替えます。</li>
+        <li>職員ごとに書類（PDF・JPEG・PNG）を置き、一覧を <span class="key">印刷（A4横）</span> <span class="key">CSV を書き出す</span> で持ち出せます。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「⚠ 他の端末がこの方を先に保存しています」と出た</dt>
+        <dd>まだ保存されていません。<span class="key">サーバー値を採用（入力を破棄）</span> で先の内容に入れ替えるか、<span class="key">自分の値で上書き（もう一度 保存を押す）</span> の後に <span class="key">保存</span> で上書きします。</dd>
+        <dt>「保存できたか確かめられませんでした」と出た</dt>
+        <dd>入力は画面に残っています。もう一度 <span class="key">保存</span> を押すと送り直します（二重には書きません）。「他の端末がこの方を先に保存しています」と出たら <span class="key">サーバー値を採用（入力を破棄）</span> を選びます。</dd>
+        <dt>「赤い欄を直してください」と出た</dt>
+        <dd>赤い欄の下に理由が出ています。赤い欄を直してから、もう一度 <span class="key">保存</span> を押してください。</dd>
+      </dl>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/staff-master.webp" target="_blank" rel="noopener" aria-label="職員マスタの画面の例を大きく開く（新しいタブ）"><img src="help-img/staff-master.webp" width="800" height="500" loading="lazy" decoding="async" alt="職員マスタの画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
   </section>
 
-  <section class="cd" id="sec-menu-settings" aria-labelledby="h-menu-settings">
-    <h2 id="h-menu-settings" tabindex="-1">メニューの設定</h2>
-    <p><strong>できること</strong></p>
-    <ul>
-      <li>メニューのボタンの並びと、出す・出さないを、役割（管理者・事務所・現場）ごとに決めます。</li>
-      <li>区分（職員・入居者など）を作る・名前と絵文字を変える・消す・ボタンを別の区分へ移すことができます。</li>
-      <li><span class="key">保存する</span> を押すまでは、各端末のメニューは変わりません。管理者が2段階認証まで済ませて使う画面です。</li>
-    </ul>
-    <p><strong>よくある困りごと</strong></p>
-    <dl class="sup">
-      <dt>「ほかの画面で先に保存されていました。画面を読み直してから、もう一度変えてください。」と出た</dt>
-      <dd>別の画面で先に保存されています。画面を読み直し、最新の並びを確かめてから、もう一度変えて保存してください。</dd>
-      <dt>「名前は20字までにしてください（改行などは使えません）。」と出た</dt>
-      <dd>区分の名前を20字までに縮めてください。絵文字は8字までです。</dd>
-      <dt>「ボタンが無い区分はメニューに出ません。」と出ている</dt>
-      <dd>中にボタンが無い区分は、メニューに出ません。ほかの区分のボタンの「区分」の欄でこの区分を選ぶと、ボタンを移せます。</dd>
-    </dl>
+  <section class="cd hs" id="sec-ats" aria-labelledby="h-ats">
+    <div class="hs-top"><h2 id="h-ats" tabindex="-1">採用管理</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">応募から入職までを、管理者が事務所PCで記録する画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li><span class="key">選考</span> の <span class="key">一覧</span>・<span class="key">ボード</span> で、応募者を段階ごとに見ます。</li>
+        <li><span class="key">＋ 応募者を足す</span> か <span class="key">応募の知らせから足す</span> で、応募者を足します。</li>
+        <li>入職が決まった方は、詳細の <span class="key">職員マスタへ登録</span> で職員マスタへ送ります。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「管理者として使うには、ログインの画面で2段階認証（認証アプリの6桁）を済ませてください。」と出て開けない</dt>
+        <dd>ログインの画面で、認証アプリの6桁を入れて2段階認証を済ませてから、開き直してください。</dd>
+        <dt>「メールを読み込めませんでした。文面を貼って足してください。」と出た</dt>
+        <dd>メールの知らせを開き、本文を全部選んでコピーし、同じ窓の「知らせの文面」に貼って <span class="key">読み取る</span> を押してください。</dd>
+        <dt>「先に職員マスタへ登録してください」と出て、入職完了へ動かせない</dt>
+        <dd>入職完了へ動かせるのは、職員マスタへ登録した方だけです。その方の詳細で <span class="key">職員マスタへ登録</span> を押してから動かしてください。</dd>
+      </dl>
+      <details class="hs-more">
+        <summary>くわしい使い方・ほかの困りごと</summary>
+        <ul>
+          <li>応募から入職までを、<span class="key">選考</span> で段階ごとに並べて管理します。初めは1人1行の <span class="key">一覧</span> で、職種・経路・応募日・次の予定・返答期限を1行で見られます。<span class="key">ボード</span> に切り替えると段階の列のカードになり、つかんで別の列へ動かせます。<span class="key">面接予定</span> <span class="key">集計</span> <span class="key">保管期限</span> のタブもあります。</li>
+          <li>上の札（<span class="key">応募受付</span> <span class="key">⚠ 初動遅れ</span> <span class="key">⏰ 返答期限</span> など）は数を出し、押すとその方だけに絞り込みます。もう一度押すと外れます。名前・フリガナ・電話の番号でも探せます（探した文字は残しません）。</li>
+          <li>名前を押すと詳細が開きます。広い画面では詳細を右に出し、左の一覧はそのまま見られます。詳細の上には要点（職種・経路・受付日・電話・次の面接・返答期限など）と、節へ移るボタンがあります。</li>
+          <li><span class="key">＋ 応募者を足す</span> か、求人サイトの知らせの文面を貼る <span class="key">応募の知らせから足す</span> で応募者を足します（貼った文面は保存しません）。</li>
+          <li>設定でメールの読み込み口を入れてあると、<span class="key">応募の知らせから足す</span> の中に <span class="key">📧 メールから読み込む</span> が出ます。押すと、代表のメールに届いたこの30日の応募の知らせを一覧にし、台帳にまだ無い方だけ <span class="key">確かめて足す</span> で足せます（読んだ文面は保存しません）。</li>
+          <li>間違えて入れた連絡の記録・面接は、その行の <span class="key">消す</span> で消せます（面接を消すと、その面接の評価も消えます）。応募者ごと消す時は、詳細のいちばん下の <span class="key">この応募者を消す…</span> を押します（書類も一緒に消え、元に戻せません。職員マスタへ登録した方は消せません）。</li>
+          <li>事務所PCで、管理者が2段階認証まで済ませて使う画面です。</li>
+        </ul>
+        <dl class="sup">
+          <dt>「書類（PDF）が置き場に残っているため消していません。もう一度押してください。」と出た</dt>
+          <dd>書類を消し終わる前に止まりました。応募者は消えていません。少し待ってから、もう一度 <span class="key">この応募者を消す…</span> を押してください。</dd>
+          <dt>「他で直されました。読み直してから、もう一度動かしてください。」と出た</dt>
+          <dd>同じ方が別の画面で先に直されています。画面を読み直し、最新の段階を確かめてから、もう一度動かしてください。</dd>
+        </dl>
+      </details>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/ats.webp" target="_blank" rel="noopener" aria-label="採用管理の画面の例を大きく開く（新しいタブ）"><img src="help-img/ats.webp" width="800" height="500" loading="lazy" decoding="async" alt="採用管理の画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
   </section>
 
-  <section class="cd" id="sec-shadow-check" aria-labelledby="h-shadow-check">
-    <h2 id="h-shadow-check" tabindex="-1">写しの見比べ</h2>
-    <p><strong>できること</strong></p>
-    <ul>
-      <li>保存先を新しい保存先へ移す前に、今の保存先と新しい保存先の写しが同じかを見比べます。</li>
-      <li>見比べの結果から、違いのある利用者No や項目を確かめます。</li>
-      <li>管理者が使う画面です。</li>
-    </ul>
-    <p><strong>よくある困りごと</strong></p>
-    <dl class="sup">
-      <dt>「違いがあります。入居者マスタを開き直すと写しが最新になります。」と出た</dt>
-      <dd>入居者マスタを開き直してから、もう一度見比べてください。開き直しても残る違いは、下の一覧を確かめてください。</dd>
-      <dt>「この端末の週間計画に未送信の変更があるため、正しく見比べられません。週間計画で保存してから見比べ直してください。」と出た</dt>
-      <dd>週間計画を開いて保存してから、もう一度見比べてください。</dd>
-      <dt>「この操作の権限がありません。管理者としてログインしているか確かめてください。」と出た</dt>
-      <dd>管理者のアカウントでログインし直してから、もう一度押してください。</dd>
-    </dl>
+  <section class="cd hs" id="sec-kintai" aria-labelledby="h-kintai">
+    <div class="hs-top"><h2 id="h-kintai" tabindex="-1">勤怠管理</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">事務所PCで打刻を確かめ、月を締めて給与へ渡す画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li>開いた月のシフトを自動で取り込み、打刻と突き合わせます。</li>
+        <li>ずれ・漏れは <span class="key">月の一覧</span> に黄色・赤で出ます。押して直します。</li>
+        <li><span class="key">締めと出力</span> で月を締め、給与へ渡します。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「要確認が残っているため、締められません」と出た</dt>
+        <dd><span class="key">要確認を1件目から決める</span> で1件ずつ決めます。打刻の漏れは <span class="key">打刻・欠勤を直す</span> で打刻を足すか欠勤にします。</dd>
+        <dt>早く来て仕事をしたのに、予定の開始からしか数えられていない</dt>
+        <dd>その日を開いて「早出を認める」を入れると打刻どおり数えます。終業後は「残業を認める」です。</dd>
+        <dt>「シフトを取り込めていないため、まだ締められません（」で始まる知らせが出た</dt>
+        <dd>上の <span class="key">シフトを取り込み直す</span> を押してから締めてください。</dd>
+      </dl>
+      <details class="hs-more">
+        <summary>くわしい使い方・ほかの困りごと</summary>
+        <ul>
+          <li><span class="key">勤怠管理</span>（事務所PC）: 開いた月のシフトを自動で取り込み、打刻と突き合わせます。予定より早い出勤は予定の開始から、予定より遅い退勤は予定の終わりまで数えます。</li>
+          <li>ずれが大きい打刻・打刻の漏れは <span class="key">月の一覧</span> に黄色・赤で出ます。押すと、打刻を足す・取り消す・早出や残業を認める・休憩を直す、ができます（理由が必ず要り、直しの履歴に残ります）。</li>
+          <li><span class="key">締めと出力</span> で月を締め、給与計算へ渡す CSV（月の集計・日ごとの明細）を書き出します。要確認が残っている月は締められません。<span class="key">要確認を1件目から決める</span> を押し、早出・残業は1件ずつ <span class="key">認める</span>（打刻どおり数える）か <span class="key">認めない</span>（予定の時刻で数える・理由を書く）を選んで <span class="key">決めて次へ</span> を押します。認めなかった時間と理由は、日ごとの明細の「数えなかった時間」「数えなかった理由」の列に出ます。</li>
+          <li>要確認が0件の時は、管理者は <span class="key">この月を締めて、給与へ渡す</span> を押すと、締めた後にそのまま給与の画面でこの月分が計算されます（締めの確かめの窓はいつもどおり出ます。保存した下書きや確定した給与がもうある月分は、計算し直しません（勤怠を締め直して下書きが古くなった時は、計算し直します））。自社の給与の画面は締めた勤怠をそのまま読むので、CSV の書き出し・取り込みは要りません。CSV はほかの給与ソフトへ渡す時だけ使います。</li>
+          <li>直しは事務所・管理者のアカウントだけ、締めの解除と設定の保存は管理者だけができます。</li>
+        </ul>
+      </details>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/kintai.webp" target="_blank" rel="noopener" aria-label="勤怠管理の画面の例を大きく開く（新しいタブ）"><img src="help-img/kintai.webp" width="800" height="500" loading="lazy" decoding="async" alt="勤怠管理の画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
   </section>
 
-  <section class="cd" id="sec-unsent" aria-labelledby="h-unsent">
-    <h2 id="h-unsent" tabindex="-1">未送信の一覧</h2>
-    <p><strong>できること</strong></p>
-    <ul>
-      <li>この端末に残っている、まだサーバーへ届いていない保存（送信待ち）を、アプリごとの件数といちばん古い時刻で確かめます。</li>
-      <li>事務所の端末では、1件ずつの時刻と種類（「体重の記録」「日ごとの予定」など）も確かめられます。氏名や記録の中身は出しません。</li>
-      <li>「この画面を開いて送る」を押すと、そのアプリが開き、そのアプリのいつもの仕組みで送り直します。この画面からは送らず、控えを消すこともできません。</li>
-      <li>事務所の端末では、この画面を開いた時に数えた件数が、メニューの「未送信の一覧」のボタンに出ます（送り直した後は、この画面を開き直すと件数が新しくなります）。</li>
-    </ul>
-    <p><strong>よくある困りごと</strong></p>
-    <dl class="sup">
-      <dt>そのアプリを開いても件数が減らない</dt>
-      <dd>インターネットにつながっているか、接続設定とログインを確かめてから、もう一度そのアプリを開いてください。それでも減らない時は「不具合を報告」から知らせてください。</dd>
-      <dt>「確かめられません」と出た</dt>
-      <dd>この画面では中身を読めない控えです（シフト作成の控えなど）。そのアプリを開くと、未送信がある時は画面の上に案内が出ます。</dd>
-      <dt>消耗品管理の出庫が出ない</dt>
-      <dd>消耗品管理の送信待ちは、そのタブの中だけに残ります。消耗品管理を開いていたタブでメニューからこの画面を開くと出ます。</dd>
-      <dt>「裏で写している分」が出ている</dt>
-      <dd>保存はすんでいて、Google へ写す分だけが残っています。そのアプリを開いている間に裏で写すので、そのままで大丈夫です。</dd>
-    </dl>
+  <section class="cd hs" id="sec-kintai-clock" aria-labelledby="h-kintai-clock">
+    <div class="hs-top"><h2 id="h-kintai-clock" tabindex="-1">出勤・退勤の打刻</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">職員がタブレットで出勤・退勤を記録する画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li><span class="key">出勤</span> か <span class="key">退勤</span> を押し、名前を選んでパスコードを入れ <span class="key">決定</span> を押します。</li>
+        <li>名前が出ない時は <span class="key">名前が出ない時は 番号で打刻</span> から番号で打刻します。</li>
+        <li>通信できない時は端末に控え、つながったら自動で送ります。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「パスコードが違います」と出た</dt>
+        <dd>選んだ名前とパスコードが合っていません。3回違うと最初の画面に戻るので、名前から選び直してください。</dd>
+        <dt>「送れなかった打刻」が出た</dt>
+        <dd>控えの時刻が古すぎるか、番号が見つからなかった打刻です。押すと番号と時刻が出るので、事務所が勤怠管理で打刻を足してから「消す」を押します。</dd>
+        <dt>番号を忘れた・番号を他の人に知られた</dt>
+        <dd>事務所PCの <span class="key">職員と番号</span> で番号を確かめるか、<span class="key">番号を振り直す</span> で新しい番号にします。</dd>
+      </dl>
+      <details class="hs-more">
+        <summary>くわしい使い方・ほかの困りごと</summary>
+        <ul>
+          <li><span class="key">出勤・退勤の打刻</span>（タブレット）: 大きな <span class="key">出勤</span> か <span class="key">退勤</span> を押し、自分の名前を選び、パスコード（自分の打刻の番号）を入れて <span class="key">決定</span> を押します。色の付いた画面（出勤は青・退勤は赤）に名前と時刻が出たら完了です。画面の右（縦向きでは下）の <span class="key">今日の打刻</span> に、今日の打刻が新しい順に出ます。時刻はデータベースの時計で記録します。</li>
+          <li>名前が出ない時は、最初の画面の <span class="key">名前が出ない時は 番号で打刻</span> を押し、番号を入れて <span class="key">決定</span>、名前を確かめて <span class="key">出勤</span> か <span class="key">退勤</span> を押します。</li>
+          <li>通信できない時は、タブレットに番号と時刻を控え、つながったら自動で送ります（画面の隅に「送信待ち」の件数が出ます）。</li>
+        </ul>
+        <dl class="sup">
+          <dt>「番号の間違いが続いたため、少しの間打刻を止めています」と出た</dt>
+          <dd>番号の間違いが続くと、のぞき見で番号を当てられないよう10分ほど止まります。待ってから入れ直してください。</dd>
+        </dl>
+      </details>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/kintai-clock.webp" target="_blank" rel="noopener" aria-label="出勤・退勤の打刻の画面の例を大きく開く（新しいタブ）"><img src="help-img/kintai-clock.webp" width="800" height="500" loading="lazy" decoding="async" alt="出勤・退勤の打刻の画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="cd hs" id="sec-kintai-self" aria-labelledby="h-kintai-self">
+    <div class="hs-top"><h2 id="h-kintai-self" tabindex="-1">自分の勤怠</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">職員が自分のスマホで勤怠・有給・給与明細を見る画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li><span class="key">勤怠</span> のタブで、今月分の予定・打刻・実働を見ます。</li>
+        <li><span class="key">有給</span> のタブで、有給の残りと期限を見ます。</li>
+        <li><span class="key">申請</span> のタブから、打刻の直しや休暇を <span class="key">申請する</span> で出します。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「暗証番号を続けて間違えたため、しばらく開けません。時間をおいてから入れてください。」と出た</dt>
+        <dd>時間をおいてから入れ直してください。忘れた時は管理者に登録を取り消してもらい、登録し直します。</dd>
+        <dt>「このスマホの登録が使えなくなっています（取り消し・長く使わなかった・退職のどれか）。管理者に新しい登録の番号を出してもらい、登録し直してください。」と出た</dt>
+        <dd>管理者に勤怠管理の <span class="key">スマホを登録</span> で新しい番号を出してもらい、登録し直してください。</dd>
+        <dt>「2分間さわらなかったため閉じました。暗証番号を入れ直してください。」と出た</dt>
+        <dd>のぞき見を防ぐために閉じました。暗証番号を入れると、また開きます。</dd>
+      </dl>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/kintai-self.webp" target="_blank" rel="noopener" aria-label="自分の勤怠の画面の例を大きく開く（新しいタブ）"><img src="help-img/kintai-self.webp" width="800" height="500" loading="lazy" decoding="async" alt="自分の勤怠の画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="cd hs" id="sec-payroll" aria-labelledby="h-payroll">
+    <div class="hs-top"><h2 id="h-payroll" tabindex="-1">給与</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">事務所PCで締めた勤怠から給与を計算・確定する画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li>締めた月分を開くと自動で計算し、<span class="key">下書き保存</span> → <span class="key">確定する</span> で固めます。</li>
+        <li><span class="key">給与明細</span> で1人ずつ、または全員分を印刷します。</li>
+        <li><span class="key">振込と書き出し</span> で、確定した月の CSV と振込データを書き出します。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「勤怠が未締め」と出て保存できない</dt>
+        <dd>勤怠管理の <span class="key">締めと出力</span> でその月を締めてから、もう一度 <span class="key">計算する</span> を押してください。</dd>
+        <dt>「計算した後に変わりました」と出た</dt>
+        <dd>勤怠・職員の給与設定・給与の設定のどれかが変わり、計算し直しました。数字を確かめてから保存・確定してください。</dd>
+        <dt>「給与の画面は開けません」と出た</dt>
+        <dd>給与の名簿に入っていないアカウントです。必要な時は管理者に伝えてください。</dd>
+      </dl>
+      <details class="hs-more">
+        <summary>くわしい使い方・ほかの困りごと</summary>
+        <ul>
+          <li>勤怠管理で締めた月分（例: 1月分＝12/16〜1/15）から給与を計算し、<span class="key">下書き保存</span> → <span class="key">確定する</span> の順で固めます。行を開くと、支給・控除の内訳と計算の根拠、勤怠の数字が出ます。</li>
+          <li>締めた勤怠は給与の画面がそのまま読みます（CSV は要りません）。勤怠管理の <span class="key">この月を締めて、給与へ渡す</span> から来た時は、その月分を1回だけ自動で計算します。数字を確かめてから <span class="key">下書き保存</span> を押してください（保存と確定は自動ではしません）。</li>
+          <li>締めてある月分は、開くと自動で計算します。確かめてから <span class="key">下書き保存</span> を押します。保存した下書きや確定した給与がもうある月分は、計算し直しません（下書きを計算し直す時は <span class="key">計算する</span> を押します。確定した月分は、確定を取り消さない限り変わりません）。</li>
+          <li>その月だけの手当・控除は、行を開いて <span class="key">＋ その月だけの調整を足す</span> から足します（理由が必ず要ります）。</li>
+          <li><span class="key">給与明細</span> で1人ずつ、または全員分を印刷します（A4 縦・1人1枚・口座は下4桁だけ）。</li>
+          <li><span class="key">振込と書き出し</span> は確定した月だけ使えます。仕訳・賃金台帳・明細一覧の CSV と、管理者が「設定」で使うようにした時は振込データ（全銀形式）を書き出し、総額を照らし合わせます。</li>
+          <li>使えるのは管理者と、管理者が給与の名簿に入れた人だけで、二段階のログイン（認証アプリの6桁）が要ります。確定の取り消し・設定・取り込みは管理者だけです。</li>
+        </ul>
+        <dl class="sup">
+          <dt>「金額を隠しました」と出た</dt>
+          <dd>10分のあいだ操作が無かったため、覗き見を防ぐために金額を消しました。<span class="key">金額を表示する</span> を押すと戻ります。</dd>
+          <dt>書き出したファイルを消したい</dt>
+          <dd>Finder の「ダウンロード」でファイルを選び、ごみ箱へ入れて「ごみ箱を空にする」まで行ってください。メール・チャット・共有のフォルダには入れないでください。</dd>
+        </dl>
+      </details>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/payroll.webp" target="_blank" rel="noopener" aria-label="給与の画面の例を大きく開く（新しいタブ）"><img src="help-img/payroll.webp" width="800" height="500" loading="lazy" decoding="async" alt="給与の画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <h2 class="hs-grp" id="g-admin">設定・管理</h2>
+
+  <section class="cd hs" id="sec-connection-settings" aria-labelledby="h-connection-settings">
+    <div class="hs-top"><h2 id="h-connection-settings" tabindex="-1">接続設定</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">各アプリの接続先と合言葉を、事務所PCに入れる画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li>各アプリの接続先（URL）と合言葉を、この端末に入れます。使っているアプリの分だけで足ります。</li>
+        <li>「合言葉も確かめる」で、保存した合言葉が通るかを見ます（読むだけで、何も書きません）。</li>
+        <li>「設定の控え」で、接続先と合言葉を暗証番号で暗号化した控えにし、消えた時に一括で戻せます。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「この端末は現場用に設定されています」と出て開けない</dt>
+        <dd>接続設定には合言葉が含まれるため、事務所の端末で行います。端末の用途は管理者が決めています。</dd>
+        <dt>「合言葉が違います」と出た</dt>
+        <dd>管理者から受け取った合言葉を、その欄に入れ直して保存し、もう一度確かめてください。</dd>
+        <dt>「先に接続先のURLを入力してください（合言葉だけでは保存できません）。」と出た</dt>
+        <dd>管理者から受け取った接続先の URL も入れてから、保存してください。</dd>
+      </dl>
+      <details class="hs-more">
+        <summary>くわしい使い方・ほかの困りごと</summary>
+        <ul>
+          <li>新しい端末では、上の案内から順に入れて確かめます。「合言葉も確かめる」で、この端末に保存した合言葉が通るかを見ます（読むだけで、何も書きません）。</li>
+          <li>事務所PCで使う画面です。</li>
+        </ul>
+      </details>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/connection-settings.webp" target="_blank" rel="noopener" aria-label="接続設定の画面の例を大きく開く（新しいタブ）"><img src="help-img/connection-settings.webp" width="800" height="500" loading="lazy" decoding="async" alt="接続設定の画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="cd hs" id="sec-accounts" aria-labelledby="h-accounts">
+    <div class="hs-top"><h2 id="h-accounts" tabindex="-1">使える人の管理</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">ログインできる人と現場の端末の登録を、管理者が決める画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li>ログインして使える人（アカウント）を足し、役割を変え、停止します（停止した人は後で戻せます）。</li>
+        <li>現場の端末を登録する QR を出します（QR は1回だけ・10分で使えなくなります）。</li>
+        <li>全データの書き出しをします（既定で暗号化します）。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「管理者として使うには、ログインの画面で2段階認証（認証アプリの6桁）を済ませてください。」と出た</dt>
+        <dd>ログインの画面で、認証アプリの6桁を入れて2段階認証を済ませてから、開き直してください。</dd>
+        <dt>「この内容では登録できません（メールアドレスの形や役割を確かめてください）。」と出た</dt>
+        <dd>メールアドレスに打ち間違いが無いか、役割を選んでいるかを確かめてから、もう一度足してください。</dd>
+        <dt>「自分の行はここでは変えられません」と出た</dt>
+        <dd>今ログインしている自分のアカウントの役割や停止は、この画面では変えられません。</dd>
+      </dl>
+      <details class="hs-more">
+        <summary>くわしい使い方・ほかの困りごと</summary>
+        <ul>
+          <li>管理者が2段階認証まで済ませて使う画面です。</li>
+        </ul>
+      </details>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/accounts.webp" target="_blank" rel="noopener" aria-label="使える人の管理の画面の例を大きく開く（新しいタブ）"><img src="help-img/accounts.webp" width="800" height="500" loading="lazy" decoding="async" alt="使える人の管理の画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="cd hs" id="sec-app-access" aria-labelledby="h-app-access">
+    <div class="hs-top"><h2 id="h-app-access" tabindex="-1">アプリの使える人</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">事務所向けのアプリを誰が開けるかを、管理者が決める画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li>事務所向けのアプリを、どの役割の人・どの人が開けるかを決めます。管理者はいつでも開けます。</li>
+        <li>人の行のます目を押すと、その人だけの決まり（役割の決まりより優先）を付けたり外したりできます。</li>
+        <li>端末の用途（事務所・現場）を、端末の番号ごとに決めます。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>変えたのに、各アプリに効かない（「「保存する」を押すまで、各アプリには効きません。」と出ている）</dt>
+        <dd>変えた所は、<span class="key">保存する</span> を押すまで効きません。<span class="key">保存する</span> を押してください。</dd>
+        <dt>「ほかの画面で先に保存されていました。ページを読み込み直してから、もう一度変えてください（いまの変更は消えます）。」と出た</dt>
+        <dd>ページを読み込み直し、最新の決まりを確かめてから、もう一度変えて保存してください。</dd>
+        <dt>「管理者として使うには、ログインの画面で2段階認証（認証アプリの6桁）を済ませてください。」と出た</dt>
+        <dd>ログインの画面で、認証アプリの6桁を入れて2段階認証を済ませてから、開き直してください。</dd>
+      </dl>
+      <details class="hs-more">
+        <summary>くわしい使い方・ほかの困りごと</summary>
+        <ul>
+          <li>管理者が2段階認証まで済ませて使う画面です。</li>
+        </ul>
+      </details>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/app-access.webp" target="_blank" rel="noopener" aria-label="アプリの使える人の画面の例を大きく開く（新しいタブ）"><img src="help-img/app-access.webp" width="800" height="500" loading="lazy" decoding="async" alt="アプリの使える人の画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="cd hs" id="sec-menu-settings" aria-labelledby="h-menu-settings">
+    <div class="hs-top"><h2 id="h-menu-settings" tabindex="-1">メニューの設定</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">メニューのボタンの並びを、管理者が役割ごとに決める画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li>メニューのボタンの並びと、出す・出さないを、役割（管理者・事務所・現場）ごとに決めます。</li>
+        <li>区分（職員・入居者など）を作る・名前と絵文字を変える・消す・ボタンを別の区分へ移すことができます。</li>
+        <li><span class="key">保存する</span> を押すまでは、各端末のメニューは変わりません。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「ほかの画面で先に保存されていました。画面を読み直してから、もう一度変えてください。」と出た</dt>
+        <dd>画面を読み直し、最新の並びを確かめてから、もう一度変えて保存してください。</dd>
+        <dt>「名前は20字までにしてください（改行などは使えません）。」と出た</dt>
+        <dd>区分の名前を20字までに縮めてください。絵文字は8字までです。</dd>
+        <dt>「ボタンが無い区分はメニューに出ません。」と出ている</dt>
+        <dd>ほかの区分のボタンの「区分」の欄でこの区分を選ぶと、ボタンを移せます。</dd>
+      </dl>
+      <details class="hs-more">
+        <summary>くわしい使い方・ほかの困りごと</summary>
+        <ul>
+          <li><span class="key">保存する</span> を押すまでは、各端末のメニューは変わりません。管理者が2段階認証まで済ませて使う画面です。</li>
+        </ul>
+      </details>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/menu-settings.webp" target="_blank" rel="noopener" aria-label="メニューの設定の画面の例を大きく開く（新しいタブ）"><img src="help-img/menu-settings.webp" width="800" height="500" loading="lazy" decoding="async" alt="メニューの設定の画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="cd hs" id="sec-shadow-check" aria-labelledby="h-shadow-check">
+    <div class="hs-top"><h2 id="h-shadow-check" tabindex="-1">写しの見比べ</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">保存先を移す前後に、管理者が写しを見比べる画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li>保存先を新しい保存先へ移す前に、今の保存先と新しい保存先の写しが同じかを見比べます。</li>
+        <li>見比べの結果から、違いのある利用者No や項目を確かめます。</li>
+        <li><span class="key">本番の健康を読み直す</span> で、切り替え済みの保存の成功・失敗の数を見ます。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「違いがあります。入居者マスタを開き直すと写しが最新になります。」と出た</dt>
+        <dd>入居者マスタを開き直してから、もう一度見比べてください。開き直しても残る違いは、下の一覧を確かめてください。</dd>
+        <dt>「この端末の週間計画に未送信の変更があるため、正しく見比べられません。週間計画で保存してから見比べ直してください。」と出た</dt>
+        <dd>週間計画を開いて保存してから、もう一度見比べてください。</dd>
+        <dt>「この操作の権限がありません。管理者としてログインしているか確かめてください。」と出た</dt>
+        <dd>管理者のアカウントでログインし直してから、もう一度押してください。</dd>
+      </dl>
+      <details class="hs-more">
+        <summary>くわしい使い方・ほかの困りごと</summary>
+        <ul>
+          <li>管理者が使う画面です。</li>
+        </ul>
+      </details>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/shadow-check.webp" target="_blank" rel="noopener" aria-label="写しの見比べの画面の例を大きく開く（新しいタブ）"><img src="help-img/shadow-check.webp" width="800" height="500" loading="lazy" decoding="async" alt="写しの見比べの画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="cd hs" id="sec-perf-report" aria-labelledby="h-perf-report">
+    <div class="hs-top"><h2 id="h-perf-report" tabindex="-1">動作の速さの記録</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">各アプリの開く速さを、事務所の端末で見て送る画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li>各アプリの「画面が出るまで」「読み込みが終わるまで」の時間を、この端末の中だけに記録します。</li>
+        <li><span class="key">結果をコピー</span> を押し、LINE やメールで事務所（代表）へ送ります。</li>
+        <li><span class="key">明細をCSVで保存</span> で、明細をファイルにして保存します。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「まだ記録がありません。アプリを何回か開いてから、もう一度この画面を開いてください。」と出た</dt>
+        <dd>いつもどおりアプリを何回か使ってから、この画面を開き直してください。</dd>
+        <dt>「コピーできませんでした。「明細をCSVで保存」をお使いください」と出た</dt>
+        <dd><span class="key">明細をCSVで保存</span> で保存したファイルを、事務所（代表）へ送ってください。</dd>
+        <dt>「ほかのタブで開いている画面があるため読めませんでした。ほかのタブを閉じてから、この画面を開き直してください」と出た</dt>
+        <dd>ほかのタブを閉じてから、この画面を開き直してください。</dd>
+      </dl>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/perf-report.webp" target="_blank" rel="noopener" aria-label="動作の速さの記録の画面の例を大きく開く（新しいタブ）"><img src="help-img/perf-report.webp" width="800" height="500" loading="lazy" decoding="async" alt="動作の速さの記録の画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="cd hs" id="sec-unsent" aria-labelledby="h-unsent">
+    <div class="hs-top"><h2 id="h-unsent" tabindex="-1">未送信の一覧</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">この端末に残る送信待ちを、どの端末でも確かめる画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li>まだサーバーへ届いていない保存を、アプリごとの件数といちばん古い時刻で見ます。</li>
+        <li>「この画面を開いて送る」でそのアプリを開き、そのアプリのいつもの仕組みで送り直します。</li>
+        <li>事務所の端末では、1件ずつの時刻と種類も見られます（氏名や記録の中身は出しません）。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>そのアプリを開いても件数が減らない</dt>
+        <dd>インターネットにつながっているか、接続設定とログインを確かめてから、もう一度そのアプリを開いてください。それでも減らない時は「不具合を報告」から知らせてください。</dd>
+        <dt>「確かめられません」と出た</dt>
+        <dd>この画面では中身を読めない控えです（シフト作成の控えなど）。そのアプリを開くと、未送信がある時は画面の上に案内が出ます。</dd>
+        <dt>「裏で写している分」が出ている</dt>
+        <dd>保存はすんでいて、Google へ写す分だけが残っています。そのアプリを開いている間に裏で写すので、そのままで大丈夫です。</dd>
+      </dl>
+      <details class="hs-more">
+        <summary>くわしい使い方・ほかの困りごと</summary>
+        <ul>
+          <li>事務所の端末では、1件ずつの時刻と種類（「体重の記録」「日ごとの予定」など）も確かめられます。氏名や記録の中身は出しません。</li>
+          <li>「この画面を開いて送る」を押すと、そのアプリが開き、そのアプリのいつもの仕組みで送り直します。この画面からは送らず、控えを消すこともできません。</li>
+          <li>事務所の端末では、この画面を開いた時に数えた件数が、メニューの「未送信の一覧」のボタンに出ます（送り直した後は、この画面を開き直すと件数が新しくなります）。</li>
+        </ul>
+        <dl class="sup">
+          <dt>消耗品管理の出庫が出ない</dt>
+          <dd>消耗品管理の送信待ちは、そのタブの中だけに残ります。消耗品管理を開いていたタブでメニューからこの画面を開くと出ます。</dd>
+        </dl>
+      </details>
+  
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/unsent.webp" target="_blank" rel="noopener" aria-label="未送信の一覧の画面の例を大きく開く（新しいタブ）"><img src="help-img/unsent.webp" width="800" height="500" loading="lazy" decoding="async" alt="未送信の一覧の画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
   </section>
 
   <!-- 応募者向けの個人情報の取り扱い（2026-10-29 本人指示）。応募者へはこの欄へのリンク（help.html#privacy）を渡す。
@@ -933,7 +1716,7 @@ main { max-width: 720px; margin: 0 auto; padding: 16px; }
 
 <!-- この端末の番号（端末の印の頭の8文字だけ・2026-11-08 代表者の決定 段3 案A）。この画面では送らない・印を作らない -->
 <!-- 住所の ?sec=<画面> から画面ごとの節へ飛ぶ（対応表 SEC にある値だけ・2026-11-13） -->
-<script src="help-sec.js?v=2026-11-28"></script>
+<script src="help-sec.js?v=2026-12-06"></script>
 <script src="su-device-role.js?v=2026-11-08" data-mode="show"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>
 <script src="su-report.js?v=2026-12-05" data-tool="使い方・困った時"></script>
