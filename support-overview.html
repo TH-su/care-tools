@@ -11,13 +11,13 @@
 <link rel="preload" as="script" href="su-kv.js?v=2026-12-03">
 <link rel="preload" as="script" href="su-roster.js?v=2026-11-17">
 <link rel="preload" as="script" href="su-res-read.js?v=2026-12-03">
-<link rel="preload" as="script" href="su-perf.js?v=2026-11-02">
+<link rel="preload" as="script" href="su-perf.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-facility.js?v=2026-11-28">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="visit-overview.js?v=2026-12-05">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-05">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
-<link rel="preload" as="script" href="su-report.js?v=2026-12-05">
+<link rel="preload" as="script" href="su-report.js?v=2026-12-06">
 <!-- /su-preload -->
 <!-- 検索エンジンに載せない（公開URLだが業務用ツールのため） -->
 <meta name="robots" content="noindex,nofollow">
@@ -468,7 +468,7 @@ body {
 <!-- 入居者マスタの名簿の読み取り（getRoster）の入口。スイッチが入っている時だけ写しから読む（切の間は今までどおり Google・段階1・2026-10-22） -->
 <script src="su-roster.js?v=2026-11-17"></script>
 <script src="su-res-read.js?v=2026-12-03"></script>
-<script src="su-perf.js?v=2026-11-02"></script>
+<script src="su-perf.js?v=2026-12-06"></script>
 <script src="su-facility.js?v=2026-11-28"></script>   <!-- 紙の見出しの施設名（2026-11-13） -->
 <script src="su-print.js?v=2026-11-13"></script>   <!-- 紙の見出しの施設名・印刷日と、印刷の前に施設情報を待つ門だけに使う（2026-11-13） -->
 <script>
@@ -1752,6 +1752,6 @@ if (document.documentElement.getAttribute('data-ov-mode') !== 'visit') init();  
 <!-- インターネットにつながっていない時の帯（2026-11-12 商用化の見直し・画面だけ・通信と保存には触れない） -->
 <script src="su-net.js?v=2026-11-12.2"></script>
 <!-- 現場から不具合を1タップで報告する共有部品（全画面共通・2026-10-04）。画面の動き・保存・印刷には触れない -->
-<script src="su-report.js?v=2026-12-05"></script>   <!-- 報告の画面名は頭で決めた題（全支援 週間俯瞰／訪問 週間俯瞰）を使う -->
+<script src="su-report.js?v=2026-12-06"></script>   <!-- 報告の画面名は頭で決めた題（全支援 週間俯瞰／訪問 週間俯瞰）を使う -->
 </body>
 </html>
