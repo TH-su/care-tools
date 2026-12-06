@@ -179,6 +179,8 @@
       var p = location.pathname.split('/').pop() || 'index.html';
       /* 全支援俯瞰の「訪問だけ」（?view=visit・頭の印 data-ov-mode）は、統合の前の訪問 週間俯瞰の名前で数える（全支援の記録に混ぜない・2026-12-06） */
       if (p === 'support-overview.html' && document.documentElement.getAttribute('data-ov-mode') === 'visit') p = 'visit-overview.html';
+      /* 「左右比較」（?view=compare）は統合の前の左右比較の名前で数える（2026-12-06） */
+      if (p === 'support-overview.html' && document.documentElement.getAttribute('data-ov-mode') === 'compare') p = 'overview-compare.html';
       return p.slice(0, 60);
     } catch (e) { return '?'; }
   }
