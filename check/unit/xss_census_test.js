@@ -379,7 +379,7 @@ const CENSUS = {
   "accident-report.html": [
     [F, "g.innerHTML='<h2>この画面は事務所のパソコンで使います</h2><p>この端末は「現場」として設定されているため、事故報告書は開きません。</p><p><a class=\"btn\" href=\"index.html\">メニューへ戻る</a></p>'"],
     [E, "$('a-res').innerHTML=list.length?list.map(function(r){ return '<li><button type=\"button\" data-act=\"pick\" data-id=\"'+esc(r.id)+'\"><span class=\"rm\">'+esc(r.room)+'</span><span class=\"nm\">'+esc(r.name)+'</span></button></li>'; }).join(''):'<li class=\"empty\">'+(roster.length?'見つかりません。名前・ふりがな・居室の番号で探してください。':'入居者の名簿を読めていません。')+'</li>'"],
-    [E, "$('a-recent').innerHTML=rows.length?rows.map(function(r){ return '<li><button type=\"button\" data-act=\"open-recent\" data-rid=\"'+esc(r.resident_id)+'\" data-aid=\"'+esc(r.id)+'\">'+ '<span class=\"dt\">'+esc(C.mdw(r.occurred_on)||'発生日なし')+'</span><span class=\"nm\">'+esc(r.resident_name||'（名前なし）')+'</span>'+kindTag_(r)+'</button></li>'; }).join(''):'<li class=\"empty\">まだ事故報告書はありません。左で入居者を選ぶと書き始められます。</li>'"],
+    [E, "$('a-recent').innerHTML=rows.length?rows.map(function(r){ return '<li><button type=\"button\" data-act=\"open-recent\" data-rid=\"'+esc(r.resident_id)+'\" data-aid=\"'+esc(r.id)+'\">'+ '<span class=\"dt\">'+esc(C.mdw(r.occurred_on)||'発生日なし')+'</span><span class=\"nm\">'+esc(r.resident_name||'（名前なし）')+watchTag_(wOf[String(r.id)])+'</span>'+kindTag_(r)+'</button></li>'; }).join(''):'<li class=\"empty\">まだ事故報告書はありません。左で入居者を選ぶと書き始められます。</li>'"],   /* 見張りの札（watchTag_）は段階の名前と日数の文を esc（2026-12-06） */
     [F, "$('a-form').innerHTML='<p class=\"empty\">読み込んでいます…</p>'"],
     [F, "$('a-past').innerHTML=''"],
     [F, "$('a-pv').innerHTML=''"],
@@ -391,7 +391,13 @@ const CENSUS = {
     [E, "root.innerHTML=C.paperHtml(paperModel_())"],
     [E, "if(p) p.innerHTML=C.paperHtml(paperModel_())"],
     [F, "if(p) p.innerHTML=''"],
-    [F, "$('a-bigpv').innerHTML=''"]
+    [F, "$('a-bigpv').innerHTML=''"],
+    [E, "box.innerHTML=h"],   /* 提出の期限の欄（2026-12-06）。氏名・番号・日付・注記・出典の URL は esc、決まった文は固定 */
+    [F, "body.innerHTML='<p class=\"as-none\">読み込んでいます…</p>'"],
+    [F, "body.innerHTML='<div class=\"due-ngrow\"><p class=\"due-ng\">事故報告書を読めなかったため、集計できません。読み直してください。</p><button type=\"button\" class=\"btn sm\" data-act=\"due-reload\">読み直す</button></div>'"],
+    [E, "body.innerHTML=C.statsHtml(C.monthStats(chains,statsYm,statsOpts_()))"],   /* 集計の表（calc の statsHtml が選択肢の名前と件数を esc） */
+    [E, "if(p) p.innerHTML=statsPrintHtml_()"],   /* 集計の紙（固定の印の枠＋statsHtml） */
+    [F, "if(p) p.innerHTML=''"]
   ],
   "hospital-visit-calc.js": [],
   "hv-med-calc.js": [],

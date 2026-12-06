@@ -15,7 +15,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '2026-12-05';
+  var VERSION = '2026-12-06';
 
   function str(v) { return v == null ? '' : String(v); }
   function trim(v) { return str(v).replace(/^[\s　]+|[\s　]+$/g, ''); }
@@ -119,7 +119,8 @@
   var LIST_KEYS = ['severity', 'offices', 'serviceKinds', 'place', 'kind', 'consult', 'diag', 'familyRel', 'agencies'];
   var SINGLE_KEYS = ['gender', 'addressKind', 'careLevel', 'dementia'];
   /* officeNames: 保存した時の事業所の正式名（施設・訪問・通所の順・無い事業所は空）。施設情報が後で変わっても過去の紙が変わらない */
-  var KEYS = TEXT.map(function (t) { return t[0]; }).concat(LIST_KEYS, SINGLE_KEYS, ['officeNames']);
+  /* sent: 「この報告を市へ出した」の印（真偽・既定は false・紙には出さない・期限の見張りの「出した」の判定にだけ使う・2026-12-06 仮置き） */
+  var KEYS = TEXT.map(function (t) { return t[0]; }).concat(LIST_KEYS, SINGLE_KEYS, ['officeNames', 'sent']);
   var DATA_MAX = 60000;
 
   function optIds(group) { return OPTS[group].opts.map(function (o) { return o.id; }); }
@@ -221,9 +222,11 @@
     /* 名前の無い事業所は無いのと同じ（SUFacility.get() は書いていない種類も空の名前で埋めて返すため） */
     (Array.isArray(offices) ? offices : []).forEach(function (x) { if (x && typeof x === 'object' && typeof x.kind === 'string' && (trim(x.formalName) || trim(x.name))) have[x.kind] = 1; });
     Object.keys(ar).forEach(function (fk) {
+      /* deadlines（提出の期限・2026-12-06）は deadlinesOf が確かめる（ここでは飛ばす） */
+      if (fk === 'deadlines') return;
       var def = null; AR_FIELDS.forEach(function (f) { if (f[0] === fk) def = f; });
       /* 知らない鍵の名前は理由に出さない（値と鍵を取り違えた時に、公開の記録へ名前が出ないように） */
-      if (!def) { out.bad.push({ where: 'accidentReport', why: '知らない項目があります（書けるのは officeNames・officeAddresses だけ）' }); return; }
+      if (!def) { out.bad.push({ where: 'accidentReport', why: '知らない項目があります（書けるのは officeNames・officeAddresses・deadlines だけ）' }); return; }
       var blk = ar[fk];
       if (blk === undefined || blk === null) return;
       if (typeof blk !== 'object' || Array.isArray(blk)) { out.bad.push({ where: 'accidentReport.' + fk, why: '{ } のかたまりではありません' }); return; }
@@ -270,6 +273,7 @@
     LIST_KEYS.forEach(function (k) { d[k] = []; });
     SINGLE_KEYS.forEach(function (k) { d[k] = ''; });
     d.officeNames = [];
+    d.sent = false;
     return d;
   }
   /* 保存されている data を今の形にそろえる（知らない鍵・知らない選択肢・長すぎる文字は持たない。型の違う値は空） */
@@ -283,6 +287,7 @@
     });
     SINGLE_KEYS.forEach(function (k) { var v = str(src[k]); d[k] = optIds(k).indexOf(v) >= 0 ? v : ''; });
     if (Array.isArray(src.officeNames)) d.officeNames = OFFICE_KINDS.map(function (k, i) { return str(src.officeNames[i]).slice(0, 100); });
+    d.sent = src.sent === true;
     return d;
   }
   /* 選択肢を押した時（複数は足す／外す・1つはもう一度押すと外れる）。新しい data を返す（引数は書き換えない） */
@@ -438,7 +443,7 @@
     var r = fromRow(row);
     return { id: null, rev: null, resident_id: r.resident_id, resident_name: r.resident_name, report_kind: kind === 'final' ? 'final' : 'nth',
       report_no: kind === 'final' ? '' : String(nextNo(r)), submit_date: isIso(today) ? today : '', prev_id: r.id || '',
-      data: normData(JSON.parse(JSON.stringify(r.data))) };
+      data: (function () { var d = normData(JSON.parse(JSON.stringify(r.data))); d.sent = false; return d; })() };   /* 続報はまだ出していない */
   }
 
   /* 節ごとの未記入の数（第1報の注記「少なくとも1から6までについては可能な限り記載」に合わせて、知らせるだけ・止めない）。
@@ -903,9 +908,279 @@
     return d;
   }
 
+  /* ═══════════ 提出の期限の見張りと月ごとの集計（2026-12-06・本人指示・数え方は仮置き） ═══════════
+     ★氏名・利用者番号は見張りの一覧（画面だけ）にしか出さない。メニューの控え（menuDue）と集計（monthStats・statsHtml）には
+       氏名・番号・居室・自由記述（その他（　）の中・長文の欄）を入れない。集計に出すのは選択肢の名前と件数だけ */
+
+  /* 日付の文字だけで数える（時差に左右されない・Date.UTC） */
+  function addDays(iso, n) {
+    if (!isIso(iso) || typeof n !== 'number' || !isFinite(n) || Math.floor(n) !== n) return '';
+    var p = iso.split('-'), d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] + n));
+    return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + d.getUTCDate()).slice(-2);
+  }
+  /* a から b までの日数（b − a）。どちらかが日付でなければ null */
+  function daysBetween(a, b) {
+    if (!isIso(a) || !isIso(b)) return null;
+    var p = a.split('-'), q = b.split('-');
+    return Math.round((Date.UTC(+q[0], +q[1] - 1, +q[2]) - Date.UTC(+p[0], +p[1] - 1, +p[2])) / 86400000);
+  }
+  /* 'YYYY-MM' の月を n か月ずらす（読めなければ空） */
+  function isYm(ym) { return /^\d{4}-(0[1-9]|1[0-2])$/.test(str(ym)); }
+  function addMonths(ym, n) {
+    if (!isYm(ym) || typeof n !== 'number' || Math.floor(n) !== n) return '';
+    var y = +ym.slice(0, 4), m = +ym.slice(5, 7) - 1 + n;
+    y += Math.floor(m / 12); m = ((m % 12) + 12) % 12;
+    return y >= 1000 && y <= 9999 ? y + '-' + ('0' + (m + 1)).slice(-2) : '';
+  }
+
+  /* 施設情報の accidentReport.deadlines（事故報告の提出の期限・2026-12-06）を確かめる。
+     { firstDays: 1〜30 の整数（必須）, firstNote: 1〜80字（任意）, finalDays: 1〜365 の整数（任意）, finalNote: 1〜80字（任意）,
+       sourceUrl: https:// で始まる 300字まで・空白 < > " ' { } と制御文字なし（必須）, checkedOn: 'YYYY-MM-DD' の正しい日付（必須） }
+     知らない鍵・崩れた必須の項目があれば丸ごと捨てる（dl:null）。任意の項目だけが崩れていればその項目だけ捨てる。
+     返すのは { dl, bad:[{ where, why }]（値そのものは入れない） }。deadlines が無ければ { dl:null, bad:[] }。
+     日の数え方（仮置き）: 発生日を数えず、発生日の翌日から数えて n 日目が期限＝期限日は 発生日 + n 日。
+     ★貼る前の確かめ（check/facility-secret-check.mjs）はこの関数をそのまま使う */
+  var DL_KEYS = ['firstDays', 'firstNote', 'finalDays', 'finalNote', 'sourceUrl', 'checkedOn'];
+  var DL_NOTE_BAD = /[\u0000-\u001f\u007f-\u009f\u2028\u2029<>{}]/;
+  function deadlinesOf(ar) {
+    var out = { dl: null, bad: [] };
+    if (!ar || typeof ar !== 'object' || Array.isArray(ar) || !Object.prototype.hasOwnProperty.call(ar, 'deadlines') || ar.deadlines === undefined) return out;
+    var v = ar.deadlines, W = 'accidentReport.deadlines';
+    if (!v || typeof v !== 'object' || Array.isArray(v)) { out.bad.push({ where: W, why: '{ } のかたまりではありません' }); return out; }
+    var broken = false;
+    Object.keys(v).forEach(function (k) {
+      /* 知らない鍵の名前は理由に出さない（値と鍵を取り違えた時に、公開の記録へ中身が出ないように） */
+      if (DL_KEYS.indexOf(k) < 0) { broken = true; out.bad.push({ where: W, why: '知らない項目があります（書けるのは ' + DL_KEYS.join('・') + ' だけ）' }); }
+    });
+    var intIn = function (x, lo, hi) { return typeof x === 'number' && isFinite(x) && Math.floor(x) === x && x >= lo && x <= hi; };
+    var has = function (k) { return Object.prototype.hasOwnProperty.call(v, k) && v[k] !== undefined && v[k] !== null && !(typeof v[k] === 'string' && trim(v[k]) === ''); };
+    if (!intIn(v.firstDays, 1, 30)) { broken = true; out.bad.push({ where: W + '.firstDays', why: '1〜30 の整数で書いてください（必須）' }); }
+    var url = typeof v.sourceUrl === 'string' ? v.sourceUrl : '';
+    if (!(url.indexOf('https://') === 0 && url.length > 8 && url.length <= 300 && !/[\s<>"'{}\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(url))) {
+      broken = true; out.bad.push({ where: W + '.sourceUrl', why: 'https:// で始まる 300字までの URL で書いてください（空白・< > " \' { } は使えません・必須）' });
+    }
+    if (!(typeof v.checkedOn === 'string' && isIso(v.checkedOn))) { broken = true; out.bad.push({ where: W + '.checkedOn', why: 'YYYY-MM-DD の正しい日付で書いてください（必須）' }); }
+    var note = function (k) {
+      if (!has(k)) return '';
+      var x = v[k], t = typeof x === 'string' ? trim(x) : '', n = Array.from ? Array.from(t).length : t.length;
+      if (typeof x !== 'string' || DL_NOTE_BAD.test(x) || n < 1 || n > 80) { out.bad.push({ where: W + '.' + k, why: '1〜80字で書いてください（改行・制御文字・< > { } は使えません・この項目だけ使いません）' }); return ''; }
+      return t;
+    };
+    var firstNote = note('firstNote'), finalNote = note('finalNote'), finalDays = null;
+    if (has('finalDays')) {
+      if (intIn(v.finalDays, 1, 365)) finalDays = v.finalDays;
+      else out.bad.push({ where: W + '.finalDays', why: '1〜365 の整数で書いてください（この項目だけ使いません）' });
+    }
+    if (broken) return out;
+    out.dl = { firstDays: v.firstDays, firstNote: firstNote, finalDays: finalDays, finalNote: finalNote, sourceUrl: url, checkedOn: v.checkedOn };
+    return out;
+  }
+
+  /* 表 acc_reports の軽い行（data は kind・place・careLevel・occurHour・sent の5つだけ・取り消した行も cancelled_at つきで含む）を、1つの事故＝1つの鎖にまとめる。
+     prev_id をたどって根でまとめる（prev_id が無い・行に無い・輪になった時はそこで止める。輪は輪の中のいちばん小さい id を根にして1つにまとめる）。
+     つなぐ時は取り消した行も使う（途中の報告を取り消しても鎖が割れない）。数える・見張る・latest を選ぶ・出したかを決める時は取り消していない行だけを使い、
+     取り消していない行が1つも無い鎖は捨てる。
+     鎖: { rootId, resident_id, resident_name, occurred_on, latest, firstDone, finalDone, rowIds, recur }
+       latest … 取り消していない行で final ＞ nth（番号の大きい方）＞ first の順、同じなら updated_at の新しい方
+       occurred_on … latest の行の値（正しい日付でなければ、取り消していない行のいちばん古い報告の値）（仮置き）
+       出した … 印 sent が真で、提出日が正しい日付かつ今日以前（保存しただけでは出していない・印の無い前の報告も出していない扱い）
+       firstDone … 出した行がどの区分でも1つあれば真（第n報・最終報告を出していれば第1報も済み・仮置き）
+       finalDone … 出した最終報告がある
+       recur … 再発（仮置き）: 同じ方の鎖を（発生日・発生の時（無ければ99）・根の id）の順に並べ、自分より前の鎖で、
+               発生日が自分の発生日の365日前以後のものがあれば真。発生日の無い鎖は偽で、ほかの鎖の判定にも使わない */
+  function kindRank(r) { return r.report_kind === 'final' ? 3 : (r.report_kind === 'nth' ? 2 : 1); }
+  function newerRow(a, b) {   /* a の方が「新しい」（latest に向く）なら真 */
+    var ka = kindRank(a), kb = kindRank(b);
+    if (ka !== kb) return ka > kb;
+    var na = Number(a.report_no) || 0, nb = Number(b.report_no) || 0;
+    if (na !== nb) return na > nb;
+    return str(a.updated_at) > str(b.updated_at);
+  }
+  function isCancelled(r) { return r.cancelled_at != null && str(r.cancelled_at) !== ''; }
+  function isSent(r) { return r.sent === true || !!(r.data && typeof r.data === 'object' && r.data.sent === true); }
+  function hourKey(c) { var h = hourOf(c.latest && c.latest.occurHour); return h === null ? 99 : h; }
+  function chainsOf(rows, today) {
+    var by = {}, order = [];
+    (Array.isArray(rows) ? rows : []).forEach(function (r) {
+      if (!r || typeof r !== 'object' || r.id == null || str(r.id) === '') return;
+      var id = str(r.id);
+      if (by[id]) return;
+      by[id] = r; order.push(id);
+    });
+    var rootOf = {};
+    function findRoot(id) {
+      if (rootOf[id]) return rootOf[id];
+      var path = [id], seen = {}; seen[id] = 0;
+      var curId = id, root = id;
+      for (;;) {
+        var p = by[curId] && by[curId].prev_id != null ? str(by[curId].prev_id) : '';
+        if (!p || !by[p]) { root = curId; break; }
+        if (Object.prototype.hasOwnProperty.call(seen, p)) {
+          var ring = path.slice(seen[p]); root = ring.slice().sort()[0]; break;
+        }
+        if (rootOf[p]) { root = rootOf[p]; break; }
+        seen[p] = path.length; path.push(p); curId = p;
+      }
+      path.forEach(function (x) { rootOf[x] = root; });
+      return root;
+    }
+    var groups = {}, roots = [];
+    order.forEach(function (id) {
+      var rt = findRoot(id);
+      if (!groups[rt]) { groups[rt] = []; roots.push(rt); }
+      groups[rt].push(by[id]);
+    });
+    var td = isIso(today) ? today : '';
+    var done = function (r) { return isSent(r) && isIso(r.submit_date) && td !== '' && r.submit_date <= td; };
+    var out = [];
+    roots.forEach(function (rt) {
+      var rs = groups[rt].filter(function (r) { return !isCancelled(r); });
+      if (!rs.length) return;
+      var latest = rs[0], oldest = rs[0];
+      rs.forEach(function (r) { if (newerRow(r, latest)) latest = r; if (newerRow(oldest, r)) oldest = r; });
+      var occ = isIso(latest.occurred_on) ? latest.occurred_on : (isIso(oldest.occurred_on) ? oldest.occurred_on : '');
+      out.push({
+        rootId: rt, resident_id: str(oldest.resident_id || latest.resident_id), resident_name: str(latest.resident_name || oldest.resident_name), occurred_on: occ, latest: latest,
+        firstDone: rs.some(done),
+        finalDone: rs.some(function (r) { return kindRank(r) === 3 && done(r); }),
+        rowIds: rs.map(function (r) { return str(r.id); }),
+        recur: false
+      });
+    });
+    /* 再発の判定は全部の鎖から（集計の月の外の鎖も見る）。鎖を作る時に1回だけ作る */
+    var sorted = out.filter(function (c) { return isIso(c.occurred_on); }).sort(function (a, b) {
+      if (a.occurred_on !== b.occurred_on) return a.occurred_on < b.occurred_on ? -1 : 1;
+      if (hourKey(a) !== hourKey(b)) return hourKey(a) - hourKey(b);
+      return a.rootId < b.rootId ? -1 : (a.rootId > b.rootId ? 1 : 0);
+    });
+    sorted.forEach(function (c, i) {
+      var lo = addDays(c.occurred_on, -365), hit = false;
+      if (c.resident_id) for (var j = 0; j < i; j++) { var p = sorted[j]; if (p.resident_id === c.resident_id && p.occurred_on >= lo) { hit = true; break; } }
+      c.recur = hit;
+    });
+    out.sort(function (a, b) { return a.occurred_on !== b.occurred_on ? (a.occurred_on < b.occurred_on ? 1 : -1) : (a.rootId < b.rootId ? -1 : (a.rootId > b.rootId ? 1 : 0)); });
+    return out;
+  }
+  /* 提出の期限の見張り（画面の一覧）。dl が無ければ空。最終報告を出していない鎖ごとに、第1報がまだなら第1報の期限、
+     出していれば最終報告の期限（日数が施設情報に無ければ期限なし＝まだの件数だけ）。発生日の正しくない鎖は
+     { due:null, days:null, noDate:true }（期限を数えられない）で出す。並びは期限の早い順・期限なし・発生日なしの順 */
+  function watchList(chains, dl, today) {
+    if (!dl || !isIso(today)) return [];
+    var out = [];
+    (Array.isArray(chains) ? chains : []).forEach(function (c) {
+      if (!c || c.finalDone) return;
+      var stage, due;
+      if (!isIso(c.occurred_on)) {
+        out.push({ rootId: c.rootId, latestId: c.latest ? str(c.latest.id) : c.rootId, resident_id: c.resident_id, resident_name: c.resident_name,
+          occurred_on: '', stage: c.firstDone ? 'final' : 'first', due: null, days: null, noDate: true });
+        return;
+      }
+      if (!c.firstDone) { stage = 'first'; due = addDays(c.occurred_on, dl.firstDays); }
+      else if (dl.finalDays) { stage = 'final'; due = addDays(c.occurred_on, dl.finalDays); }
+      else { stage = 'final'; due = null; }
+      out.push({ rootId: c.rootId, latestId: c.latest ? str(c.latest.id) : c.rootId, resident_id: c.resident_id, resident_name: c.resident_name,
+        occurred_on: c.occurred_on, stage: stage, due: due || null, days: due ? daysBetween(today, due) : null });
+    });
+    out.sort(function (a, b) {
+      if (!!a.noDate !== !!b.noDate) return a.noDate ? 1 : -1;
+      if (a.due !== b.due) { if (a.due === null) return 1; if (b.due === null) return -1; return a.due < b.due ? -1 : 1; }
+      if (a.occurred_on !== b.occurred_on) return a.occurred_on < b.occurred_on ? -1 : 1;
+      return a.rootId < b.rootId ? -1 : (a.rootId > b.rootId ? 1 : 0);
+    });
+    return out;
+  }
+  function daysText(days) {
+    if (typeof days !== 'number' || !isFinite(days)) return '';
+    if (days < 0) return (-days) + '日過ぎ';
+    if (days === 0) return '今日まで';
+    return 'あと' + days + '日';
+  }
+  /* メニューのタイルの札の控え（acc_menu_due）。期限の日付と期限なしの件数だけ（氏名・番号・発生日は入れない）。
+     {"v":1,"at":今日,"acc":true,"due":[期限の日付・早い順・500件まで],"open":期限を数えられない件数（最終報告の日数が無い・発生日が無い）} */
+  var MENU_DUE_KEY = 'acc_menu_due';
+  function menuDue(items, today) {
+    if (!isIso(today) || !Array.isArray(items)) return null;
+    var due = [], open = 0;
+    items.forEach(function (x) { if (!x) return; if (isIso(x.due)) due.push(x.due); else if (x.due == null) open++; });
+    due.sort();
+    return JSON.stringify({ v: 1, at: today, acc: true, due: due.slice(0, 500), open: open });
+  }
+
+  /* 月ごとの集計（委員会の資料）。鎖の latest の kind・place・careLevel・occurHour と鎖の発生日で数える（続報は1件にまとめる）。
+     列: cur（その月）・prev（前の月）・y12（その月を含む12か月）。発生日の無い鎖は数えず notes.noDate に件数。
+     再発は chainsOf が鎖に持たせた recur を使う。opts.cap（数）があれば、読んだ行が上限に当たった注記を notes.cap に持つ */
+  var BANDS = ['0〜2時台', '3〜5時台', '6〜8時台', '9〜11時台', '12〜14時台', '15〜17時台', '18〜20時台', '21〜23時台'];
+  function hourOf(v) { var s = trim(v); if (!/^\d{1,2}$/.test(s)) return null; var h = +s; return h >= 0 && h <= 23 ? h : null; }
+  function idsIn(v, group) { var ids = optIds(group); return (Array.isArray(v) ? v : []).filter(function (x, i, a) { return ids.indexOf(x) >= 0 && a.indexOf(x) === i; }); }
+  function monthStats(chains, ym, opts) {
+    if (!isYm(ym)) return null;
+    var prev = addMonths(ym, -1), from = addMonths(ym, -11);
+    var cs = (Array.isArray(chains) ? chains : []).filter(function (c) { return c && typeof c === 'object'; });
+    var noDate = 0;
+    var dated = cs.filter(function (c) { if (isIso(c.occurred_on)) return true; noDate++; return false; });
+    var cap = opts && typeof opts.cap === 'number' && opts.cap > 0 ? Math.floor(opts.cap) : 0;
+    var mk = function (label) { return { label: label, cur: 0, prev: 0, y12: 0 }; };
+    var total = { cur: 0, prev: 0, y12: 0 };
+    var optRows = function (group) { return OPTS[group].opts.map(function (o) { return mk(str(o.label).replace(/\n/g, '')); }).concat([mk('未記入')]); };
+    var G = [
+      { key: 'kind', label: '事故の種別', multi: true, rows: optRows('kind') },
+      { key: 'band', label: '時間帯', multi: false, rows: BANDS.map(mk).concat([mk('未記入')]) },
+      { key: 'place', label: '発生場所', multi: true, rows: optRows('place') },
+      { key: 'careLevel', label: '要介護度', multi: false, rows: optRows('careLevel') },
+      { key: 'recur', label: '再発の有無', multi: false, rows: [mk('再発（同じ方の前の事故から1年以内）'), mk('初回（1年以内に前の事故なし）')] }
+    ];
+    dated.forEach(function (c) {
+      var m = c.occurred_on.slice(0, 7), cols = [];
+      if (m === ym) cols.push('cur');
+      if (m === prev) cols.push('prev');
+      if (m >= from && m <= ym) cols.push('y12');
+      if (!cols.length) return;
+      var L = c.latest || {};
+      var add = function (row) { cols.forEach(function (k) { row[k]++; }); };
+      cols.forEach(function (k) { total[k]++; });
+      ['kind', 'place'].forEach(function (g) {
+        var gi = g === 'kind' ? 0 : 2, ids = idsIn(L[g], g), all = optIds(g);
+        if (!ids.length) add(G[gi].rows[all.length]); else ids.forEach(function (id) { add(G[gi].rows[all.indexOf(id)]); });
+      });
+      var h = hourOf(L.occurHour);
+      add(G[1].rows[h === null ? BANDS.length : Math.floor(h / 3)]);
+      var cl = optIds('careLevel'), ci = cl.indexOf(trim(L.careLevel));
+      add(G[3].rows[ci < 0 ? cl.length : ci]);
+      add(G[4].rows[c.recur === true ? 0 : 1]);
+    });
+    return { ym: ym, prevYm: prev, fromYm: from, total: total, groups: G, notes: { noDate: noDate, cap: cap } };
+  }
+  function ymText(ym) { return isYm(ym) ? (+ym.slice(0, 4)) + '年' + (+ym.slice(5, 7)) + '月' : ''; }
+  /* 集計の HTML（画面と紙で同じ・型の名前は as-）。値は全部 esc */
+  function statsHtml(st) {
+    if (!st || !isYm(st.ym)) return '<p class="as-none">集計する月を選んでください。</p>';
+    var n = function (v) { var x = Number(v) || 0; return '<td class="as-n' + (x ? '' : ' as-z') + '">' + esc(x) + '</td>'; };
+    var head = '<thead><tr><th scope="col" class="as-l">項目</th><th scope="col" class="as-n">今月</th><th scope="col" class="as-n">前月</th><th scope="col" class="as-n">直近12か月</th></tr></thead>';
+    var h = '<div class="as-root">' +
+      '<h2 class="as-title">' + esc('事故の集計　' + ymText(st.ym)) + '</h2>' +
+      '<p class="as-period">' + esc('今月＝' + ymText(st.ym) + '・前月＝' + ymText(st.prevYm) + '・直近12か月＝' + ymText(st.fromYm) + '〜' + ymText(st.ym)) + '</p>' +
+      '<table class="as-t as-sum">' + head + '<tbody><tr><th scope="row" class="as-l">事故の件数</th>' + n(st.total.cur) + n(st.total.prev) + n(st.total.y12) + '</tr></tbody></table>' +
+      '<div class="as-grid">';
+    st.groups.forEach(function (g) {
+      h += '<table class="as-t"><caption class="as-cap">' + esc(g.label) + (g.multi ? '<span class="as-multi">（複数選んだ時はそれぞれに数える）</span>' : '') + '</caption>' + head + '<tbody>' +
+        g.rows.map(function (r) { return '<tr><th scope="row" class="as-l">' + esc(r.label) + '</th>' + n(r.cur) + n(r.prev) + n(r.y12) + '</tr>'; }).join('') + '</tbody></table>';
+    });
+    h += '</div><ul class="as-notes">' +
+      '<li>事故の件数は続報・最終報告をまとめて1件と数えます。</li>' +
+      '<li>複数選んだ項目はそれぞれに数えるため、合計が件数と合わないことがあります。</li>' +
+      '<li>再発の数え方：同じ方の前の事故から1年以内（仮の決まり）。</li>' +
+      (st.notes && st.notes.noDate > 0 ? '<li>' + esc('発生日の無い報告書 ' + st.notes.noDate + '件は数えていません。') + '</li>' : '') +
+      (st.notes && st.notes.cap > 0 ? '<li class="as-cap-note">' + esc('報告書が多いため、新しい方から' + st.notes.cap + '件だけを数えています（それより古い分は数えていません）。') + '</li>' : '') +
+      '</ul></div>';
+    return h;
+  }
+
   /* 画面の状態（端末に残すのは決まった値だけ） */
   var PANES = ['form', 'paper'];
   function pickPane(v) { return PANES.indexOf(v) >= 0 ? v : 'form'; }
+  /* 入居者を選ぶ前の画面の「一覧」と「月ごとの集計」（acc_view・この2つだけ。ほかの値は一覧） */
+  var VIEWS = ['home', 'stats'];
+  function pickView(v) { return VIEWS.indexOf(v) >= 0 ? v : 'home'; }
 
   var api = {
     VERSION: VERSION, OPTS: OPTS, GROUPS: GROUPS, OFFICE_KINDS: OFFICE_KINDS, OFFICE_SERVICE: OFFICE_SERVICE, REPORT_KINDS: REPORT_KINDS,
@@ -918,7 +1193,9 @@
     blankReport: blankReport, fromRow: fromRow, toSave: toSave, checkReport: checkReport, sameReport: sameReport, sortReports: sortReports,
     nextNo: nextNo, followUp: followUp, missing: missing, sheetItems: sheetItems, paperHtml: paperHtml,
     searchResidents: searchResidents, hospitalChoices: hospitalChoices, pickPane: pickPane,
-    IMPORT_KEYS: IMPORT_KEYS, parseOccur: parseOccur, parseImport: parseImport, importTimeReset: importTimeReset, importOverwrites: importOverwrites, applyImport: applyImport
+    IMPORT_KEYS: IMPORT_KEYS, parseOccur: parseOccur, parseImport: parseImport, importTimeReset: importTimeReset, importOverwrites: importOverwrites, applyImport: applyImport,
+    DL_KEYS: DL_KEYS, BANDS: BANDS, MENU_DUE_KEY: MENU_DUE_KEY, VIEWS: VIEWS, deadlinesOf: deadlinesOf, addDays: addDays, daysBetween: daysBetween, isYm: isYm, addMonths: addMonths,
+    chainsOf: chainsOf, watchList: watchList, daysText: daysText, menuDue: menuDue, monthStats: monthStats, statsHtml: statsHtml, ymText: ymText, pickView: pickView
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.AccidentReportCalc = api;
