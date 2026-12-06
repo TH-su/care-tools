@@ -65,6 +65,14 @@
   .pho-dl{grid-template-columns:minmax(0,1fr)}
 }
 
+/* 入口（?view=pho&id=番号）から開いた方のカード。画面だけ（紙は変えない・2026-12-06・仮置き）。
+   焦点を当てたカードのブラウザの枠は紙に出さない（画面では下の .pho-focus の枠が勝つ） */
+.pho-card:focus{outline:none}
+@media screen{
+  .pho-card{scroll-margin-top:calc(var(--hdr-h,52px) + 12px)}
+  .pho-card.pho-focus{outline:3px solid var(--focus,#0b57d0); outline-offset:2px; border-radius:6px; background:#eef4ff}
+}
+
 @media print{
   body.pho-on .search-bar, body.pho-on .view-tabs, body.pho-on .filter-row,
   body.pho-on .roster-count, body.pho-on .sh-bar, body.pho-on .pho-pick{display:none !important}

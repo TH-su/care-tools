@@ -1137,6 +1137,7 @@ async function setView(v){
      非表示が、あとから別の保存に紛れてサーバーの行を消す（2026-09-08 レビュー M-3）。 */
   if(curView==='md') mdClearPending_();
   curView=next;
+  if(window.RMPhoto&&RMPhoto.focusTo) RMPhoto.focusTo(null);   /* 入口から送る途中のカードは、タブを選び直したら捨てる（2026-12-06） */
   try{localStorage.setItem(VIEW_KEY,curView)}catch(e){}
   /* 職員が自分でタブを選んだ時点で、メニュー由来の ?view= 指定を手放す。
      残したままだと、選び直したあとに再読込するたびメニューの指定へ引き戻される */
@@ -13881,6 +13882,16 @@ function rmStartBody_(){
   var _hadNavState=false;
   try{ if(history.state&&history.state.rmScr){ _hadNavState=true; _navPushed=true; } }catch(e){}
   var _urlView=(function(){try{return new URLSearchParams(location.search).get('view')}catch(e){return null}})();
+  /* ★?view=pho&id=番号 は、写真つき一覧をその方のカードの位置で開く（フェイスシートの入口・2026-12-06・仮置き）。
+     詳細画面は開かない（下の ?id= の口とは別）。番号は su-resident-hop.js と同じ形だけ受け、URL から外してメモリだけで渡す（RMPhoto.focusTo） */
+  /* ★下の ?id= の口が数字の番号を URL から外すより【先】に読む（後で読むと数字の番号が消えていて送れない・反証レビュー 2026-12-06） */
+  var _phoId=null;
+  if(_urlView==='pho'){
+    _phoId=(function(){try{var v=new URLSearchParams(location.search).get('id');return (v&&/^[0-9A-Za-z_-]{1,32}$/.test(v))?v:null}catch(e){return null}})();
+    try{ var _pp=new URLSearchParams(location.search); if(_pp.get('id')!==null){ _pp.delete('id'); var _pq=_pp.toString();
+         history.replaceState(history.state,'',location.pathname+(_pq?'?'+_pq:'')+location.hash); } }catch(e){}
+    if(_phoId!==null && curView==='pho' && window.RMPhoto && RMPhoto.focusTo) RMPhoto.focusTo(_phoId);
+  }
   /* ★?id=番号 で、その方の詳細画面を直接開く（2026-10-17 第3弾・管理者指示）。他のアプリやメモから1回で開くための口。
      ・受けるのは数字だけ。開いたら URL から id を外す（次の再読み込みは下の sessionStorage の控えで戻る＝従来どおり）
      ・名簿の控えに居なくても開く（初めての端末でも開けるように）。番号の確かめはサーバーが行い、無ければ詳細画面に失敗が出る
