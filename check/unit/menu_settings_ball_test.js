@@ -159,7 +159,7 @@ function run(opt) {
     await p.settle();
     p.ids['b-reset'].click(); await p.settle();
     const msg = p.confirms[p.confirms.length - 1] || '';
-    t('3a 確かめの文に「毬の柄（施設の既定）」が入る', msg.indexOf('毬の柄（施設の既定）') >= 0 && /ボタンの移動・毬の柄（施設の既定）の設定は消えます。/.test(msg), msg);
+    t('3a 確かめの文に「毬の柄（施設の既定）」が入る', msg.indexOf('毬の柄（施設の既定）') >= 0 && /ボタンの移動・足したタイル・毬の柄（施設の既定）の設定は消えます。/.test(msg), msg);
     t('3b 既定に戻すと設定を消し（null）、藤の手毬に戻る', p.db.puts.length === 1 && p.db.puts[0] === null && p.radios[0].checked, [p.db.puts, p.radios.map(r => r.checked)]);
   }
 
