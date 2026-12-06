@@ -240,7 +240,7 @@ function box(fetchImpl, json, withAbort) {
     const SG = fs.readFileSync(path.join(__dirname, '..', '..', 'su-geno.js'), 'utf8');
     const mBlk = SG.match(/var MSG = \{([\s\S]*?)\n  \};/);
     const sgMsgs = mBlk ? [...mBlk[1].matchAll(/^\s*\w+: '([^']*)'/gm)].map((m) => m[1]) : [];
-    t('★su-geno.js の文（10）を読めた', sgMsgs.length === 10, sgMsgs.length);
+    t('★su-geno.js の文（13・版の履歴の3つを含む）を読めた', sgMsgs.length === 13, sgMsgs.length);
     sgMsgs.forEach((m) => t('★新しい保存先の部品の文はそのまま出す: ' + m.slice(0, 16), bb.genoBandWhy_(new Error(m), '保存') === m, m));
     ['図が大きすぎて保存できません（文字や人が多すぎます）。図を分けるか、管理者へ連絡してください',
      '家族構成図の枚数が上限（2000枚）に達しています。管理者へ連絡してください',
