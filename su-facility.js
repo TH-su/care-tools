@@ -34,6 +34,8 @@
  */
 (function () {
   'use strict';
+  // 印 data-su-idle の画面（全支援 週間俯瞰の左右比較の盤面＝左右の枠を並べるだけの窓）では何もしない（読み込まなかったのと同じ・2026-12-06 本人指示）
+  try { if (document.documentElement.hasAttribute('data-su-idle')) return; } catch (e) { /* 確かめられない時は今までどおり動く */ }
   if (window.SUFacility) return;
 
   var URL_JSON = 'facility-profile.json';

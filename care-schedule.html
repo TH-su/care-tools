@@ -5,17 +5,17 @@
 <meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-4zhT0nXSt7wZQMf9KeTaliIZJcySWJiUUt41/kkb/SA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
-<link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06">
+<link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
 <link rel="preload" as="script" href="su-res-read.js?v=2026-12-03">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
-<link rel="preload" as="script" href="su-facility.js?v=2026-11-28">
+<link rel="preload" as="script" href="su-facility.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-cfg-hint.js?v=2026-11-21.2">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-resident-hop.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-kv-shadow.js?v=2026-11-16">
-<link rel="preload" as="script" href="su-kv.js?v=2026-12-03">
+<link rel="preload" as="script" href="su-kv.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-roster.js?v=2026-11-17">
 <link rel="preload" as="script" href="care-plan-calc.js?v=2026-12-05">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
@@ -1849,7 +1849,7 @@ select.inp { cursor: pointer; }
 
 <!-- 共通のエラー捕捉（2026-09-24 から週間計画も使う）。本体の <script> より前に置く＝起動時の例外も拾う -->
 <script src="su-errors.js?v=2026-11-21"></script>
-<script src="su-devcfg.js?v=2026-12-06"></script>
+<script src="su-devcfg.js?v=2026-12-06.2"></script>
 <script src="su-gas-auth.js?v=2026-11-17"></script>
 <script src="su-res-read.js?v=2026-12-03"></script>
 <!-- 止めて知らせる窓（alert・confirm）の代わりに画面の中の窓を出す共通部品（2026-11-12 代表者の決定）。画面のスクリプトより前に置く -->
@@ -1867,7 +1867,7 @@ if(!window.SUDialog) window.SUDialog = {
   idle: function(){ return Promise.resolve(); }
 };
 </script>
-<script src="su-facility.js?v=2026-11-28"></script>   <!-- 施設情報（報酬マスタの「自治体」の既定・監査10月版 #10） -->
+<script src="su-facility.js?v=2026-12-06"></script>   <!-- 施設情報（報酬マスタの「自治体」の既定・監査10月版 #10） -->
 <script src="su-print.js?v=2026-11-13"></script>   <!-- A3 週間予定表の見出しの施設名と、印刷の前に施設情報を待つ門だけに使う（2026-11-13） -->
 <script src="su-cfg-hint.js?v=2026-11-21.2"></script>
 <script src="su-perf.js?v=2026-12-06.2"></script>
@@ -1875,7 +1875,7 @@ if(!window.SUDialog) window.SUDialog = {
 <!-- 同期データの写し（統合 0005・写しの期間）。supabase-js と su-auth.js は写す時にだけ読み込む -->
 <script src="su-kv-shadow.js?v=2026-11-16"></script>
 <!-- 同期データの保存先の切り替え（統合 0005）。スイッチは su-backend.json -->
-<script src="su-kv.js?v=2026-12-03"></script>
+<script src="su-kv.js?v=2026-12-06"></script>
 <script src="su-roster.js?v=2026-11-17"></script>
 <!-- 計画の版（履歴・予約・版ごとの介護度）の決まりの純関数（2026-11-27）。読めない時（window.CarePlanCalc が無い時）は版の機能を出さず今までどおり動く -->
 <script src="care-plan-calc.js?v=2026-12-05"></script>

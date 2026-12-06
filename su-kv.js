@@ -38,6 +38,8 @@
  */
 (function () {
   'use strict';
+  // 印 data-su-idle の画面（全支援 週間俯瞰の左右比較の盤面＝左右の枠を並べるだけの窓）では何もしない（読み込まなかったのと同じ・2026-12-06 本人指示）
+  try { if (document.documentElement.hasAttribute('data-su-idle')) return; } catch (e) { /* 確かめられない時は今までどおり動く */ }
   // このファイルが扱えるキーと、そのスイッチの名前（増やす時は 0005/0007 のキーの範囲内で）。
   // 勤務表のキーは 'shift'（0007 の private.kv_family と同じ範囲）。勤務表は handlesShift / callShift だけが扱う
   var SHIFT_KEY_RE = /^(staff|symbols|settings|freee|sched:\d{4}-\d{2}:[A-Za-z0-9_.:-]{1,80}|req:\d{4}-\d{2}|drafts:\d{4}-\d{2})$/;
