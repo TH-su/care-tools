@@ -178,6 +178,23 @@ const goBtn = host => all(host, n => n.className === 'hsum-go')[0];
     t('.gitignore で公開する', ['ho-sum-calc.js', 'ho-sum.js'].every(f => fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8').split('\n').indexOf('!/' + f) >= 0));
   }
 
+  console.log('6. 記入者の名前を伏せて送る（画面の集め方から送る文まで）');
+  {
+    const src = fs.readFileSync(path.join(ROOT, 'moushiokuri-viewer.html'), 'utf8');
+    const m = /var staff = \[\], seenSt = \{\};\n\s*(DATA\.events\.forEach\(function\(e\)\{ var w = e\.reporter[^\n]*)/.exec(src);
+    t('画面に記入者を集める行がある', !!m);
+    const DATA = { events: [{ reporter: '戊田花子' }, { reporter: '丙丁' }, { reporter: '戊田花子' }, { reporter: '' }, {}] };
+    const staff = [], seenSt = {};
+    if (m) new Function('DATA', 'staff', 'seenSt', m[1])(DATA, staff, seenSt);
+    t('記入者の文字列を重ねずに集める', JSON.stringify(staff) === JSON.stringify(['戊田花子', '丙丁']), staff);
+    const W = world();
+    const rows = [{ kind: 'resident', name: '甲野 一郎', date: '2026-12-03', time: '10:00', shift: 'day', body: '戊田より処置。甲乙・丙丁で対応。花子さんへ報告。', reporter: '戊田花子' }];
+    const host = mount(W, Object.assign(ctxA(), { rows, staff }));
+    goBtn(host).click(); await tick(); await tick();
+    const sent = W.calls[0] ? JSON.stringify(W.calls[0].args.body.body) : '';
+    t('送る文に記入者の名前（姓・名・空白なしの姓名）が無い', W.calls.length === 1 && ['戊田', '花子', '丙丁'].every(w => sent.indexOf(w) < 0), sent);
+  }
+
   console.log('\n合格 ' + pass + ' / 不合格 ' + fail);
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.log('  ✗ 例外: ' + (e && e.stack)); process.exit(1); });

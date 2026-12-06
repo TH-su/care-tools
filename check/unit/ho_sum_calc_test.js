@@ -283,6 +283,8 @@ console.log('7. 2回目の反証レビューの指摘（単位の組・医療の
   const dS = C.maskDict({ name: '甲野 一郎' }, [], ['丙丁', '戊田 花子', '夜勤者', '日勤', '乙']);
   t('記入者の名前（敬称なし）を伏せる', C.maskText('甲乙・丙丁で対応', dS).indexOf('丙丁') < 0 && C.maskText('戊田より', dS) === '〔ある方〕より' && C.maskText('花子さん', dS) === '〔ある方〕さん');
   t('役割だけの記入（夜勤者・日勤）と1字は辞書に入れない', !dS.some(d => /^(?:夜勤者|日勤|乙)$/.test(d.w)) && C.maskText('夜勤者へ申し送り', dS) === '夜勤者へ申し送り');
+  const dU = C.maskDict({ name: '甲野 一郎' }, [], ['戊田花子', '丙丁戊']);
+  t('空白の無い記入者（漢字3〜4字）は姓・名だけの書き方も伏せる', C.maskText('戊田より', dU) === '〔ある方〕より' && C.maskText('花子さん', dU) === '〔ある方〕さん' && C.maskText('丙丁へ報告', dU) === '〔ある方〕へ報告');
   t('本人の名前は記入者の辞書より先（〔本人〕のまま）', C.maskText('甲野一郎さん', C.maskDict({ name: '甲野 一郎' }, [], ['甲野 一郎'])) === '〔本人〕さん');
   const rS = C.buildRequest(SELF, [row({ date: '2026-12-04', body: 'Ns丙丁へ報告。丙丁より処置。' })], OTHERS, ['丙丁']);
   t('buildRequest は記入者の名前を伏せて送る', rS.ok && JSON.stringify(rS.body).indexOf('丙丁') < 0, rS.body);

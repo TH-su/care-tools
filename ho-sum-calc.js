@@ -88,6 +88,8 @@
       var s0 = nfkc(nm).replace(/[(（][^)）]*[)）]/g, '').replace(/(様|さん|殿)$/, '').trim();
       if (!s0 || ROLE_RE.test(s0) || COMMON_WORD.test(s0) || /^(?:夜勤|日勤|早番|遅番|デイ|事務所|職員|不明)/.test(s0)) return;
       nameVariants(s0, '').forEach(function (w) { if (!/^[ぁ-ゖァ-ヶー]{1,2}$/.test(w)) push(w, SOME); });
+      /* 空白の無い漢字だけの3〜4字の記入（甲乙丙丁）は、頭の2字（姓）と4字の時の後ろの2字（名）も伏せる（迷う所は伏せる側） */
+      if (/^[一-龥々〆ヵヶ]{3,4}$/.test(s0)) { var hd2 = s0.slice(0, 2); if (!ROLE_RE.test(hd2) && !COMMON_WORD.test(hd2)) push(hd2, SOME); if (s0.length === 4) { var tl2 = s0.slice(2); if (!ROLE_RE.test(tl2) && !COMMON_WORD.test(tl2)) push(tl2, SOME); } }
     });
     dict.sort(function (a, b) { return b.w.length - a.w.length; });
     return dict;
