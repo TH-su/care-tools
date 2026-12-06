@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-7tM+9yJuHkSy++R6dTGPdLbOErpuPvoNOR7F2Ph8eMQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-/Hw5BpAHf68s5J+TeCvs4ip9E6ZuRMt8Ky+E1ahl9DQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -1141,42 +1141,72 @@ var INTERNAL_CATS = ['facility', 'homecare', 'daycare', 'kitchen'];
 var DIRS = [['ask', '依頼・送付'], ['get', '受領'], ['meet', '日程調整'], ['do', '施設内']];
 function dirLabel(k) { for (var i = 0; i < DIRS.length; i++) if (DIRS[i][0] === k) return DIRS[i][1]; return ''; }
 
-/* 標準タスク（申込〜入居の定番のやり取り）。[カテゴリ, 件名, 方向, 既定でチェック, 必要になるステージ]
-   ★ステージを持たせたのは「今の段階で何が残っているか」を出すため。 */
+/* 標準タスク（申込〜入居の定番のやり取り）。[カテゴリ, 件名, 方向, 既定でチェック, 必要になるステージ, 変わらない番号 tplId]
+   ★ステージを持たせたのは「今の段階で何が残っているか」を出すため。
+   ★tplId は一度決めたら変えない・使い回さない（消す時も番号は欠番のまま）。照合は件名でなく番号で行う
+     （件名は施設名の差し込みで変わり、起票した時の件名がタスクに残るため・2026-12-07 本人指示）。試験は check/unit/admission_tpl_id_test.js */
 var TEMPLATES = [
-  ['family', '入居申込書の受領', 'get', true, 'applied'],
-  ['family', '重要事項説明・契約日の調整', 'meet', true, 'decided'],
-  ['family', '入居時費用・支払方法の説明', 'ask', true, 'decided'],
-  ['family', '持ち物・入居日当日の案内', 'ask', true, 'contracted'],
-  ['family', '緊急連絡先・キーパーソンの確認', 'get', true, 'applied'],
-  ['caremgr', '受入可否の回答（紹介元へ）', 'ask', true, 'screening'],
-  ['caremgr', 'フェイスシート・アセスメント情報の受領', 'get', true, 'applied'],
-  ['caremgr', 'サービス担当者会議の日程調整', 'meet', true, 'decided'],
-  ['caremgr', '入居後のケアマネ引継ぎの確認', 'ask', true, 'decided'],
-  ['hospital', '診療情報提供書の依頼', 'ask', true, 'applied'],
-  ['hospital', '診療情報提供書の受領', 'get', true, 'screening'],
-  ['hospital', '看護サマリ・退院サマリの受領', 'get', true, 'screening'],
-  ['hospital', '退院前カンファレンスへの出席', 'meet', false, 'decided'],
-  ['hospital', '協力医（往診）への受入依頼・初回往診日の調整', 'ask', true, 'contracted'],
-  ['pharmacy', 'お薬手帳・薬情の受領', 'get', true, 'screening'],
-  ['pharmacy', '対応薬局への引継ぎ・一包化の調整', 'ask', true, 'contracted'],
-  ['pharmacy', '服薬管理方法の確認（自己管理／施設管理）', 'get', true, 'screening'],
-  ['gov', '介護保険証・負担割合証の写しの受領', 'get', true, 'applied'],
-  ['gov', '住所変更・住民票の手続き案内', 'ask', true, 'contracted'],
-  ['gov', '生活保護担当への連絡（該当時）', 'ask', false, 'decided'],
-  ['equip', 'ベッド・マットレス等の手配', 'ask', true, 'decided'],
-  ['equip', '福祉用具の搬入日調整', 'meet', true, 'contracted'],
-  ['facility', '入居判定会議の実施', 'do', true, 'screening'],
-  ['facility', '居室の準備・清掃', 'do', true, 'contracted'],
-  ['facility', '介助方法・見守り体制の申し送り', 'ask', true, 'contracted'],
-  ['facility', '受入当日の担当・時間の共有', 'ask', true, 'contracted'],
-  ['kitchen', '食事形態・アレルギー・禁忌の連絡', 'ask', true, 'decided'],
-  ['kitchen', '食事開始日・回数の連絡', 'ask', true, 'contracted'],
-  ['homecare', '訪問介護（{{訪問}}）の計画作成依頼', 'ask', true, 'decided'],
-  ['homecare', '訪問の開始日・訪問時間の調整', 'meet', true, 'contracted'],
-  ['daycare', 'デイ（{{通所}}）の利用調整（該当時）', 'ask', false, 'decided'],
-  ['daycare', 'デイの利用開始日・送迎の確認（該当時）', 'meet', false, 'contracted']
+  ['family', '入居申込書の受領', 'get', true, 'applied', 'apply'],
+  ['family', '重要事項説明・契約日の調整', 'meet', true, 'decided', 'contract'],
+  ['family', '入居時費用・支払方法の説明', 'ask', true, 'decided', 'cost'],
+  ['family', '持ち物・入居日当日の案内', 'ask', true, 'contracted', 'items'],
+  ['family', '緊急連絡先・キーパーソンの確認', 'get', true, 'applied', 'keyperson'],
+  ['caremgr', '受入可否の回答（紹介元へ）', 'ask', true, 'screening', 'cm-answer'],
+  ['caremgr', 'フェイスシート・アセスメント情報の受領', 'get', true, 'applied', 'cm-facesheet'],
+  ['caremgr', 'サービス担当者会議の日程調整', 'meet', true, 'decided', 'cm-meeting'],
+  ['caremgr', '入居後のケアマネ引継ぎの確認', 'ask', true, 'decided', 'cm-handover'],
+  ['hospital', '診療情報提供書の依頼', 'ask', true, 'applied', 'hp-ref-ask'],
+  ['hospital', '診療情報提供書の受領', 'get', true, 'screening', 'hp-ref-get'],
+  ['hospital', '看護サマリ・退院サマリの受領', 'get', true, 'screening', 'hp-summary'],
+  ['hospital', '退院前カンファレンスへの出席', 'meet', false, 'decided', 'hp-conf'],
+  ['hospital', '協力医（往診）への受入依頼・初回往診日の調整', 'ask', true, 'contracted', 'hp-doctor'],
+  ['pharmacy', 'お薬手帳・薬情の受領', 'get', true, 'screening', 'rx-notebook'],
+  ['pharmacy', '対応薬局への引継ぎ・一包化の調整', 'ask', true, 'contracted', 'rx-handover'],
+  ['pharmacy', '服薬管理方法の確認（自己管理／施設管理）', 'get', true, 'screening', 'rx-mgmt'],
+  ['gov', '介護保険証・負担割合証の写しの受領', 'get', true, 'applied', 'gov-insurance'],
+  ['gov', '住所変更・住民票の手続き案内', 'ask', true, 'contracted', 'gov-address'],
+  ['gov', '生活保護担当への連絡（該当時）', 'ask', false, 'decided', 'gov-welfare'],
+  ['equip', 'ベッド・マットレス等の手配', 'ask', true, 'decided', 'eq-bed'],
+  ['equip', '福祉用具の搬入日調整', 'meet', true, 'contracted', 'eq-deliver'],
+  ['facility', '入居判定会議の実施', 'do', true, 'screening', 'fc-judge'],
+  ['facility', '居室の準備・清掃', 'do', true, 'contracted', 'fc-room'],
+  ['facility', '介助方法・見守り体制の申し送り', 'ask', true, 'contracted', 'fc-care'],
+  ['facility', '受入当日の担当・時間の共有', 'ask', true, 'contracted', 'fc-dayof'],
+  ['kitchen', '食事形態・アレルギー・禁忌の連絡', 'ask', true, 'decided', 'kt-diet'],
+  ['kitchen', '食事開始日・回数の連絡', 'ask', true, 'contracted', 'kt-start'],
+  ['homecare', '訪問介護（{{訪問}}）の計画作成依頼', 'ask', true, 'decided', 'hc-plan'],
+  ['homecare', '訪問の開始日・訪問時間の調整', 'meet', true, 'contracted', 'hc-start'],
+  ['daycare', 'デイ（{{通所}}）の利用調整（該当時）', 'ask', false, 'decided', 'dc-adjust'],
+  ['daycare', 'デイの利用開始日・送迎の確認（該当時）', 'meet', false, 'contracted', 'dc-start']
 ];
+/* 番号 → 標準タスクの行。番号の形は英小文字・数字・ハイフンだけ */
+var TPL_ID_RE = /^[a-z][a-z0-9-]{1,31}$/;
+var TPL_BY_ID = {};
+TEMPLATES.forEach(function (t) { TPL_BY_ID[t[5]] = t; });
+function tplById(id) { var k = asStr(id); return TPL_ID_RE.test(k) && Object.prototype.hasOwnProperty.call(TPL_BY_ID, k) ? TPL_BY_ID[k] : null; }
+/* 番号の無い古いタスクを、起票した時の件名から番号に結び付ける（2026-12-07）。
+   当てるのは一字一句同じ件名だけ: 差し込む前の元の文（{{訪問}} のまま）・名前の無い時の文（「（{{訪問}}）」ごと消えた形）・今の施設名を差し込んだ文。
+   「（何か）」を広く当てると、手で書いた似た件名（例「訪問介護（再）の計画作成依頼」）にも番号が付いて外せなくなるため、形では当てない（反証レビュー 2026-12-07）。
+   施設名を変える前に起票した番号の無いタスクは結び付かない（直す前と同じ）。元の文は差し込み（applyFacilityNames）の前にここで控える */
+var TPL_RAW_TITLE = {};
+TEMPLATES.forEach(function (t) { TPL_RAW_TITLE[t[5]] = String(t[1]); });
+function tplNoName_(raw) {
+  FAC_TOKEN_RE.lastIndex = 0;
+  return String(raw).replace(FAC_TOKEN_RE, '').replace(/（）/g, '').replace(/【　/g, '【').replace(/ {2,}/g, ' ').replace(/ +$/g, '');
+}
+/* タスクの標準タスクの番号。持っている番号が今の表にあればそれ、無ければ（古いタスク・知らない番号）分類と件名から決める。どれでもなければ '' */
+function tplIdOf(t) {
+  if (!t) return '';
+  if (tplById(t.tplId)) return asStr(t.tplId);
+  var cat = asStr(t.cat), title = asStr(t.title).trim();
+  if (!title) return '';
+  for (var i = 0; i < TEMPLATES.length; i++) {
+    if (TEMPLATES[i][0] !== cat) continue;
+    var raw = TPL_RAW_TITLE[TEMPLATES[i][5]];
+    if (title === raw || title === tplNoName_(raw) || title === facFill(raw)) return TEMPLATES[i][5];
+  }
+  return '';
+}
 
 var METHODS = ['電話', 'FAX', 'メール', 'LINE', '来訪', '訪問', '文書', 'その他'];
 
@@ -1413,7 +1443,7 @@ function assessObjChanged(p, n, keys) {
    c  = { id, name, kana, gender, birthDate, phone, careLevel, source, sourceDetail,
           desiredDate, room, note, insuredNo, insurer, careCertStart, careCertEnd, copayRate,
           family:[{id,name,relation,phone,emergency,updatedAt?,deleted?,deletedAt?}], contacts:[{id,cat,org,person,tel,fax,note}],
-          tasks:[{id,cat,title,dir,due,st,doneAt,note,updatedAt}],
+          tasks:[{id,tplId?,cat,title,dir,due,st,doneAt,note,updatedAt}],   // tplId は標準タスクから起票した時だけ
           log:[{id,at,partner,method,summary}],
           nudges:[{id,at,rule,cats,title,why,done,doneAt}],
           assess:{ …入居者マスタの外部様式と同じキー… , updatedAt },
@@ -1463,7 +1493,11 @@ function normalizeCand(c) {
     }
   }
   c.contacts.forEach(function (ct) { if (ct && !ct.id) ct.id = newId('k'); });
-  c.tasks.forEach(function (t) { if (t && !t.id) t.id = newId('t'); });
+  c.tasks.forEach(function (t) {
+    if (t && !t.id) t.id = newId('t');
+    /* 番号の無い古い標準タスクに、分類と件名から決まる番号を付ける（同じ件ならどの端末でも同じ番号・時刻は進めない＝送り直しを起こさない） */
+    if (t && !asStr(t.tplId)) { var tid = tplIdOf(t); if (tid) t.tplId = tid; }
+  });
   c.log.forEach(function (l) { if (l && !l.id) l.id = newId('l'); });
   c.nudges.forEach(function (g) { if (g && !g.id) g.id = newId('n'); });
   famEnsureIds_(c.family, c.id);
@@ -2565,36 +2599,41 @@ function stageTodo(c) {
   var cur = stageIdx(c.stage);
   if (cur < 0) return { missing: [], undone: [] };
   var have = {};
-  asArr(c.tasks).forEach(function (t) { have[t.cat + '|' + t.title] = t; });
+  /* 件名ではなく標準タスクの番号で突き合わせる（2026-12-07 本人指示）。同じ番号が2件ある時は、終わっていない方を残す */
+  asArr(c.tasks).forEach(function (t) {
+    var k = tplIdOf(t);
+    if (k && (!have[k] || have[k].st === 'done')) have[k] = t;
+  });
   var missing = [], undone = [];
   TEMPLATES.forEach(function (tp) {
     if (!tp[3]) return;                          /* 既定でチェックしないものは「必須」扱いしない */
     if (stageIdx(tp[4]) > cur) return;           /* まだ先の段階のものは求めない */
-    var t = have[tp[0] + '|' + tp[1]];
+    var t = have[tp[5]];
     if (!t) missing.push(tp);
     else if (t.st !== 'done') undone.push(t);
   });
   return { missing: missing, undone: undone };
 }
 /* ── 段階の「まだ終わっていないこと」から、記入する枠へ飛ぶ（2026-12-02 本人指示）──
-   標準タスクの件名ごとに、記入する場所を決める。
+   標準タスクの番号（tplId）ごとに、記入する場所を決める。
      edit … 編集の画面の欄（ids は入力欄の id・# で始まるものは枠の id）。編集の画面では、まだ空の欄を「要記入」と目立たせる
      files … 詳細の「添付書類」（書類の受領）
-     書いていない件名 … 詳細の「連携タスク」（その件の行・未起票なら「標準タスクを追加」）
-   ★件名は TEMPLATES と一字一句同じ。表に無い件名はタスクへ飛ぶ（どこにも飛ばない、を作らない） */
+     書いていない番号 … 詳細の「連携タスク」（その件の行・未起票なら「標準タスクを追加」）
+   ★鍵は TEMPLATES の番号（件名は施設名の差し込みで変わるので鍵にしない・2026-12-07）。表に無い番号はタスクへ飛ぶ（どこにも飛ばない、を作らない） */
 var TODO_TARGETS = {
-  '入居申込書の受領': { to: 'files', label: '添付書類' },
-  '緊急連絡先・キーパーソンの確認': { to: 'edit', label: 'ご家族・キーパーソンの欄', ids: ['#famBox', 'a-kpName', 'a-kpRelation', 'a-kpTel'] },
-  'フェイスシート・アセスメント情報の受領': { to: 'edit', label: 'ご相談シート（病歴・ADL）の欄', ids: ['a-pastHistory', 'a-walking', 'a-bathLv', 'a-mealLv', 'a-excreteLv'] },
-  '介護保険証・負担割合証の写しの受領': { to: 'edit', label: '介護保険の欄', ids: ['f-insuredNo', 'f-insurer', 'f-copayRate', 'f-careCertStart', 'f-careCertEnd'] },
-  '診療情報提供書の受領': { to: 'files', label: '添付書類' },
-  '看護サマリ・退院サマリの受領': { to: 'files', label: '添付書類' },
-  'お薬手帳・薬情の受領': { to: 'edit', label: '定期薬の欄', ids: ['a-medsRegular'] },
-  '服薬管理方法の確認（自己管理／施設管理）': { to: 'edit', label: '服薬管理の欄', ids: ['a-medMgmtNeed'] },
-  '食事形態・アレルギー・禁忌の連絡': { to: 'edit', label: '食事形態・アレルギーの欄', ids: ['a-mealType', 'a-allergyExists', 'a-allergy'] }
+  'apply': { to: 'files', label: '添付書類' },
+  'keyperson': { to: 'edit', label: 'ご家族・キーパーソンの欄', ids: ['#famBox', 'a-kpName', 'a-kpRelation', 'a-kpTel'] },
+  'cm-facesheet': { to: 'edit', label: 'ご相談シート（病歴・ADL）の欄', ids: ['a-pastHistory', 'a-walking', 'a-bathLv', 'a-mealLv', 'a-excreteLv'] },
+  'gov-insurance': { to: 'edit', label: '介護保険の欄', ids: ['f-insuredNo', 'f-insurer', 'f-copayRate', 'f-careCertStart', 'f-careCertEnd'] },
+  'hp-ref-get': { to: 'files', label: '添付書類' },
+  'hp-summary': { to: 'files', label: '添付書類' },
+  'rx-notebook': { to: 'edit', label: '定期薬の欄', ids: ['a-medsRegular'] },
+  'rx-mgmt': { to: 'edit', label: '服薬管理の欄', ids: ['a-medMgmtNeed'] },
+  'kt-diet': { to: 'edit', label: '食事形態・アレルギーの欄', ids: ['a-mealType', 'a-allergyExists', 'a-allergy'] }
 };
-function todoTarget(title) {
-  return Object.prototype.hasOwnProperty.call(TODO_TARGETS, title) ? TODO_TARGETS[title] : { to: 'task', label: '連携タスク' };
+function todoTarget(tplId) {
+  var k = asStr(tplId);
+  return Object.prototype.hasOwnProperty.call(TODO_TARGETS, k) ? TODO_TARGETS[k] : { to: 'task', label: '連携タスク' };
 }
 /* 欄が空か（編集の画面の値で見る）。枠（#famBox）は消していないご家族の行が1つも無い時に空 */
 function todoFieldEmpty_(r, id) {
@@ -2616,8 +2655,8 @@ function todoNeedIds(r) {
   var out = {};
   if (!r || r.deleted || r.stage === 'lost' || r.stage === 'movedin') return out;
   var td = stageTodo(r);
-  td.missing.map(function (tp) { return tp[1]; }).concat(td.undone.map(function (t) { return t.title; })).forEach(function (title) {
-    var tg = todoTarget(title);
+  td.missing.map(function (tp) { return tp[5]; }).concat(td.undone.map(function (t) { return tplIdOf(t); })).forEach(function (tplId) {
+    var tg = todoTarget(tplId);
     if (tg.to !== 'edit') return;
     tg.ids.forEach(function (id) { if (todoFieldEmpty_(r, id)) out[id] = tg.label; });
   });
@@ -2633,8 +2672,8 @@ function todoFlash_(el) {
   if (f) { try { f.focus({ preventScroll: true }); } catch (e) {} }
 }
 function todoElOf_(id) { return id.charAt(0) === '#' ? $(id.slice(1)) : $(id); }
-function todoGo(c, title, taskId) {
-  var tg = todoTarget(title);
+function todoGo(c, tplId, taskId) {
+  var tg = todoTarget(tplId);
   /* 欄がもう全部埋まっている件は、連携タスクの行へ（「完了」にすれば行が消える） */
   if (tg.to === 'edit' && !todoFilled_(c, tg)) {
     openEdit(c.id);
@@ -3280,17 +3319,17 @@ function renderView(c) {
     var td = stageTodo(c);
     if (td.missing.length || td.undone.length) {
       /* 1件ずつ押せる行にし、記入する所（欄・添付書類・連携タスク）を右に出す（2026-12-02 本人指示） */
-      var todoRow = function (title, sub, taskId) {
-        var tg = todoTarget(title);
+      var todoRow = function (title, tplId, sub, taskId) {
+        var tg = todoTarget(tplId);
         var go = todoFilled_(c, tg) ? '☑ 記入済み・連携タスクで完了に' : (tg.to === 'edit' ? '✎ ' : tg.to === 'files' ? '📎 ' : '☑ ') + tg.label;
-        return '<button class="todo-go" type="button" data-todo="' + esc(title) + '"' + (taskId ? ' data-todotask="' + esc(taskId) + '"' : '') + '>' +
+        return '<button class="todo-go" type="button" data-todo="' + esc(tplId) + '"' + (taskId ? ' data-todotask="' + esc(taskId) + '"' : '') + '>' +
           '<span class="tt">' + esc(title) + '<span class="ts">' + esc(sub) + '</span></span>' +
           '<span class="tgo">' + esc(go) + ' へ ›</span></button>';
       };
       h += '<div class="note warn todo-box" style="margin-top:8px"><b>' + esc(stageLabel(c.stage)) + ' までに必要で、まだ終わっていないこと（' + (td.undone.length + td.missing.length) + '件）</b>' +
         '<span class="todo-hint">押すと、記入する所へ移ります</span>' +
-        td.undone.map(function (t) { return todoRow(t.title, catLabel(t.cat), t.id); }).join('') +
-        td.missing.map(function (tp) { return todoRow(tp[1], catLabel(tp[0]) + '・未起票', ''); }).join('') +
+        td.undone.map(function (t) { return todoRow(t.title, tplIdOf(t), catLabel(t.cat), t.id); }).join('') +
+        td.missing.map(function (tp) { return todoRow(tp[1], tp[5], catLabel(tp[0]) + '・未起票', ''); }).join('') +
         (td.missing.length ? '<span style="display:block;color:var(--g7);margin-top:4px">未起票のものは「標準タスクを追加」で一括起票できます。</span>' : '') + '</div>';
     } else {
       h += '<p class="note ok" style="margin-top:8px">この段階で必要な連携は、すべて起票済み・完了しています。</p>';
@@ -3670,7 +3709,7 @@ $('lostBtn').addEventListener('click', function () {
 /* ═══════════ 標準タスクの一括追加 ═══════════ */
 function openTplModal(c) {
   var have = {};
-  (c.tasks || []).forEach(function (t) { have[t.cat + '|' + t.title] = true; });
+  (c.tasks || []).forEach(function (t) { var k = tplIdOf(t); if (k) have[k] = true; });   /* 件名でなく番号で「追加済み」を見る */
   var cur = stageIdx(c.stage);
   var h = '';
   CATS.forEach(function (cat) {
@@ -3678,10 +3717,9 @@ function openTplModal(c) {
     if (!items.length) return;
     h += '<div class="tkgrp">' + esc(cat[1]) + '</div>';
     items.forEach(function (t) {
-      var dup = have[t[0] + '|' + t[1]];
-      var gi = TEMPLATES.indexOf(t);
+      var dup = have[t[5]];
       var needNow = stageIdx(t[4]) <= cur;
-      h += '<label class="chk"><input type="checkbox" data-tpl="' + gi + '"' +
+      h += '<label class="chk"><input type="checkbox" data-tpl="' + esc(t[5]) + '"' +
         (dup ? ' disabled' : ((t[3] && needNow) ? ' checked' : '')) + '>' +
         esc(t[1]) + '<span style="color:var(--g6);font-size:0.6875rem">（' + esc(dirLabel(t[2])) +
         '・' + esc(stageLabel(t[4])) + 'まで' + (dup ? '・追加済み' : '') + '）</span></label>';
@@ -3696,9 +3734,9 @@ $('tplAddBtn').addEventListener('click', function () {
   var n = 0;
   pushUndoCand(c, '標準タスクの一括追加');
   Array.prototype.forEach.call($('tplBox').querySelectorAll('input[data-tpl]:checked'), function (i) {
-    var t = TEMPLATES[Number(i.getAttribute('data-tpl'))];
+    var t = tplById(i.getAttribute('data-tpl'));
     if (!t) return;
-    c.tasks.push(afStamp_({ id: newId('t'), cat: t[0], title: t[1], dir: t[2], due: '', st: 'todo', doneAt: '', note: '', updatedAt: nowIso() }));
+    c.tasks.push(afStamp_({ id: newId('t'), tplId: t[5], cat: t[0], title: t[1], dir: t[2], due: '', st: 'todo', doneAt: '', note: '', updatedAt: nowIso() }));
     n++;
   });
   if (n) { touch(c); renderView(c); } else { undoStack.pop(); }
