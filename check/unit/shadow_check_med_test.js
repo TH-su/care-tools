@@ -139,7 +139,7 @@ const ST = (x, s, k) => Object.assign({ ok: true, kinds: JSON.parse(JSON.stringi
     t('H 欄がある（見出し・数・結果・その回の数）', /<h2>薬学管理の写し<\/h2>/.test(HTML) && /id="med-kpis"/.test(HTML) && /id="med-verdict"/.test(HTML) && /id="med-detail"/.test(HTML));
     t('H 準備の帯の番号 0092', /med_shadow_status: '0092'/.test(SRC));
     t('H 起動時に読む（読めない時は文を出す）', /try \{ await loadMed\(sb\); \} catch \(e\) \{ \$\('med-verdict'\)/.test(SRC));
-    t('H 版を上げた（shadow-check.js?v=2026-11-15 以降）', /shadow-check\.js\?v=2026-11-(1[5-9]|[23]\d)/.test(HTML));
+    t('H 版を上げた（shadow-check.js?v=2026-11-15 以降）', ((v) => { const a = String(v || '').split('.'), b = '2026-11-15'.split('.'); return a[0] > b[0] || (a[0] === b[0] && Number(a[1] || 0) >= Number(b[1] || 0)); })((/shadow-check\.js\?v=([0-9]{4}-[0-9]{2}-[0-9]{2}(?:\.[0-9]+)?)"/.exec(HTML) || [])[1]));
     t('H 切り替えのボタン・印の行・確かめの表は無い（写しの期間だけ）', !/id="b-med-|id="med-mode"|id="gate-med"/.test(HTML) && !/med_mode_get|med_set_mode|loadMedMode|runMedOp/.test(SRC));
     const gate = /var GATE = \{[\s\S]*?\n  \};/.exec(SRC);
     t('H 切り替える前の確かめの表（GATE）に薬学管理を足していない', !gate || !/\bmed\b|med_/.test(gate[0]));

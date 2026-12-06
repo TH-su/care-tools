@@ -52,6 +52,8 @@
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-06">
+<link rel="preload" as="script" href="help-find-calc.js?v=2026-12-06">
+<link rel="preload" as="script" href="su-help-send.js?v=2026-12-06">
 <!-- 画面が黙って壊れないようにする共通モジュール。このツールのスクリプトより前に置く
      （起動時の例外も拾うため）。記録と通知だけを行い、既存の動作は変えない。 -->
 <script src="su-errors.js?v=2026-11-21"></script>
@@ -1068,6 +1070,10 @@ main {
 <script src="su-report.js?v=2026-12-06.2" data-tool="介護ツール メニュー"></script>
 <!-- 事業所の呼び名は施設情報（facility-profile.json）から差し込む。読めない時は一般名のまま -->
 <script src="su-facility.js?v=2026-12-06"></script>
+<!-- 使い方の「困っていることから探す」で数えた回数（当たった／見つからなかった・言葉のまとまりの印だけ・打った文字は無い）を、
+     ログインしている時に共通 DB へ送る（2026-12-06 本人指示・統合 0166）。ログインの部品を自分では読まない・読めなくてもメニューは動く -->
+<script src="help-find-calc.js?v=2026-12-06"></script>
+<script src="su-help-send.js?v=2026-12-06"></script>
 <script>
 (function () {
   function fill() {
