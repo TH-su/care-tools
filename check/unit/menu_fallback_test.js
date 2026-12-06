@@ -76,11 +76,14 @@ const goodCount = good.sections.reduce((n, s) => n + s.tiles.length, 0);
   t('帯も不具合の知らせも出ない', r.broken === null && r.reports.length === 0, [r.broken, r.reports]);
   /* 並び順・事務所PC用の印・行替え・施設名の欄まで、定義どおりに出る */
   const want = [], got = [];
-  good.sections.forEach(s => s.tiles.forEach(x => want.push([x.href, !!(x.officeOnly || s.officeOnly), !!x.newrow, (/\{\{(施設|訪問|通所)\}\}/.exec((x.nm || '') + '|' + (x.note || '')) || [])[1] || ''])));   // 名前にも事業所名を入れられる（2026-10-23）
+  good.sections.forEach(s => s.tiles.forEach(x => want.push([x.go ? x.go + '|' + x.href : x.href, !!(x.officeOnly || s.officeOnly), !!x.newrow, (/\{\{(施設|訪問|通所)\}\}/.exec((x.nm || '') + '|' + (x.note || '')) || [])[1] || ''])));   // 名前にも事業所名を入れられる（2026-10-23）
   const facOf = n => { for (const c of n.children || []) { if (c.attrs && c.attrs['data-fac-name']) return c.attrs['data-fac-name']; const v = facOf(c); if (v) return v; } return ''; };
   r.main.children.forEach(sec => sec.children.filter(c => c.className === 'grid').forEach(g => g.children.forEach(a =>
-    got.push([a.attrs.href, 'data-office-only' in a.attrs || 'data-office-only' in sec.attrs, /\bnewrow\b/.test(a.className), facOf(a)]))));
+    got.push([a.attrs['data-key'] ? a.attrs.href + '|' + a.attrs['data-key'] : a.attrs.href, 'data-office-only' in a.attrs || 'data-office-only' in sec.attrs, /\bnewrow\b/.test(a.className), facOf(a)]))));
   t('並び順・事務所PC用の印・行替え・施設名の欄が定義どおり', JSON.stringify(got) === JSON.stringify(want), { want: want.slice(0, 3), got: got.slice(0, 3) });
+  // 訪問 週間俯瞰のボタンは転送のページを通さず全支援 週間俯瞰の「訪問だけ」を開き、鍵（並び・非表示・毬の色）は前の URL のまま（本人指示 2026-12-06）
+  t('訪問 週間俯瞰のボタンは support-overview.html?view=visit を直接開き、鍵 data-key は visit-overview.html', got.some(g => g[0] === 'support-overview.html?view=visit|visit-overview.html'), got.filter(g => /overview/.test(g[0])));
+  t('開く先（go）は同じサイトの画面の URL の形だけ受ける（外のサイト・javascript: は受けない）', /typeof t\.go === 'string' && \/\^\[a-z0-9-\]\+\\\.html\(\\\?\[a-z0-9=&-\]\+\)\?\$\/\.test\(t\.go\)/.test(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')));
   t('区分の見出しの数が定義どおり', r.main.children.filter(c => c.tagName === 'SECTION').length === good.sections.length, '');
 }
 
