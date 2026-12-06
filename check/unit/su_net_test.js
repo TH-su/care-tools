@@ -8,7 +8,7 @@ const path = require('path');
 const vm = require('vm');
 const ROOT = path.resolve(__dirname, '..', '..');
 const { ovFile } = require('./ov-view');   // 全支援俯瞰は訪問の盤面も持つので、盤面ごとに組み直して読む（2026-12-05）
-const ovRd_ = (f, rd) => /^(visit|support)-overview\.html$/.test(f) ? ovFile(ROOT, f) : rd(f);
+const ovRd_ = (f, rd) => /^((visit|support)-overview|overview-compare)\.html$/.test(f) ? ovFile(ROOT, f) : rd(f);   // 左右比較も全支援俯瞰の「左右比較」へ統合した（2026-12-06）
 const SRC = fs.readFileSync(path.join(ROOT, 'su-net.js'), 'utf8');
 let ok = 0, ng = 0;
 function t(name, cond, extra){ if(cond){ ok++; console.log('  ✓ ' + name); } else { ng++; console.log('  ✗ ' + name + (extra !== undefined ? '  → ' + JSON.stringify(extra) : '')); } }

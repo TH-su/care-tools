@@ -162,7 +162,7 @@ const SHOTS = {
   /* 俯瞰と左右比較: 週間計画と同じ架空の予定（統合同期の材料）で開く */
   /* 全支援の俯瞰はワークスケジュールの日ごとの盤面を重ねるので、先に同じ架空の予定でワークスケジュールを開いて今日の盤面を作らせる */
   'support-overview': { fixture: 'work-schedule', before: 'work-schedule.html', prepare: pressCloud },
-  'overview-compare': { fixture: 'work-schedule', before: 'work-schedule.html', prepare: pressCloud },
+  'overview-compare': { file: 'support-overview.html?view=compare', fixture: 'work-schedule', before: 'work-schedule.html', prepare: pressCloud },   // 左右比較は全支援俯瞰の「左右比較」へ統合した（2026-12-06）
   'hospital-visit': { storage: { su_backend_flags: JSON.stringify({ supabase: { master_live: true } }) } },
   'kintai-self': { fixture: 'kintai' },
   'kintai': { storage: { su_backend_flags: JSON.stringify({ supabase: { shift: true } }) }, routes: [SHIFT_ROUTE] },

@@ -83,12 +83,15 @@ export const REPORT_EXEMPT = ['login.html', 'accounts.html', 'perf-report.html',
 /* 採点しない画面（理由つき）。業務の中身を持たない案内・転送だけのページは、点を付けても「画面の質」を表さず、平均を下げるだけなので外す。
    ・kind 'moved'    … ほかのサイトへ移した案内だけ（移転の札）
    ・kind 'transfer' … 前の URL を残すための転送だけのページ。点の代わりに、to（行き先）へ移ることを
-                       check/unit/score_transfer_test.js が確かめる（script＝転送を行う同じサイトの部品・行き先の住所の形は to で始まる）
+                       check/unit/score_transfer_test.js が確かめる（script＝転送を行う同じサイトの部品・行き先の住所の形は to で始まる）。
+                       passHash が true の行は #t=（時刻の位置）を渡すことを、無い行は何も渡さないことを確かめる
    ・画面を統合して前の URL を転送のページにした時は、ここに1行足す（中身のある画面は足さない。試験がどの行も「中身の無い案内のページか」を確かめて落とす） */
 export const SCORE_EXCLUDE = [
   { page: 'kotowaza-jiten.html', kind: 'moved', reason: '家庭用のため学習ツールの別サイトへ移した案内だけ（2026-09-24）' },
-  { page: 'visit-overview.html', kind: 'transfer', to: 'support-overview.html?view=visit', script: 'visit-overview-go.js',
+  { page: 'visit-overview.html', kind: 'transfer', to: 'support-overview.html?view=visit', script: 'visit-overview-go.js', passHash: true,
     reason: '訪問 週間俯瞰を全支援 週間俯瞰の「訪問だけ」へ統合し、前の URL は転送だけになった（本人指示 2026-12-05）。中身は support-overview.html で採点する' },
+  { page: 'overview-compare.html', kind: 'transfer', to: 'support-overview.html?view=compare', script: 'overview-compare-go.js',
+    reason: '左右比較を全支援 週間俯瞰の「左右比較」（?view=compare）へ統合し、前の URL は転送だけになった（本人指示 2026-12-06）。中身は support-overview.html で採点する' },
 ];
 export const SCORE_EXCLUDE_PAGES = SCORE_EXCLUDE.map((x) => x.page);
 export const MENU_PAGE = 'index.html';
