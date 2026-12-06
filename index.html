@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-JBnkDodB84cjeBkJ9lJB7zin6OrZNuWWqazCcm05Nt0=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-h9C7vo0floxf/qdIjb5SmCy9uuwpRQR+pzbAv8tG5+4=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <!-- 検索エンジンにこのページと配下ツールを辿らせない。
@@ -43,7 +43,7 @@
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-cfg-hint.js?v=2026-11-21.2">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06">
-<link rel="preload" as="script" href="su-menu.js?v=2026-11-16">
+<link rel="preload" as="script" href="su-menu.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-itomari.js?v=2026-11-19">
 <link rel="preload" as="script" href="su-sync-stale.js?v=2026-10-26">
 <link rel="preload" as="script" href="su-health-calc.js?v=2026-11-14.2">
@@ -57,7 +57,7 @@
 <script src="su-errors.js?v=2026-11-21"></script>
 <script src="su-cfg-hint.js?v=2026-11-21.2"></script>
 <script src="su-perf.js?v=2026-12-06"></script>
-<script src="su-menu.js?v=2026-11-16"></script>
+<script src="su-menu.js?v=2026-12-06"></script>
 <!-- メニューの毬（藤の手毬・菊かがり・麻の葉）を描く部品（2026-10-26 代表者の決定・藤の手毬は 2026-11-10 本人指示）。読めなくてもメニューは動く（毬のボタンを出さないだけ） -->
 <script src="su-itomari.js?v=2026-11-19"></script>
 <!-- 写しが止まっている時の札（2026-10-26 本人指示）。現場端末では何も読まない・読めなくてもメニューは動く -->
@@ -347,7 +347,7 @@ main {
 <!-- メニューの定義（JSON）。画面はここから組み立てる（2026-10-09・監査10月版 #15）。読めなかった時は、この下の script が案内を出す -->
 <script type="application/json" id="menuDef">
 {
- "_note": "メニューのタイルの定義（2026-10-09・監査10月版 #15）。この定義から画面を組み立てる（下の script）。新しいツールはここに1件足す。区分（sections）の中の順番がそのまま画面の並び＝2列の行割り。区分の項目: id・mk（絵文字）・title（名前・{{通所}} 等は事業所名）・officeOnly・tiles。tile の項目: href・ic（絵文字）・nm（名前）・note（説明）・ext（別サイト）・newrow（新しい行から始める）・officeOnly（現場端末・現場のアカウントでは出さない）・adminOnly（管理者のアカウントにだけ出す・2026-10-29）・due（期限の件数の札を出す時の端末の控えの名前・2026-10-24）・_why（理由のメモ・画面には出ない）。名前と説明の {{通所}} 等は施設情報の事業所名。ログインの役割ごとの並び・非表示は管理者が「メニューの設定」（menu-settings.html）で決め、su-menu.js がこの定義に当てる（2026-10-23）。ボタンの鍵は href なので、href を変えると設定の並び・非表示が外れて既定の位置に戻る",
+ "_note": "メニューのタイルの定義（2026-10-09・監査10月版 #15）。この定義から画面を組み立てる（下の script）。新しいツールはここに1件足す。区分（sections）の中の順番がそのまま画面の並び＝2列の行割り。区分の項目: id・mk（絵文字）・title（名前・{{通所}} 等は事業所名）・officeOnly・tiles。tile の項目: href・ic（絵文字）・nm（名前）・note（説明）・ext（別サイト）・newrow（新しい行から始める）・officeOnly（現場端末・現場のアカウントでは出さない）・adminOnly（管理者のアカウントにだけ出す・2026-10-29）・due（期限の件数の札を出す時の端末の控えの名前・2026-10-24）・_why（理由のメモ・画面には出ない）。名前と説明の {{通所}} 等は施設情報の事業所名。ログインの役割ごとの並び・非表示は管理者が「メニューの設定」（menu-settings.html）で決め、su-menu.js がこの定義に当てる（2026-10-23）。ボタンの鍵は href なので、href を変えると設定の並び・非表示が外れて既定の位置に戻る。★ここ（公開のコード）に置くのは全施設に共通の既定の並びだけ。施設ごとのタイルは管理者が「メニューの設定」で足し、共通 DB の施設ごとの設定（menu_settings の add・0166）にだけ置く（2026-12-06 本人指示）",
  "sections": [
   {
    "id": "sec-staff",
@@ -881,12 +881,16 @@ main {
       p.hidden = !on;
     } catch (e) { /* 出し分けられない時は隠したまま */ }
   }
-  function drawRole(state) {
+  /* name はログインしている人の表示名（su-menu.js が menu_get から受け取ったもの・メモリだけ）。
+     ある時は「○○でログイン中（管理者）」、無い時（読めない・名前の無いアカウント）は今までの文（2026-12-06 本人指示） */
+  function drawRole(state, name) {
     try {
       var b = document.getElementById('roleBand');
       if (!b) return;
       var k = Object.prototype.hasOwnProperty.call(BAND, state) ? state : 'none';
-      b.textContent = BAND[k];
+      var txt = BAND[k];
+      try { if (name && window.SUMenu && typeof SUMenu.bandText === 'function') txt = SUMenu.bandText(name, k) || txt; } catch (e) { /* 今までの文のまま */ }
+      b.textContent = txt;
       /* 次に押す所を帯の中に置く（2026-11-12 商用化の見直し・帯の文そのものは変えない）。ログインしていない・確かめられない時だけ。
          現場の端末は Google ではなく端末登録の QR でログインするので、リンクではなく案内の文にする */
       if (k === 'none' || k === 'unsure') {
@@ -933,13 +937,13 @@ main {
       rebuild(cfg, r);
       drawRole(r || 'none');
       perfApply();
-    }, function (kind) {
+    }, function (kind, info) {
       // 役割が分からないまま（控えが無く、ログインしていない・確かめられない）なら、ログインしていない時の既定に倒す
       if (role === 'pending' && kind !== 'ok') { role = null; rebuild(null, null); }
       // ログアウトした後に「戻る」で戻った時（控えもログインの記録も消えていて onChange が呼ばれない）も、前の役割の並びを残さない
       else if (kind === 'out' && role !== null) { role = null; rebuild(null, null); }
       if (kind === 'error' && role !== null) return;   // 確かめられない時は、出している控えの役割のまま
-      drawRole(kind === 'error' ? 'unsure' : (role || 'none'));
+      drawRole(kind === 'error' ? 'unsure' : (role || 'none'), kind === 'ok' && info ? info.name : '');
       perfApply();
     });
   } catch (e) { /* 設定を読めなくても既定のメニューで動く */ }

@@ -24,6 +24,12 @@
        - 事務所専用（ボタン・区分）は現場のアカウントと役割が分からない間（pending）は出さない。事務所・管理者・ログインしていない時は出す
        - 設定が無くても効く。設定で事務所専用の区分へ移したボタン・別の区分へ移した管理者専用も同じに効く
        - 使い方・困った時は必ず出る。何も削らない時は渡した形をそのまま返す。元の定義を書き換えない
+    13 施設で足したタイル（add・0166・2026-12-06 本人指示）
+       - 置き先の区分の末尾に出る。並べ替え・非表示・別の区分への移し先は既定のタイルと同じく href で効く
+       - href は https:// か同じサイトの 名前.html だけ。javascript: などの1件・名前が長い1件・同じ href の2件目は捨てる
+       - 既定のタイルと同じ href は捨てる（既定が勝つ）。同じファイル名なら既定の事務所専用・管理者専用を引き継ぐ（? # や https の住所でも）
+       - 施設で使うアプリの絞りも同じファイル名で効く。adminOnly・due・ext は受け取らない
+       - 端末の控えから読む時も同じ確かめを通る。件数は ADD_MAX まで
    画面のコードは書き換えず、su-menu.js をそのまま読み込んで動かす。 */
 'use strict';
 const fs = require('fs');
@@ -276,6 +282,69 @@ t('12c 現場のアカウント・ログインしていない・役割がまだ�
     /document\.addEventListener\('DOMContentLoaded', function \(\) \{ perfApply\(\); \}\);/.test(IDX) && IDX.indexOf('id="perfLink"') > IDX.indexOf('function perfApply()') && /var on = !!\(window\.SUMenu && typeof SUMenu\.perfLinkShown === 'function' &&/.test(IDX) && /p\.hidden = !on;/.test(IDX));
   t('12f 「戻る」で戻った時も出し分け直す（端末の用途は is-field で見る）', /if \(e && e\.persisted\) perfApply\(\);/.test(IDX) && /SUMenu\.perfLinkShown\(role, document\.documentElement\.classList\.contains\('is-field'\)\)/.test(IDX));
   t('12g 記録そのもの（su-perf.js）は今までどおり読む', /<script src="su-perf\.js\?v=[0-9.-]+"><\/script>/.test(IDX));
+}
+
+// 13. 施設で足したタイル（0166・2026-12-06 本人指示）
+console.log('13 施設で足したタイル');
+{
+  const find = (v, h) => { for (const s of v.sections) for (const x of s.tiles) if (x.href === h) return { s: s.id, t: x }; return null; };
+  const A1 = { href: 'https://example.com/a', nm: '架空の外部', ic: '🔗', note: 'メモ', sec: 'sec-staff' };
+  const A2 = { href: 'my-page.html?x=1', nm: '架空の画面', sec: 'sec-resident', officeOnly: true };
+  const cfg = { ver: 1, add: [A1, A2] };
+  const v = M.arrange(DEF, cfg, 'admin');
+  const f1 = find(v, A1.href), f2 = find(v, A2.href);
+  t('13a 置き先の区分の末尾に出る', f1 && f1.s === 'sec-staff' && hrefs(v, 'sec-staff').slice(-1)[0] === A1.href && f2 && hrefs(v, 'sec-resident').slice(-1)[0] === A2.href);
+  t('13b https は別サイト（ext）・同じサイトは ext なし・名前と絵文字と説明が付く', f1.t.ext === true && !f2.t.ext && f1.t.nm === '架空の外部' && f1.t.ic === '🔗' && f1.t.note === 'メモ' && f1.t.custom === true);
+  t('13c 事務所専用を付けたタイルは事務所専用', f2.t.officeOnly === true && !f1.t.officeOnly);
+  t('13d 元の定義を書き換えない', JSON.stringify(DEF) === DEF_TEXT);
+  const v2 = M.arrange(DEF, { ver: 1, add: [A1, A2], order: { 'sec-staff': [A1.href] }, hide: { field: [A1.href] }, mv: { [A2.href]: 'sec-staff' } }, 'field');
+  t('13e 別の区分への移し先が効く', find(v2, A2.href) && find(v2, A2.href).s === 'sec-staff');
+  t('13f 現場で隠したタイルは現場に出ない（管理者には出る）', !find(v2, A1.href) && !!find(M.arrange(DEF, { ver: 1, add: [A1], hide: { field: [A1.href] } }, 'admin'), A1.href));
+  const v3 = M.arrange(DEF, { ver: 1, add: [A1], order: { 'sec-staff': [A1.href] } }, 'admin');
+  t('13g 並びの先頭に置ける', hrefs(v3, 'sec-staff')[0] === A1.href);
+  const bads = ['javascript:alert(1)', 'javascript:void0', 'data:text/html,x', '//evil.example/x', '/abs.html', '../x.html', 'http://example.com/', 'https://', 'https://x', 'a b.html', 'x.htm', 'sub/x.html', 'https://u@example.com/', 'JAVASCRIPT:x.html'];
+  const cb = M.clean({ ver: 1, add: bads.map((h) => ({ href: h, nm: 'x', sec: 'sec-staff' })) });
+  t('13h リンク先の形が違う1件は捨てる（javascript: ・data: ・// ・/ ・.. ・http: など）', cb.add.length === 0, cb.add);
+  t('13i リンク先の確かめ（tileHrefOk）', M.tileHrefOk('https://example.com/a?b=1#c') && M.tileHrefOk('x-y_1.html#top') && M.tileHrefOk('x.html?view=a') && bads.every((h) => !M.tileHrefOk(h)));
+  const c2 = M.clean({ ver: 1, add: [
+    { href: 'a.html', nm: 'あ'.repeat(21), sec: 'sec-staff' }, { href: 'b.html', nm: '', sec: 'sec-staff' },
+    { href: 'c.html', nm: 'c', sec: 'bad id' }, { href: 'd.html', nm: 'd\n', sec: 'sec-staff' },
+    { href: 'e.html', nm: 'e', sec: 'sec-staff', officeOnly: 'yes' }, { href: 'f.html', nm: 'f', sec: 'sec-staff', note: 'x'.repeat(41) },
+    { href: 'g.html', nm: 'g', sec: 'sec-staff', ic: '123456789' },
+    { href: 'ok.html', nm: 'ok', sec: 'sec-staff', adminOnly: true, due: 'x_due', ext: true },
+    { href: 'ok.html', nm: '2件目', sec: 'sec-staff' }, 'x', null] });
+  t('13j 形の違う1件・同じ href の2件目は捨て、残りは効かせる', c2.add.length === 1 && c2.add[0].href === 'ok.html' && c2.add[0].nm === 'ok', c2.add);
+  t('13k adminOnly・due・ext は受け取らない', !('adminOnly' in c2.add[0]) && !('due' in c2.add[0]) && !('ext' in c2.add[0]));
+  const many = M.clean({ ver: 1, add: Array.from({ length: M.ADD_MAX + 5 }, (_, i) => ({ href: 'p' + i + '.html', nm: 'p' + i, sec: 'sec-staff' })) });
+  t('13l 件数は ADD_MAX（' + M.ADD_MAX + '）まで', many.add.length === M.ADD_MAX);
+  // 既定と同じ href・同じファイル名の引き継ぎ
+  const vd = M.arrange(DEF, { ver: 1, add: [{ href: 'weight-record.html', nm: 'にせもの', sec: 'sec-staff' }] }, 'admin');
+  t('13m 既定のタイルと同じ href は捨てる（既定が勝つ・1枚だけ）', hrefs(vd, 'sec-staff').indexOf('weight-record.html') < 0 &&
+    vd.sections.reduce((n, s) => n + s.tiles.filter((x) => x.href === 'weight-record.html').length, 0) === 1);
+  const inh = M.arrange(DEF, { ver: 1, add: [
+    { href: 'staff-master.html?x=1', nm: '職員の別口', sec: 'sec-resident' },
+    { href: 'payroll.html#a', nm: '給与の別口', sec: 'sec-resident' },
+    { href: 'https://example.com/care/ats.html?y', nm: '採用の別口', sec: 'sec-resident' },
+    { href: 'connection-settings.html?a=1', nm: '接続の別口', sec: 'sec-resident' }] }, 'admin');
+  t('13n 同じファイル名の既定の事務所専用を引き継ぐ（? つき・区分ごと事務所専用の区分の画面も）', find(inh, 'staff-master.html?x=1').t.officeOnly === true && find(inh, 'connection-settings.html?a=1').t.officeOnly === true);
+  t('13o 同じファイル名の既定の管理者専用を引き継ぐ（# つき・https の住所でも）', find(inh, 'payroll.html#a').t.adminOnly === true && find(inh, 'https://example.com/care/ats.html?y').t.adminOnly === true);
+  const vf = M.view(DEF, { ver: 1, add: [{ href: 'staff-master.html?x=1', nm: '職員の別口', sec: 'sec-resident' }, { href: 'payroll.html#a', nm: '給与の別口', sec: 'sec-resident' }] }, 'field');
+  t('13p 現場のアカウントには引き継いだ事務所専用・管理者専用の足したタイルを出さない', !find(vf, 'staff-master.html?x=1') && !find(vf, 'payroll.html#a'));
+  const vo = M.view(DEF, { ver: 1, add: [{ href: 'payroll.html#a', nm: '給与の別口', sec: 'sec-resident' }] }, 'office');
+  t('13q 事務所のアカウントには管理者専用を引き継いだ足したタイルを出さない', !find(vo, 'payroll.html#a'));
+  const va = M.view(DEF, { ver: 1, add: [{ href: 'resident-master.html?view=x', nm: 'マスタの別口', sec: 'sec-staff' }, { href: 'https://example.com/x', nm: '外', sec: 'sec-staff' }] }, 'admin', ['ws']);
+  t('13r 施設で使うアプリの絞りも同じファイル名で効く（使わないアプリの足したタイルは出さない・表に無いものは出す）', !find(va, 'resident-master.html?view=x') && !!find(va, 'https://example.com/x'));
+  // 置き先が無い・消した区分
+  const vg = M.arrange(DEF, { ver: 1, add: [{ href: 'z.html', nm: 'z', sec: 'sec-nothere' }] }, 'admin');
+  t('13s 置き先の区分が無い時は最初の区分へ（ボタンを失わない）', find(vg, 'z.html') && find(vg, 'z.html').s === DEF.sections[0].id);
+  const vc = M.arrange(DEF, { ver: 1, sdef: { 'c-1': { mk: '', title: '架空の区分' } }, secs: ['c-1'], add: [{ href: 'z.html', nm: 'z', sec: 'c-1' }] }, 'admin');
+  t('13t 作った区分へも置ける', find(vc, 'z.html').s === 'c-1');
+  t('13u 設定なし（null）なら足したタイルは出ない＝既定の並びだけ', M.arrange(DEF, null, 'admin') === DEF);
+  // 控えから読む時も同じ確かめ
+  const c13 = load(Object.assign({ su_menu_v1: JSON.stringify({ role: 'admin', config: { ver: 1, add: [{ href: 'javascript:alert(1)', nm: 'x', sec: 'sec-staff' }, A1] } }) }, LOGIN)).readCache();
+  t('13v 端末の控えから読む時も形の違う1件を捨てる', !!c13 && c13.config.add.length === 1 && c13.config.add[0].href === A1.href, c13);
+  t('13w 名前の確かめ（cleanName）・帯の文（bandText）', M.cleanName(' 架空 ') === '架空' && M.cleanName(3) === '' && M.bandText('架空', 'admin') === '架空でログイン中（管理者）' && M.bandText('', 'field') === '現場としてログイン中' && M.bandText('架空', 'pending') === '');
+  t('13x who() は初めは空（名前を端末から読まない）', M.who().name === '' && M.who().role === null);
 }
 
 console.log(`\n合格 ${pass} / 不合格 ${fail}`);
