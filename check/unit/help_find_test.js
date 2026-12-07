@@ -48,6 +48,9 @@ for (const q of ['保存できない', '印刷が崩れる', 'ログインでき
   const r = C.search(IDX, q, '');
   t('依頼の言葉「' + q + '」で1件以上見つかる', r.list.length >= 1, r.list.slice(0, 3));
 }
+t('画面の旧い名前「入居調整」で打つと、今の名前「入居申込・調整」でも探す（本人指示 2026-12-07）',
+  C.termsOf('入居調整できない').some((x) => x.w === '入居申込調整' && x.own) && C.search(C.prep([{ sec: 'z', screen: 'z', title: '入居申込・調整の同期が止まる', text: '' }]), '入居調整', '').list.length === 1,
+  C.termsOf('入居調整できない'));
 t('「保存できない」はまとまり save に入り、画面の文「保存できたか確認できませんでした」の困りごとに当たる',
   C.topicsOf('保存できない')[0] === 'save' && C.search(IDX, '保存できない', '').list.some((x) => /保存できたか確認できませんでした/.test(x.title)));
 t('「印刷が崩れる」は print・「ログインできない」は login・「送信待ちが消えない」は unsent',
