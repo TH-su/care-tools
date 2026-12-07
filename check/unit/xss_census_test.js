@@ -193,6 +193,7 @@ const CENSUS = {
   "unsent.html": [],
   "unsent.js": [],   // 未送信の一覧（2026-11-14）: 代入なし（textContent だけ）
   "unsent-calc.js": [],
+  "tp-ai-diff-calc.js": [],   // 計画書のAIの案（前回との違い）の純関数（2026-12-07）: 代入なし（画面の部品に触らない）
   "enroll.js": [],
   "su-qr.js": [],
   "accounts.js": [],
