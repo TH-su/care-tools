@@ -927,7 +927,9 @@
       /* いつもの面接官（0035・2026-10-29）。面接を足す時に初めから入れておく。空なら入れない */
       defaultInterviewer: trim(nfkc(s.default_interviewer != null ? s.default_interviewer : s.defaultInterviewer)).slice(0, 80),
       /* 応募の知らせのメールの読み込み口（代表者の決定 2026-12-04）。決まった形の URL の時だけ持ち、違う形・無い時は空（ボタンを出さない） */
-      mailUrl: normMailUrl(s.mail_url != null ? s.mail_url : s.mailUrl)
+      mailUrl: normMailUrl(s.mail_url != null ? s.mail_url : s.mailUrl),
+      /* 経路ごとの費用（2026-12-08 本人指示・列 cost_json）。無い・崩れていれば空 */
+      costs: normCosts(s.cost_json != null ? s.cost_json : s.costs)
     };
   }
   /* 読み込み口の URL: 代表のアカウントの専用の GAS（https://script.google.com/macros/s/…/exec）の形だけ。前後の空白は除く。違えば '' */
@@ -1136,6 +1138,177 @@
     var any = (applicants || []).some(function (a) { var d = str(a && a.received_on); return d && d >= rg.from && d <= rg.to; });
     return any ? 'month' : 'all';
   }
+  /* ── 経路ごとの歩留まり・3か月定着・採用費用（2026-12-08 本人指示） ──
+     期間・経路・人数・金額だけを返し、氏名・電話・応募者の id は返さない。
+     経路は決まった名前（canonSource）にそろえ、表に無い書き方（紹介者の名字など）は「紹介」か「その他」に寄せる＝紙と画面に人の名前を出さない */
+  var PERIOD_KINDS = ['month', '3m', 'fy', 'pfy', 'all', 'year', 'custom'];
+  function periodRange2(kind, today, from, to) {
+    var o = ymd(today);
+    if (kind === 'pfy') {
+      if (!o) return { from: '', to: '' };
+      var y = o.m >= 4 ? o.y - 1 : o.y - 2;
+      return { from: y + '-04-01', to: (y + 1) + '-03-31' };
+    }
+    if (kind === 'custom') {
+      var f = isDate(from) ? from : '', t = isDate(to) ? to : '';
+      if (f && t && f > t) { var x = f; f = t; t = x; }
+      return { from: f, to: t };
+    }
+    return periodRange(kind, today);
+  }
+  /* 3か月の境目（入職日＋3か月・月末は丸める＝11/30 → 2/28） */
+  var RETAIN_MONTHS = 3;
+  /* 入職した1人の定着の判定（staffMap は職員ID → 退職日（'' は在籍）・読めていない時は null）
+     'yes' 定着／'no' 3か月より前に退職／'wait' まだ3か月たっていない（分母に入れない）／'unknown' 確かめられない */
+  function retainState(a, staffMap, today) {
+    if (!a || !isDate(a.start_on) || !isDate(today)) return 'unknown';
+    var edge = addMonths(a.start_on, RETAIN_MONTHS);
+    if (edge > today) return 'wait';
+    if (!staffMap || typeof staffMap !== 'object') return 'unknown';
+    var id = trim(a.staff_id);
+    if (!id || !Object.prototype.hasOwnProperty.call(staffMap, id)) return 'unknown';
+    var r = str(staffMap[id]);
+    if (!r) return 'yes';
+    if (!isDate(r)) return 'unknown';
+    return r < edge ? 'no' : 'yes';
+  }
+  /* 費用の設定: { 経路の決まった名前: {monthly 月額, perHire 入職1人の成功報酬, from 'YYYY-MM' 掲載の始まり, to 'YYYY-MM' 終わり} }。
+     金額は 0〜10,000,000 円の整数。崩れた経路はその分だけ捨てる。決まった名前でない経路・「その他」以外の知らない名前は捨てる */
+  var COST_MAX = 10000000, COST_KEYS_MAX = 40;
+  function costAmount(v) {
+    if (v === '' || v == null) return 0;
+    var n = Number(typeof v === 'string' ? nfkc(v).replace(/[,，円\s]/g, '') : v);
+    return isFinite(n) && n >= 0 && n <= COST_MAX && Math.floor(n) === n ? n : null;
+  }
+  function normCosts(o) {
+    var out = {};
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return out;
+    var n = 0;
+    Object.keys(o).forEach(function (k) {
+      if (n >= COST_KEYS_MAX || SOURCE_NAMES.indexOf(k) < 0) return;
+      var c = o[k];
+      if (!c || typeof c !== 'object' || Array.isArray(c)) return;
+      var m = costAmount(c.monthly), h = costAmount(c.perHire);
+      var f = str(c.from), t = str(c.to);
+      if (m === null || h === null || (f && !isYm(f)) || (t && !isYm(t))) return;
+      if (f && t && f > t) return;
+      if (!m && !h) return;
+      out[k] = { monthly: m, perHire: h, from: f, to: t };
+      n++;
+    });
+    return out;
+  }
+  /* 期間に入る月の数（from・to は 'YYYY-MM-DD'。日の途中で始まる・終わる月も1か月と数える） */
+  function monthsIn(fromYm, toYm) {
+    if (!isYm(fromYm) || !isYm(toYm) || fromYm > toYm) return 0;
+    var a = fromYm.split('-'), b = toYm.split('-');
+    return (+b[0] - +a[0]) * 12 + (+b[1] - +a[1]) + 1;
+  }
+  /* 1つの経路の月額の掛かる月数＝期間と掲載の期間の重なり（仮置き）。
+     期間が月の途中（1日でない日）から始まる時は、その月を数えず次の月から（「3か月」が4か月にならない）。
+     期間の始まりも掲載の始まりも無い（全期間で始まりが空）時は、何か月分か決められないので null（月額を入れない・画面で知らせる）。
+     終わりが無い時は今日の月まで */
+  function feeMonths(c, rg, firstYm, todayYm) {
+    var pf = '';
+    if (rg.from) { pf = rg.from.slice(0, 7); if (rg.from.slice(8, 10) !== '01' && isYm(pf)) pf = ymAdd(pf, 1); }
+    var pt = rg.to ? rg.to.slice(0, 7) : todayYm;
+    var f = c.from || '', t = c.to || todayYm;
+    if (!pf && !f) return null;
+    var s = pf && f ? (pf > f ? pf : f) : (pf || f);
+    var e = pt < t ? pt : t;
+    return monthsIn(s, e);
+  }
+  /* 段階を通った数え方: 先の段階に進んだ人は前の段階も通ったと数える（面接の記録が無い内定・取り込みの入職を含む）。
+     歩留まりは1つ前の段階との比（面接÷応募・内定÷面接・入職÷内定・定着÷定着を判定できた入職） */
+  function passOf(a) {
+    var k = countsOf(a), hired = k.hired || a.legacy_hired === true;
+    var offered = hired || k.accepted;
+    return { interviewed: offered || k.interviewed, offered: offered, hired: hired };
+  }
+  /* applicants: [{sources, received_on, stage, reached, interviews, interview_on, legacy_hired, start_on, staff_id}]
+     staffMap: 職員ID → 退職日（null は職員マスタを読めていない）。costs: normCosts の形 */
+  function sourceYield(applicants, opt) {
+    opt = opt || {};
+    var today = str(opt.today), rg = opt.range || { from: '', to: '' }, costs = normCosts(opt.costs);
+    var all = (applicants || []).filter(Boolean);
+    var list = all.filter(function (a) {
+      var d = str(a.received_on);
+      if (!d) return !rg.from && !rg.to;
+      return (!rg.from || d >= rg.from) && (!rg.to || d <= rg.to);
+    });
+    var firstYm = '';
+    all.forEach(function (a) { var d = str(a.received_on); if (isDate(d) && (!firstYm || d.slice(0, 7) < firstYm)) firstYm = d.slice(0, 7); });
+    var todayYm = isDate(today) ? today.slice(0, 7) : '';
+    if (!firstYm) firstYm = todayYm;
+    var blank = function (s) { return { source: s, n: 0, interviewed: 0, offered: 0, hired: 0, retained: 0, left: 0, wait: 0, unknown: 0, judged: 0 }; };
+    var by = {}, tot = blank('合計'), multi = 0;
+    var add = function (b, p, rs) {
+      b.n++;
+      if (p.interviewed) b.interviewed++;
+      if (p.offered) b.offered++;
+      if (p.hired) {
+        b.hired++;
+        if (rs === 'yes') { b.retained++; b.judged++; }
+        else if (rs === 'no') { b.left++; b.judged++; }
+        else if (rs === 'wait') b.wait++;
+        else b.unknown++;
+      }
+    };
+    list.forEach(function (a) {
+      var p = passOf(a), rs = p.hired ? retainState(a, opt.staffMap, today) : '';
+      add(tot, p, rs);
+      var seen = {};
+      var srcs = (Array.isArray(a.sources) ? a.sources : []).map(canonSource).filter(function (s) { if (!s || seen[s]) return false; seen[s] = 1; return true; });
+      if (!srcs.length) srcs = ['（経路なし）'];
+      if (srcs.length > 1) multi++;
+      srcs.forEach(function (s) { add(by[s] || (by[s] = blank(s)), p, rs); });
+    });
+    /* 費用の設定があって期間に応募が無い経路も、費用が掛かっていれば行を出す */
+    Object.keys(costs).forEach(function (s) { if (!by[s] && costs[s].monthly > 0 && feeMonths(costs[s], rg, firstYm, todayYm) > 0) by[s] = blank(s); });
+    /* 定着1人あたりは、その行に判定待ち・確かめられない方がいない時だけ出す（まだ分からない方の費用を定着した方だけで割らない） */
+    var perRet = function (b) { return b.cost != null && b.retained > 0 && !b.wait && !b.unknown ? Math.round(b.cost / b.retained) : null; };
+    var monthTot = 0, anyCost = false, noFrom = [];
+    var rows = Object.keys(by).map(function (s) {
+      var b = by[s], c = costs[s];
+      if (c) {
+        var mo = c.monthly ? feeMonths(c, rg, firstYm, todayYm) : 0;
+        b.noFrom = mo === null;
+        if (b.noFrom) noFrom.push(s);
+        b.months = mo || 0;
+        b.cost = c.monthly * b.months + c.perHire * b.hired;
+        monthTot += c.monthly * b.months; anyCost = true;
+      } else { b.months = 0; b.cost = null; b.noFrom = false; }
+      b.perHired = b.cost != null && b.hired > 0 ? Math.round(b.cost / b.hired) : null;
+      b.perRetained = perRet(b);
+      b.few = b.n < 10;
+      return b;
+    }).sort(function (x, y) { return y.n - x.n || (x.source < y.source ? -1 : 1); });
+    /* 合計の成功報酬は1人1回: 経路が2つ以上の方は、費用を入れた経路のうちいちばん高い成功報酬を1回だけ数える（仮置き） */
+    var hireFee = 0;
+    list.forEach(function (a) {
+      if (!passOf(a).hired) return;
+      var top = 0;
+      (Array.isArray(a.sources) ? a.sources : []).map(canonSource).forEach(function (s) { if (costs[s] && costs[s].perHire > top) top = costs[s].perHire; });
+      hireFee += top;
+    });
+    var costTot = monthTot + hireFee;
+    tot.cost = anyCost ? costTot : null;
+    tot.perHired = anyCost && tot.hired > 0 ? Math.round(costTot / tot.hired) : null;
+    tot.perRetained = anyCost ? perRet(tot) : null;
+    tot.noFrom = noFrom.length > 0;
+    return { rows: rows, tot: tot, multiSource: multi, noFrom: noFrom, staffRead: !!(opt.staffMap && typeof opt.staffMap === 'object'), range: { from: rg.from || '', to: rg.to || '' } };
+  }
+  /* 前の段階との比（'—' は前の段階が0） */
+  function stepRate(num, den) {
+    if (!(den > 0)) return '—';
+    return Math.round(num * 100 / den) + '%';
+  }
+  /* 金額の表示（null は「—」） */
+  function yen(n) {
+    if (n == null || !isFinite(n)) return '—';
+    return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '円';
+  }
+
   /* 選考ボードに出さない方: 取り込み元で入職済み・入職日（start_on）が60日より前の入職完了（「終わった人」の一覧に出す） */
   var BOARD_HIRED_DAYS = 60;
   function boardHidden(a, today) {
@@ -1500,6 +1673,9 @@
     EVAL_NOTE_MAX: EVAL_NOTE_MAX, EVAL_NG: EVAL_NG, normEvalNotes: normEvalNotes, evalNgHits: evalNgHits, evalNgCheck: evalNgCheck,
     evalCompare: evalCompare, jobList: jobList,
     scheduleBuckets: scheduleBuckets, periodRange: periodRange, rate: rate, funnel: funnel,
+    PERIOD_KINDS: PERIOD_KINDS, periodRange2: periodRange2, RETAIN_MONTHS: RETAIN_MONTHS, retainState: retainState,
+    COST_MAX: COST_MAX, costAmount: costAmount, normCosts: normCosts, monthsIn: monthsIn, feeMonths: feeMonths,
+    passOf: passOf, sourceYield: sourceYield, stepRate: stepRate, yen: yen,
     retainUntil: retainUntil, purgeable: purgeable, purgeLogRow: purgeLogRow, decodeCsv: decodeCsv,
     parsePosting: parsePosting, postingDup: postingDup,
     normMailUrl: normMailUrl, mailResult: mailResult, mailRows: mailRows, mailText: mailText, mailSite: mailSite, mailName: mailName, MAIL_MAX: MAIL_MAX, MAIL_TEXT_MAX: MAIL_TEXT_MAX, MAIL_GUESS_WARN: MAIL_GUESS_WARN,

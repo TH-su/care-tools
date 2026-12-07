@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-cu6icZapAo7lMIHu3ymgSGmecauzVsbdImThuE2hIbo='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-JIIiBgm5nsoextpVjxMhl1sedR99mfoFHcSXOjQQClU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
@@ -11,7 +11,7 @@
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="staff-master-calc.js?v=2026-12-06">
-<link rel="preload" as="script" href="ats-calc.js?v=2026-12-06">
+<link rel="preload" as="script" href="ats-calc.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
@@ -37,7 +37,7 @@
 <script src="su-facility.js?v=2026-12-06"></script>
 <script src="su-print.js?v=2026-11-13"></script>
 <script src="staff-master-calc.js?v=2026-12-06"></script>
-<script src="ats-calc.js?v=2026-12-06"></script>
+<script src="ats-calc.js?v=2026-12-08"></script>
 <style>
 /* 採用管理（2026-10-26 代表者承認の凍結仕様 v1）。
    色は担当者会議のページと同じ濃さ（コントラスト7:1目標）。ライト固定。段階は色でなく番号と名前で示す。
@@ -174,6 +174,12 @@ h3{font-size:1.0625rem; margin:14px 0 6px}
 .tbl th{background:var(--g1)}
 .tbl td.num,.tbl th.num{text-align:right; white-space:nowrap}
 .tbl tr.few td{color:var(--g6)}
+/* 経路ごとの歩留まりと採用費用（2026-12-08 本人指示）: 数の下に前の段階との比を小さく出す */
+.ys td small,.pv-t td small{display:block; color:var(--g6); font-size:.8125em; font-weight:400}
+.ys tr.ys-tot td,.pv-t tr.ys-tot td{font-weight:700; border-top:2px solid var(--g5)}
+.cost-t input{width:8.5em}
+@media screen{ .ys{min-width:760px} .ys th:first-child,.ys td:first-child{white-space:nowrap} .cost-t{min-width:640px} .cost-t th:first-child{white-space:nowrap} }
+.cost-t input[type="month"]{width:10em}
 .tbl-wrap{overflow-x:auto}
 .tbl caption{text-align:left; font-weight:700; padding:4px 0}
 .imp-sum{display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:10px; margin:8px 0}
@@ -277,6 +283,8 @@ body.split .pane{width:50vw}
 .pv-t th{background:#eee}
 .pv-box{height:5em}
 .pv-sc{white-space:nowrap; letter-spacing:.6em}
+.pv-t td.num,.pv-t th.num{text-align:right; white-space:nowrap}
+.pv p{margin:.2em 0 .4em}
 @media print{
   html,body{background:#fff !important}
   body{padding:0 !important}
@@ -606,6 +614,9 @@ var importStaff='';     // 試算の時に職員マスタの一覧を読めた�
 var importMsg='';
 var dashPeriod='';      // 集計の期間（'' は未選択＝初めて開いた時に今月の件数で決める）
 var stageLog=null;      // 集計のための段階の履歴（応募者の id と移った先だけ）
+var dashFrom='', dashTo='';   // 集計の「期間を指定」の始まりと終わり（メモリだけ・端末に残さない）
+var stfRetire=null, stfRetireState='', stfRetireGen=-1;   // 3か月定着のための職員マスタの退職日（職員ID → 日付だけ・メモリだけ）
+var costCol=true;       // 設定の表に経路ごとの費用の列（0181）があるか
 var chartObj=null;
 var chartLoading=null;
 var edDirty=false;      // 詳細の入力を保存していない
@@ -827,6 +838,7 @@ function loadAll_(){
     if(my!==gen) return;
     apps=rows_(r[0]); ivs=rows_(r[1]); cmpData=null;
     var st=rows_(r[2]); settings=AtsCalc.normSettings(st[0]||null);
+    costCol=!st[0]||Object.prototype.hasOwnProperty.call(st[0],'cost_json');   /* 行があって列が無い＝0181 の前 */
     myUid=(r[3]&&r[3].data&&r[3].data.session&&r[3].data.session.user&&r[3].data.session.user.id)||'';
     view='app';
     $('a-gate').hidden=true; $('a-app').hidden=false;
@@ -896,7 +908,7 @@ function setTab_(t){
   mailDrop_();   /* タブを変えたらメールから読んだ一覧を捨てる */
   tab=t; saveView_(t);
   try{ if(location.hash!=='#'+t) history.replaceState(null,'','#'+t); }catch(e){ atsNote_('タブの印', e); }
-  try{ if(window.SUPrint) SUPrint.setActive(t==='sched'?'sched':null); }catch(e){ atsNote_('印刷の対象', e); }
+  try{ if(window.SUPrint) SUPrint.setActive(t==='sched'?'sched':(t==='dash'?'dash':null)); }catch(e){ atsNote_('印刷の対象', e); }
   paintAll_();
 }
 function onHash_(){ var t=tabFromHash_()||'board'; if(t!==tab) setTab_(t); }
@@ -2652,6 +2664,11 @@ function definePrint_(){
     when:function(){ return view==='app'&&tab==='sched'&&!printIv; },
     before:function(){ var p=$('a-print'); if(p) p.innerHTML=printSchedHtml_(); },
     after:function(){ var p=$('a-print'); if(p) p.innerHTML=''; }});
+  SUPrint.define('dash',{label:'採用の集計',paper:'A4 landscape',margin:10,root:'#a-print',
+    fit:{mode:'height',cssVar:'--ap-fs',base:11,min:7,max:12,step:0.25},
+    when:function(){ return view==='app'&&tab==='dash'&&!printIv; },
+    before:function(){ var p=$('a-print'); if(p) p.innerHTML=printDashHtml_(); },
+    after:function(){ var p=$('a-print'); if(p) p.innerHTML=''; }});
   SUPrint.define('evalsheet',{label:'面接評価シート',paper:'A4 portrait',margin:10,root:'#a-print',
     fit:{mode:'height',cssVar:'--ap-fs',base:13,min:8,max:16,step:0.25},
     when:function(){ return view==='app'&&!!printIv; },
@@ -2677,17 +2694,80 @@ function loadStageLog_(){
     stageLog=rows_(r); if(tab==='dash') paintDash_();
   })['catch'](function(e){ atsNote_('段階の履歴', e); stageLog=[]; if(tab==='dash') paintDash_(); });
 }
-var DASH_PERIODS=[['month','今月'],['3m','3か月'],['fy','今年度'],['all','全期間'],['year','年ごと']];
+var DASH_PERIODS=[['month','今月'],['3m','3か月'],['fy','今年度'],['pfy','前年度'],['all','全期間'],['year','年ごと'],['custom','期間を指定']];
 function dashData_(){
   var reached={}, ivn={};
   (stageLog||[]).forEach(function(l){ var k=l.applicant_id; if(AtsCalc.stageRank(l.to_stage)>AtsCalc.stageRank(reached[k])) reached[k]=l.to_stage; });
   ivs.forEach(function(v){ ivn[v.applicant_id]=(ivn[v.applicant_id]||0)+1; });
-  var list=apps.map(function(a){ return {stage:a.stage,sources:a.sources,received_on:a.received_on,reached:reached[a.id]||'',interviews:ivn[a.id]||0,legacy_hired:a.legacy_hired===true,interview_on:a.interview_on||''}; });
-  var rg=AtsCalc.periodRange(dashPeriod,today_());
+  /* 集計に渡すのは段階・経路・日付・職員IDだけ（氏名・電話は渡さない） */
+  var list=apps.map(function(a){ return {stage:a.stage,sources:a.sources,received_on:a.received_on,reached:reached[a.id]||'',interviews:ivn[a.id]||0,legacy_hired:a.legacy_hired===true,interview_on:a.interview_on||'',start_on:a.start_on||'',staff_id:a.staff_id||''}; });
+  var rg=AtsCalc.periodRange2(dashPeriod,today_(),dashFrom,dashTo);
   var f=AtsCalc.funnel(list,rg.from,rg.to);
   if(dashPeriod==='year') f.years=AtsCalc.yearTable(list);
+  f.range=rg;
+  f.yield=AtsCalc.sourceYield(list,{today:today_(),range:rg,staffMap:stfRetire,costs:settings&&settings.costs});
+  f.needStaff=apps.some(function(a){ return a&&(a.stage==='hired'||a.legacy_hired===true)&&a.staff_id; });
   return f;
 }
+/* 3か月定着のために職員マスタの一覧を1回読み、職員ID → 退職日だけを持つ（氏名などは捨てる・端末に残さない）。
+   読めない時は定着を「確かめられない」に数える（0 と言わない） */
+function loadRetire_(){
+  if(stfRetireState==='loading'&&stfRetireGen===gen) return;
+  var my=gen; stfRetireState='loading'; stfRetireGen=gen;
+  stfEnsure_().then(function(ok){ return ok?stfPost_({action:'list'},45000):Promise.reject({nocfg:true}); }).then(function(d){
+    if(my!==gen) return;
+    if(!(d&&d.ok===true&&Array.isArray(d.rows))) throw {noAnswer:true,why:'一覧を読めません'};
+    var m={};
+    d.rows.forEach(function(r){
+      var id=r&&r.id!=null?String(r.id).trim():''; if(!id) return;
+      var raw=String(r.retireDate==null?'':r.retireDate).trim(), nd=!raw?'':(AtsCalc.isDate(raw)?raw:(/^\d{4}-\d{2}-\d{2}T/.test(raw)?jstDate_(raw):AtsCalc.normDate(raw)));
+      m[id]=raw?(nd&&AtsCalc.isDate(nd)?nd:'?'):'';
+    });
+    stfRetire=m; stfRetireState='ok';
+    if(tab==='dash') paintDash_();
+  })['catch'](function(e){
+    if(my!==gen) return;
+    if(!(e&&(e.noAnswer||e.nocfg))) atsNote_('定着の職員マスタの一覧', e);
+    stfRetire=null; stfRetireState=(e&&e.nocfg)?'nocfg':'ng';
+    if(tab==='dash') paintDash_();
+  });
+}
+/* 時刻つきの日付（2026-03-30T15:00:00.000Z など）→ 日本時間の日付。読めなければ '' */
+function jstDate_(v){ var t=Date.parse(v); if(!isFinite(t)) return ''; return new Date(t+9*3600*1000).toISOString().slice(0,10); }
+/* 設定の箱を描き直す時、保存しなかった方の欄の入力を残す（ids の頭が prefix の欄だけ・メモリだけ） */
+function keepInputs_(prefix){
+  var p=$('p-settings'), keep={};
+  if(p&&p.querySelectorAll) Array.prototype.forEach.call(p.querySelectorAll('input,textarea'),function(e){ if(e.id&&e.id.indexOf(prefix)===0) keep[e.id]=e.value; });
+  return function(){ Object.keys(keep).forEach(function(id){ var e=$(id); if(e) e.value=keep[id]; }); };
+}
+function periodText_(rg){
+  if(!rg||(!rg.from&&!rg.to)) return '全期間';
+  return (rg.from||'はじめ')+' 〜 '+(rg.to||'今日');
+}
+/* 経路ごとの歩留まりと採用費用の表（画面と紙で同じ表・氏名は出さない）。cls は table の class */
+function yieldTable_(y,cls){
+  var cell=function(n,prev){ return '<td class="num">'+esc(n)+(prev==null?'':'<small>'+esc(AtsCalc.stepRate(n,prev))+'</small>')+'</td>'; };
+  var ret=function(b){
+    var main=b.judged>0?b.retained+'/'+b.judged+'（'+AtsCalc.stepRate(b.retained,b.judged)+'）':(b.hired?'—':'0');
+    var sub=[]; if(b.wait) sub.push('判定待ち'+b.wait); if(b.unknown) sub.push('確かめられない'+b.unknown);
+    return '<td class="num">'+esc(main)+(sub.length?'<small>'+esc(sub.join('・'))+'</small>':'')+'</td>';
+  };
+  var money=function(b){ return '<td class="num">'+esc(AtsCalc.yen(b.cost))+(b.months?'<small>'+esc('月額×'+b.months+'か月')+'</small>':(b.noFrom?'<small>'+esc('月額は入れていません')+'</small>':''))+'</td><td class="num">'+esc(AtsCalc.yen(b.perHired))+'</td><td class="num">'+esc(AtsCalc.yen(b.perRetained))+'</td>'; };
+  var row=function(b,tot){ return '<tr class="'+(tot?'ys-tot':(b.few?'few':''))+'"><td>'+esc(b.source)+(!tot&&b.few?'（少数）':'')+'</td>'+cell(b.n,null)+cell(b.interviewed,b.n)+cell(b.offered,b.interviewed)+cell(b.hired,b.offered)+ret(b)+money(b)+'</tr>'; };
+  return '<table class="'+cls+'"><thead><tr><th scope="col">経路</th><th scope="col" class="num">応募</th><th scope="col" class="num">面接</th><th scope="col" class="num">内定</th><th scope="col" class="num">入職</th><th scope="col" class="num">3か月定着</th>'+
+    '<th scope="col" class="num">費用</th><th scope="col" class="num">入職1人あたり</th><th scope="col" class="num">定着1人あたり</th></tr></thead><tbody>'+
+    (y.rows.length?y.rows.map(function(b){ return row(b,false); }).join('')+row(y.tot,true):'<tr><td colspan="9">この期間の応募はありません。</td></tr>')+'</tbody></table>';
+}
+function yieldNotes_(y){
+  return ['面接・内定・入職の下の小さな数は、1つ前の段階からの歩留まり（面接÷応募・内定÷面接・入職÷内定）です。先の段階に進んだ方は、記録が無くても前の段階を通ったと数えます。',
+    '3か月定着は、入職日から3か月たった方のうち、その日より前に職員マスタで退職していない方です（定着÷3か月たった入職）。3か月たっていない方は「判定待ち」、職員マスタにつながっていない・読めない方は「確かめられない」に数え、率に入れません。',
+    '費用は「設定」の経路ごとの費用から、月額×月数＋成功報酬×入職の人数で出します。月数は、期間と掲載の期間が重なる月の数です（期間が月の途中から始まる時は次の月から数えます）。期間が「全期間」で掲載の始まりが空の経路は、何か月分か決められないため月額を入れません（成功報酬だけ）。',
+    '定着1人あたりは、その行に「判定待ち」「確かめられない」の方がいない時だけ出します。',
+    (y.multiSource?'経路が2つ以上の応募（'+y.multiSource+'件）は、それぞれの経路に1件ずつ数えます（成功報酬もそれぞれの経路の行に入ります）。合計の行は1人を1回だけ数え、成功報酬もその方の経路のうちいちばん高い額を1回だけ入れます。':'合計の行は1人を1回だけ数えます。'),
+    '上の人数の「面接」は面接の記録がある方だけを数え、この表は先の段階に進んだ方も面接を通ったと数えるため、数が違うことがあります。',
+    '経路は決まった名前にそろえ、表に無い書き方は「紹介」か「その他」にまとめます。10件未満の経路は灰色で「少数」と出します。'];
+}
+
 /* ═══════════ 評価の比較（同じ職種の応募者を項目ごとに並べる・2026-12-06 本人指示） ═══════════
    読むのは ats_eval_compare（0165）。返るのは自分が入れた評価と、自分が提出済みの面接のほかの方の提出済みだけ
    （自分の評価を出す前にほかの評価を見ない決まり＝ats_eval_peek と同じ門）。出せなかった件数は hidden で知らせる。
@@ -2753,6 +2833,31 @@ function paintCmp_(){
   p.innerHTML=h;
 }
 
+function dashYieldHtml_(f){
+  var y=f.yield, st='';
+  if(f.needStaff){
+    if(stfRetireState==='loading') st='<p class="muted" role="status">3か月定着のために職員マスタの一覧を読んでいます…</p>';
+    else if(stfRetireState==='nocfg'||stfRetireState==='ng') st='<p class="msg warn">職員マスタを読めないため、3か月定着は「確かめられない」に数えています。'+(stfRetireState==='nocfg'?'この端末では職員マスタの接続先が見つかりません。':'')+' <button type="button" class="btn sm" data-act="dash-stf">職員マスタを読み直す</button></p>';
+  }
+  var hasCost=settings&&settings.costs&&Object.keys(settings.costs).length>0;
+  var cn=!costCol?'<p class="msg warn">経路ごとの費用はまだ使えません（データベースの更新が必要です）。人数と歩留まりは出ています。</p>'
+    :(hasCost?(y.noFrom&&y.noFrom.length?'<p class="msg warn">'+esc('「'+y.noFrom.join('」「')+'」は掲載の始まりが空のため、全期間の月額を入れていません。「設定」の「経路ごとの費用」で掲載の始まりを入れるか、期間を選んでください。')+'</p>':''):'<p class="hint">費用は「設定」の「経路ごとの費用」で月額や成功報酬を入れると出ます。</p>');
+  return '<section class="d-ys"><h3>経路ごとの歩留まりと採用費用</h3>'+st+cn+
+    '<div class="tbl-wrap" role="region" aria-label="経路ごとの歩留まりと採用費用の表" tabindex="0">'+yieldTable_(y,'tbl ys')+'</div>'+
+    '<details class="d-defs"><summary>歩留まり・定着・費用の数え方</summary>'+yieldNotes_(y).map(function(t){ return '<p class="hint">'+esc(t)+'</p>'; }).join('')+'</details></section>';
+}
+/* 集計の紙（A4 横）。期間・人数・経路ごとの表だけで、氏名は出さない */
+function printDashHtml_(){
+  var f=dashData_(), t=f.tot||{}, lab='';
+  DASH_PERIODS.forEach(function(x){ if(x[0]===dashPeriod) lab=x[1]; });
+  var kp=[['応募',t.n],['面接',t.interviewed],['内定',t.offered],['採用',t.accepted],['入職',t.hired],['辞退',t.declined]];
+  return '<div class="pv"><h1 class="su-print-head-host">採用の集計（'+esc(today_())+' 現在）<span class="su-print-head su-print-head-abs at-fac" data-su-print-head="name"></span></h1>'+
+    '<p>期間（受付日）：'+esc(lab)+(periodText_(f.range)!==lab?'（'+esc(periodText_(f.range))+'）':'')+'</p>'+
+    '<table class="pv-t"><thead><tr>'+kp.map(function(k){ return '<th class="num">'+esc(k[0])+'</th>'; }).join('')+'</tr></thead><tbody><tr>'+kp.map(function(k){ return '<td class="num">'+esc(k[1]==null?0:k[1])+'</td>'; }).join('')+'</tr></tbody></table>'+
+    '<h2>経路ごとの歩留まりと採用費用</h2>'+yieldTable_(f.yield,'pv-t')+
+    yieldNotes_(f.yield).map(function(x){ return '<p style="font-size:.85em">'+esc(x)+'</p>'; }).join('')+
+    (f.needStaff&&stfRetireState!=='ok'?'<p style="font-size:.85em">'+(stfRetireState==='loading'?'職員マスタを読んでいる途中のため':'職員マスタを読めなかったため')+'、3か月定着は「確かめられない」に数えています。</p>':'')+'</div>';
+}
 function paintDash_(){
   var p=$('p-dash'); if(!p) return;
   if(stageLog==null){ p.innerHTML='<h2>集計</h2><p class="muted">読み込んでいます…</p>'; loadStageLog_(); return; }
@@ -2760,7 +2865,11 @@ function paintDash_(){
   var f=dashData_(), all=AtsCalc.STAGES.concat(AtsCalc.END_STAGES);
   var per=DASH_PERIODS;
   var t=f.tot||{}, kp=function(k,v){ return '<div class="kp"><dt>'+esc(k)+'</dt><dd>'+esc(v==null?0:v)+'</dd></div>'; };
-  var html='<div class="bar d-bar"><h2>集計</h2><div class="fi inl"><label for="dash-per">期間（受付日）</label><select id="dash-per">'+per.map(function(x){ return '<option value="'+x[0]+'"'+(x[0]===dashPeriod?' selected':'')+'>'+esc(x[1])+'</option>'; }).join('')+'</select></div></div>'+
+  if(f.needStaff&&!stfRetireState) loadRetire_();
+  var html='<div class="bar d-bar"><h2>集計</h2><div class="fi inl"><label for="dash-per">期間（受付日）</label><select id="dash-per">'+per.map(function(x){ return '<option value="'+x[0]+'"'+(x[0]===dashPeriod?' selected':'')+'>'+esc(x[1])+'</option>'; }).join('')+'</select></div>'+
+    (dashPeriod==='custom'?'<div class="fi inl"><label for="dash-from">始まり</label><input id="dash-from" type="date" value="'+esc(dashFrom)+'"></div><div class="fi inl"><label for="dash-to">終わり</label><input id="dash-to" type="date" value="'+esc(dashTo)+'"></div>':'')+
+    '<span class="muted">'+esc(periodText_(f.range))+'</span>'+
+    '<button type="button" class="btn pc-only" data-act="print-dash">集計を印刷</button></div>'+
     '<dl class="kps" aria-label="この期間の人数（1人を1回だけ数える）">'+kp('応募',t.n)+kp('面接',t.interviewed)+kp('内定',t.offered)+kp('採用',t.accepted)+kp('入職',t.hired)+kp('辞退',t.declined)+'</dl>'+
     (f.years?'<h3>年ごと（受付日の年）</h3><div class="tbl-wrap"><table class="tbl"><thead><tr><th>年</th><th class="num">応募</th><th class="num">面接</th><th class="num">採用</th><th class="num">入職</th><th class="num">辞退</th></tr></thead><tbody>'+
       (f.years.length?f.years.map(function(y){ return '<tr><td>'+esc(y.year)+'</td><td class="num">'+esc(y.n)+'</td><td class="num">'+esc(y.interviewed)+'</td><td class="num">'+esc(y.accepted)+'</td><td class="num">'+esc(y.hired)+'</td><td class="num">'+esc(y.declined)+'</td></tr>'; }).join(''):'<tr><td colspan="6">応募はありません。</td></tr>')+'</tbody></table></div>':'')+
@@ -2769,6 +2878,7 @@ function paintDash_(){
     '<section class="d-src"><h3>経路ごと</h3><div class="tbl-wrap"><table class="tbl"><thead><tr><th>経路</th><th class="num">応募</th><th class="num">面接率</th><th class="num">内定率</th><th class="num">採用率</th><th class="num">入職率</th><th class="num">辞退率</th></tr></thead><tbody>'+
     (f.sources.length?f.sources.map(function(s){ return '<tr'+(s.few?' class="few"':'')+'><td>'+esc(s.source)+(s.few?'（少数）':'')+'</td><td class="num">'+esc(s.n)+'</td><td class="num">'+esc(AtsCalc.rate(s.interviewed,s.n))+'</td><td class="num">'+esc(AtsCalc.rate(s.offered,s.n))+'</td><td class="num">'+esc(AtsCalc.rate(s.accepted,s.n))+'</td><td class="num">'+esc(AtsCalc.rate(s.hired,s.n))+'</td><td class="num">'+esc(AtsCalc.rate(s.declined,s.n))+'</td></tr>'; }).join('')
       :'<tr><td colspan="7">この期間の応募はありません。</td></tr>')+'</tbody></table></div></section></div>'+
+    dashYieldHtml_(f)+
     '<details class="d-defs"><summary>率の数え方</summary>'+
     '<p class="hint">面接率＝面接の記録がある人（取り込みで入れた面接日を含む）／応募。</p>'+
     '<p class="hint">内定率＝内定以上に進んだ人／応募。</p>'+
@@ -2980,8 +3090,46 @@ function paintSettings_(){
     '<div class="fi" style="max-width:520px"><label for="set-iv">いつもの面接官（面接を足す時に初めから入る。臨時の時だけ面接の欄で打ち替える）</label><input id="set-iv" type="text" maxlength="80" value="'+esc(settings.defaultInterviewer)+'"></div>'+
     '<div class="fi" style="max-width:520px"><label for="set-mail">応募の知らせのメールの読み込み口（URL）</label><input id="set-mail" type="url" inputmode="url" maxlength="300" autocomplete="off" spellcheck="false" value="'+esc(settings.mailUrl)+'" aria-describedby="set-mail-h">'+
     '<p class="hint" id="set-mail-h">代表のアカウントの専用の読み込み口（https://script.google.com/macros/s/…/exec）を入れると、「応募の知らせから足す」に「メールから読み込む」が出ます。空にすると出しません。</p></div>'+
-    '<button type="button" class="btn pri" data-act="save-settings">設定を保存</button></div>';
+    '<button type="button" class="btn pri" data-act="save-settings">設定を保存</button>'+costEditorHtml_()+'</div>';
   p.innerHTML=html;
+}
+/* 経路ごとの費用（2026-12-08 本人指示）。集計の「経路ごとの歩留まりと採用費用」に使う。人の情報は入れない */
+function costEditorHtml_(){
+  var c=settings.costs||{};
+  var rows=AtsCalc.SOURCE_NAMES.map(function(n,i){
+    var v=c[n]||{};
+    return '<tr><th scope="row">'+esc(n)+'</th>'+
+      '<td><input id="cost-m-'+i+'" type="text" inputmode="numeric" maxlength="11" value="'+esc(v.monthly?v.monthly:'')+'" aria-label="'+esc(n)+'の月額（円）"></td>'+
+      '<td><input id="cost-h-'+i+'" type="text" inputmode="numeric" maxlength="11" value="'+esc(v.perHire?v.perHire:'')+'" aria-label="'+esc(n)+'の成功報酬（入職1人あたり・円）"></td>'+
+      '<td><input id="cost-f-'+i+'" type="month" placeholder="2026-04" value="'+esc(v.from||'')+'" aria-label="'+esc(n)+'の掲載の始まり（年月）"></td>'+
+      '<td><input id="cost-t-'+i+'" type="month" placeholder="2026-12" value="'+esc(v.to||'')+'" aria-label="'+esc(n)+'の掲載の終わり（年月）"></td></tr>';
+  }).join('');
+  return '<h3 style="margin-top:24px">経路ごとの費用</h3>'+
+    (!costCol?'<p class="msg warn" style="max-width:760px">経路ごとの費用はまだ使えません（データベースの更新が必要です）。</p>':'')+
+    '<p class="hint" style="max-width:760px">集計の「経路ごとの歩留まりと採用費用」に使います。月額（掲載料など）と、入職1人あたりの成功報酬を円で入れます。掲載の始まり・終わりの年月を入れると、その月の間だけ月額を数えます（空なら期間の全部）。使わない経路は空のままにします。</p>'+
+    '<div class="tbl-wrap"><table class="tbl cost-t"><thead><tr><th scope="col">経路</th><th scope="col">月額（円）</th><th scope="col">成功報酬（入職1人・円）</th><th scope="col">掲載の始まり</th><th scope="col">掲載の終わり</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+    '<button type="button" class="btn pri" data-act="save-costs" style="margin-top:8px">費用を保存</button>';
+}
+function saveCosts_(){
+  var out={}, bad=[];
+  AtsCalc.SOURCE_NAMES.forEach(function(n,i){
+    var m=AtsCalc.costAmount(val_('cost-m-'+i)), h=AtsCalc.costAmount(val_('cost-h-'+i));
+    var f=String(val_('cost-f-'+i)||'').trim(), t=String(val_('cost-t-'+i)||'').trim();
+    if(m===null||h===null||(f&&!AtsCalc.isYm(f))||(t&&!AtsCalc.isYm(t))||(f&&t&&f>t)){ bad.push(n); return; }
+    if(m||h) out[n]={monthly:m,perHire:h,from:f,to:t};
+  });
+  if(bad.length){ setMsg('「'+bad.join('」「')+'」の費用を確かめてください（金額は0〜10,000,000円の整数・年月は 2026-04 の形・始まりは終わりより前）。保存していません。'); return Promise.resolve(false); }
+  var my=gen;
+  return rpc_('ats_cost_put',{p_cost:out}).then(function(d){
+    if(my!==gen) return false;
+    if(!(d&&d.ok===true)){ setMsg('経路ごとの費用を保存できませんでした。'); return false; }
+    settings.costs=AtsCalc.normCosts(d.row&&d.row.cost_json!==undefined?d.row.cost_json:out); costCol=true;
+    var rk=keepInputs_('set-'); paintAll_(); rk(); setMsg('経路ごとの費用を保存しました。','ok'); return true;
+  },function(e){
+    atsNote_('経路ごとの費用の保存', noDb_(e)?{message:'nodb'}:e);
+    if(noDb_(e)){ costCol=false; var rk=keepInputs_(''); paintAll_(); rk(); setMsg('経路ごとの費用はまだ使えません（データベースの更新が必要です）。保存していません。'); return false; }
+    setMsg(friendly_(e)); return false;
+  });
 }
 function saveSettings_(){
   var items=AtsCalc.normEvalItems(val_('set-items').split('\n'));
@@ -2997,13 +3145,13 @@ function saveSettings_(){
   return rpc_('ats_settings_put',{p_eval_items:items,p_retain_months:Math.floor(rm),p_lost_days:Math.floor(ld)}).then(function(d){
     if(my!==gen) return false;
     if(!(d&&d.ok===true)){ setMsg('設定を保存できませんでした。'); return false; }
-    var keepIv=settings.defaultInterviewer, keepMail=settings.mailUrl;
-    settings=AtsCalc.normSettings({eval_items:items,retain_months:rm,lost_days:ld,default_interviewer:keepIv,mail_url:keepMail});
-    if(!ivChanged&&!mailChanged){ paintAll_(); setMsg('設定を保存しました。','ok'); return true; }
+    var keepIv=settings.defaultInterviewer, keepMail=settings.mailUrl, keepCost=settings.costs;
+    settings=AtsCalc.normSettings({eval_items:items,retain_months:rm,lost_days:ld,default_interviewer:keepIv,mail_url:keepMail,costs:keepCost});
+    if(!ivChanged&&!mailChanged){ var rk=keepInputs_('cost-'); paintAll_(); rk(); setMsg('設定を保存しました。','ok'); return true; }
     /* いつもの面接官（0035）。ほかの設定は保存済み。断りの文を返す（'' は保存できた） */
     var ivStep=!ivChanged?Promise.resolve(''):rpc_('ats_iv_default_put',{p_name:iv}).then(function(d2){
       if(my!==gen) return null;
-      if(d2&&d2.ok===true){ settings=AtsCalc.normSettings({eval_items:items,retain_months:rm,lost_days:ld,default_interviewer:d2.row&&d2.row.default_interviewer,mail_url:settings.mailUrl}); return ''; }
+      if(d2&&d2.ok===true){ settings=AtsCalc.normSettings({eval_items:items,retain_months:rm,lost_days:ld,default_interviewer:d2.row&&d2.row.default_interviewer,mail_url:settings.mailUrl,costs:settings.costs}); return ''; }
       return 'いつもの面接官を保存できませんでした（ほかの設定は保存しました）。';
     },function(e){ atsNote_('いつもの面接官の保存', e); return 'いつもの面接官を保存できませんでした（ほかの設定は保存しました）。'+(noDb_(e)?'データベースの更新（0035）がまだです。':friendly_(e)); });
     /* メールの読み込み口（列・RPC がまだ無い本番では「まだ使えません」）。空は null で送る */
@@ -3017,7 +3165,7 @@ function saveSettings_(){
     };
     return ivStep.then(mailStep).then(function(ng){
       if(ng===null) return false;
-      paintAll_();
+      var rk2=keepInputs_('cost-'); paintAll_(); rk2();
       if(ng){ setMsg(ng); return false; }
       setMsg('設定を保存しました。','ok'); return true;
     });
@@ -3108,6 +3256,9 @@ function onClick_(e){
   else if(act==='reg-resend') regResend_();
   else if(act==='enums-retry') loadEnums_();
   else if(act==='print-sched') printGo_('sched','');
+  else if(act==='print-dash') printGo_('dash','');
+  else if(act==='dash-stf'){ stfRetireState=''; stfRetire=null; loadRetire_(); paintDash_(); }
+  else if(act==='save-costs') saveCosts_();
   else if(act==='print-sheet') printGo_('evalsheet',t.getAttribute('data-iv')||'');
   else if(act==='cmp-reload'){ cmpData=null; paintCmp_(); }
   else if(act==='imp-run') runImport_();
@@ -3132,7 +3283,8 @@ function onChange_(e){
   if(t.id==='ev-who'){ evalSwitch_(String(t.value)); return; }
   if(t.id==='cmp-job'){ saveCmpJob_(String(t.value)); cmpData=null; paintCmp_(); refocus_('cmp-job'); return; }
   if(t.id==='cmp-ended'){ cmpEnded=!!t.checked; paintCmp_(); refocus_('cmp-ended'); return; }
-  if(t.id==='dash-per'){ dashPeriod=DASH_PERIODS.some(function(x){ return x[0]===t.value; })?t.value:'month'; paintDash_(); return; }
+  if(t.id==='dash-per'){ dashPeriod=DASH_PERIODS.some(function(x){ return x[0]===t.value; })?t.value:'month'; paintDash_(); refocus_('dash-per'); return; }
+  if(t.id==='dash-from'||t.id==='dash-to'){ var dv=String(t.value||''); dv=AtsCalc.isDate(dv)?dv:''; if(t.id==='dash-from') dashFrom=dv; else dashTo=dv; paintDash_(); refocus_(t.id); return; }
   if(t.id==='d-file'){ uploadFiles_(t.files); try{ t.value=''; }catch(err){ atsNote_('書類の選択', err); } return; }
   if(t.hasAttribute&&t.hasAttribute('data-birth')) birthNorm_(t);
   noteDraft_(t);
