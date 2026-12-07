@@ -70,6 +70,9 @@ jobs:
       - name: 使い方の「困っていることから探す」を通す（check/help_find_e2e.mjs・2026-12-06）
         if: success() || failure()
         run: node check/help_find_e2e.mjs
+      - name: 事故報告書の再発防止策の実施の記録を通す（check/accident_measures_e2e.mjs・2026-12-07）
+        if: success() || failure()
+        run: node check/accident_measures_e2e.mjs
       - name: 接続設定のログインだけで使える系統の1行と受け取っていない端末の一覧を通す（check/cs_live_collapse_e2e.mjs・2026-12-06）
         if: success() || failure()
         run: node check/cs_live_collapse_e2e.mjs

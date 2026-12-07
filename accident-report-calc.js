@@ -15,7 +15,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '2026-12-06';
+  var VERSION = '2026-12-07';
 
   function str(v) { return v == null ? '' : String(v); }
   function trim(v) { return str(v).replace(/^[\s　]+|[\s　]+$/g, ''); }
@@ -120,8 +120,12 @@
   var SINGLE_KEYS = ['gender', 'addressKind', 'careLevel', 'dementia'];
   /* officeNames: 保存した時の事業所の正式名（施設・訪問・通所の順・無い事業所は空）。施設情報が後で変わっても過去の紙が変わらない */
   /* sent: 「この報告を市へ出した」の印（真偽・既定は false・紙には出さない・期限の見張りの「出した」の判定にだけ使う・2026-12-06 仮置き） */
-  var KEYS = TEXT.map(function (t) { return t[0]; }).concat(LIST_KEYS, SINGLE_KEYS, ['officeNames', 'sent']);
+  /* measures: 最終報告で決めた再発防止策の実施の記録（2026-12-07・本人指示・仮置き）。様式の欄ではない（紙・別紙・控えの取り込み・未記入の数に出さない）。
+     1つの策＝{ text: 策（200字まで）, owner: 担当（40字まで）, due: 期限, doneOn: 実施した日, reviewedOn: 見直した日, review: 見直しの結果（200字まで） }
+     （日付は 'YYYY-MM-DD' か空）。20まで。見直しの日（実施した日の1か月後）は持たずに数える（reviewDueOf） */
+  var KEYS = TEXT.map(function (t) { return t[0]; }).concat(LIST_KEYS, SINGLE_KEYS, ['officeNames', 'sent', 'measures']);
   var DATA_MAX = 60000;
+  var M_MAX = 20, M_TEXT = { text: 200, owner: 40, review: 200 }, M_DATES = ['due', 'doneOn', 'reviewedOn'], M_KEYS = ['text', 'owner', 'due', 'doneOn', 'reviewedOn', 'review'];
 
   function optIds(group) { return OPTS[group].opts.map(function (o) { return o.id; }); }
   function optOf(group, id) { var o = null; OPTS[group].opts.forEach(function (x) { if (x.id === id) o = x; }); return o; }
@@ -274,6 +278,7 @@
     SINGLE_KEYS.forEach(function (k) { d[k] = ''; });
     d.officeNames = [];
     d.sent = false;
+    d.measures = [];
     return d;
   }
   /* 保存されている data を今の形にそろえる（知らない鍵・知らない選択肢・長すぎる文字は持たない。型の違う値は空） */
@@ -288,7 +293,46 @@
     SINGLE_KEYS.forEach(function (k) { var v = str(src[k]); d[k] = optIds(k).indexOf(v) >= 0 ? v : ''; });
     if (Array.isArray(src.officeNames)) d.officeNames = OFFICE_KINDS.map(function (k, i) { return str(src.officeNames[i]).slice(0, 100); });
     d.sent = src.sent === true;
+    d.measures = normMeasures(src.measures);
     return d;
+  }
+  /* 策の並びを今の形にそろえる（前後の空白は削らない＝打っている途中の文と比べて「変更あり」にしない・全部の欄が空の策は持たない・20まで） */
+  function blankMeasure() { return { text: '', owner: '', due: '', doneOn: '', reviewedOn: '', review: '' }; }
+  function normMeasure(m) {
+    var o = blankMeasure();
+    if (!m || typeof m !== 'object' || Array.isArray(m)) return o;
+    Object.keys(M_TEXT).forEach(function (k) { var v = m[k]; if (typeof v === 'string') o[k] = v.slice(0, M_TEXT[k]); });
+    M_DATES.forEach(function (k) { o[k] = isIso(m[k]) ? m[k] : ''; });
+    return o;
+  }
+  function measureEmpty(m) { return M_KEYS.every(function (k) { return trim(m[k]) === ''; }); }
+  function normMeasures(v) {
+    return (Array.isArray(v) ? v : []).map(normMeasure).filter(function (m) { return !measureEmpty(m); }).slice(0, M_MAX);
+  }
+  /* 見直しの日＝実施した日の1か月後（翌月の同じ日・その日が無い月は月末。1/31 → 2/28（うるう年は 2/29））。実施した日が無ければ空 */
+  function reviewDueOf(doneOn) {
+    if (!isIso(doneOn)) return '';
+    var y = +doneOn.slice(0, 4), m = +doneOn.slice(5, 7), d = +doneOn.slice(8, 10);
+    m++; if (m > 12) { m = 1; y++; }
+    var last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    return y + '-' + ('0' + m).slice(-2) + '-' + ('0' + Math.min(d, last)).slice(-2);
+  }
+  /* 1つの策の今の状態（today: 今日）。数え方（仮置き）:
+       done … 実施した日が正しい日付で今日以前（今日より後の日付は実施していない扱い）
+       over … 実施していない・期限が今日より前（今日ちょうどは数えない）
+       open … 実施していない・期限が今日以後／nodue … 実施していない・期限なし
+       review … 実施済み・見直しの日が今日以前・見直した日が空（見直しの時期）
+       wait … 実施済み・見直しの日がまだ／reviewed … 見直した日が入っている */
+  function measureState(m, today) {
+    var x = normMeasure(m), td = isIso(today) ? today : '';
+    var done = td !== '' && isIso(x.doneOn) && x.doneOn <= td;
+    var rd = reviewDueOf(x.doneOn);
+    if (!done) {
+      if (!isIso(x.due)) return { state: 'nodue', date: '', reviewDue: '' };
+      return { state: td !== '' && x.due < td ? 'over' : 'open', date: x.due, reviewDue: '' };
+    }
+    if (isIso(x.reviewedOn) && x.reviewedOn <= td) return { state: 'reviewed', date: x.reviewedOn, reviewDue: rd };
+    return { state: rd <= td ? 'review' : 'wait', date: rd, reviewDue: rd };
   }
   /* 選択肢を押した時（複数は足す／外す・1つはもう一度押すと外れる）。新しい data を返す（引数は書き換えない） */
   function toggle(data, group, id) {
@@ -402,7 +446,7 @@
     return o;
   }
   /* 保存の前の確かめ（職員に分かる文の配列。空なら保存してよい） */
-  function checkReport(rep) {
+  function checkReport(rep, today) {
     var e = [];
     if (!/^[0-9A-Za-z_-]{1,32}$/.test(str(rep && rep.resident_id))) e.push('入居者を選んでください。');
     if (!rep) return e;
@@ -417,6 +461,23 @@
     if (trim(d.occurMin) && !(/^\d{1,2}$/.test(trim(d.occurMin)) && +d.occurMin <= 59)) e.push('発生の時刻（分）は 0〜59 で入れてください。');
     if (trim(d.age) && !/^\d{1,3}$/.test(trim(d.age))) e.push('年齢は数字で入れてください。');
     TEXT.forEach(function (t) { if (str(d[t[0]]).length > t[1]) e.push(t[2] + 'は ' + t[1] + ' 字までです。'); });
+    /* 策の確かめは最終報告の時だけ（ほかの区分では入力欄を出さないので、見えない策の誤りで保存を止めない・反証レビュー 2026-12-07） */
+    var ms = rep.report_kind === 'final' && Array.isArray(d.measures) ? d.measures : [], td = isIso(today) ? today : '';
+    if (ms.filter(function (m) { return !measureEmpty(normMeasure(m)); }).length > M_MAX) e.push('再発防止策は ' + M_MAX + ' までです。');
+    ms.forEach(function (m, i) {
+      if (!m || typeof m !== 'object') return;
+      var no = '再発防止策の' + (i + 1) + 'つ目';
+      Object.keys(M_TEXT).forEach(function (k) { if (str(m[k]).length > M_TEXT[k]) e.push(no + 'の' + ({ text: '策', owner: '担当', review: '見直しの結果' })[k] + 'は ' + M_TEXT[k] + ' 字までです。'); });
+      M_DATES.forEach(function (k) { if (trim(m[k]) && !isIso(m[k])) e.push(no + 'の' + ({ due: '期限', doneOn: '実施した日', reviewedOn: '見直した日' })[k] + 'の形が違います。日付を選び直してください。'); });
+      var x = normMeasure(m);
+      if (measureEmpty(x)) return;
+      if (trim(x.text) === '') e.push(no + 'に、策の中身を書いてください（要らなければ「この策を消す」を押してください）。');
+      if (isIso(x.reviewedOn) && !isIso(x.doneOn)) e.push(no + 'は、実施した日を入れてから見直した日を入れてください。');
+      if (isIso(x.reviewedOn) && isIso(x.doneOn) && x.reviewedOn < x.doneOn) e.push(no + 'の見直した日が、実施した日より前です。');
+      /* まだ来ていない日を実施した日・見直した日に入れると、見張りと札から黙って外れる（反証レビュー 2026-12-07） */
+      if (td && isIso(x.doneOn) && x.doneOn > td) e.push(no + 'の実施した日が、今日より後です。実施した後に入れてください。');
+      if (td && isIso(x.reviewedOn) && x.reviewedOn > td) e.push(no + 'の見直した日が、今日より後です。見直した後に入れてください。');
+    });
     if (JSON.stringify(normData(d)).length > DATA_MAX) e.push('書いた量が多すぎて保存できません。長い欄を短くしてください。');
     return e;
   }
@@ -987,7 +1048,11 @@
        firstDone … 出した行がどの区分でも1つあれば真（第n報・最終報告を出していれば第1報も済み・仮置き）
        finalDone … 出した最終報告がある
        recur … 再発（仮置き）: 同じ方の鎖を（発生日・発生の時（無ければ99）・根の id）の順に並べ、自分より前の鎖で、
-               発生日が自分の発生日の365日前以後のものがあれば真。発生日の無い鎖は偽で、ほかの鎖の判定にも使わない */
+               発生日が自分の発生日の365日前以後のものがあれば真。発生日の無い鎖は偽で、ほかの鎖の判定にも使わない
+       recurSame … 同じ種類の再発（2026-12-07・仮置き）: recur の条件に加えて、その前の鎖と事故の種別（latest の kind）が1つ以上重なる。
+               「その他」「不明」は中身が分からないので重なりに数えない。種別が空の鎖は偽
+       measures … 最終報告で決めた再発防止策（2026-12-07）: latest が最終報告の時だけ、その報告の策（normMeasures）。ほかは空。
+               写した続報の策と二重に数えないよう、鎖のいちばん新しい最終報告の策だけを使う */
   function kindRank(r) { return r.report_kind === 'final' ? 3 : (r.report_kind === 'nth' ? 2 : 1); }
   function newerRow(a, b) {   /* a の方が「新しい」（latest に向く）なら真 */
     var ka = kindRank(a), kb = kindRank(b);
@@ -998,6 +1063,8 @@
   }
   function isCancelled(r) { return r.cancelled_at != null && str(r.cancelled_at) !== ''; }
   function isSent(r) { return r.sent === true || !!(r.data && typeof r.data === 'object' && r.data.sent === true); }
+  /* 同じ種類の比べに使う種別（その他・不明を除く） */
+  function sameKinds(v) { return idsIn(v, 'kind').filter(function (k) { return k !== 'other' && k !== 'unknown'; }); }
   function hourKey(c) { var h = hourOf(c.latest && c.latest.occurHour); return h === null ? 99 : h; }
   function chainsOf(rows, today) {
     var by = {}, order = [];
@@ -1044,7 +1111,8 @@
         firstDone: rs.some(done),
         finalDone: rs.some(function (r) { return kindRank(r) === 3 && done(r); }),
         rowIds: rs.map(function (r) { return str(r.id); }),
-        recur: false
+        recur: false, recurSame: false,
+        measures: latest.report_kind === 'final' ? normMeasures(latest.measures !== undefined ? latest.measures : (latest.data && latest.data.measures)) : []
       });
     });
     /* 再発の判定は全部の鎖から（集計の月の外の鎖も見る）。鎖を作る時に1回だけ作る */
@@ -1054,9 +1122,15 @@
       return a.rootId < b.rootId ? -1 : (a.rootId > b.rootId ? 1 : 0);
     });
     sorted.forEach(function (c, i) {
-      var lo = addDays(c.occurred_on, -365), hit = false;
-      if (c.resident_id) for (var j = 0; j < i; j++) { var p = sorted[j]; if (p.resident_id === c.resident_id && p.occurred_on >= lo) { hit = true; break; } }
-      c.recur = hit;
+      var lo = addDays(c.occurred_on, -365), hit = false, same = false, my = sameKinds(c.latest && c.latest.kind);
+      if (c.resident_id) for (var j = 0; j < i; j++) {
+        var p = sorted[j];
+        if (p.resident_id !== c.resident_id || p.occurred_on < lo) continue;
+        hit = true;
+        var pk = sameKinds(p.latest && p.latest.kind);
+        if (my.some(function (k) { return pk.indexOf(k) >= 0; })) same = true;
+      }
+      c.recur = hit; c.recurSame = same;
     });
     out.sort(function (a, b) { return a.occurred_on !== b.occurred_on ? (a.occurred_on < b.occurred_on ? 1 : -1) : (a.rootId < b.rootId ? -1 : (a.rootId > b.rootId ? 1 : 0)); });
     return out;
@@ -1095,15 +1169,57 @@
     if (days === 0) return '今日まで';
     return 'あと' + days + '日';
   }
+  /* 再発防止策の見張り（画面の一覧・2026-12-07）。期限切れ（over）と見直しの時期（review）の策を、日付の早い順に。
+     施設情報の提出の期限（deadlines）には関わらない。画面に出す策の文と担当は、この一覧（画面だけ）にしか使わない */
+  function measureWatch(chains, today) {
+    if (!isIso(today)) return [];
+    var out = [];
+    (Array.isArray(chains) ? chains : []).forEach(function (c) {
+      if (!c || !Array.isArray(c.measures)) return;
+      c.measures.forEach(function (m, i) {
+        var st = measureState(m, today);
+        if (st.state !== 'over' && st.state !== 'review') return;
+        out.push({ rootId: c.rootId, latestId: c.latest ? str(c.latest.id) : c.rootId, resident_id: c.resident_id, resident_name: c.resident_name,
+          idx: i, text: m.text, owner: m.owner, state: st.state, date: st.date, days: daysBetween(today, st.date) });
+      });
+    });
+    out.sort(function (a, b) {
+      if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+      if (a.rootId !== b.rootId) return a.rootId < b.rootId ? -1 : 1;
+      return a.idx - b.idx;
+    });
+    return out;
+  }
   /* メニューのタイルの札の控え（acc_menu_due）。期限の日付と期限なしの件数だけ（氏名・番号・発生日は入れない）。
-     {"v":1,"at":今日,"acc":true,"due":[期限の日付・早い順・500件まで],"open":期限を数えられない件数（最終報告の日数が無い・発生日が無い）} */
+     {"v":1,"at":今日,"acc":true,"due":[期限の日付・早い順・500件まで],"open":期限を数えられない件数（最終報告の日数が無い・発生日が無い）}
+     chains を渡した時だけ、再発防止策の日付を足す（2026-12-07）: "mDue":[実施していない策の期限・早い順・500件まで],
+     "mRev":[実施済みで見直していない策の見直しの日・早い順・500件まで]。メニューが今日の日付で数え直す（策の文・担当は入れない） */
   var MENU_DUE_KEY = 'acc_menu_due';
-  function menuDue(items, today) {
+  function menuDue(items, today, chains) {
     if (!isIso(today) || !Array.isArray(items)) return null;
     var due = [], open = 0;
     items.forEach(function (x) { if (!x) return; if (isIso(x.due)) due.push(x.due); else if (x.due == null) open++; });
     due.sort();
-    return JSON.stringify({ v: 1, at: today, acc: true, due: due.slice(0, 500), open: open });
+    var o = { v: 1, at: today, acc: true, due: due.slice(0, 500), open: open };
+    if (Array.isArray(chains)) {
+      var md = [], mr = [];
+      chains.forEach(function (c) {
+        if (!c || !Array.isArray(c.measures)) return;
+        c.measures.forEach(function (m) {
+          var st = measureState(m, today);
+          if (st.state === 'over' || st.state === 'open') md.push(st.date);
+          else if (st.state === 'review' || st.state === 'wait') mr.push(st.reviewDue);
+        });
+      });
+      md.sort(); mr.sort();
+      o.mDue = md.slice(0, 500); o.mRev = mr.slice(0, 500);
+    }
+    return JSON.stringify(o);
+  }
+  /* 控えに書く物があるか（提出の期限・期限を数えられない件数・策の日付のどれか）。無ければ画面は控えを消す */
+  function menuDueHas(v) {
+    var o; try { o = JSON.parse(v); } catch (e) { return false; }
+    return !!(o && ((o.due && o.due.length) || o.open > 0 || (o.mDue && o.mDue.length) || (o.mRev && o.mRev.length)));
   }
 
   /* 月ごとの集計（委員会の資料）。鎖の latest の kind・place・careLevel・occurHour と鎖の発生日で数える（続報は1件にまとめる）。
@@ -1127,7 +1243,8 @@
       { key: 'band', label: '時間帯', multi: false, rows: BANDS.map(mk).concat([mk('未記入')]) },
       { key: 'place', label: '発生場所', multi: true, rows: optRows('place') },
       { key: 'careLevel', label: '要介護度', multi: false, rows: optRows('careLevel') },
-      { key: 'recur', label: '再発の有無', multi: false, rows: [mk('再発（同じ方の前の事故から1年以内）'), mk('初回（1年以内に前の事故なし）')] }
+      { key: 'recur', label: '再発の有無', multi: false, rows: [mk('再発（同じ方の前の事故から1年以内）'), mk('初回（1年以内に前の事故なし）')] },
+      { key: 'recurSame', label: '同じ方の同じ種類の再発', multi: false, rows: [mk('同じ種類の再発（同じ方・同じ事故の種別・1年以内）'), mk('そのほか')] }
     ];
     dated.forEach(function (c) {
       var m = c.occurred_on.slice(0, 7), cols = [];
@@ -1147,8 +1264,29 @@
       var cl = optIds('careLevel'), ci = cl.indexOf(trim(L.careLevel));
       add(G[3].rows[ci < 0 ? cl.length : ci]);
       add(G[4].rows[c.recur === true ? 0 : 1]);
+      add(G[5].rows[c.recurSame === true ? 0 : 1]);
     });
-    return { ym: ym, prevYm: prev, fromYm: from, total: total, groups: G, notes: { noDate: noDate, cap: cap } };
+    /* 再発防止策の実施率（2026-12-07・仮置き）: 鎖の最終報告の策を、期限の月で数える（事故の発生月ではない）。
+       期限の来た策＝期限が列の月にあり、期限が今日より前か実施済みの策（今日以後が期限で実施していない策は、まだ数えない）。
+       実施＝実施した日が今日以前（measureState の done）。期限までに＝実施した日が期限以前。率は 実施 ÷ 期限の来た策（分母0は null＝「—」） */
+    var td = opts && isIso(opts.today) ? opts.today : '';
+    var mz = function () { return { due: 0, done: 0, ontime: 0 }; };
+    var M = { cur: mz(), prev: mz(), y12: mz(), noDue: 0 };
+    if (td) cs.forEach(function (c) {
+      (Array.isArray(c.measures) ? c.measures : []).forEach(function (m) {
+        var x = normMeasure(m);
+        if (!isIso(x.due)) { M.noDue++; return; }
+        var done = isIso(x.doneOn) && x.doneOn <= td;
+        if (!(done || x.due < td)) return;
+        var dm = x.due.slice(0, 7), cols = [];
+        if (dm === ym) cols.push('cur');
+        if (dm === prev) cols.push('prev');
+        if (dm >= from && dm <= ym) cols.push('y12');
+        cols.forEach(function (k) { M[k].due++; if (done) { M[k].done++; if (x.doneOn <= x.due) M[k].ontime++; } });
+      });
+    });
+    ['cur', 'prev', 'y12'].forEach(function (k) { M[k].rate = M[k].due ? Math.round(M[k].done * 1000 / M[k].due) / 10 : null; });
+    return { ym: ym, prevYm: prev, fromYm: from, total: total, groups: G, measures: td ? M : null, notes: { noDate: noDate, cap: cap } };
   }
   function ymText(ym) { return isYm(ym) ? (+ym.slice(0, 4)) + '年' + (+ym.slice(5, 7)) + '月' : ''; }
   /* 集計の HTML（画面と紙で同じ・型の名前は as-）。値は全部 esc */
@@ -1165,10 +1303,20 @@
       h += '<table class="as-t"><caption class="as-cap">' + esc(g.label) + (g.multi ? '<span class="as-multi">（複数選んだ時はそれぞれに数える）</span>' : '') + '</caption>' + head + '<tbody>' +
         g.rows.map(function (r) { return '<tr><th scope="row" class="as-l">' + esc(r.label) + '</th>' + n(r.cur) + n(r.prev) + n(r.y12) + '</tr>'; }).join('') + '</tbody></table>';
     });
+    if (st.measures) {
+      var M = st.measures, rt = function (r) { return '<td class="as-n' + (r == null ? ' as-z' : '') + '">' + esc(r == null ? '—' : r + '%') + '</td>'; };
+      h += '<table class="as-t as-meas"><caption class="as-cap">再発防止策の実施<span class="as-multi">（最終報告で決めた策を、期限の月で数える）</span></caption>' + head + '<tbody>' +
+        '<tr><th scope="row" class="as-l">期限の来た策</th>' + n(M.cur.due) + n(M.prev.due) + n(M.y12.due) + '</tr>' +
+        '<tr><th scope="row" class="as-l">実施した策</th>' + n(M.cur.done) + n(M.prev.done) + n(M.y12.done) + '</tr>' +
+        '<tr><th scope="row" class="as-l">うち期限までに実施</th>' + n(M.cur.ontime) + n(M.prev.ontime) + n(M.y12.ontime) + '</tr>' +
+        '<tr><th scope="row" class="as-l">策の実施率</th>' + rt(M.cur.rate) + rt(M.prev.rate) + rt(M.y12.rate) + '</tr>' +
+        '</tbody></table>';
+    }
     h += '</div><ul class="as-notes">' +
       '<li>事故の件数は続報・最終報告をまとめて1件と数えます。</li>' +
       '<li>複数選んだ項目はそれぞれに数えるため、合計が件数と合わないことがあります。</li>' +
-      '<li>再発の数え方：同じ方の前の事故から1年以内（仮の決まり）。</li>' +
+      '<li>再発の数え方：同じ方の前の事故から1年以内（仮の決まり）。同じ種類の再発は、そのうち事故の種別が1つ以上同じもの（「その他」「不明」は同じ種類に数えない）。</li>' +
+      (st.measures ? '<li>策の実施率：期限がその月にあり、期限を過ぎたか実施した策のうち、実施した日が入っている策の割合（期限がまだ来ていない策は数えない・期限の無い策は数えない）。</li>' : '') +
       (st.notes && st.notes.noDate > 0 ? '<li>' + esc('発生日の無い報告書 ' + st.notes.noDate + '件は数えていません。') + '</li>' : '') +
       (st.notes && st.notes.cap > 0 ? '<li class="as-cap-note">' + esc('報告書が多いため、新しい方から' + st.notes.cap + '件だけを数えています（それより古い分は数えていません）。') + '</li>' : '') +
       '</ul></div>';
@@ -1195,7 +1343,8 @@
     searchResidents: searchResidents, hospitalChoices: hospitalChoices, pickPane: pickPane,
     IMPORT_KEYS: IMPORT_KEYS, parseOccur: parseOccur, parseImport: parseImport, importTimeReset: importTimeReset, importOverwrites: importOverwrites, applyImport: applyImport,
     DL_KEYS: DL_KEYS, BANDS: BANDS, MENU_DUE_KEY: MENU_DUE_KEY, VIEWS: VIEWS, deadlinesOf: deadlinesOf, addDays: addDays, daysBetween: daysBetween, isYm: isYm, addMonths: addMonths,
-    chainsOf: chainsOf, watchList: watchList, daysText: daysText, menuDue: menuDue, monthStats: monthStats, statsHtml: statsHtml, ymText: ymText, pickView: pickView
+    chainsOf: chainsOf, watchList: watchList, daysText: daysText, menuDue: menuDue, menuDueHas: menuDueHas, monthStats: monthStats, statsHtml: statsHtml, ymText: ymText, pickView: pickView,
+    M_MAX: M_MAX, M_TEXT: M_TEXT, blankMeasure: blankMeasure, normMeasures: normMeasures, reviewDueOf: reviewDueOf, measureState: measureState, measureWatch: measureWatch
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.AccidentReportCalc = api;
