@@ -90,7 +90,47 @@
       return { file: String(s && s.file || '').slice(0, 200), why: String(s && s.why || '').slice(0, 200) };
     });
     var created = typeof d.createdAt === 'string' ? d.createdAt.slice(0, 40) : '';
-    return { ok: true, createdAt: created, docs: docs, skipped: skipped };
+    return { ok: true, createdAt: created, docs: docs, skipped: skipped, mac: macOf(d.reader, created) };
+  }
+
+  /* ── 1b. どの Mac で読んだか（薬情よみとり 1.4 から・本人指示 2026-12-07）──
+     結果のファイルの reader.mac（id＝Mac の機械の番号を sha256 した頭16字・name＝人が付けた呼び名）と、道具の版・作った時刻だけを拾う。
+     形が1つでも違えば null（前の版の結果のファイル＝印なし。取り込みは今までどおり・見張りに知らせないだけ）。
+     ★共通 DB の yakujo_mac_note（統合 0176）が確かめる形と同じにする */
+  var MAC_NAME_BAD = /[\u0000-\u001f\u007f-\u009f<>{}]/;
+  function macName(v) {
+    var n = typeof v === 'string' ? v.trim() : '';
+    return n && Array.from(n).length <= 20 && !MAC_NAME_BAD.test(n) ? n : '';
+  }
+  function macOf(reader, createdAt) {
+    if (!reader || typeof reader !== 'object' || !reader.mac || typeof reader.mac !== 'object') return null;
+    var id = String(reader.mac.id == null ? '' : reader.mac.id), name = macName(reader.mac.name), ver = String(reader.version == null ? '' : reader.version);
+    var at = String(createdAt || ''), t = Date.parse(at);
+    if (!/^[0-9a-f]{16}$/.test(id) || !name || !/^\d{1,2}\.\d{1,2}$/.test(ver)) return null;
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(at) || isNaN(t)) return null;
+    return { id: id, name: name, ver: ver, at: new Date(t).toISOString() };
+  }
+  /* 見張りの一覧（yakujo_mac_list の rows）→ 画面の行。新しい順・形の違う行は捨てる。
+     stale＝最後に動いてから MAC_STALE_DAYS 日を過ぎた（仮置き）。文は textContent で入れる。印は頭8字だけ出す */
+  var MAC_STALE_DAYS = 14;
+  function macRows(rows, nowMs) {
+    var now = typeof nowMs === 'number' && isFinite(nowMs) ? nowMs : Date.now();
+    return (Array.isArray(rows) ? rows : []).map(function (r) {
+      if (!r || typeof r !== 'object') return null;
+      var id = String(r.mac == null ? '' : r.mac), name = macName(r.name), t = Date.parse(String(r.last_run_at || ''));
+      if (!/^[0-9a-f]{16}$/.test(id) || !name || isNaN(t)) return null;
+      var ver = /^\d{1,2}\.\d{1,2}$/.test(String(r.ver || '')) ? String(r.ver) : '';
+      /* 何日前は日本時間の日付どうしの差（前の日の夜は「1日前」・24時間未満でも「今日」にしない） */
+      var jday = function (ms) { return Math.floor((ms + 9 * 3600000) / 86400000); };
+      var days = Math.max(0, jday(now) - jday(t));
+      var j = new Date(t + 9 * 3600000);   /* 日本時間で書く */
+      var when = (j.getUTCMonth() + 1) + '/' + j.getUTCDate() + ' ' + ('0' + j.getUTCHours()).slice(-2) + ':' + ('0' + j.getUTCMinutes()).slice(-2);
+      var ago = days === 0 ? '今日' : days + '日前';
+      var stale = now - t > MAC_STALE_DAYS * 86400000;
+      return { id: id, t: t, stale: stale,
+        text: (stale ? '⚠ ' : '') + name + '（' + id.slice(0, 8) + '）：最後に読んだ ' + when + '（' + ago + '）' + (ver ? '・版 ' + ver : '') +
+          (stale ? '・' + MAC_STALE_DAYS + '日より前です。この Mac で薬情よみとりが動いているか確かめてください' : '') };
+    }).filter(function (x) { return x; }).sort(function (a, b) { return b.t - a.t || (a.id < b.id ? -1 : 1); });
   }
 
   /* 2つの文字列の違いの数（上限 cap を超えたら cap+1） */
@@ -1347,7 +1387,7 @@
     parseRows: parseRows, typedRows: typedRows, manualOf: manualOf, manualText: manualText, MANUAL_CODES: MANUAL_CODES, looksDrug: looksDrug, stripEnum: stripEnum, snap: snap, lineSpec: lineSpec, shortDays: shortDays, splitMaker: splitMaker, stem: stem, matchCurrent: matchCurrent, sameMeaning: sameMeaning, buildRows: buildRows, judge: judge, buildAfter: buildAfter,
     startDate: startDate, useDate: useDate, bulkCheck: bulkCheck, clinicPlan: clinicPlan, planRows: planRows, replaceAll: replaceAll, parseLabeled: parseLabeled, cleanDrugName: cleanDrugName, canonKey: canonKey, yjIndex: yjIndex, yjOf: yjOf, yjLookup: function (text) { var idx = yjIndex(text); return idx ? function (name) { return yjOf(name, idx); } : null; }, lineName: lineName, drugKey: drugKey,
     fnv8: fnv8, srcKey: srcKey, logRows: logRows, nz: nz, kn: kn, dist: dist,
-    correctionKinds: correctionKinds, metricOf: metricOf, metricsLoad: metricsLoad, metricsSave: metricsSave, summarize: summarize, metricText: metricText, metricAlert: metricAlert,
+    correctionKinds: correctionKinds, metricOf: metricOf, metricsLoad: metricsLoad, metricsSave: metricsSave, summarize: summarize, metricText: metricText, metricAlert: metricAlert, macOf: macOf, macRows: macRows, MAC_STALE_DAYS: MAC_STALE_DAYS,
     METRIC_MAX: METRIC_MAX, METRIC_ALERT: METRIC_ALERT,
     logCount: logCount, goneLines: goneLines, reviewKind: reviewKind, reviewMark: reviewMark, reviewPending: reviewPending, reviewCounts: reviewCounts,
     reviewMenuDue: reviewMenuDue, replaceAudit: replaceAudit, jst: jst, REVIEW_DAYS: REVIEW_DAYS, REVIEW_KEEP_DAYS: REVIEW_KEEP_DAYS, AUTO_STOP_FROM: AUTO_STOP_FROM, AUTO_STOP_TO: AUTO_STOP_TO, nameZoom: nameZoom };
