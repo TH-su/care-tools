@@ -2,7 +2,7 @@
 <html lang="ja" data-ds="ops" data-su-theme="keep-hdr">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-kH7CDNl9vlrcYtfDZpMlJT8h5IvgFJB6FcUT/iclsgg=' 'sha256-EZMx3D6NccZbS8VztxD7WZZ94FFEcwtSCoj7Scui2qo='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+fTgaoEsBnP79Pu1f5ZBFhmNRgkP9OFInwP4WtEMA6w=' 'sha256-fAul4N7OvYGzeHhfJr/tH5x5WaRG5PESegUHZIhHuFw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -21,6 +21,7 @@
 <link rel="preload" as="script" href="su-kv.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-06">
 <link rel="preload" as="script" href="training-plan-form.js?v=2026-09-24">
+<link rel="preload" as="script" href="tp-ai-diff-calc.js?v=2026-12-07">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
@@ -223,6 +224,30 @@ textarea{resize:vertical;min-height:5.5rem}
   background:var(--c-warn-bg);color:var(--c-warn);font-size:var(--fs-2xs);font-weight:var(--fw-bold)}
 .tpf-band[hidden]{display:none !important}
 @media print{.tpf-band{display:none !important}}
+/* AIの案（前回との違い）を1件ずつ「採る／採らない」で決める窓（画面だけ・印刷しない・2026-12-07 本人指示） */
+@media screen{
+  .tpd-box{border:1px solid var(--c-border);border-radius:var(--r-md);background:var(--c-surface);
+    padding:var(--sp-3);margin-top:var(--sp-3)}
+  .tpd-head{font-weight:var(--fw-bold);color:var(--c-ink);margin-bottom:var(--sp-2)}
+  .tpd-lead{font-size:var(--fs-sm);color:var(--c-ink2);margin-bottom:var(--sp-3)}
+  .tpd-item{border-top:1px solid var(--c-border);padding:var(--sp-3) 0}
+  .tpd-item:first-of-type{border-top:0}
+  .tpd-name{font-size:var(--fs-sm);font-weight:var(--fw-bold);color:var(--c-ink2);margin-bottom:var(--sp-2)}
+  .tpd-cols{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-3)}
+  @media (max-width:768px){.tpd-cols{grid-template-columns:1fr}}
+  .tpd-cap{font-size:var(--fs-2xs);font-weight:var(--fw-bold);color:var(--c-ink3);margin-bottom:var(--sp-1)}
+  .tpd-txt{white-space:pre-wrap;word-break:break-word;font-size:var(--fs-base);color:var(--c-ink);
+    background:var(--c-surface2);border-radius:var(--r-sm);padding:var(--sp-2);min-height:2.5em}
+  .tpd-why{font-size:var(--fs-sm);color:var(--c-ink2);margin-top:var(--sp-2)}
+  .tpd-note{font-size:var(--fs-sm);font-weight:var(--fw-bold);color:var(--c-warn);background:var(--c-warn-bg);
+    border-radius:var(--r-sm);padding:var(--sp-1) var(--sp-2);margin-top:var(--sp-2)}
+  .tpd-acts{display:flex;flex-wrap:wrap;gap:var(--tap-gap);margin-top:var(--sp-2)}
+  .tpd-foot{display:flex;flex-wrap:wrap;align-items:center;gap:var(--tap-gap);border-top:1px solid var(--c-border);
+    padding-top:var(--sp-3);margin-top:var(--sp-2)}
+  .tpd-count{font-size:var(--fs-sm);color:var(--c-ink2);flex:1 1 100%}
+  .tpd-tag{display:inline-flex;align-items:center;border:1px solid var(--c-warn);border-radius:999px;padding:0 var(--sp-2);font-size:var(--fs-sm);color:var(--c-warn);background:var(--c-warn-bg)}
+}
+@media print{#aiProposal,.tpd-tag{display:none !important}}
 
 /* ── 2カラム編集（欄ごとに前回と今回を同じ行へ）── */
 .fldrow{border:1px solid var(--c-border);border-radius:var(--r-md);
@@ -622,6 +647,7 @@ body.blocked .sui-band{display:none}
     <p class="muted" id="genState" style="margin-top:var(--sp-2)"></p>
     <div id="aiErr"></div>
     <div id="aiNotes"></div>
+    <div id="aiProposal" aria-live="polite"></div>
   </div>
 
   <div class="cd">
@@ -795,12 +821,12 @@ body.blocked .sui-band{display:none}
       <button id="btnAiCheck" class="btn" type="button">AIの接続を確かめる</button>
       <span class="muted" id="aiState"></span>
     </div>
-    <!-- 外部AIへ送ることの同意（この端末・2026-10-08 監査10月版 #12）。利用者ご本人の同意は事業所の手順で（ここでは扱わない） -->
-    <h3 style="margin-top:var(--sp-4)">外部AIへ送ることの確認</h3>
+    <!-- 外部AIへ送ることの同意（ログインしている人ごとに共通 DB へ日時つきで記録・取り消しも記録・2026-12-07 本人指示）。利用者ご本人の同意は事業所の手順で（ここでは扱わない） -->
+    <h3 style="margin-top:var(--sp-4)">外部AIへ送ることの同意（ログインしている人ごと）</h3>
     <p class="muted" id="aiConsentState" role="status" aria-live="polite"></p>
     <div class="stack" style="margin-top:var(--sp-2)">
       <button id="btnAiConsent" class="btn" type="button">説明を読んで送信を始める</button>
-      <button id="btnAiConsentRevoke" class="btn" type="button">送信の確認を取り消す</button>
+      <button id="btnAiConsentRevoke" class="btn" type="button">同意を取り消す</button>
     </div>
   </div>
 
@@ -1004,6 +1030,8 @@ body.blocked .sui-band{display:none}
 <script src="su-kv.js?v=2026-12-06"></script>
 <script src="su-facility.js?v=2026-12-06"></script>
 <script src="training-plan-form.js?v=2026-09-24"></script>
+<!-- AIの案を前回との違いで出し、職員が1件ずつ採る・採らないを決めるための純関数（2026-12-07 本人指示） -->
+<script src="tp-ai-diff-calc.js?v=2026-12-07"></script>
 <script>
 /* ═══════════════════════════════════════════════════════════════
    TP_PURE_MODULE — 純関数だけの層（DOM・通信・localStorage に触れない）
@@ -1448,6 +1476,17 @@ function normalizePlan(src) {
   if (isObj_(s.v2)) {
     p.v2.comorbidities = asArr_(s.v2.comorbidities).map(s_);
     p.v2.lastDischargeDate = s_(s.v2.lastDischargeDate);
+  }
+  /* AIの案（前回との違い・まだ確定していない）と確定の記録（2026-12-07 本人指示）。
+     元にある時だけ残す（無い計画は今までと同じ形）。直す部品（tp-ai-diff-calc.js）が無い時は写しのまま残す */
+  var D = (global && global.TPDiff) || null;
+  if (Object.prototype.hasOwnProperty.call(s, 'aiProposal') && s.aiProposal != null) {
+    if (D) { var ap = D.normProposal(s.aiProposal); if (ap) p.aiProposal = ap; }
+    else { try { p.aiProposal = JSON.parse(JSON.stringify(s.aiProposal)); } catch (e) { /* 写せない案は捨てる */ } }
+  }
+  if (Object.prototype.hasOwnProperty.call(s, 'aiReviewLog') && s.aiReviewLog != null) {
+    if (D) p.aiReviewLog = D.normLog(s.aiReviewLog);
+    else { try { p.aiReviewLog = JSON.parse(JSON.stringify(s.aiReviewLog)); } catch (e) { /* 写せない記録は捨てる */ } }
   }
   return p;
 }
@@ -3404,6 +3443,7 @@ function renderPlanSelect() {
     var p = DOC.plans[i];
     var label = '第' + p.seq + '期　' + (p.planDate || '日付なし') + '　' + (TP.STATUS_LABEL[p.status] || '');
     if (p.evalOrigin && p.evalOrigin.kind === 'ai' && !p.evalOrigin.confirmed) label += '・報告書欄はAI案（未確認）';
+    if (tpdPendingOf_(p)) label += '・AIの案（未確定）';   /* 欄に入れていない案がある期（画面だけ・紙には出ない） */
     var opt = el('option', null, label);
     opt.value = String(i);
     if (i === curPlanIdx) opt.selected = true;
@@ -3610,6 +3650,14 @@ function onStatusChange() {
     toast('説明日が空です。先に説明日を入れてから「家族署名受領済」にしてください');
     $('fStatus').value = p.status;
     $('fExplainedDate').focus();
+    return;
+  }
+  /* 印刷済・署名済へ進める時、未確定のAIの案があれば先に確かめる（やめたら選び直しを元に戻す） */
+  if ((v === 'printed' || v === 'signed') && tpdPendingOf_(p)) {
+    tpdPendingOk_(p).then(function (ok) {
+      if (ok) setStatus(v);
+      else if (curPlan() === p) $('fStatus').value = p.status;
+    });
     return;
   }
   setStatus(v);
@@ -4369,6 +4417,25 @@ function unionSampleTags(mp, sp) {
   }
   return n;
 }
+/* AIの案（aiProposal）と確定の記録（aiReviewLog）を、期ごとに合わせる（2026-12-07）。
+   記録は状態の記録と同じく和集合。案は基準（DOC_BASE）と比べた3方向で選び、両方が変えていれば相手を採る。
+   戻り: 0＝知らせなし・1＝両方が変えていて相手の案を残した・2＝両方が変えていて相手では案が無くなっていた（確定・取り消し） */
+function tpdMergePlan_(mp, sp, bp) {
+  if (!tpdReady_()) {
+    /* 部品が無い時は、サーバー側の案と記録をそのまま採る（この端末の古い案で上書きしない） */
+    if (sp && sp.aiProposal) mp.aiProposal = sp.aiProposal; else delete mp.aiProposal;
+    if (sp && sp.aiReviewLog) mp.aiReviewLog = sp.aiReviewLog; else delete mp.aiReviewLog;
+    return 0;
+  }
+  var hasLog = function (q) { return !!q && Object.prototype.toString.call(q.aiReviewLog) === '[object Array]'; };
+  if (hasLog(mp) || hasLog(sp)) mp.aiReviewLog = TPDiff.unionLog(mp.aiReviewLog, sp.aiReviewLog);
+  /* 和集合にした記録も渡す（案の at 以降の確定の行があれば、その案は使い終わった＝生き返らせない） */
+  var mg = TPDiff.mergeProposal(mp.aiProposal, sp.aiProposal, bp ? bp.aiProposal : null, !!bp, mp.aiReviewLog);
+  if (mg.val) mp.aiProposal = mg.val; else delete mp.aiProposal;
+  return mg.both ? (mg.val ? 1 : 2) : 0;
+}
+var TPD_BOTH_MSG = 'AIの案は、この端末と他の端末の両方で変えられていたため、他の端末の案を残しました。採る／採らないを選び直してください';
+var TPD_GONE_MSG = 'AIの案は、他の端末で確定か取り消しがされていたため、この端末で選んだ「採る／採らない」は使いませんでした。欄の中身を確かめてください';
 /* ★3点比較（基準 DOC_BASE ／手元 ／サーバー）。
    - この端末が触っていない欄（手元＝基準）は、無条件でサーバー側を採る＝他の端末の編集を巻き戻さない
    - サーバーが触っていない欄（相手＝基準）は、そのまま手元を残す＝画面に出さない
@@ -4423,13 +4490,21 @@ function handleConflict(mid) {
     }
     var gapAdded = mergeGaps(DOC, srv.gaps);
     var stopTook = mergeStop(DOC, srv.stop, DOC_BASE ? TP.normalizeStop(DOC_BASE.stop) : undefined);
-    var diffs = [], took = 0, tagAdded = 0;
+    var diffs = [], took = 0, tagAdded = 0, propMsgs = [];
     for (i = 0; i < srv.plans.length; i++) {
       var sp = srv.plans[i], mp = byId[sp.planId];
       if (!mp || mp === sp) continue;                 /* いま取り込んだ期は突き合わせ不要 */
       mp.statusLog = unionStatusLog(mp.statusLog, sp.statusLog);
       tagAdded += unionSampleTags(mp, sp);            /* 「本人の様子」のタグは和集合（欄の選び直しに掛けない） */
       var bp = baseById[sp.planId] || null;
+      /* AIの案は3方向・確定の記録は和集合（欄の選び直しに掛けない）。両方が変えていた時は、その期の確かめることにも残す */
+      var pm = tpdMergePlan_(mp, sp, bp), pmsg = pm === 1 ? TPD_BOTH_MSG : (pm === 2 ? TPD_GONE_MSG : '');
+      if (pmsg) {
+        var pnid = s_(mp.planId);
+        if (!AI_NOTES[pnid]) AI_NOTES[pnid] = [];
+        pushNote(AI_NOTES[pnid], '第' + (mp.seq || '?') + '期：' + pmsg);
+        if (propMsgs.indexOf(pmsg) < 0) propMsgs.push(pmsg);
+      }
       for (var k = 0; k < CONFLICT_PATHS.length; k++) {
         var path = CONFLICT_PATHS[k];
         var a = s_(getPath(mp, path)), b = s_(getPath(sp, path));
@@ -4456,13 +4531,14 @@ function handleConflict(mid) {
       if (stopTook === 'took') msg.push('通知を止める指定');
       if (stopTook === 'kept') toast('他の端末でも「通知を止める」が変えられていました。この端末の内容で保存します。内容を確かめてください');
       toast(msg.length ? ('他の端末の変更を取り込みました（' + msg.join('・') + '）') : '最新版を取り直しました');
+      if (propMsgs.length) toast(propMsgs.join(''));
       saveNow(true);
       return;
     }
     /* 欄の選び直しへ進む時も、通知を止める指定の取り込み・食い違いは知らせる（選び直しの画面はこの欄を扱わない） */
     if (stopTook === 'took') toast('他の端末の「通知を止める」の指定を取り込みました');
     else if (stopTook === 'kept') toast('他の端末でも「通知を止める」が変えられていました。この端末の内容で保存します。内容を確かめてください');
-    openConflictModal(diffs, added, took, gapAdded, srvRev, srv.plans.length + srv.trash.length, tagAdded, trashAdded);
+    openConflictModal(diffs, added, took, gapAdded, srvRev, srv.plans.length + srv.trash.length, tagAdded, trashAdded, propMsgs);
   }).catch(function (e) {
     if (id !== curMasterId) {
       toast('先ほど開いていた方の最新版を取り直せませんでした（' + errText(e) + '）。一覧から開き直してください。');
@@ -4472,7 +4548,7 @@ function handleConflict(mid) {
     showSaveError('他の端末の変更を取り直せませんでした（' + errText(e) + '）。入力はこの画面に残っています。');
   });
 }
-function openConflictModal(diffs, added, took, gapAdded, srvRev, srvCount, tagAdded, trashAdded) {
+function openConflictModal(diffs, added, took, gapAdded, srvRev, srvCount, tagAdded, trashAdded, propMsgs) {
   var box = $('cfList');
   clear(box);
   if (added) box.appendChild(el('p', 'muted', 'このほかに、サーバーにだけあった計画 ' + added + '件はそのまま取り込みました。'));
@@ -4480,6 +4556,7 @@ function openConflictModal(diffs, added, took, gapAdded, srvRev, srvCount, tagAd
   if (gapAdded) box.appendChild(el('p', 'muted', '原本の抜けの記録 ' + gapAdded + '件も取り込みました。'));
   if (tagAdded) box.appendChild(el('p', 'muted', '「本人の様子」のタグ ' + tagAdded + '件は、他の端末で付けた分も残しました。'));
   if (trashAdded) box.appendChild(el('p', 'muted', '取り消した期 ' + trashAdded + '件も取り込みました。'));
+  for (var pj = 0; propMsgs && pj < propMsgs.length; pj++) box.appendChild(el('p', 'muted', propMsgs[pj]));
   for (var i = 0; i < diffs.length; i++) {
     var d = diffs[i];
     var row = el('div', 'fldrow');
@@ -4505,6 +4582,7 @@ function openConflictModal(diffs, added, took, gapAdded, srvRev, srvCount, tagAd
     row.appendChild(cols);
     box.appendChild(row);
   }
+  try { renderAiNotes(curPlan()); } catch (e) { /* 案の窓の描き直しに失敗しても選び直しは出す */ }   /* 合わせた案の窓を先に描き直す */
   var modal = $('conflictModal');
   modal.classList.add('on');
   modal._diffs = diffs;
@@ -4599,6 +4677,8 @@ function addPlanAt(date, opts) {
     p.audit = { createdAt: nowIso(), updatedAt: nowIso(), updatedBy: currentStaffName(), retro: false };
     /* 遡って作った印はデータに残す（印刷に出すかは設定・D15） */
     p.audit.retro = TP.isRetro(p, p.audit.createdAt);
+    /* 前の期のAIの案と確定の記録は写さない（その期だけの物・2026-12-07） */
+    delete p.aiProposal; delete p.aiReviewLog;
     /* Ⅲ（実施による変化・課題）と達成度は毎回書き直す欄。前回の文を持ち越さない */
     p.changes = ''; p.issues = '';
     p.shortAchievement = ''; p.longAchievement = '';
@@ -4818,6 +4898,7 @@ function renderTimeline() {
       row.appendChild(el('span', 'tl-mk', '✓'));
       row.appendChild(el('span', null, '第' + it.seq + '期　' + it.date + '　' +
         (TP.STATUS_LABEL[pl ? pl.status : 'none'] || '未作成')));
+      if (pl && tpdPendingOf_(pl)) row.appendChild(el('span', 'tpd-tag', 'AIの案（未確定）'));   /* 文字で出す（色だけに頼らない・画面だけ） */
       var b = el('button', 'btn sm sp', idx === curPlanIdx ? '編集中' : '開く');
       b.type = 'button';
       b.disabled = (idx < 0 || idx === curPlanIdx);
@@ -6150,6 +6231,11 @@ var AI_SYSTEM = [
   '8. 出力は JSON のみ（前置き・説明・コードフェンス・コメント・免責なし）。日付・氏名・作成者・職種・要介護度・性別・生年月日は',
   '   出力に含めない。空欄は ""。',
   '9. 〔ご本人〕〔ご本人・姓〕〔ご本人・名〕〔ご本人・かな〕〔利用者1〕〔人名1〕などは、氏名を伏せた記号。記号は〔 〕も数字もそのままの形で使い、実名を推測して書かない。',
+  '10. mode が next・backfill・fill_eval の時は reasons も返す。reasons には、前の期（fill_eval ではその期）の文から変えた欄だけを',
+  '   {"field": 欄の名前, "why": 変えた理由} で1欄1件ずつ書く。変えていない欄は書かない。理由は入力にある事実（本人の様子・',
+  '   前の期の達成度や文）だけを根拠に1〜2文で書き、入力に無い事実を書かない。field の書き方は',
+  '   "plan.<欄名>"（例 "plan.shortGoalFunction"）・プログラムは "plan.programs.<0〜3>.content"・',
+  '   "evalPrev.<欄名>"（例 "evalPrev.changes"）・"evalSelf.<欄名>"。',
   '',
   '【入力の形】',
   '{ "mode": "next" | "fill_eval" | "backfill" | "adjust",',
@@ -6178,7 +6264,7 @@ var AI_MODELS = ['claude-opus-5', 'claude-sonnet-5'];
 /* `fallbacks`（応答拒否時の自動代替・ベータ）に対応しているモデルだけに付ける。
    sonnet-5 に付けると API が 400「does not support the `fallbacks` parameter」で拒否する（2026-09-03 実測） */
 var AI_FALLBACK_MODELS = ['claude-opus-5'];
-var AI_VER = 'tp-rewrite-v6m';   /* 2026-09-23: 氏名の伏せ字（規則9）を足した版 */
+var AI_VER = 'tp-rewrite-v7d';   /* 2026-12-07: 変えた欄ごとの理由（規則10・reasons）を足し、案を前回との違いで出す版（前は v6m＝氏名の伏せ字の規則9） */
 var AI_BACKFILL_LINE = 'この期は前回と次期の間の期。次期の評価と矛盾しない範囲で書く。';
 /* 【計画書欄】次の期（plan）に入る欄。達成度・Ⅲ（changes/issues）は含まない（EVAL_KEYS 側・D20） */
 var PLAN_KEYS = ['hopeSelf', 'hopeFamily', 'socialParticipation', 'homeEnvironment',
@@ -6304,7 +6390,7 @@ function aiInput(mode, base, pp, nx, sm, adj) {
    ★使えるのは 基本型・enum・const・anyOf/allOf・内部$ref・default・required・
      additionalProperties:false・string の format だけ。
      件数や文字数の制限（minItems/maxItems・minLength/maxLength・minimum/maximum・pattern）は
-     受け付けられず 400 で返るため【書かない】。プログラム4行の担保は applyAi 側で行う。 */
+     受け付けられず 400 で返るため【書かない】。プログラム4行は、返ってこなかった行を案にしない（今の値のまま・TPDiff）。 */
 function evalSchema() {
   return {
     type: 'object', additionalProperties: false,
@@ -6331,27 +6417,44 @@ function adjustSchema(fields) {
   for (i = 0; i < f.length; i++) { props[f[i]] = { type: 'string' }; req.push(f[i]); }
   return { type: 'object', additionalProperties: false, required: req, properties: props };
 }
+/* 変えた欄ごとの理由（規則10）。形は tp-ai-diff-calc.js が持つ（無い時は同じ形をここで作る） */
+/* 理由の形は部品（TPDiff）が持つ。部品が無い時は aiRun・一括作成とも送る前に止まるので、ここには来ない */
+function reasonsSchema_() { return TPDiff.reasonsSchema(); }
 function aiSchema(mode, fields) {
   if (mode === 'adjust') return adjustSchema(fields);
   if (mode === 'fill_eval') {
-    return { type: 'object', additionalProperties: false, required: ['evalSelf'],
-      properties: { evalSelf: evalSchema() } };
+    return { type: 'object', additionalProperties: false, required: ['evalSelf', 'reasons'],
+      properties: { evalSelf: evalSchema(), reasons: reasonsSchema_() } };
   }
   if (mode === 'backfill') {
-    return { type: 'object', additionalProperties: false, required: ['evalPrev', 'plan', 'evalSelf'],
-      properties: { evalPrev: evalSchema(), plan: planSchema(), evalSelf: evalSchema() } };
+    return { type: 'object', additionalProperties: false, required: ['evalPrev', 'plan', 'evalSelf', 'reasons'],
+      properties: { evalPrev: evalSchema(), plan: planSchema(), evalSelf: evalSchema(), reasons: reasonsSchema_() } };
   }
-  return { type: 'object', additionalProperties: false, required: ['evalPrev', 'plan'],
-    properties: { evalPrev: evalSchema(), plan: planSchema() } };
+  return { type: 'object', additionalProperties: false, required: ['evalPrev', 'plan', 'reasons'],
+    properties: { evalPrev: evalSchema(), plan: planSchema(), reasons: reasonsSchema_() } };
 }
 /* ★AIへの通信はこの1か所だけ。呼び出し元は body を渡すだけにする（テストでも差し替えやすい）。
    ★返事が来ないまま止まらないように必ず時間切れを付ける（専用GASの呼び出しと同じ作法） */
 /* 中継（GASの起動・ロック待ち最大10秒・Anthropic の応答）を待つ時間。GAS 側は画面が諦めても最後まで呼ぶ＝
    早く諦めてやり直すと同じ依頼が2回実行されて料金も回数も2回分かかるので、長めに待つ（2026-09-24） */
 var AI_TIMEOUT_MS = 160000;   /* ログインの証明を待つ間（最大10秒・su-gas-auth.js）の分を足した（2026-10-29） */
-/* 外部AIへ初めて送る前に、送る先・送るもの・送らないものを職員に示して確かめる（端末ごとに1回）。
-   ★保存するのは「確かめた」という印だけ（UI状態）。氏名・記録は保存しない */
-var AI_NOTICE_KEY = 'tp_ai_notice_v1';
+/* 外部AIへ送る前に、送る先・送るもの・送らないものを職員に示して同意を取る（2026-12-07 本人指示）。
+   ★同意はログインしている人（アカウント）ごとに、共通 DB へ日時つきで残す（取り消しも残す・tp_ai_consent_get／put）。
+   ★端末には残さない。控えはメモリだけ（利用者 id ごと・同意している時だけ）。
+   ★確かめられない（ログインしていない・記録を読めない・書けない）時は送らない（何も送らずに止める）。
+   前に端末ごとに持っていた印（tp_ai_notice_v1）は起動時に消す（アカウントの同意へは変換しない） */
+var AI_NOTICE_VER = 'tp-ai-notice-2';
+var AI_NOTICE_OLD_KEY = 'tp_ai_notice_v1';
+function aiDropOldNotice() {
+  try { localStorage.removeItem(AI_NOTICE_OLD_KEY); } catch (e) { /* 消せなくても読まない（使う処理が無い） */ }
+}
+aiDropOldNotice();
+var AI_CONSENT = null;          /* {uid, agreed:true, ver, at, n}（メモリだけ・同意している時だけ持つ） */
+/* 取り消しを記録できなかった印（メモリだけ・{uid}・uid が空なら誰でも）。印がある間は送る前に必ず説明を出し、
+   同意し直す（grant が記録できる）か、取り消しを送り直して記録できるまで消さない */
+var AI_REVOKE_PENDING = null;
+function aiRevokePending_(uid) { return !!AI_REVOKE_PENDING && (!AI_REVOKE_PENDING.uid || AI_REVOKE_PENDING.uid === s_(uid)); }
+var AI_CONSENT_MS = 15000;      /* 同意の記録を読む・書く待ち時間 */
 var AI_NOTICE_TEXT = [
   '計画書の文案づくりに、外部のAI（Anthropic社・米国）を使います。',
   '',
@@ -6366,19 +6469,90 @@ var AI_NOTICE_TEXT = [
   '■ 送った内容がAIの学習に使われることはありません（Anthropic社の API の取り扱い）',
   '',
   '利用者・ご家族への説明と同意は、事業所の決めた手順に従ってください。',
-  'この端末で外部AIへの送信を始めてよろしいですか？'
+  '同意した日時は、あなたのアカウント（ログインしている人）ごとに記録します。設定画面からいつでも取り消せます（取り消した日時も記録します）。',
+  'あなたのアカウントで、外部AIへの送信を始めてよろしいですか？'
 ].join('\n');
-function aiNoticeOk() {
-  var ok = false;
-  try { ok = localStorage.getItem(AI_NOTICE_KEY) === '1'; } catch (e) {}
-  if (ok) return true;
-  if (typeof SUDialog === 'undefined' || !SUDialog || typeof SUDialog.confirm !== 'function') return false;
-  return SUDialog.confirm(AI_NOTICE_TEXT).then(function (yes) {
-    if (!yes) return false;
-    try { localStorage.setItem(AI_NOTICE_KEY, '1'); } catch (e) {}
-    return true;
+/* ログインしている人の利用者 id と、共通 DB へ聞く道具。ログインしていなければ AI_CONSENT_LOGIN */
+function aiConsentClient_() {
+  if (!tpHasLogin_()) return Promise.reject(new Error('AI_CONSENT_LOGIN'));
+  var go = tpAuthLoad_().then(function () {
+    if (!window.SUAuth || typeof window.SUAuth.client !== 'function') throw new Error('AI_CONSENT_SAVE');
+    var c = window.SUAuth.client();
+    return Promise.resolve(c.auth.getSession()).then(function (r) {
+      var u = r && r.data && r.data.session && r.data.session.user;
+      if (!u || !u.id) throw new Error('AI_CONSENT_LOGIN');
+      return { c: c, uid: s_(u.id) };
+    });
+  });
+  return withTimeout(go, AI_CONSENT_MS).catch(function (e) {
+    var m = s_(e && e.message);
+    throw new Error(m === 'AI_CONSENT_LOGIN' ? m : 'AI_CONSENT_SAVE');
   });
 }
+/* 共通 DB の断りを職員向けの印にする（権限が無い 42501 は「このアカウントではAIを使えません」） */
+function aiConsentRpcErr_(err) {
+  return new Error(s_(err && err.code) === '42501' ? 'AI_FORBIDDEN' : 'AI_CONSENT_SAVE');
+}
+function aiConsentRpc_(k, fn, args) {
+  return withTimeout(Promise.resolve(args ? k.c.rpc(fn, args) : k.c.rpc(fn)), AI_CONSENT_MS).then(function (r) {
+    if (r && r.error) throw aiConsentRpcErr_(r.error);
+    var d = r && r.data;
+    if (!d || typeof d !== 'object' || d.ok !== true) throw new Error('AI_CONSENT_SAVE');
+    return d;
+  }, function (e) {
+    throw /^AI_/.test(s_(e && e.message)) ? e : new Error('AI_CONSENT_SAVE');
+  });
+}
+/* 自分の同意の記録（最新の1行）を読む。説明の版が今と違う同意は、同意していない扱い（もう一度説明を出す・仮置き） */
+function aiConsentState() {
+  return aiConsentClient_().then(function (k) {
+    return aiConsentRpc_(k, 'tp_ai_consent_get', null).then(function (d) {
+      var st = { uid: k.uid, agreed: d.agreed === true && s_(d.ver) === AI_NOTICE_VER, granted: d.agreed === true,
+        ver: s_(d.ver), at: s_(d.at), n: Number(d.n) || 0 };
+      /* 取り消し待ちの間は、遅れて届いた答えで同意の控えへ戻さない */
+      AI_CONSENT = (st.agreed && !aiRevokePending_(k.uid)) ? st : null;
+      return st;
+    });
+  });
+}
+/* 同意する（'grant'）・取り消す（'revoke'）を共通 DB に記録する。記録できなければ失敗（AI_CONSENT_SAVE 等） */
+function aiConsentPut(action) {
+  var act = (action === 'grant') ? 'grant' : 'revoke', uid = '';
+  /* 取り消しは記録の成否に関わらず、この画面ではすぐ送らない側へ倒す。取り消し待ちの印は送る前に立て、記録できた時だけ下ろす */
+  if (act === 'revoke') { AI_CONSENT = null; AI_REVOKE_PENDING = { uid: '' }; }
+  return aiConsentClient_().then(function (k) {
+    uid = k.uid;
+    if (act === 'revoke') AI_REVOKE_PENDING = { uid: k.uid };
+    return aiConsentRpc_(k, 'tp_ai_consent_put', { p_action: act, p_ver: AI_NOTICE_VER }).then(function (d) {
+      AI_CONSENT = (act === 'grant') ? { uid: k.uid, agreed: true, ver: AI_NOTICE_VER, at: s_(d.at) || nowIso(), n: Number(d.n) || 0 } : null;
+      AI_REVOKE_PENDING = null;   /* 同意し直した・取り消しを記録できた */
+      return d;
+    });
+  }).catch(function (e) {
+    /* 取り消しを記録できなかった: 印を立てる（記録の上ではまだ同意のままのことがあるため、送る前に必ず説明を出す） */
+    if (act === 'revoke') AI_REVOKE_PENDING = { uid: uid };
+    throw e;
+  });
+}
+/* 送る前の確かめ。同意済みなら true、未同意なら説明を出し、OK なら記録してから true、キャンセルなら false。
+   ログインしていない・記録を読めない・書けない時は reject（何も送らない）。いつも Promise を返す */
+function aiConsentOk() {
+  return aiConsentClient_().then(function (k) {
+    var pend = aiRevokePending_(k.uid);   /* 取り消しを記録できていない間は、記録が同意のままでも説明を出す */
+    if (!pend && AI_CONSENT && AI_CONSENT.agreed && AI_CONSENT.uid === k.uid && AI_CONSENT.ver === AI_NOTICE_VER) return true;
+    AI_CONSENT = null;
+    return aiConsentState().then(function (st) {
+      if (!pend && st.agreed && st.uid === k.uid) return true;
+      if (typeof SUDialog === 'undefined' || !SUDialog || typeof SUDialog.confirm !== 'function') return false;
+      return SUDialog.confirm(AI_NOTICE_TEXT).then(function (yes) {
+        if (!yes) return false;
+        return aiConsentPut('grant').then(function () { return true; });
+      });
+    });
+  });
+}
+/* aiFetch が呼ぶ入口の名前は前のまま（中身はアカウントごとの同意の確かめ・仮置き） */
+function aiNoticeOk() { return aiConsentOk(); }
 function aiFetch(body) {
   if (!SU_READY || !CFG.url || !CFG.token) return Promise.reject(new Error('AI_NO_PROXY'));
   var nk = aiNoticeOk();
@@ -6399,7 +6573,10 @@ function aiFetch(body) {
         var map = { ai_no_key: 'AI_NO_KEY', ai_limit: 'AI_LIMIT', ai_bad_request: 'AI_BAD_REQUEST',
                     ai_fetch: 'AI_FETCH', ai_busy: 'AI_BUSY', unauthorized: 'AI_PROXY_AUTH', 'unknown action': 'AI_PROXY_OLD',
                     /* 新しい中継の受け口（su-ai・スイッチ training_ai）だけが返す断り（2026-10-30） */
-                    login: 'AI_LOGIN', ai_forbidden: 'AI_FORBIDDEN', ai_name_found: 'AI_NAME_FOUND', ai_server: 'AI_PROXY', ai_bad_json: 'AI_BAD_JSON' };
+                    login: 'AI_LOGIN', ai_forbidden: 'AI_FORBIDDEN', ai_name_found: 'AI_NAME_FOUND', ai_server: 'AI_PROXY', ai_bad_json: 'AI_BAD_JSON',
+                    /* 同意の記録が無い・取り消された（su-ai が tp_ai_consent_get で確かめる・2026-12-07） */
+                    ai_no_consent: 'AI_NO_CONSENT' };
+        if (ge === 'ai_no_consent') { try { AI_CONSENT = null; } catch (e1) { /* 控えが無くても断りは伝える */ } }
         /* キーが無い・古い版なら、次からは依頼として記録する側へ回す（ボタンの表示も切り替える） */
         if (ge === 'ai_no_key' || ge === 'unknown action') {
           AI_SRV = { key: false };
@@ -6444,7 +6621,7 @@ function aiParse(j) {
   return out;
 }
 /* 返ってきた形の確かめ（雛形＝json_schema では件数や接頭辞を縛れないので機械で見る・aiShapeNotes v2）。
-   ★ここでは直さない。「確かめること」として文言だけ返し、値の始末は applyAi が行う。
+   ★ここでは直さない。「確かめること」として文言だけ返し、値の始末は案（TPDiff）と確定（aiProposalConfirm）が行う。
    目標6欄の接頭辞・Ⅲの接頭辞混入・達成度の値・programs 4件を見る（item C・v5で反転／item E）。 */
 /* 判定そのものは window.TP の純関数（achievementValid / changesHasPrefixes / goalHasPrefix）。
    ここでは文言の組み立てだけ行う */
@@ -6557,7 +6734,7 @@ function aiGenerate(req) {
   var sm = { achievement: s.achievement || {}, trend: s.trend, tags: s.tags, note: s.note, envChange: s.envChange, adlNote: s.adlNote };
   var body = {
     model: aiModelFor(q),
-    max_tokens: 4096,
+    max_tokens: 6000,   /* 変えた欄ごとの理由（reasons）の分を足した（2026-12-07・前は 4096） */
     system: AI_SYSTEM,
     messages: [{ role: 'user', content: (mode === 'backfill' ? AI_BACKFILL_LINE + '\n' : '') +
       JSON.stringify(TP.aiMaskDeep(aiInput(mode, base, pp, q.next || null, sm), MASK, USED)) }],
@@ -6593,6 +6770,9 @@ function aiErrText(e) {
   if (m === 'AI_PROXY') return 'サーバーから正しい応答がありませんでした。もう一度お試しください';
   if (m === 'AI_NO_FETCH') return 'このブラウザではAIを呼び出せません';
   if (m === 'AI_NO_SUBJECT') return 'ご本人の氏名が分からないため、氏名を伏せられず送れません（入居者マスタの名簿を読み込んでから、もう一度お試しください）';
+  if (m === 'AI_CONSENT_LOGIN') return 'ログインしていないため、AIへ送りませんでした（何も送っていません）。外部AIへ送ることの同意は、ログインしている人ごとに記録します。ログインしてから、もう一度お試しください';
+  if (m === 'AI_CONSENT_SAVE') return '外部AIへ送ることの同意を記録・確認できなかったため、AIへ送りませんでした（何も送っていません）。通信を確かめてから、もう一度お試しください';
+  if (m === 'AI_NO_CONSENT') return '外部AIへ送ることの同意が確認できなかったため、AIへ送りませんでした。もう一度押すと説明が出ます。読んでから「OK」を選んでください';
   if (m === 'AI_DECLINED') return '外部AIへの送信を取りやめました（何も送っていません）。使う時はもう一度押して「OK」を選んでください';
   /* 括弧の中（キーが受け付けられなかった・番号）と AI の返答（英語のことがある）は管理者のログインの時だけ（同上） */
   if ((m === 'AI_HTTP_401' || m === 'AI_HTTP_403') && !TP_IS_ADMIN) return 'いまはAIを使えません。管理者に伝えてください';
@@ -6630,6 +6810,7 @@ function showAiError(msg, retry) {
 }
 /* 「元に戻す」は編集画面のAI操作の行に置いた固定ボタン（#btnAiUndo）を出し入れする（D29・1か所にまとめる） */
 function renderAiNotes(p) {
+  renderAiProposal(p);   /* AIの案（前回との違い）の窓も同じ時に描き直す（2026-12-07） */
   var host = $('aiNotes');
   clear(host);
   var undoBtn = $('btnAiUndo');
@@ -6664,6 +6845,18 @@ function aiUndo(planId) {
     p.statusLog.pop();
     p.status = snap.status;
   }
+  /* 案の確定で入れた分を戻した時は、確定の記録を消さずに「戻した」の1行を、確定した期に1回だけ足す
+     （前の期の控えを戻した時も、前の期ではなく確定した期へ足す） */
+  var tok = snap.fromProp;
+  if (tok && !tok.done && typeof TPDiff !== 'undefined' && TPDiff && typeof TPDiff.undoEntry === 'function') {
+    var cq = null;
+    for (i = 0; i < DOC.plans.length; i++) if (s_(DOC.plans[i].planId) === s_(tok.pid)) cq = DOC.plans[i];
+    if (cq) {
+      cq.aiReviewLog = TPDiff.normLog((Object.prototype.toString.call(cq.aiReviewLog) === '[object Array]' ? cq.aiReviewLog : [])
+        .concat([TPDiff.undoEntry(nowIso(), currentStaffName())]));
+      tok.done = true;
+    }
+  }
   delete AI_UNDO[pid];
   delete AI_NOTES[pid];
   markDirty();
@@ -6692,34 +6885,9 @@ function curAiMode() {
   if (!DOC || curPlanIdx < 0) return 'next';
   return (curPlanIdx < DOC.plans.length - 1) ? 'backfill' : 'next';
 }
-/* AIが書き込む欄の一覧（p 自身に書く分・控え・確認・空返しの見分けに使う）。
-   evalPrev は「前の期（base）」に書くため、ここには含めない（applyAi 側で別に控える）。 */
-function aiWriteKeys(mode) {
-  if (mode === 'fill_eval') return EVAL_KEYS.slice();
-  var ks = PLAN_KEYS.slice(), cols = ['content', 'caution', 'frequency', 'duration', 'staff'], n, c;
-  for (n = 0; n < 4; n++) {
-    for (c = 0; c < cols.length; c++) ks.push('programs.' + n + '.' + cols[c]);
-  }
-  if (mode === 'backfill') ks = ks.concat(EVAL_KEYS);   /* backfill は同じ期に評価（evalSelf）も入る */
-  return ks;
-}
 /* ★人が確認・印刷・署名まで進めた期を、断りなくAIの文案で置き換えない（原則4）。
-   opts.skipConfirm＝作ったばかりの空の期・失敗後の再試行（既に確認を取っている） */
-function aiOverwriteOk(p, mode, opts) {
-  if (p.status === 'printed' || p.status === 'signed') {
-    showAiError('この期は「' + (TP.STATUS_LABEL[p.status] || p.status) +
-      '」のため、AIの文案では書き換えません。新しい期を作るか、状態を戻してからお試しください', null);
-    return false;
-  }
-  if (opts && opts.skipConfirm) return true;
-  var keys = aiWriteKeys(mode), has = false, i;
-  for (i = 0; i < keys.length; i++) { if (s_(getPath(p, keys[i]))) { has = true; break; } }
-  if (!has && p.status !== 'reviewed') return true;
-  var what = (mode === 'fill_eval') ? '「Ⅲ 実施による変化」と「課題とその要因」' : 'この期の本文';
-  return SUDialog.confirm('第' + p.seq + '期の' + what + 'を、AIの文案で置き換えます。\n\n' +
-    '状態：' + (TP.STATUS_LABEL[p.status] || '未作成') + '\n' +
-    '（入れた後は「元に戻す」で直前の内容に戻せます）\n\nよろしいですか？');
-}
+   前の上書きの確かめ（aiOverwriteOk）は、AIの案（前回との違い）を職員が1件ずつ決める形にしたため、
+   aiProposalReplaceOk（印刷済・署名済は止める・未確定の案を置き換える時だけ聞く）に置き換えた（2026-12-07） */
 function aiRun(mode, opts) {
   opts = opts || {};
   var p = curPlan();
@@ -6737,7 +6905,8 @@ function aiRun(mode, opts) {
   if (aiBusy) { toast('いまAIに問い合わせています。少しお待ちください'); return; }
   var sm = sampleOf(p);
   if (!sm.trend) { toast('「傾向（改善・維持・低下）」は必ず選んでください'); $('sTrend').focus(); return; }
-  var ow = aiOverwriteOk(p, mode, opts);   /* 入れ直す前に、人の手が入った期かどうかを確かめる */
+  /* AIの返事は案（前回との違い）にするだけで欄には書かない（2026-12-07）。印刷済・署名済は止め、未確定の案があれば置き換えてよいかを聞く */
+  var ow = aiProposalReplaceOk(p, opts);
   if (ow && typeof ow.then === 'function') {
     /* 窓で聞いた時は、答えの後に同じ方・同じ期のままなら、確かめ済みとしてもう一度 aiRun に入る（途中の確かめは全部やり直す） */
     var h0 = tpHold_();
@@ -6778,7 +6947,10 @@ function aiRun(mode, opts) {
       if (basePid && s_(DOC.plans[i].planId) === basePid) baseTgt = DOC.plans[i];
     }
     if (!tgt) { toast('対象の期が見つからないため、AIの文案は入れませんでした'); return; }
-    applyAi(tgt, baseTgt, out, mode, model);
+    if (TPDiff.locked(tgt)) { toast('待っている間にこの期が印刷済・署名済になったため、AIの案は作りませんでした'); return; }
+    storeAiProposal(tgt, baseTgt, out, mode, model, false);
+    /* D35/D36: 案を当てた形で目標6欄が前の期と同じ文のままなら、その欄だけを1回だけ言い直して案に入れる */
+    if (mode !== 'fill_eval' && baseTgt) autoRewordProposal(tgt, baseTgt, model);
   }).catch(function (e) {
     setAiBusy(false);
     if (mid !== curMasterId) { toast('先ほどの方のAI生成に失敗しました（' + aiErrText(e) + '）'); return; }
@@ -6843,7 +7015,7 @@ function aiTextWarnings(p, sm) {
 /* AIが空文字で返してもよい欄（毎回書き直す欄・職員が選ぶ達成度）。
    これ以外は、空で返ってきても前の期から写した内容を消さない（空上書き保護・原則4） */
 var AI_EMPTY_OK = { 'changes': 1, 'issues': 1, 'shortAchievement': 1, 'longAchievement': 1 };
-/* 欄を1つ書く（共通処理）。AI_EMPTY_OK 以外の欄は、空で返ってきても前の期の内容を残す */
+/* 欄を1つ書く（「AIで調整」が使う）。AI_EMPTY_OK 以外の欄は、空で返ってきても前の期の内容を残す */
 function putField(target, notes, k, v) {
   var val = s_(v).replace(/\r\n/g, '\n');
   var label = FIELDS[k] ? FIELDS[k].label : k;
@@ -6879,63 +7051,6 @@ function fillReportExplainedDate(target, notes) {
   }
   return true;
 }
-/* 1つの期に評価（evalSelf＝達成度＋Ⅲ）を入れる。達成度が空なら「一部」を既定にする（D22）。
-   fill_eval（自分の期にAIで埋める）は職員の確認ダイアログ（aiOverwriteOk）を通った後に呼ぶため、常に4欄とも書く */
-function applyEvalToPlan(target, ev, notes) {
-  var e = ev || {};
-  putField(target, notes, 'shortAchievement', e.shortAchievement);
-  putField(target, notes, 'longAchievement', e.longAchievement);
-  putField(target, notes, 'changes', e.changes);
-  putField(target, notes, 'issues', e.issues);
-  if (!s_(target.shortAchievement)) target.shortAchievement = '一部';
-  if (!s_(target.longAchievement)) target.longAchievement = '一部';
-  fillReportExplainedDate(target, notes);   /* D63: Ⅲが入った期の説明日を空の時だけ補う */
-}
-/* 前の期（base）へ evalPrev を入れる：欄ごとに「既存が空の欄だけ」入れる（原則6）。
-   期首に署名を受け、期末に報告書欄を埋めるのが通常運用のため、base.status が printed／signed でも
-   内容が空の欄には書く（status は finalizeAiWrite 側で降格しないよう別途守る）。
-   戻り: 1つでも欄を書いたら true（何も書かなければ false＝呼び出し側は「上書きしませんでした」を出す） */
-function applyEvalPrevToBase(target, ev, notes) {
-  var e = ev || {};
-  var empties = prevEvalEmptyFields(target);
-  var kept = EVAL_KEYS.filter(function (k) { return empties.indexOf(k) < 0; });
-  for (var i = 0; i < empties.length; i++) putField(target, notes, empties[i], e[empties[i]]);
-  if (!s_(target.shortAchievement)) target.shortAchievement = '一部';
-  if (!s_(target.longAchievement)) target.longAchievement = '一部';
-  if (!empties.length) {
-    notes.push('前の期のⅢは既に記載があるため上書きしませんでした（必要なら前の期を開いて『AIで埋める』）');
-  } else {
-    for (var j = 0; j < kept.length; j++) {
-      notes.push('前の期の' + (FIELDS[kept[j]] ? FIELDS[kept[j]].label : kept[j]) + 'は既に記載があるため残しました');
-    }
-  }
-  if (empties.length) fillReportExplainedDate(target, notes);   /* D63: 実際に書いた時だけ補う */
-  return !!empties.length;
-}
-/* 次の期（対象の期）の計画書欄（PLAN_KEYS + programs[].content）を入れる。
-   頻度・時間・実施者・留意点・その他のプログラム欄は前の期（base）から複写する（AIに任せない・D5） */
-function applyPlanToPlan(target, base, pl, notes) {
-  var out = pl || {}, i, n;
-  for (i = 0; i < AI_SAME_KEYS.length; i++) {
-    var k = AI_SAME_KEYS[i];
-    if (s_(out[k]) !== s_(getPath(base, k))) {
-      notes.push('AIが「' + FIELDS[k].label + '」を書き換えました（前の期と見比べてください）');
-    }
-  }
-  for (i = 0; i < PLAN_KEYS.length; i++) putField(target, notes, PLAN_KEYS[i], out[PLAN_KEYS[i]]);
-  var pg = (Object.prototype.toString.call(out.programs) === '[object Array]') ? out.programs : [];
-  for (n = 0; n < 4; n++) {
-    if (n >= pg.length) {            /* 返ってこなかった行は前の期の内容をそのまま入れる（空にしない） */
-      setPath(target, 'programs.' + n + '.content', s_(getPath(base, 'programs.' + n + '.content')));
-    } else {
-      putField(target, notes, 'programs.' + n + '.content', (pg[n] || {}).content);
-    }
-    setPath(target, 'programs.' + n + '.caution', s_(getPath(base, 'programs.' + n + '.caution')));
-    setPath(target, 'programs.' + n + '.frequency', s_(getPath(base, 'programs.' + n + '.frequency')));
-    setPath(target, 'programs.' + n + '.duration', s_(getPath(base, 'programs.' + n + '.duration')));
-    setPath(target, 'programs.' + n + '.staff', s_(getPath(base, 'programs.' + n + '.staff')));
-  }
-}
 /* AIを入れる直前の値を控える（「元に戻す」用・メモリだけ。保存にもエクスポートにも出さない） */
 function snapshotFields(target, keys) {
   var snap = {
@@ -6961,7 +7076,7 @@ function finalizeAiWrite(target, snap, srcLabel, basePlanId, model, opts) {
     };
   }
   /* AIが書き直した期は「AI生成」に戻す（「確認・修正済」のまま中身だけ変わるのを防ぐ）。
-     印刷済・家族署名受領済は aiRun / applyAi の内容ガードで既に守られている。
+     印刷済・家族署名受領済は aiRun と確定（aiProposalConfirm）の確かめで既に守られている。
      ★opts.keepStatus＝前の期（base）へ評価だけ足す時は、印刷済・署名済の状態を降格しない（item1） */
   if (!opts.keepStatus && target.status !== 'draft_ai' && target.status !== 'signed') {
     if (target === curPlan()) setStatus('draft_ai');
@@ -6981,127 +7096,333 @@ function finalizeAiWrite(target, snap, srcLabel, basePlanId, model, opts) {
   }
   AI_UNDO[pid] = snap;
 }
-/* mode="next"/"backfill" は p（対象の期）に plan（＋backfill なら evalSelf）を、
-   base（前の期）に evalPrev を入れる＝1回の出力で2つの期を更新する（D20）。
-   mode="fill_eval" は p 自身に evalSelf だけを入れる。 */
-function applyAi(p, base, out, mode, model) {
+
+/* ═══════════ AIの案を「前回との違い」で出し、職員が1件ずつ採る・採らないを決める（2026-12-07 本人指示）═══════════
+   AIの返事はすぐ欄に入れない。tp-ai-diff-calc.js（TPDiff）が今の欄と比べて違う所だけを案（p.aiProposal）にし、
+   職員が全部の案を「採る／採らない」に決めて「確定する」を押した時に、採った欄だけを書く。
+   ★確定の時にもう一度確かめる（印刷済・署名済は止める／案を作った後に直された欄は書かない／前の期の報告書欄は空の時だけ）。
+   ★1つも採らなければ欄・状態・来歴は変えない（確定の記録 aiReviewLog の1行だけ足す）。
+   ★案は印刷・PDFに出さない（#aiProposal は印刷で隠す・様式には渡さない） */
+var TPD_PART = { plan: '今回の計画書', self: 'この期の報告書', base: '前の期の報告書' };
+var TPD_REWORD_WHY = '前の期と同じ文だったため、言い回しを変えました';
+function tpdReady_() { return typeof TPDiff !== 'undefined' && !!TPDiff && typeof TPDiff.buildProposal === 'function'; }
+function tpdNorm_(v) { return s_(v).replace(/\r\n?/g, '\n'); }
+function tpdLabel_(f) { return FIELDS[f] ? FIELDS[f].label : f; }
+function tpdPlanById_(pid) {
+  if (!DOC) return null;
+  var i = planIdxOf(pid);
+  return i >= 0 ? DOC.plans[i] : null;
+}
+/* 案の「前の期」。案を作った後に並びが変わり、すぐ前の期でなくなっていたら null（前の期の案は入れない） */
+function tpdBaseOf_(p) {
+  var bid = s_(p && p.aiProposal && p.aiProposal.basePlanId);
+  if (!bid || !DOC) return null;
+  var bi = planIdxOf(bid), pi = planIdxOf(s_(p.planId));
+  return (bi >= 0 && pi >= 1 && bi === pi - 1) ? DOC.plans[bi] : null;
+}
+/* 案を作る前の確かめ。部品が無い・印刷済・署名済なら止める。未確定の案があれば置き換えてよいかを聞く */
+function aiProposalReplaceOk(p, opts) {
+  if (!tpdReady_()) {
+    showAiError('AIの案を見比べる部品を読み込めませんでした（何も送っていません）。ページを読み込み直してください', null);
+    return false;
+  }
+  if (TPDiff.locked(p)) {
+    showAiError('この期は「' + (TP.STATUS_LABEL[p.status] || p.status) +
+      '」のため、AIの文案では書き換えません。新しい期を作るか、状態を戻してからお試しください', null);
+    return false;
+  }
+  if ((opts && opts.skipConfirm) || !p.aiProposal) return true;
+  return SUDialog.confirm('第' + p.seq + '期には、まだ確定していないAIの案があります。\n\n' +
+    '新しく作る案で置き換えますか？（今の案で選んだ「採る／採らない」は消えます。欄はまだ何も変わっていません）');
+}
+/* 未確定の案がある期を、印刷（計画書・報告書・PDF）・印刷済・署名済へ進める前に確かめる。
+   案が無ければすぐ true。窓の答えの後に別の方・別の期へ移っていたら false（何もしない） */
+/* この期に未確定のAIの案があるか: この期の案か、次の期の案のうちこの期の報告書欄を書き先とするもの（part 'base'） */
+function tpdPendingOf_(p) {
+  if (!p) return false;
+  if (p.aiProposal) return true;
+  if (!DOC) return false;
+  var i = planIdxOf(s_(p.planId)), nx = (i >= 0) ? DOC.plans[i + 1] : null, pr = nx && nx.aiProposal;
+  if (!pr || s_(pr.basePlanId) !== s_(p.planId) || Object.prototype.toString.call(pr.items) !== '[object Array]') return false;
+  for (var k = 0; k < pr.items.length; k++) if (pr.items[k] && pr.items[k].part === 'base') return true;
+  return false;
+}
+function tpdPendingOk_(p) {
+  if (!tpdPendingOf_(p)) return Promise.resolve(true);
+  var h0 = tpHold_();
+  return SUDialog.confirm('第' + p.seq + '期には、まだ確定していないAIの案があります。このまま進めますか？\n\n' +
+    (p.aiProposal ? '' : '（次の期の案の中に、この期の報告書欄の案があります）\n') +
+    '（案はまだ欄に入っていません。入れる時は、編集の画面で「採る／採らない」を選んで「確定する」を押してください）').then(function (yes) {
+    return !!yes && tpSame_(h0) && curPlan() === p;
+  });
+}
+/* AIの返事から案を作り、期に持たせる（欄には書かない）。quiet＝一括作成（描き直さない・知らせない） */
+function storeAiProposal(p, base, out, mode, model, quiet) {
   var notes = aiShapeNotes(out, mode).slice();
-  var o = out || {};
-  var pSnap = snapshotFields(p, aiWriteKeys(mode));
-  if (mode === 'fill_eval') {
-    applyEvalToPlan(p, o.evalSelf, notes);
-    notes = notes.concat(aiTextWarnings(p, sampleOf(p)));
-  } else {
-    applyPlanToPlan(p, base, o.plan, notes);
-    if (mode === 'backfill') {
-      applyEvalToPlan(p, o.evalSelf, notes);
-      notes = notes.concat(aiTextWarnings(p, sampleOf(p)));
-    }
+  var useBase = (mode !== 'fill_eval') ? (base || null) : null;
+  var prop = TPDiff.buildProposal({ mode: mode, out: out, plan: p, base: useBase, at: nowIso(), model: model,
+    by: currentStaffName(), basePlanId: useBase ? s_(useBase.planId) : '' });
+  /* 「そのまま返すこと」の欄（本人・家族の希望など）を変えた案は、今までどおり確かめることに出す */
+  for (var si = 0; si < prop.items.length; si++) {
+    var sit = prop.items[si];
+    if (sit.part === 'plan' && AI_SAME_KEYS.indexOf(sit.f) >= 0) notes.push('AIが「' + tpdLabel_(sit.f) + '」を書き換えました（前の期と見比べてください）');
   }
-  finalizeAiWrite(p, pSnap, mode, base ? base.planId : '', model);
-  if (mode !== 'fill_eval' && base) {
-    var baseSnap = snapshotFields(base, EVAL_KEYS);
-    var baseLocked = (base.status === 'printed' || base.status === 'signed');
-    /* D34: 実際にAIが書き込む欄名を、書く前に控えておく（applyEvalPrevToBase が空欄を埋めてしまう前） */
-    var evalPrevFields = prevEvalEmptyFields(base);
-    var wroteEvalPrev = applyEvalPrevToBase(base, o.evalPrev, notes);
-    if (wroteEvalPrev) {
-      notes = notes.concat(aiTextWarnings(base, sampleOf(p)));
-      finalizeAiWrite(base, baseSnap, 'evalPrev', '', model, { keepStatus: baseLocked });
-      /* 印刷済・署名済の期の報告書欄にAIが書いた印。職員がその欄を実際に編集するまで残す（見落とし防止）。
-         fields はD34の「AIが入れた欄だけ消す」で使う（実際に書いた欄名だけ）。 */
-      base.evalOrigin = { kind: 'ai', at: nowIso(), confirmed: false, fields: evalPrevFields.slice() };
-      if (baseLocked) {
-        notes.push('前の期（' + (TP.STATUS_LABEL[base.status] || base.status) +
-          '）の報告書欄にAIの評価を入れました。前の期を開いて必ず確認してください');
-      }
-      renderPlanSelect();
-    }
-  }
-  p.generation.mode = (mode === 'fill_eval') ? 'fill_eval' : 'next';
-  p.generation.doneAt = nowIso();
-  if (!p.generation.requestedAt) p.generation.requestedAt = p.generation.doneAt;
-  if (!p.generation.requestedBy) p.generation.requestedBy = currentStaffName() || '（職員未選択）';
+  p.aiProposal = prop;
   AI_NOTES[s_(p.planId)] = notes;
   markDirty();
-  renderEdit();
-  toast(notes.length
-    ? ('AIの文案を入れました（確かめること ' + notes.length + '件）。中身は必ず職員が確かめてください')
-    : 'AIの文案を入れました。中身は必ず職員が確かめてください');
-  /* D35/D36: 目標6欄が前の期と同じ文のままなら、その欄だけを1回だけ自動で言い直す */
-  if (mode !== 'fill_eval' && base) autoRewordGoals(p, base, model);
+  if (!quiet) {
+    renderEdit();
+    toast(prop.items.length
+      ? ('AIの案ができました（前回と違う所 ' + prop.items.length + '件）。1件ずつ「採る」「採らない」を選んで「確定する」を押してください')
+      : 'AIの案ができましたが、前回と違う所はありませんでした（欄は何も変えていません）');
+  }
+  return prop;
 }
-/* ── 目標の言い回しが変わっていない時の自動言い直し（D35・D36）──
-   ①前の期と同じ文 ②短期と長期で同じ観点が同じ文 の欄だけを、adjust の1往復で言い直す。
-   ★前の期には触らない・新しい事実は足さない・追加の往復は1回だけ。
-   AIが使えない端末や印刷済・署名済の期では書き換えず、確かめることに出すだけにする（原則1）。 */
-function autoRewordGoals(p, base, model) {
-  if (!p || !base) return;
-  var rep = TP.goalRepeats(p, base);
+/* 案の窓（編集画面の AI の箱の下）。値は textContent で入れる（el）。初めはどちらも選んでいない */
+function renderAiProposal(p) {
+  var host = $('aiProposal');
+  if (!host) return;
+  clear(host);
+  if (!p || !p.aiProposal || !tpdReady_()) return;
+  var prop = p.aiProposal, items = prop.items || [], pid = s_(p.planId), base = tpdBaseOf_(p), i;
+  var box = el('div', 'tpd-box');
+  box.setAttribute('role', 'region');
+  box.setAttribute('aria-label', 'AIの案（前回との違い）');
+  box.appendChild(el('div', 'tpd-head', 'AIの案（前回と違う所 ' + items.length + '件）'));
+  if (!items.length) {
+    box.appendChild(el('div', 'tpd-lead', '前回と違う所はありませんでした。欄は何も変えていません。'));
+    var cb = el('button', 'btn', '閉じる');
+    cb.type = 'button';
+    cb.addEventListener('click', function () { aiProposalDiscard(pid); });
+    box.appendChild(cb);
+    host.appendChild(box);
+    return;
+  }
+  box.appendChild(el('div', 'tpd-lead', 'まだ欄には入れていません。1件ずつ「採る」か「採らない」を選び、全部選んだら「確定する」を押してください。採った所だけを欄に入れます。'));
+  if (TPDiff.locked(p)) {
+    box.appendChild(el('div', 'tpd-note', 'この期は「' + (TP.STATUS_LABEL[p.status] || p.status) +
+      '」のため、この期の欄には入れられません。状態を戻すか、この期の案は「採らない」を選んでください'));
+  }
+  var nTake = 0, nSkip = 0;
+  for (i = 0; i < items.length; i++) {
+    (function (it, k) {
+      if (it.d === 'take') nTake++; else if (it.d === 'skip') nSkip++;
+      var row = el('div', 'tpd-item');
+      row.appendChild(el('div', 'tpd-name', (TPD_PART[it.part] || '') + '　' + tpdLabel_(it.f)));
+      var cols = el('div', 'tpd-cols');
+      var c1 = el('div'), c2 = el('div');
+      c1.appendChild(el('div', 'tpd-cap', '今の値'));   /* before はその期の今の値（案を作った時） */
+      c1.appendChild(el('div', 'tpd-txt', it.before || '（空欄）'));
+      c2.appendChild(el('div', 'tpd-cap', 'AIの案'));
+      c2.appendChild(el('div', 'tpd-txt', it.after));
+      cols.appendChild(c1); cols.appendChild(c2);
+      row.appendChild(cols);
+      row.appendChild(el('div', 'tpd-why', '理由：' + (it.why || '理由の記載なし')));
+      if (it.part === 'base' && !base) {
+        row.appendChild(el('div', 'tpd-note', '▲ 前の期が見つからないか、すぐ前の期でなくなったため、この案は採っても入れられません'));
+      } else if (!TPDiff.isFresh(it, p, base)) {
+        row.appendChild(el('div', 'tpd-note', '▲ 案を作った後に、この欄が直されています。採っても今の値のまま残します（この欄には入れません）'));
+      }
+      var acts = el('div', 'tpd-acts');
+      [['take', '採る'], ['skip', '採らない']].forEach(function (b) {
+        var on = it.d === b[0];
+        var btn = el('button', 'btn' + (on ? ' on' : ''), b[1]);
+        btn.type = 'button';
+        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        btn.setAttribute('aria-label', tpdLabel_(it.f) + 'の案を' + b[1]);
+        btn.setAttribute('data-tpd', k + '-' + b[0]);
+        btn.addEventListener('click', function () { aiProposalDecide(pid, k, b[0]); });
+        acts.appendChild(btn);
+      });
+      row.appendChild(acts);
+      box.appendChild(row);
+    })(items[i], i);
+  }
+  var und = TPDiff.undecided(prop);
+  var foot = el('div', 'tpd-foot');
+  var cnt = el('div', 'tpd-count', '決めた数 ' + (items.length - und) + ' / ' + items.length +
+    '（採る ' + nTake + '・採らない ' + nSkip + (und ? '・まだ ' + und : '') + '）');
+  cnt.id = 'tpdCount';
+  foot.appendChild(cnt);
+  var rest = el('button', 'btn', '残りを全部採らない');
+  rest.type = 'button';
+  rest.disabled = !und;
+  rest.addEventListener('click', function () { aiProposalSkipRest(pid); });
+  var ok = el('button', 'btn pri', '確定する');
+  ok.type = 'button';
+  ok.disabled = !!und || aiBusy;
+  ok.setAttribute('aria-describedby', 'tpdCount');
+  ok.addEventListener('click', function () { aiProposalConfirm(pid); });
+  foot.appendChild(rest);
+  foot.appendChild(ok);
+  box.appendChild(foot);
+  host.appendChild(box);
+}
+function aiProposalDecide(pid, k, d) {
+  var p = tpdPlanById_(pid);
+  if (!p || !p.aiProposal || !tpdReady_()) return;
+  if (!TPDiff.decide(p.aiProposal, k, d)) return;
+  markDirty();
+  renderAiProposal(p);
+  var again = document.querySelector('#aiProposal [data-tpd="' + k + '-' + d + '"]');
+  if (again) again.focus();
+}
+function aiProposalSkipRest(pid) {
+  var p = tpdPlanById_(pid);
+  if (!p || !p.aiProposal || !tpdReady_()) return;
+  var items = p.aiProposal.items || [], i;
+  for (i = 0; i < items.length; i++) if (items[i].d !== 'take' && items[i].d !== 'skip') TPDiff.decide(p.aiProposal, i, 'skip');
+  markDirty();
+  renderAiProposal(p);
+}
+/* 違う所が0件の案を閉じる（欄は何も変えていない） */
+function aiProposalDiscard(pid) {
+  var p = tpdPlanById_(pid);
+  if (!p || !p.aiProposal) return;
+  delete p.aiProposal;
+  markDirty();
+  renderEdit();
+}
+/* 確定する。採った欄だけを書き、今までの「AIを入れた」印（来歴・状態・前の期の印・説明日）を付ける */
+function aiProposalConfirm(pid) {
+  var p = tpdPlanById_(pid);
+  if (!p || !p.aiProposal || !tpdReady_()) return;
+  if (aiBusy) { toast('いまAIに問い合わせています。少しお待ちください'); return; }
+  var prop = p.aiProposal, base = tpdBaseOf_(p);
+  var pl = TPDiff.plan(prop, p, base);
+  if (!pl.ok) {
+    if (pl.why === 'undecided') { toast('まだ選んでいない案が ' + TPDiff.undecided(prop) + '件あります。全部選んでから「確定する」を押してください'); return; }
+    showAiError('この期は「' + (TP.STATUS_LABEL[p.status] || p.status) +
+      '」のため、この期の欄には入れられません。状態を戻すか、この期の案は「採らない」を選んでください', null);
+    return;
+  }
+  var selfKeys = [], baseKeys = [], i, it;
+  for (i = 0; i < pl.take.length; i++) {
+    it = prop.items[pl.take[i]];
+    (it.part === 'base' ? baseKeys : selfKeys).push(it.f);
+  }
+  /* 「元に戻す」の控えは書く前に取る（今の仕組み AI_UNDO に乗せる） */
+  var pSnap = selfKeys.length ? snapshotFields(p, selfKeys) : null;
+  var baseLocked = base ? TPDiff.locked(base) : false;
+  var baseSnap = (base && baseKeys.length) ? snapshotFields(base, EVAL_KEYS) : null;
+  /* 「元に戻す」で戻した時に、確定した期（この期）の記録へ「戻した」を1回だけ足す印（2つの控えで1つを共有） */
+  var undoTok = { pid: pid, done: false };
+  if (pSnap) pSnap.fromProp = undoTok;
+  if (baseSnap) baseSnap.fromProp = undoTok;
+  var res = TPDiff.apply(prop, p, base);
+  if (!res.ok) { toast('確定できませんでした。画面を開き直してから、もう一度お試しください'); return; }
+  var notes = [], sm = sampleOf(p), now = nowIso(), by = currentStaffName();
+  function overLimit(target, keys) {
+    for (var j = 0; j < keys.length; j++) {
+      var lim = FIELDS[keys[j]] ? FIELDS[keys[j]].limit : 0, v = s_(getPath(target, keys[j]));
+      if (lim && v.length > lim) notes.push(tpdLabel_(keys[j]) + 'が目安（' + lim + '字）を超えています（' + v.length + '字）');
+    }
+  }
+  if (res.self.length) {
+    overLimit(p, res.self);
+    /* 一括作成で作った期の目印（origin.source）は残す */
+    var src = (p.origin && /^一括AI作成/.test(s_(p.origin.source))) ? s_(p.origin.source) : prop.mode;
+    finalizeAiWrite(p, pSnap, src, prop.basePlanId, prop.model);
+    var evalHit = res.self.some(function (k) { return EVAL_KEYS.indexOf(k) >= 0; });
+    if (evalHit) {
+      fillReportExplainedDate(p, notes);   /* D63: Ⅲが入った期の説明日を空の時だけ補う */
+      notes = notes.concat(aiTextWarnings(p, sm));
+    }
+    p.generation.mode = (prop.mode === 'fill_eval') ? 'fill_eval' : 'next';
+    p.generation.doneAt = now;
+    if (!p.generation.requestedAt) p.generation.requestedAt = now;
+    if (!p.generation.requestedBy) p.generation.requestedBy = by || '（職員未選択）';
+  }
+  if (res.base.length && base) {
+    overLimit(base, res.base);
+    notes = notes.concat(aiTextWarnings(base, sm));
+    finalizeAiWrite(base, baseSnap, 'evalPrev', '', prop.model, { keepStatus: baseLocked });
+    /* 印刷済・署名済の期の報告書欄にAIが書いた印（職員がその欄を直すまで残す） */
+    base.evalOrigin = { kind: 'ai', at: now, confirmed: false, fields: res.base.slice() };
+    fillReportExplainedDate(base, notes);
+    if (baseLocked) {
+      notes.push('前の期（' + (TP.STATUS_LABEL[base.status] || base.status) +
+        '）の報告書欄にAIの評価を入れました。前の期を開いて必ず確認してください');
+    }
+  }
+  if (res.stale.length) {
+    /* 前の期がすぐ前でなくなった案と、作った後に直された欄の案は、理由を分けて知らせる */
+    var gone = [], sn = [];
+    res.stale.forEach(function (k) {
+      var x = prop.items[k], nm = (TPD_PART[x.part] || '') + 'の' + tpdLabel_(x.f);
+      if (x.part === 'base' && !base) gone.push(nm); else sn.push(nm);
+    });
+    if (sn.length) notes.push(sn.join('・') + 'は案を作った後に直されていたため、入れませんでした（今の値のまま）');
+    if (gone.length) notes.push(gone.join('・') + 'は、前の期がすぐ前の期でなくなったため、入れませんでした（今の値のまま）');
+  }
+  p.aiReviewLog = TPDiff.normLog((Object.prototype.toString.call(p.aiReviewLog) === '[object Array]' ? p.aiReviewLog : [])
+    .concat([TPDiff.logEntry(prop, res, now, by)]));
+  delete p.aiProposal;
+  AI_NOTES[pid] = notes;
+  if (res.base.length) renderPlanSelect();
+  markDirty();
+  renderEdit();
+  var n = res.self.length + res.base.length;
+  toast(n ? ('採った ' + n + '件を欄に入れました' + (res.stale.length ? '（入れられなかった案 ' + res.stale.length + '件）' : '') + '。中身は必ず職員が確かめてください')
+    : (res.stale.length ? '採った案は、作った後に直されていたため入れませんでした（欄は何も変えていません）'
+      : '採る案が無かったため、欄は何も変えていません'));
+}
+/* 目標の言い回しが前の期と同じ時の言い直し（D35・D36 を案に当てる形）。
+   「計画に案を当てた仮の形」で同じ判定をし、言い直しの返事は、まだ決めていない案（d が空）だけを書き換えるか、新しい案として足す。
+   採る・採らないを決めた案は変えない。返事が来た時に、同じ方・同じ案（作った時刻）のままかを確かめてから書く */
+function autoRewordProposal(p, base, model) {
+  if (!p || !base || !p.aiProposal || !tpdReady_()) return;
+  var prop = p.aiProposal, stamp = s_(prop.at), i;
+  var virt = TPDiff.virtual(p, prop);
+  var rep = TP.goalRepeats(virt, base);
   if (!rep.fields.length) return;
-  var pid = s_(p.planId), basePid = s_(base.planId), mid = curMasterId, i;
-  var label = function (k) { return FIELDS[k] ? FIELDS[k].label : k; };
-  var names = rep.fields.map(label).join('・');
+  var pid = s_(p.planId), mid = curMasterId;
+  var names = rep.fields.map(tpdLabel_).join('・');
   if (!AI_NOTES[pid]) AI_NOTES[pid] = [];
-  if (!aiReady() || aiBusy || p.status === 'printed' || p.status === 'signed') {
-    pushNote(AI_NOTES[pid], names + 'が前の期と同じ文のままです。「AIで調整」か手直しで言い回しを変えてください');
+  if (!aiReady() || aiBusy || TPDiff.locked(p)) {
+    pushNote(AI_NOTES[pid], names + 'が前の期と同じ文のままです。案を確定した後に「AIで調整」か手直しで言い回しを変えてください');
     renderEdit();
     return;
   }
-  /* ★頼んでいる間に職員がその欄を直すことがある。依頼時の値を控えて、変わっていた欄には入れない
-     （生成は「入れました」と出た後なので、職員は普通に書き換えられる状態にある＝原則1・原則4） */
-  var before = {};
-  for (i = 0; i < rep.fields.length; i++) before[rep.fields[i]] = s_(getPath(p, rep.fields[i]));
-  /* ★「元に戻す」の控えも見張る。戻された後に書き戻すと、戻したはずの期にAI文が復活してしまう */
-  var undoAtRequest = AI_UNDO[pid] || null;
   aiRewording = true;
   setAiBusy(true);
-  setAdjustBusy(true);          /* 欄ごとの「AIで調整」も止める（aiRunAdjust と同じ作法） */
+  setAdjustBusy(true);
   var undoBtn = $('btnAiUndo');
   if (undoBtn) undoBtn.disabled = true;
   $('genState').textContent = AI_REWORD_MSG;
-  aiGenerate({ mode: 'adjust', fields: rep.fields, plan: p, prev: base, sample: sampleOf(p), model: model }).then(function (r) {
+  aiGenerate({ mode: 'adjust', fields: rep.fields, plan: virt, prev: base, sample: sampleOf(p), model: model }).then(function (r) {
     if (mid !== curMasterId) { toast('別の方の画面に切り替わったため、目標の言い直しは入れませんでした'); return; }
-    if ((AI_UNDO[pid] || null) !== undoAtRequest) {
-      toast('「元に戻す」を押したため、目標の言い直しは入れませんでした');
+    var tgt = tpdPlanById_(pid);
+    if (!tgt || !tgt.aiProposal || s_(tgt.aiProposal.at) !== stamp) {
+      toast('AIの案が確定・置き換えられたため、目標の言い直しは案に入れませんでした');
       return;
     }
-    var tgt = null, baseTgt = null, k;
-    for (k = 0; k < DOC.plans.length; k++) {
-      if (s_(DOC.plans[k].planId) === pid) tgt = DOC.plans[k];
-      if (basePid && s_(DOC.plans[k].planId) === basePid) baseTgt = DOC.plans[k];
-    }
-    if (!tgt) { toast('対象の期が見つからないため、目標の言い直しは入れませんでした'); return; }
-    if (!AI_NOTES[pid]) AI_NOTES[pid] = [];
-    var list = AI_NOTES[pid];
-    /* 言い直しの返りにも形の検査（接頭辞・文字数）が掛かっている。その注意も残す（同じ文は積まない） */
+    var pr = tgt.aiProposal, list = AI_NOTES[pid] || (AI_NOTES[pid] = []);
     if (r && Object.prototype.toString.call(r.notes) === '[object Array]') {
       for (i = 0; i < r.notes.length; i++) pushNote(list, r.notes[i]);
     }
-    var kept = {}, done = [], left = [], keptNames = [], f;
+    var out = (r && r.out) || {}, done = [], kept = [], left = [], f, how;
     for (i = 0; i < rep.fields.length; i++) {
       f = rep.fields[i];
-      if (s_(getPath(tgt, f)) !== before[f]) { kept[f] = 1; keptNames.push(label(f)); continue; }
-      putField(tgt, list, f, (r.out || {})[f]);
+      /* 決めた案は変えない・空や同じ文は入れない・まだ決めていない案は書き換え、無ければ足す（TPDiff.rewordItem） */
+      how = TPDiff.rewordItem(pr, f, out[f], getPath(tgt, f), TPD_REWORD_WHY);
+      if (how === 'kept') kept.push(tpdLabel_(f));
+      else if (how === 'left') left.push(tpdLabel_(f));
+      else done.push(f);
     }
-    var again = TP.goalRepeats(tgt, baseTgt || base), stuck = {};
+    /* 言い直しても同じ文のままの欄は「手で直す」側へ回す */
+    var again = TP.goalRepeats(TPDiff.virtual(tgt, pr), tpdPlanById_(s_(base.planId)) || base), stuck = {}, ok = [];
     for (i = 0; i < again.fields.length; i++) stuck[again.fields[i]] = 1;
-    for (i = 0; i < rep.fields.length; i++) {
-      f = rep.fields[i];
-      if (kept[f]) continue;
-      if (stuck[f]) left.push(label(f));
-      else done.push(label(f));
-    }
-    if (done.length) pushNote(list, done.join('・') + 'が前の期と同じ文だったため、AIで言い直しました（内容を確かめてください）');
-    if (left.length) pushNote(list, left.join('・') + 'は言い直しても同じ文のままです。手で直してください');
-    if (keptNames.length) pushNote(list, keptNames.join('・') + 'は職員が直したため、AIの言い直しは入れませんでした');
+    for (i = 0; i < done.length; i++) { if (stuck[done[i]]) left.push(tpdLabel_(done[i])); else ok.push(tpdLabel_(done[i])); }
+    if (ok.length) pushNote(list, ok.join('・') + 'が前の期と同じ文だったため、AIで言い直した案にしました（内容を確かめてください）');
+    if (left.length) pushNote(list, left.join('・') + 'は言い直しても同じ文のままです。案を確定した後に手で直してください');
+    if (kept.length) pushNote(list, kept.join('・') + 'は先に「採る／採らない」を選んでいたため、言い直しは案に入れませんでした');
     markDirty();
   }).catch(function (e) {
     if (mid !== curMasterId) { toast('先ほどの方の目標の言い直しに失敗しました（' + aiErrText(e) + '）'); return; }
     if (!AI_NOTES[pid]) AI_NOTES[pid] = [];
-    pushNote(AI_NOTES[pid], names + 'の言い直しに失敗しました（' + aiErrText(e) + '）。欄ごとの「AIで調整」でやり直せます');
+    pushNote(AI_NOTES[pid], names + 'の言い直しに失敗しました（' + aiErrText(e) + '）。案を確定した後に欄ごとの「AIで調整」でやり直せます');
   }).finally(function () {
-    /* 成功・失敗・早期returnのどの経路でも、必ず画面の状態を戻す（aiRunAdjust と同じ作法） */
     aiRewording = false;
     setAiBusy(false);
     setAdjustBusy(false);
@@ -7143,7 +7464,7 @@ var BATCH_STOP_REASON = '';
 var BATCH_FAIL_MAX = 5;          /* 人をまたいで連続5期失敗したら全体を止める */
 var BATCH_FAIL_MAX_ONE = 3;      /* 同じ方で連続3期失敗したら全体を止める */
 /* 再試行しても直らないエラー（鍵・設定の問題）。この時は残りの期を試さずにその場で止める */
-function aiErrFatal(e) { return /AI_READROLE|AI_LOGIN|AI_FORBIDDEN|AI_NO_KEY|AI_NO_PROXY|AI_LIMIT|AI_PROXY_OLD|AI_PROXY_AUTH|AI_BAD_REQUEST|AI_DECLINED|AI_NO_SUBJECT|AI_HTTP_(400|401|403|404)/.test(s_(e && e.message)); }
+function aiErrFatal(e) { return /AI_CONSENT_LOGIN|AI_CONSENT_SAVE|AI_NO_CONSENT|AI_READROLE|AI_LOGIN|AI_FORBIDDEN|AI_NO_KEY|AI_NO_PROXY|AI_LIMIT|AI_PROXY_OLD|AI_PROXY_AUTH|AI_BAD_REQUEST|AI_DECLINED|AI_NO_SUBJECT|AI_HTTP_(400|401|403|404)/.test(s_(e && e.message)); }
 /* 一括の要約はメモリだけに持ち、描き直しのたびに出し直す（一覧の再描画で消えないようにする）。
    ★氏名を含むため localStorage には置かない */
 var BATCH_LAST_SUMMARY = null;
@@ -7295,7 +7616,7 @@ function runBatchAiForOpenResident(opts) {
     toggleBatchAiButtons(true);
     function saveAndContinue(i) {
       if (mid !== curMasterId) return { aborted: true, switched: true };
-      /* 一括の最中は自動言い直し（D36）は走らない（aiBusy のため）。目標の言い回しは生成そのものに任せる。
+      /* 一括の最中は自動言い直し（D36）は走らない（案だけ作るため）。目標の言い回しは生成そのものに任せる。
          それでも他の経路で busy が解けている場合に備えて、続きがある間は掛け直す */
       if (BATCH_AI.running && !BATCH_STOP) { setAiBusy(true); setAdjustBusy(true); }
       saveNow(true);
@@ -7337,7 +7658,17 @@ function runBatchAiForOpenResident(opts) {
       /* 高3: この生成で「前の期」の報告書欄（達成度・Ⅲ）が埋まるかを、書く前に見ておく（要約に出すため） */
       var willFillPrev = (mode !== 'fill_eval') && prevEvalEmptyFields(base).length > 0;
       var baseDate = s_(base.planDate), baseLocked = (base.status === 'printed' || base.status === 'signed');
-      return aiGenerateRetry({ mode: mode, plan: p, sample: sm, prev: base, prevprev: pp, next: next, model: BATCH_AI_MODEL })
+      /* 前の期（前々期）がこの一括でまだ案のまま（欄に入れていない）なら、AI への「前回」には案の計画書欄を当てた仮の形を渡す
+         （欄の今の値は前の期の写しのままのため）。案との違いは今までどおりこの期の今の値と比べる */
+      /* 前の期には自分の案の計画書欄と報告書欄（backfill の self）を、前々期には自分の案に加えて
+         前の期の案が書く前々期の報告書欄（base）を当てる（AI が前々期から読むのは報告書欄のため） */
+      var prevSend = (base.aiProposal && tpdReady_()) ? TPDiff.virtual(base, base.aiProposal, ['plan', 'self']) : base;
+      var ppSend = pp;
+      if (pp && tpdReady_()) {
+        if (pp.aiProposal) ppSend = TPDiff.virtual(pp, pp.aiProposal, ['plan', 'self']);
+        if (base.aiProposal && s_(base.aiProposal.basePlanId) === s_(pp.planId)) ppSend = TPDiff.virtual(ppSend, base.aiProposal, ['base']);
+      }
+      return aiGenerateRetry({ mode: mode, plan: p, sample: sm, prev: prevSend, prevprev: ppSend, next: next, model: BATCH_AI_MODEL })
         .then(function (r) {
           /* 「中止」は【この期を終えてから】止める＝送信済みの応答は捨てずに反映する（呼び出しを無駄にしない）。
              別の方の画面に移った時だけ入れない */
@@ -7348,12 +7679,16 @@ function runBatchAiForOpenResident(opts) {
             if (s_(DOC.plans[k].planId) === basePid) baseTgt = DOC.plans[k];
           }
           if (!tgt) { failedGen.push({ date: date, reason: '対象の期が見つかりませんでした' }); return; }
-          applyAi(tgt, baseTgt, r.out, mode, BATCH_AI_MODEL);
-          if (willFillPrev && baseTgt) evalPrevWrites.push({ date: baseDate, locked: baseLocked });
-          /* 目印②：applyAi（finalizeAiWrite）が origin を書き直した後に入れる（最終的に保存される値にする）。
-             ★この期がこの後【別の期の「前の期」】になると、applyAi の evalPrev 書き込みで
-               origin がもう一度上書きされてしまうため、ここで入れるのは仮の値。
-               最終的な保存値は step(0) 完了後にすべて入れ直す（下の再スタンプ）。 */
+          /* 欄には書かず案（前回との違い）にして持たせる。状態は「AI生成」にする（職員が画面で採る／採らないを選ぶ・2026-12-07） */
+          var bprop = storeAiProposal(tgt, baseTgt, r.out, mode, BATCH_AI_MODEL, true);
+          if (tgt.status !== 'draft_ai') {
+            tgt.status = 'draft_ai';
+            tgt.statusLog.push({ status: 'draft_ai', at: nowIso(), by: currentStaffName() });
+          }
+          /* 要約の「前の期の報告書欄の案」は、前の期の案ができた時だけ数える */
+          if (willFillPrev && baseTgt && bprop.items.some(function (x) { return x.part === 'base'; })) evalPrevWrites.push({ date: baseDate, locked: baseLocked });
+          /* 目印②：一括で作った期の印（origin.source・basePlanId）。案は欄に書かないので来歴は変わらないが、
+             期の追加・並び直しで変わった時に備えて、step(0) の後にもう一度入れ直す（下の再スタンプ） */
           tgt.origin.source = '一括AI作成 ' + todayYmd();
           tgt.origin.basePlanId = basePid;
           created.push(date);
@@ -7373,7 +7708,7 @@ function runBatchAiForOpenResident(opts) {
           failRunOne++; BATCH_FAIL_RUN++;
           if (aiErrFatal(e)) {
             BATCH_STOP = true;
-            BATCH_STOP_REASON = /AI_DECLINED|AI_NO_SUBJECT|AI_READROLE/.test(s_(e && e.message))
+            BATCH_STOP_REASON = (/AI_DECLINED|AI_NO_SUBJECT|AI_READROLE/.test(s_(e && e.message)) || /AI_CONSENT_LOGIN|AI_CONSENT_SAVE|AI_NO_CONSENT/.test(s_(e && e.message)))
               ? ('止めました（' + aiErrText(e) + '）')
               : ('AIの設定か接続に問題があるため止めました（' + aiErrText(e) + '）。設定画面の「AIの接続を確かめる」で状態を確かめてください');
           } else if (failRunOne >= BATCH_FAIL_MAX_ONE || BATCH_FAIL_RUN >= BATCH_FAIL_MAX) {
@@ -7384,10 +7719,8 @@ function runBatchAiForOpenResident(opts) {
         })
         .then(function () { return saveAndContinue(i); });
     }
-    /* 目印②の仕上げ：この期がどこかで「前の期」として使われた時、applyAi の evalPrev 書き込み
-       （finalizeAiWrite）が origin を作り直し、上で入れた目印を消してしまうことがある
-       （後ろに続く期を作るたびに前の期が evalPrev の書き込み先になりうるため）。
-       全期を作り終えた後に、この一括作成で作った期だけもう一度目印を入れ直し、最終値を保存する。 */
+    /* 目印②の仕上げ：全期を作り終えた後に、この一括作成で作った期だけもう一度目印を入れ直し、最終値を保存する
+       （前の期の報告書欄は案のままで来歴は書き換えないが、入れ直しは安全側として残す） */
     function restampOriginAndSave(result) {
       if (!createdIds.length || mid !== curMasterId) return result || {};
       var markDate = '一括AI作成 ' + todayYmd(), changed = false, ci, idxc, q;
@@ -7397,7 +7730,7 @@ function runBatchAiForOpenResident(opts) {
         q = DOC.plans[idxc];
         if (!q.origin) continue;
         if (s_(q.origin.source) !== markDate) { q.origin.source = markDate; changed = true; }
-        /* 高3・低1: 「どの期から作ったか」も evalPrev の書き込みで消えるので入れ直す */
+        /* 高3・低1: 「どの期から作ったか」も入れ直す */
         if (s_(q.origin.basePlanId) !== s_(createdIds[ci].basePlanId)) { q.origin.basePlanId = s_(createdIds[ci].basePlanId); changed = true; }
       }
       if (!changed) return result || {};
@@ -7447,9 +7780,10 @@ function batchSingleSummaryLines(r) {
   if (r.saveFailed) parts.push('保存に失敗したためここで止めました');
   else if (r.aborted) parts.push(r.stopReason ? r.stopReason : '中止しました');
   var lines = ['一括AI作成：' + parts.join('・')], i;
+  if (r.created.length) lines.push('作った期の本文は、まだ欄に入れていないAIの案です。各期を開いて「採る／採らない」を選び、「確定する」を押してください');
   var ev = (r.evalPrevWrites || []), locked = ev.filter(function (x) { return x.locked; });
   if (ev.length) {
-    lines.push('前の期の報告書欄（達成度・Ⅲ）も埋めました：' + ev.length + '期' +
+    lines.push('前の期の報告書欄（達成度・Ⅲ）も案として作りました（画面で採る／採らないを選んでください）：' + ev.length + '期' +
       (locked.length ? '（うち印刷済・家族署名受領済 ' + locked.length + '期＝必ず確認してください）' : ''));
     lines.push('　対象の期：' + ev.map(function (x) { return x.date; }).join('・'));
   }
@@ -7524,7 +7858,14 @@ function runBatchAiAllResidents() {
       '本人の様子は未入力のため「維持・一部」で作ります。全部が下書きになります。\n' +
       'およそ ' + Math.max(1, Math.round(maxTotal * 25 / 60)) + '分かかる見込みです。この画面は開いたままにしてください。\n' +
       '「中止」で途中まで止められます。\n\nよろしいですか？').then(function (ok) {
-    if (ok && !batchStartBlocked() && !dirty) go();
+    if (!ok || batchStartBlocked() || dirty) return;
+    /* 案を見比べる部品が無ければ始めない（AIの返事を案にできないため・何も送らない） */
+    if (!tpdReady_()) { toast('AIの案を見比べる部品を読み込めませんでした（何も送っていません）。ページを読み込み直してください'); return; }
+    /* 外部AIへ送ることの同意（アカウントごと）を始める前に1回だけ確かめる。だめなら1人も開かず・1件も送らない（2026-12-07） */
+    aiConsentOk().then(function (yes) {
+      if (!yes) { toast(aiErrText(new Error('AI_DECLINED'))); return; }
+      if (!batchStartBlocked() && !dirty) go();
+    }, function (e) { toast(aiErrText(e)); });
   });
   function go() {
     BATCH_ALL.running = true;
@@ -7753,8 +8094,9 @@ function batchAllSummary(results, stoppedEarly, skipped) {
   var lines = ['一括AI作成（全員分・' + fmtDateTime(nowIso()) + '）：対象 ' + results.length + '人・作った ' + totalCreated + '期' +
     (totalFailed ? '・AI生成に失敗 ' + totalFailed + '期' : '') + (stoppedEarly ? '（途中で止めました）' : '')];
   if (BATCH_STOP_REASON) lines.push('※' + BATCH_STOP_REASON);
+  if (totalCreated) lines.push('作った期の本文は、まだ欄に入れていないAIの案です。各期を開いて「採る／採らない」を選び、「確定する」を押してください');
   if (totalPrev) {
-    lines.push('前の期の報告書欄（達成度・Ⅲ）も埋めました：' + totalPrev + '期' +
+    lines.push('前の期の報告書欄（達成度・Ⅲ）も案として作りました（画面で採る／採らないを選んでください）：' + totalPrev + '期' +
       (totalLocked ? '（うち印刷済・家族署名受領済 ' + totalLocked + '期＝必ず確認してください）' : ''));
   }
   for (i = 0; i < results.length; i++) {
@@ -7779,7 +8121,7 @@ function renderBatchAllSummary(host) {
 }
 
 /* 欄ごとの「AIで調整」の反映（D25・item D）。返った欄だけを今の期に入れて差分表示＋AI_UNDOで戻せるようにする。
-   ★前の期には触らない・status は変えない・origin.kind は変えない＝人の編集の延長（applyAi と違い finalizeAiWrite は呼ばない）。
+   ★前の期には触らない・status は変えない・origin.kind は変えない＝人の編集の延長（案の確定と違い finalizeAiWrite は呼ばない）。
    同じ期で欄ごとの「AIで調整」を続けて実行した時は、まだ控えに無い欄だけを追記する
    （既に控えにある欄はそのまま＝最初の「AIを入れる前」の値を保つ。レビュー item1）
    ★2026-09-05 復旧: 2026-09-04 の別改修（7b87824）でこの関数だけが巻き添えで消えており、
@@ -7861,35 +8203,77 @@ function sampleGo() {
   /* 鍵の無い端末では「Ⅲを埋める」依頼として積む（この期は前の期の写しが入っているため） */
   aiRun(mode, { skipConfirm: fresh, queueAs: fresh ? 'fill_eval' : '' });
 }
+/* 日本時間の「YYYY-MM-DD HH:MM」（端末の時間帯に左右されない） */
+function fmtJst_(iso) {
+  var d = new Date(s_(iso));
+  if (isNaN(d.getTime())) return '';
+  var j = new Date(d.getTime() + 9 * 3600000);
+  function p2(n) { return ('0' + n).slice(-2); }
+  return j.getUTCFullYear() + '-' + p2(j.getUTCMonth() + 1) + '-' + p2(j.getUTCDate()) + ' ' + p2(j.getUTCHours()) + ':' + p2(j.getUTCMinutes());
+}
+/* 設定画面の「外部AIへ送ることの同意」。共通 DB の自分の記録を読んで出す（読み終わるまでボタンは隠す） */
+var AI_CONSENT_GEN = 0;
 function renderAiConsent() {
-  var ok = false;
-  try { ok = localStorage.getItem(AI_NOTICE_KEY) === '1'; } catch (e) {}
-  $('aiConsentState').textContent = ok
-    ? 'この端末では、外部AIへ送ることを確認済みです。取り消すと、次に送る時にもう一度説明が出ます。'
-    : 'この端末では、まだ確認していません。初めて送る時（または下のボタン）に、送るもの・送らないものの説明が出ます。';
-  $('btnAiConsent').hidden = ok;
-  $('btnAiConsentRevoke').hidden = !ok;
+  var g = ++AI_CONSENT_GEN;
+  /* 設定の画面を出していない時は共通 DB に聞かない（画面を開いた時に描き直す） */
+  var scr = $('scr-settings');
+  if (scr && scr.classList && !scr.classList.contains('on')) return;
+  $('aiConsentState').textContent = '同意の記録を確かめています…';
+  $('btnAiConsent').hidden = true;
+  $('btnAiConsentRevoke').hidden = true;
+  aiConsentState().then(function (st) {
+    if (g !== AI_CONSENT_GEN) return;
+    var when = fmtJst_(st.at), cnt = st.n ? ('（記録 ' + st.n + '件）') : '', txt;
+    if (st.agreed) {
+      txt = 'あなたのアカウントは、' + (when ? when + '（日本時間）に' : '') + '外部AIへ送ることに同意しています' + cnt +
+        '。取り消すと、次に送る時にもう一度説明が出ます。';
+    } else if (st.granted) {
+      txt = '説明の内容が新しくなったため、もう一度同意が必要です' + (when ? '（前の同意 ' + when + '（日本時間））' : '') + cnt +
+        '。次に送る時（または下のボタン）に説明が出ます。';
+    } else if (st.n) {
+      txt = 'あなたのアカウントは、' + (when ? when + '（日本時間）に' : '') + '同意を取り消しています' + cnt +
+        '。次に送る時（または下のボタン）に、もう一度説明が出ます。';
+    } else {
+      txt = 'あなたのアカウントでは、まだ同意していません。初めて送る時（または下のボタン）に、送るもの・送らないものの説明が出ます。';
+    }
+    var pend = aiRevokePending_(st.uid);
+    if (pend) txt = '取り消しを記録できていません（' + txt + '）。この画面を開いている間は、AIで作る時に毎回説明を出します。読み込み直すと、記録の上の同意（取り消しが記録されていない）に戻ります。下の「同意を取り消す」で、取り消しを送り直して記録してください。';
+    $('aiConsentState').textContent = txt;
+    $('btnAiConsent').hidden = st.agreed || pend;
+    $('btnAiConsentRevoke').hidden = !st.agreed && !pend;
+  }, function (e) {
+    if (g !== AI_CONSENT_GEN) return;
+    var m = s_(e && e.message);
+    $('aiConsentState').textContent = (m === 'AI_CONSENT_LOGIN')
+      ? 'ログインしていないため、同意の記録を確かめられません。ログインしている間だけAIを使えます（同意はログインしている人ごとに記録します）。'
+      : (m === 'AI_FORBIDDEN' ? 'このアカウントではAIを使えません。事務所・管理者のアカウントでログインし直してください。'
+        : 'いまは同意の記録を確かめられません（確かめられない間はAIへ送りません）。少し待ってから、設定画面を開き直してください。');
+  });
 }
 function aiConsentStart() {
-  tpThen_(aiNoticeOk(), go);
-  function go(ok) {
-    var kept = false;
-    try { kept = localStorage.getItem(AI_NOTICE_KEY) === '1'; } catch (e) {}
-    $('aiState').textContent = !ok ? '送信は始めていません（何も変えていません）'
-      : (kept ? '外部AIへの送信を確認しました（この端末）' : '確認しましたが、この端末に控えを残せませんでした（プライベートブラウズ等）。送る時にもう一度説明が出ます');
+  aiConsentOk().then(function (ok) {
+    $('aiState').textContent = ok ? '外部AIへ送ることに同意しました（あなたのアカウントに日時を記録しました）'
+      : '送信は始めていません（何も変えていません）';
     renderAiConsent();
-  }
+  }, function (e) {
+    $('aiState').textContent = aiErrText(e);
+    renderAiConsent();
+  });
 }
 function aiConsentRevoke() {
   if (typeof SUDialog === 'undefined' || !SUDialog || typeof SUDialog.confirm !== 'function') return go();
-  return SUDialog.confirm('この端末の「外部AIへ送ることの確認」を取り消します。次にAIで作る時に、もう一度説明が出ます。よろしいですか？').then(function (ok) {
-    if (ok) go();
+  return SUDialog.confirm('あなたのアカウントの「外部AIへ送ることの同意」を取り消します。取り消した日時も記録します。次にAIで作る時に、もう一度説明が出ます。よろしいですか？').then(function (ok) {
+    if (ok) return go();
   });
   function go() {
-    var gone = false;
-    try { localStorage.removeItem(AI_NOTICE_KEY); gone = localStorage.getItem(AI_NOTICE_KEY) !== '1'; } catch (e) { gone = false; }
-    $('aiState').textContent = gone ? '取り消しました。次にAIで作る時に、もう一度説明が出ます' : 'この端末の設定を書き換えられませんでした（プライベートブラウズ等）';
-    renderAiConsent();
+    return aiConsentPut('revoke').then(function () {
+      $('aiState').textContent = '取り消しました（あなたのアカウントに日時を記録しました）。次にAIで作る時に、もう一度説明が出ます';
+    }, function (e) {
+      var m = s_(e && e.message);
+      $('aiState').textContent = (m === 'AI_CONSENT_LOGIN')
+        ? 'ログインしていないため、取り消しを記録できませんでした。ログインしてから、もう一度押してください'
+        : '取り消しを記録できませんでした。この画面を開いている間は、AIで作る時に毎回説明を出します。読み込み直すと、記録の上の同意（取り消しが記録されていない）に戻ります。通信を確かめてから「同意を取り消す」をもう一度押して、記録してください';
+    }).then(function () { renderAiConsent(); });
   }
 }
 /* ── 設定画面のAI欄（モデルと「使う・使わない」だけがこの端末の設定。キーはサーバーにだけある）── */
@@ -8060,6 +8444,12 @@ function doPrint() {
     toast('施設情報（事業所名・事業所番号）を読み込めていないため印刷できません。画面を開き直してから印刷してください');
     return;
   }
+  /* 未確定のAIの案がある期は、進めてよいかを先に確かめる（案は紙に出ない） */
+  var p0 = curPlan();
+  if (p0 && tpdPendingOf_(p0)) { tpdPendingOk_(p0).then(function (ok) { if (ok) doPrintGo_(host); }); return; }
+  doPrintGo_(host);
+}
+function doPrintGo_(host) {
   var keepZoom = host.style.zoom;
   host.style.zoom = '';
   var st = document.createElement('style');
@@ -8958,6 +9348,17 @@ function bindUI() {
     /* 高: 退去された方は退去日までしか作らない。名簿に無い方などは作らない */
     var lim = batchAiLimitFor(curMasterId);
     if (!lim.ok) { toast('この方は一括では作れません：' + lim.reason); return; }
+    /* 案を見比べる部品が無ければ始めない（AIの返事を案にできないため・何も送らない） */
+    if (!tpdReady_()) { toast('AIの案を見比べる部品を読み込めませんでした（何も送っていません）。ページを読み込み直してください'); return; }
+    /* 外部AIへ送ることの同意（アカウントごと）を始める前に1回だけ確かめる。だめなら1期も作らない・送らない（2026-12-07） */
+    var hc = tpHold_(), midc = curMasterId;
+    aiConsentOk().then(function (ok) {
+      if (!ok) { toast(aiErrText(new Error('AI_DECLINED'))); return; }
+      if (!tpSame_(hc) || curMasterId !== midc || !DOC || batchStartBlocked()) return;
+      startBatchOne_(lim);
+    }, function (e) { toast(aiErrText(e)); });
+  });
+  function startBatchOne_(lim) {
     BATCH_STOP = false;   /* 中1: リセットは入口のここだけ */
     BATCH_FAIL_RUN = 0;
     BATCH_STOP_REASON = '';
@@ -8970,7 +9371,7 @@ function bindUI() {
       if (r.noTarget) { toast('未作成の期はありません'); return; }
       finishBatchAiSingleUI(r);
     });
-  });
+  }
   $('btnBatchStop').addEventListener('click', requestBatchStop);
   $('btnMoveEvalPrev').addEventListener('click', moveEvalToPrev);
   $('editView').addEventListener('change', function () { lsSet(LS.view, this.value); applyEditView(this.value); });
@@ -9072,6 +9473,11 @@ function bindUI() {
   $('btnMarkPrinted').addEventListener('click', function () {
     var p = curPlan();
     if (!p) { toast('計画がありません'); return; }
+    /* 未確定のAIの案がある期は、先に確かめる */
+    if (tpdPendingOf_(p)) { tpdPendingOk_(p).then(function (ok) { if (ok) markPrinted(p); }); return; }
+    markPrinted(p);
+  });
+  function markPrinted(p) {
     var kind = printKind(), note = (kind === 'report') ? '報告書' : '計画書';
     if (setStatus('printed', note)) { toast('「印刷済」にしました（' + note + '）'); return; }
     if (p.status !== 'printed' && p.status !== 'signed') { toast('すでに「印刷済」以降です'); return; }
@@ -9080,7 +9486,7 @@ function bindUI() {
     if (p.statusLog.length > 50) p.statusLog = p.statusLog.slice(-50);
     markDirty();
     toast(note + 'を印刷済として記録しました（状態は「' + (TP.STATUS_LABEL[p.status] || p.status) + '」のままです）');
-  });
+  }
   $('btnMarkExplained').addEventListener('click', function () {
     if (!curPlan()) { toast('計画がありません'); return; }
     showScreen('scr-edit');
@@ -9090,6 +9496,11 @@ function bindUI() {
   $('btnMarkSigned').addEventListener('click', function () {
     var p = curPlan();
     if (!p) { toast('計画がありません'); return; }
+    /* 未確定のAIの案がある期は、先に確かめる */
+    if (tpdPendingOf_(p)) { tpdPendingOk_(p).then(function (ok) { if (ok) markSigned(p); }); return; }
+    markSigned(p);
+  });
+  function markSigned(p) {
     if (!p.explained.date) {
       showScreen('scr-edit');
       $('fExplainedDate').focus();
@@ -9102,18 +9513,21 @@ function bindUI() {
     renderMeta();
     $('fSignBy').focus();
     toast('署名を受け取った方（続柄など）を入れてください');
-  });
+  }
 
   $('cfApply').addEventListener('click', applyConflict);
   $('cfCancel').addEventListener('click', function () {
     $('conflictModal').classList.remove('on');
+    renderAiNotes(curPlan());   /* 合わせた案・記録の窓を今の中身で描き直す */
     toast('取り込みをやめました。次に保存する時に、もう一度どちらを残すか聞きます');
   });
   $('imApply').addEventListener('click', applyImport);
   $('imCancel').addEventListener('click', function () { $('importModal').classList.remove('on'); IMPORT_STATE = null; });
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
+    var cfWasOn = $('conflictModal').classList.contains('on');
     $('conflictModal').classList.remove('on');
+    if (cfWasOn) renderAiNotes(curPlan());   /* 合わせた案・記録の窓を今の中身で描き直す */
     $('importModal').classList.remove('on');
     if (!(BULK && BULK.running)) $('bulkModal').classList.remove('on');   /* 高1: 実行中は閉じない（他モーダルは従来どおり） */
     closeSamplePop();
