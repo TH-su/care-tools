@@ -14,8 +14,9 @@
 <link rel="preload" as="script" href="su-app-gate.js?v=2026-12-07">
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-06">
 <link rel="preload" as="script" href="staff-master-calc.js?v=2026-12-06">
+<link rel="preload" as="script" href="staff-actual-calc.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-staff-names.js?v=2026-11-16">
-<link rel="preload" as="script" href="staff-master.js?v=2026-12-06">
+<link rel="preload" as="script" href="staff-master.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
@@ -491,6 +492,20 @@ h3.sub{font-size:var(--fs-lg);font-weight:var(--fw-bold);margin-bottom:var(--sp-
      padding:var(--sp-1) var(--sp-1)}
 .sites input.ratio:disabled{background:var(--c-surface2);color:var(--c-ink3)}
 .sites .unit{font-size:var(--fs-2xs);color:var(--c-ink2)}
+
+/* 勤怠の実績（2026-12-08）。画面だけ・紙には出さない */
+.act{margin-top:var(--sp-1);padding:var(--sp-1) var(--sp-2);border-left:3px solid var(--c-border);font-size:var(--fs-2xs);line-height:var(--lh-tight)}
+.act[hidden]{display:none}
+.act p{margin:0}
+.act .act-line{color:var(--c-ink)}
+.act .act-sub{color:var(--c-ink2);margin-top:2px}
+.act .act-sub:empty{display:none}
+.act.gap{border-left-color:var(--c-warn);background:var(--c-warn-bg)}
+.act.gap .act-sub{color:var(--c-warn)}
+.act #actFill{margin-top:var(--sp-1)}
+.act #actFill[hidden]{display:none}
+.grid .act-gap{display:inline-block;margin-left:var(--sp-1);padding:0 4px;border-radius:4px;font-size:var(--fs-2xs);color:var(--c-warn);background:var(--c-warn-bg);white-space:nowrap}
+@media print{#actBox,.act-gap{display:none !important}}
 
 /* 資格チップ */
 .chips{display:flex;flex-wrap:wrap;gap:var(--sp-2);row-gap:var(--sp-1)}
@@ -1077,6 +1092,12 @@ body.cmt-print{page:cmt}
         </span>
       </div>
       <p class="fwarn" id="w_sites" hidden></p>
+      <!-- 勤怠の実績（2026-12-08 本人指示）。締めた月の実績から数えた兼務比率・常勤換算を並べる。画面だけ（印刷には出さない）。書き換えは「実績の比率を入れる」を押した時に欄へ入れるだけ -->
+      <div class="act" id="actBox" hidden role="status" aria-live="polite">
+        <p class="act-line" id="actLine"></p>
+        <p class="act-sub" id="actSub"></p>
+        <button type="button" class="btn sm" id="actFill" hidden>実績の比率を入れる</button>
+      </div>
     </div>
     <div class="fld s2"><label for="f_jobTitle">職種</label><input type="text" id="f_jobTitle" autocomplete="off" placeholder="複数は「・」で区切る"></div>
     <div class="fld s2"><label for="f_position">役職</label><input type="text" id="f_position" autocomplete="off"></div>
@@ -1576,9 +1597,10 @@ body.cmt-print{page:cmt}
 <!-- 施設情報（facility-profile.json）の読み口。委員会の熊本市基準を所在自治体と法人設定から決めるため（2026-10-11・#10） -->
 <script src="su-facility.js?v=2026-12-06"></script>
 <script src="staff-master-calc.js?v=2026-12-06"></script>
+<script src="staff-actual-calc.js?v=2026-12-08"></script>
 <!-- 職員の氏名の写し（不具合報告の伏せ字の名簿・2026-10-14）。事務所・管理者でログインしている時だけ書く。失敗しても画面は変わらない -->
 <script src="su-staff-names.js?v=2026-11-16"></script>
-<script src="staff-master.js?v=2026-12-06"></script>
+<script src="staff-master.js?v=2026-12-08"></script>
 <!-- インターネットにつながっていない時の帯（2026-11-12 商用化の見直し・画面だけ・通信と保存には触れない） -->
 <script src="su-net.js?v=2026-11-12.2"></script>
 <script src="su-intro.js?v=2026-12-06"></script>
