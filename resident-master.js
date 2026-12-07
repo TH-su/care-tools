@@ -1541,7 +1541,17 @@ function rcardHtml(r){
       (r.birthDate?'<span class="tag bd">'+esc(fmtJDate(r.birthDate))+'生</span>':'')+
       (r.height?'<span class="tag ht">'+esc(r.height)+'cm</span>':'')+
       (w?'<span class="tag wt" title="この端末の体重管理アプリにある最新値（同期状況により古い場合があります）">'+esc(w.weight)+'kg'+(w.on?'（'+esc(String(w.on).slice(0,10))+'）':'')+'</span>':'')+
+      /* 利用者No（2026-12-07 本人指示・位置は仮置き）。点検の紙やほかの画面が番号だけで示す方を、一覧で辿れるように。
+         ★既存の札の並びは動かさず末尾に足す。画面だけ（紙には出さない・.tag.no は @media print で隠す） */
+      (r.id!=null&&String(r.id)!==''?'<span class="tag no">No.'+esc(r.id)+'</span>':'')+
     '</div></div>';
+}
+/* 検索語が利用者Noの形（「122」「No122」「No.122」「№122」・全角数字も可）なら数字だけを返す。違えば ''。
+   ★番号は【完全一致】で引く（「12」で 112・120 を拾わない）。氏名・ふりがな・居室の部分一致は今のまま */
+function rmNoQuery_(q){
+  var s=String(q||'').replace(/[０-９]/g,function(c){return String.fromCharCode(c.charCodeAt(0)-0xFEE0);})
+    .replace(/\s+/g,'').replace(/^(?:no\.?|ｎｏ[\.．]?|№|利用者no\.?|番号)/i,'');
+  return /^\d{1,9}$/.test(s)?String(parseInt(s,10)):'';
 }
 function secHtml(title,people,extraClass){
   if(!people.length) return '';                      // 該当者ゼロの区画は見出しごと出さない
@@ -1560,10 +1570,12 @@ var rmJaCmp_=(function(){
 function renderRoster(){
   var q=($('q').value||'').trim().toLowerCase();
   var box=$('rosterBox');
+  var qNo=rmNoQuery_(q);
   var list=roster.filter(function(r){
     if(curFilter==='active'&&r.active===false)return false;
     if(curFilter==='out'&&r.active!==false)return false;
-    if(q){var hay=((r.name||'')+' '+(r.kana||'')+' '+(r.room||'')).toLowerCase();if(hay.indexOf(q)<0)return false}
+    if(q){var hay=((r.name||'')+' '+(r.kana||'')+' '+(r.room||'')).toLowerCase();
+      if(hay.indexOf(q)<0&&!(qNo&&String(r.id)===qNo))return false}
     return true;
   }).sort(function(a,b){return rmJaCmp_(String(a.room||''),String(b.room||''))||rmJaCmp_(String(a.kana||''),String(b.kana||''))});
   /* 体重の索引は描画のたびに作り直す。体重アプリで記録した後、再読込すれば反映される。

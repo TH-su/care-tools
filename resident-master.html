@@ -161,6 +161,9 @@ input,select,textarea{font-family:inherit; font-size: 0.9375rem}
 .tag.bd,.tag.ht,.tag.wt{background:var(--g0); color:var(--g7); border:1px solid var(--g2)}
 .tag.care{background:var(--pri-l); color:var(--pri-d)} .tag.room{background:#ede7f6; color:#5e35b1}
 .tag.out{background:var(--ng-l); color:var(--ng)}
+/* 利用者No の札（2026-12-07 本人指示）。画面だけ＝紙には出さない（原則2・印刷は1pxも変えない） */
+.tag.no{background:#fff; color:var(--g7); border:1px solid var(--g3,#bdbdbd)}
+@media print{.tag.no{display:none !important}}
 .tag.hosp{background:var(--warn-bg); color:var(--warn-tx); font-weight:700}
 /* 詳細画面「この方を各アプリで開く」のリンク。タップ領域は44px以上（HIG） */
 .rlink{display:inline-flex; align-items:center; gap:5px; min-height:44px; padding:6px 11px;
@@ -1719,7 +1722,7 @@ body.meal-on #sc-list{max-width:none}
 <!-- ════════ 一覧 ════════ -->
 <section class="scr on" id="sc-list">
   <div class="search-bar">
-    <input type="search" id="q" placeholder="氏名・ふりがな・居室で検索" autocomplete="off" aria-label="入居者を検索（氏名・ふりがな・居室）">
+    <input type="search" id="q" placeholder="氏名・ふりがな・居室・利用者Noで検索" autocomplete="off" aria-label="入居者を検索（氏名・ふりがな・居室・利用者No）">
     <!-- 一括編集（2026-08-08 追加）。★.filter-row の中に置かないこと。既存の init が
          `#filterRow .chip` を総なめして在籍/退去フィルタのハンドラを付けるため、
          ここに chip を1つ足すと在籍フィルタが壊れる（curFilter が null になる） -->
