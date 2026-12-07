@@ -231,7 +231,9 @@
     var acts = el('div', 'acts');
     var ok = el('button', 'btn pri sm', '決める');
     ok.type = 'button';
+    ok.disabled = busy;   // 保存の返事を待つ間は決めさせない（返事の後の描き直しで黙って捨てられるため・反証レビュー 2026-12-07）
     ok.addEventListener('click', function () {
+      if (busy) return;
       var title = it.value.trim(), mk = im.value.trim();
       if (!title) { err.textContent = '名前を入れてください。'; it.focus(); return; }
       if (textLen(title) > 20 || badText(title)) { err.textContent = '名前は20字までにしてください（改行などは使えません）。'; it.focus(); return; }
@@ -281,12 +283,33 @@
   function removeCustom(href) {
     var c = custom[href];
     if (!c) return;
-    if (!confirm('足したタイル「' + c.nm + '」を消しますか？\n\n「保存する」を押すまでは、各端末のメニューは変わりません。')) return;
+    if (!confirm('足したタイル「' + c.nm + '」を消しますか？\n\n消すと、すぐに保存して各端末のメニューから消えます。')) return;
+    var other = otherDirty([href]);
     delete custom[href];
     model.secs.forEach(function (s) { s.tiles = s.tiles.filter(function (t) { return !(t && t.custom && t.href === href); }); });
     ROLES.forEach(function (r) { delete model.hide[r[0]][href]; });
     if (tileEdit === href) { tileEdit = null; clearDraft(); }
     render('addtile');
+    // 足す・直すと同じく、消したらすぐ保存する（「保存する」を押し忘れて各端末に届かなかった・2026-12-07 本人指示）
+    // 保存に失敗して未保存だったタイルを消した時など、保存されている設定と同じになったら送らない
+    if (!dirty()) { msg('足したタイル「' + c.nm + '」を消しました（保存されている設定と同じです）。', 'ok'); return; }
+    save(toConfig(), '足したタイル「' + c.nm + '」を消して保存しました。' + savedTail(other), { keep: true, focus: 'addtile' });
+  }
+  // このタイル（リンク先）のほかに、保存していない変更があるか（足す・直す・消すのすぐ保存の知らせに使う）
+  function stripHrefs(cfg, hrefs) {
+    var o = JSON.parse(JSON.stringify(cfg || {}));
+    var drop = function (h) { return hrefs.indexOf(h) >= 0; };
+    if (o.order) Object.keys(o.order).forEach(function (k) { if (Array.isArray(o.order[k])) o.order[k] = o.order[k].filter(function (h) { return !drop(h); }); });
+    if (o.hide) Object.keys(o.hide).forEach(function (k) { if (Array.isArray(o.hide[k])) o.hide[k] = o.hide[k].filter(function (h) { return !drop(h); }); });
+    if (Array.isArray(o.add)) o.add = o.add.filter(function (a) { return !(a && drop(a.href)); });
+    return JSON.stringify(o);
+  }
+  function otherDirty(hrefs) {
+    try { return stripHrefs(toConfig(), hrefs) !== stripHrefs(JSON.parse(baseline), hrefs); } catch (e) { return dirty(); }
+  }
+  // すぐ保存した時の知らせの後ろ（ほかに保存していない変更があった時は、一緒に保存したことを書く）
+  function savedTail(other) {
+    return (other ? 'ほかの保存していない変更も一緒に保存しました。' : '') + '各端末でメニューを開き直すと反映されます。';
   }
   function openTileForm(href) {
     tileEdit = href;
@@ -364,6 +387,7 @@
       if (homeOf[v.href]) { err.textContent = 'このリンク先は最初からあるボタンと同じです。最初からあるボタンを使ってください。'; hr.inp.focus(); return; }
       if (used[v.href] && (!c || v.href !== c.href)) { err.textContent = '同じリンク先のタイルがもうあります。'; hr.inp.focus(); return; }
       var secId = dd.value;
+      var other = otherDirty(c ? [c.href, v.href] : [v.href]);
       var t = makeTile(v, secId);
       if (!t) { err.textContent = 'タイルを作れませんでした。入れた内容を確かめてください。'; return; }
       if (c) {
@@ -382,9 +406,10 @@
       }
       custom[v.href] = { href: v.href, nm: v.nm, ic: v.ic, note: v.note, officeOnly: v.officeOnly };
       tileEdit = null; clearDraft();
-      render('tile:' + secId + ':' + v.href + ':up');
-      msg(c ? '足したタイルを直しました。「保存する」を押すと各端末のメニューに反映されます。'
-            : 'タイルを足しました。「保存する」を押すと各端末のメニューに反映されます。', 'ok');
+      var fk = 'tile:' + secId + ':' + v.href + ':up';
+      render(fk);
+      // 足す・直すを押したらすぐ保存する（「足す」だけで止まり、各端末のメニューに出なかった・2026-12-07 本人指示）
+      save(toConfig(), (c ? '足したタイル「' + v.nm + '」を直して保存しました。' : 'タイル「' + v.nm + '」を足して保存しました。') + savedTail(other), { keep: true, focus: fk });
     });
     acts.appendChild(ok);
     if (c) {
@@ -591,8 +616,11 @@
     }
   }
 
-  async function save(cfg, label) {
-    busy = true; render(); msg('');
+  // opt.keep: 足したタイルのすぐ保存（2026-12-07）。成功しても、ほかに開いている欄（区分の名前・直しかけ・入れかけ）を畳まない
+  // opt.focus: 描き直した後に手元を戻す先
+  async function save(cfg, label, opt) {
+    opt = opt || {};
+    busy = true; render(opt.focus); msg('');
     var r;
     try {
       r = await SUAuth.client().rpc('menu_put', { p_config: cfg, p_prev: updatedAt });
@@ -613,10 +641,10 @@
       return;
     }
     updatedAt = d.updatedAt;
-    editing = null; tileEdit = null; clearDraft();
+    if (!opt.keep) { editing = null; tileEdit = null; clearDraft(); }
     model = toModel(cfg);
     baseline = JSON.stringify(toConfig());
-    render();
+    render(opt.focus);
     msg(label, 'ok');
   }
 
