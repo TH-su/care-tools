@@ -5,6 +5,8 @@
 #   ~/薬情よみとり/結果   … 読んだ結果のファイルができる（24時間たつと、次に動かした時に消える）
 #   ~/薬情よみとり/読む.command … この起動用ファイルへの近道（次からはここをダブルクリック）
 #   ~/薬情よみとり/記録/見分けの記録.tsv … 手で入れる印の見分けの記録（理由と測った値だけ・ファイル名・氏名・読んだ文字は入れない・2026-12-06）
+#   ~/薬情よみとり/.道具/呼び名.txt … この Mac の呼び名（初回に聞く・結果のファイルに印と一緒に入れ、入居者マスタの取り込み画面で
+#                                     どの Mac が最後にいつ動いたかを見分ける・2026-12-07）。変える時はこのファイルを消して、もう一度動かす
 set -u
 
 # 近道から開かれても、本物の置き場（リポジトリの yakujo-reader/）を見つける
@@ -23,6 +25,7 @@ BIN_DIR="$BASE/.道具"
 BIN="$BIN_DIR/yakujo-reader"
 LOG_DIR="$BASE/記録"
 LOG="$LOG_DIR/見分けの記録.tsv"
+NAME_FILE="$BIN_DIR/呼び名.txt"
 
 finish() { echo ""; read -r -p "Enterキーで閉じます..." _; exit "${1:-0}"; }
 
@@ -74,6 +77,26 @@ if [ ! -x "$BIN" ] || [ "$SRC" -nt "$BIN" ]; then
   mv -f "$BIN.new" "$BIN"
 fi
 
+# この Mac の呼び名（初回だけ聞く・2026-12-07）。何も入れなければ「Mac ＋番号の頭4字」になる（道具が決める）
+if [ ! -f "$NAME_FILE" ]; then
+  echo "この Mac の呼び名を決めてください（入居者マスタの取り込み画面で、どの Mac が最後にいつ動いたかを見分けるため）。"
+  echo "例：事務所の Mac 1、事務所の Mac 2（20字まで・人の氏名は入れない）。何も入れずに Enter なら「Mac ＋番号」になります。"
+  # 20字を超える・使えない文字（< > { }）がある時は、黙って「Mac ＋番号」にせず、聞き直す（3回まで）
+  NM=""
+  for TRY in 1 2 3; do
+    read -r -p "呼び名: " NM
+    NM="$(printf '%s' "$NM" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+    LEN=$(LC_ALL=en_US.UTF-8 bash -c 'printf "%s" "${#1}"' _ "$NM")
+    case "$NM" in *"<"*|*">"*|*"{"*|*"}"*) BAD=1 ;; *) BAD=0 ;; esac
+    if [ "$BAD" = "0" ] && [ "${LEN:-99}" -le 20 ]; then break; fi
+    echo "20字まで、< > { } を使わずに入れてください。"
+    NM=""
+  done
+  printf '%s' "$NM" > "$NAME_FILE" 2>/dev/null && chmod 600 "$NAME_FILE" 2>/dev/null
+  [ -n "$NM" ] && echo "この Mac の呼び名を「${NM}」にしました。" || echo "この Mac の呼び名は「Mac ＋番号」にしました。"
+fi
+MAC_NAME="$(head -c 200 "$NAME_FILE" 2>/dev/null | tr -d '\r\n')"
+
 # 入れるフォルダに書類があるか
 N=$(find "$IN" -maxdepth 1 -type f ! -name '.*' 2>/dev/null | wc -l | tr -d ' ')
 if [ "$N" = "0" ]; then
@@ -86,7 +109,7 @@ fi
 STAMP="$(date +%Y%m%d-%H%M%S)"
 RES="$OUT/薬情よみとり_${STAMP}.json"
 echo "読んでいます（${N} 件）。この Mac の中だけで読み、外へは送りません…"
-if ! "$BIN" "$IN" "$RES" "$LOG"; then
+if ! YJ_MAC_NAME="$MAC_NAME" "$BIN" "$IN" "$RES" "$LOG"; then
   echo "読み取りが途中で止まりました。結果のファイルは作っていません。"
   finish 1
 fi

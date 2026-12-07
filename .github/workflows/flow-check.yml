@@ -61,6 +61,9 @@ jobs:
       - name: 薬情の取り込みの一致率の注意を通す（check/yakujo_metric_e2e.mjs・2026-12-06）
         if: success() || failure()
         run: node check/yakujo_metric_e2e.mjs --shots check/out/flow
+      - name: 薬情よみとりの Mac の見張りの欄を通す（check/yakujo_mac_e2e.mjs・2026-12-07）
+        if: success() || failure()
+        run: node check/yakujo_mac_e2e.mjs
       - name: 薬情の取り込みの手で入れる印を通す（check/yakujo_manual_e2e.mjs・2026-12-06）
         if: success() || failure()
         run: node check/yakujo_manual_e2e.mjs --shots check/out/flow
