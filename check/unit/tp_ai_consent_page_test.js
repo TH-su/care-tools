@@ -1,0 +1,482 @@
+/* tp_ai_consent_page_test.js — 個別機能訓練計画書（training-plan.html）の AI の下書きの2つの変更を、画面の実物の関数を切り出して確かめる（2026-12-07 本人指示）。
+   1. 外部AIへ送ることの同意は、ログインしている人ごとに共通 DB（tp_ai_consent_get／put）へ日時つきで残す。端末には残さない。
+      断った・ログインしていない・記録を読めない／書けない時は、AIへ1回も送らない（何も送らずに止める）
+   2. AIの返事は欄へ直接書かず、前回との違い（案 aiProposal）にする。職員が全部「採る／採らない」を決めて確定した時に、採った欄だけを書く
+   対象HTMLは環境変数 TP_HTML で差し替えられる。
+   ★名前はすべて記号的な架空のもの。実在の利用者名を書かないこと。
+     node check/unit/tp_ai_consent_page_test.js */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const ROOT = path.join(__dirname, '..', '..');
+const HTML = process.env.TP_HTML || path.join(ROOT, 'training-plan.html');
+const src = fs.readFileSync(HTML, 'utf8');
+const DIFF_SRC = fs.readFileSync(path.join(ROOT, 'tp-ai-diff-calc.js'), 'utf8');
+const MAIN_START = src.indexOf('<script>\n/* ═══════════════════════════════════════════════════════════════\n   TP_PURE_MODULE');
+const APP = src.slice(src.indexOf('</script>\n<script>', MAIN_START) + 10);   /* 画面の本体（純関数の層の後ろ） */
+
+/* function 名(…) { … } を波かっこの数で切り出す（画面の本体から探す） */
+function cut(name, from) {
+  const S = from || APP;
+  const head = S.indexOf('function ' + name + '(');
+  if (head < 0) throw new Error('not found: ' + name);
+  let depth = 0, i = S.indexOf('{', head);
+  for (; i < S.length; i++) {
+    if (S[i] === '{') depth++;
+    else if (S[i] === '}') { depth--; if (depth === 0) return S.slice(head, i + 1); }
+  }
+  throw new Error('unbalanced: ' + name);
+}
+function varLine(name) {
+  const m = new RegExp('^var ' + name + ' = [^\\n]*;', 'm').exec(APP);
+  if (!m) throw new Error('var not found: ' + name);
+  return m[0];
+}
+function varBlock(name) {   /* var X = [ … ].join('\n'); の塊 */
+  const h = APP.indexOf('var ' + name + ' = [');
+  const e = APP.indexOf("].join('\\n');", h);
+  if (h < 0 || e < 0) throw new Error('block not found: ' + name);
+  return APP.slice(h, e + 13);
+}
+function loadDiff(box) { vm.runInContext(DIFF_SRC, box); return box.TPDiff; }
+
+let pass = 0, fail = 0;
+function t(n, c, e) {
+  if (c) { pass++; console.log('  ✓ ' + n); }
+  else { fail++; console.log('  ✗ ' + n + (e !== undefined ? '  → ' + JSON.stringify(e) : '')); }
+}
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const s_ = (v) => (v == null ? '' : String(v));
+
+/* ── 1. 同意（アカウントごと・共通 DB）── */
+function consentEnv(opt) {
+  opt = opt || {};
+  const st = { rpc: [], ai: [], dialogs: 0, store: { tp_ai_notice_v1: '1', other: 'x' } };
+  const db = { agreed: false, ver: '', at: '', n: 0 };
+  const box = {
+    st, db, uid: 'u-1',
+    s_, Promise, JSON, Object, Number, String, Error, setTimeout, clearTimeout, RegExp,
+    nowIso: () => '2026-12-07T03:00:00.000Z',
+    withTimeout: (p) => p,
+    tpHasLogin_: () => box.loggedIn !== false,
+    tpAuthLoad_: () => Promise.resolve(),
+    SU_READY: true, CFG: { url: 'https://script.google.com/macros/s/TEST/exec', token: 'tok' },
+    AI_TIMEOUT_MS: 1000, TP_IS_ADMIN: false,
+    tpTarget: () => ({}),
+    localStorage: { getItem: (k) => (k in st.store ? st.store[k] : null), setItem: (k, v) => { st.store[k] = String(v); }, removeItem: (k) => { delete st.store[k]; } },
+    SUDialog: { confirm: (m) => { st.dialogs++; st.lastDialog = m; return Promise.resolve(box.answer !== false); } },
+    SU: { data: { training: { ai: (body) => { st.ai.push(body); return Promise.resolve(box.aiResp || { ok: true, status: 200, data: { content: [] } }); } } } },
+    renderSample() {}, syncBatchAiVisibility() {}
+  };
+  box.window = box;
+  box.SUAuth = {
+    client: () => ({
+      auth: { getSession: () => Promise.resolve({ data: { session: box.uid ? { user: { id: box.uid } } : null } }) },
+      rpc: (fn, args) => {
+        st.rpc.push({ fn, args: args ? clone(args) : null });
+        const f = box.rpcFail && box.rpcFail[fn];
+        if (f) return Promise.resolve(f === 'throw' ? Promise.reject(new Error('net')) : { data: null, error: f });
+        if (fn === 'tp_ai_consent_get') return Promise.resolve({ data: { ok: true, agreed: db.agreed, ver: db.ver, at: db.at, n: db.n }, error: null });
+        if (fn === 'tp_ai_consent_put') {
+          db.n++; db.at = '2026-12-07T03:00:00Z'; db.agreed = args.p_action === 'grant'; db.ver = args.p_ver;
+          return Promise.resolve({ data: { ok: true, at: db.at, n: db.n }, error: null });
+        }
+        return Promise.resolve({ data: null, error: { code: 'PGRST202' } });
+      }
+    })
+  };
+  vm.createContext(box);
+  const code = [varLine('AI_NOTICE_VER'), varLine('AI_NOTICE_OLD_KEY'), cut('aiDropOldNotice'), 'aiDropOldNotice();',
+    'var AI_CONSENT = null;', varLine('AI_CONSENT_MS'), varBlock('AI_NOTICE_TEXT'),
+    cut('aiConsentClient_'), cut('aiConsentRpcErr_'), cut('aiConsentRpc_'), cut('aiConsentState'), cut('aiConsentPut'),
+    cut('aiConsentOk'), cut('aiNoticeOk'), cut('aiFetch'), cut('aiErrText'), cut('aiErrFatal'),
+    cut('fmtJst_'), 'var AI_CONSENT_GEN = 0;', cut('renderAiConsent'), cut('aiConsentStart'), cut('aiConsentRevoke')].join('\n');
+  vm.runInContext(code, box);
+  return box;
+}
+async function errOf(p) { try { await p; return 'OK'; } catch (e) { return s_(e && e.message); } }
+
+(async () => {
+  console.log('\n【1】同意を断る・ログインしていない・記録できない時は、AIへ1回も送らない');
+  {
+    const b = consentEnv(); b.answer = false;
+    t('説明で「キャンセル」なら AI_DECLINED', (await errOf(b.aiFetch({ model: 'm' }))) === 'AI_DECLINED');
+    t('★AIへ送る関数は1回も呼ばれない', b.st.ai.length === 0, b.st.ai.length);
+    t('説明は1回出た・同意は記録しない', b.st.dialogs === 1 && !b.st.rpc.some((r) => r.fn === 'tp_ai_consent_put'), b.st.rpc);
+    t('説明の文は「あなたのアカウント」で聞く（「この端末で」ではない）', /あなたのアカウント/.test(b.st.lastDialog) && !/この端末で外部AI/.test(b.st.lastDialog));
+  }
+  {
+    const b = consentEnv(); b.loggedIn = false;
+    t('ログインしていなければ AI_CONSENT_LOGIN', (await errOf(b.aiFetch({ model: 'm' }))) === 'AI_CONSENT_LOGIN');
+    t('★送らない・説明も出さない・共通 DB にも聞かない', b.st.ai.length === 0 && b.st.dialogs === 0 && b.st.rpc.length === 0);
+    const b2 = consentEnv(); b2.uid = '';
+    t('ログインの控えがあっても利用者が分からなければ AI_CONSENT_LOGIN', (await errOf(b2.aiFetch({ model: 'm' }))) === 'AI_CONSENT_LOGIN' && b2.st.ai.length === 0);
+  }
+  {
+    const b = consentEnv(); b.rpcFail = { tp_ai_consent_put: { code: 'XX000', message: 'x' } };
+    t('同意の記録（grant）が失敗したら AI_CONSENT_SAVE', (await errOf(b.aiFetch({ model: 'm' }))) === 'AI_CONSENT_SAVE');
+    t('★送らない', b.st.ai.length === 0);
+    const again = await errOf(b.aiFetch({ model: 'm' }));
+    t('★控えも作らない（次もまた説明が出る）', again === 'AI_CONSENT_SAVE' && b.st.dialogs === 2 && b.st.ai.length === 0, [again, b.st.dialogs]);
+    const b2 = consentEnv(); b2.rpcFail = { tp_ai_consent_put: 'throw' };
+    t('記録の通信が届かなくても AI_CONSENT_SAVE・送らない', (await errOf(b2.aiFetch({ model: 'm' }))) === 'AI_CONSENT_SAVE' && b2.st.ai.length === 0);
+    const b3 = consentEnv(); b3.rpcFail = { tp_ai_consent_get: { code: 'XX000' } };
+    t('自分の記録を読めない時も AI_CONSENT_SAVE・説明も出さず送らない', (await errOf(b3.aiFetch({ model: 'm' }))) === 'AI_CONSENT_SAVE' && b3.st.ai.length === 0 && b3.st.dialogs === 0);
+    const b5 = consentEnv(); b5.withTimeout = (p) => Promise.race([p, new Promise((_, ng) => setTimeout(() => ng(new Error('タイムアウト')), 20))]);
+    vm.runInContext(cut('aiConsentClient_') + '\n' + cut('aiConsentRpc_'), b5);   /* 差し替えた時間切れを使わせる */
+    const realClient = b5.SUAuth.client;
+    b5.SUAuth.client = () => { const c = realClient(); c.rpc = () => new Promise(() => {}); return c; };
+    t('★同意の記録の返事が来ない時は AI_CONSENT_SAVE・送らない', (await errOf(b5.aiFetch({ model: 'm' }))) === 'AI_CONSENT_SAVE' && b5.st.ai.length === 0 && b5.st.dialogs === 0);
+    const b6 = consentEnv();
+    const real6 = b6.SUAuth.client;
+    b6.SUAuth.client = () => { const c = real6(); c.rpc = () => Promise.resolve({ data: { ok: false }, error: null }); return c; };
+    t('★記録が ok でない答え（ok:false）も AI_CONSENT_SAVE・送らない', (await errOf(b6.aiFetch({ model: 'm' }))) === 'AI_CONSENT_SAVE' && b6.st.ai.length === 0);
+    const b4 = consentEnv(); b4.rpcFail = { tp_ai_consent_get: { code: '42501' } };
+    t('権限が無い（42501）は「このアカウントではAIを使えません」（AI_FORBIDDEN）・送らない', (await errOf(b4.aiFetch({ model: 'm' }))) === 'AI_FORBIDDEN' && b4.st.ai.length === 0);
+  }
+
+  console.log('\n【2】同意したら記録してから送る・控えはメモリだけ・同じ人なら聞き直さない');
+  {
+    const b = consentEnv();
+    t('同意したら送れる', (await errOf(b.aiFetch({ model: 'm' }))) === 'OK');
+    const put = b.st.rpc.filter((r) => r.fn === 'tp_ai_consent_put');
+    t('★送る前に grant を今の説明の版で記録した', put.length === 1 && put[0].args.p_action === 'grant' && put[0].args.p_ver === b.AI_NOTICE_VER && b.AI_NOTICE_VER === 'tp-ai-notice-2', put);
+    t('記録の後に AIへ1回だけ送った', b.st.ai.length === 1);
+    const n0 = b.st.rpc.length;
+    await b.aiFetch({ model: 'm' });
+    t('★同じ人の2回目は共通 DB に聞き直さない（メモリの控え）・説明も出さない', b.st.rpc.length === n0 && b.st.dialogs === 1 && b.st.ai.length === 2, [b.st.rpc.length, n0]);
+    t('★端末に同意の印を書かない（localStorage を使わない）', !Object.keys(b.st.store).some((k) => /notice|consent/.test(k)), b.st.store);
+    b.uid = 'u-2'; b.db.agreed = false; b.answer = false;
+    t('★アカウントが変わったら記録を読み直し、その人に聞く', (await errOf(b.aiFetch({ model: 'm' }))) === 'AI_DECLINED' && b.st.dialogs === 2 && b.st.ai.length === 2);
+  }
+  {
+    const b = consentEnv(); b.db.agreed = true; b.db.ver = 'tp-ai-notice-1'; b.db.n = 3; b.answer = false;
+    t('前の説明の版で同意していた人には、もう一度説明を出す（仮置き）', (await errOf(b.aiFetch({ model: 'm' }))) === 'AI_DECLINED' && b.st.dialogs === 1 && b.st.ai.length === 0);
+    const b2 = consentEnv(); b2.db.agreed = true; b2.db.ver = 'tp-ai-notice-2';
+    t('今の版で同意済みなら説明を出さずに送る', (await errOf(b2.aiFetch({ model: 'm' }))) === 'OK' && b2.st.dialogs === 0 && b2.st.ai.length === 1);
+  }
+  {
+    const b = consentEnv(); b.db.agreed = true; b.db.ver = 'tp-ai-notice-2';
+    await b.aiFetch({ model: 'm' });
+    b.aiResp = { ok: false, error: 'ai_no_consent' };
+    t('中継が同意なし（ai_no_consent）と断ったら AI_NO_CONSENT', (await errOf(b.aiFetch({ model: 'm' }))) === 'AI_NO_CONSENT');
+    t('★メモリの控えを消す（次は記録を読み直す）', b.AI_CONSENT === null);
+    b.aiResp = null; b.db.agreed = false; b.answer = false;
+    const n0 = b.st.rpc.length;
+    await errOf(b.aiFetch({ model: 'm' }));
+    t('次の送信では記録を読み直して説明を出す', b.st.rpc.length > n0 && b.st.dialogs === 1);
+  }
+  {
+    const b = consentEnv();
+    ['AI_CONSENT_LOGIN', 'AI_CONSENT_SAVE', 'AI_NO_CONSENT'].forEach((c) => {
+      const txt = b.aiErrText(new Error(c));
+      t(c + ' の文は職員向け（記号・英語を出さない・送っていないことが分かる）', !/AI_|[A-Za-z]{4,}/.test(txt) && /送りません/.test(txt) && txt.indexOf('AIの呼び出しに失敗しました') < 0, txt);
+      t('★' + c + ' は一括作成を止める（やり直しても同じ）', b.aiErrFatal(new Error(c)) === true);
+    });
+    t('★一括作成の止めた理由も同意の印を読み分ける', /BATCH_STOP_REASON = \(\/AI_DECLINED\|AI_NO_SUBJECT\|AI_READROLE\/\.test\(s_\(e && e\.message\)\) \|\| \/AI_CONSENT_LOGIN\|AI_CONSENT_SAVE\|AI_NO_CONSENT\/\.test/.test(APP));
+  }
+
+  console.log('\n【3】前の端末ごとの印（tp_ai_notice_v1）は起動時に消す・読まない');
+  {
+    const b = consentEnv();
+    t('★起動時に古い印を消す（ほかの鍵は触らない）', !('tp_ai_notice_v1' in b.st.store) && b.st.store.other === 'x', b.st.store);
+    t('★起動時の呼び出しが画面の本体にある', /function aiDropOldNotice\(\) \{[\s\S]*?removeItem\(AI_NOTICE_OLD_KEY\)[\s\S]*?\}\naiDropOldNotice\(\);/.test(APP));
+    t('★古い印を読まない・書かない（アカウントの同意へ変換しない）', !/getItem\(AI_NOTICE|setItem\(AI_NOTICE|AI_NOTICE_KEY/.test(src) && (src.match(/'tp_ai_notice_v1'/g) || []).length === 1);
+  }
+
+  console.log('\n【4】設定の欄は共通 DB の記録を日本時間で出し、取り消しも記録する');
+  {
+    const els = {};
+    const b = consentEnv();
+    b.$ = (id) => (els[id] = els[id] || { textContent: '', hidden: false });
+    b.db.agreed = true; b.db.ver = 'tp-ai-notice-2'; b.db.at = '2026-12-06T15:30:00Z'; b.db.n = 2;
+    b.renderAiConsent();
+    t('読み終わるまでボタンを隠す', els.btnAiConsent.hidden === true && els.btnAiConsentRevoke.hidden === true && /確かめています/.test(els.aiConsentState.textContent));
+    await new Promise((r) => setTimeout(r, 5));
+    t('★同意の日時を日本時間で出す（記録の数も）', /2026-12-07 00:30（日本時間）に外部AIへ送ることに同意/.test(els.aiConsentState.textContent) && /記録 2件/.test(els.aiConsentState.textContent), els.aiConsentState.textContent);
+    t('同意済みなら「取り消す」だけを出す', els.btnAiConsent.hidden === true && els.btnAiConsentRevoke.hidden === false);
+    await b.aiConsentRevoke();
+    await new Promise((r) => setTimeout(r, 5));
+    const put = b.st.rpc.filter((r) => r.fn === 'tp_ai_consent_put');
+    t('★取り消しは revoke で記録する', put.length === 1 && put[0].args.p_action === 'revoke', put);
+    t('取り消した後は「取り消し」と記録の数を出し、「説明を読んで送信を始める」を出す', /同意を取り消しています/.test(els.aiConsentState.textContent) && /記録 3件/.test(els.aiConsentState.textContent) && els.btnAiConsent.hidden === false, els.aiConsentState.textContent);
+    t('取り消した後は送らない（もう一度説明が出る）', b.AI_CONSENT === null);
+    b.answer = false;
+    const n0 = b.st.rpc.length;
+    await b.aiConsentRevoke();
+    t('取り消しの確かめで「キャンセル」なら何も記録しない', b.st.rpc.filter((r) => r.fn === 'tp_ai_consent_put').length === 1 && b.st.rpc.length === n0);
+    b.loggedIn = false;
+    b.renderAiConsent();
+    await new Promise((r) => setTimeout(r, 5));
+    t('ログインしていなければ、確かめられないことと送らないことを出す', /ログインしていないため/.test(els.aiConsentState.textContent) && els.btnAiConsentRevoke.hidden === true);
+    t('設定の欄の見出しと説明はアカウントごとの言い方', /外部AIへ送ることの同意（ログインしている人ごと）/.test(src) && />同意を取り消す</.test(src));
+  }
+
+  /* ── 2. AIの返事は案にする ── */
+  console.log('\n【5】AI に返してもらう形・指示の規則10・版');
+  {
+    const box = { TPDiff: null };
+    vm.createContext(box);
+    loadDiff(box);
+    vm.runInContext("var PLAN_KEYS = ['hopeSelf','hopeFamily','socialParticipation','homeEnvironment','shortGoalFunction','shortGoalActivity','shortGoalParticipation','longGoalFunction','longGoalActivity','longGoalParticipation','homeExercise','remarks'];" +
+      "var EVAL_KEYS = ['shortAchievement','longAchievement','changes','issues'];\n" +
+      [cut('evalSchema'), cut('planSchema'), cut('adjustSchema'), cut('reasonsSchema_'), cut('aiSchema')].join('\n'), box);
+    ['next', 'backfill', 'fill_eval'].forEach((m) => {
+      const sc = box.aiSchema(m);
+      t('★' + m + ' は reasons を必ず返す（{field, why} の配列）', sc.required.indexOf('reasons') >= 0 && sc.properties.reasons && sc.properties.reasons.type === 'array' &&
+        sc.properties.reasons.items.required.join() === 'field,why', sc.required);
+    });
+    const adj = box.aiSchema('adjust', ['shortGoalFunction']);
+    t('1欄だけの言い換え（adjust）は今のまま（reasons なし）', !adj.properties.reasons && adj.required.join() === 'shortGoalFunction');
+    t('★指示に規則10（reasons には変えた欄だけ・入力に無い事実を書かない・field の書き方）がある',
+      /'10\. mode が next・backfill・fill_eval の時は reasons も返す。reasons には、前の期（fill_eval ではその期）の文から変えた欄だけを'/.test(APP) &&
+      /入力に無い事実を書かない/.test(APP.slice(APP.indexOf("'10. mode"), APP.indexOf("'【入力の形】'"))) &&
+      /"plan\.programs\.<0〜3>\.content"/.test(APP) && /"evalPrev\.<欄名>"/.test(APP));
+    t('★規則9（伏せ字）はそのまま', /'9\. 〔ご本人〕〔ご本人・姓〕〔ご本人・名〕〔ご本人・かな〕〔利用者1〕〔人名1〕などは、氏名を伏せた記号。記号は〔 〕も数字もそのままの形で使い、実名を推測して書かない。',/.test(APP));
+    /* ★送る項目は今のまま（aiInput は欄の名前で拾う）。案・確定の記録を持つ期を渡しても送る中身は1バイトも変わらない */
+    const ib = { s_, JSON, Object, Number, String };
+    vm.createContext(ib);
+    vm.runInContext("var PLAN_KEYS = ['hopeSelf','hopeFamily','socialParticipation','homeEnvironment','shortGoalFunction','shortGoalActivity','shortGoalParticipation','longGoalFunction','longGoalActivity','longGoalParticipation','homeExercise','remarks'];" +
+      "var EVAL_KEYS = ['shortAchievement','longAchievement','changes','issues'];" +
+      "var FIELDS = { changes: { limit: 200 }, issues: { limit: 200 }, hopeSelf: { limit: 120 }, 'programs.0.content': { limit: 60 }, shortGoalFunction: { limit: 60 } };\n" +
+      APP.slice(APP.indexOf('var NEXT_GOAL_KEYS = ['), APP.indexOf('];', APP.indexOf('var NEXT_GOAL_KEYS = [')) + 2) + '\n' +
+      [cut('getPath'), cut('aiLimits'), cut('aiPrev'), cut('aiSampleWire'), cut('aiAdjustInput'), cut('aiInput')].join('\n'), ib);
+    const pl0 = { hopeSelf: '散歩', shortGoalFunction: '（機能）甲', changes: '変化', issues: '課題', programs: [{ content: '体操' }] };
+    const pl1 = Object.assign(clone(pl0), { aiProposal: { v: 1, mode: 'next', items: [{ part: 'plan', f: 'hopeSelf', before: '散歩', after: '案の文・架空 太郎さん', why: '理由', d: '' }] },
+      aiReviewLog: [{ at: 'a', by: '職員甲', take: ['plan.hopeSelf'] }] });
+    const sm = { achievement: { short: '一部', long: '' }, trend: '維持', tags: [], note: '', envChange: '', adlNote: '' };
+    ['next', 'fill_eval', 'backfill'].forEach((m) => {
+      const a = JSON.stringify(ib.aiInput(m, pl0, pl0, pl0, sm)), b = JSON.stringify(ib.aiInput(m, pl1, pl1, pl1, sm));
+      t('★' + m + ': 案・記録を持つ期を渡しても送る中身は同じ（案の文を送らない）', a === b && b.indexOf('案の文') < 0 && b.indexOf('aiProposal') < 0, b.slice(0, 120));
+    });
+    const ad = JSON.stringify(ib.aiInput('adjust', pl1, null, null, sm, { fields: ['shortGoalFunction'], cur: pl1 }));
+    t('★adjust: 案・記録の中身を送らない', ad.indexOf('案の文') < 0 && ad.indexOf('aiProposal') < 0 && ad.indexOf('aiReviewLog') < 0, ad);
+    t("版は 'tp-rewrite-v7d'", /var AI_VER = 'tp-rewrite-v7d';/.test(APP));
+    const gen = cut('aiGenerate');
+    t('生成の上限は 6000・1欄の言い換えは 1024 のまま', /max_tokens: 6000,/.test(gen) && /max_tokens: 1024,/.test(gen) && !/max_tokens: 4096/.test(gen));
+    t('tp-ai-diff-calc.js を training-plan-form.js の直後で読む（公開の許可もある）',
+      src.indexOf('<script src="training-plan-form.js?v=2026-09-24"></script>\n<!--') > 0 && /<script src="tp-ai-diff-calc\.js\?v=2026-12-07"><\/script>/.test(src) &&
+      src.indexOf('tp-ai-diff-calc.js?v=2026-12-07"></script>') > src.indexOf('training-plan-form.js?v=2026-09-24"></script>') &&
+      fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8').split('\n').indexOf('!/tp-ai-diff-calc.js') >= 0);
+  }
+
+  console.log('\n【6】期を読み直す時（normalizePlan）は案と記録を残し、無い計画には足さない・次の期へ写さない');
+  {
+    function loadTP(file, withDiff) {
+      const raw = fs.readFileSync(file, 'utf8');
+      const mark = raw.indexOf('TP_PURE_MODULE');
+      const OPEN = raw.indexOf('(function (global) {', mark < 0 ? 0 : mark);
+      const END = "})(typeof window !== 'undefined' ? window : this);";
+      const CLOSE = raw.indexOf(END, OPEN);
+      const sb = {};
+      vm.createContext(sb);
+      if (withDiff) loadDiff(sb);
+      vm.runInContext(raw.slice(OPEN, CLOSE + END.length), sb);
+      return sb.TP;
+    }
+    const NOW = loadTP(HTML, true), BARE = loadTP(HTML, false);
+    const OLD = loadTP(path.join(ROOT, 'check', 'fixtures', 'training-plan-mask-main.mjs'), false);
+    const sample = { planId: 'A1', planDate: '2026-10-01', status: 'reviewed', hopeSelf: '散歩したい', shortGoalFunction: '（機能）甲',
+      programs: [{ content: '体操' }], origin: { kind: 'ai', source: 'next' }, statusLog: [{ status: 'reviewed', at: 'x', by: '職員甲' }] };
+    t('★案の無い計画は直す前の版と1バイトも同じ形', JSON.stringify(NOW.normalizePlan(clone(sample))) === JSON.stringify(OLD.normalizePlan(clone(sample))));
+    t('★案の無い計画に aiProposal・aiReviewLog の鍵を足さない', !('aiProposal' in NOW.normalizePlan(clone(sample))) && !('aiReviewLog' in NOW.normalizePlan(clone(sample))));
+    const withProp = Object.assign(clone(sample), {
+      aiProposal: { v: 1, mode: 'next', at: 'a', model: 'm', by: 'b', basePlanId: 'A0', items: [
+        { part: 'plan', f: 'shortGoalFunction', before: '（機能）甲', after: '（機能）乙', why: 'w', d: 'take' },
+        { part: 'plan', f: 'precautions', before: '', after: '知らない欄', d: '' }] },
+      aiReviewLog: [{ at: 'a', by: 'b', mode: 'next', take: ['plan.hopeSelf', 'plan.nope'] }]
+    });
+    const n = NOW.normalizePlan(withProp);
+    t('★案を残し、知らない欄の案は捨てる（tp-ai-diff-calc.js の normProposal）', n.aiProposal && n.aiProposal.items.length === 1 && n.aiProposal.items[0].d === 'take', n.aiProposal);
+    t('★確定の記録を残す（知らない欄の名前は捨てる）', Array.isArray(n.aiReviewLog) && n.aiReviewLog.length === 1 && n.aiReviewLog[0].take.join() === 'plan.hopeSelf', n.aiReviewLog);
+    const nb = BARE.normalizePlan(clone(withProp));
+    t('部品が無い時は写しのまま残す（消さない）', nb.aiProposal && nb.aiProposal.items.length === 2 && nb.aiReviewLog.length === 1);
+    const bad = NOW.normalizePlan(Object.assign(clone(sample), { aiProposal: { v: 9 } }));
+    t('形の違う案は捨てる', !('aiProposal' in bad));
+    const add = cut('addPlanAt');
+    t('★次の期を作る時（addPlanAt）は前の期の案と記録を写さない',
+      /var p = base \? TP\.normalizePlan\(JSON\.parse\(JSON\.stringify\(base\)\)\) : TP\.emptyPlan\(d\);[\s\S]*delete p\.aiProposal; delete p\.aiReviewLog;[\s\S]*DOC\.plans\.push\(p\);/.test(add));
+  }
+
+  console.log('\n【7】aiRun は欄へ直接書かず案を作る');
+  function runEnv() {
+    const st = { toasts: [], errs: [], gen: [], dirty: 0, edits: 0 };
+    const base = { planId: 'P1', seq: 1, status: 'signed', planDate: '2026-07-01',
+      hopeSelf: '散歩したい', shortGoalFunction: '（機能）甲を保つ', remarks: '', programs: [{ content: '体操' }, { content: '' }, { content: '' }, { content: '' }],
+      shortAchievement: '', longAchievement: '', changes: '', issues: '', statusLog: [], origin: { kind: 'human' }, generation: {} };
+    const p = Object.assign(clone(base), { planId: 'P2', seq: 2, status: 'none', planDate: '2026-10-01', origin: { kind: 'human', source: '' } });
+    const box = {
+      st, s_, Promise, JSON, Object, Number, String, Error, setTimeout, clearTimeout, RegExp,
+      DOC: { plans: [base, p] }, curPlanIdx: 1, curMasterId: 'M1', aiBusy: false, aiRewording: false, AI_NOTES: {}, AI_UNDO: {},
+      AI_REWORD_MSG: '', TPD: null,
+      curPlan: () => box.DOC.plans[box.curPlanIdx],
+      aiReady: () => true, sampleOf: () => ({ trend: '維持', achievement: {}, tags: [] }), aiModel: () => 'm1',
+      clearAiError() {}, setAiBusy(on) { box.aiBusy = !!on; }, setAdjustBusy() {}, requestGeneration() {},
+      showAiError: (m) => st.errs.push(m), toast: (m) => st.toasts.push(m), markDirty: () => { st.dirty++; }, renderEdit: () => { st.edits++; },
+      $: () => ({ focus() {}, disabled: false, textContent: '' }),
+      tpHold_: () => 1, tpSame_: () => true,
+      nowIso: () => '2026-12-07T05:00:00.000Z', currentStaffName: () => '職員甲',
+      aiShapeNotes: () => [], aiErrText: (e) => s_(e && e.message), pushNote: (l, m) => l.push(m),
+      SUDialog: { confirm: () => { st.asked = (st.asked || 0) + 1; return Promise.resolve(box.answer !== false); } },
+      aiGenerate: (req) => { st.gen.push(req); return Promise.resolve({ out: box.out, notes: [] }); },
+      TP: { STATUS_LABEL: { printed: '印刷済', signed: '家族署名受領済' }, goalRepeats: () => ({ fields: [] }) },
+      FIELDS: { shortGoalFunction: { label: '短期目標（機能）', limit: 60 }, remarks: { label: '備考', limit: 120 }, changes: { label: 'Ⅲ 実施による変化', limit: 200 } }
+    };
+    vm.createContext(box);
+    loadDiff(box);
+    vm.runInContext(['var EVAL_KEYS = [\'shortAchievement\',\'longAchievement\',\'changes\',\'issues\'];', varLine('AI_VER'),
+      varLine('TPD_PART'), varLine('TPD_REWORD_WHY'), varLine('AI_SAME_KEYS'), cut('getPath'), cut('setPath'), cut('planIdxOf'),
+      cut('aiRun'), cut('tpdReady_'), cut('tpdNorm_'), cut('tpdLabel_'), cut('tpdPlanById_'), cut('tpdBaseOf_'),
+      cut('aiProposalReplaceOk'), cut('storeAiProposal'), cut('autoRewordProposal'),
+      cut('aiProposalConfirm'), cut('snapshotFields'), cut('finalizeAiWrite'),
+      'function setStatus(v) { var q = curPlan(); q.status = v; q.statusLog.push({ status: v, at: nowIso(), by: currentStaffName() }); return true; }',
+      'function fillReportExplainedDate(t, notes) { st.filled = (st.filled || 0) + 1; return false; }',
+      'function aiTextWarnings() { return []; }', 'function renderPlanSelect() { st.planSel = (st.planSel || 0) + 1; }'].join('\n'), box);
+    return { box, p, base };
+  }
+  const OUT = { plan: { hopeSelf: '散歩したい', shortGoalFunction: '（機能）甲を高める', remarks: '備考の案', programs: [{ content: '体操' }] },
+    evalPrev: { shortAchievement: '達成', longAchievement: '一部', changes: '起き上がりが安定した', issues: '' },
+    reasons: [{ field: 'plan.shortGoalFunction', why: '達成のため' }, { field: 'evalPrev.changes', why: '様子より' }] };
+  {
+    const { box, p, base } = runEnv();
+    box.out = clone(OUT);
+    const p0 = JSON.stringify(p), b0 = JSON.stringify(base);
+    box.aiRun('next', {});
+    await new Promise((r) => setTimeout(r, 5));
+    t('AIへ1回頼んだ', box.st.gen.length === 1 && box.st.gen[0].mode === 'next');
+    const after = clone(p); delete after.aiProposal;
+    t('★欄へ直接書かない（この期も前の期も、案の鍵のほかは1バイトも同じ）', JSON.stringify(after) === p0 && JSON.stringify(base) === b0);
+    t('★案（aiProposal）を作る・違う所だけ・初めは決めていない', p.aiProposal && p.aiProposal.items.map((x) => x.part + '.' + x.f).join() ===
+      'plan.shortGoalFunction,plan.remarks,base.shortAchievement,base.longAchievement,base.changes' && p.aiProposal.items.every((x) => x.d === ''), p.aiProposal && p.aiProposal.items);
+    t('理由が欄に付く・前の期の番号を持つ', p.aiProposal.items[0].why === '達成のため' && p.aiProposal.items[4].why === '様子より' && p.aiProposal.basePlanId === 'P1');
+    t('保存の流れに乗せる（markDirty）', box.st.dirty >= 1);
+
+    console.log('\n【8】確定で採った欄だけを書く');
+    const items = p.aiProposal.items;
+    box.aiProposalConfirm('P2');
+    t('★決めていない案があると確定しない（何も書かない）', p.aiProposal && p.shortGoalFunction === '（機能）甲を保つ' && /まだ選んでいない案/.test(box.st.toasts[box.st.toasts.length - 1]));
+    box.TPDiff.decide(p.aiProposal, 0, 'take'); box.TPDiff.decide(p.aiProposal, 1, 'skip');
+    box.TPDiff.decide(p.aiProposal, 2, 'skip'); box.TPDiff.decide(p.aiProposal, 3, 'skip'); box.TPDiff.decide(p.aiProposal, 4, 'take');
+    const keepItems = clone(items);
+    box.aiProposalConfirm('P2');
+    t('★採った欄だけを書く（目標は書き、採らない備考は書かない）', p.shortGoalFunction === '（機能）甲を高める' && p.remarks === '');
+    t('★前の期の報告書欄も採った欄だけ（変化は書き、採らない達成度は空のまま）', base.changes === '起き上がりが安定した' && base.shortAchievement === '' && base.longAchievement === '');
+    t('この期は「AI生成」・来歴は AI（版 v7d）', p.status === 'draft_ai' && p.origin.kind === 'ai' && p.origin.promptVersion === 'tp-rewrite-v7d' && p.origin.basePlanId === 'P1', [p.status, p.origin]);
+    t('★署名済の前の期は状態を下げない・AIが入れた欄の印（evalOrigin）を付ける', base.status === 'signed' && base.evalOrigin && base.evalOrigin.fields.join() === 'changes' && base.evalOrigin.confirmed === false, base.evalOrigin);
+    t('★案を消し、確定の記録を1行足す（欄の名前だけ）', !('aiProposal' in p) && p.aiReviewLog.length === 1 && p.aiReviewLog[0].take.join() === 'plan.shortGoalFunction,base.changes' &&
+      p.aiReviewLog[0].skip.length === 3 && JSON.stringify(p.aiReviewLog).indexOf('甲を高める') < 0, p.aiReviewLog);
+    t('「元に戻す」の控えを取った（書く前の値）', box.AI_UNDO.P2 && box.AI_UNDO.P2.fields.shortGoalFunction === '（機能）甲を保つ' && box.AI_UNDO.P1 && box.AI_UNDO.P1.fields.changes === '');
+    t('Ⅲを入れた前の期の説明日を補う処理を通した', box.st.filled === 1);
+    t('案の写しは元のまま（確定で案の文を書き換えない）', JSON.stringify(keepItems[0].after) === JSON.stringify('（機能）甲を高める'));
+  }
+  {
+    const { box, p, base } = runEnv();
+    box.out = clone(OUT);
+    box.aiRun('next', {});
+    await new Promise((r) => setTimeout(r, 5));
+    p.aiProposal.items.forEach((_, i) => box.TPDiff.decide(p.aiProposal, i, 'skip'));
+    const p0 = clone(p); delete p0.aiProposal;
+    const b0 = JSON.stringify(base);
+    box.aiProposalConfirm('P2');
+    const p1 = clone(p); delete p1.aiReviewLog;
+    t('★全部「採らない」なら欄・状態・来歴を変えない（案を消し記録を足すだけ）', JSON.stringify(p1) === JSON.stringify(p0) && JSON.stringify(base) === b0 && p.aiReviewLog.length === 1);
+  }
+  {
+    const { box, p } = runEnv();
+    box.out = clone(OUT);
+    box.aiRun('next', {});
+    await new Promise((r) => setTimeout(r, 5));
+    p.aiProposal.items.forEach((_, i) => box.TPDiff.decide(p.aiProposal, i, 'take'));
+    p.shortGoalFunction = '職員が直した';
+    p.status = 'printed';
+    const before = JSON.stringify(p);
+    box.aiProposalConfirm('P2');
+    t('★印刷済の期は確定しない（何も書かない・知らせる）', JSON.stringify(p) === before && box.st.errs.length === 1 && /印刷済/.test(box.st.errs[0]));
+    p.status = 'reviewed';
+    box.aiProposalConfirm('P2');
+    t('★案を作った後に直された欄は書かない（今の値のまま・知らせる）', p.shortGoalFunction === '職員が直した' && p.remarks === '備考の案' && /直されていた/.test(box.AI_NOTES.P2.join()), box.AI_NOTES.P2);
+  }
+  {
+    const { box, p } = runEnv();
+    box.out = clone(OUT);
+    p.status = 'signed';
+    box.aiRun('next', {});
+    await new Promise((r) => setTimeout(r, 5));
+    t('★署名済の期は AIへ頼まない（止めて知らせる）', box.st.gen.length === 0 && box.st.errs.length === 1 && !p.aiProposal);
+  }
+  {
+    const { box, p } = runEnv();
+    box.out = clone(OUT);
+    box.aiRun('next', {});
+    await new Promise((r) => setTimeout(r, 5));
+    box.answer = false;
+    box.aiRun('next', {});
+    await new Promise((r) => setTimeout(r, 5));
+    t('未確定の案がある時は置き換えてよいかを聞き、「キャンセル」なら頼まない', box.st.asked === 1 && box.st.gen.length === 1);
+    box.answer = true;
+    box.aiRun('next', {});
+    await new Promise((r) => setTimeout(r, 5));
+    t('「OK」なら新しい案に置き換える', box.st.asked === 2 && box.st.gen.length === 2 && p.aiProposal.items.every((x) => x.d === ''));
+  }
+  {
+    /* 目標の言い直し（2回目の呼び出し）は、まだ決めていない案だけを書き換え、決めた案は変えない */
+    const { box, p } = runEnv();
+    box.out = clone(OUT);
+    let calls = 0;
+    box.TP.goalRepeats = () => (calls++ === 0 ? { fields: ['shortGoalFunction', 'shortGoalActivity'] } : { fields: [] });
+    box.aiGenerate = (req) => {
+      box.st.gen.push(req);
+      if (req.mode === 'adjust') return Promise.resolve({ out: { shortGoalFunction: '（機能）言い直した', shortGoalActivity: '（活動）言い直した' }, notes: [] });
+      return Promise.resolve({ out: box.out, notes: [] });
+    };
+    box.aiRun('next', {});
+    await new Promise((r) => setTimeout(r, 10));
+    const adj = box.st.gen[1];
+    t('言い直しは案を当てた仮の形を送る（欄には書かない）', adj && adj.mode === 'adjust' && adj.plan.shortGoalFunction === '（機能）甲を高める' && p.shortGoalFunction === '（機能）甲を保つ', adj && adj.plan.shortGoalFunction);
+    const g = p.aiProposal.items.find((x) => x.f === 'shortGoalFunction'), a = p.aiProposal.items.find((x) => x.f === 'shortGoalActivity');
+    t('★まだ決めていない案を書き換え、無かった欄は新しい案として足す（どちらも未決定）', g.after === '（機能）言い直した' && g.d === '' && a && a.after === '（活動）言い直した' && a.d === '' && /言い回しを変えました/.test(a.why), p.aiProposal.items);
+  }
+  {
+    const { box, p } = runEnv();
+    box.out = clone(OUT);
+    let calls = 0;
+    box.TP.goalRepeats = () => (calls++ === 0 ? { fields: ['shortGoalFunction'] } : { fields: [] });
+    let release;
+    box.aiGenerate = (req) => {
+      box.st.gen.push(req);
+      if (req.mode === 'adjust') return new Promise((r) => { release = () => r({ out: { shortGoalFunction: '（機能）言い直した' }, notes: [] }); });
+      return Promise.resolve({ out: box.out, notes: [] });
+    };
+    box.aiRun('next', {});
+    await new Promise((r) => setTimeout(r, 5));
+    box.TPDiff.decide(p.aiProposal, 0, 'skip');   /* 返事を待つ間に「採らない」を選んだ */
+    release();
+    await new Promise((r) => setTimeout(r, 5));
+    t('★先に「採らない」と決めた案は言い直しで変えない', p.aiProposal.items[0].after === '（機能）甲を高める' && p.aiProposal.items[0].d === 'skip', p.aiProposal.items[0]);
+  }
+
+  console.log('\n【9】一括作成・窓・印刷');
+  {
+    const one = cut('runBatchAiForOpenResident');
+    t('★一括作成も欄へ直接書かず案にする（描き直さない）・状態は AI生成', !/applyAi\(/.test(one) && /storeAiProposal\(tgt, baseTgt, r\.out, mode, BATCH_AI_MODEL, true\)/.test(one) &&
+      /tgt\.status = 'draft_ai';\s*tgt\.statusLog\.push\(\{ status: 'draft_ai'/.test(one));
+    t('一括の要約は「案として作りました」と書く', /前の期の報告書欄（達成度・Ⅲ）も案として作りました（画面で採る／採らないを選んでください）/.test(APP) && !/前の期の報告書欄（達成度・Ⅲ）も埋めました/.test(APP));
+    const all = cut('runBatchAiAllResidents');
+    t('★全員分は始める前に1回だけ同意を確かめ、だめなら開かず送らない', /aiConsentOk\(\)\.then\(function \(yes\) \{\s*if \(!yes\) \{[^}]*\}\s*if \(!batchStartBlocked\(\) && !dirty\) go\(\);/.test(all));
+    const h = APP.indexOf("$('btnBatchAi').addEventListener('click'");
+    const hs = APP.slice(h, APP.indexOf("$('btnBatchStop')", h));
+    t('★1人分も始める前に同意を確かめてから期を作る', hs.indexOf('aiConsentOk()') > 0 && hs.indexOf('aiConsentOk()') < hs.indexOf('runBatchAiForOpenResident(') && /if \(!ok\) \{[^}]*\}[\s\S]*startBatchOne_\(lim\)/.test(hs));
+    t('aiRun はもう欄へ直接書かない（applyAi を呼ばない）', !/applyAi\(/.test(cut('aiRun')));
+    t('★案は印刷・PDFに出さない', /@media print\{#aiProposal\{display:none !important\}\}/.test(src) && /<div id="aiProposal" aria-live="polite"><\/div>/.test(src));
+    t('案の窓の見た目は tpd- の名前だけ・画面の中だけ', /@media screen\{\n  \.tpd-box\{/.test(src) && !/(^|\})\s*\.tpd-[a-z]+\{/m.test(src.slice(0, src.indexOf('@media screen{\n  .tpd-box{'))));
+    const rp = cut('renderAiProposal');
+    t('案の窓は値を textContent で入れる（innerHTML を使わない）・「理由の記載なし」・押した状態（aria-pressed）', !/innerHTML/.test(rp) && /理由の記載なし/.test(rp) && /aria-pressed/.test(rp) && /確定する/.test(rp) && /残りを全部採らない/.test(rp) && /前回と違う所はありませんでした/.test(rp));
+    t('★「確定する」は全部決めた時だけ押せる', /ok\.disabled = !!und \|\| aiBusy;/.test(rp));
+  }
+
+  console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
+  console.log('対象: ' + HTML);
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.log('  ✗ 試験が最後まで動かなかった  → ' + (e && e.stack)); process.exit(1); });
