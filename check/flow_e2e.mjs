@@ -598,7 +598,7 @@ async function flow4() {
     ['training-plan.html', '#deviceBlock', '計画書'],
     ['care-meeting.html', '#cm-gate', '担当者会議'],
     ['staff-master.html', '#deviceBlock', '職員マスタ'],
-    ['admission-flow.html', '#deviceBlock', '入居調整'],
+    ['admission-flow.html', '#deviceBlock', '入居申込・調整'],
     ['connection-settings.html', '#deviceBlock', '接続設定'],
   ];
   try {

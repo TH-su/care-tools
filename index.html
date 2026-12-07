@@ -47,7 +47,7 @@
 <link rel="preload" as="script" href="su-menu.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-itomari.js?v=2026-11-19">
 <link rel="preload" as="script" href="su-sync-stale.js?v=2026-10-26">
-<link rel="preload" as="script" href="su-health-calc.js?v=2026-11-14.2">
+<link rel="preload" as="script" href="su-health-calc.js?v=2026-12-07">
 <link rel="preload" as="script" href="su-health-badge.js?v=2026-11-14">
 <link rel="preload" as="script" href="su-device-role.js?v=2026-11-08">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
@@ -67,7 +67,7 @@
 <script src="su-sync-stale.js?v=2026-10-26"></script>
 <!-- 本番の健康の札（2026-11-14 代表者の依頼・統合 0088）。管理者（2段階認証）の事務所の端末でだけ save_health（種類・数・時刻だけ）を読み、
      失敗が5件以上か写し返しが2時間以上遅れた種類の画面のタイルに札を出す。現場端末では何も読まない・端末に残さない・読めなくてもメニューは動く -->
-<script src="su-health-calc.js?v=2026-11-14.2"></script>
+<script src="su-health-calc.js?v=2026-12-07"></script>
 <script src="su-health-badge.js?v=2026-11-14"></script>
 <!-- 端末の用途を、管理者が「アプリの使える人」の「端末の用途」で決めたとおりに受け取る（2026-11-08 代表者の決定 段3 案A・統合 0081）。
      スイッチ device_role が入の時だけ動く。送るのは意味のない乱数の印・今の用途・ログインの有無だけ。届いた用途が違えば
@@ -89,8 +89,8 @@
    期限の件数の控え tp_menu_due・eql_menu_due・cm_menu_due・hv_menu_due・acc_menu_due・未送信の件数の控え unsent_menu_due・毬の柄 su_menu_ball）。毬の柄だけは、毬を押した時に su-menu.js の SUMenu.setBall が書く。 */
 /* 現場端末では事務所専用のタイルを出さない（押してもブロック画面になるだけの行き止まりを作らない）。
    ★data-office-only を付ける条件＝リンク先が su_device_role==='field' で起動をブロックするタイル。
-   ★現在この属性が付いているのは誕生日一覧・入居調整・接続設定の3つ
-     （入居調整は入居前の相談者の連絡先を扱う事務所業務で、現場に出す用途がない＝誕生日一覧と同じ扱い）。
+   ★現在この属性が付いているのは誕生日一覧・入居申込・調整・接続設定の3つ
+     （入居申込・調整は入居前の相談者の連絡先を扱う事務所業務で、現場に出す用途がない＝誕生日一覧と同じ扱い）。
      同じくブロックされる
      入居者マスタ・申送ビューア・週間計画・体重管理は**意図的に残す**
      （2026-08-05 代表裁定：最終的に体重管理以外は現場端末でも閲覧のみ可にする方針のため、
@@ -496,7 +496,7 @@ main {
     {
      "href": "admission-flow.html",
      "ic": "🚪",
-     "nm": "入居調整",
+     "nm": "入居申込・調整",
      "note": "申込〜入居の連携管理",
      "officeOnly": true,
      "_why": "区分の末尾に足す（途中へ挿すと上の指定ペアの行割りが崩れる）。officeOnly: 入居前の相談者の連絡先・保険情報を扱う事務所業務のため現場端末では出さない（アプリ側も su_device_role==='field' でブロックする＝二重）"

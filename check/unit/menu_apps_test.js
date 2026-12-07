@@ -191,7 +191,7 @@ console.log('4 役割の決まりが先に効く・設定で出し直せない')
   const office = hrefsOf(M.view(DEF, null, 'office', ['ws', 'master']));
   t('4a 事務所: 採用管理（管理者専用）は施設のアプリと関係なく出ない', office.indexOf('ats.html') < 0 && office.indexOf('staff-master.html') >= 0, office);
   const field = hrefsOf(M.view(DEF, null, 'field', ['ws', 'master', 'adm']));
-  t('4b 現場: 事務所専用（誕生日・入居調整・職員マスタ・担当者会議）は使うアプリでも出ない', ['resident-master.html?view=bday', 'admission-flow.html', 'staff-master.html', 'care-meeting.html'].every(h => field.indexOf(h) < 0) && field.indexOf('resident-master.html') >= 0, field);
+  t('4b 現場: 事務所専用（誕生日・入居申込・調整・職員マスタ・担当者会議）は使うアプリでも出ない', ['resident-master.html?view=bday', 'admission-flow.html', 'staff-master.html', 'care-meeting.html'].every(h => field.indexOf(h) < 0) && field.indexOf('resident-master.html') >= 0, field);
   const cfg = { ver: 1, mv: { 'weight-record.html': 'sec-staff', 'genogram.html': 'sec-help' }, order: { 'sec-staff': ['weight-record.html'], 'sec-help': ['genogram.html', 'help.html'] }, hide: { admin: [] } };
   const v = hrefsOf(M.view(DEF, cfg, 'admin', ['ws']));
   const v0 = hrefsOf(M.view(DEF, cfg, 'admin'));

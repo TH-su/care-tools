@@ -596,7 +596,7 @@ function rmResFullAuto_(){
 }
 function parseJson(r){return r.text().then(function(t){var d;try{d=JSON.parse(t)}catch(e){throw new Error('応答が不正です')}if(d&&d.error)throw new Error(d.error);return d})}
 /* 職員に見せる断りの文（2026-11-02 品質改善 便4）: 技術の言葉（GAS・トークン・英語の例外文）を画面に出さない。
-   ・接続先が無い時の文 … 「何が足りないか」と「次にすること」を出す（入居調整の案内と同じ形）。一部の試験が関数だけを切り出して
+   ・接続先が無い時の文 … 「何が足りないか」と「次にすること」を出す（入居申込・調整の案内と同じ形）。一部の試験が関数だけを切り出して
      動かすため、定数にせず各所に同じ文を書く（文は一字一句同じにする）
    ・RM_SRV_OLD    … Google の受け口（入居者マスタの GAS）が古い時。職員がすること（管理者に連絡）と管理者がすることを分ける
    ・rmErrWords_   … 例外の文を職員向けの短い言葉にする。元の文は動作記録（rmNote_）へ残す。

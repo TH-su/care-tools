@@ -4,7 +4,7 @@
      1. 15画面の見出しに、メニュー（index.html）へ戻るリンク .su-menu-back がちょうど1本ある
      2. どの画面も印刷では .su-menu-back を消す（@media print）
      3. 左右比較は、枠の中の訪問俯瞰・全支援俯瞰で .su-menu-row と .su-menu-back を隠す（tidyPane）
-     4. 保存していない入力がある4画面（入居者マスタ・職員マスタ・担当者会議・入居調整）は、リンクを押した時に既存の判定で確かめ、
+     4. 保存していない入力がある4画面（入居者マスタ・職員マスタ・担当者会議・入居申込・調整）は、リンクを押した時に既存の判定で確かめ、
         「いいえ」なら移らない・「はい」なら直後の beforeunload で二重に聞かない（iOS Safari は beforeunload の確かめを出さないため）
    画面のコードは書き換えず、ソースを読んで切り出して動かすだけ。 */
 'use strict';
@@ -123,19 +123,19 @@ const Q = '保存していない変更があります。メニューへ移ると
   t('担当者会議: 変更が無ければ聞かない', !clean.prevented && clean.asked === 0, clean);
   t('担当者会議: 見出しに受け口を付ける', /hdrEl\.addEventListener\('click',onHdrLeaveClick_\)/.test(cutF(s, 'bindEvents_')), '');
 }
-{ // 入居調整
+{ // 入居申込・調整
   const s = read('admission-flow.html');
   const i = s.indexOf("document.addEventListener('click', function (e) {\n  var a = e.target && e.target.closest ? e.target.closest('a.su-menu-back')");
   const on = i >= 0 ? s.slice(i, i + block(s, i).length + 2) : '';
-  t('入居調整: 受け口がある・既存の判定（editing && editDirty）を使う', !!on && /editing && editDirty/.test(on), '');
+  t('入居申込・調整: 受け口がある・既存の判定（editing && editDirty）を使う', !!on && /editing && editDirty/.test(on), '');
   const code = 'var afMenuLeaveOk_=false; var __h; var document={addEventListener:function(n,f){ __h=f; }};' + on + ' function __click(e){ __h(e); }';
   const no = clickRun(code, { editing: {}, editDirty: true }, false, link('su-menu-back'));
-  t('入居調整: 保存していない時「いいえ」で移らない', no.prevented && no.asked === 1, no);
+  t('入居申込・調整: 保存していない時「いいえ」で移らない', no.prevented && no.asked === 1, no);
   const yes = clickRun(code, { editing: {}, editDirty: true }, true, link('su-menu-back'));
-  t('入居調整: 「はい」で移り印を立てる', !yes.prevented && yes.ctx.afMenuLeaveOk_ === true, yes);
+  t('入居申込・調整: 「はい」で移り印を立てる', !yes.prevented && yes.ctx.afMenuLeaveOk_ === true, yes);
   const clean = clickRun(code, { editing: null, editDirty: false }, false, link('su-menu-back'));
-  t('入居調整: 変更が無ければ聞かない', !clean.prevented && clean.asked === 0, clean);
-  t('入居調整: beforeunload は閉じる直前の送信を続け、印が立っていれば編集中の確かめだけ省く',
+  t('入居申込・調整: 変更が無ければ聞かない', !clean.prevented && clean.asked === 0, clean);
+  t('入居申込・調整: beforeunload は閉じる直前の送信を続け、印が立っていれば編集中の確かめだけ省く',
     /flushOnExit\(\);\n[^\n]*\n  if \(editing && editDirty && !afMenuLeaveOk_\)/.test(s) && /if \(dirty && afBeaconLost_\)/.test(s), '');
 }
 

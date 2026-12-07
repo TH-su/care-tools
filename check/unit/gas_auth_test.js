@@ -3,7 +3,7 @@
    2. addTo(): 証明あり＝浅い写しの最後に accessToken（ほかの項目と順番は同じ・元の本文は書き換えない）／証明なし・object でない・もう証明がある＝同じもの
    3. 送り口の動き: su-data-gas.js の post と入居者マスタの apiGet が、部品があれば証明を添え、無ければ今までと同じ本文を同じ送り方で送る
    4. 画面の静的な確かめ: 事務所用の合言葉の GAS への POST が SUGasAuth.addTo を通り、stateRev には足していない。部品は su-errors.js の後で読む。
-      打ち切りの時計は証明を取った後に始める。書き出しは入居調整・訓練計画書・入居者マスタの宛先だけ
+      打ち切りの時計は証明を取った後に始める。書き出しは入居申込・調整・訓練計画書・入居者マスタの宛先だけ
    5. 断られた時の文（code 'readrole'）: 担当者会議の記録と訓練計画書の AI は GAS の文をそのまま出し、一括作成は止める（2026-10-29 反証レビュー）
    実行: node check/unit/gas_auth_test.js
    GAS_AUTH_JS・MUT_FILE＋MUT_PATH: 条件を抜いた版で試験が落ちるかを見る時だけ使う。
@@ -202,7 +202,7 @@ const settle = (ms) => new Promise((r) => setTimeout(r, ms || 10));
 
   group('3. 送り口の動き');
   /* su-data.js ＋ su-data-gas.js を一緒に読み、宛先ごとに証明を添えるかを見る（2026-10-29 反証レビュー: 統合 KV には添えない）。
-     init は画面の書き方のまま（入居調整は gasAuth:true・デイ利用表と訓練計画書は付けない） */
+     init は画面の書き方のまま（入居申込・調整は gasAuth:true・デイ利用表と訓練計画書は付けない） */
   const EP = 'https://script.google.com/macros/s/KAKUU/exec';
   async function dataLayer(withPart, init) {
     const sent = [];
@@ -222,10 +222,10 @@ const settle = (ms) => new Promise((r) => setTimeout(r, ms || 10));
   const has = (x) => 'accessToken' in x.last().b;
   {
     const A = await dataLayer(true, { appId: 'admission-flow', gasAuth: true });
-    await A.D.kvGet('kakuu_key'); t('入居調整（init で gasAuth）: 台帳の読み取りに証明を添える', has(A) && A.last().b.accessToken === TOKEN, A.last().b);
-    await A.D.kvRaw({ action: 'ping' }); t('入居調整: 接続先を明示しない kvRaw にも添える', has(A));
-    await A.D.kvGet('kakuu_key', { endpoint: EP, token: 'goukotoba-kakuu' }); t('入居調整: 接続先を明示した呼び出し（別の GAS）には添えない', !has(A), A.last().b);
-    A.D.kvPutBeacon('kakuu_key', {}, 1); t('入居調整: ページを閉じる時の送信（sendBeacon）には添えない（fetch を呼ばない）', A.sent.length === 3);
+    await A.D.kvGet('kakuu_key'); t('入居申込・調整（init で gasAuth）: 台帳の読み取りに証明を添える', has(A) && A.last().b.accessToken === TOKEN, A.last().b);
+    await A.D.kvRaw({ action: 'ping' }); t('入居申込・調整: 接続先を明示しない kvRaw にも添える', has(A));
+    await A.D.kvGet('kakuu_key', { endpoint: EP, token: 'goukotoba-kakuu' }); t('入居申込・調整: 接続先を明示した呼び出し（別の GAS）には添えない', !has(A), A.last().b);
+    A.D.kvPutBeacon('kakuu_key', {}, 1); t('入居申込・調整: ページを閉じる時の送信（sendBeacon）には添えない（fetch を呼ばない）', A.sent.length === 3);
   }
   {
     const W = await dataLayer(true, { appId: 'daycare-roster' });
@@ -297,8 +297,8 @@ const settle = (ms) => new Promise((r) => setTimeout(r, ms || 10));
     ['care-meeting.html', 'meetingPost_', '担当者会議の記録: meeting'],
     ['staff-master.html', 'apiPost', '職員マスタ: 読む action（list 等）'],
     ['ats.html', 'stfPost_', '採用管理: 職員マスタの list・getEnums'],
-    ['admission-flow.html', 'masterGet', '入居調整: 入居者マスタの getRoster'],
-    ['su-data-gas.js', 'post', '共通の送り口（入居調整・訓練計画書・デイ利用表の getRoster）'],
+    ['admission-flow.html', 'masterGet', '入居申込・調整: 入居者マスタの getRoster'],
+    ['su-data-gas.js', 'post', '共通の送り口（入居申込・調整・訓練計画書・デイ利用表の getRoster）'],
     ['care-schedule.html', 'csRosterRaw_', '週間計画: getRoster'],
     ['visit-overview.html', 'voFetchHosp', '訪問 週間俯瞰: getRoster'],
     ['support-overview.html', 'soFetchHosp', '全支援 週間俯瞰: getRoster'],
@@ -324,7 +324,7 @@ const settle = (ms) => new Promise((r) => setTimeout(r, ms || 10));
     const r = region(RM, 'apiPostRaw');
     t('入居者マスタ apiPostRaw: 足すのは medCand だけ（savePartial・saveMealList の本文は今までどおり）', /body\.action==='medCand'&&window\.SUGasAuth/.test(r));
     t('入居者マスタ apiPost（書き込み）には足さない', !/SUGasAuth/.test(region(RM, 'apiPost')));
-    t('入居調整 masterPost（書き込み）には足さない', !/SUGasAuth/.test(region(read('admission-flow.html'), 'masterPost')));
+    t('入居申込・調整 masterPost（書き込み）には足さない', !/SUGasAuth/.test(region(read('admission-flow.html'), 'masterPost')));
     const SM = region(read('staff-master.html'), 'apiPost');
     t('職員マスタ: 読む action だけ addTo・書く action は今までの証明の添え方', /var viaAuth = REQ_WRITE_ACTIONS\.indexOf\(action\) < 0 && !!window\.SUGasAuth;/.test(SM) && /stfmAccessToken_\(\)\.then/.test(SM));
     const G = read('su-data-gas.js');
@@ -352,7 +352,7 @@ const settle = (ms) => new Promise((r) => setTimeout(r, ms || 10));
     t('職員マスタ: 書く送信・部品の無い時は今までどおり時計を先に始める', /if \(!viaAuth\) arm\(\);/.test(SMr));
   }
   {
-    /* 書き出しは、読み取りで証明を確かめる GAS（入居調整・訓練計画書・入居者マスタ）にだけ添える */
+    /* 書き出しは、読み取りで証明を確かめる GAS（入居申込・調整・訓練計画書・入居者マスタ）にだけ添える */
     const AE = read('accounts-export.js');
     const marked = [...AE.matchAll(/case '([a-z]+)':[^\n]*readAuth: true/g)].map((m) => m[1]).sort();
     t('使える人の管理の書き出し: 証明を添える宛先は adm・master・tp の3つだけ（設定の鍵で決める）', JSON.stringify(marked) === JSON.stringify(['adm', 'master', 'tp']), marked);

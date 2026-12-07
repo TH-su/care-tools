@@ -3,7 +3,7 @@
    2. GAS は合言葉が違っても 200 で返す。本文の印（unauthorized・認証エラー・code:403）と、本当の 403 を「合言葉が違います」にする
    3. 決まった形でない答えは「確かめられません」（「通りました」と出さない）。ping の口が無い系統（排泄・体重・報告先）は送らない
    4. 統合同期・入居者マスタは、先に合言葉なしで別アプリと分かったら合言葉を送らない
-   5. ログインで使える系統は ✕ にせず、接続先が要る場面を書いて任意の段として残す（飛ばさない・✓ にしない）。対象は入居調整・計画書・家族構成図・過去シフト・体重の5つ（2026-12-06 本人指示で体重を足した）
+   5. ログインで使える系統は ✕ にせず、接続先が要る場面を書いて任意の段として残す（飛ばさない・✓ にしない）。対象は入居申込・調整・計画書・家族構成図・過去シフト・体重の5つ（2026-12-06 本人指示で体重を足した）
    6. 読むだけの合言葉（家族構成図の閲覧用・過去シフトの ro）は「通りました」にしない。申送は申送の GAS の ping の形でだけ「通りました」
    架空の接続先・合言葉だけを使う。 */
 'use strict';
@@ -175,7 +175,7 @@ function cfg(store, id, url, token) {
   const liveIds = (liveDef.match(/^  ([a-z]+): function/mg) || []).map(s => s.trim().split(':')[0]);
   /* 2026-12-06 本人指示で体重を足した（持ち主の画面がログインだけで使うと決める時）。統合同期（事務所の端末は写し返しに接続先が要る）・
      入居者マスタ（週間計画・ワースケ・体重管理が切り替えた後も接続先を使う）・申送（入居者マスタの薬の変更候補が使う）・排泄（まだ写しの期間）は入れない */
-  t('対象は入居調整・計画書・家族構成図・過去シフト・体重の5つだけ（統合同期・入居者マスタ・排泄・申送は入れない）', liveIds.join() === 'adm,tp,geno,analyzer,weight', liveIds);
+  t('対象は入居申込・調整・計画書・家族構成図・過去シフト・体重の5つだけ（統合同期・入居者マスタ・排泄・申送は入れない）', liveIds.join() === 'adm,tp,geno,analyzer,weight', liveIds);
   t('持ち主の画面と同じ確かめ（liveReady／probe）を呼ぶ', /SU\.data\.admission\.liveReady\(\)/.test(liveDef) && /SU\.data\.training\.liveReady\(\)/.test(liveDef) && /SUGeno\.liveReady\(\)/.test(liveDef) && /SUSa\.probe\(\)/.test(liveDef), '');
   t('true の時だけ印を付ける（分からない・時間切れは付けない）', /if\(v!==true\) return;\s*wizLive\[id\]=true;/.test(cut('wizLiveStart')) && /ok\(false\); \}, 10000\)/.test(cut('wizLiveStart')), '');
   {
@@ -188,7 +188,7 @@ function cfg(store, id, url, token) {
     t('何も入っていない・使える系統なし: 今までどおり ✕', b.wizState(own).ok === false, b.wizState(own));
     b.wizLive.adm = true; b.wizLive.tp = true;
     const part = b.wizState(own);
-    t('一部が使える時: ✕ のまま、使える系統と系統ごとの要る場面を添える', part.ok === false && /まだ入っていません/.test(part.msg) && part.msg.indexOf('（ふだんの読み書きはログインで使えます：入居調整（添付書類・管理者が戻す時には接続先が要ります）・個別機能訓練計画書（AI の下書き・閉じる直前の送信・管理者が戻す時には接続先が要ります）。管理者の端末には入れておいてください）') >= 0, part);
+    t('一部が使える時: ✕ のまま、使える系統と系統ごとの要る場面を添える', part.ok === false && /まだ入っていません/.test(part.msg) && part.msg.indexOf('（ふだんの読み書きはログインで使えます：入居申込・調整（添付書類・管理者が戻す時には接続先が要ります）・個別機能訓練計画書（AI の下書き・閉じる直前の送信・管理者が戻す時には接続先が要ります）。管理者の端末には入れておいてください）') >= 0, part);
     const two = { id: 'own', sys: ['adm', 'tp'] };
     const all = b.wizState(two);
     t('★段の全部が使える時も ✓ にせず飛ばさない（・ で任意の段として残し、要る場面を出す）', all.ok === null && !all.live && /^入れなくても使えます（/.test(all.msg) && /管理者の端末には入れておいてください）$/.test(all.msg), all);
@@ -197,7 +197,7 @@ function cfg(store, id, url, token) {
     t('★家族構成図・過去シフトには AI の下書き・添付書類を出さない（管理者が戻す時だけ）', ga.msg.indexOf('ジェノグラム（管理者が戻す時には接続先が要ります）・過去シフト分析（管理者が戻す時には接続先が要ります）') >= 0 && !/AI の下書き|添付書類/.test(ga.msg), ga);
     store.adm_cfg = JSON.stringify({ url: URL_A, token: 'x' });
     const set = b.wizState(two);
-    t('使える系統でも接続先が入っていれば「入っています」で確かめられる', set.ok === null && /^入っています：入居調整/.test(set.msg), set);
+    t('使える系統でも接続先が入っていれば「入っています」で確かめられる', set.ok === null && /^入っています：入居申込・調整/.test(set.msg), set);
   }
   t('★「確かめる」「合言葉も確かめる」は使える系統も入っていれば確かめる（外さない）', !/wizLive/.test(cut('wizCheck')) && !/wizLive/.test(cut('wizTokenCheck')), '');
   t('「この欄へ」は要る系統の欄へ先に飛ぶ', /var first=step\.sys\.filter\(function\(id\)\{ return !wizLive\[id\]; \}\)\[0\];/.test(cut('wizRender')) && /if\(first && \$\('card-'\+first\)\) c=\$\('card-'\+first\);/.test(cut('wizRender')), '');

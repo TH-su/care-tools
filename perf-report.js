@@ -15,7 +15,7 @@
     'care-schedule.html': '週間計画', 'daycare-roster.html': 'デイ利用表', 'visit-overview.html': '週間計画俯瞰',
     'support-overview.html': '全支援俯瞰', 'overview-compare.html': '左右比較', 'facesheet.html': 'フェイスシート',
     'genogram.html': 'ジェノグラム', 'resident-master.html': '入居者マスタ', 'patch-calendar.html': '貼り薬カレンダー',
-    'moushiokuri-viewer.html': '申送ビューア', 'admission-flow.html': '入居調整', 'training-plan.html': '個別機能訓練計画書',
+    'moushiokuri-viewer.html': '申送ビューア', 'admission-flow.html': '入居申込・調整', 'training-plan.html': '個別機能訓練計画書',
     'supplies.html': '消耗品管理', 'connection-settings.html': '接続設定', 'care-meeting.html': '担当者会議の記録'
   };
   /* 目安（秒）。画面が出るまで 2秒／通信が終わるまで 3秒を超えると「待たされている」と感じやすい */

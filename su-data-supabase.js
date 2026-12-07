@@ -14,8 +14,8 @@
  *   AI の中継の受け口 su-ai（統合 0028）へ {purpose:'training_plan', body} を送る。応答は GAS の ai と同じ形（{ok, status, data|detail} か {ok:false, error}）。
  *   ログインしていない時は {ok:false, error:'login'} を返し、Google へ流さない。ping の AI の状態はこの道では「使える」とだけ返す（鍵の有無は送った時に分かる）。
  *
- * ── 入居調整の台帳（入口 admission の get・put・ping・2026-10-29 代表者「入居調整の切り替えの土台に進む」）──
- *   計画書と同じ流れ。印は adm_mode（統合 0042）、受け口は adm-write、写し返しは入居調整の GAS の admMirror。
+ * ── 入居申込・調整の台帳（入口 admission の get・put・ping・2026-10-29 代表者「入居申込・調整の切り替えの土台に進む」）──
+ *   計画書と同じ流れ。印は adm_mode（統合 0042）、受け口は adm-write、写し返しは入居申込・調整の GAS の admMirror。
  *   添付書類の操作はこの道に来ない（Drive のまま＝案A・画面は今までどおり kvRaw で Google へ送る）。
  *
  * 読み込み方: su-data.js → su-data-gas.js → su-data-supabase.js の順（gas の道が先に居る＝これが読めなくても gas で動く）
@@ -33,7 +33,7 @@
   /* 入口のまとまりごとの決まり（印を読む関数・受け口・Google への写し返しの action・名前） */
   var GROUPS = {
     training:  { modeFn: 'tp_mode_get',  fn: 'tp-write',  mirror: 'tpMirror',  label: '計画書',   noRight: '計画書を開く権限がありません。ログインし直してください。' },
-    admission: { modeFn: 'adm_mode_get', fn: 'adm-write', mirror: 'admMirror', label: '入居調整', noRight: '入居調整を開く権限がありません。ログインし直してください。' }
+    admission: { modeFn: 'adm_mode_get', fn: 'adm-write', mirror: 'admMirror', label: '入居申込・調整', noRight: '入居申込・調整を開く権限がありません。ログインし直してください。' }
   };
   var state = {};
   function st(group) {
@@ -93,7 +93,7 @@
   /* Google への写し返し（保存できた後・待たない）。1本ずつ送り、送っている間の次の保存は終わった後に1回だけ */
   function mirrorSoon(group, A, opts) {
     var S = st(group);
-    /* 入居調整・計画書は、Google の接続先の無い端末（ログインだけで使っている端末・2026-11-08）からは写し返しを送らない
+    /* 入居申込・調整・計画書は、Google の接続先の無い端末（ログインだけで使っている端末・2026-11-08）からは写し返しを送らない
        （送る先が無い。写し返しの残りは受け口の側に残り、接続先のある端末が開いた時・戻す時の写し返しで追いつく。入居者マスタの写し返しと同じ決まり） */
     if ((group === 'admission' || group === 'training') && !gasTargetOf(opts)) return Promise.resolve(null);
     if (S.mirroring) { S.mirrorAgain = true; return S.mirroring; }

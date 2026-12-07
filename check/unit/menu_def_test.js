@@ -34,7 +34,7 @@ const want = ['shift-app.html', 'work-schedule.html', 'shift-analyzer.html', 'st
   'https://th-su.github.io/kitchen-app/', 'connection-settings.html', 'help.html', 'unsent.html'];
 t('行き先と並び順（入居者の区分の末尾にケアログ・担当者会議の記録・設備・修繕の記録・受診連絡・事故報告書、その次のデイの区分にデイ利用表・訓練計画・デイ（2026-10-26）、最後に help.html と未送信の一覧（2026-11-14））', tiles.map(x => x.href).join('|') === want.join('|'), tiles.map(x => x.href));
 const office = tiles.filter(x => x.officeOnly).map(x => x.href).sort().join();
-t('現場端末で出さないタイルは11枚（職員マスタ・採用管理・誕生日一覧・入居調整・訓練計画・担当者会議の記録・設備・修繕の記録 2026-11-03・勤怠管理 2026-11-18・給与 2026-11-19・受診連絡 2026-11-27・事故報告書 2026-11-28。打刻の画面は現場で使うので出す）＋設定の区分', office === ['accident-report.html', 'admission-flow.html', 'ats.html', 'care-meeting.html', 'equip-log.html', 'hospital-visit.html', 'kintai.html', 'payroll.html', 'resident-master.html?view=bday', 'staff-master.html', 'training-plan.html'].sort().join()
+t('現場端末で出さないタイルは11枚（職員マスタ・採用管理・誕生日一覧・入居申込・調整・訓練計画・担当者会議の記録・設備・修繕の記録 2026-11-03・勤怠管理 2026-11-18・給与 2026-11-19・受診連絡 2026-11-27・事故報告書 2026-11-28。打刻の画面は現場で使うので出す）＋設定の区分', office === ['accident-report.html', 'admission-flow.html', 'ats.html', 'care-meeting.html', 'equip-log.html', 'hospital-visit.html', 'kintai.html', 'payroll.html', 'resident-master.html?view=bday', 'staff-master.html', 'training-plan.html'].sort().join()
   && secs.find(s => s.id === 'sec-setup').officeOnly === true, office);
 t('別サイトの印（ext）は排泄ケア記録・ケアログ・デイ・厨房の4枚', tiles.filter(x => x.ext).map(x => x.nm).sort().join() === ['排泄ケア記録', 'ケアログ', 'デイ {{通所}}', '厨房メニュー管理'].sort().join(), tiles.filter(x => x.ext).map(x => x.nm));
 t('新しい行から始める印（newrow）はフェイスシートだけ', tiles.filter(x => x.newrow).map(x => x.href).join() === 'facesheet.html', '');

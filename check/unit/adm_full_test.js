@@ -1,4 +1,4 @@
-/* 入居調整の台帳の写し（su-adm-full.js・統合 0040）の試験（2026-10-29 新設）
+/* 入居申込・調整の台帳の写し（su-adm-full.js・統合 0040）の試験（2026-10-29 新設）
    実行: node check/unit/adm_full_test.js
    対象を差し替える（壊した版で落ちることを確かめる）: ADM_FULL_JS=/tmp/変異版.js node check/unit/adm_full_test.js
 
@@ -8,7 +8,7 @@
      C 見比べは版・中身（キーの並びは問わない）・更新の時刻。返すのは違いの種類だけ
      D 自動: 管理者だけ・その日（日本時間）まだ写していなければ・前の試みから1時間は試さない・0040 が無ければ何もしない
      E 端末に保存しない。Google へは読む操作（get）だけ。件数の数え方は GAS と同じ（墓標を数えない）
-     F 画面: 入居調整は1ページで1回・現場の端末・接続先が無い時は写さない。帯は最初は隠し・印刷しない・textContent。写しの見比べのボタンは管理者だけ
+     F 画面: 入居申込・調整は1ページで1回・現場の端末・接続先が無い時は写さない。帯は最初は隠し・印刷しない・textContent。写しの見比べのボタンは管理者だけ
      K 切り替える・戻す（統合 0042）: 札→GAS の保存を止める→止めた後の写し→止めた後の印→切り替え→札を返す。途中で止まれば GAS の保存を戻す。
        戻す: 札→写しの期間→写し返しが残る間は続けて→印を外す→札を返す。自動の写しは切り替えた後・操作中は何もしない
    ★架空データのみ。 */
@@ -127,14 +127,14 @@ function world(o) {
   {
     const AF = read('ADM_HTML', 'admission-flow.html');
     const fn = AF.slice(AF.indexOf('var admFullDone_'), AF.indexOf('/* 起動時は「サーバー版を無条件に採る」をしない'));
-    t('入居調整: 部品を読み込む・1ページで1回・現場の端末・接続先が無い時は写さない・台帳が読めた時だけ', /<script src="su-adm-full\.js\?v=/.test(AF)
+    t('入居申込・調整: 部品を読み込む・1ページで1回・現場の端末・接続先が無い時は写さない・台帳が読めた時だけ', /<script src="su-adm-full\.js\?v=/.test(AF)
       && /admFullDone_ \|\| !window\.SUAdmFull \|\| !SU_DATA_READY \|\| admFullBlocked_\(\) \|\| !syncTarget\(\)\.endpoint/.test(fn)
       && /startupPull\(\)\.then\(function \(ok\) \{ if \(ok\) admFullAuto_\(\);/.test(AF) && /=== 'field'/.test(fn));
-    t('入居調整: 帯は最初は隠し・印刷しない・textContent', /id="admfBand" role="status" hidden/.test(AF) && /@media print\{\.admf-band\{display:none !important\}\}/.test(AF)
+    t('入居申込・調整: 帯は最初は隠し・印刷しない・textContent', /id="admfBand" role="status" hidden/.test(AF) && /@media print\{\.admf-band\{display:none !important\}\}/.test(AF)
       && /\.admf-band\[hidden\]\{display:none !important\}/.test(AF) && /el\.textContent = t/.test(fn) && !/innerHTML/.test(fn));
     const SH = read('SHADOW_HTML', 'shadow-check.html'), SJ = read('SHADOW_JS', 'shadow-check.js');
     const sf = SJ.slice(SJ.indexOf('function admTarget'), SJ.indexOf('/* 個別機能訓練計画書の正本の切り替え（統合 0038'));
-    t('写しの見比べ: ボタンは最初は隠し・管理者だけ・現場の端末では断る・確かめてから写す', /id="b-adm-full" hidden>入居調整の台帳を写す</.test(SH)
+    t('写しの見比べ: ボタンは最初は隠し・管理者だけ・現場の端末では断る・確かめてから写す', /id="b-adm-full" hidden>入居申込・調整の台帳を写す</.test(SH)
       && /\$\('b-adm-full'\)\.hidden = !\(me && me\.role === 'admin'\)/.test(sf) && /role === 'field'/.test(sf) && /confirm\(/.test(sf) && !/innerHTML/.test(sf)
       && SH.indexOf('su-adm-full.js?v=') > 0 && SH.indexOf('su-adm-full.js?v=') < SH.indexOf('shadow-check.js?v='));
     t('公開の許可リストに載っている', /^!\/su-adm-full\.js$/m.test(read('GITIGNORE', '.gitignore')));
@@ -244,7 +244,7 @@ function world(o) {
   {
     const SJ = require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'shadow-check.js'), 'utf8');
     const fn = SJ.slice(SJ.indexOf('async function loadAdmMode'), SJ.indexOf('async function runAdmOp'));
-    t('写しの見比べ: 入居調整の戻すボタンは接続先がある管理者にはいつも出す（Google に確かめられない途中の時も押せる・2026-11-03）', /\n    bb\.hidden = !at;/.test(fn) && !/bb\.hidden = !\(live/.test(fn) && /途中でなければ押しても何も変わりません/.test(fn) && /if \(!\(me && me\.role === 'admin'\)\) return;/.test(fn));
+    t('写しの見比べ: 入居申込・調整の戻すボタンは接続先がある管理者にはいつも出す（Google に確かめられない途中の時も押せる・2026-11-03）', /\n    bb\.hidden = !at;/.test(fn) && !/bb\.hidden = !\(live/.test(fn) && /途中でなければ押しても何も変わりません/.test(fn) && /if \(!\(me && me\.role === 'admin'\)\) return;/.test(fn));
   }
   {
     const calls = [];

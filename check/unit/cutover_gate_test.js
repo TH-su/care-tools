@@ -10,7 +10,7 @@
      E 4つ全部そろった時だけ ok。理由は満たさない項目にだけ付く
      F 画面のつなぎ（shadow-check.js の本物の関数）: 表はボタンが出ている時だけ出し、そろわない時はボタンを押せなくする。
        読めない時（gateIn が無い）は押せない側に倒す。押した時は読み直して確かめる。5つのボタンだけに付き、戻すボタン・備品・シフト分析には付けない
-     G 差の記録: 入居者マスタ・計画書・入居調整の写し（run）は、読み直した差の件数を shadow_diff_note へ残す。残せなくても写しの結果は返す
+     G 差の記録: 入居者マスタ・計画書・入居申込・調整の写し（run）は、読み直した差の件数を shadow_diff_note へ残す。残せなくても写しの結果は返す
      I 排泄ケア記録（hb・2026-11-13 代表者の指示 cross 6）: 表を出し、そろった時だけ押せる。差の記録は統合 0086・0087 で hb を受け付ける
        （2026-11-13 代表者の決定「#534 を入れて、SQL も作る」）ので、ほかの種類と同じく差0の日が3日で満たし、2日・今日の差・行が無い時は満たさない。
        知らない種類（差の記録の一覧に無い種類）は今までどおり「確かめられません」。端末の数は答えの hb の欄（0062）で数え、欄が無ければ分からない
@@ -127,7 +127,7 @@ console.log('D 1日1つ');
   const live = (entity, at) => ({ at, entity, entity_ids: ['live'] });
   t('今日の記録が無ければ満たす', item(G.judge(base()), 'oneday').ok && item(G.judge(base()), 'oneday').value === 'なし');
   const v = G.judge(base({ cut: { audit: [live('adm_mode', '2026-11-03T01:00:00Z')] } }));
-  t('今日、別の正本（入居調整）を本番にしていれば満たさない', !item(v, 'oneday').ok && /入居調整/.test(item(v, 'oneday').why) && /1日1つ/.test(item(v, 'oneday').why), item(v, 'oneday'));
+  t('今日、別の正本（入居申込・調整）を本番にしていれば満たさない', !item(v, 'oneday').ok && /入居申込・調整/.test(item(v, 'oneday').why) && /1日1つ/.test(item(v, 'oneday').why), item(v, 'oneday'));
   t('同じ正本の切り替え直しは数えない', item(G.judge(base({ cut: { audit: [live('tp_mode', '2026-11-03T01:00:00Z')] } })), 'oneday').ok);
   t('写しの期間に戻した記録は数えない', item(G.judge(base({ cut: { audit: [{ at: '2026-11-03T01:00:00Z', entity: 'res_mode', entity_ids: ['shadow'] }] } })), 'oneday').ok);
   t('写し返しの記録（mirrored）は数えない', item(G.judge(base({ cut: { audit: [{ at: '2026-11-03T01:00:00Z', entity: 'res_mode', entity_ids: ['mirrored'] }] } })), 'oneday').ok);
@@ -282,8 +282,8 @@ const texts = (n) => [n.textContent].concat((n.kids || []).flatMap(texts));
   {
     const g = glue({ rpc: OKRPC, from: { audit_log: { data: [{ at: '2026-11-03T01:00:00Z', entity: 'adm_mode', entity_ids: ['live'] }], error: null } } });
     await g.ctx.loadGate(g.sb);
-    t('今日入居調整を切り替えた後は排泄ケア記録も押せない', g.nodes['b-hb-cut'].disabled);
-    t('今日入居調整を切り替えた後は、ほかの4つは押せず、入居調整は押せる', g.nodes['b-tp-cut'].disabled && g.nodes['b-res-cut'].disabled && g.nodes['b-stf-cut'].disabled && g.nodes['b-live-weight'].disabled && !g.nodes['b-adm-cut'].disabled);
+    t('今日入居申込・調整を切り替えた後は排泄ケア記録も押せない', g.nodes['b-hb-cut'].disabled);
+    t('今日入居申込・調整を切り替えた後は、ほかの4つは押せず、入居申込・調整は押せる', g.nodes['b-tp-cut'].disabled && g.nodes['b-res-cut'].disabled && g.nodes['b-stf-cut'].disabled && g.nodes['b-live-weight'].disabled && !g.nodes['b-adm-cut'].disabled);
   }
   {
     const g = glue({ rpc: OKRPC, from: { audit_log: { data: null, error: { code: '42501' } } } });
@@ -296,7 +296,7 @@ const texts = (n) => [n.textContent].concat((n.kids || []).flatMap(texts));
     const at = (name, needle) => { const b = fn(name); const i = b.indexOf(needle), j = b.indexOf('confirm('); return i > 0 && j > i; };
     t('入居者マスタ（runResOp）', at('runResOp', "gatePass('res')"));
     t('計画書（runTpOp）', at('runTpOp', "gatePass('tp')"));
-    t('入居調整（runAdmOp）', at('runAdmOp', "gatePass('adm')"));
+    t('入居申込・調整（runAdmOp）', at('runAdmOp', "gatePass('adm')"));
     t('職員マスタ（runStfOp）', at('runStfOp', "gatePass('stf')"));
     t('体重（setWeightMode・本番にする時だけ）', at('setWeightMode', "mode === 'live' && !(await gatePass('weight'))"));
     t('排泄ケア記録（runHbOp・切り替える時だけ）', at('runHbOp', "gatePass('hb')") && fn('runHbOp').indexOf("gatePass('hb')") > fn('runHbOp').indexOf("if (kind === 'cut') {"));
@@ -342,7 +342,7 @@ const texts = (n) => [n.textContent].concat((n.kids || []).flatMap(texts));
     t(file + ': 写しの結果を返す前に残す', /await noteDiff\(io, /.test(S) && S.indexOf('await noteDiff(io, ') > S.indexOf('async function run(io)'));
   }
   {
-    // 入居調整の写しを本物で動かす: 一致なら0件・違いがあれば件数を残し、残すのに失敗しても結果は返す
+    // 入居申込・調整の写しを本物で動かす: 一致なら0件・違いがあれば件数を残し、残すのに失敗しても結果は返す
     const S = fs.readFileSync(path.join(ROOT, 'su-adm-full.js'), 'utf8');
     const ctx = { window: {}, TextEncoder, Promise, JSON, Object, Array, String, Number, Math, Error, Date, setTimeout };
     vm.createContext(ctx); vm.runInContext(S, ctx);

@@ -3,7 +3,7 @@
    守りたいこと:
      A 答えの見分け: 404 → 無い・2xx と 404 以外の 4xx → ある・5xx → 正しく動いていない・届かない／読めない／0 → 確かめられない
      B 送るのは決まった住所への中身の無い OPTIONS だけ（ログインの情報を付けない・書き込む操作を送らない）。名前の形が違えば送らない
-     C 種類と受け口の対応（備品 sup-write・職員マスタ stf-write・入居調整 adm-write・計画書 tp-write・入居者マスタ res-write）。
+     C 種類と受け口の対応（備品 sup-write・職員マスタ stf-write・入居申込・調整 adm-write・計画書 tp-write・入居者マスタ res-write）。
        受け口を使わない種類（排泄ケア記録・添付書類・家族構成図・シフト分析・体重）は確かめない
      D 画面のつなぎ（shadow-check.js の本物の関数を切り出して動かす）: 受け口が無い・届かない時は、確認の窓も GAS も切り替え（opBegin を含む cutover）も呼ばずに断る。
        ある時は今までどおり進む。「写しの期間に戻す」には効かない（受け口が無くても戻せる）
@@ -167,7 +167,7 @@ function fn(name) {
   }
 
   console.log('E 版と決まり');
-  t('部品の版を上げた（su-cutover-gate.js?v=2026-11-07 以降）', /su-cutover-gate\.js\?v=2026-11-(0[7-9]|[1-3]\d)/.test(HTML));
+  t('部品の版を上げた（su-cutover-gate.js?v=2026-11-07 以降）', /su-cutover-gate\.js\?v=2026-(11-(0[7-9]|[1-3]\d)|12-\d\d)/.test(HTML));
   t('画面の動きの版を上げた（shadow-check.js?v=2026-11-07 以降）', ((v) => { const a = String(v || '').split('.'), b = '2026-11-07'.split('.'); return a[0] > b[0] || (a[0] === b[0] && Number(a[1] || 0) >= Number(b[1] || 0)); })((/shadow-check\.js\?v=([0-9]{4}-[0-9]{2}-[0-9]{2}(?:\.[0-9]+)?)"/.exec(HTML) || [])[1]));
   t('CSP の通信先に Supabase がある（受け口の確かめが届く）', /connect-src [^;]*https:\/\/jhbernqawjrzqwrmqrih\.supabase\.co/.test(HTML));
   t('console.log を足していない', !/console\.log/.test(fs.readFileSync(path.join(ROOT, 'su-cutover-gate.js'), 'utf8')) && !/console\.log/.test(fn('fnOk') + fn('fnFetch')));

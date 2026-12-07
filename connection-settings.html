@@ -2,16 +2,16 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-16mPFD7f/oFEQuoXgyQojlhypBOXDUX2eHYGDVqkqLc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-gRQGDHnYZXn42MC6u91m8aKbjEblbZYK0u3AYcp4y5I='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
-<link rel="preload" as="script" href="su-app-gate.js?v=2026-12-06">
+<link rel="preload" as="script" href="su-app-gate.js?v=2026-12-07">
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-06">
-<link rel="preload" as="script" href="su-data.js?v=2026-11-08.2">
+<link rel="preload" as="script" href="su-data.js?v=2026-12-07">
 <link rel="preload" as="script" href="su-data-gas.js?v=2026-10-29">
-<link rel="preload" as="script" href="su-data-supabase.js?v=2026-12-03">
+<link rel="preload" as="script" href="su-data-supabase.js?v=2026-12-07">
 <link rel="preload" as="script" href="su-geno.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-sa.js?v=2026-11-16">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
@@ -361,13 +361,13 @@ main {
 <script src="su-errors.js?v=2026-11-21"></script>
 <script src="su-devcfg.js?v=2026-12-06.2"></script>
 <script src="su-perf.js?v=2026-12-06.2"></script>
-<script src="su-app-gate.js?v=2026-12-06"></script>
+<script src="su-app-gate.js?v=2026-12-07"></script>
 <script src="su-facility.js?v=2026-12-06"></script>
 <!-- 初回の案内で「ログインで使えます（設定不要）」を出すかの確かめだけに使う（2026-11-13）。持ち主の画面と同じ liveReady／probe を呼ぶだけで、
      この画面からはその系統の読み書きをしない（SU.data.init も呼ばない） -->
-<script src="su-data.js?v=2026-11-08.2"></script>
+<script src="su-data.js?v=2026-12-07"></script>
 <script src="su-data-gas.js?v=2026-10-29"></script>
-<script src="su-data-supabase.js?v=2026-12-03"></script>
+<script src="su-data-supabase.js?v=2026-12-07"></script>
 <script src="su-geno.js?v=2026-12-06"></script>
 <script src="su-sa.js?v=2026-11-16"></script>
 <script>
@@ -408,23 +408,23 @@ var SYSTEMS = [
        別アプリのGASのURLも同じ形なので形の検査では防げない（2026-09-24 に1台で実際に起きた）。 */
     verifySync:true },
 
-  /* 入居調整だけは【専用の接続先】を持つ（2026-08-29 新設）。
+  /* 入居申込・調整だけは【専用の接続先】を持つ（2026-08-29 新設）。
      ★統合KVストア（su_sync_common）へ相乗りさせない。あちらはキー指定なしの一括取得と
        一覧取得にキーの絞り込みが無く、閲覧専用の合言葉でも全件読める。入居【前】の
        相談者の氏名・連絡先・保険情報を置く場所として不適切なため、
        get/put/ping しか持たない専用GASを別に立て、合言葉も別にした。 */
-  { id:'adm', title:'入居調整',
-    apps:'入居調整（入居前の相談者の台帳。専用の合言葉を使います）',
+  { id:'adm', title:'入居申込・調整',
+    apps:'入居申込・調整（入居前の相談者の台帳。専用の合言葉を使います）',
     shape:'obj', key:'adm_cfg', urlF:'url', tokenF:'token', urlRe:RE_GAS_EXEC },
 
-  /* 個別機能訓練計画書（2026-09-03）: 疾患名・治療経過を含む計画書を、入居調整と同じ理由で
+  /* 個別機能訓練計画書（2026-09-03）: 疾患名・治療経過を含む計画書を、入居申込・調整と同じ理由で
      get/put/ping しか持たない専用GASに分け、合言葉も別にした（所有アプリは training-plan.html・キー tp_cfg）。 */
   { id:'tp', title:'個別機能訓練計画書',
     apps:'個別機能訓練計画書（{{通所}}の計画書。専用の合言葉を使います）',
     shape:'obj', key:'tp_cfg', urlF:'url', tokenF:'token', urlRe:RE_GAS_EXEC },
 
   { id:'master', title:'入居者マスタ・フェイスシート',
-    apps:'入居者マスタ／フェイスシート（週間計画・体重・デイ利用表もここを参照します。入居調整の「マスタへ登録」もここを使います）',
+    apps:'入居者マスタ／フェイスシート（週間計画・体重・デイ利用表もここを参照します。入居申込・調整の「マスタへ登録」もここを使います）',
     shape:'obj', key:'rmaster_cfg', urlF:'url', tokenF:'token', urlRe:RE_GAS_ANY,
     /* ★URL を変える保存の前に、入居者マスタのGASかを確かめる（2026-10-10・下の verifyMasterUrl） */
     verifyMaster:true,
@@ -1055,9 +1055,9 @@ function wizCheck(step, btn){
    ★統合同期は、先に合言葉なしの probe で別アプリの GAS と分かったら合言葉を送らない。入居者マスタも先に verifyMasterUrl で同じく確かめる。
    ★「ふだんの読み書きはログインで使えます」は、持ち主の画面が接続先なしでふだんの読み書きをするかを決めている確かめ（liveReady／probe：
      スイッチ su-backend.json が入・ログインの役割・データベースの印が「切り替えた後」）が true と答えた系統だけ。分からない・時間切れ・部品が無い時は出さない。
-     対象は4つ（入居調整・計画書・家族構成図・過去シフト）だけ。統合同期（週間計画は事務所の端末だと写し返しに接続先が要る）・入居者マスタ・体重・排泄・申送は対象にしない。
-     ★それでも接続先は要らなくならない: 計画書の AI の下書き（接続先と合言葉を求める）・閉じる直前の送り・入居調整の添付書類（書類の正本が Google の間）・
-       写しの見比べの「戻す」・Google への写し返し（入居調整・計画書は端末が送る）は端末の接続先を使う。だから段は飛ばさず ✓ にもせず、
+     対象は4つ（入居申込・調整・計画書・家族構成図・過去シフト）だけ。統合同期（週間計画は事務所の端末だと写し返しに接続先が要る）・入居者マスタ・体重・排泄・申送は対象にしない。
+     ★それでも接続先は要らなくならない: 計画書の AI の下書き（接続先と合言葉を求める）・閉じる直前の送り・入居申込・調整の添付書類（書類の正本が Google の間）・
+       写しの見比べの「戻す」・Google への写し返し（入居申込・調整・計画書は端末が送る）は端末の接続先を使う。だから段は飛ばさず ✓ にもせず、
        「入れなくても使える・要る場面」を書いて任意の段として残す（管理者の端末には入れておく）。
      ★読み足した部品（su-data・su-geno・su-sa）が端末に書くのは、スイッチの控え（su_backend_flags・今までの画面と同じ）だけ。
    ★管理者が配った接続先（su-devcfg.js）は、この案内では読まない（今までどおり端末に保存した値だけを確かめる）。 */
@@ -1562,7 +1562,7 @@ function distPending_(pend, my){
     pend.textContent='';
     pend.appendChild(el('h3','bk-sub','配った接続先を受け取っていない端末'));
     if(!rows.length){ pend.appendChild(el('p','apps', r.data.allVer ? '受け取っていない端末はありません（直近90日に開いた端末）。' : 'まだ何も配っていません。')); return; }
-    pend.appendChild(el('p','apps','直近90日に開いた端末のうち、その端末の用途（事務所・現場）に配った値の新しい版を、まだ受け取っていない '+rows.length+'台です。その端末でログインして、フェイスシート・入居者マスタ・計画書・入居調整・担当者会議のどれかを開くと、受け取ったことがここへ届きます。'));
+    pend.appendChild(el('p','apps','直近90日に開いた端末のうち、その端末の用途（事務所・現場）に配った値の新しい版を、まだ受け取っていない '+rows.length+'台です。その端末でログインして、フェイスシート・入居者マスタ・計画書・入居申込・調整・担当者会議のどれかを開くと、受け取ったことがここへ届きます。'));
     var t=document.createElement('table'), th=document.createElement('thead'), hr=document.createElement('tr');
     ['端末の番号（頭8文字）','用途','最後に見た日'].forEach(function(x){ var c=document.createElement('th'); c.scope='col'; c.textContent=x; hr.appendChild(c); });
     th.appendChild(hr); t.appendChild(th);

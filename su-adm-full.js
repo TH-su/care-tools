@@ -1,15 +1,15 @@
-/* su-adm-full.js — 入居調整の台帳の写し（統合 0040・2026-10-29 代表者の「その他できるだけ進めていきたい」・計画書と同じ作り方）
+/* su-adm-full.js — 入居申込・調整の台帳の写し（統合 0040・2026-10-29 代表者の「その他できるだけ進めていきたい」・計画書と同じ作り方）
  *
- * 正本は今までどおり入居調整の GAS（Drive の JSON admission_flow_v1）。この部品は「写し」を取って見比べるだけで、GAS へは読む操作（get）だけを送る。
+ * 正本は今までどおり入居申込・調整の GAS（Drive の JSON admission_flow_v1）。この部品は「写し」を取って見比べるだけで、GAS へは読む操作（get）だけを送る。
  *   1. GAS から台帳を1回読む（中身が無い時は写さない）
  *   2. Supabase へ写す（adm_import・1回で送る）
  *   3. 写しを読み直して（adm_get・画面の名前つき）、版・中身・更新の時刻を見比べる
  * 出すのは件数と違いの種類だけ（氏名・中身は出さない）。読んだ中身は端末に残さない（localStorage・sessionStorage を使わない）。
  * 添付書類（PDF・目録）は写さない（Drive のまま）。
- * 自動（auto）: 管理者（2段階認証）が事務所PCで入居調整を開いた時、その日（日本時間）まだ写していなければ写す。
+ * 自動（auto）: 管理者（2段階認証）が事務所PCで入居申込・調整を開いた時、その日（日本時間）まだ写していなければ写す。
  *   前の試みから1時間は試さない。管理者でない・データベースに 0040 が無い・切り替えた後・切り替える／戻すの操作中は何もしない。例外は外へ出さない。
  * 切り替える・戻す（cutover・back・統合 0042・計画書の su-tp-full.js と同じ手順）:
- *   切り替える: 札 → 入居調整の GAS の台帳の保存を止める → 止めた後の写し（一致の時だけ）→ 止めた後の印 → 切り替える → 札を返す。途中で止まったら GAS の保存を戻す
+ *   切り替える: 札 → 入居申込・調整の GAS の台帳の保存を止める → 止めた後の写し（一致の時だけ）→ 止めた後の印 → 切り替える → 札を返す。途中で止まったら GAS の保存を戻す
  *   戻す: 札 → 写しの期間に戻す → Google へ最後まで写し返して止める印を外す → 札を返す
  *   添付書類（Drive）はどちらでも触らない（案A）。
  */
@@ -60,12 +60,12 @@
     if (c === 'toolarge') return '台帳が大きすぎました。';
     if (c === 'badrow') return '画面の名前の形が違いました。';
     if (c === 'live') return 'もう切り替わっています。';
-    if (c === 'mirror') return 'Google への写し返しが済んでいません。先に「入居調整を写しの期間に戻す」を最後まで済ませてください。';
+    if (c === 'mirror') return 'Google への写し返しが済んでいません。先に「入居申込・調整を写しの期間に戻す」を最後まで済ませてください。';
     if (c === 'notfrozen') return 'Google の保存を止めた後の写しではありません。もう一度押してください。';
     if (c === 'noop') return '切り替えの操作が時間切れになりました。もう一度押してください。';
     if (c === 'busy') return '別の画面で「切り替える」か「写しの期間に戻す」が動いています。終わるのを待ってから押してください（30分たつと押せます）。';
     if (c === 'pending') return 'Google への写し返しが残っています。もう一度押してください。';
-    if (c === 'nodoc') return '台帳の写しがありません。先に「入居調整の台帳を写す」を押してください。';
+    if (c === 'nodoc') return '台帳の写しがありません。先に「入居申込・調整の台帳を写す」を押してください。';
     return 'データベースが受け付けませんでした（' + c + '）。';
   }
 
@@ -81,9 +81,9 @@
     try {
       say('Google から台帳を読んでいます…');
       var j = await io.gas({ action: 'get', key: KEY });
-      if (!j || j.ok !== true) return fail('Google が台帳を返しませんでした（この端末の入居調整の接続先を確かめてください）。');
+      if (!j || j.ok !== true) return fail('Google が台帳を返しませんでした（この端末の入居申込・調整の接続先を確かめてください）。');
       if (!j.data || typeof j.data !== 'object' || Array.isArray(j.data)) return fail('Google にまだ台帳がありません。写しは始めていません。');
-      // データベースに入らない文字（NUL・対の無いサロゲート）は adm-write と同じく消す・置き換えてから写す（入居調整の反証レビュー 指摘3）
+      // データベースに入らない文字（NUL・対の無いサロゲート）は adm-write と同じく消す・置き換えてから写す（入居申込・調整の反証レビュー 指摘3）
       var src = { rev: Number(j.rev) || 0, data: clean(j.data), updatedAt: String(j.updatedAt || '') };
       if (bytes(JSON.stringify(src.data)) > MAX_BYTES) return fail('台帳が大きすぎます。写しは始めていません。');
       say('Supabase へ写しています…');
@@ -145,8 +145,8 @@
   /* 自動で写した結果を、職員向けの1文にする。知らせなくてよい時（一致・試さなかった）は '' */
   function autoNote(res) {
     if (!res || res.skip) return '';
-    if (!res.ok) return '入居調整の台帳の写し（自動）が取れませんでした: ' + res.why + '　写しの見比べの画面で確かめてください。';
-    if (res.diff.length) return '入居調整の台帳の写し（自動）で、Google と違う所がありました（' + res.diff.join('・') + '）。写しの見比べの画面で「入居調整の台帳を写す」を押して確かめてください。';
+    if (!res.ok) return '入居申込・調整の台帳の写し（自動）が取れませんでした: ' + res.why + '　写しの見比べの画面で確かめてください。';
+    if (res.diff.length) return '入居申込・調整の台帳の写し（自動）で、Google と違う所がありました（' + res.diff.join('・') + '）。写しの見比べの画面で「入居申込・調整の台帳を写す」を押して確かめてください。';
     return '';
   }
 
@@ -194,7 +194,7 @@
     }
     try {
       try { tok = await opBegin(io, 'cutover'); } catch (e) { return { ok: false, why: String(e && e.message || e) }; }
-      say('入居調整の台帳の Google への直接の保存を止めています…');
+      say('入居申込・調整の台帳の Google への直接の保存を止めています…');
       frozen = true;
       await gasAdmin(io, { action: 'admCutover', on: true, opToken: tok });
       var r = await run(Object.assign({}, io, { frozen: true }));
@@ -240,7 +240,7 @@
         try { last = await gasAdmin(io, { action: 'admCutover', on: false, opToken: tok }); break; }
         catch (e) { last = e; if (!/残っています/.test(String(e && e.message))) break; }
       }
-      if (!last || last instanceof Error) return { ok: false, why: '写しの期間には戻しました。Google への写し返しが終わっていません: ' + String(last && last.message || '') + '　もう一度「入居調整を写しの期間に戻す」を押してください。' };
+      if (!last || last instanceof Error) return { ok: false, why: '写しの期間には戻しました。Google への写し返しが終わっていません: ' + String(last && last.message || '') + '　もう一度「入居申込・調整を写しの期間に戻す」を押してください。' };
       return { ok: true, docs: last.docs || 0 };
     } catch (e) { return { ok: false, why: String(e && e.message || e) }; }
     finally { if (tok) await opEnd(io, tok); }

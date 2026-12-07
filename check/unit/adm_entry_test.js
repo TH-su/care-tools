@@ -1,6 +1,6 @@
-/* 共通データ部品の入居調整の台帳の入口（SU.data.admission・2026-10-29・統合 0042）の試験。
+/* 共通データ部品の入居申込・調整の台帳の入口（SU.data.admission・2026-10-29・統合 0042）の試験。
    守りたいこと:
-     A 入居調整の専用GASへ送る中身が、入口へ置き換える前（kvGet・kvRaw・kvPutBeacon を直接呼んでいた形）と一字一句同じ
+     A 入居申込・調整の専用GASへ送る中身が、入口へ置き換える前（kvGet・kvRaw・kvPutBeacon を直接呼んでいた形）と一字一句同じ
        （get・put・put＋force・put＋証明・ping・閉じる直前の送信。宛先・送り方・本文）
      B スイッチ admission が切・無い・Supabase の道が無い時は gas の道
      C スイッチが入でも、データベースの印が切り替える前（shadow）・0042 の前なら gas の道を同じ本文で
@@ -117,7 +117,7 @@ async function both(oldFn, newFn, o) {
     t('Google へ送るのは写し返しだけ（台帳の get・put を Google へ送らない）', b.posts.every(x => JSON.parse(x.body).action === 'admMirror'));
     t('切り替えた後は閉じる直前の送信を Google へ送らない', b.w.SU.data.admission.putBeacon(KEY, DB, 3) === false && b.beacons.length === 0);
     const tp = authOf({ mode: 'shadow' });
-    t('計画書の印とは別に覚える（入居調整が live でも計画書は shadow のまま）', b.w.SU.data._entryRoute('training') === 'gas');
+    t('計画書の印とは別に覚える（入居申込・調整が live でも計画書は shadow のまま）', b.w.SU.data._entryRoute('training') === 'gas');
     void tp;
   }
   {
@@ -245,7 +245,7 @@ async function both(oldFn, newFn, o) {
     }
     {
       const SUPA = read('su-data-supabase.js');
-      t('L 接続先のある端末は今までどおり写し返しを送る（入居調整・計画書だけ・接続先が無い時だけ省く）',
+      t('L 接続先のある端末は今までどおり写し返しを送る（入居申込・調整・計画書だけ・接続先が無い時だけ省く）',
         /if \(\(group === 'admission' \|\| group === 'training'\) && !gasTargetOf\(opts\)\) return Promise\.resolve\(null\);/.test(SUPA));
     }
     const H = read('admission-flow.html');

@@ -5,7 +5,7 @@
      2. 見出しに直接書いた16画面: 「← メニュー」の右隣に「使い方」が1本だけあり、行き先は表どおり（節のある画面は help.html?sec=<画面>・無い画面は help.html）。
         メニューのリンクと同じ型の名前（su-menu-back を除く）を持ち、印刷では消す。.su-menu-row の中にある画面はその中に置く
      3. su-shell.js を読む6画面: 見出しの「← メニュー」の右隣に置く（表どおりの行き先・型の名前を写す・二重に置かない・枠の中とメニュー・ログイン・使い方の画面では置かない・文字は textContent）
-     4. 保存していない入力がある5画面（入居者マスタ・職員マスタ・担当者会議・入居調整・消耗品管理）は、「使い方」を押した時も「← メニュー」と同じ判定で確かめ、
+     4. 保存していない入力がある5画面（入居者マスタ・職員マスタ・担当者会議・入居申込・調整・消耗品管理）は、「使い方」を押した時も「← メニュー」と同じ判定で確かめ、
         「いいえ」なら移らない・「はい」なら直後の beforeunload で二重に聞かない印を立てる・変更が無ければ聞かない
      4.4 接続設定: 「‹ 戻る」の右隣に「使い方」を直接書く（行き先は表どおり・印刷では消す・保存していない入力は戻ると同じ beforeunload の判定で確かめる）
      5. メニュー・ログイン・使い方の画面には置かない
@@ -198,7 +198,7 @@ function runClick(code, ctx, ans, target, ev0) {
 const CASES = [
   { name: '入居者マスタ', src: () => raw('resident-master.js'), flag: 'rmMenuLeaveOk_', dirty: { rmMenuLeaveDirty_: () => true }, clean: { rmMenuLeaveDirty_: () => false } },
   { name: '職員マスタ', src: () => raw('staff-master.js'), flag: 'smMenuLeaveOk_', dirty: { hasUnsaved: () => true }, clean: { hasUnsaved: () => false } },
-  { name: '入居調整', src: () => raw('admission-flow.html'), flag: 'afMenuLeaveOk_', dirty: { editing: {}, editDirty: true }, clean: { editing: null, editDirty: false } },
+  { name: '入居申込・調整', src: () => raw('admission-flow.html'), flag: 'afMenuLeaveOk_', dirty: { editing: {}, editDirty: true }, clean: { editing: null, editDirty: false } },
   { name: '消耗品管理', src: () => raw('supplies.html'), flag: 'SUP_LEAVE_OK', dirty: { supUnsaved: () => true }, clean: { supUnsaved: () => false } }
 ];
 for (const c of CASES) {

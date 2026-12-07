@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-7tJwGDCZ1nAIi8LhIES54/X6SzVDh5h6MTuX/DL9sas='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-aO+NDFJqN2cZp1IlX6Y62WA9BvkKXIT4r84nwWfgKL4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -11,12 +11,12 @@
 <link rel="preload" as="script" href="su-cfg-hint.js?v=2026-11-21.2">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-login-band.js?v=2026-12-06.2">
-<link rel="preload" as="script" href="su-app-gate.js?v=2026-12-06">
+<link rel="preload" as="script" href="su-app-gate.js?v=2026-12-07">
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-06">
-<link rel="preload" as="script" href="su-data.js?v=2026-11-08.2">
+<link rel="preload" as="script" href="su-data.js?v=2026-12-07">
 <link rel="preload" as="script" href="su-data-gas.js?v=2026-10-29">
-<link rel="preload" as="script" href="su-data-supabase.js?v=2026-12-03">
-<link rel="preload" as="script" href="su-adm-full.js?v=2026-11-16">
+<link rel="preload" as="script" href="su-data-supabase.js?v=2026-12-07">
+<link rel="preload" as="script" href="su-adm-full.js?v=2026-12-07">
 <link rel="preload" as="script" href="su-doc-live.js?v=2026-12-07">
 <link rel="preload" as="script" href="staff-master-calc.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
@@ -31,7 +31,7 @@
 <meta http-equiv="Cache-Control" content="no-store">
 <!-- 入居前の相談者の連絡先・保険情報を扱うページなので、一覧ページと同じく検索エンジンに辿らせない -->
 <meta name="robots" content="noindex,nofollow">
-<title>入居調整</title>
+<title>入居申込・調整</title>
 <style>
 /* ── 配色（2026-10-16 代表者の指示で cal 系の見た目へ）──
    ★変数の名前と段数は care-tools 共通のまま。値だけ入れ替えてあるので、
@@ -662,7 +662,7 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
 
 <header class="hdr">
   <span class="su-menu-row"><a class="su-menu-back" href="index.html">← メニュー</a> <a class="su-help-link" href="help.html?sec=admission-flow">使い方</a></span>
-  <h1>入居調整</h1>
+  <h1>入居申込・調整</h1>
   <button class="sync" id="syncChip" type="button" aria-label="同期状態の詳細を開く">未接続</button>
   <button class="reload" id="reloadBtn" type="button" aria-label="サーバーから再読込">⟳</button>
 </header>
@@ -860,7 +860,7 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
 <div id="deviceBlock">
   <p class="big" aria-hidden="true">🔒</p>
   <p><b>このアプリは事務所の端末専用です</b></p>
-  <p style="font-size:0.84375rem;color:var(--g7)">この端末は「現場用」に設定されています。<br>入居調整は入居前の方の連絡先を扱うため、現場端末では開けません。</p>
+  <p style="font-size:0.84375rem;color:var(--g7)">この端末は「現場用」に設定されています。<br>入居申込・調整は入居前の方の連絡先を扱うため、現場端末では開けません。</p>
   <p><a href="index.html">メニューへ戻る</a></p>
 </div>
 
@@ -879,12 +879,12 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
 <script src="su-cfg-hint.js?v=2026-11-21.2"></script>
 <script src="su-perf.js?v=2026-12-06.2"></script>
 <script src="su-login-band.js?v=2026-12-06.2"></script>
-<script src="su-app-gate.js?v=2026-12-06"></script>
+<script src="su-app-gate.js?v=2026-12-07"></script>
 <script src="su-facility.js?v=2026-12-06"></script>
-<script src="su-data.js?v=2026-11-08.2"></script>
+<script src="su-data.js?v=2026-12-07"></script>
 <script src="su-data-gas.js?v=2026-10-29"></script>
-<script src="su-data-supabase.js?v=2026-12-03"></script>
-<script src="su-adm-full.js?v=2026-11-16"></script>
+<script src="su-data-supabase.js?v=2026-12-07"></script>
+<script src="su-adm-full.js?v=2026-12-07"></script>
 <script src="su-doc-live.js?v=2026-12-07"></script>
 <!-- 日付の和暦⇔西暦変換。職員マスタと同じものを使う（規則を2か所に書かない） -->
 <script src="staff-master-calc.js?v=2026-12-06" defer></script>
@@ -892,9 +892,9 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
 <script src="su-dialog.js?v=2026-11-14.2"></script>
 <script>
 /* ═══════════════════════════════════════════════════════════════
-   入居調整 / 申込から入居までの多機関連携ボード
+   入居申込・調整 / 申込から入居までの多機関連携ボード
    - 対象: 入居【前】の相談者（問い合わせ〜入居まで）。入居後の情報は入居者マスタが正
-   - 保存先: 入居調整【専用】GAS（adm_cfg の接続先・キー admission_flow_v1・rev楽観ロック）
+   - 保存先: 入居申込・調整【専用】GAS（adm_cfg の接続先・キー admission_flow_v1・rev楽観ロック）
      ★統合KVストア（su_sync_common）は使わない。あちらはキー指定なしの一括取得と一覧取得に
        フィルタが無く、閲覧専用の合言葉でも全件読めるため、入居前の相談者の氏名・連絡先を
        置く場所として不適切（2026-08-29 の構造調査で確認）。専用GASは get/put/ping だけを持ち、
@@ -933,7 +933,7 @@ function toast(msg) {
   clearTimeout(toast._tm); toast._tm = setTimeout(function () { t.classList.remove('on'); }, 3200);
 }
 function nowIso() { return new Date().toISOString(); }
-/* ── 直した人（2026-10-10・監査10月版 第2版 入居調整 第2手）──
+/* ── 直した人（2026-10-10・監査10月版 第2版 入居申込・調整 第2手）──
    案件・タスク・アセスメントは updatedAt を進める所で updatedBy（誰が）と updatedByAt（その時の updatedAt）を組で載せる。
    連絡記録は追記専用なので by（記録した人）を載せる。GAS は台帳を丸ごと保存するだけなので変更不要。
    ★表示は updatedByAt と updatedAt がそろう時だけ（この機能を持たない古い端末の更新を、別の人の名前で取り違えない）。
@@ -1624,8 +1624,8 @@ function afNote_(where, e) {
      （圏外の端末や設定の誤りで不具合報告の種を増やさない） */
 function afErrWords_(e, where) {
   var m = asStr((e && e.message) || e);
-  if (m === 'unauthorized') return '合言葉が通りませんでした。接続設定の「入居調整」の合言葉を確かめてください';
-  if (/ADMISSION_TOKEN/.test(m)) { afNote_(where || '断りの文', e); return '入居調整の Google の受け口の設定が済んでいません。管理者に連絡してください'; }
+  if (m === 'unauthorized') return '合言葉が通りませんでした。接続設定の「入居申込・調整」の合言葉を確かめてください';
+  if (/ADMISSION_TOKEN/.test(m)) { afNote_(where || '断りの文', e); return '入居申込・調整の Google の受け口の設定が済んでいません。管理者に連絡してください'; }
   if (/[\u3040-\u30ff\u4e00-\u9fff]/.test(m)) {
     var s = m.replace(/[（(][^（）()]*\.(?:m?js|gs|json|html)[）)]/g, '').trim();
     if (s) return s;
@@ -1716,7 +1716,7 @@ function restoreFromBackup(slot) {
   }).catch(function (e) { afDlgNote_('restoreFromBackup', e); });
 }
 
-/* ── 同期（入居調整【専用】GAS） ──
+/* ── 同期（入居申込・調整【専用】GAS） ──
    接続先は adm_cfg（接続設定ページで入れた値）を読むだけ。
    ★統合KVストア（su_sync_common）へはフォールバックしない。取り違えると相談者の
      氏名・連絡先が、閲覧専用トークンでも全件読める置き場へ書かれてしまう。 */
@@ -1729,7 +1729,7 @@ function syncTarget() {
 }
 var SU_DATA_READY = !!(window.SU && window.SU.data);
 if (SU_DATA_READY) {
-  /* gasAuth: 入居調整の GAS は読み取りでログインの証明を確かめる＝ログインしている時だけ証明を添える（2026-10-29） */
+  /* gasAuth: 入居申込・調整の GAS は読み取りでログインの証明を確かめる＝ログインしている時だけ証明を添える（2026-10-29） */
   SU.data.init({ appId: 'admission-flow', resolveTarget: function () { return syncTarget(); }, gasAuth: true });
 }
 /* 接続先・合言葉の無い端末でも、ログインして新しい保存先で使える時（2026-11-08 代表者「端末ごとの設定を極限までなくす」）。
@@ -2329,7 +2329,7 @@ function kvPutWithOpts(data, rev, opts) {
     return SU.data.admission.put(KV_KEY, snap, rev, ex);
   });
 }
-/* 中身が同じかの見比べは、項目の並びを問わない形にする（切り替えた後の新しい保存先は項目の並びを変えて返す・入居調整の反証レビュー 指摘6）。
+/* 中身が同じかの見比べは、項目の並びを問わない形にする（切り替えた後の新しい保存先は項目の並びを変えて返す・入居申込・調整の反証レビュー 指摘6）。
    Google の間は並びが同じなので、今までと同じ結果になる */
 function afCanon_(v) {
   if (Array.isArray(v)) return '[' + v.map(afCanon_).join(',') + ']';
@@ -2387,7 +2387,7 @@ window.addEventListener('beforeunload', function (ev) {
   flushOnExit();
   /* 編集中の入力を抱えたまま閉じようとしたら止める（保存していない内容は復元できない） */
   if (editing && editDirty && !afMenuLeaveOk_) { ev.preventDefault(); ev.returnValue = ''; return ''; }
-  /* まだ送れていない変更があり、閉じる直前の送信もできなかった時（切り替えた後）は止める（入居調整の反証レビュー 指摘11） */
+  /* まだ送れていない変更があり、閉じる直前の送信もできなかった時（切り替えた後）は止める（入居申込・調整の反証レビュー 指摘11） */
   if (dirty && afBeaconLost_) { ev.preventDefault(); ev.returnValue = ''; return ''; }
 });
 /* 画面へ戻ってきた時、5分以上経っていたら取り直す。ただし編集中は保留（rev を進めないので次回拾える） */
@@ -3870,7 +3870,7 @@ function refreshFiles() {
     }
     /* 「unknown action」＝サーバーがまだ古い版。ここで分かれば、押して初めて失敗する状態にならない */
     filesState = (r && asStr(r.error) === 'unknown action')
-      ? { ready: false, why: '入居調整の Google の受け口が古い版のため、書類を使えません。管理者に連絡してください（Google の受け口の更新が必要です）。' }
+      ? { ready: false, why: '入居申込・調整の Google の受け口が古い版のため、書類を使えません。管理者に連絡してください（Google の受け口の更新が必要です）。' }
       : { ready: false, why: '書類の一覧を取れませんでした（' + ((r && r.error) ? afErrWords_(r.error, '書類の一覧') : '応答がありませんでした') + '）。右上の ⟳ で取り直してください。' };
     return false;
   }).catch(function (e) {
@@ -5937,7 +5937,7 @@ function renderSyncModal() {
   var serverOk = !caps || asStr(caps.server) === 'silverunix-admission';
   $('syncBody').innerHTML =
     '<dl class="kv">' +
-    '<dt>台帳の同期先</dt><dd>' + (t.endpoint ? '設定済み（入居調整の専用サーバー）' : AF_LIVE ? '—' : '<span style="color:var(--err)">未設定</span>') + '</dd>' +
+    '<dt>台帳の同期先</dt><dd>' + (t.endpoint ? '設定済み（入居申込・調整の専用サーバー）' : AF_LIVE ? '—' : '<span style="color:var(--err)">未設定</span>') + '</dd>' +
     '<dt>入居者マスタ</dt><dd>' + (m.url ? '設定済み' : AF_MLIVE ? '—' : '<span style="color:var(--err)">未設定</span>') + '</dd>' +
     '<dt>状態</dt><dd>' + esc($('syncChip').textContent) + (dirty ? '（未送信の変更あり・<a href="unsent.html">未送信の一覧</a>）' : '') + '</dd>' +
     '<dt>案件</dt><dd>' + DB.candidates.filter(function (c) { return !c.deleted; }).length + '件（削除済み ' +
@@ -5949,9 +5949,9 @@ function renderSyncModal() {
       : '<dt>サーバー</dt><dd>' + (caps ? '確認済み' : '<span style="color:var(--g6)">未確認</span>') +
         ' <button class="btn sm" id="syPing" type="button">確認する</button></dd>') +
     '</dl>' +
-    (caps && !serverOk ? '<p class="note err">🛑 <b>接続先が入居調整の専用サーバーではありません</b>（応答した名札: ' +
-      esc(asStr(caps.server) || '不明') + '）。<a href="connection-settings.html">接続設定</a>の「入居調整」に、'
-      + '入居調整用に作った Google の受け口の URL が入っているか確認してください。このまま保存すると、相談者の情報が別の置き場へ書き込まれます。</p>' : '') +
+    (caps && !serverOk ? '<p class="note err">🛑 <b>接続先が入居申込・調整の専用サーバーではありません</b>（応答した名札: ' +
+      esc(asStr(caps.server) || '不明') + '）。<a href="connection-settings.html">接続設定</a>の「入居申込・調整」に、'
+      + '入居申込・調整用に作った Google の受け口の URL が入っているか確認してください。このまま保存すると、相談者の情報が別の置き場へ書き込まれます。</p>' : '') +
     (caps && serverOk && !guardOk ? (afIsAdmin_ ? '<p class="note err">⚠️ サーバー側の消失ガード（admwipe）が有効になっていません。Apps Script でコードを保存しただけになっていないか確認してください（デプロイ → デプロイを管理 → 鉛筆 → バージョン「新バージョン」→ デプロイ）。</p>'
       : '<p class="note err">⚠️ サーバーの守りの設定が済んでいません。管理者に伝えてください。</p>') : '') +
     '<p class="note">接続先の設定は <a href="connection-settings.html">接続設定</a> で行います（このアプリはそこで入れた値を読むだけです）。</p>' +
@@ -6028,7 +6028,7 @@ function afDrvFail_(gen, msg) { if (gen !== afDrv_.gen) return; afDrv_.st = 'idl
 function afDrvScan_() {
   var gen = ++afDrv_.gen;
   if (!SU_DATA_READY || !(window.SUDocLive && typeof window.SUDocLive.driveIds === 'function')) { afDrvFail_(gen, AF_DOC_NOPART); return; }
-  if (!syncTarget().endpoint) { afDrvFail_(gen, 'この端末には入居調整の接続先が無いため、Google ドライブの目録を読めません。接続先のある事務所の端末でお試しください。'); return; }
+  if (!syncTarget().endpoint) { afDrvFail_(gen, 'この端末には入居申込・調整の接続先が無いため、Google ドライブの目録を読めません。接続先のある事務所の端末でお試しください。'); return; }
   afDrv_.st = 'busy'; afDrv_.list = []; afDrv_.pick = {}; afDrvPaint_();
   Promise.all([SU.data.kvRaw({ action: 'filesGet' }), window.SUDocLive.driveIds('adm')]).then(function (rs) {
     if (gen !== afDrv_.gen) return;
@@ -6264,6 +6264,6 @@ function afStart_() {
 <!-- 現場から不具合を1タップで報告する共有部品（全画面共通・2026-10-04）。画面の動き・保存・印刷には触れない -->
 <!-- 本番の健康（2026-11-14・統合 0088）: 新しい保存先への保存の失敗を種類と理由だけ数えて送る。保存の動きには触れない・読めなくても動く -->
 <script src="su-health.js?v=2026-11-14"></script>
-<script src="su-report.js?v=2026-12-06.2" data-tool="入居調整"></script>
+<script src="su-report.js?v=2026-12-06.2" data-tool="入居申込・調整"></script>
 </body>
 </html>

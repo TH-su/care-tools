@@ -9,7 +9,7 @@
  *   3. 取り込みは推測で埋めない。読めない日付・知らない採用可否の語は空にして「入れられない理由」を返す
  *   4. 職員マスタへ送る項目は、職員マスタの GAS（staff-api.gs の STAFF_FIELDS）が受け付けるキーだけ。
  *      本人希望・条件・備考の文章は送らない
- *   5. 「登録できたか」の判定の分かれ方は入居調整の masterWriteVerdict と同じ（staffVerdict）。待つのは8分
+ *   5. 「登録できたか」の判定の分かれ方は入居申込・調整の masterWriteVerdict と同じ（staffVerdict）。待つのは8分
  *      （職員マスタの GAS の処理中の印 420秒＝7分より長く）
  */
 (function (root) {
@@ -751,7 +751,7 @@
     return n ? (Array.isArray(list) ? list : []).filter(function (r) { return isActiveStaff(r) && normName(r.name) === n; }) : [];
   }
   /* 'hit'＝登録済み／'wait'＝まだ言い切れない（送り直させない）／'absent'＝入っていないと言い切れる
-     （入居調整の masterWriteVerdict と同じ分かれ方） */
+     （入居申込・調整の masterWriteVerdict と同じ分かれ方） */
   function staffVerdict(hit, stamp, nowMs) {
     if (hit) return 'hit';
     var sent = Date.parse(stamp || '');
