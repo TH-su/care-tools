@@ -105,6 +105,7 @@
 !/check/yakujo_review_e2e.mjs
 !/check/yakujo_assign_e2e.mjs
 !/check/yakujo_metric_e2e.mjs
+!/check/yakujo_mac_e2e.mjs
 !/check/yakujo_manual_e2e.mjs
 !/check/daycare_live_e2e.mjs
 !/check/overview_live_e2e.mjs

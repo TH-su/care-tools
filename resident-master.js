@@ -5100,6 +5100,7 @@ function yjOpen_(){
   yjSt={phase:'open', res:null, docs:[], cur:null, server:'', msg:'', bulkGen:0, preTotal:0, preDone:0, bulkBusy:false, bulkMsg:''};
   $('mYakujo').classList.add('on'); navEnter();
   yjMetPaint_();
+  yjMacLoad_(null);
   yjPaint_();
   try{ $('mYakujoH').focus(); }catch(e){}
   yjPing_();
@@ -5141,6 +5142,7 @@ function yjPurge_(){
   try{ $('mYakujo').classList.remove('on'); $('yjBody').innerHTML=''; var b=$('yjOpen'); if(b) b.hidden=true; }catch(e){}
   if(typeof yrPurge_==='function') yrPurge_();   /* 薬情の見直しの一覧（全員の記録をメモリに持つ）も捨てる（2026-11-11） */
   try{ var mt=$('yjMetric'); if(mt) mt.textContent=''; var mw=$('yjMetWarn'); if(mw){ mw.textContent=''; mw.hidden=true; } }catch(e){}   /* 一致率の欄と注意も消す（端末の記録は消さない） */
+  try{ var mm=$('yjMacs'); if(mm) mm.textContent=''; }catch(e){}   /* 薬情よみとりの Mac の欄も消す */
 }
 
 /* ── 取り込みの一致率（2026-10-26 代表者の決定）──
@@ -5169,6 +5171,48 @@ function yjMetPaint_(){
   /* 一致率が目安を下回った時だけ、取り込みの前（ファイルを選ぶ前から）に注意を出す（2026-12-06 本人指示・値は仮置き） */
   var w=(typeof YakujoCalc.metricAlert==='function')?YakujoCalc.metricAlert(sum):'';
   if(wn){ wn.textContent=w; wn.hidden=!w; }
+}
+
+/* ── 薬情よみとりの Mac の見張り（2026-12-07 本人指示・日数の目安は仮置き）──
+   結果のファイルを開いた時に、そのファイルを作った Mac の印（機械の番号を sha256 した頭16字）・呼び名・道具の版・作った時刻だけを
+   共通 DB（統合 0176 の yakujo_mac_note）へ送り、Mac ごとの最後に読んだ時刻（yakujo_mac_list）を取り込み画面の上に出す。
+   ★読んだ書類の中身・氏名・薬・画像は送らない。★取り込みの入口と同じ（管理者・事務所PC）時だけ。現場端末では読まない・送らない。
+   ★送れない・共通 DB にまだ無い・印の無い前の版の結果のファイルでも、取り込みは止めない。★端末には残さない。欄は textContent で入れる */
+function yjMacRpc_(name,args){
+  return msAuthLoad_().then(function(){ return window.SUAuth.client().rpc(name,args||{}); }).then(function(r){
+    if(r&&r.error) throw r.error;
+    return r?r.data:null;
+  });
+}
+function yjMacSet_(lines){
+  var el=$('yjMacs'); if(!el) return;
+  el.textContent='';
+  (lines||[]).forEach(function(l){ var d=document.createElement('div'); d.textContent=l.text; if(l.warn) d.className='yj-warn'; el.appendChild(d); });
+}
+var yjMacSeq=0;   /* 同じ窓の中で、後から出した読み込みの答えだけを描く（古い一覧で新しい一覧を上書きしない） */
+function yjMacLoad_(mac){
+  var S=yjSt, dg=devGen, my=++yjMacSeq;
+  if(!S||getDeviceRole()==='field'||!yjCalcOk_()||typeof YakujoCalc.macRows!=='function'){ yjMacSet_([]); return; }
+  var head='薬情よみとりの Mac（取り込みで開いた結果のファイルから・最後に読んだ時刻）';
+  if(!mac) yjMacSet_([{text:head+'：確かめています…'}]);
+  var stale=function(){ return yjSt!==S||dg!==devGen||my!==yjMacSeq||getDeviceRole()==='field'; };
+  var noFn=function(e){ var c=e&&e.code; return c==='PGRST202'||c==='42883'||c==='PGRST205'||c==='42P01'; };
+  var why='';   /* 知らせを共通 DB が断った時の一言（一覧の下に出す） */
+  var note=mac?yjMacRpc_('yakujo_mac_note',{p_mac:mac.id,p_name:mac.name,p_ver:mac.ver,p_run_at:mac.at}).then(function(r){
+    if(r&&r.ok===false) why=r.error==='full'?'記録できる Mac は20台までのため、この結果のファイルの Mac は記録していません':
+      r.error==='format'?'この結果のファイルの Mac は記録できませんでした（その Mac の時計が進んでいる・400日より前のファイルなど）':'この結果のファイルの Mac は記録できませんでした';
+  },function(e){ if(noFn(e)) throw e; why='この結果のファイルの Mac は記録できませんでした'; }):Promise.resolve();
+  note.then(function(){ return yjMacRpc_('yakujo_mac_list',{}); }).then(function(d){
+    if(stale()) return;
+    var tail=why?[{text:'⚠ '+why, warn:true}]:[];
+    if(!d||d.ok!==true){ yjMacSet_([{text:head+'：確かめられません'}].concat(tail)); return; }
+    var rows=YakujoCalc.macRows(d.rows,Date.now());
+    if(!rows.length){ yjMacSet_([{text:head+'：まだ記録がありません（薬情よみとり 1.4 から、結果のファイルを開くと出ます）'}].concat(tail)); return; }
+    yjMacSet_([{text:head}].concat(rows.map(function(r){ return {text:r.text, warn:r.stale}; }),tail));
+  }).catch(function(e){
+    if(stale()) return;
+    yjMacSet_([{text:head+(noFn(e)?'：まだ使えません（共通 DB の準備の前です）':'：確かめられません')}]);
+  });
 }
 
 /* ── 1. 結果のファイルを読む ── */
@@ -5205,6 +5249,7 @@ function yjLoadText_(text){
   });
   yjSt.phase='assign'; yjSt.msg='';
   yjPaint_();
+  if(res.mac) yjMacLoad_(res.mac);   /* どの Mac で読んだかを知らせる（印・呼び名・版・時刻だけ・2026-12-07） */
   yjYakka_().then(function(){ if(gen===yjGen&&yjSt) yjPaint_(); });
 }
 

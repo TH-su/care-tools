@@ -614,8 +614,8 @@ console.log('\n— 12. 取り込みの一致率（correctionKinds・metricOf・s
   t('★取り込みを開いた時に欄を描く', /yjMetPaint_\(\)/.test(cut3(RM3, 'yjOpen_')));
   t('★現場用への切り替えでは欄を空にする（端末の記録は消さない）', /mt\.textContent=''/.test(cut3(RM3, 'yjPurge_')) && !/removeItem/.test(cut3(RM3, 'yjPurge_')));
   const modal = RM3.slice(RM3.indexOf('<div class="modal" id="mYakujo"'), RM3.indexOf('<!-- 端末用途ガード'));
-  t('★欄は取り込みの窓（#mYakujo）の中にあり、窓ごと印刷しない', /<div class="box">[\s\S]*<p class="yj-met" id="yjMetric"><\/p>\s*<!--[^\n]*-->\s*<p class="yj-met-warn" id="yjMetWarn" role="status" hidden><\/p>\s*<div class="yj-body" id="yjBody"><\/div>\s*<\/div>\s*<\/div>\s*$/.test(modal.trim() + '\n') && /@media print\{ #mYakujo,#yjOpen\{display:none !important\} \}/.test(RM3));
-  t('共有部品の版（?v=）を上げた', /yakujo-calc\.js\?v=2026-12-06\.3"/.test(RM3));
+  t('★欄は取り込みの窓（#mYakujo）の中にあり、窓ごと印刷しない', /<div class="box">[\s\S]*<p class="yj-met" id="yjMetric"><\/p>\s*<!--[^\n]*-->\s*<p class="yj-met-warn" id="yjMetWarn" role="status" hidden><\/p>\s*<!--[^\n]*-->\s*<div class="yj-met yj-macs" id="yjMacs"><\/div>\s*<div class="yj-body" id="yjBody"><\/div>\s*<\/div>\s*<\/div>\s*$/.test(modal.trim() + '\n') && /@media print\{ #mYakujo,#yjOpen\{display:none !important\} \}/.test(RM3));
+  t('共有部品の版（?v=）を上げた', /yakujo-calc\.js\?v=2026-12-07"/.test(RM3));
 }
 
 /* ── まとめて反映できるか（bulkCheck・半自動・代表者の決定 2026-11-04）──
@@ -1035,6 +1035,36 @@ console.log('\n— 13. 手で入れる印（manualOf・typedRows・bulkCheck・m
   t('★まだ行の道を選んでいない（ask）時は反映を送らない', /if\(S\.cur\.mode==='ask'\) return;/.test(cutm(RMm, 'yjApply_')));
   t('★印と欄の文は esc を通す（理由の文・打った行）', /esc\(YakujoCalc\.manualText/.test(cutm(RMm, 'yjHandTag_')) && /esc\(c\.typedText/.test(cutm(RMm, 'yjHandHtml_')));
   t('★打った行は端末に保存しない（localStorage・sessionStorage に書かない）', !/Storage/.test(cutm(RMm, 'yjHandHtml_') + cutm(RMm, 'yjHand_') + cutm(RMm, 'yjHandTag_')) && !/typedText[^;]*localStorage|localStorage[^;]*typedText/.test(RMm));
+}
+
+console.log('\n— 14. どの Mac で読んだか（macOf・macRows・本人指示 2026-12-07・日数の目安は仮置き）—');
+{
+  const base = (reader, at) => Object.assign(doc([[L('架空', 0.1, 0.1)]]), { reader, createdAt: at || '2026-12-07T09:00:00+09:00' });
+  const mac = { id: '0123456789abcdef', name: '事務所の Mac 2' };
+  const r1 = Y.parseResult(base({ version: '1.4', mac }));
+  t('14-1 印・呼び名・版・時刻（UTC にそろえる）を拾う', r1.ok && r1.mac && r1.mac.id === mac.id && r1.mac.name === '事務所の Mac 2' && r1.mac.ver === '1.4' && r1.mac.at === '2026-12-07T00:00:00.000Z', r1.mac);
+  t('14-2 前の版（印なし）は null・取り込みは今までどおり', (() => { const r = Y.parseResult(base({ version: '1.3' })); return r.ok && r.mac === null && r.docs.length === 1; })());
+  t('14-3 reader が無い・形が違う時も null', Y.parseResult(base(undefined)).mac === null && Y.parseResult(base('x')).mac === null && Y.parseResult(base({ version: '1.4', mac: 'x' })).mac === null);
+  const bad = [{ id: 'FEE9DB64C1B5ABBA', name: 'a' }, { id: 'fee9db64c1b5abb', name: 'a' }, { id: '0123456789abcdef', name: '' }, { id: '0123456789abcdef', name: 'a<b' },
+    { id: '0123456789abcdef', name: 'a\nb' }, { id: '0123456789abcdef', name: 'あ'.repeat(21) }, { id: '0123456789abcdef', name: '{x}' }];
+  t('14-4 印・呼び名の形が違えば null（大文字・15字・空・< ・改行・21字・{ }）', bad.every((m) => Y.parseResult(base({ version: '1.4', mac: m })).mac === null));
+  t('14-5 呼び名は20字ちょうどまで・前後の空白は除く', Y.parseResult(base({ version: '1.4', mac: { id: mac.id, name: ' ' + 'あ'.repeat(20) + ' ' } })).mac.name === 'あ'.repeat(20));
+  t('14-6 版・時刻の形が違えば null', Y.parseResult(base({ version: '1.4.1', mac })).mac === null && Y.parseResult(base({ version: '1.4', mac }, '2026/12/07')).mac === null);
+  const now = Date.parse('2026-12-07T12:00:00+09:00');
+  const rows = Y.macRows([
+    { mac: 'aaaaaaaaaaaaaaaa', name: '事務所の Mac 1', ver: '1.4', last_run_at: '2026-11-20T08:05:00+09:00' },
+    { mac: 'bbbbbbbbbbbbbbbb', name: '事務所の Mac 2', ver: '1.4', last_run_at: '2026-12-07T09:03:00+09:00' },
+    { mac: 'BAD', name: 'x', last_run_at: '2026-12-07T09:00:00+09:00' }, null,
+    { mac: 'cccccccccccccccc', name: '<x>', last_run_at: '2026-12-07T09:00:00+09:00' },
+  ], now);
+  t('14-7 形の違う行は捨て、新しい順に並べる', rows.length === 2 && rows[0].id === 'bbbbbbbbbbbbbbbb' && rows[1].id === 'aaaaaaaaaaaaaaaa', rows.map((r) => r.id));
+  t('14-8 日本時間で書き、印は頭8字だけ', rows[0].text === '事務所の Mac 2（bbbbbbbb）：最後に読んだ 12/7 09:03（今日）・版 1.4' && !rows[0].stale, rows[0].text);
+  t('14-9 ' + Y.MAC_STALE_DAYS + '日を過ぎた Mac に ⚠ と確かめる文を付ける', rows[1].stale && /^⚠ 事務所の Mac 1（aaaaaaaa）：最後に読んだ 11\/20 08:05（17日前）/.test(rows[1].text) && /動いているか確かめて/.test(rows[1].text), rows[1].text);
+  t('14-10 ちょうど14日はまだ ⚠ にしない', !Y.macRows([{ mac: 'aaaaaaaaaaaaaaaa', name: 'M', ver: '1.4', last_run_at: new Date(now - 14 * 86400000).toISOString() }], now)[0].stale);
+  const ev = Y.macRows([{ mac: 'aaaaaaaaaaaaaaaa', name: 'M', ver: '1.4', last_run_at: '2026-12-06T23:00:00+09:00' },
+    { mac: 'bbbbbbbbbbbbbbbb', name: 'N', ver: '1.4', last_run_at: '2026-12-07T00:05:00+09:00' }], Date.parse('2026-12-07T09:00:00+09:00'));
+  t('14-12 前の日の夜は24時間未満でも「1日前」・同じ日は「今日」（日本時間の日付で数える）', /（今日）/.test(ev[0].text) && /（1日前）/.test(ev[1].text), ev.map((r) => r.text));
+  t('14-11 一覧が配列でない時は空', Y.macRows(null, now).length === 0 && Y.macRows({}, now).length === 0);
 }
 
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');

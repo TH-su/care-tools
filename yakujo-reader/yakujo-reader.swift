@@ -11,14 +11,19 @@
 // - 読まなかったもの（ファイル・ページ）は、理由を結果に残す。黙って捨てない
 // - 一致率が低くなりそうな書類（傾き・字が小さい・手書きらしい・かすれ）は、読んだ直後に見分けて「手で入れる」の印（manual）を付ける。
 //   見分けの理由と測った値は、ファイル名・読んだ文字を入れずに記録のファイル（3つ目の引数）へ足す（本人指示 2026-12-06・目安の値は仮置き）
+// - 2台目の Mac でも使えるよう、結果のファイルに「どの Mac で読んだか」の印（reader.mac）を入れる（本人指示 2026-12-07）。
+//   印は Mac の機械の番号（IOPlatformUUID）を sha256 して頭16字にしたもの（元の番号には戻せない・コンピュータ名・ユーザー名は使わない）と、
+//   読む.command が初回に聞いて覚えた呼び名（環境変数 YJ_MAC_NAME・20字まで）だけ。送るのは入居者マスタの画面で、この道具は送らない
 import Foundation
+import IOKit
+import CryptoKit
 import Vision
 import ImageIO
 import CoreGraphics
 import PDFKit
 import UniformTypeIdentifiers
 
-let READER_VERSION = "1.3"
+let READER_VERSION = "1.4"
 let MAX_DOCS = 20                 // 1回に読む書類の数
 let MAX_BYTES = 10 * 1024 * 1024  // 1ファイルの大きさ
 let MAX_PAGES = 10                // PDF 1つのページ数
@@ -279,13 +284,35 @@ for url in entries {
   docs.append(doc)
 }
 
+// ---- どの Mac で読んだか（印と呼び名・2026-12-07）。取れない時は入れない（入居者マスタは前の版と同じに読む）----
+func macId() -> String? {
+  let svc = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPlatformExpertDevice"))
+  guard svc != 0 else { return nil }
+  defer { IOObjectRelease(svc) }
+  guard let v = IORegistryEntryCreateCFProperty(svc, kIOPlatformUUIDKey as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? String,
+        !v.isEmpty else { return nil }
+  let h = SHA256.hash(data: Data(("yakujo-reader:" + v).utf8)).map { String(format: "%02x", $0) }.joined()
+  return String(h.prefix(16))
+}
+func macName() -> String {
+  let raw = (ProcessInfo.processInfo.environment["YJ_MAC_NAME"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+  let bad = CharacterSet.controlCharacters.union(CharacterSet(charactersIn: "<>{}"))
+  let ok = raw.unicodeScalars.allSatisfy { !bad.contains($0) }
+  return ok && !raw.isEmpty && raw.unicodeScalars.count <= 20 ? raw : ""   // 字数は入居者マスタ・共通 DB と同じ数え方（符号の数）
+}
+
 let iso = ISO8601DateFormatter()
 iso.timeZone = TimeZone(identifier: "Asia/Tokyo")
 iso.formatOptions = [.withInternetDateTime]
+var readerInfo: [String: Any] = ["name": "薬情よみとり", "version": READER_VERSION, "engine": "apple-vision", "level": "accurate",
+                                 "langs": ["ja-JP", "en-US"], "correction": false]
+if let mid = macId() {
+  let nm = macName()
+  readerInfo["mac"] = ["id": mid, "name": nm.isEmpty ? "Mac " + String(mid.prefix(4)) : nm]
+}
 let result: [String: Any] = [
   "kind": "yakujo-yomitori", "v": 1, "createdAt": iso.string(from: Date()),
-  "reader": ["name": "薬情よみとり", "version": READER_VERSION, "engine": "apple-vision", "level": "accurate",
-             "langs": ["ja-JP", "en-US"], "correction": false],
+  "reader": readerInfo,
   "docs": docs, "skipped": skipped,
 ]
 
