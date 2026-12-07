@@ -209,6 +209,9 @@ console.log('9. 提出の期限の見張りと月ごとの集計（2026-12-06）
   t('中身のある策を消す時は確かめる', /if\(has\) return confirm_\(/.test(JS));
   t('一覧の画面に策の期限切れ・見直しの時期の行（押すと最終報告を開く・esc を通す）', /box\.innerHTML=h\+measuresHtml_\(\);/.test(fn('paintDue_')) && /data-act="open-recent" data-rid="'\+esc\(w\.resident_id\)\+'" data-aid="'\+esc\(w\.latestId\)\+'"/.test(fn('measuresHtml_'))
     && /esc\('策：'\+/.test(fn('measuresHtml_')) && /mwatch=chainState==='ok'\?C\.measureWatch\(chains,t\):\[\];/.test(fn('takeChains_')));
+  t('策を数えられない時、上に「読み直す」が無い（施設情報なし・期限なし）なら策の欄にも「読み直す」を出す（反証レビュー 2026-12-07）', /\(facOk_\(\)&&dlInfo\)\?/.test(fn('measuresHtml_')) && /data-act="due-reload"/.test(fn('measuresHtml_')));
+  t('保存の確かめに今日を渡す（今日より後の実施した日・見直した日を止める）', /C\.checkReport\(draft,today_\(\)\)/.test(H));
+  t('狭い幅では策の行も1列に戻す', /\.due-list \.wl, \.due-list \.mt\{grid-column:1\}/.test(H));
   t('集計に今日を渡す（策の実施率）', /today:today_\(\)/.test(fn('statsOpts_')));
   t('集計の画面: 一覧と書く画面を隠し、見出しの「事故報告書の一覧へ」で戻る', /\$\('a-home'\)\.hidden=true; \$\('a-work'\)\.hidden=true; \$\('a-stats'\)\.hidden=false; \$\('a-home-btn'\)\.hidden=false;/.test(fn('showStats_'))
     && /\$\('a-stats'\)\.hidden=true;/.test(fn('showHome_')) && /\$\('a-stats'\)\.hidden=true;/.test(fn('pickResident_')));

@@ -609,11 +609,17 @@ say('15. 再発防止策の実施の記録・同じ種類の再発・策の実�
   })());
   t('未記入の数は変わらない', JSON.stringify(C.missing(C.blankData())) === JSON.stringify(C.missing(Object.assign(C.blankData(), { measures: [{ text: 'a' }] }))));
   /* 確かめ */
-  const chk = (ms) => C.checkReport(Object.assign({}, rep0, { data: Object.assign(C.blankData(), { measures: ms }) }));
+  const chk = (ms) => C.checkReport(Object.assign({}, rep0, { report_kind: 'final', data: Object.assign(C.blankData(), { measures: ms }) }));
   t('確かめ: 策の文が無い策・実施の前の見直し・実施より前の見直し・日付の形・字数', chk([{ owner: 'a' }]).some((x) => /策の中身/.test(x)) && chk([{ text: 'a', reviewedOn: '2026-12-01' }]).some((x) => /実施した日を入れてから/.test(x))
     && chk([{ text: 'a', doneOn: '2026-12-05', reviewedOn: '2026-12-01' }]).some((x) => /実施した日より前/.test(x)) && chk([{ text: 'a', due: '2026/12/01' }]).some((x) => /期限の形/.test(x))
     && chk([{ text: 'a'.repeat(201) }]).some((x) => /200 字/.test(x)) && chk([{ text: 'a', owner: 'b', due: '2026-12-01', doneOn: '2026-12-02', reviewedOn: '2027-01-02', review: 'よい' }]).length === 0
     && chk(Array.from({ length: 21 }, () => ({ text: 'a' }))).some((x) => /20 まで/.test(x)) && chk([C.blankMeasure()]).length === 0);
+  const chkT = (ms, kind) => C.checkReport(Object.assign({}, rep0, { report_kind: kind || 'final', report_no: kind === 'nth' ? '2' : '', data: Object.assign(C.blankData(), { measures: ms }) }), TD);
+  t('確かめ: 今日より後の実施した日・見直した日は止める（今日ちょうどは通す・今日を渡さない時は見ない）', chkT([{ text: 'a', doneOn: '2026-12-08' }]).some((x) => /実施した日が、今日より後/.test(x))
+    && chkT([{ text: 'a', doneOn: '2026-11-01', reviewedOn: '2027-12-01' }]).some((x) => /見直した日が、今日より後/.test(x))
+    && chkT([{ text: 'a', doneOn: TD, reviewedOn: TD }]).length === 0 && chk([{ text: 'a', doneOn: '2026-12-08' }]).length === 0);
+  t('確かめ: 最終報告でない区分では、見えない策の誤りで止めない', chkT([{ owner: 'a' }], 'nth').length === 0 && chkT([{ owner: 'a' }], 'first').length === 0 && chkT([{ owner: 'a' }], 'final').length === 1);
+  t('状態: 今日より後の見直した日は見直していない扱い（見直しの時期から黙って外さない）', C.measureState({ text: 'a', doneOn: '2026-11-01', reviewedOn: '2027-12-01' }, TD).state === 'review');
   /* 見直しの日と状態 */
   t('見直しの日＝1か月後（月末は丸める・うるう年・年またぎ）', C.reviewDueOf('2026-01-31') === '2026-02-28' && C.reviewDueOf('2028-01-31') === '2028-02-29' && C.reviewDueOf('2026-12-15') === '2027-01-15'
     && C.reviewDueOf('2026-03-31') === '2026-04-30' && C.reviewDueOf('') === '' && C.reviewDueOf('2026-02-30') === '');

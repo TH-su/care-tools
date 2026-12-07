@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-lciLOyLY1hbXrmp0ppYRmy62Zafrf6Urh2+gbco7/Rs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-AeJUrphHGfyFuiCsYsJt7ogu1kyUOBXirl3kgMAoWb4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
@@ -312,7 +312,7 @@ input[type=month]:focus{border-color:var(--ink)}
 }
 @media (max-width:700px){
   .due-list button{grid-template-columns:1fr}
-  .due-list .wl{grid-column:1}
+  .due-list .wl, .due-list .mt{grid-column:1}
   .stats-body{padding:12px}
   .as-t th,.as-t td{padding:5px 4px}
   .as-t .as-n{width:3.4em}
@@ -858,7 +858,7 @@ function paintDue_(){
 function measuresHtml_(){
   var h='<h3 class="due-sub">再発防止策（期限切れ・見直しの時期）</h3>';
   if(chainState==='loading') return h+'<p class="due-none">読み込んでいます…</p>';
-  if(chainState!=='ok') return h+'<p class="due-ng">再発防止策を数えられませんでした。上の「読み直す」を押してください。</p>';
+  if(chainState!=='ok') return h+((facOk_()&&dlInfo)?'<p class="due-ng">再発防止策を数えられませんでした。上の「読み直す」を押してください。</p>':'<div class="due-ngrow"><p class="due-ng">再発防止策を数えられませんでした。読み直してください。</p><button type="button" class="btn sm" data-act="due-reload">読み直す</button></div>');
   if(!mwatch.length) return h+'<p class="due-none">期限切れ・見直しの時期の策はありません（最終報告に担当・期限を入れた策を数えます）。</p>';
   return h+'<ul class="due-list">'+mwatch.map(function(w){
     var lab=w.state==='over'?'期限切れ（期限 '+dueMd_(w.date)+'・'+C.daysText(w.days)+'）':'見直しの時期（'+dueMd_(w.date)+'から）';
@@ -1441,7 +1441,7 @@ window.addEventListener('beforeunload',function(ev){ if(isDirty_()){ ev.preventD
 /* ═══════════ 保存・取り消し ═══════════ */
 function save_(){
   if(saving||!draft||!cur) return Promise.resolve(false);
-  var errs=C.checkReport(draft);
+  var errs=C.checkReport(draft,today_());
   if(errs.length){ setMsg('a-dmsg',errs.join(' ')); return Promise.resolve(false); }
   if(String(draft.resident_id)!==String(cur.id)){ setMsg('a-dmsg','書いている報告と選んでいる方が合いません。読み直してください。'); return Promise.resolve(false); }
   saving=true; lockSave_(); setMsg('a-dmsg',''); setSync('保存しています…');

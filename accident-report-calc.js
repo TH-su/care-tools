@@ -331,7 +331,7 @@
       if (!isIso(x.due)) return { state: 'nodue', date: '', reviewDue: '' };
       return { state: td !== '' && x.due < td ? 'over' : 'open', date: x.due, reviewDue: '' };
     }
-    if (isIso(x.reviewedOn)) return { state: 'reviewed', date: x.reviewedOn, reviewDue: rd };
+    if (isIso(x.reviewedOn) && x.reviewedOn <= td) return { state: 'reviewed', date: x.reviewedOn, reviewDue: rd };
     return { state: rd <= td ? 'review' : 'wait', date: rd, reviewDue: rd };
   }
   /* 選択肢を押した時（複数は足す／外す・1つはもう一度押すと外れる）。新しい data を返す（引数は書き換えない） */
@@ -446,7 +446,7 @@
     return o;
   }
   /* 保存の前の確かめ（職員に分かる文の配列。空なら保存してよい） */
-  function checkReport(rep) {
+  function checkReport(rep, today) {
     var e = [];
     if (!/^[0-9A-Za-z_-]{1,32}$/.test(str(rep && rep.resident_id))) e.push('入居者を選んでください。');
     if (!rep) return e;
@@ -461,7 +461,8 @@
     if (trim(d.occurMin) && !(/^\d{1,2}$/.test(trim(d.occurMin)) && +d.occurMin <= 59)) e.push('発生の時刻（分）は 0〜59 で入れてください。');
     if (trim(d.age) && !/^\d{1,3}$/.test(trim(d.age))) e.push('年齢は数字で入れてください。');
     TEXT.forEach(function (t) { if (str(d[t[0]]).length > t[1]) e.push(t[2] + 'は ' + t[1] + ' 字までです。'); });
-    var ms = Array.isArray(d.measures) ? d.measures : [];
+    /* 策の確かめは最終報告の時だけ（ほかの区分では入力欄を出さないので、見えない策の誤りで保存を止めない・反証レビュー 2026-12-07） */
+    var ms = rep.report_kind === 'final' && Array.isArray(d.measures) ? d.measures : [], td = isIso(today) ? today : '';
     if (ms.filter(function (m) { return !measureEmpty(normMeasure(m)); }).length > M_MAX) e.push('再発防止策は ' + M_MAX + ' までです。');
     ms.forEach(function (m, i) {
       if (!m || typeof m !== 'object') return;
@@ -473,6 +474,9 @@
       if (trim(x.text) === '') e.push(no + 'に、策の中身を書いてください（要らなければ「この策を消す」を押してください）。');
       if (isIso(x.reviewedOn) && !isIso(x.doneOn)) e.push(no + 'は、実施した日を入れてから見直した日を入れてください。');
       if (isIso(x.reviewedOn) && isIso(x.doneOn) && x.reviewedOn < x.doneOn) e.push(no + 'の見直した日が、実施した日より前です。');
+      /* まだ来ていない日を実施した日・見直した日に入れると、見張りと札から黙って外れる（反証レビュー 2026-12-07） */
+      if (td && isIso(x.doneOn) && x.doneOn > td) e.push(no + 'の実施した日が、今日より後です。実施した後に入れてください。');
+      if (td && isIso(x.reviewedOn) && x.reviewedOn > td) e.push(no + 'の見直した日が、今日より後です。見直した後に入れてください。');
     });
     if (JSON.stringify(normData(d)).length > DATA_MAX) e.push('書いた量が多すぎて保存できません。長い欄を短くしてください。');
     return e;
