@@ -252,6 +252,8 @@ const CENSUS = {
     [E, "p.innerHTML=html"],
     [E, "if(p) p.innerHTML=printSchedHtml_()"],
     [F, "if(p) p.innerHTML=''"],
+    [E, "if(p) p.innerHTML=printDashHtml_()"],   /* 採用の集計の紙（経路・人数・金額だけ・esc を通す・氏名は出さない・2026-12-08） */
+    [F, "if(p) p.innerHTML=''"],
     [F, "if(p) p.innerHTML=''"],
     [E, "if(p) p.innerHTML=printSheetHtml_(printIv)"],
     [F, "p.innerHTML='<h2>集計</h2><p class=\"muted\">読み込んでいます…</p>'"],
