@@ -826,6 +826,7 @@ function renderList() {
   sortedRows().forEach(function (r) { frag.appendChild(buildRow(r)); });
   body.appendChild(frag);
   Object.keys(ST.conflicts).forEach(function (id) { showConflictRow(id); });
+  markActRows();
   applyFilter();
   updateBulkBar();
 }
@@ -909,6 +910,7 @@ function loadList(quiet) {
         return { id: r.id, name: r.name, kana: r.kana, active: statusInfo(r).k !== 'retired' };
       }));
     } catch (e) { /* 写しの失敗で一覧を止めない */ }
+    loadActuals();                    /* 勤怠の実績（2026-12-08・メモリだけ・読めなくても一覧は動く） */
     updateFilesBtn();                 /* 行が入れ替わるので書類の件数を取り直す */
     /* 起動直後の ping だけ落ちていると「書類」が押せないままになる。読み込めた時に1回だけ取り直す */
     if (ST.caps === null && !ST.capsRetried) { ST.capsRetried = true; refreshCaps(); }
@@ -1715,6 +1717,178 @@ function loadHist(id) {
   });
 }
 
+/* ── 勤怠の実績（2026-12-08 本人指示「兼務比率と常勤換算を、勤怠の締めた月の実績から計算した値として並べて出し、差が幅を超える職員に印」）──
+   共通 DB の kintai_actuals_get（統合 0182・勤怠の管理の人だけ）から、締めた月分（新しい方から3か月分まで）の
+   事業所ごとの実働を読み、staff-actual-calc.js で実績の兼務比率・常勤換算を数えて並べる。
+   ・読むのは一覧を読み込んだ時に1回だけ。答えはメモリだけに置き、端末には何も残さない
+   ・遅れて届いた答えは世代（ACT.gen）で捨てる
+   ・兼務比率の書き換えは「実績の比率を入れる」を押した時だけで、欄へ入れるだけ（保存は今の「保存」に任せる）
+   ・画面だけ（印刷には出さない）。締めた月が無い時は「実績なし」、読めない時は「確かめられません」 */
+var ACT = { gen: 0, st: 'idle', why: '', norm: null };
+function actCalc() { return window.StaffActualCalc || null; }
+function actWhyText(why) {
+  if (why === 'login') return '確かめられません（この端末はログインしていません）';
+  if (why === 'denied') return '確かめられません（勤怠を見られるアカウントではありません。勤怠の管理の名簿に載った事務所・管理者だけが見られます）';
+  if (why === 'old') return '確かめられません（勤怠の実績を読む仕組みがまだ用意されていません。管理者へ知らせてください）';
+  if (why === 'part') return '確かめられません（画面の部品が古い版です。この画面を読み込み直してください）';
+  return '確かめられません（勤怠の実績を読めませんでした。少し待ってから画面を読み込み直してください）';
+}
+function actNote(where, e) {
+  try { if (window.SUErrors && typeof window.SUErrors.note === 'function') window.SUErrors.note(where, e, 'staff-master'); } catch (x) { /* 記録の失敗で止めない */ }
+}
+function loadActuals() {
+  var gen = ++ACT.gen, C = actCalc();
+  function done(st, why, norm) {
+    if (gen !== ACT.gen) return;                          /* 新しい読み込みが始まった＝捨てる */
+    ACT.st = st; ACT.why = why || ''; ACT.norm = norm || null;
+    markActRows(); renderActDetail();
+  }
+  if (!C) { done('err', 'part'); return; }
+  if (!stfmHasLogin_()) { done('err', 'login'); return; }
+  ACT.st = 'loading'; renderActDetail();
+  var call = stfmAuthLoad_().then(function () {
+    if (!window.SUAuth || typeof window.SUAuth.client !== 'function') throw { why: 'part' };
+    return window.SUAuth.client().rpc('kintai_actuals_get', { p_n: C.DEF.months });
+  });
+  var timer = new Promise(function (ok) { setTimeout(function () { ok({ timeout: true }); }, 20000); });
+  Promise.race([call, timer]).then(function (r) {
+    if (r && r.timeout) { done('err', 'err'); return; }
+    var e = r && r.error;
+    if (e) {
+      var code = txt(e.code), msg = txt(e.message);
+      if (code === '42501') { done('err', 'denied'); return; }
+      if (code === 'PGRST202' || code === '42883' || /could not find the function/i.test(msg)) { done('err', 'old'); return; }
+      actNote('勤怠の実績', code || 'rpc');
+      done('err', 'err'); return;
+    }
+    var norm = C.normalize(r ? r.data : null);
+    if (!norm) { actNote('勤怠の実績', 'shape'); done('err', 'err'); return; }
+    done('ok', '', norm);
+  })['catch'](function (e) {
+    if (e && e.why) { done('err', e.why); return; }
+    actNote('勤怠の実績', e);
+    done('err', 'err');
+  });
+}
+/* 職員の行（保存済み）から手で入れた比率と実績を数える。数えられない時は null */
+function actOfRow(row) {
+  var C = actCalc();
+  if (!C || ACT.st !== 'ok' || !row || !row.id) return null;
+  var rows = ACT.norm.byMaster[row.id] || [];
+  var act = C.actualOf(rows, { workStyle: txt(row.workStyle), primarySite: txt(row.primarySite) });
+  var sites = SITE_UI.filter(function (s) { return belongsToSite(row, s.code); }).map(function (s) { return s.code; });
+  var hand = C.handRatios(siteRatiosOf(row), sites);
+  /* 厨房の方は比率が法人設定から出した値（手で入れた値ではない）ので比べない */
+  return { act: act, hand: hand, cmp: C.compare(ACT.norm, row.id, hand, act, { kitchen: !!kitchenDerivedOf(row) }) };
+}
+/* 一覧の氏名の横の印（差が幅を超える方だけ・画面だけ） */
+function markActRows() {
+  var body = $('listBody');
+  if (!body) return;
+  Array.prototype.forEach.call(body.querySelectorAll('td.cname .act-gap'), function (n) { n.remove(); });
+  if (ACT.st !== 'ok') return;
+  Array.prototype.forEach.call(body.children, function (tr) {
+    var id = tr.getAttribute('data-id'), row = id ? ST.byId[id] : null, td = tr.querySelector('td.cname');
+    if (!row || !td) return;
+    var a = actOfRow(row);
+    if (!a || !a.cmp.gap) return;
+    td.appendChild(h('span', { cls: 'act-gap', title: '兼務比率が勤怠の実績と' + a.cmp.maxGap + 'ポイント違います' }, '⚠ 実績と差'));
+  });
+}
+/* 詳細の入力中の所属・比率から、手で入れた比率を作る（入れ直しで印が消えるように入力中の値で比べる） */
+function actHandFromForm() {
+  var C = actCalc(), ratios = {}, sites = [];
+  SITE_UI.forEach(function (s) {
+    var c = $(s.chk), ri = $(s.ratio);
+    if (!c || !c.checked) return;
+    sites.push(s.code);
+    var v = ri ? txt(ri.value).trim() : '';
+    if (/^[0-9]{1,3}$/.test(v) && Number(v) <= 100) ratios[s.code] = Number(v);
+  });
+  return C ? C.handRatios(ratios, sites) : null;
+}
+function actPctText(pct) {
+  var out = [];
+  actCalc().OFFICES.forEach(function (k) { if (Object.prototype.hasOwnProperty.call(pct, k)) out.push(siteLabelOf(k) + ' ' + pct[k] + '%'); });
+  return out.join('・');
+}
+function actFteText(fte) {
+  if (!fte) return '';
+  var out = [];
+  actCalc().OFFICES.forEach(function (k) { if (fte[k] > 0) out.push(siteLabelOf(k) + ' ' + fte[k].toFixed(1)); });
+  return '常勤換算 ' + (out.length ? out.join('・') + '（計 ' + fte.total.toFixed(1) + '）' : '0.0');
+}
+function renderActDetail() {
+  var box = $('actBox'), line = $('actLine'), sub = $('actSub'), btn = $('actFill');
+  if (!box || !line || !sub || !btn) return;
+  var C = actCalc();
+  var id = ST.detail && ST.detail.id;
+  box.hidden = !id;
+  if (!id) return;
+  box.classList.remove('gap');
+  btn.hidden = true;
+  sub.textContent = '';
+  var head = '勤怠の実績：';
+  if (ACT.st === 'idle' || ACT.st === 'loading') { line.textContent = head + '読み込み中…'; return; }
+  if (ACT.st !== 'ok' || !C) { line.textContent = head + actWhyText(ACT.why); return; }
+  if (!ACT.norm.months.length) { line.textContent = head + '実績なし（勤怠の締めた月がありません）'; return; }
+  var rows = ACT.norm.byMaster[id] || [];
+  var label = C.monthsLabel(ACT.norm.months);
+  if (!rows.length) { line.textContent = head + '実績なし（' + label + 'に、この方の勤怠がありません。勤怠管理で職員マスタと結ばれていない方もここに入ります）'; return; }
+  var act = C.actualOf(rows, { workStyle: txt($('f_workStyle').value), primarySite: txt($('f_primarySite').value) });
+  if (!(act.workMin > 0)) { line.textContent = head + '実績なし（' + label + 'に実働がありません）'; return; }
+  var hand = actHandFromForm(), cmp = C.compare(ACT.norm, id, hand, act, { kitchen: !!ST.detail.kitchenDerived });
+  if (cmp.state === 'imported') {
+    /* freee から取り込んだ月分は実働を全部主の事業所に入れているので、事業所ごとの値は出さない（比べない・入れない） */
+    line.textContent = head + label + '　実働 ' + Math.round(act.workMin / 60) + '時間';
+    sub.textContent = 'freee から取り込んだ月分を含みます。取り込んだ月分は事業所ごとの内訳が無いため、兼務比率・常勤換算は出さず、比べていません。';
+    return;
+  }
+  line.textContent = head + label + '　兼務比率 ' + actPctText(act.pct) + '　' + actFteText(act.fte);
+  var notes = [];
+  if (cmp.state === 'gap') {
+    box.classList.add('gap');
+    notes.push('⚠ 手で入れた兼務比率と最大 ' + cmp.maxGap + 'ポイント違います（幅 ' + C.DEF.gapPt + 'ポイントを超えています）');
+  }
+  else if (cmp.state === 'unknown') notes.push('主の事業所が決まっていない勤務があるため、比べていません');
+  else if (cmp.state === 'kitchen') notes.push('厨房の方の兼務比率は法人設定から出した値のため、比べていません');
+  else if (cmp.state === 'nohand') notes.push('兼務比率が入っていないため、比べていません');
+  else if (cmp.state === 'other') notes.push('勤怠に無い区分（居宅など）に比率があるため、比べていません');
+  if (act.fullShort) notes.push('常勤の時間（週' + C.DEF.weekHours + '時間・有休を含む）に届いていない月分があります');
+  if (act.unknownMin >= 1) notes.push('常勤換算には主の事業所が分からない ' + Math.round(act.unknownMin / 60) + '時間を入れていません');
+  notes.push('常勤換算は標準様式1 の数え方で、常勤の時間を週' + C.DEF.weekHours + '時間として数えた目安です（シフト作成の常勤換算とは基準の時間が違うことがあります）。職員マスタには保存しません');
+  sub.textContent = notes.join('。') + '。';
+  /* 比べられる時（勤怠に無い区分・分からない分が無い）で、比率を保存できる受け口の時だけ「実績の比率を入れる」 */
+  btn.hidden = !(capsHas('siteRatio') && (cmp.state === 'gap' || cmp.state === 'ok' || cmp.state === 'nohand') && Object.keys(act.pct).length > 0);
+  btn.disabled = cmp.state === 'ok' && cmp.maxGap === 0;
+}
+/* 「実績の比率を入れる」: 欄へ入れるだけ。保存は人が「保存」を押した時 */
+function onActFill() {
+  var C = actCalc();
+  if (!C || ACT.st !== 'ok' || !ST.detail || !ST.detail.id) return;
+  var rows = ACT.norm.byMaster[ST.detail.id] || [];
+  var act = C.actualOf(rows, { workStyle: txt($('f_workStyle').value), primarySite: txt($('f_primarySite').value) });
+  var vals = C.fillValues(act, actHandFromForm());
+  var changed = 0, added = [];
+  SITE_UI.forEach(function (s) {
+    if (!Object.prototype.hasOwnProperty.call(vals, s.code)) return;
+    var c = $(s.chk), ri = $(s.ratio), g = $(s.grp);
+    if (!c || !ri) return;
+    if (!c.checked && vals[s.code] > 0) { c.checked = true; if (g) g.hidden = false; changed++; added.push(siteLabelOf(s.code)); }
+    if (c.checked && ri.value !== String(vals[s.code])) { ri.disabled = false; ri.value = String(vals[s.code]); changed++; }
+  });
+  syncSiteRatios();
+  onFormInput();
+  /* 所属に足した事業所があれば名前を出す（所属は勤怠・シフトなども読むので、保存の前に確かめられるように） */
+  toast(!changed ? '兼務比率はもう実績の値と同じです'
+    : '兼務比率の欄に実績の値を入れました' + (added.length ? '（所属に「' + added.join('」「') + '」を足しました）' : '') + '。「保存」を押すまで保存されません');
+}
+function initAct() {
+  var btn = $('actFill');
+  if (btn) btn.addEventListener('click', onActFill);
+  ['f_workStyle', 'f_primarySite'].forEach(function (id) { var el = $(id); if (el) el.addEventListener('change', renderActDetail); });
+}
+
 /* 所属事業所の欄をこの方の値で作り直す。居宅（休止中）は付いている方にだけ出す＝外せる */
 function fillSites(r) {
   var ratios = siteRatiosOf(r);
@@ -1749,6 +1923,7 @@ function syncSiteRatios() {
       else bad++;
     }
   });
+  renderActDetail();
   var w = $('w_sites');
   if (!w) return;
   var msg = '';
@@ -6130,6 +6305,7 @@ function bindEvents() {
       $(id).addEventListener('input', onFormInput);
       $(id).addEventListener('change', onFormInput);
     });
+  initAct();
   /* 所属事業所（チェック＝所属／数値＝兼務比率）。外した事業所の比率は空にして押せなくする */
   SITE_UI.forEach(function (s) {
     var chk = $(s.chk), ri = $(s.ratio);
