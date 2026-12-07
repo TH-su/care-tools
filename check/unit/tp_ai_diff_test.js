@@ -6,6 +6,8 @@
    4. 初めはどれも決めていない。全部決めるまで確定できない。印刷済・署名済の期には書かない。作った後に直された欄は書かない
    5. 全部「採らない」なら計画は1バイトも変わらない
    6. 保存してあった案・記録は、知らない欄・形の違う行を捨てて読み直す
+   7. 2つの端末で重なった時、確定の記録は和集合・案は基準と比べた3方向（両方が変えたら相手）
+   8. 画面の欄の一覧（PLAN_KEYS・EVAL_KEYS）と部品の一覧は同じ
    ★名前はすべて記号的な架空のもの。実在の利用者名を書かないこと。
      node check/unit/tp_ai_diff_test.js */
 'use strict';
@@ -160,6 +162,108 @@ console.log('\n【5】AI に返してもらう形');
   t('reasons は {field, why} の配列（足りない・余分な鍵を許さない）', s.type === 'array' && s.items.additionalProperties === false &&
     s.items.required.join() === 'field,why');
   t('件数・文字数の制限は書かない（受け付けられないため）', JSON.stringify(s).indexOf('max') < 0);
+}
+
+console.log('\n【6】この期の達成度は、今の値が空でない時に空の返事を「一部」の案にしない（約束4）');
+{
+  const pr = D.buildProposal({ mode: 'fill_eval', out: { evalSelf: { shortAchievement: '', longAchievement: '', changes: '', issues: '' }, reasons: [] },
+    plan: plan({ shortAchievement: '達成', longAchievement: '' }), at: 'x' });
+  t('★今の値（達成）がある短期は案にしない', !pr.items.some((x) => x.f === 'shortAchievement'), pr.items);
+  t('今の値が空の長期は「一部」の案にする（今までどおり）', pr.items.some((x) => x.f === 'longAchievement' && x.after === '一部'), pr.items);
+  const bf = D.buildProposal({ mode: 'backfill', out: { plan: {}, evalSelf: { shortAchievement: '' }, reasons: [] }, plan: plan({ shortAchievement: '未達成' }), at: 'x' });
+  t('★間の期（backfill）のこの期の達成度も同じ', !bf.items.some((x) => x.part === 'self' && x.f === 'shortAchievement'), bf.items);
+}
+
+console.log('\n【7】今も入れられるか（isFresh）・仮の形（virtual）・言い直し（rewordItem）');
+{
+  const p = plan({ remarks: '今の備考' }), b = basePlan({ changes: '' });
+  t('この期の欄は今の値＝before の時だけ入れられる', D.isFresh({ part: 'plan', f: 'remarks', before: '今の備考' }, p, b) === true &&
+    D.isFresh({ part: 'plan', f: 'remarks', before: '前の備考' }, p, b) === false);
+  t('改行の違い（\\r\\n と \\n）は同じとみなす', D.isFresh({ part: 'plan', f: 'remarks', before: '今の備考' }, plan({ remarks: '今の備考' }), b) === true &&
+    D.isFresh({ part: 'plan', f: 'remarks', before: 'a\nb' }, plan({ remarks: 'a\r\nb' }), b) === true);
+  t('前の期の報告書欄は今も空の時だけ', D.isFresh({ part: 'base', f: 'changes', before: '' }, p, b) === true &&
+    D.isFresh({ part: 'base', f: 'issues', before: '' }, p, b) === false);
+  t('書く先が無ければ入れられない', D.isFresh({ part: 'base', f: 'changes', before: '' }, p, null) === false && D.isFresh(null, p, b) === false);
+  const q = plan({ remarks: '元', aiProposal: { v: 1 }, aiReviewLog: [{}] });
+  const v = D.virtual(q, { items: [{ part: 'plan', f: 'remarks', after: '案' }, { part: 'plan', f: 'programs.1.content', after: '案の体操' }, { part: 'self', f: 'changes', after: 'x' }] });
+  t('仮の形は計画書欄の案だけを当てる（報告書欄の案は当てない）', v.remarks === '案' && v.programs[1].content === '案の体操' && v.changes === '');
+  const vs = D.virtual(plan({ remarks: '元' }), { items: [{ part: 'plan', f: 'remarks', after: '採らない案', d: 'skip' }, { part: 'plan', f: 'homeExercise', after: '採る案', d: 'take' }] });
+  t('★「採らない」と決めた案は仮の形に当てない', vs.remarks === '元' && vs.homeExercise === '採る案');
+  t('★仮の形には案・記録を写さない・元の期は変えない', !('aiProposal' in v) && !('aiReviewLog' in v) && q.remarks === '元' && q.programs[1].content === '体操');
+  const pr = { items: [{ part: 'plan', f: 'shortGoalFunction', before: 'A', after: 'B', why: '理由', d: '' },
+    { part: 'plan', f: 'shortGoalActivity', before: 'C', after: 'D', why: '', d: 'skip' }] };
+  t('★もう決めた案は変えない（kept）', D.rewordItem(pr, 'shortGoalActivity', 'E', 'C', '言い直し') === 'kept' && pr.items[1].after === 'D');
+  t('空・今の値と同じ・案と同じ文は入れない（left）', D.rewordItem(pr, 'shortGoalFunction', '', 'A', 'w') === 'left' &&
+    D.rewordItem(pr, 'shortGoalFunction', 'A', 'A', 'w') === 'left' && D.rewordItem(pr, 'shortGoalFunction', 'B', 'A', 'w') === 'left');
+  t('まだ決めていない案は書き換え、理由を足す（done）', D.rewordItem(pr, 'shortGoalFunction', 'F', 'A', '言い直し') === 'done' && pr.items[0].after === 'F' && pr.items[0].why === '理由／言い直し' && pr.items[0].d === '');
+  t('無かった欄は新しい案（未決定）として足す', D.rewordItem(pr, 'longGoalFunction', 'G', '今の長期', '言い直し') === 'done' &&
+    pr.items[2].f === 'longGoalFunction' && pr.items[2].before === '今の長期' && pr.items[2].after === 'G' && pr.items[2].d === '');
+  t('知らない欄は足さない', D.rewordItem(pr, 'diagnosis', 'H', '', 'w') === 'left' && pr.items.length === 3);
+  t('無かった欄でも今の値と同じ文なら足さない', D.rewordItem(pr, 'longGoalActivity', '同じ', '同じ', 'w') === 'left' && pr.items.length === 3);
+}
+
+console.log('\n【8】元に戻した記録・2つの端末の記録の和集合・案の3方向');
+{
+  const u = D.undoEntry('2026-12-07T09:00:00Z', '職員甲');
+  t('「戻した」の1行（欄の名前も文も持たない）', u.act === 'undo' && u.take.length === 0 && u.by === '職員甲');
+  const n = D.normLog([u, { at: '1', by: 'x', act: 'other', take: [] }]);
+  t('★保存の形（normLog）で戻した印を残し、知らない印は捨てる', n[0].act === 'undo' && !('act' in n[1]));
+  const L1 = { at: '2026-12-07T01:00:00Z', by: '甲', mode: 'next', model: 'm', take: ['plan.remarks'], skip: [], stale: [] };
+  const L2 = Object.assign(clone(L1), { at: '2026-12-07T02:00:00Z', by: '乙' });
+  const L3 = Object.assign(clone(L1), { at: '2026-12-07T00:30:00Z', by: '丙' });
+  const un = D.unionLog([L1, L2], [L3, clone(L1)]);
+  t('★和集合（同じ行は1つ）・時刻の古い順', un.length === 3 && un.map((x) => x.by).join() === '丙,甲,乙', un);
+  t('片方が無くても読める', D.unionLog(null, [L1]).length === 1 && D.unionLog([L1], undefined).length === 1);
+  const many = []; for (let i = 0; i < 25; i++) many.push(Object.assign(clone(L1), { at: String(100 + i) }));
+  const many2 = []; for (let i = 0; i < 25; i++) many2.push(Object.assign(clone(L1), { at: String(200 + i) }));
+  const cut = D.unionLog(many, many2);
+  t('新しい方から ' + D.MAX_LOG + '件まで', cut.length === D.MAX_LOG && cut[cut.length - 1].at === '224' && cut[0].at === String(150 - D.MAX_LOG));
+  const P = { v: 1, mode: 'next', at: 'a', model: 'm', by: '甲', basePlanId: 'P1', items: [{ part: 'plan', f: 'remarks', before: '', after: 'x', why: '', d: '' }] };
+  const P2 = Object.assign(clone(P), { at: 'b' });
+  t('この端末が触っていなければ相手（消えていれば消えたまま）', D.mergeProposal(P, null, P, true).val === null && D.mergeProposal(null, P, null, true).val.at === 'a');
+  t('相手が触っていなければこの端末のまま', D.mergeProposal(P, null, null, true).val.at === 'a' && D.mergeProposal(null, P, P, true).val === null);
+  const both = D.mergeProposal(P, P2, null, true);
+  t('★両方が変えていれば相手を採り both', both.val.at === 'b' && both.both === true);
+  t('同じなら both にしない', D.mergeProposal(P, clone(P), null, true).both === false);
+  const dec = clone(P); dec.items[0].d = 'take';
+  t('採る／採らないの選びの違いも「変えた」に数える', D.mergeProposal(dec, P, P, true).val.items[0].d === 'take' && D.mergeProposal(P, dec, P, true).val.items[0].d === 'take');
+  t('基準の期が無い時は、片方にだけある案を残す', D.mergeProposal(P, null, null, false).val.at === 'a' && D.mergeProposal(null, P, null, false).val.at === 'a');
+}
+
+console.log('\n【9】画面（training-plan.html）の欄の一覧と、部品の一覧が同じ');
+{
+  const fs = require('fs');
+  const html = fs.readFileSync(process.env.TP_HTML || path.join(__dirname, '..', '..', 'training-plan.html'), 'utf8');
+  const grab = (name) => {
+    const re = new RegExp('^var ' + name + ' = (\\[[\\s\\S]*?\\]);', 'gm');
+    const out = []; let m;
+    while ((m = re.exec(html))) out.push(JSON.stringify(Function('return ' + m[1])()));
+    return out;
+  };
+  const pk = grab('PLAN_KEYS'), ek = grab('EVAL_KEYS');
+  t('★画面の PLAN_KEYS は部品と同じ（並びも）', pk.length === 1 && pk[0] === JSON.stringify(D.PLAN_KEYS), pk);
+  t('★画面の EVAL_KEYS（純関数の層と画面の本体の2か所）は部品と同じ', ek.length === 2 && ek.every((x) => x === JSON.stringify(D.EVAL_KEYS)), ek);
+  t('部品の計画書のプログラム欄は4行の内容', JSON.stringify(D.PROG_KEYS) === JSON.stringify(['programs.0.content', 'programs.1.content', 'programs.2.content', 'programs.3.content']));
+}
+
+console.log('\n【10】使い終わった案は生き返らない（再レビュー）・仮の形に当てる部分を選ぶ');
+{
+  const P = { v: 1, mode: 'next', at: '2026-12-07T01:00:00Z', model: 'm', by: '甲', basePlanId: 'P1', items: [{ part: 'plan', f: 'remarks', before: '', after: 'x', why: '', d: '' }] };
+  const tk = clone(P); tk.items[0].d = 'take';
+  const r1 = D.mergeProposal(null, tk, P, true);
+  t('★この端末に案が無く基準にある（使い終わった）時、相手が選びを変えただけ（at が同じ）なら案は無し', r1.val === null && r1.both === false, r1);
+  const np = Object.assign(clone(P), { at: '2026-12-07T05:00:00Z' });
+  const r2 = D.mergeProposal(null, np, P, true);
+  t('相手が作り直した（at が違う）時だけ相手の案を残す（知らせる）', r2.val && r2.val.at === np.at && r2.both === true, r2);
+  const LOG = [{ at: '2026-12-07T02:00:00Z', by: '甲', mode: 'next', model: 'm', take: ['plan.remarks'], skip: [], stale: [] }];
+  t('★確定の記録に案の at 以降の確定の行があれば、案は残さない（基準の無い期でも）', D.mergeProposal(null, P, null, false, LOG).val === null && D.mergeProposal(P, null, null, false, LOG).val === null);
+  t('確定より後に作り直した案は残す', D.mergeProposal(null, np, null, false, LOG).val.at === np.at);
+  t('「戻した」の行は確定に数えない', D.usedAfter([D.undoEntry('2026-12-07T09:00:00Z', '甲')], P.at) === false && D.usedAfter(LOG, P.at) === true && D.usedAfter(LOG, '') === false);
+  const q = plan({ remarks: '元', changes: '', issues: '' });
+  const pr = { items: [{ part: 'plan', f: 'remarks', after: '案', d: '' }, { part: 'self', f: 'changes', after: '自分の変化', d: '' }, { part: 'base', f: 'issues', after: '前の課題', d: '' }] };
+  const v1 = D.virtual(q, pr), v2 = D.virtual(q, pr, ['plan', 'self']), v3 = D.virtual(q, pr, ['base']);
+  t('★当てる部分を選べる（既定は計画書欄だけ・self・base も選べる）', v1.remarks === '案' && v1.changes === '' && v1.issues === '' &&
+    v2.remarks === '案' && v2.changes === '自分の変化' && v2.issues === '' && v3.remarks === '元' && v3.issues === '前の課題');
 }
 
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
