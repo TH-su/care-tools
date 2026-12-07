@@ -64,7 +64,11 @@ export function seed() {
         agencies: ['city', 'police', 'other'],
         agencyCity: '見本町の高齢者支援の担当課', agencyPolice: '見本警察署の生活安全課', agencyOther: '見本の地域包括支援センター',
         detail: LONG(40, '長い見本の文。発生時の様子をできるだけ具体的に書いた行'), cause: LONG(30, '長い見本の文。原因の分析の行'),
-        prevention: LONG(80, '長い見本の文。再発防止策の行で、とても長く書いた場合'), note: '見本の文。' } },
+        prevention: LONG(80, '長い見本の文。再発防止策の行で、とても長く書いた場合'), note: '見本の文。',
+        /* 再発防止策の実施の記録（2026-12-07・紙には出ない・集計の紙の「策の実施率」と一覧の画面の期限切れ・見直しの行の材料） */
+        measures: [{ text: '見本の策。夜の巡回を1回増やす', owner: '見本 職員', due: '2026-03-10', doneOn: '2026-03-09', reviewedOn: '2026-04-09', review: '見本の結果。続ける' },
+          { text: '見本の策。ベッドの高さを直す', owner: '見本 職員', due: '2026-03-25' },
+          { text: '見本の策。靴を替える', due: '2026-03-31', doneOn: '2026-04-02' }] } },
   ];
 }
 
@@ -153,7 +157,7 @@ export function routesFor(opt = {}) {
       if (/\/rest\/v1\/rpc\/my_account/.test(u)) return json({ role: 'office', mfa: false });
       if (/\/rest\/v1\/allowed_accounts/.test(u)) return json({ role: 'office', label: '' });
       if (/\/rest\/v1\/rpc\/app_access_mine/.test(u)) return json({ ok: true, role: 'office', rules: null, mine: null, updatedAt: null });
-      /* 期限の見張りと月ごとの集計の読み取り（表 acc_reports を直接・data は5つの鍵だけ・取り消した行も cancelled_at つき・offset と limit で頁に分ける） */
+      /* 期限の見張りと月ごとの集計の読み取り（表 acc_reports を直接・data は6つの鍵だけ（2026-12-07 に measures を足した）・取り消した行も cancelled_at つき・offset と limit で頁に分ける） */
       if (/\/rest\/v1\/acc_reports\b/.test(u) && req.method() === 'GET') {
         if (log) log.push({ name: 'acc_reports', body: u.slice(u.indexOf('?')) });
         const q = new globalThis.URL(u).searchParams, off = Number(q.get('offset')) || 0, lim = q.get('limit') == null ? Infinity : Number(q.get('limit'));
@@ -161,7 +165,8 @@ export function routesFor(opt = {}) {
           : (String(b.occurred_on).localeCompare(String(a.occurred_on)) || String(a.id).localeCompare(String(b.id)))))
           .map((r) => ({ id: r.id, resident_id: r.resident_id, resident_name: r.resident_name, occurred_on: r.occurred_on, report_kind: r.report_kind, report_no: r.report_no, submit_date: r.submit_date,
             prev_id: r.prev_id, updated_at: r.updated_at, cancelled_at: r.cancelled_at || null, kind: (r.data && r.data.kind) || null, place: (r.data && r.data.place) || null,
-            careLevel: (r.data && r.data.careLevel) || null, occurHour: (r.data && r.data.occurHour) || null, sent: r.data && 'sent' in r.data ? r.data.sent : null }));
+            careLevel: (r.data && r.data.careLevel) || null, occurHour: (r.data && r.data.occurHour) || null, sent: r.data && 'sent' in r.data ? r.data.sent : null,
+            measures: (r.data && r.data.measures) || null }));
         return json(rows.slice(off, off + lim));
       }
       const m = /\/rest\/v1\/rpc\/([a-z_]+)/.exec(u);

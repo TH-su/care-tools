@@ -360,6 +360,7 @@
 !/su-help-send.js
 !/help-stats.js
 !/check/help_find_e2e.mjs
+!/check/accident_measures_e2e.mjs
 !/help-img/
 /help-img/*
 !/help-img/*.webp

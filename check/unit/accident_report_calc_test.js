@@ -551,7 +551,8 @@ group('月ごとの集計');
     && C.monthStats(C.chainsOf([R('h2', { occurHour: '2' })], '2026-12-06'), '2026-03').groups[1].rows[0].cur === 1);
   t('発生場所（複数・その他はそのまま「その他」・未記入）', row('place', 'トイレ').cur === 1 && row('place', 'その他').cur === 1 && row('place', '未記入').cur === 1 && row('place', '居室（個室）').y12 === 2);
   t('要介護度（未記入）', row('careLevel', '要介護2').cur === 1 && row('careLevel', '未記入').cur === 1 && row('careLevel', '要支援1').prev === 1);
-  t('群の並びと名前', st.groups.map((x) => x.label).join() === '事故の種別,時間帯,発生場所,要介護度,再発の有無' && g('kind').rows.length === C.OPTS.kind.opts.length + 1 && g('kind').multi === true && g('band').multi === false);
+  /* 2026-12-07（本人指示）: 「同じ方の同じ種類の再発」の群を末尾に足した */
+  t('群の並びと名前', st.groups.map((x) => x.label).join() === '事故の種別,時間帯,発生場所,要介護度,再発の有無,同じ方の同じ種類の再発' && g('kind').rows.length === C.OPTS.kind.opts.length + 1 && g('kind').multi === true && g('band').multi === false);
   t('発生日の無い報告は数えず件数を notes に', st.notes.noDate === 1);
   t('年またぎ: 2027-01 の前月は 2026-12', (function () { const s2 = C.monthStats(C.chainsOf([R('y1', { occurred_on: '2026-12-31' }), R('y2', { resident_id: 'R9', occurred_on: '2027-01-01' })], '2027-01-05'), '2027-01'); return s2.prevYm === '2026-12' && s2.total.cur === 1 && s2.total.prev === 1 && s2.total.y12 === 2; })());
   t('月の形が違えば null', C.monthStats([], '2026-3') === null && C.monthStats([], '2026-13') === null);
@@ -585,6 +586,83 @@ group('月ごとの集計');
     const h1 = C.statsHtml(C.monthStats(ch2, '2026-03', { cap: 5000 })), h0 = C.statsHtml(C.monthStats(ch2, '2026-03'));
     return h1.indexOf('新しい方から5000件だけを数えています（それより古い分は数えていません）') >= 0 && h0.indexOf('件だけを数えています') < 0 && C.monthStats(ch2, '2026-03').notes.cap === 0;
   })());
+}
+
+
+say('15. 再発防止策の実施の記録・同じ種類の再発・策の実施率（2026-12-07 本人指示）');
+{
+  const TD = '2026-12-07';
+  /* 持ち方 */
+  t('measures は KEYS にあり、既定は空の並び', C.KEYS.indexOf('measures') >= 0 && Array.isArray(C.blankData().measures) && C.blankData().measures.length === 0);
+  const nm = C.normData({ measures: [{ text: ' 手すりを付ける ', owner: '架空 担当', due: '2026-12-01', doneOn: 'x', extra: 1 }, { text: '' }, 'abc', null, { review: 'a'.repeat(300) }] }).measures;
+  t('normData: 空の策・形の違う策は持たない・前後の空白は削らない・知らない項目は捨てる・日付でない値は空・字数を切る',
+    nm.length === 2 && nm[0].text === ' 手すりを付ける ' && nm[0].doneOn === '' && nm[0].extra === undefined && nm[1].review.length === 200 && Object.keys(nm[0]).sort().join() === 'doneOn,due,owner,review,reviewedOn,text', nm);
+  t('normData: 20 まで', C.normData({ measures: Array.from({ length: 25 }, (_, i) => ({ text: 's' + i })) }).measures.length === C.M_MAX && C.M_MAX === 20);
+  t('normData: 並びでなければ空', C.normData({ measures: 'x' }).measures.length === 0 && C.normData({ measures: { text: 'a' } }).measures.length === 0);
+  const rep0 = C.blankReport({ id: 'R1', name: '架空' }, TD);
+  t('空の策を足しただけでは保存した報告と同じ（変更なしと見る）', (function () { const a = JSON.parse(JSON.stringify(rep0)); a.data.measures = [C.blankMeasure()]; return C.sameReport(a, rep0); })());
+  t('策の文を変えると変更あり', (function () { const a = JSON.parse(JSON.stringify(rep0)); a.data.measures = [Object.assign(C.blankMeasure(), { text: 'a' })]; return !C.sameReport(a, rep0); })());
+  t('写した続報にも策は写る（数えるのは最終報告だけ）', (function () { const r = Object.assign({}, rep0, { id: 'A1', data: Object.assign(C.blankData(), { measures: [{ text: 'a', due: '2026-12-01' }] }) }); return C.followUp(r, 'final', TD).data.measures.length === 1; })());
+  t('紙・別紙には策を出さない', (function () {
+    const d = Object.assign(C.blankData(), { measures: [{ text: 'ZZ策のもじ', owner: 'ZZ担当' }] });
+    return C.paperHtml({ data: d, kind: 'final', fac: null, over: {} }).indexOf('ZZ') < 0 && JSON.stringify(C.sheetItems(d, ['prevention'], null)).indexOf('ZZ') < 0;
+  })());
+  t('未記入の数は変わらない', JSON.stringify(C.missing(C.blankData())) === JSON.stringify(C.missing(Object.assign(C.blankData(), { measures: [{ text: 'a' }] }))));
+  /* 確かめ */
+  const chk = (ms) => C.checkReport(Object.assign({}, rep0, { data: Object.assign(C.blankData(), { measures: ms }) }));
+  t('確かめ: 策の文が無い策・実施の前の見直し・実施より前の見直し・日付の形・字数', chk([{ owner: 'a' }]).some((x) => /策の中身/.test(x)) && chk([{ text: 'a', reviewedOn: '2026-12-01' }]).some((x) => /実施した日を入れてから/.test(x))
+    && chk([{ text: 'a', doneOn: '2026-12-05', reviewedOn: '2026-12-01' }]).some((x) => /実施した日より前/.test(x)) && chk([{ text: 'a', due: '2026/12/01' }]).some((x) => /期限の形/.test(x))
+    && chk([{ text: 'a'.repeat(201) }]).some((x) => /200 字/.test(x)) && chk([{ text: 'a', owner: 'b', due: '2026-12-01', doneOn: '2026-12-02', reviewedOn: '2027-01-02', review: 'よい' }]).length === 0
+    && chk(Array.from({ length: 21 }, () => ({ text: 'a' }))).some((x) => /20 まで/.test(x)) && chk([C.blankMeasure()]).length === 0);
+  /* 見直しの日と状態 */
+  t('見直しの日＝1か月後（月末は丸める・うるう年・年またぎ）', C.reviewDueOf('2026-01-31') === '2026-02-28' && C.reviewDueOf('2028-01-31') === '2028-02-29' && C.reviewDueOf('2026-12-15') === '2027-01-15'
+    && C.reviewDueOf('2026-03-31') === '2026-04-30' && C.reviewDueOf('') === '' && C.reviewDueOf('2026-02-30') === '');
+  const S = (m) => C.measureState(m, TD).state;
+  t('状態: 期限切れは今日より前だけ（今日ちょうどは期限内）・期限なし', S({ due: '2026-12-06' }) === 'over' && S({ due: '2026-12-07' }) === 'open' && S({}) === 'nodue');
+  t('状態: 今日より後の実施した日は実施していない扱い', S({ due: '2026-12-01', doneOn: '2026-12-08' }) === 'over');
+  t('状態: 見直しの日が今日以前で見直していない＝見直しの時期・まだ先＝待ち・見直した日がある＝済み', S({ doneOn: '2026-11-07' }) === 'review' && S({ doneOn: '2026-11-08' }) === 'wait'
+    && S({ doneOn: '2026-10-01', reviewedOn: '2026-11-01' }) === 'reviewed' && C.measureState({ doneOn: '2026-11-07' }, TD).date === '2026-12-07');
+  /* 鎖と見張り */
+  const R = (id, o) => Object.assign({ id, resident_id: 'R1', resident_name: '架空 花子', occurred_on: '2026-10-01', report_kind: 'first', report_no: null, submit_date: '2026-10-02', prev_id: null, updated_at: '2026-10-02T00:00:00Z', cancelled_at: null, kind: ['fall'], sent: true }, o);
+  const MS = [{ text: '見守りを増やす', owner: '架空 職員', due: '2026-11-30' }, { text: 'センサーを置く', due: '2026-12-20' }, { text: '靴を替える', due: '2026-11-01', doneOn: '2026-11-01' }, { text: '済み', doneOn: '2026-10-01', reviewedOn: '2026-11-01' }];
+  const rows = [R('a1'), R('a2', { prev_id: 'a1', report_kind: 'final', measures: MS })];
+  const ch = C.chainsOf(rows, TD);
+  t('鎖の策は最終報告の策', ch.length === 1 && ch[0].measures.length === 4);
+  t('最終報告でない鎖の策は数えない（写した第n報の策と二重に数えない）', C.chainsOf([R('b1', { report_kind: 'nth', report_no: 2, measures: MS })], TD)[0].measures.length === 0);
+  t('最終報告を取り消したら、その策は数えない', C.chainsOf([R('a1'), R('a2', { prev_id: 'a1', report_kind: 'final', measures: MS, cancelled_at: '2026-12-01T00:00:00Z' })], TD)[0].measures.length === 0);
+  const mw = C.measureWatch(ch, TD);
+  t('見張り: 期限切れと見直しの時期だけ・日付の早い順', mw.map((w) => w.state + ':' + w.date).join() === 'over:2026-11-30,review:2026-12-01' && mw[0].latestId === 'a2' && mw[0].text === '見守りを増やす' && mw[0].days === -7, mw);
+  t('見張り: 施設情報の期限が無くても数える（期限の見張りと別）', C.watchList(ch, null, TD).length === 0 && mw.length === 2);
+  /* メニューの控え */
+  const md = C.menuDue([], TD, ch), mo = JSON.parse(md);
+  t('控え: 策の期限（実施していない）と見直しの日（実施済み・見直していない）の日付だけ・早い順', JSON.stringify(mo.mDue) === '["2026-11-30","2026-12-20"]' && JSON.stringify(mo.mRev) === '["2026-12-01"]' && mo.due.length === 0 && mo.open === 0, mo);
+  t('控え: 策の文・担当・氏名・番号を入れない', md.indexOf('見守り') < 0 && md.indexOf('架空') < 0 && md.indexOf('R1') < 0 && md.indexOf('a2') < 0);
+  t('控え: chains を渡さなければ前の形（策の鍵なし）', JSON.parse(C.menuDue([], TD)).mDue === undefined);
+  t('控えに書く物があるか', C.menuDueHas(md) && !C.menuDueHas(C.menuDue([], TD, [])) && C.menuDueHas(C.menuDue([{ due: '2026-12-10' }], TD, [])) && !C.menuDueHas('x'));
+  /* 同じ種類の再発 */
+  const rr = (id, occ, kind, res) => R(id, { occurred_on: occ, kind, resident_id: res || 'R1' });
+  const ch2 = C.chainsOf([rr('k1', '2026-01-10', ['fall']), rr('k2', '2026-06-10', ['med']), rr('k3', '2026-09-10', ['fall', 'pica']), rr('k4', '2026-10-10', ['other']), rr('k5', '2026-11-10', ['other', 'unknown']),
+    rr('k6', '2026-11-20', ['med'], 'R2'), rr('k7', '2027-11-01', ['fall'])], TD);
+  const by = (id) => ch2.filter((c) => c.rootId === id)[0];
+  t('同じ種類の再発: 同じ方・1年以内・種別が1つ以上重なる', by('k3').recurSame === true && by('k3').recur === true && by('k2').recur === true && by('k2').recurSame === false && by('k1').recurSame === false);
+  t('同じ種類の再発: 「その他」「不明」どうしは同じ種類に数えない・別の方は数えない・1年を過ぎたら数えない', by('k5').recur === true && by('k5').recurSame === false && by('k6').recurSame === false && by('k7').recurSame === false);
+  t('同じ種類の再発: 種別が空なら偽', C.chainsOf([rr('e1', '2026-01-01', []), rr('e2', '2026-02-01', [])], TD).every((c) => c.recurSame === false));
+  const st2 = C.monthStats(ch2, '2026-09', { today: TD }), gs = st2.groups.filter((g) => g.key === 'recurSame')[0];
+  t('集計: 同じ方の同じ種類の再発の群（今月・12か月）', gs && gs.rows[0].cur === 1 && gs.rows[1].cur === 0 && gs.rows[0].y12 === 1 && gs.rows[0].y12 + gs.rows[1].y12 === st2.total.y12, gs);
+  /* 策の実施率 */
+  const MR = [{ text: 'a', due: '2026-11-05', doneOn: '2026-11-04' }, { text: 'b', due: '2026-11-10', doneOn: '2026-11-20' }, { text: 'c', due: '2026-11-15' }, { text: 'd', due: '2026-11-30', doneOn: '2026-12-08' },
+    { text: 'e', due: '2026-12-07' }, { text: 'f', due: '2026-12-20', doneOn: '2026-12-01' }, { text: 'g' }, { text: 'h', due: '2026-10-10', doneOn: '2026-10-10' }];
+  const chR = C.chainsOf([R('m1', { report_kind: 'final', measures: MR })], TD);
+  const sR = C.monthStats(chR, '2026-11', { today: TD }).measures;
+  t('実施率: 期限の月で数え、期限の来た策（期限が今日より前か実施済み）を分母に・今日より後の実施した日は実施していない',
+    sR.cur.due === 4 && sR.cur.done === 2 && sR.cur.ontime === 1 && sR.cur.rate === 50 && sR.prev.due === 1 && sR.prev.rate === 100 && sR.y12.due === 5 && sR.y12.done === 3 && sR.y12.rate === 60, sR);
+  const sD = C.monthStats(chR, '2026-12', { today: TD }).measures;
+  t('実施率: 期限がまだ来ていない策は数えず、実施済みなら数える・期限の無い策は数えない', sD.cur.due === 1 && sD.cur.done === 1 && sD.cur.rate === 100 && sD.noDue === 1, sD);
+  t('実施率: 分母0は null（「—」）', C.monthStats(chR, '2025-01', { today: TD }).measures.cur.rate === null);
+  t('実施率: 今日を渡さなければ数えない（前の呼び方）', C.monthStats(chR, '2026-11').measures === null);
+  const html = C.statsHtml(C.monthStats(chR, '2026-11', { today: TD })), html0 = C.statsHtml(C.monthStats(chR, '2025-01', { today: TD }));
+  t('集計の HTML: 策の実施率の表（率は % ・分母0は —）と同じ種類の再発の群', /策の実施率<\/th><td class="as-n">50%<\/td>/.test(html) && /期限の来た策/.test(html) && /同じ方の同じ種類の再発/.test(html) && /策の実施率<\/th><td class="as-n as-z">—<\/td>/.test(html0));
+  t('集計の HTML に策の文・担当・氏名を出さない', (function () { const h = C.statsHtml(C.monthStats(ch, '2026-11', { today: TD })); return h.indexOf('見守り') < 0 && h.indexOf('架空') < 0 && h.indexOf('センサー') < 0; })());
 }
 
 say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');

@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-wC9uD0MJEj9fabLgZkF4n1nzpGsCKI7g+StBr5+mSDk=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-Ls3mYbUnS85xVVf6s8BA4CaostCeJ8QAPkrYANzzsTw=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <!-- 検索エンジンにこのページと配下ツールを辿らせない。
@@ -550,7 +550,7 @@ main {
      "note": "行政へ出す事故の報告",
      "officeOnly": true,
      "due": "acc_menu_due",
-     "_why": "事故報告書（2026-11-28 本人指示）。due: 事故報告書の画面が事務所の端末で読み込めた時に残した提出の期限（acc_menu_due・期限の日付と期限を数えられない件数と数えた日だけ・氏名と番号なし）の札「期限切れn・次はあとn日・期限を数えられないn」（2026-12-06 本人指示・ほかの札と同じく現場端末では読まない）。行政の様式（自社で手を入れた版）を写した紙を、入居者マスタの値を入れて書き、利用者ごとに残して印刷する。区分の末尾に足す（途中へ挿すと上の指定ペアの行割りが崩れる）。officeOnly: 入居者の状態・事故の中身を扱う事務所業務のため現場端末では出さない（アプリ側も現場端末では何も読まず、ログインの役割を su-app-gate.js で確かめる＝二重）"
+     "_why": "事故報告書（2026-11-28 本人指示）。due: 事故報告書の画面が事務所の端末で読み込めた時に残した提出の期限（acc_menu_due・期限の日付と期限を数えられない件数と数えた日だけ・氏名と番号なし）の札「期限切れn・次はあとn日・期限を数えられないn」（2026-12-06 本人指示・ほかの札と同じく現場端末では読まない）と、最終報告で決めた再発防止策の「策の期限切れn・策の見直しn」（2026-12-07 本人指示）。行政の様式（自社で手を入れた版）を写した紙を、入居者マスタの値を入れて書き、利用者ごとに残して印刷する。区分の末尾に足す（途中へ挿すと上の指定ペアの行割りが崩れる）。officeOnly: 入居者の状態・事故の中身を扱う事務所業務のため現場端末では出さない（アプリ側も現場端末では何も読まず、ログインの役割を su-app-gate.js で確かめる＝二重）"
     }
    ]
   },
@@ -689,7 +689,9 @@ main {
      cm（2026-11-13 代表者の決定・担当者会議の記録・仮置き）: {"v":1,"at":…,"cm":true,"overdue":n,"soon":n} は前回から6か月の期限で、
      「期限切れn・30日以内n（6か月の分だけ・m/d時点）」と書く（認定の更新・区分変更・退院の後は数えていないため、注記で分かるようにする）
      acc（2026-12-06 本人指示・事故報告書）: {"v":1,"at":…,"acc":true,"due":["YYYY-MM-DD"…（500件まで）],"open":n} は提出の期限の日付と、期限を数えられない件数（最終報告の日数が施設情報に無い・発生日が無い）。
-     今日の日付で数え、「期限切れa・次はあとd日（今日なら「今日まで」）・期限を数えられないn（m/d時点）」と書く。形が1つでも違えば出さない */
+     今日の日付で数え、「期限切れa・次はあとd日（今日なら「今日まで」）・期限を数えられないn（m/d時点）」と書く。形が1つでも違えば出さない
+       再発防止策（2026-12-07 本人指示）: 任意の "mDue":[実施していない策の期限…（500件まで）]・"mRev":[実施済みで見直していない策の見直しの日…（500件まで）] は、
+       今日より前の期限を「策の期限切れn」、今日以前の見直しの日を「策の見直しn」と足す（鍵の無い前の控えは今までどおり・形が違えば全部出さない） */
   function dueText(raw, today, role) {
     var d;
     try { d = JSON.parse(raw); } catch (e) { return ''; }
@@ -735,6 +737,17 @@ main {
       if (od > 0) acp.push('期限切れ' + od);
       if (next !== null) acp.push(next === 0 ? '今日まで' : '次はあと' + next + '日');
       if (d.open > 0) acp.push('期限を数えられない' + d.open);
+      var mCount = function (arr, today0) {
+        if (arr == null) return 0;
+        if (!Array.isArray(arr) || arr.length > 500) return -1;
+        var c = 0;
+        for (var b = 0; b < arr.length; b++) { var bn = typeof arr[b] === 'string' ? dueDay(arr[b]) : null; if (bn === null) return -1; if (today0 ? bn <= tdn : bn < tdn) c++; }
+        return c;
+      };
+      var mo1 = mCount(d.mDue, false), mr1 = mCount(d.mRev, true);
+      if (mo1 < 0 || mr1 < 0) return '';
+      if (mo1 > 0) acp.push('策の期限切れ' + mo1);
+      if (mr1 > 0) acp.push('策の見直し' + mr1);
       return acp.length ? acp.join('・') + when : '';
     }
     if (d.eq != null) {
