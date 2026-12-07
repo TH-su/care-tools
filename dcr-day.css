@@ -1,0 +1,47 @@
+/* デイ利用表「当日の変更」のタブの見た目（dcr-day.js が描く・画面だけ・印刷しない）。
+   名前はすべて dd- の頭か #dcrDayBox の中だけで書く（ほかの5タブ・紙に当てない）。色はデイ利用表の :root の名前だけを使う。 */
+@media print { #sc-today { display: none !important; } }
+@media screen {
+  #dcrDayBox { max-width: 860px; margin: 0 auto; font-size: 1rem; line-height: 1.6; color: var(--g9); }
+  #dcrDayBox .dd-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+  #dcrDayBox .dd-lab { font-weight: 700; display: block; margin-bottom: 4px; }
+  #dcrDayBox .dd-head .dd-lab { display: inline; margin: 0; }
+  #dcrDayBox .dd-sel, #dcrDayBox .dd-in { min-height: 44px; font-size: 1rem; padding: 6px 10px; border: 1px solid var(--g6); border-radius: 8px; background: #fff; color: var(--g9); }
+  #dcrDayBox .dd-note-in { width: 100%; max-width: 32em; }
+  #dcrDayBox .dd-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 8px 16px;
+    font-size: 1rem; border: 1px solid var(--g6); border-radius: 8px; background: #fff; color: var(--g9); cursor: pointer; text-decoration: none; }
+  #dcrDayBox .dd-btn:disabled { opacity: .5; cursor: default; }
+  #dcrDayBox .dd-btn:focus-visible, #dcrDayBox .dd-sel:focus-visible, #dcrDayBox .dd-in:focus-visible, #dcrDayBox input:focus-visible { outline: 3px solid var(--pri); outline-offset: 2px; }
+  #dcrDayBox .dd-pri { background: var(--pri); border-color: var(--pri); color: #fff; font-weight: 700; }
+  #dcrDayBox .dd-sec { background: #fff; border-radius: var(--r); box-shadow: var(--sh); padding: 14px 16px; margin-bottom: 14px; }
+  #dcrDayBox .dd-h { font-size: 1.0625rem; margin: 0 0 10px; }
+  #dcrDayBox .dd-empty, #dcrDayBox .dd-sum { color: var(--g8); margin: 6px 0 0; }
+  #dcrDayBox .dd-gate { background: var(--pri-l); border-left: 4px solid var(--pri); padding: 10px 12px; margin: 0 0 12px; border-radius: 6px; }
+  #dcrDayBox .dd-err { color: var(--ng); font-weight: 700; margin: 6px 0 0; }
+  #dcrDayBox .dd-tbl { width: 100%; border-collapse: collapse; }
+  #dcrDayBox .dd-tbl th, #dcrDayBox .dd-tbl td { border-bottom: 1px solid var(--g3); padding: 8px 6px; text-align: left; vertical-align: top; }
+  #dcrDayBox .dd-tbl th { font-size: .9375rem; color: var(--g8); }
+  #dcrDayBox .dd-tbl tr.dd-chg td { background: var(--pri-l); }
+  #dcrDayBox .dd-tbl td.dd-off { font-weight: 700; color: var(--ng); }
+  #dcrDayBox .dd-list { list-style: none; margin: 0; padding: 0; }
+  #dcrDayBox .dd-item { border: 1px solid var(--g3); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+  #dcrDayBox .dd-row1 { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+  #dcrDayBox .dd-who { font-weight: 700; }
+  #dcrDayBox .dd-badge { font-size: .9375rem; padding: 0 8px; border-radius: 999px; border: 1px solid currentColor; font-weight: 700; }
+  #dcrDayBox .dd-b-pending { color: #8a4b00; }
+  #dcrDayBox .dd-b-approved { color: var(--ok); }
+  #dcrDayBox .dd-b-rejected { color: var(--ng); }
+  #dcrDayBox .dd-b-withdrawn { color: var(--g7); }
+  #dcrDayBox .dd-note, #dcrDayBox .dd-rec { color: var(--g8); font-size: .9375rem; }
+  #dcrDayBox .dd-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  #dcrDayBox .dd-kinds { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 10px; }
+  #dcrDayBox .dd-radio, #dcrDayBox .dd-check { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+  #dcrDayBox .dd-radio input, #dcrDayBox .dd-check input { width: 22px; height: 22px; }
+  #dcrDayBox .dd-field { margin-bottom: 10px; }
+  #dcrDayBox .dd-times { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+  #dcrDayBox .dd-send { margin-top: 6px; }
+}
+@media screen and (max-width: 700px) {
+  #dcrDayBox .dd-tbl th:nth-child(2), #dcrDayBox .dd-tbl td:nth-child(2) { display: none; }
+  #dcrDayBox .dd-sel { max-width: 100%; }
+}

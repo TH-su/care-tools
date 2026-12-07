@@ -505,6 +505,8 @@ const CENSUS = {
   ],
   "connection-settings.html": [],
   "daycare-roster.html": [],
+  "dcr-day-calc.js": [],
+  "dcr-day.js": [],   // 当日の変更（2026-12-07）: 文字は textContent だけで入れる
   "facesheet.html": [
     [E, "gb.innerHTML=html"],   // 家族構成図の枠: ほかの端末から届いた絵（JPEG の data URL だけ）を esc を通して img に入れる（統合 0056）
     [E, "box.innerHTML=mealHtml(q)"],

@@ -101,6 +101,7 @@ GitHub Pages で公開している **公開リポジトリ** です。読み手�
 - `.claude/rules/ats.md` … 採用管理（ats.html）の保存・職員マスタへの登録・保管期限・カレンダー・応募の知らせ
 - `.claude/rules/admission.md` … 入居申込・調整のご家族の行の番号と統合・上書きの確かめの後の捨て方
 - `.claude/rules/care-schedule.md` … 週間計画の描き方と介護度
+- `.claude/rules/daycare-roster.md` … デイ利用表の当日の変更（申し出・事務所の承認・週間計画のその日の予定への反映・`dcr-day.js`・`dcr-day-calc.js`・共通 DB 統合 0180）
 - `.claude/rules/work-schedule.md` … ワークスケジュールの24時間配置表
 - `.claude/rules/weight-record.md` … 体重管理の保存先とログインしていない端末の帯
 
