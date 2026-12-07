@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-O+NOWX7WFKvpy+l1TJGlr/coQuIJYRRwYMy9EPMTwCE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-AeJUrphHGfyFuiCsYsJt7ogu1kyUOBXirl3kgMAoWb4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
@@ -11,7 +11,7 @@
 <link rel="preload" as="script" href="su-res-read.js?v=2026-12-03">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
-<link rel="preload" as="script" href="accident-report-calc.js?v=2026-12-06">
+<link rel="preload" as="script" href="accident-report-calc.js?v=2026-12-07">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
@@ -31,7 +31,7 @@
 <script src="su-res-read.js?v=2026-12-03"></script>
 <script src="su-print.js?v=2026-11-13"></script>
 <script src="su-dialog.js?v=2026-11-14.2"></script>
-<script src="accident-report-calc.js?v=2026-12-06"></script>
+<script src="accident-report-calc.js?v=2026-12-07"></script>
 <style>
 /* 事故報告書（2026-11-28 本人指示）。画面は「つむぐケアの型」（su-theme.css の藍と生成り）でライト固定。
    文字は 17px・押せる所は 44px 以上・フォーカスは 3px の枠。塗りのボタンは「保存する」の1つだけ。
@@ -265,6 +265,24 @@ body.sur-has-fab main{padding-bottom:96px}
 .due-ng{color:var(--ng); font-weight:700; padding:12px 4px; margin:0}
 .due-rule{margin:12px 0 0; padding:10px 4px 0; border-top:1px solid var(--line); font-size:.9375rem; color:var(--ink2)}
 .due-rule p{margin:0}
+.due-sub{font-size:1rem; margin:16px 0 0; padding:12px 4px 0; border-top:1px solid var(--line)}
+.due-sub:first-child{margin-top:0; padding-top:0; border-top:0}
+.due-list .mt{grid-column:2; font-size:.9375rem; color:var(--ink); overflow-wrap:anywhere}
+/* ── 再発防止策の実施の記録（2026-12-07 本人指示・画面だけ。紙には出さない。型の名前は ms-） ── */
+.ms-box{margin:14px 0 0; padding:12px 0 0; border-top:1px solid var(--line)}
+.ms-box > h3{font-size:1rem; margin:0 0 4px}
+.ms-box > .hint{display:block; margin:0 0 10px}
+.ms-list{list-style:none; margin:0; padding:0; display:grid; gap:12px}
+.ms-i{border:1px solid var(--line2); border-radius:10px; padding:10px 12px; background:#fff}
+.ms-hd{display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; justify-content:space-between; margin:0 0 8px}
+.ms-hd b{font-size:1rem}
+.ms-st{font-size:.9375rem; font-weight:700; color:var(--ink2)}
+.ms-st.over,.ms-st.review{color:var(--ng)}
+.ms-i textarea,.ms-i input[type=text]{width:100%}
+.ms-i .fld{margin:0 0 10px}
+.ms-add{margin:12px 0 0}
+.ms-note{color:var(--ink2); font-size:.9375rem; margin:12px 0 0}
+@media print{ .ms-box{display:none!important} }
 .recent .wt{display:block; font-size:.9375rem; font-weight:600; color:var(--ink2)}
 .recent .wt.over{color:var(--ng); font-weight:700}
 .stats-bar{display:flex; flex-wrap:wrap; gap:10px 14px; align-items:flex-end; padding:4px 0 12px; border-bottom:1px solid var(--line); margin:0 0 16px}
@@ -294,7 +312,7 @@ input[type=month]:focus{border-color:var(--ink)}
 }
 @media (max-width:700px){
   .due-list button{grid-template-columns:1fr}
-  .due-list .wl{grid-column:1}
+  .due-list .wl, .due-list .mt{grid-column:1}
   .stats-body{padding:12px}
   .as-t th,.as-t td{padding:5px 4px}
   .as-t .as-n{width:3.4em}
@@ -392,13 +410,15 @@ input[type=month]:focus{border-color:var(--ink)}
   #a-stats-print .as-title{font-size:1.5em; margin:0 0 .2em; letter-spacing:.04em}
   #a-stats-print .as-period,#a-stats-print .as-multi,#a-stats-print .as-notes{color:#000; font-size:.9em}
   #a-stats-print .as-fac{font-size:10px}
-  #a-stats-print .as-grid{display:block; margin:.6em 0 0}
+  /* 2026-12-07: 策の実施率と同じ種類の再発の表を足して1枚に収まらなくなったので、紙では表を2列に並べる（画面は今のまま） */
+  #a-stats-print .as-grid{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 6mm; align-items:start; margin:.6em 0 0}
   #a-stats-print .as-t{margin:0 0 .7em; font-size:1em; break-inside:avoid}
   #a-stats-print .as-cap{color:#000; padding:0 0 .2em}
   #a-stats-print .as-t th,#a-stats-print .as-t td{padding:.15em .4em; border-bottom:1px solid #999; color:#000}
   #a-stats-print .as-t thead th{border-bottom:1px solid #000; font-size:1em}
   #a-stats-print .as-t td.as-z{color:#555}
-  #a-stats-print .as-t .as-n{width:7em}
+  #a-stats-print .as-t .as-n{width:4.2em}
+  #a-stats-print .as-grid .as-t thead .as-n{white-space:normal}
   #a-stats-print .as-notes{margin:.6em 0 0}
 }
 </style>
@@ -436,9 +456,9 @@ input[type=month]:focus{border-color:var(--ink)}
         <ul class="res-list" id="a-res"></ul>
       </section>
       <div class="home-side">
-        <!-- 提出の期限（施設情報の accidentReport.deadlines がある時だけ数える・2026-12-06） -->
+        <!-- 提出の期限（施設情報の accidentReport.deadlines がある時だけ数える・2026-12-06）と、再発防止策の期限切れ・見直しの時期（2026-12-07） -->
         <section class="panel" aria-labelledby="a-due-h">
-          <h2 id="a-due-h">提出の期限</h2>
+          <h2 id="a-due-h">提出の期限・再発防止策</h2>
           <div id="a-due"></div>
         </section>
         <section class="panel" aria-labelledby="a-recent-h">
@@ -554,7 +574,7 @@ var over={};           // 紙で最小の大きさでも収まらず別紙へ回
 var pane='form', printOn=false, saving=false, loading=false;
 /* 提出の期限の見張りと月ごとの集計（2026-12-06）。読んだ行はメモリだけ（端末に残さない） */
 var sub='home';          // 'home'（入居者を選ぶ前）・'stats'（月ごとの集計）・'work'（報告を書く）
-var chainRows=[], chainState='loading', chainCapped=false, chains=[], watch=[], dlInfo=null;
+var chainRows=[], chainState='loading', chainCapped=false, chains=[], watch=[], mwatch=[], dlInfo=null;
 var chainRead='loading';   // 期限の材料の読み取りそのもの（'loading'・'ok'・'ng'）。chainState はこれと一覧から applyChains_ が決める
 var chainSeq=0, listSeq=0;  // 読み直しの番号（いちばん新しい読み直しの応答だけ使う）
 var chainPending=false;     // いちばん新しい期限の材料の読み取りがまだ返っていない間は真（0件の守りを当てない）
@@ -584,11 +604,12 @@ function rpc_(name,args){
     return r?r.data:null;
   });
 }
-/* 期限の見張りと月ごとの集計の材料（2026-12-06）。表 acc_reports を直接読む（読むだけ）。data は kind・place・careLevel・occurHour・sent の5つの鍵だけ
-   （自由記述・その他（　）の中は読まない）。取り消した報告も cancelled_at つきで読む（途中の報告を取り消しても鎖をつなぐため。数えるのは calc の chainsOf が取り消していない行だけ）。
+/* 期限の見張りと月ごとの集計の材料（2026-12-06）。表 acc_reports を直接読む（読むだけ）。data は kind・place・careLevel・occurHour・sent・measures の6つの鍵だけ
+   （自由記述・その他（　）の中は読まない。measures（再発防止策の実施の記録・2026-12-07）の策の文と担当は、一覧の画面の「再発防止策」の行にだけ使い、
+   メニューの控えと集計には日付と件数しか出さない＝calc の menuDue・monthStats）。取り消した報告も cancelled_at つきで読む（途中の報告を取り消しても鎖をつなぐため。数えるのは calc の chainsOf が取り消していない行だけ）。
    新しい方から1000件ずつ読み、返った行が1000件未満なら止める。全部で5000件まで（達したら capped） */
 var ACC_CAP=5000, ACC_PAGE=1000;
-var ACC_SEL='id,resident_id,resident_name,occurred_on,report_kind,report_no,submit_date,prev_id,updated_at,cancelled_at,kind:data->kind,place:data->place,careLevel:data->careLevel,occurHour:data->occurHour,sent:data->sent';
+var ACC_SEL='id,resident_id,resident_name,occurred_on,report_kind,report_no,submit_date,prev_id,updated_at,cancelled_at,kind:data->kind,place:data->place,careLevel:data->careLevel,occurHour:data->occurHour,sent:data->sent,measures:data->measures';
 function readChains_(){
   var rows=[];
   var page=function(from){
@@ -750,15 +771,17 @@ function takeChains_(){
   dlInfo=C.deadlinesOf(facAr_()).dl;
   chains=chainState==='ok'?C.chainsOf(chainRows,t):[];
   watch=chainState==='ok'?C.watchList(chains,dlInfo,t):[];
+  mwatch=chainState==='ok'?C.measureWatch(chains,t):[];
 }
-/* メニューの札の控え（acc_menu_due）。読み込めて期限がある時だけ書き（同じ値なら書かない）、期限が施設情報に無い時は消す。
+/* メニューの札の控え（acc_menu_due）。読み込めた時だけ、提出の期限（施設情報に期限がある時だけ）と再発防止策の日付を書き（同じ値なら書かない）、
+   書く物が何も無い時（施設情報に期限が無く、策の日付も無い）は消す（2026-12-07・策は施設情報の期限に関わらず数える）。
    施設情報が読めていない時と、期限の材料を読めなかった時は書きも消しもしない */
 function saveMenuDue_(){
   var F=window.SUFacility;
   try{ if(!F||typeof F.ready!=='function'||!F.ready()) return; }catch(e){ note_('施設情報',e); return; }
-  if(!dlInfo){ if(lsGet(C.MENU_DUE_KEY)!==null) lsDel(C.MENU_DUE_KEY); return; }
   if(chainState!=='ok') return;
-  var v=C.menuDue(watch,today_()); if(!v) return;
+  var v=C.menuDue(dlInfo?watch:[],today_(),chains); if(!v) return;
+  if(!dlInfo&&!C.menuDueHas(v)){ if(lsGet(C.MENU_DUE_KEY)!==null) lsDel(C.MENU_DUE_KEY); return; }
   if(lsGet(C.MENU_DUE_KEY)!==v) lsSet(C.MENU_DUE_KEY,v);
 }
 function takeHosp_(d){
@@ -829,7 +852,21 @@ function paintDue_(){
       '<p>'+esc('最終報告：'+(dlInfo.finalDays?'発生日の翌日から数えて'+dlInfo.finalDays+'日目まで'+(dlInfo.finalNote?'（'+dlInfo.finalNote+'）':''):'日数が施設情報に無いため、まだの件数だけ出します'))+'</p>'+
       '<p><a href="'+esc(dlInfo.sourceUrl)+'" target="_blank" rel="noopener noreferrer">出典</a>'+esc('（確かめた日 '+ck.y+'/'+ck.m+'/'+ck.d+'）')+'</p></div>';
   }
-  box.innerHTML=h;
+  box.innerHTML=h+measuresHtml_();
+}
+/* 再発防止策の期限切れ・見直しの時期（2026-12-07）。施設情報の期限に関わらず出す。押すとその事故のいちばん新しい報告（最終報告）を開く */
+function measuresHtml_(){
+  var h='<h3 class="due-sub">再発防止策（期限切れ・見直しの時期）</h3>';
+  if(chainState==='loading') return h+'<p class="due-none">読み込んでいます…</p>';
+  if(chainState!=='ok') return h+((facOk_()&&dlInfo)?'<p class="due-ng">再発防止策を数えられませんでした。上の「読み直す」を押してください。</p>':'<div class="due-ngrow"><p class="due-ng">再発防止策を数えられませんでした。読み直してください。</p><button type="button" class="btn sm" data-act="due-reload">読み直す</button></div>');
+  if(!mwatch.length) return h+'<p class="due-none">期限切れ・見直しの時期の策はありません（最終報告に担当・期限を入れた策を数えます）。</p>';
+  return h+'<ul class="due-list">'+mwatch.map(function(w){
+    var lab=w.state==='over'?'期限切れ（期限 '+dueMd_(w.date)+'・'+C.daysText(w.days)+'）':'見直しの時期（'+dueMd_(w.date)+'から）';
+    return '<li><button type="button" data-act="open-recent" data-rid="'+esc(w.resident_id)+'" data-aid="'+esc(w.latestId)+'">'+
+      '<span class="dt">'+esc(w.state==='over'?'期限切れ':'見直し')+'</span><span class="nm">'+esc(w.resident_name||'（名前なし）')+'</span>'+
+      '<span class="mt">'+esc('策：'+(w.text||'（策の文なし）'))+'</span>'+
+      '<span class="wl"><span class="due-d over">'+esc(lab)+'</span>'+(w.owner?'<span>'+esc('担当 '+w.owner)+'</span>':'')+'</span></button></li>';
+  }).join('')+'</ul>';
 }
 
 /* ═══════════ 月ごとの集計（委員会の資料・2026-12-06） ═══════════ */
@@ -852,7 +889,7 @@ function paintStats_(){
   if(chainState!=='ok'){ body.innerHTML='<div class="due-ngrow"><p class="due-ng">事故報告書を読めなかったため、集計できません。読み直してください。</p><button type="button" class="btn sm" data-act="due-reload">読み直す</button></div>'; return; }
   body.innerHTML=C.statsHtml(C.monthStats(chains,statsYm,statsOpts_()));
 }
-function statsOpts_(){ return {cap:chainCapped?ACC_CAP:0}; }
+function statsOpts_(){ return {cap:chainCapped?ACC_CAP:0,today:today_()}; }
 function statsMove_(n){ var v=C.addMonths(statsYm,n); if(v){ statsYm=v; paintStats_(); } }
 /* 「この報告を市へ出した」（印 sent・期限の見張りの「出した」に使う・紙には出さない） */
 document.addEventListener('change',function(ev){
@@ -1048,7 +1085,8 @@ function buildForm_(){
     }).join('')+'</div>'})+
     txt_('followup','本人、家族、関係先等への追加対応予定',{area:true,rows:3}));
   h+=card_(7,'事故の原因分析',txt_('cause','本人要因、職員要因、環境要因の分析',{area:true,rows:6,hint:'できるだけ具体的に'}));
-  h+=card_(8,'再発防止策',txt_('prevention','手順変更、環境変更、その他の対応、再発防止策の評価時期および結果等',{area:true,rows:6,hint:'できるだけ具体的に'}));
+  h+=card_(8,'再発防止策',txt_('prevention','手順変更、環境変更、その他の対応、再発防止策の評価時期および結果等',{area:true,rows:6,hint:'できるだけ具体的に'})+
+    '<div class="ms-box" id="a-meas"></div>');
   h+=card_(9,'その他',txt_('note','特記すべき事項',{area:true,rows:3}));
   $('a-form').innerHTML=h;
   syncForm_();
@@ -1077,7 +1115,55 @@ function syncForm_(){
   if($('a-no').value!==String(draft.report_no||'')) $('a-no').value=String(draft.report_no||'');
   if($('a-submit').value!==draft.submit_date) $('a-submit').value=draft.submit_date||'';
   var sn=$('a-sent'); if(sn&&sn.checked!==(d.sent===true)) sn.checked=d.sent===true;
+  paintMeasures_();
   paintMissing_();
+}
+/* ═══════════ 再発防止策の実施の記録（2026-12-07・本人指示・画面だけ・紙には出さない） ═══════════
+   最終報告の時だけ書く（メニューの札と集計に数えるのは、事故のいちばん新しい最終報告の策だけ）。入力欄は data-k を使わず data-m（策の番号）と data-mk（項目）で持つ。
+   描き直すのは区分か策の数が変わった時だけ（打っている欄の焦点を動かさない） */
+var MS_LABEL={text:'策',owner:'担当',due:'期限',doneOn:'実施した日',reviewedOn:'見直した日',review:'見直しの結果'};
+function msList_(){ if(!draft) return []; if(!Array.isArray(draft.data.measures)) draft.data.measures=[]; return draft.data.measures; }
+function msStateText_(m){
+  var s=C.measureState(m,today_()), t=today_();
+  if(s.state==='nodue') return {cls:'',text:'期限が入っていません'};
+  if(s.state==='over') return {cls:'over',text:'期限切れ（期限 '+dueMd_(s.date)+'・'+C.daysText(C.daysBetween(t,s.date))+'）'};
+  if(s.state==='open') return {cls:'',text:'期限 '+dueMd_(s.date)+'（'+C.daysText(C.daysBetween(t,s.date))+'）'};
+  if(s.state==='review') return {cls:'review',text:'見直しの時期です（'+dueMd_(s.date)+'から）'};
+  if(s.state==='wait') return {cls:'',text:'実施済み・見直しは '+dueMd_(s.date)+'（'+C.daysText(C.daysBetween(t,s.date))+'）'};
+  return {cls:'',text:'見直し済み（'+dueMd_(s.date)+'）'};
+}
+function msField_(i,k,kind){
+  var id='m-'+k+'-'+i, lab='<label class="lb" for="'+id+'">'+esc(MS_LABEL[k])+'</label>';
+  if(kind==='date') return '<div class="fld">'+lab+'<div class="row"><input type="date" id="'+id+'" data-m="'+i+'" data-mk="'+k+'" class="grow">'+
+    (k==='due'?'':'<button type="button" class="btn sm" data-act="m-today" data-mi="'+i+'" data-mk="'+k+'" aria-label="'+esc(MS_LABEL[k]+'に今日を入れる（策'+(i+1)+'）')+'">今日</button>')+'</div></div>';
+  if(kind==='area') return '<div class="fld">'+lab+'<textarea id="'+id+'" data-m="'+i+'" data-mk="'+k+'" rows="2" maxlength="'+C.M_TEXT[k]+'"></textarea></div>';
+  return '<div class="fld">'+lab+'<input type="text" id="'+id+'" data-m="'+i+'" data-mk="'+k+'" maxlength="'+C.M_TEXT[k]+'"></div>';
+}
+function paintMeasures_(){
+  var box=$('a-meas'); if(!box||!draft) return;
+  var fin=draft.report_kind==='final', ms=msList_(), sig=(fin?'f':'x')+ms.length;
+  if(box.getAttribute('data-sig')!==sig){
+    box.setAttribute('data-sig',sig);
+    var h='<h3>決めた策の実施の記録（担当・期限・実施した日・1か月後の見直し）</h3>';
+    if(!fin) h+='<p class="ms-note">担当・期限を持たせる策は、最終報告で書きます（メニューの札と月ごとの集計に数えるのは、最終報告の策だけです）。この記録は紙には出ません。</p>';
+    else {
+      h+='<span class="hint">1つの策ごとに書きます。見直しの時期は、実施した日の1か月後です。この記録は紙には出ません。</span><ol class="ms-list">'+ms.map(function(m,i){
+        return '<li class="ms-i" data-mi="'+i+'"><div class="ms-hd"><b>策 '+(i+1)+'</b><span class="ms-st" data-mst="'+i+'" role="status"></span>'+
+          '<button type="button" class="btn sm" data-act="m-del" data-mi="'+i+'">この策を消す</button></div>'+
+          msField_(i,'text','area')+'<div class="g3">'+msField_(i,'owner','text')+msField_(i,'due','date')+msField_(i,'doneOn','date')+'</div>'+
+          '<div class="g2">'+msField_(i,'reviewedOn','date')+msField_(i,'review','text')+'</div></li>';
+      }).join('')+'</ol>'+(ms.length<C.M_MAX?'<button type="button" class="btn ms-add" data-act="m-add">＋ 策を足す</button>':'<p class="ms-note">策は '+C.M_MAX+' までです。</p>');
+    }
+    box.innerHTML=h;
+  }
+  if(!fin) return;
+  ms.forEach(function(m,i){
+    Object.keys(MS_LABEL).forEach(function(k){
+      var el=$('m-'+k+'-'+i); if(!el) return;
+      var v=m&&m[k]!=null?String(m[k]):''; if(el.value!==v) el.value=v;
+    });
+    var st=box.querySelector('[data-mst="'+i+'"]'); if(st){ var x=msStateText_(m); st.textContent=x.text; st.className='ms-st'+(x.cls?' '+x.cls:''); }
+  });
 }
 function grow_(ta){ try{ ta.style.height='auto'; ta.style.height=Math.max(96,ta.scrollHeight+4)+'px'; }catch(_){} }
 function paintMissing_(){
@@ -1258,6 +1344,16 @@ document.addEventListener('click',function(ev){
   }
   if(a==='today'){ var k=t.getAttribute('data-k'); if(!draft||!k) return; setDate_(k,today_()); return; }
   if(a==='today-submit'){ if(!draft) return; draft.submit_date=today_(); changed_(); return; }
+  if(a==='m-add'){ if(!draft||draft.report_kind!=='final') return; var ml=msList_(); if(ml.length>=C.M_MAX) return; ml.push(C.blankMeasure()); changed_();
+    var nt=$('m-text-'+(ml.length-1)); if(nt) try{ nt.focus(); }catch(_){} return; }
+  if(a==='m-del'||a==='m-today'){
+    if(!draft) return; var mi=Number(t.getAttribute('data-mi')), mls=msList_(); if(!(mi>=0&&mi<mls.length)) return;
+    if(a==='m-today'){ var mk=t.getAttribute('data-mk'); if(mk!=='doneOn'&&mk!=='reviewedOn') return; mls[mi][mk]=today_(); changed_(); return; }
+    var target=mls[mi], drop=function(){ var cl=msList_(), at=cl.indexOf(target); if(draft&&at>=0){ cl.splice(at,1); changed_(); } };
+    var has=target&&Object.keys(MS_LABEL).some(function(k){ return String(target[k]||'').trim()!==''; });
+    if(has) return confirm_('策 '+(mi+1)+' を消しますか？（保存を押すまでは、保存した報告は変わりません）').then(function(ok){ if(ok) drop(); });
+    return drop();
+  }
   if(a==='now'){ if(!draft) return; var n=C.nowJST(); setDate_('occurDate',n.date); draft.data.occurHour=n.hour; draft.data.occurMin=n.min; changed_(); return; }
   if(a==='imp'){ if(!draft||loading||saving) return; var fi=$('a-imp'); if(fi){ fi.value=''; fi.click(); } return; }
   if(a==='imp-rest-close'){ $('a-imp-rest').hidden=true; $('a-imp-text').textContent=''; return; }
@@ -1313,6 +1409,14 @@ document.addEventListener('input',function(ev){
   if(!draft||view!=='app') return;
   if(t.id==='a-no'){ draft.report_no=String(t.value||'').replace(/\D/g,'').slice(0,2); paintState_(); paperSoon_(); return; }
   if(t.id==='a-submit'){ draft.submit_date=t.value||''; paintState_(); paperSoon_(); return; }
+  if(t.getAttribute&&t.hasAttribute('data-m')){
+    var mi=Number(t.getAttribute('data-m')), mk=t.getAttribute('data-mk'), ml=msList_();
+    if(!(mi>=0&&mi<ml.length)||!Object.prototype.hasOwnProperty.call(MS_LABEL,mk)) return;
+    ml[mi][mk]=t.type==='date'?(t.value||''):String(t.value==null?'':t.value).slice(0,C.M_TEXT[mk]||200);
+    var st=document.querySelector('[data-mst="'+mi+'"]'); if(st){ var x=msStateText_(ml[mi]); st.textContent=x.text; st.className='ms-st'+(x.cls?' '+x.cls:''); }
+    if(t.tagName==='TEXTAREA') grow_(t);
+    paintState_(); return;
+  }
   var k=t.getAttribute&&t.getAttribute('data-k'); if(!k) return;
   if(t.type==='date'){ if(k==='occurDate'&&master&&!master.missing) { draft.data.age=C.ageAfterDateChange(draft.data.age,master.birthDate,draft.data.occurDate,t.value,today_()); var ag=$('f-age'); if(ag&&ag.value!==draft.data.age) ag.value=draft.data.age; }
     draft.data[k]=t.value||''; }
@@ -1337,7 +1441,7 @@ window.addEventListener('beforeunload',function(ev){ if(isDirty_()){ ev.preventD
 /* ═══════════ 保存・取り消し ═══════════ */
 function save_(){
   if(saving||!draft||!cur) return Promise.resolve(false);
-  var errs=C.checkReport(draft);
+  var errs=C.checkReport(draft,today_());
   if(errs.length){ setMsg('a-dmsg',errs.join(' ')); return Promise.resolve(false); }
   if(String(draft.resident_id)!==String(cur.id)){ setMsg('a-dmsg','書いている報告と選んでいる方が合いません。読み直してください。'); return Promise.resolve(false); }
   saving=true; lockSave_(); setMsg('a-dmsg',''); setSync('保存しています…');

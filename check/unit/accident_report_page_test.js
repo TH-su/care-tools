@@ -150,8 +150,9 @@ console.log('9. 提出の期限の見張りと月ごとの集計（2026-12-06）
   const rc = fn('readChains_');
   const sel = (JS.match(/var ACC_SEL='([^']+)';/) || [])[1] || '';
   t('表は acc_reports を読むだけ（insert・update・delete・upsert を使わない）', /db_\(\)\.from\('acc_reports'\)\.select\(ACC_SEL\)/.test(rc) && !/\.(insert|update|delete|upsert)\(/.test(JS.replace(/classList\.(add|remove)/g, '')) && (JS.match(/\.from\(/g) || []).length === 1);
-  t('select は data 全体を取らない（data の5つの鍵 kind・place・careLevel・occurHour・sent だけ）', sel !== '' && !/(^|,)\s*data\s*(,|$)/.test(sel) && !/\*/.test(sel)
-    && (sel.match(/data->/g) || []).length === 5 && ['kind:data->kind', 'place:data->place', 'careLevel:data->careLevel', 'occurHour:data->occurHour', 'sent:data->sent'].every((k) => sel.indexOf(k) >= 0), sel);
+  /* 2026-12-07（本人指示）: 再発防止策の実施の記録（measures）を足して6つ。策の文と担当は一覧の画面の行にだけ使う（控え・集計に出さないことは calc の試験の 15） */
+  t('select は data 全体を取らない（data の6つの鍵 kind・place・careLevel・occurHour・sent・measures だけ）', sel !== '' && !/(^|,)\s*data\s*(,|$)/.test(sel) && !/\*/.test(sel)
+    && (sel.match(/data->/g) || []).length === 6 && ['kind:data->kind', 'place:data->place', 'careLevel:data->careLevel', 'occurHour:data->occurHour', 'sent:data->sent', 'measures:data->measures'].every((k) => sel.indexOf(k) >= 0), sel);
   /* 構造の検品 2026-12-06 の 1・4: 取り消した行も cancelled_at つきで読み（鎖をつなぐため・数えるのは calc）、1000件ずつ・5000件まで */
   t('取り消した報告も cancelled_at つきで読む（読み取りでは絞らない）', /(^|,)cancelled_at(,|$)/.test(sel) && !/cancelled_at/.test(rc.replace(/select\(ACC_SEL\)/, '')) && !/\.is\(/.test(rc));
   t('1000件ずつ読み（id を2つ目の並びにして頁の境目で抜けない）、1000件未満で止め、5000件で止めて capped', /var ACC_CAP=5000, ACC_PAGE=1000;/.test(JS)
@@ -170,7 +171,7 @@ console.log('9. 提出の期限の見張りと月ごとの集計（2026-12-06）
   /* 構造の検品 2026-12-06 の 5 */
   t('一覧の読み直しは番号を振り、いちばん新しい応答だけ使い、0件の守りを当て直す', /var my=gen, seq=\+\+listSeq;/.test(fn('refreshRecent_')) && /if\(my!==gen\|\|seq!==listSeq\|\|!d\|\|d\.ok!==true\) return;[^\n]*applyChains_\(\);/.test(fn('refreshRecent_'))
     && /var lseq=\+\+listSeq;/.test(lh) && /if\(my!==gen\|\|lseq!==listSeq\) return;/.test(lh));
-  t('上限に当たった時は集計（画面と紙）の注記に古い分を数えていないと出す', /function statsOpts_\(\)\{ return \{cap:chainCapped\?ACC_CAP:0\}; \}/.test(JS)
+  t('上限に当たった時は集計（画面と紙）の注記に古い分を数えていないと出す', /function statsOpts_\(\)\{ return \{cap:chainCapped\?ACC_CAP:0(,today:today_\(\))?\}; \}/.test(JS)
     && /C\.monthStats\(chains,statsYm,statsOpts_\(\)\)/.test(fn('paintStats_')) && /C\.monthStats\(chains,statsYm,statsOpts_\(\)\)/.test(fn('statsPrintHtml_')));
   const pd = fn('paintDue_');
   t('期限の欄: 期限が無い時・読めない時・0件の文', /施設情報に事故報告の期限が書かれていないため、期限は見ていません。/.test(pd) && /期限を数えられませんでした。読み直してください。/.test(pd) && /期限の近い報告はありません。/.test(pd));
@@ -195,9 +196,23 @@ console.log('9. 提出の期限の見張りと月ごとの集計（2026-12-06）
   t('期限の欄は「最近の事故報告書」の上', H.indexOf('id="a-due"') > 0 && H.indexOf('id="a-due"') < H.indexOf('id="a-recent"'));
   t('最近の事故報告書の行にも見張りの札（esc を通す）', /watchTag_\(wOf\[String\(r\.id\)\]\)/.test(fn('paintHome_')) && /esc\(stageLabel_\(w\)\+' '\+/.test(fn('watchTag_')));
   const sm = fn('saveMenuDue_');
-  t('メニューの札: 期限が施設情報に無い時は acc_menu_due を消す', /if\(!dlInfo\)\{ if\(lsGet\(C\.MENU_DUE_KEY\)!==null\) lsDel\(C\.MENU_DUE_KEY\); return; \}/.test(sm));
-  t('メニューの札: 読めた時だけ・同じ値なら書かない・施設情報が読めていない時は触らない', /if\(chainState!=='ok'\) return;/.test(sm) && /if\(lsGet\(C\.MENU_DUE_KEY\)!==v\) lsSet\(C\.MENU_DUE_KEY,v\);/.test(sm) && /F\.ready\(\)\) return;/.test(sm)
-    && /var v=C\.menuDue\(watch,today_\(\)\)/.test(sm));
+  /* 2026-12-07（本人指示）: 再発防止策は施設情報の期限に関わらず数えるので、消すのは「期限が無く、策の日付も無い」時だけにした（前は期限が無ければ消していた） */
+  t('メニューの札: 期限が施設情報に無く、策の日付も無い時は acc_menu_due を消す（読めた後だけ）', /if\(!dlInfo&&!C\.menuDueHas\(v\)\)\{ if\(lsGet\(C\.MENU_DUE_KEY\)!==null\) lsDel\(C\.MENU_DUE_KEY\); return; \}/.test(sm)
+    && sm.indexOf("if(chainState!=='ok') return;") < sm.indexOf('lsDel('));
+  t('メニューの札: 読めた時だけ・同じ値なら書かない・施設情報が読めていない時は触らない・策の日付を足す', /if\(chainState!=='ok'\) return;/.test(sm) && /if\(lsGet\(C\.MENU_DUE_KEY\)!==v\) lsSet\(C\.MENU_DUE_KEY,v\);/.test(sm) && /F\.ready\(\)\) return;/.test(sm)
+    && /var v=C\.menuDue\(dlInfo\?watch:\[\],today_\(\),chains\)/.test(sm));
+  /* 再発防止策の実施の記録（2026-12-07 本人指示） */
+  const pm = fn('paintMeasures_');
+  t('策の入力欄は data-k を使わない（様式の欄の流れに混ぜない）・紙には出さない', /data-m="'\+i\+'" data-mk="'\+k\+'"/.test(fn('msField_')) && !/data-k=/.test(fn('msField_')) && /@media print\{ \.ms-box\{display:none!important\} \}/.test(H));
+  t('策は最終報告の時だけ書く・描き直すのは区分か数が変わった時だけ', /var fin=draft\.report_kind==='final'/.test(pm) && /if\(box\.getAttribute\('data-sig'\)!==sig\)/.test(pm) && /if\(a==='m-add'\)\{ if\(!draft\|\|draft\.report_kind!=='final'\) return;/.test(JS));
+  t('策の値は esc を通さず value に入れる（innerHTML に策の文を入れない）', !/m\[k\]|m\.text/.test(pm.slice(0, pm.indexOf('box.innerHTML=h'))) && /el\.value!==v\) el\.value=v;/.test(pm));
+  t('中身のある策を消す時は確かめる', /if\(has\) return confirm_\(/.test(JS));
+  t('一覧の画面に策の期限切れ・見直しの時期の行（押すと最終報告を開く・esc を通す）', /box\.innerHTML=h\+measuresHtml_\(\);/.test(fn('paintDue_')) && /data-act="open-recent" data-rid="'\+esc\(w\.resident_id\)\+'" data-aid="'\+esc\(w\.latestId\)\+'"/.test(fn('measuresHtml_'))
+    && /esc\('策：'\+/.test(fn('measuresHtml_')) && /mwatch=chainState==='ok'\?C\.measureWatch\(chains,t\):\[\];/.test(fn('takeChains_')));
+  t('策を数えられない時、上に「読み直す」が無い（施設情報なし・期限なし）なら策の欄にも「読み直す」を出す（反証レビュー 2026-12-07）', /\(facOk_\(\)&&dlInfo\)\?/.test(fn('measuresHtml_')) && /data-act="due-reload"/.test(fn('measuresHtml_')));
+  t('保存の確かめに今日を渡す（今日より後の実施した日・見直した日を止める）', /C\.checkReport\(draft,today_\(\)\)/.test(H));
+  t('狭い幅では策の行も1列に戻す', /\.due-list \.wl, \.due-list \.mt\{grid-column:1\}/.test(H));
+  t('集計に今日を渡す（策の実施率）', /today:today_\(\)/.test(fn('statsOpts_')));
   t('集計の画面: 一覧と書く画面を隠し、見出しの「事故報告書の一覧へ」で戻る', /\$\('a-home'\)\.hidden=true; \$\('a-work'\)\.hidden=true; \$\('a-stats'\)\.hidden=false; \$\('a-home-btn'\)\.hidden=false;/.test(fn('showStats_'))
     && /\$\('a-stats'\)\.hidden=true;/.test(fn('showHome_')) && /\$\('a-stats'\)\.hidden=true;/.test(fn('pickResident_')));
   t('集計の画面: 月の選び（input type=month・前の月・次の月）・既定は前の月・表は calc の statsHtml', /<input type="month" id="a-stats-ym"/.test(H) && /data-act="stats-prev">← 前の月</.test(H) && /data-act="stats-next">次の月 →</.test(H)
