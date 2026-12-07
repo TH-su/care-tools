@@ -81,6 +81,7 @@
 # 端末登録の QR の通し試験（2026-11-08・受け取りページと使える人の管理の欄・通信は全部偽物）
 !/check/device_enroll_e2e.mjs
 !/check/kintai_self_e2e.mjs
+!/check/kintai_self_guard_e2e.mjs
 # 勤怠の締めの前の要確認を1件ずつ決める通し試験（2026-11-21・統合 0120・通信は全部偽物・架空の職員）
 !/check/kintai_review_e2e.mjs
 !/check/kintai_freee_import_e2e.mjs
