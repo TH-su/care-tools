@@ -95,7 +95,7 @@ async function leftovers(page) {
     const ls = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); ls[k] = localStorage.getItem(k); }
     const ss = {}; for (let i = 0; i < sessionStorage.length; i++) { const k = sessionStorage.key(i); ss[k] = sessionStorage.getItem(k); }
     let idb = []; try { idb = (await indexedDB.databases()).map((d) => d.name); } catch (e) { idb = ['?']; }
-    let cs = []; try { cs = await caches.keys(); } catch (e) { cs = []; }
+    let cs = []; try { cs = await caches.keys(); } catch (e) { cs = ['?']; }
     const text = document.body.innerText + '\n' + document.body.textContent + '\n' + Array.from(document.querySelectorAll('input,textarea')).map((x) => x.value).join('\n')
       + '\n' + document.title;
     const all = text + JSON.stringify(ls) + JSON.stringify(ss);
@@ -119,6 +119,7 @@ try {
     ({ context, page, errors } = await openPage(st, 'slip'));
     await page.fill('#in-pin', '1357'); await page.click('#b-pin');
     await page.waitForFunction(() => /しばらく開けません/.test(document.getElementById('pin-msg').textContent), null, { timeout: 10000 });
+    await page.waitForTimeout(800);   // 少し遅れて読みに行く形も拾うため、数える前に待つ
     const m = await page.textContent('#pin-msg');
     t('P. 止まっている間は合う番号でも開かず、「しばらく開けません」と入れられる時刻を出す', /しばらく開けません/.test(m) && /\d{1,2}:\d{2} ごろから入れられます/.test(m) && !(await vis(page, '#v-app')), m);
     t('P. 止まっている間は中身（月・給与明細）を読みに行かない', st.bodies.every((b) => b.op === 'pin'), st.bodies.map((b) => b.op));
@@ -165,6 +166,7 @@ try {
     ({ context, page, errors } = await openPage(st, 'slip'));
     await page.fill('#in-pin', '1357'); await page.click('#b-pin');
     await page.waitForFunction(() => /開けません/.test(document.getElementById('pin-msg').textContent), null, { timeout: 10000 });
+    await page.waitForTimeout(800);   // 少し遅れて読みに行く形も拾うため、数える前に待つ
     t('S. 暗証番号の時に inactive なら開かず「開けません」と出す', !(await vis(page, '#v-app')) && /事務所に知らせて/.test(await page.textContent('#pin-msg')));
     t('S. 中身（月・給与明細）を読みに行かない・鍵は消さない', st.bodies.every((b) => b.op === 'pin') && (await page.evaluate(() => localStorage.getItem('kintai_self_key'))) === KEY);
     t('S. 画面のエラーなし', errors.length === 0, errors);
