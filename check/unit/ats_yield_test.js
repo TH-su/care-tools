@@ -171,7 +171,7 @@ console.log('\n— 6. 画面と紙 —');
     /if\(bad\.length\)\{ setMsg\([^;]*保存していません。'\); return Promise\.resolve\(false\); \}/.test(sc) && /rpc_\('ats_cost_put',\{p_cost:out\}\)/.test(sc) && /noDb_\(e\)\)\{ costCol=false;[^}]*まだ使えません/.test(sc));
   t('ほかの設定を保存しても費用を落とさない', /costs:keepCost\}\)/.test(S) && /mail_url:settings\.mailUrl,costs:settings\.costs\}\)/.test(S));
   t('設定の行に列が無い時は費用を「まだ使えません」と出す', /costCol=!st\[0\]\|\|Object\.prototype\.hasOwnProperty\.call\(st\[0\],'cost_json'\)/.test(S));
-  t('部品の版を上げた', /<script src="ats-calc\.js\?v=2026-12-08"><\/script>/.test(S) && /<link rel="preload" as="script" href="ats-calc\.js\?v=2026-12-08">/.test(S));
+  t('部品の版を上げた', /<script src="ats-calc\.js\?v=2026-12-08\.2"><\/script>/.test(S) && /<link rel="preload" as="script" href="ats-calc\.js\?v=2026-12-08\.2">/.test(S));
   t('console.log を足していない', !/console\.log/.test(S));
 }
 
@@ -201,6 +201,27 @@ console.log('\n7. 反証レビューの直し');
   t('退職日が時刻つきの時は日本時間の日付にする', /function jstDate_\(v\)\{ var t=Date\.parse\(v\);[^}]*\+9\*3600\*1000/.test(S) && /\?jstDate_\(raw\):AtsCalc\.normDate\(raw\)/.test(S));
   t('設定を保存して描き直しても、保存しなかった方の欄の入力を残す', /var rk=keepInputs_\('cost-'\); paintAll_\(\); rk\(\);/.test(S) && /var rk=keepInputs_\('set-'\); paintAll_\(\); rk\(\);/.test(S) && !/(localStorage|sessionStorage)/.test(S.slice(S.indexOf('function keepInputs_'), S.indexOf('function periodText_'))));
   t('職員マスタを読んでいる途中の紙は「読んでいる途中」と書く', /stfRetireState==='loading'\?'職員マスタを読んでいる途中のため'/.test(S));
+}
+
+console.log('\n— 7. 前からある「経路ごと」の率の表も決まった名前にそろえる（2026-12-08） —');
+{
+  const ap = [
+    { stage: 'applied', sources: ['架空さん紹介'], received_on: '2026-10-01' },
+    { stage: 'applied', sources: ['甲野'], received_on: '2026-10-02' },
+    { stage: 'applied', sources: ['知人（架空乙）', '紹介'], received_on: '2026-10-03' },
+    { stage: 'applied', sources: ['架空の謎の媒体'], received_on: '2026-10-04' },
+    { stage: 'applied', sources: ['indeed'], received_on: '2026-10-05' },
+    { stage: 'applied', sources: [], received_on: '2026-10-06' }
+  ];
+  const f = C.funnel(ap, '', '');
+  const names = f.sources.map((s) => s.source);
+  t('経路は決まった名前か（経路なし）だけ', names.every((n) => C.SOURCE_NAMES.indexOf(n) >= 0 || n === '（経路なし）'), names);
+  t('紹介者の名字・名前の入った書き方は表に出ない', !names.some((n) => /架空|甲野|乙/.test(n)) && !JSON.stringify(f).match(/架空|甲野/), names);
+  t('同じ名前にそろった経路は1人を1件だけ数え、複数経路にも数えない', f.sources.find((s) => s.source === '紹介').n === 3 && f.multiSource === 0, f.sources);
+  t('表に無い書き方はその他・経路が空は（経路なし）・大文字小文字の違いはそろえる', f.sources.find((s) => s.source === 'その他').n === 1 && f.sources.find((s) => s.source === '（経路なし）').n === 1 && f.sources.find((s) => s.source === 'Indeed').n === 1, f.sources);
+  const S = fs.readFileSync(path.join(ROOT, 'ats.html'), 'utf8');
+  const css = (S.match(/@media screen\{ \.ys\{[^\n]*\}/) || [''])[0];
+  t('画面だけ: 経路ごとの表の経路の列を折らない（印刷の指定ではない）', /\.d-src \.tbl th:first-child,\.d-src \.tbl td:first-child\{white-space:nowrap\}/.test(css), css);
 }
 
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
