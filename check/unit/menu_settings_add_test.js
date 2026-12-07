@@ -8,6 +8,8 @@
      5 直す・消す: 名前とリンク先を直すと非表示の印も付いていく。消すと add から消える。区分の移動は sec に出る
      6 引き継ぐ印: 同じファイル名の最初からあるボタンが現場に出ないなら、足したタイルも現場のチェックを外せない形で出る
      7 画面の決まり: 欄は index.html の中でなく画面にある。値は textContent・innerHTML を使わない
+     8 すぐ保存: 足す・直す・消すを押したらすぐ保存する。ほかの保存していない変更も一緒に保存したと書く。
+       保存できなかった時はタイルを画面に残し、「保存する」で送り直せる（2026-12-07 本人指示）
    画面のコードは書き換えず、そのまま読み込んで小さな DOM と偽のログイン・データベースで動かす（通信しない・架空の設定だけ）。 */
 'use strict';
 const fs = require('fs');
@@ -86,6 +88,7 @@ function run(opt) {
       client: () => ({ rpc: async (name, args) => {
         if (name === 'menu_get') return { data: Object.assign({ ok: true, role: 'admin', config: db.config, updatedAt: db.updatedAt }, opt.addOk === false ? {} : { name: '架空 管理', addOk: true }) };
         if (name === 'menu_put') {
+          if (opt.hold) await opt.hold();
           const cfg = args.p_config == null ? null : JSON.parse(JSON.stringify(args.p_config));
           db.puts.push(cfg);
           const r = opt.accepts ? opt.accepts(cfg) : { ok: true };
@@ -158,8 +161,8 @@ function boxesIn(el) { const o = []; el.walk(x => { if (x.tagName === 'INPUT' &&
     fill(p, { nm: '架空の外部', ic: '🔗', href: 'https://example.com/x', note: '架空の説明', sec: 'sec-resident' });
     addBtn(p).click(); await p.settle();
     t('3a 足すと選んだ区分の末尾に出て、「足したタイル」の札が付く', !!rowOf(p, '架空の外部') && /足したタイル/.test(rowOf(p, '架空の外部').textContent));
-    t('3b 足した知らせ・保存のボタンが押せる', /タイルを足しました/.test(p.ids.msg.textContent) && !p.ids['b-save'].disabled, p.ids.msg.textContent);
-    p.ids['b-save'].click(); await p.settle();
+    // 2026-12-07 本人指示: 「足す」だけで止まり各端末に出なかったので、足すを押したらすぐ保存する（前は「保存するが押せる」を確かめていた）
+    t('3b 足すを押すとすぐ保存し、保存していない変更は残らない', p.db.puts.length === 1 && /タイル「架空の外部」を足して保存しました/.test(p.ids.msg.textContent) && p.ids['b-save'].disabled, [p.db.puts.length, p.ids.msg.textContent]);
     const a = p.db.puts[0] && p.db.puts[0].add;
     t('3c 保存すると add に1件（区分・名前・絵文字・説明・リンク先）', a && a.length === 1 && a[0].href === 'https://example.com/x' && a[0].sec === 'sec-resident' && a[0].nm === '架空の外部' && a[0].ic === '🔗' && a[0].note === '架空の説明' && !('officeOnly' in a[0]), a);
     t('3d 並びにも足したタイルが入る', p.db.puts[0].order['sec-resident'].slice(-1)[0] === 'https://example.com/x', p.db.puts[0].order['sec-resident']);
@@ -190,7 +193,7 @@ function boxesIn(el) { const o = []; el.walk(x => { if (x.tagName === 'INPUT' &&
     addBtn(p).click(); await p.settle();
     p.ids['b-save'].click(); await p.settle();
     const c = p.db.puts[0];
-    t('5c 名前とリンク先を直して保存すると add が新しい値', c.add.length === 1 && c.add[0].href === 'my-page2.html' && c.add[0].nm === '架空の画面2', c.add);
+    t('5c 名前とリンク先を直すと（すぐ保存で）add が新しい値', c.add.length === 1 && c.add[0].href === 'my-page2.html' && c.add[0].nm === '架空の画面2', c.add);
     t('5d 非表示の印も新しいリンク先へ付いていく', c.hide.field.indexOf('my-page2.html') >= 0 && c.hide.field.indexOf('my-page.html') < 0, c.hide);
     // 移す
     const li2 = rowOf(p, '架空の画面2');
@@ -202,7 +205,7 @@ function boxesIn(el) { const o = []; el.walk(x => { if (x.tagName === 'INPUT' &&
     btnIn(rowOf(p, '架空の画面2'), '消す').click(); await p.settle();
     t('5f 消すと一覧から消える（確かめの窓を出す）', !rowOf(p, '架空の画面2') && p.confirms.some(m => /足したタイル「架空の画面2」を消しますか/.test(m)));
     p.ids['b-save'].click(); await p.settle();
-    t('5g 保存すると add: [] で、非表示の印も残らない', p.db.puts[2].add.length === 0 && p.db.puts[2].hide.field.indexOf('my-page2.html') < 0, p.db.puts[2]);
+    t('5g 消すと（すぐ保存で）add: [] で、非表示の印も残らない', p.db.puts[2].add.length === 0 && p.db.puts[2].hide.field.indexOf('my-page2.html') < 0, p.db.puts[2]);
   }
 
   console.log('\n— 5h. 入れかけた文字を消さない（反証レビュー 2026-12-06）—');
@@ -248,6 +251,81 @@ function boxesIn(el) { const o = []; el.walk(x => { if (x.tagName === 'INPUT' &&
     const p = run({ config: { ver: 1, add: Array.from({ length: 30 }, (_, i) => ({ href: 'p' + i + '.html', nm: 'p' + i, sec: 'sec-staff' })) } });
     await p.settle();
     t('6f 30個あると「足す」は押せず、上限の文を出す', addBtn(p).disabled && /これ以上は足せません/.test(p.ids['add-form'].textContent));
+  }
+
+  console.log('\n— 8. 足す・直す・消すはすぐ保存する（2026-12-07 本人指示）—');
+  {
+    const p = run({ config: null });
+    await p.settle();
+    fill(p, { nm: '架空のすぐ', href: 'https://example.com/now', sec: 'sec-resident' });
+    addBtn(p).click(); await p.settle();
+    t('8a 足すだけで保存に1件届く（保存するを押さない）', p.db.puts.length === 1 && p.db.puts[0].add.length === 1 && p.db.puts[0].add[0].href === 'https://example.com/now', p.db.puts);
+    btnIn(rowOf(p, '架空のすぐ'), '直す').click(); await p.settle();
+    inputs(p)[0].value = '架空のすぐ2'; inputs(p)[4].value = 'sec-resident';
+    addBtn(p).click(); await p.settle();
+    t('8b 直すだけで保存に届く', p.db.puts.length === 2 && p.db.puts[1].add[0].nm === '架空のすぐ2' && /直して保存しました/.test(p.ids.msg.textContent), p.db.puts[1]);
+    btnIn(rowOf(p, '架空のすぐ2'), '消す').click(); await p.settle();
+    t('8c 消すだけで保存に届き add: []', p.db.puts.length === 3 && p.db.puts[2].add.length === 0 && /消して保存しました/.test(p.ids.msg.textContent), p.db.puts[2]);
+    t('8d 消す前の確かめの文は「すぐに保存」と書く', p.confirms.some(m => /すぐに保存して各端末のメニューから消えます/.test(m)) && !p.confirms.some(m => /「保存する」を押すまでは、各端末のメニューは変わりません/.test(m) && /足したタイル/.test(m)), p.confirms);
+    t('8e 保存した後は保存していない変更が無い', p.ids['b-save'].disabled);
+  }
+  {
+    const p = run({ config: null });
+    await p.settle();
+    const cb = p.firstCheckbox(); cb.checked = false; cb.fire('change');
+    fill(p, { nm: '架空の一緒', href: 'together.html', sec: 'sec-staff' });
+    addBtn(p).click(); await p.settle();
+    t('8f ほかに保存していない変更があれば一緒に保存し、そう書く', p.db.puts.length === 1 && /ほかの保存していない変更も一緒に保存しました/.test(p.ids.msg.textContent), p.ids.msg.textContent);
+  }
+  {
+    let ng = true;
+    const p = run({ config: null, accepts: () => (ng ? { ok: false, error: 'forbidden' } : { ok: true }) });
+    await p.settle();
+    fill(p, { nm: '架空の失敗', href: 'fail.html', sec: 'sec-staff' });
+    addBtn(p).click(); await p.settle();
+    t('8g 保存できなかった時もタイルは画面に残り、保存したとは言わない', !!rowOf(p, '架空の失敗') && !p.ids['b-save'].disabled && p.ids.msg.textContent !== '' && !/保存しました/.test(p.ids.msg.textContent), [p.ids.msg.textContent, p.ids['b-save'].disabled]);
+    ng = false;
+    p.ids['b-save'].click(); await p.settle();
+    t('8h 「保存する」で送り直すと add に入る', p.db.puts.length === 2 && p.db.puts[1].add.length === 1 && p.db.puts[1].add[0].href === 'fail.html' && p.ids['b-save'].disabled, p.db.puts[1]);
+  }
+  {
+    const p = run({ config: null, accepts: () => ({ ok: false, error: 'forbidden' }) });
+    await p.settle();
+    fill(p, { nm: '架空の未保存', href: 'unsaved.html', sec: 'sec-staff' });
+    addBtn(p).click(); await p.settle();
+    btnIn(rowOf(p, '架空の未保存'), '消す').click(); await p.settle();
+    t('8i 保存できなかったタイルを消して保存済みと同じになったら送らず、「ほかの変更も」と言わない', p.db.puts.length === 1 && !/ほかの保存していない変更/.test(p.ids.msg.textContent) && p.ids['b-save'].disabled, [p.db.puts.length, p.ids.msg.textContent]);
+  }
+  {
+    const p = run({ config: { ver: 1, add: [{ href: 'a1.html', nm: '架空のA', sec: 'sec-staff' }, { href: 'b1.html', nm: '架空のB', sec: 'sec-staff' }, { href: 'c1.html', nm: '架空のC', sec: 'sec-staff' }] } });
+    await p.settle();
+    fill(p, { nm: '架空の入れかけ2', href: 'https://example.com/half', sec: 'sec-staff' });
+    inputs(p).forEach(x => x.fire(x.tagName === 'SELECT' || x.type === 'checkbox' ? 'change' : 'input'));
+    btnIn(rowOf(p, '架空のB'), '消す').click(); await p.settle();
+    t('8j 別のタイルを消して保存しても、新しいタイルの入れかけの文字は残る', p.db.puts.length === 1 && inputs(p)[0].value === '架空の入れかけ2' && inputs(p)[2].value === 'https://example.com/half', inputs(p).map(x => x.value));
+    btnIn(rowOf(p, '架空のA'), '直す').click(); await p.settle();
+    fill(p, { nm: '架空のA直しかけ', href: 'a1.html', sec: 'sec-staff' });
+    inputs(p).forEach(x => x.fire(x.tagName === 'SELECT' || x.type === 'checkbox' ? 'change' : 'input'));
+    t('8k 前提: 足したタイル A を直している', p.ids['add-h'].textContent === '足したタイルを直す');
+    // 別の足したタイル C を消してすぐ保存しても、A の直しかけは保存しない・畳まない
+    btnIn(rowOf(p, '架空のC'), '消す').click(); await p.settle();
+    t('8l C を消して保存した後も A の直しかけは残り、保存には直しかけを入れない', p.db.puts.length === 2 && p.ids['add-h'].textContent === '足したタイルを直す' && inputs(p)[0].value === '架空のA直しかけ' && p.db.puts[1].add.some(a => a.href === 'a1.html' && a.nm === '架空のA'), [p.db.puts.length, inputs(p)[0].value]);
+  }
+  {
+    let release;
+    const p = run({ config: null, hold: () => new Promise(r => { release = r; }) });
+    await p.settle();
+    let eb = null; p.ids.secs.walk(x => { if (!eb && x.tagName === 'BUTTON' && x.textContent === '名前を変える') eb = x; });
+    eb.click(); await p.settle();   // 区分の名前の欄を開いたまま足す
+    fill(p, { nm: '架空の待ち', href: 'wait.html', sec: 'sec-staff' });
+    addBtn(p).click(); await p.settle();
+    let dec = null; p.ids.secs.walk(x => { if (!dec && x.tagName === 'BUTTON' && x.textContent === '決める') dec = x; });
+    t('8m 保存の返事を待つ間、足すは押せない', !!addBtn(p) && addBtn(p).disabled, addBtn(p) && addBtn(p).disabled);
+    t('8n 保存の返事を待つ間、区分の名前の欄は開いたままで「決める」は押せない', !!dec && dec.disabled, !!dec);
+    p.ids['b-save'].click(); addBtn(p).click(); await p.settle();
+    release(); await p.settle();
+    let dec2 = null; p.ids.secs.walk(x => { if (!dec2 && x.tagName === 'BUTTON' && x.textContent === '決める') dec2 = x; });
+    t('8o 返事の後は保存済みで二重に送らず、区分の名前の欄は開いたまま押せる', p.db.puts.length === 1 && p.ids['b-save'].disabled && /足して保存しました/.test(p.ids.msg.textContent) && !!dec2 && !dec2.disabled, [p.db.puts.length, p.ids.msg.textContent, !!dec2]);
   }
 
   console.log('\n— 7. 画面の決まり —');
