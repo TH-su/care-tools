@@ -1798,7 +1798,8 @@ const regMsg = (L, id) => String(L.ctx.reg[id || UID(1)] && L.ctx.reg[id || UID(
     LN.ctx.tab = 'cmp'; LN.ctx.paintCmp_(); await settle();
     t('比較: 口がまだ無い → 「まだ使えません」', /評価の比較はまだ使えません/.test(LN.els['p-cmp'].innerHTML));
     t('比較: タブの名前は既知の一覧に入る（hash・控えから戻せる）', LC.ctx.TABS.indexOf('cmp') >= 0);
-    t('比較の表は印刷に出さない（印刷の対象は面接予定だけ・比較のタブでは何も選ばない）', /SUPrint\.setActive\(t==='sched'\?'sched':null\)/.test(S));
+    /* 2026-12-08 集計のタブにも紙（採用の集計）を足したので、印刷の対象は面接予定と集計の2つ。比較のタブは今までどおり何も選ばない */
+    t('比較の表は印刷に出さない（印刷の対象は面接予定と集計だけ・比較のタブでは何も選ばない）', /SUPrint\.setActive\(t==='sched'\?'sched':\(t==='dash'\?'dash':null\)\)/.test(S));
   }
 
   say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
