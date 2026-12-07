@@ -1256,7 +1256,7 @@ if (!window.SUDialog) window.SUDialog = {
     try { await loadResMode(sb); } catch (e) { /* 0036 の前・読めない時はボタンを出さない */ }
     try { await loadTpRuns(sb); } catch (e) { $('tpf-verdict').className = 'msg warn'; $('tpf-verdict').textContent = '計画書の写しの記録を読めませんでした。'; }
     try { await loadTpMode(sb); } catch (e) { /* 0038 の前・読めない時はボタンを出さない */ }
-    try { await loadAdmRuns(sb); } catch (e) { $('admf-verdict').className = 'msg warn'; $('admf-verdict').textContent = '入居調整の写しの記録を読めませんでした。'; }
+    try { await loadAdmRuns(sb); } catch (e) { $('admf-verdict').className = 'msg warn'; $('admf-verdict').textContent = '入居申込・調整の写しの記録を読めませんでした。'; }
     try { await loadAdmMode(sb); } catch (e) { /* 0042 の前・読めない時はボタンを出さない */ }
     try { await loadStf(sb); } catch (e) { $('stf-verdict').className = 'msg warn'; $('stf-verdict').textContent = '職員マスタの写しの記録を読めませんでした。'; }
     try { await loadSup(sb); } catch (e) { $('sup-verdict').className = 'msg warn'; $('sup-verdict').textContent = '備品の写しの記録を読めませんでした。'; }
@@ -1525,7 +1525,7 @@ if (!window.SUDialog) window.SUDialog = {
     }
   }
 
-  /* 入居調整の台帳の写し（統合 0040・2026-10-29）: 管理者がボタンを押した時だけ、su-adm-full.js で Google（adm_cfg）から
+  /* 入居申込・調整の台帳の写し（統合 0040・2026-10-29）: 管理者がボタンを押した時だけ、su-adm-full.js で Google（adm_cfg）から
    * 台帳を読んで Supabase へ写し、読み直して見比べる。出すのは件数と違いの種類だけ（添付書類は写さない） */
   function admTarget() {
     try {
@@ -1540,7 +1540,7 @@ if (!window.SUDialog) window.SUDialog = {
     ul.replaceChildren();
     $('b-adm-full').hidden = !(me && me.role === 'admin');
     var r = await sb.from('adm_sync_runs').select('*').order('at', { ascending: false }).limit(5);
-    if (r.error) { $('admf-verdict').className = 'msg'; $('admf-verdict').textContent = dbErrText(r.error, 'adm_sync_runs', '入居調整の写しの準備（データベース 0040）はまだです。'); $('b-adm-full').hidden = true; return; }
+    if (r.error) { $('admf-verdict').className = 'msg'; $('admf-verdict').textContent = dbErrText(r.error, 'adm_sync_runs', '入居申込・調整の写しの準備（データベース 0040）はまだです。'); $('b-adm-full').hidden = true; return; }
     (r.data || []).forEach(function (x) {
       var li = el('li'), left = el('div');
       left.appendChild(el('div', 'nm', fmtTime(x.at)));
@@ -1558,8 +1558,8 @@ if (!window.SUDialog) window.SUDialog = {
     var role = ''; try { role = localStorage.getItem('su_device_role') || ''; } catch (e) { role = ''; }
     if (role === 'field') { say('この端末は「現場」です。事務所のパソコンで行ってください。', 'warn'); return; }
     var at = admTarget();
-    if (!at) { say('この端末には入居調整の接続先（Google）がありません。この端末で入居調整を開いてから、押し直してください。', 'warn'); return; }
-    if (!(await window.SUDialog.confirm('入居調整の台帳を Supabase へ写しますか？\n\nGoogle の台帳は読むだけで、変えません。添付書類は写しません。'))) return;
+    if (!at) { say('この端末には入居申込・調整の接続先（Google）がありません。この端末で入居申込・調整を開いてから、押し直してください。', 'warn'); return; }
+    if (!(await window.SUDialog.confirm('入居申込・調整の台帳を Supabase へ写しますか？\n\nGoogle の台帳は読むだけで、変えません。添付書類は写しません。'))) return;
     kk.replaceChildren();
     btn.disabled = true;
     var sb = SUAuth.client();
@@ -1904,9 +1904,9 @@ if (!window.SUDialog) window.SUDialog = {
     else if (!isNaN(last) && now - last <= SA_FRESH_MS) say('写しが1時間ごとに届いています。' + tail, 'ok');
     else say('しばらく写っていません。家族構成図同期の GAS の自動（autoMirror）が止まっていないか確かめてください。' + tail, 'warn');
   }
-  /* 添付書類の写し（統合 0063・2026-11-03 代表者の決定）: doc_shadow_status（事務所・管理者）。種類（職員マスタ・入居調整）ごとに
+  /* 添付書類の写し（統合 0063・2026-11-03 代表者の決定）: doc_shadow_status（事務所・管理者）。種類（職員マスタ・入居申込・調整）ごとに
    * 写した件数・目録の件数・残り・読めなかった件数・最後に写した時刻だけを出す（書類の名前・氏名は返らない・出さない） */
-  var DOC_KIND = { stf: '職員マスタ', adm: '入居調整' };
+  var DOC_KIND = { stf: '職員マスタ', adm: '入居申込・調整' };
   var DOC_REFUSED = { shrink: '目録が急に減った', badrow: '形の違い' };
   async function loadDoc(sb, nowMs) {
     var kk = $('doc-kpis'), v = $('doc-verdict'), dt = $('doc-detail');
@@ -1942,7 +1942,7 @@ if (!window.SUDialog) window.SUDialog = {
     dt.textContent = lines.join(' ');
     if (warn.length) { say(warn.join(' '), 'warn'); return; }
     var leftAll = ['stf', 'adm'].reduce(function (n, k) { return n + (dm && dm[k] && dm[k].mode === 'live' ? 0 : (Number(d[k] && d[k].left) || 0)); }, 0);
-    if (dm && ['stf', 'adm'].every(function (k) { return dm[k] && dm[k].mode === 'live'; })) { say('添付書類は職員マスタ・入居調整とも切り替え済みです（写しは止めてあります）。Google ドライブへの写し返しの残りと遅れは、管理者の「本番の健康」の表で確かめます。', 'ok'); return; }
+    if (dm && ['stf', 'adm'].every(function (k) { return dm[k] && dm[k].mode === 'live'; })) { say('添付書類は職員マスタ・入居申込・調整とも切り替え済みです（写しは止めてあります）。Google ドライブへの写し返しの残りと遅れは、管理者の「本番の健康」の表で確かめます。', 'ok'); return; }
     if (leftAll > 0) say('写しが届いています（初めの写しの途中です。残りは1時間ごとに少しずつ写します）。', 'ok');
     else if (!none) say('添付書類の写しが1時間ごとに届き、目録の書類は全部写してあります。', 'ok');
   }
@@ -2061,7 +2061,7 @@ if (!window.SUDialog) window.SUDialog = {
   }
   /* 添付書類の正本の切り替え（統合 0065）。ボタンは管理者だけ・種類ごとに、切り替えスイッチ docs が入で、この端末にその種類の GAS の接続先（URL と合言葉）がある時だけ出す。
    * 職員マスタの書類は、職員マスタの正本を先に新しい保存先へ切り替えてある時だけ切り替えられる（GAS も確かめる） */
-  var DOC_NAME = { stf: '職員マスタ', adm: '入居調整' };
+  var DOC_NAME = { stf: '職員マスタ', adm: '入居申込・調整' };
   function docOn() { var sw = window.SUKv ? SUKv._flags() : null; return !!(sw && sw.supabase && sw.supabase.docs === true); }
   function docTarget(kind) { return kind === 'stf' ? stfTarget() : admTarget(); }
   async function loadDocMode(sb) {
@@ -2448,7 +2448,7 @@ if (!window.SUDialog) window.SUDialog = {
     });
   }
 
-  /* 職員マスタの正本の切り替え（統合 0045・2026-11-02）: 入居調整と同じ手順（su-stf-full.js の cutover・back）。管理者だけ・事務所PCだけ。
+  /* 職員マスタの正本の切り替え（統合 0045・2026-11-02）: 入居申込・調整と同じ手順（su-stf-full.js の cutover・back）。管理者だけ・事務所PCだけ。
    * 切り替えボタンは切り替えスイッチ staff が入で、この端末に職員マスタの接続先がある時だけ出す。添付ファイル（Google ドライブ）はどちらでも触らない */
   function staffOn() { var sw = window.SUKv ? SUKv._flags() : null; return !!(sw && sw.supabase && sw.supabase.staff === true); }
   function stfTarget() {
@@ -2515,7 +2515,7 @@ if (!window.SUDialog) window.SUDialog = {
     }
   }
 
-  /* 入居調整の台帳の正本の切り替え（統合 0042・2026-10-29）: 計画書と同じ手順（su-adm-full.js の cutover・back）。管理者だけ・事務所PCだけ。
+  /* 入居申込・調整の台帳の正本の切り替え（統合 0042・2026-10-29）: 計画書と同じ手順（su-adm-full.js の cutover・back）。管理者だけ・事務所PCだけ。
    * 切り替えボタンは、切り替えスイッチ admission が入の時だけ出す。添付書類（Drive）はどちらでも触らない（案A）。
    * Google の印が立ったまま（前の戻しが途中）の時は、知らせて「写しの期間に戻す」を出す */
   function admissionOn() { var sw = window.SUKv ? SUKv._flags() : null; return !!(sw && sw.supabase && sw.supabase.admission === true); }
@@ -2534,11 +2534,11 @@ if (!window.SUDialog) window.SUDialog = {
     var unknown = false;
     if (!live && at) { try { var pg = await rmasterPost(at, { action: 'ping' }); stuck = !!(pg && pg.switched === true); } catch (e) { stuck = false; unknown = true; } }
     admState = { live: live, stuck: stuck, unknown: unknown };
-    if (live && !on) { line.className = 'msg warn'; line.textContent = '入居調整は新しい保存先へ切り替えた後ですが、切り替えスイッチ（admission）が切です。画面が古い Google の中身を読まないよう、スイッチを入れ直すか「入居調整を写しの期間に戻す」を押してください。'; }
-    else if (live) { line.className = 'msg ok'; line.textContent = '入居調整の台帳の正本は新しい保存先（Supabase）です。Google へは保存のたびに写し返しています。添付書類は今までどおり Google（Drive）です。'; }
-    else if (stuck) { line.className = 'msg warn'; line.textContent = '前の「入居調整を写しの期間に戻す」が途中です（Google の保存を止めたままです）。もう一度押して、最後まで済ませてください。'; }
-    else line.textContent = '入居調整の台帳の正本は Google です（写しの期間）。' + (on ? '' : '切り替えるには、先に切り替えスイッチ（admission）を入れる PR の取り込みが要ります。') + (at ? '（前の「切り替える」「入居調整を写しの期間に戻す」が途中で止まり、Google の保存が止まったままの時は「入居調整を写しの期間に戻す」を押すと最後まで済ませます。途中でなければ押しても何も変わりません）' : '')
-      + (unknown ? '　Google に確かめられませんでした。止まったままなら『入居調整を写しの期間に戻す』を押してください。' : '');
+    if (live && !on) { line.className = 'msg warn'; line.textContent = '入居申込・調整は新しい保存先へ切り替えた後ですが、切り替えスイッチ（admission）が切です。画面が古い Google の中身を読まないよう、スイッチを入れ直すか「入居申込・調整を写しの期間に戻す」を押してください。'; }
+    else if (live) { line.className = 'msg ok'; line.textContent = '入居申込・調整の台帳の正本は新しい保存先（Supabase）です。Google へは保存のたびに写し返しています。添付書類は今までどおり Google（Drive）です。'; }
+    else if (stuck) { line.className = 'msg warn'; line.textContent = '前の「入居申込・調整を写しの期間に戻す」が途中です（Google の保存を止めたままです）。もう一度押して、最後まで済ませてください。'; }
+    else line.textContent = '入居申込・調整の台帳の正本は Google です（写しの期間）。' + (on ? '' : '切り替えるには、先に切り替えスイッチ（admission）を入れる PR の取り込みが要ります。') + (at ? '（前の「切り替える」「入居申込・調整を写しの期間に戻す」が途中で止まり、Google の保存が止まったままの時は「入居申込・調整を写しの期間に戻す」を押すと最後まで済ませます。途中でなければ押しても何も変わりません）' : '')
+      + (unknown ? '　Google に確かめられませんでした。止まったままなら『入居申込・調整を写しの期間に戻す』を押してください。' : '');
     bc.hidden = live || stuck || !on || !at;
   }
   async function runAdmOp(kind) {
@@ -2548,17 +2548,17 @@ if (!window.SUDialog) window.SUDialog = {
     var role = ''; try { role = localStorage.getItem('su_device_role') || ''; } catch (e) { role = ''; }
     if (role === 'field') { say('この端末は「現場」です。事務所のパソコンで行ってください。', 'warn'); return; }
     var at = admTarget();
-    if (!at) { say('この端末には入居調整の接続先（Google）がありません。この端末で入居調整を開いてから、押し直してください。', 'warn'); return; }
+    if (!at) { say('この端末には入居申込・調整の接続先（Google）がありません。この端末で入居申込・調整を開いてから、押し直してください。', 'warn'); return; }
     if (kind === 'cut') {
       if (!(await gatePass('adm'))) { say(GATE_NG, 'warn'); return; }
       if (!admissionOn()) { say('切り替えスイッチ（admission）が入っていません。', 'warn'); return; }
       if (!(await fnOk('adm', 'b-adm-cut', say))) return;
-      if (!(await window.SUDialog.confirm('入居調整の台帳の正本を新しい保存先（Supabase）へ切り替えますか？\n\n1分ほどかかります。その間は台帳の保存が断られます（「読み込み直して」と出ます）。終わるまでこの画面を閉じないでください。\n\n添付書類は今までどおり Google（Drive）に置きます。切り替えた後は、保存のたびに Google へ写し返します。いつでも「入居調整を写しの期間に戻す」で戻せます。'))) return;
+      if (!(await window.SUDialog.confirm('入居申込・調整の台帳の正本を新しい保存先（Supabase）へ切り替えますか？\n\n1分ほどかかります。その間は台帳の保存が断られます（「読み込み直して」と出ます）。終わるまでこの画面を閉じないでください。\n\n添付書類は今までどおり Google（Drive）に置きます。切り替えた後は、保存のたびに Google へ写し返します。いつでも「入居申込・調整を写しの期間に戻す」で戻せます。'))) return;
     } else {
       /* 切り替えた後でも途中でもない時は、それに合う文で確かめる（反証レビュー指摘3） */
       var idle = !!(admState && !admState.live && !admState.stuck);
-      if (!(await window.SUDialog.confirm(idle ? '入居調整の「写しの期間に戻す」を押しますか？\n\n止まったままの切り替えを終わらせます。止まっていなければ何も変わりません。'
-                        : '入居調整を写しの期間に戻しますか？\n\n新しい保存先での保存を止め、切り替えていた間の保存を最後まで Google へ写し返してから、Google での保存を受け付けるように戻します。'))) return;
+      if (!(await window.SUDialog.confirm(idle ? '入居申込・調整の「写しの期間に戻す」を押しますか？\n\n止まったままの切り替えを終わらせます。止まっていなければ何も変わりません。'
+                        : '入居申込・調整を写しの期間に戻しますか？\n\n新しい保存先での保存を止め、切り替えていた間の保存を最後まで Google へ写し返してから、Google での保存を受け付けるように戻します。'))) return;
     }
     if (!(await window.SUDialog.confirm('本当に実行しますか？（操作は記録に残ります）'))) return;
     var bc = $('b-adm-cut'), bb = $('b-adm-back');
@@ -2573,7 +2573,7 @@ if (!window.SUDialog) window.SUDialog = {
       };
       var res = kind === 'cut' ? await SUAdmFull.cutover(io) : await SUAdmFull.back(io);
       if (!res.ok) { say((kind === 'cut' ? '切り替えられませんでした: ' : '戻せませんでした: ') + jaWhy('runAdmOp', res.why), 'warn'); return; }
-      say(kind === 'cut' ? '切り替えました（生きている案件 ' + res.active + '件）。入居調整の画面は読み込み直すと新しい保存先で保存します。'
+      say(kind === 'cut' ? '切り替えました（生きている案件 ' + res.active + '件）。入居申込・調整の画面は読み込み直すと新しい保存先で保存します。'
                          : (res.nothing ? '切り替えていないので、戻すものはありません。' : '写しの期間に戻しました（Google へ写し返した台帳 ' + res.docs + '件）。正本は Google です。'), 'ok');
     } catch (e) {
       say('止まりました: ' + jaWhy('runAdmOp', e), 'warn');
@@ -2754,7 +2754,7 @@ if (!window.SUDialog) window.SUDialog = {
       if (!(await gatePass('res'))) { say(GATE_NG, 'warn'); return; }
       if (!masterLiveOn()) { say('切り替えスイッチ（master_live）が入っていません。', 'warn'); return; }
       if (!(await fnOk('res', 'b-res-cut', say))) return;
-      if (!(await window.SUDialog.confirm('入居者マスタの正本を新しい保存先（Supabase）へ切り替えますか？\n\n数分かかります。その間は入居者マスタ・担当者会議・入居調整などの保存が断られます（「読み込み直して」と出ます）。終わるまでこの画面を閉じないでください。\n\n切り替えた後は、保存のたびに Google へ写し返します。いつでも「写しの期間に戻す」で戻せます。'))) return;
+      if (!(await window.SUDialog.confirm('入居者マスタの正本を新しい保存先（Supabase）へ切り替えますか？\n\n数分かかります。その間は入居者マスタ・担当者会議・入居申込・調整などの保存が断られます（「読み込み直して」と出ます）。終わるまでこの画面を閉じないでください。\n\n切り替えた後は、保存のたびに Google へ写し返します。いつでも「写しの期間に戻す」で戻せます。'))) return;
     } else {
       /* 切り替えた後でも途中でもない時は、それに合う文で確かめる（反証レビュー指摘3） */
       var idle = !!(resState && !resState.live && !resState.stuck);
@@ -2886,7 +2886,7 @@ if (!window.SUDialog) window.SUDialog = {
   }
 
   /* ── 正本を切り替える前の確かめの表（2026-11-03 代表者の依頼・判定は su-cutover-gate.js）──
-   * 管理者だけ。6つの「切り替える／本番にする」ボタン（入居者マスタ・計画書・入居調整・職員マスタ・体重・排泄ケア記録）の前に4項目の表を出し、
+   * 管理者だけ。6つの「切り替える／本番にする」ボタン（入居者マスタ・計画書・入居申込・調整・職員マスタ・体重・排泄ケア記録）の前に4項目の表を出し、
    * 全部そろった時だけ押せる。押した時も読み直して確かめる（表を出した後に別の画面で切り替えた時のため）。最後に決めるのは今までどおりデータベース。
    * 戻すボタンと、備品・シフト分析・家族構成図・添付書類・週間計画・勤務表のボタンには付けない（依頼の外）。
    * 排泄ケア記録は 2026-11-13 に足した（代表者の指示・cross 6）。差の件数は noteHb が残す（統合 0086・0087 が流れるまでは残せず、1項目めは満たさない）。

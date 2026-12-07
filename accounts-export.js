@@ -69,7 +69,7 @@
     var o;
     switch (id) {
       case 'ws':       o = lsObj('su_sync_common'); return { url: o.endpoint, token: o.token };
-      /* readAuth: 読み取りでログインの証明を確かめる GAS（入居調整・訓練計画書・入居者マスタ）。この3つにだけ証明を添える（2026-10-29） */
+      /* readAuth: 読み取りでログインの証明を確かめる GAS（入居申込・調整・訓練計画書・入居者マスタ）。この3つにだけ証明を添える（2026-10-29） */
       case 'adm':      o = lsObj('adm_cfg'); return { url: o.url, token: o.token, readAuth: true };
       case 'tp':       o = lsObj('tp_cfg'); return { url: o.url, token: o.token, readAuth: true };
       case 'master':   o = lsObj('rmaster_cfg'); return { url: o.url, token: o.token, readAuth: true };
@@ -139,13 +139,13 @@
         var e = (j.entries && typeof j.entries === 'object') ? j.entries : {};
         return { parts: { entries: e }, count: Object.keys(e).length, unit: 'キー' };
       } },
-    { id: 'adm', title: '入居調整',
+    { id: 'adm', title: '入居申込・調整',
       read: async function (t) {
         var j0 = await post(t, { action: 'get', key: 'admission_flow_v1' });
-        // 写し返しを止める計画の段2（入居調整の GAS の読み口を断る印 ADMISSION_READ_CLOSED）を入れた後は、Google の台帳を読めない（care-backend 2026-11-08）
+        // 写し返しを止める計画の段2（入居申込・調整の GAS の読み口を断る印 ADMISSION_READ_CLOSED）を入れた後は、Google の台帳を読めない（care-backend 2026-11-08）
         if (j0 && j0.code === 'adm_read_closed') { var sw = new Error('switched'); sw.switched = true; sw.note = '新しい保存先へ切り替え済み（台帳はデータベースの書き出し db/adm_docs に入っている）'; throw sw; }
         var j = need(j0);
-        // 入居調整を新しい保存先へ切り替えた後（GAS の応答に switched）は、Google の台帳は写し返しの分だけ遅れていることがある（入居調整の反証レビュー 指摘4）
+        // 入居申込・調整を新しい保存先へ切り替えた後（GAS の応答に switched）は、Google の台帳は写し返しの分だけ遅れていることがある（入居申込・調整の反証レビュー 指摘4）
         var lag = j.switched === true ? '。新しい保存先へ切り替えた後のため、Google の台帳は写し返しの分だけ遅れていることがあります（正本は新しい保存先）' : '';
         return { parts: { ledger: j.data == null ? null : j.data }, count: j.data == null ? 0 : 1, unit: '台帳', note: '添付ファイルは入っていません' + lag };
       } },
@@ -250,7 +250,7 @@
   var NOT_INCLUDED = [
     '申送ビューア（申し送りの正本は Google のスプレッドシート。入居者ごとに抜き出す読み口だけで、全部を読む口が無い）',
     '職員マスタ・消耗品管理（接続設定に無い系統。それぞれの画面の書き出しを使う）。薬学管理は接続設定の「薬学管理」の欄に入れた端末でだけ入る',
-    '入居調整の添付ファイル・不具合の報告先（受け付けるだけ）・タイミー通知・申送抽出・決裁箱（介護の記録ではない）',
+    '入居申込・調整の添付ファイル・不具合の報告先（受け付けるだけ）・タイミー通知・申送抽出・決裁箱（介護の記録ではない）',
     '統合同期・過去シフト分析の過去の版（今の版だけ。過去の版は Google ドライブの history に残っている）'
   ];
 

@@ -1,4 +1,4 @@
-/* 入居調整の添付書類を新しい保存先だけで扱う道と、Google ドライブに残っている書類を移す道（su-doc-live.js・統合 0174・2026-12-07 本人指示）の試験。
+/* 入居申込・調整の添付書類を新しい保存先だけで扱う道と、Google ドライブに残っている書類を移す道（su-doc-live.js・統合 0174・2026-12-07 本人指示）の試験。
    架空データのみ（案件 id・ファイル名・ドライブの id は見本）。
    守ること:
      N 新しい保存先だけ（liveOnly）: ログインしていない・使えないアカウント・切り替えた後でない・関数が無い時も Google へ送る関数を呼ばず、職員向けの断りを返す
@@ -163,7 +163,7 @@ const LIVE = { liveOnly: true };
     t('A 台帳の返事が来ない（時間切れ）→ 置いた物を消さない（入ったか分からないため）・止まらずに断る', r8.ok === false && !w8.st.removes.length, r8);
     const w9 = world();
     const r9 = await w9.D.adopt('case-1', drv({ mime: 'application/x-msdownload' }));
-    t('A 入居調整で扱わない形 → 置かない', r9.ok === false && !w9.st.uploads.length, r9);
+    t('A 入居申込・調整で扱わない形 → 置かない', r9.ok === false && !w9.st.uploads.length, r9);
     const w10 = world();
     const r10 = await w10.D.adopt('case-1', drv({ dataB64: Buffer.alloc(10 * 1024 * 1024 + 1).toString('base64') }));
     t('A 10MB を超える → 置かない', r10.ok === false && /大きすぎます/.test(r10.error) && !w10.st.uploads.length, r10);

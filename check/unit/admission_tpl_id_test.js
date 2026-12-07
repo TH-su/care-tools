@@ -1,4 +1,4 @@
-/* 入居調整（admission-flow.html）── 標準タスクの変わらない番号（tplId）の試験（2026-12-07 本人指示）
+/* 入居申込・調整（admission-flow.html）── 標準タスクの変わらない番号（tplId）の試験（2026-12-07 本人指示）
    実行: node check/unit/admission_tpl_id_test.js
    守ること:
      1. 番号の一覧は決めた値のまま（数・重なりなし・形）。飛び先の表の鍵は全部その中にある

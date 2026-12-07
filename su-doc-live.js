@@ -1,10 +1,10 @@
 /*
- * su-doc-live.js — 職員マスタ・入居調整の添付書類の正本の切り替え（統合 0065・2026-11-05 代表者の決定: 移す準備ができるものから次々に進める）
+ * su-doc-live.js — 職員マスタ・入居申込・調整の添付書類の正本の切り替え（統合 0065・2026-11-05 代表者の決定: 移す準備ができるものから次々に進める）
  * ════════════════════════════════════════════════════════════════
- * 職員マスタ（staff-master.html）と入居調整（admission-flow.html）が書類のために GAS へ送る1回の送信だけを、ここに通す。
+ * 職員マスタ（staff-master.html）と入居申込・調整（admission-flow.html）が書類のために GAS へ送る1回の送信だけを、ここに通す。
  *   SUDocLive.staff(本文, Google へ送る関数) … fetch と同じ形（ok・status・text()）の答え（職員マスタ）
- *   SUDocLive.adm(本文, Google へ送る関数)   … GAS の応答と同じ形の物（入居調整）
- *   SUDocLive.adm(本文, 関数, { liveOnly: true }) … 入居調整は書類を新しい保存先だけで扱う（2026-12-07 本人指示）。新しい保存先を使えない時も Google へ送らず断る
+ *   SUDocLive.adm(本文, Google へ送る関数)   … GAS の応答と同じ形の物（入居申込・調整）
+ *   SUDocLive.adm(本文, 関数, { liveOnly: true }) … 入居申込・調整は書類を新しい保存先だけで扱う（2026-12-07 本人指示）。新しい保存先を使えない時も Google へ送らず断る
  *   SUDocLive.driveIds(種類) / SUDocLive.adopt(案件 id, 書類) / SUDocLive.leftOnDrive(目録, ids)
  *     … Google ドライブに残っている書類を管理者（2段階認証）が選んで新しい保存先へ移す（統合 0174）。移した書類はドライブの id のまま台帳に入る
  * ・スイッチ su-backend.json の supabase.docs が切・読めない・現場の端末・ログインしていない・書類の本文でない時は、Google へ送る関数をそのまま呼ぶ
@@ -12,8 +12,8 @@
  * ・スイッチが入で、事務所・管理者のログインがあり、データベースの印（doc_mode_get）がその種類を「切り替えた後」と答えた時だけ、新しい保存先で置く・開く・消す・一覧を作る。
  *     置く: 端末の中で指紋（SHA-256）を数え、置き場 doc-files の「事業者 id/種類/持ち主/書類の id/指紋の頭16字」へ置いてから doc_put で台帳へ足す
  *           （台帳へ足せなかった時は、置いた物を消す）
- *     一覧: 職員マスタは Google の一覧（list）の各職員の目録（filesJson）を、入居調整は目録（filesGet）を、台帳（doc_list）の今の中身に置き換える
- *     開く: 置き場から読む（入居調整は今の downloadFile と同じ形で返す・職員マスタは SUDocLive.open）
+ *     一覧: 職員マスタは Google の一覧（list）の各職員の目録（filesJson）を、入居申込・調整は目録（filesGet）を、台帳（doc_list）の今の中身に置き換える
+ *     開く: 置き場から読む（入居申込・調整は今の downloadFile と同じ形で返す・職員マスタは SUDocLive.open）
  *     消す: doc_del（台帳に消した印。ドライブの「削除済み」へは Google が1時間ごとに写し返す）
  * ・Google が「切り替えた後」と断った時（code doc_switched）は、覚えている印を捨てて1回だけ道を選び直す（Google は書いていないので送り直してよい）。
  * ・印を確かめられない時は Google へ送る（Google は切り替えた後の書類の出し入れを自分で断るので、正本が2つに分かれない）。
@@ -363,7 +363,7 @@
     return { ok: true, status: 200, text: function () { return Promise.resolve(t); }, json: function () { return Promise.resolve(JSON.parse(t)); } };
   }
 
-  /* ── 入居調整: filesGet・uploadFile・removeFile・downloadFile ── */
+  /* ── 入居申込・調整: filesGet・uploadFile・removeFile・downloadFile ── */
   function adm(p, gasCall, opts) {
     var a = p && typeof p.action === 'string' ? p.action : '';
     if (a !== 'filesGet' && a !== 'uploadFile' && a !== 'removeFile' && a !== 'downloadFile') return gasCall();
@@ -399,7 +399,7 @@
         }, function (e) { note('開く', e); return { ok: false, error: e && e.refused ? e.refused : MSG.read }; });
       });
     }
-    try { return go(); } catch (e) { note('入居調整', e); return liveOnly ? Promise.resolve({ ok: false, error: MSG.only }) : gasCall(); }
+    try { return go(); } catch (e) { note('入居申込・調整', e); return liveOnly ? Promise.resolve({ ok: false, error: MSG.only }) : gasCall(); }
   }
   /* 新しい保存先を使えない時の断り（ログインしていない・使えないアカウント・切り替えた後でない） */
   function refuseOf(rt) { return { ok: false, error: (rt && rt.why && MSG[rt.why]) || (rt && rt.unk ? MSG.unk : MSG.only) }; }

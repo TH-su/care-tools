@@ -3,7 +3,7 @@
  * 使い方: node check/cs_live_collapse_e2e.mjs [リポジトリの場所（既定は1つ上）]
  * ★架空データだけ。通信は全部横取りし、持ち主の画面の確かめ（liveReady／probe）とログインの部品は偽物が答える。外へは出さない。
  * 確かめること:
- *   1. 「使える」と答えた系統（入居調整・計画書・家族構成図・過去シフト・体重管理）の欄は畳んだ中へ移り、上に「〇〇・〇〇：設定は要りません（ログインで使えます）」の1行が出る。
+ *   1. 「使える」と答えた系統（入居申込・調整・計画書・家族構成図・過去シフト・体重管理）の欄は畳んだ中へ移り、上に「〇〇・〇〇：設定は要りません（ログインで使えます）」の1行が出る。
  *      まだ要る系統（統合同期・排泄など）は今までどおり並ぶ
  *   2. 答えが分からない（返事が来ない・例外・false）系統は移さない＝欄を今までどおり出す。全部分からない時は1行を出さない
  *   3. 入力の途中の欄（保存していない値がある）は、答えが後から来ても移さない
@@ -123,8 +123,8 @@ try {
     await page.waitForTimeout(1500);
     const w = await where(page);
     const line = await lineText(page);
-    ok(w.adm === 'csLiveMore' && w.weight === 'csLiveMore', `1. 使えると答えた系統（入居調整・体重）は畳んだ中へ移る（${JSON.stringify(w)}）`);
-    ok(line === '入居調整・体重管理：設定は要りません（ログインで使えます）', `1. 1行に系統の名前と「設定は要りません（ログインで使えます）」が出る（${line}）`);
+    ok(w.adm === 'csLiveMore' && w.weight === 'csLiveMore', `1. 使えると答えた系統（入居申込・調整・体重）は畳んだ中へ移る（${JSON.stringify(w)}）`);
+    ok(line === '入居申込・調整・体重管理：設定は要りません（ログインで使えます）', `1. 1行に系統の名前と「設定は要りません（ログインで使えます）」が出る（${line}）`);
     ok(w.ws === 'cards' && w.haiben === 'cards' && w.med === 'cards' && w.report === 'cards', '1. まだ要る系統（統合同期・排泄・薬効・不具合の報告先）は今までどおり並ぶ');
     ok(w.master === 'cards' && w.msk === 'cards', '1. 入居者マスタ・申送は（持ち主の確かめが使えると答えても）接続先が要る場面があるので並べたまま');
     const loaded = await page.evaluate(() => [...document.scripts].map((x) => x.getAttribute('src') || '').filter((x) => /su-res-read|su-ho-read|su-weight-live/.test(x)));
@@ -192,7 +192,7 @@ try {
     await page.fill('#u_tp', 'https://script.google.com/macros/s/KAKUU_tp_9999999999/exec');
     await page.waitForTimeout(2500);
     const w = await where(page);
-    ok(w.tp === 'cards' && w.adm === 'csLiveMore', `3. 入力の途中の欄（計画書）は移さず、ほかの使える系統（入居調整）は移す（${w.tp}・${w.adm}）`);
+    ok(w.tp === 'cards' && w.adm === 'csLiveMore', `3. 入力の途中の欄（計画書）は移さず、ほかの使える系統（入居申込・調整）は移す（${w.tp}・${w.adm}）`);
     await ctx.close();
   }
   /* 4. 畳んだ中の欄も控えから戻す・一括保存で入る */
@@ -210,7 +210,7 @@ try {
     await page.click('#bkRestore');
     await page.waitForFunction(() => { try { return JSON.parse(localStorage.getItem('adm_cfg') || 'null'); } catch (e) { return false; } }, null, { timeout: 15000 }).catch(() => {});
     const got = await page.evaluate(() => { try { return JSON.parse(localStorage.getItem('adm_cfg') || 'null'); } catch (e) { return null; } });
-    ok(got && got.url === ADM && got.token === 'kakuu-adm-token', `4. 畳んだ中の欄（入居調整）も控えから戻して保存できる（${got ? got.url === ADM : 'なし'}）`);
+    ok(got && got.url === ADM && got.token === 'kakuu-adm-token', `4. 畳んだ中の欄（入居申込・調整）も控えから戻して保存できる（${got ? got.url === ADM : 'なし'}）`);
     ok(errs.length === 0, `画面のエラーなし（${errs.join(' / ')}）`);
     await ctx.close();
   }

@@ -1,7 +1,7 @@
-/* xss_facesheet_admission_test.js — フェイスシートと入居調整の innerHTML の全数点検の守り（2026-10-17・改善プロンプト第2弾の11）
+/* xss_facesheet_admission_test.js — フェイスシートと入居申込・調整の innerHTML の全数点検の守り（2026-10-17・改善プロンプト第2弾の11）
  *
- * 2つの画面の innerHTML への代入（フェイスシート18か所・入居調整16か所。insertAdjacentHTML・outerHTML は0か所）を全部洗い、入る値が記録・名簿・自由記述に
- * 由来するものは esc を通っていることを確かめた。漏れは入居調整の「今日やること」の1か所だけ
+ * 2つの画面の innerHTML への代入（フェイスシート18か所・入居申込・調整16か所。insertAdjacentHTML・outerHTML は0か所）を全部洗い、入る値が記録・名簿・自由記述に
+ * 由来するものは esc を通っていることを確かめた。漏れは入居申込・調整の「今日やること」の1か所だけ
  * （14日以上動いていない案件の「最後に動いたのは …」。fmtDt は日付として読めない値をそのまま返す）で、esc を通した。
  *
  * 固定する約束（利用者・職員の入力に <img src=x onerror=…> や "><script> を入れても、出来上がった HTML に
@@ -152,8 +152,8 @@ const FS_ESC = grabLine(FS, /function esc\(s\)\{[^\n]*\}/);
   t('F16 バーの氏名に入れても実行される形にならない', !unsafe(bar) && kept(bar), bar);
 }
 
-/* ══════════════════════ 入居調整 ══════════════════════ */
-console.log('\n— 入居調整 —');
+/* ══════════════════════ 入居申込・調整 ══════════════════════ */
+console.log('\n— 入居申込・調整 —');
 {
   const dom = fakeDom();
   const box = { $: dom.$, window: {}, TODAY: '2026-10-17' };

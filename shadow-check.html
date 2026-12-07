@@ -19,17 +19,17 @@
 <link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
 <link rel="preload" as="script" href="su-res-full.js?v=2026-11-16">
 <link rel="preload" as="script" href="su-tp-full.js?v=2026-11-16">
-<link rel="preload" as="script" href="su-adm-full.js?v=2026-11-16">
+<link rel="preload" as="script" href="su-adm-full.js?v=2026-12-07">
 <link rel="preload" as="script" href="su-stf-full.js?v=2026-11-05">
 <link rel="preload" as="script" href="su-sup-full.js?v=2026-11-02.2">
 <link rel="preload" as="script" href="su-sa-full.js?v=2026-11-03.2">
 <link rel="preload" as="script" href="su-geno-full.js?v=2026-11-03">
-<link rel="preload" as="script" href="su-health-calc.js?v=2026-11-14.2">
+<link rel="preload" as="script" href="su-health-calc.js?v=2026-12-07">
 <link rel="preload" as="script" href="su-hb-full.js?v=2026-11-05">
-<link rel="preload" as="script" href="su-doc-full.js?v=2026-11-05.2">
-<link rel="preload" as="script" href="su-cutover-gate.js?v=2026-11-28">
-<link rel="preload" as="script" href="shadow-check.js?v=2026-12-06">
-<link rel="preload" as="script" href="help-find-calc.js?v=2026-12-06">
+<link rel="preload" as="script" href="su-doc-full.js?v=2026-12-07">
+<link rel="preload" as="script" href="su-cutover-gate.js?v=2026-12-07">
+<link rel="preload" as="script" href="shadow-check.js?v=2026-12-07">
+<link rel="preload" as="script" href="help-find-calc.js?v=2026-12-07">
 <link rel="preload" as="script" href="help-stats.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
@@ -170,16 +170,16 @@
     </section>
 
     <section class="cd">
-      <h2>入居調整の台帳の写し</h2>
-      <p class="muted">管理者が事務所PCで入居調整を開くと、その日まだ写していなければ裏で自動で写します（1日1回・一致なら何も出さず、違い・止まった時だけ入居調整の見出しの下に知らせます）。今すぐ写したい時はボタンを押します（管理者だけ）。ボタンを押すと、この端末の入居調整の接続先（Google）から台帳を読み、Supabase へ写してから、写しを読み直して見比べます。版・案件の件数と違いの種類だけを出し、氏名・中身は出しません。読んだ中身はこの端末に残しません。添付書類（PDF）は写しません。正本は今までどおり Google です。</p>
+      <h2>入居申込・調整の台帳の写し</h2>
+      <p class="muted">管理者が事務所PCで入居申込・調整を開くと、その日まだ写していなければ裏で自動で写します（1日1回・一致なら何も出さず、違い・止まった時だけ入居申込・調整の見出しの下に知らせます）。今すぐ写したい時はボタンを押します（管理者だけ）。ボタンを押すと、この端末の入居申込・調整の接続先（Google）から台帳を読み、Supabase へ写してから、写しを読み直して見比べます。版・案件の件数と違いの種類だけを出し、氏名・中身は出しません。読んだ中身はこの端末に残しません。添付書類（PDF）は写しません。正本は今までどおり Google です。</p>
       <div class="kpis" id="admf-kpis"></div>
       <p id="admf-verdict" class="msg"></p>
-      <div class="acts"><button type="button" class="btn" id="b-adm-full" hidden>入居調整の台帳を写す</button></div>
+      <div class="acts"><button type="button" class="btn" id="b-adm-full" hidden>入居申込・調整の台帳を写す</button></div>
       <ul class="acct" id="admf-runs"></ul>
       <p id="admf-mode" class="msg"></p>
       <div class="gate" id="gate-adm" hidden></div>
-      <div class="acts"><button type="button" class="btn" id="b-adm-cut" hidden>入居調整を新しい保存先へ切り替える</button>
-        <button type="button" class="btn" id="b-adm-back" hidden>入居調整を写しの期間に戻す</button></div>
+      <div class="acts"><button type="button" class="btn" id="b-adm-cut" hidden>入居申込・調整を新しい保存先へ切り替える</button>
+        <button type="button" class="btn" id="b-adm-back" hidden>入居申込・調整を写しの期間に戻す</button></div>
     </section>
 
     <section class="cd">
@@ -208,7 +208,7 @@
 
     <section class="cd">
       <h2>ログインしていない端末</h2>
-      <p class="muted">入居者マスタを読む画面（フェイスシート・入居者マスタ・入居調整・担当者会議・訓練計画書）を開いた端末が、1日1回「端末の用途・ログインの有無」を送ります（統合 0048・2026-11-02）。最後に開いた日ごとに、ログインしていない端末の数を出します。端末の印（意味のない乱数）は出さず、氏名・アカウントは送っていません。数を見られるのは管理者（2段階認証まで済んだ状態）だけです。</p>
+      <p class="muted">入居者マスタを読む画面（フェイスシート・入居者マスタ・入居申込・調整・担当者会議・訓練計画書）を開いた端末が、1日1回「端末の用途・ログインの有無」を送ります（統合 0048・2026-11-02）。最後に開いた日ごとに、ログインしていない端末の数を出します。端末の印（意味のない乱数）は出さず、氏名・アカウントは送っていません。数を見られるのは管理者（2段階認証まで済んだ状態）だけです。</p>
       <div class="kpis" id="ds-kpis"></div>
       <p id="ds-verdict" class="msg"></p>
       <ul class="acct" id="ds-rows"></ul>
@@ -249,16 +249,16 @@
     </section>
 
     <section class="cd">
-      <h2>添付書類の写し（職員マスタ・入居調整）</h2>
-      <p class="muted">職員マスタと入居調整の Google（GAS）が1時間ごとに自動で、Google ドライブの添付書類を Supabase の置き場へ写します（統合 0063・2026-11-03）。まだ写していない書類だけを1回に少しずつ写し、中身の指紋も控えます。件数と最後に写した時刻だけを出し、書類の名前・氏名は出しません。写しの期間の間は、正本は Google ドライブです。切り替えた後の種類は写しを止め、新しい保存先が正本になります（Google ドライブへの写し返しの様子は、上の「本番の健康」の表で確かめます）。</p>
+      <h2>添付書類の写し（職員マスタ・入居申込・調整）</h2>
+      <p class="muted">職員マスタと入居申込・調整の Google（GAS）が1時間ごとに自動で、Google ドライブの添付書類を Supabase の置き場へ写します（統合 0063・2026-11-03）。まだ写していない書類だけを1回に少しずつ写し、中身の指紋も控えます。件数と最後に写した時刻だけを出し、書類の名前・氏名は出しません。写しの期間の間は、正本は Google ドライブです。切り替えた後の種類は写しを止め、新しい保存先が正本になります（Google ドライブへの写し返しの様子は、上の「本番の健康」の表で確かめます）。</p>
       <div class="kpis" id="doc-kpis"></div>
       <p id="doc-verdict" class="msg"></p>
       <p id="doc-detail" class="msg"></p>
       <p id="doc-mode" class="msg"></p>
       <div class="acts"><button type="button" class="btn" id="b-doc-stf-cut" hidden>職員マスタの書類を新しい保存先へ切り替える</button>
         <button type="button" class="btn" id="b-doc-stf-back" hidden>職員マスタの書類を写しの期間に戻す</button>
-        <button type="button" class="btn" id="b-doc-adm-cut" hidden>入居調整の書類を新しい保存先へ切り替える</button>
-        <button type="button" class="btn" id="b-doc-adm-back" hidden>入居調整の書類を写しの期間に戻す</button></div>
+        <button type="button" class="btn" id="b-doc-adm-cut" hidden>入居申込・調整の書類を新しい保存先へ切り替える</button>
+        <button type="button" class="btn" id="b-doc-adm-back" hidden>入居申込・調整の書類を写しの期間に戻す</button></div>
     </section>
 
     <section class="cd">
@@ -409,17 +409,17 @@
 <script src="su-gas-auth.js?v=2026-11-17"></script>
 <script src="su-res-full.js?v=2026-11-16"></script>
 <script src="su-tp-full.js?v=2026-11-16"></script>
-<script src="su-adm-full.js?v=2026-11-16"></script>
+<script src="su-adm-full.js?v=2026-12-07"></script>
 <script src="su-stf-full.js?v=2026-11-05"></script>
 <script src="su-sup-full.js?v=2026-11-02.2"></script>
 <script src="su-sa-full.js?v=2026-11-03.2"></script>
 <script src="su-geno-full.js?v=2026-11-03"></script>
-<script src="su-health-calc.js?v=2026-11-14.2"></script>
+<script src="su-health-calc.js?v=2026-12-07"></script>
 <script src="su-hb-full.js?v=2026-11-05"></script>
-<script src="su-doc-full.js?v=2026-11-05.2"></script>
-<script src="su-cutover-gate.js?v=2026-11-28"></script>
-<script src="shadow-check.js?v=2026-12-06"></script>
-<script src="help-find-calc.js?v=2026-12-06"></script>
+<script src="su-doc-full.js?v=2026-12-07"></script>
+<script src="su-cutover-gate.js?v=2026-12-07"></script>
+<script src="shadow-check.js?v=2026-12-07"></script>
+<script src="help-find-calc.js?v=2026-12-07"></script>
 <script src="help-stats.js?v=2026-12-06"></script>
 <script src="su-shell.js?v=2026-12-06"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>

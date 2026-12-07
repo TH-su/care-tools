@@ -4,7 +4,7 @@
      A 種類ごとに、各画面が今すでに残している控えの形から件数・いちばん古い時刻・1件ずつの日付と種類を読む
      B 控えに氏名・病名・記録の本文・入居者の番号が入っていても、返す値のどこにも出ない
      C 控えを書き換えない・消さない（setItem・removeItem・clear を一度も呼ばない）
-     D 現場の端末では1件ずつを返さず、事務所向けの画面（入居調整）の控えは読みもしない。事務所PCでも入居調整の控えは、
+     D 現場の端末では1件ずつを返さず、事務所向けの画面（入居申込・調整）の控えは読みもしない。事務所PCでも入居申込・調整の控えは、
        事務所・管理者としてログインしていると確かめた時だけ読む（§2.7・反証レビュー 2026-11-14）
      E 崩れた控え・読めない保存領域は「確かめられません」（bad）で、ほかの種類は読み続ける
      F メニューの札: 一覧の画面が数え終えた時に件数と数えた日だけの鍵（unsent_menu_due）を書き（現場の端末・読めない時は書かない）、
@@ -105,7 +105,7 @@ t('ワークスケジュール（日ごと）: 2件・対象の日', by['ws-day'
 t('ワークスケジュール（控えの案）: 1件・対象の日・時刻', by['ws-alt'].n === 1 && by['ws-alt'].items[0].day === '2026-11-14' && by['ws-alt'].oldest === T1);
 t('ワークスケジュール（支援マスタ）: 印があれば1件', by['ws-master'].n === 1);
 t('シフト作成: 縮めた控えは「確かめられません」（数えない）', by.shift.state === 'unknown' && by.shift.n === null);
-t('入居調整: 未送信の印があれば1件・控えた時刻', by.admission.n === 1 && by.admission.oldest === T2, by.admission);
+t('入居申込・調整: 未送信の印があれば1件・控えた時刻', by.admission.n === 1 && by.admission.oldest === T2, by.admission);
 t('消耗品管理: タブの中の控えから1件・出庫・対象の日', by.supplies.n === 1 && by.supplies.items[0].label === '出庫' && by.supplies.items[0].day === '2026-11-13' && by.supplies.session === true);
 t('写し返しは別の組（mirror）', by['weight-mirror'].group === 'mirror' && by['kv-mirror'].group === 'mirror' && by['weight-mirror'].n === 1 && by['kv-mirror'].n === 1);
 t('1件ずつは古い順（時刻なしは後ろ）', by.weight.items.map((i) => i.at).join() === [T1, T2, T3, null].join());
@@ -139,7 +139,7 @@ t('事務所の端末で読んでも書く・消すを一度も呼ばない', ls
 }
 t('部品のコードに setItem・removeItem・clear・fetch が無い', !/setItem|removeItem|\.clear\(|fetch\(|XMLHttpRequest|sendBeacon/.test(code('unsent-calc.js')));
 
-console.log('\nD2 入居調整は事務所・管理者のログインを確かめた時だけ読む（§2.7）');
+console.log('\nD2 入居申込・調整は事務所・管理者のログインを確かめた時だけ読む（§2.7）');
 {
   const l1 = store(LOCAL);
   const r1 = U.collect({ local: l1, session: store(SESSION), detail: true }).find((r) => r.id === 'admission');
@@ -153,9 +153,9 @@ console.log('\nD 現場の端末');
   const fl = store(Object.assign({}, LOCAL, { su_device_role: 'field' })), fs2 = store(SESSION);
   const fr = U.collect({ local: fl, session: fs2, detail: true });
   t('現場の端末では1件ずつを返さない（件数といちばん古い時刻だけ）', fr.every((r) => r.items.length === 0) && fr.find((r) => r.id === 'weight').n === 4 && fr.find((r) => r.id === 'weight').oldest === T1);
-  t('現場の端末では入居調整の控えを読まない・一覧にも出さない', fl.reads.indexOf('admf_cache') < 0 && !fr.some((r) => r.id === 'admission'), fl.reads);
+  t('現場の端末では入居申込・調整の控えを読まない・一覧にも出さない', fl.reads.indexOf('admf_cache') < 0 && !fr.some((r) => r.id === 'admission'), fl.reads);
   t('現場の端末でも書く・消すを呼ばない', fl.calls.length === 0 && fs2.calls.length === 0);
-  t('現場の端末の合計は入居調整を数えない（4+2+2+1+2+1+2+1+1=16）', U.total({ local: store(Object.assign({}, LOCAL, { su_device_role: 'field' })), session: store(SESSION) }) === 16);
+  t('現場の端末の合計は入居申込・調整を数えない（4+2+2+1+2+1+2+1+1=16）', U.total({ local: store(Object.assign({}, LOCAL, { su_device_role: 'field' })), session: store(SESSION) }) === 16);
 }
 
 console.log('\nE 崩れた控え');
@@ -220,8 +220,8 @@ function runPage(localObj, auth, timers) {
   const today = (() => { const d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); })();
   const obj = Object.assign({}, LOCAL);
   const p = runPage(obj);
-  t('一覧を開いて数え終えると、件数の鍵だけを1回書く（ログインを確かめられない時は入居調整を数えない＝15）', p.writes.length === 1 && p.writes[0][0] === 'unsent_menu_due' && JSON.parse(p.writes[0][1]).n === 15 && JSON.parse(p.writes[0][1]).at === today, p.writes);
-  t('ログインを確かめられない時は入居調整の控えを読まない', p.ls.reads.indexOf('admf_cache') < 0, p.ls.reads.filter((k) => k === 'admf_cache').length);
+  t('一覧を開いて数え終えると、件数の鍵だけを1回書く（ログインを確かめられない時は入居申込・調整を数えない＝15）', p.writes.length === 1 && p.writes[0][0] === 'unsent_menu_due' && JSON.parse(p.writes[0][1]).n === 15 && JSON.parse(p.writes[0][1]).at === today, p.writes);
+  t('ログインを確かめられない時は入居申込・調整の控えを読まない', p.ls.reads.indexOf('admf_cache') < 0, p.ls.reads.filter((k) => k === 'admf_cache').length);
   t('ほかの控えは書き換えない・消さない', p.ls.calls.filter((c) => c[0] !== 'set').length === 0 && JSON.stringify(Object.keys(obj).filter((k) => k !== 'unsent_menu_due').sort()) === JSON.stringify(Object.keys(LOCAL).sort()));
   const p2 = runPage(obj);
   t('同じ件数の時は書かない', p2.writes.length === 0, p2.writes);
@@ -236,12 +236,12 @@ function runPage(localObj, auth, timers) {
       const q = runPage(Object.assign({}, LOCAL), a);
       await tick(); await tick();
       const read = q.ls.reads.indexOf('admf_cache') >= 0;
-      t('入居調整: ' + nm + 'の時は' + (want ? '読んで数える（鍵は16）' : '読まない（鍵は15）'), read === want && JSON.parse(q.writes[q.writes.length - 1][1]).n === (want ? 16 : 15), [read, q.writes]);
+      t('入居申込・調整: ' + nm + 'の時は' + (want ? '読んで数える（鍵は16）' : '読まない（鍵は15）'), read === want && JSON.parse(q.writes[q.writes.length - 1][1]).n === (want ? 16 : 15), [read, q.writes]);
     }
   })());
   pending.push((async () => {
     /* 反証レビュー 2026-11-14（低1）: 「戻る」で前の表示のまま戻った時（pageshow の persisted）は、役割を確かめ直す前に
-       入居調整の控えを読まない（前の確かめの答えを使い回さない） */
+       入居申込・調整の控えを読まない（前の確かめの答えを使い回さない） */
     let ans = { status: 'ok', role: 'office' };
     const q = runPage(Object.assign({}, LOCAL), () => Promise.resolve(ans));
     await tick(); await tick();
@@ -251,8 +251,8 @@ function runPage(localObj, auth, timers) {
     const syncRead = q.ls.reads.filter((k) => k === 'admf_cache').length - before;
     await tick(); await tick();
     const afterRead = q.ls.reads.filter((k) => k === 'admf_cache').length - before;
-    t('「戻る」で戻った時は、確かめ直す前に入居調整の控えを読まない（ログアウトした後も読まない）', before >= 1 && syncRead === 0 && afterRead === 0, [before, syncRead, afterRead]);
-    t('「戻る」で戻ってログアウトしていた時の件数の鍵は入居調整を数えない（15）', JSON.parse(q.writes[q.writes.length - 1][1]).n === 15, q.writes);
+    t('「戻る」で戻った時は、確かめ直す前に入居申込・調整の控えを読まない（ログアウトした後も読まない）', before >= 1 && syncRead === 0 && afterRead === 0, [before, syncRead, afterRead]);
+    t('「戻る」で戻ってログアウトしていた時の件数の鍵は入居申込・調整を数えない（15）', JSON.parse(q.writes[q.writes.length - 1][1]).n === 15, q.writes);
   })());
   pending.push((async () => {
     /* 反証レビュー 2026-11-14（低2）: 事務所PCでは、ログインの確かめの答えが出る前に件数の鍵を書かない（答えの後に1回書く） */
@@ -262,21 +262,21 @@ function runPage(localObj, auth, timers) {
     t('確かめの答えが出る前は件数の鍵を書かない', q.writes.length === 0, q.writes);
     resolve({ status: 'ok', role: 'office' });
     await tick(); await tick();
-    t('答えが出た後に1回だけ書く（入居調整を数えた16）', q.writes.length === 1 && JSON.parse(q.writes[0][1]).n === 16, q.writes);
+    t('答えが出た後に1回だけ書く（入居申込・調整を数えた16）', q.writes.length === 1 && JSON.parse(q.writes[0][1]).n === 16, q.writes);
     let resolve2;
     const q2 = runPage(Object.assign({}, LOCAL), () => new Promise((r) => { resolve2 = r; }));
     await tick();
     t('使えない答えの前も書かない', q2.writes.length === 0, q2.writes);
     resolve2({ status: 'signed_out' });
     await tick(); await tick();
-    t('使えない答えの後に1回だけ書く（入居調整を除いた15）', q2.writes.length === 1 && JSON.parse(q2.writes[0][1]).n === 15, q2.writes);
+    t('使えない答えの後に1回だけ書く（入居申込・調整を除いた15）', q2.writes.length === 1 && JSON.parse(q2.writes[0][1]).n === 15, q2.writes);
     const q3 = runPage(Object.assign({}, LOCAL), () => Promise.reject(new Error('通信の失敗')));
     await tick(); await tick();
     t('確かめられない（失敗）の答えの後に1回だけ書く（15）', q3.writes.length === 1 && JSON.parse(q3.writes[0][1]).n === 15, q3.writes);
   })());
   pending.push((async () => {
     /* CI の失敗 2026-11-14: ログインの確かめの答えが返らない・遅い端末では、上限（4秒・仮置き）を過ぎたら確かめられないとして
-       入居調整を除いた件数で1回書き、後で答えが出れば書き直す */
+       入居申込・調整を除いた件数で1回書き、後で答えが出れば書き直す */
     const timers = [];
     let resolve;
     const q = runPage(Object.assign({}, LOCAL, { unsent_menu_due: '{"v":1,"at":"2026-11-01","unsent":true,"n":9}' }), () => new Promise((r) => { resolve = r; }), timers);
@@ -285,17 +285,17 @@ function runPage(localObj, auth, timers) {
     t('確かめの答えを待つ上限は4秒', !!w, timers.map((x) => x.ms));
     t('上限の前は書かない・数え終えた印も付けない', q.writes.length === 0 && q.els.when && q.els.when.attrs['data-done'] === undefined, [q.writes, q.els.when && q.els.when.attrs]);
     if (w) w.fn();
-    t('上限を過ぎたら入居調整を除いた件数（15）で1回書き、数え終えた印を付ける', q.writes.length === 1 && JSON.parse(q.writes[0][1]).n === 15 && q.els.when.attrs['data-done'] === '1', q.writes);
+    t('上限を過ぎたら入居申込・調整を除いた件数（15）で1回書き、数え終えた印を付ける', q.writes.length === 1 && JSON.parse(q.writes[0][1]).n === 15 && q.els.when.attrs['data-done'] === '1', q.writes);
     resolve({ status: 'ok', role: 'office' });
     await tick(); await tick();
-    t('後で使える答えが出たら入居調整を数えて書き直す（16）', q.writes.length === 2 && JSON.parse(q.writes[1][1]).n === 16, q.writes);
+    t('後で使える答えが出たら入居申込・調整を数えて書き直す（16）', q.writes.length === 2 && JSON.parse(q.writes[1][1]).n === 16, q.writes);
     const timers2 = [];
     const q2 = runPage(Object.assign({}, LOCAL), { status: 'ok', role: 'office' }, timers2);
     await tick(); await tick();
     const w2 = timers2.find((x) => x.ms === 4000);
     const n2 = q2.writes.length;
     if (w2) w2.fn();
-    t('答えが上限の前に出た時は、上限を過ぎても書き直さない（入居調整を外した数で上書きしない）', n2 === 1 && q2.writes.length === 1 && JSON.parse(q2.writes[0][1]).n === 16, q2.writes);
+    t('答えが上限の前に出た時は、上限を過ぎても書き直さない（入居申込・調整を外した数で上書きしない）', n2 === 1 && q2.writes.length === 1 && JSON.parse(q2.writes[0][1]).n === 16, q2.writes);
   })());
   t('一覧の画面に氏名が出ない', JSON.stringify(Object.values(p.els).map((e) => e.textContent)).indexOf(NAME) < 0);
 }

@@ -35,7 +35,7 @@ const found = (SRC.match(/async function run[A-Z][A-Za-z]*Op\(/g) || []).map((s)
 t('切り替えのボタンの処理を全部知っている（新しく足した時はこの表にも足す）', found.length === Object.keys(OPS).length && found.every((f) => OPS[f]), found);
 Object.keys(OPS).forEach((name) => {
   const k = OPS[name], body = fn(name);
-  /* 添付書類だけ、種類（職員マスタ・入居調整）を kind、切り替えか戻すかを op で受ける */
+  /* 添付書類だけ、種類（職員マスタ・入居申込・調整）を kind、切り替えか戻すかを op で受ける */
   const cutAt = name === 'runDocOp' ? body.indexOf("if (op === 'cut') {") : body.indexOf("if (kind === 'cut') {");
   const elseAt = body.indexOf('} else {', cutAt);
   t(name + ': 切り替えの分かれ道がある', cutAt >= 0 && elseAt > cutAt);

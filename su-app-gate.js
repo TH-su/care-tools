@@ -24,7 +24,7 @@
   var APPS = [
     { key: 'resident-master', href: 'resident-master.html', ic: '🗂️', nm: '入居者マスタ', def: { office: true, field: false } },
     { key: 'staff-master', href: 'staff-master.html', ic: '🪪', nm: '職員マスタ', def: { office: true, field: false } },
-    { key: 'admission-flow', href: 'admission-flow.html', ic: '🚪', nm: '入居調整', def: { office: true, field: false } },
+    { key: 'admission-flow', href: 'admission-flow.html', ic: '🚪', nm: '入居申込・調整', def: { office: true, field: false } },
     { key: 'care-meeting', href: 'care-meeting.html', ic: '🤝', nm: '担当者会議の記録', def: { office: true, field: false } },
     { key: 'training-plan', href: 'training-plan.html', ic: '🏃', nm: '個別機能訓練計画書', def: { office: true, field: false } },
     { key: 'connection-settings', href: 'connection-settings.html', ic: '🔌', nm: '接続設定', def: { office: true, field: false } },

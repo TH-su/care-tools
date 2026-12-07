@@ -195,7 +195,7 @@
 !/patch-calendar.html
 !/moushiokuri-viewer.html
 !/connection-settings.html
-# 入居調整（申込〜入居の多機関連携ボード・2026-08-27）。コードのみ公開。
+# 入居申込・調整（申込〜入居の多機関連携ボード・2026-08-27）。コードのみ公開。
 # 相談者の情報は localStorage と GAS 側にあり、リポジトリには一切含まれない
 !/admission-flow.html
 # 薬効辞書の部品（入居者マスタとフェイスシートが共有）。効能の正本は med_dict（薬剤師確認・スプレッドシート側）で、

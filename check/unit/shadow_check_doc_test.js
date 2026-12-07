@@ -1,4 +1,4 @@
-/* 写しの見比べ（shadow-check）の「添付書類の写し（職員マスタ・入居調整）」（統合 0063・2026-11-03 新設）。
+/* 写しの見比べ（shadow-check）の「添付書類の写し（職員マスタ・入居申込・調整）」（統合 0063・2026-11-03 新設）。
    守りたいこと:
      A 両方とも75分以内に写していて残り0なら「全部写してあります」・まだ写していない種類があれば知らせる・0063 の前（準備はまだ＋最上部に 0063）
      B 最後の写しを断っていたら種類を職員向けの言葉で・古ければ警告・読めなかった書類があれば警告・初めの写しの途中
@@ -68,10 +68,10 @@ const ST = (s, a) => ({ ok: true, stf: K(s), adm: K(a) });
   {
     const b = box({ status: ST({}, { have: 12, catalog: 12 }) }); await b.run();
     t('A 両方とも写してあれば「全部写してあります」（ok）', /全部写してあります/.test(V(b).textContent) && V(b).className === 'msg ok', V(b));
-    t('A 種類ごとの写した書類の数', JSON.stringify(b.nodes['doc-kpis'].kids.map(k => k.label + '=' + k.value)) === '["職員マスタ・写した書類=40","入居調整・写した書類=12"]', b.nodes['doc-kpis'].kids);
-    t('A 種類ごとの目録・残り・読めなかった件数', /職員マスタ: 目録 40件・写した書類 40件・残り 0件・読めなかった書類 0件/.test(D(b).textContent) && /入居調整: 目録 12件/.test(D(b).textContent), D(b).textContent);
+    t('A 種類ごとの写した書類の数', JSON.stringify(b.nodes['doc-kpis'].kids.map(k => k.label + '=' + k.value)) === '["職員マスタ・写した書類=40","入居申込・調整・写した書類=12"]', b.nodes['doc-kpis'].kids);
+    t('A 種類ごとの目録・残り・読めなかった件数', /職員マスタ: 目録 40件・写した書類 40件・残り 0件・読めなかった書類 0件/.test(D(b).textContent) && /入居申込・調整: 目録 12件/.test(D(b).textContent), D(b).textContent);
     const b2 = box({ status: { ok: true, stf: K(), adm: { have: 0 } } }); await b2.run();
-    t('A まだ写していない種類があれば知らせる（貼る部品の名前）', /入居調整はまだ写していません/.test(V(b2).textContent) && /docshadow\.gs/.test(V(b2).textContent) && /warn/.test(V(b2).className), V(b2).textContent);
+    t('A まだ写していない種類があれば知らせる（貼る部品の名前）', /入居申込・調整はまだ写していません/.test(V(b2).textContent) && /docshadow\.gs/.test(V(b2).textContent) && /warn/.test(V(b2).className), V(b2).textContent);
     const b3 = box({ statusErr: true }); await b3.run();
     t('A 0063 の前 → 準備はまだ・最上部に統合 0063', /0063）はまだです/.test(V(b3).textContent) && /統合 0063/.test(b3.nodes['db-prep'].textContent), [V(b3).textContent, b3.nodes['db-prep'].textContent]);
   }
@@ -80,7 +80,7 @@ const ST = (s, a) => ({ ok: true, stf: K(s), adm: K(a) });
     const b = box({ status: ST({ lastStatus: 'refused', lastRefused: 'shrink' }) }); await b.run();
     t('B 断った種類を職員向けの言葉で', /職員マスタの最後の写しは受け付けませんでした（目録が急に減った）/.test(V(b).textContent) && /warn/.test(V(b).className), V(b).textContent);
     const b2 = box({ status: ST({}, { lastAt: ago(200) }) }); await b2.run();
-    t('B 古ければ自動が止まっていないか警告', /入居調整の写しがしばらく届いていません/.test(V(b2).textContent));
+    t('B 古ければ自動が止まっていないか警告', /入居申込・調整の写しがしばらく届いていません/.test(V(b2).textContent));
     const b3 = box({ status: ST({ failed: 2 }) }); await b3.run();
     t('B 読めなかった書類があれば警告', /ドライブで読めない書類が 2件/.test(V(b3).textContent) && /warn/.test(V(b3).className));
     const b4 = box({ status: ST({ left: 30 }) }); await b4.run();
@@ -99,15 +99,15 @@ const ST = (s, a) => ({ ok: true, stf: K(s), adm: K(a) });
     const b = box({ status: ST({ lastAt: ago(60 * 24 * 8) }, { lastAt: ago(60 * 24 * 8) }), mode: M() }); await b.run();
     t('L 両方とも切り替え済みなら、写しが8日前でも知らせない（ok）', V(b).className === 'msg ok' && !/しばらく届いていません/.test(V(b).textContent) && /切り替え済み/.test(V(b).textContent), V(b));
     t('L 写し返しの残りと遅れは「本番の健康」の表に任せる（この欄では「遅れはありません」と言わない）', /本番の健康/.test(V(b).textContent) && !/遅れはありません/.test(V(b).textContent), V(b).textContent);
-    t('L 種類ごとに切り替え済みと出す', /職員マスタ: 切り替え済みです/.test(D(b).textContent) && /入居調整: 切り替え済みです/.test(D(b).textContent), D(b).textContent);
+    t('L 種類ごとに切り替え済みと出す', /職員マスタ: 切り替え済みです/.test(D(b).textContent) && /入居申込・調整: 切り替え済みです/.test(D(b).textContent), D(b).textContent);
     const b2 = box({ status: ST({ lastAt: ago(60 * 24 * 8) }), mode: M({ version: 3, mirroredVer: 1, mirroredAt: ago(200) }) }); await b2.run();
     t('L 版の差では遅れを知らせない（版の差は書類の残りではないため・反証レビュー指摘1〜3）', !/warn/.test(V(b2).className) && !/遅れています/.test(V(b2).textContent), V(b2));
     const b4 = box({ status: ST({}, { lastAt: ago(200) }), mode: M({}, { mode: 'shadow' }) }); await b4.run();
-    t('L 写しの期間の種類（入居調整）は今までどおり写しの遅れを知らせる', /入居調整の写しがしばらく届いていません/.test(V(b4).textContent), V(b4).textContent);
+    t('L 写しの期間の種類（入居申込・調整）は今までどおり写しの遅れを知らせる', /入居申込・調整の写しがしばらく届いていません/.test(V(b4).textContent), V(b4).textContent);
   }
   console.log('— H —');
   {
-    t('H 欄がある', /<h2>添付書類の写し（職員マスタ・入居調整）<\/h2>/.test(HTML) && /id="doc-kpis"/.test(HTML) && /id="doc-verdict"/.test(HTML) && /id="doc-detail"/.test(HTML));
+    t('H 欄がある', /<h2>添付書類の写し（職員マスタ・入居申込・調整）<\/h2>/.test(HTML) && /id="doc-kpis"/.test(HTML) && /id="doc-verdict"/.test(HTML) && /id="doc-detail"/.test(HTML));
     t('H 準備の帯の番号 0063', /doc_shadow_status: '0063'/.test(SRC));
     t('H 起動時に読む（読めない時は文を出す）', /try \{ await loadDoc\(sb\); \} catch \(e\) \{ \$\('doc-verdict'\)/.test(SRC));
     t('H 版を上げた（shadow-check.js?v=2026-11-03.9 以降）', ((v) => { const a = String(v || '').split('.'), b = '2026-11-03.9'.split('.'); return a[0] > b[0] || (a[0] === b[0] && Number(a[1] || 0) >= Number(b[1] || 0)); })((/shadow-check\.js\?v=([0-9]{4}-[0-9]{2}-[0-9]{2}(?:\.[0-9]+)?)"/.exec(HTML) || [])[1]));

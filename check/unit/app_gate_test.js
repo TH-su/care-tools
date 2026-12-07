@@ -290,18 +290,18 @@ function fakeAuth(st, rpc) {
       t(file + ': 部品が無い時は開かない（案内だけ）', /if ?\(!window\.SUAppGate\)/.test(entry) && (/読み込めませんでした/.test(entry) || /appGateMissing_\(\)/.test(entry)));
       const startBody = html.slice(m2.index, m2.index + 20000);
       t(file + ': 続きの関数が中身を読む', reads.some((r) => startBody.indexOf(r) >= 0));
-      const tagI = html.indexOf('<script src="su-app-gate.js?v=2026-12-06"></script>');
+      const tagI = html.indexOf('<script src="su-app-gate.js?v=2026-12-07"></script>');
       t(file + ': 部品を画面のスクリプトより前に読む', tagI > 0 && tagI < m1.index);
     }
     const af = fs.readFileSync(path.join(ROOT, 'admission-flow.html'), 'utf8');
-    t('入居調整: 画面に戻った時・つながった時・別タブの控えの取り込みも、確かめが通るまでしない',
+    t('入居申込・調整: 画面に戻った時・つながった時・別タブの控えの取り込みも、確かめが通るまでしない',
       /if \(!afGateOk_ \|\| document\.hidden\) return;/.test(af) && /if \(!afGateOk_\) return;\n  if \(dirty\)/.test(af) && /if \(!afGateOk_ \|\| !ev \|\| ev\.key !== CACHE_KEY\) return;/.test(af));
     const rm = readMaster(path.join(ROOT, 'resident-master.html'));
     const ss = rm.slice(rm.indexOf('\nfunction saveSyncCfg('), rm.indexOf('\nfunction testSync('));
     t('入居者マスタ: 現場端末の止めから事務所PCへ戻した時も、確かめを通ってから名簿を読む（反証レビューの指摘）',
       ss.indexOf('if(!rmGateOk_){ rmGate_(); return; }') > 0 && ss.indexOf('if(!rmGateOk_){ rmGate_(); return; }') < ss.lastIndexOf('rmLiveGate_(loadData);'));
     t('入居者マスタ: 確かめが通った時だけ印を立てる', /function rmStart_\(\)\{\n  rmGateOk_=true;/.test(rm));
-    t('入居調整: 確かめが通った時だけ印を立てる', /function afStart_\(\) \{\n  afGateOk_ = true;/.test(af));
+    t('入居申込・調整: 確かめが通った時だけ印を立てる', /function afStart_\(\) \{\n  afGateOk_ = true;/.test(af));
   }
 
   say('\n────────── 合計: ' + ok + ' 件成功 / ' + ng + ' 件失敗 ──────────');

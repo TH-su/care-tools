@@ -50,7 +50,7 @@ export const PAGES = [
   { file: 'moushiokuri-viewer.html', title: '申し送りビューア', reads: true, shows: false, why: '施設名は紙の見出し（本人確認バーの右）にだけ出す（画面では出さない・2026-11-13）' },
   { file: 'resident-master.html', title: '入居者マスタ', reads: true, shows: false, why: '事業所・階・間取りは一覧と帳票の中で使う。ログインしていない時は覆いの画面だけ（SUAppGate）' },
   { file: 'visit-overview.html', title: '週間計画俯瞰（訪問）', reads: true, shows: false, why: '施設名は紙の見出しにだけ出す（画面では出さない・2026-11-13）' },
-  { file: 'admission-flow.html', title: '入居調整', reads: true, shows: false, hidden: true, why: '事業所の名前（nameOf）は隠れた部品（相談の欄）に入り、ログインしていない時は覆いの画面だけで見えない（SUAppGate）' },
+  { file: 'admission-flow.html', title: '入居申込・調整', reads: true, shows: false, hidden: true, why: '事業所の名前（nameOf）は隠れた部品（相談の欄）に入り、ログインしていない時は覆いの画面だけで見えない（SUAppGate）' },
   { file: 'daycare-roster.html', title: 'デイ利用表', reads: true, shows: true, why: '通所の事業所名（nameOf）を見出しに出す' },
   { file: 'facesheet.html', title: 'フェイスシート', reads: true, shows: false, why: '読むのは階（floorOf・floorLabel）だけで、施設名・事業所名は出さない' },
   { file: 'overview-compare.html', title: '左右比較', reads: false, shows: false, why: '全支援俯瞰の「左右比較」（?view=compare）へ統合した（2026-12-06）。最上位の窓は印 data-su-idle で施設情報の部品を休ませ、施設情報は左右の枠の中の画面が読む。比較の盤面は施設名を出さない（紙は左右の枠の中の画面から）' },

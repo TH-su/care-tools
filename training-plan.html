@@ -2,7 +2,7 @@
 <html lang="ja" data-ds="ops" data-su-theme="keep-hdr">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-kH7CDNl9vlrcYtfDZpMlJT8h5IvgFJB6FcUT/iclsgg=' 'sha256-3/laiPTNYQQq8Xg+C++BGj3/QTTR7pWq7XztiuO69lA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-kH7CDNl9vlrcYtfDZpMlJT8h5IvgFJB6FcUT/iclsgg=' 'sha256-EZMx3D6NccZbS8VztxD7WZZ94FFEcwtSCoj7Scui2qo='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -14,10 +14,10 @@
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-login-band.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-resident-hop.js?v=2026-11-13">
-<link rel="preload" as="script" href="su-app-gate.js?v=2026-12-06">
-<link rel="preload" as="script" href="su-data.js?v=2026-11-08.2">
+<link rel="preload" as="script" href="su-app-gate.js?v=2026-12-07">
+<link rel="preload" as="script" href="su-data.js?v=2026-12-07">
 <link rel="preload" as="script" href="su-data-gas.js?v=2026-10-29">
-<link rel="preload" as="script" href="su-data-supabase.js?v=2026-12-03">
+<link rel="preload" as="script" href="su-data-supabase.js?v=2026-12-07">
 <link rel="preload" as="script" href="su-kv.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-06">
 <link rel="preload" as="script" href="training-plan-form.js?v=2026-09-24">
@@ -996,10 +996,10 @@ body.blocked .sui-band{display:none}
 <script src="su-perf.js?v=2026-12-06.2"></script>
 <script src="su-login-band.js?v=2026-12-06.2"></script>
 <script src="su-resident-hop.js?v=2026-11-13"></script>
-<script src="su-app-gate.js?v=2026-12-06"></script>
-<script src="su-data.js?v=2026-11-08.2"></script>
+<script src="su-app-gate.js?v=2026-12-07"></script>
+<script src="su-data.js?v=2026-12-07"></script>
 <script src="su-data-gas.js?v=2026-10-29"></script>
-<script src="su-data-supabase.js?v=2026-12-03"></script>
+<script src="su-data-supabase.js?v=2026-12-07"></script>
 <!-- 週間計画の保存先の切り替え（統合 0005/0007）。デイ利用者の判定は、切り替え後は Supabase から読む（未ログインは Google） -->
 <script src="su-kv.js?v=2026-12-06"></script>
 <script src="su-facility.js?v=2026-12-06"></script>
@@ -2064,7 +2064,7 @@ global.TP = {
    - 保存先: 計画書【専用】GAS（tp_cfg の接続先・キー training_plan:<利用者番号> と
      training_plan:index・rev楽観ロック）。★統合KVストア（su_sync_common）へは書かない。
      あちらはキー指定なしの一括取得にフィルタが無く、閲覧専用の合言葉でも全件読めるため、
-     疾患・治療経過を含む計画書の置き場所として不適切（入居調整と同じ理由で分離）。
+     疾患・治療経過を含む計画書の置き場所として不適切（入居申込・調整と同じ理由で分離）。
    - 読み取りだけ他のGASを使う: 週間計画 care_schedule_v2（デイ利用者の判定）と
      入居者マスタ rmaster_cfg（氏名・生年月日・要介護度・自立度の引継ぎ）。
    - localStorage に置くのは画面状態（tp_scr/tp_listSort/tp_listFilter/tp_editView/
@@ -2175,7 +2175,7 @@ function banner(host, kind, text) {
   host.appendChild(b);
 }
 
-/* ── 端末の用途ガード（入居者マスタ・入居調整と同じ同一オリジンキー）──
+/* ── 端末の用途ガード（入居者マスタ・入居申込・調整と同じ同一オリジンキー）──
    'field'（現場タブレット）ではこのアプリを開かない。端末には何も保存していないので
    消すものは無い（保全ゲートの判断が要らない設計にしてある）。
    ※事務所の端末には、メニューに出す期限の件数（tp_menu_due・件数と数えた日だけ・氏名なし）を残す（2026-10-24）。 */

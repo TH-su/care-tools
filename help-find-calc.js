@@ -30,6 +30,7 @@
     { id: 'import', label: '取り込めない', words: ['取り込', '読み込めな', 'csv', 'ファイル', '薬情', '貼り付け'] },
     { id: 'undo', label: '間違えた・戻したい', words: ['間違', '取り消', '取消', '消したい', '戻したい', '戻す', '削除', '消してしま'] }
   ];
+  var OLD_NAMES = [['入居調整', '入居申込調整']];
   var TOPIC_RE = /^[a-z][a-z0-9-]{0,23}$/;
   var MAX_Q = 40, MAX_KEYS = 150, MAX_N = 10000, KEEP_DAYS = 8;
   /* 語の終わりの言い回し（取って本体の語でも探す）。長い方から */
@@ -85,6 +86,8 @@
     function add(w, own) { if (w && w.length >= (own ? 2 : 1) && !seen[w]) { seen[w] = 1; out.push({ w: w, own: !!own }); } }
     add(n, true);
     add(stem(n), true);
+    /* 画面の旧い名前で打っても今の名前で当てる（入居調整→入居申込・調整・本人指示 2026-12-07）。正規化で「・」は消えている */
+    OLD_NAMES.forEach(function (p) { if (n.indexOf(p[0]) >= 0) { add(n.split(p[0]).join(p[1]), true); add(stem(n).split(p[0]).join(p[1]), true); } });
     topicsOf(q).forEach(function (id) { topicById(id).words.forEach(function (w) { add(w, false); }); });
     return out;
   }

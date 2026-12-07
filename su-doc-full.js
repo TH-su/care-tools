@@ -1,5 +1,5 @@
-/* su-doc-full.js — 添付書類（職員マスタ・入居調整）の正本の切り替え・戻す（統合 0065・2026-11-05 代表者の決定: 移す準備ができるものから次々に進める・
- *   排泄ケア記録の su-hb-full.js と同じ手順。種類 kind は 'stf'（職員マスタ）か 'adm'（入居調整））
+/* su-doc-full.js — 添付書類（職員マスタ・入居申込・調整）の正本の切り替え・戻す（統合 0065・2026-11-05 代表者の決定: 移す準備ができるものから次々に進める・
+ *   排泄ケア記録の su-hb-full.js と同じ手順。種類 kind は 'stf'（職員マスタ）か 'adm'（入居申込・調整））
  *
  * 写しはその種類の GAS が1時間ごとに自動で取る（統合 0063・この部品は写さない）。この部品は写しの見比べ画面の管理者のボタンから呼ぶ。
  *   切り替える: その種類の GAS に書類の切り替えの部品（docshadow.gs の段2）が入り、ウェブアプリの版が新しいかを確かめる（docPing が cutover:true と同じ種類を返す）
@@ -16,7 +16,7 @@
   function note(where, e) {
     try { if (root.SUErrors && typeof root.SUErrors.note === 'function') root.SUErrors.note('切り替えの失敗', e, 'doc-full:' + where); } catch (x) { /* 記録できなくても止めない */ }
   }
-  var NAME = { stf: '職員マスタ', adm: '入居調整' };
+  var NAME = { stf: '職員マスタ', adm: '入居申込・調整' };
   function oldGas(kind) { return NAME[kind] + 'の GAS に書類の切り替えの部品が入っていないか、ウェブアプリの版が古いです。新しい版を公開してから押してください'; }
   function dbWhy(e) {
     var c = String(e && (e.code || e.error || e.message) || e || '');

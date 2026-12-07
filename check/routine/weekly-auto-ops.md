@@ -130,7 +130,7 @@ select to_char(a.at at time zone 'Asia/Tokyo', 'YYYY-MM-DD HH24:MI') as jst,
 - `*_mode` の行は、`ids` の最後が `live` なら「切り替えた」、`shadow` なら「戻した」。添付書類（doc_mode）は `ids` の先頭が書類の種類。
 - `kv_families`・`kv_entries` の行（週間計画・ワークスケジュール・勤務表などの統合KV）は、`flds` の `mode:live` が「切り替えた」、`mode:shadow` が「戻した」で、`ids` は切り替えた種類の名前（care・ws_master・wsday・shift・wsalt など）。
 - 同じ正本・同じ向きの行が続いた時（押し直し）は1件にまとめる。
-- 種類の呼び名: res_mode＝入居者マスタ・tp_mode＝計画書・adm_mode＝入居調整・stf_mode＝職員マスタ・sup_mode＝消耗品（備品）・sa_mode＝シフト分析・geno_mode＝家族構成図・doc_mode＝添付書類・weight_mode＝体重・hb_mode＝排泄ケア記録。知らない名前はそのまま書く。
+- 種類の呼び名: res_mode＝入居者マスタ・tp_mode＝計画書・adm_mode＝入居申込・調整・stf_mode＝職員マスタ・sup_mode＝消耗品（備品）・sa_mode＝シフト分析・geno_mode＝家族構成図・doc_mode＝添付書類・weight_mode＝体重・hb_mode＝排泄ケア記録。知らない名前はそのまま書く。
 - **押した人は「役割＋アカウントの頭2文字***」だけ**（仮置き）。メールの全体・ドメインは書かない。
 - 同じ日に2つ以上の正本を切り替えていたら「1日1つの決まりと食い違い」と目立たせる。
 

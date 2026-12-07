@@ -11,7 +11,7 @@
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="supabase-js-2.112.4.js">
 <link rel="preload" as="script" href="su-auth.js?v=2026-11-21">
-<link rel="preload" as="script" href="unsent-calc.js?v=2026-11-14">
+<link rel="preload" as="script" href="unsent-calc.js?v=2026-12-07">
 <link rel="preload" as="script" href="unsent.js?v=2026-11-14.2">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
@@ -26,9 +26,9 @@
     （送り直しは各画面を開いた時の今ある道に任せる。「この画面を開いて送る」は同じタブでその画面へ移るだけ）。
   ★出すのは種類（アプリ名）・件数・いちばん古い時刻と、1件ずつの日付・決まった種類の名前だけ。
     控えに氏名・病名・記録の本文が入っていても出さない（読み取りは unsent-calc.js・試験 unsent_calc_test）。
-  ★入居調整の控えは、事務所PCで事務所・管理者としてログインしていると確かめられた時（su-auth.js の SUAuth.check）だけ読む（§2.7）。
+  ★入居申込・調整の控えは、事務所PCで事務所・管理者としてログインしていると確かめられた時（su-auth.js の SUAuth.check）だけ読む（§2.7）。
   ★現場の端末（su_device_role が field）では、種類ごとの件数といちばん古い時刻だけを出し、1件ずつは出さない。
-    事務所向けの画面（入居調整）の控えには触れない。
+    事務所向けの画面（入居申込・調整）の控えには触れない。
   ★画面だけで印刷しない。端末に書くのは、事務所の端末で数え終えた時のメニューの札の件数の鍵（unsent_menu_due・件数と数えた日だけ）1つだけ（UI の状態は持たない・代表者の決定 2026-11-14）。
 -->
 <link rel="stylesheet" href="unsent.css?v=2026-11-14">
@@ -81,10 +81,10 @@
 <p class="print-only">この画面は印刷しません。</p>
 
 <script src="su-errors.js?v=2026-11-21"></script>
-<!-- ログインの役割の確かめ（入居調整の控えを読む前・§2.7）と見出しの役割の札に使う。読めなくても一覧は動く（入居調整は確かめられませんになる） -->
+<!-- ログインの役割の確かめ（入居申込・調整の控えを読む前・§2.7）と見出しの役割の札に使う。読めなくても一覧は動く（入居申込・調整は確かめられませんになる） -->
 <script src="supabase-js-2.112.4.js"></script>
 <script src="su-auth.js?v=2026-11-21"></script>
-<script src="unsent-calc.js?v=2026-11-14"></script>
+<script src="unsent-calc.js?v=2026-12-07"></script>
 <script src="unsent.js?v=2026-11-14.2"></script>
 <script src="su-shell.js?v=2026-12-06"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>

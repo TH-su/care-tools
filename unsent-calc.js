@@ -9,7 +9,7 @@
  *   - 通信しない（送り直しは各画面を開いた時の今ある道に任せる）
  *   - 氏名・病名・記録の本文・入居者の番号を返さない（控えに入っていても、返すのは日付・時刻・決まった種類の名前だけ）
  *   - 新しい種類の送信待ちを作らない（2026-11-12 の決定「送信待ちを端末に残すのは今すでに残している種類だけ」）
- *   - 現場の端末（su_device_role が field）では、事務所向けの画面（入居調整）の控えを読まない。事務所PCでも、
+ *   - 現場の端末（su_device_role が field）では、事務所向けの画面（入居申込・調整）の控えを読まない。事務所PCでも、
  *     事務所・管理者としてログインしていると確かめられた時（opts.admission が真）だけ読む（§2.7・反証レビュー 2026-11-14）
  *   - 例外を外に出さない（読めない・形が違う時は state: 'bad'＝「確かめられません」）
  * 返す形（collect）: [{ id, app, href, group: 'main'|'held'|'mirror', state: 'none'|'some'|'bad'|'unknown', n, oldest, items, why }]
@@ -180,10 +180,10 @@
         }
         return items.length ? { n: items.length, items: items } : null;
       } },
-    /* 入居調整は §2.7 にそろえ、事務所PCで事務所・管理者としてログインしていると確かめられた時（opts.admission が真）だけ読む */
-    { id: 'admission', app: '入居調整', href: 'admission-flow.html', group: 'main', officeOnly: true, needAuth: true,
-      why: '入居調整を事務所PCで開くと自動で送ります（事務所・管理者のログインが要ります）。',
-      whyLocked: 'この画面では確かめられません（事務所PCで事務所・管理者としてログインしていると確かめられた時だけ確かめます）。入居調整を開くと、未送信がある時は画面に案内が出ます。',
+    /* 入居申込・調整は §2.7 にそろえ、事務所PCで事務所・管理者としてログインしていると確かめられた時（opts.admission が真）だけ読む */
+    { id: 'admission', app: '入居申込・調整', href: 'admission-flow.html', group: 'main', officeOnly: true, needAuth: true,
+      why: '入居申込・調整を事務所PCで開くと自動で送ります（事務所・管理者のログインが要ります）。',
+      whyLocked: 'この画面では確かめられません（事務所PCで事務所・管理者としてログインしていると確かめられた時だけ確かめます）。入居申込・調整を開くと、未送信がある時は画面に案内が出ます。',
       read: function (st) {
         var raw = get(st, 'admf_cache');
         if (raw == null) return null;
@@ -191,7 +191,7 @@
         var tail = String(raw).slice(-200);
         var m = /,"rev":\d+,"dirty":(true|false),"at":"([^"\\]{0,40})"\}$/.exec(tail);
         if (!m) throw new Error('shape');
-        return m[1] === 'true' ? { n: 1, items: [{ at: ms(m[2]), day: '', label: '入居調整の変更（端末に控えた時刻）' }] } : { n: 0, items: [] };
+        return m[1] === 'true' ? { n: 1, items: [{ at: ms(m[2]), day: '', label: '入居申込・調整の変更（端末に控えた時刻）' }] } : { n: 0, items: [] };
       } },
     { id: 'supplies', app: '消耗品管理（出庫）', href: 'supplies.html', group: 'main', session: true,
       why: '消耗品管理を開き直すと送り直します。この控えは同じタブの中だけにあり、ほかのタブからは見えません。',

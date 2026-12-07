@@ -1,9 +1,9 @@
-/* 職員マスタ・入居調整の添付書類の道（su-doc-live.js・統合 0065・2026-11-05）の試験。架空データのみ（職員ID・案件 id・ファイル名は見本）。
+/* 職員マスタ・入居申込・調整の添付書類の道（su-doc-live.js・統合 0065・2026-11-05）の試験。架空データのみ（職員ID・案件 id・ファイル名は見本）。
    守ること:
      S スイッチ docs が切・現場の端末・ログインの控えが無い・印が写しの期間・0065 の前（関数が無い）の時は、Google へ送る関数をそのまま呼ぶ（新しい保存先に触らない）
      P 置く: 指紋を数えて「事業者 id/種類/持ち主/書類の id/指紋の頭16字」へ置き、doc_put で台帳へ足す。断られたら置いた物を消す。形・大きさの違いは置かない
-     L 一覧: 職員マスタは Google の一覧の各職員の書類の欄を台帳の中身に置き換える（台帳を読めない時は Google の一覧のまま）・入居調整は台帳から目録を作る
-     O 開く・消す: 置き場から読む（入居調整は今の downloadFile と同じ形）・doc_del
+     L 一覧: 職員マスタは Google の一覧の各職員の書類の欄を台帳の中身に置き換える（台帳を読めない時は Google の一覧のまま）・入居申込・調整は台帳から目録を作る
+     O 開く・消す: 置き場から読む（入居申込・調整は今の downloadFile と同じ形）・doc_del
      R Google が「切り替えた後」と断ったら、印を読み直して1回だけ道を選び直す
      F 部品の決まり: 端末に書かない・console を使わない・置き場の名前を画面へ返さない
    実行: node check/unit/su_doc_live_test.js */
@@ -83,7 +83,7 @@ const rd = async (res) => JSON.parse(await res.text());
   {
     const w = world({ stf: 'shadow', adm: 'live' });
     await w.D.staff(up(), w.gasSend({ ok: true }));
-    t('S 入居調整だけ切り替えた後でも、職員マスタは Google へ（種類ごとに決める）', w.st.gas === 1 && !w.st.uploads.length);
+    t('S 入居申込・調整だけ切り替えた後でも、職員マスタは Google へ（種類ごとに決める）', w.st.gas === 1 && !w.st.uploads.length);
     const w2 = world();
     await w2.D.staff({ action: 'bulkSave', token: 'kakuu' }, w2.gasSend({ ok: true }));
     t('S 書類でない送信は印も読まずにそのまま Google へ', w2.st.gas === 1 && w2.st.modeCalls === 0);
@@ -154,7 +154,7 @@ const rd = async (res) => JSON.parse(await res.text());
     t('O 写しの期間に開く口を呼んでも置き場を読まない', o4.ok === false && !w4.st.downloads.length);
     t('O 画面の描き分けの印（liveNow）は直前の道の選び方', w.D.liveNow('stf') === true && w4.D.liveNow('stf') === false);
   }
-  console.log('A 入居調整');
+  console.log('A 入居申込・調整');
   {
     const w = world();
     const r = await w.D.adm({ action: 'uploadFile', cid: 'case-1', name: '見本.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', kind: 'other', title: '', dataB64: b64('DOCX') }, w.gasCall({}));
@@ -182,7 +182,7 @@ const rd = async (res) => JSON.parse(await res.text());
     t('R 読み直しても写しの期間なら、Google の断りをそのまま返す（送り直しは1回だけ）', d2.ok === false && w2.st.gas === 2, w2.st.gas);
     const w3 = world({ modeSeq: n => (n === 1 ? { stf: 'shadow', adm: 'shadow' } : { stf: 'live', adm: 'live' }) });
     const r3 = await w3.D.adm({ action: 'filesGet' }, w3.gasCall({ ok: false, error: '切り替えた後です', code: 'doc_switched' }));
-    t('R 入居調整: 同じく読み直して新しい保存先から読む', r3.ok === true && w3.st.gas === 1 && w3.st.rpcs.includes('doc_list'), r3);
+    t('R 入居申込・調整: 同じく読み直して新しい保存先から読む', r3.ok === true && w3.st.gas === 1 && w3.st.rpcs.includes('doc_list'), r3);
   }
   console.log('T 画面の反証レビューの直し');
   {
