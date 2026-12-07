@@ -101,6 +101,14 @@ jobs:
         if: success() || failure()
         run: node check/kintai_clock_e2e.mjs --shots check/out/flow
 
+      - name: 自分の勤怠（職員本人のスマホ）の登録・勤怠・有給・申請・給与明細を通す（check/kintai_self_e2e.mjs・2026-12-07 から PR ごとに回す）
+        if: success() || failure()
+        run: node check/kintai_self_e2e.mjs
+
+      - name: 自分の勤怠の守り（暗証番号の止め・取り消した鍵・退職と休止・給与明細を開いたまま2分）を通す（check/kintai_self_guard_e2e.mjs・2026-12-07 本人指示）
+        if: success() || failure()
+        run: node check/kintai_self_guard_e2e.mjs
+
       - name: 画面の写し（架空データ）を成果物として残す
         if: failure()
         uses: actions/upload-artifact@v4
