@@ -25,7 +25,7 @@
     busy: false,          // 送っている間（二重押しを止める）
     form: { kind: 'absent', id: '', s: '', e: '', b: false, note: '', key: '' },   // key＝送り直しにも同じ印を使う（共通 DB が同じ行を返す）
     from: '',             // 一覧を読んだ期間の頭（日付が変わったら読み直す）
-    refetched: {},        // 承認済みで手元の週間計画に無かった申し出の id（取り直しを1回だけ頼む）
+    refetched: {},        // 承認済みで手元の週間計画に無かった申し出の id → 取り直しを頼んだ回数と時刻（30秒あけて3回まで）
     later: false,         // 入力中で描き直しを後に回した
     pollTm: null,
     shownOnce: false
@@ -115,9 +115,14 @@
     if (!hasDb() || !st.all) return;
     var have = {};
     residents().forEach(function (r) { (r && Array.isArray(r.dcrDay) ? r.dcrDay : []).forEach(function (x) { if (x && typeof x.rq === 'string') have[x.rq] = true; }); });
-    var miss = st.all.filter(function (x) { return x.status === 'approved' && !x.superseded && x.reflected === true && !have[x.id] && !st.refetched[x.id]; });
+    var now = Date.now();
+    var miss = st.all.filter(function (x) {
+      var t = st.refetched[x.id];
+      return x.status === 'approved' && !x.superseded && x.reflected === true && !have[x.id] && (!t || (t.n < 3 && now - t.at > 30000));
+    });
     if (!miss.length) return;
-    miss.forEach(function (x) { st.refetched[x.id] = true; });
+    /* 本体の取り直しは保存中・取得中だと何もせず戻る（終わったかは分からない）ので、30秒あけて3回まで頼む */
+    miss.forEach(function (x) { var t = st.refetched[x.id]; st.refetched[x.id] = { n: (t ? t.n : 0) + 1, at: now }; });
     var h = H(); try { if (h && h.refresh) h.refresh(); } catch (e) { note('当日の変更の後の取り直し', e); }
   }
 
@@ -140,6 +145,11 @@
     if (!b.ok) { toast(b.msg, true); return; }
     st.busy = true; render(true);
     rpc('dcr_day_req_add', { p: b.p }).then(function (res) {
+      if (res && res.ok === true && res.again && res.status !== 'pending' && res.status !== 'approved') {
+        f.key = '';   // 同じ印の申し出はもう取り下げ・却下された（次は新しい申し出として送る）
+        toast('同じ申し出はもう' + (res.status === 'rejected' ? '却下' : '取り下げ') + 'されています。もう一度送ると新しい申し出になります', true);
+        return load();
+      }
       if (res && res.ok === true) { st.form = { kind: f.kind, id: '', s: '', e: '', b: false, note: '', key: '' }; }
       return afterWrite(res, res && res.again ? '申し出は届いていました（事務所が承認すると週間計画に入ります）' : '申し出を送りました（事務所が承認すると週間計画に入ります）', false);
     }, function (e) { note('当日の変更の申し出', e); toast('申し出を送れませんでした（' + callErr(e) + '）。届いているかもしれないので、一覧を確かめてください', true); return load(); })
@@ -194,7 +204,7 @@
     lab.htmlFor = 'ddDay';
     sel.disabled = st.busy;
     C.dateChoices(t).forEach(function (d) { var o = el('option', null, C.dateLabel(d, t) + (wait[d] ? '　承認待ち' + wait[d] : '')); o.value = d; if (d === st.day) o.selected = true; sel.appendChild(o); });
-    sel.addEventListener('change', function () { st.day = sel.value; pick(); render(true); });   // 14日分はもう読んである（日で絞るだけ）
+    sel.addEventListener('change', function () { st.day = sel.value; st.form.key = ''; pick(); render(true); });   // 14日分はもう読んである（日で絞るだけ）
     head.appendChild(lab); head.appendChild(sel);
     head.appendChild(btn('一覧を読み直す', null, function () { load(); }, 'この日の申し出の一覧を読み直す'));
     box.appendChild(head);

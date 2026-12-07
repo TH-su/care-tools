@@ -265,6 +265,36 @@ let kvShared = null;
   await E.context.close();
 }
 
+/* 8: 差分審査の指摘（2026-12-07）: 送れなかったように見えた後に日付だけ変えて送ると、前の日の印を使い回さず、新しい日の申し出を作る */
+{
+  const n0 = shared.reqs.length;
+  const E = await run({ device: 'field', role: 'field', kv: kvShared, failAdd: 1 });
+  await waitFor(async () => (await boxText(E.page)).includes('変更を申し出る'));
+  const d2 = new Date(DAY + 'T00:00:00Z'); d2.setUTCDate(d2.getUTCDate() + 7);
+  const DAY2 = d2.toISOString().slice(0, 10);
+  await E.page.selectOption('#ddDay', DAY2);
+  await waitFor(async () => (await E.page.locator('#ddRes option').count()) > 1);
+  const o2 = await E.page.locator('#ddRes option').evaluateAll((os) => os.map((o) => o.value).filter(Boolean));
+  await E.page.selectOption('#ddRes', o2[o2.length - 1]);
+  await E.page.click('.dd-send');
+  await waitFor(() => E.st.adds.length > 0);
+  await waitFor(async () => !(await E.page.locator('.dd-send').isDisabled()));
+  const d3 = new Date(DAY2 + 'T00:00:00Z'); d3.setUTCDate(d3.getUTCDate() + 7);
+  const DAY3 = d3.toISOString().slice(0, 10);
+  const has3 = await E.page.locator('#ddDay option[value="' + DAY3 + '"]').count();
+  await E.page.selectOption('#ddDay', has3 ? DAY3 : DAY);   // 同じ曜日（DAY・DAY2・DAY3 は7日ずつ）
+  /* 利用者は選び直さない（同じ曜日なので同じ方が候補に残る・選び直すと印はそこで作り直される） */
+  t('現場: 日付を変えても選んだ方はそのまま', (await E.page.inputValue('#ddRes')) === o2[o2.length - 1]);
+  await E.page.click('.dd-send');
+  const two = await waitFor(() => E.st.adds.length > 1);
+  t('現場: 日付だけ変えて送り直すと新しい印で送り、新しい日の申し出ができる',
+    !!two && E.st.adds[1].p.k !== E.st.adds[0].p.k && E.st.adds[1].p.d !== E.st.adds[0].p.d && shared.reqs.length === n0 + 2,
+    { adds: E.st.adds.map((a) => [a.p.k, a.p.d]), n: shared.reqs.length - n0 });
+  t('現場: 画面の例外 0（日付を変えて送り直す）', E.st.errors.length === 0, E.st.errors);
+  await E.context.close();
+  shared.reqs.splice(n0);
+}
+
 /* 4: ログインしていない端末・切り替える前の端末 */
 for (const c of [
   { label: 'ログインしていない', role: null, flags: FLAGS_ON, want: 'ログインすると当日の変更を申し出られます' },
