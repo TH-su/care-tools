@@ -1099,7 +1099,10 @@
       if (a.stage in stages) stages[a.stage]++;
       var k = countsOf(a);
       ['interviewed', 'offered', 'accepted', 'hired', 'declined'].forEach(function (x) { if (k[x]) tot[x]++; });
-      var srcs = Array.isArray(a.sources) && a.sources.length ? a.sources : ['（経路なし）'];
+      /* 経路は決まった名前にそろえる（紹介者の名字などの書き方をそのまま表に出さない・sourceYield と同じ・2026-12-08） */
+      var seen = {};
+      var srcs = (Array.isArray(a.sources) ? a.sources : []).map(canonSource).filter(function (s) { if (!s || seen[s]) return false; seen[s] = 1; return true; });
+      if (!srcs.length) srcs = ['（経路なし）'];
       if (srcs.length > 1) multi++;
       srcs.forEach(function (s) {
         var b = bySrc[s] || (bySrc[s] = { source: s, n: 0, interviewed: 0, offered: 0, accepted: 0, hired: 0, declined: 0 });
