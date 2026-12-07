@@ -84,6 +84,10 @@ jobs:
         if: success() || failure()
         run: node check/daycare_live_e2e.mjs --shots check/out/flow
 
+      - name: デイ利用表の当日の変更（申し出→事務所の承認→週間計画の取り直し）を通す（check/dcr_day_e2e.mjs・2026-12-07）
+        if: success() || failure()
+        run: node check/dcr_day_e2e.mjs --shots check/out/flow
+
       - name: 接続先の無い端末の訪問俯瞰・全支援俯瞰をログインだけで通す（check/overview_live_e2e.mjs・2026-11-12）
         if: success() || failure()
         run: node check/overview_live_e2e.mjs --shots check/out/flow

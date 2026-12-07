@@ -109,6 +109,7 @@
 !/check/yakujo_mac_e2e.mjs
 !/check/yakujo_manual_e2e.mjs
 !/check/daycare_live_e2e.mjs
+!/check/dcr_day_e2e.mjs
 !/check/overview_live_e2e.mjs
 !/check/overview_hosp_e2e.mjs
 !/check/res_photo_e2e.mjs
@@ -175,6 +176,9 @@
 !/overview-compare.js
 !/overview-compare-go.js
 !/daycare-roster.html
+!/dcr-day.js
+!/dcr-day-calc.js
+!/dcr-day.css
 !/overview-compare.html
 !/support-overview.html
 !/universe-sandbox
@@ -419,6 +423,7 @@ mailer/.DS_Store
 !/.claude/rules/care-meeting.md
 !/.claude/rules/care-schedule.md
 !/.claude/rules/connection-settings.md
+!/.claude/rules/daycare-roster.md
 !/.claude/rules/genogram.md
 !/.claude/rules/kintai.md
 !/.claude/rules/menu.md

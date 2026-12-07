@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme="keep-font">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-yjllcFTxV487WPFxwcz7ZQZHQFpD1471Ia9hupjhS/Y='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-YNaloM+vpO79RY0VCdMMZcMNt2jITAGZtEd9wKP0o1Y='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -16,6 +16,8 @@
 <link rel="preload" as="script" href="su-data.js?v=2026-12-07">
 <link rel="preload" as="script" href="su-data-gas.js?v=2026-10-29">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
+<link rel="preload" as="script" href="dcr-day-calc.js?v=2026-12-07">
+<link rel="preload" as="script" href="dcr-day.js?v=2026-12-07">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
@@ -26,6 +28,7 @@
 <!-- 実在入居者の氏名を表示する読み取り専用ビュー: キャッシュ残留を防ぐ -->
 <meta http-equiv="Cache-Control" content="no-store">
 <title>通所 利用表</title>
+<link rel="stylesheet" href="dcr-day.css?v=2026-12-07">
 <style>
 /* 通所（デイ）— 週間計画(care_schedule_v2)を参照し、現場のExcel帳票5種をタブで表示する。
    5タブは全て「デイ母集団 × 月〜土 × {デイ利用 or 2階食堂で昼食}」という単一データモデルの別表現。
@@ -663,6 +666,8 @@ table.wk tr.wk-total td.wk-sum { border-top: 2px solid var(--g9); padding-top: 7
   <button role="tab" data-sc="sc-allweek" aria-selected="false" aria-controls="sc-allweek">全員リスト</button>
   <button role="tab" data-sc="sc-med"     aria-selected="false" aria-controls="sc-med">薬用</button>
   <button role="tab" data-sc="sc-weekly"  aria-selected="false" aria-controls="sc-weekly">週間名簿</button>
+  <!-- 当日の変更の申し出と承認（2026-12-07 本人指示・dcr-day.js が描く・画面だけで印刷しない） -->
+  <button role="tab" data-sc="sc-today"   aria-selected="false" aria-controls="sc-today">当日の変更</button>
 </nav>
 
 <div class="legend" id="legend"></div>
@@ -701,6 +706,11 @@ table.wk tr.wk-total td.wk-sum { border-top: 2px solid var(--g9); padding-top: 7
 
   <section id="sc-weekly" class="scr" role="tabpanel">
     <div id="weeklyPages"></div>
+  </section>
+
+  <!-- 当日の変更（休み・追加の利用・送迎の時間の変更）の申し出と承認。承認した時だけ週間計画のその日の予定（dcrDay）に入る。画面だけ（印刷しない） -->
+  <section id="sc-today" class="scr noprint" role="tabpanel" aria-label="当日の変更">
+    <div id="dcrDayBox"></div>
   </section>
 
   <div class="board-empty" id="boardEmpty">
@@ -3420,13 +3430,19 @@ function renderLegend(sc) {
   stampPrintDate_();   // 印刷日は常に凡例の最後（＝右端）。印刷時のみ表示されるが、測定にも載せる
 }
 const TAB_KEY = 'dcr_activeTab';   // リロード後も同じタブを開くための端末保存（タブidは個人情報でない）
+const DCR_DAY_TAB = 'sc-today';     // 当日の変更のタブ（印刷の定義を持たない・2026-12-07）
 function goto(sc) {
   document.querySelectorAll('.tnav button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.sc === sc)));
   document.querySelectorAll('.scr').forEach(s => s.classList.toggle('on', s.id === sc));
   renderLegend(sc);
   $('hdrSub').textContent = (sc === 'sc-roster') ? ROSTER_SUB : MODEL_SUB;   // タブごとの指標を出し分け
   printSetActive_(sc);
-  try { if (PRINT_VIEWS.hasOwnProperty(sc)) localStorage.setItem(TAB_KEY, sc); } catch (e) {}
+  try { if (PRINT_VIEWS.hasOwnProperty(sc) || sc === DCR_DAY_TAB) localStorage.setItem(TAB_KEY, sc); } catch (e) {}
+  /* 当日の変更のタブ（印刷しない）: Cmd/Ctrl+P の対象を外し、開いた時に一覧を読む（2026-12-07） */
+  if (sc === DCR_DAY_TAB) {
+    try { if (window.SUPrint) SUPrint.setActive(null); } catch (e) { dcrGateNote_('当日の変更のタブの印刷の対象', e); }
+    try { if (window.DcrDay) DcrDay.shown(); } catch (e) { dcrGateNote_('当日の変更のタブを開く', e); }
+  }
 }
 /* 印刷の対象タブを su-print へ伝える（Cmd/Ctrl+P もこのタブの用紙で出る）。
    読み上げラベルには「いま出る用紙」を載せる＝この端末で保存済みの設定があればそれを優先。 */
@@ -3443,7 +3459,7 @@ function printSetActive_(sc) {
 }
 // 保存済みタブ（既知のタブのみ）。無効/未保存は利用表。
 function savedTab() {
-  try { const s = localStorage.getItem(TAB_KEY); if (s && PRINT_VIEWS.hasOwnProperty(s)) return s; } catch (e) {}
+  try { const s = localStorage.getItem(TAB_KEY); if (s && (PRINT_VIEWS.hasOwnProperty(s) || s === DCR_DAY_TAB)) return s; } catch (e) {}
   return 'sc-roster';
 }
 
@@ -3459,6 +3475,7 @@ function setSyncState(txt) { $('syncState').textContent = txt; }
 
 function renderAll(db) {
   dcrFloorSigUsed = dcrFloorSig_();   // この描画で使う階の名前（施設情報が後から届いて変わったら描き直す）
+  try { if (window.DcrDay) DcrDay.render(); } catch (e) { dcrGateNote_('当日の変更の描き直し', e); }   // 当日の変更のタブ（5タブとは別・空の時も描く）
   db = dcrOverlayMaster(db);   // 入居者マスタ由来の入院/訪問診療/居室を【重ねたコピー】で描画（DBは書き換えない）
   // 入居前（週間計画で設定）は「まだ通っていない」ので、非表示設定より先に丸ごと外す。
   // ここで1回外せば、5タブ・全集計・非表示設定の候補一覧のすべてから自動的に消える。
@@ -3676,6 +3693,7 @@ function init() {
        施設情報で描き直してから刷る（以前は表題だけ替えていた）。2026-10-14 監査10月版 第4版 7 */
     if (dcrPrintWaiting) return;
     const tab = activeTab();
+    if (tab === 'sc-today') { toast('「当日の変更」のタブは印刷しません。帳票のタブを開いてから押してください', true); return; }
     let wasReady = false;
     try { wasReady = !!(window.SUFacility && SUFacility.ready()); } catch (e) {}
     dcrPrintWaiting = true;
@@ -3766,6 +3784,16 @@ function init() {
   /* 接続先の無い端末も、ログインしていれば新しい保存先から読む（fetchRemote の DCR_LIVE・2026-11-08）。
      接続先もログインの控えも無い端末では呼ばない＝今までどおり何も送らず、状態の表示も起動の時のまま（「取得中…」を出さない） */
   if (syncTarget().endpoint || dcrHasSession_()) refresh(true);
+  /* 当日の変更のタブ（dcr-day.js）へ渡す入口（2026-12-07）。部品は週間計画の中身・ログイン・切り替えの状態をここから読むだけで、塊の保存には関わらない */
+  window.DcrDayHost = {
+    db: function () { return DB; },
+    refresh: function () { refresh(true); },
+    toast: toast,
+    routed: dcrLmRouted_,
+    auth: function () { return dcrAuthSt_; },
+    isField: dcrIsField_,   // 現場の端末では承認・却下のボタンを出さない（見るだけの決まり）
+    client: function () { return dcrAuthLoad_().then(function () { return (window.SUAuth && typeof SUAuth.client === 'function') ? SUAuth.client() : null; }); }
+  };
 
   /* 入居者マスタの入院状態を重ねる（2026-08-02 追加）。
      接続設定が無い端末では何も起きない＝従来どおりの表示のまま。 */
@@ -3783,6 +3811,9 @@ function init() {
 }
 init();
 </script>
+<!-- 当日の変更の申し出と承認（2026-12-07 本人指示・共通 DB 統合 0180）。純関数 → 画面の部品の順 -->
+<script src="dcr-day-calc.js?v=2026-12-07"></script>
+<script src="dcr-day.js?v=2026-12-07"></script>
 <!-- 見出しの下の初回の案内の帯（2026-11-02 本人の決定）。×で閉じた端末では出さない。画面の動き・保存・印刷には触れない -->
 <script src="su-intro.js?v=2026-12-06"></script>
 <!-- インターネットにつながっていない時の帯（2026-11-12 商用化の見直し・画面だけ・通信と保存には触れない） -->
