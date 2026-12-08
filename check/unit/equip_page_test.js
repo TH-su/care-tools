@@ -986,6 +986,7 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
       L.ctx.tab === 'sched' && /架空冷蔵庫/.test(hs) && /架空エアコン/.test(hs) && !/架空消火栓/.test(hs) && /id="s-due"/.test(hs), hs.slice(0, 400));
     const rp = L.log.filter((x) => x.kind === 'replace');
     t('★読んだら URL から ?view=due を外す（再読み込みで絞りが戻らない）', rp.length === 1 && rp[0].url === '/equip-log.html', rp);
+    t('★読み込み直しても予定のタブのまま（今までの eql_tab に sched を控える・絞りの印は残さない）', L.ls.getItem('eql_tab') === 'sched' && !L.writes.some((w) => /due/.test(w[2] || '') && w[1] !== 'eql_menu_due'), L.writes);
     t('絞りは端末に残さない（新しい鍵を書かない・残すのは今までの eql_ の4つだけ）', L.writes.every((w) => ['eql_tab', 'eql_floor', 'eql_filter', 'eql_menu_due'].includes(w[1])), L.writes.map((w) => w[1]));
     L.ctx.act_('sched-all', { getAttribute: () => null });
     const ha = L.els['p-sched'].innerHTML;
@@ -1059,7 +1060,6 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     t('★一覧: 期限を過ぎた3件を消せる日の順に出し、初めから全部に✔︎（形の合わない1件は出さない・廃棄日の無い2件は知らせる）',
       (hb.match(/class="rt-ck"/g) || []).length === 3 && (hb.match(/checked=""/g) || []).length === 3 && /形の合わない添付が 1 件/.test(hb) && /廃棄日の入っていない廃棄済みの設備の添付が 2 件/.test(hb) && /選んだ添付を消す（3件）/.test(hf), hb.slice(0, 600));
     t('一覧の文字はエスケープ（部品で組む）', !/<script/.test(hb));
-    R.ctx.act_('rt-sel', null); // 何もしない呼び出しで落ちない
     await R.ctx.retainDel_();
     t('★1回目の「消す」では消さずに確かめの文を出す（元に戻せないので2段）', !R.rpcs('eq_file_purge').length && /選んだ 3 件の写真・PDF を消します/.test(R.els['rt-foot'].innerHTML), R.els['rt-foot'].innerHTML);
     const ok = await R.ctx.retainDel_(); await settle();
@@ -1091,6 +1091,71 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     S.ctx.openAsset_('a1'); await settle();
     t('使っている設備の窓には廃棄日の欄を出さない', !/id="a-retired"/.test(S.els['e-dlg'].innerHTML));
     S.ctx.closeDlg_();
+  }
+
+  {
+    /* 反証レビュー 2026-12-09 の指摘で足した: ✔︎を外した添付は消さない・消している間は閉じない・一覧のエスケープ・ほかの失敗の道 */
+    const U = (n) => '00000000-0000-4000-8000-00000000000' + n;
+    const KEY = (n) => U(1) + '/' + U(2) + '/' + U(n) + '.jpg';
+    const file = (n, o) => Object.assign({ id: 'f' + n, rev: 1, event_id: 'e1', name: '架空写真' + n + '.jpg', mime: 'image/jpeg', size: 10, object_key: KEY(n), asset_id: 'a1', asset_name: '架空エアコン', retired_on: '2020-01-01', added_on: '2020-01-02', until: '2025-01-01' }, o || {});
+    const setOk = () => ({ ok: true, file_keep_years: 5, rev: 2, admin: true });
+    const mk = async (files, purge, storage) => {
+      const X = await opened({ storage, rpc: { eq_list: okList({ files: [] }), eq_settings_get: setOk,
+        eq_file_retain_list: () => ({ ok: true, years: 5, files: files(), total: files().length, undated: 0 }), eq_file_purge: purge } });
+      X.ctx.setTab_('fields'); await settle(); await X.ctx.openRetain_(); await settle();
+      return X;
+    };
+    const seqOf = (X) => X.log.filter((x) => (x.kind === 'rpc' && x.name === 'eq_file_purge') || (x.kind === 'storage' && x.op === 'remove')).map((x) => x.kind === 'rpc' ? (x.args.p_check ? 'check:' : 'purge:') + x.args.p_file_id : 'remove');
+    const okPurge = (a) => (a.p_check ? { ok: true, checked: true, object_key: KEY(a.p_file_id.slice(1)) } : { ok: true, deleted: 1 });
+    const sel = (id, on) => ({ target: { getAttribute: (k) => (k === 'data-act-change' ? 'rt-sel' : k === 'data-id' ? id : null), checked: on } });
+    let closed = null;
+    const S = await mk(() => [file(3), file(4), file(5)], (a) => { if (closed === null) closed = S.ctx.closeAsk_(); return okPurge(a); });
+    S.ctx.onChange_(sel('f4', false));
+    t('★✔︎を外すと選んだ数が減る（2件）', /選んだ添付を消す（2件）/.test(S.els['rt-foot'].innerHTML), S.els['rt-foot'].innerHTML);
+    await S.ctx.retainDel_(); await S.ctx.retainDel_(); await settle();
+    t('★✔︎を外した添付（f4）は確かめも消しもしない', JSON.stringify(seqOf(S)) === JSON.stringify(['check:f3', 'remove', 'purge:f3', 'check:f5', 'remove', 'purge:f5']), seqOf(S));
+    t('★消している間は窓を閉じられない（closeAsk_ が false・窓は開いたまま）', closed === false && S.ctx.form && S.ctx.form.kind === 'retain', closed);
+    S.ctx.onChange_(sel('f3', false));
+    const A = await mk(() => [file(3)], okPurge);
+    await A.ctx.retainDel_(); A.ctx.onChange_(sel('f3', false));
+    t('確かめの文を出した後に✔︎を変えると、確かめの段は外れる（次の1回では消さない）', !/rt-del-no/.test(A.els['rt-foot'].innerHTML));
+    await A.ctx.retainDel_();
+    t('… 何も選んでいなければ消さずに「選んでください」', !A.rpcs('eq_file_purge').length && /消す添付を選んでください/.test(A.els['d-msg'].textContent));
+    const E = await mk(() => [file(6, { name: BAD, asset_name: BAD })], okPurge);
+    const he = E.els['rt-body'].innerHTML;
+    t('★一覧の設備名・添付の名前に危ない文字があってもタグにならない（エスケープされた文字で出る）', !/<img|<script/.test(he) && /&lt;img src=x onerror=alert\(1\)&gt;/.test(he), he.slice(0, 500));
+    const G = await mk(() => [file(7)], okPurge, { remove: () => ({ data: null, error: { message: 'storage down' } }) });
+    await G.ctx.retainDel_(); await G.ctx.retainDel_(); await settle();
+    t('★置き場の中身を消せなかった時は記録を消さない（2回目の eq_file_purge を呼ばない）', JSON.stringify(seqOf(G)) === JSON.stringify(['check:f7', 'remove']) && /消さなかった添付が 1 件/.test(G.els['d-msg'].textContent), [seqOf(G), G.els['d-msg'].textContent]);
+    const H = await mk(() => [file(8), file(9)], (a) => (a.p_file_id === 'f8' ? { ok: true, deleted: 0 } : { ok: false, error: 'not_expired', gone: true }));
+    await H.ctx.retainDel_(); await H.ctx.retainDel_(); await settle();
+    t('もう無い（確かめで deleted 0）は消せた数に入れ、置き場は触らない／期限前に戻って中身が無い時は「外す」の案内', JSON.stringify(seqOf(H)) === JSON.stringify(['check:f8', 'check:f9']) && /1件を消しました/.test(H.els['d-msg'].textContent) && /中身はもう消えています/.test(H.els['d-msg'].textContent), [seqOf(H), H.els['d-msg'].textContent]);
+  }
+  {
+    /* 廃棄日の確かめ（collectAsset_）。窓の欄の値は偽の部品に直に入れる */
+    const RET = { id: 'a9', kind: 'facility', place_key: 'room:101', category: 'aircon', name: '架空古エアコン', status: 'retired', retired_on: '2024-03-01', rev: 1, extra: {} };
+    const run = async (v) => {
+      const store = { a9: Object.assign({}, RET) };
+      const S = await opened({ rpc: { eq_list: okList({ assets: baseData().assets.concat([RET]) }), eq_save_asset: saver(store) } });
+      S.ctx.openAsset_('a9'); await settle();
+      S.el('a-name').value = '架空古エアコン'; S.el('a-category').value = 'aircon'; S.el('a-place').value = 'room:101'; S.el('a-kind').value = 'facility'; S.el('a-status').value = 'retired';
+      S.el('a-retired').value = v;
+      const ok = await S.ctx.saveForm_(); await settle();
+      const sa = S.rpcs('eq_save_asset').slice(-1)[0];
+      return { ok, row: sa && sa.args.p_row, msg: S.els['d-msg'].textContent };
+    };
+    for (const v of ['2099-01-01', '1999-12-31', '2026-11-04']) {
+      const r = await run(v);
+      t('★廃棄日 ' + v + '（2000-01-01〜今日の外）は保存しない', r.ok === false && !r.row && /廃棄日は 2000年1月1日〜今日/.test(r.msg), r);
+    }
+    let r = await run('2024-03-01');
+    t('★廃棄日を変えていない保存は今までと同じ形（retired_on を送らない）', r.ok === true && r.row && !Object.prototype.hasOwnProperty.call(r.row, 'retired_on'), r.row);
+    r = await run('2025-05-05');
+    t('変えた時だけ送る', r.ok === true && r.row && r.row.retired_on === '2025-05-05', r.row);
+    r = await run('2026-11-03');
+    t('今日の日付は送れる', r.ok === true && r.row && r.row.retired_on === '2026-11-03', r.row);
+    r = await run('');
+    t('空にした時は null を送る（期限を数えなくなる）', r.ok === true && r.row && r.row.retired_on === null, r.row);
   }
 
   say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');

@@ -16,7 +16,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '2026-12-06';
+  var VERSION = '2026-12-09';
 
   /* 設備の種類（ROOT の 10 種・固定）。保存するのは code */
   var CATEGORIES = [
