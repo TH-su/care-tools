@@ -2657,8 +2657,14 @@ function roomFontPx_(plans, occ, W){
   });
   return Math.max(RP_PX_MIN, Math.min(RP_PX_MAX, Math.floor(best*4)/4));
 }
+/* 居室一覧の紙（roomSheetHtml が施設情報の間取り roomPlan の鍵ごとに描く・#roomSheet_<鍵>）を描いた順に全部。
+   ★2026-12-08: 以前は roomSheet_f1・roomSheet_f2 の2枚だけを測り・戻し・数えていた＝3階建ての施設（roomPlan の f3）では
+     3枚目が文字の大きさの採寸・紙の枚数・印刷後の戻しから外れていた。2階建て（f1・f2）の施設では今までと同じ2枚 */
+function roomSheetEls_(){
+  return Array.prototype.slice.call(document.querySelectorAll('.rp-sheet[id^="roomSheet_"]'));
+}
 function fitRoomSheets(m){
-  var shs=[$('roomSheet_f1'),$('roomSheet_f2')].filter(Boolean);
+  var shs=roomSheetEls_();
   if(!shs.length) return null;
   /* ★m（su-print が確定した実際の用紙）があればそれを使う。無ければ従来どおり A4横10mm */
   var PW=m?Math.round(m.wPx):Math.round((297-20)*96/25.4), PH=m?m.hPx:(210-20)*96/25.4;
@@ -2695,7 +2701,7 @@ function fitRoomSheets(m){
 var roomFitWait_=false;
 function fitRoomScreen_(){
   var rs=fitRoomSheets();
-  var shs=[$('roomSheet_f1'),$('roomSheet_f2')].filter(Boolean);
+  var shs=roomSheetEls_();
   roomFitWait_=(rs==null&&shs.length>0);
   return rs;
 }
@@ -2747,7 +2753,8 @@ function definePrintViews_(){
        ここで style 属性と警告DOMを丸ごと退避・復元する（fitRoomSheets の saved と同じ作法）。 */
     var snap=null;
     function takeSnap(){
-      snap=(spec.restoreSel||[]).map(function(sel){
+      var sels=(typeof spec.restoreSel==='function')?spec.restoreSel():(spec.restoreSel||[]);
+      snap=sels.map(function(sel){
         var e=$(sel); if(!e) return null;
         var w=e.querySelector('.sh-warn');
         return [e, e.getAttribute('style'), w?w.textContent:null];
@@ -2813,7 +2820,7 @@ function definePrintViews_(){
     fit:{ mode:'height', measure: measureWith(fitLvlSheet, 'lvlSheet') } });
   /* 居室一覧は1回の印刷で1階・2階の2枚。図の縦横比は原本どおりで動かさないので用紙と余白だけ。 */
   def('room', { label:'入居者居室一覧（1階・2階）', paper:'A4 landscape',
-    allowUser:['paper','margin'], restoreSel:['roomSheet_f1','roomSheet_f2'],
+    allowUser:['paper','margin'], restoreSel:function(){ return roomSheetEls_().map(function(e){ return e.id; }); },
     fit:{ mode:'height', measure: function(st){
       var rs=fitRoomSheets(st.metrics);
       if(!rs||!rs.length) return {};
@@ -2822,8 +2829,8 @@ function definePrintViews_(){
       return {fontPx:rs[0].size, need:{w:w, h:h}, diag:rs};
     } },
     pagesOf: function(st, dflt){
-      var n=document.querySelectorAll('#roomSheet_f1,#roomSheet_f2').length;
-      return n||dflt;   /* 1階・2階で必ず2枚（各シートが1枚に収まることは採寸で保証） */
+      var n=roomSheetEls_().length;
+      return n||dflt;   /* 間取りの階の数だけ（2階建てなら1階・2階の2枚。各シートが1枚に収まることは採寸で保証） */
     } });
   /* 家族情報は文字サイズ固定（12px）＝収め方の対象外。縮めず複数ページに流すのが設計。 */
   def('fam', { label:'家族情報一覧', paper:'A3 portrait', margin:10, allowUser:['paper','margin'],

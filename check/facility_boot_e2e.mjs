@@ -330,6 +330,11 @@ async function main() {
         t('入居者マスタ（デイ利用日）: 曜日は営業曜日（月火水木金日）', !!rmA4.days && JSON.stringify(rmA4.days) === '[0,1,2,3,4,6]', rmA4);
         t('入居者マスタ（デイ利用日）: 日曜に通う方は日曜の時間帯が出る', !!rmA4.sun && /日 <b>/.test(rmA4.sun), rmA4);
         t('入居者マスタ（デイ利用日）: 土曜の予定は出さない（営業曜日でない）', !!rmA4.sat && !/土 <b>/.test(rmA4.sat), rmA4);
+        /* 居室一覧の紙は間取りの階の数だけ採寸し、全部を同じ文字の大きさにする（2026-12-08・以前は1階・2階の2枚だけを測っていた） */
+        /* 採寸の結果の割合（--rpk）が3階分の紙の全部に入る（前は2階分の決め打ちで、3階の紙には入らなかった）。
+           返り値の size は全部の紙で同じ値を返すので確かめにならない（2026-12-08 反証レビュー）＝紙そのものに付いた値を見る */
+        const rmFit = await page.evaluate(() => { try { window.fitRoomSheets(); return [...document.querySelectorAll('.rp-sheet[id^="roomSheet_"]')].map((sh) => sh.style.getPropertyValue('--rpk')); } catch (e) { return 'err:' + e.message; } });
+        t('入居者マスタ（居室一覧）: 採寸の割合が3階分（3枚）の紙の全部に入る', Array.isArray(rmFit) && rmFit.length === profile.floors.length && rmFit.every((x) => x !== '' && x === rmFit[0]), rmFit);
         await page.close();
 
         /* メニュー: 事業所の名前 */
