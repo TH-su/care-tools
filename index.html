@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-Ls3mYbUnS85xVVf6s8BA4CaostCeJ8QAPkrYANzzsTw=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-rlBW9GiT1eqpIcKCrBAG58g6xRgRpxP3mz3PX7Gg5M8=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <!-- 検索エンジンにこのページと配下ツールを辿らせない。
@@ -44,7 +44,7 @@
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-cfg-hint.js?v=2026-11-21.2">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
-<link rel="preload" as="script" href="su-menu.js?v=2026-12-06">
+<link rel="preload" as="script" href="su-menu.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-itomari.js?v=2026-11-19">
 <link rel="preload" as="script" href="su-sync-stale.js?v=2026-10-26">
 <link rel="preload" as="script" href="su-health-calc.js?v=2026-12-07">
@@ -60,7 +60,7 @@
 <script src="su-errors.js?v=2026-11-21"></script>
 <script src="su-cfg-hint.js?v=2026-11-21.2"></script>
 <script src="su-perf.js?v=2026-12-06.2"></script>
-<script src="su-menu.js?v=2026-12-06"></script>
+<script src="su-menu.js?v=2026-12-08"></script>
 <!-- メニューの毬（藤の手毬・菊かがり・麻の葉）を描く部品（2026-10-26 代表者の決定・藤の手毬は 2026-11-10 本人指示）。読めなくてもメニューは動く（毬のボタンを出さないだけ） -->
 <script src="su-itomari.js?v=2026-11-19"></script>
 <!-- 写しが止まっている時の札（2026-10-26 本人指示）。現場端末では何も読まない・読めなくてもメニューは動く -->
@@ -86,7 +86,8 @@
 <style>
 /* care-tools 共通の CSS 変数体系（各アプリと同じ見た目に揃える）。
    このページは氏名・記録を持たない。localStorage は読み取りのみ（端末用途 su_device_role・メニューの設定の控え su_menu_v1・
-   期限の件数の控え tp_menu_due・eql_menu_due・cm_menu_due・hv_menu_due・acc_menu_due・未送信の件数の控え unsent_menu_due・毬の柄 su_menu_ball）。毬の柄だけは、毬を押した時に su-menu.js の SUMenu.setBall が書く。 */
+   期限の件数の控え tp_menu_due・eql_menu_due・cm_menu_due・hv_menu_due・acc_menu_due・未送信の件数の控え unsent_menu_due・毬の柄 su_menu_ball・よく使うの回数 su_menu_freq）。毬の柄だけは、毬を押した時に su-menu.js の SUMenu.setBall が書く。
+   よく使うの回数（ボタンの鍵と回数だけ・送らない・2026-12-08 本人指示）だけは、タイルを押した時に su-menu.js の SUMenu.bumpFreq が書く。 */
 /* 現場端末では事務所専用のタイルを出さない（押してもブロック画面になるだけの行き止まりを作らない）。
    ★data-office-only を付ける条件＝リンク先が su_device_role==='field' で起動をブロックするタイル。
    ★現在この属性が付いているのは誕生日一覧・入居申込・調整・接続設定の3つ
@@ -234,6 +235,8 @@ main {
 .role-band[data-role="office"] { --rb-bar: #0b57d0; --rb-bg: #ecf3fe; --rb-tx: #0842a0; }
 .role-band[data-role="field"]  { --rb-bar: #188038; --rb-bg: #e6f4ea; --rb-tx: #0d5223; }
 @media print { .role-band { display: none !important; } }
+/* 「よく使う」の段（2026-12-08 本人指示）は画面だけ。紙は今までどおり（端末ごとの回数で紙が変わらないように） */
+@media print { .sec.sec-freq { display: none !important; } }
 
 @media (prefers-reduced-motion: reduce) {
   /* 動きは止めるが、押した手応えは残す。既定のタップハイライトを切っているため、
@@ -1049,10 +1052,33 @@ main {
   } catch (e) { /* 付け直しの登録ができなくても動く */ }
   /* 毬の数え直し（「戻る」で前の表示のまま戻った時。現場端末の印は head の script が先に付け直す） */
   try { window.addEventListener('pageshow', function (e) { if (e.persisted) drawBall(); }); } catch (e) { /* 登録できなくても毬は開いた時の数のまま */ }
-  function build(view) {
-  if (view && typeof view === 'object') (Array.isArray(view.sections) ? view.sections : []).forEach(function (s) {
+  /* 「よく使う」の段（2026-12-08 本人指示）。この端末で押した回数（SUMenu.readFreq・役割ごと・端末の中だけ）の上位6つの写しを先頭の区分にする。
+     ★出すのは役割が分かっていて、管理者が固定の並びにしていない時だけ（SUMenu.freqOn）。下の区分の並びはそのまま（写しを足すだけ）。
+     ★選ぶのは組み立てる時だけ（押しても開いている間は並びを動かさない）。部品が無い・読めない時は段を出さない */
+  function freqSec(view) {
     try {
-      var sec = el('section', 'sec');
+      if (!window.SUMenu || typeof SUMenu.freqPick !== 'function' || !SUMenu.freqOn(curCfg, role)) return null;
+      var f = SUMenu.readFreq();
+      var tiles = SUMenu.freqPick(view, f.r[role] || {}, SUMenu.FREQ_N, document.documentElement.classList.contains('is-field'));
+      return tiles.length ? { id: 'sec-freq', mk: '⭐', title: 'よく使う', tiles: tiles } : null;
+    } catch (e) { return null; }
+  }
+  /* 押した回数を数える（ボタンの鍵だけ・役割が分かっている時だけ・SUMenu.bumpFreq が端末に書く・送らない）。
+     ほかの区分の同じボタンと「よく使う」の写しは同じ鍵（data-key か href）で数える */
+  try {
+    main.addEventListener('click', function (e) {
+      try {
+        var a = e.target && e.target.closest ? e.target.closest('a.tile') : null;
+        if (!a || !window.SUMenu || typeof SUMenu.bumpFreq !== 'function') return;
+        SUMenu.bumpFreq(role, a.getAttribute('data-key') || a.getAttribute('href'));
+      } catch (e2) { /* 数えられなくても開く */ }
+    });
+  } catch (e) { /* 登録できなくてもメニューは動く */ }
+  function build(view) {
+  var fqs = (view && typeof view === 'object') ? freqSec(view) : null;
+  if (view && typeof view === 'object') (fqs ? [fqs] : []).concat(Array.isArray(view.sections) ? view.sections : []).forEach(function (s) {
+    try {
+      var sec = el('section', s.id === 'sec-freq' ? 'sec sec-freq' : 'sec');
       sec.setAttribute('aria-labelledby', s.id);
       if (s.officeOnly) sec.setAttribute('data-office-only', '');
       var h2 = el('h2'); h2.id = s.id;
@@ -1070,7 +1096,8 @@ main {
         /* 開く先が鍵と違うタイル（統合した画面の前の URL を鍵に残す）は、開く先だけを直接にし、鍵は data-key に残す（本人指示 2026-12-06） */
         if (typeof t.go === 'string' && /^[a-z0-9-]+\.html(\?[a-z0-9=&-]+)?$/.test(t.go)) { a.setAttribute('href', t.go); a.setAttribute('data-key', t.href); }
         /* 絵の地の色の分野（毬のロゴの5色・2026-10-29 本人指示）。業務ツールでない区分（設定・困った時）と、毬の部品が無い時は付けない＝無地のまま出す */
-        if (s.id !== 'sec-setup' && s.id !== 'sec-help' && window.SUItomari && typeof SUItomari.familyOf === 'function') { var fam = SUItomari.familyOf(t.href); if (fam >= 0 && fam <= 4) a.setAttribute('data-fam', String(fam)); }
+        var home = (s.id === 'sec-freq' && typeof t.srcSec === 'string') ? t.srcSec : s.id;   // よく使うの写しは元の区分で決める（2026-12-08）
+        if (home !== 'sec-setup' && home !== 'sec-help' && window.SUItomari && typeof SUItomari.familyOf === 'function') { var fam = SUItomari.familyOf(t.href); if (fam >= 0 && fam <= 4) a.setAttribute('data-fam', String(fam)); }
         var ic = el('span', 'ic', t.ic); ic.setAttribute('aria-hidden', 'true');
         a.appendChild(ic); a.appendChild(facText('nm', t.nm)); a.appendChild(note(t.note));
         if (typeof t.due === 'string') { a.setAttribute('data-due', t.due); var db = dueBadge(t.due); if (db) a.appendChild(db); var lb = dueLegalBadge(t.due); if (lb) a.appendChild(lb); }

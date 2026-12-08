@@ -79,6 +79,9 @@ jobs:
       - name: 職員マスタの勤怠の実績（締めた月の兼務比率・常勤換算・差の印・押した時だけ欄へ入れる）を通す（check/staff_actual_e2e.mjs・2026-12-08）
         if: success() || failure()
         run: node check/staff_actual_e2e.mjs
+      - name: メニューの「よく使う」の段（端末の中だけで数える・固定の並びに戻す・印刷に出さない）を通す（check/menu_freq_e2e.mjs・2026-12-08）
+        if: success() || failure()
+        run: node check/menu_freq_e2e.mjs --shots check/out/flow
       - name: 接続設定のログインだけで使える系統の1行と受け取っていない端末の一覧を通す（check/cs_live_collapse_e2e.mjs・2026-12-06）
         if: success() || failure()
         run: node check/cs_live_collapse_e2e.mjs
