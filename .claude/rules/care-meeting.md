@@ -1,6 +1,9 @@
 ---
 paths:
   - "care-meeting*"
+  - "meeting-plan-calc.js"
+  - "check/unit/meeting_plan_calc_test.js"
+  - "check/meeting_plan_e2e.mjs"
   - "check/unit/care_meeting_*"
   - "check/fixtures/care-meeting.mjs"
   - "resident-master.html"

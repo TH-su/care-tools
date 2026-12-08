@@ -161,6 +161,10 @@ jobs:
       - name: 計画の版（予約・切替・年表・版の印の送り直し）を通す（check/care_plan_e2e.mjs）
         run: node check/care_plan_e2e.mjs --shots check/out/care-plan
 
+      - name: 担当者会議から渡された次の計画の候補を週間計画で確かめて入れる流れを通す（check/meeting_plan_e2e.mjs・2026-12-08）
+        if: success() || failure()
+        run: node check/meeting_plan_e2e.mjs --shots check/out/care-plan
+
       - name: デイ利用表が週間計画を送る時の版の印を通す（check/care_plan_daycare_e2e.mjs）
         if: success() || failure()
         run: node check/care_plan_daycare_e2e.mjs

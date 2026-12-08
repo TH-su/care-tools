@@ -58,6 +58,7 @@
 !/check/preload.mjs
 # 週間計画の計画の版（予約・切替・年表）の通し試験（2026-11-27・架空データ・通信は全部偽物）
 !/check/care_plan_e2e.mjs
+!/check/meeting_plan_e2e.mjs
 # 職員マスタの事業所の区分の一覧と変更の記録の通し（2026-12-06）
 !/check/staff_site_list_e2e.mjs
 !/check/staff_actual_e2e.mjs
@@ -227,6 +228,7 @@
 # 担当者会議の記録の振り分け・確定の確かめ・期限の知らせの純関数（2026-10-23 代表者の決定）。
 # 規則だけで、入居者の氏名・会議の中身は含まない
 !/care-meeting-calc.js
+!/meeting-plan-calc.js
 # 週間計画の計画の版（履歴・予約・版ごとの介護度）の切替・統合・介護度の決まりの純関数（2026-11-27 代表者の依頼）。
 # 規則だけで、利用者の氏名・予定の中身は含まない
 !/care-plan-calc.js
