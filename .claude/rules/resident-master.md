@@ -26,6 +26,11 @@ paths:
   - "/index.html"
   - "su-menu.js"
   - "app-access*"
+  - "su-res-full.js"
+  - "su-res-read.js"
+  - "shadow-check*"
+  - "check/unit/res_full_test.js"
+  - "check/unit/res_read_test.js"
 ---
 # 入居者マスタ の決まり（CLAUDE.md §3 から移した・文は一字一句そのまま）
 
