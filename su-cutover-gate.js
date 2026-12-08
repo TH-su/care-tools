@@ -7,6 +7,8 @@
  *     今日まだ見比べていなければ昨日までで数え、今日の見比べで差があれば0日）
  *     差の記録（0055・0058）が受け付ける種類は DIFF_KINDS だけ。それ以外の種類は「確かめられません」で満たさない（甘くしない）。
  *     排泄ケア記録は統合 0086・0087 で差の記録が受け付けるようになった（2026-11-13 代表者の決定）。流れる前は行が無いので0日で満たさない
+ *     貼り薬（patch）は統合 0185・0186 で差の記録が受け付けるようになった（2026-12-08 本人指示）。切り替えのボタンは無い（読むスイッチ patch_read は
+ *     2026-10-30 に入っている）ので表には出さず、写しの見比べの「貼り薬の写し」に差0の連続日数を出すだけ（patchDiffs・streak）
  *   2 ログインしていない端末が0台（統合 0048 の device_seen_summary。この7日に開いた端末。数が分からない時は満たさない扱い＝代表者の決定 2026-11-03。
  *     この7日に1台も届いていない時も「分からない」（送るのが止まっても古い行は90日残り、7日の数が全部0になるため・反証レビュー指摘2）。
  *     排泄ケア記録は、同じ答えの hb の欄（統合 0062・排泄ケア記録を開いた端末）で数える。欄が無い時も「分からない」
@@ -30,7 +32,7 @@
   var FLOW_MAX_MS = 26 * 3600 * 1000;
   var KINDS = { res: '入居者マスタ', tp: '個別機能訓練計画書', adm: '入居申込・調整', stf: '職員マスタ', weight: '体重', hb: '排泄ケア記録' };
   /* 差の記録（shadow_diff_note・統合 0055／0058）が受け付ける種類。ここに無い種類は差の日数を確かめられないので押せない */
-  var DIFF_KINDS = ['res', 'tp', 'adm', 'stf', 'weight', 'hb'];
+  var DIFF_KINDS = ['res', 'tp', 'adm', 'stf', 'weight', 'hb', 'patch'];
   /* 操作の記録（audit_log）の entity → [種類, 正本の名前]。値の配列（entity_ids）に 'live' がある行が「本番にした」記録。
    * ここに無い *_mode も「本番にした」記録として数える（名前は entity のまま。正本を足した時に数え漏れないように・反証レビュー指摘3） */
   var CUT_ENTITY = {
@@ -110,6 +112,18 @@
     var d = todayWorst != null ? today : prevDay(today), n = 0;
     while (Object.prototype.hasOwnProperty.call(by, d) && by[d] === 0 && n < 400) { n++; d = prevDay(d); }
     return { days: n, todayWorst: todayWorst };
+  }
+
+  /* 1b 貼り薬の写しの差の件数（統合 0185）。d = SUPatchSync.diff の答え。数えるのは「この端末の控えにあって、サーバーに届いていない」分＝
+   * 端末だけにある・未送信（この端末の方が新しい）・形の違いで断られた（送れていない＝差として数える・甘くしない）。
+   * サーバーだけにある・ほかの端末で新しい設定は、この端末の控えが古いだけでデータは失われていないので数えない
+   * （数えると、控えの古い端末で管理者が開くだけでその日が「差あり」になる・反証レビュー 2026-12-08）。日時の無い古い設定は送らない約束なので数えない。
+   * 形が違う答え（配列でない欄）は1件と数える（0件とみなさない）。返す: 0〜100000 の整数 */
+  function patchDiffs(d) {
+    if (!d || typeof d !== 'object') return 1;
+    var n = 0;
+    ['onlyLocal', 'differLocal', 'refused'].forEach(function (k) { n += Array.isArray(d[k]) ? d[k].length : 1; });
+    return Math.min(n, 100000);
   }
 
   /* 2 ログインしていない端末（この7日）。sum = device_seen_summary の data。返す: 台数 か null（分からない）。
@@ -235,7 +249,7 @@
 
   var api = {
     NEED_DAYS: NEED_DAYS, FLOW_MAX_MS: FLOW_MAX_MS, KINDS: KINDS, DIFF_KINDS: DIFF_KINDS,
-    judge: judge, streak: streak, unlogged: unlogged, lastNightly: lastNightly, cutsToday: cutsToday,
+    judge: judge, streak: streak, patchDiffs: patchDiffs, unlogged: unlogged, lastNightly: lastNightly, cutsToday: cutsToday,
     jstDay: jstDay, jstDayStartIso: jstDayStartIso,
     FN_OF: FN_OF, FN_BASE: FN_BASE, fnFor: fnFor, fnState: fnState, fnReady: fnReady
   };

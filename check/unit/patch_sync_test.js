@@ -332,12 +332,14 @@ const ng = b => { try { return JSON.parse(b.store.apc2_sync_ng || '{"r":{}}').r;
     const ids = { 'pt-kpis': node('div'), 'pt-verdict': node('p'), 'pt-list': node('ul'), 'pt-open': node('a') };
     const sh = box({ store: { apc2_res: res(local), apc2_sync_q: J({ v: 1, q: { lonly: AT1 } }), su_backend_flags: J({ supabase: { patch_push: false } }) } });
     const rpcCalls = [];
-    const env = { Object, Array, String, Number, JSON, Error, Promise, SUPatchSync: sh.api,
+    /* me＝ログインの役割。既定は管理者でない（差の記録を残さない・2026-12-08 の notePatchDiff は何もしない）。下の「I 管理者」で管理者を試す */
+    const env = { Object, Array, String, Number, JSON, Error, Promise, Date, Math, SUPatchSync: sh.api, me: null,
+      SUCutGate: require(path.join(ROOT, 'su-cutover-gate.js')), dbErrKind: () => 'other', notePrep: () => {},
       $: id => ids[id], document: { createElement: tag => node(tag) } };
     env.window = env;
     vm.createContext(env);
     vm.runInContext('var PT_LIST_MAX = ' + (/var PT_LIST_MAX = (\d+);/.exec(SHJS) || [0, '50'])[1] + ';\n' +
-      [fn('el'), fn('kpi'), fn('patchRows'), fn('loadPatch')].join('\n'), env);
+      [fn('el'), fn('kpi'), fn('patchRows'), fn('loadPatch'), fn('notePatchDiff'), fn('noteDiff')].join('\n'), env);
     await env.loadPatch({ rpc: (n, a) => { rpcCalls.push(n); return Promise.resolve({ data: { ok: true, ver: 1, rows } }); } });
     const kp = ids['pt-kpis'].children.map(k => allText(k).replace(/\s+/g, ''));
     t('★I 画面はサーバーの行数を出す（patch_get を1回だけ・書く関数は呼ばない）', J(rpcCalls) === J(['patch_get']) && kp.indexOf('サーバーの行数5人') >= 0, { rpcCalls, kp });
@@ -393,6 +395,29 @@ const ng = b => { try { return JSON.parse(b.store.apc2_sync_ng || '{"r":{}}').r;
     t('I 一覧は textContent で出す（innerHTML を使わない）', !/innerHTML/.test(fn('loadPatch')));
     t('I 画面の欄と部品の読み込み（shadow-check.js より前）', /id="pt-kpis"/.test(SHHTML) && /id="pt-verdict"/.test(SHHTML) && /id="pt-list"/.test(SHHTML)
       && SHHTML.indexOf('<script src="su-patch-sync.js') > 0 && SHHTML.indexOf('<script src="su-patch-sync.js') < SHHTML.indexOf('<script src="shadow-check.js'));
+    // I 管理者: 差の記録を残し、残せた時だけ差0の日数を読む（2026-12-08・反証レビューの指摘の反映）
+    {
+      const calls = [];
+      const today = env.SUCutGate.jstDay(Date.now());
+      const prev = (k) => env.SUCutGate.jstDay(Date.now() - k * 86400000);
+      const sbA = (noteErr) => ({ rpc: (fnm, a) => { calls.push([fnm, a]); if (fnm === 'patch_get') return Promise.resolve({ data: { ok: true, ver: 1, rows: { same: rows.same } } });
+        if (fnm === 'shadow_diff_note') return Promise.resolve(noteErr ? { error: { code: '23514' } } : { data: { ok: true } });
+        return Promise.resolve({ data: { rows: [{ day: today, kind: 'patch', worst: 0, checks: 1 }, { day: prev(1), kind: 'patch', worst: 0, checks: 1 }] } }); } });
+      env.me = { role: 'admin' };
+      await env.loadPatch(sbA(false));
+      const kpA = allText(ids['pt-kpis']).replace(/\s+/g, '');
+      t('★I 管理者: 種類 patch・件数0を残し、日数を読み直して出す', calls.some(c => c[0] === 'shadow_diff_note' && c[1].p_kind === 'patch' && c[1].p_diffs === 0)
+        && calls.some(c => c[0] === 'shadow_diff_days') && /差0が続いた日数（14日まで）/.test(kpA) && /2日/.test(kpA), { calls, kpA });
+      calls.length = 0;
+      await env.loadPatch(sbA(true));
+      const kpB = allText(ids['pt-kpis']).replace(/\s+/g, '');
+      t('★I 管理者: 残せなかった時は日数を読まず「—」（昨日までの日数を出さない）', !calls.some(c => c[0] === 'shadow_diff_days') && /差0が続いた日数（14日まで）—/.test(kpB), { calls, kpB });
+      const gate = env.SUCutGate; env.SUCutGate = undefined; calls.length = 0;
+      let thrown = false;
+      try { await env.loadPatch(sbA(false)); } catch (e) { thrown = true; }
+      t('★I 管理者: 部品（su-cutover-gate.js）が無くても例外を出さず、判定の文はそのまま', !thrown && /ok/.test(ids['pt-verdict'].className) && /差0が続いた日数（14日まで）—/.test(allText(ids['pt-kpis']).replace(/\s+/g, '')));
+      env.SUCutGate = gate; env.me = null;
+    }
     t('I 読み込みは load() の中で、失敗しても他の見比べを止めない', /try \{ await loadPatch\(sb\); \}\s*catch \(e\) \{[^}]*pt-verdict/.test(SHJS));
   }
 

@@ -14,6 +14,8 @@
      I 排泄ケア記録（hb・2026-11-13 代表者の指示 cross 6）: 表を出し、そろった時だけ押せる。差の記録は統合 0086・0087 で hb を受け付ける
        （2026-11-13 代表者の決定「#534 を入れて、SQL も作る」）ので、ほかの種類と同じく差0の日が3日で満たし、2日・今日の差・行が無い時は満たさない。
        知らない種類（差の記録の一覧に無い種類）は今までどおり「確かめられません」。端末の数は答えの hb の欄（0062）で数え、欄が無ければ分からない
+     P 貼り薬（patch・統合 0185・0186・2026-12-08 本人指示）: 差の記録が受け付ける種類に入り、写しの見比べの貼り薬の見比べの最後で
+       管理者だけが件数（patchDiffs）を残し、差0が続いた日数を出す。切り替えの表の種類には入れない
    架空データのみ。 */
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
@@ -367,6 +369,31 @@ const texts = (n) => [n.textContent].concat((n.kids || []).flatMap(texts));
     t('違い: 違いの数を残す', b.res.ok && b.res.diff.length > 0 && b.notes.length === 1 && b.notes[0].p_diffs === b.res.diff.length, b);
     const c = await run(null, true);
     t('残すのに失敗しても写しの結果は返す', c.res.ok && c.res.diff.length === 0);
+  }
+
+  console.log('P 貼り薬（patch・統合 0185・0186・2026-12-08 本人指示）');
+  {
+    t('差の記録が貼り薬を受け付ける（DIFF_KINDS）・切り替えの表の種類には入れない（ボタンが無い）', G.DIFF_KINDS.indexOf('patch') >= 0 && !G.KINDS.patch);
+    const D = (o) => Object.assign({ same: ['a'], onlyLocal: [], onlyServer: [], differ: [], differLocal: [], differServer: [], noAt: ['z'], refused: [] }, o || {});
+    t('差が無ければ0件（一致・日時なしは数えない）', G.patchDiffs(D()) === 0);
+    t('端末だけ・未送信・断られたを足す', G.patchDiffs(D({ onlyLocal: ['a'], differ: ['d'], differLocal: ['d'], refused: [{ id: 'e', error: 'badno' }] })) === 3);
+    t('★控えが古いだけの差（サーバーだけにある・ほかの端末で新しい）は数えない（どの端末で開いても同じ日の値になる・反証レビュー 2026-12-08）',
+      G.patchDiffs(D({ onlyServer: ['b', 'c'], differ: ['d'], differServer: ['d'] })) === 0);
+    t('中身の違いを二重に数えない（differ は数えず differLocal だけ）', G.patchDiffs(D({ differ: ['d', 'f'], differLocal: ['d'], differServer: ['f'] })) === 1);
+    t('形の違う答えは0件とみなさない', G.patchDiffs(null) === 1 && G.patchDiffs(D({ onlyLocal: 'x' })) === 1 && G.patchDiffs({}) === 3);
+    t('上限は100000', G.patchDiffs(D({ onlyLocal: new Array(100005).fill('x') })) === 100000);
+    t('差0の連続日数は貼り薬の行だけで数える', G.streak(rows('patch', [[0, 0], [1, 0], [2, 0]]).concat(rows('hb', [[3, 0]])), 'patch', TODAY).days === 3
+      && G.streak(rows('hb', [[0, 0], [1, 0]]), 'patch', TODAY).days === 0);
+    const lp = SRC.slice(SRC.indexOf('async function loadPatch('), SRC.indexOf('async function notePatchDiff('));
+    const np = SRC.slice(SRC.indexOf('async function notePatchDiff('), SRC.indexOf('async function notePatchDiff(') + 1200);
+    t('貼り薬の見比べの最後で残す（表示の後・同じ差の答え d）', /ul\.appendChild\(el\('li', null, 'ほか ' \+[^\n]*\n    await notePatchDiff\(sb, kk, d\);\n  \}\n/.test(lp));
+    t('残すのは管理者だけ・種類 patch・件数は patchDiffs', /if \(!\(me && me\.role === 'admin'\)\) return;/.test(np) && /await noteDiff\(sb, 'patch', SUCutGate\.patchDiffs\(d\)\)/.test(np));
+    t('★部品が無い時・残せなかった時は日数を読まない（今日の差を無視した日数を出さない）', /if \(window\.SUCutGate && await noteDiff\(sb, 'patch'/.test(np));
+    t('noteDiff は残せたかを返す（管理者でない・断られた・例外は false）', /return false;\s+\/\/ 残せるのは管理者だけ/.test(SRC) && /return !!\(r && !r\.error\);/.test(SRC) && /\/\* 残せなくても見比べの表示は続ける \*\/ return false;/.test(SRC));
+    t('日数は残した後に読み直して数え、読めない時は「—」', np.indexOf("noteDiff(sb, 'patch'") < np.indexOf("rpc('shadow_diff_days'") && /var days = '—';/.test(np)
+      && /SUCutGate\.streak\(r\.data\.rows, 'patch', SUCutGate\.jstDay\(Date\.now\(\)\)\)\.days/.test(np) && /catch \(e\)/.test(np));
+    t('入居者ID は残さない（送るのは件数だけ）', !/p_kind: 'patch'[^\n]*id/.test(np) && !/rid|入居者ID/.test(np.replace(/\/\*[\s\S]*?\*\//g, '')));
+    t('版を上げた（su-cutover-gate.js・shadow-check.js が 2026-12-08 以降）', /su-cutover-gate\.js\?v=2026-12-(0[89]|[1-3]\d)/.test(HTML) && /shadow-check\.js\?v=2026-12-(0[89]|[1-3]\d)/.test(HTML));
   }
 
   console.log('\n合格 ' + pass + ' / 不合格 ' + fail);
