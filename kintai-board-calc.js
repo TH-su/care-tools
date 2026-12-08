@@ -69,6 +69,7 @@
     (Array.isArray(raw) ? raw : []).forEach(function (x) {
       if (!x || typeof x !== 'object' || typeof x.code !== 'string' || !/^[A-Za-z0-9_-]{1,20}$/.test(x.code) || seen[x.code]) return;
       if (['count', 'number', 'time'].indexOf(x.kind) < 0) return;
+      if (x.code === 'hayaoso_off') return;   /* 早遅手当なしの印は事務所が個人の月の✔︎で付け外しする（本人の申請の選びに出さない・2026-12-08） */
       seen[x.code] = 1;
       var dec = x.kind === 'number' && (x.decimals === 1 || x.decimals === 2) ? x.decimals : 0;
       out.push({ code: x.code, name: typeof x.name === 'string' && x.name ? x.name.slice(0, 20) : x.code, kind: x.kind,
