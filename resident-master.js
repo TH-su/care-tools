@@ -357,6 +357,8 @@ var ALLOWED_KEYS=['id','name','kana','room','gender','careLevel','active','updat
   'lifeHistory','values',
   'complaint','wishSelf','wishFamily','goal','acp','dnar','strengths',
   'supportLog','medicalSupportLog','xref',
+  /* 支援経過（自由記載）（2026-12-08 本人指示）。日付の無い自由な文の1欄。GAS・新しい保存先は dataJson を丸ごと保存するので、ここに載せるだけで往復する */
+  'supportFree',
   // 状態（入院中）。書き手は setState だけだが、GAS から戻った record を素通しできるよう許可する。
   // ★編集画面の保存では collectForm がこの直前で3キーを外すので、ここに載っていても送られない（GAS が保存時点の値を残す・2026-10-02）。
   //   一覧から消していないのは、外す処理（collectForm の delete）を消した時に入院の値ごと消えないための保険
@@ -3511,7 +3513,11 @@ function medsFxOk_(){
 var MEDS_FX_NG='薬効辞書の部品（meds-effect-dict.js）が古いか読み込めていません。ページを再読み込みしてください';
 var MEDS_FX_STALE_NOTE='薬効辞書の部品が古いため効能欄を省略しています（再読み込みしてください）';
 /* ＊の凡例。詳細画面・A3・フェイスシートで同じ文言にする（＊の意味は「未確認」の1つだけ・2026-09-24 本人了承） */
+/* 支援経過（自由記載）の長さの上限（2026-12-08・値は仮置き）。1人の記録（dataJson）は1セル（5万字）に入るため */
+var SFREE_MAX=5000;
 var MEDS_MARK_NOTE='＊＝薬剤師が未確認の効能';
+/* 詳細画面（全項目を印刷）の紙で、上の凡例の代わりに出す文（2026-12-08 本人指示・文言はそのまま） */
+var MEDS_MARK_PRINT_NOTE='＊ 最新情報はお薬手帳等を確認してください';
 function mdKey(s){ return MedsEffect.key(s); }
 
 /* 内服の1行から薬剤名を取り出す。「エゼミチブ錠10mg 1錠分1 朝食後」→「エゼミチブ錠」
@@ -7554,7 +7560,8 @@ function medsRegularCell(text, map){
          '<div class="meds2-e">'+((t && t!=='—') ? esc(t+effs[i].mark) : '<span class="meds2-na">—</span>')+'</div>';
   }
   /* ＊の凡例は列見出しに書かず、表の下の脚注に置く（2026-09-24 本人決定）。＊が無ければ出さない */
-  return h+'</div>'+(mark?('<div class="meds2-ft">'+esc(MEDS_MARK_NOTE)+'</div>'):'');
+  /* 紙では「＊＝薬剤師が未確認の効能」を出さず、「＊ 最新情報はお薬手帳等を確認してください」を出す（2026-12-08 本人指示・印刷 CSS で切り替え） */
+  return h+'</div>'+(mark?('<div class="meds2-ft"><span class="meds2-ft-scr">'+esc(MEDS_MARK_NOTE)+'</span><span class="meds2-ft-prt">'+esc(MEDS_MARK_PRINT_NOTE)+'</span></div>'):'');
 }
 /* med_dict が届いた後に、詳細画面の薬剤情報セルの【中身だけ】を差し替える。
    ★画面全体を描き直さない。描き直しは入力中の値を消しうる（mdEdits の教訓・2026-09-04）。
@@ -7938,7 +7945,7 @@ var PRINT_SECS=[
   ['disease','既往歴・サービス'],['meal','食事'],['mind','認知・意思疎通'],
   ['medical','医療情報'],['meds','薬剤情報'],['pastMeds','過去の臨時薬'],['adl','ADL・状態'],
   ['person','嗜好・本人らしさ'],['history','生活歴'],['wishes','意向・人生会議（ACP）'],
-  ['support','支援経過'],['medSupport','医療支援経過'],['targetApps','対象']
+  ['support','支援経過'],['supportFree','支援経過（自由記載）'],['medSupport','医療支援経過'],['targetApps','対象']
 ];
 /* 除外指定を {キー:true} に正規化する。壊れた値・知らないキーは無視する（原則10 受信データを信じない）。
    ★分からない時は「印刷する」側へ倒す。伏せ漏れは人が気づけるが、黙って消えた欄は気づけない。 */
@@ -9080,6 +9087,9 @@ function renderView(r){
     return'<div'+(np?' data-nop-row="1" class="nop-row"':'')+' style="display:flex;gap:10px;padding:1px 0"><span style="flex-shrink:0;font-weight:700;color:var(--pri-d);min-width:92px">'+esc(fmtJDate(s.date)||s.date||'')+'</span><span style="flex:1;white-space:pre-wrap;word-break:break-word">'+(np?'<span class="nop-mark">🚫 印刷しない</span>':'')+esc(s.text||'')+'</span></div>';
   }).join(''):'<span style="color:var(--g5)">　</span>';
   h+='<div class="sec" data-cnt="'+slog.length+'"><div class="sec-lbl">支援経過</div><div class="sec-body"><div class="cell" style="border-right:none;border-bottom:none">'+slogHtml+'</div></div></div>';
+  /* 支援経過（自由記載）（2026-12-08 本人指示）。日付の無い自由な文を、書いたまま（改行・字下げも）出す。
+     空の時も枠を出す（ほかの欄と同じ）。紙に出すかは「印刷しない欄」で選ぶ（PRINT_SECS の supportFree） */
+  h+='<div class="sec sec-sfree"><div class="sec-lbl">支援経過（自由記載）</div><div class="sec-body"><div class="cell" style="border-right:none;border-bottom:none"><div class="fulltext">'+esc(r.supportFree||'　')+'</div></div></div></div>';
   // 医療支援経過（訪問診療。新しい順）
   var mlog=Array.isArray(r.medicalSupportLog)?r.medicalSupportLog.slice():[];
   mlog.sort(function(a,b){return String((b&&b.date)||'').localeCompare(String((a&&a.date)||''))});
@@ -9679,6 +9689,14 @@ function openEdit(rec){
     '<div class="row-btns"><div id="supportMore"></div>'+
     '<button class="btn btn-sec" id="supportAdd" type="button">＋ 経過を追加</button></div></div></div>';
 
+  // 支援経過（自由記載）（2026-12-08 本人指示）。日付も型も無い1つの空欄に、何でも自由に書ける。書いた文は改行・字下げのまま残す（collectForm）
+  h+='<div class="cd"><div class="fgroup"><h3>支援経過（自由記載）</h3>'+
+    '<div class="fld wide"><label for="supportFreeTa">自由に記載できます（日付・書き方の決まりはありません）</label>'+
+    /* ★開始タグの直後に改行を1つ置く。HTML は textarea の頭の改行を1つ捨てるので、置かないと1行目を空けた文が開くたびに1行ずつ詰まる（反証レビュー 2026-12-08）。
+       長さは SFREE_MAX まで（1人の記録は1セルに入るため・定期薬の MEDS_MAX_LEN と同じ作法） */
+    '<textarea data-k="supportFree" id="supportFreeTa" class="sfree-ta" maxlength="'+SFREE_MAX+'">\n'+esc(r.supportFree==null?'':r.supportFree)+'</textarea></div>'+
+    '<p class="muted" style="margin-top:6px">'+SFREE_MAX+'字まで書けます。紙に出すかどうかは、上の「印刷しない欄」で選べます。</p></div></div>';
+
   // 医療支援経過（訪問診療の受け皿）。2026-10-19 から訪問診療アプリが保存のたびに自動で入れる（代表者の判断: 医療支援経過に全文）。
   //   入れるのは入居者マスタGASの setMedLog（med-log-link.gs）。source='vma' の記録は読み取り専用で、直すのは訪問診療アプリ側。
   //   この画面を開いたまま保存しても、GAS の saveResident が source='vma' の記録はシートにある方を残す（_medLogKeepVma_）。
@@ -9783,6 +9801,13 @@ function openEdit(rec){
      非表示のうちは scrollHeight が 0 に近く、最小の44pxで止まって2件目が隠れる。
      関数の中に setTimeout の保険も残してあるが、作法をこちらへ揃える。 */
   fitLines();
+  sfreeGrowInit_();
+}
+/* 支援経過（自由記載）の入力欄を中身に合わせて伸ばす（2026-12-08）。空でも書きやすい広さ（240px）は残す。画面に出してから呼ぶ（growAllSupport と同じ理由） */
+function sfreeGrowInit_(){
+  var ta=$('supportFreeTa'); if(!ta) return;
+  var g=function(){ ta.style.height='auto'; ta.style.height=Math.max(240,(ta.scrollHeight||0)+2)+'px'; };
+  g(); ta.addEventListener('input',g);
 }
 /* ══ 編集画面の見出しタブ（2026-08-17 指示）══
    フォームの見出し（.fgroup > h3）からタブを作り、押すとその欄へジャンプする。
@@ -10879,6 +10904,8 @@ function collectForm(){
     var k=inp.getAttribute('data-k');var v=inp.value;
     if(k==='active'){rec.active=(v!=='退去');return}
     if(k==='welfare'){rec.welfare=!!v;return}
+    /* 支援経過（自由記載）は書いたままを残す（先頭の字下げを消さない）。末尾の空白・改行だけ外す（2026-12-08） */
+    if(k==='supportFree'){rec.supportFree=String(v==null?'':v).replace(/\s+$/,'').slice(0,SFREE_MAX);return}
     rec[k]=(typeof v==='string')?v.trim():v;
   });
   rec.rhythm={};
