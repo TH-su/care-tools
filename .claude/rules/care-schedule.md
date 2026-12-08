@@ -2,6 +2,7 @@
 paths:
   - "check/unit/care_level_next_due_test.js"
   - "care-schedule.html"
+  - "check/unit/cs_list_days_test.js"
   - "check/unit/care_schedule_*"
   - "check/care_schedule_*"
   - "check/cs_version_reload_e2e.mjs"
