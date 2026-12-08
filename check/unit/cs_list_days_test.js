@@ -75,5 +75,19 @@ t('一覧を描く時に営業曜日を読み、見出し・行・空行・合�
   && /colspan="\$\{9 \+ dcDays\.length\}"/.test(render) && /colspan="\$\{7 \+ dcDays\.length\}"/.test(render));
 t('凡例は既定の施設では今の文（月〜土＝通所(デイ)利用日に○。）のまま', /\(dcDefault \? '月〜土' : /.test(render) && /'＝通所\(デイ\)利用日に○。'/.test(render));
 
+
+console.log('\n— 5. 既定の施設の判定（dcDefault）を実際に動かす —');
+{
+  const fnSrc = cutF(CS, 'renderResidentListTable');
+  const dl = line(fnSrc, /const dcDefault = [^\n]*;/);
+  for (const [c, want] of [[undefined, true], [['月', '火', '水', '木', '金', '土'], true], [['月', '月'], true], [['月', '火', '水', '木', '金', '日'], false], [['月', '火', '水', '木', '金', '土', '日'], false]]) {
+    const b = csDays(c);
+    vm.runInContext('this.dcDays = this.f(); ' + dl.replace('const dcDefault', 'this.dcDefault') + ' this.legend = this.dcDefault ? "月〜土" : "ほか";', b);
+    t('施設情報の値 ' + JSON.stringify(c) + ' → 既定の凡例「月〜土」を' + (want ? '使う' : '使わない'), b.dcDefault === want, b.dcDefault);
+  }
+}
+console.log('\n— 6. 施設情報が後から届いた時、開いている利用者一覧を描き直す —');
+t('onReady の中で、開いている一覧（mk-resident-list.open）だけ renderResidentListTable を呼ぶ', /SUFacility\.onReady\(function \(\) \{[\s\S]{0,800}?classList\.contains\('open'\)\) renderResidentListTable\(\)/.test(CS));
+
 console.log(`\n${pass} 合格 / ${fail} 不合格`);
 process.exit(fail ? 1 : 0);

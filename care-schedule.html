@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-YTu3jBtE3ntzh1xWDwAby6SeyeLd5A1NnlkZr2LCOis='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-Ar7oU6WN9nIc+JDCV/mZZoQBgb3UTyF7Gh6fz/5Prjk='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -2191,6 +2191,8 @@ if (window.SUFacility && typeof SUFacility.onReady === 'function') {
   SUFacility.onReady(function () {
     try { if (typeof DB === 'object' && DB && DB.rateMaster && !DB.rateMaster.municipality) DB.rateMaster.municipality = csProfileMunicipality_(); } catch (e) {}
     try { csApplyLateUnitPrice_(); } catch (e) { csNote_('単位単価の施設の既定（後から届いた時）', e); }
+    /* 利用者一覧を開いている間に施設情報が届いた時は、通所の曜日の列を営業曜日で描き直す（閉じている時は開く時に描く） */
+    try { const m = document.getElementById('mk-resident-list'); if (m && m.classList.contains('open')) renderResidentListTable(); } catch (e) { csNote_('利用者一覧の描き直し（施設情報が後から届いた時）', e); }
   });
 }
 /* 起動の時に施設情報がまだ届かず、単位単価をコードの既定（10.27）で埋めた時の印（2026-11-13 反証レビュー 中・メモリだけ）。
