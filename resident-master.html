@@ -24,7 +24,7 @@
 <link rel="preload" as="script" href="res-photo-calc.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-res-photo.js?v=2026-12-06">
 <link rel="preload" as="script" href="resident-photo.js?v=2026-12-06.4">
-<link rel="preload" as="script" href="resident-master.js?v=2026-12-08">
+<link rel="preload" as="script" href="resident-master.js?v=2026-12-08.2">
 <link rel="preload" as="script" href="hv-med-calc.js?v=2026-12-05">
 <link rel="preload" as="script" href="hv-med-alert.js?v=2026-12-07">
 <link rel="preload" as="script" href="rm-hvmed.js?v=2026-12-07">
@@ -353,6 +353,8 @@ input,select,textarea{font-family:inherit; font-size: 0.9375rem}
 .meds2-na{color:var(--g5)}
 /* ＊の凡例（表の下の脚注）。＊がある時だけ出る */
 .meds2-ft{font-size:0.6875rem; color:var(--g6); margin-top:2px}
+/* 紙だけの脚注（2026-12-08 本人指示）。画面は「＊＝薬剤師が未確認の効能」、紙は「＊ 最新情報はお薬手帳等を確認してください」 */
+.meds2-ft-prt{display:none}
 /* 効能欄を出せない理由（画面だけ。紙には出さない＝下の @media print で消す） */
 .meds-note{margin-top:4px; font-size:0.75rem; color:var(--warn-tx)}
 /* 薬剤名リンク。既存の本文と同じ色のまま、点線の下線でだけ「押せる」と分かるようにする */
@@ -431,6 +433,8 @@ input,select,textarea{font-family:inherit; font-size: 0.9375rem}
   .meds2-e{color:#000; font-size:0.8125rem}   /* 紙では右列をさらに詰めて左列を広く保つ */
   .meds2-na{color:#666}
   .meds2-ft{color:#000}
+  .meds2-ft-scr{display:none !important}
+  .meds2-ft-prt{display:inline !important}
   .meds-note{display:none !important}   /* 理由書きは画面だけ（2026-09-24 本人決定 Q1） */
 }
 .rhythm{display:flex; flex-wrap:wrap; gap:4px 14px; font-size: 0.875rem}
@@ -483,6 +487,8 @@ input,select,textarea{font-family:inherit; font-size: 0.9375rem}
    ★高さは決め打ちしない。長い医院名は1件でも折り返して2行になるため、決め打つと
      2件目が枠の外に隠れる（実測）。fitLines() が中身に合わせて伸ばし、
      JSが動かない時も rows="2" で2行ぶんは見える。 */
+/* 支援経過（自由記載）の空欄。書きやすい広さを最初から取る（中身に合わせて伸びる・2026-12-08） */
+.fld textarea.sfree-ta{min-height:240px; line-height:1.6}
 .fld textarea.lines{min-height:0; resize:vertical; line-height:1.5; overflow:hidden}
 .fam-row{display:grid; grid-template-columns:1fr 1fr; gap:6px; border:1px solid var(--g2); border-radius:8px; padding:8px; margin-bottom:8px}
 .fam-row .full{grid-column:1/-1}
@@ -2434,7 +2440,7 @@ function mcBuild_(d){
 }
 /* ==== 薬の変更候補の判定ここまで（MC-JUDGE-END） ==== */
 </script>
-<script src="resident-master.js?v=2026-12-08"></script>
+<script src="resident-master.js?v=2026-12-08.2"></script>
 <!-- 受診の結果の薬（2026-12-05）。純関数と窓。resident-master.js の後に読む -->
 <script src="hv-med-calc.js?v=2026-12-05"></script>
 <script src="hv-med-alert.js?v=2026-12-07"></script>
