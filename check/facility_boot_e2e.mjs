@@ -235,6 +235,19 @@ async function main() {
         t('フェイスシート（階別）: 東一階・東二階・東三階 の区画がある', !!fsTxt && floorLabels.every((l) => fsTxt.includes(l + '入居者')), fsTxt && fsTxt.slice(0, 300));
         t('フェイスシート（階別）: ３階の方は 東三階 の区画に入る（階未設定に落ちない）', await page.evaluate((nm) => { for (const h of document.querySelectorAll('h2, h3, .sec-h, .secH, div')) { if (h.children.length === 0 && /階未設定/.test(h.textContent)) { const sec = h.parentElement; return !(sec && sec.textContent.includes(nm)); } } return true; }, third[0].name));
         t('フェイスシート（階別）: 既定の階の名前（１階・２階）が出ない', !!fsTxt && !/[１２]階/.test(fsTxt), fsTxt && (fsTxt.match(/.{0,10}[１２]階.{0,10}/) || [''])[0]);
+        const a4Probe = () => page.evaluate(async () => {
+          if (typeof a4EnsureDayMap !== 'function' || typeof dayUseHtml !== 'function') return { err: '関数が無い' };
+          await a4EnsureDayMap();
+          const m = window.a4DayMap || (typeof a4DayMap !== 'undefined' ? a4DayMap : null);
+          if (!m) return { err: '記録が読めない' };
+          let sun = null, sat = null;
+          for (const k of Object.keys(m.byMid)) { const r = m.byMid[k]; if (!sun && r.days[6]) sun = { id: k, name: r.name }; if (!sat && r.days[5]) sat = { id: k, name: r.name }; }
+          return { days: (typeof a4DcDays_ === 'function') ? a4DcDays_() : null, sun: sun && dayUseHtml(sun), sat: sat && dayUseHtml(sat), satRaw: sat && JSON.stringify(m.byMid[sat.id].days) };
+        });
+        const fsA4 = await a4Probe();
+        t('フェイスシート（デイ利用日）: 曜日は営業曜日（月火水木金日）', !!fsA4.days && JSON.stringify(fsA4.days) === '[0,1,2,3,4,6]', fsA4);
+        t('フェイスシート（デイ利用日）: 日曜に通う方は日曜の時間帯が出る', !!fsA4.sun && /日 <b>/.test(fsA4.sun), fsA4);
+        t('フェイスシート（デイ利用日）: 土曜の予定は出さない（営業曜日でない）', !!fsA4.sat && !/土 <b>/.test(fsA4.sat), fsA4);
         await page.close();
 
         /* 入居者マスタ: 階の一覧に 東三階 */
@@ -252,6 +265,11 @@ async function main() {
         t('入居者マスタ（食形態一覧）: 階の見出しに［東三階］［東二階］［東一階］', !!rmMf && floorLabels.every((l) => rmMf.includes('［' + l + '］')), rmMf && rmMf.slice(0, 300));
         const rmRoom = await rmView('room', "s.includes('（東三階）')");
         t('入居者マスタ（居室一覧）: 間取り（roomPlan）の3階分（東三階）の図が出る', !!rmRoom && profile.floors.every((f) => rmRoom.includes('居室の割り当て（' + f.label + '）')), rmRoom && rmRoom.slice(0, 300));
+        /* デイ利用日（A4 様式・詳細）: 曜日は通所の営業曜日（日曜営業・土曜休み）。週間計画の偽物から取った記録で、日曜の時間帯が出て土曜は出ない */
+        const rmA4 = await a4Probe();
+        t('入居者マスタ（デイ利用日）: 曜日は営業曜日（月火水木金日）', !!rmA4.days && JSON.stringify(rmA4.days) === '[0,1,2,3,4,6]', rmA4);
+        t('入居者マスタ（デイ利用日）: 日曜に通う方は日曜の時間帯が出る', !!rmA4.sun && /日 <b>/.test(rmA4.sun), rmA4);
+        t('入居者マスタ（デイ利用日）: 土曜の予定は出さない（営業曜日でない）', !!rmA4.sat && !/土 <b>/.test(rmA4.sat), rmA4);
         await page.close();
 
         /* メニュー: 事業所の名前 */
