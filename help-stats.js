@@ -4,6 +4,8 @@
  * ★ボタンを押した時だけ、共通 DB の help_counts_get（統合 0166・管理者＋2段階認証だけ）を読み、
  *   言葉のまとまりごとの「見つかった回数」と「見つからなかった回数」を表にする。読むのは印と回数だけで、打った言葉は DB にも無い。
  *   まとまりの見出しは help-find-calc.js の TOPICS から引く（知らない印は印のまま・word は「まとまりに無い言葉」）。
+ * ★続けて help_miss_top（統合 0184・同じ門）を読み、見つからなかった言葉のうち決まった語の一覧（help-vocab.js）の語を多い順に10まで出す
+ *   （2026-12-08 本人の決定 1）。語は印から一覧を引いて出す（一覧に無い印は出さない）。0184 の前は「準備の前」と1文だけ出す。
  * ★文字は textContent で入れる。端末に何も残さない。読めない時は理由を1文で出す。例外を外に出さない。
  */
 (function () {
@@ -12,6 +14,7 @@
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function label(t) {
     if (t === 'word') return 'まとまりに無い言葉（探した言葉で直接見つかった）';
+    if (t === 'alias') return '節の言い換えで見つかった（毎週足す言い換え）';
     var C = window.HelpFindCalc, tp = C && C.topicById(t);
     return tp ? tp.label : '（この版に無いまとまり）';   // 知らない印は字のまま出さない（反証レビュー）
   }
@@ -37,7 +40,44 @@
     return { from: String(resp.from || ''), to: String(resp.to || ''), days: Number(resp.days) || 0, hits: hits, hitN: hitN, miss: miss, all: all,
       missRate: all ? Math.round(miss * 100 / all) : 0 };
   }
-  window.HelpStats = { shape: shape };
+  /* 語の印ごとの回数（{ok, rows:[{v, n}]}）→ [{w, n}]（多い順10・一覧に無い印は出さない・純関数） */
+  function shapeWords(resp, vocab) {
+    if (!resp || resp.ok !== true || !Array.isArray(resp.rows)) return null;
+    var C = window.HelpFindCalc, map = {};
+    if (!C || typeof C.vocabId !== 'function') return null;
+    (Array.isArray(vocab) ? vocab : []).forEach(function (p) { if (Array.isArray(p) && typeof p[0] === 'string') map[C.vocabId(p[0])] = p[0]; });
+    var out = [];
+    resp.rows.forEach(function (r) {
+      var n = Math.max(0, Math.floor(Number(r && r.n) || 0)), w = r && typeof r.v === 'string' && Object.prototype.hasOwnProperty.call(map, r.v) ? map[r.v] : '';
+      if (n && w) out.push({ w: w, n: n });
+    });
+    out.sort(function (a, b) { return b.n - a.n || (a.w < b.w ? -1 : 1); });
+    return out.slice(0, 10);
+  }
+  window.HelpStats = { shape: shape, shapeWords: shapeWords };
+  function renderWords(list, why) {
+    var wrap = $('hfs-table');
+    if (!wrap) return;
+    if (!list) {
+      wrap.appendChild(el('p', 'muted', why === 'missing' ? '見つからなかった言葉の語ごとの回数は、データベースの準備（0184）の前です。'
+        : '見つからなかった言葉の語ごとの回数は読めませんでした。'));
+      return;
+    }
+    if (!list.length) { wrap.appendChild(el('p', 'muted', '見つからなかった言葉のうち、決まった語の一覧の語はありません。')); return; }
+    var tb = el('table', 'hl-t');
+    tb.appendChild(el('caption', 'hl-cap', '見つからなかった言葉（決まった語の一覧の語・多い順に10まで）'));
+    var thead = el('thead'), hd = el('tr');
+    ['語', '回数'].forEach(function (h) { var th = el('th', null, h); th.scope = 'col'; hd.appendChild(th); });
+    thead.appendChild(hd); tb.appendChild(thead);
+    var body = el('tbody');
+    list.forEach(function (x) {
+      var tr = el('tr'), th = el('th', null, x.w); th.scope = 'row';
+      tr.appendChild(th); tr.appendChild(el('td', 'num', x.n + '回'));
+      body.appendChild(tr);
+    });
+    tb.appendChild(body);
+    wrap.appendChild(tb);
+  }
 
   function render(v, why) {
     var st = $('hfs-st'), wrap = $('hfs-table');
@@ -80,7 +120,13 @@
           render(null, /^(PGRST202|42883)$/.test(c) ? 'missing' : c === '42501' ? 'denied' : 'other');
           return;
         }
-        render(shape(r ? r.data : null), 'other');
+        var v = shape(r ? r.data : null);
+        render(v, 'other');
+        if (!v) return;
+        return Promise.resolve(A.client().rpc('help_miss_top', { p_days: days })).then(function (r2) {
+          if (r2 && r2.error) { renderWords(null, /^(PGRST202|42883)$/.test(String(r2.error.code || '')) ? 'missing' : 'other'); return; }
+          renderWords(shapeWords(r2 ? r2.data : null, window.HelpVocab), 'other');
+        }).catch(function () { renderWords(null, 'other'); });
       }).catch(function () { render(null, 'other'); }).then(function () { b.disabled = false; });
     } catch (e) { b.disabled = false; render(null, 'other'); }
   }
