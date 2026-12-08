@@ -111,6 +111,22 @@ const flush = () => new Promise(r => setTimeout(r, 0));
     !('daycareOutside' in s) && typeof s._noteDaycareOutside === 'string' && /label/.test(s._noteDaycareOutside)); }
   { const s = JSON.parse(SAMPLE_SRC); t('見本に mealTimes・mealForms の書き方がある', s.mealTimes && s.mealTimes.breakfast === '08:00' && s.mealForms && s.mealForms.main && s.mealForms.side); }
 
+  console.log('G 前の版の端末の控え（後から足した塊を知らない）では、その塊を「まだ分からない」とする（送迎表・2026-12-08）');
+  {
+    const fresh = load(undefined, prof(p => { p.daycareTransport = { use: false }; })); await flush(); await flush();
+    t('読めた設定では daycareTransport が分かる', fresh.F.sectionKnown('daycareTransport') === true && (fresh.F.section('daycareTransport') || {}).use === false);
+    const cache = JSON.parse(fresh.store.su_facility_json_v1);
+    t('控えに知っている塊の名前（secKeys）を残す', Array.isArray(cache.secKeys) && cache.secKeys.indexOf('daycareTransport') >= 0);
+    const again = load(cache); t('新しい控えから起動しても分かる', again.F.sectionKnown('daycareTransport') === true && (again.F.section('daycareTransport') || {}).use === false);
+    const old = JSON.parse(JSON.stringify(cache)); delete old.secKeys; delete old.secUnknown; delete old.sections.daycareTransport;
+    const st = load(old);   // 前の版の控え・設定はまだ届かない
+    t('前の版の控えだけの間は daycareTransport を分からないとする', st.F.ready() === true && st.F.sectionKnown('daycareTransport') === false);
+    t('前の版の控えに入っていた塊は分かる', st.F.sectionKnown('daycareNotes') === ('daycareNotes' in old.sections));
+    const st2 = load(old, prof(p => { p.daycareTransport = { use: false }; })); await flush(); await flush();
+    t('設定が届けば分かる', st2.F.sectionKnown('daycareTransport') === true && (st2.F.section('daycareTransport') || {}).use === false);
+    t('一覧に無い名前・読めていない時は false', fresh.F.sectionKnown('nope') === false && load(undefined).F.sectionKnown('daycareTransport') === false);
+  }
+
   console.log('\n' + pass + ' 件合格 / ' + fail + ' 件不合格');
   process.exit(fail ? 1 : 0);
 })();
