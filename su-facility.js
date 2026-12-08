@@ -53,8 +53,8 @@
     mealTimes: function (p) { return p.mealTimes; },                                                   /* 入居者マスタ・フェイスシートの食事の時刻の施設の既定 */
     mealForms: function (p) { return p.mealForms; },                                                   /* 体重管理の食事形態の表示名 */
     daycareNotes: function (p) { return p.daycareNotes; },                                             /* デイ利用表の昼食場所・備考の文（2026-11-02 便10） */
-    daycareOutside: function (p) { return p.daycareOutside; },
-    daycareTransport: function (p) { return p.daycareTransport; },                                     /* デイ利用表の送迎表を使うか（{ use: false } で送迎なし・2026-12-08） */                                         /* デイ利用表の外部の利用者の区画（併設でないデイ・2026-11-17 D-02） */
+    daycareOutside: function (p) { return p.daycareOutside; },                                         /* デイ利用表の外部の利用者の区画（併設でないデイ・2026-11-17 D-02） */
+    daycareTransport: function (p) { return p.daycareTransport; },                                     /* デイ利用表の送迎表を使うか（{ use: false } で送迎なし・2026-12-08） */
     residenceFees: function (p) { return p.residenceFees; },                                           /* 入居者マスタの収支の見通しの施設の利用料（介護度ごとの月額・2026-11-07） */
     patchCalendar: function (p) { return p.patchCalendar; },                                           /* 貼り薬カレンダーの薬の名前と貼る場所（2026-11-13） */
     rateDefaults: function (p) { return p.rateDefaults; },                                             /* 週間計画の単位単価の既定（地域区分の単価・端末に保存の無い時だけ・2026-11-13） */
@@ -88,12 +88,18 @@
     if (!p || typeof p !== 'object' || !Array.isArray(p.offices)) return null;
     var out = { version: 1, corpName: str(p.corpName), facilityName: str(p.facilityName), municipality: str(p.municipality), invoiceNo: '', bankTransfer: null, offices: [], floors: [], roomPlan: null,
                 corpSettings: { homeGuidelineName: '', homeGuidelineUrl: '' }, apps: null, visitingClinics: [],
-                support: { contactName: '', contactTel: '', hours: '', emergency: '', replyTarget: '' }, sections: {} };
+                support: { contactName: '', contactTel: '', hours: '', emergency: '', replyTarget: '' }, sections: {}, secKeys: [], secUnknown: {} };
+    /* 端末の控え（norm 済みの形）が前の版で作られ、その後に足した塊の名前を知らない時は、その塊を「まだ分からない」とする
+       （控えには生の値が無いので、読めないのを「書いていない」と取り違えない。新しく読めた設定で消える・2026-12-08 反証レビュー） */
+    var fromCache = !!(p.sections && typeof p.sections === 'object');
+    var knewKeys = fromCache && Array.isArray(p.secKeys) ? p.secKeys : null;
     for (var sn in SECTIONS) {
       if (!Object.prototype.hasOwnProperty.call(SECTIONS, sn)) continue;
       var sv = null;
       /* 端末の控え（norm 済みの形）から読む時は sections の中にある */
       try { sv = (p.sections && typeof p.sections === 'object' && Object.prototype.hasOwnProperty.call(p.sections, sn)) ? p.sections[sn] : SECTIONS[sn](p); } catch (e) { sv = null; }
+      if (fromCache && !Object.prototype.hasOwnProperty.call(p.sections, sn) && !(knewKeys && knewKeys.indexOf(sn) >= 0)) out.secUnknown[sn] = true;
+      else out.secKeys.push(sn);
       if (!sv || typeof sv !== 'object') continue;
       var sj = '';
       try { sj = JSON.stringify(sv); } catch (e) { sj = ''; }
@@ -204,6 +210,8 @@
 
   window.SUFacility = {
     ready: function () { return !!data; },
+    /* 塊がこの版の決まりで読めているか（前の版の端末の控えだけで、その塊を知らない時は false・読めた設定が届けば true） */
+    sectionKnown: function (name) { var n = String(name == null ? '' : name); return !!data && Object.prototype.hasOwnProperty.call(SECTIONS, n) && !(data.secUnknown && data.secUnknown[n]); },
     onReady: function (fn) {
       if (typeof fn !== 'function') return;
       if (settled) { try { fn(); } catch (e) {} } else waiters.push(fn);

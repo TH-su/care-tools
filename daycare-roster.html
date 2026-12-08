@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme="keep-font">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-nnLJj7dPX5oOEuHffFoIeB6vdhzeJ30oqoD4+Vej+U4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-yHn0Fk0z0uxunmzXda8/7sYmLaxP3X8HWz9BOvh31jQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -460,6 +460,7 @@ table.wk tr.wk-total td.wk-sum { border-top: 2px solid var(--g9); padding-top: 7
   padding: 16px;
 }
 .modal-ov[hidden] { display: none; }
+.legend[hidden] { display: none; }   /* 送迎表の時は凡例の箱ごと隠す（紙の頭に空の罫線を出さない・2026-12-08） */
 .modal-box {
   background: #fff; border-radius: var(--r); box-shadow: 0 8px 32px rgba(0,0,0,.35);
   width: 420px; max-width: 100%; max-height: 84vh; display: flex; flex-direction: column; overflow: hidden;
@@ -1186,6 +1187,7 @@ const DCR_LOG_MAX = 10;
 const DCR_LOG_FIELDS = { lunchMed: ['昼食薬', 'あり', 'なし'], dcrHidden: ['非表示', '隠す', '戻す'], dcrStar: ['同姓の目印', '付ける', '外す'] };
 let dcrLogSeq_ = 0;
 let dcrWhoAcct_ = '';            // ログイン中のアカウント（メールの @ より前）。分かるまでは空
+let dcrWhoRole_ = '';            // ログイン中のアカウントの役割（送迎表の止めだけが見る）。分かるまでは空
 function dcrWho_() { return dcrWhoAcct_ || '事務所PC'; }
 function dcrStamp_(d) {
   const p = n => String(n).padStart(2, '0');
@@ -1284,11 +1286,12 @@ function dcrWhoRetryLater_() {
 }
 function dcrResolveWho_() {
   const gen = ++dcrWhoGen_;
-  if (!dcrHasSession_()) { dcrWhoAcct_ = ''; dcrSetAuthSt_('no'); return; }
+  if (!dcrHasSession_()) { dcrWhoAcct_ = ''; dcrWhoRole_ = ''; dcrSetAuthSt_('no'); return; }
   dcrAuthLoad_().then(() => (window.SUAuth ? SUAuth.check() : null)).then(st => {
     if (gen !== dcrWhoGen_) return;
     if (!st || st.status === 'error') { if (dcrAuthSt_ === 'wait') dcrSetAuthSt_('no'); dcrWhoRetryLater_(); return; }   // 確かめられない時は前の値のまま（初めてなら「していない」）・後で取り直す
     dcrWhoAcct_ = (st.status === 'ok' && st.email) ? String(st.email).split('@')[0].slice(0, 40) : '';
+    dcrWhoRole_ = dcrWhoAcct_ && typeof st.role === 'string' ? st.role : '';
     dcrSetAuthSt_(dcrWhoAcct_ ? 'ok' : 'no');
   }).catch(() => { if (gen === dcrWhoGen_) { if (dcrAuthSt_ === 'wait') dcrSetAuthSt_('no'); dcrWhoRetryLater_(); } });   // 読めない時は前の値のまま・後で取り直す
 }
@@ -2250,7 +2253,7 @@ function dcrFloorSecLabel_(f) { return (f && dcrFloorNos_().indexOf(f) >= 0) ? d
 /* 描いた時に使った階の名前（null＝まだ描いていない）。施設情報が後から届いて名前が変わった時だけ描き直す（dcrRefreshFloorsIfStale_） */
 var dcrFloorSigUsed = null;
 /* 昼食場所・デイの場所の呼び名（dcrDaycareNotes_・便10）も同じ控えに入れる＝どちらが後から届いて変わっても1回だけ描き直す */
-function dcrFloorSig_() { return JSON.stringify([dcrFloorNames_(), dcrDaycareNotes_(), dcrFloorExtra_(), dcrDays_(), dcrOutside_()]); }   /* 3階以上の階と曜日の列も同じ控えに入れる（K5）。外部の区画の印も（D-02） */
+function dcrFloorSig_() { return JSON.stringify([dcrFloorNames_(), dcrDaycareNotes_(), dcrFloorExtra_(), dcrDays_(), dcrOutside_(), dcrOfficeName()]); }   /* 通所の事業所名（「〜合計」）も入れる。施設情報が名簿より後に届いた時に、合計行の名前を描き直す（2026-12-08） */   /* 3階以上の階と曜日の列も同じ控えに入れる（K5）。外部の区画の印も（D-02） */
 function dcrRefreshFloorsIfStale_() {
   if (dcrFloorSigUsed == null || dcrFloorSig_() === dcrFloorSigUsed) return false;
   if (typeof DB === 'undefined' || !DB) return false;
@@ -3401,6 +3404,8 @@ function activeTab() {
 function renderLegend(sc) {
   const box = $('legend');
   box.textContent = '';
+  box.hidden = sc === 'sc-transport';
+  if (sc === 'sc-transport') return;   // 送迎表は凡例・札・印刷日を出さない（紙の見出しに施設名と印刷日がある・2026-12-08）
   /* 入居者が0名で一覧表の下半分（デイ休み）を描かない時は、「下段＝デイ休み」の凡例も出さない（印のある施設だけ・D-02・審査 2026-11-17 低1） */
   const noLower = sc === 'sc-daylist' && typeof dcrOutside_ === 'function' && !!dcrOutside_() && Array.isArray(MODEL) && !dcrSecLists_(MODEL).residents;
   (LEGENDS[sc] || []).forEach(([k, t]) => {
@@ -3462,11 +3467,11 @@ function dcrTrTabSync_() {
   if (!b) return;
   const on = dcrTrAvail_();
   b.hidden = !on;
-  if (!on && activeTab() === DCR_TR_TAB) goto('sc-roster');
+  if (!on && activeTab() === DCR_TR_TAB) goto('sc-roster', true);   // 端末に残したタブは書き換えない
   if (on && dcrTrWant_) { dcrTrWant_ = false; if (activeTab() === 'sc-roster') goto(DCR_TR_TAB); }
 }
-function goto(sc) {
-  let trBlocked = false;
+function goto(sc, noSave) {
+  let trBlocked = !!noSave;
   if (sc === DCR_TR_TAB && !dcrTrAvail_()) { sc = 'sc-roster'; trBlocked = true; dcrTrWant_ = true; }
   const prevTab = activeTab();
   document.querySelectorAll('.tnav button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.sc === sc)));
@@ -3474,7 +3479,8 @@ function goto(sc) {
   renderLegend(sc);
   $('hdrSub').textContent = (sc === 'sc-roster') ? ROSTER_SUB : MODEL_SUB;   // タブごとの指標を出し分け
   printSetActive_(sc);
-  try { if (!trBlocked && (PRINT_VIEWS.hasOwnProperty(sc) || sc === DCR_DAY_TAB)) localStorage.setItem(TAB_KEY, sc); } catch (e) {}
+  /* 同じタブの描き直し（renderAll の goto(activeTab())）では書かない。送迎表を使えない端末で利用表へ戻した後も、保存していたタブを書き換えない（反証レビュー 2026-12-08） */
+  try { if (!trBlocked && sc !== prevTab && (PRINT_VIEWS.hasOwnProperty(sc) || sc === DCR_DAY_TAB)) localStorage.setItem(TAB_KEY, sc); } catch (e) {}
   /* 当日の変更のタブ（印刷しない）: Cmd/Ctrl+P の対象を外し、開いた時に一覧を読む（2026-12-07） */
   if (sc === DCR_DAY_TAB) {
     try { if (window.SUPrint) SUPrint.setActive(null); } catch (e) { dcrGateNote_('当日の変更のタブの印刷の対象', e); }
@@ -3584,6 +3590,7 @@ function renderAll(db) {
 }
 
 let busy = false;
+let dcrFreshAt_ = 0;     // 週間計画をこのページで保存先から最後に読めた時刻（送迎表の古さの知らせ・2026-12-08）
 let dcrFresh_ = false;   // 週間計画をこのページで保存先から読めたか（端末の控えの表示だけの間は false・2026-12-08）
 // silent=true: 起動時の自動取得（成功・失敗ともトーストを出さず、状態表示のみ更新する）
 async function refresh(silent) {
@@ -3604,7 +3611,7 @@ async function refresh(silent) {
     if (!dcrOn_()) { setSyncState(DB && DB.residents ? ('端末キャッシュ表示（' + DB.residents.length + '名）') : 'データなし'); return; }
     if (remote) {
       DB = remote.data; careRev = remote.rev;   // ★データと版は必ず同時に更新する（片方だけ進めない）
-      dcrFresh_ = true;   // このページで保存先から読めた（送迎表は端末の控えだけの名簿では保存させない）
+      dcrFresh_ = true; dcrFreshAt_ = Date.now();   // このページで保存先から読めた（送迎表は端末の控えだけの名簿では保存させない）
       renderAll(DB);
       setSyncState('取得OK（' + DB.residents.length + '名）');
       if (!silent) toast('最新の週間計画を取得しました');
@@ -3745,6 +3752,7 @@ function init() {
         if (!go) return;
         return suFacReady_().then(ok => {
           if (!ok) { toast(SU_FAC_NG_MSG, true); DcrTr.hidden(); return; }
+          if (activeTab() !== 'sc-transport') { DcrTr.hidden(); return; }   // 住所を読んでいる間に別のタブへ移った
           SUPrint.openDialog(tab);
         });
       }).catch(e => { dcrGateNote_('送迎表の印刷の準備', e); toast('⚠️ 印刷の準備に失敗しました。もう一度押してください', true); })
@@ -3856,17 +3864,22 @@ function init() {
   window.DcrTrHost = {
     enabled: function () {
       if (!window.SUFacility || !window.DcrTrCalc) return null;
-      try { if (!SUFacility.ready()) return null; return DcrTrCalc.enabledOf(SUFacility.section('daycareTransport')); } catch (e) { return null; }
+      try {
+        if (!SUFacility.ready()) return null;
+        if (typeof SUFacility.sectionKnown === 'function' && !SUFacility.sectionKnown('daycareTransport')) return null;   // 前の版の控えだけの間は分からない（送迎なしの施設にタブを出さない）
+        return DcrTrCalc.enabledOf(SUFacility.section('daycareTransport'));
+      } catch (e) { return null; }
     },
     isField: dcrIsField_,
     routed: dcrLmRouted_,
     auth: function () { return dcrAuthSt_; },
+    role: function () { return dcrWhoRole_; },
     fresh: function () { return dcrFresh_; },
+    freshAt: function () { return dcrFreshAt_; },
     ready: function () { dcrTrTabSync_(); },   // dcr-tr.js を読み込み終えた時に呼ばれる（施設情報が先に読めていた時もタブを出す）
     dbView: function () { return DB ? dcrOverlayMaster(DB) : null; },
     toast: toast,
-    refresh: function () { refresh(true); },
-    client: function () { return dcrAuthLoad_().then(function () { return (window.SUAuth && typeof SUAuth.client === 'function') ? SUAuth.client() : null; }); }
+        client: function () { return dcrAuthLoad_().then(function () { return (window.SUAuth && typeof SUAuth.client === 'function') ? SUAuth.client() : null; }); }
   };
   if (window.SUFacility) SUFacility.onReady(function () { try { dcrTrTabSync_(); } catch (e) { dcrGateNote_('送迎表のタブを出す', e); } });
 

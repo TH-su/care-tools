@@ -31,6 +31,8 @@
     loadErr: '', loading: false, gen: 0, busy: false, conflict: false,
     printAddr: null,    // {rows, at} 印刷のボタンで読んだ住所（印刷が終わった・日付やタブを変えた・時間が過ぎたら捨てる）
     printTm: null,
+    pgen: 0,            // 住所の控えの世代（捨てるたびに進める・読んでいる間に捨てた分を入れ直さない）
+    edits: 0,           // 手で並べ替えた回数（保存の返事より後の並べ替えを「保存済み」にしない）
     printing: false
   };
 
@@ -59,6 +61,9 @@
     var a = hval('auth', 'no');
     if (a === 'wait') return { ok: false, msg: 'ログインを確かめています…' };
     if (a !== 'ok') return { ok: false, msg: '事務所か管理者のアカウントでログインすると送迎表を使えます（住所を扱うため）', login: true };
+    /* 役割も確かめる（現場のアカウントでは口を呼ばない・最終の判定は共通 DB の役割の確かめ） */
+    var r = hval('role', '');
+    if (r !== 'office' && r !== 'admin') return { ok: false, msg: 'このアカウントでは送迎表を使えません。事務所か管理者のアカウントでログインしてください（住所を扱うため）', login: true };
     /* 週間計画をこのページで保存先から取り直せた後だけ（端末の控えの古い名簿で並びから方を外して保存しないため） */
     if (!hval('fresh', false)) return { ok: false, msg: '週間計画を保存先から読んでいます…（読めない時は右上の［更新］を押してください）' };
     return { ok: true };
@@ -137,7 +142,7 @@
       st.settings = C.normSettings(res.settings);
       st.people = {};
       var pp = res.people && typeof res.people === 'object' ? res.people : {};
-      Object.keys(pp).forEach(function (k) { var x = pp[k]; if (x && typeof x.pick === 'boolean' && typeof x.drop === 'boolean') st.people[k] = { pick: x.pick, drop: x.drop, hasAddr: x.hasAddr === true, rev: typeof x.rev === 'number' ? x.rev : 0 }; });
+      Object.keys(pp).forEach(function (k) { var x = pp[k]; if (x && typeof x.pick === 'boolean' && typeof x.drop === 'boolean') st.people[k] = { pick: x.pick, drop: x.drop, hasAddr: x.hasAddr === true, hasInfo: x.hasInfo === true || x.hasAddr === true, rev: typeof x.rev === 'number' ? x.rev : 0 }; });
       C.LEGS.forEach(function (l) {
         var p = res.plans && res.plans[l];
         var tr = p ? C.normTrips(p.trips) : null;
@@ -153,7 +158,21 @@
     }).then(function () { if (gen === st.gen) { st.loading = false; render(); } });
   }
 
-  /* ── 保存（迎え・送りのうち保存する物がある方を1回で送る・どちらかの版が古ければ共通 DB が両方とも断る）── */
+  /* 車と運転手の一覧・方ごとの送迎の設定だけを読み直す（並び・保存していない並べ替えには触れない） */
+  function refreshMeta() {
+    var gen = st.gen, day = st.day;
+    return rpc('dcr_tr_get', { p_day: day }).then(function (res) {
+      if (gen !== st.gen || day !== st.day || !res || res.ok !== true) return;
+      st.settings = C.normSettings(res.settings);
+      var pp = res.people && typeof res.people === 'object' ? res.people : {}, np = {};
+      Object.keys(pp).forEach(function (k) { var x = pp[k]; if (x && typeof x.pick === 'boolean' && typeof x.drop === 'boolean') np[k] = { pick: x.pick, drop: x.drop, hasAddr: x.hasAddr === true, hasInfo: x.hasInfo === true || x.hasAddr === true, rev: typeof x.rev === 'number' ? x.rev : 0 }; });
+      st.people = np;
+      if (st.legs) rebuild(true);
+      render();
+    }, function (e) { note('送迎表の設定を読み直す', e); });
+  }
+
+  /* ── 保存（迎え・送りの保存する物がある方を1回で送る・どちらかの版が古ければ共通 DB が両方とも断る）── */
   function save() {
     if (st.busy || !st.legs) return Promise.resolve();
     var g = gate(); if (!g.ok) { toast(g.msg, true); return Promise.resolve(); }
@@ -164,25 +183,37 @@
     todo.forEach(function (l) { var b = C.buildPlan(st.legs[l]); if (!b.ok) bad = b.msg; else legs[l] = { rev: st.revs[l], trips: b.trips }; });
     if (bad) { toast(bad, true); return Promise.resolve(); }
     st.busy = true; render();
-    var day = st.day, gen = st.gen;
+    var day = st.day, gen = st.gen, edits0 = st.edits;
+    function done(revs) {
+      todo.forEach(function (l) { st.saved[l] = legs[l].trips; st.base[l] = legs[l].trips; st.revs[l] = Number(revs[l]) || st.revs[l]; st.from[l] = 'saved'; });
+      if (st.edits === edits0) st.touched = false;   // 送った後に手で変えていれば「保存していない」のまま
+      toast('送迎表を保存しました');
+    }
     return rpc('dcr_tr_plan_put', { p: { d: day, legs: legs } }).then(function (res) {
       if (day !== st.day || gen !== st.gen) return;
-      if (res && res.ok === true && res.revs) {
-        todo.forEach(function (l) { st.saved[l] = legs[l].trips; st.base[l] = legs[l].trips; st.revs[l] = Number(res.revs[l]) || st.revs[l]; st.from[l] = 'saved'; });
-        st.touched = false;
-        toast('送迎表を保存しました');
-        return;
-      }
+      if (res && res.ok === true && res.revs) { done(res.revs); return; }
       if (res && res.error === 'conflict') st.conflict = true;
       toast(C.errText(res && res.error), true);
-    }, function (e) { note('送迎表を保存', e); toast(callErr(e), true); }).then(function () { st.busy = false; render(); });
+    }, function (e) {
+      note('送迎表を保存', e);
+      if (!(e && e.trTimeout)) { toast(callErr(e), true); return; }
+      /* 時間切れ: 実は届いていることがあるので、共通 DB の並びを読み、送った並びと同じなら保存できたとみなす（押し直しで偽の「ほかの端末で変わった」を出さない） */
+      return rpc('dcr_tr_get', { p_day: day }).then(function (res) {
+        if (day !== st.day || gen !== st.gen) return;
+        var revs = {}, same = !!(res && res.ok === true && res.plans);
+        todo.forEach(function (l) { var q = same && res.plans[l]; if (q && C.sameTrips(C.normTrips(q.trips) || [], legs[l].trips) && typeof q.rev === 'number') revs[l] = q.rev; else same = false; });
+        if (same) { done(revs); return; }
+        toast(callErr(e), true);
+      }, function () { toast(callErr(e), true); });
+    }).then(function () { st.busy = false; render(); });
   }
 
   /* ── 操作 ── */
   function apply(l, next, failMsg) {
     if (!next) { toast(failMsg || 'これ以上は入りません', true); return; }
     if (next === st.legs[l]) return;
-    st.legs[l] = next; st.touched = true;
+    if (st.busy) { toast('保存しています。終わってから並べ替えてください', true); return; }
+    st.legs[l] = next; st.touched = true; st.edits++;
     render();
   }
   function changeDay(d) {
@@ -199,7 +230,10 @@
     var drivers = st.settings.drivers.slice();
     var ov = el('div', 'dtr-ov'); ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-labelledby', 'dtrSetTitle');
     var box = el('div', 'dtr-dlg'); ov.appendChild(box);
+    var sig0 = JSON.stringify([cars, drivers]);
     function close() { ov.remove(); try { if (opener) opener.focus(); } catch (e) { /* 戻せなくてよい */ } }
+    /* やめる・Esc: 入れかけた名前があれば確かめてから閉じる（黙って捨てない） */
+    function cancelAsk() { if (JSON.stringify([cars, drivers]) !== sig0 && !window.confirm('入れかけた車と運転手を保存せずに閉じますか？')) return; close(); }
     function list(title, items, getName, setName, add, del, label) {
       var sec = el('div', 'dtr-set-sec');
       sec.appendChild(el('h3', 'dtr-h3', title));
@@ -213,7 +247,7 @@
         row.appendChild(inp); row.appendChild(x); sec.appendChild(row);
       });
       var a = el('button', 'dtr-btn', '＋ ' + label + 'を足す'); a.type = 'button';
-      a.addEventListener('click', function () { add(); draw(); var ins = sec.parentNode && sec.parentNode.querySelectorAll('input'); });
+      a.addEventListener('click', function () { add(); draw(); });
       sec.appendChild(a);
       return sec;
     }
@@ -226,21 +260,25 @@
       box.appendChild(list('運転手（' + C.MAX_DRIVERS + '人まで）', drivers, function (d) { return d; }, function (i, v) { drivers[i] = v; },
         function () { if (drivers.length < C.MAX_DRIVERS) drivers.push(''); }, function (i) { drivers.splice(i, 1); }, '運転手'));
       var foot = el('div', 'dtr-foot');
-      var cancel = el('button', 'dtr-btn', 'やめる'); cancel.type = 'button'; cancel.addEventListener('click', close);
+      var cancel = el('button', 'dtr-btn', 'やめる'); cancel.type = 'button'; cancel.addEventListener('click', cancelAsk);
       var ok = el('button', 'dtr-btn dtr-pri', '保存する'); ok.type = 'button';
       ok.addEventListener('click', function () {
         var b = C.buildSettings(cars, drivers);
         if (!b.ok) { toast(b.msg, true); return; }
         ok.disabled = true;
         rpc('dcr_tr_settings_put', { p: { cars: b.p.cars, drivers: b.p.drivers, rev: st.settings.rev } }).then(function (res) {
-          if (res && res.ok === true) { toast('車と運転手を保存しました'); close(); return load(false); }
+          if (res && res.ok === true) {
+            /* 送った一覧と返ってきた版をその場で使う（保存していない並べ替えがあっても新しい車を選べる） */
+            st.settings = C.normSettings({ cars: b.p.cars, drivers: b.p.drivers, rev: typeof res.rev === 'number' ? res.rev : st.settings.rev + 1 });
+            toast('車と運転手を保存しました'); close(); render(); return;
+          }
           toast(C.errText(res && res.error), true); ok.disabled = false;
-          if (res && res.error === 'conflict') { close(); return load(false); }
+          if (res && res.error === 'conflict') { close(); return refreshMeta(); }
         }, function (e) { note('送迎表の車と運転手を保存', e); toast(callErr(e), true); ok.disabled = false; });
       });
       foot.appendChild(cancel); foot.appendChild(ok); box.appendChild(foot);
     }
-    ov.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+    ov.addEventListener('keydown', function (e) { if (e.key === 'Escape') cancelAsk(); });
     draw();
     document.body.appendChild(ov);
     var f = box.querySelector('input,button'); if (f) f.focus();
@@ -275,7 +313,7 @@
     ov.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
     document.body.appendChild(ov);
     cP.focus();
-    var loaded = !(cur && cur.hasAddr);   // 住所が入っていない方は読まなくてよい
+    var loaded = !(cur && (cur.hasInfo || cur.hasAddr));   // 住所も乗る場所のメモも無い方だけ読まなくてよい（メモだけの方も読んでから保存させる）
     function ready() { iA.disabled = false; iP.disabled = false; ok.disabled = false; stEl.textContent = ''; }
     if (loaded) ready();
     else rpc('dcr_tr_addr', { p_ids: [r.id] }).then(function (res) {
@@ -291,11 +329,11 @@
       ok.disabled = true;
       rpc('dcr_tr_person_put', { p: { id: r.id, pick: f.pick, drop: f.drop, addr: f.addr || null, place: f.place || null, rev: cur ? cur.rev : 0 } }).then(function (res) {
         if (res && res.ok === true) {
-          st.people[r.id] = { pick: f.pick, drop: f.drop, hasAddr: res.hasAddr === true, rev: res.rev };
+          st.people[r.id] = { pick: f.pick, drop: f.drop, hasAddr: res.hasAddr === true, hasInfo: res.hasInfo === true || res.hasAddr === true, rev: res.rev };
           toast('送迎の設定を保存しました'); close(); rebuild(true); render(); return;
         }
         toast(C.errText(res && res.error), true); ok.disabled = false;
-        if (res && res.error === 'conflict') { close(); load(true); }
+        if (res && res.error === 'conflict') { close(); refreshMeta(); }   // 送迎の設定だけ読み直す（並べ替えは消さない）
       }, function (e) { note('送迎表の1人の設定を保存', e); toast(callErr(e), true); ok.disabled = false; });
     });
   }
@@ -311,14 +349,26 @@
     if (!box) return;
     var ae = document.activeElement, keepFocus = ae && box.contains(ae) && ae.dataset ? ae.dataset.k : '';
     box.textContent = '';
-    if (!st.day || (st.day < today() && !dirty())) { if (st.day && st.day < today()) { st.data = null; st.legs = null; } st.day = today(); }
+    if (!st.day) st.day = today();
+    if (st.day < today() && !dirty()) {   // 日付が変わった（開いたまま夜を越えた）: 今日へ移し、日付を変えた時と同じ片づけをして読み直す
+      dropAddr(); st.gen++;
+      st.day = today(); st.data = null; st.legs = null; st.saved = { pick: null, drop: null }; st.base = { pick: null, drop: null }; st.revs = { pick: 0, drop: 0 }; st.conflict = false; st.touched = false;
+      if (gate().ok && !st.loading) { load(true); return; }
+    }
     var g = gate();
-    if (!g.ok && (st.data || st.printAddr)) { st.data = null; st.legs = null; dropAddr(); }   // ログアウト・切り替えた後は手元の分を捨てる
+    if (!g.ok && (st.data || st.printAddr)) {   // ログアウト・切り替えた後は手元の分を捨てる（住所を守るため）
+      var lost = dirty();
+      st.data = null; st.legs = null; st.touched = false; dropAddr();
+      if (lost) toast('ログインか保存先が変わったため、保存していない送迎表の並べ替えを捨てました。もう一度並べ替えてください', true);   // 黙って捨てない
+    }
     var head = el('div', 'dtr-head');
     var lab = el('label', 'dtr-lab-in'); lab.appendChild(el('span', 'dtr-lab', '日付'));
     var sel = el('select', 'dtr-sel'); sel.setAttribute('aria-label', '送迎表の日付');
     var t0 = today();
-    DC.dateChoices(t0).forEach(function (d) { var o = el('option', null, DC.dateLabel(d, t0)); o.value = d; if (d === st.day) o.selected = true; sel.appendChild(o); });
+    var ch = DC.dateChoices(t0);
+    /* 保存していない並べ替えを残したまま日付をまたいだ時は、前の日を先頭に足して中身と欄の日をそろえる（保存は共通 DB が断る・反証レビュー 2026-12-08） */
+    if (st.day && ch.indexOf(st.day) < 0) { var po = el('option', null, DC.dateLabel(st.day, '') + '（過ぎた日・保存できません）'); po.value = st.day; po.selected = true; sel.appendChild(po); }
+    ch.forEach(function (d) { var o = el('option', null, DC.dateLabel(d, t0)); o.value = d; if (d === st.day) o.selected = true; sel.appendChild(o); });
     sel.addEventListener('change', function () { changeDay(sel.value); });
     lab.appendChild(sel); head.appendChild(lab);
     box.appendChild(head);
@@ -343,6 +393,7 @@
     if (!st.legs) return;
     var info = el('div', 'dtr-info'); info.setAttribute('role', 'status');
     if (st.touched) info.appendChild(el('p', 'dtr-warn', '保存していない並べ替えがあります（［この日の送迎表を保存］を押すと全端末に残ります）'));
+    else if (C.LEGS.some(function (l) { return st.saved[l] !== null && legDirty(l); })) info.appendChild(el('p', 'dtr-warn', '乗る方が変わったので並びを合わせ直しました（［この日の送迎表を保存］を押すと全端末に残ります）'));
     else if (C.LEGS.some(function (l) { return st.saved[l] === null && st.legs[l].trips.length; })) info.appendChild(el('p', 'dtr-warn', 'この日の送迎表はまだ保存していません（並びを確かめて［この日の送迎表を保存］を押してください）'));
     if (!st.settings.cars.length) info.appendChild(el('p', 'dtr-sub', '車がまだ登録されていません。［車と運転手の設定］で足すと、便ごとに選べます'));
     if (st.conflict) {
@@ -355,13 +406,30 @@
     if (st.from.pick === 'seed' || st.from.drop === 'seed') notes.push('この日はまだ保存していないので、前の同じ曜日の並びを元にしています');
     if (st.from.pick === 'auto' && st.from.drop === 'auto') notes.push('この日はまだ保存していないので、時刻ごとに便を分けています');
     if (st.rd.hosp) notes.push('入院中の ' + st.rd.hosp + '名は外しています');
-    if (st.rd.noRide) notes.push('送迎の無い方 ' + st.rd.noRide + '名（施設の方など）は入れていません（［送迎の設定］で変えられます）');
     if (st.rd.dup) notes.push('週間計画で同じ番号の方が' + st.rd.dup + '組いるため外しています（週間計画で確かめてください）');
+    if (planOld()) info.appendChild(el('p', 'dtr-warn', '週間計画を ' + hm(planReadAt()) + ' に読んでから時間がたっています。ほかの端末で承認した当日の変更を入れるには、右上の［更新］を押してください'));
     notes.forEach(function (n) { info.appendChild(el('p', 'dtr-sub', n)); });
+    if (st.rd.noRideList && st.rd.noRideList.length) info.appendChild(noRideView(st.rd.noRideList));
     box.appendChild(info);
     var carName = {}; st.settings.cars.forEach(function (c) { carName[c.id] = c.name; });
     C.LEGS.forEach(function (l) { box.appendChild(legView(l, carName)); });
     if (keepFocus) { var f = box.querySelector('[data-k="' + keepFocus + '"]'); if (f) try { f.focus(); } catch (e) { /* 戻せなくてよい */ } }
+  }
+
+  /* 送迎の無い方（施設の方・迎えも送りも外した方）。［送迎の設定］から乗る側へ戻せるように、名前とボタンだけを並べる（住所は出さない・反証レビュー 2026-12-08） */
+  function noRideView(list) {
+    var d = el('details', 'dtr-noride');
+    d.appendChild(el('summary', 'dtr-noride-sum', '送迎の無い方 ' + list.length + '名（施設の方など・この日の便には入れていません。乗る方にする時は開いて［送迎の設定］）'));
+    var ul = el('ul', 'dtr-noride-list');
+    list.forEach(function (p) {
+      var li = el('li', 'dtr-noride-row');
+      li.appendChild(el('span', 'dtr-name', p.name || ''));
+      var b = el('button', 'dtr-btn', '送迎の設定'); b.type = 'button'; b.setAttribute('aria-label', (p.name || '') + ' さんの送迎の設定（住所）を開く');
+      b.addEventListener('click', function () { openPerson({ id: p.id, name: p.name, kana: p.kana, t: '', chg: '', hasAddr: !!(st.people[p.id] && st.people[p.id].hasAddr) }, b); });
+      li.appendChild(b); ul.appendChild(li);
+    });
+    d.appendChild(ul);
+    return d;
   }
 
   function legView(l, carName) {
@@ -376,7 +444,7 @@
     if (lg.unplaced.length) {
       var u = el('div', 'dtr-trip dtr-unplaced');
       u.appendChild(el('h3', 'dtr-h3', 'まだ便に入れていない方（' + lg.unplaced.length + '名）'));
-      u.appendChild(el('p', 'dtr-sub', '「移す先」で便を選んでください。このままでは紙の最後に「便に入れていない方」として出ます。'));
+      u.appendChild(el('p', 'dtr-sub', '「移す先」で便を選んでください。このままでは紙の先頭に「便に入れていない方」として出ます。'));
       u.appendChild(rowsView(l, -1, lg.unplaced, by));
       sec.appendChild(u);
     }
@@ -457,15 +525,22 @@
     if (st.legs) C.LEGS.forEach(function (l) { st.legs[l].trips.forEach(function (t) { t.ids.forEach(function (id) { s[id] = 1; }); }); st.legs[l].unplaced.forEach(function (id) { s[id] = 1; }); });
     return Object.keys(s);
   }
+  /* 週間計画を読んでから時間がたったか（ほかの端末で承認した当日の変更は、このページで週間計画を読み直すまで入らない） */
+  var PLAN_OLD_MS = 15 * 60 * 1000;
+  function planReadAt() { var a = Number(hval('freshAt', 0)); return a > 0 ? a : 0; }
+  function planOld() { var a = planReadAt(); return a > 0 && Date.now() - a > PLAN_OLD_MS; }
+  function hm(ms) { var d = new Date(ms); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+
   function preparePrint() {
     var g = gate();
     if (!g.ok) { toast(g.msg, true); return Promise.resolve(false); }
     if (!st.legs) { toast('送迎表を読み込めていません。少し待ってからもう一度押してください', true); return Promise.resolve(false); }
+    if (planOld() && !window.confirm('週間計画を ' + hm(planReadAt()) + ' に読んでから時間がたっています。ほかの端末で承認した当日の変更は、右上の［更新］を押すまで入りません。このまま印刷しますか？')) return Promise.resolve(false);
     if (st.printing) return Promise.resolve(false);
     st.printing = true;
     var ids = allIds(), chunks = [];
     for (var i = 0; i < ids.length; i += 60) chunks.push(ids.slice(i, i + 60));
-    var rows = {}, gen = st.gen;
+    var rows = {}, gen = st.gen, pg = st.pgen;
     var p = chunks.reduce(function (pr, ch) {
       return pr.then(function (okSoFar) {
         if (!okSoFar) return false;
@@ -478,15 +553,16 @@
       });
     }, Promise.resolve(true));
     return p.then(function (ok) {
-      if (gen !== st.gen) { st.printAddr = null; return false; }   // 読んでいる間に日付を変えた
-      if (!ok) { toast('住所を読めませんでした。住所の欄を空けて印刷します', true); st.printAddr = null; return true; }
+      if (gen !== st.gen || pg !== st.pgen) { st.printAddr = null; return false; }   // 読んでいる間に日付・タブを変えた・捨てた
+      if (!ok) { toast('住所を読めませんでした。住所の欄を空けて印刷します', true); st.printAddr = { rows: null, at: Date.now(), failed: true }; return true; }
       st.printAddr = { rows: rows, at: Date.now() };
       clearTimeout(st.printTm); st.printTm = setTimeout(dropAddr, ADDR_FRESH_MS);
       return true;
     }, function (e) {
       note('送迎表の印刷の住所を読む', e);
+      if (gen !== st.gen || pg !== st.pgen) { st.printAddr = null; return false; }
       toast('住所を読めませんでした（' + callErr(e) + '）。住所の欄を空けて印刷します', true);
-      st.printAddr = null; return true;
+      st.printAddr = { rows: null, at: Date.now(), failed: true }; return true;
     }).then(function (v) { st.printing = false; return v; });
   }
   function printBefore() {
@@ -496,17 +572,19 @@
     if (!st.legs) return;
     var fresh = st.printAddr && Date.now() - st.printAddr.at < ADDR_FRESH_MS;
     var by = { pick: byIdOf(st.rd.pick), drop: byIdOf(st.rd.drop) };
-    var model = C.printModel(st.legs, by, st.settings.cars, fresh ? st.printAddr.rows : null, !!fresh);
+    /* 住所: 読めた → 入れる／読もうとして読めなかった → 「読めませんでした」／読んでいない（Cmd+P・時間が過ぎた）→ 空欄 */
+    var model = C.printModel(st.legs, by, st.settings.cars, fresh && !st.printAddr.failed ? st.printAddr.rows : null, fresh ? !st.printAddr.failed : 'unread');
     var head = el('div', 'dtr-p-head su-print-head-host');
     head.appendChild(el('div', 'dtr-p-title', '送迎表　' + DC.dateLabel(st.day, '')));
-    var stamp = el('span', 'su-print-head dtr-p-fac'); stamp.setAttribute('data-su-print-head', 'name'); stamp.setAttribute('data-su-print-kind', '通所');
+    var stamp = el('span', 'su-print-head dtr-p-fac'); stamp.setAttribute('data-su-print-head', 'name+date'); stamp.setAttribute('data-su-print-kind', '通所');
     head.appendChild(stamp);
     host.appendChild(head);
     if (!fresh) host.appendChild(el('p', 'dtr-p-note', '住所は画面の［印刷］のボタンから印刷した時だけ入ります'));
-    if (dirty()) host.appendChild(el('p', 'dtr-p-note', '※ 保存していない並べ替えを含みます'));
+    if (planReadAt()) host.appendChild(el('p', 'dtr-p-note', '週間計画（承認した当日の変更を含む）は ' + hm(planReadAt()) + ' に読んだ内容です'));
+    if (st.touched || C.LEGS.some(function (l) { return st.saved[l] !== null && legDirty(l); })) host.appendChild(el('p', 'dtr-p-note', '※ 保存していない並べ替えを含みます'));
     model.forEach(function (m) {
       var sec = el('section', 'dtr-p-leg');
-      sec.appendChild(el('h2', 'dtr-p-h', m.label));
+      sec.appendChild(el('h2', 'dtr-p-h', m.label + '　' + DC.dateLabel(st.day, '')));   // 送りの紙だけを持っても日が分かるように
       if (!m.trips.length && !m.unplaced.length) sec.appendChild(el('p', 'dtr-p-note', m.label + 'の方はいません'));
       /* 便に入れていない方は先頭に出す（入れ忘れで紙から落ちて迎え漏れにならないように） */
       if (m.unplaced.length) sec.appendChild(printTable('⚠ ' + m.label + '　便に入れていない方 ' + m.unplaced.length + '名', m.unplaced, 'dtr-p-warn'));
@@ -542,6 +620,7 @@
   }
   /* 住所の控えを捨てる: 実際の印刷が終わった（afterprint）・時間が過ぎた・日付やタブを変えた・ページを離れる・ログインが変わった */
   function dropAddr() {
+    st.pgen++;
     clearTimeout(st.printTm); st.printTm = null;
     st.printAddr = null;
     printAfter();

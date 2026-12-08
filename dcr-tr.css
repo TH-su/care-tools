@@ -20,6 +20,10 @@
   .dtr-sub { color: var(--g8); margin: 6px 0; }
   #dtrBox .dtr-info { margin-bottom: 12px; }
   #dtrBox .dtr-info:empty { display: none; }
+  #dtrBox .dtr-noride { margin: 8px 0; }
+  #dtrBox .dtr-noride-sum { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--g8); }
+  #dtrBox .dtr-noride-list { list-style: none; margin: 4px 0 0; padding: 0; }
+  #dtrBox .dtr-noride-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--g3); }
   #dtrBox .dtr-leg { background: #fff; border-radius: var(--r); box-shadow: var(--sh); padding: 14px 16px; margin-bottom: 16px; }
   #dtrBox .dtr-h2 { font-size: 1.125rem; margin: 0 0 10px; }
   #dtrBox .dtr-h3 { font-size: 1.0625rem; margin: 0; flex: 1 1 100%; }

@@ -41,26 +41,32 @@ const R = [
   { id: 'dd', name: '見本 十二', kana: 'し', external: true, events: [dc(0, '9:30', '16:00')] },
   { id: 'x9', name: '見本 十三', kana: 'す', external: true, events: [dc(0, '9:30', '16:00')] },                  // 迎えだけ
   { id: 'np', name: '見本 十四', kana: 'せ', external: true, events: [dc(0, '9:30', '16:00')],
-    nextPlans: [{ id: 'p1', from: '2026-12-05', events: [dc(0, '13:00', '17:00')] }], dcrDay: [{ d: DAY, k: 'absent', rq: 'q' }] },
+    nextPlans: [{ id: 'p1', from: '2026-12-05', events: [dc(0, '13:00', '17:00')] }] },
+  { id: 'nr', name: '見本 十六', kana: 'た', external: true, events: [dc(0, '9:30', '16:00')],                  // 承認の後に予約を作った方（承認した休みは残す）
+    nextPlans: [{ id: 'p3', from: '2026-12-05', events: [dc(0, '13:00', '17:00')] }], dcrDay: [{ d: DAY, k: 'absent', rq: 'q' }] },
+  { id: 'nt', name: '見本 十七', kana: 'ち', external: true, events: [dc(0, '9:30', '16:00')],                  // 承認の後に予約を作った方（承認した時間の変更は残す）
+    nextPlans: [{ id: 'p4', from: '2026-12-05', events: [dc(0, '13:00', '17:00')] }], dcrDay: [{ d: DAY, k: 'time', s: '11:00', e: '14:00', rq: 'q' }] },
   { id: 'nq', name: '見本 十五', kana: 'そ', external: true, events: [dc(0, '9:30', '16:00')],
     nextPlans: [{ id: 'p2', from: '2026-12-05', events: [dc(2, '13:00', '17:00')] }] }                           // 切り替わった計画ではこの曜日に来ない
 ];
 const people = { i2: { pick: true, drop: true, hasAddr: true }, x1: { pick: true, drop: true, hasAddr: true }, x9: { pick: true, drop: false } };
 const rd = C.riders(R, DAY, Object.assign({ people, hosp: { x6: true } }, O));
 const ids = (l) => l.map((r) => r.id).sort().join(',');
-t('B1 迎え: 外部の方・送迎ありにした入居者・時間の変更・追加・切り替わった計画の方', ids(rd.pick) === ['i2', 'np', 'x1', 'x2', 'x4', 'x9'].sort().join(','), ids(rd.pick));
-t('B2 送り: 迎えだけの方は入らない', ids(rd.drop) === ['i2', 'np', 'x1', 'x2', 'x4'].sort().join(','), ids(rd.drop));
+t('B1 迎え: 外部の方・送迎ありにした入居者・時間の変更・追加・切り替わった計画の方', ids(rd.pick) === ['i2', 'np', 'nt', 'x1', 'x2', 'x4', 'x9'].sort().join(','), ids(rd.pick));
+t('B2 送り: 迎えだけの方は入らない', ids(rd.drop) === ['i2', 'np', 'nt', 'x1', 'x2', 'x4'].sort().join(','), ids(rd.drop));
 const P = (l, id) => l.find((r) => r.id === id);
 t('B3 時刻: 迎え＝来る時刻・送り＝帰る時刻（当日の変更を当てる）', P(rd.pick, 'x2').t === '10:15' && P(rd.drop, 'x2').t === '15:00' && P(rd.pick, 'x1').t === '09:30' && P(rd.drop, 'x4').t === '15:30');
 t('B4 当日の変更の印（時間の変更・追加）', P(rd.pick, 'x2').chg === 'time' && P(rd.pick, 'x4').chg === 'extra' && P(rd.pick, 'x1').chg === '');
 t('B5 休み・非表示・入居前・退去は乗らない', !P(rd.pick, 'x3') && !P(rd.pick, 'x5') && !P(rd.pick, 'x7') && !P(rd.pick, 'x8'));
 t('B6 入院中は数だけ・同じ id が2人の方は出さず数える', rd.hosp === 1 && !P(rd.pick, 'x6') && rd.dup === 1 && !P(rd.pick, 'dd'));
 t('B7 施設の入居者は設定が無ければ乗らない（数える）', !P(rd.pick, 'i1') && rd.noRide === 1);
-t('B8 予約の計画へ切り替わった日はその計画の時刻・前の計画の当日の変更（休み）は当てない', P(rd.pick, 'np').t === '13:00' && P(rd.drop, 'np').t === '17:00');
+t('B7b 乗らない方の一覧（［送迎の設定］の入口）は番号と名前だけ', rd.noRideList.length === 1 && rd.noRideList[0].id === 'i1' && Object.keys(rd.noRideList[0]).sort().join(',') === 'id,kana,name');
+t('B8 予約の計画へ切り替わった日はその計画の時刻', P(rd.pick, 'np').t === '13:00' && P(rd.drop, 'np').t === '17:00');
+t('B8b 切り替わった日も承認した当日の変更は当てる（休みは乗らない・時間の変更はその時刻・当日の変更のタブと同じ）', !P(rd.pick, 'nr') && P(rd.pick, 'nt').t === '11:00' && P(rd.drop, 'nt').t === '14:00' && P(rd.pick, 'nt').chg === 'time');
 t('B9 切り替わった計画でこの曜日に来ない方は乗らない', !P(rd.pick, 'nq'));
 t('B10 住所の有無は印だけ（hasAddr）', P(rd.pick, 'x1').hasAddr === true && P(rd.pick, 'x2').hasAddr === false && !('addr' in P(rd.pick, 'x1')));
 t('B11 崩れた入力で例外を出さない', C.riders(null, DAY, O).pick.length === 0 && C.riders([null, 3, 'a', { id: '' }], DAY, O).pick.length === 0);
-t('B12 元の週間計画を書き換えない', R.find((r) => r.id === 'np').events[0].startTime === '9:30' && Array.isArray(R.find((r) => r.id === 'np').dcrDay));
+t('B12 元の週間計画を書き換えない', R.find((r) => r.id === 'np').events[0].startTime === '9:30' && Array.isArray(R.find((r) => r.id === 'nr').dcrDay) && R.find((r) => r.id === 'nr').dcrDay.length === 1);
 
 // C 並びの合わせ方
 const L = [{ id: 'a', name: 'A', kana: 'あ', t: '09:00' }, { id: 'b', name: 'B', kana: 'い', t: '09:30' }, { id: 'c', name: 'C', kana: 'う', t: '09:00' }, { id: 'd', name: 'D', kana: 'え', t: '10:00' }];

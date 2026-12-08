@@ -29,7 +29,7 @@ function t(name, ok, info) {
   if (ok) { pass++; console.log('  ✓ ' + name); }
   else { fail++; console.log('  ✗ ' + name + (info === undefined ? '' : '  → ' + JSON.stringify(info).slice(0, 400))); }
 }
-async function waitFor(fn, timeout = 15000, step = 200) {
+async function waitFor(fn, timeout = 30000, step = 200) {   // 初めの起動は遅いことがある（15秒で一度落ちた）
   const t0 = Date.now();
   for (;;) {
     let v; try { v = await fn(); } catch (e) { v = null; }
@@ -61,18 +61,19 @@ const IDS = DB0.residents.slice(0, 4).map((r) => String(r.id));   // デイ（�
 /* 共通 DB の偽物（端末をまたいで同じ） */
 const shared = {
   plans: {},   // leg → {trips, rev}
-  people: { [IDS[0]]: { pick: true, drop: true, hasAddr: true, rev: 1 }, [IDS[1]]: { pick: true, drop: true, hasAddr: false, rev: 1 },
-            [IDS[2]]: { pick: true, drop: false, hasAddr: true, rev: 1 } },
+  people: { [IDS[0]]: { pick: true, drop: true, hasAddr: true, hasInfo: true, rev: 1 }, [IDS[1]]: { pick: true, drop: true, hasAddr: false, hasInfo: false, rev: 1 },
+            [IDS[2]]: { pick: true, drop: false, hasAddr: true, hasInfo: true, rev: 1 } },
   addr: { [IDS[0]]: { addr: ADDR, place: PLACE }, [IDS[2]]: { addr: ADDR, place: '' } },
 };
 
-async function run({ device = 'office', role = 'office', profile = null, tab = 'sc-transport' }) {
+async function run({ device = 'office', role = 'office', profile = null, tab = 'sc-transport', facCache = null, profileDelay = 0 }) {
   const st = { sb: [], tr: [], gas: [], ext: [], errors: [], puts: [], planPuts: [], addrCalls: 0 };
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: 'Asia/Tokyo', locale: 'ja-JP' });
   const s = F.storage(device);
   delete s.rmaster_cfg; delete s.su_sync_common; delete s.ws_settings;
   s.su_backend_flags = JSON.stringify(FLAGS_ON);
   s.dcr_activeTab = tab;
+  if (facCache) s.su_facility_json_v1 = JSON.stringify(facCache);
   await context.addInitScript((x) => { try { if (localStorage.getItem('__seeded') === '1') return; for (const [k, v] of Object.entries(x)) localStorage.setItem(k, v); localStorage.setItem('__seeded', '1'); } catch (e) {} }, s);
   const base = F.supabase(st, role);
   const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
@@ -82,7 +83,11 @@ async function run({ device = 'office', role = 'office', profile = null, tab = '
     if (u.startsWith(srv.url + '/')) {
       const p = u.slice(srv.url.length);
       if (/^[^?]*\/su-backend\.json(\?|$)/.test(p)) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(FLAGS_ON) });
-      if (profile && /^\/facility-profile\.json(\?|$)/.test(p)) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(profile) });
+      if (profile && /^\/facility-profile\.json(\?|$)/.test(p)) {
+        const send = () => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(profile) }).catch(() => {});
+        if (profileDelay) { setTimeout(send, profileDelay); return; }
+        return send();
+      }
       return route.continue();
     }
     if (u.startsWith('https://script.google.com/')) { st.gas.push(u.slice(0, 80)); return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":false,"error":"test"}' }); }
@@ -161,6 +166,17 @@ let savedOrder = null;
   const html0 = await boxHtml(E.page);
   t('事務所: 画面の一覧に住所の文字が無い', !html0.includes(ADDR) && !html0.includes(PLACE));
   t('事務所: 開いただけでは住所の口を呼ばない', E.st.addrCalls === 0, E.st.sb);
+  /* 送迎の無い方も［送迎の設定］を開ける（乗る側へ戻す入口・反証レビュー 2026-12-08） */
+  const nr = E.page.locator('#dtrBox details.dtr-noride');
+  t('事務所: 送迎の無い方の一覧が出る（名前と［送迎の設定］だけ）', (await nr.count()) === 1 && /送迎の無い方 \d+名/.test(await nr.locator('summary').innerText()));
+  if (await nr.count()) {
+    await nr.locator('summary').click();
+    await nr.locator('button', { hasText: '送迎の設定' }).first().click();
+    const dl = await waitFor(async () => (await E.page.locator('.dtr-dlg').count()) > 0);
+    t('事務所: 送迎の無い方の［送迎の設定］で窓が開く', !!dl);
+    await E.page.evaluate(() => { const o = document.querySelector('.dtr-ov'); if (o) o.remove(); });
+  }
+  t('事務所: 送迎の無い方の一覧にも住所の文字が無い', !(await boxHtml(E.page)).includes(ADDR));
   if (shots) await E.page.screenshot({ path: path.join(shots, 'dcr-tr-office.png'), fullPage: true });
 
   /* 2: 並べ替えて保存 */
@@ -193,6 +209,9 @@ let savedOrder = null;
   const paper = await E.page.evaluate(() => { window.DcrTr.printBefore(); return document.getElementById('dtrPrint').innerText; });
   t('事務所: 紙の箱（#dtrPrint）には住所と乗る場所が入る', paper.includes(ADDR) && paper.includes(PLACE), paper.slice(0, 300));
   t('事務所: 紙に「1便」「車：1号車」ではなく保存した便が並ぶ（迎え・送り）', paper.includes('迎え 1便') && paper.includes('送り 1便'), paper.slice(0, 300));
+  const heads = await E.page.evaluate(() => [...document.querySelectorAll('#dtrPrint h2')].map((h) => h.textContent));
+  t('事務所: 迎え・送りの紙それぞれの見出しに日付が入る（送りの紙だけでも日が分かる）', heads.length === 2 && heads[0].startsWith('迎え　') && heads[1].startsWith('送り　') && heads[0].slice(3) === heads[1].slice(3) && heads[1].length > 4, heads);
+  t('事務所: 紙に週間計画を読んだ時刻が出る', /週間計画（承認した当日の変更を含む）は \d\d:\d\d に読んだ内容です/.test(paper), paper.slice(0, 300));
   await E.page.emulateMedia({ media: 'print' });
   const vis = await E.page.evaluate(() => ({ box: getComputedStyle(document.getElementById('dtrBox')).display, paper: getComputedStyle(document.getElementById('dtrPrint')).display }));
   t('事務所: 印刷では画面の一覧を隠し、紙の箱だけを出す', vis.box === 'none' && vis.paper !== 'none', vis);
@@ -235,7 +254,34 @@ for (const c of [
   t(c.label + ': 送迎表のタブを出さない', !(await tabShown(E.page)));
   t(c.label + ': 前に送迎表を開いていても、利用表を開く', await E.page.evaluate(() => document.getElementById('sc-roster').classList.contains('on')));
   t(c.label + ': 送迎表の口を1つも呼ばない', E.st.tr.length === 0, E.st.tr.map((x) => x.fn));
+  t(c.label + ': 保存していたタブ（送迎表）を書き換えない', (await E.page.evaluate(() => localStorage.getItem('dcr_activeTab'))) === 'sc-transport');
   t(c.label + ': 画面の例外 0', E.st.errors.length === 0, E.st.errors);
+  await E.context.close();
+}
+
+/* 5b: 事務所の端末＋現場のアカウント（画面の止めで役割も確かめ、口を呼ばない） */
+{
+  const E = await run({ device: 'office', role: 'field' });
+  const txt = await waitFor(async () => { const x = await E.page.evaluate(() => (document.getElementById('dtrBox') || {}).innerText || ''); return x.includes('このアカウントでは送迎表を使えません') ? x : null; });
+  t('事務所の端末＋現場のアカウント: 理由の文だけを出す', !!txt);
+  await E.page.waitForTimeout(1000);
+  t('事務所の端末＋現場のアカウント: 送迎表の口を1つも呼ばない', E.st.tr.length === 0, E.st.tr.map((x) => x.fn));
+  t('送迎表の時は凡例の箱を隠す（紙の頭に空の罫線を出さない）', await E.page.evaluate(() => { const b = document.getElementById('legend'); return !!b && b.hidden && getComputedStyle(b).display === 'none'; }));
+  t('事務所の端末＋現場のアカウント: 画面の例外 0', E.st.errors.length === 0, E.st.errors);
+  await E.context.close();
+}
+
+/* 6a: 前の版の施設情報の控えだけがある間は、送迎なしの施設でもタブを出さない（反証レビュー 2026-12-08） */
+{
+  const oldCache = { version: 1, corpName: '', facilityName: '', municipality: '', offices: sampleProfile.offices, floors: [], sections: {} };
+  const E = await run({ profile: { ...sampleProfile, daycareTransport: { use: false } }, facCache: oldCache, profileDelay: 6000 });
+  await E.page.waitForTimeout(2500);
+  t('前の版の控えだけの間: 送迎表のタブを出さない', !(await tabShown(E.page)));
+  t('前の版の控えだけの間: 送迎表の口を呼ばない', E.st.tr.length === 0, E.st.tr.map((x) => x.fn));
+  await E.page.waitForTimeout(6000);
+  t('設定（送迎なし）が届いた後も: 送迎表のタブを出さない', !(await tabShown(E.page)));
+  t('設定（送迎なし）が届いた後も: 送迎表の口を呼ばない', E.st.tr.length === 0, E.st.tr.map((x) => x.fn));
+  t('前の版の控え: 画面の例外 0', E.st.errors.length === 0, E.st.errors);
   await E.context.close();
 }
 

@@ -251,6 +251,14 @@ const leaks = (lines) => lines.filter(l => SECRET_WORDS.some(w => l.includes(w))
     t('見本（facility-profile.sample.json）に accidentReport を書いていない時も今までどおり', !('accidentReport' in JSON.parse(SAMPLE_SRC)) && run(good()).ok);
   }
 
+  console.log('— H. デイ利用表の送迎の有無（daycareTransport）は {use: 真偽} だけを通す（本人指示 2026-12-08） —');
+  {
+    const withTr = (v) => { const p = good(); p.daycareTransport = v; return run(p); };
+    for (const v of [{ use: false }, { use: true }]) { const r = withTr(v); t('OK: ' + JSON.stringify(v), r.ok, r.errors); }
+    for (const v of [{ use: 'no' }, {}, [1], null, 'false', { use: false, memo: 'x' }]) { const r = withTr(v); t('NG: ' + JSON.stringify(v), !r.ok && has(r, /^daycareTransport/), r.errors); }
+    t('書いていない設定は今までどおり OK', run(good()).ok);
+  }
+
   console.log('— E. 公開の手順も同じ道具を呼ぶ —');
   const Y = read('.github/workflows/pages.yml');
   t('pages.yml は facility-secret-check.mjs を --github で呼び、別の判定を持たない', /node check\/facility-secret-check\.mjs --github facility-profile\.json/.test(Y) && !/json\.load\(open\('facility-profile\.json'/.test(Y));

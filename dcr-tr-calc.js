@@ -84,14 +84,14 @@
     return { ok: true, addr: a, place: pl, pick: f.pick === true, drop: f.drop === true };
   }
 
-  /* その日に予約の計画（nextPlans）へ切り替わっている方は、その日の計画の曜日の型（events）に差し替えた写しにする（元は書き換えない） */
+  /* その日に予約の計画（nextPlans）へ切り替わっている方は、その日の計画の曜日の型（events）に差し替えた写しにする（元は書き換えない・承認した当日の変更は残す） */
   function onDay(res, day, o) {
     var P = planCalc(o), D = dayCalc(o);
     if (!P || typeof P.eventsFor !== 'function' || !D || !D.planSwitchBy(res, day)) return res;
     var ev = P.eventsFor(res, day);
     var c = {}; for (var k in res) if (Object.prototype.hasOwnProperty.call(res, k)) c[k] = res[k];
     c.events = Array.isArray(ev) ? ev : [];
-    c.dcrDay = [];                 // 予約の計画へ切り替わる日は当日の変更を受けない（共通 DB の planswitch と同じ）
+    /* 承認した当日の変更（dcrDay）はそのまま当てる。承認の後に予約を作った時も、その日に決めた休み・時間・追加を黙って外さない（当日の変更のタブと同じ答え・反証レビュー 2026-12-08） */
     return c;
   }
 
@@ -100,7 +100,7 @@
      ★dcrHidden（非表示）・入居前・退去・入院中・休みの方は乗らない。同じ id が2人いる方は取り違えを避けて出さない */
   function riders(residents, day, opts) {
     var o = opts || {}, D = dayCalc(o);
-    var out = { pick: [], drop: [], hosp: 0, noRide: 0, dup: 0 };
+    var out = { pick: [], drop: [], hosp: 0, noRide: 0, noRideList: [], dup: 0 };
     if (!D) return out;
     var list = (Array.isArray(residents) ? residents : []).filter(function (r) { return isObj(r) && r.id != null && r.id !== '' && !r.dcrHidden; });
     var seen = {}, dup = {};
@@ -114,12 +114,13 @@
       if (!v.eff) return;                                  // 休み
       if (hosp[v.id]) { out.hosp++; return; }
       var r = byId[v.id], ride = rideOf(r, people[v.id]);
-      if (!ride.pick && !ride.drop) { out.noRide++; return; }
+      if (!ride.pick && !ride.drop) { out.noRide++; out.noRideList.push({ id: v.id, name: v.name, kana: v.kana }); return; }   // 一覧は［送迎の設定］で乗る側へ戻す入口に使う（住所は持たない）
       var hasAddr = isObj(people[v.id]) && people[v.id].hasAddr === true;
       var chg = v.chg ? v.chg.k : '';
       if (ride.pick) out.pick.push({ id: v.id, name: v.name, kana: v.kana, t: v.eff.s, chg: chg, hasAddr: hasAddr });
       if (ride.drop) out.drop.push({ id: v.id, name: v.name, kana: v.kana, t: v.eff.e, chg: chg, hasAddr: hasAddr });
     });
+    out.noRideList.sort(function (a, b) { return (a.kana || a.name || '').localeCompare(b.kana || b.name || '', 'ja'); });
     return out;
   }
 
@@ -243,8 +244,10 @@
       var st = legs[l], by = byLeg[l] || {};
       function row(id, n) {
         var r = by[id] || { name: '（週間計画に見つからない方）', t: '', chg: '' };
-        var a = addrOk && isObj(addr) && isObj(addr[id]) ? addr[id] : null;
-        return { n: n, t: r.t, name: r.name, chg: r.chg, addr: addrOk ? (a && a.addr ? a.addr : '（住所なし）') : '（住所を読めませんでした）', place: a && a.place ? a.place : '' };
+        var a = addrOk === true && isObj(addr) && isObj(addr[id]) ? addr[id] : null;
+        /* addrOk: true＝読めた／false＝読もうとして読めなかった／'unread'＝読んでいない（空欄） */
+        var at = addrOk === true ? (a && a.addr ? a.addr : '（住所なし）') : addrOk === 'unread' ? '' : '（住所を読めませんでした）';
+        return { n: n, t: r.t, name: r.name, chg: r.chg, addr: at, place: a && a.place ? a.place : '' };
       }
       return { leg: l, label: LEG_LABEL[l],
         trips: st.trips.map(function (t, i) {
