@@ -22,7 +22,8 @@ const V = require(path.join(ROOT, 'help-vocab.js'));
 const ALIAS = require(path.join(ROOT, 'help-alias.js'));
 const H = read('help.html');
 let ok = 0, ng = 0;
-function t(name, cond, info) { if (cond) { ok++; console.log('  ✓ ' + name); } else { ng++; console.log('  ✗ ' + name + (info !== undefined ? '  → ' + JSON.stringify(info).slice(0, 600) : '')); } }
+const NG = [];   // 落ちた確かめを最後にもう一度出す（試験をまとめて回す道具は終わりの40行だけを出すため）
+function t(name, cond, info) { if (cond) { ok++; console.log('  ✓ ' + name); } else { ng++; const l = '  ✗ ' + name + (info !== undefined ? '  → ' + JSON.stringify(info).slice(0, 600) : ''); NG.push(l); console.log(l); } }
 
 /* help.html から help-find.js と同じ範囲で索引を作る（help_find_test.js と同じ読み方） */
 const strip = (s) => s.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
@@ -242,6 +243,7 @@ const flushAll = async () => { for (let i = 0; i < 6; i++) await new Promise((z)
     /^!\/help-vocab\.js$/m.test(GI) && /^!\/help-alias\.js$/m.test(GI));
   for (const f of ['help-vocab.js', 'help-alias.js']) t(f + ' は通信しない・innerHTML を使わない・console に出さない', !/fetch\(|XMLHttpRequest|innerHTML|console\./.test(read(f)));
 
+  if (NG.length) console.log('\n落ちた確かめ:\n' + NG.join('\n'));
   console.log('\n結果: 成功 ' + ok + ' / 失敗 ' + ng);
   process.exit(ng ? 1 : 0);
 })();
