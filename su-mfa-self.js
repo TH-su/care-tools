@@ -5,11 +5,12 @@
  * 1. 今の手段の一覧（確かめ済みの登録だけ）を出す。1つだけの時は「予備がありません」と知らせる
  * 2. 「予備の認証アプリを登録する」: QR と手で入れる文字を出し、6桁で確かめる（Supabase の mfa.enroll → challengeAndVerify）
  *    名前は「認証アプリ 年-月-日 時:分」で、ほかの登録と重ならないよう末尾に (2) などを足す（同じ名前は Supabase が断るため）
- * 3. 「なくしたので外す」: 手段が2つ以上ある時だけ出す。最後の1つは外させない（外すのは使える人の管理の「2段階認証を外す」の道）
+ * 3. 「なくしたので外す」: 認証アプリが2つ以上ある時だけ出す。外す前に手元にある方の6桁で確かめ直し（今のログインを手元の方へ結び直す）、
+ *    それから外す。最後の1つは外させない（外すのは使える人の管理の「2段階認証を外す」の道）。外す・足すの最中はほかのボタンを止める
  * 4. 6桁を入れる画面で、どの認証アプリの6桁かを選ばせる（fillPick・2つ以上ある時だけ選ぶ欄を出す）
  * ★出すのは2段階認証を済ませた（aal2）管理者だけ。外す・足すの最終判定は Supabase（aal2 でないと断る）がする。
  * ★パスキー（端末の指紋・顔）は、Supabase の JS 向けの資料に2段階認証の手段として載っておらず（実験中）、本番の設定も入っていないため入れていない。
- *   パスキーで登録された手段が見つかった時は一覧に「パスキー」と出し、数にも入れる（外せる・最後の1つとして守る）。
+ *   パスキーで登録された手段が見つかった時は一覧に「パスキー」と出すだけで、外すボタンは出さず、外せるかの数にも入れない（ログインの6桁は認証アプリだけのため）。
  * ★QR・手で入れる文字・6桁は画面のメモリにだけ持ち、確かめ終えたら・やめたら消す。端末には何も残さない。表示はすべて textContent。
  * ★読み込めなくても、ログインの画面と使える人の管理のほかの欄は今までどおり動く（呼ぶ側が window.SUMfaSelf の有無を見る）。
  */
@@ -42,12 +43,15 @@
     }
     return n;
   }
-  /* 一覧の決まり: 外せるのは2つ以上ある時だけ・足せるのは上限まで・1つだけなら予備を勧める */
+  /* 一覧の決まり: 外せるのは認証アプリが2つ以上ある時の認証アプリだけ（ログインの6桁は認証アプリでしか入れないので、パスキーは数えない・外さない）・
+     足せるのは上限まで（未確認の登録も Supabase は数える）・認証アプリが1つだけなら予備を勧める */
   function plan(data) {
     var v = verifiedOf(data);
+    var totp = v.filter(function (f) { return f.factor_type === 'totp'; });
     var count = ((data && data.all) || []).length;
-    return { verified: v, canRemove: v.length >= 2, needBackup: v.length === 1, canAdd: v.length >= 1 && count < MAX };
+    return { verified: v, totp: totp, canRemove: totp.length >= 2, needBackup: totp.length === 1, canAdd: v.length >= 1 && count < MAX };
   }
+  function removable(p, f) { return !!(p && p.canRemove && f && f.factor_type === 'totp' && p.totp.some(function (x) { return x.id === f.id; })); }
 
   function friendly(err) {
     var m = String((err && err.message) || err || '');
@@ -58,13 +62,10 @@
     if (/failed to fetch|network|load failed/i.test(m)) return '通信できませんでした。電波・Wi-Fi を確かめてから、もう一度試してください。';
     return 'うまくいきませんでした。少し待ってからもう一度試してください。';
   }
-  function note(where, e) {
+  function logErr(where, e) {
     try { if (window.SUErrors && window.SUErrors.note) window.SUErrors.note('2段階認証の手段', String((e && e.message) || e || ''), 'su-mfa-self.js ' + where); } catch (x) { /* 記録の部品の失敗は画面に出さない */ }
   }
-  async function ask(text) {
-    if (window.SUDialog && window.SUDialog.confirm) return !!(await window.SUDialog.confirm(text));
-    return !!window.confirm(text);
-  }
+
   function el(tag, cls, text) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -85,7 +86,7 @@
     wrap.hidden = true;
     select.replaceChildren();
     var f;
-    try { f = await client.auth.mfa.listFactors(); } catch (e) { note('選ぶ欄の一覧', e); return null; }
+    try { f = await client.auth.mfa.listFactors(); } catch (e) { logErr('選ぶ欄の一覧', e); return null; }
     if (my !== pickGen) return null;
     if (!f || f.error || !f.data) return null;
     var v = (f.data.totp || []).filter(function (x) { return x.status === 'verified'; });
@@ -139,7 +140,7 @@
     var code = el('code');
     det.appendChild(code);
     form.appendChild(det);
-    form.appendChild(el('p', 'msg warn', 'この QR コードと文字は、撮影・送信・印刷をしないでください（持っている人が管理者になりすませます）。確認が済むと、ほかの端末で開いているこのアカウントのログインは切れます（その端末ではログインし直してください）。'));
+    form.appendChild(el('p', 'msg warn', 'この QR コードと文字は、撮影・送信・印刷をしないでください（持っている人が管理者になりすませます）。確認が済むと、このアカウントで6桁を入れずに開いているほかの端末のログインは切れます（その端末ではログインし直してください）。'));
     var lab = el('label', 'muted', '予備の認証アプリの6桁');
     lab.setAttribute('for', 'code-mfa-add');
     form.appendChild(lab);
@@ -167,14 +168,61 @@
       bAdd.hidden = false;
     }
 
+    // 外す前に、手元にある認証アプリの6桁で確かめ直す欄（手元にあることの確かめと、今のログインを手元の方へ結び直すのを一度に行う。
+    // なくした方で入ったログインのまま外すと、Supabase はそのログインを2段階認証なしに落とすため）
+    var rm = el('div', 'mfa-rm');
+    rm.hidden = true;
+    var rmHead = el('p', '');
+    rmHead.setAttribute('tabindex', '-1');
+    rm.appendChild(rmHead);
+    var rmKeepWrap = el('div', '');
+    var rmKeepLab = el('label', 'muted', '手元にある認証アプリ');
+    rmKeepLab.setAttribute('for', 'mfa-rm-keep');
+    rmKeepWrap.appendChild(rmKeepLab);
+    var rmKeep = el('select', 'sel');
+    rmKeep.id = 'mfa-rm-keep';
+    rmKeepWrap.appendChild(rmKeep);
+    rm.appendChild(rmKeepWrap);
+    var rmLab = el('label', 'muted', '手元にある認証アプリの6桁');
+    rmLab.setAttribute('for', 'code-mfa-rm');
+    rm.appendChild(rmLab);
+    var rmCode = el('input', 'code');
+    rmCode.id = 'code-mfa-rm';
+    rmCode.setAttribute('inputmode', 'numeric');
+    rmCode.setAttribute('autocomplete', 'one-time-code');
+    rmCode.setAttribute('maxlength', '6');
+    rmCode.setAttribute('pattern', '[0-9]*');
+    rm.appendChild(rmCode);
+    var rma = el('div', 'acts');
+    var bRmOk = btn('6桁を確かめて外す', 'ng', 'b-mfa-rm-ok');
+    var bRmStop = btn('やめる', '', 'b-mfa-rm-stop');
+    rma.appendChild(bRmOk);
+    rma.appendChild(bRmStop);
+    rm.appendChild(rma);
+    box.insertBefore ? box.insertBefore(rm, acts) : box.appendChild(rm);
+    var target = null;    // 外そうとしている登録
+    var busy = false;     // 外す・足すの最中は、ほかのボタンを押させない（続けて押して0件になるのを防ぐ）
+    var last = null;      // いちばん新しい一覧の判定
+
+    function setBusy(on) {
+      busy = on;
+      all().forEach(function (b) { b.disabled = on; });
+    }
+    var rowBtns = [];     // 一覧の「なくしたので外す」（一覧を作り直すたびに入れ替える）
+    function all() { return [bAdd, bOk, bStop, bRmOk, bRmStop].concat(rowBtns); }
+    function closeRm() { target = null; rmCode.value = ''; rmKeep.replaceChildren(); rm.hidden = true; }
+    function focusMsg() { msg.setAttribute('tabindex', '-1'); if (msg.focus) msg.focus(); }
+
     async function load() {
       var my = ++gen;
       var f;
-      try { f = await client.auth.mfa.listFactors(); } catch (e) { f = { error: e }; note('一覧', e); }
+      try { f = await client.auth.mfa.listFactors(); } catch (e) { f = { error: e }; logErr('一覧', e); }
       if (my !== gen) return null;
-      if (!f || f.error || !f.data) { list.replaceChildren(); warn.hidden = true; bAdd.hidden = true; note('2段階認証の手段を読めませんでした。少し待ってから開き直してください。'); return null; }
+      if (!f || f.error || !f.data) { last = null; list.replaceChildren(); rowBtns = []; warn.hidden = true; bAdd.hidden = true; closeRm(); note('2段階認証の手段を読めませんでした。少し待ってから開き直してください。'); return null; }
       var p = plan(f.data);
+      last = p;
       list.replaceChildren();
+      rowBtns = [];
       p.verified.forEach(function (x) {
         var li = el('li');
         var main = el('div');
@@ -182,47 +230,87 @@
         main.appendChild(el('div', 'muted', kindOf(x)));
         li.appendChild(main);
         var ops = el('div', 'ops');
-        if (p.canRemove) {
+        if (removable(p, x)) {
           var b = btn('なくしたので外す', 'ng');
-          b.addEventListener('click', function () { remove(x, p.verified.length, b); });
+          b.setAttribute('aria-label', '「' + labelOf(x) + '」をなくしたので外す');
+          b.disabled = busy;
+          b.addEventListener('click', function () { openRm(x); });
+          rowBtns.push(b);
           ops.appendChild(b);
         }
         li.appendChild(ops);
         list.appendChild(li);
       });
       warn.hidden = !p.needBackup;
-      bAdd.hidden = !p.canAdd || !form.hidden;
+      bAdd.hidden = !p.canAdd || !form.hidden || !rm.hidden;
+      if (target && !removable(p, target)) closeRm();
       if (!p.verified.length) note('2段階認証がまだ登録されていません。ログインの画面で登録してください。', 'warn');
       return p;
     }
 
-    async function remove(f, n, b) {
-      var name = labelOf(f);
-      if (!(await ask('「' + name + '」を外しますか？\n\nなくした・使わなくなった方だけを外してください。いまログインの画面で6桁を入れた方（手元にある方）は外さないでください。外した後は、残りの ' + (n - 1) + ' 件の6桁でログインします。'))) return;
-      b.disabled = true;
+    function openRm(f) {
+      if (busy || !last || !removable(last, f)) return;
+      var keep = last.totp.filter(function (x) { return x.id !== f.id; });
+      if (!keep.length) return;
+      target = f;
       note('');
+      rmHead.textContent = '「' + labelOf(f) + '」を外します。外す前に、手元にある（なくしていない）認証アプリの6桁を入れてください。';
+      rmKeep.replaceChildren();
+      keep.forEach(function (x) { var o = el('option', '', labelOf(x)); o.value = x.id; rmKeep.appendChild(o); });
+      rmKeep.value = keep[0].id;
+      rmKeepWrap.hidden = keep.length < 2;
+      rmLab.textContent = keep.length < 2 ? '「' + labelOf(keep[0]) + '」の6桁' : '手元にある認証アプリの6桁';
+      rmCode.value = '';
+      rm.hidden = false;
+      bAdd.hidden = true;
+      if (rmHead.focus) rmHead.focus();
+    }
+
+    bRmStop.addEventListener('click', function () {
+      if (busy) return;
+      closeRm();
+      note('');
+      load().then(function () { if (bAdd.focus && !bAdd.hidden) bAdd.focus(); });
+    });
+
+    bRmOk.addEventListener('click', async function () {
+      if (busy || !target) return;
+      var c = String(rmCode.value || '').replace(/\D/g, '');
+      if (c.length !== 6) { note('手元にある認証アプリの6桁を入れてください。'); rmCode.focus(); return; }
+      var f = target, keepId = rmKeep.value, name = labelOf(f);
+      setBusy(true);
+      note('');
+      var done = false;
       try {
-        // 押してから窓の答えまでの間に、ほかの画面で外されていないかを読み直し、まだ2つ以上ある時だけ送る
+        // 欄を開いてから送るまでの間に、ほかの画面で外されていないかを読み直し、まだ外せる時だけ進む
         var again = await client.auth.mfa.listFactors();
-        var p = plan(again && again.data);
         if (again && again.error) throw again.error;
-        if (!p.canRemove || !p.verified.some(function (x) { return x.id === f.id; })) {
+        var p = plan(again && again.data);
+        if (!removable(p, f) || keepId === f.id || !p.totp.some(function (x) { return x.id === keepId; })) {
           note('最後の1つは外せません（または、もう外されています）。一覧を読み直しました。');
         } else {
+          // 手元の方の6桁で確かめ直す（今のログインが手元の方に結び直され、なくした方を外しても2段階認証のまま残る）
+          var v = await client.auth.mfa.challengeAndVerify({ factorId: keepId, code: c });
+          if (v && v.error) throw v.error;
           var r = await client.auth.mfa.unenroll({ factorId: f.id });
           if (r && r.error) throw r.error;
-          try { await client.auth.refreshSession(); } catch (e) { note('外した後の読み直し', e); }
-          note('「' + name + '」を外しました。', 'ok');
+          try { await client.auth.refreshSession(); } catch (e) { logErr('外した後の読み直し', e); }
+          done = true;
+          note('「' + name + '」を外しました。これからは、残りの認証アプリの6桁でログインします。', 'ok');
           if (opt.onChange) opt.onChange();
         }
       } catch (e) { note(friendly(e)); }
-      b.disabled = false;
+      setBusy(false);
+      if (done) closeRm(); else rmCode.value = '';
       await load();
-    }
+      if (done) focusMsg(); else if (!rm.hidden && rmCode.focus) rmCode.focus(); else focusMsg();
+    });
+    rmCode.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') bRmOk.click(); });
 
     bAdd.addEventListener('click', async function () {
+      if (busy) return;
       note('');
-      bAdd.disabled = true;
+      setBusy(true);
       try {
         var f = await client.auth.mfa.listFactors();
         if (f.error) throw f.error;
@@ -237,41 +325,45 @@
         code.textContent = r.data.totp.secret;
         form.hidden = false;
         bAdd.hidden = true;
-        inp.focus();
       } catch (e) { note(friendly(e)); }
-      bAdd.disabled = false;
+      setBusy(false);
+      if (!form.hidden) inp.focus();
     });
 
     bOk.addEventListener('click', async function () {
       var c = String(inp.value || '').replace(/\D/g, '');
       if (c.length !== 6) { note('6桁の数字を入れてください。'); inp.focus(); return; }
-      if (!pending) return;
-      bOk.disabled = true;
+      if (!pending || busy) return;
+      setBusy(true);
       note('');
+      var ok = false;
       try {
         var r = await client.auth.mfa.challengeAndVerify({ factorId: pending, code: c });
         if (r && r.error) throw r.error;
         pending = null;
         clearForm();
+        ok = true;
         note('予備の認証アプリを登録しました。これからは、どちらの6桁でもログインできます。', 'ok');
         if (opt.onChange) opt.onChange();
-        await load();
       } catch (e) { note(friendly(e)); if (inp.select) inp.select(); }
-      bOk.disabled = false;
+      setBusy(false);
+      if (ok) { await load(); focusMsg(); }
     });
     inp.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') bOk.click(); });
 
     bStop.addEventListener('click', async function () {
+      if (busy) return;
       var id = pending;
       pending = null;
       clearForm();
       note('');
-      if (id) { try { await client.auth.mfa.unenroll({ factorId: id }); } catch (e) { note('やめた登録の片付け', e); } }
+      if (id) { try { await client.auth.mfa.unenroll({ factorId: id }); } catch (e) { logErr('やめた登録の片付け', e); } }
       await load();
+      if (bAdd.focus && !bAdd.hidden) bAdd.focus();
     });
 
-    return { reload: load, stop: function () { gen++; pending = null; clearForm(); } };
+    return { reload: load, stop: function () { gen++; pending = null; clearForm(); closeRm(); } };
   }
 
-  window.SUMfaSelf = { mount: mount, fillPick: fillPick, plan: plan, nameFor: nameFor, labelOf: labelOf, verifiedOf: verifiedOf };
+  window.SUMfaSelf = { mount: mount, fillPick: fillPick, plan: plan, removable: removable, nameFor: nameFor, labelOf: labelOf, verifiedOf: verifiedOf };
 })();

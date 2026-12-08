@@ -104,7 +104,9 @@ const F = (id, type, status, name, at) => ({ id, factor_type: type || 'totp', st
     const p1 = M.plan({ all: [F('a'), F('u', 'totp', 'unverified')] });
     t('1件（未確認は数えない）: 外せない・予備を勧める・足せる', p1.verified.length === 1 && !p1.canRemove && p1.needBackup && p1.canAdd);
     const p2 = M.plan({ all: [F('a'), F('b', 'webauthn')] });
-    t('認証アプリとパスキーの2件: 外せる・予備の知らせは出さない', p2.verified.length === 2 && p2.canRemove && !p2.needBackup);
+    t('認証アプリとパスキーの2件: 一覧は2件・外せない・予備の認証アプリを勧める', p2.verified.length === 2 && !p2.canRemove && p2.needBackup);
+    const p3 = M.plan({ all: [F('a'), F('b')] });
+    t('認証アプリ2件: どちらも外せる', M.removable(p3, F('a')) && M.removable(p3, F('b')));
     const ten = []; for (let i = 0; i < 10; i++) ten.push(F('f' + i));
     t('10件（上限）: もう足せない', M.plan({ all: ten }).canAdd === false);
     t('電話の手段は数えない（使っていない）', M.plan({ all: [F('a'), F('p', 'phone')] }).verified.length === 1);
@@ -116,53 +118,99 @@ const F = (id, type, status, name, at) => ({ id, factor_type: type || 'totp', st
     t('名前の無いパスキーは「パスキー（日付 に登録）」', /^パスキー（\d{4}-\d{2}-\d{2} に登録）$/.test(M.labelOf(F('w', 'webauthn', 'verified', ''))), M.labelOf(F('w', 'webauthn', 'verified', '')));
   }
 
-  group('2. 一覧と外す');
+  group('2. 一覧と外す（手元の方の6桁で確かめ直してから外す）');
+  const rmBtns = (box) => visibleButtons(box).filter((b) => b.textContent === 'なくしたので外す');
   {
     const { M } = loadMod();
     const c = mkClient({ factors: [F('a', 'totp', 'verified', 'care-tools 2026-10-01')] });
     const box = mkEl('div');
     await M.mount(box, c).reload();
     t('1件: 「予備がありません」を出す', /予備がありません/.test(textOf(box)));
-    t('1件: 「なくしたので外す」を出さない', !visibleButtons(box).some((b) => b.textContent === 'なくしたので外す'));
+    t('1件: 「なくしたので外す」を出さない', rmBtns(box).length === 0);
     t('1件: 「予備の認証アプリを登録する」を出す', visibleButtons(box).some((b) => b.textContent === '予備の認証アプリを登録する'));
   }
-  for (const lost of [['認証アプリをなくした', 'a', 'b'], ['パスキーをなくした', 'b', 'a']]) {
-    const { M, asked } = loadMod(true);
-    const c = mkClient({ factors: [F('a', 'totp', 'verified', '認証アプリ 2026-12-01 10:00'), F('b', 'webauthn', 'verified', 'iPhone')] });
+  for (const lost of [['予備の方をなくした', 'b', 'a'], ['前からの方をなくした', 'a', 'b']]) {
+    const { M } = loadMod();
+    const c = mkClient({ factors: [F('a', 'totp', 'verified', '認証アプリ 2026-12-01 10:00'), F('b', 'totp', 'verified', '認証アプリ 2026-12-08 09:05')] });
     const box = mkEl('div');
     await M.mount(box, c).reload();
-    const rm = visibleButtons(box).filter((b) => b.textContent === 'なくしたので外す');
+    const rm = rmBtns(box);
     t(lost[0] + ': 2件なので「なくしたので外す」が2つ出る', rm.length === 2, rm.length);
-    t(lost[0] + ': 予備の知らせは出さない', !/予備がありません/.test(textOf(box)));
+    t(lost[0] + ': ボタンの読み上げの名前にどの手段かを入れる', /「認証アプリ 2026-12-0\d .*」をなくしたので外す/.test(rm[0].getAttribute('aria-label') || ''));
     rm[lost[1] === 'a' ? 0 : 1].click();
     await settle();
-    t(lost[0] + ': 窓で確かめる（残りの件数を書く）', asked.length === 1 && /残りの 1 件/.test(asked[0]), asked);
-    t(lost[0] + ': 窓に「いま6桁を入れた方は外さない」と書く', /いまログインの画面で6桁を入れた方（手元にある方）は外さないでください/.test(asked[0]));
+    t(lost[0] + ': 押しただけでは何も外さない（手元の6桁を求める）', !c.calls.some((x) => x[0] === 'unenroll') && byId(box, 'b-mfa-rm-ok') && !all(box).filter((x) => x.id === 'b-mfa-rm-ok')[0].hidden);
+    t(lost[0] + ': 手元にある方（' + lost[2] + '）を確かめ先にする', byId(box, 'mfa-rm-keep').value === lost[2]);
+    byId(box, 'code-mfa-rm').value = '12';
+    byId(box, 'b-mfa-rm-ok').click();
+    await settle();
+    t(lost[0] + ': 6桁でない時は何も送らない', !c.calls.some((x) => x[0] === 'verify' || x[0] === 'unenroll'));
+    byId(box, 'code-mfa-rm').value = '000000';
+    byId(box, 'b-mfa-rm-ok').click();
+    await settle();
+    t(lost[0] + ': 手元の6桁が合わない時は外さない', !c.calls.some((x) => x[0] === 'unenroll') && /6桁が合いません/.test(textOf(box)));
+    byId(box, 'code-mfa-rm').value = '123456';
+    byId(box, 'b-mfa-rm-ok').click();
+    await settle();
     const seq = c.calls.map((x) => x[0]);
-    t(lost[0] + ': 窓の後に読み直してから外す', seq.indexOf('list', 1) > 0 && seq.indexOf('list', 1) < seq.indexOf('unenroll'), seq);
-    t(lost[0] + ': なくした方（' + lost[1] + '）だけを外す', c.calls.filter((x) => x[0] === 'unenroll').map((x) => x[1]).join() === lost[1]);
+    const vi = seq.lastIndexOf('verify'), ui = seq.indexOf('unenroll');
+    t(lost[0] + ': 読み直し→手元の方で確かめ直し→外す の順', vi > 0 && seq[vi - 1] === 'list' && ui === vi + 1, seq);
+    t(lost[0] + ': 確かめ直すのは手元の方（' + lost[2] + '）', c.calls[vi][1].factorId === lost[2]);
+    t(lost[0] + ': 外すのはなくした方（' + lost[1] + '）だけ', c.calls.filter((x) => x[0] === 'unenroll').map((x) => x[1]).join() === lost[1]);
     t(lost[0] + ': 外した後はログインを読み直す', seq.includes('refresh'));
     t(lost[0] + ': 残った方（' + lost[2] + '）は残る', c.st.factors.length === 1 && c.st.factors[0].id === lost[2]);
-    t(lost[0] + ': 外した後は「外す」ボタンが消え、予備を勧める', !visibleButtons(box).some((b) => b.textContent === 'なくしたので外す') && /予備がありません/.test(textOf(box)));
+    t(lost[0] + ': 外した後は欄を閉じ、予備を勧める', all(box).filter((x) => x.id === 'b-mfa-rm-ok')[0].disabled === false && rmBtns(box).length === 0 && /予備がありません/.test(textOf(box)));
   }
   {
-    const { M } = loadMod(false);
+    const { M } = loadMod();
+    const c = mkClient({ factors: [F('a'), F('b'), F('c')] });
+    const box = mkEl('div');
+    await M.mount(box, c).reload();
+    rmBtns(box)[0].click();
+    await settle();
+    t('3件で1つを外す時: 手元の方を選ぶ欄を出す（2つから選ぶ）', byId(box, 'mfa-rm-keep').children.length === 2);
+    byId(box, 'b-mfa-rm-stop').click();
+    await settle();
+    t('「やめる」で何も外さない', !c.calls.some((x) => x[0] === 'unenroll' || x[0] === 'verify'));
+  }
+  {
+    const { M } = loadMod();
     const c = mkClient({ factors: [F('a'), F('b')] });
     const box = mkEl('div');
     await M.mount(box, c).reload();
-    visibleButtons(box).filter((b) => b.textContent === 'なくしたので外す')[0].click();
+    const rm = rmBtns(box);
+    rm[1].click();
     await settle();
-    t('窓で「キャンセル」なら何も外さない', !c.calls.some((x) => x[0] === 'unenroll'));
+    byId(box, 'code-mfa-rm').value = '123456';
+    byId(box, 'b-mfa-rm-ok').click();            // 送っている間に
+    const stopped = rm[0].disabled === true && byId(box, 'b-mfa-add').disabled === true && byId(box, 'b-mfa-rm-stop').disabled === true;
+    rm[0].click();                               // もう1つの「外す」を押す
+    byId(box, 'b-mfa-rm-ok').click();            // 確かめをもう一度押す
+    await settle();
+    t('続けて押しても1つしか外さない（確かめ済みは0件にならない）', c.calls.filter((x) => x[0] === 'unenroll').length === 1 && c.st.factors.length === 1, c.calls);
+    t('外している間は、ほかのボタン（もう1つの外す・登録・やめる）を止める', stopped);
   }
   {
-    const { M } = loadMod(true);
-    const c = mkClient({ factors: [F('a'), F('b')], afterFirstList: [F('a')] });   // 窓の間に別の画面で b が外された
+    const { M } = loadMod();
+    const c = mkClient({ factors: [F('a'), F('b')], afterFirstList: [F('a')] });   // 欄を開いてから送るまでに別の画面で b が外された
     const box = mkEl('div');
     await M.mount(box, c).reload();
-    visibleButtons(box).filter((b) => b.textContent === 'なくしたので外す')[0].click();
+    rmBtns(box)[0].click();
     await settle();
-    t('窓の間に1件になっていたら、最後の1つは外さない', !c.calls.some((x) => x[0] === 'unenroll'), c.calls);
+    byId(box, 'code-mfa-rm').value = '123456';
+    byId(box, 'b-mfa-rm-ok').click();
+    await settle();
+    t('送る前に1件になっていたら、最後の1つは外さない', !c.calls.some((x) => x[0] === 'unenroll' || x[0] === 'verify'), c.calls);
     t('その時は「最後の1つは外せません」と出す', /最後の1つは外せません/.test(textOf(box)));
+  }
+  {
+    const { M } = loadMod();
+    const c = mkClient({ factors: [F('a'), F('w', 'webauthn', 'verified', 'iPhone')] });
+    const box = mkEl('div');
+    await M.mount(box, c).reload();
+    t('認証アプリ1つ＋パスキー1つ: 外すボタンは出さない（6桁で入れるのは認証アプリだけ）', rmBtns(box).length === 0);
+    t('認証アプリ1つ＋パスキー1つ: 予備の認証アプリを勧める', /予備がありません/.test(textOf(box)));
+    t('パスキーは一覧に「パスキー」と出す', /パスキー/.test(textOf(box)));
   }
   {
     const { M } = loadMod();
@@ -204,7 +252,7 @@ const F = (id, type, status, name, at) => ({ id, factor_type: type || 'totp', st
     t('登録した id と数字だけの6桁で確かめる', v && v[1].factorId === 'new1' && v[1].code === '123456', v);
     t('確かめ終えたら QR と文字と6桁を消す', !img.src && code.textContent === '' && inp.value === '');
     t('確かめ終えたら2件になり「外す」が出る', visibleButtons(box).filter((b) => b.textContent === 'なくしたので外す').length === 2);
-    t('ほかの端末のログインが切れることを先に書いておく', /ほかの端末で開いているこのアカウントのログインは切れます/.test(SRC));
+    t('6桁を入れずに開いているほかの端末のログインが切れることを先に書いておく', /このアカウントで6桁を入れずに開いているほかの端末のログインは切れます/.test(SRC));
   }
   {
     const { M } = loadMod();
