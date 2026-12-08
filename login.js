@@ -113,8 +113,40 @@
     $('b-ok-mfa').textContent = id ? '認証アプリの6桁を入れる' : '2段階認証を登録する';
     box.hidden = false;
   }
+  // 6桁を入れる画面: 予備の認証アプリを登録している人には、どの認証アプリの6桁かを選ばせる（2026-12-08 本人指示・su-mfa-self.js）。
+  // 選ぶ欄は2つ以上ある時だけ出す。読めない・部品が無い時は今までどおり st.factorId（最初の1つ）で確かめる。答えの前に画面が変わったら捨てる
+  var pickGen = 0;
+  async function pickFactor(st) {
+    var gen = ++pickGen;
+    var wrap = $('verify-pick');
+    wrap.hidden = true;
+    if (!window.SUMfaSelf) return;
+    var id = null;
+    try { id = await window.SUMfaSelf.fillPick(wrap, $('verify-factor'), SUAuth.client(), st.factorId); } catch (e) { id = null; }
+    if (gen !== pickGen || current !== st) { wrap.hidden = true; return; }
+    if (id && wrap.hidden) st.factorId = id;
+  }
+  function pickedFactor() {
+    var w = $('verify-pick');
+    if (w && !w.hidden && $('verify-factor').value) return $('verify-factor').value;
+    return current && current.factorId;
+  }
+  // 管理者が2段階認証を済ませた時だけ、「2段階認証の手段」（予備の登録・なくした手段を外す）を出す
+  var mfaSelf = null;
+  function selfMfa(st) {
+    var box = $('ok-mfa-self');
+    if (mfaSelf) { mfaSelf.stop(); mfaSelf = null; }
+    box.hidden = true;
+    if (!st || st.role !== 'admin' || st.aal !== 'aal2' || !window.SUMfaSelf) return;
+    try {
+      mfaSelf = window.SUMfaSelf.mount(box, SUAuth.client());
+      box.hidden = false;
+      mfaSelf.reload();
+    } catch (e) { box.hidden = true; mfaSelf = null; }
+  }
   async function refresh() {
     okGen++;
+    pickGen++;
     show('loading');
     var st;
     // ログイン画面の確かめ直しは、同じタブの控え（su-auth.js）を使わず必ずデータベースに確かめる（2026-10-24 代表者の決定5）
@@ -128,7 +160,7 @@
         mfaFor(false);
         $('enroll-start').hidden = false; $('enroll-qr').hidden = true;
         show('enroll', st); break;
-      case S.MFA_VERIFY: mfaFor(false); show('verify', st); $('code-verify').value = ''; $('code-verify').focus(); break;
+      case S.MFA_VERIFY: mfaFor(false); show('verify', st); $('code-verify').value = ''; $('code-verify').focus(); pickFactor(st); break;
       case S.OK: showOk(st); break;
       default: show('error', st);
     }
@@ -149,6 +181,7 @@
     $('b-shadow').hidden = st.role !== 'admin' && st.role !== 'office';
     if (window.SULoginInvite) window.SULoginInvite.toggle(st.role === 'admin');   // 招待の案内の印刷（管理者だけ・2026-12-05・login-invite.js）
     officeMfa(st);
+    selfMfa(st);
     var n = nextPage();
     var b = $('b-next');
     if (n) {
@@ -205,6 +238,7 @@
     if (id) {
       current.factorId = id;
       show('verify', current); $('code-verify').value = ''; $('code-verify').focus();
+      pickFactor(current);
     } else {
       $('enroll-start').hidden = false; $('enroll-qr').hidden = true;
       show('enroll', current);
@@ -248,7 +282,7 @@
     verify(this, $('code-enroll'), $('enroll-qr').dataset.factor);
   });
   $('b-verify').addEventListener('click', function () {
-    verify(this, $('code-verify'), current && current.factorId);
+    verify(this, $('code-verify'), pickedFactor());
   });
   // 6桁が揃ったら Enter でも確認できる
   [['code-enroll', 'b-enroll-verify'], ['code-verify', 'b-verify']].forEach(function (p) {

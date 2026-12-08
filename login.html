@@ -14,8 +14,9 @@
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="supabase-js-2.112.4.js">
 <link rel="preload" as="script" href="su-auth.js?v=2026-11-21">
+<link rel="preload" as="script" href="su-mfa-self.js?v=2026-12-08">
 <link rel="preload" as="script" href="login-invite.js?v=2026-12-06">
-<link rel="preload" as="script" href="login.js?v=2026-12-05">
+<link rel="preload" as="script" href="login.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <!-- /su-preload -->
 <title>ログイン</title>
@@ -113,6 +114,11 @@
     <h2>2段階認証</h2>
     <dl class="who"><dt>アカウント</dt><dd data-f="email"></dd></dl>
     <p>認証アプリに出ている6桁を入れてください。</p>
+    <!-- 予備の認証アプリを登録している人: どの認証アプリの6桁かを選ぶ（2つ以上ある時だけ出す・2026-12-08 本人指示・su-mfa-self.js） -->
+    <div id="verify-pick" hidden>
+      <label for="verify-factor" class="muted">どの認証アプリの6桁を入れますか</label>
+      <select id="verify-factor" class="sel"></select>
+    </div>
     <label for="code-verify" class="muted">認証アプリの6桁</label>
     <input id="code-verify" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*">
     <div class="acts"><button type="button" class="btn pri wide" id="b-verify">確認</button></div>
@@ -121,7 +127,8 @@
     <!-- 認証アプリをなくした時（2026-12-05 本人指示・使える人の管理の「2段階認証を外す」・care-backend 統合 0160） -->
     <details class="secret lost" id="mfa-lost">
       <summary>認証アプリをなくした時・スマートフォンを替えた時</summary>
-      <p>認証アプリの入ったスマートフォンをなくした・初期化した・機種を替えた時は、ご自分では2段階認証を外せません。次の順で外してもらいます。</p>
+      <p>予備の認証アプリを登録している人は、上の欄で予備の方を選んでその6桁で入り、「ログインしています」の画面の「2段階認証の手段」で、なくした方を外してください（ほかの管理者の承認は要りません）。</p>
+      <p>予備が無い人は、ご自分では2段階認証を外せません。次の順で外してもらいます。</p>
       <ol class="steps">
         <li>管理者に「2段階認証を外してほしい」と、口頭か電話で伝えます（チャットやメールで6桁や QR を送らないでください）。</li>
         <li>管理者が「使える人の管理」で外す依頼を出し、別の管理者が承認すると外れます（依頼は24時間で切れます）。</li>
@@ -152,6 +159,8 @@
       <div class="acts"><button type="button" class="btn" id="b-invite">新しい職員への招待の案内を印刷</button></div>
       <div id="invite-msg" class="msg" role="status" aria-live="polite"></div>
     </div>
+    <!-- 管理者（2段階認証を済ませた時）: 予備の認証アプリの登録となくした手段を外す（2026-12-08 本人指示・su-mfa-self.js） -->
+    <div id="ok-mfa-self" class="mt" hidden></div>
     <!-- 事務所のアカウント: 2段階認証（給与の画面など、要る画面を使う人だけ・2026-11-19 本人指示） -->
     <div id="ok-mfa" hidden>
       <p class="muted mt">給与の画面など、2段階認証（認証アプリの6桁）が要る画面を使う時だけ、ここで登録・入力します。</p>
@@ -224,8 +233,9 @@
 <script src="su-errors.js?v=2026-11-21"></script>
 <script src="supabase-js-2.112.4.js"></script>
 <script src="su-auth.js?v=2026-11-21"></script>
+<script src="su-mfa-self.js?v=2026-12-08"></script>
 <script src="login-invite.js?v=2026-12-06"></script>
-<script src="login.js?v=2026-12-05"></script>
+<script src="login.js?v=2026-12-08"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>
 </body>
 </html>
