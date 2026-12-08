@@ -253,8 +253,10 @@ async function main() {
         const rmRoom = await rmView('room', "s.includes('（東三階）')");
         t('入居者マスタ（居室一覧）: 間取り（roomPlan）の3階分（東三階）の図が出る', !!rmRoom && profile.floors.every((f) => rmRoom.includes('居室の割り当て（' + f.label + '）')), rmRoom && rmRoom.slice(0, 300));
         /* 居室一覧の紙は間取りの階の数だけ採寸し、全部を同じ文字の大きさにする（2026-12-08・以前は1階・2階の2枚だけを測っていた） */
-        const rmFit = await page.evaluate(() => { try { const r = window.fitRoomSheets(); return r ? r.map((x) => x.size) : null; } catch (e) { return 'err:' + e.message; } });
-        t('入居者マスタ（居室一覧）: 紙の採寸が3階分（3枚）で、同じ文字の大きさ', Array.isArray(rmFit) && rmFit.length === profile.floors.length && rmFit.every((x) => x === rmFit[0]), rmFit);
+        /* 採寸の結果の割合（--rpk）が3階分の紙の全部に入る（前は2階分の決め打ちで、3階の紙には入らなかった）。
+           返り値の size は全部の紙で同じ値を返すので確かめにならない（2026-12-08 反証レビュー）＝紙そのものに付いた値を見る */
+        const rmFit = await page.evaluate(() => { try { window.fitRoomSheets(); return [...document.querySelectorAll('.rp-sheet[id^="roomSheet_"]')].map((sh) => sh.style.getPropertyValue('--rpk')); } catch (e) { return 'err:' + e.message; } });
+        t('入居者マスタ（居室一覧）: 採寸の割合が3階分（3枚）の紙の全部に入る', Array.isArray(rmFit) && rmFit.length === profile.floors.length && rmFit.every((x) => x !== '' && x === rmFit[0]), rmFit);
         await page.close();
 
         /* メニュー: 事業所の名前 */
