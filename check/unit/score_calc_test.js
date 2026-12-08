@@ -269,6 +269,38 @@ async function main() {
     t('共通部品・借りた部品の中身は数えない', item(rb, 'dialog').detail === '0件' && item(rb, 'engmsg').detail === '0件' && item(rb, 'hex').detail === '0件' && item(rb, 'leave').status === '対象外');
   }
 
+  // 読むだけの画面の表（LEAVE_READONLY）: 閉じる前の確かめを課さない。表の画面が文字を打つ欄・書き込みを持ったら落とす（2026-12-08）
+  {
+    const fsx = require('fs');
+    const root = path.join(__dirname, '..', '..');
+    const page = '<html><body><select id="k"><option>1</option></select><script>var a=1;</script></body></html>';
+    t('表に無い画面は今までどおり不合格', item(C.scorePage('kakuu-page.html', page), 'leave').status === '不合格');
+    t('表の画面は閉じる前の確かめが対象外', item(C.scorePage('support-overview.html', page), 'leave').status === '対象外'
+      && item(C.scorePage('help.html', page), 'leave').status === '対象外');
+    t('入力欄が無い画面の理由は変えない', item(C.scorePage('help.html', '<html><body><p>架空</p></body></html>'), 'leave').detail === '入力欄が無い');
+    t('表の各行に理由がある', C.LEAVE_READONLY.length > 0 && C.LEAVE_READONLY.every((x) => x.page && x.reason));
+    for (const x of C.LEAVE_READONLY) {
+      // 見張るのは画面と、画面が実際に <script src> で読む同じサイトの部品（共通部品 su-*.js と外の部品の同梱物は除く・読まない部品は入れない）
+      const html = fsx.readFileSync(path.join(root, x.page), 'utf8');
+      const srcs = [...html.matchAll(/<script\b[^>]*\ssrc\s*=\s*["']([^"'?#]+)/gi)].map((m) => m[1])
+        .filter((f) => !/^(https?:)?\/\//i.test(f) && !/^su-/.test(f) && !/^supabase-js-/.test(f) && fsx.existsSync(path.join(root, f)));
+      const src = [html, ...srcs.map((f) => fsx.readFileSync(path.join(root, f), 'utf8'))].join('\n');
+      t(x.page + ' は文字を打つ欄（textarea・contenteditable・文字・数・日付の input）を持たない',
+        !/<textarea\b|contenteditable|createElement\(\s*['"`](textarea|input)['"`]|<input\b(?![^>]*\stype\s*=\s*["']?(checkbox|radio|search|button|hidden)\b)[^>]*>/i.test(src));
+      t(x.page + ' は保存の形（kvPut・put／save の要求・表への書き込み・書く rpc・SU.data の put・SUKv.call）を持たない',
+        !/kvPut|["'`]?action["'`]?\s*:\s*["'`](put|save|set|write|upsert|delete|append)["'`]|\.(upsert|insert|update|delete)\(|\.rpc\(\s*["'`][a-z0-9_]*_(put|note|set|save|add|del|delete|write|upsert)["'`]|SU\.data\.[a-z_]+\.put\(|SUKv\.call\(/i.test(src));
+    }
+    // 見張りの正規表現そのものが、このリポジトリの書き込みの書き方を捕まえること（逆の試験）
+    {
+      const W = /kvPut|["'`]?action["'`]?\s*:\s*["'`](put|save|set|write|upsert|delete|append)["'`]|\.(upsert|insert|update|delete)\(|\.rpc\(\s*["'`][a-z0-9_]*_(put|note|set|save|add|del|delete|write|upsert)["'`]|SU\.data\.[a-z_]+\.put\(|SUKv\.call\(/i;
+      const I = /<textarea\b|contenteditable|createElement\(\s*['"`](textarea|input)['"`]|<input\b(?![^>]*\stype\s*=\s*["']?(checkbox|radio|search|button|hidden)\b)[^>]*>/i;
+      t('見張りが書き込みの書き方を捕まえる', [".rpc('kakuu_put',{})", 'SU.data.training.put(a)', '{"action":"put"}', 'action: `save`', 'SUKv.call(p)', "sb.from('x').upsert(r)"].every((w) => W.test(w)));
+      t('見張りが読むだけの書き方では落ちない', !["SUKv.readRouted(k)", "gasCall({ action: 'get' })", ".rpc('help_counts_get')"].some((w) => W.test(w)));
+      t('見張りが文字の欄を捕まえる', ['<input data-type="hidden" type="text">', '<input type=text>', '<input id="a">', '<textarea>'].every((w) => I.test(w)));
+      t('見張りが切り替えの欄では落ちない', !['<input type="checkbox" id="a">', '<INPUT TYPE="search">', '<input id="b" type=radio>'].some((w) => I.test(w)));
+    }
+  }
+
   say('\n' + (fail ? '✗' : '✓') + ' 採点の物差し: 成功 ' + pass + '／失敗 ' + fail);
   process.exit(fail ? 1 : 0);
 }
