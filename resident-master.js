@@ -5185,6 +5185,39 @@ function yjMetPaint_(){
   if(wn){ wn.textContent=w; wn.hidden=!w; }
 }
 
+/* ── 直した行の数を共通 DB へ送る（2026-12-08 本人指示・様式の符号は仮置き）──
+   反映できた書類ごとに、様式の印（YakujoCalc.docFormat）と、読めた行・人が直した行・直し方の種類（薬名・量・用法・その他）・
+   用法を読めなかった行・日数を読めなかった行の数だけを、共通 DB（統合 0183 の yakujo_fix_note）へ送る。月に1回の一覧は定期タスク
+   （check/routine/monthly-yakujo-fix.md）が yakujo_fix_month から作る。形を作るのは YakujoCalc.fixNoteOf。
+   ★氏名・入居者の番号・薬名・行の文字・薬局の名前は送らない。書類の番号はその場の乱数（書類1件に1つ・送り直しても二重に数えない）。
+   ★送るのは反映できた時（応答 ok）だけ・現場端末では送らない・端末には残さない。★送れない・共通 DB にまだ無い時も反映は止めない・画面に出さない */
+function yjFixErr_(where, e){
+  try{ if(window.SUErrors&&typeof window.SUErrors.note==='function') window.SUErrors.note('薬情の直しの記録', String(where)+'：'+String((e&&(e.code||e.name))||e||'不明').slice(0,40), 'master:yjfix'); }catch(_){ /* 捨ててよい: 記録できなくても反映の動きは変えない */ }
+}
+function yjDocId_(){
+  try{
+    var b=new Uint8Array(16); crypto.getRandomValues(b); b[6]=(b[6]&15)|64; b[8]=(b[8]&63)|128;
+    var h=Array.prototype.map.call(b,function(v){ return ('0'+v.toString(16)).slice(-2); }).join('');
+    return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);
+  }catch(e){ return ''; }
+}
+function yjFixOf_(x, c, rows){
+  if(getDeviceRole()==='field'||!yjCalcOk_()||typeof YakujoCalc.fixNoteOf!=='function'||!x||!c) return null;
+  try{
+    if(!x.fixDoc) x.fixDoc=yjDocId_();
+    return YakujoCalc.fixNoteOf({doc:x.fixDoc, fmt:c.fmt, typed:c.mode==='typed', autoId:x.a&&x.a.id, pickId:x.pick, rows:rows});
+  }catch(e){ yjFixErr_('形', e); return null; }
+}
+function yjFixSend_(fx){
+  if(!fx||getDeviceRole()==='field') return;
+  var noFn=function(e){ var k=e&&e.code; return k==='PGRST202'||k==='42883'||k==='PGRST205'||k==='42P01'; };
+  try{
+    yjMacRpc_('yakujo_fix_note',{p:fx}).then(function(d){
+      if(!d||d.ok!==true) yjFixErr_('断り', (d&&d.error)||'応答なし');
+    },function(e){ if(!noFn(e)) yjFixErr_('送信', e); });
+  }catch(e){ yjFixErr_('送信', e); }
+}
+
 /* ── 薬情よみとりの Mac の見張り（2026-12-07 本人指示・日数の目安は仮置き）──
    結果のファイルを開いた時に、そのファイルを作った Mac の印（機械の番号を sha256 した頭16字）・呼び名・道具の版・作った時刻だけを
    共通 DB（統合 0176 の yakujo_mac_note）へ送り、Mac ごとの最後に読んだ時刻（yakujo_mac_list）を取り込み画面の上に出す。
@@ -5373,6 +5406,8 @@ function yjBuild_(cur, d, items){
   cur.items=items;   /* 手で入れた行で作り直す時に、同じ薬価基準の品目を使う */
   var typed=cur.mode==='typed'&&typeof Y.typedRows==='function';
   var prs=typed?Y.typedRows(cur.typedText,{prnRe:MED_PRN_RE}):Y.parseRows(d,{prnRe:MED_PRN_RE}), shorts=Y.shortDays(prs), used=yjUsed_(cur.id);
+  /* 書類の様式の印と日数を読めなかった行の数（直した行の数を共通 DB へ送る時に使う・2026-12-08 本人指示） */
+  try{ cur.fmt=typeof Y.docFormat==='function'?Y.docFormat(prs, d, typed):null; }catch(e){ cur.fmt=null; yjFixErr_('様式の印', e); }
   var yjText=window.MedsYakkaYJ&&typeof window.MedsYakkaYJ.text==='string'?window.MedsYakkaYJ.text:'';
   var specs=prs.map(function(r){ return Y.lineSpec(r, Y.snap(r.raw,{current:current, used:used, items:items||[], yj:yjText})); });
   var lines=specs.map(function(sp){
@@ -5543,6 +5578,7 @@ async function yjApply_(){
   var body=yjBody_(c, x, j, date, c.rows, '');
   /* 取り込みの一致率の記録（数だけ）。送る時点の確認表で作り、反映できた時だけ端末に置く */
   var met=yjMetOk_()?YakujoCalc.metricOf({autoId:x.a&&x.a.id, pickId:x.pick, rows:c.rows, manual:x.d.manual, typed:c.mode==='typed'}):null;
+  var fix=yjFixOf_(x, c, c.rows);   /* 直した行の数（共通 DB へ・数と符号だけ・2026-12-08） */
   c.busy=true; c.writing=true; c.msg='反映しています…'; yjPaint_();
   /* ログインの証明を添える（保存と同じ取り方・GAS が確かめて変更記録に確かめたメールを残す）。取れない時は送らない */
   rmAccessToken_()['catch'](function(){ return ''; }).then(function(at){
@@ -5555,7 +5591,7 @@ async function yjApply_(){
     if(r&&r.ok===true){
       if(fullMap&&fullMap[c.id]) fullMap[c.id].medsRegular=sent;
       x.status='done'; c.touched=false;
-      yjMetAdd_(met);
+      yjMetAdd_(met); yjFixSend_(fix);
       toast('✅ 定期薬を書き換えました（変更履歴にも残りました）');
       if(yjSt&&yjSt.cur===c){ yjSt.cur=null; yjSt.phase='queue'; }
       if(curResident&&String(curResident.id)===c.id&&$('sc-view')&&$('sc-view').classList.contains('on')) openResident(c.id);
@@ -5705,6 +5741,7 @@ async function yjBulkApply_(){
     var i=ok[k], x=S.docs[i], p=x.pre, c=p.cur, j=p.bc.judged;
     var body=yjBody_(c, x, j, p.bc.date, p.bc.rows, 'まとめて反映');
     var met=yjMetOk_()?YakujoCalc.metricOf({autoId:x.a&&x.a.id, pickId:x.pick, rows:p.bc.rows, manual:x.d.manual}):null;
+    var fix=yjFixOf_(x, c, p.bc.rows);
     var back=function(why){ x.pre={st:'ng', why:[why]}; res.back++; };
     return rmAccessToken_()['catch'](function(){ return ''; }).then(function(at){
       if(!live()) return;
@@ -5713,7 +5750,7 @@ async function yjBulkApply_(){
       return apiPostRaw(body,40000).then(function(r){
         if(!live()) return;
         if(r&&r.unverified){ stopAll='ログインを確かめられませんでした。ログインし直してください'; return; }
-        if(r&&r.ok===true){ if(fullMap&&fullMap[c.id]) fullMap[c.id].medsRegular=j.after; x.status='done'; res.done++; ids[c.id]=1; yjMetAdd_(met); return; }
+        if(r&&r.ok===true){ if(fullMap&&fullMap[c.id]) fullMap[c.id].medsRegular=j.after; x.status='done'; res.done++; ids[c.id]=1; yjFixSend_(fix); yjMetAdd_(met); return; }
         if(r&&r.already){ x.status='done'; res.already++; return; }
         if(r&&r.sameDay){ back('同じ調剤日の薬情から既に反映していました（何も書いていません）。1人ずつ確かめてください'); return; }
         if(r&&r.conflict){ back('調べた後に定期薬が変わっていました（何も書いていません）。1人ずつ確かめてください'); return; }

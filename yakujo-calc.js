@@ -1208,6 +1208,99 @@
       (s.mk > 0 ? '・手で入れる印 ' + s.mk + ' 件（' + MANUAL_CODES.filter(function (c) { return s.mkWhy && s.mkWhy[c]; }).map(function (c) { return MANUAL_WORDS[c] + ' ' + s.mkWhy[c]; }).join('・') + '／手で入れた行で反映 ' + (s.typed || 0) + ' 件）' : '');
   }
 
+  /* ── 11-2. 直した行の数を共通 DB へ送る形（2026-12-08 本人指示・様式の符号と目安は仮置き）──
+     反映できた書類ごとに、直し方の種類（薬名・量・用法・その他）と様式の印の数だけを共通 DB（統合 0183 の yakujo_fix_note）へ送り、
+     月に1回、直しの多い種類と様式の上位を一覧にする（読み方の規則を足す時の材料）。端末の記録（metricOf・yj_metrics）とは別で、端末の記録は変えない。
+     ★送るのは決まった符号と数だけ（氏名・入居者の番号・薬名・行の文字・薬局の名前は入れない）。
+     様式の印（docFormat）は、読み方の道筋と量の見出しから作る決まった符号:
+       box … 「お薬名・用法・1回量」の見出しの枠の書式（parseLabeled が読んだ行）
+       row-<見出し> … 薬の行ごとに用量・用法が並ぶ書式
+       grp-<見出し> … 用法を Rp ごとにまとめて1行に書く書式（まとめた用法を当てた行がある）
+       typed … 人が原本を見て手で入れた行
+       <見出し> は量の見出し（day＝1日量・dose＝1回量・none＝見出しなし・最初に見出しのあるページで決める）
+     種類の読み替え（依頼の4つ）: 薬名＝name、量＝dose か unit、用法＝time（時点と食前後）、その他＝other。
+     ★日数は定期薬の行（1行1剤の自由文）に持たないので、確認表で人が日数を直すことは無い。代わりに「日数（N日分）を読めなかった内服の定期の行」を数える（no_days・外用・頓服・N回分は数えない） */
+  var FMT_RE = /^(box|typed|(row|grp)-(day|dose|none))$/;
+  function docFormat(prs, doc, typed) {
+    var list = (Array.isArray(prs) ? prs : []).filter(function (r) { return r && typeof r === 'object'; });
+    /* 日数を読めなかった行は、日数が書いてあるはずの内服の定期の行だけで数える（反証レビュー 2026-12-08 指摘1）。
+       外用（topical）・頓服（prn）・「N回分」の行は日数を書かない書き方なので数えない。用法を読めなかった行（use なし）は unread で数えるので重ねない */
+    var noDays = list.filter(function (r) {
+      var u = r.use;
+      if (!u || typeof u !== 'object' || r.topical || u.prn) return false;
+      if (Array.isArray(u.extra) && u.extra.some(function (e) { return /回分/.test(String(e)); })) return false;
+      return !(u.days > 0);
+    }).length;
+    if (typed) return { code: 'typed', noDays: 0 };
+    if (list.some(function (r) { return r.labeled; })) return { code: 'box', noDays: noDays };
+    var head = 'none', pages = doc && Array.isArray(doc.pages) ? doc.pages : [];
+    for (var i = 0; i < pages.length; i++) {
+      var h = pages[i] && Array.isArray(pages[i].lines) ? doseHeader(pages[i]) : '';
+      if (h) { head = h; break; }
+    }
+    return { code: (list.some(function (r) { return r.group; }) ? 'grp-' : 'row-') + head, noDays: noDays };
+  }
+  /* in: {rows（確認表の行）, autoId, pickId, fmt（docFormat の戻り値）, typed, doc（書類の番号・乱数の uuid）}
+     戻り値: 送る形 {doc, fmt, match, rows, fixed, name, qty, usage, other, unread, no_days}。形が作れない時は null */
+  function fixNoteOf(inp) {
+    inp = inp || {};
+    var doc = String(inp.doc || '');
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(doc)) return null;
+    var f = inp.fmt && typeof inp.fmt === 'object' ? inp.fmt : null;
+    var code = inp.typed ? 'typed' : (f && FMT_RE.test(String(f.code)) ? String(f.code) : '');
+    if (!code) return null;
+    var m = metricOf({ autoId: inp.autoId, pickId: inp.pickId, rows: inp.rows, typed: !!inp.typed });
+    var out = { doc: doc, fmt: code, match: !!m.match, rows: m.rows, fixed: 0, name: 0, qty: 0, usage: 0, other: 0, unread: m.unread,
+      no_days: inp.typed ? 0 : Math.min(m.rows, Math.max(0, Math.floor(Number(f && f.noDays) || 0))) };
+    if (!inp.typed) {
+      (Array.isArray(inp.rows) ? inp.rows : []).forEach(function (r) {
+        if (!r || typeof r !== 'object' || r.kind === 'left') return;
+        var used = ((r.kind === 'change' && r.action === 'change') || (r.kind === 'add' && r.action === 'add')) && !!String(r.line || '').trim();
+        if (!used || typeof r.auto !== 'string') return;
+        var k = correctionKinds(r.auto, r.line);
+        if (!k.changed) return;
+        out.fixed++;
+        if (k.name) out.name++;
+        if (k.dose || k.unit) out.qty++;
+        if (k.time) out.usage++;
+        if (k.other) out.other++;
+      });
+    }
+    var cap = function (n) { return Math.min(500, n); };
+    ['rows', 'fixed', 'name', 'qty', 'usage', 'other', 'unread', 'no_days'].forEach(function (k) { out[k] = cap(out[k]); });
+    if (out.fixed + out.unread > out.rows) return null;
+    return out;
+  }
+  /* 月の一覧（yakujo_fix_month の答え）→ 直しの多い種類と様式の上位の文の並び（定期タスクと画面が同じ文を使う）。
+     目安（FIX_RULE）: 様式ごとに、書類が minDocs 件以上で、ある種類の直した行が読めた行の share% 以上の時、「読み方の規則を足す候補」にする */
+  var FIX_KINDS = [['name', '薬名'], ['qty', '量'], ['usage', '用法'], ['other', 'その他']];
+  var FIX_RULE = { minDocs: 3, share: 10 };
+  var FMT_WORDS = { box: '見出しの枠の書式', typed: '手で入れた行', row: '行ごとの書式', grp: '用法をまとめて書く書式', day: '1日量', dose: '1回量', none: '量の見出しなし' };
+  function fmtWord(code) {
+    var c = String(code || ''), m = /^(row|grp)-(day|dose|none)$/.exec(c);
+    return m ? FMT_WORDS[m[1]] + '（' + FMT_WORDS[m[2]] + '）' : (FMT_WORDS[c] || '不明な様式');
+  }
+  function fixMonthLines(d) {
+    if (!d || d.ok !== true || !d.total || typeof d.total !== 'object') return null;
+    var n = function (v) { return typeof v === 'number' && isFinite(v) && v >= 0 ? Math.floor(v) : 0; };
+    var t = d.total, out = { month: String(d.month || ''), total: [], kinds: [], fmts: [], rules: [] };
+    out.total.push('書類 ' + n(t.docs) + ' 件・読めた行 ' + n(t.rows) + ' 行・人が直した行 ' + n(t.fixed) + ' 行・用法を読めなかった行 ' + n(t.unread) + ' 行・日数を読めなかった内服の行 ' + n(t.no_days) + ' 行');
+    out.kinds = FIX_KINDS.map(function (k) { return { key: k[0], word: k[1], n: n(t[k[0]]) }; })
+      .filter(function (k) { return k.n > 0; })
+      .sort(function (a, b) { return b.n - a.n || FIX_KINDS.map(function (x) { return x[0]; }).indexOf(a.key) - FIX_KINDS.map(function (x) { return x[0]; }).indexOf(b.key); })
+      .map(function (k, i) { return (i + 1) + '. ' + k.word + ' ' + k.n + ' 行'; });
+    (Array.isArray(d.fmts) ? d.fmts : []).forEach(function (g) {
+      if (!g || !FMT_RE.test(String(g.fmt))) return;
+      var rows = n(g.rows), docs = n(g.docs);
+      var ks = FIX_KINDS.map(function (k) { return { word: k[1], n: n(g[k[0]]) }; }).filter(function (k) { return k.n > 0; }).sort(function (a, b) { return b.n - a.n; });
+      out.fmts.push(fmtWord(g.fmt) + '：書類 ' + docs + ' 件・直した行 ' + n(g.fixed) + '/' + rows + ' 行' + (ks.length ? '（' + ks.map(function (k) { return k.word + ' ' + k.n; }).join('・') + '）' : '') +
+        (n(g.no_days) ? '・日数を読めなかった内服の行 ' + n(g.no_days) : ''));
+      if (g.fmt === 'typed' || docs < FIX_RULE.minDocs || !rows) return;
+      ks.forEach(function (k) { if (k.n * 100 >= FIX_RULE.share * rows) out.rules.push({ fmt: String(g.fmt), kind: k.word, n: k.n, rows: rows, docs: docs, text: fmtWord(g.fmt) + ' の' + k.word + '（' + k.n + '/' + rows + ' 行）' }); });
+    });
+    return out;
+  }
+
   /* 一致率の注意（2026-12-06 本人指示・値は仮置き）──
      直近の記録（summarize の戻り値）で、名簿の一致率か行の一致率（人が直さずに使えた行の割合）が目安を「下回った」（未満）時だけ、
      取り込み画面の上に出す注意の文を返す。出さない時は ''。
@@ -1387,7 +1480,7 @@
     parseRows: parseRows, typedRows: typedRows, manualOf: manualOf, manualText: manualText, MANUAL_CODES: MANUAL_CODES, looksDrug: looksDrug, stripEnum: stripEnum, snap: snap, lineSpec: lineSpec, shortDays: shortDays, splitMaker: splitMaker, stem: stem, matchCurrent: matchCurrent, sameMeaning: sameMeaning, buildRows: buildRows, judge: judge, buildAfter: buildAfter,
     startDate: startDate, useDate: useDate, bulkCheck: bulkCheck, clinicPlan: clinicPlan, planRows: planRows, replaceAll: replaceAll, parseLabeled: parseLabeled, cleanDrugName: cleanDrugName, canonKey: canonKey, yjIndex: yjIndex, yjOf: yjOf, yjLookup: function (text) { var idx = yjIndex(text); return idx ? function (name) { return yjOf(name, idx); } : null; }, lineName: lineName, drugKey: drugKey,
     fnv8: fnv8, srcKey: srcKey, logRows: logRows, nz: nz, kn: kn, dist: dist,
-    correctionKinds: correctionKinds, metricOf: metricOf, metricsLoad: metricsLoad, metricsSave: metricsSave, summarize: summarize, metricText: metricText, metricAlert: metricAlert, macOf: macOf, macRows: macRows, MAC_STALE_DAYS: MAC_STALE_DAYS,
+    correctionKinds: correctionKinds, docFormat: docFormat, fixNoteOf: fixNoteOf, fixMonthLines: fixMonthLines, FIX_RULE: FIX_RULE, metricOf: metricOf, metricsLoad: metricsLoad, metricsSave: metricsSave, summarize: summarize, metricText: metricText, metricAlert: metricAlert, macOf: macOf, macRows: macRows, MAC_STALE_DAYS: MAC_STALE_DAYS,
     METRIC_MAX: METRIC_MAX, METRIC_ALERT: METRIC_ALERT,
     logCount: logCount, goneLines: goneLines, reviewKind: reviewKind, reviewMark: reviewMark, reviewPending: reviewPending, reviewCounts: reviewCounts,
     reviewMenuDue: reviewMenuDue, replaceAudit: replaceAudit, jst: jst, REVIEW_DAYS: REVIEW_DAYS, REVIEW_KEEP_DAYS: REVIEW_KEEP_DAYS, AUTO_STOP_FROM: AUTO_STOP_FROM, AUTO_STOP_TO: AUTO_STOP_TO, nameZoom: nameZoom };
