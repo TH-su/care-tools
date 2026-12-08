@@ -1219,11 +1219,18 @@
        typed … 人が原本を見て手で入れた行
        <見出し> は量の見出し（day＝1日量・dose＝1回量・none＝見出しなし・最初に見出しのあるページで決める）
      種類の読み替え（依頼の4つ）: 薬名＝name、量＝dose か unit、用法＝time（時点と食前後）、その他＝other。
-     ★日数は定期薬の行（1行1剤の自由文）に持たないので、確認表で人が日数を直すことは無い。代わりに「日数（N日分）を読めなかった行」を数える（no_days） */
+     ★日数は定期薬の行（1行1剤の自由文）に持たないので、確認表で人が日数を直すことは無い。代わりに「日数（N日分）を読めなかった内服の定期の行」を数える（no_days・外用・頓服・N回分は数えない） */
   var FMT_RE = /^(box|typed|(row|grp)-(day|dose|none))$/;
   function docFormat(prs, doc, typed) {
     var list = (Array.isArray(prs) ? prs : []).filter(function (r) { return r && typeof r === 'object'; });
-    var noDays = list.filter(function (r) { return !(r.use && r.use.days > 0); }).length;
+    /* 日数を読めなかった行は、日数が書いてあるはずの内服の定期の行だけで数える（反証レビュー 2026-12-08 指摘1）。
+       外用（topical）・頓服（prn）・「N回分」の行は日数を書かない書き方なので数えない。用法を読めなかった行（use なし）は unread で数えるので重ねない */
+    var noDays = list.filter(function (r) {
+      var u = r.use;
+      if (!u || typeof u !== 'object' || r.topical || u.prn) return false;
+      if (Array.isArray(u.extra) && u.extra.some(function (e) { return /回分/.test(String(e)); })) return false;
+      return !(u.days > 0);
+    }).length;
     if (typed) return { code: 'typed', noDays: 0 };
     if (list.some(function (r) { return r.labeled; })) return { code: 'box', noDays: noDays };
     var head = 'none', pages = doc && Array.isArray(doc.pages) ? doc.pages : [];
@@ -1277,7 +1284,7 @@
     if (!d || d.ok !== true || !d.total || typeof d.total !== 'object') return null;
     var n = function (v) { return typeof v === 'number' && isFinite(v) && v >= 0 ? Math.floor(v) : 0; };
     var t = d.total, out = { month: String(d.month || ''), total: [], kinds: [], fmts: [], rules: [] };
-    out.total.push('書類 ' + n(t.docs) + ' 件・読めた行 ' + n(t.rows) + ' 行・人が直した行 ' + n(t.fixed) + ' 行・用法を読めなかった行 ' + n(t.unread) + ' 行・日数を読めなかった行 ' + n(t.no_days) + ' 行');
+    out.total.push('書類 ' + n(t.docs) + ' 件・読めた行 ' + n(t.rows) + ' 行・人が直した行 ' + n(t.fixed) + ' 行・用法を読めなかった行 ' + n(t.unread) + ' 行・日数を読めなかった内服の行 ' + n(t.no_days) + ' 行');
     out.kinds = FIX_KINDS.map(function (k) { return { key: k[0], word: k[1], n: n(t[k[0]]) }; })
       .filter(function (k) { return k.n > 0; })
       .sort(function (a, b) { return b.n - a.n || FIX_KINDS.map(function (x) { return x[0]; }).indexOf(a.key) - FIX_KINDS.map(function (x) { return x[0]; }).indexOf(b.key); })
@@ -1287,7 +1294,7 @@
       var rows = n(g.rows), docs = n(g.docs);
       var ks = FIX_KINDS.map(function (k) { return { word: k[1], n: n(g[k[0]]) }; }).filter(function (k) { return k.n > 0; }).sort(function (a, b) { return b.n - a.n; });
       out.fmts.push(fmtWord(g.fmt) + '：書類 ' + docs + ' 件・直した行 ' + n(g.fixed) + '/' + rows + ' 行' + (ks.length ? '（' + ks.map(function (k) { return k.word + ' ' + k.n; }).join('・') + '）' : '') +
-        (n(g.no_days) ? '・日数を読めなかった行 ' + n(g.no_days) : ''));
+        (n(g.no_days) ? '・日数を読めなかった内服の行 ' + n(g.no_days) : ''));
       if (g.fmt === 'typed' || docs < FIX_RULE.minDocs || !rows) return;
       ks.forEach(function (k) { if (k.n * 100 >= FIX_RULE.share * rows) out.rules.push({ fmt: String(g.fmt), kind: k.word, n: k.n, rows: rows, docs: docs, text: fmtWord(g.fmt) + ' の' + k.word + '（' + k.n + '/' + rows + ' 行）' }); });
     });

@@ -38,6 +38,15 @@ console.log('\n— 1. 様式の印（docFormat）—');
   t('用法をまとめて書く書式・見出しなし → grp-none', f2.code === 'grp-none', f2);
   t('見出しの枠で読んだ行 → box', Y.docFormat([{ labeled: true, use: { days: 14 } }], { pages: [] }, false).code === 'box');
   t('手で入れた行 → typed・日数は数えない', JSON.stringify(Y.docFormat([{ use: { days: 0 } }], null, true)) === '{"code":"typed","noDays":0}');
+  const d3 = doc([[
+    L('お薬の名前', 0.1, 0.10), L('1回量', 0.5, 0.10), L('用法', 0.6, 0.10),
+    L('架空錠F5mg', 0.1, 0.15), L('1錠', 0.5, 0.15), L('1日1回朝食後 14日分', 0.6, 0.15),
+    L('架空錠G100mg', 0.1, 0.20), L('1錠', 0.5, 0.20), L('疼痛時 10回分', 0.6, 0.20),
+    L('架空テープH', 0.1, 0.25), L('1枚', 0.5, 0.25), L('1日1回 貼付', 0.6, 0.25),
+  ]]);
+  const f3 = Y.docFormat(Y.parseRows(d3), d3, false);
+  t('頓服（N回分）と外用は日数を読めなかった行に数えない（反証レビュー 指摘1）', f3.code === 'row-dose' && f3.noDays === 0, f3);
+  t('use の無い行・頓服の印の行も数えない', Y.docFormat([{ use: null }, { use: { days: 0, prn: true } }, { use: { days: 0, extra: ['5回分'] } }, { use: { days: 0 } }], null, false).noDays === 1);
   t('壊れた入力でも止まらない', Y.docFormat(null, null, false).code === 'row-none' && Y.docFormat([null, 1], {}, false).noDays === 0);
 }
 
@@ -84,9 +93,9 @@ console.log('\n— 3. 月の一覧（fixMonthLines）—');
       { fmt: '<b>', docs: 9, rows: 9, fixed: 9 },
     ] };
   const o = Y.fixMonthLines(d);
-  t('合計の1行', o.total[0] === '書類 9 件・読めた行 90 行・人が直した行 20 行・用法を読めなかった行 3 行・日数を読めなかった行 12 行', o.total);
+  t('合計の1行', o.total[0] === '書類 9 件・読めた行 90 行・人が直した行 20 行・用法を読めなかった行 3 行・日数を読めなかった内服の行 12 行', o.total);
   t('種類は直しの多い順', o.kinds.join('｜') === '1. 量 9 行｜2. 用法 6 行｜3. 薬名 4 行｜4. その他 1 行', o.kinds);
-  t('様式ごとの行（知らない符号は出さない）', o.fmts.length === 3 && o.fmts[0] === '用法をまとめて書く書式（量の見出しなし）：書類 4 件・直した行 14/40 行（量 8・用法 5・薬名 1）・日数を読めなかった行 10', o.fmts);
+  t('様式ごとの行（知らない符号は出さない）', o.fmts.length === 3 && o.fmts[0] === '用法をまとめて書く書式（量の見出しなし）：書類 4 件・直した行 14/40 行（量 8・用法 5・薬名 1）・日数を読めなかった内服の行 10', o.fmts);
   t('目安（書類3件以上・読めた行の10%以上）を超えた様式×種類だけを候補にする',
     o.rules.map((r) => r.fmt + ':' + r.kind).join() === 'grp-none:量,grp-none:用法,box:薬名', o.rules);
   t('書類が2件の様式は候補にしない', !o.rules.some((r) => r.fmt === 'row-day'));
