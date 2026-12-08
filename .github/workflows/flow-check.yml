@@ -25,7 +25,7 @@ jobs:
   flow:
     name: 業務の流れを通す試験
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30   # 通しの試験が増え、全部を通すと20分を超えるようになったため（2026-12-08・段ごとの確かめは変えない）
     steps:
       - name: リポジトリを取り出す
         uses: actions/checkout@v4
@@ -99,6 +99,10 @@ jobs:
       - name: デイ利用表の当日の変更（申し出→事務所の承認→週間計画の取り直し）を通す（check/dcr_day_e2e.mjs・2026-12-07）
         if: success() || failure()
         run: node check/dcr_day_e2e.mjs --shots check/out/flow
+
+      - name: デイ利用表の送迎表（便の並べ替え・保存・住所は紙だけ・送迎なしの施設）を通す（check/dcr_tr_e2e.mjs・2026-12-08）
+        if: success() || failure()
+        run: node check/dcr_tr_e2e.mjs
 
       - name: 接続先の無い端末の訪問俯瞰・全支援俯瞰をログインだけで通す（check/overview_live_e2e.mjs・2026-11-12）
         if: success() || failure()
