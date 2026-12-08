@@ -116,6 +116,7 @@
 !/check/yakujo_manual_e2e.mjs
 !/check/daycare_live_e2e.mjs
 !/check/dcr_day_e2e.mjs
+!/check/dcr_tr_e2e.mjs
 !/check/overview_live_e2e.mjs
 !/check/overview_hosp_e2e.mjs
 !/check/res_photo_e2e.mjs
@@ -192,6 +193,9 @@
 !/dcr-day.js
 !/dcr-day-calc.js
 !/dcr-day.css
+!/dcr-tr.js
+!/dcr-tr-calc.js
+!/dcr-tr.css
 !/overview-compare.html
 !/support-overview.html
 !/universe-sandbox
