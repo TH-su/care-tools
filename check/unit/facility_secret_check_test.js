@@ -105,6 +105,26 @@ const leaks = (lines) => lines.filter(l => SECRET_WORDS.some(w => l.includes(w))
     t('確かめる道具と読む部品で同じ判定（6通り）', bad.length === 0, bad);
   }
 
+  /* 振込先（2026-12-08 本人指示）: 書き損じは止める・読む部品と同じ読み方・値を出さない（架空の口座） */
+  {
+    const B = { bankName: '見本銀行', branchName: '見本支店', accountType: '普通', accountNo: '0000001', holder: 'ミホン（カ' };
+    const bt = (o) => { const x = good(); x.bankTransfer = o; return x; };
+    t('振込先がそろっていれば OK・空の5つも OK（紙に出さないだけ）', run(bt(B)).ok && run(bt({ bankName: '', branchName: '', accountType: '', accountNo: '', holder: '' })).ok, run(bt(B)).errors);
+    const ngNo = ng('口座番号の桁が違う', bt(Object.assign({}, B, { accountNo: '000000123' })), /^bankTransfer\.accountNo：7桁/);
+    t('口座番号の NG の文に番号そのものを出さない', ngNo.errors.every(e => e.indexOf('000000123') < 0), ngNo.errors);
+    ng('種類が普通・当座・貯蓄でない', bt(Object.assign({}, B, { accountType: '総合' })), /^bankTransfer\.accountType：/);
+    ng('名義が無い', bt(Object.assign({}, B, { holder: '' })), /^bankTransfer\.holder：/);
+    ng('振込先がかたまりでない', bt('見本銀行'), /^bankTransfer：/);
+    const vm = require('vm');
+    const read = (o) => { const store = { su_facility_json_v1: JSON.stringify(bt(o)) }; const win = {};
+      const ctx = { window: win, localStorage: { getItem: k => (k in store ? store[k] : null), setItem() {} }, JSON, Math, String, Array, Object, parseInt };
+      vm.createContext(ctx); vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'su-facility.js'), 'utf8'), ctx); return win.SUFacility.bankTransfer(); };
+    const cases = [B, Object.assign({}, B, { accountNo: '０００-0001' }), Object.assign({}, B, { accountNo: '000001' }), Object.assign({}, B, { accountType: '当座' }), Object.assign({}, B, { accountType: '総合' }),
+      Object.assign({}, B, { holder: ' ' }), Object.assign({}, B, { bankName: 'x'.repeat(41) })];
+    const bad = cases.filter(o => run(bt(o)).ok !== (read(o) !== null));
+    t('確かめる道具と読む部品で同じ判定（7通り）', bad.length === 0, bad);
+  }
+
   console.log('— C. 値を出さない —');
   t('NG の文のどれにも、架空の施設名・電話・携帯の番号が出ない', leaks(all).length === 0, leaks(all));
 

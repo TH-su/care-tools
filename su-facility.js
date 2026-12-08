@@ -26,6 +26,7 @@
  *   SUFacility.support()          … 困った時の問い合わせ先 {contactName, contactTel, hours, emergency, replyTarget}（文字列だけ・未設定なら空文字）（2026-10-26 本人指示）
  *   SUFacility.section(name)      … 画面ごとの設定の塊の写し（name は SECTIONS の名前だけ）。書いていなければ null。中身の形は読む画面が確かめる（2026-11-02）
  *   SUFacility.invoiceNo()        … 適格請求書発行事業者の登録番号（T と13桁の数字・facility-profile.json の invoiceNo）。書いていない・形が違えば空（2026-11-13 第6段 SP-03）
+ *   SUFacility.bankTransfer()     … 振込先 {bankName, branchName, accountType, accountNo, holder}（facility-profile.json の bankTransfer）。5つそろって形が合う時だけ、無ければ null（2026-12-08 本人指示）
  *
  * 端末の控え:
  *   読めた設定を localStorage（su_facility_json_v1）に控え、次の起動ではまず控えを使う（通信できなくても表示が崩れない）。
@@ -68,10 +69,23 @@
 
   function str(v) { return (typeof v === 'string') ? v : ''; }
 
+  /* 振込先（2026-12-08 本人指示）。消耗品管理の明細の「お振込先」に出す。銀行名・支店名（各40字まで）・種類（普通・当座・貯蓄）・
+     口座番号（空白・ハイフンを除き、全角の数字を半角に直して7桁）・名義（60字まで）の5つがそろって形が合う時だけ持ち、それ以外は null（書き損じを紙に出さない）。
+     ★貼る前の確かめ（check/facility-secret-check.mjs の bankTransfer）と同じ読み方。片方を変えたら両方を同じにする */
+  function bankOf(b) {
+    if (!b || typeof b !== 'object' || Array.isArray(b)) return null;
+    var bank = str(b.bankName).trim(), branch = str(b.branchName).trim(), type = str(b.accountType).trim(), holder = str(b.holder).trim();
+    var no = str(b.accountNo).replace(/[\s\-‐－−]/g, '').replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); });
+    if (!bank || bank.length > 40 || !branch || branch.length > 40) return null;
+    if (type !== '普通' && type !== '当座' && type !== '貯蓄') return null;
+    if (!/^[0-9]{7}$/.test(no) || !holder || holder.length > 60) return null;
+    return { bankName: bank, branchName: branch, accountType: type, accountNo: no, holder: holder };
+  }
+
   /* 受け取った設定を信じない（形の崩れた値は捨て、足りない所は空で埋める） */
   function norm(p) {
     if (!p || typeof p !== 'object' || !Array.isArray(p.offices)) return null;
-    var out = { version: 1, corpName: str(p.corpName), facilityName: str(p.facilityName), municipality: str(p.municipality), invoiceNo: '', offices: [], floors: [], roomPlan: null,
+    var out = { version: 1, corpName: str(p.corpName), facilityName: str(p.facilityName), municipality: str(p.municipality), invoiceNo: '', bankTransfer: null, offices: [], floors: [], roomPlan: null,
                 corpSettings: { homeGuidelineName: '', homeGuidelineUrl: '' }, apps: null, visitingClinics: [],
                 support: { contactName: '', contactTel: '', hours: '', emergency: '', replyTarget: '' }, sections: {} };
     for (var sn in SECTIONS) {
@@ -89,6 +103,7 @@
        ★貼る前の確かめ（check/facility-secret-check.mjs の invoiceNo）と同じ読み方。片方を変えたら両方を同じにする */
     var inv = str(p.invoiceNo).replace(/[\s\-‐－−]/g, '').replace(/[Ａ-Ｚａ-ｚ０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); });
     out.invoiceNo = /^T[0-9]{13}$/.test(inv) ? inv : '';
+    out.bankTransfer = bankOf(p.bankTransfer);
     /* 訪問診療の医療機関（2026-10-14）。name は1〜40字、aliases は1〜40字の文字列だけ（空の名前・空の別名は捨てる＝空文字は何にでも当たるため） */
     if (Array.isArray(p.visitingClinics)) {
       for (var vc = 0; vc < p.visitingClinics.length && out.visitingClinics.length < 20; vc++) {
@@ -225,6 +240,7 @@
     roomPlan: function () { return (data && data.roomPlan) ? JSON.parse(JSON.stringify(data.roomPlan)) : null; },
     municipality: function () { return (data && data.municipality) || ''; },
     invoiceNo: function () { return (data && data.invoiceNo) || ''; },
+    bankTransfer: function () { var b = data && data.bankTransfer; return b ? { bankName: b.bankName, branchName: b.branchName, accountType: b.accountType, accountNo: b.accountNo, holder: b.holder } : null; },
     apps: function () { return (data && data.apps) ? data.apps.slice() : null; },
     visitingClinics: function () {
       return (data && data.visitingClinics) ? data.visitingClinics.map(function (c) { return { name: c.name, aliases: c.aliases.slice() }; }) : [];

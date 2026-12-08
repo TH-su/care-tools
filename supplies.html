@@ -3,12 +3,13 @@
 <head>
 <meta name="robots" content="noindex,nofollow">
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-wDzaY6mISPiIl/IOzNKsodtrRXBo9CEgSRjNTpHKsgk='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-NAQTZl5Xu2+8ir+xMHh/pFg0EDB/i5Axy5FWMjLaB38='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
-<link rel="preload" as="script" href="su-facility.js?v=2026-12-06">
-<link rel="preload" as="script" href="supplies-calc.js?v=2026-09-23.1">
+<link rel="preload" as="script" href="su-facility.js?v=2026-12-08">
+<link rel="preload" as="script" href="supplies-calc.js?v=2026-12-08">
+<link rel="preload" as="script" href="sup-acl.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-sup.js?v=2026-11-16">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
@@ -645,6 +646,13 @@ body.staff .adm{display:none !important}
      font-size:var(--fs-2xs);cursor:pointer;white-space:nowrap}
 #billSheet .noteed{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;margin-top:var(--sp-1)}
 /* 入居者ごとに改ページして刷る時の1人ぶん。2人目からは必ず次の紙から始める */
+/* 適格請求書の税率ごとの内訳と振込先（2026-12-08 本人指示）。表の下に置き、施設情報に無ければ出さない＝紙面は今のまま */
+#billSheet .btax{font-size:9pt;line-height:1.5;margin-top:2mm;display:flex;flex-direction:column;align-items:flex-end}
+#billSheet .btax .bt-row{display:flex;gap:4mm;justify-content:flex-end}
+#billSheet .btax .bt-amt{min-width:28mm;text-align:right;font-variant-numeric:tabular-nums}
+#billSheet .btax .bt-note{font-size:8pt}
+#billSheet .bbank{font-size:9pt;line-height:1.5;margin-top:3mm;border:1px solid #000;padding:1mm 2mm}
+#billSheet .btax[hidden],#billSheet .bbank[hidden]{display:none}
 #billSheet .bgrp + .bgrp{margin-top:8mm;padding-top:6mm;border-top:1px dashed var(--c-border)}
 #billSheet .ghd{display:flex;align-items:flex-end;gap:6mm;margin-bottom:1mm;flex-wrap:wrap}
 #billSheet .gttl{font-size:12pt;font-weight:700}
@@ -655,6 +663,7 @@ body.staff .adm{display:none !important}
 
 @media print{
   .hdr,.bnav,#toast,dialog{display:none !important}
+  #billSheet .btax,#billSheet .bbank{break-inside:avoid;page-break-inside:avoid}
   .noprint{display:none !important}
   body{background:#fff;color:#000;padding:0}
   /* data-print が何かの事情で欠けても、明細以外は従来どおり料金表を刷る（安全側） */
@@ -898,6 +907,8 @@ body.staff .adm{display:none !important}
       <tbody id="billBody"></tbody>
       <tfoot id="billFoot"></tfoot>
     </table>
+    <div class="btax" id="billTaxFlat" hidden></div>
+    <div class="bbank" id="billBankFlat" hidden></div>
     <div id="billGroups" hidden></div>
   </div>
   <div class="cd mt3 noprint" id="billReconBox" hidden>
@@ -1223,8 +1234,9 @@ body.staff .adm{display:none !important}
      （起動時の例外も拾うため）。記録と通知だけを行い、既存の動作は変えない。 -->
 <script src="su-errors.js?v=2026-11-21"></script>
 <script src="su-perf.js?v=2026-12-06.2"></script>
-<script src="su-facility.js?v=2026-12-06"></script>   <!-- 明細・料金表の発行者（施設名・住所・電話）・監査10月版 #14 -->
-<script src="supplies-calc.js?v=2026-09-23.1"></script>
+<script src="su-facility.js?v=2026-12-08"></script>   <!-- 明細・料金表の発行者（施設名・住所・電話）・監査10月版 #14 -->
+<script src="supplies-calc.js?v=2026-12-08"></script>
+<script src="sup-acl.js?v=2026-12-08"></script>   <!-- 誰がどの操作をできるか（受け口 sup-write と同じ1つのファイル・2026-12-08） -->
 <script src="su-sup.js?v=2026-11-16"></script>   <!-- 新しい保存先への切り替え（統合 0047） -->
 <!-- 止めて知らせる窓（confirm）の代わりに画面の中の窓を出す共通部品（2026-11-12 代表者の決定）。画面のスクリプトより前に置く -->
 <script src="su-dialog.js?v=2026-11-14.2"></script>
@@ -3510,9 +3522,10 @@ function canVoid(m) {
   if (m.voided) return false;
   if (isClosed(ymOf(m.date))) return false;
   if (isAdmin()) return true;
-  /* 職員が取り消せるのは、当日の unit 品目の入庫・出庫だけ */
-  var it = itemById(m.itemId);
-  return !!(it && it.billType === 'unit' && (m.type === 'in' || m.type === 'out') && txt(m.date) === SPL().today());
+  /* 職員が取り消せるのは、当日の unit 品目の入庫・出庫だけ。判定は受け口（sup-write）と同じ sup-acl.js（2026-12-08）。
+     部品を読めない時は取り消させない（受け口と GAS が断る側に倒す） */
+  if (!window.SupAcl || typeof SupAcl.staffCanVoidMove !== 'function') return false;
+  return SupAcl.staffCanVoidMove({ move: { type: txt(m.type), date: txt(m.date) }, item: itemById(m.itemId), today: SPL().today() });
 }
 function askVoidMove(m) {
   openAsk('入出庫の取り消し', jpDate(m.date) + '／' + (TYPE_LABEL[txt(m.type)] || '') + '／' + (itemById(m.itemId) ? itemById(m.itemId).name : txt(m.itemId)), function (reason) {
@@ -3918,7 +3931,7 @@ function billItemTd(r, i) {
   var note = txt(r.note);
   var sp = h('span', { cls: 'itn' });
   /* 品目名の直後に全角スペースを挟んでメモを出す（凍結仕様 §4-4） */
-  sp.textContent = txt(r.itemName) + (note ? '　' + note : '');
+  sp.textContent = txt(r.itemName) + (billReducedMark(r) ? ' ※' : '') + (note ? '　' + note : '');
   td.appendChild(sp);
   if (ST.billEdit && ST.billEdit.idx === i) {
     td.appendChild(billNoteEditor(r));
@@ -4050,6 +4063,8 @@ function renderBill() {
   tf.appendChild(h('th', { scope: 'row', colspan: '4', text: '合計（' + rows.length + '行）' }));
   tf.appendChild(h('td', { cls: 'num camt', text: yen(SPL().billTotal(rows)) }));
   foot.appendChild(tf);
+  billTaxBox(rows, $('billTaxFlat'));
+  billBankBox($('billBankFlat'));
 }
 /* 在庫の動きとの突き合わせ（画面だけ）。紙面の外に置いてあるので印刷には関わらない。
    請求に乗るのは出庫だけなので、調整・棚卸で動いた分がここで見えないと
@@ -4086,6 +4101,47 @@ function renderBillRecon() {
     body.appendChild(tr);
   });
 }
+/* ── 適格請求書の欄と振込先（2026-12-08 本人指示）──
+   登録番号（施設情報の invoiceNo）が入っている施設だけ、表の下に税率ごとの合計（税込）と消費税額を出し、軽減税率（8%）の品目に ※ を付ける。
+   消費税額は1枚の紙・税率ごとに1回だけ切り捨てる（supplies-calc.js の taxSummary・切り捨ては仮置き）。
+   振込先（施設情報の bankTransfer）が入っている施設だけ、その下に「お振込先」を出す。どちらも無い施設の紙は今のまま。文字は textContent で入れる */
+function billInvoiceOn() { return !!((window.SUFacility && typeof SUFacility.invoiceNo === 'function') ? txt(SUFacility.invoiceNo()) : ''); }
+function billReducedMark(r) { return billInvoiceOn() && !!r && r.taxRate === 8; }
+function billTaxBox(rows, box) {
+  box = box || h('div', { cls: 'btax' });
+  clearNode(box);
+  var list = billInvoiceOn() ? SPL().taxSummary(rows) : [];
+  if (!Array.isArray(list) || !list.length) { box.hidden = true; return box; }
+  var reduced = false;
+  list.forEach(function (g) {
+    var row = h('div', { cls: 'bt-row' });
+    if (g.rate === null) {
+      row.appendChild(h('span', { text: '税率の入っていない品目' }));
+      row.appendChild(h('span', { cls: 'bt-amt', text: yen(g.total) }));
+    } else {
+      if (g.rate === 8) reduced = true;
+      row.appendChild(h('span', { text: g.rate + '%対象' + (g.rate === 8 ? '（軽減税率）' : '') }));
+      row.appendChild(h('span', { cls: 'bt-amt', text: yen(g.total) }));
+      row.appendChild(h('span', { text: '（うち消費税 ' + yen(g.tax) + '）' }));
+    }
+    box.appendChild(row);
+  });
+  box.appendChild(h('div', { cls: 'bt-note', text: '金額は税込です。' + (reduced ? '※は軽減税率（8%）の対象品目です。' : '') }));
+  box.hidden = false;
+  return box;
+}
+function billBankText() {
+  var b = (window.SUFacility && typeof SUFacility.bankTransfer === 'function') ? SUFacility.bankTransfer() : null;
+  if (!b) return '';
+  return 'お振込先：' + txt(b.bankName) + '　' + txt(b.branchName) + '　' + txt(b.accountType) + '　' + txt(b.accountNo) + '　口座名義：' + txt(b.holder);
+}
+function billBankBox(box) {
+  box = box || h('div', { cls: 'bbank' });
+  var t = billBankText();
+  box.textContent = t;
+  box.hidden = !t;
+  return box;
+}
 /* 明細の1行。1枚続きでも入居者ごとでも同じ形を使う（列がずれない） */
 function billRowTr(r, i) {
   var tr = h('tr');
@@ -4105,6 +4161,8 @@ function setBillFlat(on) {
   if (shd) shd.hidden = !on;
   /* 発行者の欄：1枚続きの時は上の1か所、入居者ごとの時は各人の紙に入れる（ここは隠す） */
   if (!on) $('billIssuer').hidden = true; else renderIssuer('billIssuer');
+  /* 税率ごとの内訳・振込先も同じ（入居者ごとの時は各人の紙に入れる） */
+  if (!on) { $('billTaxFlat').hidden = true; $('billBankFlat').hidden = true; }
 }
 /* 入居者ごとに1枚。1枚が1人ぶんの明細として完結するよう、
    各かたまりの先頭に「対象月＋対象者＋作成日」を置き、末尾にその人の合計を出す。
@@ -4173,6 +4231,10 @@ function renderBillByResident(rows) {
     ]));
     tbl.appendChild(tf);
     sec.appendChild(tbl);
+    var tx = billTaxBox(list);
+    if (!tx.hidden) sec.appendChild(tx);
+    var bk = billBankBox();
+    if (!bk.hidden) sec.appendChild(bk);
     box.appendChild(sec);
   });
   /* 全体の合計は紙に出さない（1枚＝1人ぶんの明細なので混ぜない）。画面にだけ出す */
@@ -5449,8 +5511,9 @@ function bindEvents() {
   if (window.SUFacility) SUFacility.onReady(function () {
     try {
       renderIssuerSettings();
-      if (ST.billPage === 'byResident') { if (ST.billMoves) renderBill(); }
-      else renderIssuer('billIssuer');
+      /* 1枚続きの紙も、読み込んだ明細があれば描き直す（後から届いた登録番号・振込先で内訳・※・振込先が欠けた紙を刷らない・反証レビュー） */
+      if (ST.billMoves) renderBill();
+      else if (ST.billPage !== 'byResident') renderIssuer('billIssuer');
       renderIssuer('sheetIssuer');
     } catch (e) {}
   });

@@ -44,6 +44,8 @@
 !/check/package.json
 # care-backend の受け口 kintai-shift-sync が写す3つのファイルの sha256（見張りは check/unit/kintai_vendor_hash_test.js・2026-12-04）
 !/check/kintai-vendor.json
+# care-backend の受け口 sup-write が写す sup-acl.js の sha256（見張りは check/unit/sup_acl_test.js・2026-12-08）
+!/check/sup-acl.json
 !/check/lib.mjs
 # ワークスケジュールの空だった catch を記録つきにした前後の通しの比べと、足した1文の取り除き（2026-12-05）
 !/check/ws_catch_note_e2e.mjs
@@ -405,6 +407,7 @@
 # リポジトリには一切含まれない。提供先は利用者No（数字）だけで、氏名はシートにも持たない
 !/supplies.html
 !/supplies-calc.js
+!/sup-acl.js
 
 # SilverMail — 複数アカウント対応ローカルメーラー（2026-08-15）。
 # コードのみ公開。認証情報は ~/.silvermail/（リポジトリ外）とmacOSキーチェーンに保存され、

@@ -12,7 +12,7 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var PARTS = ['su-facility.js?v=2026-12-06', 'su-print.js?v=2026-11-13', 'su-qr.js?v=2026-11-08'];
+  var PARTS = ['su-facility.js?v=2026-12-08', 'su-print.js?v=2026-11-13', 'su-qr.js?v=2026-11-08'];
   var STYLES = ['su-print.css?v=2026-11-13', 'login-invite.css?v=2026-12-05'];
   var loading = null;
   var printing = false;
