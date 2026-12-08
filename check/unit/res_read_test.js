@@ -719,7 +719,7 @@ const SHEET = [
       const DB = { ok: true, rev: 3, data: { residents: [{ name: '見本 甲', masterId: 'r1', events: [{ serviceType: 'daycare', dayOfWeek: 0, startTime: '09:00', endTime: '16:00' }] }] } };
       const EP = 'https://script.google.com/macros/s/xxxx/exec';
       for (const P of PAGES) {
-        const code = [line(P.src, 'var A4_GAS_RE='), ...['a4NmKey', 'a4SyncTarget', 'a4HM', 'a4BuildDayMap', 'a4EnsureDayMap', 'a4DayFail_'].map(n => grab(P.src, n))].join('\n');
+        const code = [line(P.src, 'var A4_GAS_RE='), line(P.src, 'var A4_DOW_JA='), line(P.src, 'var A4_DC_DAYS_DEFAULT='), ...['a4DcDays_', 'a4NmKey', 'a4SyncTarget', 'a4HM', 'a4BuildDayMap', 'a4EnsureDayMap', 'a4DayFail_'].map(n => grab(P.src, n))].join('\n');
         const mk = (ep, kv) => {
           const c = { fetch: [] };
           const store = ep ? { su_sync_common: JSON.stringify({ endpoint: ep, token: '見本の合言葉' }) } : {};

@@ -11959,7 +11959,23 @@ function revAddPlan_(){
    ★通所（デイ）の予定の正本は care_schedule_v2 のみ（§5・§6-⑧）。マスタ側の dayUse は
      移行時の旧スプレッドシート由来の手書き値で、実測で現在値と食い違う。ここでは使わない。
    ★取得できない時は【空欄のまま刷る】。古い値で埋めない。空欄になったことは画面に出して知らせる。 */
-var A4_DOW_JA=['月','火','水','木','金','土'];       // dayOfWeek 0..5（週間計画・デイ利用表と同じ並び）
+var A4_DOW_JA=['月','火','水','木','金','土','日'];  // dayOfWeek 0..6（週間計画・デイ利用表と同じ並び）
+/* 通所の営業曜日（施設情報 daycareDays）を dayOfWeek の並びで返す。読み方はデイ利用表の dcrDays_ と同じ決まり
+   （「月」〜「日」の1文字の並び・1つでも崩れていれば全部を既定・書いていなければ月〜土）。
+   ★記録（a4BuildDayMap）は7曜日を全部持ち、出す時にこの曜日だけを並べる（施設情報が後から読めても描き直しで合う） */
+var A4_DC_DAYS_DEFAULT=[0,1,2,3,4,5];
+function a4DcDays_(){
+  var v=null;
+  try{ v=(window.SUFacility&&typeof SUFacility.section==='function')?SUFacility.section('daycareDays'):null; }catch(e){ v=null; /* 捨ててよい: 読めない時は既定の曜日 */ }
+  if(!Array.isArray(v)||!v.length||v.length>7)return A4_DC_DAYS_DEFAULT.slice();
+  var out=[];
+  for(var i=0;i<v.length;i++){
+    var d=(typeof v[i]==='string')?A4_DOW_JA.indexOf(v[i].trim()):-1;
+    if(d<0||out.indexOf(d)>=0)return A4_DC_DAYS_DEFAULT.slice();
+    out.push(d);
+  }
+  return out.sort(function(a,b){return a-b;});
+}
 /* 取得結果を使い回す時間。★2026-08-19 に 120秒→10分へ延ばした。週間計画（通所の予定）は
    週単位の予定表で頻繁には変わらないのに、詳細画面を開くたびに取りに行くと
    通信が積み上がる（同じ script.google.com へマスタGASと並ぶため、ブラウザの
@@ -12015,6 +12031,10 @@ function a4BuildDayMap(db){
            dupMid:Object.create(null), dupName:Object.create(null),
            allMid:Object.create(null), allName:Object.create(null),
            dupAllMid:Object.create(null), dupAllName:Object.create(null)};
+  /* ★通所索引に入れるのは【営業曜日に】通所の予定がある行だけ（営業曜日でない曜日だけの行は、前の「日曜だけの行」と同じく
+     通所の無い行として扱う）。表に出ない曜日の予定で引く行・重複の判定を変えないため（2026-12-08 反証レビュー high）。
+     どの営業曜日で組み立てたかを dc に残し、施設情報が変わったら a4EnsureDayMap が取り直す */
+  var dc=a4DcDays_(); out.dc=dc.join();
   var res=(db&&Array.isArray(db.residents))?db.residents:[];
   res.forEach(function(r){
     if(!r)return;
@@ -12024,18 +12044,18 @@ function a4BuildDayMap(db){
     var all={name:String(r.name||''), mid:mid0};
     if(mid0){ if(out.allMid[mid0])out.dupAllMid[mid0]=true; else out.allMid[mid0]=all; }
     if(nk0){ if(out.allName[nk0])out.dupAllName[nk0]=true; else out.allName[nk0]=all; }
-    var days=['','','','','',''], any=false;
+    var days=['','','','','','',''], any=false;
     (Array.isArray(r.events)?r.events:[]).forEach(function(ev){
       if(!ev||ev.serviceType!=='daycare')return;
       var d=Number(ev.dayOfWeek);
-      if(!(d>=0&&d<6))return;                       // 日曜（6）は様式に欄が無いので出さない
+      if(!(d>=0&&d<7))return;                       // 7曜日とも控える（出すのは営業曜日だけ・a4DcDays_）
       var a=a4HM(ev.startTime), b=a4HM(ev.endTime);
       if(!a||!b)return;
       /* 同じ曜日に複数の通所予定がある方は【両方出す】。1枠しか持たない形にして後勝ちで
          落とすと、紙だけが実際より少ない利用日数に見える（デイ利用表は件数を数えて警告している） */
       var lab=a+'-'+b;
       days[d]=days[d]?(days[d]+'／'+lab):lab;
-      any=true;
+      if(dc.indexOf(d)>=0)any=true;
     });
     if(!any)return;
     var mid=(r.masterId==null||r.masterId==='')?null:String(r.masterId);
@@ -12058,7 +12078,8 @@ function a4EnsureDayMap(){
        現場画面に欄を出した瞬間に【永久に「取得中…」】になる（3値の unknown にすら倒れない）。 */
   if(getDeviceRole()==='field')return Promise.resolve(a4DayFail_('現場端末ではデイ利用日を表示しません'));
   var now=Date.now(), age;
-  if(a4DayMap){ age=now-a4DayMap.at; if(age>=0&&age<A4_DAY_TTL)return Promise.resolve(''); }
+  /* 組み立てた時と営業曜日（施設情報）が違えば古い控えとして取り直す（施設情報が後から届いた端末） */
+  if(a4DayMap&&a4DayMap.dc===a4DcDays_().join()){ age=now-a4DayMap.at; if(age>=0&&age<A4_DAY_TTL)return Promise.resolve(''); }
   if(a4DayPromise)return a4DayPromise;
   /* 直近に失敗したばかりなら押すたびに25秒待たせない（現場を止めない）。覚えるのは30秒だけ＝
      統合GASが復旧すれば自動的に取りに行く */
@@ -12163,8 +12184,8 @@ function dayUseHtml(r){
     return '<span class="du-unk">▲ 未確認</span><span class="du-note">'+
            esc(A4_UNK_WHY[info.why]||A4_UNK_WHY.fetch)+'</span>';
   if(!info.days)return '';
-  return A4_DOW_JA.map(function(lb,i){
-    return info.days[i]?('<span>'+esc(lb)+' <b>'+esc(info.days[i])+'</b></span>'):'';
+  return a4DcDays_().map(function(d){
+    return info.days[d]?('<span>'+esc(A4_DOW_JA[d])+' <b>'+esc(info.days[d])+'</b></span>'):'';
   }).filter(Boolean).join('');
 }
 /* 取得が終わった後に画面のデイ利用日を差し替える。
@@ -12439,10 +12460,13 @@ function renderA4(r){
   var a4DayTxt=function(s){ return esc(s).replace(/-/g,'<i class="hy">-</i>'); };
 
   var dayArr=nop.biz?null:dayInfo.days;
-  var dayCells=A4_DOW_JA.map(function(lb,i){
-    return '<div class="a4-day-c"><span class="a4-day-h">'+esc(lb)+'</span>'+
-           '<span class="a4-day-v">'+a4DayTxt(dayUnk?'?':((dayArr&&dayArr[i])||''))+'</span></div>';
-  }).join('');
+  /* 欄の数は様式の6つのまま（営業曜日が7日の施設だけ7つ）。営業曜日が6日より少ない施設は、残りを見出しの無い空の欄にする（仮置き） */
+  var a4Dc=a4DcDays_(), a4DcN=Math.max(6,a4Dc.length), dayCells='';
+  for(var a4i=0;a4i<a4DcN;a4i++){
+    var a4d=(a4i<a4Dc.length)?a4Dc[a4i]:-1;
+    dayCells+='<div class="a4-day-c"><span class="a4-day-h">'+(a4d<0?'':esc(A4_DOW_JA[a4d]))+'</span>'+
+              '<span class="a4-day-v">'+(a4d<0?'':a4DayTxt(dayUnk?'?':((dayArr&&dayArr[a4d])||'')))+'</span></div>';
+  }
   /* ★「治療中の病気」「問題行動」は様式化後の正データ（diseases[]・bpsd）から組み立てる。
      旧キー（currentDiseases / problemBehavior）は2026-08-12に入力欄が廃止された凍結値で、
      新規登録の方は恒久的に空・移行済みの方は古い病名のまま。旧キーは【様式が空の時の控え】に回す。
