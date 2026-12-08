@@ -483,6 +483,7 @@ mailer/.DS_Store
 !/enroll.html
 !/enroll.js
 !/su-export.js
+!/su-mfa-self.js
 !/su-export-crypt.js
 !/su-auth.css
 # メニューの役割ごとの表示・並び（2026-10-23 代表者の決定）。ボタンのリンク先と区分 id だけを扱い、氏名・記録・合言葉は含まない

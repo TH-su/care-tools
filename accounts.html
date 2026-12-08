@@ -15,8 +15,9 @@
 <link rel="preload" as="script" href="su-qr.js?v=2026-11-08">
 <link rel="preload" as="script" href="accounts-enroll.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="accounts-mfa.js?v=2026-12-05">
+<link rel="preload" as="script" href="su-mfa-self.js?v=2026-12-08">
 <link rel="preload" as="script" href="accounts-history.js?v=2026-12-06">
-<link rel="preload" as="script" href="accounts.js?v=2026-12-06">
+<link rel="preload" as="script" href="accounts.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <!-- /su-preload -->
@@ -177,6 +178,12 @@
       <ul class="acct" id="dv-list"></ul>
     </section>
 
+    <!-- 自分の2段階認証の手段（予備の認証アプリ・2026-12-08 本人指示・su-mfa-self.js） -->
+    <section class="cd" id="sec-mfa-self" hidden>
+      <h2>自分の2段階認証（予備の認証アプリ）</h2>
+      <div id="mfa-self-box"></div>
+    </section>
+
     <section class="cd" id="sec-mfa" hidden>
       <h2>2段階認証を外す（認証アプリをなくした人）</h2>
       <p class="muted">認証アプリの入ったスマートフォンをなくした・替えた管理者・事務所の人の2段階認証を外します。管理者が依頼を出し、依頼した人とも外される人とも別の管理者が承認した時だけ外れます。承認できるのは、依頼の7日より前から管理者で、依頼より前に2段階認証を登録していた管理者です。依頼は24時間で切れます。外れた人はログインが切れ（今開いている画面は長くても1時間ほどで使えなくなります）、管理者は、次に Google でログインした時に出る登録の画面で登録し直します。事務所の人は、ログインした後の画面で「2段階認証を登録する」を押して登録し直します。</p>
@@ -272,8 +279,9 @@
 <script src="su-qr.js?v=2026-11-08"></script>
 <script src="accounts-enroll.js?v=2026-12-06.2"></script>
 <script src="accounts-mfa.js?v=2026-12-05"></script>
+<script src="su-mfa-self.js?v=2026-12-08"></script>
 <script src="accounts-history.js?v=2026-12-06"></script>
-<script src="accounts.js?v=2026-12-06"></script>
+<script src="accounts.js?v=2026-12-08"></script>
 <script src="su-shell.js?v=2026-12-06"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>
 </body>
