@@ -314,5 +314,20 @@ group('添付の判定・縮める大きさ・一覧の数・いまの状況（2
   t('いまの状況: 期限切れ1・30日以内1・修理中1・使っている2（廃棄を除く）・2026年度 500円1件（取り消し・前の年度を除く）', JSON.stringify(o) === JSON.stringify({ overdue: 1, soon: 1, repairing: 1, active: 2, fy: 2026, fyAmount: 500, fyCount: 1 }), o);
 }
 
+group('添付の保管期間（2026-12-08 本人指示）');
+{
+  t('保管年数: 1〜30 の整数だけ（全角の数字も読む・空は決めない・ほかは null）', C.keepYearsOf(5) === 5 && C.keepYearsOf('３0') === 30 && C.keepYearsOf('') === '' && C.keepYearsOf(null) === ''
+    && C.keepYearsOf(0) === null && C.keepYearsOf(31) === null && C.keepYearsOf('2.5') === null && C.keepYearsOf('五') === null && C.keepYearsOf(' 7 ') === 7);
+  const K = '00000000-0000-4000-8000-000000000001/00000000-0000-4000-8000-0000000e9005/00000000-0000-4000-8000-0000000e9006.pdf';
+  const ok = { id: 'f1', rev: 1, name: '架空.pdf', size: 10, mime: 'application/pdf', object_key: K, asset_id: 'a1', asset_name: '架空エアコン', retired_on: '2020-04-01', until: '2025-04-01' };
+  const r = C.retainRows({ ok: true, years: 5, files: [ok, Object.assign({}, ok, { id: 'f2', object_key: '../x.pdf' }), Object.assign({}, ok, { id: 'f3', until: 'x' }), null], undated: 2 });
+  t('一覧: 形の合う行だけ出し、置き場の名前の違う行・日付の無い行は数だけ（bad）', r && r.years === 5 && r.files.length === 1 && r.files[0].id === 'f1' && r.bad === 3 && r.undated === 2, r);
+  t('一覧: 年数を決めていない答えは years が空', JSON.stringify(C.retainRows({ ok: true, years: null, files: [], undated: 0 })) === JSON.stringify({ years: '', files: [], bad: 0, undated: 0, total: 0 }));
+  const r2 = C.retainRows({ ok: true, years: 5, files: [Object.assign({}, ok, { added_on: '2024-01-02' }), Object.assign({}, ok, { id: 'f9', added_on: 'x' })], undated: 0, total: 700 });
+  t('一覧: 付けた日 added_on は日付の時だけ（違えば空）・全部の数 total は一覧より多い時だけ使う', r2 && r2.files[0].added_on === '2024-01-02' && r2.files[1].added_on === '' && r2.total === 700, r2);
+  t('一覧: total が無い・一覧より少ない時は一覧の数（形の違う行を含む）', r.total === 4 && C.retainRows({ ok: true, years: 5, files: [ok], undated: 0, total: 0 }).total === 1);
+  t('一覧: 答えの形が違えば null（ok でない・files が無い・年数が範囲外）', C.retainRows(null) === null && C.retainRows({ ok: false }) === null && C.retainRows({ ok: true }) === null && C.retainRows({ ok: true, years: 99, files: [] }) === null);
+}
+
 say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 process.exit(fail ? 1 : 0);
