@@ -6,7 +6,9 @@
   "municipality": "見本市",
   "_noteMunicipality": "施設のある市区町村。週間計画の報酬マスタの「自治体」の既定（未保存の端末・新しく入れた時）に使う",
   "invoiceNo": "",
-  "_noteInvoiceNo": "invoiceNo: 適格請求書発行事業者の登録番号（T と13桁の数字。例 T0000000000000）。入れた時だけ消耗品管理の明細・料金表の発行者の欄に「登録番号 T…」の1行が出る。空・形が違う時は出さない。振込先は書かない",
+  "bankTransfer": { "bankName": "", "branchName": "", "accountType": "", "accountNo": "", "holder": "" },
+  "_noteBankTransfer": "bankTransfer: 振込先（銀行名・支店名・種類＝普通／当座／貯蓄・口座番号7桁・名義）。5つそろって形が合う時だけ消耗品管理の明細の下に「お振込先」の1行が出る。★facility-profile.json は公開サイトで誰でも読めるので、入れると口座も誰でも読める",
+  "_noteInvoiceNo": "invoiceNo: 適格請求書発行事業者の登録番号（T と13桁の数字。例 T0000000000000）。入れた時だけ消耗品管理の明細・料金表の発行者の欄に「登録番号 T…」の1行と、明細に税率ごとの合計と消費税額・軽減税率の印が出る。空・形が違う時は出さない",
   "scheduleColors": {
     "daycare": { "time": "#FFFF00", "body": "#FFFF00" },
     "shop":    { "time": "#92D050", "body": "#92D050" },

@@ -131,6 +131,24 @@ export function checkFacilityProfile(text, sampleText) {
       if (!/^T[0-9]{13}$/.test(inv)) ng('invoiceNo', 'T と13桁の数字の形ではありません（空白・ハイフンは除いて読みます。このままでは明細・料金表に出ません）');
     }
   }
+  // 振込先（2026-12-08 本人指示）。読む部品（su-facility.js の bankOf）と同じ読み方。1つでも入っていれば5つとも形を確かめて止める（形が違うと明細に黙って出ないため・値は出さない）
+  if ('bankTransfer' in p) {
+    const b = p.bankTransfer;
+    if (!isObj(b)) ng('bankTransfer', '{ } のかたまりではありません');
+    else {
+      const keys = ['bankName', 'branchName', 'accountType', 'accountNo', 'holder'];
+      for (const k of keys) if (b[k] !== undefined && !isStr(b[k])) ng('bankTransfer.' + k, '文字ではありません');
+      if (keys.some((k) => isStr(b[k]) && filled(b[k]))) {
+        const t = (k) => (isStr(b[k]) ? b[k].trim() : '');
+        if (!t('bankName') || t('bankName').length > 40) ng('bankTransfer.bankName', '銀行名が空か40字を超えています');
+        if (!t('branchName') || t('branchName').length > 40) ng('bankTransfer.branchName', '支店名が空か40字を超えています');
+        if (!['普通', '当座', '貯蓄'].includes(t('accountType'))) ng('bankTransfer.accountType', '「普通」「当座」「貯蓄」のどれかではありません');
+        const no = (isStr(b.accountNo) ? b.accountNo : '').replace(/[\s\-‐－−]/g, '').replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+        if (!/^[0-9]{7}$/.test(no)) ng('bankTransfer.accountNo', '7桁の数字の形ではありません（空白・ハイフンは除いて読みます）');
+        if (!t('holder') || t('holder').length > 60) ng('bankTransfer.holder', '名義が空か60字を超えています');
+      }
+    }
+  }
   if ('corpSettings' in p) {
     if (!isObj(p.corpSettings)) ng('corpSettings', '{ } のかたまりではありません');
     else {
