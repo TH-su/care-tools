@@ -252,6 +252,9 @@ async function main() {
         t('入居者マスタ（食形態一覧）: 階の見出しに［東三階］［東二階］［東一階］', !!rmMf && floorLabels.every((l) => rmMf.includes('［' + l + '］')), rmMf && rmMf.slice(0, 300));
         const rmRoom = await rmView('room', "s.includes('（東三階）')");
         t('入居者マスタ（居室一覧）: 間取り（roomPlan）の3階分（東三階）の図が出る', !!rmRoom && profile.floors.every((f) => rmRoom.includes('居室の割り当て（' + f.label + '）')), rmRoom && rmRoom.slice(0, 300));
+        /* 居室一覧の紙は間取りの階の数だけ採寸し、全部を同じ文字の大きさにする（2026-12-08・以前は1階・2階の2枚だけを測っていた） */
+        const rmFit = await page.evaluate(() => { try { const r = window.fitRoomSheets(); return r ? r.map((x) => x.size) : null; } catch (e) { return 'err:' + e.message; } });
+        t('入居者マスタ（居室一覧）: 紙の採寸が3階分（3枚）で、同じ文字の大きさ', Array.isArray(rmFit) && rmFit.length === profile.floors.length && rmFit.every((x) => x === rmFit[0]), rmFit);
         await page.close();
 
         /* メニュー: 事業所の名前 */
