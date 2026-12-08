@@ -114,13 +114,15 @@
     return { days: n, todayWorst: todayWorst };
   }
 
-  /* 1b 貼り薬の写しの差の件数（統合 0185）。d = SUPatchSync.diff の答え。画面の「差は全部で N件」（端末だけにある・サーバーだけにある・
-   * 中身が違う）に、形の違いで断られた件数を足す（断られた方は送れていない＝差として数える・甘くしない）。日時の無い古い設定は送らない約束なので数えない。
+  /* 1b 貼り薬の写しの差の件数（統合 0185）。d = SUPatchSync.diff の答え。数えるのは「この端末の控えにあって、サーバーに届いていない」分＝
+   * 端末だけにある・未送信（この端末の方が新しい）・形の違いで断られた（送れていない＝差として数える・甘くしない）。
+   * サーバーだけにある・ほかの端末で新しい設定は、この端末の控えが古いだけでデータは失われていないので数えない
+   * （数えると、控えの古い端末で管理者が開くだけでその日が「差あり」になる・反証レビュー 2026-12-08）。日時の無い古い設定は送らない約束なので数えない。
    * 形が違う答え（配列でない欄）は1件と数える（0件とみなさない）。返す: 0〜100000 の整数 */
   function patchDiffs(d) {
     if (!d || typeof d !== 'object') return 1;
     var n = 0;
-    ['onlyLocal', 'onlyServer', 'differ', 'refused'].forEach(function (k) { n += Array.isArray(d[k]) ? d[k].length : 1; });
+    ['onlyLocal', 'differLocal', 'refused'].forEach(function (k) { n += Array.isArray(d[k]) ? d[k].length : 1; });
     return Math.min(n, 100000);
   }
 
