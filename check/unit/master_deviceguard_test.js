@@ -179,6 +179,8 @@ function load(src, old){
     'editing', 'MEAL_EDIT', 'MEAL_EDIT_LABEL', 'MEAL_MAX_LEN', 'bulkRows', '_navPushed'].concat(NEW_VARS.filter(n => !old || hasVar(src, n)))
     /* 入院/退院の結果の控え（2026-10-02 追加・openResident が見る）。それより前の版には無いので、有る時だけ */
     .concat(['hospPend_'].filter(n => hasVar(src, n)))
+    /* デイ利用日の曜日を施設情報の営業曜日から作る（2026-12-08 追加・a4BuildDayMap と a4EnsureDayMap が見る）。それより前の版には無いので、有る時だけ */
+    .concat(['A4_DOW_JA', 'A4_DC_DAYS_DEFAULT'].filter(n => hasVar(src, n)))
     /* 薬の変更候補（2026-10-06 追加）。applyDeviceGuard が現場用への切り替えで mcPurge_ を呼ぶ。それより前の版には無いので、有る時だけ */
     .concat(['mcGen', 'mcCur', 'mcBulk'].filter(n => hasVar(src, n)))
     /* 薬情の取り込み（2026-10-22 追加）。applyDeviceGuard が現場用への切り替えで yjPurge_ を呼ぶ。それより前の版には無いので、有る時だけ */
@@ -198,6 +200,8 @@ function load(src, old){
     .concat(['hospWho_', 'hospDoneMsg_', 'hospOnList_', 'hospNote_', 'hospApplyPend_'].filter(n => hasFn(src, n)))
     /* 合言葉の欄が空の時に保存済みの値を使う（2026-11-12 追加）。それより前の版には無いので、有る時だけ */
     .concat(['rmLocalCfg_'].filter(n => hasFn(src, n)))
+    /* デイ利用日の営業曜日（2026-12-08 追加）。それより前の版には無いので、有る時だけ */
+    .concat(['a4DcDays_'].filter(n => hasFn(src, n)))
     /* toggleHosp の失敗の文の言い換え（2026-11-12 追加）。有る時だけ */
     .concat(['rmNote_', 'rmErrWords_'].filter(n => hasFn(src, n)))
     .concat(['mcPurge_'].filter(n => hasFn(src, n)))

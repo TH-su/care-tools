@@ -12024,6 +12024,10 @@ function a4BuildDayMap(db){
            dupMid:Object.create(null), dupName:Object.create(null),
            allMid:Object.create(null), allName:Object.create(null),
            dupAllMid:Object.create(null), dupAllName:Object.create(null)};
+  /* ★通所索引に入れるのは【営業曜日に】通所の予定がある行だけ（営業曜日でない曜日だけの行は、前の「日曜だけの行」と同じく
+     通所の無い行として扱う）。表に出ない曜日の予定で引く行・重複の判定を変えないため（2026-12-08 反証レビュー high）。
+     どの営業曜日で組み立てたかを dc に残し、施設情報が変わったら a4EnsureDayMap が取り直す */
+  var dc=a4DcDays_(); out.dc=dc.join();
   var res=(db&&Array.isArray(db.residents))?db.residents:[];
   res.forEach(function(r){
     if(!r)return;
@@ -12044,7 +12048,7 @@ function a4BuildDayMap(db){
          落とすと、紙だけが実際より少ない利用日数に見える（デイ利用表は件数を数えて警告している） */
       var lab=a+'-'+b;
       days[d]=days[d]?(days[d]+'／'+lab):lab;
-      any=true;
+      if(dc.indexOf(d)>=0)any=true;
     });
     if(!any)return;
     var mid=(r.masterId==null||r.masterId==='')?null:String(r.masterId);
@@ -12067,7 +12071,8 @@ function a4EnsureDayMap(){
        現場画面に欄を出した瞬間に【永久に「取得中…」】になる（3値の unknown にすら倒れない）。 */
   if(getDeviceRole()==='field')return Promise.resolve(a4DayFail_('現場端末ではデイ利用日を表示しません'));
   var now=Date.now(), age;
-  if(a4DayMap){ age=now-a4DayMap.at; if(age>=0&&age<A4_DAY_TTL)return Promise.resolve(''); }
+  /* 組み立てた時と営業曜日（施設情報）が違えば古い控えとして取り直す（施設情報が後から届いた端末） */
+  if(a4DayMap&&a4DayMap.dc===a4DcDays_().join()){ age=now-a4DayMap.at; if(age>=0&&age<A4_DAY_TTL)return Promise.resolve(''); }
   if(a4DayPromise)return a4DayPromise;
   /* 直近に失敗したばかりなら押すたびに25秒待たせない（現場を止めない）。覚えるのは30秒だけ＝
      統合GASが復旧すれば自動的に取りに行く */
