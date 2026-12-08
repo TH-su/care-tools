@@ -145,6 +145,8 @@
 !/check/facility-secret-check.mjs
 # facility-profile.json の差し替えだけで20画面が動くかを開いて確かめる道具（2026-11-02）
 !/check/facility-swap.mjs
+# 架空の2施設目（3階建て・日曜営業）で全画面を最初から立ち上げる通しの試験（2026-12-08）
+!/check/facility_boot_e2e.mjs
 !/check/annot-render.mjs
 !/check/gas
 /check/gas/*
