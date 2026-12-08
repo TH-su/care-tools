@@ -29,6 +29,10 @@
  *         その既定のタイルの事務所専用・管理者専用を引き継ぐ（足したタイルで役割の決まりを外せないように）。adminOnly・due・ext は受け取らない
  *         （ext は href から決める）。形の違う1件だけを捨てる。並べ替え・非表示・移し先は既定のタイルと同じく href を鍵に効く。
  *
+ * よく使う（2026-12-08 本人指示）: タイルを押した回数を端末の中だけで役割ごとに数え（鍵 su_menu_freq・書くのは bumpFreq だけ・送らない）、
+ *   上位6つを「よく使う」の段としてメニューの先頭に出す（freqPick）。管理者は設定の hide[役割] に予約の鍵 '#freq' を入れて、
+ *   その役割を固定の並びに戻せる（freqOn）。ログインの役割が分からない時は数えない・出さない。
+ *
  * 毬の柄（2026-10-26 代表者の決定・藤の手毬は 2026-11-10 本人指示）:
  *   ★端末に書いてよいのは鍵 su_menu_ball だけ、値は 'fuji'・'kiku'・'asanoha' だけ。書くのはここの setBall だけ（メニューの画面は書かない）。
  *   柄の決め方: 端末の選択 → 施設の既定（ログインして読めた設定の控えだけ）→ 藤の手毬。
@@ -498,6 +502,94 @@
     } catch (e) { return false; }
   }
 
+  /* ── よく使う（2026-12-08 本人指示）──
+     タイルを押した回数を、この端末の中だけで役割ごとに数え、上位 FREQ_N 個を「よく使う」の段としてメニューの先頭に出す。
+     ★端末に残すのは鍵 su_menu_freq の { v:1, r:{ admin|office|field: { ボタンの鍵: 回数 } } } だけ（中身なし＝氏名・記録・時刻は持たない）。
+       書くのはここの bumpFreq だけ。送らない（この部品は数を通信に載せない・試験 menu_freq_test が確かめる）。
+     ★数えるのも出すのも、ログインの役割が admin・office・field と分かっている時だけ（ログインしていない・確かめ中は数えない・出さない＝今の並びのまま）。
+     ★管理者は「メニューの設定」で役割ごとに「よく使う」の段を出さない（固定の並びに戻す）にできる。設定の非表示（hide[役割]）に
+       予約の鍵 FREQ_OFF を入れる（リンク先になり得ない形＝どのボタンにも当たらない・共通 DB の形の確かめはそのまま通る）。
+     ★壊れた控えは空として扱う。保存領域が使えない端末では数えず、段も出さない（メニューは今のまま動く） */
+  var FREQ_KEY = 'su_menu_freq';
+  var FREQ_OFF = '#freq';
+  var FREQ_N = 6;
+  var FREQ_MAX_KEYS = 80;    // 役割ごとに覚えるボタンの数の上限（超えたら回数の少ない方から捨てる）
+  var FREQ_CAP = 100000;     // 1つの回数の上限（超えそうな時は全部を半分にして順位を保つ）
+  function cleanFreq(raw) {
+    var out = { v: 1, r: { admin: {}, office: {}, field: {} } };
+    if (!isObj(raw) || raw.v !== 1 || !isObj(raw.r)) return out;
+    ROLES.forEach(function (role) {
+      var m = raw.r[role];
+      if (!isObj(m)) return;
+      var keys = Object.keys(m).filter(function (k) {
+        var n = m[k];
+        return KEY_RE.test(k) && k !== FREQ_OFF && typeof n === 'number' && Math.floor(n) === n && n >= 1 && n <= FREQ_CAP;
+      });
+      if (keys.length > FREQ_MAX_KEYS) keys = keys.sort(function (a, b) { return m[b] - m[a]; }).slice(0, FREQ_MAX_KEYS);
+      keys.forEach(function (k) { out.r[role][k] = m[k]; });
+    });
+    return out;
+  }
+  function readFreq() {
+    try { return cleanFreq(JSON.parse(localStorage.getItem(FREQ_KEY) || 'null')); } catch (e) { return cleanFreq(null); }
+  }
+  /* 1回足して書く。書けた時だけ true。鍵の形・役割が違う時は何もしない */
+  function bumpFreq(role, key) {
+    if (ROLES.indexOf(role) < 0 || typeof key !== 'string' || !KEY_RE.test(key) || key === FREQ_OFF) return false;
+    try {
+      var f = readFreq(), m = f.r[role];
+      var n = (m[key] || 0) + 1;
+      if (n > FREQ_CAP) { Object.keys(m).forEach(function (k) { m[k] = Math.max(1, Math.floor(m[k] / 2)); }); n = (m[key] || 0) + 1; }
+      m[key] = n;
+      var keys = Object.keys(m);
+      if (keys.length > FREQ_MAX_KEYS) {
+        // 今押したボタンは残し、ほかで回数の少ない方から捨てる
+        keys.filter(function (k) { return k !== key; }).sort(function (a, b) { return m[a] - m[b]; })
+          .slice(0, keys.length - FREQ_MAX_KEYS).forEach(function (k) { delete m[k]; });
+      }
+      localStorage.setItem(FREQ_KEY, JSON.stringify(f));
+      return true;
+    } catch (e) { return false; }
+  }
+  /* この役割で「よく使う」の段を出すか（役割が分かっていて、管理者が固定の並びにしていない時）。config は生の設定でも clean 済みでもよい */
+  function freqOn(config, role) {
+    if (ROLES.indexOf(role) < 0) return false;
+    var c = null;
+    try { c = config ? clean(config) : null; } catch (e) { c = null; }
+    return !(c && Array.isArray(c.hide[role]) && c.hide[role].indexOf(FREQ_OFF) >= 0);
+  }
+  /* 純関数: 画面に出す形（view を通した後）と回数の表から、上位 n 個のタイルの写しを返す（無ければ []）。
+     ・使い方・困った時の区分（sec-help）と KEEP のボタンは入れない／回数0は入れない／同じ鍵は1つだけ
+     ・同数は画面の並び順（上の区分・左のボタンが先）
+     ・事務所専用の区分の中のボタンは写しにも officeOnly を付ける（写しが現場端末に出ないように）。現場端末（field=true）では事務所専用を選ばない
+     ・写しに newrow・due 以外の組み立ての印は変えない（newrow は外す）。元の区分の id を srcSec に持たせる */
+  function freqPick(view, counts, n, field) {
+    var out = [];
+    if (!view || !Array.isArray(view.sections) || !isObj(counts)) return out;
+    var lim = typeof n === 'number' && n > 0 ? Math.floor(n) : FREQ_N;
+    var cand = [], seen = {}, pos = 0;
+    view.sections.forEach(function (s) {
+      if (!s || !Array.isArray(s.tiles) || s.id === 'sec-help') return;
+      s.tiles.forEach(function (t) {
+        pos++;
+        if (!t || typeof t.href !== 'string' || KEEP[t.href] || seen[t.href]) return;
+        var c = Object.prototype.hasOwnProperty.call(counts, t.href) ? counts[t.href] : 0;
+        if (typeof c !== 'number' || !(c >= 1)) return;
+        var office = !!(t.officeOnly || s.officeOnly);
+        if (office && field) return;
+        seen[t.href] = 1;
+        var nt = copy(t);
+        delete nt.newrow;
+        if (office) nt.officeOnly = true;
+        nt.srcSec = s.id;   // 写しの元の区分（設定の区分の写しは絵の地を無地のままにするため）
+        cand.push({ t: nt, c: c, p: pos });
+      });
+    });
+    cand.sort(function (a, b) { return b.c - a.c || a.p - b.p; });
+    cand.slice(0, lim).forEach(function (x) { out.push(x.t); });
+    return out;
+  }
+
   /* onDone(kind) は結果が出た時に毎回呼ぶ（'ok'・'out'・'error'。役割が分からない間の画面を、結果に合わせて組み直すため） */
   function startSync(onChange, onDone) {
     if (typeof Promise === 'undefined') return;
@@ -537,5 +629,7 @@
     // 写しが止まっている時の札（su-sync-stale.js・2026-10-26 本人指示）が、同じログインの部品を二重に読み込まないために使う
     hasLogin: hasLogin, loadAuth: loadAuth,
     // 施設で足したタイル（0167）とログインの表示名（2026-12-06 本人指示）
-    tileHrefOk: tileHrefOk, baseFile: baseFile, ADD_MAX: ADD_MAX, who: who, bandText: bandText, cleanName: cleanName };
+    tileHrefOk: tileHrefOk, baseFile: baseFile, ADD_MAX: ADD_MAX, who: who, bandText: bandText, cleanName: cleanName,
+    // よく使う（2026-12-08 本人指示）。数は端末の中だけ（送らない）
+    readFreq: readFreq, bumpFreq: bumpFreq, cleanFreq: cleanFreq, freqOn: freqOn, freqPick: freqPick, FREQ_OFF: FREQ_OFF, FREQ_N: FREQ_N };
 })();

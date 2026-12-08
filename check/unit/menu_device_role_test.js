@@ -9,7 +9,8 @@
      3. 印を付ける処理は <body> より前にある（タイルが一瞬見えてから消える「ちらつき」を出さない）。
         印のある時に事務所専用（data-office-only）のタイルを隠す CSS は !important 付き。
         このページは su_device_role を読むだけで、端末の保存領域へ直接書かない。
-        書いてよいのは毬の柄（鍵 su_menu_ball・値は 'fuji'・'kiku'・'asanoha' だけ）だけで、書くのは su-menu.js の setBall だけ（2026-10-26 代表者の決定）
+        書いてよいのは毬の柄（鍵 su_menu_ball・値は 'fuji'・'kiku'・'asanoha' だけ）だけで、書くのは su-menu.js の setBall だけ（2026-10-26 代表者の決定）。
+        2026-12-08 本人指示で、よく使うの回数（鍵 su_menu_freq・ボタンの鍵と回数だけ）も足した。書くのは su-menu.js の bumpFreq だけ（中身の試験は menu_freq_test.js）
      4. 事業所名の差し込み（data-fac-name）は、施設情報が読めた時だけ officeName の名前に置き換える。
         読めていない時は一般名のまま触らず、読めた時（onReady）に置き換える。施設情報の部品が無くても止まらない */
 'use strict';
@@ -103,10 +104,13 @@ t('ページのどこにも端末の保存領域への直接の書き込み（se
   /* 毬の柄だけは書いてよい（2026-10-26 代表者の決定）。ページは SUMenu.setBall を通すだけ。su-menu.js の書き込みは控え（su_menu_v1）と毬の柄だけで、
      毬の柄の鍵を書くのは setBall の中だけ */
   const SM = fs.readFileSync(path.join(ROOT, 'su-menu.js'), 'utf8');
-  t('ページが端末に書く道は SUMenu.setBall の1か所だけ', (HTML.match(/SUMenu\.setBall\(/g) || []).length === 1, (HTML.match(/SUMenu\.setBall\(/g) || []).length);
+  t('ページが端末に書く道は SUMenu.setBall と SUMenu.bumpFreq の1か所ずつだけ（よく使うは 2026-12-08 本人指示）', (HTML.match(/SUMenu\.setBall\(/g) || []).length === 1 && (HTML.match(/SUMenu\.bumpFreq\(/g) || []).length === 1, [(HTML.match(/SUMenu\.setBall\(/g) || []).length, (HTML.match(/SUMenu\.bumpFreq\(/g) || []).length]);
   t("su-menu.js の毬の柄の鍵は su_menu_ball・値は 'fuji'・'kiku'・'asanoha' だけ", /var BALL_KEY = 'su_menu_ball';/.test(SM) && /var BALLS = \['fuji', 'kiku', 'asanoha'\];/.test(SM), '');
   const writes = SM.match(/localStorage\.(setItem|removeItem)\(([A-Z_]+)/g) || [];
-  t('su-menu.js が書く鍵は控え（CACHE_KEY）と毬の柄（BALL_KEY）だけ', writes.length > 0 && writes.every(w => /\((CACHE_KEY|BALL_KEY)$/.test(w)), writes);
+  t('su-menu.js が書く鍵は控え（CACHE_KEY）と毬の柄（BALL_KEY）とよく使うの回数（FREQ_KEY）だけ', writes.length > 0 && writes.every(w => /\((CACHE_KEY|BALL_KEY|FREQ_KEY)$/.test(w)), writes);
+  const fb = SM.slice(SM.indexOf('function bumpFreq'), SM.indexOf('\n  }\n', SM.indexOf('function bumpFreq')));
+  t('よく使うの回数の鍵を書くのは bumpFreq の中だけで、鍵は su_menu_freq', /var FREQ_KEY = 'su_menu_freq';/.test(SM) && /localStorage\.setItem\(FREQ_KEY/.test(fb)
+    && !/localStorage\.(setItem|removeItem)\(FREQ_KEY/.test(SM.replace(fb, '')), '');
   const sb = SM.slice(SM.indexOf('function setBall'), SM.indexOf('\n  }\n', SM.indexOf('function setBall')));
   const outside = SM.replace(sb, '');
   t('毬の柄の鍵を書く・消すのは setBall の中だけで、書く前に値を確かめる', /if \(BALLS\.indexOf\(kind\) < 0\) return false;/.test(sb) && /localStorage\.setItem\(BALL_KEY, kind\)/.test(sb)

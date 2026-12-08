@@ -8,6 +8,8 @@
  *   画面の中では柄を持っておき（toModel で読む）、保存の時は麻の葉の時だけ ball:'asanoha' を書く（藤の手毬は書かない＝無い時は藤の手毬・2026-11-10 本人指示）。
  *   菊かがりは施設の既定に選べない（データベースが受け付けるのは麻の葉だけ）。各端末で毬を押して選ぶ。
  *   麻の葉にした後でほかの設定だけ直して保存しても、柄は消えない。0025 の前でも藤の手毬のままなら今までどおり保存できる。
+ * よく使う（2026-12-08 本人指示）。役割ごとのチェックを外すと、その役割の非表示（hide）に予約の鍵 SUMenu.FREQ_OFF（'#freq'）を書く＝
+ *   その役割のメニューは「よく使う」の段を出さず固定の並びだけになる。データベースの形はそのまま（hide の鍵の形に合う）。
  * 施設で足したタイル（2026-12-06 本人指示・移行 0167）。公開のコード（index.html）には既定の並びだけを置き、施設ごとのタイルは
  *   ここで足して共通 DB の施設ごとの設定（add）にだけ置く。並べ替え・非表示・区分の移動は既定のタイルと同じに効く。
  *   データベースが受け付ける印（menu_get の addOk）がある時だけ「タイルを足す」を出し、保存に add を書く（[] も書く＝消せる）。
@@ -126,6 +128,8 @@
     ROLES.forEach(function (r) {
       var list = [];
       model.secs.forEach(function (s) { s.tiles.forEach(function (t) { if (model.hide[r[0]][t.href]) list.push(t.href); }); });
+      // よく使うを出さない役割（固定の並び）は予約の鍵を持ち回る（ボタンではないので上の一覧には出ない・2026-12-08 本人指示）
+      if (model.hide[r[0]][SUMenu.FREQ_OFF]) list.push(SUMenu.FREQ_OFF);
       hide[r[0]] = list;
     });
     var cfg = { ver: 1, secs: model.secs.map(function (s) { return s.id; }), order: order, hide: hide };
@@ -567,6 +571,7 @@
     box.replaceChildren(frag);
     drawAddCard();
     syncBall();
+    syncFreq();
     refreshState();
     if (focusKey) {
       // 動かしたボタンへ手元を戻す（端まで行って押せなくなった時は、反対向きのボタンへ）
@@ -594,6 +599,25 @@
     for (var i = 0; i < rs.length; i++) rs[i].addEventListener('change', function (e) {
       if (!model || !e.target.checked || (e.target.value !== 'fuji' && e.target.value !== 'asanoha')) return;
       model.ball = e.target.value;
+      refreshState();
+    });
+  })();
+  // よく使う（2026-12-08 本人指示）。チェックあり＝出す。外すと hide[役割] に予約の鍵（SUMenu.FREQ_OFF）を入れる＝固定の並び
+  function freqBoxes() { return document.querySelectorAll('#freq-card input[name="freq"]'); }
+  function syncFreq() {
+    var bs = freqBoxes();
+    for (var i = 0; i < bs.length; i++) {
+      var h = model && model.hide[bs[i].value];
+      bs[i].checked = !!model && !(h && h[SUMenu.FREQ_OFF]);
+      bs[i].disabled = busy || !model;
+    }
+  }
+  (function () {
+    var bs = freqBoxes();
+    for (var i = 0; i < bs.length; i++) bs[i].addEventListener('change', function (e) {
+      var h = model && model.hide[e.target.value];
+      if (!h) return;
+      if (e.target.checked) delete h[SUMenu.FREQ_OFF]; else h[SUMenu.FREQ_OFF] = 1;
       refreshState();
     });
   })();
@@ -659,7 +683,7 @@
     render(); msg('');
   });
   $('b-reset').addEventListener('click', function () {
-    if (!confirm('メニューを既定の並びに戻し、すべての役割に全部のボタンを出しますか？\n\n保存されている並び・非表示・区分の名前・追加した区分・ボタンの移動・足したタイル・毬の柄（施設の既定）の設定は消えます。')) return;
+    if (!confirm('メニューを既定の並びに戻し、すべての役割に全部のボタンを出しますか？\n\n保存されている並び・非表示・区分の名前・追加した区分・ボタンの移動・足したタイル・毬の柄（施設の既定）の設定は消えます。\n「よく使う」を出さない設定（固定の並び）も消え、すべての役割に「よく使う」を出すようになります。')) return;
     save(null, '既定に戻しました。各端末でメニューを開き直すと反映されます。');
   });
 
