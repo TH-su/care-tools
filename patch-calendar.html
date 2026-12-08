@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-yZGvWfBIuKXxycICSz1zB7va3Y/rZ9sRHaxXtyoGyU0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-GHaNPQUs1YBG9E/x42OPLAK1IwBLaDA8jZTBtWLvztI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
@@ -417,18 +417,23 @@ var LS_MOVED = 'apc2_res_moved';
 var ROSTER_KEY = 'su_residents_common';   /* 入居者マスタが書く共有名簿。ここでは読むだけ */
 /* ★設定した職員と時刻（2026-10-11・監査10月版 第2版 貼り薬カレンダー 第1手）。
    入居者ごとの設定は apc2_res の各人の欄に by・at を足す。手入力の設定は apc2_setby に {by, at}。
-   by はログイン中なら職員名（ログインの表示名とアカウント）、ログインしていなければ端末の用途（現場の端末／事務所PC）。
+   by はログインのアカウント（ログインの表示名とアカウント）だけから取る。ログインを確かめられない端末では設定を保存しない
+   （開始日・場所・種類の欄を止め、帯で知らせる・2026-12-08 本人指示。前は端末の用途（現場の端末／事務所PC）を名前の代わりに残していた）。
    氏名（入居者）は入れない。紙の見出しの行の右端には日時だけを小さく出す（職員は出さない・2026-10-11 本人指示。
    記録の無い古い設定では出さない＝今の紙のまま） */
 var LS_SETBY = 'apc2_setby';
 var PC_SESSION_RE = /^sb-[a-z0-9]+-auth-token$/;
-var pcWhoAcct = '', pcWhoGen = 0;
-function pcDeviceLabel() {
-  var r = '';
-  try { r = localStorage.getItem('su_device_role') || ''; } catch (e) { r = ''; }
-  return r === 'field' ? '現場の端末' : '事務所PC';
+/* pcWhoSt: ログインの確かめの状態。'checking'＝確かめている途中・'ok'＝アカウントの名前が取れた・'none'＝ログインしていない・'unknown'＝確かめられない */
+var pcWhoAcct = '', pcWhoGen = 0, pcWhoSt = 'checking';
+function pcWho() { return pcWhoAcct; }
+/* 設定（開始日・場所・種類）を保存してよいか。ログインのアカウントから記録者を取れた時だけ（2026-12-08 本人指示） */
+function pcCanMark() { return !!pcWhoAcct; }
+function pcLoginMsg() {
+  if (pcCanMark()) return '';
+  return pcWhoSt === 'checking'
+    ? '⚠ ログインを確かめています。確かめ終わるまで、開始日と場所は変えられません。 '
+    : '⚠ この端末はログインしていない（またはログインを確かめられない）ため、開始日と場所を設定できません。設定した人をログインのアカウントで残すためです。メニューからログインしてから入れてください。 ';
 }
-function pcWho() { return pcWhoAcct || pcDeviceLabel(); }
 function pcWhoLabel(st) {
   if (!st || ['ok', 'mfa_verify', 'mfa_enroll'].indexOf(st.status) < 0 || !st.email) return '';
   var acct = String(st.email).split('@')[0].slice(0, 40);
@@ -462,13 +467,20 @@ function pcAuthLoad() {
 /* ログインしていれば職員名を取り直す。遅れて返った古い結果は捨てる（世代番号）。確かめられなかった時は前の値のまま */
 function pcResolveWho() {
   var gen = ++pcWhoGen;
-  if (!pcHasLogin()) { pcWhoAcct = ''; return; }
+  if (!pcHasLogin()) { pcWhoAcct = ''; pcWhoSt = 'none'; pcWhoShow(); return; }
+  if (!pcWhoAcct) { pcWhoSt = 'checking'; pcWhoShow(); }
+  /* 確かめが返らないまま止まった時（通信が止まった等）は、8秒で「確かめられない」にする（返ってきたら下で取り直す） */
+  setTimeout(function () { if (gen === pcWhoGen && !pcWhoAcct && pcWhoSt === 'checking') { pcWhoSt = 'unknown'; pcWhoShow(); } }, 8000);
   pcAuthLoad().then(function () { return window.SUAuth ? window.SUAuth.check() : null; }).then(function (st) {
     if (gen !== pcWhoGen) return;
-    if (!st || st.status === 'error') return;
+    if (!st || st.status === 'error') { if (!pcWhoAcct) pcWhoSt = 'unknown'; pcWhoShow(); return; }   /* 確かめられない時は前の値のまま（前に取れていなければ止めたまま） */
     pcWhoAcct = pcWhoLabel(st);
-  }).catch(function () {});
+    pcWhoSt = pcWhoAcct ? 'ok' : 'none';
+    pcWhoShow();
+  }).catch(function () { if (gen !== pcWhoGen) return; if (!pcWhoAcct) pcWhoSt = 'unknown'; pcWhoShow(); });
 }
+/* ログインの確かめが変わったら欄の止めと帯を描き直す（描く関数がまだ無い起動の途中は何もしない） */
+function pcWhoShow() { try { if (typeof render === 'function' && state && state.start) render(); } catch (e) { /* 描けなくても次の描画で直る */ } }
 /* 保存されていた by・at を検証して返す（形が違えば空＝出さない） */
 function pcSetByOf(v) {
   if (!v || typeof v !== 'object') return { by: '', at: '' };
@@ -834,6 +846,7 @@ function pcProvisional() {
 /* 選ぶ欄で種類を選んだ時。まだ何も書かない（開始日・場所を入れ直した時に saveSettings→pcKindSave が書く）。
    決まっている種類に戻した時は、その方の設定を表示し直す */
 function pcKindPick(v) {
+  if (!pcCanMark()) { var ks0 = document.getElementById('pcKind'); if (ks0) ks0.value = String(pcKindCur); render(); return; }   /* ログインしていない端末では種類を替えない（欄は止めてある・念のため） */
   var k = parseInt(v, 10);
   if (!(k === 1 || pcKindIn(PKINDS, k)) || !pcKindUiOn()) { pcSetKind(pcKindCur); return; }
   var kr = pcKindFor(state.rid);
@@ -1036,6 +1049,8 @@ function loadState() {
   state.y = mo.y; state.m = mo.m;
 }
 function saveSettings() {
+  /* ログインのアカウントから記録者を取れない端末では書かない。入力の前の値（保存されている設定）へ戻す（欄は止めてある・念のため） */
+  if (!pcCanMark()) { if (state.rid) selectResident(state.rid); else loadState(); return; }
   if (pcKindSave()) return;               /* 別の種類・選びの行のある方の保存は別の枝（pcKindSave）。既定の種類で選びの行の無い方は下の今までの道 */
   var wasConfirmed = state.confirmed;
   state.confirmed = true;                 /* 人が入力し直した時点で確定扱いにする */
@@ -1389,6 +1404,11 @@ function renderHeaderInfo() {
   var byTx = (state.confirmed && state.setBy && state.setAt) ? ('設定：' + pcFmtAt(state.setAt)) : '';
   el.pby.textContent = byTx;                     /* textContent なので名前がタグとして解釈されない */
   el.pby.hidden = !byTx;
+  /* ログインしていない端末では設定の欄を止める（読む・印刷するのは今までどおり） */
+  var lk = !pcCanMark();
+  el.st.disabled = lk; el.no.disabled = lk; el.pv.disabled = lk; el.adoptbtn.disabled = lk;
+  var ksel = document.getElementById('pcKind'); if (ksel) ksel.disabled = lk;
+  var iob = document.getElementById('ioApply'); if (iob) iob.disabled = lk;
   el.st.value = state.start.iso;
   el.no.value = String(state.no);
   el.pv.value = String(state.prev);
@@ -1422,6 +1442,7 @@ function renderHeaderInfo() {
     /* 前日と同じ場所に貼る表になっている＝同一部位への連日貼付。気づかせて止める */
     msg = '⚠ 前日の場所と開始日の場所が同じ' + state.no + '番です。同じ場所へ2日続けて貼る表になります。どちらかを直してください。 ';
   }
+  msg = pcLoginMsg() + msg;
   el.sthint.className = msg ? 'hint warn' : 'hint';
   el.sthint.textContent = msg + base;
 }
@@ -1571,6 +1592,7 @@ function ioOnFile(file) {
 }
 function ioApply() {
   if (!ioPending) return;
+  if (!pcCanMark()) { ioShow('ログインしていないため、読み込めません。メニューからログインしてから読み込んでください。', true); return; }
   /* 押した時点で取り直す（見せてから押すまでの間に、この端末や別のタブで設定が変わっていても上書きしない） */
   var all = readByRes();
   if (all === null) { ioShow('この端末の入居者ごとの設定が読めないため、読み込めません。', true); ioReset(); return; }
@@ -1631,7 +1653,9 @@ document.getElementById('ioFile').addEventListener('change', function (e) { ioOn
 document.getElementById('ioApply').addEventListener('click', ioApply);
 document.getElementById('ioCancel').addEventListener('click', function () { ioReset(); ioShow(''); });
 pcResolveWho();
-window.addEventListener('storage', function (e) { if (!e || !e.key || PC_SESSION_RE.test(e.key)) pcResolveWho(); });
+/* ログインの控えが変わった（ログイン・ログアウト・別のアカウント）時は、前の人の名前を持ち越さず、確かめ直すまで設定を止める */
+window.addEventListener('storage', function (e) { if (!e || !e.key || PC_SESSION_RE.test(e.key)) { pcWhoAcct = ''; pcResolveWho(); } });
+window.addEventListener('online', function () { if (!pcWhoAcct) pcResolveWho(); });   /* 圏外で開いて確かめられなかった端末は、回線が戻ったら確かめ直す */
 document.addEventListener('visibilitychange', function () { if (!document.hidden) pcResolveWho(); });
 /* 端末の用途が現場へ変わったら、届く前の応答を捨てて読み込み直す（CLAUDE.md §2-5。読むスイッチが切の間は今までどおり何もしない）。
    ログインし直した時は、帯が出ていれば読み直す */
@@ -1655,7 +1679,7 @@ window.addEventListener('storage', function (e) {
 el.adoptbtn.addEventListener('click', function () {
   var lg = legacySetting();
   /* 既に設定がある方には使わない（押した時点で取り直して、この方の設定を黙って上書きしない） */
-  if (!state.rid || !lg || state.storeBad || movedTo() || !pcAdoptOk() || resSetting(state.rid)) { render(); return; }
+  if (!pcCanMark() || !state.rid || !lg || state.storeBad || movedTo() || !pcAdoptOk() || resSetting(state.rid)) { render(); return; }
   state.start = lg.start; state.no = lg.no; state.prev = lg.prev;
   saveSettings();
   if (state.canSave) { try { localStorage.setItem(LS_MOVED, state.rid); } catch (e) { /* 次に出ても押した時に再判定する */ } }

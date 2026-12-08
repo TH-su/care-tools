@@ -255,7 +255,7 @@ function device(srv, o) {
     'var DEF_SITES = new Array(8), SITES = DEF_SITES, CYCLE = 8, PC_N1 = 8;',
     'var PKINDS = pcKindsOf(' + J({ kinds: o.kinds === undefined ? KINDS_RAW : o.kinds }) + '), pcKindsBad = false, pcKindCur = 1, pcKindStop = ' + J(!!o.stop) + ';',
     "var state = { rid: '', start: null, no: 1, prev: 0, confirmed: false, canSave: true, storeBad: false, setBy: '', setAt: '', kindSt: '' };",
-    "function pcWho() { return '職員甲'; }",
+    "function pcWho() { return '職員甲'; } function pcCanMark() { return true; }",   /* ログインしている事務所PC（記録者がある）として動かす */
     'var __sel = [];',
     /* 選び直し: 画面と同じく種類と設定を決め直して状態に入れる（描画はしない） */
     'function selectResident(r) { __sel.push(r); state.rid = r; var kr = pcKindFor(r); state.kindSt = kr.st; pcKindCur = kr.kind;'
@@ -478,7 +478,8 @@ const tick = (min) => { clock.now += (min || 30) * 60000; };
   console.log('\n— 7. 画面のつなぎ —');
   {
     const save = grabFn('saveSettings');
-    t('★保存の入口の最初で別の枝（pcKindSave）へ抜ける', /^\nfunction saveSettings\(\) \{\n  if \(pcKindSave\(\)\) return;/.test(save));
+    /* 2026-12-08: 入口の最初はログインの止め（記録者が無ければ書かない・本人指示）。その次で別の枝へ抜ける */
+    t('★保存の入口の最初で別の枝（pcKindSave）へ抜ける（その前はログインの止めだけ）', /^\nfunction saveSettings\(\) \{\n  \/\*[^\n]*\*\/\n  if \(!pcCanMark\(\)\) \{ if \(state\.rid\) selectResident\(state\.rid\); else loadState\(\); return; \}\n  if \(pcKindSave\(\)\) return;/.test(save));
     t('今までの保存の道の文は残る（既定の種類の行・by・at）', /all\[state\.rid\] = \{ start: state\.start\.iso, no: state\.no, prev: state\.prev, by: by, at: at \};/.test(save) && (save.match(/pcPush\(/g) || []).length === 1);
     const ks = grabFn('pcKindSave');
     t('別の種類の保存は 設定の行 → 選びの行（同じ by・at）', /all\[k === 1 \? rid : rid \+ ':pkr'\] = \{ start: state\.start\.iso, no: state\.no, prev: state\.prev, by: by, at: at \};\n\s*all\[rid \+ ':pk'\] = \{ start: state\.start\.iso, no: k, prev: state\.no, by: by, at: at \};/.test(ks));
