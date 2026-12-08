@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-gkwTR4ppx1jFteixi+rCNdjmtJoG2k248gUmP0c+8Xw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-YTu3jBtE3ntzh1xWDwAby6SeyeLd5A1NnlkZr2LCOis='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -8944,11 +8944,43 @@ function careLevelShort_(careLevel) {
   if (!num) return '—';
   return (String(careLevel).indexOf('支援') >= 0) ? ('支' + num) : num;
 }
-// 通所利用曜日 [月,火,水,木,金,土] の真偽配列（日曜は対象外＝要件どおり月〜土）
-function residentDaycareDays_(res) {
-  const d = [false, false, false, false, false, false];
+/* ── 横断一覧の通所の曜日の列（2026-12-08・本人指示「施設情報で変えられない前提は設定へ移す」）──
+   列にする曜日は、施設情報の通所の事業所の営業曜日（offices の通所の days・SUFacility.section('daycareDays')）から作る。
+   ★読み方はデイ利用表の dcrDays_ と同じ決まり（「月」〜「日」の1文字の並び・1つでも崩れていれば全部を既定・並べ替える）。
+     片方を変えたらもう片方も同じにする（check/unit/cs_list_days_test.js が同じ答えになることを確かめる）。
+   ★既定（書いていない・読めない時）は月〜土＝今の6列。番号は週間計画の dayOfWeek（0=月 … 5=土・6=日）。 */
+const CS_DC_DAYS_DEFAULT = [0, 1, 2, 3, 4, 5];
+function csDcDays_() {
+  let v = null;
+  try { v = (window.SUFacility && typeof SUFacility.section === 'function') ? SUFacility.section('daycareDays') : null; } catch (e) { v = null; /* 捨ててよい: 読めない時は既定の曜日 */ }
+  if (!Array.isArray(v) || !v.length || v.length > 7) return CS_DC_DAYS_DEFAULT.slice();
+  const out = [];
+  for (let i = 0; i < v.length; i++) {
+    const d = (typeof v[i] === 'string') ? DAYS_JA.indexOf(v[i].trim()) : -1;
+    if (d < 0 || out.indexOf(d) >= 0) return CS_DC_DAYS_DEFAULT.slice();
+    out.push(d);
+  }
+  return out.sort((a, b) => a - b);
+}
+/* 見出しの曜日の列を営業曜日にそろえる。既定（月〜土）の施設では今の見出しのまま触らない（同じ文字なら何もしない） */
+function csDcDayHead_(days) {
+  const tr = document.querySelector('#rl-table thead tr');
+  if (!tr) return;
+  const ths = Array.from(tr.querySelectorAll('th.rl-day'));
+  const want = days.map(d => DAYS_JA[d]);
+  if (ths.map(th => th.textContent).join('') === want.join('')) return;
+  const before = ths.length ? ths[ths.length - 1].nextElementSibling : null;   // 「負担限度額」の列の前に並べる
+  ths.forEach(th => th.remove());
+  want.forEach(lb => { const th = document.createElement('th'); th.className = 'rl-day'; th.textContent = lb; tr.insertBefore(th, before); });
+}
+// 通所利用曜日の真偽配列（days＝列にする曜日・既定は月〜土。営業曜日でない曜日の予定は列が無いので出さない＝デイ利用表の一覧表と同じ）
+function residentDaycareDays_(res, days) {
+  const cols = Array.isArray(days) ? days : CS_DC_DAYS_DEFAULT;
+  const d = cols.map(() => false);
   ((res && res.events) || []).forEach(ev => {
-    if (ev && ev.serviceType === 'daycare' && ev.dayOfWeek >= 0 && ev.dayOfWeek <= 5) d[ev.dayOfWeek] = true;
+    if (!ev || ev.serviceType !== 'daycare') return;
+    const i = cols.indexOf(ev.dayOfWeek);
+    if (i >= 0) d[i] = true;
   });
   return d;
 }
@@ -8988,10 +9020,14 @@ function renderResidentListTable() {
   const tfoot = $('#rl-tfoot');
   const totalEl = $('#rl-total');
   const list = csVisibleResidents().slice().sort(csResidentSort);   // 施設内→外部・各群ふりがな五十音(プルダウンと同順)
+  const dcDays = csDcDays_();   // 通所の曜日の列（施設情報の営業曜日・既定は月〜土）
+  const dcDefault = dcDays.join() === CS_DC_DAYS_DEFAULT.join();
+  csDcDayHead_(dcDays);
   /* 凡例と注記。単価は報酬マスタから入れ、特定施設なら限度額の列が「—」になる理由も書く。 */
   const desc = $('#rl-desc');
   if (desc) {
-    desc.innerHTML = '各利用者の介護度・負担・利用状況の横断一覧。月〜土＝通所(デイ)利用日に○。'
+    desc.innerHTML = '各利用者の介護度・負担・利用状況の横断一覧。'
+      + (dcDefault ? '月〜土' : escHtml(dcDays.map(d => DAYS_JA[d]).join('・'))) + '＝通所(デイ)利用日に○。'
       + `報酬額＝使用単位数(月)×${escHtml(String(FEE_PER_UNIT))}円（福祉用具は含まない）。`
       /* 想定の意味は必ず式で書く。「実際の請求額」と誤読されると、限度額を超えている方の
          請求根拠として使われかねない（この一覧は参考値であって請求根拠ではない）。 */
@@ -9010,7 +9046,7 @@ function renderResidentListTable() {
   const rlNote = $('#rl-rate-note');
   if (rlNote) rlNote.textContent = '※ ' + RATE_DISCLAIMER;
   if (!list.length) {
-    tbody.innerHTML = '<tr><td id="rl-empty" colspan="15">表示対象の利用者がいません</td></tr>';
+    tbody.innerHTML = `<tr><td id="rl-empty" colspan="${9 + dcDays.length}">表示対象の利用者がいません</td></tr>`;   // 既定（6日）は15
     if (tfoot) tfoot.innerHTML = '';
     if (totalEl) totalEl.innerHTML = '';
     return;
@@ -9026,7 +9062,7 @@ function renderResidentListTable() {
       const cls = s.pct >= 100 ? 'over' : s.pct >= 80 ? 'warn' : 'ok';
       pctCell = `<td class="rl-pct ${cls}">${s.pct.toFixed(1)}%</td>`;
     }
-    const days = residentDaycareDays_(res);
+    const days = residentDaycareDays_(res, dcDays);
     const dayCells = days.map(on => `<td class="rl-day">${on ? '<span class="on">○</span>' : ''}</td>`).join('');
     /* 訪問の区分が介護度と食い違うコマがあれば、氏名セルに件数つきで出す。
        列は増やさない（空行の colspan=15 と A3横印刷の列幅を動かさないため）。
@@ -9063,8 +9099,9 @@ function renderResidentListTable() {
       + '／想定＝負担限度額で頭打ちにした単位から福祉用具を引いた額</span>';
   }
   if (tfoot) {
+    /* 合計の文字の桁は 7＋曜日の列の数（既定の6日で13） */
     tfoot.innerHTML = '<tr>'
-      + '<td class="rl-foot-label" colspan="13">報酬額 合計</td>'
+      + `<td class="rl-foot-label" colspan="${7 + dcDays.length}">報酬額 合計</td>`
       + `<td class="rl-fee">${totalFee.toLocaleString()}</td>`
       + `<td class="rl-fee rl-fee-exp">${totalFeeExp.toLocaleString()}</td>`
       + '</tr>';
