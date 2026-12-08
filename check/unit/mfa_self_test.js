@@ -137,6 +137,7 @@ const F = (id, type, status, name, at) => ({ id, factor_type: type || 'totp', st
     rm[lost[1] === 'a' ? 0 : 1].click();
     await settle();
     t(lost[0] + ': 窓で確かめる（残りの件数を書く）', asked.length === 1 && /残りの 1 件/.test(asked[0]), asked);
+    t(lost[0] + ': 窓に「いま6桁を入れた方は外さない」と書く', /いまログインの画面で6桁を入れた方（手元にある方）は外さないでください/.test(asked[0]));
     const seq = c.calls.map((x) => x[0]);
     t(lost[0] + ': 窓の後に読み直してから外す', seq.indexOf('list', 1) > 0 && seq.indexOf('list', 1) < seq.indexOf('unenroll'), seq);
     t(lost[0] + ': なくした方（' + lost[1] + '）だけを外す', c.calls.filter((x) => x[0] === 'unenroll').map((x) => x[1]).join() === lost[1]);
@@ -228,6 +229,12 @@ const F = (id, type, status, name, at) => ({ id, factor_type: type || 'totp', st
     id = await M.fillPick(wrap, sel, mkClient({ factors: [F('a', 'totp', 'verified', 'A'), F('b', 'totp', 'verified', 'B')] }), 'b');
     t('2件: 欄を出し、2つを選べる', wrap.hidden === false && sel.children.length === 2);
     t('2件: 初めは前に選ばれていた方', id === 'b' && sel.value === 'b');
+    {
+      const two = mkClient({ factors: [F('a', 'totp', 'verified', 'A'), F('b', 'totp', 'verified', 'B')] });
+      const w2 = mkEl('div'), s2 = mkEl('select');
+      const r = await Promise.all([M.fillPick(w2, s2, two, 'a'), M.fillPick(w2, s2, two, 'a')]);
+      t('重なって呼ばれても候補が二重にならない（新しい方だけを使う）', s2.children.length === 2 && w2.hidden === false && r[0] === null && r[1] === 'a', { n: s2.children.length, r });
+    }
     id = await M.fillPick(wrap, sel, mkClient({ listError: true }), 'a');
     t('読めない時: 欄を出さない', wrap.hidden === true && id === null);
   }

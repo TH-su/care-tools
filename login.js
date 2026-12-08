@@ -122,7 +122,7 @@
     wrap.hidden = true;
     if (!window.SUMfaSelf) return;
     var id = null;
-    try { id = await window.SUMfaSelf.fillPick(wrap, $('verify-factor'), SUAuth.client(), st.factorId); } catch (e) { id = null; }
+    try { id = await window.SUMfaSelf.fillPick(wrap, $('verify-factor'), SUAuth.client(), st.factorId); } catch (e) { id = null; if (window.SUErrors) window.SUErrors.note('2段階認証の手段', String(e && e.message || e), 'login.js pickFactor'); }
     if (gen !== pickGen || current !== st) { wrap.hidden = true; return; }
     if (id && wrap.hidden) st.factorId = id;
   }
@@ -142,7 +142,7 @@
       mfaSelf = window.SUMfaSelf.mount(box, SUAuth.client());
       box.hidden = false;
       mfaSelf.reload();
-    } catch (e) { box.hidden = true; mfaSelf = null; }
+    } catch (e) { box.hidden = true; mfaSelf = null; if (window.SUErrors) window.SUErrors.note('2段階認証の手段', String(e && e.message || e), 'login.js selfMfa'); }
   }
   async function refresh() {
     okGen++;

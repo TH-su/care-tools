@@ -58,6 +58,9 @@
     if (/failed to fetch|network|load failed/i.test(m)) return '通信できませんでした。電波・Wi-Fi を確かめてから、もう一度試してください。';
     return 'うまくいきませんでした。少し待ってからもう一度試してください。';
   }
+  function note(where, e) {
+    try { if (window.SUErrors && window.SUErrors.note) window.SUErrors.note('2段階認証の手段', String((e && e.message) || e || ''), 'su-mfa-self.js ' + where); } catch (x) { /* 記録の部品の失敗は画面に出さない */ }
+  }
   async function ask(text) {
     if (window.SUDialog && window.SUDialog.confirm) return !!(await window.SUDialog.confirm(text));
     return !!window.confirm(text);
@@ -76,11 +79,14 @@
   }
 
   /* ── 6桁を入れる画面の「どの認証アプリの6桁か」 ── */
+  var pickGen = 0;
   async function fillPick(wrap, select, client, preferId) {
+    var my = ++pickGen;   // 重なって呼ばれた時は、いちばん新しい呼び出しの答えだけを使う（候補が二重にならない）
     wrap.hidden = true;
     select.replaceChildren();
     var f;
-    try { f = await client.auth.mfa.listFactors(); } catch (e) { return null; }
+    try { f = await client.auth.mfa.listFactors(); } catch (e) { note('選ぶ欄の一覧', e); return null; }
+    if (my !== pickGen) return null;
     if (!f || f.error || !f.data) return null;
     var v = (f.data.totp || []).filter(function (x) { return x.status === 'verified'; });
     if (v.length < 2) return v.length ? v[0].id : null;
@@ -164,7 +170,7 @@
     async function load() {
       var my = ++gen;
       var f;
-      try { f = await client.auth.mfa.listFactors(); } catch (e) { f = { error: e }; }
+      try { f = await client.auth.mfa.listFactors(); } catch (e) { f = { error: e }; note('一覧', e); }
       if (my !== gen) return null;
       if (!f || f.error || !f.data) { list.replaceChildren(); warn.hidden = true; bAdd.hidden = true; note('2段階認証の手段を読めませんでした。少し待ってから開き直してください。'); return null; }
       var p = plan(f.data);
@@ -192,7 +198,7 @@
 
     async function remove(f, n, b) {
       var name = labelOf(f);
-      if (!(await ask('「' + name + '」を外しますか？\n\nなくした・使わなくなった方だけを外してください。外した後は、残りの ' + (n - 1) + ' 件の6桁でログインします。'))) return;
+      if (!(await ask('「' + name + '」を外しますか？\n\nなくした・使わなくなった方だけを外してください。いまログインの画面で6桁を入れた方（手元にある方）は外さないでください。外した後は、残りの ' + (n - 1) + ' 件の6桁でログインします。'))) return;
       b.disabled = true;
       note('');
       try {
@@ -205,7 +211,7 @@
         } else {
           var r = await client.auth.mfa.unenroll({ factorId: f.id });
           if (r && r.error) throw r.error;
-          try { await client.auth.refreshSession(); } catch (e) { /* 外せた後の読み直しの失敗は、次の自動の読み直しに任せる */ }
+          try { await client.auth.refreshSession(); } catch (e) { note('外した後の読み直し', e); }
           note('「' + name + '」を外しました。', 'ok');
           if (opt.onChange) opt.onChange();
         }
@@ -260,7 +266,7 @@
       pending = null;
       clearForm();
       note('');
-      if (id) { try { await client.auth.mfa.unenroll({ factorId: id }); } catch (e) { /* 片付けられなくても、次の登録の前に片付ける */ } }
+      if (id) { try { await client.auth.mfa.unenroll({ factorId: id }); } catch (e) { note('やめた登録の片付け', e); } }
       await load();
     });
 
