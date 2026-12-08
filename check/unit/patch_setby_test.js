@@ -98,7 +98,7 @@ console.log('\n— 保存・読み出し・表示のつなぎ —');
   t('名前は textContent で出す', /el\.pby\.textContent = byTx;/.test(hdr) && !/pby\.innerHTML/.test(SRC));
   t('無い時は hidden（紙の見出しの行は今のまま）', /el\.pby\.hidden = !byTx;/.test(hdr));
   t('紙の欄は既定で hidden', /<span class="by" id="p-by" hidden><\/span>/.test(SRC));
-  t('起動時に職員名を取り直し、ログインの切り替えにも追従', /pcResolveWho\(\);\nwindow\.addEventListener\('storage'[^\n]*pcResolveWho\(\)/.test(SRC) && /visibilitychange[^\n]*pcResolveWho\(\)/.test(SRC));
+  t('起動時に職員名を取り直し、ログインの切り替えにも追従', /pcResolveWho\(\);\n(\/\*[^\n]*\*\/\n)?window\.addEventListener\('storage'[^\n]*pcResolveWho\(\)/.test(SRC) && /visibilitychange[^\n]*pcResolveWho\(\)/.test(SRC));
   t('遅れて返った古い結果は捨てる（世代番号）', /if \(gen !== pcWhoGen\) return;/.test(body('pcResolveWho')));
   const rw = body('pcResolveWho');
   t('ログインの控えが無い時は記録者を空にして止める', /if \(!pcHasLogin\(\)\) \{ pcWhoAcct = ''; pcWhoSt = 'none'; pcWhoShow\(\); return; \}/.test(rw));
@@ -111,7 +111,10 @@ console.log('\n— ログインしていない端末では設定（貼る印）�
   t('保存の入口で、ログインの名前が無ければ書かずに保存済みの値へ戻す',
     /^\s*\/\*[^*]*\*\/\s*if \(!pcCanMark\(\)\) \{ if \(state\.rid\) selectResident\(state\.rid\); else loadState\(\); return; \}/m.test(save.slice(save.indexOf('{') + 1))
     && save.indexOf('pcCanMark()') < save.indexOf('pcKindSave()') && save.indexOf('pcCanMark()') < save.indexOf('setItem'));
-  t('種類を替える時も止める', /if \(!pcCanMark\(\)\) \{ pcSetKind\(pcKindCur\); render\(\); return; \}/.test(body('pcKindPick')));
+  t('種類を替える時も止め、欄の値を今の種類へ戻す', /if \(!pcCanMark\(\)\) \{ var ks0 = document\.getElementById\('pcKind'\); if \(ks0\) ks0\.value = String\(pcKindCur\); render\(\); return; \}/.test(body('pcKindPick')));
+  t('ログインの控えが変わったら前の人の名前を持ち越さず確かめ直す', /PC_SESSION_RE\.test\(e\.key\)\) \{ pcWhoAcct = ''; pcResolveWho\(\); \}/.test(SRC));
+  t('回線が戻ったら、確かめられていない端末は確かめ直す', /addEventListener\('online', function \(\) \{ if \(!pcWhoAcct\) pcResolveWho\(\); \}\)/.test(SRC));
+  t('確かめが8秒返らなければ「確かめられない」にする', /setTimeout\(function \(\) \{ if \(gen === pcWhoGen && !pcWhoAcct && pcWhoSt === 'checking'\) \{ pcWhoSt = 'unknown'; pcWhoShow\(\); \} \}, 8000\);/.test(body('pcResolveWho')));
   t('手入力の設定を移す時も止める', /if \(!pcCanMark\(\) \|\| !state\.rid/.test(SRC));
   t('設定の読み込み（ファイル）も止める', /if \(!pcCanMark\(\)\) \{ ioShow\('ログインしていないため/.test(body('ioApply')));
   const hdr = body('renderHeaderInfo');

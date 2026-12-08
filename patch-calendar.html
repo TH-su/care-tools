@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+3haeaScJ+sZ8XQ9D+VpqhOR/KeU1wI/fMVcK7Pu7uc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-GHaNPQUs1YBG9E/x42OPLAK1IwBLaDA8jZTBtWLvztI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
@@ -469,6 +469,8 @@ function pcResolveWho() {
   var gen = ++pcWhoGen;
   if (!pcHasLogin()) { pcWhoAcct = ''; pcWhoSt = 'none'; pcWhoShow(); return; }
   if (!pcWhoAcct) { pcWhoSt = 'checking'; pcWhoShow(); }
+  /* 確かめが返らないまま止まった時（通信が止まった等）は、8秒で「確かめられない」にする（返ってきたら下で取り直す） */
+  setTimeout(function () { if (gen === pcWhoGen && !pcWhoAcct && pcWhoSt === 'checking') { pcWhoSt = 'unknown'; pcWhoShow(); } }, 8000);
   pcAuthLoad().then(function () { return window.SUAuth ? window.SUAuth.check() : null; }).then(function (st) {
     if (gen !== pcWhoGen) return;
     if (!st || st.status === 'error') { if (!pcWhoAcct) pcWhoSt = 'unknown'; pcWhoShow(); return; }   /* 確かめられない時は前の値のまま（前に取れていなければ止めたまま） */
@@ -844,7 +846,7 @@ function pcProvisional() {
 /* 選ぶ欄で種類を選んだ時。まだ何も書かない（開始日・場所を入れ直した時に saveSettings→pcKindSave が書く）。
    決まっている種類に戻した時は、その方の設定を表示し直す */
 function pcKindPick(v) {
-  if (!pcCanMark()) { pcSetKind(pcKindCur); render(); return; }   /* ログインしていない端末では種類を替えない（欄は止めてある・念のため） */
+  if (!pcCanMark()) { var ks0 = document.getElementById('pcKind'); if (ks0) ks0.value = String(pcKindCur); render(); return; }   /* ログインしていない端末では種類を替えない（欄は止めてある・念のため） */
   var k = parseInt(v, 10);
   if (!(k === 1 || pcKindIn(PKINDS, k)) || !pcKindUiOn()) { pcSetKind(pcKindCur); return; }
   var kr = pcKindFor(state.rid);
@@ -1651,7 +1653,9 @@ document.getElementById('ioFile').addEventListener('change', function (e) { ioOn
 document.getElementById('ioApply').addEventListener('click', ioApply);
 document.getElementById('ioCancel').addEventListener('click', function () { ioReset(); ioShow(''); });
 pcResolveWho();
-window.addEventListener('storage', function (e) { if (!e || !e.key || PC_SESSION_RE.test(e.key)) pcResolveWho(); });
+/* ログインの控えが変わった（ログイン・ログアウト・別のアカウント）時は、前の人の名前を持ち越さず、確かめ直すまで設定を止める */
+window.addEventListener('storage', function (e) { if (!e || !e.key || PC_SESSION_RE.test(e.key)) { pcWhoAcct = ''; pcResolveWho(); } });
+window.addEventListener('online', function () { if (!pcWhoAcct) pcResolveWho(); });   /* 圏外で開いて確かめられなかった端末は、回線が戻ったら確かめ直す */
 document.addEventListener('visibilitychange', function () { if (!document.hidden) pcResolveWho(); });
 /* 端末の用途が現場へ変わったら、届く前の応答を捨てて読み込み直す（CLAUDE.md §2-5。読むスイッチが切の間は今までどおり何もしない）。
    ログインし直した時は、帯が出ていれば読み直す */
