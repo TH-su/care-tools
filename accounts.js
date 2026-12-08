@@ -186,6 +186,19 @@ if (!window.SUDialog) window.SUDialog = {
     if (role === 'field' && window.SUAccountsEnroll && window.SUAccountsEnroll.refresh) window.SUAccountsEnroll.refresh();
   });
 
+  // 自分の2段階認証の手段（予備の認証アプリの登録・なくした手段を外す）。ここに来るのは2段階認証を済ませた管理者だけ（my_account が判定）
+  function mfaSelf() {
+    var sec = $('sec-mfa-self');
+    if (!sec || !window.SUMfaSelf) return;
+    try {
+      window.SUMfaSelf.mount($('mfa-self-box'), SUAuth.client()).reload();
+      sec.hidden = false;
+    } catch (e) {
+      sec.hidden = true;
+      if (window.SUErrors) window.SUErrors.note('2段階認証の手段', String(e && e.message || e), 'accounts.js mfaSelf');
+    }
+  }
+
   async function start() {
     view('loading');
     try {
@@ -215,6 +228,7 @@ if (!window.SUDialog) window.SUDialog = {
       if (window.SUAccountsEnroll) window.SUAccountsEnroll.show();   // 端末登録の QR（2026-11-08・accounts-enroll.js）
       if (window.SUAccountsMfa) window.SUAccountsMfa.show();         // 2段階認証を外す（2026-12-05・accounts-mfa.js）
       if (window.SUAccountsHistory) window.SUAccountsHistory.show(); // 取り消し・2段階認証を外した記録（2026-12-06・accounts-history.js）
+      mfaSelf();                                                     // 自分の2段階認証の手段・予備の認証アプリ（2026-12-08・su-mfa-self.js）
     } catch (e) {
       $('gate-why').textContent = friendly(e);
       view('gate');
