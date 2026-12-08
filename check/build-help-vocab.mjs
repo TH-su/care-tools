@@ -2,6 +2,7 @@
  *
  *   node check/build-help-vocab.mjs            … help-vocab.js を書き直す
  *   node check/build-help-vocab.mjs --check    … 書き直さず、今の help-vocab.js と同じかだけを見る（違えば終了コード 1）
+ *   node check/build-help-vocab.mjs --stdout   … 書かずに、作った中身を標準出力へ出す
  *   node check/build-help-vocab.mjs --bump YYYY-MM-DD … 書き直して中身が変わった時だけ、読み込む画面（help.html・shadow-check.html）の
  *                                                      help-vocab.js の ?v= をその日に上げる（同じ日にもう上げてあれば .2 …）
  *
@@ -30,6 +31,7 @@ const require = createRequire(import.meta.url);
 const C = require(path.join(ROOT, 'help-find-calc.js'));
 const OUT = path.join(ROOT, 'help-vocab.js');
 const CHECK = process.argv.includes('--check');
+const STDOUT = process.argv.includes('--stdout');   // 書かずに中身を出す（試験が、秘密の名簿の有無で中身が変わらないことを確かめる）
 const bi = process.argv.indexOf('--bump'), BUMP = bi > 0 && /^\d{4}-\d{2}-\d{2}$/.test(process.argv[bi + 1] || '') ? process.argv[bi + 1] : '';
 if (bi > 0 && !BUMP) { console.error('--bump の後に YYYY-MM-DD を書いてください'); process.exit(2); }
 
@@ -96,7 +98,9 @@ ${rows.join(',\n')}
   else if (root && !root.HelpVocab) root.HelpVocab = V;
 })(typeof window !== 'undefined' ? window : this);
 `;
-if (CHECK) {
+if (STDOUT) {
+  process.stdout.write(body);
+} else if (CHECK) {
   const cur = fs.existsSync(OUT) ? fs.readFileSync(OUT, 'utf8') : '';
   if (cur !== body) { console.log('help-vocab.js が画面と合っていません（node check/build-help-vocab.mjs で作り直す）'); process.exit(1); }
   console.log('help-vocab.js は画面と同じです（' + words.length + '語）');

@@ -19,6 +19,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const C = require(path.join(ROOT, 'help-find-calc.js'));
 const V = require(path.join(ROOT, 'help-vocab.js'));
+const VOCAB_SRC = read('help-vocab.js');
 const ALIAS = require(path.join(ROOT, 'help-alias.js'));
 const H = read('help.html');
 let ok = 0, ng = 0;
@@ -68,9 +69,21 @@ t('節の並びは、使い方に節のある画面の印だけ', V.every((p) =>
     B.includes("f !== 'help.html'") && code.includes('<select') && code.includes('<script') && !/placeholder/i.test(code));
   t('作る道具は実名の一覧・氏名の指紋で語を外さない（外すと公開の画面から作り直した一覧との差で、当たった語が分かるため）',
     !/resident_fp|names\.local|SU_NAME_GUARD_FILE|spawnSync/.test(code));
-  let same = false, out = '';
-  try { out = require('child_process').execFileSync('node', [path.join(ROOT, 'check', 'build-help-vocab.mjs'), '--check'], { cwd: ROOT, encoding: 'utf8', env: Object.assign({}, process.env, { RESIDENT_FP_LIB: '/nonexistent' }) }); same = true; } catch (e) { out = String(e.stdout || e.message); }
-  t('一覧は公開している画面だけから決まる（今の画面から作り直すと同じ・どの Mac でも同じ）', same, out.trim());
+  /* 秘密の名簿（実名の一覧・入居者の氏名の指紋）があっても無くても、作る中身は同じ（公開の画面だけで決まる）。
+     ★今の help-vocab.js と今の画面の一致は見ない（ほかの PR が画面の文を変えるたびに落ちるため。一覧は毎週の定期タスクが作り直す） */
+  const cp = require('child_process'), os = require('os');
+  const tmpN = fs.mkdtempSync(path.join(os.tmpdir(), 'help-vocab-names-'));
+  let a = '', b = '';
+  try {
+    const nf = path.join(tmpN, 'names.txt');
+    fs.writeFileSync(nf, V.slice(0, 20).map((p) => p[0]).join('\n') + '\n');   /* 一覧の語を「名簿」に書いても外されない */
+    const envOf = (extra) => Object.assign({}, process['env'], extra);
+    const run = (extra) => cp.execFileSync('node', [path.join(ROOT, 'check', 'build-help-vocab.mjs'), '--stdout'], { cwd: ROOT, encoding: 'utf8', env: envOf(extra) });
+    a = run({ RESIDENT_FP_LIB: '/nonexistent', SU_NAME_GUARD_FILE: '/nonexistent' });
+    b = run({ SU_NAME_GUARD_FILE: nf });
+  } finally { fs.rmSync(tmpN, { recursive: true, force: true }); }
+  t('一覧は公開している画面だけから決まる（実名の一覧・氏名の指紋の有無で中身が変わらない）', a.length > 1000 && a === b, [a.length, b.length]);
+  t('作った中身を出すだけの時は、今の help-vocab.js を書き換えない', fs.readFileSync(path.join(ROOT, 'help-vocab.js'), 'utf8') === VOCAB_SRC);
 }
 
 console.log('\n— B. 見つからなかった言葉の数え方 —');
