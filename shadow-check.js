@@ -1329,7 +1329,11 @@ if (!window.SUDialog) window.SUDialog = {
     // ボタンの文言: 切の間は開いても送らないことが分かる形にする
     var go = $('pt-open');
     if (go) go.textContent = swOn ? '貼り薬カレンダーを開く（送り直す）' : '貼り薬カレンダーを開く（送るスイッチが切のため、送りません）';
-    if (!gap) {
+    if (!gap && ng.length) {
+      // 断られた方は差の記録で差と数える（su-cutover-gate.js の patchDiffs）ので、緑の「差は0件」にしない（反証レビュー 2026-12-08）
+      v.className = 'msg warn';
+      v.textContent = 'この端末の控えとサーバーの差は0件ですが、形の違いで断られた設定が ' + ng.length + '件あります。貼り薬カレンダーで設定を直すまで、差の記録では差ありと数えます。';
+    } else if (!gap) {
       v.className = 'msg ok';
       v.textContent = 'この端末の控えとサーバーの差は0件です。';
     } else if (!swOn) {
@@ -1356,6 +1360,21 @@ if (!window.SUDialog) window.SUDialog = {
       ul.appendChild(li);
     });
     if (items.length > PT_LIST_MAX) ul.appendChild(el('li', null, 'ほか ' + (items.length - PT_LIST_MAX) + '件'));
+    await notePatchDiff(sb, kk, d);
+  }
+  /* 貼り薬の差を日ごとに残し（統合 0185・管理者だけ）、差0が続いた日数を出す（2026-12-08 本人指示）。
+   * 残すのは件数だけ（入居者ID は送らない）。残せない・読めない時も見比べの表示は止めず、日数は「—」 */
+  async function notePatchDiff(sb, kk, d) {
+    if (!(me && me.role === 'admin')) return;
+    var days = '—';
+    try {
+      // 部品が読めない時・今日の分を残せなかった時は、昨日までの日数を出さない（今日の差を無視した日数を見せない・反証レビュー 2026-12-08）
+      if (window.SUCutGate && await noteDiff(sb, 'patch', SUCutGate.patchDiffs(d))) {
+        var r = await sb.rpc('shadow_diff_days', { p_days: 14 });
+        if (r && !r.error && r.data && Array.isArray(r.data.rows)) days = SUCutGate.streak(r.data.rows, 'patch', SUCutGate.jstDay(Date.now())).days;
+      }
+    } catch (e) { /* 読めなくても見比べの表示は続ける */ }
+    kk.appendChild(kpi('差0が続いた日数（14日まで）', days, days === '—' ? '' : '日'));
   }
 
   /* 入居者マスタの全項目の写し（統合 0034・2026-10-29 代表者の決定5）: 管理者がボタンを押した時だけ、su-res-full.js で
@@ -2899,11 +2918,12 @@ if (!window.SUDialog) window.SUDialog = {
   var gateIn = null;
   /* 差の件数を日ごとに残す（事務所・管理者・統合 0055）。0055 の前・断られた時も見比べの表示は止めない */
   async function noteDiff(sb, kind, n) {
-    if (!(me && me.role === 'admin')) return;   // 残せるのは管理者だけ（統合 0058・事務所が「差0件」を作れないように）
+    if (!(me && me.role === 'admin')) return false;   // 残せるのは管理者だけ（統合 0058・事務所が「差0件」を作れないように）
     try {
       var r = await sb.rpc('shadow_diff_note', { p_kind: kind, p_diffs: n });
       if (r && r.error && dbErrKind(r.error) === 'missing') notePrep('shadow_diff_note');
-    } catch (e) { /* 残せなくても見比べの表示は続ける */ }
+      return !!(r && !r.error);   // 残せたか（貼り薬の日数だけが使う・ほかの呼び出しは答えを見ない）
+    } catch (e) { /* 残せなくても見比べの表示は続ける */ return false; }
   }
   async function readFlowRuns() {
     var ctl = new AbortController(), tm = setTimeout(function () { ctl.abort(); }, 15000);

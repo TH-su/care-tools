@@ -197,7 +197,7 @@ const ST = (x, s) => Object.assign({ ok: true, days: 400, rows: 21000, firstDay:
     for (const st of combos) { const w = await run({ status: st }); if (!/Google と同じ/.test(V(w).textContent) && w.env.noted.some(([, n]) => n === 0)) bad++; }
     t('I 警告・知らせが出る組み合わせで0件を残さない', bad === 0, bad);
     t('I 起動の時は写しの欄を読んだ直後に残す（表を読む前）', /try \{ await loadHb\(sb\); \}[^\n]*\n\s*try \{ await noteHb\(sb\); \}/.test(SRC) && SRC.indexOf('await noteHb(sb)') < SRC.indexOf('try { await loadGate(sb); }'));
-    t('I 残すのは管理者だけ（noteDiff の守りを通る）', /async function noteHb\(sb\)[\s\S]*?await noteDiff\(sb, 'hb', n\)/.test(SRC) && /async function noteDiff\(sb, kind, n\) \{\n\s*if \(!\(me && me\.role === 'admin'\)\) return;/.test(SRC));
+    t('I 残すのは管理者だけ（noteDiff の守りを通る）', /async function noteHb\(sb\)[\s\S]*?await noteDiff\(sb, 'hb', n\)/.test(SRC) && /async function noteDiff\(sb, kind, n\) \{\n\s*if \(!\(me && me\.role === 'admin'\)\) return(?: false)?;/.test(SRC));
   }
   console.log('\n合格 ' + pass + ' / 不合格 ' + fail);
   process.exit(fail ? 1 : 0);
