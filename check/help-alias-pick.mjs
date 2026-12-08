@@ -4,8 +4,12 @@
  *
  *   <回数のJSON>: [{"v": "v-…", "n": 回数}, …]（共通 DB の help_miss_words を語の印ごとに足したもの・多い順でなくてよい）
  *   出力（標準出力の JSON）: { picked: [{w, v, n, sec}], skipped: [{w|v, n, why}] }
- *     why: unknown（今の語の一覧に無い印）・deny（氏名・病名に当たりうる語）・already（もう言い換えにある）・
- *          skip（--skip のファイルに書いた語＝入居者の氏名の指紋に当たった語や、人が氏名・病名と見た語）・found（今の使い方でもう見つかる）・no-sec（使い方に節のある画面に出ない語＝節の文を足す候補）・not-hit（足しても見つからない）
+ *     why: unknown（今の語の一覧に無い印）・deny（氏名・病名に当たりうる語・ひらがなで始まる語）・already（もう言い換えにある）・
+ *          skip（--skip のファイルに書いた語か語の印＝入居者の氏名の指紋に当たった語・人が氏名・病名と見た語・前に代表者が閉じた PR の語）・
+ *          no-sec（使い方に節のある画面に出ない語＝節の文を足す候補）・multi-sec（節のある画面の2つ以上に出る語＝どの節か決められない）・
+ *          overlap（この語を含むほかの語が別の画面の語で、足すとその語まで別の節に当たってしまう）・not-hit（足しても見つからない）
+ *   ★「語だけで探せばもう見つかる」語も外さない。回数は「入居者マスタを見たい」のような長い言葉の中の語に付くので、
+ *     語だけで当たっても長い言葉は見つかっていない（反証レビュー 2026-12-08）。
  *   --apply: picked を help-alias.js の末尾に足し、help.html の help-alias.js の ?v= を --date（既定は今日・日本時間）に上げる。
  *            同じ日にもう上げてあれば .2 を付ける。足した後に、本物の help.html で全部「見つかった」に入るかを確かめ、入らない語は足さない。
  *
@@ -56,6 +60,8 @@ for (const r of rows) {
 const order = [...sum.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
 const have = new Set(ALIAS.map((p) => C.norm(p[0])));
 const skipSet = new Set(args.skip && fs.existsSync(args.skip) ? fs.readFileSync(args.skip, 'utf8').split('\n').map((x) => C.norm(x)).filter(Boolean) : []);
+/* 語ごとの画面（節）。足す語を含むほかの語が、その節に無い画面の語なら overlap */
+const secsOf = (p) => (p[1] || '').split(' ').filter(Boolean);
 if (args.skip && !fs.existsSync(args.skip)) { console.error('--skip のファイルがありません'); process.exit(2); }
 const picked = [], skipped = [];
 for (const [v, n] of order) {
@@ -64,11 +70,14 @@ for (const [v, n] of order) {
   if (!p) { skipped.push({ v, n, why: 'unknown' }); continue; }
   const w = p[0];
   if (C.denyWord(w)) { skipped.push({ w, n, why: 'deny' }); continue; }
-  if (skipSet.has(w)) { skipped.push({ w, n, why: 'skip' }); continue; }
+  if (/^[ぁ-ゟー]/.test(w)) { skipped.push({ w, n, why: 'deny' }); continue; }
+  if (skipSet.has(w) || skipSet.has(v)) { skipped.push({ v, n, why: 'skip' }); continue; }
   if (have.has(w)) { skipped.push({ w, n, why: 'already' }); continue; }
-  if (C.search(IDX, w, '', ALIAS).list.length) { skipped.push({ w, n, why: 'found' }); continue; }
-  const sec = (p[1] || '').split(' ').filter((s) => s && SECS.has(s))[0];
-  if (!sec) { skipped.push({ w, n, why: 'no-sec' }); continue; }
+  const secs = secsOf(p).filter((s) => SECS.has(s));
+  if (!secs.length) { skipped.push({ w, n, why: 'no-sec' }); continue; }
+  if (secs.length > 1) { skipped.push({ w, n, why: 'multi-sec' }); continue; }
+  const sec = secs[0];
+  if (V.some((q) => q[0] !== w && q[0].includes(w) && !secsOf(q).includes(sec))) { skipped.push({ w, n, why: 'overlap' }); continue; }
   const r = C.search(IDX, w, '', ALIAS.concat([[w, sec]])), k = C.countKey(w, r);
   if (!k || k.k !== 'hit') { skipped.push({ w, n, why: 'not-hit' }); continue; }
   picked.push({ w, v, n, sec });

@@ -1,12 +1,14 @@
 /* 使い方の「見つからなかった言葉」の語の一覧（help-vocab.js）と節の言い換え（help-alias.js）の試験（2026-12-08 本人の決定 1）。
  * 架空データだけを使う。実行: node check/unit/help_alias_test.js
  * 確かめること:
- *   A 語の一覧: 形・印の重なり無し・印が語だけから決まる・氏名や病名に当たりうる語（denyWord）とひらがなだけの語が無い
+ *   A 語の一覧: 形・印の重なり無し・印が語だけから決まる・氏名や病名に当たりうる語（denyWord）とひらがなで始まる語が無い・
+ *     一覧は公開している画面だけから決まる（作り直すと同じになる・実名の一覧や氏名の指紋で外さない＝外した語が差で分からない）
  *   B 見つからなかった言葉の数え方: 一覧の語を含む時だけ語の印（v-…）。一覧に無い言葉・止める語は数えない。打った文字は印にも控えにも入らない
  *   C 語の控え（su_help_w）の読み直し・足し方・送る行・引き方
  *   D 言い換え: help-alias.js の全部の語が、本物の help.html で「見つかった」に入る（言い換えを外すと見つからない語は、足した後に見つかる）。
  *     語は一覧にあり・止める語でなく・節は help-sec.js と help.html にある。言い換えだけで当たった時の数える印は alias
- *   E 仕組み: 今「見つからなかった」に入る一覧の語を、言い換えに足すと次から「見つかった」に入る（help-alias.js が空でも確かめる）
+ *   E 仕組み: 今「見つからなかった」に入る一覧の語を、言い換えに足すと次から「見つかった」に入る（help-alias.js が空でも確かめる）。
+ *     足してもその語を含むほかの一覧の語が別の節に当たらない。選ぶ道具（help-alias-pick.mjs）は節が2つ以上の語・ほかの語を巻き込む語・外す語（印でも）を選ばない
  *   F メニューの送る部品が語の控えを help_miss_note へ送る・関数が無い時は控えたまま
  *   G 読み込み: help.html は一覧と言い換えを help-find.js より前に、写しの見比べは一覧を help-stats.js より前に読む。公開の許可リスト */
 'use strict';
@@ -53,8 +55,8 @@ t('語は正規化した形で、重ならない', V.every((p) => C.norm(p[0]) =
 }
 t('語の印は語だけから決まる（並びや一覧の作り直しで変わらない）', C.vocabId('ケアマネ一覧') === C.vocabId('ケアマネ一覧') && C.vocabId(' ケアマネ一覧 ') === C.vocabId('ケアマネ一覧') && C.vocabId('ケアマネ一覧') !== C.vocabId('居室一覧'));
 {
-  const bad = V.filter((p) => C.denyWord(p[0]) || /^[ぁ-ゟー]+$/.test(p[0]));
-  t('一覧に氏名・病名に当たりうる語・ひらがなだけの語が無い', bad.length === 0, bad.slice(0, 5));
+  const bad = V.filter((p) => C.denyWord(p[0]) || /^[ぁ-ゟー]/.test(p[0]) || /^[\u3400-\u9fff]{7,}$/.test(p[0]));
+  t('一覧に氏名・病名に当たりうる語・ひらがなで始まる語（「を出す」のような助詞で始まる断片）・漢字だけで7字以上の語が無い', bad.length === 0, bad.slice(0, 5));
 }
 t('止める語の型: 敬称・病名の終わり・剤形・長すぎる語', ['見本甲様', '見本乙さん', '糖尿病', '肺炎', '高血圧', '認知症', 'アムロジピン錠', '5mg', 'あいうえおかきくけこさしす'].every((w) => C.denyWord(w))
   && !C.denyWord('ケアマネ一覧') && !C.denyWord('居室一覧') && !C.denyWord('pdf'));
@@ -63,6 +65,11 @@ t('節の並びは、使い方に節のある画面の印だけ', V.every((p) =>
   const B = read('check/build-help-vocab.mjs'), code = B.replace(/^ \*.*$/gm, '');
   t('作る道具は使い方の頁（架空の見本）・選択肢・スクリプトの文・入力の見本を読まない',
     B.includes("f !== 'help.html'") && code.includes('<select') && code.includes('<script') && !/placeholder/i.test(code));
+  t('作る道具は実名の一覧・氏名の指紋で語を外さない（外すと公開の画面から作り直した一覧との差で、当たった語が分かるため）',
+    !/resident_fp|names\.local|SU_NAME_GUARD_FILE|spawnSync/.test(code));
+  let same = false, out = '';
+  try { out = require('child_process').execFileSync('node', [path.join(ROOT, 'check', 'build-help-vocab.mjs'), '--check'], { cwd: ROOT, encoding: 'utf8', env: Object.assign({}, process.env, { RESIDENT_FP_LIB: '/nonexistent' }) }); same = true; } catch (e) { out = String(e.stdout || e.message); }
+  t('一覧は公開している画面だけから決まる（今の画面から作り直すと同じ・どの Mac でも同じ）', same, out.trim());
 }
 
 console.log('\n— B. 見つからなかった言葉の数え方 —');
@@ -111,7 +118,10 @@ t('言い換えは [語, 節] の組の並び', Array.isArray(ALIAS) && ALIAS.ev
 console.log('\n— E. 足すと次から「見つかった」に入る仕組み —');
 {
   /* 今「見つからなかった」に入る一覧の語（節つき）を、ためしに言い換えに足す */
-  const misses = V.filter((p) => p[1] && SECS.has(p[1].split(' ')[0]) && !C.search(IDX, p[0], '', ALIAS).list.length).slice(0, 10);
+  /* 選ぶ道具と同じ決まり: 節のある画面が1つだけ・この語を含むほかの語がみな同じ節の画面の語 */
+  const secsOf = (p) => (p[1] || '').split(' ').filter(Boolean);
+  const pickable = (p) => { const ss = secsOf(p).filter((x) => SECS.has(x)); return ss.length === 1 && !V.some((q) => q[0] !== p[0] && q[0].includes(p[0]) && !secsOf(q).includes(ss[0])); };
+  const misses = V.filter((p) => pickable(p) && !C.search(IDX, p[0], '', ALIAS).list.length).slice(0, 10);
   t('今「見つからなかった」に入る一覧の語がある（ためす材料）', misses.length >= 3, misses.length);
   const extra = ALIAS.concat(misses.map((p) => [p[0], p[1].split(' ')[0]]));
   for (const [w, s] of misses) {
@@ -128,6 +138,41 @@ console.log('\n— E. 足すと次から「見つかった」に入る仕組み 
   }
   t('言い換えの印 alias は共通 DB の印の形', /^[a-z][a-z0-9-]{0,23}$/.test('alias'));
   t('ほかの言葉の当たりは言い換えで変わらない（「保存できない」は save のまま）', C.countKey('保存できない', C.search(IDX, '保存できない', '', extra)).t === 'save');
+  {
+    /* 足した語を含むほかの一覧の語は、足しても別の画面の節に当たらない（「4列」を足して「階別4列」が別の画面の節に当たる、を起こさない） */
+    const bad = [];
+    for (const [w, s] of misses) {
+      for (const q of V) {
+        if (q[0] === w || !q[0].includes(w)) continue;
+        const b = new Set(C.search(IDX, q[0], '', ALIAS).list.map((x) => x.sec));
+        const a = C.search(IDX, q[0], '', extra).list.map((x) => x.sec).filter((x) => !b.has(x) && !secsOf(q).includes(x));
+        if (a.length) bad.push([w, q[0], a[0]]);
+      }
+    }
+    t('足した語を含むほかの一覧の語は、別の画面の節に当たらない', bad.length === 0, bad.slice(0, 3));
+  }
+  {
+    /* 選ぶ道具を架空の回数で動かす（--apply なし・書かない） */
+    const multi = V.find((p) => secsOf(p).filter((x) => SECS.has(x)).length > 1);
+    const over = V.find((p) => { const ss = secsOf(p).filter((x) => SECS.has(x)); return ss.length === 1 && V.some((q) => q[0] !== p[0] && q[0].includes(p[0]) && !secsOf(q).includes(ss[0])); });
+    const good = misses[0], good2 = misses[1];
+    const hitAlone = V.find((p) => pickable(p) && C.search(IDX, p[0], '', ALIAS).list.length && !ALIAS.some((a) => a[0] === p[0]));
+    const os = require('os'), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'help-alias-pick-'));
+    try {
+      const rows = [multi, over, good, good2, hitAlone].filter(Boolean).map((p, i) => ({ v: C.vocabId(p[0]), n: 50 - i }));
+      fs.writeFileSync(path.join(tmp, 'rows.json'), JSON.stringify(rows));
+      fs.writeFileSync(path.join(tmp, 'skip.txt'), good2 ? C.vocabId(good2[0]) + '\n' : '');
+      const out = JSON.parse(require('child_process').execFileSync('node', [path.join(ROOT, 'check', 'help-alias-pick.mjs'), '--rows', path.join(tmp, 'rows.json'), '--skip', path.join(tmp, 'skip.txt')], { cwd: ROOT, encoding: 'utf8' }));
+      const why = (p) => { const v = C.vocabId(p[0]); const k = out.skipped.find((x) => x.v === v || x.w === p[0]); return k ? k.why : (out.picked.some((x) => x.v === v) ? 'picked' : ''); };
+      t('選ぶ道具: 架空の材料がそろう（節が2つ以上の語・ほかの語を巻き込む語・見つからない語2つ・語だけなら見つかる語）', !!(multi && over && good && good2 && hitAlone));
+      if (multi) t('選ぶ道具: 節のある画面が2つ以上の語は選ばない（multi-sec）', why(multi) === 'multi-sec', why(multi));
+      if (over) t('選ぶ道具: 足すとほかの語を別の節へ巻き込む語は選ばない（overlap）', why(over) === 'overlap', why(over));
+      if (good) t('選ぶ道具: 見つからない、節が1つの語は選ぶ', why(good) === 'picked', why(good));
+      if (good2) t('選ぶ道具: 外す語のファイルに語の印で書いた語は選ばず、出す時も語を書かない（skip）',
+        why(good2) === 'skip' && out.skipped.filter((x) => x.why === 'skip').every((x) => !('w' in x)), out.skipped);
+      if (hitAlone) t('選ぶ道具: 語だけで探せば見つかる語も選ぶ（回数は長い言葉の中の語に付くため）', why(hitAlone) === 'picked', why(hitAlone));
+    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  }
 }
 
 console.log('\n— F. メニューの送る部品 —');
