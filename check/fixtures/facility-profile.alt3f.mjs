@@ -35,7 +35,7 @@ export default {
   mealTimes: { breakfast: '07:30', lunch: '11:45', snack: '14:30', dinner: '17:45' },
   daycareNotes: { lunchPlace: '東食堂', dayPlace: '西館' },
   patchCalendar: { drug: '架空そよ風テープ', sites: [{ name: '左の胸', short: '左胸' }, { name: '右の胸', short: '右胸' }, { name: '左の上腕', short: '左腕' }, { name: '右の上腕', short: '右腕' }] },
-  visitingClinics: [{ name: '架空そよ風医院', aliases: ['そよ風医院'] }],
+  visitingClinics: [{ name: '架空そよ風医院', aliases: ['架空そよ風'] }],
   roomPlan: {
     f1: { title: '居室の割り当て（東一階）', align: 'left', ar: [800, 400], cols: [40, 180, 180, 180, 40], rows: [40, 200, 160],
       cells: [{ r: 1, rs: 1, c: 1, room: '101' }, { r: 1, rs: 1, c: 2, room: '102' }, { r: 1, rs: 1, c: 3, room: '103' }] },
