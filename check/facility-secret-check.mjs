@@ -179,6 +179,13 @@ export function checkFacilityProfile(text, sampleText) {
       && [...w].length >= 1 && [...w].length <= 4 && w.trim() === w && !/[\u0000-\u001f\u007f{}]/.test(w);
     if (!ok) ng('daycareOutside', '{"label": "外部"} の形で、label だけを1〜4字（前後の空白・改行・{ } なし）で書いてください（崩れているとデイ利用表は外部の区画を作らず、今のまま出します）');
   }
+  /* デイ利用表の送迎表を使うか（2026-12-08）。読む画面（dcr-tr-calc.js の enabledOf）と同じ決まり: { use: true|false } の1つだけ。
+     崩れていると画面は黙って「送迎あり」（送迎表のタブを出す）に戻るので、ここで止める（値は出さない） */
+  if ('daycareTransport' in p) {
+    const v = p.daycareTransport;
+    const ok = isObj(v) && Object.keys(v).length === 1 && Object.keys(v)[0] === 'use' && typeof v.use === 'boolean';
+    if (!ok) ng('daycareTransport', '{"use": false} の形で、use だけを true か false で書いてください（送迎の無い施設は false。崩れているとデイ利用表は送迎表のタブを出します）');
+  }
   /* 貼り薬カレンダーの薬の名前・貼る場所・別の種類（2026-11-18 第8回の監査の気づき2）。読む画面（patch-calendar.html の pcCfgOf・pcKindsOf）の
      関数そのものを切り出して使う（同じ決まりを2か所に書かない）。崩れていると画面は黙って既定（今の1種類・背中8箇所）に戻る・kinds だけ捨てるので、ここで止める（値は出さない） */
   if ('patchCalendar' in p) {
