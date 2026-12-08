@@ -61,14 +61,17 @@ function env(opt) {
     return sh;
   };
   const els = { roomSheet_f1: mk('roomSheet_f1'), roomSheet_f2: mk('roomSheet_f2') };
+  if (opt.f3) els.roomSheet_f3 = mk('roomSheet_f3');   /* 3階建ての施設（間取りの f3）＝描いた紙は3枚（2026-12-08） */
   const b = { Math, Number, String, Object, Array, isFinite, parseFloat, JSON,
     $: (id) => els[id] || null,
+    /* 描いた居室一覧の紙（.rp-sheet#roomSheet_<鍵>）を描いた順に返す（roomSheetEls_ が読む） */
+    document: { querySelectorAll: (sel) => (sel === '.rp-sheet[id^="roomSheet_"]' ? Object.keys(els).map((k) => els[k]) : []) },
     roomPlanData: () => opt.plan || plan(),
     roomOccupants: () => opt.occ || {},
     els, sets };
   vm.createContext(b);
   vm.runInContext([cutF(RM, 'rpNum_'), line(RM, /var RP_EM_HALF=0\.62, RP_SAFE=0\.95, RP_PX_MIN=5, RP_PX_MAX=26;/),
-    cutF(RM, 'rpEmLen_'), cutF(RM, 'roomFontPx_'), cutF(RM, 'fitRoomSheets'),
+    cutF(RM, 'rpEmLen_'), cutF(RM, 'roomFontPx_'), cutF(RM, 'roomSheetEls_'), cutF(RM, 'fitRoomSheets'),
     line(RM, /var roomFitWait_=false;/), cutF(RM, 'fitRoomScreen_')].join('\n'), b);
   return b;
 }
@@ -136,6 +139,11 @@ console.log('\n— 3. 当て方（2枚とも同じ割合・窓の幅に関係し
   const f = b.roomFontPx_(plan(), occ, PW);
   t('計算した大きさを、紙の幅に対する割合で2枚とも同じに当てる', rs[0].size === f && b.els.roomSheet_f1.vars['--rpk'] === String(kOf(f)) && b.els.roomSheet_f2.vars['--rpk'] === String(kOf(f)), [rs[0], b.els.roomSheet_f1.vars]);
   t('採寸の後は元の幅・余白へ戻す', b.els.roomSheet_f1.style.width === '' && b.els.roomSheet_f1.style.padding === '');
+  t('2階建ての施設（間取り f1・f2）では今までどおり2枚を測る', rs.length === 2, rs.length);
+  /* 3階建ての施設（間取りの f3・2026-12-08）: 3枚目も同じ割合で当て、採寸の結果に入る（以前は1階・2階の2枚だけだった） */
+  const b3 = env({ occ, f3: true });
+  const rs3 = b3.fitRoomSheets();
+  t('★3階建ての施設では3枚とも測り、3枚目にも同じ割合を当てる', rs3.length === 3 && b3.els.roomSheet_f3.vars['--rpk'] === b3.els.roomSheet_f1.vars['--rpk'] && b3.els.roomSheet_f3.style.width === '', [rs3.length, b3.els.roomSheet_f3.vars]);
   const p = b.fitRoomSheets({ wPx: PW, hPx: PH });
   t('★紙（su-print の用紙）でも同じ大きさ・同じ割合', p[0].size === f && b.els.roomSheet_f1.vars['--rpk'] === String(kOf(f)), p[0]);
   /* 紙の高さに入らない（表題が高い）時だけ下げる */
@@ -149,7 +157,10 @@ console.log('\n— 3. 当て方（2枚とも同じ割合・窓の幅に関係し
   const rft = withFt.fitRoomSheets();
   t('★紙の高さを確かめる間は脚注を外す（脚注のある画面でも、紙と同じ大きさ）', rft[0].size === noFt, [rft[0].size, noFt]);
   t('確かめた後は脚注を元へ戻す', withFt.els.roomSheet_f1.ft.style.display === '' && withFt.els.roomSheet_f2.ft.style.display === '');
-  t('印刷の後は su-print の putSnap が印刷前の画面の style へ戻す（restoreSel に2枚）', /restoreSel:\['roomSheet_f1','roomSheet_f2'\]/.test(RM));
+  /* 2026-12-08: 戻す紙は1階・2階の2枚の決め打ちから、描いた居室一覧の紙すべて（roomSheetEls_）に変えた（3階建ての施設の3枚目も戻す） */
+  t('印刷の後は su-print の putSnap が印刷前の画面の style へ戻す（restoreSel は描いた紙すべての id）',
+    /restoreSel:function\(\)\{ return roomSheetEls_\(\)\.map\(function\(e\)\{ return e\.id; \}\); \}/.test(RM)
+    && /var sels=\(typeof spec\.restoreSel==='function'\)\?spec\.restoreSel\(\):\(spec\.restoreSel\|\|\[\]\);/.test(RM));
   /* 非表示: 割合は当てる・紙の高さは見えてから（印を立てる） */
   const h = env({ occ, hidden: true });
   const r0 = h.fitRoomScreen_();
