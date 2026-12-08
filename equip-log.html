@@ -2,14 +2,14 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-zxAvD/jvNJitaC0TOE13MnM4yFFXB6tFURJHH+F4/4Y='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-IOJy1Vg/zsLtfoTC07XApWERVqCgvpNuDD9a329b6Gg='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-app-gate.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-08.2">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
-<link rel="preload" as="script" href="equip-calc.js?v=2026-12-06">
+<link rel="preload" as="script" href="equip-calc.js?v=2026-12-09">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
@@ -29,7 +29,7 @@
 <script src="su-facility.js?v=2026-12-08.2"></script>
 <!-- 印刷の共通部品（点検・修繕の記録の紙・A4 横・2026-11-14 代表者の決定） -->
 <script src="su-print.js?v=2026-11-13"></script>
-<script src="equip-calc.js?v=2026-12-06"></script>
+<script src="equip-calc.js?v=2026-12-09"></script>
 <style>
 /* 設備・修繕の記録（2026-11-03 本人の決定）。色は採用管理と同じ濃さ（コントラスト7:1目標）。ライト固定。
    文字は 17px・押せる所は 44px 以上・フォーカスは 3px の枠。印刷は「対応の記録」の「一覧を印刷（A4 横）」で組む点検・修繕の記録の紙だけ（SUPrint・2026-11-14 代表者の決定）。ほかは画面と CSV だけ */
@@ -126,6 +126,8 @@ h3{font-size:1.0625rem; margin:14px 0 6px}
 .tbl th{background:var(--g1)}
 .tbl td.num,.tbl th.num{text-align:right; white-space:nowrap}
 .tbl-wrap{overflow-x:auto}
+.rt-pick{display:inline-flex; align-items:center; justify-content:center; min-width:44px; min-height:44px; cursor:pointer}
+.rt-ck{width:22px; height:22px}
 .tbl caption{text-align:left; font-weight:700; padding:4px 0}
 .tbl tr.cxl td{color:var(--g6); background:var(--g0)}
 .tbl tr.cxl td.amt{text-decoration:line-through}
@@ -430,7 +432,7 @@ body:has(#e-gate:not([hidden])) .sui-band{display:none}
    - 施設名・事業所名はコードに書かず、施設情報（SUFacility.officeName）から読む
    - 保存は版（rev）で弾く。他で直されていたら行を差し替えて「他で直されました。読み直してください」と出す（採用管理と同じ）
    - データベースに仕組みがまだ無い時（関数・表が無い）は「準備中」の帯を出し、保存・追加・取り消し・項目の設定を押せなくする
-   - 描画はすべて esc() を通す（数字・日付も）
+   - 描画は部品を組んで文字の部品で入れる（h_・fill_。HTML の文字から部品を作らない・2026-12-08）
    ═══════════════════════════════════════════════════════════════ */
 var DEVICE_KEY='su_device_role';
 var FILE_BUCKET='eq-files';
@@ -459,6 +461,9 @@ var filesFor='';        // 添付を読んでいる記録の id
 var filesState='idle';  // 'loading' | 'ok' | 'nodb' | 'error'
 var delAsk='';         // 「外す」を1回押して確認を待っている添付の id（置き場の中身は元に戻せないため2段で押す）
 var query='';           // 上部の検索語（メモリだけ・端末に保存しない）
+var dueOnly=false;      // 予定を期限切れ・30日以内だけに絞る（メニューの札から ?view=due で開いた時・メモリだけ・URL から外す・2026-12-08 本人指示）
+var keep={state:'idle',years:null,rev:0,admin:false,busy:false};   // 添付の保管期間の設定（共通 DB 0190 の eq_settings_get・メモリだけ）
+var rt=null;            // 期限を過ぎた添付の窓 {state,files,total,undated,bad,years,sel,ask,done,ng,now}（メモリだけ・窓を閉じたら捨てる）
 var lastEv={etype:'',vendor_id:null};   // 直前に保存した記録の種類・業者（次の新しい記録の初期値・メモリだけ）
 var askFor=null;        // 保存していない入力を閉じる前の確かめ中なら、閉じた後にすること（''＝閉じるだけ・タブの名前＝そのタブへ）。確かめていない時は null
 var vqOpen='';          // 業者をその場で足す欄を開いている選択の id（'v-vendor' | 'a-vendor'）
@@ -478,13 +483,34 @@ var prepN=0;            // 写真を縮めている・確かめている件数�
 var fcTouched={};       // 添付の数を読んでいる間に付けた・外した記録の id（遅れて届いた古い数で上書きしない）
 
 function $(id){return document.getElementById(id)}
-function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}
+/* 画面の部品の組み立て（2026-12-08 本人指示）。HTML の文字から部品を作る道は使わず、部品（createElement）・属性（setAttribute）・文字の部品（createTextNode）だけで組む。
+   文字はすべて文字の部品として入るので、記録・名前に < や & があっても要素にならない（エスケープは要らない）。
+   s_: 値を文字にする（null・undefined は空）。tx_: 前の読み取りと同じく改行の CR を LF にそろえる。
+   h_(tag, attrs, kids): attrs は書いた順に付ける（null・undefined・false は付けない・true は空の値）。kids は文字・部品・その配列（null・undefined・false・'' は飛ばす）。
+   fill_(el, kids): 中身を空にしてから入れ直す */
+function s_(v){ return v==null?'':String(v); }
+function tx_(v){ return String(v).replace(/\r\n?/g,'\n'); }
+function add_(e,kids){
+  if(kids==null||kids===false||kids==='') return e;
+  if(Array.isArray(kids)){ for(var i=0;i<kids.length;i++) add_(e,kids[i]); return e; }
+  if(typeof kids==='object') e.appendChild(kids);
+  else e.appendChild(document.createTextNode(tx_(kids)));
+  return e;
+}
+function h_(tag,attrs,kids){
+  var e=document.createElement(tag);
+  if(attrs) Object.keys(attrs).forEach(function(k){ var v=attrs[k]; if(v==null||v===false) return; e.setAttribute(k,v===true?'':tx_(v)); });
+  return add_(e,kids);
+}
+function fill_(el,kids){ el.textContent=''; return add_(el,kids); }
+/* 入力の欄（textarea）: 前の読み取りと同じく、先頭の改行1つは入れない */
+function ta_(attrs,v){ var t=tx_(s_(v)); if(t.charAt(0)==='\n') t=t.slice(1); return h_('textarea',attrs,t); }
 function toast(m){var t=$('toast');if(!t)return;t.textContent=m;t.classList.add('on');clearTimeout(toast._t);toast._t=setTimeout(function(){t.classList.remove('on')},3200)}
 function setSync(t){var e=$('e-sync');if(e)e.textContent=t||''}
 function setMsg(t,kind){var e=$('e-msg');if(!e)return;e.className='msg'+(t?' '+(kind||'ng'):'');e.textContent=t||''}
 /* 黙って捨てると後で原因が追えない失敗だけを記録に残す（画面には出さない・su-errors の note） */
 /* 共通 DB が {ok:false,error} を返した時の言葉。直らない原因なので記録にも残す */
-var NG_TEXT={notfound:'この行は見つかりませんでした。画面を読み直してください。',noasset:'選んだ設備が見つかりませんでした。読み直してから選び直してください。',cancelled:'取り消した記録は直せません。',in_use:'使っている所があるので、この操作はできません。',badkey:'入力の項目が今の設定と合いません。読み直してください。'};
+var NG_TEXT={notfound:'この行は見つかりませんでした。画面を読み直してください。',noasset:'選んだ設備が見つかりませんでした。読み直してから選び直してください。',cancelled:'取り消した記録は直せません。',in_use:'使っている所があるので、この操作はできません。',badkey:'入力の項目が今の設定と合いません。読み直してください。',baddate:'廃棄日は 2000年1月1日〜今日の日付を入れてください。'};
 function ngAnswer_(where,d){
   var code=d&&typeof d.error==='string'?d.error:'';
   eqNote_(where,{message:'ok:false '+(code||'no-error')});
@@ -495,7 +521,7 @@ function getDeviceRole(){try{return localStorage.getItem(DEVICE_KEY)||'office'}c
 function isField(){return getDeviceRole()==='field'}
 function today_(){return EquipCalc.todayJST()}
 function canWrite_(){return dbState==='ok'}
-function dis_(){return canWrite_()?'':' disabled'}
+function noW_(){return !canWrite_()}
 function noDb_(e){ var c=e&&e.code; return c==='42P01'||c==='PGRST205'||c==='PGRST202'; }
 /* データベースの断りを職員に分かる言葉にする（コード・技術用語を出さない） */
 function friendly_(e){
@@ -556,6 +582,7 @@ function startApp_(){
   $('e-gate').hidden=true; $('e-app').hidden=false;
   readPlan_();
   restoreUi_();
+  takeView_();
   paintAll_();
   try{ if(window.SUPerf) window.SUPerf.ready(); }catch(e){ eqNote_('速さの記録', e); }
   return loadAll_().then(function(){ return 'app'; });
@@ -658,6 +685,15 @@ function restoreUi_(){
   var r=EquipCalc.restoreUiState(raw,{floors:planFloors_()});
   tab=r.tab; floor=r.floor; filter=r.filter;
 }
+/* メニューの札から ?view=due で開いた時: 予定のタブを、期限切れ・30日以内だけに絞って開く（1回だけ・絞りはメモリだけ・タブは今までの eql_tab に控える）。
+   読んだら URL から外す（再読み込みで絞りが戻らないように・残すのは今までのタブの控えだけ） */
+function takeView_(){
+  try{
+    if(!/[?&]view=due(&|#|$)/.test(String(location.search||''))) return;
+    dueOnly=true; tab='sched'; saveTab_();   // 読み込み直しても予定のタブのまま（絞りは外れる・原則11）
+    if(window.history&&typeof history.replaceState==='function') history.replaceState(history.state,'',location.pathname+String(location.hash||''));
+  }catch(e){ eqNote_('開き方の読み取り', e); }
+}
 function saveTab_(){ try{ localStorage.setItem('eql_tab',tab); }catch(e){ eqNote_('タブの保存', e); } }
 function saveFloor_(){ try{ localStorage.setItem('eql_floor',floor); }catch(e){ eqNote_('階の保存', e); } }
 function saveFilter_(){ try{ localStorage.setItem('eql_filter',JSON.stringify({etype:filter.etype,kind:filter.kind,fy:filter.fy})); }catch(e){ eqNote_('絞り込みの保存', e); } }
@@ -695,13 +731,13 @@ function paintAll_(){
   paintTools_();
   paintKpi_();
   var p=$('p-'+tab); if(!p) return;
-  if(tab==='map') p.innerHTML=mapHtml_();
-  else if(tab==='assets') p.innerHTML=assetsHtml_();
-  else if(tab==='events') p.innerHTML=eventsHtml_();
-  else if(tab==='sched') p.innerHTML=schedHtml_();
-  else if(tab==='cost') p.innerHTML=costHtml_();
-  else if(tab==='vendors') p.innerHTML=vendorsHtml_();
-  else if(tab==='fields') p.innerHTML=fieldsHtml_();
+  if(tab==='map') fill_(p,mapDom_());
+  else if(tab==='assets') fill_(p,assetsDom_());
+  else if(tab==='events') fill_(p,eventsDom_());
+  else if(tab==='sched') fill_(p,schedDom_());
+  else if(tab==='cost') fill_(p,costDom_());
+  else if(tab==='vendors') fill_(p,vendorsDom_());
+  else if(tab==='fields') fill_(p,fieldsDom_());
   saveMenuDue_();
 }
 /* メニューのタイルの札に出す件数を端末に残す（2026-11-13 代表者の指示・個別機能訓練計画書の札と同じ作り）。
@@ -751,17 +787,23 @@ function ctx_(){ return {vendors:data.vendors,fields:data.fields,assets:data.ass
 function hasQuery_(){ return EquipCalc.queryTerms(query).length>0; }
 /* 検索で絞っている時の知らせ（件数と「検索を消す」） */
 function qHint_(n){
-  if(!hasQuery_()) return '';
-  return '<p class="hint" role="status">「'+esc(query)+'」で絞り込み中：'+esc(n)+'件 <button type="button" class="btn sm" data-act="q-clear">検索を消す</button></p>';
+  if(!hasQuery_()) return null;
+  return h_('p',{'class':'hint',role:'status'},['「'+s_(query)+'」で絞り込み中：'+s_(n)+'件 ',h_('button',{type:'button','class':'btn sm','data-act':'q-clear'},'検索を消す')]);
 }
-/* 表の1マス。札の表示（幅 900px 未満）の見出しを data-label に持たせる。inner は esc 済みの文字だけを渡す */
-function td_(label,inner,cls){ return '<td data-label="'+esc(label)+'"'+(cls?' class="'+esc(cls)+'"':'')+'><div class="v">'+inner+'</div></td>'; }
-/* 空の時の案内（U6）: 短い説明と次に押すボタン */
-function guide_(text,btn){ return '<div class="guide"><p>'+esc(text)+'</p>'+(btn?'<p class="acts">'+btn+'</p>':'')+'</div>'; }
-function stateHtml_(){
-  if(dbState==='loading') return '<p class="muted">読み込んでいます…</p>';
-  if(dbState==='error') return '<p class="acts"><button type="button" class="btn" data-act="reload">読み直す</button></p>';
-  return '';
+/* 表の1マス。札の表示（幅 900px 未満）の見出しを data-label に持たせる。inner は文字か部品（その配列） */
+function td_(label,inner,cls){ return h_('td',{'data-label':s_(label),'class':cls?s_(cls):null},h_('div',{'class':'v'},inner)); }
+/* 空の時の案内（U6）: 短い説明と次に押すボタン（btns は部品の配列） */
+function guide_(text,btns){ return h_('div',{'class':'guide'},[h_('p',null,s_(text)),btns?h_('p',{'class':'acts'},btns):null]); }
+function stateDom_(){
+  if(dbState==='loading') return h_('p',{'class':'muted'},'読み込んでいます…');
+  if(dbState==='error') return h_('p',{'class':'acts'},h_('button',{type:'button','class':'btn','data-act':'reload'},'読み直す'));
+  return null;
+}
+/* よく使うボタン（type="button" と class を先に付ける・ほかの属性は書いた順） */
+function btn_(cls,attrs,label){
+  var a={type:'button','class':cls};
+  if(attrs) Object.keys(attrs).forEach(function(k){ a[k]=attrs[k]; });
+  return h_('button',a,label);
 }
 function extraCols_(target,rows){
   return EquipCalc.fieldsFor(data.fields,target).filter(function(f){
@@ -772,95 +814,100 @@ function extraCols_(target,rows){
 function extraVal_(row,f){ var x=row&&row.extra; var v=x&&typeof x==='object'?x[String(f.id)]:null; return v==null?'':v; }
 
 /* ── 図面 ── */
-function mapHtml_(){
-  var fl=planFloors_(), h='<h2>図面</h2>'+stateHtml_();
-  if(hasQuery_()) h+='<p class="hint" role="status">「'+esc(query)+'」の検索は、設備・対応の記録・予定の一覧で効きます。 <button type="button" class="btn sm" data-tab="assets">設備の一覧で見る</button> <button type="button" class="btn sm" data-tab="events">対応の記録で見る</button></p>';
-  h+='<div class="mapw"><div>';
-  if(!fl.length) h+='<p class="hint">施設情報に間取り図がありません。図面に無い場所は下の「その他の場所」に足せます。</p>';
+function mapDom_(){
+  var fl=planFloors_(), out=[h_('h2',null,'図面'),stateDom_()];
+  if(hasQuery_()) out.push(h_('p',{'class':'hint',role:'status'},['「'+s_(query)+'」の検索は、設備・対応の記録・予定の一覧で効きます。 ',btn_('btn sm',{'data-tab':'assets'},'設備の一覧で見る'),' ',btn_('btn sm',{'data-tab':'events'},'対応の記録で見る')]));
+  var left=[];
+  if(!fl.length) left.push(h_('p',{'class':'hint'},'施設情報に間取り図がありません。図面に無い場所は下の「その他の場所」に足せます。'));
   else{
     if(fl.indexOf(floor)<0) floor=fl[0];
-    h+='<div class="floors" role="group" aria-label="階">'+fl.map(function(k){
+    left.push(h_('div',{'class':'floors',role:'group','aria-label':'階'},fl.map(function(k){
       var t=EquipCalc.floorLabel(plan[k].title,k);
-      return '<button type="button" class="btn sm" data-act="floor" data-floor="'+esc(k)+'" aria-pressed="'+(k===floor?'true':'false')+'">'+esc(t)+'</button>';
-    }).join('')+'</div>';
-    h+=planHtml_(plan[floor],floor);
-    h+='<ul class="legend" aria-label="図面の印の意味"><li><span class="cnt">設備 N</span> その場所の設備の数（廃棄を除く）</li>'+
-      '<li><span class="mk over">！期限切れ</span> 点検・清掃などの予定日を過ぎている</li><li><span class="mk rep">修理中</span> 状態が「修理中」の設備がある</li>'+
-      '<li>太い枠と色の地 ＝ 選んでいる場所</li></ul>';
+      return btn_('btn sm',{'data-act':'floor','data-floor':s_(k),'aria-pressed':k===floor?'true':'false'},s_(t));
+    })));
+    left.push(planDom_(plan[floor],floor));
+    left.push(h_('ul',{'class':'legend','aria-label':'図面の印の意味'},[
+      h_('li',null,[h_('span',{'class':'cnt'},'設備 N'),' その場所の設備の数（廃棄を除く）']),
+      h_('li',null,[h_('span',{'class':'mk over'},'！期限切れ'),' 点検・清掃などの予定日を過ぎている']),
+      h_('li',null,[h_('span',{'class':'mk rep'},'修理中'),' 状態が「修理中」の設備がある']),
+      h_('li',null,'太い枠と色の地 ＝ 選んでいる場所')]));
   }
-  h+='<h3>その他の場所</h3>';
+  left.push(h_('h3',null,'その他の場所'));
   var ps=data.places.slice().sort(function(a,b){ return (Number(a.sort)||0)-(Number(b.sort)||0); });
-  h+='<div class="others">'+(ps.length?ps.map(function(p){
+  left.push(h_('div',{'class':'others'},ps.length?ps.map(function(p){
     var key=EquipCalc.placeKeyOf({id:p.id});
-    return '<button type="button" class="btn sm" data-act="place" data-key="'+esc(key)+'" aria-pressed="'+(key===selPlace?'true':'false')+'">'+esc(p.name)+'（'+esc(officeName_(p.kind))+'）</button>';
-  }).join(''):'<span class="muted">まだありません。</span>')+'</div>';
-  h+='<p class="acts"><button type="button" class="btn" data-act="place-new"'+dis_()+'>場所を足す</button></p>';
-  h+='</div><aside class="side cd" aria-live="polite">'+sideHtml_()+'</aside></div>';
-  return h;
+    return btn_('btn sm',{'data-act':'place','data-key':s_(key),'aria-pressed':key===selPlace?'true':'false'},s_(p.name)+'（'+s_(officeName_(p.kind))+'）');
+  }):h_('span',{'class':'muted'},'まだありません。')));
+  left.push(h_('p',{'class':'acts'},btn_('btn',{'data-act':'place-new',disabled:noW_()},'場所を足す')));
+  out.push(h_('div',{'class':'mapw'},[h_('div',null,left),h_('aside',{'class':'side cd','aria-live':'polite'},sideDom_())]));
+  return out;
 }
 function n_(v,max){ var n=Math.floor(Number(v)); return isFinite(n)&&n>=0&&n<=max?n:0; }
-function planHtml_(p,fk){
-  if(!p||!Array.isArray(p.cells)) return '';
+function planDom_(p,fk){
+  if(!p||!Array.isArray(p.cells)) return null;
   var cols=Array.isArray(p.cols)&&p.cols.length?p.cols:[1], rows=Array.isArray(p.rows)&&p.rows.length?p.rows:[1];
   var gc=cols.map(function(w){ return 'minmax(0,'+Math.max(1,n_(w,9999))+'fr)'; }).join(' ');
   var gr=rows.map(function(){ return 'minmax(48px,auto)'; }).join(' ');
   var marks=EquipCalc.placeMarks(data.assets,data.events,today_());
-  return '<div class="plan" style="grid-template-columns:'+esc(gc)+';grid-template-rows:'+esc(gr)+'">'+p.cells.map(function(c){
-    var key=EquipCalc.placeKeyOf(c,fk); if(!key) return '';
+  return h_('div',{'class':'plan',style:'grid-template-columns:'+gc+';grid-template-rows:'+gr},p.cells.map(function(c){
+    var key=EquipCalc.placeKeyOf(c,fk); if(!key) return null;
     var area=key.indexOf('area:')===0;
     var st='grid-row:'+Math.max(1,n_(c.r,99))+' / span '+Math.max(1,n_(c.rs,99))+';grid-column:'+Math.max(1,n_(c.c,99))+' / span '+Math.max(1,n_(c.cs,99));
     var m=marks[key]||{count:0,overdue:false,repairing:false};
-    return '<button type="button" class="pl'+(area?' area':'')+(m.overdue?' has-over':'')+'" style="'+esc(st)+'" data-act="place" data-key="'+esc(key)+'" aria-pressed="'+(key===selPlace?'true':'false')+'">'+
-      '<span>'+esc(area?String(c.t).trim():EquipCalc.placeLabel(key))+'</span>'+(m.count?'<span class="cnt">設備 '+esc(m.count)+'</span>':'')+
-      (m.overdue?'<span class="mk over">！期限切れ</span>':'')+(m.repairing?'<span class="mk rep">修理中</span>':'')+'</button>';
-  }).join('')+'</div>';
+    return btn_('pl'+(area?' area':'')+(m.overdue?' has-over':''),{style:st,'data-act':'place','data-key':s_(key),'aria-pressed':key===selPlace?'true':'false'},[
+      h_('span',null,s_(area?String(c.t).trim():EquipCalc.placeLabel(key))),m.count?h_('span',{'class':'cnt'},'設備 '+s_(m.count)):null,
+      m.overdue?h_('span',{'class':'mk over'},'！期限切れ'):null,m.repairing?h_('span',{'class':'mk rep'},'修理中'):null]);
+  }));
 }
-function sideHtml_(){
-  if(!selPlace) return '<h2>場所を選んでください</h2><p class="hint">図面の部屋・名前の箱、または「その他の場所」を押すと、その場所の設備と最近の記録が出ます。</p>';
+function sideDom_(){
+  if(!selPlace) return [h_('h2',null,'場所を選んでください'),h_('p',{'class':'hint'},'図面の部屋・名前の箱、または「その他の場所」を押すと、その場所の設備と最近の記録が出ます。')];
   var as=data.assets.filter(function(a){ return a.place_key===selPlace; });
   var evs=EquipCalc.sortEvents(data.events.filter(function(e){ return e.place_key===selPlace; })).slice(0,8);
-  var h='<h2>'+esc(placeName_(selPlace))+'</h2>';
-  h+='<p class="acts"><button type="button" class="btn pri" data-act="asset-new" data-key="'+esc(selPlace)+'"'+dis_()+'>設備を足す</button>'+
-     '<button type="button" class="btn" data-act="event-new" data-key="'+esc(selPlace)+'"'+dis_()+'>対応を記録する</button></p>';
-  h+='<h3>設備</h3>'+(as.length?'<ul class="list">'+as.map(function(a){
+  var out=[h_('h2',null,s_(placeName_(selPlace)))];
+  out.push(h_('p',{'class':'acts'},[btn_('btn pri',{'data-act':'asset-new','data-key':s_(selPlace),disabled:noW_()},'設備を足す'),
+    btn_('btn',{'data-act':'event-new','data-key':s_(selPlace),disabled:noW_()},'対応を記録する')]));
+  out.push(h_('h3',null,'設備'));
+  out.push(as.length?h_('ul',{'class':'list'},as.map(function(a){
     var due=dueOfAsset_(a);
-    return '<li><b>'+esc(a.name)+'</b>（'+esc(catLabel_(a.category))+'・'+esc(statusLabel_(a.status))+'）'+(due?'<br><span class="muted">次回予定日 '+esc(due)+'</span>':'')+
-      '<div class="acts"><button type="button" class="btn sm" data-act="asset-edit" data-id="'+esc(a.id)+'">開く</button>'+
-      (a.status!=='retired'?'<button type="button" class="btn sm" data-act="event-new" data-key="'+esc(selPlace)+'" data-asset="'+esc(a.id)+'"'+dis_()+'>対応を記録</button>':'')+'</div></li>';
-  }).join('')+'</ul>':'<p class="muted">この場所の設備はまだありません。</p>');
-  h+='<h3>最近の記録</h3>'+(evs.length?'<ul class="list">'+evs.map(function(e){
+    return h_('li',null,[h_('b',null,s_(a.name)),'（'+s_(catLabel_(a.category))+'・'+s_(statusLabel_(a.status))+'）',due?[h_('br'),h_('span',{'class':'muted'},'次回予定日 '+s_(due))]:null,
+      h_('div',{'class':'acts'},[btn_('btn sm',{'data-act':'asset-edit','data-id':s_(a.id)},'開く'),
+      a.status!=='retired'?btn_('btn sm',{'data-act':'event-new','data-key':s_(selPlace),'data-asset':s_(a.id),disabled:noW_()},'対応を記録'):null])]);
+  })):h_('p',{'class':'muted'},'この場所の設備はまだありません。'));
+  out.push(h_('h3',null,'最近の記録'));
+  out.push(evs.length?h_('ul',{'class':'list'},evs.map(function(e){
     var c=!!e.cancelled_at;
-    return '<li'+(c?' class="cxl"':'')+'>'+(c?'<span class="tag cxl">取り消し</span> ':'')+esc(EquipCalc.effectiveDate(e)||'日付なし')+' '+esc(typeLabel_(e.etype))+
-      (e.asset_id!=null?'・'+esc(assetName_(e.asset_id)):'')+'・'+esc(yen_(e.amount))+(fileCnt[String(e.id)]?'・📎 '+esc(fileCnt[String(e.id)]):'')+(e.body?'<br>'+esc(String(e.body).slice(0,80)):'')+
-      '<div class="acts"><button type="button" class="btn sm" data-act="event-edit" data-id="'+esc(e.id)+'">開く</button></div></li>';
-  }).join('')+'</ul>':'<p class="muted">この場所の記録はまだありません。</p>');
-  return h;
+    return h_('li',{'class':c?'cxl':null},[c?[h_('span',{'class':'tag cxl'},'取り消し'),' ']:null,s_(EquipCalc.effectiveDate(e)||'日付なし')+' '+s_(typeLabel_(e.etype))+
+      (e.asset_id!=null?'・'+s_(assetName_(e.asset_id)):'')+'・'+s_(yen_(e.amount))+(fileCnt[String(e.id)]?'・📎 '+s_(fileCnt[String(e.id)]):''),e.body?[h_('br'),String(e.body).slice(0,80)]:null,
+      h_('div',{'class':'acts'},btn_('btn sm',{'data-act':'event-edit','data-id':s_(e.id)},'開く'))]);
+  })):h_('p',{'class':'muted'},'この場所の記録はまだありません。'));
+  return out;
 }
 function dueOfAsset_(a){ var s=EquipCalc.schedule([a],data.events,today_()); return s.length?s[0].due:''; }
 
 /* ── 設備 ── */
-function assetsHtml_(){
+function assetsDom_(){
   var all=data.assets.slice().sort(function(a,b){ var r=(a.status==='retired')-(b.status==='retired'); return r||String(a.place_key).localeCompare(String(b.place_key),'ja')||String(a.name).localeCompare(String(b.name),'ja'); });
   var cx=ctx_(), rows=all.filter(function(a){ return EquipCalc.matchAsset(a,query,cx); });
   var xs=extraCols_('asset',rows);
-  var h='<div class="ph"><h2>設備</h2><p class="acts"><button type="button" class="btn pri" data-act="asset-new"'+dis_()+'>設備を足す</button></p></div>'+stateHtml_();
-  if(!all.length) return h+guide_('設備はまだありません。エアコン・冷蔵庫・給湯器など、点検や修理を記録したい物を1つずつ足します。図面で部屋を押してから足すと、場所が入った状態で開きます。','<button type="button" class="btn pri" data-act="asset-new"'+dis_()+'>＋ 最初の設備を足す</button><button type="button" class="btn" data-tab="map">図面を開く</button>');
-  h+=qHint_(rows.length);
-  if(!rows.length) return h+'<p class="muted">検索に合う設備がありません。</p>';
-  h+='<div class="tbl-wrap"><table class="tbl"><caption>設備の一覧（'+esc(rows.length)+'件）</caption><thead><tr><th scope="col">名前</th><th scope="col">種類</th><th scope="col">場所</th><th scope="col">事業所</th><th scope="col">状態</th><th scope="col">次回予定日</th>'+
-    xs.map(function(f){ return '<th scope="col">'+esc(f.name)+'</th>'; }).join('')+'<th scope="col">操作</th></tr></thead><tbody>';
-  h+=rows.map(function(a){
+  var out=[h_('div',{'class':'ph'},[h_('h2',null,'設備'),h_('p',{'class':'acts'},btn_('btn pri',{'data-act':'asset-new',disabled:noW_()},'設備を足す'))]),stateDom_()];
+  if(!all.length) return out.concat(guide_('設備はまだありません。エアコン・冷蔵庫・給湯器など、点検や修理を記録したい物を1つずつ足します。図面で部屋を押してから足すと、場所が入った状態で開きます。',[btn_('btn pri',{'data-act':'asset-new',disabled:noW_()},'＋ 最初の設備を足す'),btn_('btn',{'data-tab':'map'},'図面を開く')]));
+  out.push(qHint_(rows.length));
+  if(!rows.length) return out.concat(h_('p',{'class':'muted'},'検索に合う設備がありません。'));
+  var head=[h_('th',{scope:'col'},'名前'),h_('th',{scope:'col'},'種類'),h_('th',{scope:'col'},'場所'),h_('th',{scope:'col'},'事業所'),h_('th',{scope:'col'},'状態'),h_('th',{scope:'col'},'次回予定日')].concat(
+    xs.map(function(f){ return h_('th',{scope:'col'},s_(f.name)); }),h_('th',{scope:'col'},'操作'));
+  var body=rows.map(function(a){
     var due=a.status==='retired'?'':dueOfAsset_(a), st=EquipCalc.dueStatus(due,today_());
     var mm=[a.maker,a.model].filter(function(x){ return x!=null&&String(x)!==''; }).join(' ');
-    return '<tr'+(a.status==='retired'?' class="retired"':'')+'>'+td_('名前','<button type="button" class="lk" data-act="asset-edit" data-id="'+esc(a.id)+'">'+esc(a.name)+'</button>'+(mm?'<span class="sub">'+esc(mm)+'</span>':''))+td_('種類',esc(catLabel_(a.category)))+td_('場所',esc(placeName_(a.place_key)))+td_('事業所',esc(officeName_(a.kind)))+
-      td_('状態',a.status==='repairing'?'<span class="tag soon">'+esc(statusLabel_(a.status))+'</span>':esc(statusLabel_(a.status)))+
-      td_('次回予定日',due?esc(due)+(st==='overdue'?' <span class="tag over">期限切れ</span>':st==='soon'?' <span class="tag soon">30日以内</span>':''):'')+
-      xs.map(function(f){ return td_(f.name,esc(extraVal_(a,f))); }).join('')+
-      td_('操作','<div class="acts"><button type="button" class="btn sm" data-act="asset-edit" data-id="'+esc(a.id)+'">開く</button>'+
-      (a.status!=='retired'?'<button type="button" class="btn sm" data-act="event-new" data-key="'+esc(a.place_key)+'" data-asset="'+esc(a.id)+'"'+dis_()+'>対応を記録</button>'+
-        '<button type="button" class="btn sm ng" data-act="asset-retire" data-id="'+esc(a.id)+'"'+dis_()+'>廃棄にする</button>':'')+'</div>')+'</tr>';
-  }).join('');
-  return h+'</tbody></table></div>';
+    return h_('tr',{'class':a.status==='retired'?'retired':null},[td_('名前',[btn_('lk',{'data-act':'asset-edit','data-id':s_(a.id)},s_(a.name)),mm?h_('span',{'class':'sub'},mm):null]),td_('種類',s_(catLabel_(a.category))),td_('場所',s_(placeName_(a.place_key))),td_('事業所',s_(officeName_(a.kind))),
+      td_('状態',a.status==='repairing'?h_('span',{'class':'tag soon'},s_(statusLabel_(a.status))):s_(statusLabel_(a.status))),
+      td_('次回予定日',due?[s_(due),st==='overdue'?[' ',h_('span',{'class':'tag over'},'期限切れ')]:st==='soon'?[' ',h_('span',{'class':'tag soon'},'30日以内')]:null]:null),
+      xs.map(function(f){ return td_(f.name,s_(extraVal_(a,f))); }),
+      td_('操作',h_('div',{'class':'acts'},[btn_('btn sm',{'data-act':'asset-edit','data-id':s_(a.id)},'開く'),
+      a.status!=='retired'?[btn_('btn sm',{'data-act':'event-new','data-key':s_(a.place_key),'data-asset':s_(a.id),disabled:noW_()},'対応を記録'),
+        btn_('btn sm ng',{'data-act':'asset-retire','data-id':s_(a.id),disabled:noW_()},'廃棄にする')]:null]))]);
+  });
+  out.push(h_('div',{'class':'tbl-wrap'},h_('table',{'class':'tbl'},[h_('caption',null,'設備の一覧（'+s_(rows.length)+'件）'),h_('thead',null,h_('tr',null,head)),h_('tbody',null,body)])));
+  return out;
 }
 
 /* ── 対応の記録（時系列・絞り込み） ── */
@@ -881,80 +928,83 @@ function datesCell_(e){
   /* 基準日と同じ年は「月/日」だけにして1行に収める（年が違う日は年も出す） */
   var by=String(EquipCalc.effectiveDate(e)||'').slice(0,4);
   function short(d){ var m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d)); if(!m) return String(d); return (m[1]===by?'':m[1]+'/')+Number(m[2])+'/'+Number(m[3]); }
-  return ds.length?'<span class="dts">'+ds.map(function(x){ return '<span>'+esc(x[0])+' '+esc(short(x[1]))+'</span>'; }).join('')+'</span>':'<span class="muted">—</span>';
+  return ds.length?h_('span',{'class':'dts'},ds.map(function(x){ return h_('span',null,s_(x[0])+' '+s_(short(x[1]))); })):h_('span',{'class':'muted'},'—');
 }
 function fyOptions_(){
   var ys={}; ys[EquipCalc.fiscalYearOf(today_())]=1;
   data.events.forEach(function(e){ var y=EquipCalc.fiscalYearOf(EquipCalc.effectiveDate(e)); if(y) ys[y]=1; });
   return Object.keys(ys).map(Number).sort(function(a,b){ return b-a; });
 }
-function opt_(v,label,cur){ return '<option value="'+esc(v)+'"'+(String(v)===String(cur)?' selected':'')+'>'+esc(label)+'</option>'; }
-function eventsHtml_(){
-  var h='<div class="ph"><h2>対応の記録</h2><p class="acts"><button type="button" class="btn" data-act="ev-print">一覧を印刷（A4 横）</button><button type="button" class="btn pri" data-act="event-new"'+dis_()+'>対応を記録する</button></p></div>'+stateHtml_();
-  if(!data.events.length) return h+guide_('対応の記録はまだありません。修理・点検・清掃・購入をしたら「＋ 記録を足す」で残します。図面で部屋を押してから足すと、場所が入った状態で開きます。','<button type="button" class="btn pri" data-act="event-new"'+dis_()+'>＋ 最初の記録を足す</button><button type="button" class="btn" data-tab="map">図面を開く</button>');
-  h+='<div class="bar">'+
-    '<div class="fi"><label for="f-kind">事業所</label><select id="f-kind" data-filter="kind">'+opt_('','全部',filter.kind)+EquipCalc.OFFICE_KINDS.map(function(k){ return opt_(k.code,officeName_(k.code),filter.kind); }).join('')+'</select></div>'+
-    '<div class="fi"><label for="f-etype">種類</label><select id="f-etype" data-filter="etype">'+opt_('','全部',filter.etype)+EquipCalc.EVENT_TYPES.map(function(k){ return opt_(k.code,k.label,filter.etype); }).join('')+'</select></div>'+
-    '<div class="fi"><label for="f-place">場所</label><select id="f-place" data-filter="place">'+opt_('','全部',filter.place)+allPlaces_().map(function(p){ return opt_(p.key,p.label,filter.place); }).join('')+'</select></div>'+
-    '<div class="fi"><label for="f-vendor">業者</label><select id="f-vendor" data-filter="vendor">'+opt_('','全部',filter.vendor)+data.vendors.map(function(v){ return opt_(v.id,v.name,filter.vendor); }).join('')+'</select></div>'+
-    '<div class="fi"><label for="f-fy">年度</label><select id="f-fy" data-filter="fy">'+opt_('','全部',filter.fy)+fyOptions_().map(function(y){ return opt_(String(y),y+'年度',filter.fy); }).join('')+'</select></div>'+
-    (filter.kind||filter.etype||filter.place||filter.vendor||filter.fy?'<button type="button" class="btn sm" data-act="f-clear">絞り込みを外す</button>':'')+
-    '</div>';
+function opt_(v,label,cur){ return h_('option',{value:s_(v),selected:String(v)===String(cur)},s_(label)); }
+function eventsDom_(){
+  var out=[h_('div',{'class':'ph'},[h_('h2',null,'対応の記録'),h_('p',{'class':'acts'},[btn_('btn',{'data-act':'ev-print'},'一覧を印刷（A4 横）'),btn_('btn pri',{'data-act':'event-new',disabled:noW_()},'対応を記録する')])]),stateDom_()];
+  if(!data.events.length) return out.concat(guide_('対応の記録はまだありません。修理・点検・清掃・購入をしたら「＋ 記録を足す」で残します。図面で部屋を押してから足すと、場所が入った状態で開きます。',[btn_('btn pri',{'data-act':'event-new',disabled:noW_()},'＋ 最初の記録を足す'),btn_('btn',{'data-tab':'map'},'図面を開く')]));
+  function fsel(id,key,label,opts){ return h_('div',{'class':'fi'},[h_('label',{'for':id},label),h_('select',{id:id,'data-filter':key},[opt_('','全部',filter[key])].concat(opts))]); }
+  out.push(h_('div',{'class':'bar'},[
+    fsel('f-kind','kind','事業所',EquipCalc.OFFICE_KINDS.map(function(k){ return opt_(k.code,officeName_(k.code),filter.kind); })),
+    fsel('f-etype','etype','種類',EquipCalc.EVENT_TYPES.map(function(k){ return opt_(k.code,k.label,filter.etype); })),
+    fsel('f-place','place','場所',allPlaces_().map(function(p){ return opt_(p.key,p.label,filter.place); })),
+    fsel('f-vendor','vendor','業者',data.vendors.map(function(v){ return opt_(v.id,v.name,filter.vendor); })),
+    fsel('f-fy','fy','年度',fyOptions_().map(function(y){ return opt_(String(y),y+'年度',filter.fy); })),
+    filter.kind||filter.etype||filter.place||filter.vendor||filter.fy?btn_('btn sm',{'data-act':'f-clear'},'絞り込みを外す'):null]));
   var rows=filteredEvents_(), xs=extraCols_('event',rows);
-  h+=qHint_(rows.length);
-  if(!rows.length) return h+'<p class="muted">'+(hasQuery_()?'検索と絞り込みに合う記録がありません。':'絞り込みに合う記録がありません。')+'</p>';
-  h+='<div class="tbl-wrap"><table class="tbl"><caption>新しい順（'+esc(rows.length)+'件・取り消した記録は薄く残します）</caption><thead><tr><th scope="col">基準日</th><th scope="col">種類</th><th scope="col">場所</th><th scope="col">設備</th><th scope="col">業者</th><th scope="col" class="num">金額</th><th scope="col">故障日・依頼日・対応日・完了日</th><th scope="col">内容</th><th scope="col" class="c-att">添付</th>'+
-    xs.map(function(f){ return '<th scope="col">'+esc(f.name)+'</th>'; }).join('')+'<th scope="col">操作</th></tr></thead><tbody>';
-  h+=rows.map(function(e){
+  out.push(qHint_(rows.length));
+  if(!rows.length) return out.concat(h_('p',{'class':'muted'},hasQuery_()?'検索と絞り込みに合う記録がありません。':'絞り込みに合う記録がありません。'));
+  var head=[h_('th',{scope:'col'},'基準日'),h_('th',{scope:'col'},'種類'),h_('th',{scope:'col'},'場所'),h_('th',{scope:'col'},'設備'),h_('th',{scope:'col'},'業者'),h_('th',{scope:'col','class':'num'},'金額'),h_('th',{scope:'col'},'故障日・依頼日・対応日・完了日'),h_('th',{scope:'col'},'内容'),h_('th',{scope:'col','class':'c-att'},'添付')].concat(
+    xs.map(function(f){ return h_('th',{scope:'col'},s_(f.name)); }),h_('th',{scope:'col'},'操作'));
+  var body=rows.map(function(e){
     var c=!!e.cancelled_at, d=EquipCalc.effectiveDate(e), fc=fileCnt[String(e.id)]||0;
-    return '<tr'+(c?' class="cxl"':'')+'>'+td_('基準日',(c?'<span class="tag cxl">取り消し</span><br>':'')+'<button type="button" class="lk" data-act="event-edit" data-id="'+esc(e.id)+'">'+esc(d||'日付なし')+'</button>')+td_('種類',esc(typeLabel_(e.etype)))+td_('場所',esc(placeName_(e.place_key)))+td_('設備',esc(assetName_(e.asset_id)))+td_('業者',esc(vendorName_(e.vendor_id)))+
-      td_('金額',esc(yen_(e.amount)),'num amt')+td_('故障日・依頼日・対応日・完了日',datesCell_(e))+td_('内容','<span class="clip">'+esc(String(e.body||'').slice(0,160))+'</span>')+
-      td_('添付',fileCntState==='ok'?(fc?'<span class="clip-n" aria-label="添付 '+esc(fc)+'件">📎 '+esc(fc)+'</span>':'<span class="muted">—</span>'):'<span class="muted">…</span>','c-att')+
-      xs.map(function(f){ return td_(f.name,esc(extraVal_(e,f))); }).join('')+
-      td_('操作','<div class="acts"><button type="button" class="btn sm" data-act="event-edit" data-id="'+esc(e.id)+'">開く</button>'+
-      (c?'':'<button type="button" class="btn sm ng" data-act="event-cancel" data-id="'+esc(e.id)+'"'+dis_()+'>取り消す</button>')+'</div>')+'</tr>';
-  }).join('');
-  return h+'</tbody></table></div>';
+    return h_('tr',{'class':c?'cxl':null},[td_('基準日',[c?[h_('span',{'class':'tag cxl'},'取り消し'),h_('br')]:null,btn_('lk',{'data-act':'event-edit','data-id':s_(e.id)},s_(d||'日付なし'))]),td_('種類',s_(typeLabel_(e.etype))),td_('場所',s_(placeName_(e.place_key))),td_('設備',s_(assetName_(e.asset_id))),td_('業者',s_(vendorName_(e.vendor_id))),
+      td_('金額',s_(yen_(e.amount)),'num amt'),td_('故障日・依頼日・対応日・完了日',datesCell_(e)),td_('内容',h_('span',{'class':'clip'},String(e.body||'').slice(0,160))),
+      td_('添付',fileCntState==='ok'?(fc?h_('span',{'class':'clip-n','aria-label':'添付 '+s_(fc)+'件'},'📎 '+s_(fc)):h_('span',{'class':'muted'},'—')):h_('span',{'class':'muted'},'…'),'c-att'),
+      xs.map(function(f){ return td_(f.name,s_(extraVal_(e,f))); }),
+      td_('操作',h_('div',{'class':'acts'},[btn_('btn sm',{'data-act':'event-edit','data-id':s_(e.id)},'開く'),
+      c?null:btn_('btn sm ng',{'data-act':'event-cancel','data-id':s_(e.id),disabled:noW_()},'取り消す')]))]);
+  });
+  out.push(h_('div',{'class':'tbl-wrap'},h_('table',{'class':'tbl'},[h_('caption',null,'新しい順（'+s_(rows.length)+'件・取り消した記録は薄く残します）'),h_('thead',null,h_('tr',null,head)),h_('tbody',null,body)])));
+  return out;
 }
 
 /* ── 予定（期限切れ=赤・30日以内=黄） ── */
-function schedHtml_(){
+function schedDom_(){
   var all=EquipCalc.schedule(data.assets,data.events,today_()), cx=ctx_();
-  var list=all.filter(function(x){ return EquipCalc.matchSchedule(x,query,cx); });
-  var h='<div class="ph"><h2>予定</h2></div>'+stateHtml_()+'<p class="hint">点検・清掃の周期と記録の次回予定日から出します。取り消した記録と廃棄した設備は出しません。</p>';
-  if(!all.length) return h+(data.assets.length
-    ?guide_('予定はまだありません。設備を開いて「直す」から「点検・清掃の周期（月）」か「次回予定日」を入れると、ここに並びます。','<button type="button" class="btn pri" data-tab="assets">設備の一覧を開く</button>')
-    :guide_('予定はまだありません。先に設備を足し、点検・清掃の周期（月）か次回予定日を入れると、ここに並びます。','<button type="button" class="btn pri" data-act="asset-new"'+dis_()+'>＋ 設備を足す</button>'));
-  h+=qHint_(list.length);
-  if(!list.length) return h+'<p class="muted">検索に合う予定がありません。</p>';
-  h+='<div class="tbl-wrap"><table class="tbl"><caption>日付の早い順（'+esc(list.length)+'件）</caption><thead><tr><th scope="col">次回予定日</th><th scope="col">期限</th><th scope="col">場所</th><th scope="col">設備</th><th scope="col">操作</th></tr></thead><tbody>';
-  h+=list.map(function(x){
-    var tag=x.status==='overdue'?'<span class="tag over">期限切れ</span>':x.status==='soon'?'<span class="tag soon">30日以内</span>':'<span class="tag okk">先</span>';
-    return '<tr'+(x.status==='overdue'?' class="over"':x.status==='soon'?' class="soon"':'')+'>'+td_('次回予定日',esc(x.due))+td_('期限',tag)+td_('場所',esc(placeName_(x.place_key)))+td_('設備',esc(x.asset_id!=null?assetName_(x.asset_id):'（場所の記録）'))+
-      td_('操作','<button type="button" class="btn sm" data-act="event-new" data-key="'+esc(x.place_key)+'"'+(x.asset_id!=null?' data-asset="'+esc(x.asset_id)+'"':'')+dis_()+'>対応を記録</button>')+'</tr>';
-  }).join('');
-  return h+'</tbody></table></div>';
+  var list=all.filter(function(x){ return EquipCalc.matchSchedule(x,query,cx)&&(!dueOnly||x.status==='overdue'||x.status==='soon'); });
+  var out=[h_('div',{'class':'ph'},h_('h2',null,'予定')),stateDom_(),h_('p',{'class':'hint'},'点検・清掃の周期と記録の次回予定日から出します。取り消した記録と廃棄した設備は出しません。')];
+  if(dueOnly) out.push(h_('p',{'class':'msg warn',id:'s-due'},['期限切れ・30日以内の予定だけを出しています。 ',btn_('btn sm',{'data-act':'sched-all'},'全部の予定を出す')]));
+  if(!all.length) return out.concat(data.assets.length
+    ?guide_('予定はまだありません。設備を開いて「直す」から「点検・清掃の周期（月）」か「次回予定日」を入れると、ここに並びます。',[btn_('btn pri',{'data-tab':'assets'},'設備の一覧を開く')])
+    :guide_('予定はまだありません。先に設備を足し、点検・清掃の周期（月）か次回予定日を入れると、ここに並びます。',[btn_('btn pri',{'data-act':'asset-new',disabled:noW_()},'＋ 設備を足す')]));
+  out.push(qHint_(list.length));
+  if(!list.length) return out.concat(h_('p',{'class':'muted'},dueOnly&&!query?'期限切れ・30日以内の予定はありません。':'検索に合う予定がありません。'));
+  var body=list.map(function(x){
+    var tag=x.status==='overdue'?h_('span',{'class':'tag over'},'期限切れ'):x.status==='soon'?h_('span',{'class':'tag soon'},'30日以内'):h_('span',{'class':'tag okk'},'先');
+    return h_('tr',{'class':x.status==='overdue'?'over':x.status==='soon'?'soon':null},[td_('次回予定日',s_(x.due)),td_('期限',tag),td_('場所',s_(placeName_(x.place_key))),td_('設備',s_(x.asset_id!=null?assetName_(x.asset_id):'（場所の記録）')),
+      td_('操作',btn_('btn sm',{'data-act':'event-new','data-key':s_(x.place_key),'data-asset':x.asset_id!=null?s_(x.asset_id):null,disabled:noW_()},'対応を記録'))]);
+  });
+  out.push(h_('div',{'class':'tbl-wrap'},h_('table',{'class':'tbl'},[h_('caption',null,'日付の早い順（'+s_(list.length)+'件）'),
+    h_('thead',null,h_('tr',null,[h_('th',{scope:'col'},'次回予定日'),h_('th',{scope:'col'},'期限'),h_('th',{scope:'col'},'場所'),h_('th',{scope:'col'},'設備'),h_('th',{scope:'col'},'操作')])),h_('tbody',null,body)])));
+  return out;
 }
 
 /* ── 費用（年度・事業所・種類・業者の合計・日付なし・CSV） ── */
-function costHtml_(){
+function costDom_(){
   var ys=fyOptions_();
   if(costFy==null||ys.indexOf(costFy)<0) costFy=EquipCalc.fiscalYearOf(today_());
   var s=EquipCalc.summarize(data.events,costFy,{assets:data.assets,places:data.places});
-  var h='<h2>費用</h2>'+stateHtml_()+'<p class="hint">税込の金額を、基準日（対応日 → 完了日 → 故障日）の年度（4月1日〜翌年3月31日）で数えます。取り消した記録は数えません。</p>';
-  h+='<div class="bar"><div class="fi"><label for="c-fy">年度</label><select id="c-fy" data-act-change="cost-fy">'+ys.map(function(y){ return opt_(String(y),y+'年度（'+y+'年4月〜'+(y+1)+'年3月）',String(costFy)); }).join('')+'</select></div>'+
-    '<button type="button" class="btn" data-act="csv">CSV に書き出す</button></div>';
-  h+='<p><b>合計 '+esc(yen_(s.total.amount))+'</b>（'+esc(s.total.count)+'件）</p>';
+  var out=[h_('h2',null,'費用'),stateDom_(),h_('p',{'class':'hint'},'税込の金額を、基準日（対応日 → 完了日 → 故障日）の年度（4月1日〜翌年3月31日）で数えます。取り消した記録は数えません。')];
+  out.push(h_('div',{'class':'bar'},[h_('div',{'class':'fi'},[h_('label',{'for':'c-fy'},'年度'),h_('select',{id:'c-fy','data-act-change':'cost-fy'},ys.map(function(y){ return opt_(String(y),y+'年度（'+y+'年4月〜'+(y+1)+'年3月）',String(costFy)); }))]),
+    btn_('btn',{'data-act':'csv'},'CSV に書き出す')]));
+  out.push(h_('p',null,[h_('b',null,'合計 '+s_(yen_(s.total.amount))),'（'+s_(s.total.count)+'件）']));
   function tbl(cap,map,label){
     var ks=Object.keys(map).sort(function(a,b){ return map[b].amount-map[a].amount; });
-    return '<div class="tbl-wrap"><table class="tbl"><caption>'+esc(cap)+'</caption><thead><tr><th scope="col">'+esc(cap.replace('ごと',''))+'</th><th scope="col" class="num">件数</th><th scope="col" class="num">金額</th></tr></thead><tbody>'+
-      (ks.length?ks.map(function(k){ return '<tr>'+td_(cap.replace('ごと',''),esc(label(k)))+td_('件数',esc(map[k].count),'num')+td_('金額',esc(yen_(map[k].amount)),'num')+'</tr>'; }).join(''):'<tr><td colspan="3" class="muted">この年度の記録はありません。</td></tr>')+'</tbody></table></div>';
+    return h_('div',{'class':'tbl-wrap'},h_('table',{'class':'tbl'},[h_('caption',null,s_(cap)),h_('thead',null,h_('tr',null,[h_('th',{scope:'col'},s_(cap.replace('ごと',''))),h_('th',{scope:'col','class':'num'},'件数'),h_('th',{scope:'col','class':'num'},'金額')])),
+      h_('tbody',null,ks.length?ks.map(function(k){ return h_('tr',null,[td_(cap.replace('ごと',''),s_(label(k))),td_('件数',s_(map[k].count),'num'),td_('金額',s_(yen_(map[k].amount)),'num')]); }):h_('tr',null,h_('td',{colspan:'3','class':'muted'},'この年度の記録はありません。')))]));
   }
-  h+=tbl('事業所ごと',s.by_office,function(k){ return officeName_(k); });
-  h+=tbl('種類ごと',s.by_kind,function(k){ return typeLabel_(k)||'（種類なし）'; });
-  h+=tbl('業者ごと',s.by_vendor,function(k){ return k?(vendorName_(k)||'（見つからない業者）'):'（業者なし）'; });
-  h+='<h3>日付なし</h3><p>故障日・対応日・完了日のどれも入っていない記録は、年度の合計に入れず別に数えます：<b>'+esc(s.undated.count)+'件・'+esc(yen_(s.undated.amount))+'</b></p>';
-  return h;
+  out.push(tbl('事業所ごと',s.by_office,function(k){ return officeName_(k); }));
+  out.push(tbl('種類ごと',s.by_kind,function(k){ return typeLabel_(k)||'（種類なし）'; }));
+  out.push(tbl('業者ごと',s.by_vendor,function(k){ return k?(vendorName_(k)||'（見つからない業者）'):'（業者なし）'; }));
+  out.push(h_('h3',null,'日付なし'),h_('p',null,['故障日・対応日・完了日のどれも入っていない記録は、年度の合計に入れず別に数えます：',h_('b',null,s_(s.undated.count)+'件・'+s_(yen_(s.undated.amount)))]));
+  return out;
 }
 function csvRows_(){
   return EquipCalc.sortEvents(data.events).filter(function(e){ return EquipCalc.fiscalYearOf(EquipCalc.effectiveDate(e))===costFy; }).reverse();
@@ -1013,28 +1063,29 @@ function evPrintCond_(rows){
   }
   return {period:period,cond:c.length?c.join('・'):'絞り込みなし'};
 }
-function evPrintHtml_(){
+function evPrintDom_(){
   var all=filteredEvents_(), rows=all.filter(function(e){ return !e.cancelled_at; }), cxl=all.length-rows.length;
   var xs=extraCols_('event',rows), gs=evGroups_(rows), cd=evPrintCond_(rows), total=0, ncol=6+xs.length;
   gs.forEach(function(g){ total+=g.amount; });
-  var h='<div class="ep"><div class="ep-h su-print-head-host"><span class="ep-title">点検・修繕の記録</span><span class="su-print-head su-print-head-abs ep-fac" data-su-print-head="name date"></span></div>'+
-    '<p class="ep-cond">期間：'+esc(cd.period)+'　条件：'+esc(cd.cond)+'　'+esc(rows.length)+'件・'+esc(gs.length)+'設備・合計 '+esc(yen_(total))+
-    (cxl?'（取り消した記録 '+esc(cxl)+'件は載せていません）':'')+'</p>';
-  if(!rows.length) return h+'<p class="ep-none">条件に合う記録はありません。</p></div>';
-  h+='<table class="ep-t'+(xs.length?' ep-x':'')+'"><colgroup><col class="c-d"><col class="c-t"><col class="c-v"><col class="c-a"><col class="c-s"><col>'+
-    /* 増やした項目は1列 8%。4列以上の時は合わせて 30% に収め、内容の列の幅を残す（項目の数で列が細くなりすぎないように） */
-    xs.map(function(){ return xs.length>3?'<col style="width:'+esc(Math.floor(300/xs.length)/10)+'%">':'<col class="c-x">'; }).join('')+'</colgroup>'+
-    '<thead><tr><th scope="col">基準日</th><th scope="col">種類</th><th scope="col">業者</th><th scope="col" class="num">金額</th><th scope="col">故障日・依頼日・対応日・完了日</th><th scope="col">内容</th>'+
-    xs.map(function(f){ return '<th scope="col">'+esc(f.name)+'</th>'; }).join('')+'</tr></thead><tbody>';
+  var kids=[h_('div',{'class':'ep-h su-print-head-host'},[h_('span',{'class':'ep-title'},'点検・修繕の記録'),h_('span',{'class':'su-print-head su-print-head-abs ep-fac','data-su-print-head':'name date'})]),
+    h_('p',{'class':'ep-cond'},'期間：'+s_(cd.period)+'　条件：'+s_(cd.cond)+'　'+s_(rows.length)+'件・'+s_(gs.length)+'設備・合計 '+s_(yen_(total))+
+    (cxl?'（取り消した記録 '+s_(cxl)+'件は載せていません）':''))];
+  if(!rows.length) return h_('div',{'class':'ep'},kids.concat(h_('p',{'class':'ep-none'},'条件に合う記録はありません。')));
+  var body=[];
   gs.forEach(function(g){
-    h+='<tr class="ep-g"><th scope="colgroup" colspan="'+esc(ncol)+'">'+esc(g.name)+(g.place?'（'+esc(g.place)+'）':'')+'　'+esc(g.rows.length)+'件・'+esc(yen_(g.amount))+'</th></tr>';
+    body.push(h_('tr',{'class':'ep-g'},h_('th',{scope:'colgroup',colspan:s_(ncol)},s_(g.name)+(g.place?'（'+s_(g.place)+'）':'')+'　'+s_(g.rows.length)+'件・'+s_(yen_(g.amount)))));
     g.rows.forEach(function(e){
-      h+='<tr><td>'+esc(EquipCalc.effectiveDate(e)||'日付なし')+'</td><td>'+esc(typeLabel_(e.etype))+'</td><td>'+esc(vendorName_(e.vendor_id))+'</td><td class="num">'+esc(yen_(e.amount))+'</td>'+
-        '<td>'+esc([e.found_on||'—',e.requested_on||'—',e.handled_on||'—',e.done_on||'—'].join(' / '))+'</td><td class="ep-pre">'+esc(String(e.body||''))+'</td>'+
-        xs.map(function(f){ return '<td>'+esc(extraVal_(e,f))+'</td>'; }).join('')+'</tr>';
+      body.push(h_('tr',null,[h_('td',null,s_(EquipCalc.effectiveDate(e)||'日付なし')),h_('td',null,s_(typeLabel_(e.etype))),h_('td',null,s_(vendorName_(e.vendor_id))),h_('td',{'class':'num'},s_(yen_(e.amount))),
+        h_('td',null,[e.found_on||'—',e.requested_on||'—',e.handled_on||'—',e.done_on||'—'].join(' / ')),h_('td',{'class':'ep-pre'},String(e.body||'')),
+        xs.map(function(f){ return h_('td',null,s_(extraVal_(e,f))); })]));
     });
   });
-  return h+'</tbody></table></div>';
+  kids.push(h_('table',{'class':'ep-t'+(xs.length?' ep-x':'')},[h_('colgroup',null,[h_('col',{'class':'c-d'}),h_('col',{'class':'c-t'}),h_('col',{'class':'c-v'}),h_('col',{'class':'c-a'}),h_('col',{'class':'c-s'}),h_('col')].concat(
+    /* 増やした項目は1列 8%。4列以上の時は合わせて 30% に収め、内容の列の幅を残す（項目の数で列が細くなりすぎないように） */
+    xs.map(function(){ return xs.length>3?h_('col',{style:'width:'+s_(Math.floor(300/xs.length)/10)+'%'}):h_('col',{'class':'c-x'}); }))),
+    h_('thead',null,h_('tr',null,[h_('th',{scope:'col'},'基準日'),h_('th',{scope:'col'},'種類'),h_('th',{scope:'col'},'業者'),h_('th',{scope:'col','class':'num'},'金額'),h_('th',{scope:'col'},'故障日・依頼日・対応日・完了日'),h_('th',{scope:'col'},'内容')].concat(
+    xs.map(function(f){ return h_('th',{scope:'col'},s_(f.name)); })))),h_('tbody',null,body)]));
+  return h_('div',{'class':'ep'},kids);
 }
 function definePrint_(){
   if(!window.SUPrint||definePrint_.done) return;
@@ -1043,7 +1094,7 @@ function definePrint_(){
   window.SUPrint.define('evlist',{label:'点検・修繕の記録',paper:'A4 landscape',margin:8,root:'#e-print',
     fit:{mode:'height',cssVar:'--ep-fs',base:12,min:9,step:0.25,minFallback:'base'},
     when:function(){ return evPrintOn_&&view==='app'; },
-    before:function(){ var p=$('e-print'); if(p) p.innerHTML=evPrintHtml_(); },
+    before:function(){ var p=$('e-print'); if(p) fill_(p,evPrintDom_()); },
     after:function(){ var p=$('e-print'); if(p) p.textContent=''; evPrintOn_=false; }});
 }
 function evPrint_(){
@@ -1064,62 +1115,236 @@ function evPrint_(){
 }
 
 /* ── 業者 ── */
-function vendorsHtml_(){
-  var h='<div class="ph"><h2>業者</h2><p class="acts"><button type="button" class="btn pri" data-act="vendor-new"'+dis_()+'>業者を足す</button></p></div>'+stateHtml_();
-  if(!data.vendors.length) return h+guide_('業者はまだありません。修理・点検を頼む会社を足しておくと、記録の「業者」で選べます。記録を入れる窓の中の「＋ 新しい業者」からも足せます。','<button type="button" class="btn pri" data-act="vendor-new"'+dis_()+'>＋ 最初の業者を足す</button>');
-  return h+'<div class="tbl-wrap"><table class="tbl"><thead><tr><th scope="col">名前</th><th scope="col">分野</th><th scope="col">電話</th><th scope="col">担当者</th><th scope="col">状態</th><th scope="col">操作</th></tr></thead><tbody>'+
+function vendorsDom_(){
+  var out=[h_('div',{'class':'ph'},[h_('h2',null,'業者'),h_('p',{'class':'acts'},btn_('btn pri',{'data-act':'vendor-new',disabled:noW_()},'業者を足す'))]),stateDom_()];
+  if(!data.vendors.length) return out.concat(guide_('業者はまだありません。修理・点検を頼む会社を足しておくと、記録の「業者」で選べます。記録を入れる窓の中の「＋ 新しい業者」からも足せます。',[btn_('btn pri',{'data-act':'vendor-new',disabled:noW_()},'＋ 最初の業者を足す')]));
+  return out.concat(h_('div',{'class':'tbl-wrap'},h_('table',{'class':'tbl'},[h_('thead',null,h_('tr',null,[h_('th',{scope:'col'},'名前'),h_('th',{scope:'col'},'分野'),h_('th',{scope:'col'},'電話'),h_('th',{scope:'col'},'担当者'),h_('th',{scope:'col'},'状態'),h_('th',{scope:'col'},'操作')])),h_('tbody',null,
     data.vendors.map(function(v){
-      return '<tr'+(v.disabled?' class="retired"':'')+'>'+td_('名前',esc(v.name))+td_('分野',esc(v.field))+td_('電話',esc(v.phone))+td_('担当者',esc(v.contact))+td_('状態',v.disabled?'使わなくなった':'使っている')+
-        td_('操作','<button type="button" class="btn sm" data-act="vendor-edit" data-id="'+esc(v.id)+'">開く</button>')+'</tr>';
-    }).join('')+'</tbody></table></div>';
+      return h_('tr',{'class':v.disabled?'retired':null},[td_('名前',s_(v.name)),td_('分野',s_(v.field)),td_('電話',s_(v.phone)),td_('担当者',s_(v.contact)),td_('状態',v.disabled?'使わなくなった':'使っている'),
+        td_('操作',btn_('btn sm',{'data-act':'vendor-edit','data-id':s_(v.id)},'開く'))]);
+    }))])));
 }
 
 /* ── 項目の設定（付け先の切替・追加・名前の変更・上下・使わない。削除は無い） ── */
-function fieldsHtml_(){
+function fieldsDom_(){ return [].concat(fieldsBodyDom_(),keepDom_()); }
+function fieldsBodyDom_(){
   var list=EquipCalc.fieldsFor(data.fields,fieldTarget);
-  var h='<h2>項目の設定</h2>'+stateHtml_()+'<p class="hint">設備や対応の記録に、項目（日付・文字・数・選択肢）を増やせます。やめた項目は「使わない」にします（入れた値は消えません）。</p>';
-  h+='<div class="floors" role="group" aria-label="付け先">'+
-    '<button type="button" class="btn sm" data-act="ftarget" data-target="event" aria-pressed="'+(fieldTarget==='event'?'true':'false')+'">対応の記録に付ける項目</button>'+
-    '<button type="button" class="btn sm" data-act="ftarget" data-target="asset" aria-pressed="'+(fieldTarget==='asset'?'true':'false')+'">設備に付ける項目</button></div>';
-  h+='<p class="acts"><button type="button" class="btn pri" data-act="field-new"'+dis_()+'>項目を足す</button></p>';
-  if(fieldTarget==='asset') h+=legalHtml_();
-  if(!list.length) return h+guide_(fieldTarget==='asset'?'設備に付ける項目はまだありません。資産番号・設置日など、設備ごとに残したい項目を足せます。':'対応の記録に付ける項目はまだありません。見積受領日・緊急度など、記録ごとに残したい項目を足せます。','<button type="button" class="btn pri" data-act="field-new"'+dis_()+'>＋ 項目を足す</button>');
-  return h+'<div class="tbl-wrap"><table class="tbl"><thead><tr><th scope="col">並び</th><th scope="col">項目の名前</th><th scope="col">種類</th><th scope="col">選択肢</th><th scope="col">状態</th><th scope="col">操作</th></tr></thead><tbody>'+
+  var out=[h_('h2',null,'項目の設定'),stateDom_(),h_('p',{'class':'hint'},'設備や対応の記録に、項目（日付・文字・数・選択肢）を増やせます。やめた項目は「使わない」にします（入れた値は消えません）。')];
+  out.push(h_('div',{'class':'floors',role:'group','aria-label':'付け先'},[
+    btn_('btn sm',{'data-act':'ftarget','data-target':'event','aria-pressed':fieldTarget==='event'?'true':'false'},'対応の記録に付ける項目'),
+    btn_('btn sm',{'data-act':'ftarget','data-target':'asset','aria-pressed':fieldTarget==='asset'?'true':'false'},'設備に付ける項目')]));
+  out.push(h_('p',{'class':'acts'},btn_('btn pri',{'data-act':'field-new',disabled:noW_()},'項目を足す')));
+  if(fieldTarget==='asset') out.push(legalDom_());
+  if(!list.length) return out.concat(guide_(fieldTarget==='asset'?'設備に付ける項目はまだありません。資産番号・設置日など、設備ごとに残したい項目を足せます。':'対応の記録に付ける項目はまだありません。見積受領日・緊急度など、記録ごとに残したい項目を足せます。',[btn_('btn pri',{'data-act':'field-new',disabled:noW_()},'＋ 項目を足す')]));
+  return out.concat(h_('div',{'class':'tbl-wrap'},h_('table',{'class':'tbl'},[h_('thead',null,h_('tr',null,[h_('th',{scope:'col'},'並び'),h_('th',{scope:'col'},'項目の名前'),h_('th',{scope:'col'},'種類'),h_('th',{scope:'col'},'選択肢'),h_('th',{scope:'col'},'状態'),h_('th',{scope:'col'},'操作')])),h_('tbody',null,
     list.map(function(f,i){
-      return '<tr'+(f.disabled?' class="retired"':'')+'>'+td_('並び',esc(i+1))+td_('項目の名前',esc(f.name))+td_('種類',esc(EquipCalc.labelOf(EquipCalc.FTYPES,f.ftype)))+td_('選択肢',esc(Array.isArray(f.options)?f.options.join('・'):''))+td_('状態',f.disabled?'使わない':'使う')+
-        td_('操作','<div class="acts"><button type="button" class="btn sm" data-act="field-edit" data-id="'+esc(f.id)+'"'+dis_()+'>名前を変える</button>'+
-        '<button type="button" class="btn sm" data-act="field-up" data-id="'+esc(f.id)+'" aria-label="'+esc(f.name)+'を上へ"'+(i===0||!canWrite_()?' disabled':'')+'>↑</button>'+
-        '<button type="button" class="btn sm" data-act="field-down" data-id="'+esc(f.id)+'" aria-label="'+esc(f.name)+'を下へ"'+(i===list.length-1||!canWrite_()?' disabled':'')+'>↓</button>'+
-        '<button type="button" class="btn sm" data-act="field-toggle" data-id="'+esc(f.id)+'"'+dis_()+'>'+(f.disabled?'使う':'使わない')+'</button></div>')+'</tr>';
-    }).join('')+'</tbody></table></div>';
+      return h_('tr',{'class':f.disabled?'retired':null},[td_('並び',s_(i+1)),td_('項目の名前',s_(f.name)),td_('種類',s_(EquipCalc.labelOf(EquipCalc.FTYPES,f.ftype))),td_('選択肢',s_(Array.isArray(f.options)?f.options.join('・'):'')),td_('状態',f.disabled?'使わない':'使う'),
+        td_('操作',h_('div',{'class':'acts'},[btn_('btn sm',{'data-act':'field-edit','data-id':s_(f.id),disabled:noW_()},'名前を変える'),
+        btn_('btn sm',{'data-act':'field-up','data-id':s_(f.id),'aria-label':s_(f.name)+'を上へ',disabled:i===0||!canWrite_()},'↑'),
+        btn_('btn sm',{'data-act':'field-down','data-id':s_(f.id),'aria-label':s_(f.name)+'を下へ',disabled:i===list.length-1||!canWrite_()},'↓'),
+        btn_('btn sm',{'data-act':'field-toggle','data-id':s_(f.id),disabled:noW_()},f.disabled?'使う':'使わない')]))]);
+    }))])));
+}
+
+/* ═══════════ 添付の保管期間（2026-12-08 本人指示・共通 DB 0190・文と位置は仮置き） ═══════════
+   ・年数は施設ごとに1つ（廃棄してから何年・1〜30・決めない）。読むのは事務所・管理者、決める・消すのは管理者（2段階認証）だけ。守りは共通 DB の口が確かめる
+   ・期限は「廃棄日と添付を付けた日の遅い方」から数え、その日から消せる。自動では消さない。管理者が一覧で選び、確かめてから1件ずつ消す
+   ・消す順: 口で期限と版を確かめる（p_check）→ 置き場の中身を消す → 台帳を消す（置き場に中身が残る間は台帳を残す＝still_there）
+   ・一覧・選び・結果はメモリだけ（窓を閉じたら捨てる）。消している間は窓を閉じない */
+function keepDom_(){
+  if(dbState!=='ok') return [];
+  if(keep.state==='idle') loadKeep_();
+  var out=[h_('h3',{id:'k-h'},'添付の保管期間')];
+  if(keep.state==='loading') return out.concat(h_('p',{'class':'muted'},'読み込んでいます…'));
+  if(keep.state==='nodb') return out.concat(h_('p',{'class':'muted'},'準備中：添付の保管期間の仕組みが、まだ共通のデータベースに入っていません。'));
+  if(keep.state!=='ok') return out.concat(h_('p',{'class':'msg ng'},'添付の保管期間を読み込めませんでした。'),h_('p',{'class':'acts'},btn_('btn sm',{'data-act':'keep-reload'},'読み直す')));
+  out.push(h_('p',{'class':'hint'},'廃棄した設備の対応の記録に付けた写真・PDF を、廃棄した日（廃棄の後に付けた物は付けた日）から何年残すかを決めます。過ぎた物は管理者が一覧で選んで消せます。自動では消しません。'));
+  out.push(h_('p',{id:'k-now'},keep.years?['今の設定：',h_('b',null,'廃棄してから '+s_(keep.years)+' 年')]:'今の設定：まだ決めていません（消せる添付は出ません）。'));
+  if(!keep.admin) return out.concat(h_('p',{'class':'muted'},'年数を決める・期限を過ぎた添付を消すのは、管理者（2段階認証まで済んだログイン）だけです。'));
+  var opts=[['','決めない']];
+  for(var y=1;y<=EquipCalc.KEEP_YEARS_MAX;y++) opts.push([String(y),y+'年']);
+  out.push(h_('div',{'class':'bar'},[h_('div',{'class':'fi'},[h_('label',{'for':'k-years'},'廃棄してから残す年数'),h_('select',{id:'k-years'},opts.map(function(o){ return opt_(o[0],o[1],keep.years?String(keep.years):''); }))]),
+    btn_('btn',{'data-act':'keep-save',disabled:keep.busy},'年数を保存する'),
+    btn_('btn pri',{'data-act':'retain-open',disabled:!keep.years},'期限を過ぎた添付を見る')]));
+  return out;
+}
+function loadKeep_(){
+  var my=gen;
+  keep.state='loading';
+  return rpc_('eq_settings_get',{}).then(function(d){
+    if(my!==gen) return;
+    if(!d||d.ok!==true){ keep.state='error'; eqNote_('添付の保管期間の読み込み',{message:'bad answer'}); }
+    else{ var y=EquipCalc.keepYearsOf(d.file_keep_years); keep={state:'ok',years:typeof y==='number'?y:null,rev:Number(d.rev)||0,admin:d.admin===true,busy:false}; }
+    if(tab==='fields') paintAll_();
+  },function(e){
+    if(my!==gen) return;
+    keep.state=noDb_(e)?'nodb':'error';
+    if(keep.state==='error') eqNote_('添付の保管期間の読み込み', e);
+    if(tab==='fields') paintAll_();
+  });
+}
+function saveKeep_(){
+  var el=$('k-years');
+  if(!el||keep.busy||!keep.admin||!canWrite_()) return Promise.resolve(false);
+  var y=EquipCalc.keepYearsOf(el.value);
+  if(y===null){ setMsg('年数は 1〜'+EquipCalc.KEEP_YEARS_MAX+' 年から選んでください。','ng'); return Promise.resolve(false); }
+  var my=gen; keep.busy=true; setMsg('');
+  return rpc_('eq_settings_put',{p_years:y===''?null:y,p_rev:keep.rev}).then(function(d){
+    keep.busy=false;
+    if(my!==gen) return false;
+    if(d&&d.conflict){ var cy=EquipCalc.keepYearsOf(d.file_keep_years); keep.years=typeof cy==='number'?cy:null; keep.rev=Number(d.rev)||0; paintAll_(); setMsg('他で年数が直されました。今の設定を確かめてから、もう一度保存してください。','warn'); return false; }
+    if(!d||d.ok!==true){ paintAll_(); setMsg(d&&d.error==='badvalue'?'年数は 1〜'+EquipCalc.KEEP_YEARS_MAX+' 年から選んでください。':ngAnswer_('eq_settings_put',d),'ng'); return false; }
+    var ny=EquipCalc.keepYearsOf(d.file_keep_years); keep.years=typeof ny==='number'?ny:null; keep.rev=Number(d.rev)||0;
+    paintAll_(); toast(keep.years?'添付の保管期間を '+keep.years+' 年にしました':'添付の保管期間を「決めない」にしました');
+    return true;
+  },function(e){
+    keep.busy=false;
+    if(my!==gen) return false;
+    eqNote_('添付の保管期間の保存', e); paintAll_(); setMsg(friendly_(e),'ng'); return false;
+  });
+}
+function openRetain_(){
+  if(!keep.admin||!canWrite_()||form) return Promise.resolve(false);
+  form={kind:'retain',row:{},rev:null,dirty:false,busy:false};
+  rt={state:'loading',files:[],total:0,undated:0,bad:0,years:'',sel:{},ask:false,done:0,ng:[],now:0};
+  openDlg_([h_('h2',{id:'e-dlg-h'},'期限を過ぎた添付'),h_('div',{id:'rt-body'}),h_('div',{id:'rt-foot'}),dlgBtns_('')]);
+  paintRetain_();
+  return loadRetain_();
+}
+function loadRetain_(){
+  var my=gen, f=form;
+  if(!rt||!f||f.kind!=='retain'||f.busy) return Promise.resolve(false);
+  rt.state='loading'; rt.ask=false; paintRetain_();
+  return rpc_('eq_file_retain_list',{}).then(function(d){
+    if(my!==gen||form!==f) return false;
+    var r=EquipCalc.retainRows(d);
+    if(!r){ rt.state='error'; eqNote_('期限を過ぎた添付の一覧',{message:'bad answer'}); paintRetain_(); return false; }
+    rt.state='ok'; rt.files=r.files; rt.years=r.years; rt.undated=r.undated; rt.bad=r.bad; rt.total=r.total; rt.sel={};
+    r.files.forEach(function(x){ rt.sel[x.id]=true; });
+    paintRetain_(); return true;
+  },function(e){
+    if(my!==gen||form!==f) return false;
+    eqNote_('期限を過ぎた添付の一覧', e);
+    rt.state=noDb_(e)?'nodb':'error'; paintRetain_(); formMsg_(friendly_(e),'ng'); return false;
+  });
+}
+function rtPicked_(){ return rt?rt.files.filter(function(x){ return rt.sel[x.id]; }):[]; }
+function paintRetain_(){
+  var b=$('rt-body'); if(!b||!rt) return;
+  if(rt.state==='loading'){ fill_(b,h_('p',{'class':'muted'},'読み込んでいます…')); paintRetainFoot_(); return; }
+  if(rt.state==='nodb'){ fill_(b,h_('p',{'class':'muted'},'準備中：添付の保管期間の仕組みが、まだ共通のデータベースに入っていません。')); paintRetainFoot_(); return; }
+  if(rt.state==='error'){ fill_(b,[h_('p',{'class':'msg ng'},'一覧を読み込めませんでした。'),h_('p',{'class':'acts'},btn_('btn sm',{'data-act':'rt-reload'},'読み直す'))]); paintRetainFoot_(); return; }
+  var busy=!!(form&&form.busy);
+  var kids=[h_('p',{'class':'hint'},rt.years?'廃棄してから '+s_(rt.years)+' 年（廃棄の後に付けた物は付けた日から）を過ぎた写真・PDF です。消すと元に戻せません。':'保管の年数がまだ決まっていません。')];
+  if(rt.undated) kids.push(h_('p',{'class':'msg warn'},'廃棄日の入っていない廃棄済みの設備の添付が '+s_(rt.undated)+' 件あります。その設備を開いて「直す」で廃棄日を入れると、期限を数えます。'));
+  if(rt.bad) kids.push(h_('p',{'class':'msg warn'},'形の合わない添付が '+s_(rt.bad)+' 件あり、一覧に出していません（消しません）。'));
+  if(rt.total>rt.files.length+rt.bad) kids.push(h_('p',{'class':'msg warn'},'期限を過ぎた添付は全部で '+s_(rt.total)+' 件あります。一度に出すのは500件までです。消した後に、もう一度開くと続きが出ます。'));
+  if(!rt.files.length){ kids.push(h_('p',{'class':'muted'},'期限を過ぎた添付はありません。')); fill_(b,kids); paintRetainFoot_(); return; }
+  kids.push(h_('p',{'class':'acts'},[btn_('btn sm',{'data-act':'rt-all',disabled:busy},'全部を選ぶ'),btn_('btn sm',{'data-act':'rt-none',disabled:busy},'選ぶのをやめる')]));
+  kids.push(h_('div',{'class':'tbl-wrap'},h_('table',{'class':'tbl'},[h_('caption',null,'消せる日の早い順（'+s_(rt.files.length)+'件）'),
+    h_('thead',null,h_('tr',null,[h_('th',{scope:'col'},'選ぶ'),h_('th',{scope:'col'},'設備'),h_('th',{scope:'col'},'添付'),h_('th',{scope:'col'},'廃棄日'),h_('th',{scope:'col'},'付けた日'),h_('th',{scope:'col'},'消せる日')])),
+    h_('tbody',null,rt.files.map(function(x){
+      return h_('tr',null,[td_('選ぶ',h_('label',{'class':'rt-pick'},h_('input',{type:'checkbox','class':'rt-ck','data-act-change':'rt-sel','data-id':s_(x.id),checked:!!rt.sel[x.id],disabled:busy,'aria-label':s_(x.asset_name)+'の'+s_(x.name)+'を選ぶ'}))),
+        td_('設備',s_(x.asset_name)),td_('添付',s_(x.name)),td_('廃棄日',s_(x.retired_on)),td_('付けた日',s_(x.added_on||'—')),td_('消せる日',s_(x.until))]);
+    }))])));
+  fill_(b,kids);
+  paintRetainFoot_();
+}
+/* 選んだ数と「消す」ボタン（2段で押す・消している間は進み具合） */
+function paintRetainFoot_(){
+  var f=$('rt-foot'); if(!f||!rt) return;
+  var n=rtPicked_().length, busy=!!(form&&form.busy);
+  if(rt.state==='busy'){ fill_(f,h_('p',{'class':'msg busy',role:'status'},'消しています…（'+s_(rt.now)+' / '+s_(rt.total2||0)+' 件）。終わるまで窓を閉じないでください。')); return; }
+  if(rt.state!=='ok'||!rt.files.length){ fill_(f,[]); return; }
+  if(rt.ask){
+    fill_(f,h_('div',{'class':'ask',role:'alert'},[h_('p',null,'選んだ '+s_(n)+' 件の写真・PDF を消します。消すと元に戻せません。消しますか？'),
+      h_('div',{'class':'acts'},[btn_('btn',{'data-act':'rt-del-no'},'やめる'),btn_('btn ng',{'data-act':'rt-del'},s_(n)+' 件を消す')])]));
+    return;
+  }
+  fill_(f,h_('p',{'class':'acts'},btn_('btn ng',{'data-act':'rt-del',disabled:busy||!n},'選んだ添付を消す（'+s_(n)+'件）')));
+}
+function rtWhy_(d){
+  if(d&&d.conflict) return '他で直されたため消しませんでした';
+  if(d&&d.error==='not_expired'&&d.gone) return '期限前に戻りましたが、中身はもう消えています（記録の窓の「外す」で片づけてください）';
+  if(d&&d.error==='not_expired') return '期限前に戻ったため消しませんでした';
+  if(d&&d.error==='still_there') return '置き場の中身を消せなかったため、記録の添付は残しました';
+  return '消せませんでした';
+}
+/* 1件を消す。消せたら true、消さなかった・消せなかった時は理由の文 */
+function purgeOne_(x){
+  return rpc_('eq_file_purge',{p_file_id:x.id,p_rev:x.rev,p_check:true}).then(function(d){
+    if(d&&d.ok===true&&d.deleted===0) return true;        // もう無い（2回押し・他で消した）
+    if(!d||d.ok!==true||d.checked!==true) return rtWhy_(d);
+    if(d.object_key!==x.object_key){ eqNote_('期限を過ぎた添付を消す',{message:'object_key mismatch'}); return '置き場の名前が合わないため消しませんでした'; }
+    return Promise.resolve().then(function(){ return db_().storage.from(FILE_BUCKET).remove([x.object_key]); }).then(function(r){
+      if(r&&r.error) throw r.error;
+      return rpc_('eq_file_purge',{p_file_id:x.id,p_rev:x.rev,p_check:false});
+    }).then(function(d2){ return d2&&d2.ok===true?true:rtWhy_(d2); });
+  }).then(null,function(e){ eqNote_('期限を過ぎた添付を消す', e); return friendly_(e); });
+}
+function retainDel_(){
+  if(!rt||rt.state!=='ok'||!form||form.kind!=='retain'||form.busy||!keep.admin) return Promise.resolve(false);
+  var pick=rtPicked_();
+  if(!pick.length){ formMsg_('消す添付を選んでください。','warn'); return Promise.resolve(false); }
+  if(!rt.ask){ rt.ask=true; formMsg_(''); paintRetainFoot_(); return Promise.resolve(false); }   // 元に戻せないので2段で押す
+  var my=gen, f=form, i=0, done=[], ng=[];
+  rt.ask=false; rt.state='busy'; rt.now=0; rt.total2=pick.length; f.busy=true;
+  formMsg_(''); paintRetain_();
+  function next(){
+    if(my!==gen||form!==f||i>=pick.length) return Promise.resolve();
+    var x=pick[i++]; rt.now=i; paintRetainFoot_();
+    return purgeOne_(x).then(function(r){ if(r===true) done.push(x); else ng.push(s_(x.asset_name)+'：'+s_(x.name)+'（'+r+'）'); return next(); });
+  }
+  return next().then(function(){
+    f.busy=false;
+    if(my!==gen) return false;
+    /* 消した添付を、画面に読んである台帳と一覧の添付の数からも外す */
+    done.forEach(function(x){
+      data.files=data.files.filter(function(y){ return String(y.id)!==String(x.id); });
+      var k=x.event_id==null?'':String(x.event_id);
+      if(k&&fileCnt[k]){ if(fileCnt[k]>1) fileCnt[k]--; else delete fileCnt[k]; if(fileCntState==='loading') fcTouched[k]=1; }
+    });
+    paintAll_();
+    if(form!==f) return false;
+    return loadRetain_().then(function(){
+      if(form!==f) return;
+      if(ng.length) formMsg_(done.length+'件を消しました。消さなかった添付が '+ng.length+' 件あります：'+ng.slice(0,5).join('／')+(ng.length>5?' ほか':''),'warn');
+      else formMsg_(done.length+'件を消しました。','ok');
+    }).then(function(){ return done.length>0; });
+  });
 }
 
 /* ═══════════ 窓（入力） ═══════════ */
-function fiHtml_(id,label,inner){ return '<div class="fi"><label for="'+esc(id)+'">'+esc(label)+'</label>'+inner+'</div>'; }
-function inputHtml_(id,label,val,type,extra){ return fiHtml_(id,label,'<input id="'+esc(id)+'" type="'+esc(type||'text')+'" value="'+esc(val==null?'':val)+'"'+(extra||'')+'>'); }
-function dateHtml_(id,label,val){
-  return '<div class="fi"><label for="'+esc(id)+'">'+esc(label)+'</label><div class="dt"><input id="'+esc(id)+'" type="date" value="'+esc(val||'')+'">'+
-    '<button type="button" class="btn sm" data-act="today" data-for="'+esc(id)+'" aria-label="'+esc(label)+'に今日を入れる">今日</button></div></div>';
+function fiDom_(id,label,inner){ return h_('div',{'class':'fi'},[h_('label',{'for':s_(id)},s_(label)),inner]); }
+/* extra は足す属性（書いた順に付ける） */
+function inputDom_(id,label,val,type,extra){
+  var a={id:s_(id),type:s_(type||'text'),value:s_(val)};
+  if(extra) Object.keys(extra).forEach(function(k){ a[k]=extra[k]; });
+  return fiDom_(id,label,h_('input',a));
 }
-function selectHtml_(id,label,opts,cur){ return fiHtml_(id,label,'<select id="'+esc(id)+'">'+opts.map(function(o){ return opt_(o[0],o[1],cur==null?'':cur); }).join('')+'</select>'); }
+function dateDom_(id,label,val){
+  return h_('div',{'class':'fi'},[h_('label',{'for':s_(id)},s_(label)),h_('div',{'class':'dt'},[h_('input',{id:s_(id),type:'date',value:s_(val||'')}),
+    btn_('btn sm',{'data-act':'today','data-for':s_(id),'aria-label':s_(label)+'に今日を入れる'},'今日')])]);
+}
+function selectDom_(id,label,opts,cur){ return fiDom_(id,label,h_('select',{id:s_(id)},opts.map(function(o){ return opt_(o[0],o[1],cur==null?'':cur); }))); }
 /* 増やした項目の入力欄（使わない項目は値がある時だけ・読むだけで出す） */
-function extraInputsHtml_(target,row){
+function extraInputsDom_(target,row){
   var ex=row&&row.extra&&typeof row.extra==='object'?row.extra:{};
   var defs=EquipCalc.fieldsFor(data.fields,target);
   return defs.map(function(f,i){
     var id='fx-'+i, v=ex[String(f.id)], has=Object.prototype.hasOwnProperty.call(ex,String(f.id));
-    if(f.disabled) return has?fiHtml_(id,f.name+'（使わない項目・変えられません）','<input id="'+id+'" type="text" value="'+esc(v)+'" readonly>'):'';
-    if(f.ftype==='date') return dateHtml_(id,f.name,v);
-    if(f.ftype==='number') return inputHtml_(id,f.name,v,'number',' inputmode="decimal" step="any"');
+    if(f.disabled) return has?fiDom_(id,f.name+'（使わない項目・変えられません）',h_('input',{id:id,type:'text',value:s_(v),readonly:true})):null;
+    if(f.ftype==='date') return dateDom_(id,f.name,v);
+    if(f.ftype==='number') return inputDom_(id,f.name,v,'number',{inputmode:'decimal',step:'any'});
     if(f.ftype==='select'){
       var fo=Array.isArray(f.options)?f.options:[];
       var so=[['','（選ばない）']].concat(fo.map(function(o){ return [o,o]; }));
       // 選択肢から外した値も候補に残す（知らせなしに消さない）
       if(has&&v!=null&&String(v)!==''&&fo.map(String).indexOf(String(v))<0) so.push([v,v+'（今は無い選択肢）']);
-      return selectHtml_(id,f.name,so,v);
+      return selectDom_(id,f.name,so,v);
     }
-    return inputHtml_(id,f.name,v,'text',' maxlength="500"');
-  }).join('');
+    return inputDom_(id,f.name,v,'text',{maxlength:'500'});
+  }).filter(function(x){ return x; });
 }
 function readExtra_(target){
   var out={};
@@ -1133,23 +1358,23 @@ function readExtra_(target){
 }
 function val_(id){ var e=$(id); return e?String(e.value==null?'':e.value):''; }
 function dateVal_(id){ var v=val_(id).trim(); return v||null; }
-function openDlg_(html){
+function openDlg_(kids){
   var d=$('e-dlg'); if(!d) return;
   askFor=null;
-  d.innerHTML='<div class="dlg-in">'+html+'</div>';
+  fill_(d,h_('div',{'class':'dlg-in'},kids));
   try{ if(typeof d.showModal==='function'&&!d.open) d.showModal(); else d.setAttribute('open',''); }catch(e){ d.setAttribute('open',''); }
 }
 function closeDlg_(){
   var d=$('e-dlg'); form=null; askFor=null; vqOpen=''; cardFor=''; dragN=0; filesFor=''; filesState='idle';
-  clearPend_(); clearThumbs_(); viewFrom=''; prepN=0;
+  clearPend_(); clearThumbs_(); viewFrom=''; prepN=0; rt=null;
   if(!d) return;
   try{ if(typeof d.close==='function') d.close(); else d.removeAttribute('open'); }catch(e){ d.removeAttribute('open'); }
   d.textContent='';
 }
 function formMsg_(t,kind){ var e=$('d-msg'); if(!e) return; e.className='msg'+(t?' '+(kind||'ng'):''); e.textContent=t||''; }
 function dlgBtns_(saveLabel){
-  return '<div class="dlg-foot"><p class="msg" id="d-msg" role="alert"></p><div class="ask" id="d-ask" role="alert" hidden></div><div class="dlg-btns"><button type="button" class="btn" data-act="dlg-close">閉じる</button>'+
-    (saveLabel?'<button type="button" class="btn pri" data-act="dlg-save"'+dis_()+'>'+esc(saveLabel)+'</button>':'')+'</div></div>';
+  return h_('div',{'class':'dlg-foot'},[h_('p',{'class':'msg',id:'d-msg',role:'alert'}),h_('div',{'class':'ask',id:'d-ask',role:'alert',hidden:true}),h_('div',{'class':'dlg-btns'},[btn_('btn',{'data-act':'dlg-close'},'閉じる'),
+    saveLabel?btn_('btn pri',{'data-act':'dlg-save',disabled:noW_()},s_(saveLabel)):null])]);
 }
 function placeOptions_(cur){
   var ps=allPlaces_();
@@ -1157,19 +1382,19 @@ function placeOptions_(cur){
   return [['','（選んでください）']].concat(ps.map(function(p){ return [p.key,p.label]; }));
 }
 /* 業者の選択（前に使った業者から選ぶ）＋「＋ 新しい業者」をその場で足す欄（U4）。id は VQ_LABEL の2つだけ */
-function vendorField_(id,cur){ return '<div class="fi" id="'+esc(id)+'-w">'+vendorInner_(id,cur)+'</div>'; }
+function vendorField_(id,cur){ return h_('div',{'class':'fi',id:s_(id)+'-w'},vendorInner_(id,cur)); }
 function vendorInner_(id,cur){
   var c=cur==null?'':String(cur);
-  var h='<label for="'+esc(id)+'">'+esc(VQ_LABEL[id]||'業者')+'</label><select id="'+esc(id)+'">'+vendorOptions_(c).map(function(o){ return opt_(o[0],o[1],c); }).join('')+'</select>';
-  if(vqOpen!==id) return h+'<button type="button" class="btn sm" data-act="vq-open" data-for="'+esc(id)+'"'+dis_()+'>＋ 新しい業者</button>';
-  return h+'<div class="vq"><div class="fi"><label for="d-vq-name">新しい業者の名前</label><input id="d-vq-name" type="text" maxlength="80"></div>'+
-    '<button type="button" class="btn sm pri" data-act="vq-save" data-for="'+esc(id)+'"'+dis_()+'>業者を足して選ぶ</button><button type="button" class="btn sm" data-act="vq-cancel" data-for="'+esc(id)+'">やめる</button>'+
-    '<p class="msg" id="d-vq-msg" role="status"></p></div>';
+  var h=[h_('label',{'for':s_(id)},s_(VQ_LABEL[id]||'業者')),h_('select',{id:s_(id)},vendorOptions_(c).map(function(o){ return opt_(o[0],o[1],c); }))];
+  if(vqOpen!==id) return h.concat(btn_('btn sm',{'data-act':'vq-open','data-for':s_(id),disabled:noW_()},'＋ 新しい業者'));
+  return h.concat(h_('div',{'class':'vq'},[h_('div',{'class':'fi'},[h_('label',{'for':'d-vq-name'},'新しい業者の名前'),h_('input',{id:'d-vq-name',type:'text',maxlength:'80'})]),
+    btn_('btn sm pri',{'data-act':'vq-save','data-for':s_(id),disabled:noW_()},'業者を足して選ぶ'),btn_('btn sm',{'data-act':'vq-cancel','data-for':s_(id)},'やめる'),
+    h_('p',{'class':'msg',id:'d-vq-msg',role:'status'})]));
 }
 /* 業者の欄だけを描き直す（ほかの入力欄はそのまま残す・選んでいる値も残す） */
 function paintVendor_(id,cur){
   var w=$(id+'-w'); if(!w||!VQ_LABEL[id]) return;
-  w.innerHTML=vendorInner_(id,cur);
+  fill_(w,vendorInner_(id,cur));
   var sel=$(id); if(sel) sel.value=cur==null?'':String(cur);
 }
 function vqOpen_(id){
@@ -1221,34 +1446,34 @@ function openAsset_(id,key){
   var r=a||{kind:key&&EquipCalc.placeKind(key,data.places)||'facility',place_key:key||'',category:'other',status:'active',extra:{}};
   vqOpen='';
   form={kind:'asset',row:r,rev:a?a.rev:null,dirty:false,busy:false};
-  var h='<h2 id="e-dlg-h">'+(a?'設備を直す':'設備を足す')+'</h2><div class="fgrid">'+
-    inputHtml_('a-name','名前（例: エアコン）',r.name,'text',' maxlength="80" required')+
-    selectHtml_('a-category','種類',EquipCalc.CATEGORIES.map(function(c){ return [c.code,c.label]; }),r.category)+
-    selectHtml_('a-place','場所',placeOptions_(r.place_key),r.place_key)+
-    selectHtml_('a-kind','事業所',EquipCalc.OFFICE_KINDS.map(function(k){ return [k.code,officeName_(k.code)]; }),r.kind)+
-    inputHtml_('a-maker','メーカー',r.maker,'text',' maxlength="80"')+
-    inputHtml_('a-model','型番',r.model,'text',' maxlength="80"')+
-    inputHtml_('a-serial','製造番号',r.serial,'text',' maxlength="80"')+
-    dateHtml_('a-purchased','購入日',r.bought_on)+
-    inputHtml_('a-price','購入金額（税込・円）',r.price,'text',' inputmode="numeric"')+
-    vendorField_('a-vendor',r.vendor_id)+
-    dateHtml_('a-warranty','保証の終わり',r.warranty_until)+
-    inputHtml_('a-interval','点検・清掃の周期（月）',r.cycle_months,'number',' min="1" max="120" step="1" inputmode="numeric"')+
-    dateHtml_('a-next','次回予定日',r.next_due)+
-    selectHtml_('a-status','状態',EquipCalc.STATUSES.filter(function(s){ return s.code!=='retired'||r.status==='retired'; }).map(function(s){ return [s.code,s.label]; }),r.status)+
-    extraInputsHtml_('asset',r)+
-    '</div><p class="acts"><button type="button" class="btn sm" data-act="calc-next">周期から次回予定日を出す</button></p>'+
-    fiHtml_('a-memo','メモ','<textarea id="a-memo" maxlength="2000">'+esc(r.note||'')+'</textarea>')+dlgBtns_('保存する');
-  openDlg_(h);
+  openDlg_([h_('h2',{id:'e-dlg-h'},a?'設備を直す':'設備を足す'),h_('div',{'class':'fgrid'},[
+    inputDom_('a-name','名前（例: エアコン）',r.name,'text',{maxlength:'80',required:true}),
+    selectDom_('a-category','種類',EquipCalc.CATEGORIES.map(function(c){ return [c.code,c.label]; }),r.category),
+    selectDom_('a-place','場所',placeOptions_(r.place_key),r.place_key),
+    selectDom_('a-kind','事業所',EquipCalc.OFFICE_KINDS.map(function(k){ return [k.code,officeName_(k.code)]; }),r.kind),
+    inputDom_('a-maker','メーカー',r.maker,'text',{maxlength:'80'}),
+    inputDom_('a-model','型番',r.model,'text',{maxlength:'80'}),
+    inputDom_('a-serial','製造番号',r.serial,'text',{maxlength:'80'}),
+    dateDom_('a-purchased','購入日',r.bought_on),
+    inputDom_('a-price','購入金額（税込・円）',r.price,'text',{inputmode:'numeric'}),
+    vendorField_('a-vendor',r.vendor_id),
+    dateDom_('a-warranty','保証の終わり',r.warranty_until),
+    inputDom_('a-interval','点検・清掃の周期（月）',r.cycle_months,'number',{min:'1',max:'120',step:'1',inputmode:'numeric'}),
+    dateDom_('a-next','次回予定日',r.next_due),
+    selectDom_('a-status','状態',EquipCalc.STATUSES.filter(function(s){ return s.code!=='retired'||r.status==='retired'; }).map(function(s){ return [s.code,s.label]; }),r.status),
+    r.status==='retired'?dateDom_('a-retired','廃棄日（添付の保管期間はこの日から数えます）',r.retired_on):null,
+    extraInputsDom_('asset',r)]),
+    h_('p',{'class':'acts'},btn_('btn sm',{'data-act':'calc-next'},'周期から次回予定日を出す')),
+    fiDom_('a-memo','メモ',ta_({id:'a-memo',maxlength:'2000'},r.note||'')),dlgBtns_('保存する')]);
   return true;
 }
 /* ── 設備のカルテ（読む画面・U7）: 基本情報・状態・次回予定日・保証の残り・累計費用・対応の時系列・添付の数 ── */
-function warrantyHtml_(d){
+function warrantyDom_(d){
   var n=EquipCalc.daysUntil(d,today_());
   if(n==null) return '（保証の終わりの日が入っていません）';
-  if(n<0) return esc(d)+'まで <span class="tag over">保証切れ</span>（'+esc(-n)+'日前に終わりました）';
-  if(n===0) return esc(d)+'まで <span class="tag soon">今日まで</span>';
-  return esc(d)+'まで（あと'+esc(n)+'日）'+(n<=EquipCalc.SOON_DAYS?' <span class="tag soon">30日以内</span>':'');
+  if(n<0) return [s_(d)+'まで ',h_('span',{'class':'tag over'},'保証切れ'),'（'+s_(-n)+'日前に終わりました）'];
+  if(n===0) return [s_(d)+'まで ',h_('span',{'class':'tag soon'},'今日まで')];
+  return [s_(d)+'まで（あと'+s_(n)+'日）',n<=EquipCalc.SOON_DAYS?[' ',h_('span',{'class':'tag soon'},'30日以内')]:null];
 }
 function openCard_(id){
   var a=id!=null?byId_(data.assets,id):null;
@@ -1256,45 +1481,45 @@ function openCard_(id){
   vqOpen='';
   form={kind:'card',row:a,rev:a.rev,dirty:false,busy:false};
   cardFor=String(a.id); cardState='loading'; cardFiles={};
-  openDlg_(cardHtml_(a));
+  openDlg_(cardDom_(a));
   loadCardFiles_(a);
   return true;
 }
-function cardHtml_(a){
+function cardDom_(a){
   var his=EquipCalc.assetHistory(a,data.events), ret=a.status==='retired';
   var due=ret?'':dueOfAsset_(a), st=EquipCalc.dueStatus(due,today_());
-  function kv(k,v){ return '<dt>'+esc(k)+'</dt><dd>'+v+'</dd>'; }
-  function tx(v){ return v==null||v===''?'<span class="muted">—</span>':esc(v); }
+  function kv(k,v){ return [h_('dt',null,s_(k)),h_('dd',null,v)]; }
+  function tx(v){ return v==null||v===''?h_('span',{'class':'muted'},'—'):s_(v); }
   var ex=EquipCalc.fieldsFor(data.fields,'asset').filter(function(f){ var v=extraVal_(a,f); return !f.disabled||v!==''; });
-  return '<h2 id="e-dlg-h">'+esc(a.name||'（名前なし）')+'</h2>'+
-    (ret?'<p class="msg warn">この設備は廃棄にしています（記録は残しています）。</p>':'')+
-    '<p class="acts"><button type="button" class="btn" data-act="asset-fix" data-id="'+esc(a.id)+'">直す</button>'+
-    (ret?'':'<button type="button" class="btn pri" data-act="event-new" data-key="'+esc(a.place_key)+'" data-asset="'+esc(a.id)+'"'+dis_()+'>＋ 記録を足す</button>'+
-      '<button type="button" class="btn ng" data-act="asset-retire" data-id="'+esc(a.id)+'"'+dis_()+'>廃棄にする</button>')+'</p>'+
-    '<dl class="kv">'+
-    kv('状態',a.status==='repairing'?'<span class="tag soon">'+esc(statusLabel_(a.status))+'</span>':esc(statusLabel_(a.status)))+
-    kv('次回予定日',due?esc(due)+(st==='overdue'?' <span class="tag over">期限切れ</span>':st==='soon'?' <span class="tag soon">30日以内</span>':''):'<span class="muted">（予定なし）</span>')+
-    kv('保証の残り',warrantyHtml_(a.warranty_until))+
-    kv('累計費用',esc(yen_(his.total.amount))+'（'+esc(his.total.count)+'件・取り消した記録を除く）')+
-    kv('種類',esc(catLabel_(a.category)))+kv('場所',esc(placeName_(a.place_key)))+kv('事業所',esc(officeName_(a.kind)))+
-    kv('メーカー',tx(a.maker))+kv('型番',tx(a.model))+kv('製造番号',tx(a.serial))+kv('購入日',tx(a.bought_on))+
-    kv('購入金額',a.price==null||a.price===''?tx(''):esc(yen_(a.price)))+kv('購入先の業者',tx(vendorName_(a.vendor_id)))+
-    kv('点検・清掃の周期',a.cycle_months?esc(a.cycle_months)+'か月':tx(''))+
-    ex.map(function(f){ return kv(f.name,tx(extraVal_(a,f))); }).join('')+
-    kv('メモ',tx(a.note))+'</dl>'+
-    '<h3>対応の記録（新しい順）</h3><div id="d-card-ev">'+cardEventsHtml_(a)+'</div>'+
-    '<div class="dlg-btns"><button type="button" class="btn" data-act="dlg-close">閉じる</button></div>';
+  return [h_('h2',{id:'e-dlg-h'},s_(a.name||'（名前なし）')),
+    ret?h_('p',{'class':'msg warn'},'この設備は廃棄にしています（記録は残しています）。'):null,
+    h_('p',{'class':'acts'},[btn_('btn',{'data-act':'asset-fix','data-id':s_(a.id)},'直す'),
+    ret?null:[btn_('btn pri',{'data-act':'event-new','data-key':s_(a.place_key),'data-asset':s_(a.id),disabled:noW_()},'＋ 記録を足す'),
+      btn_('btn ng',{'data-act':'asset-retire','data-id':s_(a.id),disabled:noW_()},'廃棄にする')]]),
+    h_('dl',{'class':'kv'},[
+    kv('状態',a.status==='repairing'?h_('span',{'class':'tag soon'},s_(statusLabel_(a.status))):s_(statusLabel_(a.status))),
+    kv('次回予定日',due?[s_(due),st==='overdue'?[' ',h_('span',{'class':'tag over'},'期限切れ')]:st==='soon'?[' ',h_('span',{'class':'tag soon'},'30日以内')]:null]:h_('span',{'class':'muted'},'（予定なし）')),
+    kv('保証の残り',warrantyDom_(a.warranty_until)),
+    kv('累計費用',s_(yen_(his.total.amount))+'（'+s_(his.total.count)+'件・取り消した記録を除く）'),
+    kv('種類',s_(catLabel_(a.category))),kv('場所',s_(placeName_(a.place_key))),kv('事業所',s_(officeName_(a.kind))),
+    kv('メーカー',tx(a.maker)),kv('型番',tx(a.model)),kv('製造番号',tx(a.serial)),kv('購入日',tx(a.bought_on)),
+    kv('購入金額',a.price==null||a.price===''?tx(''):s_(yen_(a.price))),kv('購入先の業者',tx(vendorName_(a.vendor_id))),
+    kv('点検・清掃の周期',a.cycle_months?s_(a.cycle_months)+'か月':tx('')),
+    ex.map(function(f){ return kv(f.name,tx(extraVal_(a,f))); }),
+    kv('メモ',tx(a.note))]),
+    h_('h3',null,'対応の記録（新しい順）'),h_('div',{id:'d-card-ev'},cardEventsDom_(a)),
+    h_('div',{'class':'dlg-btns'},btn_('btn',{'data-act':'dlg-close'},'閉じる'))];
 }
-function cardEventsHtml_(a){
+function cardEventsDom_(a){
   var list=EquipCalc.assetHistory(a,data.events).events;
-  if(!list.length) return '<p class="muted">この設備の記録はまだありません。上の「＋ 記録を足す」で残せます。</p>';
-  return '<ul class="list">'+list.map(function(e){
+  if(!list.length) return h_('p',{'class':'muted'},'この設備の記録はまだありません。上の「＋ 記録を足す」で残せます。');
+  return h_('ul',{'class':'list'},list.map(function(e){
     var c=!!e.cancelled_at, n=cardFiles[String(e.id)]||0;
     var fl=cardState==='ok'?(n?'添付 '+n+'件':'添付なし'):cardState==='loading'?'添付を数えています…':cardState==='nodb'?'添付の置き場は準備中':'添付の数を読めませんでした';
-    return '<li'+(c?' class="cxl"':'')+'>'+(c?'<span class="tag cxl">取り消し</span> ':'')+'<b>'+esc(EquipCalc.effectiveDate(e)||'日付なし')+'</b> '+esc(typeLabel_(e.etype))+'・'+esc(yen_(e.amount))+
-      (e.vendor_id!=null?'・'+esc(vendorName_(e.vendor_id)):'')+'・'+esc(fl)+(e.body?'<br>'+esc(String(e.body).slice(0,120)):'')+
-      '<div class="acts"><button type="button" class="btn sm" data-act="event-edit" data-id="'+esc(e.id)+'">開く</button></div></li>';
-  }).join('')+'</ul>';
+    return h_('li',{'class':c?'cxl':null},[c?[h_('span',{'class':'tag cxl'},'取り消し'),' ']:null,h_('b',null,s_(EquipCalc.effectiveDate(e)||'日付なし')),' '+s_(typeLabel_(e.etype))+'・'+s_(yen_(e.amount))+
+      (e.vendor_id!=null?'・'+s_(vendorName_(e.vendor_id)):'')+'・'+s_(fl),e.body?[h_('br'),String(e.body).slice(0,120)]:null,
+      h_('div',{'class':'acts'},btn_('btn sm',{'data-act':'event-edit','data-id':s_(e.id)},'開く'))]);
+  }));
 }
 /* カルテの記録の添付の数を1回で読む（台帳 eq_files の id と記録の id だけ・表へは書かない） */
 function loadCardFiles_(a){
@@ -1315,7 +1540,7 @@ function loadCardFiles_(a){
     return false;
   });
 }
-function paintCard_(){ var c=$('d-card-ev'); if(c&&form&&form.kind==='card'&&String(form.row.id)===cardFor) c.innerHTML=cardEventsHtml_(form.row); }
+function paintCard_(){ var c=$('d-card-ev'); if(c&&form&&form.kind==='card'&&String(form.row.id)===cardFor) fill_(c,cardEventsDom_(form.row)); }
 
 function calcNext_(){
   var base=val_('a-purchased'), ev=null;
@@ -1338,6 +1563,14 @@ function collectAsset_(){
     cycle_months:val_('a-interval')?Number(val_('a-interval')):null,next_due:dateVal_('a-next'),status:val_('a-status')||'active',note:val_('a-memo')};
   if(r.id!=null) row.id=r.id;
   var errs=[];
+  /* 廃棄日は欄がある時（廃棄した設備）で、前の値から変えた時だけ送る（変えていない保存は今までと同じ形） */
+  if($('a-retired')){
+    var rd=dateVal_('a-retired');
+    if(String(rd||'')!==String(r.retired_on||'')){
+      if(rd&&(!EquipCalc.isDate(rd)||rd<'2000-01-01'||rd>today_())) errs.push('廃棄日は 2000年1月1日〜今日の日付を入れてください');
+      else row.retired_on=rd;
+    }
+  }
   if(!row.name) errs.push('名前を入れてください');
   if(!row.place_key) errs.push('場所を選んでください');
   if(!pr.ok) errs.push('購入金額は 0 以上の整数（円）で入れてください');
@@ -1359,34 +1592,32 @@ function openEvent_(id,key,assetId){
   form={kind:'event',row:r,rev:e?e.rev:null,dirty:false,busy:false};
   var ro=!!(e&&e.cancelled_at);
   var assetOpts=[['','（設備なし・場所だけの記録）']].concat(data.assets.filter(function(a){ return a.status!=='retired'||a.id===r.asset_id; }).map(function(a){ return [String(a.id),String(a.name||'')+'（'+placeName_(a.place_key)+'）']; }));
-  var xh=extraInputsHtml_('event',r);
-  var h='<h2 id="e-dlg-h">'+(e?(ro?'取り消した記録':'対応の記録を直す'):'対応を記録する')+'</h2>'+
-    (ro?'<p class="msg warn">この記録は取り消し済みです（'+esc(String(e.cancelled_at).slice(0,10))+'）。費用の合計・予定から外しています。</p>':'')+
-    (!e&&lastEv.etype?'<p class="hint">種類と業者は、直前に保存した記録と同じにしています（変えられます）。</p>':'')+
-    '<div class="ev-grid"><div class="ev-main">'+
-    '<h3 class="sec-t">どこの・何を</h3><div class="fgrid">'+
-    selectHtml_('v-place','場所',placeOptions_(r.place_key),r.place_key)+
-    selectHtml_('v-asset','設備',assetOpts,r.asset_id==null?'':String(r.asset_id))+
-    selectHtml_('v-etype','種類',EquipCalc.EVENT_TYPES.map(function(t){ return [t.code,t.label]; }),r.etype)+
-    inputHtml_('v-staff','対応した職員',r.staff_name,'text',' maxlength="80"')+
-    '</div><h3 class="sec-t">日付</h3><div class="dates4">'+
-    dateHtml_('v-found','故障日（不具合に気づいた日）',r.found_on)+
-    dateHtml_('v-requested','依頼日',r.requested_on)+
-    dateHtml_('v-handled','対応日',r.handled_on)+
-    dateHtml_('v-done','完了日',r.done_on)+
-    '</div><p class="msg" id="d-warn" role="status"></p>'+
-    fiHtml_('v-content','内容','<textarea id="v-content" maxlength="2000">'+esc(r.body||'')+'</textarea>')+
-    '<h3 class="sec-t">費用・業者・次の予定</h3><div class="fgrid">'+
-    inputHtml_('v-amount','金額（税込・円）',r.amount,'text',' inputmode="numeric"')+
-    vendorField_('v-vendor',r.vendor_id)+
-    dateHtml_('v-next','次回予定日',r.next_due)+
-    (xh?'</div><h3 class="sec-t">増やした項目</h3><div class="fgrid">'+xh:'')+
-    '</div></div>'+
-    '<section class="att ev-side" aria-labelledby="d-att-h"><h3 id="d-att-h">写真・PDF（現場の写真・領収書・見積書・点検票）</h3><p class="hint">JPEG・PNG・PDF・1件 10MB まで（大きな写真は縮めて付けます）</p>'+
-    '<div id="d-files">'+(e?filesHtml_(e):pendHtml_())+'</div></section></div>'+
-    '<div id="d-viewer"></div>'+
-    dlgBtns_(ro?'':'保存する');
-  openDlg_(h);
+  var xh=extraInputsDom_('event',r);
+  openDlg_([h_('h2',{id:'e-dlg-h'},e?(ro?'取り消した記録':'対応の記録を直す'):'対応を記録する'),
+    ro?h_('p',{'class':'msg warn'},'この記録は取り消し済みです（'+String(e.cancelled_at).slice(0,10)+'）。費用の合計・予定から外しています。'):null,
+    !e&&lastEv.etype?h_('p',{'class':'hint'},'種類と業者は、直前に保存した記録と同じにしています（変えられます）。'):null,
+    h_('div',{'class':'ev-grid'},[h_('div',{'class':'ev-main'},[
+    h_('h3',{'class':'sec-t'},'どこの・何を'),h_('div',{'class':'fgrid'},[
+    selectDom_('v-place','場所',placeOptions_(r.place_key),r.place_key),
+    selectDom_('v-asset','設備',assetOpts,r.asset_id==null?'':String(r.asset_id)),
+    selectDom_('v-etype','種類',EquipCalc.EVENT_TYPES.map(function(t){ return [t.code,t.label]; }),r.etype),
+    inputDom_('v-staff','対応した職員',r.staff_name,'text',{maxlength:'80'})]),
+    h_('h3',{'class':'sec-t'},'日付'),h_('div',{'class':'dates4'},[
+    dateDom_('v-found','故障日（不具合に気づいた日）',r.found_on),
+    dateDom_('v-requested','依頼日',r.requested_on),
+    dateDom_('v-handled','対応日',r.handled_on),
+    dateDom_('v-done','完了日',r.done_on)]),
+    h_('p',{'class':'msg',id:'d-warn',role:'status'}),
+    fiDom_('v-content','内容',ta_({id:'v-content',maxlength:'2000'},r.body||'')),
+    h_('h3',{'class':'sec-t'},'費用・業者・次の予定'),h_('div',{'class':'fgrid'},[
+    inputDom_('v-amount','金額（税込・円）',r.amount,'text',{inputmode:'numeric'}),
+    vendorField_('v-vendor',r.vendor_id),
+    dateDom_('v-next','次回予定日',r.next_due)]),
+    xh.length?[h_('h3',{'class':'sec-t'},'増やした項目'),h_('div',{'class':'fgrid'},xh)]:null]),
+    h_('section',{'class':'att ev-side','aria-labelledby':'d-att-h'},[h_('h3',{id:'d-att-h'},'写真・PDF（現場の写真・領収書・見積書・点検票）'),h_('p',{'class':'hint'},'JPEG・PNG・PDF・1件 10MB まで（大きな写真は縮めて付けます）'),
+    h_('div',{id:'d-files'},e?filesDom_(e):pendDom_())])]),
+    h_('div',{id:'d-viewer'}),
+    dlgBtns_(ro?'':'保存する')]);
   paintWarn_();
   if(e) loadFiles_(e.id);
   return true;
@@ -1423,18 +1654,18 @@ function openVendor_(id){
   if(id!=null&&!v) return false;
   var r=v||{};
   form={kind:'vendor',row:r,rev:v?v.rev:null,dirty:false,busy:false};
-  openDlg_('<h2 id="e-dlg-h">'+(v?'業者を直す':'業者を足す')+'</h2><div class="fgrid">'+
-    inputHtml_('n-name','名前',r.name,'text',' maxlength="80" required')+inputHtml_('n-field','分野（例: 空調）',r.field,'text',' maxlength="40"')+
-    inputHtml_('n-tel','電話',r.phone,'tel',' maxlength="40"')+inputHtml_('n-contact','担当者',r.contact,'text',' maxlength="80"')+'</div>'+
-    fiHtml_('n-memo','メモ','<textarea id="n-memo" maxlength="1000">'+esc(r.note||'')+'</textarea>')+
-    '<label class="chk"><input type="checkbox" id="n-inactive"'+(r.disabled?' checked':'')+'>使わなくなった（入力の選択肢に出さない・記録は残る）</label>'+dlgBtns_('保存する'));
+  openDlg_([h_('h2',{id:'e-dlg-h'},v?'業者を直す':'業者を足す'),h_('div',{'class':'fgrid'},[
+    inputDom_('n-name','名前',r.name,'text',{maxlength:'80',required:true}),inputDom_('n-field','分野（例: 空調）',r.field,'text',{maxlength:'40'}),
+    inputDom_('n-tel','電話',r.phone,'tel',{maxlength:'40'}),inputDom_('n-contact','担当者',r.contact,'text',{maxlength:'80'})]),
+    fiDom_('n-memo','メモ',ta_({id:'n-memo',maxlength:'1000'},r.note||'')),
+    h_('label',{'class':'chk'},[h_('input',{type:'checkbox',id:'n-inactive',checked:!!r.disabled}),'使わなくなった（入力の選択肢に出さない・記録は残る）']),dlgBtns_('保存する')]);
   return true;
 }
 function openPlace_(){
   form={kind:'place',row:{},rev:null,dirty:false,busy:false};
-  openDlg_('<h2 id="e-dlg-h">場所を足す</h2><p class="hint">図面に無い場所（屋外・駐車場・事務所・車両など）を名前で足します。</p><div class="fgrid">'+
-    inputHtml_('l-name','場所の名前','','text',' maxlength="40" required')+
-    selectHtml_('l-kind','事業所',EquipCalc.OFFICE_KINDS.map(function(k){ return [k.code,officeName_(k.code)]; }),'facility')+'</div>'+dlgBtns_('保存する'));
+  openDlg_([h_('h2',{id:'e-dlg-h'},'場所を足す'),h_('p',{'class':'hint'},'図面に無い場所（屋外・駐車場・事務所・車両など）を名前で足します。'),h_('div',{'class':'fgrid'},[
+    inputDom_('l-name','場所の名前','','text',{maxlength:'40',required:true}),
+    selectDom_('l-kind','事業所',EquipCalc.OFFICE_KINDS.map(function(k){ return [k.code,officeName_(k.code)]; }),'facility')]),dlgBtns_('保存する')]);
   return true;
 }
 /* 「法定」の印の案内（2026-11-13 代表者の指示）。設備に付ける選択肢の項目で「法定」を選んだ設備を、メニューの札で法定の期限切れとして数える。
@@ -1442,20 +1673,20 @@ function openPlace_(){
 function hasLegalField_(){
   return data.fields.some(function(f){ return f&&f.target==='asset'&&f.ftype==='select'&&!f.disabled&&Array.isArray(f.options)&&f.options.indexOf(EquipCalc.LEGAL_VALUE)>=0; });
 }
-function legalHtml_(){
-  return '<p class="hint">消防設備・エレベーター・受水槽など法定点検のある設備は、選択肢の項目で「'+esc(EquipCalc.LEGAL_VALUE)+'」を選ぶと「法定」の印になり、期限切れの時にメニューの札が赤くなります。</p>'+
-    (hasLegalField_()?'':'<p class="acts"><button type="button" class="btn sm" data-act="field-legal"'+dis_()+'>「法定」の印の項目を足す</button></p>');
+function legalDom_(){
+  return [h_('p',{'class':'hint'},'消防設備・エレベーター・受水槽など法定点検のある設備は、選択肢の項目で「'+s_(EquipCalc.LEGAL_VALUE)+'」を選ぶと「法定」の印になり、期限切れの時にメニューの札が赤くなります。'),
+    hasLegalField_()?null:h_('p',{'class':'acts'},btn_('btn sm',{'data-act':'field-legal',disabled:noW_()},'「法定」の印の項目を足す'))];
 }
 function openField_(id,preset){
   var f=id!=null?byId_(data.fields,id):null;
   if(id!=null&&!f) return false;
   var r=f||preset||{target:fieldTarget,ftype:'text'};
   form={kind:'field',row:r,rev:f?f.rev:null,dirty:false,busy:false};
-  openDlg_('<h2 id="e-dlg-h">'+(f?'項目の名前を変える':'項目を足す')+'（'+(r.target==='asset'?'設備に付ける項目':'対応の記録に付ける項目')+'）</h2><div class="fgrid">'+
-    inputHtml_('k-name','項目の名前（1〜20字）',r.name,'text',' maxlength="20" required')+
-    (f?'<p>種類: '+esc(EquipCalc.labelOf(EquipCalc.FTYPES,r.ftype))+'（種類は変えられません）</p>':selectHtml_('k-ftype','種類',EquipCalc.FTYPES.map(function(t){ return [t.code,t.label]; }),r.ftype))+'</div>'+
-    ((!f||r.ftype==='select')?fiHtml_('k-options','選択肢（選択肢の時だけ・1行に1つ・30個まで）','<textarea id="k-options">'+esc(Array.isArray(r.options)?r.options.join('\n'):'')+'</textarea>'):'')+
-    dlgBtns_('保存する'));
+  openDlg_([h_('h2',{id:'e-dlg-h'},(f?'項目の名前を変える':'項目を足す')+'（'+(r.target==='asset'?'設備に付ける項目':'対応の記録に付ける項目')+'）'),h_('div',{'class':'fgrid'},[
+    inputDom_('k-name','項目の名前（1〜20字）',r.name,'text',{maxlength:'20',required:true}),
+    f?h_('p',null,'種類: '+s_(EquipCalc.labelOf(EquipCalc.FTYPES,r.ftype))+'（種類は変えられません）'):selectDom_('k-ftype','種類',EquipCalc.FTYPES.map(function(t){ return [t.code,t.label]; }),r.ftype)]),
+    (!f||r.ftype==='select')?fiDom_('k-options','選択肢（選択肢の時だけ・1行に1つ・30個まで）',ta_({id:'k-options'},Array.isArray(r.options)?r.options.join('\n'):'')):null,
+    dlgBtns_('保存する')]);
   return true;
 }
 
@@ -1611,7 +1842,7 @@ function askConfirm_(title,line,ok){
   return new Promise(function(res){
     form={kind:'confirm',row:{},rev:null,dirty:false,busy:false};
     confirmDone_=function(v){ confirmDone_=null; closeDlg_(); res(v); };
-    openDlg_('<h2 id="e-dlg-h">'+esc(title)+'</h2><p>'+esc(line)+'</p><div class="dlg-btns"><button type="button" class="btn" data-act="confirm-no">やめる</button><button type="button" class="btn pri" data-act="confirm-ok">'+esc(ok)+'</button></div>');
+    openDlg_([h_('h2',{id:'e-dlg-h'},s_(title)),h_('p',null,s_(line)),h_('div',{'class':'dlg-btns'},[btn_('btn',{'data-act':'confirm-no'},'やめる'),btn_('btn pri',{'data-act':'confirm-ok'},s_(ok))])]);
   });
 }
 
@@ -1664,45 +1895,45 @@ function loadThumbs_(id){
   });
   return chain.then(function(){ return n; });
 }
-function dropHtml_(off){
-  return '<div class="drop" id="d-drop"><span class="dt">ここに写真・PDF を置けます（ドラッグ・貼り付けも可・1件 10MB まで）</span>'+
-    '<button type="button" class="btn" data-act="file-pick"'+(off?' disabled':'')+'>📁 ファイルを選ぶ</button>'+
-    (isTouch_()?'<button type="button" class="btn" data-act="file-cam"'+(off?' disabled':'')+'>📷 写真を撮る</button>':'')+
-    '<input id="d-file" type="file" accept="image/jpeg,image/png,application/pdf,.jpg,.jpeg,.png,.pdf,image/*,.heic,.heif" multiple hidden aria-label="添付するファイルを選ぶ">'+
-    '<input id="d-cam" type="file" accept="image/*" capture="environment" hidden aria-label="写真を撮って添付する"></div>';
+function dropDom_(off){
+  return h_('div',{'class':'drop',id:'d-drop'},[h_('span',{'class':'dt'},'ここに写真・PDF を置けます（ドラッグ・貼り付けも可・1件 10MB まで）'),
+    btn_('btn',{'data-act':'file-pick',disabled:!!off},'📁 ファイルを選ぶ'),
+    isTouch_()?btn_('btn',{'data-act':'file-cam',disabled:!!off},'📷 写真を撮る'):null,
+    h_('input',{id:'d-file',type:'file',accept:'image/jpeg,image/png,application/pdf,.jpg,.jpeg,.png,.pdf,image/*,.heic,.heif',multiple:true,hidden:true,'aria-label':'添付するファイルを選ぶ'}),
+    h_('input',{id:'d-cam',type:'file',accept:'image/*',capture:'environment',hidden:true,'aria-label':'写真を撮って添付する'})]);
 }
-/* 小さな絵の1枚（key: 添付の id か 'p:<pid>'・url: 絵の blob の URL・無ければ字） */
-function thumbHtml_(key,name,type,size,url,tail,cls){
-  var face=url&&isImg_(type)?'<img src="'+esc(url)+'" alt="">':(type==='application/pdf'?'PDF':'写真');
-  return '<li'+(cls?' class="'+esc(cls)+'"':'')+'><button type="button" class="tb" data-act="file-view" data-fid="'+esc(key)+'" aria-label="'+esc(name)+'を'+(type==='application/pdf'?'開く':'大きく見る')+'">'+face+'</button>'+
-    '<span class="tn" title="'+esc(name)+'">'+esc(name)+'</span><span class="tz">'+esc(EquipCalc.sizeLabel(size))+'</span>'+(tail?'<div class="ta">'+tail+'</div>':'')+'</li>';
+/* 小さな絵の1枚（key: 添付の id か 'p:<pid>'・url: 絵の blob の URL・無ければ字・tail: 下に並べるボタン（部品の配列）） */
+function thumbDom_(key,name,type,size,url,tail,cls){
+  var face=url&&isImg_(type)?h_('img',{src:s_(url),alt:''}):(type==='application/pdf'?'PDF':'写真');
+  return h_('li',{'class':cls?s_(cls):null},[btn_('tb',{'data-act':'file-view','data-fid':s_(key),'aria-label':s_(name)+'を'+(type==='application/pdf'?'開く':'大きく見る')},face),
+    h_('span',{'class':'tn',title:s_(name)},s_(name)),h_('span',{'class':'tz'},s_(EquipCalc.sizeLabel(size))),tail&&tail.length?h_('div',{'class':'ta'},tail):null]);
 }
-function filesHtml_(ev){
-  if(filesFor!==String(ev.id)||filesState==='loading'||filesState==='idle') return '<p class="muted">読み込んでいます…</p>';
-  if(filesState==='nodb') return '<p class="msg warn">添付の置き場がまだ準備中です。</p>';
-  if(filesState==='error') return '<p class="msg ng">添付の一覧を読めませんでした。閉じてから、もう一度開いてください。</p>';
+function filesDom_(ev){
+  if(filesFor!==String(ev.id)||filesState==='loading'||filesState==='idle') return h_('p',{'class':'muted'},'読み込んでいます…');
+  if(filesState==='nodb') return h_('p',{'class':'msg warn'},'添付の置き場がまだ準備中です。');
+  if(filesState==='error') return h_('p',{'class':'msg ng'},'添付の一覧を読めませんでした。閉じてから、もう一度開いてください。');
   var fs=filesOf_(ev), ro=!!ev.cancelled_at;
-  return '<p class="msg" id="d-fmsg" role="status"></p>'+
-    (fs.length?'<ul class="thumbs">'+fs.map(function(f){
-      return thumbHtml_(String(f.id),f.name,f.mime,f.size,thumbs[String(f.id)],
-        '<button type="button" class="btn sm" data-act="file-open" data-fid="'+esc(f.id)+'">開く</button>'+
-        (ro?'':(delAsk===String(f.id)
-          ?'<span class="msg warn" role="alert">元に戻せません。外しますか？</span><button type="button" class="btn sm" data-act="file-del-no">やめる</button><button type="button" class="btn sm ng" data-act="file-del-ok" data-fid="'+esc(f.id)+'"'+(upBusy||!canWrite_()?' disabled':'')+'>外す</button>'
-          :'<button type="button" class="btn sm ng" data-act="file-del" data-fid="'+esc(f.id)+'"'+(upBusy||!canWrite_()?' disabled':'')+'>外す</button>')),'');
-    }).join('')+'</ul>':'<p class="muted">まだありません。</p>')+
-    (ro?'':dropHtml_(upBusy||!canWrite_()));
+  return [h_('p',{'class':'msg',id:'d-fmsg',role:'status'}),
+    fs.length?h_('ul',{'class':'thumbs'},fs.map(function(f){
+      return thumbDom_(String(f.id),f.name,f.mime,f.size,thumbs[String(f.id)],
+        [btn_('btn sm',{'data-act':'file-open','data-fid':s_(f.id)},'開く')].concat(
+        ro?[]:(delAsk===String(f.id)
+          ?[h_('span',{'class':'msg warn',role:'alert'},'元に戻せません。外しますか？'),btn_('btn sm',{'data-act':'file-del-no'},'やめる'),btn_('btn sm ng',{'data-act':'file-del-ok','data-fid':s_(f.id),disabled:upBusy||!canWrite_()},'外す')]
+          :[btn_('btn sm ng',{'data-act':'file-del','data-fid':s_(f.id),disabled:upBusy||!canWrite_()},'外す')])),'');
+    })):h_('p',{'class':'muted'},'まだありません。'),
+    ro?null:dropDom_(upBusy||!canWrite_())];
 }
 /* 保存前の新しい記録: 選んだ写真・PDF を並べ、保存の後に送る */
-function pendHtml_(){
-  return '<p class="msg" id="d-fmsg" role="status"></p>'+
-    (pend.length?'<ul class="thumbs">'+pend.map(function(p){
-      return thumbHtml_('p:'+p.pid,p.name,p.type,p.size,p.url,'<button type="button" class="btn sm ng" data-act="pend-del" data-pid="'+esc(p.pid)+'"'+(form&&form.busy?' disabled':'')+'>外す</button>','pend');
-    }).join('')+'</ul><p class="hint">保存すると、この'+esc(pend.length)+'件も一緒に付けます。</p>':'')+
-    dropHtml_(!canWrite_()||!!(form&&form.busy));
+function pendDom_(){
+  return [h_('p',{'class':'msg',id:'d-fmsg',role:'status'}),
+    pend.length?[h_('ul',{'class':'thumbs'},pend.map(function(p){
+      return thumbDom_('p:'+p.pid,p.name,p.type,p.size,p.url,[btn_('btn sm ng',{'data-act':'pend-del','data-pid':s_(p.pid),disabled:!!(form&&form.busy)},'外す')],'pend');
+    })),h_('p',{'class':'hint'},'保存すると、この'+s_(pend.length)+'件も一緒に付けます。')]:null,
+    dropDom_(!canWrite_()||!!(form&&form.busy))];
 }
 function paintFiles_(){
   var c=$('d-files'); if(!c||!form||form.kind!=='event'||!form.row) return;
-  c.innerHTML=form.row.id!=null?filesHtml_(form.row):pendHtml_();
+  fill_(c,form.row.id!=null?filesDom_(form.row):pendDom_());
 }
 function fileMsg_(t,kind){ var e=$('d-fmsg'); if(!e) return; e.className='msg'+(t?' '+(kind||'ng'):''); e.textContent=t||''; }
 /* 写真を縮めて JPEG にする（長い辺 2560px・質 0.85・透ける所は白）。読めない形式は断る */
@@ -1893,20 +2124,20 @@ function viewStep_(d){
   viewAt=l[(i+d+l.length)%l.length].key; paintViewer_();
   return true;
 }
-function viewerHtml_(){
-  if(!viewAt) return '';
+function viewerDom_(){
+  if(!viewAt) return null;
   var l=viewList_(), i=-1;
   for(var k=0;k<l.length;k++) if(l[k].key===viewAt) i=k;
-  if(i<0) return '';
+  if(i<0) return null;
   var it=l[i], real=viewAt.indexOf('p:')!==0;
-  return '<div class="viewer" role="dialog" aria-modal="true" aria-label="写真を大きく見る">'+
-    (it.url?'<img src="'+esc(it.url)+'" alt="'+esc(it.name)+'">':'<p class="vb">読み込んでいます…</p>')+
-    '<div class="vb"><span>'+esc(it.name)+'（'+esc(i+1)+' / '+esc(l.length)+'）</span>'+
-    (l.length>1?'<button type="button" class="btn sm" data-act="view-prev" aria-label="前の写真">← 前</button><button type="button" class="btn sm" data-act="view-next" aria-label="次の写真">次 →</button>':'')+
-    (real?'<button type="button" class="btn sm" data-act="file-open" data-fid="'+esc(viewAt)+'">新しいタブで開く</button>':'')+
-    '<button type="button" class="btn sm" id="d-view-close" data-act="view-close">閉じる</button></div></div>';
+  return h_('div',{'class':'viewer',role:'dialog','aria-modal':'true','aria-label':'写真を大きく見る'},[
+    it.url?h_('img',{src:s_(it.url),alt:s_(it.name)}):h_('p',{'class':'vb'},'読み込んでいます…'),
+    h_('div',{'class':'vb'},[h_('span',null,s_(it.name)+'（'+s_(i+1)+' / '+s_(l.length)+'）'),
+    l.length>1?[btn_('btn sm',{'data-act':'view-prev','aria-label':'前の写真'},'← 前'),btn_('btn sm',{'data-act':'view-next','aria-label':'次の写真'},'次 →')]:null,
+    real?btn_('btn sm',{'data-act':'file-open','data-fid':s_(viewAt)},'新しいタブで開く'):null,
+    btn_('btn sm',{id:'d-view-close','data-act':'view-close'},'閉じる')])]);
 }
-function paintViewer_(){ var v=$('d-viewer'); if(v) v.innerHTML=viewerHtml_(); }
+function paintViewer_(){ var v=$('d-viewer'); if(v) fill_(v,viewerDom_()); }
 /* 窓へのドラッグ・貼り付け（記録の窓だけ・取り消した記録は受けない） */
 function dropOk_(){ return !!(form&&form.kind==='event'&&form.row&&!form.row.cancelled_at&&canWrite_()); }
 function hasFiles_(e){ var dt=e&&e.dataTransfer; if(!dt) return false; var ts=dt.types?Array.prototype.slice.call(dt.types):[]; return ts.indexOf('Files')>=0; }
@@ -1941,7 +2172,15 @@ function onClick_(ev){
 }
 function attr_(b,n){ var v=b&&b.getAttribute?b.getAttribute(n):null; return v==null?null:v; }
 function act_(a,b){
-  if(a==='reload') return loadAll_();
+  if(a==='reload'){ keep.state='idle'; return loadAll_(); }
+  if(a==='sched-all'){ dueOnly=false; paintAll_(); return; }
+  if(a==='keep-reload'){ keep.state='idle'; paintAll_(); return; }
+  if(a==='keep-save') return saveKeep_();
+  if(a==='retain-open') return openRetain_();
+  if(a==='rt-reload') return loadRetain_();
+  if(a==='rt-all'||a==='rt-none'){ if(rt&&rt.state==='ok'&&!(form&&form.busy)){ rt.ask=false; rt.files.forEach(function(x){ rt.sel[x.id]=a==='rt-all'; }); paintRetain_(); } return; }
+  if(a==='rt-del') return retainDel_();
+  if(a==='rt-del-no'){ if(rt){ rt.ask=false; paintRetain_(); } return; }
   if(a==='floor'){ floor=attr_(b,'data-floor')||floor; saveFloor_(); paintAll_(); return; }
   if(a==='place'){ selPlace=attr_(b,'data-key')||''; paintAll_(); return; }
   if(a==='place-new') return openPlace_();
@@ -2010,11 +2249,12 @@ function paintAsk_(){
   a.textContent=''; a.appendChild(q); a.appendChild(acts);
 }
 function runAfter_(after){
-  if(after&&EquipCalc.TABS.indexOf(after)>=0){ tab=after; saveTab_(); paintAll_(); }
+  if(after&&EquipCalc.TABS.indexOf(after)>=0){ if(after!=='sched') dueOnly=false; tab=after; saveTab_(); paintAll_(); }
 }
 function setTab_(t){
   if(EquipCalc.TABS.indexOf(t)<0) return false;
   if(form) return closeAsk_(t);
+  if(t!=='sched') dueOnly=false;
   tab=t; saveTab_(); paintAll_();
   return true;
 }
@@ -2025,6 +2265,7 @@ function onChange_(ev){
     var r=EquipCalc.restoreUiState({tab:tab,floor:floor,filter:JSON.stringify(Object.assign({},filter,(function(){ var o={}; o[k]=String(e.value||''); return o; })()))},{floors:planFloors_()});
     filter=r.filter; saveFilter_(); paintAll_(); return;
   }
+  if(e.getAttribute('data-act-change')==='rt-sel'){ if(rt&&rt.state==='ok'&&!(form&&form.busy)){ rt.sel[String(e.getAttribute('data-id'))]=!!e.checked; rt.ask=false; paintRetainFoot_(); } return; }
   if(e.getAttribute('data-act-change')==='cost-fy'){ var y=Number(e.value); if(isFinite(y)) costFy=y; paintAll_(); return; }
   if(e.id==='d-file'||e.id==='d-cam'){ var fl=Array.prototype.slice.call(e.files||[]); try{ e.value=''; }catch(x){ eqNote_('ファイルの欄', x); } addFiles_(fl); return; }
 }
@@ -2037,7 +2278,7 @@ function onAppInput_(ev){
 }
 function onDlgInput_(ev){
   var id=ev&&ev.target&&ev.target.id;
-  if(form&&form.kind!=='confirm'&&form.kind!=='card'&&id!=='d-file'&&id!=='d-cam'&&id!=='d-vq-name') form.dirty=true;
+  if(form&&form.kind!=='confirm'&&form.kind!=='card'&&form.kind!=='retain'&&id!=='d-file'&&id!=='d-cam'&&id!=='d-vq-name') form.dirty=true;
   if(id==='v-found'||id==='v-requested'||id==='v-handled'||id==='v-done') paintWarn_();
 }
 function onBeforeUnload_(e){ if(isDirty_()){ e.preventDefault(); e.returnValue=''; return ''; } }

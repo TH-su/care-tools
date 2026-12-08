@@ -122,22 +122,24 @@ function load(opt) {
   if (opt.role) ls.m.set('su_device_role', opt.role);
   const els = {};
   /* 部品を作って textContent・appendChild で入れる所（2026-12-06）を確かめるための小さな部品。
-     本物のブラウザと同じ書き出し（属性は付けた順・文字と属性の値はエスケープ）で innerHTML の文にする */
+     本物のブラウザと同じ書き出し（属性は付けた順・文字と属性の値はエスケープ・子は足した順・空要素は閉じタグを書かない・値が空の属性は ="" ）で innerHTML の文にする。
+     文字の部品（createTextNode）も持つ（画面を部品だけで組むようにした・2026-12-08） */
+  const VOID = new Set(['input', 'br', 'img', 'col']);
+  const textNode = (v) => ({ nodeType: 3, get outerHTML() { return escT(v); }, get textContent() { return v; } });
   const escT = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const escA = (v) => escT(v).replace(/"/g, '&quot;');
   const node = (tag) => {
     const at = new Map(), kids = [];
-    let text = '';
     const n = {
       tag, setAttribute(k, v) { at.set(k, String(v)); }, getAttribute(k) { return at.has(k) ? at.get(k) : null; },
       appendChild(c) { kids.push(c); return c; },
       click() { log.push({ kind: 'download', name: this.download }); },
-      get outerHTML() { return '<' + tag + [...at].map(([k, v]) => ' ' + k + '="' + escA(v) + '"').join('') + '>' + escT(text) + kids.map((c) => c.outerHTML).join('') + '</' + tag + '>'; }
+      get outerHTML() { return '<' + tag + [...at].map(([k, v]) => ' ' + k + '="' + escA(v) + '"').join('') + '>' + (VOID.has(tag) ? '' : kids.map((c) => c.outerHTML).join('') + '</' + tag + '>'); }
     };
     for (const [prop, attr] of [['className', 'class'], ['type', 'type'], ['href', 'href']]) {
       Object.defineProperty(n, prop, { get() { return at.get(attr) || ''; }, set(v) { at.set(attr, String(v)); } });
     }
-    Object.defineProperty(n, 'textContent', { get() { return text + kids.map((c) => c.textContent).join(''); }, set(v) { kids.length = 0; text = v == null ? '' : String(v); } });
+    Object.defineProperty(n, 'textContent', { get() { return kids.map((c) => c.textContent).join(''); }, set(v) { kids.length = 0; const t = v == null ? '' : String(v); if (t !== '') kids.push(textNode(t)); } });
     return n;
   };
   const mk = (id) => {
@@ -179,7 +181,8 @@ function load(opt) {
   const gateCalls = [];
   const SUAppGate = { run(key, o) { gateCalls.push({ key, o }); return Promise.resolve(opt.gate === undefined ? true : opt.gate); } };
   const SUFacility = { roomPlan() { return opt.noPlan ? null : JSON.parse(JSON.stringify(opt.plan || PLAN)); }, officeName(k) { return OFFICE[k] || ''; }, onReady(fn) { fn(); } };
-  const win = { addEventListener() {}, SUAuth: { client() { return db; } }, SUAppGate: opt.noGate ? undefined : SUAppGate, SUFacility, confirm() { return opt.confirm === undefined ? true : opt.confirm; },
+  const hist = { state: null, replaceState(st, ti, u) { log.push({ kind: 'replace', url: u }); } };
+  const win = { history: hist, addEventListener() {}, SUAuth: { client() { return db; } }, SUAppGate: opt.noGate ? undefined : SUAppGate, SUFacility, confirm() { return opt.confirm === undefined ? true : opt.confirm; },
     open() { return { closed: false, location: { replace(u) { log.push({ kind: 'open', url: u }); } } }; } };
   const body = { textContent: '', appendChild(x) { log.push({ kind: 'body-append', tag: x && x.tag }); }, removeChild() {} };
   const ctx = {
@@ -187,8 +190,9 @@ function load(opt) {
     URL: { createObjectURL: () => 'blob:kakuu-1', revokeObjectURL() {} },
     setTimeout(fn, ms) { if (!(ms >= 1000)) setImmediate(fn); return 0; }, clearTimeout() {},
     localStorage: ls, window: win, EquipCalc: CALC,
-    document: { hidden: false, getElementById: el, body, createElement(tag) { return node(tag); }, addEventListener() {} },
-    location: { hash: '', reload() { log.push({ kind: 'reload' }); } }
+    document: { hidden: false, getElementById: el, body, createElement(tag) { return node(tag); }, createTextNode(v) { return textNode(String(v)); }, addEventListener() {} },
+    history: hist,
+    location: { hash: opt.hash || '', search: opt.search || '', pathname: '/equip-log.html', reload() { log.push({ kind: 'reload' }); } }
   };
   vm.createContext(ctx);
   vm.runInContext(CODE, ctx, { filename: 'equip-log.html（切り出し）' });
@@ -447,7 +451,7 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
       X.ctx.openEvent_('e1');
       const h = X.els['e-dlg'].innerHTML;
       const sel = /<select id="fx-1">([\s\S]*?)<\/select>/.exec(h);
-      const picked = sel && /<option value="([^"]*)" selected>/.exec(sel[1]);
+      const picked = sel && /<option value="([^"]*)" selected="">/.exec(sel[1]);
       t('選択肢から外した今の値は、候補に残して選ばれた状態で開く', !!picked && picked[1] === '高' && /今は無い選択肢/.test(sel[1]), sel && sel[1]);
       X.el('v-place').value = 'room:101'; X.el('v-etype').value = 'repair'; X.el('v-amount').value = '11000'; X.el('fx-1').value = picked ? picked[1] : '';
       const okx = await X.ctx.saveForm_(); await settle();
@@ -503,7 +507,7 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     t('主ボタン: 図面で場所を選ぶと名前に場所を添える', L.els['e-add-ev'].textContent === '＋ 記録を足す（101）' && L.els['e-add-as'].textContent === '＋ 設備を足す（101）', [L.els['e-add-ev'].textContent, L.els['e-add-as'].textContent]);
     L.ctx.tab = 'cost'; L.ctx.paintAll_();
     L.ctx.act_('event-new', { getAttribute: () => null });
-    t('主ボタン: 別のタブ（費用）から押しても、選んだ場所（101）入りの記録の窓で開く', L.ctx.form && L.ctx.form.kind === 'event' && L.ctx.form.row.place_key === 'room:101' && /<option value="room:101" selected>/.test(L.els['e-dlg'].innerHTML));
+    t('主ボタン: 別のタブ（費用）から押しても、選んだ場所（101）入りの記録の窓で開く', L.ctx.form && L.ctx.form.kind === 'event' && L.ctx.form.row.place_key === 'room:101' && /<option value="room:101" selected="">/.test(L.els['e-dlg'].innerHTML));
     L.el('v-place').value = 'room:101'; L.el('v-etype').value = 'repair'; L.el('v-amount').value = '0';
     const ok = await L.ctx.saveForm_(); await settle();
     t('3手: 場所を選ぶ → 「＋ 記録を足す」→ 保存 で記録が残る', ok === true && L.rpcs('eq_save_event').length === 1 && L.rpcs('eq_save_event')[0].args.p_row.place_key === 'room:101');
@@ -626,7 +630,7 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     const L = await opened({ rpc: { eq_list: okList(), eq_save_vendor: saver(vstore), eq_save_event: saver(estore) } });
     L.ctx.openEvent_(null, 'room:101', 'a1');
     const f0 = L.ctx.form;
-    t('業者の欄: 前に使った業者から選ぶ select と「＋ 新しい業者」', /<div class="fi" id="v-vendor-w"><label for="v-vendor">業者<\/label><select id="v-vendor"><option value="" selected>（業者なし）<\/option><option value="v1">架空設備<\/option><\/select><button type="button" class="btn sm" data-act="vq-open" data-for="v-vendor">＋ 新しい業者<\/button><\/div>/.test(L.els['e-dlg'].innerHTML));
+    t('業者の欄: 前に使った業者から選ぶ select と「＋ 新しい業者」', /<div class="fi" id="v-vendor-w"><label for="v-vendor">業者<\/label><select id="v-vendor"><option value="" selected="">（業者なし）<\/option><option value="v1">架空設備<\/option><\/select><button type="button" class="btn sm" data-act="vq-open" data-for="v-vendor">＋ 新しい業者<\/button><\/div>/.test(L.els['e-dlg'].innerHTML));
     L.el('v-content').value = '途中の入力'; L.ctx.onDlgInput_({ target: { id: 'v-content' } });
     L.ctx.act_('vq-open', { getAttribute: (k) => (k === 'data-for' ? 'v-vendor' : null) });
     t('「＋ 新しい業者」で、窓の中に名前の欄を出す（記録の窓は閉じない）', L.ctx.form === f0 && /<input id="d-vq-name" type="text" maxlength="80">/.test(L.els['v-vendor-w'].innerHTML) && /data-act="vq-save" data-for="v-vendor"/.test(L.els['v-vendor-w'].innerHTML));
@@ -639,12 +643,12 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     const sv = L.rpcs('eq_save_vendor')[0];
     const nv = L.ctx.data.vendors.find((v) => v.name === '架空の新しい業者');
     t('名前だけで業者を保存する（送る項目は業者の保存と同じ6つ・新しい行）', ok === true && sv && Object.keys(sv.args.p_row).sort().join() === 'contact,disabled,field,name,note,phone' && sv.args.p_row.name === '架空の新しい業者' && sv.args.p_rev === null, sv && sv.args);
-    t('保存した業者が選ばれた状態に戻り、名前の欄は閉じる', !!nv && L.el('v-vendor').value === String(nv.id) && /<option value="[^"]+" selected>架空の新しい業者<\/option>/.test(L.els['v-vendor-w'].innerHTML) && !/d-vq-name/.test(L.els['v-vendor-w'].innerHTML));
+    t('保存した業者が選ばれた状態に戻り、名前の欄は閉じる', !!nv && L.el('v-vendor').value === String(nv.id) && /<option value="[^"]+" selected="">架空の新しい業者<\/option>/.test(L.els['v-vendor-w'].innerHTML) && !/d-vq-name/.test(L.els['v-vendor-w'].innerHTML));
     t('未保存の記録の入力は消さない（同じ窓・内容の欄の値のまま・保存していない印のまま）', L.ctx.form === f0 && L.el('v-content').value === '途中の入力' && L.ctx.form.dirty === true && L.rpcs('eq_save_event').length === 0);
     L.el('v-place').value = 'room:101'; L.el('v-etype').value = 'inspection'; L.el('v-amount').value = '0';
     ok = await L.ctx.saveForm_(); await settle();
     L.ctx.openEvent_(null, 'room:102');
-    t('直前に保存した記録の種類・業者を、次の新しい記録の初期値にする', ok === true && L.ctx.form.row.etype === 'inspection' && L.ctx.form.row.vendor_id === nv.id && /<option value="inspection" selected>/.test(L.els['e-dlg'].innerHTML) && /直前に保存した記録と同じにしています/.test(L.els['e-dlg'].innerHTML));
+    t('直前に保存した記録の種類・業者を、次の新しい記録の初期値にする', ok === true && L.ctx.form.row.etype === 'inspection' && L.ctx.form.row.vendor_id === nv.id && /<option value="inspection" selected="">/.test(L.els['e-dlg'].innerHTML) && /直前に保存した記録と同じにしています/.test(L.els['e-dlg'].innerHTML));
     L.ctx.closeDlg_();
     L.ctx.openEvent_('e1');
     t('今ある記録を開く時は、その記録の種類・業者のまま', L.ctx.form.row.etype === 'repair' && L.ctx.form.row.vendor_id === 'v1' && !/直前に保存した記録と同じ/.test(L.els['e-dlg'].innerHTML));
@@ -669,7 +673,7 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     const r1 = L.ctx.act_('dlg-close', {});
     t('閉じる: 保存していない入力がある時は閉じず、窓の中に「保存せずに閉じますか？」を出す', r1 === false && L.ctx.form === f0 && L.els['d-ask'].hidden === false && /保存せずに閉じますか？/.test(L.els['d-ask'].innerHTML)
       && /data-act="ask-no">入力に戻る<\/button>/.test(L.els['d-ask'].innerHTML) && /data-act="ask-ok">保存せずに閉じる<\/button>/.test(L.els['d-ask'].innerHTML));
-    t('閉じる前の確かめの欄は保存の窓の決まった場所にある（保存のボタンの前）', /<div class="ask" id="d-ask" role="alert" hidden><\/div><div class="dlg-btns">/.test(L.els['e-dlg'].innerHTML));
+    t('閉じる前の確かめの欄は保存の窓の決まった場所にある（保存のボタンの前）', /<div class="ask" id="d-ask" role="alert" hidden=""><\/div><div class="dlg-btns">/.test(L.els['e-dlg'].innerHTML));
     L.ctx.act_('ask-no', {});
     t('「入力に戻る」: 確かめを消し、入力はそのまま', L.els['d-ask'].hidden === true && L.ctx.form === f0 && L.el('v-content').value === '書きかけ' && L.ctx.askFor === null);
     const r2 = L.ctx.setTab_('cost');
@@ -830,7 +834,7 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     L.ctx.act_('event-new', { getAttribute: () => null });
     const dlg = L.els['e-dlg'].innerHTML;
     t('記録の窓: 場所の選択肢は階ごとに別（1階のトイレを選んだ状態・2階のトイレは別の選択肢）', L.ctx.form && L.ctx.form.row.place_key === 'area:f1:トイレ'
-      && /<option value="area:f1:トイレ" selected>トイレ（1階）<\/option>/.test(dlg) && /<option value="area:f2:トイレ">トイレ（2階）<\/option>/.test(dlg) && !/value="area:トイレ"/.test(dlg));
+      && /<option value="area:f1:トイレ" selected="">トイレ（1階）<\/option>/.test(dlg) && /<option value="area:f2:トイレ">トイレ（2階）<\/option>/.test(dlg) && !/value="area:トイレ"/.test(dlg));
     L.el('v-place').value = L.ctx.form.row.place_key; L.el('v-etype').value = 'cleaning'; L.el('v-amount').value = '500'; L.el('v-content').value = '架空の1階トイレ清掃';
     const ok = await L.ctx.saveForm_(); await settle();
     const se = L.rpcs('eq_save_event');
@@ -874,7 +878,7 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     S2.el('a-name').value = '架空照明'; S2.el('a-category').value = 'electric'; S2.el('a-place').value = 'room:101'; S2.el('a-kind').value = 'facility'; S2.el('a-status').value = 'active';
     const okN = await S2.ctx.saveForm_(); await settle();
     const sN = S2.rpcs('eq_save_asset').slice(-1)[0];
-    t('法定の項目は初め「（選ばない）」で、触らずに保存しても法定の印は付かない', /<select id="fx-1"><option value="" selected>（選ばない）<\/option>/.test(adlg) && okN === true && sN && !Object.prototype.hasOwnProperty.call(sN.args.p_row.extra, 'fl'), sN && sN.args.p_row.extra);
+    t('法定の項目は初め「（選ばない）」で、触らずに保存しても法定の印は付かない', /<select id="fx-1"><option value="" selected="">（選ばない）<\/option>/.test(adlg) && okN === true && sN && !Object.prototype.hasOwnProperty.call(sN.args.p_row.extra, 'fl'), sN && sN.args.p_row.extra);
     const id = S2.ctx.data.assets.find((x) => x.name === '架空消火器').id;
     await S2.ctx.saveRow_('asset', Object.assign({}, S2.ctx.data.assets.find((x) => x.id === id), { next_due: '2027-04-01' }), 1, []); await settle();
     t('直した後は札の件数も減る（0件の項目は 0 のまま書く）', JSON.stringify(due(S2)) === JSON.stringify({ v: 1, at: '2026-11-03', eq: true, overdue: 0, soon: 1, legal: 0 }), due(S2));
@@ -884,7 +888,7 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     L.ctx.act_('field-legal', { getAttribute: () => null });
     const dlg = L.els['e-dlg'].innerHTML;
     t('押すと名前「法定点検」・種類「選択肢」・選択肢「法定」を入れた「項目を足す」の窓を開く（自動では保存しない）',
-      L.ctx.form && L.ctx.form.kind === 'field' && L.ctx.form.row.target === 'asset' && /value="法定点検"/.test(dlg) && /<option value="select" selected>/.test(dlg) && /<textarea id="k-options">法定<\/textarea>/.test(dlg) && !L.rpcs('eq_save_field').length, dlg.slice(0, 800));
+      L.ctx.form && L.ctx.form.kind === 'field' && L.ctx.form.row.target === 'asset' && /value="法定点検"/.test(dlg) && /<option value="select" selected="">/.test(dlg) && /<textarea id="k-options">法定<\/textarea>/.test(dlg) && !L.rpcs('eq_save_field').length, dlg.slice(0, 800));
     L.ctx.closeDlg_();
     S2.ctx.setTab_('fields'); S2.ctx.act_('ftarget', { getAttribute: (k) => (k === 'data-target' ? 'asset' : null) });
     h = S2.els['p-fields'].innerHTML;
@@ -909,17 +913,17 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     t('A4 横・紙の根は #e-print・文字の大きさで収める（--ep-fs・zoom を使わない）', !!spec && spec.paper === 'A4 landscape' && spec.root === '#e-print' && spec.fit && spec.fit.cssVar === '--ep-fs' && !/zoom|transform\s*:\s*scale/.test(spec.fit.cssVar), spec && spec.fit);
     t('★Cmd/Ctrl+P では準備しない（押す前は when が偽＝今の画面の印刷は変えない）', spec && spec.when() === false);
     L.ctx.onAppInput_({ target: { id: 'e-q', value: '' } });
-    const h = L.ctx.evPrintHtml_();
+    const h = L.ctx.evPrintDom_().outerHTML;
     t('記録を設備ごとにまとめ、取り消した記録は載せずに件数だけを書く', (h.match(/<tr class="ep-g">/g) || []).length === 2 && !/架空の取り消した記録/.test(h) && /取り消した記録 1件は載せていません/.test(h), h.slice(0, 900));
     t('見出しに表題・施設名と印刷日の印（data-su-print-head="name date"）・期間（全期間と基準日の幅）・条件を書く', /点検・修繕の記録/.test(h) && /data-su-print-head="name date"/.test(h) && /期間：全期間（2026-05-03〜2026-07-01）/.test(h) && /条件：絞り込みなし/.test(h), h.slice(0, 600));
     t('★記録・設備名・増やした項目に <img onerror> が入っても要素が生まれない', !/<img|<script/i.test(h) && (h.match(/&lt;img src=x onerror=alert\(1\)&gt;/g) || []).length >= 3, (h.match(/<(img|script)[^>]*/gi) || []).slice(0, 3));
     L.ctx.filter.etype = 'repair'; L.ctx.filter.fy = '2026';
-    const h2 = L.ctx.evPrintHtml_();
+    const h2 = L.ctx.evPrintDom_().outerHTML;
     t('★今の画面の絞り込み（種類・年度）が紙にも効き、条件と期間を書く', !/>点検</.test(h2) && /架空の2件目の修理/.test(h2) && /条件：種類：修理/.test(h2) && /期間：2026年度（2026年4月1日〜2027年3月31日）/.test(h2), h2.slice(0, 700));
     L.ctx.filter.etype = ''; L.ctx.filter.fy = '';
     t('増やした項目が3つまでは1列 8%（紙の材料と同じ型）', (h.match(/<col class="c-x">/g) || []).length === 2 && !/<col style=/.test(h));
     for (let i = 3; i <= 6; i++) L.ctx.data.fields.push({ id: 'fx' + i, target: 'event', name: '架空の項目' + i, ftype: 'text', sort: 20 + i, disabled: false, rev: 1 });
-    const h3 = L.ctx.evPrintHtml_();
+    const h3 = L.ctx.evPrintDom_().outerHTML;
     t('増やした項目が4つ以上の時は合わせて 30% に収め、内容の列の幅を残す（6つ＝1列 5%）', (h3.match(/<col style="width:5%">/g) || []).length === 6 && !/<col class="c-x">/.test(h3), (h3.match(/<col[^>]*>/g) || []).join(''));
     L.ctx.data.fields.splice(L.ctx.data.fields.length - 4, 4);
     L.ctx.setTab_('events');
@@ -946,6 +950,212 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     await N.ctx.vqSave_('v-vendor'); await settle();
     t('保存できなかった時も送信中の印が戻り、押し直せる', N.ctx.vqBusy === false && N.ctx.vqOpen === 'v-vendor');
     t('送っている間はボタンも押せなくする（書けない時は押せないまま）', /vqBusy=true; vqBtn_\(id,true\)/.test(HTML) && /b\.disabled=!!on\|\|!canWrite_\(\)/.test(HTML));
+  }
+
+  group('18. 画面は部品だけで組む（HTML の文字から部品を作らない・2026-12-08 本人指示）');
+  {
+    const WORDS = ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'DOMParser', 'createContextualFragment', 'srcdoc', 'document.write'];
+    const hits = WORDS.filter((w) => HTML.indexOf(w) >= 0);
+    t('★画面（equip-log.html）に innerHTML・outerHTML・insertAdjacentHTML・DOMParser・createContextualFragment・srcdoc・document.write の語が1つも無い', hits.length === 0, hits);
+    t('文字から部品を作る別の道（template・esc の自作）も使わない', !/createElement\(\s*['"]template['"]/.test(S) && !/<template/i.test(HTML) && !/function esc\(/.test(S), null);
+    const AMP = '架空A&B';
+    const d = baseData();
+    d.assets[0] = Object.assign(d.assets[0], { name: AMP, maker: AMP });
+    d.events[0] = Object.assign(d.events[0], { body: AMP + 'の修理' });
+    d.vendors[0] = Object.assign(d.vendors[0], { name: AMP + '設備' });
+    const L = await opened({ rpc: { eq_list: () => d } });
+    const once = (h) => h.indexOf('A&amp;B') >= 0 && h.indexOf('&amp;amp;') < 0 && !/A&B/.test(h);
+    L.ctx.setTab_('assets'); const ha = L.els['p-assets'].innerHTML;
+    L.ctx.setTab_('events'); const he = L.els['p-events'].innerHTML;
+    t('★名前に & を含む架空の設備: 設備の一覧と対応の記録の一覧で A&amp;B と1回だけエスケープされる（&amp;amp; にならない）', once(ha) && once(he), [ha.slice(0, 300), he.slice(0, 300)]);
+    L.ctx.openCard_('a1'); await settle(); const hc = L.els['e-dlg'].innerHTML;
+    t('★… カルテでも A&amp;B と1回だけ（画面の文字は A&B のまま）', once(hc) && L.els['e-dlg'].textContent.indexOf(AMP) >= 0, hc.slice(0, 300));
+    L.ctx.closeDlg_();
+    const hp = L.ctx.evPrintDom_().outerHTML;
+    t('★… 紙（点検・修繕の記録）でも A&amp;B と1回だけ', once(hp) && hp.indexOf(AMP.replace('&', '&amp;') + '設備') >= 0, hp.slice(0, 400));
+  }
+
+  group('19. 札から開く期限の絞り込み（?view=due）・添付の保管期間・期限を過ぎた添付を消す（2026-12-08 本人指示）');
+  {
+    const due3 = () => okList({ assets: baseData().assets.concat([
+      { id: 'a2', kind: 'facility', place_key: 'room:102', category: 'kitchen', name: '架空冷蔵庫', status: 'active', next_due: '2026-10-01', rev: 1, extra: {} },
+      { id: 'a3', kind: 'facility', place_key: 'room:103', category: 'fire', name: '架空消火栓', status: 'active', next_due: '2027-06-01', rev: 1, extra: {} }]) });
+    const L = await opened({ search: '?view=due', rpc: { eq_list: due3() } });
+    const hs = L.els['p-sched'].innerHTML;
+    t('★?view=due で開くと予定のタブで、期限切れ（架空冷蔵庫）と30日以内（架空エアコン）だけを出し、先の予定（架空消火栓）は出さない',
+      L.ctx.tab === 'sched' && /架空冷蔵庫/.test(hs) && /架空エアコン/.test(hs) && !/架空消火栓/.test(hs) && /id="s-due"/.test(hs), hs.slice(0, 400));
+    const rp = L.log.filter((x) => x.kind === 'replace');
+    t('★読んだら URL から ?view=due を外す（再読み込みで絞りが戻らない）', rp.length === 1 && rp[0].url === '/equip-log.html', rp);
+    t('★読み込み直しても予定のタブのまま（今までの eql_tab に sched を控える・絞りの印は残さない）', L.ls.getItem('eql_tab') === 'sched' && !L.writes.some((w) => /due/.test(w[2] || '') && w[1] !== 'eql_menu_due'), L.writes);
+    t('絞りは端末に残さない（新しい鍵を書かない・残すのは今までの eql_ の4つだけ）', L.writes.every((w) => ['eql_tab', 'eql_floor', 'eql_filter', 'eql_menu_due'].includes(w[1])), L.writes.map((w) => w[1]));
+    L.ctx.act_('sched-all', { getAttribute: () => null });
+    const ha = L.els['p-sched'].innerHTML;
+    t('「全部の予定を出す」で先の予定も出て、絞りの知らせが消える', /架空消火栓/.test(ha) && !/id="s-due"/.test(ha), ha.slice(0, 300));
+    const N = await opened({ rpc: { eq_list: due3() } });
+    N.ctx.setTab_('sched');
+    t('?view=due が無い時は今までどおり全部の予定（URL も触らない）', /架空消火栓/.test(N.els['p-sched'].innerHTML) && !N.log.some((x) => x.kind === 'replace'));
+    const M = await opened({ search: '?view=dues', rpc: { eq_list: due3() } });
+    M.ctx.setTab_('sched');
+    t('似た名前（?view=dues）では絞らない', /架空消火栓/.test(M.els['p-sched'].innerHTML) && !M.log.some((x) => x.kind === 'replace'));
+    const D = await opened({ search: '?view=due', rpc: { eq_list: due3() } });
+    D.ctx.setTab_('assets'); D.ctx.setTab_('sched');
+    t('別のタブへ移ったら絞りを外す', /架空消火栓/.test(D.els['p-sched'].innerHTML));
+    const F = await opened({ role: 'field', search: '?view=due' });
+    t('現場端末では ?view=due でも通信0', F.rpcs().length === 0);
+  }
+  {
+    const set = (o) => () => Object.assign({ ok: true, file_keep_years: 5, rev: 2, admin: true }, o || {});
+    const A = await opened({ rpc: { eq_list: okList(), eq_settings_get: set() } });
+    A.ctx.setTab_('fields'); await settle();
+    let h = A.els['p-fields'].innerHTML;
+    t('★項目の設定のタブに「添付の保管期間」を出す（管理者: 年数の選ぶ欄・保存・期限を過ぎた添付を見る）',
+      /添付の保管期間/.test(h) && /廃棄してから 5 年/.test(h) && /<select id="k-years">/.test(h) && /data-act="keep-save"/.test(h) && /data-act="retain-open"/.test(h) && A.rpcs('eq_settings_get').length === 1, h.slice(-900));
+    const B = await opened({ rpc: { eq_list: okList(), eq_settings_get: set({ admin: false }) } });
+    B.ctx.setTab_('fields'); await settle();
+    h = B.els['p-fields'].innerHTML;
+    t('管理者でない時は今の年数だけを出し、選ぶ欄・消す一覧のボタンは出さない', /廃棄してから 5 年/.test(h) && !/k-years|retain-open|keep-save/.test(h) && /管理者（2段階認証まで済んだログイン）だけ/.test(h));
+    t('… 管理者でない時は一覧を開けない', (await B.ctx.openRetain_()) === false && !B.rpcs('eq_file_retain_list').length);
+    const C = await opened({ rpc: { eq_list: okList(), eq_settings_get: () => ({ __error: { code: 'PGRST202', message: 'not found' } }) } });
+    C.ctx.setTab_('fields'); await settle();
+    t('仕組みがまだ無い時は「準備中」', /準備中：添付の保管期間の仕組み/.test(C.els['p-fields'].innerHTML));
+    const E = await opened({ rpc: { eq_list: okList(), eq_settings_get: set({ file_keep_years: null }) } });
+    E.ctx.setTab_('fields'); await settle();
+    t('年数を決めていない時は「期限を過ぎた添付を見る」を押せない', /まだ決めていません/.test(E.els['p-fields'].innerHTML) && /data-act="retain-open" disabled=""/.test(E.els['p-fields'].innerHTML), E.els['p-fields'].innerHTML.slice(-600));
+    /* 保存: 競合・正しい保存・崩れた値 */
+    const K = await opened({ rpc: { eq_list: okList(), eq_settings_get: set(), eq_settings_put: (a) => (a.p_rev === 2 ? { ok: false, conflict: true, file_keep_years: 3, rev: 4 } : { ok: true, file_keep_years: a.p_years, rev: a.p_rev + 1 }) } });
+    K.ctx.setTab_('fields'); await settle();
+    K.el('k-years').value = '7';
+    const r1 = await K.ctx.saveKeep_();
+    t('★他で直されていた時（版が違う）は保存せず、今の年数（3年）に描き直して知らせる', r1 === false && K.ctx.keep.years === 3 && K.ctx.keep.rev === 4 && /他で年数が直されました/.test(K.els['e-msg'].textContent), K.els['e-msg'].textContent);
+    K.el('k-years').value = '7';
+    const r2 = await K.ctx.saveKeep_();
+    const sp = K.rpcs('eq_settings_put').slice(-1)[0];
+    t('… 読み直した版で保存すると 7 年になる（送るのは年数と版だけ）', r2 === true && K.ctx.keep.years === 7 && JSON.stringify(sp.args) === JSON.stringify({ p_years: 7, p_rev: 4 }), sp && sp.args);
+    K.el('k-years').value = '';
+    const r3 = await K.ctx.saveKeep_();
+    t('「決めない」は null で送る', r3 === true && K.rpcs('eq_settings_put').slice(-1)[0].args.p_years === null && K.ctx.keep.years === null);
+    K.el('k-years').value = '31';
+    const n0 = K.rpcs('eq_settings_put').length;
+    t('31年など範囲の外は送らない', (await K.ctx.saveKeep_()) === false && K.rpcs('eq_settings_put').length === n0 && /1〜30 年/.test(K.els['e-msg'].textContent));
+  }
+  {
+    const U = (n) => '00000000-0000-4000-8000-00000000000' + n;
+    const KEY = (n) => U(1) + '/' + U(2) + '/' + U(n) + '.jpg';
+    const file = (n, o) => Object.assign({ id: 'f' + n, rev: 1, event_id: 'e1', name: '架空写真' + n + '.jpg', mime: 'image/jpeg', size: 10, object_key: KEY(n), asset_id: 'a1', asset_name: '架空エアコン', retired_on: '2020-01-01', added_on: '2020-01-02', until: '2025-01-01' }, o || {});
+    let listed = [file(3), file(4), file(5)];
+    const purge = (a) => {
+      const n = a.p_file_id.slice(1);
+      if (a.p_check) return n === '5' ? { ok: false, conflict: true } : { ok: true, checked: true, object_key: KEY(n) };
+      if (n === '4') return { ok: false, error: 'still_there' };
+      listed = listed.filter((x) => x.id !== a.p_file_id);
+      return { ok: true, deleted: 1 };
+    };
+    const R = await opened({ rpc: {
+      eq_list: okList({ files: [] }), eq_settings_get: () => ({ ok: true, file_keep_years: 5, rev: 2, admin: true }),
+      eq_file_retain_list: () => ({ ok: true, years: 5, today: '2026-11-03', files: listed.concat([{ id: 'bad', rev: 1, object_key: '../x' }]), total: listed.length + 1, undated: 2 }),
+      eq_file_purge: purge } });
+    R.ctx.setTab_('fields'); await settle();
+    await R.ctx.openRetain_(); await settle();
+    const hb = R.els['rt-body'].innerHTML, hf = R.els['rt-foot'].innerHTML;
+    t('★一覧: 期限を過ぎた3件を消せる日の順に出し、初めから全部に✔︎（形の合わない1件は出さない・廃棄日の無い2件は知らせる）',
+      (hb.match(/class="rt-ck"/g) || []).length === 3 && (hb.match(/checked=""/g) || []).length === 3 && /形の合わない添付が 1 件/.test(hb) && /廃棄日の入っていない廃棄済みの設備の添付が 2 件/.test(hb) && /選んだ添付を消す（3件）/.test(hf), hb.slice(0, 600));
+    t('一覧の文字はエスケープ（部品で組む）', !/<script/.test(hb));
+    await R.ctx.retainDel_();
+    t('★1回目の「消す」では消さずに確かめの文を出す（元に戻せないので2段）', !R.rpcs('eq_file_purge').length && /選んだ 3 件の写真・PDF を消します/.test(R.els['rt-foot'].innerHTML), R.els['rt-foot'].innerHTML);
+    const ok = await R.ctx.retainDel_(); await settle();
+    const seq = R.log.filter((x) => (x.kind === 'rpc' && x.name === 'eq_file_purge') || (x.kind === 'storage' && x.op === 'remove')).map((x) => x.kind === 'rpc' ? (x.args.p_check ? 'check:' : 'purge:') + x.args.p_file_id : 'remove:' + x.args[0][0].slice(-6));
+    t('★2回目で1件ずつ: 確かめ → 置き場の中身を消す → 記録を消す の順（競合の1件は中身を消さない）',
+      ok === true && JSON.stringify(seq) === JSON.stringify(['check:f3', 'remove:03.jpg', 'purge:f3', 'check:f4', 'remove:04.jpg', 'purge:f4', 'check:f5']), seq);
+    const m = R.els['d-msg'].textContent;
+    t('… 消せた数と消さなかった理由を出す（置き場の中身を消せなかった・他で直された）', /1件を消しました。消さなかった添付が 2 件/.test(m) && /置き場の中身を消せなかったため/.test(m) && /他で直されたため/.test(m), m);
+    t('… 消した後に一覧を読み直す（残りは2件）', R.rpcs('eq_file_retain_list').length === 2 && (R.els['rt-body'].innerHTML.match(/class="rt-ck"/g) || []).length === 2);
+    t('… 消している間は窓を閉じられないように busy にし、終わったら外す', R.ctx.form && R.ctx.form.busy === false);
+    R.ctx.closeDlg_();
+    /* 置き場の名前が合わない答えは中身を消さない */
+    const W = await opened({ rpc: { eq_list: okList(), eq_settings_get: () => ({ ok: true, file_keep_years: 5, rev: 2, admin: true }),
+      eq_file_retain_list: () => ({ ok: true, years: 5, files: [file(6)], total: 1, undated: 0 }),
+      eq_file_purge: (a) => (a.p_check ? { ok: true, checked: true, object_key: KEY(7) } : { ok: true, deleted: 1 }) } });
+    W.ctx.setTab_('fields'); await settle(); await W.ctx.openRetain_(); await settle();
+    await W.ctx.retainDel_(); await W.ctx.retainDel_(); await settle();
+    t('★確かめの答えの置き場の名前が一覧と違う時は、置き場も記録も消さない', !W.stores().some((x) => x.op === 'remove') && W.rpcs('eq_file_purge').length === 1 && /置き場の名前が合わない/.test(W.els['d-msg'].textContent), W.els['d-msg'].textContent);
+  }
+  {
+    const store = {};
+    const RET = { id: 'a9', kind: 'facility', place_key: 'room:101', category: 'aircon', name: '架空古エアコン', status: 'retired', retired_on: '2024-03-01', rev: 1, extra: {} };
+    const S = await opened({ rpc: { eq_list: okList({ assets: baseData().assets.concat([RET]) }), eq_save_asset: saver(Object.assign(store, { a9: RET })) } });
+    S.ctx.openAsset_('a9'); await settle();
+    const dh = S.els['e-dlg'].innerHTML;
+    t('★廃棄した設備の「直す」の窓に廃棄日の欄（今の廃棄日入り）を出す', /id="a-retired"/.test(dh) && /value="2024-03-01"/.test(dh), dh.slice(0, 300));
+    S.ctx.openAsset_('a1'); // 開いている窓があるので開かない
+    S.ctx.closeDlg_();
+    S.ctx.openAsset_('a1'); await settle();
+    t('使っている設備の窓には廃棄日の欄を出さない', !/id="a-retired"/.test(S.els['e-dlg'].innerHTML));
+    S.ctx.closeDlg_();
+  }
+
+  {
+    /* 反証レビュー 2026-12-09 の指摘で足した: ✔︎を外した添付は消さない・消している間は閉じない・一覧のエスケープ・ほかの失敗の道 */
+    const U = (n) => '00000000-0000-4000-8000-00000000000' + n;
+    const KEY = (n) => U(1) + '/' + U(2) + '/' + U(n) + '.jpg';
+    const file = (n, o) => Object.assign({ id: 'f' + n, rev: 1, event_id: 'e1', name: '架空写真' + n + '.jpg', mime: 'image/jpeg', size: 10, object_key: KEY(n), asset_id: 'a1', asset_name: '架空エアコン', retired_on: '2020-01-01', added_on: '2020-01-02', until: '2025-01-01' }, o || {});
+    const setOk = () => ({ ok: true, file_keep_years: 5, rev: 2, admin: true });
+    const mk = async (files, purge, storage) => {
+      const X = await opened({ storage, rpc: { eq_list: okList({ files: [] }), eq_settings_get: setOk,
+        eq_file_retain_list: () => ({ ok: true, years: 5, files: files(), total: files().length, undated: 0 }), eq_file_purge: purge } });
+      X.ctx.setTab_('fields'); await settle(); await X.ctx.openRetain_(); await settle();
+      return X;
+    };
+    const seqOf = (X) => X.log.filter((x) => (x.kind === 'rpc' && x.name === 'eq_file_purge') || (x.kind === 'storage' && x.op === 'remove')).map((x) => x.kind === 'rpc' ? (x.args.p_check ? 'check:' : 'purge:') + x.args.p_file_id : 'remove');
+    const okPurge = (a) => (a.p_check ? { ok: true, checked: true, object_key: KEY(a.p_file_id.slice(1)) } : { ok: true, deleted: 1 });
+    const sel = (id, on) => ({ target: { getAttribute: (k) => (k === 'data-act-change' ? 'rt-sel' : k === 'data-id' ? id : null), checked: on } });
+    let closed = null;
+    const S = await mk(() => [file(3), file(4), file(5)], (a) => { if (closed === null) closed = S.ctx.closeAsk_(); return okPurge(a); });
+    S.ctx.onChange_(sel('f4', false));
+    t('★✔︎を外すと選んだ数が減る（2件）', /選んだ添付を消す（2件）/.test(S.els['rt-foot'].innerHTML), S.els['rt-foot'].innerHTML);
+    await S.ctx.retainDel_(); await S.ctx.retainDel_(); await settle();
+    t('★✔︎を外した添付（f4）は確かめも消しもしない', JSON.stringify(seqOf(S)) === JSON.stringify(['check:f3', 'remove', 'purge:f3', 'check:f5', 'remove', 'purge:f5']), seqOf(S));
+    t('★消している間は窓を閉じられない（closeAsk_ が false・窓は開いたまま）', closed === false && S.ctx.form && S.ctx.form.kind === 'retain', closed);
+    S.ctx.onChange_(sel('f3', false));
+    const A = await mk(() => [file(3)], okPurge);
+    await A.ctx.retainDel_(); A.ctx.onChange_(sel('f3', false));
+    t('確かめの文を出した後に✔︎を変えると、確かめの段は外れる（次の1回では消さない）', !/rt-del-no/.test(A.els['rt-foot'].innerHTML));
+    await A.ctx.retainDel_();
+    t('… 何も選んでいなければ消さずに「選んでください」', !A.rpcs('eq_file_purge').length && /消す添付を選んでください/.test(A.els['d-msg'].textContent));
+    const E = await mk(() => [file(6, { name: BAD, asset_name: BAD })], okPurge);
+    const he = E.els['rt-body'].innerHTML;
+    t('★一覧の設備名・添付の名前に危ない文字があってもタグにならない（エスケープされた文字で出る）', !/<img|<script/.test(he) && /&lt;img src=x onerror=alert\(1\)&gt;/.test(he), he.slice(0, 500));
+    const G = await mk(() => [file(7)], okPurge, { remove: () => ({ data: null, error: { message: 'storage down' } }) });
+    await G.ctx.retainDel_(); await G.ctx.retainDel_(); await settle();
+    t('★置き場の中身を消せなかった時は記録を消さない（2回目の eq_file_purge を呼ばない）', JSON.stringify(seqOf(G)) === JSON.stringify(['check:f7', 'remove']) && /消さなかった添付が 1 件/.test(G.els['d-msg'].textContent), [seqOf(G), G.els['d-msg'].textContent]);
+    const H = await mk(() => [file(8), file(9)], (a) => (a.p_file_id === 'f8' ? { ok: true, deleted: 0 } : { ok: false, error: 'not_expired', gone: true }));
+    await H.ctx.retainDel_(); await H.ctx.retainDel_(); await settle();
+    t('もう無い（確かめで deleted 0）は消せた数に入れ、置き場は触らない／期限前に戻って中身が無い時は「外す」の案内', JSON.stringify(seqOf(H)) === JSON.stringify(['check:f8', 'check:f9']) && /1件を消しました/.test(H.els['d-msg'].textContent) && /中身はもう消えています/.test(H.els['d-msg'].textContent), [seqOf(H), H.els['d-msg'].textContent]);
+  }
+  {
+    /* 廃棄日の確かめ（collectAsset_）。窓の欄の値は偽の部品に直に入れる */
+    const RET = { id: 'a9', kind: 'facility', place_key: 'room:101', category: 'aircon', name: '架空古エアコン', status: 'retired', retired_on: '2024-03-01', rev: 1, extra: {} };
+    const run = async (v) => {
+      const store = { a9: Object.assign({}, RET) };
+      const S = await opened({ rpc: { eq_list: okList({ assets: baseData().assets.concat([RET]) }), eq_save_asset: saver(store) } });
+      S.ctx.openAsset_('a9'); await settle();
+      S.el('a-name').value = '架空古エアコン'; S.el('a-category').value = 'aircon'; S.el('a-place').value = 'room:101'; S.el('a-kind').value = 'facility'; S.el('a-status').value = 'retired';
+      S.el('a-retired').value = v;
+      const ok = await S.ctx.saveForm_(); await settle();
+      const sa = S.rpcs('eq_save_asset').slice(-1)[0];
+      return { ok, row: sa && sa.args.p_row, msg: S.els['d-msg'].textContent };
+    };
+    for (const v of ['2099-01-01', '1999-12-31', '2026-11-04']) {
+      const r = await run(v);
+      t('★廃棄日 ' + v + '（2000-01-01〜今日の外）は保存しない', r.ok === false && !r.row && /廃棄日は 2000年1月1日〜今日/.test(r.msg), r);
+    }
+    let r = await run('2024-03-01');
+    t('★廃棄日を変えていない保存は今までと同じ形（retired_on を送らない）', r.ok === true && r.row && !Object.prototype.hasOwnProperty.call(r.row, 'retired_on'), r.row);
+    r = await run('2025-05-05');
+    t('変えた時だけ送る', r.ok === true && r.row && r.row.retired_on === '2025-05-05', r.row);
+    r = await run('2026-11-03');
+    t('今日の日付は送れる', r.ok === true && r.row && r.row.retired_on === '2026-11-03', r.row);
+    r = await run('');
+    t('空にした時は null を送る（期限を数えなくなる）', r.ok === true && r.row && r.row.retired_on === null, r.row);
   }
 
   say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');

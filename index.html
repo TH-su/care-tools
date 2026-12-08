@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-rlBW9GiT1eqpIcKCrBAG58g6xRgRpxP3mz3PX7Gg5M8=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-N8gOcpP1jkEw1wvspGblNsuuVzExwIvj2gCLVbsPP+8=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <!-- 検索エンジンにこのページと配下ツールを辿らせない。
@@ -196,6 +196,8 @@ main {
 .tile .due { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
 /* 法定の期限切れの赤の札（2026-11-13 代表者の指示）。地を --due-tx・文字を白にして約 7.9:1。色だけに頼らず「法定の期限切れ」の語で書く */
 .tile .due.legal { color: #fff; background: var(--due-tx); border-radius: 4px; padding: 0 6px; justify-self: start; }
+/* 押すと絞り込んだ一覧を開く札（2026-12-08 本人指示）。下線で押せる所だと分かるようにする（画面だけ） */
+@media screen { .tile[data-due-go] .due { text-decoration: underline; text-underline-offset: 2px; } }
 /* 写しが止まっている時の札（2026-10-26 本人指示）。期限の件数の札と同じ見た目 */
 .tile .stale { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
 /* 本番の健康の札（2026-11-14 代表者の依頼）。法定の期限切れの札と同じ地（--due-tx・文字は白・約 7.9:1）。色だけに頼らず「本番：保存の失敗n件」の語で書く */
@@ -535,7 +537,8 @@ main {
      "note": "購入・修理・点検の履歴",
      "officeOnly": true,
      "due": "eql_menu_due",
-     "_why": "due: 点検・清掃の周期から数えた期限切れと30日以内の数の札・法定の印の設備の期限切れは赤の札（2026-11-13 代表者の指示・設備の記録が事務所PCで数えて端末に残すのは件数と日付だけ）。設備・修繕の記録（2026-11-03 本人の決定）。メニューに「運営」の区分が無いため、消耗品管理と同じ入居者の区分の末尾に足す（途中へ挿すと上の指定ペアの行割りが崩れる）。officeOnly: 業者・費用を扱う事務所業務のため現場端末では出さない（アプリ側も現場端末では何も読まず、ログインの役割を su-app-gate.js で確かめる＝二重）"
+     "dueGo": "equip-log.html?view=due",
+     "_why": "dueGo: 札を押すと、期限切れ・30日以内の予定だけに絞った予定の一覧を開く（2026-12-08 本人指示・タイルのほかの所は今までどおり図面を開く）。due: 点検・清掃の周期から数えた期限切れと30日以内の数の札・法定の印の設備の期限切れは赤の札（2026-11-13 代表者の指示・設備の記録が事務所PCで数えて端末に残すのは件数と日付だけ）。設備・修繕の記録（2026-11-03 本人の決定）。メニューに「運営」の区分が無いため、消耗品管理と同じ入居者の区分の末尾に足す（途中へ挿すと上の指定ペアの行割りが崩れる）。officeOnly: 業者・費用を扱う事務所業務のため現場端末では出さない（アプリ側も現場端末では何も読まず、ログインの役割を su-app-gate.js で確かめる＝二重）"
     },
     {
      "href": "hospital-visit.html",
@@ -1080,6 +1083,19 @@ main {
         SUMenu.bumpFreq(role, a.getAttribute('data-key') || a.getAttribute('href'));
       } catch (e2) { /* 数えられなくても開く */ }
     });
+    /* 期限の札を押した時は、絞り込んだ一覧へ開く（2026-12-08 本人指示・設備・修繕の記録）。
+       札はタイルの中の文字なので、押した所が札の時だけタイルの行き先を差し替える。キーボードでタイルを開いた時・札の外を押した時は今までどおり */
+    main.addEventListener('click', function (e) {
+      try {
+        if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        var b = e.target && e.target.closest ? e.target.closest('.due') : null;
+        var a = b && b.closest ? b.closest('a.tile[data-due-go]') : null;
+        var go = a ? a.getAttribute('data-due-go') : '';
+        if (!go || !/^[a-z0-9-]+\.html(\?[a-z0-9=&-]+)?$/.test(go)) return;
+        e.preventDefault();
+        location.href = go;
+      } catch (e3) { /* 差し替えられない時はタイルの行き先を開く */ }
+    });
   } catch (e) { /* 登録できなくてもメニューは動く */ }
   function build(view) {
   var fqs = (view && typeof view === 'object') ? freqSec(view) : null;
@@ -1108,6 +1124,8 @@ main {
         var ic = el('span', 'ic', t.ic); ic.setAttribute('aria-hidden', 'true');
         a.appendChild(ic); a.appendChild(facText('nm', t.nm)); a.appendChild(note(t.note));
         if (typeof t.due === 'string') { a.setAttribute('data-due', t.due); var db = dueBadge(t.due); if (db) a.appendChild(db); var lb = dueLegalBadge(t.due); if (lb) a.appendChild(lb); }
+        /* 札を押した時だけ開く先（2026-12-08 本人指示）。go と同じ形の同じサイトの画面の URL だけ受け、合わない時は付けない（札もタイルと同じ所を開く） */
+        if (typeof t.due === 'string' && typeof t.dueGo === 'string' && /^[a-z0-9-]+\.html(\?[a-z0-9=&-]+)?$/.test(t.dueGo)) a.setAttribute('data-due-go', t.dueGo);
         grid.appendChild(a);
         if (!t.officeOnly) open = true;
         } catch (e) { fail(e); }
