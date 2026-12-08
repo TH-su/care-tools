@@ -301,6 +301,7 @@ const CENSUS = {
   "kintai-list.js": [],
   "kintai-timecard.js": [],   /* 2026-11-30: 個人の月のタイムカードの文を作るだけ（innerHTML へ入れるのは kintai.js の paint・日付・メモ・事業所名・祝日の名前は ctx.esc を通し、数は月の集計の値だけ） */   /* 2026-11-28: 勤怠一覧・シフト表の文を作るだけ（innerHTML へ入れるのは kintai.js の paint・外からの値は esc を通す） */
   "payroll-list.js": [],   /* 2026-11-28: 給与明細一覧・賞与の表の上の段の文を作るだけ（入れるのは payroll.js の put・外からの値は esc を通す） */   /* 2026-11-25: 年別・事業所別・休日のタブの文を作るだけ（innerHTML へ入れるのは kintai.js の paint） */
+  "kintai-allow.js": [],   /* 2026-12-08: 手当の自動の数えの純関数（DOM に触れない） */
   "kintai-extras.js": [],   /* 段A1（2026-11-25）: 日ごとの補助項目の純関数（掃除・合計・表示・CSV の末尾の列。DOM に触れない） */   /* v5（2026-11-20）: 勤怠の決まりの見張り（休憩不足・勤務の間・連続勤務）の純関数（DOM に触れない・総点検） */
   "kintai-freee-import.js": [],   /* 2026-11-23: freee の月の集計の取り込みの純関数（CSV の読み・突き合わせ・DOM に触れない・統合 0123） */
   "kintai-ledger.js": [],   /* 総点検（2026-11-20）: 年次有給休暇管理簿の行を作る純関数（DOM に触れない） */
@@ -515,6 +516,8 @@ const CENSUS = {
   "daycare-roster.html": [],
   "dcr-day-calc.js": [],
   "dcr-day.js": [],   // 当日の変更（2026-12-07）: 文字は textContent だけで入れる
+  "dcr-tr-calc.js": [],
+  "dcr-tr.js": [],   // 送迎表（2026-12-08）: 文字は textContent だけで入れる（住所も紙の箱へ textContent で入れる）
   "facesheet.html": [
     [E, "gb.innerHTML=html"],   // 家族構成図の枠: ほかの端末から届いた絵（JPEG の data URL だけ）を esc を通して img に入れる（統合 0056）
     [E, "box.innerHTML=mealHtml(q)"],
