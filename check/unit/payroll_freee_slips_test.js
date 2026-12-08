@@ -285,6 +285,32 @@ const o7 = calc('s-7', PROF['s-7']), f7 = calc('s-7', PROF['s-7'], [{ kind: 'pay
 t('日額の通勤手当でも単価0（額0）の人の非課税の差は「確かめる人」（単価の入れ忘れを隠さない）', FS.explainSlips([o7], [toRow('s-7', f7)], whatIf).nontax.length === 1);
 t('横持ち: 「社会保険料控除合計」の行を社保等の合計として読む（実物の行の名前）', FS.parse(',2026年8月 給与,総合計\r\n従業員名,見本 三,\r\n支給月日,2026/08/27,\r\n総支給額,100,100\r\n所得税,0,0\r\n非課税支給額合計,0,0\r\n社会保険料控除合計,50,50\r\n', { kind: 'salary' }).rows[0].si_total === 50);
 t('A9 始まり（freee に登録の無い人）は分けない', FS.explainSlips([Object.assign({}, ours[1], { emp_num: 'A901' })], [fr[1]], whatIf).same.length === 0);
+/* 勤怠の手当（kt_・2026-12-08）: 自社がもう同じ名前の手当を払っている時は、freee の額から自社の額を引いて足す（二重に足さない）。架空の額 */
+{
+  const KT = [{ code: 'kt_hayaoso', name: '早遅手当', sec: 'pay', calc: 'count', order: 11, round: 'none', attrs: { income_tax: true } },
+    { code: 'kt_sunday_h', name: '日曜出勤 割増分', sec: 'pay', calc: 'count', order: 12, round: 'none', attrs: { income_tax: true } },
+    { code: 'kt_commute', name: '通勤手当（距離）', sec: 'pay', calc: 'count', order: 13, round: 'none', attrs: { income_tax: false, overtime_base: false } }];
+  const calcK = (sid, items, adj) => Object.assign(C.computeItem({ ym: '2026-12', period: PERIOD, payDate: '2026-12-25', settings: {}, profile: prof(190000), allowanceDefs: DEFS.concat(KT),
+    att: { workDays: 20, allow: { imported: false, items, total: 0 } }, adjustments: adj || [] }), { staff_id: sid, name: '見本 ' + sid, adjustments: adj || [] });
+  const IT = { hayaoso: { qty: 10, unit: 300, amt: 3000 }, sunday_h: { qty: 120, unit: 40, amt: 80 } };
+  const k8 = calcK('s-8', IT);
+  t('勤怠の手当: 自社の早遅手当 3000 と freee の 3000 は足さない（差が0の調整は作らない）', FS.whatIfAdj(toRow('s-8', k8, { '早遅手当': 3000 }), k8).length === 0, FS.whatIfAdj(toRow('s-8', k8, { '早遅手当': 3000 }), k8));
+  t('勤怠の手当: freee 3300・自社 3000 なら差の 300 だけ足す', JSON.stringify(FS.whatIfAdj(toRow('s-8', k8, { '早遅手当': 3300 }), k8).map((x) => [x.kind, x.amount])) === '[["pay",300]]');
+  t('勤怠の手当: 名前は空白をそろえて比べる（freee「日曜出勤割増分」100・自社「日曜出勤 割増分」80 → 20）', JSON.stringify(FS.whatIfAdj(toRow('s-8', k8, { '日曜出勤割増分': 100 }), k8).map((x) => [x.kind, x.amount])) === '[["pay",20]]');
+  const k8b = calcK('s-8', { hayaoso: { qty: 10, unit: 300, amt: 3000 } }, [{ kind: 'pay', name: '早遅手当', amount: 500 }]);
+  t('勤怠の手当: 同じ名前の調整の行（fkt_ でない）は引かない', JSON.stringify(FS.whatIfAdj(toRow('s-8', k8b, { '早遅手当': 3000 }), k8b).map((x) => [x.kind, x.amount])) === '[]');
+  const wK = (it, extra) => calcK(it.staff_id, IT, (it.adjustments || []).concat(extra));
+  const f8 = calcK('s-8', IT, [{ kind: 'pay', amount: 600 }]);
+  const ex8 = FS.explainSlips([k8], [toRow('s-8', f8, { '早遅手当': 3600 })], wK);
+  t('勤怠の手当: 自社の早遅手当を引いた差（600）で数え直して全項目が合えば「勤怠管理Plus 由来」（freee の額 3600 を丸ごと足さない）', ex8.plus.length === 1 && ex8.rest.length === 0, ex8);
+  const cK = { hayaoso: { qty: 10, unit: 300, amt: 3000 }, commute: { qty: 20, unit: 150, amt: 3000 } };
+  const k9 = calcK('s-9', cK), f9 = calcK('s-9', cK, [{ kind: 'pay_commute', amount: 400 }]);
+  const wK9 = (it, extra) => calcK(it.staff_id, cK, (it.adjustments || []).concat(extra));
+  const ex9 = FS.explainSlips([k9], [toRow('s-9', f9, { '早遅手当': 3000 })], wK9);
+  t('勤怠の手当の通勤手当（fkt_commute）も日数で払う通勤手当として数える（非課税の差は勤怠管理Plus 由来）', ex9.plus.length === 1 && ex9.nontax.length === 0 && ex9.plus[0].nontax_diff === 400, ex9);
+  const k9z = calcK('s-9', { hayaoso: { qty: 10, unit: 300, amt: 3000 } }), f9z = calcK('s-9', { hayaoso: { qty: 10, unit: 300, amt: 3000 } }, [{ kind: 'pay_commute', amount: 400 }]);
+  t('勤怠の通勤手当の行が無い人の非課税の差は今までどおり確かめる側', FS.explainSlips([k9z], [toRow('s-9', f9z)], (it, extra) => calcK(it.staff_id, { hayaoso: { qty: 10, unit: 300, amt: 3000 } }, (it.adjustments || []).concat(extra))).nontax.length === 1);
+}
 }
 
 console.log('\n— 7. 個人情報・部品の作法 —');

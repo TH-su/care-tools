@@ -740,6 +740,88 @@ console.log('13. 区分別の合計と指紋');
   t('(d) 日額の手当（出勤日数×日額・全額非課税）だけの人は通勤の警告なし・額は 580×22＝12760', !W(dd, 'commute_input_missing') && !W(dd, 'commute_limit_unknown') && L(dd, 'fcmd') === 12760);
   t('(e) 金額は直す前と同じ（総支給 210000・課税 200000・非課税 10000）: 手段が空・距離が空・併用', same(a) && same(b) && same(b2) && same(c), [a.gross, a.taxable, a.buckets, b.buckets, c.buckets]);
 }
+/* 勤怠の手当（2026-12-08）: 定義の code が kt_ ＋勤怠の手当の code・数え方が回数の手当は、勤怠の締めの控え（att.allow）の額をそのまま払う。
+   給与設定に行が無くても払い、給与設定の行は月の上限（cap）だけを使う。額は架空 */
+console.log('勤怠の手当（kt_ の定義・締めの控えの額）');
+{
+  const TX = { income_tax: true, social_ins: true, labor_ins: true, overtime_base: true, attendance_base: false, fixed_wage: false, min_wage: false, prorate: false, includes_night_premium: false };
+  const NT = { income_tax: false, social_ins: true, labor_ins: true, overtime_base: false, attendance_base: false, fixed_wage: false, min_wage: false, prorate: false, includes_night_premium: false };
+  const NO = { income_tax: false, social_ins: false, labor_ins: false, overtime_base: false, attendance_base: false, fixed_wage: false, min_wage: false, prorate: false, includes_night_premium: false };
+  const KD = [
+    { code: 'kt_night', name: '夜勤手当（回数）', sec: 'pay', calc: 'count', order: 11, round: 'none', attrs: TX },
+    { code: 'kt_hayaoso', name: '早遅手当', sec: 'pay', calc: 'count', order: 12, round: 'none', attrs: TX },
+    { code: 'kt_commute', name: '通勤手当（距離）', sec: 'pay', calc: 'count', order: 13, round: 'none', attrs: NT },
+    { code: 'kt_newyear', name: '年末年始手当', sec: 'pay', calc: 'count', order: 14, round: 'none', attrs: TX },
+    { code: 'kt_sunday', name: '日曜出勤手当', sec: 'pay', calc: 'count', order: 15, round: 'none', attrs: TX },
+    { code: 'kt_sunday_h', name: '日曜出勤 割増分', sec: 'pay', calc: 'count', order: 16, round: 'none', attrs: TX },
+    { code: 'kt_dist', name: '移動距離手当', sec: 'pay', calc: 'count', order: 17, round: 'none', attrs: NO }
+  ];
+  const ALLOW = { imported: false, total: 14085, items: {
+    night: { qty: 2, unit: 5000, amt: 10000 }, hayaoso: { qty: 3, unit: 300, amt: 900 }, commute: { qty: 20, unit: 150, amt: 3000 },
+    sunday_h: { qty: 90, unit: 40, amt: 60 }, dist: { qty: 12.5, unit: 10, amt: 125 } } };
+  const HP = (extra) => Object.assign({ pay_type: 'hourly', base: 1000, ins: {}, tax: { col: 'none' } }, extra || {});
+  const k1 = run(HP(), { schedInMin: 600, workMin: 600, workDays: 2, allow: ALLOW }, { allowanceDefs: KD });
+  eq('(a) 給与設定に行が無くても夜勤手当（回数）を払う: 控えの額 10000', L(k1, 'fkt_night'), 10000);
+  eq('(a) 早遅手当 900', L(k1, 'fkt_hayaoso'), 900);
+  eq('(a) 通勤手当（距離）3000', L(k1, 'fkt_commute'), 3000);
+  eq('(a) 日曜出勤 割増分 60', L(k1, 'fkt_sunday_h'), 60);
+  eq('(a) 移動距離手当 125', L(k1, 'fkt_dist'), 125);
+  t('(a) 控えに無い項目（年末年始・日曜の日数）は行を作らない', L(k1, 'fkt_newyear') === undefined && L(k1, 'fkt_sunday') === undefined);
+  eq('(a) 総支給＝基本給 10000＋手当 14085', k1.gross, 24085);
+  eq('(a) 非課税＝通勤 3000＋移動距離 125（課税の扱いの属性がそのまま効く）', k1.buckets.nontax, 3125);
+  eq('(a) 課税の支給', k1.taxable, 20960);
+  eq('(a) 労働保険の賃金に移動距離は入らない（24085−125）', k1.buckets.labor_ins_base, 23960);
+  const ln = (it, code) => it.lines.find((x) => x.code === code) || {};
+  t('(a) 日曜出勤 割増分の数量は分（90）・根拠に「分」', ln(k1, 'fkt_sunday_h').qty === 90 && /90分/.test(ln(k1, 'fkt_sunday_h').basis), ln(k1, 'fkt_sunday_h'));
+  t('(a) 移動距離の数量は km（12.5）・根拠に「km」', ln(k1, 'fkt_dist').qty === 12.5 && /12\.5km/.test(ln(k1, 'fkt_dist').basis), ln(k1, 'fkt_dist'));
+  t('(a) 単価は控えの単価（夜勤 5000）・根拠は「勤怠の手当」', ln(k1, 'fkt_night').unit === 5000 && /^勤怠の手当/.test(ln(k1, 'fkt_night').basis), ln(k1, 'fkt_night'));
+  t('(a) 知らせなし（allow_missing・allow_imported・allow_bad・dup）', !['allow_missing', 'allow_imported', 'allow_bad', 'dup_commute', 'dup_night'].some((c) => W(k1, c)), k1.warnings);
+  const k2 = run(HP({ allowances: [{ code: 'kt_night', amount: 99999, cap: 7000 }, { code: 'kt_night', amount: 1 }] }), { schedInMin: 600, allow: ALLOW }, { allowanceDefs: KD });
+  t('(b) 給与設定の行の上限（7000）だけが効き、額（単価 99999）は使わない・同じ code が2行でも1行だけ', L(k2, 'fkt_night') === 7000 && k2.lines.filter((x) => x.code === 'fkt_night').length === 1 && /月の上限 7000円/.test(ln(k2, 'fkt_night').basis), k2.lines.filter((x) => x.code === 'fkt_night'));
+  const k3 = run(HP(), { schedInMin: 600 }, { allowanceDefs: KD });
+  t('(c) 控えに手当が無い（この機能より前に締めた月分）: 勤怠の手当の行なし・allow_missing を1回', !k3.lines.some((x) => /^fkt_/.test(x.code)) && k3.warnings.filter((w) => w.code === 'allow_missing').length === 1, k3.warnings);
+  const k3b = run(HP(), { schedInMin: 600 }, { allowanceDefs: [QUAL] });
+  t('(c) 勤怠の手当の定義が無ければ知らせない', !W(k3b, 'allow_missing'));
+  const k3c = run(HP(), { schedInMin: 600, locked: false }, { allowanceDefs: KD });
+  t('(c) 締めていない月の数え（locked false）には allow_missing を出さない', !W(k3c, 'allow_missing'));
+  const k3d = run(HP({ no_attendance: true }), null, { allowanceDefs: KD });
+  t('(c) 勤怠を使わない人（att なし）には出さない', !W(k3d, 'allow_missing'));
+  const k3e = run(HP(), { schedInMin: 600, allow: ALLOW }, { allowanceDefs: KD.map((d) => Object.assign({}, d, { hidden: true })) });
+  t('(c) 隠した勤怠の手当の定義は払わず、知らせもしない', !k3e.lines.some((x) => /^fkt_/.test(x.code)) && !W(k3e, 'allow_missing'));
+  const k4 = run(HP(), { schedInMin: 600, allow: { imported: true, items: {}, total: 0 } }, { allowanceDefs: KD });
+  t('(d) freee から取り込んだ月分: 行なし・allow_imported', !k4.lines.some((x) => /^fkt_/.test(x.code)) && W(k4, 'allow_imported') && !W(k4, 'allow_missing'), k4.warnings);
+  const k5 = run(HP(), { schedInMin: 600, allow: null, allowBad: true }, { allowanceDefs: KD });
+  t('(e) 控えの形が違う: 行なし・allow_bad（allow_missing は出さない）', !k5.lines.some((x) => /^fkt_/.test(x.code)) && W(k5, 'allow_bad') && !W(k5, 'allow_missing'), k5.warnings);
+  const k5b = run(HP(), { schedInMin: 600, allow: { imported: false, items: { commute: { qty: 20, unit: 0, amt: 0 } }, total: 0 } }, { allowanceDefs: KD });
+  t('(e) 0円の項目（通勤の距離が未設定）は行を作らない（仮置き）', L(k5b, 'fkt_commute') === undefined);
+  const CMD = { code: 'cmd', name: '通勤手当（日額）', sec: 'pay', calc: 'day', order: 1, attrs: { income_tax: false, overtime_base: false } };
+  const k6 = run(HP({ allowances: [{ code: 'cmd', amount: 500 }] }), { schedInMin: 600, workDays: 20, allow: ALLOW }, { allowanceDefs: [CMD].concat(KD) });
+  t('(f) 勤怠の通勤手当と給与の設定の通勤手当の両方: dup_commute（止めない）', W(k6, 'dup_commute') && L(k6, 'fcmd') === 10000 && L(k6, 'fkt_commute') === 3000);
+  const k6b = run(HP({ commute: { monthly: 5000, means: 'train' } }), { schedInMin: 600, allow: ALLOW }, { allowanceDefs: KD });
+  t('(f) 月の額の通勤手当（commute）とも dup_commute', W(k6b, 'dup_commute'));
+  const k6c = run(HP(), { schedInMin: 600, allow: ALLOW }, { allowanceDefs: KD, adjustments: [{ kind: 'pay_nontax', name: '通勤の調整', amount: 100 }] });
+  t('(f) 調整の行は数えない', !W(k6c, 'dup_commute'));
+  const FN = { code: 'yk', name: '夜勤手当', sec: 'pay', calc: 'fixed', order: 1, attrs: { includes_night_premium: true, overtime_base: false } };
+  const k7 = run(HP({ allowances: [{ code: 'yk', amount: 30000 }] }), { schedInMin: 600, allow: ALLOW }, { allowanceDefs: [FN].concat(KD) });
+  t('(g) 定額の夜勤手当（深夜の割増を含む）と回数の夜勤手当の両方: dup_night', W(k7, 'dup_night') && L(k7, 'fyk') === 30000 && L(k7, 'fkt_night') === 10000);
+  const k7b = run(HP(), { schedInMin: 600, allow: ALLOW }, { allowanceDefs: [FN].concat(KD) });
+  t('(g) 定額の夜勤手当が給与設定に無ければ出さない', !W(k7b, 'dup_night'));
+  const NSD = { code: 'nsx', name: '夜勤手当（回数×単価）', sec: 'pay', calc: 'night_shift', order: 2, attrs: { overtime_base: false } };
+  const k7c = run(HP({ allowances: [{ code: 'nsx', amount: 4000 }] }), { schedInMin: 600, nightShiftCount: 2, allow: ALLOW }, { allowanceDefs: [NSD].concat(KD) });
+  t('(g) 数え方が夜勤の回数×単価（night_shift）の手当と勤怠の夜勤手当の両方も dup_night（深夜の割増を含む印が無くても）', W(k7c, 'dup_night') && L(k7c, 'fnsx') === 8000 && L(k7c, 'fkt_night') === 10000, k7c.warnings);
+  const k7d = run(HP({ allowances: [{ code: 'nsx', amount: 4000 }] }), { schedInMin: 600, nightShiftCount: 0, allow: ALLOW }, { allowanceDefs: [NSD].concat(KD) });
+  t('(g) night_shift の手当が0円の月は出さない', !W(k7d, 'dup_night'));
+  const k7e = run(HP({ allowances: [{ code: 'nsx', amount: 4000 }] }), { schedInMin: 600, nightShiftCount: 2, allow: { imported: false, items: { hayaoso: { qty: 1, unit: 300, amt: 300 } }, total: 300 } }, { allowanceDefs: [NSD].concat(KD) });
+  t('(g) 勤怠の夜勤手当が無い月は出さない', !W(k7e, 'dup_night'));
+  /* 割増の基礎: 月給 172000・平均 172時間 → 単価 1000。夜勤手当（回数）10000 は割増の基礎に入る → 1000＋10000÷172＝1058.139… → 切上げ 1059。時間外60分 1059×1.25＝1323.75 → 1324 */
+  const MP = { pay_type: 'monthly', base: 172000, ins: {}, tax: { col: 'none' } };
+  const k8 = run(MP, { legalOverMin: 60, allow: { imported: false, items: { night: { qty: 2, unit: 5000, amt: 10000 } }, total: 10000 } }, { allowanceDefs: KD });
+  const k8b = run(MP, { legalOverMin: 60 }, { allowanceDefs: [] });
+  t('(h) 夜勤手当（回数）は割増の基礎に入る: 時間外 1250 → 1324', L(k8b, 'ot_out') === 1250 && L(k8, 'ot_out') === 1324, [L(k8b, 'ot_out'), L(k8, 'ot_out')]);
+  const k9 = run(HP(), { schedInMin: 600, allow: ALLOW }, { allowanceDefs: [{ code: 'kt_night', name: '夜勤手当（回数）', sec: 'pay', calc: 'fixed', order: 1 }, { code: 'kt_foo', name: '架空', sec: 'pay', calc: 'count', order: 2 }] });
+  t('(i) 数え方が回数でない kt_ と、知らない kt_ の code は勤怠の手当にしない（今までの手当の扱い）', C.ktCodeOf({ code: 'kt_night', calc: 'fixed' }) === null && C.ktCodeOf({ code: 'kt_foo', calc: 'count' }) === null && C.ktCodeOf({ code: 'kt_sunday_h', calc: 'count' }) === 'sunday_h' && !W(k9, 'allow_missing') && L(k9, 'fkt_night') === undefined);
+}
+
 /* 画面向けの口（2026-11-19 結びの段）。支給日の期待値は暦を手で確かめた値 */
 {
   t('VERSION は計算の版と同じ', C.VERSION === C.CALC_VER && typeof C.VERSION === 'string' && C.VERSION.length > 0);

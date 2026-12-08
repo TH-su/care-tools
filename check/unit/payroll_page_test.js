@@ -309,7 +309,7 @@ console.log('\n— 給与専用の暗証番号（統合 0110・2026-11-20 代表
   /* ★支給日の欄（既定27・全角と「日」を受ける・空の知らせ・2026-11-24）で 2026-11-24.1 に上げたので、期待の版を改めた */
   { const J = fs.readFileSync(path.join(__dirname, '..', '..', 'payroll.js'), 'utf8');
     t('手当の月の上限（0146）: 欄は回数・日数・時間の手当だけに出し、入れた時と前に値があった時だけ cap を送る（空の人に鍵を足さない）', /calc \|\| 'fixed'\) !== 'fixed'/.test(J) && /if \(cx != null\) row\.cap = cx; else if \('cap' in row\) row\.cap = null;/.test(J)); }
-  t('payroll.js の版を上げた（2026-11-26・手順の段階の入った版・勤怠からの受け渡しで 2026-11-26.1・同じ版の枝と重ならないよう 2026-11-26.2・開いた時の自動の計算で 2026-11-26.3・ファイルの欄を描き直しで作り直さない直しで 2026-11-27・保存の穴の直しで 2026-11-28・main と重ならないよう 2026-11-28.5・暗証番号を違えられた回数の帯（0144）で、開いている PR と重ならないよう 2026-11-28.7・職員の項目を選んで書き出すで 2026-11-28.8・賞与のまとめて入れるで 2026-11-28.9・手当の月の上限（0146）で 2026-11-28.10・前月比更新レポートの項目ごとの差で 2026-11-29・所得税徴収高計算書の納付書の欄で 2026-11-29.2・事業所の都道府県の欄で 2026-12-03・通勤手当の入力が空の時の確定の止めで 2026-12-04・確定の止めの後に数え直した結果を今の計算にする反証レビューの直しで 2026-12-04.2・控除の印「賃金から外す」で 2026-12-05・freee と比べる時の数え直し（whatIf）で 2026-12-05.2）', /payroll\.js\?v=2026-12-05\.2"/.test(H));
+  t('payroll.js の版を上げた（2026-11-26・手順の段階の入った版・勤怠からの受け渡しで 2026-11-26.1・同じ版の枝と重ならないよう 2026-11-26.2・開いた時の自動の計算で 2026-11-26.3・ファイルの欄を描き直しで作り直さない直しで 2026-11-27・保存の穴の直しで 2026-11-28・main と重ならないよう 2026-11-28.5・暗証番号を違えられた回数の帯（0144）で、開いている PR と重ならないよう 2026-11-28.7・職員の項目を選んで書き出すで 2026-11-28.8・賞与のまとめて入れるで 2026-11-28.9・手当の月の上限（0146）で 2026-11-28.10・前月比更新レポートの項目ごとの差で 2026-11-29・所得税徴収高計算書の納付書の欄で 2026-11-29.2・事業所の都道府県の欄で 2026-12-03・通勤手当の入力が空の時の確定の止めで 2026-12-04・確定の止めの後に数え直した結果を今の計算にする反証レビューの直しで 2026-12-04.2・控除の印「賃金から外す」で 2026-12-05・freee と比べる時の数え直し（whatIf）で 2026-12-05.2・勤怠の手当（kt_）で 2026-12-08）', /payroll\.js\?v=2026-12-08"/.test(H));
 }
 
 console.log('\n— 年末調整のタブ（2026-11-23・ROOT-yearend.md の C） —');
@@ -324,7 +324,7 @@ console.log('\n— 年末調整のタブ（2026-11-23・ROOT-yearend.md の C）
   t('新しい5つの部品を payroll.js より前に ?v= つきで読む', iF > 0 && iYR > iF && iY > iYR && iW > iY && iU > iW && iP > iU, [iF, iYR, iY, iW, iU, iP]);
   /* ★賞与の入った main を取り込み 2026-11-23.6 に上げたので、期待の版を改めた */
   /* ★賞与の「freee と比べる」と累計へ入れる（2026-11-23・0124）で 2026-11-23.9 に上げたので、期待の版を改めた */
-  t('payroll.js の版を上げた（2026-11-26・勤怠からの受け渡しで 2026-11-26.1・同じ版の枝と重ならないよう 2026-11-26.2・開いた時の自動の計算で 2026-11-26.3・ファイルの欄を描き直しで作り直さない直しで 2026-11-27・保存の穴の直しで 2026-11-28・main と重ならないよう 2026-11-28.5・暗証番号を違えられた回数の帯（0144）で、開いている PR と重ならないよう 2026-11-28.7・職員の項目を選んで書き出すで 2026-11-28.8・賞与のまとめて入れるで 2026-11-28.9・手当の月の上限（0146）で 2026-11-28.10・前月比更新レポートの項目ごとの差で 2026-11-29・所得税徴収高計算書の納付書の欄で 2026-11-29.2・事業所の都道府県の欄で 2026-12-03・通勤手当の入力が空の時の確定の止めで 2026-12-04・確定の止めの後に数え直した結果を今の計算にする反証レビューの直しで 2026-12-04.2・控除の印「賃金から外す」で 2026-12-05・freee と比べる時の数え直し（whatIf）で 2026-12-05.2）', /payroll\.js\?v=2026-12-05\.2"/.test(H));
+  t('payroll.js の版を上げた（2026-11-26・勤怠からの受け渡しで 2026-11-26.1・同じ版の枝と重ならないよう 2026-11-26.2・開いた時の自動の計算で 2026-11-26.3・ファイルの欄を描き直しで作り直さない直しで 2026-11-27・保存の穴の直しで 2026-11-28・main と重ならないよう 2026-11-28.5・暗証番号を違えられた回数の帯（0144）で、開いている PR と重ならないよう 2026-11-28.7・職員の項目を選んで書き出すで 2026-11-28.8・賞与のまとめて入れるで 2026-11-28.9・手当の月の上限（0146）で 2026-11-28.10・前月比更新レポートの項目ごとの差で 2026-11-29・所得税徴収高計算書の納付書の欄で 2026-11-29.2・事業所の都道府県の欄で 2026-12-03・通勤手当の入力が空の時の確定の止めで 2026-12-04・確定の止めの後に数え直した結果を今の計算にする反証レビューの直しで 2026-12-04.2・控除の印「賃金から外す」で 2026-12-05・freee と比べる時の数え直し（whatIf）で 2026-12-05.2・勤怠の手当（kt_）で 2026-12-08）', /payroll\.js\?v=2026-12-08"/.test(H));
   t('描く物は PayrollYearEndUI.html(ctx)・無ければ「計算の部品が読み込めていません」', /else if \(tab === 'yearend'\) h = YEU\(\) \? YEU\(\)\.html\(yeCtx\(\)\) : '<div class="band ng" role="alert">計算の部品が読み込めていません。/.test(J));
   t('出来事は ye- で始まる act だけ・金額を隠している間は渡さない', /else if \(\/\^ye-\/\.test\(a\) && YEU\(\) && view === 'app' && !masked\) YEU\(\)\.onClick\(yeCtx\(\), a, b\);/.test(J)
     && /YEU\(\)\.onChange\(yeCtx\(\), e\.target\)/.test(J));
@@ -787,7 +787,7 @@ console.log('\n— 賞与の「freee と比べる」と、確定した賞与を�
   t('振込の所の印は対象外の人を差に数えず、比べた後に計算が変われば知らせる', /var n = c\.res\.pass \? 0 : c\.res\.diffCount \+ c\.res\.others;/.test(U) && /freee と比べた後に計算が変わりました/.test(U));
   t('「直す」に従業員番号の欄（20字まで・空なら前に値があった時だけ空に戻す）・A9 の人は比べる対象から外すと知らせる', /inp\('f-emp', '従業員番号（freee の番号）', d\.freee_emp_num/.test(J) && /else if \(empIn\) d\.freee_emp_num = empIn;/.test(J)
     && /else if \('freee_emp_num' in obj\(p\.data\)\) d\.freee_emp_num = null;/.test(J) && /比べる対象から外します/.test(J));
-  t('部品の版を上げた（freee-slips 2026-11-23.3・yearend-ui 2026-11-23.2・ファイルの欄の直しで yearend-ui 2026-11-27・通信切れで窓を残す直しで 2026-11-28・横持ちの賃金台帳と説明のつく差で両方 2026-12-05）', /payroll-freee-slips\.js\?v=2026-12-05"/.test(H) && /payroll-yearend-ui\.js\?v=2026-12-05"/.test(H));
+  t('部品の版を上げた（freee-slips 2026-11-23.3・yearend-ui 2026-11-23.2・ファイルの欄の直しで yearend-ui 2026-11-27・通信切れで窓を残す直しで 2026-11-28・横持ちの賃金台帳と説明のつく差で両方 2026-12-05・勤怠の手当の差し引きで freee-slips 2026-12-08）', /payroll-freee-slips\.js\?v=2026-12-08"/.test(H) && /payroll-yearend-ui\.js\?v=2026-12-05"/.test(H));
 }
 
 console.log('\n— 保存の後の読み直しで、保存していない「その月だけの調整」を黙って捨てない（2026-11-28・保存の穴の直し） —');
@@ -809,6 +809,64 @@ console.log('\n— 保存の後の読み直しで、保存していない「そ�
   t('設定の保存は、確かめ（adjAsk）の答えの後に送る', before(sg, 'payroll_settings_put') && /if \(!go \|\| !bs\) return;/.test(sg));
   t('取り込みは、確かめ（adjAsk）→ 今までの「送ります」の確かめ → 送る の順', before(ig, 'payroll_import_put') && ig.indexOf('adjAsk().then(') < ig.indexOf("人分の設定（口座を含む）を送ります"));
   t('3つとも成功の後の読み直しは今までどおり load(false)（読み直しの決まりは変えない）', [pg, sg, ig].every((x) => /return load\(false\);/.test(x)) && /if \(!keepCalc\) \{ calc = null; adjEdits = \{\}; dirty = false; autoCalcRef = null; \}/.test(J));
+}
+
+console.log('\n— 勤怠の手当（2026-12-08・kt_ の定義・締めの控えの allow） —');
+{
+  const KA = require(path.join(ROOT, 'kintai-allow.js'));
+  const row0 = { staff_id: 's-1', workDays: 2, workMin: 960, schedInMin: 960 };
+  const noKA = P.attFromKintai(Object.assign({}, row0, { allow: { imported: false, items: { night: { qty: 1, unit: 5000, amt: 5000 } }, total: 5000 } }));
+  t('attFromKintai: 部品（KintaiAllow）が無いのに控えに allow がある時は allowBad（黙って払わないにしない）', noKA.allow === null && noKA.allowBad === true, noKA);
+  win.KintaiAllow = KA;
+  const okA = P.attFromKintai(Object.assign({}, row0, { allow: { imported: false, items: { night: { qty: 1, unit: 5000, amt: 5000 }, dist: { qty: 2.5, unit: 10, amt: 25 } }, total: 5025, offDates: [], distKm: 2.5 } }));
+  t('attFromKintai: 控えの allow を readRow の形で写す', okA.allow && okA.allow.items.night.amt === 5000 && okA.allow.items.dist.qty === 2.5 && okA.allow.imported === false && !okA.allowBad, okA);
+  const badA = P.attFromKintai(Object.assign({}, row0, { allow: { items: { night: { qty: 1, amt: 12.5 } } } }));
+  t('attFromKintai: 形の違う allow（円の整数でない）は allowBad', badA.allow === null && badA.allowBad === true, badA);
+  const none = P.attFromKintai(row0);
+  t('attFromKintai: allow の無い行（この機能より前の控え・締めていない月の数え）は何も足さない', !('allow' in none) && !('allowBad' in none) && none.missing.indexOf('allow') < 0);
+  t('attSame は allow を比べない（手当は sameAsSnapshot で確かめる）', P.attSame(P.attFromKintai(row0), okA));
+  t('勤怠の手当の知らせ（allow_missing・allow_imported・allow_bad・dup_commute・dup_night）は確定を止めない', ['allow_missing', 'allow_imported', 'allow_bad', 'dup_commute', 'dup_night'].every((c) => !P.isBlockWarn({ code: c })) && P.isBlockWarn({ code: 'rate_missing' }));
+  t('まとめて作る定義は7つ・code は kt_ ＋勤怠の手当の code・計算の部品が勤怠の手当と見なす', P.KT_DEFS.length === 7 && P.KT_DEFS.every((x) => require(path.join(ROOT, 'payroll-calc.js')).ktCodeOf({ code: x[0], calc: 'count', sec: 'pay' }) === x[0].slice(3)) && KA.CODES.every((c) => P.KT_DEFS.some((x) => x[0] === 'kt_' + c)));
+  const kd = (c) => P.KT_DEFS.find((x) => x[0] === c)[2];
+  t('扱い（仮置き）: 通勤は所得税の外・社保と労保の内／移動距離はどれにも入れない／ほかは課税・割増の基礎', kd('kt_commute').income_tax === false && kd('kt_commute').social_ins === true && kd('kt_commute').labor_ins === true
+    && ['income_tax', 'social_ins', 'labor_ins', 'overtime_base'].every((k) => kd('kt_dist')[k] === false) && kd('kt_night').income_tax === true && kd('kt_night').overtime_base === true && kd('kt_night').includes_night_premium === false
+    && P.KT_DEFS.every((x) => !('wage_out' in x[2])));
+  const km = fnBody(J, 'ktMake', 'function alwGo');
+  t('まとめて作るのは管理者だけ・確かめの窓の後・あるコードは作らない・p_rev 0 で1つずつ・数え方は回数・端数 none', /if \(!isAdmin\(\) \|\| busy \|\| !bs\) return;/.test(km) && km.indexOf('ask(') < km.indexOf("rpc('payroll_allowance_put'") && /alwOf\(x\[0\]\)\) return null;/.test(km)
+    && /p_rev: 0/.test(km) && /calc: 'count'/.test(km) && /round: 'none'/.test(km) && /data-act="kt-make"/.test(fnBody(J, 'allowancesHtml', '/* 勤怠の手当の定義')) && /isAdmin\(\) \? ' <button type="button" class="btn" data-act="kt-make">/.test(J));
+  t('qtyText: 勤怠の手当の日曜出勤（時間）の数（分）は時:分・移動距離の km はそのまま', P.qtyText({ sec: 'pay', code: 'fkt_sunday_h', qty: 90, basis: '勤怠の手当（日曜の90分・単価40円/時間）' }) === '1:30' && P.qtyText({ sec: 'pay', code: 'fkt_dist', qty: 12.5, basis: '勤怠の手当（12.5km・単価10円/km）' }) === '12.5');
+  const op = fnBody(J, 'openProfile', 'function profGo'), pg2 = fnBody(J, 'profGo', 'function openBank');
+  t('職員の給与設定: 勤怠の手当は金額の欄を出さず、月の上限の欄（空は上限なし）だけ・説明の1行', /var amtPays = pays\.map\([\s\S]*?\.filter\(function \(o\) \{ return !isKtDef\(o\.a\); \}\);/.test(op) && /inp\('f-al' \+ o\.i,/.test(op)
+    && /isKtDef\(o\.a\); \}\);\s*if \(ktPays\.length\) h \+= '<p class="help">勤怠の手当（額は勤怠管理の設定の単価で数えます）<\/p>/.test(op) && /inp\('f-alk' \+ o\.i, \(o\.a\.name \|\| o\.a\.code\) \+ 'の月の上限（円・空は上限なし）'/.test(op)
+    && /!== 'fixed' && !isKtDef\(o\.a\); \}\);/.test(op));
+  t('職員の給与設定の保存: 勤怠の手当は上限を入れた時だけ { code, amount: 0, cap } を残し、空なら行を外す（金額の欄は読まない）', /if \(\$\('f-alk' \+ i\)\) \{/.test(pg2) && /if \(kc != null && kc === kc\) \{/.test(pg2)
+    && /keepA\.push\(Object\.assign\(\{\}, kold \|\| \{\}, \{ code: a\.code, amount: 0, cap: kc \}\)\);/.test(pg2) && pg2.indexOf("if ($('f-alk' + i))") < pg2.indexOf("var x = n('f-al' + i") && /\}\s*return;\s*\}\s*var x = n\('f-al' \+ i/.test(pg2)
+    && /var keepA = arr\(d\.allowances\)\.filter\(function \(a\) \{ return !c\.pays\.some\(function \(x\) \{ return x\.code === a\.code; \}\); \}\);/.test(pg2));
+  t('定義の一覧の数え方は「勤怠の手当」', /isKtDef\(a\) \? '勤怠の手当'/.test(J));
+  t('payroll.html は kintai-allow.js を payroll.js より前に読み、先読みの区画にも同じ版で置く', /<script src="kintai-allow\.js\?v=2026-12-08"><\/script>/.test(H) && H.indexOf('<script src="kintai-allow.js?v=') < H.indexOf('<script src="payroll.js?v=') && /<link rel="preload" as="script" href="kintai-allow\.js\?v=2026-12-08">/.test(H));
+
+  /* verifyKintai を本物の computeMonth と KintaiAllow で動かす（通信は偽物・架空の1人） */
+  const sched2 = KC.buildSchedule({ ym: '2026-12', plan: { cells: { 's-1': { 9: '早', 10: '早' } }, subCells: {} }, nextPlan: {}, staff: [{ id: 's-1', name: '見本 一', mainDivision: '施設', empCode: '', employment: '正社員', active: true }],
+    symbols: Sym.DEFAULT_SYMBOLS, settings: { breakThresholdH: 6, breakH: 1, nightBreakH: 2 } }).rows;
+  const st2 = [{ staff_id: 's-1', name: '見本 一', office: 'facility', emp_code: null }];
+  const pun2 = [pin('2026-12-09', '6:30', 'in'), pin('2026-12-09', '18:00', 'out'), pin('2026-12-13', '7:00', 'in'), pin('2026-12-13', '16:00', 'out')];
+  const lockedAt = '2027-01-05T09:00:00+09:00';
+  const mk = () => KC.computeMonth({ ym: '2026-12', staff: st2, schedule: sched2, punches: pun2, days: [], leave_uses: [], config: {}, absences: [], lockedAt, now: Date.now() });
+  const m2 = mk();
+  const snap2 = KA.stamp(KC.snapshotOf(m2), KA.monthAllow(m2, {}, []));
+  const resp = (snap) => ({ ok: true, month: { locked_at: lockedAt, snapshot: snap }, period: m2.period, staff: st2, schedule: sched2, punches: pun2, days: [], leave_uses: [], absences: [] });
+  const bootV = { kintai: { locked: true }, profiles: [{ staff_id: 's-1', name: '見本 一', data: {}, none: false }] };
+  const keepAuth = win.SUAuth, keepKC = win.KintaiCalc;
+  const runV = (snap, withKA) => { win.SUAuth = { client: () => ({ rpc: () => Promise.resolve({ data: resp(snap) }) }) }; win.KintaiCalc = KC; win.KintaiAllow = withKA ? KA : undefined; return P.verifyKintai('2026-12', bootV); };
+  const tampered = JSON.parse(JSON.stringify(snap2)); const k0 = Object.keys(tampered.rows[0].allow.items)[0];
+  if (k0) tampered.rows[0].allow.items[k0].amt += 1;
+  pend.push(runV(snap2, true).then((r1) => runV(tampered, true).then((r2) => runV(snap2, false).then((r3) => {
+    win.SUAuth = keepAuth; win.KintaiCalc = keepKC; win.KintaiAllow = KA;
+    t('verifyKintai: 控えに手当がある（架空の1人・' + Object.keys(snap2.rows[0].allow.items).join('・') + '）', !!k0, snap2.rows[0].allow);
+    t('verifyKintai: 控えの手当と数え直しが同じなら ok', r1.state === 'ok', r1);
+    t('verifyKintai: 控えの手当の額が1円違えば ng（その人の名前を1回だけ）', r2.state === 'ng' && r2.names.length === 1 && r2.names[0] === '見本 一', r2);
+    t('verifyKintai: 手当のある控えなのに KintaiAllow が無ければ err（止める側）', r3.state === 'err', r3);
+  }))));
 }
 
 Promise.all(pend).catch((e) => { fail++; console.log('  ✗ 動かして確かめる試験が止まった  → ' + e.message); }).then(() => {
