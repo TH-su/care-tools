@@ -91,7 +91,7 @@ const goFn = K.slice(K.indexOf('function lockGo('), K.indexOf('function unlockMo
 t('締める直前に月を読み直し、その数字を控えにする・当月は止める', /if \(notYet\(\)\)/.test(lockFn) && lockFn.indexOf("rpc('kintai_month_get'") >= 0 && /notyet: '月末を過ぎてから締められます。'/.test(K));
 t('「締める」を押した時にもう一度読み直して数え直し、窓の数字と違えば締めずに描き直す・同じ時だけその数字を控えにする（審査の指摘2）',
   goFn.indexOf("rpc('kintai_month_get'") >= 0 && goFn.indexOf('recompute()') > goFn.indexOf("rpc('kintai_month_get'") && goFn.indexOf('sameFigures(shown, now)') > goFn.indexOf('recompute()') &&
-  goFn.indexOf('openLock(now, diff.join') > goFn.indexOf('sameFigures(shown, now)') && goFn.indexOf("rpc('kintai_month_lock', { p_ym: ym, p_snapshot: C.snapshotOf(month) })") > goFn.indexOf('openLock(now, diff.join') && !/snap: C\.snapshotOf/.test(K));
+  goFn.indexOf('openLock(now, diff.join') > goFn.indexOf('sameFigures(shown, now)') && goFn.indexOf("rpc('kintai_month_lock', { p_ym: ym, p_snapshot: snap })") > goFn.indexOf('alLockSnap(my, ym, rawCfg())') && goFn.indexOf('alLockSnap(my, ym, rawCfg())') > goFn.indexOf('openLock(now, diff.join') && !/snap: C\.snapshotOf/.test(K));
 t('保存中は Esc でも窓を閉じない・窓が閉じていたら失敗を画面の下で知らせる（審査の指摘1）', /addEventListener\('cancel', function \(e\) \{ if \(busy\) \{ e\.preventDefault\(\); return; \}/.test(K) && /else toast\('保存できませんでした: ' \+ msgOf\(e\)\)/.test(K));
 const ptFn = K.slice(K.indexOf('function printThen('), K.indexOf('function printAllPeople('));
 const paFn = K.slice(K.indexOf('function printAllPeople('), K.indexOf('function printEdits('));
@@ -110,7 +110,7 @@ t('印刷の時だけの見出し（.ph は画面で出さない）', /\.ph\{dis
 /* ★freee の月の集計の取り込み（2026-11-23・統合 0123）で kintai.js・kintai-calc.js を ?v=2026-11-23.1 に上げたので期待の版を改めた */
 /* ★v6（2026-11-24・打刻漏れの知らせと休暇の申請）で kintai.js だけを ?v=2026-11-24 に上げたので期待の版を改めた（kintai-calc.js は変えていない・23.1 のまま） */
 /* ★段A1（2026-11-25・日ごとの補助項目）で kintai.js を ?v=2026-11-25 に上げたので期待の版を改めた（この行と下の 311 行あたりの1つ） */
-t('kintai.js・kintai-calc.js の読み込みは ?v=2026-11-2…（kintai.js は 2026-11-25 に上げた・社保の知らせで .3・資格の期限で .5（#679 が .4）・社保の説明文の esc で .6・給与との行き来で .7・見た目の仕上げで 2026-11-26・今日の出勤状況で 2026-11-27.3・保存の穴の直しで 2026-11-28）', /kintai\.js\?v=2026-12-02/.test(H) && /kintai-calc\.js\?v=2026-12-04/.test(H) && /kintai-calc\.js\?v=2026-12-04/.test(HC));
+t('kintai.js・kintai-calc.js の読み込みは ?v=2026-11-2…（kintai.js は 2026-11-25 に上げた・社保の知らせで .3・資格の期限で .5（#679 が .4）・社保の説明文の esc で .6・給与との行き来で .7・見た目の仕上げで 2026-11-26・今日の出勤状況で 2026-11-27.3・保存の穴の直しで 2026-11-28）', /kintai\.js\?v=2026-12-09/.test(H) && /kintai-calc\.js\?v=2026-12-04/.test(H) && /kintai-calc\.js\?v=2026-12-04/.test(HC));
 
 console.log('\n— 8. 打刻画面の v3（出勤を押す → 氏名 → パスコード） —');
 const pendClock = [];
@@ -312,7 +312,7 @@ t('反証レビューの指摘1:「今日」は今日のカレンダー月へ移
 /* ★freee の月の集計の取り込み（2026-11-23・統合 0123）で kintai.js・kintai-calc.js を ?v=2026-11-23.1 に上げたので期待の版を改めた */
 /* ★v6（2026-11-24）で kintai.js を ?v=2026-11-24 に上げたので期待の版を改めた（kintai-calc.js は 2026-11-23.1 のまま・給与の画面と同じ版） */
 /* ★年別・事業所別・休日のタブ（2026-11-25）で kintai.js を ?v=2026-11-25.1、段B（統合 0130）で .2、社保の知らせで .3、資格の期限で .5（#679 が .4） に上げた */
-t('kintai.js・kintai-calc.js の読み込みは ?v=2026-11-28.2（今日の出勤状況で 2026-11-27.3・保存の穴の直しで 2026-11-28・勤怠一覧で .1・今日の人員配置で .2・シフト表の升から予定を直すで .3・個人の月のタイムカードの並びで 2026-11-30・労働基準時間と週の適用前・適用後で 2026-12-02）・2026-12-01（両画面と給与の画面でそろえる・締めて給与へ渡すで 2026-11-23.1・夜勤の有給の記号で 2026-12-01・労働基準時間と週の適用前・適用後で 2026-12-02）', /kintai\.js\?v=2026-12-02"/.test(H) && /kintai-calc\.js\?v=2026-12-04"/.test(H) && /kintai-calc\.js\?v=2026-12-04"/.test(HC) && /kintai-calc\.js\?v=2026-12-04"/.test(read('payroll.html')));
+t('kintai.js・kintai-calc.js の読み込みは ?v=2026-11-28.2（今日の出勤状況で 2026-11-27.3・保存の穴の直しで 2026-11-28・勤怠一覧で .1・今日の人員配置で .2・シフト表の升から予定を直すで .3・個人の月のタイムカードの並びで 2026-11-30・労働基準時間と週の適用前・適用後で 2026-12-02）・2026-12-01（両画面と給与の画面でそろえる・締めて給与へ渡すで 2026-11-23.1・夜勤の有給の記号で 2026-12-01・労働基準時間と週の適用前・適用後で 2026-12-02）', /kintai\.js\?v=2026-12-09"/.test(H) && /kintai-calc\.js\?v=2026-12-04"/.test(H) && /kintai-calc\.js\?v=2026-12-04"/.test(HC) && /kintai-calc\.js\?v=2026-12-04"/.test(read('payroll.html')));
 
 const await_pending = [];   /* 動かして確かめる試験（Promise）を最後に待つ */
 console.log('\n— 12. v4 職員マスタ・勤務時間の手入力・有給（2026-11-20・凍結した仕様書 ROOT-v4-master-leave.md） —');
