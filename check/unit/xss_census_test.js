@@ -451,21 +451,7 @@ const CENSUS = {
     [F, "$('h-who').innerHTML='<b>入居者を選んでください</b>'"],
     [F, "$('h-who').innerHTML='<b>入居者を選んでください</b>'"]
   ],
-  "equip-log.html": [
-    [E, "if(tab==='map') p.innerHTML=mapHtml_()"],
-    [E, "else if(tab==='assets') p.innerHTML=assetsHtml_()"],
-    [E, "else if(tab==='events') p.innerHTML=eventsHtml_()"],
-    [E, "else if(tab==='sched') p.innerHTML=schedHtml_()"],
-    [E, "else if(tab==='cost') p.innerHTML=costHtml_()"],
-    [E, "else if(tab==='vendors') p.innerHTML=vendorsHtml_()"],
-    [E, "else if(tab==='fields') p.innerHTML=fieldsHtml_()"],
-    [E, "w.innerHTML=vendorInner_(id,cur)"],
-    [E, "if(c&&form&&form.kind==='card'&&String(form.row.id)===cardFor) c.innerHTML=cardEventsHtml_(form.row)"],
-    [E, "d.innerHTML='<div class=\"dlg-in\">'+html+'</div>'"],
-    [E, "c.innerHTML=form.row.id!=null?filesHtml_(form.row):pendHtml_()"],   /* 添付の一覧（保存済みは台帳の名前・保存前は選んだファイルの名前。名前・大きさ・blob の URL は全部 esc を通る・2026-12-06） */
-    [E, "if(v) v.innerHTML=viewerHtml_()"],   /* 写真を大きく見る窓（名前・blob の URL は esc を通る） */
-    [E, "if(p) p.innerHTML=evPrintHtml_()"],   /* 点検・修繕の記録の紙（2026-11-14）。記録・業者・設備・場所・増やした項目・検索語は全部 esc を通る */
-  ],
+  "equip-log.html": [],   /* 2026-12-08 本人指示: 画面を部品（createElement・setAttribute・文字の部品）だけで組むようにし、HTML の代入を0か所にした（試験 equip_page_test の 18） */
   "care-schedule.html": [
     [E, "p.innerHTML = h"],   /* 「この方の画面 ▾」の一覧。部品（su-resident-hop.js）が全部の値を esc して返す（試験 resident_hop_test） */
     [F, "cb.innerHTML = ''"],

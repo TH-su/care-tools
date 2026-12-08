@@ -122,22 +122,24 @@ function load(opt) {
   if (opt.role) ls.m.set('su_device_role', opt.role);
   const els = {};
   /* 部品を作って textContent・appendChild で入れる所（2026-12-06）を確かめるための小さな部品。
-     本物のブラウザと同じ書き出し（属性は付けた順・文字と属性の値はエスケープ）で innerHTML の文にする */
+     本物のブラウザと同じ書き出し（属性は付けた順・文字と属性の値はエスケープ・子は足した順・空要素は閉じタグを書かない・値が空の属性は ="" ）で innerHTML の文にする。
+     文字の部品（createTextNode）も持つ（画面を部品だけで組むようにした・2026-12-08） */
+  const VOID = new Set(['input', 'br', 'img', 'col']);
+  const textNode = (v) => ({ nodeType: 3, get outerHTML() { return escT(v); }, get textContent() { return v; } });
   const escT = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const escA = (v) => escT(v).replace(/"/g, '&quot;');
   const node = (tag) => {
     const at = new Map(), kids = [];
-    let text = '';
     const n = {
       tag, setAttribute(k, v) { at.set(k, String(v)); }, getAttribute(k) { return at.has(k) ? at.get(k) : null; },
       appendChild(c) { kids.push(c); return c; },
       click() { log.push({ kind: 'download', name: this.download }); },
-      get outerHTML() { return '<' + tag + [...at].map(([k, v]) => ' ' + k + '="' + escA(v) + '"').join('') + '>' + escT(text) + kids.map((c) => c.outerHTML).join('') + '</' + tag + '>'; }
+      get outerHTML() { return '<' + tag + [...at].map(([k, v]) => ' ' + k + '="' + escA(v) + '"').join('') + '>' + (VOID.has(tag) ? '' : kids.map((c) => c.outerHTML).join('') + '</' + tag + '>'); }
     };
     for (const [prop, attr] of [['className', 'class'], ['type', 'type'], ['href', 'href']]) {
       Object.defineProperty(n, prop, { get() { return at.get(attr) || ''; }, set(v) { at.set(attr, String(v)); } });
     }
-    Object.defineProperty(n, 'textContent', { get() { return text + kids.map((c) => c.textContent).join(''); }, set(v) { kids.length = 0; text = v == null ? '' : String(v); } });
+    Object.defineProperty(n, 'textContent', { get() { return kids.map((c) => c.textContent).join(''); }, set(v) { kids.length = 0; const t = v == null ? '' : String(v); if (t !== '') kids.push(textNode(t)); } });
     return n;
   };
   const mk = (id) => {
@@ -187,7 +189,7 @@ function load(opt) {
     URL: { createObjectURL: () => 'blob:kakuu-1', revokeObjectURL() {} },
     setTimeout(fn, ms) { if (!(ms >= 1000)) setImmediate(fn); return 0; }, clearTimeout() {},
     localStorage: ls, window: win, EquipCalc: CALC,
-    document: { hidden: false, getElementById: el, body, createElement(tag) { return node(tag); }, addEventListener() {} },
+    document: { hidden: false, getElementById: el, body, createElement(tag) { return node(tag); }, createTextNode(v) { return textNode(String(v)); }, addEventListener() {} },
     location: { hash: '', reload() { log.push({ kind: 'reload' }); } }
   };
   vm.createContext(ctx);
@@ -447,7 +449,7 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
       X.ctx.openEvent_('e1');
       const h = X.els['e-dlg'].innerHTML;
       const sel = /<select id="fx-1">([\s\S]*?)<\/select>/.exec(h);
-      const picked = sel && /<option value="([^"]*)" selected>/.exec(sel[1]);
+      const picked = sel && /<option value="([^"]*)" selected="">/.exec(sel[1]);
       t('選択肢から外した今の値は、候補に残して選ばれた状態で開く', !!picked && picked[1] === '高' && /今は無い選択肢/.test(sel[1]), sel && sel[1]);
       X.el('v-place').value = 'room:101'; X.el('v-etype').value = 'repair'; X.el('v-amount').value = '11000'; X.el('fx-1').value = picked ? picked[1] : '';
       const okx = await X.ctx.saveForm_(); await settle();
@@ -503,7 +505,7 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     t('主ボタン: 図面で場所を選ぶと名前に場所を添える', L.els['e-add-ev'].textContent === '＋ 記録を足す（101）' && L.els['e-add-as'].textContent === '＋ 設備を足す（101）', [L.els['e-add-ev'].textContent, L.els['e-add-as'].textContent]);
     L.ctx.tab = 'cost'; L.ctx.paintAll_();
     L.ctx.act_('event-new', { getAttribute: () => null });
-    t('主ボタン: 別のタブ（費用）から押しても、選んだ場所（101）入りの記録の窓で開く', L.ctx.form && L.ctx.form.kind === 'event' && L.ctx.form.row.place_key === 'room:101' && /<option value="room:101" selected>/.test(L.els['e-dlg'].innerHTML));
+    t('主ボタン: 別のタブ（費用）から押しても、選んだ場所（101）入りの記録の窓で開く', L.ctx.form && L.ctx.form.kind === 'event' && L.ctx.form.row.place_key === 'room:101' && /<option value="room:101" selected="">/.test(L.els['e-dlg'].innerHTML));
     L.el('v-place').value = 'room:101'; L.el('v-etype').value = 'repair'; L.el('v-amount').value = '0';
     const ok = await L.ctx.saveForm_(); await settle();
     t('3手: 場所を選ぶ → 「＋ 記録を足す」→ 保存 で記録が残る', ok === true && L.rpcs('eq_save_event').length === 1 && L.rpcs('eq_save_event')[0].args.p_row.place_key === 'room:101');
@@ -626,7 +628,7 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     const L = await opened({ rpc: { eq_list: okList(), eq_save_vendor: saver(vstore), eq_save_event: saver(estore) } });
     L.ctx.openEvent_(null, 'room:101', 'a1');
     const f0 = L.ctx.form;
-    t('業者の欄: 前に使った業者から選ぶ select と「＋ 新しい業者」', /<div class="fi" id="v-vendor-w"><label for="v-vendor">業者<\/label><select id="v-vendor"><option value="" selected>（業者なし）<\/option><option value="v1">架空設備<\/option><\/select><button type="button" class="btn sm" data-act="vq-open" data-for="v-vendor">＋ 新しい業者<\/button><\/div>/.test(L.els['e-dlg'].innerHTML));
+    t('業者の欄: 前に使った業者から選ぶ select と「＋ 新しい業者」', /<div class="fi" id="v-vendor-w"><label for="v-vendor">業者<\/label><select id="v-vendor"><option value="" selected="">（業者なし）<\/option><option value="v1">架空設備<\/option><\/select><button type="button" class="btn sm" data-act="vq-open" data-for="v-vendor">＋ 新しい業者<\/button><\/div>/.test(L.els['e-dlg'].innerHTML));
     L.el('v-content').value = '途中の入力'; L.ctx.onDlgInput_({ target: { id: 'v-content' } });
     L.ctx.act_('vq-open', { getAttribute: (k) => (k === 'data-for' ? 'v-vendor' : null) });
     t('「＋ 新しい業者」で、窓の中に名前の欄を出す（記録の窓は閉じない）', L.ctx.form === f0 && /<input id="d-vq-name" type="text" maxlength="80">/.test(L.els['v-vendor-w'].innerHTML) && /data-act="vq-save" data-for="v-vendor"/.test(L.els['v-vendor-w'].innerHTML));
@@ -639,12 +641,12 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     const sv = L.rpcs('eq_save_vendor')[0];
     const nv = L.ctx.data.vendors.find((v) => v.name === '架空の新しい業者');
     t('名前だけで業者を保存する（送る項目は業者の保存と同じ6つ・新しい行）', ok === true && sv && Object.keys(sv.args.p_row).sort().join() === 'contact,disabled,field,name,note,phone' && sv.args.p_row.name === '架空の新しい業者' && sv.args.p_rev === null, sv && sv.args);
-    t('保存した業者が選ばれた状態に戻り、名前の欄は閉じる', !!nv && L.el('v-vendor').value === String(nv.id) && /<option value="[^"]+" selected>架空の新しい業者<\/option>/.test(L.els['v-vendor-w'].innerHTML) && !/d-vq-name/.test(L.els['v-vendor-w'].innerHTML));
+    t('保存した業者が選ばれた状態に戻り、名前の欄は閉じる', !!nv && L.el('v-vendor').value === String(nv.id) && /<option value="[^"]+" selected="">架空の新しい業者<\/option>/.test(L.els['v-vendor-w'].innerHTML) && !/d-vq-name/.test(L.els['v-vendor-w'].innerHTML));
     t('未保存の記録の入力は消さない（同じ窓・内容の欄の値のまま・保存していない印のまま）', L.ctx.form === f0 && L.el('v-content').value === '途中の入力' && L.ctx.form.dirty === true && L.rpcs('eq_save_event').length === 0);
     L.el('v-place').value = 'room:101'; L.el('v-etype').value = 'inspection'; L.el('v-amount').value = '0';
     ok = await L.ctx.saveForm_(); await settle();
     L.ctx.openEvent_(null, 'room:102');
-    t('直前に保存した記録の種類・業者を、次の新しい記録の初期値にする', ok === true && L.ctx.form.row.etype === 'inspection' && L.ctx.form.row.vendor_id === nv.id && /<option value="inspection" selected>/.test(L.els['e-dlg'].innerHTML) && /直前に保存した記録と同じにしています/.test(L.els['e-dlg'].innerHTML));
+    t('直前に保存した記録の種類・業者を、次の新しい記録の初期値にする', ok === true && L.ctx.form.row.etype === 'inspection' && L.ctx.form.row.vendor_id === nv.id && /<option value="inspection" selected="">/.test(L.els['e-dlg'].innerHTML) && /直前に保存した記録と同じにしています/.test(L.els['e-dlg'].innerHTML));
     L.ctx.closeDlg_();
     L.ctx.openEvent_('e1');
     t('今ある記録を開く時は、その記録の種類・業者のまま', L.ctx.form.row.etype === 'repair' && L.ctx.form.row.vendor_id === 'v1' && !/直前に保存した記録と同じ/.test(L.els['e-dlg'].innerHTML));
@@ -669,7 +671,7 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     const r1 = L.ctx.act_('dlg-close', {});
     t('閉じる: 保存していない入力がある時は閉じず、窓の中に「保存せずに閉じますか？」を出す', r1 === false && L.ctx.form === f0 && L.els['d-ask'].hidden === false && /保存せずに閉じますか？/.test(L.els['d-ask'].innerHTML)
       && /data-act="ask-no">入力に戻る<\/button>/.test(L.els['d-ask'].innerHTML) && /data-act="ask-ok">保存せずに閉じる<\/button>/.test(L.els['d-ask'].innerHTML));
-    t('閉じる前の確かめの欄は保存の窓の決まった場所にある（保存のボタンの前）', /<div class="ask" id="d-ask" role="alert" hidden><\/div><div class="dlg-btns">/.test(L.els['e-dlg'].innerHTML));
+    t('閉じる前の確かめの欄は保存の窓の決まった場所にある（保存のボタンの前）', /<div class="ask" id="d-ask" role="alert" hidden=""><\/div><div class="dlg-btns">/.test(L.els['e-dlg'].innerHTML));
     L.ctx.act_('ask-no', {});
     t('「入力に戻る」: 確かめを消し、入力はそのまま', L.els['d-ask'].hidden === true && L.ctx.form === f0 && L.el('v-content').value === '書きかけ' && L.ctx.askFor === null);
     const r2 = L.ctx.setTab_('cost');
@@ -830,7 +832,7 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     L.ctx.act_('event-new', { getAttribute: () => null });
     const dlg = L.els['e-dlg'].innerHTML;
     t('記録の窓: 場所の選択肢は階ごとに別（1階のトイレを選んだ状態・2階のトイレは別の選択肢）', L.ctx.form && L.ctx.form.row.place_key === 'area:f1:トイレ'
-      && /<option value="area:f1:トイレ" selected>トイレ（1階）<\/option>/.test(dlg) && /<option value="area:f2:トイレ">トイレ（2階）<\/option>/.test(dlg) && !/value="area:トイレ"/.test(dlg));
+      && /<option value="area:f1:トイレ" selected="">トイレ（1階）<\/option>/.test(dlg) && /<option value="area:f2:トイレ">トイレ（2階）<\/option>/.test(dlg) && !/value="area:トイレ"/.test(dlg));
     L.el('v-place').value = L.ctx.form.row.place_key; L.el('v-etype').value = 'cleaning'; L.el('v-amount').value = '500'; L.el('v-content').value = '架空の1階トイレ清掃';
     const ok = await L.ctx.saveForm_(); await settle();
     const se = L.rpcs('eq_save_event');
@@ -874,7 +876,7 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     S2.el('a-name').value = '架空照明'; S2.el('a-category').value = 'electric'; S2.el('a-place').value = 'room:101'; S2.el('a-kind').value = 'facility'; S2.el('a-status').value = 'active';
     const okN = await S2.ctx.saveForm_(); await settle();
     const sN = S2.rpcs('eq_save_asset').slice(-1)[0];
-    t('法定の項目は初め「（選ばない）」で、触らずに保存しても法定の印は付かない', /<select id="fx-1"><option value="" selected>（選ばない）<\/option>/.test(adlg) && okN === true && sN && !Object.prototype.hasOwnProperty.call(sN.args.p_row.extra, 'fl'), sN && sN.args.p_row.extra);
+    t('法定の項目は初め「（選ばない）」で、触らずに保存しても法定の印は付かない', /<select id="fx-1"><option value="" selected="">（選ばない）<\/option>/.test(adlg) && okN === true && sN && !Object.prototype.hasOwnProperty.call(sN.args.p_row.extra, 'fl'), sN && sN.args.p_row.extra);
     const id = S2.ctx.data.assets.find((x) => x.name === '架空消火器').id;
     await S2.ctx.saveRow_('asset', Object.assign({}, S2.ctx.data.assets.find((x) => x.id === id), { next_due: '2027-04-01' }), 1, []); await settle();
     t('直した後は札の件数も減る（0件の項目は 0 のまま書く）', JSON.stringify(due(S2)) === JSON.stringify({ v: 1, at: '2026-11-03', eq: true, overdue: 0, soon: 1, legal: 0 }), due(S2));
@@ -884,7 +886,7 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     L.ctx.act_('field-legal', { getAttribute: () => null });
     const dlg = L.els['e-dlg'].innerHTML;
     t('押すと名前「法定点検」・種類「選択肢」・選択肢「法定」を入れた「項目を足す」の窓を開く（自動では保存しない）',
-      L.ctx.form && L.ctx.form.kind === 'field' && L.ctx.form.row.target === 'asset' && /value="法定点検"/.test(dlg) && /<option value="select" selected>/.test(dlg) && /<textarea id="k-options">法定<\/textarea>/.test(dlg) && !L.rpcs('eq_save_field').length, dlg.slice(0, 800));
+      L.ctx.form && L.ctx.form.kind === 'field' && L.ctx.form.row.target === 'asset' && /value="法定点検"/.test(dlg) && /<option value="select" selected="">/.test(dlg) && /<textarea id="k-options">法定<\/textarea>/.test(dlg) && !L.rpcs('eq_save_field').length, dlg.slice(0, 800));
     L.ctx.closeDlg_();
     S2.ctx.setTab_('fields'); S2.ctx.act_('ftarget', { getAttribute: (k) => (k === 'data-target' ? 'asset' : null) });
     h = S2.els['p-fields'].innerHTML;
@@ -909,17 +911,17 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     t('A4 横・紙の根は #e-print・文字の大きさで収める（--ep-fs・zoom を使わない）', !!spec && spec.paper === 'A4 landscape' && spec.root === '#e-print' && spec.fit && spec.fit.cssVar === '--ep-fs' && !/zoom|transform\s*:\s*scale/.test(spec.fit.cssVar), spec && spec.fit);
     t('★Cmd/Ctrl+P では準備しない（押す前は when が偽＝今の画面の印刷は変えない）', spec && spec.when() === false);
     L.ctx.onAppInput_({ target: { id: 'e-q', value: '' } });
-    const h = L.ctx.evPrintHtml_();
+    const h = L.ctx.evPrintDom_().outerHTML;
     t('記録を設備ごとにまとめ、取り消した記録は載せずに件数だけを書く', (h.match(/<tr class="ep-g">/g) || []).length === 2 && !/架空の取り消した記録/.test(h) && /取り消した記録 1件は載せていません/.test(h), h.slice(0, 900));
     t('見出しに表題・施設名と印刷日の印（data-su-print-head="name date"）・期間（全期間と基準日の幅）・条件を書く', /点検・修繕の記録/.test(h) && /data-su-print-head="name date"/.test(h) && /期間：全期間（2026-05-03〜2026-07-01）/.test(h) && /条件：絞り込みなし/.test(h), h.slice(0, 600));
     t('★記録・設備名・増やした項目に <img onerror> が入っても要素が生まれない', !/<img|<script/i.test(h) && (h.match(/&lt;img src=x onerror=alert\(1\)&gt;/g) || []).length >= 3, (h.match(/<(img|script)[^>]*/gi) || []).slice(0, 3));
     L.ctx.filter.etype = 'repair'; L.ctx.filter.fy = '2026';
-    const h2 = L.ctx.evPrintHtml_();
+    const h2 = L.ctx.evPrintDom_().outerHTML;
     t('★今の画面の絞り込み（種類・年度）が紙にも効き、条件と期間を書く', !/>点検</.test(h2) && /架空の2件目の修理/.test(h2) && /条件：種類：修理/.test(h2) && /期間：2026年度（2026年4月1日〜2027年3月31日）/.test(h2), h2.slice(0, 700));
     L.ctx.filter.etype = ''; L.ctx.filter.fy = '';
     t('増やした項目が3つまでは1列 8%（紙の材料と同じ型）', (h.match(/<col class="c-x">/g) || []).length === 2 && !/<col style=/.test(h));
     for (let i = 3; i <= 6; i++) L.ctx.data.fields.push({ id: 'fx' + i, target: 'event', name: '架空の項目' + i, ftype: 'text', sort: 20 + i, disabled: false, rev: 1 });
-    const h3 = L.ctx.evPrintHtml_();
+    const h3 = L.ctx.evPrintDom_().outerHTML;
     t('増やした項目が4つ以上の時は合わせて 30% に収め、内容の列の幅を残す（6つ＝1列 5%）', (h3.match(/<col style="width:5%">/g) || []).length === 6 && !/<col class="c-x">/.test(h3), (h3.match(/<col[^>]*>/g) || []).join(''));
     L.ctx.data.fields.splice(L.ctx.data.fields.length - 4, 4);
     L.ctx.setTab_('events');
@@ -946,6 +948,29 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     await N.ctx.vqSave_('v-vendor'); await settle();
     t('保存できなかった時も送信中の印が戻り、押し直せる', N.ctx.vqBusy === false && N.ctx.vqOpen === 'v-vendor');
     t('送っている間はボタンも押せなくする（書けない時は押せないまま）', /vqBusy=true; vqBtn_\(id,true\)/.test(HTML) && /b\.disabled=!!on\|\|!canWrite_\(\)/.test(HTML));
+  }
+
+  group('18. 画面は部品だけで組む（HTML の文字から部品を作らない・2026-12-08 本人指示）');
+  {
+    const WORDS = ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'DOMParser', 'createContextualFragment', 'srcdoc', 'document.write'];
+    const hits = WORDS.filter((w) => HTML.indexOf(w) >= 0);
+    t('★画面（equip-log.html）に innerHTML・outerHTML・insertAdjacentHTML・DOMParser・createContextualFragment・srcdoc・document.write の語が1つも無い', hits.length === 0, hits);
+    t('文字から部品を作る別の道（template・esc の自作）も使わない', !/createElement\(\s*['"]template['"]/.test(S) && !/<template/i.test(HTML) && !/function esc\(/.test(S), null);
+    const AMP = '架空A&B';
+    const d = baseData();
+    d.assets[0] = Object.assign(d.assets[0], { name: AMP, maker: AMP });
+    d.events[0] = Object.assign(d.events[0], { body: AMP + 'の修理' });
+    d.vendors[0] = Object.assign(d.vendors[0], { name: AMP + '設備' });
+    const L = await opened({ rpc: { eq_list: () => d } });
+    const once = (h) => h.indexOf('A&amp;B') >= 0 && h.indexOf('&amp;amp;') < 0 && !/A&B/.test(h);
+    L.ctx.setTab_('assets'); const ha = L.els['p-assets'].innerHTML;
+    L.ctx.setTab_('events'); const he = L.els['p-events'].innerHTML;
+    t('★名前に & を含む架空の設備: 設備の一覧と対応の記録の一覧で A&amp;B と1回だけエスケープされる（&amp;amp; にならない）', once(ha) && once(he), [ha.slice(0, 300), he.slice(0, 300)]);
+    L.ctx.openCard_('a1'); await settle(); const hc = L.els['e-dlg'].innerHTML;
+    t('★… カルテでも A&amp;B と1回だけ（画面の文字は A&B のまま）', once(hc) && L.els['e-dlg'].textContent.indexOf(AMP) >= 0, hc.slice(0, 300));
+    L.ctx.closeDlg_();
+    const hp = L.ctx.evPrintDom_().outerHTML;
+    t('★… 紙（点検・修繕の記録）でも A&amp;B と1回だけ', once(hp) && hp.indexOf(AMP.replace('&', '&amp;') + '設備') >= 0, hp.slice(0, 400));
   }
 
   say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
