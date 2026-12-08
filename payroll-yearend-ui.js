@@ -24,6 +24,11 @@
   function WS() { var w = root && root.PayrollWithholdingSlip; return w && typeof w.slipValues === 'function' ? w : null; }
   function partsOk() { return !!(F() && YE() && WS()); }
   function arr(v) { return Array.isArray(v) ? v : []; }
+  /* 会社に有効な（隠していない）勤怠の手当の定義の、明細の行の code（kt_hayaoso → fkt_hayaoso）。freee と比べる数え直しで freee の額を足さない項目 */
+  function ktLiveOf(ctx) {
+    var al = ctx && ctx.bs && Array.isArray(ctx.bs.allowances) ? ctx.bs.allowances : [];
+    return al.filter(function (d) { return d && !d.hidden && /^kt_[a-z_]+$/.test(String(d.code || '')); }).map(function (d) { return 'f' + d.code; });
+  }
   function obj(v) { return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; }
   function int(v) { var n = Number(v); return isFinite(n) ? Math.round(n) : 0; }
   function isDate(v) { return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v); }
@@ -473,7 +478,7 @@
       if (!ours.length) { S.cmpErr = 'この月分の計算がまだありません。「今月の給与」で「計算する」を押してから比べてください。'; ctx.paint(); return; }
       var res = F().compareSlips(ours, fr, 'salary');
       /* 差のある時だけ、freee の回数の手当と非課税の支給の差を足して数え直し、説明のつく差を分ける（代表者の決定 2026-12-05・保存しない） */
-      var ex = !res.pass && typeof F().explainSlips === 'function' ? F().explainSlips(ours, fr, typeof ctx.whatIf === 'function' ? ctx.whatIf : null) : null;
+      var ex = !res.pass && typeof F().explainSlips === 'function' ? F().explainSlips(ours, fr, typeof ctx.whatIf === 'function' ? ctx.whatIf : null, ktLiveOf(ctx)) : null;
       S.cmp = { ym: ym, fp: cmpFp(ctx), nodate: pk.nodate, dedOnly: p.wide ? p.wide.skipped.dedOnly : 0, res: res, ex: ex };
       ctx.paint();
     })['catch'](function (e) { if (ctx.note) ctx.note('freee と比べる', e); S.cmpErr = '読めませんでした。freee の給与の明細の CSV を選んでください。'; ctx.paint(); });
