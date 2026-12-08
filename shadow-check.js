@@ -1356,6 +1356,19 @@ if (!window.SUDialog) window.SUDialog = {
       ul.appendChild(li);
     });
     if (items.length > PT_LIST_MAX) ul.appendChild(el('li', null, 'ほか ' + (items.length - PT_LIST_MAX) + '件'));
+    await notePatchDiff(sb, kk, d);
+  }
+  /* 貼り薬の差を日ごとに残し（統合 0185・管理者だけ）、差0が続いた日数を出す（2026-12-08 本人指示）。
+   * 残すのは件数だけ（入居者ID は送らない）。残せない・読めない時も見比べの表示は止めず、日数は「—」 */
+  async function notePatchDiff(sb, kk, d) {
+    if (!(me && me.role === 'admin')) return;
+    await noteDiff(sb, 'patch', SUCutGate.patchDiffs(d));
+    var days = '—';
+    try {
+      var r = await sb.rpc('shadow_diff_days', { p_days: 14 });
+      if (r && !r.error && r.data && Array.isArray(r.data.rows)) days = SUCutGate.streak(r.data.rows, 'patch', SUCutGate.jstDay(Date.now())).days;
+    } catch (e) { /* 読めなくても見比べの表示は続ける */ }
+    kk.appendChild(kpi('差0が続いた日数（14日まで）', days, days === '—' ? '' : '日'));
   }
 
   /* 入居者マスタの全項目の写し（統合 0034・2026-10-29 代表者の決定5）: 管理者がボタンを押した時だけ、su-res-full.js で

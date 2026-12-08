@@ -332,12 +332,14 @@ const ng = b => { try { return JSON.parse(b.store.apc2_sync_ng || '{"r":{}}').r;
     const ids = { 'pt-kpis': node('div'), 'pt-verdict': node('p'), 'pt-list': node('ul'), 'pt-open': node('a') };
     const sh = box({ store: { apc2_res: res(local), apc2_sync_q: J({ v: 1, q: { lonly: AT1 } }), su_backend_flags: J({ supabase: { patch_push: false } }) } });
     const rpcCalls = [];
-    const env = { Object, Array, String, Number, JSON, Error, Promise, SUPatchSync: sh.api,
+    /* me＝ログインの役割。既定は管理者でない（差の記録を残さない・2026-12-08 の notePatchDiff は何もしない）。下の★J で管理者を試す */
+    const env = { Object, Array, String, Number, JSON, Error, Promise, Date, Math, SUPatchSync: sh.api, me: null,
+      SUCutGate: require(path.join(ROOT, 'su-cutover-gate.js')), dbErrKind: () => 'other', notePrep: () => {},
       $: id => ids[id], document: { createElement: tag => node(tag) } };
     env.window = env;
     vm.createContext(env);
     vm.runInContext('var PT_LIST_MAX = ' + (/var PT_LIST_MAX = (\d+);/.exec(SHJS) || [0, '50'])[1] + ';\n' +
-      [fn('el'), fn('kpi'), fn('patchRows'), fn('loadPatch')].join('\n'), env);
+      [fn('el'), fn('kpi'), fn('patchRows'), fn('loadPatch'), fn('notePatchDiff'), fn('noteDiff')].join('\n'), env);
     await env.loadPatch({ rpc: (n, a) => { rpcCalls.push(n); return Promise.resolve({ data: { ok: true, ver: 1, rows } }); } });
     const kp = ids['pt-kpis'].children.map(k => allText(k).replace(/\s+/g, ''));
     t('★I 画面はサーバーの行数を出す（patch_get を1回だけ・書く関数は呼ばない）', J(rpcCalls) === J(['patch_get']) && kp.indexOf('サーバーの行数5人') >= 0, { rpcCalls, kp });
