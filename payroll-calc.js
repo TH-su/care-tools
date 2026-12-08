@@ -19,7 +19,7 @@
   'use strict';
   var isNode = typeof require !== 'undefined' && typeof window === 'undefined';
   var Rates = isNode ? require('./payroll-rates.js') : root.PayrollRates;
-  var CALC_VER = 'payroll-calc-6';   /* 2026-12-08: 勤怠の手当（定義の code が kt_ で始まる回数の手当）を勤怠の締めの控えの額で払うようにした。 2026-12-05: 控除の定義の印「賃金から外す」（wage_out）を足した（選択制の掛金を支給のマイナスにする）。 2026-11-28: 回数・日数・時間の手当の月の上限（cap・統合 0146）を足した。 2026-11-23: 電算機特例に令和9年分の式を足した。 2026-11-21: 時給・日給の有休、日給の法定休日の差、乙欄、通勤手当の非課税限度を直した（確定した明細の指紋で前の版と区別する） */
+  var CALC_VER = 'payroll-calc-7';   /* 2026-12-09: 勤怠の手当の反証レビューの直し（手当の設定を保存しないで締めた月分・手当の無い控え・同じ名前の手当の知らせ）。 2026-12-08: 勤怠の手当（定義の code が kt_ で始まる回数の手当）を勤怠の締めの控えの額で払うようにした。 2026-12-05: 控除の定義の印「賃金から外す」（wage_out）を足した（選択制の掛金を支給のマイナスにする）。 2026-11-28: 回数・日数・時間の手当の月の上限（cap・統合 0146）を足した。 2026-11-23: 電算機特例に令和9年分の式を足した。 2026-11-21: 時給・日給の有休、日給の法定休日の差、乙欄、通勤手当の非課税限度を直した（確定した明細の指紋で前の版と区別する） */
 
   var DEFAULTS = {
     si_month: 'next', tax_method: 'table', prefecture: '43', emp_ins_kind: 'general',
@@ -139,6 +139,8 @@
 
   /* 勤怠の手当の定義（code が 'kt_' ＋勤怠の手当の code・数え方が回数）なら勤怠の手当の code を返す（2026-12-08・kintai-allow.js の ITEMS と同じ7つ） */
   var KT_CODES = ['night', 'hayaoso', 'commute', 'newyear', 'sunday', 'sunday_h', 'dist'];
+  /* 勤怠の手当を締めの控えに固める画面の配信の時刻（これより前に締めた月分に手当が無いのは正しい・2026-12-09） */
+  var ALLOW_SINCE = Date.parse('2026-12-09T00:00:00+09:00');
   function ktCodeOf(def) {
     if (!def || def.calc !== 'count' || typeof def.code !== 'string' || def.code.slice(0, 3) !== 'kt_' || (def.sec && def.sec !== 'pay')) return null;
     var c = def.code.slice(3);
@@ -384,14 +386,20 @@
 
     /* 手当（定義の並び） */
     var pa = Array.isArray(P.allowances) ? P.allowances : [];
-    var otBaseAdds = [], attBaseFixed = 0, minWageFixed = 0, nightIncluded = 0, nightAllowCount = 0;
+    var otBaseAdds = [], attBaseFixed = 0, minWageFixed = 0, nightIncluded = 0, nightAllowCount = 0, ktMade = 0;
     /* 勤怠の手当（2026-12-08・仮置き）: code が 'kt_' ＋勤怠の手当の code で数え方が回数の定義は、勤怠の締めの控え（att.allow・kintai-allow.js の readRow の形）の額をそのまま払う。
        単価と額は勤怠の設定で決まり、払うかどうか（対象外・夜勤専従など）も勤怠の側で決める＝職員の給与設定に行が無くても払う。給与設定の行は月の上限（cap）だけを使い、額は使わない */
     var ktDefs = order.filter(function (def) { return ktCodeOf(def) && def.hidden !== true; });
     var AL = att && att.allow && typeof att.allow === 'object' ? att.allow : null;
     if (ktDefs.length && att && att.locked !== false) {
       if (att.allowBad) warn('allow_bad', '勤怠の手当の控えの形が違います（勤怠の手当は払っていません）');
-      else if (!AL) warn('allow_missing', '勤怠の手当が締めの控えにありません（この機能より前に締めた月分です）。勤怠の手当は払っていません');
+      else if (!AL) {
+        /* 控えに手当が無い（反証レビュー 2026-12-09・文は仮置き）: この機能の配信（ALLOW_SINCE）より後に締めた月分は、手当を数えない画面で締めたので画面で止める（allow_missing は payroll.js の UI_BLOCK_WARN）。
+           配信より前に締めた月分は今までどおり知らせだけ（allow_missing_old）。締めた日時（att.lockedAt）が分からない時は止める側 */
+        var lkt = att.lockedAt ? Date.parse(att.lockedAt) : NaN;
+        if (isFinite(lkt) && lkt < ALLOW_SINCE) warn('allow_missing_old', 'この機能より前に締めた月分です。勤怠の手当は払っていません');
+        else warn('allow_missing', '勤怠の手当が締めの控えにありません（手当を数えない画面で締めた月分です）。勤怠で締め直すと数えます。勤怠の手当は払っていません');
+      }
       else if (AL.imported) warn('allow_imported', 'freee から月の集計を取り込んだ月分のため、勤怠の手当は数えていません');
     }
     order.forEach(function (def) {
@@ -436,10 +444,14 @@
         }
         /* 上限で止めた時間の手当は、払った月の額を月平均所定時間で割って足す（時間あたりの単価のまま足すと、基礎が払った額より高くなる・反証レビュー 2026-11-28） */
         if (at.overtime_base && !board) otBaseAdds.push({ calc: capped ? 'capped' : calc, month: calc === 'fixed' ? amt : v, perHour: amt });
-        if (at.includes_night_premium) { nightIncluded += v; nightAllowCount++; }
+        if (at.includes_night_premium) { nightIncluded += v; nightAllowCount++; }   /* 勤怠の手当の行（a.kt）も同じ道（kt_night の既定は深夜の割増を含む・2026-12-09） */
+        if (a.kt) ktMade++;
         pay('f' + def.code, def.name || def.code, qty, amt, v, basis, { tax: at.income_tax, labor: at.labor_ins, fixed: at.fixed_wage, si: at.social_ins });
       }
     });
+
+    /* 手当の単価と対象を保存しないまま締めた月分（控えの allowCfg.unsaved・反証レビュー 2026-12-09・文は仮置き）: 勤怠の手当の行を1つ以上作った人だけ。画面で止める（payroll.js の UI_BLOCK_WARN） */
+    if (ktMade > 0 && att && att.allowUnsaved === true) warn('allow_unsaved', '勤怠の手当の単価と対象を保存しないまま締めた月分です。勤怠管理の設定の『手当の単価と対象』を保存してから締め直してください');
 
     /* 固定残業代（profile.fixed_ot: { allowance_code, covered_min, checked }・無ければ今の動き） */
     var fixedOt = null;
@@ -560,6 +572,14 @@
     })) {
       warn('dup_night', '定額の夜勤手当と回数の夜勤手当の両方があります（夜勤専従の人は勤怠の設定で「夜勤専従」にしてください）');
     }
+    /* 勤怠の手当の行（fkt_）と同じ名前の支給の行（fkt_ 以外）の両方（止めない・反証レビュー 2026-12-09・文は仮置き）。名前は空白を除いて比べる。調整の行は見ない（dup_commute と同じ・仮置き） */
+    var nmSq = function (x) { return String(x == null ? '' : x).replace(/[\s\u3000]/g, ''); }, ktNm = {}, dupNm = [];
+    lines.forEach(function (l) { if (l.sec === 'pay' && /^fkt_/.test(String(l.code)) && l.amount !== 0 && nmSq(l.name)) ktNm[nmSq(l.name)] = 1; });
+    lines.forEach(function (l) {
+      if (l.sec !== 'pay' || /^fkt_/.test(String(l.code)) || /^adj/.test(String(l.code)) || l.amount === 0) return;
+      var k = nmSq(l.name); if (k && ktNm[k] && dupNm.indexOf(l.name) < 0) dupNm.push(l.name);
+    });
+    if (dupNm.length) warn('dup_allow', '同じ名前の手当が2つあります: ' + dupNm.join('、'));
 
     /* 調整（支給） */
     var adj = Array.isArray(input.adjustments) ? input.adjustments : [];

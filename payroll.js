@@ -360,10 +360,17 @@
     if (k.state === 'err') return '締めた勤怠を確かめられませんでした（通信か勤怠の部品）。読み直してください。直らない時は管理者に知らせてください。';
     return null;
   }
-  /* 締めた時の控え（snapshot）→ staff_id ごとの att */
-  function attMap(snap, locked) {
-    var out = {};
-    arr(obj(snap).rows).forEach(function (r) { if (r && typeof r.staff_id === 'string') out[r.staff_id] = attFromKintai(r, locked); });
+  /* 締めた時の控え（snapshot）→ staff_id ごとの att。
+     勤怠の手当（反証レビュー 2026-12-09）: 締めた日時（lockedAt・配信より前に締めた月分の見分け）と、控えの allowCfg.unsaved（手当の設定を保存しないまま締めた）を計算へ渡す */
+  function attMap(snap, locked, lockedAt) {
+    var out = {}, unsaved = obj(obj(snap).allowCfg).unsaved === true;
+    arr(obj(snap).rows).forEach(function (r) {
+      if (!r || typeof r.staff_id !== 'string') return;
+      var a = attFromKintai(r, locked);
+      if (lockedAt) a.lockedAt = String(lockedAt);
+      if (unsaved && a.allow) a.allowUnsaved = true;
+      out[r.staff_id] = a;
+    });
     return out;
   }
   /* 明細の行（DB の {staff_id, name, item, adjustments, gross, deduct, net}）を画面の形（item の中身＋staff_id・name・adjustments）にする */
@@ -410,7 +417,7 @@
         return Object.assign({}, obj(a.def), { code: a.code, rev: num(a.rev) });
       }),
       profiles: profiles,
-      kintai: { locked: locked, locked_at: k.locked_at || null, period: per, summary_by_staff: attMap(k.summary_by_staff, locked) },
+      kintai: { locked: locked, locked_at: k.locked_at || null, period: per, summary_by_staff: attMap(k.summary_by_staff, locked, k.locked_at || null) },
       run: r.run && typeof r.run === 'object' ? { status: r.run.status, rev: num(r.run.rev), stale: r.run.stale === true, saved_at: r.run.saved_at || null, saved_by: r.run.saved_by || null,
         confirmed_at: r.run.confirmed_at || null, confirmed_by: r.run.confirmed_by || null, exported_at: r.run.exported_at || null, totals: obj(r.run.totals) } : null,
       items: arr(r.items).filter(function (it) { return it && typeof it.staff_id === 'string'; }).map(flatItem),
@@ -752,16 +759,18 @@
   var BLOCK_WARN = { rate_missing: 1, emp_rate_missing: 1, tax_table_missing: 1, std_missing: 1 };
   /* 画面だけの止め（代表者の決定 2026-12-04）: 通勤手当（月の額）の手段か車の片道の距離が空の人は確定させない。
      DB の確定は止めない（下書きの明細に残るだけ）ので BLOCK_WARN（DB と同じ4つ）とは分けて持つ */
-  var UI_BLOCK_WARN = { commute_input_missing: 1 };
+  var UI_BLOCK_WARN = { commute_input_missing: 1, allow_unsaved: 1, allow_missing: 1 };   /* 勤怠の手当: 設定を保存しないまま締めた月分・手当の無い控え（配信より後に締めた月分）も画面だけで止める（反証レビュー 2026-12-09・文は仮置き） */
   function isBlockWarn(w) { return !!(w && (BLOCK_WARN[w.code] || UI_BLOCK_WARN[w.code])); }
   function blockWarns(list) { var out = []; list.forEach(function (it) { arr(it.warnings).forEach(function (w) { if (isBlockWarn(w)) out.push(it.name + '：' + (w.msg || w.code)); }); }); return out; }
   /* 止めの文の出し分け: 率表などの止めがある時だけ今の文・通勤の止めがある時だけ通勤の文（文は仮置き 2026-12-04） */
-  function blockKinds(list) { var k = { db: false, cm: false }; arr(list).forEach(function (it) { arr(it.warnings).forEach(function (w) { if (w && BLOCK_WARN[w.code]) k.db = true; if (w && UI_BLOCK_WARN[w.code]) k.cm = true; }); }); return k; }
+  function blockKinds(list) { var k = { db: false, cm: false, al: false }; arr(list).forEach(function (it) { arr(it.warnings).forEach(function (w) { if (w && BLOCK_WARN[w.code]) k.db = true; if (w && UI_BLOCK_WARN[w.code]) { if (w.code === 'commute_input_missing') k.cm = true; else k.al = true; } }); }); return k; }
   var BLOCK_CM_TEXT = '通勤手当の手段か片道の距離が空の人は、職員の給与設定で入れてから計算し直してください。';
+  var BLOCK_AL_TEXT = '勤怠の手当の控えに止める知らせがある月分は、勤怠管理で締め直してから計算し直してください。';   /* 文は仮置き（2026-12-09） */
   function blockSay(list, notice) {
-    var k = blockKinds(list);
-    if (k.cm && !k.db) return (notice ? '確定していません。確定できない警告（通勤手当の手段か片道の距離が空）が残っています。' : '確定できない警告（通勤手当の手段か片道の距離が空）が残っているので、確定できません。') + BLOCK_CM_TEXT;
-    return (notice ? '確定していません。確定できない警告（率表・税額表・標準報酬が無い月）が残っています。設定を直してから計算し直してください。' : '確定できない警告（率表・税額表・標準報酬が無い月）が残っているので、確定できません。設定を直してから計算し直してください。') + (k.cm ? BLOCK_CM_TEXT : '');
+    var k = blockKinds(list), al = k.al ? BLOCK_AL_TEXT : '';
+    if (k.al && !k.cm && !k.db) return (notice ? '確定していません。確定できない警告（勤怠の手当の控え）が残っています。' : '確定できない警告（勤怠の手当の控え）が残っているので、確定できません。') + BLOCK_AL_TEXT;
+    if (k.cm && !k.db) return (notice ? '確定していません。確定できない警告（通勤手当の手段か片道の距離が空）が残っています。' : '確定できない警告（通勤手当の手段か片道の距離が空）が残っているので、確定できません。') + BLOCK_CM_TEXT + al;
+    return (notice ? '確定していません。確定できない警告（率表・税額表・標準報酬が無い月）が残っています。設定を直してから計算し直してください。' : '確定できない警告（率表・税額表・標準報酬が無い月）が残っているので、確定できません。設定を直してから計算し直してください。') + (k.cm ? BLOCK_CM_TEXT : '') + al;
   }
   function openConfirm() {
     if (busy || !bs || status() !== 'draft' || dirty) return;
@@ -772,7 +781,7 @@
     h += '<div class="kv"><span>人数</span><b>' + esc(t.n) + ' 人</b><span>総支給の合計</span><b>' + esc(yen(t.gross)) + ' 円</b><span>控除の合計</span><b>' + esc(yen(t.deduct)) + ' 円</b><span>差引の合計</span><b>' + esc(yen(t.net)) + ' 円</b><span>支給日</span><b>' + esc(jdate(payDate()) || '（未定）') + '</b></div>';
     var bk = blockKinds(list);
     if (blk.length) h += '<div class="band ng" role="alert"><b>確定できない警告（' + esc(blk.length) + ' 件）</b><ul>' + blk.map(function (w) { return '<li>⛔ ' + esc(w) + '</li>'; }).join('') +
-      '</ul>' + (bk.db ? '率表・税額表・標準報酬が足りないので、保険料や所得税を正しく数えられていません。管理者が設定（率表・職員の給与設定）を直してから、計算し直してください。' : '') + (bk.cm ? esc(BLOCK_CM_TEXT) : '') + '</div>';
+      '</ul>' + (bk.db ? '率表・税額表・標準報酬が足りないので、保険料や所得税を正しく数えられていません。管理者が設定（率表・職員の給与設定）を直してから、計算し直してください。' : '') + (bk.cm ? esc(BLOCK_CM_TEXT) : '') + (bk.al ? esc(BLOCK_AL_TEXT) : '') + '</div>';
     h += '<h3>残っている警告（' + esc(warns.length) + ' 件）</h3>' + (warns.length ? '<ul>' + warns.map(function (w) { return '<li>⚠ ' + esc(w) + '</li>'; }).join('') + '</ul>' : '<p>ありません。</p>');
     h += '<h3>今月変わった設定と調整（' + esc(ch.length) + ' 件）</h3>' + (ch.length ? '<ul>' + ch.map(function (c) { return '<li>' + esc(c.name) + '：' + esc(c.what) + '</li>'; }).join('') + '</ul>' : '<p>ありません。</p>');
     if (warns.length && !blk.length) h += '<p><label><input type="checkbox" id="c-ack"> 警告を確かめました</label></p>';
@@ -2846,19 +2855,24 @@
   }
   /* 勤怠の手当の定義（2026-12-08・名前と扱いは仮置き）。code は 'kt_' ＋勤怠の手当の code・数え方は回数（額は勤怠の締めの控えから・payroll-calc.js の ktCodeOf） */
   var KT_TAX = { income_tax: true, social_ins: true, labor_ins: true, overtime_base: true, attendance_base: false, fixed_wage: false, min_wage: false, prorate: false, includes_night_premium: false };
+  /* 夜勤手当（回数）の既定は今の夜勤手当の定義にそろえて「深夜の割増を含む」・割増の基礎に入れない（反証レビュー 2026-12-09・ほかの扱いは KT_TAX のまま） */
+  var KT_NIGHT = Object.assign({}, KT_TAX, { includes_night_premium: true, overtime_base: false });
   var KT_DEFS = [
-    ['kt_night', '夜勤手当（回数）', KT_TAX], ['kt_hayaoso', '早遅手当', KT_TAX],
+    ['kt_night', '夜勤手当（回数）', KT_NIGHT], ['kt_hayaoso', '早遅手当', KT_TAX],
     ['kt_commute', '通勤手当（距離）', { income_tax: false, social_ins: true, labor_ins: true, overtime_base: false, attendance_base: false, fixed_wage: false, min_wage: false, prorate: false, includes_night_premium: false }],
     ['kt_newyear', '年末年始手当', KT_TAX], ['kt_sunday', '日曜出勤手当', KT_TAX], ['kt_sunday_h', '日曜出勤 割増分', KT_TAX],
     ['kt_dist', '移動距離手当', { income_tax: false, social_ins: false, labor_ins: false, overtime_base: false, attendance_base: false, fixed_wage: false, min_wage: false, prorate: false, includes_night_premium: false }]
   ];
   function isKtDef(a) { var C0 = window.PayrollCalc; return !!(C0 && typeof C0.ktCodeOf === 'function' && C0.ktCodeOf(a)); }
   function ktMissing() { return KT_DEFS.filter(function (x) { return !alwOf(x[0]); }); }
+  function ktSameName(x) { return bs.allowances.some(function (a) { return a.code !== x[0] && String(a.name || '').trim() === x[1]; }); }
   function ktMake(btn) {
     if (!isAdmin() || busy || !bs) return;
-    var miss = ktMissing();
-    if (!miss.length) { say('勤怠の手当の定義は、もう全部あります。'); return; }
-    ask('次の手当の定義を作ります（支給・数え方は勤怠の手当）。\n' + miss.map(function (x) { return '・' + x[1] + '（' + x[0] + '）'; }).join('\n') +
+    /* 同じ名前の定義が別の code で既にある時は作らない（二重に払わない・反証レビュー 2026-12-09・文は仮置き） */
+    var sameNm = [], miss = ktMissing().filter(function (x) { if (ktSameName(x)) { sameNm.push(x[1]); return false; } return true; });
+    var skipTx = sameNm.length ? '同じ名前の定義があるため作りませんでした: ' + sameNm.join('、') : '';
+    if (!miss.length) { say(skipTx || '勤怠の手当の定義は、もう全部あります。'); return; }
+    ask('次の手当の定義を作ります（支給・数え方は勤怠の手当）。\n' + miss.map(function (x) { return '・' + x[1] + '（' + x[0] + '）'; }).join('\n') + (skipTx ? '\n\n' + skipTx : '') +
       '\n\n所得税・社会保険・労働保険の扱いは仮の値です。作った後に、それぞれの「直す」で確かめてください。作りますか？').then(function (ok) {
       if (!ok || !bs) return null;
       var ord = bs.allowances.reduce(function (m, a) { return Math.max(m, num(a.order)); }, 0), made = 0, my = gen;
@@ -2866,12 +2880,13 @@
       return miss.reduce(function (p, x) {
         return p.then(function () {
           if (my !== gen || alwOf(x[0])) return null;   /* 待つ間に読み直した・ほかの人が作った時は作らない */
+          if (ktSameName(x)) { if (skipTx.indexOf(x[1]) < 0) skipTx = (skipTx ? skipTx + '、' : '同じ名前の定義があるため作りませんでした: ') + x[1]; return null; }
           ord += 1;
           var d = { code: x[0], name: x[1], sec: 'pay', calc: 'count', order: ord, round: 'none', hidden: false, attrs: Object.assign({}, x[2]) };
           return rpc('payroll_allowance_put', { p_def: d, p_rev: 0 }).then(okOr).then(function () { made++; });
         });
       }, Promise.resolve()).then(function () {
-        done(); toast(made + '件の勤怠の手当の定義を作りました。計算し直してください。'); return load(true);
+        done(); toast(made + '件の勤怠の手当の定義を作りました。計算し直してください。'); if (skipTx) say(skipTx); return load(true);
       })['catch'](function (e) { done(); var r = fail(e, '勤怠の手当の定義を作る'); if (made && view === 'app') { toast(made + '件は作りました。'); load(true); } return r; });
     });
   }

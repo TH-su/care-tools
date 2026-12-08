@@ -354,7 +354,8 @@
   function dailyCommute(it) {
     return arr(it && it.lines).some(function (l) {
       if (!l || l.sec !== 'pay' || int(l.amount) === 0) return false;
-      if (l.code === 'fkt_commute') return true;   /* 勤怠の手当の通勤手当（出勤日数×距離×単価・2026-12-08）も日数で払う通勤手当として数える */
+      /* 勤怠の手当の通勤手当（fkt_commute・距離で払う）は日数で払う通勤手当として数えない（非課税の差は「確かめる人」に残す・反証レビュー 2026-12-09）。
+         下の判定は名前・根拠（出勤日数×単価）で見るので fkt_commute（根拠は「勤怠の手当…」）は入らない */
       return l.code !== 'commute' && /通勤/.test(nk(l.name)) && !/^adj/.test(String(l.code || '')) && /^出勤日数×単価/.test(String(l.basis || ''));
     });
   }
@@ -380,15 +381,20 @@
       .concat(keys.filter(function (x) { return F.bad[x[0]]; }).map(function (x) { return { key: x[0], item: x[1], ours: A[x[0]], freee: null, diff: null, bad: true }; }));
   }
   /* whatIfAdj(row, it) → 数え直しに足す調整（freee の回数の手当の額・非課税の支給の差）。足す物が無ければ [] */
-  /* 自社が勤怠の手当（定義の code が kt_・行の code が fkt_）で同じ名前の手当をもう払っている時は、その額を freee の額から引いて足す（二重に足さない・2026-12-08）。
-     差が0なら足さない。名前は nk でそろえて比べる */
-  function ktPaid(it, name) {
-    var k = nk(name);
-    return arr(it && it.lines).reduce(function (s, l) { return l && l.sec === 'pay' && /^fkt_/.test(String(l.code || '')) && nk(l.name) === k ? s + int(l.amount) : s; }, 0);
+  /* 自社が勤怠の手当（定義の code が kt_・行の code が fkt_）で同じ項目の手当をもう払っている（額が0でない）人は、その項目を数え直しで足さない
+     （freee の額との差を合格に吸収させず、差のまま残す＝自社の手当の数え違いを隠さない・反証レビュー 2026-12-09）。fkt_ の行が無い人だけ今までどおり freee の額を足す。
+     同じ項目は、名前（nk でそろえる）か、勤怠の手当の code（早遅＝hayaoso・日曜出勤手当＝sunday・日曜出勤 割増分＝sunday_h）で見る（定義の名前を変えても見分ける） */
+  var PLUS_KT = { '早遅手当': 'fkt_hayaoso', '日曜出勤手当': 'fkt_sunday', '日曜出勤割増分': 'fkt_sunday_h' };
+  function ktPays(it, name) {
+    var k = nk(name), kc = PLUS_KT[k] || null;
+    return arr(it && it.lines).some(function (l) {
+      if (!l || l.sec !== 'pay' || int(l.amount) === 0) return false;
+      var c = String(l.code || '');
+      return /^fkt_/.test(c) && (nk(l.name) === k || (kc && c === kc));
+    });
   }
   function whatIfAdj(row, it) {
-    var out = plusOf(row).map(function (p) { return { kind: 'pay', name: p.name + '（freee の額）', amount: p.amount - ktPaid(it, p.name), reason: 'freee と比べる時だけ' }; })
-      .filter(function (x) { return x.amount !== 0; });
+    var out = plusOf(row).filter(function (p) { return !ktPays(it, p.name); }).map(function (p) { return { kind: 'pay', name: p.name + '（freee の額）', amount: p.amount, reason: 'freee と比べる時だけ' }; });
     var nt = row && row.nontax != null ? int(row.nontax) : 0, d = nt - ourNontax(it);
     if (d) out.push({ kind: 'pay_commute', name: '非課税の支給の差（freee との差）', amount: d, reason: 'freee と比べる時だけ' });
     return out;

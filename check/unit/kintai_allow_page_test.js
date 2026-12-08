@@ -79,6 +79,19 @@ console.log('\n— 3. 締め —');
     t('控えの「関数が無い」を信じず読み直し、補助項目を決めていない設定で関数が無いと答えたら補助項目なしで数えて固める', !!s5 && !!s5.rows[0].allow && s5.rows[0].allow.items.hayaoso.qty === 2 && called === 1);
     const s6 = await mk({ rpc: () => Promise.reject({ code: 'PGRST202', message: 'none' }) })(5, YM, Object.assign({ extraItems: EX.EXTRA_ITEMS_DEFAULT }, cfg));
     t('補助項目を決めてある設定で関数が無いと答えた時は締めない（null・仮置き）', s6 === null);
+    /* 反証レビュー 2026-12-09（M1）: 手当の単価と対象を一度も保存していない（allowItems の鍵が無い）時は控えの allowCfg に unsaved の印 */
+    const s7 = await mk({ rpc: () => Promise.resolve({ ok: true, rows: [] }) })(5, YM, { foo: 1 });
+    t('手当の設定を保存していない時は控えの allowCfg に unsaved:true（数えは初めの案のまま）', !!s7 && s7.allowCfg.unsaved === true && !!s7.rows[0].allow && s7.rows[0].allow.items.hayaoso.qty === 2, s7 && s7.allowCfg);
+    t('保存してある時（allowItems の鍵がある）は unsaved を付けない', !!s1 && !('unsaved' in s1.allowCfg));
+    const person0 = month.people[0];
+    t('unsaved の印があっても控えの確かめ（sameAsSnapshot）は同じと答え、readRow も読める', AL.sameAsSnapshot(s7.rows[0], person0, s7.allowCfg) === true && !!AL.readRow(s7.rows[0]) && AL.cleanConfig(s7.allowCfg).items.length === 7);
+    t('控えの unsaved を入れた後に設定へ書き戻す形（toConfig(cleanConfig)）には unsaved が入らない', !('unsaved' in AL.toConfig(AL.cleanConfig(s7.allowCfg))));
+    /* L3: 月を変えて控えが作れなかった時は「読めなかった」と言わず、月分が変わった文 */
+    {
+      const goFn2 = between('function lockGo(', 'function unlockMonth(');
+      const iY = goFn2.indexOf("if (atYm !== ym) { restore(); toast('月分が変わったため締めませんでした'); return; }"), iN = goFn2.indexOf('if (!snap)');
+      t('lockGo: 押した時の月分を控え（atYm = ym）、月を変えた時は「月分が変わったため締めませんでした」（読めなかった文の前で分ける）', /my = \+\+gen, atYm = ym;/.test(goFn2) && iY > 0 && iY < iN, [iY, iN]);
+    }
 
     console.log('\n— 4. 早遅手当なしの印を手入力に出さない —');
     const xs = new Function('EX', 'CFG', `function rawCfg() { return CFG; } ${fnSrc('exManual')} ${fnSrc('exActive')} return exActive;`);
@@ -89,6 +102,59 @@ console.log('\n— 3. 締め —');
     t('個人の月の補助項目の一覧・合計・日の札から外す', /rs = exRowsOf\(sid, null\)\.filter\(exManual\)/.test(K) && /EX\.csvItems\(items, rs\)\.filter\(exManual\)/.test(K) && /var rs = exRowsOf\(sid, date\)\.filter\(exManual\);/.test(K));
     t('日の行の「早遅手当」の✔︎は画面だけ（no-print）・締めた月分は押せない・タイムカードの並びと今までの表の両方に出す', /class="no-print" style="white-space:nowrap"><input type="checkbox" data-al-day="1"/.test(fnSrc('alDayChk')) && /isLocked\(\) \? ' disabled' : ''/.test(fnSrc('alDayChk')) && /exBtn: function \(date\) \{ return exDayBtn\(p\.staff\.staff_id, date\) \+ alDayChk\(p\.staff\.staff_id, date\); \}/.test(K) && /exDayBtn\(p\.staff\.staff_id, d\.date\) \+ alDayChk\(p\.staff\.staff_id, d\.date\)/.test(K));
     t('外す＝kintai_extra_put（hayaoso_off・1）・付ける＝その日の印を kintai_extra_void・断り badcode は設定の保存へ案内', /p_code: 'hayaoso_off', p_qty: 1/.test(fnSrc('alDayToggle')) && /rpc\('kintai_extra_void', \{ p_id: cur\[0\]\.id/.test(fnSrc('alDayToggle')) && /設定のタブの『手当の単価と対象』を一度保存してください/.test(fnSrc('alDayToggle')));
+
+    /* L2: 早遅手当の✔︎で送るまでもない時・送って失敗した時は、補助項目を読み直して描き直す */
+    {
+      const tg = (o) => new Function('ST', `
+        var busy = false, view = 'app', printAll = false, month = {}, tab = 'person', exSt = ST.exSt, editsCache = null;
+        function isLocked() { return false; } function exReady() { return true; } function md(d) { return d; } function nameOf(s) { return s; } function exMsg() { return 'しっぱい'; } function note() {}
+        function isNetErr() { return false; } function toast(m) { ST.toasts.push(m); } function paint() { ST.paints++; }
+        function loadExtras() { ST.loads++; return Promise.resolve(); }
+        function okOr(r) { if (r && r.ok === true) return r; var e = new Error('ng'); e.kintai = r && r.error; throw e; }
+        function rpc(n, a) { ST.rpcs.push(n); return ST.rpc(n, a); }
+        ${fnSrc('alDayToggle')}
+        ${fnSrc('alDayReload')}
+        return alDayToggle;`)(o);
+      const el = (checked) => { const m = { 'data-sid': 'sA01', 'data-date': '2026-12-01' }; return { checked, disabled: false, getAttribute: (k) => m[k] }; };
+      const wait = () => new Promise((r) => setTimeout(r, 0));
+      const st1 = { exSt: { rows: [] }, toasts: [], paints: 0, loads: 0, rpcs: [], rpc: () => Promise.resolve({ ok: true }) };
+      tg(st1)(el(true)); await wait();
+      t('もう付いている（印が無い）のに付ける時は何も送らず、読み直して描き直す', st1.rpcs.length === 0 && st1.loads === 1 && st1.paints === 1, st1);
+      const st2 = { exSt: { rows: [{ id: 'o1', staff_id: 'sA01', date: '2026-12-01', code: 'hayaoso_off' }] }, toasts: [], paints: 0, loads: 0, rpcs: [], rpc: () => Promise.resolve({ ok: true }) };
+      tg(st2)(el(false)); await wait();
+      t('もう外れている（印がある）のに外す時も何も送らず、読み直して描き直す', st2.rpcs.length === 0 && st2.loads === 1 && st2.paints === 1, st2);
+      const st3 = { exSt: { rows: [] }, toasts: [], paints: 0, loads: 0, rpcs: [], rpc: () => Promise.resolve({ ok: false, error: 'locked' }) };
+      const e3 = el(false); tg(st3)(e3); await wait(); await wait();
+      t('送って失敗した時は ✔︎ を戻し、知らせて、読み直して描き直す', st3.rpcs.join() === 'kintai_extra_put' && e3.checked === true && st3.toasts.length === 1 && st3.loads === 1 && st3.paints === 1, st3);
+      const st4 = { exSt: { rows: [] }, toasts: [], paints: 0, loads: 0, rpcs: [], rpc: () => Promise.resolve({ ok: true }) };
+      tg(st4)(el(false)); await wait(); await wait();
+      t('送れた時は今までどおり読み直す（loadExtras）', st4.rpcs.join() === 'kintai_extra_put' && st4.loads === 1 && /早遅手当を付けません/.test(st4.toasts[0]), st4);
+    }
+    /* L1: 補助項目の設定の表に hayaoso_off の行を出さず、保存する extraItems には使う形のまま残す */
+    {
+      const OFFX = Object.assign({}, AL.OFF_ITEM, { active: false });
+      const rows = (list) => { const d = {}; list.forEach((it, i) => { d['ex-s-code-' + i] = { value: it.code, readOnly: true }; d['ex-s-name-' + i] = { value: it.name }; d['ex-s-kind-' + i] = { value: it.kind };
+        d['ex-s-unit-' + i] = { value: it.unit || '' }; d['ex-s-dec-' + i] = { value: String(it.decimals || 0) }; d['ex-s-act-' + i] = { checked: it.active !== false }; }); d['ex-s-rows'] = {}; return d; };
+      const mkX = (saved, shown) => new Function('EX', 'CFG', 'DOM', `
+        var exTouched = true, exSt = { rows: [] }, exNoDb = false;
+        function $(id) { return DOM[id] || null; } function rawCfg() { return CFG; } function isAdmin() { return true; }
+        function exSetRow(i, it, saved) { return '<tr data-code="' + it.code + '"></tr>'; }
+        ${fnSrc('exOn')} ${fnSrc('exItems')} ${fnSrc('exManual')}
+        var EX_BAD = { code: 'c', dup: 'd', name: 'n', kind: 'k', unit: 'u', decimals: 'x', active: 'a', max: EX.MAX_ITEMS + '個まで', shape: 's' };
+        ${fnSrc('exSetHtml')}
+        ${fnSrc('readExSet')}
+        return { exSetHtml: exSetHtml, readExSet: readExSet };`)(EX, { extraItems: saved }, rows(shown));
+      const saved = EX.EXTRA_ITEMS_DEFAULT.concat([OFFX]);
+      const X = mkX(saved, EX.EXTRA_ITEMS_DEFAULT);
+      const html = X.exSetHtml();
+      t('補助項目の設定の表に hayaoso_off の行を出さない（ほかの項目は出す）', !/data-code="hayaoso_off"/.test(html) && EX.EXTRA_ITEMS_DEFAULT.every((x) => html.indexOf('data-code="' + x.code + '"') > 0), html.length);
+      const rx = mkX(saved, EX.EXTRA_ITEMS_DEFAULT).readExSet();   /* exSetHtml は描き直しで「触っていない」に戻すので、欄を触った後の読みは別に作る */
+      const off = rx && rx.items.find((x) => x.code === 'hayaoso_off');
+      t('保存する extraItems には hayaoso_off を active:true で残す（止めてあった印も使う形に戻す・「見つかりません」で止めない）', !!rx && rx.bad.length === 0 && !!off && off.active === true && rx.items.length === saved.length, rx);
+      const X2 = mkX(EX.EXTRA_ITEMS_DEFAULT, EX.EXTRA_ITEMS_DEFAULT);
+      const rx2 = X2.readExSet();
+      t('印をまだ保存していない時は足さない（手当の設定の保存が足す）', !!rx2 && rx2.bad.length === 0 && !rx2.items.some((x) => x.code === 'hayaoso_off'));
+    }
 
     console.log('\n— 5. 設定の保存 —');
     const put = (vals, exs, cur, ex) => new Function('AL', 'EX', 'CUR', 'VALS', 'window', `

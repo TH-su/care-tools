@@ -820,6 +820,41 @@ console.log('勤怠の手当（kt_ の定義・締めの控えの額）');
   t('(h) 夜勤手当（回数）は割増の基礎に入る: 時間外 1250 → 1324', L(k8b, 'ot_out') === 1250 && L(k8, 'ot_out') === 1324, [L(k8b, 'ot_out'), L(k8, 'ot_out')]);
   const k9 = run(HP(), { schedInMin: 600, allow: ALLOW }, { allowanceDefs: [{ code: 'kt_night', name: '夜勤手当（回数）', sec: 'pay', calc: 'fixed', order: 1 }, { code: 'kt_foo', name: '架空', sec: 'pay', calc: 'count', order: 2 }] });
   t('(i) 数え方が回数でない kt_ と、知らない kt_ の code は勤怠の手当にしない（今までの手当の扱い）', C.ktCodeOf({ code: 'kt_night', calc: 'fixed' }) === null && C.ktCodeOf({ code: 'kt_foo', calc: 'count' }) === null && C.ktCodeOf({ code: 'kt_sunday_h', calc: 'count' }) === 'sunday_h' && !W(k9, 'allow_missing') && L(k9, 'fkt_night') === undefined);
+  /* 反証レビュー 2026-12-09 で足した場面（架空の額） */
+  const NIGHT_IN = Object.assign({}, TX, { includes_night_premium: true, overtime_base: false });   /* payroll.js の KT_DEFS の kt_night の既定と同じ */
+  const KDN = KD.map((d) => d.code === 'kt_night' ? Object.assign({}, d, { attrs: NIGHT_IN }) : d);
+  const AN = { imported: false, items: { night: { qty: 2, unit: 5000, amt: 10000 } }, total: 10000 };
+  const j1 = run(HP(), { schedInMin: 600, workMin: 600, nightMin: 240, allow: AN }, { allowanceDefs: KDN, settings: { night_premium: 'included' } });
+  t('(j) kt_night が深夜の割増を含む（includes_night_premium）・night_premium が included の時は深夜の上乗せを出さない', L(j1, 'fkt_night') === 10000 && L(j1, 'ot_night') === undefined && !W(j1, 'night_shortfall'), j1.lines.map((x) => x.code));
+  const j1b = run(HP(), { schedInMin: 600, workMin: 600, nightMin: 240, allow: AN }, { allowanceDefs: KD, settings: { night_premium: 'included' } });
+  t('(j) 深夜の割増を含まない kt_night（割増の基礎に入る）なら今までどおり深夜の上乗せを出す（単価 1000＋10000÷172＝1059・240分×0.25 → 1059）', L(j1b, 'ot_night') === 1059, L(j1b, 'ot_night'));
+  const j1c = run(HP(), { schedInMin: 600, workMin: 600, nightMin: 4800, allow: AN }, { allowanceDefs: KDN, settings: { night_premium: 'included' } });
+  t('(j) 含む夜勤手当（10000）より深夜の割増（4800分＝20000）が多い月は night_shortfall', L(j1c, 'ot_night') === undefined && W(j1c, 'night_shortfall'), j1c.warnings);
+  const j2 = run(HP(), { schedInMin: 600, allow: ALLOW, allowUnsaved: true }, { allowanceDefs: KD });
+  t('(k) 手当の設定を保存しないまま締めた月分（allowUnsaved）で勤怠の手当の行がある人は allow_unsaved（文）', W(j2, 'allow_unsaved') && j2.warnings.some((w) => w.code === 'allow_unsaved' && w.msg === '勤怠の手当の単価と対象を保存しないまま締めた月分です。勤怠管理の設定の『手当の単価と対象』を保存してから締め直してください') && L(j2, 'fkt_night') === 10000, j2.warnings);
+  const j2b = run(HP(), { schedInMin: 600, allow: { imported: false, items: {}, total: 0 }, allowUnsaved: true }, { allowanceDefs: KD });
+  t('(k) 勤怠の手当の行が無い人には allow_unsaved を出さない', !W(j2b, 'allow_unsaved'));
+  const j2c = run(HP(), { schedInMin: 600, allow: ALLOW }, { allowanceDefs: KD });
+  t('(k) 保存してから締めた月分（印なし）には出さない', !W(j2c, 'allow_unsaved'));
+  const j2d = run(HP(), { schedInMin: 600, allow: ALLOW, allowUnsaved: true }, { allowanceDefs: KD.map((d) => Object.assign({}, d, { hidden: true })) });
+  t('(k) 勤怠の手当の定義を全部隠した会社には出さない', !W(j2d, 'allow_unsaved'));
+  const MSG_M = '勤怠の手当が締めの控えにありません（手当を数えない画面で締めた月分です）。勤怠で締め直すと数えます。勤怠の手当は払っていません';
+  t('(l) 控えに手当が無い時の文（締めた日時が分からない＝止める側の allow_missing）', k3.warnings.some((w) => w.code === 'allow_missing' && w.msg === MSG_M), k3.warnings);
+  const j3 = run(HP(), { schedInMin: 600, lockedAt: '2026-12-08T23:59:59+09:00' }, { allowanceDefs: KD });
+  t('(l) 配信（2026-12-09 0:00）より前に締めた月分は allow_missing_old（知らせだけの文）・allow_missing は出さない', W(j3, 'allow_missing_old') && !W(j3, 'allow_missing') && j3.warnings.some((w) => w.code === 'allow_missing_old' && w.msg === 'この機能より前に締めた月分です。勤怠の手当は払っていません'), j3.warnings);
+  const j3b = run(HP(), { schedInMin: 600, lockedAt: '2026-12-09T00:00:00+09:00' }, { allowanceDefs: KD });
+  t('(l) 配信の時刻ちょうど以後に締めた月分は allow_missing（止める側）', W(j3b, 'allow_missing') && !W(j3b, 'allow_missing_old'));
+  const j3c = run(HP(), { schedInMin: 600, lockedAt: 'こわれた日時' }, { allowanceDefs: KD });
+  t('(l) 締めた日時が読めない時も allow_missing（止める側）', W(j3c, 'allow_missing') && !W(j3c, 'allow_missing_old'));
+  const j3d = run(HP(), { schedInMin: 600, lockedAt: '2026-11-17T09:00:00+09:00' }, { allowanceDefs: KD.map((d) => Object.assign({}, d, { hidden: true })) });
+  t('(l) 有効な勤怠の手当の定義が無い会社にはどちらも出さない', !W(j3d, 'allow_missing') && !W(j3d, 'allow_missing_old'));
+  const HY = { code: 'hy', name: '早遅手当', sec: 'pay', calc: 'fixed', order: 1, attrs: TX };
+  const j4 = run(HP({ allowances: [{ code: 'hy', amount: 1000 }] }), { schedInMin: 600, allow: ALLOW }, { allowanceDefs: [HY].concat(KD) });
+  t('(m) 勤怠の手当（fkt_hayaoso「早遅手当」）と同じ名前の給与の設定の手当の両方は dup_allow（止めない・名前を出す）', W(j4, 'dup_allow') && j4.warnings.some((w) => w.code === 'dup_allow' && w.msg === '同じ名前の手当が2つあります: 早遅手当') && L(j4, 'fhy') === 1000 && L(j4, 'fkt_hayaoso') === 900, j4.warnings);
+  const j4b = run(HP(), { schedInMin: 600, allow: ALLOW }, { allowanceDefs: KD, adjustments: [{ kind: 'pay', name: '早遅手当', amount: 100 }] });
+  t('(m) 同じ名前の調整の行は数えない（仮置き）', !W(j4b, 'dup_allow'));
+  const j4c = run(HP({ allowances: [{ code: 'hy', amount: 1000 }] }), { schedInMin: 600, allow: { imported: false, items: { night: { qty: 2, unit: 5000, amt: 10000 } }, total: 10000 } }, { allowanceDefs: [HY].concat(KD) });
+  t('(m) 勤怠の早遅手当の行が無い月は出さない', !W(j4c, 'dup_allow'));
 }
 
 /* 画面向けの口（2026-11-19 結びの段）。支給日の期待値は暦を手で確かめた値 */

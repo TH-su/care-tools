@@ -1898,7 +1898,7 @@
   function exSetHtml() {
     if (!exOn() || !exSt) return '';   /* 関数がまだ無い・まだ確かめていない時は出さない（確かめ終わったら描き直す） */
     exTouched = false;   /* 描き直したら触っていない状態から */
-    var saved = exItems(), list = saved || EX.copyDefault();
+    var saved = exItems(), list = (saved || EX.copyDefault()).filter(exManual);   /* 早遅手当なしの印（hayaoso_off）は表に出さない（readExSet が使うまま残す・反証レビュー 2026-12-09） */
     return '<div style="grid-column:1/-1" class="no-print"><h2 style="font-size:16px;margin:14px 0 8px">補助項目（日ごとに手で入れる項目）</h2>' +
       '<p class="help">個人の月で、日ごとに入れる項目です（移動距離・健診など）。月の集計の CSV（給与向け）の末尾に、使う項目ごとの月の合計の列が出ます。項目は消せません。使わなくなった項目は「使う」を外して止めます。コードは入れた行が使うので、保存した後は変えられません。単位と小数の桁は「数値＋単位」の時だけ使います（時間は時間と分で入れます）。' +
       (saved ? 'この月分に入れた行がある項目は、形を変えられません（変える時は止めて、新しいコードで足します）。' : '<b>まだ決めていません。下は初めの案です。案のまま使う時は下の「この案で補助項目を使い始める」を、直す時は欄を直して「設定を保存する」を押します（ほかの設定だけを保存しても、補助項目は決まりません）。</b>') + '</p>' +
@@ -1932,6 +1932,12 @@
     }
     var cl = EX.cleanExtraItems(raw);
     cl.bad.forEach(function (b) { bad.push('補助項目 ' + (rowNo[b.row - 1] || b.row) + ' 行目（' + (EX_BAD[b.why] || '形が違います') + '）'); });
+    /* 表に出さない早遅手当なしの印（hayaoso_off）は、保存済みならそのまま使う形で残す（消さない・止めない＝DB が印を断らないように・反証レビュー 2026-12-09） */
+    var offSaved = (exItems() || []).filter(function (x) { return x && !exManual(x); })[0];
+    if (offSaved && !cl.items.some(function (y) { return y.code === offSaved.code; })) {
+      cl.items.push(Object.assign({}, offSaved, { active: true }));
+      if (cl.items.length > EX.MAX_ITEMS) bad.push('補助項目（' + EX_BAD.max + '・表に出さない「早遅手当なし」を含みます）');
+    }
     (exItems() || []).forEach(function (x) { if (!bad.length && !cl.items.some(function (y) { return y.code === x.code; })) bad.push('保存済みの補助項目「' + EX.nameOf(x) + '」が見つかりません。読み直してください'); });
     return { items: cl.items, bad: bad };
   }
@@ -2176,8 +2182,9 @@
     var sid = el.getAttribute('data-sid'), date = el.getAttribute('data-date'), pay = el.checked;
     if (busy || isLocked() || !exReady()) { el.checked = !pay; return; }
     var cur = exSt.rows.filter(function (r) { return r.staff_id === sid && r.date === date && r.code === 'hayaoso_off'; }), p;
-    if (!pay) { if (cur.length) return; p = rpc('kintai_extra_put', { p_staff: sid, p_date: date, p_code: 'hayaoso_off', p_qty: 1, p_minutes: null, p_note: '早遅手当を付けない（同行など）' }); }
-    else { if (!cur.length) return; p = rpc('kintai_extra_void', { p_id: cur[0].id, p_reason: '早遅手当を付ける' }); }
+    /* 送るまでもない（もうその状態）時と、送って失敗した時は、補助項目を読み直して描き直す（✔︎ と記録をそろえる・反証レビュー 2026-12-09） */
+    if (!pay) { if (cur.length) { alDayReload(); return; } p = rpc('kintai_extra_put', { p_staff: sid, p_date: date, p_code: 'hayaoso_off', p_qty: 1, p_minutes: null, p_note: '早遅手当を付けない（同行など）' }); }
+    else { if (!cur.length) { alDayReload(); return; } p = rpc('kintai_extra_void', { p_id: cur[0].id, p_reason: '早遅手当を付ける' }); }
     busy = true; el.disabled = true;
     p.then(okOr).then(function () {
       busy = false; editsCache = null;
@@ -2187,13 +2194,21 @@
       busy = false; el.disabled = false; el.checked = !pay;
       if (!isNetErr(e) && !(e && e.kintai)) note('早遅手当の印', e);
       toast(e && e.kintai === 'badcode' ? '設定のタブの『手当の単価と対象』を一度保存してください' : exMsg(e));
+      alDayReload();
     });
+  }
+  /* 早遅手当の✔︎の後の読み直し: loadExtras は中身が同じだと描き直さないので、読み終えたら個人の月・手当のタブを描き直す */
+  function alDayReload() {
+    return loadExtras().then(function () { if (view === 'app' && !busy && !printAll && month && (tab === 'person' || tab === 'allow')) paint(); });
   }
   /* 締める直前: 補助項目をその場で読み直して手当を数え、控えに固める。部品が無い時は今までどおりの控え。読めない時は null（締めない） */
   function alLockSnap(my, atYm, cfg) {
     var snap = C.snapshotOf(month);
     if (!AL) return Promise.resolve(snap);
-    var mo = month, stamp = function (rows) { try { return AL.stamp(snap, AL.monthAllow(mo, cfg, rows)); } catch (e) { note('締める前の手当の数え', e); return null; } };   /* 数えられない時も締めない */
+    var mo = month, unsaved = !(cfg && Array.isArray(cfg.allowItems));   /* 手当の単価と対象をまだ一度も保存していない（初めの案で数える）＝控えに unsaved の印（給与が止める・反証レビュー 2026-12-09） */
+    var stamp = function (rows) {
+      try { var sn = AL.stamp(snap, AL.monthAllow(mo, cfg, rows)); if (sn && sn.allowCfg && unsaved) sn.allowCfg.unsaved = true; return sn; } catch (e) { note('締める前の手当の数え', e); return null; }   /* 数えられない時も締めない */
+    };
     /* 控え（exSt・exNoDb）を信じず、毎回その場で読み直す */
     return rpc('kintai_extras_get', { p_ym: atYm }).then(okOr).then(function (r) {
       if (my !== gen || atYm !== ym) return null;
@@ -3319,7 +3334,7 @@
   }
   function lockGo(btn) {
     if (busy || !dlgCtx || dlgCtx.mode !== 'lock' || dlgCtx.ym !== ym) return;
-    var shown = dlgCtx.fig, my = ++gen; busy = true;
+    var shown = dlgCtx.fig, my = ++gen, atYm = ym; busy = true;
     var restore = pressBusy(btn, '締めています…', $('g-dlg-f'));
     var fail = function (e, where) { busy = false; restore(); note(where, e); var m = $('e-msg'); if (m && $('g-dlg').open) m.textContent = msgOf(e); else toast(msgOf(e)); };
     rpc('kintai_month_get', { p_ym: ym }).then(okOr).then(function (d) {
@@ -3341,6 +3356,7 @@
       }
       /* 手当（kintai-allow.js）: 補助項目をその場で読み直して数え、控えに固める。読めない時は締めない（手当の無い控えで締めない・2026-12-08） */
       return alLockSnap(my, ym, rawCfg()).then(function (snap) {
+        if (atYm !== ym) { restore(); toast('月分が変わったため締めませんでした'); return; }   /* 月を変えた時は「読めなかった」と言わない（反証レビュー 2026-12-09・月の読み込みが busy を受け持つ） */
         if (my !== gen) return;
         if (!snap) { busy = false; restore(); alert('締めませんでした。補助項目（早遅手当なしの日・移動距離）を読めなかったため、手当を数えられません。通信（Wi-Fi）がつながっているかを確かめてから、もう一度「締める」を押してください。'); return; }
         return rpc('kintai_month_lock', { p_ym: ym, p_snapshot: snap }).then(okOr).then(function () { busy = false; closeDlg(); toast('締めました');

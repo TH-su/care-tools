@@ -92,7 +92,7 @@ t('確定済みの月は保存した（凍結した）明細を見せる', /func
 { /* 画面だけの止め（代表者の決定 2026-12-04）: 通勤手当（月の額）の手段か車の片道の距離が空（commute_input_missing）は確定させない。
      BLOCK_WARN（DB と同じ4つ）は変えず、UI_BLOCK_WARN に別に持つ。文の出し分けは仮置き */
   const blk = J.slice(J.indexOf('  var BLOCK_WARN'), J.indexOf('  function openConfirm('));
-  t('BLOCK_WARN は DB と同じ4つのまま・UI_BLOCK_WARN は commute_input_missing の1つ', /var BLOCK_WARN = \{ rate_missing: 1, emp_rate_missing: 1, tax_table_missing: 1, std_missing: 1 \};/.test(blk) && /var UI_BLOCK_WARN = \{ commute_input_missing: 1 \};/.test(blk) && !/commute_limit_unknown/.test(blk));
+  t('BLOCK_WARN は DB と同じ4つのまま・UI_BLOCK_WARN は commute_input_missing と勤怠の手当の2つ（allow_unsaved・allow_missing・2026-12-09 に足した）', /var BLOCK_WARN = \{ rate_missing: 1, emp_rate_missing: 1, tax_table_missing: 1, std_missing: 1 \};/.test(blk) && /var UI_BLOCK_WARN = \{ commute_input_missing: 1, allow_unsaved: 1, allow_missing: 1 \};/.test(blk) && !/commute_limit_unknown/.test(blk));
   const F = new Function('arr', blk + '\nreturn { blockWarns: blockWarns, blockSay: blockSay, isBlockWarn: isBlockWarn };')((v) => (Array.isArray(v) ? v : []));
   const cmOnly = [{ name: '甲山 一', warnings: [{ code: 'commute_input_missing', msg: 'c' }, { code: 'commute_limit_unknown', msg: 'u' }] }];
   const both = [{ name: '甲山 一', warnings: [{ code: 'commute_input_missing', msg: 'c' }] }, { name: '乙川 二', warnings: [{ code: 'std_missing', msg: 's' }] }];
@@ -101,6 +101,10 @@ t('確定済みの月は保存した（凍結した）明細を見せる', /func
   t('率表などの止めだけの時は今の文のまま（一字も変えない）', F.blockSay([{ name: 'x', warnings: [{ code: 'rate_missing' }] }], false) === '確定できない警告（率表・税額表・標準報酬が無い月）が残っているので、確定できません。設定を直してから計算し直してください。' &&
     F.blockSay([{ name: 'x', warnings: [{ code: 'rate_missing' }] }], true) === '確定していません。確定できない警告（率表・税額表・標準報酬が無い月）が残っています。設定を直してから計算し直してください。');
   t('両方ある時は今の文の後に通勤の1文を足す', F.blockSay(both, false) === '確定できない警告（率表・税額表・標準報酬が無い月）が残っているので、確定できません。設定を直してから計算し直してください。通勤手当の手段か片道の距離が空の人は、職員の給与設定で入れてから計算し直してください。');
+  const alOnly = [{ name: '甲山 一', warnings: [{ code: 'allow_unsaved', msg: 'u' }] }], alCm = [{ name: '甲山 一', warnings: [{ code: 'allow_missing', msg: 'm' }, { code: 'commute_input_missing', msg: 'c' }] }];
+  t('勤怠の手当の止め（allow_unsaved・allow_missing）だけの時は勤怠の手当の文だけ（通勤・率表の文を出さない・2026-12-09・文は仮置き）', F.blockSay(alOnly, false) === '確定できない警告（勤怠の手当の控え）が残っているので、確定できません。勤怠の手当の控えに止める知らせがある月分は、勤怠管理で締め直してから計算し直してください。' && /^確定していません。確定できない警告（勤怠の手当の控え）/.test(F.blockSay(alOnly, true)) && F.blockWarns(alOnly).join() === '甲山 一：u');
+  t('勤怠の手当と通勤の両方の時は通勤の文の後に勤怠の手当の1文を足す', /通勤手当の手段か片道の距離が空の人は、職員の給与設定で入れてから計算し直してください。勤怠の手当の控えに止める知らせがある月分は/.test(F.blockSay(alCm, false)) && !/率表/.test(F.blockSay(alCm, false)));
+  t('確定の窓の止めの帯にも勤怠の手当の文（勤怠の手当の止めがある時だけ）', /\(bk\.al \? esc\(BLOCK_AL_TEXT\) : ''\)/.test(oc));
   t('確定の窓: 止めない警告の一覧から外し（isBlockWarn）、率表の文は率表の止めがある時だけ・通勤の文は通勤の止めがある時だけ', /if \(!isBlockWarn\(w\)\) warns\.push/.test(oc) && /\(bk\.db \? '率表・税額表・標準報酬が足りないので/.test(oc) && /\(bk\.cm \? esc\(BLOCK_CM_TEXT\) : ''\)/.test(oc) && /data-act="confirm-go"' \+ \(blk\.length \? ' disabled' : ''\)/.test(oc));
   t('「確定する」の止め（押した時・読み直した後）も同じ出し分けの文', /if \(dlgCtx\.block \|\| blockWarns\(items\(\)\)\.length\) \{ say\(blockSay\(items\(\), false\)\); return; \}/.test(cg) && /if \(blockWarns\(now\)\.length\) \{ done\(\); closeDlg\(\); notice = \{ cls: 'ng', text: blockSay\(now, true\) \};/.test(cg) && cg.indexOf('blockWarns(now)') < cg.indexOf("rpc('payroll_run_confirm'"));
   t('DB が断った時の文（NG.blockwarn）は今のまま', /blockwarn: '確定できない警告（率表・税額表・標準報酬が無い月）が残っているので、確定できません。設定を直してから計算し直してください。',/.test(J));
@@ -309,7 +313,7 @@ console.log('\n— 給与専用の暗証番号（統合 0110・2026-11-20 代表
   /* ★支給日の欄（既定27・全角と「日」を受ける・空の知らせ・2026-11-24）で 2026-11-24.1 に上げたので、期待の版を改めた */
   { const J = fs.readFileSync(path.join(__dirname, '..', '..', 'payroll.js'), 'utf8');
     t('手当の月の上限（0146）: 欄は回数・日数・時間の手当だけに出し、入れた時と前に値があった時だけ cap を送る（空の人に鍵を足さない）', /calc \|\| 'fixed'\) !== 'fixed'/.test(J) && /if \(cx != null\) row\.cap = cx; else if \('cap' in row\) row\.cap = null;/.test(J)); }
-  t('payroll.js の版を上げた（2026-11-26・手順の段階の入った版・勤怠からの受け渡しで 2026-11-26.1・同じ版の枝と重ならないよう 2026-11-26.2・開いた時の自動の計算で 2026-11-26.3・ファイルの欄を描き直しで作り直さない直しで 2026-11-27・保存の穴の直しで 2026-11-28・main と重ならないよう 2026-11-28.5・暗証番号を違えられた回数の帯（0144）で、開いている PR と重ならないよう 2026-11-28.7・職員の項目を選んで書き出すで 2026-11-28.8・賞与のまとめて入れるで 2026-11-28.9・手当の月の上限（0146）で 2026-11-28.10・前月比更新レポートの項目ごとの差で 2026-11-29・所得税徴収高計算書の納付書の欄で 2026-11-29.2・事業所の都道府県の欄で 2026-12-03・通勤手当の入力が空の時の確定の止めで 2026-12-04・確定の止めの後に数え直した結果を今の計算にする反証レビューの直しで 2026-12-04.2・控除の印「賃金から外す」で 2026-12-05・freee と比べる時の数え直し（whatIf）で 2026-12-05.2・勤怠の手当（kt_）で 2026-12-08）', /payroll\.js\?v=2026-12-08"/.test(H));
+  t('payroll.js の版を上げた（2026-11-26・手順の段階の入った版・勤怠からの受け渡しで 2026-11-26.1・同じ版の枝と重ならないよう 2026-11-26.2・開いた時の自動の計算で 2026-11-26.3・ファイルの欄を描き直しで作り直さない直しで 2026-11-27・保存の穴の直しで 2026-11-28・main と重ならないよう 2026-11-28.5・暗証番号を違えられた回数の帯（0144）で、開いている PR と重ならないよう 2026-11-28.7・職員の項目を選んで書き出すで 2026-11-28.8・賞与のまとめて入れるで 2026-11-28.9・手当の月の上限（0146）で 2026-11-28.10・前月比更新レポートの項目ごとの差で 2026-11-29・所得税徴収高計算書の納付書の欄で 2026-11-29.2・事業所の都道府県の欄で 2026-12-03・通勤手当の入力が空の時の確定の止めで 2026-12-04・確定の止めの後に数え直した結果を今の計算にする反証レビューの直しで 2026-12-04.2・控除の印「賃金から外す」で 2026-12-05・freee と比べる時の数え直し（whatIf）で 2026-12-05.2・勤怠の手当（kt_）で 2026-12-08・手当の反証レビューの直しで 2026-12-09）', /payroll\.js\?v=2026-12-09"/.test(H));
 }
 
 console.log('\n— 年末調整のタブ（2026-11-23・ROOT-yearend.md の C） —');
@@ -324,7 +328,7 @@ console.log('\n— 年末調整のタブ（2026-11-23・ROOT-yearend.md の C）
   t('新しい5つの部品を payroll.js より前に ?v= つきで読む', iF > 0 && iYR > iF && iY > iYR && iW > iY && iU > iW && iP > iU, [iF, iYR, iY, iW, iU, iP]);
   /* ★賞与の入った main を取り込み 2026-11-23.6 に上げたので、期待の版を改めた */
   /* ★賞与の「freee と比べる」と累計へ入れる（2026-11-23・0124）で 2026-11-23.9 に上げたので、期待の版を改めた */
-  t('payroll.js の版を上げた（2026-11-26・勤怠からの受け渡しで 2026-11-26.1・同じ版の枝と重ならないよう 2026-11-26.2・開いた時の自動の計算で 2026-11-26.3・ファイルの欄を描き直しで作り直さない直しで 2026-11-27・保存の穴の直しで 2026-11-28・main と重ならないよう 2026-11-28.5・暗証番号を違えられた回数の帯（0144）で、開いている PR と重ならないよう 2026-11-28.7・職員の項目を選んで書き出すで 2026-11-28.8・賞与のまとめて入れるで 2026-11-28.9・手当の月の上限（0146）で 2026-11-28.10・前月比更新レポートの項目ごとの差で 2026-11-29・所得税徴収高計算書の納付書の欄で 2026-11-29.2・事業所の都道府県の欄で 2026-12-03・通勤手当の入力が空の時の確定の止めで 2026-12-04・確定の止めの後に数え直した結果を今の計算にする反証レビューの直しで 2026-12-04.2・控除の印「賃金から外す」で 2026-12-05・freee と比べる時の数え直し（whatIf）で 2026-12-05.2・勤怠の手当（kt_）で 2026-12-08）', /payroll\.js\?v=2026-12-08"/.test(H));
+  t('payroll.js の版を上げた（2026-11-26・勤怠からの受け渡しで 2026-11-26.1・同じ版の枝と重ならないよう 2026-11-26.2・開いた時の自動の計算で 2026-11-26.3・ファイルの欄を描き直しで作り直さない直しで 2026-11-27・保存の穴の直しで 2026-11-28・main と重ならないよう 2026-11-28.5・暗証番号を違えられた回数の帯（0144）で、開いている PR と重ならないよう 2026-11-28.7・職員の項目を選んで書き出すで 2026-11-28.8・賞与のまとめて入れるで 2026-11-28.9・手当の月の上限（0146）で 2026-11-28.10・前月比更新レポートの項目ごとの差で 2026-11-29・所得税徴収高計算書の納付書の欄で 2026-11-29.2・事業所の都道府県の欄で 2026-12-03・通勤手当の入力が空の時の確定の止めで 2026-12-04・確定の止めの後に数え直した結果を今の計算にする反証レビューの直しで 2026-12-04.2・控除の印「賃金から外す」で 2026-12-05・freee と比べる時の数え直し（whatIf）で 2026-12-05.2・勤怠の手当（kt_）で 2026-12-08・手当の反証レビューの直しで 2026-12-09）', /payroll\.js\?v=2026-12-09"/.test(H));
   t('描く物は PayrollYearEndUI.html(ctx)・無ければ「計算の部品が読み込めていません」', /else if \(tab === 'yearend'\) h = YEU\(\) \? YEU\(\)\.html\(yeCtx\(\)\) : '<div class="band ng" role="alert">計算の部品が読み込めていません。/.test(J));
   t('出来事は ye- で始まる act だけ・金額を隠している間は渡さない', /else if \(\/\^ye-\/\.test\(a\) && YEU\(\) && view === 'app' && !masked\) YEU\(\)\.onClick\(yeCtx\(\), a, b\);/.test(J)
     && /YEU\(\)\.onChange\(yeCtx\(\), e\.target\)/.test(J));
@@ -787,7 +791,7 @@ console.log('\n— 賞与の「freee と比べる」と、確定した賞与を�
   t('振込の所の印は対象外の人を差に数えず、比べた後に計算が変われば知らせる', /var n = c\.res\.pass \? 0 : c\.res\.diffCount \+ c\.res\.others;/.test(U) && /freee と比べた後に計算が変わりました/.test(U));
   t('「直す」に従業員番号の欄（20字まで・空なら前に値があった時だけ空に戻す）・A9 の人は比べる対象から外すと知らせる', /inp\('f-emp', '従業員番号（freee の番号）', d\.freee_emp_num/.test(J) && /else if \(empIn\) d\.freee_emp_num = empIn;/.test(J)
     && /else if \('freee_emp_num' in obj\(p\.data\)\) d\.freee_emp_num = null;/.test(J) && /比べる対象から外します/.test(J));
-  t('部品の版を上げた（freee-slips 2026-11-23.3・yearend-ui 2026-11-23.2・ファイルの欄の直しで yearend-ui 2026-11-27・通信切れで窓を残す直しで 2026-11-28・横持ちの賃金台帳と説明のつく差で両方 2026-12-05・勤怠の手当の差し引きで freee-slips 2026-12-08）', /payroll-freee-slips\.js\?v=2026-12-08"/.test(H) && /payroll-yearend-ui\.js\?v=2026-12-05"/.test(H));
+  t('部品の版を上げた（freee-slips 2026-11-23.3・yearend-ui 2026-11-23.2・ファイルの欄の直しで yearend-ui 2026-11-27・通信切れで窓を残す直しで 2026-11-28・横持ちの賃金台帳と説明のつく差で両方 2026-12-05・勤怠の手当の差し引きで freee-slips 2026-12-08・勤怠の手当の行のある項目は足さない直しで 2026-12-09）', /payroll-freee-slips\.js\?v=2026-12-09"/.test(H) && /payroll-yearend-ui\.js\?v=2026-12-05"/.test(H));
 }
 
 console.log('\n— 保存の後の読み直しで、保存していない「その月だけの調整」を黙って捨てない（2026-11-28・保存の穴の直し） —');
@@ -825,12 +829,32 @@ console.log('\n— 勤怠の手当（2026-12-08・kt_ の定義・締めの控�
   const none = P.attFromKintai(row0);
   t('attFromKintai: allow の無い行（この機能より前の控え・締めていない月の数え）は何も足さない', !('allow' in none) && !('allowBad' in none) && none.missing.indexOf('allow') < 0);
   t('attSame は allow を比べない（手当は sameAsSnapshot で確かめる）', P.attSame(P.attFromKintai(row0), okA));
-  t('勤怠の手当の知らせ（allow_missing・allow_imported・allow_bad・dup_commute・dup_night）は確定を止めない', ['allow_missing', 'allow_imported', 'allow_bad', 'dup_commute', 'dup_night'].every((c) => !P.isBlockWarn({ code: c })) && P.isBlockWarn({ code: 'rate_missing' }));
+  t('勤怠の手当の知らせ（allow_missing_old・allow_imported・allow_bad・dup_commute・dup_night・dup_allow）は確定を止めない・allow_missing と allow_unsaved は画面で止める（2026-12-09 に allow_missing を止める側へ変えた）', ['allow_missing_old', 'allow_imported', 'allow_bad', 'dup_commute', 'dup_night', 'dup_allow'].every((c) => !P.isBlockWarn({ code: c })) && P.isBlockWarn({ code: 'allow_missing' }) && P.isBlockWarn({ code: 'allow_unsaved' }) && P.isBlockWarn({ code: 'rate_missing' }));
   t('まとめて作る定義は7つ・code は kt_ ＋勤怠の手当の code・計算の部品が勤怠の手当と見なす', P.KT_DEFS.length === 7 && P.KT_DEFS.every((x) => require(path.join(ROOT, 'payroll-calc.js')).ktCodeOf({ code: x[0], calc: 'count', sec: 'pay' }) === x[0].slice(3)) && KA.CODES.every((c) => P.KT_DEFS.some((x) => x[0] === 'kt_' + c)));
   const kd = (c) => P.KT_DEFS.find((x) => x[0] === c)[2];
-  t('扱い（仮置き）: 通勤は所得税の外・社保と労保の内／移動距離はどれにも入れない／ほかは課税・割増の基礎', kd('kt_commute').income_tax === false && kd('kt_commute').social_ins === true && kd('kt_commute').labor_ins === true
-    && ['income_tax', 'social_ins', 'labor_ins', 'overtime_base'].every((k) => kd('kt_dist')[k] === false) && kd('kt_night').income_tax === true && kd('kt_night').overtime_base === true && kd('kt_night').includes_night_premium === false
+  t('扱い（仮置き）: 通勤は所得税の外・社保と労保の内／移動距離はどれにも入れない／夜勤手当（回数）は課税・深夜の割増を含む・割増の基礎に入れない（2026-12-09 に今の夜勤手当の定義へそろえた）／ほかは課税・割増の基礎', kd('kt_commute').income_tax === false && kd('kt_commute').social_ins === true && kd('kt_commute').labor_ins === true
+    && ['income_tax', 'social_ins', 'labor_ins', 'overtime_base'].every((k) => kd('kt_dist')[k] === false) && kd('kt_night').income_tax === true && kd('kt_night').social_ins === true && kd('kt_night').labor_ins === true && kd('kt_night').overtime_base === false && kd('kt_night').includes_night_premium === true
+    && kd('kt_hayaoso').overtime_base === true && kd('kt_hayaoso').includes_night_premium === false
     && P.KT_DEFS.every((x) => !('wage_out' in x[2])));
+  /* 反証レビュー 2026-12-09: 締めた日時と、手当の設定を保存しないまま締めた印（控えの allowCfg.unsaved）を att に渡す */
+  const snapU = { allowCfg: { allowItems: [], unsaved: true }, rows: [Object.assign({}, row0, { allow: { imported: false, items: { night: { qty: 1, unit: 5000, amt: 5000 } }, total: 5000 } }), Object.assign({}, row0, { staff_id: 's-2' })] };
+  const nbU = P.normBoot({ kintai: { locked: true, locked_at: '2026-12-10T09:00:00+09:00', summary_by_staff: snapU } });
+  t('normBoot: 控えの allowCfg.unsaved は allow のある人の att に allowUnsaved・締めた日時は lockedAt', nbU.kintai.summary_by_staff['s-1'].allowUnsaved === true && nbU.kintai.summary_by_staff['s-1'].lockedAt === '2026-12-10T09:00:00+09:00' && !nbU.kintai.summary_by_staff['s-2'].allowUnsaved && nbU.kintai.summary_by_staff['s-2'].lockedAt === '2026-12-10T09:00:00+09:00', nbU.kintai.summary_by_staff);
+  const nbS = P.normBoot({ kintai: { locked: true, summary_by_staff: { allowCfg: { allowItems: [] }, rows: snapU.rows } } });
+  t('normBoot: 保存してから締めた控え（印なし）・締めた日時の無い時は渡さない', !nbS.kintai.summary_by_staff['s-1'].allowUnsaved && !('lockedAt' in nbS.kintai.summary_by_staff['s-1']));
+  const PCx = require(path.join(ROOT, 'payroll-calc.js'));
+  const KDx = P.KT_DEFS.map((x, i) => ({ code: x[0], name: x[1], sec: 'pay', calc: 'count', order: i + 1, round: 'none', attrs: x[2] }));
+  const itU = PCx.computeItem({ ym: '2026-12', period: { from: '2026-12-01', to: '2026-12-31' }, payDate: '2026-12-25', settings: {}, profile: { pay_type: 'hourly', base: 1000, ins: {}, tax: { col: 'none' } }, allowanceDefs: KDx, att: nbU.kintai.summary_by_staff['s-1'], adjustments: [] });
+  t('normBoot の att で数えると allow_unsaved が出て、画面の確定を止める', itU.warnings.some((w) => w.code === 'allow_unsaved') && itU.warnings.some((w) => P.isBlockWarn(w)), itU.warnings);
+  const itM = PCx.computeItem({ ym: '2026-12', period: { from: '2026-12-01', to: '2026-12-31' }, payDate: '2026-12-25', settings: {}, profile: { pay_type: 'hourly', base: 1000, ins: {}, tax: { col: 'none' } }, allowanceDefs: KDx, att: nbU.kintai.summary_by_staff['s-2'], adjustments: [] });
+  const nbO = P.normBoot({ kintai: { locked: true, locked_at: '2026-11-17T09:00:00+09:00', summary_by_staff: { rows: [Object.assign({}, row0)] } } });
+  const itO = PCx.computeItem({ ym: '2026-11', period: { from: '2026-11-01', to: '2026-11-30' }, payDate: '2026-11-27', settings: {}, profile: { pay_type: 'hourly', base: 1000, ins: {}, tax: { col: 'none' } }, allowanceDefs: KDx, att: nbO.kintai.summary_by_staff['s-1'], adjustments: [] });
+  t('手当の無い控え: 配信より後に締めた月分は allow_missing で止め、前に締めた月分は allow_missing_old で止めない', itM.warnings.some((w) => w.code === 'allow_missing' && P.isBlockWarn(w)) && itO.warnings.some((w) => w.code === 'allow_missing_old' && !P.isBlockWarn(w)) && !itO.warnings.some((w) => w.code === 'allow_missing'), [itM.warnings, itO.warnings]);
+  /* 同じ名前の定義が別の code で既にある時は作らない */
+  const kmSrc = fnBody(J, 'ktMake', 'function alwGo'), ksn = fnBody(J, 'ktSameName', 'function ktMake');
+  const sameNm = new Function('bs', ksn + '\nreturn ktSameName;')({ allowances: [{ code: 'hayaoso', name: '早遅手当' }, { code: 'kt_night', name: '夜勤手当（回数）' }] });
+  t('まとめて作る: 同じ名前（KT_DEFS の名前）の定義が別の code である時は作らない・同じ code は今までどおり「ある」', sameNm(['kt_hayaoso', '早遅手当']) === true && sameNm(['kt_night', '夜勤手当（回数）']) === false && sameNm(['kt_sunday', '日曜出勤手当']) === false);
+  t('まとめて作る: 同じ名前の定義は作る一覧から外し「同じ名前の定義があるため作りませんでした: 名前」を知らせる（待つ間に増えた時も作らない）', /ktMissing\(\)\.filter\(function \(x\) \{ if \(ktSameName\(x\)\) \{ sameNm\.push\(x\[1\]\); return false; \}/.test(kmSrc) && /'同じ名前の定義があるため作りませんでした: ' \+ sameNm\.join\('、'\)/.test(kmSrc) && /if \(ktSameName\(x\)\) \{/.test(kmSrc) && /if \(skipTx\) say\(skipTx\);/.test(kmSrc) && /if \(!miss\.length\) \{ say\(skipTx \|\| /.test(kmSrc));
   const km = fnBody(J, 'ktMake', 'function alwGo');
   t('まとめて作るのは管理者だけ・確かめの窓の後・あるコードは作らない・p_rev 0 で1つずつ・数え方は回数・端数 none', /if \(!isAdmin\(\) \|\| busy \|\| !bs\) return;/.test(km) && km.indexOf('ask(') < km.indexOf("rpc('payroll_allowance_put'") && /alwOf\(x\[0\]\)\) return null;/.test(km)
     && /p_rev: 0/.test(km) && /calc: 'count'/.test(km) && /round: 'none'/.test(km) && /data-act="kt-make"/.test(fnBody(J, 'allowancesHtml', '/* 勤怠の手当の定義')) && /isAdmin\(\) \? ' <button type="button" class="btn" data-act="kt-make">/.test(J));
