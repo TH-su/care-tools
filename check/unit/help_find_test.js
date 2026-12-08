@@ -227,7 +227,12 @@ const today = C.jstDay(Date.now());
   t('探す入口は部品が読めるまで隠れている（hidden）・印刷しない', /<section class="cd" id="hf-box" aria-labelledby="h-find" hidden>/.test(H) && /@media print \{ #hf-box \{ display: none !important; \} \}/.test(H));
   t('入力欄は端末の自動の控え（autocomplete）を切る', /<input id="hf-q"[^>]*autocomplete="off"/.test(H));
   const F = read('help-find.js');
-  t('help-find.js が端末に書くのは su_help_q だけ（印と回数）', (F.match(/localStorage\.setItem\(/g) || []).length === 1 && /localStorage\.setItem\(QKEY, JSON\.stringify\(C\.bump\(/.test(F) && /var QKEY = 'su_help_q'/.test(F));
+  /* 2026-12-08 本人の決定 1 で、見つからなかった言葉が決まった語の一覧の語を含む時だけ、その語の印を su_help_w に足すようにした（打った文字は書かない） */
+  t('help-find.js が端末に書くのは su_help_q（印と回数）と su_help_w（一覧の語の印と回数）だけ',
+    (F.match(/localStorage\.setItem\(/g) || []).length === 2 && /localStorage\.setItem\(QKEY, JSON\.stringify\(C\.bump\(/.test(F) && /var QKEY = 'su_help_q', WKEY = 'su_help_w'/.test(F)
+    && /localStorage\.setItem\(WKEY, JSON\.stringify\(C\.bumpW\(cw, vid, /.test(F) && /var vid = C\.missWord\(q, window\.HelpVocab\);/.test(F));
+  t('help-find.js は探す時に節の言い換え（window.HelpAlias）を渡す（足した言い換えが画面で効く配線）',
+    /C\.search\(index, q, from, window\.HelpAlias\)/.test(F));
   t('help-find.js は通信しない', !/fetch\(|XMLHttpRequest|\.rpc\(|sendBeacon/.test(F));
   t('断りの文から来た時は数えない', /counted\[C\.norm\(tp\.label\)\] = 1;/.test(F));
   t('数えた言葉は組で持つ（A→B→A と戻っても A は1回・constructor なども数える）', /var counted = Object\.create\(null\);/.test(F) && /if \(!n \|\| counted\[n\]\) return;/.test(F));

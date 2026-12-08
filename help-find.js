@@ -6,7 +6,9 @@
  *   当てる規則と言葉のまとまりは help-find-calc.js（純関数）。結果は文字（textContent）だけで出す。
  * ★回数は中身なしで数える: 探すボタン・Enter・言葉の札・結果を押した時・入力欄を離れた時に、1つの言葉につき1回だけ、
  *   「当たった（まとまりの印）／見つからなかった（印 -）」をこの端末の控え su_help_q に足す。打った文字は控えにも住所にも残さない。
- *   控えはメニュー（su-help-send.js）がログインしている時に共通 DB（統合 0166）へ送る。この部品は通信しない。
+ *   見つからなかった言葉が決まった語の一覧（help-vocab.js）の語を含む時だけ、その語の印（v-…）も別の控え su_help_w に足す（2026-12-08 本人の決定 1）。
+ *   控えはメニュー（su-help-send.js）がログインしている時に共通 DB（統合 0166・語の印は統合 0184）へ送る。この部品は通信しない。
+ *   節の言い換え（help-alias.js）も当てる。
  * ★各画面の断りの文から help.html?t=<印>&why=<理由>&from=<画面> で来た時は、言葉を入れて探し、理由があればその理由の「どの画面でも出る断り」の見出しへ、
  *   無ければ来た画面の対処（見出しに当たったものだけ・無ければ共通の節）へ移る。
  *   この時は数えない（職員が打った言葉ではないため）。
@@ -15,7 +17,7 @@
 (function () {
   'use strict';
   var C = window.HelpFindCalc;
-  var QKEY = 'su_help_q', SHOW = 20;
+  var QKEY = 'su_help_q', WKEY = 'su_help_w', SHOW = 20;
   var $ = function (id) { return document.getElementById(id); };
   function note(e) { try { if (window.SUErrors && typeof SUErrors.note === 'function') SUErrors.note('使い方で探す', e); } catch (x) { /* 記録できなくても止めない */ } }
 
@@ -65,6 +67,14 @@
       var cur = {};
       try { cur = C.clean(JSON.parse(localStorage.getItem(QKEY) || '{}'), Date.now()); } catch (e) { cur = {}; }
       localStorage.setItem(QKEY, JSON.stringify(C.bump(cur, key, Date.now())));
+      if (key.k === 'miss' && typeof C.missWord === 'function') {
+        var vid = C.missWord(q, window.HelpVocab);
+        if (vid) {
+          var cw = {};
+          try { cw = C.cleanW(JSON.parse(localStorage.getItem(WKEY) || '{}'), Date.now()); } catch (e) { cw = {}; }
+          localStorage.setItem(WKEY, JSON.stringify(C.bumpW(cw, vid, Date.now())));
+        }
+      }
     } catch (e) { /* 数えられなくても探すのは止めない */ }
   }
 
@@ -74,7 +84,7 @@
     ol.textContent = ''; more.hidden = true;
     var n = C.norm(q);
     if (n.length < 2) { st.textContent = n.length ? '2文字以上で探します。' : ''; last = null; lastQ = ''; return null; }
-    var res = C.search(index, q, from);
+    var res = C.search(index, q, from, window.HelpAlias);
     last = res; lastQ = q;
     if (!res.list.length) {
       st.textContent = '「' + q.slice(0, 40) + '」に合う困りごとは見つかりませんでした。下の札から近いものを選ぶか、「不具合を報告」から知らせてください。';

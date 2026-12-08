@@ -9,6 +9,8 @@
  *   ログインしていない端末は控えたまま、次にログインした時に送る（9日より前の日の分はデータベースが受けないので捨てる）。
  *   送れた分だけを控えから引く（送っている間に増えた分は残る）。同じ端末の別のタブと同時に送らないよう、送る間は印（su_help_lock・タブの乱数と時刻だけ）を立てる。
  *   関数がまだ無い（データベースの準備前）時は黙って控えたまま残す。
+ * ★見つからなかった言葉の語の印の控え（su_help_w・{"日|v-印": 回数}・2026-12-08 本人の決定 1）は、続けて統合 0184 の help_miss_note へ送る。
+ *   送るのは {日, 語の印, 回数} だけ。関数が無い時は控えたまま。su_help_q の送りとは別に引く（片方が送れなくても、もう片方は送る）。
  * ★読み込むだけで効く・読み込めなくても画面は動く・例外を外に出さない・画面の動き・保存・通信には一切触れない。
  */
 (function (root) {
@@ -17,7 +19,7 @@
   var C = root.HelpFindCalc;
   root.SUHelpSend = { flush: function () {} };
   if (!C) return;
-  var QKEY = 'su_help_q', LKEY = 'su_help_lock', LOCK_MS = 60000, EVERY_MS = 600000, WAIT_MS = 90000;
+  var QKEY = 'su_help_q', WKEY = 'su_help_w', LKEY = 'su_help_lock', LOCK_MS = 60000, EVERY_MS = 600000, WAIT_MS = 90000;
   var me = String(Math.random()).slice(2, 12), sending = false;
   function note(e) { try { if (root.SUErrors && typeof root.SUErrors.note === 'function') root.SUErrors.note('su-help-send', e); } catch (x) { /* 何もしない */ } }
   function readQ() { try { return C.clean(JSON.parse(root.localStorage.getItem(QKEY) || '{}'), Date.now()); } catch (e) { return {}; } }
@@ -25,6 +27,14 @@
     try {
       if (Object.keys(q).length) root.localStorage.setItem(QKEY, JSON.stringify(q));
       else root.localStorage.removeItem(QKEY);
+    } catch (e) { /* 書けなくても画面は動く */ }
+  }
+  var hasW = typeof C.cleanW === 'function';
+  function readW() { try { return hasW ? C.cleanW(JSON.parse(root.localStorage.getItem(WKEY) || '{}'), Date.now()) : {}; } catch (e) { return {}; } }
+  function writeW(q) {
+    try {
+      if (Object.keys(q).length) root.localStorage.setItem(WKEY, JSON.stringify(q));
+      else root.localStorage.removeItem(WKEY);
     } catch (e) { /* 書けなくても画面は動く */ }
   }
   function lockOf() {
@@ -37,24 +47,34 @@
       if (sending) return;
       var A = root.SUAuth;
       if (!A || typeof A.client !== 'function') return;
-      if (!root.localStorage.getItem(QKEY)) return;
-      var q = readQ();
-      writeQ(q);   // 古い日・崩れた組を落とした形に書き直す
-      var batch = C.items(q);
-      if (!batch.length) return;
+      var hq = !!root.localStorage.getItem(QKEY), hw = hasW && !!root.localStorage.getItem(WKEY);
+      if (!hq && !hw) return;
+      var q = hq ? readQ() : {}, w = hw ? readW() : {};
+      if (hq) writeQ(q);   // 古い日・崩れた組を落とした形に書き直す
+      if (hw) writeW(w);
+      var batch = C.items(q), wbatch = hasW ? C.itemsW(w) : [];
+      if (!batch.length && !wbatch.length) return;
       var lk = lockOf(), now = Date.now();
       if (lk && lk.who !== me && now - lk.at >= 0 && now - lk.at < LOCK_MS) return;
       root.localStorage.setItem(LKEY, me + ':' + now);
       sending = true;
       var c = A.client();
+      var bad = function (r) { return r.error ? (/PGRST202|42883/.test(String(r.error.code || '')) ? 'missing' : 'error') : (!r.data || r.data.ok !== true ? 'ng' : ''); };
       Promise.resolve(c.auth.getSession()).then(function (s) {
-        if (!(s && s.data && s.data.session)) return null;   // ログインしていない＝控えたまま
-        return Promise.resolve(c.rpc('help_note', { p_items: batch }));
-      }).then(function (r) {
-        if (!r) return;
-        if (r.error) { if (!/PGRST202|42883/.test(String(r.error.code || ''))) note(new Error('help_note ' + String(r.error.code || '').slice(0, 20))); return; }
-        if (!r.data || r.data.ok !== true) return;
-        writeQ(C.subtract(readQ(), batch));   // 受けた行も捨てた行も、送った分は引く（捨てた行を何度も送らない）
+        if (!(s && s.data && s.data.session)) return false;   // ログインしていない＝控えたまま
+        var p1 = !batch.length ? Promise.resolve() : Promise.resolve(c.rpc('help_note', { p_items: batch })).then(function (r) {
+          var b = bad(r || {});
+          if (b === 'error') note(new Error('help_note ' + String(r.error.code || '').slice(0, 20)));
+          if (!b) writeQ(C.subtract(readQ(), batch));   // 受けた行も捨てた行も、送った分は引く（捨てた行を何度も送らない）
+        }).catch(note);
+        return p1.then(function () {
+          if (!wbatch.length) return;
+          return Promise.resolve(c.rpc('help_miss_note', { p_items: wbatch })).then(function (r) {
+            var b = bad(r || {});
+            if (b === 'error') note(new Error('help_miss_note ' + String(r.error.code || '').slice(0, 20)));
+            if (!b) writeW(C.subtractW(readW(), wbatch));
+          }).catch(note);
+        });
       }).catch(note).then(function () { sending = false; unlock(); });
     } catch (e) { sending = false; unlock(); note(e); }
   }

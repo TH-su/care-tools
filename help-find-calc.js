@@ -8,7 +8,12 @@
  *   見つからなかった時は印 '-' と回数だけ。打った文字そのものは控えにも送る行にも入れない（入力欄には氏名が打たれうるため）。
  *   控え（su_help_q）は {"日|hit|印": 回数, "日|miss|-": 回数} だけ（日は日本時間の YYYY-MM-DD・150組まで）。
  * ★各画面の断りの文から飛ぶ時は help.html?t=<印>&from=<画面> で開く（印は TOPICS にある値だけ・画面は英小文字と - だけ。それ以外は何もしない）。
- * 画面の動き・保存・通信には触れない。試験は check/unit/help_find_test.js。
+ * ★見つからなかった言葉は、決まった語の一覧（help-vocab.js・公開している画面のボタン・見出しなどの語だけ）の語を含む時だけ、
+ *   その語の印（v- と語から決まる7字までの英数字・vocabId）を別の控え su_help_w に {"日|印": 回数} で足す（2026-12-08 本人の決定 1）。
+ *   一覧に無い言葉は今までどおり印 '-' の回数だけ。打った文字・一覧に無い語は控えにも送る行にも入らない。
+ * ★節の言い換え（help-alias.js・毎週の定期タスク check/routine/weekly-help-alias.md が足す）: 打った言葉が言い換えの語を含む時は、
+ *   その節の困りごとを全部当てる。言い換えだけで当たった時の数える印は alias。
+ * 画面の動き・保存・通信には触れない。試験は check/unit/help_find_test.js・check/unit/help_alias_test.js。
  */
 (function (root) {
   'use strict';
@@ -104,16 +109,30 @@
     return t.toLowerCase().replace(/[\s　「」『』（）()［］[\]【】、。・，．,.!?！？:：;；"'“”‘’〜~…⚠️]/g, '');
   }
   /* 探す: 当たった索引の件を、来た画面の分 → 点の高い順 → 頁の順に並べる。{ list: [{i, sec, screen, title, score}], topics, terms } */
-  function search(index, q, from) {
-    var terms = termsOf(q), topics = topicsOf(q);
-    if (!terms.length) return { list: [], topics: topics, terms: [] };
-    var list = [];
+  /* 打った言葉が含む節の言い換え（[[語, 節], …]）→ { 節: 1 } */
+  function aliasSecs(q, alias) {
+    var n = norm(q), out = {}, hit = false;
+    if (n.length < 2 || !Array.isArray(alias)) return null;
+    alias.forEach(function (p) {
+      if (!Array.isArray(p) || typeof p[0] !== 'string' || typeof p[1] !== 'string') return;
+      var w = norm(p[0]);
+      if (w.length >= 2 && n.indexOf(w) >= 0) { out[p[1]] = 1; hit = true; }
+    });
+    return hit ? out : null;
+  }
+  /* alias は節の言い換え（help-alias.js の HelpAlias・省いてよい） */
+  function search(index, q, from, alias) {
+    var terms = termsOf(q), topics = topicsOf(q), as = aliasSecs(q, alias);
+    if (!terms.length) return { list: [], topics: topics, terms: [], alias: false };
+    var list = [], byAlias = false, byWord = false;
     (index || []).forEach(function (e) {
       var sc = 0, th = false;
       terms.forEach(function (t) {
         if (e.nt.indexOf(t.w) >= 0) { sc += t.own ? 5 : 3; th = true; }
         else if (e.nx.indexOf(t.w) >= 0) sc += t.own ? 2 : 1;
       });
+      if (sc > 0) byWord = true;
+      if (as && as[e.sec]) { sc += 2; byAlias = true; }
       if (sc > 0) list.push({ i: e.i, sec: e.sec, screen: e.screen, title: e.title, score: sc, title_hit: th });
     });
     list.sort(function (a, b) {
@@ -124,14 +143,86 @@
       if (a.score !== b.score) return b.score - a.score;
       return a.i - b.i;
     });
-    return { list: list, topics: topics, terms: terms.map(function (t) { return t.w; }) };
+    return { list: list, topics: topics, terms: terms.map(function (t) { return t.w; }), alias: byAlias && !byWord };
   }
   /* 数える印: 当たった時は {k:'hit', t: まとまりの印 か 'word'}、見つからなかった時は {k:'miss', t:'-'}。2字未満は数えない（null） */
   function countKey(q, res) {
     if (norm(q).length < 2) return null;
     if (!res || !res.list || !res.list.length) return { k: 'miss', t: '-' };
-    var t = res.topics && res.topics.length ? res.topics[0] : 'word';
+    var t = res.topics && res.topics.length ? res.topics[0] : res.alias ? 'alias' : 'word';
     return { k: 'hit', t: TOPIC_RE.test(t) ? t : 'word' };
+  }
+
+  /* ── 決まった語の一覧（help-vocab.js）の語の印 ──
+     印は語だけから決まる（一覧を作り直しても同じ語は同じ印・並びの番号は使わない）: 'v-' ＋ 正規化した語の FNV-1a 32bit を36進 */
+  var VID_RE = /^v-[0-9a-z]{1,7}$/;
+  function vocabId(w) {
+    var s = norm2(w), h = 0x811c9dc5;
+    for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    return 'v-' + (h >>> 0).toString(36);
+  }
+  /* 氏名・病名に当たりうる語（一覧にも言い換えにも入れない・判定できない時は入れない側）。
+     敬称・病名の終わり・病名に多い字・薬の剤形の語・数字の多い語 */
+  var DENY_RE = /(様|さん|殿|ちゃん|くん|病|症|炎|癌|がん|腫|疾患|梗塞|骨折|麻痺|まひ|認知|糖尿|血圧|障害|感染|ウイルス|陽性|陰性|錠|カプセル|散|顆粒|シロップ|軟膏|貼付|点眼|注射|mg|ml|μg)/i;
+  function denyWord(w) {
+    var s = norm2(w);
+    if (s.length < 2 || s.length > 12) return true;
+    if (DENY_RE.test(s)) return true;
+    if (/[0-9]{2,}/.test(s)) return true;
+    if (!/[^\x00-\x7f]/.test(s) && !/^[a-z][a-z0-9]{1,5}$/.test(s)) return true;   // 英字だけは短い決まった語（pdf・csv など）だけ
+    return false;
+  }
+  /* 見つからなかった言葉が含む一覧の語の印（いちばん長い語・同じ長さは一覧の先）。含まなければ ''。
+     vocab は [[語, 節の並び], …]（help-vocab.js の HelpVocab） */
+  function missWord(q, vocab) {
+    var n = norm(q), best = '', bw = '';
+    if (n.length < 2 || !Array.isArray(vocab)) return '';
+    vocab.forEach(function (p) {
+      var w = Array.isArray(p) ? norm2(p[0]) : '';
+      if (w.length >= 2 && w.length > bw.length && n.indexOf(w) >= 0 && !denyWord(w)) { bw = w; best = vocabId(w); }
+    });
+    return VID_RE.test(best) ? best : '';
+  }
+  /* 語の控え（su_help_w）: {"日|v-印": 回数}。形の合う組だけ・日の範囲と数の決まりは su_help_q と同じ */
+  function okKeyW(k) {
+    var p = String(k).split('|');
+    return p.length === 2 && /^\d{4}-\d{2}-\d{2}$/.test(p[0]) && VID_RE.test(p[1]) ? p : null;
+  }
+  function cleanW(q, now) {
+    var out = {}, n = 0, today = jstDay(now), oldest = jstDay(now - KEEP_DAYS * 86400000);
+    if (!q || typeof q !== 'object' || Array.isArray(q)) return out;
+    Object.keys(q).forEach(function (k) {
+      if (n >= MAX_KEYS) return;
+      var p = okKeyW(k), v = q[k];
+      if (!p || p[0] > today || p[0] < oldest) return;
+      if (typeof v !== 'number' || !isFinite(v) || v < 1 || Math.floor(v) !== v) return;
+      out[k] = Math.min(v, MAX_N); n++;
+    });
+    return out;
+  }
+  function bumpW(q, vid, now) {
+    var k = jstDay(now) + '|' + vid;
+    if (!okKeyW(k)) return q;
+    var out = {}, n = 0;
+    Object.keys(q || {}).forEach(function (x) { out[x] = q[x]; n++; });
+    if (out[k] == null && n >= MAX_KEYS) return out;
+    out[k] = Math.min((out[k] || 0) + 1, MAX_N);
+    return out;
+  }
+  /* 送る行（50行まで）: [{d, v, n}] */
+  function itemsW(q) {
+    return Object.keys(q || {}).sort().slice(0, 50).map(function (k) { var p = k.split('|'); return { d: p[0], v: p[1], n: q[k] }; });
+  }
+  function subtractW(q, sent) {
+    var out = {};
+    Object.keys(q || {}).forEach(function (k) { out[k] = q[k]; });
+    (sent || []).forEach(function (e) {
+      var k = e.d + '|' + e.v;
+      if (out[k] == null) return;
+      var left = out[k] - e.n;
+      if (left > 0) out[k] = left; else delete out[k];
+    });
+    return out;
   }
 
   /* ── 端末の控え（su_help_q）──
@@ -220,7 +311,8 @@
 
   var api = {
     TOPICS: TOPICS, GATE_TOPIC: GATE_TOPIC, GATE_DT: GATE_DT, BAND_DT: BAND_DT, whyDt: whyDt, topicById: topicById, norm: norm, stem: stem, topicsOf: topicsOf, termsOf: termsOf,
-    prep: prep, search: search, countKey: countKey, jstDay: jstDay, clean: clean, bump: bump, items: items, subtract: subtract,
+    prep: prep, search: search, aliasSecs: aliasSecs, countKey: countKey,
+    vocabId: vocabId, denyWord: denyWord, missWord: missWord, cleanW: cleanW, bumpW: bumpW, itemsW: itemsW, subtractW: subtractW, jstDay: jstDay, clean: clean, bump: bump, items: items, subtract: subtract,
     parseLink: parseLink, linkFor: linkFor
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -11,8 +11,10 @@
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-06">
 <link rel="preload" as="script" href="help-sec.js?v=2026-12-06">
-<link rel="preload" as="script" href="help-find-calc.js?v=2026-12-07">
-<link rel="preload" as="script" href="help-find.js?v=2026-12-06">
+<link rel="preload" as="script" href="help-find-calc.js?v=2026-12-08">
+<link rel="preload" as="script" href="help-vocab.js?v=2026-12-08">
+<link rel="preload" as="script" href="help-alias.js?v=2026-12-08">
+<link rel="preload" as="script" href="help-find.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-device-role.js?v=2026-11-08">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
@@ -129,6 +131,8 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
 <main>
   <!-- 困っていることから探す（2026-12-06 本人指示・文と位置は仮置き）。全画面の「よくある困りごと」を言葉で横断して引く（help-find.js・help-find-calc.js）。
        打った言葉は端末にも住所にも残さず、当たった／見つからなかった回数だけを数える（言葉のまとまりの印だけ・共通 DB 統合 0166）。
+       見つからなかった言葉が決まった語の一覧（help-vocab.js・画面のボタン・見出しの語）の語を含む時だけ、その語の印の回数も数える（統合 0184・2026-12-08 本人の決定 1）。
+       節の言い換え（help-alias.js）は毎週の定期タスクが前の週の上位から足す PR を作る。
        部品が読めない時は隠れたまま（下の画面ごとの使い方はそのまま読める） -->
   <section class="cd" id="hf-box" aria-labelledby="h-find" hidden>
     <h2 id="h-find" tabindex="-1">困っていることから探す</h2>
@@ -1818,8 +1822,11 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
 <!-- 住所の ?sec=<画面> から画面ごとの節へ飛ぶ（対応表 SEC にある値だけ・2026-11-13） -->
 <script src="help-sec.js?v=2026-12-06"></script>
 <!-- 困っていることから探す（2026-12-06 本人指示）。言葉のまとまりと当てる規則は help-find-calc.js -->
-<script src="help-find-calc.js?v=2026-12-07"></script>
-<script src="help-find.js?v=2026-12-06"></script>
+<script src="help-find-calc.js?v=2026-12-08"></script>
+<!-- 見つからなかった言葉を数える決まった語の一覧と、節の言い換え（2026-12-08 本人の決定 1・言い換えは毎週の定期タスクが足す） -->
+<script src="help-vocab.js?v=2026-12-08"></script>
+<script src="help-alias.js?v=2026-12-08"></script>
+<script src="help-find.js?v=2026-12-08"></script>
 <script src="su-device-role.js?v=2026-11-08" data-mode="show"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>
 <script src="su-report.js?v=2026-12-06.2" data-tool="使い方・困った時"></script>
