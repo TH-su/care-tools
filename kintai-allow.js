@@ -12,7 +12,10 @@
  *     sunday    日曜出勤        1日 × 単価   … 日曜日に働いた日（日曜の数え方が「日数」の人＝既定は社員）
  *     sunday_h  日曜出勤（時間） 時間 × 単価 … 日曜日の実働の分（日曜の数え方が「時間」の人＝既定はパート・臨時）。円未満は月の合計で切り上げ
  *     dist      移動距離        km × 単価    … 補助項目 dist（移動距離・km）の月の合計。円未満は切り上げ
- *   日付は勤務の日（塊の work_date＝夜勤は入りの日）で数える。
+ *   日付は勤務の日（塊の work_date＝夜勤は入りの日）で数える（土曜入りの夜勤は日曜に数えない・12/30 入りは年末年始に入らない＝仮置き）。
+ *   早出・遅出は数えた時刻（実際に働いた区間）で決め、1日に早出1回・遅出1回まで。夜勤の塊（遅番に続く夜勤入りも1つの夜勤）は数えない。
+ *   通勤は補助項目「健診通勤手当なし」の日を数えない。日曜の数え方の既定は雇用形態（パート・臨時・アルバイト＝時間、ほか＝日数）。
+ *   控えの単価の欄は表示のためだけ（sunday_h の数は分・単価は1時間の円、dist の額は切り上げ）。給与は額（amt）をそのまま払う。
  * ・締める時は人ごとの結果（allow）と、その時の入力（早遅手当なしの日・移動距離の合計）と設定を控え（snapshot）に固める。
  *   給与は控えの額を払い、確かめでは数え直した額と比べる（固めた入力で数え直す＝補助項目を読み直さない）
  * ・freee から月の集計を取り込んだ人は日の打刻が無いので数えない（imported の印と知らせ）
@@ -31,7 +34,7 @@
     { code: 'dist', name: '移動距離', unit: 'km', rate: 10, per: '1km' }
   ];
   var CODES = ITEMS.map(function (x) { return x.code; });
-  var OFF_CODE = 'hayaoso_off', DIST_CODE = 'dist';
+  var OFF_CODE = 'hayaoso_off', DIST_CODE = 'dist', NOCOMMUTE_CODE = 'checkup_nocommute';   /* 健診通勤手当なし（補助項目の初期の一覧にある）の日は通勤に数えない */
   /* 早遅手当なしの印を入れる補助項目（設定 extraItems に足す・DB 統合 0127 が code を確かめるため） */
   var OFF_ITEM = { code: OFF_CODE, name: '早遅手当なし', kind: 'count', unit: '', decimals: 0, active: true };
   var RATE_MAX = 100000, KM_MAX = 999.9, STAFF_MAX = 300;
@@ -81,14 +84,16 @@
   }
   function itemOf(code) { for (var i = 0; i < ITEMS.length; i++) if (ITEMS[i].code === code) return ITEMS[i]; return null; }
   /* 日曜の数え方（人ごとの設定 → 無ければ雇用区分: パート・臨時は時間、ほかは日数） */
+  var HOURLY_EMP = ['part', 'temp', 'パート', '臨時', 'アルバイト'];   /* シフトの職員の雇用形態は日本語（パート等）・職員マスタとつないだ人は英語（part 等）で入る */
   function sundayMode(staff, s) {
     if (s && s.sunday) return s.sunday;
     var e = staff && staff.employment;
-    return e === 'part' || e === 'temp' ? 'hour' : 'day';
+    return typeof e === 'string' && HOURLY_EMP.indexOf(e.trim()) >= 0 ? 'hour' : 'day';
   }
-  /* 塊の時刻（予定があれば予定・無ければ数えた時刻） */
+  /* 塊の時刻は数えた時刻（実際に働いた区間・予定より早い出勤は予定の開始から・認めた早出は打刻どおり）。
+     遅刻・早退した日は、その時刻で早出・遅出を決める（遅番を 15時で早退した日は遅出にしない・反証レビュー 2026-12-08） */
   function spanOf(b) {
-    var s = b.sched && b.schedStart != null ? b.schedStart : b.countStart, e = b.sched && b.schedEnd != null ? b.schedEnd : b.countEnd;
+    var s = b.countStart, e = b.countEnd;
     return s != null && e != null && e > s ? { s: s, e: e } : null;
   }
   /* 塊の早出・遅出（0〜2）: 夜勤でない・働いた塊だけ */
@@ -103,29 +108,34 @@
   /* 1人分を数える。person は computeMonth の people[i]（staff・days・sum）。inputs は { offDates:[日付], distKm:数 }（締めた控えから数え直す時もこの形）。
      返す: { imported, items:{ code:{ qty, unit, amt } }（数が0の項目は持たない）, total, offDates, distKm, notes:[], days:{ 日付:{ hayaoso, sunday, newyear, sundayMin, off } } } */
   function personAllow(person, cfgRaw, inputs) {
-    var cfg = isObj(cfgRaw) && Array.isArray(cfgRaw.items) ? cfgRaw : cleanConfig(cfgRaw);
+    var cfg = isObj(cfgRaw) && Array.isArray(cfgRaw.items) && isObj(cfgRaw.staff) && typeof cfgRaw.early === 'number' ? cfgRaw : cleanConfig(cfgRaw);
     var staff = (person && person.staff) || {}, sid = staff.staff_id, s = (sid && own(cfg.staff, sid)) ? cfg.staff[sid] : {};
     var off = dict(); (inputs && Array.isArray(inputs.offDates) ? inputs.offDates : []).forEach(function (d) { if (isDate(d)) off[d] = 1; });
+    var nocom = dict(); (inputs && Array.isArray(inputs.noCommuteDates) ? inputs.noCommuteDates : []).forEach(function (d) { if (isDate(d)) nocom[d] = 1; });
     var distKm = inputs && typeof inputs.distKm === 'number' && isFinite(inputs.distKm) && inputs.distKm > 0 ? Math.round(inputs.distKm * 100) / 100 : 0;
-    var out = { imported: false, items: {}, total: 0, offDates: Object.keys(off).sort(), distKm: distKm, notes: [], days: {} };
+    var out = { imported: false, items: {}, total: 0, offDates: Object.keys(off).sort(), noCommuteDates: Object.keys(nocom).sort(), distKm: distKm, sundayMode: null, notes: [], days: {} };
     if (person && person.sum && person.sum.imported) { out.imported = true; out.notes.push('freee から月の集計を取り込んだ人は、手当を自動で数えません'); return out; }
     if (s.none) { out.notes.push('手当の対象外の人です'); return out; }
     var act = dict(), rate = dict();
     cfg.items.forEach(function (x) { act[x.code] = x.active; rate[x.code] = x.rate; });
-    var q = { night: 0, hayaoso: 0, commute: 0, newyear: 0, sunday: 0, sunday_h: 0 }, smode = sundayMode(staff, s);
+    /* 日曜の数え方は締めた時の値を使う（控えから数え直す時は inputs.sundayMode・締めた後に雇用形態が変わっても止めない） */
+    var smode = inputs && SUNDAY_MODES.indexOf(inputs.sundayMode) >= 0 ? inputs.sundayMode : sundayMode(staff, s);
+    out.sundayMode = smode;
+    var q = { night: 0, hayaoso: 0, commute: 0, newyear: 0, sunday: 0, sunday_h: 0 };
     var days = (person && Array.isArray(person.days)) ? person.days : [];
     for (var i = 0; i < days.length; i++) {
       var d = days[i]; if (!d || !isDate(d.date)) continue;
       var bl = Array.isArray(d.blocks) ? d.blocks : [], worked = d.workMin > 0, dm = { hayaoso: 0, sunday: 0, newyear: 0, sundayMin: 0, off: !!off[d.date] };
+      var dE = 0, dL = 0;
       for (var j = 0; j < bl.length; j++) {
         var b = bl[j];
         if (b && b.night && b.workMin > 0) q.night++;
-        var ho = hayaosoOf(b, cfg); dm.hayaoso += ho.early + ho.late;
+        var ho = hayaosoOf(b, cfg); if (ho.early) dE = 1; if (ho.late) dL = 1;   /* 1日に早出1回・遅出1回まで（分かれた勤務・打ち間違いで2回にしない） */
       }
-      if (dm.off) dm.hayaoso = 0;
+      dm.hayaoso = dm.off ? 0 : dE + dL;
       q.hayaoso += dm.hayaoso;
       if (worked) {
-        q.commute++;
+        if (!nocom[d.date]) q.commute++;   /* 補助項目「健診通勤手当なし」の日は通勤に数えない */
         if (NEWYEAR.indexOf(d.date.slice(5)) >= 0) { dm.newyear = 1; q.newyear++; }
         if (dowOf(d.date) === 0) {
           if (smode === 'day') { dm.sunday = 1; q.sunday++; }
@@ -140,7 +150,7 @@
     put('hayaoso', q.hayaoso, rate.hayaoso, q.hayaoso * rate.hayaoso);
     /* 通勤: 1日の額＝距離×単価（円未満は四捨五入・1日ごと）× 出勤日数。距離が無い人は回数だけ出し、額は 0（給与の今の通勤手当を使う人） */
     if (act.commute && q.commute > 0) {
-      var perDay = s.km ? Math.round(s.km * rate.commute) : 0;
+      var perDay = s.km ? Math.round(Math.round(s.km * 10) * rate.commute / 10) : 0;   /* 0.1km 単位の整数で掛けてから割る（4.1km×15円＝61.5→62円を浮動小数で 61円にしない） */
       out.items.commute = { qty: q.commute, unit: perDay, amt: perDay * q.commute, km: s.km || null };
       out.total += perDay * q.commute;
       if (!s.km) out.notes.push('通勤の距離が未設定のため、通勤手当は回数だけです');
@@ -158,11 +168,12 @@
     (Array.isArray(rows) ? rows : []).forEach(function (r) {
       if (!r || r.voided_at || typeof r.staff_id !== 'string' || !isDate(r.date)) return;
       if (period && (r.date < period.from || r.date > period.to)) return;
-      var o = by[r.staff_id] || (by[r.staff_id] = { offDates: [], distKm: 0 }), n = Number(r.qty);
+      var o = by[r.staff_id] || (by[r.staff_id] = { offDates: [], noCommuteDates: [], distKm: 0 }), n = Number(r.qty);
       if (r.code === OFF_CODE && isFinite(n) && n > 0 && o.offDates.indexOf(r.date) < 0) o.offDates.push(r.date);
+      if (r.code === NOCOMMUTE_CODE && isFinite(n) && n > 0 && o.noCommuteDates.indexOf(r.date) < 0) o.noCommuteDates.push(r.date);
       if (r.code === DIST_CODE && isFinite(n) && n > 0) o.distKm = Math.round((o.distKm + n) * 100) / 100;
     });
-    Object.keys(by).forEach(function (k) { by[k].offDates.sort(); });
+    Object.keys(by).forEach(function (k) { by[k].offDates.sort(); by[k].noCommuteDates.sort(); });
     return by;
   }
   /* 月の全員分。返す: { cfg, people:{ sid: personAllow の結果 } } */
@@ -180,7 +191,7 @@
     snapshot.allowCfg = toConfig(res.cfg);
     snapshot.rows.forEach(function (r) {
       var a = r && res.people[r.staff_id]; if (!a) return;
-      r.allow = { imported: a.imported, items: a.items, total: a.total, offDates: a.offDates, distKm: a.distKm };
+      r.allow = { imported: a.imported, items: a.items, total: a.total, offDates: a.offDates, noCommuteDates: a.noCommuteDates, distKm: a.distKm, sundayMode: a.sundayMode };
     });
     return snapshot;
   }
@@ -200,7 +211,7 @@
   /* 控えの行と、数え直した人（computeMonth の people[i]）を比べる。控えの入力（早遅手当なしの日・移動距離）と設定で数え直す。返す: true＝同じ */
   function sameAsSnapshot(row, person, snapCfg) {
     var a = row && row.allow; if (!isObj(a)) return true;   /* この版より前の控え（手当なし）は比べない */
-    var re = personAllow(person, cleanConfig(snapCfg), { offDates: a.offDates, distKm: a.distKm });
+    var re = personAllow(person, cleanConfig(snapCfg), { offDates: a.offDates, noCommuteDates: a.noCommuteDates, distKm: a.distKm, sundayMode: a.sundayMode });
     var x = readRow(row); if (!x) return false;
     if (x.imported !== re.imported) return false;
     var ka = Object.keys(x.items).sort(), kb = Object.keys(re.items).sort();
@@ -221,7 +232,7 @@
     return list;
   }
 
-  var api = { ITEMS: ITEMS, CODES: CODES, OFF_CODE: OFF_CODE, OFF_ITEM: OFF_ITEM, DIST_CODE: DIST_CODE, EARLY_DEF: EARLY_DEF, LATE_DEF: LATE_DEF,
+  var api = { ITEMS: ITEMS, CODES: CODES, OFF_CODE: OFF_CODE, NOCOMMUTE_CODE: NOCOMMUTE_CODE, HOURLY_EMP: HOURLY_EMP, OFF_ITEM: OFF_ITEM, DIST_CODE: DIST_CODE, EARLY_DEF: EARLY_DEF, LATE_DEF: LATE_DEF,
     SUNDAY_MODES: SUNDAY_MODES, RATE_MAX: RATE_MAX, KM_MAX: KM_MAX,
     cleanConfig: cleanConfig, toConfig: toConfig, itemOf: itemOf, sundayMode: sundayMode, hayaosoOf: hayaosoOf, hm: hm, hmText: hmText,
     personAllow: personAllow, inputsFromExtras: inputsFromExtras, monthAllow: monthAllow, stamp: stamp, readRow: readRow, sameAsSnapshot: sameAsSnapshot, withOffItem: withOffItem };

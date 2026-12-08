@@ -31,7 +31,7 @@ const STAFF = [
 ];
 const K_STAFF = [
   { staff_id: 'sA01', name: '架空 一', office: 'facility', emp_code: '9101', employment: 'regular' },
-  { staff_id: 'sA02', name: '架空 二', office: 'facility', emp_code: '9102', employment: 'part' }
+  { staff_id: 'sA02', name: '架空 二', office: 'facility', emp_code: '9102', employment: 'パート' }
 ];
 function sched(c1, c2, next) {
   return C.buildSchedule({ ym: YM, plan: { cells: { sA01: c1 || {}, sA02: c2 || {} } }, nextPlan: next || {}, staff: STAFF, symbols: Sym.DEFAULT_SYMBOLS, settings: { breakThresholdH: 6, breakH: 1, nightBreakH: 2 } }).rows;
@@ -154,6 +154,29 @@ t('無ければ足す（今の一覧の後ろ）', JSON.stringify(A.withOffItem(
 t('設定に一覧が無ければ初期の一覧に足す', A.withOffItem(undefined, [{ code: 'dist' }]).length === 2);
 t('もう使える形であれば null（書かない）', A.withOffItem([{ code: 'hayaoso_off', kind: 'count', active: true }]) === null);
 t('止めてあれば使える形に戻す', A.withOffItem([{ code: 'hayaoso_off', kind: 'count', active: false }])[0].active === true);
+
+console.log('\n— 8. 反証レビュー（2026-12-08）の直し —');
+t('雇用形態は日本語（シフトの職員）と英語（職員マスタとつないだ人）のどちらでも読む', A.sundayMode({ employment: 'パート' }, {}) === 'hour' && A.sundayMode({ employment: 'part' }, {}) === 'hour' && A.sundayMode({ employment: '臨時' }, {}) === 'hour' && A.sundayMode({ employment: '正社員' }, {}) === 'day' && A.sundayMode({}, {}) === 'day');
+/* 遅番（12〜21時）を 15時で早退・早番（7〜16時）を 9:30 に遅刻した日は数えない */
+const mLe = month(sched({ 2: '遅', 3: '早' }), [].concat(work('sA01', '2026-12-02', '12:00', '15:00'), work('sA01', '2026-12-03', '9:30', '16:00')));
+t('早退した遅番・遅刻した早番は数えない（実際に働いた時刻で決める）', !A.personAllow(person(mLe, 'sA01'), {}, null).items.hayaoso, A.personAllow(person(mLe, 'sA01'), {}, null).items);
+/* 予定の無い日の打ち間違い 6:50〜6:55 と 7:00〜16:00 でも早出は1回 */
+const mDup = month(sched({}), [].concat(work('sA01', '2026-12-10', '6:50', '6:55'), work('sA01', '2026-12-10', '7:00', '16:00')));
+const rDup = A.personAllow(person(mDup, 'sA01'), {}, null);
+t('1日に早出は1回まで（分かれた勤務・打ち間違い）', rDup.items.hayaoso && rDup.items.hayaoso.qty === 1, rDup.items);
+/* 締めた後に雇用形態が変わっても、控えの日曜の数え方で数え直す */
+const resP = A.monthAllow(m3, {}, []);
+const snP = A.stamp(C.snapshotOf(m3), resP), rowP = snP.rows.find((r) => r.staff_id === 'sA02');
+const pChanged = Object.assign({}, person(m3, 'sA02'), { staff: Object.assign({}, person(m3, 'sA02').staff, { employment: '正社員' }) });
+t('控えに日曜の数え方を固める（hour）・締めた後に正社員へ変わっても数え直しは同じ', rowP.allow.sundayMode === 'hour' && A.sameAsSnapshot(rowP, pChanged, snP.allowCfg) === true);
+/* 通勤の1日の額の端数: 4.1km×15円＝61.5→62円 */
+const rKm = A.personAllow(p1, { allowItems: [{ code: 'commute', rate: 15 }], allowStaff: { sA01: { km: 4.1 } } }, null);
+t('通勤 4.1km×15円＝62円（浮動小数で 61円にしない）', rKm.items.commute.unit === 62, rKm.items.commute);
+/* 健診通勤手当なし の日は通勤に数えない */
+const inpN = A.inputsFromExtras([{ staff_id: 'sA01', code: 'checkup_nocommute', date: '2026-12-01', qty: 1 }], m.period);
+const rN = A.personAllow(p1, {}, inpN.sA01);
+t('補助項目「健診通勤手当なし」の日は通勤に数えない（5日→4日）', rN.items.commute.qty === 4 && rN.noCommuteDates[0] === '2026-12-01', rN.items.commute);
+t('掃除していない items だけの設定でも落ちない', (() => { try { A.personAllow(p1, { items: [] }, null); return true; } catch (e) { return false; } })());
 
 console.log('\n合計: ' + pass + ' 件合格 / ' + fail + ' 件不合格');
 process.exit(fail ? 1 : 0);
