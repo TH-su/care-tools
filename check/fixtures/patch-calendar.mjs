@@ -9,6 +9,8 @@
  * ★架空データだけ（CLAUDE.md §2-1）。氏名は架空の見本の語。
  * ★月は撮影の固定時刻（lib.FIXED_TIME＝2026-01-14）の月。開始日はその月の中に決め打ち（撮るたびに変わらない）。
  * ★施設情報は撮影の道具が配る見本のまま（1枚目 month は kinds を書かない施設の紙として、直す前と画素で比べ続ける・差分の審査 2026-11-17）。
+ * ★設定の欄はログインしている端末でしか使えない（2026-12-08 本人指示）。prepare の最初に架空のログイン（ページの中だけ・通信しない・prepare は文字としてページへ送られるので各 prepare の中に書く）を入れ、
+ *   欄が使えるようになってから入れる。紙の中身は今までと同じ。
  *   2枚目（kind2）は別の種類（6か所）を選んだ方の紙。ページの中で施設情報の部品の section に kinds（架空の薬の名前）を足し、
  *   印刷のボタン（印刷の窓は開かない）で画面に施設情報を読み直させてから、種類を選ぶ（2026-11-17 PC-02）。
  */
@@ -24,6 +26,13 @@ export const sheets = [
   { key: 'month', arg: { name: '架空 一郎', start: '2026-01-05', no: '3' }, ready: '#weeks .cell',
     /* ページの中で動く。氏名を入れ、開始日と貼る場所を選ぶ（画面の change の動きで紙が組み直る） */
     prepare: async (a) => {
+      if (!(await (async () => {   /* 架空のログイン（アカウント staff01・ページの中だけ・通信しない）を入れ、ログインの確かめをやり直させ、設定の欄が使えるまで待つ */
+        try { localStorage.setItem('sb-check-auth-token', '{}'); } catch (e) { return false; }
+        window.SUAuth = { check: () => Promise.resolve({ status: 'ok', email: 'staff01@example.com', label: '職員甲', role: 'office' }) };
+        window.dispatchEvent(new StorageEvent('storage', { key: 'sb-check-auth-token' }));
+        for (let i = 0; i < 50; i++) { const n = document.getElementById('no'); if (n && !n.disabled) return true; await new Promise((r) => setTimeout(r, 100)); }
+        return false;
+      })())) return false;
       const nm = document.getElementById('nm'), st = document.getElementById('st'), no = document.getElementById('no');
       if (!nm || !st || !no) return false;
       nm.value = a.name; nm.dispatchEvent(new Event('input', { bubbles: true }));
@@ -37,6 +46,13 @@ export const sheets = [
   { key: 'kind2', arg: { name: '架空 二郎', kind: '2', start: '2026-01-05', no: '4', kinds: KINDS }, ready: '#weeks .cell',
     prepare: async (a) => {
       /* 施設情報が届くのを待ってから、その方の施設情報に kinds だけを足す（見本そのものは変えない） */
+      if (!(await (async () => {   /* 架空のログイン（アカウント staff01・ページの中だけ・通信しない）を入れ、ログインの確かめをやり直させ、設定の欄が使えるまで待つ */
+        try { localStorage.setItem('sb-check-auth-token', '{}'); } catch (e) { return false; }
+        window.SUAuth = { check: () => Promise.resolve({ status: 'ok', email: 'staff01@example.com', label: '職員甲', role: 'office' }) };
+        window.dispatchEvent(new StorageEvent('storage', { key: 'sb-check-auth-token' }));
+        for (let i = 0; i < 50; i++) { const n = document.getElementById('no'); if (n && !n.disabled) return true; await new Promise((r) => setTimeout(r, 100)); }
+        return false;
+      })())) return false;
       for (let i = 0; i < 50 && !(window.SUFacility && window.SUFacility.ready()); i++) await new Promise((r) => setTimeout(r, 100));
       if (!window.SUFacility || !window.SUFacility.ready()) return false;
       const F = window.SUFacility, orig = F.section.bind(F);

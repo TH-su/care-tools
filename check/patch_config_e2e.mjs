@@ -46,6 +46,13 @@ async function open(fp, opts = {}) {
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, (r) => r.abort());
   /* 既定はその月の中に開始日を置いた手入力の設定（ますに図が出る）。storage を渡した時はそれだけ */
   const st = Object.assign({ su_device_role: 'office' }, opts.storage === undefined ? { apc2_start: '2026-01-05', apc2_no: '3', apc2_prev: '2' } : opts.storage);
+  /* 既定はログインしている事務所PC（設定した人をログインのアカウントで残す・2026-12-08 本人指示）。opts.login === false でログインしていない端末 */
+  if (opts.login !== false) {
+    await ctx.addInitScript((ms) => {
+      localStorage.setItem('sb-check-auth-token', '{}');
+      window.SUAuth = { check: () => new Promise((ok) => setTimeout(() => ok({ status: 'ok', email: 'staff01@example.com', label: '職員甲', role: 'office' }), ms)) };
+    }, opts.loginDelay || 0);
+  }
   await ctx.addInitScript((s) => {
     for (const k of Object.keys(s)) localStorage.setItem(k, s[k]);
     window.__printed = 0; window.__alerts = [];
@@ -365,6 +372,48 @@ try {
     const L = await look(o.p);
     t('記号の入った名前は文字のまま出る（タグとして読まない）', L.drug === '架空"&テープ／2箇所' && L.noOpts[0] === '1番（左&右"1）' && L.guideTexts.indexOf('左&1') >= 0 && !/<b>|<script/.test(L.drugHtml.replace(/<sup>®<\/sup>/, '')), L);
     await o.ctx.close();
+  }
+
+  /* 8. ログインしていない端末では設定（貼る印）を付けられない・記録者はログインのアカウント（2026-12-08 本人指示） */
+  {
+    const res = JSON.stringify({ v: 1, r: { X1: { start: '2026-01-05', no: 4, prev: 3, by: '職員甲（staff01）', at: '2026-01-05T09:00:00.000Z' } } });
+    const o = await open(sample, { login: false, storage: { apc2_start: '2026-01-05', apc2_no: '3', apc2_prev: '2', su_residents_common: roster2(['X1']), apc2_res: res } });
+    const before = await o.p.evaluate(() => JSON.stringify(['apc2_start', 'apc2_no', 'apc2_prev', 'apc2_setby', 'apc2_res', 'apc2_mkind', 'apc2_m2', 'apc2_res_moved'].map((k) => localStorage.getItem(k))));
+    const dis = await o.p.evaluate(() => ['#st', '#no', '#pv'].map((s) => document.querySelector(s).disabled));
+    const hint = await o.p.textContent('#sthint');
+    t('ログインなし: 開始日・場所・前日の欄が止まる', dis.every(Boolean), dis);
+    t('ログインなし: 帯で「ログインしてから入れてください」と知らせる', /ログインしてから入れてください/.test(hint), hint);
+    /* 止めた欄を外から動かしても（念のため）端末に書かない・入居者を選んでも書かない */
+    await o.p.evaluate(() => { const n = document.querySelector('#no'); n.disabled = false; n.value = '6'; n.dispatchEvent(new Event('change')); });
+    await o.p.selectOption('#rs', 'X1');
+    await o.p.evaluate(() => { const n = document.querySelector('#no'); n.disabled = false; n.value = '7'; n.dispatchEvent(new Event('change')); });
+    const after = await o.p.evaluate(() => JSON.stringify(['apc2_start', 'apc2_no', 'apc2_prev', 'apc2_setby', 'apc2_res', 'apc2_mkind', 'apc2_m2', 'apc2_res_moved'].map((k) => localStorage.getItem(k))));
+    t('ログインなし: 手入力も入居者ごとの設定も書かない', before === after, [before, after]);
+    t('ログインなし: 表示は保存してある値のまま（入居者 X1 は4番）', (await o.p.inputValue('#no')) === '4');
+    t('ログインなし: 印刷はできる（読むのは今までどおり）', !(await o.p.evaluate(() => document.querySelector('#print').disabled)));
+    t('ログインなし: 画面の例外 0', o.errs.length === 0, o.errs);
+    await o.ctx.close();
+
+    const g = await open(sample, { storage: { apc2_start: '2026-01-05', apc2_no: '3', apc2_prev: '2' } });
+    t('ログインあり: 欄は使える', !(await g.p.evaluate(() => document.querySelector('#no').disabled)));
+    await g.p.selectOption('#no', '5');
+    const sb = await g.p.evaluate(() => JSON.parse(localStorage.getItem('apc2_setby') || 'null'));
+    t('ログインあり: 書いて、記録者はログインのアカウントの名前（端末の用途ではない）', (await g.p.evaluate(() => localStorage.getItem('apc2_no'))) === '5' && sb && sb.by === '職員甲（staff01）', sb);
+    await g.ctx.close();
+
+    /* 確かめている途中 → ログインあり（確かめが1.5秒かかる）・開いたままログアウト */
+    const w = await open(sample, { loginDelay: 1500, wait: 200, storage: { apc2_start: '2026-01-05', apc2_no: '3', apc2_prev: '2' } });
+    const h0 = await w.p.textContent('#sthint'), d0 = await w.p.evaluate(() => document.querySelector('#no').disabled);
+    t('確かめている途中は欄を止め「確かめています」と出す', d0 && /確かめています/.test(h0), h0);
+    await w.p.waitForTimeout(1800);
+    t('確かめ終わったら欄が使える・帯は消える', !(await w.p.evaluate(() => document.querySelector('#no').disabled)) && !/ログイン/.test(await w.p.textContent('#sthint')));
+    await w.p.evaluate(() => { localStorage.removeItem('sb-check-auth-token'); window.dispatchEvent(new StorageEvent('storage', { key: 'sb-check-auth-token' })); });
+    await w.p.waitForTimeout(200);
+    const k0 = await w.p.evaluate(() => localStorage.getItem('apc2_no'));
+    await w.p.evaluate(() => { const n = document.querySelector('#no'); n.disabled = false; n.value = '6'; n.dispatchEvent(new Event('change')); });
+    t('開いたままログアウトしたら欄が止まり、書かない', (await w.p.evaluate(() => document.querySelector('#no').disabled)) && (await w.p.evaluate(() => localStorage.getItem('apc2_no'))) === k0 && /ログインしてから入れてください/.test(await w.p.textContent('#sthint')));
+    t('途中の場面: 画面の例外 0', w.errs.length === 0, w.errs);
+    await w.ctx.close();
   }
 } finally {
   await browser.close();
