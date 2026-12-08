@@ -248,6 +248,7 @@
 # 事故報告書の画面と純関数（2026-11-28 本人指示）。コードのみ公開。報告書は共通ログインのデータベース（事務所・管理者だけ）にあり、端末には残さない
 !/accident-report.html
 !/accident-report-calc.js
+!/accident-hy.js
 # 勤怠管理の画面・打刻の画面・純関数（2026-11-18 本人指示）。コードのみ公開。職員・打刻の記録は共通ログインのデータベースにあり、
 # 端末には UI の状態と、通信できない時の打刻の控え（番号・種類・時刻だけ・名前なし）しか残さない。shift-symbols.js はシフトアプリの記号の解釈の写し
 !/kintai.html
@@ -379,6 +380,7 @@
 !/help-stats.js
 !/check/help_find_e2e.mjs
 !/check/accident_measures_e2e.mjs
+!/check/accident_hiyari_e2e.mjs
 !/help-img/
 /help-img/*
 !/help-img/*.webp

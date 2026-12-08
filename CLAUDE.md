@@ -82,7 +82,7 @@ GitHub Pages で公開している **公開リポジトリ** です。読み手�
 | 採用管理 | `ats.html`（応募から入職までの記録・事務所PCで管理者＋2段階認証だけ。試験は `check/unit/ats_page_test.js`）・`ats-calc.js`（取り込み・段階の判定・職員マスタへ送る項目・登録できたかの判定・集計・メールから読んだ応募の知らせのまとめの純関数。試験は `check/unit/ats_calc_test.js`） |
 | 設備・修繕の記録 | `equip-log.html` + `equip-calc.js`（設備・備品と対応の記録・事務所PCで事務所・管理者だけ・記録と添付は共通 DB だけ）。部品と試験の一覧と決まりは `.claude/rules/equip-log.md` |
 | 受診連絡 | `hospital-visit.html` + `hospital-visit-calc.js`・`hv-med-*.js`・`rm-hvmed.js`（受診の手紙と結果・事務所PCで事務所・管理者だけ・入居者の名簿と医療の欄は端末に残さない・外部の AI へ送らない・保存先は共通 DB（統合 0137・0158）だけ）。部品と試験の一覧は `.claude/rules/hospital-visit.md` |
-| 事故報告書 | `accident-report.html` + `accident-report-calc.js`（行政へ出す事故報告書・事務所PCで事務所・管理者だけ・保存先は共通 DB（統合 0141）だけ・外部の AI へ送らない）。部品と試験の一覧は `.claude/rules/accident-report.md` |
+| 事故報告書 | `accident-report.html` + `accident-report-calc.js`（行政へ出す事故報告書・事務所PCで事務所・管理者だけ・保存先は共通 DB（統合 0141）だけ・外部の AI へ送らない）・`accident-hy.js`（同じ画面のヒヤリハット・現場の端末からも書け、現場は自分が書いた分だけを見て事故報告書は読まない・保存先は共通 DB（統合 0187）だけ・本人指示 2026-12-08）。部品と試験の一覧は `.claude/rules/accident-report.md` |
 | 勤怠管理 | `kintai-clock.html`（打刻）・`kintai.html`（事務所PCの管理画面）・`kintai-self.html`（自分の勤怠）と `kintai-*.js` の部品。部品と試験の一覧は `.claude/rules/kintai.md`・保存先は共通 DB |
 | 給与 | `payroll.html` + `payroll*.js`（月の給与の計算・確定・明細・振込・賞与・事務所PCで管理者と給与の名簿の人だけ）。部品と試験の一覧は `.claude/rules/payroll.md`・保存先は共通 DB |
 

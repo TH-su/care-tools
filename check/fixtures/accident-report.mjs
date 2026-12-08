@@ -72,6 +72,19 @@ export function seed() {
   ];
 }
 
+/* 架空のヒヤリハット（2026-12-08・共通 DB 0187 の hy_out の形）。mine はログインしている架空のアカウントが書いた分。
+   月ごとの集計の紙（2026年3月）の比と重なりの材料（食堂の12〜14時台に事故とヒヤリが重なる） */
+function hyToday() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
+export function hySeed() {
+  return [
+    { id: 'h0000000-0000-4000-8000-000000000001', k: 'hy-fx1', d: '2026-03-04', h: 13, place: ['dining'], kind: ['fall'], what: '見本の文。立ち上がる時にふらついた', act: '見本の文。支えて座ってもらった', status: 'checked', rev: 2, mine: true, who: '見本の書き手' },
+    { id: 'h0000000-0000-4000-8000-000000000002', k: 'hy-fx2', d: '2026-03-11', h: 14, place: ['dining'], kind: ['choke'], what: '見本の文。むせ込みそうになった', act: null, status: 'checked', rev: 2, mine: false, who: '見本の書き手二' },
+    { id: 'h0000000-0000-4000-8000-000000000003', k: 'hy-fx3', d: '2026-03-20', h: 2, place: ['room1'], kind: ['fall'], what: '見本の文。夜にベッドから足を下ろしていた', act: null, status: 'checked', rev: 2, mine: false, who: '見本の書き手三' },
+    { id: 'h0000000-0000-4000-8000-000000000004', k: 'hy-fx4', d: '2026-03-25', h: null, place: ['hall'], kind: ['fall'], what: '見本の文。廊下でつまずきそうになった', act: null, status: 'open', rev: 1, mine: false, who: '見本の書き手二' },
+    /* 事務所の「確かめた分（この62日）」に出る1件（今日の日付・ほかの人が書いた・確かめ済み）。集計の材料の 2026年3月には入らない */
+    { id: 'h0000000-0000-4000-8000-000000000005', k: 'hy-fx5', d: hyToday(), h: 9, place: ['bath'], kind: ['drop'], what: '見本の文。手から物が落ちそうになった', act: null, status: 'checked', rev: 2, mine: false, who: '見本の書き手三' },
+  ];
+}
 const EDIT_KEYS = ['id', 'resident_id', 'resident_name', 'occurred_on', 'report_kind', 'report_no', 'submit_date', 'prev_id', 'data'];
 /* 架空の提出の期限（出典の URL は架空の example.jp） */
 export const DEADLINES = { firstDays: 5, firstNote: '見本の注記', finalDays: 30, sourceUrl: 'https://example.jp/accident', checkedOn: '2026-12-06' };
@@ -91,6 +104,8 @@ const FLAGS_ROUTE = { match: '**/su-backend.json*', handle: (route) => route.ful
 /* routes を作る。opt.log に配列を渡すと、横取りした RPC の名前と本文を覚える（通しの試しで送った中身を確かめる） */
 export function routesFor(opt = {}) {
   const db = seed();
+  const role = opt.role === 'field' ? 'field' : 'office';
+  const hy = hySeed();
   const log = opt.log || null;
   let n = 0;
   const now = () => new Date().toISOString();
@@ -145,6 +160,36 @@ export function routesFor(opt = {}) {
     db[db.indexOf(cur)] = next;
     return { ok: true, row: next };
   }
+  /* ヒヤリの偽の受け口（0187 と同じ決まり: 現場には自分の分だけ・事務所は p_all の時だけ全員・取り消しは行を残して印・確かめは事務所だけ） */
+  const hyOut = (r) => { const o = { id: r.id, k: r.k, d: r.d, h: r.h, place: r.place, kind: r.kind, what: r.what, act: r.act, status: r.status, rev: r.rev, at: '2026-03-01T00:00:00Z', mine: r.mine };
+    if (role !== 'field') { o.who = r.who; o.checked_who = r.status === 'checked' ? '見本の事務' : null; } return o; };
+  function hyCall(name, p) {
+    if (name === 'hy_add') {
+      const x = p.p || {};
+      const dup = hy.find((r) => r.k === x.k); if (dup) return dup.mine ? { ok: true, row: hyOut(dup) } : { ok: false, error: 'dup' };
+      const r = { id: 'h0000000-0000-4000-8000-1' + String(++n).padStart(11, '0'), k: x.k, d: x.d, h: x.h == null ? null : x.h, place: x.place, kind: x.kind, what: x.what, act: x.act || null, status: 'open', rev: 1, mine: true, who: '見本の書き手' };
+      hy.push(r); return { ok: true, row: hyOut(r) };
+    }
+    if (name === 'hy_list') {
+      const all = role !== 'field' && p.p_all === true;
+      return { ok: true, v: 1, can_check: role !== 'field', all, rows: hy.filter((r) => !r.cancelled && (all || r.mine)).sort((a, b) => (a.d < b.d ? 1 : -1)).map(hyOut) };
+    }
+    const cur = hy.find((r) => r.id === p.p_id);
+    if (name === 'hy_check') {
+      if (role === 'field') return { __err: { code: '42501', message: 'permission denied' } };
+      if (!cur || cur.cancelled) return { ok: false, error: 'notfound' };
+      if (cur.rev !== p.p_rev) return { ok: false, conflict: true, row: hyOut(cur) };
+      cur.status = 'checked'; cur.rev++; return { ok: true, row: hyOut(cur) };
+    }
+    if (name === 'hy_cancel') {
+      if (!cur || cur.cancelled) return { ok: false, error: 'notfound' };
+      if (role === 'field' && !cur.mine) return { __err: { code: '42501', message: 'permission denied' } };
+      if (role === 'field' && cur.status === 'checked') return { ok: false, error: 'checked' };
+      if (cur.rev !== p.p_rev) return { ok: false, conflict: true, row: hyOut(cur) };
+      cur.cancelled = true; cur.rev++; return { ok: true };
+    }
+    return null;
+  }
   return [{
     match: SB + '/**',
     handle(route) {
@@ -154,9 +199,11 @@ export function routesFor(opt = {}) {
       if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
       const json = (v, status) => route.fulfill({ status: status || 200, contentType: 'application/json', headers: cors, body: JSON.stringify(v) });
       const missing = () => json({ code: 'PGRST202', message: 'check fixture: not served', details: null, hint: null }, 404);
-      if (/\/rest\/v1\/rpc\/my_account/.test(u)) return json({ role: 'office', mfa: false });
-      if (/\/rest\/v1\/allowed_accounts/.test(u)) return json({ role: 'office', label: '' });
-      if (/\/rest\/v1\/rpc\/app_access_mine/.test(u)) return json({ ok: true, role: 'office', rules: null, mine: null, updatedAt: null });
+      if (/\/rest\/v1\/rpc\/my_account/.test(u)) return json({ role, mfa: false });
+      if (/\/rest\/v1\/allowed_accounts/.test(u)) return json({ role, label: '' });
+      if (/\/rest\/v1\/rpc\/app_access_mine/.test(u)) return json({ ok: true, role, rules: null, mine: null, updatedAt: null });
+      /* 現場のアカウントは事故報告書の表も関数も読めない（0141 の守りと同じ・届いたら試験で数える） */
+      if (role === 'field' && (/\/rest\/v1\/acc_reports\b/.test(u) || /\/rest\/v1\/rpc\/acc_/.test(u))) { if (log) log.push({ name: 'DENIED', body: u }); return json({ code: '42501', message: 'permission denied' }, 403); }
       /* 期限の見張りと月ごとの集計の読み取り（表 acc_reports を直接・data は6つの鍵だけ（2026-12-07 に measures を足した）・取り消した行も cancelled_at つき・offset と limit で頁に分ける） */
       if (/\/rest\/v1\/acc_reports\b/.test(u) && req.method() === 'GET') {
         if (log) log.push({ name: 'acc_reports', body: u.slice(u.indexOf('?')) });
@@ -178,6 +225,7 @@ export function routesFor(opt = {}) {
       if (name === 'res_mode_get') return json({ mode: 'live', stateRev: 1, srev: 0 });
       if (name === 'res_roster') return json({ ok: true, rows: RESIDENTS.map((r) => ({ id: r.id, name: r.name, kana: r.kana, room: r.room, gender: r.gender, careLevel: r.careLevel, active: r.active })) });
       if (name === 'res_get') return json({ ok: true, rows: RESIDENTS.filter((r) => (p.p_ids || []).indexOf(r.id) >= 0) });
+      if (/^hy_/.test(name)) { const r = hyCall(name, p); if (r && r.__err) return json(r.__err, 403); if (r) return json(r); return missing(); }
       if (name === 'acc_list') return json(list(p));
       if (name === 'acc_save') return json(save(p));
       if (name === 'acc_cancel') return json(cancel(p));

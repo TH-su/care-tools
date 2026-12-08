@@ -15,7 +15,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '2026-12-07';
+  var VERSION = '2026-12-08';
 
   function str(v) { return v == null ? '' : String(v); }
   function trim(v) { return str(v).replace(/^[\s　]+|[\s　]+$/g, ''); }
@@ -1286,7 +1286,9 @@
       });
     });
     ['cur', 'prev', 'y12'].forEach(function (k) { M[k].rate = M[k].due ? Math.round(M[k].done * 1000 / M[k].due) / 10 : null; });
-    return { ym: ym, prevYm: prev, fromYm: from, total: total, groups: G, measures: td ? M : null, notes: { noDate: noDate, cap: cap } };
+    var hy = null;
+    if (opts && opts.hy) hy = opts.hy.state === 'ok' ? hyStats(cs, opts.hy, ym, prev, from, total) : { state: (opts.hy.state === 'none' || opts.hy.state === 'loading') ? opts.hy.state : 'ng' };
+    return { ym: ym, prevYm: prev, fromYm: from, total: total, groups: G, measures: td ? M : null, hy: hy, notes: { noDate: noDate, cap: cap } };
   }
   function ymText(ym) { return isYm(ym) ? (+ym.slice(0, 4)) + '年' + (+ym.slice(5, 7)) + '月' : ''; }
   /* 集計の HTML（画面と紙で同じ・型の名前は as-）。値は全部 esc */
@@ -1312,14 +1314,150 @@
         '<tr><th scope="row" class="as-l">策の実施率</th>' + rt(M.cur.rate) + rt(M.prev.rate) + rt(M.y12.rate) + '</tr>' +
         '</tbody></table>';
     }
-    h += '</div><ul class="as-notes">' +
+    /* 事故の注記は事故の表のすぐ後（紙では1枚目）に置き、ヒヤリの節はその後（紙では2枚目の頭から）に置く（2026-12-08） */
+    h += '</div>' + '<ul class="as-notes">' +
       '<li>事故の件数は続報・最終報告をまとめて1件と数えます。</li>' +
       '<li>複数選んだ項目はそれぞれに数えるため、合計が件数と合わないことがあります。</li>' +
       '<li>再発の数え方：同じ方の前の事故から1年以内（仮の決まり）。同じ種類の再発は、そのうち事故の種別が1つ以上同じもの（「その他」「不明」は同じ種類に数えない）。</li>' +
       (st.measures ? '<li>策の実施率：期限がその月にあり、期限を過ぎたか実施した策のうち、実施した日が入っている策の割合（期限がまだ来ていない策は数えない・期限の無い策は数えない）。</li>' : '') +
       (st.notes && st.notes.noDate > 0 ? '<li>' + esc('発生日の無い報告書 ' + st.notes.noDate + '件は数えていません。') + '</li>' : '') +
       (st.notes && st.notes.cap > 0 ? '<li class="as-cap-note">' + esc('報告書が多いため、新しい方から' + st.notes.cap + '件だけを数えています（それより古い分は数えていません）。') + '</li>' : '') +
-      '</ul></div>';
+      '</ul>' + hyStatsHtml(st) + '</div>';
+    return h;
+  }
+
+  /* ═══════════ ヒヤリハット（2026-12-08 本人指示・項目・文・数え方は仮置き） ═══════════
+     現場の端末からも書ける短い様式（いつ・どこで・種類・どうなりそうだったか・その場の対応）。保存先は共通 DB（統合 0187 の hy_*）。
+     場所と種類は事故報告書の様式の選択肢（OPTS.place・OPTS.kind）と同じ印を使い、集計で事故と並べる。入居者の番号・氏名は持たない。
+     共通 DB の決まり（0187）と同じ: 日付は今日から HY_BACK 日前〜今日・時は 0〜23 か無し・場所と種類は1つ以上・文は400字まで・< > { } と制御文字は不可 */
+  var HY_BACK = 62, HY_TEXT = 400, HY_SPAN = 400;
+  /* 文を送れる形にする（改行はそろえ、< > { } は全角に替え、ほかの制御文字は空白にする・前後の空白を除く） */
+  function hyText(v) {
+    return trim(str(v).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ')
+      .replace(/</g, '＜').replace(/>/g, '＞').replace(/\{/g, '｛').replace(/\}/g, '｝'));
+  }
+  function hyHour(v) { if (v === null || v === undefined || v === '') return null; var s = trim(v); if (!/^\d{1,2}$/.test(s)) return NaN; var h = +s; return h <= 23 ? h : NaN; }
+  function hyIds(v, group) { var ids = optIds(group), out = []; (Array.isArray(v) ? v : []).forEach(function (x) { if (ids.indexOf(x) >= 0 && out.indexOf(x) < 0) out.push(x); }); return out; }
+  function blankHy(today, hour) {
+    var h = hyHour(hour);
+    return { d: isIso(today) ? today : '', h: (h === null || isNaN(h)) ? '' : String(h), place: [], kind: [], what: '', act: '' };
+  }
+  /* 書いた形の確かめ（送る前・職員に分かる文の並び） */
+  function checkHy(f, today) {
+    var e = [], x = f || {};
+    if (!isIso(x.d)) e.push('いつ（日付）を入れてください。');
+    else if (isIso(today) && (x.d > today || x.d < addDays(today, -HY_BACK))) e.push('日付は今日から' + HY_BACK + '日前までの間で入れてください（先の日は入れられません）。');
+    if (isNaN(hyHour(x.h))) e.push('時刻は 0〜23 時から選んでください。');
+    if (!hyIds(x.place, 'place').length) e.push('どこで（場所）を1つ以上選んでください。');
+    if (!hyIds(x.kind, 'kind').length) e.push('種類を1つ以上選んでください。');
+    var w = hyText(x.what), a = hyText(x.act);
+    if (!w) e.push('どうなりそうだったかを書いてください。');
+    else if (w.length > HY_TEXT) e.push('どうなりそうだったかは' + HY_TEXT + '字までです（今 ' + w.length + '字）。');
+    if (a.length > HY_TEXT) e.push('その場の対応は' + HY_TEXT + '字までです（今 ' + a.length + '字）。');
+    return e;
+  }
+  /* 共通 DB（hy_add）へ送る形。key は送り直しにも同じものを使う印（英小文字・数字・ハイフン） */
+  function hyPayload(f, key) {
+    var h = hyHour(f.h), a = hyText(f.act);
+    var p = { k: str(key), d: f.d, h: (h === null || isNaN(h)) ? null : h, place: hyIds(f.place, 'place'), kind: hyIds(f.kind, 'kind'), what: hyText(f.what) };
+    if (a) p.act = a;
+    return p;
+  }
+  /* 共通 DB の1行（hy_out）を画面の形にそろえる（崩れた行は null） */
+  function normHy(r) {
+    if (!r || typeof r !== 'object' || !isIso(r.d) || typeof r.id !== 'string') return null;
+    var h = hyHour(r.h);
+    return { id: r.id, k: typeof r.k === 'string' ? r.k : '', d: r.d, h: (h === null || isNaN(h)) ? null : h, place: hyIds(r.place, 'place'), kind: hyIds(r.kind, 'kind'),
+      what: str(r.what), act: str(r.act), status: r.status === 'checked' ? 'checked' : 'open', rev: typeof r.rev === 'number' ? r.rev : null,
+      mine: r.mine === true, who: typeof r.who === 'string' ? r.who : '', checkedWho: typeof r.checked_who === 'string' ? r.checked_who : '' };
+  }
+  function hyRows(list) { return (Array.isArray(list) ? list : []).map(normHy).filter(Boolean); }
+  function hyLabels(ids, group) { return hyIds(ids, group).map(function (id) { return str(optOf(group, id).label).replace(/\n/g, ''); }).join('・'); }
+  function hyHourText(h) { return h === null || h === undefined ? '時刻不明' : h + '時台'; }
+  /* 一覧を読む期間（今日から前の12か月の月初め〜今日・HY_SPAN 日まで）。集計の直近12か月に足りるように */
+  function hyFrom(today) {
+    if (!isIso(today)) return '';
+    var f = addMonths(today.slice(0, 7), -12) + '-01';
+    var lim = addDays(today, -HY_SPAN);
+    return f < lim ? lim : f;
+  }
+  /* 集計（委員会の資料）のヒヤリの分。数えるのは事務所が確かめたヒヤリだけ（確かめ待ちは件数を注記に出す）。
+     cols は monthStats と同じ（cur＝その月・prev＝前の月・y12＝その月を含む12か月）。
+     比＝ヒヤリの件数 ÷ 事故の件数（事故1件に対して何件・小数1桁・事故0件は null＝「—」）。
+     重なり＝直近12か月の 発生場所 × 時間帯（3時間ごと）の、事故とヒヤリの件数（複数の場所はそれぞれに数える・事故の場所の無い分は「未記入」） */
+  function hyStats(chains, hy, ym, prev, from, total) {
+    var rows = hyRows(hy && hy.rows), loadedFrom = hy && isIso(hy.from) ? hy.from : '';
+    var col = function (d) {
+      var m = d.slice(0, 7), c = [];
+      if (m === ym) c.push('cur'); if (m === prev) c.push('prev'); if (m >= from && m <= ym) c.push('y12');
+      return c;
+    };
+    var cnt = { cur: 0, prev: 0, y12: 0 }, open = { cur: 0, prev: 0, y12: 0 };
+    var places = optIds('place'), P = places.length, B = BANDS.length;
+    var grid = []; for (var i = 0; i <= P; i++) { grid.push([]); for (var j = 0; j <= B; j++) grid[i].push({ acc: 0, hy: 0 }); }
+    var cell = function (pl, h, k) {
+      var bi = h === null ? B : Math.floor(h / 3);
+      var ids = pl.length ? pl : [null];
+      ids.forEach(function (id) { var pi = id === null ? P : places.indexOf(id); grid[pi][bi][k]++; });
+    };
+    rows.forEach(function (r) {
+      var c = col(r.d);
+      c.forEach(function (k) { if (r.status === 'checked') cnt[k]++; else open[k]++; });
+      if (r.status === 'checked' && c.indexOf('y12') >= 0) cell(r.place, r.h, 'hy');
+    });
+    (Array.isArray(chains) ? chains : []).forEach(function (ch) {
+      if (!ch || !isIso(ch.occurred_on)) return;
+      if (col(ch.occurred_on).indexOf('y12') < 0) return;
+      var L = ch.latest || {};
+      cell(idsIn(L.place, 'place'), hourOf(L.occurHour), 'acc');
+    });
+    var ratio = {};
+    ['cur', 'prev', 'y12'].forEach(function (k) { var a = total[k] || 0; ratio[k] = a ? Math.round(cnt[k] * 10 / a) / 10 : null; });
+    var labels = OPTS.place.opts.map(function (o) { return str(o.label).replace(/\n/g, ''); }).concat(['未記入']);
+    var both = [];
+    grid.forEach(function (row, pi) { row.forEach(function (c, bi) { if (c.acc > 0 && c.hy > 0) both.push({ place: labels[pi], band: bi < B ? BANDS[bi] : '時刻不明', acc: c.acc, hy: c.hy }); }); });
+    both.sort(function (a, b) { return (b.acc + b.hy) - (a.acc + a.hy) || b.acc - a.acc; });
+    /* 読んだ期間（loadedFrom）より前の月を含む列は数えていない。その列は件数・比を出さない（0件と見せない・構造の検品 2026-12-08） */
+    var partial = !!(loadedFrom && loadedFrom > from + '-01');
+    var unread = { cur: !!(loadedFrom && loadedFrom > ym + '-01'), prev: !!(loadedFrom && loadedFrom > prev + '-01'), y12: partial };
+    return { state: 'ok', count: cnt, open: open, ratio: ratio, places: labels, grid: grid, both: both.slice(0, 5), bothN: both.length,
+      partial: partial, unread: unread, loadedFrom: loadedFrom };
+  }
+  function hyStatsHtml(st) {
+    var H = st && st.hy;
+    if (!H) return '';
+    var h = '<section class="as-hy"><h3 class="as-cap as-hyh">ヒヤリハット（事務所が確かめた分）</h3>';
+    if (H.state !== 'ok') return h + '<p class="as-none">' + esc(H.state === 'loading' ? 'ヒヤリハットを読み込んでいます…' : H.state === 'none' ? 'ヒヤリハットはまだ使えません（データベースの準備待ち）。比と重なりは出していません。' : 'ヒヤリハットを読めなかったため、比と重なりは出していません。') + '</p></section>';
+    var n = function (v) { var x = Number(v) || 0; return '<td class="as-n' + (x ? '' : ' as-z') + '">' + esc(x) + '</td>'; };
+    var rt = function (r) { return '<td class="as-n' + (r == null ? ' as-z' : '') + '">' + esc(r == null ? '—' : '1：' + r) + '</td>'; };
+    var U = H.unread || {}, NA = '<td class="as-n as-z">—</td>';
+    var hn = function (o, k) { return U[k] ? NA : n(o[k]); }, hr = function (k) { return U[k] ? NA : rt(H.ratio[k]); };
+    var head = '<thead><tr><th scope="col" class="as-l">項目</th><th scope="col" class="as-n">今月</th><th scope="col" class="as-n">前月</th><th scope="col" class="as-n">直近12か月</th></tr></thead>';
+    h += '<table class="as-t as-hyr"><caption class="as-cap">事故とヒヤリの比</caption>' + head + '<tbody>' +
+      '<tr><th scope="row" class="as-l">事故の件数</th>' + n(st.total.cur) + n(st.total.prev) + n(st.total.y12) + '</tr>' +
+      '<tr><th scope="row" class="as-l">ヒヤリの件数（確かめた分）</th>' + hn(H.count, 'cur') + hn(H.count, 'prev') + hn(H.count, 'y12') + '</tr>' +
+      '<tr><th scope="row" class="as-l">事故：ヒヤリ（事故1件あたり）</th>' + hr('cur') + hr('prev') + hr('y12') + '</tr>' +
+      '<tr><th scope="row" class="as-l">確かめ待ちのヒヤリ（数えていない）</th>' + hn(H.open, 'cur') + hn(H.open, 'prev') + hn(H.open, 'y12') + '</tr>' +
+      '</tbody></table>';
+    if (U.y12) return h + '<p class="as-none">' + esc('この月の直近12か月には、ヒヤリを読んでいない月があるため、場所と時間帯の重なりは出していません（ヒヤリは ' + jpDate(H.loadedFrom) + ' から後の分だけを読んでいます。「—」の欄も読んでいない月です）。') + '</p></section>';
+    var B = BANDS.length, used = [];
+    H.grid.forEach(function (row, pi) { if (row.some(function (c) { return c.acc || c.hy; })) used.push(pi); });
+    h += '<div class="as-ovwrap"><table class="as-t as-ov"><caption class="as-cap">場所と時間帯の重なり（直近12か月・上＝事故／下＝ヒヤリ・★＝両方ある所）</caption>' +
+      '<thead><tr><th scope="col" class="as-l">発生場所</th>' + BANDS.concat(['時刻不明']).map(function (b) { return '<th scope="col" class="as-n as-ovh">' + esc(b.replace('時台', '')) + '</th>'; }).join('') + '</tr></thead><tbody>';
+    if (!used.length) h += '<tr><td class="as-none" colspan="' + (B + 2) + '">直近12か月の事故・ヒヤリはありません。</td></tr>';
+    used.forEach(function (pi) {
+      h += '<tr><th scope="row" class="as-l">' + esc(H.places[pi]) + '</th>' + H.grid[pi].map(function (c) {
+        if (!c.acc && !c.hy) return '<td class="as-n as-z">—</td>';
+        var star = c.acc && c.hy;
+        return '<td class="as-n as-ovc' + (star ? ' as-both' : '') + '">' + (star ? '<span class="as-star">★</span>' : '') +
+          '<span class="as-a">' + esc('事' + c.acc) + '</span><span class="as-h">' + esc('ヒ' + c.hy) + '</span></td>';
+      }).join('') + '</tr>';
+    });
+    h += '</tbody></table></div>';
+    h += '<p class="as-both-t">' + esc(H.bothN ? '事故とヒヤリが重なる所（多い順）：' + H.both.map(function (b) { return b.place + '・' + b.band + '（事故' + b.acc + '・ヒヤリ' + b.hy + '）'; }).join('／') : '事故とヒヤリが同じ場所・同じ時間帯に重なる所はありません。') + '</p>';
+    h += '<ul class="as-notes"><li>ヒヤリは事務所が「確かめた」分だけを数えます（確かめ待ちは数えず、件数だけ出します）。</li>' +
+      '<li>重なりの表は、同じ場所・同じ時間帯（3時間ごと）の事故とヒヤリの件数です（事＝事故・ヒ＝ヒヤリ・複数の場所はそれぞれに数える）。</li>' +
+      (H.partial ? '<li>' + esc('ヒヤリは ' + jpDate(H.loadedFrom) + ' から後の分だけを数えています（それより前は読んでいません）。') + '</li>' : '') + '</ul></section>';
     return h;
   }
 
@@ -1344,7 +1482,9 @@
     IMPORT_KEYS: IMPORT_KEYS, parseOccur: parseOccur, parseImport: parseImport, importTimeReset: importTimeReset, importOverwrites: importOverwrites, applyImport: applyImport,
     DL_KEYS: DL_KEYS, BANDS: BANDS, MENU_DUE_KEY: MENU_DUE_KEY, VIEWS: VIEWS, deadlinesOf: deadlinesOf, addDays: addDays, daysBetween: daysBetween, isYm: isYm, addMonths: addMonths,
     chainsOf: chainsOf, watchList: watchList, daysText: daysText, menuDue: menuDue, menuDueHas: menuDueHas, monthStats: monthStats, statsHtml: statsHtml, ymText: ymText, pickView: pickView,
-    M_MAX: M_MAX, M_TEXT: M_TEXT, blankMeasure: blankMeasure, normMeasures: normMeasures, reviewDueOf: reviewDueOf, measureState: measureState, measureWatch: measureWatch
+    M_MAX: M_MAX, M_TEXT: M_TEXT, blankMeasure: blankMeasure, normMeasures: normMeasures, reviewDueOf: reviewDueOf, measureState: measureState, measureWatch: measureWatch,
+    HY_BACK: HY_BACK, HY_TEXT: HY_TEXT, HY_SPAN: HY_SPAN, hyText: hyText, blankHy: blankHy, checkHy: checkHy, hyPayload: hyPayload, normHy: normHy, hyRows: hyRows,
+    hyLabels: hyLabels, hyHourText: hyHourText, hyFrom: hyFrom, hyStats: hyStats, hyStatsHtml: hyStatsHtml
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.AccidentReportCalc = api;

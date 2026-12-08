@@ -33,6 +33,9 @@
     { key: 'hospital-visit', href: 'hospital-visit.html', ic: '🏥', nm: '受診連絡', def: { office: true, field: false } },
     /* 事故報告書（2026-11-28 本人指示）。行政へ出す事故報告書。入居者の状態・事故の中身を扱うので事務所・管理者だけ（現場の端末も止める＝二重） */
     { key: 'accident-report', href: 'accident-report.html', ic: '🚑', nm: '事故報告書', def: { office: true, field: false } },
+    /* ヒヤリハット（2026-12-08 本人指示）。事故報告書の画面の ?view=hiyari と現場の端末で開く「書く画面」。現場も既定で開ける
+       （書けるのは短い様式だけ・見られるのは自分が書いた分だけ・事故報告書は読まない。データベースの関数 hy_*（統合 0187）が役割を確かめる） */
+    { key: 'hiyari', href: 'accident-report.html?view=hiyari', ic: '⚠️', nm: 'ヒヤリハット', def: { office: true, field: true } },
     /* 勤怠管理（2026-11-18 新設）。打刻の画面は現場のタブレットで使うので現場も既定で開ける（データベースが現場に許すのは
        番号で名前を引くことと打刻することだけ）。管理画面（修正・承認・締め・出力）は事務所・管理者だけ */
     { key: 'kintai-clock', href: 'kintai-clock.html', ic: '⏱️', nm: '出勤・退勤の打刻', def: { office: true, field: true } },
@@ -314,7 +317,14 @@
     show(null, name);
     return probe(key, false).then(function (d) {
       if (my !== gen) return false;
-      if (!d.allow) { show(d, name); return false; }
+      if (!d.allow) {
+        /* 画面が断りの代わりに行き先を決める時（例: 事故報告書を現場のアカウントで開いた時はヒヤリを書く画面へ・2026-12-08）。
+           行き先の画面も自分の確かめを通る。onDeny が真を返した時だけ覆いを出さない（例外・偽は今までどおり覆う） */
+        var moved = false;
+        try { moved = !!(opts.onDeny && opts.onDeny({ why: d.why, role: d.role })); } catch (e) { moved = false; }
+        if (!moved) show(d, name);
+        return false;
+      }
       hide();
       lastAt = Date.now();
       watch(key, name, opts);
