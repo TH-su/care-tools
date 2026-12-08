@@ -56,13 +56,16 @@
   var RE_DAY = /通所介護|デイサービス|デイ|通所/;
   var RE_VISIT = /訪問介護|ヘルパー|ホームヘルプ/;
   var RE_STOP = /中止|終了|やめる|やめ|止める|なくす|無くす|廃止|休止/;
+  /* 動きの語に見えて動きではない語（「終了時刻を延長」「開始日」） */
+  var RE_OP_NOISE = /(?:開始|終了)\s*(?:時刻|時間|日|予定日|の日)/g;
   var RE_CHANGE = /変更|変える|変わる|移す|ずらす|切り替え/;
   var RE_ADD = /追加|開始|始める|増やす|新たに|新規|利用する|導入/;
   /* 時刻: 9:00 / 9時 / 9時30分 / 9時半 */
   var T = '(\\d{1,2})(?::(\\d{2})|時(?:(\\d{1,2})分|(半))?)';
   var RE_RANGE = new RegExp(T + '\\s*(?:〜|~|-|ー|―|‐|から|より)\\s*' + T, 'g');
-  var RE_DATE_FULL = /(\d{4})\s*[年\/\-.]\s*(\d{1,2})\s*[月\/\-.]\s*(\d{1,2})\s*日?/g;
-  var RE_DATE_MD = /(\d{1,2})\s*[月\/]\s*(\d{1,2})\s*日?/g;
+  var WD_AFTER = '(?:\\s*[(（]\\s*[月火水木金土日](?:曜日?)?\\s*[)）])?';
+  var RE_DATE_FULL = new RegExp('(\\d{4})\\s*[年\\/\\-.]\\s*(\\d{1,2})\\s*[月\\/\\-.]\\s*(\\d{1,2})\\s*日?' + WD_AFTER, 'g');
+  var RE_DATE_MD = new RegExp('(\\d{1,2})\\s*[月\\/]\\s*(\\d{1,2})\\s*日?' + WD_AFTER, 'g');
   var RE_NEXT_MONTH = /来月|翌月/;
 
   function hmOf(h, m, m2, han) {
@@ -110,7 +113,7 @@
     /* 「月曜」「日曜日」は曜日の1文字と空白にしておく（「曜日」の「日」を日曜と読まない） */
     t = t.replace(/([月火水木金土日])曜日?/g, '$1 ');
     /* 1文字ずつ: 前が区切り・行頭・別の曜日・「毎週」、後ろが区切り・別の曜日・行末の時だけ曜日とみる（「日中」「水分」を外す） */
-    var SEP = /[\s・、,，\/と及や（）()「」:：にをはの]/;
+    var SEP = /[\s・、,，\/と及や（）()「」:：にをはの祝]/;
     for (var i = 0; i < t.length; i++) {
       var c = t.charAt(i), di = DAYS.indexOf(c);
       if (di < 0) continue;
@@ -125,24 +128,33 @@
   }
 
   function stripLine(line) {
-    return nfkc(line).replace(/^[\s・\-*●○◆◇■□▶▷→>＞\d.)）]+/, '').trim();
+    /* 記号と「1.」「2)」「(3)」の番号だけ削る（「2028/4/1から」「12月15日から」の数字は残す） */
+    var t = nfkc(line), prev;
+    do {
+      prev = t;
+      t = t.replace(/^[\s・\-*●○◆◇■□▶▷→>＞]+/, '').replace(/^(?:\d{1,2}[.)）](?![\d\/])|[(（]\d{1,2}[)）])\s*/, '');
+    } while (t !== prev);
+    return t.trim();
   }
 
   function parseLine(raw, held) {
     var line = stripLine(raw);
     if (!line) return null;
-    if (RE_SKIP.test(line)) return { kind: 'skip' };
+    var skipWord = RE_SKIP.test(line);
     var scan = line.replace(RE_NOT_OURS, ' ');
     var isDay = RE_DAY.test(scan), isVisit = RE_VISIT.test(scan);
-    if (!isDay && !isVisit) return null;
+    if (!isDay && !isVisit) return skipWord ? { kind: 'skip' } : null;
     var c = { op: '', serviceType: isDay ? 'daycare' : 'visit', category: '', bathing: null, days: [], start: '', end: '', count: 0, from: '',
               ok: true, why: '', warn: [], line: Array.from(str(raw).trim()).slice(0, LINE_MAX).join('') };
     var bad = function (w) { c.ok = false; if (!c.why) c.why = w; };
     if (isDay && isVisit) bad('1行に2つのサービスが書かれています。1行に1つのサービスで書いてください');
-    /* 動き */
-    if (RE_STOP.test(line)) c.op = 'stop';
-    else if (RE_CHANGE.test(line)) c.op = 'change';
-    else if (RE_ADD.test(line)) c.op = 'add';
+    /* 動き（中止と変更・追加が1行にある時は読み分けない） */
+    var opText = line.replace(RE_OP_NOISE, ' ');
+    var hasStop = RE_STOP.test(opText), hasChange = RE_CHANGE.test(opText), hasAdd = RE_ADD.test(opText);
+    if (hasStop && (hasChange || hasAdd)) bad('中止と追加・変更が1行に書かれています。1行に1つの動きで書いてください');
+    if (hasStop) c.op = 'stop';
+    else if (hasChange) c.op = 'change';
+    else if (hasAdd) c.op = 'add';
     /* 区分 */
     var catHits = [];
     var tcat = line;
@@ -177,6 +189,18 @@
     if (cm) { c.count = +cm[1]; t = t.replace(cm[0], ' '); }
     /* 曜日 */
     c.days = daysOf(t);
+    /* 継続・変更なしの語: 曜日・時間・動きの無い行は読まない。ある行は読み分けずに理由を出す */
+    if (skipWord) {
+      if (!c.days.length && !c.start && !c.op) return { kind: 'skip', service: true };
+      bad('「継続」「変更なし」と変更が1行に書かれています。変える分だけを別の行に書いてください');
+    }
+    /* 入浴だけの中止は、通所介護そのものの中止と読み分けられない */
+    if (c.op === 'stop' && c.serviceType === 'daycare' && /入浴/.test(line)) bad('入浴だけの中止か、通所介護の中止かを読み分けられません。入浴は週間計画で直し、通所介護の中止は「入浴」を書かずに書いてください');
+    /* 「月の予定を火に変更」: 元の曜日と先の曜日を読み分けない */
+    if (c.op === 'change') {
+      var wo = t.indexOf('を');
+      if (wo > 0 && daysOf(t.slice(0, wo)).length && daysOf(t.slice(wo + 1)).length) bad('元の曜日と変える先の曜日を読み分けられません。外す予定は「中止」、足す予定は「追加」の行に分けて書いてください');
+    }
     /* 動きが無ければ、曜日と時間がそろう時だけ追加とみる */
     if (!c.op) {
       if (c.days.length && c.start) c.op = 'add';
@@ -192,20 +216,20 @@
     return { kind: 'cand', cand: c };
   }
 
-  /* 結論の文から候補を取り出す。戻り値 { cands:[…], rest:[読まなかった行の原文] }。
+  /* 結論の文から候補を取り出す。戻り値 { cands:[…], rest:[読まなかった行の原文], kept:[継続・変更なしとして読まなかったサービスの行] }。
      cands の ok:false は理由（why）つきで返す（捨てない）。行は改行と「。」で分ける */
   function extract(text, heldDate) {
     var held = isYmd(heldDate) ? heldDate : '';
     var lines = str(text).split(/\r\n|\r|\n|。/);
-    var cands = [], rest = [];
+    var cands = [], rest = [], kept = [];
     for (var i = 0; i < lines.length; i++) {
       var raw = lines[i];
       if (!raw.trim()) continue;
       var p = parseLine(raw, held);
       if (p && p.kind === 'cand') { if (cands.length < MAX_CANDS) cands.push(p.cand); else rest.push(raw.trim()); }
-      else rest.push(raw.trim());
+      else { rest.push(raw.trim()); if (p && p.kind === 'skip' && p.service) kept.push(Array.from(raw.trim()).slice(0, LINE_MAX).join('')); }
     }
-    return { cands: cands, rest: rest };
+    return { cands: cands, rest: rest, kept: kept };
   }
 
   /* ── 渡す形・受け取った形の確かめ（週間計画が受け取った物を信じない） ── */
@@ -263,26 +287,33 @@
     return (Array.isArray(events) ? events : []).filter(function (ev) { return evMatches(ev, c); });
   }
   /* 予定に候補を当てた新しい写しを返す。mkId は新しい予定の id を作る関数。
+     外す予定は元の予定に対してだけ決め、全部外してから足す（先の行が足した予定を後の行が外さない）。
+     変更で足す予定は、同じ曜日に外した予定の支援内容・メモと、行に書いていない時は入浴を引き継ぐ。
      戻り値 { events, added, removed, skipped }（skipped は形が崩れて当てなかった候補の数） */
   function applyCands(events, cands, mkId) {
-    var list = (Array.isArray(events) ? events : []).map(function (ev) { return isObj(ev) ? JSON.parse(JSON.stringify(ev)) : ev; });
-    var added = 0, removed = 0, skipped = 0;
+    var orig = (Array.isArray(events) ? events : []).map(function (ev) { return isObj(ev) ? JSON.parse(JSON.stringify(ev)) : ev; });
+    var gone = orig.map(function () { return false; });
+    var adds = [], skipped = 0;
     (Array.isArray(cands) ? cands : []).forEach(function (raw) {
       var c = normCand(raw);
       if (!c) { skipped++; return; }
-      if (c.op === 'stop' || c.op === 'change') {
-        var before = list.length;
-        list = list.filter(function (ev) { return !evMatches(ev, c); });
-        removed += before - list.length;
-      }
-      if (c.op === 'add' || c.op === 'change') {
-        c.days.forEach(function (d) {
-          list.push({ id: typeof mkId === 'function' ? str(mkId()) : '', dayOfWeek: d, serviceType: c.serviceType,
-                      category: c.serviceType === 'visit' ? c.category : '', startTime: c.start, endTime: c.end,
-                      detail: '', notes: '', bathing: c.serviceType === 'daycare' ? c.bathing === true : false });
-          added++;
-        });
-      }
+      var mine = [];
+      if (c.op === 'stop' || c.op === 'change') orig.forEach(function (ev, i) { if (evMatches(ev, c)) { gone[i] = true; mine.push(ev); } });
+      if (c.op === 'add' || c.op === 'change') adds.push({ c: c, from: mine });
+    });
+    var list = orig.filter(function (ev, i) { return !gone[i]; });
+    var removed = orig.length - list.length, added = 0;
+    adds.forEach(function (a) {
+      var c = a.c;
+      c.days.forEach(function (d) {
+        var src = null;
+        for (var k = 0; k < a.from.length; k++) if (a.from[k] && a.from[k].dayOfWeek === d) { src = a.from[k]; break; }
+        var bath = c.serviceType !== 'daycare' ? false : (c.bathing !== null ? c.bathing : !!(src && src.bathing === true));
+        list.push({ id: typeof mkId === 'function' ? str(mkId()) : '', dayOfWeek: d, serviceType: c.serviceType,
+                    category: c.serviceType === 'visit' ? c.category : '', startTime: c.start, endTime: c.end,
+                    detail: src ? str(src.detail) : '', notes: src ? str(src.notes) : '', bathing: bath });
+        added++;
+      });
     });
     return { events: list, added: added, removed: removed, skipped: skipped };
   }

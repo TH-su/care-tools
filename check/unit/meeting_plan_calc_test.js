@@ -9,6 +9,7 @@
      6. 予定へ当てる時は引数を書き換えない。中止は書いた条件に合う予定だけ、変更は同じ種類（区分）の予定を外して入れる
      7. 使い方の見本はそのまま3件とも読める
      8. 担当者会議・週間計画の画面は、受け渡しに localStorage・sessionStorage・URL の中身を使わず、外部の AI を呼ばない
+     9. 反証レビューの指摘（年・日付の頭・日付の後の曜日・動きの語の重なり・入浴の中止・継続の行・祝・変更の2行・引き継ぎ）
    ★文章はすべて架空。 */
 'use strict';
 const path = require('path');
@@ -153,6 +154,53 @@ console.log('— 8. 画面の受け渡しの作法 —');
     /meeting-plan-calc\.js\?v=/.test(cm) && /meeting-plan-calc\.js\?v=/.test(cs));
   t('現場の端末では受け取らない', /suGetDeviceRole\(\) === 'field'\) return/.test(csBlk));
   t('確定した記録にだけ「週間計画へ渡す」を出す', /e\.status==='final'\?btnHtml_\('to-plan'/.test(cm));
+}
+
+console.log('\n— 9. 反証レビューで見つかった読み違い・当て違い（2026-12-08） —');
+{
+  const H = '2026-12-08';
+  const o = (l) => M.extract(l, H).cands[0];
+  const a = o('2028/4/1から通所介護を 月 9:00〜16:00 で追加');
+  t('行頭の年を番号として削らない', a && a.ok && a.from === '2028-04-01', a);
+  const b = o('12月15日から、通所介護を 月 9:00〜16:00 で追加');
+  t('行頭の日付を番号として削らない', b && b.ok && b.from === '2026-12-15', b);
+  const b2 = o('(2) 通所介護を 火 9:00〜16:00 で追加');
+  t('「(2)」「1.」の番号は削る', b2 && b2.ok && J(b2.days) === '[1]' && o('1. 通所介護を 月 9:00〜16:00 で追加').ok);
+  const c = o('通所介護を 水 9:00〜16:00 で追加 1月6日（月）から');
+  t('日付の後の（月）を曜日と読まない', c && c.ok && J(c.days) === '[2]' && c.from === '2027-01-06', c);
+  const c2 = o('通所介護を 水 9:00〜16:00 で追加 2027/1/4(月)から');
+  t('年つきの日付の後の(月)も曜日と読まない', c2 && J(c2.days) === '[2]', c2);
+  const d = o('通所介護（入浴あり）を 月・水・金 9:00〜16:00 に変更（終了時刻を延長）');
+  t('「終了時刻」を中止と読まない', d && d.ok && d.op === 'change', d);
+  const e = o('訪問介護（生活２）を 月・水 10:00〜10:45 に変更、日曜は中止');
+  t('中止と変更が1行にある行は渡さない', e && !e.ok && /1つの動き/.test(e.why), e);
+  const f = o('デイでの入浴を中止');
+  t('入浴の中止は通所介護の中止として渡さない', f && !f.ok && /入浴/.test(f.why), f);
+  const g = M.extract('通所介護（入浴あり）は 月・木 で継続し、金 9:00〜16:00 を追加', H);
+  t('「継続」と追加が1行にある行は黙って捨てず、理由つきで返す', g.cands.length === 1 && !g.cands[0].ok && /継続/.test(g.cands[0].why), g);
+  const g2 = M.extract('通所介護は継続', H);
+  t('サービスの「継続」だけの行は、変更なしの行として返す（確かめの窓に出す）', g2.cands.length === 0 && J(g2.kept) === J(['通所介護は継続']), g2);
+  const h = o('通所介護を土日祝 9:00〜16:00 追加');
+  t('「土日祝」の日曜も読む', h && J(h.days) === '[5,6]', h);
+  const i = o('訪問介護（生活２）の 月 10:00〜10:45 を 火 に変更');
+  t('「月を火に変更」は渡さない（元と先を読み分けない）', i && !i.ok, i);
+  const k = o('訪問介護（身体１）を 月 9:00〜9:30 に変更');
+  t('ふつうの変更は今までどおり読む', k && k.ok && k.op === 'change' && J(k.days) === '[0]', k);
+}
+{
+  const evs = [{ id: 'a', dayOfWeek: 0, serviceType: 'visit', category: '身体１', startTime: '08:00', endTime: '08:30', detail: '架空の支援', notes: '架空のメモ' },
+               { id: 'b', dayOfWeek: 3, serviceType: 'visit', category: '身体１', startTime: '16:00', endTime: '16:30' }];
+  const ex = M.extract('訪問介護（身体１）を 月 9:00〜9:30 に変更\n訪問介護（身体１）を 木 17:00〜17:30 に変更', '2026-12-08');
+  let n = 0; const r = M.applyCands(evs, ex.cands, () => 'n' + (++n));
+  t('同じ区分の「変更」2行で、先の行が足した予定を後の行が外さない',
+    r.events.length === 2 && r.added === 2 && r.removed === 2 && J(r.events.map(e => e.dayOfWeek)) === '[0,3]', r);
+  t('変更は同じ曜日の外した予定から支援内容・メモを引き継ぐ', r.events[0].detail === '架空の支援' && r.events[0].notes === '架空のメモ' && r.events[1].detail === '', r.events);
+  const dv = [{ id: 'd', dayOfWeek: 0, serviceType: 'daycare', startTime: '09:00', endTime: '16:00', bathing: true, detail: '架空の送迎', notes: '' }];
+  const r2 = M.applyCands(dv, M.extract('通所介護を 月・水 9:00〜15:00 に変更', '2026-12-08').cands, () => 'z');
+  t('入浴が書いていない通所介護の変更は、同じ曜日の入浴を引き継ぐ（同じ曜日の無い曜日は入浴なし）',
+    r2.events[0].bathing === true && r2.events[0].detail === '架空の送迎' && r2.events[1].bathing === false, r2.events);
+  const r3 = M.applyCands(dv, M.extract('通所介護（入浴なし）を 月 9:00〜15:00 に変更', '2026-12-08').cands, () => 'z');
+  t('入浴を書いた変更は書いた方に従う', r3.events[0].bathing === false, r3.events);
 }
 
 console.log('\n' + (fail ? '✗ ' : '✓ ') + pass + ' 件合格・' + fail + ' 件不合格');

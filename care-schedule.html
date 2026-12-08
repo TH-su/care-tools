@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-JOkqmQ1kTe1XWTr0FhC8/P0bWZw3W3Ux5fT29K2wbjo='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-gkwTR4ppx1jFteixi+rCNdjmtJoG2k248gUmP0c+8Xw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -183,8 +183,8 @@ body.view-mode .plan-tag { background: #3C4043; }
 body.view-mode .cs-plan-mode-note { color: #3C4043; }
 .cs-plan-warn[hidden], .cs-plan-mode-note[hidden], #cs-plan-btn[hidden] { display: none !important; }
 #mk-plan .md { max-width: min(760px, 96vw); }
-#mk-plan-form .md { max-width: min(480px, 96vw); }
-#mk-plan .md, #mk-plan-form .md { font-size: 1rem; }
+#mk-plan-form .md, #mk-meet-cand .md { max-width: min(480px, 96vw); }
+#mk-plan .md, #mk-plan-form .md, #mk-meet-cand .md { font-size: 1rem; }
 .cs-pl-sec { margin-top: 20px; }
 .cs-pl-sec:first-of-type { margin-top: 4px; }
 .cs-pl-sec > h3 { font-size: 1rem; font-weight: 700; color: #1F2A44; margin-bottom: 8px; }
@@ -201,14 +201,14 @@ body.view-mode .cs-plan-mode-note { color: #3C4043; }
 .cs-pl-meta { font-size: 0.9375rem; color: var(--g7); margin-top: 4px; line-height: 1.5; }
 .cs-pl-note { font-size: 0.9375rem; color: var(--g8); margin-top: 4px; white-space: pre-wrap; word-break: break-word; }
 .cs-pl-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
-#mk-plan .btn, #mk-plan-form .btn { min-height: 44px; font-size: 0.9375rem; }
-:is(#mk-plan, #mk-plan-form) .btn.btn-line { background: #fff; color: #1F2A44; border: 1px solid #1F2A44; }
-:is(#mk-plan, #mk-plan-form) .btn.btn-line:hover { background: #EEF0F5; }
-:is(#mk-plan, #mk-plan-form) .btn.btn-ink { background: #1F2A44; color: #fff; border: 1px solid #1F2A44; }
-:is(#mk-plan, #mk-plan-form) .btn.btn-ink:hover { background: #141C2E; }
-:is(#mk-plan, #mk-plan-form) .btn.btn-ng-line { background: #fff; color: #9E1C24; border: 1px solid #9E1C24; }
-:is(#mk-plan, #mk-plan-form) .btn.btn-ng-line:hover { background: #FAE7E8; }
-:is(#mk-plan, #mk-plan-form) .btn:focus-visible { outline: 3px solid #A85C05; outline-offset: 2px; }
+#mk-plan .btn, #mk-plan-form .btn, #mk-meet-cand .btn { min-height: 44px; font-size: 0.9375rem; }
+:is(#mk-plan, #mk-plan-form, #mk-meet-cand) .btn.btn-line { background: #fff; color: #1F2A44; border: 1px solid #1F2A44; }
+:is(#mk-plan, #mk-plan-form, #mk-meet-cand) .btn.btn-line:hover { background: #EEF0F5; }
+:is(#mk-plan, #mk-plan-form, #mk-meet-cand) .btn.btn-ink { background: #1F2A44; color: #fff; border: 1px solid #1F2A44; }
+:is(#mk-plan, #mk-plan-form, #mk-meet-cand) .btn.btn-ink:hover { background: #141C2E; }
+:is(#mk-plan, #mk-plan-form, #mk-meet-cand) .btn.btn-ng-line { background: #fff; color: #9E1C24; border: 1px solid #9E1C24; }
+:is(#mk-plan, #mk-plan-form, #mk-meet-cand) .btn.btn-ng-line:hover { background: #FAE7E8; }
+:is(#mk-plan, #mk-plan-form, #mk-meet-cand) .btn:focus-visible { outline: 3px solid #A85C05; outline-offset: 2px; }
 .cs-pl-empty { font-size: 0.9375rem; color: var(--g7); padding: 6px 0; }
 .cs-pl-err { font-size: 0.9375rem; color: #7a4200; background: #fff8e1; border-radius: 6px; padding: 8px 10px; }
 .cs-pl-log { list-style: none; margin: 0; padding: 0; }
@@ -915,7 +915,7 @@ select.inp { cursor: pointer; }
   }
   body.sim-mode .sim-tag { display: inline; }
   /* 計画の版（2026-11-27）の札・帯・窓は紙に出さない（A3 週間予定表・週ボードの紙を変えない） */
-  .plan-tag, body.plan-mode .plan-tag, body.view-mode .plan-tag, .cs-plan-warn, .cs-plan-mode-note, .cs-plan-cur, #mk-plan, #mk-plan-form { display: none !important; }
+  .plan-tag, body.plan-mode .plan-tag, body.view-mode .plan-tag, .cs-plan-warn, .cs-plan-mode-note, .cs-plan-cur, #mk-plan, #mk-plan-form, #mk-meet-cand { display: none !important; }
 }
 
 /* ── Responsive ── */
@@ -11385,6 +11385,7 @@ async function csMeetOpen_(rid) {
       if (c.op !== 'add') {
         if (!hit.length) notes.push(c.op === 'stop' ? '外す予定が今の計画にありません' : '外す予定はありません（書いた曜日・時間で足すだけです）');
         else hit.forEach(ev => notes.push('外す予定：' + csMeetEvLine_(ev)));
+        if (c.op === 'change' && hit.length) notes.push('足す予定は、同じ曜日の外す予定の支援内容・メモ' + (c.serviceType === 'daycare' && c.bathing === null ? '・入浴' : '') + 'を引き継ぎます（同じ曜日の予定が無い曜日は空のまま）');
       }
       if (c.op === 'stop' && !hit.length) { box.checked = false; box.disabled = true; }
       notes.forEach(t => item.appendChild(csPlanEl_('p', 'cs-meet-note', t)));
@@ -11406,7 +11407,7 @@ async function csMeetOpen_(rid) {
     const from = fFrom.value;
     const base = csMeetBase_(r, from);
     if (!base.plan) {
-      const v = C.validatePlanInput({ from: from, careLevel: r.careLevel || '' }, r, csPlanToday_());
+      const v = C.validatePlanInput({ from: from, careLevel: C.levelFor(r, from) || r.careLevel || '' }, r, csPlanToday_());
       if (!v.ok) { errs.textContent = v.errors.map(e => e.msg).join('　'); return; }
     }
     const out = M.applyCands(base.events, picks, uid);
@@ -11422,7 +11423,8 @@ async function csMeetOpen_(rid) {
     if (base.plan) {
       SIM.enter(null, { kind: 'plan', plan: { resId: rid, planId: base.plan.id, from: base.plan.from, careLevel: base.plan.careLevel || r.careLevel || '', note: base.plan.note || '', isNew: false }, events: evs });
     } else {
-      SIM.enter(null, { kind: 'plan', plan: { resId: rid, planId: '', from: from, careLevel: r.careLevel || '', note: note, isNew: true }, events: evs });
+      /* 介護度は、予定を取った計画と同じく開始日の時点の値（手前の予約があればその介護度） */
+      SIM.enter(null, { kind: 'plan', plan: { resId: rid, planId: '', from: from, careLevel: C.levelFor(r, from) || r.careLevel || '', note: note, isNew: true }, events: evs });
     }
     if (!(SIM_ON && SIM.kind === 'plan')) return;
     /* 入れた変更は、まだ保存していない変更として数える（閉じる時に確かめる） */
@@ -11715,7 +11717,7 @@ function _csBusyEditing() {
          ・同期設定(mk-sync) … 入力は別キーの接続先。載せると同期ログを見ている間だけ同期が止まる
          ・試算の適用(mk-sim-apply) … 試算中は SIM_ON が全経路を止めるので二重に要らない */
   const BUSY_MODAL_IDS = ['mk-event', 'mk-resident', 'mk-resident-bulk', 'mk-care-info',
-                          'mk-office-info', 'mk-rm-preview'];
+                          'mk-office-info', 'mk-rm-preview', 'mk-meet-cand'];
   for (let i = 0; i < BUSY_MODAL_IDS.length; i++) {
     const el = document.getElementById(BUSY_MODAL_IDS[i]);
     if (el && el.classList.contains('open')) return true;

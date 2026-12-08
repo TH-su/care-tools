@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-B9ro9rwt/w12k043w0MsL1n0Z+rTQ7MOZKj9XjOuKA4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Fq8rBd2fIGzy9P6ks47eD8sjTBog8zRwt8ZFeXsqGc4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -2356,6 +2356,7 @@ function cmToPlan_(){
   var lines=['週間計画を新しいタブで開き、読み取れた変更を「次の計画の候補」として渡します。週間計画で確かめて選んだ分だけが次の計画（予約）の編集に入り、「予約を保存」を押すまでどこも書き換わりません。',''];
   okC.forEach(function(x){ lines.push('✓ '+C.summary(x)+(x.warn.length?'（'+x.warn.join('・')+'）':'')); });
   ngC.forEach(function(x){ lines.push('⚠ 渡しません：「'+x.line+'」— '+x.why); });
+  (ex.kept||[]).forEach(function(t){ lines.push('・変更なしとして読みました：「'+t+'」'); });
   if(!okC.length) return askConfirm_('渡せる変更がありません',lines.slice(2),'閉じる').then(function(){return false});
   return askConfirm_('週間計画へ次の計画の候補を'+okC.length+'件渡します',lines,'週間計画を開いて渡す').then(function(go){
     if(!go||ed!==e||cur!==c) return false;

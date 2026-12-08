@@ -262,6 +262,7 @@ const CENSUS = {
   ],
   "care-meeting-calc.js": [],
   "care-plan-calc.js": [],
+  "meeting-plan-calc.js": [],
   "care-meeting.html": [
     [E, "w.innerHTML=stepsHtml_(ed)"],   /* 2026-12-06: 手順の帯（足りない欄の名前と理由は FIELDS の名前と決まった文・esc を通る） */
     [F, "if(el) el.innerHTML=''"],
