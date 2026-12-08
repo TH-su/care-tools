@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-ZW2kKtDKzwS+ClwVmWg3tTrOUyOSgA+4mI5dxaQ0Vrs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-B9ro9rwt/w12k043w0MsL1n0Z+rTQ7MOZKj9XjOuKA4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -15,6 +15,7 @@
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="care-meeting-calc.js?v=2026-12-06">
+<link rel="preload" as="script" href="meeting-plan-calc.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-resident-hop.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
@@ -41,6 +42,7 @@
 <script src="su-facility.js?v=2026-12-06"></script>
 <script src="su-print.js?v=2026-11-13"></script>
 <script src="care-meeting-calc.js?v=2026-12-06"></script>
+<script src="meeting-plan-calc.js?v=2026-12-08"></script>   <!-- 結論からサービスの変更を取り出す決まり（週間計画へ次の計画の候補として渡す・AI は呼ばない・2026-12-08） -->
 <script src="su-resident-hop.js?v=2026-11-13"></script>
 <style>
 /* サービス担当者会議の記録（2026-10-23 代表者の決定・段階2）。
@@ -1485,7 +1487,8 @@ function actionsHtml_(e){
   if(e.msg) h+='<p class="ed-msg '+esc(e.msgKind)+'" role="'+(e.msgKind==='ng'?'alert':'status')+'">'+(e.msgKind==='ng'?'⚠ ':(e.msgKind==='ok'?'✓ ':''))+esc(e.msg)+'</p>';
   if(writeStop) h+='<p class="ed-msg ng" role="alert">⚠ '+esc(CODE_MSG.head_mismatch)+'</p>';
   h+='<div class="ed-btns">';
-  if(e.view) h+=btnHtml_('draft','下書きへ戻す','',dis)+btnHtml_('remove','取り消す','ng',dis)+btnHtml_('print','印刷','',false);
+  if(e.view) h+=btnHtml_('draft','下書きへ戻す','',dis)+btnHtml_('remove','取り消す','ng',dis)+btnHtml_('print','印刷','',false)+
+    (window.MeetingPlanCalc&&e.status==='final'?btnHtml_('to-plan','週間計画へ渡す','',e.busy):'');
   else h+=btnHtml_('save','下書き保存','',dis||!!e.conflict)+btnHtml_('final','確定','pri',dis||!!e.conflict)+
     btnHtml_('remove',e.mode==='new'?'書きかけを消す':'取り消す','ng',e.busy||(e.mode!=='new'&&writeStop))+btnHtml_('print','印刷','',false);
   return h+'</div></div>';
@@ -2324,6 +2327,47 @@ function attDel_(i){
     return true;
   });
 }
+/* ═══════════ 週間計画へ「次の計画の候補」を渡す（2026-12-08 本人指示） ═══════════
+   確定した記録の「結論」から、決まった書き方の行（meeting-plan-calc.js）だけをサービスの変更として取り出し、
+   週間計画を新しいタブで開いて、タブどうしのメモリの受け渡し（postMessage・同じサイトの相手だけ）で候補を渡す。
+   ・週間計画は何も書き換えず、事務所が確かめて「次の計画（予約）」の編集へ入れ、「予約を保存」を押した時だけ保存される
+   ・渡すのは入居者の番号・開催日・候補（種類・区分・入浴・曜日・時刻・回数・開始日）だけ。原文・氏名は渡さない
+   ・端末（localStorage・sessionStorage・URL）には候補を置かない。URL に載せるのは入居者の番号と「会議から」の印だけ
+   ・外部の AI へは送らない */
+var cmPlanHand_=null;   // {win, body, at}（メモリだけ）
+function cmPlanOnMsg_(ev){
+  var h=cmPlanHand_;
+  if(!h||!ev||ev.origin!==location.origin||ev.source!==h.win) return;
+  var d=ev.data;
+  if(!d||d.type!=='su-cm-plan-ready') return;
+  if(Date.now()-h.at>10*60000){ cmPlanHand_=null; return; }   // 10分を過ぎた求めには答えない
+  try{ h.win.postMessage({type:'su-cm-plan',body:h.body},location.origin); }catch(e){ cmNote_('週間計画への受け渡し',e); }
+  cmPlanHand_=null;   // 1回だけ渡す
+}
+window.addEventListener('message',cmPlanOnMsg_);
+function cmToPlan_(){
+  var e=ed, c=cur, C=window.MeetingPlanCalc;
+  if(!e||!c||!C||!e.view||e.status!=='final') return Promise.resolve(false);
+  var r=e.rec||{}, ex=C.extract(r.conclusion,r.heldDate);
+  var okC=ex.cands.filter(function(x){return x.ok}), ngC=ex.cands.filter(function(x){return !x.ok});
+  if(!ex.cands.length){
+    return askConfirm_('「結論」にサービスの変更が見つかりませんでした',['1行に1つのサービスで、種類・曜日・時間・追加／変更／中止・開始日を書くと読み取れます。','例：通所介護（入浴あり）を 月・水・金 9:00〜16:00 で追加 12月1日から','書き方は「使い方」の担当者会議の節にあります。'],'閉じる').then(function(){return false});
+  }
+  var lines=['週間計画を新しいタブで開き、読み取れた変更を「次の計画の候補」として渡します。週間計画で確かめて選んだ分だけが次の計画（予約）の編集に入り、「予約を保存」を押すまでどこも書き換わりません。',''];
+  okC.forEach(function(x){ lines.push('✓ '+C.summary(x)+(x.warn.length?'（'+x.warn.join('・')+'）':'')); });
+  ngC.forEach(function(x){ lines.push('⚠ 渡しません：「'+x.line+'」— '+x.why); });
+  if(!okC.length) return askConfirm_('渡せる変更がありません',lines.slice(2),'閉じる').then(function(){return false});
+  return askConfirm_('週間計画へ次の計画の候補を'+okC.length+'件渡します',lines,'週間計画を開いて渡す').then(function(go){
+    if(!go||ed!==e||cur!==c) return false;
+    var body=C.payload(c.id,r.heldDate,okC);
+    var w=null;
+    try{ w=window.open('care-schedule.html?masterId='+encodeURIComponent(String(c.id))+'&from=meeting','_blank'); }catch(err){ w=null; }
+    if(!w){ toast('週間計画のタブを開けませんでした。ブラウザが新しいタブを止めていないか確かめてください'); return false; }
+    cmPlanHand_={win:w,body:body,at:Date.now()};
+    toast('週間計画を開きました。週間計画のタブで確かめてください');
+    return true;
+  });
+}
 function onEdClick_(ev){
   var b=ev.target&&ev.target.closest?ev.target.closest('[data-act]'):null; if(!b||b.disabled) return;
   var a=b.getAttribute('data-act');
@@ -2332,6 +2376,7 @@ function onEdClick_(ev){
   else if(a==='draft') cmToDraft_();
   else if(a==='remove') cmRemove_();
   else if(a==='print') cmPrint_();
+  else if(a==='to-plan') cmToPlan_();
   else if(a==='parse') cmParse_();
   else if(a==='guess-apply') cmGuessApply_();
   else if(a==='guess-close') guessClose_();

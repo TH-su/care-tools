@@ -220,8 +220,8 @@ async function opened(opt) {
   {
     const head = HTML.slice(0, HTML.indexOf('</head>'));
     const srcs = [...head.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
-    t('head の部品は su-errors → su-devcfg → su-gas-auth → su-res-read → su-cfg-hint → su-perf → su-login-band → su-app-gate → su-facility → su-print → care-meeting-calc → su-resident-hop の順（su-cfg-hint は改善プロンプト第6弾の2・su-gas-auth と su-res-read は 2026-10-29・su-devcfg は統合 0080）', JSON.stringify(srcs) === JSON.stringify(
-      ['su-errors.js?v=2026-11-21', 'su-devcfg.js?v=2026-12-06.2', 'su-gas-auth.js?v=2026-11-17', 'su-res-read.js?v=2026-12-03', 'su-cfg-hint.js?v=2026-11-21.2', 'su-perf.js?v=2026-12-06.2', 'su-login-band.js?v=2026-12-06.2', 'su-app-gate.js?v=2026-12-07', 'su-facility.js?v=2026-12-06', 'su-print.js?v=2026-11-13', 'care-meeting-calc.js?v=2026-12-06', 'su-resident-hop.js?v=2026-11-13']), srcs);
+    t('head の部品は su-errors → su-devcfg → su-gas-auth → su-res-read → su-cfg-hint → su-perf → su-login-band → su-app-gate → su-facility → su-print → care-meeting-calc → meeting-plan-calc → su-resident-hop の順（su-cfg-hint は改善プロンプト第6弾の2・su-gas-auth と su-res-read は 2026-10-29・su-devcfg は統合 0080・meeting-plan-calc は 2026-12-08 週間計画へ渡す）', JSON.stringify(srcs) === JSON.stringify(
+      ['su-errors.js?v=2026-11-21', 'su-devcfg.js?v=2026-12-06.2', 'su-gas-auth.js?v=2026-11-17', 'su-res-read.js?v=2026-12-03', 'su-cfg-hint.js?v=2026-11-21.2', 'su-perf.js?v=2026-12-06.2', 'su-login-band.js?v=2026-12-06.2', 'su-app-gate.js?v=2026-12-07', 'su-facility.js?v=2026-12-06', 'su-print.js?v=2026-11-13', 'care-meeting-calc.js?v=2026-12-06', 'meeting-plan-calc.js?v=2026-12-08', 'su-resident-hop.js?v=2026-11-13']), srcs);
     t('su-print.css を読み、su-errors.js より前にスクリプトが無い', /<link rel="stylesheet" href="su-print\.css\?v=2026-11-13">/.test(head) && head.indexOf('<script') === head.indexOf('<script src="su-errors.js'));
     t('CSP・拡大を禁止しない viewport・no-store・noindex・題', /data-su-csp/.test(head) && /<meta name="viewport" content="width=device-width,initial-scale=1">/.test(head) && !/user-scalable=no|maximum-scale=1[^.0-9]/.test(head) &&
       /Cache-Control" content="no-store"/.test(head) && /robots" content="noindex/.test(head) && /<title>担当者会議の記録<\/title>/.test(head));
@@ -1725,6 +1725,56 @@ async function opened(opt) {
     X.ctx.bulkStart_();
     t('17-15 選ぶ一覧の開催の理由は esc を通る', !/<img/i.test(X.el('cm-list').innerHTML) && /&lt;img/.test(X.el('cm-list').innerHTML));
     t('17-16 一覧の✔︎は change で受け、まとめて送る間は記録を開かない', /\$\('cm-list'\)\.addEventListener\('change',onListChange_\);/.test(S) && /if\(a==='open'\)\{ if\(bulk&&bulk\.busy\) return;/.test(cutF(S, 'onListClick_')));
+  }
+
+  group('18. 週間計画へ渡す（結論のサービスの変更を次の計画の候補にする・2026-12-08 本人指示）');
+  {
+    const MP = require(path.join(ROOT, 'meeting-plan-calc.js'));
+    const TXT = '・通所介護（入浴あり）を 月・水・金 9:00〜16:00 で追加 12月1日から\n架空 一郎さんは訪問介護を週2回にしたい\n夜は2時と5時に様子を見る。';
+    const R = row({ meetingId: 'M20261120100000' + '3001', status: 'final', heldDate: '2026-11-20', conclusion: TXT });
+    const D = row({ meetingId: 'M20261120100000' + '3002', status: 'draft', heldDate: '2026-11-20', conclusion: TXT });
+    const sent = [], opens = [];
+    const win = { postMessage(m, o) { sent.push({ m, o }); } };
+    const W = { MeetingPlanCalc: MP, open(u, n) { opens.push([u, n]); return win; } };
+    const T = await opened({ gas: { list: () => ({ ok: true, rows: [R, D] }) }, window: W });
+    T.ctx.location.origin = 'https://example.test';
+    await T.ctx.openMeeting_(R.meetingId, false);
+    t('18-1 確定した記録に「週間計画へ渡す」が出る', /data-act="to-plan"/.test(T.ctx.editorHtml_(T.ctx.ed, T.ctx.cur)));
+    const w0 = T.writes.length;
+    await T.ctx.cmToPlan_(); await settle();
+    const ask = T.cnt.ask[T.cnt.ask.length - 1];
+    t('18-2 確かめの窓に渡す候補と、渡さない行（理由つき）が出る', ask && /候補を1件/.test(ask.title) && ask.lines.some((l) => /^✓ 追加：通所介護（入浴あり）　月・水・金/.test(l)) &&
+      ask.lines.some((l) => /^⚠ 渡しません：「架空 一郎さんは訪問介護を週2回にしたい」/.test(l)), ask);
+    t('18-3 週間計画を新しいタブで開く（URL は入居者の番号と「会議から」の印だけ）', opens.length === 1 && opens[0][0] === 'care-schedule.html?masterId=' + encodeURIComponent(String(T.ctx.cur.id)) + '&from=meeting' && opens[0][1] === '_blank', opens);
+    t('18-4 端末（localStorage・sessionStorage）に候補を書かない', T.writes.slice(w0).every((w) => !/cands|通所介護/.test(JSON.stringify(w))), T.writes.slice(w0));
+    T.ctx.cmPlanOnMsg_({ origin: 'https://evil.test', source: win, data: { type: 'su-cm-plan-ready' } });
+    T.ctx.cmPlanOnMsg_({ origin: 'https://example.test', source: {}, data: { type: 'su-cm-plan-ready' } });
+    t('18-5 ほかのサイト・開いたタブでない相手には答えない', sent.length === 0);
+    T.ctx.cmPlanOnMsg_({ origin: 'https://example.test', source: win, data: { type: 'su-cm-plan-ready' } });
+    T.ctx.cmPlanOnMsg_({ origin: 'https://example.test', source: win, data: { type: 'su-cm-plan-ready' } });
+    const b = sent[0] && sent[0].m && sent[0].m.body;
+    t('18-6 開いたタブにだけ1回答え、送る先は同じサイト', sent.length === 1 && sent[0].o === 'https://example.test' && sent[0].m.type === 'su-cm-plan', sent);
+    t('18-7 渡す本文は番号・開催日・使える候補だけ（原文・氏名なし）', b && b.mid === String(T.ctx.cur.id) && b.held === '2026-11-20' && b.cands.length === 1 && !/架空|line/.test(JSON.stringify(b)), b);
+    t('18-8 受け取った週間計画が確かめ直せる形', !!MP.normPayload(JSON.parse(JSON.stringify(b))));
+    await T.ctx.openMeeting_(D.meetingId, false);
+    t('18-9 下書きには出さない', !/data-act="to-plan"/.test(T.ctx.editorHtml_(T.ctx.ed, T.ctx.cur)));
+    const N = await opened({ gas: { list: () => ({ ok: true, rows: [row({ meetingId: 'M20261120100000' + '3003', status: 'final', conclusion: '夜は様子を見る' })] }) }, window: W });
+    await N.ctx.openMeeting_('M20261120100000' + '3003', false);
+    const o0 = opens.length;
+    await N.ctx.cmToPlan_(); await settle();
+    t('18-10 変更が見つからない時は書き方を知らせ、タブを開かない', opens.length === o0 && /見つかりませんでした/.test(N.cnt.ask[N.cnt.ask.length - 1].title));
+    const P = await opened({ gas: { list: () => ({ ok: true, rows: [R] }) }, window: { MeetingPlanCalc: MP, open() { return null; } } });
+    await P.ctx.openMeeting_(R.meetingId, false);
+    await P.ctx.cmToPlan_(); await settle();
+    t('18-11 タブを開けない時は知らせて、渡す相手を控えない', P.cnt.toast.some((m) => /開けませんでした/.test(m)) && P.ctx.cmPlanHand_ === null);
+    const Q = await opened({ gas: { list: () => ({ ok: true, rows: [R] }) }, window: W, answer: false });
+    await Q.ctx.openMeeting_(R.meetingId, false);
+    const o1 = opens.length;
+    await Q.ctx.cmToPlan_(); await settle();
+    t('18-12 確かめの窓で「やめる」ならタブを開かない', opens.length === o1);
+    const Z = await opened({ gas: { list: () => ({ ok: true, rows: [R] }) } });
+    await Z.ctx.openMeeting_(R.meetingId, false);
+    t('18-13 部品（meeting-plan-calc.js）が読めない時はボタンを出さない', !/data-act="to-plan"/.test(Z.ctx.editorHtml_(Z.ctx.ed, Z.ctx.cur)));
   }
 
   say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');

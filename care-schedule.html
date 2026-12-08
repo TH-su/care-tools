@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-4zhT0nXSt7wZQMf9KeTaliIZJcySWJiUUt41/kkb/SA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-JOkqmQ1kTe1XWTr0FhC8/P0bWZw3W3Ux5fT29K2wbjo='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -18,6 +18,7 @@
 <link rel="preload" as="script" href="su-kv.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-roster.js?v=2026-11-17">
 <link rel="preload" as="script" href="care-plan-calc.js?v=2026-12-05">
+<link rel="preload" as="script" href="meeting-plan-calc.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
 <!-- /su-preload -->
@@ -224,6 +225,13 @@ body.view-mode .cs-plan-mode-note { color: #3C4043; }
 .cs-pl-radio label:has(input:checked) { border-color: #1F2A44; background: #EEF0F5; }
 .cs-pl-errs { color: #9E1C24; font-size: 0.9375rem; font-weight: 700; margin-top: 6px; }
 .cs-pl-hint { font-size: 0.9375rem; color: #7a4200; background: #fff8e1; border-radius: 6px; padding: 8px 10px; margin-top: 8px; line-height: 1.5; }
+/* 担当者会議から渡された候補の窓（2026-12-08） */
+.cs-meet-list { margin: 10px 0 4px; display: flex; flex-direction: column; gap: 8px; }
+.cs-meet-item { border: 1.5px solid var(--g3); border-radius: 8px; padding: 6px 12px; }
+.cs-meet-lab { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 1rem; font-weight: 600; color: var(--g9); cursor: pointer; }
+.cs-meet-lab input { width: 22px; height: 22px; flex: none; }
+.cs-meet-item:has(input:checked) { border-color: #1F2A44; background: #EEF0F5; }
+.cs-meet-note { font-size: 0.9375rem; color: var(--g8); margin: 0 0 4px 32px; line-height: 1.5; }
 .ci-level-plan-note { font-size: 0.9375rem; color: #1F2A44; background: #EEF0F5; border-radius: 6px; padding: 6px 10px; margin: -6px 0 12px; }
 /* ケア内容チップ（訪問介護の予定編集・要件4） */
 .care-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
@@ -1879,6 +1887,8 @@ if(!window.SUDialog) window.SUDialog = {
 <script src="su-roster.js?v=2026-11-17"></script>
 <!-- 計画の版（履歴・予約・版ごとの介護度）の決まりの純関数（2026-11-27）。読めない時（window.CarePlanCalc が無い時）は版の機能を出さず今までどおり動く -->
 <script src="care-plan-calc.js?v=2026-12-05"></script>
+<!-- 担当者会議から渡された「次の計画の候補」を確かめ直し、予約の編集の砂場の予定へ当てる決まり（2026-12-08）。読めない時は受け取らない -->
+<script src="meeting-plan-calc.js?v=2026-12-08"></script>
 <script>
 /* ══ 画面が黙って壊れないようにする（2026-08-29 追加）════════════════════════
  * これまで window.onerror も unhandledrejection も無く、描画中や非同期処理の例外は
@@ -11237,6 +11247,201 @@ function csPlanEnterView_(rid, from, to, level, events) {
   SIM.enter(null, { kind: 'view', plan: { resId: rid, from: from, to: to, careLevel: level || '' }, events: events });
 }
 
+/* ═══════════ 担当者会議から渡された「次の計画の候補」（2026-12-08 本人指示） ═══════════
+   担当者会議のページの「週間計画へ渡す」が、このタブを ?masterId=…&from=meeting で開き、タブどうしのメモリの受け渡し
+   （postMessage・同じサイトの開いた元のタブだけ）で候補を渡す。決まり（取り出し・確かめ直し・予定へ当てる）は meeting-plan-calc.js。
+   ・ここでは何も書き換えない。事務所が✔︎で選んだ変更だけを、次の計画（予約）の編集の砂場（SIM の kind 'plan'）の予定へ入れる。
+     保存は今ある「💾 予約を保存」だけ（その時の確かめ・送り方は今までどおり）
+   ・同じ開始日の予約があればその予約の編集へ、無ければ開始日の時点の計画をもとに新しい予約の編集へ入れる
+   ・候補は端末（localStorage・sessionStorage・URL）に置かない（メモリだけ）。受け取りは1回だけ。現場の端末では受け取らない
+   ・予約の機能を使えない時（ログイン・端末・使い始めのスイッチ）は断りの文だけ出す
+   ・文言・位置は仮置き */
+const csMeetWant_ = (function () { try { return new URLSearchParams(location.search).get('from') === 'meeting'; } catch (e) { return false; } })();
+let csMeetBody_ = null;   // 受け取った候補（メモリだけ）
+let csMeetWaitT_ = 0;
+function csMeetCalc_() {
+  return (typeof MeetingPlanCalc !== 'undefined' && MeetingPlanCalc && typeof MeetingPlanCalc.applyCands === 'function'
+          && typeof MeetingPlanCalc.normPayload === 'function') ? MeetingPlanCalc : null;
+}
+const CS_MEET_AGAIN = '担当者会議の画面の「週間計画へ渡す」から、もう一度開いてください';
+function csMeetOpener_() { try { return window.opener || null; } catch (e) { return null; } }
+function csMeetInit_() {
+  if (!csMeetWant_) return;
+  if (suGetDeviceRole() === 'field') return;   /* 現場の端末では受け取らない */
+  if (!csMeetCalc_() || !csPlanCalc_()) { showToast('この画面では担当者会議の候補を受け取れませんでした。画面を読み込み直してください'); return; }
+  const op = csMeetOpener_();
+  if (!op) { showToast('担当者会議の候補を受け取れませんでした。' + CS_MEET_AGAIN); return; }
+  window.addEventListener('message', csMeetOnMsg_);
+  try { op.postMessage({ type: 'su-cm-plan-ready' }, location.origin); } catch (e) { csNote_('担当者会議の候補の受け取り', e); }
+  csMeetWaitT_ = setTimeout(function () {
+    if (csMeetBody_) return;
+    window.removeEventListener('message', csMeetOnMsg_);
+    showToast('担当者会議の候補を受け取れませんでした。' + CS_MEET_AGAIN);
+  }, 10000);
+}
+function csMeetOnMsg_(ev) {
+  const op = csMeetOpener_();
+  if (!ev || ev.origin !== location.origin || !op || ev.source !== op) return;
+  const d = ev.data;
+  if (!d || d.type !== 'su-cm-plan') return;
+  window.removeEventListener('message', csMeetOnMsg_);
+  clearTimeout(csMeetWaitT_);
+  const M = csMeetCalc_();
+  const body = M ? M.normPayload(d.body) : null;
+  if (!body) { showToast('担当者会議の候補の形が読めませんでした。' + CS_MEET_AGAIN); return; }
+  if (suGetDeviceRole() === 'field') return;
+  csMeetBody_ = body;
+  csMeetTry_(0);
+}
+/* 名簿が届き、その方が選ばれるまで待つ（起動の取得の後に選び直されるため・最大60秒） */
+function csMeetTry_(n) {
+  const b = csMeetBody_;
+  if (!b) return;
+  if (SIM_ON) { csMeetBody_ = null; showToast('試算・予約の編集を閉じてから、' + CS_MEET_AGAIN); return; }
+  const res = csFindByMasterId_(b.mid);
+  if (!res || (currentResident() || {}).id !== res.id) {
+    if (n < 60) { setTimeout(function () { csMeetTry_(n + 1); }, 1000); return; }
+    csMeetBody_ = null;
+    showToast('担当者会議の候補を渡す方が、この週間計画で見つかりませんでした');
+    return;
+  }
+  csMeetOpen_(res.id).catch(function (e) { csNote_('担当者会議の候補の窓', e); });
+}
+/* 開始日の時点の予約（同じ開始日・取り消されていない物）。無ければ null */
+function csMeetPlanAt_(r, from) {
+  const C = csPlanCalc_();
+  const n = C && typeof C.normPlans === 'function' ? C.normPlans(r) : null;   /* 効く予約だけ（取り消し・同じ開始日で負けた物は除く） */
+  const list = n && Array.isArray(n.plans) ? n.plans : [];
+  return list.find(p => p && p.from === from) || null;
+}
+/* 候補を当てる元の予定: 同じ開始日の予約があればその予定、無ければ開始日の時点に効く計画の予定 */
+function csMeetBase_(r, from) {
+  const C = csPlanCalc_();
+  const p = csMeetPlanAt_(r, from);
+  if (p) return { plan: p, events: Array.isArray(p.events) ? p.events : [] };
+  const evs = C && C.isYmd(from) ? C.eventsFor(r, from) : (Array.isArray(r.events) ? r.events : []);
+  return { plan: null, events: Array.isArray(evs) ? evs : [] };
+}
+/* 予定の1行（窓の中の「外す予定」・曜日 時刻 種類） */
+function csMeetEvLine_(ev) { return csPlanEvLabel_(ev); }
+async function csMeetOpen_(rid) {
+  const M = csMeetCalc_(), C = csPlanCalc_();
+  const b = csMeetBody_;
+  if (!M || !C || !b) return;
+  await csPlanRefreshCan_();
+  if (csMeetBody_ !== b) return;
+  if (!csPlanCan_.ok) { csMeetBody_ = null; await SUDialog.alert(csPlanCanMsg_() + '\n担当者会議の候補は入れていません（何も書き換えていません）。'); return; }
+  if (SIM_ON) { csMeetBody_ = null; showToast('試算・予約の編集を閉じてから、' + CS_MEET_AGAIN); return; }
+  const r0 = csPlanRealRes_(rid);
+  if (!r0) { csMeetBody_ = null; showToast('この方が見つかりません'); return; }
+  /* 開始日の既定: 候補にいちばん多く書かれた開始日（同じ数なら早い方）。無ければ翌月1日 */
+  const cnt = {};
+  b.cands.forEach(c => { if (c.from) cnt[c.from] = (cnt[c.from] || 0) + 1; });
+  let defFrom = '';
+  Object.keys(cnt).sort().forEach(k => { if (!defFrom || cnt[k] > cnt[defFrom]) defFrom = k; });
+  if (!defFrom) defFrom = csPlanNextMonth1_();
+
+  const mk = csPlanModal_('mk-meet-cand', 'mk-meet-cand-h');
+  const md = mk.querySelector('.md');
+  md.textContent = '';
+  const hd = csPlanEl_('div', 'md-hd');
+  const h2 = csPlanEl_('h2', '', '担当者会議で決まった変更（次の計画の候補）');
+  h2.id = 'mk-meet-cand-h';
+  const close = function () { mk.classList.remove('open'); csMeetBody_ = null; };
+  const x = csPlanEl_('button', 'md-close', '✕');
+  x.type = 'button'; x.setAttribute('aria-label', '閉じる'); x.title = '閉じる';
+  x.addEventListener('click', close);
+  hd.appendChild(h2); hd.appendChild(x); md.appendChild(hd);
+  md.appendChild(csPlanEl_('p', 'cs-pl-meta', '対象: ' + (r0.name || '') + 'さん' + (b.held ? '　会議の開催日: ' + csPlanYmdJa_(b.held) : '')));
+  md.appendChild(csPlanEl_('p', 'cs-pl-hint', 'ここでは何も書き換えません。✔︎を付けた変更を次の計画（予約）の編集に入れます。盤面で確かめてから「💾 予約を保存」を押した時だけ保存されます。'));
+  const rowF = csPlanEl_('div', 'cs-pl-form-row');
+  const lf = csPlanEl_('label', '', '適用開始日（この日から今の計画になります）'); lf.htmlFor = 'cs-meet-from';
+  const fFrom = csPlanEl_('input', 'inp'); fFrom.type = 'date'; fFrom.id = 'cs-meet-from'; fFrom.value = defFrom;
+  rowF.appendChild(lf); rowF.appendChild(fFrom); md.appendChild(rowF);
+  const baseNote = csPlanEl_('p', 'cs-pl-meta'); baseNote.setAttribute('aria-live', 'polite'); md.appendChild(baseNote);
+  const listBox = csPlanEl_('div', 'cs-meet-list'); md.appendChild(listBox);
+  const errs = csPlanEl_('div', 'cs-pl-errs'); errs.setAttribute('role', 'alert'); md.appendChild(errs);
+  const checks = [];
+  const paint = function () {
+    const r = csPlanRealRes_(rid);
+    const from = fFrom.value;
+    const base = r ? csMeetBase_(r, from) : { plan: null, events: [] };
+    baseNote.textContent = !C.isYmd(from) ? '適用開始日を選んでください'
+      : (base.plan ? csPlanYmdJa_(from) + 'からの予約があります。その予約の編集に入れます。'
+                   : csPlanYmdJa_(from) + 'の時点の計画をもとに、新しい次の計画を作ります。');
+    const keep = checks.map(c => c.box.checked);
+    listBox.textContent = ''; checks.length = 0;
+    b.cands.forEach(function (c, i) {
+      const item = csPlanEl_('div', 'cs-meet-item');
+      const lab = csPlanEl_('label', 'cs-meet-lab');
+      const box = csPlanEl_('input'); box.type = 'checkbox'; box.checked = !!keep[i];
+      lab.appendChild(box); lab.appendChild(document.createTextNode(M.summary(c)));
+      item.appendChild(lab);
+      const notes = [];
+      if (c.count && c.days.length && c.count !== c.days.length) notes.push('週' + c.count + '回とありますが、曜日は' + c.days.length + 'つです');
+      if (c.from && C.isYmd(from) && c.from !== from) notes.push('会議では ' + csPlanYmdJa_(c.from) + ' からです');
+      if (!c.from) notes.push('会議では開始日が書かれていません');
+      const hit = c.op === 'add' ? [] : M.matchEvents(base.events, c);
+      if (c.op !== 'add') {
+        if (!hit.length) notes.push(c.op === 'stop' ? '外す予定が今の計画にありません' : '外す予定はありません（書いた曜日・時間で足すだけです）');
+        else hit.forEach(ev => notes.push('外す予定：' + csMeetEvLine_(ev)));
+      }
+      if (c.op === 'stop' && !hit.length) { box.checked = false; box.disabled = true; }
+      notes.forEach(t => item.appendChild(csPlanEl_('p', 'cs-meet-note', t)));
+      listBox.appendChild(item);
+      checks.push({ box: box, cand: c });
+    });
+  };
+  fFrom.addEventListener('change', paint);
+  paint();
+  const bs = csPlanEl_('div', 'btn-row');
+  bs.appendChild(csPlanBtn_('やめる', 'btn-line', close));
+  bs.appendChild(csPlanBtn_('選んだ変更を次の計画の編集に入れる', 'btn-ink', function () {
+    const picks = checks.filter(c => c.box.checked && !c.box.disabled).map(c => c.cand);
+    if (!picks.length) { errs.textContent = '入れる変更に✔︎を付けてください'; return; }
+    if (SIM_ON) { errs.textContent = '試算・予約の編集を閉じてから入れてください'; return; }
+    if (!csPlanCan_.ok) { errs.textContent = csPlanCanMsg_(); return; }
+    const r = csPlanRealRes_(rid);
+    if (!r) { errs.textContent = 'この方が見つかりません'; return; }
+    const from = fFrom.value;
+    const base = csMeetBase_(r, from);
+    if (!base.plan) {
+      const v = C.validatePlanInput({ from: from, careLevel: r.careLevel || '' }, r, csPlanToday_());
+      if (!v.ok) { errs.textContent = v.errors.map(e => e.msg).join('　'); return; }
+    }
+    const out = M.applyCands(base.events, picks, uid);
+    const before = new Set(base.events.map(ev => ev && ev.id));
+    const nowSec = Math.floor(Date.now() / 1000);
+    const evs = out.events.map(ev => (ev && !before.has(ev.id)) ? csStampAuthored_(null, ev, nowSec) : ev);
+    errs.textContent = '';
+    mk.classList.remove('open');
+    csMeetBody_ = null;
+    const md2 = b.held ? csPlanMd_(b.held) : '';
+    const note = Array.from('担当者会議' + (md2 ? '（' + md2 + '）' : '') + 'の決定から').slice(0, C.NOTE_MAX).join('');
+    csPlanCloseYear_();
+    if (base.plan) {
+      SIM.enter(null, { kind: 'plan', plan: { resId: rid, planId: base.plan.id, from: base.plan.from, careLevel: base.plan.careLevel || r.careLevel || '', note: base.plan.note || '', isNew: false }, events: evs });
+    } else {
+      SIM.enter(null, { kind: 'plan', plan: { resId: rid, planId: '', from: from, careLevel: r.careLevel || '', note: note, isNew: true }, events: evs });
+    }
+    if (!(SIM_ON && SIM.kind === 'plan')) return;
+    /* 入れた変更は、まだ保存していない変更として数える（閉じる時に確かめる） */
+    SIM.startSig = 'meeting:' + SIM.startSig; SIM.persist();
+    /* 足した予定の時間の重なり・2時間ルールの知らせ（予定を足す時と同じ確かめ・まとめて1回） */
+    const sr = currentResident();
+    const warns = [];
+    if (sr) (sr.events || []).forEach(ev => {
+      if (!ev || before.has(ev.id)) return;
+      planTimeWarnings_(sr, ev, ev.id).forEach(w => { if (warns.indexOf(w) < 0) warns.push(w); });
+    });
+    showToast('担当者会議の変更を入れました（足した予定 ' + out.added + '・外した予定 ' + out.removed + '）。確かめてから「💾 予約を保存」を押してください');
+    if (warns.length) Promise.resolve(SUDialog.alert('入れた予定について確かめてください。\n\n' + warns.join('\n\n'))).catch(function (e) { csNote_('担当者会議の候補の知らせ', e); });
+  }));
+  md.appendChild(bs);
+  mk.classList.add('open');
+  try { fFrom.focus(); } catch (e) { /* 焦点を当てられない端末でも窓は使える */ }
+}
+
 // ── Init ──
 loadDB();
 try { csResolveWho_(); } catch(e) { /* 直した人の確認の失敗は運用を止めない */ }
@@ -11274,6 +11479,7 @@ renderAll();
 /* ★復元の「後」に呼ぶ＝入居者マスタからの指定を優先させる。
    万一ここで失敗しても initScrollSync 以降の初期化を止めない（周囲と同じ防御）。 */
 try { csApplyMasterIdParam(); } catch (e) {}
+try { csMeetInit_(); } catch (e) { csNote_('担当者会議の候補の受け取り', e); }   /* URL の印は上で消えているが、読んだ値は起動の時に控えてある（2026-12-08） */
 initScrollSync();
 try { if (window.SUPerf) SUPerf.ready(); } catch (e) {}
 requestAnimationFrame(() => {
