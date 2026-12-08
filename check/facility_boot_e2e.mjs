@@ -279,6 +279,27 @@ async function main() {
         t('デイ利用者一覧表: 昼食の場所の呼び名（daycareNotes の lunchPlace＝東食堂）が出る', daylist && daylist.txt.includes(profile.daycareNotes.lunchPlace), daylist && daylist.txt.slice(0, 200));
         await page.close();
 
+        /* 週間計画の利用者一覧（横断一覧）: 通所の曜日の列が営業曜日（日曜あり・土曜なし）・日曜の予定に○（2026-12-08） */
+        env.st.tag = 'care-schedule.html';
+        page = await env.context.newPage();
+        await page.goto(srv.url + '/care-schedule.html', { waitUntil: 'load' });
+        await page.waitForFunction(() => { const Fa = window.SUFacility; return !Fa || typeof Fa.ready !== 'function' || Fa.ready(); }, null, { timeout: 8000 }).catch(() => {});
+        const sunUser = bootCareDb(recs).residents.find((r) => r.events.some((e) => e.dayOfWeek === 6));
+        await waitFor(() => page.evaluate(() => document.querySelectorAll('#rl-tbody tr').length > 0 || !!document.querySelector('[data-on-click="openResidentListModal"]')));
+        await page.click('[data-on-click="openResidentListModal"]');
+        const rl = await waitFor(() => page.evaluate((nm) => {
+          const heads = Array.from(document.querySelectorAll('#rl-table thead th.rl-day')).map((th) => th.textContent.trim());
+          const row = Array.from(document.querySelectorAll('#rl-tbody tr')).find((tr) => { const c = tr.querySelector('td.rl-name'); return c && c.textContent.startsWith(nm); });
+          if (!row) return null;
+          const cells = Array.from(row.querySelectorAll('td.rl-day')).map((td) => td.textContent.trim());
+          const all = Array.from(row.children).length, headAll = document.querySelectorAll('#rl-table thead th').length;
+          return { heads, cells, all, headAll };
+        }, sunUser.name));
+        t('週間計画（利用者一覧）: 通所の曜日の列は営業曜日（月火水木金日・土曜なし）', !!rl && rl.heads.join('') === '月火水木金日', rl && rl.heads);
+        t('週間計画（利用者一覧）: 日曜に通う方の日曜の列に○', !!rl && rl.cells[rl.heads.indexOf('日')] === '○', rl);
+        t('週間計画（利用者一覧）: 行の桁と見出しの桁がそろう', !!rl && rl.all === rl.headAll, rl && [rl.all, rl.headAll]);
+        await page.close();
+
         /* フェイスシート（一覧）: 階の区画に 東三階 */
         env.st.tag = 'facesheet.html';
         page = await env.context.newPage();
