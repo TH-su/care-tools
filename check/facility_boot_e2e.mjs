@@ -52,7 +52,7 @@ export function bootCareDb(records) {
 
 /* 使い捨てのプロファイルは playwright の newContext（何も残らない文脈）で足りる。端末1台＝文脈1つ */
 async function makeEnv(browser, srv, { seeded }) {
-  const st = { master: F.createMaster(bootRecords()), kv: F.createKv({ care_schedule_v2: bootCareDb(bootRecords()) }), sb: [], ext: [], errors: [], tag: '' };
+  const st = { master: F.createMaster(bootRecords()), kv: F.createKv({ care_schedule_v2: bootCareDb(bootRecords()) }), sb: [], ext: [], errors: [], notes: [], unserved: [], tag: '' };
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: 'Asia/Tokyo', locale: 'ja-JP', serviceWorkers: 'block' });
   if (seeded) {
     /* 導入の後の端末＝接続設定（入居者マスタ・統合同期）・端末の用途（事務所PC）・事務所のアカウントでログイン済み。最初の1回だけ入れる */
@@ -79,6 +79,32 @@ async function makeEnv(browser, srv, { seeded }) {
     if (u.startsWith(F.SB + '/')) {
       /* 何も入っていない端末はログインしていない＝ログインの確かめに「ログインしていません」で答える（覆いで止まるのが正しい） */
       if (!seeded) return route.fulfill({ status: 401, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }, body: '{"message":"check: not signed in"}' });
+      /* 流れの試験の偽物（flow.mjs）が持たない口のうち、全画面を開くと呼ばれるものに空の答えを返す（形は各画面が読む形・中身は空） */
+      const p = new URL(u).pathname;
+      const EXTRA = {
+        '/rest/v1/rpc/menu_get': { ok: true, role: 'office', config: null, name: '' },
+        '/rest/v1/rpc/hv_list': { ok: true, visits: [], roster: [] },
+        '/rest/v1/rpc/acc_list': { ok: true, reports: [], hospitals: [] },
+        '/rest/v1/rpc/hy_list': { ok: true, rows: [], can_check: true, all: true },
+        '/rest/v1/rpc/hv_med_list': { ok: true, rows: [] },
+        '/rest/v1/rpc/tp_ai_consent_get': { ok: true, agreed: false, ver: '', at: '', n: 0 },
+        '/rest/v1/rpc/eq_list': { ok: true, assets: [], events: [], vendors: [], places: [], fields: [] },
+        '/rest/v1/rpc/kintai_clock_roster': { ok: true, staff: [] },
+        '/rest/v1/rpc/kintai_clock_recent': { ok: true, items: [] },
+        '/rest/v1/master_residents_care': [],
+        '/rest/v1/master_sync_runs': [],
+        '/functions/v1/su-report': { ok: true },
+        '/rest/v1/rpc/device_config_get': {},
+        '/rest/v1/acc_reports': [],
+        '/rest/v1/master_residents': [],
+      };
+      /* 表を読むだけの要求（rpc でない GET）で偽物が持たない表は、空の表で答える（写しの見比べ・設備の添付の数など。空の時の画面を見る） */
+      const SBH = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };
+      if (!Object.prototype.hasOwnProperty.call(EXTRA, p) && /^\/rest\/v1\/(?!rpc\/)[a-z0-9_]+$/.test(p) && /^(GET|HEAD)$/.test(route.request().method()) && p !== '/rest/v1/allowed_accounts') return route.fulfill({ status: 200, contentType: 'application/json', headers: SBH, body: '[]' });
+      if (Object.prototype.hasOwnProperty.call(EXTRA, p)) return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }, body: JSON.stringify(EXTRA[p]) });
+      /* 偽物が答えない口（404）は数える。画面が行き止まりのまま合格しないように（2026-12-08 反証レビュー） */
+      const ful = route.fulfill.bind(route);
+      route.fulfill = (o) => { if (o && o.status === 404) st.unserved.push((st.tag ? st.tag + ' ' : '') + p); return ful(o); };
       return sb(route);
     }
     /* 移転の案内（kotowaza-jiten.html）が移転先へ移る画面の読み込みは、案内の役目そのもの＝外への通信に数えない（止めるだけ） */
@@ -88,7 +114,11 @@ async function makeEnv(browser, srv, { seeded }) {
   });
   context.on('page', (page) => {
     page.on('pageerror', (e) => st.errors.push((st.tag ? st.tag + ': ' : '') + String(e && e.message).slice(0, 200)));
-    page.on('console', (m) => { if (m.type() === 'error' && /Content Security Policy/.test(m.text())) st.errors.push((st.tag ? st.tag + ': ' : '') + 'CSP で止まった: ' + m.text().slice(0, 100)); });
+    page.on('console', (m) => {
+      if (m.type() === 'error' && /Content Security Policy/.test(m.text())) st.errors.push((st.tag ? st.tag + ': ' : '') + 'CSP で止まった: ' + m.text().slice(0, 100));
+      /* 画面が su-errors に記録したエラー（自動の報告・記録）も数える。捕まえた例外は pageerror に出ないため */
+      else if (/^\[su-errors\]/.test(m.text())) st.notes.push((st.tag ? st.tag + ': ' : '') + m.text().slice(0, 140));
+    });
     page.on('dialog', (d) => d.dismiss().catch(() => {}));
   });
   return { context, st };
@@ -119,6 +149,8 @@ async function main() {
   const settle = Number(args.settle || 1500);
   const ONLY = args.only && args.only !== 'true' ? String(args.only).split(',').map((x) => x.trim().toUpperCase()) : null;
   const want = (s) => !ONLY || ONLY.includes(s);
+  /* 知らない段の名前だけを渡すと、1件も確かめずに合格になる（2026-12-08 反証レビュー）。止めて終了コード 2 */
+  if (ONLY && !ONLY.every((x) => ['A', 'B', 'C'].includes(x))) { console.log('--only に知らない段があります（A・B・C から選ぶ）: ' + ONLY.join(',')); process.exit(2); }
   let pass = 0, fail = 0;
   const t = (name, ok, info) => {
     if (ok) { pass++; console.log('  ✓ ' + name); } else { fail++; console.log('  ✗ ' + name + (info === undefined ? '' : '  → ' + JSON.stringify(info).slice(0, 400))); }
@@ -146,11 +178,21 @@ async function main() {
   }
   console.log(`施設の立ち上げの通し試験: 配った施設情報 ${path.relative(ROOT, BOOT_PROFILE_FILE)}（${wantFacility}・${profile.floors.length}階建て・通所の営業曜日 ${(profile.offices.find((o) => o.kind === '通所') || {}).days.join('')}）／${ALL.length} 画面`);
 
+  /* (B) で、決まりどおり手前で止まる画面（施設情報の分かれ道まで届かない）。合格には数えず「△ 未確認」と理由を出す。
+     ここに無い画面が記録したエラー・偽物が答えない口は不合格（2026-12-08 反証レビュー）。止まり方が変わったら（別のエラー）不合格 */
+  const EXPECTED_STOP = {
+    'hospital-visit.html': { re: /受診連絡：Error: nogas（hv:名簿）/, why: '入居者マスタを新しい保存先へ切り替える前の施設では、受診連絡は名簿を読まない（決まり・切り替えのスイッチは切）' },
+    'accident-report.html': { re: /事故報告書：Error: nogas（acc:名簿）/, why: '入居者マスタを新しい保存先へ切り替える前の施設では、事故報告書は名簿を読まない（決まり・切り替えのスイッチは切）' },
+    'kintai.html': { re: /勤怠管理：check fixture: not served（kintai:読み込み）|\/rest\/v1\/rpc\/kintai_month_get/, why: '月の勤怠（kintai_month_get）の偽物がこの試験に無い（形が大きいため・勤怠の試験は check/unit/kintai_* が持つ）' },
+    'shadow-check.html': { re: /\/rest\/v1\/rpc\/([a-z]+_shadow_status|patch_get|kv_get)$/, why: '写しの見比べは、種類ごとの写しの状態の口の偽物がこの試験に無い（管理者の点検の画面・施設情報で分かれる所は無い）' },
+  };
+  let pending = 0;
+
   /* 全画面を順に開く（A と B で共通） */
   async function sweep(env, label, { checkDefaultFloors }) {
     for (const pg of ALL) {
       env.st.tag = pg.file;
-      const n0 = env.st.errors.length;
+      const n0 = env.st.errors.length, m0 = env.st.notes.length, u0 = env.st.unserved.length;
       const page = await env.context.newPage();
       let s = null, openErr = null;
       try {
@@ -160,15 +202,26 @@ async function main() {
         s = await seen(page);
       } catch (e) { openErr = String(e.message || e).split('\n')[0].slice(0, 160); }
       await page.close().catch(() => {});
-      const errs = env.st.errors.slice(n0);
+      const errs = env.st.errors.slice(n0), notes = env.st.notes.slice(m0), uns = env.st.unserved.slice(u0);
       const found = s ? sampleNames.filter((x) => s.all.includes(x)) : [];
       const bad = [];
       if (openErr) bad.push('開けない: ' + openErr);
       if (errs.length) bad.push('画面のエラー ' + errs.length + '件: ' + errs.slice(0, 2).join(' / '));
       if (found.length) bad.push('見本の名前: ' + found.join('、'));
+      const ex = checkDefaultFloors ? EXPECTED_STOP[pg.file] : null;
+      const left = (arr) => ex ? arr.filter((x) => !ex.re.test(x)) : arr;
+      const notesL = left(notes), unsL = left(uns);
+      if (checkDefaultFloors && notesL.length) bad.push('画面が記録したエラー ' + notesL.length + '件: ' + notesL.slice(0, 2).join(' / '));
+      if (checkDefaultFloors && unsL.length) bad.push('偽物が答えない口 ' + unsL.length + '件: ' + [...new Set(unsL)].slice(0, 3).join(' / '));
+      if (ex && bad.length === 0) {
+        /* 決まりどおり止まったことを確かめる（止まらずに進んだ・別の止まり方なら表を直す） */
+        if (notes.length + uns.length === 0) { t(`${label} ${pg.title}（${pg.file}）: 表では手前で止まるはずが止まらなかった（表を直す）`, false); continue; }
+        pending++; console.log(`  △ ${label} ${pg.title}（${pg.file}）未確認: ${ex.why}`); continue;
+      }
       if (s && pg.reads && s.read !== wantFacility) bad.push('読んだ施設名が違う（' + (s.read == null ? '読めていない' : '別の施設') + '）');
       /* 見本と同じ既定の階の名前（１階・２階）。配った施設は 東一階 などなので、画面に出たら施設情報を通らずに書いた階の名前 */
       if (s && checkDefaultFloors) { const df = ['１階', '２階'].filter((x) => s.visible.includes(x)); if (df.length) bad.push('既定の階の名前が見える: ' + df.join('、')); }
+      if (process.env.BOOT_DEBUG && uns.length) console.log('    口:', [...new Set(uns)].join(' '));
       t(`${label} ${pg.title}（${pg.file}）`, bad.length === 0, bad);
     }
     t(`${label} 横取りしていない外への通信なし`, env.st.ext.length === 0, [...new Set(env.st.ext)].slice(0, 5));
@@ -233,7 +286,14 @@ async function main() {
         await page.click('button.vtab[data-v="fl2"]');
         const fsTxt = await waitFor(() => page.evaluate((nm) => { const s = document.body.innerText || ''; return s.includes(nm) && s.includes('入居者') ? s : null; }, third[0].name));
         t('フェイスシート（階別）: 東一階・東二階・東三階 の区画がある', !!fsTxt && floorLabels.every((l) => fsTxt.includes(l + '入居者')), fsTxt && fsTxt.slice(0, 300));
-        t('フェイスシート（階別）: ３階の方は 東三階 の区画に入る（階未設定に落ちない）', await page.evaluate((nm) => { for (const h of document.querySelectorAll('h2, h3, .sec-h, .secH, div')) { if (h.children.length === 0 && /階未設定/.test(h.textContent)) { const sec = h.parentElement; return !(sec && sec.textContent.includes(nm)); } } return true; }, third[0].name));
+        /* 3階の方が全員 東三階 の区画（.rsec の見出しに「東三階入居者」）に入り、階未設定・その他（.rsec.nofloor）に1人もいない（2026-12-08 反証レビュー: 前の確かめは見出しの子の数で空振りしていた） */
+        const fs3 = await page.evaluate((names) => {
+          const secs = [...document.querySelectorAll('.rsec')];
+          const sec3 = secs.find((x) => { const h = x.querySelector('h3'); return h && h.textContent.includes('東三階入居者'); });
+          const nof = secs.filter((x) => x.classList.contains('nofloor')).map((x) => x.textContent).join('\n');
+          return { secs: secs.length, in3: sec3 ? names.filter((n) => sec3.textContent.includes(n)).length : -1, inNo: names.filter((n) => nof.includes(n)).length };
+        }, third.map((r) => r.name));
+        t('フェイスシート（階別）: ３階の方は全員 東三階 の区画に入る（階未設定・その他に落ちない）', fs3.secs > 0 && fs3.in3 === third.length && fs3.inNo === 0, fs3);
         t('フェイスシート（階別）: 既定の階の名前（１階・２階）が出ない', !!fsTxt && !/[１２]階/.test(fsTxt), fsTxt && (fsTxt.match(/.{0,10}[１２]階.{0,10}/) || [''])[0]);
         await page.close();
 
@@ -277,7 +337,7 @@ async function main() {
     try { await browser.close(); } catch (e) { /* 閉じている */ }
     try { await srv.close(); } catch (e) { /* 止まっている */ }
   }
-  console.log(`\nまとめ: 合格 ${pass}／不合格 ${fail}`);
+  console.log(`\nまとめ: 合格 ${pass}／不合格 ${fail}${pending ? '／未確認 ' + pending + '（△ の理由）' : ''}`);
   process.exit(fail ? 1 : 0);
 }
 

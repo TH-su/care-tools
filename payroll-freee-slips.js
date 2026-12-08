@@ -352,7 +352,12 @@
      定額の通勤手当や単価0の日額の手当は入れない（設定の違い・入れ忘れを隠さない・2回目の反証レビュー 2026-12-05）。
      freee は勤怠管理Plus の通勤回数で払うので、この人の非課税の差だけを勤怠管理Plus 由来に入れる（反証レビュー 2026-12-05） */
   function dailyCommute(it) {
-    return arr(it && it.lines).some(function (l) { return l && l.sec === 'pay' && l.code !== 'commute' && /通勤/.test(nk(l.name)) && !/^adj/.test(String(l.code || '')) && /^出勤日数×単価/.test(String(l.basis || '')) && int(l.amount) !== 0; });
+    return arr(it && it.lines).some(function (l) {
+      if (!l || l.sec !== 'pay' || int(l.amount) === 0) return false;
+      /* 勤怠の手当の通勤手当（fkt_commute・距離で払う）は日数で払う通勤手当として数えない（非課税の差は「確かめる人」に残す・反証レビュー 2026-12-09）。
+         下の判定は名前・根拠（出勤日数×単価）で見るので fkt_commute（根拠は「勤怠の手当…」）は入らない */
+      return l.code !== 'commute' && /通勤/.test(nk(l.name)) && !/^adj/.test(String(l.code || '')) && /^出勤日数×単価/.test(String(l.basis || ''));
+    });
   }
   function ourNontax(it) {
     if (isObj(it.buckets) && it.buckets.nontax != null) return int(it.buckets.nontax);
@@ -376,8 +381,23 @@
       .concat(keys.filter(function (x) { return F.bad[x[0]]; }).map(function (x) { return { key: x[0], item: x[1], ours: A[x[0]], freee: null, diff: null, bad: true }; }));
   }
   /* whatIfAdj(row, it) → 数え直しに足す調整（freee の回数の手当の額・非課税の支給の差）。足す物が無ければ [] */
-  function whatIfAdj(row, it) {
-    var out = plusOf(row).map(function (p) { return { kind: 'pay', name: p.name + '（freee の額）', amount: p.amount, reason: 'freee と比べる時だけ' }; });
+  /* 自社が勤怠の手当（定義の code が kt_・行の code が fkt_）で同じ項目の手当をもう払っている（額が0でない）人は、その項目を数え直しで足さない
+     （freee の額との差を合格に吸収させず、差のまま残す＝自社の手当の数え違いを隠さない・反証レビュー 2026-12-09）。fkt_ の行が無い人だけ今までどおり freee の額を足す。
+     同じ項目は、名前（nk でそろえる）か、勤怠の手当の code（早遅＝hayaoso・日曜出勤手当＝sunday・日曜出勤 割増分＝sunday_h）で見る（定義の名前を変えても見分ける） */
+  var PLUS_KT = { '早遅手当': 'fkt_hayaoso', '日曜出勤手当': 'fkt_sunday', '日曜出勤割増分': 'fkt_sunday_h' };
+  /* ktLive: 会社に有効な（隠していない）勤怠の手当の定義の行の code（例 fkt_hayaoso）の一覧。その項目を勤怠で払う会社では、
+     その人に行が無い（勤怠が0と数えた）時も freee の額で埋めない（対象外の誤り・早遅手当なしの付けすぎを隠さない・再審査 2026-12-09） */
+  function ktPays(it, name, ktLive) {
+    var k = nk(name), kc = PLUS_KT[k] || null;
+    if (kc && arr(ktLive).indexOf(kc) >= 0) return true;
+    return arr(it && it.lines).some(function (l) {
+      if (!l || l.sec !== 'pay' || int(l.amount) === 0) return false;
+      var c = String(l.code || '');
+      return /^fkt_/.test(c) && (nk(l.name) === k || (kc && c === kc));
+    });
+  }
+  function whatIfAdj(row, it, ktLive) {
+    var out = plusOf(row).filter(function (p) { return !ktPays(it, p.name, ktLive); }).map(function (p) { return { kind: 'pay', name: p.name + '（freee の額）', amount: p.amount, reason: 'freee と比べる時だけ' }; });
     var nt = row && row.nontax != null ? int(row.nontax) : 0, d = nt - ourNontax(it);
     if (d) out.push({ kind: 'pay_commute', name: '非課税の支給の差（freee との差）', amount: d, reason: 'freee と比べる時だけ' });
     return out;
@@ -389,7 +409,7 @@
      合格にしない（人が確かめる・反証レビュー 2026-12-05）。要素の形は plus と同じ。
      rest は { staff_id, emp_num, name_short, diffs:[{item,ours,freee,diff}], whatIf: 数え直した後の差か }。
      pass は比べた人が1人以上で rest が0（片方だけの人は compareSlips の others で別に見る） */
-  function explainSlips(ours, freeeRows, whatIf) {
+  function explainSlips(ours, freeeRows, whatIf, ktLive) {
     var keys = ITEMS;
     var fr = arr(freeeRows).filter(Boolean), out = { same: [], k401: [], plus: [], nontax: [], rest: [] };
     arr(ours).forEach(function (a) {
@@ -401,7 +421,7 @@
       if (hits.length > 1) { out.rest.push(Object.assign(base, { diffs: [{ item: 'freee の同じ月の明細が ' + hits.length + ' 行あります', ours: null, freee: null, diff: null, bad: true }], whatIf: false })); return; }
       if (!diffsOf(A, F0, keys).length) { out.same.push(base); return; }
       if (!diffsOf(A, al.F, keys).length) { out.k401.push(Object.assign(base, { k401: al.k401 })); return; }
-      var adj = whatIfAdj(row, a), W = null;
+      var adj = whatIfAdj(row, a, ktLive), W = null;
       if (adj.length && typeof whatIf === 'function') { try { W = whatIf(a, adj); } catch (_) { W = null; } }
       if (W) {
         var B = fromItem(W), al2 = alignFreee(F0, row, W), left = diffsOf(B, al2.F, keys);
