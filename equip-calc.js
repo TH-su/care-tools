@@ -582,6 +582,40 @@
     return { tab: tab, floor: floor, filter: f };
   }
 
+  /* 添付の保管期間（2026-12-08 本人指示）: 設備を廃棄してから何年（1〜30）。'' は「決めない」。形が違えば null */
+  var KEEP_YEARS_MAX = 30;
+  function keepYearsOf(v) {
+    if (v === null || v === undefined || v === '') return '';
+    var s = String(v).replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }).trim();
+    if (s === '') return '';
+    if (!/^\d{1,2}$/.test(s)) return null;
+    var n = Number(s);
+    return n >= 1 && n <= KEEP_YEARS_MAX ? n : null;
+  }
+  /* 保管期間を過ぎた添付の一覧（共通 DB 0190 の eq_file_retain_list の答え）を、画面で使う形に確かめる。
+     置き場の名前は台帳と同じ形（事業者/記録/添付.jpg|png|pdf）だけ。形の違う行は出さず、数を bad に足す（黙って消す候補にしない）。
+     答え自体の形が違えば null */
+  var OBJ_KEY_RE = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|pdf)$/;
+  function retainRows(d) {
+    if (!isObj(d) || d.ok !== true || !Array.isArray(d.files)) return null;
+    var years = d.years === null || d.years === undefined ? '' : keepYearsOf(d.years);
+    if (years === null) return null;
+    var undated = Number(d.undated);
+    var total = Number(d.total);
+    var out = { years: years, files: [], bad: 0, undated: isFinite(undated) && undated >= 0 ? Math.floor(undated) : 0, total: 0 };
+    d.files.forEach(function (f) {
+      if (!isObj(f) || f.id == null || typeof f.object_key !== 'string' || !OBJ_KEY_RE.test(f.object_key) ||
+          typeof f.rev !== 'number' || !isFinite(f.rev) || !isDate(f.retired_on) || !isDate(f.until)) { out.bad++; return; }
+      out.files.push({ id: String(f.id), rev: f.rev, name: String(f.name == null ? '' : f.name), size: Number(f.size) || 0,
+        mime: String(f.mime || ''), object_key: f.object_key, event_id: f.event_id == null ? null : String(f.event_id), asset_id: f.asset_id == null ? null : String(f.asset_id),
+        asset_name: String(f.asset_name == null ? '' : f.asset_name), retired_on: f.retired_on, until: f.until,
+        added_on: isDate(f.added_on) ? f.added_on : '' });
+    });
+    /* total: 期限を過ぎた添付の全部の数（一覧は500件まで）。無い・崩れている時は一覧の数（前の答えの形） */
+    out.total = isFinite(total) && total >= out.files.length + out.bad ? Math.floor(total) : out.files.length + out.bad;
+    return out;
+  }
+
   var api = {
     VERSION: VERSION, CATEGORIES: CATEGORIES, EVENT_TYPES: EVENT_TYPES, STATUSES: STATUSES, OFFICE_KINDS: OFFICE_KINDS, FTYPES: FTYPES,
     TARGETS: TARGETS, TABS: TABS, TEXT_MAX: TEXT_MAX, SOON_DAYS: SOON_DAYS, LEGAL_VALUE: LEGAL_VALUE, CSV_FIXED: CSV_FIXED, FILTER_DEF: FILTER_DEF,
@@ -595,7 +629,8 @@
     placeMarks: placeMarks, floorLabel: floorLabel, daysUntil: daysUntil, assetHistory: assetHistory,
     isLegalAsset: isLegalAsset, menuDueSummary: menuDueSummary,
     FILE_MAX: FILE_MAX, IMG_KEEP_MAX: IMG_KEEP_MAX, IMG_MAX_SIDE: IMG_MAX_SIDE, FILE_TYPES: FILE_TYPES,
-    fileTypeOf: fileTypeOf, fileUploadPlan: fileUploadPlan, shrinkSize: shrinkSize, jpegName: jpegName, sizeLabel: sizeLabel, fileCounts: fileCounts, overview: overview
+    fileTypeOf: fileTypeOf, fileUploadPlan: fileUploadPlan, shrinkSize: shrinkSize, jpegName: jpegName, sizeLabel: sizeLabel, fileCounts: fileCounts, overview: overview,
+    KEEP_YEARS_MAX: KEEP_YEARS_MAX, keepYearsOf: keepYearsOf, retainRows: retainRows
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.EquipCalc = api;

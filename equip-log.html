@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-z5/P/HTWdge17Wq8qLocHQ4enU+wu4wvaD/32gqvycw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-n7tIio3GF4pGTX0G4kfJUMG70NC8MQ8JU+r6Ho1lAQw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
@@ -126,6 +126,8 @@ h3{font-size:1.0625rem; margin:14px 0 6px}
 .tbl th{background:var(--g1)}
 .tbl td.num,.tbl th.num{text-align:right; white-space:nowrap}
 .tbl-wrap{overflow-x:auto}
+.rt-pick{display:inline-flex; align-items:center; justify-content:center; min-width:44px; min-height:44px; cursor:pointer}
+.rt-ck{width:22px; height:22px}
 .tbl caption{text-align:left; font-weight:700; padding:4px 0}
 .tbl tr.cxl td{color:var(--g6); background:var(--g0)}
 .tbl tr.cxl td.amt{text-decoration:line-through}
@@ -459,6 +461,9 @@ var filesFor='';        // 添付を読んでいる記録の id
 var filesState='idle';  // 'loading' | 'ok' | 'nodb' | 'error'
 var delAsk='';         // 「外す」を1回押して確認を待っている添付の id（置き場の中身は元に戻せないため2段で押す）
 var query='';           // 上部の検索語（メモリだけ・端末に保存しない）
+var dueOnly=false;      // 予定を期限切れ・30日以内だけに絞る（メニューの札から ?view=due で開いた時・メモリだけ・URL から外す・2026-12-08 本人指示）
+var keep={state:'idle',years:null,rev:0,admin:false,busy:false};   // 添付の保管期間の設定（共通 DB 0190 の eq_settings_get・メモリだけ）
+var rt=null;            // 期限を過ぎた添付の窓 {state,files,total,undated,bad,years,sel,ask,done,ng,now}（メモリだけ・窓を閉じたら捨てる）
 var lastEv={etype:'',vendor_id:null};   // 直前に保存した記録の種類・業者（次の新しい記録の初期値・メモリだけ）
 var askFor=null;        // 保存していない入力を閉じる前の確かめ中なら、閉じた後にすること（''＝閉じるだけ・タブの名前＝そのタブへ）。確かめていない時は null
 var vqOpen='';          // 業者をその場で足す欄を開いている選択の id（'v-vendor' | 'a-vendor'）
@@ -505,7 +510,7 @@ function setSync(t){var e=$('e-sync');if(e)e.textContent=t||''}
 function setMsg(t,kind){var e=$('e-msg');if(!e)return;e.className='msg'+(t?' '+(kind||'ng'):'');e.textContent=t||''}
 /* 黙って捨てると後で原因が追えない失敗だけを記録に残す（画面には出さない・su-errors の note） */
 /* 共通 DB が {ok:false,error} を返した時の言葉。直らない原因なので記録にも残す */
-var NG_TEXT={notfound:'この行は見つかりませんでした。画面を読み直してください。',noasset:'選んだ設備が見つかりませんでした。読み直してから選び直してください。',cancelled:'取り消した記録は直せません。',in_use:'使っている所があるので、この操作はできません。',badkey:'入力の項目が今の設定と合いません。読み直してください。'};
+var NG_TEXT={notfound:'この行は見つかりませんでした。画面を読み直してください。',noasset:'選んだ設備が見つかりませんでした。読み直してから選び直してください。',cancelled:'取り消した記録は直せません。',in_use:'使っている所があるので、この操作はできません。',badkey:'入力の項目が今の設定と合いません。読み直してください。',baddate:'廃棄日は 2000年1月1日〜今日の日付を入れてください。'};
 function ngAnswer_(where,d){
   var code=d&&typeof d.error==='string'?d.error:'';
   eqNote_(where,{message:'ok:false '+(code||'no-error')});
@@ -577,6 +582,7 @@ function startApp_(){
   $('e-gate').hidden=true; $('e-app').hidden=false;
   readPlan_();
   restoreUi_();
+  takeView_();
   paintAll_();
   try{ if(window.SUPerf) window.SUPerf.ready(); }catch(e){ eqNote_('速さの記録', e); }
   return loadAll_().then(function(){ return 'app'; });
@@ -678,6 +684,15 @@ function restoreUi_(){
   try{ raw={tab:localStorage.getItem('eql_tab'),floor:localStorage.getItem('eql_floor'),filter:localStorage.getItem('eql_filter')}; }catch(e){ raw={}; }
   var r=EquipCalc.restoreUiState(raw,{floors:planFloors_()});
   tab=r.tab; floor=r.floor; filter=r.filter;
+}
+/* メニューの札から ?view=due で開いた時: 予定のタブを、期限切れ・30日以内だけに絞って開く（1回だけ・メモリだけ・タブは端末に残さない）。
+   読んだら URL から外す（再読み込みで絞りが戻らないように・残すのは今までのタブの控えだけ） */
+function takeView_(){
+  try{
+    if(!/[?&]view=due(&|#|$)/.test(String(location.search||''))) return;
+    dueOnly=true; tab='sched';
+    if(window.history&&typeof history.replaceState==='function') history.replaceState(history.state,'',location.pathname+String(location.hash||''));
+  }catch(e){ eqNote_('開き方の読み取り', e); }
 }
 function saveTab_(){ try{ localStorage.setItem('eql_tab',tab); }catch(e){ eqNote_('タブの保存', e); } }
 function saveFloor_(){ try{ localStorage.setItem('eql_floor',floor); }catch(e){ eqNote_('階の保存', e); } }
@@ -953,13 +968,14 @@ function eventsDom_(){
 /* ── 予定（期限切れ=赤・30日以内=黄） ── */
 function schedDom_(){
   var all=EquipCalc.schedule(data.assets,data.events,today_()), cx=ctx_();
-  var list=all.filter(function(x){ return EquipCalc.matchSchedule(x,query,cx); });
+  var list=all.filter(function(x){ return EquipCalc.matchSchedule(x,query,cx)&&(!dueOnly||x.status==='overdue'||x.status==='soon'); });
   var out=[h_('div',{'class':'ph'},h_('h2',null,'予定')),stateDom_(),h_('p',{'class':'hint'},'点検・清掃の周期と記録の次回予定日から出します。取り消した記録と廃棄した設備は出しません。')];
+  if(dueOnly) out.push(h_('p',{'class':'msg warn',id:'s-due'},['期限切れ・30日以内の予定だけを出しています。 ',btn_('btn sm',{'data-act':'sched-all'},'全部の予定を出す')]));
   if(!all.length) return out.concat(data.assets.length
     ?guide_('予定はまだありません。設備を開いて「直す」から「点検・清掃の周期（月）」か「次回予定日」を入れると、ここに並びます。',[btn_('btn pri',{'data-tab':'assets'},'設備の一覧を開く')])
     :guide_('予定はまだありません。先に設備を足し、点検・清掃の周期（月）か次回予定日を入れると、ここに並びます。',[btn_('btn pri',{'data-act':'asset-new',disabled:noW_()},'＋ 設備を足す')]));
   out.push(qHint_(list.length));
-  if(!list.length) return out.concat(h_('p',{'class':'muted'},'検索に合う予定がありません。'));
+  if(!list.length) return out.concat(h_('p',{'class':'muted'},dueOnly&&!query?'期限切れ・30日以内の予定はありません。':'検索に合う予定がありません。'));
   var body=list.map(function(x){
     var tag=x.status==='overdue'?h_('span',{'class':'tag over'},'期限切れ'):x.status==='soon'?h_('span',{'class':'tag soon'},'30日以内'):h_('span',{'class':'tag okk'},'先');
     return h_('tr',{'class':x.status==='overdue'?'over':x.status==='soon'?'soon':null},[td_('次回予定日',s_(x.due)),td_('期限',tag),td_('場所',s_(placeName_(x.place_key))),td_('設備',s_(x.asset_id!=null?assetName_(x.asset_id):'（場所の記録）')),
@@ -1110,7 +1126,8 @@ function vendorsDom_(){
 }
 
 /* ── 項目の設定（付け先の切替・追加・名前の変更・上下・使わない。削除は無い） ── */
-function fieldsDom_(){
+function fieldsDom_(){ return [].concat(fieldsBodyDom_(),keepDom_()); }
+function fieldsBodyDom_(){
   var list=EquipCalc.fieldsFor(data.fields,fieldTarget);
   var out=[h_('h2',null,'項目の設定'),stateDom_(),h_('p',{'class':'hint'},'設備や対応の記録に、項目（日付・文字・数・選択肢）を増やせます。やめた項目は「使わない」にします（入れた値は消えません）。')];
   out.push(h_('div',{'class':'floors',role:'group','aria-label':'付け先'},[
@@ -1127,6 +1144,174 @@ function fieldsDom_(){
         btn_('btn sm',{'data-act':'field-down','data-id':s_(f.id),'aria-label':s_(f.name)+'を下へ',disabled:i===list.length-1||!canWrite_()},'↓'),
         btn_('btn sm',{'data-act':'field-toggle','data-id':s_(f.id),disabled:noW_()},f.disabled?'使う':'使わない')]))]);
     }))])));
+}
+
+/* ═══════════ 添付の保管期間（2026-12-08 本人指示・共通 DB 0190・文と位置は仮置き） ═══════════
+   ・年数は施設ごとに1つ（廃棄してから何年・1〜30・決めない）。読むのは事務所・管理者、決める・消すのは管理者（2段階認証）だけ。守りは共通 DB の口が確かめる
+   ・期限は「廃棄日と添付を付けた日の遅い方」から数え、その日から消せる。自動では消さない。管理者が一覧で選び、確かめてから1件ずつ消す
+   ・消す順: 口で期限と版を確かめる（p_check）→ 置き場の中身を消す → 台帳を消す（置き場に中身が残る間は台帳を残す＝still_there）
+   ・一覧・選び・結果はメモリだけ（窓を閉じたら捨てる）。消している間は窓を閉じない */
+function keepDom_(){
+  if(dbState!=='ok') return [];
+  if(keep.state==='idle') loadKeep_();
+  var out=[h_('h3',{id:'k-h'},'添付の保管期間')];
+  if(keep.state==='loading') return out.concat(h_('p',{'class':'muted'},'読み込んでいます…'));
+  if(keep.state==='nodb') return out.concat(h_('p',{'class':'muted'},'準備中：添付の保管期間の仕組みが、まだ共通のデータベースに入っていません。'));
+  if(keep.state!=='ok') return out.concat(h_('p',{'class':'msg ng'},'添付の保管期間を読み込めませんでした。'),h_('p',{'class':'acts'},btn_('btn sm',{'data-act':'keep-reload'},'読み直す')));
+  out.push(h_('p',{'class':'hint'},'廃棄した設備の対応の記録に付けた写真・PDF を、廃棄した日（廃棄の後に付けた物は付けた日）から何年残すかを決めます。過ぎた物は管理者が一覧で選んで消せます。自動では消しません。'));
+  out.push(h_('p',{id:'k-now'},keep.years?['今の設定：',h_('b',null,'廃棄してから '+s_(keep.years)+' 年')]:'今の設定：まだ決めていません（消せる添付は出ません）。'));
+  if(!keep.admin) return out.concat(h_('p',{'class':'muted'},'年数を決める・期限を過ぎた添付を消すのは、管理者（2段階認証まで済んだログイン）だけです。'));
+  var opts=[['','決めない']];
+  for(var y=1;y<=EquipCalc.KEEP_YEARS_MAX;y++) opts.push([String(y),y+'年']);
+  out.push(h_('div',{'class':'bar'},[h_('div',{'class':'fi'},[h_('label',{'for':'k-years'},'廃棄してから残す年数'),h_('select',{id:'k-years'},opts.map(function(o){ return opt_(o[0],o[1],keep.years?String(keep.years):''); }))]),
+    btn_('btn',{'data-act':'keep-save',disabled:keep.busy},'年数を保存する'),
+    btn_('btn pri',{'data-act':'retain-open',disabled:!keep.years},'期限を過ぎた添付を見る')]));
+  return out;
+}
+function loadKeep_(){
+  var my=gen;
+  keep.state='loading';
+  return rpc_('eq_settings_get',{}).then(function(d){
+    if(my!==gen) return;
+    if(!d||d.ok!==true){ keep.state='error'; eqNote_('添付の保管期間の読み込み',{message:'bad answer'}); }
+    else{ var y=EquipCalc.keepYearsOf(d.file_keep_years); keep={state:'ok',years:typeof y==='number'?y:null,rev:Number(d.rev)||0,admin:d.admin===true,busy:false}; }
+    if(tab==='fields') paintAll_();
+  },function(e){
+    if(my!==gen) return;
+    keep.state=noDb_(e)?'nodb':'error';
+    if(keep.state==='error') eqNote_('添付の保管期間の読み込み', e);
+    if(tab==='fields') paintAll_();
+  });
+}
+function saveKeep_(){
+  var el=$('k-years');
+  if(!el||keep.busy||!keep.admin||!canWrite_()) return Promise.resolve(false);
+  var y=EquipCalc.keepYearsOf(el.value);
+  if(y===null){ setMsg('年数は 1〜'+EquipCalc.KEEP_YEARS_MAX+' 年から選んでください。','ng'); return Promise.resolve(false); }
+  var my=gen; keep.busy=true; setMsg('');
+  return rpc_('eq_settings_put',{p_years:y===''?null:y,p_rev:keep.rev}).then(function(d){
+    keep.busy=false;
+    if(my!==gen) return false;
+    if(d&&d.conflict){ var cy=EquipCalc.keepYearsOf(d.file_keep_years); keep.years=typeof cy==='number'?cy:null; keep.rev=Number(d.rev)||0; paintAll_(); setMsg('他で年数が直されました。今の設定を確かめてから、もう一度保存してください。','warn'); return false; }
+    if(!d||d.ok!==true){ paintAll_(); setMsg(d&&d.error==='badvalue'?'年数は 1〜'+EquipCalc.KEEP_YEARS_MAX+' 年から選んでください。':ngAnswer_('eq_settings_put',d),'ng'); return false; }
+    var ny=EquipCalc.keepYearsOf(d.file_keep_years); keep.years=typeof ny==='number'?ny:null; keep.rev=Number(d.rev)||0;
+    paintAll_(); toast(keep.years?'添付の保管期間を '+keep.years+' 年にしました':'添付の保管期間を「決めない」にしました');
+    return true;
+  },function(e){
+    keep.busy=false;
+    if(my!==gen) return false;
+    eqNote_('添付の保管期間の保存', e); paintAll_(); setMsg(friendly_(e),'ng'); return false;
+  });
+}
+function openRetain_(){
+  if(!keep.admin||!canWrite_()||form) return Promise.resolve(false);
+  form={kind:'retain',row:{},rev:null,dirty:false,busy:false};
+  rt={state:'loading',files:[],total:0,undated:0,bad:0,years:'',sel:{},ask:false,done:0,ng:[],now:0};
+  openDlg_([h_('h2',{id:'e-dlg-h'},'期限を過ぎた添付'),h_('div',{id:'rt-body'}),h_('div',{id:'rt-foot'}),dlgBtns_('')]);
+  paintRetain_();
+  return loadRetain_();
+}
+function loadRetain_(){
+  var my=gen, f=form;
+  if(!rt||!f||f.kind!=='retain'||f.busy) return Promise.resolve(false);
+  rt.state='loading'; rt.ask=false; paintRetain_();
+  return rpc_('eq_file_retain_list',{}).then(function(d){
+    if(my!==gen||form!==f) return false;
+    var r=EquipCalc.retainRows(d);
+    if(!r){ rt.state='error'; eqNote_('期限を過ぎた添付の一覧',{message:'bad answer'}); paintRetain_(); return false; }
+    rt.state='ok'; rt.files=r.files; rt.years=r.years; rt.undated=r.undated; rt.bad=r.bad; rt.total=r.total; rt.sel={};
+    r.files.forEach(function(x){ rt.sel[x.id]=true; });
+    paintRetain_(); return true;
+  },function(e){
+    if(my!==gen||form!==f) return false;
+    eqNote_('期限を過ぎた添付の一覧', e);
+    rt.state=noDb_(e)?'nodb':'error'; paintRetain_(); formMsg_(friendly_(e),'ng'); return false;
+  });
+}
+function rtPicked_(){ return rt?rt.files.filter(function(x){ return rt.sel[x.id]; }):[]; }
+function paintRetain_(){
+  var b=$('rt-body'); if(!b||!rt) return;
+  if(rt.state==='loading'){ fill_(b,h_('p',{'class':'muted'},'読み込んでいます…')); paintRetainFoot_(); return; }
+  if(rt.state==='nodb'){ fill_(b,h_('p',{'class':'muted'},'準備中：添付の保管期間の仕組みが、まだ共通のデータベースに入っていません。')); paintRetainFoot_(); return; }
+  if(rt.state==='error'){ fill_(b,[h_('p',{'class':'msg ng'},'一覧を読み込めませんでした。'),h_('p',{'class':'acts'},btn_('btn sm',{'data-act':'rt-reload'},'読み直す'))]); paintRetainFoot_(); return; }
+  var busy=!!(form&&form.busy);
+  var kids=[h_('p',{'class':'hint'},rt.years?'廃棄してから '+s_(rt.years)+' 年（廃棄の後に付けた物は付けた日から）を過ぎた写真・PDF です。消すと元に戻せません。':'保管の年数がまだ決まっていません。')];
+  if(rt.undated) kids.push(h_('p',{'class':'msg warn'},'廃棄日の入っていない廃棄済みの設備の添付が '+s_(rt.undated)+' 件あります。その設備を開いて「直す」で廃棄日を入れると、期限を数えます。'));
+  if(rt.bad) kids.push(h_('p',{'class':'msg warn'},'形の合わない添付が '+s_(rt.bad)+' 件あり、一覧に出していません（消しません）。'));
+  if(rt.total>rt.files.length+rt.bad) kids.push(h_('p',{'class':'msg warn'},'期限を過ぎた添付は全部で '+s_(rt.total)+' 件あります。一度に出すのは500件までです。消した後に、もう一度開くと続きが出ます。'));
+  if(!rt.files.length){ kids.push(h_('p',{'class':'muted'},'期限を過ぎた添付はありません。')); fill_(b,kids); paintRetainFoot_(); return; }
+  kids.push(h_('p',{'class':'acts'},[btn_('btn sm',{'data-act':'rt-all',disabled:busy},'全部を選ぶ'),btn_('btn sm',{'data-act':'rt-none',disabled:busy},'選ぶのをやめる')]));
+  kids.push(h_('div',{'class':'tbl-wrap'},h_('table',{'class':'tbl'},[h_('caption',null,'消せる日の早い順（'+s_(rt.files.length)+'件）'),
+    h_('thead',null,h_('tr',null,[h_('th',{scope:'col'},'選ぶ'),h_('th',{scope:'col'},'設備'),h_('th',{scope:'col'},'添付'),h_('th',{scope:'col'},'廃棄日'),h_('th',{scope:'col'},'付けた日'),h_('th',{scope:'col'},'消せる日')])),
+    h_('tbody',null,rt.files.map(function(x){
+      return h_('tr',null,[td_('選ぶ',h_('label',{'class':'rt-pick'},h_('input',{type:'checkbox','class':'rt-ck','data-act-change':'rt-sel','data-id':s_(x.id),checked:!!rt.sel[x.id],disabled:busy,'aria-label':s_(x.asset_name)+'の'+s_(x.name)+'を選ぶ'}))),
+        td_('設備',s_(x.asset_name)),td_('添付',s_(x.name)),td_('廃棄日',s_(x.retired_on)),td_('付けた日',s_(x.added_on||'—')),td_('消せる日',s_(x.until))]);
+    }))])));
+  fill_(b,kids);
+  paintRetainFoot_();
+}
+/* 選んだ数と「消す」ボタン（2段で押す・消している間は進み具合） */
+function paintRetainFoot_(){
+  var f=$('rt-foot'); if(!f||!rt) return;
+  var n=rtPicked_().length, busy=!!(form&&form.busy);
+  if(rt.state==='busy'){ fill_(f,h_('p',{'class':'msg busy',role:'status'},'消しています…（'+s_(rt.now)+' / '+s_(rt.total2||0)+' 件）。終わるまで窓を閉じないでください。')); return; }
+  if(rt.state!=='ok'||!rt.files.length){ fill_(f,[]); return; }
+  if(rt.ask){
+    fill_(f,h_('div',{'class':'ask',role:'alert'},[h_('p',null,'選んだ '+s_(n)+' 件の写真・PDF を消します。消すと元に戻せません。消しますか？'),
+      h_('div',{'class':'acts'},[btn_('btn',{'data-act':'rt-del-no'},'やめる'),btn_('btn ng',{'data-act':'rt-del'},s_(n)+' 件を消す')])]));
+    return;
+  }
+  fill_(f,h_('p',{'class':'acts'},btn_('btn ng',{'data-act':'rt-del',disabled:busy||!n},'選んだ添付を消す（'+s_(n)+'件）')));
+}
+function rtWhy_(d){
+  if(d&&d.conflict) return '他で直されたため消しませんでした';
+  if(d&&d.error==='not_expired'&&d.gone) return '期限前に戻りましたが、中身はもう消えています（記録の窓の「外す」で片づけてください）';
+  if(d&&d.error==='not_expired') return '期限前に戻ったため消しませんでした';
+  if(d&&d.error==='still_there') return '置き場の中身を消せなかったため、記録の添付は残しました';
+  return '消せませんでした';
+}
+/* 1件を消す。消せたら true、消さなかった・消せなかった時は理由の文 */
+function purgeOne_(x){
+  return rpc_('eq_file_purge',{p_file_id:x.id,p_rev:x.rev,p_check:true}).then(function(d){
+    if(d&&d.ok===true&&d.deleted===0) return true;        // もう無い（2回押し・他で消した）
+    if(!d||d.ok!==true||d.checked!==true) return rtWhy_(d);
+    if(d.object_key!==x.object_key){ eqNote_('期限を過ぎた添付を消す',{message:'object_key mismatch'}); return '置き場の名前が合わないため消しませんでした'; }
+    return Promise.resolve().then(function(){ return db_().storage.from(FILE_BUCKET).remove([x.object_key]); }).then(function(r){
+      if(r&&r.error) throw r.error;
+      return rpc_('eq_file_purge',{p_file_id:x.id,p_rev:x.rev,p_check:false});
+    }).then(function(d2){ return d2&&d2.ok===true?true:rtWhy_(d2); });
+  }).then(null,function(e){ eqNote_('期限を過ぎた添付を消す', e); return friendly_(e); });
+}
+function retainDel_(){
+  if(!rt||rt.state!=='ok'||!form||form.kind!=='retain'||form.busy||!keep.admin) return Promise.resolve(false);
+  var pick=rtPicked_();
+  if(!pick.length){ formMsg_('消す添付を選んでください。','warn'); return Promise.resolve(false); }
+  if(!rt.ask){ rt.ask=true; formMsg_(''); paintRetainFoot_(); return Promise.resolve(false); }   // 元に戻せないので2段で押す
+  var my=gen, f=form, i=0, done=[], ng=[];
+  rt.ask=false; rt.state='busy'; rt.now=0; rt.total2=pick.length; f.busy=true;
+  formMsg_(''); paintRetain_();
+  function next(){
+    if(my!==gen||form!==f||i>=pick.length) return Promise.resolve();
+    var x=pick[i++]; rt.now=i; paintRetainFoot_();
+    return purgeOne_(x).then(function(r){ if(r===true) done.push(x); else ng.push(s_(x.asset_name)+'：'+s_(x.name)+'（'+r+'）'); return next(); });
+  }
+  return next().then(function(){
+    f.busy=false;
+    if(my!==gen) return false;
+    /* 消した添付を、画面に読んである台帳と一覧の添付の数からも外す */
+    done.forEach(function(x){
+      data.files=data.files.filter(function(y){ return String(y.id)!==String(x.id); });
+      var k=x.event_id==null?'':String(x.event_id);
+      if(k&&fileCnt[k]){ if(fileCnt[k]>1) fileCnt[k]--; else delete fileCnt[k]; if(fileCntState==='loading') fcTouched[k]=1; }
+    });
+    paintAll_();
+    if(form!==f) return false;
+    return loadRetain_().then(function(){
+      if(form!==f) return;
+      if(ng.length) formMsg_(done.length+'件を消しました。消さなかった添付が '+ng.length+' 件あります：'+ng.slice(0,5).join('／')+(ng.length>5?' ほか':''),'warn');
+      else formMsg_(done.length+'件を消しました。','ok');
+    }).then(function(){ return done.length>0; });
+  });
 }
 
 /* ═══════════ 窓（入力） ═══════════ */
@@ -1181,7 +1366,7 @@ function openDlg_(kids){
 }
 function closeDlg_(){
   var d=$('e-dlg'); form=null; askFor=null; vqOpen=''; cardFor=''; dragN=0; filesFor=''; filesState='idle';
-  clearPend_(); clearThumbs_(); viewFrom=''; prepN=0;
+  clearPend_(); clearThumbs_(); viewFrom=''; prepN=0; rt=null;
   if(!d) return;
   try{ if(typeof d.close==='function') d.close(); else d.removeAttribute('open'); }catch(e){ d.removeAttribute('open'); }
   d.textContent='';
@@ -1276,6 +1461,7 @@ function openAsset_(id,key){
     inputDom_('a-interval','点検・清掃の周期（月）',r.cycle_months,'number',{min:'1',max:'120',step:'1',inputmode:'numeric'}),
     dateDom_('a-next','次回予定日',r.next_due),
     selectDom_('a-status','状態',EquipCalc.STATUSES.filter(function(s){ return s.code!=='retired'||r.status==='retired'; }).map(function(s){ return [s.code,s.label]; }),r.status),
+    r.status==='retired'?dateDom_('a-retired','廃棄日（添付の保管期間はこの日から数えます）',r.retired_on):null,
     extraInputsDom_('asset',r)]),
     h_('p',{'class':'acts'},btn_('btn sm',{'data-act':'calc-next'},'周期から次回予定日を出す')),
     fiDom_('a-memo','メモ',ta_({id:'a-memo',maxlength:'2000'},r.note||'')),dlgBtns_('保存する')]);
@@ -1377,6 +1563,14 @@ function collectAsset_(){
     cycle_months:val_('a-interval')?Number(val_('a-interval')):null,next_due:dateVal_('a-next'),status:val_('a-status')||'active',note:val_('a-memo')};
   if(r.id!=null) row.id=r.id;
   var errs=[];
+  /* 廃棄日は欄がある時（廃棄した設備）で、前の値から変えた時だけ送る（変えていない保存は今までと同じ形） */
+  if($('a-retired')){
+    var rd=dateVal_('a-retired');
+    if(String(rd||'')!==String(r.retired_on||'')){
+      if(rd&&(!EquipCalc.isDate(rd)||rd<'2000-01-01'||rd>today_())) errs.push('廃棄日は 2000年1月1日〜今日の日付を入れてください');
+      else row.retired_on=rd;
+    }
+  }
   if(!row.name) errs.push('名前を入れてください');
   if(!row.place_key) errs.push('場所を選んでください');
   if(!pr.ok) errs.push('購入金額は 0 以上の整数（円）で入れてください');
@@ -1978,7 +2172,15 @@ function onClick_(ev){
 }
 function attr_(b,n){ var v=b&&b.getAttribute?b.getAttribute(n):null; return v==null?null:v; }
 function act_(a,b){
-  if(a==='reload') return loadAll_();
+  if(a==='reload'){ keep.state='idle'; return loadAll_(); }
+  if(a==='sched-all'){ dueOnly=false; paintAll_(); return; }
+  if(a==='keep-reload'){ keep.state='idle'; paintAll_(); return; }
+  if(a==='keep-save') return saveKeep_();
+  if(a==='retain-open') return openRetain_();
+  if(a==='rt-reload') return loadRetain_();
+  if(a==='rt-all'||a==='rt-none'){ if(rt&&rt.state==='ok'&&!(form&&form.busy)){ rt.ask=false; rt.files.forEach(function(x){ rt.sel[x.id]=a==='rt-all'; }); paintRetain_(); } return; }
+  if(a==='rt-del') return retainDel_();
+  if(a==='rt-del-no'){ if(rt){ rt.ask=false; paintRetain_(); } return; }
   if(a==='floor'){ floor=attr_(b,'data-floor')||floor; saveFloor_(); paintAll_(); return; }
   if(a==='place'){ selPlace=attr_(b,'data-key')||''; paintAll_(); return; }
   if(a==='place-new') return openPlace_();
@@ -2047,11 +2249,12 @@ function paintAsk_(){
   a.textContent=''; a.appendChild(q); a.appendChild(acts);
 }
 function runAfter_(after){
-  if(after&&EquipCalc.TABS.indexOf(after)>=0){ tab=after; saveTab_(); paintAll_(); }
+  if(after&&EquipCalc.TABS.indexOf(after)>=0){ if(after!=='sched') dueOnly=false; tab=after; saveTab_(); paintAll_(); }
 }
 function setTab_(t){
   if(EquipCalc.TABS.indexOf(t)<0) return false;
   if(form) return closeAsk_(t);
+  if(t!=='sched') dueOnly=false;
   tab=t; saveTab_(); paintAll_();
   return true;
 }
@@ -2062,6 +2265,7 @@ function onChange_(ev){
     var r=EquipCalc.restoreUiState({tab:tab,floor:floor,filter:JSON.stringify(Object.assign({},filter,(function(){ var o={}; o[k]=String(e.value||''); return o; })()))},{floors:planFloors_()});
     filter=r.filter; saveFilter_(); paintAll_(); return;
   }
+  if(e.getAttribute('data-act-change')==='rt-sel'){ if(rt&&rt.state==='ok'&&!(form&&form.busy)){ rt.sel[String(e.getAttribute('data-id'))]=!!e.checked; rt.ask=false; paintRetainFoot_(); } return; }
   if(e.getAttribute('data-act-change')==='cost-fy'){ var y=Number(e.value); if(isFinite(y)) costFy=y; paintAll_(); return; }
   if(e.id==='d-file'||e.id==='d-cam'){ var fl=Array.prototype.slice.call(e.files||[]); try{ e.value=''; }catch(x){ eqNote_('ファイルの欄', x); } addFiles_(fl); return; }
 }
@@ -2074,7 +2278,7 @@ function onAppInput_(ev){
 }
 function onDlgInput_(ev){
   var id=ev&&ev.target&&ev.target.id;
-  if(form&&form.kind!=='confirm'&&form.kind!=='card'&&id!=='d-file'&&id!=='d-cam'&&id!=='d-vq-name') form.dirty=true;
+  if(form&&form.kind!=='confirm'&&form.kind!=='card'&&form.kind!=='retain'&&id!=='d-file'&&id!=='d-cam'&&id!=='d-vq-name') form.dirty=true;
   if(id==='v-found'||id==='v-requested'||id==='v-handled'||id==='v-done') paintWarn_();
 }
 function onBeforeUnload_(e){ if(isDirty_()){ e.preventDefault(); e.returnValue=''; return ''; } }
