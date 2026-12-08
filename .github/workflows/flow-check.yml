@@ -25,7 +25,7 @@ jobs:
   flow:
     name: 業務の流れを通す試験
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30   # 通しの試験が増え、全部を通すと20分を超えるようになったため（2026-12-08・段ごとの確かめは変えない）
     steps:
       - name: リポジトリを取り出す
         uses: actions/checkout@v4
