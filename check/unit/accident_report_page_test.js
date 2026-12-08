@@ -45,7 +45,13 @@ t('su-app-gate.js を画面のスクリプトより前に読む・版は全画�
   return i > 0 && i < scriptStart && v && v === other;
 })());
 t('su-app-gate.js の一覧に事故報告書（既定は事務所・管理者だけ・現場は開けない）', /\{ key: 'accident-report', href: 'accident-report\.html', ic: '[^']+', nm: '事故報告書', def: \{ office: true, field: false \} \}/.test(GATE));
-t('現場の端末は止めの画面だけ（端末の用途が変わったら読み込み直す）', /function showFieldOnly_\(\)/.test(JS) && /ev\.key===DEVICE_KEY&&isField\(\)&&view!=='field'/.test(JS));
+/* 2026-12-08 本人指示: 現場の端末は止めの画面の代わりにヒヤリハットを書く画面だけを開く（事故報告書の部品は動かさない） */
+{ const hb = fn('bootHy_');
+t('現場の端末と ?view=hiyari はヒヤリハットの画面だけ（事故報告書の画面・一覧・名簿・期限の材料に進まない）', /if\(isField\(\)\|\|hyView_\(\)\) return bootHy_\(\);/.test(fn('boot_'))
+  && fn('boot_').indexOf('bootHy_') < fn('boot_').indexOf('accident-report')
+  && /SUAppGate\.run\('hiyari'/.test(hb) && /AccHy\.startField\(\)/.test(hb)
+  && !/startApp_|loadHome_|acc_list|readChains_|loadChains_|resRead_|saveMenuDue_|acc_get|acc_save/.test(hb));
+t('ヒヤリの画面では端末の用途が変わっても読み込み直さない（書きかけを捨てない）・事故報告書の画面では今までどおり', /ev\.key===DEVICE_KEY&&isField\(\)&&view!=='hy'&&view!=='hy-gate'/.test(JS)); }
 
 console.log('2. 取り違えの守り');
 const pick = fn('pickResident_');
@@ -161,7 +167,7 @@ console.log('9. 提出の期限の見張りと月ごとの集計（2026-12-06）
     && /return page\(from\+ACC_PAGE\);/.test(rc) && !/\.limit\(/.test(rc));
   const lh = fn('loadHome_'), lc = fn('loadChains_'), ac = fn('applyChains_');
   /* 構造の検品 2026-12-06 の 3: 期限の材料は一覧の Promise.all から外して別に走らせる */
-  t('期限の材料は一覧・名簿を待たずに別に走らせる（Promise.all に入れない）', /loadChains_\(false\);\s*return Promise\.all\(\[pList[\s\S]*pRos[^\]]*\]\)/.test(lh) && !/readChains_|pChain/.test(lh));
+  t('期限の材料は一覧・名簿を待たずに別に走らせる（Promise.all に入れない）', /loadChains_\(false\);\s*(\/\*[^*]*\*\/\s*try\{ if\(window\.AccHy\) window\.AccHy\.loadOffice\(\); \}catch\(e\)\{ note_\('ヒヤリの確かめ',e\); \}\s*)?return Promise\.all\(\[pList[\s\S]*pRos[^\]]*\]\)/.test(lh) && !/readChains_|pChain/.test(lh));
   t('読み取りは世代と読み直しの番号で捨て、読めなくても保存の状態（dbState）を変えない', /var my=gen, seq=\+\+chainSeq;/.test(lc) && (lc.match(/if\(my!==gen\|\|seq!==chainSeq\) return;/g) || []).length === 2
     && !/dbState=/.test(lc) && /chainRead='ng'; chainRows=\[\]; chainCapped=false;/.test(lc) && /chainRows=res\.rows; chainCapped=res\.capped; chainRead='ok';/.test(lc));
   t('保存・取り消しの後の読み直し（keep）は、読めない時に前の材料のまま', /if\(keep&&chainRead==='ok'\) return;/.test(lc) && /loadChains_\(true\);/.test(fn('refreshRecent_')));
@@ -171,7 +177,7 @@ console.log('9. 提出の期限の見張りと月ごとの集計（2026-12-06）
   /* 構造の検品 2026-12-06 の 5 */
   t('一覧の読み直しは番号を振り、いちばん新しい応答だけ使い、0件の守りを当て直す', /var my=gen, seq=\+\+listSeq;/.test(fn('refreshRecent_')) && /if\(my!==gen\|\|seq!==listSeq\|\|!d\|\|d\.ok!==true\) return;[^\n]*applyChains_\(\);/.test(fn('refreshRecent_'))
     && /var lseq=\+\+listSeq;/.test(lh) && /if\(my!==gen\|\|lseq!==listSeq\) return;/.test(lh));
-  t('上限に当たった時は集計（画面と紙）の注記に古い分を数えていないと出す', /function statsOpts_\(\)\{ return \{cap:chainCapped\?ACC_CAP:0(,today:today_\(\))?\}; \}/.test(JS)
+  t('上限に当たった時は集計（画面と紙）の注記に古い分を数えていないと出す', /function statsOpts_\(\)\{ return \{cap:chainCapped\?ACC_CAP:0(,today:today_\(\))?(,hy:window\.AccHy\?window\.AccHy\.officeData\(\):\{state:'ng'\})?\}; \}/.test(JS)
     && /C\.monthStats\(chains,statsYm,statsOpts_\(\)\)/.test(fn('paintStats_')) && /C\.monthStats\(chains,statsYm,statsOpts_\(\)\)/.test(fn('statsPrintHtml_')));
   const pd = fn('paintDue_');
   t('期限の欄: 期限が無い時・読めない時・0件の文', /施設情報に事故報告の期限が書かれていないため、期限は見ていません。/.test(pd) && /期限を数えられませんでした。読み直してください。/.test(pd) && /期限の近い報告はありません。/.test(pd));

@@ -671,5 +671,75 @@ say('15. 再発防止策の実施の記録・同じ種類の再発・策の実�
   t('集計の HTML に策の文・担当・氏名を出さない', (function () { const h = C.statsHtml(C.monthStats(ch, '2026-11', { today: TD })); return h.indexOf('見守り') < 0 && h.indexOf('架空') < 0 && h.indexOf('センサー') < 0; })());
 }
 
+say('16. ヒヤリハット（2026-12-08 本人指示）');
+{
+  const TD = '2026-12-08';
+  const ok = { d: '2026-12-07', h: '14', place: ['hall'], kind: ['fall'], what: '立ち上がる時にふらついた', act: '支えて座ってもらった' };
+  t('確かめ: 正しい形は断りなし', C.checkHy(ok, TD).length === 0, C.checkHy(ok, TD));
+  t('確かめ: 日付が無い・先の日・62日より前は断る（62日前ちょうどは通す）', C.checkHy(Object.assign({}, ok, { d: '' }), TD).length === 1
+    && C.checkHy(Object.assign({}, ok, { d: '2026-12-09' }), TD).length === 1 && C.checkHy(Object.assign({}, ok, { d: C.addDays(TD, -63) }), TD).length === 1
+    && C.checkHy(Object.assign({}, ok, { d: C.addDays(TD, -62) }), TD).length === 0);
+  t('確かめ: 時刻は空（分からない）か 0〜23 だけ', C.checkHy(Object.assign({}, ok, { h: '' }), TD).length === 0 && C.checkHy(Object.assign({}, ok, { h: '0' }), TD).length === 0
+    && C.checkHy(Object.assign({}, ok, { h: '24' }), TD).length === 1 && C.checkHy(Object.assign({}, ok, { h: '1.5' }), TD).length === 1);
+  t('確かめ: 場所・種類は様式の選択肢から1つ以上（知らない印は数えない）', C.checkHy(Object.assign({}, ok, { place: [] }), TD).length === 1 && C.checkHy(Object.assign({}, ok, { place: ['zzz'] }), TD).length === 1
+    && C.checkHy(Object.assign({}, ok, { kind: ['__proto__'] }), TD).length === 1);
+  t('確かめ: どうなりそうだったかは必須・400字まで、その場の対応は空でもよく400字まで', C.checkHy(Object.assign({}, ok, { what: '   ' }), TD).length === 1
+    && C.checkHy(Object.assign({}, ok, { what: 'あ'.repeat(401) }), TD).length === 1 && C.checkHy(Object.assign({}, ok, { what: 'あ'.repeat(400) }), TD).length === 0
+    && C.checkHy(Object.assign({}, ok, { act: '' }), TD).length === 0 && C.checkHy(Object.assign({}, ok, { act: 'い'.repeat(401) }), TD).length === 1);
+  t('文の整え: < > { } は全角へ・制御文字は空白・改行は残す', C.hyText(' <b>{x}\u0007\r\nつぎ ') === '＜b＞｛x｝ \nつぎ');
+  const pl = C.hyPayload(Object.assign({}, ok, { place: ['hall', 'hall', 'zzz'], act: '' }), 'hy-abc');
+  t('送る形: 鍵・日付・時（数）・場所と種類（重ねない・知らない印を落とす）・文（空の対応は送らない）・氏名や番号の鍵は無い',
+    pl.k === 'hy-abc' && pl.d === '2026-12-07' && pl.h === 14 && JSON.stringify(pl.place) === '["hall"]' && JSON.stringify(pl.kind) === '["fall"]' && pl.what === ok.what && !('act' in pl)
+    && Object.keys(pl).sort().join() === 'd,h,k,kind,place,what', pl);
+  t('送る形: 時刻が分からない時は null', C.hyPayload(Object.assign({}, ok, { h: '' }), 'k').h === null);
+  const rows = C.hyRows([{ id: 'a', d: '2026-12-01', h: 3, place: ['hall', 'x'], kind: ['fall'], what: 'w', status: 'checked', rev: 2, mine: true },
+    { id: 'b', d: 'bad', place: [], kind: [] }, null, { id: 5, d: '2026-12-01' }, { id: 'c', d: '2026-12-02', h: 'x', status: 'zzz' }]);
+  t('読んだ行: 崩れた行は捨て、知らない場所は落とし、知らない状態は確かめ待ち・読めない時は時刻不明', rows.length === 2 && JSON.stringify(rows[0].place) === '["hall"]' && rows[0].h === 3
+    && rows[1].status === 'open' && rows[1].h === null && rows[0].who === '', rows);
+  t('時刻の文', C.hyHourText(null) === '時刻不明' && C.hyHourText(9) === '9時台');
+  t('読む期間: 前の12か月の月初めから（400日まで）・日付でなければ空', C.hyFrom('2026-12-08') === '2025-12-01' && C.hyFrom('2026-12-31') === '2025-12-01' && C.hyFrom('x') === '');
+  t('白紙の形: 今日・今の時', JSON.stringify(C.blankHy(TD, 9)) === JSON.stringify({ d: TD, h: '9', place: [], kind: [], what: '', act: '' }) && C.blankHy(TD, 'zz').h === '');
+
+  /* 集計: 事故とヒヤリの比・場所と時間帯の重なり */
+  const R = (id, o) => Object.assign({ id, resident_id: 'R9001', resident_name: '架空乃 花子', occurred_on: '2026-11-10', report_kind: 'first', report_no: null, submit_date: null, prev_id: null, updated_at: '2026-11-10T00:00:00Z', kind: ['fall'], place: ['hall'], careLevel: '要介護2', occurHour: '14' }, o);
+  const ch = C.chainsOf([R('a1'), R('a2', { resident_id: 'R9002', occurred_on: '2026-11-20', place: ['room1'], occurHour: '2' }), R('a3', { resident_id: 'R9003', occurred_on: '2026-10-05', place: ['hall'], occurHour: '15' })], TD);
+  const H = (id, d, h, place, status) => ({ id, d, h, place, kind: ['fall'], what: '架空の文', status: status || 'checked', rev: 1 });
+  const hy = { state: 'ok', from: '2025-11-01', rows: [H('h1', '2026-11-02', 13, ['hall']), H('h2', '2026-11-03', 16, ['hall', 'dining']), H('h3', '2026-11-04', 14, ['hall']),
+    H('h4', '2026-11-05', 14, ['hall'], 'open'), H('h5', '2026-10-01', 9, ['bath']), H('h6', '2026-11-06', null, ['toilet']), H('h7', '2025-10-30', 14, ['hall'])] };
+  const st = C.monthStats(ch, '2026-11', { today: TD, hy });
+  const Y = st.hy;
+  t('比: 確かめた分だけ数える（確かめ待ちは別に数える）・12か月の外は数えない', Y.state === 'ok' && Y.count.cur === 4 && Y.count.prev === 1 && Y.count.y12 === 5 && Y.open.cur === 1 && Y.open.y12 === 1, Y);
+  t('比: ヒヤリ ÷ 事故（小数1桁）', st.total.cur === 2 && Y.ratio.cur === 2 && st.total.prev === 1 && Y.ratio.prev === 1 && Y.ratio.y12 === Math.round(5 * 10 / 3) / 10, [st.total, Y.ratio]);
+  const pi = (id) => C.OPTS.place.opts.map((o) => o.id).indexOf(id);
+  t('重なり: 廊下の12〜14時台に事故1とヒヤリ2（13時と14時）・15〜17時台に事故1とヒヤリ1（16時）・確かめ待ちは入れない', Y.grid[pi('hall')][4].acc === 1 && Y.grid[pi('hall')][4].hy === 2
+    && Y.grid[pi('hall')][5].acc === 1 && Y.grid[pi('hall')][5].hy === 1, Y.grid[pi('hall')]);
+  t('重なり: 複数の場所はそれぞれに数える・時刻の無いヒヤリは「時刻不明」の列', Y.grid[pi('dining')][5].hy === 1 && Y.grid[pi('toilet')][8].hy === 1);
+  t('重なり: 両方ある所を多い順に（場所・時間帯・数）・片方だけの所は入れない', Y.bothN === 2 && Y.both[0].place === C.OPTS.place.opts[pi('hall')].label.replace(/\n/g, '') && Y.both[0].band === '12〜14時台' && Y.both[0].acc === 1 && Y.both[0].hy === 2, Y.both);
+  t('事故が0件の月の比は null（「—」）', C.monthStats([], '2026-11', { today: TD, hy }).hy.ratio.cur === null);
+  t('読んだ期間が12か月に足りない時は注記の印（partial）', C.monthStats(ch, '2026-11', { today: TD, hy: Object.assign({}, hy, { from: '2026-06-01' }) }).hy.partial === true && Y.partial === false);
+  {
+    const P2 = C.monthStats(ch, '2026-11', { today: TD, hy: Object.assign({}, hy, { from: '2026-11-01' }) });
+    const h2 = C.statsHtml(P2);
+    t('読んでいない月の列は数えない印（unread）: 今月は読んだ・前月と直近12か月は読んでいない', P2.hy.unread.cur === false && P2.hy.unread.prev === true && P2.hy.unread.y12 === true && Y.unread.cur === false && Y.unread.y12 === false, P2.hy.unread);
+    t('読んでいない列は件数・比を「—」にし（0件・1：0 と見せない）、重なりの表を出さずに断る', /ヒヤリの件数（確かめた分）<\/th><td class="as-n[^"]*">\d+<\/td><td class="as-n as-z">—<\/td><td class="as-n as-z">—<\/td>/.test(h2)
+      && h2.indexOf('as-ov') < 0 && /ヒヤリを読んでいない月があるため/.test(h2), h2.slice(0, 900));
+    const P3 = C.monthStats(ch, '2026-03', { today: TD, hy: Object.assign({}, hy, { from: '2026-06-01' }) });
+    t('読んだ期間より前の月を選んだ時は今月・前月・直近12か月とも「—」', P3.hy.unread.cur && P3.hy.unread.prev && P3.hy.unread.y12 && !/>1：0</.test(C.statsHtml(P3)));
+  }
+  /* 場所と種類の印は共通 DB（統合 0187 の private.hy_bad）にも同じ一覧がある。ここを変える時は care-backend の 0187 の後の移行で hy_bad も直す（構造の検品 2026-12-08） */
+  t('ヒヤリの場所の印は共通 DB の一覧と同じ（10種）', C.OPTS.place.opts.map((o) => o.id).sort().join() === ['room1', 'room2', 'toilet', 'hall', 'dining', 'bath', 'training', 'yard', 'outside', 'other'].sort().join(), C.OPTS.place.opts.map((o) => o.id));
+  t('ヒヤリの種類の印は共通 DB の一覧と同じ（8種）', C.OPTS.kind.opts.map((o) => o.id).sort().join() === ['fall', 'pica', 'unknown', 'drop', 'med', 'other', 'choke', 'tube'].sort().join(), C.OPTS.kind.opts.map((o) => o.id));
+  t('読めない・使えない・読み込み中は状態だけ', C.monthStats(ch, '2026-11', { hy: { state: 'ng' } }).hy.state === 'ng' && C.monthStats(ch, '2026-11', { hy: { state: 'none' } }).hy.state === 'none'
+    && C.monthStats(ch, '2026-11', { hy: { state: 'loading' } }).hy.state === 'loading' && C.monthStats(ch, '2026-11', { hy: { state: 'zzz' } }).hy.state === 'ng');
+  t('ヒヤリを渡さなければ前の形（hy は null・集計の HTML にヒヤリの節を出さない）', C.monthStats(ch, '2026-11', { today: TD }).hy === null && C.statsHtml(C.monthStats(ch, '2026-11', { today: TD })).indexOf('as-hy') < 0);
+  const html = C.statsHtml(st);
+  t('集計の HTML: 比の表（1：x・確かめ待ち）と重なりの表（★・事n／ヒn）と重なる所の文', /事故とヒヤリの比/.test(html) && />1：2<\/td>/.test(html) && /確かめ待ちのヒヤリ/.test(html)
+    && /as-both"><span class="as-star">★<\/span><span class="as-a">事1<\/span><span class="as-h">ヒ2<\/span>/.test(html) && /事故とヒヤリが重なる所（多い順）/.test(html), '');
+  t('集計の HTML にヒヤリの文・氏名・書いた人を出さない', html.indexOf('架空の文') < 0 && html.indexOf('架空乃') < 0);
+  const hs = C.statsHtml(C.monthStats(ch, '2026-11', { today: TD, hy: { state: 'ok', from: '2025-11-01', rows: [H('x', '2026-11-02', 1, ['bath'], 'checked')].map((r) => Object.assign(r, { what: '<img src=x onerror=1>' })) } }));
+  t('集計の HTML: 外からの値は esc を通る（中身の文はそもそも出さない）', hs.indexOf('<img') < 0);
+  t('集計の HTML: 読めない時は断りの1行だけ', /ヒヤリハットを読めなかったため/.test(C.statsHtml(C.monthStats(ch, '2026-11', { hy: { state: 'ng' } }))));
+}
+
 say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 if (fail) process.exitCode = 1;
