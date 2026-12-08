@@ -27,6 +27,7 @@
     mgen: 0,             // 自分の一覧の読み直しの番号（送るとは別・構造の検品 2026-12-08）
     ogen: 0,             // 確かめの欄の読み直しの番号
     acting: false,
+    unsure: '',          // 届いたか分からないまま断った送信の印（直して送り直す前に、一覧で届いていないかを確かめる）
     off: false,          // 共通 DB にまだヒヤリの関数が無い（0187 を流す前）。様式の上に断りを出し「送る」を止める
     day: ''              // 様式の既定値を作った日（日をまたいだら作り直す）
   };
@@ -109,6 +110,10 @@
     var d = $('a-hy-d'); if (d) { d.min = C.addDays(t, -C.HY_BACK); d.max = t; }
     st.day = t;
   }
+  function lockForm(on) {
+    var box = $('a-hy-form'); if (!box) return;
+    Array.prototype.forEach.call(box.querySelectorAll('input,select,textarea,button[data-hy-g]'), function (el) { el.disabled = on; });
+  }
   function setMsg(t) { var m = $('a-hy-msg'); if (m) m.textContent = t || ''; }
   function touched() { st.key = ''; }
   function dirty() {
@@ -120,8 +125,24 @@
     refreshDay();
     var errs = C.checkHy(st.form, today());
     if (errs.length) { setMsg(errs.join(' ')); return; }
+    /* 前の送信が届いたか分からないまま文を直した時は、新しい印で送る前に一覧を読み、先の分が届いていれば止めて知らせる（2件にしない・反証レビュー 2026-12-08） */
+    if (st.unsure && st.unsure !== st.key) {
+      var prevKey = st.unsure;
+      st.busy = true; lockForm(true);
+      return loadMine().then(function () {
+        st.busy = false; lockForm(false);
+        if ((st.mine || []).some(function (r) { return r.k === prevKey; })) {
+          st.unsure = '';
+          setMsg('先に送った分は届いていました（下の「自分が書いたヒヤリ」にあります）。同じヒヤリなら、この書きかけは送らずに、直す所は事務所に伝えてください。別のヒヤリなら、もう一度「送る」を押してください。');
+          return;
+        }
+        st.unsure = '';
+        return send();
+      });
+    }
     if (!st.key) st.key = newKey();
     st.busy = true; setMsg('');
+    lockForm(true);   // 送っている間は欄も止める（送った後に白紙へ戻す時、送る間に直した分を黙って消さない・反証レビュー 2026-12-08）
     var b = $('a-hy-send'); if (b) b.disabled = true;
     var s = $('a-hy-state'); if (s) s.textContent = '送っています…';
     // 送った結果は一覧の読み直しの番号で捨てない（反証レビュー 2026-12-08）
@@ -140,12 +161,13 @@
       if (noFn(e)) { st.off = true; paintForm(); return; }
       // 時間切れ・通信切れでも届いていることがある。自分の一覧に同じ印があれば送れたとみなす（二重に書かせない・構造の検品 2026-12-08）
       return loadMine().then(function () {
-        if (key && (st.mine || []).some(function (r) { return r.k === key; })) return sent();
+        if (key && (st.mine || []).some(function (r) { return r.k === key; })) { st.unsure = ''; return sent(); }
+        st.unsure = key;
         setMsg(friendly(e) + '（書いた文は消えていません）');
       });
     }).then(function () {
-      st.busy = false;
-      var b2 = $('a-hy-send'); if (b2) b2.disabled = false;
+      st.busy = false; lockForm(false);
+      var b2 = $('a-hy-send'); if (b2) b2.disabled = !!st.off;
       var s2 = $('a-hy-state'); if (s2) s2.textContent = '';
     });
   }

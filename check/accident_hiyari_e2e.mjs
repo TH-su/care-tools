@@ -104,6 +104,24 @@ try {
       t('送る時に通信が切れても、自分の一覧に同じ印があれば送れたとして白紙に戻す（断りを出さない）', !!lastK && await page.evaluate(() => document.getElementById('a-hy-what').value === '' && window.AccHy.dirty() === false
         && document.getElementById('a-hy-msg').textContent === ''), lastK);
       await page.unroute(FX.URL + '/rest/v1/rpc/hy_list'); await page.unroute(FX.URL + '/rest/v1/rpc/hy_add');
+
+      /* 届いたか分からないまま断った後に文を直して送ると、先に一覧を読み、先の分が届いていれば新しい印で送らずに知らせる（2件にしない） */
+      let k1 = '', adds = 0, seen = false;
+      await page.route(FX.URL + '/rest/v1/rpc/hy_add', (r) => { adds++; try { k1 = k1 || JSON.parse(r.request().postData()).p.k; } catch (e) { /* 形が違えば印なし */ } return r.abort(); });
+      await page.route(FX.URL + '/rest/v1/rpc/hy_list', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, v: 1, can_check: false, all: false,
+        rows: seen ? [{ id: 'h0000000-0000-4000-8000-0000000000b3', k: k1, d: '2026-03-04', h: 9, place: ['bath'], kind: ['fall'], what: '見本の文。遅れて届いた分', act: null, status: 'open', rev: 1, mine: true, who: null }] : [] }) }));
+      await page.click('#a-hy-form [data-hy-g="place"][data-id="bath"]');
+      await page.click('#a-hy-form [data-hy-g="kind"][data-id="fall"]');
+      await page.fill('#a-hy-what', '見本の文。遅れて届いた分');
+      await page.click('#a-hy-send');
+      await page.waitForFunction(() => /書いた文は消えていません/.test(document.getElementById('a-hy-msg').textContent), null, { timeout: 15000 });
+      t('届いたか分からない時は断り、書いた文を残す', await page.evaluate(() => document.getElementById('a-hy-what').value === '見本の文。遅れて届いた分'));
+      seen = true; const before = adds;
+      await page.fill('#a-hy-what', '見本の文。遅れて届いた分（直した）');
+      await page.click('#a-hy-send');
+      await page.waitForFunction(() => /先に送った分は届いていました/.test(document.getElementById('a-hy-msg').textContent), null, { timeout: 15000 });
+      t('直して送り直す前に一覧を読み、先の分が届いていれば新しい印で送らない（2件にしない）', adds === before && await page.evaluate(() => document.getElementById('a-hy-what').value === '見本の文。遅れて届いた分（直した）'), { adds, before });
+      await page.unroute(FX.URL + '/rest/v1/rpc/hy_list'); await page.unroute(FX.URL + '/rest/v1/rpc/hy_add');
     }
 
     console.log('\n— 2c. 書きかけで「← メニュー」を押すと確かめる —');
