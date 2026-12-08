@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme="keep-font">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-YNaloM+vpO79RY0VCdMMZcMNt2jITAGZtEd9wKP0o1Y='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-nnLJj7dPX5oOEuHffFoIeB6vdhzeJ30oqoD4+Vej+U4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -12,12 +12,15 @@
 <link rel="preload" as="script" href="su-kv.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-roster.js?v=2026-11-17">
 <link rel="preload" as="script" href="su-res-read.js?v=2026-12-03">
-<link rel="preload" as="script" href="su-facility.js?v=2026-12-08">
+<link rel="preload" as="script" href="su-facility.js?v=2026-12-08.2">
 <link rel="preload" as="script" href="su-data.js?v=2026-12-07">
 <link rel="preload" as="script" href="su-data-gas.js?v=2026-10-29">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="dcr-day-calc.js?v=2026-12-07">
 <link rel="preload" as="script" href="dcr-day.js?v=2026-12-07">
+<link rel="preload" as="script" href="care-plan-calc.js?v=2026-12-05">
+<link rel="preload" as="script" href="dcr-tr-calc.js?v=2026-12-08">
+<link rel="preload" as="script" href="dcr-tr.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
@@ -29,6 +32,7 @@
 <meta http-equiv="Cache-Control" content="no-store">
 <title>通所 利用表</title>
 <link rel="stylesheet" href="dcr-day.css?v=2026-12-07">
+<link rel="stylesheet" href="dcr-tr.css?v=2026-12-08">
 <style>
 /* 通所（デイ）— 週間計画(care_schedule_v2)を参照し、現場のExcel帳票5種をタブで表示する。
    5タブは全て「デイ母集団 × 月〜土 × {デイ利用 or 2階食堂で昼食}」という単一データモデルの別表現。
@@ -668,6 +672,8 @@ table.wk tr.wk-total td.wk-sum { border-top: 2px solid var(--g9); padding-top: 7
   <button role="tab" data-sc="sc-weekly"  aria-selected="false" aria-controls="sc-weekly">週間名簿</button>
   <!-- 当日の変更の申し出と承認（2026-12-07 本人指示・dcr-day.js が描く・画面だけで印刷しない） -->
   <button role="tab" data-sc="sc-today"   aria-selected="false" aria-controls="sc-today">当日の変更</button>
+  <!-- 迎え・送りの便ごとの送迎表（2026-12-08 本人指示・dcr-tr.js が描く・送迎なしの施設と現場の端末では出さない） -->
+  <button role="tab" data-sc="sc-transport" aria-selected="false" aria-controls="sc-transport" hidden>送迎表</button>
 </nav>
 
 <div class="legend" id="legend"></div>
@@ -711,6 +717,12 @@ table.wk tr.wk-total td.wk-sum { border-top: 2px solid var(--g9); padding-top: 7
   <!-- 当日の変更（休み・追加の利用・送迎の時間の変更）の申し出と承認。承認した時だけ週間計画のその日の予定（dcrDay）に入る。画面だけ（印刷しない） -->
   <section id="sc-today" class="scr noprint" role="tabpanel" aria-label="当日の変更">
     <div id="dcrDayBox"></div>
+  </section>
+
+  <!-- 送迎表（迎え・送りの便・車・運転手・乗る順・時刻）。画面の一覧に住所は出さない。紙（#dtrPrint）は印刷の時だけ作り、住所はそこにだけ入る -->
+  <section id="sc-transport" class="scr" role="tabpanel" aria-label="送迎表">
+    <div id="dtrBox" class="noprint"></div>
+    <div id="dtrPrint"></div>
   </section>
 
   <div class="board-empty" id="boardEmpty">
@@ -777,7 +789,7 @@ table.wk tr.wk-total td.wk-sum { border-top: 2px solid var(--g9); padding-top: 7
 <!-- 入居者マスタの名簿の読み取り（getRoster）の入口。スイッチ（master_roster_read と master_care_read）が入っている時だけ、訪問日・かかりつけ病院も含めて写しから読む（切の間は今までどおり Google・段2b・2026-10-24） -->
 <script src="su-roster.js?v=2026-11-17"></script>
 <script src="su-res-read.js?v=2026-12-03"></script>
-<script src="su-facility.js?v=2026-12-08"></script>
+<script src="su-facility.js?v=2026-12-08.2"></script>
 <script src="su-data.js?v=2026-12-07"></script>
 <script src="su-data-gas.js?v=2026-10-29"></script>
 <script src="su-print.js?v=2026-11-13"></script>
@@ -1123,7 +1135,9 @@ function flushPendingBeacon_() {
    pendingFlags は空になり、確認は出ない。★iPhone の Safari は beforeunload を出さないことがあるので、
    これは保険であって保証ではない。 */
 function dcrConfirmLeave_(e) {
-  if (!pendingFlags.size && !dcrLmPending_.size) return;
+  let trDirty = false;
+  try { trDirty = !!(window.DcrTr && DcrTr.dirty()); } catch (x) { trDirty = false; }   // 送迎表の保存していない並べ替え（2026-12-08）
+  if (!pendingFlags.size && !dcrLmPending_.size && !trDirty) return;
   e.preventDefault();
   e.returnValue = '';
   return '';
@@ -3028,7 +3042,9 @@ const PRINT_VIEWS = {
   'sc-allweek': { label: '全員リスト',       paper: 'A4 landscape', margin: 8 },
   'sc-med':     { label: '薬用',             paper: 'A4 landscape', margin: 8 },
   /* 枚数は営業曜日の数（既定6＝「週間名簿（6枚）」のまま・K5）。印刷の設定の窓の名前（dcrLiveWeeklyLabel_）と印刷ボタンの読み上げは、どちらも開くたびの値 */
-  'sc-weekly':  { get label() { return '週間名簿（' + dcrDays_().length + '枚）'; },  paper: 'A4 portrait',  margin: '15 5 0 5' }
+  'sc-weekly':  { get label() { return '週間名簿（' + dcrDays_().length + '枚）'; },  paper: 'A4 portrait',  margin: '15 5 0 5' },
+  /* 送迎表（2026-12-08）: 迎え・送りを1枚ずつ。文字の大きさは固定（収め方の対象外） */
+  'sc-transport': { label: '送迎表', paper: 'A4 portrait', margin: 8 }
 };
 /* ============================================================================
    印刷フィット（帳票3タブ）— 用紙1枚に収まる最大の文字サイズへ自動調整する。
@@ -3317,6 +3333,12 @@ function definePrintViews_() {
     before: printBefore_('sc-roster'), after: clearWeeklyBatch_,
     onShrink: printShrinkToast_(ROSTER_FS_BASE)
   }));
+  // 送迎表: 紙の箱は印刷の準備のたびに作り、後始末で空にする（住所の控えは dcr-tr.js が刷った後・時間切れで捨てる）
+  SUPrint.define('sc-transport', Object.assign({}, PRINT_VIEWS['sc-transport'], {
+    root: 'body', stamp: false, fit: { mode: 'none' },
+    before: function () { try { if (window.DcrTr) DcrTr.printBefore(); } catch (e) { dcrGateNote_('送迎表の紙を作る', e); } },
+    after: function () { try { if (window.DcrTr) DcrTr.printAfter(); } catch (e) { dcrGateNote_('送迎表の紙を片づける', e); } }
+  }));
   // 週間名簿: 文字サイズは @media print 内で固定（26pt/28pt）＝収め方の対象外。6枚を組んで刷る
   SUPrint.define('sc-weekly', dcrLiveWeeklyLabel_(Object.assign({}, PRINT_VIEWS['sc-weekly'], {
     root: 'body', stamp: false, fit: { mode: 'none' },
@@ -3394,7 +3416,7 @@ function renderLegend(sc) {
   // 「旧設定」に残る人は入居者マスタの居室が未登録＝部屋移動が自動追従しない対象。
   // ★noprint: これは運用診断用の計器であって帳票の内容ではない。元表に無い文言を紙面へ足さない
   //   （既存の⚠バッジは従来から印刷されている＝現行挙動として触らない）。
-  if (sc !== 'sc-roster' && (floorSrcCount.room || floorSrcCount.plan)) {
+  if (sc !== 'sc-roster' && sc !== 'sc-transport' && (floorSrcCount.room || floorSrcCount.plan)) {
     let t = '階の出典: 居室 ' + floorSrcCount.room + '名';
     if (floorSrcCount.plan) t += '／週間計画の旧設定 ' + floorSrcCount.plan + '名（マスタに居室未登録）';
     box.appendChild(el('span', 'noprint', t));
@@ -3431,18 +3453,36 @@ function renderLegend(sc) {
 }
 const TAB_KEY = 'dcr_activeTab';   // リロード後も同じタブを開くための端末保存（タブidは個人情報でない）
 const DCR_DAY_TAB = 'sc-today';     // 当日の変更のタブ（印刷の定義を持たない・2026-12-07）
+const DCR_TR_TAB = 'sc-transport';  // 送迎表のタブ（2026-12-08）。送迎なしの施設・現場の端末・施設情報を読めない間は出さない
+function dcrTrAvail_() { try { return !!(window.DcrTr && DcrTr.available() === true); } catch (e) { return false; } }
+/* 送迎表のタブのボタンを出す・隠す。隠した時にそのタブを開いていれば利用表へ戻す */
+let dcrTrWant_ = false;   // 起動の時に送迎表のタブへ戻りたかったが、まだ使えるか分からなかった（施設情報・部品を待つ）
+function dcrTrTabSync_() {
+  const b = document.querySelector('.tnav button[data-sc="' + DCR_TR_TAB + '"]');
+  if (!b) return;
+  const on = dcrTrAvail_();
+  b.hidden = !on;
+  if (!on && activeTab() === DCR_TR_TAB) goto('sc-roster');
+  if (on && dcrTrWant_) { dcrTrWant_ = false; if (activeTab() === 'sc-roster') goto(DCR_TR_TAB); }
+}
 function goto(sc) {
+  let trBlocked = false;
+  if (sc === DCR_TR_TAB && !dcrTrAvail_()) { sc = 'sc-roster'; trBlocked = true; dcrTrWant_ = true; }
+  const prevTab = activeTab();
   document.querySelectorAll('.tnav button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.sc === sc)));
   document.querySelectorAll('.scr').forEach(s => s.classList.toggle('on', s.id === sc));
   renderLegend(sc);
   $('hdrSub').textContent = (sc === 'sc-roster') ? ROSTER_SUB : MODEL_SUB;   // タブごとの指標を出し分け
   printSetActive_(sc);
-  try { if (PRINT_VIEWS.hasOwnProperty(sc) || sc === DCR_DAY_TAB) localStorage.setItem(TAB_KEY, sc); } catch (e) {}
+  try { if (!trBlocked && (PRINT_VIEWS.hasOwnProperty(sc) || sc === DCR_DAY_TAB)) localStorage.setItem(TAB_KEY, sc); } catch (e) {}
   /* 当日の変更のタブ（印刷しない）: Cmd/Ctrl+P の対象を外し、開いた時に一覧を読む（2026-12-07） */
   if (sc === DCR_DAY_TAB) {
     try { if (window.SUPrint) SUPrint.setActive(null); } catch (e) { dcrGateNote_('当日の変更のタブの印刷の対象', e); }
     try { if (window.DcrDay) DcrDay.shown(); } catch (e) { dcrGateNote_('当日の変更のタブを開く', e); }
   }
+  /* 送迎表のタブ: 開いた時に読む。離れた時は印刷のために読んだ住所を捨てる */
+  if (sc === DCR_TR_TAB) { try { if (window.DcrTr) DcrTr.shown(); } catch (e) { dcrGateNote_('送迎表のタブを開く', e); } }
+  else if (prevTab === DCR_TR_TAB) { try { if (window.DcrTr) DcrTr.hidden(); } catch (e) { dcrGateNote_('送迎表のタブを離れる', e); } }
 }
 /* 印刷の対象タブを su-print へ伝える（Cmd/Ctrl+P もこのタブの用紙で出る）。
    読み上げラベルには「いま出る用紙」を載せる＝この端末で保存済みの設定があればそれを優先。 */
@@ -3459,7 +3499,7 @@ function printSetActive_(sc) {
 }
 // 保存済みタブ（既知のタブのみ）。無効/未保存は利用表。
 function savedTab() {
-  try { const s = localStorage.getItem(TAB_KEY); if (s && (PRINT_VIEWS.hasOwnProperty(s) || s === DCR_DAY_TAB)) return s; } catch (e) {}
+  try { const s = localStorage.getItem(TAB_KEY); if (s && (PRINT_VIEWS.hasOwnProperty(s) || s === DCR_DAY_TAB)) return s; } catch (e) {}   // 送迎表は使えない時 goto が利用表へ戻す
   return 'sc-roster';
 }
 
@@ -3476,6 +3516,7 @@ function setSyncState(txt) { $('syncState').textContent = txt; }
 function renderAll(db) {
   dcrFloorSigUsed = dcrFloorSig_();   // この描画で使う階の名前（施設情報が後から届いて変わったら描き直す）
   try { if (window.DcrDay) DcrDay.render(); } catch (e) { dcrGateNote_('当日の変更の描き直し', e); }   // 当日の変更のタブ（5タブとは別・空の時も描く）
+  try { if (window.DcrTr) DcrTr.render(); } catch (e) { dcrGateNote_('送迎表の描き直し', e); }   // 送迎表のタブ（乗る方を週間計画に合わせ直す・並べ替えは消さない）
   db = dcrOverlayMaster(db);   // 入居者マスタ由来の入院/訪問診療/居室を【重ねたコピー】で描画（DBは書き換えない）
   // 入居前（週間計画で設定）は「まだ通っていない」ので、非表示設定より先に丸ごと外す。
   // ここで1回外せば、5タブ・全集計・非表示設定の候補一覧のすべてから自動的に消える。
@@ -3543,6 +3584,7 @@ function renderAll(db) {
 }
 
 let busy = false;
+let dcrFresh_ = false;   // 週間計画をこのページで保存先から読めたか（端末の控えの表示だけの間は false・2026-12-08）
 // silent=true: 起動時の自動取得（成功・失敗ともトーストを出さず、状態表示のみ更新する）
 async function refresh(silent) {
   if (busy) return;
@@ -3562,6 +3604,7 @@ async function refresh(silent) {
     if (!dcrOn_()) { setSyncState(DB && DB.residents ? ('端末キャッシュ表示（' + DB.residents.length + '名）') : 'データなし'); return; }
     if (remote) {
       DB = remote.data; careRev = remote.rev;   // ★データと版は必ず同時に更新する（片方だけ進めない）
+      dcrFresh_ = true;   // このページで保存先から読めた（送迎表は端末の控えだけの名簿では保存させない）
       renderAll(DB);
       setSyncState('取得OK（' + DB.residents.length + '名）');
       if (!silent) toast('最新の週間計画を取得しました');
@@ -3694,6 +3737,20 @@ function init() {
     if (dcrPrintWaiting) return;
     const tab = activeTab();
     if (tab === 'sc-today') { toast('「当日の変更」のタブは印刷しません。帳票のタブを開いてから押してください', true); return; }
+    /* 送迎表: 乗る方の住所を読んでから（読めなければ住所の欄を空けて）施設情報を待ち、印刷の窓を開く（2026-12-08） */
+    if (tab === 'sc-transport') {
+      if (!window.DcrTr) { toast('送迎表の部品を読み込めていません。ページを再読み込みしてください', true); return; }
+      dcrPrintWaiting = true;
+      Promise.resolve().then(() => DcrTr.preparePrint()).then(go => {
+        if (!go) return;
+        return suFacReady_().then(ok => {
+          if (!ok) { toast(SU_FAC_NG_MSG, true); DcrTr.hidden(); return; }
+          SUPrint.openDialog(tab);
+        });
+      }).catch(e => { dcrGateNote_('送迎表の印刷の準備', e); toast('⚠️ 印刷の準備に失敗しました。もう一度押してください', true); })
+        .then(() => { dcrPrintWaiting = false; });
+      return;
+    }
     let wasReady = false;
     try { wasReady = !!(window.SUFacility && SUFacility.ready()); } catch (e) {}
     dcrPrintWaiting = true;
@@ -3766,7 +3823,7 @@ function init() {
     if (!items.length) { toast('☆印が付いている利用者はいません'); return; }
     writeResidentFlag(items, 'dcrStar', false, '同姓の目印');   // 全端末へ反映
   });
-  $('tnav').addEventListener('click', e => { const b = e.target.closest('button[data-sc]'); if (b) goto(b.dataset.sc); });
+  $('tnav').addEventListener('click', e => { const b = e.target.closest('button[data-sc]'); if (b) { dcrTrWant_ = false; goto(b.dataset.sc); } });
 
   // 旧・端末ローカル方式の非表示キーは全端末共通(dcrHidden)へ移行済み＝不要なので掃除する（残っても読まれない）。
   try { localStorage.removeItem('dcr_hidden'); } catch (e) {}
@@ -3794,6 +3851,24 @@ function init() {
     isField: dcrIsField_,   // 現場の端末では承認・却下のボタンを出さない（見るだけの決まり）
     client: function () { return dcrAuthLoad_().then(function () { return (window.SUAuth && typeof SUAuth.client === 'function') ? SUAuth.client() : null; }); }
   };
+  /* 送迎表のタブ（dcr-tr.js）へ渡す入口（2026-12-08）。送迎を使うかは施設情報の daycareTransport（{ use: false } で送迎なし）。
+     施設情報を読めるまでは null（タブを出さない）。名簿は入居者マスタを重ねた写しを読むだけで、塊の保存には関わらない */
+  window.DcrTrHost = {
+    enabled: function () {
+      if (!window.SUFacility || !window.DcrTrCalc) return null;
+      try { if (!SUFacility.ready()) return null; return DcrTrCalc.enabledOf(SUFacility.section('daycareTransport')); } catch (e) { return null; }
+    },
+    isField: dcrIsField_,
+    routed: dcrLmRouted_,
+    auth: function () { return dcrAuthSt_; },
+    fresh: function () { return dcrFresh_; },
+    ready: function () { dcrTrTabSync_(); },   // dcr-tr.js を読み込み終えた時に呼ばれる（施設情報が先に読めていた時もタブを出す）
+    dbView: function () { return DB ? dcrOverlayMaster(DB) : null; },
+    toast: toast,
+    refresh: function () { refresh(true); },
+    client: function () { return dcrAuthLoad_().then(function () { return (window.SUAuth && typeof SUAuth.client === 'function') ? SUAuth.client() : null; }); }
+  };
+  if (window.SUFacility) SUFacility.onReady(function () { try { dcrTrTabSync_(); } catch (e) { dcrGateNote_('送迎表のタブを出す', e); } });
 
   /* 入居者マスタの入院状態を重ねる（2026-08-02 追加）。
      接続設定が無い端末では何も起きない＝従来どおりの表示のまま。 */
@@ -3814,6 +3889,10 @@ init();
 <!-- 当日の変更の申し出と承認（2026-12-07 本人指示・共通 DB 統合 0180）。純関数 → 画面の部品の順 -->
 <script src="dcr-day-calc.js?v=2026-12-07"></script>
 <script src="dcr-day.js?v=2026-12-07"></script>
+<!-- 送迎表（2026-12-08 本人指示・共通 DB 統合 0189）。週間計画の予定の版の部品 → 純関数 → 画面の部品の順。読み込んだら保存していたタブへ戻す -->
+<script src="care-plan-calc.js?v=2026-12-05"></script>
+<script src="dcr-tr-calc.js?v=2026-12-08"></script>
+<script src="dcr-tr.js?v=2026-12-08"></script>
 <!-- 見出しの下の初回の案内の帯（2026-11-02 本人の決定）。×で閉じた端末では出さない。画面の動き・保存・印刷には触れない -->
 <script src="su-intro.js?v=2026-12-06"></script>
 <!-- インターネットにつながっていない時の帯（2026-11-12 商用化の見直し・画面だけ・通信と保存には触れない） -->
