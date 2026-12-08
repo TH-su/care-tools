@@ -385,16 +385,19 @@
      （freee の額との差を合格に吸収させず、差のまま残す＝自社の手当の数え違いを隠さない・反証レビュー 2026-12-09）。fkt_ の行が無い人だけ今までどおり freee の額を足す。
      同じ項目は、名前（nk でそろえる）か、勤怠の手当の code（早遅＝hayaoso・日曜出勤手当＝sunday・日曜出勤 割増分＝sunday_h）で見る（定義の名前を変えても見分ける） */
   var PLUS_KT = { '早遅手当': 'fkt_hayaoso', '日曜出勤手当': 'fkt_sunday', '日曜出勤割増分': 'fkt_sunday_h' };
-  function ktPays(it, name) {
+  /* ktLive: 会社に有効な（隠していない）勤怠の手当の定義の行の code（例 fkt_hayaoso）の一覧。その項目を勤怠で払う会社では、
+     その人に行が無い（勤怠が0と数えた）時も freee の額で埋めない（対象外の誤り・早遅手当なしの付けすぎを隠さない・再審査 2026-12-09） */
+  function ktPays(it, name, ktLive) {
     var k = nk(name), kc = PLUS_KT[k] || null;
+    if (kc && arr(ktLive).indexOf(kc) >= 0) return true;
     return arr(it && it.lines).some(function (l) {
       if (!l || l.sec !== 'pay' || int(l.amount) === 0) return false;
       var c = String(l.code || '');
       return /^fkt_/.test(c) && (nk(l.name) === k || (kc && c === kc));
     });
   }
-  function whatIfAdj(row, it) {
-    var out = plusOf(row).filter(function (p) { return !ktPays(it, p.name); }).map(function (p) { return { kind: 'pay', name: p.name + '（freee の額）', amount: p.amount, reason: 'freee と比べる時だけ' }; });
+  function whatIfAdj(row, it, ktLive) {
+    var out = plusOf(row).filter(function (p) { return !ktPays(it, p.name, ktLive); }).map(function (p) { return { kind: 'pay', name: p.name + '（freee の額）', amount: p.amount, reason: 'freee と比べる時だけ' }; });
     var nt = row && row.nontax != null ? int(row.nontax) : 0, d = nt - ourNontax(it);
     if (d) out.push({ kind: 'pay_commute', name: '非課税の支給の差（freee との差）', amount: d, reason: 'freee と比べる時だけ' });
     return out;
@@ -406,7 +409,7 @@
      合格にしない（人が確かめる・反証レビュー 2026-12-05）。要素の形は plus と同じ。
      rest は { staff_id, emp_num, name_short, diffs:[{item,ours,freee,diff}], whatIf: 数え直した後の差か }。
      pass は比べた人が1人以上で rest が0（片方だけの人は compareSlips の others で別に見る） */
-  function explainSlips(ours, freeeRows, whatIf) {
+  function explainSlips(ours, freeeRows, whatIf, ktLive) {
     var keys = ITEMS;
     var fr = arr(freeeRows).filter(Boolean), out = { same: [], k401: [], plus: [], nontax: [], rest: [] };
     arr(ours).forEach(function (a) {
@@ -418,7 +421,7 @@
       if (hits.length > 1) { out.rest.push(Object.assign(base, { diffs: [{ item: 'freee の同じ月の明細が ' + hits.length + ' 行あります', ours: null, freee: null, diff: null, bad: true }], whatIf: false })); return; }
       if (!diffsOf(A, F0, keys).length) { out.same.push(base); return; }
       if (!diffsOf(A, al.F, keys).length) { out.k401.push(Object.assign(base, { k401: al.k401 })); return; }
-      var adj = whatIfAdj(row, a), W = null;
+      var adj = whatIfAdj(row, a, ktLive), W = null;
       if (adj.length && typeof whatIf === 'function') { try { W = whatIf(a, adj); } catch (_) { W = null; } }
       if (W) {
         var B = fromItem(W), al2 = alignFreee(F0, row, W), left = diffsOf(B, al2.F, keys);

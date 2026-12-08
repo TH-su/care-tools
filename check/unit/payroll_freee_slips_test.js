@@ -320,6 +320,7 @@ t('A9 始まり（freee に登録の無い人）は分けない', FS.explainSlip
   t('勤怠の手当: 勤怠の通勤手当（fkt_commute）だけの人の非課税の差は「非課税の支給の差を確かめる人」（nontax・合格にしない）', ex11.nontax.length === 1 && ex11.plus.length === 0 && ex11.nontax[0].nontax_diff === 400 && ex11.pass === false, ex11);
   const k12 = calcK('s-12', cOnly);
   t('勤怠の手当: 早遅手当の fkt_ の行が無い人は今までどおり freee の額（3000）を丸ごと足す', JSON.stringify(FS.whatIfAdj(toRow('s-12', k12, { '早遅手当': 3000 }), k12).map((x) => [x.kind, x.amount])) === '[["pay",3000]]');
+  t('勤怠の手当: 会社に有効な早遅手当の勤怠の定義がある時は、その人に行が無く（勤怠が0と数えた）ても freee の額で埋めない（再審査 2026-12-09）', JSON.stringify(FS.whatIfAdj(toRow('s-12', k12, { '早遅手当': 3000 }), k12, ['fkt_hayaoso']).map((x) => [x.kind, x.amount])) === '[]' && JSON.stringify(FS.whatIfAdj(toRow('s-12', k12, { '早遅手当': 3000 }), k12, ['fkt_sunday']).map((x) => [x.kind, x.amount])) === '[["pay",3000]]');
   const KTR = KT.map((d) => d.code === 'kt_hayaoso' ? Object.assign({}, d, { name: '早出遅出の手当' }) : d);
   const k13 = Object.assign(C.computeItem({ ym: '2026-12', period: PERIOD, payDate: '2026-12-25', settings: {}, profile: prof(190000), allowanceDefs: DEFS.concat(KTR),
     att: { workDays: 20, allow: { imported: false, items: IT24, total: 0 } }, adjustments: [] }), { staff_id: 's-13', name: '見本 s-13', adjustments: [] });

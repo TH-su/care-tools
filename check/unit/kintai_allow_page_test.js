@@ -135,7 +135,7 @@ console.log('\n— 3. 締め —');
       const OFFX = Object.assign({}, AL.OFF_ITEM, { active: false });
       const rows = (list) => { const d = {}; list.forEach((it, i) => { d['ex-s-code-' + i] = { value: it.code, readOnly: true }; d['ex-s-name-' + i] = { value: it.name }; d['ex-s-kind-' + i] = { value: it.kind };
         d['ex-s-unit-' + i] = { value: it.unit || '' }; d['ex-s-dec-' + i] = { value: String(it.decimals || 0) }; d['ex-s-act-' + i] = { checked: it.active !== false }; }); d['ex-s-rows'] = {}; return d; };
-      const mkX = (saved, shown) => new Function('EX', 'CFG', 'DOM', `
+      const mkX = (saved, shown) => new Function('EX', 'CFG', 'DOM', 'AL', `
         var exTouched = true, exSt = { rows: [] }, exNoDb = false;
         function $(id) { return DOM[id] || null; } function rawCfg() { return CFG; } function isAdmin() { return true; }
         function exSetRow(i, it, saved) { return '<tr data-code="' + it.code + '"></tr>'; }
@@ -143,7 +143,7 @@ console.log('\n— 3. 締め —');
         var EX_BAD = { code: 'c', dup: 'd', name: 'n', kind: 'k', unit: 'u', decimals: 'x', active: 'a', max: EX.MAX_ITEMS + '個まで', shape: 's' };
         ${fnSrc('exSetHtml')}
         ${fnSrc('readExSet')}
-        return { exSetHtml: exSetHtml, readExSet: readExSet };`)(EX, { extraItems: saved }, rows(shown));
+        return { exSetHtml: exSetHtml, readExSet: readExSet };`)(EX, { extraItems: saved }, rows(shown), AL);
       const saved = EX.EXTRA_ITEMS_DEFAULT.concat([OFFX]);
       const X = mkX(saved, EX.EXTRA_ITEMS_DEFAULT);
       const html = X.exSetHtml();
@@ -154,6 +154,18 @@ console.log('\n— 3. 締め —');
       const X2 = mkX(EX.EXTRA_ITEMS_DEFAULT, EX.EXTRA_ITEMS_DEFAULT);
       const rx2 = X2.readExSet();
       t('印をまだ保存していない時は足さない（手当の設定の保存が足す）', !!rx2 && rx2.bad.length === 0 && !rx2.items.some((x) => x.code === 'hayaoso_off'));
+      /* 再審査 2026-12-09: 新しい行に手で hayaoso_off を入れても通さない（止めた形で保存されて✔︎が効かなくなるのを防ぐ） */
+      const shown3 = EX.EXTRA_ITEMS_DEFAULT.concat([Object.assign({}, OFFX, { kind: 'number', unit: '回' })]);
+      const d3 = rows(shown3); d3['ex-s-code-' + EX.EXTRA_ITEMS_DEFAULT.length].readOnly = false;
+      const rx3 = new Function('EX', 'CFG', 'DOM', 'AL', `
+        var exTouched = true, exSt = { rows: [] }, exNoDb = false;
+        function $(id) { return DOM[id] || null; } function rawCfg() { return CFG; } function isAdmin() { return true; }
+        ${fnSrc('exOn')} ${fnSrc('exItems')} ${fnSrc('exManual')}
+        var EX_BAD = { code: 'c', dup: 'd', name: 'n', kind: 'k', unit: 'u', decimals: 'x', active: 'a', max: EX.MAX_ITEMS + '個まで', shape: 's' };
+        ${fnSrc('readExSet')}
+        return readExSet();`)(EX, { extraItems: saved }, d3, AL);
+      t('新しい行に手で hayaoso_off を入れると止める（保存済みの使う形は残す）', !!rx3 && rx3.bad.some((b) => /hayaoso_off/.test(b)), rx3 && rx3.bad);
+      t('行を足す上限は表に出さない「早遅手当なし」も数える', /var hid = \(exItems\(\) \|\| \[\]\)\.filter\(function \(x\) \{ return x && !exManual\(x\); \}\)\.length;/.test(fnSrc('exAddRow')) && /if \(i \+ hid >= EX\.MAX_ITEMS\)/.test(fnSrc('exAddRow')));
     }
 
     console.log('\n— 5. 設定の保存 —');

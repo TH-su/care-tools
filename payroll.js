@@ -2865,7 +2865,7 @@
   ];
   function isKtDef(a) { var C0 = window.PayrollCalc; return !!(C0 && typeof C0.ktCodeOf === 'function' && C0.ktCodeOf(a)); }
   function ktMissing() { return KT_DEFS.filter(function (x) { return !alwOf(x[0]); }); }
-  function ktSameName(x) { return bs.allowances.some(function (a) { return a.code !== x[0] && String(a.name || '').trim() === x[1]; }); }
+  function ktSameName(x) { var sq = function (v) { return String(v || '').replace(/[\s\u3000]+/g, ''); }; return bs.allowances.some(function (a) { return a.code !== x[0] && sq(a.name) === sq(x[1]); }); }   /* 空白は全部除いて比べる（計算の dup_allow と同じ見方・再審査 2026-12-09） */
   function ktMake(btn) {
     if (!isAdmin() || busy || !bs) return;
     /* 同じ名前の定義が別の code で既にある時は作らない（二重に払わない・反証レビュー 2026-12-09・文は仮置き） */

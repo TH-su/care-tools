@@ -1911,7 +1911,9 @@
     var tb = $('ex-s-rows'); if (!tb) return;
     exTouched = true;
     var i = 0; while ($('ex-s-code-' + i)) i++;
-    if (i >= EX.MAX_ITEMS) { toast('補助項目は' + EX.MAX_ITEMS + '個までです'); return; }
+    /* 表に出さない「早遅手当なし」も数に入る（保存の時に足すため・再審査 2026-12-09） */
+    var hid = (exItems() || []).filter(function (x) { return x && !exManual(x); }).length;
+    if (i + hid >= EX.MAX_ITEMS) { toast('補助項目は' + EX.MAX_ITEMS + '個までです' + (hid ? '（表に出さない「早遅手当なし」を含みます）' : '')); return; }
     tb.insertAdjacentHTML('beforeend', exSetRow(i, null, false));
     $('ex-s-code-' + i).focus();
   }
@@ -1923,6 +1925,7 @@
     for (i = 0; $('ex-s-code-' + i); i++) {
       var ce = $('ex-s-code-' + i), code = String(ce.value || '').trim(), name = String($('ex-s-name-' + i).value || '').trim(), kind = $('ex-s-kind-' + i).value;
       if (!ce.readOnly && !code && !name) continue;   /* 足したが使わなかった空の行 */
+      if (AL && code === AL.OFF_CODE) { bad.push('補助項目 ' + (i + 1) + ' 行目（コード「' + AL.OFF_CODE + '」は早遅手当の✔︎が使うため、ここでは使えません）'); continue; }   /* 再審査 2026-12-09 */
       var num = kind === 'number', unit = num ? String($('ex-s-unit-' + i).value || '').trim() : '';
       if (!name || name.length > EX.NAME_MAX) { bad.push('補助項目 ' + (i + 1) + ' 行目（' + EX_BAD.name + '）'); continue; }
       if (unit.length > EX.UNIT_MAX) { bad.push('補助項目 ' + (i + 1) + ' 行目（' + EX_BAD.unit + '）'); continue; }

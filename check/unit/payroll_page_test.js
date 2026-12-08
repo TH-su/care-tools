@@ -791,7 +791,7 @@ console.log('\n— 賞与の「freee と比べる」と、確定した賞与を�
   t('振込の所の印は対象外の人を差に数えず、比べた後に計算が変われば知らせる', /var n = c\.res\.pass \? 0 : c\.res\.diffCount \+ c\.res\.others;/.test(U) && /freee と比べた後に計算が変わりました/.test(U));
   t('「直す」に従業員番号の欄（20字まで・空なら前に値があった時だけ空に戻す）・A9 の人は比べる対象から外すと知らせる', /inp\('f-emp', '従業員番号（freee の番号）', d\.freee_emp_num/.test(J) && /else if \(empIn\) d\.freee_emp_num = empIn;/.test(J)
     && /else if \('freee_emp_num' in obj\(p\.data\)\) d\.freee_emp_num = null;/.test(J) && /比べる対象から外します/.test(J));
-  t('部品の版を上げた（freee-slips 2026-11-23.3・yearend-ui 2026-11-23.2・ファイルの欄の直しで yearend-ui 2026-11-27・通信切れで窓を残す直しで 2026-11-28・横持ちの賃金台帳と説明のつく差で両方 2026-12-05・勤怠の手当の差し引きで freee-slips 2026-12-08・勤怠の手当の行のある項目は足さない直しで 2026-12-09）', /payroll-freee-slips\.js\?v=2026-12-09"/.test(H) && /payroll-yearend-ui\.js\?v=2026-12-05"/.test(H));
+  t('部品の版を上げた（freee-slips 2026-11-23.3・yearend-ui 2026-11-23.2・ファイルの欄の直しで yearend-ui 2026-11-27・通信切れで窓を残す直しで 2026-11-28・横持ちの賃金台帳と説明のつく差で両方 2026-12-05・勤怠の手当の差し引きで freee-slips 2026-12-08・勤怠の手当の行のある項目は足さない直しで 2026-12-09・会社に勤怠の手当があれば埋めない直しで yearend-ui 2026-12-09）', /payroll-freee-slips\.js\?v=2026-12-09"/.test(H) && /payroll-yearend-ui\.js\?v=2026-12-09"/.test(H));
 }
 
 console.log('\n— 保存の後の読み直しで、保存していない「その月だけの調整」を黙って捨てない（2026-11-28・保存の穴の直し） —');
@@ -854,6 +854,8 @@ console.log('\n— 勤怠の手当（2026-12-08・kt_ の定義・締めの控�
   const kmSrc = fnBody(J, 'ktMake', 'function alwGo'), ksn = fnBody(J, 'ktSameName', 'function ktMake');
   const sameNm = new Function('bs', ksn + '\nreturn ktSameName;')({ allowances: [{ code: 'hayaoso', name: '早遅手当' }, { code: 'kt_night', name: '夜勤手当（回数）' }] });
   t('まとめて作る: 同じ名前（KT_DEFS の名前）の定義が別の code である時は作らない・同じ code は今までどおり「ある」', sameNm(['kt_hayaoso', '早遅手当']) === true && sameNm(['kt_night', '夜勤手当（回数）']) === false && sameNm(['kt_sunday', '日曜出勤手当']) === false);
+  const sameNm2 = new Function('bs', ksn + '\nreturn ktSameName;')({ allowances: [{ code: 'sun_p', name: '日曜出勤割増分' }] });
+  t('まとめて作る: 同じ名前は空白を全部除いて比べる（「日曜出勤割増分」がある時は「日曜出勤 割増分」を作らない・再審査 2026-12-09）', sameNm2(['kt_sunday_h', '日曜出勤 割増分']) === true && sameNm2(['kt_sunday', '日曜出勤手当']) === false);
   t('まとめて作る: 同じ名前の定義は作る一覧から外し「同じ名前の定義があるため作りませんでした: 名前」を知らせる（待つ間に増えた時も作らない）', /ktMissing\(\)\.filter\(function \(x\) \{ if \(ktSameName\(x\)\) \{ sameNm\.push\(x\[1\]\); return false; \}/.test(kmSrc) && /'同じ名前の定義があるため作りませんでした: ' \+ sameNm\.join\('、'\)/.test(kmSrc) && /if \(ktSameName\(x\)\) \{/.test(kmSrc) && /if \(skipTx\) say\(skipTx\);/.test(kmSrc) && /if \(!miss\.length\) \{ say\(skipTx \|\| /.test(kmSrc));
   const km = fnBody(J, 'ktMake', 'function alwGo');
   t('まとめて作るのは管理者だけ・確かめの窓の後・あるコードは作らない・p_rev 0 で1つずつ・数え方は回数・端数 none', /if \(!isAdmin\(\) \|\| busy \|\| !bs\) return;/.test(km) && km.indexOf('ask(') < km.indexOf("rpc('payroll_allowance_put'") && /alwOf\(x\[0\]\)\) return null;/.test(km)
