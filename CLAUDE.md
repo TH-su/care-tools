@@ -118,7 +118,7 @@ GitHub Pages で公開している **公開リポジトリ** です。読み手�
 - 公開リポジトリには施設名・事業所名・会社名を置かない（見張りの試験 facility_names_zero がある）。
 - 新しい施設の GAS は当社が施設の Google アカウントに代わりに設置し（コードの写しはその中だけ）、共通ログインのデータベースは同じものを施設の印（tenant_id）で分けて使う（施設ごとに別のデータベースは作らない・使い始める前に全部の表でよその施設の記録が読めない・書けないことを試験で確かめる）（代表者の決定 2026-11-04）。
 - 他の施設で使い始める手順は `施設の導入手順.md` が正本。facility-profile.json の差し替えだけで20画面（と使い方などそのほかの公開の画面10）が動くことは `node check/facility-swap.mjs` で確かめる（CSP の指紋を作り直した後に回す・run-all には入れない）（2026-11-02）。
-- 施設ごとの値の塊は `SUFacility.section(名前)` で読む（今は scheduleColors・corpSettings.committeeDefaults・corpSettings.siteLabels・mealTimes・mealForms・daycareNotes・residenceFees・patchCalendar・accidentReport）。中身の形は読む画面が確かめ、書いていない・崩れている時は画面の既定のまま動く（2026-11-02）。
+- 施設ごとの値の塊は `SUFacility.section(名前)` で読む（今は scheduleColors・corpSettings.committeeDefaults・corpSettings.siteLabels・mealTimes・mealForms・daycareNotes・daycareTransport・residenceFees・patchCalendar・accidentReport）。中身の形は読む画面が確かめ、書いていない・崩れている時は画面の既定のまま動く（2026-11-02）。
   - 入居者マスタ・フェイスシートの食事の時刻の既定は、mealTimes に4つ全部（HH:MM）がある時だけ差し替え、1つでも崩れていれば画面の既定を使う。入居者ごとに保存した時刻が勝つ（編集画面で一度保存した方は、その時の時刻がその方の値として残る）（2026-11-02 便8）。
 - 施設情報の invoiceNo（適格請求書発行事業者の登録番号・任意）は「T と13桁の数字」で書き、入っている時だけ消耗品管理の明細・料金表の発行者の欄に「登録番号 T…」の1行を出す。読む部品（su-facility.js）と貼る前の確かめ（check/facility-secret-check.mjs）は同じ読み方（空白・ハイフンを除き、全角の英数字を半角に直す）で、形が違えば確かめが止める。登録番号が入っている施設だけ、消耗品管理の明細の表の下に税率ごとの合計（税込）と消費税額（1枚の紙・税率ごとに1回だけ切り捨て・supplies-calc.js の taxSummary）を出し、軽減税率（8%）の品目に ※ を付ける。税率の分からない品目は 10% に混ぜない（本人指示 2026-12-08・切り捨ては仮置き）。
 - 施設情報の bankTransfer（振込先・任意）は銀行名・支店名・種類（普通・当座・貯蓄）・口座番号7桁・名義の5つがそろって形が合う時だけ、消耗品管理の明細の下に「お振込先」の1行を出す（2026-11-13 の「振込先は書かない」を本人指示 2026-12-08 で改めた）。読む部品（su-facility.js の bankOf）と貼る前の確かめ（check/facility-secret-check.mjs）は同じ読み方。facility-profile.json は公開サイトで読めるので、入れると口座も誰でも読める（入れるかは代表者が決める）。
