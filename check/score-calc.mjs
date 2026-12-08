@@ -27,6 +27,7 @@
  *   leave  beforeunload の形（addEventListener('beforeunload' か、右辺が null・undefined・'' でない onbeforeunload =）か、
  *          画面の中のスクリプトの confirm( の文言に「保存」「破棄」「変更」「閉じ」「消え」がある。
  *          入力欄（input・select・textarea・contenteditable）が静的にも JS の文字にも無い画面は対象外
+ *          LEAVE_READONLY の画面（入力欄が表示の切り替えだけの読むだけの画面）も対象外（2026-12-08）
  * ★その画面のための部品（2026-11-12 直し）: 画面が <script src> で読む同じサイトの部品のうち、ファイル名が画面名と同じか「画面名-」で始まる .js
  *          （isOwnScript。例 menu-settings.html → menu-settings.js、staff-master.html → staff-master.js・staff-master-calc.js）は、
  *          入力欄の有無・net の online／offline・leave の beforeunload の形・engmsg・hex の JS の部分・dialog で、画面の中のスクリプトと同じに数える
@@ -78,6 +79,13 @@ export const AXIS_POINTS = 20;
 export const HOP_PAGES = ['facesheet.html', 'genogram.html', 'care-schedule.html', 'weight-record.html',
   'moushiokuri-viewer.html', 'training-plan.html', 'care-meeting.html'];
 /* 見た目の共通の型を当てないと決めた画面（CLAUDE.md §3） */
+/* 閉じる前の確かめ（leave）を課さない、読むだけの画面（2026-12-08 本人「やって」）。入力欄が表示の切り替え（選ぶ欄・チェック・検索の欄）だけで、
+   保存する中身を持たないため、閉じても失うものが無い。足す時は理由を書く。表の画面が文字を打つ欄・書き込みを持ったら check/unit/score_calc_test.js が落ちる */
+export const LEAVE_READONLY = [
+  { page: 'support-overview.html', reason: '週間計画を読むだけの俯瞰。入力欄は重ねる週数・左右の連動の切り替えだけ' },
+  { page: 'help.html', reason: '使い方の頁。入力欄は節を探す検索の欄だけ' },
+];
+export const LEAVE_READONLY_PAGES = LEAVE_READONLY.map((x) => x.page);
 export const THEME_EXEMPT = ['index.html', 'care-meeting.html', 'moushiokuri-viewer.html', 'shift-app.html', 'work-schedule.html', 'kotowaza-jiten.html'];
 /* 「不具合を報告」ボタンを置かないと決めた画面（CLAUDE.md §3: ログイン・使える人の管理・動作記録・写しの見比べ）。端末の登録（enroll）は決まりに無いので課す */
 export const REPORT_EXEMPT = ['login.html', 'accounts.html', 'perf-report.html', 'shadow-check.html'];
@@ -398,6 +406,7 @@ export function scorePage(name, html, opts = {}) {
   const editable = labelStats(parts.markup).total > 0 || /contenteditable/i.test(parts.markup)
     || /<(input|textarea|select)\b|createElement\(\s*['"`](input|textarea|select)['"`]|contentEditable/i.test(jsAll);
   if (!editable) r.leave = NA('入力欄が無い');
+  else if (LEAVE_READONLY_PAGES.includes(page)) r.leave = NA('読むだけの画面（入力欄は表示の切り替えだけ）');
   else {
     /* その画面のための部品は beforeunload の形（addEventListener('beforeunload' か onbeforeunload =）だけを見る。confirm の語の決め方は画面の中のスクリプトだけに当てる
        （部品の書き出し・消す処理の confirm の「保存」「消え」で「あり」にしない・代表者の決定 2026-11-12 推奨1・仮置き）。共通部品・借りた部品は見ない */
