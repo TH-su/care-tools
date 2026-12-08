@@ -4,7 +4,7 @@
 
    守ること:
      ①保存した時に、入居者ごとの設定（apc2_res）にも手入力の設定（apc2_setby）にも by・at を残す
-     ②by はログイン中なら職員名、していなければ端末の用途（現場の端末／事務所PC）。入居者の氏名は入れない
+     ②by はログインのアカウントからだけ取る。ログインを確かめられない端末では設定を保存しない・欄を止める（2026-12-08 本人指示）。入居者の氏名は入れない
      ③紙の見出しの行に出すのは日時だけ（職員名は出さない）。記録がそろい、設定が確定している時だけ（無い時は hidden＝今の紙のまま）
      ④保存された by・at の形が違えば出さない・名前は textContent で出す（タグとして解釈させない）
      ⑤入居者を選び直した時・起動時に、その設定の by・at を読み直す（別の方の記録を持ち越さない）
@@ -46,20 +46,23 @@ console.log('\n— 名前と時刻の決め方（関数を実際に動かす）�
 function sandbox(store) {
   const sb = {
     localStorage: { getItem: k => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null), length: Object.keys(store).length, key: i => Object.keys(store)[i] },
-    PC_SESSION_RE: /^sb-[a-z0-9]+-auth-token$/, pcWhoAcct: '', Date
+    PC_SESSION_RE: /^sb-[a-z0-9]+-auth-token$/, pcWhoAcct: '', pcWhoSt: 'checking', Date
   };
   vm.createContext(sb);
-  vm.runInContext(['pcDeviceLabel', 'pcWho', 'pcWhoLabel', 'pcSetByOf', 'pcFmtAt', 'pcHasLogin'].map(grabFn).join('\n'), sb);
+  vm.runInContext(['pcWho', 'pcCanMark', 'pcLoginMsg', 'pcWhoLabel', 'pcSetByOf', 'pcFmtAt', 'pcHasLogin'].map(grabFn).join('\n'), sb);
   return sb;
 }
 {
   const a = sandbox({});
-  t('ログインなし・用途の設定なし → 事務所PC', a.pcWho() === '事務所PC');
+  t('ログインなし → 記録者は空（端末の用途を名前の代わりにしない）', a.pcWho() === '' && a.pcCanMark() === false);
   const b = sandbox({ su_device_role: 'field' });
-  t('ログインなし・現場の端末 → 現場の端末', b.pcWho() === '現場の端末');
-  b.pcWhoAcct = '職員甲（staff01）';
-  vm.runInContext('pcWhoAcct = "職員甲（staff01）"', b);
-  t('ログイン中は職員名を優先', b.pcWho() === '職員甲（staff01）');
+  t('ログインなし・現場の端末 → 記録者は空・設定できない', b.pcWho() === '' && b.pcCanMark() === false);
+  t('ログインを確かめている途中は「確かめています」を出す', /確かめています/.test(b.pcLoginMsg()));
+  vm.runInContext('pcWhoSt = "none"', b);
+  t('ログインしていない時は「ログインしてから入れてください」を出す', /ログインしてから入れてください/.test(b.pcLoginMsg()));
+  vm.runInContext('pcWhoAcct = "職員甲（staff01）"; pcWhoSt = "ok"', b);
+  t('ログイン中はアカウントの名前を記録者にし、設定できる', b.pcWho() === '職員甲（staff01）' && b.pcCanMark() === true && b.pcLoginMsg() === '');
+  t('端末の用途の名前（現場の端末／事務所PC）を記録者にする道が無い', !/function pcDeviceLabel/.test(SRC) && !/pcWhoAcct \|\|/.test(body('pcWho')));
   t('ログインの表示名とアカウント', a.pcWhoLabel({ status: 'ok', email: 'staff01@example.com', label: '職員甲' }) === '職員甲（staff01）');
   t('表示名が無ければアカウントだけ', a.pcWhoLabel({ status: 'ok', email: 'staff01@example.com', label: '' }) === 'staff01');
   t('ログインできていない状態は名前にしない', a.pcWhoLabel({ status: 'none', email: 'staff01@example.com' }) === '');
@@ -97,6 +100,41 @@ console.log('\n— 保存・読み出し・表示のつなぎ —');
   t('紙の欄は既定で hidden', /<span class="by" id="p-by" hidden><\/span>/.test(SRC));
   t('起動時に職員名を取り直し、ログインの切り替えにも追従', /pcResolveWho\(\);\nwindow\.addEventListener\('storage'[^\n]*pcResolveWho\(\)/.test(SRC) && /visibilitychange[^\n]*pcResolveWho\(\)/.test(SRC));
   t('遅れて返った古い結果は捨てる（世代番号）', /if \(gen !== pcWhoGen\) return;/.test(body('pcResolveWho')));
+  const rw = body('pcResolveWho');
+  t('ログインの控えが無い時は記録者を空にして止める', /if \(!pcHasLogin\(\)\) \{ pcWhoAcct = ''; pcWhoSt = 'none'; pcWhoShow\(\); return; \}/.test(rw));
+  t('確かめられない時に前に取れていなければ止めたまま（unknown）', /if \(!pcWhoAcct\) pcWhoSt = 'unknown'/.test(rw));
+}
+
+console.log('\n— ログインしていない端末では設定（貼る印）を付けられない —');
+{
+  const save = body('saveSettings');
+  t('保存の入口で、ログインの名前が無ければ書かずに保存済みの値へ戻す',
+    /^\s*\/\*[^*]*\*\/\s*if \(!pcCanMark\(\)\) \{ if \(state\.rid\) selectResident\(state\.rid\); else loadState\(\); return; \}/m.test(save.slice(save.indexOf('{') + 1))
+    && save.indexOf('pcCanMark()') < save.indexOf('pcKindSave()') && save.indexOf('pcCanMark()') < save.indexOf('setItem'));
+  t('種類を替える時も止める', /if \(!pcCanMark\(\)\) \{ pcSetKind\(pcKindCur\); render\(\); return; \}/.test(body('pcKindPick')));
+  t('手入力の設定を移す時も止める', /if \(!pcCanMark\(\) \|\| !state\.rid/.test(SRC));
+  t('設定の読み込み（ファイル）も止める', /if \(!pcCanMark\(\)\) \{ ioShow\('ログインしていないため/.test(body('ioApply')));
+  const hdr = body('renderHeaderInfo');
+  t('開始日・場所・前日・移す・種類・読み込みの欄を止める',
+    /var lk = !pcCanMark\(\);/.test(hdr) && /el\.st\.disabled = lk; el\.no\.disabled = lk; el\.pv\.disabled = lk; el\.adoptbtn\.disabled = lk;/.test(hdr)
+    && /ksel\.disabled = lk/.test(hdr) && /iob\.disabled = lk/.test(hdr));
+  t('帯でログインが要ることを知らせる', /msg = pcLoginMsg\(\) \+ msg;/.test(SRC));
+  /* 実際に動かす: ログインしていない時に saveSettings を呼んでも端末に書かない */
+  const store = {};
+  let reloaded = 0;
+  const sb = { pcWhoAcct: '', localStorage: { setItem: (k, v) => { store[k] = v; }, removeItem: k => { delete store[k]; }, getItem: k => store[k] || null },
+    state: { rid: '', start: { iso: '2026-12-01' }, no: 2, prev: 1, confirmed: false, canSave: true },
+    LS_START: 'apc2_start', LS_NO: 'apc2_no', LS_PREV: 'apc2_prev', LS_SETBY: 'apc2_setby', LS_BYRES: 'apc2_res',
+    loadState: () => { reloaded++; }, selectResident: () => { reloaded++; }, pcKindSave: () => false, readByRes: () => ({}), pcPush: () => {}, Date, JSON };
+  vm.createContext(sb);
+  vm.runInContext(grabFn('pcWho') + grabFn('pcCanMark') + save, sb);
+  vm.runInContext('saveSettings()', sb);
+  t('ログインなし: 手入力の設定を書かず、保存済みの値へ戻す', Object.keys(store).length === 0 && reloaded === 1);
+  vm.runInContext('state.rid = "X1"; saveSettings()', sb);
+  t('ログインなし: 入居者ごとの設定も書かない', Object.keys(store).length === 0 && reloaded === 2);
+  vm.runInContext('pcWhoAcct = "職員甲（staff01）"; state.rid = ""; saveSettings()', sb);
+  const sbBy = JSON.parse(store.apc2_setby || 'null');
+  t('ログインあり: 書いて、記録者はアカウントの名前', store.apc2_start === '2026-12-01' && sbBy && sbBy.by === '職員甲（staff01）');
 }
 
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
