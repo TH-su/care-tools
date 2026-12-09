@@ -266,6 +266,7 @@ const CENSUS = {
   "meeting-plan-calc.js": [],
   "care-meeting.html": [
     [E, "w.innerHTML=stepsHtml_(ed)"],   /* 2026-12-06: 手順の帯（足りない欄の名前と理由は FIELDS の名前と決まった文・esc を通る） */
+    [E, "w.innerHTML=recZoneHtml_(ed,ed.busy||writeStop||!!ed.conflict,true)"],   /* 2026-12-09: 録音の枠（録音の名前・受け口の知らせは esc を通る） */
     [F, "if(el) el.innerHTML=''"],
     [F, "if(g) g.innerHTML='<p>担当者会議の記録は事務所PCだけで使えます</p>'"],
     [F, "if(kind==='nocfg') g.innerHTML='<p>接続設定で入居者マスタの接続先を入れてください</p><p><a class=\"btn\" href=\"connection-settings.html\">接続設定を開く</a></p>'"],
