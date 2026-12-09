@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-AYUJNT2Szd23+WbQcetprKEwlJxx8rbsw9WajugyIk4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-wEthbOBDRIHt+/LvpOBSfp+Ij4qYfO/R/YAuIgYOC8Y='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -1597,7 +1597,7 @@ function showOnly_(which){
 }
 /* 現場端末：何も取りに行かず、案内だけを出す（開いていた方の中身もメモリから捨てる） */
 function showFieldOnly_(){
-  cmView='field'; cur=null; meetings=[]; ed=null; summary=null; roster=null; certs=null; certsState='idle'; dplan=''; inv=null;
+  cmView='field'; cur=null; meetings=[]; ed=null; summary=null; roster=null; certs=null; certsState='idle'; dplan=''; inv=null; certsMemo=null; certsP=null;
   impSt=null; impAdmin=false; impGen++;   // 過去の記録の取り込みの一覧（タブ名・氏名を含む）も捨てる
   impcSt=null; impcOk=false; impcGen++;   // ほかの形の表から読んだ表・当て方・一覧も捨てる
   ['cm-who','cm-alerts','cm-next','cm-inv-print','cm-list','cm-detail','cm-prev','cm-pick'].forEach(function(id){ var el=$(id); if(el) el.innerHTML=''; });
@@ -1619,7 +1619,8 @@ function paintPicker_(){
   var pz=$('cm-impc-paste'), pzv=(pz&&typeof pz.value==='string')?pz.value:'';
   el.innerHTML=pickerHtml_(roster,summary,summaryState,summaryErr);
   showOnly_('cm-pick');
-  if(pzv){ var pz2=$('cm-impc-paste'); if(pz2&&pz2!==pz&&!pz2.disabled) pz2.value=pzv; }
+  var pzf=!!(pz&&ae===pz), pzs=pzf?[pz.selectionStart,pz.selectionEnd]:null;
+  if(pzv){ var pz2=$('cm-impc-paste'); if(pz2&&pz2!==pz&&!pz2.disabled){ pz2.value=pzv; if(pzf) try{ pz2.focus(); pz2.setSelectionRange(pzs[0],pzs[1]); }catch(e){} } }
   if(fa==='imp-scan'||fa==='imp-apply'){ var nb=el.querySelector('[data-act="'+fa+'"]')||el.querySelector('[data-act="imp-scan"]'); if(nb) try{ nb.focus(); }catch(e){} }
   if(fa==='impc-paste'||fa==='impc-plan'||fa==='impc-apply'){ var nc=el.querySelector('[data-act="'+fa+'"]')||el.querySelector('[data-act="impc-plan"]'); if(nc) try{ nc.focus(); }catch(e){} }
 }
@@ -1666,8 +1667,18 @@ var inv=null;        // 招集の文の入力 {date,timeText,place,sender,agenda
 var certs=null, certsState='idle';   // 選ぶ画面の認定期間 {masterId:{careCertStart,careCertEnd}}（メモリだけ）
 var invPrinting=false;
 /* 入居者マスタの一覧（getBulk）から認定期間だけを取る。ほかの項目はすぐ捨てる（持たない・端末に残さない）。読めない時は null */
+/* 入居者マスタの一覧（getBulk）は全員の全項目を返し、新しい保存先では全員分の「開いた記録」が残るので、
+   このページでは1回だけ読み、認定期間の2項目だけをメモリに持って使い回す（読めなかった時だけ次に読み直す・反証レビュー 2026-12-09）。
+   ★端末には残さない。現場端末へ切り替えたら捨てる（showFieldOnly_） */
+var certsMemo=null, certsP=null;
 function loadCerts_(){
   if(isField()||typeof Promise==='undefined') return Promise.resolve(null);
+  if(certsMemo) return Promise.resolve(certsMemo);
+  if(certsP) return certsP;
+  var p=certsP=readCerts_().then(function(m){ if(certsP===p){ certsP=null; if(m&&!isField()) certsMemo=m; } return m; });
+  return p;
+}
+function readCerts_(){
   return apiGet({action:'getBulk'},30000).then(function(d){
     var rows=d&&Array.isArray(d.rows)?d.rows:(Array.isArray(d)?d:null);
     if(!rows||isField()) return null;
@@ -1807,6 +1818,14 @@ function invHtml_(){
 }
 function paintInvPv_(){ var el=$('cm-inv-pv'); if(el&&inv) el.innerHTML=invPvHtml_(); }
 function invCopy_(){
+  var r0=invResult_(); if(!r0.ok){ toast(r0.why||'招集の文を作れません'); return Promise.resolve(false); }
+  /* 文に施設名を載せるので、印刷と同じく施設情報を最大3秒待ち、読めなければコピーしない（su-print.js の facGate） */
+  if(window.SUPrint&&SUPrint.facGate) return new Promise(function(res){
+    SUPrint.facGate(function(){ res(invCopyNow_()); }, function(msg){ toast(msg); res(false); });
+  });
+  return invCopyNow_();
+}
+function invCopyNow_(){
   var r=invResult_(); if(!r.ok){ toast(r.why||'招集の文を作れません'); return Promise.resolve(false); }
   var text=r.lines.join('\n');
   var fallback=function(){
@@ -2077,11 +2096,11 @@ function showPicker_(){
   if(!impcOk) impcGate_();    // ほかの形の表からの取り込み（管理者だけ・接続先が無くても新しい保存先で使える時）
 
   if(!roster.ok){ certsState='idle'; return Promise.resolve(); }
-  var rs0=roster, sm0=null;   // この画面で読めた名簿と要約（方を開いた後に届いた認定期間でも札を書けるように・反証レビュー 2026-12-09）
+  var rs0=roster, sm0=null, seq0=-1;   // この画面で読めた名簿と要約（方を開いた後に届いた認定期間でも札を書けるように・反証レビュー 2026-12-09）
   var pc=loadCerts_().then(function(m){
     if(isField()) return;
     if(g!==gen){
-      try{ if(m&&sm0) writeMenuDue_(CareMeetingCalc.menuDueSummary(rs0.residents,sm0,CareMeetingCalc.todayJST(),m)); }catch(e){ cmNote_('メニューの札の件数の保存',e); }
+      try{ if(m&&sm0&&seq0===menuDueSeq) writeMenuDue_(CareMeetingCalc.menuDueSummary(rs0.residents,sm0,CareMeetingCalc.todayJST(),m)); }catch(e){ cmNote_('メニューの札の件数の保存',e); }
       return;
     }
     certs=m; certsState=m?'ok':'error';
@@ -2092,7 +2111,7 @@ function showPicker_(){
     if(r.e){ summaryState='error'; summaryErr='最終開催日を読めませんでした（'+cmExMsg_(r.e)+'）'; }
     else{
       var k=classify_(r.d);
-      if(k==='ok'){ summary=(r.d.residents&&typeof r.d.residents==='object')?r.d.residents:{}; summaryState='ok'; sm0=summary; saveMenuDue_(); }
+      if(k==='ok'){ summary=(r.d.residents&&typeof r.d.residents==='object')?r.d.residents:{}; summaryState='ok'; sm0=summary; saveMenuDue_(); seq0=menuDueSeq; }
       else{ summaryState='error'; summaryErr=codeMsg_(k,r.d); }
     }
     paintPicker_();
@@ -2110,8 +2129,10 @@ function saveMenuDue_(){
     writeMenuDue_(CareMeetingCalc.menuDueSummary(roster.residents,summary,CareMeetingCalc.todayJST(),certsState==='ok'?certs:undefined));
   }catch(e){ cmNote_('メニューの札の件数の保存',e); }
 }
+var menuDueSeq=0;   // 札の控えを書いた回数（遅れて届いた認定期間で、後から書いた新しい件数を上書きしないため）
 function writeMenuDue_(sum){
   if(!sum) return;
+  menuDueSeq++;
   var v=JSON.stringify(sum);
   if(localStorage.getItem(MENU_DUE_KEY)!==v) localStorage.setItem(MENU_DUE_KEY,v);
 }
@@ -2123,7 +2144,7 @@ function refreshMenuDue_(){
   var rs=readRoster_();
   if(!rs.ok){ dropMenuDue_(); return Promise.resolve(); }
   var pr=meetingRead_({action:'meeting',op:'summary'}).then(function(d){return{d:d}},function(e){return{e:e}});
-  return Promise.all([pr,loadCerts_()]).then(function(two){
+  return Promise.all([pr,Promise.resolve(certsMemo)]).then(function(two){
     var r=two[0], cm=two[1];
     if(isField()) return;
     try{
@@ -2143,7 +2164,7 @@ function dropMenuDue_(){
 function confirmLeave_(){
   if(bulk&&bulk.busy){ toast('確定した記録をまとめて取り消している途中です。終わるまで少し待ってください'); return Promise.resolve(false); }
   if(ed&&ed.busy){ toast('送っている途中です。終わるまで少し待ってください'); return Promise.resolve(false); }
-  if(!isDirty_(ed)&&!invDirty_()) return Promise.resolve(true);
+  if(!isDirty_(ed)) return Promise.resolve(true);
   return askConfirm_('保存していない入力があります',['このまま移ると、書いた内容は消えます（端末には残していません）。'],'消して移る',true);
 }
 function findRow_(mid){ for(var i=0;i<meetings.length;i++) if(String(meetings[i].meetingId)===String(mid)) return meetings[i]; return null; }
@@ -2167,7 +2188,7 @@ function openMeeting_(mid,skipGuard){
   });
 }
 function goOther_(){
-  return confirmLeave_().then(function(go){
+  return confirmLeave_().then(function(go){ return go?invLeave_():false; }).then(function(go){
     if(!go) return false;
     try{ history.replaceState(null,'',location.pathname); }catch(e){}
     showPicker_();

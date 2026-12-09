@@ -1923,15 +1923,25 @@ async function opened(opt) {
     await Q.ctx.onNextClick_({ target: { closest: () => ({ getAttribute: (k) => (k === 'data-act' ? 'inv-close' : '') }) } });
     await Q.ctx.onNextClick_(ccl);
     const kept = Q.ctx.inv && Q.ctx.inv.place === '架空の別室';
-    const left0 = await Q.ctx.confirmLeave_();
+    const left0 = await Q.ctx.goOther_();
     t('19-25 招集の文に書いた後は、閉じる・別の候補・ほかの方へ移る前に確かめ、やめれば書いた内容を残す',
-      asked === 3 && kept && left0 === false && Q.ctx.cmLeaveDirty_() === true, asked);
+      asked === 3 && kept && left0 === false && Q.ctx.inv && Q.ctx.inv.place === '架空の別室' && Q.ctx.cmLeaveDirty_() === true, asked);
+    const lv = await Q.ctx.confirmLeave_();
+    t('19-25b 記録を開く・新しい記録（招集の文を捨てない道）では、招集の文のことを聞かない', lv === true && asked === 3, asked);
     Q.ctx.askConfirm_ = () => { asked++; return Promise.resolve(true); };
     await Q.ctx.onNextClick_({ target: { closest: () => ({ getAttribute: (k) => (k === 'data-act' ? 'inv-close' : '') }) } });
     t('19-26 確かめで「消して進む」を選んだ時だけ閉じる', Q.ctx.inv === null && asked === 4);
     await Q.ctx.onNextClick_(ccl);
     Q.ctx.showFieldOnly_();
-    t('19-27 現場端末へ切り替えた時は、候補日の欄と招集の文の中身も捨てて隠す', Q.el('cm-next').innerHTML === '' && Q.el('cm-next').hidden === true && Q.ctx.inv === null);
+    t('19-27 現場端末へ切り替えた時は、候補日の欄と招集の文の中身も捨てて隠す', Q.el('cm-next').innerHTML === '' && Q.el('cm-next').hidden === true && Q.ctx.inv === null && Q.ctx.certsMemo === null);
+
+    const M2 = load({ roster: RS5, handler: handler({ summary: () => ({ ok: true, residents: SUM }),
+      bulk: () => ({ rows: [{ id: 905, careCertStart: '2026-01-01', careCertEnd: '2099-12-31' }] }) }) });
+    await M2.ctx.showPicker_(); await settle();
+    await M2.ctx.showPicker_(); await settle();
+    await M2.ctx.refreshMenuDue_(); await settle();
+    const nBulk = M2.calls.filter((c) => c && c.body && c.body.action === 'getBulk').length;
+    t('19-28 入居者マスタの一覧（全員の記録を読む口）は1つのページで1回だけ読み、選ぶ画面を開き直しても・札を数え直しても読み直さない', nBulk === 1 && M2.ctx.certsState === 'ok', nBulk);
   }
 
   say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
