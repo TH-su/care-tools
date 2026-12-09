@@ -31,7 +31,7 @@ const box = H.slice(iFirst, H.indexOf('\n  </section>', iFirst));
 t('見出しは「最初の30分で覚える5つ（役割ごと）」で、焦点を当てられる', /<h2 id="h-first" tabindex="-1">最初の30分で覚える5つ（役割ごと）<\/h2>/.test(box));
 /* 事務所向けの画面: 手で書いた一覧に、su-app-gate.js の APPS（現場が既定で開けない）とメニューの定義（officeOnly の印のある入口）から取った画面を足す。
    同じファイルに現場の開ける入口が1つでもあれば（ヒヤリハット＝accident-report.html?view=hiyari）事務所向けにしない */
-const OFFICE_ONLY = (() => {
+const OFFICE_SETS = (() => {
   const set = new Set(['resident-master', 'staff-master', 'admission-flow', 'care-meeting', 'training-plan', 'connection-settings', 'equip-log', 'hospital-visit', 'kintai', 'payroll', 'ats', 'accounts', 'app-access', 'menu-settings', 'shadow-check', 'care-schedule', 'moushiokuri-viewer']);
   const fieldOk = new Set(), office = new Set();
   const fileOf = (href) => (/^([a-z0-9-]+)\.html/.exec(href || '') || [])[1];
@@ -48,10 +48,12 @@ const OFFICE_ONLY = (() => {
     Object.keys(o).forEach((k) => { if (o[k] && typeof o[k] === 'object') walk(o[k], here); });
   };
   try { walk(JSON.parse(mdef[1]), false); } catch (x) { office.add('(メニューの定義を読めない)'); }
-  office.forEach((f) => { if (!fieldOk.has(f)) set.add(f); });
-  return [...set];
+  const derived = [...office].filter((f) => !fieldOk.has(f));
+  derived.forEach((f) => set.add(f));
+  return { all: [...set], derived };
 })();
-t('事務所向けの画面の一覧を APPS とメニューの定義からも取れている（現場の開けるヒヤリハットの画面は入れない）', OFFICE_ONLY.includes('payroll') && OFFICE_ONLY.includes('hospital-visit') && OFFICE_ONLY.includes('kintai') && !OFFICE_ONLY.includes('accident-report') && !OFFICE_ONLY.includes('(メニューの定義を読めない)'), OFFICE_ONLY);
+const OFFICE_ONLY = OFFICE_SETS.all;
+t('事務所向けの画面の一覧を APPS とメニューの定義からも取れている（現場の開けるヒヤリハットの画面は入れない）', ['resident-master', 'payroll', 'hospital-visit', 'staff-master'].every((f) => OFFICE_SETS.derived.includes(f)) && !OFFICE_SETS.derived.includes('accident-report') && !OFFICE_SETS.derived.includes('(メニューの定義を読めない)'), OFFICE_SETS.derived);
 for (const r of ROLES) {
   const a = box.indexOf('id="first-' + r + '"');
   const e = box.indexOf('id="fs-end-' + r + '"', a);
