@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-IfPaxAWBzP+FHl0dN7NVylFef/LpGKi5/JQx8tmE6JM=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-xvcpY8QGHvFFoAG9+TqEKECabYYGaB6G9o/f4nIWlUg=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <!-- 検索エンジンにこのページと配下ツールを辿らせない。
@@ -529,7 +529,7 @@ main {
      "note": "サービス担当者会議の要点",
      "officeOnly": true,
      "due": "cm_menu_due",
-     "_why": "due: 前回から6か月の期限切れと30日以内の数の札（2026-11-13 代表者の決定・仮置き・担当者会議の記録が事務所PCで数えて端末に残すのは件数と日付だけ）。担当者会議の記録（2026-10-25 本人指示）。区分の末尾（デイの次）に足す。途中へ挿すと、管理者が「メニューの設定」を保存済みの時に su-menu.js が設定に無いボタンを末尾へ回して既定の並びとずれ、フェイスシートの newrow が外れてケアログ・デイの行割りも崩れるため（2026-10-25 審査の指摘）。officeOnly: 会議記録は要配慮の情報で、使えるのは事務所PCだけという代表者の決定（2026-10-23）のため現場端末では出さない（アプリ側も現場端末ではブロックする＝二重）"
+     "_why": "due: 次回の担当者会議の候補日（認定の更新と6か月）を過ぎた・30日以内の人数の札（2026-12-09 本人指示・認定期間を読めない時は前回から6か月の期限切れと30日以内の数）。前は前回から6か月の期限切れと30日以内の数の札（2026-11-13 代表者の決定・仮置き・担当者会議の記録が事務所PCで数えて端末に残すのは件数と日付だけ）。担当者会議の記録（2026-10-25 本人指示）。区分の末尾（デイの次）に足す。途中へ挿すと、管理者が「メニューの設定」を保存済みの時に su-menu.js が設定に無いボタンを末尾へ回して既定の並びとずれ、フェイスシートの newrow が外れてケアログ・デイの行割りも崩れるため（2026-10-25 審査の指摘）。officeOnly: 会議記録は要配慮の情報で、使えるのは事務所PCだけという代表者の決定（2026-10-23）のため現場端末では出さない（アプリ側も現場端末ではブロックする＝二重）"
     },
     {
      "href": "equip-log.html",
@@ -702,6 +702,8 @@ main {
      「期限切れn・30日以内n」と書く。legal（法定の期限切れ・overdue の内数）は dueLegal が別の赤の札にする。legal が overdue より多い時は出さない
      cm（2026-11-13 代表者の決定・担当者会議の記録・仮置き）: {"v":1,"at":…,"cm":true,"overdue":n,"soon":n} は前回から6か月の期限で、
      「期限切れn・30日以内n（6か月の分だけ・m/d時点）」と書く（認定の更新・区分変更・退院の後は数えていないため、注記で分かるようにする）
+       次回の候補日（2026-12-09 本人指示）: 担当者会議の記録が認定期間も読めた時は "cand":true・"cOver":n・"cSoon":n を足す。その時は
+       「次回の会議 候補日を過ぎたn・30日以内n（認定の更新と6か月・m/d時点）」と書く（鍵の無い前の控えは今までどおり・形が違えば出さない）
      acc（2026-12-06 本人指示・事故報告書）: {"v":1,"at":…,"acc":true,"due":["YYYY-MM-DD"…（500件まで）],"open":n} は提出の期限の日付と、期限を数えられない件数（最終報告の日数が施設情報に無い・発生日が無い）。
      今日の日付で数え、「期限切れa・次はあとd日（今日なら「今日まで」）・期限を数えられないn（m/d時点）」と書く。形が1つでも違えば出さない
        再発防止策（2026-12-07 本人指示）: 任意の "mDue":[実施していない策の期限…（500件まで）]・"mRev":[実施済みで見直していない策の見直しの日…（500件まで）] は、
@@ -723,6 +725,14 @@ main {
     }
     if (d.cm != null) {
       if (d.cm !== true || !dueNum(d.overdue) || !dueNum(d.soon)) return '';
+      if (d.cand != null) {
+        /* 次回の候補日（2026-12-09 本人指示・文は仮置き）: cand:true・cOver（候補日を過ぎた人数）・cSoon（30日以内の人数）。認定の更新と6か月を数え、退院の予定は数えない */
+        if (d.cand !== true || !dueNum(d.cOver) || !dueNum(d.cSoon)) return '';
+        var cnp = [];
+        if (d.cOver > 0) cnp.push('候補日を過ぎた' + d.cOver);
+        if (d.cSoon > 0) cnp.push('30日以内' + d.cSoon);
+        return cnp.length ? '次回の会議 ' + cnp.join('・') + '（認定の更新と6か月・' + when.slice(1) : '';
+      }
       var cmp = [];
       if (d.overdue > 0) cmp.push('期限切れ' + d.overdue);
       if (d.soon > 0) cmp.push('30日以内' + d.soon);
