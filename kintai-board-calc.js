@@ -114,6 +114,11 @@
     if (it) return X.label(it, it.kind === 'time' ? v.minutes : v.qty);
     return String((r && r.code) || '') + ' ' + (v.minutes != null ? v.minutes + '分' : v.qty != null ? String(v.qty) : '');
   }
+  /* 項目ごとの添え書き（移動距離は施設の外の訪問の燃料代に使う・月の合計をまとめて出せる・本人指示 2026-12-09・文は仮置き） */
+  var XR_HINT = {
+    dist: '施設の外の利用者（在宅・ほかの施設）へ訪問した時の移動距離です。1日ずつでも、月の合計をまとめてでも出せます。まとめる時は、その月分の最後に働いた日を選んで合計の km を入れてください（同じ距離を日ごとにも出すと二重になります）。'
+  };
+  function hintOf(code) { return Object.prototype.hasOwnProperty.call(XR_HINT, code) ? XR_HINT[code] : ''; }
   var XR_ST = { pending: '承認待ち', approved: '承認済み', rejected: '差し戻し', withdrawn: '取り下げ' };
   /* 本人の画面の断りの文（DB と受け口の語） */
   var XR_ERR = {
@@ -132,7 +137,7 @@
   var api = {
     KEY_ANN: KEY_ANN, KEY_XR: KEY_XR, OFFICES: OFFICES, BODY_MAX: BODY_MAX, SPAN_MAX: SPAN_MAX, NOTE_MAX: NOTE_MAX, ANN_ST: ANN_ST, XR_ST: XR_ST,
     isDate: isDate, addDays: addDays, md: md, on: on, cleanBody: cleanBody, checkAnnounce: checkAnnounce, officesText: officesText, periodText: periodText,
-    announceState: announceState, announceRows: announceRows, itemsOf: itemsOf, itemOf: itemOf, buildExtra: buildExtra, valueText: valueText, xrErr: xrErr, own: own
+    announceState: announceState, announceRows: announceRows, itemsOf: itemsOf, itemOf: itemOf, buildExtra: buildExtra, valueText: valueText, xrErr: xrErr, hintOf: hintOf, own: own
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.KintaiBoardCalc = api;

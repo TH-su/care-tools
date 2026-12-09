@@ -143,6 +143,8 @@ function runBoard(cfg, calls, pendRows) {
   runBoard({}, []).K.readSettings(out2);
   t('欄の無い画面では今の設定のまま', out2.selfAnnounce === true);
 
+  t('移動距離の添え書き: 月の合計をまとめて出せると書く・ほかの項目は空', /月の合計/.test(B.hintOf('dist')) && /二重/.test(B.hintOf('dist')) && B.hintOf('checkup') === '' && B.hintOf('__proto__') === '');
+
   say('\n合格 ' + ok + ' / 不合格 ' + ng);
   process.exit(ng ? 1 : 0);
 })();
