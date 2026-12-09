@@ -34,6 +34,7 @@
     try {
       var d = ifr.contentDocument; if (!d) return;
       var pb = d.getElementById('btnPrint'); if (pb) pb.style.display = 'none';
+      var pm = d.getElementById('btnPrintMonth'); if (pm) pm.style.display = 'none';   // 4週を1枚（2026-12-09）も枠の中では閉じる
       var hide = d.querySelectorAll('.ovsw, .ovcmp');
       for (var i = 0; i < hide.length; i++) hide[i].style.display = 'none';
       // 枠の中では「← メニュー」も出さない（この画面の見出しに同じ道がある・2026-11-12）
