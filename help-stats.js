@@ -6,6 +6,8 @@
  *   まとまりの見出しは help-find-calc.js の TOPICS から引く（知らない印は印のまま・word は「まとまりに無い言葉」）。
  * ★続けて help_miss_top（統合 0184・同じ門）を読み、見つからなかった言葉のうち決まった語の一覧（help-vocab.js）の語を多い順に10まで出す
  *   （2026-12-08 本人の決定 1）。語は印から一覧を引いて出す（一覧に無い印は出さない）。0184 の前は「準備の前」と1文だけ出す。
+ * ★「最初の30分で覚える5つ」（help-start.js・2026-12-09 本人指示）を最後まで見た回数は、同じ表に印 s30-<役割> の hit として入る。
+ *   探した回数（見つかった・見つからなかった・割合）には混ぜず、役割ごとの別の表にする（知らない役割の印は出さない）。
  * ★文字は textContent で入れる。端末に何も残さない。読めない時は理由を1文で出す。例外を外に出さない。
  */
 (function () {
@@ -19,12 +21,18 @@
     return tp ? tp.label : '（この版に無いまとまり）';   // 知らない印は字のまま出さない（反証レビュー）
   }
   /* 答え（{ok, days, from, to, rows:[{kind, topic, n}]}）から出す形を作る（純関数・試験 check/unit/help_find_test.js） */
+  var S30 = { 's30-care': '介護職', 's30-nurse': '看護職', 's30-office': '事務所', 's30-admin': '管理者' };
   function shape(resp) {
     if (!resp || resp.ok !== true || !Array.isArray(resp.rows)) return null;
-    var hits = [], miss = 0, hitN = 0, other = null, C = window.HelpFindCalc;
+    var hits = [], miss = 0, hitN = 0, other = null, C = window.HelpFindCalc, s30 = {}, s30N = 0;
     resp.rows.forEach(function (r) {
       var n = Math.max(0, Math.floor(Number(r && r.n) || 0));
       if (!n) return;
+      /* 最初の30分の手順を最後まで見た回数（探した回数には入れない） */
+      if (r.kind === 'hit' && typeof r.topic === 'string' && /^s30-/.test(r.topic)) {
+        if (Object.prototype.hasOwnProperty.call(S30, r.topic)) { s30[r.topic] = (s30[r.topic] || 0) + n; s30N += n; }
+        return;
+      }
       if (r.kind === 'miss') miss += n;
       else if (r.kind === 'hit' && typeof r.topic === 'string') {
         hitN += n;
@@ -38,7 +46,8 @@
     hits.sort(function (a, b) { return b.n - a.n || (a.topic < b.topic ? -1 : 1); });
     var all = hitN + miss;
     return { from: String(resp.from || ''), to: String(resp.to || ''), days: Number(resp.days) || 0, hits: hits, hitN: hitN, miss: miss, all: all,
-      missRate: all ? Math.round(miss * 100 / all) : 0 };
+      missRate: all ? Math.round(miss * 100 / all) : 0,
+      first: Object.keys(S30).map(function (k) { return { role: S30[k], n: s30[k] || 0 }; }), firstN: s30N };
   }
   /* 語の印ごとの回数（{ok, rows:[{v, n}]}）→ [{w, n}]（多い順10・一覧に無い印は出さない・純関数） */
   function shapeWords(resp, vocab) {
@@ -91,6 +100,7 @@
     }
     st.className = 'msg ok';
     st.textContent = v.from + '〜' + v.to + '（' + v.days + '日）に探した回数は ' + v.all + '回。見つかった ' + v.hitN + '回・見つからなかった ' + v.miss + '回' + (v.all ? '（' + v.missRate + '%）' : '') + '。';
+    renderFirst(v);
     if (!v.hits.length) return;
     var tb = el('table', 'hl-t');
     tb.appendChild(el('caption', 'hl-cap', '見つかった回数（言葉のまとまりごと・多い順）'));
@@ -100,6 +110,24 @@
     var body = el('tbody');
     v.hits.forEach(function (x) {
       var tr = el('tr'), th = el('th', null, x.label); th.scope = 'row';
+      tr.appendChild(th); tr.appendChild(el('td', 'num', x.n + '回'));
+      body.appendChild(tr);
+    });
+    tb.appendChild(body);
+    wrap.appendChild(tb);
+  }
+  /* 最初の30分で覚える5つを最後まで見た回数（役割ごと・0回も出す） */
+  function renderFirst(v) {
+    var wrap = $('hfs-table');
+    if (!wrap || !v || !v.first) return;
+    var tb = el('table', 'hl-t');
+    tb.appendChild(el('caption', 'hl-cap', '「最初の30分で覚える5つ」を最後まで見た回数（役割ごと・合わせて ' + v.firstN + '回）'));
+    var thead = el('thead'), hd = el('tr');
+    ['役割', '回数'].forEach(function (h) { var th = el('th', null, h); th.scope = 'col'; hd.appendChild(th); });
+    thead.appendChild(hd); tb.appendChild(thead);
+    var body = el('tbody');
+    v.first.forEach(function (x) {
+      var tr = el('tr'), th = el('th', null, x.role); th.scope = 'row';
       tr.appendChild(th); tr.appendChild(el('td', 'num', x.n + '回'));
       body.appendChild(tr);
     });
