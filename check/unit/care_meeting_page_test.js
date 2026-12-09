@@ -1644,6 +1644,21 @@ async function opened(opt) {
     h = st(T.ctx.ed);
     t('17-3 足りない欄が無くなると手順3が「今ここ」で確定するを押せる（押すと今の確定の道 cmFinal_）', /stp-i stp-now" aria-current="step"><span class="stp-n" aria-hidden="true">3/.test(h) && /<button type="button" class="btn pri" data-act="final">確定する<\/button>/.test(h) && /確定に足りない欄はありません/.test(h) && /else if\(a==='final'\) cmFinal_\(\);/.test(cutF(S, 'onEdClick_')));
     T.ctx.ed.busy = true; h = st(T.ctx.ed); T.ctx.ed.busy = false;
+    {
+      const T2 = await opened(); await T2.ctx.openNew_('');
+      let opt = null; T2.ctx.window.showOpenFilePicker = (o) => { opt = o; return Promise.resolve([{ getFile: () => Promise.resolve({ size: 20, text: () => Promise.resolve('◆結論：選んだファイル') }) }]); };
+      T2.ctx.stepFile_(); await settle(); await settle();
+      t('17-1b 手順1は Chrome のファイルを選ぶ窓（同じ id で前のフォルダを覚える）で開き、選んだファイルを振り分ける', opt && opt.id === 'cmMinutes' && T2.ctx.ed.rec.conclusion === '選んだファイル', opt);
+      const T3 = await opened(); await T3.ctx.openNew_('');
+      T3.ctx.window.showOpenFilePicker = () => Promise.reject(Object.assign(new Error('x'), { name: 'AbortError' }));
+      T3.ctx.stepFile_(); await settle();
+      t('17-1c 手順1のボタンの下にファイルの場所（ホームの「担当者会議の録音」→「結果」）を出す', /data-act="step-file">議事録のファイルを開く<\/button><span class="fhint stp-where">ファイルの場所：ホームの「担当者会議の録音」→「結果」/.test(T3.ctx.editorHtml_(T3.ctx.ed, T3.ctx.cur)));
+      t('17-1b やめた時は何もしない', !T3.ctx.ed.fileMsg && !T3.ctx.ed.rec.conclusion);
+      const T4 = await opened(); await T4.ctx.openNew_('');
+      T4.ctx.window.showOpenFilePicker = () => Promise.resolve([{ getFile: () => Promise.reject(new Error('gone')) }]);
+      T4.ctx.stepFile_(); await settle();
+      t('17-1b 選んだファイルを読めない時は、窓を開き直さずに知らせる', /ファイルを開けませんでした/.test(T4.ctx.ed.fileMsg));
+    }
     t('17-3 送っている間は手順のボタンも押せない', /data-act="final" disabled/.test(h) && /data-act="step-file" disabled/.test(h));
     T.ctx.ed.rec.sourceName = EVIL; T.ctx.ed.rec.heldDate = EVIL;
     h = st(T.ctx.ed);

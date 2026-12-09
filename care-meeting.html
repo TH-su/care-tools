@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-QkcJtbE51JBWObcFhxhPTFeiOwS9K3YnJ9ydQlozKsA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-90dJQWZHsXOucI2bS9Z3zeve6flSuPpIpB3Mj8/K3VE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -215,6 +215,7 @@ h3{font-size:1.0625rem; margin:14px 0 6px}
 .stp-need{margin:0; padding-left:1.2em}
 .stp-need li{margin:2px 0}
 .stp-row{display:flex; flex-wrap:wrap; gap:8px; align-items:center}
+.stp-row .stp-where{flex-basis:100%; color:var(--g9)}
 .lk{min-height:44px; padding:6px 4px; border:0; background:none; color:var(--ng); font-weight:700; text-decoration:underline; cursor:pointer; font-size:1rem; text-align:left}
 .lk.wn{color:var(--warn-tx)}
 /* 確定に足りない欄の印（欄の枠を太くし、文字でも「⚠ 確定に必要」と示す） */
@@ -1456,6 +1457,7 @@ function stepsHtml_(e){
     h+='<li class="stp-i stp-'+s.state+'"'+(s.state==='now'?' aria-current="step"':'')+'><span class="stp-n" aria-hidden="true">'+(s.state==='done'?'✓':s.n)+'</span>'+
       '<span class="stp-b"><span class="stp-t">'+s.n+'. '+esc(STEP_LB[i])+'</span><span class="stp-s">'+sl+'</span>';
     if(!e.view&&i===0) h+='<span class="stp-row"><button type="button" class="btn'+(op?'':' pri')+'" data-act="step-file"'+(stop?' disabled':'')+'>議事録のファイルを開く</button>'+
+      '<span class="fhint stp-where">ファイルの場所：ホームの「担当者会議の録音」→「結果」（事務所の Mac）</span>'+
       '<span class="fhint">貼り付ける時は下の「議事録を貼り付けて、各欄へ振り分ける」</span></span>';
     if(!e.view&&i===1&&op){
       if(g.need.length) h+='<ul class="stp-need" aria-label="確定に足りない欄">'+g.need.map(function(n){
@@ -1502,6 +1504,20 @@ function stepFile_(){
   if(!ed||ed.view||ed.busy) return;
   var bx=$('cm-paste-box'), fi=$('cm-paste-file');
   if(bx) bx.open=true;
+  /* Chrome などは、前にこのボタンで選んだフォルダ（議事録を作る道具の「結果」）を覚えて次から最初に開く（id ごとにブラウザが覚える・この画面は何も残さない）。
+     使えないブラウザ・失敗した時は今までのファイルを選ぶ窓 */
+  if(typeof window.showOpenFilePicker==='function'){
+    var e0=ed;
+    Promise.resolve().then(function(){ return window.showOpenFilePicker({id:'cmMinutes',multiple:false,types:[{description:'議事録のファイル',accept:{'text/plain':['.txt']}}]}); })
+      .then(function(hs){ return hs&&hs[0]?hs[0].getFile():null; })
+      .then(function(f){ if(f&&ed===e0) pasteFile_(f); },function(e){
+        if(e&&e.name==='AbortError') return;
+        cmNote_('議事録のファイルを開く', e);
+        /* 押した直後でないと窓は開けないので、ここでは別の窓を開かずに知らせる（下の貼り付けの箱の選び口からも開ける） */
+        if(ed===e0){ e0.fileMsg='ファイルを開けませんでした。もう一度押すか、下の「または、録音から作った議事録のファイル（.txt）を開く」から選んでください'; paintEditor_(); }
+      });
+    return;
+  }
   if(fi) try{ fi.click(); }catch(e){ cmNote_('議事録のファイルを開く', e); }
 }
 /* 手順2の欄の名前を押した：その欄へ移る */
