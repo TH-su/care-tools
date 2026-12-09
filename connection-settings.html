@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-gRQGDHnYZXn42MC6u91m8aKbjEblbZYK0u3AYcp4y5I='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-MsWWTfFo8w3ZxeoH1XemAXem1hlRF4/zJH7XxZSb5KU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -149,6 +149,12 @@ main {
 .res.ok  { color: var(--ok); }
 .res.ng  { color: var(--ng); }
 .res.inf { color: var(--g7); }
+.cs-diag-row { border-top: 1px solid var(--g3, #ddd); padding: 8px 0; }
+.cs-diag-row p { margin: 2px 0; font-size: 0.875rem; line-height: 1.6; }
+.cs-diag-h { font-weight: 700; }
+.cs-diag-row.ng .cs-diag-h, .cs-diag-staff { color: var(--ng); }
+.cs-diag-adm summary { cursor: pointer; font-size: 0.875rem; min-height: 44px; display: flex; align-items: center; }
+@media print { #csDiag { display: none; } }
 /* 管理者向けの詳しい内容（デプロイの手順など）を畳む欄（2026-11-13 第6段 CN-02）。押す所は狭い幅で 44px 以上 */
 .cs-more summary { cursor: pointer; padding: 6px 0; }
 @media screen and (max-width: 899px) { .cs-more summary { min-height: 44px; box-sizing: border-box; padding: 12px 0; } }
@@ -297,6 +303,13 @@ main {
   <!-- 新しい保存先へ切り替え済みで、ログインだけで使える系統をまとめた1行（2026-12-06 本人指示）。持ち主の画面の確かめが「使える」と答えた系統だけ。
        分からない・ログインしていない・時間切れの系統はまとめず、下に今までどおり欄を並べる -->
   <div class="cd" id="csLive" hidden></div>
+
+  <!-- 接続を確かめる：系統ごとの版と、この端末の役割で読める・書けるか（本人指示 2026-12-09） -->
+  <div class="cd" id="csDiag">
+    <div class="acts"><button class="btn sm" id="csDiagRun" type="button">接続を確かめる</button></div>
+    <p class="res inf on">接続先が入っている系統ごとに、つながるか・公開中の版の番号・この端末で読めるか書けるかを確かめます（読むだけで、何も書きません。合言葉は画面に出しません）。</p>
+    <div id="csDiagOut" role="status"></div>
+  </div>
 
   <div id="cards"></div>
 
@@ -1239,6 +1252,104 @@ function wizTokenCheck(step, btn){
     wizRender();
   });
 }
+/* ═══════════ 接続を確かめる：系統ごとの版と、この端末の役割で読める・書けるか（本人指示 2026-12-09・文は仮置き）═══════════
+   ★送るのは初回の案内の「合言葉も確かめる」と同じ読むだけの {action:'ping', token}（本文・text/plain の POST・URL に合言葉を載せない）。書く要求は送らない。
+   ★合言葉そのもの・URL の全文は画面に出さない。出すのは系統名・つながるか・公開中の版の番号（ping の codeVersion／ver。決まった形の短い文字だけ）・読める／書けるかと、食い違いの文だけ。
+   ★確かめる口の無い系統（排泄・体重・不具合の報告先）と合言葉の無い系統は合言葉を送らず、つながるかだけを見る（読み書きは「確かめられません」）。
+   ★統合同期・入居者マスタは、先に合言葉なしで別のアプリと分かったら合言葉を送らない（wizTokenOne_ と同じ順）。
+   ★結果は画面を開いている間だけ（端末に残さない）。 */
+var CS_DIAG_VER_RE=/^[0-9A-Za-z][0-9A-Za-z._:\-]{0,39}$/;
+function csDiagVer_(j){
+  if(!j || typeof j!=='object') return '';
+  var v=(typeof j.codeVersion==='string' && j.codeVersion) ? j.codeVersion : ((typeof j.ver==='string' || typeof j.ver==='number') ? String(j.ver) : '');
+  return CS_DIAG_VER_RE.test(v) ? v : '';
+}
+/* 純関数: 系統の題・答えの見分け（tokenVerdict_ の値か 'offline'・'nocheck'）・ping の答え・端末の用途・系統 id から、表に出す1行を作る。
+   返す: {reach, ver, read:true|false|null, write:true|false|null, issue:''|'offline'|'token'|'wrong'|'office-ro'|'field-full', staff, admin} */
+function csDiagOf_(title, verdict, j, role, id){
+  var o={ reach:true, ver:csDiagVer_(j), read:null, write:null, issue:'', staff:'', admin:'' };
+  var office = role!=='field';
+  var ask='事務所へ知らせてください。';
+  if(verdict==='offline'){
+    o.reach=false; o.ver=''; o.issue='offline';
+    o.staff=title+'につながりません。しばらくして開き直し、直らなければ'+ask;
+    o.admin='この欄の URL が今公開中の版の URL か、GAS の公開（デプロイ）の「アクセスできるユーザー」が「全員」かを確かめ、URL を入れ直してください。';
+    return o;
+  }
+  if(verdict==='nocheck') return o;   /* つながったが、読み書きを確かめる口が無い・合言葉が無い */
+  if(verdict==='ok'){ o.read=true; o.write=true; }
+  else if(verdict==='limited' || verdict==='readonly'){ o.read=true; o.write=false; }
+  else if(verdict==='ng' || verdict==='wrong'){ o.read=false; o.write=false; }
+  if(verdict==='ng'){
+    o.issue='token';
+    o.staff=title+'の合言葉が合っていないため、読み書きできません。'+ask;
+    o.admin='GAS のスクリプトプロパティの合言葉と、この端末の合言葉を見比べ、正しい方を「全端末へ配る」で配るか、この欄に入れ直してください（合言葉はこの画面に出しません）。';
+  }else if(verdict==='wrong'){
+    o.issue='wrong';
+    o.staff=title+'の接続先が別のアプリになっています。'+ask;
+    o.admin='この欄の URL を、'+title+'の GAS の公開 URL に入れ直してください。';
+  }else if(office && (verdict==='limited' || verdict==='readonly')){
+    o.issue='office-ro';
+    o.staff='この端末は事務所用ですが、'+title+'は見るだけの合言葉のため保存できません。'+ask;
+    o.admin='この欄に事務所用の合言葉を入れるか、この端末が現場用なら「アプリの使える人」の「端末の用途」を現場に変えてください。';
+  }else if(!office && verdict==='ok' && id==='master'){
+    o.issue='field-full';
+    o.staff='この端末は現場用ですが、'+title+'に事務所用の合言葉が入っています。'+ask;
+    o.admin='この欄を現場用の合言葉に入れ替えるか、事務所の端末なら「アプリの使える人」の「端末の用途」を事務所に変えてください。';
+  }
+  return o;
+}
+/* 1つの系統を確かめる（失敗しない）。{verdict, json, noToken} を返す */
+function csDiagOne_(s){
+  var c=readCur(s);
+  if(WIZ_TOKEN_UNSUPPORTED[s.id] || !c.token){
+    return probe(c.url).then(function(r){ return { verdict: r.ok ? 'nocheck' : 'offline', json: r.json||null, noToken: !WIZ_TOKEN_UNSUPPORTED[s.id] }; });
+  }
+  var pre;
+  if(s.id==='ws') pre=probe(c.url).then(function(r){ return !r.ok ? 'offline' : (syncForeign(r.json) ? 'wrong' : 'go'); });
+  else if(s.id==='master') pre=verifyMasterUrl(c.url).then(function(v){ return v==='wrong' ? 'wrong' : 'go'; });
+  else pre=Promise.resolve('go');
+  return pre.then(function(p){
+    if(p!=='go') return { verdict:p, json:null };
+    return tokenPing_(c.url, c.token).then(function(x){
+      if(!x) return { verdict:'offline', json:null };
+      return { verdict:tokenVerdict_(s.id, x.json, x.status), json:x.json };
+    });
+  });
+}
+function csDiagRun_(){
+  var btn=$('csDiagRun'), box=$('csDiagOut');
+  if(!btn || !box) return;
+  var role=getDeviceRole();
+  var list=SYSTEMS.filter(function(s){ return readCur(s).url; });
+  box.replaceChildren();
+  if(!list.length){ box.appendChild(el('p','res inf on','接続先が入っている系統がありません。')); return; }
+  btn.disabled=true; btn.textContent='確かめています…';
+  var gen=wizGen;
+  Promise.all(list.map(function(s){
+    return csDiagOne_(s).then(function(r){ return { s:s, r:r }; }, function(){ return { s:s, r:{ verdict:'offline', json:null } }; });
+  })).then(function(rs){
+    btn.disabled=false; btn.textContent='接続を確かめる';
+    if(gen!==wizGen) return;   /* 確かめている間に設定が変わった＝古い結果は出さない */
+    box.replaceChildren();
+    var yn=function(v){ return v===true ? '○' : (v===false ? '✕' : '確かめられません'); };
+    var bad=0;
+    rs.forEach(function(x){
+      var d=csDiagOf_(x.s.title, x.r.verdict, x.r.json, role, x.s.id);
+      var row=el('div','cs-diag-row'+(d.issue ? ' ng' : ''));
+      row.appendChild(el('p','cs-diag-h',(d.issue ? '✕ ' : '✓ ')+x.s.title));
+      row.appendChild(el('p','cs-diag-m','つながる：'+(d.reach ? '○' : '✕')+'　公開中の版：'+(d.ver || (d.reach ? '番号なし' : '—'))+'　読める：'+yn(d.read)+'　書ける：'+yn(d.write)+(x.r.noToken ? '（合言葉が入っていません）' : '')));
+      if(d.issue){
+        bad++;
+        row.appendChild(el('p','cs-diag-staff',d.staff));
+        var det=el('details','cs-diag-adm'); det.appendChild(el('summary',null,'管理者向けの直し方')); det.appendChild(el('p',null,d.admin));
+        row.appendChild(det);
+      }
+      box.appendChild(row);
+    });
+    box.insertBefore(el('p','res on '+(bad ? 'ng' : 'ok'), (role==='field' ? '現場' : '事務所')+'の端末として確かめました。'+(bad ? '食い違いが '+bad+' 件あります。' : '食い違いはありません。')), box.firstChild);
+  });
+}
 function wizRender(){
   var box=$('wiz');
   if(!box || box.hidden) return;
@@ -1393,6 +1504,7 @@ function startApp_(){
   /* 端末の用途が未設定の時の注意の帯（getDeviceRole は未設定を事務所として返すので、元の値を直接見る） */
   try{ var rawRole=localStorage.getItem('su_device_role'); $('roleNote').hidden = !!rawRole; }catch(e){}
   wizInit();
+  $('csDiagRun').addEventListener('click', csDiagRun_);
   if(!wizLiveStarted){ wizLiveStarted=true; wizLiveStart(); }   /* 案内を開いていなくても、ログインだけで使える系統を確かめて欄を1行にまとめる（2026-12-06） */
 
   $('saveAll').addEventListener('click', function(){
