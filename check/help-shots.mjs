@@ -26,6 +26,8 @@ const outDir = ensureDir(path.resolve(args.out || path.join(repoDir, 'help-img')
 const keepPng = args['keep-png'] === 'true';
 const DEBUG = args.debug === 'true';
 const W = 1280, H = 800, OW = 800, OH = 500;
+/* 「最初の30分で覚える5つ」の現場の絵（first-*）は、現場の端末のスマートフォンの幅で撮り、縮めずに入れる（2026-12-09 本人指示） */
+const MW = 390, MH = 740;
 
 /* 画面の一覧（help-sec.js の SEC の鍵） */
 function secKeys() {
@@ -33,7 +35,7 @@ function secKeys() {
   const m = /var SEC = (\{[\s\S]*?\});/.exec(src);
   return Object.keys(vm.runInNewContext('(' + m[1] + ')', {}));
 }
-const pages = args.pages ? String(args.pages).split(',').map((s) => s.trim()).filter(Boolean) : secKeys();
+let pages = null;   // 下の FIRST_KEYS の後で決める
 
 /* ── 材料の無い画面で使う架空の答え ── */
 const SB = 'https://jhbernqawjrzqwrmqrih.supabase.co';
@@ -48,7 +50,7 @@ const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers
 
 /* 既定の端末: 事務所PC・管理者（2段階認証済み）でログイン・スイッチは全部切 */
 const BASE_STORAGE = { su_device_role: 'office', 'sb-jhbernqawjrzqwrmqrih-auth-token': SESSION };
-function sbDefault(rpc, rpcEmpty) {
+function sbDefault(rpc, rpcEmpty, selfRole) {
   return (route) => {
     const req = route.request();
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
@@ -70,7 +72,7 @@ function sbDefault(rpc, rpcEmpty) {
     if (/\/rest\/v1\/master_sync_runs/.test(u.pathname)) return json([{ at: new Date(FIXED_TIME.getTime() - 3600e3).toISOString(), failed: 0 }]);
     if (/\/rest\/v1\/allowed_accounts/.test(u.pathname)) {
       /* 1行だけを求める読み（maybeSingle）は本人の行、一覧の読みは架空の3人 */
-      if (/vnd\.pgrst\.object/.test(req.headers()['accept'] || '')) return json({ role: 'admin', label: '' });
+      if (/vnd\.pgrst\.object/.test(req.headers()['accept'] || '')) return json({ role: selfRole || 'admin', label: '' });
       return json([
         { tenant_id: '00000000-0000-4000-8000-00000000c0de', email: 'check-help@example.invalid', role: 'admin', is_active: true, label: '見本 管理者' },
         { tenant_id: '00000000-0000-4000-8000-00000000c0de', email: 'kensho-jimu@example.invalid', role: 'office', is_active: true, label: '架空 事務' },
@@ -204,6 +206,28 @@ const SHOTS = {
   } },
 };
 
+/* 「最初の30分で覚える5つ」（help-start.js）の介護職・看護職の手順の絵: 現場の端末（su_device_role=field）に現場のアカウントでログインした形で、
+   スマートフォンの幅で撮る（事務所PCの絵では、現場の端末に出ないボタンまで写るため）。材料は各画面と同じ架空データ */
+const fieldJson = (v) => (route) => route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(v) });
+/* 材料が自分のログインの答えを持つ画面（事故報告書など）でも現場のアカウントになるよう、ログインの2つの答えは最後に足す横取り（＝先に効く）で返す */
+const FIELD_ROUTES = [
+  { match: SB + '/rest/v1/rpc/my_account', handle: fieldJson({ role: 'field', mfa: false }) },
+  { match: (u) => String(u).startsWith(SB + '/rest/v1/allowed_accounts'), handle: (route) => (/vnd\.pgrst\.object/.test(route.request().headers()['accept'] || '') ? fieldJson({ role: 'field', label: '' })(route) : route.fallback()) },
+];
+const FIELD = { mobile: true, selfRole: 'field', storage: { su_device_role: 'field' }, routes: FIELD_ROUTES, rpc: { my_account: { role: 'field', mfa: false }, menu_get: { ok: true, role: 'field', config: null }, app_access_mine: { ok: true, role: 'field', rules: null, mine: null, updatedAt: null } } };
+const FIRST = {
+  'first-index': Object.assign({}, FIELD, { file: 'index.html', fixture: false }),
+  'first-kintai-clock': Object.assign({}, FIELD, { file: 'kintai-clock.html', fixture: 'kintai' }),
+  'first-work-schedule': Object.assign({}, FIELD, { file: 'work-schedule.html', fixture: 'work-schedule' }),
+  /* 体重管理は接続先の無い端末に「サーバーに接続されていません」の帯を出すので、架空の接続先を入れて撮る（材料の答えは中身なし） */
+  'first-weight-record': Object.assign({}, FIELD, { file: 'weight-record.html', fixture: 'weight-record', storage: { su_device_role: 'field', wtmgr_api_url: 'https://script.google.com/macros/s/CHECK-FIXTURE-DUMMY/exec' }, wait: 7000 }),
+  'first-patch-calendar': Object.assign({}, FIELD, { file: 'patch-calendar.html', fixture: 'patch-calendar' }),
+  'first-hiyari': Object.assign({}, FIELD, { file: 'accident-report.html?view=hiyari', fixture: 'accident-report' }),
+};
+const FIRST_KEYS = Object.keys(FIRST);
+Object.assign(SHOTS, FIRST);
+pages = args.pages ? String(args.pages).split(',').map((s) => s.trim()).filter(Boolean) : secKeys().concat(FIRST_KEYS);
+
 async function loadFixture(name) {
   if (name === false) return null;
   const f = path.join(repoDir, 'check', 'fixtures', name + '.mjs');
@@ -222,7 +246,8 @@ for (const key of pages) {
   const cfg = SHOTS[key] || {};
   const file = cfg.file || (key + '.html');
   const fx = await loadFixture(cfg.fixture === undefined ? key : cfg.fixture);
-  const context = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1, locale: 'ja-JP', timezoneId: 'Asia/Tokyo' });
+  const vw = cfg.mobile ? MW : W, vh = cfg.mobile ? MH : H;
+  const context = await browser.newContext({ viewport: { width: vw, height: vh }, deviceScaleFactor: 1, locale: 'ja-JP', timezoneId: 'Asia/Tokyo', isMobile: !!cfg.mobile, hasTouch: !!cfg.mobile });
   const ext = [];
   const storage = Object.assign({}, BASE_STORAGE, (fx && fx.storage && typeof fx.storage === 'object') ? fx.storage : {}, cfg.storage || {});
   let flags = FLAGS_OFF; try { if (storage.su_backend_flags) flags = JSON.parse(storage.su_backend_flags); } catch (e) { flags = FLAGS_OFF; }
@@ -235,7 +260,7 @@ for (const key of pages) {
       if (/^[^?]*\/facility-profile\.json(\?|$)/.test(rest)) return route.fulfill({ status: 200, contentType: 'application/json; charset=utf-8', body: SAMPLE_PROFILE });
       return route.continue();
     }
-    if (u.startsWith(SB + '/')) return sbDefault(cfg.rpc, cfg.rpcEmpty)(route);
+    if (u.startsWith(SB + '/')) return sbDefault(cfg.rpc, cfg.rpcEmpty, cfg.selfRole)(route);
     ext.push(u.slice(0, 120));
     if (DEBUG) console.log('  止めた: ' + u.slice(0, 120));
     return route.abort();
@@ -288,7 +313,7 @@ for (const key of pages) {
       const c = document.getElementById('c'); c.width = ow; c.height = oh;
       const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, ow, oh);
       return c.toDataURL('image/webp', 0.82);
-    }, { b64: png.toString('base64'), ow: OW, oh: OH });
+    }, { b64: png.toString('base64'), ow: cfg.mobile ? MW : OW, oh: cfg.mobile ? MH : OH });
     const buf = Buffer.from(data.split(',')[1], 'base64');
     fs.writeFileSync(path.join(outDir, key + '.webp'), buf);
     report.push(`${key}: ${Math.round(buf.length / 1024)}KB` + (errors.length ? ` / 画面のエラー ${errors.length}` : '') + (ext.length ? ` / 止めた外への通信 ${ext.length}` : ''));

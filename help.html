@@ -15,6 +15,7 @@
 <link rel="preload" as="script" href="help-vocab.js?v=2026-12-08">
 <link rel="preload" as="script" href="help-alias.js?v=2026-12-08">
 <link rel="preload" as="script" href="help-find.js?v=2026-12-08">
+<link rel="preload" as="script" href="help-start.js?v=2026-12-09">
 <link rel="preload" as="script" href="su-device-role.js?v=2026-11-08">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
@@ -99,6 +100,46 @@ main { max-width: 1120px; }
   .hs-fig { position: sticky; top: 12px; }
 }
 @media print { .hs-fig, .hs-back { display: none !important; } .hs-grid { display: block; } }
+/* 最初の30分で覚える5つ（2026-12-09 本人指示・help-start.js・画面だけ）。部品が動く時（.fs-on）だけ1つずつ送る形にし、
+   動かない時は4つの役割の5つの手順が全部そのまま読める。絵は現場の分がスマートフォンの縦長、事務所・管理者の分が PC の横長 */
+.fs-roles { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.fs-rb { display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: center; min-height: 56px; min-width: 9em; padding: 6px 16px; font: inherit; font-weight: 700; color: var(--g9); background: #fff; border: 1px solid var(--g7); border-radius: 8px; cursor: pointer; text-align: left; }
+@media screen and (max-width: 599px) { .fs-rb { flex: 1 1 calc(50% - 4px); min-width: 0; } }
+.fs-rb .fs-dev { font-size: 0.9375rem; font-weight: 400; color: var(--g7); }
+.fs-rb[aria-pressed="true"] { background: var(--pri-l); border-color: var(--pri); box-shadow: inset 0 0 0 1px var(--pri); }
+.fs-rb[aria-pressed="true"]::after { content: '選んでいます'; font-size: 0.9375rem; font-weight: 400; color: var(--pri); }
+.fs-role { margin: 0 0 12px; }
+.fs-rh { margin: 16px 0 8px; font-size: 1.0625rem; }
+.fs-on .fs-rh { margin-top: 0; }
+.fs-steps { list-style: none; margin: 0; padding: 0 !important; }
+.fs-steps > li { margin: 0 0 16px !important; }
+.fs-steps > li[hidden], .fs-role[hidden] { display: none; }
+.fs-grid { display: grid; gap: 12px; }
+.fs-txt { min-width: 0; }
+.fs-h { display: flex; align-items: baseline; gap: 8px; margin: 0 0 4px !important; font-size: 1.0625rem; font-weight: 700; }
+.fs-n { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 1.75em; height: 1.75em; border-radius: 50%; background: var(--pri); color: #fff; font-size: 0.9375rem; }
+.fs-more { margin: 4px 0 0 !important; }
+.fs-more a { display: inline-flex; align-items: center; min-height: 44px; }
+.fs-fig { margin: 0; max-width: 480px; }
+.fs-fig-m { max-width: 240px; }
+.fs-fig img { display: block; width: 100%; height: auto; border: 1px solid var(--g3); border-radius: 8px; background: var(--g0); }
+.fs-fig figcaption { margin: 4px 0 0; color: var(--g7); font-size: 0.9375rem; }
+.fs-tail { margin: 0 0 8px !important; }
+.fs-nav { display: none; }
+.fs-on .fs-nav { display: flex; align-items: center; gap: 12px; margin: 12px 0 0; padding: 8px 0 0; border-top: 1px solid var(--g2); }
+.fs-btn { min-height: 44px; min-width: 6em; padding: 0 16px; font: inherit; border-radius: 8px; border: 1px solid var(--g7); background: #fff; color: var(--g9); cursor: pointer; }
+.fs-btn.fs-pri { background: var(--pri); border-color: var(--pri); color: #fff; font-weight: 700; margin-left: auto; }
+.fs-btn:disabled { opacity: .45; cursor: default; }
+.fs-btn[hidden] { display: none; }
+.fs-pos { font-weight: 700; color: var(--g7); }
+.fs-end { margin: 8px 0 0 !important; padding: 8px 12px; border-radius: 8px; background: var(--pri-l); font-weight: 700; }
+.fs-rb:focus-visible, .fs-btn:focus-visible, .fs-more a:focus-visible { outline: 3px solid #ffbf47; outline-offset: 2px; }
+.fs-h[tabindex="-1"]:focus, #h-first:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
+@media screen and (min-width: 900px) {
+  .fs-grid { grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; align-items: start; }
+  .fs-fig-m { justify-self: start; }
+}
+@media print { .fs-roles, .fs-nav, .fs-fig, .fs-end { display: none !important; } .fs-role[hidden], .fs-steps > li[hidden] { display: block !important; } .fs-grid { display: block; } }
 /* 困っていることから探す（2026-12-06 本人指示・help-find.js・画面だけ・印刷しない） */
 .hf-form { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
 .hf-form label { flex: 0 0 100%; font-weight: 700; }
@@ -157,6 +198,270 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
       <li>現場の端末のログインは、最後に使ってから180日で切れます。切れた時や「使えません」と出た時は、管理者にもう一度 QR を出してもらってください。</li>
       <li>端末の用途（事務所PC・現場の端末）は、管理者が決めます。現場の端末では、事務所の仕事の画面はメニューに出ません。</li>
     </ol>
+  </section>
+
+  <!-- 最初の30分で覚える5つ（2026-12-09 本人指示・文と絵は仮置き）。役割ごとに5つの手順を、架空のデータの画面の絵つきで並べる。
+       help-start.js が動く時は役割を選んで1つずつ送る形になり（動かない時は全部の手順がそのまま読める）、住所の ?start=<役割>（招待の紙の QR）で開く。
+       最後まで見た回数だけを、中身なしで数える（印 s30-<役割>・使い方で探した回数と同じ控えと共通 DB 統合 0166 の help_note）。
+       介護職・看護職の絵は現場の端末（スマートフォンの幅）、事務所・管理者の絵は事務所PCで撮った架空のデータ（check/help-shots.mjs） -->
+  <section class="cd" id="fs-box" aria-labelledby="h-first">
+    <h2 id="h-first" tabindex="-1">最初の30分で覚える5つ（役割ごと）</h2>
+    <p>はじめて使う方が、最初に覚えておくと困らない5つを、役割ごとにまとめました。自分の役割を選んで、1から順に見てください。</p>
+    <div class="fs-roles" role="group" aria-label="役割を選ぶ">
+      <button type="button" class="fs-rb" id="fs-b-care" aria-pressed="false" aria-controls="first-care" hidden>介護職<span class="fs-dev">現場のスマホ</span></button>
+      <button type="button" class="fs-rb" id="fs-b-nurse" aria-pressed="false" aria-controls="first-nurse" hidden>看護職<span class="fs-dev">現場のスマホ</span></button>
+      <button type="button" class="fs-rb" id="fs-b-office" aria-pressed="false" aria-controls="first-office" hidden>事務所<span class="fs-dev">事務所PC</span></button>
+      <button type="button" class="fs-rb" id="fs-b-admin" aria-pressed="false" aria-controls="first-admin" hidden>管理者<span class="fs-dev">事務所PC</span></button>
+    </div>
+    <div class="fs-role" id="first-care" role="region" aria-labelledby="fs-h-care">
+      <h3 class="fs-rh" id="fs-h-care">介護職（現場のスマートフォン）</h3>
+      <ol class="fs-steps">
+        <li>
+          <div class="fs-grid">
+            <div class="fs-txt">
+              <p class="fs-h" tabindex="-1"><span class="fs-n">1</span>メニューを開き、ログインを確かめる</p>
+              <p>管理者が出した端末登録の QR をカメラで読むと、メニューが開きます。上の帯に「現場としてログイン中」と出ていれば準備ができています。出ない時は、管理者に QR を出し直してもらってください。</p>
+              <p class="fs-more"><a href="#h-index">メニューの使い方を見る</a></p>
+            </div>
+            <figure class="fs-fig fs-fig-m"><img src="help-img/first-index.webp" width="390" height="740" loading="lazy" decoding="async" alt="メニューの画面の例（架空のデータ）"><figcaption>画面の例（架空のデータ）</figcaption></figure>
+          </div>
+        </li>
+        <li>
+          <div class="fs-grid">
+            <div class="fs-txt">
+              <p class="fs-h" tabindex="-1"><span class="fs-n">2</span>出勤・退勤を打刻する</p>
+              <p>メニューの <span class="key">出勤・退勤の打刻</span> を開き、<span class="key">出勤</span> か <span class="key">退勤</span> を押し、名前を選んでパスコードを入れ <span class="key">決定</span> を押します。名前が出ない時は <span class="key">名前が出ない時は 番号で打刻</span> から打刻します。</p>
+              <p class="fs-more"><a href="#h-kintai-clock">出勤・退勤の打刻の使い方を見る</a></p>
+            </div>
+            <figure class="fs-fig fs-fig-m"><img src="help-img/first-kintai-clock.webp" width="390" height="740" loading="lazy" decoding="async" alt="出勤・退勤の打刻の画面の例（架空のデータ）"><figcaption>画面の例（架空のデータ）</figcaption></figure>
+          </div>
+        </li>
+        <li>
+          <div class="fs-grid">
+            <div class="fs-txt">
+              <p class="fs-h" tabindex="-1"><span class="fs-n">3</span>今日の動きをワークスケジュールで見る</p>
+              <p>メニューの <span class="key">ワークスケジュール</span> を開くと、職員の列に1日の支援が並びます。<span class="key">◀</span> <span class="key">▶</span> で日を移ります。現場の端末では盤面は見るだけです（実施・チェック・コメントは付けられます）。</p>
+              <p class="fs-more"><a href="#h-work-schedule">ワークスケジュールの使い方を見る</a></p>
+            </div>
+            <figure class="fs-fig fs-fig-m"><img src="help-img/first-work-schedule.webp" width="390" height="740" loading="lazy" decoding="async" alt="ワークスケジュールの画面の例（架空のデータ）"><figcaption>画面の例（架空のデータ）</figcaption></figure>
+          </div>
+        </li>
+        <li>
+          <div class="fs-grid">
+            <div class="fs-txt">
+              <p class="fs-h" tabindex="-1"><span class="fs-n">4</span>体重を記録する</p>
+              <p>メニューの <span class="key">体重管理</span> を開き、下のタブで <span class="key">入力</span> に切り替えて、入居者ごとに体重を記録します。車椅子で測る方は、車椅子ごと測った値から車椅子の重さを引いて体重にします。</p>
+              <p class="fs-more"><a href="#h-weight-record">体重管理の使い方を見る</a></p>
+            </div>
+            <figure class="fs-fig fs-fig-m"><img src="help-img/first-weight-record.webp" width="390" height="740" loading="lazy" decoding="async" alt="体重管理の画面の例（架空のデータ）"><figcaption>画面の例（架空のデータ）</figcaption></figure>
+          </div>
+        </li>
+        <li>
+          <div class="fs-grid">
+            <div class="fs-txt">
+              <p class="fs-h" tabindex="-1"><span class="fs-n">5</span>ひやっとしたことをヒヤリハットに書く</p>
+              <p>メニューの <span class="key">ヒヤリハット</span> を開き、いつ・何時ごろ・どこで・どうなりそうだったか・その場の対応を書いて <span class="key">送る</span> を押します。氏名・居室の番号は書きません。送った分は事務所が確かめます。</p>
+              <p class="fs-more"><a href="#h-accident-report">ヒヤリハット（事故報告書の画面）の使い方を見る</a></p>
+            </div>
+            <figure class="fs-fig fs-fig-m"><img src="help-img/first-hiyari.webp" width="390" height="740" loading="lazy" decoding="async" alt="ヒヤリハット（事故報告書の画面）の画面の例（架空のデータ）"><figcaption>画面の例（架空のデータ）</figcaption></figure>
+          </div>
+        </li>
+      </ol>
+      <p class="muted fs-tail">記録はメニューの <span class="key">ケアログ</span>（別のサイト）で入れます。困った時は、画面の右下の <span class="key">不具合を報告</span> か、メニューの「未送信の一覧」で送れていない記録を確かめてください。</p>
+      <div class="fs-nav" id="fs-nav-care">
+        <button type="button" class="fs-btn" id="fs-prev-care">← 前へ</button>
+        <span class="fs-pos" id="fs-pos-care" aria-live="polite"></span>
+        <button type="button" class="fs-btn fs-pri" id="fs-next-care">次へ →</button>
+      </div>
+      <p class="fs-end" id="fs-end-care" role="status" hidden>5つ見終わりました。分からなくなったら、いつでもここに戻って見直せます。</p>
+    </div>
+    <div class="fs-role" id="first-nurse" role="region" aria-labelledby="fs-h-nurse">
+      <h3 class="fs-rh" id="fs-h-nurse">看護職（現場のスマートフォン）</h3>
+      <ol class="fs-steps">
+        <li>
+          <div class="fs-grid">
+            <div class="fs-txt">
+              <p class="fs-h" tabindex="-1"><span class="fs-n">1</span>メニューを開き、ログインを確かめる</p>
+              <p>管理者が出した端末登録の QR をカメラで読むと、メニューが開きます。上の帯に「現場としてログイン中」と出ていれば準備ができています。出ない時は、管理者に QR を出し直してもらってください。</p>
+              <p class="fs-more"><a href="#h-index">メニューの使い方を見る</a></p>
+            </div>
+            <figure class="fs-fig fs-fig-m"><img src="help-img/first-index.webp" width="390" height="740" loading="lazy" decoding="async" alt="メニューの画面の例（架空のデータ）"><figcaption>画面の例（架空のデータ）</figcaption></figure>
+          </div>
+        </li>
+        <li>
+          <div class="fs-grid">
+            <div class="fs-txt">
+              <p class="fs-h" tabindex="-1"><span class="fs-n">2</span>出勤・退勤を打刻する</p>
+              <p>メニューの <span class="key">出勤・退勤の打刻</span> を開き、<span class="key">出勤</span> か <span class="key">退勤</span> を押し、名前を選んでパスコードを入れ <span class="key">決定</span> を押します。名前が出ない時は <span class="key">名前が出ない時は 番号で打刻</span> から打刻します。</p>
+              <p class="fs-more"><a href="#h-kintai-clock">出勤・退勤の打刻の使い方を見る</a></p>
+            </div>
+            <figure class="fs-fig fs-fig-m"><img src="help-img/first-kintai-clock.webp" width="390" height="740" loading="lazy" decoding="async" alt="出勤・退勤の打刻の画面の例（架空のデータ）"><figcaption>画面の例（架空のデータ）</figcaption></figure>
+          </div>
+        </li>
+        <li>
+          <div class="fs-grid">
+            <div class="fs-txt">
+              <p class="fs-h" tabindex="-1"><span class="fs-n">3</span>貼り薬の場所の表を作る</p>
+              <p>メニューの <span class="key">貼り薬カレンダー</span> を開き、入居者・「開始日」・「開始日に貼る場所」を選ぶと、背中の8か所を1日ずつ進める1か月の表ができます。表の □ は印刷して手書きでチェックする欄です（画面のチェックは記録として保存しません）。</p>
+              <p class="fs-more"><a href="#h-patch-calendar">貼り薬カレンダーの使い方を見る</a></p>
+            </div>
+            <figure class="fs-fig fs-fig-m"><img src="help-img/first-patch-calendar.webp" width="390" height="740" loading="lazy" decoding="async" alt="貼り薬カレンダーの画面の例（架空のデータ）"><figcaption>画面の例（架空のデータ）</figcaption></figure>
+          </div>
+        </li>
+        <li>
+          <div class="fs-grid">
+            <div class="fs-txt">
+              <p class="fs-h" tabindex="-1"><span class="fs-n">4</span>体重を記録する</p>
+              <p>メニューの <span class="key">体重管理</span> を開き、下のタブで <span class="key">入力</span> に切り替えて、入居者ごとに体重を記録します。前の記録との差も、同じ画面で見られます。</p>
+              <p class="fs-more"><a href="#h-weight-record">体重管理の使い方を見る</a></p>
+            </div>
+            <figure class="fs-fig fs-fig-m"><img src="help-img/first-weight-record.webp" width="390" height="740" loading="lazy" decoding="async" alt="体重管理の画面の例（架空のデータ）"><figcaption>画面の例（架空のデータ）</figcaption></figure>
+          </div>
+        </li>
+        <li>
+          <div class="fs-grid">
+            <div class="fs-txt">
+              <p class="fs-h" tabindex="-1"><span class="fs-n">5</span>ひやっとしたことをヒヤリハットに書く</p>
+              <p>メニューの <span class="key">ヒヤリハット</span> を開き、いつ・何時ごろ・どこで・どうなりそうだったか・その場の対応を書いて <span class="key">送る</span> を押します。氏名・居室の番号は書きません。送った分は事務所が確かめます。</p>
+              <p class="fs-more"><a href="#h-accident-report">ヒヤリハット（事故報告書の画面）の使い方を見る</a></p>
+            </div>
+            <figure class="fs-fig fs-fig-m"><img src="help-img/first-hiyari.webp" width="390" height="740" loading="lazy" decoding="async" alt="ヒヤリハット（事故報告書の画面）の画面の例（架空のデータ）"><figcaption>画面の例（架空のデータ）</figcaption></figure>
+          </div>
+        </li>
+      </ol>
+      <p class="muted fs-tail">受診の手紙（受診連絡）と入居者マスタは、事務所PCで事務所・管理者のアカウントで使う画面です。困った時は、画面の右下の <span class="key">不具合を報告</span> を押してください。</p>
+      <div class="fs-nav" id="fs-nav-nurse">
+        <button type="button" class="fs-btn" id="fs-prev-nurse">← 前へ</button>
+        <span class="fs-pos" id="fs-pos-nurse" aria-live="polite"></span>
+        <button type="button" class="fs-btn fs-pri" id="fs-next-nurse">次へ →</button>
+      </div>
+      <p class="fs-end" id="fs-end-nurse" role="status" hidden>5つ見終わりました。分からなくなったら、いつでもここに戻って見直せます。</p>
+    </div>
+    <div class="fs-role" id="first-office" role="region" aria-labelledby="fs-h-office">
+      <h3 class="fs-rh" id="fs-h-office">事務所（事務所PC）</h3>
+      <ol class="fs-steps">
+        <li>
+          <div class="fs-grid">
+            <div class="fs-txt">
+              <p class="fs-h" tabindex="-1"><span class="fs-n">1</span>事務所PCで Google にログインする</p>
+              <p>メニューの帯の <span class="key">ログインする</span> を押し、<span class="key">Google でログイン</span> で事業所で登録されたアカウントを選びます。「ログインしています」と出れば使えます。</p>
+              <p class="fs-more"><a href="#h-login-screen">ログインの使い方を見る</a></p>
+            </div>
+            <figure class="fs-fig"><img src="help-img/login.webp" width="800" height="500" loading="lazy" decoding="async" alt="ログインの画面の例（架空のデータ）"><figcaption>画面の例（架空のデータ）</figcaption></figure>
+          </div>
+        </li>
+        <li>
+          <div class="fs-grid">
+            <div class="fs-txt">
+              <p class="fs-h" tabindex="-1"><span class="fs-n">2</span>メニューの札で、確かめが要る件数を見る</p>
+              <p>上の帯で、ログインしている人と役割を確かめます。ボタンの札（「未送信」「期限切れ」と件数）で、今日確かめが要る件数を見ます。</p>
+              <p class="fs-more"><a href="#h-index">メニューの使い方を見る</a></p>
+            </div>
+            <figure class="fs-fig"><img src="help-img/index.webp" width="800" height="500" loading="lazy" decoding="async" alt="メニューの画面の例（架空のデータ）"><figcaption>画面の例（架空のデータ）</figcaption></figure>
+          </div>
+        </li>
+        <li>
+          <div class="fs-grid">
+            <div class="fs-txt">
+              <p class="fs-h" tabindex="-1"><span class="fs-n">3</span>入居者マスタで、お一人ずつの情報を見て直す</p>
+              <p>メニューの <span class="key">入居者マスタ</span> で、基本情報・病歴と薬・家族などを見て直します。週間計画の介護度・居室は、ここの値にそろいます。</p>
+              <p class="fs-more"><a href="#h-resident-master">入居者マスタの使い方を見る</a></p>
+            </div>
+            <figure class="fs-fig"><img src="help-img/resident-master.webp" width="800" height="500" loading="lazy" decoding="async" alt="入居者マスタの画面の例（架空のデータ）"><figcaption>画面の例（架空のデータ）</figcaption></figure>
+          </div>
+        </li>
+        <li>
+          <div class="fs-grid">
+            <div class="fs-txt">
+              <p class="fs-h" tabindex="-1"><span class="fs-n">4</span>週間計画で予定を並べて保存する</p>
+              <p>メニューの <span class="key">週間計画</span> で利用者を選び、曜日ごとの予定を盤面に並べて単位数の合計を見ます。<span class="key">↩ 元に戻す</span> で直前の操作を取り消し、<span class="key">💾 保存</span> で今すぐ保存します。</p>
+              <p class="fs-more"><a href="#h-care-schedule">週間計画の使い方を見る</a></p>
+            </div>
+            <figure class="fs-fig"><img src="help-img/care-schedule.webp" width="800" height="500" loading="lazy" decoding="async" alt="週間計画の画面の例（架空のデータ）"><figcaption>画面の例（架空のデータ）</figcaption></figure>
+          </div>
+        </li>
+        <li>
+          <div class="fs-grid">
+            <div class="fs-txt">
+              <p class="fs-h" tabindex="-1"><span class="fs-n">5</span>勤怠管理で打刻とシフトを突き合わせる</p>
+              <p>メニューの <span class="key">勤怠管理</span> は、開いた月のシフトを自動で取り込み、打刻と突き合わせます。ずれ・漏れは <span class="key">月の一覧</span> に黄色・赤で出るので、押して直します。</p>
+              <p class="fs-more"><a href="#h-kintai">勤怠管理の使い方を見る</a></p>
+            </div>
+            <figure class="fs-fig"><img src="help-img/kintai.webp" width="800" height="500" loading="lazy" decoding="async" alt="勤怠管理の画面の例（架空のデータ）"><figcaption>画面の例（架空のデータ）</figcaption></figure>
+          </div>
+        </li>
+      </ol>
+      <p class="muted fs-tail">困った時は、画面の右下の <span class="key">不具合を報告</span> か、この頁の上の「困っていることから探す」を使ってください。</p>
+      <div class="fs-nav" id="fs-nav-office">
+        <button type="button" class="fs-btn" id="fs-prev-office">← 前へ</button>
+        <span class="fs-pos" id="fs-pos-office" aria-live="polite"></span>
+        <button type="button" class="fs-btn fs-pri" id="fs-next-office">次へ →</button>
+      </div>
+      <p class="fs-end" id="fs-end-office" role="status" hidden>5つ見終わりました。分からなくなったら、いつでもここに戻って見直せます。</p>
+    </div>
+    <div class="fs-role" id="first-admin" role="region" aria-labelledby="fs-h-admin">
+      <h3 class="fs-rh" id="fs-h-admin">管理者（事務所PC）</h3>
+      <ol class="fs-steps">
+        <li>
+          <div class="fs-grid">
+            <div class="fs-txt">
+              <p class="fs-h" tabindex="-1"><span class="fs-n">1</span>ログインして2段階認証を済ませる</p>
+              <p><span class="key">Google でログイン</span> の後、認証アプリの6桁で2段階認証を済ませます。予備の認証アプリも登録しておくと、なくした時に自分で外せます。</p>
+              <p class="fs-more"><a href="#h-login-screen">ログインの使い方を見る</a></p>
+            </div>
+            <figure class="fs-fig"><img src="help-img/login.webp" width="800" height="500" loading="lazy" decoding="async" alt="ログインの画面の例（架空のデータ）"><figcaption>画面の例（架空のデータ）</figcaption></figure>
+          </div>
+        </li>
+        <li>
+          <div class="fs-grid">
+            <div class="fs-txt">
+              <p class="fs-h" tabindex="-1"><span class="fs-n">2</span>使える人の管理で、新しい職員を足す</p>
+              <p>メニューの「使える人の管理」で、ログインして使える人（アカウント）を足し、役割を決めます。現場の端末は、ここで出す端末登録の QR で登録します（QR は1回だけ・10分で使えなくなります）。新しい職員には、ログインの画面の <span class="key">新しい職員への招待の案内を印刷</span> で案内の紙を渡せます。</p>
+              <p class="fs-more"><a href="#h-accounts">使える人の管理の使い方を見る</a></p>
+            </div>
+            <figure class="fs-fig"><img src="help-img/accounts.webp" width="800" height="500" loading="lazy" decoding="async" alt="使える人の管理の画面の例（架空のデータ）"><figcaption>画面の例（架空のデータ）</figcaption></figure>
+          </div>
+        </li>
+        <li>
+          <div class="fs-grid">
+            <div class="fs-txt">
+              <p class="fs-h" tabindex="-1"><span class="fs-n">3</span>アプリの使える人で、開ける人と端末の用途を決める</p>
+              <p>事務所向けのアプリを、どの役割の人・どの人が開けるかを決めます。端末の用途（事務所・現場）も、端末の番号ごとにここで決めます。</p>
+              <p class="fs-more"><a href="#h-app-access">アプリの使える人の使い方を見る</a></p>
+            </div>
+            <figure class="fs-fig"><img src="help-img/app-access.webp" width="800" height="500" loading="lazy" decoding="async" alt="アプリの使える人の画面の例（架空のデータ）"><figcaption>画面の例（架空のデータ）</figcaption></figure>
+          </div>
+        </li>
+        <li>
+          <div class="fs-grid">
+            <div class="fs-txt">
+              <p class="fs-h" tabindex="-1"><span class="fs-n">4</span>メニューの設定で、ボタンの並びを決める</p>
+              <p>メニューのボタンの並びと、出す・出さないを、役割（管理者・事務所・現場）ごとに決めます。<span class="key">保存する</span> を押すまでは、各端末のメニューは変わりません。</p>
+              <p class="fs-more"><a href="#h-menu-settings">メニューの設定の使い方を見る</a></p>
+            </div>
+            <figure class="fs-fig"><img src="help-img/menu-settings.webp" width="800" height="500" loading="lazy" decoding="async" alt="メニューの設定の画面の例（架空のデータ）"><figcaption>画面の例（架空のデータ）</figcaption></figure>
+          </div>
+        </li>
+        <li>
+          <div class="fs-grid">
+            <div class="fs-txt">
+              <p class="fs-h" tabindex="-1"><span class="fs-n">5</span>写しの見比べで、本番の健康を見る</p>
+              <p><span class="key">本番の健康を読み直す</span> で、保存の成功・失敗の数を見ます。「使い方で探した回数」では、よく探された困りごとと、この「最初の30分で覚える5つ」を最後まで見た回数を見られます。</p>
+              <p class="fs-more"><a href="#h-shadow-check">写しの見比べの使い方を見る</a></p>
+            </div>
+            <figure class="fs-fig"><img src="help-img/shadow-check.webp" width="800" height="500" loading="lazy" decoding="async" alt="写しの見比べの画面の例（架空のデータ）"><figcaption>画面の例（架空のデータ）</figcaption></figure>
+          </div>
+        </li>
+      </ol>
+      <p class="muted fs-tail">困った時は、画面の右下の <span class="key">不具合を報告</span> か、この頁の上の「困っていることから探す」を使ってください。</p>
+      <div class="fs-nav" id="fs-nav-admin">
+        <button type="button" class="fs-btn" id="fs-prev-admin">← 前へ</button>
+        <span class="fs-pos" id="fs-pos-admin" aria-live="polite"></span>
+        <button type="button" class="fs-btn fs-pri" id="fs-next-admin">次へ →</button>
+      </div>
+      <p class="fs-end" id="fs-end-admin" role="status" hidden>5つ見終わりました。分からなくなったら、いつでもここに戻って見直せます。</p>
+    </div>
+    <p class="muted">この手順を最後まで見た回数だけを数えます（どの役割の手順か・回数だけで、名前や端末の中身は数えません）。</p>
   </section>
 
   <!-- 画面ごとの使い方の目次（2026-11-13 代表者の指示・文は仮置き）。各画面の節へは help.html?sec=<画面> でも飛べる（help-sec.js） -->
@@ -1849,6 +2154,8 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
 <script src="help-vocab.js?v=2026-12-08"></script>
 <script src="help-alias.js?v=2026-12-08"></script>
 <script src="help-find.js?v=2026-12-08"></script>
+<!-- 最初の30分で覚える5つ（2026-12-09 本人指示）。役割ごとの手順を1つずつ送り、最後まで見た回数だけを使い方で探した回数と同じ控えに足す -->
+<script src="help-start.js?v=2026-12-09"></script>
 <script src="su-device-role.js?v=2026-11-08" data-mode="show"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>
 <script src="su-report.js?v=2026-12-06.2" data-tool="使い方・困った時"></script>
