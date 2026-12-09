@@ -15,7 +15,7 @@
 <link rel="preload" as="script" href="help-vocab.js?v=2026-12-08">
 <link rel="preload" as="script" href="help-alias.js?v=2026-12-08">
 <link rel="preload" as="script" href="help-find.js?v=2026-12-08">
-<link rel="preload" as="script" href="help-start.js?v=2026-12-09">
+<link rel="preload" as="script" href="help-start.js?v=2026-12-09.2">
 <link rel="preload" as="script" href="su-device-role.js?v=2026-11-08">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
@@ -133,6 +133,12 @@ main { max-width: 1120px; }
 .fs-btn:disabled { opacity: .45; cursor: default; }
 .fs-btn[hidden] { display: none; }
 .fs-pos { font-weight: 700; color: var(--g7); }
+.fs-q { display: none; }
+.fs-on .fs-q { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 8px 0 0 !important; }
+.fs-qb[aria-pressed="true"], .fs-qb[aria-pressed="true"]:disabled { opacity: 1; border-color: var(--pri); color: var(--pri); background: var(--pri-l); }
+.fs-qm:empty { display: none; }
+.fs-qm { color: var(--g9); }
+@media print { .fs-q { display: none !important; } }
 .fs-end { margin: 8px 0 0 !important; padding: 8px 12px; border-radius: 8px; background: var(--pri-l); font-weight: 700; }
 .fs-rb:focus-visible, .fs-btn:focus-visible, .fs-more a:focus-visible { outline: 3px solid #ffbf47; outline-offset: 2px; }
 .fs-h[tabindex="-1"]:focus, #h-first:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
@@ -274,6 +280,7 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
         <span class="fs-pos" id="fs-pos-care" aria-live="polite"></span>
         <button type="button" class="fs-btn fs-pri" id="fs-next-care">次へ →</button>
       </div>
+      <p class="fs-q" id="fs-qp-care"><button type="button" class="fs-btn fs-qb" id="fs-q-care" aria-pressed="false" hidden>ここで分からなかった</button><span class="fs-qm" id="fs-qm-care" role="status"></span></p>
       <p class="fs-end" id="fs-end-care" role="status" hidden>5つ見終わりました。分からなくなったら、いつでもここに戻って見直せます。</p>
     </div>
     <div class="fs-role" id="first-nurse" role="region" aria-labelledby="fs-h-nurse">
@@ -336,6 +343,7 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
         <span class="fs-pos" id="fs-pos-nurse" aria-live="polite"></span>
         <button type="button" class="fs-btn fs-pri" id="fs-next-nurse">次へ →</button>
       </div>
+      <p class="fs-q" id="fs-qp-nurse"><button type="button" class="fs-btn fs-qb" id="fs-q-nurse" aria-pressed="false" hidden>ここで分からなかった</button><span class="fs-qm" id="fs-qm-nurse" role="status"></span></p>
       <p class="fs-end" id="fs-end-nurse" role="status" hidden>5つ見終わりました。分からなくなったら、いつでもここに戻って見直せます。</p>
     </div>
     <div class="fs-role" id="first-office" role="region" aria-labelledby="fs-h-office">
@@ -398,6 +406,7 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
         <span class="fs-pos" id="fs-pos-office" aria-live="polite"></span>
         <button type="button" class="fs-btn fs-pri" id="fs-next-office">次へ →</button>
       </div>
+      <p class="fs-q" id="fs-qp-office"><button type="button" class="fs-btn fs-qb" id="fs-q-office" aria-pressed="false" hidden>ここで分からなかった</button><span class="fs-qm" id="fs-qm-office" role="status"></span></p>
       <p class="fs-end" id="fs-end-office" role="status" hidden>5つ見終わりました。分からなくなったら、いつでもここに戻って見直せます。</p>
     </div>
     <div class="fs-role" id="first-admin" role="region" aria-labelledby="fs-h-admin">
@@ -460,6 +469,7 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
         <span class="fs-pos" id="fs-pos-admin" aria-live="polite"></span>
         <button type="button" class="fs-btn fs-pri" id="fs-next-admin">次へ →</button>
       </div>
+      <p class="fs-q" id="fs-qp-admin"><button type="button" class="fs-btn fs-qb" id="fs-q-admin" aria-pressed="false" hidden>ここで分からなかった</button><span class="fs-qm" id="fs-qm-admin" role="status"></span></p>
       <p class="fs-end" id="fs-end-admin" role="status" hidden>5つ見終わりました。分からなくなったら、いつでもここに戻って見直せます。</p>
     </div>
     <p class="muted">この手順を最後まで見た回数だけを数えます（どの役割の手順か・回数だけで、名前や端末の中身は数えません）。</p>
@@ -2157,7 +2167,7 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
 <script src="help-alias.js?v=2026-12-08"></script>
 <script src="help-find.js?v=2026-12-08"></script>
 <!-- 最初の30分で覚える5つ（2026-12-09 本人指示）。役割ごとの手順を1つずつ送り、最後まで見た回数だけを使い方で探した回数と同じ控えに足す -->
-<script src="help-start.js?v=2026-12-09"></script>
+<script src="help-start.js?v=2026-12-09.2"></script>
 <script src="su-device-role.js?v=2026-11-08" data-mode="show"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>
 <script src="su-report.js?v=2026-12-06.2" data-tool="使い方・困った時"></script>

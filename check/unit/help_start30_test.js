@@ -215,7 +215,7 @@ const v = ctxS.window.HelpStats.shape({ ok: true, days: 30, from: '2026-11-10', 
 t('s30- の回数は探した回数に混ぜない（見つかった4・見つからなかった1・割合20%）', v && v.hitN === 4 && v.miss === 1 && v.all === 5 && v.missRate === 20 && v.hits.length === 1, v && { hitN: v.hitN, all: v.all, hits: v.hits.length });
 t('役割ごとの表に出す（0回の役割も出す・知らない s30- の印は出さない）', v && JSON.stringify(v.first) === JSON.stringify([{ role: '介護職', n: 3 }, { role: '看護職', n: 0 }, { role: '事務所', n: 0 }, { role: '管理者', n: 2 }]) && v.firstN === 5, v && v.first);
 t('表を描く: 読めた時の描き方（render）から役割ごとの表（renderFirst）を呼び、見出しに合わせた回数を出す', /function render\([\s\S]*?renderFirst\(v\);/.test(read('help-stats.js')) && /合わせて ' \+ v\.firstN \+ '回）'/.test(read('help-stats.js')) && /x\.n \+ '回'/.test(read('help-stats.js')));
-t('写しの見比べの画面は新しい版の help-stats.js を読み、説明に最後まで見た回数を書く', /help-stats\.js\?v=2026-12-09/.test(read('shadow-check.html')) && /最初の30分で覚える5つ」を最後まで見た回数/.test(read('shadow-check.html')));
+t('写しの見比べの画面は新しい版の help-stats.js を読み、説明に最後まで見た回数を書く', /help-stats\.js\?v=2026-12-09\.2/.test(read('shadow-check.html')) && /最初の30分で覚える5つ」を最後まで見た回数/.test(read('shadow-check.html')));
 
 console.log('\n— E. 読み込みと公開 —');
 const iCalc = H.indexOf('<script src="help-find-calc.js'), iMe = H.indexOf('<script src="help-start.js');
