@@ -198,6 +198,8 @@ console.log('\n— 3. 締め —');
     t('締めていない月分の表は参考つきで数える（refImported）', /AL\.monthAllow\(month, cfg, x \? x\.rows : \[\], \{ refImported: true \}\)/.test(fnSrc('alLive')));
     t('締める時の数えは参考を付けない（給与へ渡す額に入れない）', /AL\.stamp\(snap, AL\.monthAllow\(mo, cfg, rows\)\)/.test(K));
     t('参考の額は合計に足さず「（参考）」と出す', /if \(!a\.ref\) sums\[it\.code\]/.test(fnSrc('paintAllow')) && /（参考）/.test(fnSrc('paintAllow')) && /参考の' \+ refN \+ '人を除く/.test(fnSrc('paintAllow')));
+    t('日の行の早遅手当の✔︎は参考の人に出さず、早遅手当なしの人は付いた印を外す時だけ出す', /if \(a\.ref\) return '';/.test(fnSrc('alDayChk')) && /if \(!d\.off && res\.cfg\.staff\[sid\] && res\.cfg\.staff\[sid\]\.noHayaoso\) return '';/.test(fnSrc('alDayChk')));
+    t('alLive を使う所は表（alTable）と日の✔︎（alDayChk）だけ（参考の額をほかへ広げない）', (K.match(/alLive\(\)/g) || []).length === 3 && /alLive\(\)/.test(fnSrc('alTable')) && /alLive\(\)/.test(fnSrc('alDayChk')));
     t('CSV（手当）は参考の額を書き出さない（0 のまま）', /a = e\.a\.ref \? \{ items: \{\}, total: 0 \} : e\.a;/.test(fnSrc('alCsv')));
     console.log('\n' + pass + ' 件合格 / ' + fail + ' 件不合格');
     if (fail) process.exit(1);

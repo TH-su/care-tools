@@ -2180,6 +2180,8 @@
     if (!AL || !exReady()) return '';
     var res = alLive(), a = res && res.people[sid], d = a && a.days[date];
     if (!d || !(d.hayaoso > 0 || d.off)) return '';
+    if (a.ref) return '';   /* 取り込んだ月分の参考の額には✔︎を出さない（給与へ渡さない月分に書き込みを増やさない・反証レビュー 2026-12-09） */
+    if (!d.off && res.cfg.staff[sid] && res.cfg.staff[sid].noHayaoso) return '';   /* 早遅手当なしの人は外す✔︎を出さない（付いた印を外す時だけ出す） */
     if (!res.cfg.items.some(function (x) { return x.code === 'hayaoso' && x.active; })) return '';
     return ' <label class="no-print" style="white-space:nowrap"><input type="checkbox" data-al-day="1" data-sid="' + esc(sid) + '" data-date="' + esc(date) + '"' + (d.off ? '' : ' checked') + (isLocked() ? ' disabled' : '') +
       ' aria-label="' + esc(md(date)) + ' の早遅手当（外すと付けない）"> ' + (d.off ? '早遅手当なし' : '早遅手当') + '</label>';

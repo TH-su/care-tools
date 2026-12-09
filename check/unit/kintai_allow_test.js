@@ -191,6 +191,7 @@ const mImp = Object.assign({}, m, { people: m.people.map((x) => x.staff.staff_id
 const resRef = A.monthAllow(mImp, {}, [], { refImported: true });
 const snRef = A.stamp(C.snapshotOf(m), resRef), rowRef = snRef.rows.find((r) => r.staff_id === 'sA01');
 t('参考の額は締めの控えに固めない（imported・額0・給与へ渡さない）', rowRef.allow.imported === true && rowRef.allow.total === 0 && Object.keys(rowRef.allow.items).length === 0 && resRef.people.sA01.ref === true);
+t('締める道（opt なしの monthAllow）は取り込んだ人を数えず、控えも0', (() => { const r0 = A.monthAllow(mImp, {}, []); const s0 = A.stamp(C.snapshotOf(m), r0).rows.find((r) => r.staff_id === 'sA01'); return !r0.people.sA01.ref && r0.people.sA01.total === 0 && s0.allow.total === 0; })());
 t('控えの確かめ（sameAsSnapshot）は参考を数えず合う', A.sameAsSnapshot(rowRef, pImp, snRef.allowCfg) === true);
 
 console.log('\n合計: ' + pass + ' 件合格 / ' + fail + ' 件不合格');
