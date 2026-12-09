@@ -178,6 +178,11 @@ try {
   await page.click('#days-list .day[data-date="' + d1x + '"] .dtl .btn');
   await page.waitForSelector('#rq-form-view:not([hidden])', { timeout: 5000 });
   t('「この日の打刻申請を出す」で打刻申請をその日で開く（出勤も退勤もある日は出勤）', (await page.inputValue('#rq-kind')) === 'punch' && (await page.inputValue('#rq-date')) === d1x && (await page.textContent('#scr')) === '打刻申請');
+  /* 構造の検品（2026-12-09）: 申請種別選択から別の申請を開いた時に、前の日付が黙って残らない */
+  await page.click('#rq-form-view .b-rq-back');
+  await page.click('#rk-overtime');
+  const today0 = await page.evaluate(() => window.KintaiSelfCalc.todayOf(Date.now()));
+  t('申請種別選択から開くと日付は今日・出勤に戻る（「詳」で入れた日が残らない）', (await page.inputValue('#rq-date')) === today0 && (await page.inputValue('#rq-pk')) === 'in' && (await page.textContent('#scr')) === '時間外勤務申請');
 
   say('— D. 申請 —');
   await goTab(page, 'req');

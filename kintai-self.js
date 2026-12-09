@@ -321,7 +321,8 @@
       if (!r.future) r.flags.forEach(function (f) { dtl.appendChild(el('span', 'flag', f)); });
       if (!r.future && !h.locked) {   /* この日の打刻の申請（押し忘れ・押し間違い）。締めた月分は事務所に伝える */
         var pb = el('button', 'btn sm wide', 'この日の打刻申請を出す'); pb.type = 'button';
-        pb.addEventListener('click', function () { openPunchFix(r.date, r.inAt && !r.outAt ? 'out' : 'in'); });
+        var night = (r.kinds || []).some(function (k) { return k.k === 'night'; });   /* 夜勤の入りの日の退勤は次の日の時刻（印を初めから入れる） */
+        pb.addEventListener('click', function () { var pk = r.inAt && !r.outAt ? 'out' : 'in'; openPunchFix(r.date, pk, pk === 'out' && night); });
         var pa = el('div', 'acts'); pa.appendChild(pb); dtl.appendChild(pa);
       }
       c.appendChild(dtl);
@@ -409,15 +410,18 @@
     if (tab === 'req' && open) scr(v === 'menu' ? TITLE.req : v === 'form' ? RQ_TITLE[$('rq-kind').value] || '申請' : RQ_TITLE[v]);
   }
   /* 入力の画面をその種類で開く（申請種別選択のボタン・知らせの帯・タイムカードの「詳」から同じ道を通る） */
-  function openForm(kind) {
+  function openForm(kind, keep) {
     if ($('rq-kind').value !== kind) { $('rq-kind').value = kind; kindChanged(); }
+    /* 申請種別選択から開く時は、前に入れた日付・出勤か退勤か・次の日の印を今日・出勤・なしに戻す（前の申請の日付が黙って残らないように・構造の検品 2026-12-09）。
+       知らせの帯と「詳」から開く時（keep）は、呼んだ側がその日で入れる */
+    if (!keep) { $('rq-date').value = S.todayOf(Date.now()); $('rq-pk').value = 'in'; $('rq-next').checked = false; }
     msg('rq-msg', '');
     rqView('form');
     try { window.scrollTo(0, 0); } catch (e) { /* 古い端末はそのまま */ }
   }
-  Array.prototype.forEach.call(document.querySelectorAll('#rq-menu [data-kind]'), function (b) { b.addEventListener('click', function () { openForm(b.getAttribute('data-kind')); }); });
+  Array.prototype.forEach.call(document.querySelectorAll('#rq-menu [data-kind]'), function (b) { b.addEventListener('click', function () { openForm(b.getAttribute('data-kind'), false); }); });
   $('rk-xr').addEventListener('click', function () { rqView('xr'); try { window.scrollTo(0, 0); } catch (e) { /* そのまま */ } });
-  $('rk-list').addEventListener('click', function () { msg('rq-lmsg', ''); rqView('list'); try { window.scrollTo(0, 0); } catch (e) { /* そのまま */ } });
+  $('rk-list').addEventListener('click', function () { msg('rq-lmsg', ''); if (!reqRows) loadReqs(); rqView('list'); try { window.scrollTo(0, 0); } catch (e) { /* そのまま */ } });
   Array.prototype.forEach.call(document.querySelectorAll('.b-rq-back'), function (b) { b.addEventListener('click', function () { rqView('menu'); try { window.scrollTo(0, 0); } catch (e) { /* そのまま */ } }); });
   /* 補助項目の申請のボタンは、部品（kintai-self-board.js）が中身を出した時だけ出す（事務所の設定が入の時だけ・部品は #xr-sec の hidden で知らせる） */
   function syncXr() { var x = $('xr-sec'); $('rk-xr').hidden = !x || x.hidden; if ($('rk-xr').hidden && rqv === 'xr') rqView('menu'); }
@@ -472,18 +476,30 @@
     var cy = curYm || S.ymOf(S.todayOf(Date.now()));
     [cy, S.prevYm(cy)].forEach(function (y) { var o = el('option', null, S.ymJa(y)); o.value = y; sel.appendChild(o); });
   }
+  var reqSeq = 0;   /* 申請の一覧の読み込みの番号（最後に出した分の答えだけを描く・構造の検品 2026-12-09） */
   async function loadReqs() {
-    var my = gen;
+    var my = gen, seq = ++reqSeq;
     fillYm(); fillLeave(); kindChanged();
     if (!$('rq-date').value) $('rq-date').value = S.todayOf(Date.now());
     if (!reqRows) { clear($('req-list')); $('req-list').appendChild(el('p', 'muted loading', '申請を読んでいます…')); }
     var r = await call('requests', { key: key, open: open });
-    if (my !== gen) return;
-    if (r.ok !== true) { if (!handleAuth(r)) { dropLoading($('req-list')); msg('app-msg', S.errorText(r.error), 'ng'); } return; }
+    if (my !== gen || seq !== reqSeq) return;
+    if (r.ok !== true) {
+      if (!handleAuth(r)) {
+        msg('app-msg', S.errorText(r.error), 'ng');
+        if (!reqRows) {   /* 初めて読めなかった時は、申請確認の箱の中にも断りと読み直しを出す */
+          var box = $('req-list'); clear(box);
+          var p0 = el('p', 'msg ng', '申請を読めませんでした。'), rb = el('button', 'btn sm sub', 'もう一度読む'); rb.type = 'button';
+          rb.addEventListener('click', function () { msg('app-msg', ''); loadReqs(); });
+          p0.appendChild(document.createTextNode(' ')); p0.appendChild(rb); box.appendChild(p0);
+        } else dropLoading($('req-list'));
+      }
+      return;
+    }
     reqRows = Array.isArray(r.rows) ? r.rows : [];
     paintReqs();
     /* v6: 休暇の欄（時間単位・特別休暇の種類）と有休の残りは有給の記録で決める。まだ読んでいなければ一覧の後に読む */
-    if (!leaveData && (await getLeave(my)) && my === gen) { fillLeave(); paintReqs(); }
+    if (!leaveData && (await getLeave(my)) && my === gen && seq === reqSeq) { fillLeave(); paintReqs(); }
   }
   function paintReqs() {
     var list = $('req-list'); clear(list);
@@ -533,17 +549,24 @@
     var j = JSON.stringify(b.req);
     if (!lastReq || lastReq.json !== j) lastReq = { json: j, cid: newId() };
     busy = true; $('b-req').disabled = true; msg('rq-msg', '送っています…', 'warn');
+    var navs = document.querySelectorAll('#rq-form-view .nav .btn');   /* 送っている間は、この画面の「戻る」「メニューへ」も止める（入れかけの別の申請を答えで消さないように） */
+    Array.prototype.forEach.call(navs, function (x) { x.disabled = true; });
     var my = gen, q = b.req;
     var r = await call('request_add', { key: key, open: open, kind: q.kind, work_date: q.work_date, ym: q.ym, body: q.body, reason: q.reason, client_id: lastReq.cid });
     busy = false; $('b-req').disabled = false;
+    Array.prototype.forEach.call(navs, function (x) { x.disabled = false; });
     if (my !== gen) return;
+    var here = tab === 'req' && rqv === 'form' && $('rq-kind').value === q.kind;   /* 答えの時もまだこの入力の画面にいるか（知らせの帯から別の日を開いた時など） */
     if (r.ok !== true) {
       if (handleAuth(r)) return;
+      if (!here) { msg('app-msg', S.errorText(r.error, q.kind === 'leave' ? 'leave' : 'request', q.body && q.body.type), 'ng'); if (r.error !== 'net' && r.error !== 'server') lastReq = null; return; }
       msg('rq-msg', S.errorText(r.error, q.kind === 'leave' ? 'leave' : 'request', q.body && q.body.type), 'ng');
       if (r.error !== 'net' && r.error !== 'server') lastReq = null;
       return;
     }
     lastReq = null;
+    if (!here) { msg('rq-msg', ''); msg('app-msg', q.kind === 'month' ? '確かめたことを伝えました。' : '申請しました。「申請確認」で状態を見られます。', 'ok'); loadReqs(); return; }
+    $('rq-date').value = S.todayOf(Date.now()); $('rq-pk').value = 'in';
     $('rq-reason').value = ''; $('rq-time').value = ''; $('rq-ef').value = ''; $('rq-ou').value = ''; $('rq-next').checked = false; $('rq-ou-next').checked = false;
     $('rq-lhalf').checked = false; $('rq-ll').value = '';
     msg('rq-msg', '');
@@ -591,11 +614,11 @@
     });
   }
   /* 帯・タイムカードの「詳」から: 各種申請を開き、打刻申請をその日付で出せる形にする */
-  function openPunchFix(date, pk) {
+  function openPunchFix(date, pk, nextDay) {
     if (!open) return;
     setTab('req');
-    openForm('punch');
-    $('rq-date').value = date; $('rq-pk').value = pk === 'out' ? 'out' : 'in';
+    openForm('punch', true);
+    $('rq-date').value = date; $('rq-pk').value = pk === 'out' ? 'out' : 'in'; $('rq-next').checked = !!nextDay;
     try { $('rq-time').focus(); } catch (e) { /* 何もしない */ }
   }
 

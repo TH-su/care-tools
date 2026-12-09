@@ -46,7 +46,7 @@ h2 { font-size: 1rem; margin: 0 0 8px; }
 .help { font-size: 0.9375rem; }
 
 /* ── 灰色の見出しの帯（区画の名前・入力の欄の名前） ── */
-.bar, .fld > label, #leave-box > h2, .slip-sec h3, .sum-h { display: block; margin: 0; padding: 4px 8px; background: var(--bar); color: var(--bar-tx);
+.bar, .fld > label, #leave-box > h2, .slip-sec h3 { display: block; margin: 0; padding: 4px 8px; background: var(--bar); color: var(--bar-tx);
   font-weight: 700; font-size: 0.9375rem; text-align: center; border-radius: 2px; }
 .fld { display: grid; gap: 4px; margin: 0 0 10px; }
 input, select, textarea { font: inherit; font-size: 16px; color: var(--tx); background: var(--card); border: 1px solid var(--mut); border-radius: 4px; min-height: 44px; padding: 8px 10px; width: 100%; }
@@ -80,7 +80,6 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-vi
 
 /* ── メニュー: 名前を中央に、全幅の青いボタンを縦に ── */
 .who-box { text-align: center; margin: 0 0 10px; padding: 6px 0 8px; border-bottom: 1px solid var(--line); }
-.who-box .who-cap { margin: 0; font-size: 0.9375rem; color: var(--mut); }
 .who-box .who { margin: 0; font-size: 1.0625rem; font-weight: 700; }
 .menu { display: grid; gap: 10px; margin: 0 0 12px; }
 .mbtn, .menu .tab { display: block; width: 100%; min-height: 52px; padding: 10px 12px; border-radius: 4px; border: 1px solid var(--pri); background: var(--pri); color: var(--pri-tx);
@@ -185,7 +184,6 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-vi
 .need-box .need:focus-visible, .day:focus-visible { outline: 3px solid var(--pri); outline-offset: -3px; }
 
 /* ── 各種申請: 申請種別選択・入力の画面・申請確認 ── */
-.rq-day { margin: 0 0 8px; text-align: center; font-weight: 700; }
 #f-req.cd { padding: 10px; }
 #f-req h2, #rq-list-view > h2, #rq-xr-view > h2 { display: none; }
 /* 申請確認: 対象日・内容・状態の3列（状態の升は 承認＝緑・承認待ち＝白・差し戻し＝赤・取り下げ＝灰）。取り下げは行の下 */
@@ -218,7 +216,6 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-vi
 .pill.st-approved { background: var(--st-ok); color: var(--tx); }
 .pill.st-rejected { background: var(--st-ng); color: var(--tx); }
 .pill.st-withdrawn { background: var(--bar); color: var(--mut); }
-.rq-note { margin: 6px 2px 0; font-size: 0.9375rem; color: var(--mut); }
 
 @media print {
   body * { display: none !important; }

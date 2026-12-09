@@ -209,9 +209,9 @@ group('4b. v6: 事務所からの打刻漏れの知らせ（統合 0125・op not
     /setTab\(tab\);\s*loadNotices\(\);/.test(sjs) && (sjs.match(/call\('notices'/g) || []).length === 1 && /notices = null; monthWait = \{\};/.test(sjs) && /'req-list', 'nt-box'\]\.forEach/.test(sjs) && /\$\('nt-box'\)\.hidden = true;/.test(sjs));
   t('読めない時（古い受け口の format など）は帯を出さないだけ（鍵の語だけ扱う）', /if \(r\.ok !== true\) \{ handleAuth\(r\); return; \}/.test(sjs));
   t('帯は textContent の部品で作り、見出し「事務所からの知らせ」を付ける（色だけで伝えない）・帯から打刻の直しをその日付で開く',
-    /el\('h2', null, '事務所からの知らせ'\)/.test(sjs) && /function openPunchFix\(date, pk\) \{[\s\S]*?setTab\('req'\);[\s\S]*?openForm\('punch'\);[\s\S]*?\$\('rq-date'\)\.value = date;/.test(sjs)
+    /el\('h2', null, '事務所からの知らせ'\)/.test(sjs) && /function openPunchFix\(date, pk, nextDay\) \{[\s\S]*?setTab\('req'\);[\s\S]*?openForm\('punch', true\);[\s\S]*?\$\('rq-date'\)\.value = date;/.test(sjs)
     /* 2026-12-09: 入力の画面を開く道は1つ（openForm）にまとめ、そこで種類を入れて kindChanged を呼ぶ */
-    && /function openForm\(kind\) \{\s*if \(\$\('rq-kind'\)\.value !== kind\) \{ \$\('rq-kind'\)\.value = kind; kindChanged\(\); \}/.test(sjs));
+    && /function openForm\(kind, keep\) \{\s*if \(\$\('rq-kind'\)\.value !== kind\) \{ \$\('rq-kind'\)\.value = kind; kindChanged\(\); \}/.test(sjs));
 }
 
 group('4c. v6: 休暇の申請（kind leave）');
@@ -408,6 +408,9 @@ say('— 2026-12-09: freee勤怠管理Plus の従業員画面（スマホ）の�
   t('出勤・退勤の列は計算の部品の inAt・outAt（翌・前の印つき）をそのまま出す', /document\.createTextNode\(r\.future \? '' : r\.inAt\)/.test(J) && /document\.createTextNode\(r\.future \? '' : r\.outAt\)/.test(J));
   t('とても狭い幅では列の見出しを隠し、列の名前を見える文にする', /@media \(max-width: 340px\) \{\s*\.tc-head \{ display: none; \}/.test(CSS));
   t('画面の名前（#scr）は読み上げに知らせる', /<p class="scr" id="scr" aria-live="polite">/.test(H));
+  t('送っている間は入力の画面の「戻る」「メニューへ」も止め、答えの時に別の画面へ移っていたら欄を消さず画面も移さない', /querySelectorAll\('#rq-form-view \.nav \.btn'\)/.test(J) && /var here = tab === 'req' && rqv === 'form' && \$\('rq-kind'\)\.value === q\.kind;/.test(J) && /if \(!here\) \{ msg\('rq-msg', ''\); msg\('app-msg'/.test(J));
+  t('申請の一覧は最後に出した読み込みの答えだけを描く', /var my = gen, seq = \+\+reqSeq;/.test(J) && /if \(my !== gen \|\| seq !== reqSeq\) return;/.test(J));
+  t('夜勤の入りの日の退勤の申請は「次の日の時刻」を初めから入れる', /openPunchFix\(r\.date, pk, pk === 'out' && night\)/.test(J) && /\$\('rq-next'\)\.checked = !!nextDay;/.test(J));
   t('直書きの style を置かない（CSP）', !/ style="/.test(H));
   t('色は変数だけ（:root の外に色コードを書かない）', !/#[0-9a-fA-F]{3,6}\b/.test(CSS.slice(CSS.indexOf('* { box-sizing'))));
   const L2 = vars(css.slice(css.indexOf(':root {'), css.indexOf('}', css.indexOf(':root {'))));
