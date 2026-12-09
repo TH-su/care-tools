@@ -152,5 +152,14 @@ group('表の版と確かめた日・確かめた人（2026-12-09 本人指示�
   t('元の1行（srcLine）の形は変えない', /^元：施設の表・.+・確かめた日 \d{4}-\d{2}-\d{2}$/.test(AL.srcLine(AL.SAME.src)));
 }
 
+group('注意の表を全部見る（2026-12-09）');
+{
+  const rows = AL.tableRows();
+  t('決まりを全部（同じ成分を含む）1行ずつ出す', rows.length === AL.RULES.length + 1);
+  t('どの行も種類・中身・文・元の1行を持つ', rows.every((r) => r.kind && r.what && r.text && /^元：/.test(r.src)));
+  t('重なりの行は組の薬の名前を並べる', rows.some((r) => r.kind === '重なり' && /ロキソプロフェン、/.test(r.what)));
+  t('飲み合わせの行は2つの組を ＋ でつなぐ', rows.some((r) => r.kind === '飲み合わせ' && r.what === 'ワルファリン ＋ 痛み止め（NSAIDs）'));
+}
+
 say('\n合計: ' + pass + ' 通過 / ' + fail + ' 失敗');
 process.exit(fail ? 1 : 0);

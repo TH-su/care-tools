@@ -245,7 +245,22 @@
         (reviewBase() !== REVIEW.checked ? '（見直しは決まりの古い確かめた日 ' + reviewBase() + ' から数えます）' : '') : '薬剤師の確かめはまだです');
   }
 
-  var api = { VERSION: VERSION, REVIEW: REVIEW, REVIEW_DAYS: REVIEW_DAYS, reviewBase: reviewBase, reviewLine: reviewLine, GROUPS: GROUPS, RULES: RULES, SAME: SAME, KIND: KIND, alerts: alerts, groupCodes: groupCodes, nameOf: nameOf, baseOf: baseOf, srcLine: srcLine };
+  /* 表の全体を1行ずつの文にする（窓の「注意の表を全部見る」・2026-12-09 本人「推奨で進めて」）。
+     返す形 [{kind:'重なり'|'飲み合わせ'|'腎機能', what:文, text:決まりの文, src:元の1行}]。決まりの並びのまま */
+  function tableRows() {
+    var out = [];
+    RULES.concat([SAME]).forEach(function (r) {
+      var what;
+      if (r === SAME) what = '同じ成分（薬価基準コードの先頭7桁が同じ）';
+      else if (r.kind === 'dup') what = GROUPS[r.a].label + '：' + GROUPS[r.a].names.join('、');
+      else if (r.kind === 'ix') what = GROUPS[r.a].label + ' ＋ ' + GROUPS[r.b].label;
+      else what = GROUPS[r.a].label;
+      out.push({ kind: KIND[r.kind] || '', what: what, text: r.text, src: srcLine(r.src) });
+    });
+    return out;
+  }
+
+  var api = { VERSION: VERSION, REVIEW: REVIEW, tableRows: tableRows, REVIEW_DAYS: REVIEW_DAYS, reviewBase: reviewBase, reviewLine: reviewLine, GROUPS: GROUPS, RULES: RULES, SAME: SAME, KIND: KIND, alerts: alerts, groupCodes: groupCodes, nameOf: nameOf, baseOf: baseOf, srcLine: srcLine };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.HvMedAlert = api;
 })(typeof window !== 'undefined' ? window : this);

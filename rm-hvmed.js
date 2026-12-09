@@ -340,6 +340,10 @@
     var p = cur.plan;
     p.warn.forEach(function (w) { h += '<p class="yj-warn">⚠ ' + esc(w) + '</p>'; });
     h += '<div id="hvmAlert" class="hvm-alert" role="region" aria-label="知らせの印">' + alertHtml(cur) + '</div>';
+    /* 注意の表の全体（2026-12-09 本人「推奨で進めて」）。印の箱（描き直す所）の外に置き、初めは閉じておく。前の版の部品（tableRows が無い）では出さない */
+    if (AL && typeof AL.tableRows === 'function') h += '<details class="hvm-al-all"><summary>注意の表を全部見る</summary><ul class="hvm-al-list">' +
+      AL.tableRows().map(function (r) { return '<li><span class="hvm-al-k">' + esc(r.kind) + '</span> ' + esc(r.what) + '：' + esc(r.text) + '<br><span class="hvm-al-src">' + esc(r.src) + '</span></li>'; }).join('') +
+      '</ul></details>';
     h += '<div style="overflow-x:auto"><table class="yr-tbl"><thead><tr><th>扱い</th><th>受診前</th><th>受診後</th><th>直し案</th></tr></thead><tbody>' +
       p.rows.map(function (x) {
         var s = x.state === 'ok' ? (x.note ? '⚠ 入れた（' + x.note + '）' : '入れた') : (x.state === 'already' ? x.note : '⚠ ' + x.note);
