@@ -8,21 +8,21 @@
   html.su-inv-print body { background: #fff; padding: 0; }
   html.su-inv-print body > *:not(#invite-sheet) { display: none !important; }
   html.su-inv-print #invite-sheet { display: block !important; }
-  #invite-sheet { color: #000; font-size: 10.5pt; line-height: 1.55; }
+  #invite-sheet { color: #000; font-size: 10.5pt; line-height: 1.5; }
   #invite-sheet .inv-h { font-size: 15pt; margin: 0 0 4mm; padding-bottom: 2mm; border-bottom: 1.5pt solid #000; }
   #invite-sheet .inv-h .su-print-head { font-size: 8.5pt; font-weight: 400; }
-  #invite-sheet h2 { font-size: 12pt; margin: 3mm 0 1mm; }
-  #invite-sheet p { margin: 0 0 2mm; }
+  #invite-sheet h2 { font-size: 12pt; margin: 2.5mm 0 1mm; }
+  #invite-sheet p { margin: 0 0 1.5mm; }
   #invite-sheet ol, #invite-sheet ul { margin: 0 0 2mm; padding-left: 6mm; }
   #invite-sheet li { margin: 0 0 1mm; }
   #invite-sheet .inv-form { width: 100%; border-collapse: collapse; margin: 1mm 0 2mm; }
-  #invite-sheet .inv-form th, #invite-sheet .inv-form td { border: 0.75pt solid #000; height: 9.5mm; padding: 0 3mm; vertical-align: middle; }
+  #invite-sheet .inv-form th, #invite-sheet .inv-form td { border: 0.75pt solid #000; height: 8.5mm; padding: 0 3mm; vertical-align: middle; }
   #invite-sheet .inv-form th { width: 34%; text-align: left; font-weight: 700; background: #f2f2f2; }
   #invite-sheet .inv-open { display: flex; gap: 6mm; align-items: center; }
   #invite-sheet .inv-open > div:first-child { flex: 1; min-width: 0; }
   #invite-sheet .inv-url { font-size: 11pt; font-weight: 700; word-break: break-all; border: 0.75pt solid #000; padding: 2mm 3mm; }
-  #invite-sheet .inv-qr svg { width: 32mm; height: 32mm; display: block; }
-  /* 最初の30分で覚える5つの QR（役割ごとに4つ・2026-12-09）。足した分で A4 縦1枚に収まるよう、行送り・見出しの上・記入欄の高さ・上下の余白を少し詰めた（字の大きさは変えない） */
+  #invite-sheet .inv-qr svg { width: 25mm; height: 25mm; display: block; }
+  /* 最初の30分で覚える5つの QR（役割ごとに4つ・2026-12-09）。足した分で A4 縦1枚に収まるよう、行送り・見出しの上・記入欄の高さ・上下の余白・ログインの画面の QR（32mm→25mm）を詰めた（字の大きさは変えない・書体の違う環境でも1割ほど余るように） */
   #invite-sheet .inv-start { display: flex; gap: 3mm; margin: 1mm 0 1mm; }
   #invite-sheet .inv-st { flex: 1; display: flex; align-items: center; gap: 2mm; border: 0.75pt solid #000; padding: 1.5mm; break-inside: avoid; }
   #invite-sheet .inv-st-qr svg { width: 17mm; height: 17mm; display: block; }
