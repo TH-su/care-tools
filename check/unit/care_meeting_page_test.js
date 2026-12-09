@@ -150,6 +150,8 @@ function load(opt) {
     URLSearchParams,
     CareMeetingCalc: opt.calc || CALC,
     fetch(url, o) {
+      /* この Mac の中の議事録の受け口（opt.rec が無い時は答えない＝受け口の無い端末） */
+      if (String(url).indexOf('http://127.0.0.1:47821') === 0) return opt.rec ? opt.rec(String(url), o || {}) : Promise.reject(new Error('受け口なし'));
       const body = JSON.parse(o.body);
       calls.push({ url, opt: o, body });
       const r = (opt.handler || (() => ({ ok: true, rows: [] })))(body);
@@ -2004,6 +2006,59 @@ async function opened(opt) {
     const nOpen = CALC.nextCandidates(Object.assign({ careLevelHistory: [{ note: '区分変更（架空）', changedAt: '2026-11-31' }] }, odd)).next;
     const nPick = CALC.nextCandidates(Object.assign({ careLevelHistory: CALC.changeHist('2026-11-31') }, odd)).next;
     t('19-36 実在しない日付の区分変更でも、開いた画面と選ぶ画面・札の候補日が同じ', JSON.stringify(nOpen) === JSON.stringify(nPick), [nOpen, nPick]);
+  }
+
+  {
+    /* 19. 録音から議事録を作る（この Mac の中の受け口・2026-12-09 本人指示・推奨どおり） */
+    const EVIL = '<img src=x onerror=alert(1)>';
+    const bad = (h) => /<img/i.test(h) || /<script/i.test(h) || /["']\s*on[a-z]+\s*=/i.test(h);
+    const json = (st, d) => Promise.resolve({ ok: st < 400, status: st, json: () => Promise.resolve(d) });
+    const mk = async (rec) => { const T = await opened({ rec }); await T.ctx.openNew_(''); await T.ctx.recPing_(); await settle(); return T; };
+    const N = await mk(null);
+    t('19-1 受け口が答えない端末では録音の枠を出さない（今のボタンだけ）', !/id="cm-rec"/.test(N.ctx.editorHtml_(N.ctx.ed, N.ctx.cur)) && /data-act="step-file"/.test(N.ctx.editorHtml_(N.ctx.ed, N.ctx.cur)));
+    const sentRec = [];
+    let polls = 0;
+    const rec = (url, o) => {
+      sentRec.push({ url, o });
+      if (/\/ping$/.test(url)) return json(200, { ok: true });
+      if (/\/jobs$/.test(url)) return json(202, { job: 'abcdefghijklmnopqrstuvwx' });
+      polls++;
+      return json(200, polls < 2 ? { state: 'write', msg: '議事録を作っています（1〜2分）' } : { state: 'done', text: '◆利用者名：' + EVIL + '\n◆結論：録音から作った結論' });
+    };
+    const T = await mk(rec);
+    let h = T.ctx.editorHtml_(T.ctx.ed, T.ctx.cur);
+    t('19-2 受け口が答える時だけ、手順1に録音の枠（ラベル・押す所は無効）を出す', /id="cm-rec" role="group" aria-label="録音から議事録を作る"/.test(h) && /録音（m4a・mp3 など）をこの画面へドラッグ＆ドロップ/.test(h) && /data-act="rec-make" disabled/.test(h));
+    const prevented = [];
+    const dropEv = (f) => ({ dataTransfer: { files: [f], types: ['Files'] }, preventDefault() { prevented.push(1); } });
+    T.ctx.recOnDrop_(dropEv({ name: 'メモ.txt', size: 10 }));
+    t('19-3 録音でないファイルは受けずに知らせる（ブラウザで開かせない）', T.ctx.recSt.file === null && /録音のファイル/.test(T.ctx.recSt.msg) && prevented.length === 1);
+    T.ctx.recOnDrop_(dropEv({ name: 'a.m4a', size: 200 * 1024 * 1024 + 1 }));
+    t('19-3 200MB を超える録音は受けない', T.ctx.recSt.file === null && /200MB/.test(T.ctx.recSt.msg));
+    const f = { name: '2026-12-02_' + EVIL + '.m4a', size: 1000, type: 'audio/mp4' };
+    T.ctx.recOnDrop_(dropEv(f));
+    h = T.ctx.editorHtml_(T.ctx.ed, T.ctx.cur);
+    t('19-4 落とした録音の名前を esc して出し、［議事録を作る］を押せる', T.ctx.recSt.file === f && !bad(h) && /data-act="rec-make">議事録を作る/.test(h));
+    await T.ctx.recMake_(); await settle(); await settle();
+    const post = sentRec.find((x) => /\/jobs$/.test(x.url));
+    t('19-5 録音は受け口へだけ送る（名前は URL でなく見出しに・本文は録音そのもの）', post && post.o.method === 'POST' && post.o.body === f && post.o.headers['X-File-Name'] === encodeURIComponent(f.name) && sentRec.every((x) => x.url.indexOf('http://127.0.0.1:47821/') === 0));
+    t('19-6 できた文を貼り付けと同じ道で各欄へ振り分ける', T.ctx.ed.rec.conclusion === '録音から作った結論' && T.ctx.recSt.file === null && T.ctx.recSt.busy === false, T.ctx.ed.rec);
+    t('19-6 できた文と録音を端末に書かない', T.writes.every((w) => (w[1] === 'remove' && w[2] === 'cm_open_meeting') || (w[2] && /cm_menu_due/.test(String(w[2])))), T.writes);
+    const E = await mk((url) => /\/ping$/.test(url) ? json(200, { ok: true }) : /\/jobs$/.test(url) ? json(202, { job: 'abcdefghijklmnopqrstuvwx' }) : json(200, { state: 'error', msg: 'NotebookLM のログインが切れています。' + EVIL }));
+    E.ctx.recOnDrop_(dropEv({ name: 'b.m4a', size: 10 }));
+    await E.ctx.recMake_(); await settle(); await settle();
+    h = E.ctx.editorHtml_(E.ctx.ed, E.ctx.cur);
+    t('19-7 受け口の断り（ログイン切れなど）は枠の中に職員向けの文で出す（esc を通す）', /ログインが切れています/.test(E.ctx.recSt.msg) && E.ctx.recSt.err && !bad(h) && E.ctx.recSt.busy === false);
+    const B = await mk((url) => /\/ping$/.test(url) ? json(200, { ok: true }) : json(409, { error: 'busy', msg: 'ほかの録音の議事録を作っています。' }));
+    B.ctx.recOnDrop_(dropEv({ name: 'c.m4a', size: 10 }));
+    await B.ctx.recMake_(); await settle();
+    t('19-8 受け口が受け付けない時（1度に1件）は理由を出し、録音は枠に残す', /ほかの録音/.test(B.ctx.recSt.msg) && B.ctx.recSt.file && B.ctx.recSt.busy === false);
+    let release;
+    const M = await mk((url) => /\/ping$/.test(url) ? json(200, { ok: true }) : /\/jobs$/.test(url) ? json(202, { job: 'abcdefghijklmnopqrstuvwx' }) : new Promise((ok) => { release = () => ok({ ok: true, status: 200, json: () => Promise.resolve({ state: 'done', text: '◆結論：遅れて届いた' }) }); }));
+    M.ctx.recOnDrop_(dropEv({ name: 'd.m4a', size: 10 }));
+    const pr = M.ctx.recMake_(); await settle();
+    const e0 = M.ctx.ed; M.ctx.ed = Object.assign({}, e0); release(); await pr; await settle();
+    t('19-9 作っている間に別の記録へ移ったら入れず、結果のファイルから開くよう知らせる', M.ctx.ed.rec.conclusion !== '遅れて届いた' && e0.rec.conclusion !== '遅れて届いた' && /別の記録へ移った/.test(M.ctx.recSt.msg));
+    t('19-10 CSP の印でこの画面だけ受け口へつなげる', /<meta name="su-csp-connect" content="local-minutes">/.test(HTML) && /connect-src[^;"]*http:\/\/127\.0\.0\.1:47821/.test(HTML));
   }
 
   say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
