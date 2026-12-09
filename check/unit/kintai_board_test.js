@@ -145,6 +145,9 @@ function runBoard(cfg, calls, pendRows) {
 
   t('移動距離の添え書き: 月の合計をまとめて出せると書く・ほかの項目は空', /月の合計/.test(B.hintOf('dist')) && /二重/.test(B.hintOf('dist')) && B.hintOf('checkup') === '' && B.hintOf('__proto__') === '');
 
+  t('選択肢に移動距離が無くても、出した申請の行は名前で書く', B.valueText({ code: 'dist', qty: 12.3 }, []) === '移動距離 12.3 km');
+  t('許可の無い移動距離の断りの文', /許可/.test(B.xrErr('noperm')));
+
   say('\n合格 ' + ok + ' / 不合格 ' + ng);
   process.exit(ng ? 1 : 0);
 })();

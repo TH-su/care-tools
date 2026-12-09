@@ -112,6 +112,7 @@
     var it = itemOf(items, r && r.code);
     var v = { qty: r && r.qty != null ? +r.qty : null, minutes: r && r.minutes != null ? +r.minutes : null };
     if (it) return X.label(it, it.kind === 'time' ? v.minutes : v.qty);
+    if (r && r.code === 'dist' && v.qty != null) return '移動距離 ' + v.qty + ' km';   /* 許可の無い人には選択肢に移動距離が無い（0192）ので、出した申請の行は名前で書く（コードを出さない） */
     return String((r && r.code) || '') + ' ' + (v.minutes != null ? v.minutes + '分' : v.qty != null ? String(v.qty) : '');
   }
   /* 項目ごとの添え書き（移動距離は施設の外の訪問の燃料代に使う・月の合計をまとめて出せる・本人指示 2026-12-09・文は仮置き） */
@@ -130,7 +131,8 @@
     toomany: '承認待ちの補助項目の申請が多すぎます（20件まで）。承認されるのを待ってから出してください。',
     exists: '同じ日・同じ項目の承認待ちの申請がもうあります。直す時は、前の申請を取り下げてから出してください。',
     reason: '理由は194字までです。', conflict: 'この申請は、もう承認・差し戻しされたか取り下げてあります。一覧を読み直しました。',
-    notfound: '申請が見つかりませんでした。一覧を読み直しました。'
+    notfound: '申請が見つかりませんでした。一覧を読み直しました。',
+    noperm: '移動距離は、事務所が許可した人だけが申請できます。事務所に伝えてください。'
   };
   function xrErr(code) { return XR_ERR[code] || null; }
 

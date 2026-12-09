@@ -2101,7 +2101,7 @@
     var raw = rawCfg(), c = AL.cleanConfig(raw), saved = Array.isArray(raw.allowItems), ex = exOn();   /* 補助項目の関数がまだ無い DB では、補助項目に触れる文を出さない（その欄はどこにも出さない決まり） */
     var h = '<div style="grid-column:1/-1;min-width:0" class="no-print" id="als-box"><h2 style="font-size:16px;margin:14px 0 8px">手当の単価と対象</h2>' +
       '<p class="help">打刻と予定から、手当を月分ごとに数えます（タブ「手当」）。早出・遅出は実際に働いた時刻で決めます。<br>夜勤手当＝働いた夜勤1回ごと（夜勤専従の人は数えない）。早遅手当＝夜勤でない勤務のうち、早出の境目以前に始まった勤務と遅出の境目以後に終わった勤務を、1日に早出1回・遅出1回まで（個人の月で「早遅手当」の✔︎を外した日は数えない）。<br>' +
-      '通勤手当＝実際に働いた日数×1日の往復の距離×1kmの単価（有給だけの日' + (ex ? 'と、補助項目「健診通勤手当なし」の日' : '') + 'は数えない・距離の無い人は日数だけ）。<br>年末年始出勤＝12/31〜1/3 に働いた日。日曜出勤＝日曜に働いた日（日曜の数え方が「日数」の人）。日曜出勤（時間）＝日曜に働いた時間（「時間」の人・予定の無い勤務は freee と同じく出勤を30分単位で切り上げ・退勤を30分単位で切り捨て、6時間を超える時だけ休憩1時間を引く・円未満は月の合計で切り上げ）。<br>' + (ex ? '移動距離＝補助項目「移動距離」の月の合計 km（円未満は切り上げ）。' : '') + '日付は勤務の日（夜勤は入りの日）で数えます。' +
+      '通勤手当＝実際に働いた日数×1日の往復の距離×1kmの単価（有給だけの日' + (ex ? 'と、補助項目「健診通勤手当なし」の日' : '') + 'は数えない・距離の無い人は日数だけ）。<br>年末年始出勤＝12/31〜1/3 に働いた日。日曜出勤＝日曜に働いた日（日曜の数え方が「日数」の人）。日曜出勤（時間）＝日曜に働いた時間（「時間」の人・予定の無い勤務は freee と同じく出勤を30分単位で切り上げ・退勤を30分単位で切り捨て、6時間を超える時だけ休憩1時間を引く・円未満は月の合計で切り上げ）。<br>' + (ex ? '移動距離＝補助項目「移動距離」の月の合計 km（円未満は切り上げ）。本人のスマホから移動距離を申請できるのは、下の表の「移動距離の申請」に✔︎を付けた人だけです。' : '') + '日付は勤務の日（夜勤は入りの日）で数えます。' +
       '<br>早遅手当なしの人は、早遅手当だけを数えません。freee から月の集計を取り込んだ人は給与へ渡す額に数えず、タブ「手当」に打刻から数えた参考の額だけを出します。締めると、その月分の額は締めた時の控えに固まり、後から単価を変えても変わりません。</p>' +
       (saved ? '' : '<p class="help"><b>まだ保存していません。下は初めの案です。「手当の設定を保存する」を押すと決まり、個人の月で「早遅手当」の✔︎を外せるようになります' + (ex ? '（補助項目に「早遅手当なし」の印が足されます）' : '') + '。</b></p>') +
       '<span class="tw" style="display:block"><table><thead><tr><th>手当</th><th>単価（円）</th><th>使う</th></tr></thead><tbody>' +
@@ -2113,7 +2113,7 @@
       '<div class="row"><label>早出の境目 <input type="time" class="k5" id="als-early" step="60" value="' + alHmIn(c.early) + '"> 以前に始まる勤務</label>' +
       '<label>遅出の境目 <input type="time" class="k5" id="als-late" step="60" value="' + alHmIn(c.late) + '"> 以後に終わる勤務</label></div>';
     var list = staffSorted().filter(function (s) { return s.active !== false; }), sb = C.cleanStaffBreak ? (C.cleanStaffBreak(raw.staffBreak) || {}) : {};
-    h += '<span class="tw" style="display:block"><table><thead><tr><th>職員</th><th>対象外</th><th>夜勤専従</th><th>早遅手当なし</th><th>休憩（分）<br><span class="help">本人の希望で長く取る人だけ・働いた時間に効く</span></th><th>日曜の数え方（既定はパート・臨時・アルバイトが時間、ほかは日数）</th><th>通勤の距離（km・1日の往復）</th></tr></thead><tbody>' +
+    h += '<span class="tw" style="display:block"><table><thead><tr><th>職員</th><th>対象外</th><th>夜勤専従</th><th>早遅手当なし</th><th>休憩（分）<br><span class="help">本人の希望で長く取る人だけ・働いた時間に効く</span></th><th>日曜の数え方（既定はパート・臨時・アルバイトが時間、ほかは日数）</th><th>通勤の距離（km・1日の往復）</th>' + (ex ? '<th>移動距離の申請<br><span class="help">施設の外へ訪問する人だけ</span></th>' : '') + '</tr></thead><tbody>' +
       list.map(function (s, i) {
         var o = c.staff[s.staff_id] || {}, nm = dispName(s);
         return '<tr><td>' + esc(nm) + '</td>' +
@@ -2122,8 +2122,9 @@
           '<td><label style="white-space:nowrap"><input type="checkbox" id="als-h-' + i + '"' + (o.noHayaoso ? ' checked' : '') + '> 早遅手当なし</label></td>' +
           '<td><input type="text" class="k5" id="als-b-' + i + '" inputmode="numeric" autocomplete="off" style="width:5em" value="' + esc(sb[s.staff_id] != null ? sb[s.staff_id] : '') + '" aria-label="' + esc(nm) + 'さんの休憩（分・本人の希望で長く取る時だけ）"> 分</td>' +
           '<td><select class="k5" id="als-s-' + i + '" aria-label="' + esc(nm) + 'さんの日曜の数え方">' + AL_SUN.map(function (x) { return '<option value="' + x[0] + '"' + ((o.sunday || '') === x[0] ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join('') + '</select></td>' +
-          '<td><input type="text" class="k5" id="als-k-' + i + '" inputmode="decimal" autocomplete="off" style="width:6em" value="' + esc(o.km != null ? o.km : '') + '" aria-label="' + esc(nm) + 'さんの通勤の距離（km・1日の往復）"> km</td></tr>';
-      }).join('') + (list.length ? '' : '<tr><td colspan="7" class="empty">勤怠の職員がいません</td></tr>') + '</tbody></table></span>' +
+          '<td><input type="text" class="k5" id="als-k-' + i + '" inputmode="decimal" autocomplete="off" style="width:6em" value="' + esc(o.km != null ? o.km : '') + '" aria-label="' + esc(nm) + 'さんの通勤の距離（km・1日の往復）"> km</td>' +
+          (ex ? '<td><label style="white-space:nowrap"><input type="checkbox" id="als-d-' + i + '"' + (o.distOk ? ' checked' : '') + ' aria-label="' + esc(nm) + 'さんが自分のスマホから移動距離を申請できる"> 申請できる</label></td>' : '') + '</tr>';
+      }).join('') + (list.length ? '' : '<tr><td colspan="' + (ex ? 8 : 7) + '" class="empty">勤怠の職員がいません</td></tr>') + '</tbody></table></span>' +
       '<div class="row"><button type="button" class="btn sm k5 pri" data-act="als-save"' + (isAdmin() ? '' : ' disabled') + '>手当の設定を保存する</button> <span class="help">上のほかの設定の欄も一緒に保存します（下の「設定を保存する」と同じ）。距離が空の人は、通勤手当を日数だけ数えます。</span></div></div>';
     return h;
   }
@@ -2146,6 +2147,7 @@
       if ($('als-n-' + i).checked) o.none = true;
       if ($('als-o-' + i).checked) o.nightOnly = true;
       if ($('als-h-' + i) && $('als-h-' + i).checked) o.noHayaoso = true;
+      if ($('als-d-' + i) ? $('als-d-' + i).checked : !!(cur[sid] && cur[sid].distOk)) o.distOk = true;   /* 欄が無い時（補助項目の関数の無い DB）は今の印のまま */
       if (AL.SUNDAY_MODES.indexOf(sun) >= 0) o.sunday = sun;
       if (km !== '') {
         if (!/^\d+(\.\d)?$/.test(km) || +km <= 0 || +km > AL.KM_MAX) bad.push(nameOf(sid) + ' さんの通勤の距離（0.1〜' + AL.KM_MAX + ' km・小数は1桁まで）');
