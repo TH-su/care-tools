@@ -169,13 +169,21 @@ console.log('\n— 3. 締め —');
     }
 
     console.log('\n— 5. 設定の保存 —');
-    const put = (vals, exs, cur, ex) => new Function('AL', 'EX', 'CUR', 'VALS', 'window', `
-      function rawCfg() { return CUR; } function readAlSet() { return VALS; }
+    const put = (vals, exs, cur, ex, sb) => new Function('AL', 'EX', 'CUR', 'VALS', 'window', 'SB', `
+      function rawCfg() { return CUR; } function readAlSet() { return VALS; } function sbRead() { return SB || null; }
       ${fnSrc('alPutInto')}
-      var out = JSON.parse(JSON.stringify(CUR)); var msg = alPutInto(out, ${exs ? 'JSON.parse(' + JSON.stringify(JSON.stringify(exs)) + ')' : 'null'}, false); return { msg: msg, out: out };`)(AL, ex === undefined ? EX : ex, cur, vals, { KintaiHoliday: H });
+      var out = JSON.parse(JSON.stringify(CUR)); var msg = alPutInto(out, ${exs ? 'JSON.parse(' + JSON.stringify(JSON.stringify(exs)) + ')' : 'null'}, false); return { msg: msg, out: out };`)(AL, ex === undefined ? EX : ex, cur, vals, { KintaiHoliday: H }, sb);
     const v0 = { vals: AL.toConfig(AL.cleanConfig({})), bad: [] };
     const p0 = put(null, null, { foo: 1 });
     t('触っていない時は何も足さない（今の設定のまま）', p0.msg === '' && JSON.stringify(p0.out) === '{"foo":1}');
+    const pb = put(null, null, { foo: 1 }, undefined, { val: { s01: 120 }, bad: [] });
+    t('休憩の欄だけを直した保存は staffBreak だけを足し、手当の鍵（allowItems・extraItems）を決めない', pb.msg === '' && JSON.stringify(pb.out) === '{"foo":1,"staffBreak":{"s01":120}}', pb.out);
+    const pc = put(null, null, { foo: 1, staffBreak: { s01: 120 } }, undefined, { val: null, bad: [] });
+    t('休憩の欄を全部空にした保存は staffBreak の鍵を外す', pc.msg === '' && JSON.stringify(pc.out) === '{"foo":1}', pc.out);
+    const pd = put(null, null, { foo: 1, staffBreak: { s01: 120 } });
+    t('休憩の欄を触らない保存は今の staffBreak を残す', JSON.stringify(pd.out) === '{"foo":1,"staffBreak":{"s01":120}}', pd.out);
+    const pe = put(null, null, { foo: 1 }, undefined, { val: null, bad: ['x'] });
+    t('休憩の欄に形の違う値がある時は保存しない', /人ごとの休憩を入れ直してください/.test(pe.msg));
     const p1 = put(v0, null, { foo: 1 });
     t('触った時は手当の鍵と、補助項目の定義（初めの案）に早遅手当なしの印を足す', p1.msg === '' && Array.isArray(p1.out.allowItems) && p1.out.allowEarly === '7:00' && p1.out.extraItems.some((x) => x.code === 'hayaoso_off' && x.active) && p1.out.extraItems.length === EX.EXTRA_ITEMS_DEFAULT.length + 1 && p1.out.foo === 1, p1);
     const p2 = put(v0, { items: [{ code: 'dist', name: '移動距離', kind: 'number', unit: 'km', decimals: 1, active: true }] }, { extraItems: EX.EXTRA_ITEMS_DEFAULT });
@@ -190,7 +198,7 @@ console.log('\n— 3. 締め —');
     const p6 = put(v0, null, { foo: 1 }, null);
     t('補助項目の部品が無い時は定義を作らない（印だけの一覧にしない）', p6.msg === '' && !('extraItems' in p6.out));
     t('saveSettings は手当の欄を送る前に確かめ、止める理由があれば送らない', /var alErr = typeof alPutInto === 'function' && typeof AL !== 'undefined' && AL \? alPutInto\(outCfg, exs, !!alForce\) : '';\n\s*if \(alErr\) \{ alert\(alErr\); return; \}\n\s*busy = true;/.test(K));
-    t('欄を触った印（als-）と「手当の設定を保存する」', /if \(id && id\.indexOf\('als-'\) === 0\) alTouched = true;/.test(K) && /else if \(a === 'als-save'\) saveSettings\(b, true\);/.test(K) && /alTouched = false;   \/\* 描き直したら/.test(fnSrc('alSetHtml')));
+    t('欄を触った印（als-）と「手当の設定を保存する」', /if \(id && id\.indexOf\('als-'\) === 0\) alTouched = true;/.test(K) && /else if \(a === 'als-save'\) saveSettings\(b, true\);/.test(K) && /alTouched = false; sbTouched = false;   \/\* 描き直したら/.test(fnSrc('alSetHtml')));
     t('手当の欄は設定の欄（#g-set）の中', (() => { const ps = fnSrc('paintSettings'); const i = ps.indexOf('h += alSetHtml();'); return i > ps.indexOf('<form id="g-set"') && i < ps.indexOf("'</form>'"); })());
 
     console.log('\n— 6. 早遅手当なしの人・取り込んだ月分の参考（2026-12-09）—');
@@ -200,6 +208,7 @@ console.log('\n— 3. 締め —');
     t('参考の額は合計に足さず「（参考）」と出す', /if \(!a\.ref\) sums\[it\.code\]/.test(fnSrc('paintAllow')) && /（参考）/.test(fnSrc('paintAllow')) && /参考の' \+ refN \+ '人を除く/.test(fnSrc('paintAllow')));
     t('日の行の早遅手当の✔︎は参考の人に出さず、早遅手当なしの人は付いた印を外す時だけ出す', /if \(a\.ref\) return '';/.test(fnSrc('alDayChk')) && /if \(!d\.off && res\.cfg\.staff\[sid\] && res\.cfg\.staff\[sid\]\.noHayaoso\) return '';/.test(fnSrc('alDayChk')));
     t('alLive を使う所は表（alTable）と日の✔︎（alDayChk）だけ（参考の額をほかへ広げない）', (K.match(/alLive\(\)/g) || []).length === 3 && /alLive\(\)/.test(fnSrc('alTable')) && /alLive\(\)/.test(fnSrc('alDayChk')));
+    t('人ごとの休憩の欄（als-b-）は手当の鍵と別に読み（sbRead・触った印 sbTouched）、休憩だけを直した保存で手当の鍵を決めない', /id="als-b-' \+ i \+ '"/.test(fnSrc('alSetHtml')) && /sbTouched \|\| force/.test(K.slice(K.indexOf('  function sbRead('), K.indexOf('  function alPutInto('))) && /for \(k in sb0\) sbk\[k\] = sb0\[k\];/.test(K) && !/staffBreak/.test(fnSrc('readAlSet')) && /indexOf\('als-b-'\) === 0\) sbTouched = true;   [^\n]*\n\s*else if \(id && id\.indexOf\('als-'\) === 0\) alTouched = true;/.test(K) && /if \(sb\) \{ if \(sb\.val\) outCfg\.staffBreak = sb\.val; else delete outCfg\.staffBreak; \}/.test(fnSrc('alPutInto')));
     t('CSV（手当）は参考の額を書き出さない（0 のまま）', /a = e\.a\.ref \? \{ items: \{\}, total: 0 \} : e\.a;/.test(fnSrc('alCsv')));
     console.log('\n' + pass + ' 件合格 / ' + fail + ' 件不合格');
     if (fail) process.exit(1);

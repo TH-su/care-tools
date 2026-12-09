@@ -590,5 +590,33 @@ console.log('\n— 9. v4 手で入れた有休の使用（leave_uses・L8） —
   t('タイミー枠の通所の行の数字は警告に出ない', !r2.warnings.some((w) => w.staff_id === 'sTm1' && w.date === '2026-12-01'), r2.warnings);
 }
 
+console.log('\n— 人ごとの休憩（本人の希望で長く取る人・2026-12-09 本人指示）—');
+{
+  const d0 = YM + '-08';
+  const rows = sched({ 8: '遅' }, { 8: '遅' }).rows;
+  const pun = [P('sT01', 'in', d0, '11:45'), P('sT01', 'out', d0, '21:03'), P('sT02', 'in', d0, '11:45'), P('sT02', 'out', d0, '21:03')];
+  const m0 = month(rows, pun), m1 = month(rows, pun, [], { staffBreak: { sT01: 120 } });
+  const b0 = dayOf(m0, 'sT01', d0), b1 = dayOf(m1, 'sT01', d0), o1 = dayOf(m1, 'sT02', d0);
+  t('遅番 12:00〜21:00: 既定は休憩1時間で8時間', b0.workMin === 480, b0.workMin);
+  t('休憩120分の人は7時間（ほかの人は8時間のまま）', b1.workMin === 420 && o1.workMin === 480, [b1.workMin, o1.workMin]);
+  t('fillConfig は形の正しい人だけ残し、無い時は鍵を作らない', JSON.stringify(C.fillConfig({ staffBreak: { sT01: 120, sT02: 500, 'x y': 60, sT03: 1.5 } }).staffBreak) === '{"sT01":120}' && !('staffBreak' in C.fillConfig({})) && !('staffBreak' in C.fillConfig({ staffBreak: { a: -1 } })));
+  const short = month(sched({ 9: '9-15' }).rows, [P('sT01', 'in', YM + '-09', '9:00'), P('sT01', 'out', YM + '-09', '15:00')], [], { staffBreak: { sT01: 120 } });
+  t('6時間ちょうどは休憩120分の人でも引かない', dayOf(short, 'sT01', YM + '-09').workMin === 360, dayOf(short, 'sT01', YM + '-09').workMin);
+  const nm = month(sched({ 10: '(21', 11: '8)' }).rows, [P('sT01', 'in', YM + '-10', '21:00'), P('sT01', 'out', YM + '-11', '8:00')]);
+  const nb = month(sched({ 10: '(21', 11: '8)' }).rows, [P('sT01', 'in', YM + '-10', '21:00'), P('sT01', 'out', YM + '-11', '8:00')], [], { staffBreak: { sT01: 0 } });
+  const ot = month(rows, [P('sT01', 'in', d0, '11:50'), P('sT01', 'out', d0, '22:00')], [{ staff_id: 'sT01', work_date: d0, overtime_ok: true }], { staffBreak: { sT01: 120 } });
+  const otb = dayOf(ot, 'sT01', d0);
+  t('休憩120分の人は所定も7時間で、予定の終わりの後に認めた1時間は残業に数える', otb.workMin === 480 && otb.schedWorkMin === 420 && otb.blocks[0].overtimeMin === 60, [otb.workMin, otb.schedWorkMin, otb.blocks[0].overtimeMin]);
+  const ns = month([], [P('sT01', 'in', YM + '-12', '9:00'), P('sT01', 'out', YM + '-12', '18:00')], [], { staffBreak: { sT01: 120 } });
+  t('予定の無い勤務は人ごとの休憩を当てない（シフトの休憩の決まりのまま）', dayOf(ns, 'sT01', YM + '-12').workMin === 480, dayOf(ns, 'sT01', YM + '-12').workMin);
+  const ed = month(rows, pun, [{ staff_id: 'sT01', work_date: d0, break_min: 30 }], { staffBreak: { sT01: 120 } });
+  t('事務所が日の休憩を直した日はその値が先', dayOf(ed, 'sT01', d0).workMin === 510, dayOf(ed, 'sT01', d0).workMin);
+  const pl = month(sched({ 15: '有', 16: '有' }, { 15: '有' }).rows, [], [], { staffBreak: { sT01: 120 } });
+  t('休憩120分の人のシフトの有休1日は7時間（ほかの人は8時間のまま）', dayOf(pl, 'sT01', YM + '-15').paidMin === 420 && dayOf(pl, 'sT02', YM + '-15').paidMin === 480 && sumOf(pl, 'sT01').paidDays === 2, [dayOf(pl, 'sT01', YM + '-15').paidMin, dayOf(pl, 'sT02', YM + '-15').paidMin, sumOf(pl, 'sT01').paidDays]);
+  const pl0 = month(sched({ 15: '有' }).rows, [], []);
+  t('鍵の無い時の有休1日は今までどおり8時間', dayOf(pl0, 'sT01', YM + '-15').paidMin === 480);
+  t('夜勤の休憩は人ごとの休憩で変えない', dayOf(nm, 'sT01', YM + '-10').workMin === dayOf(nb, 'sT01', YM + '-10').workMin);
+}
+
 console.log(`\n${pass} 件合格 / ${fail} 件不合格`);
 process.exit(fail ? 1 : 0);

@@ -1978,7 +1978,7 @@
    * 早遅手当を付けない日（入職直後の同行など）は補助項目の印 hayaoso_off（個人の月の日の行の「早遅手当」の✔︎で付け外し・手で入れる補助項目には出さない）。
    * タブ「手当」は締めていない月分は今の設定と補助項目で数え、締めた月分は締めた時の控え（snapshot の allow・allowCfg）をそのまま出す。
    * 締める時は補助項目を読み直して数え、控えに固める（読めない時は締めない）。画面の中だけで、端末に残さない */
-  var alMemo = null, alTouched = false;
+  var alMemo = null, alTouched = false, sbTouched = false;
   function alSyncTab() {
     if (!AL) return;
     var nav = document.querySelector('.tabs'); if (!nav) return;
@@ -2097,7 +2097,7 @@
   function alHmIn(n) { return ('0' + Math.floor(n / 60)).slice(-2) + ':' + ('0' + (n % 60)).slice(-2); }
   function alSetHtml() {
     if (!AL) return '';
-    alTouched = false;   /* 描き直したら触っていない状態から */
+    alTouched = false; sbTouched = false;   /* 描き直したら触っていない状態から */
     var raw = rawCfg(), c = AL.cleanConfig(raw), saved = Array.isArray(raw.allowItems), ex = exOn();   /* 補助項目の関数がまだ無い DB では、補助項目に触れる文を出さない（その欄はどこにも出さない決まり） */
     var h = '<div style="grid-column:1/-1;min-width:0" class="no-print" id="als-box"><h2 style="font-size:16px;margin:14px 0 8px">手当の単価と対象</h2>' +
       '<p class="help">打刻と予定から、手当を月分ごとに数えます（タブ「手当」）。早出・遅出は実際に働いた時刻で決めます。<br>夜勤手当＝働いた夜勤1回ごと（夜勤専従の人は数えない）。早遅手当＝夜勤でない勤務のうち、早出の境目以前に始まった勤務と遅出の境目以後に終わった勤務を、1日に早出1回・遅出1回まで（個人の月で「早遅手当」の✔︎を外した日は数えない）。<br>' +
@@ -2112,17 +2112,18 @@
       }).join('') + '</tbody></table></span>' +
       '<div class="row"><label>早出の境目 <input type="time" class="k5" id="als-early" step="60" value="' + alHmIn(c.early) + '"> 以前に始まる勤務</label>' +
       '<label>遅出の境目 <input type="time" class="k5" id="als-late" step="60" value="' + alHmIn(c.late) + '"> 以後に終わる勤務</label></div>';
-    var list = staffSorted().filter(function (s) { return s.active !== false; });
-    h += '<span class="tw" style="display:block"><table><thead><tr><th>職員</th><th>対象外</th><th>夜勤専従</th><th>早遅手当なし</th><th>日曜の数え方（既定はパート・臨時・アルバイトが時間、ほかは日数）</th><th>通勤の距離（km・1日の往復）</th></tr></thead><tbody>' +
+    var list = staffSorted().filter(function (s) { return s.active !== false; }), sb = C.cleanStaffBreak ? (C.cleanStaffBreak(raw.staffBreak) || {}) : {};
+    h += '<span class="tw" style="display:block"><table><thead><tr><th>職員</th><th>対象外</th><th>夜勤専従</th><th>早遅手当なし</th><th>休憩（分）<br><span class="help">本人の希望で長く取る人だけ・働いた時間に効く</span></th><th>日曜の数え方（既定はパート・臨時・アルバイトが時間、ほかは日数）</th><th>通勤の距離（km・1日の往復）</th></tr></thead><tbody>' +
       list.map(function (s, i) {
         var o = c.staff[s.staff_id] || {}, nm = dispName(s);
         return '<tr><td>' + esc(nm) + '</td>' +
           '<td><label style="white-space:nowrap"><input type="checkbox" id="als-n-' + i + '" data-sid="' + esc(s.staff_id) + '"' + (o.none ? ' checked' : '') + '> 対象外</label></td>' +
           '<td><label style="white-space:nowrap"><input type="checkbox" id="als-o-' + i + '"' + (o.nightOnly ? ' checked' : '') + '> 夜勤専従</label></td>' +
           '<td><label style="white-space:nowrap"><input type="checkbox" id="als-h-' + i + '"' + (o.noHayaoso ? ' checked' : '') + '> 早遅手当なし</label></td>' +
+          '<td><input type="text" class="k5" id="als-b-' + i + '" inputmode="numeric" autocomplete="off" style="width:5em" value="' + esc(sb[s.staff_id] != null ? sb[s.staff_id] : '') + '" aria-label="' + esc(nm) + 'さんの休憩（分・本人の希望で長く取る時だけ）"> 分</td>' +
           '<td><select class="k5" id="als-s-' + i + '" aria-label="' + esc(nm) + 'さんの日曜の数え方">' + AL_SUN.map(function (x) { return '<option value="' + x[0] + '"' + ((o.sunday || '') === x[0] ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join('') + '</select></td>' +
           '<td><input type="text" class="k5" id="als-k-' + i + '" inputmode="decimal" autocomplete="off" style="width:6em" value="' + esc(o.km != null ? o.km : '') + '" aria-label="' + esc(nm) + 'さんの通勤の距離（km・1日の往復）"> km</td></tr>';
-      }).join('') + (list.length ? '' : '<tr><td colspan="6" class="empty">勤怠の職員がいません</td></tr>') + '</tbody></table></span>' +
+      }).join('') + (list.length ? '' : '<tr><td colspan="7" class="empty">勤怠の職員がいません</td></tr>') + '</tbody></table></span>' +
       '<div class="row"><button type="button" class="btn sm k5 pri" data-act="als-save"' + (isAdmin() ? '' : ' disabled') + '>手当の設定を保存する</button> <span class="help">上のほかの設定の欄も一緒に保存します（下の「設定を保存する」と同じ）。距離が空の人は、通勤手当を日数だけ数えます。</span></div></div>';
     return h;
   }
@@ -2159,9 +2160,27 @@
     return { vals: vals, bad: bad };
   }
   /* 設定の保存（saveSettings）に手当の鍵を足す。足した時は「早遅手当なし」の印を補助項目の定義に入れ（同じ保存で送る）、設定の大きさ（8KB）を確かめる。返す: 止める理由の文（'' は送ってよい） */
+  /* 人ごとの休憩の欄（als-b-）を読む。手当の単価と対象とは別に扱い、休憩だけを直した保存で手当の鍵を決めない（反証レビュー 2026-12-09）。
+     返す: null（欄が無い・触っていない）か { val: {職員ID: 分}|null, bad } */
+  function sbRead(force) {
+    if (!C.cleanStaffBreak || !$('als-box') || !(sbTouched || force)) return null;
+    var bad = [], sbk = {}, k, sb0 = C.cleanStaffBreak(rawCfg().staffBreak) || {};
+    for (k in sb0) sbk[k] = sb0[k];   /* 表に出ない人（休止中）の休憩も消さない */
+    for (var i = 0; $('als-n-' + i); i++) {
+      var sid = $('als-n-' + i).getAttribute('data-sid'), bv = $('als-b-' + i) ? String($('als-b-' + i).value || '').trim() : '';
+      if (!$('als-b-' + i)) continue;
+      if (bv === '') delete sbk[sid];
+      else if (!/^\d+$/.test(bv) || +bv > 480) bad.push(nameOf(sid) + ' さんの休憩（0〜480 の整数の分）');
+      else sbk[sid] = +bv;
+    }
+    return { val: C.cleanStaffBreak(sbk), bad: bad };
+  }
   function alPutInto(outCfg, exs, force) {
+    var sb = sbRead(force);
+    if (sb && sb.bad.length) return '人ごとの休憩を入れ直してください: ' + sb.bad.join('、');
+    if (sb) { if (sb.val) outCfg.staffBreak = sb.val; else delete outCfg.staffBreak; }
     var al = readAlSet(force);
-    if (!al) return '';
+    if (!al) return sb && JSON.stringify(outCfg).length > 7000 ? '設定に入る量を超えます。人ごとの休憩を入れた人が多すぎないか確かめてください。' : '';
     if (al.bad.length) return '手当の欄を入れ直してください: ' + al.bad.join('、');
     for (var k in al.vals) outCfg[k] = al.vals[k];
     if (EX) {
@@ -4183,7 +4202,8 @@
     document.addEventListener('change', function (e) {
       var id = e.target && e.target.id;
       if (e.target && e.target.getAttribute && e.target.getAttribute('data-al-day') === '1') { alDayToggle(e.target); return; }   /* 個人の月の「早遅手当」の✔︎（2026-12-08） */
-      if (id && id.indexOf('als-') === 0) alTouched = true;   /* 設定の「手当の単価と対象」を触った */
+      if (id && id.indexOf('als-b-') === 0) sbTouched = true;   /* 人ごとの休憩（手当の鍵は決めない） */
+      else if (id && id.indexOf('als-') === 0) alTouched = true;   /* 設定の「手当の単価と対象」を触った */
       if (id && id.indexOf('vw-') === 0) { if (typeof VW !== 'undefined' && VW) VW.change(e, vwCtx()); return; }   /* 年別・事業所別・休日（2026-11-25） */
       if (id && id.indexOf('ct-') === 0) { if ((typeof CT !== 'undefined' && CT)) CT.change(e, ctCtx()); return; }   /* 資格の期限（2026-11-25） */
       if (id === 'g-date') { selDate = e.target.value; paint(); }
@@ -4215,7 +4235,8 @@
       if (id && id.indexOf('ct-') === 0 && (typeof CT !== 'undefined' && CT)) CT.keep(e);   /* 資格の書きかけを描き直しで消さない */
       if (id === 'fi-reason' && fiSt) fiSt.reason = e.target.value;   /* 描き直しで書いた理由を消さない（画面の中だけ） */
       if (id && id.indexOf('ex-s-') === 0) exTouched = true;   /* 段A1: 設定の「補助項目」の欄に書いた（反証レビュー 2026-11-25 M3） */
-      if (id && id.indexOf('als-') === 0) alTouched = true;   /* 設定の「手当の単価と対象」に書いた */
+      if (id && id.indexOf('als-b-') === 0) sbTouched = true;   /* 人ごとの休憩に書いた */
+      else if (id && id.indexOf('als-') === 0) alTouched = true;   /* 設定の「手当の単価と対象」に書いた */
       /* 0111: 予定の窓で始業・終業を変えたら、前の予定から入れた休憩は空に戻す（いつもの決まりで決め直す。手で入れた休憩は残す） */
       if ((id === 'sc-start' || id === 'sc-end') && dlgCtx && dlgCtx.mode === 'sched' && dlgCtx.preBr && $('sc-break') && $('sc-break').value === dlgCtx.preBr) { $('sc-break').value = ''; dlgCtx.preBr = ''; }
       if (id === 'e-early-from') r = document.querySelector('#g-dlg-b input[name="e-em"][value="from"]');
