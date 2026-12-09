@@ -6,7 +6,7 @@
  *   node check/facility_boot_e2e.mjs --settle 1500  … 開いてから待つミリ秒（既定 1500）
  *
  * facility-swap.mjs（施設の差し替えの確かめ）は、ログインしていない・データの無い端末で開くだけなので、事務所向けの画面は覆い（SUAppGate）で
- * 止まり、階・営業曜日・事業所の分かれ道を通らない。この試験は、施設の導入手順の順（何も入っていない端末 → 接続設定・端末の用途・ログイン → 各画面）で
+ * 止まり、階・営業曜日・事業所の分かれ道を通らない。この試験は、施設の導入手順書の段の順（何も入っていない端末 → ログイン・端末の用途・接続設定 → 各画面）で
  * 架空の2施設目を立ち上げ、施設情報で変えた所（階・事業所・営業曜日）が画面に効いていることまで確かめる。
  *
  *   (A) 何も入っていない端末: 全画面（facility-swap.mjs の PAGES・EXTRA_PAGES＝表は二重に持たない）を開き、
@@ -21,6 +21,7 @@
  * 通信は全部横取りして偽物が答える（check/fixtures/flow.mjs の入居者マスタ GAS・統合同期 GAS・Supabase）。横取りしていない外への要求は止めて数える。
  * データはすべて架空。画面のコードは1文字も変えない。成功で exit 0、1つでも落ちたら exit 1、Chrome を起動できない等で確かめられない時は 2。
  * ・check/unit/run-all.mjs には入れない（全画面を2回開くので時間がかかる）。組み立ての軽い確かめは check/unit/facility_boot_test.js
+ * ・導入の段の一覧（BOOT_STEPS）は docs/施設の導入手順書.md・docs/施設の導入チェック表.md と同じ id・順で、端末に入れる控えはその一覧から取る（2026-12-09）
  * ・訪問の無い施設は、今の施設情報の形の確かめ（facility-secret-check.mjs）が通さないので合否に使わない（直書きの一覧は PR 本文）
  */
 import path from 'node:path';
@@ -28,10 +29,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadPlaywright, startServer, parseArgs } from './lib.mjs';
 import { PAGES, EXTRA_PAGES, profileNames, displayNames, loadProfile, SAMPLE_PROFILE_FILE } from './facility-swap.mjs';
 import * as F from './fixtures/flow.mjs';
+import { BOOT_STEPS, seededStorage } from './facility-boot-steps.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
 export const BOOT_PROFILE_FILE = path.join(HERE, 'fixtures', 'facility-profile.alt3f.mjs');
+
+/* 導入の段の一覧（BOOT_STEPS）と、導入の後の端末に入れる控え（seededStorage）は facility-boot-steps.mjs に置く（手順書・チェック表と比べる試験も同じ一覧を読む・2026-12-09） */
+export { BOOT_STEPS, seededStorage };
 
 /* ── 架空の入居者（3階建て。居室の先頭の数字が階） ──
    入居者マスタの記録は flow.mjs の12名を使い、居室だけ 101〜104・201〜204・301〜304 に置き直す */
@@ -62,7 +67,7 @@ async function makeEnv(browser, srv, { seeded }) {
         for (const [k, v] of Object.entries(s)) localStorage.setItem(k, v);
         localStorage.setItem('__boot_seeded', '1');
       } catch (e) { /* 端末の控えが使えない時は何もしない */ }
-    }, F.storage('office'));
+    }, seededStorage());
   }
   const gasBody = (req) => { if (req.method() === 'GET') return Object.fromEntries(new URL(req.url()).searchParams); try { return JSON.parse(req.postData() || '{}'); } catch (e) { return {}; } };
   const gas = (respond) => (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(respond(gasBody(route.request()))) });
