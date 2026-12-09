@@ -178,5 +178,20 @@ const rN = A.personAllow(p1, {}, inpN.sA01);
 t('補助項目「健診通勤手当なし」の日は通勤に数えない（5日→4日）', rN.items.commute.qty === 4 && rN.noCommuteDates[0] === '2026-12-01', rN.items.commute);
 t('掃除していない items だけの設定でも落ちない', (() => { try { A.personAllow(p1, { items: [] }, null); return true; } catch (e) { return false; } })());
 
+console.log('\n— 9. 早遅手当なしの人・取り込んだ月分の参考（2026-12-09 代表者「推奨どおり」）—');
+const rH = A.personAllow(p1, { allowStaff: { sA01: { noHayaoso: true, km: 12.5 } } }, null);
+t('早遅手当なしの人は早遅手当だけ数えない（夜勤・通勤は数える）', !rH.items.hayaoso && rH.items.night && rH.items.commute.amt === 625 && rH.notes.some((x) => /早遅手当なしの人/.test(x)), rH.items);
+t('早遅手当なしの印は読み直しても残り・真でない値は落とす', A.cleanConfig({ allowStaff: { sA01: { noHayaoso: true }, sA02: { noHayaoso: 'yes' } } }).staff.sA01.noHayaoso === true && !A.cleanConfig({ allowStaff: { sA02: { noHayaoso: 'yes' } } }).staff.sA02);
+t('書き戻しても早遅手当なしの印が残る', A.toConfig(A.cleanConfig({ allowStaff: { sA01: { noHayaoso: true } } })).allowStaff.sA01.noHayaoso === true);
+const pImp = Object.assign({}, p1, { sum: Object.assign({}, p1.sum, { imported: { source: 'freee_api' } }) });
+const rImp = A.personAllow(pImp, {}, null), rRef = A.personAllow(pImp, {}, null, { refImported: true });
+t('取り込んだ人は今までどおり数えない（opt なし）', rImp.imported === true && rImp.total === 0 && !rImp.ref && Object.keys(rImp.items).length === 0);
+t('参考の数え（refImported）は打刻から数え、ref の印と知らせを付ける', rRef.ref === true && rRef.imported === true && rRef.items.hayaoso.qty === 3 && rRef.total === r1.total && rRef.notes.indexOf(A.REF_NOTE) >= 0, rRef);
+const mImp = Object.assign({}, m, { people: m.people.map((x) => x.staff.staff_id === 'sA01' ? pImp : x) });
+const resRef = A.monthAllow(mImp, {}, [], { refImported: true });
+const snRef = A.stamp(C.snapshotOf(m), resRef), rowRef = snRef.rows.find((r) => r.staff_id === 'sA01');
+t('参考の額は締めの控えに固めない（imported・額0・給与へ渡さない）', rowRef.allow.imported === true && rowRef.allow.total === 0 && Object.keys(rowRef.allow.items).length === 0 && resRef.people.sA01.ref === true);
+t('控えの確かめ（sameAsSnapshot）は参考を数えず合う', A.sameAsSnapshot(rowRef, pImp, snRef.allowCfg) === true);
+
 console.log('\n合計: ' + pass + ' 件合格 / ' + fail + ' 件不合格');
 process.exit(fail ? 1 : 0);
