@@ -22,6 +22,11 @@
 !/CLAUDE.md
 # 他の施設で使い始める手順（2026-11-02・導入する側の担当者向け。施設名・事業所番号・電話は書かない）
 !/施設の導入手順.md
+# 上から順に行う導入の手順書とチェック表（2026-12-09・通しの試験の段と同じ順。check/unit/facility_onboarding_docs_test.js が確かめる）
+!/docs
+/docs/*
+!/docs/施設の導入手順書.md
+!/docs/施設の導入チェック表.md
 # PR ごとの自動チェック（2026-10-04・画素の見比べ）。.github の中も1ファイルずつ明示 opt-in
 !/.github
 /.github/*
@@ -147,6 +152,12 @@
 !/check/facility-swap.mjs
 # 架空の2施設目（3階建て・日曜営業）で全画面を最初から立ち上げる通しの試験（2026-12-08）
 !/check/facility_boot_e2e.mjs
+# 施設の導入の段の一覧（2026-12-09・通しの試験と導入の手順書の一致の試験が読む）
+!/check/facility-boot-steps.mjs
+# 施設ごとの公開リポジトリに写す「公開」の型（2026-12-09 代表者の決定 案1）。care-tools では動かさない
+!/check/facility-site
+/check/facility-site/*
+!/check/facility-site/pages.yml
 !/check/annot-render.mjs
 !/check/gas
 /check/gas/*

@@ -228,7 +228,7 @@ async function opened(opt) {
     const head = HTML.slice(0, HTML.indexOf('</head>'));
     const srcs = [...head.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
     t('head の部品は su-errors → su-devcfg → su-gas-auth → su-res-read → su-cfg-hint → su-perf → su-login-band → su-app-gate → su-facility → su-print → care-meeting-calc → meeting-plan-calc → su-resident-hop の順（su-cfg-hint は改善プロンプト第6弾の2・su-gas-auth と su-res-read は 2026-10-29・su-devcfg は統合 0080・meeting-plan-calc は 2026-12-08 週間計画へ渡す）', JSON.stringify(srcs) === JSON.stringify(
-      ['su-errors.js?v=2026-11-21', 'su-devcfg.js?v=2026-12-06.2', 'su-gas-auth.js?v=2026-11-17', 'su-res-read.js?v=2026-12-03', 'su-cfg-hint.js?v=2026-11-21.2', 'su-perf.js?v=2026-12-06.2', 'su-login-band.js?v=2026-12-06.2', 'su-app-gate.js?v=2026-12-08', 'su-facility.js?v=2026-12-08.2', 'su-print.js?v=2026-11-13', 'care-meeting-calc.js?v=2026-12-09', 'meeting-plan-calc.js?v=2026-12-08', 'su-resident-hop.js?v=2026-11-13']), srcs);
+      ['su-errors.js?v=2026-11-21', 'su-devcfg.js?v=2026-12-06.2', 'su-gas-auth.js?v=2026-11-17', 'su-res-read.js?v=2026-12-09', 'su-cfg-hint.js?v=2026-11-21.2', 'su-perf.js?v=2026-12-06.2', 'su-login-band.js?v=2026-12-06.2', 'su-app-gate.js?v=2026-12-08', 'su-facility.js?v=2026-12-08.2', 'su-print.js?v=2026-11-13', 'care-meeting-calc.js?v=2026-12-09.2', 'meeting-plan-calc.js?v=2026-12-08', 'su-resident-hop.js?v=2026-11-13']), srcs);
     t('su-print.css を読み、su-errors.js より前にスクリプトが無い', /<link rel="stylesheet" href="su-print\.css\?v=2026-11-13">/.test(head) && head.indexOf('<script') === head.indexOf('<script src="su-errors.js'));
     t('CSP・拡大を禁止しない viewport・no-store・noindex・題', /data-su-csp/.test(head) && /<meta name="viewport" content="width=device-width,initial-scale=1">/.test(head) && !/user-scalable=no|maximum-scale=1[^.0-9]/.test(head) &&
       /Cache-Control" content="no-store"/.test(head) && /robots" content="noindex/.test(head) && /<title>担当者会議の記録<\/title>/.test(head));
@@ -1942,6 +1942,53 @@ async function opened(opt) {
     await M2.ctx.refreshMenuDue_(); await settle();
     const nBulk = M2.calls.filter((c) => c && c.body && c.body.action === 'getBulk').length;
     t('19-28 入居者マスタの一覧（全員の記録を読む口）は1つのページで1回だけ読み、選ぶ画面を開き直しても・札を数え直しても読み直さない', nBulk === 1 && M2.ctx.certsState === 'ok', nBulk);
+
+    /* 2026-12-09 本人指示: 新しい保存先では認定期間だけの口（SUResRead.certs → res_cert_list・統合 0191・開いた記録を残さない）を読む */
+    const certsCalls = [];
+    const fakeRR = (impl) => ({ certs(gas, o) { certsCalls.push(o && o.screen); return impl(gas); }, call(b, g) { return g(); }, write(b, g) { return g(); }, liveReady() { return Promise.resolve(false); } });
+    const LV = load({ roster: RS5, window: { SUResRead: fakeRR(() => Promise.resolve({ certOnly: true, rows: [
+      { id: '905', active: true, careCertStart: '2026-01-01', careCertEnd: '2099-12-31', careChange: back(5) },
+      { id: '906', active: true, careCertStart: '2026-01-01', careCertEnd: CALC.todayJST(Date.now() + 20 * 86400000), careChange: '' }] })) },
+      handler: handler({ summary: () => ({ ok: true, residents: SUM }) }) });
+    await LV.ctx.showPicker_(); await settle();
+    await LV.ctx.showPicker_(); await settle();
+    const dLV = JSON.parse(LV.ls.getItem('cm_menu_due') || 'null');
+    t('19-29 新しい保存先では認定期間だけの口を1回だけ読み、全員の記録を読む口（getBulk）は送らない',
+      certsCalls.length === 1 && certsCalls[0] === 'care-meeting' && LV.calls.filter((c) => c.body && c.body.action === 'getBulk').length === 0 && LV.ctx.certsState === 'ok', [certsCalls, LV.calls.map((c) => c.body.action)]);
+    t('19-30 区分変更を記録した日をメモリに持ち（その方だけ）、選ぶ画面の行に区分変更の候補日を出す',
+      JSON.stringify(LV.ctx.certs) === JSON.stringify({ 905: { careCertStart: '2026-01-01', careCertEnd: '2099-12-31', careChange: back(5) }, 906: { careCertStart: '2026-01-01', careCertEnd: CALC.todayJST(Date.now() + 20 * 86400000) } })
+        && /次回の候補 .*区分変更/.test(LV.el('cm-pick').innerHTML), [LV.ctx.certs, LV.el('cm-pick').innerHTML]);
+    t('19-31 メニューの札の控えも区分変更の候補日（過ぎた）を数える（件数と日付だけ）',
+      dLV && dLV.cand === true && dLV.cOver === 1 && dLV.cSoon === 1 && Object.keys(dLV).sort().join(',') === 'at,cOver,cSoon,cand,cm,overdue,soon,v', dLV);
+    certsCalls.length = 0;
+    const LF = load({ roster: RS5, window: { SUResRead: fakeRR(() => Promise.reject(Object.assign(new Error('x'), { code: 'PGRST202' }))) },
+      handler: handler({ summary: () => ({ ok: true, residents: SUM }), bulk: () => ({ rows: [{ id: 905, careCertStart: '2026-01-01', careCertEnd: '2099-12-31' }] }) }) });
+    await LF.ctx.showPicker_(); await settle();
+    t('19-32 認定期間だけの口が読めない時は、全員の記録を読む口にも Google にも流さず、6か月の分だけで出してそう知らせる',
+      certsCalls.length === 1 && LF.calls.filter((c) => c.body && c.body.action === 'getBulk').length === 0 && LF.ctx.certsState === 'error'
+        && /6か月の分だけで出しています/.test(LF.el('cm-pick').innerHTML), LF.calls.map((c) => c.body.action));
+    certsCalls.length = 0;
+    const LG = load({ roster: RS5, window: { SUResRead: fakeRR((gas) => gas()) },
+      handler: handler({ summary: () => ({ ok: true, residents: SUM }), bulk: () => ({ rows: [{ id: 905, careCertStart: '2026-01-01', careCertEnd: '2099-12-31', careChange: '2026-01-01' }] }) }) });
+    await LG.ctx.showPicker_(); await settle();
+    const bodyG = LG.calls.find((c) => c.body && c.body.action === 'getBulk');
+    t('19-33 切り替える前・Google だけの施設は、今までどおり Google へ getBulk を同じ形（合言葉つき・POST の本文）で送る',
+      certsCalls.length === 1 && bodyG && bodyG.url === URL0 && bodyG.body.token === 'tok-kakuu' && bodyG.opt.method === 'POST' && LG.ctx.certsState === 'ok');
+    const FV = load({ role: 'field', roster: RS5, window: { SUResRead: fakeRR(() => Promise.resolve({ rows: [] })) }, handler: handler() });
+    certsCalls.length = 0;
+    try { await FV.ctx.loadCerts_(); } catch (e) { /* 何もしない */ }
+    t('19-34 現場端末では認定期間だけの口も呼ばない', certsCalls.length === 0);
+    /* 反証レビュー 2026-12-09 */
+    let oldCalls = 0;
+    const LO = load({ roster: RS5, window: { SUResRead: { call(b, g) { oldCalls++; return g(); }, write(b, g) { return g(); }, liveReady() { return Promise.resolve(false); } } },
+      handler: handler({ summary: () => ({ ok: true, residents: SUM }), bulk: () => ({ rows: [{ id: 905, careCertStart: '2026-01-01', careCertEnd: '2099-12-31' }] }) }) });
+    await LO.ctx.showPicker_(); await settle();
+    t('19-35 部品が古い版（certs が無い）の時は、全員の記録を読む口（切り替えた後は res_get）へ進まず、6か月の分だけで出す',
+      LO.calls.filter((c) => c.body && c.body.action === 'getBulk').length === 0 && LO.ctx.certsState === 'error', [oldCalls, LO.calls.map((c) => c.body.action)]);
+    const odd = { today: '2026-12-09', lastHeld: '2026-08-01', careCertStart: '2026-01-01', careCertEnd: '2027-12-31' };
+    const nOpen = CALC.nextCandidates(Object.assign({ careLevelHistory: [{ note: '区分変更（架空）', changedAt: '2026-11-31' }] }, odd)).next;
+    const nPick = CALC.nextCandidates(Object.assign({ careLevelHistory: CALC.changeHist('2026-11-31') }, odd)).next;
+    t('19-36 実在しない日付の区分変更でも、開いた画面と選ぶ画面・札の候補日が同じ', JSON.stringify(nOpen) === JSON.stringify(nPick), [nOpen, nPick]);
   }
 
   say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');

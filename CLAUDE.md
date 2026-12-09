@@ -117,6 +117,8 @@ GitHub Pages で公開している **公開リポジトリ** です。読み手�
   画面のコードに施設名を直接書かない（外販時はこのファイルだけ差し替える）。
 - 公開リポジトリには施設名・事業所名・会社名を置かない（見張りの試験 facility_names_zero がある）。
 - 新しい施設の GAS は当社が施設の Google アカウントに代わりに設置し（コードの写しはその中だけ）、共通ログインのデータベースは同じものを施設の印（tenant_id）で分けて使う（施設ごとに別のデータベースは作らない・使い始める前に全部の表でよその施設の記録が読めない・書けないことを試験で確かめる）（代表者の決定 2026-11-04）。
+- 2つ目以降の施設は、施設ごとに別の GitHub の組織を作り（同じ持ち主の下の別リポジトリは住所が同じで端末の控え・ログインが混ざるので使わない）、その組織の公開リポジトリ care-tools に、`check/facility-site/pages.yml`（公開の型・care-tools では動かさない）を写して、そのリポジトリの Secret から施設情報を配る（代表者の決定 2026-12-09）。型の施設情報の判定と配る中身は `.github/workflows/pages.yml` と一字一句同じにする（ずれると `check/unit/facility_site_template_test.js` が落ちる）。
+- 上から順に行う導入の手順書とチェック表は `docs/施設の導入手順書.md`・`docs/施設の導入チェック表.md`。手順の並びは通しの試験の段の一覧（`check/facility-boot-steps.mjs` の BOOT_STEPS）と同じにし、端末に入れる控えもその一覧から取る。手順を変える時は3つを同じ PR で直す（ずれると `check/unit/facility_onboarding_docs_test.js` が落ちる・本人指示 2026-12-09）。
 - 他の施設で使い始める手順は `施設の導入手順.md` が正本。facility-profile.json の差し替えだけで20画面（と使い方などそのほかの公開の画面10）が動くことは `node check/facility-swap.mjs` で確かめる（CSP の指紋を作り直した後に回す・run-all には入れない）（2026-11-02）。
 - 階・事業所・通所の営業曜日が見本と違う施設で、ログインした後の画面まで施設情報どおりに動くことは `node check/facility_boot_e2e.mjs`（架空の2施設目 `check/fixtures/facility-profile.alt3f.mjs`・3階建て・日曜営業）で確かめる。施設ごとに変わる前提を画面に直書きしたら、施設情報へ移し、この試験の (C) に確かめを足す（run-all には入れない・本人指示 2026-12-08）。
 - 施設ごとの値の塊は `SUFacility.section(名前)` で読む（今は scheduleColors・corpSettings.committeeDefaults・corpSettings.siteLabels・mealTimes・mealForms・daycareNotes・daycareTransport・residenceFees・patchCalendar・accidentReport）。中身の形は読む画面が確かめ、書いていない・崩れている時は画面の既定のまま動く（2026-11-02）。
