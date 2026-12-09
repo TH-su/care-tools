@@ -57,6 +57,12 @@ const rows = S.dayRows(m, C, '2022-06-05');
 const r10 = rows.find((r) => r.date === '2022-05-10'), r11 = rows.find((r) => r.date === '2022-05-11'), r12 = rows.find((r) => r.date === '2022-05-12');
 t('5/10: 予定 9:00〜18:00・打刻 出 08:55 退 18:05・数えた時刻 09:00〜18:00・実働 8:00',
   r10 && r10.label === '5/10（火）' && r10.sched === '09:00〜18:00' && r10.punches === '出 08:55　退 18:05' && r10.counted === '09:00〜18:00' && r10.work === '8:00', r10);
+t('表の出勤・退勤・曜日（2026-12-09・見せるだけ）: 5/10 は出勤 08:55・退勤 18:05・火曜（2）。打刻の無い 5/12 は空',
+  r10 && r10.inAt === '08:55' && r10.outAt === '18:05' && r10.dow === 2 && r12 && r12.inAt === '' && r12.outAt === '', [r10 && r10.inAt, r10 && r10.outAt, r10 && r10.dow, r12 && r12.inAt]);
+t('打刻の升: その日と違う日付の打刻は「翌」「前」を付ける・読めない値は空・曜日は日曜が0',
+  S.punchCell(Date.parse('2022-05-11T07:03:00+09:00'), '2022-05-10') === '翌 07:03' && S.punchCell(Date.parse('2022-05-09T23:50:00+09:00'), '2022-05-10') === '前 23:50'
+  && S.punchCell(null, '2022-05-10') === '' && S.punchCell(NaN, '2022-05-10') === '' && S.punchCell(Date.now(), 'x') === ''
+  && S.dowOf('2022-05-08') === 0 && S.dowOf('2022-05-14') === 6 && S.dowOf('bad') === -1);
 t('5/11: 有休の日', r11 && r11.sched === '有休' && r11.paid === 1, r11);
 t('5/12: 打刻が無い日は印（打刻がありません）が出る', r12 && r12.punches === '' && r12.flags.indexOf(C.FLAG_LABEL.no_punch) >= 0, r12);
 const tot = S.monthTotals(m);
@@ -103,7 +109,8 @@ const fakeC = { FLAG_LABEL: C.FLAG_LABEL, leaveTypesOf: () => TYPES };
 const ar = S.dayRows(fakeMonth, fakeC, '2022-06-01');
 t('日の行に休暇の印を出す（設定の特別休暇の名前）・休暇の無い日は空', JSON.stringify(ar[0].absences) === JSON.stringify(['特別休暇「慶弔」']) && JSON.stringify(ar[1].absences) === '[]', ar);
 t('特別休暇の種類の一覧を読めない部品でも、印は種類の印のまま出す', JSON.stringify(S.dayRows(fakeMonth, { FLAG_LABEL: {} }, '2022-06-01')[0].absences) === JSON.stringify(['特別休暇「keicho」']));
-t('画面は休暇の印を textContent で出す（tag の部品）', /r\.absences\.forEach\(function \(x\) \{ c\.appendChild\(el\('span', 'tag', x\)\); \}\)/.test(read('kintai-self.js')));
+/* 2026-12-09: 休暇の印は「詳」で開く日の中身（dtl）へ移した（freee勤怠管理Plus の型・本人指示） */
+t('画面は休暇の印を textContent で出す（tag の部品）', /r\.absences\.forEach\(function \(x\) \{ dtl\.appendChild\(el\('span', 'tag', x\)\); \}\)/.test(read('kintai-self.js')));
 
 group('3. 有給（管理画面と同じ数え方）');
 const lv = {
@@ -202,7 +209,9 @@ group('4b. v6: 事務所からの打刻漏れの知らせ（統合 0125・op not
     /setTab\(tab\);\s*loadNotices\(\);/.test(sjs) && (sjs.match(/call\('notices'/g) || []).length === 1 && /notices = null; monthWait = \{\};/.test(sjs) && /'req-list', 'nt-box'\]\.forEach/.test(sjs) && /\$\('nt-box'\)\.hidden = true;/.test(sjs));
   t('読めない時（古い受け口の format など）は帯を出さないだけ（鍵の語だけ扱う）', /if \(r\.ok !== true\) \{ handleAuth\(r\); return; \}/.test(sjs));
   t('帯は textContent の部品で作り、見出し「事務所からの知らせ」を付ける（色だけで伝えない）・帯から打刻の直しをその日付で開く',
-    /el\('h2', null, '事務所からの知らせ'\)/.test(sjs) && /function openPunchFix\(date, pk\) \{[\s\S]*?setTab\('req'\);[\s\S]*?\$\('rq-kind'\)\.value = 'punch'; kindChanged\(\);[\s\S]*?\$\('rq-date'\)\.value = date;/.test(sjs));
+    /el\('h2', null, '事務所からの知らせ'\)/.test(sjs) && /function openPunchFix\(date, pk\) \{[\s\S]*?setTab\('req'\);[\s\S]*?openForm\('punch'\);[\s\S]*?\$\('rq-date'\)\.value = date;/.test(sjs)
+    /* 2026-12-09: 入力の画面を開く道は1つ（openForm）にまとめ、そこで種類を入れて kindChanged を呼ぶ */
+    && /function openForm\(kind\) \{\s*if \(\$\('rq-kind'\)\.value !== kind\) \{ \$\('rq-kind'\)\.value = kind; kindChanged\(\); \}/.test(sjs));
 }
 
 group('4c. v6: 休暇の申請（kind leave）');
@@ -283,7 +292,7 @@ t('閉じる・2分で、開いている印と中身をメモリと画面から�
 t('開いている印・暗証番号は端末に置かない（lsSet に open・pin を渡さない）', !/lsSet\([^)]*(open|pin)/i.test(code(js)));
 t('印刷しない（@media print で画面の中身を全部隠す）', /@media print \{\s*body \* \{ display: none !important; \}/.test(css));
 t('押す所 44px 以上・入力の文字 16px', /\.btn \{[^}]*min-height: 44px;[^}]*min-width: 44px;/.test(css) && /input, select, textarea \{[^}]*font-size: 16px;[^}]*min-height: 44px;/.test(css)
-  && /\.tab \{[^}]*min-height: 48px;/.test(css));
+  && /\.mbtn, \.menu \.tab \{[^}]*min-height: 52px;/.test(css));   /* 2026-12-09: 上のタブはメニューの全幅のボタンに変えた（高さ 52px） */
 t('暗い表示の色を持つ（prefers-color-scheme: dark）', /@media \(prefers-color-scheme: dark\)/.test(css) && /<meta name="color-scheme" content="light dark">/.test(html));
 const gi = read('.gitignore');
 t('公開の許可（.gitignore のホワイトリスト）に4つのファイルがある', ['kintai-self.html', 'kintai-self.js', 'kintai-self-calc.js', 'kintai-self.css'].every((f) => gi.indexOf('!/' + f + '\n') >= 0));
@@ -306,15 +315,16 @@ say('— 2026-11-27: 確かめが要る日・見た目の直し —');
 {
   const J = read('kintai-self.js'), CSS = read('kintai-self.css'), H = read('kintai-self.html');
   t('確かめが要る日は、日の札（S.dayRows の flags）と計算の部品の C.REVIEW・C.FLAG_LABEL から数える（計算の部品を変えず、判定を2つに分けない）・確認済みの日と先の日は数えない',
-    /function needDays\(rows\) \{[\s\S]*?\(C && C\.REVIEW\)[\s\S]*?\(C && C\.FLAG_LABEL\)[\s\S]*?!r\.future && r\.flags\.some[\s\S]*?r\.flags\.indexOf\(chk\) < 0/.test(J) && /paintNeed\(needDays\(rows\)\);/.test(J));
+    /function needDays\(rows\) \{[\s\S]*?\(C && C\.REVIEW\)[\s\S]*?\(C && C\.FLAG_LABEL\)[\s\S]*?!r\.future && r\.flags\.some[\s\S]*?r\.flags\.indexOf\(chk\) < 0/.test(J) && /var need = needDays\(rows\), needSet = \{\};[\s\S]*?paintNeed\(need\);/.test(J));
   t('帯は日付を3つまで・それ以上は「ほか n 日」・押すとその日の箱へ（画面の中だけの印 data-date）・textContent の部品で作る',
     /need\.slice\(0, 3\)/.test(J) && /' ほか ' \+ \(need\.length - 3\) \+ ' 日'/.test(J) && /'確かめが要る日が ' \+ need\.length \+ ' 日あります（' \+ shown \+ '）'/.test(J) && /c\.setAttribute\('data-date', r\.date\)/.test(J) && !/innerHTML/.test(J));
-  t('帯の箱は月の合計の箱の上（月の切り替えの下）・閉じる時に捨てる', /<div id="need-box" class="need-box" role="status" hidden><\/div>\s*<div class="cd" id="days-head"><\/div>/.test(H) && /clear\(\$\('need-box'\)\); \$\('need-box'\)\.hidden = true;/.test(J));
+  t('帯の箱は月の合計の箱の上（月の切り替えの下）・閉じる時に捨てる', /<div id="need-box" class="need-box" role="status" hidden><\/div>\s*<div id="days-head"><\/div>/.test(H) && /clear\(\$\('need-box'\)\); \$\('need-box'\)\.hidden = true;/.test(J));
   t('予定も打刻も無い月は合計を出さずに空の箱だけ', /if \(!rows\.length\) \{ head\.appendChild\(el\('p', 'muted empty', 'この月分の予定と打刻はまだありません。'\)\); return; \}/.test(J));
-  t('月の切り替えは塗らない（淡い地と下線）・塗りは上のタブだけ', /\.seg \.btn\[aria-pressed="true"\] \{ background: var\(--pri-l\);/.test(CSS) && !/\.seg \.btn\[aria-pressed="true"\] \{ background: var\(--pri\);/.test(CSS));
+  /* 2026-12-09 本人指示（freee勤怠管理Plus の型）で、上のタブをメニューに変えた。月の切り替えは見ている方を塗り、もう一方は枠だけにする（11-27 の「塗りはタブだけ」を改めた） */
+  t('月の切り替えは見ている方だけ塗り、もう一方は枠だけ', /\.seg \.btn\[aria-pressed="false"\] \{ background: var\(--card\); color: var\(--pri\); \}/.test(CSS));
   /* 審査役の指摘（2026-11-27）: 時間単位の有休の注意は、残りの数を読み違えないよう黄の箱に戻した。黄の箱はこの2つまで・年5日は注記のまま */
   t('有給: 黄の箱は「いちばん早く消える残り」と時間単位の有休の注意の2つだけ（年5日は注記）', (J.match(/'msg warn'/g) || []).length === 2 && /el\('p', 'msg warn', 'いちばん早く消える残り: '/.test(J) && /el\('p', 'msg warn', S\.HOURLY_NOTE\)/.test(J) && /v\.ob5Warn \? 'help em' : 'muted'/.test(J));
-  t('帯で送る先の日の箱は、見出しの高さ（--hdr-h・画面が測る）の分だけ下で止める', /\.day \{ scroll-margin-top: calc\(var\(--hdr-h, 112px\) \+ 8px\); \}/.test(CSS) && /function syncHdr\(\)/.test(J) && /syncHdr\(\); t\.scrollIntoView/.test(J));
+  t('帯で送る先の日の箱は、見出しの高さ（--hdr-h・画面が測る）の分だけ下で止める', /\.day \{ scroll-margin-top: calc\(var\(--hdr-h, 96px\) \+ 8px\); \}/.test(CSS) && /function syncHdr\(\)/.test(J) && /syncHdr\(\); t\.scrollIntoView/.test(J));
 }
 
 say('— 2026-11-27: 今月の箱の夜勤の回数と有給の残り・日の種類の札（代表者の決定 2026-11-27） —');
@@ -382,9 +392,30 @@ say('— 2026-11-27: 今月の箱の夜勤の回数と有給の残り・日の�
     /if \(!boxWait\) \{ var w = boxWait = call\('leave'/.test(J) && /monthWait = \{\}; boxLeave = null; boxWait = null;/.test(J) && /if \(r\.ok !== true\) \{ handleAuth\(r\); return null; \}\s*boxLeave = r;/.test(J)
     && !/leaveData = r;[\s\S]*boxLeave = r;[\s\S]*leaveData = /.test(J) && /if \(!lv \|\| my !== gen \|\| viewYm !== ym0 \|\| !t\.isConnected\) return;/.test(J) && /S\.hourlyNoteOn\(lv\)\) t\.parentNode\.insertBefore\(el\('p', 'help', S\.HOURLY_NOTE\)/.test(J));
   t('画面: 札は日付の横（.d の中の先頭の span）に textContent の部品で出す・色は今の変数だけ',
-    /var lb = el\('span', 'dl0', r\.label\);\s*\(r\.kinds \|\| \[\]\)\.forEach\(function \(k\) \{ lb\.appendChild\(el\('span', 'kd kd-' \+ k\.k, k\.t\)\); \}\);/.test(J)
+    /lb = el\('span', 'dl0', r\.label\);\s*\(r\.kinds \|\| \[\]\)\.forEach\(function \(k\) \{ lb\.appendChild\(el\('span', 'kd kd-' \+ k\.k, k\.t\)\); \}\);/.test(J)
     && /\.kd-night \{ background: var\(--pri-l\); color: var\(--pri\); \}/.test(CSS) && /\.kd-off \{ background: var\(--ok-l\); color: var\(--ok\); \}/.test(CSS)
     && !/\.kd[^{]*\{[^}]*#[0-9a-fA-F]{3,6}/.test(CSS));
+}
+
+say('— 2026-12-09: freee勤怠管理Plus の従業員画面（スマホ）の型（本人指示） —');
+{
+  const J = read('kintai-self.js'), CSS = read('kintai-self.css'), H = read('kintai-self.html');
+  t('タブの印は決まった値（メニューと4つの画面）だけを読み、知らない値はメニュー', /var PANES = \['menu'\]\.concat\(TABS\);/.test(J) && /PANES\.indexOf\(lsGet\(TAB_LS\)\) >= 0 \? lsGet\(TAB_LS\) : 'menu'/.test(J) && /if \(PANES\.indexOf\(t\) < 0\) t = 'menu';/.test(J));
+  t('メニューは何も読まない（通信しない）', /if \(t === 'menu'\) return;/.test(J));
+  t('閉じる時に各種申請を申請種別選択へ戻し、承認待ちの数・申請確認の知らせも捨てる', /rqView\('menu'\); setCount\(0\); msg\('rq-lmsg', ''\);/.test(J) && /\$\('f-req'\)\.reset\(\); kindChanged\(\);/.test(J));
+  t('補助項目の申請のボタンは部品が中身を出した時だけ（#xr-sec の hidden を見張る）', /new MutationObserver\(syncXr\)\.observe\(\$\('xr-sec'\), \{ attributes: true, attributeFilter: \['hidden'\] \}\)/.test(J) && /<button type="button" class="mbtn" id="rk-xr" hidden>/.test(H));
+  t('確かめが要る日は桃色の地に「！」と読み上げの文（色だけで伝えない）', /if \(err\) cd\.appendChild\(srText\('（確かめが要る日）'\)\);/.test(J) && /\.day\.err \.c-date::after \{ content: " ！";/.test(CSS));
+  t('出勤・退勤の列は計算の部品の inAt・outAt（翌・前の印つき）をそのまま出す', /document\.createTextNode\(r\.future \? '' : r\.inAt\)/.test(J) && /document\.createTextNode\(r\.future \? '' : r\.outAt\)/.test(J));
+  t('とても狭い幅では列の見出しを隠し、列の名前を見える文にする', /@media \(max-width: 340px\) \{\s*\.tc-head \{ display: none; \}/.test(CSS));
+  t('画面の名前（#scr）は読み上げに知らせる', /<p class="scr" id="scr" aria-live="polite">/.test(H));
+  t('直書きの style を置かない（CSP）', !/ style="/.test(H));
+  t('色は変数だけ（:root の外に色コードを書かない）', !/#[0-9a-fA-F]{3,6}\b/.test(CSS.slice(CSS.indexOf('* { box-sizing'))));
+  const L2 = vars(css.slice(css.indexOf(':root {'), css.indexOf('}', css.indexOf(':root {'))));
+  const D2 = vars(css.slice(darkAt, css.indexOf('}', css.indexOf(':root {', darkAt))));
+  for (const [nm, set] of [['明るい表示', L2], ['暗い表示', D2]]) {
+    const bad = [['bar-tx', 'bar'], ['err-tx', 'err'], ['tx', 'st-ok'], ['tx', 'st-ng'], ['sat', 'card'], ['sun', 'card'], ['mut', 'bar']].filter(([a, b]) => !(set[a] && set[b] && ratio(set[a], set[b]) >= 4.5)).map(([a, b]) => a + '/' + b);
+    t(nm + ': 帯・桃色の日・状態の升・土日の字も 4.5:1 以上', bad.length === 0, bad);
+  }
 }
 
 say('\n' + (ng ? '✗ 失敗 ' + ng + ' 件' : '✓ 全部合格') + '（' + ok + ' 件合格）');
