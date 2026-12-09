@@ -87,7 +87,25 @@
     out.dayHours = Math.ceil(out.dayHours);
     var lt = cleanLeaveTypes(c.leaveTypes);
     if (lt) out.leaveTypes = lt;
+    /* 人ごとの休憩（2026-12-09 本人指示「休憩が2時間の場合は本人希望のため7時間」・仮置き）: 本人の希望で休憩を長く取る職員の、
+       夜勤でない勤務の休憩の分（{ 職員ID: 0〜480 の整数 }）。予定の休憩・シフトの休憩の決まりの代わりに使い、6時間を超える時だけ引くのは同じ。
+       無い時は鍵を作らない（今の出力と1バイトも変えない） */
+    var sb = cleanStaffBreak(c.staffBreak);
+    if (sb) out.staffBreak = sb;
     return out;
+  }
+  var STAFF_BREAK_MAX = 480, STAFF_BREAK_N = 100;
+  /* 人ごとの休憩の確かめ: 職員ID（英数字・_・- の1〜40字）と 0〜480 の整数の分だけを残す（最大100人）。1人もいなければ null */
+  function cleanStaffBreak(v) {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+    var out = {}, n = 0;
+    for (var k in v) {
+      if (!Object.prototype.hasOwnProperty.call(v, k) || n >= STAFF_BREAK_N) continue;
+      var m = v[k];
+      if (!/^[A-Za-z0-9_-]{1,40}$/.test(k) || typeof m !== 'number' || !isFinite(m) || Math.floor(m) !== m || m < 0 || m > STAFF_BREAK_MAX) continue;
+      out[k] = m; n++;
+    }
+    return n ? out : null;
   }
   /* 法定休日の設定の確かめ（v2）: null・undefined・'' は「決めない」、0〜6 の整数（または '0'〜'6'）は曜日。
    * 返す: { ok, value:null|0〜6 } （ok=false の時 value は null＝決めないに戻す） */
@@ -471,6 +489,7 @@
     /* 休憩は「6時間を超える時」だけ（労基法34条・ちょうど6時間は引かない・夜勤を途中で帰った日も同じ・指摘2・14）。
        昼休みを打刻した日は、打刻の間の時間がもう休憩なので、予定の休憩からその分を引く（二重に引かない・指摘1） */
     if (day && typeof day.break_min === 'number') br = Math.max(0, day.break_min - gap);
+    else if (!b.night && cfg.staffBreak && Object.prototype.hasOwnProperty.call(cfg.staffBreak, r.staff_id)) br = span > cfg.breakThresholdH * 60 ? Math.max(0, cfg.staffBreak[r.staff_id] - gap) : 0;   /* 本人の希望で休憩を長く取る人（夜勤は除く） */
     else if (r.sched) br = span > cfg.breakThresholdH * 60 ? Math.max(0, r.schedBreak - gap) : 0;
     else br = span > cfg.breakThresholdH * 60 ? Math.max(0, Math.round(cfg.breakH * 60) - gap) : 0;
     if (base0 && base0.countStart != null) br = base0.breakMin;   /* 丸める前の区間で決めた休憩 */
@@ -1222,7 +1241,7 @@
   }
 
   var api = {
-    DEFAULTS: DEFAULTS, ROUND_UNITS: ROUND_UNITS, ABS_KINDS: ABS_KINDS, LEAVE_TYPES_DEFAULT: LEAVE_TYPES_DEFAULT, LEAVE_TYPES_MAX: LEAVE_TYPES_MAX, cleanLeaveTypes: cleanLeaveTypes, leaveTypesOf: leaveTypesOf, FLAG_LABEL: FLAG_LABEL, REVIEW: REVIEW, DIV_OFFICE: DIV_OFFICE, OFFICE_DIV: OFFICE_DIV,
+    DEFAULTS: DEFAULTS, ROUND_UNITS: ROUND_UNITS, ABS_KINDS: ABS_KINDS, LEAVE_TYPES_DEFAULT: LEAVE_TYPES_DEFAULT, LEAVE_TYPES_MAX: LEAVE_TYPES_MAX, cleanLeaveTypes: cleanLeaveTypes, cleanStaffBreak: cleanStaffBreak, leaveTypesOf: leaveTypesOf, FLAG_LABEL: FLAG_LABEL, REVIEW: REVIEW, DIV_OFFICE: DIV_OFFICE, OFFICE_DIV: OFFICE_DIV,
     SUMMARY_HEAD: SUMMARY_HEAD, DAILY_HEAD: DAILY_HEAD, SUMMARY_EXTRA_HEAD: SUMMARY_EXTRA_HEAD, DAILY_EXTRA_HEAD: DAILY_EXTRA_HEAD,
     NOT_IN_GRACE_MIN: NOT_IN_GRACE_MIN, checkLegalHoliday: checkLegalHoliday, reviewList: reviewList, needsReview: needsReview,
     fillConfig: fillConfig, isYm: isYm, daysIn: daysIn, nextYm: nextYm, prevYm: prevYm, jstMs: jstMs, jstDate: jstDate, jstHM: jstHM,

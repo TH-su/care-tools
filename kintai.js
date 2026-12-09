@@ -2112,17 +2112,18 @@
       }).join('') + '</tbody></table></span>' +
       '<div class="row"><label>早出の境目 <input type="time" class="k5" id="als-early" step="60" value="' + alHmIn(c.early) + '"> 以前に始まる勤務</label>' +
       '<label>遅出の境目 <input type="time" class="k5" id="als-late" step="60" value="' + alHmIn(c.late) + '"> 以後に終わる勤務</label></div>';
-    var list = staffSorted().filter(function (s) { return s.active !== false; });
-    h += '<span class="tw" style="display:block"><table><thead><tr><th>職員</th><th>対象外</th><th>夜勤専従</th><th>早遅手当なし</th><th>日曜の数え方（既定はパート・臨時・アルバイトが時間、ほかは日数）</th><th>通勤の距離（km・1日の往復）</th></tr></thead><tbody>' +
+    var list = staffSorted().filter(function (s) { return s.active !== false; }), sb = C.cleanStaffBreak ? (C.cleanStaffBreak(raw.staffBreak) || {}) : {};
+    h += '<span class="tw" style="display:block"><table><thead><tr><th>職員</th><th>対象外</th><th>夜勤専従</th><th>早遅手当なし</th><th>休憩（分）<br><span class="help">本人の希望で長く取る人だけ・働いた時間に効く</span></th><th>日曜の数え方（既定はパート・臨時・アルバイトが時間、ほかは日数）</th><th>通勤の距離（km・1日の往復）</th></tr></thead><tbody>' +
       list.map(function (s, i) {
         var o = c.staff[s.staff_id] || {}, nm = dispName(s);
         return '<tr><td>' + esc(nm) + '</td>' +
           '<td><label style="white-space:nowrap"><input type="checkbox" id="als-n-' + i + '" data-sid="' + esc(s.staff_id) + '"' + (o.none ? ' checked' : '') + '> 対象外</label></td>' +
           '<td><label style="white-space:nowrap"><input type="checkbox" id="als-o-' + i + '"' + (o.nightOnly ? ' checked' : '') + '> 夜勤専従</label></td>' +
           '<td><label style="white-space:nowrap"><input type="checkbox" id="als-h-' + i + '"' + (o.noHayaoso ? ' checked' : '') + '> 早遅手当なし</label></td>' +
+          '<td><input type="text" class="k5" id="als-b-' + i + '" inputmode="numeric" autocomplete="off" style="width:5em" value="' + esc(sb[s.staff_id] != null ? sb[s.staff_id] : '') + '" aria-label="' + esc(nm) + 'さんの休憩（分・本人の希望で長く取る時だけ）"> 分</td>' +
           '<td><select class="k5" id="als-s-' + i + '" aria-label="' + esc(nm) + 'さんの日曜の数え方">' + AL_SUN.map(function (x) { return '<option value="' + x[0] + '"' + ((o.sunday || '') === x[0] ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join('') + '</select></td>' +
           '<td><input type="text" class="k5" id="als-k-' + i + '" inputmode="decimal" autocomplete="off" style="width:6em" value="' + esc(o.km != null ? o.km : '') + '" aria-label="' + esc(nm) + 'さんの通勤の距離（km・1日の往復）"> km</td></tr>';
-      }).join('') + (list.length ? '' : '<tr><td colspan="6" class="empty">勤怠の職員がいません</td></tr>') + '</tbody></table></span>' +
+      }).join('') + (list.length ? '' : '<tr><td colspan="7" class="empty">勤怠の職員がいません</td></tr>') + '</tbody></table></span>' +
       '<div class="row"><button type="button" class="btn sm k5 pri" data-act="als-save"' + (isAdmin() ? '' : ' disabled') + '>手当の設定を保存する</button> <span class="help">上のほかの設定の欄も一緒に保存します（下の「設定を保存する」と同じ）。距離が空の人は、通勤手当を日数だけ数えます。</span></div></div>';
     return h;
   }
@@ -2138,8 +2139,9 @@
     if (early == null) bad.push('早出の境目の時刻');
     if (late == null) bad.push('遅出の境目の時刻');
     /* 人ごとの扱いは今の設定から始める（表に出ない人＝休止中の人の分を消さない）。既定のままの人は鍵を作らない */
-    var cur = AL.cleanConfig(rawCfg()).staff, st = {}, k;
+    var cur = AL.cleanConfig(rawCfg()).staff, st = {}, k, sbk = {}, sb0 = C.cleanStaffBreak ? (C.cleanStaffBreak(rawCfg().staffBreak) || {}) : {};
     for (k in cur) st[k] = cur[k];
+    for (k in sb0) sbk[k] = sb0[k];   /* 表に出ない人（休止中）の休憩も消さない */
     for (var i = 0; $('als-n-' + i); i++) {
       var sid = $('als-n-' + i).getAttribute('data-sid'), o = {}, km = String($('als-k-' + i).value || '').trim(), sun = $('als-s-' + i).value;
       if ($('als-n-' + i).checked) o.none = true;
@@ -2151,9 +2153,14 @@
         else o.km = +km;
       }
       if (Object.keys(o).length) st[sid] = o; else delete st[sid];
+      var bv = $('als-b-' + i) ? String($('als-b-' + i).value || '').trim() : '';
+      if (bv === '') delete sbk[sid];
+      else if (!/^\d+$/.test(bv) || +bv > 480) bad.push(nameOf(sid) + ' さんの休憩（0〜480 の整数の分）');
+      else sbk[sid] = +bv;
     }
     if (bad.length) return { vals: null, bad: bad };
     var vals = AL.toConfig({ items: items, early: early, late: late, staff: st });
+    if (C.cleanStaffBreak) vals.staffBreak = C.cleanStaffBreak(sbk) || undefined;   /* 人ごとの休憩（勤怠の計算の鍵・空なら鍵を外す） */
     /* 読み直して落ちる人（形の違う番号・人数の上限）がいれば保存しない（黙って消さない） */
     if (Object.keys(AL.cleanConfig(vals).staff).length !== Object.keys(st).length) bad.push('人ごとの扱い（設定できない職員の番号か、人数の上限）');
     return { vals: vals, bad: bad };
@@ -2163,7 +2170,7 @@
     var al = readAlSet(force);
     if (!al) return '';
     if (al.bad.length) return '手当の欄を入れ直してください: ' + al.bad.join('、');
-    for (var k in al.vals) outCfg[k] = al.vals[k];
+    for (var k in al.vals) { if (al.vals[k] === undefined) delete outCfg[k]; else outCfg[k] = al.vals[k]; }
     if (EX) {
       var list = AL.withOffItem(exs ? exs.items : rawCfg().extraItems, EX.EXTRA_ITEMS_DEFAULT);
       if (list) {

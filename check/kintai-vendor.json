@@ -2,7 +2,7 @@
   "about": "care-backend の受け口 kintai-shift-sync が写す3つのファイルの sha256（vendor/MANIFEST.json の files と同じ値）",
   "files": {
     "shift-symbols.js": "fca3246900525e29da8bb7d5e670699cff99aad2d74199c85d87c9c2facd760a",
-    "kintai-calc.js": "59dfd4386b5077424b6268e1bda7d7b7d787a3362b21aef43e4d632f40fa5b78",
+    "kintai-calc.js": "f762815433bdd3f86d65689224de0d433130bf1f1134c2dca7926b641852597e",
     "kintai-shift-plan.js": "895ea207f06199a0bd7ea758b21b28465d4e540aa6af349ac7cae7aa0950412a"
   }
 }
