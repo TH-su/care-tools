@@ -256,13 +256,41 @@
   }
 
   /* メニューのタイルの札の中身（hv_menu_due・ほかの札と同じ形）。件数と数えた日だけ {"v":1,"at":"YYYY-MM-DD","hv":true,"wait":n}。
+     2026-12-09 本人指示で next（今日以降の受診の予定の日付の並び・日付だけ）と tbl（注意の表の確かめた日・'' は確かめがまだ）を足した。
      数えるのは一覧（取り消しを除く）のうち結果がまだの受診。氏名・利用者No・病院名は入れない。日付の形が違う・一覧が配列でない時は null（書かない） */
-  function menuDue(visits, today) {
+  function menuDue(visits, today, tbl) {
     if (!Array.isArray(visits) || !isIso(today)) return null;
     var n = 0;
     for (var i = 0; i < visits.length; i++) if (visits[i] && !hasResult(visits[i])) n++;
     if (n > 9999) n = 9999;
-    return JSON.stringify({ v: 1, at: String(today), hv: true, wait: n });
+    var o = { v: 1, at: String(today), hv: true, wait: n, next: upcoming(visits, today) };
+    /* 注意の表の確かめた日（2026-12-09 本人指示）。'' は薬剤師の確かめがまだ。渡されない・形が違う時は書かない（メニューは札を出さない） */
+    if (tbl === '' || isIso(tbl)) o.tbl = String(tbl);
+    return JSON.stringify(o);
+  }
+  /* 今日以降の受診の予定の日付（2026-12-09 本人指示・数え方は仮置き）。日付だけを返し、氏名・番号・病院名は返さない。
+     1. 次回の受診日（next_date）。ただし同じ方・同じ病院で、その記録より後の受診（受診日か手紙の日付が後）がある時は、後の記録が引き継いだとみなして数えない
+     2. 手紙を書いた先の受診日（visit_date が今日以降で、結果がまだのもの）
+     同じ方の同じ日は1件にまとめる。古い順に500件まで */
+  function upcoming(visits, today) {
+    var seen = {}, out = [];
+    function push(v, d) {
+      if (!isIso(d) || d < today) return;
+      var k = str(v.resident_id) + '\n' + d;
+      if (seen[k]) return; seen[k] = 1; out.push(d);
+    }
+    visits.forEach(function (v) {
+      if (!v || typeof v !== 'object') return;
+      if (!hasResult(v)) push(v, v.visit_date);
+      if (!isIso(v.next_date)) return;
+      var mine = sortOn(v), hosp = trim(v.hospital_name);
+      var later = visits.some(function (o) {
+        return o && o !== v && str(o.resident_id) === str(v.resident_id) && trim(o.hospital_name) === hosp && sortOn(o) > mine;
+      });
+      if (!later) push(v, v.next_date);
+    });
+    out.sort();
+    return out.slice(0, 500);
   }
 
   /* 画面の状態（端末に残すのは開いていたタブだけ）。決まった値だけを受ける */
@@ -275,7 +303,7 @@
     todayJST: todayJST, hasResult: hasResult, sortVisits: sortVisits, prevVisitFor: prevVisitFor, medLines: medLines, medsBlock: medsBlock,
     resultStarter: resultStarter, letterStarter: letterStarter, letterIndent: letterIndent, medDiff: medDiff, splitBeforeAfter: splitBeforeAfter,
     searchResidents: searchResidents, hospitalChoices: hospitalChoices, checkVisit: checkVisit, toSave: toSave, sameDraft: sameDraft,
-    blankVisit: blankVisit, fromRow: fromRow, letterHtml: letterHtml, pickTab: pickTab, menuDue: menuDue, MENU_DUE_KEY: 'hv_menu_due'
+    blankVisit: blankVisit, fromRow: fromRow, letterHtml: letterHtml, pickTab: pickTab, menuDue: menuDue, upcoming: upcoming, MENU_DUE_KEY: 'hv_menu_due'
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.HospitalVisitCalc = api;

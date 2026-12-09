@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-N8gOcpP1jkEw1wvspGblNsuuVzExwIvj2gCLVbsPP+8=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-IfPaxAWBzP+FHl0dN7NVylFef/LpGKi5/JQx8tmE6JM=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <!-- 検索エンジンにこのページと配下ツールを辿らせない。
@@ -26,6 +26,7 @@
        担当者会議の記録が数えて残した前回から6か月の件数（cm_menu_due・件数と数えた日だけ・氏名なし）も同じ作りで読む（2026-11-13）。
        未送信の一覧が数えて残した送信待ちの件数（unsent_menu_due・件数と数えた日だけ・種類名と氏名なし）も同じ作りで読む（2026-11-14）。
        受診連絡が数えて残した結果がまだの受診の件数（hv_menu_due・件数と数えた日だけ・氏名と病院名なし）も同じ作りで読む（2026-11-28）。
+       同じ控えの今日以降の受診の予定の日付（日付だけ）と注意の表の確かめた日も読み、7日以内の受診の数と、管理者にだけ表の見直しの札を出す（2026-12-09）。
        事故報告書が数えて残した提出の期限（acc_menu_due・期限の日付と期限を数えられない件数と再発防止策の期限・見直しの日付と数えた日だけ・氏名と番号と策の文なし）も同じ作りで読む（2026-12-06・策は 2026-12-07）。
        管理者（Google＋2段階認証）でログイン中の事務所の端末でだけ、写しの記録（master_sync_runs の at・failed だけ）を読み、
        最後の成功が24時間より前なら入居者マスタのタイルに札を出す（su-sync-stale.js・2026-10-26 本人指示）。札に出すのは時刻だけ。
@@ -733,9 +734,19 @@ main {
       return d.n > 0 ? '未送信' + d.n + when : '';
     }
     if (d.hv != null) {
-      /* 受診連絡（2026-11-28 本人「推奨」）: {"v":1,"at":…,"hv":true,"wait":n} は、受診連絡の画面が数えた結果がまだの受診の件数 */
-      if (d.hv !== true || !dueNum(d.wait)) return '';
-      return d.wait > 0 ? '結果まだ' + d.wait + when : '';
+      /* 受診連絡（2026-11-28 本人「推奨」）: {"v":1,"at":…,"hv":true,"wait":n} は、受診連絡の画面が数えた結果がまだの受診の件数。
+         2026-12-09 本人指示: 任意の "next":[今日以降の受診の予定の日付…（500件まで）] を今日の日付で数え、今日から7日後までを「7日以内の受診n」と足す
+         （鍵の無い前の控えは今までどおり・形が違えば全部出さない・tbl は dueLegal が管理者だけに出す） */
+      if (!dueHv(d)) return '';
+      var hvp = [];
+      if (d.wait > 0) hvp.push('結果まだ' + d.wait);
+      if (d.next != null) {
+        var htd = dueDay(String(today)), hn = 0;
+        if (htd === null) return '';
+        for (var h = 0; h < d.next.length; h++) { var hd = dueDay(d.next[h]); if (hd >= htd && hd <= htd + 7) hn++; }
+        if (hn > 0) hvp.push('7日以内の受診' + hn);
+      }
+      return hvp.length ? hvp.join('・') + when : '';
     }
     if (d.acc != null) {
       if (d.acc !== true || !Array.isArray(d.due) || d.due.length > 500 || !dueNum(d.open)) return '';
@@ -799,6 +810,16 @@ main {
     return Math.round(t / 86400000);
   }
   function dueNum(n) { return typeof n === 'number' && isFinite(n) && n >= 0 && n <= 9999 && Math.floor(n) === n; }
+  /* 受診連絡の控えの形（next・tbl は任意。あれば形を確かめ、1つでも違えば札を全部出さない） */
+  function dueHv(d) {
+    if (d.hv !== true || !dueNum(d.wait)) return false;
+    if (d.next != null) {
+      if (!Array.isArray(d.next) || d.next.length > 500) return false;
+      for (var i = 0; i < d.next.length; i++) if (typeof d.next[i] !== 'string' || dueDay(d.next[i]) === null) return false;
+    }
+    if (d.tbl != null && !(d.tbl === '' || (typeof d.tbl === 'string' && dueDay(d.tbl) !== null))) return false;
+    return true;
+  }
   function dueEq(d) { return d.eq === true && dueNum(d.overdue) && dueNum(d.soon) && dueNum(d.legal) && d.legal <= d.overdue; }
   function dueLegal(raw, today, role) {
     var d;
@@ -807,6 +828,16 @@ main {
     if (d && typeof d === 'object' && d.v === 2 && d.admin === true) {
       if (!dueText(raw, today, role) || !(d.overdue >= 1)) return '';
       return '期限切れ' + d.overdue;
+    }
+    /* 受診連絡の注意の表（hv-med-alert.js）の見直し（2026-12-09 本人指示・文は仮置き）。管理者だけ。
+       tbl が '' は薬剤師の確かめがまだ、日付は確かめた日で、今日がその日から180日を過ぎた（181日目から）時に出す。数えた日が今日より先・形が違う時は出さない */
+    if (d && typeof d === 'object' && d.v === 1 && d.hv != null) {
+      if (role !== 'admin' || !dueHv(d) || d.tbl == null) return '';
+      var am = /^\d{4}-\d{2}-\d{2}$/.test(String(d.at || '')) ? dueDay(String(d.at)) : null, atd = dueDay(String(today || ''));
+      if (am === null || atd === null || am > atd) return '';
+      if (d.tbl === '') return '注意の表：薬剤師の確かめがまだ';
+      var age = atd - dueDay(d.tbl);
+      return age > 180 ? '注意の表：確かめてから' + age + '日' : '';
     }
     if (!d || typeof d !== 'object' || d.v !== 1 || d.eq !== true || !dueEq(d) || d.legal < 1) return '';
     if (!dueText(raw, today, '')) return '';

@@ -389,7 +389,10 @@
         '：' + esc(m.text) + '<br><span class="hvm-al-src">' + esc(AL.srcLine(m.src)) + '</span>' +
         (m.src && m.src.url ? ' <a href="' + esc(m.src.url) + '" target="_blank" rel="noopener noreferrer">添付文書を開く</a>' : '') + '</li>';
     }).join('') + '</ul>';
-    return h + '<p class="yr-note">印は知らせだけです。印が無いことは、重なりや飲み合わせが無いことを意味しません。腎機能の印はその薬の性質の知らせで、この方の腎機能の値は見ていません。</p>';
+    h += '<p class="yr-note">印は知らせだけです。印が無いことは、重なりや飲み合わせが無いことを意味しません。腎機能の印はその薬の性質の知らせで、この方の腎機能の値は見ていません。</p>';
+    /* 表の版と確かめた日・確かめた人（2026-12-09 本人指示）。前の版の部品（reviewLine が無い）では出さない */
+    if (typeof AL.reviewLine === 'function') h += '<p class="yr-note hvm-al-src">' + esc(AL.reviewLine()) + '</p>';
+    return h;
   }
   function paintAlert() { var b = el('hvmAlert'); if (b && st && st.cur) b.innerHTML = alertHtml(st.cur); }
 
