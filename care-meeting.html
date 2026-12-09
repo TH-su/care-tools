@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Fq8rBd2fIGzy9P6ks47eD8sjTBog8zRwt8ZFeXsqGc4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-AJI0ipoJ/MxzUdhyddoAGIyi5GRTM37lxAmoZfYoZ8I='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -14,7 +14,7 @@
 <link rel="preload" as="script" href="su-app-gate.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-08.2">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
-<link rel="preload" as="script" href="care-meeting-calc.js?v=2026-12-06">
+<link rel="preload" as="script" href="care-meeting-calc.js?v=2026-12-09">
 <link rel="preload" as="script" href="meeting-plan-calc.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-resident-hop.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
@@ -41,7 +41,7 @@
 <script src="su-app-gate.js?v=2026-12-08"></script>
 <script src="su-facility.js?v=2026-12-08.2"></script>
 <script src="su-print.js?v=2026-11-13"></script>
-<script src="care-meeting-calc.js?v=2026-12-06"></script>
+<script src="care-meeting-calc.js?v=2026-12-09"></script>
 <script src="meeting-plan-calc.js?v=2026-12-08"></script>   <!-- 結論からサービスの変更を取り出す決まり（週間計画へ次の計画の候補として渡す・AI は呼ばない・2026-12-08） -->
 <script src="su-resident-hop.js?v=2026-11-13"></script>
 <style>
@@ -342,6 +342,32 @@ h3{font-size:1.0625rem; margin:14px 0 6px}
 .pv-att2 td.pv-ac{padding:.15em .4em}
 .pv-more{margin:0; padding:.25em .4em; border:1px solid #000; border-top:0; font-size:1em}
 
+/* 次回の担当者会議の候補日と招集の文（2026-12-09 本人指示・画面だけ。招集の文の紙は #cm-inv-print だけ） */
+.nx-l{list-style:none; margin:0; padding:0}
+.nx-i{display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; padding:10px 12px; border:2px solid var(--g3); border-radius:10px; margin-bottom:8px}
+.nx-i.nx-over{border-color:var(--ng); background:var(--ng-l)}
+.nx-i.nx-soon{border-color:var(--warn-tx); background:var(--warn-bg)}
+.nx-d{font-weight:700; white-space:nowrap}
+.nx-t{flex:1 1 220px; min-width:0}
+.nx-dp{display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin:4px 0 8px}
+.nx-dp input{min-height:44px; padding:6px 10px; border:1px solid var(--g5); border-radius:8px; background:#fff; font-size:16px}
+.inv{border-top:1px solid var(--g3); margin-top:12px; padding-top:8px}
+.inv-who{list-style:none; margin:0; padding:0}
+.inv-who label{display:flex; align-items:center; gap:8px; min-height:44px; cursor:pointer}
+.inv-who input{width:22px; height:22px; flex:0 0 auto}
+.inv-pv{white-space:pre-wrap; font-family:inherit; background:var(--g0); border:1px solid var(--g3); border-radius:8px; padding:10px 12px; margin:8px 0; line-height:1.7}
+.inv-btns{display:flex; flex-wrap:wrap; gap:8px; margin-top:8px}
+#cm-inv-print{display:none}
+.iv{font-size:var(--cm-inv-fs,14px); line-height:1.8; color:#000}
+.iv p{margin:0; white-space:pre-wrap; min-height:1.8em}
+.iv .iv-r{text-align:right}
+.iv .iv-t{text-align:center; font-weight:700; font-size:1.3em; margin:.4em 0}
+.iv .iv-k{text-align:center}
+@media print{
+  body.su-print-invite #cm-print{display:none !important}
+  body.su-print-invite #cm-inv-print{display:block}
+}
+
 @media print{
   html,body{background:#fff !important}
   body{padding:0 !important}
@@ -384,6 +410,8 @@ body:has(#cm-gate:not([hidden])) .sui-band{display:none}
   <section id="cm-person" hidden>
     <div class="cd who" id="cm-who"></div>
     <div id="cm-alerts"></div>
+    <!-- 次回の担当者会議の候補日と招集の文（2026-12-09 本人指示） -->
+    <section class="cd" id="cm-next" aria-labelledby="cm-next-h" hidden></section>
     <div class="cols">
       <section class="cd col-list" aria-labelledby="cm-list-h">
         <div class="list-head"><h2 id="cm-list-h">これまでの記録</h2><button type="button" class="btn pri" id="cm-new">＋ 新しい記録</button></div>
@@ -397,6 +425,7 @@ body:has(#cm-gate:not([hidden])) .sui-band{display:none}
 
 <!-- 印刷する紙面（印刷の準備の時だけ中身を作り、終わったら空にする＝氏名を DOM に残さない） -->
 <div id="cm-print"></div>
+<div id="cm-inv-print"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <dialog class="dlg" id="cm-dlg" aria-labelledby="cm-dlg-h"></dialog>
 
@@ -780,14 +809,16 @@ function pickerHtml_(rs,sum,state,err){
   var h='<h2 id="cm-pick-h">入居者を選ぶ</h2>';
   if(!list.length) return h+'<p class="hint">共有の名簿がまだありません。<a href="resident-master.html">入居者マスタ</a>を一度開いてから、この画面を開き直してください。</p>'+impHtml_()+impcHtml_();
   h+='<p class="hint">在籍している方の一覧です（最終開催日は確定した記録の日付）。</p>';
+  if(state==='ok'&&certsState==='error') h+='<p class="hint" role="status">入居者マスタの認定期間を読めなかったため、次回の候補日は前回から6か月の分だけで出しています。</p>';
   if(state==='loading') h+='<p class="hint" role="status">最終開催日を読み込み中…</p>';
   else if(state!=='ok') h+='<p class="msg ng" role="alert">⚠ '+esc(err||'最終開催日を読めませんでした')+'</p>';
   h+='<ul class="plist">';
   list.forEach(function(r){
     var s=(sum&&Object.prototype.hasOwnProperty.call(sum,r.masterId))?sum[r.masterId]:null;
     var last=state!=='ok'?'':((s&&s.lastHeld)?'最終開催 '+fmtDate_(s.lastHeld):'確定した記録なし')+((s&&s.drafts)?'・下書き '+s.drafts+' 件':'');
+    var nx=state==='ok'&&certsState!=='loading'?pickNext_(r,s):'';
     h+='<li><button type="button" class="pi" data-act="pick" data-id="'+esc(r.masterId)+'"><span class="pi-n">'+esc(r.name||'（名前なし）')+'</span>'+
-      '<span class="pi-r">'+esc(roomText_(r.room))+'</span>'+(last?'<span class="pi-l">'+esc(last)+'</span>':'')+'</button></li>';
+      '<span class="pi-r">'+esc(roomText_(r.room))+'</span>'+(last?'<span class="pi-l">'+esc(last)+'</span>':'')+(nx?'<span class="pi-l">'+esc(nx)+'</span>':'')+'</button></li>';
   });
   return h+'</ul>'+impHtml_()+impcHtml_();
 }
@@ -1566,7 +1597,7 @@ function showOnly_(which){
 }
 /* 現場端末：何も取りに行かず、案内だけを出す（開いていた方の中身もメモリから捨てる） */
 function showFieldOnly_(){
-  cmView='field'; cur=null; meetings=[]; ed=null; summary=null; roster=null;
+  cmView='field'; cur=null; meetings=[]; ed=null; summary=null; roster=null; certs=null; certsState='idle'; dplan=''; inv=null;
   impSt=null; impAdmin=false; impGen++;   // 過去の記録の取り込みの一覧（タブ名・氏名を含む）も捨てる
   impcSt=null; impcOk=false; impcGen++;   // ほかの形の表から読んだ表・当て方・一覧も捨てる
   ['cm-who','cm-alerts','cm-list','cm-detail','cm-prev','cm-pick'].forEach(function(id){ var el=$(id); if(el) el.innerHTML=''; });
@@ -1620,7 +1651,242 @@ function paintEditor_(){
 function paintNameBand_(){ var st=$('cm-nb-st'); if(st&&ed&&!ed.view) st.innerHTML=nameStateHtml_(ed); }
 function paintPerson_(){
   cmView='person'; showOnly_('cm-person');
-  paintWho_(); paintAlerts_(); paintList_(); paintEditor_(); paintPrev_();
+  paintWho_(); paintAlerts_(); paintNext_(); paintList_(); paintEditor_(); paintPrev_();
+}
+/* ═══════════ 次回の担当者会議の候補日と招集の文（2026-12-09 本人指示・候補日の決め方・文・位置は仮置き） ═══════════
+   ・候補日は CareMeetingCalc.nextCandidates（認定の更新・前回から6か月・退院）。期限の知らせ（dueAlerts）と同じ数え方
+   ・退院の予定日は入居者マスタに欄が無いので、この画面で入れる（メモリだけ・端末に残さない・ほかの方を開くと捨てる）
+   ・「この日で招集の文を作る」→ 日時・場所・議題の案・出席をお願いする方を入れて、文を見ながら［コピー］［印刷］
+   ・候補日を決めたら［下書きとして残す］で今ある「新しい記録」の編集を開いて日付・場所・時間・議題・出席者を入れておく（保存は今ある［下書きを保存］）。
+     先の日付の下書きは「決まっている会議」として欄の先頭に出し、そこからも招集の文を作れる
+   ・招集の文（氏名を含む）は外部の AI へ送らない・端末に残さない・URL に載せない。紙は印刷の後に中身ごと捨てる */
+var dplan='';        // 退院の予定日（メモリだけ）
+var inv=null;        // 招集の文の入力 {date,timeText,place,sender,agenda,reason,who:[{role,name,on}],extra,fromMid}
+var certs=null, certsState='idle';   // 選ぶ画面の認定期間 {masterId:{careCertStart,careCertEnd}}（メモリだけ）
+var invPrinting=false;
+/* 入居者マスタの一覧（getBulk）から認定期間だけを取る。ほかの項目はすぐ捨てる（持たない・端末に残さない）。読めない時は null */
+function loadCerts_(){
+  if(isField()||typeof Promise==='undefined') return Promise.resolve(null);
+  return apiGet({action:'getBulk'},30000).then(function(d){
+    var rows=d&&Array.isArray(d.rows)?d.rows:(Array.isArray(d)?d:null);
+    if(!rows||isField()) return null;
+    var m={};
+    rows.forEach(function(r){
+      if(!r||r.id==null||r.broken||!ID_RE.test(String(r.id))) return;
+      m[String(r.id)]={careCertStart:String(r.careCertStart||'').slice(0,10),careCertEnd:String(r.careCertEnd||'').slice(0,10)};
+    });
+    return m;
+  },function(e){ cmNote_('認定期間の読み取り',e); return null; });
+}
+function leftText_(n){ return n==null?'':n<0?(-n)+' 日過ぎています':n===0?'今日':'あと '+n+' 日'; }
+/* 選ぶ画面の1行に出す次回の候補日（日付と理由だけ） */
+function pickNext_(r,s){
+  try{
+    var c=(certsState==='ok'&&certs&&Object.prototype.hasOwnProperty.call(certs,r.masterId))?certs[r.masterId]:{};
+    var nx=CareMeetingCalc.nextCandidates({today:CareMeetingCalc.todayJST(),lastHeld:s&&s.lastHeld||'',careCertStart:c.careCertStart,careCertEnd:c.careCertEnd,hospitalized:r.hospitalized===true}).next;
+    return nx?'次回の候補 '+dayOf_(nx.date)+' '+(nx.reason||'前回から6か月')+'・'+leftText_(nx.left):'';
+  }catch(e){ cmNote_('次回の候補日',e); return ''; }
+}
+function candsNow_(){
+  if(!cur) return {list:[],next:null};
+  return CareMeetingCalc.nextCandidates({today:CareMeetingCalc.todayJST(),meetings:meetings,careCertStart:cur.careCertStart,careCertEnd:cur.careCertEnd,
+    stateLog:cur.stateLog,hospitalized:cur.hospitalized,dischargePlan:dplan});
+}
+/* 先の日付（今日を含む）の下書き＝決まっている会議 */
+function plannedDrafts_(){
+  var t=CareMeetingCalc.todayJST();
+  return meetings.filter(function(m){ return m&&!m.deleted&&m.status==='draft'&&/^\d{4}-\d{2}-\d{2}$/.test(String(m.heldDate||''))&&String(m.heldDate)>=t; })
+    .sort(function(a,b){ return String(a.heldDate)<String(b.heldDate)?-1:1; });
+}
+function dayOf_(d){ var j=CareMeetingCalc.jaDate(d); return j?fmtDate_(d)+'（'+j.slice(-2,-1)+'）':''; }
+function nextHtml_(){
+  var h='<h2 id="cm-next-h">次回の担当者会議の候補日</h2>';
+  if(listState!=='ok') return h+'<p class="hint">記録の一覧を読めていないため、候補日は出していません。</p>';
+  var pl=plannedDrafts_();
+  if(pl.length){
+    h+='<ul class="nx-l">';
+    pl.forEach(function(m){
+      h+='<li class="nx-i"><span class="nx-d">'+esc(dayOf_(m.heldDate))+'</span><span class="nx-t">決まっている会議（下書き）'+(m.kind?'・'+esc(m.kind):'')+(m.timeText?'・'+esc(m.timeText):'')+'</span>'+
+        '<button type="button" class="btn" data-act="inv-draft" data-mid="'+esc(m.meetingId)+'">この会議の招集の文を作る</button></li>';
+    });
+    h+='</ul>';
+  }
+  var cs=candsNow_(), hosp=cur&&(typeof cur.hospitalized==='boolean'?cur.hospitalized:CareMeetingCalc.hospitalState(cur.stateLog).inHospital);
+  if(hosp) h+='<div class="nx-dp"><label class="fl" for="cm-dplan" style="margin:0">退院の予定日</label><input type="date" id="cm-dplan" value="'+esc(dplan)+'">'+
+    '<span class="fhint">入院中です。予定日を入れると退院の日を候補日に出します（この画面の中だけで使い、残しません）</span></div>';
+  if(!cs.list.length) h+='<p class="hint">今は候補日がありません（確定した記録・認定期間を入居者マスタで確かめてください）。</p>';
+  else{
+    h+='<ul class="nx-l">';
+    cs.list.forEach(function(c,i){
+      var cls=c.left==null?'':c.left<0?' nx-over':c.left<=30?' nx-soon':'';
+      h+='<li class="nx-i'+cls+'"><span class="nx-d">'+(c.date?esc(dayOf_(c.date)):'日付なし')+'</span><span class="nx-t">'+esc(c.label)+(c.date?'・'+esc(leftText_(c.left)):'')+'</span>'+
+        (c.date?'<button type="button" class="btn" data-act="inv-cand" data-i="'+i+'">この日で招集の文を作る</button>':'')+'</li>';
+    });
+    h+='</ul>';
+  }
+  if(inv) h+=invHtml_();
+  return h;
+}
+function paintNext_(){
+  var el=$('cm-next'); if(!el) return;
+  if(!cur||listState==='loading'||isField()){ el.hidden=true; el.innerHTML=''; return; }
+  try{ el.innerHTML=nextHtml_(); el.hidden=false; }
+  catch(e){ cmNote_('次回の候補日の描画',e); el.hidden=true; el.innerHTML=''; }
+}
+/* 出席をお願いする方の候補: ケアマネージャー（入居者マスタ）・ご家族（入居者マスタ・キーパーソンは初めから✔︎）・前回までの出席者（初めは外す） */
+function invWho_(){
+  var out=[], seen={}, nm={};
+  var push=function(role,name,on,past){
+    var k=CareMeetingCalc.attKey({role:role,name:name}); if(seen[k]||(!role&&!name)) return;
+    var n=String(name||'').replace(/[\s　]+/g,'');
+    if(past&&n&&nm[n]) return;
+    seen[k]=1; if(n) nm[n]=1; out.push({role:role,name:name,on:!!on});
+  };
+  if(cur){
+    if(cur.careManager||cur.careOffice) push('ケアマネージャー'+(cur.careOffice?'（'+cur.careOffice+'）':''),cur.careManager,true);
+    (cur.family||[]).forEach(function(f){ push('ご家族'+(f.relation?'（'+f.relation+'）':''),f.name,f.kp); });
+  }
+  CareMeetingCalc.attendeeCandidates(meetings,null,20).forEach(function(a){ push(a.role,a.name,false,true); });
+  return out.slice(0,30);
+}
+function invOpen_(o){
+  var prev=null;
+  meetings.forEach(function(m){ if(m&&!m.deleted&&m.status==='final'&&(!prev||String(m.heldDate)>String(prev.heldDate))) prev=m; });
+  inv={date:o.date||'',timeText:o.timeText||'',place:o.place!=null?o.place:(prev&&prev.place||''),sender:'',reason:o.reason||'',
+    agenda:o.agenda!=null?o.agenda:CareMeetingCalc.agendaDraft(o.reason||'',prev&&prev.issues),who:invWho_(),extra:'',fromMid:o.fromMid||''};
+  if(Array.isArray(o.att)&&o.att.length){
+    var have={}; inv.who.forEach(function(w){ have[CareMeetingCalc.attKey(w)]=w; });
+    o.att.forEach(function(a){ var k=CareMeetingCalc.attKey(a); if(have[k]) have[k].on=true; else inv.who.push({role:String(a.role||''),name:String(a.name||''),on:true}); });
+  }
+  paintNext_();
+  try{ var f=$('cm-inv-date'); if(f) f.focus(); }catch(e){}
+}
+function invPeople_(){
+  if(!inv) return [];
+  var a=inv.who.filter(function(w){return w.on}).map(function(w){return {role:w.role,name:w.name}});
+  String(inv.extra||'').split(/\r?\n/).forEach(function(l){
+    l=l.trim(); if(!l) return;
+    var m=/^(.+?)[\s　／\/]+(.+)$/.exec(l);
+    a.push(m?{role:m[1].trim(),name:m[2].trim()}:{role:'',name:l});
+  });
+  return a;
+}
+function facName_(){ try{ return (window.SUFacility&&SUFacility.nameOf)?String(SUFacility.nameOf('施設名')||''):''; }catch(e){ return ''; } }
+function invResult_(){
+  if(!inv||!cur) return {ok:false,why:''};
+  return CareMeetingCalc.inviteText({facility:facName_(),resident:cur.name,date:inv.date,timeText:inv.timeText,place:inv.place,agenda:inv.agenda,
+    invitees:invPeople_(),sender:inv.sender,reason:inv.reason,issued:CareMeetingCalc.todayJST()});
+}
+function invFi_(id,label,val,max,type){
+  return '<div class="fi"><label for="'+id+'">'+esc(label)+'</label><input id="'+id+'" type="'+(type||'text')+'" value="'+esc(val)+'"'+(max?' maxlength="'+max+'"':'')+' autocomplete="off"></div>';
+}
+function invPvHtml_(){
+  var r=invResult_();
+  if(!r.ok) return '<p class="msg ng" role="status">⚠ '+esc(r.why||'招集の文を作れません')+'</p>';
+  return '<pre class="inv-pv" aria-label="招集の文の見本">'+esc(r.lines.join('\n'))+'</pre>';
+}
+function invHtml_(){
+  var h='<div class="inv" role="group" aria-labelledby="cm-inv-h"><h3 id="cm-inv-h">招集の文'+(inv.fromMid?'（決まっている会議から）':'')+'</h3>'+
+    '<p class="fhint">出席をお願いする方（ケアマネージャー・ご家族・事業所）へ渡す案内です。文はこの画面の中だけで作り、残しません。</p><div class="fgrid">'+
+    invFi_('cm-inv-date','日付',inv.date,10,'date')+invFi_('cm-inv-time','時間（例 14:00〜14:30）',inv.timeText,40)+
+    invFi_('cm-inv-place','場所',inv.place,100)+invFi_('cm-inv-sender','担当（文に載せる名前）',inv.sender,40)+'</div>'+
+    '<div class="fi"><label for="cm-inv-agenda">議題の案（1行に1つ）</label><textarea id="cm-inv-agenda" rows="4">'+esc(inv.agenda)+'</textarea></div>'+
+    '<h4 class="fl" id="cm-inv-who-h">出席をお願いする方</h4><ul class="inv-who" aria-labelledby="cm-inv-who-h">';
+  if(!inv.who.length) h+='<li class="fhint">入居者マスタ・前回までの記録に候補がありません。下の欄に書いてください。</li>';
+  inv.who.forEach(function(w,i){
+    h+='<li><label><input type="checkbox" data-inv-who="'+i+'"'+(w.on?' checked':'')+'>'+esc((w.role?w.role+'　':'')+(w.name?w.name+'様':''))+'</label></li>';
+  });
+  h+='</ul><div class="fi"><label for="cm-inv-extra">ほかに出席をお願いする方（1行に1人・「所属　氏名」）</label><textarea id="cm-inv-extra" rows="2">'+esc(inv.extra)+'</textarea></div>'+
+    '<div id="cm-inv-pv" aria-live="polite">'+invPvHtml_()+'</div><div class="inv-btns">'+
+    '<button type="button" class="btn pri" data-act="inv-copy">コピー</button><button type="button" class="btn" data-act="inv-print">印刷</button>'+
+    (inv.fromMid?'':'<button type="button" class="btn" data-act="inv-draft-new">この日で決めて下書きに残す</button>')+
+    '<button type="button" class="btn" data-act="inv-close">閉じる</button></div></div>';
+  return h;
+}
+function paintInvPv_(){ var el=$('cm-inv-pv'); if(el&&inv) el.innerHTML=invPvHtml_(); }
+function invCopy_(){
+  var r=invResult_(); if(!r.ok){ toast(r.why||'招集の文を作れません'); return Promise.resolve(false); }
+  var text=r.lines.join('\n');
+  var fallback=function(){
+    var t=document.createElement('textarea'); t.value=text; t.setAttribute('readonly',''); t.style.position='fixed'; t.style.top='-1000px';
+    document.body.appendChild(t); t.select(); var ok=false; try{ ok=document.execCommand('copy'); }catch(e){ ok=false; }
+    document.body.removeChild(t); return ok;
+  };
+  var done=function(ok){ toast(ok?'招集の文をコピーしました':'コピーできませんでした。見本の文を選んでコピーしてください'); return ok; };
+  if(navigator.clipboard&&navigator.clipboard.writeText) return navigator.clipboard.writeText(text).then(function(){ return done(true); },function(){ return done(fallback()); });
+  return Promise.resolve(done(fallback()));
+}
+function invPrintHtml_(r){
+  return '<div class="iv">'+r.lines.map(function(l,i){
+    var c=i===r.issuedAt?'iv-r':i===r.titleAt?'iv-t':(l==='記'||l==='以上')?(l==='以上'?'iv-r':'iv-k'):'';
+    return '<p'+(c?' class="'+c+'"':'')+'>'+esc(l)+'</p>';
+  }).join('')+'</div>';
+}
+function defineInvPrint_(){
+  if(!window.SUPrint) return;
+  SUPrint.define('invite',{label:'担当者会議の招集の文',paper:'A4 portrait',margin:15,root:'#cm-inv-print',
+    fit:{mode:'height',cssVar:'--cm-inv-fs',base:14,min:9,max:15,step:0.5},
+    /* ボタンから刷る時だけ準備する（Cmd/Ctrl+P は今までどおり要点の紙） */
+    when:function(){ return invPrinting&&!!inv&&!!cur; },
+    before:function(){ var p=$('cm-inv-print'), r=invResult_(); if(p) p.innerHTML=r.ok?invPrintHtml_(r):''; },
+    after:function(){ invPrinting=false; var p=$('cm-inv-print'); if(p) p.innerHTML=''; }});
+}
+function invPrint_(){
+  var r=invResult_(); if(!r.ok){ toast(r.why||'招集の文を作れません'); return Promise.resolve(false); }
+  if(!window.SUPrint){ toast('印刷の部品（su-print.js）を読み込めていません。ページを読み込み直してください'); return Promise.resolve(false); }
+  var go=function(){ if(!inv||!cur) return; invPrinting=true; try{ SUPrint.print('invite'); }catch(e){ invPrinting=false; cmNote_('招集の文の印刷',e); } };
+  /* 文に施設名を載せるので、施設情報を最大3秒待ち、読めなければ刷らない（su-print.js の facGate） */
+  if(!SUPrint.facGate){ go(); return Promise.resolve(true); }
+  return SUPrint.facGate(function(){ go(); }, function(msg){ toast(msg); });
+}
+/* 候補日を決めて、今ある「新しい記録」の編集に入れておく（保存は今ある［下書きを保存］） */
+function invToDraft_(){
+  if(!inv||!cur) return Promise.resolve(false);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(inv.date)){ toast('日付を入れてください'); return Promise.resolve(false); }
+  var snap={date:inv.date,timeText:inv.timeText,place:inv.place,agenda:inv.agenda,reason:inv.reason,att:invPeople_().slice(0,CareMeetingCalc.ATTENDEE_MAX)};
+  return openNew_(snap.reason).then(function(ok){
+    if(!ok||!ed) return false;
+    var r=ed.rec;
+    r.heldDate=snap.date; r.timeText=snap.timeText.slice(0,fieldMax_('timeText')||40); r.place=snap.place.slice(0,fieldMax_('place')||100);
+    r.items=snap.agenda.slice(0,fieldMax_('items')||2000);
+    r.attendees=snap.att.map(function(a){ return {role:String(a.role).slice(0,CareMeetingCalc.ATTENDEE_LEN),name:String(a.name).slice(0,CareMeetingCalc.ATTENDEE_LEN)}; });
+    ed.touched=true; edMsg_('候補日から入れました。［下書きを保存］で残すと「決まっている会議」に出ます（議題の案は「検討した項目」に入れています）','');
+    paintEditor_(); scrollToEditor_();
+    return true;
+  });
+}
+function onNextClick_(ev){
+  var b=ev.target&&ev.target.closest?ev.target.closest('[data-act]'):null; if(!b||!cur) return;
+  var a=b.getAttribute('data-act');
+  if(a==='inv-cand'){
+    var c=candsNow_().list[Number(b.getAttribute('data-i'))]; if(!c||!c.date) return;
+    invOpen_({date:c.date,reason:c.reason});
+  }else if(a==='inv-draft'){
+    var m=findRow_(b.getAttribute('data-mid')); if(!m) return;
+    invOpen_({date:String(m.heldDate||''),timeText:String(m.timeText||''),place:String(m.place||''),reason:String(m.kind||''),
+      agenda:String(m.items||'')||undefined,att:Array.isArray(m.attendees)?m.attendees:[],fromMid:String(m.meetingId)});
+  }else if(a==='inv-copy') invCopy_();
+  else if(a==='inv-print') invPrint_();
+  else if(a==='inv-draft-new') invToDraft_();
+  else if(a==='inv-close'){ inv=null; paintNext_(); }
+}
+var INV_FIELDS={'cm-inv-date':'date','cm-inv-time':'timeText','cm-inv-place':'place','cm-inv-sender':'sender','cm-inv-agenda':'agenda','cm-inv-extra':'extra'};
+function onNextInput_(ev){
+  var t=ev.target; if(!t||!inv) return;
+  var k=INV_FIELDS[t.id]; if(!k) return;
+  inv[k]=String(t.value||''); paintInvPv_();
+}
+function onNextChange_(ev){
+  var t=ev.target; if(!t) return;
+  if(t.id==='cm-dplan'){
+    var v=String(t.value||''); dplan=/^\d{4}-\d{2}-\d{2}$/.test(v)?v:'';
+    var keep=inv; paintNext_(); inv=keep;
+    try{ var f=$('cm-dplan'); if(f) f.focus(); }catch(e){}
+    return;
+  }
+  var i=t.getAttribute&&t.getAttribute('data-inv-who');
+  if(i!=null&&inv&&inv.who[Number(i)]){ inv.who[Number(i)].on=!!t.checked; paintInvPv_(); return; }
+  onNextInput_(ev);
 }
 function grow_(t){ try{ t.style.height='auto'; t.style.height=(t.scrollHeight+2)+'px'; }catch(e){} }
 /* ═══ 確定した記録のまとめての取り消し（2026-12-06 本人指示・文と位置は仮置き） ═══
@@ -1737,7 +2003,11 @@ function pickResident_(rec,id){
   var hist=Array.isArray(rec.careLevelHistory)?rec.careLevelHistory.map(function(x){return{note:String(x&&x.note||''),changedAt:String(x&&x.changedAt||'')}}):[];
   return {id:String(id),name:String(rec.name||''),room:String(rec.room||''),careLevel:String(rec.careLevel||''),
     careCertStart:String(rec.careCertStart||''),careCertEnd:String(rec.careCertEnd||''),
-    hospitalized:typeof rec.hospitalized==='boolean'?rec.hospitalized:undefined,stateLog:log,careLevelHistory:hist};
+    hospitalized:typeof rec.hospitalized==='boolean'?rec.hospitalized:undefined,stateLog:log,careLevelHistory:hist,
+    /* 招集の文の「出席をお願いする方」の候補だけ（2026-12-09）。ご家族は氏名・続柄・キーパーソンの印だけで、電話・住所は持たない */
+    careOffice:String(rec.careOffice||''),careManager:String(rec.careManager||''),
+    family:(Array.isArray(rec.family)?rec.family:[]).filter(function(f){return f&&String(f.name||'').trim()}).slice(0,10)
+      .map(function(f){return {name:String(f.name).trim(),relation:String(f.relation||'').trim(),kp:f.kp===true}})};
 }
 function applyList_(l){
   if(l.e){ meetings=[]; listState='error'; listErr='記録の一覧を読めませんでした（'+cmExMsg_(l.e)+'）'; return; }
@@ -1751,6 +2021,7 @@ function openPerson_(id){
   if(isField()){ showFieldOnly_(); return Promise.resolve(); }
   gen++; var g=gen, seq=++listSeq;
   openId=String(id); cur=null; personErr=''; meetings=[]; listState='loading'; listErr=''; ed=null; edNotice=''; writeStop=false; bulk=null; bulkNote=null;
+  dplan=''; inv=null;
   roster=readRoster_();
   paintPerson_(); setSync('読み込み中…');
   var pr=apiGetRetry({action:'getResident',id:id}).then(function(d){return{d:d}},function(e){return{e:e}});
@@ -1775,7 +2046,7 @@ function loadList_(){
   return meetingRead_({action:'meeting',op:'list',id:id}).then(function(d){return{d:d}},function(e){return{e:e}}).then(function(l){
     if(g!==gen||seq!==listSeq||isField()) return false;
     applyList_(l);
-    paintAlerts_(); paintList_(); paintPrev_();
+    paintAlerts_(); paintNext_(); paintList_(); paintPrev_();
     if(ed&&!ed.view&&!ed.busy) paintEditor_();   // ✔︎の候補を今の一覧にそろえる（2026-10-25 反証レビュー 中1）
     return listState==='ok';
   });
@@ -1790,22 +2061,29 @@ function showPicker_(){
   if(isField()){ showFieldOnly_(); return Promise.resolve(); }
   gen++; var g=gen;
   openId=''; cur=null; personErr=''; meetings=[]; ed=null; edNotice=''; writeStop=false; saveOpenMeeting_(null);
-  roster=readRoster_(); summary=null; summaryState='loading'; summaryErr='';
+  dplan=''; inv=null;
+  roster=readRoster_(); summary=null; summaryState='loading'; summaryErr=''; certs=null; certsState='loading';
   paintPicker_(); setSync('');
   if(!impAdmin) impGate_();   // 過去の記録の取り込み（管理者だけ）。入居者マスタから来て「ほかの方を選ぶ」で戻った時も
   if(!impcOk) impcGate_();    // ほかの形の表からの取り込み（管理者だけ・接続先が無くても新しい保存先で使える時）
 
-  if(!roster.ok) return Promise.resolve();
-  return meetingRead_({action:'meeting',op:'summary'}).then(function(d){return{d:d}},function(e){return{e:e}}).then(function(r){
+  if(!roster.ok){ certsState='idle'; return Promise.resolve(); }
+  var pc=loadCerts_().then(function(m){
+    if(g!==gen||isField()) return;
+    certs=m; certsState=m?'ok':'error';
+    if(summaryState!=='loading'){ saveMenuDue_(); paintPicker_(); }
+  });
+  var ps=meetingRead_({action:'meeting',op:'summary'}).then(function(d){return{d:d}},function(e){return{e:e}}).then(function(r){
     if(g!==gen||isField()) return;
     if(r.e){ summaryState='error'; summaryErr='最終開催日を読めませんでした（'+cmExMsg_(r.e)+'）'; }
     else{
       var k=classify_(r.d);
-      if(k==='ok'){ summary=(r.d.residents&&typeof r.d.residents==='object')?r.d.residents:{}; summaryState='ok'; saveMenuDue_(); }
+      if(k==='ok'){ summary=(r.d.residents&&typeof r.d.residents==='object')?r.d.residents:{}; summaryState='ok'; if(certsState!=='loading') saveMenuDue_(); }
       else{ summaryState='error'; summaryErr=codeMsg_(k,r.d); }
     }
     paintPicker_();
   });
+  return Promise.all([pc,ps]);
 }
 /* メニューの担当者会議のタイルの札に出す件数を端末に残す（2026-11-13 代表者の決定・台帳 CM-02・仮置き）。
    ★数えるのは「前回から6か月」の期限切れと30日以内だけ（CareMeetingCalc.menuDueSummary・選ぶ画面の共有名簿と最終開催日の要約から）。
@@ -1814,7 +2092,8 @@ function showPicker_(){
 function saveMenuDue_(){
   try{
     if(isField()||summaryState!=='ok'||!summary||!roster||!roster.ok) return;
-    writeMenuDue_(CareMeetingCalc.menuDueSummary(roster.residents,summary,CareMeetingCalc.todayJST()));
+    /* 認定期間を読めた時だけ次回の候補日の数も足す（読めない時は今までどおり6か月の分だけ・2026-12-09） */
+    writeMenuDue_(CareMeetingCalc.menuDueSummary(roster.residents,summary,CareMeetingCalc.todayJST(),certsState==='ok'?certs:undefined));
   }catch(e){ cmNote_('メニューの札の件数の保存',e); }
 }
 function writeMenuDue_(sum){
@@ -1829,12 +2108,14 @@ function refreshMenuDue_(){
   if(isField()||typeof Promise==='undefined') return null;
   var rs=readRoster_();
   if(!rs.ok){ dropMenuDue_(); return Promise.resolve(); }
-  return meetingRead_({action:'meeting',op:'summary'}).then(function(d){return{d:d}},function(e){return{e:e}}).then(function(r){
+  var pr=meetingRead_({action:'meeting',op:'summary'}).then(function(d){return{d:d}},function(e){return{e:e}});
+  return Promise.all([pr,loadCerts_()]).then(function(two){
+    var r=two[0], cm=two[1];
     if(isField()) return;
     try{
       if(!r.e&&classify_(r.d)==='ok'){
         var sm=(r.d.residents&&typeof r.d.residents==='object')?r.d.residents:{};
-        var sum=CareMeetingCalc.menuDueSummary(rs.residents,sm,CareMeetingCalc.todayJST());
+        var sum=CareMeetingCalc.menuDueSummary(rs.residents,sm,CareMeetingCalc.todayJST(),cm||undefined);
         if(sum){ writeMenuDue_(sum); return; }
       }
     }catch(e){ cmNote_('メニューの札の件数の数え直し',e); }
@@ -2583,6 +2864,9 @@ function bindEvents_(){
   $('cm-list').addEventListener('click',onListClick_);
   $('cm-list').addEventListener('change',onListChange_);
   $('cm-alerts').addEventListener('click',onAlertsClick_);
+  $('cm-next').addEventListener('click',onNextClick_);
+  $('cm-next').addEventListener('input',onNextInput_);
+  $('cm-next').addEventListener('change',onNextChange_);
   $('cm-who').addEventListener('click',onWhoClick_);
   $('cm-pick').addEventListener('click',onPickClick_);
   $('cm-pick').addEventListener('change',onPickChange_);
@@ -2621,7 +2905,7 @@ function cmProbeLive_(){
 }
 function startApp_(){
   var c=readCfg_(); CFG.url=c.url; CFG.token=c.token;
-  definePrint_();
+  definePrint_(); defineInvPrint_();
   bindEvents_();
   if(!CFG.url){
     if(isField()){ showGate_('nocfg'); return; }

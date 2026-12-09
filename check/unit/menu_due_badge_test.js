@@ -191,6 +191,13 @@ t('担当者会議: 0件の項目は書かない・全部0件なら札を出さ�
 t('担当者会議: 形の違う数・印の違う控え・数えた日が先の控えは出さない・赤の札は出さない',
   [{ overdue: 1.5 }, { soon: '3' }, { overdue: -1 }, { cm: 'true' }, { soon: undefined }, { at: '2026-10-25' }, { v: 2 }].every((o) => dueText(cm(o), TODAY) === '')
   && dueLegal(cm({}), TODAY) === '', '');
+t('担当者会議（次回の候補日・2026-12-09）: cand の控えは「次回の会議 候補日を過ぎたn・30日以内n（認定の更新と6か月・日付時点）」と書く',
+  dueText(cm({ cand: true, cOver: 1, cSoon: 4 }), TODAY) === '次回の会議 候補日を過ぎた1・30日以内4（認定の更新と6か月・10/24時点）'
+  && dueText(cm({ cand: true, cOver: 0, cSoon: 4 }), TODAY) === '次回の会議 30日以内4（認定の更新と6か月・10/24時点）'
+  && dueText(cm({ cand: true, cOver: 0, cSoon: 0 }), TODAY) === '', dueText(cm({ cand: true, cOver: 1, cSoon: 4 }), TODAY));
+t('担当者会議（次回の候補日）: cand の形が違えば出さない（6か月の数へ戻さない）・氏名の鍵があっても文に出さない',
+  [{ cand: 'true', cOver: 1, cSoon: 1 }, { cand: true, cOver: 1.5, cSoon: 0 }, { cand: true, cOver: 1 }, { cand: true, cOver: -1, cSoon: 0 }].every((o) => dueText(cm(o), TODAY) === '')
+  && dueText(cm({ cand: true, cOver: 1, cSoon: 0, name: '架空 太郎' }), TODAY).indexOf('架空') < 0, '');
 t('担当者会議: 年が違う時は年も書く', dueText(cm({ at: '2025-12-30' }), TODAY) === '期限切れ2・30日以内3（6か月の分だけ・2025/12/30時点）', dueText(cm({ at: '2025-12-30' }), TODAY));
 
 /* 事故報告書（2026-12-06 本人指示）: 提出の期限の日付と期限なしの件数だけ。メニューが今日の日付で数える */

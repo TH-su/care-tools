@@ -20,7 +20,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '2026-12-06';
+  var VERSION = '2026-12-09';
   /* 様式の欄（並びは様式どおり）。max は1欄の上限の文字数（GAS の meeting.gs と同じ値）。optional は無くても知らせない欄 */
   var FIELDS = [
     { key: 'sourceName', label: '利用者名', max: 40 },
@@ -380,13 +380,21 @@
      in: residents [{masterId, active, hospitalized}]（在籍している方だけ数える）・summary {masterId:{lastHeld}}・today 'YYYY-MM-DD'
      戻り値 {v:1, at:today, cm:true, overdue:n, soon:n}（overdue＝過ぎた・今日で6か月、soon＝30日以内）。件数と日付だけで、氏名・番号は入れない。
      today が日付でない・名簿や要約の形が違う時は null（書かない） */
-  function menuDueSummary(residents, summary, today) {
+  /* 2026-12-09 本人指示: certs（{masterId:{careCertStart, careCertEnd}}・入居者マスタの一覧から認定期間だけを取ったもの）を渡した時は、
+     次回の候補日（nextCandidates の next・認定の更新と前回から6か月。退院の予定は1人ずつの画面でしか分からないので数えない）が
+     過ぎた人数 cOver と、今日から30日以内の人数 cSoon と印 cand:true を足す（入院中の方は認定の更新だけ）。certs が無い・形が違う時は今までどおり */
+  function menuDueSummary(residents, summary, today, certs) {
     if (!ymdOk(today) || !Array.isArray(residents) || !summary || typeof summary !== 'object') return null;
-    var overdue = 0, soon = 0;
+    var overdue = 0, soon = 0, useC = !!(certs && typeof certs === 'object' && !Array.isArray(certs)), cOver = 0, cSoon = 0;
     residents.forEach(function (r) {
       if (!r || r.active === false || r.masterId == null) return;
       var id = String(r.masterId), s = Object.prototype.hasOwnProperty.call(summary, id) ? summary[id] : null;
       var last = s && ymdOk(String(s.lastHeld || '').slice(0, 10)) ? String(s.lastHeld).slice(0, 10) : '';
+      if (useC) {
+        var c = Object.prototype.hasOwnProperty.call(certs, id) && certs[id] && typeof certs[id] === 'object' ? certs[id] : {};
+        var nx = nextCandidates({ today: today, lastHeld: last, careCertStart: c.careCertStart, careCertEnd: c.careCertEnd, hospitalized: r.hospitalized === true }).next;
+        if (nx && nx.left != null) { if (nx.left < 0) cOver++; else if (nx.left <= 30) cSoon++; }
+      }
       if (!last) return;
       dueAlerts({ today: today, meetings: [{ heldDate: last, status: 'final' }], hospitalized: r.hospitalized === true })
         .forEach(function (a) {
@@ -395,7 +403,123 @@
           else if (a.level === 'mid') soon++;
         });
     });
-    return { v: 1, at: today, cm: true, overdue: overdue, soon: soon };
+    var o = { v: 1, at: today, cm: true, overdue: overdue, soon: soon };
+    if (useC) { o.cand = true; o.cOver = cOver; o.cSoon = cSoon; }
+    return o;
+  }
+
+  /* ── 次回の担当者会議の候補日（2026-12-09 本人指示・候補日の決め方は仮置き） ──
+     in: {today, lastHeld 'YYYY-MM-DD'（または meetings）, careCertStart, careCertEnd, hospitalized, stateLog, dischargePlan 'YYYY-MM-DD', cfg}
+     出すのは3つの理由ごとに1つまで（dueAlerts と同じ cfg の値・同じ「その日から後に確定した会議があれば済み」の数え方）:
+       cert      認定の更新。新しい認定期間の始まり R（careCertStart が今日より後ならそれ、無ければ careCertEnd の翌日）の前日を候補日にする。
+                 R の lead 日前から後に確定した会議があれば出さない。今の認定期間（careCertStart が今日以前）にまだ会議が無い時は、その始まりの前日（過ぎた日）を出す
+       interval  前回の開催日から months か月（入院中は出さない）
+       discharge 退院。入院中で退院の予定日が入っている時はその日、入院中で予定日が無い時は日付なし（date ''）で知らせだけ。
+                 退院した後（stateLog）で、入院した日から後に会議が無い時は退院した日（過ぎた日）
+     戻り値 {list:[{kind, reason（開催の理由・KINDS の値）, label, date, left（今日からの日数・date が無い時は null）}], next（日付のある候補のいちばん早い1つ・無ければ null）}
+     list は日付の早い順（日付なしは最後）。today が日付でない時は {list:[], next:null} */
+  var CAND_LABEL = { cert: '認定の更新', interval: '前回から6か月', discharge: '退院' };
+  function nextCandidates(input) {
+    input = input || {};
+    var empty = { list: [], next: null };
+    var cfg = input.cfg || {}, lead = cfg.certLeadDays > 0 ? cfg.certLeadDays : 30, months = cfg.intervalMonths > 0 ? cfg.intervalMonths : 6;
+    var today = String(input.today || '');
+    if (!ymdOk(today)) return empty;
+    var held = Array.isArray(input.meetings) ? heldList(input.meetings) : (ymdOk(String(input.lastHeld || '').slice(0, 10)) ? [String(input.lastHeld).slice(0, 10)] : []);
+    var last = held.length ? held[held.length - 1] : '';
+    var after = function (d) { return held.some(function (h) { return h >= d; }); };
+    var start = ymdOk(String(input.careCertStart || '').slice(0, 10)) ? String(input.careCertStart).slice(0, 10) : '';
+    var end = ymdOk(String(input.careCertEnd || '').slice(0, 10)) ? String(input.careCertEnd).slice(0, 10) : '';
+    var hs = hospitalState(input.stateLog);
+    var inHospital = typeof input.hospitalized === 'boolean' ? input.hospitalized : hs.inHospital;
+    var out = [];
+    var add = function (kind, reason, date, note) {
+      out.push({ kind: kind, reason: reason, label: CAND_LABEL[kind] + (note ? '（' + note + '）' : ''), date: date, left: date ? daysBetween(today, date) : null });
+    };
+    /* 認定の更新: 今の認定期間にまだ会議が無い（始まりの lead 日前から後に無い）時はその始まりの前日、
+       そうでなければ次の認定期間の始まりの前日（終わりの日） */
+    var rs = [];
+    if (start) rs.push(start);
+    if (end && (!start || addDays(end, 1) > start)) rs.push(addDays(end, 1));
+    for (var i = 0; i < rs.length; i++) {
+      var R = rs[i];
+      if (after(addDays(R, -lead))) continue;
+      /* 今の認定期間の始まり（今日以前）で、次の認定期間がある時は、次の方を先に見ない（過ぎた方を出す） */
+      add('cert', '認定の更新', addDays(R, -1), R + ' から');
+      break;
+    }
+    if (last && !inHospital) add('interval', '', addMonths(last, months), '前回 ' + last);
+    if (inHospital) {
+      var dp = ymdOk(String(input.dischargePlan || '')) ? String(input.dischargePlan) : '';
+      add('discharge', '退院・退所', dp, dp ? '予定日' : '予定日を入れると候補日を出します');
+    } else if (hs.discharged && hs.admitted && hs.discharged <= today && !after(hs.admitted)) {
+      add('discharge', '退院・退所', hs.discharged, '退院した日');
+    }
+    out.sort(function (a, b) {
+      if (!a.date || !b.date) return a.date ? -1 : b.date ? 1 : 0;
+      return a.date < b.date ? -1 : a.date > b.date ? 1 : 0;
+    });
+    var next = null;
+    for (var j = 0; j < out.length; j++) if (out[j].date) { next = out[j]; break; }
+    return { list: out, next: next };
+  }
+
+  /* ── 招集の文（2026-12-09 本人指示・文は仮置き） ──
+     in: {facility 施設名, resident 方の氏名, date 'YYYY-MM-DD', timeText, place, agenda（1行に1つ）, invitees:[{role, name}], sender 担当者, reason 開催の理由, issued 作った日}
+     戻り値 {ok:true, title, titleAt（lines の中の表題の行）, issuedAt（作った日の行・無ければ -1）, lines:[…]}（lines を改行でつなげばそのまま写せる文）。日付の形が違う・氏名が無い・出席をお願いする方が0人の時は {ok:false, why}
+     ★外部の AI へは送らない（この関数は文字を組むだけ）。宛先は「関係者各位」1枚（ケアマネ・ご家族・事業所の並びで書く） */
+  var WEEK = ['日', '月', '火', '水', '木', '金', '土'];
+  function jaDate(s) {
+    var d = parseYmd(s); if (!d) return '';
+    return d.getUTCFullYear() + '年' + (d.getUTCMonth() + 1) + '月' + d.getUTCDate() + '日（' + WEEK[d.getUTCDay()] + '）';
+  }
+  var AGENDA = {
+    '認定の更新': ['要介護認定の更新に伴うケアプランの見直し', '今のサービスの利用の様子と、これからの目標'],
+    '退院・退所': ['入院中の経過と、退院後の医療の情報の共有', '退院後の生活とサービスの調整'],
+    '': ['ケアプランの評価と見直し（前回の会議から6か月）', '今のサービスの利用の様子と、これからの目標']
+  };
+  function agendaDraft(reason, prevIssues) {
+    var a = (AGENDA[reason] || AGENDA['']).slice();
+    if (String(prevIssues || '').trim() && !/^(なし|特になし|無し)$/.test(String(prevIssues).trim())) a.push('前回の残された課題の確かめ');
+    return a.join('\n');
+  }
+  function inviteText(o) {
+    o = o || {};
+    var name = String(o.resident || '').trim();
+    if (!name) return { ok: false, why: '開いている方の氏名がありません' };
+    if (!ymdOk(String(o.date || ''))) return { ok: false, why: '日付を入れてください（YYYY-MM-DD）' };
+    var inv = (Array.isArray(o.invitees) ? o.invitees : []).map(function (a) {
+      return { role: String(a && a.role || '').trim(), name: String(a && a.name || '').trim() };
+    }).filter(function (a) { return a.role || a.name; });
+    if (!inv.length) return { ok: false, why: '出席をお願いする方を1人以上選んでください' };
+    var fac = String(o.facility || '').trim(), sender = String(o.sender || '').trim();
+    var time = String(o.timeText || '').trim(), place = String(o.place || '').trim();
+    var agenda = String(o.agenda || '').split(/\r?\n/).map(function (x) { return x.replace(/^[・\-\s]+/, '').trim(); }).filter(Boolean);
+    var why = o.reason === '認定の更新' ? '要介護認定の更新に合わせて開くものです。'
+      : o.reason === '退院・退所' ? '退院に合わせて開くものです。'
+      : o.reason === '' || o.reason == null ? '前回の会議から6か月になるのに合わせて開くものです。' : '';
+    var title = 'サービス担当者会議の開催のご案内';
+    var L = [];
+    if (ymdOk(String(o.issued || ''))) L.push(jaDate(o.issued).replace(/（.）$/, ''));
+    L.push('関係者各位', '');
+    if (fac) L.push(fac);
+    if (sender) L.push('担当　' + sender);
+    if (fac || sender) L.push('');
+    var at = L.length;
+    L.push(title, '');
+    L.push('お世話になっております。');
+    L.push(name + '様のサービス担当者会議を、下記のとおり開きます。' + why);
+    L.push('お忙しいところ恐れ入りますが、ご出席くださいますよう、どうぞ宜しくお願いいたします。');
+    L.push('ご都合が合わない時は、お手数ですが担当までお知らせください。');
+    L.push('', '記', '');
+    L.push('日時　' + jaDate(o.date) + (time ? '　' + time : ''));
+    L.push('場所　' + (place || '（決まり次第お知らせします）'));
+    L.push('議題（案）');
+    (agenda.length ? agenda : ['（決まり次第お知らせします）']).forEach(function (x) { L.push('　・' + x); });
+    L.push('出席をお願いする方');
+    inv.forEach(function (a) { L.push('　・' + (a.role ? a.role + '　' : '') + (a.name ? a.name + '様' : '')); });
+    L.push('', '以上');
+    return { ok: true, title: title, titleAt: at, issuedAt: ymdOk(String(o.issued || '')) ? 0 : -1, lines: L };
   }
 
   /* 出席者の✔︎の候補（2026-10-25 代表者の決定「この方の前回までの出席者」）。
@@ -881,7 +1005,7 @@
 
   var api = { VERSION: VERSION, FIELDS: FIELDS, KINDS: KINDS, ATTENDEE_MAX: ATTENDEE_MAX, ATTENDEE_LEN: ATTENDEE_LEN, ATTENDEE_PRINT: ATTENDEE_PRINT, INPUT_MAX: INPUT_MAX,
     parse: parse, guess: guess, guessApply: guessApply, guessHead: guessHead, normDate: normDate, normTime: normTime, normCount: normCount, normKind: normKind, parseAttendees: parseAttendees,
-    residentMatch: residentMatch, checkSave: checkSave, checkFinal: checkFinal, finalGaps: finalGaps, flowSteps: flowSteps, printAttRows: printAttRows, bulkRemoveTargets: bulkRemoveTargets, dueAlerts: dueAlerts, lastHeld: lastHeld, menuDueSummary: menuDueSummary,
+    residentMatch: residentMatch, checkSave: checkSave, checkFinal: checkFinal, finalGaps: finalGaps, flowSteps: flowSteps, printAttRows: printAttRows, bulkRemoveTargets: bulkRemoveTargets, dueAlerts: dueAlerts, lastHeld: lastHeld, menuDueSummary: menuDueSummary, nextCandidates: nextCandidates, inviteText: inviteText, agendaDraft: agendaDraft, jaDate: jaDate,
     addMonths: addMonths, todayJST: todayJST, hospitalState: hospitalState, lastCareChange: lastCareChange,
     attKey: attKey, attendeeCandidates: attendeeCandidates,
     IMP_ROWS_MAX: IMP_ROWS_MAX, IMP_BYTES_MAX: IMP_BYTES_MAX, IMP_STATUSES: IMP_STATUSES,

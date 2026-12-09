@@ -19,6 +19,7 @@
     13. 出席者の✔︎（この方の前回までの出席者から選ぶ）・印刷を A4 横いっぱいに・過去の記録の取り込み（管理者だけ）（2026-10-25 代表者の決定）
     14. 印の無い議事録は見出しから欄の候補を出し、✔︎を付けて押した時だけ欄へ入れる（2026-11-13 代表者の指示）
     15. ほかの形の表（CSV・貼り付け）から過去の会議を、まず書かずに一覧を作ってから確定で取り込む（管理者だけ・2026-11-17 代表者の決定）
+    19. 次回の担当者会議の候補日・招集の文（コピー・印刷・下書きに残す）・メニューの札の次回の候補日の人数（2026-12-09 本人指示）
 
    ── 12 の点検表（innerHTML への代入18か所（2026-12-06 に 18 を足した）。insertAdjacentHTML・outerHTML は0か所。行番号は 2026-10-25 時点の目安） ──
    画面のスクリプトの innerHTML への代入を全部洗い、入る値が記録・名簿・自由入力・サーバーの文に由来するものは
@@ -42,6 +43,12 @@
      16 definePrint_    印刷の前の紙面 printHtml_（利用者名と記録の全欄・出席者の続き）     … esc を通る
      17 definePrint_    印刷の後に空にする（''）                          … 固定文だけ
      18 paintSteps_     stepsHtml_（手順の帯・足りない欄の名前と理由＝FIELDS の名前と決まった文・字数）… esc を通る（2026-12-06）
+     19 paintNext_      空にする（''）・描けない時に空にする（''）の2か所                  … 固定文だけ（2026-12-09）
+     20 paintNext_      nextHtml_（候補日・理由の文・決まっている会議の日付・開催の理由・時間・会議の番号＝data-mid・
+                        退院の予定日の value・招集の文の入力欄の value・textarea・出席をお願いする方の所属と氏名） … esc を通る（2026-12-09）
+     21 paintInvPv_     invPvHtml_（招集の文の見本＝氏名・場所・議題・出席をお願いする方を組んだ文）        … esc を通る（2026-12-09）
+     22 defineInvPrint_ 印刷の前の招集の文の紙 invPrintHtml_（同じ文を1行ずつ）           … esc を通る（2026-12-09）
+     23 defineInvPrint_ 印刷の後に空にする（''）                        … 固定文だけ（2026-12-09）
    固定する約束（記録の各欄・NotebookLM から振り分ける欄・名簿・サーバーの文に <img src=x onerror=…> や "><script> を
    入れても、出来上がった HTML に実行される形＝img・script 要素や属性を抜けた on〜 が入らない。値は文字として残る）。
    CARE_MEETING_HTML で差し替えるのは、わざと esc を外した版で落ちるかの確認用（既定は care-meeting.html）。
@@ -221,7 +228,7 @@ async function opened(opt) {
     const head = HTML.slice(0, HTML.indexOf('</head>'));
     const srcs = [...head.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
     t('head の部品は su-errors → su-devcfg → su-gas-auth → su-res-read → su-cfg-hint → su-perf → su-login-band → su-app-gate → su-facility → su-print → care-meeting-calc → meeting-plan-calc → su-resident-hop の順（su-cfg-hint は改善プロンプト第6弾の2・su-gas-auth と su-res-read は 2026-10-29・su-devcfg は統合 0080・meeting-plan-calc は 2026-12-08 週間計画へ渡す）', JSON.stringify(srcs) === JSON.stringify(
-      ['su-errors.js?v=2026-11-21', 'su-devcfg.js?v=2026-12-06.2', 'su-gas-auth.js?v=2026-11-17', 'su-res-read.js?v=2026-12-03', 'su-cfg-hint.js?v=2026-11-21.2', 'su-perf.js?v=2026-12-06.2', 'su-login-band.js?v=2026-12-06.2', 'su-app-gate.js?v=2026-12-08', 'su-facility.js?v=2026-12-08.2', 'su-print.js?v=2026-11-13', 'care-meeting-calc.js?v=2026-12-06', 'meeting-plan-calc.js?v=2026-12-08', 'su-resident-hop.js?v=2026-11-13']), srcs);
+      ['su-errors.js?v=2026-11-21', 'su-devcfg.js?v=2026-12-06.2', 'su-gas-auth.js?v=2026-11-17', 'su-res-read.js?v=2026-12-03', 'su-cfg-hint.js?v=2026-11-21.2', 'su-perf.js?v=2026-12-06.2', 'su-login-band.js?v=2026-12-06.2', 'su-app-gate.js?v=2026-12-08', 'su-facility.js?v=2026-12-08.2', 'su-print.js?v=2026-11-13', 'care-meeting-calc.js?v=2026-12-09', 'meeting-plan-calc.js?v=2026-12-08', 'su-resident-hop.js?v=2026-11-13']), srcs);
     t('su-print.css を読み、su-errors.js より前にスクリプトが無い', /<link rel="stylesheet" href="su-print\.css\?v=2026-11-13">/.test(head) && head.indexOf('<script') === head.indexOf('<script src="su-errors.js'));
     t('CSP・拡大を禁止しない viewport・no-store・noindex・題', /data-su-csp/.test(head) && /<meta name="viewport" content="width=device-width,initial-scale=1">/.test(head) && !/user-scalable=no|maximum-scale=1[^.0-9]/.test(head) &&
       /Cache-Control" content="no-store"/.test(head) && /robots" content="noindex/.test(head) && /<title>担当者会議の記録<\/title>/.test(head));
@@ -402,8 +409,10 @@ async function opened(opt) {
     t('入居者を開く・記録を開く・保存・確定の間に localStorage へ書くのは、確定の後のメニューの札の件数だけ（件数と日付だけ）', local.every(cmDueW), local);
     t('sessionStorage に書くのは cm_open_meeting だけ', sess.length > 0 && sess.every((w) => w[2] === 'cm_open_meeting'), sess.map((w) => w[2]));
     t('書く値は会議の番号の形だけ（氏名・本文を含まない）', sess.filter((w) => w[1] === 'set').every((w) => /^[0-9A-Za-z_-]{1,40}$/.test(w[3]) && w[3].indexOf('架空') < 0), sess);
-    t('入院の記録・介護度の履歴は知らせの計算に要る項目だけをメモリに持つ（家族・処方は持たない）',
-      !('family' in T.ctx.cur) && !('medsRegular' in T.ctx.cur) && T.ctx.cur.stateLog.length === 1 && Object.keys(T.ctx.cur.stateLog[0]).sort().join() === 'field,ts,val');
+    /* 2026-12-09 本人指示（招集の文の出席をお願いする方）で、ご家族は氏名・続柄・キーパーソンの印の3つだけを持つようにした（電話・住所・処方は持たない） */
+    t('入院の記録・介護度の履歴は知らせの計算に要る項目だけ、ご家族は氏名・続柄・キーパーソンの印だけをメモリに持つ（電話・住所・処方は持たない）',
+      Array.isArray(T.ctx.cur.family) && T.ctx.cur.family.every((f) => Object.keys(f).sort().join() === 'kp,name,relation') && !('medsRegular' in T.ctx.cur)
+      && T.ctx.cur.stateLog.length === 1 && Object.keys(T.ctx.cur.stateLog[0]).sort().join() === 'field,ts,val', T.ctx.cur.family);
     T.ctx.saveOpenMeeting_('<b>架空</b>');
     t('番号の形でない値は書かずに消す', T.ss.getItem('cm_open_meeting') === null);
   }
@@ -965,10 +974,10 @@ async function opened(opt) {
 
     /* 全数: 代入の数と、固定文だけの代入が本当に固定文か */
     const assigns = S.split('\n').filter((l) => /\.innerHTML\s*=(?!=)/.test(l)).reduce((n, l) => n + (l.match(/\.innerHTML\s*=(?!=)/g) || []).length, 0);
-    t('innerHTML への代入は18か所（増えたら点検表に足す）', assigns === 18, assigns);
+    t('innerHTML への代入は24か所（増えたら点検表に足す）', assigns === 24, assigns);
     t('insertAdjacentHTML・outerHTML・document.write は使わない', !/insertAdjacentHTML|outerHTML|document\.write/.test(S));
     const fixed = [...S.matchAll(/\.innerHTML\s*=\s*('(?:[^'\\]|\\.)*')\s*;/g)].map((m) => m[1]);
-    t('固定文だけの代入は8か所で、文字列に値をつないでいない', fixed.length === 8 && fixed.every((x) => x.indexOf("'+") < 0), fixed.length);
+    t('固定文だけの代入は11か所で、文字列に値をつないでいない', fixed.length === 11 && fixed.every((x) => x.indexOf("'+") < 0), fixed.length);
 
     /* 名簿・入居者・記録・サーバーの文のすべてに入れる */
     const ROS = { v: 1, residents: [{ masterId: '901', name: EVIL, room: BREAK, active: true }, { masterId: '902', name: BREAK, room: ATTR, active: true }] };
@@ -1135,7 +1144,7 @@ async function opened(opt) {
     T.ctx.ed.view = false; T.ctx.ed.rec.attendees = [];
     T.ctx.attPick_('ほかの人|架空', true);
     t('★今の候補に無い印（並びが変わった後の古い画面）では、だれも入れない', T.ctx.ed.rec.attendees.length === 0);
-    t('★一覧を読み直した後は、編集の欄（✔︎の候補）も描き直す', /paintAlerts_\(\); paintList_\(\); paintPrev_\(\);\n    if\(ed&&!ed\.view&&!ed\.busy\) paintEditor_\(\);/.test(cutF(S, 'loadList_')));
+    t('★一覧を読み直した後は、編集の欄（✔︎の候補）も描き直す', /paintAlerts_\(\); paintNext_\(\); paintList_\(\); paintPrev_\(\);\n    if\(ed&&!ed\.view&&!ed\.busy\) paintEditor_\(\);/.test(cutF(S, 'loadList_')));
     const rows2 = [row({ meetingId: 'M20260902100000' + '2222', heldDate: '2026-09-02', attendees: [{ role: '主治医', name: '' }] })];
     const T2 = await opened({ gas: { list: () => ({ ok: true, rows: rows2 }) } });
     await T2.ctx.openNew_(''); await settle();
@@ -1775,6 +1784,114 @@ async function opened(opt) {
     const Z = await opened({ gas: { list: () => ({ ok: true, rows: [R] }) } });
     await Z.ctx.openMeeting_(R.meetingId, false);
     t('18-13 部品（meeting-plan-calc.js）が読めない時はボタンを出さない', !/data-act="to-plan"/.test(Z.ctx.editorHtml_(Z.ctx.ed, Z.ctx.cur)));
+  }
+
+  group('19. 次回の担当者会議の候補日と招集の文（2026-12-09 本人指示）');
+  {
+    const EVIL = '<img src=x onerror=alert(1)>';
+    const unsafe = (h) => /<img/i.test(h) || /<script/i.test(h) || /["']\s*on[a-z]+\s*=/i.test(h);
+    const back = (n) => CALC.todayJST(Date.now() - n * 86400000);
+    const RX = { 905: { id: 905, name: '架空 五郎', room: '105', careLevel: '要介護3', careCertStart: '2026-01-01', careCertEnd: '2099-12-31', hospitalized: false,
+      careOffice: '架空居宅', careManager: '架空 花子', medsRegular: '架空薬',
+      family: [{ name: '架空 春子', relation: '長女', kp: true, phone: '000-0000-0000', address: '架空の住所' }, { name: '架空 夏子', relation: '次女', kp: false }] } };
+    const P1 = row({ meetingId: 'M20260601100000' + '5501', residentId: '905', sourceName: '架空 五郎', heldDate: back(170), place: '架空の相談室', issues: '入浴の回数',
+      attendees: [{ role: '訪問介護', name: '架空 一郎' }] });
+    const handler = (opt) => (b) => {
+      if (b.action === 'getResident') return { record: JSON.parse(JSON.stringify((opt && opt.res) || RX[b.id])) };
+      if (b.action === 'getBulk') return opt && opt.bulk ? opt.bulk() : { error: '不明なaction' };
+      return gas({ list: () => ({ ok: true, rows: (opt && opt.rows) || [P1] }), summary: (opt && opt.summary) || (() => ({ ok: true, residents: {} })) })(b);
+    };
+    const RS5 = { v: 1, residents: [{ masterId: '905', name: '架空 五郎', room: '105', active: true }, { masterId: '906', name: '架空 六郎', room: '106', active: true }] };
+    const T = load({ roster: RS5, handler: handler() });
+    T.ctx.navigator = { clipboard: { text: null, writeText(x) { this.text = x; return Promise.resolve(); } } };
+    await T.ctx.openPerson_('905'); await settle();
+    const nx = T.el('cm-next').innerHTML;
+    t('19-1 入居者を開くと、次回の候補日（前回から6か月）を日付・残りの日数つきで出す', T.el('cm-next').hidden === false && /前回から6か月/.test(nx) && /あと 1[0-9] 日/.test(nx) && /data-act="inv-cand"/.test(nx), nx);
+    t('19-2 ご家族は氏名・続柄・キーパーソンの印だけを持つ（電話・住所・処方は持たない）', T.ctx.cur.family.length === 2 && !/000-0000|架空の住所/.test(JSON.stringify(T.ctx.cur)) && !('medsRegular' in T.ctx.cur));
+    T.ctx.onNextClick_({ target: { closest: () => ({ getAttribute: (k) => (k === 'data-act' ? 'inv-cand' : '0') }) } });
+    const r1 = T.ctx.invResult_(), tx = r1.ok ? r1.lines.join('\n') : '';
+    t('19-3 「この日で招集の文を作る」で日付・場所（前回の場所）・議題の案（前回の残された課題を含む）が入る',
+      T.ctx.inv && T.ctx.inv.date === T.ctx.candsNow_().list[0].date && T.ctx.inv.place === '架空の相談室' && /前回の残された課題の確かめ/.test(T.ctx.inv.agenda), T.ctx.inv);
+    t('19-4 ケアマネージャーとキーパーソンのご家族は初めから✔︎、ほかのご家族・前回までの出席者は外す',
+      r1.ok && /ケアマネージャー（架空居宅）　架空 花子\u69d8/.test(tx) && /ご家族（長女）　架空 春子\u69d8/.test(tx) && !/架空 夏子/.test(tx) && !/架空 一郎/.test(tx)
+      && T.ctx.inv.who.some((w) => w.name === '架空 一郎' && w.on === false), tx);
+    {
+      const keep = T.ctx.meetings;
+      T.ctx.meetings = keep.concat([row({ meetingId: 'M20260501100000' + '5502', residentId: '905', heldDate: back(200),
+        attendees: [{ role: '居宅介護支援 介護支援専門員', name: '架空花子' }, { role: '長女', name: '架空　春子' }, { role: '本人', name: '架空 五郎' }] })]);
+      const w2 = T.ctx.invWho_();
+      T.ctx.meetings = keep;
+      t('19-4b 前回までの出席者のうち、ケアマネージャー・ご家族と同じ氏名（空白の違いは同じと見る）の方は重ねて並べない',
+        w2.filter((w) => String(w.name).replace(/[\s　]+/g, '') === '架空花子').length === 1
+        && w2.filter((w) => String(w.name).replace(/[\s　]+/g, '') === '架空春子').length === 1
+        && w2.some((w) => w.name === '架空 五郎') && w2.some((w) => w.name === '架空 一郎'), w2);
+    }
+    const ix = T.ctx.inv.who.findIndex((w) => w.name === '架空 一郎');
+    T.ctx.onNextChange_({ target: { id: '', checked: true, getAttribute: (k) => (k === 'data-inv-who' ? String(ix) : null) } });
+    T.ctx.onNextInput_({ target: { id: 'cm-inv-time', value: '14:00〜14:30' } });
+    T.ctx.onNextInput_({ target: { id: 'cm-inv-extra', value: '福祉用具　架空 七郎\n' } });
+    const tx2 = T.ctx.invResult_().lines.join('\n');
+    t('19-5 ✔︎・時間・手で足した方が文に入る', /訪問介護　架空 一郎\u69d8/.test(tx2) && /14:00〜14:30/.test(tx2) && /福祉用具　架空 七郎\u69d8/.test(tx2), tx2);
+    await T.ctx.invCopy_();
+    t('19-6 コピーは見本と同じ文をクリップボードへ（端末の保存には書かない）', T.ctx.navigator.clipboard.text === tx2 && T.cnt.toast.some((m) => /コピーしました/.test(m)));
+    const before = T.sent().length;
+    await T.ctx.invToDraft_(); await settle();
+    const er = T.ctx.ed && T.ctx.ed.rec;
+    t('19-7 「この日で決めて下書きに残す」は新しい記録の編集に日付・時間・場所・議題・出席者を入れるだけ（自分では送らない）',
+      er && er.heldDate === T.ctx.inv.date && er.timeText === '14:00〜14:30' && er.place === '架空の相談室' && /前回の残された課題/.test(er.items)
+      && er.attendees.some((a) => a.name === '架空 花子') && T.sent().length === before && T.ctx.ed.mode === 'new', er);
+    t('19-8 先の日付の下書きは保存できる（checkSave が止めない）・確定は今日より後で止まる', CALC.checkSave(er).stop === '' && /今日より後/.test(CALC.checkFinal(er, { today: TODAY, residentOk: true }).stop));
+    const local = T.writes.filter((w) => w[0] === 'local');
+    t('19-9 候補日・招集の文の間に localStorage へ書かない', local.length === 0, local);
+
+    const D1 = row({ meetingId: 'M20261209100000' + '5502', residentId: '905', status: 'draft', heldDate: CALC.todayJST(Date.now() + 10 * 86400000), kind: '認定の更新', timeText: '10:00〜',
+      place: '架空の会議室', items: '架空の議題', attendees: [{ role: '本人', name: '架空 五郎' }] });
+    const U = load({ roster: RS5, handler: handler({ rows: [P1, D1] }) });
+    await U.ctx.openPerson_('905'); await settle();
+    t('19-10 先の日付の下書きを「決まっている会議」として出す', /決まっている会議（下書き）・認定の更新・10:00〜/.test(U.el('cm-next').innerHTML) && /data-act="inv-draft"/.test(U.el('cm-next').innerHTML));
+    U.ctx.onNextClick_({ target: { closest: () => ({ getAttribute: (k) => (k === 'data-act' ? 'inv-draft' : D1.meetingId) }) } });
+    const tu = U.ctx.invResult_().lines.join('\n');
+    t('19-11 決まっている会議からは、その日付・時間・場所・議題・出席者で作る（下書きに残すボタンは出さない）',
+      /10:00〜/.test(tu) && /架空の会議室/.test(tu) && /架空の議題/.test(tu) && /本人　架空 五郎\u69d8/.test(tu) && !/inv-draft-new/.test(U.ctx.invHtml_()), tu);
+
+    const H = load({ roster: RS5, handler: handler({ res: Object.assign({}, RX[905], { hospitalized: true }) }) });
+    await H.ctx.openPerson_('905'); await settle();
+    t('19-12 入院中は退院の予定日の欄を出し、6か月の候補は出さない', /id="cm-dplan"/.test(H.el('cm-next').innerHTML) && !/前回から6か月/.test(H.el('cm-next').innerHTML) && /予定日を入れると/.test(H.el('cm-next').innerHTML));
+    const dp = CALC.todayJST(Date.now() + 5 * 86400000);
+    H.ctx.onNextChange_({ target: { id: 'cm-dplan', value: dp } });
+    t('19-13 退院の予定日を入れると、その日を候補日に出す（メモリだけ・端末に書かない）', H.ctx.dplan === dp && /退院（予定日）/.test(H.el('cm-next').innerHTML) && H.writes.filter((w) => w[0] === 'local').length === 0);
+    await H.ctx.openPerson_('905'); await settle();
+    t('19-14 方を開き直すと退院の予定日と招集の文の入力を捨てる', H.ctx.dplan === '' && H.ctx.inv === null);
+
+    const X = load({ roster: RS5, handler: handler({ res: Object.assign({}, RX[905], { name: EVIL, careManager: EVIL, family: [{ name: EVIL, relation: EVIL, kp: true }] }),
+      rows: [row({ residentId: '905', sourceName: EVIL, heldDate: back(170), place: EVIL, issues: EVIL, attendees: [{ role: EVIL, name: EVIL }] }),
+        row({ meetingId: 'M20261209100000' + '5509', residentId: '905', status: 'draft', heldDate: CALC.todayJST(Date.now() + 3 * 86400000), kind: '認定の更新', timeText: EVIL })] }) });
+    await X.ctx.openPerson_('905'); await settle();
+    X.ctx.onNextClick_({ target: { closest: () => ({ getAttribute: (k) => (k === 'data-act' ? 'inv-cand' : '0') }) } });
+    const xh = X.ctx.nextHtml_(), xp = X.ctx.invPvHtml_(), xr = X.ctx.invResult_();
+    t('19-15 危ない値（氏名・所属・場所・時間）を入れても、候補日の欄・見本・紙に実行される形が入らない',
+      !unsafe(xh) && !unsafe(xp) && xr.ok && !unsafe(X.ctx.invPrintHtml_(xr)) && xh.indexOf('&lt;img') >= 0 && xp.indexOf('&lt;img') >= 0);
+
+    const F = load({ roster: RS5, role: 'field', handler: handler() });
+    F.ctx.paintNext_();
+    t('19-16 現場端末では候補日の欄を出さない・認定期間を読みに行かない', F.el('cm-next').hidden === true && F.el('cm-next').innerHTML === '');
+    const lc = await F.ctx.loadCerts_();
+    t('19-17 現場端末では入居者マスタの一覧を読まない', lc === null && F.calls.length === 0);
+
+    const SUM = { 905: { lastHeld: back(170) }, 906: { lastHeld: back(10) } };
+    const B = load({ roster: RS5, handler: handler({ summary: () => ({ ok: true, residents: SUM }),
+      bulk: () => ({ rows: [{ id: 905, name: '架空 五郎', careCertStart: '2026-01-01', careCertEnd: '2099-12-31', family: [{ name: '架空 春子' }], phone: '000' },
+        { id: 906, name: '架空 六郎', careCertStart: '2026-01-01', careCertEnd: CALC.todayJST(Date.now() + 20 * 86400000) }] }) }) });
+    await B.ctx.showPicker_(); await settle();
+    const due = JSON.parse(B.ls.getItem('cm_menu_due') || 'null');
+    t('19-18 選ぶ画面で認定期間を読めた時は、札の控えに次回の候補日の人数（過ぎた・30日以内）を足す（件数と日付だけ）',
+      due && due.cand === true && due.cOver === 0 && due.cSoon === 2 && Object.keys(due).sort().join(',') === 'at,cOver,cSoon,cand,cm,overdue,soon,v', due);
+    t('19-19 選ぶ画面の一覧に次回の候補日を出す', /次回の候補 .*前回から6か月/.test(B.el('cm-pick').innerHTML) && /次回の候補 .*認定の更新/.test(B.el('cm-pick').innerHTML), B.el('cm-pick').innerHTML);
+    t('19-20 認定期間だけをメモリに持つ（家族・電話は持たない）', JSON.stringify(B.ctx.certs) === JSON.stringify({ 905: { careCertStart: '2026-01-01', careCertEnd: '2099-12-31' }, 906: { careCertStart: '2026-01-01', careCertEnd: CALC.todayJST(Date.now() + 20 * 86400000) } }), B.ctx.certs);
+    const N = load({ roster: RS5, handler: handler({ summary: () => ({ ok: true, residents: SUM }) }) });
+    await N.ctx.showPicker_(); await settle();
+    const due2 = JSON.parse(N.ls.getItem('cm_menu_due') || 'null');
+    t('19-21 認定期間を読めない時は今までどおり6か月の分だけを書き、一覧にそう知らせる', due2 && due2.cand === undefined && /6か月の分だけで出しています/.test(N.el('cm-pick').innerHTML), due2);
   }
 
   say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
