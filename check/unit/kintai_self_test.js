@@ -411,6 +411,9 @@ say('— 2026-12-09: freee勤怠管理Plus の従業員画面（スマホ）の�
   t('送っている間は入力の画面の「戻る」「メニューへ」も止め、答えの時に別の画面へ移っていたら欄を消さず画面も移さない', /querySelectorAll\('#rq-form-view \.nav \.btn'\)/.test(J) && /var here = tab === 'req' && rqv === 'form' && \$\('rq-kind'\)\.value === q\.kind;/.test(J) && /if \(!here\) \{ msg\('rq-msg', ''\); msg\('app-msg'/.test(J));
   t('申請の一覧は最後に出した読み込みの答えだけを描く', /var my = gen, seq = \+\+reqSeq;/.test(J) && /if \(my !== gen \|\| seq !== reqSeq\) return;/.test(J));
   t('夜勤の入りの日の退勤の申請は「次の日の時刻」を初めから入れる', /openPunchFix\(r\.date, pk, pk === 'out' && night\)/.test(J) && /\$\('rq-next'\)\.checked = !!nextDay;/.test(J));
+  t('知らせの帯から夜勤の入りの日の退勤を開く時も「次の日の時刻」を入れる（反証レビュー 2026-12-09）', /next: pk === 'out' && night/.test(J) && /openPunchFix\(x\.n\.work_date, x\.pk, x\.next\)/.test(J));
+  t('申請の画面はメニューから直に入っても今月分を決めてから月分の選び肢を作る', /if \(!curYm\) \{ await ensureCur\(my, S\.todayOf\(Date\.now\(\)\)\);/.test(J));
+  t('締めた月分では「詳」から申請するよう案内しない', /\(h\.locked \? '' : '違っていたら「詳」から打刻の申請を出してください。'\)/.test(J));
   t('直書きの style を置かない（CSP）', !/ style="/.test(H));
   t('色は変数だけ（:root の外に色コードを書かない）', !/#[0-9a-fA-F]{3,6}\b/.test(CSS.slice(CSS.indexOf('* { box-sizing'))));
   const L2 = vars(css.slice(css.indexOf(':root {'), css.indexOf('}', css.indexOf(':root {'))));

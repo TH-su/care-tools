@@ -295,7 +295,7 @@
     head.appendChild(tb);
     head.appendChild(tw);
     if (ym === curYm) paintLeaveRemain(t, head);   /* 有給の残り（今日の時点）は今月分の箱だけに出す（仮置き・2026-11-27） */
-    head.appendChild(el('p', 'help', '「数えた時刻」は勤怠として数える時刻です（早出・残業は事務所が認めた分だけ数えます）。違っていたら「詳」から打刻の申請を出してください。'));
+    head.appendChild(el('p', 'help', '「数えた時刻」は勤怠として数える時刻です（早出・残業は事務所が認めた分だけ数えます）。' + (h.locked ? '' : '違っていたら「詳」から打刻の申請を出してください。')));
     rows.forEach(function (r, i) {
       var err = !!needSet[r.date];
       var c = el('div', 'day' + (r.dow === 6 ? ' sat' : r.dow === 0 ? ' sun' : '') + (err ? ' err' : '')), top = el('div', 'd');
@@ -479,6 +479,8 @@
   var reqSeq = 0;   /* 申請の一覧の読み込みの番号（最後に出した分の答えだけを描く・構造の検品 2026-12-09） */
   async function loadReqs() {
     var my = gen, seq = ++reqSeq;
+    /* メニューから直に入ると今月分（締め日で切った月分）がまだ決まっていないので、勤怠確認の月分の選び肢の前に決める（反証レビュー 2026-12-09） */
+    if (!curYm) { await ensureCur(my, S.todayOf(Date.now())); if (my !== gen || seq !== reqSeq) return; }
     fillYm(); fillLeave(); kindChanged();
     if (!$('rq-date').value) $('rq-date').value = S.todayOf(Date.now());
     if (!reqRows) { clear($('req-list')); $('req-list').appendChild(el('p', 'muted loading', '申請を読んでいます…')); }
@@ -593,10 +595,18 @@
       var n = rows[i], ymx = curYm, d = months[curYm];
       /* 今月分の期間より前の日は前の月分を読む（知らせは14日以内なので2つの月分で足りる） */
       if (d && d.period && S.isDate(d.period.from) && n.work_date < d.period.from) { ymx = S.prevYm(curYm); d = await getMonth(ymx, my); if (my !== gen) return; }
-      var pu = null;
-      if (d) { try { pu = S.punchesOn(S.computeOf(d, ymx, C, Date.now()), n.work_date); } catch (e) { pu = null; } }
+      var pu = null, night = false;
+      if (d) {
+        try {
+          var mx = S.computeOf(d, ymx, C, Date.now());
+          pu = S.punchesOn(mx, n.work_date);
+          /* 夜勤の入りの日の退勤は次の日の時刻（「詳」の道と同じ見分け・反証レビュー 2026-12-09） */
+          night = S.dayRows(mx, C, today).some(function (r) { return r.date === n.work_date && (r.kinds || []).some(function (k) { return k.k === 'night'; }); });
+        } catch (e) { pu = null; night = false; }
+      }
       var tx = S.noticeText(n, pu);
-      if (tx) out.push({ n: n, text: tx, pk: n.kind === 'missing' && pu && pu.hasIn && !pu.hasOut ? 'out' : 'in' });
+      var pk = n.kind === 'missing' && pu && pu.hasIn && !pu.hasOut ? 'out' : 'in';
+      if (tx) out.push({ n: n, text: tx, pk: pk, next: pk === 'out' && night });
     }
     notices = out;
     paintNotices(out);
@@ -609,7 +619,7 @@
     list.forEach(function (x) {
       box.appendChild(el('p', 'nt', x.text));
       var b = el('button', 'btn sm', '打刻の直しを出す（' + S.dayLabel(x.n.work_date) + '）'); b.type = 'button';
-      b.addEventListener('click', function () { openPunchFix(x.n.work_date, x.pk); });
+      b.addEventListener('click', function () { openPunchFix(x.n.work_date, x.pk, x.next); });
       var a = el('div', 'acts'); a.appendChild(b); box.appendChild(a);
     });
   }
