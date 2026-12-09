@@ -1,0 +1,111 @@
+# 施設ごとの公開リポジトリに置く「公開」の型（2026-12-09 代表者の決定・決まりは docs/施設の導入手順書.md の手順3）
+#
+# ・施設ごとに別の GitHub の持ち主（組織）を作り、その下の公開リポジトリ care-tools の .github/workflows/pages.yml に
+#   この型をそのまま写す（中身を施設ごとに書き換えない）。住所は https://<組織>.github.io/care-tools/ になり、
+#   今の施設（th-su.github.io）とブラウザの上で別のサイトになる＝端末の控え・ログインが混ざらない。
+#   同じ持ち主（th-su）の下に別のリポジトリを作るだけでは住所が同じで混ざるので使わない
+# ・この型は care-tools では動かさない（.github/workflows の外に置いている）
+# ・画面のコードは TH-su/care-tools の main から、「構文と純関数の試験」が成功した最も新しい版（直近20件から探す）を取ってくる。
+#   見つからない時は配らない（毎日の実行は成功のまま・前の版が公開され続ける。手動の実行では失敗にして知らせる）
+# ・施設情報だけを、そのリポジトリの Secret FACILITY_PROFILE_JSON から置く。判定と配る中身のそろえ方は
+#   care-tools の .github/workflows/pages.yml と同じ（ずれると check/unit/facility_site_template_test.js が落ちる）
+# ・切り替えスイッチ su-backend.json は care-tools の main の物がそのまま全部の施設に配られる（施設ごとに分けない・仮置き）
+# ・毎日 6:10（日本時間）と、手動（Actions →「公開」→ Run workflow）で配る。公開リポジトリの毎日の実行は、
+#   リポジトリに60日動きが無いと GitHub が止める（手順書の手順10で見張る）
+name: 公開
+
+on:
+  schedule:
+    - cron: '10 21 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url || steps.deploy2.outputs.page_url }}
+    steps:
+      - name: care-tools の main で試験が成功した最も新しい版を探す
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=""
+          for c in $(gh api "repos/TH-su/care-tools/commits?sha=main&per_page=20" --jq '.[].sha'); do
+            ok=$(gh api "repos/TH-su/care-tools/commits/$c/check-runs?check_name=%E6%A7%8B%E6%96%87%E3%81%A8%E7%B4%94%E9%96%A2%E6%95%B0%E3%81%AE%E8%A9%A6%E9%A8%93" --jq '[.check_runs[] | select(.conclusion == "success")] | length')
+            if [ "${ok:-0}" -ge 1 ]; then sha="$c"; break; fi
+          done
+          if [ -z "$sha" ]; then
+            echo "::warning::care-tools の main の直近20件に試験が成功した版がないので配りません（前に配った版がそのまま公開されます）"
+            echo "go=0" >> "$GITHUB_OUTPUT"
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then exit 1; fi
+          else
+            echo "配る版: ${sha:0:7}" >> "$GITHUB_STEP_SUMMARY"
+            echo "sha=$sha" >> "$GITHUB_OUTPUT"
+            echo "go=1" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: care-tools を取り出す（試験に合格した版）
+        if: steps.head.outputs.go == '1'
+        uses: actions/checkout@v4
+        with:
+          repository: TH-su/care-tools
+          ref: ${{ steps.head.outputs.sha }}
+
+      - name: 本番の施設情報を置く（Secret FACILITY_PROFILE_JSON）
+        if: steps.head.outputs.go == '1'
+        env:
+          FP: ${{ secrets.FACILITY_PROFILE_JSON }}
+        run: |
+          if [ -z "$FP" ]; then
+            echo "::error::Secret FACILITY_PROFILE_JSON がありません。配信を止めます（前に配った版がそのまま公開されます）"
+            exit 1
+          fi
+          printf '%s' "$FP" > facility-profile.json
+          node check/facility-secret-check.mjs --github facility-profile.json
+
+      - name: 配る中身をそろえる（git で管理しているファイル＋本番の施設情報）
+        if: steps.head.outputs.go == '1'
+        run: |
+          mkdir -p "$RUNNER_TEMP/site"
+          git ls-files -z | xargs -0 cp --parents -t "$RUNNER_TEMP/site"
+          cp facility-profile.json "$RUNNER_TEMP/site/facility-profile.json"
+          echo "配るファイル: $(find "$RUNNER_TEMP/site" -type f | wc -l) 件"
+
+      - name: Pages の設定を読む
+        if: steps.head.outputs.go == '1'
+        uses: actions/configure-pages@v5
+
+      - name: 配る中身を渡す
+        if: steps.head.outputs.go == '1'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/site
+
+      - name: 配る
+        if: steps.head.outputs.go == '1'
+        id: deploy
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+
+      - name: 1回目が落ちた時は、渡した中身が一覧に出るまで少し待つ
+        if: steps.head.outputs.go == '1' && steps.deploy.outcome == 'failure'
+        run: |
+          echo "::warning::1回目の配りが落ちたので、45秒待ってもう一度配ります"
+          sleep 45
+
+      - name: 配る（もう一度）
+        if: steps.head.outputs.go == '1' && steps.deploy.outcome == 'failure'
+        id: deploy2
+        uses: actions/deploy-pages@v4

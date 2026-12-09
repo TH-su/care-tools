@@ -14,7 +14,7 @@ import * as F from './fixtures/flow.mjs';
 export const BOOT_STEPS = [
   { id: 'profile', title: '施設情報を作る', stage: 'pre', keys: [], cmds: [], files: ['facility-profile.sample.json'] },
   { id: 'shape', title: '施設情報の形を確かめる', stage: 'pre', keys: [], cmds: ['node check/facility-secret-check.mjs facility-profile.json', 'node check/facility_boot_e2e.mjs'], files: [] },
-  { id: 'deploy', title: '施設情報を配る', stage: 'A', keys: [], cmds: [], files: ['.github/workflows/pages.yml'] },
+  { id: 'deploy', title: '施設情報を配る', stage: 'A', keys: [], cmds: [], files: ['.github/workflows/pages.yml', 'check/facility-site/pages.yml'] },
   { id: 'blank', title: '何も入っていない端末で開く', stage: 'A', keys: [], cmds: [], files: ['index.html', 'help.html'] },
   { id: 'login', title: 'ログインと使える人', stage: 'B', keys: ['sb-jhbernqawjrzqwrmqrih-auth-token'], cmds: [], files: ['login.html', 'accounts.html', 'app-access.html'] },
   { id: 'device', title: '端末の用途を決めて端末を配る', stage: 'B', keys: ['su_device_role'], cmds: [], files: ['app-access.html', 'enroll.html'] },

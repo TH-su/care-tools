@@ -154,6 +154,10 @@
 !/check/facility_boot_e2e.mjs
 # 施設の導入の段の一覧（2026-12-09・通しの試験と導入の手順書の一致の試験が読む）
 !/check/facility-boot-steps.mjs
+# 施設ごとの公開リポジトリに写す「公開」の型（2026-12-09 代表者の決定 案1）。care-tools では動かさない
+!/check/facility-site
+/check/facility-site/*
+!/check/facility-site/pages.yml
 !/check/annot-render.mjs
 !/check/gas
 /check/gas/*
