@@ -390,6 +390,7 @@
 !/check/help_find_e2e.mjs
 !/check/accident_measures_e2e.mjs
 !/check/accident_hiyari_e2e.mjs
+!/check/accident_period_e2e.mjs
 !/help-img/
 /help-img/*
 !/help-img/*.webp

@@ -79,6 +79,9 @@ jobs:
       - name: 事故報告書の画面のヒヤリハット（現場は自分の分だけ・事故報告書を読まない・事務所の確かめ・集計の比と重なり）を通す（check/accident_hiyari_e2e.mjs・2026-12-08）
         if: success() || failure()
         run: node check/accident_hiyari_e2e.mjs
+      - name: 事故報告書の期間のまとめ（期間を選ぶ・前の期間と比べる・再読み込みで戻る・氏名を出さない・iPhone の幅）を通す（check/accident_period_e2e.mjs・2026-12-09）
+        if: success() || failure()
+        run: node check/accident_period_e2e.mjs
       - name: 職員マスタの勤怠の実績（締めた月の兼務比率・常勤換算・差の印・押した時だけ欄へ入れる）を通す（check/staff_actual_e2e.mjs・2026-12-08）
         if: success() || failure()
         run: node check/staff_actual_e2e.mjs

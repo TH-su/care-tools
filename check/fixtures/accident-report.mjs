@@ -3,6 +3,7 @@
  * snap.mjs の材料の形（URL・match・storage・routes・sheets・respond）。
  *   sheets … 事故報告書の紙（SUPrint の 'accident'・A4 縦）を、普通の文量（2ページ）と長い文量（2ページ＋別紙）の2通りで撮る。
  *            月ごとの集計の紙（SUPrint の 'accstats'・A4 縦・2026年3月）も撮る（2026-12-06）
+ *            期間のまとめの紙（同じ 'accstats'・2026年1〜3月と前の期間）も撮る（2026-12-09）
  * 手元の確かめ（ブラウザで開いて押す）でも同じ routes で通信を横取りする:
  *   storage … 事務所PCとして開き、架空の事務所のアカウントでログインしている端末にする
  *   routes  … 切り替えスイッチ（su-backend.json）は master_live だけ入（入居者マスタは新しい保存先から読む道）。
@@ -258,10 +259,23 @@ function statsPrep(arg) {
     return !!(await wait(() => document.body.classList.contains('su-printing')));
   })(arg);
 }
+/* 期間のまとめの紙（A4 縦・SUPrint の 'accstats'・2026-12-09）。集計の画面で「期間を選ぶ」にし、2026年1〜3月を選んで押した時と同じ道で組む。
+   前の期間（2025年10〜12月）はヒヤリを読んでいない月なので、ヒヤリの欄は「—」になる */
+function periodPrep(arg) {
+  return (async (a) => {
+    const wait = async (fn) => { for (let i = 0; i < 150; i++) { let v = null; try { v = fn(); } catch (e) { v = null; } if (v) return v; await new Promise((r) => setTimeout(r, 100)); } return null; };
+    if (!(await wait(() => typeof showStats_ === 'function' && window.SUPrint && view === 'app' && chainState === 'ok' && window.AccHy && window.AccHy.officeData().state !== 'loading'))) return false;
+    window.print = function () {};
+    showStats_(); setStatsMode_('period'); perFrom = a.from; perTo = a.to; paintStats_();
+    statsPrint_();
+    return !!(await wait(() => document.body.classList.contains('su-printing')));
+  })(arg);
+}
 export const sheets = [
   { key: 'report', arg: { rid: 'K001', aid: 'a0000000-0000-4000-8000-000000000001' }, ready: '#a-print .ar-page', prepare: sheetPrep },
   { key: 'long', arg: { rid: 'K002', aid: 'a0000000-0000-4000-8000-000000000002' }, ready: '#a-print .ar-sheet2', prepare: sheetPrep },
   { key: 'stats', arg: { ym: '2026-03' }, ready: '#a-stats-print .as-root', prepare: statsPrep },
+  { key: 'period', arg: { from: '2026-01', to: '2026-03' }, ready: '#a-stats-print .ap-root', prepare: periodPrep },
 ];
 
 /* snap.mjs の形に合わせた応答（match に当たる要求＝acc_list に一覧を返す。routes の方が先に答えるので、通常は使われない） */
