@@ -135,8 +135,7 @@ main { max-width: 1120px; }
 .fs-pos { font-weight: 700; color: var(--g7); }
 .fs-q { display: none; }
 .fs-on .fs-q { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 8px 0 0 !important; }
-.fs-qb[aria-pressed="true"], .fs-qb[aria-pressed="true"]:disabled { opacity: 1; border-color: var(--pri); color: var(--pri); background: var(--pri-l); }
-.fs-qm:empty { display: none; }
+.fs-qb[aria-pressed="true"] { cursor: default; border-color: var(--pri); color: var(--pri); background: var(--pri-l); }
 .fs-qm { color: var(--g9); }
 @media print { .fs-q { display: none !important; } }
 .fs-end { margin: 8px 0 0 !important; padding: 8px 12px; border-radius: 8px; background: var(--pri-l); font-weight: 700; }
@@ -472,7 +471,7 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
       <p class="fs-q" id="fs-qp-admin"><button type="button" class="fs-btn fs-qb" id="fs-q-admin" aria-pressed="false" hidden>ここで分からなかった</button><span class="fs-qm" id="fs-qm-admin" role="status"></span></p>
       <p class="fs-end" id="fs-end-admin" role="status" hidden>5つ見終わりました。分からなくなったら、いつでもここに戻って見直せます。</p>
     </div>
-    <p class="muted">この手順を最後まで見た回数だけを数えます（どの役割の手順か・回数だけで、名前や端末の中身は数えません）。</p>
+    <p class="muted">この手順を最後まで見た回数と、「ここで分からなかった」を押した回数を数えます（どの役割の何番目の手順か・スマートフォン／タブレット／PC のどれか・回数だけで、名前や端末の中身は数えません）。</p>
   </section>
 
   <!-- 画面ごとの使い方の目次（2026-11-13 代表者の指示・文は仮置き）。各画面の節へは help.html?sec=<画面> でも飛べる（help-sec.js） -->

@@ -31,8 +31,8 @@ const ctxP = { Date, JSON, Math, Object, Number, String };
 vm.createContext(ctxP);
 vm.runInContext(JS.replace("(typeof window !== 'undefined' ? window : this)", '(this)'), ctxP);
 const S = ctxP.HelpStart;
-t('端末の種類: 幅600未満は phone・触れる画面の1100未満は tablet・ほかは pc', S.devOf(390, true) === 'phone' && S.devOf(390, false) === 'phone' && S.devOf(820, true) === 'tablet' && S.devOf(1024, true) === 'tablet'
-  && S.devOf(1024, false) === 'pc' && S.devOf(1440, true) === 'pc' && S.devOf(0, true) === 'pc' && S.devOf('x', false) === 'pc');
+t('端末の種類（短い辺の幅）: 触れる画面の600未満は phone・1100未満は tablet・触れない画面と大きな画面は pc', S.devOf(390, true) === 'phone' && S.devOf(412, true) === 'phone' && S.devOf(820, true) === 'tablet' && S.devOf(1024, true) === 'tablet'
+  && S.devOf(390, false) === 'pc' && S.devOf(1024, false) === 'pc' && S.devOf(1440, true) === 'pc' && S.devOf(0, true) === 'pc' && S.devOf('x', false) === 'pc');
 t('印は s30q-<役割>-<番号>-<端末>・どれも help_note の印の形（24字まで）', ROLES.every((r) => [1, 2, 3, 4, 5].every((s) => S.DEVS.every((d) => /^[a-z][a-z0-9-]{0,23}$/.test(S.stuckTopic(r, s, d)))))
   && S.stuckTopic('office', 5, 'tablet') === 's30q-office-5-tablet');
 t('決まっていない役割・番号・端末では印を作らない', [['boss', 1, 'pc'], ['care', 0, 'pc'], ['care', 6, 'pc'], ['care', 2.5, 'pc'], ['care', 1, 'watch'], ['care', '1', 'pc']].every((a) => S.stuckTopic.apply(null, a) === null));
@@ -62,7 +62,7 @@ function mkEl(id) {
     classList: { add: (c) => el.cls.add(c), contains: (c) => el.cls.has(c) } };
   return el;
 }
-function page(search, width, coarse) {
+function page(search, width, coarse, store, scr) {
   const els = {};
   const g = (id) => (els[id] = els[id] || mkEl(id));
   ['fs-box', 'h-first'].forEach(g);
@@ -73,12 +73,12 @@ function page(search, width, coarse) {
     lis[r] = [1, 2, 3, 4, 5].map((i) => { const li = mkEl('li-' + r + '-' + i); const txt = mkEl('txt-' + r + '-' + i); li.querySelector = (s) => (s === '.fs-txt' ? txt : null); return li; });
     g('first-' + r).querySelectorAll = () => lis[r];
   });
-  const ls = {};
+  const ls = Object.assign({}, store || {});
   const localStorage = { getItem: (k) => (k in ls ? ls[k] : null), setItem: (k, v) => { ls[k] = String(v); }, removeItem: (k) => { delete ls[k]; } };
   const document = { readyState: 'complete', getElementById: (id) => els[id] || null, querySelector: () => null, addEventListener() {}, documentElement: { contains: () => true, clientWidth: width } };
   els['fs-box'].contains = (x) => x === els['fs-box'];
   const ctx = { document, localStorage, location: { search }, performance: { getEntriesByType: () => [{ type: 'navigate' }] }, scrollY: 0, scrollBy() {},
-    innerWidth: width, matchMedia: (q) => ({ matches: q === '(pointer: coarse)' && !!coarse }), navigator: { maxTouchPoints: coarse ? 5 : 0 }, Date, JSON, Math, Object, Number, String };
+    innerWidth: width, screen: scr, matchMedia: (q) => ({ matches: q === '(pointer: coarse)' && !!coarse }), navigator: { maxTouchPoints: coarse ? 5 : 0 }, Date, JSON, Math, Object, Number, String };
   ctx.window = ctx;
   vm.createContext(ctx);
   vm.runInContext(FC, ctx);
@@ -88,18 +88,18 @@ function page(search, width, coarse) {
 const qOf = (ls) => JSON.parse(ls.su_help_q || '{}');
 const keys = (ls) => Object.keys(qOf(ls));
 let p = page('?start=care', 390, true);
-t('開くと今の手順の段に「ここで分からなかった」を出し、まだ数えない', p.els['fs-q-care'].hidden === false && p.els['fs-q-care'].disabled === false && !p.ls.su_help_q && p.els['fs-qp-care'].parentNode.id === 'txt-care-1');
+t('開くと今の手順の段に「ここで分からなかった」を出し、まだ数えない', p.els['fs-q-care'].hidden === false && p.els['fs-q-care'].attrs['aria-disabled'] === 'false' && !p.ls.su_help_q && p.els['fs-qp-care'].parentNode.id === 'txt-care-1');
 p.els['fs-next-care'].click();
 p.els['fs-q-care'].click();
 t('押すと「日|hit|s30q-care-2-phone」を1回だけ足す（役割・番号・端末だけ）', keys(p.ls).length === 1 && /^\d{4}-\d{2}-\d{2}\|hit\|s30q-care-2-phone$/.test(keys(p.ls)[0]) && Object.values(qOf(p.ls))[0] === 1, p.ls.su_help_q);
-t('押した後は押せない形にし、受け取った文を出す', p.els['fs-q-care'].disabled === true && p.els['fs-q-care'].attrs['aria-pressed'] === 'true' && /受け取りました/.test(p.els['fs-qm-care'].textContent));
+t('押した後は押せない形にし（焦点を外さないよう disabled は使わない）、受け取った文を出す', p.els['fs-q-care'].disabled === false && p.els['fs-q-care'].attrs['aria-disabled'] === 'true' && p.els['fs-q-care'].attrs['aria-pressed'] === 'true' && /受け取りました/.test(p.els['fs-qm-care'].textContent));
 p.els['fs-q-care'].click();
 t('同じ頁で同じ手順は二度数えない', Object.values(qOf(p.ls))[0] === 1);
 p.els['fs-next-care'].click();
-t('次の手順では押せる形に戻り、受け取った文を消す', p.els['fs-q-care'].disabled === false && p.els['fs-qm-care'].textContent === '' && p.els['fs-qp-care'].parentNode.id === 'txt-care-3');
+t('次の手順では押せる形に戻り、受け取った文を消す', p.els['fs-q-care'].attrs['aria-disabled'] === 'false' && p.els['fs-qm-care'].textContent === '' && p.els['fs-qp-care'].parentNode.id === 'txt-care-3');
 p.els['fs-q-care'].click();
 p.els['fs-prev-care'].click();
-t('別の手順は別に数え、押した手順へ戻ると受け取った形のまま', keys(p.ls).some((k) => k.endsWith('|s30q-care-3-phone')) && p.els['fs-q-care'].disabled === true);
+t('別の手順は別に数え、押した手順へ戻ると受け取った形のまま', keys(p.ls).some((k) => k.endsWith('|s30q-care-3-phone')) && p.els['fs-q-care'].attrs['aria-disabled'] === 'true');
 p.els['fs-next-care'].click(); p.els['fs-next-care'].click(); p.els['fs-next-care'].click();
 t('最後まで見た回数（s30-care）は別の印で数え、混ざらない', keys(p.ls).filter((k) => k.endsWith('|hit|s30-care')).length === 1 && keys(p.ls).filter((k) => /\|s30q-/.test(k)).length === 2, keys(p.ls));
 p = page('', 1440, false);
@@ -108,6 +108,24 @@ t('事務所PC（広い幅・触れない画面）は pc の印', keys(p.ls).len
 p = page('?start=nurse', 820, true);
 p.els['fs-q-nurse'].click();
 t('タブレット（触れる画面の 820px）は tablet の印', keys(p.ls)[0].endsWith('|hit|s30q-nurse-1-tablet'));
+p = page('?start=office', 1180, true, null, { width: 1180, height: 820 });
+p.els['fs-q-office'].click();
+t('iPad の横置き（画面 1180×820・触れる画面）は tablet の印（短い辺で決める）', keys(p.ls)[0].endsWith('|hit|s30q-office-1-tablet'), keys(p.ls));
+p = page('?start=care', 852, true, null, { width: 393, height: 852 });
+p.els['fs-q-care'].click();
+t('スマートフォンの横置き（画面 393×852）は phone の印', keys(p.ls)[0].endsWith('|hit|s30q-care-1-phone'), keys(p.ls));
+p = page('?start=office', 720, false, null, { width: 1440, height: 900 });
+p.els['fs-q-office'].click();
+t('事務所PC で表示を拡大して幅が狭くても pc の印', keys(p.ls)[0].endsWith('|hit|s30q-office-1-pc'), keys(p.ls));
+const today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+const full = {}; for (let i = 0; i < 150; i++) full[today + '|hit|w' + i] = 1;
+p = page('?start=care', 390, true, { su_help_q: JSON.stringify(full) });
+p.els['fs-q-care'].click();
+t('控えの組が多すぎて足せない時は「受け取りました」と出さず、押せる形のまま、受け取れなかった文を出す', !keys(p.ls).some((k) => /s30q-/.test(k)) && p.els['fs-q-care'].attrs['aria-disabled'] === 'false'
+  && /受け取れませんでした/.test(p.els['fs-qm-care'].textContent) && !/受け取りました/.test(p.els['fs-qm-care'].textContent), p.els['fs-qm-care'].textContent);
+p = page('?start=care', 390, true, { su_help_q: '{壊れた' });
+p.els['fs-q-care'].click();
+t('壊れた控えでも押した分は入る（空から数え直す）', keys(p.ls).length === 1 && keys(p.ls)[0].endsWith('|hit|s30q-care-1-phone') && /受け取りました/.test(p.els['fs-qm-care'].textContent), p.ls.su_help_q);
 p = page('', 1440, false);
 t('役割をまだ選んでいない時は押す所を出さない', ROLES.every((r) => p.els['fs-q-' + r].hidden === true));
 const all = JS + read('help-stats.js');
@@ -137,6 +155,8 @@ console.log('\n— E. 月の見直しの指示書 —');
 const R = read('check/routine/monthly-help-stuck.md');
 const GI = read('.gitignore');
 t('公開の許可リストにある', /\n!\/check\/routine\/monthly-help-stuck\.md\n/.test(GI));
+t('毎月10日（前の月の末日の分が送り終わってから）に読む', /毎月10日 8:40/.test(R) && !/毎月1日/.test(R));
+t('頁の説明が「ここで分からなかった」と端末の種類を数えることを書く', /「ここで分からなかった」を押した回数を数えます（どの役割の何番目の手順か・スマートフォン／タブレット／PC のどれか・回数だけ/.test(H));
 t('上位3つを stuckTop で書き、印 s30q- を前の月の分だけ読む', /stuckTop\(rows, 3, 見出し\)/.test(R) && /topic like 's30q-%'/.test(R) && /上位3つ/.test(R));
 const sqls = R.match(/```sql[\s\S]*?```/g) || [];
 t('流す SQL は SELECT だけ（書き換え・消す・権限の語なし）', sqls.length === 2 && sqls.every((q) => /^```sql\s*select/i.test(q) && !/\b(insert|update|delete|drop|alter|grant|create|truncate)\b/i.test(q.replace(/^```sql|```$/g, ''))));

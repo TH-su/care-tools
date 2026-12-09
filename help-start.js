@@ -11,9 +11,9 @@
  *    1つの頁で役割ごとに1回だけ、使い方で探した回数と同じ控え su_help_q に印 s30-<役割> の回数だけを足す（日と印と回数だけ・中身なし）。
  *    控えはメニュー（su-help-send.js）がログインしている時に共通 DB（統合 0166 の help_note）へ送り、管理者は写しの見比べで見る（help-stats.js）。
  * 5. 「ここで分からなかった」（2026-12-09 本人指示・文と位置は仮置き）: 各手順の前へ・次への段に1つ。押すと、今の役割・手順の番号・端末の種類
- *    （phone・tablet・pc の3つ・画面の幅と触れる画面かだけで決める）を、同じ控え su_help_q に印 s30q-<役割>-<番号>-<端末> の hit として1回足す
- *    （氏名・端末の印・押した時刻は持たない・同じ頁で同じ手順は1回だけ）。管理者は写しの見比べで手順ごとの数を見て（help-stats.js）、
- *    毎月1日の定期タスク（check/routine/monthly-help-stuck.md）が前の月の多い手順の上位3つを月の見直しの一覧に載せる（stuckTop）。
+ *    （phone・tablet・pc の3つ・画面の短い辺の幅と触れる画面かだけで決める）を、同じ控え su_help_q に印 s30q-<役割>-<番号>-<端末> の hit として1回足す
+ *    （氏名・端末の印・押した時刻は持たない・同じ頁で同じ手順は1回だけ・控えに入らなかった時は「受け取りました」と出さない）。管理者は写しの見比べで手順ごとの数を見て（help-stats.js）、
+ *    毎月10日の定期タスク（check/routine/monthly-help-stuck.md）が前の月の多い手順の上位3つを月の見直しの一覧に載せる（stuckTop）。
  * ★文字は textContent だけ。例外を外に出さない。画面の動き・保存・通信には触れない（数えるのは端末の控えに足すだけ）。
  */
 (function (root) {
@@ -41,12 +41,14 @@
     for (var i = 1; i <= STEPS; i++) if (!seen[i]) return false;
     return true;
   }
-  /* 端末の種類（幅は画面の CSS の幅・touch は触れる画面か）: 600 未満は phone、触れる画面で 1100 未満は tablet、ほかは pc */
+  /* 端末の種類（w は画面（screen）の短い辺の CSS の幅＝縦横の向きと表示の拡大に左右されない・touch は触れる画面か）:
+     触れる画面で短い辺が 600 未満は phone、触れる画面で 1100 未満は tablet、ほか（触れない画面・大きな画面）は pc */
   var DEVS = ['phone', 'tablet', 'pc'];
   function devOf(w, touch) {
     w = Number(w) || 0;
-    if (w > 0 && w < 600) return 'phone';
-    if (touch && w > 0 && w < 1100) return 'tablet';
+    if (!touch || w <= 0) return 'pc';
+    if (w < 600) return 'phone';
+    if (w < 1100) return 'tablet';
     return 'pc';
   }
   /* 「ここで分からなかった」の印（help_note の印の形に収まる・最長 s30q-office-5-tablet の20字） */
@@ -104,31 +106,38 @@
   function addHit(t) {
     var C = root.HelpFindCalc;
     if (!C || typeof C.bump !== 'function' || !t) return false;
-    var q = C.clean(JSON.parse(root.localStorage.getItem(QKEY) || '{}'), Date.now());
-    root.localStorage.setItem(QKEY, JSON.stringify(C.bump(q, { k: 'hit', t: t }, Date.now())));
+    var raw = null;
+    try { raw = JSON.parse(root.localStorage.getItem(QKEY) || '{}'); } catch (e) { raw = {}; }   // 壊れた控えは空から数え直す
+    var now = Date.now(), q = C.clean(raw, now), q2 = C.bump(q, { k: 'hit', t: t }, now);
+    /* 控えの組が多すぎて足せなかった時は入っていない（「受け取りました」と出さない） */
+    var k = Object.keys(q2).filter(function (x) { return x.slice(-(t.length + 5)) === '|hit|' + t; })[0];
+    if (!k || (q2[k] || 0) <= (q[k] || 0)) return false;
+    root.localStorage.setItem(QKEY, JSON.stringify(q2));
     return true;
   }
   function devNow() {
     try {
-      var w = root.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 0;
+      var sc = root.screen || {}, w = Math.min(Number(sc.width) || 0, Number(sc.height) || 0) || root.innerWidth || 0;
       var touch = !!(root.matchMedia && root.matchMedia('(pointer: coarse)').matches) || ((root.navigator && root.navigator.maxTouchPoints) || 0) > 0;
       return devOf(w, touch);
     } catch (e) { return 'pc'; }
   }
   /* 「ここで分からなかった」を今の手順に合わせる（押した手順は、同じ頁では押せない形にして受け取った文を出す） */
-  function syncStuck(r) {
+  /* 押せなくしても焦点を外さないよう disabled ではなく aria-disabled で止める */
+  function syncStuck(r, failed) {
     var b = $('fs-q-' + r), m = $('fs-qm-' + r), done = !!stuck[r + '-' + step];
-    if (b) { b.hidden = false; b.disabled = done; b.setAttribute('aria-pressed', done ? 'true' : 'false'); }
-    if (m) m.textContent = done ? 'この手順で分からなかったことを受け取りました。手順の見直しに使います。今すぐ困っている時は、近くの職員か管理者に聞いてください。' : '';
+    if (b) { b.hidden = false; b.setAttribute('aria-disabled', done ? 'true' : 'false'); b.setAttribute('aria-pressed', done ? 'true' : 'false'); }
+    if (m) m.textContent = done ? 'この手順で分からなかったことを受け取りました。手順の見直しに使います。今すぐ困っている時は、近くの職員か管理者に聞いてください。'
+      : failed ? 'この端末では受け取れませんでした。今すぐ困っている時は、近くの職員か管理者に聞いてください。' : '';
   }
   function pressStuck(r) {
     try {
       if (r !== cur || stuck[r + '-' + step]) return;
       var t = stuckTopic(r, step, devNow());
       if (!t) return;
-      stuck[r + '-' + step] = true;
-      addHit(t);
-    } catch (e) { note(e); }
+      if (addHit(t)) stuck[r + '-' + step] = true;   // 控えに入った時だけ「受け取りました」
+      else { syncStuck(r, true); return; }
+    } catch (e) { note(e); syncStuck(r, true); return; }
     syncStuck(r);
   }
   function show(r, s, byNext) {

@@ -85,7 +85,7 @@ for (const r of ROLES) {
 t('役割のボタンは hidden の時に必ず隠れる（.fs-rb の display に負けない）', /\.fs-rb\[hidden\] \{ display: none; \}/.test(H));
 t('介護職・看護職の1番目は、名前のある現場のアカウントの帯の文（○○でログイン中（現場））も書く', (box.match(/「（名前）でログイン中（現場）」/g) || []).length === 2 && /n \+ 'でログイン中（' \+ ROLE_JA\[role\] \+ '）'/.test(read('su-menu.js')));
 t('看護職の貼り薬カレンダーの手順は、現場のスマホの手入力（入居者名）で書く（名簿から選ぶとは書かない）', /「入居者名」に名前を手で入れて/.test(box) && !/入居者・「開始日」/.test(box) && /<label for="nm">入居者名/.test(read('patch-calendar.html')));
-t('最後まで見た回数だけを数えると頁に書いてある', /最後まで見た回数だけを数えます/.test(box));
+t('最後まで見た回数と「ここで分からなかった」の回数だけを数えると頁に書いてある', /最後まで見た回数と、「ここで分からなかった」を押した回数を数えます/.test(box) && /名前や端末の中身は数えません/.test(box));
 t('部品が動かない時は前へ・次へを出さない（.fs-on の時だけ）', /\.fs-nav \{ display: none; \}/.test(H) && /\.fs-on \.fs-nav \{ display: flex;/.test(H));
 t('印刷では役割のボタン・前へ次へ・絵を出さず、隠した手順も全部出す', /@media print \{ \.fs-roles, \.fs-nav, \.fs-fig, \.fs-end \{ display: none !important; \} \.fs-role\[hidden\], \.fs-steps > li\[hidden\] \{ display: block !important; \}/.test(H));
 
