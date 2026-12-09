@@ -11,7 +11,7 @@
  *     commute   通勤手当        出勤日数 × 距離（km・1日分）× 単価（円/km）… 出勤日数は実際に働いた日（有給だけの日は数えない）。距離が無い人は回数だけ
  *     newyear   年末年始出勤    1日 × 単価   … 12/31・1/1・1/2・1/3 に働いた日
  *     sunday    日曜出勤        1日 × 単価   … 日曜日に働いた日（日曜の数え方が「日数」の人＝既定は社員）
- *     sunday_h  日曜出勤（時間） 時間 × 単価 … 日曜日の実働の分（日曜の数え方が「時間」の人＝既定はパート・臨時）。円未満は月の合計で切り上げ
+ *     sunday_h  日曜出勤（時間） 時間 × 単価 … 日曜日の勤務の分（予定の無い勤務は30分単位に丸める・sundayMinOf）（日曜の数え方が「時間」の人＝既定はパート・臨時）。円未満は月の合計で切り上げ
  *     dist      移動距離        km × 単価    … 補助項目 dist（移動距離・km）の月の合計。円未満は切り上げ
  *   日付は勤務の日（塊の work_date＝夜勤は入りの日）で数える（土曜入りの夜勤は日曜に数えない・12/30 入りは年末年始に入らない＝仮置き）。
  *   早出・遅出は数えた時刻（実際に働いた区間）で決め、1日に早出1回・遅出1回まで。夜勤の塊（遅番に続く夜勤入りも1つの夜勤）は数えない。
@@ -51,6 +51,25 @@
   function hm(s) { var m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(String(s == null ? '' : s)); return m ? +m[1] * 60 + +m[2] : null; }
   function hmText(n) { return Math.floor(n / 60) + ':' + ('0' + (n % 60)).slice(-2); }
   function isDate(s) { return typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s); }
+  /* 日曜出勤（時間）の1つの勤務の分（2026-12-09 本人指示「freee に合わせて」・仮置き）:
+   * 予定のある勤務は勤怠が数えた実働（予定の時刻で切る）のまま。予定の無い勤務は freee（勤怠管理Plus）と同じく、
+   * 出勤を30分単位で切り上げ・退勤を30分単位で切り捨てた間とし、それが6時間を超える時だけ休憩1時間を引く。
+   * 手当の時間を数えるためだけの決まりで、勤怠の実働・給与へ渡す時間は変えない */
+  var SUN_STEP = 30 * 60000, SUN_JST = 9 * 3600000;
+  function sundayMinOf(b) {
+    if (!b || !(b.workMin > 0)) return 0;
+    if (b.sched) return b.workMin;
+    var ps = Array.isArray(b.punches) ? b.punches : [], a = null, z = null;
+    for (var i = 0; i < ps.length; i++) {
+      var x = ps[i]; if (!x || typeof x.at !== 'number' || !isFinite(x.at)) continue;
+      if (x.kind === 'in' && (a == null || x.at < a)) a = x.at;
+      if (x.kind === 'out' && (z == null || x.at > z)) z = x.at;
+    }
+    if (a == null || z == null || z <= a) return b.workMin;
+    var st = Math.ceil((a + SUN_JST) / SUN_STEP) * SUN_STEP, en = Math.floor((z + SUN_JST) / SUN_STEP) * SUN_STEP;
+    var m = Math.max(0, Math.round((en - st) / 60000));
+    return m > 360 ? m - 60 : m;
+  }
   function dowOf(date) { return new Date(Date.parse(date + 'T12:00:00Z')).getUTCDay(); }
   function minOfDay(ms) { return Math.floor((((ms + JST) % DAY) + DAY) % DAY / MIN); }
   function dayNo(ms) { return Math.floor((ms + JST) / DAY); }
@@ -134,9 +153,10 @@
     for (var i = 0; i < days.length; i++) {
       var d = days[i]; if (!d || !isDate(d.date)) continue;
       var bl = Array.isArray(d.blocks) ? d.blocks : [], worked = d.workMin > 0, dm = { hayaoso: 0, sunday: 0, newyear: 0, sundayMin: 0, off: !!off[d.date] };
-      var dE = 0, dL = 0;
+      var dE = 0, dL = 0, sunM = 0;
       for (var j = 0; j < bl.length; j++) {
         var b = bl[j];
+        sunM += sundayMinOf(b);
         if (b && b.night && b.workMin > 0) q.night++;
         var ho = hayaosoOf(b, cfg); if (ho.early) dE = 1; if (ho.late) dL = 1;   /* 1日に早出1回・遅出1回まで（分かれた勤務・打ち間違いで2回にしない） */
       }
@@ -147,7 +167,7 @@
         if (NEWYEAR.indexOf(d.date.slice(5)) >= 0) { dm.newyear = 1; q.newyear++; }
         if (dowOf(d.date) === 0) {
           if (smode === 'day') { dm.sunday = 1; q.sunday++; }
-          else if (smode === 'hour') { dm.sundayMin = d.workMin; q.sunday_h += d.workMin; }
+          else if (smode === 'hour' && sunM > 0) { dm.sundayMin = sunM; q.sunday_h += sunM; }
         }
       }
       if (dm.hayaoso || dm.sunday || dm.newyear || dm.sundayMin || dm.off) out.days[d.date] = dm;
@@ -243,7 +263,7 @@
     return list;
   }
 
-  var api = { REF_NOTE: REF_NOTE, ITEMS: ITEMS, CODES: CODES, OFF_CODE: OFF_CODE, NOCOMMUTE_CODE: NOCOMMUTE_CODE, HOURLY_EMP: HOURLY_EMP, OFF_ITEM: OFF_ITEM, DIST_CODE: DIST_CODE, EARLY_DEF: EARLY_DEF, LATE_DEF: LATE_DEF,
+  var api = { sundayMinOf: sundayMinOf, REF_NOTE: REF_NOTE, ITEMS: ITEMS, CODES: CODES, OFF_CODE: OFF_CODE, NOCOMMUTE_CODE: NOCOMMUTE_CODE, HOURLY_EMP: HOURLY_EMP, OFF_ITEM: OFF_ITEM, DIST_CODE: DIST_CODE, EARLY_DEF: EARLY_DEF, LATE_DEF: LATE_DEF,
     SUNDAY_MODES: SUNDAY_MODES, RATE_MAX: RATE_MAX, KM_MAX: KM_MAX,
     cleanConfig: cleanConfig, toConfig: toConfig, itemOf: itemOf, sundayMode: sundayMode, hayaosoOf: hayaosoOf, hm: hm, hmText: hmText,
     personAllow: personAllow, inputsFromExtras: inputsFromExtras, monthAllow: monthAllow, stamp: stamp, readRow: readRow, sameAsSnapshot: sameAsSnapshot, withOffItem: withOffItem };

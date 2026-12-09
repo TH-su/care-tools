@@ -100,8 +100,10 @@ const a2d = A.personAllow(person(m3, 'sA02'), { allowStaff: { sA02: { sunday: 'd
 t('人ごとに日曜の数え方を日数へ変えられる', a2d.items.sunday.qty === 2 && !a2d.items.sunday_h);
 t('日曜の数え方を「数えない」にすると日曜の手当は出ない', !A.personAllow(person(m3, 'sA02'), { allowStaff: { sA02: { sunday: 'off' } } }, null).items.sunday_h);
 /* 時間の端数: 50分×40円÷60＝33.33…→34円（切り上げ） */
+/* 予定の無い勤務は30分単位に丸める（2026-12-09）ので、端数の出る予定のある勤務（実働50分）で確かめる */
 const mOdd = month(sched({}, {}), work('sA02', '2026-12-20', '9:00', '9:50'));
-const aOdd = A.personAllow(person(mOdd, 'sA02'), {}, null);
+const pOdd = person(mOdd, 'sA02');
+const aOdd = A.personAllow(Object.assign({}, pOdd, { days: pOdd.days.map((x) => Object.assign({}, x, { blocks: (x.blocks || []).map((bk) => Object.assign({}, bk, { sched: true })) })) }), {}, null);
 t('日曜の時間の円未満は月の合計で切り上げ（50分→34円）', aOdd.items.sunday_h && aOdd.items.sunday_h.qty === 50 && aOdd.items.sunday_h.amt === 34, aOdd.items);
 /* 1月の 1/1〜1/3 */
 const mJan = C.computeMonth({ ym: '2027-01', staff: K_STAFF, schedule: [], punches: [].concat(work('sA01', '2027-01-01', '9:00', '18:00'), work('sA01', '2027-01-03', '9:00', '18:00'), work('sA01', '2027-01-04', '9:00', '18:00')), days: [], config: {}, now: Date.parse('2027-02-10T12:00:00+09:00') });
@@ -193,6 +195,18 @@ const snRef = A.stamp(C.snapshotOf(m), resRef), rowRef = snRef.rows.find((r) => 
 t('参考の額は締めの控えに固めない（imported・額0・給与へ渡さない）', rowRef.allow.imported === true && rowRef.allow.total === 0 && Object.keys(rowRef.allow.items).length === 0 && resRef.people.sA01.ref === true);
 t('締める道（opt なしの monthAllow）は取り込んだ人を数えず、控えも0', (() => { const r0 = A.monthAllow(mImp, {}, []); const s0 = A.stamp(C.snapshotOf(m), r0).rows.find((r) => r.staff_id === 'sA01'); return !r0.people.sA01.ref && r0.people.sA01.total === 0 && s0.allow.total === 0; })());
 t('控えの確かめ（sameAsSnapshot）は参考を数えず合う', A.sameAsSnapshot(rowRef, pImp, snRef.allowCfg) === true);
+
+console.log('\n— 10. 日曜出勤（時間）を freee に合わせる（2026-12-09 本人指示）—');
+const J = (d, hm) => at(d, hm);
+const blk = (sch, i, o, w) => ({ sched: sch, workMin: w, punches: [{ kind: 'in', at: J('2026-12-06', i) }, { kind: 'out', at: J('2026-12-06', o) }] });
+t('予定の無い勤務: 8:26〜14:39 は 8:30〜14:30 の6時間（6時間ちょうどは休憩を引かない）', A.sundayMinOf(blk(false, '8:26', '14:39', 313)) === 360);
+t('予定の無い勤務: 6:55〜16:32 は 7:00〜16:30 から休憩1時間を引いて 8時間30分', A.sundayMinOf(blk(false, '6:55', '16:32', 517)) === 510);
+t('予定の無い勤務: 8:53〜15:09 は 9:00〜15:00 の6時間', A.sundayMinOf(blk(false, '8:53', '15:09', 316)) === 360);
+t('予定のある勤務は勤怠が数えた実働のまま', A.sundayMinOf(blk(true, '11:40', '21:02', 480)) === 480);
+t('働いていない勤務・打刻の片方が無い勤務', A.sundayMinOf(blk(false, '9:00', '9:20', 0)) === 0 && A.sundayMinOf({ sched: false, workMin: 200, punches: [{ kind: 'in', at: J('2026-12-06', '9:00') }] }) === 200);
+const mSun = month(sched({}, {}), work('sA02', '2026-12-06', '8:26', '14:39'));
+const aSun = A.personAllow(person(mSun, 'sA02'), {}, null);
+t('パートの予定の無い日曜 8:26〜14:39 は6時間＝240円（勤怠の実働は変えない）', aSun.items.sunday_h && aSun.items.sunday_h.qty === 360 && aSun.items.sunday_h.amt === 240 && person(mSun, 'sA02').days.find((x) => x.date === '2026-12-06').workMin !== 360, aSun.items);
 
 console.log('\n合計: ' + pass + ' 件合格 / ' + fail + ' 件不合格');
 process.exit(fail ? 1 : 0);
