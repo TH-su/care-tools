@@ -2066,7 +2066,7 @@ async function opened(opt) {
       const Q = await opened({ search: '?rec=on' });
       Q.ctx.recFlagFromUrl_();
       t('20-11 ?rec=on で印を付け、住所から外す', Q.ls.getItem('cm_rec_local') === '1' && Q.cnt.replace.length >= 1);
-      t('20-11 受け口に聞くのはログインの確かめの後（startApp_ の中）', /recPing_\(\)/.test(cutF(S, 'startApp_')) && !/recPing_/.test(cutF(S, 'boot')));
+      t('20-11 受け口に聞くのはログインの確かめの後（startApp_ の中）', /recBoot_\(\)/.test(cutF(S, 'startApp_')) && /recPing_\(\)/.test(cutF(S, 'recBoot_')) && !/recPing_|recBoot_/.test(cutF(S, 'boot')));
     }
     {
       const A = await mk((url) => /\/ping$/.test(url) ? json(200, { ok: true }) : json(202, { job: 'abcdefghijklmnopqrstuvwx' }));

@@ -37,7 +37,8 @@ function t(label, ok, detail) {
     const dir = n => (pol.split(';').map(x => x.trim()).find(x => x.startsWith(n + ' ')) || '');
     t(p + ': スクリプトは自サイトと指紋だけ', /^script-src 'self'( 'sha256-[A-Za-z0-9+/=]+')*$/.test(dir('script-src')), dir('script-src'));
     t(p + ': 通信は自サイト・Google の受け口・Supabase だけ',
-      dir('connect-src') === "connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co", dir('connect-src'));
+      /* 担当者会議の記録だけは、事務所の Mac の中の議事録の受け口（127.0.0.1）へもつなぐ（印 su-csp-connect・本人指示 2026-12-09） */
+      dir('connect-src') === "connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co" + (p === 'care-meeting.html' ? ' http://127.0.0.1:47821' : ''), dir('connect-src'));
     t(p + ': 既定は自サイト・object は無し・base は無し', dir('default-src') === "default-src 'self'" && dir('object-src') === "object-src 'none'" && dir('base-uri') === "base-uri 'none'");
   }
   t('対象は業務画面25（すでに自分の CSP を持つ画面と配信で作る画面は別。採用管理 2026-10-26・設備・修繕の記録 2026-11-03・勤怠の2画面 2026-11-18・給与 2026-11-19・受診連絡 2026-11-27・事故報告書 2026-11-28）', C.PAGES.length === 25 && C.PAGES.includes('accident-report.html') && C.PAGES.includes('hospital-visit.html') && C.PAGES.includes('equip-log.html') && C.PAGES.includes('kintai.html') && C.PAGES.includes('kintai-clock.html') && C.PAGES.includes('payroll.html'), C.PAGES.length);

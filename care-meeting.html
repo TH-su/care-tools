@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="su-csp-connect" content="local-minutes">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-4zSBemExCJAUfcwVNEaDWNLCfHXdY3SCHIWwhAdMwhE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:47821; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-62Q2N2AXCysWNh+hmAtNM/dGgKZNNpmxg5nxUVBUXhE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:47821; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -1524,6 +1524,7 @@ function recFlagFromUrl_(){
   try{ if(q==='on') localStorage.setItem(REC_FLAG,'1'); else localStorage.removeItem(REC_FLAG); }catch(e){ cmNote_('受け口の印', e); }
   try{ history.replaceState(null,'',location.pathname); }catch(e){}
 }
+function recBoot_(){ recFlagFromUrl_(); setTimeout(function(){ recPing_(); },0); }
 function recDrop_(){ recSt.file=null; recSt.ed=null; recSt.msg=''; recSt.err=false; }
 function recPing_(again){
   if(isField()||typeof fetch!=='function'||!recFlag_()) return Promise.resolve(false);
@@ -3084,7 +3085,7 @@ function cmProbeLive_(){
 }
 function startApp_(){
   var c=readCfg_(); CFG.url=c.url; CFG.token=c.token;
-  recFlagFromUrl_(); setTimeout(function(){ recPing_(); },0);
+  if(typeof recBoot_==='function') recBoot_();
   definePrint_(); defineInvPrint_();
   bindEvents_();
   if(!CFG.url){
