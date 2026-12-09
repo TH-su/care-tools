@@ -34,7 +34,7 @@ function make(opt) {
     window: {}, Promise,
     readCfg_: () => ({ url: opt.url || '', token: opt.url ? 'x' : '' }),
     CFG: { url: '', token: '' },
-    definePrint_: () => {}, bindEvents_: () => {},
+    definePrint_: () => {}, defineInvPrint_: () => {}, bindEvents_: () => {},
     isField: () => ctx.role === 'field',
     setSync: (s) => log.push('sync:' + s),
     showGate_: (k) => log.push('gate:' + k),
