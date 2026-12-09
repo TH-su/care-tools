@@ -282,6 +282,13 @@ const CENSUS = {
     [E, "d.innerHTML='<div class=\"dlg-in\"><h2 id=\"cm-dlg-h\">'+esc(o.title)+'</h2>'+o.lines.map(function(l){return '<p>'+esc(l)+'</p>'}).join('')+ (o.input?'<label class=\"fl\" for=\"cm-dlg-tx\">理由</label><textarea id=\"cm-dlg-tx\" rows=\"3\" aria-describedby=\"cm-dlg-cnt\"></textarea><span class=\"cnt\" id=\"cm-dlg-cnt\">残り '+NOTE_MAX+' 字</span>':'')+ '<div class=\"dlg-btns\"><button type=\"button\" class=\"btn\" data-dlg=\"no\">やめる</button><button type=\"button\" class=\"btn '+(o.danger?'ng':'pri')+'\" data-dlg=\"ok\"'+(o.input?' disabled':'')+'>'+esc(o.ok)+'</button></div></div>'"],
     [F, "d.innerHTML=''"],
     [E, "if(p&&ed&&cur) p.innerHTML=printHtml_(cur,ed.rec,ed.status)"],
+    [F, "if(p) p.innerHTML=''"],
+    /* 2026-12-09: 次回の担当者会議の候補日と招集の文（候補日・理由・下書きの値・入力欄・出席をお願いする方の所属と氏名は esc を通る） */
+    [F, "el.innerHTML=''"],
+    [F, "el.innerHTML=''"],
+    [E, "el.innerHTML=nextHtml_()"],
+    [E, "if(el&&inv) el.innerHTML=invPvHtml_()"],
+    [E, "if(p) p.innerHTML=r.ok?invPrintHtml_(r):''"],
     [F, "if(p) p.innerHTML=''"]
   ],
   "equip-calc.js": [],
