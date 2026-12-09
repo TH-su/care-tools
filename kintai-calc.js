@@ -291,6 +291,8 @@
       }
       /* 2つ以上の行をまとめた塊は、まとめた拘束で休憩を決め直す（5h＋5h が休憩0のまま・6h＋6h が120分になるのを防ぐ・指摘8） */
       if (b.members.length > 1 && !b.night && (b.end - b.start) / MIN > cfg.breakThresholdH * 60) b.breakMin = Math.max(b.breakMin, Math.round(cfg.breakH * 60));
+      /* 本人の希望で休憩を長く取る人（2026-12-09 本人指示）: 予定のある夜勤でない勤務の休憩をその分にする（所定もそれに合わせて短くなる・予定の無い勤務と夜勤は変えない） */
+      if (!b.night && cfg.staffBreak && Object.prototype.hasOwnProperty.call(cfg.staffBreak, b.staff_id)) b.breakMin = (b.end - b.start) / MIN > cfg.breakThresholdH * 60 ? cfg.staffBreak[b.staff_id] : 0;
       b.schedWork = Math.max(0, Math.round((b.end - b.start) / MIN) - b.breakMin);
       b.office = b.members[0].office;
       b.officeShare = {};
@@ -489,7 +491,6 @@
     /* 休憩は「6時間を超える時」だけ（労基法34条・ちょうど6時間は引かない・夜勤を途中で帰った日も同じ・指摘2・14）。
        昼休みを打刻した日は、打刻の間の時間がもう休憩なので、予定の休憩からその分を引く（二重に引かない・指摘1） */
     if (day && typeof day.break_min === 'number') br = Math.max(0, day.break_min - gap);
-    else if (!b.night && cfg.staffBreak && Object.prototype.hasOwnProperty.call(cfg.staffBreak, r.staff_id)) br = span > cfg.breakThresholdH * 60 ? Math.max(0, cfg.staffBreak[r.staff_id] - gap) : 0;   /* 本人の希望で休憩を長く取る人（夜勤は除く） */
     else if (r.sched) br = span > cfg.breakThresholdH * 60 ? Math.max(0, r.schedBreak - gap) : 0;
     else br = span > cfg.breakThresholdH * 60 ? Math.max(0, Math.round(cfg.breakH * 60) - gap) : 0;
     if (base0 && base0.countStart != null) br = base0.breakMin;   /* 丸める前の区間で決めた休憩 */

@@ -1978,7 +1978,7 @@
    * 早遅手当を付けない日（入職直後の同行など）は補助項目の印 hayaoso_off（個人の月の日の行の「早遅手当」の✔︎で付け外し・手で入れる補助項目には出さない）。
    * タブ「手当」は締めていない月分は今の設定と補助項目で数え、締めた月分は締めた時の控え（snapshot の allow・allowCfg）をそのまま出す。
    * 締める時は補助項目を読み直して数え、控えに固める（読めない時は締めない）。画面の中だけで、端末に残さない */
-  var alMemo = null, alTouched = false;
+  var alMemo = null, alTouched = false, sbTouched = false;
   function alSyncTab() {
     if (!AL) return;
     var nav = document.querySelector('.tabs'); if (!nav) return;
@@ -2097,7 +2097,7 @@
   function alHmIn(n) { return ('0' + Math.floor(n / 60)).slice(-2) + ':' + ('0' + (n % 60)).slice(-2); }
   function alSetHtml() {
     if (!AL) return '';
-    alTouched = false;   /* 描き直したら触っていない状態から */
+    alTouched = false; sbTouched = false;   /* 描き直したら触っていない状態から */
     var raw = rawCfg(), c = AL.cleanConfig(raw), saved = Array.isArray(raw.allowItems), ex = exOn();   /* 補助項目の関数がまだ無い DB では、補助項目に触れる文を出さない（その欄はどこにも出さない決まり） */
     var h = '<div style="grid-column:1/-1;min-width:0" class="no-print" id="als-box"><h2 style="font-size:16px;margin:14px 0 8px">手当の単価と対象</h2>' +
       '<p class="help">打刻と予定から、手当を月分ごとに数えます（タブ「手当」）。早出・遅出は実際に働いた時刻で決めます。<br>夜勤手当＝働いた夜勤1回ごと（夜勤専従の人は数えない）。早遅手当＝夜勤でない勤務のうち、早出の境目以前に始まった勤務と遅出の境目以後に終わった勤務を、1日に早出1回・遅出1回まで（個人の月で「早遅手当」の✔︎を外した日は数えない）。<br>' +
@@ -2139,9 +2139,8 @@
     if (early == null) bad.push('早出の境目の時刻');
     if (late == null) bad.push('遅出の境目の時刻');
     /* 人ごとの扱いは今の設定から始める（表に出ない人＝休止中の人の分を消さない）。既定のままの人は鍵を作らない */
-    var cur = AL.cleanConfig(rawCfg()).staff, st = {}, k, sbk = {}, sb0 = C.cleanStaffBreak ? (C.cleanStaffBreak(rawCfg().staffBreak) || {}) : {};
+    var cur = AL.cleanConfig(rawCfg()).staff, st = {}, k;
     for (k in cur) st[k] = cur[k];
-    for (k in sb0) sbk[k] = sb0[k];   /* 表に出ない人（休止中）の休憩も消さない */
     for (var i = 0; $('als-n-' + i); i++) {
       var sid = $('als-n-' + i).getAttribute('data-sid'), o = {}, km = String($('als-k-' + i).value || '').trim(), sun = $('als-s-' + i).value;
       if ($('als-n-' + i).checked) o.none = true;
@@ -2153,24 +2152,37 @@
         else o.km = +km;
       }
       if (Object.keys(o).length) st[sid] = o; else delete st[sid];
-      var bv = $('als-b-' + i) ? String($('als-b-' + i).value || '').trim() : '';
-      if (bv === '') delete sbk[sid];
-      else if (!/^\d+$/.test(bv) || +bv > 480) bad.push(nameOf(sid) + ' さんの休憩（0〜480 の整数の分）');
-      else sbk[sid] = +bv;
     }
     if (bad.length) return { vals: null, bad: bad };
     var vals = AL.toConfig({ items: items, early: early, late: late, staff: st });
-    if (C.cleanStaffBreak) vals.staffBreak = C.cleanStaffBreak(sbk) || undefined;   /* 人ごとの休憩（勤怠の計算の鍵・空なら鍵を外す） */
     /* 読み直して落ちる人（形の違う番号・人数の上限）がいれば保存しない（黙って消さない） */
     if (Object.keys(AL.cleanConfig(vals).staff).length !== Object.keys(st).length) bad.push('人ごとの扱い（設定できない職員の番号か、人数の上限）');
     return { vals: vals, bad: bad };
   }
   /* 設定の保存（saveSettings）に手当の鍵を足す。足した時は「早遅手当なし」の印を補助項目の定義に入れ（同じ保存で送る）、設定の大きさ（8KB）を確かめる。返す: 止める理由の文（'' は送ってよい） */
+  /* 人ごとの休憩の欄（als-b-）を読む。手当の単価と対象とは別に扱い、休憩だけを直した保存で手当の鍵を決めない（反証レビュー 2026-12-09）。
+     返す: null（欄が無い・触っていない）か { val: {職員ID: 分}|null, bad } */
+  function sbRead(force) {
+    if (!C.cleanStaffBreak || !$('als-box') || !(sbTouched || force)) return null;
+    var bad = [], sbk = {}, k, sb0 = C.cleanStaffBreak(rawCfg().staffBreak) || {};
+    for (k in sb0) sbk[k] = sb0[k];   /* 表に出ない人（休止中）の休憩も消さない */
+    for (var i = 0; $('als-n-' + i); i++) {
+      var sid = $('als-n-' + i).getAttribute('data-sid'), bv = $('als-b-' + i) ? String($('als-b-' + i).value || '').trim() : '';
+      if (!$('als-b-' + i)) continue;
+      if (bv === '') delete sbk[sid];
+      else if (!/^\d+$/.test(bv) || +bv > 480) bad.push(nameOf(sid) + ' さんの休憩（0〜480 の整数の分）');
+      else sbk[sid] = +bv;
+    }
+    return { val: C.cleanStaffBreak(sbk), bad: bad };
+  }
   function alPutInto(outCfg, exs, force) {
+    var sb = sbRead(force);
+    if (sb && sb.bad.length) return '人ごとの休憩を入れ直してください: ' + sb.bad.join('、');
+    if (sb) { if (sb.val) outCfg.staffBreak = sb.val; else delete outCfg.staffBreak; }
     var al = readAlSet(force);
-    if (!al) return '';
+    if (!al) return sb && JSON.stringify(outCfg).length > 7000 ? '設定に入る量を超えます。人ごとの休憩を入れた人が多すぎないか確かめてください。' : '';
     if (al.bad.length) return '手当の欄を入れ直してください: ' + al.bad.join('、');
-    for (var k in al.vals) { if (al.vals[k] === undefined) delete outCfg[k]; else outCfg[k] = al.vals[k]; }
+    for (var k in al.vals) outCfg[k] = al.vals[k];
     if (EX) {
       var list = AL.withOffItem(exs ? exs.items : rawCfg().extraItems, EX.EXTRA_ITEMS_DEFAULT);
       if (list) {
@@ -4190,7 +4202,8 @@
     document.addEventListener('change', function (e) {
       var id = e.target && e.target.id;
       if (e.target && e.target.getAttribute && e.target.getAttribute('data-al-day') === '1') { alDayToggle(e.target); return; }   /* 個人の月の「早遅手当」の✔︎（2026-12-08） */
-      if (id && id.indexOf('als-') === 0) alTouched = true;   /* 設定の「手当の単価と対象」を触った */
+      if (id && id.indexOf('als-b-') === 0) sbTouched = true;   /* 人ごとの休憩（手当の鍵は決めない） */
+      else if (id && id.indexOf('als-') === 0) alTouched = true;   /* 設定の「手当の単価と対象」を触った */
       if (id && id.indexOf('vw-') === 0) { if (typeof VW !== 'undefined' && VW) VW.change(e, vwCtx()); return; }   /* 年別・事業所別・休日（2026-11-25） */
       if (id && id.indexOf('ct-') === 0) { if ((typeof CT !== 'undefined' && CT)) CT.change(e, ctCtx()); return; }   /* 資格の期限（2026-11-25） */
       if (id === 'g-date') { selDate = e.target.value; paint(); }
@@ -4222,7 +4235,8 @@
       if (id && id.indexOf('ct-') === 0 && (typeof CT !== 'undefined' && CT)) CT.keep(e);   /* 資格の書きかけを描き直しで消さない */
       if (id === 'fi-reason' && fiSt) fiSt.reason = e.target.value;   /* 描き直しで書いた理由を消さない（画面の中だけ） */
       if (id && id.indexOf('ex-s-') === 0) exTouched = true;   /* 段A1: 設定の「補助項目」の欄に書いた（反証レビュー 2026-11-25 M3） */
-      if (id && id.indexOf('als-') === 0) alTouched = true;   /* 設定の「手当の単価と対象」に書いた */
+      if (id && id.indexOf('als-b-') === 0) sbTouched = true;   /* 人ごとの休憩に書いた */
+      else if (id && id.indexOf('als-') === 0) alTouched = true;   /* 設定の「手当の単価と対象」に書いた */
       /* 0111: 予定の窓で始業・終業を変えたら、前の予定から入れた休憩は空に戻す（いつもの決まりで決め直す。手で入れた休憩は残す） */
       if ((id === 'sc-start' || id === 'sc-end') && dlgCtx && dlgCtx.mode === 'sched' && dlgCtx.preBr && $('sc-break') && $('sc-break').value === dlgCtx.preBr) { $('sc-break').value = ''; dlgCtx.preBr = ''; }
       if (id === 'e-early-from') r = document.querySelector('#g-dlg-b input[name="e-em"][value="from"]');

@@ -604,6 +604,13 @@ console.log('\n— 人ごとの休憩（本人の希望で長く取る人・2026
   t('6時間ちょうどは休憩120分の人でも引かない', dayOf(short, 'sT01', YM + '-09').workMin === 360, dayOf(short, 'sT01', YM + '-09').workMin);
   const nm = month(sched({ 10: '(21', 11: '8)' }).rows, [P('sT01', 'in', YM + '-10', '21:00'), P('sT01', 'out', YM + '-11', '8:00')]);
   const nb = month(sched({ 10: '(21', 11: '8)' }).rows, [P('sT01', 'in', YM + '-10', '21:00'), P('sT01', 'out', YM + '-11', '8:00')], [], { staffBreak: { sT01: 0 } });
+  const ot = month(rows, [P('sT01', 'in', d0, '11:50'), P('sT01', 'out', d0, '22:00')], [{ staff_id: 'sT01', work_date: d0, overtime_ok: true }], { staffBreak: { sT01: 120 } });
+  const otb = dayOf(ot, 'sT01', d0);
+  t('休憩120分の人は所定も7時間で、予定の終わりの後に認めた1時間は残業に数える', otb.workMin === 480 && otb.schedWorkMin === 420 && otb.blocks[0].overtimeMin === 60, [otb.workMin, otb.schedWorkMin, otb.blocks[0].overtimeMin]);
+  const ns = month([], [P('sT01', 'in', YM + '-12', '9:00'), P('sT01', 'out', YM + '-12', '18:00')], [], { staffBreak: { sT01: 120 } });
+  t('予定の無い勤務は人ごとの休憩を当てない（シフトの休憩の決まりのまま）', dayOf(ns, 'sT01', YM + '-12').workMin === 480, dayOf(ns, 'sT01', YM + '-12').workMin);
+  const ed = month(rows, pun, [{ staff_id: 'sT01', work_date: d0, break_min: 30 }], { staffBreak: { sT01: 120 } });
+  t('事務所が日の休憩を直した日はその値が先', dayOf(ed, 'sT01', d0).workMin === 510, dayOf(ed, 'sT01', d0).workMin);
   t('夜勤の休憩は人ごとの休憩で変えない', dayOf(nm, 'sT01', YM + '-10').workMin === dayOf(nb, 'sT01', YM + '-10').workMin);
 }
 
