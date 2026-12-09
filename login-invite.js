@@ -6,14 +6,16 @@
  *    ＝ふだんのログイン（現場の端末も）の読み込みは変えない（版は各画面と同じ値・試験 accounts_devices_mfa_test が照らし合わせる）
  * 3. 紙にこのサイトのログインの住所と、その QR を入れ、施設情報が読めるのを待ってから（SUPrint.facGate・最大3秒）刷る。読めなければ刷らずに知らせる
  * 4. 印刷の間だけ html に印 su-inv-print を付け、印刷の CSS（login-invite.css）が紙だけを出す。終わったら印を外す
- * ★紙に入れるのは住所（このサイトの login.html・? と # は付けない）と手順だけ。氏名・メール・施設名は文に書かない（見出しの右上の施設名と印刷日は su-print.js）。
+ * 5. 紙の「最初の30分で覚える5つを見る」に、役割ごと（介護職・看護職・事務所・管理者）の QR を4つ入れる（2026-12-09 本人指示）。
+ *    行き先はこのサイトの help.html?start=<役割>（役割の4つの値だけ・ほかの ? と # は付けない）。読むと使い方の頁のその役割の手順が開く（help-start.js）
+ * ★紙に入れるのは住所（このサイトの login.html・? と # は付けない。最初の30分の QR だけは help.html?start=<役割>）と手順だけ。氏名・メール・施設名は文に書かない（見出しの右上の施設名と印刷日は su-print.js）。
  * ★端末には何も残さない。表示はすべて textContent。
  */
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
   var PARTS = ['su-facility.js?v=2026-12-08.2', 'su-print.js?v=2026-11-13', 'su-qr.js?v=2026-11-08'];
-  var STYLES = ['su-print.css?v=2026-11-13', 'login-invite.css?v=2026-12-05'];
+  var STYLES = ['su-print.css?v=2026-11-13', 'login-invite.css?v=2026-12-09'];
   var loading = null;
   var printing = false;
   var clearTm = null;
@@ -60,6 +62,15 @@
     u.hash = '';
     return u.href;
   }
+  /* 最初の30分で覚える5つの住所（このサイトの help.html?start=<役割>・決まった4つだけ） */
+  var START_ROLES = ['care', 'nurse', 'office', 'admin'];
+  function startUrl(role) {
+    if (START_ROLES.indexOf(role) < 0) return '';
+    var u = new URL('help.html', location.href);
+    u.search = '?start=' + role;
+    u.hash = '';
+    return u.href;
+  }
   function fill() {
     var url = loginUrl();
     $('invite-url').textContent = url;
@@ -67,6 +78,12 @@
     var svg = null;
     try { svg = window.SUQr.svg(url, { px: 160, label: 'ログインの画面の QR コード' }); } catch (e) { svg = null; }
     if (svg) box.replaceChildren(svg); else box.replaceChildren();
+    var st = document.querySelectorAll('[data-inv-start]');
+    for (var i = 0; i < st.length; i++) {
+      var role = st[i].getAttribute('data-inv-start'), su = startUrl(role), s2 = null;
+      try { s2 = su ? window.SUQr.svg(su, { px: 110, label: '最初の30分で覚える5つ（' + (st[i].nextElementSibling ? st[i].nextElementSibling.textContent : '') + '）の QR コード' }) : null; } catch (e) { s2 = null; }
+      if (s2) st[i].replaceChildren(s2); else st[i].replaceChildren();
+    }
   }
   function done() {
     if (clearTm) { clearTimeout(clearTm); clearTm = null; }
@@ -112,5 +129,5 @@
   var b = $('b-invite');
   if (b) b.addEventListener('click', print);
 
-  window.SULoginInvite = { toggle: toggle, _loginUrl: loginUrl };
+  window.SULoginInvite = { toggle: toggle, _loginUrl: loginUrl, _startUrl: startUrl };
 })();

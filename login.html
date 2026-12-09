@@ -15,7 +15,7 @@
 <link rel="preload" as="script" href="supabase-js-2.112.4.js">
 <link rel="preload" as="script" href="su-auth.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-mfa-self.js?v=2026-12-08">
-<link rel="preload" as="script" href="login-invite.js?v=2026-12-08">
+<link rel="preload" as="script" href="login-invite.js?v=2026-12-09">
 <link rel="preload" as="script" href="login.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <!-- /su-preload -->
@@ -219,7 +219,15 @@
   <p>「このアカウントでは使えません」と出た時は、まだ登録が済んでいないか、別のアカウントを選んでいます。管理者に伝えてください。</p>
   <h2>4. 現場のスマートフォンで使う時</h2>
   <p>現場のスマートフォンは、Google ではなく、管理者が出す「端末登録の QR」を読んでログインすることもできます。管理者に声をかけてください。</p>
-  <h2>5. 守ってほしいこと</h2>
+  <h2>5. 最初の30分で覚える5つを見る</h2>
+  <p>ログインできたら自分の役割の QR を読むと、最初に覚える5つの手順が絵つきで開きます。</p>
+  <div class="inv-start" id="invite-start">
+    <div class="inv-st"><div class="inv-st-qr" data-inv-start="care"></div><p>介護職</p></div>
+    <div class="inv-st"><div class="inv-st-qr" data-inv-start="nurse"></div><p>看護職</p></div>
+    <div class="inv-st"><div class="inv-st-qr" data-inv-start="office"></div><p>事務所</p></div>
+    <div class="inv-st"><div class="inv-st-qr" data-inv-start="admin"></div><p>管理者</p></div>
+  </div>
+  <h2>6. 守ってほしいこと</h2>
   <ul>
     <li>パスワード・認証アプリの6桁・登録の番号は、人に教えたり、チャットやメールで送ったりしないでください。</li>
     <li>入居者・ご家族・職員の情報を、写真に撮ったり、外へ持ち出したりしないでください。</li>
@@ -234,7 +242,7 @@
 <script src="supabase-js-2.112.4.js"></script>
 <script src="su-auth.js?v=2026-11-21"></script>
 <script src="su-mfa-self.js?v=2026-12-08"></script>
-<script src="login-invite.js?v=2026-12-08"></script>
+<script src="login-invite.js?v=2026-12-09"></script>
 <script src="login.js?v=2026-12-08"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>
 </body>
