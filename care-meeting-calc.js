@@ -383,6 +383,12 @@
   /* 2026-12-09 本人指示: certs（{masterId:{careCertStart, careCertEnd}}・入居者マスタの一覧から認定期間だけを取ったもの）を渡した時は、
      次回の候補日（nextCandidates の next・認定の更新と前回から6か月。退院の予定は1人ずつの画面でしか分からないので数えない）が
      過ぎた人数 cOver と、今日から30日以内の人数 cSoon と印 cand:true を足す（入院中の方は認定の更新だけ）。certs が無い・形が違う時は今までどおり */
+  /* 2026-12-09 本人指示: certs の1人分に careChange（区分変更を記録したいちばん新しい日・新しい保存先の認定期間の口だけが返す）がある時は、
+     区分変更の候補日も数える（nextCandidates に介護度の履歴の形で渡す）。日付の形でない・無い時は今までどおり */
+  /* 日付の確かめは開いた画面の lastCareChange と同じ parseYmd（形だけ）にそろえる（実在しない日でも選ぶ画面と開いた画面で候補日を同じにする・反証レビュー 2026-12-09） */
+  function changeHist(d) {
+    return typeof d === 'string' && d.length === 10 && parseYmd(d) ? [{ note: '区分変更', changedAt: d }] : undefined;
+  }
   function menuDueSummary(residents, summary, today, certs) {
     if (!ymdOk(today) || !Array.isArray(residents) || !summary || typeof summary !== 'object') return null;
     var overdue = 0, soon = 0, useC = !!(certs && typeof certs === 'object' && !Array.isArray(certs)), cOver = 0, cSoon = 0;
@@ -392,7 +398,8 @@
       var last = s && ymdOk(String(s.lastHeld || '').slice(0, 10)) ? String(s.lastHeld).slice(0, 10) : '';
       if (useC) {
         var c = Object.prototype.hasOwnProperty.call(certs, id) && certs[id] && typeof certs[id] === 'object' ? certs[id] : {};
-        var nx = nextCandidates({ today: today, lastHeld: last, careCertStart: c.careCertStart, careCertEnd: c.careCertEnd, hospitalized: r.hospitalized === true }).next;
+        var nx = nextCandidates({ today: today, lastHeld: last, careCertStart: c.careCertStart, careCertEnd: c.careCertEnd,
+          careLevelHistory: changeHist(c.careChange), hospitalized: r.hospitalized === true }).next;
         if (nx && nx.left != null) { if (nx.left < 0) cOver++; else if (nx.left <= 30) cSoon++; }
       }
       if (!last) return;
@@ -1016,7 +1023,7 @@
 
   var api = { VERSION: VERSION, FIELDS: FIELDS, KINDS: KINDS, ATTENDEE_MAX: ATTENDEE_MAX, ATTENDEE_LEN: ATTENDEE_LEN, ATTENDEE_PRINT: ATTENDEE_PRINT, INPUT_MAX: INPUT_MAX,
     parse: parse, guess: guess, guessApply: guessApply, guessHead: guessHead, normDate: normDate, normTime: normTime, normCount: normCount, normKind: normKind, parseAttendees: parseAttendees,
-    residentMatch: residentMatch, checkSave: checkSave, checkFinal: checkFinal, finalGaps: finalGaps, flowSteps: flowSteps, printAttRows: printAttRows, bulkRemoveTargets: bulkRemoveTargets, dueAlerts: dueAlerts, lastHeld: lastHeld, menuDueSummary: menuDueSummary, nextCandidates: nextCandidates, inviteText: inviteText, agendaDraft: agendaDraft, jaDate: jaDate,
+    residentMatch: residentMatch, checkSave: checkSave, checkFinal: checkFinal, finalGaps: finalGaps, flowSteps: flowSteps, printAttRows: printAttRows, bulkRemoveTargets: bulkRemoveTargets, dueAlerts: dueAlerts, lastHeld: lastHeld, menuDueSummary: menuDueSummary, changeHist: changeHist, nextCandidates: nextCandidates, inviteText: inviteText, agendaDraft: agendaDraft, jaDate: jaDate,
     addMonths: addMonths, todayJST: todayJST, hospitalState: hospitalState, lastCareChange: lastCareChange,
     attKey: attKey, attendeeCandidates: attendeeCandidates,
     IMP_ROWS_MAX: IMP_ROWS_MAX, IMP_BYTES_MAX: IMP_BYTES_MAX, IMP_STATUSES: IMP_STATUSES,
