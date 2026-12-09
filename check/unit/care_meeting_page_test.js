@@ -1652,6 +1652,7 @@ async function opened(opt) {
       const T3 = await opened(); await T3.ctx.openNew_('');
       T3.ctx.window.showOpenFilePicker = () => Promise.reject(Object.assign(new Error('x'), { name: 'AbortError' }));
       T3.ctx.stepFile_(); await settle();
+      t('17-1c 手順1のボタンの下にファイルの場所（ホームの「担当者会議の録音」→「結果」）を出す', /data-act="step-file">議事録のファイルを開く<\/button><span class="fhint stp-where">ファイルの場所：ホームの「担当者会議の録音」→「結果」/.test(T3.ctx.editorHtml_(T3.ctx.ed, T3.ctx.cur)));
       t('17-1b やめた時は何もしない', !T3.ctx.ed.fileMsg && !T3.ctx.ed.rec.conclusion);
       const T4 = await opened(); await T4.ctx.openNew_('');
       T4.ctx.window.showOpenFilePicker = () => Promise.resolve([{ getFile: () => Promise.reject(new Error('gone')) }]);
