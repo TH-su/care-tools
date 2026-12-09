@@ -14,6 +14,11 @@
   var PUBLISHABLE = 'sb_publishable_D8mWQenb7E8q7q6On45HaQ_GKxAE_zI';   // su-auth.js と同じ公開用の鍵（これだけでは何も読めない）
   var KEY_LS = 'kintai_self_key', TAB_LS = 'kintai_self_tab';
   var TABS = ['days', 'leave', 'req', 'slip'];   /* 'slip' は給与明細（kintai-self-slip.js・統合 0145・2026-11-28） */
+  /* 2026-12-09 本人指示（freee勤怠管理Plus の従業員画面（スマホ）の型）: 開くとメニュー（全幅の青いボタンの縦並び）→ 各画面 →「メニューへ」。
+     4つの画面（TABS）とメニューを合わせた並び。端末に残すタブの印もこの中の値だけ（それ以外はメニュー） */
+  var PANES = ['menu'].concat(TABS);
+  var TITLE = { menu: 'メニュー', days: 'タイムカード', leave: '休暇残数', req: '申請種別選択', slip: '給与明細' };
+  var RQ_TITLE = { punch: '打刻申請', overtime: '時間外勤務申請', leave: '休暇申請', month: '勤怠確認', xr: '補助項目申請', list: '申請確認' };
   var S = window.KintaiSelfCalc, C = window.KintaiCalc, L = window.KintaiLeave;
   var $ = function (id) { return document.getElementById(id); };
 
@@ -22,7 +27,13 @@
   function lsDel(k) { try { localStorage.removeItem(k); } catch (e) { /* 消せない端末は次の登録で上書き */ } }
 
   var VIEWS = ['loading', 'broken', 'enroll', 'pin', 'app'];
-  function show(name) { VIEWS.forEach(function (v) { $('v-' + v).hidden = v !== name; }); $('b-close').hidden = name !== 'app'; $('who').hidden = name !== 'app'; }
+  var VIEW_TITLE = { loading: '自分の勤怠', broken: '自分の勤怠', enroll: 'このスマホの登録', pin: '暗証番号' };
+  function show(name) {
+    VIEWS.forEach(function (v) { $('v-' + v).hidden = v !== name; }); $('b-close').hidden = name !== 'app'; $('who').hidden = name !== 'app';
+    if (VIEW_TITLE[name]) scr(VIEW_TITLE[name]);
+  }
+  /* 見出しの下の「今の画面の名前」（2026-12-09） */
+  function scr(t) { var s = $('scr'); if (s && s.textContent !== t) s.textContent = t; }
   function msg(id, text, kind) { var el = $(id); el.textContent = text || ''; el.hidden = !text; if (kind) el.className = 'msg ' + kind; }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = String(text); return e; }
   function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
@@ -38,7 +49,8 @@
   if (key && !/^[0-9a-f]{64}$/.test(key)) { lsDel(KEY_LS); key = null; }
   var open = null, months = {}, curYm = null, viewYm = null, leaveData = null, reqRows = null, gen = 0, busy = false;
   var notices = null;   /* v6: 知らせ（受け口の行・メモリだけ） */
-  var tab = TABS.indexOf(lsGet(TAB_LS)) >= 0 ? lsGet(TAB_LS) : 'days';
+  var tab = PANES.indexOf(lsGet(TAB_LS)) >= 0 ? lsGet(TAB_LS) : 'menu';
+  var rqv = 'menu';   /* 各種申請の中の画面（menu＝申請種別選択・form・xr・list）。画面の中だけ（端末に残さない） */
   var lastReq = null;   // 送り直しの印（同じ中身の送り直しは同じ client_id）
 
   async function call(op, payload) {
@@ -69,10 +81,11 @@
     open = null; months = {}; curYm = null; viewYm = null; leaveData = null; reqRows = null; lastReq = null; notices = null; monthWait = {}; boxLeave = null; boxWait = null;
     if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
     ['days-head', 'days-list', 'leave-box', 'req-list', 'nt-box'].forEach(function (id) { clear($(id)); });
+    rqView('menu'); setCount(0); msg('rq-lmsg', '');   /* 各種申請は申請種別選択へ戻し、承認待ちの数も捨てる（2026-12-09） */
     clear($('need-box')); $('need-box').hidden = true;   /* 確かめが要る日の帯も捨てる（2026-11-27） */
     $('nt-box').hidden = true; $('rq-lv-remain').textContent = '';
     $('who').textContent = '';
-    $('f-req').reset(); msg('rq-msg', ''); msg('app-msg', '');
+    $('f-req').reset(); kindChanged(); msg('rq-msg', ''); msg('app-msg', '');
     $('in-pin').value = '';
     if (window.KintaiSelfBoard) window.KintaiSelfBoard.reset();
     if (window.KintaiSelfSlip) window.KintaiSelfSlip.reset();   /* 給与明細の中身も捨てる（2026-11-28） */   /* 段B（統合 0130）: お知らせと補助項目の申請の中身も捨てる */
@@ -174,21 +187,27 @@
   $('b-forget').addEventListener('click', forget);
   $('b-forget-pin').addEventListener('click', forget);
 
-  // ── タブ ──
+  // ── 画面の切り替え（メニュー・タイムカード・休暇残数・各種申請・給与明細）──
   function setTab(t) {
-    if (TABS.indexOf(t) < 0) t = 'days';
+    if (PANES.indexOf(t) < 0) t = 'menu';
     tab = t; lsSet(TAB_LS, t);
+    $('p-menu').hidden = t !== 'menu';
     TABS.forEach(function (x) {
-      var b = $('t-' + x); b.setAttribute('aria-selected', x === t ? 'true' : 'false');
+      var b = $('t-' + x);
+      if (x === t) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
       $('p-' + x).hidden = x !== t;
     });
     msg('app-msg', '');
+    scr(TITLE[t]);
+    try { window.scrollTo(0, 0); } catch (e) { /* 古い端末はそのまま */ }
+    if (t === 'menu') return;   /* メニューは何も読まない */
     if (t === 'days') loadDays(viewYm);
     else if (t === 'leave') loadLeave();
     else if (t === 'slip') { if (window.KintaiSelfSlip) window.KintaiSelfSlip.load(); }
-    else loadReqs();
+    else { rqView('menu'); loadReqs(); }
   }
   TABS.forEach(function (x) { $('t-' + x).addEventListener('click', function () { setTab(x); }); });
+  Array.prototype.forEach.call(document.querySelectorAll('.b-menu'), function (b) { b.addEventListener('click', function () { setTab('menu'); }); });
 
   // ── 勤怠 ──
   var monthWait = {};   /* 読んでいる最中の月分（勤怠のタブと知らせが同じ月分を2回読まない・閉じた時に捨てる） */
@@ -214,12 +233,15 @@
   }
   async function loadDays(ym) {
     var my = gen, today = S.todayOf(Date.now());
-    if (!(await ensureCur(my, today))) return;
+    var head = $('days-head');
+    if (!$('days-list').firstChild && !head.firstChild) head.appendChild(el('p', 'muted loading', '勤怠を読んでいます…'));   /* 読んでいる間の1行（描く時・読めない時に消す） */
+    if (!(await ensureCur(my, today))) { if (my === gen) dropLoading(head); return; }
     var want = ym || curYm;   /* 問い合わせを出した時の月分（答えが遅れて届いた時に、別の月分の見出しで描かない・反証レビュー 2026-11-28） */
     viewYm = want;
     $('b-cur').setAttribute('aria-pressed', viewYm === curYm ? 'true' : 'false');
     $('b-prev').setAttribute('aria-pressed', viewYm !== curYm ? 'true' : 'false');
     var d = await getMonth(want, my);
+    if (!d && my === gen) dropLoading(head);
     if (!d || my !== gen || viewYm !== want) return;   /* 待つ間に別の月分へ切り替えた時は捨てる */
     paintDays(d, want, today);
   }
@@ -234,6 +256,7 @@
   /* 上に貼り付く見出しの高さを CSS の --hdr-h に写す（送った先の日の箱が見出しの下に隠れないように・見出しが2段に折れても追従・審査役の指摘 2026-11-27） */
   function syncHdr() { var h = document.querySelector('.hdr'); if (h) document.documentElement.style.setProperty('--hdr-h', Math.ceil(h.getBoundingClientRect().height) + 'px'); }
   try { if (window.ResizeObserver) new ResizeObserver(syncHdr).observe(document.querySelector('.hdr')); else window.addEventListener('resize', syncHdr); } catch (e) { /* 測れない端末は CSS の既定の値 */ }
+  function dropLoading(box) { Array.prototype.forEach.call(box.querySelectorAll('.loading'), function (x) { x.parentNode.removeChild(x); }); }
   function md(date) { return (+date.slice(5, 7)) + '/' + (+date.slice(8, 10)); }
   function paintNeed(need) {
     var box = $('need-box');
@@ -246,37 +269,63 @@
     b.addEventListener('click', function () { var t = document.querySelector('#days-list .day[data-date="' + need[0].date + '"]'); if (t) { syncHdr(); t.scrollIntoView({ block: 'start', behavior: 'smooth' }); try { t.focus({ preventScroll: true }); } catch (e) { /* 焦点を移せない時は送るだけ */ } } });
     box.appendChild(b);
   }
+  /* 画面の読み上げだけに出す文（表の列の名前を、狭い幅では見える文にする・CSS の sr） */
+  function srText(t) { return el('span', 'sr', t); }
   function paintDays(d, ym, today) {
     var head = $('days-head'), list = $('days-list');
     clear(head); clear(list); paintNeed([]);
     var m;
     try { m = S.computeOf(d, ym, C, Date.now()); } catch (e) { msg('app-msg', '勤怠を数えられませんでした。ページを読み込み直してください。', 'ng'); return; }
     var h = S.monthHead(d, C, ym), tot = S.monthTotals(m);
-    head.appendChild(el('h2', null, h.label));
+    head.appendChild(el('h2', 'bar', h.label));
     if (h.locked) head.appendChild(el('p', 'msg ok', 'この月分は締めてあります。直しが要る時は事務所に伝えてください。'));
     var rows = S.dayRows(m, C, today);
     if (!rows.length) { head.appendChild(el('p', 'muted empty', 'この月分の予定と打刻はまだありません。')); return; }   /* 予定も打刻も無い月は、0 の並ぶ合計を出さずに空の箱だけ（2026-11-27） */
     if (S.draftNote(h)) head.appendChild(el('p', 'help draft-note', S.draftNote(h)));   /* 締めていない月分の数字は目安（反証レビュー 2026-11-21）。目立たせない注記にした（2026-11-27） */
-    paintNeed(needDays(rows));
-    var t = el('div', 'tot');
+    var need = needDays(rows), needSet = {};
+    need.forEach(function (r) { needSet[r.date] = 1; });
+    paintNeed(need);
+    /* 月の集計（2026-12-09）: 表を先に見せ、集計はボタンで開く（開いた・閉じたは画面の中だけ） */
+    var tw = el('div', 'tot-w'), t = el('div', 'tot'); tw.id = 'days-tot'; tw.hidden = true; tw.appendChild(t);   /* 集計と、その注意（有給の時間単位）を一緒に開け閉めする */
+    var tb = el('button', 'barbtn', '月の集計を見る'); tb.type = 'button'; tb.setAttribute('aria-expanded', 'false'); tb.setAttribute('aria-controls', 'days-tot');
+    tb.addEventListener('click', function () { var o = tw.hidden; tw.hidden = !o; tb.setAttribute('aria-expanded', o ? 'true' : 'false'); tb.textContent = o ? '月の集計を閉じる' : '月の集計を見る'; });
     [['実働の合計', S.minText(tot.workMin)], ['出勤の日数', tot.workDays + ' 日'], ['夜勤の回数', tot.nightCount + ' 回'], ['有休', tot.paidDays + ' 日'], ['予定を超えた時間', S.minText(tot.overtimeMin)]].forEach(function (x) {
       var row = el('div'); row.appendChild(el('span', null, x[0])); row.appendChild(el('b', null, x[1])); t.appendChild(row);
     });
-    head.appendChild(t);
+    head.appendChild(tb);
+    head.appendChild(tw);
     if (ym === curYm) paintLeaveRemain(t, head);   /* 有給の残り（今日の時点）は今月分の箱だけに出す（仮置き・2026-11-27） */
-    head.appendChild(el('p', 'help', '「数えた時刻」は勤怠として数える時刻です（早出・残業は事務所が認めた分だけ数えます）。違っていたら「申請」から直しを出してください。'));
-    rows.forEach(function (r) {
-      var c = el('div', 'day'), top = el('div', 'd');
+    head.appendChild(el('p', 'help', '「数えた時刻」は勤怠として数える時刻です（早出・残業は事務所が認めた分だけ数えます）。' + (h.locked ? '' : '違っていたら「詳」から打刻の申請を出してください。')));
+    rows.forEach(function (r, i) {
+      var err = !!needSet[r.date];
+      var c = el('div', 'day' + (r.dow === 6 ? ' sat' : r.dow === 0 ? ' sun' : '') + (err ? ' err' : '')), top = el('div', 'd');
       c.setAttribute('data-date', r.date); c.tabIndex = -1;   /* 確かめが要る日の帯から送る先（画面の中だけの印） */
-      var lb = el('span', 'dl0', r.label);
+      var cd = el('span', 'c-date'), lb = el('span', 'dl0', r.label);
       (r.kinds || []).forEach(function (k) { lb.appendChild(el('span', 'kd kd-' + k.k, k.t)); });   /* 日の種類の札（夜勤・明け・有給など・普段の勤務には付けない・2026-11-27） */
-      top.appendChild(lb); top.appendChild(el('span', 'w', r.work ? '実働 ' + r.work : ''));
+      cd.appendChild(lb);
+      if (err) cd.appendChild(srText('（確かめが要る日）'));   /* 桃色の地と「！」に加えて、読み上げにも出す（色だけで伝えない） */
+      top.appendChild(cd);
+      var ci = el('span', 'c-in'); ci.appendChild(srText('出勤 ')); ci.appendChild(document.createTextNode(r.future ? '' : r.inAt)); top.appendChild(ci);
+      var co = el('span', 'c-out'); co.appendChild(srText('退勤 ')); co.appendChild(document.createTextNode(r.future ? '' : r.outAt)); top.appendChild(co);
+      var w = el('span', 'w'); if (r.work) { w.appendChild(srText('実働 ')); w.appendChild(document.createTextNode(r.work)); } top.appendChild(w);
+      var cx = el('span', 'c-det'), db = el('button', 'det', '詳'), dtl = el('div', 'dtl'), did = 'dtl-' + i;
+      db.type = 'button'; db.setAttribute('aria-expanded', 'false'); db.setAttribute('aria-controls', did); db.setAttribute('aria-label', md(r.date) + ' の詳しい中身');
+      dtl.id = did; dtl.hidden = true;
+      db.addEventListener('click', function () { var o = dtl.hidden; dtl.hidden = !o; db.setAttribute('aria-expanded', o ? 'true' : 'false'); });
+      cx.appendChild(db); top.appendChild(cx);
       c.appendChild(top);
       var dl = el('dl');
-      [['予定', r.sched || 'なし'], ['打刻', r.punches || 'なし'], ['数えた時刻', r.counted || '—']].forEach(function (x) { dl.appendChild(el('dt', null, x[0])); dl.appendChild(el('dd', null, x[1])); });
-      c.appendChild(dl);
-      r.absences.forEach(function (x) { c.appendChild(el('span', 'tag', x)); });   /* 休暇の種類の印（管理画面と同じ言い方） */
-      if (!r.future) r.flags.forEach(function (f) { c.appendChild(el('span', 'flag', f)); });
+      [['予定', r.sched || 'なし'], ['打刻', r.punches || 'なし'], ['数えた時刻', r.counted || '—'], ['実働', r.work || '—']].forEach(function (x) { dl.appendChild(el('dt', null, x[0])); dl.appendChild(el('dd', null, x[1])); });
+      dtl.appendChild(dl);
+      r.absences.forEach(function (x) { dtl.appendChild(el('span', 'tag', x)); });   /* 休暇の種類の印（管理画面と同じ言い方） */
+      if (!r.future) r.flags.forEach(function (f) { dtl.appendChild(el('span', 'flag', f)); });
+      if (!r.future && !h.locked) {   /* この日の打刻の申請（押し忘れ・押し間違い）。締めた月分は事務所に伝える */
+        var pb = el('button', 'btn sm wide', 'この日の打刻申請を出す'); pb.type = 'button';
+        var night = (r.kinds || []).some(function (k) { return k.k === 'night'; });   /* 夜勤の入りの日の退勤は次の日の時刻（印を初めから入れる） */
+        pb.addEventListener('click', function () { var pk = r.inAt && !r.outAt ? 'out' : 'in'; openPunchFix(r.date, pk, pk === 'out' && night); });
+        var pa = el('div', 'acts'); pa.appendChild(pb); dtl.appendChild(pa);
+      }
+      c.appendChild(dtl);
       list.appendChild(c);
     });
   }
@@ -354,8 +403,38 @@
   }
 
   // ── 申請 ──
+  /* 各種申請の中の画面（2026-12-09）: menu＝申請種別選択・form＝入力（打刻・時間外・休暇・勤怠確認）・xr＝補助項目（kintai-self-board.js が中身を作る）・list＝申請確認 */
+  function rqView(v) {
+    rqv = v;
+    $('rq-menu').hidden = v !== 'menu'; $('rq-form-view').hidden = v !== 'form'; $('rq-xr-view').hidden = v !== 'xr'; $('rq-list-view').hidden = v !== 'list';
+    if (tab === 'req' && open) scr(v === 'menu' ? TITLE.req : v === 'form' ? RQ_TITLE[$('rq-kind').value] || '申請' : RQ_TITLE[v]);
+  }
+  /* 入力の画面をその種類で開く（申請種別選択のボタン・知らせの帯・タイムカードの「詳」から同じ道を通る） */
+  function openForm(kind, keep) {
+    if ($('rq-kind').value !== kind) { $('rq-kind').value = kind; kindChanged(); }
+    /* 申請種別選択から開く時は、前に入れた日付・出勤か退勤か・次の日の印を今日・出勤・なしに戻す（前の申請の日付が黙って残らないように・構造の検品 2026-12-09）。
+       知らせの帯と「詳」から開く時（keep）は、呼んだ側がその日で入れる */
+    if (!keep) { $('rq-date').value = S.todayOf(Date.now()); $('rq-pk').value = 'in'; $('rq-next').checked = false; }
+    msg('rq-msg', '');
+    rqView('form');
+    try { window.scrollTo(0, 0); } catch (e) { /* 古い端末はそのまま */ }
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('#rq-menu [data-kind]'), function (b) { b.addEventListener('click', function () { openForm(b.getAttribute('data-kind'), false); }); });
+  $('rk-xr').addEventListener('click', function () { rqView('xr'); try { window.scrollTo(0, 0); } catch (e) { /* そのまま */ } });
+  $('rk-list').addEventListener('click', function () { msg('rq-lmsg', ''); if (!reqRows) loadReqs(); rqView('list'); try { window.scrollTo(0, 0); } catch (e) { /* そのまま */ } });
+  Array.prototype.forEach.call(document.querySelectorAll('.b-rq-back'), function (b) { b.addEventListener('click', function () { rqView('menu'); try { window.scrollTo(0, 0); } catch (e) { /* そのまま */ } }); });
+  /* 補助項目の申請のボタンは、部品（kintai-self-board.js）が中身を出した時だけ出す（事務所の設定が入の時だけ・部品は #xr-sec の hidden で知らせる） */
+  function syncXr() { var x = $('xr-sec'); $('rk-xr').hidden = !x || x.hidden; if ($('rk-xr').hidden && rqv === 'xr') rqView('menu'); }
+  try { if (window.MutationObserver) new MutationObserver(syncXr).observe($('xr-sec'), { attributes: true, attributeFilter: ['hidden'] }); } catch (e) { /* 見張れない端末はボタンを出さない */ }
+  /* 申請確認のボタンに承認待ちの数を添える（読み上げにも出す） */
+  function setCount(n) {
+    var b = $('rk-list'), c = b.querySelector('.mcount');
+    if (c) b.removeChild(c);
+    if (n > 0) b.appendChild(el('span', 'mcount', '承認待ち ' + n));
+  }
   function kindChanged() {
     var k = $('rq-kind').value;
+    if (rqv === 'form' && tab === 'req' && open) scr(RQ_TITLE[k] || '申請');
     $('g-date').hidden = k === 'month'; $('g-punch').hidden = k !== 'punch'; $('g-ot').hidden = k !== 'overtime';
     $('g-ym').hidden = k !== 'month'; $('g-reason').hidden = k === 'month';
     $('g-lvtype').hidden = k !== 'leave'; $('g-leave').hidden = k !== 'leave';
@@ -397,33 +476,53 @@
     var cy = curYm || S.ymOf(S.todayOf(Date.now()));
     [cy, S.prevYm(cy)].forEach(function (y) { var o = el('option', null, S.ymJa(y)); o.value = y; sel.appendChild(o); });
   }
+  var reqSeq = 0;   /* 申請の一覧の読み込みの番号（最後に出した分の答えだけを描く・構造の検品 2026-12-09） */
   async function loadReqs() {
-    var my = gen;
+    var my = gen, seq = ++reqSeq;
+    /* メニューから直に入ると今月分（締め日で切った月分）がまだ決まっていないので、勤怠確認の月分の選び肢の前に決める（反証レビュー 2026-12-09） */
+    if (!curYm) { await ensureCur(my, S.todayOf(Date.now())); if (my !== gen || seq !== reqSeq) return; }
     fillYm(); fillLeave(); kindChanged();
     if (!$('rq-date').value) $('rq-date').value = S.todayOf(Date.now());
+    if (!reqRows) { clear($('req-list')); $('req-list').appendChild(el('p', 'muted loading', '申請を読んでいます…')); }
     var r = await call('requests', { key: key, open: open });
-    if (my !== gen) return;
-    if (r.ok !== true) { if (!handleAuth(r)) msg('app-msg', S.errorText(r.error), 'ng'); return; }
+    if (my !== gen || seq !== reqSeq) return;
+    if (r.ok !== true) {
+      if (!handleAuth(r)) {
+        msg('app-msg', S.errorText(r.error), 'ng');
+        if (!reqRows) {   /* 初めて読めなかった時は、申請確認の箱の中にも断りと読み直しを出す */
+          var box = $('req-list'); clear(box);
+          var p0 = el('p', 'msg ng', '申請を読めませんでした。'), rb = el('button', 'btn sm sub', 'もう一度読む'); rb.type = 'button';
+          rb.addEventListener('click', function () { msg('app-msg', ''); loadReqs(); });
+          p0.appendChild(document.createTextNode(' ')); p0.appendChild(rb); box.appendChild(p0);
+        } else dropLoading($('req-list'));
+      }
+      return;
+    }
     reqRows = Array.isArray(r.rows) ? r.rows : [];
     paintReqs();
     /* v6: 休暇の欄（時間単位・特別休暇の種類）と有休の残りは有給の記録で決める。まだ読んでいなければ一覧の後に読む */
-    if (!leaveData && (await getLeave(my)) && my === gen) { fillLeave(); paintReqs(); }
+    if (!leaveData && (await getLeave(my)) && my === gen && seq === reqSeq) { fillLeave(); paintReqs(); }
   }
   function paintReqs() {
     var list = $('req-list'); clear(list);
-    if (!reqRows || !reqRows.length) { list.appendChild(el('p', 'muted', 'まだ申請はありません。')); return; }
+    setCount(reqRows ? reqRows.filter(function (x) { return x && x.status === 'pending'; }).length : 0);
+    if (!reqRows || !reqRows.length) { list.appendChild(el('p', 'muted empty', 'まだ申請はありません。')); return; }
     reqRows.forEach(function (raw) {
-      var r = S.requestRow(raw, lvTypes()), c = el('div', 'day'), top = el('div', 'd');
-      top.appendChild(el('span', null, r.kind + '　' + r.when)); top.appendChild(el('span', 'pill st-' + r.statusKey, r.status));
+      /* 1行: 対象日・内容（種類と中身）・状態の升（承認＝緑・承認待ち＝白・差し戻し＝赤・取り下げ＝灰。升には必ず文字を書く） */
+      var r = S.requestRow(raw, lvTypes()), c = el('div', 'day rq-row'), top = el('div', 'd');
+      top.appendChild(el('span', 'rq-when', r.when));
+      var wt = el('span', 'rq-what'); wt.appendChild(el('b', null, r.kind)); if (r.what) { wt.appendChild(el('br')); wt.appendChild(document.createTextNode(r.what)); } top.appendChild(wt);
+      top.appendChild(el('span', 'pill st-' + r.statusKey, r.status));
       c.appendChild(top);
-      if (r.what) c.appendChild(el('p', null, r.what));
-      if (r.reason) c.appendChild(el('p', 'muted', '理由: ' + r.reason));
-      if (r.note) c.appendChild(el('p', r.statusKey === 'rejected' ? 'msg ng' : 'muted', (r.statusKey === 'rejected' ? '差し戻しの理由: ' : '事務所から: ') + r.note));
+      var more = el('div', 'rq-more');
+      if (r.reason) more.appendChild(el('p', 'muted', '理由: ' + r.reason));
+      if (r.note) more.appendChild(el('p', r.statusKey === 'rejected' ? 'msg ng' : 'muted', (r.statusKey === 'rejected' ? '差し戻しの理由: ' : '事務所から: ') + r.note));
       if (r.canWithdraw) {
-        var b = el('button', 'btn sm', '取り下げる'); b.type = 'button';
+        var b = el('button', 'btn sm sub', '取り下げる'); b.type = 'button';
         b.addEventListener('click', function () { withdraw(r.id, r.rev, b); });
-        var a = el('div', 'acts'); a.appendChild(b); c.appendChild(a);
+        var a = el('div', 'acts'); a.appendChild(b); more.appendChild(a);
       }
+      if (more.firstChild) c.appendChild(more);
       list.appendChild(c);
     });
   }
@@ -433,7 +532,7 @@
     var my = gen, r = await call('withdraw', { key: key, open: open, id: id, rev: rev });
     if (my !== gen) return;
     if (r.ok !== true && handleAuth(r)) return;
-    msg('rq-msg', r.ok === true ? '取り下げました。' : S.errorText(r.error), r.ok === true ? 'ok' : 'ng');
+    msg('rq-lmsg', r.ok === true ? '取り下げました。' : S.errorText(r.error), r.ok === true ? 'ok' : 'ng');
     loadReqs();
   }
   function newId() {
@@ -452,20 +551,31 @@
     var j = JSON.stringify(b.req);
     if (!lastReq || lastReq.json !== j) lastReq = { json: j, cid: newId() };
     busy = true; $('b-req').disabled = true; msg('rq-msg', '送っています…', 'warn');
+    var navs = document.querySelectorAll('#rq-form-view .nav .btn');   /* 送っている間は、この画面の「戻る」「メニューへ」も止める（入れかけの別の申請を答えで消さないように） */
+    Array.prototype.forEach.call(navs, function (x) { x.disabled = true; });
     var my = gen, q = b.req;
     var r = await call('request_add', { key: key, open: open, kind: q.kind, work_date: q.work_date, ym: q.ym, body: q.body, reason: q.reason, client_id: lastReq.cid });
     busy = false; $('b-req').disabled = false;
+    Array.prototype.forEach.call(navs, function (x) { x.disabled = false; });
     if (my !== gen) return;
+    var here = tab === 'req' && rqv === 'form' && $('rq-kind').value === q.kind;   /* 答えの時もまだこの入力の画面にいるか（知らせの帯から別の日を開いた時など） */
     if (r.ok !== true) {
       if (handleAuth(r)) return;
+      if (!here) { msg('app-msg', S.errorText(r.error, q.kind === 'leave' ? 'leave' : 'request', q.body && q.body.type), 'ng'); if (r.error !== 'net' && r.error !== 'server') lastReq = null; return; }
       msg('rq-msg', S.errorText(r.error, q.kind === 'leave' ? 'leave' : 'request', q.body && q.body.type), 'ng');
       if (r.error !== 'net' && r.error !== 'server') lastReq = null;
       return;
     }
     lastReq = null;
+    if (!here) { msg('rq-msg', ''); msg('app-msg', q.kind === 'month' ? '確かめたことを伝えました。' : '申請しました。「申請確認」で状態を見られます。', 'ok'); loadReqs(); return; }
+    $('rq-date').value = S.todayOf(Date.now()); $('rq-pk').value = 'in';
     $('rq-reason').value = ''; $('rq-time').value = ''; $('rq-ef').value = ''; $('rq-ou').value = ''; $('rq-next').checked = false; $('rq-ou-next').checked = false;
     $('rq-lhalf').checked = false; $('rq-ll').value = '';
-    msg('rq-msg', q.kind === 'month' ? '確かめたことを伝えました。' : '申請しました。事務所が承認するまで「承認待ち」と出ます。', 'ok');
+    msg('rq-msg', '');
+    /* 出せたら申請確認の画面へ移り、出した申請を一覧の上で見せる（2026-12-09） */
+    msg('rq-lmsg', q.kind === 'month' ? '確かめたことを伝えました。' : '申請しました。事務所が承認するまで「承認待ち」と出ます。', 'ok');
+    rqView('list');
+    try { window.scrollTo(0, 0); } catch (e) { /* 古い端末はそのまま */ }
     loadReqs();
   });
 
@@ -485,10 +595,18 @@
       var n = rows[i], ymx = curYm, d = months[curYm];
       /* 今月分の期間より前の日は前の月分を読む（知らせは14日以内なので2つの月分で足りる） */
       if (d && d.period && S.isDate(d.period.from) && n.work_date < d.period.from) { ymx = S.prevYm(curYm); d = await getMonth(ymx, my); if (my !== gen) return; }
-      var pu = null;
-      if (d) { try { pu = S.punchesOn(S.computeOf(d, ymx, C, Date.now()), n.work_date); } catch (e) { pu = null; } }
+      var pu = null, night = false;
+      if (d) {
+        try {
+          var mx = S.computeOf(d, ymx, C, Date.now());
+          pu = S.punchesOn(mx, n.work_date);
+          /* 夜勤の入りの日の退勤は次の日の時刻（「詳」の道と同じ見分け・反証レビュー 2026-12-09） */
+          night = S.dayRows(mx, C, today).some(function (r) { return r.date === n.work_date && (r.kinds || []).some(function (k) { return k.k === 'night'; }); });
+        } catch (e) { pu = null; night = false; }
+      }
       var tx = S.noticeText(n, pu);
-      if (tx) out.push({ n: n, text: tx, pk: n.kind === 'missing' && pu && pu.hasIn && !pu.hasOut ? 'out' : 'in' });
+      var pk = n.kind === 'missing' && pu && pu.hasIn && !pu.hasOut ? 'out' : 'in';
+      if (tx) out.push({ n: n, text: tx, pk: pk, next: pk === 'out' && night });
     }
     notices = out;
     paintNotices(out);
@@ -501,18 +619,16 @@
     list.forEach(function (x) {
       box.appendChild(el('p', 'nt', x.text));
       var b = el('button', 'btn sm', '打刻の直しを出す（' + S.dayLabel(x.n.work_date) + '）'); b.type = 'button';
-      b.addEventListener('click', function () { openPunchFix(x.n.work_date, x.pk); });
+      b.addEventListener('click', function () { openPunchFix(x.n.work_date, x.pk, x.next); });
       var a = el('div', 'acts'); a.appendChild(b); box.appendChild(a);
     });
   }
-  /* 帯から: 申請のタブを開き、打刻の直しをその日付で出せる形にする */
-  function openPunchFix(date, pk) {
+  /* 帯・タイムカードの「詳」から: 各種申請を開き、打刻申請をその日付で出せる形にする */
+  function openPunchFix(date, pk, nextDay) {
     if (!open) return;
     setTab('req');
-    $('rq-kind').value = 'punch'; kindChanged();
-    $('rq-date').value = date; $('rq-pk').value = pk === 'out' ? 'out' : 'in';
-    msg('rq-msg', '');
-    try { $('f-req').scrollIntoView({ block: 'start' }); } catch (e) { /* 古い端末はそのまま */ }
+    openForm('punch', true);
+    $('rq-date').value = date; $('rq-pk').value = pk === 'out' ? 'out' : 'in'; $('rq-next').checked = !!nextDay;
     try { $('rq-time').focus(); } catch (e) { /* 何もしない */ }
   }
 

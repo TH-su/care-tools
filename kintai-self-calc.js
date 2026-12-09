@@ -127,6 +127,14 @@
     });
     return ends;
   }
+  /* 表の出勤・退勤の升の文字（2026-12-09・見せるだけ）。その日と違う日付の打刻（夜勤の退勤など）は「翌」「前」を付ける。打刻が無ければ空 */
+  function punchCell(at, date) {
+    if (at == null || !isFinite(at) || !isDate(date)) return '';
+    var d = todayOf(at);
+    return (d > date ? '翌 ' : d < date ? '前 ' : '') + hm(at);
+  }
+  /* 曜日（0＝日〜6＝土・日本時間の日付から・表の土日の色に使う） */
+  function dowOf(date) { return isDate(date) ? new Date(Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10))).getUTCDay() : -1; }
   function dayRows(month, C, today) {
     var p = month && month.people && month.people[0];
     if (!p) return [];
@@ -135,10 +143,15 @@
     var types = [];
     try { types = C && typeof C.leaveTypesOf === 'function' ? C.leaveTypesOf(month.config) : []; } catch (e) { types = []; }
     return (p.days || []).map(function (d) {
-      var sched = [], punches = [], counted = [], flags = [];
+      var sched = [], punches = [], counted = [], flags = [], firstIn = null, lastOut = null;
       (d.blocks || []).forEach(function (b) {
         if (b.schedStart != null && b.schedEnd != null) sched.push(hm(b.schedStart) + '〜' + hm(b.schedEnd));
-        (b.punches || []).forEach(function (x) { punches.push((x.kind === 'in' ? '出 ' : '退 ') + hm(x.at)); });
+        (b.punches || []).forEach(function (x) {
+          punches.push((x.kind === 'in' ? '出 ' : '退 ') + hm(x.at));
+          /* 表の出勤・退勤の列（2026-12-09・見せるだけ）: その日のいちばん早い出勤といちばん遅い退勤 */
+          if (x.kind === 'in' && isFinite(x.at) && (firstIn == null || x.at < firstIn)) firstIn = x.at;
+          if (x.kind === 'out' && isFinite(x.at) && (lastOut == null || x.at > lastOut)) lastOut = x.at;
+        });
         if (b.countStart != null && b.countEnd != null) counted.push(hm(b.countStart) + '〜' + hm(b.countEnd));
         (b.flags || []).forEach(function (f) {
           if (f === 'office') return;   /* 事務所が足した打刻は職員には印を出さない（承認した直しも含む） */
@@ -150,7 +163,7 @@
       var absences = (Array.isArray(d.absences) ? d.absences : []).map(function (a) { return absLabel(a, types); }).filter(Boolean);
       return { date: d.date, label: dayLabel(d.date), sched: sched.join('・'), punches: punches.join('　'), counted: counted.join('・'),
         work: d.workMin > 0 ? minText(d.workMin) : '', workMin: d.workMin || 0, paid: d.paidDays || 0, flags: flags, absences: absences, future: !!(today && d.date > today),
-        kinds: dayKinds(d, ends) };
+        kinds: dayKinds(d, ends), inAt: punchCell(firstIn, d.date), outAt: punchCell(lastOut, d.date), dow: dowOf(d.date) };
     });
   }
   /* 月の合計（実働・出勤日数・有休の日数・残業・夜勤の回数）。
@@ -445,7 +458,7 @@
     IDLE_MS: IDLE_MS, hourlyLeaveOn: hourlyLeaveOn, HOURLY_NOTE: HOURLY_NOTE, DRAFT_NOTE: DRAFT_NOTE, draftNote: draftNote, KIND_JA: KIND_JA, STATUS_JA: STATUS_JA, ERR: ERR,
     isDate: isDate, isYm: isYm, todayOf: todayOf, ymOf: ymOf, nextYm: nextYm, prevYm: prevYm, addDays: addDays, hm: hm, minText: minText,
     dayLabel: dayLabel, ymdJa: ymdJa, ymJa: ymJa, shortOf: shortOf, codeFromHash: codeFromHash, pinProblem: pinProblem,
-    currentYm: currentYm, dayRows: dayRows, monthTotals: monthTotals, monthHead: monthHead, computeOf: computeOf,
+    currentYm: currentYm, dayRows: dayRows, punchCell: punchCell, dowOf: dowOf, monthTotals: monthTotals, monthHead: monthHead, computeOf: computeOf,
     absLabel: absLabel, dayKinds: dayKinds, nightEndsOf: nightEndsOf, leaveOf: leaveOf, leaveView: leaveView, buildRequest: buildRequest, requestRow: requestRow, errorText: errorText,
     hourlyNoteOn: hourlyNoteOn, leaveCfgOf: leaveCfgOf, dayMinOfLeave: dayMinOfLeave,
     NOTICE_TAIL: NOTICE_TAIL, punchesOn: punchesOn, noticeText: noticeText, noticeRows: noticeRows,
