@@ -87,13 +87,13 @@
   function focusStep() {
     try { var h = document.querySelector('#first-' + cur + ' ol.fs-steps > li:not([hidden]) .fs-h'); if (h) h.focus({ preventScroll: false }); } catch (e) { /* 何もしない */ }
   }
-  /* 開き方が再読み込みか（新しく開いた時は控えの番号へ戻さない。共有の現場スマホで前の人の5番目から始めないため） */
-  function isReload() {
+  /* 開き方が再読み込みか戻る・進むか（新しく開いた時は控えへ戻さない。共有の現場スマホで前の人の続きから始めないため） */
+  function isReturn() {
     try {
       var pf = root.performance;
       var n = pf && pf.getEntriesByType ? pf.getEntriesByType('navigation')[0] : null;
-      if (n) return n.type === 'reload';
-      return !!(pf && pf.navigation && pf.navigation.type === 1);
+      if (n) return n.type === 'reload' || n.type === 'back_forward';
+      return !!(pf && pf.navigation && (pf.navigation.type === 1 || pf.navigation.type === 2));
     } catch (e) { return false; }
   }
   /* 手順の箱を縮めると、その下で先に節へ移っていた所（?sec=・?t=・# で開いた時）が上へずれる。
@@ -139,14 +139,14 @@
       var v = null;
       try { v = parseView(root.localStorage.getItem(VKEY)); } catch (e) { v = null; }
       if (q) {
-        /* 住所の役割が先。再読み込みで同じ役割を見ていた時だけ、その番号に戻す（新しく開いた時は1から） */
-        show(q, v && v.r === q && isReload() ? v.s : 1, false);
+        /* 住所の役割が先。再読み込み・戻るで同じ役割を見ていた時だけ、その番号に戻す（新しく開いた時は1から） */
+        show(q, v && v.r === q && isReturn() ? v.s : 1, false);
         var h = $('h-first');
         if (h) { if (h.scrollIntoView) h.scrollIntoView({ block: 'start' }); if (h.focus) h.focus({ preventScroll: true }); }
         return;
       }
-      if (v) show(v.r, v.s, false);
-      else {   // 役割をまだ選んでいない時は、手順を出さずに役割のボタンだけを並べる
+      if (v && isReturn()) show(v.r, v.s, false);
+      else {   // 新しく開いた時・役割をまだ選んでいない時は、手順を出さずに役割のボタンだけを並べる
         ROLES.forEach(function (r) { var box = $('first-' + r); if (box) box.hidden = true; });
       }
     } catch (e) { note(e); }
