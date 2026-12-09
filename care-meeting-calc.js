@@ -409,7 +409,7 @@
   }
 
   /* ── 次回の担当者会議の候補日（2026-12-09 本人指示・候補日の決め方は仮置き） ──
-     in: {today, lastHeld 'YYYY-MM-DD'（または meetings）, careCertStart, careCertEnd, hospitalized, stateLog, dischargePlan 'YYYY-MM-DD', cfg}
+     in: {today, lastHeld 'YYYY-MM-DD'（または meetings）, careCertStart, careCertEnd, hospitalized, stateLog, careLevelHistory, dischargePlan 'YYYY-MM-DD', cfg}
      出すのは3つの理由ごとに1つまで（dueAlerts と同じ cfg の値・同じ「その日から後に確定した会議があれば済み」の数え方）:
        cert      認定の更新。新しい認定期間の始まり R（careCertStart が今日より後ならそれ、無ければ careCertEnd の翌日）の前日を候補日にする。
                  R の lead 日前から後に確定した会議があれば出さない。今の認定期間（careCertStart が今日以前）にまだ会議が無い時は、その始まりの前日（過ぎた日）を出す
@@ -418,7 +418,7 @@
                  退院した後（stateLog）で、入院した日から後に会議が無い時は退院した日（過ぎた日）
      戻り値 {list:[{kind, reason（開催の理由・KINDS の値）, label, date, left（今日からの日数・date が無い時は null）}], next（日付のある候補のいちばん早い1つ・無ければ null）}
      list は日付の早い順（日付なしは最後）。today が日付でない時は {list:[], next:null} */
-  var CAND_LABEL = { cert: '認定の更新', interval: '前回から6か月', discharge: '退院' };
+  var CAND_LABEL = { cert: '認定の更新', change: '区分変更', interval: '前回から6か月', discharge: '退院' };
   function nextCandidates(input) {
     input = input || {};
     var empty = { list: [], next: null };
@@ -433,6 +433,9 @@
     var hs = hospitalState(input.stateLog);
     var inHospital = typeof input.hospitalized === 'boolean' ? input.hospitalized : hs.inHospital;
     var out = [];
+    /* 区分変更: 画面の期限の知らせ（dueAlerts の careChange）と同じ条件の時は、今の認定期間の始まりを「認定の更新」と呼ばず「区分変更」として出す（反証レビュー 2026-12-09） */
+    var cc = lastCareChange(input.careLevelHistory);
+    var ccDue = !!(cc && cc <= today && !after(addDays(cc, -lead)));
     var add = function (kind, reason, date, note) {
       out.push({ kind: kind, reason: reason, label: CAND_LABEL[kind] + (note ? '（' + note + '）' : ''), date: date, left: date ? daysBetween(today, date) : null });
     };
@@ -441,8 +444,10 @@
     var rs = [];
     if (start) rs.push(start);
     if (end && (!start || addDays(end, 1) > start)) rs.push(addDays(end, 1));
+    if (ccDue) add('change', '区分変更', cc, cc + ' に記録');
     for (var i = 0; i < rs.length; i++) {
       var R = rs[i];
+      if (ccDue && R === start) continue;
       if (after(addDays(R, -lead))) continue;
       /* 今の認定期間の始まり（今日以前）で、次の認定期間がある時は、次の方を先に見ない（過ぎた方を出す） */
       add('cert', '認定の更新', addDays(R, -1), R + ' から');
@@ -465,7 +470,7 @@
   }
 
   /* ── 招集の文（2026-12-09 本人指示・文は仮置き） ──
-     in: {facility 施設名, resident 方の氏名, date 'YYYY-MM-DD', timeText, place, agenda（1行に1つ）, invitees:[{role, name}], sender 担当者, reason 開催の理由, issued 作った日}
+     in: {facility 施設名, resident 方の氏名, date 'YYYY-MM-DD', timeText, place, agenda（1行に1つ）, invitees:[{role, name}], sender 担当者, reason 開催の理由, interval（前回から6か月の候補から作った時だけ true）, issued 作った日}
      戻り値 {ok:true, title, titleAt（lines の中の表題の行）, issuedAt（作った日の行・無ければ -1）, lines:[…]}（lines を改行でつなげばそのまま写せる文）。日付の形が違う・氏名が無い・出席をお願いする方が0人の時は {ok:false, why}
      ★外部の AI へは送らない（この関数は文字を組むだけ）。宛先は「関係者各位」1枚（ケアマネ・ご家族・事業所の並びで書く） */
   var WEEK = ['日', '月', '火', '水', '木', '金', '土'];
@@ -476,10 +481,15 @@
   var AGENDA = {
     '認定の更新': ['要介護認定の更新に伴うケアプランの見直し', '今のサービスの利用の様子と、これからの目標'],
     '退院・退所': ['入院中の経過と、退院後の医療の情報の共有', '退院後の生活とサービスの調整'],
-    '': ['ケアプランの評価と見直し（前回の会議から6か月）', '今のサービスの利用の様子と、これからの目標']
+    '区分変更': ['要介護度の変更に伴うケアプランの見直し', '今のサービスの利用の様子と、これからの目標'],
+    '新規': ['ケアプランの原案の説明と、サービスの調整', 'ご本人・ご家族の意向と、これからの目標'],
+    '状態の変化': ['心身の状態の変化の共有と、ケアプランの見直し', '今のサービスの利用の様子と、これからの目標'],
+    interval: ['ケアプランの評価と見直し（前回の会議から6か月）', '今のサービスの利用の様子と、これからの目標'],
+    '': ['ケアプランの評価と見直し', '今のサービスの利用の様子と、これからの目標']
   };
-  function agendaDraft(reason, prevIssues) {
-    var a = (AGENDA[reason] || AGENDA['']).slice();
+  /* interval が true の時は「前回から6か月」の議題（開催の理由の無い会議＝ reason '' とは分ける・反証レビュー 2026-12-09） */
+  function agendaDraft(reason, prevIssues, interval) {
+    var a = ((interval ? AGENDA.interval : Object.prototype.hasOwnProperty.call(AGENDA, String(reason || '')) ? AGENDA[String(reason || '')] : null) || AGENDA['']).slice();
     if (String(prevIssues || '').trim() && !/^(なし|特になし|無し)$/.test(String(prevIssues).trim())) a.push('前回の残された課題の確かめ');
     return a.join('\n');
   }
@@ -497,7 +507,8 @@
     var agenda = String(o.agenda || '').split(/\r?\n/).map(function (x) { return x.replace(/^[・\-\s]+/, '').trim(); }).filter(Boolean);
     var why = o.reason === '認定の更新' ? '要介護認定の更新に合わせて開くものです。'
       : o.reason === '退院・退所' ? '退院に合わせて開くものです。'
-      : o.reason === '' || o.reason == null ? '前回の会議から6か月になるのに合わせて開くものです。' : '';
+      : o.reason === '区分変更' ? '要介護度の変更に合わせて開くものです。'
+      : o.interval === true ? '前回の会議から6か月になるのに合わせて開くものです。' : '';
     var title = 'サービス担当者会議の開催のご案内';
     var L = [];
     if (ymdOk(String(o.issued || ''))) L.push(jaDate(o.issued).replace(/（.）$/, ''));

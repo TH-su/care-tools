@@ -1808,7 +1808,7 @@ async function opened(opt) {
     const nx = T.el('cm-next').innerHTML;
     t('19-1 入居者を開くと、次回の候補日（前回から6か月）を日付・残りの日数つきで出す', T.el('cm-next').hidden === false && /前回から6か月/.test(nx) && /あと 1[0-9] 日/.test(nx) && /data-act="inv-cand"/.test(nx), nx);
     t('19-2 ご家族は氏名・続柄・キーパーソンの印だけを持つ（電話・住所・処方は持たない）', T.ctx.cur.family.length === 2 && !/000-0000|架空の住所/.test(JSON.stringify(T.ctx.cur)) && !('medsRegular' in T.ctx.cur));
-    T.ctx.onNextClick_({ target: { closest: () => ({ getAttribute: (k) => (k === 'data-act' ? 'inv-cand' : '0') }) } });
+    await T.ctx.onNextClick_({ target: { closest: () => ({ getAttribute: (k) => (k === 'data-act' ? 'inv-cand' : '0') }) } });
     const r1 = T.ctx.invResult_(), tx = r1.ok ? r1.lines.join('\n') : '';
     t('19-3 「この日で招集の文を作る」で日付・場所（前回の場所）・議題の案（前回の残された課題を含む）が入る',
       T.ctx.inv && T.ctx.inv.date === T.ctx.candsNow_().list[0].date && T.ctx.inv.place === '架空の相談室' && /前回の残された課題の確かめ/.test(T.ctx.inv.agenda), T.ctx.inv);
@@ -1849,7 +1849,7 @@ async function opened(opt) {
     const U = load({ roster: RS5, handler: handler({ rows: [P1, D1] }) });
     await U.ctx.openPerson_('905'); await settle();
     t('19-10 先の日付の下書きを「決まっている会議」として出す', /決まっている会議（下書き）・認定の更新・10:00〜/.test(U.el('cm-next').innerHTML) && /data-act="inv-draft"/.test(U.el('cm-next').innerHTML));
-    U.ctx.onNextClick_({ target: { closest: () => ({ getAttribute: (k) => (k === 'data-act' ? 'inv-draft' : D1.meetingId) }) } });
+    await U.ctx.onNextClick_({ target: { closest: () => ({ getAttribute: (k) => (k === 'data-act' ? 'inv-draft' : D1.meetingId) }) } });
     const tu = U.ctx.invResult_().lines.join('\n');
     t('19-11 決まっている会議からは、その日付・時間・場所・議題・出席者で作る（下書きに残すボタンは出さない）',
       /10:00〜/.test(tu) && /架空の会議室/.test(tu) && /架空の議題/.test(tu) && /本人　架空 五郎\u69d8/.test(tu) && !/inv-draft-new/.test(U.ctx.invHtml_()), tu);
@@ -1867,7 +1867,7 @@ async function opened(opt) {
       rows: [row({ residentId: '905', sourceName: EVIL, heldDate: back(170), place: EVIL, issues: EVIL, attendees: [{ role: EVIL, name: EVIL }] }),
         row({ meetingId: 'M20261209100000' + '5509', residentId: '905', status: 'draft', heldDate: CALC.todayJST(Date.now() + 3 * 86400000), kind: '認定の更新', timeText: EVIL })] }) });
     await X.ctx.openPerson_('905'); await settle();
-    X.ctx.onNextClick_({ target: { closest: () => ({ getAttribute: (k) => (k === 'data-act' ? 'inv-cand' : '0') }) } });
+    await X.ctx.onNextClick_({ target: { closest: () => ({ getAttribute: (k) => (k === 'data-act' ? 'inv-cand' : '0') }) } });
     const xh = X.ctx.nextHtml_(), xp = X.ctx.invPvHtml_(), xr = X.ctx.invResult_();
     t('19-15 危ない値（氏名・所属・場所・時間）を入れても、候補日の欄・見本・紙に実行される形が入らない',
       !unsafe(xh) && !unsafe(xp) && xr.ok && !unsafe(X.ctx.invPrintHtml_(xr)) && xh.indexOf('&lt;img') >= 0 && xp.indexOf('&lt;img') >= 0);
@@ -1892,6 +1892,46 @@ async function opened(opt) {
     await N.ctx.showPicker_(); await settle();
     const due2 = JSON.parse(N.ls.getItem('cm_menu_due') || 'null');
     t('19-21 認定期間を読めない時は今までどおり6か月の分だけを書き、一覧にそう知らせる', due2 && due2.cand === undefined && /6か月の分だけで出しています/.test(N.el('cm-pick').innerHTML), due2);
+
+    /* 反証レビュー 2026-12-09 で見つけた所 */
+    let releaseBulk; const bulkP = new Promise((r) => { releaseBulk = r; });
+    const L = load({ roster: RS5, handler: handler({ summary: () => ({ ok: true, residents: SUM }),
+      bulk: () => bulkP.then(() => ({ rows: [{ id: 905, careCertStart: '2026-01-01', careCertEnd: '2099-12-31' }, { id: 906, careCertStart: '2026-01-01', careCertEnd: CALC.todayJST(Date.now() + 20 * 86400000) }] })) }) });
+    L.ctx.showPicker_(); await settle();
+    const dA = JSON.parse(L.ls.getItem('cm_menu_due') || 'null');
+    L.ctx.openPerson_('905'); await settle();
+    releaseBulk(); await settle(60);
+    const dB = JSON.parse(L.ls.getItem('cm_menu_due') || 'null');
+    t('19-22 最終開催日の要約が届いた時点で札の控えを書き、認定期間が方を開いた後に届いても次回の候補日の人数を書く',
+      dA && dA.cand === undefined && dB && dB.cand === true && dB.cSoon === 2, [dA, dB]);
+    const Z = load({ roster: RS5, handler: handler({ summary: () => ({ ok: true, residents: SUM }), bulk: () => ({ rows: [] }) }) });
+    await Z.ctx.showPicker_(); await settle();
+    const dZ = JSON.parse(Z.ls.getItem('cm_menu_due') || 'null');
+    t('19-23 入居者マスタの一覧が0件の時は認定期間を読めた扱いにしない（札は6か月の分だけ・一覧にそう知らせる）',
+      Z.ctx.certsState === 'error' && dZ && dZ.cand === undefined && /6か月の分だけで出しています/.test(Z.el('cm-pick').innerHTML), [Z.ctx.certsState, dZ]);
+
+    const Q = load({ roster: RS5, handler: handler() });
+    Q.ctx.navigator = { clipboard: { writeText() { return Promise.resolve(); } } };
+    await Q.ctx.openPerson_('905'); await settle();
+    const ccl = { target: { closest: () => ({ getAttribute: (k) => (k === 'data-act' ? 'inv-cand' : '0') }) } };
+    await Q.ctx.onNextClick_(ccl);
+    t('19-24 前回から6か月の候補から作った招集の文だけ「6か月」と書き、理由を選んでいない下書きからは書かない',
+      /前回の会議から6か月/.test(Q.ctx.invResult_().lines.join('\n')) && Q.ctx.inv.interval === true);
+    Q.ctx.onNextInput_({ target: { id: 'cm-inv-place', value: '架空の別室' } });
+    let asked = 0;
+    Q.ctx.askConfirm_ = () => { asked++; return Promise.resolve(false); };
+    await Q.ctx.onNextClick_({ target: { closest: () => ({ getAttribute: (k) => (k === 'data-act' ? 'inv-close' : '') }) } });
+    await Q.ctx.onNextClick_(ccl);
+    const kept = Q.ctx.inv && Q.ctx.inv.place === '架空の別室';
+    const left0 = await Q.ctx.confirmLeave_();
+    t('19-25 招集の文に書いた後は、閉じる・別の候補・ほかの方へ移る前に確かめ、やめれば書いた内容を残す',
+      asked === 3 && kept && left0 === false && Q.ctx.cmLeaveDirty_() === true, asked);
+    Q.ctx.askConfirm_ = () => { asked++; return Promise.resolve(true); };
+    await Q.ctx.onNextClick_({ target: { closest: () => ({ getAttribute: (k) => (k === 'data-act' ? 'inv-close' : '') }) } });
+    t('19-26 確かめで「消して進む」を選んだ時だけ閉じる', Q.ctx.inv === null && asked === 4);
+    await Q.ctx.onNextClick_(ccl);
+    Q.ctx.showFieldOnly_();
+    t('19-27 現場端末へ切り替えた時は、候補日の欄と招集の文の中身も捨てて隠す', Q.el('cm-next').innerHTML === '' && Q.el('cm-next').hidden === true && Q.ctx.inv === null);
   }
 
   say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');

@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-AJI0ipoJ/MxzUdhyddoAGIyi5GRTM37lxAmoZfYoZ8I='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-AYUJNT2Szd23+WbQcetprKEwlJxx8rbsw9WajugyIk4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -1600,7 +1600,8 @@ function showFieldOnly_(){
   cmView='field'; cur=null; meetings=[]; ed=null; summary=null; roster=null; certs=null; certsState='idle'; dplan=''; inv=null;
   impSt=null; impAdmin=false; impGen++;   // 過去の記録の取り込みの一覧（タブ名・氏名を含む）も捨てる
   impcSt=null; impcOk=false; impcGen++;   // ほかの形の表から読んだ表・当て方・一覧も捨てる
-  ['cm-who','cm-alerts','cm-list','cm-detail','cm-prev','cm-pick'].forEach(function(id){ var el=$(id); if(el) el.innerHTML=''; });
+  ['cm-who','cm-alerts','cm-next','cm-inv-print','cm-list','cm-detail','cm-prev','cm-pick'].forEach(function(id){ var el=$(id); if(el) el.innerHTML=''; });
+  var nx=$('cm-next'); if(nx) nx.hidden=true;
   var g=$('cm-gate'); if(g) g.innerHTML='<p>担当者会議の記録は事務所PCだけで使えます</p>';
   showOnly_('cm-gate'); setSync('');
 }
@@ -1670,12 +1671,13 @@ function loadCerts_(){
   return apiGet({action:'getBulk'},30000).then(function(d){
     var rows=d&&Array.isArray(d.rows)?d.rows:(Array.isArray(d)?d:null);
     if(!rows||isField()) return null;
-    var m={};
+    var m={}, n=0;
     rows.forEach(function(r){
       if(!r||r.id==null||r.broken||!ID_RE.test(String(r.id))) return;
-      m[String(r.id)]={careCertStart:String(r.careCertStart||'').slice(0,10),careCertEnd:String(r.careCertEnd||'').slice(0,10)};
+      m[String(r.id)]={careCertStart:String(r.careCertStart||'').slice(0,10),careCertEnd:String(r.careCertEnd||'').slice(0,10)}; n++;
     });
-    return m;
+    /* 0件（空の応答）は読めた扱いにしない（札が「認定の更新と6か月」と名乗らないように・入居者マスタと同じ・反証レビュー 2026-12-09） */
+    return n?m:null;
   },function(e){ cmNote_('認定期間の読み取り',e); return null; });
 }
 function leftText_(n){ return n==null?'':n<0?(-n)+' 日過ぎています':n===0?'今日':'あと '+n+' 日'; }
@@ -1690,7 +1692,7 @@ function pickNext_(r,s){
 function candsNow_(){
   if(!cur) return {list:[],next:null};
   return CareMeetingCalc.nextCandidates({today:CareMeetingCalc.todayJST(),meetings:meetings,careCertStart:cur.careCertStart,careCertEnd:cur.careCertEnd,
-    stateLog:cur.stateLog,hospitalized:cur.hospitalized,dischargePlan:dplan});
+    stateLog:cur.stateLog,hospitalized:cur.hospitalized,careLevelHistory:cur.careLevelHistory,dischargePlan:dplan});
 }
 /* 先の日付（今日を含む）の下書き＝決まっている会議 */
 function plannedDrafts_(){
@@ -1752,8 +1754,8 @@ function invWho_(){
 function invOpen_(o){
   var prev=null;
   meetings.forEach(function(m){ if(m&&!m.deleted&&m.status==='final'&&(!prev||String(m.heldDate)>String(prev.heldDate))) prev=m; });
-  inv={date:o.date||'',timeText:o.timeText||'',place:o.place!=null?o.place:(prev&&prev.place||''),sender:'',reason:o.reason||'',
-    agenda:o.agenda!=null?o.agenda:CareMeetingCalc.agendaDraft(o.reason||'',prev&&prev.issues),who:invWho_(),extra:'',fromMid:o.fromMid||''};
+  inv={date:o.date||'',timeText:o.timeText||'',place:o.place!=null?o.place:(prev&&prev.place||''),sender:'',reason:o.reason||'',interval:o.interval===true,
+    agenda:o.agenda!=null?o.agenda:CareMeetingCalc.agendaDraft(o.reason||'',prev&&prev.issues,o.interval===true),who:invWho_(),extra:'',fromMid:o.fromMid||'',touched:false};
   if(Array.isArray(o.att)&&o.att.length){
     var have={}; inv.who.forEach(function(w){ have[CareMeetingCalc.attKey(w)]=w; });
     o.att.forEach(function(a){ var k=CareMeetingCalc.attKey(a); if(have[k]) have[k].on=true; else inv.who.push({role:String(a.role||''),name:String(a.name||''),on:true}); });
@@ -1775,7 +1777,7 @@ function facName_(){ try{ return (window.SUFacility&&SUFacility.nameOf)?String(S
 function invResult_(){
   if(!inv||!cur) return {ok:false,why:''};
   return CareMeetingCalc.inviteText({facility:facName_(),resident:cur.name,date:inv.date,timeText:inv.timeText,place:inv.place,agenda:inv.agenda,
-    invitees:invPeople_(),sender:inv.sender,reason:inv.reason,issued:CareMeetingCalc.todayJST()});
+    invitees:invPeople_(),sender:inv.sender,reason:inv.reason,interval:inv.interval===true,issued:CareMeetingCalc.todayJST()});
 }
 function invFi_(id,label,val,max,type){
   return '<div class="fi"><label for="'+id+'">'+esc(label)+'</label><input id="'+id+'" type="'+(type||'text')+'" value="'+esc(val)+'"'+(max?' maxlength="'+max+'"':'')+' autocomplete="off"></div>';
@@ -1855,26 +1857,33 @@ function invToDraft_(){
     return true;
   });
 }
+/* 招集の文に書き足した後（日付・時間・場所・担当・議題・出席の✔︎・手で足した方）か（反証レビュー 2026-12-09・保存していない編集を黙って捨てない） */
+function invDirty_(){ return !!(inv&&inv.touched); }
+function invLeave_(){
+  if(!invDirty_()) return Promise.resolve(true);
+  return askConfirm_('書きかけの招集の文があります',['このまま進むと、招集の文に書いた内容は消えます（端末には残していません）。'],'消して進む',true);
+}
 function onNextClick_(ev){
   var b=ev.target&&ev.target.closest?ev.target.closest('[data-act]'):null; if(!b||!cur) return;
-  var a=b.getAttribute('data-act');
+  var a=b.getAttribute('data-act'), c0=cur;
+  var reopen=function(o){ return invLeave_().then(function(go){ if(go&&cur===c0) invOpen_(o); }); };
   if(a==='inv-cand'){
     var c=candsNow_().list[Number(b.getAttribute('data-i'))]; if(!c||!c.date) return;
-    invOpen_({date:c.date,reason:c.reason});
+    return reopen({date:c.date,reason:c.reason,interval:c.kind==='interval'});
   }else if(a==='inv-draft'){
     var m=findRow_(b.getAttribute('data-mid')); if(!m) return;
-    invOpen_({date:String(m.heldDate||''),timeText:String(m.timeText||''),place:String(m.place||''),reason:String(m.kind||''),
+    return reopen({date:String(m.heldDate||''),timeText:String(m.timeText||''),place:String(m.place||''),reason:String(m.kind||''),
       agenda:String(m.items||'')||undefined,att:Array.isArray(m.attendees)?m.attendees:[],fromMid:String(m.meetingId)});
   }else if(a==='inv-copy') invCopy_();
   else if(a==='inv-print') invPrint_();
   else if(a==='inv-draft-new') invToDraft_();
-  else if(a==='inv-close'){ inv=null; paintNext_(); }
+  else if(a==='inv-close') return invLeave_().then(function(go){ if(go&&cur===c0){ inv=null; paintNext_(); } });
 }
 var INV_FIELDS={'cm-inv-date':'date','cm-inv-time':'timeText','cm-inv-place':'place','cm-inv-sender':'sender','cm-inv-agenda':'agenda','cm-inv-extra':'extra'};
 function onNextInput_(ev){
   var t=ev.target; if(!t||!inv) return;
   var k=INV_FIELDS[t.id]; if(!k) return;
-  inv[k]=String(t.value||''); paintInvPv_();
+  inv[k]=String(t.value||''); inv.touched=true; paintInvPv_();
 }
 function onNextChange_(ev){
   var t=ev.target; if(!t) return;
@@ -1885,7 +1894,7 @@ function onNextChange_(ev){
     return;
   }
   var i=t.getAttribute&&t.getAttribute('data-inv-who');
-  if(i!=null&&inv&&inv.who[Number(i)]){ inv.who[Number(i)].on=!!t.checked; paintInvPv_(); return; }
+  if(i!=null&&inv&&inv.who[Number(i)]){ inv.who[Number(i)].on=!!t.checked; inv.touched=true; paintInvPv_(); return; }
   onNextInput_(ev);
 }
 function grow_(t){ try{ t.style.height='auto'; t.style.height=(t.scrollHeight+2)+'px'; }catch(e){} }
@@ -2068,8 +2077,13 @@ function showPicker_(){
   if(!impcOk) impcGate_();    // ほかの形の表からの取り込み（管理者だけ・接続先が無くても新しい保存先で使える時）
 
   if(!roster.ok){ certsState='idle'; return Promise.resolve(); }
+  var rs0=roster, sm0=null;   // この画面で読めた名簿と要約（方を開いた後に届いた認定期間でも札を書けるように・反証レビュー 2026-12-09）
   var pc=loadCerts_().then(function(m){
-    if(g!==gen||isField()) return;
+    if(isField()) return;
+    if(g!==gen){
+      try{ if(m&&sm0) writeMenuDue_(CareMeetingCalc.menuDueSummary(rs0.residents,sm0,CareMeetingCalc.todayJST(),m)); }catch(e){ cmNote_('メニューの札の件数の保存',e); }
+      return;
+    }
     certs=m; certsState=m?'ok':'error';
     if(summaryState!=='loading'){ saveMenuDue_(); paintPicker_(); }
   });
@@ -2078,7 +2092,7 @@ function showPicker_(){
     if(r.e){ summaryState='error'; summaryErr='最終開催日を読めませんでした（'+cmExMsg_(r.e)+'）'; }
     else{
       var k=classify_(r.d);
-      if(k==='ok'){ summary=(r.d.residents&&typeof r.d.residents==='object')?r.d.residents:{}; summaryState='ok'; if(certsState!=='loading') saveMenuDue_(); }
+      if(k==='ok'){ summary=(r.d.residents&&typeof r.d.residents==='object')?r.d.residents:{}; summaryState='ok'; sm0=summary; saveMenuDue_(); }
       else{ summaryState='error'; summaryErr=codeMsg_(k,r.d); }
     }
     paintPicker_();
@@ -2129,7 +2143,7 @@ function dropMenuDue_(){
 function confirmLeave_(){
   if(bulk&&bulk.busy){ toast('確定した記録をまとめて取り消している途中です。終わるまで少し待ってください'); return Promise.resolve(false); }
   if(ed&&ed.busy){ toast('送っている途中です。終わるまで少し待ってください'); return Promise.resolve(false); }
-  if(!isDirty_(ed)) return Promise.resolve(true);
+  if(!isDirty_(ed)&&!invDirty_()) return Promise.resolve(true);
   return askConfirm_('保存していない入力があります',['このまま移ると、書いた内容は消えます（端末には残していません）。'],'消して移る',true);
 }
 function findRow_(mid){ for(var i=0;i<meetings.length;i++) if(String(meetings[i].meetingId)===String(mid)) return meetings[i]; return null; }
@@ -2831,7 +2845,7 @@ function onDeviceRoleChange_(e){
 var cmLeaveOk_=false;
 /* ほかの形の表の取り込みは、表を読んでから取り込み終わるまで（列の当て方・一覧・✔︎を選んでいる間も）を保存していない変更として数える
    （第8回の監査の気づき4・2026-11-18。前は送信中だけで、列を選んだ後に離れると確かめなしで消えていた）。取り込みが断られて終わった後も、やり直すまで数える */
-function cmLeaveDirty_(){ return !!(isDirty_(ed)||(ed&&ed.busy)||(typeof bulk!=='undefined'&&bulk&&bulk.busy)||(impSt&&impSt.phase==='applying')||
+function cmLeaveDirty_(){ return !!(isDirty_(ed)||(typeof invDirty_==='function'&&invDirty_())||(ed&&ed.busy)||(typeof bulk!=='undefined'&&bulk&&bulk.busy)||(impSt&&impSt.phase==='applying')||
   (typeof impcSt!=='undefined'&&impcSt&&impcSt.tbl&&(impcSt.phase==='loaded'||impcSt.phase==='planning'||impcSt.phase==='planned'||impcSt.phase==='applying'||(impcSt.phase==='done'&&impcSt.err)))); }
 function onHdrLeaveClick_(e){
   var a=e.target&&e.target.closest?e.target.closest('a.su-menu-back, a[href="resident-master.html"]'):null;

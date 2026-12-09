@@ -701,9 +701,23 @@ console.log('\n— 10. 確定に足りない欄・手順・紙の2段組み・�
   t('11-12 避ける語を使わない（ご無沙汰・昨今・さしあげ・平仮名のよろしく・ダッシュ2つ）', !/ご無沙汰|昨今|さしあげ|よろしく|——/.test(txt));
   t('11-13 日付が無い・氏名が無い・出席をお願いする方が0人の時は作らない',
     !C.inviteText(Object.assign({}, base, { date: '' })).ok && !C.inviteText(Object.assign({}, base, { resident: ' ' })).ok && !C.inviteText(Object.assign({}, base, { invitees: [{ role: ' ', name: '' }] })).ok);
-  const iv2 = C.inviteText(Object.assign({}, base, { place: '', agenda: '', timeText: '', facility: '', sender: '', issued: '', reason: '' })), tx2 = iv2.lines.join('\n');
-  t('11-14 場所・議題が空の時は「決まり次第お知らせします」・6か月の理由・作った日なし', iv2.ok && tx2.includes('場所　（決まり次第お知らせします）') && tx2.includes('前回の会議から6か月') && iv2.issuedAt === -1 && iv2.lines[0] === '関係者各位', tx2);
-  t('11-15 議題の案は理由ごと・残された課題が「なし」なら足さない', C.agendaDraft('退院・退所', 'なし').split('\n').length === 2 && C.agendaDraft('退院・退所', '').includes('退院後の生活') && C.agendaDraft('', '').includes('6か月'));
+  const iv2 = C.inviteText(Object.assign({}, base, { place: '', agenda: '', timeText: '', facility: '', sender: '', issued: '', reason: '', interval: true })), tx2 = iv2.lines.join('\n');
+  t('11-14 場所・議題が空の時は「決まり次第お知らせします」・6か月の候補からなら6か月の理由・作った日なし', iv2.ok && tx2.includes('場所　（決まり次第お知らせします）') && tx2.includes('前回の会議から6か月') && iv2.issuedAt === -1 && iv2.lines[0] === '関係者各位', tx2);
+  t('11-15 議題の案は理由ごと・残された課題が「なし」なら足さない・6か月の議題は6か月の候補の時だけ', C.agendaDraft('退院・退所', 'なし').split('\n').length === 2 && C.agendaDraft('退院・退所', '').includes('退院後の生活') && C.agendaDraft('', '', true).includes('6か月'));
+  /* 反証レビュー 2026-12-09: 理由の空（開催の理由を選んでいない下書き）と「前回から6か月」を分ける */
+  const ivBlank = C.inviteText(Object.assign({}, base, { reason: '' })).lines.join('\n');
+  t('11-15b 開催の理由を選んでいない時は、文に6か月と言い切らない・議題にも6か月と書かない', !/6か月/.test(ivBlank) && !/6か月/.test(C.agendaDraft('', '')) && !/6か月/.test(C.agendaDraft('新規', '')), ivBlank);
+  t('11-15c 区分変更・新規・状態の変化はそれぞれの議題、区分変更は理由の文も出す',
+    C.agendaDraft('区分変更', '').includes('要介護度の変更') && C.agendaDraft('新規', '').includes('原案') && C.agendaDraft('状態の変化', '').includes('状態の変化')
+    && C.inviteText(Object.assign({}, base, { reason: '区分変更' })).lines.join('\n').includes('要介護度の変更に合わせて開く'));
+  /* 区分変更で認定期間の始まりが動いた方は「認定の更新」と呼ばない（画面の期限の知らせと同じ条件） */
+  const ccN = C.nextCandidates({ today: '2026-12-09', meetings: [{ heldDate: '2026-10-01', status: 'final' }], careCertStart: '2026-11-15', careCertEnd: '2027-11-30',
+    careLevelHistory: [{ note: '区分変更', changedAt: '2026-11-20' }] });
+  t('11-15d 区分変更を記録した後に会議が無い方は、今の認定期間の始まりを区分変更として出し、その始まりを「認定の更新」とは呼ばない（次の更新は出す）',
+    ccN.list.some((c) => c.kind === 'change' && c.reason === '区分変更' && c.date === '2026-11-20') && !ccN.list.some((c) => c.kind === 'cert' && c.date === '2026-11-14') && ccN.list.some((c) => c.kind === 'cert' && c.date === '2027-11-30'), ccN.list);
+  const ccDone = C.nextCandidates({ today: '2026-12-09', meetings: [{ heldDate: '2026-11-25', status: 'final' }], careCertStart: '2026-11-15', careCertEnd: '2027-11-30',
+    careLevelHistory: [{ note: '区分変更', changedAt: '2026-11-20' }] });
+  t('11-15e 区分変更の後に確定した会議があれば区分変更の候補は出さない', !ccDone.list.some((c) => c.kind === 'change'), ccDone.list);
   const iv3 = C.inviteText(Object.assign({}, base, { resident: '<b>架空</b>', place: '"><img src=x>' }));
   t('11-16 危ない値は文字のまま（組むだけで HTML にしない）', iv3.lines.join('\n').includes('"><img src=x>') && iv3.lines.join('\n').includes('<b>架空</b>様'));
 
