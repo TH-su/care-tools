@@ -332,6 +332,7 @@ function section(title, fn) {
         grabConst(SO, 'SVC_CLS'), grabConst(SO, 'SOGO_LABEL'), 'let SOGO_LABEL_NOW = SOGO_LABEL;', grabFn(SO, 'sogoLabelFrom_'), grabFn(SO, 'sogoLabelApply_'), grabConst(SO, '\\$'), 'var MASKS = { cuts: {} };',
         grabFn(SO, 'codeClass'), grabFn(SO, 'codeLabel'), grabFn(SO, 'minToLabel'),
         grabFn(SO, 'ovIsField_'), grabFn(SO, 'ovBareName_'), grabFn(SO, 'ovSplitName_'), grabFn(SO, 'ovNameLabeler_'),
+        grabFn(SO, 'soZoneName_'), grabFn(SO, 'soZoneOrder_'), grabFn(SO, 'soZoneLine_'),
         grabFn(SO, 'computeDomain'), grabFn(SO, 'computeGaps'), grabFn(SO, 'assignLayout'), grabFn(SO, 'render')
       ].join('\n'), box);
       const blk = (dow, name, code) => ({ dow, s: 540, e: 600, name, code, cls: 'oth', est: 'hi', persist: 1, n: 8, N: 8, zone: 'visit', currentlyHosp: false });

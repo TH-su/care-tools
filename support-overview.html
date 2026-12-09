@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme="keep-hdr">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-B/mqDdiJLuR8Xkg0589zTRKTcLe4l3EucDrJdqf7aKU=' 'sha256-VB2NRwqDGUpe82CCpVfuaie+LSRpnANXHwmeZymueZI=' 'sha256-+SSEVGaC9xVrxiEeFDMF0Y19dW2NoAG+A09YMBd5ZSM=' 'sha256-jC/5VLrawM0pADHtdMmMMJs2HZyG9md5ycQZjeHoYcQ=' 'sha256-RIiBsZ9t0lHPhrcsAQnVLvIBrji+7GWcKavlVHZImws='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-B/mqDdiJLuR8Xkg0589zTRKTcLe4l3EucDrJdqf7aKU=' 'sha256-VB2NRwqDGUpe82CCpVfuaie+LSRpnANXHwmeZymueZI=' 'sha256-+SSEVGaC9xVrxiEeFDMF0Y19dW2NoAG+A09YMBd5ZSM=' 'sha256-C7A3PDprxDwBRyYpYRrHRIBEKuMQB6N+1mjAF3XlyWA=' 'sha256-RIiBsZ9t0lHPhrcsAQnVLvIBrji+7GWcKavlVHZImws='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -15,7 +15,7 @@
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-08.2">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="visit-overview.js?v=2026-12-05">
-<link rel="preload" as="script" href="overview-compare.js?v=2026-12-06">
+<link rel="preload" as="script" href="overview-compare.js?v=2026-12-09">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
@@ -337,6 +337,41 @@ body {
   :where(:root:not([data-ov-mode="visit"])) .hdr .ovsw-btn{padding:0 10px}
   :where(:root:not([data-ov-mode="visit"])) .hdr .hdr-sub,:where(:root:not([data-ov-mode="visit"])) .hdr .sync-state{white-space:normal;max-width:12em;line-height:1.25}
 }
+/* ===== 4週を1枚（A3横・2026-12-09・仮置き）=====
+   ふだんは出さない。「4週を1枚」のボタンで印刷する時だけ（頭の印 data-so-print="month"）、重ねた盤面の代わりに直近4週を週ごとに2×2で刷る。
+   いつもの「印刷」（A3縦）は変えない。紙だけで画面は変えない */
+.so-month { display: none; }
+@page soMonth { size: A3 landscape; margin: 8mm; }
+@media print {
+  :root[data-so-print="month"] body { page: soMonth; }
+  :root[data-so-print="month"] .board-wrap, :root[data-so-print="month"] #printTitle, :root[data-so-print="month"] .copy-band { display: none !important; }
+  :root[data-so-print="month"] .so-month { display: block; }
+  :root[data-so-print="month"] .legend .lg-note, :root[data-so-print="month"] .legend .lg-sep, :root[data-so-print="month"] .legend .lg:has(.lg-line) { display: none !important; }   /* 重ねた盤面だけの凡例（常設・散発・n/N・空き）は4週の紙では出さない */
+  .so-month .sm-title { position: relative; font-size: 13pt; font-weight: 700; padding: 1mm 0 2mm; }
+  .so-month .sm-title .sm-tt, .so-month .sm-title .sm-zl { display: block; max-width: 58%; }   /* 右下の施設名・印刷日（最大40%）と重ならないよう左に収めて折り返す */
+  .so-month .sm-title .sm-zl { font-size: 9pt; font-weight: 400; }
+  .so-month .sm-title .su-print-head { top: auto; bottom: 2mm; right: 0; max-width: 40%; font-size: 9pt; }
+  .so-month .sm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; }
+  .so-month .sm-week { border: 1px solid #000; break-inside: avoid; }
+  .so-month .sm-wh { display: flex; justify-content: space-between; gap: 2mm; font-size: 10pt; font-weight: 700; padding: 0.8mm 2mm; border-bottom: 1px solid #000; }
+  .so-month .sm-wh .sm-wn { font-weight: 400; }
+  .so-month .sm-heads, .so-month .sm-body { display: grid; grid-template-columns: 9mm repeat(7, 1fr); }
+  .so-month .sm-heads > div { font-size: 8pt; text-align: center; padding: 0.4mm 0; border-left: 1px solid #999; border-bottom: 1px solid #999; }
+  .so-month .sm-heads > div:first-child { border-left: 0; }
+  .so-month .sm-body { height: 108mm; }
+  .so-month .sm-axis { position: relative; font-size: 6.5pt; color: #333; }
+  .so-month .sm-tick { position: absolute; right: 1mm; transform: translateY(-50%); }
+  .so-month .sm-lane { position: relative; overflow: hidden; border-left: 1px solid #999;
+    background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--smHour) - 1px), #e3e3e3 calc(var(--smHour) - 1px), #e3e3e3 var(--smHour)); }
+  .so-month .sm-lane.sm-nodata { background: #f0f0f0; }
+  .so-month .sm-nd { position: absolute; top: 2mm; left: 0; right: 0; text-align: center; font-size: 7pt; color: #555; }
+  .so-month .sm-card { position: absolute; overflow: hidden; font-size: 6.5pt; line-height: 1.15; padding: 0 0.4mm; border: 1px solid #555; border-radius: 0.8mm; color: #000; min-height: 3mm; word-break: break-all; }
+  .so-month .sm-card.k-phys { background: var(--c-phys); border-color: var(--c-phys-b); }
+  .so-month .sm-card.k-life { background: var(--c-life); border-color: var(--c-life-b); }
+  .so-month .sm-card.k-mix  { background: var(--c-mix);  border-color: var(--c-mix-b); }
+  .so-month .sm-card.k-sogo { background: var(--c-sogo); border-color: var(--c-sogo-b); }
+  .so-month .sm-card.k-oth  { background: var(--c-oth);  border-color: var(--c-oth-b); }
+}
 </style>
 <!-- 左右比較の盤面（?view=compare）の見た目。統合の前の左右比較（overview-compare.html）の指定をそのまま写した。
      ふだんは効かせず（media="not all"）、比較の盤面の時だけ下の1行で全支援・訪問の見た目を外してこちらを効かせる（クラスの名前がぶつかるため・本人指示 2026-12-06） -->
@@ -515,6 +550,7 @@ body {
   <span class="sync-state" id="syncState">読込中…</span>
   <button class="hdr-btn" id="btnRefresh" aria-label="クラウドから最新の実配置を集計">更新</button>
   <button class="hdr-btn" id="btnPrint" aria-label="A3縦で印刷">印刷</button>
+  <button class="hdr-btn" id="btnPrintMonth" aria-label="直近4週の盤面を週ごとにA3横1枚で印刷">4週を1枚</button>
   <span class="src-state" id="srcState" role="status" hidden></span>   <!-- 読み先の札は見出しの最後（出す時だけ下に1行・ボタンを動かさない） -->
 </header>
 <div id="copyBand" class="copy-band" role="status" aria-live="polite" hidden>⚠️ 共通のデータベースから読めず、Google の写しから表示しています。写しは古いことがあります。ログインし直すか、時間をおいて読み込み直してください。</div>
@@ -545,6 +581,7 @@ body {
     <button class="hdr-btn solid" id="btnRefresh2">クラウドから集計</button>
   </div>
 </main>
+<section class="so-month" id="soMonth" aria-label="直近4週の盤面（印刷用）"></section>   <!-- 4週を1枚の紙（印刷の時だけ出す・2026-12-09） -->
 
 <div id="toast" role="status" aria-live="polite"></div>
 </template>
@@ -719,6 +756,39 @@ function pickCode(t) {
   if (t.label) return String(t.label).trim();
   if (t.svcCode) return String(t.svcCode).trim();
   return '';
+}
+
+/* 事業所の名前と並び（2026-12-09・仮置き）。盤面の列の区分（施設・夜勤・訪問）を、施設情報の事業所の名前で呼び、施設情報の事業所の並び（SUFacility の offices）で並べる。
+   offices の並びは施設情報の部品（su-facility.js）が決まった順（施設→訪問→通所）にそろえて渡すので、今はどの施設でも 施設→夜勤→訪問。夜勤は施設の勤務なので施設のすぐ後ろ。施設情報が読めない時・名前が無い時は今までの呼び名（施設・訪問）のまま。施設名はコードに書かない */
+function soZoneName_(zone) {
+  if (zone === 'night') return '夜勤';
+  const kind = zone === 'facility' ? '施設' : '訪問';
+  try {
+    const F = window.SUFacility;
+    if (F && F.ready && F.ready() && F.nameOf) { const n = String(F.nameOf(kind) || '').trim(); if (n) return n.slice(0, 30); }
+  } catch (e) { /* 捨ててよい: 施設情報が読めない時は今までの呼び名 */ }
+  return kind;
+}
+function soZoneOrder_() {
+  const order = [];
+  try {
+    const F = window.SUFacility, p = F && F.ready && F.ready() ? F.get() : null;
+    const offs = p && Array.isArray(p.offices) ? p.offices : [];
+    for (const o of offs) {
+      if (o && o.kind === '施設' && order.indexOf('facility') < 0) order.push('facility', 'night');
+      else if (o && o.kind === '訪問' && order.indexOf('visit') < 0) order.push('visit');
+    }
+  } catch (e) { /* 捨ててよい: 既定の並び */ }
+  for (const z of ['facility', 'night', 'visit']) if (order.indexOf(z) < 0) order.push(z);
+  return order;
+}
+/* 盤面の枠を区分ごとに数え、施設情報の並びで「名前 n枠」を並べた1行にする（0枠の区分は出さない） */
+function soZoneLine_(byDow, nameOf, order) {
+  const cnt = Object.create(null);
+  for (const arr of byDow) for (const b of (arr || [])) { const z = (b && (b.zone === 'facility' || b.zone === 'night')) ? b.zone : 'visit'; cnt[z] = (cnt[z] || 0) + 1; }
+  const parts = [];
+  for (const z of order) if (cnt[z]) parts.push(nameOf(z) + ' ' + cnt[z] + '枠');
+  return parts.join('・');
 }
 
 const $ = id => document.getElementById(id);
@@ -1187,11 +1257,12 @@ function ingestDay(day, dow, wi, agg, coverage, masks) {
     let b = agg.get(key);
     if (!b) {
       b = { dow: dow, name: name, code: code, cls: cls, zone: zone, binStart: bin, ext: isExt,
-            weeks: new Set(), hospWeeks: new Set(), sList: [], eList: [] };
+            weeks: new Set(), hospWeeks: new Set(), sList: [], eList: [], occ: [] };
       agg.set(key, b);
     }
     b.weeks.add(wi);
     b.sList.push(s); b.eList.push(e);
+    b.occ.push({ w: wi, s: s, e: e });                       // 週ごとの実際の時刻（4週を1枚の紙で週ごとに描くため・2026-12-09）
     if (masks.hosp[name]) b.hospWeeks.add(wi);
 
     // 被覆（空き帯検出用）: この枠が跨る30分ビンに週インデックスを記録。施設/外部で別々に集計し、
@@ -1255,7 +1326,7 @@ async function loadAll(N, masks, onProgress) {
     await Promise.allSettled(pending.filter(Boolean));
     throw e;
   }
-  return { agg, observed, coverage, weeksFetched: weeksFetched, weeksError: weeksError, weeksTotal: weeks.length };
+  return { agg, observed, coverage, weeks: weeks, weeksFetched: weeksFetched, weeksError: weeksError, weeksTotal: weeks.length };
 }
 
 // 集約結果 → 描画モデル
@@ -1455,7 +1526,7 @@ function render(model, N, view) {
       badge.textContent = b.n + '/' + b.N;
       card.appendChild(badge);
 
-      const zoneJa = b.zone === 'facility' ? '施設' : b.zone === 'night' ? '夜勤' : '訪問';
+      const zoneJa = soZoneName_(b.zone);   // 施設情報の事業所の名前（2026-12-09）
       const lbl = ovLabel(b.name) + '　' + codeLabel(b.code) + '　' + DAYS_JA[b.dow] + ' '
                 + minToLabel(b.s) + '〜' + minToLabel(b.e) + '　' + b.n + '/' + b.N + '週'
                 + '　[' + zoneJa + ']' + (b.currentlyHosp ? '（現在入院中・空き）' : '');
@@ -1469,8 +1540,9 @@ function render(model, N, view) {
   bCanvas.textContent = '';
   bCanvas.appendChild(canvas);
 
+  const zoneLine = soZoneLine_(byDow, soZoneName_, soZoneOrder_());   // 事業所ごとの枠の数（施設情報の名前と並び・2026-12-09）
   $('hdrSub').textContent = '月〜日／直近' + N + '週を重ね・' + viewLabel + '支援 ' + total + '枠・'
-                          + minToLabel(dom.lo) + '〜' + minToLabel(dom.hi);
+                          + minToLabel(dom.lo) + '〜' + minToLabel(dom.hi) + (zoneLine ? '（' + zoneLine + '）' : '');
 }
 
 // ── 印刷（A3縦1枚・純CSS） ──
@@ -1479,6 +1551,149 @@ function printNow() {
   if (window.SUPrint && SUPrint.facGate) SUPrint.facGate(function () { window.print(); }, function (msg) { toast(msg, true); });
   else window.print();
 }
+
+
+/* ── 4週を1枚（A3横・2026-12-09・仮置き）──
+   重ねた盤面とは別に、直近4週を週ごとに、その週に実際に置かれた時刻のまま描いて1枚に刷る（古い週から左上→右下）。
+   読むのは集計の時に読んだ分（RAW）だけで、通信しない・端末に残さない。今の表示（施設／外部）に合わせる */
+function soMonthModel_(raw, view, W) {
+  const wantExt = (view === 'ext');
+  const weeks = (raw && Array.isArray(raw.weeks)) ? raw.weeks.slice(0, W) : [];
+  const out = [];
+  for (let wi = weeks.length - 1; wi >= 0; wi--) {
+    const byDow = [[], [], [], [], [], [], []];
+    for (const b of raw.agg.values()) {
+      if (!!b.ext !== wantExt) continue;
+      for (const o of (b.occ || [])) {
+        if (o.w !== wi) continue;
+        byDow[b.dow].push({ name: b.name, code: b.code, cls: b.cls, zone: b.zone, s: o.s, e: (o.e > o.s ? o.e : o.s + 20) });
+      }
+    }
+    const obs = [];
+    for (let d = 0; d < 7; d++) obs.push(!!(raw.observed && raw.observed[d] && raw.observed[d].has(wi)));
+    out.push({ wi: wi, days: weeks[wi], byDow: byDow, observed: obs });
+  }
+  return out;
+}
+function soMd_(key) { const p = String(key || '').split('-'); return p.length === 3 ? (parseInt(p[1], 10) + '/' + parseInt(p[2], 10)) : ''; }
+function soMonthBuild_() {
+  const host = $('soMonth');
+  if (!host || !RAW || !RAW.agg) return false;
+  const W = Math.min(4, Array.isArray(RAW.weeks) ? RAW.weeks.length : 0);
+  if (!W) return false;
+  const weeks = soMonthModel_(RAW, VIEW, W);
+  const all = [[], [], [], [], [], [], []], names = [];
+  for (const w of weeks) for (let d = 0; d < 7; d++) for (const c of w.byDow[d]) { all[d].push(c); names.push(c.name); }
+  const lab = ovNameLabeler_(names, (MASKS && MASKS.cuts) || {});
+  const dom = computeDomain(all);
+  const span = dom.hi - dom.lo, hours = span / 60;
+  const pct = (m) => ((m - dom.lo) / span * 100);
+  const viewLabel = VIEW === 'ext' ? '外部' : '施設';
+  const zoneLine = soZoneLine_(all, soZoneName_, soZoneOrder_());
+  host.textContent = '';
+  const ttl = document.createElement('div');
+  ttl.className = 'sm-title su-print-head-host';
+  const tt = document.createElement('span');
+  const first = weeks[0].days[0], last = weeks[weeks.length - 1].days[6];
+  tt.className = 'sm-tt';
+  tt.textContent = '全支援 週間俯瞰 ' + W + '週（' + viewLabel + '・' + soMd_(first) + '〜' + soMd_(last) + '・週ごとの実配置）';
+  ttl.appendChild(tt);
+  if (zoneLine) { const zl = document.createElement('span'); zl.className = 'sm-zl'; zl.textContent = zoneLine; ttl.appendChild(zl); }
+  const hd = document.createElement('span');
+  hd.className = 'su-print-head su-print-head-abs';
+  hd.setAttribute('data-su-print-head', 'name date');
+  ttl.appendChild(hd);
+  host.appendChild(ttl);
+  const grid = document.createElement('div');
+  grid.className = 'sm-grid';
+  for (const w of weeks) {
+    const sec = document.createElement('section');
+    sec.className = 'sm-week';
+    let n = 0; for (const a of w.byDow) n += a.length;
+    const wh = document.createElement('div');
+    wh.className = 'sm-wh';
+    const wl = document.createElement('span');
+    wl.textContent = soMd_(w.days[0]) + '（月）〜' + soMd_(w.days[6]) + '（日）' + (w.wi === 0 ? '　今週（途中まで）' : '');
+    const wn = document.createElement('span');
+    wn.className = 'sm-wn';
+    wn.textContent = n + '枠';
+    wh.appendChild(wl); wh.appendChild(wn);
+    sec.appendChild(wh);
+    const heads = document.createElement('div');
+    heads.className = 'sm-heads';
+    heads.appendChild(document.createElement('div'));
+    for (let d = 0; d < 7; d++) { const h = document.createElement('div'); h.textContent = soMd_(w.days[d]) + ' ' + DAYS_JA[d]; heads.appendChild(h); }
+    sec.appendChild(heads);
+    const body = document.createElement('div');
+    body.className = 'sm-body';
+    body.style.setProperty('--smHour', (100 / hours).toFixed(4) + '%');
+    const axis = document.createElement('div');
+    axis.className = 'sm-axis';
+    for (let m = dom.lo; m <= dom.hi; m += 60) {
+      if (m === dom.lo || m === dom.hi) continue;
+      const tk = document.createElement('div');
+      tk.className = 'sm-tick';
+      tk.style.top = pct(m) + '%';
+      tk.textContent = minToLabel(m);
+      axis.appendChild(tk);
+    }
+    body.appendChild(axis);
+    for (let d = 0; d < 7; d++) {
+      const lane = document.createElement('div');
+      lane.className = 'sm-lane' + (w.observed[d] ? '' : ' sm-nodata');
+      if (!w.observed[d]) {
+        const nd = document.createElement('div');
+        nd.className = 'sm-nd';
+        nd.textContent = 'データなし';
+        lane.appendChild(nd);
+      }
+      const evs = assignLayout(w.byDow[d].map(c => Object.assign({}, c)));
+      for (const c of evs) {
+        const card = document.createElement('div');
+        card.className = 'sm-card k-' + c.cls;
+        const wPct = 100 / c._ncols;
+        card.style.top = pct(c.s) + '%';
+        card.style.height = Math.max(pct(c.e) - pct(c.s), 2) + '%';
+        card.style.left = (c._col * wPct) + '%';
+        card.style.width = wPct + '%';
+        card.textContent = lab(c.name) + ' ';
+        const cc = document.createElement('span');
+        cc.textContent = codeLabel(c.code);   // 略称は文字として入れる（試験 sogo_label_test の決まり）
+        card.appendChild(cc);
+        lane.appendChild(card);
+      }
+      body.appendChild(lane);
+    }
+    sec.appendChild(body);
+    grid.appendChild(sec);
+  }
+  host.appendChild(grid);
+  return true;
+}
+function soMonthStale_() {   // 今日の集計でなければ古い（日をまたいで開いたまま）。集計の週の並びが今日の週と違う時も古い
+  try { const w = RAW && RAW.weeks && RAW.weeks[0]; return !w || RAW.day !== todayKey() || w[0] !== enumerateWeeks(1)[0][0]; } catch (e) { return true; }
+}
+let soMonthTimer_ = 0;
+function soMonthClear_() { document.documentElement.removeAttribute('data-so-print'); }
+function printMonth_() {
+  if (!RAW || !MASKS) { toast('先に「更新」で集計してから印刷してください', true); return; }
+  if (busy) { toast('集計しています。終わってから印刷してください', true); return; }
+  if (lastFetchFailed || soMonthStale_() || $('boardEmpty').classList.contains('on')) { toast('最新の集計ができていないため印刷しません。「更新」で集計し直してください', true); return; }
+  const go = function () {
+    if (!soMonthBuild_()) { toast('4週の盤面を作れませんでした。「更新」で集計し直してください', true); return; }
+    document.documentElement.setAttribute('data-so-print', 'month');
+    /* afterprint が来ない端末（iOS Safari・PDF の書き出し）の保険: 印刷の見た目を抜けた時と、時間をおいて外す（su-print.js と同じ考え） */
+    /* 抜けたと読むのは、印刷の見た目（true）を一度見た後の false だけ（先に false が1回届く Chrome がある・su-print.js と同じ） */
+    try { const mq = window.matchMedia && window.matchMedia('print'); if (mq && mq.addEventListener) { let seen = false; const off = function (e) { if (e.matches) { seen = true; return; } if (!seen) return; mq.removeEventListener('change', off); setTimeout(soMonthClear_, 500); }; mq.addEventListener('change', off); } } catch (e) { /* 捨ててよい: 下の時間の保険が外す */ }
+    clearTimeout(soMonthTimer_);
+    soMonthTimer_ = setTimeout(soMonthClear_, 120000);
+    window.print();
+  };
+  if (window.SUPrint && SUPrint.facGate) SUPrint.facGate(go, function (msg) { toast(msg, true); });
+  else go();
+}
+window.addEventListener('afterprint', function () { document.documentElement.removeAttribute('data-so-print'); });
+window.addEventListener('pagehide', soMonthClear_);
 
 // ── UI ──
 let toastTimer = null;
@@ -1620,6 +1835,7 @@ async function refresh() {
     }
     lastFetchFailed = false;
     RAW = raw; MASKS = masks; RAW_N = N;                   // 施設/外部の切替を再フェッチ無しで行うため保持
+    RAW.day = todayKey();                                  // 集計した日（4週を1枚は今日の集計だけで刷る・2026-12-09）
     const model = buildModel(raw, masks, VIEW);
     render(model, N, VIEW);
     applyCopyBand_(copyUsed_);                             // 描き直した盤面の出どころで帯を決める（写しから1つでも読んだら出す）
@@ -1658,7 +1874,11 @@ function init() {
 
   $('btnRefresh').addEventListener('click', refresh);
   $('btnRefresh2').addEventListener('click', refresh);
+  $('btnPrint').addEventListener('click', function () { document.documentElement.removeAttribute('data-so-print'); });   // 4週を1枚の印が残っていても、いつもの紙で刷る（印刷の前に外す）
   $('btnPrint').addEventListener('click', printNow);
+  $('btnPrintMonth').addEventListener('click', printMonth_);
+  /* 施設情報が後から届いた時は、事業所の名前と並びで描き直す（集計し直さない・2026-12-09） */
+  if (window.SUFacility && SUFacility.onReady) SUFacility.onReady(function () { if (RAW && MASKS) render(buildModel(RAW, MASKS, VIEW), RAW_N, VIEW); });
   $('nWeeks').addEventListener('change', () => {
     try { localStorage.setItem(PREF_KEY, $('nWeeks').value); } catch (e) {}
     refresh();
@@ -1922,7 +2142,7 @@ if (!document.documentElement.hasAttribute('data-ov-mode')) init();   // 全支�
 <!-- 訪問の盤面（?view=visit）の処理。全支援の盤面では何もしない -->
 <script src="visit-overview.js?v=2026-12-05"></script>
 <!-- 左右比較の盤面（?view=compare）の処理（左右の連動と幅700px以下のタブ）。ほかの盤面では何もしない -->
-<script src="overview-compare.js?v=2026-12-06"></script>
+<script src="overview-compare.js?v=2026-12-09"></script>
 <!-- 見出しの下の初回の案内の帯（2026-11-02 本人の決定）。×で閉じた端末では出さない。画面の動き・保存・印刷には触れない -->
 <script src="su-intro.js?v=2026-12-06"></script>
 <!-- インターネットにつながっていない時の帯（2026-11-12 商用化の見直し・画面だけ・通信と保存には触れない） -->
