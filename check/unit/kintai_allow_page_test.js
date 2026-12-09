@@ -193,6 +193,14 @@ console.log('\n— 3. 締め —');
     t('欄を触った印（als-）と「手当の設定を保存する」', /if \(id && id\.indexOf\('als-'\) === 0\) alTouched = true;/.test(K) && /else if \(a === 'als-save'\) saveSettings\(b, true\);/.test(K) && /alTouched = false;   \/\* 描き直したら/.test(fnSrc('alSetHtml')));
     t('手当の欄は設定の欄（#g-set）の中', (() => { const ps = fnSrc('paintSettings'); const i = ps.indexOf('h += alSetHtml();'); return i > ps.indexOf('<form id="g-set"') && i < ps.indexOf("'</form>'"); })());
 
+    console.log('\n— 6. 早遅手当なしの人・取り込んだ月分の参考（2026-12-09）—');
+    t('設定の表に「早遅手当なし」の欄（als-h-）があり、読み取りで noHayaoso にする', /id="als-h-' \+ i \+ '"/.test(fnSrc('alSetHtml')) && /o\.noHayaoso = true;/.test(fnSrc('readAlSet')));
+    t('締めていない月分の表は参考つきで数える（refImported）', /AL\.monthAllow\(month, cfg, x \? x\.rows : \[\], \{ refImported: true \}\)/.test(fnSrc('alLive')));
+    t('締める時の数えは参考を付けない（給与へ渡す額に入れない）', /AL\.stamp\(snap, AL\.monthAllow\(mo, cfg, rows\)\)/.test(K));
+    t('参考の額は合計に足さず「（参考）」と出す', /if \(!a\.ref\) sums\[it\.code\]/.test(fnSrc('paintAllow')) && /（参考）/.test(fnSrc('paintAllow')) && /参考の' \+ refN \+ '人を除く/.test(fnSrc('paintAllow')));
+    t('日の行の早遅手当の✔︎は参考の人に出さず、早遅手当なしの人は付いた印を外す時だけ出す', /if \(a\.ref\) return '';/.test(fnSrc('alDayChk')) && /if \(!d\.off && res\.cfg\.staff\[sid\] && res\.cfg\.staff\[sid\]\.noHayaoso\) return '';/.test(fnSrc('alDayChk')));
+    t('alLive を使う所は表（alTable）と日の✔︎（alDayChk）だけ（参考の額をほかへ広げない）', (K.match(/alLive\(\)/g) || []).length === 3 && /alLive\(\)/.test(fnSrc('alTable')) && /alLive\(\)/.test(fnSrc('alDayChk')));
+    t('CSV（手当）は参考の額を書き出さない（0 のまま）', /a = e\.a\.ref \? \{ items: \{\}, total: 0 \} : e\.a;/.test(fnSrc('alCsv')));
     console.log('\n' + pass + ' 件合格 / ' + fail + ' 件不合格');
     if (fail) process.exit(1);
   })().catch((e) => { console.log('  ✗ 例外: ' + (e && e.stack || e)); process.exit(1); });
