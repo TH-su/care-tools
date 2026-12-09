@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="su-csp-connect" content="local-minutes">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-9efkstaYTaiyrWggAoy9uEIBOLk08/nTFWVxvYAbaVM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:47821; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-4zSBemExCJAUfcwVNEaDWNLCfHXdY3SCHIWwhAdMwhE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:47821; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -1514,33 +1514,57 @@ function paintSteps_(){
 var REC_URL='http://127.0.0.1:47821';
 var REC_EXT=/\.(m4a|mp3|wav|aac|ogg|opus|wma|aiff?|mp4|3gp|amr)$/i;
 var REC_MAX=200*1024*1024;
-var recSt={ok:false,file:null,busy:false,msg:'',err:false};
-function recPing_(){
-  if(isField()||typeof fetch!=='function') return Promise.resolve(false);
+var recSt={ok:false,file:null,ed:null,busy:false,msg:'',err:false};
+/* 受け口を使う Mac の印（端末に残すのは '1' だけ・受け口を入れた時に ?rec=on で付く）。印の無い端末は受け口に聞かない＝Chrome の「ローカルネットワーク」の許可の窓を出さない */
+var REC_FLAG='cm_rec_local';
+function recFlag_(){ try{ return localStorage.getItem(REC_FLAG)==='1'; }catch(e){ return false; } }
+function recFlagFromUrl_(){
+  var q=null; try{ q=new URLSearchParams(location.search||'').get('rec'); }catch(e){ q=null; }
+  if(q!=='on'&&q!=='off') return;
+  try{ if(q==='on') localStorage.setItem(REC_FLAG,'1'); else localStorage.removeItem(REC_FLAG); }catch(e){ cmNote_('受け口の印', e); }
+  try{ history.replaceState(null,'',location.pathname); }catch(e){}
+}
+function recDrop_(){ recSt.file=null; recSt.ed=null; recSt.msg=''; recSt.err=false; }
+function recPing_(again){
+  if(isField()||typeof fetch!=='function'||!recFlag_()) return Promise.resolve(false);
   var ac=typeof AbortController==='function'?new AbortController():null, tm=ac?setTimeout(function(){ try{ ac.abort(); }catch(e){} },2500):0;
   return fetch(REC_URL+'/ping',{cache:'no-store',signal:ac?ac.signal:undefined}).then(function(r){ return r.ok?r.json():null; })
     .then(function(d){ var ok=!!(d&&d.ok===true); if(ok!==recSt.ok){ recSt.ok=ok; if(ed&&!ed.view) paintEditor_(); } return ok; },
       function(){ if(recSt.ok){ recSt.ok=false; if(ed&&!ed.view) paintEditor_(); } return false; })
-    .then(function(v){ if(tm) clearTimeout(tm); return v; });
+    .then(function(v){ if(tm) clearTimeout(tm); if(!v&&!again) setTimeout(function(){ recPing_(true); },8000); return v; });
 }
-function recZoneHtml_(e,stop){
+function recZoneHtml_(e,stop,inner){
   if(!recSt.ok) return '';
-  var f=recSt.file;
+  if(!inner) return '<div id="cm-rec-w">'+recZoneHtml_(e,stop,true)+'</div>';
+  if(recSt.ed&&recSt.ed!==e&&!recSt.busy) recDrop_();
+  var f=recSt.ed===e?recSt.file:null;
   return '<div class="rec-z'+(f?' rec-has':'')+'" id="cm-rec" role="group" aria-label="録音から議事録を作る">'+
     '<span class="rec-t">'+(f?'録音：'+esc(f.name):'または、録音（m4a・mp3 など）をこの画面へドラッグ＆ドロップ')+'</span>'+
     '<span class="stp-row"><button type="button" class="btn'+(f?' pri':'')+'" data-act="rec-make"'+(stop||!f||recSt.busy?' disabled':'')+'>議事録を作る</button>'+
     (f&&!recSt.busy?'<button type="button" class="btn" data-act="rec-clear">外す</button>':'')+'</span>'+
     '<p class="rec-m'+(recSt.err?' ng':'')+'" role="status">'+(recSt.msg?(recSt.err?'⚠ ':'')+esc(recSt.msg):(f?'押すと NotebookLM で議事録を作り、各欄へ振り分けます（数分かかります）':''))+'</p></div>';
 }
-function recSet_(msg,err){ recSt.msg=msg||''; recSt.err=!!err; if(ed) paintEditor_(); }
+function recSet_(msg,err){
+  msg=msg||''; err=!!err;
+  if(msg===recSt.msg&&err===recSt.err) return;
+  recSt.msg=msg; recSt.err=err; recPaint_();
+}
+function recPaint_(){
+  if(!ed||ed.view) return;
+  var w=$('cm-rec-w');
+  if(!w){ paintEditor_(); return; }
+  w.innerHTML=recZoneHtml_(ed,ed.busy||writeStop||!!ed.conflict,true);
+}
 function recTake_(file){
   if(!file||!ed||ed.view||ed.busy||recSt.busy||!recSt.ok) return false;
   if(!REC_EXT.test(String(file.name||''))){ recSet_('録音のファイル（m4a・mp3・wav など）を落としてください',true); return false; }
   if(Number(file.size)>REC_MAX){ recSet_('録音は 200MB までです。分けてから落としてください',true); return false; }
-  recSt.file=file; recSet_('',false); return true;
+  recSt.file=file; recSt.ed=ed; recSt.msg=''; recSt.err=false; recPaint_(); return true;
 }
+function recDropTarget_(ev){ var t=ev&&ev.target; return !!(t&&t.closest&&t.closest('input[type="file"]')); }
 function recOnDrop_(ev){
   var dt=ev.dataTransfer; if(!dt||!dt.files||!dt.files.length) return;
+  if(!recSt.ok||recDropTarget_(ev)) return;
   ev.preventDefault();  /* ファイルを落としてもブラウザが録音を開いてこの画面を離れないようにする */
   if(!recSt.ok||!ed||ed.view) return;
   recTake_(dt.files[0]);
@@ -1548,16 +1572,16 @@ function recOnDrop_(ev){
 function recOnDragOver_(ev){
   var dt=ev.dataTransfer; if(!dt) return;
   var types=Array.prototype.slice.call(dt.types||[]);
-  if(types.indexOf('Files')<0) return;
+  if(types.indexOf('Files')<0||!recSt.ok||recDropTarget_(ev)) return;
   ev.preventDefault();
-  if(dt) dt.dropEffect=recSt.ok&&ed&&!ed.view?'copy':'none';
+  dt.dropEffect=ed&&!ed.view?'copy':'none';
 }
 function recMake_(){
-  var e0=ed, f=recSt.file;
+  var e0=ed, f=recSt.ed===ed?recSt.file:null;
   if(!e0||e0.view||e0.busy||!f||recSt.busy) return Promise.resolve(false);
   recSt.busy=true; recSet_('録音を渡しています',false);
   var done=function(msg,err){ recSt.busy=false; recSet_(msg,err); return false; };
-  return fetch(REC_URL+'/jobs',{method:'POST',cache:'no-store',headers:{'X-File-Name':encodeURIComponent(String(f.name||'録音'))},body:f})
+  return fetch(REC_URL+'/jobs',{method:'POST',cache:'no-store',headers:{'X-File-Name':encodeURIComponent(String(f.name||'録音')),'X-Last-Modified':String(Math.floor(Number(f.lastModified)||0))},body:f})
     .then(function(r){ return r.json().then(function(d){ return {st:r.status,d:d}; },function(){ return {st:r.status,d:null}; }); })
     .then(function(x){
       if(x.st!==202||!x.d||!x.d.job) return done((x.d&&x.d.msg)||'録音を渡せませんでした。もう一度押してください',true);
@@ -1569,7 +1593,7 @@ function recMake_(){
           fetch(REC_URL+'/jobs/'+encodeURIComponent(job),{cache:'no-store'}).then(function(r){ return r.json(); }).then(function(d){
             if(d&&d.state==='done'){ ok({text:String(d.text||'')}); return; }
             if(d&&d.state==='error'){ ok({err:String(d.msg||'議事録を作れませんでした')}); return; }
-            if(d&&d.msg&&ed===e0) recSet_(d.msg,false);
+            if(d&&d.msg&&ed===e0&&!e0.view) recSet_(d.msg,false);
             if(tries>600){ ok({err:'時間がかかりすぎています。「担当者会議の録音」→「結果」にできていれば、「議事録のファイルを開く」から開いてください'}); return; }
             setTimeout(poll,3000);
           },function(err){ cmNote_('録音から議事録', err); if(tries>5) ok({err:'受け口と話せなくなりました。「担当者会議の録音」→「結果」にできていれば、「議事録のファイルを開く」から開いてください'}); else setTimeout(poll,3000); });
@@ -1580,10 +1604,15 @@ function recMake_(){
       if(res===false) return false;
       if(res.err) return done(res.err,true);
       recSt.busy=false;
-      if(ed!==e0||e0.view){ recSt.file=null; return done('別の記録へ移ったので入れていません。「議事録のファイルを開く」から「結果」のファイルを開いてください',true); }
-      recSt.file=null; recSt.msg='できました。各欄へ振り分けました'; recSt.err=false;
+      if(ed!==e0||e0.view){ recDrop_(); recSt.ed=ed; return done('別の記録へ移ったので入れていません。「議事録のファイルを開く」から「結果」のファイルを開いてください',true); }
+      recSt.file=null;
       var t=res.text;
-      return pasteFile_({size:t.length*3,text:function(){ return Promise.resolve(t); }});
+      return pasteFile_({size:t.length*3,text:function(){ return Promise.resolve(t); }}).then(function(ok){
+        if(ed!==e0) return ok;
+        if(ok===true) recSet_('できました。各欄へ振り分けました',false);
+        else recSet_('欄へは入れていません。「議事録のファイルを開く」から「結果」のファイルを開いてください',true);
+        return ok;
+      });
     });
 }
 /* 手順1のボタン：貼り付けの箱を開き、ファイルを選ぶ窓を開く（読んだ後は今までどおり pasteFile_ → cmParse_） */
@@ -2814,7 +2843,7 @@ function onEdClick_(ev){
   else if(a==='reopen') reopenCurrent_();
   else if(a==='step-file') stepFile_();
   else if(a==='rec-make') recMake_();
-  else if(a==='rec-clear'){ recSt.file=null; recSet_('',false); }
+  else if(a==='rec-clear'){ recDrop_(); recPaint_(); }
   else if(a==='goto') gotoField_(String(b.getAttribute('data-k')||''));
 }
 function onListClick_(ev){
@@ -3029,7 +3058,6 @@ function bindEvents_(){
 function boot(){
   applyRole_();
   if(isField()){ showFieldOnly_(); return; }
-  setTimeout(function(){ recPing_(); },0);
   /* ログインの役割の確かめ（2026-10-29 代表者の決定・su-app-gate.js）。端末の用途の止めの後・会議の記録や名簿を読む前に確かめる。
      開けない時（現場のアカウント・ログインなし・確かめられない）は何も読まず、覆いの画面だけを出す。部品が読めない時も開かない */
   if(!window.SUAppGate){
@@ -3056,6 +3084,7 @@ function cmProbeLive_(){
 }
 function startApp_(){
   var c=readCfg_(); CFG.url=c.url; CFG.token=c.token;
+  recFlagFromUrl_(); setTimeout(function(){ recPing_(); },0);
   definePrint_(); defineInvPrint_();
   bindEvents_();
   if(!CFG.url){
