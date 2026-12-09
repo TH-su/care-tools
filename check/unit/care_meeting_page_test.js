@@ -1653,6 +1653,10 @@ async function opened(opt) {
       T3.ctx.window.showOpenFilePicker = () => Promise.reject(Object.assign(new Error('x'), { name: 'AbortError' }));
       T3.ctx.stepFile_(); await settle();
       t('17-1b やめた時は何もしない', !T3.ctx.ed.fileMsg && !T3.ctx.ed.rec.conclusion);
+      const T4 = await opened(); await T4.ctx.openNew_('');
+      T4.ctx.window.showOpenFilePicker = () => Promise.resolve([{ getFile: () => Promise.reject(new Error('gone')) }]);
+      T4.ctx.stepFile_(); await settle();
+      t('17-1b 選んだファイルを読めない時は、窓を開き直さずに知らせる', /ファイルを開けませんでした/.test(T4.ctx.ed.fileMsg));
     }
     t('17-3 送っている間は手順のボタンも押せない', /data-act="final" disabled/.test(h) && /data-act="step-file" disabled/.test(h));
     T.ctx.ed.rec.sourceName = EVIL; T.ctx.ed.rec.heldDate = EVIL;
