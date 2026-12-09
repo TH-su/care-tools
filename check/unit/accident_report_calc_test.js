@@ -797,6 +797,13 @@ say('17. 期間のまとめ（2026-12-09 本人指示・期間の単位・既定
   t('事故の上限に当たった時、いちばん古い発生日より前に始まる期間は unread', s3.unread.acc.prev === false && s3.unread.acc.cur === false
     && C.periodStats(C.chainsOf(rows.filter((r) => r.id === 'p8'), TD), '2026-10', '2026-12', { today: TD, cap: 5000 }).unread.acc.cur === true
     && C.periodStats(ch, '2026-10', '2026-12', { today: TD }).unread.acc.prev === false);
+  t('上限の境目: いちばん古い発生日が期間の初日ちょうどなら、その期間は読めていない側に倒す', C.periodStats(C.chainsOf([R('e1', { occurred_on: '2026-10-01' })], TD), '2026-10', '2026-12', { today: TD, cap: 5000 }).unread.acc.cur === true);
+  const capH = C.periodHtml(C.periodStats(ch, '2026-10', '2026-12', { today: TD, cap: 5000 }));
+  const capM = (capH.split('ap-m')[1] || '').split('</table>')[0];
+  t('上限の注記に「再発防止策の数は欠けている場合があるため「—」」', /再発防止策の数は欠けている場合があるため「—」/.test(capH));
+  t('上限に当たった時、再発防止策の表の数と率は全部「—」（0 や低い率と見せない）', capM.length > 0 && !/>\d+%?</.test(capM) && !/>[+−±]\d/.test(capM) && /再発防止策の実施率 —（前の期間 —）/.test(capH));
+  t('上限に当たっていない時は、再発防止策の表に数を出す', />\d+</.test((C.periodHtml(C.periodStats(ch, '2026-10', '2026-12', { today: TD })).split('ap-m')[1] || '').split('</table>')[0]));
+  t('ヒヤリの前の期間を読んでいない時は、期間を短くすれば比べられることを注記する', /前の月までの期間なら6か月まで比べられます/.test(C.periodHtml(C.periodStats(ch, '2026-10', '2026-12', { today: TD, hy: Object.assign({}, hy, { from: '2026-08-15' }) }))));
   const html = C.periodHtml(st);
   const allText = html + JSON.stringify(st);
   t('氏名・番号・居室・その他の文・策の文・担当・ヒヤリの文・書いた人を集計にも HTML にも出さない', BAD.every((w) => allText.indexOf(w) < 0), BAD.filter((w) => allText.indexOf(w) >= 0));

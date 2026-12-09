@@ -72,6 +72,23 @@ try {
   const paper = await page.evaluate(() => { const o = statsPrintHtml_(); const d = document.createElement('div'); d.innerHTML = o; return { text: d.innerText || d.textContent, head: /data-su-print-head="name date"/.test(o), root: /ap-root/.test(o) }; });
   t('紙の枠に期間のまとめ（施設名と印刷日の印つき）が入り、氏名などは出ない', paper.root && paper.head && !BAD.test(paper.text), (paper.text.match(BAD) || [])[0]);
   t('印刷のボタンが押せる（期間が選べている）', await page.evaluate(() => !document.getElementById('a-stats-print-btn').disabled));
+  /* いちばん長くなる場合（12か月・注記を全部出す）でも A4 2枚に収まること（行は選択肢の数で決まり、長さを変えるのは注記だけ） */
+  const est = await page.evaluate(() => {
+    const keep = window.statsPrintHtml_;
+    let swapped = false;
+    window.statsPrintHtml_ = () => {
+      const st = C.periodStats(chains, '2025-01', '2025-12', Object.assign({}, statsOpts_(), { cap: 5000 }));
+      st.notes = Object.assign({}, st.notes, { noDate: 3, cap: 5000, partial: true, future: true });
+      st.unread = { acc: { cur: false, prev: true }, hy: { cur: false, prev: true } };
+      const o = keep().replace(/<div class="as-root ap-root">[\s\S]*$/, C.periodHtml(st));
+      swapped = /まだ来ていない月/.test(o) && /件だけを数えています/.test(o) && /6か月まで比べられます/.test(o);
+      return o;
+    };
+    statsPrintOn = true;
+    try { const r = window.SUPrint.estimate('accstats'); return r ? { pages: r.pages, fontPx: r.fontPx, need: r.needPx, avail: r.availPx, swapped: swapped } : null; }
+    finally { window.statsPrintHtml_ = keep; statsPrintOn = false; }
+  });
+  t('いちばん長い場合（12か月・注記を全部）でも A4 2枚に収まる（字は最小の 9px より大きいまま）', !!est && est.pages <= 2 && est.swapped && est.fontPx > 9, est);
 
   console.log('\n— 3. 再読み込み —');
   await page.reload();

@@ -1362,7 +1362,7 @@
     var cap = opts && typeof opts.cap === 'number' && opts.cap > 0 ? Math.floor(opts.cap) : 0;
     var td = opts && isIso(opts.today) ? opts.today : '';
     /* 事故の読んでいない列: 上限に当たった時だけ、いちばん古い発生日より前に始まる期間は数え切れていない */
-    var accUnread = { cur: !!(cap && (!oldest || oldest > P.from + '-01')), prev: !!(cap && (!oldest || oldest > P.prevFrom + '-01')) };
+    var accUnread = { cur: !!(cap && (!oldest || oldest >= P.from + '-01')), prev: !!(cap && (!oldest || oldest >= P.prevFrom + '-01')) };   /* 境目の日は途中で切れているかもしれないので読めていない側に倒す */
     var mk = function (label) { return { label: label, acc: { cur: 0, prev: 0 }, hy: { cur: 0, prev: 0 } }; };
     var optRows = function (group) { return OPTS[group].opts.map(function (o) { return mk(str(o.label).replace(/\n/g, '')); }).concat([mk('未記入')]); };
     var G = [
@@ -1434,7 +1434,9 @@
     /* 要点（題の下の1行・数だけ） */
     var pts = ['事故 ' + nTxt(ac) + '（前の期間 ' + nTxt(ap) + '・' + diffText(diffOf(ac, ap)) + '）'];
     if (st.hy) pts.push('ヒヤリ ' + nTxt(hc) + '（前の期間 ' + nTxt(hp) + '・' + diffText(diffOf(hc, hp)) + '）');
-    if (st.measures) pts.push('再発防止策の実施率 ' + (st.measures.cur.rate === null ? '—' : st.measures.cur.rate + '%') + '（前の期間 ' + (st.measures.prev.rate === null ? '—' : st.measures.prev.rate + '%') + '）');
+    /* 5000件の上限に当たった時は、期限で数える策が古い事故から欠けうるので数を出さない（0 や低い率と見せない） */
+    var mCap = ((st.notes || {}).cap || 0) > 0, mv = function (v) { return mCap ? null : v; };
+    if (st.measures) pts.push('再発防止策の実施率 ' + (mv(st.measures.cur.rate) == null ? '—' : st.measures.cur.rate + '%') + '（前の期間 ' + (mv(st.measures.prev.rate) == null ? '—' : st.measures.prev.rate + '%') + '）');
     var h = '<div class="as-root ap-root">' +
       '<h2 class="as-title">' + esc('事故・ヒヤリハットのまとめ　' + periodText(st.from, st.to)) + '</h2>' +
       '<p class="as-period">' + esc('今の期間＝' + periodText(st.from, st.to) + '（' + st.months + 'か月）・前の期間＝' + periodText(st.prevFrom, st.prevTo) + '（同じ長さのすぐ前）') + '</p>' +
@@ -1453,10 +1455,10 @@
       var M = st.measures, rt = function (r) { return '<td class="as-n' + (r == null ? ' as-z' : '') + '">' + esc(r == null ? '—' : r + '%') + '</td>'; };
       var mh = '<thead><tr><th scope="col" class="as-l">項目</th><th scope="col" class="as-n">今の期間</th><th scope="col" class="as-n">前の期間</th><th scope="col" class="as-n">増減</th></tr></thead>';
       h += '<table class="as-t as-meas ap-m"><caption class="as-cap">再発防止策の実施<span class="as-multi">（最終報告で決めた策を、期限の月で数える）</span></caption>' + mh + '<tbody>' +
-        '<tr><th scope="row" class="as-l">期限の来た策</th>' + trio(M.cur.due, M.prev.due) + '</tr>' +
-        '<tr><th scope="row" class="as-l">実施した策</th>' + trio(M.cur.done, M.prev.done) + '</tr>' +
-        '<tr><th scope="row" class="as-l">うち期限までに実施</th>' + trio(M.cur.ontime, M.prev.ontime) + '</tr>' +
-        '<tr><th scope="row" class="as-l">策の実施率</th>' + rt(M.cur.rate) + rt(M.prev.rate) + dd(M.cur.rate, M.prev.rate, 'ポイント') + '</tr>' +
+        '<tr><th scope="row" class="as-l">期限の来た策</th>' + trio(mv(M.cur.due), mv(M.prev.due)) + '</tr>' +
+        '<tr><th scope="row" class="as-l">実施した策</th>' + trio(mv(M.cur.done), mv(M.prev.done)) + '</tr>' +
+        '<tr><th scope="row" class="as-l">うち期限までに実施</th>' + trio(mv(M.cur.ontime), mv(M.prev.ontime)) + '</tr>' +
+        '<tr><th scope="row" class="as-l">策の実施率</th>' + rt(mv(M.cur.rate)) + rt(mv(M.prev.rate)) + dd(mv(M.cur.rate), mv(M.prev.rate), 'ポイント') + '</tr>' +
         '</tbody></table>';
     }
     var N = st.notes || {};
@@ -1466,8 +1468,8 @@
       (st.measures ? '<li>策の実施率：期限が期間の中にあり、期限を過ぎたか実施した策のうち、実施した日が入っている策の割合（期限がまだ来ていない策・期限の無い策は数えない）。増減はポイントの差です。</li>' : '') +
       (N.future ? '<li>終了月にまだ来ていない月を含みます。件数は今日までの分です。</li>' : (N.partial ? '<li>終了月は今月で、まだ途中です。件数は今日までの分です。</li>' : '')) +
       (N.noDate > 0 ? '<li>' + esc('発生日の無い報告書 ' + N.noDate + '件は数えていません。') + '</li>' : '') +
-      (N.cap > 0 ? '<li class="as-cap-note">' + esc('報告書が多いため、新しい方から' + N.cap + '件だけを数えています（それより古い分は数えていません' + (UA.cur || UA.prev ? '・読み切れていない期間の事故の欄は「—」' : '') + '）。') + '</li>' : '') +
-      (hyOk && (UH.cur || UH.prev) ? '<li>' + esc('ヒヤリは ' + jpDate(st.hyFrom) + ' から後の分だけを読んでいます。それより前を含む期間のヒヤリの欄は「—」です。') + '</li>' : '') +
+      (N.cap > 0 ? '<li class="as-cap-note">' + esc('報告書が多いため、新しい方から' + N.cap + '件だけを数えています（それより古い分は数えていません' + (UA.cur || UA.prev ? '・読み切れていない期間の事故の欄は「—」' : '') + (st.measures ? '・再発防止策の数は欠けている場合があるため「—」' : '') + '）。') + '</li>' : '') +
+      (hyOk && (UH.cur || UH.prev) ? '<li>' + esc('ヒヤリは ' + jpDate(st.hyFrom) + ' から後の分だけを読んでいます。それより前を含む期間のヒヤリの欄は「—」です（ヒヤリを前の期間と比べるには、期間を短くしてください。前の月までの期間なら6か月まで比べられます）。') + '</li>' : '') +
       '<li>氏名・居室・書いた文は載せていません（選択肢の名前と件数だけ）。</li>' +
       '</ul></div>';
     return h;
