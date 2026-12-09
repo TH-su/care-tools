@@ -85,7 +85,7 @@ for (const r of ROLES) {
 t('役割のボタンは hidden の時に必ず隠れる（.fs-rb の display に負けない）', /\.fs-rb\[hidden\] \{ display: none; \}/.test(H));
 t('介護職・看護職の1番目は、名前のある現場のアカウントの帯の文（○○でログイン中（現場））も書く', (box.match(/「（名前）でログイン中（現場）」/g) || []).length === 2 && /n \+ 'でログイン中（' \+ ROLE_JA\[role\] \+ '）'/.test(read('su-menu.js')));
 t('看護職の貼り薬カレンダーの手順は、現場のスマホの手入力（入居者名）で書く（名簿から選ぶとは書かない）', /「入居者名」に名前を手で入れて/.test(box) && !/入居者・「開始日」/.test(box) && /<label for="nm">入居者名/.test(read('patch-calendar.html')));
-t('最後まで見た回数だけを数えると頁に書いてある', /最後まで見た回数だけを数えます/.test(box));
+t('最後まで見た回数と「ここで分からなかった」の回数だけを数えると頁に書いてある', /最後まで見た回数と、「ここで分からなかった」を押した回数を数えます/.test(box) && /名前や端末の中身は数えません/.test(box));
 t('部品が動かない時は前へ・次へを出さない（.fs-on の時だけ）', /\.fs-nav \{ display: none; \}/.test(H) && /\.fs-on \.fs-nav \{ display: flex;/.test(H));
 t('印刷では役割のボタン・前へ次へ・絵を出さず、隠した手順も全部出す', /@media print \{ \.fs-roles, \.fs-nav, \.fs-fig, \.fs-end \{ display: none !important; \} \.fs-role\[hidden\], \.fs-steps > li\[hidden\] \{ display: block !important; \}/.test(H));
 
@@ -215,7 +215,7 @@ const v = ctxS.window.HelpStats.shape({ ok: true, days: 30, from: '2026-11-10', 
 t('s30- の回数は探した回数に混ぜない（見つかった4・見つからなかった1・割合20%）', v && v.hitN === 4 && v.miss === 1 && v.all === 5 && v.missRate === 20 && v.hits.length === 1, v && { hitN: v.hitN, all: v.all, hits: v.hits.length });
 t('役割ごとの表に出す（0回の役割も出す・知らない s30- の印は出さない）', v && JSON.stringify(v.first) === JSON.stringify([{ role: '介護職', n: 3 }, { role: '看護職', n: 0 }, { role: '事務所', n: 0 }, { role: '管理者', n: 2 }]) && v.firstN === 5, v && v.first);
 t('表を描く: 読めた時の描き方（render）から役割ごとの表（renderFirst）を呼び、見出しに合わせた回数を出す', /function render\([\s\S]*?renderFirst\(v\);/.test(read('help-stats.js')) && /合わせて ' \+ v\.firstN \+ '回）'/.test(read('help-stats.js')) && /x\.n \+ '回'/.test(read('help-stats.js')));
-t('写しの見比べの画面は新しい版の help-stats.js を読み、説明に最後まで見た回数を書く', /help-stats\.js\?v=2026-12-09/.test(read('shadow-check.html')) && /最初の30分で覚える5つ」を最後まで見た回数/.test(read('shadow-check.html')));
+t('写しの見比べの画面は新しい版の help-stats.js を読み、説明に最後まで見た回数を書く', /help-stats\.js\?v=2026-12-09\.2/.test(read('shadow-check.html')) && /最初の30分で覚える5つ」を最後まで見た回数/.test(read('shadow-check.html')));
 
 console.log('\n— E. 読み込みと公開 —');
 const iCalc = H.indexOf('<script src="help-find-calc.js'), iMe = H.indexOf('<script src="help-start.js');
