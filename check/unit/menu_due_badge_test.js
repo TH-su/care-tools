@@ -237,6 +237,7 @@ t('注意の表: 薬剤師の確かめがまだなら管理者にだけ赤の札
 /* 2026-10-24 から数えて 180日前 = 2026-04-27、181日前 = 2026-04-26 */
 t('注意の表: 確かめた日から180日ちょうどは出さず、181日目から出す', dueLegal(hv2({ tbl: '2026-04-27' }), TODAY, 'admin') === ''
   && dueLegal(hv2({ tbl: '2026-04-26' }), TODAY, 'admin') === '注意の表：確かめてから181日', dueLegal(hv2({ tbl: '2026-04-26' }), TODAY, 'admin'));
+t('注意の表: 確かめた日が今日より先（時計のずれ）なら出さない', dueLegal(hv2({ tbl: '2027-12-01' }), TODAY, 'admin') === '');
 t('注意の表: 日付の無い前の控え・数えた日が今日より先・形が違う控えは出さない',
   dueLegal(hv({}), TODAY, 'admin') === '' && dueLegal(hv2({ at: '2026-10-25', tbl: '' }), TODAY, 'admin') === ''
   && dueLegal(hv2({ tbl: '', next: ['x'] }), TODAY, 'admin') === '' && dueLegal(hv2({ tbl: '', wait: -1 }), TODAY, 'admin') === '');

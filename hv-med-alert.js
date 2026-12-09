@@ -22,7 +22,7 @@
   var VERSION = '2026-12-07';
 
   /* 表の版と、薬剤師が表全体を確かめた日・確かめた人（2026-12-09 本人指示）。
-     ★by に書くのは役割の名前だけ（公開リポジトリ・実名を書かない）。確かめていない間は checked・by を空にしておく
+     ★by に書くのは役割の名前（薬剤師・管理薬剤師）だけ（公開リポジトリ・実名を書かない）。確かめていない間は checked・by を空にしておく
      ★確かめた日（checked と、各決まりの src.checked のいちばん古い日）から180日を過ぎたら、メニューの「受診連絡」のタイルに管理者だけの札を出す
        （受診連絡の画面が baseDate を端末の控え hv_menu_due の tbl に書き、メニューが今日の日付で数える）。
      薬剤師が確かめ直したら、checked と by を直し、確かめた決まりの src.checked も同じ日に直す */
@@ -241,7 +241,8 @@
   /* 窓に出す表の1行（srcLine とは別の行） */
   function reviewLine() {
     return '注意の表：版 ' + str(REVIEW.version) + '・' +
-      (reviewBase() ? '確かめた日 ' + str(REVIEW.checked) + '・確かめた人 ' + str(REVIEW.by) : '薬剤師の確かめはまだです');
+      (reviewBase() ? '確かめた日 ' + str(REVIEW.checked) + '・確かめた人 ' + str(REVIEW.by) +
+        (reviewBase() !== REVIEW.checked ? '（見直しは決まりの古い確かめた日 ' + reviewBase() + ' から数えます）' : '') : '薬剤師の確かめはまだです');
   }
 
   var api = { VERSION: VERSION, REVIEW: REVIEW, REVIEW_DAYS: REVIEW_DAYS, reviewBase: reviewBase, reviewLine: reviewLine, GROUPS: GROUPS, RULES: RULES, SAME: SAME, KIND: KIND, alerts: alerts, groupCodes: groupCodes, nameOf: nameOf, baseOf: baseOf, srcLine: srcLine };

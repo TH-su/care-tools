@@ -269,7 +269,9 @@
     return JSON.stringify(o);
   }
   /* 今日以降の受診の予定の日付（2026-12-09 本人指示・数え方は仮置き）。日付だけを返し、氏名・番号・病院名は返さない。
-     1. 次回の受診日（next_date）。ただし同じ方・同じ病院で、その記録より後の受診（受診日か手紙の日付が後）がある時は、後の記録が引き継いだとみなして数えない
+     1. 次回の受診日（next_date）。同じ方・同じ病院・同じ科のほかの記録の受診日がその日以降（受診した・日を移して手紙を書いた）か、
+        後の受診で次回の受診日を決め直した（受診日がこの記録より後で、次回の受診日がある）時だけ、引き継いだとみなして数えない
+        （受診日が空の手紙だけの記録・次回の受診日の無い臨時の受診・別の科では消さない＝知らせが消える側に倒さない・反証レビュー 2026-12-09）
      2. 手紙を書いた先の受診日（visit_date が今日以降で、結果がまだのもの）
      同じ方の同じ日は1件にまとめる。古い順に500件まで */
   function upcoming(visits, today) {
@@ -283,11 +285,13 @@
       if (!v || typeof v !== 'object') return;
       if (!hasResult(v)) push(v, v.visit_date);
       if (!isIso(v.next_date)) return;
-      var mine = sortOn(v), hosp = trim(v.hospital_name);
-      var later = visits.some(function (o) {
-        return o && o !== v && str(o.resident_id) === str(v.resident_id) && trim(o.hospital_name) === hosp && sortOn(o) > mine;
+      var mine = sortOn(v), hosp = trim(v.hospital_name), dept = trim(v.dept);
+      var done = visits.some(function (o) {
+        if (!o || o === v || str(o.resident_id) !== str(v.resident_id) || trim(o.hospital_name) !== hosp || trim(o.dept) !== dept) return false;
+        if (!isIso(o.visit_date)) return false;
+        return o.visit_date >= v.next_date || (o.visit_date > mine && isIso(o.next_date));
       });
-      if (!later) push(v, v.next_date);
+      if (!done) push(v, v.next_date);
     });
     out.sort();
     return out.slice(0, 500);

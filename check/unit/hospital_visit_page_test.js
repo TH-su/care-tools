@@ -208,6 +208,14 @@ function harness(opt) {
     t('氏名は記号的な架空の名前・電話は 000- の見本の番号だけ', /架空 /.test(src) && !/\b0[1-9]\d{0,3}-\d{1,4}-\d{4}\b/.test(src));
   }
 
+  {
+    /* 2026-12-09 本人指示: 注意の表の確かめた日と予定の日付をメニューの控えに渡す（反証レビュー 2026-12-09 で足した） */
+    const w = H.slice(H.indexOf('function writeMenuDue_'), H.indexOf('function cancelVisit_'));
+    t('控えは現場の端末では書かない', /if\(isField\(\)\) return;/.test(w));
+    t('注意の表の部品が読めない時は確かめた日を渡さない（tbl を書かない）', /A&&typeof A\.reviewBase==='function'/.test(w) && /catch\(e\)\{ tbl=undefined; \}/.test(w) && /C\.menuDue\(recent,C\.todayJST\(\),tbl\)/.test(w));
+    t('注意の表の部品を読む（版は入居者マスタと同じ）', (H.match(/hv-med-alert\.js\?v=([0-9.-]+)/) || [])[1] === (fs.readFileSync(path.join(ROOT, 'resident-master.html'), 'utf8').match(/hv-med-alert\.js\?v=([0-9.-]+)/) || [])[1]);
+  }
+
   say('\n合計: ' + pass + ' 通過 / ' + fail + ' 失敗');
   process.exit(fail ? 1 : 0);
 })();

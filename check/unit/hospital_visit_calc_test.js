@@ -112,6 +112,12 @@ t('結果まだの件数と数えた日と予定の日付だけ（氏名・番�
   t('控えに氏名・番号・病院名を入れない', !/架空|R1|病院/.test(m2) && JSON.parse(m2).tbl === '2026-06-01', m2);
   t('注意の表の日付は、確かめがまだ（空）なら空のまま・渡さない・形が違う時は鍵を書かない',
     JSON.parse(C.menuDue([], T, '')).tbl === '' && !('tbl' in JSON.parse(C.menuDue([], T))) && !('tbl' in JSON.parse(C.menuDue([], T, '2026/06/01'))));
+  /* 反証レビュー 2026-12-09: 知らせが消える側に倒さない */
+  const base = { resident_id: 'R', hospital_name: 'H', dept: '内科', visit_date: '2026-11-20', has_result: true, next_date: '2026-12-12' };
+  t('受診日が空の手紙だけの記録では、前の次回の受診日を消さない', JSON.stringify(C.upcoming([base, { resident_id: 'R', hospital_name: 'H', dept: '内科', letter_date: '2026-12-05', visit_date: '', has_result: false }], T)) === '["2026-12-12"]');
+  t('同じ病院の別の科の受診では消さない', JSON.stringify(C.upcoming([base, { resident_id: 'R', hospital_name: 'H', dept: '整形外科', visit_date: '2026-11-25', has_result: true }], T)) === '["2026-12-12"]');
+  t('次回の受診日の無い間の臨時の受診では消さない', JSON.stringify(C.upcoming([base, { resident_id: 'R', hospital_name: 'H', dept: '内科', visit_date: '2026-12-02', has_result: true }], T)) === '["2026-12-12"]');
+  t('後の受診で次回の受診日を決め直した時は、新しい日だけを数える', JSON.stringify(C.upcoming([base, { resident_id: 'R', hospital_name: 'H', dept: '内科', visit_date: '2026-12-02', has_result: true, next_date: '2026-12-16' }], T)) === '["2026-12-16"]');
   t('予定の日付は500件まで', C.upcoming(Array.from({ length: 600 }, (_, i) => ({ resident_id: 'X' + i, visit_date: '2026-12-30', has_result: false })), T).length === 500);
   /* 次回の受診日は結果のタブで入れ、保存の項目・形の確かめに入っている（2026-11-27 からある欄。2026-12-09 に札の材料にした） */
   t('次回の受診日は保存の項目にあり、形が違えば止める', C.toSave({ next_date: '2026-12-12' }).next_date === '2026-12-12'
