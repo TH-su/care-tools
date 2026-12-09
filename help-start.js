@@ -87,10 +87,46 @@
   function focusStep() {
     try { var h = document.querySelector('#first-' + cur + ' ol.fs-steps > li:not([hidden]) .fs-h'); if (h) h.focus({ preventScroll: false }); } catch (e) { /* 何もしない */ }
   }
+  /* 開き方が再読み込みか（新しく開いた時は控えの番号へ戻さない。共有の現場スマホで前の人の5番目から始めないため） */
+  function isReload() {
+    try {
+      var pf = root.performance;
+      var n = pf && pf.getEntriesByType ? pf.getEntriesByType('navigation')[0] : null;
+      if (n) return n.type === 'reload';
+      return !!(pf && pf.navigation && pf.navigation.type === 1);
+    } catch (e) { return false; }
+  }
+  /* 手順の箱を縮めると、その下で先に節へ移っていた所（?sec=・?t=・# で開いた時）が上へずれる。
+     焦点のある要素（無ければ画面の上の要素）の画面上の位置を縮める前後で比べ、ずれた分だけ戻す（ブラウザの自動の補正に頼らない） */
+  function keepPlace(wrap, fn) {
+    var a = null, t0 = null;
+    try {
+      if ((root.scrollY || root.pageYOffset || 0) > 0) {
+        a = document.activeElement;
+        if (!a || a === document.body || a === document.documentElement) a = document.elementFromPoint ? document.elementFromPoint(8, 8) : null;
+        if (a && wrap.contains(a)) a = null;
+        if (a && a.getBoundingClientRect) t0 = a.getBoundingClientRect().top;
+      }
+    } catch (e) { a = null; }
+    fn();
+    try {
+      if (a && t0 !== null && document.documentElement.contains(a)) {
+        var d = a.getBoundingClientRect().top - t0;
+        if (Math.abs(d) > 1 && root.scrollBy) root.scrollBy(0, d);
+      }
+    } catch (e) { note(e); }
+  }
   function boot() {
     try {
       var wrap = $('fs-box');
       if (!wrap) return;
+      /* ?start= の時は自分で「最初の30分」の見出しへ移るので位置は戻さない */
+      if (fromQuery(root.location && root.location.search)) setup(wrap);
+      else keepPlace(wrap, function () { setup(wrap); });
+    } catch (e) { note(e); }
+  }
+  function setup(wrap) {
+    try {
       wrap.classList.add('fs-on');   // 部品が動く時だけ、1つずつ送る形にする（動かない時は全部の手順が読める）
       ROLES.forEach(function (r) {
         var b = $('fs-b-' + r);
@@ -103,8 +139,8 @@
       var v = null;
       try { v = parseView(root.localStorage.getItem(VKEY)); } catch (e) { v = null; }
       if (q) {
-        /* 住所の役割が先。同じ役割を見ていた時だけ、その番号に戻す（再読み込みで最初へ戻さない） */
-        show(q, v && v.r === q ? v.s : 1, false);
+        /* 住所の役割が先。再読み込みで同じ役割を見ていた時だけ、その番号に戻す（新しく開いた時は1から） */
+        show(q, v && v.r === q && isReload() ? v.s : 1, false);
         var h = $('h-first');
         if (h) { if (h.scrollIntoView) h.scrollIntoView({ block: 'start' }); if (h.focus) h.focus({ preventScroll: true }); }
         return;

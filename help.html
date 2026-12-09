@@ -106,6 +106,7 @@ main { max-width: 1120px; }
 .fs-rb { display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: center; min-height: 56px; min-width: 9em; padding: 6px 16px; font: inherit; font-weight: 700; color: var(--g9); background: #fff; border: 1px solid var(--g7); border-radius: 8px; cursor: pointer; text-align: left; }
 @media screen and (max-width: 599px) { .fs-rb { flex: 1 1 calc(50% - 4px); min-width: 0; } }
 .fs-rb .fs-dev { font-size: 0.9375rem; font-weight: 400; color: var(--g7); }
+.fs-rb[hidden] { display: none; }
 .fs-rb[aria-pressed="true"] { background: var(--pri-l); border-color: var(--pri); box-shadow: inset 0 0 0 1px var(--pri); }
 .fs-rb[aria-pressed="true"]::after { content: '選んでいます'; font-size: 0.9375rem; font-weight: 400; color: var(--pri); }
 .fs-role { margin: 0 0 12px; }
@@ -220,7 +221,7 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
           <div class="fs-grid">
             <div class="fs-txt">
               <p class="fs-h" tabindex="-1"><span class="fs-n">1</span>メニューを開き、ログインを確かめる</p>
-              <p>管理者が出した端末登録の QR をカメラで読むと、メニューが開きます。上の帯に「現場としてログイン中」と出ていれば準備ができています。出ない時は、管理者に QR を出し直してもらってください。</p>
+              <p>管理者が出した端末登録の QR をカメラで読むと、メニューが開きます。上の帯に「現場としてログイン中」か「（名前）でログイン中（現場）」と出ていれば準備ができています。出ない時は、管理者に QR を出し直してもらってください。</p>
               <p class="fs-more"><a href="#h-index">メニューの使い方を見る</a></p>
             </div>
             <figure class="fs-fig fs-fig-m"><img src="help-img/first-index.webp" width="390" height="740" loading="lazy" decoding="async" alt="メニューの画面の例（架空のデータ）"><figcaption>画面の例（架空のデータ）</figcaption></figure>
@@ -282,7 +283,7 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
           <div class="fs-grid">
             <div class="fs-txt">
               <p class="fs-h" tabindex="-1"><span class="fs-n">1</span>メニューを開き、ログインを確かめる</p>
-              <p>管理者が出した端末登録の QR をカメラで読むと、メニューが開きます。上の帯に「現場としてログイン中」と出ていれば準備ができています。出ない時は、管理者に QR を出し直してもらってください。</p>
+              <p>管理者が出した端末登録の QR をカメラで読むと、メニューが開きます。上の帯に「現場としてログイン中」か「（名前）でログイン中（現場）」と出ていれば準備ができています。出ない時は、管理者に QR を出し直してもらってください。</p>
               <p class="fs-more"><a href="#h-index">メニューの使い方を見る</a></p>
             </div>
             <figure class="fs-fig fs-fig-m"><img src="help-img/first-index.webp" width="390" height="740" loading="lazy" decoding="async" alt="メニューの画面の例（架空のデータ）"><figcaption>画面の例（架空のデータ）</figcaption></figure>
@@ -302,7 +303,7 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
           <div class="fs-grid">
             <div class="fs-txt">
               <p class="fs-h" tabindex="-1"><span class="fs-n">3</span>貼り薬の場所の表を作る</p>
-              <p>メニューの <span class="key">貼り薬カレンダー</span> を開き、入居者・「開始日」・「開始日に貼る場所」を選ぶと、背中の8か所を1日ずつ進める1か月の表ができます。表の □ は印刷して手書きでチェックする欄です（画面のチェックは記録として保存しません）。</p>
+              <p>メニューの <span class="key">貼り薬カレンダー</span> を開き、「入居者名」に名前を手で入れて（現場のスマホには名簿が入らないので、入居者は選びません）、「開始日」・「開始日に貼る場所」を選ぶと、背中の8か所を1日ずつ進める1か月の表ができます。表の □ は印刷して手書きでチェックする欄です（画面のチェックは記録として保存しません）。</p>
               <p class="fs-more"><a href="#h-patch-calendar">貼り薬カレンダーの使い方を見る</a></p>
             </div>
             <figure class="fs-fig fs-fig-m"><img src="help-img/first-patch-calendar.webp" width="390" height="740" loading="lazy" decoding="async" alt="貼り薬カレンダーの画面の例（架空のデータ）"><figcaption>画面の例（架空のデータ）</figcaption></figure>

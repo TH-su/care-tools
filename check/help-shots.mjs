@@ -217,7 +217,12 @@ const FIELD_ROUTES = [
 const FIELD = { mobile: true, selfRole: 'field', storage: { su_device_role: 'field' }, routes: FIELD_ROUTES, rpc: { my_account: { role: 'field', mfa: false }, menu_get: { ok: true, role: 'field', config: null }, app_access_mine: { ok: true, role: 'field', rules: null, mine: null, updatedAt: null } } };
 const FIRST = {
   'first-index': Object.assign({}, FIELD, { file: 'index.html', fixture: false }),
-  'first-kintai-clock': Object.assign({}, FIELD, { file: 'kintai-clock.html', fixture: 'kintai' }),
+  /* 打刻の「今日の打刻」は材料に答えが無いと「履歴を読めません」になるので、撮影の時計の日の朝の架空の2件を返す（名前は材料の架空の職員） */
+  'first-kintai-clock': Object.assign({}, FIELD, { file: 'kintai-clock.html', fixture: 'kintai', routes: FIELD_ROUTES.concat([{ match: SB + '/rest/v1/rpc/kintai_clock_recent', handle: (route) => {
+    const n = new Date(FIXED_TIME.getTime() + 9 * 3600000), day0 = Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate()) - 9 * 3600000;
+    const at = (h, m) => new Date(day0 + (h * 60 + m) * 60000).toISOString();
+    return fieldJson({ ok: true, items: [{ kind: 'in', name: '見本 二美', at: at(8, 57) }, { kind: 'in', name: '見本 一郎', at: at(8, 52) }] })(route);
+  } }]) }),
   'first-work-schedule': Object.assign({}, FIELD, { file: 'work-schedule.html', fixture: 'work-schedule' }),
   /* 体重管理は接続先の無い端末に「サーバーに接続されていません」の帯を出すので、架空の接続先を入れて撮る（材料の答えは中身なし） */
   'first-weight-record': Object.assign({}, FIELD, { file: 'weight-record.html', fixture: 'weight-record', storage: { su_device_role: 'field', wtmgr_api_url: 'https://script.google.com/macros/s/CHECK-FIXTURE-DUMMY/exec' }, wait: 7000 }),

@@ -29,7 +29,29 @@ const iStart = H.indexOf('aria-labelledby="h-start"'), iFirst = H.indexOf('id="f
 t('「はじめて使う時」のすぐ下（画面ごとの使い方の目次より前）にある', iStart > 0 && iFirst > iStart && iToc > iFirst, [iStart, iFirst, iToc]);
 const box = H.slice(iFirst, H.indexOf('\n  </section>', iFirst));
 t('見出しは「最初の30分で覚える5つ（役割ごと）」で、焦点を当てられる', /<h2 id="h-first" tabindex="-1">最初の30分で覚える5つ（役割ごと）<\/h2>/.test(box));
-const OFFICE_ONLY = ['resident-master', 'staff-master', 'admission-flow', 'care-meeting', 'training-plan', 'connection-settings', 'equip-log', 'hospital-visit', 'kintai', 'payroll', 'ats', 'accounts', 'app-access', 'menu-settings', 'shadow-check', 'care-schedule'];
+/* 事務所向けの画面: 手で書いた一覧に、su-app-gate.js の APPS（現場が既定で開けない）とメニューの定義（officeOnly の印のある入口）から取った画面を足す。
+   同じファイルに現場の開ける入口が1つでもあれば（ヒヤリハット＝accident-report.html?view=hiyari）事務所向けにしない */
+const OFFICE_ONLY = (() => {
+  const set = new Set(['resident-master', 'staff-master', 'admission-flow', 'care-meeting', 'training-plan', 'connection-settings', 'equip-log', 'hospital-visit', 'kintai', 'payroll', 'ats', 'accounts', 'app-access', 'menu-settings', 'shadow-check', 'care-schedule', 'moushiokuri-viewer']);
+  const fieldOk = new Set(), office = new Set();
+  const fileOf = (href) => (/^([a-z0-9-]+)\.html/.exec(href || '') || [])[1];
+  for (const m of read('su-app-gate.js').matchAll(/href: '([^']+)'[^}]*def: \{ office: (?:true|false), field: (true|false) \}/g)) {
+    const f = fileOf(m[1]); if (!f) continue; (m[2] === 'true' ? fieldOk : office).add(f);
+  }
+  const mdef = /<script type="application\/json" id="menuDef">([\s\S]*?)<\/script>/.exec(read('index.html'));
+  const walk = (o, off) => {
+    if (Array.isArray(o)) { o.forEach((x) => walk(x, off)); return; }
+    if (!o || typeof o !== 'object') return;
+    const here = off || o.officeOnly === true;
+    const f = fileOf(o.go || o.href);
+    if (f && here) office.add(f);   // メニューで出していても画面の側で止める事務所向けの画面があるので、メニューからは事務所向けだけを取る
+    Object.keys(o).forEach((k) => { if (o[k] && typeof o[k] === 'object') walk(o[k], here); });
+  };
+  try { walk(JSON.parse(mdef[1]), false); } catch (x) { office.add('(メニューの定義を読めない)'); }
+  office.forEach((f) => { if (!fieldOk.has(f)) set.add(f); });
+  return [...set];
+})();
+t('事務所向けの画面の一覧を APPS とメニューの定義からも取れている（現場の開けるヒヤリハットの画面は入れない）', OFFICE_ONLY.includes('payroll') && OFFICE_ONLY.includes('hospital-visit') && OFFICE_ONLY.includes('kintai') && !OFFICE_ONLY.includes('accident-report') && !OFFICE_ONLY.includes('(メニューの定義を読めない)'), OFFICE_ONLY);
 for (const r of ROLES) {
   const a = box.indexOf('id="first-' + r + '"');
   const e = box.indexOf('id="fs-end-' + r + '"', a);
@@ -55,6 +77,12 @@ for (const r of ROLES) {
 t('使う絵は公開の許可リストに入る（help-img/*.webp）', /^!\/help-img\/\*\.webp$/m.test(GI));
 t('電話番号らしい数字の並び・tel:・メールアドレスを書かない', !/\d{2,4}-\d{2,4}-\d{3,4}/.test(box) && !/tel:/.test(box) && !/[\w.+-]+@[\w-]+\.[\w.]+/.test(box));
 t('「画面ごとの使い方」の形（sec- の節・dl.hs-faq）を使わない＝困りごとの索引に混ざらない', !/class="cd hs"/.test(box) && !/hs-faq/.test(box) && !/id="sec-/.test(box));
+for (const r of ROLES) {
+  t(r + ': 本物の頁に、部品が使う箱（ボタン・前へ・次へ・番号・送りの箱・おわりの文）が全部ある', ['fs-b-', 'first-', 'fs-prev-', 'fs-next-', 'fs-pos-', 'fs-nav-', 'fs-end-', 'fs-h-'].every((pre) => box.indexOf('id="' + pre + r + '"') > 0));
+}
+t('役割のボタンは hidden の時に必ず隠れる（.fs-rb の display に負けない）', /\.fs-rb\[hidden\] \{ display: none; \}/.test(H));
+t('介護職・看護職の1番目は、名前のある現場のアカウントの帯の文（○○でログイン中（現場））も書く', (box.match(/「（名前）でログイン中（現場）」/g) || []).length === 2 && /n \+ 'でログイン中（' \+ ROLE_JA\[role\] \+ '）'/.test(read('su-menu.js')));
+t('看護職の貼り薬カレンダーの手順は、現場のスマホの手入力（入居者名）で書く（名簿から選ぶとは書かない）', /「入居者名」に名前を手で入れて/.test(box) && !/入居者・「開始日」/.test(box) && /<label for="nm">入居者名/.test(read('patch-calendar.html')));
 t('最後まで見た回数だけを数えると頁に書いてある', /最後まで見た回数だけを数えます/.test(box));
 t('部品が動かない時は前へ・次へを出さない（.fs-on の時だけ）', /\.fs-nav \{ display: none; \}/.test(H) && /\.fs-on \.fs-nav \{ display: flex;/.test(H));
 t('印刷では役割のボタン・前へ次へ・絵を出さず、隠した手順も全部出す', /@media print \{ \.fs-roles, \.fs-nav, \.fs-fig, \.fs-end \{ display: none !important; \} \.fs-role\[hidden\], \.fs-steps > li\[hidden\] \{ display: block !important; \}/.test(H));
@@ -87,8 +115,9 @@ function mkEl(id) {
   return el;
 }
 let focused = [];
-function page(search, store) {
-  focused = [];
+let scrolled = [];
+function page(search, store, navType, place) {
+  focused = []; scrolled = [];
   const els = {};
   const g = (id) => (els[id] = els[id] || mkEl(id));
   ['fs-box', 'h-first'].forEach(g);
@@ -106,7 +135,15 @@ function page(search, store) {
   const document = { readyState: 'complete', getElementById: (id) => els[id] || null,
     querySelector: (s) => { const m = /#first-([a-z]+) ol\.fs-steps > li:not\(\[hidden\]\) \.fs-h/.exec(s); if (!m) return null; const li = lis[m[1]].find((x) => !x.hidden); return li ? li.querySelector('.fs-txt').h : null; },
     addEventListener() {} };
-  const ctx = { document, localStorage, location: { search }, Date, JSON, Math, Object, Number, String };
+  els['fs-box'].contains = (x) => x === els['fs-box'];
+  document.documentElement = { contains: () => true };
+  if (place) {   // 先に別の節へ移っていた時（?sec= など）: 焦点のある見出しの位置は、隠した手順の箱の数だけ上へずれる
+    const target = mkEl('target');
+    target.getBoundingClientRect = () => ({ top: place - 3000 * ROLES.filter((r) => els['first-' + r].hidden).length });
+    document.activeElement = target;
+  }
+  const performance = { getEntriesByType: () => [{ type: navType || 'navigate' }] };
+  const ctx = { document, localStorage, location: { search }, performance, scrollY: place ? 9000 : 0, scrollBy: (x, y) => scrolled.push(y), Date, JSON, Math, Object, Number, String };
   ctx.window = ctx;
   vm.createContext(ctx);
   vm.runInContext(FC, ctx);
@@ -137,7 +174,9 @@ p.els['fs-prev-care'].click(); p.els['fs-next-care'].click();
 t('同じ頁で戻ってもう一度5番目へ進んでも、二度は数えない', sumS30(p.ls, 'care') === 1);
 t('今いる役割と番号を控える（役割:番号だけ）', p.ls.su_help_start === 'care:5');
 const kept = Object.assign({}, p.ls);
-p = page('?start=care', kept);
+p = page('?start=care', Object.assign({}, kept), 'navigate');
+t('新しく開いた時（共有のスマホで次の人が QR を読んだ時）は、控えが5番目でも1番目から', p.visible('care') === 1 && sumS30(p.ls, 'care') === 1);
+p = page('?start=care', kept, 'reload');
 t('再読み込み（同じ住所）で5番目に戻り、数え直さない', p.visible('care') === 5 && sumS30(p.ls, 'care') === 1);
 p.els['fs-prev-care'].click(); p.els['fs-next-care'].click();
 t('戻した位置から1つ戻して進んでも、1〜5を全部見ていないので数えない', sumS30(p.ls, 'care') === 1);
@@ -147,6 +186,10 @@ p = page('?start=admin', { su_help_start: 'nurse:3' });
 t('住所の役割が先（控えの役割が違えば1番目から）', p.visible('admin') === 1 && p.els['first-nurse'].hidden === true);
 p = page('?start=<b>', { su_help_start: 'garbage' });
 t('決まっていない値・壊れた控えでは何も開かない（値を画面に書かない）', ROLES.every((r) => p.els['first-' + r].hidden === true) && ROLES.every((r) => p.els['fs-pos-' + r].textContent === ''));
+p = page('?sec=kintai-clock', {}, 'navigate', 393);
+t('先に別の節へ移っていた時は、手順の箱を縮めてずれた分だけ戻す（見出しが画面の同じ位置に残る）', scrolled.length === 1 && scrolled[0] === -12000, scrolled);
+p = page('?start=care', {}, 'navigate', 393);
+t('?start= の時は位置を戻さない（最初の30分の見出しへ移る）', scrolled.length === 0 && focused.indexOf('h-first') >= 0, scrolled);
 p = page('', { su_help_q: JSON.stringify({ '2000-01-01|hit|save': 3, '9999-12-31|hit|save': 1 }) });
 p.els['fs-b-admin'].click(); for (let i = 0; i < 4; i++) p.els['fs-next-admin'].click();
 t('数える時は控えの古い日・先の日の組を落とし（help-find-calc と同じ規則）、s30-admin を足す', sumS30(p.ls, 'admin') === 1 && !('2000-01-01|hit|save' in qOf(p.ls)) && !('9999-12-31|hit|save' in qOf(p.ls)));
@@ -163,6 +206,7 @@ const v = ctxS.window.HelpStats.shape({ ok: true, days: 30, from: '2026-11-10', 
   { kind: 'hit', topic: 'save', n: 4 }, { kind: 'miss', topic: '-', n: 1 }, { kind: 'hit', topic: 's30-care', n: 3 }, { kind: 'hit', topic: 's30-admin', n: 2 }, { kind: 'hit', topic: 's30-bogus', n: 9 }] });
 t('s30- の回数は探した回数に混ぜない（見つかった4・見つからなかった1・割合20%）', v && v.hitN === 4 && v.miss === 1 && v.all === 5 && v.missRate === 20 && v.hits.length === 1, v && { hitN: v.hitN, all: v.all, hits: v.hits.length });
 t('役割ごとの表に出す（0回の役割も出す・知らない s30- の印は出さない）', v && JSON.stringify(v.first) === JSON.stringify([{ role: '介護職', n: 3 }, { role: '看護職', n: 0 }, { role: '事務所', n: 0 }, { role: '管理者', n: 2 }]) && v.firstN === 5, v && v.first);
+t('表を描く: 読めた時の描き方（render）から役割ごとの表（renderFirst）を呼び、見出しに合わせた回数を出す', /function render\([\s\S]*?renderFirst\(v\);/.test(read('help-stats.js')) && /合わせて ' \+ v\.firstN \+ '回）'/.test(read('help-stats.js')) && /x\.n \+ '回'/.test(read('help-stats.js')));
 t('写しの見比べの画面は新しい版の help-stats.js を読み、説明に最後まで見た回数を書く', /help-stats\.js\?v=2026-12-09/.test(read('shadow-check.html')) && /最初の30分で覚える5つ」を最後まで見た回数/.test(read('shadow-check.html')));
 
 console.log('\n— E. 読み込みと公開 —');
@@ -171,7 +215,8 @@ t('help.html が help-find-calc.js の後に help-start.js を読む', iCalc > 0
 t('先読みの指示にも同じ版がある', /<link rel="preload" as="script" href="help-start\.js\?v=([\d.-]+)">/.test(H) && (/help-start\.js\?v=([\d.-]+)/.exec(H.slice(iMe)) || [])[1] === (/href="help-start\.js\?v=([\d.-]+)"/.exec(H) || [])[1]);
 t('公開の許可リストに help-start.js とこの試験がある', /^!\/help-start\.js$/m.test(GI) && /^!\/check\/unit\/\*\.js$/m.test(GI));
 t('innerHTML・console・住所への書き込みを使わない', !/innerHTML|console\.|history\.(push|replace)State|location\.(href|hash)\s*=/.test(JS));
-t('端末に残す鍵は su_help_start（役割:番号）と su_help_q だけ', [...JS.matchAll(/localStorage\.setItem\(([A-Z]+)/g)].map((m) => m[1]).every((k) => k === 'VKEY' || k === 'QKEY') && /VKEY = 'su_help_start'/.test(JS) && /QKEY = 'su_help_q'/.test(JS));
+const setKeys = [...JS.matchAll(/setItem\(\s*([^,)]+)/g)].map((m) => m[1].trim());
+t('端末に残す鍵は su_help_start（役割:番号）と su_help_q だけ', setKeys.length >= 2 && setKeys.every((k) => k === 'VKEY' || k === 'QKEY') && !/sessionStorage|indexedDB|document\.cookie/.test(JS) && /VKEY = 'su_help_start'/.test(JS) && /QKEY = 'su_help_q'/.test(JS));
 
 console.log('\n結果: 成功 ' + ok + ' / 失敗 ' + ng);
 process.exit(ng ? 1 : 0);
