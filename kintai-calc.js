@@ -818,6 +818,7 @@
       for (var ak in absBy) if (ak.indexOf(st.staff_id + '|') === 0) { var ad0 = ak.split('|')[1]; byDate[ad0] = byDate[ad0] || []; }
       for (var mk0 in markBy) if (mk0.indexOf(st.staff_id + '|') === 0) { var md0 = mk0.split('|')[1]; byDate[md0] = byDate[md0] || []; }
       var dates = Object.keys(byDate).sort(), days = [];
+      var sbDiff = cfg.staffBreak && Object.prototype.hasOwnProperty.call(cfg.staffBreak, st.staff_id) ? Math.max(0, cfg.staffBreak[st.staff_id] - Math.round(cfg.breakH * 60)) : 0;   /* 人ごとの休憩がシフトの休憩を超える分（有給の1日を短くする） */
       var sum = { workDays: 0, paidDays: 0, paidMin: 0, workMin: 0, schedInMin: 0, overtimeMin: 0, legalOverMin: 0, nightMin: 0,
         lateCount: 0, lateMin: 0, earlyLeaveCount: 0, earlyLeaveMin: 0, noPunchDays: 0, reviewCount: 0, byOffice: {}, warnings: [],
         absentDays: 0, uncountedMin: 0, holidayMin: 0,
@@ -859,7 +860,11 @@
           else sum.noSchedWorkMin += c.workMin;   /* 予定の無い勤務の実働（全部が法定内残業に入る分・給与が月給の人に警告を出す） */
           for (var of in c.officeShare) sum.byOffice[of] = (sum.byOffice[of] || 0) + c.workMin * c.officeShare[of];
         }
-        var paidMin = paidBy[st.staff_id + '|' + date] || 0, shiftPaid = paidMin;
+        var paidMin = paidBy[st.staff_id + '|' + date] || 0;
+        /* 本人の希望で休憩を長く取る人は、有給の1日もその分短く数える（休憩2時間の人は7時間・本人の答え 2026-12-09）。
+           シフトの有休の行の1日（6時間以上）と予定の無い日の手入力の有休の既定（480分）から、シフトの休憩を超えた分を引く */
+        if (sbDiff && paidMin >= 360) paidMin = Math.max(0, paidMin - sbDiff);
+        var shiftPaid = paidMin;
         /* 夜勤を有給で休んだ明けの日に夜勤入りもあるマス「有)(21」（代表者の決定 2026-12-01: 夜勤1回分の有給は明けの日に1日）。
            同じマスから出た夜勤入りの予定はその夜からの勤務で、有給の日の所定ではない。有休の日数の比の式では、同じ記号の夜勤の予定を所定に入れない（入れると 0.5日に落ちる） */
         /* 対象は「有)」の形の記号だけ（「日1 有」「有 (21」など前からの書き方の数え方は変えない・反証レビュー2）。夜勤の塊は区分の行の記号を空白でつなぐので、語に分けて照らす */
@@ -883,7 +888,7 @@
         if (lu) {
           luDays = +lu.days === 0.5 ? 0.5 : 1;
           if (shiftPaid > 0) { var pdShift = shiftPaid / (dswP > 0 ? dswP + shiftPaid : 480) <= 0.5 ? 0.5 : 1; if (luDays < pdShift) paidMin = Math.round(shiftPaid * luDays / pdShift); }
-          else paidMin = Math.round((dsw > 0 ? dsw : 480) * luDays);
+          else paidMin = Math.round((dsw > 0 ? dsw : 480 - sbDiff) * luDays);
         }
         (paidSym[st.staff_id + '|' + date] || []).forEach(function (sy) { sum.counts[sy] = (sum.counts[sy] || 0) + 1; });
         if (dsw > 0 || paidMin > 0) sum.schedDays++;   /* 所定日数＝働く予定か有休のある日（仮置き） */

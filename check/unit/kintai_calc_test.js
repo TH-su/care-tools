@@ -611,6 +611,10 @@ console.log('\n— 人ごとの休憩（本人の希望で長く取る人・2026
   t('予定の無い勤務は人ごとの休憩を当てない（シフトの休憩の決まりのまま）', dayOf(ns, 'sT01', YM + '-12').workMin === 480, dayOf(ns, 'sT01', YM + '-12').workMin);
   const ed = month(rows, pun, [{ staff_id: 'sT01', work_date: d0, break_min: 30 }], { staffBreak: { sT01: 120 } });
   t('事務所が日の休憩を直した日はその値が先', dayOf(ed, 'sT01', d0).workMin === 510, dayOf(ed, 'sT01', d0).workMin);
+  const pl = month(sched({ 15: '有', 16: '有' }, { 15: '有' }).rows, [], [], { staffBreak: { sT01: 120 } });
+  t('休憩120分の人のシフトの有休1日は7時間（ほかの人は8時間のまま）', dayOf(pl, 'sT01', YM + '-15').paidMin === 420 && dayOf(pl, 'sT02', YM + '-15').paidMin === 480 && sumOf(pl, 'sT01').paidDays === 2, [dayOf(pl, 'sT01', YM + '-15').paidMin, dayOf(pl, 'sT02', YM + '-15').paidMin, sumOf(pl, 'sT01').paidDays]);
+  const pl0 = month(sched({ 15: '有' }).rows, [], []);
+  t('鍵の無い時の有休1日は今までどおり8時間', dayOf(pl0, 'sT01', YM + '-15').paidMin === 480);
   t('夜勤の休憩は人ごとの休憩で変えない', dayOf(nm, 'sT01', YM + '-10').workMin === dayOf(nb, 'sT01', YM + '-10').workMin);
 }
 
