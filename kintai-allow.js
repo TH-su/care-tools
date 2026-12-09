@@ -55,7 +55,7 @@
    * 予定のある勤務は勤怠が数えた実働（予定の時刻で切る）のまま。予定の無い勤務は freee（勤怠管理Plus）と同じく、
    * 出勤を30分単位で切り上げ・退勤を30分単位で切り捨てた間とし、それが6時間を超える時だけ休憩1時間を引く。
    * 手当の時間を数えるためだけの決まりで、勤怠の実働・給与へ渡す時間は変えない */
-  var SUN_STEP = 30 * 60000, SUN_JST = 9 * 3600000;
+  var SUN_RULE = 1, SUN_STEP = 30 * 60000, SUN_JST = 9 * 3600000;
   function sundayMinOf(b) {
     if (!b || !(b.workMin > 0)) return 0;
     if (b.sched) return b.workMin;
@@ -149,6 +149,7 @@
     var smode = inputs && SUNDAY_MODES.indexOf(inputs.sundayMode) >= 0 ? inputs.sundayMode : sundayMode(staff, s);
     out.sundayMode = smode;
     var q = { night: 0, hayaoso: 0, commute: 0, newyear: 0, sunday: 0, sunday_h: 0 };
+    var oldSun = !!(inputs && inputs.sunRuleOld === true);   /* 日曜の時間の丸め（SUN_RULE）より前に締めた控え */
     var days = (person && Array.isArray(person.days)) ? person.days : [];
     for (var i = 0; i < days.length; i++) {
       var d = days[i]; if (!d || !isDate(d.date)) continue;
@@ -156,7 +157,7 @@
       var dE = 0, dL = 0, sunM = 0;
       for (var j = 0; j < bl.length; j++) {
         var b = bl[j];
-        sunM += sundayMinOf(b);
+        sunM += oldSun ? (b && b.workMin > 0 ? b.workMin : 0) : sundayMinOf(b);   /* 前の決まりで締めた控えの数え直しは実働のまま */
         if (b && b.night && b.workMin > 0) q.night++;
         var ho = hayaosoOf(b, cfg); if (ho.early) dE = 1; if (ho.late) dL = 1;   /* 1日に早出1回・遅出1回まで（分かれた勤務・打ち間違いで2回にしない） */
       }
@@ -219,6 +220,7 @@
   function stamp(snapshot, res) {
     if (!snapshot || !Array.isArray(snapshot.rows) || !res) return snapshot;
     snapshot.allowCfg = toConfig(res.cfg);
+    snapshot.allowCfg.sunRule = SUN_RULE;   /* 日曜の時間の数え方の版（無い控えは前の決まり＝実働のまま） */
     snapshot.rows.forEach(function (r) {
       var a = r && res.people[r.staff_id]; if (!a) return;
       if (a.ref) a = { imported: true, items: {}, total: 0, offDates: a.offDates, noCommuteDates: a.noCommuteDates, distKm: a.distKm, sundayMode: a.sundayMode };   /* 参考の額は控えに固めない（給与へ渡さない） */
@@ -242,7 +244,7 @@
   /* 控えの行と、数え直した人（computeMonth の people[i]）を比べる。控えの入力（早遅手当なしの日・移動距離）と設定で数え直す。返す: true＝同じ */
   function sameAsSnapshot(row, person, snapCfg) {
     var a = row && row.allow; if (!isObj(a)) return true;   /* この版より前の控え（手当なし）は比べない */
-    var re = personAllow(person, cleanConfig(snapCfg), { offDates: a.offDates, noCommuteDates: a.noCommuteDates, distKm: a.distKm, sundayMode: a.sundayMode });
+    var re = personAllow(person, cleanConfig(snapCfg), { offDates: a.offDates, noCommuteDates: a.noCommuteDates, distKm: a.distKm, sundayMode: a.sundayMode, sunRuleOld: !(snapCfg && snapCfg.sunRule === SUN_RULE) });
     var x = readRow(row); if (!x) return false;
     if (x.imported !== re.imported) return false;
     var ka = Object.keys(x.items).sort(), kb = Object.keys(re.items).sort();

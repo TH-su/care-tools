@@ -208,5 +208,19 @@ const mSun = month(sched({}, {}), work('sA02', '2026-12-06', '8:26', '14:39'));
 const aSun = A.personAllow(person(mSun, 'sA02'), {}, null);
 t('パートの予定の無い日曜 8:26〜14:39 は6時間＝240円（勤怠の実働は変えない）', aSun.items.sunday_h && aSun.items.sunday_h.qty === 360 && aSun.items.sunday_h.amt === 240 && person(mSun, 'sA02').days.find((x) => x.date === '2026-12-06').workMin !== 360, aSun.items);
 
+/* 控えに日曜の数え方の版を持たせる（反証レビュー 2026-12-09）: 版の無い控え＝前の決まり（実働のまま）で数え直す */
+const mS2 = month(sched({}, {}), work('sA02', '2026-12-06', '8:26', '14:39'));
+const pS2 = person(mS2, 'sA02');
+const snNew = A.stamp(C.snapshotOf(mS2), A.monthAllow(mS2, {}, [])), rowNew = snNew.rows.find((r) => r.staff_id === 'sA02');
+t('新しい控えには版（sunRule）が入り、今の決まりで数え直して合う', snNew.allowCfg.sunRule === 1 && A.sameAsSnapshot(rowNew, pS2, snNew.allowCfg) === true);
+const oldRow = JSON.parse(JSON.stringify(rowNew)), oldCfg = JSON.parse(JSON.stringify(snNew.allowCfg));
+delete oldCfg.sunRule; oldRow.allow.items.sunday_h = { qty: pS2.days.find((x) => x.date === '2026-12-06').workMin, unit: 40, amt: Math.ceil(pS2.days.find((x) => x.date === '2026-12-06').workMin * 40 / 60) };
+oldRow.allow.total = Object.values(oldRow.allow.items).reduce((x, y) => x + y.amt, 0);
+t('版の無い控え（前の決まりで実働のまま固めた）は前の決まりで数え直して合う', A.sameAsSnapshot(oldRow, pS2, oldCfg) === true);
+t('版の無い控えに今の決まりの額が入っていたら食い違い', A.sameAsSnapshot(rowNew, pS2, oldCfg) === false);
+/* 同じ日曜に予定のある塊と予定の無い塊が並ぶ時は塊ごとに足す */
+const mix = { staff: pS2.staff, sum: {}, days: [{ date: '2026-12-06', workMin: 120 + 313, blocks: [blk(true, '7:00', '9:00', 120), blk(false, '8:26', '14:39', 313)] }] };
+t('予定のある塊（実働120分）と予定の無い塊（丸めて360分）は足して480分', A.personAllow(mix, {}, null).items.sunday_h.qty === 480);
+
 console.log('\n合計: ' + pass + ' 件合格 / ' + fail + ' 件不合格');
 process.exit(fail ? 1 : 0);
