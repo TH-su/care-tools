@@ -276,6 +276,11 @@ const INV_IDS = ['ok-invite', 'b-invite', 'invite-msg', 'invite-sheet', 'invite-
 function runInvite(opt) {
   opt = opt || {};
   const { els, document } = mkDom(INV_IDS);
+  /* 紙の「最初の30分で覚える5つ」の役割ごとの QR の箱（2026-12-09） */
+  const starts = [['care', '介護職'], ['nurse', '看護職'], ['office', '事務所'], ['admin', '管理者'], ['bogus', '決まっていない役割']].map(([r, l]) => ({
+    role: r, children: [], getAttribute: (k) => (k === 'data-inv-start' ? r : null), nextElementSibling: { textContent: l },
+    replaceChildren(...c) { this.children = c; } }));
+  document.querySelectorAll = (sel) => (sel === '[data-inv-start]' ? starts : []);
   els['ok-invite'].hidden = true;
   els['invite-sheet'].hidden = true;
   const prints = [];
@@ -285,7 +290,8 @@ function runInvite(opt) {
     location: { href: opt.href || 'https://example.invalid/care-tools/login.html?next=weight-record.html#c=0123' },
     addEventListener(k, f) { (listeners[k] = listeners[k] || []).push(f); },
     print() {
-      prints.push({ cls: document.documentElement.classList.contains('su-inv-print'), sheetHidden: els['invite-sheet'].hidden, url: els['invite-url'].textContent, qr: els['invite-qr'].children.length });
+      prints.push({ cls: document.documentElement.classList.contains('su-inv-print'), sheetHidden: els['invite-sheet'].hidden, url: els['invite-url'].textContent, qr: els['invite-qr'].children.length,
+        starts: starts.map((b) => [b.role, b.children.length ? b.children[0].url : ''] ) });
       (listeners.afterprint || []).forEach((f) => f({}));
     },
   };
@@ -299,7 +305,7 @@ function runInvite(opt) {
   document.head.onAppend = (s) => { setImmediate(() => { if (opt.loadFail) { if (s.onerror) s.onerror(); } else if (s.onload) s.onload(); }); };
   vm.createContext(ctx);
   vm.runInContext(read('login-invite.js'), ctx);
-  return { els, ctx, prints, document };
+  return { els, ctx, prints, document, starts };
 }
 async function testInvite() {
   group('3. 招待の案内（login-invite.js）');
@@ -313,6 +319,9 @@ async function testInvite() {
   await settle();
   t('押すと施設情報を確かめてから1回刷る（刷る間だけ印を付け、紙を出す）', r.prints.length === 1 && r.prints[0].cls && r.prints[0].sheetHidden === false, r.prints);
   t('紙に住所とその QR を入れる', r.prints[0] && r.prints[0].url === 'https://example.invalid/care-tools/login.html' && r.prints[0].qr === 1, r.prints);
+  t('最初の30分の QR は役割ごとに4つ・行き先は help.html?start=<役割>（ほかの ? と # は付けない）', r.prints[0] && JSON.stringify(r.prints[0].starts.slice(0, 4)) === JSON.stringify(['care', 'nurse', 'office', 'admin'].map((x) => [x, 'https://example.invalid/care-tools/help.html?start=' + x])), r.prints[0] && r.prints[0].starts);
+  t('決まっていない役割の箱には QR を入れない', r.prints[0] && r.prints[0].starts[4][1] === '' && r.ctx.SULoginInvite._startUrl('bogus') === '', r.prints[0] && r.prints[0].starts[4]);
+  t('紙（login.html）に4つの役割の QR の箱がある', ['care', 'nurse', 'office', 'admin'].every((x) => read('login.html').indexOf('data-inv-start="' + x + '"') > 0), '');
   t('刷り終えたら印を外し、紙を隠す', !r.document.documentElement.classList.contains('su-inv-print') && r.els['invite-sheet'].hidden === true, '');
   r = runInvite({ facOk: false });
   r.els['b-invite'].click();

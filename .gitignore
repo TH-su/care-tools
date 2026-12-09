@@ -385,6 +385,7 @@
 !/help-vocab.js
 !/help-alias.js
 !/help-find.js
+!/help-start.js
 !/su-help-send.js
 !/help-stats.js
 !/check/help_find_e2e.mjs
