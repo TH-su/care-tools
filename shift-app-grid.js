@@ -2,13 +2,13 @@
  * （「['symbols','sync','print']」を、その部品より前に読み終えているはずの部品の名前の並びに置き換える）。
  * 画面のスクリプトは機能ごとの部品（記号・同期・印刷・勤務表）に分かれ、1本ずつ別に動く。前の部品が読めなかった・途中で止まったまま
  * 次の部品が動くと、保存・同期の守り（editlock・synccore）抜きで画面が動きうるので、前の部品が最後まで動いた印がそろわない時は
- * 画面の上に職員向けの1文を出し、ここで止める（保存・同期は始めない）。印は組み立ての印（build.sh の BUILD_ID・"00d80cd75942" を置き換える）で、
+ * 画面の上に職員向けの1文を出し、ここで止める（保存・同期は始めない）。印は組み立ての印（build.sh の BUILD_ID・"ad4ba053ca88" を置き換える）で、
  * 違う組み立ての部品（古い控えとの混ざり）もそろっていないとみなす。そろっていれば何もしない。 */
 (function () {
   var need = ['symbols','sync','print'];
   var have = window.ShiftAppParts || {};
   for (var i = 0; i < need.length; i++) {
-    if (have[need[i]] === '00d80cd75942') continue;
+    if (have[need[i]] === 'ad4ba053ca88') continue;
     var MSG = '画面の部品を読み込めませんでした。通信状況を確かめてから、ページを読み込み直してください。';
     try {
       if (!document.getElementById('shiftParseMissing') && !document.getElementById('shiftPartsMissing')) {
@@ -165,8 +165,6 @@
          * 画面(!pm)は従来どおり常時。印刷は【A3縦2分割のときだけ】出す＝dayRange 非null が分割の目印
          * (renderSplit だけが範囲を渡す)。A3横・行政提出は pm かつ dayRange=null なので従来どおり出ない。 */
         if (GROUPS[g].key === 'day' && (!pm || dayRange)) h += this.daySummaryRows(days, pm, dayRange);
-        /* タイミー介の不足（画面だけ・印刷には出さない・2026-12-10 本人指示「自動で出す」） */
-        if (GROUPS[g].key === 'day' && !pm) h += this.timeeNeedRows(days);
         renderedGroups++;
       }
       /* デイ群が無い等で未出力なら集計を末尾に出す(要件4のフォールバック) */
@@ -504,54 +502,6 @@
       return h;
     },
 
-    /* デイの人数の欄の下に出す2行（画面だけ・2026-12-10 本人指示「タイミー介の数を自動で出す」）:
-     *   デイ介護士 必要数 … 早番・遅番の必要数と同じ形（左の「前提」＝その月の既定・各日のマス＝その日だけ変更・保存先も同じ dailyNeeds / monthNeeds の dayCare）
-     *   タイミー介 不足   … 必要数 −（タイミー枠を除いた介護士の数＝デイ所属＋施設・訪問からの通所の応援）。0 未満は 0。
-     *                        必要数が決まっていない日は空。タイミー介の行に入れた数が不足より少ない日は赤くする
-     * 入力したマスの値・勤務の数え方・印刷は変えない（読むだけで出す） */
-    timeeNeedRows: function (days) {
-      var ctx = this.ctx;
-      var Agg = (typeof window !== 'undefined' && window.ShiftAggregate) ? window.ShiftAggregate : null;
-      if (!Agg || !Agg.countDaycareByProfession || !Agg.timeeCareShortage) return '';
-      var isNurse = function (st) {
-        var q = (st && st.qualifications) || [];
-        return q.indexOf('看護師') >= 0 || q.indexOf('准看護師') >= 0;
-      };
-      var isWork = function (v) {
-        if (v === '' || v === null || v === undefined) return false;
-        if (isMultiDuty(v)) return true;
-        var p = Sym.parseCell(v, ctx.symbols);
-        for (var i = 0; i < p.parts.length; i++) { if (p.parts[i].kind === 'work') return true; }
-        return false;
-      };
-      var isVis = ctx.isVisible || function (st) { return st.active !== false; };
-      var counts = Agg.countDaycareByProfession(ctx.staff, ctx.sched.cells, ctx.sched.subCells, days, isNurse, isWork, isVis, true);
-      var mn = (ctx.sched.monthNeeds || {}).dayCare;
-      var dn = ctx.sched.dailyNeeds || {};
-      var h = '<tr class="needsrow timeeneed noprint"><td class="sticky1" style="left:0" title="デイ介護士の必要数">デイ介 必要数</td>' +
-        '<td class="sticky2" style="left:100px" title="前提数: ひと月一括のデイの介護士の必要数（日別はその右で個別変更可）">' +
-        '<input class="need monthneed" type="number" min="0" max="20" data-cat="dayCare" value="' + (typeof mn === 'number' ? mn : '') + '" placeholder="前提" aria-label="デイ介護士の必要数（その月の前提）"></td>';
-      var d, need;
-      for (d = 1; d <= days; d++) {
-        need = dayCareNeedOf(ctx, d);
-        var isOvr = dn[d] && typeof dn[d].dayCare === 'number';
-        h += '<td><input class="need' + (isOvr ? ' ovr' : '') + '" type="number" min="0" max="20" data-day="' + d + '" data-cat="dayCare" value="' + (need === null ? '' : need) + '" title="' + (isOvr ? '個別設定（前提数より優先）' : '前提数から反映') + '" aria-label="' + d + '日のデイ介護士の必要数"></td>';
-      }
-      h += '<td colspan="9"></td></tr>';
-      h += '<tr class="remainrow timeeneed noprint"><td class="sticky1" style="left:0">タイミー介 不足</td><td class="sticky2" style="left:100px"></td>';
-      for (d = 1; d <= days; d++) {
-        need = dayCareNeedOf(ctx, d);
-        var c = counts[d] || {};
-        var sh = Agg.timeeCareShortage(need, c);
-        if (sh === null) { h += '<td></td>'; continue; }
-        var own = (c.care || 0) - (c.timeeCare || 0), tm = c.timeeCare || 0;
-        var cls = tm < sh ? 'tn-short' : 'tn-ok';   /* タイミー介に入れた数が不足より少ない日＝まだ募集が足りない日を赤く */
-        h += '<td class="' + cls + '" title="' + ShiftEsc.esc('必要 ' + need + '人 − 職員 ' + own + '人（タイミー除く）＝ 不足 ' + sh + '人／タイミー介に入れた数 ' + tm + '人') + '">' + sh + '</td>';
-      }
-      h += '<td colspan="9"></td></tr>';
-      return h;
-    },
-
     renderMetrics: function () {
       var ctx = this.ctx;
       var m = ctx.metrics;
@@ -665,10 +615,8 @@
           self.ctx.onMonthNeedChange(inp.getAttribute('data-cat'),
             inp.value === '' ? null : parseInt(inp.value, 10));
         } else {
-          var ncat = inp.getAttribute('data-cat');
-          /* デイ介護士のマスを空にした時は「その日だけの数」を外して前提へ戻す（0＝募集不要と読ませない・反証レビュー 2026-12-10）。早番・遅番は今までどおり */
           self.ctx.onNeedChange(parseInt(inp.getAttribute('data-day'), 10),
-            ncat, (ncat === 'dayCare' && inp.value === '') ? null : parseInt(inp.value || '0', 10));
+            inp.getAttribute('data-cat'), parseInt(inp.value || '0', 10));
         }
       });
 
@@ -1107,18 +1055,6 @@
     var dow = new Date(ctx.year, ctx.month - 1, day).getDay();
     var wd = ctx.settings.weekdayNeeds || {};
     return wd[dow] && typeof wd[dow][cat] === 'number' ? wd[dow][cat] : 0;
-  }
-  /* デイ介護士の必要数（日別 → その月の前提 → 決まっていない＝null）。早番・遅番の needOf と違い、決まっていない日は 0 にしない（不足を出さない） */
-  function dayCareNeedOf(ctx, day) {
-    var dn = ctx.sched.dailyNeeds || {};
-    /* 通所の定休日（既定は日曜）は、その日だけ数を入れた時を除き空（毎週の休みに不足を出さない・反証レビュー 2026-12-10） */
-    var AA = (typeof window !== 'undefined') ? window.ShiftAutoAssign : null;
-    var closed = (AA && AA.closedWeekdays) ? AA.closedWeekdays('通所') : [0];
-    if (!(dn[day] && typeof dn[day].dayCare === 'number') && closed.indexOf(new Date(ctx.year, ctx.month - 1, day).getDay()) >= 0) return null;
-    if (dn[day] && typeof dn[day].dayCare === 'number' && isFinite(dn[day].dayCare)) return dn[day].dayCare;
-    var mn = ctx.sched.monthNeeds || {};
-    if (typeof mn.dayCare === 'number' && isFinite(mn.dayCare)) return mn.dayCare;
-    return null;
   }
   function closest(el, selOrCls) {
     while (el && el !== document) {
@@ -5327,15 +5263,14 @@
           if (self.lockGuard()) return;
           self.capture('必要数変更 ' + day + '日');
           if (!self.sched.dailyNeeds[day]) self.sched.dailyNeeds[day] = {};
-          if (val === null) delete self.sched.dailyNeeds[day][cat];   /* 空にした（デイ介護士だけ）＝前提へ戻す */
-          else self.sched.dailyNeeds[day][cat] = val;
+          self.sched.dailyNeeds[day][cat] = val;
           self.saveSched(self.layer, self.sched);
           self.rerender();
         },
         onMonthNeedChange: function (cat, val) {
           if (self.leaseGuard()) return;
           if (self.lockGuard()) return;
-          self.capture('前提数変更（' + (cat === 'early' ? '早番' : (cat === 'dayCare' ? 'デイ介護士' : '遅番')) + '）');
+          self.capture('前提数変更（' + (cat === 'early' ? '早番' : '遅番') + '）');
           if (!self.sched.monthNeeds) self.sched.monthNeeds = {};
           if (val === null) delete self.sched.monthNeeds[cat];
           else self.sched.monthNeeds[cat] = val;
@@ -7769,4 +7704,4 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = { App: App };
 })();
 /* この部品が最後まで動いた印（次の部品と画面の確かめが見る） */
-(window.ShiftAppParts = window.ShiftAppParts || {}).grid = '00d80cd75942';
+(window.ShiftAppParts = window.ShiftAppParts || {}).grid = 'ad4ba053ca88';

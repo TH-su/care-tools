@@ -914,20 +914,9 @@
   /* 人数の数字として数える行か（主区分が通所なら主の行・それ以外は通所の応援の行だけ）。ほかの行の数字は今までどおり記号の誤り（反証レビュー 2026-12-04） */
   function timeeCountsRow(st, division, isMain) { return timeeUsesMain(st) ? !!isMain : (!isMain && division === '通所'); }
 
-  /* タイミー介の不足（2026-12-10 本人指示「自動で出す」）: その日にデイで要る介護士の数から、タイミー枠を除いた介護士の数
-   * （デイ所属＋施設・訪問からの通所の応援）を引いた数。必要数が決まっていない（数でない）時は null＝出さない。0 未満は 0 */
-  function timeeCareShortage(need, dayCount) {
-    if (typeof need !== 'number' || !isFinite(need)) return null;
-    var c = dayCount || {};
-    var own = (c.care || 0) - (c.timeeCare || 0);
-    return Math.max(0, need - own);
-  }
-
-  function countDaycareByProfession(staff, cells, subCells, days, isNurse, isWork, isVisible, withTimee) {
+  function countDaycareByProfession(staff, cells, subCells, days, isNurse, isWork, isVisible) {
     var out = [], d;
     for (d = 1; d <= days; d++) out[d] = { care: 0, nurse: 0, total: 0, careHelp: 0, nurseHelp: 0, totalHelp: 0 };
-    var tc = [];   /* そのうちタイミー枠の介護士（withTimee の時だけ timeeCare として返す・タイミー介の不足の計算用・2026-12-10） */
-    for (d = 1; d <= days; d++) tc[d] = 0;
     for (var i = 0; i < staff.length; i++) {
       var st = staff[i];
       if (isVisible ? !isVisible(st) : st.active === false) continue;
@@ -945,7 +934,7 @@
           var tn = timeeCount(tMain ? mainCells[String(d)] : tsuusho[String(d)]);
           if (tn !== null) {
             if (tNurse) { out[d].nurse += tn; if (tHelp) out[d].nurseHelp += tn; }
-            else { out[d].care += tn; tc[d] += tn; if (tHelp) out[d].careHelp += tn; }
+            else { out[d].care += tn; if (tHelp) out[d].careHelp += tn; }
           }
           if (st.countInHeadcount === false) continue;   /* 数字でない値は今までどおり頭数の設定を見る */
         }
@@ -955,14 +944,13 @@
           /* タイミー枠は数字の時と同じ看護・ヘルプの分け方で1人と数える（同じ枠で 9-14 と数字の数え方をそろえる・反証レビュー 2026-12-04） */
           var cNurse = timee ? tNurse : nurse, cHelp = timee ? tHelp : !isDaycare;
           if (cNurse) { out[d].nurse++; if (cHelp) out[d].nurseHelp++; }
-          else { out[d].care++; if (timee) tc[d]++; if (cHelp) out[d].careHelp++; }
+          else { out[d].care++; if (cHelp) out[d].careHelp++; }
         }
       }
     }
     for (d = 1; d <= days; d++) {
       out[d].total = out[d].care + out[d].nurse;
       out[d].totalHelp = out[d].careHelp + out[d].nurseHelp;
-      if (withTimee) out[d].timeeCare = tc[d];
     }
     return out;
   }
@@ -1251,7 +1239,7 @@
 
   var api = { computeMetrics: computeMetrics, fteStdByDivision: fteStdByDivision, workFormOf: workFormOf,
     symbolTable: symbolTable, svcMgrNeed: svcMgrNeed, form1Row: form1Row, form1Job: form1Job, form1Kenmu: form1Kenmu, prev3: prev3,
-    tokuteiMonth: tokuteiMonth, tokuteiPeriod: tokuteiPeriod, tokuteiWindows: tokuteiWindows, svcMgrCheck: svcMgrCheck, fullYears: fullYears, prevMonthEnd: prevMonthEnd, countCats: countCats, hasQual: hasQual, qualPctByDivision: qualPctByDivision, qualMinByDivision: qualMinByDivision, countVisitOffDays: countVisitOffDays, countDaycareByProfession: countDaycareByProfession, timeeCareShortage: timeeCareShortage,
+    tokuteiMonth: tokuteiMonth, tokuteiPeriod: tokuteiPeriod, tokuteiWindows: tokuteiWindows, svcMgrCheck: svcMgrCheck, fullYears: fullYears, prevMonthEnd: prevMonthEnd, countCats: countCats, hasQual: hasQual, qualPctByDivision: qualPctByDivision, qualMinByDivision: qualMinByDivision, countVisitOffDays: countVisitOffDays, countDaycareByProfession: countDaycareByProfession,
     TIMEE_NAME_RE: TIMEE_NAME_RE, isTimeeStaff: isTimeeStaff, timeeCount: timeeCount, timeeUsesMain: timeeUsesMain, timeeIsHelp: timeeIsHelp, timeeIsNurse: timeeIsNurse, timeeCountsRow: timeeCountsRow, resolveConsRule: resolveConsRule, CONS_DEFAULT: CONS_DEFAULT };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.ShiftAggregate = api;
