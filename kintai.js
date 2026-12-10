@@ -246,7 +246,7 @@
         var b = C.buildSchedule({ ym: cm, plan: plan, nextPlan: ent('sched:' + C.nextYm(cm) + ':plan') || {}, staff: ent('staff') || [], symbols: ent('symbols') || [], settings: ss });
         builts.push({ cm: cm, rows: b.rows });
         warnings = warnings.concat(b.warnings); nrows += b.rows.length;
-        if (!(plan.meta && plan.meta.confirmedAt)) confirmed = false;
+        if (!(plan.meta && (plan.meta.confirmedAt || plan.meta.locked))) confirmed = false;   /* シフト作成で月をロックした時も確定とみなす（本人指示 2026-12-10） */
         b.staff.forEach(function (x) { if (!seen[x.staff_id]) { seen[x.staff_id] = 1; staffU.push(x); } });
       });
       var miss = cms.filter(function (cm) { return have.indexOf(cm) < 0; });
