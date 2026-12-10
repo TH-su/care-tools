@@ -32,7 +32,7 @@
   /* 手当の自動の数え（kintai-allow.js・2026-12-08 本人指示「カスタム項目で手当を付与」）: 部品がある時だけタブ「手当」を足す（無い時はタブも欄も出さず、今の画面のまま） */
   var AL = window.KintaiAllow || null;
   if (AL) TABS.push('allow');
-  /* 支援の時間（kintai-visits.js・統合 0193・本人指示 2026-12-10）: 部品がある時だけ。タブは✔︎の人がいる時か記録がある時だけ出す（無ければ今の画面のまま） */
+  /* 支援の時間（kintai-visits.js・統合 0193・本人指示 2026-12-10）: 部品がある時だけ。タブは常に出す（許可を外した後も前の記録・CSV・終わっていない行の取り消しに届くように） */
   var VS = window.KintaiVisits || null;
   if (VS) TABS.push('visit');
   var LS_TAB = 'kintai_tab', LS_YM = 'kintai_ym';
@@ -4263,7 +4263,7 @@
     $('g-next').addEventListener('click', function () { if (settingsLeaveOk()) setYm(C.nextYm(ym)); });
     $('g-import').addEventListener('click', function () { if (isLocked()) alert('締めた月は取り込めません。'); else if (settingsLeaveOk()) { dropMonthCaches(); load(true); } });
     /* v5 段5: 上の「読み直す」は申請の一覧と数も捨てて読み直す（反証レビュー 2026-11-21）。月を読み直す受けより先に足し、読み込みの最初の描き直しで新しく読むようにする */
-    $('g-reload').addEventListener('click', function () { reqReset(); reqSumReset(); if (typeof VW !== 'undefined' && VW) VW.drop(); if ((typeof CT !== 'undefined' && CT)) CT.drop(); if ((typeof STF !== 'undefined' && STF)) STF.drop(); });
+    $('g-reload').addEventListener('click', function () { reqReset(); reqSumReset(); if (typeof VW !== 'undefined' && VW) VW.drop(); if ((typeof CT !== 'undefined' && CT)) CT.drop(); if ((typeof STF !== 'undefined' && STF)) STF.drop(); if (typeof VS !== 'undefined' && VS) VS.drop(); });
     $('g-reload').addEventListener('click', function () { if (settingsLeaveOk()) { dropMonthCaches(); load(false); } });
     /* 保存中（busy）は Esc でも閉じない（審査の指摘1） */
     $('g-dlg').addEventListener('cancel', function (e) { if (busy) { e.preventDefault(); return; } if (dirty() && !confirm('保存していない直しがあります。閉じますか？')) e.preventDefault(); else { dlgCtx = null; wipeEnroll(); } });   /* v5 段5: Esc の時はその場で QR と番号を消す（close の知らせは後から届くため） */

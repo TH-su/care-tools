@@ -43,11 +43,23 @@
     if (my !== gen) return;
     if (r && r.ok === true && r.on === true && typeof r.ym === 'string' && /^\d{4}-\d{2}$/.test(r.ym)) {
       /* 手で入れられる31日前が前の月分に掛かる時の分も読む（入れた行が一覧に出ないのを防ぐ・反証レビュー 2026-12-10） */
-      var pv = await callFn('visits', { ym: prevYm(r.ym) });
-      if (my !== gen) return;
-      r.prev = (pv && pv.ok === true && Array.isArray(pv.rows)) ? pv.rows.filter(function (x) { return x && x.work_date >= cutoffOf(); }) : [];
+      /* 31日前が2つ前の月分に入る時（月末締めの月初め）もあるので、31日前の日が入る月分まで最大3つさかのぼる（再審査 2026-12-10） */
+      var cut = cutoffOf(), cutYm = cut.slice(0, 7), py = r.ym, prev = [];
+      for (var i = 0; i < 3; i++) {
+        py = prevYm(py);
+        var pv = await callFn('visits', { ym: py });
+        if (my !== gen) return;
+        if (pv && pv.ok === true && Array.isArray(pv.rows)) prev = pv.rows.concat(prev);
+        if (py <= cutYm) break;
+      }
+      r.prev = prev.filter(function (x) { return x && typeof x.work_date === 'string' && x.work_date >= cut; });
     }
-    if (!r || r.ok !== true) { clear(b); b.appendChild(el('p', 'msg ng', V.errText(r && r.error))); if (authFn) authFn(r); return; }
+    if (!r || r.ok !== true) {
+      clear(b); b.appendChild(el('p', 'msg ng', V.errText(r && r.error)));
+      var br = el('button', 'btn wide', '読み直す'); br.type = 'button'; br.addEventListener('click', function () { load(); });   /* 押す所を残す（再審査 2026-12-10） */
+      b.appendChild(br);
+      if (authFn) authFn(r); return;
+    }
     if (r.on !== true) { data = null; clear(b); b.appendChild(el('p', 'msg ng', V.errText('noperm'))); var m = menuBtn(); if (m) m.hidden = true; return; }
     /* 読めた今の状態が正。前の押しの印は捨てる（通信が切れた後の印を次の押しに使い回さない・反証レビュー 2026-12-10） */
     startCid = null; addCid = null;
@@ -69,7 +81,14 @@
     if (my !== gen) return null;
     busy = false;
     if (!r || r.ok !== true) {
-      if (!fail(r)) { await load(); say(V.errText(r && r.error)); }
+      if (!fail(r)) {
+        var before = data && data.open ? data.open.id : null;
+        await load();
+        var after = data && data.open ? data.open.id : null;
+        /* 応答だけ落ちて記録はされていた時に「もう一度押して」と言わない（逆の押しを誘うため・再審査 2026-12-10） */
+        if (data && (op === 'visit_start' || op === 'visit_end') && before !== after) say('記録されていました。いまの表示が今の状態です。', 'ok');
+        else say(V.errText(r && r.error));
+      }
       return null;
     }
     await load(); if (okText) say(okText, 'ok');

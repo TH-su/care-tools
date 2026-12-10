@@ -80,6 +80,7 @@ async function openPage(st) {
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204 });
       const b = JSON.parse(route.request().postData() || '{}');
       st.bodies.push(b);
+      if (st.dropOnce && b.op === st.dropOnce) { st.dropOnce = null; st.handle(b); return route.abort(); }   /* 記録はされたが応答だけ落ちる */
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(st.handle(b)) });
     }
     st.outside.push(u.origin + u.pathname);
@@ -175,6 +176,27 @@ try {
     t('F. 端末に残るのは鍵とタブの印だけ', JSON.stringify(left.ls) === JSON.stringify(['kintai_self_key', 'kintai_self_tab']) && left.ss === 0, left);
     t('外へは出ない', st.outside.length === 0, st.outside);
     t('画面のエラーなし', errors.length === 0, errors);
+    await context.close();
+  }
+
+  say('— I. 応答だけ落ちた時・前の月分 —');
+  {
+    const st = fake({ on: true });
+    const pd = new Date(Date.now() + 9 * 3600000 - 20 * 86400000).toISOString().slice(0, 10);   /* 20日前（前の月分に入ることがある） */
+    st.rows.push({ id: '00000000-0000-4000-8000-000000000099', work_date: pd, start_min: 600, end_min: 660, src: 'manual' });
+    const { context, page, errors } = await openPage(st);
+    await page.waitForSelector('#t-visit:not([hidden])', { timeout: 10000 });
+    await page.click('#t-visit');
+    await page.waitForSelector('#visit-box .vs-big', { timeout: 10000 });
+    const txt = (await page.textContent('#visit-box')).replace(/\s/g, '');
+    t('I. 20日前の記録が今月分か前の月分のどちらかに出る', txt.includes((+pd.slice(5, 7)) + '/' + (+pd.slice(8, 10))), pd);
+    t('I. 前の月分を聞く時は ym を付ける', pd.slice(0, 7) === TODAY.slice(0, 7) || st.bodies.some((b) => b.op === 'visits' && b.ym === pd.slice(0, 7)), st.bodies.filter((b) => b.op === 'visits'));
+    st.dropOnce = 'visit_start';
+    await page.click('#visit-box .vs-big');
+    await page.waitForFunction(() => /支援を終える/.test(document.querySelector('#visit-box .vs-big').textContent), null, { timeout: 10000 });
+    const m = (await page.textContent('#visit-msg')) || '';
+    t('I. 応答だけ落ちても記録されていたら「もう一度押して」と言わない', /記録されていました/.test(m) && !/もう一度押して/.test(m), m);
+    t('I. 画面のエラーなし', errors.length === 0, errors);
     await context.close();
   }
 
