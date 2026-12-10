@@ -2,13 +2,13 @@
  * （「['symbols','sync','print']」を、その部品より前に読み終えているはずの部品の名前の並びに置き換える）。
  * 画面のスクリプトは機能ごとの部品（記号・同期・印刷・勤務表）に分かれ、1本ずつ別に動く。前の部品が読めなかった・途中で止まったまま
  * 次の部品が動くと、保存・同期の守り（editlock・synccore）抜きで画面が動きうるので、前の部品が最後まで動いた印がそろわない時は
- * 画面の上に職員向けの1文を出し、ここで止める（保存・同期は始めない）。印は組み立ての印（build.sh の BUILD_ID・"ad4ba053ca88" を置き換える）で、
+ * 画面の上に職員向けの1文を出し、ここで止める（保存・同期は始めない）。印は組み立ての印（build.sh の BUILD_ID・"1b274dd583a7" を置き換える）で、
  * 違う組み立ての部品（古い控えとの混ざり）もそろっていないとみなす。そろっていれば何もしない。 */
 (function () {
   var need = ['symbols','sync','print'];
   var have = window.ShiftAppParts || {};
   for (var i = 0; i < need.length; i++) {
-    if (have[need[i]] === 'ad4ba053ca88') continue;
+    if (have[need[i]] === '1b274dd583a7') continue;
     var MSG = '画面の部品を読み込めませんでした。通信状況を確かめてから、ページを読み込み直してください。';
     try {
       if (!document.getElementById('shiftParseMissing') && !document.getElementById('shiftPartsMissing')) {
@@ -1210,6 +1210,18 @@
 
   Grid.isPureOffValue = isPureOffValue;
   Grid.isNightShiftedOff = isNightShiftedOff;
+  /* デイの人数の欄（daySummaryRows）と同じ「勤務か」「看護師か」の判定（タイミー介・看の自動の数が同じ数え方をするため・2026-12-10） */
+  Grid.isDayWork = function (v, symbols) {
+    if (v === '' || v === null || v === undefined) return false;
+    if (isMultiDuty(v)) return true;
+    var p = Sym.parseCell(v, symbols);
+    for (var i = 0; i < p.parts.length; i++) { if (p.parts[i].kind === 'work') return true; }
+    return false;
+  };
+  Grid.isDayNurse = function (st) {
+    var q = (st && st.qualifications) || [];
+    return q.indexOf('看護師') >= 0 || q.indexOf('准看護師') >= 0;
+  };
   Grid.nightShifts = nightShifts;   /* 寄せる休みの物差し（dayCells・cellValue・app.js の putCell_ で同じものを使う） */   /* app.js の夜勤の書き込み先の判定が同じ物差しを使う（2026-12-02） */
   Grid.staffNoPrint = staffNoPrint;
   Grid.SYM_TIMES_LINE = SYM_TIMES_LINE;   /* 画面の1行・A3横の題の右（app.js）・A3縦2分割の題の行の中（buildSheet）が同じ文を使う */
@@ -2408,6 +2420,9 @@
       if (app.lockGuard()) return;   /* ロック中の月は予定（確定版）へ反映しない */
       var sched = app.getSched('plan');
       var n = 0, skipped = 0;
+      /* タイミー介・看の自動の数（2026-12-10）: 予定を表示している時だけ、デイの人数が変わった日を計算し直す */
+      var tOn = app.layer === 'plan' && typeof app.timeeDayCounts_ === 'function';
+      var tBefore = tOn ? app.timeeDayCounts_(sched) : null;
       var staffList = visibleStaff(app, app.staff);   /* 退職月より後・休職・非表示の職員の行へは書かない */
       for (var i = 0; i < staffList.length; i++) {
         var st = staffList[i];
@@ -2424,6 +2439,7 @@
           n++;
         }
       }
+      if (tOn && tBefore) { app.sched = sched; app.applyTimeeAutoChanged_(tBefore); }   /* 保存（saveSched）でも同じ物を表示に使う */
       app.saveSched('plan', sched);
       app.confirmInfo('反映完了', n + 'セルに書き込みました' + (skipped ? '（入力済み ' + skipped + 'セルはスキップ）' : ''));
       app.rerender();
@@ -5482,6 +5498,7 @@
     writeCells: function (cells, value) {
       this.capture(value === '' ? 'セルをクリア' : '入力「' + value + '」');
       this.writeBatch_(cells.map(function (c) { return { cell: c, value: value }; }));
+      this.applyTimeeAuto_(cells);
       this.saveSched(this.layer, this.sched);
       this.rerender();
     },
@@ -5577,10 +5594,80 @@
         this.putCell_(c, v, (c && c.isMain && c.div !== '訪問') ? pre[c.sid + '|' + c.day] : undefined);
       }
     },
+    /* タイミー介・タイミー看の自動の数（2026-12-10 本人指示・本人の選択「自動の数で保存」）:
+     * デイの人数が変わる行（主区分が通所の職員の主セル・ほかの職員の通所の行）を書いた日だけ、タイミー枠の数字のマスを不足の数に書き換える
+     * （計算は aggregate.js の timeeAutoCells・合計7・看護師2）。人が入れたタイミーの数も、その日のデイの職員を変えた時は計算の数に置き換わる。
+     * 予定（plan）と下書きの層だけ（実績・行政提出用は書き換えない）。タイミー枠のマスを人が書いた入力・通所の定休日・記号（休など）のマスは触らない。
+     * 先に全部の日を計算し、途中で失敗した時は1マスも書かない。保存は呼び出し元の saveSched がまとめて行う */
+    timeeAutoLayerOk_: function (layer) { return layer === 'plan' || String(layer || '').indexOf('draft:') === 0; },
+    timeeTouchesDay_: function (c) {
+      if (!c || !c.day) return false;
+      var st = this.findMonthStaff_(c.sid);
+      if (!st) return false;
+      return c.isMain ? st.mainDivision === '通所' : c.div === '通所';
+    },
+    applyTimeeAuto_: function (cells) {
+      if (!this.timeeAutoLayerOk_(this.layer) || !cells || !cells.length) return;
+      var A = window.ShiftAggregate, days = [], manual = {}, seen = {}, i, c, st;
+      if (!A || !A.isTimeeStaff) return;
+      for (i = 0; i < cells.length; i++) {
+        c = cells[i]; if (!c || !c.day) continue;
+        st = this.findMonthStaff_(c.sid);
+        if (st && A.isTimeeStaff(st)) { manual[c.day] = true; continue; }
+        if (this.timeeTouchesDay_(c) && !seen[c.day]) { seen[c.day] = true; days.push(c.day); }
+      }
+      this.applyTimeeAutoDays_(days.filter(function (d) { return !manual[d]; }));
+    },
+    /* 自動作成・希望の反映のように多くのマスを一度に書く時: デイの人数（介護士・看護師）が変わった日だけ計算し直す */
+    timeeDayCounts_: function (sched) {
+      var A = window.ShiftAggregate, G = window.ShiftGrid, self = this;
+      if (!A || !A.countDaycareByProfession || !G || !G.isDayWork) return null;
+      try {
+        return A.countDaycareByProfession(this.monthStaff() || [], sched.cells, sched.subCells, this.days, G.isDayNurse,
+          function (v) { return G.isDayWork(v, self.symbols); }, function (s2) { return self.isVisibleInMonth(s2, self.ym); });
+      } catch (e) { return null; }
+    },
+    applyTimeeAutoChanged_: function (before) {
+      if (!before || !this.timeeAutoLayerOk_(this.layer)) return;
+      var after = this.timeeDayCounts_(this.sched), days = [];
+      if (!after) return;
+      for (var d = 1; d <= this.days; d++) {
+        var b = before[d] || {}, a = after[d] || {};
+        if ((b.care || 0) !== (a.care || 0) || (b.nurse || 0) !== (a.nurse || 0)) days.push(d);
+      }
+      this.applyTimeeAutoDays_(days);
+    },
+    applyTimeeAutoDays_: function (days) {
+      var A = window.ShiftAggregate, G = window.ShiftGrid, AA = window.ShiftAutoAssign, self = this;
+      if (!days || !days.length || !A || !A.timeeAutoCells || !G || !G.isDayWork) return;
+      var writes = [];
+      try {
+        var closed = (AA && AA.closedWeekdays) ? AA.closedWeekdays('通所') : [0];
+        var staff = this.monthStaff() || [];
+        var isWork = function (v) { return G.isDayWork(v, self.symbols); };
+        var isVis = function (s2) { return self.isVisibleInMonth(s2, self.ym); };
+        for (var k = 0; k < days.length; k++) {
+          var d = days[k];
+          if (closed.indexOf(new Date(this.year, this.month - 1, d).getDay()) >= 0) continue;
+          var list = A.timeeAutoCells(staff, this.sched.cells, this.sched.subCells, d, G.isDayNurse, isWork, isVis);
+          for (var i = 0; i < list.length; i++) {
+            var t = list[i];
+            if (A.timeeCount(t.cur) === parseInt(t.value, 10)) continue;   /* 同じ数（全角・空白の違いだけ）は書き換えない */
+            writes.push({ sid: t.sid, div: t.main ? null : t.division, day: d, isMain: t.main, value: t.value });
+          }
+        }
+      } catch (e) {
+        try { if (window.SUErrors && window.SUErrors.note) window.SUErrors.note('タイミーの自動の数', '計算に失敗', 'applyTimeeAutoDays_'); } catch (e2) {}
+        return;   /* 1マスも書かない */
+      }
+      for (var w = 0; w < writes.length; w++) this.putCell_(writes[w], writes[w].value);
+    },
     pasteCells: function (changes) {
       if (this.lockGuard()) return;
       this.capture('貼り付け（' + changes.length + 'セル）');
-      this.writeBatch_(changes.filter(function (ch) { return ch && ch.cell; }));
+      var okCh = changes.filter(function (ch) { return ch && ch.cell; });
+      this.writeBatch_(okCh);
+      this.applyTimeeAuto_(okCh.map(function (ch) { return ch.cell; }));
       this.saveSched(this.layer, this.sched);
       this.rerender();
     },
@@ -6144,7 +6231,9 @@
             if (bc) delete bc[borrowed[bi][1]];   /* 借りた値は主セルに残さない（訪問の行のまま） */
           }
           self.capture('自動作成');
+          var tBefore = self.timeeDayCounts_(self.sched);
           self.sched.cells = r.cells;
+          self.applyTimeeAutoChanged_(tBefore);   /* デイの人数が変わった日だけタイミー介・看を計算し直す（2026-12-10） */
           self.saveSched(self.layer, self.sched);
           self.rerender();
           var msg = r.report.length === 0 ? 'すべての条件を満たす提案を作成しました。'
@@ -7704,4 +7793,4 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = { App: App };
 })();
 /* この部品が最後まで動いた印（次の部品と画面の確かめが見る） */
-(window.ShiftAppParts = window.ShiftAppParts || {}).grid = 'ad4ba053ca88';
+(window.ShiftAppParts = window.ShiftAppParts || {}).grid = '1b274dd583a7';

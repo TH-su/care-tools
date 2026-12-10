@@ -914,6 +914,38 @@
   /* 人数の数字として数える行か（主区分が通所なら主の行・それ以外は通所の応援の行だけ）。ほかの行の数字は今までどおり記号の誤り（反証レビュー 2026-12-04） */
   function timeeCountsRow(st, division, isMain) { return timeeUsesMain(st) ? !!isMain : (!isMain && division === '通所'); }
 
+  /* タイミー介・タイミー看の自動の数（2026-12-10 本人指示）: デイは1日に合計7人、うち看護師（准看護師を含む）2人が毎日必須。
+   * 看護師の不足＝2 − 看護師の数（タイミー枠を除く）、介護士の必要数＝7 − max(看護師の数, 2)、介護士の不足＝必要数 − 介護士の数（タイミー枠を除く）。
+   * 返すのは、その日にタイミー枠の数字を入れるマスの一覧（各職種の最初のタイミー枠だけ・数えない行やタイミー枠の無い職種は出さない）。
+   * 書き換えてよいのは、空か数字だけのマス（「休」などの記号のマスは触らない）。 */
+  var DAY_TOTAL_NEED = 7, DAY_NURSE_NEED = 2;
+  function timeeAutoCells(staff, cells, subCells, day, isNurse, isWork, isVisible) {
+    var others = [], timees = [], i, st;
+    for (i = 0; i < staff.length; i++) {
+      st = staff[i];
+      if (isVisible ? !isVisible(st) : st.active === false) continue;
+      if (!isTimeeStaff(st)) { others.push(st); continue; }
+      /* 書く先はデイの枠だけ（デイの区画か主区分が通所・通所の行を隠していない）。ほかのタイミー枠には書かない（反証レビュー 2026-12-10） */
+      if ((st.group === 'day' || st.mainDivision === '通所') && (st.mainDivision === '通所' || (st.hiddenDivisions || []).indexOf('通所') < 0)) timees.push(st);
+    }
+    var c = countDaycareByProfession(others, cells, subCells, day, isNurse, isWork, null)[day] || {};
+    var nurse = c.nurse || 0, care = c.care || 0;
+    var need = { nurse: Math.max(0, DAY_NURSE_NEED - nurse), care: Math.max(0, (DAY_TOTAL_NEED - Math.max(nurse, DAY_NURSE_NEED)) - care) };
+    var out = [], done = {};
+    for (i = 0; i < timees.length; i++) {
+      st = timees[i];
+      var kind = timeeIsNurse(st, isNurse) ? 'nurse' : 'care';
+      if (done[kind]) continue;
+      done[kind] = true;
+      var main = timeeUsesMain(st);
+      var cur = main ? ((cells && cells[st.id]) || {})[String(day)] : (((subCells && subCells[st.id]) || {})['通所'] || {})[String(day)];
+      cur = (cur === undefined || cur === null) ? '' : String(cur);
+      if (cur !== '' && timeeCount(cur) === null) continue;   /* 記号のマス（休など）は触らない */
+      out.push({ sid: st.id, main: main, division: main ? null : '通所', kind: kind, value: String(need[kind]), cur: cur });
+    }
+    return out;
+  }
+
   function countDaycareByProfession(staff, cells, subCells, days, isNurse, isWork, isVisible) {
     var out = [], d;
     for (d = 1; d <= days; d++) out[d] = { care: 0, nurse: 0, total: 0, careHelp: 0, nurseHelp: 0, totalHelp: 0 };
@@ -1239,7 +1271,7 @@
 
   var api = { computeMetrics: computeMetrics, fteStdByDivision: fteStdByDivision, workFormOf: workFormOf,
     symbolTable: symbolTable, svcMgrNeed: svcMgrNeed, form1Row: form1Row, form1Job: form1Job, form1Kenmu: form1Kenmu, prev3: prev3,
-    tokuteiMonth: tokuteiMonth, tokuteiPeriod: tokuteiPeriod, tokuteiWindows: tokuteiWindows, svcMgrCheck: svcMgrCheck, fullYears: fullYears, prevMonthEnd: prevMonthEnd, countCats: countCats, hasQual: hasQual, qualPctByDivision: qualPctByDivision, qualMinByDivision: qualMinByDivision, countVisitOffDays: countVisitOffDays, countDaycareByProfession: countDaycareByProfession,
+    tokuteiMonth: tokuteiMonth, tokuteiPeriod: tokuteiPeriod, tokuteiWindows: tokuteiWindows, svcMgrCheck: svcMgrCheck, fullYears: fullYears, prevMonthEnd: prevMonthEnd, countCats: countCats, hasQual: hasQual, qualPctByDivision: qualPctByDivision, qualMinByDivision: qualMinByDivision, countVisitOffDays: countVisitOffDays, countDaycareByProfession: countDaycareByProfession, timeeAutoCells: timeeAutoCells, DAY_TOTAL_NEED: DAY_TOTAL_NEED, DAY_NURSE_NEED: DAY_NURSE_NEED,
     TIMEE_NAME_RE: TIMEE_NAME_RE, isTimeeStaff: isTimeeStaff, timeeCount: timeeCount, timeeUsesMain: timeeUsesMain, timeeIsHelp: timeeIsHelp, timeeIsNurse: timeeIsNurse, timeeCountsRow: timeeCountsRow, resolveConsRule: resolveConsRule, CONS_DEFAULT: CONS_DEFAULT };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.ShiftAggregate = api;
