@@ -64,7 +64,7 @@ const KNOWN = [
 ];
 const ent = (data) => ({ data, rev: 1, updatedAt: '2026-12-01T00:00:00Z' });
 const NOV = { cells: { kt1: { '16': '早', '30': '(22' }, kt2: { '20': '有' }, kt3: { '18': '遅' } }, meta: { confirmedAt: 1 } };
-const DEC = { cells: { kt1: { '1': '7)', '2': '日1', '31': '(21' }, kt2: { '3': '日2', '15': '遅' } },
+const DEC = { cells: { kt1: { '1': '7)', '2': '日1', '31': '(22' }, kt2: { '3': '日2', '15': '遅' } },
   subCells: { kt2: { '施設': { '10': '早' } } }, meta: { confirmedAt: 1 } };
 const JAN = { cells: { kt1: { '1': '8)', '5': '早' } } };                                // 未確定（meta なし）
 const BASE = {
@@ -75,7 +75,7 @@ const without = (o, ...ks) => { const c = Object.assign({}, o); ks.forEach((k) =
 const FX = {
   /* 15日締め: 11/16〜12/15 の期間にかかる2か月（夜勤 11/30→12/01 の月またぎ）・今月は12月 */
   twoMonths: { ym: '2026-11', from: '2026-11-16', to: '2026-12-15', cur: '2026-12', known: KNOWN, entries: BASE },
-  /* 月末締め: 12月だけ・12/31 の夜勤の上がりは1月の予定（7)でなく 8)）から取る */
+  /* 月末締め: 12月だけ・12/31 の夜勤「(22」の上がりは1月の予定の 8) から取る（定時 8:00 と同じ・「(21」は定時の 7:00 で止まるため 2026-12-10 に (22 へ） */
   nightCross: { ym: '2026-12', from: '2026-12-01', to: '2026-12-31', cur: '2026-12', known: KNOWN, entries: BASE },
   /* 12/16〜1/15 の期間で1月の予定がまだ無い（12月だけ取り込む・1月は missing） */
   oneMissing: { ym: '2026-12', from: '2026-12-16', to: '2027-01-15', cur: '2026-12', known: KNOWN, entries: without(BASE, 'sched:2027-01:plan') },
@@ -185,6 +185,12 @@ test('受け口の使い方: 前の月以降の予定のある月を全部渡す
   assert.deepEqual(p.missing, ['2027-02']);
   assert.equal(p.confirmed, false);
   assert.deepEqual(new Set(p.staffRows.map((r) => r.staff_id)), new Set(['kt1', 'kt2', 'kt3', 'kt4']));
+});
+test('シフト作成で月をロックした予定（meta.locked）は確定とみなす・ロックを外した月は未確定（2026-12-10 本人指示）', () => {
+  const lk = Object.assign({}, BASE, { 'sched:2027-01:plan': ent(Object.assign({}, JAN, { meta: { locked: true } })) });
+  assert.equal(P.planImport({ entries: lk, knownStaff: KNOWN, todayYm: '2026-12', months: ['2026-11', '2026-12', '2027-01'] }).confirmed, true);
+  const ul = Object.assign({}, BASE, { 'sched:2027-01:plan': ent(Object.assign({}, JAN, { meta: { locked: false } })) });
+  assert.equal(P.planImport({ entries: ul, knownStaff: KNOWN, todayYm: '2026-12', months: ['2026-11', '2026-12', '2027-01'] }).confirmed, false);
 });
 test('今月の形が違えば投げる（受け口は券ごと失敗にする）', () => {
   assert.throws(() => P.planImport({ entries: BASE, knownStaff: [], todayYm: '2026-13', months: ['2026-12'] }));
