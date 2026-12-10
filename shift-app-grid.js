@@ -2,13 +2,13 @@
  * （「['symbols','sync','print']」を、その部品より前に読み終えているはずの部品の名前の並びに置き換える）。
  * 画面のスクリプトは機能ごとの部品（記号・同期・印刷・勤務表）に分かれ、1本ずつ別に動く。前の部品が読めなかった・途中で止まったまま
  * 次の部品が動くと、保存・同期の守り（editlock・synccore）抜きで画面が動きうるので、前の部品が最後まで動いた印がそろわない時は
- * 画面の上に職員向けの1文を出し、ここで止める（保存・同期は始めない）。印は組み立ての印（build.sh の BUILD_ID・"f763cac255f8" を置き換える）で、
+ * 画面の上に職員向けの1文を出し、ここで止める（保存・同期は始めない）。印は組み立ての印（build.sh の BUILD_ID・"8e8ce4feba41" を置き換える）で、
  * 違う組み立ての部品（古い控えとの混ざり）もそろっていないとみなす。そろっていれば何もしない。 */
 (function () {
   var need = ['symbols','sync','print'];
   var have = window.ShiftAppParts || {};
   for (var i = 0; i < need.length; i++) {
-    if (have[need[i]] === 'f763cac255f8') continue;
+    if (have[need[i]] === '8e8ce4feba41') continue;
     var MSG = '画面の部品を読み込めませんでした。通信状況を確かめてから、ページを読み込み直してください。';
     try {
       if (!document.getElementById('shiftParseMissing') && !document.getElementById('shiftPartsMissing')) {
@@ -5714,11 +5714,12 @@
         try { if (window.SUErrors && window.SUErrors.note) window.SUErrors.note('タイミーの自動の数', '開いた時の計算に失敗', 'syncTimeeAuto_'); } catch (e2) {}
         return;
       }
-      if (!writes.length) return;
+      if (!writes.length) return 0;
       try { this.capture('タイミーの数の自動調整'); } catch (e) {}   /* 「元に戻す」で戻せるように */
       for (var w = 0; w < writes.length; w++) this.putCell_(writes[w], writes[w].value);
       var days = writes.map(function (x) { return x.day + '日'; }).filter(function (x, k, a) { return a.indexOf(x) === k; });
       if (this.saveSched(this.layer, this.sched) === true) this.toast('合計が7人を超える日のタイミーの数を減らしました（' + days.join('・') + '）');
+      return writes.length;
     },
     pasteCells: function (changes) {
       if (this.lockGuard()) return;
@@ -7046,6 +7047,8 @@
       document.body.classList.toggle('edit-mode', !!on);
       /* 編集モードに入った時点を無操作タイマーの起点にする（取得・復元・劣化モードの全経路を通る） */
       if (on) { this._lastActivityAt = Date.now(); this._idleWarned = false; }
+      /* 編集モードに入った時（オンにした・再読み込みで戻った・劣化モードの全経路）にタイミーの数の調整を動かす。
+       * 再読み込みで戻る道は描き直さないため、描き直しの頭の呼び出しだけでは動かなかった（2026-12-10 本人の確かめで判明） */
       var tog = document.getElementById('togEdit');
       if (tog) tog.checked = !!on;
       this.updateModeBadge();
@@ -7177,6 +7180,9 @@
           Store.editMode = true;
           self._offlineEdit = false;
           self.setEditModeUI_(true);
+          /* 再読み込みで編集モードに戻った道だけは描き直しが無く、月を開いた時のタイミーの数の調整が動かなかった（2026-12-10 本人の確かめで判明）。
+           * オンにした道（afterAcquire_）と同じく、最新を読み直して描き直す（その中で調整が動く） */
+          try { self.reloadFromStore(); } catch (eR) {}
           self.toast('✎ 編集モードを復元しました');
           return null;
         });
@@ -7851,4 +7857,4 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = { App: App };
 })();
 /* この部品が最後まで動いた印（次の部品と画面の確かめが見る） */
-(window.ShiftAppParts = window.ShiftAppParts || {}).grid = 'f763cac255f8';
+(window.ShiftAppParts = window.ShiftAppParts || {}).grid = '8e8ce4feba41';
