@@ -32,6 +32,9 @@
   /* 手当の自動の数え（kintai-allow.js・2026-12-08 本人指示「カスタム項目で手当を付与」）: 部品がある時だけタブ「手当」を足す（無い時はタブも欄も出さず、今の画面のまま） */
   var AL = window.KintaiAllow || null;
   if (AL) TABS.push('allow');
+  /* 支援の時間（kintai-visits.js・統合 0193・本人指示 2026-12-10）: 部品がある時だけ。タブは常に出す（許可を外した後も前の記録・CSV・終わっていない行の取り消しに届くように） */
+  var VS = window.KintaiVisits || null;
+  if (VS) TABS.push('visit');
   var LS_TAB = 'kintai_tab', LS_YM = 'kintai_ym';
   var gen = 0, view = 'boot', tab = 'home', ym = null, data = null, month = null, shiftInfo = null;
   var selDate = null, selStaff = null, onlyReview = false, role = null, busy = false, editsCache = null;
@@ -394,7 +397,11 @@
     if (KLI) { KLI.syncTabs(tab); KLI.bind(klCtx, function () { if (view === 'app' && KLI.isTab(tab) && !busy && !printAll) paint(); }); }
     else if (tab === 'list' || tab === 'shift') { tab = 'home'; paintTabs(); }
     if (typeof alSyncTab === 'function') alSyncTab();   /* 手当のタブ（kintai-allow.js がある時だけ足す・2026-12-08） */
-    var f = { home: paintHome, day: paintDay, review: paintReview, requests: paintRequests, grid: paintGrid, person: paintPerson, staff: paintStaff, leave: paintLeave, close: paintClose, settings: paintSettings, shaho: paintShaho, allow: function () { return paintAllow(); }, cert: function () { return (typeof CT !== 'undefined' && CT) ? CT.paint(ctCtx()) : ''; } }[tab];
+    var VSx = (typeof VS !== 'undefined' && VS) ? VS : null;   /* 支援の時間（2026-12-10） */
+    var vsOn = !!VSx && VSx.on(rawCfg(), ym);
+    if (VSx) VSx.syncTabs(vsOn || tab === 'visit', tab);
+    if (tab === 'visit' && !VSx) { tab = 'home'; paintTabs(); }
+    var f = { home: paintHome, day: paintDay, review: paintReview, requests: paintRequests, grid: paintGrid, person: paintPerson, staff: paintStaff, leave: paintLeave, close: paintClose, settings: paintSettings, shaho: paintShaho, allow: function () { return paintAllow(); }, cert: function () { return (typeof CT !== 'undefined' && CT) ? CT.paint(ctCtx()) : ''; }, visit: function () { return VSx ? VSx.paint(vsCtx()) : ''; } }[tab];
     var kb = typeof window !== 'undefined' && window.KintaiBoard ? window.KintaiBoard : null;   /* 段B（統合 0130・kintai-board.js）: 申請のタブの下にお知らせと補助項目の申請・締めの画面の上に補助項目の承認待ち（無ければ空） */
     m.innerHTML = bands() + (kb && tab === 'close' ? kb.closeHtml() : '') + (vwT ? vwApi.paint(tab, vwCtx()) : klT ? KLI.paint(tab, klCtx()) : f()) + (kb && tab === 'requests' ? kb.html() : '');
     setInit = tab === 'settings' && $('g-set') ? settingsState() : null;   /* v5 C4: 描いた時の設定の入力（保存していない変更を確かめる） */
@@ -444,6 +451,12 @@
     c.staff = function () { return data && data.staff || []; };
     c.repaint = function () { if (view === 'app' && !busy && !printAll && (tab === 'cert' || tab === 'home')) paint(); };
     return c;
+  }
+  /* ── 支援の時間（kintai-visits.js・統合 0193・2026-12-10）── */
+  function vsCtx() {
+    return { ym: ym, rpc: rpc, okOr: okOr, noDb: noDb, isNetErr: isNetErr, msgOf: msgOf, note: note, esc: esc, wd: wd, toast: toast, pressBusy: pressBusy,
+      locked: isLocked, busy: function () { return busy; },
+      repaint: function () { if (view === 'app' && tab === 'visit' && !busy && !printAll) paint(); } };
   }
   /* ── 今日の人員配置（kintai-staffing.js・2026-11-28・代表者の決定 2026-11-28）: 部品が無い・設定の staffCheck が切の時は何もしない ── */
   var STF = window.KintaiStaffingUI || null;
@@ -4105,6 +4118,7 @@
       if (a === 'tdof') { var o0 = b.getAttribute('data-o') || ''; officeFilter = ['facility', 'visit', 'day'].indexOf(o0) >= 0 ? o0 : ''; paint(); return; }   /* ホームの今日の出勤状況の事業所（日ごとの絞り込みと同じ・2026-11-27） */
       if (a.indexOf('vw-') === 0) { if (typeof VW !== 'undefined' && VW) VW.act(a, b, vwCtx()); return; }   /* 年別・事業所別・休日（2026-11-25） */
       if (a.indexOf('ct-') === 0) { if ((typeof CT !== 'undefined' && CT)) CT.act(a, b, ctCtx()); return; }   /* 資格の期限（2026-11-25） */
+      if (a.indexOf('vs-') === 0) { if (typeof VS !== 'undefined' && VS) VS.act(a, b, vsCtx()); return; }   /* 支援の時間（2026-12-10） */
       if (a.indexOf('sf-') === 0) { if ((typeof STF !== 'undefined' && STF)) STF.act(a, b, stfCtx()); return; }   /* 今日の人員配置（2026-11-28） */
       if (a === 'nt-add') { ntAdd(b.getAttribute('data-sid'), b.getAttribute('data-date'), b.getAttribute('data-kind'), b); return; }   /* v6: 打刻漏れの知らせ */
       if (a === 'nt-void') { ntVoid(b.getAttribute('data-id'), b.getAttribute('data-sid'), b); return; }
@@ -4249,7 +4263,7 @@
     $('g-next').addEventListener('click', function () { if (settingsLeaveOk()) setYm(C.nextYm(ym)); });
     $('g-import').addEventListener('click', function () { if (isLocked()) alert('締めた月は取り込めません。'); else if (settingsLeaveOk()) { dropMonthCaches(); load(true); } });
     /* v5 段5: 上の「読み直す」は申請の一覧と数も捨てて読み直す（反証レビュー 2026-11-21）。月を読み直す受けより先に足し、読み込みの最初の描き直しで新しく読むようにする */
-    $('g-reload').addEventListener('click', function () { reqReset(); reqSumReset(); if (typeof VW !== 'undefined' && VW) VW.drop(); if ((typeof CT !== 'undefined' && CT)) CT.drop(); if ((typeof STF !== 'undefined' && STF)) STF.drop(); });
+    $('g-reload').addEventListener('click', function () { reqReset(); reqSumReset(); if (typeof VW !== 'undefined' && VW) VW.drop(); if ((typeof CT !== 'undefined' && CT)) CT.drop(); if ((typeof STF !== 'undefined' && STF)) STF.drop(); if (typeof VS !== 'undefined' && VS) VS.drop(); });
     $('g-reload').addEventListener('click', function () { if (settingsLeaveOk()) { dropMonthCaches(); load(false); } });
     /* 保存中（busy）は Esc でも閉じない（審査の指摘1） */
     $('g-dlg').addEventListener('cancel', function (e) { if (busy) { e.preventDefault(); return; } if (dirty() && !confirm('保存していない直しがあります。閉じますか？')) e.preventDefault(); else { dlgCtx = null; wipeEnroll(); } });   /* v5 段5: Esc の時はその場で QR と番号を消す（close の知らせは後から届くため） */

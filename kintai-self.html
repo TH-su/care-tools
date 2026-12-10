@@ -14,11 +14,13 @@
 <link rel="preload" as="script" href="kintai-calc.js?v=2026-12-09">
 <link rel="preload" as="script" href="kintai-leave.js?v=2026-11-20.4">
 <link rel="preload" as="script" href="kintai-self-calc.js?v=2026-12-09">
-<link rel="preload" as="script" href="kintai-self.js?v=2026-12-09">
+<link rel="preload" as="script" href="kintai-self.js?v=2026-12-10">
 <link rel="preload" as="script" href="kintai-extras.js?v=2026-11-25">
 <link rel="preload" as="script" href="kintai-board-calc.js?v=2026-12-09">
 <link rel="preload" as="script" href="kintai-self-board.js?v=2026-12-09">
 <link rel="preload" as="script" href="kintai-self-slip.js?v=2026-11-28">
+<link rel="preload" as="script" href="kintai-visit-calc.js?v=2026-12-10">
+<link rel="preload" as="script" href="kintai-self-visit.js?v=2026-12-10">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
 <!-- /su-preload -->
 <title>自分の勤怠</title>
@@ -33,7 +35,7 @@
   ★勤怠の数え方は管理画面と同じ部品（kintai-calc.js の computeMonth・kintai-leave.js）。画面だけで印刷しない。
   ★表示はすべて textContent と部品の組み立て（HTML の代入は使わない）。console は使わない。
 -->
-<link rel="stylesheet" href="kintai-self.css?v=2026-12-09">
+<link rel="stylesheet" href="kintai-self.css?v=2026-12-10">
 </head>
 <body>
 <header class="hdr">
@@ -107,6 +109,7 @@
         <button type="button" class="tab" id="t-leave" data-tab="leave" aria-controls="p-leave">休暇残数（有給）</button>
         <button type="button" class="tab" id="t-req" data-tab="req" aria-controls="p-req">各種申請</button>
         <button type="button" class="tab" id="t-slip" data-tab="slip" aria-controls="p-slip">給与明細</button>
+        <button type="button" class="tab" id="t-visit" data-tab="visit" aria-controls="p-visit" hidden>支援の時間（外の支援）</button>
       </nav>
       <div class="acts sub"><button type="button" class="btn link" id="b-forget">このスマホの登録を外す</button></div>
     </div>
@@ -134,6 +137,12 @@
     <!-- 給与明細（統合 0145・2026-11-28・中身は kintai-self-slip.js が作る・確定済みの本人の明細だけ） -->
     <div class="pane" id="p-slip" hidden>
       <div class="cd" id="slip-box"></div>
+      <div class="nav"><button type="button" class="btn b-menu">メニューへ</button></div>
+    </div>
+
+    <!-- 支援の時間（統合 0193・2026-12-10・中身は kintai-self-visit.js が作る・許可のある人だけ） -->
+    <div class="pane" id="p-visit" hidden>
+      <div class="cd" id="visit-box"></div>
       <div class="nav"><button type="button" class="btn b-menu">メニューへ</button></div>
     </div>
 
@@ -245,11 +254,13 @@
 <script src="kintai-calc.js?v=2026-12-09"></script>
 <script src="kintai-leave.js?v=2026-11-20.4"></script>
 <script src="kintai-self-calc.js?v=2026-12-09"></script>
-<script src="kintai-self.js?v=2026-12-09"></script>
+<script src="kintai-self.js?v=2026-12-10"></script>
 <script src="kintai-extras.js?v=2026-11-25"></script>
 <script src="kintai-board-calc.js?v=2026-12-09"></script>
 <script src="kintai-self-board.js?v=2026-12-09"></script>
 <script src="kintai-self-slip.js?v=2026-11-28"></script>
+<script src="kintai-visit-calc.js?v=2026-12-10"></script>
+<script src="kintai-self-visit.js?v=2026-12-10"></script>
 <script src="su-report.js?v=2026-12-06.2" data-tool="自分の勤怠"></script>
 </body>
 </html>

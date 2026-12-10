@@ -239,3 +239,26 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-vi
 .slip-tot dt:last-of-type, .slip-tot dd:last-of-type { font-weight: 700; border-bottom: 0; }
 #slip-box .empty { color: var(--mut); text-align: center; padding: 12px 0; margin: 4px 0; }
 #slip-box .btn { width: 100%; }
+
+/* ── 支援の時間（kintai-self-visit.js・統合 0193・2026-12-10・文と位置は仮置き）── */
+#visit-box h2 { margin: 0 0 4px; font-size: 1.125rem; }
+#visit-box h3 { margin: 16px 0 6px; font-size: 1rem; }
+.vs-now { margin: 10px 0; padding: 12px; border: 1px solid var(--line); border-radius: 6px; text-align: center; }
+.vs-now.on { border-color: var(--ok); background: var(--ok-l); }
+.vs-state { margin: 0 0 8px; font-weight: 700; font-size: 1.0625rem; font-variant-numeric: tabular-nums; }
+.vs-big { min-height: 64px; font-size: 1.25rem; }
+.vs-sum { display: grid; grid-template-columns: 1fr auto; margin: 0 0 8px; }
+.vs-sum dt, .vs-sum dd { padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.vs-sum dd { margin: 0; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.vs-add { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; }
+.vs-add summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; color: var(--pri); }
+.vs-add input { font-size: 16px; min-height: 44px; }
+.vs-day { margin: 0 0 8px; }
+.vs-dh { margin: 0; padding: 4px 8px; background: var(--bar); color: var(--bar-tx); font-variant-numeric: tabular-nums; }
+.vs-list { list-style: none; margin: 0; padding: 0; }
+.vs-list li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 8px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.vs-list .vs-t { font-weight: 700; }
+.vs-list .vs-l { color: var(--mut); }
+.vs-list .tag { margin: 0; }
+.vs-list .btn { margin-left: auto; min-height: 44px; }
+#visit-box .empty { color: var(--mut); text-align: center; padding: 12px 0; margin: 4px 0; }
