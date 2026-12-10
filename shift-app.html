@@ -2,19 +2,19 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-M1/nuG8ITtrv7PNLjRjyy2/HSkWQzPwk1js4iZinl+c='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-1wnc4BTG6yS8qYY8VyjhHSV0zPZjff1J5gmFl0c3mps='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
-<link rel="preload" as="script" href="su-facility.js?v=2026-12-08.2">
+<link rel="preload" as="script" href="su-facility.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-kv.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-kv-shadow.js?v=2026-11-16">
-<link rel="preload" as="script" href="shift-parse.js?v=19f35d8f693a">
-<link rel="preload" as="script" href="shift-app-symbols.js?v=af9217d3b5b3">
-<link rel="preload" as="script" href="shift-app-sync.js?v=b6af6b2cee6a">
-<link rel="preload" as="script" href="shift-app-print.js?v=f7985f202f11">
-<link rel="preload" as="script" href="shift-app-grid.js?v=7772e58b40ee">
+<link rel="preload" as="script" href="shift-parse.js?v=41d36d66c8dd">
+<link rel="preload" as="script" href="shift-app-symbols.js?v=93d044c350b9">
+<link rel="preload" as="script" href="shift-app-sync.js?v=19b8bb647626">
+<link rel="preload" as="script" href="shift-app-print.js?v=143849b68328">
+<link rel="preload" as="script" href="shift-app-grid.js?v=106512e23f7f">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
 <!-- /su-preload -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, user-scalable=yes">
@@ -395,7 +395,6 @@ tfoot input.need { width: 30px; text-align: center; border: 1px solid var(--g3);
   font-size: 0.6875rem; padding: 1px; }
 tfoot input.need.ovr { background: var(--hl); border-color: var(--warn); font-weight: 700; }
 tfoot input.monthneed { width: 44px; background: #e8f1fb; border-color: var(--blue); font-weight: 700; }
-tr.timeeneed td.tn-short { color: var(--red); font-weight: 800; } tr.timeeneed td.tn-ok { color: var(--ok); }
 td.remain-ok { color: var(--ok); } td.remain-zero { color: var(--g4); } td.remain-minus { color: #fff; background: var(--red) !important; }
 
 #metricsBar { display: flex; gap: 10px; flex-wrap: wrap; padding: 8px 2px; }
@@ -599,10 +598,10 @@ html.su-field #frdCSV { display: none !important; }
 <script src="su-errors.js?v=2026-11-21"></script>
 <script src="su-dialog.js?v=2026-11-14.2"></script>
 <script src="su-perf.js?v=2026-12-06.2"></script>
-<script src="su-facility.js?v=2026-12-08.2"></script>
+<script src="su-facility.js?v=2026-12-06"></script>
 <script src="su-kv.js?v=2026-12-06"></script>
 <script src="su-kv-shadow.js?v=2026-11-16"></script>
-<script src="shift-parse.js?v=19f35d8f693a"></script>
+<script src="shift-parse.js?v=41d36d66c8dd"></script>
 </head>
 <body>
 <!-- 見出しの型（care-tools の共通の型 topbar・過去シフト・アナライザと同じ名前）。印だけで、この画面の見た目は #toolbar の指定のまま（2026-12-06） -->
@@ -979,10 +978,10 @@ html.su-field #frdCSV { display: none !important; }
     <button id="frdCSV" class="act">CSVダウンロード（Shift-JIS）</button>
   </div>
 </dialog>
-<script src="shift-app-symbols.js?v=af9217d3b5b3" defer></script>
-<script src="shift-app-sync.js?v=b6af6b2cee6a" defer></script>
-<script src="shift-app-print.js?v=f7985f202f11" defer></script>
-<script src="shift-app-grid.js?v=7772e58b40ee" defer></script>
+<script src="shift-app-symbols.js?v=93d044c350b9" defer></script>
+<script src="shift-app-sync.js?v=19b8bb647626" defer></script>
+<script src="shift-app-print.js?v=143849b68328" defer></script>
+<script src="shift-app-grid.js?v=106512e23f7f" defer></script>
 <script>
 /* シフト作成の部品がそろったかの確かめ（2026-12-07）。build.sh が4つの部品の <script src … defer> のすぐ後に、画面の中のスクリプトとして入れる。
  * 部品は defer で読む（ページを読み終えた後・DOMContentLoaded の前に、並べた順で動く）ので、確かめは DOMContentLoaded まで待つ
@@ -995,7 +994,7 @@ html.su-field #frdCSV { display: none !important; }
     var need = ['symbols', 'sync', 'print', 'grid'];
     var have = window.ShiftAppParts || {};
     for (var i = 0; i < need.length; i++) {
-      if (have[need[i]] === '00d80cd75942') continue;
+      if (have[need[i]] === 'ad4ba053ca88') continue;
       try {
         if (document.getElementById('shiftParseMissing') || document.getElementById('shiftPartsMissing')) return;
         var box = document.createElement('div');

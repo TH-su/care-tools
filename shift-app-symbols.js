@@ -677,13 +677,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     return { cells: cells, report: report };
   }
 
-  /* 事業所の定休日の曜日（施設情報の closedWeekdays・取れなければ既定）。画面のタイミー介の不足が休みの曜日を空にするのに使う（2026-12-10） */
-  function closedWeekdays(division) {
-    var m = closedWeekdaysMap();
-    if (m && Object.prototype.hasOwnProperty.call(m, division)) return m[division];
-    return DEFAULT_CLOSED_WEEKDAYS[division] || [];
-  }
-  var api = { autoAssign: autoAssign, NIGHT_CYCLE: NIGHT_CYCLE, closedWeekdays: closedWeekdays };
+  var api = { autoAssign: autoAssign, NIGHT_CYCLE: NIGHT_CYCLE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.ShiftAutoAssign = api;
 })();
@@ -1260,4 +1254,4 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   if (typeof window !== 'undefined') window.ShiftFreee = api;
 })();
 /* この部品が最後まで動いた印（次の部品と画面の確かめが見る） */
-(window.ShiftAppParts = window.ShiftAppParts || {}).symbols = '00d80cd75942';
+(window.ShiftAppParts = window.ShiftAppParts || {}).symbols = 'ad4ba053ca88';
