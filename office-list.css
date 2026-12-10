@@ -143,6 +143,9 @@
   .kl-shift thead .kl-sticky{background:var(--th);z-index:3}
   .kl-shift thead tr:first-child th{position:sticky;top:0;z-index:2}
   .kl-shift thead tr:first-child th.kl-sticky{z-index:4}
+  /* 職員と番号・有給の表も、横に送った時に氏名の列を左に残す（本人指示 2026-12-10） */
+  .kl-pin tr>:first-child{position:sticky;left:0;z-index:1;background:var(--card);box-shadow:1px 0 0 var(--line)}
+  .kl-pin thead tr>:first-child{background:var(--th);z-index:3}
 }
 /* 左のメニューの線の絵（su-office-look.css と同じ作り・自前の絵） */
 @media screen {
