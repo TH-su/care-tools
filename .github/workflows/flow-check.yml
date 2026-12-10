@@ -132,6 +132,10 @@ jobs:
         if: success() || failure()
         run: node check/kintai_self_guard_e2e.mjs
 
+      - name: 支援の時間（外の支援の開始・終了と事務所の合計）を通す（check/kintai_visit_e2e.mjs・2026-12-10 本人指示）
+        if: success() || failure()
+        run: node check/kintai_visit_e2e.mjs
+
       - name: 画面の写し（架空データ）を成果物として残す
         if: failure()
         uses: actions/upload-artifact@v4

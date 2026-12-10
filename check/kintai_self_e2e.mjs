@@ -130,8 +130,8 @@ try {
   t('送る時には住所に番号が無い', st.hashAtSend.every((h) => h === ''), st.hashAtSend);
   t('表示名が出る（「さん」を重ねない）', (await page.textContent('#who')) === '表示 架空 さんの勤怠', await page.textContent('#who'));
   t('タブの印が無い時はメニューで開く（画面の名前「メニュー」・何も読まない）', (await vis(page, '#p-menu')) && (await page.textContent('#scr')) === 'メニュー' && !st.bodies.some((b) => b.op === 'month'));
-  const mb = await page.evaluate(() => Array.from(document.querySelectorAll('#p-menu .tab')).map((b) => { const r = b.getBoundingClientRect(); return Math.round(r.height) + 'x' + Math.round(r.width); }));
-  t('メニューは全幅のボタン4つ（高さ 52px 以上）', mb.length === 4 && mb.every((x) => +x.split('x')[0] >= 52 && +x.split('x')[1] >= 300), mb);
+  const mb = await page.evaluate(() => Array.from(document.querySelectorAll('#p-menu .tab:not([hidden])')).map((b) => { const r = b.getBoundingClientRect(); return Math.round(r.height) + 'x' + Math.round(r.width); }));
+  t('メニューは全幅のボタン4つ（高さ 52px 以上・許可の無い人に支援の時間は隠れている）', mb.length === 4 && mb.every((x) => +x.split('x')[0] >= 52 && +x.split('x')[1] >= 300), mb);
   await shot(page, 'menu');
   await goTab(page, 'days');
 

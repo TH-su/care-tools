@@ -28,7 +28,7 @@ const code = S.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
 t('画面: HTML の代入を使わない（innerHTML・insertAdjacentHTML・outerHTML なし）', !/innerHTML|insertAdjacentHTML|outerHTML|document\.write/.test(code));
 t('画面: 端末に残さない・console なし', !/localStorage|sessionStorage|indexedDB|console\./.test(code));
 t('画面: 受け口の op は payslips と payslip だけ', (code.match(/callFn\('([a-z_]+)'/g) || []).sort().join() === ["callFn('payslip'", "callFn('payslips'"].join());
-t('つなぎ: タブに slip・閉じる時に reset・開いた時に start', /var TABS = \['days', 'leave', 'req', 'slip'\];/.test(J) && /window\.KintaiSelfSlip\.reset\(\)/.test(J) && /window\.KintaiSelfSlip\.start\(/.test(J) && /window\.KintaiSelfSlip\.load\(\)/.test(J));
+t('つなぎ: タブに slip・閉じる時に reset・開いた時に start', /var TABS = \['days', 'leave', 'req', 'slip'(, 'visit')?\];/.test(J) && /window\.KintaiSelfSlip\.reset\(\)/.test(J) && /window\.KintaiSelfSlip\.start\(/.test(J) && /window\.KintaiSelfSlip\.load\(\)/.test(J));
 t('HTML: タブのボタン「給与明細」と枠・部品を ?v= つきで読む', /id="t-slip" data-tab="slip" aria-controls="p-slip">給与明細</.test(H) && /id="p-slip" hidden/.test(H) && /<script src="kintai-self-slip\.js\?v=\d{4}-\d{2}-\d{2}[^"]*"><\/script>/.test(H));
 /* 2026-12-09: 上の4つのタブをメニューの全幅のボタンに変えた（本人指示「freee勤怠管理Plus の従業員画面に寄せる」）ので、タブの4列の代わりにメニューのボタンの高さを見る。押す行の高さの下限は変えない */
 t('見た目: メニューのボタンは全幅で 52px・押す行は 48px 以上', /\.mbtn, \.menu \.tab \{ display: block; width: 100%; min-height: 52px;/.test(C) && /\.slip-row \{[^}]*min-height: (4[89]|5\d)px/.test(C));
