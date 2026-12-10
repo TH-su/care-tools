@@ -1260,4 +1260,4 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   if (typeof window !== 'undefined') window.ShiftFreee = api;
 })();
 /* この部品が最後まで動いた印（次の部品と画面の確かめが見る） */
-(window.ShiftAppParts = window.ShiftAppParts || {}).symbols = '1b274dd583a7';
+(window.ShiftAppParts = window.ShiftAppParts || {}).symbols = 'f763cac255f8';
