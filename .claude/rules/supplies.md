@@ -4,6 +4,8 @@ paths:
   - "su-facility.js"
   - "check/facility-secret-check.mjs"
   - "check/unit/facility_secret_check_test.js"
+  - "check/unit/facility_values_test.js"
+  - "facility-profile.sample.json"
 ---
 # 消耗品管理の明細の登録番号と税率ごとの合計 の決まり（CLAUDE.md から移した・文は一字一句そのまま・2026-12-11）
 

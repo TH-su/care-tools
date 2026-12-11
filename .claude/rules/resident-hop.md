@@ -10,6 +10,7 @@ paths:
   - "moushiokuri-viewer*"
   - "training-plan*"
   - "care-meeting*"
+  - "check/score-calc.mjs"
 ---
 # 入居者を軸にした行き来（この方の画面：） の決まり（CLAUDE.md から移した・文は一字一句そのまま・2026-12-11）
 

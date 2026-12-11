@@ -5,6 +5,7 @@ paths:
   - "check/unit/admission_docs_live_test.js"
   - "staff-master*"
   - "admission-flow*"
+  - "shadow-check*"
 ---
 # 職員マスタ・入居申込・調整の添付書類 の決まり（CLAUDE.md から移した・文は一字一句そのまま・2026-12-11）
 

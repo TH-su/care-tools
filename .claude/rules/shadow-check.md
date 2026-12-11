@@ -14,6 +14,8 @@ paths:
   - "su-stf.js"
   - "su-sup.js"
   - "su-weight-live.js"
+  - "/index.html"
+  - "su-cutover-gate.css"
 ---
 # 写しの見比べの切り替える前の確かめの表と本番の健康 の決まり（CLAUDE.md から移した・文は一字一句そのまま・2026-12-11）
 
