@@ -132,7 +132,7 @@ try {
     ok(errs.length === 0, '画面の例外 0（事務所）');
     ok(!/版 20\d\d-/.test(html) && /番号は管理者のログインで出します/.test(html), '3. 事務所のログインでは版の番号を出さない');
     const an = row(rows, '過去シフト分析');
-    ok(/古い版/.test(an.fix.join()) && !/2026-10-06/.test(an.line), '3. 古い版の食い違いは事務所にも出る（番号は行に出さない）');
+    ok(/古い版/.test(an.fix.join()) && html.indexOf('2026-10-06') < 0 && html.indexOf('2026-10-17.1') < 0, '3. 古い版の食い違いは事務所にも出る（公開中の版の番号は行にも畳んだ直し方にも出さない）');
   }
   {
     const { rows, errs } = await run({ status: 'ok', role: 'field', mfa: false }, '');

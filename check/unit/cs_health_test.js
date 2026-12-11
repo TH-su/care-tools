@@ -65,8 +65,12 @@ console.log('\n— 1. 判定 —');
   t('計画書: readRole on・ログインしていない → 読めない・食い違い', d.read === 'no' && d.issues.length === 1 && /ログインしていない/.test(d.issues[0].staff), d);
   const e = J('tp', ping({ ok: true, server: 'silverunix-training', codeVersion: '2026-10-29.1', readRole: 'on' }), UNK);
   t('計画書: readRole on・ログインを確かめられない → 確かめられない（食い違いにしない）', e.read === 'unknown' && e.issues.length === 0 && e.mark === 'part', e);
-  const f = J('adm', ping(Object.assign({ readRole: 'on', switched: true }, base)), FIELD);
-  t('入居申込・調整: 切り替えた後（switched）は食い違いにしない', f.switched === true && f.read === 'na' && f.write === 'na' && f.issues.length === 0 && f.mark === 'ok', f);
+  const f = J('adm', ping(Object.assign({ readRole: 'off', switched: true }, base)), OFFICE);
+  t('入居申込・調整: 切り替えた後（switched）は保存しないことを食い違いにしない（書く 使いません・✓）', f.switched === true && f.read === 'yes' && f.write === 'na' && f.issues.length === 0 && f.mark === 'ok', f);
+  const f2 = J('adm', ping(Object.assign({ readRole: 'on', switched: true }, base)), FIELD);
+  t('入居申込・調整: 切り替えた後でも読み取りの確かめは見る（現場のアカウントは読めない食い違い）', f2.switched === true && f2.read === 'no' && f2.issues.length === 1, f2);
+  const f3 = J('master', ping({ ok: true, role: 'field', readRole: 'off', switched: true }));
+  t('入居者マスタ: 切り替えた後でも現場用の合言葉は食い違い（ほかの画面がまだ使う）', f3.switched === true && f3.issues.length === 1 && /事務所用でない/.test(f3.issues[0].staff), f3);
   const g = J('adm', ping({ ok: false, error: 'unauthorized' }));
   t('入居申込・調整: 合言葉違い', g.mark === 'ng' && /合言葉が合っていない/.test(g.issues[0].staff), g);
 }
@@ -77,6 +81,8 @@ console.log('\n— 1. 判定 —');
   t('入居者マスタ: 現場用の合言葉は 読む 一部・書く できない・食い違い', b.read === 'part' && b.write === 'no' && b.issues.length === 1 && /事務所用でない/.test(b.issues[0].staff), b);
   const c = J('master', ping({ ok: true, role: 'full', readRole: 'on' }), FIELD);
   t('入居者マスタ: readRole on・現場のアカウントは読めない', c.read === 'no' && c.write === 'yes' && c.issues.length === 1, c);
+  const c2 = J('master', ping({ ok: true, role: 'field', readRole: 'on' }), FIELD);
+  t('入居者マスタ: 現場用の合言葉は読み取りの確かめの対象外（「ログインし直して」を出さない）', c2.read === 'part' && c2.issues.length === 1 && !/ログインし直して/.test(c2.issues[0].staff), c2);
   const d = J('master', ping({ ok: false, error: '認証エラー' }));
   t('入居者マスタ: 認証エラーは合言葉違い', d.mark === 'ng' && d.read === 'no', d);
 }
@@ -87,6 +93,7 @@ console.log('\n— 1. 判定 —');
   t('家族構成図: 見るだけの合言葉は 書く できない・食い違い', b.read === 'yes' && b.write === 'no' && /見るだけ/.test(b.issues[0].staff), b);
   const c = J('geno', ping({ ok: true, auth: 'ok', role: 'full', codeVersion: '2026-10-06' }));
   t('家族構成図: 版が下限より古い → 食い違い（古い版）', c.mark === 'ng' && c.issues.length === 1 && /古い版/.test(c.issues[0].staff) && /2026-11-03\.1/.test(c.issues[0].admin), c);
+  t('家族構成図: 管理者向けの文にも公開中の版の番号を入れない（番号は管理者の時だけ行に出す）', JSON.stringify(c.issues).indexOf('2026-10-06') < 0, c.issues);
   const d = J('geno', ping(null, 403));
   t('家族構成図: 本当の 403 は合言葉違い', d.mark === 'ng' && d.read === 'no', d);
   const e = J('analyzer', ping({ ok: true, server: 'shiftanalyzer-gas', role: 'ro', codeVersion: '2026-11-03.2' }));
@@ -202,12 +209,24 @@ function pingBox(answer) {
   t('確かめている間に設定が変わったら古い結果を捨てる（wizGen）', /var gen=wizGen/.test(run) && /if\(gen!==wizGen\) return;/.test(run), '');
   t('設定を保存し直したら古い結果を消す', /function wizRefresh\(\)\{[^\n]*csHealthClear_\(\)/.test(src), '');
   t('結果を記録に回す時も合言葉・答えを入れない（note は場所の名前と種類だけ）', /SUErrors\.note\('接続を確かめる', e && e\.code \|\| 'error'\)/.test(run), '');
+  t('ログインだけで使えるかの確かめが出そろってから対象を決める（画面を開いてすぐ押しても切り替え済みの系統を確かめない）', /Promise\.resolve\(wizLiveAll\)[\s\S]*var list=csHealthTargets_\(\)/.test(run) && /wizLiveAll = Promise\.all\(all\);/.test(cut('wizLiveStart')), '');
+  t('ログインだけで使えると後から分かったら古い結果を消す', /wizLive\[id\]=true; wizRender\(\); csLiveApply_\(\); csHealthClear_\(\);/.test(cut('wizLiveStart')), '');
+  t('ログインの確かめは10秒で打ち切る（ボタンが戻らない道を作らない）', /ok\(\{ ok:null, role:'' \}\); \}, 10000\)/.test(cut('csHealthLogin_')), '');
   t('ログインだけで使える系統は確かめない', /!wizLive\[s\.id\]/.test(cut('csHealthTargets_')), '');
   t('ボタンの名前は「接続を確かめる」', /id="csHealthRun" type="button">接続を確かめる<\/button>/.test(src), '');
   t('枠は初めは隠し、端末の用途とログインの止めを通った後だけ出す', /id="csHealth" hidden>/.test(src) && /function startApp_\(\)\{[\s\S]*\$\('csHealth'\)\.hidden=false;/.test(src), '');
   t('印刷に出さない', /@media print \{ #csHealth \{ display: none !important; \} \}/.test(src), '');
   t('食い違いは ⚠ の1文と、畳んだ「管理者向けの直し方」で出す', /'⚠ '\+it\.staff/.test(run) && /'管理者向けの直し方'/.test(run), '');
-  t('職員向けの文に GAS・デプロイ・トークンの語を入れない', (src.match(/issue\('([^']*)'/g) || []).every(s => !/GAS|デプロイ|トークン/.test(s)), '');
+  {
+    const cases = [{ reach: 'offline', msg: 'x' }, { reach: 'foreign' }, { reach: 'notoken' }, ping({ ok: false, error: 'unauthorized' }), ping({ ok: false, error: '認証エラー' }),
+      ping({ ok: true, server: 'silverunix-admission' }), ping({ ok: true, role: 'field', readRole: 'off' }), ping({ ok: true, auth: 'ok', role: 'view', codeVersion: '2026-11-03.1' }),
+      ping({ ok: true, auth: 'ok', role: 'full', codeVersion: '2026-01-01' }), ping({ ok: true, server: 'shiftanalyzer-gas', role: 'rw', codeVersion: '2026-01-01' }),
+      ping({ ok: true, server: 'silverunix-training', codeVersion: '2026-10-29.1', readRole: 'on' }), ping({ ok: true, role: 'full', readRole: 'on' })];
+    const staff = [];
+    ['ws', 'adm', 'tp', 'master', 'msk', 'geno', 'analyzer', 'med'].forEach(id => cases.forEach(c => [OFFICE, FIELD, OUT].forEach(L => J(id, c, L).issues.forEach(i => staff.push(i.staff)))));
+    const bad = staff.filter(x => /GAS|デプロイ|トークン|READ_ROLE|codeVersion/.test(x));
+    t('職員向けの文に GAS・デプロイ・トークンの語を入れない（全部の分岐の文 ' + staff.length + ' 件）', staff.length > 30 && bad.length === 0, bad.slice(0, 3));
+  }
 
   console.log('\n' + (fail ? '✗ ' : '✓ ') + '接続を確かめる: 合格 ' + pass + ' / 不合格 ' + fail);
   process.exit(fail ? 1 : 0);

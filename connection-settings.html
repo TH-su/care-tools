@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-8ZTMDLZ0cPcIeKGPoAeqUcxo6iuBOYNI2Jp9PGMDP74='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-nx8jiS8unmZuGSPbBfGwy5rFSHwmW9SndIPNbPMMADw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -1120,18 +1120,20 @@ function csWeightLive_(){
     }).then(function(v){ return v===true; }, function(){ return false; });
   }catch(e){ return Promise.resolve(false); }
 }
+var wizLiveAll = null;   /* ログインだけで使えるかの確かめが全部出そろう Promise（「接続を確かめる」が対象を決める前に待つ・2026-12-12） */
 function wizLiveStart(){
-  var used={};                             /* 案内に出す段の系統と、施設で使うアプリの系統だけ（使わないアプリは確かめない） */
+  var used={}, all=[];                             /* 案内に出す段の系統と、施設で使うアプリの系統だけ（使わないアプリは確かめない） */
   wizSteps_().forEach(function(st){ (st.sys||[]).forEach(function(id){ used[id]=true; }); });
   Object.keys(WIZ_LIVE_CHECKS).forEach(function(id){ if(csAppUsed_(id)) used[id]=true; });
   Object.keys(WIZ_LIVE_CHECKS).forEach(function(id){
     if(!used[id]) return;
     var late=new Promise(function(ok){ setTimeout(function(){ ok(false); }, 10000); });
-    Promise.race([Promise.resolve().then(WIZ_LIVE_CHECKS[id]), late]).then(function(v){
+    all.push(Promise.race([Promise.resolve().then(WIZ_LIVE_CHECKS[id]), late]).then(function(v){
       if(v!==true) return;
-      wizLive[id]=true; wizRender(); csLiveApply_();
-    }, function(e){ try{ if(window.SUErrors && SUErrors.note) SUErrors.note('初回の案内: ログインで使えるかの確かめ', e && e.code || 'error'); }catch(x){} });
+      wizLive[id]=true; wizRender(); csLiveApply_(); csHealthClear_();   /* 「接続を確かめる」の結果に、切り替え済みの系統を残さない */
+    }, function(e){ try{ if(window.SUErrors && SUErrors.note) SUErrors.note('初回の案内: ログインで使えるかの確かめ', e && e.code || 'error'); }catch(x){} }));
   });
+  wizLiveAll = Promise.all(all);
 }
 /* 系統ごとの答えの見分け（純関数）。'ok'＝合言葉が通った／'limited'＝通ったが事務所用の合言葉ではない／'readonly'＝通ったが読むだけの合言葉／'ng'＝合言葉が違う／
    'wrong'＝別のアプリの接続先／'unknown'＝確かめられない。印は各 GAS の ping の答え（統合同期の「別アプリ」は syncTargetVerdict と同じ物差し） */
@@ -1327,10 +1329,11 @@ function csHealthJudge_(id, title, r, login){
     if(!out.ver) out.verNote='受け口が版の番号を返しませんでした（古い版の可能性があります）';
     else if(CS_VER_NEED[id] && !csVerAtLeast_(out.ver, CS_VER_NEED[id]))
       issue(title+'の受け口が古い版のままです。管理者に伝えてください。',
-            title+'の受け口の公開中の版（'+out.ver+'）は、新しい保存先への切り替えに要る版（'+CS_VER_NEED[id]+'）より古いです。正本のコードを貼り直して、デプロイを新しいバージョンで更新してください。');
+            title+'の受け口の公開中の版は、新しい保存先への切り替えに要る版（'+CS_VER_NEED[id]+'）より古いです（公開中の版の番号は、管理者でログインすると上の行に出ます）。正本のコードを貼り直して、デプロイを新しいバージョンで更新してください。');
   }
-  /* 切り替えた後の受け口は読み書きの元ではない（食い違いにしない） */
-  if(j && j.switched===true){ out.read='na'; out.write='na'; out.switched=true; out.mark=out.issues.length ? 'ng' : 'ok'; return out; }
+  /* 切り替えた後（switched）の受け口は保存を断るが、それは食い違いにしない。合言葉の種類と読み取りの確かめは、
+     切り替えた後も受け口が使う場面（入居者マスタの入院・退院の送り・入居申込・調整の添付書類など）があるので今までどおり見る */
+  if(j && j.switched===true) out.switched=true;
   /* 書けるか: 受け口が答えた合言葉の種類から判断する（書く要求は送らない） */
   if(v==='limited'){
     out.read='part'; out.write='no';
@@ -1346,8 +1349,9 @@ function csHealthJudge_(id, title, r, login){
     else if(id==='msk' || id==='med') out.write='na';  /* 申送ビューア・薬学管理の受け口は読むだけ */
     else out.write='yes';
   }
+  if(out.switched) out.write='na';
   /* 読めるか: 受け口が「読む時にログインの役割を確かめる」（readRole:'on'）と答えた系統は、事務所・管理者でログインしている時だけ読める */
-  if(j && j.readRole==='on' && out.read!=='no'){
+  if(j && j.readRole==='on' && v==='ok'){   /* 受け口がログインの役割を確かめるのは事務所用の合言葉の時だけ（現場用の合言葉は対象外） */
     if(L.ok===true && (L.role==='admin' || L.role==='office')){ /* 読める */ }
     else if(L.ok===true && L.role==='field'){ out.read='no';
       issue('今のログインでは'+title+'を読めません。事務所・管理者のアカウントでログインし直してください。',
@@ -1378,6 +1382,10 @@ function csHealthPing_(s){
 }
 /* ログインの役割（この画面を開いている間だけ・端末に書かない） */
 function csHealthLogin_(){
+  var late=new Promise(function(ok){ setTimeout(function(){ ok({ ok:null, role:'' }); }, 10000); });   /* ログインの通信が止まっても確かめを止めない */
+  return Promise.race([csHealthLoginRaw_(), late]);
+}
+function csHealthLoginRaw_(){
   try{
     if(!window.SUAuth || typeof SUAuth.check!=='function') return Promise.resolve({ ok:null, role:'' });
     return Promise.resolve(SUAuth.check()).then(function(st){
@@ -1396,26 +1404,29 @@ function csHealthLine_(res, isAdmin){
   var ver = res.ver ? (isAdmin ? '版 '+res.ver : '版は確かめました（番号は管理者のログインで出します）')
                     : (res.verNote || '版は確かめられません');
   if(res.reach==='none') return '接続先がまだ入っていません（このアプリをこの端末で使わないなら、空欄のままで構いません）';
-  if(res.switched) return 'つながる：'+CS_CAN.yes+'／'+ver+'／新しい保存先へ切り替え済みです（この受け口は読み書きの元ではありません）';
-  return 'つながる：'+(res.reach==='ok' ? CS_CAN.yes : (res.reach==='no' ? CS_CAN.no : CS_CAN.unknown))+'／'+ver+
+  return (res.switched ? '新しい保存先へ切り替え済み（この受け口へは保存しません）／' : '')+'つながる：'+(res.reach==='ok' ? CS_CAN.yes : (res.reach==='no' ? CS_CAN.no : CS_CAN.unknown))+'／'+ver+
          '／読む：'+CS_CAN[res.read]+'／書く：'+CS_CAN[res.write];
 }
 function csHealthClear_(){ var o=$('csHealthOut'); if(o) o.textContent=''; }
 function csHealthRun_(btn){
   var gen=wizGen, out=$('csHealthOut');
-  var list=csHealthTargets_();
   csHealthClear_();
-  if(!list.length){ out.appendChild(el('li', null, '確かめる系統がありません（Google の受け口を使うアプリがこの端末に入っていません）。')); return; }
   btn.disabled=true; btn.textContent='確かめています…';
-  csHealthLogin_().then(function(login){
-    return Promise.all(list.map(function(s){
-      return csHealthPing_(s).then(null, function(){ return { reach:'offline' }; }).then(function(r){ return { s:s, res:csHealthJudge_(s.id, s.title, r, login) }; });
-    })).then(function(rows){ return { login:login, rows:rows }; });
+  /* ログインだけで使えるかの確かめ（最長10秒）が出そろってから対象を決める（押したのが画面を開いてすぐでも、切り替え済みの系統を確かめない） */
+  Promise.resolve(wizLiveAll).then(null, function(){}).then(function(){
+    var list=csHealthTargets_();
+    if(!list.length) return { login:{ ok:null, role:'' }, rows:[], none:true };
+    var loginP=csHealthLogin_();
+    return Promise.all([loginP].concat(list.map(function(s){ return csHealthPing_(s).then(null, function(){ return { reach:'offline' }; }); }))).then(function(a){
+      var login=a[0];
+      return { login:login, rows:list.map(function(s, i){ return { s:s, res:csHealthJudge_(s.id, s.title, a[i+1], login) }; }) };
+    });
   }).then(function(all){
     btn.disabled=false; btn.textContent='接続を確かめる';
     if(gen!==wizGen) return;   // 確かめている間に設定が変わった＝古い結果は出さない
     var isAdmin = all.login.ok===true && all.login.role==='admin';
     csHealthClear_();
+    if(all.none){ out.appendChild(el('li', null, '確かめる系統がありません（Google の受け口を使うアプリがこの端末に入っていません）。')); return; }
     var ng=0;
     all.rows.forEach(function(x){
       var res=x.res;
