@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-nx8jiS8unmZuGSPbBfGwy5rFSHwmW9SndIPNbPMMADw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-AEX2uNfGgPMYlVHtw3o+I2rpT1mJGmjiPRVCT2KrdJY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -1120,7 +1120,8 @@ function csWeightLive_(){
     }).then(function(v){ return v===true; }, function(){ return false; });
   }catch(e){ return Promise.resolve(false); }
 }
-var wizLiveAll = null;   /* ログインだけで使えるかの確かめが全部出そろう Promise（「接続を確かめる」が対象を決める前に待つ・2026-12-12） */
+var wizLiveAll = null;
+var wizLiveUnsure = {};   /* ログインだけで使えるかを時間切れ・例外で確かめられなかった系統（「接続を確かめる」で ✓ にしない・印は今までどおり付けない） */   /* ログインだけで使えるかの確かめが全部出そろう Promise（「接続を確かめる」が対象を決める前に待つ・2026-12-12） */
 function wizLiveStart(){
   var used={}, all=[];                             /* 案内に出す段の系統と、施設で使うアプリの系統だけ（使わないアプリは確かめない） */
   wizSteps_().forEach(function(st){ (st.sys||[]).forEach(function(id){ used[id]=true; }); });
@@ -1128,10 +1129,12 @@ function wizLiveStart(){
   Object.keys(WIZ_LIVE_CHECKS).forEach(function(id){
     if(!used[id]) return;
     var late=new Promise(function(ok){ setTimeout(function(){ ok(false); }, 10000); });
-    all.push(Promise.race([Promise.resolve().then(WIZ_LIVE_CHECKS[id]), late]).then(function(v){
+    var settled=false;
+    all.push(Promise.race([Promise.resolve().then(WIZ_LIVE_CHECKS[id]).then(function(v){ settled=true; return v; }), late]).then(function(v){
+      if(!settled) wizLiveUnsure[id]=true;
       if(v!==true) return;
-      wizLive[id]=true; wizRender(); csLiveApply_(); csHealthClear_();   /* 「接続を確かめる」の結果に、切り替え済みの系統を残さない */
-    }, function(e){ try{ if(window.SUErrors && SUErrors.note) SUErrors.note('初回の案内: ログインで使えるかの確かめ', e && e.code || 'error'); }catch(x){} }));
+      wizLive[id]=true; wizRender(); csLiveApply_(); csHealthStale_();   /* 「接続を確かめる」の結果に、切り替え済みの系統を残さない */
+    }, function(e){ wizLiveUnsure[id]=true; try{ if(window.SUErrors && SUErrors.note) SUErrors.note('初回の案内: ログインで使えるかの確かめ', e && e.code || 'error'); }catch(x){} }).then(null, function(){}));   /* 描き直しが例外を投げても、ほかの確かめを待たずに決着させない */
   });
   wizLiveAll = Promise.all(all);
 }
@@ -1349,7 +1352,7 @@ function csHealthJudge_(id, title, r, login){
     else if(id==='msk' || id==='med') out.write='na';  /* 申送ビューア・薬学管理の受け口は読むだけ */
     else out.write='yes';
   }
-  if(out.switched) out.write='na';
+  if(out.switched && v==='ok') out.write='na';   /* ふだんの保存は新しい保存先へ（合言葉の種類による「できません」はそのまま出す） */
   /* 読めるか: 受け口が「読む時にログインの役割を確かめる」（readRole:'on'）と答えた系統は、事務所・管理者でログインしている時だけ読める */
   if(j && j.readRole==='on' && v==='ok'){   /* 受け口がログインの役割を確かめるのは事務所用の合言葉の時だけ（現場用の合言葉は対象外） */
     if(L.ok===true && (L.role==='admin' || L.role==='office')){ /* 読める */ }
@@ -1397,6 +1400,13 @@ function csHealthLoginRaw_(){
   }catch(e){ return Promise.resolve({ ok:null, role:'' }); }
 }
 /* 確かめる系統: 施設で使う（または URL が入っている）系統のうち、ログインだけで使える系統を除いたもの */
+/* 家族構成図・過去シフトの受け口は切り替えた後も ping に答え、切り替え済みかを答えない。ログインだけで使えるかの確かめが
+   時間切れ・例外だった時は、切り替え済みかを確かめられないので ✓ にせず、その旨を添える（2026-12-12 反証レビュー2回目） */
+var CS_LIVE_UNSURE_NOTE = '新しい保存先へ切り替え済みかを確かめられませんでした（時間をおいてもう一度押してください）';
+function csHealthUnsure_(id, res){
+  if((id==='geno' || id==='analyzer') && wizLiveUnsure[id]){ res.unsure=true; if(res.mark==='ok') res.mark='part'; }
+  return res;
+}
 function csHealthTargets_(){
   return SYSTEMS.filter(function(s){ return (csAppUsed_(s.id) || !!readCur(s).url) && !wizLive[s.id]; });
 }
@@ -1404,10 +1414,14 @@ function csHealthLine_(res, isAdmin){
   var ver = res.ver ? (isAdmin ? '版 '+res.ver : '版は確かめました（番号は管理者のログインで出します）')
                     : (res.verNote || '版は確かめられません');
   if(res.reach==='none') return '接続先がまだ入っていません（このアプリをこの端末で使わないなら、空欄のままで構いません）';
-  return (res.switched ? '新しい保存先へ切り替え済み（この受け口へは保存しません）／' : '')+'つながる：'+(res.reach==='ok' ? CS_CAN.yes : (res.reach==='no' ? CS_CAN.no : CS_CAN.unknown))+'／'+ver+
+  return (res.switched ? '新しい保存先へ切り替え済み（ふだんの保存はこの受け口へしません）／' : '')+'つながる：'+(res.reach==='ok' ? CS_CAN.yes : (res.reach==='no' ? CS_CAN.no : CS_CAN.unknown))+'／'+ver+
          '／読む：'+CS_CAN[res.read]+'／書く：'+CS_CAN[res.write];
 }
 function csHealthClear_(){ var o=$('csHealthOut'); if(o) o.textContent=''; }
+function csHealthStale_(){
+  var o=$('csHealthOut'); if(!o || !o.firstChild) return;
+  o.textContent=''; o.appendChild(el('li', null, 'ログインだけで使えるアプリが分かったので、結果を消しました。もう一度「接続を確かめる」を押してください。'));
+}
 function csHealthRun_(btn){
   var gen=wizGen, out=$('csHealthOut');
   csHealthClear_();
@@ -1419,7 +1433,7 @@ function csHealthRun_(btn){
     var loginP=csHealthLogin_();
     return Promise.all([loginP].concat(list.map(function(s){ return csHealthPing_(s).then(null, function(){ return { reach:'offline' }; }); }))).then(function(a){
       var login=a[0];
-      return { login:login, rows:list.map(function(s, i){ return { s:s, res:csHealthJudge_(s.id, s.title, a[i+1], login) }; }) };
+      return { login:login, rows:list.map(function(s, i){ return { s:s, res:csHealthUnsure_(s.id, csHealthJudge_(s.id, s.title, a[i+1], login)) }; }) };
     });
   }).then(function(all){
     btn.disabled=false; btn.textContent='接続を確かめる';
@@ -1437,6 +1451,7 @@ function csHealthRun_(btn){
       head.appendChild(el('span','stp', x.s.title));
       li.appendChild(head);
       li.appendChild(el('p','msg', csHealthLine_(res, isAdmin)));
+      if(res.unsure) li.appendChild(el('p','msg', CS_LIVE_UNSURE_NOTE));
       res.issues.forEach(function(it){
         var p=el('p','fix', '⚠ '+it.staff); p.setAttribute('role','status');
         var d=el('details','cs-more'); d.appendChild(el('summary', null, '管理者向けの直し方')); d.appendChild(el('div', null, it.admin));

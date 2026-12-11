@@ -50,7 +50,11 @@ const STUB = {
   'su-app-gate.js': `window.SUAppGate={ run:function(){ return Promise.resolve(true); } };`,
   'su-data.js': `window.SU=window.SU||{}; SU.data={ _flagOn:function(){ return false; }, admission:{ liveReady:function(){ return Promise.resolve(false); } }, training:{ liveReady:function(){ return Promise.resolve(false); } } };`,
   'su-data-gas.js': '', 'su-data-supabase.js': '',
-  'su-geno.js': `window.SUGeno={ liveReady:function(){ return Promise.resolve(false); } };`,
+  /* 家族構成図の「ログインだけで使えるか」は場面ごとに変える（window.__CSH.geno: 'false'・'late'＝2秒後に true・'never'＝答えない） */
+  'su-geno.js': `window.SUGeno={ liveReady:function(){ var m=(window.__CSH||{}).geno;
+    if(m==='late') return new Promise(function(ok){ setTimeout(function(){ ok(true); }, 2000); });
+    if(m==='never') return new Promise(function(){});
+    return Promise.resolve(false); } };`,
   'su-sa.js': `window.SUSa={ probe:function(){ return Promise.resolve(false); } };`,
   'su-auth.js': '', 'su-net.js': '', 'su-report.js': ''
 };
@@ -58,7 +62,7 @@ const STUB = {
 const srv = await startServer(repo);
 const browser = await chromium.launch();
 
-async function run(auth, shotName) {
+async function run(auth, shotName, csh) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const sent = [];
   await ctx.route('**/*', (route) => {
@@ -76,28 +80,31 @@ async function run(auth, shotName) {
     if (Object.prototype.hasOwnProperty.call(STUB, name)) return route.fulfill({ status: 200, contentType: 'text/javascript', body: STUB[name] });
     return route.continue();
   });
-  await ctx.addInitScript(([st, a]) => {
+  await ctx.addInitScript(([st, a, c]) => {
     for (const k of Object.keys(st)) localStorage.setItem(k, st[k]);
-    window.SUAuth = { check() { return Promise.resolve(a); }, client() { return null; } };
-  }, [LS, auth]);
+    window.__CSH = c || {};
+    window.SUAuth = { check() { return a === 'hang' ? new Promise(function () {}) : Promise.resolve(a); }, client() { return null; } };
+  }, [LS, auth, csh || null]);
   const page = await ctx.newPage();
   const errs = [];
   page.on('pageerror', (e) => errs.push(String(e)));
   await page.goto(srv.url + '/connection-settings.html', { waitUntil: 'load' });
   await page.waitForSelector('#csHealthRun', { state: 'visible', timeout: 15000 });
+  const t0 = Date.now();
   await page.click('#csHealthRun');
-  await page.waitForFunction(() => document.querySelectorAll('#csHealthOut li').length > 3 && !document.getElementById('csHealthRun').disabled, null, { timeout: 20000 });
+  await page.waitForFunction(() => document.querySelectorAll('#csHealthOut li').length > 3 && !document.getElementById('csHealthRun').disabled, null, { timeout: 25000 });
+  const ms = Date.now() - t0;
   const rows = await page.evaluate(() => [...document.querySelectorAll('#csHealthOut > li')].map((li) => ({
     cls: li.className, text: li.textContent, title: (li.querySelector('.stp') || {}).textContent || '', mark: (li.querySelector('.st') || {}).textContent || '',
     line: (li.querySelector('.msg') || {}).textContent || '', fix: [...li.querySelectorAll('.fix')].map((p) => p.firstChild.textContent),
-    admin: [...li.querySelectorAll('details')].map((d) => d.textContent) })));
+    admin: [...li.querySelectorAll('details')].map((d) => d.textContent), all: li.textContent })));
   const html = await page.evaluate(() => document.getElementById('csHealth').outerHTML);
   if (shotDir && shotName) {
     await page.evaluate(() => document.querySelectorAll('#csHealthOut details').forEach((d, i) => { if (i === 0) d.open = true; }));
     await page.locator('#csHealth').screenshot({ path: path.join(shotDir, shotName) });
   }
   await ctx.close();
-  return { rows, html, sent, errs };
+  return { rows, html, sent, errs, ms };
 }
 const row = (rows, t) => rows.find((r) => r.title === t) || {};
 
@@ -139,6 +146,22 @@ try {
     ok(errs.length === 0, '画面の例外 0（現場のアカウント）');
     const adm = row(rows, '入居申込・調整');
     ok(adm.mark === '✕' && /読む：できません/.test(adm.line) && /ログインし直して/.test(adm.fix.join()), '2. readRole on・現場のアカウントでは読めない食い違い（' + adm.line + '）');
+  }
+  {
+    /* 画面を開いてすぐ押した時: 家族構成図の「ログインだけで使える」が2秒後に分かる → 待ってから対象を決め、家族構成図は確かめない */
+    const { rows, errs } = await run({ status: 'ok', role: 'admin', mfa: true }, '', { geno: 'late' });
+    ok(errs.length === 0 && !rows.some((r) => r.title === 'ジェノグラム'), '2. すぐ押しても、ログインだけで使える家族構成図は確かめない（' + rows.map((r) => r.title).filter(Boolean).join('・') + '）');
+  }
+  {
+    /* 家族構成図の「ログインだけで使えるか」が答えない（時間切れ）→ 家族構成図は ✓ にせず、確かめられなかった旨を出す */
+    const { rows, errs, ms } = await run({ status: 'ok', role: 'admin', mfa: true }, '', { geno: 'never' });
+    const ge = row(rows, 'ジェノグラム');
+    ok(errs.length === 0 && ge.mark !== '✓' && /切り替え済みかを確かめられませんでした/.test(ge.all || ''), '2. 時間切れの家族構成図は ✓ にしない（' + ge.mark + '・' + Math.round(ms / 1000) + '秒）');
+  }
+  {
+    /* ログインの確かめが止まったまま → 10秒で打ち切ってボタンが戻る */
+    const { rows, errs, ms } = await run('hang', '');
+    ok(errs.length === 0 && rows.length > 3 && ms < 15000, '5. ログインの確かめが止まってもボタンが戻る（' + Math.round(ms / 1000) + '秒）');
   }
 } finally {
   await browser.close();

@@ -70,7 +70,7 @@ console.log('\n— 1. 判定 —');
   const f2 = J('adm', ping(Object.assign({ readRole: 'on', switched: true }, base)), FIELD);
   t('入居申込・調整: 切り替えた後でも読み取りの確かめは見る（現場のアカウントは読めない食い違い）', f2.switched === true && f2.read === 'no' && f2.issues.length === 1, f2);
   const f3 = J('master', ping({ ok: true, role: 'field', readRole: 'off', switched: true }));
-  t('入居者マスタ: 切り替えた後でも現場用の合言葉は食い違い（ほかの画面がまだ使う）', f3.switched === true && f3.issues.length === 1 && /事務所用でない/.test(f3.issues[0].staff), f3);
+  t('入居者マスタ: 切り替えた後でも現場用の合言葉は食い違い（ほかの画面がまだ使う）・書くは「できません」のまま', f3.switched === true && f3.write === 'no' && f3.issues.length === 1 && /事務所用でない/.test(f3.issues[0].staff), f3);
   const g = J('adm', ping({ ok: false, error: 'unauthorized' }));
   t('入居申込・調整: 合言葉違い', g.mark === 'ng' && /合言葉が合っていない/.test(g.issues[0].staff), g);
 }
@@ -210,7 +210,10 @@ function pingBox(answer) {
   t('設定を保存し直したら古い結果を消す', /function wizRefresh\(\)\{[^\n]*csHealthClear_\(\)/.test(src), '');
   t('結果を記録に回す時も合言葉・答えを入れない（note は場所の名前と種類だけ）', /SUErrors\.note\('接続を確かめる', e && e\.code \|\| 'error'\)/.test(run), '');
   t('ログインだけで使えるかの確かめが出そろってから対象を決める（画面を開いてすぐ押しても切り替え済みの系統を確かめない）', /Promise\.resolve\(wizLiveAll\)[\s\S]*var list=csHealthTargets_\(\)/.test(run) && /wizLiveAll = Promise\.all\(all\);/.test(cut('wizLiveStart')), '');
-  t('ログインだけで使えると後から分かったら古い結果を消す', /wizLive\[id\]=true; wizRender\(\); csLiveApply_\(\); csHealthClear_\(\);/.test(cut('wizLiveStart')), '');
+  t('ログインだけで使えると後から分かったら古い結果を消し、もう一度押す1行を出す', /wizLive\[id\]=true; wizRender\(\); csLiveApply_\(\); csHealthStale_\(\);/.test(cut('wizLiveStart')) && /もう一度「接続を確かめる」を押してください/.test(cut('csHealthStale_')), '');
+  t('確かめの1つが例外を投げても、ほかの確かめを待つ（Promise.all を先に決着させない）', /\.then\(null, function\(\)\{\}\)\);/.test(cut('wizLiveStart')), '');
+  t('時間切れ・例外の系統は印を付けずに「確かめられない」と控える', /if\(!settled\) wizLiveUnsure\[id\]=true;/.test(cut('wizLiveStart')) && /wizLiveUnsure\[id\]=true; try/.test(cut('wizLiveStart')), '');
+  t('確かめられなかった家族構成図・過去シフトは ✓ にしない', /res\.unsure=true; if\(res\.mark==='ok'\) res\.mark='part';/.test(cut('csHealthUnsure_')), '');
   t('ログインの確かめは10秒で打ち切る（ボタンが戻らない道を作らない）', /ok\(\{ ok:null, role:'' \}\); \}, 10000\)/.test(cut('csHealthLogin_')), '');
   t('ログインだけで使える系統は確かめない', /!wizLive\[s\.id\]/.test(cut('csHealthTargets_')), '');
   t('ボタンの名前は「接続を確かめる」', /id="csHealthRun" type="button">接続を確かめる<\/button>/.test(src), '');
