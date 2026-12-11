@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-BUg7P96kf2WopZF4wj+aXsmBXyzjnZOR+7AAgWgSWHc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-ffzrR8tEABoQkcZKpVhJwdvuhUsS1u7qtlKk3sPVZ98='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
@@ -11,8 +11,9 @@
 <link rel="preload" as="script" href="su-res-read.js?v=2026-12-09">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
-<link rel="preload" as="script" href="hospital-visit-calc.js?v=2026-11-28.2">
+<link rel="preload" as="script" href="hospital-visit-calc.js?v=2026-12-09">
 <link rel="preload" as="script" href="hv-med-calc.js?v=2026-12-05">
+<link rel="preload" as="script" href="hv-med-alert.js?v=2026-12-09.2">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
@@ -32,8 +33,10 @@
 <script src="su-res-read.js?v=2026-12-09"></script>
 <script src="su-print.js?v=2026-11-13"></script>
 <script src="su-dialog.js?v=2026-11-14.2"></script>
-<script src="hospital-visit-calc.js?v=2026-11-28.2"></script>
+<script src="hospital-visit-calc.js?v=2026-12-09"></script>
 <script src="hv-med-calc.js?v=2026-12-05"></script>
+<!-- 注意の表の確かめた日だけを読む（メニューの管理者の札・2026-12-09 本人指示）。読めない時は控えに日付を書かないだけ -->
+<script src="hv-med-alert.js?v=2026-12-09.2"></script>
 <style>
 /* 受診連絡（2026-11-27 本人指示）。色は勤怠管理・給与の画面と同じ「グレージュ＋ピンク」（2026-11-28 本人指示「勤怠管理・給与アプリの色に合わせよ」・
    値は勤怠管理・給与の見た目の部品（明るい表示）の値と同じ・その部品は読まずに値だけを写す）。ライト固定。
@@ -340,7 +343,8 @@ body.sur-has-fab .foot{padding-right:150px}
    ・保存先は共通 DB だけ（統合 0137 の hv_*）。Google（GAS）は使わない。入居者の名簿と医療の欄（病院・主治医・定期薬）は
      入居者マスタから SUResRead で読む（新しい保存先へ切り替えた後・事務所・管理者のログイン）。読んだ中身は端末に残さない
    ・端末に残すのは開いていたタブ（左・右・hv_ltab・hv_rtab・決まった値だけ）と、メニューの札の件数（hv_menu_due・結果がまだの受診の件数と数えた日だけ・
-     氏名・利用者No・病院名は入れない・一覧を読めた時だけ書く・2026-11-28 本人「推奨」）
+     氏名・利用者No・病院名は入れない・一覧を読めた時だけ書く・2026-11-28 本人「推奨」）。2026-12-09 本人指示で、今日以降の受診の予定の日付（次回の受診日と、
+     手紙を書いた先の受診日・日付だけ）と、注意の表（hv-med-alert.js）の確かめた日も同じ控えに足す
    ・入居者を切り替えた瞬間に世代（gen）を上げ、遅れて届いた応答は捨てる（取り違えの守り・CLAUDE.md §2-5）
    ・外部の AI へは何も送らない。手紙の文に自動の文言を足さない（定型文は設定が正） */
 var C=window.HospitalVisitCalc;
@@ -870,7 +874,9 @@ function refreshRecent_(){
 /* メニューのタイルの札（結果まだn）の件数を端末に残す。一覧を読めた時だけ（読めない時は前の件数を0件で上書きしない）・現場の端末では書かない */
 function writeMenuDue_(){
   if(isField()) return;
-  var v=C.menuDue(recent,C.todayJST()); if(!v) return;
+  /* 注意の表の確かめた日（''＝薬剤師の確かめがまだ）。部品が読めない時は渡さない（札の材料を書かないだけ） */
+  var A=window.HvMedAlert, tbl; try{ if(A&&typeof A.reviewBase==='function') tbl=A.reviewBase(); }catch(e){ tbl=undefined; }
+  var v=C.menuDue(recent,C.todayJST(),tbl); if(!v) return;
   try{ if(localStorage.getItem(C.MENU_DUE_KEY)!==v) localStorage.setItem(C.MENU_DUE_KEY,v); }catch(e){ /* 私用モードなど・札が出ないだけ */ }
 }
 function cancelVisit_(){
