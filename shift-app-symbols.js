@@ -677,7 +677,13 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     return { cells: cells, report: report };
   }
 
-  var api = { autoAssign: autoAssign, NIGHT_CYCLE: NIGHT_CYCLE };
+  /* 事業所の定休日の曜日（施設情報の closedWeekdays・取れなければ既定）。タイミー介・看の自動の数が休みの曜日を触らないのに使う（2026-12-10） */
+  function closedWeekdays(division) {
+    var m = closedWeekdaysMap();
+    if (m && Object.prototype.hasOwnProperty.call(m, division)) return m[division];
+    return DEFAULT_CLOSED_WEEKDAYS[division] || [];
+  }
+  var api = { autoAssign: autoAssign, NIGHT_CYCLE: NIGHT_CYCLE, closedWeekdays: closedWeekdays };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.ShiftAutoAssign = api;
 })();
@@ -1254,4 +1260,4 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   if (typeof window !== 'undefined') window.ShiftFreee = api;
 })();
 /* この部品が最後まで動いた印（次の部品と画面の確かめが見る） */
-(window.ShiftAppParts = window.ShiftAppParts || {}).symbols = 'ad4ba053ca88';
+(window.ShiftAppParts = window.ShiftAppParts || {}).symbols = '8e8ce4feba41';

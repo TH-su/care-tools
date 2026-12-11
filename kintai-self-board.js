@@ -115,6 +115,8 @@
       v.value = keep && keep.value ? keep.value : '';
       wrap.appendChild(fld(it.kind === 'count' ? '回数' : '値' + (it.unit ? '（' + it.unit + '）' : '') + (it.decimals ? '（小数' + it.decimals + '桁まで）' : ''), 'xr-val', v));
     }
+    var hint = B.hintOf ? B.hintOf(it.code) : '';
+    if (hint) wrap.appendChild(el('p', 'help', hint));
   }
   function say(text, kind) { var m = $('xr-msg') || $('xr-msg2'); if (!m) return; m.textContent = text || ''; m.hidden = !text; m.className = 'msg' + (kind ? ' ' + kind : ''); }
   function newId() {

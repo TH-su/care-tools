@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-PFiJXt5OmXUKBsBvffUlskOcZSDKkhGxpfHhP4vBxyo=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-WaO1X2gS9XQOo6sVZ1iB1fUNddYxsnN9bcOtrEqBJgM=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <!-- 検索エンジンにこのページと配下ツールを辿らせない。
@@ -453,6 +453,7 @@ main {
    "tiles": [
     {
      "href": "https://th-su.github.io/haiben-record/haiben-record.html",
+     "go": "../haiben-record/haiben-record.html",
      "ic": "🚻",
      "nm": "排泄ケア記録",
      "note": "別サイトで開きます",
@@ -537,6 +538,7 @@ main {
     },
     {
      "href": "https://th-su.github.io/care-log/",
+     "go": "../care-log/",
      "ic": "📒",
      "nm": "ケアログ",
      "note": "申し送り・バイタルの記録",
@@ -612,6 +614,7 @@ main {
     },
     {
      "href": "https://th-su.github.io/care-log/#/record/daycare",
+     "go": "../care-log/#/record/daycare",
      "ic": "🌊",
      "nm": "デイ {{通所}}",
      "note": "通所の今日の記録",
@@ -627,6 +630,7 @@ main {
    "tiles": [
     {
      "href": "https://th-su.github.io/kitchen-app/",
+     "go": "../kitchen-app/",
      "ic": "🍽️",
      "nm": "厨房メニュー管理",
      "note": "別サイトで開きます",
@@ -1208,7 +1212,9 @@ main {
         if (t.officeOnly) a.setAttribute('data-office-only', '');
         a.setAttribute('href', t.href);
         /* 開く先が鍵と違うタイル（統合した画面の前の URL を鍵に残す）は、開く先だけを直接にし、鍵は data-key に残す（本人指示 2026-12-06） */
-        if (typeof t.go === 'string' && /^[a-z0-9-]+\.html(\?[a-z0-9=&-]+)?$/.test(t.go)) { a.setAttribute('href', t.go); a.setAttribute('data-key', t.href); }
+        /* 別のアプリ（排泄ケア記録・ケアログ・厨房）は、同じ持ち主の下の兄弟のアプリとして相対の住所（../アプリ/）で開く。
+           施設ごとの GitHub の組織（https://組織.github.io/care-tools/）から配っても同じ組織のアプリへ飛ぶ。鍵は今の住所のまま残し、保存した並び・非表示・よく使うの回数を保つ（2026-12-09） */
+        if (typeof t.go === 'string' && (/^[a-z0-9-]+\.html(\?[a-z0-9=&-]+)?$/.test(t.go) || /^\.\.\/[a-z0-9-]+\/(?:[a-z0-9-]+\.html)?(?:#\/[a-z0-9\/-]+)?$/.test(t.go))) { a.setAttribute('href', t.go); a.setAttribute('data-key', t.href); }
         /* 絵の地の色の分野（毬のロゴの5色・2026-10-29 本人指示）。業務ツールでない区分（設定・困った時）と、毬の部品が無い時は付けない＝無地のまま出す */
         var home = (s.id === 'sec-freq' && typeof t.srcSec === 'string') ? t.srcSec : s.id;   // よく使うの写しは元の区分で決める（2026-12-08）
         if (home !== 'sec-setup' && home !== 'sec-help' && window.SUItomari && typeof SUItomari.familyOf === 'function') { var fam = SUItomari.familyOf(t.href); if (fam >= 0 && fam <= 4) a.setAttribute('data-fam', String(fam)); }

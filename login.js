@@ -18,7 +18,8 @@
   })();
   // 別アプリへの戻り先（?return=care-log）。決め打ちの一覧にあるものだけ受け付ける。
   // care-log は supabase.ts が凍結で Google から戻る受け口を持てないため、ここでログインしてから戻す
-  // （同じ th-su.github.io なので、ログイン状態はそのまま care-log にも効く）
+  // （同じ持ち主の住所（https://持ち主.github.io）の兄弟のアプリなので、ログイン状態はそのまま care-log にも効く。
+  //   戻り先は相対の住所で書き、施設ごとの GitHub の組織から配っても同じ組織の care-log へ戻す）
   var RETURN_KEY = 'su_auth_return';
   var RETURNS = { 'care-log': '../care-log/' };
   (function () {

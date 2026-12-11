@@ -226,7 +226,7 @@
             if (part.kind === 'work' && part.startMin != null && part.endMin != null && part.endMin > part.startMin) {
               var bound = part.endMin - part.startMin;
               row = { kind: 'work', start_at: iso(jstMs(date, part.startMin)), end_at: iso(jstMs(date, part.endMin)),
-                break_min: bound >= th * 60 ? Math.round(bh * 60) : 0, paid_min: 0 };
+                break_min: bound > th * 60 ? Math.round(bh * 60) : 0, paid_min: 0 };   /* 休憩は拘束が6時間を「超える」時だけ（実績の数え方と同じ・ちょうど6時間は引かない・本人指示 2026-12-10） */
             } else if (part.kind === 'nightIn' && part.startMin != null) {
               var nraw = d < nd ? cellOf(src.cells, d + 1) : cellOf(src.nextCells, 1);
               var endMin = null;
@@ -239,6 +239,11 @@
                 warnings.push({ staff_id: st.id, date: date, msg: '翌日の夜勤上がりが見つからないため定時の上がりで仮に置きました' });
               }
               if (endMin == null) { warnings.push({ staff_id: st.id, date: date, msg: '夜勤の上がりの時刻が分かりません' }); continue; }
+              /* 夜勤の所定は定時の上がりまで（休憩2時間で実質8時間・本人指示 2026-12-10）。定時より遅い上がりの分は予定に入れず、打刻の「数えなかった時間」として残業の確認に回す */
+              if (part.pairEndMin != null && endMin > part.pairEndMin) {
+                warnings.push({ staff_id: st.id, date: date, msg: '夜勤の上がりが定時より遅いため、予定は定時の上がりまでにしました（遅い分は残業として「直す」で認めてください）' });
+                endMin = part.pairEndMin;
+              }
               row = { kind: 'night', start_at: iso(jstMs(date, part.startMin)), end_at: iso(jstMs(date, 1440 + endMin)),
                 break_min: Math.round(nbh * 60), paid_min: 0 };
             } else if (part.kind === 'paidOff') {
