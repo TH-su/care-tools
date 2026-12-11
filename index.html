@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-3fOn78+5tXf3X2JtIUP3hFciH9rMo91SR5f8O8xrGq0=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-zWfDSOJbIII3j6vcGSGYqQ1bNyQGhD0toJET/W61pAk=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <!-- 検索エンジンにこのページと配下ツールを辿らせない。
@@ -238,6 +238,19 @@ main {
 .role-band[data-role="office"] { --rb-bar: #0b57d0; --rb-bg: #ecf3fe; --rb-tx: #0842a0; }
 .role-band[data-role="field"]  { --rb-bar: #188038; --rb-bg: #e6f4ea; --rb-tx: #0d5223; }
 @media print { .role-band { display: none !important; } }
+/* 今日やること（2026-12-09 本人指示）。各タイルの期限の札の文をそのまま写し、急ぐ順に5つまで。氏名は札に無いので出ない。画面だけ */
+.today { max-width: 620px; margin: 12px auto 0; margin-left: max(14px, env(safe-area-inset-left)); margin-right: max(14px, env(safe-area-inset-right));
+  padding: 8px 12px; border-radius: 8px; border: 1px solid #dadce0; border-left: 6px solid var(--due-tx); background: #fff; }
+@media (min-width: 648px) { .today { margin-left: auto; margin-right: auto; } }
+.today[hidden] { display: none !important; }
+.today h2 { margin: 0 0 4px; font-size: 0.9375rem; font-weight: 700; color: #3c4043; }
+.today ul { list-style: none; margin: 0; padding: 0; }
+.today a { display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; row-gap: 2px; min-height: 44px; padding: 6px 4px; color: var(--due-tx); font-size: 0.9375rem; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+.today a:focus-visible { outline: 3px solid var(--pri); outline-offset: 2px; border-radius: 4px; }
+.today .td-nm { flex: 1 0 100%; color: #3c4043; }
+.today .td-u { color: #fff; background: var(--due-tx); border-radius: 4px; padding: 0 6px; text-decoration: none; font-size: 0.9375rem; }
+.today .td-more { margin: 2px 4px 0; font-size: 0.9375rem; color: #3c4043; }
+@media print { .today { display: none !important; } }
 /* 「よく使う」の段（2026-12-08 本人指示）は画面だけ。紙は今までどおり（端末ごとの回数で紙が変わらないように） */
 @media print { .sec.sec-freq { display: none !important; } }
 
@@ -268,6 +281,7 @@ main {
 @media screen and (min-width: 900px) {
   main, .foot { max-width: 1120px; }
   .role-band { max-width: min(1092px, calc(100% - 28px)); }
+  .today { max-width: min(1092px, calc(100% - 28px)); }
   .hdr { padding-left: max(16px, calc((100% - 1092px) / 2)); padding-right: max(16px, calc((100% - 1092px) / 2)); }
   .grid { grid-template-columns: repeat(4, 1fr); gap: 12px; }
   .tile.newrow { grid-column-start: auto; }
@@ -322,6 +336,11 @@ main {
   .tile .due:not(.legal), .tile .stale { color: var(--tc-danger); }
   .menu-broken { background: #33280F; color: #EBB765; }
   .role-band { --rb-bar: #586E7E; --rb-bg: var(--tc-surface); --rb-tx: var(--tc-ink2); }
+  .today { background: var(--tc-surface); border-color: #586E7E; border-left-color: var(--tc-danger); }
+  .today h2, .today .td-nm { color: var(--tc-ink2); }
+  .today a { color: var(--tc-danger); }
+  .today a:focus-visible { outline-color: var(--tc-focus); }
+  .today .td-more { color: var(--tc-ink2); }
   .role-band[data-role="admin"]  { --rb-bar: #F0B45E; --rb-bg: #382914; --rb-tx: #F0B45E; }
   .role-band[data-role="office"] { --rb-bar: #6DC1D6; --rb-bg: #112E37; --rb-tx: #7CC9DC; }
   .role-band[data-role="field"]  { --rb-bar: #6FD292; --rb-bg: #122F1E; --rb-tx: #6FD292; }
@@ -350,6 +369,9 @@ main {
 </header>
 <!-- 今のログインの役割の帯（2026-10-29 本人承認）。画面だけ・印刷しない。文字は下の script が textContent で入れる -->
 <p id="roleBand" class="role-band" role="status" hidden></p>
+
+<!-- 今日やること（2026-12-09 本人指示）。各タイルの期限の札を急ぐ順に5つまで。札の数え方は各画面の部品のまま（ここでは数えない）。画面だけ -->
+<nav id="todayBand" class="today" aria-labelledby="todayH" hidden><h2 id="todayH">今日やること</h2><ul></ul></nav>
 
 <main id="menu"></main>
 
@@ -1009,6 +1031,62 @@ main {
       b.hidden = false;
     } catch (e) { /* 出せなくてもメニューは動く */ }
   }
+  /* TODAY_BEGIN 今日やること（2026-12-09 本人指示・純関数・check/unit/menu_today_test.js）。
+     items は [{nm,txt,legal,go}]（タイルの並び順・1タイル1件。txt はふつうの札の文・legal は赤の札の文＝dueText・dueLegal の答えのまま）。
+     新しく数えずに急ぐ順へ並べ、{list: 5つまで, rest: 入らなかった数} を返す。
+     順: 赤の札のあるタイル → 期限切れ・超過・過ぎた → 今日まで → 30日以内・要注意・次はあと → そのほか。同じ順はタイルの並び */
+  function todayRank(it) {
+    if (it.legal) return 0;
+    var t = String(it.txt || '');
+    if (/期限切れ|超過|過ぎた/.test(t)) return 1;
+    if (/今日まで|7日以内/.test(t)) return 2;
+    if (/30日以内|要注意|次はあと/.test(t)) return 3;
+    return 4;
+  }
+  function todayPick(items) {
+    var out = [];
+    for (var i = 0; i < items.length; i++) if (items[i] && (items[i].txt || items[i].legal)) out.push({ i: i, r: todayRank(items[i]), it: items[i] });
+    out.sort(function (a, b) { return a.r - b.r || a.i - b.i; });
+    return { list: out.slice(0, 5).map(function (o) { return o.it; }), rest: Math.max(0, out.length - 5) };
+  }
+  /* TODAY_END */
+  /* タイルに付けた札から帯を組む（よく使うの写しは数えない・現場端末は札が無いので出ない） */
+  function drawToday() {
+    try {
+      var band = document.getElementById('todayBand');
+      if (!band) return;
+      var ul = band.querySelector('ul');
+      while (ul.firstChild) ul.removeChild(ul.firstChild);
+      var items = [], seen = {};
+      var field = document.documentElement.classList.contains('is-field');
+      var tiles = main.querySelectorAll('a.tile[data-due]');
+      for (var i = 0; i < tiles.length; i++) {
+        var a = tiles[i], k = a.getAttribute('data-due');
+        if (seen[k] || (a.closest && a.closest('.sec-freq'))) continue;
+        if (field && a.closest && a.closest('[data-office-only]')) continue;
+        seen[k] = 1;
+        var go = a.getAttribute('data-due-go') || a.getAttribute('href') || '';
+        if (!/^[a-z0-9-]+\.html(\?[a-z0-9=&-]+)?$/.test(go)) continue;
+        var nmE = a.querySelector('.nm'), nm = nmE ? nmE.textContent : '';
+        var bs = a.querySelectorAll('.due'), txt = '', legal = '';
+        for (var j = 0; j < bs.length; j++) { if (bs[j].classList.contains('legal')) legal = legal || bs[j].textContent; else txt = txt || bs[j].textContent; }
+        items.push({ nm: nm, txt: txt, legal: legal, go: go });
+      }
+      var pick = todayPick(items);
+      pick.list.forEach(function (it) {
+        var li = el('li'), ln = el('a');
+        ln.setAttribute('href', it.go);
+        ln.appendChild(el('span', 'td-nm', it.nm));
+        if (it.legal) ln.appendChild(el('span', 'td-u', it.legal));
+        if (it.txt) ln.appendChild(el('span', null, it.txt));
+        li.appendChild(ln); ul.appendChild(li);
+      });
+      var more = band.querySelector('.td-more');
+      if (more) band.removeChild(more);
+      if (pick.rest > 0) band.appendChild(el('p', 'td-more', 'ほか' + pick.rest + '件はメニューの札で確かめてください'));
+      band.hidden = !pick.list.length;
+    } catch (e) { /* 出せなくてもメニューは動く */ }
+  }
   var cache = null, role = null, loggedIn = false;
   try { cache = window.SUMenu ? SUMenu.readCache() : null; } catch (e) { cache = null; }
   try { loggedIn = !!(window.SUMenu && SUMenu.hasLogin()); } catch (e) { loggedIn = false; }
@@ -1016,6 +1094,7 @@ main {
   var curCfg = cache && cache.config;   // 今の組み立てに使った設定（施設のアプリが届いた時の組み直しに使う）
   build(arranged(curCfg, role));
   drawBall();
+  drawToday();
   if (window.SUMenu) drawRole(role || 'none');
   /* 「動作の速さの記録」のリンク（#perfLink）はこの script より後ろの footer にあるので、開いた時の出し分けは読み込みが終わってから
      （端末の控えの役割で出す。確かめが通信の失敗で終わっても控えの役割のまま）。
@@ -1032,6 +1111,7 @@ main {
     drawBall();
     staleApply();
     hlApply();
+    drawToday();
   }
   try {
     if (window.SUMenu) SUMenu.startSync(function (cfg, r) {
@@ -1097,6 +1177,7 @@ main {
         if (lb) tiles[i].appendChild(lb);
       }
     } catch (e) { /* 付け直せなくてもメニューは動く */ }
+    drawToday();
   }
   try {
     window.addEventListener('pageshow', function (e) { if (e.persisted) refreshDue(); });
