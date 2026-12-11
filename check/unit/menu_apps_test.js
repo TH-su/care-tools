@@ -132,7 +132,7 @@ function page(opt) {
   const sec0 = () => main.children[0];
   return {
     box, main, hdr, reports, err, sec0,
-    tiles: () => main.querySelectorAll('a.tile').map(a => a.getAttribute('href')),
+    tiles: () => main.querySelectorAll('a.tile').map(a => a.getAttribute('data-key') || a.getAttribute('href')),
     heads: () => main.querySelectorAll('section').map(s => s.getAttribute('aria-labelledby')),
     label: () => { const b = hdr.querySelector('button.ball'); return b ? b.getAttribute('aria-label') : null; },
     ready: () => (docL.DOMContentLoaded || []).forEach(fn => fn()),

@@ -74,7 +74,7 @@
   function minOfDay(ms) { return Math.floor((((ms + JST) % DAY) + DAY) % DAY / MIN); }
   function dayNo(ms) { return Math.floor((ms + JST) / DAY); }
 
-  /* 設定の掃除（壊れた値は既定に戻す・知らない code は捨てる）。返す: { items:[{code,name,rate,active}], early, late, staff:{ sid:{none,nightOnly,sunday,km} } } */
+  /* 設定の掃除（壊れた値は既定に戻す・知らない code は捨てる）。返す: { items:[{code,name,rate,active}], early, late, staff:{ sid:{none,nightOnly,noHayaoso,distOk,sunday,km} } } */
   function cleanConfig(config) {
     var c = isObj(config) ? config : {};
     var raw = Array.isArray(c.allowItems) ? c.allowItems : [], by = dict();
@@ -91,6 +91,7 @@
       if (s.none === true) o.none = true;
       if (s.nightOnly === true) o.nightOnly = true;
       if (s.noHayaoso === true) o.noHayaoso = true;
+      if (s.distOk === true) o.distOk = true;   /* 本人のスマホから移動距離を申請してよい人（DB の 0192 が同じ印で確かめる・本人指示 2026-12-09） */
       if (SUNDAY_MODES.indexOf(s.sunday) >= 0) o.sunday = s.sunday;
       if (typeof s.km === 'number' && isFinite(s.km) && s.km > 0 && s.km <= KM_MAX && Math.round(s.km * 10) === s.km * 10) o.km = s.km;
       if (Object.keys(o).length) { staff[sid] = o; n++; }

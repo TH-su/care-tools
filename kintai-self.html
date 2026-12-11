@@ -11,14 +11,16 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://jhbernqawjrzqwrmqrih.supabase.co/functions/v1/kintai-self; base-uri 'none'; form-action 'none'; object-src 'none'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="shift-symbols.js?v=2026-12-01">
-<link rel="preload" as="script" href="kintai-calc.js?v=2026-12-09">
+<link rel="preload" as="script" href="kintai-calc.js?v=2026-12-10">
 <link rel="preload" as="script" href="kintai-leave.js?v=2026-11-20.4">
-<link rel="preload" as="script" href="kintai-self-calc.js?v=2026-11-27">
-<link rel="preload" as="script" href="kintai-self.js?v=2026-11-28.2">
+<link rel="preload" as="script" href="kintai-self-calc.js?v=2026-12-09">
+<link rel="preload" as="script" href="kintai-self.js?v=2026-12-10">
 <link rel="preload" as="script" href="kintai-extras.js?v=2026-11-25">
-<link rel="preload" as="script" href="kintai-board-calc.js?v=2026-12-08">
-<link rel="preload" as="script" href="kintai-self-board.js?v=2026-11-25">
+<link rel="preload" as="script" href="kintai-board-calc.js?v=2026-12-09">
+<link rel="preload" as="script" href="kintai-self-board.js?v=2026-12-09">
 <link rel="preload" as="script" href="kintai-self-slip.js?v=2026-11-28">
+<link rel="preload" as="script" href="kintai-visit-calc.js?v=2026-12-10">
+<link rel="preload" as="script" href="kintai-self-visit.js?v=2026-12-10">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
 <!-- /su-preload -->
 <title>自分の勤怠</title>
@@ -33,13 +35,14 @@
   ★勤怠の数え方は管理画面と同じ部品（kintai-calc.js の computeMonth・kintai-leave.js）。画面だけで印刷しない。
   ★表示はすべて textContent と部品の組み立て（HTML の代入は使わない）。console は使わない。
 -->
-<link rel="stylesheet" href="kintai-self.css?v=2026-11-28.1">
+<link rel="stylesheet" href="kintai-self.css?v=2026-12-10">
 </head>
 <body>
 <header class="hdr">
   <h1>自分の勤怠</h1>
-  <p class="who" id="who" hidden></p>
-  <button type="button" class="btn sm" id="b-close" hidden>閉じる</button>
+  <button type="button" class="btn sm sub" id="b-close" hidden>閉じる</button>
+  <!-- 今の画面の名前（メニュー・タイムカード・休暇残数・各種申請・給与明細・登録・暗証番号）。画面の切り替えで kintai-self.js が入れる（2026-12-09） -->
+  <p class="scr" id="scr" aria-live="polite">自分の勤怠</p>
 </header>
 
 <main id="main">
@@ -96,34 +99,69 @@
     <div id="nt-box" class="nt-box" role="status" hidden></div>
     <!-- 段B（統合 0130）: 事務所からのお知らせ（自由な文・期間と事業所で選ばれた分・事務所の設定が入の時だけ） -->
     <div id="an-box" class="nt-box an-box" role="status" hidden></div>
-    <div class="tabs" role="tablist" aria-label="表示の切り替え">
-      <button type="button" role="tab" class="tab" id="t-days" data-tab="days" aria-controls="p-days">勤怠</button>
-      <button type="button" role="tab" class="tab" id="t-leave" data-tab="leave" aria-controls="p-leave">有給</button>
-      <button type="button" role="tab" class="tab" id="t-req" data-tab="req" aria-controls="p-req">申請</button>
-      <button type="button" role="tab" class="tab" id="t-slip" data-tab="slip" aria-controls="p-slip">給与明細</button>
-    </div>
     <div class="msg ng" id="app-msg" role="alert" hidden></div>
 
-    <div class="pane" id="p-days" role="tabpanel" aria-labelledby="t-days">
-      <div class="seg" role="group" aria-label="月分">
-        <button type="button" class="btn sm" id="b-cur" aria-pressed="true">今月分</button>
-        <button type="button" class="btn sm" id="b-prev" aria-pressed="false">前の月分</button>
-      </div>
-      <div id="need-box" class="need-box" role="status" hidden></div>
-      <div class="cd" id="days-head"></div>
-      <div id="days-list" class="list"></div>
+    <!-- メニュー（2026-12-09 本人指示で freee勤怠管理Plus の従業員画面（スマホ）の型に寄せた: 名前を中央に、全幅の青いボタンを縦に。各画面の下に「メニューへ」） -->
+    <div id="p-menu">
+      <div class="who-box"><p class="who" id="who" hidden></p></div>
+      <nav class="menu" aria-label="メニュー">
+        <button type="button" class="tab" id="t-days" data-tab="days" aria-controls="p-days">タイムカード（打刻の確認）</button>
+        <button type="button" class="tab" id="t-leave" data-tab="leave" aria-controls="p-leave">休暇残数（有給）</button>
+        <button type="button" class="tab" id="t-req" data-tab="req" aria-controls="p-req">各種申請</button>
+        <button type="button" class="tab" id="t-slip" data-tab="slip" aria-controls="p-slip">給与明細</button>
+        <button type="button" class="tab" id="t-visit" data-tab="visit" aria-controls="p-visit" hidden>支援の時間（外の支援）</button>
+      </nav>
+      <div class="acts sub"><button type="button" class="btn link" id="b-forget">このスマホの登録を外す</button></div>
     </div>
 
-    <div class="pane" id="p-leave" role="tabpanel" aria-labelledby="t-leave" hidden>
+    <div class="pane" id="p-days" hidden>
+      <div class="seg" role="group" aria-label="月分">
+        <button type="button" class="btn sm" id="b-prev" aria-pressed="false">＜ 前の月分</button>
+        <button type="button" class="btn sm" id="b-cur" aria-pressed="true">今月分</button>
+      </div>
+      <div id="need-box" class="need-box" role="status" hidden></div>
+      <div id="days-head"></div>
+      <div class="tc">
+        <div class="tc-head" aria-hidden="true"><span>日付</span><span>出勤</span><span>退勤</span><span>実働</span><span>詳細</span></div>
+        <div id="days-list" class="list"></div>
+      </div>
+      <p class="tc-note"><span class="sw" aria-hidden="true"></span> 桃色で「！」の付いた日は、確かめが要る日です。「詳」で中身を開けます（締める前の月分は、打刻の申請も出せます）。</p>
+      <div class="nav"><button type="button" class="btn b-menu">メニューへ</button></div>
+    </div>
+
+    <div class="pane" id="p-leave" hidden>
       <div class="cd" id="leave-box"></div>
+      <div class="nav"><button type="button" class="btn b-menu">メニューへ</button></div>
     </div>
 
     <!-- 給与明細（統合 0145・2026-11-28・中身は kintai-self-slip.js が作る・確定済みの本人の明細だけ） -->
-    <div class="pane" id="p-slip" role="tabpanel" aria-labelledby="t-slip" hidden>
+    <div class="pane" id="p-slip" hidden>
       <div class="cd" id="slip-box"></div>
+      <div class="nav"><button type="button" class="btn b-menu">メニューへ</button></div>
     </div>
 
-    <div class="pane" id="p-req" role="tabpanel" aria-labelledby="t-req" hidden>
+    <!-- 支援の時間（統合 0193・2026-12-10・中身は kintai-self-visit.js が作る・許可のある人だけ） -->
+    <div class="pane" id="p-visit" hidden>
+      <div class="cd" id="visit-box"></div>
+      <div class="nav"><button type="button" class="btn b-menu">メニューへ</button></div>
+    </div>
+
+    <div class="pane" id="p-req" hidden>
+      <!-- 申請種別選択（押すと下の入力の画面を、その種類で開く） -->
+      <div id="rq-menu">
+        <p class="bar">申請の種類を選んでください</p>
+        <nav class="menu rq-kinds" aria-label="申請の種類">
+          <button type="button" class="mbtn" id="rk-punch" data-kind="punch">打刻申請（押し忘れ・押し間違い）</button>
+          <button type="button" class="mbtn" id="rk-overtime" data-kind="overtime">時間外勤務申請（残業・早出）</button>
+          <button type="button" class="mbtn" id="rk-leave" data-kind="leave">休暇申請（有休・特別休暇・代休・振替）</button>
+          <button type="button" class="mbtn" id="rk-xr" hidden>補助項目申請（移動距離など）</button>
+          <button type="button" class="mbtn" id="rk-month" data-kind="month">勤怠確認済みとする（月の勤怠）</button>
+          <button type="button" class="mbtn" id="rk-list">申請確認・取り下げ</button>
+        </nav>
+        <div class="nav"><button type="button" class="btn b-menu">メニューへ</button></div>
+      </div>
+
+      <div id="rq-form-view" hidden>
       <form class="cd" id="f-req" novalidate>
         <h2>申請を出す</h2>
         <div class="fld">
@@ -192,25 +230,37 @@
         <div class="msg" id="rq-msg" role="status" hidden></div>
         <div class="acts"><button type="submit" class="btn pri wide" id="b-req">申請する</button></div>
       </form>
-      <h2 class="sh">出した申請</h2>
-      <div id="req-list" class="list"></div>
-      <!-- 段B（統合 0130）: 補助項目の申請（事務所の設定が入の時だけ・中身は kintai-self-board.js が作る） -->
-      <div id="xr-sec" hidden></div>
-    </div>
+        <div class="nav"><button type="button" class="btn sub b-rq-back">戻る（申請の種類へ）</button><button type="button" class="btn b-menu">メニューへ</button></div>
+      </div>
 
-    <div class="acts sub"><button type="button" class="btn link" id="b-forget">このスマホの登録を外す</button></div>
+      <!-- 段B（統合 0130）: 補助項目の申請（移動距離など・事務所の設定が入の時だけ・中身は kintai-self-board.js が作る） -->
+      <div id="rq-xr-view" hidden>
+        <div id="xr-sec" hidden></div>
+        <div class="nav"><button type="button" class="btn sub b-rq-back">戻る（申請の種類へ）</button><button type="button" class="btn b-menu">メニューへ</button></div>
+      </div>
+
+      <div id="rq-list-view" hidden>
+        <p class="bar">出した申請（承認待ちは取り下げられます）</p>
+        <div class="msg" id="rq-lmsg" role="status" hidden></div>
+        <div class="rq-head" aria-hidden="true"><span>対象日</span><span>内容</span><span>状態</span></div>
+        <div id="req-list" class="list"></div>
+        <div class="nav"><button type="button" class="btn sub b-rq-back">戻る（申請の種類へ）</button><button type="button" class="btn b-menu">メニューへ</button></div>
+      </div>
+    </div>
   </section>
 </main>
 
 <script src="shift-symbols.js?v=2026-12-01"></script>
-<script src="kintai-calc.js?v=2026-12-09"></script>
+<script src="kintai-calc.js?v=2026-12-10"></script>
 <script src="kintai-leave.js?v=2026-11-20.4"></script>
-<script src="kintai-self-calc.js?v=2026-11-27"></script>
-<script src="kintai-self.js?v=2026-11-28.2"></script>
+<script src="kintai-self-calc.js?v=2026-12-09"></script>
+<script src="kintai-self.js?v=2026-12-10"></script>
 <script src="kintai-extras.js?v=2026-11-25"></script>
-<script src="kintai-board-calc.js?v=2026-12-08"></script>
-<script src="kintai-self-board.js?v=2026-11-25"></script>
+<script src="kintai-board-calc.js?v=2026-12-09"></script>
+<script src="kintai-self-board.js?v=2026-12-09"></script>
 <script src="kintai-self-slip.js?v=2026-11-28"></script>
+<script src="kintai-visit-calc.js?v=2026-12-10"></script>
+<script src="kintai-self-visit.js?v=2026-12-10"></script>
 <script src="su-report.js?v=2026-12-06.2" data-tool="自分の勤怠"></script>
 </body>
 </html>
