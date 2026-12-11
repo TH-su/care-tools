@@ -494,6 +494,42 @@
         });
       });
   }
+  /* 全員の認定期間だけを読む入口（2026-12-09 本人指示・担当者会議の記録の選ぶ画面）。
+   * 画面は SUResRead.certs(Google へ送る関数, { screen }) を呼ぶ。Google へ送る関数は今までの入居者マスタの一覧（getBulk）を送る。
+   * ・スイッチ master_live が切・印が写しの期間の時は、Google へ送る関数をそのまま呼ぶ（本文も送り方も変えない）
+   * ・印が「切り替えた後」の時は、認定期間だけの口（res_cert_list・統合 0191・読むだけで開いた記録を残さない）だけを呼ぶ。
+   *   全項目の口（res_get・全員分の開いた記録を残す）へも Google へも流さない。口が無い（0191 の前）・断られた・届かない時は失敗にする
+   *   （画面は「認定期間を読めなかった」として、前回から6か月の分だけで数える）
+   * ・現場の端末・現場のアカウントでは読まない（失敗にする）。出した時と答えの時で端末の用途が変われば捨てる
+   * ・答えは { rows: [{ id, active, careCertStart, careCertEnd, careChange }], certOnly: true }。形の違う行は捨て、日付は年-月-日の形の時だけ残す。
+   *   careChange は介護度の履歴のうち区分変更を記録したいちばん新しい日（無ければ ''）。Google の一覧には無い（画面は無い時は数えない） */
+  var YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
+  function ymdOr(v) { var s = typeof v === 'string' ? v.slice(0, 10) : ''; return YMD_RE.test(s) ? s : ''; }
+  function certs(gasFn, opts, io) {
+    try { if (!switchOn()) return gasFn(); } catch (e) { return gasFn(); }
+    if (devRole() === 'field') return Promise.reject(fail('この端末では読めません。', 'field'));
+    return mode(io).then(function (m) {
+      if (m !== 'live') return gasFn();
+      return readCerts(io);
+    });
+  }
+  async function readCerts(io) {
+    var A = await (io && io.auth ? io.auth() : loadAuth());
+    if (!A) throw fail('ログインの部品を読み込めませんでした。ページを読み込み直してください。', 'noauth');
+    var st = await A.check();
+    if (!st || st.status !== A.STATUS.OK) throw fail('この端末はログインしていません。ログインしてから開いてください。', 'signed_out');
+    if (st.role !== 'office' && st.role !== 'admin') throw fail('この端末では読めません。', 'field');
+    var r = await A.client().rpc('res_cert_list');
+    if (r && r.error) throw dbErr(r.error);
+    if (!r || !r.data || r.data.ok !== true || !Array.isArray(r.data.rows)) throw dbErr({ code: r && r.data && r.data.error });
+    if (devRole() === 'field') throw fail('遅れて届いた認定期間を捨てました。', 'stale');
+    var rows = [];
+    r.data.rows.forEach(function (x) {
+      if (!x || typeof x !== 'object' || (typeof x.id !== 'string' && typeof x.id !== 'number')) return;
+      rows.push({ id: String(x.id), active: x.active !== false, careCertStart: ymdOr(x.careCertStart), careCertEnd: ymdOr(x.careCertEnd), careChange: ymdOr(x.careChange) });
+    });
+    return { rows: rows, certOnly: true };
+  }
   /* データベースの印（res_mode）。スイッチが入の時だけ読む（体重の切り替え 0032 と同じ決まり）。
    * ・印が写しの期間・関数がまだ無い（0036 の前）時は 'shadow'（Google から読む）
    * ・ログインしていない・使えないアカウント・通信の失敗は、Google へ流さずに失敗にする（スイッチが入の間は Google を正としない） */
@@ -722,5 +758,5 @@
     } catch (e) { return Promise.resolve(false); }
   }
 
-  root.SUResRead = { call: call, write: write, mirror: mirrorSoon, stateRev: stateRev, liveReady: liveReady, refreshFlags: refreshFlags, _answer: answer, _toRow: toRow, _gas: GAS, _reset: function () { modeCache = null; modeAt = 0; modeRun = null; rosterRun = null; ahead = null; authLoading = null; ownFlags = null; mirroring = null; mirrorAgain = false; caughtUp = false; revSeq = {}; } };
+  root.SUResRead = { call: call, certs: certs, write: write, mirror: mirrorSoon, stateRev: stateRev, liveReady: liveReady, refreshFlags: refreshFlags, _answer: answer, _toRow: toRow, _gas: GAS, _reset: function () { modeCache = null; modeAt = 0; modeRun = null; rosterRun = null; ahead = null; authLoading = null; ownFlags = null; mirroring = null; mirrorAgain = false; caughtUp = false; revSeq = {}; } };
 })(typeof window !== 'undefined' ? window : this);

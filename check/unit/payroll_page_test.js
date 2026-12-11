@@ -869,7 +869,7 @@ console.log('\n— 勤怠の手当（2026-12-08・kt_ の定義・締めの控�
     && /keepA\.push\(Object\.assign\(\{\}, kold \|\| \{\}, \{ code: a\.code, amount: 0, cap: kc \}\)\);/.test(pg2) && pg2.indexOf("if ($('f-alk' + i))") < pg2.indexOf("var x = n('f-al' + i") && /\}\s*return;\s*\}\s*var x = n\('f-al' \+ i/.test(pg2)
     && /var keepA = arr\(d\.allowances\)\.filter\(function \(a\) \{ return !c\.pays\.some\(function \(x\) \{ return x\.code === a\.code; \}\); \}\);/.test(pg2));
   t('定義の一覧の数え方は「勤怠の手当」', /isKtDef\(a\) \? '勤怠の手当'/.test(J));
-  t('payroll.html は kintai-allow.js を payroll.js より前に読み、先読みの区画にも同じ版で置く', /<script src="kintai-allow\.js\?v=2026-12-09"><\/script>/.test(H) && H.indexOf('<script src="kintai-allow.js?v=') < H.indexOf('<script src="payroll.js?v=') && /<link rel="preload" as="script" href="kintai-allow\.js\?v=2026-12-09">/.test(H));
+  t('payroll.html は kintai-allow.js を payroll.js より前に読み、先読みの区画にも同じ版で置く', /<script src="kintai-allow\.js\?v=2026-12-09\.2"><\/script>/.test(H) && H.indexOf('<script src="kintai-allow.js?v=') < H.indexOf('<script src="payroll.js?v=') && /<link rel="preload" as="script" href="kintai-allow\.js\?v=2026-12-09\.2">/.test(H));
 
   /* verifyKintai を本物の computeMonth と KintaiAllow で動かす（通信は偽物・架空の1人） */
   const sched2 = KC.buildSchedule({ ym: '2026-12', plan: { cells: { 's-1': { 9: '早', 10: '早' } }, subCells: {} }, nextPlan: {}, staff: [{ id: 's-1', name: '見本 一', mainDivision: '施設', empCode: '', employment: '正社員', active: true }],

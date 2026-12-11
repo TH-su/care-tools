@@ -8,6 +8,8 @@
  *   （2026-12-08 本人の決定 1）。語は印から一覧を引いて出す（一覧に無い印は出さない）。0184 の前は「準備の前」と1文だけ出す。
  * ★「最初の30分で覚える5つ」（help-start.js・2026-12-09 本人指示）を最後まで見た回数は、同じ表に印 s30-<役割> の hit として入る。
  *   探した回数（見つかった・見つからなかった・割合）には混ぜず、役割ごとの別の表にする（知らない役割の印は出さない）。
+ * ★「ここで分からなかった」（help-start.js・2026-12-09 本人指示）の回数は印 s30q-<役割>-<番号>-<端末> の hit として入る。
+ *   これも探した回数には混ぜず、手順ごとの表（多い順・端末の内訳つき）にする。数え方は help-start.js の stuckTable（月の見直しと同じ）。
  * ★文字は textContent で入れる。端末に何も残さない。読めない時は理由を1文で出す。例外を外に出さない。
  */
 (function () {
@@ -28,6 +30,8 @@
     resp.rows.forEach(function (r) {
       var n = Math.max(0, Math.floor(Number(r && r.n) || 0));
       if (!n) return;
+      /* 「ここで分からなかった」の回数（探した回数には入れない・手順ごとの表は stuckTable で作る） */
+      if (r.kind === 'hit' && typeof r.topic === 'string' && /^s30q-/.test(r.topic)) return;
       /* 最初の30分の手順を最後まで見た回数（探した回数には入れない） */
       if (r.kind === 'hit' && typeof r.topic === 'string' && /^s30-/.test(r.topic)) {
         if (Object.prototype.hasOwnProperty.call(S30, r.topic)) { s30[r.topic] = (s30[r.topic] || 0) + n; s30N += n; }
@@ -47,7 +51,8 @@
     var all = hitN + miss;
     return { from: String(resp.from || ''), to: String(resp.to || ''), days: Number(resp.days) || 0, hits: hits, hitN: hitN, miss: miss, all: all,
       missRate: all ? Math.round(miss * 100 / all) : 0,
-      first: Object.keys(S30).map(function (k) { return { role: S30[k], n: s30[k] || 0 }; }), firstN: s30N };
+      first: Object.keys(S30).map(function (k) { return { role: S30[k], n: s30[k] || 0 }; }), firstN: s30N,
+      stuck: window.HelpStart && typeof window.HelpStart.stuckTable === 'function' ? window.HelpStart.stuckTable(resp.rows) : null };
   }
   /* 語の印ごとの回数（{ok, rows:[{v, n}]}）→ [{w, n}]（多い順10・一覧に無い印は出さない・純関数） */
   function shapeWords(resp, vocab) {
@@ -101,6 +106,7 @@
     st.className = 'msg ok';
     st.textContent = v.from + '〜' + v.to + '（' + v.days + '日）に探した回数は ' + v.all + '回。見つかった ' + v.hitN + '回・見つからなかった ' + v.miss + '回' + (v.all ? '（' + v.missRate + '%）' : '') + '。';
     renderFirst(v);
+    renderStuck(v);
     if (!v.hits.length) return;
     var tb = el('table', 'hl-t');
     tb.appendChild(el('caption', 'hl-cap', '見つかった回数（言葉のまとまりごと・多い順）'));
@@ -129,6 +135,27 @@
     v.first.forEach(function (x) {
       var tr = el('tr'), th = el('th', null, x.role); th.scope = 'row';
       tr.appendChild(th); tr.appendChild(el('td', 'num', x.n + '回'));
+      body.appendChild(tr);
+    });
+    tb.appendChild(body);
+    wrap.appendChild(tb);
+  }
+  /* 「ここで分からなかった」を押された数（手順ごと・多い順・端末の内訳） */
+  function renderStuck(v) {
+    var wrap = $('hfs-table');
+    if (!wrap || !v) return;
+    if (!v.stuck) { wrap.appendChild(el('p', 'muted', '「ここで分からなかった」の数は、この画面の部品が読めず出せませんでした。')); return; }
+    if (!v.stuck.length) { wrap.appendChild(el('p', 'muted', '「ここで分からなかった」は、この期間に押されていません。')); return; }
+    var tb = el('table', 'hl-t');
+    tb.appendChild(el('caption', 'hl-cap', '「最初の30分で覚える5つ」で「ここで分からなかった」が押された数（手順ごと・多い順）'));
+    var thead = el('thead'), hd = el('tr');
+    ['手順', '回数', 'スマートフォン', 'タブレット', 'PC'].forEach(function (h) { var th = el('th', null, h); th.scope = 'col'; hd.appendChild(th); });
+    thead.appendChild(hd); tb.appendChild(thead);
+    var body = el('tbody');
+    v.stuck.forEach(function (x) {
+      var tr = el('tr'), th = el('th', null, x.role + 'の' + x.s + '番目'); th.scope = 'row';
+      tr.appendChild(th); tr.appendChild(el('td', 'num', x.n + '回'));
+      ['phone', 'tablet', 'pc'].forEach(function (k) { tr.appendChild(el('td', 'num', x.dev[k] + '回')); });
       body.appendChild(tr);
     });
     tb.appendChild(body);

@@ -89,6 +89,8 @@ async function openPage(st, tab) {
   return { context, page, errors };
 }
 const vis = (page, sel) => page.isVisible(sel).catch(() => false);
+/* 2026-12-09（freee勤怠管理Plus の型・本人指示）: 上のタブはメニューに変えた。今の画面の「メニューへ」を押してから、メニューのボタンを押す */
+const goTab = async (page, x) => { if (!(await page.isVisible('#p-menu').catch(() => false))) await page.locator('.b-menu:visible').first().click(); await page.click('#t-' + x); };
 /* 画面の文字と端末の置き場の全部を集め、架空の金額が1つでも残っているかを見る */
 async function leftovers(page) {
   return page.evaluate(async (amounts) => {
@@ -105,7 +107,7 @@ async function leftovers(page) {
 async function openSlip(page) {
   await page.fill('#in-pin', '1357'); await page.click('#b-pin');
   await page.waitForSelector('#v-app:not([hidden])', { timeout: 10000 });
-  if ((await page.getAttribute('#t-slip', 'aria-selected')) !== 'true') await page.click('#t-slip');
+  if ((await page.getAttribute('#t-slip', 'aria-current')) !== 'page') await goTab(page, 'slip');
   await page.waitForSelector('#slip-box .slip-row', { timeout: 10000 });
   await page.click('#slip-box .slip-row >> nth=0');
   await page.waitForSelector('#slip-box .slip-tot', { timeout: 10000 });

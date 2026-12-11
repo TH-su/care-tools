@@ -266,6 +266,7 @@ const CENSUS = {
   "meeting-plan-calc.js": [],
   "care-meeting.html": [
     [E, "w.innerHTML=stepsHtml_(ed)"],   /* 2026-12-06: 手順の帯（足りない欄の名前と理由は FIELDS の名前と決まった文・esc を通る） */
+    [E, "w.innerHTML=recZoneHtml_(ed,ed.busy||writeStop||!!ed.conflict,true)"],   /* 2026-12-09: 録音の枠（録音の名前・受け口の知らせは esc を通る） */
     [F, "if(el) el.innerHTML=''"],
     [F, "if(g) g.innerHTML='<p>担当者会議の記録は事務所PCだけで使えます</p>'"],
     [F, "if(kind==='nocfg') g.innerHTML='<p>接続設定で入居者マスタの接続先を入れてください</p><p><a class=\"btn\" href=\"connection-settings.html\">接続設定を開く</a></p>'"],
@@ -320,6 +321,9 @@ const CENSUS = {
   "kintai-board.js": [],      /* 段B（2026-11-25）: 管理画面の部品。HTML の文を返すだけで代入しない（代入は kintai.js の m.innerHTML の1か所・中身は esc） */
   "kintai-self-board.js": [], /* 段B（2026-11-25）: 本人の画面の部品。表示は textContent と createElement だけ（代入0か所） */
   "kintai-self-slip.js": [],   // 自分の勤怠の給与明細（2026-11-28）: 代入なし（textContent だけ）
+  "kintai-self-visit.js": [],   // 自分の勤怠の支援の時間（2026-12-10）: 代入なし（textContent だけ）
+  "kintai-visit-calc.js": [],   // 支援の時間の純関数（2026-12-10）: DOM に触れない
+  "kintai-visits.js": [],   // 勤怠管理の支援の時間のタブ（2026-12-10）: 文を組んで返すだけ（代入は kintai.js の paint・外の値は全部 esc）
   "shift-symbols.js": [],
   /* 勤務表の解析の部品（シフト作成・シフト分析が読む・2026-12-05）。画面に HTML を入れる所は無い */
   "shift-parse.js": [],

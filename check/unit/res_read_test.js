@@ -819,6 +819,56 @@ const SHEET = [
     }
   }
 
+  console.log('M 全員の認定期間だけを読む入口（certs・2026-12-09・担当者会議の選ぶ画面）');
+  {
+    const ON = { supabase: { master_live: true } };
+    function certAuth(o) {
+      const calls = [];
+      const A = { STATUS: { OK: 'ok' }, check: async () => (o.signedOut ? { status: 'signed_out' } : { status: 'ok', role: o.role || 'office' }),
+        client: () => ({ rpc: async (n) => {
+          calls.push(n);
+          if (n === 'res_mode_get') return { data: { mode: o.mode || 'live' } };
+          if (n === 'res_cert_list') return o.certErr ? { error: o.certErr } : { data: o.certData || { ok: true, rows: [
+            { id: '10', active: true, careCertStart: '2026-01-01', careCertEnd: '2027-12-31', careChange: '2026-09-15' },
+            { id: 11, active: false, careCertStart: '', careCertEnd: 'こわれた値', careChange: '' },
+            null, { id: { x: 1 } }, { id: '12', careCertStart: { x: 1 }, careChange: '2026/05/01', name: '見本 甲' }] } };
+          if (n === 'res_roster') return { data: { ok: true, rows: rosterRecs } };
+          if (n === 'res_get') return { data: { ok: true, rows: [] } };
+          return { error: { code: 'PGRST202' } };
+        } }) };
+      return { io: { auth: async () => A }, calls };
+    }
+    const g = []; const gas = () => { g.push(1); return Promise.resolve({ via: 'gas' }); };
+    const run = async (o, flags, store) => { const { R: R2, writes: w } = load({ flags: flags === undefined ? ON : flags, store }); const a = certAuth(o); g.length = 0;
+      let r = null, e = null; try { r = await R2.certs(gas, { screen: 'care-meeting' }, a.io); } catch (x) { e = x; } return { r, e, calls: a.calls, gas: g.length, w }; };
+
+    let x = await run({}, null);
+    t('M1 スイッチが無い → Google へ送る関数（今までの一覧）を呼び、データベースを呼ばない', x.r && x.r.via === 'gas' && x.gas === 1 && x.calls.length === 0);
+    x = await run({ mode: 'shadow' });
+    t('M2 印が写しの期間 → Google（認定期間の口も全項目の口も呼ばない）', x.r && x.r.via === 'gas' && x.calls.indexOf('res_cert_list') < 0 && x.calls.indexOf('res_get') < 0);
+    x = await run({});
+    t('M3 切り替えた後 → 認定期間の口だけを読み、全項目の口（res_get・開いた記録を残す）も名簿の口も Google も呼ばない',
+      x.r && x.gas === 0 && x.calls.indexOf('res_cert_list') >= 0 && x.calls.indexOf('res_get') < 0 && x.calls.indexOf('res_roster') < 0, x.calls);
+    t('M4 答えは決まった5項目だけ・形の違う行は捨て・日付は年-月-日の時だけ（氏名などは持たない）',
+      x.r && x.r.certOnly === true && JSON.stringify(x.r.rows) === JSON.stringify([
+        { id: '10', active: true, careCertStart: '2026-01-01', careCertEnd: '2027-12-31', careChange: '2026-09-15' },
+        { id: '11', active: false, careCertStart: '', careCertEnd: '', careChange: '' },
+        { id: '12', active: true, careCertStart: '', careCertEnd: '', careChange: '' }]), x.r);
+    x = await run({ certErr: { code: 'PGRST202' } });
+    t('M5 口がまだ無い（0191 の前）→ 失敗にし、全項目の口にも Google にも流さない', x.e && x.gas === 0 && x.calls.indexOf('res_get') < 0);
+    x = await run({ certErr: { code: '42501' } });
+    t('M6 断られた → 失敗（権限の文）・Google へ流さない', x.e && x.e.code === '42501' && x.gas === 0);
+    x = await run({ certData: { ok: false, error: 'x' } });
+    t('M7 形の違う答え → 失敗', x.e && x.gas === 0);
+    x = await run({ signedOut: true });
+    t('M8 ログインしていない → 失敗・Google へ流さない（スイッチが入の間は Google を正としない）', x.e && x.gas === 0 && x.calls.indexOf('res_cert_list') < 0);
+    x = await run({ role: 'field' });
+    t('M9 現場のアカウント → 読まない（失敗）', x.e && x.gas === 0 && x.calls.indexOf('res_cert_list') < 0);
+    x = await run({}, ON, { su_device_role: 'field' });
+    t('M10 現場の端末 → 読まない（印も聞かない）', x.e && x.e.code === 'field' && x.gas === 0 && x.calls.length === 0);
+    t('M11 端末に書かない', x.w.length === 0);
+  }
+
   console.log('H 端末に保存しない');
   t('localStorage へ書かない', writes.length === 0 && !/setItem/.test(SRC));
 

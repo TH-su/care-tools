@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-B2hQxP0JDkJp0oTj2rdjs1TzTwygjLHfe2eX/ADTgDw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-wPU9xs1tEDMVUXJ67bKxsjTnKjGyxxxZGKyHphg5Gew='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-10-27">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
@@ -11,7 +11,7 @@
 <link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
 <link rel="preload" as="script" href="su-kv.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-roster.js?v=2026-11-17">
-<link rel="preload" as="script" href="su-res-read.js?v=2026-12-03">
+<link rel="preload" as="script" href="su-res-read.js?v=2026-12-09">
 <link rel="preload" as="script" href="su-kv-shadow.js?v=2026-11-16">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
@@ -796,7 +796,7 @@ body.su-print-staff24 #rp-print, body.su-print-staff24range #rp-print { display:
 <!-- 同期データの保存先の切り替え（統合 0005）。スイッチは su-backend.json -->
 <script src="su-kv.js?v=2026-12-06"></script>
 <script src="su-roster.js?v=2026-11-17"></script>
-<script src="su-res-read.js?v=2026-12-03"></script>
+<script src="su-res-read.js?v=2026-12-09"></script>
 <script src="su-kv-shadow.js?v=2026-11-16"></script>
 <link rel="stylesheet" href="su-print.css?v=2026-11-13">
 <script src="su-print.js?v=2026-11-13"></script>
@@ -4173,12 +4173,72 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    *   ③ 未ロック日 … 従来どおり退去者の枠は完全非表示（reconcileWeeklyCore_ が予定ごと削除する運用と揃える）
    *
    * 返り値: { maskAll: 何らかのマスクを掛けるか, hideMoved: 退去者の枠を消すか }
-   * ★hideMoved が true になるのは「未ロック日」だけ。ロック日で true にしてはいけない。 */
+   * ★hideMoved が true になるのは「未ロック日」だけ。ロック日で true にしてはいけない。
+   * （2026-12-10: ロック日でも、入居者マスタで退去した確かな方だけは movedMaskFor が別に決める。この関数は変えていない） */
   function careMaskPolicy(meta, todayKey) {
     var locked = !!(meta && meta.locked);
     var date = (meta && meta.date) ? String(meta.date) : '';
     if (locked && date && todayKey && date < String(todayKey)) return { maskAll: false, hideMoved: false };
     return { maskAll: true, hideMoved: !locked };
+  }
+
+  /* ロックした当日・未来日でも枠を消してよい退去者（2026-12-10 本人指示「退去日以降も表示される」の直し・仮置き）。
+   * 2026-08-05 の事故は「同じ方の旧表記の重複行」を退去にして、氏名の一致で確定済みの枠が消えたもの。
+   * そこで、入居者マスタとつながっていて（masterId あり＝マスタの退去が正）、空白を除いて同じ氏名・同じマスタの番号の
+   * 在籍中の方がいない退去者だけを「確かな退去者」とし、ロック中の当日・未来日でも枠を出さない。
+   * それ以外の退去者は今までどおり極薄で残す。ロック済みの過去日はこの関数を使わない（実績はそのまま）。
+   * 表示だけの判定で、盤面・週間計画のデータには触れない。返り値: { 氏名: true } */
+  function movedOutSure(residents) {
+    var out = {}, active = {}, activeMid = {}, i, r;
+    var nz = function (x) { return String(x == null ? '' : x).replace(/[\s\u3000]/g, ''); };
+    if (!Array.isArray(residents)) return out;
+    for (i = 0; i < residents.length; i++) {
+      r = residents[i];
+      if (r && !r.movedOut && nz(r.name)) active[nz(r.name)] = 1;
+      if (r && !r.movedOut && r.masterId != null && r.masterId !== '') activeMid['m' + String(r.masterId)] = 1;
+    }
+    for (i = 0; i < residents.length; i++) {
+      r = residents[i];
+      if (!r || !r.movedOut || typeof r.name !== 'string' || !nz(r.name)) continue;
+      if (r.masterId == null || r.masterId === '') continue;
+      if (active[nz(r.name)] || activeMid['m' + String(r.masterId)]) continue;   /* 同じ方の別の行が在籍のまま＝確かでない */
+      out[r.name] = true;
+    }
+    return out;
+  }
+
+  /* 退去者の札の出し方（2026-12-10・仮置き）。careMaskPolicy の上に、確かな退去者（movedOutSure）と
+   * 入居者マスタの退去日（sureDate: 氏名→'YYYY-MM-DD'・分からない方は無い）を重ねる。
+   *   ・ロックしていない日 … 今までどおり退去者の札は全部出さない
+   *   ・ロックした当日・先の日 … 確かな退去者で退去日の翌日以降の日は出さない。日付が読めない日・確かでない退去者は今までどおり極薄
+   *   ・ロックした過去の日 … 今までどおり何も隠さない。ただし確かな退去者で退去日以降の日だけは、
+   *     （退去日の翌日以降の日だけ）実施しなかった札と分かるよう極薄＋（退去）にする（札は消さない＝記録は残る）
+   * 返り値: { moved: 出さない氏名, movedSoft: 極薄にする氏名 }。入力は書き換えない。 */
+  function movedMaskFor(meta, todayKey, mv, sure, sureDate) {
+    var pol = careMaskPolicy(meta, todayKey), moved = {}, soft = {}, nm;
+    var has = function (o, k) { return !!o && Object.prototype.hasOwnProperty.call(o, k) && !!o[k]; };
+    var ymd = /^\d{4}-\d{2}-\d{2}$/;
+    var date = (meta && typeof meta.date === 'string' && ymd.test(meta.date)) ? meta.date : '';
+    var today = (typeof todayKey === 'string' && ymd.test(todayKey)) ? todayKey : '';
+    mv = mv || {};
+    /* 確かな退去者で、入居者マスタの退去日があり、その日が退去日の翌日以降の時だけ（反証レビュー 2026-12-10:
+     * 退去日の無い重複登録・退去日の当日の実施・退去日がまだ先の日は、消さず今までどおりにする） */
+    var after_ = function (n) {
+      if (!has(sure, n) || !date) return false;
+      var d0 = sureDate && typeof sureDate[n] === 'string' && ymd.test(sureDate[n]) ? sureDate[n] : '';
+      return !!d0 && date > d0;
+    };
+    if (pol.hideMoved) { for (nm in mv) if (has(mv, nm)) moved[nm] = true; return { moved: moved, movedSoft: soft }; }
+    if (!pol.maskAll) {
+      for (nm in mv) if (has(mv, nm) && after_(nm)) soft[nm] = true;
+      return { moved: moved, movedSoft: soft };
+    }
+    var future = !!(date && today && date >= today);
+    for (nm in mv) {
+      if (!has(mv, nm)) continue;
+      if (future && after_(nm)) moved[nm] = true; else soft[nm] = true;
+    }
+    return { moved: moved, movedSoft: soft };
   }
 
   /* ===== 起床・就寝の並びの固定（2026-10-15 代表者の決定 1A〜7A）=====
@@ -4309,7 +4369,59 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     chains.sort(function (a, b) { return (a.band === b.band ? 0 : (a.band === 'am' ? -1 : 1)) || (a.items[0].s - b.items[0].s) || (a.idx - b.idx); });
     var nb = { am: 0, pm: 0 };
     for (i = 0; i < chains.length; i++) { chains[i].id = chains[i].band + (++nb[chains[i].band]); delete chains[i].idx; }
-    return { chains: chains, singles: singles, skipped: skipped, partial: partial };
+    return { chains: chains, singles: singles, skipped: skipped, partial: partial, comments: collectRoutineComments_(tasks) };
+  }
+  /* 翌日へ反映でコメントも写す（2026-12-09 本人指示「コメントの内容と表示も支援と同じく翌日に反映」）。
+   * 起床・就寝の時間帯（並びの外の枠と同じ・終わりの時刻ちょうどまで）に始まる支援と、名前のある自由枠・施設業務のコメントを、
+   * 中身と表示（大きさ・太字・固定表示・位置・大きさ）ごと控える。控えは登録の next にだけ置く（並び chains には入れない＝翌日より先の日には写さない）。
+   * 純関数。返値 [{ ev, rid, s, e } または { k, label, s, e } に c: コメント] */
+  var ROUTINE_COMMENT_MAX = 200;
+  function collectRoutineComments_(tasks) {
+    var out = [], i, bb;
+    for (i = 0; i < (tasks || []).length && out.length < ROUTINE_COMMENT_MAX; i++) {
+      var t = tasks[i];
+      if (!t || typeof t.start !== 'number') continue;
+      var c = normComment_(t.comment);
+      if (!c || String(c.text).trim() === '') continue;
+      var bOk = false;
+      for (bb in ROUTINE_BANDS) if (Object.prototype.hasOwnProperty.call(ROUTINE_BANDS, bb) && t.start >= ROUTINE_BANDS[bb][0] && t.start <= ROUTINE_BANDS[bb][1]) bOk = true;
+      if (!bOk) continue;
+      var e;
+      if (t.kind === 'care') {
+        if (!t.residentId && !(t.weeklyRef && t.weeklyRef.evId)) continue;
+        e = { ev: (t.weeklyRef && t.weeklyRef.evId) ? String(t.weeklyRef.evId) : null, rid: t.residentId || null, s: t.start, e: t.end };
+      } else if ((t.kind === 'free' || t.kind === 'facility') && t.label && !(t.src === 'facwork' && !t.facManual)) {
+        /* 自動の枠（施設業務・自由枠職員の自由枠）は控えない: 翌日は列ごとに作り直され、同じ名前・時刻の枠がほかの職員の列にもあるため取り違える（2026-12-09 反証レビュー） */
+        e = { k: t.kind, label: String(t.label), s: t.start, e: t.end };
+      } else continue;
+      e.c = c;
+      out.push(e);
+    }
+    return out;
+  }
+  /* 控えたコメントを盤面の札へ写す（tasks の札を直接書き換える・写した数を返す）。
+   * 支援は週間計画の予定（ev）→ 利用者と開始時刻で、枠は種類・名前・開始（終わりも同じ物を先に）で探す。
+   * 翌日の札に既にコメントがあれば上書きしない。控えに無い札のコメントは消さない。札は作らない */
+  function carryRoutineComments_(tasks, cmts) {
+    if (!Array.isArray(cmts) || !cmts.length || !Array.isArray(tasks)) return 0;
+    var used = {}, n = 0, i, q;
+    function free_(t) { return t && !used['.' + t.id] && !normComment_(t.comment) && !(t.kind !== 'care' && t.src === 'facwork' && !t.facManual); }   /* 自動の枠へは写さない */
+    for (i = 0; i < cmts.length; i++) {
+      var en = cmts[i] || {}, c = normComment_(en.c), hit = null;
+      if (!c || String(c.text).trim() === '' || typeof en.s !== 'number') continue;
+      if (en.k) {
+        for (q = 0; q < tasks.length && !hit; q++) if (tasks[q] && tasks[q].kind === en.k && tasks[q].label === en.label && tasks[q].start === en.s && tasks[q].end === en.e && free_(tasks[q])) hit = tasks[q];
+        for (q = 0; q < tasks.length && !hit; q++) if (tasks[q] && tasks[q].kind === en.k && tasks[q].label === en.label && tasks[q].start === en.s && free_(tasks[q])) hit = tasks[q];
+      } else {
+        if (en.ev) for (q = 0; q < tasks.length && !hit; q++) if (tasks[q] && tasks[q].kind === 'care' && tasks[q].weeklyRef && String(tasks[q].weeklyRef.evId) === en.ev && free_(tasks[q])) hit = tasks[q];
+        if (en.rid) for (q = 0; q < tasks.length && !hit; q++) if (tasks[q] && tasks[q].kind === 'care' && tasks[q].residentId === en.rid && tasks[q].start === en.s && free_(tasks[q])) hit = tasks[q];
+      }
+      if (!hit) continue;   /* 合う札が無い・合う札に既にコメントがある（上書きしない） */
+      used['.' + hit.id] = 1;
+      hit.comment = c;
+      n++;
+    }
+    return n;
   }
   /* 自動で作った施設業務の枠（人が動かしていない・印の無いもの）。並びを入れた列・抜けた列では作り直してよい */
   function routineFreeFac_(t) {
@@ -4681,7 +4793,16 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       search(at + 1, n);
     }
     search(0, 0);
-    if (replace && bestN < todo.length) return { failed: todo.length - Math.max(bestN, 0) };   /* 中途半端に組み替えない */
+    if (replace && bestN < todo.length) {
+      /* 中途半端に組み替えない。コメントは並びと別の書き込みなので、組み替えない日でも写す（元の盤面の写しへ・2026-12-09） */
+      var fr = { failed: todo.length - Math.max(bestN, 0) };
+      if (opts && opts.comments) {
+        var ft = day.tasks.map(function (t) { var c = {}; for (var key in t) if (Object.prototype.hasOwnProperty.call(t, key)) c[key] = t[key]; return c; });
+        var fn = carryRoutineComments_(ft, opts.comments);
+        if (fn) { fr.tasks = ft; fr.comments = fn; }
+      }
+      return fr;
+    }
     if (replace) {
       for (i = 0; i < todo.length; i++) oldGroups['.' + AUTO_GROUP_PREFIX + todo[i].ch.id] = 1;   /* これから付ける番号の古い自動グループ */
       for (i = 0; i < tasks.length; i++) {
@@ -4836,8 +4957,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       }
       out.push(qq);
     }
+    /* 翌日へ反映: 押した日のコメントを写す（並びが前から同じ日でも写す＝写したら変化に数える・2026-12-09） */
+    var nCmt = (replace && opts && opts.comments) ? carryRoutineComments_(out, opts.comments) : 0;
     /* 何も変わらない（トレイに残した並びがまだ入らない等）なら null＝盤面も印も書き換えない（開くたびの送信を作らない） */
-    var changed = out.length !== day.tasks.length || newDone.length > 0;
+    var changed = out.length !== day.tasks.length || newDone.length > 0 || nCmt > 0;
     for (i = 0; i < out.length && !changed; i++) {
       var bk = before['.' + out[i].id];
       if (bk === undefined || bk !== [out[i].staffId, out[i].groupId, !!out[i].parked, out[i].start, out[i].end, !!out[i].routineTray].join('|')) changed = true;   /* 並びごとトレイの印も変化に数える（前からトレイにある並びにも印を付ける・2026-10-23） */
@@ -4846,7 +4969,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     var doneOut = doneIds.slice();
     for (i = 0; i < newDone.length; i++) if (!doneSet['.' + newDone[i]]) doneOut.push(newDone[i]);
     if (replace) for (i = 0; i < chains.length; i++) if (chains[i] && chains[i].id && doneOut.indexOf(chains[i].id) < 0) doneOut.push(chains[i].id);
-    return { tasks: out, done: doneOut, placed: placed, trayed: trayed, kept: kept, made: made, singles: movedSingles, displaced: nDisplaced };
+    return { tasks: out, done: doneOut, placed: placed, trayed: trayed, kept: kept, made: made, singles: movedSingles, displaced: nDisplaced, comments: nCmt };
   }
 
   /* ── その日に効く週間計画の予定（2026-11-27）──
@@ -5027,6 +5150,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     cloneNotesForWeekCopy_: cloneNotesForWeekCopy_,
     mergeNotes3_: mergeNotes3_,
     careMaskPolicy: careMaskPolicy,
+    movedOutSure: movedOutSure,
+    movedMaskFor: movedMaskFor,
     normalizeOverlap: normalizeOverlap,
     normalizeFrozenFillers: normalizeFrozenFillers,
     rehomeInColumn: rehomeInColumn,
@@ -9704,7 +9829,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       }
       /* pt-name-fac(細字淡色の施設業務名スタイル)は業務枠(admin/facility)専用。利用者支援は時間非表示でも通常の氏名スタイル。 */
       var facName = hideTime && t.kind !== 'care';
-      var nmEl = txt('div', 'pt-name' + (facName ? ' pt-name-fac' : ''), nameText + (ex.hosp ? '（入院中）' : (ex.pre ? '（入居前）' : (ex.moved ? '（退去）' : ''))));
+      var nmEl = txt('div', 'pt-name' + (facName ? ' pt-name-fac' : ''), nameText + (ex.moved ? '（退去）' : (ex.hosp ? '（入院中）' : (ex.pre ? '（入居前）' : ''))));   /* 退去を先に（入院中のまま退去した方が「入院中」と出ていた・2026-12-10） */
       if (facName) {
         /* 施設業務名(要件B5): 13px固定をやめ、1行ぶんの高さから適度に拡大(13〜21px)。
          * 事務(admin)は施設業務より少し大きめ(×1.15・上限24px・要件3)。 */
@@ -12961,6 +13086,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    *   状態が本番で発生していた（実測: 入院者の枠6件が通常表示）。
    *   そこで定義を app.js 側（利用者と同じスコープ）へ移し、exports.js へは引数で渡す。 */
   var WS_RM_CFG_KEY = 'rmaster_cfg';
+  var wsDischMap = {};   /* masterId -> 退去日（名簿から・メモリだけ） */
   var wsHospMap = null, wsHospRev = null, wsHospBusy = false, wsHospRefusedNoted = false;
   function wsMasterCfg_() {
     try {
@@ -13017,14 +13143,16 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           if (j && j.code === 'readrole' && !wsHospRefusedNoted) { wsHospRefusedNoted = true; wsNote_('master-roster-readrole', new Error('readrole')); }
           return false;
         }
-        var m = {};
+        var m = {}, dm = {};
         j.roster.forEach(function (x) {
           var mid = x && (x.masterId != null ? x.masterId : x.id);
           if (mid == null || mid === '') return;
           if (Object.prototype.hasOwnProperty.call(x, 'hospitalized')) m[String(mid)] = !!x.hospitalized;
+          /* 退去日（退居者だけ・形が正しい時だけ）。表示の判定（movedMaskFor）にだけ使い、保存はしない（2026-12-10） */
+          if (x.active === false && typeof x.dischargeDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.dischargeDate)) dm[String(mid)] = x.dischargeDate;
         });
-        wsHospMap = m;
-        careNamesCache_ = { raw: null, hosp: {}, moved: {}, pre: {} };   /* 名前セットのキャッシュを捨てて組み直させる */
+        wsHospMap = m; wsDischMap = dm;
+        careNamesCache_ = { raw: null, hosp: {}, moved: {}, pre: {}, movedSure: {}, movedSureDate: {} };   /* 名前セットのキャッシュを捨てて組み直させる */
         if (typeof j.stateRev === 'number' || typeof j.srev === 'number') wsHospRev = { rev: j.stateRev, srev: j.srev };
         return true;
       })
@@ -13817,12 +13945,12 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   /* renderAll 毎の care_schedule_v2(約100KB) JSON.parse×2 を回避するメモ化。
    * raw文字列が前回と同一なら導出済みマップを返す（localStorageが変われば文字列が変わり必ず再パース＝鮮度完全）。
    * 返すのは専用の導出マップ＝呼出側は読み取りのみで共有オブジェクトのミューテーション事故なし。 */
-  var careNamesCache_ = { raw: null, hosp: {}, moved: {}, pre: {} };
+  var careNamesCache_ = { raw: null, hosp: {}, moved: {}, pre: {}, movedSure: {}, movedSureDate: {} };
   function careNameSets_() {
     var raw = null;
     try { raw = localStorage.getItem(CARE_KEY); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.careNameSets_.1', e); }
     if (raw === careNamesCache_.raw) return careNamesCache_;
-    var hosp = {}, moved = {}, pre = {};
+    var hosp = {}, moved = {}, pre = {}, movedSure = {}, movedSureDate = {};
     if (raw) {
       try {
         var p = JSON.parse(raw);
@@ -13835,10 +13963,15 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
              * （退去は reconcileWeeklyCore_ が予定ごと DELETE_TASK する破壊的な状態のため）。 */
             if (r.preAdmitted) pre[r.name] = true;
           }
+          movedSure = M.movedOutSure(p.residents);   /* ロック中の当日・未来日でも枠を出さない退去者（2026-12-10） */
+          for (var k2 = 0; k2 < p.residents.length; k2++) {
+            var r2 = p.residents[k2];
+            if (r2 && movedSure[r2.name] && wsDischMap[String(r2.masterId)]) movedSureDate[r2.name] = wsDischMap[String(r2.masterId)];
+          }
         }
       } catch (e2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.careNameSets_.2', e2); }
     }
-    careNamesCache_ = { raw: raw, hosp: hosp, moved: moved, pre: pre };
+    careNamesCache_ = { raw: raw, hosp: hosp, moved: moved, pre: pre, movedSure: movedSure, movedSureDate: movedSureDate };
     return careNamesCache_;
   }
   function hospitalizedNames() { return careNameSets_().hosp; }
@@ -13853,7 +13986,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    * ★当日・未来日はロック中でもマスクを維持する: 現に入院中の利用者が通常枠＋押印□付きで印刷されると
    *   誤実施/誤押印を誘発するため(敵対的検証で検出)。未ロック日は従来どおり。board.js は無改変。 */
   /* 判定は M.careMaskPolicy（純関数・tests/care_mask_policy.test.js で不変条件を固定）に委ねる。
-   * ここは名前集合を当てはめるだけ＝ロジックを2箇所に持たない。 */
+   * ここは名前集合を当てはめるだけ＝ロジックを2箇所に持たない（退去者の出し方は M.movedMaskFor・2026-12-10）。 */
   /* 赤く出す勤務時間外の支援（2026-10-20）: 入院・入居前・退去（盤面に出さない札・極薄の札）は実施しない札なので赤くせず、数にも入れない。
    * 盤面の赤（board.js の ex.ooh）と同じ絞り込み */
   function oohShown_(alerts, msk) {
@@ -13877,11 +14010,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   }
   function careMaskSets_(day) {
     var pol = M.careMaskPolicy(day && day.meta, todayKey());
-    if (!pol.maskAll) return { hosp: {}, moved: {}, pre: {}, movedSoft: {} };
-    var mv = movedOutNames();
-    return { hosp: hospitalizedNames(), pre: preAdmittedNames(),
-             moved: pol.hideMoved ? mv : {},          /* 枠を消す（未ロック日のみ） */
-             movedSoft: pol.hideMoved ? {} : mv };    /* 枠は残し極薄＋押印□抑止（ロック日） */
+    var ns = careNameSets_();
+    var mm = M.movedMaskFor(day && day.meta, todayKey(), ns.moved, ns.movedSure, ns.movedSureDate);   /* 退去者の出し方（2026-12-10） */
+    if (!pol.maskAll) return { hosp: {}, moved: {}, pre: {}, movedSoft: mm.movedSoft };   /* ロックした過去の日: 退去日以降の確かな退去者だけ極薄 */
+    return { hosp: hospitalizedNames(), pre: preAdmittedNames(), moved: mm.moved, movedSoft: mm.movedSoft };
   }
   function autoLoadMaster() {
     /* 同フォルダの ws-master.json を毎回確認し、内容が変わっていれば自動更新する
@@ -19829,7 +19961,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     if (!routineAllowed_()) return false;
     var R = routinesNow_(), day = store.get();
     if (!R) return false;
-    if (routineNextDue_(R, day)) return !!M.applyRoutines(day, R, { today: todayKey(), replace: true, singles: R.next.singles });
+    if (routineNextDue_(R, day)) return !!M.applyRoutines(day, R, { today: todayKey(), replace: true, singles: R.next.singles, comments: R.next.comments });
     return !!M.applyRoutines(day, R, { today: todayKey() });
   }
   function routineStep_() {
@@ -19838,20 +19970,23 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     if (!R) return;
     var day0 = store.get();
     if (routineNextDue_(R, day0)) {
-      var rn = M.applyRoutines(day0, R, { today: todayKey(), replace: true, singles: R.next.singles });
+      var rn = M.applyRoutines(day0, R, { today: todayKey(), replace: true, singles: R.next.singles, comments: R.next.comments });
       if (rn && rn.failed) {
+        /* 並びは組み替えないが、押した日のコメントは写す（2026-12-09 本人指示） */
+        if (rn.tasks) store.dispatch({ type: 'SET_TASKS', tasks: rn.tasks });
         /* 入れられない並びがある＝この日は変えない。印を付けて、開くたびに同じ知らせを出さない */
         /* 組み替えなかった印は済んだ印と分ける（ほかの PC で「組み替え済み」と出さない） */
         store.dispatch({ type: 'SET_META', patch: { routineNextAt: R.next.savedAt + ROUTINE_FAILED_MARK } });
         routineNoticed_[ui.currentDate + '|' + R.next.savedAt] = 1;
-        toast('前の日の並びのうち ' + rn.failed + '組は入れられる列が無いため、この日の並びは組み替えませんでした', true, ROUTINE_TOAST_MS);
+        toast('前の日の並びのうち ' + rn.failed + '組は入れられる列が無いため、この日の並びは組み替えませんでした' + (rn.comments ? '（コメント ' + rn.comments + '件は写しました）' : ''), true, ROUTINE_TOAST_MS);
         return;
       }
       if (rn) {
         store.dispatch({ type: 'SET_TASKS', tasks: rn.tasks });
         store.dispatch({ type: 'SET_META', patch: { routineDone: rn.done, routineNextAt: R.next.savedAt } });
         routineNoticed_[ui.currentDate + '|' + R.next.savedAt] = 1;
-        if (rn.placed) toast('前の日に固定した起床・就寝の並びに組み替えました（' + rn.placed + '組）', false, ROUTINE_TOAST_MS);
+        if (rn.placed) toast('前の日に固定した起床・就寝の並びに組み替えました（' + rn.placed + '組' + (rn.comments ? '・コメント ' + rn.comments + '件' : '') + '）', false, ROUTINE_TOAST_MS);
+        else if (rn.comments) toast('前の日の起床・就寝のコメントを写しました（' + rn.comments + '件）', false, ROUTINE_TOAST_MS);
         return;
       }
     }
@@ -19896,7 +20031,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     var R = { v: 1, savedAt: new Date().toISOString(), from: ui.currentDate, chains: res.chains };
     /* 押した日の翌日へも反映する（翌日が明日以降の時だけ・その日を開いた時に1度組み替える） */
     var nextD = shiftDate(ui.currentDate, 1);
-    if (nextD > todayKey()) R.next = { date: nextD, savedAt: R.savedAt, singles: res.singles || [] };   /* 並びの外の枠の列・トレイも写す */
+    if (nextD > todayKey()) R.next = { date: nextD, savedAt: R.savedAt, singles: res.singles || [], comments: res.comments || [] };   /* 並びの外の枠の列・トレイも写す。起床・就寝の札のコメントも写す（2026-12-09 本人指示） */
     /* 押し間違いで登録が入れ替わらないよう、固定した並びがある時は確かめる（2026-10-15 本人指示・文言どおり） */
     var cur = routinesNow_();
     if (cur && ok_ !== WS_OK_) {
@@ -22323,7 +22458,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    *   ・WS_APP_VER … 送る盤面に付ける「アプリの版」の印。Supabase の kv_put がこれより古い（または無い）盤面の書き込みを断る
    *   ・眠りから覚めた（時計が5分以上飛んだ）／10分以上隠れていたタブが戻った時は、公開中の版を確かめ終えるまで送受信を止める
    *   ・使っていない時（3分操作なし）は30分ごとに確かめ、新しい版があれば読み込み直す（日付は URL に残る＝同じ画面に戻る） */
-  var WS_BUILD = '20261207165625';
+  var WS_BUILD = '20261210095739';
   var WS_APP_VER = 2026112701;   /* 2026-11-27 週間計画の予約した次の計画（nextPlans）で先の日の盤面を作るようにした。前の版の画面が先の日の盤面を現行の予定で作り直し、
                                   * 予約の予定の札を消して送らないよう上げた（サーバーの下限は配信の後でチーフが決める）
                                   * （2026102701: 2026-10-27 まだ届いていないロックを「外した」に変えて送り、版の進んでいない古い未送信を退避して捨てる前の版の画面が、仕上げたロックの盤面を前の版で上書きしないよう上げた（代表者承認 A・B）

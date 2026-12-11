@@ -74,7 +74,8 @@ for (const f of rules) {
   t(`4 ${f}: 公開に入っている（git の管理下）`, tracked.includes('.claude/rules/' + f));
   /* 本文に名前の出るファイルが paths に当たる（書き足した画面の取りこぼしを止める）。このサイトの外の画面と「乗らない」と書いた部品だけ除く */
   /* このサイトの外の画面・「乗らない」と書いた部品と、ほかのリポジトリ・別の正本にあるファイル（care-backend の vendor・tools、シフト作成の正本の src/logic）。2026-12-08 に勤怠・シフトの決まりを CLAUDE.md から移した時に足した */
-  const NOT_HERE = new Set(['medication.html', 'su-auth.js', 'vendor/MANIFEST.json', 'tools/kintai-vendor-sync.mjs', 'src/logic/esc.js']);
+  /* facility-profile.json は公開の時に Secret から置くファイルで、git の管理下に無い（2026-12-11 に共通部品の表の行を shared-parts.md へ移した時に足した） */
+  const NOT_HERE = new Set(['medication.html', 'su-auth.js', 'vendor/MANIFEST.json', 'tools/kintai-vendor-sync.mjs', 'src/logic/esc.js', 'facility-profile.json']);
   const body = L.slice(end + 1).join('\n');
   const named = [...new Set(body.match(/[A-Za-z0-9_./-]+\.(?:html|js|mjs|cjs|css|json|swift)\b/g) || [])].filter((n) => !NOT_HERE.has(n));
   const uncovered = named.filter((n) => {

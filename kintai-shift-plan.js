@@ -47,7 +47,7 @@
    * }
    * 返す: { staffRows, months:[{ ym, rows }], warnings, confirmed, missing }
    *   ・予定のある月が1つも無い時は、職員も月も返さない（画面の「この月のシフトがまだありません」と同じ＝職員の同期もしない）
-   *   ・confirmed は取り込んだ月の予定が全部確定（meta.confirmedAt）か。未確定でも取り込む（画面と同じ・知らせるだけ）
+   *   ・confirmed は取り込んだ月の予定が全部確定（meta.confirmedAt か、シフト作成の月のロック meta.locked）か。未確定でも取り込む（画面と同じ・知らせるだけ）
    *   ・missing は months のうち予定の無い月 */
   function planImport(opts) {
     var o = opts || {}, E = o.entries || {}, cms = Array.isArray(o.months) ? o.months : [], cur = o.todayYm;
@@ -62,7 +62,7 @@
       var b = C.buildSchedule({ ym: cm, plan: plan, nextPlan: ent('sched:' + C.nextYm(cm) + ':plan') || {}, staff: ent('staff') || [], symbols: ent('symbols') || [], settings: ss });
       months.push({ ym: cm, rows: b.rows });
       warnings = warnings.concat(b.warnings);
-      if (!(plan.meta && plan.meta.confirmedAt)) confirmed = false;
+      if (!(plan.meta && (plan.meta.confirmedAt || plan.meta.locked))) confirmed = false;   /* シフト作成で月をロックした時も確定とみなす（本人指示 2026-12-10） */
       b.staff.forEach(function (x) { if (!seen[x.staff_id]) { seen[x.staff_id] = 1; staffU.push(x); } });
     });
     var sl = ent('staff'), cp = ent('sched:' + cur + ':plan');

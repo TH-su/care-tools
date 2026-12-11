@@ -233,27 +233,48 @@ console.log('\n— 5. CSV —');
 
 console.log('\n— 5b. 夜勤を有給で休む書き方「(」「有)」（代表者の決定 2026-12-01: 有給は明けの日に1日・入りの「(」は数えない） —');
 {
-  const r = C.buildSchedule({ ym: YM, plan: { cells: { sT01: { '4': '(', '5': '有)(', '6': '有)', '20': '(', '21': '有)(21', '22': '8)' } } }, nextPlan: {}, staff: STAFF, symbols: Sym.DEFAULT_SYMBOLS, settings: { breakThresholdH: 6, breakH: 1, nightBreakH: 2 } });
+  const r = C.buildSchedule({ ym: YM, plan: { cells: { sT01: { '4': '(', '5': '有)(', '6': '有)', '20': '(', '21': '有)(21', '22': '7)' } } }, nextPlan: {}, staff: STAFF, symbols: Sym.DEFAULT_SYMBOLS, settings: { breakThresholdH: 6, breakH: 1, nightBreakH: 2 } });
   const mine = r.rows.filter(x => x.staff_id === 'sT01');
   const sig = mine.map(x => x.work_date.slice(-2) + x.kind).join(',');
   t('入りの「(」の日は何も作らず、明けの「有)」の日に有給を1日', sig === '05paid,06paid,21paid,21night', sig);
   const n21 = mine.filter(x => x.kind === 'night')[0];
-  t('「有)(21」の夜勤入りは21時から翌日の明け「8)」まで', !!n21 && n21.start_at.indexOf('T21:00') > 0 && n21.end_at.indexOf('T08:00') > 0);
+  t('「有)(21」の夜勤入りは21時から翌日の明け「7)」まで', !!n21 && n21.start_at.indexOf('T21:00') > 0 && n21.end_at.indexOf('T07:00') > 0);
   t('読めない記号の知らせを出さない', r.warnings.filter(w => w.staff_id === 'sT01').length === 0, r.warnings);
   /* 月の集計: 「有)(21」の日の有休は、同じマスの夜勤入りの予定を所定に入れず1日（反証レビュー 2026-12-01: 0.5日に落ちていた） */
   const NOW5 = Date.parse('2027-01-10T12:00:00+09:00');
   const at5 = (d, hm) => new Date(C.jstMs(d, +hm.split(':')[0] * 60 + +hm.split(':')[1])).toISOString();
   const P5 = (id, k, d, hm) => ({ id, staff_id: 'sT01', kind: k, at: at5(d, hm), source: 'tablet', created_at: at5(d, hm) });
   const K5 = [{ staff_id: 'sT01', name: '試験 甲', office: 'facility', emp_code: '9001' }];
-  const r21 = C.buildSchedule({ ym: YM, plan: { cells: { sT01: { '20': '(', '21': '有)(21', '22': '8)' } } }, nextPlan: {}, staff: STAFF, symbols: Sym.DEFAULT_SYMBOLS, settings: { breakThresholdH: 6, breakH: 1, nightBreakH: 2 } }).rows.filter(x => x.staff_id === 'sT01');
-  for (const punches of [[], [P5('a', 'in', '2026-12-21', '21:00'), P5('b', 'out', '2026-12-22', '08:00')]]) {
+  const r21 = C.buildSchedule({ ym: YM, plan: { cells: { sT01: { '20': '(', '21': '有)(21', '22': '7)' } } }, nextPlan: {}, staff: STAFF, symbols: Sym.DEFAULT_SYMBOLS, settings: { breakThresholdH: 6, breakH: 1, nightBreakH: 2 } }).rows.filter(x => x.staff_id === 'sT01');
+  for (const punches of [[], [P5('a', 'in', '2026-12-21', '21:00'), P5('b', 'out', '2026-12-22', '07:00')]]) {
     const pm = C.computeMonth({ ym: YM, staff: K5, schedule: r21, punches, days: [], config: {}, now: NOW5 }).people[0];
     t('「有)(21」の有休は1日（打刻' + (punches.length ? 'あり' : 'なし') + '）', pm.sum.paidDays === 1, pm.sum.paidDays);
     if (punches.length) t('「有)(21」の記号の回数は1回（有休と夜勤で2回にしない）', pm.sum.counts['有)(21'] === 1, pm.sum.counts);
   }
+  /* 本人指示 2026-12-10: 予定の休憩は拘束が6時間を超える時だけ・夜勤の所定は定時の上がりまで（休憩2時間で実質8時間） */
+  {
+    const bs = cells => C.buildSchedule({ ym: YM, plan: { cells: { sT01: cells } }, nextPlan: {}, staff: STAFF, symbols: Sym.DEFAULT_SYMBOLS, settings: { breakThresholdH: 6, breakH: 1, nightBreakH: 2 } });
+    const w6 = bs({ '3': '9-15', '4': '9-16' }).rows.filter(x => x.staff_id === 'sT01');
+    t('拘束ちょうど6時間の予定は休憩0（6時間を超える時だけ引く）', w6[0].break_min === 0, w6[0]);
+    t('拘束7時間の予定は休憩60分', w6[1].break_min === 60, w6[1]);
+    const w6m = C.computeMonth({ ym: YM, staff: K5, schedule: w6.slice(0, 1), punches: [P5('a', 'in', '2026-12-03', '09:00'), P5('b', 'out', '2026-12-03', '15:00')], days: [], config: {}, now: NOW5 }).people[0].sum;
+    t('9-15 を予定どおり働いた日は残業0', w6m.overtimeMin === 0 && w6m.workMin === 360, w6m);
+    const lt = C.buildSchedule({ ym: YM, plan: { cells: { sT01: { '20': '(', '21': '有)(21', '22': '8)' } } }, nextPlan: {}, staff: STAFF, symbols: Sym.DEFAULT_SYMBOLS, settings: { breakThresholdH: 6, breakH: 1, nightBreakH: 2 } });
+    const ltn = lt.rows.filter(x => x.staff_id === 'sT01' && x.kind === 'night')[0];
+    t('「有)(21」→「8)」も予定は 7:00 まで・有給の行は残る', !!ltn && ltn.end_at.indexOf('T07:00') > 0 && lt.rows.some(x => x.kind === 'paid' && x.work_date.slice(-2) === '21'), lt.rows);
+    const xm = C.buildSchedule({ ym: YM, plan: { cells: { sT01: { '31': '(21' } } }, nextPlan: { cells: { sT01: { '1': '8)' } } }, staff: STAFF, symbols: Sym.DEFAULT_SYMBOLS, settings: { breakThresholdH: 6, breakH: 1, nightBreakH: 2 } });
+    const xn = xm.rows.filter(x => x.kind === 'night')[0];
+    t('月末の「(21」→翌月「8)」も予定は 7:00 まで・知らせを出す', !!xn && xn.end_at.indexOf('T07:00') > 0 && xm.warnings.some(w => /定時より遅い/.test(w.msg)), xm);
+    const nr = bs({ '10': '(21', '11': '8)' });
+    const nn = nr.rows.filter(x => x.staff_id === 'sT01' && x.kind === 'night')[0];
+    t('「(21」→「8)」の予定は定時の上がり 7:00 まで（休憩2時間で実働8時間）', !!nn && nn.end_at.indexOf('T07:00') > 0 && nn.break_min === 120, nn);
+    t('定時より遅い上がりは知らせを出す', nr.warnings.some(w => /定時より遅い/.test(w.msg)), nr.warnings);
+    const n7 = bs({ '10': '(21', '11': '7)' });
+    t('定時どおりの上がりは知らせを出さない', !n7.warnings.some(w => /定時より遅い/.test(w.msg)), n7.warnings);
+  }
   /* 反証レビュー2: 前からの書き方の数え方は変えない・日給の有休を落とさない */
   const mOf = (cells, punches) => C.computeMonth({ ym: YM, staff: K5, schedule: C.buildSchedule({ ym: YM, plan: { cells: { sT01: cells } }, nextPlan: {}, staff: STAFF, symbols: Sym.DEFAULT_SYMBOLS, settings: { breakThresholdH: 6, breakH: 1, nightBreakH: 2 } }).rows.filter(x => x.staff_id === 'sT01'), punches: punches || [], days: [], config: {}, now: NOW5 }).people[0].sum;
-  const pN = [P5('a', 'in', '2026-12-21', '21:00'), P5('b', 'out', '2026-12-22', '08:00')];
+  const pN = [P5('a', 'in', '2026-12-21', '21:00'), P5('b', 'out', '2026-12-22', '07:00')];
   const sOld = mOf({ '21': '有 (21', '22': '8)' }, pN);
   t('「有 (21」は今までどおり 0.5日・記号は2回', sOld.paidDays === 0.5 && sOld.counts['有(21'] === 2, [sOld.paidDays, sOld.counts]);
   const sDay = mOf({ '10': '日1 有' }, [P5('c', 'in', '2026-12-10', '08:00'), P5('d', 'out', '2026-12-10', '17:00')]);

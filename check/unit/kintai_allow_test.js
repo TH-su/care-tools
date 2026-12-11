@@ -222,5 +222,7 @@ t('版の無い控えに今の決まりの額が入っていたら食い違い',
 const mix = { staff: pS2.staff, sum: {}, days: [{ date: '2026-12-06', workMin: 120 + 313, blocks: [blk(true, '7:00', '9:00', 120), blk(false, '8:26', '14:39', 313)] }] };
 t('予定のある塊（実働120分）と予定の無い塊（丸めて360分）は足して480分', A.personAllow(mix, {}, null).items.sunday_h.qty === 480);
 
+t('移動距離の申請の許可: 真偽の true だけ残し、書き戻しても残る', (() => { const c = A.cleanConfig({ allowStaff: { s1: { distOk: true }, s2: { distOk: 'true' }, s3: { distOk: false } } }); return c.staff.s1 && c.staff.s1.distOk === true && !c.staff.s2 && !c.staff.s3 && A.cleanConfig(A.toConfig(c)).staff.s1.distOk === true; })());
+
 console.log('\n合計: ' + pass + ' 件合格 / ' + fail + ' 件不合格');
 process.exit(fail ? 1 : 0);
