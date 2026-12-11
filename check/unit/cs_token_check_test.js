@@ -210,7 +210,7 @@ function cfg(store, id, url, token) {
   t('「合言葉も確かめる」のボタン（押す所は .btn.sm＝44px）', /el\('button','btn sm','合言葉も確かめる'\)/.test(render) && /\.btn\.sm \{ min-height: 44px;/.test(src), '');
   t('読み上げの名前に段の名前を添える', /bTok\.setAttribute\('aria-label','合言葉も確かめる（'\+step\.title\+'）'\)/.test(render), '');
   t('結果は読み上げの対象（role=status）・文字で ✓／✕ を付ける', /tm\.setAttribute\('role','status'\)/.test(render) && /'✓ '/.test(cut('wizTokenCheck')) && /'✕ '/.test(cut('wizTokenCheck')), '');
-  t('設定を取り直したら合言葉の結果も捨てる', /function wizRefresh\(\)\{ wizGen\+\+; wizRes=\{\}; wizTokRes=\{\}; wizRender\(\); \}/.test(src), '');
+  t('設定を取り直したら合言葉の結果も捨てる', /function wizRefresh\(\)\{ wizGen\+\+; wizRes=\{\}; wizTokRes=\{\}; wizRender\(\);( csHealthClear_\(\);)? \}/.test(src), '');
   t('確かめている間に設定が変わったら古い結果は出さない', /var gen=wizGen;/.test(cut('wizTokenCheck')) && /if\(gen!==wizGen\) return;/.test(cut('wizTokenCheck')), '');
   const blk = src.slice(src.indexOf('/* ═══════════ 初回の案内：合言葉も確かめる'), src.indexOf('function wizRender(){'));
   t('合言葉を console・端末の保存に出さない（console・setItem が無い）', !/console\./.test(blk) && !/setItem/.test(blk) && !/innerHTML/.test(blk), '');

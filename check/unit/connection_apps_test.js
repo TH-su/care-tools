@@ -74,7 +74,7 @@ console.log('\n— 3. 入っている設定は隠さない・SYSTEMS は絞ら�
 t('★欄を隠すのは「使わない」かつ「URL が入っていない」時だけ', /cards\[j\]\.node\.hidden = !\(csAppUsed_\(sy\.id\) \|\| !!readCur\(sy\)\.url\);/.test(CS));
 /* 2026-12-06 本人指示: 当て直した後に、ログインだけで使える系統の1行（csLiveApply_）も作り直す（隠した欄を1行に数えないため）。当て直すことは変えない */
 t('施設情報が後から読めた時にもう一度当てる', /SUFacility\.onReady\(function\(\)\{ try\{ applyUsedApps\(\); csLiveApply_\(\); \}catch\(e\)\{\} \}\);/.test(CS));
-t('★控え・復元・見張りは今までどおり SYSTEMS 全部（csAppUsed_ を使わない）', !/csAppUsed_/.test(cut(CS, 'watchedKeys')) && (CS.match(/csAppUsed_/g) || []).length === 4, (CS.match(/csAppUsed_/g) || []).length);   /* 定義・初回の案内・欄・ログインで使えるかを確かめる系統（2026-12-06 本人指示で足した・使わないアプリは確かめない）の4か所だけ */
+t('★控え・復元・見張りは今までどおり SYSTEMS 全部（csAppUsed_ を使わない）', !/csAppUsed_/.test(cut(CS, 'watchedKeys')) && (CS.match(/csAppUsed_/g) || []).length === 5, (CS.match(/csAppUsed_/g) || []).length);   /* 定義・初回の案内・欄・ログインで使えるかを確かめる系統（2026-12-06 本人指示で足した・使わないアプリは確かめない）・「接続を確かめる」の系統（2026-12-12 本人指示・使わないアプリは確かめない）の5か所だけ */
 t('初回の案内は絞った段で描く', /wizSteps_\(\)\.forEach\(function\(step, i\)\{/.test(CS));
 
 console.log('\n— 4. 端末の用途が未設定の時の帯 —');
