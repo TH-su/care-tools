@@ -1004,7 +1004,7 @@ main {
     if (it.legal) return 0;
     var t = String(it.txt || '');
     if (/期限切れ|超過|過ぎた/.test(t)) return 1;
-    if (/今日まで/.test(t)) return 2;
+    if (/今日まで|7日以内/.test(t)) return 2;
     if (/30日以内|要注意|次はあと/.test(t)) return 3;
     return 4;
   }
