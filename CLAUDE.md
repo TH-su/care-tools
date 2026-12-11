@@ -112,7 +112,6 @@ GitHub Pages で公開している **公開リポジトリ** です。読み手�
 - `.claude/rules/hospital-visit.md` … 受診連絡の部品と試験
 - `.claude/rules/help.md` … 使い方の頁の節・絵・困っていることから探す
 - `.claude/rules/facility-onboarding.md` … 2つ目以降の施設の公開の型（別の GitHub の組織・`check/facility-site/pages.yml`）と、導入の手順書・チェック表・通しの試験の段の一覧をそろえる決まり
-- `.claude/rules/print-head.md` … 紙の見出しの右上の施設名と印刷日（`su-print.js` の data-su-print-head・SUPrint.facGate・出している紙の一覧）
 - `.claude/rules/res-read.md` … 入居者マスタの読み取り（`SUResRead.call`・officeOnly・stateRev）と、名簿だけを読む画面・予定の読み取り・版数の見張りが、どの時に新しい保存先を読みどの時に Google を読むか（名簿・予定・版数の読み先を触る前に読む）
 - `.claude/rules/resident-hop.md` … 入居者を軸にした行き来（「この方の画面：」・`su-resident-hop.js`）の並べる画面・渡すのは番号だけ・現場の端末で出さない画面
 - `.claude/rules/routine.md` … 毎週月曜の定期タスク（自動運用の週報 weekly-auto-ops・使い方の言い換えの週次 PR weekly-help-alias）
@@ -136,6 +135,7 @@ GitHub Pages で公開している **公開リポジトリ** です。読み手�
 - 施設情報の support（問い合わせ先・受付時間・緊急時の連絡先・不具合報告の返事の目安）は help とメニューの『困った時』に出す。facility-profile.json は公開サイトで読めるので、電話は公表済みの事業所の番号だけ（本人指示 2026-10-26）。
 - 印刷は `SUPrint`（`su-print.js`）に寄せる。文字サイズ（CSS 変数）で収め、`zoom` / `transform:scale` は使わない。
   画面だけの表示は `@media print` で消す。印刷に出さない部品には `data-k` を付けない。
+- 紙の見出しの右上に施設名と印刷日を1行で出す（`su-print.js` の印 `data-su-print-head`・施設名は施設情報から・画面では出さない）。置くのは見出しの行の余りか位置を外した所だけで、本文を押し下げない。印刷日・作成日・事業所名が既にある紙は足りない方だけを出す。ボタンからの印刷は施設情報を最大3秒待ち、読めなければ「施設情報が読めません」を出して刷らない（`SUPrint.facGate`）。今は週間計画の A3 週間予定表・体重管理の測定用紙・申送ビューア・貼り薬カレンダー・担当者会議の要点・採用管理の面接予定・デイ利用表（利用登録表は表題に事業所名があるので除く）・全支援俯瞰・訪問俯瞰・過去シフト・アナライザ（別の正本から配る・2026-11-14）。試験は `check/unit/print_head_stamp_test.js`（代表者の決定 2026-11-13）。
 - 「不具合を報告」ボタン（`su-report.js`）は、ログイン・使える人の管理・動作記録・写しの見比べ・端末の登録（まだログインしていない端末が開く）を除く全画面の `</body>` 直前に置く。
   新しい画面を足す時も同じ1行を足す（メニューの設定にも置く）。ボタンと報告の枠・画面の指摘の見た目は同じサイトの `su-report.css` を `su-report.js` が読み込んで付ける（CSP で直書きの style を禁じる画面でも効くように。`<style>` を差し込まない・代表者の決定 2026-10-27）。
   送信先は接続設定の「不具合の報告先」（URL `su_report_endpoint` と合言葉 `su_report_token`）で、無い端末では「コピー」だけになる。
