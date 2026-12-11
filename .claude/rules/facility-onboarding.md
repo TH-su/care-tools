@@ -6,6 +6,8 @@ paths:
   - "check/unit/facility_onboarding_docs_test.js"
   - ".github/workflows/pages.yml"
   - "docs/施設の導入*"
+  - "check/facility_boot_e2e.mjs"
+  - "施設の導入手順.md"
 ---
 # 2つ目以降の施設の公開の型と導入の手順書 の決まり（CLAUDE.md から移した・文は一字一句そのまま・2026-12-11）
 
