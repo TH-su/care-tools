@@ -486,6 +486,16 @@ mailer/.DS_Store
 !/.claude/rules/shift.md
 !/.claude/rules/staff-master.md
 !/.claude/rules/support-overview.md
+!/.claude/rules/facility-onboarding.md
+!/.claude/rules/print-head.md
+!/.claude/rules/res-read.md
+!/.claude/rules/resident-hop.md
+!/.claude/rules/routine.md
+!/.claude/rules/shadow-check.md
+!/.claude/rules/shared-parts.md
+!/.claude/rules/su-doc.md
+!/.claude/rules/su-intro.md
+!/.claude/rules/supplies.md
 
 # ── 参考: 以下は上記ホワイトリスト外＝自動的に非公開 ──
 #  haiben-record.html / gas/haiben-api.gs → 正本は別リポ TH-su/haiben-record（テーマ内は受信ミラー）
