@@ -88,6 +88,9 @@ jobs:
       - name: 接続設定のログインだけで使える系統の1行と受け取っていない端末の一覧を通す（check/cs_live_collapse_e2e.mjs・2026-12-06）
         if: success() || failure()
         run: node check/cs_live_collapse_e2e.mjs
+      - name: 接続設定の「接続を確かめる」（つながる・版・読む・書く・食い違いの文）を通す（check/cs_health_e2e.mjs・2026-12-12）
+        if: success() || failure()
+        run: node check/cs_health_e2e.mjs
       - name: 入居者マスタの顔写真と写真つき一覧を通す（check/res_photo_e2e.mjs・2026-12-02）
         if: success() || failure()
         run: node check/res_photo_e2e.mjs --shots check/out/flow
