@@ -21,6 +21,14 @@
 
   var VERSION = '2026-12-07';
 
+  /* 表の版と、薬剤師が表全体を確かめた日・確かめた人（2026-12-09 本人指示）。
+     ★by に書くのは役割の名前（薬剤師・管理薬剤師）だけ（公開リポジトリ・実名を書かない）。確かめていない間は checked・by を空にしておく
+     ★確かめた日（checked と、各決まりの src.checked のいちばん古い日）から180日を過ぎたら、メニューの「受診連絡」のタイルに管理者だけの札を出す
+       （受診連絡の画面が baseDate を端末の控え hv_menu_due の tbl に書き、メニューが今日の日付で数える）。
+     薬剤師が確かめ直したら、checked と by を直し、確かめた決まりの src.checked も同じ日に直す */
+  var REVIEW = { version: VERSION, checked: '', by: '' };
+  var REVIEW_DAYS = 180;
+
   /* 薬のまとまり。names は成分名と、成分名を品名に含まない商品名。薬価基準の品名に names のどれかを含むコードの先頭7桁が、そのまとまりの成分になる */
   var GROUPS = {
     acid:   { label: '胃酸を抑える薬（PPI・P-CAB・H2 ブロッカー）',
@@ -217,7 +225,42 @@
   }
   var KIND = { dup: '重なり', ix: '飲み合わせ', renal: '腎機能' };
 
-  var api = { VERSION: VERSION, GROUPS: GROUPS, RULES: RULES, SAME: SAME, KIND: KIND, alerts: alerts, groupCodes: groupCodes, nameOf: nameOf, baseOf: baseOf, srcLine: srcLine };
+  function isYmd(s) { return /^\d{4}-\d{2}-\d{2}$/.test(str(s)); }
+  /* 見直しの日数を数える元の日。薬剤師の確かめた日と、各決まりの確かめた日のいちばん古い日。
+     薬剤師の確かめがまだ（checked か by が空）・日付の形が違う時は ''（＝確かめがまだ・メニューの札が出る） */
+  function reviewBase() {
+    if (!isYmd(REVIEW.checked) || !str(REVIEW.by).trim()) return '';
+    var d = REVIEW.checked, all = RULES.concat([SAME]);
+    for (var i = 0; i < all.length; i++) {
+      var c = all[i].src && all[i].src.checked;
+      if (!isYmd(c)) return '';
+      if (c < d) d = c;
+    }
+    return d;
+  }
+  /* 窓に出す表の1行（srcLine とは別の行） */
+  function reviewLine() {
+    return '注意の表：版 ' + str(REVIEW.version) + '・' +
+      (reviewBase() ? '確かめた日 ' + str(REVIEW.checked) + '・確かめた人 ' + str(REVIEW.by) +
+        (reviewBase() !== REVIEW.checked ? '（見直しは決まりの古い確かめた日 ' + reviewBase() + ' から数えます）' : '') : '薬剤師の確かめはまだです');
+  }
+
+  /* 表の全体を1行ずつの文にする（窓の「注意の表を全部見る」・2026-12-09 本人「推奨で進めて」）。
+     返す形 [{kind:'重なり'|'飲み合わせ'|'腎機能', what:文, text:決まりの文, src:元の1行}]。決まりの並びのまま */
+  function tableRows() {
+    var out = [];
+    RULES.concat([SAME]).forEach(function (r) {
+      var what;
+      if (r === SAME) what = '同じ成分（薬価基準コードの先頭7桁が同じ）';
+      else if (r.kind === 'dup') what = GROUPS[r.a].label + '：' + GROUPS[r.a].names.join('、');
+      else if (r.kind === 'ix') what = GROUPS[r.a].label + ' ＋ ' + GROUPS[r.b].label;
+      else what = GROUPS[r.a].label;
+      out.push({ kind: KIND[r.kind] || '', what: what, text: r.text, src: srcLine(r.src) });
+    });
+    return out;
+  }
+
+  var api = { VERSION: VERSION, REVIEW: REVIEW, tableRows: tableRows, REVIEW_DAYS: REVIEW_DAYS, reviewBase: reviewBase, reviewLine: reviewLine, GROUPS: GROUPS, RULES: RULES, SAME: SAME, KIND: KIND, alerts: alerts, groupCodes: groupCodes, nameOf: nameOf, baseOf: baseOf, srcLine: srcLine };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.HvMedAlert = api;
 })(typeof window !== 'undefined' ? window : this);

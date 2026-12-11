@@ -109,6 +109,8 @@ async function openPage(st, start, ctxOpts = {}) {
   return { context, page, errors };
 }
 const vis = (page, sel) => page.isVisible(sel).catch(() => false);
+/* 2026-12-09（freee勤怠管理Plus の型・本人指示）: 上のタブはメニューに変えた。今の画面の「メニューへ」を押してから、メニューのボタンを押す */
+const goTab = async (page, x) => { if (!(await page.isVisible('#p-menu').catch(() => false))) await page.locator('.b-menu:visible').first().click(); await page.click('#t-' + x); };
 const shot = async (page, name) => { if (shots) await page.screenshot({ path: path.join(shots, 'kintai-self-' + name + '.png'), fullPage: true }); };
 
 try {
@@ -127,12 +129,27 @@ try {
     JSON.stringify(st.bodies[0]) === JSON.stringify({ op: 'redeem', code: CODE, pin: '1357' }) && JSON.stringify(st.bodies[1]) === JSON.stringify({ op: 'pin', key: KEY, pin: '1357' }), st.bodies.slice(0, 2));
   t('送る時には住所に番号が無い', st.hashAtSend.every((h) => h === ''), st.hashAtSend);
   t('表示名が出る（「さん」を重ねない）', (await page.textContent('#who')) === '表示 架空 さんの勤怠', await page.textContent('#who'));
+  t('タブの印が無い時はメニューで開く（画面の名前「メニュー」・何も読まない）', (await vis(page, '#p-menu')) && (await page.textContent('#scr')) === 'メニュー' && !st.bodies.some((b) => b.op === 'month'));
+  const mb = await page.evaluate(() => Array.from(document.querySelectorAll('#p-menu .tab:not([hidden])')).map((b) => { const r = b.getBoundingClientRect(); return Math.round(r.height) + 'x' + Math.round(r.width); }));
+  t('メニューは全幅のボタン4つ（高さ 52px 以上・許可の無い人に支援の時間は隠れている）', mb.length === 4 && mb.every((x) => +x.split('x')[0] >= 52 && +x.split('x')[1] >= 300), mb);
+  await shot(page, 'menu');
+  await goTab(page, 'days');
 
   say('— B. 勤怠 —');
   await page.waitForSelector('#days-list .day', { timeout: 10000 });
   const daysTxt = await page.textContent('#days-list');
   t('日ごとの予定・打刻・数えた時刻・実働が出る', /09:00〜18:00/.test(daysTxt) && /出 08:55/.test(daysTxt) && /退 18:05/.test(daysTxt) && /実働 8:00/.test(daysTxt) && /有休/.test(daysTxt), daysTxt.slice(0, 200));
   t('月分の見出しと合計', /月分（/.test(await page.textContent('#days-head')) && /8:00/.test(await page.textContent('#days-head')));
+  t('画面の名前はタイムカード・月の集計は閉じていてボタンで開く', (await page.textContent('#scr')) === 'タイムカード' && !(await vis(page, '#days-tot')));
+  await page.click('#days-head .barbtn');
+  t('月の集計を開くと見える（ボタンは開いた印）', (await vis(page, '#days-tot')) && (await page.getAttribute('#days-head .barbtn', 'aria-expanded')) === 'true');
+  const d1x = YM + '-01';
+  const row1 = await page.evaluate((d) => { const c = document.querySelector('#days-list .day[data-date="' + d + '"] .d'); return { inn: c.querySelector('.c-in').textContent, out: c.querySelector('.c-out').textContent }; }, d1x);
+  t('表の出勤・退勤の列に生の打刻（読み上げ用の列の名前つき）', row1.inn === '出勤 08:55' && row1.out === '退勤 18:05', row1);
+  t('詳の中身は初めは閉じている', !(await vis(page, '#days-list .day[data-date="' + d1x + '"] .dtl')));
+  await page.click('#days-list .day[data-date="' + d1x + '"] .det');
+  t('「詳」で予定・打刻・数えた時刻を開く', (await vis(page, '#days-list .day[data-date="' + d1x + '"] .dtl')) && /数えた時刻/.test(await page.textContent('#days-list .day[data-date="' + d1x + '"] .dtl')));
+  await shot(page, 'timecard');
   t('締めていない月分は、勤怠の表の上に「締める前の数字は目安です」を出す（反証レビュー 2026-11-21）', /締める前の数字は目安です（締めた後に事務所の数字と同じになります）/.test(await page.textContent('#days-head')));
   t('横にはみ出さない（390px）', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   const tap = await page.evaluate(() => [...document.querySelectorAll('button:not([hidden]), input, select, textarea')].filter((e) => e.offsetParent).map((e) => { const r = e.getBoundingClientRect(); return [e.id || e.className, Math.round(r.height)]; }).filter((x) => x[1] < 44));
@@ -146,16 +163,32 @@ try {
 
   say('— C. 有給 —');
   LEAVE.months[0].config.hourlyPaidLeave = true;   /* 時間単位の有休を使う施設（有給の答えはまだ読んでいない＝この値で読む・反証レビュー 2026-11-21） */
-  await page.click('#t-leave');
+  await goTab(page, 'leave');
   await page.waitForFunction(() => /日/.test(document.querySelector('#leave-box').textContent) && !/読んでいます/.test(document.querySelector('#leave-box').textContent), null, { timeout: 10000 });
   const lvTxt = await page.textContent('#leave-box');
   t('有給の残り（10日−シフトの有休1日＝9日）と期限が出る', /9 日/.test(lvTxt) && /まで/.test(lvTxt), lvTxt.slice(0, 200));
-  t('時間単位の有休を使う施設では、残りの近くに「時間単位で取った分は、ここの残りに入っていません。…」を出す', /時間単位で取った分は、ここの残りに入っていません。正しい残りは事務所で確かめてください。/.test(lvTxt));
+  t('時間単位の有休を使う施設では、残りの近くに「時間単位で取った分は、ここの残りに入っていません。…」を出す', /時間単位で取った分は、ここの残りに入っていません。正しい残りは事務所で確かめてください。/.test(lvTxt), lvTxt);
   await shot(page, 'leave');
 
+  /* 「詳」から打刻申請へ（有給の試験の後に置く: 申請を開くと有給も読むため） */
+  await goTab(page, 'days');
+  await page.click('#b-cur');
+  await page.waitForSelector('#days-list .day[data-date="' + d1x + '"] .det', { timeout: 10000 });
+  await page.click('#days-list .day[data-date="' + d1x + '"] .det');
+  await page.click('#days-list .day[data-date="' + d1x + '"] .dtl .btn');
+  await page.waitForSelector('#rq-form-view:not([hidden])', { timeout: 5000 });
+  t('「この日の打刻申請を出す」で打刻申請をその日で開く（出勤も退勤もある日は出勤）', (await page.inputValue('#rq-kind')) === 'punch' && (await page.inputValue('#rq-date')) === d1x && (await page.textContent('#scr')) === '打刻申請');
+  /* 構造の検品（2026-12-09）: 申請種別選択から別の申請を開いた時に、前の日付が黙って残らない */
+  await page.click('#rq-form-view .b-rq-back');
+  await page.click('#rk-overtime');
+  const today0 = await page.evaluate(() => window.KintaiSelfCalc.todayOf(Date.now()));
+  t('申請種別選択から開くと日付は今日・出勤に戻る（「詳」で入れた日が残らない）', (await page.inputValue('#rq-date')) === today0 && (await page.inputValue('#rq-pk')) === 'in' && (await page.textContent('#scr')) === '時間外勤務申請');
+
   say('— D. 申請 —');
-  await page.click('#t-req');
-  await page.waitForSelector('#req-list p, #req-list .day', { timeout: 10000 });
+  await goTab(page, 'req');
+  t('各種申請は申請種別選択から始まる', (await vis(page, '#rq-menu')) && !(await vis(page, '#rq-form-view')) && (await page.textContent('#scr')) === '申請種別選択');
+  await page.click('#rk-punch');
+  await page.waitForFunction(() => document.querySelector('#req-list p:not(.loading), #req-list .day'), null, { timeout: 10000 });
   await page.selectOption('#rq-kind', 'punch');
   await page.fill('#rq-date', YM + '-01');
   await page.selectOption('#rq-pk', 'out');
@@ -170,6 +203,8 @@ try {
     add && add.kind === 'punch' && add.work_date === YM + '-01' && JSON.stringify(add.body) === JSON.stringify({ kind: 'out', at: YM + '-01T19:00:00+09:00' })
     && add.reason === '退勤を押し忘れました' && /^[0-9a-f-]{36}$/.test(add.client_id) && add.key === KEY && add.open === OPEN, add);
   t('一覧に「承認待ち」', /承認待ち/.test(await page.textContent('#req-list')));
+  t('出せたら申請確認の画面へ移り、知らせを一覧の上に出す', (await vis(page, '#rq-list-view')) && (await page.textContent('#scr')) === '申請確認' && /申請しました/.test(await page.textContent('#rq-lmsg')));
+  t('申請種別選択の「申請確認」に承認待ちの数', /承認待ち 1/.test(await page.textContent('#rk-list')));
   await shot(page, 'request');
   page.once('dialog', (d) => d.accept());
   await page.click('#req-list button');
@@ -182,6 +217,8 @@ try {
   const cleared = await page.evaluate(() => ({ who: document.querySelector('#who').textContent, days: document.querySelector('#days-list').childElementCount,
     leave: document.querySelector('#leave-box').childElementCount, req: document.querySelector('#req-list').childElementCount, ls: Object.assign({}, localStorage), ss: sessionStorage.length }));
   t('表示名・勤怠・有給・申請が画面から消える', cleared.who === '' && cleared.days === 0 && cleared.leave === 0 && cleared.req === 0, cleared);
+  const rqState = await page.evaluate(() => ({ menu: !document.getElementById('rq-menu').hidden, list: document.getElementById('rq-list-view').hidden, lmsg: document.getElementById('rq-lmsg').textContent, cnt: !!document.querySelector('#rk-list .mcount') }));
+  t('閉じると各種申請は申請種別選択に戻り、知らせと承認待ちの数も消える', rqState.menu && rqState.list && rqState.lmsg === '' && !rqState.cnt, rqState);
   t('端末に残るのは鍵とタブの印だけ（開いている印・暗証番号・勤怠は残らない）',
     JSON.stringify(Object.keys(cleared.ls).sort()) === JSON.stringify(['kintai_self_key', 'kintai_self_tab']) && cleared.ls.kintai_self_key === KEY && cleared.ss === 0
     && !JSON.stringify(cleared.ls).includes(OPEN) && !JSON.stringify(cleared.ls).includes('1357'), cleared.ls);
@@ -196,8 +233,9 @@ try {
   await page.clock.install();
   await page.fill('#in-pin', '1357'); await page.click('#b-pin');
   await page.waitForSelector('#v-app:not([hidden])', { timeout: 10000 });
-  t('開き直すとタブの印（申請）を覚えている', (await page.getAttribute('#t-req', 'aria-selected')) === 'true');
-  await page.waitForSelector('#req-list .day', { timeout: 10000 });
+  t('開き直すとタブの印（申請）を覚えている', (await page.getAttribute('#t-req', 'aria-current')) === 'page' && (await vis(page, '#rq-menu')));
+  await page.waitForFunction(() => document.querySelector('#req-list .day'), null, { timeout: 10000 });
+  await page.click('#rk-punch');
   await page.clock.fastForward(110000);
   t('2分より前は開いたまま（110秒）', await vis(page, '#v-app'));
   await page.click('#rq-reason');   // さわると数え直す
@@ -218,13 +256,13 @@ try {
   say('— H0. 開いている最中に鍵が使えなくなった（取り消し） —');
   const st0 = fake();
   ({ context, page, errors } = await openPage(st0, '/kintai-self.html'));
-  await page.evaluate((k) => localStorage.setItem('kintai_self_key', k), KEY);
+  await page.evaluate((k) => { localStorage.setItem('kintai_self_key', k); localStorage.setItem('kintai_self_tab', 'days'); }, KEY);   /* 2026-12-09: 印が無いとメニューで開くため、タイムカードの印を置く */
   await page.reload();
   await page.fill('#in-pin', '1357'); await page.click('#b-pin');
   await page.waitForSelector('#days-list .day', { timeout: 10000 });
   const realHandle = st0.handle;
   st0.handle = (b) => (b.op === 'forget' ? { ok: true } : { ok: false, error: 'nokey' });
-  await page.click('#t-leave');
+  await goTab(page, 'leave');
   await page.waitForSelector('#v-enroll:not([hidden])', { timeout: 10000 });
   const gone = await page.evaluate(() => ({ who: document.querySelector('#who').textContent, days: document.querySelector('#days-list').childElementCount,
     head: document.querySelector('#days-head').childElementCount, key: localStorage.getItem('kintai_self_key') }));
@@ -237,7 +275,7 @@ try {
   say('— H1. 同じサイトのログインの記録がある端末（不具合の報告の部品が共通ログインを読みに行く） —');
   const st1 = fake();
   ({ context, page, errors } = await openPage(st1, '/kintai-self.html'));
-  await page.evaluate((k) => { localStorage.setItem('kintai_self_key', k); localStorage.setItem('sb-jhbernqawjrzqwrmqrih-auth-token', '{"access_token":"kakuu","refresh_token":"kakuu"}'); }, KEY);
+  await page.evaluate((k) => { localStorage.setItem('kintai_self_key', k); localStorage.setItem('kintai_self_tab', 'days'); localStorage.setItem('sb-jhbernqawjrzqwrmqrih-auth-token', '{"access_token":"kakuu","refresh_token":"kakuu"}'); }, KEY);
   await page.reload();
   await page.fill('#in-pin', '1357'); await page.click('#b-pin');
   await page.waitForSelector('#days-list .day', { timeout: 10000 });
@@ -251,7 +289,7 @@ try {
   say('— H. 鍵が使えない（取り消し） —');
   const st2 = fake({ nokey: true });
   ({ context, page, errors } = await openPage(st2, '/kintai-self.html'));
-  await page.evaluate((k) => localStorage.setItem('kintai_self_key', k), KEY);
+  await page.evaluate((k) => { localStorage.setItem('kintai_self_key', k); localStorage.setItem('kintai_self_tab', 'days'); }, KEY);   /* 2026-12-09: 印が無いとメニューで開くため、タイムカードの印を置く */
   await page.reload();
   await page.waitForSelector('#v-pin:not([hidden])');
   await page.fill('#in-pin', '1357'); await page.click('#b-pin');
@@ -262,12 +300,12 @@ try {
   say('— I. 暗い表示・印刷 —');
   const st3 = fake();
   ({ context, page, errors } = await openPage(st3, '/kintai-self.html', { colorScheme: 'dark' }));
-  await page.evaluate((k) => localStorage.setItem('kintai_self_key', k), KEY);
+  await page.evaluate((k) => { localStorage.setItem('kintai_self_key', k); localStorage.setItem('kintai_self_tab', 'days'); }, KEY);   /* 2026-12-09: 印が無いとメニューで開くため、タイムカードの印を置く */
   await page.reload();
   await page.fill('#in-pin', '1357'); await page.click('#b-pin');
   await page.waitForSelector('#v-app:not([hidden])', { timeout: 10000 });
   const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  t('暗い表示の色になる', bg === 'rgb(17, 21, 28)', bg);
+  t('暗い表示の色になる', bg === 'rgb(18, 20, 24)', bg);   /* 2026-12-09: 暗い表示の地の色を新しい見た目の変数（--bg #121418）にした */
   await shot(page, 'dark');
   await page.emulateMedia({ media: 'print' });
   t('印刷には中身を出さない', await page.evaluate(() => getComputedStyle(document.querySelector('main')).display === 'none'));
@@ -318,6 +356,8 @@ try {
     const la = st4.bodies.filter((b) => b.op === 'request_add').pop();
     t('送る形: kind leave・休む日・{type, type_code}・理由', la && la.kind === 'leave' && la.work_date === YM + '-20' && JSON.stringify(la.body) === '{"type":"special","type_code":"keicho"}' && la.reason === '私用', la);
     t('一覧に「休暇」と中身「特別休暇（慶弔）」・承認待ち', /休暇/.test(await page.textContent('#req-list')) && /承認待ち/.test(await page.textContent('#req-list')));
+    await page.click('#rq-list-view .b-rq-back');
+    await page.click('#rk-leave');
     await page.selectOption('#rq-lt', 'hourly');
     t('時間単位: 時間の欄が出る（1日8時間の施設は1〜7時間）', (await vis(page, '#rq-lh')) && (await page.$$('#rq-lh option')).length === 7);
     await page.selectOption('#rq-lh', '2');
@@ -326,7 +366,7 @@ try {
     await page.waitForFunction(() => /有休（時間 2 時間）/.test(document.querySelector('#req-list').textContent), null, { timeout: 10000 });
     t('時間単位の送る形 {type:hourly, minutes:120}', JSON.stringify(st4.bodies.filter((b) => b.op === 'request_add').pop().body) === '{"type":"hourly","minutes":120}');
     await shot(page, 'leave-request');
-    await page.click('#t-leave');
+    await goTab(page, 'leave');
     await page.waitForFunction(() => /有給の残り/.test(document.querySelector('#leave-box').textContent), null, { timeout: 10000 });
     const lv6 = await page.textContent('#leave-box');
     t('有給のタブ: 残りは時間単位を引いた「8 日 6 時間」・受け口が休暇の行を返す時は「残りに入っていません」を出さない', /8 日 6 時間/.test(lv6) && !/ここの残りに入っていません/.test(lv6), lv6.slice(0, 200));
@@ -354,8 +394,9 @@ try {
     await page.fill('#in-pin', '1357'); await page.click('#b-pin');
     await page.waitForSelector('#days-list .day', { timeout: 10000 });
     t('確かめが要る日が無い月分（今月分）には帯を出さない', await page.evaluate(() => document.getElementById('need-box').hidden));
-    const fills = await page.evaluate(() => { const pri = getComputedStyle(document.querySelector('.tab[aria-selected="true"]')).backgroundColor; return Array.from(document.querySelectorAll('#v-app .tab, #v-app .seg .btn')).filter((b) => getComputedStyle(b).backgroundColor === pri).map((b) => b.textContent.trim()); });
-    t('塗りに見えるのは上のタブ「勤怠」の1つだけ（月の切り替えは淡い地と下線）', fills.length === 1 && fills[0] === '勤怠', fills);
+    /* 2026-12-09（freee の型）: 上のタブはメニューに変えたので、月の切り替えは見ている方だけを塗る（11-27 の「塗りはタブ1つだけ」を改めた） */
+    const fills = await page.evaluate(() => { const pri = getComputedStyle(document.querySelector('#b-cur')).backgroundColor; return Array.from(document.querySelectorAll('#p-days .seg .btn')).filter((b) => getComputedStyle(b).backgroundColor === pri).map((b) => b.textContent.trim()); });
+    t('月の切り替えは見ている方「今月分」だけ塗る（もう一方は枠だけ）', fills.length === 1 && fills[0] === '今月分', fills);
     t('「締める前の数字は目安です」は箱なしの注記（黄の箱にしない・文はそのまま）', await page.evaluate(() => { const p = Array.from(document.querySelectorAll('#days-head p')).find((x) => /締める前の数字は目安です/.test(x.textContent)); return !!p && !p.classList.contains('msg') && parseFloat(getComputedStyle(p).fontSize) >= 15; }));
     const padB = await page.evaluate(() => parseFloat(getComputedStyle(document.getElementById('main')).paddingBottom));
     t('本文の外枠の下の余白は 96px 以上（右下の「不具合を報告」が末尾に重ならない）', padB >= 96, padB);
@@ -364,6 +405,7 @@ try {
     const nb = await page.textContent('#need-box');
     const m0 = +pm.slice(5, 7);
     t('帯: 「確かめが要る日が 4 日あります（M/1・M/2・M/3 ほか 1 日）」（日付は3つまで）', nb === '確かめが要る日が 4 日あります（' + m0 + '/1・' + m0 + '/2・' + m0 + '/3 ほか 1 日）', nb);
+    await shot(page, 'need-days');
     t('帯は月の合計の箱の上', await page.evaluate(() => !!(document.getElementById('need-box').compareDocumentPosition(document.getElementById('days-head')) & Node.DOCUMENT_POSITION_FOLLOWING)));
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.click('#need-box .need');
@@ -373,7 +415,7 @@ try {
     /* 審査役の指摘（2026-11-27）: 送った先の日付の行が、上に貼り付く見出しの下に隠れない（幅390 と幅320・根の字200%） */
     const hidden = async (w, big) => {
       await page.setViewportSize({ width: w, height: 844 });
-      await page.click('#t-days'); await page.waitForTimeout(300);
+      await goTab(page, 'days'); await page.waitForTimeout(300);
       await page.evaluate((b) => { if (b) document.documentElement.style.setProperty('font-size', '200%', 'important'); else document.documentElement.style.removeProperty('font-size'); window.scrollTo(0, 0); }, big);
       await page.waitForTimeout(300);
       await page.click('#need-box .need');
@@ -386,7 +428,8 @@ try {
     }
     await page.evaluate(() => document.documentElement.style.removeProperty('font-size'));
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.click('#t-req');
+    await goTab(page, 'req');
+    await page.click('#rk-punch');
     await page.waitForSelector('#f-req');
     const chk = await page.evaluate(() => Array.from(document.querySelectorAll('#f-req label.chk')).filter((l) => l.offsetParent).map((l) => Math.round(l.getBoundingClientRect().height)));
     t('申請の窓のチェックの欄はラベル全体が押せる行で、高さ 44px 以上', chk.length >= 1 && chk.every((h) => h >= 44), chk);
@@ -395,8 +438,13 @@ try {
     await page.selectOption('#rq-kind', 'overtime');
     const chk2 = await page.evaluate(() => Array.from(document.querySelectorAll('#f-req label.chk')).filter((l) => l.offsetParent).map((l) => Math.round(l.getBoundingClientRect().height)));
     t('残業の窓の「残業の終わりは次の日の時刻」も 44px 以上', chk2.length >= 1 && chk2.every((h) => h >= 44), chk2);
-    t('「出した申請」の見出しの上の余白は 24px', await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('#p-req > h2.sh')).marginTop)) === 24);
-    await page.click('#t-leave');
+    /* 2026-12-09: 「出した申請」の見出しは申請確認の画面の灰色の帯に移した（申請種別選択から開く） */
+    await page.click('#rq-form-view .b-rq-back');
+    const rk = await page.evaluate(() => { const w = document.getElementById('rq-menu').getBoundingClientRect().width; return Array.from(document.querySelectorAll('#rq-menu .mbtn')).filter((b) => b.offsetParent).map((b) => { const r = b.getBoundingClientRect(); return { h: Math.round(r.height), full: Math.abs(r.width - w) < 2 }; }); });
+    t('戻ると申請種別選択（種類のボタンは全幅・高さ 52px 以上・補助項目は事務所の設定が切なので出さない）', rk.length === 5 && rk.every((x) => x.h >= 52 && x.full) && !(await vis(page, '#rk-xr')), rk);
+    const nd = await page.evaluate(() => document.querySelectorAll('#days-list .day.err').length);
+    t('前の月分の確かめが要る4日は桃色の行（印 err）', nd === 4, nd);
+    await goTab(page, 'leave');
     await page.waitForFunction(() => /有給の残り/.test(document.querySelector('#leave-box').textContent), null, { timeout: 10000 });
     const lot = await page.evaluate(() => Array.from(document.querySelectorAll('#leave-box li.lot')).map((li) => ({ e: li.querySelector('.lot-e').textContent, dateLines: li.querySelector('.lot-e .nw').getClientRects().length, sameRow: Math.abs(li.querySelector('.lot-g').getBoundingClientRect().top - li.querySelector('.lot-r').getBoundingClientRect().top) < 4 })));
     t('有給の付与ごと: 1行目に付与日と残り・2行目に「期限 … まで」・日付は折れない', lot.length >= 1 && lot.every((x) => /^期限 .+ まで$/.test(x.e) && x.dateLines === 1 && x.sameRow), lot);
@@ -446,6 +494,7 @@ try {
         await page.waitForTimeout(150);
         const m = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth,
           out: Array.from(document.querySelectorAll('#days-list .day .d, #days-list .day .d *')).filter((e) => { const r = e.getBoundingClientRect(), c = e.closest('.day').getBoundingClientRect(); return r.right > c.right + 0.5 || r.left < c.left - 0.5; }).length }));
+        if ((w === 320 && z === 200) || (w === 390 && z === 100)) await shot(page, 'narrow-' + w + '-' + z);
         t('幅' + w + '・文字' + z + '%: 横にはみ出さない（scrollWidth＝幅）・日付の行の札と実働が日の箱の中に収まる', m.sw === m.iw && m.out === 0, m);
       }
     }
@@ -493,7 +542,7 @@ try {
     await page.fill('#in-pin', '1357'); await page.click('#b-pin');
     await page.waitForSelector('#days-list .day', { timeout: 10000 });
     t('N. 開いただけでは明細を読まない', !stN.bodies.some((b) => b.op === 'payslips' || b.op === 'payslip'));
-    await page.click('#t-slip');
+    await goTab(page, 'slip');
     await page.waitForSelector('#slip-box .slip-row', { timeout: 10000 });
     const rows = await page.$$eval('#slip-box .slip-row', (bs) => bs.map((x) => x.textContent));
     t('N. 一覧は新しい順（4月分が先）・差引の額', rows.length === 2 && /2027年4月分/.test(rows[0]) && /210,000 円/.test(rows[0]), rows);

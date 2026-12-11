@@ -525,6 +525,10 @@ const rpcs = (h, n) => h.calls.filter((c) => c.rpc === n);
     t('部品は resident-master.js の後に読む', RMH.indexOf('src="resident-master.js') < RMH.indexOf('src="rm-hvmed.js') && RMH.indexOf('src="hv-med-calc.js') < RMH.indexOf('src="rm-hvmed.js'));
   }
 
-  say('\n合計: ' + pass + ' 通過 / ' + fail + ' 失敗');
+  t('窓に注意の表の全体を、閉じた折りたたみ（details）でエスケープして出す', /typeof AL\.tableRows === 'function'\) h \+= '<details class="hvm-al-all"><summary>注意の表を全部見る<\/summary>/.test(RM) && /esc\(r\.what\)/.test(RM) && !/<details class="hvm-al-all" open/.test(RM));
+/* 2026-12-09 本人指示: 窓に表の版・確かめた日・確かめた人の1行を出す。前の版の部品では出さない */
+t('窓に注意の表の1行（reviewLine）をエスケープして出す', /typeof AL\.reviewLine === 'function'\) h \+= '<p class="yr-note hvm-al-src">' \+ esc\(AL\.reviewLine\(\)\)/.test(RM));
+
+say('\n合計: ' + pass + ' 通過 / ' + fail + ' 失敗');
   process.exit(fail ? 1 : 0);
 })();

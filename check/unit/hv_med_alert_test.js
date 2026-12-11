@@ -129,5 +129,37 @@ group('4. 新しく入る行・知らせだけ');
   t('公開の許可（.gitignore）', /^!\/hv-med-alert\.js$/m.test(fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8')));
 }
 
+group('表の版と確かめた日・確かめた人（2026-12-09 本人指示）');
+{
+  const R = AL.REVIEW;
+  t('表は版・確かめた日・確かめた人の欄を持ち、版は部品の版と同じ', R && R.version === AL.VERSION && 'checked' in R && 'by' in R && AL.REVIEW_DAYS === 180);
+  t('確かめた日は空か YYYY-MM-DD', R.checked === '' || /^\d{4}-\d{2}-\d{2}$/.test(R.checked));
+  /* 公開リポジトリ: 確かめた人は役割の名前だけ（実名を書かない） */
+  t('確かめた人は空か決まった役割の名前（薬剤師・管理薬剤師）だけ（括弧書きの名前も通さない）', R.by === '' || ['薬剤師', '管理薬剤師'].indexOf(R.by) >= 0, R.by);
+  t('確かめた日と確かめた人は両方そろうか両方空', (R.checked === '') === (R.by === ''));
+  const all = AL.RULES.concat([AL.SAME]);
+  const min = all.reduce((d, r) => (r.src.checked < d ? r.src.checked : d), R.checked || '9999-12-31');
+  t('見直しの元の日は、確かめた日と各決まりの確かめた日のいちばん古い日（確かめがまだなら空）', AL.reviewBase() === (R.checked ? min : ''), AL.reviewBase());
+  /* 一時に値を替えて確かめ、元に戻す */
+  const keep = { checked: R.checked, by: R.by };
+  R.checked = '2026-12-09'; R.by = '薬剤師';
+  t('確かめた後は、各決まりの古い日が元の日になる（一部だけ確かめ直しても古い決まりを隠さない）', AL.reviewBase() === all.reduce((d, r) => (r.src.checked < d ? r.src.checked : d), '2026-12-09'));
+  t('窓の1行に版・確かめた日・確かめた人を出し、数え始めの日が違う時はそれも書く', AL.reviewLine() === '注意の表：版 ' + AL.VERSION + '・確かめた日 2026-12-09・確かめた人 薬剤師'
+    + (AL.reviewBase() !== '2026-12-09' ? '（見直しは決まりの古い確かめた日 ' + AL.reviewBase() + ' から数えます）' : ''), AL.reviewLine());
+  R.by = '';
+  t('確かめた人が空なら確かめがまだ', AL.reviewBase() === '' && /薬剤師の確かめはまだです$/.test(AL.reviewLine()));
+  R.checked = keep.checked; R.by = keep.by;
+  t('元の1行（srcLine）の形は変えない', /^元：施設の表・.+・確かめた日 \d{4}-\d{2}-\d{2}$/.test(AL.srcLine(AL.SAME.src)));
+}
+
+group('注意の表を全部見る（2026-12-09）');
+{
+  const rows = AL.tableRows();
+  t('決まりを全部（同じ成分を含む）1行ずつ出す', rows.length === AL.RULES.length + 1);
+  t('どの行も種類・中身・文・元の1行を持つ', rows.every((r) => r.kind && r.what && r.text && /^元：/.test(r.src)));
+  t('重なりの行は組の薬の名前を並べる', rows.some((r) => r.kind === '重なり' && /ロキソプロフェン、/.test(r.what)));
+  t('飲み合わせの行は2つの組を ＋ でつなぐ', rows.some((r) => r.kind === '飲み合わせ' && r.what === 'ワルファリン ＋ 痛み止め（NSAIDs）'));
+}
+
 say('\n合計: ' + pass + ' 通過 / ' + fail + ' 失敗');
 process.exit(fail ? 1 : 0);
