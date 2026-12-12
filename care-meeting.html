@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="su-csp-connect" content="local-minutes">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-SVD8ailfn2Vchhyn3eYqvap4EmQEAgApO8nsw5nTq8k='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:47821; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-lcvNqc2KoUKCSspBhUtutidPL/1Qla/0fI18gkGtPaA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:47821; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -15,7 +15,7 @@
 <link rel="preload" as="script" href="su-app-gate.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-12">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
-<link rel="preload" as="script" href="care-meeting-calc.js?v=2026-12-12">
+<link rel="preload" as="script" href="care-meeting-calc.js?v=2026-12-12.2">
 <link rel="preload" as="script" href="meeting-plan-calc.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-resident-hop.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
@@ -42,7 +42,7 @@
 <script src="su-app-gate.js?v=2026-12-08"></script>
 <script src="su-facility.js?v=2026-12-12"></script>
 <script src="su-print.js?v=2026-11-13"></script>
-<script src="care-meeting-calc.js?v=2026-12-12"></script>
+<script src="care-meeting-calc.js?v=2026-12-12.2"></script>
 <script src="meeting-plan-calc.js?v=2026-12-08"></script>   <!-- 結論からサービスの変更を取り出す決まり（週間計画へ次の計画の候補として渡す・AI は呼ばない・2026-12-08） -->
 <script src="su-resident-hop.js?v=2026-11-13"></script>
 <style>
@@ -388,6 +388,31 @@ h3{font-size:1.0625rem; margin:14px 0 6px}
 .inv-pv{white-space:pre-wrap; font-family:inherit; background:var(--g0); border:1px solid var(--g3); border-radius:8px; padding:10px 12px; margin:8px 0; line-height:1.7}
 .inv-btns{display:flex; flex-wrap:wrap; gap:8px; margin-top:8px}
 #cm-inv-print{display:none}
+/* 期限内に開いた割合の一覧（A4 縦・2026-12-12 本人指示・画面の操作は late の欄の中・紙は #cm-ot-print だけ） */
+.ot-ctl{display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; margin:10px 0 14px}
+.ot-l{font-weight:700}
+.ot-r{display:inline-flex; align-items:center; gap:6px; min-height:44px; cursor:pointer}
+.ot-r input{width:22px; height:22px}
+#cm-ot-print{display:none}
+.ot{color:#000; font-size:11px; line-height:1.45}
+.ot-h{display:flex; align-items:baseline; min-height:1.6em; margin:0 0 .3em}
+.ot-title{font-size:1.5em; font-weight:700}
+.ot-span{margin:0 0 .4em}
+.ot-sum{display:flex; flex-wrap:wrap; align-items:baseline; gap:.3em 1.2em; border:1.5px solid #000; padding:.4em .6em; margin:0 0 .6em}
+.ot-rate{font-size:1.5em; font-weight:700}
+.ot-t{width:100%; border-collapse:collapse; margin:0 0 .6em}
+.ot-t th,.ot-t td{border:1px solid #000; padding:.2em .4em; text-align:left; vertical-align:top; overflow-wrap:anywhere}
+.ot-t thead th{background:#eee}
+.ot-m td{text-align:right}
+.ot-g{break-inside:avoid; page-break-inside:avoid}
+.ot-ng td{font-weight:700}
+.ot-out{font-weight:400}
+.ot-none,.ot-note{margin:.4em 0}
+@media print{
+  body.su-print-ontime #cm-print,body.su-print-ontime #cm-inv-print{display:none !important}
+  body.su-print-ontime #cm-ot-print{display:block}
+  .ot-t thead{display:table-header-group}
+}
 .iv{font-size:var(--cm-inv-fs,14px); line-height:1.8; color:#000}
 .iv p{margin:0; white-space:pre-wrap; min-height:1.8em}
 .iv .iv-r{text-align:right}
@@ -456,6 +481,7 @@ body:has(#cm-gate:not([hidden])) .sui-band{display:none}
 <!-- 印刷する紙面（印刷の準備の時だけ中身を作り、終わったら空にする＝氏名を DOM に残さない） -->
 <div id="cm-print"></div>
 <div id="cm-inv-print"></div>
+<div id="cm-ot-print"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <dialog class="dlg" id="cm-dlg" aria-labelledby="cm-dlg-h"></dialog>
 
@@ -861,6 +887,7 @@ function pickerHtml_(rs,sum,state,err){
    ・遅れた理由は決まった語（LATE_REASONS）だけ・代わりにしたことは照会と照会の日だけ（自由な文は持たない）。cm_late_put で1行ずつ残す
    ・氏名は名簿から画面の中だけに出す。材料・記録はメモリだけで端末に残さない（メニューの札の控えは件数と日付だけ）。現場へ変わったら捨てる
    ・関数がまだ無い・切り替える前（shadow）・読めない時は札を出さない（読めない時だけ「読めませんでした」） */
+var otMonths=6, otPrinting=false;   // 期限内に開いた割合の一覧の期間（6 か 12・メモリだけ）と、ボタンから刷る間の印
 var lateSt={st:'idle'}, lateGen=0, lateView=lateViewParam_(), lateScrolled=false, lateOpen=lateView;   // lateOpen: 欄の開閉（描き直しで戻さない・メモリだけ）
 function lateRpc_(fn,args){
   return cmAuthLoad_().then(function(){
@@ -943,7 +970,7 @@ function lateHtml_(){
     });
     h+='</ul>';
   }
-  h+=lateMonthsHtml_(s.months);
+  h+=lateMonthsHtml_(s.months)+otCtlHtml_();
   return h+'</div></details>';
 }
 function lateFormHtml_(e,had){
@@ -965,6 +992,71 @@ function lateMonthsHtml_(ms){
   });
   return h+'</tbody></table></div><p class="hint">記録に残っている分だけで数えています（認定期間は介護度の履歴に書いた分・入院は残っている入院の記録の分・その方の最初の確定した記録より前の期限と、退去した後の期限は数えません）。照会で代えた数は割合に入れていません。</p>';
 }
+/* ── 期限内に開いた割合の一覧（A4 縦の紙・2026-12-12 本人指示・期間・文・位置は仮置き） ──
+   期間（直近6か月・1年）を選び、方ごとに根拠・期限・開催日・期限内か・遅れた理由・照会の日を並べ、上に割合と月ごとの数を置く。
+   ・数え方は care-meeting-calc.js の onTimeReport（月ごとの表 monthlyOnTime と同じ期限）。材料は画面がもう読んだ分だけ（新しく読まない・書かない）
+   ・氏名は名簿から紙にだけ入れる。居室は出さない。紙の中身は刷る間だけ #cm-ot-print に置き、刷り終えたら消す（端末に残さない）
+   ・施設名と印刷日は見出しの右上（su-print.js の印 data-su-print-head）。施設情報を最大3秒待ち、読めなければ刷らない（facGate） */
+function otCtlHtml_(){
+  var m=otMonths===12?12:6;
+  return '<div class="ot-ctl" role="group" aria-label="期限内に開いた割合の一覧を印刷"><span class="ot-l">一覧を印刷（A4 縦）</span>'+
+    [[6,'直近6か月'],[12,'直近1年']].map(function(o){
+      return '<label class="ot-r"><input type="radio" name="cm-ot-m" data-late="otMonths" value="'+o[0]+'"'+(m===o[0]?' checked':'')+'>'+o[1]+'</label>';
+    }).join('')+'<button type="button" class="btn" data-act="ot-print">一覧を印刷</button></div>';
+}
+function otReport_(){
+  var s=lateSt; if(!s||s.st!=='ok') return null;
+  return CareMeetingCalc.onTimeReport(s.rows,s.recs,CareMeetingCalc.todayJST(),otMonths===12?12:6);
+}
+function otYm_(ym){ return ym.slice(0,4)+'年'+parseInt(ym.slice(5,7),10)+'月'; }
+function otPrintHtml_(rep){
+  var people=rep.people.map(function(p){ return {p:p,name:lateName_(p.id)}; });
+  people.sort(function(a,b){ var c=String(a.name).localeCompare(String(b.name),'ja'); return c||(a.p.id<b.p.id?-1:a.p.id>b.p.id?1:0); });
+  var bm=rep.byMonth, span=otYm_(bm[0].ym)+'〜'+otYm_(bm[bm.length-1].ym);
+  var h='<div class="ot"><div class="ot-h su-print-head-host"><span class="ot-title">担当者会議　期限内に開いた割合の一覧</span>'+
+    '<span class="su-print-head su-print-head-abs" data-su-print-head="name date"></span></div>'+
+    '<p class="ot-span">期間：'+(rep.months===12?'直近1年':'直近6か月')+'（'+esc(span)+'・期限の日の月で数えます）</p>'+
+    '<div class="ot-sum"><span class="ot-rate">期限内に開いた割合　'+(rep.rate==null?'—':rep.rate+'%')+'</span>'+
+    '<span>期限 '+rep.total+' 件のうち期限内 '+rep.ontime+' 件・遅れて開いた '+rep.late+' 件・まだ開いていない '+rep.open+' 件（うち照会で代えた '+rep.inquiry+' 件）</span></div>'+
+    '<table class="ot-t ot-m"><thead><tr><th scope="col">月</th><th scope="col">期限の数</th><th scope="col">期限内</th><th scope="col">遅れて開いた</th><th scope="col">まだ開いていない</th><th scope="col">照会で代えた</th><th scope="col">割合</th></tr></thead><tbody>';
+  bm.forEach(function(m){
+    h+='<tr><th scope="row">'+esc(otYm_(m.ym))+'</th><td>'+m.total+'</td><td>'+m.ontime+'</td><td>'+m.late+'</td><td>'+m.open+'</td><td>'+m.inquiry+'</td><td>'+(m.rate==null?'—':m.rate+'%')+'</td></tr>';
+  });
+  h+='</tbody></table>';
+  if(!people.length) h+='<p class="ot-none">この期間に期限の来た会議はありません。</p>';
+  else{
+    h+='<table class="ot-t ot-p"><thead><tr><th scope="col">氏名</th><th scope="col">根拠</th><th scope="col">期限</th><th scope="col">開催日</th><th scope="col">期限内か</th><th scope="col">遅れた理由</th><th scope="col">照会の日</th></tr></thead>';
+    people.forEach(function(x){
+      var it=x.p.items;
+      h+='<tbody class="ot-g">';
+      it.forEach(function(e,i){
+        h+='<tr'+(e.status==='ontime'?'':' class="ot-ng"')+'>'+(i===0?'<th scope="rowgroup" rowspan="'+it.length+'">'+esc(x.name)+(x.p.active?'':'<br><span class="ot-out">（退去）</span>')+'</th>':'')+
+          '<td>'+esc(e.label)+'</td><td>'+esc(fmtDate_(e.due))+'</td><td>'+(e.held?esc(fmtDate_(e.held)):'—')+'</td>'+
+          '<td>'+(e.status==='ontime'?'○ ':'× ')+esc(e.statusLabel)+'</td><td>'+(e.reason?esc(e.reason):(e.status==='ontime'?'':'（記録なし）'))+'</td><td>'+(e.altDate?esc(fmtDate_(e.altDate)):'')+'</td></tr>';
+      });
+      h+='</tbody>';
+    });
+    h+='</table>';
+  }
+  h+='<p class="ot-note">記録に残っている分だけで数えています（認定期間は介護度の履歴に書いた分・入院は残っている入院の記録の分・その方の最初の確定した記録より前の期限と、退去した後の期限は数えません）。照会で代えた数は割合に入れていません。</p>';
+  return h+'</div>';
+}
+function defineOtPrint_(){
+  if(!window.SUPrint) return;
+  SUPrint.define('ontime',{label:'期限内に開いた割合の一覧',paper:'A4 portrait',margin:12,root:'#cm-ot-print',
+    /* ボタンから刷る時だけ準備する（Cmd/Ctrl+P は今までどおり要点の紙） */
+    when:function(){ return otPrinting&&!!otReport_(); },
+    before:function(){ var p=$('cm-ot-print'), r=otReport_(); if(p) p.innerHTML=r?otPrintHtml_(r):''; },
+    after:function(){ otPrinting=false; var p=$('cm-ot-print'); if(p) p.innerHTML=''; }});
+}
+function otPrint_(){
+  if(!otReport_()){ toast('期限の数をまだ読めていません'); return Promise.resolve(false); }
+  if(!window.SUPrint){ toast('印刷の部品（su-print.js）を読み込めていません。ページを読み込み直してください'); return Promise.resolve(false); }
+  var go=function(){ if(isField()||!otReport_()) return; otPrinting=true; try{ SUPrint.print('ontime'); }catch(e){ otPrinting=false; cmNote_('期限内に開いた割合の一覧の印刷',e); } };
+  /* 紙に施設名を載せるので、施設情報を最大3秒待ち、読めなければ刷らない（su-print.js の facGate） */
+  if(!SUPrint.facGate){ go(); return Promise.resolve(true); }
+  return SUPrint.facGate(function(){ go(); }, function(msg){ toast(msg); });
+}
 function lateEdit_(id,kind,due){
   var s=lateSt; if(!s||s.st!=='ok'||s.busy) return;
   lateOpen=true;
@@ -976,6 +1068,7 @@ function lateEdit_(id,kind,due){
 }
 function lateChange_(t){
   var k=t&&t.getAttribute?t.getAttribute('data-late'):null; if(!k) return false;
+  if(k==='otMonths'){ otMonths=t.value==='12'?12:6; return true; }
   var s=lateSt, e=s&&s.edit; if(!e) return true;
   if(k==='reason'){ e.reason=t.value; if(e.reason==='inquiry') e.alt='inquiry'; }
   else if(k==='alt'){ e.alt=t.checked?'inquiry':''; if(!e.alt) e.altDate=''; }
@@ -1011,6 +1104,7 @@ function latePut_(clear){
 }
 function lateClick_(act,t){
   if(act==='late-reload'){ lateLoad_(); return true; }
+  if(act==='ot-print'){ otPrint_(); return true; }
   if(act==='late-edit'){ lateEdit_(t.getAttribute('data-id'),t.getAttribute('data-k'),t.getAttribute('data-d')); return true; }
   if(act==='late-save'){ latePut_(false); return true; }
   if(act==='late-clear'){ latePut_(true); return true; }
@@ -3290,7 +3384,7 @@ function cmProbeLive_(){
 function startApp_(){
   var c=readCfg_(); CFG.url=c.url; CFG.token=c.token;
   if(typeof recBoot_==='function') recBoot_();
-  definePrint_(); defineInvPrint_();
+  definePrint_(); defineInvPrint_(); defineOtPrint_();
   bindEvents_();
   if(!CFG.url){
     if(isField()){ showGate_('nocfg'); return; }
