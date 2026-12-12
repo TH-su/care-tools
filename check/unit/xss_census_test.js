@@ -191,6 +191,7 @@ const CENSUS = {
   "accounts-history.js": [],   // 取り消しと2段階認証の記録（2026-12-06）: 代入なし（textContent と replaceChildren だけ）
   "help-start.js": [],   // 最初の30分で覚える5つ（2026-12-09）: 代入なし（textContent・hidden・属性だけ）
   "login-invite.js": [],   // 招待の案内の紙（2026-12-05）: 代入なし（textContent と replaceChildren だけ）
+  "tp-kasan-calc.js": [],   // 加算の要件の判定（2026-12-12）: 代入なし（純関数・画面に触らない）
   "enroll.html": [],
   "unsent.html": [],
   "unsent.js": [],   // 未送信の一覧（2026-11-14）: 代入なし（textContent だけ）
