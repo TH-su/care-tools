@@ -1,10 +1,11 @@
 // 週間計画の「旧い計算」（画面の中にある単位・限度額の計算）を、画面の HTML から一字一句そのまま切り出す道具（2026-12-12・本人指示
 // 「11月分の計算結果と新しい計算が全員一致することを確かめる」）。照合（check/cs_units_parity.mjs）の「旧い答え」はこの切り出しが正。
 // 切り出した写しはリポジトリに置かない（実名の見張りが誤って当たる語を含むため・見張りは弱めない）。
-// 照合のたびに care-schedule.html から切り出し、本文の指紋が f22aeec の時と同じかを試験で確かめる。
-// 画面の計算を変える時（画面を部品へつなぐ段）は、この指紋が変わって試験が落ちる。その段で旧い式の置き場を決め直す。
+// 2026-12-12 に画面から計算を消した（画面は受け口 cs-units の答えを読むだけ）ので、今の care-schedule.html からは切り出せない。
+// 旧い答えは消す前の画面で数えて check/fixtures/cs-units-pairs.json に固定した（作り直す時だけ、消す前の画面をこの道具に渡す・
+// 手順は check/cs_units_parity.mjs の頭）。LEGACY_SHA は「固定の答えを作った時の切り出しの指紋」として残す。
 // 使い方: import { buildLegacy, LEGACY_SHA } from './cs-units-legacy-build.mjs'
-//         node check/cs-units-legacy-build.mjs [care-schedule.html の場所]  … 指紋を出すだけ（書き出さない）
+//         node check/cs-units-legacy-build.mjs <消す前の care-schedule.html の場所>  … 指紋を出すだけ（書き出さない）
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';

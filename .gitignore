@@ -185,6 +185,8 @@
 /check/fixtures/*
 # 計画の版の切替（applyDue）を共通 DB の写しと同じ答えにそろえる材料（架空データ）
 !/check/fixtures/care-plan-parity.json
+# 週間計画の単位・限度額の旧い計算（画面から消す前）の答えを固定した照合の材料（架空データ・2026-12-12）
+!/check/fixtures/cs-units-pairs.json
 !/check/fixtures/*.mjs
 # 内閣府の祝日の一覧（公開の資料・祝日の算出の答え合わせ・2026-11-25）
 !/check/fixtures/holidays-jp-cao.csv

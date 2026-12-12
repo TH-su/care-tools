@@ -1,28 +1,64 @@
-// 週間計画の単位・限度額: 旧い計算（画面の中にある式・check/cs-units-legacy-build.mjs が care-schedule.html から切り出す）と
-// 新しい計算（cs-units-calc.js・受け口 cs-units と同じファイル）が、1人ずつ・1コマずつ同じ答えになるかの照合（2026-12-12・本人指示）。
-// 1つでも違えば exit 1 で止まる（試験を甘くして通さない）。出すのは利用者の番号・項目名・件数だけ（氏名・予定の中身は出さない）。
+// 週間計画の単位・限度額: 旧い計算（2026-12-12 まで画面の中にあった式）と新しい計算（cs-units-calc.js・受け口 cs-units と同じファイル）が、
+// 1人ずつ・1コマずつ同じ答えになるかの照合（2026-12-12・本人指示）。1つでも違えば違いとして数える（試験を甘くして通さない）。
+// 出すのは利用者の番号・項目名・件数だけ（氏名・予定の中身は出さない）。
 //
-// 使い方:
+// ★旧い答えの置き場（2026-12-12 代表者の指示「画面は受け口の結果を読むだけ」で画面から計算を消した）:
+//   画面から計算を消したので、画面の HTML からは旧い式を切り出せない。そこで、消す前の画面（f22aeec と同じ切り出しの指紋）の計算で
+//   試験の材料の旧い答えを数えて check/fixtures/cs-units-pairs.json に固定した（材料の指紋 → 1人ずつの旧い答え）。
+//   照合はこの固定の答えと新しい計算を比べる。固定の答えを作った時の切り出しの指紋（legacySha）が LEGACY_SHA と同じことも試験で確かめる。
+//   材料が固定の中に無い時は「旧い答えなし」として違いに数える（黙って一致にしない）。
+//   作り直す時（材料を足した時）だけ、消す前の画面を渡して記録する:
+//     CS_UNITS_RECORD=<消す前の care-schedule.html> node check/unit/cs_units_calc_test.js
+//   （例: git show 97dbe13:care-schedule.html > /tmp/x.html。記録の時は切り出しの指紋が LEGACY_SHA と同じでなければ止まる）
+//
+// 使い方（材料を渡す照合は、材料の旧い答えが固定の中にある時だけ使える）:
 //   node check/cs_units_parity.mjs <材料.json>
 // 材料の形: { ym:'2026-11', asOf:'2026-11-30', baseUnitPrice, office, rateMaster,
 //            residents:[{id, careLevel, welfareEquipUnits, copayRate, events:[{id, serviceType, category, dayOfWeek, startTime, endTime, bathing}]}],
 //            spans:{ <利用者の番号>: [{from, to, level, src}] } }
-//   residents[].careLevel は旧い計算が使う「その時に週間計画に入っていた介護度」、spans は新しい計算が使う日ごとの介護度
-//   （本番の照合では共通 DB の cs_care_levels の答え・架空の照合では careLevel から作る）。
+//   residents[].careLevel は旧い計算が使う「その時に週間計画に入っていた介護度」、spans は新しい計算が使う日ごとの介護度。
 // 試験の中から使う時は runParity(材料) を呼ぶ（{ok, people, events, diffs:[{id, field}]} を返す）。
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { buildLegacy } from './cs-units-legacy-build.mjs';
+import crypto from 'node:crypto';
+import { buildLegacy, LEGACY_SHA } from './cs-units-legacy-build.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 let NEW = require(path.join(ROOT, 'cs-units-calc.js'));
 /* 試験から、わざと式を変えた新しい計算を差し込むための口（照合が違いを見逃さないことの確かめに使う） */
 export function useNewCalc(mod) { NEW = mod || require(path.join(ROOT, 'cs-units-calc.js')); }
-const LEGACY_SRC = buildLegacy().body;
+const PAIRS_FILE = path.join(ROOT, 'check', 'fixtures', 'cs-units-pairs.json');
+const RECORD = process.env.CS_UNITS_RECORD || '';
+let LEGACY_SRC = null, PAIRS = null;
+if (RECORD) {
+  const b = buildLegacy(fs.readFileSync(RECORD, 'utf8'));
+  if (b.sha !== LEGACY_SHA) throw new Error('記録に渡した画面の切り出しの指紋が LEGACY_SHA と違います（消す前の画面を渡してください）');
+  LEGACY_SRC = b.body;
+  PAIRS = { legacySha: LEGACY_SHA, answers: {} };
+} else {
+  try { PAIRS = JSON.parse(fs.readFileSync(PAIRS_FILE, 'utf8')); } catch (e) { PAIRS = { legacySha: '', answers: {} }; }
+}
+/* 固定の答えの中身（作った時の切り出しの指紋と、答えの数・答え全体の指紋）。試験が確かめる */
+export function pairsInfo() {
+  const a = (PAIRS && PAIRS.answers) || {};
+  return { legacySha: PAIRS && PAIRS.legacySha, count: Object.keys(a).length,
+    sha: crypto.createHash('sha256').update(JSON.stringify(a)).digest('hex') };
+}
+/* 記録の時だけ: 集めた旧い答えをファイルへ書く */
+export function savePairs() {
+  if (!RECORD) return false;
+  fs.writeFileSync(PAIRS_FILE, JSON.stringify(PAIRS) + '\n');
+  return true;
+}
+function inputKey(input, r) {
+  /* 旧い計算に効くのは、事業所・報酬マスタ・施設の単価とその方（介護度・福祉用具・負担割合・予定） */
+  return crypto.createHash('sha256').update(JSON.stringify([input.baseUnitPrice === undefined ? null : input.baseUnitPrice,
+    input.office === undefined ? null : input.office, input.rateMaster === undefined ? null : input.rateMaster, r])).digest('hex').slice(0, 32);
+}
 
 function legacyBox(input) {
   const box = { JSON, Math, Number, String, Array, Object, Set, Map, isFinite, parseInt, isNaN, console };
@@ -65,7 +101,7 @@ function legacyOne(box, res) {
 const FIELDS = ['level', 'limit', 'weekUnits', 'monthUnits', 'welfareUnits', 'totalUnits', 'pct', 'copayRate', 'copayAmt', 'fee', 'expectedUnits', 'feeExpected'];
 
 export function runParity(input) {
-  const box = legacyBox(input);
+  const box = RECORD ? legacyBox(input) : null;
   const spans = input.spans || {};
   const residents = (input.residents || []).filter((r) => r && typeof r.id === 'string');
   const got = NEW.compute({ ym: input.ym, asOf: input.asOf, rateMaster: input.rateMaster, office: input.office, baseUnitPrice: input.baseUnitPrice,
@@ -75,7 +111,13 @@ export function runParity(input) {
   if (!got.ok) return { ok: false, people: 0, events: 0, diffs: [{ id: '-', field: 'compute:' + got.error }] };
   for (const r of residents) {
     let old;
-    try { old = JSON.parse(legacyOne(box, r)); } catch (e) { diffs.push({ id: r.id, field: 'legacy:throw' }); continue; }
+    const key = inputKey(input, r);
+    if (RECORD) {
+      try { PAIRS.answers[key] = JSON.parse(legacyOne(box, r)); } catch (e) { PAIRS.answers[key] = 'throw'; }
+    }
+    old = PAIRS.answers[key];
+    if (old === undefined) { diffs.push({ id: r.id, field: 'legacy:missing' }); continue; }
+    if (old === 'throw') { diffs.push({ id: r.id, field: 'legacy:throw' }); continue; }
     const nu = got.residents[r.id];
     if (!nu || !nu.ok) { diffs.push({ id: r.id, field: 'new:' + (nu ? nu.error : 'missing') }); continue; }
     for (const f of FIELDS) if (JSON.stringify(old[f]) !== JSON.stringify(nu[f])) diffs.push({ id: r.id, field: f });

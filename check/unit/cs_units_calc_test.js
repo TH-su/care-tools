@@ -6,13 +6,21 @@
      3. 期間の外・期間の無い日・どれにも入らない日の知らせ
      4. 崩れた入力で例外を外へ出さない
      5. 照合の道具は違いがあれば止まる（甘くしていないことの確かめ）
-   氏名は使わない（利用者は番号だけ・架空）。 */
+   氏名は使わない（利用者は番号だけ・架空）。
+   ★旧い計算の置き場（2026-12-12 代表者の指示で画面から計算を消した時に変えた）:
+     1 と 5 の「旧い計算」は、画面から切り出すのをやめ、消す前の画面（切り出しの指紋が LEGACY_SHA＝f22aeec と同じ）で数えて
+     check/fixtures/cs-units-pairs.json に固定した答えを使う（画面に式が無くなり切り出せないため）。材料・期待値・回数は変えていない。
+     6 は「固定の答えを作った時の切り出しの指紋が LEGACY_SHA と同じ」と「固定の答えの数と指紋」を確かめる形に置き換えた。
+     材料を変えると固定の答えに無い材料になり、照合が「旧い答えなし」で落ちる（作り直しは cs_units_parity.mjs の頭の手順）。 */
 'use strict';
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 const ROOT = path.join(__dirname, '..', '..');
 const C = require(path.join(ROOT, 'cs-units-calc.js'));
+
+/* 固定の答え（check/fixtures/cs-units-pairs.json）の数と、答え全体の sha256。作り直した時だけ書き換える */
+const PAIRS_PIN = [504, 'd487478f790bc906d1f24ee1c783d077d0b6d2d6d32ae734349850ae1ac0ee13'];
 
 let pass = 0, fail = 0;
 function ok(name, cond) { if (cond) pass++; else { fail++; console.log('  ✗ ' + name); } }
@@ -158,9 +166,16 @@ function monthSpan(ym, lv) { return [{ from: ym + '-01', to: ym + '-' + String(n
     try { ok('照合が違いを見つける: ' + name, !runParity(mutInput).ok); } finally { useNewCalc(null); }
   }
 
-  console.log('6. 照合に使う旧い計算は f22aeec の画面の計算と一字一句同じ');
-  const { buildLegacy, LEGACY_SHA } = await import(pathToFileURL(path.join(ROOT, 'check', 'cs-units-legacy-build.mjs')).href);
-  eq('画面から切り出した本文の sha256 が f22aeec の時と同じ', buildLegacy().sha, LEGACY_SHA);
+  console.log('6. 照合に使う旧い答えは、f22aeec の画面の計算（切り出しの指紋 LEGACY_SHA）で数えて固定したもの');
+  const { LEGACY_SHA } = await import(pathToFileURL(path.join(ROOT, 'check', 'cs-units-legacy-build.mjs')).href);
+  const { pairsInfo, savePairs } = await import(pathToFileURL(path.join(ROOT, 'check', 'cs_units_parity.mjs')).href);
+  if (process.env.CS_UNITS_RECORD) { savePairs(); console.log('  （記録: 固定の答えを書き直しました ' + pairsInfo().count + '件・' + pairsInfo().sha.slice(0, 12) + '）'); }
+  const pi = pairsInfo();
+  eq('固定の答えを作った時の切り出しの指紋が f22aeec の時と同じ', pi.legacySha, LEGACY_SHA);
+  eq('固定の答えの数と指紋が記録の時と同じ', [pi.count, pi.sha], PAIRS_PIN);
+  const miss = runParity({ ym: '2026-11', residents: [{ id: 'q1', careLevel: '要介護2', events: [{ id: 'x', serviceType: 'visit', category: '身体１', dayOfWeek: 6, startTime: '23:10', endTime: '23:40' }] }],
+    spans: { q1: monthSpan('2026-11', '要介護2') } });
+  if (!process.env.CS_UNITS_RECORD) ok('固定の答えに無い材料は一致にしない', !miss.ok && miss.diffs.some((d) => d.field === 'legacy:missing'));
 
   console.log(`\ncs_units_calc_test: ${pass} 件合格 / ${fail} 件失敗`);
   process.exit(fail ? 1 : 0);
