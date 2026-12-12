@@ -69,7 +69,7 @@ async function open(browser, server, { device = 'office', live = true, listErr =
       rpc: (name, args) => {
         log.rpc.push({ name, args: JSON.parse(JSON.stringify(args || {})) });
         if (name === 'geno_fam_list') {
-          if (listErr) return Promise.resolve({ data: null, error: { code: listErr, message: 'x' } });
+          if (listErr || window.__listFail) return Promise.resolve({ data: null, error: { code: listErr || 'XX000', message: 'x' } });
           return Promise.resolve({ data: { ok: true, rows: pending ? [pending] : [] }, error: null });
         }
         if (name === 'geno_fam_propose') {
@@ -191,16 +191,55 @@ try {
   await page.waitForFunction(() => /違い 1/.test(document.getElementById('btnFam').textContent), null, { timeout: 15000 });
   await page.click('#btnFam');
   await page.waitForSelector('#famModal:not([hidden]) .fam-row');
-  const m5b = await page.evaluate(() => { const f = document.querySelector('#famBody .fam-row'); return { legend: f.querySelector('legend').textContent, checked: f.querySelector('input:checked').value, diffs: f.querySelector('.fam-diffs').innerText }; });
-  t('開き直しても、反映待ちの方の既定は「送る」・送った連絡先が戻る（メモリだけ）', m5b.legend === '架空 丙改' && m5b.checked === 'send' && /000-0000-0009/.test(m5b.diffs), m5b);
+  const m5b = await page.evaluate(() => { const f = document.querySelector('#famBody .fam-row'); return { legend: f.querySelector('legend').textContent, checked: f.querySelector('input:checked').value, diffs: f.querySelector('.fam-diffs').innerText, keep: (f.querySelector('.fam-note') || {}).textContent || '' }; });
+  t('開き直しても、反映待ちの方の既定は「送る」・送った連絡先は引き継ぐと窓に出る（メモリには戻さない）', m5b.legend === '架空 丙改' && m5b.checked === 'send' && !/000-0000-0009/.test(m5b.diffs)
+    && /反映待ちの直しも引き継ぎます：連絡先 → 000-0000-0009/.test(m5b.keep), m5b);
   await page.click('#btnFamDo');
   const d5b = await page.locator('.sud-dlg:visible').innerText({ timeout: 10000 });
   await okDialog(page);
   await page.waitForFunction(() => window.__log.rpc.some((x) => x.name === 'geno_fam_propose'), null, { timeout: 10000 });
   const its5b = await page.evaluate(() => window.__log.rpc.filter((x) => x.name === 'geno_fam_propose').pop().args.p_items);
   t('送り直すと、窓に出ていない反映待ちの方（架空 丁）の直しも残して送る', its5b.length === 2 && its5b.some((x) => x.before.name === '架空 丙' && x.after.phone === '000-0000-0009')
-    && its5b.some((x) => x.before.name === '架空 丁' && x.after.relation === '三男') && /反映待ちの 1人分を含みます/.test(d5b), { its5b, d5b });
+    && its5b.some((x) => x.before.name === '架空 丁' && x.after.relation === '三男') && /反映待ちのまま一緒に送り直す方: 架空 丁/.test(d5b), { its5b, d5b });
+  t('送る直前に反映待ちの一覧を読み直す', await page.evaluate(() => window.__log.rpc.filter((x) => x.name === 'geno_fam_list').length >= 2));
   await page.waitForFunction(() => document.getElementById('famModal').hidden, null, { timeout: 10000 });
+
+  console.log('\n— 5c. 送る直前に反映待ちを読めない時は送らない —');
+  await select(page, 'n2');
+  await page.fill('#pRelation', '長男改');
+  await page.evaluate(() => { window.__listFail = true; });
+  const nP = await page.evaluate(() => window.__log.rpc.filter((x) => x.name === 'geno_fam_propose').length);
+  await page.click('#btnFam');
+  await page.waitForSelector('#famModal:not([hidden]) .fam-row');
+  await page.click('#btnFamDo');
+  const d5c = await page.locator('.sud-dlg:visible').innerText({ timeout: 10000 });
+  await okDialog(page);
+  t('反映待ちを確かめられない時は送らずに知らせる（前に送った件を差し替えない）', /反映待ちの候補を確かめられませんでした/.test(d5c)
+    && await page.evaluate((n) => window.__log.rpc.filter((x) => x.name === 'geno_fam_propose').length === n, nP), d5c);
+  await page.evaluate(() => { window.__listFail = false; });
+
+  console.log('\n— 5d. 反映待ちの方を「合わせる」にした時は送り直しに含めない —');
+  t('確かめられなかった時は窓を開いたまま', await page.evaluate(() => !document.getElementById('famModal').hidden));
+  await page.waitForTimeout(300);
+  const rows5d = await page.evaluate(() => [...document.querySelectorAll('#famBody .fam-row')].map((f) => f.querySelector('legend').textContent));
+  await page.evaluate(() => { document.querySelectorAll('#famBody .fam-row').forEach((f) => {
+    const want = f.querySelector('legend').textContent === '架空 丙改' ? 'match' : 'send';
+    const r = f.querySelector('input[value="' + want + '"]'); r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); }); });
+  await page.click('#btnFamDo');
+  const d5d = await page.locator('.sud-dlg:visible').innerText({ timeout: 10000 });
+  await okDialog(page);
+  await page.waitForFunction((n) => window.__log.rpc.filter((x) => x.name === 'geno_fam_propose').length === n + 1, nP, { timeout: 10000 });
+  const its5d = await page.evaluate(() => window.__log.rpc.filter((x) => x.name === 'geno_fam_propose').pop().args.p_items);
+  t('合わせた反映待ちの方（架空 丙）は送らず、直した方（架空 乙）と窓に出ていない反映待ち（架空 丁）を送る', rows5d.length === 2
+    && its5d.length === 2 && its5d.some((x) => x.before.name === '架空 乙' && x.after.relation === '長男改') && its5d.some((x) => x.before.name === '架空 丁')
+    && !its5d.some((x) => x.before.name === '架空 丙'), { rows5d, its5d, d5d });
+  await page.waitForFunction(() => document.getElementById('famModal').hidden, null, { timeout: 10000 });
+  await page.click('#btnFam');
+  await page.waitForSelector('#famModal:not([hidden])');
+  await page.waitForTimeout(300);
+  const left5d = await page.evaluate(() => [...document.querySelectorAll('#famBody .fam-row')].map((f) => f.querySelector('legend').textContent));
+  t('合わせた後、架空 丙改 は違いから消える（図が入居者マスタの氏名に戻る）', !left5d.includes('架空 丙改'), left5d);
+  await page.click('#btnFamCancel');
 
   console.log('\n— 6. キーパーソンの印 —');
   await select(page, 'n5');
@@ -209,10 +248,12 @@ try {
   await select(page, 'n4');
   t('亡くなった方は「入居者マスタへは送りません」', /亡くなった方は図の側だけ/.test(await page.evaluate(() => document.getElementById('pFamHint').textContent)));
   await select(page, 'n3');
+  const cnt = (b) => +((/違い (\d+)/.exec(b.text) || [0, 0])[1]);
+  const b6a = await famBtn(page);
   await page.check('#pKp');
   const n6 = await node(page, 'n3');
   const b6 = await famBtn(page);
-  t('印を付けると図の人に kp が付き、違いに数える', n6.kp === true && /違い 1/.test(b6.text), { n6, b6 });
+  t('印を付けると図の人に kp が付き、違いに数える（付ける前より1つ増える）', n6.kp === true && cnt(b6) === cnt(b6a) + 1, { n6, b6a, b6 });
   t('キーパーソンの印は図に「KP」と描く', await page.evaluate(() => Konva.stages.some((sg) => sg.find('Text').some((x) => x.text() === 'KP'))));
 
   console.log('\n— 7. 図に足す —');

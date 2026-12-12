@@ -170,7 +170,7 @@ async function opened(opt) {
     t('✔の件だけ当たる（架空 丙→架空 丙改・連絡先・キーパーソン）・住所はそのまま', fam && fam[1].name === '架空 丙改' && fam[1].phone === '000-0000-0009' && fam[1].kp === true && fam[1].address === '見本の住所2', fam && fam[1]);
     t('当てない行（架空 乙の緊急連絡・架空 丁の続柄）はそのまま', fam && fam[0].emergency === '1' && fam[0].kp === true && fam[2].relation === '次男', fam);
     const d = h.rpcs('geno_fam_done')[0];
-    t('反映の印: applied・当てた件数 1・見比べた版 2・外した件は添え書きに残す', d && d.args.p_id === PID && d.args.p_state === 'applied' && d.args.p_count === 1 && d.args.p_rev === 2 && /^2件のうち 1件を反映。/.test(d.args.p_note) && /反映しないことにした/.test(d.args.p_note), d);
+    t('反映の印: applied・当てた件数 1・見比べた版 2・外した件は添え書きに残す', d && d.args.p_id === PID && d.args.p_state === 'applied' && d.args.p_count === 1 && d.args.p_rev === 2 && /^2件のうち 1件を反映。架空 丁：入居者マスタの方が先に直っています$/.test(d.args.p_note), d);   // ✔が初めから外れた件は本当の理由（2回目の反証レビュー指摘4）
     t('名簿を取り直し、開いている方なら開き直す', h.calls.some((c) => c.roster) && h.calls.some((c) => c.reopen === RID));
     t('終わりの文に直した件数（✔を外した件は数えない）', /架空 甲 様の家族の欄を 1件直しました/.test(h.els.gfmBody.innerHTML) && !/直さなかった件/.test(h.els.gfmBody.innerHTML), h.els.gfmBody.innerHTML.slice(0, 400));
   }

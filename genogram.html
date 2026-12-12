@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme="keep-font">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-PXYNMKKCbpLfVy+8xgIUjx7fKTsj3rO4iYKZSbU/3rs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-464RisUyFOseey9cr1XGk+xilfWNqcYdmXO5c4QabSY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-cfg-hint.js?v=2026-11-21.2">
@@ -4140,12 +4140,11 @@ async function onDocListChange(e) {
   if (!name) return;
   /* 判定は viewNow（まとめ反映の途中は退避中の本人の図）で行うので、まとめ反映を止めるのは開くと決まった後
      （キャンセルした時にまとめ反映を打ち切らない・2026-10-17 反証レビュー 低3） */
-  if (hasUnsavedChanges()) {
-    if (!(await SUDialog.confirm('保存していない変更があります。破棄して「' + name + '」を開きますか？'))) return;
-    clearDraft();
-  }
+  const dirty = hasUnsavedChanges();
+  if (dirty && !(await SUDialog.confirm('保存していない変更があります。破棄して「' + name + '」を開きますか？'))) return;
   if (window.GenoFam && window.GenoFam.unsent()
       && !(await SUDialog.confirm('入居者マスタへまだ送っていない連絡先の直しがあります（連絡先は図に保存しません）。破棄して「' + name + '」を開きますか？'))) return;
+  if (dirty) clearDraft();   // 2つの確かめが済んでから下書きを消す
   abortSuBackfill();
   loadDoc(name);
 }
@@ -4788,6 +4787,8 @@ async function loadDoc(name, opts) {
 
 async function newDoc() {
   abortSuBackfill();   // まとめ反映の途中なら、先に元の図へ戻す（確認の対象を取り違えない）
+  if (window.GenoFam && window.GenoFam.unsent()
+      && !(await SUDialog.confirm('入居者マスタへまだ送っていない連絡先の直しがあります（連絡先は図に保存しません）。破棄して新規作成しますか？'))) return;
   if (hasAnyContent() &&
     !(await SUDialog.confirm('現在の内容を破棄して新規作成しますか？\n（保存していない変更は失われます）'))) return;
   loadDoc.seq = (loadDoc.seq || 0) + 1;   // 読み込みの途中の図が後から届いても、新規の書きかけを差し替えない（反証レビュー 2026-12-03）

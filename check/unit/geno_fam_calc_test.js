@@ -131,5 +131,25 @@ console.log('■ 6. 反証レビューの直し（2026-12-12）');
   t('done の理由は職員の言葉', /もう直した後/.test(C.whyText('done')));
 }
 
+console.log('■ 7. 2回目の反証レビューの直し（2026-12-12）');
+{
+  const F = [{ name: '架空 乙', relation: '長男', phone: '000-0000-0001', kp: false }];
+  /* 亡くなった方と同じ氏名の存命の方は、存命の方を結び付ける */
+  const L = C.link([{ id: 'd', name: '架空 乙', deceased: true }, { id: 'a', name: '架空 乙' }], F);
+  t('亡くなった方と同じ氏名の存命の方を結び付ける', L.pairs.length === 1 && L.pairs[0].nodeId === 'a' && L.famOnly.length === 0 && L.graphOnly === 0, L);
+  const L2 = C.link([{ id: 'a', name: '架空 乙' }, { id: 'b', name: '架空 乙' }], F);
+  t('存命の方が2人の時は今までどおり結び付けない', L2.pairs.length === 0, L2);
+  /* 反映待ちの直しを引き継ぐ: 今回直していない項目は反映待ちの値 */
+  const before = C.person(F[0]);
+  const pend = { before: before, after: Object.assign({}, before, { name: '架空 乙改', phone: '000-0000-0009' }) };
+  const m1 = C.mergeAfter(before, Object.assign({}, before, { relation: '次男' }), pend);
+  t('今回直した項目は今回の値・直していない項目は反映待ちの値を引き継ぐ', m1.relation === '次男' && m1.name === '架空 乙改' && m1.phone === '000-0000-0009', m1);
+  const m2 = C.mergeAfter(before, Object.assign({}, before, { phone: '000-0000-0005' }), pend);
+  t('今回直した連絡先は今回の値が勝つ', m2.phone === '000-0000-0005' && m2.name === '架空 乙改', m2);
+  const m3 = C.mergeAfter(before, Object.assign({}, before, { relation: '次男' }), { before: Object.assign({}, before, { relation: '長女' }), after: Object.assign({}, before, { name: 'x' }) });
+  t('反映待ちの直す前が今の入居者マスタと違う時は引き継がない', m3.name === '架空 乙' && m3.relation === '次男', m3);
+  t('反映待ちが無い時はそのまま', JSON.stringify(C.mergeAfter(before, before, null)) === JSON.stringify(before));
+}
+
 console.log('\n合格 ' + pass + ' / 不合格 ' + fail);
 process.exit(fail ? 1 : 0);

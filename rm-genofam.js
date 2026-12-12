@@ -142,6 +142,7 @@
         if (dg0 !== devGen || st !== S || S.cur !== cur) throw Object.assign(new Error('gone'), { gone: true });
         cur.family = f.family;
         plan = C.applyToFamily(f.family, cur.row.items, cur.picks);
+        plan.all = C.applyToFamily(f.family, cur.row.items).skipped;   // ✔を外した件の本当の理由（添え書きに使う）
         /* 家族の欄はもう直した後の値（前に書けて印だけ残せなかった等）: 書かずに反映の印だけ残す */
         var dn = plan.skipped.filter(function (x) { return x.why === 'done'; });
         if (!plan.applied.length && dn.length && dn.length === cur.picks.length) { plan.onlyDone = dn.length; return { ok: true, onlyDone: true }; }
@@ -164,7 +165,10 @@
         var all = cur.row.items.length;
         /* 一部だけの時は、送られた件のうち何件か・残りの理由を添える（家族構成図にも出る） */
         var rest = cur.row.items.map(function (_, i) { return i; }).filter(function (i) { return plan.applied.indexOf(i) < 0 && !plan.skipped.some(function (x) { return x.i === i && x.why === 'done'; }); });
-        var why = rest.map(function (i) { var sk = plan.skipped.filter(function (x) { return x.i === i; })[0]; return cur.row.items[i].before.name + '：' + (sk ? C.whyText(sk.why) : '反映しないことにした'); });
+        var why = rest.map(function (i) {
+          var sk = plan.skipped.filter(function (x) { return x.i === i; })[0] || (plan.all || []).filter(function (x) { return x.i === i && x.why !== 'done'; })[0];
+          return cur.row.items[i].before.name + '：' + (sk ? C.whyText(sk.why) : '反映しないことにした');
+        });
         var nt = cnt < all ? (all + '件のうち ' + cnt + '件を反映。' + why.join('／')).slice(0, 200) : null;
         return rpc('geno_fam_done', { p_id: cur.row.id, p_state: 'applied', p_note: nt, p_count: cnt, p_rev: cur.row.rev });
       }).then(function (d) {

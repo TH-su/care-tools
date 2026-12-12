@@ -66,15 +66,18 @@
       if (kl && byKey[kl] && byKey[kl].length === 1) { hit = byKey[kl][0]; strong = true; }
       else if (kn && byKey[kn] && byKey[kn].length === 1) hit = byKey[kn][0];
       cand.push({ n: n, hit: hit, dead: !!n.deceased });
-      if (hit) (claims[hit.idx] = claims[hit.idx] || []).push({ nodeId: String(n.id), strong: strong });
+      if (hit) (claims[hit.idx] = claims[hit.idx] || []).push({ nodeId: String(n.id), strong: strong, dead: !!n.deceased });
     }
-    /* 同じ家族の行を2人以上が指す時は、結び付けの印（famLink）で指した1人だけ。決められなければ誰も結び付けない */
+    /* 同じ家族の行を2人以上が指す時は、結び付けの印（famLink）で指した1人だけ。それでも決められなければ存命の方が1人だけの時はその方
+       （亡くなった方と同じ氏名の存命の方を結び付けるため）。決められなければ誰も結び付けない */
     var winner = {};
     Object.keys(claims).forEach(function (idx) {
       var c = claims[idx];
       if (c.length === 1) { winner[idx] = c[0].nodeId; return; }
       var st = c.filter(function (x) { return x.strong; });
-      if (st.length === 1) winner[idx] = st[0].nodeId;
+      if (st.length === 1) { winner[idx] = st[0].nodeId; return; }
+      var alive = c.filter(function (x) { return !x.dead; });
+      if (alive.length === 1) winner[idx] = alive[0].nodeId;
     });
     var pairs = [], used = {}, graphOnly = 0;
     for (i = 0; i < cand.length; i++) {
@@ -132,6 +135,18 @@
       if (!r || r.action !== 'send' || itemWhy(r.before, r.after)) return;
       if (out.length < MAX_ITEMS) out.push({ before: r.before, after: r.after });
     });
+    return out;
+  }
+  /* 送る件に、反映待ちの同じ方の直しを引き継ぐ: 今回の窓で直していない項目（直す前と同じ項目）は、反映待ちの件の直した後の値を使う。
+   * 反映待ちの件の直す前が今の入居者マスタと違う時は引き継がない（入居者マスタが先に直った）。返すのは新しい after */
+  function mergeAfter(before, after, pend) {
+    var out = { name: after.name, relation: after.relation, phone: after.phone, kp: after.kp };
+    if (!pend || !pend.before || !pend.after || !same(person(pend.before), before)) return out;
+    var pb = person(pend.before), pa = person(pend.after);
+    for (var i = 0; i < FIELDS.length; i++) {
+      var f = FIELDS[i];
+      if (after[f] === before[f] && pa[f] !== pb[f]) out[f] = pa[f];
+    }
     return out;
   }
   /* 図を入居者マスタに合わせる時に、図の人へ入れる値（連絡先は図に入れない） */
@@ -195,7 +210,7 @@
   function show(p, f) { return f === 'kp' ? (p.kp ? 'KP' : '（なし）') : (p[f] || '（空）'); }
 
   var api = { key: key, person: person, same: same, diffFields: diffFields, linkable: linkable, famList: famList, link: link,
-    graphVal: graphVal, itemWhy: itemWhy, rows: rows, items: items, matchPatch: matchPatch, addPatch: addPatch,
+    graphVal: graphVal, itemWhy: itemWhy, rows: rows, items: items, matchPatch: matchPatch, addPatch: addPatch, mergeAfter: mergeAfter,
     applyToFamily: applyToFamily, normRow: normRow, whyText: whyText, fieldLabel: fieldLabel, show: show,
     FIELDS: FIELDS, MAX_ITEMS: MAX_ITEMS };
   root.GenoFamCalc = api;
