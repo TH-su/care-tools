@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-Xwyfwto+OWOMeQmGVw7gh+IRgoJeFPRtCut2nzygiKQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-l7CEwYH3Tyt76HnQA+5AG9DXDMB3VzI8E0YQlmXPOKk='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -2764,8 +2764,7 @@ function csUnitsRefresh_(retry) {
     }
     if (seq !== csU_.seq) return;   /* 呼んだ後に別の取り直しが始まった＝古い答えは捨てる */
     csU_.state = 'ok'; csU_.data = data; csU_.okKey = key; csU_.at = Date.now();
-    try { recalcAllEventUnits(); } catch (e) { csNote_('単位の書き直し', e); }   /* メモリの中で書き直す（送信は始めない） */
-    try { csUPatchLocal_(); } catch (e) { csNote_('単位の控えの書き直し', e); }   /* 端末の控えの単位だけを書き直す（2026-12-12 案A） */
+    try { recalcAllEventUnits(); } catch (e) { csNote_('単位の書き直し', e); }   /* メモリと端末の控えの単位を書き直す（送信は始めない・控えは csUPatchLocal_） */
     csURedraw_();
   })();
   csU_.pend = p;
@@ -8515,6 +8514,8 @@ function recalcAllEventUnits() {
       if (e && typeof e.units === 'number' && isFinite(e.units)) ev.units = e.units;
     }
   }
+  /* 取得・取り込みで端末の控えを書いた後に単位を書き直した時も、控えの単位をそろえる（送信は始めない・2026-12-12 案A） */
+  try { csUPatchLocal_(); } catch (e) { csNote_('単位の控えの書き直し', e); }
 }
 
 // ── Export / Print ──
@@ -10920,11 +10921,17 @@ async function csPlanRefreshCan_() {
   csPlanCan_.known = true; csPlanCan_.ok = ok; csPlanCan_.why = ok ? '' : why;
   return ok;
 }
-function csPlanOpenYear_() {
+async function csPlanOpenYear_() {
   const C = csPlanCalc_();
   if (!C) return;
   if (csPlanMode_()) { csPlanOpenModeMenu_(); return; }   /* 予約の編集・見る間は、保存・閉じるの窓（見出しのボタンに届かない狭い画面の出口） */
   if (SIM_ON) { showToast('試算中は使えません（試算を終了してからお使いください）'); return; }
+  /* 単位の受け口の数え直しが走っていれば、答え（と端末の控えの単位の書き直し）が済むまで最大5秒待ってから開く。
+     年表から予約の編集・過去の計画を見る砂場へ入る前に、本物の控えを落ち着かせておくため（2026-12-12・送信と印刷の前と同じ待ち方） */
+  if (typeof csUnitsBusy_ === 'function' && csUnitsBusy_()) {
+    try { await csUnitsWait_(5000); } catch (e) { csNote_('単位の受け口の待ち', e); }
+    if (csPlanMode_() || SIM_ON) return;
+  }
   const res = currentResident();
   if (!res) { showToast('利用者を選択してください'); return; }
   csPlanYearRid_ = res.id;
