@@ -111,6 +111,7 @@ GitHub Pages で公開している **公開リポジトリ** です。読み手�
 - `.claude/rules/staff-master.md` … 職員マスタの委員会の既定・事業所の区分・変更の記録・勤怠の実績
 - `.claude/rules/shift.md` … シフト作成・シフト分析の共通の部品・部品分け・配信の確かめ
 - `.claude/rules/equip-log.md` … 設備・修繕の記録の印刷・添付・部品と試験
+- `.claude/rules/training-plan.md` … 個別機能訓練計画書の加算の要件（月ごとの○×・施設情報の trainingKasan・`tp-kasan-calc.js`・メニューの札の kx）
 - `.claude/rules/hospital-visit.md` … 受診連絡の部品と試験
 - `.claude/rules/help.md` … 使い方の頁の節・絵・困っていることから探す
 - `.claude/rules/facility-onboarding.md` … 2つ目以降の施設の公開の型（別の GitHub の組織・`check/facility-site/pages.yml`）と、導入の手順書・チェック表・通しの試験の段の一覧をそろえる決まり

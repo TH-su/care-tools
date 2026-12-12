@@ -221,6 +221,16 @@ export function checkFacilityProfile(text, sampleText) {
       dls.bad.forEach((b) => ng(b.where, b.why + '（必須の項目・知らない項目が崩れていると、事故報告書は提出の期限を見ません）'));
     }
   }
+  /* 日本時間の今日（YYYY-MM-DD）。確かめた日が先の日付の要件を、画面と同じく崩れとみなすため */
+  const jstToday_ = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+  /* 個別機能訓練計画書の「加算の要件」の要件の中身と出典（2026-12-12 本人指示）。読む部品（tp-kasan-calc.js の reqsOf）をそのまま使い、
+     崩れた要件が1つでもあれば止める（画面は崩れた要件を黙って「未確認」と出すため・値は出さない） */
+  if ('trainingKasan' in p) {
+    let rq = null;
+    try { rq = createRequire(import.meta.url)(path.join(ROOT, 'tp-kasan-calc.js')).reqsOf(p.trainingKasan === null ? 0 : p.trainingKasan, jstToday_()); } catch (e) { rq = null; }
+    if (!rq) ng('trainingKasan', '確かめる決まり（計画書の加算の要件の読み方）を読めませんでした。道具の不具合なので管理者に知らせてください');
+    else rq.bad.forEach((b) => ng(b.where, b.why));
+  }
   if ('visitingClinics' in p) {
     if (!Array.isArray(p.visitingClinics)) ng('visitingClinics', '一覧（[ ]）ではありません');
     else p.visitingClinics.forEach((c, i) => { if (!isObj(c) || !filled(c.name)) ng(`visitingClinics[${i}].name`, '文字が入っていません'); });

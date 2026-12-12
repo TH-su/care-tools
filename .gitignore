@@ -303,6 +303,8 @@
 # 事故報告書の画面と純関数（2026-11-28 本人指示）。コードのみ公開。報告書は共通ログインのデータベース（事務所・管理者だけ）にあり、端末には残さない
 !/accident-report.html
 !/accident-report-calc.js
+# 個別機能訓練計画書の加算の要件（月ごとの○×）の判定の純関数（2026-12-12 本人指示）
+!/tp-kasan-calc.js
 !/accident-hy.js
 # 勤怠管理の画面・打刻の画面・純関数（2026-11-18 本人指示）。コードのみ公開。職員・打刻の記録は共通ログインのデータベースにあり、
 # 端末には UI の状態と、通信できない時の打刻の控え（番号・種類・時刻だけ・名前なし）しか残さない。shift-symbols.js はシフトアプリの記号の解釈の写し
@@ -518,6 +520,7 @@ mailer/.DS_Store
 !/.claude/rules/weight-record.md
 !/.claude/rules/work-schedule.md
 !/.claude/rules/equip-log.md
+!/.claude/rules/training-plan.md
 !/.claude/rules/facesheet.md
 !/.claude/rules/help.md
 !/.claude/rules/hospital-visit.md
