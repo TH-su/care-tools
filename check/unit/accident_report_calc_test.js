@@ -741,5 +741,96 @@ say('16. ヒヤリハット（2026-12-08 本人指示）');
   t('集計の HTML: 読めない時は断りの1行だけ', /ヒヤリハットを読めなかったため/.test(C.statsHtml(C.monthStats(ch, '2026-11', { hy: { state: 'ng' } }))));
 }
 
+say('17. 期間のまとめ（2026-12-09 本人指示・期間の単位・既定・文は仮置き）');
+{
+  const TD = '2026-12-09';
+  /* 架空の毒入りの値（氏名・番号・その他の文・策の文・担当・ヒヤリの文・書いた人）。どれも集計にも HTML にも出てはいけない */
+  const BAD = ['架空乃毒', 'R9X77', 'その他の毒文', '策の毒文', '担当の毒', 'ヒヤリの毒文', '書いた毒', '<script>', '居室の毒'];
+  const R = (id, o) => Object.assign({ id, resident_id: 'R9X77', resident_name: '架空乃毒 花子', room: '居室の毒', occurred_on: '2026-10-10', report_kind: 'first', report_no: null, submit_date: null, prev_id: null,
+    updated_at: '2026-10-10T00:00:00Z', kind: ['fall'], place: ['room1'], careLevel: '要介護2', occurHour: '6', kindOther: 'その他の毒文', placeOther: '<script>alert(1)</script>' }, o);
+  const ms = (o) => Object.assign({ text: '策の毒文', owner: '担当の毒', due: '', doneOn: '', reviewedOn: '', review: '' }, o);
+  const rows = [
+    R('p1', { occurHour: '2' }),
+    R('p2', { prev_id: 'p1', report_kind: 'final', updated_at: '2026-10-20T00:00:00Z', kind: ['fall', 'choke'], place: ['toilet', 'other'], occurHour: '3',
+      measures: [ms({ due: '2026-10-25', doneOn: '2026-10-20' }), ms({ due: '2026-11-05', doneOn: '2026-11-10' }), ms({ due: '2026-11-30' }), ms({ due: '2026-12-31' }), ms({ due: '' })] }),
+    R('p3', { resident_id: 'R9X78', occurred_on: '2026-11-15', kind: [], place: null, occurHour: '' }),
+    R('p4', { resident_id: 'R9X79', occurred_on: '2026-07-01', kind: ['med'], occurHour: '23' }),
+    R('p5', { resident_id: 'R9X80', occurred_on: '2026-09-30', kind: ['drop'], place: ['hall'], occurHour: '14' }),
+    R('p6', { resident_id: 'R9X81', occurred_on: '2026-06-30', kind: ['drop'] }),
+    R('p7', { resident_id: 'R9X82', occurred_on: null }),
+    R('p8', { resident_id: 'R9X83', occurred_on: '2026-12-01', kind: ['pica'] }),
+    R('p9', { resident_id: 'R9X84', occurred_on: '2026-08-01', report_kind: 'final', kind: ['fall'], measures: [ms({ due: '2026-08-10', doneOn: '2026-08-09' }), ms({ due: '2026-09-01' })] })
+  ];
+  /* 今の期間（10〜12月）: p1+p2 の鎖（転倒・誤嚥・窒息／トイレ・その他／3時）・p3（未記入）・p8（異食・今月）。前の期間（7〜9月）: p4・p5・p9。p6 は外・p7 は発生日なし */
+  const ch = C.chainsOf(rows, TD);
+  const H = (id, d, h, place, kind, status) => ({ id, d, h, place, kind, what: 'ヒヤリの毒文', act: 'ヒヤリの毒文', who: '書いた毒', checked_who: '書いた毒', status: status || 'checked', rev: 1 });
+  const hy = { state: 'ok', from: '2025-12-01', rows: [H('h1', '2026-10-02', 1, ['room1'], ['fall']), H('h2', '2026-11-03', null, ['hall', 'dining'], ['fall', 'drop']),
+    H('h3', '2026-12-04', 14, ['hall'], ['med'], 'open'), H('h4', '2026-08-05', 9, ['bath'], ['choke']), H('h5', '2026-06-30', 9, ['bath'], ['choke'])] };
+  const st = C.periodStats(ch, '2026-10', '2026-12', { today: TD, hy });
+  const g = (k) => st.groups.find((x) => x.key === k), row = (k, label) => g(k).rows.find((r) => r.label === label);
+  t('期間: 3か月を選ぶと前の期間はすぐ前の3か月・年またぎ・12か月まで・逆・形の違いは null', st.prevFrom === '2026-07' && st.prevTo === '2026-09' && st.months === 3
+    && C.periodOf('2026-01', '2026-02').prevFrom === '2025-11' && C.periodOf('2026-01', '2026-02').prevTo === '2025-12' && C.periodOf('2026-01', '2026-12').months === 12
+    && C.periodOf('2026-01', '2027-01') === null && C.periodOf('2026-03', '2026-02') === null && C.periodOf('2026-3', '2026-04') === null && C.periodStats(ch, '2026-05', '2026-04') === null
+    && C.periodOf('2026-05', '2026-05').prevFrom === '2026-04' && C.periodOf('2026-05', '2026-05').prevTo === '2026-04');
+  t('事故の件数: 続報は1件にまとめ、期間の外は数えない（今3・前3）', st.total.acc.cur === 3 && st.total.acc.prev === 3, st.total.acc);
+  t('事故の種別は latest で数え、複数はそれぞれ・未記入', row('kind', '転倒').acc.cur === 1 && row('kind', '誤嚥・窒息').acc.cur === 1 && row('kind', '異食').acc.cur === 1 && row('kind', '未記入').acc.cur === 1
+    && row('kind', '転落').acc.prev === 1 && row('kind', '誤薬、与薬もれ等').acc.prev === 1 && row('kind', '転倒').acc.prev === 1);
+  t('時間帯の境（3→3〜5・23→21〜23・14→12〜14・空は時刻不明）', g('band').rows.length === 9 && row('band', '3〜5時台').acc.cur === 1 && row('band', '0〜2時台').acc.cur === 0 && row('band', '時刻不明').acc.cur === 1
+    && row('band', '21〜23時台').acc.prev === 1 && row('band', '12〜14時台').acc.prev === 1);
+  t('発生場所（複数・その他は名前だけ・未記入）', row('place', 'トイレ').acc.cur === 1 && row('place', 'その他').acc.cur === 1 && row('place', '未記入').acc.cur === 1 && row('place', '廊下').acc.prev === 1);
+  t('ヒヤリ: 確かめた分だけ数え、確かめ待ちは件数だけ・期間の外は数えない', st.total.hy.cur === 2 && st.total.hy.prev === 1 && st.total.hyOpen.cur === 1 && st.total.hyOpen.prev === 0, st.total);
+  t('ヒヤリ: 種類・時間帯（時刻なしは時刻不明）・場所（複数はそれぞれ）', row('kind', '転倒').hy.cur === 2 && row('kind', '転落').hy.cur === 1 && row('kind', '誤薬、与薬もれ等').hy.cur === 0
+    && row('band', '0〜2時台').hy.cur === 1 && row('band', '時刻不明').hy.cur === 1 && row('place', '廊下').hy.cur === 1 && row('place', '食堂等共用部').hy.cur === 1 && row('kind', '誤嚥・窒息').hy.prev === 1);
+  /* 策: 今の期間（期限 10〜12月）: 10/25 期限内に実施・11/05 期限後に実施・11/30 期限切れ（未実施）・12/31 はまだ来ていない・期限なし。前の期間: 8/10 実施・9/01 未実施 */
+  const M = st.measures;
+  t('策の実施率: 期限の月で数え、まだ来ていない策と期限の無い策は数えない', M.cur.due === 3 && M.cur.done === 2 && M.cur.ontime === 1 && M.cur.rate === 66.7 && M.prev.due === 2 && M.prev.done === 1 && M.prev.rate === 50 && M.noDue === 1, M);
+  t('策の数え方は月ごとの集計と同じ（同じ月を1か月の期間で数えると一致）', (function () {
+    const a = C.periodStats(ch, '2026-11', '2026-11', { today: TD }).measures.cur, b = C.monthStats(ch, '2026-11', { today: TD }).measures.cur;
+    return a.due === b.due && a.done === b.done && a.ontime === b.ontime && a.rate === b.rate;
+  })());
+  t('今日を渡さなければ策は数えない（null）', C.periodStats(ch, '2026-10', '2026-12').measures === null);
+  t('注記: 発生日なしの件数・終了月が今月（途中）・まだ来ていない月', st.notes.noDate === 1 && st.notes.partial === true && st.notes.future === false
+    && C.periodStats(ch, '2026-11', '2027-01', { today: TD }).notes.future === true && C.periodStats(ch, '2026-07', '2026-09', { today: TD }).notes.partial === false);
+  const s2 = C.periodStats(ch, '2026-10', '2026-12', { today: TD, hy: Object.assign({}, hy, { from: '2026-08-15' }) });
+  t('ヒヤリを読んだ日より前に始まる期間は unread（今の期間は読んだ・前の期間は読んでいない）', s2.unread.hy.cur === false && s2.unread.hy.prev === true && st.unread.hy.prev === false);
+  const s3 = C.periodStats(ch, '2026-10', '2026-12', { today: TD, cap: 5000 });
+  t('事故の上限に当たった時、いちばん古い発生日より前に始まる期間は unread', s3.unread.acc.prev === false && s3.unread.acc.cur === false
+    && C.periodStats(C.chainsOf(rows.filter((r) => r.id === 'p8'), TD), '2026-10', '2026-12', { today: TD, cap: 5000 }).unread.acc.cur === true
+    && C.periodStats(ch, '2026-10', '2026-12', { today: TD }).unread.acc.prev === false);
+  t('上限の境目: いちばん古い発生日が期間の初日ちょうどなら、その期間は読めていない側に倒す', C.periodStats(C.chainsOf([R('e1', { occurred_on: '2026-10-01' })], TD), '2026-10', '2026-12', { today: TD, cap: 5000 }).unread.acc.cur === true);
+  const capH = C.periodHtml(C.periodStats(ch, '2026-10', '2026-12', { today: TD, cap: 5000 }));
+  const capM = (capH.split('ap-m')[1] || '').split('</table>')[0];
+  t('上限の注記に「再発防止策の数は欠けている場合があるため「—」」', /再発防止策の数は欠けている場合があるため「—」/.test(capH));
+  t('上限に当たった時、再発防止策の表の数と率は全部「—」（0 や低い率と見せない）', capM.length > 0 && !/>\d+%?</.test(capM) && !/>[+−±]\d/.test(capM) && /再発防止策の実施率 —（前の期間 —）/.test(capH));
+  t('上限に当たっていない時は、再発防止策の表に数を出す', />\d+</.test((C.periodHtml(C.periodStats(ch, '2026-10', '2026-12', { today: TD })).split('ap-m')[1] || '').split('</table>')[0]));
+  t('ヒヤリの前の期間を読んでいない時は、期間を短くすれば比べられることを注記する', /前の月までの期間なら6か月まで比べられます/.test(C.periodHtml(C.periodStats(ch, '2026-10', '2026-12', { today: TD, hy: Object.assign({}, hy, { from: '2026-08-15' }) }))));
+  const html = C.periodHtml(st);
+  const allText = html + JSON.stringify(st);
+  t('氏名・番号・居室・その他の文・策の文・担当・ヒヤリの文・書いた人を集計にも HTML にも出さない', BAD.every((w) => allText.indexOf(w) < 0), BAD.filter((w) => allText.indexOf(w) >= 0));
+  t('HTML: 題・期間・要点の1行（事故・ヒヤリ・策の実施率と前の期間）', /事故・ヒヤリハットのまとめ　2026年10月〜12月/.test(html) && /前の期間＝2026年7月〜9月（同じ長さのすぐ前）/.test(html)
+    && /<span class="ap-pt">事故 3件（前の期間 3件・±0）<\/span><span class="ap-sep">／<\/span><span class="ap-pt">ヒヤリ 2件（前の期間 1件・\+1）<\/span><span class="ap-sep">／<\/span><span class="ap-pt">再発防止策の実施率 66\.7%（前の期間 50%）<\/span>/.test(html), html.slice(0, 500));
+  t('HTML: 表は件数・事故の種別・時間帯・発生場所・再発防止策の実施（事故とヒヤリを今の期間・前の期間・増減で並べる）', ['>件数<', '>事故の種別<', '>時間帯<', '>発生場所<', '再発防止策の実施<'].every((x) => html.indexOf(x) >= 0)
+    && (html.match(/>今の期間</g) || []).length === 9
+    && /<th scope="row" class="as-l">転倒<\/th><td class="as-n">1<\/td><td class="as-n">1<\/td><td class="as-n ap-d as-z">±0<\/td><td class="as-n">2<\/td><td class="as-n as-z">0<\/td><td class="as-n ap-d">\+2<\/td>/.test(html)
+    && /策の実施率<\/th><td class="as-n">66\.7%<\/td><td class="as-n">50%<\/td><td class="as-n ap-d">\+16\.7ポイント<\/td>/.test(html));
+  t('増減の字（+n・−n・±0・—）', C.diffText(-2) === '−2' && C.diffText(3) === '+3' && C.diffText(0) === '±0' && C.diffText(null) === '—');
+  const h2 = C.periodHtml(s2);
+  t('HTML: 読んでいない列は件数・増減とも「—」（0件と見せない）と注記', /<th scope="row" class="as-l">件数<\/th><td class="as-n">3<\/td><td class="as-n">3<\/td><td class="as-n ap-d as-z">±0<\/td><td class="as-n">2<\/td><td class="as-n as-z">—<\/td><td class="as-n ap-d as-z">—<\/td>/.test(h2)
+    && /2026年8月15日 から後の分だけを読んでいます/.test(h2) && /ヒヤリ 2件（前の期間 —・—）/.test(h2));
+  t('HTML: ヒヤリを読めない・読み込み中・まだ使えない時はヒヤリの欄を「—」にして断る', /ヒヤリハットを読めなかったため、ヒヤリの欄は「—」です/.test(C.periodHtml(C.periodStats(ch, '2026-10', '2026-12', { today: TD, hy: { state: 'ng' } })))
+    && /ヒヤリハットを読み込んでいます/.test(C.periodHtml(C.periodStats(ch, '2026-10', '2026-12', { today: TD, hy: { state: 'loading' } })))
+    && /まだ使えません/.test(C.periodHtml(C.periodStats(ch, '2026-10', '2026-12', { today: TD, hy: { state: 'none' } }))));
+  t('HTML: ヒヤリを渡さなければヒヤリの要点も確かめ待ちの行も出さない', (function () { const x = C.periodHtml(C.periodStats(ch, '2026-10', '2026-12', { today: TD })); return x.indexOf('ヒヤリ 0件') < 0 && x.indexOf('ap-sub') < 0 && x.indexOf('>ヒヤリ ') < 0; })());
+  t('HTML: 上限の注記・途中の月の注記・発生日なしの注記', /新しい方から5000件だけを数えています/.test(C.periodHtml(s3)) && /終了月は今月で、まだ途中です/.test(html) && /発生日の無い報告書 1件は数えていません/.test(html));
+  t('HTML: 型の名前は as- と ap- だけ・値は esc を通す・期間が無い時は断りの1行', (function () {
+    const cls = [...html.matchAll(/class="([^"]+)"/g)].flatMap((m) => m[1].split(' '));
+    const fake = JSON.parse(JSON.stringify(st)); fake.groups[0].label = '<i>x</i>'; fake.groups[0].rows[0].label = '<b>y</b>';
+    const hf = C.periodHtml(fake);
+    return cls.every((c) => /^a[sp]-/.test(c)) && hf.indexOf('<b>y</b>') < 0 && hf.indexOf('&lt;b&gt;y') >= 0 && hf.indexOf('<i>x</i>') < 0 && C.periodHtml(null).indexOf('as-none') >= 0;
+  })());
+  t('acc_view に period を足した（ほかは home）', C.pickView('period') === 'period' && C.pickView('stats') === 'stats' && C.pickView('periodx') === 'home');
+  t('月ごとの集計の策の数えは前の形のまま（1か所へ寄せても鍵の並びと値の向きは同じ）', (function () { const m = C.monthStats(ch, '2026-11', { today: TD }); return Object.keys(m.measures).join() === 'cur,prev,y12,noDue' && m.measures.y12.due >= m.measures.cur.due && C.monthStats(ch, '2026-11').measures === null; })());
+}
+
 say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 if (fail) process.exitCode = 1;

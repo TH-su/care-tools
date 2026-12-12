@@ -16,7 +16,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '2026-12-09';
+  var VERSION = '2026-12-12';
 
   /* 設備の種類（ROOT の 10 種・固定）。保存するのは code */
   var CATEGORIES = [
@@ -41,7 +41,7 @@
   /* 「法定」の印の値（2026-11-13 代表者の指示）。設備に付ける選択肢の項目でこの値を選んだ設備を法定点検の設備として数える */
   var LEGAL_VALUE = '法定';
   /* 画面のタブ（端末に残すのは名前だけ） */
-  var TABS = ['map', 'assets', 'events', 'sched', 'cost', 'vendors', 'fields'];
+  var TABS = ['map', 'assets', 'events', 'sched', 'plan', 'cost', 'vendors', 'fields'];
   var DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
   var ID_RE = /^[0-9A-Za-z][0-9A-Za-z_-]{0,63}$/;
 
@@ -616,6 +616,172 @@
     return out;
   }
 
+  /* ── 年間の計画（2026-12-12 本人指示・文と見込みの出し方は仮置き） ──
+     耐用年数（共通 DB 0197 の eq_settings.life_years）: 設備の種類のコード → { years: 1〜100, basis: 根拠の資料（500 文字まで） }。
+     書いていない種類は「決めていない」。 */
+  var LIFE_YEARS_MAX = 100, LIFE_BASIS_MAX = 500, LIFE_KEY_RE = /^[a-z]{1,20}$/;
+  /* 年数の入力（全角の数字も読む）: 1〜100 の整数 → 数・空 → ''・ほか → null */
+  function lifeYearsOf(v) {
+    if (v === null || v === undefined || v === '') return '';
+    var s = String(v).replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }).trim();
+    if (s === '') return '';
+    if (!/^\d{1,3}$/.test(s)) return null;
+    var n = Number(s);
+    return n >= 1 && n <= LIFE_YEARS_MAX ? n : null;
+  }
+  /* 共通 DB の答えの耐用年数を守りの形にする（形の違う種類は捨てる・知らない種類のコードでも形が合えば残す＝保存で消さない） */
+  function normLife(d) {
+    var out = {};
+    if (!isObj(d)) return out;
+    Object.keys(d).forEach(function (k) {
+      var v = d[k];
+      if (!LIFE_KEY_RE.test(k) || !isObj(v)) return;
+      var y = v.years;
+      if (typeof y !== 'number' || Math.floor(y) !== y || y < 1 || y > LIFE_YEARS_MAX) return;
+      var b = v.basis == null ? '' : String(v.basis);
+      out[k] = { years: y, basis: b.length > LIFE_BASIS_MAX ? b.slice(0, LIFE_BASIS_MAX) : b };
+    });
+    return out;
+  }
+  /* 設定の画面の入力 rows [{code, years, basis}] と今の値 cur から、保存する表を作る（共通 DB の eq_life_put と同じ規則）。
+     年数も根拠も空の種類は書かない（決めていない）。根拠だけで年数が空・範囲外・根拠が長すぎる時は errors に入れる。
+     画面に無い種類（cur にあって rows に無いコード）は今の値のまま残す */
+  function lifeFromForm(rows, cur) {
+    var value = {}, errors = [], seen = {};
+    (Array.isArray(rows) ? rows : []).forEach(function (r) {
+      if (!isObj(r) || !LIFE_KEY_RE.test(String(r.code || ''))) return;
+      var code = String(r.code), name = labelOf(CATEGORIES, code);
+      seen[code] = 1;
+      var y = lifeYearsOf(r.years), b = String(r.basis == null ? '' : r.basis).replace(/\r\n?/g, '\n').trim();
+      if (y === '' && b === '') return;
+      if (y === null || y === '') { errors.push({ code: code, msg: name + 'の耐用年数は 1〜' + LIFE_YEARS_MAX + ' の年数で入れてください' + (y === '' ? '（根拠の資料だけは残せません）' : '') }); return; }
+      if (b.length > LIFE_BASIS_MAX) { errors.push({ code: code, msg: name + 'の根拠の資料は ' + LIFE_BASIS_MAX + ' 文字までにしてください' }); return; }
+      value[code] = { years: y, basis: b };
+    });
+    var c = normLife(cur);
+    Object.keys(c).forEach(function (k) { if (!seen[k]) value[k] = c[k]; });
+    if (Object.keys(value).length > 30) errors.push({ code: '', msg: '耐用年数を決められるのは 30 種類までです' });
+    return { value: value, errors: errors };
+  }
+  /* 月を足す（月末は丸める・回数の上限なし）。日付でなければ空 */
+  function addMonths(base, n) {
+    if (!isDate(base) || typeof n !== 'number' || !isFinite(n) || Math.floor(n) !== n) return '';
+    var m = DATE_RE.exec(base), t = (+m[1]) * 12 + (+m[2] - 1) + n;
+    if (t < 0) return '';
+    var y = Math.floor(t / 12), mo = t % 12, last = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate();
+    return y + '-' + pad2(mo + 1) + '-' + pad2(Math.min(+m[3], last));
+  }
+  /* 設備の更新の目安の日（購入日 + 耐用年数）。購入日・年数が無ければ空 */
+  function renewDate(asset, life) {
+    if (!isObj(asset) || !isDate(asset.bought_on)) return '';
+    var l = normLife(life)[String(asset.category || '')];
+    return l ? addMonths(asset.bought_on, l.years * 12) : '';
+  }
+  var INSPECT_TYPES = ['inspection', 'cleaning'];
+  /* 年間の計画: 年度 fy（4月〜翌3月）の、
+       months  … 12 か月 [{ym, month, plan:[{asset_id, event_id, place_key, date}], done:[{event_id, asset_id, place_key, date, etype}],
+                 estInspect, estRenew, estRepair, est, act, actCount, noPrice}]
+                 plan は点検・清掃の予定（予定の一覧 schedule の次回予定日から、周期ごとに年度の終わりまで）、done はその月に行った点検・清掃の記録
+       carry   … 年度の始まりより前の予定日のまま残っている予定（期限切れのまま）[{asset_id, event_id, place_key, due}]
+       renew   … 更新が近い設備 [{asset_id, until, years, basis, price, status: 'over'（年度より前に過ぎた）| 'this'（この年度）| 'next'（来年度）}]
+       noBought … 耐用年数を決めた種類なのに購入日の無い設備の数（更新の目安を出せない）
+       noLife  … 使っている設備があるのに耐用年数を決めていない種類のコード
+       total   … {estInspect, estRenew, estRepair, est, act, actCount, prevRepair, overPrice}
+     見込みの出し方（仮置き）: 点検・清掃 = その設備のいちばん新しい点検・清掃の記録の金額（金額の無い予定は noPrice に数える）／
+       更新 = この年度に目安の来る設備の購入金額（目安の月に置く）／修理 = 前の年度の修理・交換の実績の合計を 12 か月に割る（端数は3月）。
+     実績 = その月の取り消していない記録の金額の合計（費用のタブと同じ基準日・同じ数え方）。
+     opt: {life, today, kind（事業所の種類で絞る・空は全部）, places} */
+  function annualPlan(assets, events, fy, opt) {
+    opt = opt || {};
+    var year = Number(fy);
+    if (!isFinite(year) || Math.floor(year) !== year || year < 2000 || year > 2200) return null;
+    var start = year + '-04-01', end = (year + 1) + '-03-31', nextEnd = (year + 2) + '-03-31';
+    var today = isDate(opt.today) ? opt.today : todayJST();
+    var life = normLife(opt.life), kind = codeIn(OFFICE_KINDS, opt.kind) ? opt.kind : '', places = opt.places;
+    var al = (Array.isArray(assets) ? assets : []).filter(function (a) { return isObj(a) && a.id != null && (!kind || a.kind === kind); });
+    var el = (Array.isArray(events) ? events : []).filter(function (e) { return isObj(e) && !isCancelled(e) && (!kind || eventOffice(e, assets, places) === kind); });
+    var live = al.filter(function (a) { return a.status !== 'retired'; });
+    var byId = {};
+    al.forEach(function (a) { byId[String(a.id)] = a; });
+    var months = [];
+    for (var i = 0; i < 12; i++) {
+      var ym = addMonths(start, i).slice(0, 7);
+      months.push({ ym: ym, month: +ym.slice(5, 7), plan: [], done: [], estInspect: 0, estRenew: 0, estRepair: 0, est: 0, act: 0, actCount: 0, noPrice: 0 });
+    }
+    function monthOf(d) { if (!isDate(d) || d < start || d > end) return null; var k = (+d.slice(0, 4) - year) * 12 + (+d.slice(5, 7)) - 4; return months[k] || null; }
+    /* その設備のいちばん新しい点検・清掃の金額（0 より大きい物） */
+    function lastInspectPrice(id) {
+      var best = '', amt = 0;
+      el.forEach(function (e) {
+        if (e.asset_id !== id || INSPECT_TYPES.indexOf(e.etype) < 0) return;
+        var d = effectiveDate(e), a = amountOf(e);
+        if (d && a > 0 && d > best) { best = d; amt = a; }
+      });
+      return amt;
+    }
+    var carry = [];
+    /* 点検・清掃の予定（予定の一覧と同じ次回予定日を起点に、周期で年度の終わりまで） */
+    schedule(live, el, today).forEach(function (x) {
+      var a = x.asset_id != null ? byId[String(x.asset_id)] : null;
+      if (x.asset_id == null && kind && placeKind(x.place_key, places) !== kind) return;
+      var cyc = a ? Number(a.cycle_months) : NaN;
+      cyc = isFinite(cyc) && Math.floor(cyc) === cyc && cyc >= 1 && cyc <= 120 ? cyc : 0;
+      var price = a ? lastInspectPrice(a.id) : 0;
+      /* 年度の前から残る＝年度の始まりより前で、しかも今日の時点で過ぎている予定だけ（来年度を選んだ時、まだ期限前の予定を残りに数えない・反証レビュー 2026-12-12） */
+      if (x.due < start && (!today || x.due < today)) carry.push({ asset_id: x.asset_id, event_id: x.event_id == null ? null : x.event_id, place_key: x.place_key, due: x.due });
+      var d = x.due, n = 0;
+      if (d < start && cyc) { while (d < start && n < 2000) { n++; d = addMonths(x.due, n * cyc); } }
+      while (d && d <= end) {
+        var m = monthOf(d);
+        if (m) {
+          m.plan.push({ asset_id: x.asset_id, event_id: x.event_id == null ? null : x.event_id, place_key: x.place_key, date: d });
+          if (price > 0) m.estInspect += price; else m.noPrice++;
+        }
+        if (!cyc) break;
+        n++; d = addMonths(x.due, n * cyc);
+      }
+    });
+    /* 行った点検・清掃と、月ごとの実績・前の年度の修理 */
+    var prevRepair = 0, pStart = (year - 1) + '-04-01', pEnd = year + '-03-31';
+    el.forEach(function (e) {
+      var d = effectiveDate(e);
+      if (!d) return;
+      if ((e.etype === 'repair' || e.etype === 'replace') && d >= pStart && d <= pEnd) prevRepair += amountOf(e);
+      var m = monthOf(d);
+      if (!m) return;
+      m.act += amountOf(e); m.actCount++;
+      if (INSPECT_TYPES.indexOf(e.etype) >= 0) m.done.push({ event_id: e.id, asset_id: e.asset_id == null ? null : e.asset_id, place_key: e.place_key, date: d, etype: e.etype });
+    });
+    var per = Math.floor(prevRepair / 12);
+    months.forEach(function (m, k) { m.estRepair = k === 11 ? prevRepair - per * 11 : per; });
+    /* 更新が近い設備 */
+    var renew = [], noBought = 0, noLifeMap = {}, overPrice = 0;
+    live.forEach(function (a) {
+      var c = String(a.category || ''), l = life[c];
+      if (!l) { noLifeMap[c] = 1; return; }
+      if (!isDate(a.bought_on)) { noBought++; return; }
+      var until = addMonths(a.bought_on, l.years * 12);
+      if (!until || until > nextEnd) return;
+      var st = until < start ? 'over' : until <= end ? 'this' : 'next';
+      var price = Math.max(0, Math.floor(Number(a.price)) || 0);
+      renew.push({ asset_id: a.id, until: until, years: l.years, basis: l.basis, price: price, status: st });
+      if (st === 'this') monthOf(until).estRenew += price;
+      else if (st === 'over') overPrice += price;
+    });
+    renew.sort(function (x, y) { return x.until < y.until ? -1 : x.until > y.until ? 1 : 0; });
+    var total = { estInspect: 0, estRenew: 0, estRepair: prevRepair, est: 0, act: 0, actCount: 0, prevRepair: prevRepair, overPrice: overPrice, noPrice: 0, plan: 0, done: 0 };
+    months.forEach(function (m) {
+      m.plan.sort(function (x, y) { return x.date < y.date ? -1 : x.date > y.date ? 1 : 0; });
+      m.done.sort(function (x, y) { return x.date < y.date ? -1 : x.date > y.date ? 1 : 0; });
+      m.est = m.estInspect + m.estRenew + m.estRepair;
+      total.estInspect += m.estInspect; total.estRenew += m.estRenew; total.est += m.est;
+      total.act += m.act; total.actCount += m.actCount; total.noPrice += m.noPrice; total.plan += m.plan.length; total.done += m.done.length;
+    });
+    var noLife = CATEGORIES.map(function (c) { return c.code; }).filter(function (c) { return noLifeMap[c]; });
+    Object.keys(noLifeMap).forEach(function (c) { if (noLife.indexOf(c) < 0) noLife.push(c); });
+    return { fy: year, start: start, end: end, months: months, carry: carry, renew: renew, noBought: noBought, noLife: noLife, total: total };
+  }
+
   var api = {
     VERSION: VERSION, CATEGORIES: CATEGORIES, EVENT_TYPES: EVENT_TYPES, STATUSES: STATUSES, OFFICE_KINDS: OFFICE_KINDS, FTYPES: FTYPES,
     TARGETS: TARGETS, TABS: TABS, TEXT_MAX: TEXT_MAX, SOON_DAYS: SOON_DAYS, LEGAL_VALUE: LEGAL_VALUE, CSV_FIXED: CSV_FIXED, FILTER_DEF: FILTER_DEF,
@@ -630,7 +796,9 @@
     isLegalAsset: isLegalAsset, menuDueSummary: menuDueSummary,
     FILE_MAX: FILE_MAX, IMG_KEEP_MAX: IMG_KEEP_MAX, IMG_MAX_SIDE: IMG_MAX_SIDE, FILE_TYPES: FILE_TYPES,
     fileTypeOf: fileTypeOf, fileUploadPlan: fileUploadPlan, shrinkSize: shrinkSize, jpegName: jpegName, sizeLabel: sizeLabel, fileCounts: fileCounts, overview: overview,
-    KEEP_YEARS_MAX: KEEP_YEARS_MAX, keepYearsOf: keepYearsOf, retainRows: retainRows
+    KEEP_YEARS_MAX: KEEP_YEARS_MAX, keepYearsOf: keepYearsOf, retainRows: retainRows,
+    LIFE_YEARS_MAX: LIFE_YEARS_MAX, LIFE_BASIS_MAX: LIFE_BASIS_MAX, lifeYearsOf: lifeYearsOf, normLife: normLife, lifeFromForm: lifeFromForm,
+    addMonths: addMonths, renewDate: renewDate, annualPlan: annualPlan
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.EquipCalc = api;
