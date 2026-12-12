@@ -72,6 +72,24 @@ async function main() {
     t('部品の大きさを渡さない時は同期の部品を全部数える（1本）', item(r, 'sync').detail === '1本');
     t('大きさが境目より小さい同期の部品は数えない', item(C.scorePage('x.html', BAD, { sizes: { 'big-kakuu.js': 1000 } }), 'sync').detail === '0本');
     t('大きさが境目以上の同期の部品は数える', item(C.scorePage('x.html', BAD, { sizes: { 'big-kakuu.js': C.SYNC_BIG_BYTES } }), 'sync').detail === '1本');
+    // 画面のための部品で、同じ住所の先読みの指示がある物は数えない（代表者の決定 2026-12-12）
+    {
+      const B = C.SYNC_BIG_BYTES;
+      const pg = (head, body) => '<html><head>' + head + '</head><body>' + body + '</body></html>';
+      const own3 = '<script src="kakuu-list.js?v=1"></script><script src="kakuu-detail.js?v=1"></script><script src="kakuu-print.js?v=1"></script>';
+      const sz = { 'kakuu-list.js': B, 'kakuu-detail.js': B, 'kakuu-print.js': B, 'su-kakuu.js': B, 'chart-kakuu.js': B };
+      const preAll = ['kakuu-list.js?v=1', 'kakuu-detail.js?v=1', 'kakuu-print.js?v=1'].map((h) => '<link rel="preload" as="script" href="' + h + '">').join('');
+      t('先読みの無い画面の部品3本は数える', item(C.scorePage('kakuu.html', pg('', own3), { sizes: sz }), 'sync').detail === '3本');
+      const r3 = item(C.scorePage('kakuu.html', pg(preAll, own3), { sizes: sz }), 'sync');
+      t('先読みに載せた画面の部品3本は数えない', r3.detail === '0本（先読みに載せた画面の部品3本は数えない）' && r3.status === '合格', r3);
+      t('版（?v=）が違う先読みでは数える', item(C.scorePage('kakuu.html', pg(preAll.replace('kakuu-print.js?v=1', 'kakuu-print.js?v=2'), own3), { sizes: sz }), 'sync').detail.startsWith('1本'));
+      t('コメントの中の先読みでは数える', item(C.scorePage('kakuu.html', pg('<!-- ' + preAll + ' -->', own3), { sizes: sz }), 'sync').detail === '3本');
+      t('as が script でない先読みでは数える', item(C.scorePage('kakuu.html', pg(preAll.replace(/as="script"/g, 'as="style"'), own3), { sizes: sz }), 'sync').detail === '3本');
+      const others = '<script src="su-kakuu.js?v=1"></script><script src="chart-kakuu.js?v=1"></script>';
+      const preOthers = '<link rel="preload" as="script" href="su-kakuu.js?v=1"><link rel="preload" as="script" href="chart-kakuu.js?v=1">';
+      t('共通部品・外の部品の同梱物は先読みがあっても数える', item(C.scorePage('kakuu.html', pg(preOthers, others), { sizes: sz }), 'sync').detail === '2本');
+      t('ほかの画面の部品は先読みがあっても数える', item(C.scorePage('other.html', pg(preAll, own3), { sizes: sz }), 'sync').detail === '3本');
+    }
     t('合計は 0〜100 の間', r.total >= 0 && r.total < 50, r.total);
   }
 
@@ -276,7 +294,8 @@ async function main() {
     const page = '<html><body><select id="k"><option>1</option></select><script>var a=1;</script></body></html>';
     t('表に無い画面は今までどおり不合格', item(C.scorePage('kakuu-page.html', page), 'leave').status === '不合格');
     t('表の画面は閉じる前の確かめが対象外', item(C.scorePage('support-overview.html', page), 'leave').status === '対象外'
-      && item(C.scorePage('help.html', page), 'leave').status === '対象外');
+      && item(C.scorePage('help.html', page), 'leave').status === '対象外'
+      && item(C.scorePage('facesheet.html', page), 'leave').status === '対象外');
     t('入力欄が無い画面の理由は変えない', item(C.scorePage('help.html', '<html><body><p>架空</p></body></html>'), 'leave').detail === '入力欄が無い');
     t('表の各行に理由がある', C.LEAVE_READONLY.length > 0 && C.LEAVE_READONLY.every((x) => x.page && x.reason));
     for (const x of C.LEAVE_READONLY) {
@@ -284,18 +303,27 @@ async function main() {
       const html = fsx.readFileSync(path.join(root, x.page), 'utf8');
       const srcs = [...html.matchAll(/<script\b[^>]*\ssrc\s*=\s*["']([^"'?#]+)/gi)].map((m) => m[1])
         .filter((f) => !/^(https?:)?\/\//i.test(f) && !/^su-/.test(f) && !/^supabase-js-/.test(f) && fsx.existsSync(path.join(root, f)));
-      const src = [html, ...srcs.map((f) => fsx.readFileSync(path.join(root, f), 'utf8'))].join('\n');
+      let src = [html, ...srcs.map((f) => fsx.readFileSync(path.join(root, f), 'utf8'))].join('\n');
+      // allowInputs: 端末の設定の窓の文字の欄だけを名指しで外す。名指しした欄が画面に1つずつあることも確かめる（2026-12-12）
+      for (const id of (x.allowInputs || [])) {
+        const re = new RegExp('<input\\b[^>]*\\sid\\s*=\\s*["\']' + id + '["\'][^>]*>', 'gi');
+        t(x.page + ' の外す欄 ' + id + ' が1つだけある', (src.match(re) || []).length === 1);
+        src = src.replace(re, '');
+      }
       t(x.page + ' は文字を打つ欄（textarea・contenteditable・文字・数・日付の input）を持たない',
         !/<textarea\b|contenteditable|createElement\(\s*['"`](textarea|input)['"`]|<input\b(?![^>]*\stype\s*=\s*["']?(checkbox|radio|search|button|hidden)\b)[^>]*>/i.test(src));
       t(x.page + ' は保存の形（kvPut・put／save の要求・表への書き込み・書く rpc・SU.data の put・SUKv.call）を持たない',
-        !/kvPut|["'`]?action["'`]?\s*:\s*["'`](put|save|set|write|upsert|delete|append)["'`]|\.(upsert|insert|update|delete)\(|\.rpc\(\s*["'`][a-z0-9_]*_(put|note|set|save|add|del|delete|write|upsert)["'`]|SU\.data\.[a-z_]+\.put\(|SUKv\.call\(/i.test(src));
+        !/kvPut|["'`]?action["'`]?\s*:\s*["'`](put|save|set|write|upsert|delete|append)["'`]|\.(upsert|insert|update)\(|\.delete\(\s*[){]|\.rpc\(\s*["'`][a-z0-9_]*_(put|note|set|save|add|del|delete|write|upsert)["'`]|SU\.data\.[a-z_]+\.put\(|SUKv\.call\(/i.test(src));
     }
     // 見張りの正規表現そのものが、このリポジトリの書き込みの書き方を捕まえること（逆の試験）
     {
-      const W = /kvPut|["'`]?action["'`]?\s*:\s*["'`](put|save|set|write|upsert|delete|append)["'`]|\.(upsert|insert|update|delete)\(|\.rpc\(\s*["'`][a-z0-9_]*_(put|note|set|save|add|del|delete|write|upsert)["'`]|SU\.data\.[a-z_]+\.put\(|SUKv\.call\(/i;
+      const W = /kvPut|["'`]?action["'`]?\s*:\s*["'`](put|save|set|write|upsert|delete|append)["'`]|\.(upsert|insert|update)\(|\.delete\(\s*[){]|\.rpc\(\s*["'`][a-z0-9_]*_(put|note|set|save|add|del|delete|write|upsert)["'`]|SU\.data\.[a-z_]+\.put\(|SUKv\.call\(/i;
       const I = /<textarea\b|contenteditable|createElement\(\s*['"`](textarea|input)['"`]|<input\b(?![^>]*\stype\s*=\s*["']?(checkbox|radio|search|button|hidden)\b)[^>]*>/i;
       t('見張りが書き込みの書き方を捕まえる', [".rpc('kakuu_put',{})", 'SU.data.training.put(a)', '{"action":"put"}', 'action: `save`', 'SUKv.call(p)', "sb.from('x').upsert(r)"].every((w) => W.test(w)));
       t('見張りが読むだけの書き方では落ちない', !["SUKv.readRouted(k)", "gasCall({ action: 'get' })", ".rpc('help_counts_get')"].some((w) => W.test(w)));
+      // 表への消す処理（引数なし・選択の物だけ）は捕まえ、URL の印・Set・Map の delete（引数あり）では落ちない（2026-12-12）
+      t('見張りが表への消す処理を捕まえる', ["sb.from('x').delete()", "sb.from('x').delete( ).eq('id',1)", "sb.from('x').delete({ count: 'exact' })"].every((w) => W.test(w)));
+      t('見張りが URL の印・Set・Map の delete では落ちない', !["p.delete('view')", 'pending.delete(k)', 'm.delete(name)'].some((w) => W.test(w)));
       t('見張りが文字の欄を捕まえる', ['<input data-type="hidden" type="text">', '<input type=text>', '<input id="a">', '<textarea>'].every((w) => I.test(w)));
       t('見張りが切り替えの欄では落ちない', !['<input type="checkbox" id="a">', '<INPUT TYPE="search">', '<input id="b" type=radio>'].some((w) => I.test(w)));
     }

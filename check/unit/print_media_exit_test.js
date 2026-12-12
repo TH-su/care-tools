@@ -14,7 +14,8 @@
 'use strict';
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const ROOT = path.join(__dirname, '..', '..');
-const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+const { readFacesheet } = require('../facesheet-page.cjs');
+const read = (f) => f === 'facesheet.html' ? readFacesheet(path.join(ROOT, f)) : fs.readFileSync(path.join(ROOT, f), 'utf8');
 let pass = 0, fail = 0;
 function t(n, c, e) { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (e !== undefined ? '  → ' + JSON.stringify(e) : '')); } }
 

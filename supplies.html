@@ -3,12 +3,13 @@
 <head>
 <meta name="robots" content="noindex,nofollow">
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-NAQTZl5Xu2+8ir+xMHh/pFg0EDB/i5Axy5FWMjLaB38='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-NdlLjmPRgRrBDBXWEh7c9Ov2BqArEA/5ChJqrJUmJiA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-08.2">
 <link rel="preload" as="script" href="supplies-calc.js?v=2026-12-08">
+<link rel="preload" as="script" href="sup-invoice-calc.js?v=2026-12-12">
 <link rel="preload" as="script" href="sup-acl.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-sup.js?v=2026-11-16">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
@@ -888,6 +889,42 @@ body.staff .adm{display:none !important}
     <p class="muted mt2" id="billClosedNote" hidden>この月は締めています。メモは書き込めません（設定画面で締めを解除すると書けます）。</p>
   </div>
   <div id="billState" class="state noprint" role="status"></div>
+  <!-- ご家族向けの請求書（PDF）と渡した控え（2026-12-12 本人指示・画面だけ・印刷しない）。
+       PDF はこの端末の中で作ってダウンロードするだけで、どこにも保存・送信しない。控えは共通 DB（統合 0195）にだけ残す -->
+  <div class="cd noprint" id="invCard" hidden>
+    <h3 class="sub">ご家族向けの請求書（PDF）と渡した控え</h3>
+    <p class="muted">締めた月の明細から、入居者ごとに1人1つの PDF を<b>この端末の中で</b>作ります（どこにも保存・送信しません）。
+      上の対象者・品目の絞り込みに関係なく、その月の全部の出庫で作ります。共用（提供先なし）の分は入りません。</p>
+    <div id="invState" class="state" role="status"></div>
+    <div id="invMain" hidden>
+      <div class="row mt2">
+        <button type="button" class="btn pri" id="invAll">全員分の PDF を作る（1人1ファイル）</button>
+      </div>
+      <p class="muted mt2" id="invHoNote" hidden></p>
+      <div class="tbl-wrap sm mt2">
+        <table class="grid">
+          <caption class="sr-only">入居者ごとのご請求金額と渡した控え</caption>
+          <thead><tr><th scope="col">利用者No</th><th scope="col">氏名</th><th scope="col" class="num">ご請求金額</th>
+            <th scope="col">渡した控え</th><th scope="col">操作</th></tr></thead>
+          <tbody id="invBody"></tbody>
+        </table>
+      </div>
+      <form id="invForm" class="cd mt3" hidden>
+        <p id="invFormTtl"><b>—</b></p>
+        <fieldset class="seg mt2"><legend>渡し方</legend>
+          <input type="radio" name="invMethod" id="invM_hand" value="hand" checked><label for="invM_hand">手渡し</label>
+          <input type="radio" name="invMethod" id="invM_mail" value="mail"><label for="invM_mail">郵送</label>
+          <input type="radio" name="invMethod" id="invM_email" value="email"><label for="invM_email">メール</label>
+        </fieldset>
+        <div class="row mt2">
+          <div class="fld"><label for="invOn">渡した日</label><input type="date" id="invOn"></div>
+          <button type="submit" class="btn pri" id="invSave">渡した控えを記録する</button>
+          <button type="button" class="btn" id="invCancel">やめる</button>
+        </div>
+        <div id="invFormState" class="state" role="status" hidden></div>
+      </form>
+    </div>
+  </div>
   <div id="billSheet">
     <div class="shd">
       <h1>消耗品 ご利用明細</h1>
@@ -1236,6 +1273,7 @@ body.staff .adm{display:none !important}
 <script src="su-perf.js?v=2026-12-06.2"></script>
 <script src="su-facility.js?v=2026-12-08.2"></script>   <!-- 明細・料金表の発行者（施設名・住所・電話）・監査10月版 #14 -->
 <script src="supplies-calc.js?v=2026-12-08"></script>
+<script src="sup-invoice-calc.js?v=2026-12-12"></script>   <!-- ご家族向けの請求書（PDF）の割り付けと渡した控え（2026-12-12） -->
 <script src="sup-acl.js?v=2026-12-08"></script>   <!-- 誰がどの操作をできるか（受け口 sup-write と同じ1つのファイル・2026-12-08） -->
 <script src="su-sup.js?v=2026-11-16"></script>   <!-- 新しい保存先への切り替え（統合 0047） -->
 <!-- 止めて知らせる窓（confirm）の代わりに画面の中の窓を出す共通部品（2026-11-12 代表者の決定）。画面のスクリプトより前に置く -->
@@ -1479,6 +1517,12 @@ var ST = {
      null＝まだ読み込んでいない／false＝応答に notes が無い（未対応）*/
   billPage: 'flat',        /* flat=1枚続き / byResident=入居者ごとに改ページ */
   billStale: false,        /* true＝読み込み後に台帳が動いた（古い紙を刷らせない）*/
+  /* ご家族向けの請求書と渡した控え（メモリのみ・端末には残さない・2026-12-12）*/
+  invGen: 0,               /* 月を変えた・読み直した・台帳が動いたら上げる。違う世代の答え・作りかけの PDF は捨てる */
+  invHo: null,             /* 入居者の番号ごとの今の控え（sup-invoice-calc.js の handover） */
+  invHoMode: 'off',        /* ok・loading・login・nofn・denied・err・off */
+  invHoGen: 0,             /* 控えを読みに出した時の世代（読む間に世代が変われば、描く時に読み直す） */
+  invForm: null,           /* 開いている「渡した控え」の欄 */
   billNotesCap: null,
   billNotesOk: true,       /* false＝サーバーがメモを読めていない（notes タブが無い等）*/
   /* 送れなかった記録の控え（メモリのみ）。{fp:中身の指紋, id:送った番号}。
@@ -3777,6 +3821,8 @@ function stepBillMonth(n) {
   $('billMonth').value = ym;
   ST.month = ym;
   lsSet(UI_KEYS.month, ym);
+  ST.invGen += 1;
+  renderInvCard();
   syncBillClosedNote();
   /* 紙面は読み込み済みの月のままなので、取り違えないように次の一手を出す */
   if (ST.billMonth && ST.billMonth !== ym) {
@@ -3796,6 +3842,7 @@ function loadBill() {
   lsSet(UI_KEYS.month, ym);
   var r = SPL().monthRange(ym);
   setState('billState', '', '読み込み中…', ym + ' の出庫を読み込んでいます。');
+  ST.invGen += 1;
   apiPost('listMoves', { from: r.from, to: r.to }).then(function (d) {
     /* 応答に moves が無い時は今の紙面を残す（空で上書きしない・原則4） */
     if (!Array.isArray(d.moves)) {
@@ -3813,6 +3860,9 @@ function loadBill() {
     ST.billNotes = Array.isArray(d.notes) ? d.notes : [];
     ST.billMonth = ym;
     ST.billEdit = null;
+    ST.invGen += 1;
+    ST.invHoMode = 'off';                                   /* 控えは renderBill の中の renderInvCard が1回だけ読む */
+    setState('invState', '', '', '');
     syncBillClosedNote();
     renderBill();
   }).catch(function (e) {
@@ -3905,7 +3955,7 @@ function billNoteEditor(r) {
    （失敗した事実と「もう一度読み込む」ボタンを、無関係な操作で消さないため） */
 /* 出庫の追加・取り消し・付け直しのあと、手元の明細は古くなる。
    明細は読み込んだ時点の写しで紙にもそう出ないので、印を付けて開いた時に読み直す */
-function markBillStale() { ST.billStale = true; }
+function markBillStale() { ST.billStale = true; ST.invGen += 1; }
 /* 刷るものが無い時は紙面ごと隠し、印刷も押せなくする */
 function hideBillSheet(hide) {
   var sh = $('billSheet'), bt = $('billPrint');
@@ -4030,6 +4080,7 @@ function renderBill() {
   $('billNotesCapWarn').hidden = !(ST.billMoves && !billNotesUsable());
   $('billNotesWarn').hidden = !(ST.billMoves && billNotesUsable() && ST.billNotesOk === false);
   renderBillRecon();
+  renderInvCard();
   if (!ST.billMoves) {
     hideBillSheet(true);
     if (!billStateHasError()) {
@@ -4240,6 +4291,360 @@ function renderBillByResident(rows) {
   /* 全体の合計は紙に出さない（1枚＝1人ぶんの明細なので混ぜない）。画面にだけ出す */
   setState('billState', '', groups.length + '名ぶん・' + rows.length + '行',
     '全体の合計は ' + yen(SPL().billTotal(rows)) + ' です（紙には各人の合計だけを刷ります）。');
+}
+
+/* ════════════════════════════════════════════════════════════════
+   ご家族向けの請求書（PDF）と渡した控え（2026-12-12 本人指示）
+   ・締めた月だけ。読み込んだ月が選んでいる月と同じで、台帳が動いて古くなっていない時だけ作れる。
+   ・材料はその月の全部の出庫（上の絞り込みに関係なく billRows を絞り込みなしで掛ける）。共用（提供先なし）は入れない。
+   ・PDF はこの端末の中で、画面の書体で canvas に描いて jsPDF（同梱・初めて使う時に読む）に貼り、ダウンロードするだけ。
+     どこにも送らない・端末に控えない（localStorage・sessionStorage・IndexedDB に書かない）。作った blob の URL はすぐ戻す。
+   ・作ることと「渡した」の記録は別の操作。控えは共通 DB（統合 0195 sup_handover_*）に、ログインした事務所・管理者だけが書く。
+     関数が無い（流す前）・ログインしていない・断られた時は、控えの欄だけを止め、PDF は作れるまま。
+   ・月を変えた・読み直した後に届いた答え・作りかけの PDF は、世代（ST.invGen）が違えば捨てる。
+   ════════════════════════════════════════════════════════════════ */
+var INV_JSPDF_SRC = 'jspdf-2.5.1.umd.js';
+var INV_RPC_MS = 15000;
+var INV_FONT = '"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","YuGothic","Meiryo",sans-serif';
+var invJsPdfLoading = null;
+function IVC() { return window.SupInvoiceCalc; }
+function invReady() {
+  return !!(ST.billMoves && YM_RE.test(ST.billMonth) && !ST.billStale && txt($('billMonth').value) === ST.billMonth);
+}
+/* 請求書の材料（入居者ごと）。数字は明細の紙と同じ関数（billRows・billTotal・taxSummary）から */
+function invGroups() {
+  var rows = SPL().billRows({
+    moves: ST.billMoves, items: ST.items, prices: ST.prices, roster: ST.roster,
+    notes: ST.billNotes, residentId: '', itemId: '', sort: 'date', dir: 'asc'
+  });
+  var gs = IVC().group(Array.isArray(rows) ? rows : []);
+  var cx = SPL();
+  if (typeof cx.cmpResidentId === 'function' && typeof cx.rosterOrder === 'function') {
+    var ord = cx.rosterOrder(ST.roster);
+    gs.sort(function (a, b) { return cx.cmpResidentId(a.rid, b.rid, ord); });
+  }
+  gs.forEach(function (g) { g.total = SPL().billTotal(g.rows); });
+  return gs;
+}
+function invProblemText(p) {
+  if (p.indexOf('noname') >= 0) return '氏名が分かりません（名簿を読み込めているか確かめてください）';
+  if (p.indexOf('noamount') >= 0) return '金額の入っていない行があります（価格の付け直しをしてから作ってください）';
+  return '利用者Noの形が違うため作れません';
+}
+function invData(g) {
+  var tax = [], note = '';
+  if (billInvoiceOn()) {
+    var reduced = false;
+    (SPL().taxSummary(g.rows) || []).forEach(function (t) {
+      if (t.rate === null) { tax.push({ label: '税率の入っていない品目', amt: yen(t.total), note: '' }); return; }
+      if (t.rate === 8) reduced = true;
+      tax.push({ label: t.rate + '%対象' + (t.rate === 8 ? '（軽減税率）' : ''), amt: yen(t.total), note: '（うち消費税 ' + yen(t.tax) + '）' });
+    });
+    note = '金額は税込です。' + (reduced ? '※は軽減税率（8%）の対象品目です。' : '');
+  }
+  return {
+    ym: ST.billMonth, rid: g.rid, name: g.name, issueDate: jpDate(SPL().today()),
+    issuer: issuerLines(), bank: billBankText(),
+    rows: g.rows.map(function (r) {
+      var nt = txt(r.note);
+      return { date: billDateText(r), item: txt(r.itemName) + (billReducedMark(r) ? ' ※' : '') + (nt ? '　' + nt : ''),
+        qty: billQtyText(r), amt: billAmtText(r) };
+    }),
+    total: g.total, tax: tax, taxNote: note
+  };
+}
+function invLoadJsPdf() {
+  if (window.jspdf && window.jspdf.jsPDF) return Promise.resolve();
+  if (invJsPdfLoading) return invJsPdfLoading;
+  invJsPdfLoading = new Promise(function (ok, ng) {
+    var s = document.createElement('script');
+    s.src = INV_JSPDF_SRC;
+    function fail() { invJsPdfLoading = null; try { s.remove(); } catch (e) { splDlgNote_('invJsPdf', e); } ng(new Error('jspdf')); }
+    s.onload = function () { if (window.jspdf && window.jspdf.jsPDF) ok(); else fail(); };
+    s.onerror = fail;
+    document.head.appendChild(s);
+  });
+  return invJsPdfLoading;
+}
+/* 1人分の PDF を作って blob を返す（描く指示は sup-invoice-calc.js の layout・測るのはこの端末の書体） */
+function invPdfBlob(inv) {
+  var cv = document.createElement('canvas');
+  var L = IVC().SIZE;
+  cv.width = L.w; cv.height = L.h;
+  var cx = cv.getContext('2d');
+  function font(s, b) { return (b ? 'bold ' : '') + s + 'px ' + INV_FONT; }
+  function measure(t, s, b) { cx.font = font(s, b); return cx.measureText(txt(t)).width; }
+  var lay = IVC().layout(inv, measure);
+  var pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+  lay.pages.forEach(function (ops, k) {
+    cx.setTransform(1, 0, 0, 1, 0, 0);
+    cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, L.w, L.h);
+    ops.forEach(function (o) {
+      if (o.t === 'rect') { cx.fillStyle = o.fill === 'band' ? '#e7f0f2' : '#f1f3f4'; cx.fillRect(o.x, o.y, o.w, o.h); }
+      else if (o.t === 'line') { cx.strokeStyle = '#4a4a4a'; cx.lineWidth = o.w; cx.beginPath(); cx.moveTo(o.x1, o.y1); cx.lineTo(o.x2, o.y2); cx.stroke(); }
+      else if (o.t === 'text') {
+        cx.fillStyle = '#1a1a1a'; cx.font = font(o.s, o.b);
+        cx.textAlign = o.al === 'r' ? 'right' : (o.al === 'c' ? 'center' : 'left');
+        cx.textBaseline = 'alphabetic';
+        cx.fillText(o.text, o.x, o.y);
+      }
+    });
+    if (k > 0) pdf.addPage('a4', 'portrait');
+    pdf.addImage(cv.toDataURL('image/png'), 'PNG', 0, 0, 210, 297, undefined, 'FAST');
+  });
+  cv.width = 1; cv.height = 1;               /* 描いた紙をメモリに残さない */
+  return pdf.output('blob');
+}
+/* ダウンロードだけ。URL はすぐ戻す（端末に置き場を作らない） */
+function invDownload(blob, name) {
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url; a.download = name; a.rel = 'noopener';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+}
+function invMakeOne(g, gen) {
+  var inv = invData(g);
+  return invLoadJsPdf().then(function () {
+    if (gen !== ST.invGen) throw new Error('INV_STALE');
+    var b = invPdfBlob(inv);
+    if (gen !== ST.invGen) throw new Error('INV_STALE');
+    invDownload(b, IVC().fileName(inv.ym, inv.rid));
+  });
+}
+function invMakeErr(e) {
+  if (txt(e && e.message) === 'INV_STALE') return;    /* 月を変えた・読み直した＝作りかけを捨てただけ */
+  splDlgNote_('invMake', e);
+  setState('invState', 'err', 'PDF を作れませんでした',
+    txt(e && e.message) === 'jspdf' ? 'PDF を作る部品を読み込めませんでした。通信を確かめ、この画面を読み込み直してからもう一度お試しください。'
+      : 'この画面を読み込み直してから、もう一度お試しください。続く時は「不具合を報告」から知らせてください。');
+}
+function invMake(rid) {
+  if (!invReady() || !isClosed(ST.billMonth)) { renderInvCard(); return; }
+  if (!busyOn('inv')) return;
+  var g = invGroups().filter(function (x) { return x.rid === rid; })[0];
+  if (!g || IVC().problems(g).length) { busyOff('inv'); renderInvCard(); return; }
+  var gen = ST.invGen;
+  setState('invState', '', 'PDF を作っています…', (g.name || g.rid) + ' 様の分');
+  invMakeOne(g, gen).then(function () {
+    setState('invState', 'ok', 'PDF を作りました（' + (g.name || g.rid) + ' 様の分）',
+      'ダウンロードのフォルダに入っています。渡したら、その行の「渡した控えを記録」を押してください。');
+  }).catch(invMakeErr).then(function () { busyOff('inv'); }, function () { busyOff('inv'); });
+}
+function invMakeAll() {
+  if (!invReady() || !isClosed(ST.billMonth)) { renderInvCard(); return; }
+  if (!busyOn('inv')) return;
+  var gs = invGroups(), ok = gs.filter(function (g) { return !IVC().problems(g).length; });
+  var skip = gs.length - ok.length, gen = ST.invGen, i = 0, made = 0;
+  if (!ok.length) { busyOff('inv'); setState('invState', 'warn', '作れる請求書がありません', '各行の理由を確かめてください。'); return; }
+  function next() {
+    if (i >= ok.length) return Promise.resolve();
+    var g = ok[i++];
+    setState('invState', '', 'PDF を作っています…（' + i + ' / ' + ok.length + '）', '作り終えるまでこの画面を開いたままにしてください。');
+    return invMakeOne(g, gen).then(function () {
+      made += 1;
+      return new Promise(function (r) { setTimeout(r, 350); });   /* ダウンロードが重ならないように少し空ける */
+    }).then(next);
+  }
+  next().then(function () {
+    setState('invState', 'ok', made + '名分の PDF を作りました' + (skip ? '（' + skip + '名は作れませんでした）' : ''),
+      'ダウンロードのフォルダに1人1ファイルで入っています。ブラウザが「複数のファイルのダウンロード」を聞いてきたら「許可」を押してください。' +
+      (skip ? '作れなかった方は、表の理由を確かめてください。' : ''));
+  }).catch(invMakeErr).then(function () { busyOff('inv'); }, function () { busyOff('inv'); });
+}
+
+/* ── 渡した控え（共通 DB・統合 0195）── */
+function invRpc(fn, args) {
+  return splAuthLoad_().then(function () {
+    if (!window.SUAuth || typeof window.SUAuth.client !== 'function') throw new Error('INV_NOAUTH');
+    var c = window.SUAuth.client();
+    return Promise.resolve(c.auth.getSession()).then(function (r) {
+      if (!(r && r.data && r.data.session)) throw new Error('INV_LOGIN');
+      var call = Promise.resolve(c.rpc(fn, args));
+      var tm = new Promise(function (ok, ng) { setTimeout(function () { ng(new Error('INV_TIMEOUT')); }, INV_RPC_MS); });
+      return Promise.race([call, tm]);
+    });
+  }).then(function (r) {
+    if (r && r.error) {
+      var code = txt(r.error.code);
+      if (/PGRST202|42883/.test(code)) throw new Error('INV_NOFN');
+      if (code === '42501') throw new Error('INV_DENIED');
+      throw new Error('INV_DB');
+    }
+    var d = r && r.data;
+    if (!d || typeof d !== 'object') throw new Error('INV_DB');
+    return d;
+  });
+}
+function invHoMode(e) {
+  var m = txt(e && e.message);
+  return { INV_LOGIN: 'login', INV_NOAUTH: 'login', INV_NOFN: 'nofn', INV_DENIED: 'denied', INV_TIMEOUT: 'err', INV_DB: 'err' }[m] || 'err';
+}
+var INV_HO_NOTE = {
+  login: '渡した控えは、事務所か管理者のアカウントでログインしている時だけ記録できます（PDF は作れます）。',
+  nofn: '渡した控えの記録は、まだ準備中です（PDF は作れます）。',
+  denied: 'このアカウントでは渡した控えを記録できません。事務所か管理者のアカウントでログインしてください（PDF は作れます）。',
+  err: '渡した控えを読み込めませんでした。通信を確かめ、もう一度「読み込む」を押してください（PDF は作れます）。'
+};
+function invLoadHandover() {
+  var ym = ST.billMonth, gen = ST.invGen;
+  ST.invHo = null; ST.invHoMode = 'loading'; ST.invHoGen = gen;
+  if (isFieldDevice() || !YM_RE.test(ym) || !isClosed(ym)) { ST.invHoMode = 'off'; renderInvCard(); return; }
+  renderInvCard();
+  invRpc('sup_handover_list', { p_ym: ym }).then(function (d) {
+    if (gen !== ST.invGen) return;                       /* 月を変えた・読み直した後に届いた答えは捨てる */
+    if (d.ok !== true || !Array.isArray(d.rows)) throw new Error('INV_DB');
+    ST.invHo = IVC().handover(d.rows); ST.invHoMode = 'ok';
+    renderInvCard();
+  }).catch(function (e) {
+    if (gen !== ST.invGen) return;
+    ST.invHoMode = invHoMode(e);
+    if (ST.invHoMode === 'err') splDlgNote_('invHoList', e);
+    renderInvCard();
+  });
+}
+function invOpenForm(g) {
+  ST.invForm = { rid: g.rid, name: g.name, total: g.total, gen: ST.invGen };
+  $('invFormTtl').firstChild.textContent = g.name + ' 様（' + g.rid + '）の ' + IVC().ymText(ST.billMonth) + '・' + yen(g.total) + ' を渡した控え';
+  $('invOn').value = SPL().today();
+  $('invM_hand').checked = true;
+  $('invFormState').hidden = true;
+  $('invForm').hidden = false;
+  $('invOn').focus();
+}
+function invCloseForm() { ST.invForm = null; if ($('invForm')) $('invForm').hidden = true; }
+function invSaveForm(ev) {
+  if (ev) ev.preventDefault();
+  var f = ST.invForm;
+  if (!f || f.gen !== ST.invGen || !invReady()) { invCloseForm(); renderInvCard(); return; }
+  var m = document.querySelector('input[name="invMethod"]:checked');
+  var o = { ym: ST.billMonth, rid: f.rid, method: m ? m.value : '', on: txt($('invOn').value), amount: f.total };
+  var bad = IVC().checkHandover(o, SPL().today());
+  if (bad) {
+    setState('invFormState', 'err', bad === 'baddate' ? '渡した日を確かめてください' : '記録できない内容です',
+      bad === 'baddate' ? '2020年1月1日から明日までの日付をカレンダーから選んでください。' : 'この画面を読み込み直してから、もう一度お試しください。');
+    $('invFormState').hidden = false;
+    return;
+  }
+  if (!busyOn('invSave')) return;
+  var gen = ST.invGen;
+  $('invSave').disabled = true;
+  invRpc('sup_handover_put', { p_ym: o.ym, p_resident: o.rid, p_method: o.method, p_on: o.on, p_amount: o.amount }).then(function (d) {
+    if (d.ok !== true) throw new Error('INV_DB');
+    invCloseForm();
+    toast('渡した控えを記録しました（' + f.name + ' 様・' + IVC().METHODS[o.method] + '・' + jpDate(o.on) + '）');
+    invHoReload(gen);
+  }).catch(function (e) {
+    var md = invHoMode(e);
+    if (md === 'err') splDlgNote_('invHoPut', e);
+    setState('invFormState', 'err', '記録できませんでした', INV_HO_NOTE[md].replace('（PDF は作れます）', ''));
+    $('invFormState').hidden = false;
+  }).then(function () { busyOff('invSave'); $('invSave').disabled = false; }, function () { busyOff('invSave'); $('invSave').disabled = false; });
+}
+/* 記録・取り消しが DB に入った後の読み直し。待つ間に月を変えた・読み直した時は、今の月を描く時に読み直す（記録があるのに「まだ」と見せない） */
+function invHoReload(gen) {
+  if (gen === ST.invGen) { invLoadHandover(); return; }
+  ST.invHoMode = 'off';
+  renderInvCard();
+}
+function invVoid(g, cur) {
+  SUDialog.confirm(g.name + ' 様の「' + cur.methodName + '・' + jpDate(cur.on) + '」の控えを取り消します。取り消したことも記録に残ります。よろしいですか？').then(function (ok) {
+    if (!ok || !busyOn('invSave')) return;
+    var gen = ST.invGen;
+    invRpc('sup_handover_void', { p_id: cur.id }).then(function (d) {
+      if (d.ok !== true) throw new Error('INV_DB');
+      toast('控えを取り消しました（' + g.name + ' 様）');
+      invHoReload(gen);
+    }).catch(function (e) {
+      var md = invHoMode(e);
+      if (md === 'err') splDlgNote_('invHoVoid', e);
+      toast('取り消せませんでした。' + INV_HO_NOTE[md].replace('（PDF は作れます）', ''), 'err');
+    }).then(function () { busyOff('invSave'); }, function () { busyOff('invSave'); });
+  }).catch(function (e) { splDlgNote_('invVoid', e); });
+}
+function invHoCell(g) {
+  var td = h('td');
+  if (ST.invHoMode !== 'ok') { td.textContent = ST.invHoMode === 'loading' ? '読み込み中…' : '—'; return td; }
+  var e = ST.invHo && ST.invHo[g.rid];
+  var cur = e && e.cur;
+  if (!cur) { td.textContent = 'まだ'; return td; }
+  td.appendChild(h('span', { text: '✓ ' + cur.methodName + '　' + jpDate(cur.on) + (cur.by ? '（' + cur.by + '）' : '') }));
+  if (cur.amount !== null && cur.amount !== g.total) {
+    td.appendChild(h('div', { cls: 'swarn', text: '⚠ 渡した後に額が変わりました（渡した時 ' + yen(cur.amount) + '）。作り直して渡し直してください。' }));
+  }
+  return td;
+}
+/* 部品が古い時に状態欄へ赤を出さずに確かめる（明細の状態欄は renderBill が受け持つ） */
+function billCalcReadyQuiet() {
+  var c = SPL();
+  return !!(c && typeof c.billRows === 'function' && typeof c.billTotal === 'function' && typeof c.taxSummary === 'function');
+}
+function renderInvCard() {
+  var card = $('invCard');
+  if (!card) return;
+  if (!ST.billMoves || isFieldDevice() || !IVC() || !billCalcReadyQuiet()) { card.hidden = true; return; }
+  card.hidden = false;
+  var main = $('invMain');
+  if (!invReady()) {
+    main.hidden = true; invCloseForm();
+    setState('invState', '', '「読み込む」を押してください', '選んでいる月の明細を読み込むと、請求書を作れます。');
+    return;
+  }
+  if (!isClosed(ST.billMonth)) {
+    main.hidden = true; invCloseForm();
+    setState('invState', '', 'この月はまだ締めていません', '請求書は締めた月だけ作れます。設定画面の「月次締め」で締めてから、もう一度「読み込む」を押してください。');
+    return;
+  }
+  var gs = invGroups();
+  if (!gs.length) {
+    main.hidden = true; invCloseForm();
+    setState('invState', '', 'この月にご家族へ請求する出庫はありません', '共用（提供先なし）の分は請求書に入りません。');
+    return;
+  }
+  main.hidden = false;
+  /* 読み込んだ後に締めた月・読む間に月を変えて答えを捨てた時：控えを読む（読む間に描き直す） */
+  if (ST.invHoMode === 'off' || (ST.invHoMode === 'loading' && ST.invHoGen !== ST.invGen)) { invLoadHandover(); return; }
+  if (!BUSY.inv && !/err|ok|warn/.test($('invState').className)) {
+    setState('invState', '', gs.length + '名分', IVC().ymText(ST.billMonth) + 'の請求書を作れます。');
+  }
+  var note = $('invHoNote');
+  note.textContent = INV_HO_NOTE[ST.invHoMode] || '';
+  note.hidden = !INV_HO_NOTE[ST.invHoMode];
+  var body = $('invBody');
+  clearNode(body);
+  gs.forEach(function (g) {
+    var p = IVC().problems(g);
+    var tr = h('tr');
+    tr.appendChild(h('td', { text: g.rid }));
+    tr.appendChild(h('td', { text: g.name || '—' }));
+    tr.appendChild(h('td', { cls: 'num', text: yen(g.total) }));
+    tr.appendChild(invHoCell(g));
+    var ops = h('td');
+    if (p.length) {
+      ops.appendChild(h('span', { cls: 'muted', text: invProblemText(p) }));
+    } else {
+      var b1 = h('button', { type: 'button', cls: 'btn sm', text: 'PDF を作る', 'aria-label': g.name + ' 様の請求書の PDF を作る' });
+      b1.addEventListener('click', function () { invMake(g.rid); });
+      ops.appendChild(b1);
+      if (ST.invHoMode === 'ok') {
+        var b2 = h('button', { type: 'button', cls: 'btn sm', text: '渡した控えを記録', 'aria-label': g.name + ' 様の請求書を渡した控えを記録する' });
+        b2.addEventListener('click', function () { invOpenForm(g); });
+        ops.appendChild(document.createTextNode(' '));
+        ops.appendChild(b2);
+        var cur = ST.invHo && ST.invHo[g.rid] && ST.invHo[g.rid].cur;
+        if (cur) {
+          var b3 = h('button', { type: 'button', cls: 'btn sm warnb', text: '控えを取り消す', 'aria-label': g.name + ' 様の渡した控えを取り消す' });
+          b3.addEventListener('click', function () { invVoid(g, cur); });
+          ops.appendChild(document.createTextNode(' '));
+          ops.appendChild(b3);
+        }
+      }
+    }
+    tr.appendChild(ops);
+    body.appendChild(tr);
+  });
 }
 
 /* ════════════════════════════════════════════════════════════════
@@ -5447,6 +5852,11 @@ function bindEvents() {
   $('billNext').addEventListener('click', function () { stepBillMonth(1); });
   $('billLoad').addEventListener('click', loadBill);
   $('billPrint').addEventListener('click', function () { window.print(); });
+  /* ご家族向けの請求書（PDF）と渡した控え（2026-12-12） */
+  $('billMonth').addEventListener('change', function () { ST.invGen += 1; renderInvCard(); });
+  $('invAll').addEventListener('click', invMakeAll);
+  $('invForm').addEventListener('submit', invSaveForm);
+  $('invCancel').addEventListener('click', invCloseForm);
   $('billResident').addEventListener('change', function () {
     ST.billResident = txt($('billResident').value);
     ST.billEdit = null;                       /* 行の並びが変わるので編集は閉じる */

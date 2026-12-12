@@ -437,6 +437,21 @@ const CENSUS = {
     [E, "box.innerHTML = h"],
     [E, "if (b && st && st.cur) b.innerHTML = alertHtml(st.cur)"]   /* 知らせの印（文・元・住所は esc を通す・住所は pmda の決まった形だけ） */
   ],
+  "geno-fam-calc.js": [],
+  "rm-genofam.js": [   /* 家族構成図からの直しの候補（2026-12-12）。氏名・続柄・連絡先・理由は esc を通す */
+    [F, "if (b) b.innerHTML = ''"],
+    [F, "el('gfmBody').innerHTML = ''"],
+    [E, "box.innerHTML = h + '<p class=\"yr-note\">読み込んでいます…</p>'"],
+    [E, "box.innerHTML = h"],
+    [E, "box.innerHTML = h"]
+  ],
+  "geno-fam.js": [   /* 家族構成図の「入居者マスタの家族」の窓（2026-12-12）。氏名・続柄・連絡先・日時は esc を通す */
+    [F, "box.innerHTML = '<p class=\"fam-note\">この図では使えません。</p>'"],
+    [F, "box.innerHTML = '<p class=\"fam-note\">入居者マスタの家族の欄を読んでいます…</p>'"],
+    [F, "box.innerHTML = '<p class=\"fam-note\">入居者マスタの家族の欄を読めませんでした。通信とログインを確かめて、図を開き直してください（図はこのまま使えます）。</p>'"],
+    [F, "box.innerHTML = '<p class=\"fam-note\">図を読み込んでいます。少し待ってから開き直してください。</p>'"],
+    [E, "box.innerHTML = h.join('')"]
+  ],
   "hospital-visit.html": [
     [F, "g.innerHTML='<h2>この画面は事務所のパソコンで使います</h2><p>この端末は「現場」として設定されているため、受診連絡は開きません。</p><p><a class=\"btn\" href=\"index.html\">メニューへ戻る</a></p>'"],
     [E, "$('h-res').innerHTML=list.length?list.map(function(r){ return '<li><button type=\"button\" data-act=\"pick\" data-id=\"'+esc(r.id)+'\"><span class=\"rm\">'+esc(r.room)+'</span><span class=\"nm\">'+esc(r.name)+'</span></button></li>'; }).join(''):'<li class=\"ro empty\">'+(roster.length?'見つかりません。名前・ふりがな・居室の番号で探してください。':'入居者の名簿を読めていません。')+'</li>'"],
@@ -516,11 +531,14 @@ const CENSUS = {
   "dcr-day.js": [],   // 当日の変更（2026-12-07）: 文字は textContent だけで入れる
   "dcr-tr-calc.js": [],
   "dcr-tr.js": [],   // 送迎表（2026-12-08）: 文字は textContent だけで入れる（住所も紙の箱へ textContent で入れる）
-  "facesheet.html": [
-    [E, "gb.innerHTML=html"],   // 家族構成図の枠: ほかの端末から届いた絵（JPEG の data URL だけ）を esc を通して img に入れる（統合 0056）
+  "facesheet.html": [],
+  /* 2026-12-12 に画面のスクリプトを3つの部品（一覧・詳細・印刷）へ移した（代入の一覧はそのまま移した・HTML には代入が残っていない） */
+  "facesheet-list.js": [
     [E, "box.innerHTML=mealHtml(q)"],
     [F, "box.innerHTML='<div class=\"empty\">'+(roster.length?'該当する入居者がいません':(fsOn_()?'入居者がいません。入居者マスタで登録するか「設定」で接続してください':fsNoCfgMsg_()))+'</div>'"],
-    [E, "box.innerHTML=html"],
+    [E, "box.innerHTML=html"]
+  ],
+  "facesheet-detail.js": [
     [F, "$('hlBand').innerHTML=''"],
     [F, "$('ftabs').innerHTML=''"],
     [F, "$('viewBox').innerHTML='<div class=\"loading\">読み込み中…</div>'"],
@@ -528,7 +546,10 @@ const CENSUS = {
     [E, "$('viewBox').innerHTML='<div class=\"empty\">'+esc(String((e&&e.message)||'')==='該当データなし'?'この方の記録が見つかりませんでした。一覧から選び直してください':fsErrWords_(e,'フェイスシートの取得','取得できませんでした。通信の状態を確かめて、しばらくしてからもう一度開いてください'))+'</div>'"],
     [E, "if(c.getAttribute('data-meds-id')===key) c.innerHTML=fullMedsBody('薬剤情報（定期）',curRec.medsRegular)"],
     [E, "$('hlBand').innerHTML=hl.length?'<div class=\"hlband\" role=\"group\" aria-label=\"安全上の注意\">'+hl.join('')+'</div>':''"],
-    [E, "if(e.getAttribute('data-du-id')===key)e.innerHTML=html"],
+    [E, "if(e.getAttribute('data-du-id')===key)e.innerHTML=html"]
+  ],
+  "facesheet-print.js": [
+    [E, "gb.innerHTML=html"],   // 家族構成図の枠: ほかの端末から届いた絵（JPEG の data URL だけ）を esc を通して img に入れる（統合 0056）
     [F, "box.innerHTML=''"],
     [F, "$('ftabs').innerHTML=''"],
     [E, "$('viewBox').innerHTML='<div class=\"fpanel on\" data-panel=\"safe\">'+sheet(body)+'</div>'"],
@@ -805,6 +826,7 @@ const CENSUS = {
   "su-devcfg.js": [],   // 統合 0080（2026-11-08）: 配った接続先と合言葉を返すだけで、画面に何も書かない
   "supplies-calc.js": [],
   "sup-acl.js": [],
+  "sup-invoice-calc.js": [],   // 2026-12-12: 請求書の割り付けを数えるだけで、画面に何も書かない（描くのは canvas）
   "supplies.html": [],
   "support-overview.html": [],
   "training-plan-form.js": [],

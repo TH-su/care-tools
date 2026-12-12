@@ -10,11 +10,12 @@
    ★出力に console を使わない（個人情報を出力に流さないための決まり）。 */
 'use strict';
 const fs = require('fs');
+const { readFacesheet } = require('../facesheet-page.cjs');
 const path = require('path');
 const vm = require('vm');
 
 const HTML_PATH = process.env.FACESHEET_HTML || path.join(__dirname, '..', '..', 'facesheet.html');
-const SRC = fs.readFileSync(HTML_PATH, 'utf8');
+const SRC = readFacesheet(HTML_PATH);
 
 let ok = 0, ng = 0;
 const say = m => process.stdout.write(m + '\n');

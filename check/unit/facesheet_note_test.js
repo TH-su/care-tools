@@ -8,8 +8,9 @@
    実行: node check/unit/facesheet_note_test.js（FACESHEET_HTML で別の facesheet.html を当てられる） */
 'use strict';
 const fs = require('fs'), vm = require('vm'), path = require('path');
+const { readFacesheet } = require('../facesheet-page.cjs');
 const HTML = process.env.FACESHEET_HTML || path.join(__dirname, '..', '..', 'facesheet.html');
-const src = fs.readFileSync(HTML, 'utf8');
+const src = readFacesheet(HTML);
 let pass = 0, fail = 0;
 function t(n, c, e) { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (e !== undefined ? '  → ' + JSON.stringify(e) : '')); } }
 function cutLine(re) { const m = src.match(re); if (!m) throw new Error('見つかりません: ' + re); return m[0]; }
