@@ -437,6 +437,21 @@ const CENSUS = {
     [E, "box.innerHTML = h"],
     [E, "if (b && st && st.cur) b.innerHTML = alertHtml(st.cur)"]   /* 知らせの印（文・元・住所は esc を通す・住所は pmda の決まった形だけ） */
   ],
+  "geno-fam-calc.js": [],
+  "rm-genofam.js": [   /* 家族構成図からの直しの候補（2026-12-12）。氏名・続柄・連絡先・理由は esc を通す */
+    [F, "if (b) b.innerHTML = ''"],
+    [F, "el('gfmBody').innerHTML = ''"],
+    [E, "box.innerHTML = h + '<p class=\"yr-note\">読み込んでいます…</p>'"],
+    [E, "box.innerHTML = h"],
+    [E, "box.innerHTML = h"]
+  ],
+  "geno-fam.js": [   /* 家族構成図の「入居者マスタの家族」の窓（2026-12-12）。氏名・続柄・連絡先・日時は esc を通す */
+    [F, "box.innerHTML = '<p class=\"fam-note\">この図では使えません。</p>'"],
+    [F, "box.innerHTML = '<p class=\"fam-note\">入居者マスタの家族の欄を読んでいます…</p>'"],
+    [F, "box.innerHTML = '<p class=\"fam-note\">入居者マスタの家族の欄を読めませんでした。通信とログインを確かめて、図を開き直してください（図はこのまま使えます）。</p>'"],
+    [F, "box.innerHTML = '<p class=\"fam-note\">図を読み込んでいます。少し待ってから開き直してください。</p>'"],
+    [E, "box.innerHTML = h.join('')"]
+  ],
   "hospital-visit.html": [
     [F, "g.innerHTML='<h2>この画面は事務所のパソコンで使います</h2><p>この端末は「現場」として設定されているため、受診連絡は開きません。</p><p><a class=\"btn\" href=\"index.html\">メニューへ戻る</a></p>'"],
     [E, "$('h-res').innerHTML=list.length?list.map(function(r){ return '<li><button type=\"button\" data-act=\"pick\" data-id=\"'+esc(r.id)+'\"><span class=\"rm\">'+esc(r.room)+'</span><span class=\"nm\">'+esc(r.name)+'</span></button></li>'; }).join(''):'<li class=\"ro empty\">'+(roster.length?'見つかりません。名前・ふりがな・居室の番号で探してください。':'入居者の名簿を読めていません。')+'</li>'"],

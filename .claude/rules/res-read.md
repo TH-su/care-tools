@@ -13,6 +13,7 @@ paths:
   - "care-schedule*"
   - "work-schedule*"
   - "facesheet*"
+  - "geno-fam.js"
   - "admission-flow*"
   - "care-meeting*"
   - "training-plan*"
