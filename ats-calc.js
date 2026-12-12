@@ -15,7 +15,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '2026-11-14';
+  var VERSION = '2026-12-12';
 
   /* 職員マスタの算出モジュール（日付の正規化をそのまま使う）。node では同じフォルダから読む */
   var SC = null;
@@ -1243,9 +1243,9 @@
     all.forEach(function (a) { var d = str(a.received_on); if (isDate(d) && (!firstYm || d.slice(0, 7) < firstYm)) firstYm = d.slice(0, 7); });
     var todayYm = isDate(today) ? today.slice(0, 7) : '';
     if (!firstYm) firstYm = todayYm;
-    var blank = function (s) { return { source: s, n: 0, interviewed: 0, offered: 0, hired: 0, retained: 0, left: 0, wait: 0, unknown: 0, judged: 0 }; };
+    var blank = function (s) { return { source: s, n: 0, interviewed: 0, offered: 0, hired: 0, retained: 0, left: 0, wait: 0, unknown: 0, judged: 0, fDue: 0, fDone: 0, fUnk: 0 }; };
     var by = {}, tot = blank('合計'), multi = 0;
-    var add = function (b, p, rs) {
+    var add = function (b, p, rs, a0) {
       b.n++;
       if (p.interviewed) b.interviewed++;
       if (p.offered) b.offered++;
@@ -1255,16 +1255,19 @@
         else if (rs === 'no') { b.left++; b.judged++; }
         else if (rs === 'wait') b.wait++;
         else b.unknown++;
+        /* 定着面談の実施（2026-12-12 本人指示）: 呼ぶ側が1人ずつ followTally で数えた {due, done, unk} を足す（無い方は0） */
+        var ft = a0 && a0.follow;
+        if (ft && typeof ft === 'object') { b.fDue += ft.due | 0; b.fDone += ft.done | 0; b.fUnk += ft.unk | 0; }
       }
     };
     list.forEach(function (a) {
       var p = passOf(a), rs = p.hired ? retainState(a, opt.staffMap, today) : '';
-      add(tot, p, rs);
+      add(tot, p, rs, a);
       var seen = {};
       var srcs = (Array.isArray(a.sources) ? a.sources : []).map(canonSource).filter(function (s) { if (!s || seen[s]) return false; seen[s] = 1; return true; });
       if (!srcs.length) srcs = ['（経路なし）'];
       if (srcs.length > 1) multi++;
-      srcs.forEach(function (s) { add(by[s] || (by[s] = blank(s)), p, rs); });
+      srcs.forEach(function (s) { add(by[s] || (by[s] = blank(s)), p, rs, a); });
     });
     /* 費用の設定があって期間に応募が無い経路も、費用が掛かっていれば行を出す */
     Object.keys(costs).forEach(function (s) { if (!by[s] && costs[s].monthly > 0 && feeMonths(costs[s], rg, firstYm, todayYm) > 0) by[s] = blank(s); });
@@ -1311,6 +1314,134 @@
     if (n == null || !isFinite(n)) return '—';
     return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '円';
   }
+
+  /* ── 定着面談（入職から1か月・3か月・2026-12-12 本人指示） ──
+     予定は入職日（start_on）から数えるだけで保存しない（入職日を直せば予定も動く）。記録は共通 DB 統合 0204 の ats_follow（面談をした時だけ1行）。
+     対象は職員マスタへ登録した入職完了の方（stage 'hired'・職員IDあり・取り込みの過去の採用者は外す）。
+     期限は入職日＋1か月・＋3か月（月末は丸める）。この機能を始めた日（FOLLOW_START）より前の期限で記録の無いものは数えない（仮置き）。
+     職員マスタで期限の日より前に退職した方の分は数えない（「不要」）。職員マスタを読めない時は退職を確かめられないので、期限を過ぎた分は
+     実施率の「確かめられない」に入れ、札と一覧には出す（出さないより出す方に倒す・仮置き） */
+  var FOLLOW_KINDS = [{ id: 'm1', months: 1, label: '1か月' }, { id: 'm3', months: 3, label: '3か月' }];
+  var FOLLOW_CHOICES = [['good', '順調'], ['mid', 'ふつう'], ['bad', '気がかり']];
+  var FOLLOW_ITEMS = [
+    { key: 'work', label: '仕事', opts: FOLLOW_CHOICES },
+    { key: 'people', label: '人間関係', opts: FOLLOW_CHOICES },
+    { key: 'health', label: '体調', opts: FOLLOW_CHOICES },
+    { key: 'intent', label: '続ける意向', opts: [['stay', '続けたい'], ['unsure', '迷っている'], ['leave', '辞めたい']] }
+  ];
+  var FOLLOW_NOTE_MAX = 200;
+  var FOLLOW_SOON_DAYS = 14;
+  var FOLLOW_START = '2026-12-12';
+  /* 聞いてはいけない事項の注意（画面に常に出す・文は仮置き） */
+  var FOLLOW_HINT = '定着面談は、仕事を続けやすくするための面談です。聞いてよいのは、仕事の内容・量・覚え方、職場の人間関係、勤務の時間、体調で仕事に差し支えがあるか、続ける気持ちです。' +
+    '病名・通院・服薬の中身、家族のこと、結婚・妊娠・出産の予定、本籍・出身地、住まい・資産、宗教・支持政党などは、聞かない・書かない事項です。' +
+    '体調は「仕事に差し支えがあるか」と「配慮してほしいこと」だけを書きます。本人が自分から話した時も、仕事の配慮の結論だけを書いてください。';
+  /* 所見に当たりそうな語。評価の語（EVAL_NG）から「病歴・健康」を、体調の中身（病名・通院・服薬）の語に入れ替える。
+     体調の欄があるので「体調」「疲れ」などは当てない。止めずに保存の前に確かめるだけ */
+  var FOLLOW_NG = [{ label: '病名・通院・服薬など体調の中身', words: ['病名', '病歴', '持病', '既往', '病気', '通院', '入院', '服薬', '薬を飲', '手術', '障害', '障がい', '診断', '治療中', 'うつ病', '精神科', '心療内科'] }]
+    .concat(EVAL_NG.filter(function (g) { return g.label !== '病歴・健康のこと'; }));
+  function followNgHits(text) {
+    var t = nfkc(text).replace(/[\s　]+/g, '');
+    if (!t) return [];
+    var out = [];
+    FOLLOW_NG.forEach(function (g) { if (g.words.some(function (w) { return t.indexOf(w) >= 0; })) out.push(g.label); });
+    return out;
+  }
+  function followKind(id) { for (var i = 0; i < FOLLOW_KINDS.length; i++) if (FOLLOW_KINDS[i].id === id) return FOLLOW_KINDS[i]; return null; }
+  function followOpt(key, v) {
+    for (var i = 0; i < FOLLOW_ITEMS.length; i++) if (FOLLOW_ITEMS[i].key === key) {
+      for (var j = 0; j < FOLLOW_ITEMS[i].opts.length; j++) if (FOLLOW_ITEMS[i].opts[j][0] === v) return FOLLOW_ITEMS[i].opts[j][1];
+    }
+    return '';
+  }
+  /* 定着面談の対象か（入職完了・職員IDあり・入職日あり・取り込みの過去の採用者でない） */
+  function followTarget(a) {
+    return !!a && a.stage === 'hired' && !!trim(a.staff_id) && a.legacy_hired !== true && isDate(a.start_on);
+  }
+  /* 読んだ記録を整える（形の違う行は捨てる）→ 応募者の id → {m1: 行, m3: 行} */
+  function normFollowRows(rows) {
+    var by = {};
+    (Array.isArray(rows) ? rows : []).forEach(function (r) {
+      if (!r || typeof r !== 'object' || !followKind(r.kind) || !str(r.applicantId) || !isDate(r.heldOn)) return;
+      var ok = FOLLOW_ITEMS.every(function (it) { return !!followOpt(it.key, r[it.key]); });
+      if (!ok) return;
+      var o = by[r.applicantId] || (by[r.applicantId] = {});
+      o[r.kind] = { id: str(r.id), kind: r.kind, heldOn: r.heldOn, work: r.work, people: r.people, health: r.health, intent: r.intent,
+        note: str(r.note).slice(0, FOLLOW_NOTE_MAX), rev: Number(r.rev) || 0 };
+    });
+    return by;
+  }
+  /* 1人の2回の予定: [{kind, label, due, state, rec, days, staffKnown}]（対象でない方は []）
+     state: 'done' 記録あり／'left' 期限より前に退職（不要）／'before' 始めた日より前の期限（数えない）／
+            'over' 期限を過ぎた／'soon' 今日から14日以内（今日を含む）／'later' それより先
+     staffMap: 職員ID → 退職日（'' は在籍・'?' は読めない日付）・読めていない時は null */
+  function followPlan(a, recs, staffMap, today) {
+    if (!followTarget(a) || !isDate(today)) return [];
+    var id = trim(a.staff_id);
+    var known = !!staffMap && typeof staffMap === 'object' && Object.prototype.hasOwnProperty.call(staffMap, id) && str(staffMap[id]) !== '?';
+    var retire = known ? str(staffMap[id]) : '';
+    var mine = recs && recs[a.id] ? recs[a.id] : {};
+    return FOLLOW_KINDS.map(function (k) {
+      var due = addMonths(a.start_on, k.months), rec = mine[k.id] || null, st;
+      var days = daysBetween(today, due);
+      if (rec) st = 'done';
+      else if (isDate(retire) && retire < due) st = 'left';
+      else if (due < FOLLOW_START) st = 'before';
+      else if (due < today) st = 'over';
+      else if (days != null && days <= FOLLOW_SOON_DAYS) st = 'soon';
+      else st = 'later';
+      return { kind: k.id, label: k.label, due: due, state: st, rec: rec, days: days, staffKnown: known };
+    });
+  }
+  var FOLLOW_STATE_LABEL = { done: '済み', left: '不要（退職）', before: '対象外', over: '期限を過ぎた', soon: '期限が近い', later: '予定' };
+  /* 全員の予定を並べる（一覧用）。並びは 期限を過ぎた→期限が近い→予定→済み→不要・対象外、同じ中は期限の早い順。氏名は呼ぶ側が足す */
+  var FOLLOW_ORDER = { over: 0, soon: 1, later: 2, done: 3, left: 4, before: 5 };
+  function followList(applicants, recs, staffMap, today) {
+    var out = [];
+    (applicants || []).forEach(function (a) {
+      followPlan(a, recs, staffMap, today).forEach(function (p) { p.applicantId = a.id; out.push(p); });
+    });
+    return out.sort(function (x, y) { return FOLLOW_ORDER[x.state] - FOLLOW_ORDER[y.state] || (x.due < y.due ? -1 : x.due > y.due ? 1 : 0) || (x.kind < y.kind ? -1 : 1); });
+  }
+  /* 数: {over, soon, later, done} */
+  function followCounts(list) {
+    var c = { over: 0, soon: 0, later: 0, done: 0 };
+    (list || []).forEach(function (p) { if (Object.prototype.hasOwnProperty.call(c, p.state)) c[p.state]++; });
+    return c;
+  }
+  /* メニューの札に残す日付（まだの面談の期限だけ・氏名と番号なし・500件まで）。メニューが今日の日付で数え直す */
+  var FOLLOW_MENU_MAX = 500;
+  function followMenuDates(list) {
+    return (list || []).filter(function (p) { return p.state === 'over' || p.state === 'soon' || p.state === 'later'; })
+      .map(function (p) { return p.due; }).sort().slice(0, FOLLOW_MENU_MAX);
+  }
+  /* 実施率に入れる1人分: {due 期限が来た面談の数, done そのうち済み, unk 退職を確かめられないので入れない数}
+     済みは期限の前でも数える（分母にも入れる）。不要・対象外・まだ期限の来ていない分は入れない。
+     職員マスタで退職を確かめられない方は、済みも期限を過ぎた分も率に入れず unk に数える
+     （済みだけを分母に入れると率が100%に寄るため。3か月定着の「確かめられない」と同じく判定しない側にそろえる） */
+  function followTally(a, recs, staffMap, today) {
+    var t = { due: 0, done: 0, unk: 0 };
+    followPlan(a, recs, staffMap, today).forEach(function (p) {
+      if (p.state !== 'done' && p.state !== 'over') return;
+      if (!p.staffKnown) { t.unk++; return; }
+      t.due++;
+      if (p.state === 'done') t.done++;
+    });
+    return t;
+  }
+  /* 書く前の確かめ（画面の値）→ 足りない・違う所の文の並び（空なら送ってよい）。startOn は入職日 */
+  function followCheck(v, startOn, today) {
+    var e = [];
+    v = v || {};
+    if (!isDate(v.heldOn)) e.push('面談の日を入れてください');
+    else if (isDate(today) && v.heldOn > today) e.push('面談の日が今日より先です');
+    else if (isDate(startOn) && v.heldOn < startOn) e.push('面談の日が入職日より前です');
+    FOLLOW_ITEMS.forEach(function (it) { if (!followOpt(it.key, v[it.key])) e.push('「' + it.label + '」を選んでください'); });
+    if (str(v.note).length > FOLLOW_NOTE_MAX) e.push('所見は' + FOLLOW_NOTE_MAX + '字までです');
+    return e;
+  }
+  /* 所見を整える（改行・タブは空白に・前後の空白を除く・200字まで） */
+  function normFollowNote(s) { return trim(str(s).replace(/[\r\n\t]+/g, ' ')).slice(0, FOLLOW_NOTE_MAX); }
 
   /* 選考ボードに出さない方: 取り込み元で入職済み・入職日（start_on）が60日より前の入職完了（「終わった人」の一覧に出す） */
   var BOARD_HIRED_DAYS = 60;
@@ -1716,6 +1847,10 @@
     PERIOD_KINDS: PERIOD_KINDS, periodRange2: periodRange2, RETAIN_MONTHS: RETAIN_MONTHS, retainState: retainState,
     COST_MAX: COST_MAX, costAmount: costAmount, normCosts: normCosts, monthsIn: monthsIn, feeMonths: feeMonths,
     passOf: passOf, sourceYield: sourceYield, stepRate: stepRate, yen: yen,
+    FOLLOW_KINDS: FOLLOW_KINDS, FOLLOW_ITEMS: FOLLOW_ITEMS, FOLLOW_NOTE_MAX: FOLLOW_NOTE_MAX, FOLLOW_SOON_DAYS: FOLLOW_SOON_DAYS, FOLLOW_START: FOLLOW_START,
+    FOLLOW_HINT: FOLLOW_HINT, FOLLOW_NG: FOLLOW_NG, FOLLOW_STATE_LABEL: FOLLOW_STATE_LABEL, followNgHits: followNgHits, followKind: followKind, followOpt: followOpt,
+    followTarget: followTarget, normFollowRows: normFollowRows, followPlan: followPlan, followList: followList, followCounts: followCounts,
+    followMenuDates: followMenuDates, followTally: followTally, followCheck: followCheck, normFollowNote: normFollowNote,
     retainUntil: retainUntil, purgeable: purgeable, purgeLogRow: purgeLogRow, decodeCsv: decodeCsv,
     parsePosting: parsePosting, postingDup: postingDup, sbSimilar: sbSimilar, sbCsv: sbCsv, SB_COLS: SB_COLS,
     normMailUrl: normMailUrl, mailResult: mailResult, mailRows: mailRows, mailText: mailText, mailSite: mailSite, mailName: mailName, MAIL_MAX: MAIL_MAX, MAIL_TEXT_MAX: MAIL_TEXT_MAX, MAIL_GUESS_WARN: MAIL_GUESS_WARN,

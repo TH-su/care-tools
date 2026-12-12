@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-zJs7Ge5HaLolMIMsm+BfDroAw/d4ypXMWMdYdrwCMhU=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-GwGzhnd66wJyqdAOviWszPP7QJ+hrLSDmOeiAZ0imGc=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <!-- 検索エンジンにこのページと配下ツールを辿らせない。
@@ -728,6 +728,7 @@ main {
      形が違う・数えた日が今日より先・件数が整数でない時は出さない（''）。0件の項目は書かず、全部0件なら出さない＝今と同じ見た目。
      expire（2026-10-29 本人指示・採用管理）: 保管期限の日付 "YYYY-MM-DD" の並び（2000件まで）。今日より前の日付の数を「保管期限切れn」と書く
      （日付で持つので、採用管理を開かない日が続いても期限を過ぎた日から出る）。形の違う日付が1つでもあれば出さない
+     follow（2026-12-12 本人指示・採用管理）: 定着面談の期日の並び（500件まで）。「定着面談 期限を過ぎたn・期限が近いn」（14日以内）と足す
      kx（2026-12-12 本人指示・個別機能訓練計画書）: 任意の人数。今月の加算の要件に×のある在籍デイ利用者の数を「加算の要件×n」と足す（0 は書かない）
      admin・review（2026-11-11 代表者の決定・入居者マスタ）: {"v":1,"at":…,"admin":true,"review":n} は薬情の見直し待ちの数で、
      role（今のログインの役割）が管理者の時だけ「見直し待ちn」と書く。admin の印の無い review・管理者でない時・0件は出さない
@@ -847,6 +848,22 @@ main {
         if (d.expire[j] < String(today)) ex++;
       }
       if (ex > 0) parts.push('保管期限切れ' + ex);
+    }
+    if (d.follow != null) {
+      /* 定着面談（2026-12-12 本人指示・採用管理・文と14日は仮置き）: 任意の "follow":[まだ記録の無い面談の期日…（500件まで）] を今日の日付で数え、
+         今日より前を「期限を過ぎたn」、今日から14日後までを「期限が近いn」として「定着面談 …」と足す（鍵の無い前の控えは今までどおり・形が違えば全部出さない） */
+      if (!Array.isArray(d.follow) || d.follow.length > 500) return '';
+      var ftd = dueDay(String(today)), fo = 0, fs = 0;
+      if (ftd === null) return '';
+      for (var f = 0; f < d.follow.length; f++) {
+        var fd = typeof d.follow[f] === 'string' ? dueDay(d.follow[f]) : null;
+        if (fd === null) return '';
+        if (fd < ftd) fo++; else if (fd <= ftd + 14) fs++;
+      }
+      var fp = [];
+      if (fo > 0) fp.push('期限を過ぎた' + fo);
+      if (fs > 0) fp.push('期限が近い' + fs);
+      if (fp.length) parts.push('定着面談 ' + fp.join('・'));
     }
     if (!parts.length) return '';
     /* 年が違う時は年も書く（去年の同じ月日を今年の日と読み違えないため） */
@@ -1058,13 +1075,13 @@ main {
   /* TODAY_BEGIN 今日やること（2026-12-09 本人指示・純関数・check/unit/menu_today_test.js）。
      items は [{nm,txt,legal,go}]（タイルの並び順・1タイル1件。txt はふつうの札の文・legal は赤の札の文＝dueText・dueLegal の答えのまま）。
      新しく数えずに急ぐ順へ並べ、{list: 5つまで, rest: 入らなかった数} を返す。
-     順: 赤の札のあるタイル → 期限切れ・超過・過ぎた → 今日まで → 30日以内・要注意・次はあと → そのほか。同じ順はタイルの並び */
+     順: 赤の札のあるタイル → 期限切れ・超過・過ぎた → 今日まで → 30日以内・要注意・次はあと・期限が近い → そのほか。同じ順はタイルの並び */
   function todayRank(it) {
     if (it.legal) return 0;
     var t = String(it.txt || '');
     if (/期限切れ|超過|過ぎた/.test(t)) return 1;
     if (/今日まで|7日以内/.test(t)) return 2;
-    if (/30日以内|要注意|次はあと/.test(t)) return 3;
+    if (/30日以内|要注意|次はあと|期限が近い/.test(t)) return 3;
     return 4;
   }
   function todayPick(items) {

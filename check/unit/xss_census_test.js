@@ -241,6 +241,9 @@ const CENSUS = {
     [E, "p.innerHTML=h+'<p class=\"msg warn\" role=\"alert\">'+esc(cmpData.err)+'</p>'"],  // 評価の比較（職種・氏名・面接官・所見は esc を通す・2026-12-06）
     [E, "p.innerHTML=h+'<p class=\"muted\">この職種で、提出済みの評価のある方はまだいません'+(m.none?'（評価の無い方 '+esc(m.none)+' 人）':'')+'。</p>'"],  // 評価の比較（職種・氏名・面接官・所見は esc を通す・2026-12-06）
     [E, "p.innerHTML=h"],  // 評価の比較（職種・氏名・面接官・所見は esc を通す・2026-12-06）
+    [E, "p.innerHTML=h"],  // 定着面談（氏名・面談の日・所見・選んだ値は esc を通す・2026-12-12）
+    [E, "box.innerHTML=followInner_(a)"],  // 定着面談（氏名・面談の日・所見・選んだ値は esc を通す・2026-12-12）
+    [E, "box.innerHTML=followInner_(a)"],  // 定着面談（氏名・面談の日・所見・選んだ値は esc を通す・2026-12-12）
     [F, "g.innerHTML='<h2>この画面は事務所のパソコンで使います</h2><p>この端末は「現場」として設定されているため、採用管理は開きません。</p><p><a class=\"btn\" href=\"index.html\">メニューへ戻る</a></p>'"],
     [E, "g.innerHTML='<h2>管理者だけが使える画面です</h2><p>'+esc(why)+'</p><p><a class=\"btn pri\" href=\"login.html?next=ats.html\">ログインの画面へ</a></p>'"],
     [F, "$('a-pane').innerHTML=''"],
