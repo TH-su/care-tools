@@ -20,7 +20,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '2026-12-09';
+  var VERSION = '2026-12-12';
   /* 様式の欄（並びは様式どおり）。max は1欄の上限の文字数（GAS の meeting.gs と同じ値）。optional は無くても知らせない欄 */
   var FIELDS = [
     { key: 'sourceName', label: '利用者名', max: 40 },
@@ -386,10 +386,13 @@
   /* 2026-12-09 本人指示: certs の1人分に careChange（区分変更を記録したいちばん新しい日・新しい保存先の認定期間の口だけが返す）がある時は、
      区分変更の候補日も数える（nextCandidates に介護度の履歴の形で渡す）。日付の形でない・無い時は今までどおり */
   /* 日付の確かめは開いた画面の lastCareChange と同じ parseYmd（形だけ）にそろえる（実在しない日でも選ぶ画面と開いた画面で候補日を同じにする・反証レビュー 2026-12-09） */
+  function cnt(v) { return typeof v === 'number' && isFinite(v) && v >= 0 && Math.floor(v) === v && v < 10000; }
   function changeHist(d) {
     return typeof d === 'string' && d.length === 10 && parseYmd(d) ? [{ note: '区分変更', changedAt: d }] : undefined;
   }
-  function menuDueSummary(residents, summary, today, certs) {
+  /* 2026-12-12 本人指示: late（lateSummary の {n, reasoned}・期限を過ぎて確定した記録の無い方の数とそのうち理由を記録した方の数）を渡した時は、
+     late と lateR を足す（メニューの赤の札）。形が違う・渡さない時は足さない（前の控えと同じ） */
+  function menuDueSummary(residents, summary, today, certs, late) {
     if (!ymdOk(today) || !Array.isArray(residents) || !summary || typeof summary !== 'object') return null;
     var overdue = 0, soon = 0, useC = !!(certs && typeof certs === 'object' && !Array.isArray(certs)), cOver = 0, cSoon = 0;
     residents.forEach(function (r) {
@@ -412,6 +415,7 @@
     });
     var o = { v: 1, at: today, cm: true, overdue: overdue, soon: soon };
     if (useC) { o.cand = true; o.cOver = cOver; o.cSoon = cSoon; }
+    if (late && typeof late === 'object' && cnt(late.n) && cnt(late.reasoned) && late.reasoned <= late.n) { o.late = late.n; o.lateR = late.reasoned; }
     return o;
   }
 
@@ -474,6 +478,176 @@
     var next = null;
     for (var j = 0; j < out.length; j++) if (out[j].date) { next = out[j]; break; }
     return { list: out, next: next };
+  }
+
+  /* ── 期限を過ぎた会議と月ごとの「期限内に開いた割合」（2026-12-12 本人指示・理由の語・数え方の細部は仮置き） ──
+     材料の1人分（共通 DB 統合 0203 の cm_due_list の1行・氏名は持たない）:
+       {id, active, hospitalized, careCertStart, careCertEnd, careChange, certStarts:[日付], stateLog:[{field,ts,val}], held:[確定した開催日]}
+     遅れの記録（cm_late_list の1行）: {id, kind, due, reason, alt, altDate}。鍵は「番号|根拠|期限の日」
+     ★氏名・本文は扱わない（数と日付と決まった語だけ）。外部の AI へは送らない */
+  var LATE_REASONS = [
+    { code: 'hospital', label: '入院中' },
+    { code: 'family', label: 'ご家族の都合' },
+    { code: 'inquiry', label: '照会で代えた' },
+    { code: 'health', label: 'ご本人の体調' },
+    { code: 'schedule', label: '関係者の日程が合わない' },
+    { code: 'other', label: 'その他' }
+  ];
+  var LATE_KINDS = ['cert', 'change', 'interval', 'discharge'];
+  function lateReasonLabel(code) { for (var i = 0; i < LATE_REASONS.length; i++) if (LATE_REASONS[i].code === code) return LATE_REASONS[i].label; return ''; }
+  function lateKey(id, kind, due) { return String(id) + '|' + String(kind) + '|' + String(due); }
+  /* 遅れの記録の一覧（cm_late_list の rows）を鍵の表にする。形の違う行は捨てる */
+  function lateMap(rows) {
+    var m = {};
+    (Array.isArray(rows) ? rows : []).forEach(function (r) {
+      if (!r || typeof r !== 'object' || (typeof r.id !== 'string' && typeof r.id !== 'number')) return;
+      if (LATE_KINDS.indexOf(r.kind) < 0 || !ymdOk(String(r.due || '')) || !lateReasonLabel(r.reason)) return;
+      var alt = r.alt === 'inquiry' && ymdOk(String(r.altDate || '')) ? 'inquiry' : '';
+      if (r.reason === 'inquiry' && !alt) return;
+      m[lateKey(r.id, r.kind, r.due)] = { reason: r.reason, alt: alt, altDate: alt ? String(r.altDate) : '' };
+    });
+    return m;
+  }
+  function dueRowOk(r) { return !!(r && typeof r === 'object' && (typeof r.id === 'string' || typeof r.id === 'number')); }
+  function dueHeld(r) {
+    var seen = {};
+    return (Array.isArray(r.held) ? r.held : []).filter(function (d) {
+      if (typeof d !== 'string' || !ymdOk(d) || seen[d]) return false; seen[d] = true; return true;
+    }).sort();
+  }
+  /* 1人分の期限を過ぎた根拠（次回の候補日 nextCandidates と同じ数え方・日付があり今日より前の候補だけ） */
+  function overdueOf(r, today, cfg) {
+    if (!dueRowOk(r) || !ymdOk(today)) return [];
+    var nx = nextCandidates({ today: today, meetings: dueHeld(r).map(function (d) { return { heldDate: d, status: 'final' }; }),
+      careCertStart: r.careCertStart, careCertEnd: r.careCertEnd, careLevelHistory: changeHist(r.careChange),
+      stateLog: r.stateLog, hospitalized: typeof r.hospitalized === 'boolean' ? r.hospitalized : undefined, cfg: cfg });
+    var chStart = changeStarts(r);
+    /* 区分変更の行の始まりは認定の更新に数えない（月ごとの表 dueEvents とそろえる・反証レビュー 2026-12-12） */
+    return nx.list.filter(function (c) { return c.date && c.left != null && c.left < 0 && !(c.kind === 'cert' && chStart[addDays(c.date, 1)]); })
+      .map(function (c) { return { kind: c.kind, label: c.label, date: c.date, left: c.left }; });
+  }
+  /* 区分変更の行の期間の始まり（cm_due_list の changes の start）の集まり */
+  function changeStarts(r) {
+    var m = {};
+    (r && Array.isArray(r.changes) ? r.changes : []).forEach(function (c) {
+      if (c && typeof c.at === 'string' && ymdOk(c.at) && typeof c.start === 'string' && ymdOk(c.start)) m[c.start] = true;
+    });
+    return m;
+  }
+  /* 札と一覧の数: 在籍している方のうち、期限を過ぎた根拠が1つでもある方の数 n。
+     そのうち過ぎた根拠の全部に理由を記録した方 reasoned・照会で代えた（照会の日あり）根拠がある方 inquiry。
+     list は方ごとの {id, items:[{kind, label, date, left, rec}]}（期限の古い順）。rows の形が違う時は null */
+  function lateSummary(rows, lateRows, today, cfg) {
+    if (!Array.isArray(rows) || !ymdOk(today)) return null;
+    var lm = lateMap(lateRows), list = [], reasoned = 0, inquiry = 0;
+    rows.forEach(function (r) {
+      if (!dueRowOk(r) || r.active === false) return;
+      var items = overdueOf(r, today, cfg);
+      if (!items.length) return;
+      items.forEach(function (it) { it.rec = lm[lateKey(r.id, it.kind, it.date)] || null; });
+      items.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+      if (items.every(function (it) { return !!it.rec; })) reasoned++;
+      if (items.some(function (it) { return it.rec && it.rec.alt === 'inquiry'; })) inquiry++;
+      list.push({ id: String(r.id), items: items });
+    });
+    list.sort(function (a, b) { return a.items[0].date < b.items[0].date ? -1 : a.items[0].date > b.items[0].date ? 1 : 0; });
+    return { n: list.length, reasoned: reasoned, inquiry: inquiry, list: list };
+  }
+  /* 入院の期間（stateLog の入院 true→退院 false の組・終わりの無い入院は今日まで）。
+     読み方は hospitalState とそろえる: 入院の印が続いた時はいちばん新しい入院の日、退院の印が続いた時はいちばん新しい退院の日（押し直しで期限の日が分かれないように・反証レビュー 2026-12-12） */
+  function hospPeriods(stateLog, today) {
+    var log = (Array.isArray(stateLog) ? stateLog : []).filter(function (e) { return e && e.field === 'hospitalized' && jstDate(e.ts) && typeof e.val === 'boolean'; })
+      .slice().sort(function (a, b) { return Date.parse(a.ts) - Date.parse(b.ts); });
+    var out = [], open = '', last = null;
+    log.forEach(function (e) {
+      var d = jstDate(e.ts);
+      if (e.val === true) open = d;
+      else if (open) { last = { from: open, to: d }; out.push(last); open = ''; }
+      else if (last) last.to = d;
+    });
+    if (open) out.push({ from: open, to: today, open: true });
+    return out;
+  }
+  /* 1人分の過去の期限（期限の日が今日まで）と、期限内に開いたか。
+     interval  確定した会議ごとに、その日から months か月。次の確定した会議が期限までにあれば ontime・後なら late・まだ無ければ open
+               （入院の期間の中に来た期限も数える。期限を過ぎた方の一覧＝nextCandidates が退院の後に過ぎた期限として出すのとそろえる）
+     cert      認定期間の始まり R（今の始まり・今の終わりの翌日・介護度の履歴に書いた区分変更でない始まり）の前日が期限。R の lead 日前から後の
+               いちばん早い確定した会議で判定。区分変更の行の始まりは数えない。今の始まりは、nextCandidates が区分変更として出す時
+               （区分変更を記録した日の lead 日前から後に会議が無い）と、区分変更を記録した日が今の始まりの lead 日前から後にある時は区分変更として数える
+     change    区分変更の行ごとに、記録した日が期限（記録した日の lead 日前から後のいちばん早い会議で判定）
+     discharge 入院から退院の組ごとに、退院した日が期限（入院した日から後のいちばん早い会議で判定）
+     ★その方の最初の確定した会議より前の期限は数えない（入居より前の認定・入院の分を数えないため・仮置き）
+     ★退去した方は、退去した日（leftDate）より後の期限を数えない。日付の無い退去した方（active が false）は最後の確定した会議より後の期限を数えない
+     ★記録に残っている分だけ（認定期間は介護度の履歴に書いた分・入院の記録は残っている分）
+     戻り値 [{kind, due, status:'ontime'|'late'|'open', held}] */
+  function dueEvents(r, today, cfg) {
+    if (!dueRowOk(r) || !ymdOk(today)) return [];
+    cfg = cfg || {};
+    var lead = cfg.certLeadDays > 0 ? cfg.certLeadDays : 30, months = cfg.intervalMonths > 0 ? cfg.intervalMonths : 6;
+    var held = dueHeld(r), first = held[0] || '', out = [];
+    if (!first) return out;
+    /* 退去した日は退去した方（active が false）の時だけ使う（在籍のまま残った古い退去日では止めない・名簿の読み方とそろえる） */
+    var leftD = r.active === false && typeof r.leftDate === 'string' && ymdOk(r.leftDate) ? r.leftDate : '';
+    var stop = leftD || (r.active === false ? held[held.length - 1] : '');
+    var firstFrom = function (d) { for (var i = 0; i < held.length; i++) if (held[i] >= d) return held[i]; return ''; };
+    var push = function (kind, due, from) {
+      if (!due || due > today || due < first || (stop && due > stop)) return;
+      var x = firstFrom(from);
+      out.push({ kind: kind, due: due, status: x && x <= due ? 'ontime' : x ? 'late' : 'open', held: x });
+    };
+    var hp = hospPeriods(r.stateLog, today);
+    var inHosp = typeof r.hospitalized === 'boolean' ? r.hospitalized : hospitalState(r.stateLog).inHospital;
+    held.forEach(function (h, i) {
+      var due = addMonths(h, months);
+      if (!due || due > today || (stop && due > stop)) return;
+      var nx = held[i + 1] || '';
+      if (!nx && inHosp) return;   // 今も入院中の方の、まだ開いていない6か月は数えない（一覧＝nextCandidates が入院中は6か月を出さないのとそろえる）
+      out.push({ kind: 'interval', due: due, status: nx && nx <= due ? 'ontime' : nx ? 'late' : 'open', held: nx });
+    });
+    var start = ymdOk(String(r.careCertStart || '').slice(0, 10)) ? String(r.careCertStart).slice(0, 10) : '';
+    var end = ymdOk(String(r.careCertEnd || '').slice(0, 10)) ? String(r.careCertEnd).slice(0, 10) : '';
+    var cc = typeof r.careChange === 'string' && ymdOk(r.careChange) ? r.careChange : '';
+    var chs = {}, chStart = changeStarts(r), newForm = Array.isArray(r.changes);
+    (newForm ? r.changes : []).forEach(function (c) {
+      if (c && typeof c.at === 'string' && ymdOk(c.at)) chs[c.at] = true;
+    });
+    if (cc) chs[cc] = true;
+    var ccDue = !!(cc && cc <= today && !held.some(function (h) { return h >= addDays(cc, -lead); }));
+    var rs = {};
+    (Array.isArray(r.certStarts) ? r.certStarts : []).forEach(function (d) { if (typeof d === 'string' && ymdOk(d)) rs[d] = true; });
+    if (start) rs[start] = true;
+    if (end) rs[addDays(end, 1)] = true;
+    Object.keys(rs).sort().forEach(function (R) {
+      if (chStart[R]) return;
+      /* 今の始まりは、一覧が区分変更として出す時（ccDue）は区分変更として数える。changes の無い古い形の答えだけ、記録した日が始まりの lead 日前から後かでも見る */
+      if (cc && R === start && (ccDue || (!newForm && cc >= addDays(R, -lead)))) return;
+      push('cert', addDays(R, -1), addDays(R, -lead));
+    });
+    Object.keys(chs).sort().forEach(function (c) { push('change', c, addDays(c, -lead)); });
+    hp.forEach(function (p) { if (!p.open) push('discharge', p.to, p.from); });
+    return out.sort(function (a, b) { return a.due < b.due ? -1 : a.due > b.due ? 1 : 0; });
+  }
+  /* 月ごとの「期限内に開いた割合」。期限の日の月で数える（退去した方も、退去した日までの期限は数える・dueEvents）。
+     今月を含めて months か月（既定 12）を新しい順に返す: [{ym:'YYYY-MM', total, ontime, late, open, inquiry, rate}]
+     rate は ontime/total の百分率（小数を切り捨て・total が0なら null）。inquiry は期限内に開けなかった期限のうち、照会で代えた（照会の日あり）と記録した数（ontime には足さない） */
+  function monthlyOnTime(rows, lateRows, today, months, cfg) {
+    if (!Array.isArray(rows) || !ymdOk(today)) return null;
+    var n = months > 0 ? Math.min(Math.floor(months), 36) : 12, lm = lateMap(lateRows), by = {}, keys = [];
+    var y = +today.slice(0, 4), m = +today.slice(5, 7);
+    for (var i = 0; i < n; i++) {
+      var ym = y + '-' + ('0' + m).slice(-2);
+      keys.push(ym); by[ym] = { ym: ym, total: 0, ontime: 0, late: 0, open: 0, inquiry: 0, rate: null };
+      if (--m < 1) { m = 12; y--; }
+    }
+    rows.forEach(function (r) {
+      dueEvents(r, today, cfg).forEach(function (e) {
+        var b = by[e.due.slice(0, 7)];
+        if (!b) return;
+        b.total++; b[e.status]++;
+        if (e.status !== 'ontime') { var rec = lm[lateKey(r.id, e.kind, e.due)]; if (rec && rec.alt === 'inquiry') b.inquiry++; }
+      });
+    });
+    return keys.map(function (k) { var b = by[k]; if (b.total) b.rate = Math.floor(b.ontime * 100 / b.total); return b; });
   }
 
   /* ── 招集の文（2026-12-09 本人指示・文は仮置き） ──
@@ -1026,6 +1200,7 @@
     residentMatch: residentMatch, checkSave: checkSave, checkFinal: checkFinal, finalGaps: finalGaps, flowSteps: flowSteps, printAttRows: printAttRows, bulkRemoveTargets: bulkRemoveTargets, dueAlerts: dueAlerts, lastHeld: lastHeld, menuDueSummary: menuDueSummary, changeHist: changeHist, nextCandidates: nextCandidates, inviteText: inviteText, agendaDraft: agendaDraft, jaDate: jaDate,
     addMonths: addMonths, todayJST: todayJST, hospitalState: hospitalState, lastCareChange: lastCareChange,
     attKey: attKey, attendeeCandidates: attendeeCandidates,
+    LATE_REASONS: LATE_REASONS, LATE_KINDS: LATE_KINDS, lateReasonLabel: lateReasonLabel, lateKey: lateKey, lateMap: lateMap, overdueOf: overdueOf, lateSummary: lateSummary, dueEvents: dueEvents, monthlyOnTime: monthlyOnTime,
     IMP_ROWS_MAX: IMP_ROWS_MAX, IMP_BYTES_MAX: IMP_BYTES_MAX, IMP_STATUSES: IMP_STATUSES,
     impTable: impTable, impDecode: impDecode, impGuessCols: impGuessCols, impDate: impDate, impRow: impRow, impPlan: impPlan, impKey: impKey };
   if (typeof module === 'object' && module.exports) module.exports = api;

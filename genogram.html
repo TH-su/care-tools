@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme="keep-font">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-5B8oMLu9o+CzSfzpUaC9gg4fkQNFJHEE3y8fuee4sLs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-464RisUyFOseey9cr1XGk+xilfWNqcYdmXO5c4QabSY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-cfg-hint.js?v=2026-11-21.2">
@@ -11,6 +11,8 @@
 <link rel="preload" as="script" href="su-geno.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
 <link rel="preload" as="script" href="konva-9.3.22.min.js">
+<link rel="preload" as="script" href="geno-fam-calc.js?v=2026-12-12">
+<link rel="preload" as="script" href="geno-fam.js?v=2026-12-12.2">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
 <!-- /su-preload -->
@@ -311,6 +313,32 @@ textarea.fi{resize:vertical;min-height:60px}
 .hist-empty{padding:30px 0;color:var(--g9)}
 .hist-actions{display:flex;gap:12px;justify-content:space-between;margin-top:14px;flex-wrap:wrap}
 @media print{#histModal,#btnHistory{display:none !important}}
+/* 入居者マスタの家族の窓（本人指示 2026-12-12・画面だけ・印刷しない） */
+.fam-note{font-size:0.9375rem;color:var(--g9);margin:0 0 12px;line-height:1.6}
+.fam-warn,.fam-why{font-size:0.9375rem;color:var(--g9);background:var(--warn-bg);border-left:4px solid var(--warn-tx);padding:6px 10px;margin:6px 0 10px}
+.fam-state{font-size:0.9375rem;color:var(--g9);border:1px solid var(--pri);border-radius:8px;padding:8px 10px;margin:0 0 12px}
+.fam-ok{font-weight:700;margin:8px 0 14px}
+.fam-row{border:1px solid var(--g2);border-radius:8px;padding:8px 12px 10px;margin:0 0 12px}
+.fam-row legend{font-weight:700;padding:0 6px;overflow-wrap:anywhere}
+.fam-diffs{list-style:none;margin:0 0 6px;padding:0}
+.fam-diffs li{padding:3px 0;overflow-wrap:anywhere}
+.fam-f{display:inline-block;min-width:6.5em;font-weight:700}
+.fam-opt{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+.fam-opt input{width:20px;height:20px;flex:0 0 auto}
+.fam-h{font-size:0.9375rem;font-weight:700;margin:16px 0 6px}
+.fam-only{list-style:none;margin:0 0 12px;padding:0}
+.fam-only li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--g2);overflow-wrap:anywhere}
+#famModal .hbtn{height:auto;min-height:44px;padding:0 16px;font-size:0.9375rem;background:var(--g3);color:var(--g9)}
+#famModal .hbtn:hover{background:var(--g2)}
+#famModal .hbtn.primary{background:var(--pri);color:var(--gn-on-pri)}
+#famModal .hbtn.primary:hover{background:var(--pri-d)}
+#famModal .hbtn:disabled{opacity:.55;cursor:default}
+.fam-actions{display:flex;gap:12px;justify-content:space-between;margin-top:14px;flex-wrap:wrap}
+#btnFam.fam-diff{box-shadow:inset 0 0 0 2px var(--warn-tx)}
+.pf-kp{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+.pf-kp input{width:20px;height:20px}
+.pf-hint{font-size:0.8125rem;color:var(--g9);margin:2px 0 8px;line-height:1.5}
+@media print{#famModal,#btnFam{display:none !important}}
 </style>
 <!-- 見た目の共通の型（画面だけ・印刷は変えない・代表者の決定 2026-11-02） -->
 <link rel="stylesheet" href="su-theme.css?v=2026-12-04">
@@ -335,6 +363,7 @@ textarea.fi{resize:vertical;min-height:60px}
       <button class="hbtn primary" id="btnSave">保存</button>
       <button class="hbtn danger" id="btnDelete">削除</button>
       <button class="hbtn" id="btnHistory" title="保存した版の履歴を見て、前の版に戻す">版の履歴</button>
+      <button class="hbtn" id="btnFam" hidden title="入居者マスタの家族の欄と照らす">入居者マスタの家族</button>
       <button class="hbtn primary" id="btnExportJPG">JPG出力</button>
       <button class="hbtn primary" id="btnExportPDF">PDF出力</button>
       <button class="hbtn" id="btnCloudSettings" title="クラウド同期設定">⚙ 設定</button>
@@ -369,6 +398,23 @@ textarea.fi{resize:vertical;min-height:60px}
           <button class="hbtn" id="btnHistBack">← 一覧へ戻る</button>
           <button class="hbtn primary" id="btnHistRestore">この版に戻す</button>
         </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 入居者マスタの家族の窓（本人指示 2026-12-12） -->
+<div class="modal-overlay" id="famModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="famTitle">
+    <div class="modal-head">
+      <h2 id="famTitle">入居者マスタの家族</h2>
+      <button class="modal-close" id="btnFamClose" aria-label="閉じる">×</button>
+    </div>
+    <div class="modal-body">
+      <div id="famBody"></div>
+      <div class="fam-actions">
+        <button class="hbtn" id="btnFamCancel">閉じる</button>
+        <button class="hbtn primary" id="btnFamDo" disabled>選んだとおりにする</button>
       </div>
     </div>
   </div>
@@ -549,6 +595,10 @@ textarea.fi{resize:vertical;min-height:60px}
         <div class="fg"><label class="fl">続柄</label>
           <input type="text" class="fi" id="pRelation" autocomplete="off" placeholder="例: 父・娘" aria-label="続柄"></div>
       </div>
+      <label class="pf-kp"><input type="checkbox" id="pKp"> キーパーソン（KP）</label>
+      <div class="fg" id="pPhoneRow" hidden><label class="fl" for="pPhone">連絡先（入居者マスタの家族の欄・図には保存しません）</label>
+        <input type="tel" class="fi" id="pPhone" autocomplete="off" inputmode="tel"></div>
+      <p class="pf-hint" id="pFamHint" hidden></p>
       <div class="fg"><label class="fl">メモ</label>
         <textarea class="fi" id="pNote" rows="3" placeholder="病歴・職業など" aria-label="メモ"></textarea></div>
       <div class="fg"><label class="fl">図形内の文字（図形の中に大きく表示）</label>
@@ -1459,6 +1509,15 @@ function drawNode(n) {
     group.add(inner);
   }
 
+  /* キーパーソンの印（入居者マスタの家族の欄の KP・本人指示 2026-12-12）。印の無い人の絵は変えない */
+  if (n.kp) {
+    group.add(new Konva.Text({
+      x: NODE_SIZE / 2 + 2, y: -NODE_SIZE / 2 - 4,
+      text: 'KP', fontSize: 12, fontFamily: NODE_FONT, fontStyle: 'bold',
+      fill: LINE_INK, listening: false
+    }));
+  }
+
   // Label below
   const labelLine = [
     n.relation ? `(${n.relation})` : '',
@@ -2225,6 +2284,7 @@ async function clearAll() {
   setMode({ type: 'select' });
   render();
   showProperties();
+  if (window.GenoFam) window.GenoFam.reset();   // 前の図の直しの印・連絡先を捨てる（geno-fam.js）
 }
 
 /* 「何か描かれているか」の判定。自由線・投げ縄だけの図も “中身あり” として扱う。
@@ -2593,6 +2653,7 @@ function showProperties(opts) {
     if (n.isIP) flags.push('本人(IP)');
     flags.push(n.type === 'male' ? '男性' : n.type === 'female' ? '女性' : '不明');
     $('pInfo').textContent = flags.join(' / ');
+    if (window.GenoFam) window.GenoFam.panel(n);   // キーパーソン・入居者マスタの連絡先（geno-fam.js）
     if (autoFocus) {
       setTimeout(() => {
         // Focus and select the field most likely to be edited:
@@ -2658,6 +2719,7 @@ function bindPropertyInputs() {
       n.relation = $('pRelation').value;
       n.note = $('pNote').value;
       n.inner = $('pInner').value;
+      if ((id === 'pName' || id === 'pRelation') && window.GenoFam) window.GenoFam.edited(n.id);   // 入居者マスタへの直しの候補の既定（geno-fam.js）
       render();
     });
     $(id).addEventListener('focus', () => {
@@ -3479,7 +3541,7 @@ const CloudSync = (function() {
   }
 
   return {
-    thumbRpc, thumbIsAdmin, hasLogin: genoHasLogin_, note: genoNote_,
+    thumbRpc, thumbIsAdmin, hasLogin: genoHasLogin_, note: genoNote_, authLoad: genoAuthLoad_,
     hist, histGet, markRestored,
     // 前の版に戻す（クラウドへの書き込みの列を通す・base は一覧を開いた時の今の版）
     restore: (name, seq, base) => serial(() => syncCall('restore', { name, seq, base })),
@@ -4078,17 +4140,20 @@ async function onDocListChange(e) {
   if (!name) return;
   /* 判定は viewNow（まとめ反映の途中は退避中の本人の図）で行うので、まとめ反映を止めるのは開くと決まった後
      （キャンセルした時にまとめ反映を打ち切らない・2026-10-17 反証レビュー 低3） */
-  if (hasUnsavedChanges()) {
-    if (!(await SUDialog.confirm('保存していない変更があります。破棄して「' + name + '」を開きますか？'))) return;
-    clearDraft();
-  }
+  const dirty = hasUnsavedChanges();
+  if (dirty && !(await SUDialog.confirm('保存していない変更があります。破棄して「' + name + '」を開きますか？'))) return;
+  if (window.GenoFam && window.GenoFam.unsent()
+      && !(await SUDialog.confirm('入居者マスタへまだ送っていない連絡先の直しがあります（連絡先は図に保存しません）。破棄して「' + name + '」を開きますか？'))) return;
+  if (dirty) clearDraft();   // 2つの確かめが済んでから下書きを消す
   abortSuBackfill();
   loadDoc(name);
 }
 // ページを閉じる・再読み込み: 保存していない変更があればブラウザの確認を出す（下書きはその場で書いておく）
 function onBeforeUnload(e) {
-  if (!hasUnsavedChanges()) return;
-  writeDraftNow();
+  /* 入居者マスタへまだ送っていない連絡先の直し（geno-fam.js・メモリだけ）も、黙って捨てない */
+  const famUnsent = !!(window.GenoFam && window.GenoFam.unsent());
+  if (!hasUnsavedChanges() && !famUnsent) return;
+  if (hasUnsavedChanges()) writeDraftNow();
   e.preventDefault();
   e.returnValue = '';
   return '';
@@ -4103,6 +4168,7 @@ async function saveDoc() {
     $('clientName').focus();
     return;
   }
+  if (window.GenoFam) window.GenoFam.beforeSave();   // 氏名を直した家族の人に入居者マスタとの結び付けの印を残す（geno-fam.js）
   const blockedWhy = CloudSync.blockedWhy(name);
   if (blockedWhy) { await SUDialog.alert(blockedWhy + '\n\nこの名前では保存しません（端末にも保存していません）。'); setSyncStatus('err', blockedWhy); return; }   // 別の方・同姓同名の方の図（指摘2）
   const renamed = loadedFrom !== name;
@@ -4166,6 +4232,7 @@ async function saveDoc() {
      クラウドに同じ名前の版があれば、新旧にかかわらず本人に確かめる印を端末に残す（再読み込み・開き直しでも消えない） */
   if (renamed) CloudSync.markConfirm(name);
   loadedFrom = name;           // 画面の図はこの名前の端末の図になった（次の保存で同じ確認を繰り返さない）
+  if (window.GenoFam) window.GenoFam.onSaved();   // 入居者マスタの家族と違う方を知らせる（geno-fam.js）
   // 入居者マスタ連携：サムネイルを共有キーへ（masterId と氏名の両方をキーにする）
   /* ほかの端末へ絵を送れなかった時（ログインしていない・送れなかった）の知らせは、この保存の知らせ（同期の結果まで）が
      消えた後に出す（統合 0056）。関数が無い（準備前）・送らなかった（氏名だけの保存）時は何も出さない */
@@ -4454,6 +4521,7 @@ const GenoHist = (function () {
     state.selectedId = null; state.selectedType = null;
     render();
     showProperties();
+    if (window.GenoFam) window.GenoFam.reset();   // 戻した版で照らし直す（geno-fam.js）
     let local = true;
     try {
       localStorage.setItem(LS_DOC_PREFIX + name, JSON.stringify(doc));
@@ -4581,6 +4649,7 @@ async function loadDoc(name, opts) {
         state.clientName = '';
         state.doc = makeEmptyDoc();
         $('clientName').value = '';
+        window.GenoFam && window.GenoFam.reset();
         render();
         markClean();
         return;
@@ -4711,12 +4780,15 @@ async function loadDoc(name, opts) {
   render();
   showProperties();
   markClean();   // 読み込んだ図が「保存済み」の基準（下書きも消す）
+  if (window.GenoFam) window.GenoFam.onDoc();   // 入居者マスタの家族の欄を読み直す（geno-fam.js・開いた方の図の時だけ）
   if (copyName) refreshDocList();   // 残した控えを一覧に出す
   flashStatus(`「${name}」を読み込みました`);
 }
 
 async function newDoc() {
   abortSuBackfill();   // まとめ反映の途中なら、先に元の図へ戻す（確認の対象を取り違えない）
+  if (window.GenoFam && window.GenoFam.unsent()
+      && !(await SUDialog.confirm('入居者マスタへまだ送っていない連絡先の直しがあります（連絡先は図に保存しません）。破棄して新規作成しますか？'))) return;
   if (hasAnyContent() &&
     !(await SUDialog.confirm('現在の内容を破棄して新規作成しますか？\n（保存していない変更は失われます）'))) return;
   loadDoc.seq = (loadDoc.seq || 0) + 1;   // 読み込みの途中の図が後から届いても、新規の書きかけを差し替えない（反証レビュー 2026-12-03）
@@ -4735,6 +4807,7 @@ async function newDoc() {
   render();
   showProperties();
   markClean();   // 空の新規が基準（破棄を選んだ＝下書きも消す）
+  if (window.GenoFam) window.GenoFam.onDoc();
 }
 
 async function deleteCurrentDoc() {
@@ -5426,6 +5499,7 @@ async function init() {
   }
   showProperties();
   updateModeStatus();
+  if (window.GenoFam) window.GenoFam.onDoc();   // 開いた方の図なら入居者マスタの家族の欄を読む（geno-fam.js・読込が後で終わればそこでも呼ぶ）
 
   /* 控えの無い家族構成図をまとめて入居者マスタへ反映する（1回だけ・文書は書き換えない）。
      ★loadDoc は非同期（クラウド確認が入ることがある）ので、読み込みが終わってから 1.8 秒後に始める（2026-09-23:
@@ -5508,12 +5582,22 @@ async function init() {
   }
 }
 
+/* 入居者マスタの家族の欄と照らす部品（geno-fam.js・別のファイル）へ、使ってよい物だけを渡す口。
+   この画面の本体は包みの中にあり、外のファイルからは見えないため（図の状態・選んでいる人・描き直し・元に戻す・人を足す・帯の知らせ・
+   図とこの方の結び付け・ログインの部品の読み込みだけ） */
+window.GenoFamHost = Object.freeze({
+  state: () => state, beforeChange, render, currentNode, showProperties, addNode, flashStatus,
+  masterIdFor: suGenoMasterIdFor, authLoad: () => CloudSync.authLoad()
+});
+
 init();
 })();
 </script>
 
 <!-- 現場から不具合を1タップで報告する共有部品（全画面共通・2026-10-04）。画面の動き・保存・印刷には触れない -->
 <!-- 本番の健康（2026-11-14・統合 0088）: 新しい保存先への保存の失敗を種類と理由だけ数えて送る。保存の動きには触れない・読めなくても動く -->
+<script src="geno-fam-calc.js?v=2026-12-12"></script>
+<script src="geno-fam.js?v=2026-12-12.2"></script>
 <script src="su-health.js?v=2026-11-14"></script>
 <script src="su-report.js?v=2026-12-06.2" data-tool="ジェノグラム作成"></script>
 </body>

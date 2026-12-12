@@ -171,7 +171,8 @@ console.log('\n— 6. 画面と紙 —');
     /if\(bad\.length\)\{ setMsg\([^;]*保存していません。'\); return Promise\.resolve\(false\); \}/.test(sc) && /rpc_\('ats_cost_put',\{p_cost:out\}\)/.test(sc) && /noDb_\(e\)\)\{ costCol=false;[^}]*まだ使えません/.test(sc));
   t('ほかの設定を保存しても費用を落とさない', /costs:keepCost\}\)/.test(S) && /mail_url:settings\.mailUrl,costs:settings\.costs\}\)/.test(S));
   t('設定の行に列が無い時は費用を「まだ使えません」と出す', /costCol=!st\[0\]\|\|Object\.prototype\.hasOwnProperty\.call\(st\[0\],'cost_json'\)/.test(S));
-  t('部品の版を上げた', /<script src="ats-calc\.js\?v=2026-12-08\.2"><\/script>/.test(S) && /<link rel="preload" as="script" href="ats-calc\.js\?v=2026-12-08\.2">/.test(S));
+  /* 2026-12-12 仕上げ番の届く帯で ats-calc.js に sbCsv・sbSimilar を足したので、版を 2026-12-12 へ上げた（253ee0d と同じく、版を上げるたびにここも上げる） */
+  t('部品の版を上げた', /<script src="ats-calc\.js\?v=2026-12-12"><\/script>/.test(S) && /<link rel="preload" as="script" href="ats-calc\.js\?v=2026-12-12">/.test(S));
   t('console.log を足していない', !/console\.log/.test(S));
 }
 

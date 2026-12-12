@@ -13,11 +13,12 @@
 <link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
 <link rel="preload" as="script" href="accounts-export.js?v=2026-12-07">
 <link rel="preload" as="script" href="su-qr.js?v=2026-11-08">
-<link rel="preload" as="script" href="accounts-enroll.js?v=2026-12-06.2">
+<link rel="preload" as="script" href="accounts-noemail.js?v=2026-12-12">
+<link rel="preload" as="script" href="accounts-enroll.js?v=2026-12-12">
 <link rel="preload" as="script" href="accounts-mfa.js?v=2026-12-05">
 <link rel="preload" as="script" href="su-mfa-self.js?v=2026-12-08">
-<link rel="preload" as="script" href="accounts-history.js?v=2026-12-06">
-<link rel="preload" as="script" href="accounts.js?v=2026-12-08">
+<link rel="preload" as="script" href="accounts-history.js?v=2026-12-12">
+<link rel="preload" as="script" href="accounts.js?v=2026-12-12">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <!-- /su-preload -->
@@ -52,7 +53,7 @@
   ★「2段階認証を外す」（2026-12-05 本人指示・代表者の決定・accounts-mfa.js・統合 0160）: 管理者が依頼し、依頼した人とも外される人とも別の管理者が承認した時だけ外れる（判定はデータベース）。
 -->
 <link rel="stylesheet" href="su-auth.css?v=2026-09-26">
-<link rel="stylesheet" href="su-enroll.css?v=2026-11-16">
+<link rel="stylesheet" href="su-enroll.css?v=2026-12-12">
 <!-- 見た目の共通の型（画面だけ・印刷は変えない・代表者の決定 2026-11-02） -->
 <link rel="stylesheet" href="su-theme.css?v=2026-12-04">
 <!-- 見出しの「← メニュー」とログイン中の役割の札の見た目（画面だけ・印刷しない・2026-11-12） -->
@@ -84,8 +85,13 @@
     <section class="cd">
       <h2>使える人を追加</h2>
       <p class="muted">追加した人は、その人の Google アカウントで「ログイン」の画面から入れます（初めての時に自動で作られます）。</p>
+      <p class="muted">Google のアカウントを持たない現場の職員は、下の「Google のアカウントが無い」に印を付けて追加し、「端末登録の QR」の招待で本人のスマホから入ってもらいます（事務所が代わりに Google のアカウントを作らなくて済みます）。</p>
+      <div class="fld">
+        <label class="en-chk" for="f-noemail"><input id="f-noemail" type="checkbox"> Google のアカウントが無い（現場だけ・招待の QR で入る）</label>
+        <span class="hint" id="f-noemail-hint" hidden>メールアドレスは要りません。役割は「現場」に決まり、あとから事務所・管理者には変えられません。2段階認証の要る画面（給与など）は使えません。</span>
+      </div>
       <div class="grid2">
-        <div class="fld">
+        <div class="fld" id="f-email-box">
           <label for="f-email">Google のメールアドレス</label>
           <input id="f-email" class="inp" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="例: xxxx@gmail.com">
         </div>
@@ -277,11 +283,12 @@
 <script src="su-gas-auth.js?v=2026-11-17"></script>
 <script src="accounts-export.js?v=2026-12-07"></script>
 <script src="su-qr.js?v=2026-11-08"></script>
-<script src="accounts-enroll.js?v=2026-12-06.2"></script>
+<script src="accounts-noemail.js?v=2026-12-12"></script>
+<script src="accounts-enroll.js?v=2026-12-12"></script>
 <script src="accounts-mfa.js?v=2026-12-05"></script>
 <script src="su-mfa-self.js?v=2026-12-08"></script>
-<script src="accounts-history.js?v=2026-12-06"></script>
-<script src="accounts.js?v=2026-12-08"></script>
+<script src="accounts-history.js?v=2026-12-12"></script>
+<script src="accounts.js?v=2026-12-12"></script>
 <script src="su-shell.js?v=2026-12-06"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>
 </body>

@@ -1022,15 +1022,31 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     E.ctx.setTab_('fields'); await settle();
     t('年数を決めていない時は「期限を過ぎた添付を見る」を押せない', /まだ決めていません/.test(E.els['p-fields'].innerHTML) && /data-act="retain-open" disabled=""/.test(E.els['p-fields'].innerHTML), E.els['p-fields'].innerHTML.slice(-600));
     /* 保存: 競合・正しい保存・崩れた値 */
-    const K = await opened({ rpc: { eq_list: okList(), eq_settings_get: set(), eq_settings_put: (a) => (a.p_rev === 2 ? { ok: false, conflict: true, file_keep_years: 3, rev: 4 } : { ok: true, file_keep_years: a.p_years, rev: a.p_rev + 1 }) } });
+    /* 偽の共通 DB は版と年数を覚え、読み直し（eq_settings_get）でも今の値を返す */
+    let kdb = { file_keep_years: 5, rev: 2 };
+    const K = await opened({ rpc: { eq_list: okList(), eq_settings_get: () => Object.assign({ ok: true, admin: true }, kdb), eq_settings_put: (a) => {
+      if (a.p_rev === 2) { kdb = { file_keep_years: 3, rev: 4 }; return { ok: false, conflict: true, file_keep_years: 3, rev: 4 }; }
+      kdb = { file_keep_years: a.p_years, rev: a.p_rev + 1 }; return { ok: true, file_keep_years: a.p_years, rev: a.p_rev + 1 }; } } });
     K.ctx.setTab_('fields'); await settle();
     K.el('k-years').value = '7';
     const r1 = await K.ctx.saveKeep_();
     t('★他で直されていた時（版が違う）は保存せず、今の年数（3年）に描き直して知らせる', r1 === false && K.ctx.keep.years === 3 && K.ctx.keep.rev === 4 && /他で年数が直されました/.test(K.els['e-msg'].textContent), K.els['e-msg'].textContent);
+    t('★競合の答えに耐用年数が無い時は設定を読み直す（版だけ進めて古い耐用年数で上書きしないため・反証レビュー 2026-12-12）', K.rpcs('eq_settings_get').length >= 2, K.rpcs('eq_settings_get').length);
+    await settle();
+    t('… 読み直しで描き直した後も「他で年数が直されました」の知らせは残る', /他で年数が直されました/.test(K.els['e-msg'].textContent), K.els['e-msg'].textContent);
     K.el('k-years').value = '7';
     const r2 = await K.ctx.saveKeep_();
     const sp = K.rpcs('eq_settings_put').slice(-1)[0];
     t('… 読み直した版で保存すると 7 年になる（送るのは年数と版だけ）', r2 === true && K.ctx.keep.years === 7 && JSON.stringify(sp.args) === JSON.stringify({ p_years: 7, p_rev: 4 }), sp && sp.args);
+    /* ★保存できた時も、答えに耐用年数が無ければ設定を読み直す（耐用年数の窓が古い値と新しい版で開かないため・反証レビュー 2026-12-12） */
+    { let ldb = { file_keep_years: 5, rev: 2, life_years: { aircon: { years: 13, basis: '架空' } } };
+      const L = await opened({ rpc: { eq_list: okList(), eq_settings_get: () => Object.assign({ ok: true, admin: true }, ldb), eq_settings_put: (a) => {
+        ldb = { file_keep_years: a.p_years, rev: a.p_rev + 1, life_years: { aircon: { years: 15, basis: '他で直した' } } }; return { ok: true, file_keep_years: a.p_years, rev: a.p_rev + 1 }; } } });
+      L.ctx.setTab_('fields'); await settle();
+      const g0 = L.rpcs('eq_settings_get').length;
+      L.el('k-years').value = '7';
+      const rk = await L.ctx.saveKeep_(); await settle();
+      t('★保管年数を保存できた後に設定を読み直し、耐用年数の窓には今の値（15・版 3）が入る', rk === true && L.rpcs('eq_settings_get').length === g0 + 1 && L.ctx.keep.life.aircon.years === 15 && L.ctx.keep.rev === 3 && L.ctx.keep.years === 7, [L.rpcs('eq_settings_get').length, L.ctx.keep]); }
     K.el('k-years').value = '';
     const r3 = await K.ctx.saveKeep_();
     t('「決めない」は null で送る', r3 === true && K.rpcs('eq_settings_put').slice(-1)[0].args.p_years === null && K.ctx.keep.years === null);
@@ -1156,6 +1172,102 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     t('今日の日付は送れる', r.ok === true && r.row && r.row.retired_on === '2026-11-03', r.row);
     r = await run('');
     t('空にした時は null を送る（期限を数えなくなる）', r.ok === true && r.row && r.row.retired_on === null, r.row);
+  }
+
+  group('Y. 年間の計画と耐用年数（2026-12-12 本人指示）');
+  {
+    t('タブ「年間の計画」を予定の次に置き、受け皿の区画がある', /id="t-sched"[\s\S]*?id="t-plan" data-tab="plan" aria-controls="p-plan">年間の計画<\/button>\s*<button[^>]*id="t-cost"/.test(HTML) && /<section class="cd" id="p-plan" role="tabpanel" aria-labelledby="t-plan" hidden><\/section>/.test(HTML));
+    t('紙は SUPrint の yplan（A4 横・文字の大きさで収める・押した時だけ作る）', /define\('yplan',\{label:'設備の年間の計画',paper:'A4 landscape'[^}]*root:'#e-print',\s*fit:\{mode:'height',cssVar:'--ep-fs',base:11,min:7/.test(HTML) && /when:function\(\)\{ return ypPrintOn_&&view==='app'; \}/.test(HTML)
+      && /body\.su-print-yplan #e-print\{display:block/.test(HTML));
+    const LIFE = { aircon: { years: 1, basis: '架空の資料 第2版 5ページ' } };
+    const set = (o) => () => Object.assign({ ok: true, file_keep_years: 5, rev: 2, admin: true, life_years: LIFE }, o || {});
+    const P = await opened({ rpc: { eq_list: okList(), eq_settings_get: set() } });
+    P.ctx.setTab_('plan'); await settle();
+    let h = P.els['p-plan'].innerHTML;
+    t('開くと今の年度（2026年度）・12 か月（4月〜3月）と合計の列', /<option value="2026" selected="">2026年度/.test(h) && /<th scope="col" class="num">4月<\/th>[\s\S]*<th scope="col" class="num">3月<\/th><th scope="col" class="num">合計<\/th>/.test(h)
+      && (h.match(/<th scope="col" class="num">\d+月<\/th>/g) || []).length === 12, h.slice(0, 1200));
+    t('点検の予定: 周期6か月の架空エアコンは最後の記録（5/3）から 11月3日に出る', /data-label="11月" class="yp-names"><ul class="yp-ul"><li>3日 架空エアコン<\/li>/.test(h), h.match(/data-label="11月"[^]*?<\/td>/));
+    t('費用: 5月の実績 11,000円・前年度の修理が無いので修理の見込みは 0円', /<tr class="yp-strong"><th scope="row">実績（取り消しを除く全部の記録）<\/th><td data-label="4月" class="num yp-zero">0円<\/td><td data-label="5月" class="num">11,000円<\/td>/.test(h), h.match(/実績（[^]*?<\/tr>/));
+    t('値の無い月（0円・—）には yp-zero の印（iPhone・iPad 縦では隠す）・値のある月には付けない', /<td data-label="4月" class="num yp-zero">0円/.test(h) && /<td data-label="5月" class="num">11,000円/.test(h) && HTML.split('\n').some((l) => l.startsWith('@media (max-width:899px)') && l.includes('.yp-t td.yp-zero{display:none}')));
+    t('更新が近い設備: 購入日 2026-04-10＋1年＝2027-04-10（来年度）と根拠の資料を出す', /2027-04-10/.test(h) && /来年度/.test(h) && /架空の資料 第2版 5ページ/.test(h) && /<h3 id="yp-renew-h">更新が近い設備<\/h3>/.test(h));
+    t('耐用年数は設定の答え（eq_settings_get）を1回だけ読む', P.rpcs('eq_settings_get').length === 1);
+    t('年度・事業所の選びは端末に残さない（残すのはタブだけ）', P.writes.every((w) => w[1] === 'eql_tab' || w[1] === 'eql_menu_due') && P.ls.getItem('eql_tab') === 'plan', P.writes);
+    P.ctx.onChange_({ target: { getAttribute: (k) => (k === 'data-act-change' ? 'yp-fy' : null), value: '2027' } });
+    h = P.els['p-plan'].innerHTML;
+    t('年度を 2027 に変えると、更新の目安（2027-04-10）が「この年度」になる', P.ctx.ypFy === 2027 && /この年度/.test(h) && /<option value="2027" selected="">/.test(h));
+    P.ctx.onChange_({ target: { getAttribute: (k) => (k === 'data-act-change' ? 'yp-kind' : null), value: 'visit' } });
+    t('事業所を訪問に絞ると施設の設備は出ない・知らない値は全部に戻す', P.ctx.ypKind === 'visit' && !/架空エアコン/.test(P.els['p-plan'].innerHTML));
+    P.ctx.onChange_({ target: { getAttribute: (k) => (k === 'data-act-change' ? 'yp-kind' : null), value: 'x<y' } });
+    t('… 知らない値は全部', P.ctx.ypKind === '');
+    const pr = P.ctx.ypPrintDom_().outerHTML;
+    t('紙: 題・施設名と印刷日の印・年度と事業所・月の表・更新の表（名前つき）', /設備の年間の計画/.test(pr) && /data-su-print-head="name date"/.test(pr) && /2027年度（2027-04-01〜2028-03-31）　事業所：全部/.test(pr) && /class="ep-t yp-pt"/.test(pr) && /class="ep-t yp-prt"/.test(pr), pr.slice(0, 800));
+    t('紙: 画面だけのボタン・札（tag）は入れない', !/<button/.test(pr) && !/class="tag/.test(pr));
+    /* 設備が多い時、紙の月の欄は名前を4件まで・年度の前から残る予定は8件まで（残りは「ほか n件」）。画面は全部（2026-12-12 設備40台で紙が3枚になったため） */
+    { const six = Array.from({ length: 6 }, (_, i) => ({ asset_id: 'zz' + i, date: '2026-05-0' + (i + 1) }));
+      const cell = (names) => { const r = P.ctx.ypMonthCell_({ cell: (m) => m.plan }, { plan: six }, names); return typeof r === 'string' ? r : r.outerHTML; };
+      t('紙の月の欄は4件まで出し「ほか 2件」・画面（true）は6件全部', (cell(4).match(/<li>/g) || []).length === 5 && /<li>ほか 2件<\/li>/.test(cell(4)) && (cell(true).match(/<li>/g) || []).length === 6 && !/ほか/.test(cell(true)), cell(4));
+      const nt = (cap) => P.ctx.ypNotes_({ carry: Array.from({ length: 10 }, (_, i) => ({ asset_id: 'zz' + i, due: '2026-01-0' + (i % 9 + 1) })), total: {}, noBought: 0 }, cap)[0];
+      t('紙の年度の前から残る予定は8件まで「・ほか 2件」・画面は10件全部', /10件あります/.test(nt(8)) && /・ほか 2件）/.test(nt(8)) && (nt(8).match(/2026-01-/g) || []).length === 8 && (nt().match(/2026-01-/g) || []).length === 10 && !/ほか/.test(nt()), nt(8)); }
+
+    const O = await opened({ rpc: { eq_list: okList(), eq_settings_get: () => ({ ok: true, file_keep_years: 5, rev: 2, admin: true }) } });
+    O.ctx.setTab_('plan'); await settle();
+    t('★耐用年数の仕組みがまだ無い共通 DB（答えに life_years が無い）: 月の表は出し、更新の欄は「準備中」', /準備中：耐用年数の仕組み/.test(O.els['p-plan'].innerHTML) && /yp-t/.test(O.els['p-plan'].innerHTML));
+    O.ctx.setTab_('fields'); await settle();
+    t('… 項目の設定でも「準備中」で、直すボタンを出さない', /準備中：耐用年数の仕組み/.test(O.els['p-fields'].innerHTML) && !/data-act="life-edit"/.test(O.els['p-fields'].innerHTML) && O.ctx.openLife_() === false);
+    const Z = await opened({ rpc: { eq_list: okList(), eq_settings_get: set({ life_years: {} }) } });
+    Z.ctx.setTab_('plan'); await settle();
+    t('耐用年数を決めていない時は案内と「耐用年数を決める」（項目の設定へ）', /耐用年数をまだ決めていません/.test(Z.els['p-plan'].innerHTML) && /data-tab="fields"[^>]*>耐用年数を決める/.test(Z.els['p-plan'].innerHTML));
+    const Q = await opened({ rpc: { eq_list: okList(), eq_settings_get: () => ({ __error: { code: 'XX000', message: 'boom' } }) } });
+    Q.ctx.setTab_('plan'); await settle();
+    t('読めなかった時は「読み直す」を出す（月の表は出す）', /耐用年数を読み込めませんでした/.test(Q.els['p-plan'].innerHTML) && /data-act="keep-reload"/.test(Q.els['p-plan'].innerHTML) && /yp-t/.test(Q.els['p-plan'].innerHTML));
+    { const pq = Q.ctx.ypPrintDom_().outerHTML;
+      t('★読めなかった時の紙は「読み込めなかったため載せていません」（「決めていない」と書かない・反証レビュー 2026-12-12）', /耐用年数を読み込めなかったため載せていません/.test(pq) && !/耐用年数を決めていないため/.test(pq)); }
+
+    /* 耐用年数を直す（窓・保存・競合・形の確かめ） */
+    let life = { aircon: { years: 13, basis: '架空の資料' }, zzz: { years: 4, basis: '' } };
+    const put = (a) => (a.p_rev === 2 ? { ok: false, conflict: true, life_years: { aircon: { years: 15, basis: '他で直した' } }, file_keep_years: 6, rev: 5 } : (life = a.p_life, { ok: true, life_years: a.p_life, file_keep_years: 6, rev: a.p_rev + 1 }));
+    const S = await opened({ rpc: { eq_list: okList(), eq_settings_get: set({ life_years: life }), eq_life_put: put } });
+    S.ctx.setTab_('fields'); await settle();
+    h = S.els['p-fields'].innerHTML;
+    t('項目の設定: 「耐用年数（設備の種類ごと）」に 10 種類の年数と根拠を並べ、決めていない種類は「決めていない」', /耐用年数（設備の種類ごと）/.test(h) && /data-label="耐用年数" class="num"><div class="v">13年/.test(h) && /架空の資料/.test(h) && (h.match(/決めていない/g) || []).length === 9 && /data-act="life-edit"/.test(h), h.slice(-1500));
+    t('… 耐用年数は保管期間の前に出す', h.indexOf('耐用年数（設備の種類ごと）') < h.indexOf('添付の保管期間'));
+    S.ctx.act_('life-edit', { getAttribute: () => null });
+    const dl = S.els['e-dlg'].innerHTML;
+    t('窓: 10 種類それぞれに年数と根拠の資料の欄（ラベルつき・今の値入り）', (dl.match(/<fieldset class="lf">/g) || []).length === 10 && /<label for="lf-y-0">耐用年数（年）<\/label><input id="lf-y-0" type="text" value="13" inputmode="numeric"/.test(dl) && /<textarea id="lf-b-0" maxlength="500" rows="2">架空の資料<\/textarea>/.test(dl), dl.slice(0, 900));
+    S.ctx.onDlgInput_({ target: { id: 'lf-y-0' } });
+    t('窓: 打つと保存していない入力として扱う（閉じる前に確かめる）', S.ctx.form.dirty === true && S.ctx.closeAsk_('') === false && S.ctx.askFor === '');
+    S.ctx.act_('ask-no', { getAttribute: () => null });
+    S.el('lf-y-0').value = '0';
+    const n0 = S.rpcs('eq_life_put').length;
+    t('範囲の外（0年）は送らず、窓に知らせる', (await S.ctx.saveForm_()) === false && S.rpcs('eq_life_put').length === n0 && /空調の耐用年数は 1〜100/.test(S.els['d-msg'].textContent));
+    S.el('lf-y-0').value = ''; S.el('lf-b-0').value = '根拠だけ';
+    t('根拠だけ（年数が空）は送らない', (await S.ctx.saveForm_()) === false && /根拠の資料だけは残せません/.test(S.els['d-msg'].textContent));
+    S.el('lf-y-0').value = '１５'; S.el('lf-b-0').value = BAD; S.el('lf-y-1').value = '8';
+    const r1 = await S.ctx.saveForm_(); await settle();
+    t('★他で直されていた時（版が違う）は保存せず、今の値と版（5）を取り込んで知らせる', r1 === false && S.ctx.keep.rev === 5 && S.ctx.keep.life.aircon.years === 15 && S.ctx.keep.years === 6 && /他で耐用年数か保管年数が直されました/.test(S.els['d-msg'].textContent));
+    /* ★競合の後に同じ窓で押し直しても、窓を開いた時の版（2）で送るので止まり、他の人の値（15・他で直した）を上書きしない
+       （前はここで読み直した版 5 で通り、古い入力で上書きできていた・反証レビュー 2026-12-12 で試験の期待を改めた） */
+    const rAgain = await S.ctx.saveForm_(); await settle();
+    const lpAgain = S.rpcs('eq_life_put').slice(-1)[0];
+    t('★競合の後に同じ窓で押し直しても保存しない（送る版は窓を開いた時の 2 のまま・今の値は 15 のまま）', rAgain === false && lpAgain.args.p_rev === 2 && S.ctx.keep.life.aircon.years === 15 && S.ctx.keep.life.aircon.basis === '他で直した' && /もう一度「耐用年数を直す」を開いてください/.test(S.els['d-msg'].textContent), lpAgain && lpAgain.args);
+    S.ctx.form.dirty = false; S.ctx.closeDlg_();
+    S.ctx.act_('life-edit', { getAttribute: () => null });
+    t('… 開き直した窓には今の値（15）が入る', /<input id="lf-y-0" type="text" value="15"/.test(S.els['e-dlg'].innerHTML));
+    S.el('lf-y-0').value = '１５'; S.el('lf-b-0').value = BAD; S.el('lf-y-1').value = '8';
+    const r2 = await S.ctx.saveForm_(); await settle();
+    const lp = S.rpcs('eq_life_put').slice(-1)[0];
+    t('… 開き直した窓の版（5）で保存: 年数（全角も読む）と根拠・画面に無い種類（zzz）は今の値のまま送る', r2 === true && lp.args.p_rev === 5 && lp.args.p_life.aircon.years === 15 && lp.args.p_life.aircon.basis === BAD && lp.args.p_life.kitchen.years === 8 && !lp.args.p_life.zzz && S.ctx.form === null && S.toasts.some((x) => /耐用年数を保存しました/.test(x)), lp && lp.args);
+    t('… 保存の後は版を 6 にし、保管年数の保存も同じ版で送れる', S.ctx.keep.rev === 6);
+    h = S.els['p-fields'].innerHTML;
+    S.ctx.setTab_('plan'); await settle();
+    const all = h + S.els['p-plan'].innerHTML + S.ctx.ypPrintDom_().outerHTML;
+    t('★危険な値（根拠の資料）はエスケープして出す', !/<img src=x/.test(all) && !/<script>alert/.test(all) && /&lt;img src=x onerror=alert\(1\)&gt;/.test(all));
+    const R = await opened({ rpc: { eq_list: okList(), eq_settings_get: set(), eq_life_put: () => ({ ok: false, error: 'badvalue' }) } });
+    R.ctx.setTab_('fields'); await settle();
+    R.ctx.openLife_(); R.el('lf-y-0').value = '5';
+    t('共通 DB が形の違いで断った時（badvalue）は窓に知らせて閉じない', (await R.ctx.saveForm_()) === false && /年数は 1〜100 年/.test(R.els['d-msg'].textContent) && R.ctx.form && R.ctx.form.kind === 'life');
+    const N = await opened({ rpc: { eq_list: () => ({ __error: { code: 'PGRST202', message: 'x' } }), eq_settings_get: set() } });
+    t('準備中（eq_list が無い）の時は耐用年数を直せない', N.ctx.openLife_() === false);
   }
 
   say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');

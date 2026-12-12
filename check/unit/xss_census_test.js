@@ -186,6 +186,7 @@ const CENSUS = {
   "accounts.html": [],
   "accounts-export.js": [],
   "accounts-enroll.js": [],   // 端末登録の QR（2026-11-08）: 代入なし（textContent と createElementNS だけ）
+  "accounts-noemail.js": [],  // Google のアカウントが無い現場の職員の代わりの住所（2026-12-12）: 代入なし（文字を返すだけ）
   "accounts-mfa.js": [],   // 2段階認証を外す（2026-12-05）: 代入なし（textContent と replaceChildren だけ）
   "accounts-history.js": [],   // 取り消しと2段階認証の記録（2026-12-06）: 代入なし（textContent と replaceChildren だけ）
   "help-start.js": [],   // 最初の30分で覚える5つ（2026-12-09）: 代入なし（textContent・hidden・属性だけ）
@@ -200,6 +201,7 @@ const CENSUS = {
   "accounts.js": [],
   "app-access.html": [],
   "app-access.js": [],
+  "admission-kpi-calc.js": [],   // 段階ごとの集計（経路別・2026-12-12）: 代入なし（HTML の文字列を返すだけ・値は esc を通す）
   "admission-flow.html": [
     [E, "$('lgrp').innerHTML = defs.map(function (d) { var on = (listGroup === d[0]); return '<button type=\"button\" data-g=\"' + d[0] + '\" class=\"' + (on ? 'on' : '') + '\" aria-pressed=\"' + (on ? 'true' : 'false') + '\">' + esc(d[1]) + '<b>' + n[d[0]] + '</b></button>'; }).join('')"],
     [N, "$('sumbar').innerHTML = fpill('month', '今月の問い合わせ', inThisMonth) + fpill('working', '進行中', working) + fpill('movein', '今月入居予定', moveThisMonth) + fpill('nudge', '連絡待ち', nudgeAll, 'border-color:#ffcc80') + fpill('over', '期限超過', overAll, 'border-color:#f5c6c0') + (listFilter ? '<button class=\"pill f\" id=\"clearF\" type=\"button\">✕ しぼりこみを解除</button>' : '') + (delCount ? '<button class=\"pill\" id=\"toggleDel\" type=\"button\" style=\"cursor:pointer\">' + (showDeleted ? '削除済みを隠す' : '削除済みも表示 (' + delCount + ')') + '</button>' : '') + (canUndo() ? '<button class=\"pill\" id=\"undoBtn\" type=\"button\" style=\"cursor:pointer\">↩ 元に戻す</button>' : '')"],   /* 件数と固定のボタン */
@@ -216,9 +218,16 @@ const CENSUS = {
     [E, "$('msBody').innerHTML = '<p style=\"font-size:0.84375rem\">以下の内容で入居者マスタに<b>新規登録</b>します。登録後の変更はマスタ側で行ってください。</p>' + '<table>' + rows.join('') + '</table>' + '<div class=\"fld\" style=\"max-width:16em\"><label for=\"msAdm\">入居日（予定）</label>' + dateCellHtml('msAdm', '', adm, '入居日（予定）') + '</div>' + '<p class=\"note warn\"><b>登録するとその方は週間計画・デイ利用表に「入居済」として出ます。</b>' + '入居者マスタには「入居前」という区別がないためです。入居日より前に登録する場合は、登録後に' + '<a href=\"care-schedule.html\">週間計画</a>でその方を開き「入居前」を押してください。</p>' + (undone.length ? '<p class=\"note warn\">未完了の連携タスクが ' + undone.length + ' 件あります（登録は可能です。未完了の一覧はマスタの「入居までの経過」欄に注記されます）。</p>' : '')"],
     [E, "box.innerHTML = renderPrintSheet(c)"],
     [F, "box.innerHTML = ''"],
+    [F, "out.innerHTML = '<p class=\"note err\">段階ごとの集計の部品を読み込めませんでした。画面を読み込み直してください（下の集計はそのまま使えます）。</p>'"],   /* 段階ごとの集計（経路別）の断りの文・2026-12-12 */
+    [F, "out.innerHTML = '<p class=\"note warn\">始めの日と終わりの日を選んでください（始めの日は終わりの日と同じか前にします）。</p>'"],
+    [E, "out.innerHTML = (sum.rows.length ? K.renderTables(sum) : '<p class=\"empty\" style=\"padding:8px 0\">この期間に問い合わせのあった案件はありません。</p>') + '<ul class=\"akp-notes\">' + K.notes(sum).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'"],   /* 経路の名前と数は admission-kpi-calc.js の renderTables が esc を通す・注記は esc・氏名は持たない */
+    [E, "box.innerHTML = '<div class=\"pk-hd\"><div class=\"pk-t\">入居申込・調整 段階ごとの集計（経路別）</div>' + '<span class=\"su-print-head\" data-su-print-head=\"name date\"></span></div>' + '<p class=\"pk-per\">期間：' + esc(r.label) + '（問い合わせの日）・' + esc(sum.total.n[0]) + '件</p>' + (sum.rows.length ? K.renderTables(sum) : '<p>この期間に問い合わせのあった案件はありません。</p>') + '<ul class=\"akp-notes\">' + K.notes(sum).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'"],   /* 集計の紙（同じ組み立て・氏名は持たない） */
+    [E, "$('akpRange').innerHTML = '<span class=\"akp-d\">' + dateCellHtml('akpFrom', 'aria-label=\"期間の始めの日\"', '', '期間の始めの日') + '</span>' + '<span class=\"akp-sep\">〜</span><span class=\"akp-d\">' + dateCellHtml('akpTo', 'aria-label=\"期間の終わりの日\"', '', '期間の終わりの日') + '</span>'"],   /* 期間の日付の欄（固定の文と dateCellHtml だけ・dateCellHtml は値を esc する） */
+    [F, "box.innerHTML = ''"],
     [E, "$('kpiBox').innerHTML = h"],
     [E, "$('syncBody').innerHTML = '<dl class=\"kv\">' + '<dt>台帳の同期先</dt><dd>' + (t.endpoint ? '設定済み（入居申込・調整の専用サーバー）' : AF_LIVE ? '—' : '<span style=\"color:var(--err)\">未設定</span>') + '</dd>' + '<dt>入居者マスタ</dt><dd>' + (m.url ? '設定済み' : AF_MLIVE ? '—' : '<span style=\"color:var(--err)\">未設定</span>') + '</dd>' + '<dt>状態</dt><dd>' + esc($('syncChip').textContent) + (dirty ? '（未送信の変更あり・<a href=\"unsent.html\">未送信の一覧</a>）' : '') + '</dd>' + '<dt>案件</dt><dd>' + DB.candidates.filter(function (c) { return !c.deleted; }).length + '件（削除済み ' + DB.candidates.filter(function (c) { return c.deleted; }).length + '件）</dd>' + (afIsAdmin_ ? '<dt>サーバー版</dt><dd>' + (caps ? esc(asStr(caps.codeVersion) || '不明') : '<span style=\"color:var(--g6)\">未確認</span>') + ' <button class=\"btn sm\" id=\"syPing\" type=\"button\">確認する</button></dd>' + '<dt>サーバーの防御</dt><dd>' + (caps ? esc(asArr(caps.guards).join('・') || 'なし') : '—') + '</dd>' : '<dt>サーバー</dt><dd>' + (caps ? '確認済み' : '<span style=\"color:var(--g6)\">未確認</span>') + ' <button class=\"btn sm\" id=\"syPing\" type=\"button\">確認する</button></dd>') + '</dl>' + (caps && !serverOk ? '<p class=\"note err\">🛑 <b>接続先が入居申込・調整の専用サーバーではありません</b>（応答した名札: ' + esc(asStr(caps.server) || '不明') + '）。<a href=\"connection-settings.html\">接続設定</a>の「入居申込・調整」に、' + '入居申込・調整用に作った Google の受け口の URL が入っているか確認してください。このまま保存すると、相談者の情報が別の置き場へ書き込まれます。</p>' : '') + (caps && serverOk && !guardOk ? (afIsAdmin_ ? '<p class=\"note err\">⚠️ サーバー側の消失ガード（admwipe）が有効になっていません。Apps Script でコードを保存しただけになっていないか確認してください（デプロイ → デプロイを管理 → 鉛筆 → バージョン「新バージョン」→ デプロイ）。</p>' : '<p class=\"note err\">⚠️ サーバーの守りの設定が済んでいません。管理者に伝えてください。</p>') : '') + '<p class=\"note\">接続先の設定は <a href=\"connection-settings.html\">接続設定</a> で行います（このアプリはそこで入れた値を読むだけです）。</p>' + '<h2 style=\"font-size:0.9375rem;margin:12px 0 6px\">端末のバックアップ</h2>' + '<dl class=\"kv\">' + '<dt>いまの保存</dt><dd>' + (cu ? cu.n + '件（' + esc(fmtDt(cu.at)) + '）' : 'なし') + '</dd>' + '<dt>1世代前</dt><dd>' + (b1 ? b1.n + '件（' + esc(fmtDt(b1.at)) + '）<button class=\"btn sm\" id=\"syR1\" type=\"button\" style=\"margin-left:6px\">復元</button>' : 'なし') + '</dd>' + '<dt>2世代前</dt><dd>' + (b2 ? b2.n + '件（' + esc(fmtDt(b2.at)) + '）<button class=\"btn sm\" id=\"syR2\" type=\"button\" style=\"margin-left:6px\">復元</button>' : 'なし') + '</dd>' + (bd ? '<dt>合わせる前の控え</dt><dd>' + bd.n + '件（' + esc(fmtDt(bd.at)) + '）<button class=\"btn sm\" id=\"syRD\" type=\"button\" style=\"margin-left:6px\">復元</button><button class=\"btn sm\" id=\"syRDdel\" type=\"button\" style=\"margin-left:6px\">消す</button></dd>' : '') + '</dl>' + '<div class=\"btn-row\" style=\"justify-content:flex-start\">' + '<button class=\"btn sm\" id=\"syExport\" type=\"button\">⬇️ 控えのファイルに書き出す</button>' + '<button class=\"btn sm\" id=\"syImport\" type=\"button\">⬆️ 控えのファイルから取り込む</button></div>' + '<p class=\"note\">書き出したファイルには合言葉は含まれません。取り込みは<b>置き換えではなく統合</b>です（今ある案件は消えません）。</p>' + (afIsAdmin_ ? '<h2 style=\"font-size:0.9375rem;margin:12px 0 6px\">Google ドライブに残っている書類</h2><div id=\"syDrv\">' + afDrvHtml_() + '</div>' : '')"],
-    [E, "el.innerHTML = afDrvHtml_()"]   /* Google ドライブに残っている書類（書類名・案件名・断りの文は esc を通す・2026-12-07） */
+    [E, "el.innerHTML = afDrvHtml_()"],   /* Google ドライブに残っている書類（書類名・案件名・断りの文は esc を通す・2026-12-07） */
+    [E, "box.innerHTML = '<p class=\"note\">1件ずつ「どうする」を選んでから押してください。同じ番号の案件がある行・似ている今の案件がある行は、初めは「もうある（足さない）」にしています。' + '「新しく足す」の案件だけを台帳に足し、保存が終わると仕上げ番の窓が閉じます。</p>' + '<div class=\"sb-scroll\"><table><thead><tr><th>番号</th><th>氏名</th><th>段階</th><th>似ている今の案件</th><th>どうする</th></tr></thead><tbody>' + s.rows.map(function (r, i) { var c = r.cand, sim = r.similar.map(function (d) { return esc(d.name || '（氏名なし）') + '（' + esc(stageLabel(d.stage)) + '）'; }); if (r.inDb) sim.unshift('同じ番号の案件がもう台帳にあります'); if (r.inDel) sim.splice(1, 0, '消した案件です'); if (r.prev >= 0) sim.push('上の行と同じ方かもしれません（' + esc(r.prev + 1) + '番）'); return '<tr><td>' + esc(i + 1) + '</td><td>' + esc(c.name || '（氏名なし）') + (c.kana ? '<br><span class=\"sb-kana\">' + esc(c.kana) + '</span>' : '') + '</td>' + '<td>' + esc(stageLabel(c.stage)) + (c.stageDates && c.stageDates.inquiry ? '<br>' + esc(c.stageDates.inquiry) : '') + '</td>' + '<td>' + (sim.length ? sim.join('<br>') : 'ありません') + '</td>' + '<td><select data-sbc=\"' + esc(i) + '\" aria-label=\"' + esc((i + 1) + '番の案件をどうするか') + '\">' + afSbOptions_(r).map(function (k) { return '<option value=\"' + esc(k) + '\"' + (r.choice === k ? ' selected' : '') + '>' + esc(AF_SB_CHOICE[k]) + '</option>'; }).join('') + '</select></td></tr>'; }).join('') + '</tbody></table></div>'"]   /* 仕上げ番から届いた入居相談の一覧（氏名・ふりがな・段階・似ている案件の氏名・番号は esc を通す・2026-12-12） */
   ],
   "ats-calc.js": [],
   "ats.html": [
@@ -421,6 +430,7 @@ const CENSUS = {
     [E, "box.innerHTML=h+measuresHtml_()"],   /* 提出の期限の欄の下に再発防止策の期限切れ・見直しの時期（2026-12-07）。氏名・策の文・担当・日付は esc、決まった文は固定 */
     [F, "body.innerHTML='<p class=\"as-none\">読み込んでいます…</p>'"],
     [F, "body.innerHTML='<div class=\"due-ngrow\"><p class=\"due-ng\">事故報告書を読めなかったため、集計できません。読み直してください。</p><button type=\"button\" class=\"btn sm\" data-act=\"due-reload\">読み直す</button></div>'"],
+    [E, "body.innerHTML=C.periodHtml(C.periodStats(chains,perFrom,perTo,statsOpts_()))"],   /* 期間のまとめの表（2026-12-09・calc の periodHtml が選択肢の名前と件数を esc） */
     [E, "body.innerHTML=C.statsHtml(C.monthStats(chains,statsYm,statsOpts_()))"],   /* 集計の表（calc の statsHtml が選択肢の名前と件数を esc） */
     [E, "if(p) p.innerHTML=statsPrintHtml_()"],   /* 集計の紙（固定の印の枠＋statsHtml） */
     [F, "if(p) p.innerHTML=''"]
@@ -436,6 +446,21 @@ const CENSUS = {
     [E, "box.innerHTML = h + '<p class=\"yr-note\">反映待ちはありません。</p>'"],
     [E, "box.innerHTML = h"],
     [E, "if (b && st && st.cur) b.innerHTML = alertHtml(st.cur)"]   /* 知らせの印（文・元・住所は esc を通す・住所は pmda の決まった形だけ） */
+  ],
+  "geno-fam-calc.js": [],
+  "rm-genofam.js": [   /* 家族構成図からの直しの候補（2026-12-12）。氏名・続柄・連絡先・理由は esc を通す */
+    [F, "if (b) b.innerHTML = ''"],
+    [F, "el('gfmBody').innerHTML = ''"],
+    [E, "box.innerHTML = h + '<p class=\"yr-note\">読み込んでいます…</p>'"],
+    [E, "box.innerHTML = h"],
+    [E, "box.innerHTML = h"]
+  ],
+  "geno-fam.js": [   /* 家族構成図の「入居者マスタの家族」の窓（2026-12-12）。氏名・続柄・連絡先・日時は esc を通す */
+    [F, "box.innerHTML = '<p class=\"fam-note\">この図では使えません。</p>'"],
+    [F, "box.innerHTML = '<p class=\"fam-note\">入居者マスタの家族の欄を読んでいます…</p>'"],
+    [F, "box.innerHTML = '<p class=\"fam-note\">入居者マスタの家族の欄を読めませんでした。通信とログインを確かめて、図を開き直してください（図はこのまま使えます）。</p>'"],
+    [F, "box.innerHTML = '<p class=\"fam-note\">図を読み込んでいます。少し待ってから開き直してください。</p>'"],
+    [E, "box.innerHTML = h.join('')"]
   ],
   "hospital-visit.html": [
     [F, "g.innerHTML='<h2>この画面は事務所のパソコンで使います</h2><p>この端末は「現場」として設定されているため、受診連絡は開きません。</p><p><a class=\"btn\" href=\"index.html\">メニューへ戻る</a></p>'"],
@@ -603,21 +628,26 @@ const CENSUS = {
   ],
   "resident-master.html": [],
   /* 2026-11-13 に画面のスクリプトを resident-master.js へ移した（代入の一覧はそのまま移した・HTML に残した判定の区間には代入が無い） */
-  "resident-master.js": [
+  /* 2026-12-12 に resident-master.js を13の部品へ分けた（並びも中身も変えずに移した）。代入の行は区分・注記を変えずに、実際に入った部品へ載せ直した */
+  "resident-master-core.js": [
     [E, "gb.innerHTML=html"],   // 家族構成図の枠: ほかの端末から届いた絵（JPEG の data URL だけ）を esc を通して img に入れる（統合 0056）
     [E, "box.innerHTML=items.map(function(a){ return '<a href=\"'+esc(a.href)+'\" target=\"_blank\" rel=\"noopener\">'+ '<span class=\"ai\" aria-hidden=\"true\">'+esc(a.ic)+'</span>'+ '<span class=\"at\"><span>'+esc(facFill(a.name))+'</span><span class=\"ad\">'+esc(facFill(a.desc))+'</span></span></a>'; }).join('')"],
     [F, "if(!vma) box.innerHTML+='<p class=\"applead\" style=\"margin:4px 0 0\">訪問診療アプリは「☁️同期設定」でURLを登録すると表示されます。</p>'"],
     [E, "box.innerHTML=revHtml()"],   // 収支の見通し（2026-11-07）: 氏名・介護度・予定の名前・知らせの文は esc、金額は数だけ（RevenueCalc.yen）
-    [F, "else box.innerHTML='<div class=\"empty\">写真つき一覧の部品を読み込めませんでした。ページを読み込み直してください</div>'"],   // 写真つき一覧の部品が読めない時（2026-12-02）
     [E, "box.innerHTML=mealHtml(q)"],
     [E, "box.innerHTML=mfHtml()"],
+    [F, "else box.innerHTML='<div class=\"empty\">写真つき一覧の部品を読み込めませんでした。ページを読み込み直してください</div>'"],   // 写真つき一覧の部品が読めない時（2026-12-02）
     [F, "box.innerHTML='<div class=\"empty\">'+(roster.length?'該当する入居者がいません':'入居者がいません。「同期設定」でURLを設定するか「新規」で登録してください')+'</div>'"],
     [E, "box.innerHTML=html"],
-    [E, "$('revMain').innerHTML=r.main"],   // 収支の見通しの数字の部分だけを差し替える（中身は revHtml と同じ）
-    [E, "if(ll) ll.innerHTML=revLimLineText_(r.o.L)"],   // 収支の見通しの限度額の行（介護度の名前は esc・単位は数だけ）
+  ],
+  "resident-master-sheets.js": [
+  ],
+  "resident-master-meds.js": [
     [E, "a.innerHTML=esc(st.msg||'')+(st.login ? ' <a href=\"login.html?next=resident-master.html\" target=\"_blank\" rel=\"noopener\">ログイン画面を開く（別のタブ）</a>'+ '<br>ログインしたら、この小窓の「🔄 もう一度確かめる」を押してください。' : '')"],
     [E, "$('msScroll').innerHTML='<table class=\"ms-tbl\"><thead><tr><th>居室</th><th>氏名</th><th>時間帯（定期薬から）</th>'+ '<th>確認が必要な行・読み取れない行</th><th>care-log の今</th><th>差分</th></tr></thead><tbody id=\"msBody\">'+ msRows.map(msRowHtml_).join('')+'</tbody></table>'"],
     [N, "cell.innerHTML=msDfHtml_(row, d)"],   /* 決まった表（MED_SLOT_LBL）の時間帯の名前だけ */
+  ],
+  "resident-master-medcand.js": [
     [E, "bar.innerHTML=show?('<button type=\"button\" class=\"mc-open\" id=\"mcOpen\"'+(n?'':' disabled')+'>💊 薬の変更候補（'+n+'件）</button>'+ (note?'<span class=\"mc-note\">'+esc(note)+'</span>':'')):''"],
     [E, "if(dm.innerHTML!==want) dm.innerHTML=want"],
     [F, "$('mcListBox').innerHTML=''"],
@@ -630,13 +660,19 @@ const CENSUS = {
     [E, "$('mcWork').innerHTML=mcBulk?mcBulkHtml_():(mcCur?mcWorkHtml_():'<p class=\"mc-empty\">左の一覧から候補を選んでください。</p>')"],
     [E, "if(dv) dv.innerHTML=mcDiffHtml_()"],
     [E, "if(dv) dv.innerHTML=mcDiffHtml_()"],
+  ],
+  "resident-master-yakujo.js": [
     [F, "$('yjBody').innerHTML=''"],
     [F, "$('yjBody').innerHTML=''"],
     [F, "box.innerHTML=''"],
     [E, "box.innerHTML=h"],
+  ],
+  "resident-master-yjphoto.js": [
     [F, "b.innerHTML=''"],
     [E, "b.innerHTML=h"],
     [F, "if(b) b.innerHTML=''"],
+  ],
+  "resident-master-detail.js": [
     [F, "$('viewBox').innerHTML='<div class=\"loading\">読み込み中…</div>'"],
     [F, "$('viewBox').innerHTML='<div class=\"empty\">同期設定のURLが未設定です</div>'"],
     [E, "$('viewBox').innerHTML='<div class=\"empty\">取得に失敗しました: '+esc(e&&e.gone?String(e.message||''):rmErrWords_(e,'この方の取得'))+ (e&&e.gone?'':'<div style=\"margin-top:12px\"><button class=\"btn btn-sec\" id=\"viewRetry\" type=\"button\">🔄 もう一度読み込む</button></div>'+ '<div style=\"margin-top:8px;font-size:0.8125rem;color:var(--g6)\">混み合う時間帯は、どなたかの保存が終わるまで数十秒かかることがあります。</div>')+ '</div>'"],
@@ -651,21 +687,27 @@ const CENSUS = {
     [N, "out.innerHTML='<p class=\"muted\">点検を中止しました（'+i+' / '+targets.length+' 名まで読み取り。1文字も書いていません）。</p>'"],
     [N, "out.innerHTML='<p class=\"muted\">点検中… '+i+' / '+targets.length+' 名</p>' +'<button class=\"btn btn-gray\" type=\"button\" id=\"medsAuditStopBtn\">中止</button>'"],
     [E, "out.innerHTML=h+'</div>'"],
+  ],
+  "resident-master-yjreview.js": [
     [E, "if(el&&el.getAttribute('data-id')===id) el.innerHTML=yjlHtml_(r.rows)"],
+    [F, "el.innerHTML=''"],
     /* 薬情の見直し（2026-11-11）: 印（yrMarkHtml_）と一覧（yrPaint_）の外からの値は全部 esc を通す */
     [E, "el.innerHTML=yrMarkHtml_(id, yjlMem.rows)"],
-    [E, "box.innerHTML=h"],
-    [E, "box.innerHTML='<p class=\"yr-note\" role=\"alert\">読み込めませんでした：'+esc(A.err)+'</p>'"],
     [F, "box.innerHTML='<p class=\"yr-note\" role=\"status\">読み込んでいます…</p>'"],
-    [F, "el.innerHTML=''"],
-    [F, "if(b) b.innerHTML=''"],
+    [E, "box.innerHTML='<p class=\"yr-note\" role=\"alert\">読み込めませんでした：'+esc(A.err)+'</p>'"],
+    [E, "box.innerHTML=h"],
     [F, "$('yrBody').innerHTML=''"],
+    [F, "if(b) b.innerHTML=''"],
     [F, "if(sl) sl.innerHTML=''"],
+  ],
+  "resident-master-view.js": [
     [F, "b.innerHTML=''"],
     [E, "$('wisheet').innerHTML=wiHtml_(curResident)"],
     [F, "nav.innerHTML=''"],
     [E, "nav.innerHTML=secs.map(function(s,i){ return '<button type=\"button\" data-vgo=\"'+i+'\">'+esc(viewSecName_(s))+'</button>'; }).join('')+ '<button type=\"button\" class=\"all\" data-vall=\"open\">すべて開く</button>'+ '<button type=\"button\" class=\"all\" data-vall=\"fold\">すべてたたむ</button>'"],
     [E, "$('viewBox').innerHTML=glanceHtml_(r)+h"],
+  ],
+  "resident-master-edit.js": [
     [E, "$('editBox').innerHTML=h"],
     [N, "box.insertAdjacentHTML('beforeend',bfDisRowsEdit([{}],n))"],   /* 空の既往歴の行（[{}]）と行の番号だけ */
     [F, "bar.innerHTML=''"],
@@ -681,16 +723,24 @@ const CENSUS = {
     [E, "box.innerHTML=h"],
     [E, "box.innerHTML=h"],
     [E, "box.innerHTML=h"],
+  ],
+  "resident-master-revenue.js": [
+    [E, "$('revMain').innerHTML=r.main"],   // 収支の見通しの数字の部分だけを差し替える（中身は revHtml と同じ）
+    [E, "if(ll) ll.innerHTML=revLimLineText_(r.o.L)"],   // 収支の見通しの限度額の行（介護度の名前は esc・単位は数だけ）
+  ],
+  "resident-master-a4.js": [
     [E, "if(e.getAttribute('data-du-id')===key)e.innerHTML=html"],
     [F, "box.innerHTML=''"],
     [E, "$('a4sheet').innerHTML=h"],
     [F, "if(b)b.innerHTML=''"],
+  ],
+  "resident-master-boot.js": [
     [F, "$('bulkScroll').innerHTML='<div class=\"loading\">読み込み中…</div>'"],
     [F, "$('bulkScroll').innerHTML='<div class=\"empty\">対象の方がいません</div>'"],
     [E, "$('bulkScroll').innerHTML='<div class=\"empty\">取得に失敗しました: '+esc(rmErrWords_(e,'一括編集の読み込み'))+'</div>'"],
     [N, "$('bulkTabs').innerHTML=BULK_GROUPS.map(function(g){ return '<button class=\"chip'+(g[0]===bulkGroup?' on':'')+'\" type=\"button\" data-bg=\"'+esc(g[0])+'\">'+esc(g[1])+'</button>'; }).join('')"],
     [E, "$('bulkScroll').innerHTML=h"],
-    [E, "$('nameWarnBody').innerHTML= '<p>次の <b>'+nmv.keyChanged.length+'名</b> の氏名を、スペースではなく<b>文字そのもの</b>を変えます。</p>'+ '<div class=\"nw-names\">'+names+'</div>'+ (nmv.dup.length?('<p class=\"nw-danger\"><b>⚠️ 直した後に同姓同名になります: '+esc(nmv.dup.join('・'))+'</b><br>'+ '同姓同名の方は、家族構成図や体重の最新値が同じ方のものとして扱われます。</p>'):'')+ '<p class=\"nw-danger\"><b>1. デイ利用日が、紙の上で誤って読まれることがあります（いちばん重い）</b><br>'+ 'A4様式・詳細画面の印刷・フェイスシートで「▲ 未確認」になります。'+ '<b>週間計画側の記録が利用者Noで紐づいていない方は「未確認」ではなく【空欄】</b>になり、'+ '紙の上で「デイ利用なし」と読まれます。この様式は救急搬送先や処方と同じ紙で'+ '<b>外部（居宅・病院）へ渡ります</b>。<br>'+ '→ <b>印刷の前に、週間計画アプリでも同じ氏名に直してください。</b></p>'+ '<p>スペースの調整と違い、文字が変わると次のことも起きます（<b>エラーは出ません。「無い」ように見えるだけです</b>）。</p>'+ '<ol>'+ '<li><b>排泄ケア記録のマスタ連携が止まります。</b>以後この方をマスタで入院・退去にしても届かず、'+ '居室・ふりがな・介護度も更新されません。<b>自然には戻りません</b>'+ '（排泄ケア記録で氏名を揃えるか「表記ゆれ確認済み」にすると戻ります）</li>'+ '<li><b>家族構成図</b>が「未作成」になります（図そのものは消えていません。'+ 'ジェノグラムで新しい氏名で保存し直すと戻ります）</li>'+ '<li><b>支援経過の取込</b>が見送られます（元のスプレッドシートの氏名も直してください）</li>'+ '<li><b>申送ビューア</b>で居室が出ず、五十音の並びが変わります</li>'+ '<li><b>体重の最新値</b>が古い値に戻ります（体重管理アプリ側が利用者Noで紐づいていない方だけ）</li>'+ '</ol>'+ '<p class=\"muted\">週間計画・ワークスケジュールの表示は自動では変わりません（旧表記のまま残ります）。'+ '週間計画側に利用者Noで紐づいていない行があると、予定ゼロの行が新しく作られることがあります。</p>'"]
+    [E, "$('nameWarnBody').innerHTML= '<p>次の <b>'+nmv.keyChanged.length+'名</b> の氏名を、スペースではなく<b>文字そのもの</b>を変えます。</p>'+ '<div class=\"nw-names\">'+names+'</div>'+ (nmv.dup.length?('<p class=\"nw-danger\"><b>⚠️ 直した後に同姓同名になります: '+esc(nmv.dup.join('・'))+'</b><br>'+ '同姓同名の方は、家族構成図や体重の最新値が同じ方のものとして扱われます。</p>'):'')+ '<p class=\"nw-danger\"><b>1. デイ利用日が、紙の上で誤って読まれることがあります（いちばん重い）</b><br>'+ 'A4様式・詳細画面の印刷・フェイスシートで「▲ 未確認」になります。'+ '<b>週間計画側の記録が利用者Noで紐づいていない方は「未確認」ではなく【空欄】</b>になり、'+ '紙の上で「デイ利用なし」と読まれます。この様式は救急搬送先や処方と同じ紙で'+ '<b>外部（居宅・病院）へ渡ります</b>。<br>'+ '→ <b>印刷の前に、週間計画アプリでも同じ氏名に直してください。</b></p>'+ '<p>スペースの調整と違い、文字が変わると次のことも起きます（<b>エラーは出ません。「無い」ように見えるだけです</b>）。</p>'+ '<ol>'+ '<li><b>排泄ケア記録のマスタ連携が止まります。</b>以後この方をマスタで入院・退去にしても届かず、'+ '居室・ふりがな・介護度も更新されません。<b>自然には戻りません</b>'+ '（排泄ケア記録で氏名を揃えるか「表記ゆれ確認済み」にすると戻ります）</li>'+ '<li><b>家族構成図</b>が「未作成」になります（図そのものは消えていません。'+ 'ジェノグラムで新しい氏名で保存し直すと戻ります）</li>'+ '<li><b>支援経過の取込</b>が見送られます（元のスプレッドシートの氏名も直してください）</li>'+ '<li><b>申送ビューア</b>で居室が出ず、五十音の並びが変わります</li>'+ '<li><b>体重の最新値</b>が古い値に戻ります（体重管理アプリ側が利用者Noで紐づいていない方だけ）</li>'+ '</ol>'+ '<p class=\"muted\">週間計画・ワークスケジュールの表示は自動では変わりません（旧表記のまま残ります）。'+ '週間計画側に利用者Noで紐づいていない行があると、予定ゼロの行が新しく作られることがあります。</p>'"],
   ],
   "shadow-check.html": [],
   "shadow-check.js": [],
@@ -787,6 +837,7 @@ const CENSUS = {
   "su-health-calc.js": [],   /* 判定の純関数・画面に入れない（2026-11-14） */
   "su-health.js": [],        /* 保存の失敗を数えて送るだけ・画面に入れない（2026-11-14） */
   "su-help-send.js": [],     /* 使い方で探した回数を送るだけ・画面に入れない（2026-12-06） */
+  "su-sb-link.js": [],      /* 仕上げ番から届いた件数の帯（文字は textContent で入れる・2026-12-12） */
   "su-silent.js": [],        /* 空だった catch の回数を数えて送るだけ・画面に入れない（2026-12-05） */
   "su-health-badge.js": [],  /* 札の文は数と時間を textContent で入れる（2026-11-14） */
   "su-weight-shadow.js": [],

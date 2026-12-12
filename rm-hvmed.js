@@ -7,7 +7,7 @@
  *  - 反映・見送りができるのは、管理者が「アプリの使える人」の「薬の見直し」で許した方（看護職・薬剤師）と管理者だけ（受け口と共通 DB が確かめる）
  *  - 事務所PCで事務所・管理者としてログインしている時だけ出す。現場の端末では読まない・出さない
  *  - 読んだ候補・定期薬はメモリだけ（端末に残さない）。端末の用途が変わった時（devGen）は捨てる
- * resident-master.js の部品（$・esc・toast・devGen・apiPostRaw・apiGetRetry・rmAccessToken_ など）を使う。resident-master.js の後に読む。
+ * 入居者マスタの画面の部品（resident-master-*.js）の名前（$・esc・toast・devGen・apiPostRaw・apiGetRetry・rmAccessToken_ など）を使う。最後の部品（resident-master-boot.js）の後に読む。
  */
 (function () {
   'use strict';

@@ -519,10 +519,10 @@ const rpcs = (h, n) => h.calls.filter((c) => c.rpc === n);
     t('用途が変わった時は窓と中身を捨てる', h.els.hvmBody.innerHTML === '' && !h.els.mHvMed.classList.contains('on') && h.els.hvmOpen.hidden === true);
   }
   {
-    const RMJ = fs.readFileSync(path.join(ROOT, 'resident-master.js'), 'utf8');
+    const RMJ = require('../master-page.cjs').masterJs();   /* 部品をつないだ1本（2026-12-12 に分けた） */
     const RMH = fs.readFileSync(path.join(ROOT, 'resident-master.html'), 'utf8');
     t('入居者マスタは起動で入口を確かめ、現場へ変わった時に捨て、戻るで閉じる', /RmHvMed\.gate\(\)/.test(RMJ) && /RmHvMed\.purge\(\)/.test(RMJ) && /RmHvMed\.close\(true\)/.test(RMJ));
-    t('部品は resident-master.js の後に読む', RMH.indexOf('src="resident-master.js') < RMH.indexOf('src="rm-hvmed.js') && RMH.indexOf('src="hv-med-calc.js') < RMH.indexOf('src="rm-hvmed.js'));
+    t('部品は入居者マスタの画面の部品（最後の resident-master-boot.js）の後に読む', RMH.indexOf('src="resident-master-boot.js') >= 0 && RMH.indexOf('src="resident-master-boot.js') < RMH.indexOf('src="rm-hvmed.js') && RMH.indexOf('src="hv-med-calc.js') < RMH.indexOf('src="rm-hvmed.js'));
   }
 
   t('窓に注意の表の全体を、閉じた折りたたみ（details）でエスケープして出す', /typeof AL\.tableRows === 'function'\) h \+= '<details class="hvm-al-all"><summary>注意の表を全部見る<\/summary>/.test(RM) && /esc\(r\.what\)/.test(RM) && !/<details class="hvm-al-all" open/.test(RM));

@@ -73,7 +73,7 @@ GitHub Pages で公開している **公開リポジトリ** です。読み手�
 | 予定・支援 | `care-schedule.html`（週間計画） `work-schedule.html` `support-overview.html`（全支援俯瞰・`?view=visit` で訪問俯瞰＝「訪問だけ」・訪問の処理は `visit-overview.js`） `visit-overview.html`（前の URL を残す転送だけ・`visit-overview-go.js`） `support-overview.html?view=compare`（左右比較・処理は `overview-compare.js`） `overview-compare.html`（前の URL を残す転送だけ・`overview-compare-go.js`） `daycare-roster.html` |
 | 職員・勤務 | `shift-app.html` `shift-analyzer.html` `staff-master.html`。シフト作成とシフト分析の共通の部品（`shift-parse.js`）・シフト作成の部品分け・配信の確かめは `.claude/rules/shift.md`、職員マスタの決まりは `.claude/rules/staff-master.md` |
 | 運営 | `supplies.html` `connection-settings.html` `accounts.html` `enroll.html`（端末の登録・QR を読んだ端末が開く） `menu-settings.html` `app-access.html` `login.html` `perf-report.html` `shadow-check.html` `unsent.html`（未送信の一覧・読み取りは `unsent-calc.js`） |
-| 共通部品 | `su-errors.js` `su-perf.js` `su-cfg-hint.js` `su-facility.js` + `facility-profile.json` `su-print.js` + `su-print.css` `su-report.js` + `su-annot.js` `su-data.js` + `su-data-gas.js` + `su-data-supabase.js` `su-kv.js` `su-kv-shadow.js` `su-master-shadow.js` `su-roster.js` `su-weight-shadow.js` `su-patch-sync.js` `su-auth.js` + `supabase-js-*.js` `su-itomari.js`（メニューの毬の絵） `su-app-gate.js` + `su-app-gate.css`（事務所向けのアプリを開く前の役割の確かめ） `su-gas-auth.js` `su-intro.js` + `su-intro.css`（初回の案内の帯） `su-theme.css`（見た目の共通の型） `su-resident-hop.js` + `su-resident-hop.css`（「この方の画面：」） `su-shell.js` + `su-shell.css`（見出しの「← メニュー」「使い方」と役割の札・知らせだけで守りは持たない・ログインの画面とメニューには当てない） `su-office.css` `su-office-look.css` + `su-office-look.js`（勤怠管理と給与の見た目・他社のロゴ・アイコンの絵・製品名は使わない・899px 以下は並びを変えない・印刷は変えない） `su-net.js`（通信切れの札・通信切れを自分で扱う画面には入れない・扱っているかは online／offline の出来事か navigator.onLine で決める） `su-dialog.js` + `su-dialog.css`（alert・confirm・prompt の代わりの画面の中央の窓・文はそのまま・画面ごとに当てる・窓が出ている間は同期を始めない画面がある） `su-devcfg.js`（全端末へ配った接続先と合言葉・配った値が先・配っていない系統は端末の値・現場の端末は現場用の系統だけ・同じタブの控えだけで使う） `su-res-photo.js` + `res-photo-calc.js`（入居者の顔写真） `su-mfa-self.js`（予備の認証アプリ） `su-silent.js`（空だった catch の回数）。それぞれの役目と決まりの全文は `.claude/rules/shared-parts.md`（共通部品を足す・変える・画面に入れる前に読む） |
+| 共通部品 | `su-errors.js` `su-perf.js` `su-cfg-hint.js` `su-facility.js` + `facility-profile.json` `su-print.js` + `su-print.css` `su-report.js` + `su-annot.js` `su-data.js` + `su-data-gas.js` + `su-data-supabase.js` `su-kv.js` `su-kv-shadow.js` `su-master-shadow.js` `su-roster.js` `su-weight-shadow.js` `su-patch-sync.js` `su-auth.js` + `supabase-js-*.js` `su-itomari.js`（メニューの毬の絵） `su-app-gate.js` + `su-app-gate.css`（事務所向けのアプリを開く前の役割の確かめ） `su-gas-auth.js` `su-intro.js` + `su-intro.css`（初回の案内の帯） `su-theme.css`（見た目の共通の型） `su-resident-hop.js` + `su-resident-hop.css`（「この方の画面：」） `su-shell.js` + `su-shell.css`（見出しの「← メニュー」「使い方」と役割の札・知らせだけで守りは持たない・ログインの画面とメニューには当てない） `su-office.css` `su-office-look.css` + `su-office-look.js`（勤怠管理と給与の見た目・他社のロゴ・アイコンの絵・製品名は使わない・899px 以下は並びを変えない・印刷は変えない） `su-net.js`（通信切れの札・通信切れを自分で扱う画面には入れない・扱っているかは online／offline の出来事か navigator.onLine で決める） `su-dialog.js` + `su-dialog.css`（alert・confirm・prompt の代わりの画面の中央の窓・文はそのまま・画面ごとに当てる・窓が出ている間は同期を始めない画面がある） `su-devcfg.js`（全端末へ配った接続先と合言葉・配った値が先・配っていない系統は端末の値・現場の端末は現場用の系統だけ・同じタブの控えだけで使う） `su-res-photo.js` + `res-photo-calc.js`（入居者の顔写真） `su-mfa-self.js`（予備の認証アプリ） `su-silent.js`（空だった catch の回数） `su-sb-link.js` + `su-sb-link.css`（仕上げ番から届いた件数の帯と受け取りの窓・入居申込・調整と採用管理）。それぞれの役目と決まりの全文は `.claude/rules/shared-parts.md`（共通部品を足す・変える・画面に入れる前に読む） |
 | 検証道具 | `check/`（撮影・画素比較・JS構文・実名ガード・配置図の絵・受け口 GAS・夜の定期タスクの指示書。配布物ではない）・`.github/workflows/pixel-check.yml`（PR ごとの画素の見比べ）・`.github/workflows/report-image.yml`（画面の指摘に配置図の絵を付ける） |
 | 辞書 | `meds-effect-dict.js`（薬効辞書） `meds-yakka-naiyo.js`（厚労省 薬価基準収載品目を加工した候補） `meds-yakka-yj.js`（同じ一覧のコード9桁＝成分・剤形・規格ごとの品名のまとまり。作り方は `check/build-yakka-yj.py`） |
 | 薬情の取り込み | `yakujo-calc.js`（入居者マスタの「📥 薬情の取り込み」の振り分け・組み立て・反映を止める規則の純関数。試験は `check/unit/yakujo_calc_test.js`） |
@@ -98,6 +98,7 @@ GitHub Pages で公開している **公開リポジトリ** です。読み手�
 - `.claude/rules/connection-settings.md` … 接続設定の初回の案内（合言葉の確かめ）
 - `.claude/rules/accident-report.md` … 事故報告書（紙の写し方・別紙・保存の形・入居者マスタから入れる時と入れない時・端末に残してよい物）
 - `.claude/rules/accounts.md` … 使える人の管理の全データの書き出しと、端末登録の QR・登録の番号
+- `.claude/rules/login.md` … Google のアカウントを持たない現場の職員を、招待の QR と端末の登録だけで入れる形（代わりの住所・現場だけ・2段階認証の要る画面は使えない）
 - `.claude/rules/ats.md` … 採用管理（ats.html）の保存・職員マスタへの登録・保管期限・カレンダー・応募の知らせ
 - `.claude/rules/admission.md` … 入居申込・調整のご家族の行の番号と統合・上書きの確かめの後の捨て方
 - `.claude/rules/care-schedule.md` … 週間計画の描き方と介護度
@@ -115,7 +116,7 @@ GitHub Pages で公開している **公開リポジトリ** です。読み手�
 - `.claude/rules/facility-onboarding.md` … 2つ目以降の施設の公開の型（別の GitHub の組織・`check/facility-site/pages.yml`）と、導入の手順書・チェック表・通しの試験の段の一覧をそろえる決まり
 - `.claude/rules/res-read.md` … 入居者マスタの読み取り（`SUResRead.call`・officeOnly・stateRev）と、名簿だけを読む画面・予定の読み取り・版数の見張りが、どの時に新しい保存先を読みどの時に Google を読むか（名簿・予定・版数の読み先を触る前に読む）
 - `.claude/rules/resident-hop.md` … 入居者を軸にした行き来（「この方の画面：」・`su-resident-hop.js`）の並べる画面・渡すのは番号だけ・現場の端末で出さない画面
-- `.claude/rules/routine.md` … 毎週月曜の定期タスク（自動運用の週報 weekly-auto-ops・使い方の言い換えの週次 PR weekly-help-alias）
+- `.claude/rules/routine.md` … 毎週月曜の定期タスク（自動運用の週報 weekly-auto-ops・使い方の言い換えの週次 PR weekly-help-alias）と毎月1日の最初の30分の書き直しの月次 PR（monthly-help-stuck）
 - `.claude/rules/shadow-check.md` … 写しの見比べの「切り替える前の確かめ」の表（排泄ケア記録・切り替えのボタンを足す時の登録）と「本番の健康」（保存の失敗の数え方・保存の入口に足す時）
 - `.claude/rules/shared-parts.md` … 共通部品（su-*.js・su-*.css）のそれぞれの役目と決まり（§3 の表の「共通部品」の行の全文）
 - `.claude/rules/su-doc.md` … 職員マスタ・入居申込・調整の添付書類（`su-doc-live.js`・スイッチ docs・Google ドライブに残っている書類の取り出し）
@@ -136,7 +137,7 @@ GitHub Pages で公開している **公開リポジトリ** です。読み手�
 - 施設情報の support（問い合わせ先・受付時間・緊急時の連絡先・不具合報告の返事の目安）は help とメニューの『困った時』に出す。facility-profile.json は公開サイトで読めるので、電話は公表済みの事業所の番号だけ（本人指示 2026-10-26）。
 - 印刷は `SUPrint`（`su-print.js`）に寄せる。文字サイズ（CSS 変数）で収め、`zoom` / `transform:scale` は使わない。
   画面だけの表示は `@media print` で消す。印刷に出さない部品には `data-k` を付けない。
-- 紙の見出しの右上に施設名と印刷日を1行で出す（`su-print.js` の印 `data-su-print-head`・施設名は施設情報から・画面では出さない）。置くのは見出しの行の余りか位置を外した所だけで、本文を押し下げない。印刷日・作成日・事業所名が既にある紙は足りない方だけを出す。ボタンからの印刷は施設情報を最大3秒待ち、読めなければ「施設情報が読めません」を出して刷らない（`SUPrint.facGate`）。今は週間計画の A3 週間予定表・体重管理の測定用紙・申送ビューア・貼り薬カレンダー・担当者会議の要点・採用管理の面接予定・デイ利用表（利用登録表は表題に事業所名があるので除く）・全支援俯瞰・訪問俯瞰・過去シフト・アナライザ（別の正本から配る・2026-11-14）。試験は `check/unit/print_head_stamp_test.js`（代表者の決定 2026-11-13）。
+- 紙の見出しの右上に施設名と印刷日を1行で出す（`su-print.js` の印 `data-su-print-head`・施設名は施設情報から・画面では出さない）。置くのは見出しの行の余りか位置を外した所だけで、本文を押し下げない。印刷日・作成日・事業所名が既にある紙は足りない方だけを出す。ボタンからの印刷は施設情報を最大3秒待ち、読めなければ「施設情報が読めません」を出して刷らない（`SUPrint.facGate`）。今は週間計画の A3 週間予定表・体重管理の測定用紙・申送ビューア・貼り薬カレンダー・担当者会議の要点・採用管理の面接予定・デイ利用表（利用登録表は表題に事業所名があるので除く）・全支援俯瞰・訪問俯瞰・過去シフト・アナライザ（別の正本から配る・2026-11-14）・入居申込・調整の段階ごとの集計（経路別・2026-12-12）。試験は `check/unit/print_head_stamp_test.js`（代表者の決定 2026-11-13）。
 - 「不具合を報告」ボタン（`su-report.js`）は、ログイン・使える人の管理・動作記録・写しの見比べ・端末の登録（まだログインしていない端末が開く）を除く全画面の `</body>` 直前に置く。
   新しい画面を足す時も同じ1行を足す（メニューの設定にも置く）。ボタンと報告の枠・画面の指摘の見た目は同じサイトの `su-report.css` を `su-report.js` が読み込んで付ける（CSP で直書きの style を禁じる画面でも効くように。`<style>` を差し込まない・代表者の決定 2026-10-27）。
   送信先は接続設定の「不具合の報告先」（URL `su_report_endpoint` と合言葉 `su_report_token`）で、無い端末では「コピー」だけになる。
@@ -159,6 +160,7 @@ GitHub Pages で公開している **公開リポジトリ** です。読み手�
 - 担当者会議の記録の確定した記録の「週間計画へ渡す」は、「結論」（決まったこと）の欄から決まった書き方の行（1行に1つのサービス・種類・区分・入浴・曜日・時間・回数・追加／変更／中止・開始日・`meeting-plan-calc.js` の extract）だけをサービスの変更として取り出し、週間計画を新しいタブで開いて、タブどうしのメモリの受け渡し（postMessage・同じサイトの開いた元と開いたタブだけ・1回だけ）で「次の計画の候補」として渡す。渡すのは入居者の番号・開催日・形の正しい候補だけで、原文・氏名は渡さず、候補を端末（localStorage・sessionStorage）・URL に置かない（URL は番号と from=meeting の印だけ）。外部の AI へは送らない。週間計画は受け取った候補を確かめ直し（normPayload）、予約の機能を使える時（csPlanCan_）だけ、適用開始日と✔︎（初めは外す）で事務所が選んだ変更を、同じ開始日の予約があればその予約、無ければ開始日の時点の計画をもとにした新しい予約の編集の砂場に入れる。自動では書き換えず、保存は今ある「予約を保存」だけ。変更は同じ種類（区分）の今の予定を外して入れ（外す予定は元の計画に対してだけ決め、全部外してから足す・同じ曜日の外した予定の支援内容・メモと、書いていない時は入浴を引き継ぐ）、中止は書いた条件に合う予定だけ外し、外す予定は窓に全部出す。中止と変更・追加が1行にある行・継続と変更が1行にある行・入浴の中止・元の曜日と先の曜日を書いた変更は渡さず理由を出す。新しい予約の介護度は開始日の時点の介護度。曜日の無い「週n回」・読めない行は渡さず理由を出す（本人指示 2026-12-08・文と位置・変更の読み方・確定した記録だけに出すのは仮置き）。
 - 担当者会議の記録の貼り付けの箱に「または、録音から作った議事録のファイル（.txt）を開く」を置き、事務所の Mac の「議事録を作る」道具（リポジトリの外・録音を今と同じ NotebookLM のノートブックへ入れて「◆欄名：」つきの議事録を作る）の結果のファイルを選ぶと、貼り付けと同じ道（振り分け・入力済みの欄の確かめ）で各欄へ入れる。読んだ文字はメモリだけで端末に残さず、画面は外部の AI へ送らない。読んでいる間に別の記録へ移ったら捨てる（本人指示 2026-11-28・文と位置は仮置き）。
 - 担当者会議の記録の手順1には、事務所の Mac の中の「議事録の受け口」（リポジトリの外の道具・127.0.0.1:47821 だけで受け、当社の画面（公開サイト）から来た依頼だけを通す・合言葉なし・1度に1件）が答える時だけ「録音をこの画面へドラッグ＆ドロップ」の枠と［議事録を作る］を出す。画面は録音を受け口へだけ渡し（受け口が今と同じ NotebookLM のノートブックで議事録を作る・画面から外部の AI へ直接は送らない）、返った文を貼り付けと同じ道で各欄へ入れる。録音とできた文はメモリだけで端末に残さず、作っている間に別の記録へ移ったら入れない。受け口へつなぐのは CSP の印（su-csp-connect の local-minutes）のある画面だけ（本人指示・代表者の決定 2026-12-09 推奨どおり・文と位置は仮置き）。受け口に聞く時・録音の結び付けの決まりは `.claude/rules/care-meeting.md`。
+- 事務所の Mac の中の仕上げ番へつなぐのは CSP の印 local-shiageban のある画面だけ・件数だけを読み、中身は仕上げ番の窓で代表が［渡す］を押した時だけ受け取る・端末に残さない・外部の AI へ送らない（代表者の決定 2026-12-12）。部品は `su-sb-link.js`、印の値と住所の表は `check/csp.mjs` の LOCAL_CONNECT、画面ごとの決まりは `.claude/rules/admission.md`・`.claude/rules/ats.md`。
 - 過去の担当者会議をほかの形の表（CSV のファイル（UTF-8・Shift_JIS）か、表計算からコピーして貼った表・1行が1回の会議・.xlsx は読まない）から取り込む節は、E表の節のすぐ下に置き、管理者で、接続先があるか入居者マスタの新しい保存先で使える（SUResRead.liveReady）時だけ出す（現場の端末では出さない）。表・当て方・一覧はメモリだけで端末に残さず、外部の AI へ送らない。試験は `check/unit/care_meeting_page_test.js` の15（代表者の決定 2026-11-17・文と位置は仮置き）。この取り込みを売るのは新しい保存先へ切り替えた施設だけで、Google だけの施設のために GAS へ importRows を足さない（GAS は畳む方向のため・Google だけの施設では今の「まだ対応していません」のまま・代表者の決定 2026-11-18）。列の当て方・受け口の dry の決まりは `.claude/rules/care-meeting.md`。
 - 担当者会議の記録の「次回の担当者会議の候補日」から作る招集の文（氏名・ご家族の氏名・議題の案を含む）は、画面の中で文字を組むだけで外部の AI へ送らない（候補日・招集の文・札の決まりは `.claude/rules/care-meeting.md` と `.claude/rules/menu.md`・本人指示 2026-12-09）。
 - 勤怠管理の決まりのうち、端末に残してよい物（ほかの勤怠管理の決まりは `.claude/rules/kintai.md`）:
@@ -231,7 +233,7 @@ GitHub Pages で公開している **公開リポジトリ** です。読み手�
 PR を出すと同じ比較が GitHub Actions で自動で回り（チェック名「画素の見比べ」）、結果が PR にコメントされる。
 赤い×の時は差分画像を見て直すか、意図した違いなら PR 本文に `画素の違いを許す: 画面.html` と1行書く。
 業務の流れの通し試験 `node check/flow_e2e.mjs`（入居者マスタ→各画面・行き来の帯・週間計画→ワークスケジュール・俯瞰・現場の端末の守り・体重管理・貼り薬カレンダー・計画書の保存と読み直し。通信は全部偽物・架空データ・代表者「推奨どおり」案2 2026-11-03）は、PR ごとと毎晩 GitHub で回る（チェック名「業務の流れの試験」）。落ちたら失敗のメールで知らせ、夜の自己修復（`check/routine/nightly-fix.md`）が原因を調べて直しの下書き PR を作る。試験を甘くして通さない（代表者の決定 2026-11-02 案C）。
-帳票の紙は `check/fixtures/<画面名>.mjs` の架空データで撮り、「帳票の印刷（架空データ）」の行で比べる（今は入居者マスタのケアマネ一覧・介護度別・居室一覧・家族情報・病歴薬・認定期限・食形態の配布用・写真つき一覧、週間計画の A3 週間予定表、デイ利用表の5枚、フェイスシートの2名とフェイスシートの全体を印刷の3名（3人目は境目が家族情報と事業所の包みに掛かる方）、個別機能訓練計画書、担当者会議の要点、体重管理の測定用紙、貼り薬カレンダー、設備・修繕の記録の点検・修繕の記録）。材料の無い帳票を直す時は、同じ PR で材料を足して紙を比べる（代表者の決定 2026-10-26 案A）。帳票の PDF は1ページずつ絵にして（pdftoppm）直す前と後を比べ、「帳票の印刷（PDF のページごと）」の行で改ページの位置の違いも見る。絵にする道具が無い時は「未実施」と出し一致と言わない（CI では失敗にする）。改ページの位置を直す時は、境目がその場所に掛かる架空の方を材料に足す（2026-11-14）。
+帳票の紙は `check/fixtures/<画面名>.mjs` の架空データで撮り、「帳票の印刷（架空データ）」の行で比べる（今は入居者マスタのケアマネ一覧・介護度別・居室一覧・家族情報・病歴薬・認定期限・食形態の配布用・写真つき一覧、週間計画の A3 週間予定表、デイ利用表の5枚、フェイスシートの2名とフェイスシートの全体を印刷の3名（3人目は境目が家族情報と事業所の包みに掛かる方）、個別機能訓練計画書、担当者会議の要点、体重管理の測定用紙、貼り薬カレンダー、設備・修繕の記録の点検・修繕の記録、入居申込・調整の段階ごとの集計（経路別））。材料の無い帳票を直す時は、同じ PR で材料を足して紙を比べる（代表者の決定 2026-10-26 案A）。帳票の PDF は1ページずつ絵にして（pdftoppm）直す前と後を比べ、「帳票の印刷（PDF のページごと）」の行で改ページの位置の違いも見る。絵にする道具が無い時は「未実施」と出し一致と言わない（CI では失敗にする）。改ページの位置を直す時は、境目がその場所に掛かる架空の方を材料に足す（2026-11-14）。
 公開の守りの試験は、施設名に加えて事業所番号・電話・住所の形も0件であることを確かめ、見つけた時は場所だけを出す（語そのものは出さない）。
 
 - **JS構文 OK**（`node --check` 相当）
@@ -310,7 +312,7 @@ PR を出すと同じ比較が GitHub Actions で自動で回り（チェック�
   報告の本文・題名を、このリポジトリ（公開）のコミット文・PR に引用しない。指す時は `TH-su/care-tools-reports#番号` の番号だけ。
   毎晩の定期タスク（`check/routine/nightly-fix.md`）が再現→修正→ドラフト PR まで行い、取り込みは代表者が行う（2026-11-04 の「聞かずに完遂」の例外。人のいない時間に作られ、反証レビューを通っていないため）。
   Issue の報告文に実名らしきものがあっても、コミット文・PR・コメントに引用しない。
-- 使い方の言い換えの週次 PR（weekly-help-alias・決まりは `.claude/rules/routine.md`）も、取り込みは代表者が行う（人のいない時間に作った PR のため）。
+- 使い方の言い換えの週次 PR（weekly-help-alias）と、最初の30分の書き直しの月次 PR（monthly-help-stuck・本人指示 2026-12-12）も、取り込みは代表者が行う（人のいない時間に作った PR のため・決まりは `.claude/rules/routine.md`）。
 - **朝の点検で純関数の試験（check/unit）が落ちた時**は、代表者の Mac の自動修復が直しを作り、専用トークン（所有者ではないアカウント）が
   ある時だけ `auto-heal/日付` ブランチの下書き PR を出す（2026-10-14〜）。所有者の資格では push しない。取り込みは代表者が行う（2026-11-04 の「聞かずに完遂」の例外。人のいない時間に作られ、反証レビューを通っていないため）。
 - 本番データ（Google シート・Supabase）を読む・書く作業は、指示があった時だけ。試算・検証は架空データで。

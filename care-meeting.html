@@ -3,19 +3,19 @@
 <head>
 <meta charset="UTF-8">
 <meta name="su-csp-connect" content="local-minutes">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-62Q2N2AXCysWNh+hmAtNM/dGgKZNNpmxg5nxUVBUXhE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:47821; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-SVD8ailfn2Vchhyn3eYqvap4EmQEAgApO8nsw5nTq8k='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:47821; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
-<link rel="preload" as="script" href="su-res-read.js?v=2026-12-09">
+<link rel="preload" as="script" href="su-res-read.js?v=2026-12-12">
 <link rel="preload" as="script" href="su-cfg-hint.js?v=2026-11-21.2">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-login-band.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-app-gate.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-08.2">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
-<link rel="preload" as="script" href="care-meeting-calc.js?v=2026-12-09.2">
+<link rel="preload" as="script" href="care-meeting-calc.js?v=2026-12-12">
 <link rel="preload" as="script" href="meeting-plan-calc.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-resident-hop.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
@@ -35,14 +35,14 @@
 <script src="su-errors.js?v=2026-11-21"></script>
 <script src="su-devcfg.js?v=2026-12-06.2"></script>
 <script src="su-gas-auth.js?v=2026-11-17"></script>
-<script src="su-res-read.js?v=2026-12-09"></script>
+<script src="su-res-read.js?v=2026-12-12"></script>
 <script src="su-cfg-hint.js?v=2026-11-21.2"></script>
 <script src="su-perf.js?v=2026-12-06.2"></script>
 <script src="su-login-band.js?v=2026-12-06.2"></script>
 <script src="su-app-gate.js?v=2026-12-08"></script>
 <script src="su-facility.js?v=2026-12-08.2"></script>
 <script src="su-print.js?v=2026-11-13"></script>
-<script src="care-meeting-calc.js?v=2026-12-09.2"></script>
+<script src="care-meeting-calc.js?v=2026-12-12"></script>
 <script src="meeting-plan-calc.js?v=2026-12-08"></script>   <!-- 結論からサービスの変更を取り出す決まり（週間計画へ次の計画の候補として渡す・AI は呼ばない・2026-12-08） -->
 <script src="su-resident-hop.js?v=2026-11-13"></script>
 <style>
@@ -272,6 +272,29 @@ h3{font-size:1.0625rem; margin:14px 0 6px}
 .imp-t th,.imp-t td{border:1px solid var(--g3); padding:6px 8px; text-align:left; vertical-align:top}
 .imp-t th{background:var(--g1)}
 .imp-chk{min-height:44px; font-weight:700; white-space:nowrap}
+/* 期限を過ぎた会議と月ごとの割合（事務所・管理者だけ・2026-12-12 本人指示・画面だけ。#cm-main の中なので紙には出ない） */
+.late{margin:0 0 16px; border:2px solid var(--ng); border-radius:10px; padding:0 12px; background:var(--ng-l)}
+.late>summary{min-height:44px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-weight:700; color:var(--g9); cursor:pointer}
+.late-badge{display:inline-block; background:var(--ng); color:#fff; border-radius:999px; padding:2px 12px; font-weight:700}
+.late-ok{margin:0 0 16px; color:var(--g7)}
+.late-in{background:#fff; border-radius:8px; padding:4px 12px 12px; margin:0 0 12px; color:var(--g9)}
+.late-list{list-style:none; margin:0; padding:0}
+.late-p{border-bottom:1px solid var(--g3); padding:8px 0}
+.late-p h3{margin:0 0 4px; font-size:1rem}
+.late-it{display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; padding:4px 0}
+.late-it .late-d{font-weight:700; color:var(--g9)}
+.late-rec{color:var(--g7)}
+.late-f{display:flex; flex-wrap:wrap; gap:8px 12px; align-items:flex-end; margin:6px 0; padding:8px; border:1px solid var(--g3); border-radius:8px}
+.late-f label{display:flex; flex-direction:column; gap:2px; font-weight:600; max-width:100%; min-width:0}
+.late-f select,.late-f input[type=date]{min-height:44px; font-size:1rem; max-width:100%}
+.late-f select:focus-visible,.late-f input[type=date]:focus,.late-f input[type=date]:focus-within,.late-f input[type=checkbox]:focus-visible{outline:3px solid var(--focus); outline-offset:2px; box-shadow:0 0 0 2px #fff,0 0 0 5px var(--focus)}
+.late-f .late-ck{flex-direction:row; align-items:center; gap:6px; min-height:44px}
+.late-f .late-ck input{width:22px; height:22px}
+.late-tw{overflow-x:auto}
+.late-t{border-collapse:collapse; width:100%; font-size:0.9375rem}
+.late-t th,.late-t td{border:1px solid var(--g3); padding:6px 8px; text-align:right}
+.late-t th:first-child,.late-t td:first-child{text-align:left}
+.late-t th{background:var(--g1)}
 /* 過去の記録の取り込み（ほかの形の表・管理者だけ・2026-11-17 代表者の決定・画面だけ。#cm-main の中なので紙には出ない） */
 .impc{margin-top:20px; padding-top:16px; border-top:1px solid var(--g3)}
 .impc h2{margin:0 0 8px}
@@ -815,6 +838,7 @@ function pickerHtml_(rs,sum,state,err){
   var list=(rs&&rs.ok?rs.residents:[]).filter(function(r){return r.active});
   var h='<h2 id="cm-pick-h">入居者を選ぶ</h2>';
   if(!list.length) return h+'<p class="hint">共有の名簿がまだありません。<a href="resident-master.html">入居者マスタ</a>を一度開いてから、この画面を開き直してください。</p>'+impHtml_()+impcHtml_();
+  h+=lateHtml_();
   h+='<p class="hint">在籍している方の一覧です（最終開催日は確定した記録の日付）。</p>';
   if(state==='ok'&&certsState==='error') h+='<p class="hint" role="status">入居者マスタの認定期間を読めなかったため、次回の候補日は前回から6か月の分だけで出しています。</p>';
   if(state==='loading') h+='<p class="hint" role="status">最終開催日を読み込み中…</p>';
@@ -828,6 +852,179 @@ function pickerHtml_(rs,sum,state,err){
       '<span class="pi-r">'+esc(roomText_(r.room))+'</span>'+(last?'<span class="pi-l">'+esc(last)+'</span>':'')+(nx?'<span class="pi-l">'+esc(nx)+'</span>':'')+'</button></li>';
   });
   return h+'</ul>'+impHtml_()+impcHtml_();
+}
+/* ═══════════ 期限を過ぎた会議と月ごとの「期限内に開いた割合」（事務所・管理者だけ・2026-12-12 本人指示・語と細部は仮置き） ═══════════
+   次回の候補日の根拠（認定の更新・区分変更・前回から6か月・退院）の期限を過ぎても確定した記録が無い方の数を、選ぶ画面の赤の札とメニューの赤の札に出す。
+   ・材料は共通 DB（統合 0203）の cm_due_list（方ごとの認定期間・入院の記録・確定した開催日だけ・氏名なし）と cm_late_list（遅れの記録）。
+     入居者マスタを新しい保存先へ切り替えた後で、事務所・管理者としてログインした事務所PCの時だけ読む（SUResRead.liveReady）。それ以外は欄を出さない
+   ・数え方は care-meeting-calc.js の lateSummary（次回の候補日 nextCandidates と同じ）と monthlyOnTime（期限の日の月で数える）
+   ・遅れた理由は決まった語（LATE_REASONS）だけ・代わりにしたことは照会と照会の日だけ（自由な文は持たない）。cm_late_put で1行ずつ残す
+   ・氏名は名簿から画面の中だけに出す。材料・記録はメモリだけで端末に残さない（メニューの札の控えは件数と日付だけ）。現場へ変わったら捨てる
+   ・関数がまだ無い・切り替える前（shadow）・読めない時は札を出さない（読めない時だけ「読めませんでした」） */
+var lateSt={st:'idle'}, lateGen=0, lateView=lateViewParam_(), lateScrolled=false, lateOpen=lateView;   // lateOpen: 欄の開閉（描き直しで戻さない・メモリだけ）
+function lateRpc_(fn,args){
+  return cmAuthLoad_().then(function(){
+    if(!window.SUAuth||typeof window.SUAuth.client!=='function') throw new Error('ログインの部品を読み込めませんでした');
+    return window.SUAuth.client().rpc(fn,args||{});
+  }).then(function(r){
+    /* 共通 DB の答えの読み分けはここだけ: 通信の失敗は code つきの例外に、関数の断り（{ok:false,error:語}）は code に移す */
+    if(r&&r.error){ var e=new Error('読めませんでした'); e.code=String(r.error.code||''); throw e; }
+    var d=r?r.data:null;
+    if(d&&typeof d==='object'&&d.ok===false) return {ok:false,code:String(d.error||'')};
+    return d;
+  });
+}
+function lateMissing_(e){ return !!(e&&(e.code==='PGRST202'||e.code==='42883')); }
+function lateLoad_(){
+  var g=++lateGen;
+  lateSt={st:'idle'};
+  if(isField()||!cmHasLogin_()||typeof Promise==='undefined') return Promise.resolve();
+  var R=window.SUResRead;
+  if(!R||typeof R.liveReady!=='function') return Promise.resolve();
+  lateSt={st:'loading'};
+  return Promise.resolve().then(function(){ return R.liveReady(); }).then(function(v){
+    if(g!==lateGen||isField()) return;
+    if(v!==true){ lateSt={st:'idle'}; latePaint_(); return; }
+    return Promise.all([lateRpc_('cm_due_list'),lateRpc_('cm_late_list')]).then(function(two){
+      if(g!==lateGen||isField()) return;
+      var d=two[0], l=two[1];
+      if(d&&d.ok===false&&d.code==='shadow'){ lateSt={st:'idle'}; latePaint_(); return; }
+      if(!d||d.ok!==true||!Array.isArray(d.rows)||!l||l.ok!==true||!Array.isArray(l.rows)) throw new Error(d&&d.code==='head'?'会議の記録の見出しが決まりと違います':'答えの形が違います');
+      lateSt={st:'ok',rows:d.rows,recs:l.rows,edit:null,busy:false,msg:'',err:false};
+      lateCalc_();
+      saveMenuDue_();
+      latePaint_();
+    });
+  })['catch'](function(e){
+    if(g!==lateGen||isField()) return;
+    if(lateMissing_(e)){ lateSt={st:'idle'}; latePaint_(); return; }
+    cmNote_('期限を過ぎた会議の読み取り',e);
+    lateSt={st:'error',msg:cmExMsg_(e)}; latePaint_();
+  });
+}
+function lateCalc_(){
+  var s=lateSt; if(!s||s.st!=='ok') return;
+  var today=CareMeetingCalc.todayJST();
+  s.sum=CareMeetingCalc.lateSummary(s.rows,s.recs,today);
+  s.months=CareMeetingCalc.monthlyOnTime(s.rows,s.recs,today,12);
+}
+function lateMenu_(){ var s=lateSt; return s&&s.st==='ok'&&s.sum?{n:s.sum.n,reasoned:s.sum.reasoned}:undefined; }
+function latePaint_(){ if(cmView==='pick') paintPicker_(); }
+function lateName_(id){
+  var rs=roster&&roster.ok?roster.residents:[];
+  for(var i=0;i<rs.length;i++) if(String(rs[i].masterId)===String(id)) return rs[i].name||'（名前なし）';
+  return '（名簿に無い方・No.'+id+'）';
+}
+function lateHtml_(){
+  var s=lateSt;
+  if(!s||s.st==='idle'||isField()) return '';
+  if(s.st==='loading') return '<p class="hint" role="status">期限を過ぎた会議を数えています…</p>';
+  if(s.st==='error') return '<p class="msg ng" role="alert">⚠ 期限を過ぎた会議を数えられませんでした（'+esc(s.msg||'')+'）。<button type="button" class="btn sm" data-act="late-reload">もう一度読む</button></p>';
+  var sum=s.sum||{n:0,reasoned:0,inquiry:0,list:[]}, C=CareMeetingCalc;
+  var h='';
+  if(!sum.n) h+='<p class="late-ok" role="status">✓ 次回の候補日の期限を過ぎて、確定した記録の無い方はいません。</p>';
+  h+='<details class="late" id="cm-late"'+(lateOpen||s.edit?' open':'')+'><summary>'+
+    (sum.n?'<span class="late-badge">⚠ 会議の期限を過ぎた方 '+sum.n+' 名</span>':'<span>期限内に開いた割合（月ごと）</span>')+
+    (sum.n?'<span>理由の記録 '+sum.reasoned+' 名・照会で代えた '+sum.inquiry+' 名</span>':'')+'</summary><div class="late-in">';
+  if(s.msg) h+='<p class="msg'+(s.err?' ng':' ok')+'" role="'+(s.err?'alert':'status')+'">'+(s.err?'⚠ ':'')+esc(s.msg)+'</p>';
+  if(sum.n){
+    h+='<p class="hint">次回の候補日（認定の更新・区分変更・前回から6か月・退院）の期限を過ぎても、確定した記録が無い方です。理由を記録しても、確定した記録ができるまで数に入ります。</p><ul class="late-list">';
+    sum.list.forEach(function(p){
+      h+='<li class="late-p"><h3>'+esc(lateName_(p.id))+'</h3>';
+      p.items.forEach(function(it){
+        var key=C.lateKey(p.id,it.kind,it.date), on=s.edit&&s.edit.key===key;
+        var rec=it.rec?'理由：'+C.lateReasonLabel(it.rec.reason)+(it.rec.alt==='inquiry'?'・照会の日 '+fmtDate_(it.rec.altDate):''):'理由の記録なし';
+        h+='<div class="late-it"><span>'+esc(it.label)+'</span><span>期限 '+esc(fmtDate_(it.date))+'</span><span class="late-d">'+(-it.left)+' 日過ぎています</span>'+
+          '<span class="late-rec">'+esc(rec)+'</span>'+
+          (on?'':'<button type="button" class="btn sm" data-act="late-edit" data-id="'+esc(p.id)+'" data-k="'+esc(it.kind)+'" data-d="'+esc(it.date)+'"'+(s.busy?' disabled':'')+' aria-label="'+esc(lateName_(p.id)+'さんの'+it.label+'の遅れの理由を'+(it.rec?'直す':'記録する'))+'">'+(it.rec?'直す':'理由を記録')+'</button>')+'</div>';
+        if(on) h+=lateFormHtml_(s.edit,!!it.rec);
+      });
+      h+='</li>';
+    });
+    h+='</ul>';
+  }
+  h+=lateMonthsHtml_(s.months);
+  return h+'</div></details>';
+}
+function lateFormHtml_(e,had){
+  var C=CareMeetingCalc, today=CareMeetingCalc.todayJST();
+  var h='<div class="late-f" role="group" aria-label="遅れの理由"><label for="cm-late-r">遅れた理由<select id="cm-late-r" data-late="reason">'+
+    '<option value="">（選ぶ）</option>'+C.LATE_REASONS.map(function(r){ return '<option value="'+r.code+'"'+(e.reason===r.code?' selected':'')+'>'+esc(r.label)+'</option>'; }).join('')+'</select></label>'+
+    '<label class="late-ck" for="cm-late-a"><input type="checkbox" id="cm-late-a" data-late="alt"'+(e.alt==='inquiry'?' checked':'')+(e.reason==='inquiry'?' disabled':'')+'>代わりに照会した</label>';
+  if(e.alt==='inquiry') h+='<label for="cm-late-ad">照会の日<input type="date" id="cm-late-ad" data-late="altDate" max="'+today+'" value="'+esc(e.altDate||'')+'"></label>';
+  h+='<span class="late-btns"><button type="button" class="btn pri" data-act="late-save"'+(lateSt.busy?' disabled':'')+'>記録する</button> '+
+    (had?'<button type="button" class="btn" data-act="late-clear"'+(lateSt.busy?' disabled':'')+'>記録を取り消す</button> ':'')+
+    '<button type="button" class="btn" data-act="late-cancel">閉じる</button></span></div>';
+  return h;
+}
+function lateMonthsHtml_(ms){
+  if(!ms||!ms.length) return '';
+  var h='<h3>期限内に開いた割合（月ごと・期限の日の月で数えます）</h3><div class="late-tw"><table class="late-t"><thead><tr><th scope="col">月</th><th scope="col">期限の数</th><th scope="col">期限内に開いた</th><th scope="col">遅れて開いた</th><th scope="col">まだ開いていない</th><th scope="col">照会で代えた</th><th scope="col">期限内に開いた割合</th></tr></thead><tbody>';
+  ms.forEach(function(m){
+    h+='<tr><th scope="row">'+esc(m.ym.slice(0,4)+'年'+parseInt(m.ym.slice(5),10)+'月')+'</th><td>'+m.total+'</td><td>'+m.ontime+'</td><td>'+m.late+'</td><td>'+m.open+'</td><td>'+m.inquiry+'</td><td>'+(m.rate==null?'—':m.rate+'%')+'</td></tr>';
+  });
+  return h+'</tbody></table></div><p class="hint">記録に残っている分だけで数えています（認定期間は介護度の履歴に書いた分・入院は残っている入院の記録の分・その方の最初の確定した記録より前の期限と、退去した後の期限は数えません）。照会で代えた数は割合に入れていません。</p>';
+}
+function lateEdit_(id,kind,due){
+  var s=lateSt; if(!s||s.st!=='ok'||s.busy) return;
+  lateOpen=true;
+  var rec=null;
+  (s.sum&&s.sum.list||[]).forEach(function(p){ if(p.id===id) p.items.forEach(function(it){ if(it.kind===kind&&it.date===due) rec=it.rec; }); });
+  s.edit={key:CareMeetingCalc.lateKey(id,kind,due),id:id,kind:kind,due:due,reason:rec?rec.reason:'',alt:rec?rec.alt:'',altDate:rec?rec.altDate:''};
+  s.msg=''; latePaint_();
+  var r=$('cm-late-r'); if(r) try{ r.focus(); }catch(e){}
+}
+function lateChange_(t){
+  var k=t&&t.getAttribute?t.getAttribute('data-late'):null; if(!k) return false;
+  var s=lateSt, e=s&&s.edit; if(!e) return true;
+  if(k==='reason'){ e.reason=t.value; if(e.reason==='inquiry') e.alt='inquiry'; }
+  else if(k==='alt'){ e.alt=t.checked?'inquiry':''; if(!e.alt) e.altDate=''; }
+  else if(k==='altDate'){ e.altDate=t.value; return true; }
+  latePaint_();
+  var f=$(k==='reason'?'cm-late-r':'cm-late-a'); if(f) try{ f.focus(); }catch(x){}
+  return true;
+}
+function latePut_(clear){
+  var s=lateSt, e=s&&s.edit; if(!e||s.busy) return;
+  var reason=clear?'':e.reason, alt=clear?'':e.alt, ad=clear?'':(e.altDate||'');
+  if(!clear){
+    if(!reason){ s.msg='遅れた理由を選んでください'; s.err=true; latePaint_(); return; }
+    if(alt==='inquiry'&&!/^\d{4}-\d{2}-\d{2}$/.test(ad)){ s.msg='照会の日を入れてください'; s.err=true; latePaint_(); return; }
+    if(alt==='inquiry'&&ad>CareMeetingCalc.todayJST()){ s.msg='照会の日に先の日付は入れられません'; s.err=true; latePaint_(); return; }
+  }
+  var g=lateGen;
+  s.busy=true; s.msg='記録しています…'; s.err=false; latePaint_();
+  lateRpc_('cm_late_put',{p_id:e.id,p_kind:e.kind,p_due:e.due,p_reason:reason,p_alt:alt,p_alt_date:alt?ad:''}).then(function(r){
+    if(g!==lateGen||isField()) return;
+    if(!r||r.ok!==true) throw new Error(r&&r.code==='badalt'?'照会の日の形が違います':'記録できませんでした');
+    return lateRpc_('cm_late_list').then(function(l){
+      if(g!==lateGen||isField()) return;
+      if(!l||l.ok!==true||!Array.isArray(l.rows)) throw new Error('記録しましたが、読み直せませんでした。もう一度読むを押してください');
+      s.recs=l.rows; s.busy=false; s.edit=null; s.msg=clear?'記録を取り消しました':'記録しました'; s.err=false;
+      lateCalc_(); saveMenuDue_(); latePaint_();
+    });
+  })['catch'](function(x){
+    if(g!==lateGen||isField()) return;
+    cmNote_('遅れの理由の記録',x);
+    s.busy=false; s.msg=(x&&x.message)||'記録できませんでした'; s.err=true; latePaint_();
+  });
+}
+function lateClick_(act,t){
+  if(act==='late-reload'){ lateLoad_(); return true; }
+  if(act==='late-edit'){ lateEdit_(t.getAttribute('data-id'),t.getAttribute('data-k'),t.getAttribute('data-d')); return true; }
+  if(act==='late-save'){ latePut_(false); return true; }
+  if(act==='late-clear'){ latePut_(true); return true; }
+  if(act==='late-cancel'){ if(lateSt&&!lateSt.busy){ lateSt.edit=null; lateSt.msg=''; latePaint_(); } return true; }
+  return false;
+}
+function lateViewParam_(){ try{ return new URLSearchParams(location.search||'').get('view')==='late'; }catch(e){ return false; } }
+function lateScroll_(){
+  var d0=$('cm-late');
+  if(d0&&d0.addEventListener&&!d0.__lateT){ d0.__lateT=true; d0.addEventListener('toggle',function(){ lateOpen=!!d0.open; }); }
+  if(!lateView||lateScrolled||!lateSt||lateSt.st!=='ok') return;
+  var d=d0; if(!d) return;
+  lateScrolled=true;
+  try{ d.scrollIntoView({block:'start'}); }catch(e){}
 }
 /* ═══════════ 過去の記録の取り込み（E表別紙・管理者だけ・2026-10-25 代表者の決定） ═══════════
    スプレッドシート「E表別紙 サービス担当者会議の要点」の各タブを GAS（meeting.gs の importScan・importApply）が読み、
@@ -1733,6 +1930,7 @@ function showFieldOnly_(){
   cmView='field'; cur=null; meetings=[]; ed=null; summary=null; roster=null; certs=null; certsState='idle'; dplan=''; inv=null; certsMemo=null; certsP=null;
   impSt=null; impAdmin=false; impGen++;   // 過去の記録の取り込みの一覧（タブ名・氏名を含む）も捨てる
   impcSt=null; impcOk=false; impcGen++;   // ほかの形の表から読んだ表・当て方・一覧も捨てる
+  lateSt={st:'idle'}; lateGen++;          // 期限を過ぎた会議の材料・記録も捨てる
   ['cm-who','cm-alerts','cm-next','cm-inv-print','cm-list','cm-detail','cm-prev','cm-pick'].forEach(function(id){ var el=$(id); if(el) el.innerHTML=''; });
   var nx=$('cm-next'); if(nx) nx.hidden=true;
   var g=$('cm-gate'); if(g) g.innerHTML='<p>担当者会議の記録は事務所PCだけで使えます</p>';
@@ -1752,6 +1950,7 @@ function paintPicker_(){
   var pz=$('cm-impc-paste'), pzv=(pz&&typeof pz.value==='string')?pz.value:'';
   el.innerHTML=pickerHtml_(roster,summary,summaryState,summaryErr);
   showOnly_('cm-pick');
+  lateScroll_();
   var pzf=!!(pz&&ae===pz), pzs=pzf?[pz.selectionStart,pz.selectionEnd]:null;
   if(pzv){ var pz2=$('cm-impc-paste'); if(pz2&&pz2!==pz&&!pz2.disabled){ pz2.value=pzv; if(pzf) try{ pz2.focus(); pz2.setSelectionRange(pzs[0],pzs[1]); }catch(e){} } }
   if(fa==='imp-scan'||fa==='imp-apply'){ var nb=el.querySelector('[data-act="'+fa+'"]')||el.querySelector('[data-act="imp-scan"]'); if(nb) try{ nb.focus(); }catch(e){} }
@@ -2236,13 +2435,14 @@ function showPicker_(){
   paintPicker_(); setSync('');
   if(!impAdmin) impGate_();   // 過去の記録の取り込み（管理者だけ）。入居者マスタから来て「ほかの方を選ぶ」で戻った時も
   if(!impcOk) impcGate_();    // ほかの形の表からの取り込み（管理者だけ・接続先が無くても新しい保存先で使える時）
+  lateLoad_();               // 期限を過ぎた会議と月ごとの割合（事務所・管理者・新しい保存先へ切り替えた後だけ）
 
   if(!roster.ok){ certsState='idle'; return Promise.resolve(); }
   var rs0=roster, sm0=null, seq0=-1;   // この画面で読めた名簿と要約（方を開いた後に届いた認定期間でも札を書けるように・反証レビュー 2026-12-09）
   var pc=loadCerts_().then(function(m){
     if(isField()) return;
     if(g!==gen){
-      try{ if(m&&sm0&&seq0===menuDueSeq) writeMenuDue_(CareMeetingCalc.menuDueSummary(rs0.residents,sm0,CareMeetingCalc.todayJST(),m)); }catch(e){ cmNote_('メニューの札の件数の保存',e); }
+      try{ if(m&&sm0&&seq0===menuDueSeq) writeMenuDue_(CareMeetingCalc.menuDueSummary(rs0.residents,sm0,CareMeetingCalc.todayJST(),m,lateMenu_())); }catch(e){ cmNote_('メニューの札の件数の保存',e); }
       return;
     }
     certs=m; certsState=m?'ok':'error';
@@ -2268,7 +2468,7 @@ function saveMenuDue_(){
   try{
     if(isField()||summaryState!=='ok'||!summary||!roster||!roster.ok) return;
     /* 認定期間を読めた時だけ次回の候補日の数も足す（読めない時は今までどおり6か月の分だけ・2026-12-09） */
-    writeMenuDue_(CareMeetingCalc.menuDueSummary(roster.residents,summary,CareMeetingCalc.todayJST(),certsState==='ok'?certs:undefined));
+    writeMenuDue_(CareMeetingCalc.menuDueSummary(roster.residents,summary,CareMeetingCalc.todayJST(),certsState==='ok'?certs:undefined,lateMenu_()));
   }catch(e){ cmNote_('メニューの札の件数の保存',e); }
 }
 var menuDueSeq=0;   // 札の控えを書いた回数（遅れて届いた認定期間で、後から書いた新しい件数を上書きしないため）
@@ -2283,6 +2483,8 @@ function writeMenuDue_(sum){
    ★読めた時（共有名簿と要約の両方）は数え直して書き直し、読めない時は控えを消す（古い数を出すより出さない方へ）。現場端末では何もしない */
 function refreshMenuDue_(){
   if(isField()||typeof Promise==='undefined') return null;
+  /* 記録を確定・取り消した後は、期限を過ぎた会議の数が古くなる。数え直せるのは選ぶ画面で読み直した時なので、ここでは捨てて赤の札を外す（古い数を出さない・2026-12-12） */
+  lateGen++; lateSt={st:'idle'};
   var rs=readRoster_();
   if(!rs.ok){ dropMenuDue_(); return Promise.resolve(); }
   var pr=meetingRead_({action:'meeting',op:'summary'}).then(function(d){return{d:d}},function(e){return{e:e}});
@@ -2292,7 +2494,7 @@ function refreshMenuDue_(){
     try{
       if(!r.e&&classify_(r.d)==='ok'){
         var sm=(r.d.residents&&typeof r.d.residents==='object')?r.d.residents:{};
-        var sum=CareMeetingCalc.menuDueSummary(rs.residents,sm,CareMeetingCalc.todayJST(),cm||undefined);
+        var sum=CareMeetingCalc.menuDueSummary(rs.residents,sm,CareMeetingCalc.todayJST(),cm||undefined,lateMenu_());
         if(sum){ writeMenuDue_(sum); return; }
       }
     }catch(e){ cmNote_('メニューの札の件数の数え直し',e); }
@@ -2874,6 +3076,7 @@ function onWhoClick_(ev){
 /* 取り込める行の✔︎（外した行は送らない）。描き直しの後も同じ✔︎へ焦点を戻す */
 function onPickChange_(ev){
   var t=ev.target; if(!t||!t.getAttribute) return;
+  if(lateChange_(t)) return;   // 期限を過ぎた会議の遅れの理由の欄
   if(impcChange_(t)) return;   // ほかの形の表からの取り込み（ファイル・列の欄・✔︎）
   var g=t.getAttribute('data-impg'); if(g==null) return;
   var s=impSt; if(!s||s.phase!=='scanned') return;
@@ -2886,6 +3089,7 @@ function onPickChange_(ev){
 function onPickClick_(ev){
   var t=ev.target&&ev.target.closest?ev.target.closest('[data-act]'):null; if(!t||t.disabled) return;
   var act=t.getAttribute('data-act');
+  if(lateClick_(act,t)) return;
   if(act==='imp-scan'){ impScan_(); return; }
   if(act==='imp-apply'){ impApply_(); return; }
   if(act==='impc-paste'){ impcReadPaste_(); return; }

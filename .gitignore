@@ -137,6 +137,8 @@
 # 使い方の「見つからなかった言葉」を数える語の一覧を作る道具と、毎週の言い換えの候補を選ぶ道具（2026-12-08）
 !/check/build-help-vocab.mjs
 !/check/help-alias-pick.mjs
+# 「最初の30分」で分からなかった手順の書き直しの下書き（毎月1日の定期タスク monthly-help-stuck・2026-12-12）
+!/check/help-rewrite.mjs
 # 押してから描き変わるまでの遅れを架空データで測る道具（2026-10-27）
 !/check/tap-latency.mjs
 # 画面ごとの商用の点を出す物差し（2026-11-12・代表者の決定 案1）。score-calc.mjs は採点の純関数、score.mjs は入口
@@ -207,7 +209,19 @@
 !/facesheet-print.js
 !/genogram.html
 !/resident-master.html
-!/resident-master.js
+!/resident-master-core.js
+!/resident-master-sheets.js
+!/resident-master-meds.js
+!/resident-master-medcand.js
+!/resident-master-yakujo.js
+!/resident-master-yjphoto.js
+!/resident-master-detail.js
+!/resident-master-yjreview.js
+!/resident-master-view.js
+!/resident-master-edit.js
+!/resident-master-revenue.js
+!/resident-master-a4.js
+!/resident-master-boot.js
 # 入居者の顔写真と写真つき一覧（2026-12-02 本人指示）。写真は共通 DB（0147）だけに置き、端末に残さない
 !/res-photo-calc.js
 !/su-res-photo.js
@@ -283,6 +297,9 @@
 !/hv-med-calc.js
 !/hv-med-alert.js
 !/rm-hvmed.js
+!/rm-genofam.js
+!/geno-fam-calc.js
+!/geno-fam.js
 # 事故報告書の画面と純関数（2026-11-28 本人指示）。コードのみ公開。報告書は共通ログインのデータベース（事務所・管理者だけ）にあり、端末には残さない
 !/accident-report.html
 !/accident-report-calc.js
@@ -424,6 +441,8 @@
 !/check/help_find_e2e.mjs
 !/check/accident_measures_e2e.mjs
 !/check/accident_hiyari_e2e.mjs
+!/check/accident_period_e2e.mjs
+!/check/genogram_fam_e2e.mjs
 !/help-img/
 /help-img/*
 !/help-img/*.webp
@@ -441,6 +460,7 @@
 # 職員の情報は専用スプレッドシート＋職員マスタAPI（GAS）側にあり、リポジトリには一切含まれない
 !/staff-master.html
 !/staff-master-calc.js
+!/admission-kpi-calc.js
 !/staff-master.js
 !/staff-actual-calc.js
 # 消耗品管理（2026-09-17・管理者承認のうえ公開）。コードのみ公開。
@@ -481,6 +501,7 @@ mailer/.DS_Store
 /.claude/rules/*
 !/.claude/rules/accident-report.md
 !/.claude/rules/accounts.md
+!/.claude/rules/login.md
 !/.claude/rules/admission.md
 !/.claude/rules/ats.md
 !/.claude/rules/care-meeting.md
@@ -537,6 +558,7 @@ mailer/.DS_Store
 !/accounts-export.js
 # 端末登録の QR（2026-11-08 段4・care-backend 統合 0082）: 使える人の管理の欄・QR の絵の部品・端末の受け取りページ（番号はファイルに含まない）
 !/accounts-enroll.js
+!/accounts-noemail.js
 !/accounts-mfa.js
 !/accounts-history.js
 !/su-qr.js
@@ -608,5 +630,8 @@ mailer/.DS_Store
 !/su-health-badge.js
 # 空だった catch の回数を共通 DB へ送る部品（統合 0161・2026-12-05）
 !/su-silent.js
+# 仕上げ番から届いた件数の帯と受け取りの窓（入居申込・調整・採用管理・代表者の決定 2026-12-12）
+!/su-sb-link.js
+!/su-sb-link.css
 !/su-office-look.css
 !/su-office-look.js

@@ -72,6 +72,24 @@ async function main() {
     t('部品の大きさを渡さない時は同期の部品を全部数える（1本）', item(r, 'sync').detail === '1本');
     t('大きさが境目より小さい同期の部品は数えない', item(C.scorePage('x.html', BAD, { sizes: { 'big-kakuu.js': 1000 } }), 'sync').detail === '0本');
     t('大きさが境目以上の同期の部品は数える', item(C.scorePage('x.html', BAD, { sizes: { 'big-kakuu.js': C.SYNC_BIG_BYTES } }), 'sync').detail === '1本');
+    // 画面のための部品で、同じ住所の先読みの指示がある物は数えない（代表者の決定 2026-12-12）
+    {
+      const B = C.SYNC_BIG_BYTES;
+      const pg = (head, body) => '<html><head>' + head + '</head><body>' + body + '</body></html>';
+      const own3 = '<script src="kakuu-list.js?v=1"></script><script src="kakuu-detail.js?v=1"></script><script src="kakuu-print.js?v=1"></script>';
+      const sz = { 'kakuu-list.js': B, 'kakuu-detail.js': B, 'kakuu-print.js': B, 'su-kakuu.js': B, 'chart-kakuu.js': B };
+      const preAll = ['kakuu-list.js?v=1', 'kakuu-detail.js?v=1', 'kakuu-print.js?v=1'].map((h) => '<link rel="preload" as="script" href="' + h + '">').join('');
+      t('先読みの無い画面の部品3本は数える', item(C.scorePage('kakuu.html', pg('', own3), { sizes: sz }), 'sync').detail === '3本');
+      const r3 = item(C.scorePage('kakuu.html', pg(preAll, own3), { sizes: sz }), 'sync');
+      t('先読みに載せた画面の部品3本は数えない', r3.detail === '0本（先読みに載せた画面の部品3本は数えない）' && r3.status === '合格', r3);
+      t('版（?v=）が違う先読みでは数える', item(C.scorePage('kakuu.html', pg(preAll.replace('kakuu-print.js?v=1', 'kakuu-print.js?v=2'), own3), { sizes: sz }), 'sync').detail.startsWith('1本'));
+      t('コメントの中の先読みでは数える', item(C.scorePage('kakuu.html', pg('<!-- ' + preAll + ' -->', own3), { sizes: sz }), 'sync').detail === '3本');
+      t('as が script でない先読みでは数える', item(C.scorePage('kakuu.html', pg(preAll.replace(/as="script"/g, 'as="style"'), own3), { sizes: sz }), 'sync').detail === '3本');
+      const others = '<script src="su-kakuu.js?v=1"></script><script src="chart-kakuu.js?v=1"></script>';
+      const preOthers = '<link rel="preload" as="script" href="su-kakuu.js?v=1"><link rel="preload" as="script" href="chart-kakuu.js?v=1">';
+      t('共通部品・外の部品の同梱物は先読みがあっても数える', item(C.scorePage('kakuu.html', pg(preOthers, others), { sizes: sz }), 'sync').detail === '2本');
+      t('ほかの画面の部品は先読みがあっても数える', item(C.scorePage('other.html', pg(preAll, own3), { sizes: sz }), 'sync').detail === '3本');
+    }
     t('合計は 0〜100 の間', r.total >= 0 && r.total < 50, r.total);
   }
 

@@ -230,7 +230,7 @@ async function opened(opt) {
     const head = HTML.slice(0, HTML.indexOf('</head>'));
     const srcs = [...head.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
     t('head の部品は su-errors → su-devcfg → su-gas-auth → su-res-read → su-cfg-hint → su-perf → su-login-band → su-app-gate → su-facility → su-print → care-meeting-calc → meeting-plan-calc → su-resident-hop の順（su-cfg-hint は改善プロンプト第6弾の2・su-gas-auth と su-res-read は 2026-10-29・su-devcfg は統合 0080・meeting-plan-calc は 2026-12-08 週間計画へ渡す）', JSON.stringify(srcs) === JSON.stringify(
-      ['su-errors.js?v=2026-11-21', 'su-devcfg.js?v=2026-12-06.2', 'su-gas-auth.js?v=2026-11-17', 'su-res-read.js?v=2026-12-09', 'su-cfg-hint.js?v=2026-11-21.2', 'su-perf.js?v=2026-12-06.2', 'su-login-band.js?v=2026-12-06.2', 'su-app-gate.js?v=2026-12-08', 'su-facility.js?v=2026-12-08.2', 'su-print.js?v=2026-11-13', 'care-meeting-calc.js?v=2026-12-09.2', 'meeting-plan-calc.js?v=2026-12-08', 'su-resident-hop.js?v=2026-11-13']), srcs);
+      ['su-errors.js?v=2026-11-21', 'su-devcfg.js?v=2026-12-06.2', 'su-gas-auth.js?v=2026-11-17', 'su-res-read.js?v=2026-12-12', 'su-cfg-hint.js?v=2026-11-21.2', 'su-perf.js?v=2026-12-06.2', 'su-login-band.js?v=2026-12-06.2', 'su-app-gate.js?v=2026-12-08', 'su-facility.js?v=2026-12-08.2', 'su-print.js?v=2026-11-13', 'care-meeting-calc.js?v=2026-12-12', 'meeting-plan-calc.js?v=2026-12-08', 'su-resident-hop.js?v=2026-11-13']), srcs);
     t('su-print.css を読み、su-errors.js より前にスクリプトが無い', /<link rel="stylesheet" href="su-print\.css\?v=2026-11-13">/.test(head) && head.indexOf('<script') === head.indexOf('<script src="su-errors.js'));
     t('CSP・拡大を禁止しない viewport・no-store・noindex・題', /data-su-csp/.test(head) && /<meta name="viewport" content="width=device-width,initial-scale=1">/.test(head) && !/user-scalable=no|maximum-scale=1[^.0-9]/.test(head) &&
       /Cache-Control" content="no-store"/.test(head) && /robots" content="noindex/.test(head) && /<title>担当者会議の記録<\/title>/.test(head));
@@ -747,8 +747,8 @@ async function opened(opt) {
     t('code があれば error の文に関係なく code で分ける', C({ ok: false, code: 'conflict', error: '保存しました' }) === 'conflict' && C({ ok: false, code: 'busy', error: 'deleted' }) === 'busy');
     t('ok===true だけが成功（error が付いていても）', C({ ok: true, error: 'conflict' }) === 'ok' && C({ ok: 'true' }) === 'error' && C({ ok: 1 }) === 'error');
     t('code の無い断り・知らない code は「受け付けなかった」', C({ error: 'conflict' }) === 'error' && C({ ok: false, code: 'nope' }) === 'error' && C(null) === 'error');
-    const body = S.replace(cutF(S, 'parseJson'), '').replace(cutF(S, 'codeMsg_'), '');
-    t('error の文を読むのは表示の codeMsg_ と入居者の読み取りの parseJson だけ', !/\.error\b/.test(body) && !/\['error'\]/.test(body), (body.match(/.{30}\.error\b.{10}/g) || []));
+    const body = S.replace(cutF(S, 'parseJson'), '').replace(cutF(S, 'codeMsg_'), '').replace(cutF(S, 'lateRpc_'), '');
+    t('error の文を読むのは表示の codeMsg_ と入居者の読み取りの parseJson と、共通 DB の答えを code に移す lateRpc_ だけ', !/\.error\b/.test(body) && !/\['error'\]/.test(body), (body.match(/.{30}\.error\b.{10}/g) || []));
   }
   {
     const T = await opened({ gas: { save: () => ({ ok: false, code: 'busy', error: 'conflict deleted 保存しました' }) } });
@@ -1365,7 +1365,9 @@ async function opened(opt) {
     t('15-2 接続先が無くても、管理者で liveReady が true なら節が出る（E表の節は出ない）', L.ctx.impcOk === true && sec(L) && lr >= 1 && !/過去の記録の取り込み（E表別紙/.test(L.el('cm-pick').innerHTML));
     let lr2 = 0;
     const L2 = await mk('admin', newRecv(), { window: { SUResRead: { liveReady: () => { lr2++; return Promise.resolve(false); }, write() {}, call() {} } } });
-    t('15-2 接続先がある時は liveReady を聞かずに出す', L2.ctx.impcOk === true && sec(L2) && lr2 === 0);
+    /* 選ぶ画面は期限を過ぎた会議の読み取り（lateLoad_・2026-12-12）でも liveReady を聞くので、門（impcGate_）だけを数え直す */
+    L2.ctx.impcOk = false; const lr2b = lr2; await L2.ctx.impcGate_(); await settle();
+    t('15-2 接続先がある時は liveReady を聞かずに出す', L2.ctx.impcOk === true && sec(L2) && lr2 === lr2b);
     const A = await mk('admin', newRecv(), { window: { TextDecoder } });
     t('15-2 節にはファイルの選択（CSV）と貼り付けの欄がある（.xlsx は受けない）', /id="cm-impc-file" accept="\.csv,[^"]*"/.test(A.el('cm-pick').innerHTML) && !/xlsx/.test((A.el('cm-pick').innerHTML.match(/accept="[^"]*"/) || [''])[0]) && /id="cm-impc-paste"/.test(A.el('cm-pick').innerHTML));
     const bytes = new TextEncoder().encode(CSV);
@@ -2095,6 +2097,76 @@ async function opened(opt) {
       t('20-16 待つ間の知らせは録音の枠だけを描き直す（ほかの欄の入力を切らない）', /var w=\$\('cm-rec-w'\)/.test(cutF(S, 'recPaint_')) && !/paintEditor_\(\)/.test(cutF(S, 'recSet_')));
     }
     t('20-10 CSP の印でこの画面だけ受け口へつなげる', /<meta name="su-csp-connect" content="local-minutes">/.test(HTML) && /connect-src[^;"]*http:\/\/127\.0\.0\.1:47821/.test(HTML));
+  }
+
+  group('21. 期限を過ぎた会議の数と遅れの理由・月ごとの期限内に開いた割合（2026-12-12 本人指示）');
+  {
+    const EVIL = '<img src=x onerror=alert(1)>';
+    const unsafe = (h) => /<img/i.test(h) || /<script/i.test(h) || /["']\s*on[a-z]+\s*=/i.test(h);
+    /* 架空の方 901: 400日前に確定した会議だけ → 前回から6か月の期限を過ぎている */
+    const DUE = (o) => Object.assign({ id: '901', active: true, hospitalized: false, careCertStart: '', careCertEnd: '', careChange: '', certStarts: [], stateLog: [], held: [daysAgo(400)] }, o || {});
+    const mkLate = async (o) => {
+      o = o || {};
+      const rpc = [];
+      let recs = (o.recs || []).slice();
+      const answer = (fn, args) => {
+        if (o.rpc) { const r = o.rpc(fn, args); if (r !== undefined) return r; }
+        if (fn === 'cm_due_list') return { data: { ok: true, rows: o.rows || [DUE()] } };
+        if (fn === 'cm_late_list') return { data: { ok: true, rows: recs.slice() } };
+        if (fn === 'cm_late_put') { if (args.p_reason) recs = [{ id: args.p_id, kind: args.p_kind, due: args.p_due, reason: args.p_reason, alt: args.p_alt, altDate: args.p_alt_date }]; else recs = []; return { data: { ok: true } }; }
+        return { error: { code: 'PGRST202', message: 'x' } };
+      };
+      const SUAuth = { STATUS: { OK: 'ok' }, check: () => Promise.resolve({ status: 'ok', role: o.role || 'office' }),
+        client: () => ({ auth: { getSession: () => Promise.resolve({ data: { session: { access_token: 'at-kakuu' } } }) }, rpc: (fn, args) => { rpc.push({ fn, args }); return Promise.resolve(answer(fn, args)); } }) };
+      const T = load({ roster: o.roster || ROSTER, role: o.device, search: o.search || '', handler: gas({ summary: () => ({ ok: true, residents: { 901: { lastHeld: daysAgo(400) } } }) }),
+        window: { SUAuth, SUResRead: { liveReady: () => Promise.resolve(o.live === undefined ? true : o.live), call() { return Promise.reject(new Error('x')); }, write() {} } } });
+      if (o.login !== false) T.ls.m.set('sb-kakuu-auth-token', '{}');
+      T.ctx.showPicker_(); await settle(); await settle();
+      return Object.assign(T, { rpc, html: () => T.el('cm-pick').innerHTML, menu: () => JSON.parse(T.ls.m.get('cm_menu_due') || 'null') });
+    };
+    const A = await mkLate();
+    t('21-1 期限を過ぎた方の数を赤い札で出し、氏名と根拠・過ぎた日数は画面の中だけに出す', /class="late-badge">⚠ 会議の期限を過ぎた方 1 名/.test(A.html()) && /架空 一郎/.test(A.html()) && /前回から6か月/.test(A.html()) && /日過ぎています/.test(A.html()), A.html().slice(0, 400));
+    const m1 = A.menu();
+    t('21-2 メニューの控えには人数だけを足す（氏名・番号・日付の一覧は残さない）', m1 && m1.late === 1 && m1.lateR === 0 && !/架空|901/.test(JSON.stringify(m1)), m1);
+    t('21-3 読むのは cm_due_list と cm_late_list だけ（書かない）', A.rpc.map((c) => c.fn).sort().join(',') === 'cm_due_list,cm_late_list');
+    t('21-4 月ごとの期限内に開いた割合の表を出す（照会で代えたの列つき）', /期限内に開いた割合（月ごと/.test(A.html()) && /<th scope="col">照会で代えた<\/th>/.test(A.html()));
+    /* 理由を記録する */
+    A.ctx.lateEdit_('901', 'interval', A.ctx.lateSt.sum.list[0].items[0].date);
+    t('21-5 「理由を記録」で決まった語の選びと「代わりに照会した」を出す', /id="cm-late-r"/.test(A.html()) && /ご家族の都合/.test(A.html()) && /照会で代えた/.test(A.html()) && /代わりに照会した/.test(A.html()));
+    A.ctx.lateChange_({ getAttribute: () => 'alt', checked: true });
+    A.ctx.latePut_(false); await settle();
+    t('21-6 理由を選ばずに記録しようとすると止めて知らせる（送らない）', /遅れた理由を選んでください/.test(A.html()) && !A.rpc.some((c) => c.fn === 'cm_late_put'));
+    A.ctx.lateChange_({ getAttribute: () => 'reason', value: 'family' });
+    A.ctx.latePut_(false); await settle();
+    t('21-7 照会したのに照会の日が無い時は止める', /照会の日を入れてください/.test(A.html()) && !A.rpc.some((c) => c.fn === 'cm_late_put'));
+    A.ctx.lateChange_({ getAttribute: () => 'altDate', value: daysAgo(3) });
+    A.ctx.latePut_(false); await settle(); await settle();
+    const put = A.rpc.find((c) => c.fn === 'cm_late_put');
+    t('21-8 記録は番号・根拠・期限・理由・照会の日だけを送る（氏名は送らない）', put && put.args.p_id === '901' && put.args.p_kind === 'interval' && put.args.p_reason === 'family' && put.args.p_alt === 'inquiry' && put.args.p_alt_date === daysAgo(3) && !/架空/.test(JSON.stringify(put.args)), put);
+    t('21-9 記録した後は読み直して「理由の記録 1 名・照会で代えた 1 名」にし、人数は減らさない', /理由の記録 1 名・照会で代えた 1 名/.test(A.html()) && /会議の期限を過ぎた方 1 名/.test(A.html()) && A.menu().late === 1 && A.menu().lateR === 1, A.menu());
+    A.ctx.lateEdit_('901', 'interval', A.ctx.lateSt.sum.list[0].items[0].date); A.ctx.lateClick_('late-cancel');
+    t('21-9b 「理由を記録」を閉じても、期限を過ぎた方の欄は開いたまま（描き直しで畳まない）', /<details class="late" id="cm-late" open>/.test(A.html()) && !/id="cm-late-r"/.test(A.html()));
+    t('21-9c 欄を手で開け閉めした状態は描き直しでも保つ（toggle を控える・メモリだけ）', /addEventListener\('toggle',function\(\)\{ lateOpen=!!d0\.open; \}\)/.test(cutF(S, 'lateScroll_')) && /lateOpen\|\|s\.edit\?/.test(cutF(S, 'lateHtml_')));
+    const F = await mkLate({ device: 'field' });
+    t('21-10 現場の端末では読まない・出さない', F.rpc.length === 0 && !/late-badge/.test(F.html()));
+    const N = await mkLate({ live: false });
+    t('21-11 新しい保存先へ切り替える前は読まない・出さない（6か月の札は今までどおり）', N.rpc.length === 0 && !/late/.test(N.html()) && !('late' in (N.menu() || {})));
+    const NL = await mkLate({ login: false });
+    t('21-12 ログインしていない端末では聞きに行かない', NL.rpc.length === 0);
+    const MS = await mkLate({ rpc: (fn) => (fn === 'cm_due_list' ? { error: { code: 'PGRST202', message: 'x' } } : undefined) });
+    t('21-13 共通 DB に関数がまだ無い時は何も出さない（断りも出さない）', !/late|期限を過ぎた会議/.test(MS.html()) && !('late' in (MS.menu() || {})));
+    const SH = await mkLate({ rpc: (fn) => (fn === 'cm_due_list' ? { data: { ok: false, error: 'shadow' } } : undefined) });
+    t('21-14 切り替える前の答え（shadow）でも何も出さない', !/late/.test(SH.html()));
+    const HD = await mkLate({ rpc: (fn) => (fn === 'cm_due_list' ? { data: { ok: false, error: 'head' } } : undefined) });
+    t('21-15 会議の記録の見出しが違う時は数えずに知らせる（控えに人数を書かない）', /期限を過ぎた会議を数えられませんでした/.test(HD.html()) && /見出しが決まりと違います/.test(HD.html()) && !('late' in (HD.menu() || {})));
+    const EV = await mkLate({ roster: { v: 1, residents: [{ masterId: '901', name: EVIL, room: '101', active: true }] } });
+    EV.ctx.lateEdit_('901', 'interval', EV.ctx.lateSt.sum.list[0].items[0].date);
+    t('21-16 危ない氏名も文字のまま出す（札・ボタンの読み上げの名前とも）', !unsafe(EV.html()) && /&lt;img/.test(EV.html()));
+    const V = await mkLate({ search: '?view=late' });
+    t('21-17 メニューの赤い札から開いた時（?view=late）は欄を開いて出す', /<details class="late" id="cm-late" open>/.test(V.html()) && !/<details class="late" id="cm-late" open>/.test(NL.html()));
+    const Z = await mkLate({ rows: [DUE({ held: [daysAgo(10)] })] });
+    t('21-18 期限を過ぎた方がいない時は「いません」と出し、控えは 0', /期限を過ぎて、確定した記録の無い方はいません/.test(Z.html()) && Z.menu().late === 0);
+    t('21-19 期限を過ぎた会議と遅れの記録は端末に残さない', [A, EV, V].every((T) => T.writes.every((w) => !/late|cm_due|interval/.test(String(w[1] || '')) || /cm_menu_due/.test(String(w[1] || '')))));
   }
 
   say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');

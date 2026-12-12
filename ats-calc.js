@@ -1525,6 +1525,43 @@
     return hit;
   }
 
+  /* 仕上げ番から届いた応募の行（受付日・経路・氏名・職種・面接日・備考の6列・採用管理_取り込み.csv の1行と同じ値）を、
+     今の取り込み（planImport）が読む CSV の文字にする（代表者の決定 2026-12-12）。どのセルも "" で囲み、中の " は2つにする。
+     全部のセルが空の行は CSV に入れない（parseCsv が落として行の並びがずれるため）。keep は CSV に入れた行の番号（届いた順）で、
+     planImport の items[i] は keep[i] 番目の行に当たる */
+  var SB_COLS = ['受付日', '経路', '氏名', '職種', '面接日', '備考'];
+  function sbCsv(rows) {
+    var q = function (v) { return '"' + str(v).replace(/"/g, '""') + '"'; };
+    var lines = [SB_COLS.map(q).join(',')], keep = [];
+    (Array.isArray(rows) ? rows : []).forEach(function (r, i) {
+      var cells = SB_COLS.map(function (k) { return r && typeof r === 'object' ? str(r[k]) : ''; });
+      if (!cells.some(function (x) { return trim(x) !== ''; })) return;
+      keep.push(i); lines.push(cells.map(q).join(','));
+    });
+    return { text: lines.join('\r\n') + '\r\n', keep: keep };
+  }
+
+  /* 仕上げ番から届いた応募（帯の道）に「似ている今の記録」（代表者の決定 2026-12-12・照合の仕方は仮置き）。
+     仕上げ番の氏名は録音の呼び方のまま・受付日は録音の日なので、鍵（氏名＋受付日）の一致だけでは同じ方を見落とす。そこで
+     ・postingDup の receivedGuess（同じ氏名・受付日が前後60日以内）に当たる方
+     ・氏名が似ている（sameName が判定する＝敬称と空白を外し、姓か名が同じ）で、受付日が前後60日以内の方
+     を似ている記録として返す（[{id, name, received_on}]・最大 max 件＝既定3）。sameName が無い時は上の1つ目だけ。
+     届いた行どうしを比べる時も、前の行を {id, name, received_on} の形で渡して使う。読むだけで、何も書き換えない */
+  function sbSimilar(p, applicants, sameName, max) {
+    var out = [], lim = max > 0 ? max : 3, seen = {};
+    if (!p || !trim(p.name)) return out;
+    (applicants || []).forEach(function (a) {
+      if (!a || out.length >= lim || seen[a.id]) return;
+      var hit = !!postingDup({ name: p.name, received_on: p.received_on, receivedGuess: true }, [a]);
+      if (!hit && typeof sameName === 'function') {
+        var gap = daysBetween(a.received_on, p.received_on);
+        hit = gap != null && Math.abs(gap) <= POST_DUP_DAYS && !!sameName(p.name, a.name);
+      }
+      if (hit) { seen[a.id] = 1; out.push({ id: a.id, name: str(a.name), received_on: str(a.received_on) }); }
+    });
+    return out;
+  }
+
   /* ── メールから読み込む（代表者の決定 2026-12-04）──
      代表のアカウントの専用の GAS が返す、この30日の応募の知らせ（{at, site, text}）を、上の parsePosting で読む。
      文面（text）はここで読むだけで、返すのは拾った値だけ（文面そのものは返さない）。parsePosting の中は変えない */
@@ -1680,7 +1717,7 @@
     COST_MAX: COST_MAX, costAmount: costAmount, normCosts: normCosts, monthsIn: monthsIn, feeMonths: feeMonths,
     passOf: passOf, sourceYield: sourceYield, stepRate: stepRate, yen: yen,
     retainUntil: retainUntil, purgeable: purgeable, purgeLogRow: purgeLogRow, decodeCsv: decodeCsv,
-    parsePosting: parsePosting, postingDup: postingDup,
+    parsePosting: parsePosting, postingDup: postingDup, sbSimilar: sbSimilar, sbCsv: sbCsv, SB_COLS: SB_COLS,
     normMailUrl: normMailUrl, mailResult: mailResult, mailRows: mailRows, mailText: mailText, mailSite: mailSite, mailName: mailName, MAIL_MAX: MAIL_MAX, MAIL_TEXT_MAX: MAIL_TEXT_MAX, MAIL_GUESS_WARN: MAIL_GUESS_WARN,
     JOB_WORDS: JOB_WORDS, CAL_KINDS: CAL_KINDS, isYm: isYm, calMonth: calMonth, calEvents: calEvents,
     todayJST: todayJST, addDays: addDays, addMonths: addMonths, daysBetween: daysBetween, isDate: isDate
