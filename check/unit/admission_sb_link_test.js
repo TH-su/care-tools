@@ -80,6 +80,10 @@ function mk(opt) {
     nowIso: () => '2026-12-12T00:00:00.000Z',
     kvPutWithOpts: (db, rev, o) => { const ids = db.candidates.map((c) => c.id); log.puts.push(ids); return b.__put(ids); },
     __put: () => Promise.resolve({ ok: true, rev: 5 }),
+    /* サーバーの内容に合わせる（afTakeServer_）のための偽物 */
+    localStorage: { _m: {}, setItem(k, v) { this._m[k] = String(v); }, getItem(k) { return k in this._m ? this._m[k] : null; } },
+    CACHE_DISCARD: 'admf_cache_discard', AF_TAKE_TIMEOUT_MS: 30000, KV_KEY: 'admission_db',
+    afErrWords_: () => '', liveCount: (db) => db.candidates.filter((c) => c && !c.deleted).length,
     __editing: false, __box: box, __go: go
   };
   vm.createContext(b);
@@ -91,11 +95,12 @@ function mk(opt) {
     'function __setDirty() { dirty = true; DB.updatedAt = "d" + Math.random(); }',
     'function __clearDirty() { dirty = false; }',
     (src.match(/\nvar AF_SB_CHOICE = [^\n]*/) || ['var AF_SB_CHOICE = {};'])[0].trim(),
-    'var afSb_ = null, afSbWait_ = null, afPushSeq_ = 0;',
+    'var afSb_ = null, afSbWait_ = null, afPushSeq_ = 0, afTaking_ = false, afTakeGen_ = 0;',
     /* 画面の esc は正規表現の中の引用符で切り出しが乱れるので、同じ置き換えをここに書く（画面と同じ5文字） */
     'function esc(s) { return String(s == null ? "" : s).replace(/[&<>"\\x27]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\\x22": "&quot;", "\\x27": "&#39;" }[c]; }); }',
-    ['asObj', 'asArr', 'afIncoming_', 'afSbStart_', 'afSbPress_', 'afSbAck_', 'afSbOnItems_', 'afSbOptions_', 'afSbPaint_', 'afSbCancel_', 'afSbCommit_', 'afSbPushed_', 'afSbChoose_', 'push'].map(grabFn).join('\n'),
+    ['asObj', 'asArr', 'afIncoming_', 'afSbStart_', 'afSbPress_', 'afSbAck_', 'afSbOnItems_', 'afSbOptions_', 'afSbPaint_', 'afSbCancel_', 'afSbCommit_', 'afSbPushed_', 'afSbTook_', 'afSbChoose_', 'push', 'serverLooksLost', 'afTakeServer_'].map(grabFn).join('\n'),
     'this.st = function () { return { DB: DB, dirty: dirty, sb: afSb_, wait: afSbWait_ }; };',
+    'this.sentAt = function () { return DB.updatedAt; };',
     'this.setField = function (v) { __field = v; };',
     'this.delCand = function (id) { DB.candidates.forEach(function (c) { if (c.id === id) c.deleted = true; }); };',
     'this.addCand = function (c) { DB.candidates.push(c); };'
@@ -213,6 +218,53 @@ async function run() {
     t('5-7 失敗と返っても取り直してサーバーに書けていたら返す', p.log.acks.length === 1 && JSON.stringify(p.log.acks[0].done) === '["s1"]', p.log.acks);
   }
 
+  {
+    /* 統合の前に始まった送信が食い違い（conflict）で返り、取り直して統合した後の送り直しが成功した時も返す（反証レビュー 2026-12-12） */
+    const p = mk();
+    let release; const later = [{ ok: true, rev: 9 }];
+    p.b.__put = () => (release ? Promise.resolve(later.shift()) : new Promise((r) => { release = r; }));
+    p.b.SU = { data: { admission: { get: () => Promise.resolve({ ok: true, rev: 8, data: { candidates: [C('c1', '甲野 一郎'), C('c9', '丁野 四郎')] } }) } } };
+    p.b.__setDirty();
+    p.b.push(); await settle();
+    p.b.afSbOnItems_(SBL._t.cleanItems('admission', clone(ITEMS.slice(0, 1))), NONCE);
+    p.b.afSbCommit_();
+    t('5-8 統合の前に始まった送信の答えを待つ間は返さない', p.log.acks.length === 0 && p.log.puts.length === 1 && p.log.puts[0].indexOf('csb1') < 0);
+    release({ ok: false, conflict: true }); await settle();
+    t('5-9 食い違いで取り直して統合し、送り直した保存（足した案件を含む）の成功で1回だけ返す', p.log.puts.length === 2 && p.log.puts[1].indexOf('csb1') >= 0 && p.log.acks.length === 1 && JSON.stringify(p.log.acks[0].done) === '["s1"]' && p.b.st().wait === null, { puts: p.log.puts, acks: p.log.acks });
+  }
+  {
+    /* 大きく減る保存の守り（admwipe）で止まり、サーバーの内容に合わせた時: 足した案件がサーバーにあれば返す */
+    const p = mk();
+    p.b.afSbOnItems_(SBL._t.cleanItems('admission', clone([ITEMS[0], ITEMS[1]])), NONCE);
+    p.b.afSbCommit_();
+    t('5-10 足した後に送っていない間は返さない', p.log.acks.length === 0 && p.b.st().wait !== null);
+    p.b.SU = { data: { admission: { get: () => Promise.resolve({ ok: true, rev: 9, data: { candidates: [C('c1', '甲野 一郎'), C('csb1', '乙川 花子'), C('c9', '丁野 四郎')] } }) } } };
+    const r = await p.b.afTakeServer_(p.b.sentAt()); await settle();
+    t('5-11 サーバーの内容に合わせ、足した案件が残っていれば返す（もうあるの行と一緒に）', r === true && p.log.acks.length === 1 && JSON.stringify(p.log.acks[0].done.slice().sort()) === '["s1","s2"]' && p.b.st().wait === null, p.log.acks);
+  }
+  {
+    /* 合わせた台帳に足した案件が無い（または消した）時は返さず、待つのもやめる（窓の時間切れに任せる） */
+    for (const [label, cands] of [['無い', [C('c1', '甲野 一郎'), C('c9', '丁野 四郎')]], ['消されていた', [C('c1', '甲野 一郎'), C('csb1', '乙川 花子', { deleted: true }), C('c9', '丁野 四郎')]]]) {
+      const p = mk();
+      p.b.afSbOnItems_(SBL._t.cleanItems('admission', clone([ITEMS[0], ITEMS[1]])), NONCE);
+      p.b.afSbCommit_();
+      p.b.SU = { data: { admission: { get: () => Promise.resolve({ ok: true, rev: 9, data: { candidates: cands } }) } } };
+      const r = await p.b.afTakeServer_(p.b.sentAt()); await settle();
+      p.b.__setDirty(); p.b.push(); await settle();
+      t('5-12 合わせた台帳に足した案件が' + label + '時は返さない（後の別の送信でも返さない）', r === true && p.log.acks.length === 0 && p.b.st().wait === null, p.log.acks);
+    }
+  }
+  {
+    /* admwipe で止まっただけ（キャンセル・サーバーに合わせない）の時は返さない（端末にあってもサーバーには無い） */
+    const p = mk();
+    p.b.__put = () => Promise.resolve({ ok: false, error: 'admwipe', was: 10, now: 3 });
+    p.b.SUDialog = { busy: () => false, idle: () => Promise.resolve(), confirm: () => Promise.resolve(false) };
+    p.b.afSbOnItems_(SBL._t.cleanItems('admission', clone(ITEMS.slice(0, 1))), NONCE);
+    p.b.afSbCommit_();
+    p.b.push(); await settle();
+    t('5-13 大きく減る保存の守りで止まっただけでは返さない（待ちは残す）', p.log.acks.length === 0 && p.b.st().wait !== null, p.log.acks);
+  }
+
   console.log('— 6. やめる・足す物が無い —');
   {
     const p = mk();
@@ -227,6 +279,15 @@ async function run() {
     p.b.afSbOnItems_(SBL._t.cleanItems('admission', clone([ITEMS[1], ITEMS[3]])), NONCE);
     p.b.afSbCommit_();
     t('6-3 足す物が無く未送信も無い時はすぐ返す', p.log.merges.length === 0 && p.log.acks.length === 1 && JSON.stringify(p.log.acks[0].done.slice().sort()) === '["s2","s4"]' && /足した案件はありません/.test(p.log.toasts[0]), p.log);
+  }
+  {
+    /* 消した案件（deleted）と同じ番号に［もうある］を選んだ時は、今すぐ返す道でも返さない（待つ道と同じ・反証レビュー 2026-12-12） */
+    const p = mk({ db: { v: 1, updatedAt: 'a', candidates: [C('c1', '甲野 一郎'), C('c9', '丁野 四郎', { deleted: true })] } });
+    p.b.afSbOnItems_(SBL._t.cleanItems('admission', clone([ITEMS[1], ITEMS[3]])), NONCE);
+    const h = p.b.__box.innerHTML, r3 = p.b.st().sb.rows[1];
+    t('6-3b 消した案件と同じ番号の行は「同じ番号の案件がもう台帳にあります」の次に「消した案件です」を1行出す・選べるのはもうある・取り込まない', r3.inDb === true && r3.inDel === true && r3.choice === 'have' && h.includes('同じ番号の案件がもう台帳にあります<br>消した案件です') && (h.match(/消した案件です/g) || []).length === 1 && /<select data-sbc="1"[^>]*><option value="have" selected>/.test(h), h);
+    p.b.afSbCommit_();
+    t('6-3c 今すぐ返す道でも、消した案件の番号は返さない（もうあるの s2 だけ）', p.log.acks.length === 1 && JSON.stringify(p.log.acks[0].done) === '["s2"]', p.log.acks);
   }
   {
     const p = mk({ dirty: true });

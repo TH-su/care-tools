@@ -115,7 +115,7 @@ function mk(opt) {
     'this.taking = function () { return afTaking_; };',
     grabVar('CACHE_KEY'), grabVar('CACHE_BAK'), grabVar('CACHE_BAK2'), grabVar('CACHE_DISCARD'),
     /* 送信の成功で仕上げ番から足した案件の保存を確かめる処理（afSbPushed_・2026-12-12）も push が呼ぶので、本物を一緒に切り出す */
-    'var afPushSeq_ = 0, afSbWait_ = null;', grabFn('afSbPushed_'),
+    'var afPushSeq_ = 0, afSbWait_ = null;', grabFn('afSbPushed_'), grabFn('afSbTook_'),
     grabVar('DEVICE_KEY'), grabFn('afFieldNow_'), grabFn('serverLooksLost'), grabFn('cachePayload'), grabFn('saveCache'), grabFn('push'), grabFn('afTakeServer_'),
     'function schedulePush() { __log.scheduled++; }',
     'this.st = function () { return { DB: DB, dirty: dirty, kvRev: kvRev, hold: afWipeHold_ }; };',

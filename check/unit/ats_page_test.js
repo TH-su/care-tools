@@ -1888,6 +1888,20 @@ const regMsg = (L, id) => String(L.ctx.reg[id || UID(1)] && L.ctx.reg[id || UID(
       L.ctx.onClick_({ target: { closest: () => ({ hasAttribute: (k) => k === 'data-act', getAttribute: (k) => (k === 'data-act' ? 'sb-clear' : null) }) } });
       t('19-19 やめると何も入れずに空の返事（仕上げ番は何も記録しない）', f.acks.length === 1 && f.acks[0].done.length === 0 && L.ctx.sbCtx === null, f.acks);
     }
+    /* 帯から来た行の受付日は録音の日。連絡途絶の日数より前でも連絡途絶（閉じた日＝受付日・保管期限の対象）にしない（反証レビュー 2026-12-12） */
+    for (const [rec, days] of [['2026-09-10', 90], ['2026-11-01', 30]]) {
+      const tb = tables(); if (days !== 90) tb.ats_settings = [{ lost_days: days }];
+      const { L, f } = await got({ tables: tb });
+      const fileWay = CALC.planImport(CALC.sbCsv([row({ 氏名: '試験 五', 受付日: rec })]).text, L.ctx.today_(), L.ctx.settings, []);   /* 同じ行を今の設定のまま試算すると連絡途絶になる（直す前の帯の道と同じ） */
+      L.ctx.sbPress_(); f.fn(SBL._t.cleanItems('ats', [{ sbid: 'sb-9', row: row({ 氏名: '試験 五', 受付日: rec }) }]), NONCE);
+      L.ctx.rpc_ = (name, args) => { L.log.push({ kind: 'rpc', name, args: JSON.parse(JSON.stringify(args)) }); return Promise.resolve({ ok: true, inserted: 1, skipped: 0, live: true }); };
+      const ch = L.ctx.sbCtx && L.ctx.sbCtx.rows[0].choice;
+      await L.ctx.sbRun_(); await settle();
+      const sent = (L.rpcs().find((x) => x.name === 'ats_import_live') || { args: { p_rows: [] } }).args.p_rows[0] || {};
+      t('19-19b 受付日 ' + rec + '・連絡途絶の日数 ' + days + ': 帯の道では応募（applied）のまま足し、閉じた日・理由を付けない（ファイルの道は今までどおり連絡途絶）',
+        L.ctx.settings.lostDays === days && fileWay.items[0].row.stage === 'lost' && ch === 'add' && sent.stage === 'applied' && !sent.closed_on && !sent.outcome_reason && sent.received_on === rec && f.acks.length === 1,
+        { lostDays: L.ctx.settings.lostDays, file: fileWay.items[0] && fileWay.items[0].row.stage, ch, sent: [sent.stage, sent.closed_on, sent.outcome_reason, sent.received_on] });
+    }
     {
       const { L, f } = await got();
       L.ctx.sbPress_(); f.fn(SBL._t.cleanItems('ats', ITEMS.slice(0, 1)), NONCE);

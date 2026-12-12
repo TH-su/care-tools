@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-aNWfC24dbCBeiJiagdYcYDaCYcUVnOcc2yBv4Q0pq/M='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:8971; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-swTIxKnlZJVuvBF9OM9/aubkS4NLi1rzzdiEVGGPgWw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:8971; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
@@ -3038,7 +3038,10 @@ function sbOnItems_(items,nonce){
   if(sbCtx) sbCancel_();
   var csv=AtsCalc.sbCsv(items.map(function(x){ return x.row; }));
   var have=apps.map(function(a){ return a.import_key; }).filter(Boolean);
-  var plan=AtsCalc.planImport(csv.text,today_(),settings,have,null);
+  /* 帯から来た行の受付日は録音の日。連絡途絶の日数より前でも、終わった選考（連絡途絶・閉じた日＝受付日）にしない。
+     帯の道だけ設定の写しの連絡途絶の日数を最大にして渡す（ファイルの取り込みの道と planImport は変えない・反証レビュー 2026-12-12） */
+  var sbSet={}; Object.keys(settings||{}).forEach(function(k){ sbSet[k]=settings[k]; }); sbSet.lostDays=Number.MAX_SAFE_INTEGER;
+  var plan=AtsCalc.planImport(csv.text,today_(),sbSet,have,null);
   if(!plan.ok||plan.items.length!==csv.keep.length){ sbAck_(nonce,[]); importMsg=''; setMsg('仕上げ番から届いた物を読めませんでした。何も入れていません。'); return; }
   var sim=window.SUSbLink&&window.SUSbLink.similarName;
   var rows=plan.items.map(function(it,i){

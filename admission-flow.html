@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-khmyYii+VNM+i/FXcvPHEHydyaTYypj/NhPzrwZf8jw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:8971; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-do4UfuVUstaux6D4zTw75Bz1vcNqDYPoLMAXjSar28E='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:8971; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -2199,11 +2199,13 @@ function push(force) {
            ここで無条件に dirty=false にすると、統合中の1〜3秒に入れた入力が
            次回起動の「未送信が無いならサーバー版を採用」で端末からも消える。 */
         var sentAt2 = DB.updatedAt;
+        /* 送り直しは新しい送信として番号を取る（最初の送信の後に仕上げ番の案件を足した時も、統合して送り直した成功で返す・反証レビュー 2026-12-12） */
+        var mySeq2 = ++afPushSeq_;
         return kvPutWithOpts(DB, kvRev, null).then(function (j2) {
           if (j2 && j2.ok) {
             kvRev = Number(j2.rev) || kvRev; retryWait = 0;
             if (DB.updatedAt === sentAt2) dirty = false;
-            afSbPushed_(mySeq);
+            afSbPushed_(mySeq2);
             saveCache(); setSync(dirty ? '未送信あり' : '同期OK');
             if (dirty) schedulePush();
           } else { setSync('未送信あり', 'err'); schedulePushRetry(); }
@@ -2284,6 +2286,7 @@ function afTakeServer_(sentAt) {
     }
     DB = remote; kvRev = Number(g.rev) || 0;
     dirty = false; afWipeHold_ = false; retryWait = 0;
+    afSbTook_();   /* 仕上げ番から足した案件の保存を待っていた時は、合わせた台帳で決める（2026-12-12） */
     /* 端末の控えへ書けなかった時は saveCache が「端末に保存できませんでした」を出す。合わせた知らせは書けた時だけ出す */
     var saved = saveCache(true); renderAll(); setSync('同期OK');
     if (saved) toast('サーバーの内容に合わせました（この端末の変更は「合わせる前の控え」に残しています）');
@@ -6188,14 +6191,14 @@ function afSbOnItems_(items, nonce) {
   var inc = afIncoming_({ candidates: items.map(function (x) { return x.cand; }) });
   if (inc.candidates.length !== items.length) { afSbAck_(nonce, []); toast('仕上げ番から届いた物を読めませんでした。何も入れていません'); return; }
   var have = {};
-  DB.candidates.forEach(function (c) { if (c && c.id) have[c.id] = 1; });
+  DB.candidates.forEach(function (c) { if (c && c.id) have[c.id] = c.deleted ? 2 : 1; });
   var sim = window.SUSbLink.similarName;
   var rows = inc.candidates.map(function (c, i) {
     var similar = DB.candidates.filter(function (d) { return d && !d.deleted && d.id !== c.id && sim(c.name, d.name); }).slice(0, 3);
     var prev = -1;
     for (var j = 0; j < i && prev < 0; j++) if (sim(c.name, inc.candidates[j].name)) prev = j;
     var inDb = !!have[c.id];
-    return { sbid: items[i].sbid, cand: c, similar: similar, prev: prev, inDb: inDb, choice: (inDb || similar.length || prev >= 0) ? 'have' : 'add' };
+    return { sbid: items[i].sbid, cand: c, similar: similar, prev: prev, inDb: inDb, inDel: have[c.id] === 2, choice: (inDb || similar.length || prev >= 0) ? 'have' : 'add' };
   });
   afSb_ = { nonce: nonce, rows: rows };
   afSbPaint_();
@@ -6206,12 +6209,14 @@ function afSbPaint_() {
   var s = afSb_, box = $('sbBody'), go = $('sbGo');
   if (!s || !box) return;
   var add = s.rows.filter(function (r) { return r.choice === 'add'; }).length;
+  /* 消した案件（deleted）と同じ番号の行は「消した案件です」を1行足す（［もうある］でも仕上げ番へ返さない・文は仮置き・2026-12-12） */
   box.innerHTML = '<p class="note">1件ずつ「どうする」を選んでから押してください。同じ番号の案件がある行・似ている今の案件がある行は、初めは「もうある（足さない）」にしています。' +
     '「新しく足す」の案件だけを台帳に足し、保存が終わると仕上げ番の窓が閉じます。</p>' +
     '<div class="sb-scroll"><table><thead><tr><th>番号</th><th>氏名</th><th>段階</th><th>似ている今の案件</th><th>どうする</th></tr></thead><tbody>' +
     s.rows.map(function (r, i) {
       var c = r.cand, sim = r.similar.map(function (d) { return esc(d.name || '（氏名なし）') + '（' + esc(stageLabel(d.stage)) + '）'; });
       if (r.inDb) sim.unshift('同じ番号の案件がもう台帳にあります');
+      if (r.inDel) sim.splice(1, 0, '消した案件です');
       if (r.prev >= 0) sim.push('上の行と同じ方かもしれません（' + esc(r.prev + 1) + '番）');
       return '<tr><td>' + esc(i + 1) + '</td><td>' + esc(c.name || '（氏名なし）') + (c.kana ? '<br><span class="sb-kana">' + esc(c.kana) + '</span>' : '') + '</td>' +
         '<td>' + esc(stageLabel(c.stage)) + (c.stageDates && c.stageDates.inquiry ? '<br>' + esc(c.stageDates.inquiry) : '') + '</td>' +
@@ -6244,8 +6249,11 @@ function afSbCommit_() {
   afSb_ = null;
   closeModal('mk-sb');
   if (!adds.length && (!ids.length || !dirty)) {
-    /* 足す物が無く、台帳に同じ番号がある案件はもう送信済み（未送信が無い）＝今すぐ返す */
-    afSbAck_(s.nonce, done.concat(ids.map(function (x) { return x.sbid; })));
+    /* 足す物が無く、台帳に同じ番号がある案件はもう送信済み（未送信が無い）＝今すぐ返す。
+       待つ道（afSbPushed_）と同じく、消した案件（deleted）の番号は返さない（2026-12-12） */
+    var live = {};
+    DB.candidates.forEach(function (c) { if (c && c.id && !c.deleted) live[c.id] = 1; });
+    afSbAck_(s.nonce, done.concat(ids.filter(function (x) { return live[x.id]; }).map(function (x) { return x.sbid; })));
     toast('足した案件はありません。選んだ物を仕上げ番に知らせました');
     return;
   }
@@ -6254,7 +6262,7 @@ function afSbCommit_() {
     markDirty(); renderAll();
     toast(adds.length + '件を足しました。保存が終わると仕上げ番に知らせます');
   }
-  afSbWait_ = { nonce: s.nonce, after: afPushSeq_, n: adds.length, ids: ids, done: done };
+  afSbWait_ = { nonce: s.nonce, after: afPushSeq_, n: adds.length, add: adds.map(function (c) { return c.id; }), ids: ids, done: done };
 }
 /* 送信が成功した時に push から呼ぶ（seq はその送信を始めた番号）。統合の後に始まった送信だけを数える */
 function afSbPushed_(seq) {
@@ -6264,6 +6272,19 @@ function afSbPushed_(seq) {
   var live = {};
   DB.candidates.forEach(function (c) { if (c && c.id && !c.deleted) live[c.id] = 1; });
   afSbWait_ = null;
+  afSbAck_(w.nonce, w.done.concat(w.ids.filter(function (x) { return live[x.id]; }).map(function (x) { return x.sbid; })));
+}
+/* サーバーの内容に合わせた時（afTakeServer_）に呼ぶ。合わせた台帳＝サーバーの内容なので、
+   足した案件が台帳（消した案件を除く）に残っていれば返す。足した案件が1件も残っていなければ返さず、待つのもやめる
+   （仕上げ番の窓の時間切れに任せる・後の別の送信で［もうある］の行だけを返さない・反証レビュー 2026-12-12・仮置き） */
+function afSbTook_() {
+  var w = afSbWait_;
+  if (!w) return;
+  var live = {};
+  DB.candidates.forEach(function (c) { if (c && c.id && !c.deleted) live[c.id] = 1; });
+  afSbWait_ = null;
+  var add = w.add || [];
+  if (add.length && !add.some(function (id) { return live[id]; })) return;
   afSbAck_(w.nonce, w.done.concat(w.ids.filter(function (x) { return live[x.id]; }).map(function (x) { return x.sbid; })));
 }
 function afSbChoose_(t) {
