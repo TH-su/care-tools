@@ -39,7 +39,7 @@ const browser = await chromium.launch();
    putFail（印を送れない）・count（patch_due_count の答え）・fieldRoster（名簿の口の答え） */
 async function open(page0, opts = {}) {
   const ctx = await browser.newContext({ viewport: { width: opts.width || 1280, height: 900 }, locale: 'ja-JP', timezoneId: 'Asia/Tokyo' });
-  await ctx.route('**/su-backend.json*', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ supabase: {} }) }));
+  await ctx.route('**/su-backend.json*', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(opts.flags || { supabase: {} }) }));
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, (r) => r.abort());
   await ctx.addInitScript((o) => {
     localStorage.setItem('su_device_role', o.role || 'office');
@@ -60,6 +60,14 @@ async function open(page0, opts = {}) {
       window.__calls.push(fn + (args ? ':' + JSON.stringify(args) : ''));
       if (o.list === 'nofn') return Promise.resolve({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } });
       if (fn === 'patch_due_list') return Promise.resolve({ data: JSON.parse(JSON.stringify(list)), error: null });
+      if (fn === 'patch_names') {
+        if (o.names === 'denied') return Promise.resolve({ data: null, error: { code: '42501', message: 'not allowed' } });
+        if (o.names === 'nofn' || !o.names) return Promise.resolve({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } });
+        const n = window.__namesCall = (window.__namesCall || 0) + 1;
+        const rows = o.namesLater && n > 1 ? o.namesLater : o.names;
+        return Promise.resolve({ data: { ok: true, ver: 1, rows: JSON.parse(JSON.stringify(rows)) }, error: null });
+      }
+      if (fn === 'res_mode_get') return Promise.resolve({ data: { ok: true, mode: 'live', stateRev: 1 }, error: null });
       if (fn === 'patch_due_count') return Promise.resolve(o.count === 'err' ? { data: null, error: { code: 'x' } } : { data: o.count, error: null });
       if (fn === 'patch_mark_put') {
         if (o.putFail) return Promise.reject(new Error('offline'));
@@ -132,6 +140,61 @@ const lsDump = (page) => page.evaluate(() => { const o = {}; for (let i = 0; i <
   const ls = await lsDump(page);
   t('3c 端末に氏名も印も残さない', !Object.keys(ls).some((k) => !['su_device_role', 'su_residents_common', 'sb-check-auth-token', 'su_facility_json_v1'].includes(k) && /甲山|r1|patch|pm/.test(k + ls[k])), Object.keys(ls));
   t('3d 例外なし', errs.length === 0, errs);
+  t('3e 名簿の口で読めた時は氏名だけの口を呼ばない', !(await page.evaluate(() => window.__calls)).includes('patch_names'));
+  await ctx.close();
+}
+
+/* 9 現場の端末に事務所・管理者のアカウントでログインした時（2026-12-12 本人指示）: 名簿の口は読まず、氏名だけの口（統合 0206）で氏名を付ける */
+{
+  const names = [{ id: 'r1', name: '甲山 一郎', room: '101' }, { id: 'r9', name: '丁原 九子', room: '109' }];
+  for (const acct of ['office', 'admin']) {
+    const { ctx, page, errs } = await open('patch-calendar.html', { role: 'field', acct, names });
+    const band = await page.textContent('#pmBand');
+    const calls = await page.evaluate(() => window.__calls);
+    t('9a ' + acct + ': 姓だけで氏名が出る', band.includes('101　甲山（12/10・12/11）') && band.includes('109　丁原（12/11）') && !band.includes('一郎') && !band.includes('名簿で見つからない'), band);
+    t('9b ' + acct + ': 氏名だけの口を呼び、名簿の口・1人ずつの口は呼ばない', calls.includes('patch_names') && !calls.some((c) => /^res_/.test(c)), calls);
+    t('9c ' + acct + ': 印を付けるボタンが出る', await page.isVisible('#pmList .pm-row:has-text("甲山") button:has-text("今日 貼った")'));
+    if (acct === 'office') {
+      await page.click('#pmList .pm-row:has-text("甲山") button:has-text("今日 貼った")');
+      await page.waitForTimeout(600);
+      t('9d office: 押すと印を送る', (await page.evaluate(() => window.__calls)).includes('patch_mark_put:{"p_id":"r1","p_day":"2026-12-12","p_state":"done"}'));
+    }
+    const ls = await lsDump(page);
+    t('9e ' + acct + ': 端末に氏名を残さない', !Object.values(ls).some((v) => /甲山|丁原/.test(v)), Object.keys(ls));
+    t('9f ' + acct + ': 例外なし', errs.length === 0, errs);
+    await ctx.close();
+  }
+  const { ctx, page, errs } = await open('patch-calendar.html', { role: 'field', acct: 'office', names: 'nofn' });
+  const band = await page.textContent('#pmBand');
+  t('9g 口が無い時は今までどおり人数だけ', band.includes('名簿で見つからない方 2人') && !band.includes('甲山'), band);
+  t('9h 口が無い時も例外なし', errs.length === 0, errs);
+  await ctx.close();
+}
+{
+  /* 入居者マスタを切り替えた後の施設（master_live 入）でも、現場の端末の事務所のアカウントは名簿の口（事務所向けの全項目）を読まない */
+  const names = [{ id: 'r1', name: '甲山 一郎', room: '101' }];
+  const { ctx, page, errs } = await open('patch-calendar.html', { role: 'field', acct: 'office', names, flags: { supabase: { master_live: true } }, wait: 1500 });
+  const calls = await page.evaluate(() => window.__calls);
+  t('9i 切り替えた後の施設でも名簿の口・1人ずつの口は呼ばない', calls.includes('patch_names') && !calls.some((c) => /^res_(roster|get|family)/.test(c)), calls);
+  t('9j 例外なし', errs.length === 0, errs);
+  await ctx.close();
+}
+{
+  const { ctx, page, errs } = await open('patch-calendar.html', { role: 'field', acct: 'office', names: 'denied' });
+  const band = await page.textContent('#pmBand');
+  t('9k 断られた時は人数だけ・例外なし', band.includes('名簿で見つからない方 2人') && errs.length === 0, band);
+  await ctx.close();
+}
+{
+  /* 開いたまま新しく設定した方（2回目の読み直しで初めて氏名の口に出る方）も、読み直すと氏名が付く */
+  const names = [{ id: 'r1', name: '甲山 一郎', room: '101' }];
+  const namesLater = [{ id: 'r1', name: '甲山 一郎', room: '101' }, { id: 'r9', name: '丁原 九子', room: '109' }];
+  const { ctx, page } = await open('patch-calendar.html', { role: 'field', acct: 'office', names, namesLater });
+  const b1 = await page.textContent('#pmBand');
+  await page.evaluate(() => window.PatchMarks.refresh());
+  await page.waitForTimeout(600);
+  const b2 = await page.textContent('#pmBand');
+  t('9l 氏名だけの口は控えに置かず、読み直すと新しい方にも氏名が付く', b1.includes('名簿で見つからない方 1人') && b2.includes('109　丁原（12/11）') && !b2.includes('名簿で見つからない'), [b1, b2]);
   await ctx.close();
 }
 

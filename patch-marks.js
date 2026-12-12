@@ -7,6 +7,8 @@
  * ・数えるのはデータベース（patch_due_list）。ここは答えの形を確かめて（patch-due-calc.js）氏名を付けて出すだけ。
  * ・氏名は名簿から付ける。事務所PCは入居者マスタが書く共有名簿（su_residents_common・読むだけ）、無い時と現場の端末は
  *   SUResRead の名簿の口（officeOnly・現場は在籍者の7項目だけ）をメモリだけで読む（端末に残さない）。Google へは読みに行かない。
+ *   名簿の口で読めない時（現場の端末の事務所・管理者のアカウントなど）は、印の欄に出る方の番号・氏名・居室だけの口
+ *   （統合 0206 の patch_names）をメモリだけで読む。口が無い・断られた時は人数だけ（2026-12-12 本人指示）。
  *   現場の端末は姓だけで出す（切れ目は空白だけ・推測しない）。名簿に無い方は氏名を出さず人数だけ。
  * ・氏名は帯・印の欄・印刷の紙の中だけ（メニューの札は人数だけ・su-patch-due-badge.js）。氏名・印を端末に残さない。
  * ・遅れて届いた答えは世代（pmGen）で捨てる。端末の用途が変わった時も世代を進める。
@@ -21,7 +23,7 @@
   var band = $('pmBand'), list = $('pmList'), msg = $('pmMsg'), sumE = $('pmSum'), prBtn = $('pmPrintBtn'), sheet = $('pmSheet');
   var ROSTER_KEY = 'su_residents_common';
   var REFRESH_MS = 5 * 60 * 1000, CALL_MS = 15000, CLEAR_MS = 3000;   /* CLEAR_MS: afterprint が来ない端末（iOS）の後片づけ。su-print.js の既定と同じ */
-  var pmGen = 0, cur = null, busy = false, roster = null, rosterField = null;
+  var pmGen = 0, cur = null, busy = false, roster = null, rosterField = null, rosterKeep = false;
 
   function isField() { try { return localStorage.getItem('su_device_role') === 'field'; } catch (e) { return true; } }
   function timeout(p, ms) {
@@ -98,18 +100,35 @@
   function loadRoster(gen) {
     var field = isField();
     var local = field ? [] : rosterLocal();
-    if (local.length) { roster = local; rosterField = field; return Promise.resolve(local); }
-    if (roster && rosterField === field) return Promise.resolve(roster);
-    if (!window.SUResRead || typeof window.SUResRead.call !== 'function') return Promise.resolve([]);
+    if (local.length) { roster = local; rosterField = field; rosterKeep = true; return Promise.resolve(local); }
+    if (roster && rosterKeep && rosterField === field) return Promise.resolve(roster);
     /* Google へは読みに行かない（読めなければ氏名なしで人数だけ出す） */
     var noGas = function () { return Promise.resolve(null); };
-    return timeout(Promise.resolve(window.SUResRead.call({ action: 'getRoster' }, noGas, { screen: 'patch-calendar', officeOnly: true })), CALL_MS)
-      .then(function (j) {
+    var viaRead = (!window.SUResRead || typeof window.SUResRead.call !== 'function') ? Promise.resolve([]) :
+      timeout(Promise.resolve(window.SUResRead.call({ action: 'getRoster' }, noGas, { screen: 'patch-calendar', officeOnly: true })), CALL_MS)
+        .then(function (j) { return j && !j.late && Array.isArray(j.roster) ? toRoster(j.roster) : []; }, function () { return []; });
+    return viaRead.then(function (rs) {
+      if (gen !== pmGen || isField() !== field) return [];
+      /* 名簿の口で読めない時（現場の端末の事務所・管理者のアカウント・切り替える前の施設など）は、印の欄に出る方の
+         番号・氏名・居室だけの口（統合 0206 の patch_names）で読む。口が無い・断られた時は今までどおり人数だけ（2026-12-12 本人指示） */
+      if (rs.length) { roster = rs; rosterField = field; rosterKeep = true; return rs; }
+      /* 氏名だけの口は「読んだ時点で貼り薬の設定がある方」だけなので控えに置かず、読み直すたびに読む
+         （開いたまま新しく設定した方が「名簿で見つからない方」のまま残らないように・反証レビュー 2026-12-12） */
+      return namesRoster(gen, field).then(function (ns) {
         if (gen !== pmGen || isField() !== field) return [];
-        var rs = j && !j.late && Array.isArray(j.roster) ? toRoster(j.roster) : [];
-        if (rs.length) { roster = rs; rosterField = field; }
-        return rs;
-      }, function () { return []; });
+        if (ns.length) { roster = ns; rosterField = field; rosterKeep = false; }
+        return ns;
+      });
+    });
+  }
+  function namesRoster(gen, field) {
+    return client().then(function (x) {
+      if (!x || !x.c || gen !== pmGen || isField() !== field) return [];
+      return timeout(Promise.resolve(x.c.rpc('patch_names')), CALL_MS).then(function (r) {
+        if (!r || r.late || r.error || !r.data || r.data.ok !== true || !Array.isArray(r.data.rows)) return [];
+        return toRoster(r.data.rows);
+      });
+    }).catch(function () { return []; });
   }
 
   /* ── 描く ── */
