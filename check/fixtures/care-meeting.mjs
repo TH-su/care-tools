@@ -100,6 +100,23 @@ export const sheets = [
       window.SUPrint.print('meeting');
       return document.body.classList.contains('su-printing');
     } },
+  /* 次回の担当者会議の招集の文（A4 縦・2026-12-09 本人指示）。候補日の1つ目で招集の文を作り、出席をお願いする方を✔︎して紙を組む */
+  { key: 'invite', arg: { id: 'C01' }, ready: '#cm-inv-print .iv',
+    prepare: async (a) => {
+      const wait = async (fn) => { for (let i = 0; i < 150; i++) { let v = null; try { v = fn(); } catch (e) { v = null; } if (v) return v; await new Promise((r) => setTimeout(r, 100)); } return null; };
+      if (!(await wait(() => typeof openPerson_ === 'function' && window.SUPrint))) return false;
+      await openPerson_(a.id);
+      if (!(await wait(() => typeof cur !== 'undefined' && cur && listState === 'ok'))) return false;
+      const c = candsNow_().list.filter((x) => x.date)[0];
+      if (!c) return false;
+      invOpen_({ date: c.date, reason: c.reason });
+      inv.timeText = '14:00〜14:40'; inv.sender = '見本 ケア一';
+      inv.who.forEach((w) => { w.on = true; });
+      window.print = function () {};
+      invPrinting = true;
+      window.SUPrint.print('invite');
+      return document.body.classList.contains('su-printing');
+    } },
 ];
 
 /* 画面が送る要求に返す応答。紙に要らない要求には「中身なし」を返す（失敗にはしない） */
@@ -107,7 +124,8 @@ export function respond(body) {
   const a = body && body.action;
   if (a === 'getResident') {
     if (String(body.id) !== 'C01') return { ok: false, error: 'not found' };
-    return { ok: true, record: { id: 'C01', name: '架空 一郎', room: '101', careLevel: '要介護2', careCertStart: '2025-02-01', careCertEnd: '2026-01-31' } };
+    return { ok: true, record: { id: 'C01', name: '架空 一郎', room: '101', careLevel: '要介護2', careCertStart: '2025-02-01', careCertEnd: '2026-01-31',
+      careOffice: 'みほん居宅介護支援センターA', careManager: '見本 ケア一', family: [{ name: '架空 花子', relation: '長女', kp: true }] } };
   }
   if (a === 'meeting') {
     if (body.op === 'list') return { ok: true, rows: String(body.id) === 'C01' ? [JSON.parse(JSON.stringify(MEETING)), JSON.parse(JSON.stringify(MEETING20))] : [] };

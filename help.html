@@ -15,7 +15,7 @@
 <link rel="preload" as="script" href="help-vocab.js?v=2026-12-08">
 <link rel="preload" as="script" href="help-alias.js?v=2026-12-08">
 <link rel="preload" as="script" href="help-find.js?v=2026-12-08">
-<link rel="preload" as="script" href="help-start.js?v=2026-12-09">
+<link rel="preload" as="script" href="help-start.js?v=2026-12-09.2">
 <link rel="preload" as="script" href="su-device-role.js?v=2026-11-08">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
@@ -133,6 +133,11 @@ main { max-width: 1120px; }
 .fs-btn:disabled { opacity: .45; cursor: default; }
 .fs-btn[hidden] { display: none; }
 .fs-pos { font-weight: 700; color: var(--g7); }
+.fs-q { display: none; }
+.fs-on .fs-q { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 8px 0 0 !important; }
+.fs-qb[aria-pressed="true"] { cursor: default; border-color: var(--pri); color: var(--pri); background: var(--pri-l); }
+.fs-qm { color: var(--g9); }
+@media print { .fs-q { display: none !important; } }
 .fs-end { margin: 8px 0 0 !important; padding: 8px 12px; border-radius: 8px; background: var(--pri-l); font-weight: 700; }
 .fs-rb:focus-visible, .fs-btn:focus-visible, .fs-more a:focus-visible { outline: 3px solid #ffbf47; outline-offset: 2px; }
 .fs-h[tabindex="-1"]:focus, #h-first:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
@@ -274,6 +279,7 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
         <span class="fs-pos" id="fs-pos-care" aria-live="polite"></span>
         <button type="button" class="fs-btn fs-pri" id="fs-next-care">次へ →</button>
       </div>
+      <p class="fs-q" id="fs-qp-care"><button type="button" class="fs-btn fs-qb" id="fs-q-care" aria-pressed="false" hidden>ここで分からなかった</button><span class="fs-qm" id="fs-qm-care" role="status"></span></p>
       <p class="fs-end" id="fs-end-care" role="status" hidden>5つ見終わりました。分からなくなったら、いつでもここに戻って見直せます。</p>
     </div>
     <div class="fs-role" id="first-nurse" role="region" aria-labelledby="fs-h-nurse">
@@ -336,6 +342,7 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
         <span class="fs-pos" id="fs-pos-nurse" aria-live="polite"></span>
         <button type="button" class="fs-btn fs-pri" id="fs-next-nurse">次へ →</button>
       </div>
+      <p class="fs-q" id="fs-qp-nurse"><button type="button" class="fs-btn fs-qb" id="fs-q-nurse" aria-pressed="false" hidden>ここで分からなかった</button><span class="fs-qm" id="fs-qm-nurse" role="status"></span></p>
       <p class="fs-end" id="fs-end-nurse" role="status" hidden>5つ見終わりました。分からなくなったら、いつでもここに戻って見直せます。</p>
     </div>
     <div class="fs-role" id="first-office" role="region" aria-labelledby="fs-h-office">
@@ -398,6 +405,7 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
         <span class="fs-pos" id="fs-pos-office" aria-live="polite"></span>
         <button type="button" class="fs-btn fs-pri" id="fs-next-office">次へ →</button>
       </div>
+      <p class="fs-q" id="fs-qp-office"><button type="button" class="fs-btn fs-qb" id="fs-q-office" aria-pressed="false" hidden>ここで分からなかった</button><span class="fs-qm" id="fs-qm-office" role="status"></span></p>
       <p class="fs-end" id="fs-end-office" role="status" hidden>5つ見終わりました。分からなくなったら、いつでもここに戻って見直せます。</p>
     </div>
     <div class="fs-role" id="first-admin" role="region" aria-labelledby="fs-h-admin">
@@ -460,9 +468,10 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
         <span class="fs-pos" id="fs-pos-admin" aria-live="polite"></span>
         <button type="button" class="fs-btn fs-pri" id="fs-next-admin">次へ →</button>
       </div>
+      <p class="fs-q" id="fs-qp-admin"><button type="button" class="fs-btn fs-qb" id="fs-q-admin" aria-pressed="false" hidden>ここで分からなかった</button><span class="fs-qm" id="fs-qm-admin" role="status"></span></p>
       <p class="fs-end" id="fs-end-admin" role="status" hidden>5つ見終わりました。分からなくなったら、いつでもここに戻って見直せます。</p>
     </div>
-    <p class="muted">この手順を最後まで見た回数だけを数えます（どの役割の手順か・回数だけで、名前や端末の中身は数えません）。</p>
+    <p class="muted">この手順を最後まで見た回数と、「ここで分からなかった」を押した回数を数えます（どの役割の何番目の手順か・スマートフォン／タブレット／PC のどれか・回数だけで、名前や端末の中身は数えません）。</p>
   </section>
 
   <!-- 画面ごとの使い方の目次（2026-11-13 代表者の指示・文は仮置き）。各画面の節へは help.html?sec=<画面> でも飛べる（help-sec.js） -->
@@ -733,6 +742,7 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
       <details class="hs-more">
         <summary>くわしい使い方・ほかの困りごと</summary>
         <ul>
+          <li>家族構成図で家族の方を直して送られた「直しの候補」があると、一覧の上に <span class="key">👪 家族構成図からの直しの候補（反映待ち n）</span> が出ます（事務所PCで、事務所・管理者のアカウントでログインしている時だけ）。開いて直す前と後を見比べ、直す件に✔を入れて <span class="key">✔を入れた件を反映する</span> を押すと、家族の欄が直ります。入居者マスタの方が先に直っている件は直しません。反映しない時は理由を選んで <span class="key">見送る</span> を押します。</li>
           <li>お一人ずつの画面の上の枠に、顔写真を貼れます。<span class="key">📷 写真を貼る</span> を押して写真を選ぶか、枠へ写真を落とします（写真は小さく縮めてから保存します）。貼った後は <span class="key">写真を変える</span> <span class="key">写真を外す</span> が出ます。写真はこの端末には残りません。</li>
           <li><span class="key">🖼️ 写真つき一覧</span> で、顔写真と年齢・介護度・主治医・病気・お薬を1人1枚にまとめて見て、印刷します（A4縦）。<span class="key">全員</span> か <span class="key">選んだ方だけ</span> を選べます。</li>
           <li>顔写真は、入居者の取り違えを防ぐ本人確認のためだけに使います。貼る前に、写真の枠の下の <span class="key">同意を記録する</span> で、同意のあり・なし、同意した日、同意した方（ご本人・ご家族・後見人・そのほか）、確かめた書類（入居契約書・同意書・そのほか）を入れます。同意ありの方だけ写真を貼れます。同意なしに変えると写真も消えます。</li>
@@ -822,6 +832,11 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
       </dl>
       <details class="hs-more">
         <summary>くわしい使い方・ほかの困りごと</summary>
+        <ul>
+          <li>入居者マスタから開いた方の図では、見出しの <span class="key">入居者マスタの家族</span> で、図の家族の方（氏名・続柄・連絡先・キーパーソン）を入居者マスタの家族の欄と照らせます（事務所PCで、事務所・管理者のアカウントでログインしている時だけ出ます）。入居者マスタの家族の欄が正本です。違う方は、<span class="key">図を入居者マスタに合わせる</span> か <span class="key">入居者マスタへ直しの候補を送る</span> を選んで <span class="key">選んだとおりにする</span> を押します。図を開いただけでは、図も入居者マスタも変わりません。</li>
+          <li>直しの候補を送っても、入居者マスタはすぐには変わりません。事務所が入居者マスタの <span class="key">👪 家族構成図からの直しの候補</span> で確かめてから直します。連絡先は図には保存しません。亡くなった方など、図にだけいる方は図の側だけに残し、入居者マスタへは送りません。</li>
+          <li>人を選んで <span class="key">キーパーソン（KP）</span> に✔を入れると、図に「KP」と出ます。入居者マスタにいて図にいない方は、同じ窓の <span class="key">図に足す</span> で図に入れられます。</li>
+        </ul>
         <dl class="sup">
           <dt>「クラウドへの保存を中止しました。」と出た</dt>
           <dd>内容はこの端末にだけ保存されています。別の端末で新しい版が保存された・図が削除されたなどの理由が、同じ窓に出ます。窓の文のとおりにしてください（ページを読み込み直すと、クラウドの版を開くか、この端末の図のままにするかを選べる時があります）。</dd>
@@ -1015,6 +1030,7 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
       <details class="hs-more">
         <summary>くわしい使い方・ほかの困りごと</summary>
         <ul>
+          <li>「次回の担当者会議の候補日」に、認定の更新・前回から6か月・退院（入院中は予定日を入れる）から出した候補日が並びます。<span class="key">この日で招集の文を作る</span> で、ケアマネージャー・ご家族・事業所へ渡す案内（日時・場所・議題の案）を <span class="key">コピー</span> か <span class="key">印刷</span> で出せます。<span class="key">この日で決めて下書きに残す</span> で新しい記録に入れておけます。</li>
           <li>印が無い議事録でも、見出しの行（「議題：」「話し合い：」「今後の方針：」「決まったこと：」「次回まで：」「宿題：」など）から欄の候補が並びます。✔︎ を付けた見出しだけが欄に入ります。</li>
           <li>管理者は「入居者を選ぶ」画面の下の「過去の記録の取り込み（ほかの形の表・管理者だけ）」で、ほかの仕組みや表計算から書き出した表（CSV のファイルか、コピーして貼った表・1行が1回の会議）を読み、列ごとに入れる欄を選んでから <span class="key">一覧を作る（書かない）</span> で確かめ、<span class="key">取り込む（確定）</span> で入れられます（.xlsx は CSV で書き出してから読みます）。</li>
           <li>事務所PCで使う画面です。</li>
@@ -1082,6 +1098,7 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
           <li>受診の後は、同じ受診を開いて <span class="key">受診の結果</span> に診察内容・結果・追加薬・次回の受診日を書きます。受診前と受診後で薬が変わると、増えた薬・無くなった薬が色の線つきで出ます。</li>
           <li>入居者を選ぶ前の画面に、結果がまだ書かれていない受診が先に並びます。</li>
           <li><span class="key">病院の台帳</span> で宛先の病院・科・医師を、<span class="key">設定</span> で手紙の定型文・署名・選択肢を変えられます。</li>
+          <li><span class="key">注意の表</span> で、入居者マスタの「受診の結果の薬」の知らせの印の元の表を全部見られます。薬剤師が表を元の資料と見比べて確かめたら、確かめた人の役割（本人の申告）を選んで <span class="key">表をすべて確かめた</span> を押します。押せるのは管理者と、「アプリの使える人」の「薬の見直し」を許された方だけです。メニューの「受診連絡」の赤の札（管理者だけ）を押しても、この表が開きます。赤の札は、確かめた端末では次にメニューを開いた時に、ほかの端末ではその端末で受診連絡を開いた後に消えます。</li>
           <li>事務所PCで、事務所・管理者のアカウントで使う画面です。</li>
         </ul>
       </details>
@@ -1208,6 +1225,8 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
         <dl class="sup">
           <dt>ご家族へ渡すご利用明細を刷りたい</dt>
           <dd><span class="key">入居者ごとに改ページ</span> で刷ると、1人1枚になります。施設情報に登録番号が入っている施設では、表の下に税率ごとの合計（税込）と消費税額が出て、軽減税率（8%）の品目に ※ が付きます。振込先が入っている施設では、その下に「お振込先」が出ます。</dd>
+          <dt>ご家族向けの請求書（PDF）を作りたい・誰にいつ渡したかを残したい</dt>
+          <dd>明細の画面で締めた月を選んで <span class="key">読み込む</span> を押すと「ご家族向けの請求書（PDF）と渡した控え」が出ます。<span class="key">PDF を作る</span>（1人分）か <span class="key">全員分の PDF を作る（1人1ファイル）</span> で、この端末の中で PDF を作ってダウンロードします（どこにも保存・送信しません）。渡したら <span class="key">渡した控えを記録</span> で、渡し方（手渡し・郵送・メール）と渡した日を残します。控えの記録は事務所か管理者のアカウントでログインしている時だけです。締めを解除して金額が変わった方には「渡した後に額が変わりました」と出るので、作り直して渡し直してください。</dd>
           <dt>現場のアカウントで価格改定・締め・取り消しが断られた</dt>
           <dd>価格改定・締め・取り消しは、事務所か管理者のアカウントだけができます。現場の職員が取り消せるのは、その日の、個数で数える品目の入庫・出庫だけです。</dd>
           <dt>まだ送れていない記録が残っていないか確かめたい</dt>
@@ -1786,9 +1805,9 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
       <p class="hs-lead">職員が自分のスマホで勤怠・有給・給与明細を見る画面です。</p>
       <p class="hs-h">できること</p>
       <ul class="hs-can">
-        <li><span class="key">勤怠</span> のタブで、今月分の予定・打刻・実働を見ます。</li>
-        <li><span class="key">有給</span> のタブで、有給の残りと期限を見ます。</li>
-        <li><span class="key">申請</span> のタブから、打刻の直しや休暇を <span class="key">申請する</span> で出します。</li>
+        <li>開くとメニューが出ます。<span class="key">タイムカード（打刻の確認）</span> で、日ごとの出勤・退勤・実働を表で見ます。<span class="key">詳</span> で予定と数えた時刻を開き、そこから打刻申請を出せます。桃色の行は確かめが要る日です。</li>
+        <li><span class="key">各種申請</span> で申請の種類（打刻・時間外勤務・休暇・勤怠確認）を選び、<span class="key">申請する</span> で出します。出した申請と承認の状態は <span class="key">申請確認・取り下げ</span> で見ます。</li>
+        <li><span class="key">休暇残数（有給）</span> で有給の残りと期限を、<span class="key">給与明細</span> で事務所が確定した月分の明細を見ます。どの画面からも <span class="key">メニューへ</span> で戻ります。</li>
       </ul>
       <p class="hs-h">よくある困りごと</p>
       <dl class="hs-faq">
@@ -2157,7 +2176,7 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
 <script src="help-alias.js?v=2026-12-08"></script>
 <script src="help-find.js?v=2026-12-08"></script>
 <!-- 最初の30分で覚える5つ（2026-12-09 本人指示）。役割ごとの手順を1つずつ送り、最後まで見た回数だけを使い方で探した回数と同じ控えに足す -->
-<script src="help-start.js?v=2026-12-09"></script>
+<script src="help-start.js?v=2026-12-09.2"></script>
 <script src="su-device-role.js?v=2026-11-08" data-mode="show"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>
 <script src="su-report.js?v=2026-12-06.2" data-tool="使い方・困った時"></script>

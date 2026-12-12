@@ -12,8 +12,8 @@
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-08.2">
 <link rel="preload" as="script" href="su-resident-hop.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-ho-read.js?v=2026-11-16">
-<link rel="preload" as="script" href="ho-sum-calc.js?v=2026-12-07">
-<link rel="preload" as="script" href="ho-sum.js?v=2026-12-07">
+<link rel="preload" as="script" href="ho-sum-calc.js?v=2026-12-12">
+<link rel="preload" as="script" href="ho-sum.js?v=2026-12-12">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
 <!-- /su-preload -->
@@ -377,6 +377,13 @@ button.btn:focus-visible, select:focus-visible, input:focus-visible { outline:2p
 .hsum .hsum-ng { font-weight:700; font-size:1rem; }
 .hsum .body.muted { font-size:0.9375rem; color:var(--g9); }
 .hsum .hsum-note { font-size:0.9375rem; margin:6px 0 0; color:var(--g9); }
+/* AI要約への返事（2026-12-12 本人指示）。画面だけ（.hsum は noprint の箱の中） */
+.hsum .hsum-fb { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; margin:8px 0 0; font-size:0.9375rem; }
+.hsum .hsum-fb-q { margin:0; font-size:0.9375rem; color:var(--g9); flex-basis:auto; }
+.hsum .hsum-fb .hsum-ng { flex-basis:100%; margin:2px 0 0; }
+.hsum .hsum-fb-btn { font:inherit; font-size:0.9375rem; padding:4px 14px; min-height:44px; border:1px solid var(--sum-bd); border-radius:6px; background:var(--surf); color:var(--pri-d); cursor:pointer; }
+.hsum .hsum-fb-btn:disabled { opacity:.6; cursor:default; }
+.hsum .hsum-pick { font:inherit; font-size:1rem; min-height:44px; margin:2px 0 0; border:1px solid var(--sum-bd); border-radius:6px; background:var(--surf); color:var(--pri-d); }
 @media screen { .ev.hsum-hit { outline:3px solid var(--pri-d); outline-offset:2px; } }   /* 紙には出さない（.daygrp.jumped と同じ考え） */
 
 .muted { color:var(--g6); font-size: 0.8125rem; }
@@ -893,8 +900,8 @@ mark { background:var(--mark-bg); color:inherit; padding:0 1px; border-radius:2p
 <!-- 出来事・バイタル・食事量を新しい保存先の写しから読む入口（2026-11-05 代表者の決定 案C・段1）。スイッチ moushi_read が切の間・読み込めない時は今までどおり Google から読む -->
 <script src="su-ho-read.js?v=2026-11-16"></script>
 <!-- AI要約（1人ずつ・氏名を伏せて送る・元の記録で確かめてから出す・2026-12-07 本人指示）。計算は ho-sum-calc.js・箱と通信は ho-sum.js -->
-<script src="ho-sum-calc.js?v=2026-12-07"></script>
-<script src="ho-sum.js?v=2026-12-07"></script>
+<script src="ho-sum-calc.js?v=2026-12-12"></script>
+<script src="ho-sum.js?v=2026-12-12"></script>
 <script>
 'use strict';
 /* ══════════════════════════════════════════════════════════════════

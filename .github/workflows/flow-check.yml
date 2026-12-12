@@ -82,6 +82,9 @@ jobs:
       - name: 事故報告書の期間のまとめ（期間を選ぶ・前の期間と比べる・再読み込みで戻る・氏名を出さない・iPhone の幅）を通す（check/accident_period_e2e.mjs・2026-12-09）
         if: success() || failure()
         run: node check/accident_period_e2e.mjs
+      - name: 家族構成図の家族（入居者マスタの家族の欄を正本に読む・開いただけでは変えない・図で直した人を直しの候補として送る・連絡先を端末に残さない）を通す（check/genogram_fam_e2e.mjs・2026-12-12）
+        if: success() || failure()
+        run: node check/genogram_fam_e2e.mjs
       - name: 職員マスタの勤怠の実績（締めた月の兼務比率・常勤換算・差の印・押した時だけ欄へ入れる）を通す（check/staff_actual_e2e.mjs・2026-12-08）
         if: success() || failure()
         run: node check/staff_actual_e2e.mjs
@@ -91,6 +94,9 @@ jobs:
       - name: 接続設定のログインだけで使える系統の1行と受け取っていない端末の一覧を通す（check/cs_live_collapse_e2e.mjs・2026-12-06）
         if: success() || failure()
         run: node check/cs_live_collapse_e2e.mjs
+      - name: 接続設定の「接続を確かめる」（つながる・版・読む・書く・食い違いの文）を通す（check/cs_health_e2e.mjs・2026-12-12）
+        if: success() || failure()
+        run: node check/cs_health_e2e.mjs
       - name: 入居者マスタの顔写真と写真つき一覧を通す（check/res_photo_e2e.mjs・2026-12-02）
         if: success() || failure()
         run: node check/res_photo_e2e.mjs --shots check/out/flow
@@ -134,6 +140,10 @@ jobs:
       - name: 自分の勤怠の守り（暗証番号の止め・取り消した鍵・退職と休止・給与明細を開いたまま2分）を通す（check/kintai_self_guard_e2e.mjs・2026-12-07 本人指示）
         if: success() || failure()
         run: node check/kintai_self_guard_e2e.mjs
+
+      - name: 支援の時間（外の支援の開始・終了と事務所の合計）を通す（check/kintai_visit_e2e.mjs・2026-12-10 本人指示）
+        if: success() || failure()
+        run: node check/kintai_visit_e2e.mjs
 
       - name: 画面の写し（架空データ）を成果物として残す
         if: failure()

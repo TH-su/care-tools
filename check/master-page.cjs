@@ -8,6 +8,7 @@
  *   const { readMaster, masterPage } = require('../master-page.cjs');
  *   readMaster(file)   … file を読み、分けた形なら同じフォルダの resident-master.js を使って戻す（分ける前の版のファイルはそのまま返す）
  *   masterPage(html, js) … 文字だけで戻す（js を省くとリポジトリの resident-master.js を読む）
+ * facesheet.html を渡した時は、フェイスシートの戻す道具（facesheet-page.cjs の readFacesheet）で戻す（2026-12-12・画面の一覧を回して読む試験のため）
  */
 'use strict';
 const fs = require('fs');
@@ -30,6 +31,7 @@ function masterPage(html, js) {
 
 function readMaster(file) {
   const f = file || path.join(ROOT, 'resident-master.html');
+  if (path.basename(f) === 'facesheet.html') return require('./facesheet-page.cjs').readFacesheet(f);
   const html = fs.readFileSync(f, 'utf8');
   if (!TAG_RE.test(html)) return html;
   return masterPage(html, fs.readFileSync(path.join(path.dirname(f), 'resident-master.js'), 'utf8'));

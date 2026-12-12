@@ -191,6 +191,13 @@ t('担当者会議: 0件の項目は書かない・全部0件なら札を出さ�
 t('担当者会議: 形の違う数・印の違う控え・数えた日が先の控えは出さない・赤の札は出さない',
   [{ overdue: 1.5 }, { soon: '3' }, { overdue: -1 }, { cm: 'true' }, { soon: undefined }, { at: '2026-10-25' }, { v: 2 }].every((o) => dueText(cm(o), TODAY) === '')
   && dueLegal(cm({}), TODAY) === '', '');
+t('担当者会議（次回の候補日・2026-12-09）: cand の控えは「次回の会議 候補日を過ぎたn・30日以内n（認定の更新と6か月・日付時点）」と書く',
+  dueText(cm({ cand: true, cOver: 1, cSoon: 4 }), TODAY) === '次回の会議 候補日を過ぎた1・30日以内4（認定の更新と6か月・10/24時点）'
+  && dueText(cm({ cand: true, cOver: 0, cSoon: 4 }), TODAY) === '次回の会議 30日以内4（認定の更新と6か月・10/24時点）'
+  && dueText(cm({ cand: true, cOver: 0, cSoon: 0 }), TODAY) === '', dueText(cm({ cand: true, cOver: 1, cSoon: 4 }), TODAY));
+t('担当者会議（次回の候補日）: cand の形が違えば出さない（6か月の数へ戻さない）・氏名の鍵があっても文に出さない',
+  [{ cand: 'true', cOver: 1, cSoon: 1 }, { cand: true, cOver: 1.5, cSoon: 0 }, { cand: true, cOver: 1 }, { cand: true, cOver: -1, cSoon: 0 }].every((o) => dueText(cm(o), TODAY) === '')
+  && dueText(cm({ cand: true, cOver: 1, cSoon: 0, name: '架空 太郎' }), TODAY).indexOf('架空') < 0, '');
 t('担当者会議: 年が違う時は年も書く', dueText(cm({ at: '2025-12-30' }), TODAY) === '期限切れ2・30日以内3（6か月の分だけ・2025/12/30時点）', dueText(cm({ at: '2025-12-30' }), TODAY));
 
 /* 事故報告書（2026-12-06 本人指示）: 提出の期限の日付と期限なしの件数だけ。メニューが今日の日付で数える */
@@ -219,6 +226,28 @@ t('事故報告書: 形が1つでも違えば出さない（印・並びでな�
   [{ acc: 'true' }, { due: '2026-10-20' }, { due: ['2026/10/20'] }, { due: ['2026-02-30'] }, { due: [20261020] }, { due: Array(501).fill('2026-10-30') }, { open: 1.5 }, { open: '1' }, { open: -1 }, { open: undefined }, { v: 2 }]
     .every((o) => dueText(acc(o), TODAY) === '') && dueLegal(acc({}), TODAY) === '', '');
 t('事故報告書: 500件ちょうどは読む', dueText(acc({ due: Array(500).fill('2026-10-30'), open: 0 }), TODAY) === '次はあと6日（10/24時点）');
+
+/* 受診連絡の7日以内の受診と、注意の表の見直し（2026-12-09 本人指示・文は仮置き）。TODAY = 2026-10-24 */
+const hv2 = (o) => JSON.stringify(Object.assign({ v: 1, at: '2026-10-24', hv: true, wait: 0 }, o));
+t('受診連絡: 今日から7日後までの予定を「7日以内の受診n」と数える（過ぎた日・8日後は数えない）',
+  dueText(hv2({ next: ['2026-10-23', '2026-10-24', '2026-10-28', '2026-10-31', '2026-11-01'] }), TODAY) === '7日以内の受診3（10/24時点）',
+  dueText(hv2({ next: ['2026-10-23', '2026-10-24', '2026-10-28', '2026-10-31', '2026-11-01'] }), TODAY));
+t('受診連絡: 結果まだの後ろに並べる', dueText(hv2({ wait: 2, next: ['2026-10-25'] }), TODAY) === '結果まだ2・7日以内の受診1（10/24時点）');
+t('受診連絡: 前の日に数えた控えも今日の日付で数え直す', dueText(hv2({ at: '2026-10-20', next: ['2026-10-21', '2026-10-30'] }), TODAY) === '7日以内の受診1（10/20時点）');
+t('受診連絡: next の無い前の控えは今までどおり・7日以内が0件なら出さない',
+  dueText(hv({}), TODAY) === '結果まだ2（10/24時点）' && dueText(hv2({ next: ['2026-11-15'] }), TODAY) === '' && dueText(hv2({ next: [] }), TODAY) === '');
+t('受診連絡: next・tbl の形が違えば全部出さない', [{ next: '2026-10-25' }, { next: ['2026/10/25'] }, { next: ['2026-02-30'] }, { next: [20261025] }, { next: Array(501).fill('2026-10-25') }, { tbl: '2026/06/01' }, { tbl: 1 }, { tbl: '2026-02-30' }]
+  .every((o) => dueText(hv2(Object.assign({ wait: 2 }, o)), TODAY) === ''));
+t('受診連絡: tbl は件数の札に出さない（管理者でも）', dueText(hv2({ wait: 1, tbl: '' }), TODAY, 'admin') === '結果まだ1（10/24時点）');
+t('注意の表: 薬剤師の確かめがまだなら管理者にだけ赤の札', dueLegal(hv2({ tbl: '' }), TODAY, 'admin') === '注意の表：薬剤師の確かめがまだ'
+  && ['office', 'field', '', null, undefined].every((r) => dueLegal(hv2({ tbl: '' }), TODAY, r) === ''));
+/* 2026-10-24 から数えて 180日前 = 2026-04-27、181日前 = 2026-04-26 */
+t('注意の表: 確かめた日から180日ちょうどは出さず、181日目から出す', dueLegal(hv2({ tbl: '2026-04-27' }), TODAY, 'admin') === ''
+  && dueLegal(hv2({ tbl: '2026-04-26' }), TODAY, 'admin') === '注意の表：確かめてから181日', dueLegal(hv2({ tbl: '2026-04-26' }), TODAY, 'admin'));
+t('注意の表: 確かめた日が今日より先（時計のずれ）なら出さない', dueLegal(hv2({ tbl: '2027-12-01' }), TODAY, 'admin') === '');
+t('注意の表: 日付の無い前の控え・数えた日が今日より先・形が違う控えは出さない',
+  dueLegal(hv({}), TODAY, 'admin') === '' && dueLegal(hv2({ at: '2026-10-25', tbl: '' }), TODAY, 'admin') === ''
+  && dueLegal(hv2({ tbl: '', next: ['x'] }), TODAY, 'admin') === '' && dueLegal(hv2({ tbl: '', wait: -1 }), TODAY, 'admin') === '');
 
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 process.exit(fail ? 1 : 0);

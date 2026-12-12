@@ -58,6 +58,8 @@
  *   load   動的: 開いてから load まで ≤1000ms=1・≤2000ms=2/3・≤4000ms=1/3・それより遅い=0
  *   size   HTML の大きさ ≤150KB=1・≤400KB=2/3・≤800KB=1/3・それより大きい=0
  *   sync   defer・async・type=module の無い <script src> のうち、大きい部品（SYNC_BIG_BYTES 以上・sizes が無い時は全部）の数 0=1・1=2/3・2=1/3・3以上=0
+ *          その画面のための部品（isOwnScript）で、同じ住所（?v= まで同じ）の先読みの指示（<link rel="preload" as="script">）がある物は数えない
+ *          （画面の中のスクリプトを部品へ移して同時に読み始めるようにしただけで点が下がらないように・代表者の決定 2026-12-12）
  * そろっている（共通部品）
  *   report su-report.js を読む。REPORT_EXEMPT（CLAUDE.md で除くと決めた画面＝ログイン・使える人の管理・動作記録・写しの見比べ）は対象外
  *   hdr    見出しが class="hdr"（topbar 型も可）
@@ -80,10 +82,12 @@ export const HOP_PAGES = ['facesheet.html', 'genogram.html', 'care-schedule.html
   'moushiokuri-viewer.html', 'training-plan.html', 'care-meeting.html'];
 /* 見た目の共通の型を当てないと決めた画面（CLAUDE.md §3） */
 /* 閉じる前の確かめ（leave）を課さない、読むだけの画面（2026-12-08 本人「やって」）。入力欄が表示の切り替え（選ぶ欄・チェック・検索の欄）だけで、
-   保存する中身を持たないため、閉じても失うものが無い。足す時は理由を書く。表の画面が文字を打つ欄・書き込みを持ったら check/unit/score_calc_test.js が落ちる */
+   保存する中身を持たないため、閉じても失うものが無い。足す時は理由を書く。表の画面が文字を打つ欄・書き込みを持ったら check/unit/score_calc_test.js が落ちる。
+   allowInputs は、業務の記録ではない端末の設定の窓（自分の保存のボタンを持つ）の文字の欄の id だけを名指しで外す（ほかの文字の欄が増えれば落ちる・2026-12-12） */
 export const LEAVE_READONLY = [
   { page: 'support-overview.html', reason: '週間計画を読むだけの俯瞰。入力欄は重ねる週数・左右の連動の切り替えだけ' },
   { page: 'help.html', reason: '使い方の頁。入力欄は節を探す検索の欄だけ' },
+  { page: 'facesheet.html', reason: '入居者マスタを読んで見る・刷るだけの画面。文字を打つ欄は接続設定の窓の接続先と合言葉だけで、窓の「保存して再読込」で保存する', allowInputs: ['cfgUrl', 'cfgToken'] },
 ];
 export const LEAVE_READONLY_PAGES = LEAVE_READONLY.map((x) => x.page);
 export const THEME_EXEMPT = ['index.html', 'care-meeting.html', 'moushiokuri-viewer.html', 'shift-app.html', 'work-schedule.html', 'kotowaza-jiten.html'];
@@ -180,6 +184,15 @@ function scriptText(parts) {
 }
 function scriptSrcs(parts) {
   return parts.scripts.map((s) => parseAttrs(s.attrs)).filter((a) => a.src != null);
+}
+/* 先読みの指示（<link rel="preload" as="script" href>）の住所の集まり（コメントの中の link は splitHtml が外している） */
+function preloadScriptHrefs(markup) {
+  const out = new Set();
+  for (const m of String(markup || '').matchAll(/<link\b([^>]*)>/gi)) {
+    const a = parseAttrs(m[1]);
+    if (String(a.rel || '').toLowerCase().split(/\s+/).includes('preload') && String(a.as || '').toLowerCase() === 'script' && a.href) out.add(a.href);
+  }
+  return out;
 }
 function baseName(src) { return String(src || '').split(/[?#]/)[0].split('/').pop(); }
 function loadsPart(parts, js, file) {
@@ -406,7 +419,8 @@ export function scorePage(name, html, opts = {}) {
   const editable = labelStats(parts.markup).total > 0 || /contenteditable/i.test(parts.markup)
     || /<(input|textarea|select)\b|createElement\(\s*['"`](input|textarea|select)['"`]|contentEditable/i.test(jsAll);
   if (!editable) r.leave = NA('入力欄が無い');
-  else if (LEAVE_READONLY_PAGES.includes(page)) r.leave = NA('読むだけの画面（入力欄は表示の切り替えだけ）');
+  else if (LEAVE_READONLY_PAGES.includes(page)) r.leave = NA(LEAVE_READONLY.find((x) => x.page === page).allowInputs
+    ? '読むだけの画面（文字を打つ欄は端末の接続設定の窓だけ）' : '読むだけの画面（入力欄は表示の切り替えだけ）');
   else {
     /* その画面のための部品は beforeunload の形（addEventListener('beforeunload' か onbeforeunload =）だけを見る。confirm の語の決め方は画面の中のスクリプトだけに当てる
        （部品の書き出し・消す処理の confirm の「保存」「消え」で「あり」にしない・代表者の決定 2026-11-12 推奨1・仮置き）。共通部品・借りた部品は見ない */
@@ -435,8 +449,12 @@ export function scorePage(name, html, opts = {}) {
   const kb = parts.bytes / 1024;
   r.size = { frac: step(kb, [150, 400, 800], STEP3), detail: Math.round(kb) + 'KB' };
   const sync = scriptSrcs(parts).filter((a) => a.defer == null && a.async == null && String(a.type || '').toLowerCase() !== 'module');
-  const big = sizes ? sync.filter((a) => (Number(sizes[baseName(a.src)]) || 0) >= SYNC_BIG_BYTES) : sync;
-  r.sync = { frac: step(big.length, [0, 1, 2], STEP3), detail: big.length + '本' };
+  const big0 = sizes ? sync.filter((a) => (Number(sizes[baseName(a.src)]) || 0) >= SYNC_BIG_BYTES) : sync;
+  /* その画面のための部品で、同じ住所の先読みの指示がある物は数えない（代表者の決定 2026-12-12）。共通部品・外の部品の同梱物は先読みがあっても数える */
+  const pre = preloadScriptHrefs(parts.markup);
+  const big = big0.filter((a) => !(isOwnScript(page, a.src) && pre.has(a.src)));
+  const skipped = big0.length - big.length;
+  r.sync = { frac: step(big.length, [0, 1, 2], STEP3), detail: big.length + '本' + (skipped ? '（先読みに載せた画面の部品' + skipped + '本は数えない）' : '') };
 
   /* そろっている */
   r.report = REPORT_EXEMPT.includes(page) ? NA('ボタンを置かないと決めた画面') : bool(loadsPart(parts, js, 'su-report.js'), '');

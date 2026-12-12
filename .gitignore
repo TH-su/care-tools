@@ -22,6 +22,11 @@
 !/CLAUDE.md
 # 他の施設で使い始める手順（2026-11-02・導入する側の担当者向け。施設名・事業所番号・電話は書かない）
 !/施設の導入手順.md
+# 上から順に行う導入の手順書とチェック表（2026-12-09・通しの試験の段と同じ順。check/unit/facility_onboarding_docs_test.js が確かめる）
+!/docs
+/docs/*
+!/docs/施設の導入手順書.md
+!/docs/施設の導入チェック表.md
 # PR ごとの自動チェック（2026-10-04・画素の見比べ）。.github の中も1ファイルずつ明示 opt-in
 !/.github
 /.github/*
@@ -87,6 +92,7 @@
 !/check/device_enroll_e2e.mjs
 !/check/kintai_self_e2e.mjs
 !/check/kintai_self_guard_e2e.mjs
+!/check/kintai_visit_e2e.mjs
 # 勤怠の締めの前の要確認を1件ずつ決める通し試験（2026-11-21・統合 0120・通信は全部偽物・架空の職員）
 !/check/kintai_review_e2e.mjs
 !/check/kintai_freee_import_e2e.mjs
@@ -131,9 +137,11 @@
 !/check/score.mjs
 # 入居者マスタの画面の文字を、スクリプトを分ける前の形に戻して読む道具（2026-11-13・HTML の文字を確かめる試験が使う）
 !/check/master-page.cjs
+!/check/facesheet-page.cjs
 # 体重管理の推移図：点の詳しい情報がグラフの外を押すと閉じるか（2026-11-04・iPhone の押し方を再現）
 !/check/weight_tooltip_outside_e2e.mjs
 !/check/cs_live_collapse_e2e.mjs
+!/check/cs_health_e2e.mjs
 # 画面・共通部品の純関数の試験（2026-10-08・CI の「試験」で回す）。*.js は試験、run-all.mjs は全部を回す道具
 !/check/unit
 /check/unit/*
@@ -147,6 +155,12 @@
 !/check/facility-swap.mjs
 # 架空の2施設目（3階建て・日曜営業）で全画面を最初から立ち上げる通しの試験（2026-12-08）
 !/check/facility_boot_e2e.mjs
+# 施設の導入の段の一覧（2026-12-09・通しの試験と導入の手順書の一致の試験が読む）
+!/check/facility-boot-steps.mjs
+# 施設ごとの公開リポジトリに写す「公開」の型（2026-12-09 代表者の決定 案1）。care-tools では動かさない
+!/check/facility-site
+/check/facility-site/*
+!/check/facility-site/pages.yml
 !/check/annot-render.mjs
 !/check/gas
 /check/gas/*
@@ -161,6 +175,8 @@
 !/check/routine/monthly-yakujo-fix.md
 # 毎週の使い方の言い換えを足す PR の指示書（2026-12-08）
 !/check/routine/weekly-help-alias.md
+# 毎月1日の「最初の30分」で分からなかった手順の見直しの指示書（2026-12-09）
+!/check/routine/monthly-help-stuck.md
 # 帳票の紙を架空データで撮るための材料（2026-10-26・snap.mjs が画面名で探す）
 !/check/fixtures
 /check/fixtures/*
@@ -175,6 +191,9 @@
 !/check/fixtures/freee-slips-*.csv
 !/care-schedule.html
 !/facesheet.html
+!/facesheet-list.js
+!/facesheet-detail.js
+!/facesheet-print.js
 !/genogram.html
 !/resident-master.html
 !/resident-master.js
@@ -253,6 +272,9 @@
 !/hv-med-calc.js
 !/hv-med-alert.js
 !/rm-hvmed.js
+!/rm-genofam.js
+!/geno-fam-calc.js
+!/geno-fam.js
 # 事故報告書の画面と純関数（2026-11-28 本人指示）。コードのみ公開。報告書は共通ログインのデータベース（事務所・管理者だけ）にあり、端末には残さない
 !/accident-report.html
 !/accident-report-calc.js
@@ -299,6 +321,9 @@
 !/kintai-board.js
 !/kintai-self-board.js
 !/kintai-self-slip.js
+!/kintai-self-visit.js
+!/kintai-visit-calc.js
+!/kintai-visits.js
 !/shift-symbols.js
 # 給与の計算・率表・源泉徴収税額表・書き出しの純関数（2026-11-19 本人の決定・給与 v1）。規則と公表の率・税額表だけで、職員の氏名・金額・口座は含まない
 !/payroll-calc.js
@@ -392,6 +417,7 @@
 !/check/accident_measures_e2e.mjs
 !/check/accident_hiyari_e2e.mjs
 !/check/accident_period_e2e.mjs
+!/check/genogram_fam_e2e.mjs
 !/help-img/
 /help-img/*
 !/help-img/*.webp
@@ -416,6 +442,7 @@
 # リポジトリには一切含まれない。提供先は利用者No（数字）だけで、氏名はシートにも持たない
 !/supplies.html
 !/supplies-calc.js
+!/sup-invoice-calc.js
 !/sup-acl.js
 
 # SilverMail — 複数アカウント対応ローカルメーラー（2026-08-15）。
@@ -470,6 +497,16 @@ mailer/.DS_Store
 !/.claude/rules/shift.md
 !/.claude/rules/staff-master.md
 !/.claude/rules/support-overview.md
+!/.claude/rules/facility-onboarding.md
+!/.claude/rules/res-read.md
+!/.claude/rules/resident-hop.md
+!/.claude/rules/routine.md
+!/.claude/rules/shadow-check.md
+!/.claude/rules/shared-parts.md
+!/.claude/rules/su-doc.md
+!/.claude/rules/su-intro.md
+!/.claude/rules/supplies.md
+!/.claude/rules/yakujo-reader.md
 
 # ── 参考: 以下は上記ホワイトリスト外＝自動的に非公開 ──
 #  haiben-record.html / gas/haiben-api.gs → 正本は別リポ TH-su/haiben-record（テーマ内は受信ミラー）

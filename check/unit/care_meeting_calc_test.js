@@ -658,5 +658,80 @@ console.log('\n— 10. 確定に足りない欄・手順・紙の2段組み・�
   t('10-5 選んでいない・形の違う入力では空', C.bulkRemoveTargets(list, []).length === 0 && C.bulkRemoveTargets(null, ['M1']).length === 0 && C.bulkRemoveTargets(list, 'M1').length === 0);
 }
 
+/* 11. 次回の担当者会議の候補日・招集の文・メニューの札（2026-12-09 本人指示） */
+{
+  const D = '2026-12-09';
+  const nc = (o) => C.nextCandidates(Object.assign({ today: D }, o));
+  let r = nc({ lastHeld: '2026-07-01', careCertStart: '2026-04-01', careCertEnd: '2027-01-31' });
+  t('11-1 6か月と認定の更新の2つを日付の早い順に出す（6か月＝前回の6か月後・認定＝終わりの日）',
+    r.list.length === 2 && r.list[0].kind === 'interval' && r.list[0].date === '2027-01-01' && r.list[0].left === 23
+    && r.list[1].kind === 'cert' && r.list[1].date === '2027-01-31' && r.list[1].reason === '認定の更新' && r.next.kind === 'interval', r);
+  r = nc({ lastHeld: '2027-01-10', careCertStart: '2026-04-01', careCertEnd: '2027-01-31', today: '2027-01-15' });
+  t('11-2 次の認定の始まりの30日前から後に会議があれば認定の候補は出さない', !r.list.some((x) => x.kind === 'cert'), r);
+  r = nc({ lastHeld: '2026-11-20', careCertStart: '2027-01-01', careCertEnd: '2027-12-31' });
+  t('11-3 認定の始まりが先の日付の時はその前日を出す（30日前より前の会議は数えない）', r.list.some((x) => x.kind === 'cert' && x.date === '2026-12-31'), r);
+  r = nc({ lastHeld: '2026-12-05', careCertStart: '2027-01-01', careCertEnd: '2027-12-31' });
+  t('11-3b 始まりの30日前から後に会議があれば、次の終わりの日へ進む', r.list.some((x) => x.kind === 'cert' && x.date === '2027-12-31'), r);
+  r = nc({ lastHeld: '2026-02-01', careCertStart: '2026-06-01', careCertEnd: '2027-05-31' });
+  t('11-4 今の認定期間にまだ会議が無い時は始まりの前日（過ぎた日・left が負）', r.list.some((x) => x.kind === 'cert' && x.date === '2026-05-31' && x.left < 0), r);
+  r = nc({ lastHeld: '2026-07-01', hospitalized: true });
+  t('11-5 入院中は6か月を出さず、退院の予定日が無ければ日付なしで知らせる', !r.list.some((x) => x.kind === 'interval') && r.list.length === 1 && r.list[0].kind === 'discharge' && r.list[0].date === '' && r.next === null, r);
+  r = nc({ lastHeld: '2026-07-01', hospitalized: true, dischargePlan: '2026-12-20' });
+  t('11-6 退院の予定日を入れると、その日を開催の理由「退院・退所」の候補日にする', r.next && r.next.kind === 'discharge' && r.next.date === '2026-12-20' && r.next.reason === '退院・退所' && r.next.left === 11, r);
+  t('11-6b 予定日の形が違えば日付なし', nc({ hospitalized: true, dischargePlan: '2026/12/20' }).list[0].date === '');
+  const log = [{ field: 'hospitalized', val: true, ts: '2026-11-01T01:00:00Z' }, { field: 'hospitalized', val: false, ts: '2026-11-20T01:00:00Z' }];
+  r = nc({ meetings: [{ heldDate: '2026-10-01', status: 'final' }], stateLog: log, hospitalized: false });
+  t('11-7 退院した後に会議が無い時は退院した日（過ぎた日）', r.list.some((x) => x.kind === 'discharge' && x.date === '2026-11-20' && x.left < 0), r);
+  r = nc({ meetings: [{ heldDate: '2026-11-25', status: 'final' }], stateLog: log, hospitalized: false });
+  t('11-7b 退院した後に会議があれば退院の候補は出さない', !r.list.some((x) => x.kind === 'discharge'), r);
+  r = nc({ meetings: [{ heldDate: '2026-07-01', status: 'final' }, { heldDate: '2026-12-01', status: 'draft' }, { heldDate: '2026-11-01', status: 'final', deleted: true }] });
+  t('11-8 下書き・取り消しは数えない（確定した会議だけ）', r.next && r.next.date === '2027-01-01', r);
+  t('11-9 記録も認定も無い・今日が日付でない時は候補なし', nc({}).list.length === 0 && C.nextCandidates({ today: 'x', lastHeld: '2026-07-01' }).list.length === 0);
+
+  const base = { facility: '架空の家', resident: '架空 太郎', date: '2027-01-05', timeText: '14:00〜14:30', place: '1階 相談室',
+    agenda: C.agendaDraft('認定の更新', '入浴の回数'), invitees: [{ role: 'ケアマネージャー（架空居宅）', name: '架空 花子' }, { role: 'ご家族（長女）', name: '架空 春子' }, { role: '訪問介護', name: '架空 一郎' }],
+    sender: '架空 次郎', reason: '認定の更新', issued: '2026-12-09' };
+  const iv = C.inviteText(base), txt = iv.lines.join('\n');
+  t('11-10 招集の文に日時（曜日つき）・場所・議題の案・出席をお願いする方（ケアマネ・家族・事業所）を書く',
+    iv.ok && txt.includes('日時　2027年1月5日（火）　14:00〜14:30') && txt.includes('場所　1階 相談室') && txt.includes('議題（案）')
+    && txt.includes('要介護認定の更新に伴うケアプランの見直し') && txt.includes('前回の残された課題の確かめ')
+    && txt.includes('・ケアマネージャー（架空居宅）　架空 花子\u69d8') && txt.includes('・ご家族（長女）　架空 春子\u69d8') && txt.includes('・訪問介護　架空 一郎\u69d8'), txt);
+  t('11-11 表題・作った日・宛名・施設名・担当の行の位置を返す', iv.lines[iv.titleAt] === 'サービス担当者会議の開催のご案内' && iv.lines[iv.issuedAt] === '2026年12月9日'
+    && iv.lines.includes('関係者各位') && iv.lines.includes('架空の家') && iv.lines.includes('担当　架空 次郎') && iv.lines[iv.lines.length - 1] === '以上', iv.lines);
+  t('11-12 避ける語を使わない（ご無沙汰・昨今・さしあげ・平仮名のよろしく・ダッシュ2つ）', !/ご無沙汰|昨今|さしあげ|よろしく|——/.test(txt));
+  t('11-13 日付が無い・氏名が無い・出席をお願いする方が0人の時は作らない',
+    !C.inviteText(Object.assign({}, base, { date: '' })).ok && !C.inviteText(Object.assign({}, base, { resident: ' ' })).ok && !C.inviteText(Object.assign({}, base, { invitees: [{ role: ' ', name: '' }] })).ok);
+  const iv2 = C.inviteText(Object.assign({}, base, { place: '', agenda: '', timeText: '', facility: '', sender: '', issued: '', reason: '', interval: true })), tx2 = iv2.lines.join('\n');
+  t('11-14 場所・議題が空の時は「決まり次第お知らせします」・6か月の候補からなら6か月の理由・作った日なし', iv2.ok && tx2.includes('場所　（決まり次第お知らせします）') && tx2.includes('前回の会議から6か月') && iv2.issuedAt === -1 && iv2.lines[0] === '関係者各位', tx2);
+  t('11-15 議題の案は理由ごと・残された課題が「なし」なら足さない・6か月の議題は6か月の候補の時だけ', C.agendaDraft('退院・退所', 'なし').split('\n').length === 2 && C.agendaDraft('退院・退所', '').includes('退院後の生活') && C.agendaDraft('', '', true).includes('6か月'));
+  /* 反証レビュー 2026-12-09: 理由の空（開催の理由を選んでいない下書き）と「前回から6か月」を分ける */
+  const ivBlank = C.inviteText(Object.assign({}, base, { reason: '' })).lines.join('\n');
+  t('11-15b 開催の理由を選んでいない時は、文に6か月と言い切らない・議題にも6か月と書かない', !/6か月/.test(ivBlank) && !/6か月/.test(C.agendaDraft('', '')) && !/6か月/.test(C.agendaDraft('新規', '')), ivBlank);
+  t('11-15c 区分変更・新規・状態の変化はそれぞれの議題、区分変更は理由の文も出す',
+    C.agendaDraft('区分変更', '').includes('要介護度の変更') && C.agendaDraft('新規', '').includes('原案') && C.agendaDraft('状態の変化', '').includes('状態の変化')
+    && C.inviteText(Object.assign({}, base, { reason: '区分変更' })).lines.join('\n').includes('要介護度の変更に合わせて開く'));
+  /* 区分変更で認定期間の始まりが動いた方は「認定の更新」と呼ばない（画面の期限の知らせと同じ条件） */
+  const ccN = C.nextCandidates({ today: '2026-12-09', meetings: [{ heldDate: '2026-10-01', status: 'final' }], careCertStart: '2026-11-15', careCertEnd: '2027-11-30',
+    careLevelHistory: [{ note: '区分変更', changedAt: '2026-11-20' }] });
+  t('11-15d 区分変更を記録した後に会議が無い方は、今の認定期間の始まりを区分変更として出し、その始まりを「認定の更新」とは呼ばない（次の更新は出す）',
+    ccN.list.some((c) => c.kind === 'change' && c.reason === '区分変更' && c.date === '2026-11-20') && !ccN.list.some((c) => c.kind === 'cert' && c.date === '2026-11-14') && ccN.list.some((c) => c.kind === 'cert' && c.date === '2027-11-30'), ccN.list);
+  const ccDone = C.nextCandidates({ today: '2026-12-09', meetings: [{ heldDate: '2026-11-25', status: 'final' }], careCertStart: '2026-11-15', careCertEnd: '2027-11-30',
+    careLevelHistory: [{ note: '区分変更', changedAt: '2026-11-20' }] });
+  t('11-15e 区分変更の後に確定した会議があれば区分変更の候補は出さない', !ccDone.list.some((c) => c.kind === 'change'), ccDone.list);
+  const iv3 = C.inviteText(Object.assign({}, base, { resident: '<b>架空</b>', place: '"><img src=x>' }));
+  t('11-16 危ない値は文字のまま（組むだけで HTML にしない）', iv3.lines.join('\n').includes('"><img src=x>') && iv3.lines.join('\n').includes('<b>架空</b>様'));
+
+  const rs = [{ masterId: '1', active: true }, { masterId: '2', active: true }, { masterId: '3', active: true, hospitalized: true }, { masterId: '4', active: false }, { masterId: '5', active: true }];
+  const sum = { '1': { lastHeld: '2026-06-15' }, '2': { lastHeld: '2026-11-01' }, '3': { lastHeld: '2026-01-01' }, '4': { lastHeld: '2026-01-01' }, '5': { lastHeld: '2026-11-01' } };
+  const certs = { '2': { careCertStart: '2025-12-01', careCertEnd: '2026-12-31' }, '3': { careCertStart: '2026-02-01', careCertEnd: '2027-01-20' }, '4': { careCertEnd: '2026-12-10' } };
+  const m = C.menuDueSummary(rs, sum, D, certs);
+  t('11-17 認定期間を渡すと次回の候補日が過ぎた人数・30日以内の人数を足す（入院中は認定だけ・退去は数えない）',
+    m.cand === true && m.cOver === 1 && m.cSoon === 2 && m.overdue === 0 && m.soon === 1, m);
+  t('11-18 控えは件数と日付だけ（氏名・番号・日付の並びを入れない）', Object.keys(m).sort().join(',') === 'at,cOver,cSoon,cand,cm,overdue,soon,v', Object.keys(m));
+  const m0 = C.menuDueSummary(rs, sum, D);
+  t('11-19 認定期間を渡さない時は今までどおり（cand を足さない）', m0.cand === undefined && m0.cOver === undefined && m0.soon === 1, m0);
+  t('11-20 認定期間の形が違う時も今までどおり', C.menuDueSummary(rs, sum, D, []).cand === undefined && C.menuDueSummary(rs, sum, D, 'x').cand === undefined);
+}
+
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 process.exit(fail ? 1 : 0);

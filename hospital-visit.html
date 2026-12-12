@@ -2,17 +2,18 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-BUg7P96kf2WopZF4wj+aXsmBXyzjnZOR+7AAgWgSWHc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-v83ZZs4PK0hkv2izWn27n8dp4cFivZ7nqFvcJyHZZ6s='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-app-gate.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-08.2">
-<link rel="preload" as="script" href="su-res-read.js?v=2026-12-03">
+<link rel="preload" as="script" href="su-res-read.js?v=2026-12-09">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
-<link rel="preload" as="script" href="hospital-visit-calc.js?v=2026-11-28.2">
+<link rel="preload" as="script" href="hospital-visit-calc.js?v=2026-12-09">
 <link rel="preload" as="script" href="hv-med-calc.js?v=2026-12-05">
+<link rel="preload" as="script" href="hv-med-alert.js?v=2026-12-12">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
@@ -29,11 +30,13 @@
 <script src="su-perf.js?v=2026-12-06.2"></script>
 <script src="su-app-gate.js?v=2026-12-08"></script>
 <script src="su-facility.js?v=2026-12-08.2"></script>
-<script src="su-res-read.js?v=2026-12-03"></script>
+<script src="su-res-read.js?v=2026-12-09"></script>
 <script src="su-print.js?v=2026-11-13"></script>
 <script src="su-dialog.js?v=2026-11-14.2"></script>
-<script src="hospital-visit-calc.js?v=2026-11-28.2"></script>
+<script src="hospital-visit-calc.js?v=2026-12-09"></script>
 <script src="hv-med-calc.js?v=2026-12-05"></script>
+<!-- 注意の表（メニューの管理者の札の確かめた日・2026-12-09 本人指示／表の全体と「確かめた」の窓・2026-12-12 本人指示）。読めない時は控えに日付を書かないだけ・窓は「表を読めません」と出す -->
+<script src="hv-med-alert.js?v=2026-12-12"></script>
 <style>
 /* 受診連絡（2026-11-27 本人指示）。色は勤怠管理・給与の画面と同じ「グレージュ＋ピンク」（2026-11-28 本人指示「勤怠管理・給与アプリの色に合わせよ」・
    値は勤怠管理・給与の見た目の部品（明るい表示）の値と同じ・その部品は読まずに値だけを写す）。ライト固定。
@@ -202,6 +205,16 @@ body.sur-has-fab .foot{padding-right:150px}
 .dlg h2{margin:0 0 10px; font-size:1.25rem}
 .dlg .btns{display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; margin:14px 0 0}
 .htbl{width:100%; border-collapse:collapse; font-size:1rem}
+/* 注意の表の窓（2026-12-12 本人指示）。画面だけ（窓は印刷しない） */
+.al-line{margin:8px 0; padding:8px 10px; border:1px solid var(--line2); border-radius:6px; font-weight:700}
+.al-line.due{border-color:var(--due-tx,#a8201a); color:var(--due-tx,#a8201a)}
+.al-list{margin:8px 0; padding-left:1.2em; max-height:50vh; overflow:auto}
+.al-list li{margin:6px 0; line-height:1.6}
+.al-k{display:inline-block; padding:0 6px; border:1px solid currentColor; border-radius:4px; font-weight:700; font-size:.9375rem}
+.al-src{color:var(--ink2); font-size:.9375rem}
+.al-by{border:0; padding:0; margin:10px 0}
+.al-by label{display:inline-flex; align-items:center; gap:6px; min-height:44px; margin-right:16px}
+.al-by input{width:22px; height:22px; margin:0}
 .htbl th,.htbl td{border-bottom:1px solid var(--line2); padding:6px; text-align:left; vertical-align:middle}
 .htbl th{color:var(--ink2); font-size:.9375rem}
 .htbl tr.off td{color:var(--ink3)}
@@ -272,6 +285,7 @@ body.sur-has-fab .foot{padding-right:150px}
       <button type="button" class="btn sm" data-act="home" id="h-home-btn" hidden>受診の一覧へ</button>
       <button type="button" class="btn sm" data-act="hosp-open">病院の台帳</button>
       <button type="button" class="btn sm" data-act="set-open">設定</button>
+      <button type="button" class="btn sm" data-act="al-open">注意の表</button>
     </div>
     <p class="msg" id="h-msg" role="alert"></p>
 
@@ -340,7 +354,8 @@ body.sur-has-fab .foot{padding-right:150px}
    ・保存先は共通 DB だけ（統合 0137 の hv_*）。Google（GAS）は使わない。入居者の名簿と医療の欄（病院・主治医・定期薬）は
      入居者マスタから SUResRead で読む（新しい保存先へ切り替えた後・事務所・管理者のログイン）。読んだ中身は端末に残さない
    ・端末に残すのは開いていたタブ（左・右・hv_ltab・hv_rtab・決まった値だけ）と、メニューの札の件数（hv_menu_due・結果がまだの受診の件数と数えた日だけ・
-     氏名・利用者No・病院名は入れない・一覧を読めた時だけ書く・2026-11-28 本人「推奨」）
+     氏名・利用者No・病院名は入れない・一覧を読めた時だけ書く・2026-11-28 本人「推奨」）。2026-12-09 本人指示で、今日以降の受診の予定の日付（次回の受診日と、
+     手紙を書いた先の受診日・日付だけ）と、注意の表（hv-med-alert.js）の確かめた日も同じ控えに足す
    ・入居者を切り替えた瞬間に世代（gen）を上げ、遅れて届いた応答は捨てる（取り違えの守り・CLAUDE.md §2-5）
    ・外部の AI へは何も送らない。手紙の文に自動の文言を足さない（定型文は設定が正） */
 var C=window.HospitalVisitCalc;
@@ -431,10 +446,14 @@ function startApp_(){
   ltab=C.pickTab(lsGet(LS_L),C.LEFT_TABS,'prev'); rtab=C.pickTab(lsGet(LS_R),C.RIGHT_TABS,'letter');
   showHome_();
   try{ if(window.SUPerf) window.SUPerf.ready(); }catch(e){ note_('速さの記録', e); }
+  loadAlertReview_();
   return loadHome_().then(function(){ openFromUrl_(); return 'app'; });
 }
 /* 入居者マスタの「受診連絡を開く」（?resident=<利用者No>）。番号は形を確かめ、名簿にいる方だけを開く。名前は URL から受けない */
 function openFromUrl_(){
+  /* メニューの赤の札（注意の表の確かめ）から開いた時（?view=table）は注意の表の窓を開く。再読み込みでも開き直す（2026-12-12） */
+  var vw=''; try{ vw=new URLSearchParams(location.search).get('view')||''; }catch(e){ vw=''; }
+  if(vw==='table'&&!dlgOpen) alDlg_();
   var id='';
   try{ id=new URLSearchParams(location.search).get('resident')||''; }catch(e){ id=''; }
   if(!/^[0-9A-Za-z_-]{1,32}$/.test(id)) return;
@@ -449,7 +468,9 @@ function loadHome_(){
   var pList=rpc_('hv_list',{p_resident:null}).then(function(d){
     if(my!==gen) return;
     if(!d||d.ok!==true) throw {hvText:'受診の一覧を読めませんでした。読み直してください。'};
-    recent=Array.isArray(d.visits)?d.visits:[]; takeShared_(d); dbState='ok'; writeMenuDue_();
+    recent=Array.isArray(d.visits)?d.visits:[]; recentOk=true; takeShared_(d); dbState='ok';
+    /* 確かめた日は控えの今の値を引き継ぎ、確かめた記録を読み直す（一覧へ戻った時に、このタブの古い記録で札を戻さない・反証レビュー 2026-12-12 の1）。起動の時は startApp_ が読み始めている（まだ答えが無い間は二重に読まない） */
+    writeMenuDue_(true); if(alRevSt) loadAlertReview_();
   });
   var pRos=resRead_({action:'getRoster'}).then(function(d){
     if(my!==gen) return;
@@ -865,12 +886,50 @@ function showConflict_(row){
 function clearConflict_(){ showConflict_.row=null; var rb=$('h-reload'); if(rb) rb.remove(); }
 function refreshRecent_(){
   var my=gen;
-  rpc_('hv_list',{p_resident:null}).then(function(d){ if(!d||d.ok!==true) return; recent=Array.isArray(d.visits)?d.visits:[]; writeMenuDue_(); }).catch(function(e){ note_('一覧の読み直し',e); });
+  /* 確かめた日は控えの今の値を引き継ぎ（ほかのタブで確かめた後に、このタブの古い記録で札を戻さない）、確かめた記録も読み直す（構造の検品 2026-12-12） */
+  rpc_('hv_list',{p_resident:null}).then(function(d){ if(!d||d.ok!==true) return; recent=Array.isArray(d.visits)?d.visits:[]; recentOk=true; writeMenuDue_(true); loadAlertReview_(); }).catch(function(e){ note_('一覧の読み直し',e); });
+}
+/* 注意の表を薬剤師が確かめた記録（共通 DB 統合 0194・2026-12-12 本人指示）。メモリだけで端末に残さない。
+   alRevSt: '' まだ読んでいない／'ok' 読めた／'none' 関数がまだ無い（コードに書いた確かめのまま）／'ng' 読めなかった（札の材料を書かない） */
+var alRev=null, alRevSt='', alCan=false, alSaving=false, alSeq=0, recentOk=false;
+/* 共通 DB の答えを記録にする。今の版の行（latest）が無ければ、ほかの版の行（other）を渡す（reviewOf が「表が新しくなりました」と出す） */
+function alTake_(d){
+  var l=d&&d.latest&&typeof d.latest==='object'?d.latest:null, o=d&&d.other&&typeof d.other==='object'?d.other:null;
+  alRev=l||o; alCan=d.can_decide===true; alRevSt='ok';
+}
+function loadAlertReview_(){
+  var A=window.HvMedAlert; if(!A||!A.VERSION) return Promise.resolve();
+  /* 出した順の番号: 後から出した読み・押した後の答えより古い答えは捨てる（一覧へ戻る・押した直後に古い答えが届いた時に札を戻さない）。
+     記録は入居者に結び付かないので、入居者を選んだ世代（gen）では捨てない（捨てると窓が読み込み中のまま止まる・反証レビュー 2026-12-12 の2） */
+  var seq=++alSeq;
+  return rpc_('hv_alert_review_get',{p_version:A.VERSION}).then(function(d){
+    if(seq!==alSeq) return;
+    if(!d||d.ok!==true){ alRevSt='ng'; note_('注意の表の確かめ',{message:'ok:false'}); }
+    else alTake_(d);
+  }).catch(function(e){
+    if(seq!==alSeq) return;
+    if(noDb_(e)){ alRevSt='none'; alRev=null; alCan=false; } else { alRevSt='ng'; note_('注意の表の確かめ',e); }
+  }).then(function(){
+    if(seq!==alSeq) return;
+    writeMenuDue_();
+    if(dlgOpen==='tbl') alDlg_();
+  });
+}
+/* 控えに今ある確かめた日（'' か YYYY-MM-DD）。無い・崩れている時は undefined */
+function keptTbl_(){
+  try{ var o=JSON.parse(localStorage.getItem(C.MENU_DUE_KEY)||'null'), x=o&&o.tbl;
+    return (x===''||(typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)))?x:undefined; }catch(e){ return undefined; }
 }
 /* メニューのタイルの札（結果まだn）の件数を端末に残す。一覧を読めた時だけ（読めない時は前の件数を0件で上書きしない）・現場の端末では書かない */
-function writeMenuDue_(){
+function writeMenuDue_(carry){
   if(isField()) return;
-  var v=C.menuDue(recent,C.todayJST()); if(!v) return;
+  /* 受診の一覧をまだ読めていない時は書かない（結果まだ・7日以内を0件で上書きしない・構造の検品 2026-12-12） */
+  if(!recentOk) return;
+  /* 注意の表の確かめた日（''＝薬剤師の確かめがまだ）。確かめた記録を読めた時はその記録（今の版の分だけ効く）、関数がまだ無い時はコードに書いた確かめで数える。
+     読む前・読めない時・carry の時は、控えの今の値を引き継ぐ（一時の通信の失敗で出ていた赤の札を黙って消さない・控えに無ければ書かない） */
+  var A=window.HvMedAlert, tbl;
+  try{ if(!carry&&A&&typeof A.reviewBase==='function'&&(alRevSt==='ok'||alRevSt==='none')) tbl=A.reviewBase(alRevSt==='ok'?alRev:undefined); else tbl=keptTbl_(); }catch(e){ tbl=undefined; }
+  var v=C.menuDue(recent,C.todayJST(),tbl); if(!v) return;
   try{ if(localStorage.getItem(C.MENU_DUE_KEY)!==v) localStorage.setItem(C.MENU_DUE_KEY,v); }catch(e){ /* 私用モードなど・札が出ないだけ */ }
 }
 function cancelVisit_(){
@@ -946,7 +1005,7 @@ function openDlg_(kind,html){
   $('h-dlg-box').innerHTML=html; $('h-dlg').hidden=false; dlgDirty=false;
   var f=$('h-dlg-box').querySelector('input,select,textarea,button'); if(f) try{ f.focus(); }catch(_){}
 }
-function closeDlg_(){ $('h-dlg').hidden=true; $('h-dlg-box').innerHTML=''; dlgOpen=''; dlgDirty=false; if(dlgBack) try{ dlgBack.focus(); }catch(_){} }
+function closeDlg_(){ if(dlgOpen==='tbl') alUrl_(false); $('h-dlg').hidden=true; $('h-dlg-box').innerHTML=''; dlgOpen=''; dlgDirty=false; if(dlgBack) try{ dlgBack.focus(); }catch(_){} }
 var dlgDirty=false;
 /* 窓に書いた内容を黙って捨てない（Esc・外側のクリック・閉じる・反証レビュー 8） */
 function askCloseDlg_(){ if(!dlgDirty) return closeDlg_(); confirm_('窓に書いた内容を保存していません。保存せずに閉じますか？').then(function(ok){ if(ok) closeDlg_(); }); }
@@ -993,6 +1052,68 @@ function hospSave_(){
   }).catch(function(e){ note_('病院の保存',e); setMsg('d-msg',friendly_(e)); }).then(function(){
     hospSaving=false;
     var b=document.querySelector('#h-dlg-box [data-act="hosp-save"]'); if(b) b.disabled=false;
+  });
+}
+/* ── 注意の表の窓（2026-12-12 本人指示「薬剤師の確かめの札から確認画面へ飛べるようにし、確かめたボタンも作る」・文と位置は仮置き）──
+   表は hv-med-alert.js の一般の薬理の知識だけ（入居者の情報なし）。確かめたを押せるのは管理者と「薬の見直し」を許された方（共通 DB が決める） */
+function alUrl_(on){
+  try{
+    var u=new URL(location.href);
+    if(on) u.searchParams.set('view','table'); else u.searchParams.delete('view');
+    if(u.href!==location.href) history.replaceState(history.state,'',u.pathname+u.search+u.hash);
+  }catch(e){ /* 住所を書き換えられなくても窓は使える */ }
+}
+function alDlg_(){
+  var A=window.HvMedAlert;
+  alUrl_(true);
+  if(!A||typeof A.tableRows!=='function'){
+    openDlg_('tbl','<h2 id="h-dlg-h">注意の表</h2><p class="msg">注意の表を読めませんでした。ページを読み込み直してください。</p><div class="btns"><button type="button" class="btn" data-act="dlg-close">閉じる</button></div>');
+    return;
+  }
+  var rows=A.tableRows(), base=alRevSt==='ok'?A.reviewBase(alRev):(alRevSt==='none'?A.reviewBase():'');
+  var line=alRevSt===''?'確かめた記録を読み込んでいます…':alRevSt==='ng'?'確かめた記録を読めませんでした。少し待ってから、ページを読み込み直してください。':A.reviewLine(alRevSt==='ok'?alRev:undefined);
+  var h='<h2 id="h-dlg-h">注意の表（受診の結果の薬の知らせの印の元）</h2>'+
+    '<p class="sub" style="color:var(--ink2)">入居者マスタの「受診の結果の薬」で、新しく入る薬に付ける知らせの印（重なり・飲み合わせ・腎機能）の元の表です。入居者の情報は入っていません。薬剤師が表の全部を元の資料と見比べて確かめたら、下の「表をすべて確かめた」を押してください。確かめた日から180日たつと、メニューに確かめ直しの札が出ます。</p>'+
+    '<p class="al-line'+(base?'':' due')+'" role="status">'+(base?'':'⚠ ')+esc(line)+'</p>'+
+    '<ul class="al-list" aria-label="注意の表の決まり（'+rows.length+'項目）">'+rows.map(function(r){
+      return '<li><span class="al-k">'+esc(r.kind)+'</span> '+esc(r.what)+'：'+esc(r.text)+'<br><span class="al-src">'+esc(r.src)+'</span></li>'; }).join('')+'</ul>';
+  if(alRevSt==='none') h+='<p class="sub">「確かめた」を残す仕組みは、まだ使えません（データベースの準備待ち）。</p>';
+  else if(alRevSt==='ok'&&alCan){
+    h+='<fieldset class="al-by"><legend>確かめた人の役割（本人の申告）</legend>'+
+      '<label><input type="radio" name="al-by" value="薬剤師">薬剤師</label><label><input type="radio" name="al-by" value="管理薬剤師">管理薬剤師</label></fieldset>';
+  } else if(alRevSt==='ok') h+='<p class="sub">「表をすべて確かめた」を押せるのは、管理者と、「アプリの使える人」の「薬の見直し」を許された方だけです。</p>';
+  h+='<p class="msg" id="d-msg" role="alert"></p><div class="btns"><button type="button" class="btn" data-act="dlg-close">閉じる</button>'+
+    (alRevSt==='ok'&&alCan?'<button type="button" class="btn go" data-act="al-put"'+(alSaving?' disabled':'')+'>表をすべて確かめた</button>':'')+'</div>';
+  openDlg_('tbl',h);
+  /* 初めの焦点は「閉じる」（役割を選んだように見せない） */
+  var cb=document.querySelector('#h-dlg-box [data-act="dlg-close"]'); if(cb) try{ cb.focus(); }catch(_){}
+}
+function alPut_(){
+  var A=window.HvMedAlert; if(!A||alSaving) return;
+  var pick=document.querySelector('#h-dlg-box input[name="al-by"]:checked'), by=pick?pick.value:'';
+  if(by!=='薬剤師'&&by!=='管理薬剤師'){ setMsg('d-msg','確かめた人の役割（薬剤師・管理薬剤師）を選んでください。'); return; }
+  var n=A.tableRows().length;
+  confirm_('注意の表の全部（'+n+'項目）を確かめた記録を残します。確かめた人：'+by+'。よろしいですか？').then(function(ok){
+    if(!ok||dlgOpen!=='tbl') return;
+    alSaving=true;
+    var b=document.querySelector('#h-dlg-box [data-act="al-put"]'); if(b) b.disabled=true;
+    var seq=++alSeq;   // 押す前に出した読みの答えは捨てる。記録と控えは窓を閉じた後・入居者を選んだ後でも書く（DB に残った記録と札を合わせる・反証レビュー 2026-12-12 の3）
+    return rpc_('hv_alert_review_put',{p_version:A.VERSION,p_by:by}).then(function(d){
+      if(d&&d.ok===true){
+        if(seq===alSeq) alTake_(d);
+        writeMenuDue_(); alSaving=false;
+        if(dlgOpen==='tbl'){ alDlg_(); setMsg('d-msg','確かめた記録を残しました。メニューの札は、次にメニューを開いた時に消えます。',true); }
+        return;
+      }
+      var c=d&&typeof d.error==='string'?d.error:'';
+      note_('注意の表の確かめ',{message:'ok:false '+(c||'no-error')});
+      /* 窓を閉じた後はほかの窓（同じ id の d-msg）に出さない（反証レビュー 2026-12-12 の4） */
+      if(dlgOpen==='tbl') setMsg('d-msg',c==='denied'?'「表をすべて確かめた」を押せるのは、管理者と、「アプリの使える人」の「薬の見直し」を許された方だけです。':
+        (c==='badversion'||c==='badby')?'記録の形が今の仕組みと合いません。ページを読み込み直してください。':'記録できませんでした。もう一度試してください。');
+    }).catch(function(e){ note_('注意の表の確かめ',e); if(dlgOpen==='tbl') setMsg('d-msg',friendly_(e)); }).then(function(){
+      alSaving=false;
+      var b2=document.querySelector('#h-dlg-box [data-act="al-put"]'); if(b2) b2.disabled=false;
+    });
   });
 }
 function setDlg_(){
@@ -1082,6 +1203,8 @@ document.addEventListener('click',function(ev){
   if(a==='set-open') return setDlg_();
   if(a==='set-save') return setSave_();
   if(a==='dlg-close') return askCloseDlg_();
+  if(a==='al-open') return alDlg_();
+  if(a==='al-put') return alPut_();
 });
 document.addEventListener('input',function(ev){
   var t=ev.target;
@@ -1111,7 +1234,7 @@ document.addEventListener('keydown',function(ev){
   if((ev.metaKey||ev.ctrlKey)&&(ev.key==='s'||ev.key==='S')&&view==='app'&&draft){ ev.preventDefault(); var sb=$('h-save'); if(!loading&&!dlgOpen&&sb&&!sb.disabled) save_(); }
 });
 $('h-dlg').addEventListener('click',function(ev){ if(ev.target===$('h-dlg')) askCloseDlg_(); });
-$('h-dlg').addEventListener('input',function(){ dlgDirty=true; });
+$('h-dlg').addEventListener('input',function(){ if(dlgOpen!=='tbl') dlgDirty=true; });   // 注意の表の窓は役割を選ぶだけなので、閉じる時に確かめない
 /* 別のタブで端末の用途が「現場」に変わったら、読み込み直して起動の止めに任せる（CLAUDE.md §2-5・反証レビュー 6） */
 window.addEventListener('storage',function(ev){ if(ev.key===DEVICE_KEY&&isField()&&view!=='field'){ try{ location.reload(); }catch(e){ note_('用途の切り替え',e); } } });
 /* 戻るボタンで戻った時（ページの控えから戻す）も、端末の用途を確かめ直す（payroll.js と同じ・反証レビュー） */

@@ -7,9 +7,10 @@
    実行: node check/unit/a4_daycare_days_test.js */
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
+const { readFacesheet } = require('../facesheet-page.cjs');
 const ROOT = path.join(__dirname, '..', '..');
 const RM = fs.readFileSync(path.join(ROOT, 'resident-master.js'), 'utf8');
-const FS = fs.readFileSync(path.join(ROOT, 'facesheet.html'), 'utf8');
+const FS = readFacesheet(path.join(ROOT, 'facesheet.html'));
 const DCR = fs.readFileSync(path.join(ROOT, 'daycare-roster.html'), 'utf8');
 let pass = 0, fail = 0;
 function t(n, c, e) { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (e !== undefined ? '  → ' + JSON.stringify(e) : '')); } }
