@@ -527,7 +527,8 @@ const rpcs = (h, n) => h.calls.filter((c) => c.rpc === n);
 
   t('窓に注意の表の全体を、閉じた折りたたみ（details）でエスケープして出す', /typeof AL\.tableRows === 'function'\) h \+= '<details class="hvm-al-all"><summary>注意の表を全部見る<\/summary>/.test(RM) && /esc\(r\.what\)/.test(RM) && !/<details class="hvm-al-all" open/.test(RM));
 /* 2026-12-09 本人指示: 窓に表の版・確かめた日・確かめた人の1行を出す。前の版の部品では出さない */
-t('窓に注意の表の1行（reviewLine）をエスケープして出す', /typeof AL\.reviewLine === 'function'\) h \+= '<p class="yr-note hvm-al-src">' \+ esc\(AL\.reviewLine\(\)\)/.test(RM));
+t('窓に注意の表の1行（reviewLine）をエスケープして出し、確かめた記録（0194）を読めた時はそれを渡す', /typeof AL\.reviewLine === 'function'\) h \+= '<p class="yr-note hvm-al-src">' \+ esc\(st && st\.alRevNg \? '注意の表：版 ' \+ AL\.VERSION \+ '・確かめた記録を読めませんでした' : AL\.reviewLine\(st && st\.alRev !== undefined \? st\.alRev : undefined\)\)/.test(RM));
+t('確かめた記録は窓を開いた時に hv_alert_review_get で読み、メモリ（st）だけに置く', /function loadAlRev\(\)[\s\S]{0,200}rpc\('hv_alert_review_get', \{ p_version: AL\.VERSION \}\)[\s\S]{0,400}S\.alRev = l \|\| o/.test(RM) && !/localStorage[^\n]*alRev|sessionStorage[^\n]*alRev/.test(RM));
 
 say('\n合計: ' + pass + ' 通過 / ' + fail + ' 失敗');
   process.exit(fail ? 1 : 0);

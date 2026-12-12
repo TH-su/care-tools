@@ -216,6 +216,91 @@ function harness(opt) {
     t('注意の表の部品を読む（版は入居者マスタと同じ）', (H.match(/hv-med-alert\.js\?v=([0-9.-]+)/) || [])[1] === (fs.readFileSync(path.join(ROOT, 'resident-master.html'), 'utf8').match(/hv-med-alert\.js\?v=([0-9.-]+)/) || [])[1]);
   }
 
+  group('6. 注意の表の窓と「表をすべて確かめた」（2026-12-12 本人指示）');
+  {
+    const AL = require(path.join(ROOT, 'hv-med-alert.js'));
+    function box(st) {
+      const calls = [], dom = { msg: '', html: '', checked: st.by || '' };
+      const env = {
+        window: { HvMedAlert: Object.assign({}, AL, { tableRows: () => (st.rows || AL.tableRows()) }) },
+        alRev: st.rev === undefined ? null : st.rev, alRevSt: st.st, alCan: !!st.can, alSaving: false, alSeq: 0, gen: 1, dlgOpen: '',
+        esc: (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
+        openDlg_: (k, h) => { env.dlgOpen = k; dom.html = h; },
+        alUrl_: (on) => calls.push({ url: on }),
+        setMsg: (id, m) => { dom.msg = m; },
+        note_: () => {},
+        writeMenuDue_: () => calls.push({ menu: true }),
+        confirm_: (m) => { calls.push({ confirm: m }); return Promise.resolve(st.ok !== false); },
+        rpc_: (n, a) => { calls.push({ rpc: n, args: a }); return st.put ? Promise.resolve(st.put) : Promise.reject({ code: 'x' }); },
+        friendly_: () => '通信の断り',
+        document: { querySelector: (q) => (/checked/.test(q) ? (dom.checked ? { value: dom.checked } : null) : { disabled: false }) },
+        Promise,
+      };
+      vm.createContext(env);
+      vm.runInContext([fnSrc('alDlg_'), fnSrc('alPut_'), fnSrc('alTake_')].join('\n'), env);
+      return { env, calls, dom };
+    }
+    const tick = () => new Promise((r) => setTimeout(r, 0));
+    let b = box({ st: 'ok', can: false });
+    b.env.alDlg_();
+    t('★窓は注意の表の決まりを全部並べ、URL に view=table を付ける', (b.dom.html.match(/<li>/g) || []).length === AL.tableRows().length && b.calls.some((c) => c.url === true));
+    t('★押せない方には「表をすべて確かめた」も役割の選びも出さず、押せる人を書く', !/al-put/.test(b.dom.html) && !/name="al-by"/.test(b.dom.html) && /薬の見直し/.test(b.dom.html));
+    t('確かめがまだの時は ⚠ の行（色だけにしない）', /al-line due[^>]*>⚠ /.test(b.dom.html));
+    b = box({ st: 'ok', can: true });
+    b.env.alDlg_();
+    t('★押せる方には役割の選び（初めは選ばない）と「表をすべて確かめた」を出す', /al-put/.test(b.dom.html) && /value="薬剤師"/.test(b.dom.html) && /value="管理薬剤師"/.test(b.dom.html) && !/checked/.test(b.dom.html));
+    b = box({ st: 'ok', can: true, rows: [{ kind: '<b>', what: '"x', text: '<img src=x onerror=1>', src: '元：&' }] });
+    b.env.alDlg_();
+    t('★表の文字はエスケープして出す（危ない値の架空の行）', !/<img/.test(b.dom.html) && /&lt;img src=x onerror=1&gt;/.test(b.dom.html) && /&lt;b&gt;/.test(b.dom.html));
+    b = box({ st: 'ng', can: true });
+    b.env.alDlg_();
+    t('確かめた記録を読めない時は読めないと出し、押すボタンを出さない', /読めませんでした/.test(b.dom.html) && !/al-put/.test(b.dom.html));
+    b = box({ st: 'none', can: false });
+    b.env.alDlg_();
+    t('関数がまだ無い時は「まだ使えません」と出し、押すボタンを出さない', /まだ使えません/.test(b.dom.html) && !/al-put/.test(b.dom.html));
+    b = box({ st: 'ok', can: true, rev: { version: AL.VERSION, checked: '2026-12-12', by: '薬剤師' } });
+    b.env.alDlg_();
+    t('今の版の記録がある時は確かめた日と役割の1行（⚠ なし）', /確かめた日 2026-12-12・確かめた人 薬剤師/.test(b.dom.html) && !/al-line due/.test(b.dom.html));
+
+    b = box({ st: 'ok', can: true, by: '' });
+    b.env.dlgOpen = 'tbl'; b.env.alPut_(); await tick();
+    t('★役割を選んでいない時は送らず、選ぶよう出す', !b.calls.some((c) => c.rpc) && /役割/.test(b.dom.msg));
+    b = box({ st: 'ok', can: true, by: '薬剤師', ok: false });
+    b.env.dlgOpen = 'tbl'; b.env.alPut_(); await tick();
+    t('★確かめの窓でやめた時は送らない', b.calls.some((c) => c.confirm) && !b.calls.some((c) => c.rpc));
+    b = box({ st: 'ok', can: true, by: '管理薬剤師', put: { ok: true, can_decide: true, latest: { version: AL.VERSION, checked: '2026-12-12', by: '管理薬剤師' } } });
+    b.env.dlgOpen = 'tbl'; b.env.alPut_(); await tick(); await tick();
+    const r = b.calls.find((c) => c.rpc);
+    t('★確かめの窓の後に、版と選んだ役割だけを送る（日付・人は送らない）', r && r.rpc === 'hv_alert_review_put' && JSON.stringify(r.args) === JSON.stringify({ p_version: AL.VERSION, p_by: '管理薬剤師' }), r);
+    t('★残せたら記録を置き換え、メニューの控えを書き直す', b.env.alRev && b.env.alRev.by === '管理薬剤師' && b.calls.some((c) => c.menu) && /残しました/.test(b.dom.msg));
+    b = box({ st: 'ok', can: true, by: '薬剤師', put: { ok: false, error: 'denied' } });
+    b.env.dlgOpen = 'tbl'; b.env.alPut_(); await tick(); await tick();
+    t('断られた（denied）時は押せる人を出し、控えを書かない', /薬の見直し/.test(b.dom.msg) && !b.calls.some((c) => c.menu));
+    b = box({ st: 'ok', can: true, by: '薬剤師' });
+    b.env.dlgOpen = 'tbl'; b.env.alPut_(); await tick(); await tick();
+    t('通信の失敗は職員向けの文を出し、控えを書かない', b.dom.msg === '通信の断り' && !b.calls.some((c) => c.menu));
+
+    const w = fnSrc('writeMenuDue_');
+    t('★控えの確かめた日は、記録を読めた時はその記録で、関数が無い時はコードの確かめで、読む前・読めない時・引き継ぐ時は控えの今の値', /!carry&&A&&typeof A\.reviewBase==='function'&&\(alRevSt==='ok'\|\|alRevSt==='none'\)\) tbl=A\.reviewBase\(alRevSt==='ok'\?alRev:undefined\); else tbl=keptTbl_\(\)/.test(w));
+    t('★受診の一覧をまだ読めていない時は控えを書かない（0件で上書きしない）', /if\(!recentOk\) return;/.test(w));
+    t('一覧の読み直し（ほかのタブで保存した後など）は確かめた日を引き継ぎ、確かめた記録も読み直す', /recentOk=true; writeMenuDue_\(true\); loadAlertReview_\(\);/.test(fnSrc('refreshRecent_')));
+    t('確かめた記録の読みは版で引き、出した順の番号で古い答えを捨てる', /hv_alert_review_get',\{p_version:A\.VERSION\}/.test(fnSrc('loadAlertReview_')) && /seq!==alSeq\) return;/.test(fnSrc('loadAlertReview_')) && /seq=\+\+alSeq/.test(fnSrc('alPut_')));
+    {
+      const store = {}; const env = { C: { MENU_DUE_KEY: 'hv_menu_due' }, localStorage: { getItem: (k) => (k in store ? store[k] : null) } };
+      vm.createContext(env); vm.runInContext(fnSrc('keptTbl_'), env);
+      store.hv_menu_due = JSON.stringify({ v: 1, tbl: '2026-12-01' });
+      const a = env.keptTbl_();
+      store.hv_menu_due = JSON.stringify({ v: 1, tbl: '' }); const b2 = env.keptTbl_();
+      store.hv_menu_due = JSON.stringify({ v: 1, tbl: '<x>' }); const c = env.keptTbl_();
+      store.hv_menu_due = '{壊れ'; const d = env.keptTbl_();
+      t('控えの今の確かめた日を読む（日付・空はそのまま、崩れた値は無い扱い）', a === '2026-12-01' && b2 === '' && c === undefined && d === undefined, [a, b2, c, d]);
+    }
+    t('?view=table で開いた時は注意の表の窓を開く', /vw==='table'&&!dlgOpen\) alDlg_\(\)/.test(fnSrc('openFromUrl_')));
+    t('窓を閉じたら URL から view を外す', /if\(dlgOpen==='tbl'\) alUrl_\(false\)/.test(fnSrc('closeDlg_')));
+    t('確かめた記録は端末に残さない', !/(localStorage|sessionStorage)[^\n]*alRev/.test(H));
+    t('見出しの近くに「注意の表」のボタン', /data-act="al-open">注意の表<\/button>/.test(H));
+  }
+
   say('\n合計: ' + pass + ' 通過 / ' + fail + ' 失敗');
   process.exit(fail ? 1 : 0);
 })();
