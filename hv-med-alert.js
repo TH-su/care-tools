@@ -21,11 +21,14 @@
 
   var VERSION = '2026-12-07';
 
-  /* 表の版と、薬剤師が表全体を確かめた日・確かめた人（2026-12-09 本人指示）。
-     ★by に書くのは役割の名前（薬剤師・管理薬剤師）だけ（公開リポジトリ・実名を書かない）。確かめていない間は checked・by を空にしておく
-     ★確かめた日（checked と、各決まりの src.checked のいちばん古い日）から180日を過ぎたら、メニューの「受診連絡」のタイルに管理者だけの札を出す
-       （受診連絡の画面が baseDate を端末の控え hv_menu_due の tbl に書き、メニューが今日の日付で数える）。
-     薬剤師が確かめ直したら、checked と by を直し、確かめた決まりの src.checked も同じ日に直す */
+  /* 表の版と、薬剤師が表全体を確かめた日・確かめた人。
+     ★確かめた記録の正本は共通 DB（統合 0194・2026-12-12 本人指示）。薬剤師が受診連絡の画面の「注意の表」で［表をすべて確かめた］を押す。
+       下の REVIEW は空のまま置き、DB の記録が使えない時（関数がまだ無い）の古い道としてだけ読む（コードを直して確かめを残さない）。
+     ★表（GROUPS・RULES・SAME）を変えたら VERSION を上げる（試験 hv_med_alert_test の「表の中身と版の組」が赤くなって知らせる）。
+       版が変わると前の版の確かめは効かず、メニューに「確かめがまだ」の札が出る。
+     ★確かめた日から180日を過ぎたら、メニューの「受診連絡」のタイルに管理者だけの札を出す
+       （受診連絡の画面が reviewBase を端末の控え hv_menu_due の tbl に書き、メニューが今日の日付で数える）。
+     各決まりの src.checked は、その決まりを作った時に元の資料と見比べた日（表全体の確かめとは別） */
   var REVIEW = { version: VERSION, checked: '', by: '' };
   var REVIEW_DAYS = 180;
 
@@ -226,11 +229,27 @@
   var KIND = { dup: '重なり', ix: '飲み合わせ', renal: '腎機能' };
 
   function isYmd(s) { return /^\d{4}-\d{2}-\d{2}$/.test(str(s)); }
-  /* 見直しの日数を数える元の日。薬剤師の確かめた日と、各決まりの確かめた日のいちばん古い日。
-     薬剤師の確かめがまだ（checked か by が空）・日付の形が違う時は ''（＝確かめがまだ・メニューの札が出る） */
-  function reviewBase() {
-    if (!isYmd(REVIEW.checked) || !str(REVIEW.by).trim()) return '';
-    var d = REVIEW.checked, all = RULES.concat([SAME]);
+  /* 今効いている確かめ（2026-12-12 本人指示「確かめたボタンも作る」）。
+     rec は共通 DB（統合 0194 の hv_alert_review_get の latest）の {version, checked, by}。今の表の版と同じ版・日付の形・役割が
+     薬剤師か管理薬剤師の時だけ使う（from:'db'）。そうでなければコードに書いた REVIEW（checked と by がある時・from:'code'）。どちらも無ければ null。
+     db の記録が別の版（表を直した後）の時は stale に true を返す（窓で「もう一度確かめてください」と出す） */
+  var BY_OK = { '薬剤師': 1, '管理薬剤師': 1 };
+  function dbRec(rec) {
+    return !!(rec && typeof rec === 'object' && isYmd(rec.checked) && typeof rec.by === 'string' && BY_OK[rec.by] === 1 && typeof rec.version === 'string');
+  }
+  function reviewOf(rec) {
+    if (dbRec(rec) && rec.version === VERSION) return { checked: rec.checked, by: rec.by, from: 'db' };
+    if (isYmd(REVIEW.checked) && str(REVIEW.by).trim()) return { checked: REVIEW.checked, by: str(REVIEW.by), from: 'code', stale: dbRec(rec) };
+    return dbRec(rec) ? { stale: true } : null;
+  }
+  /* 見直しの日数を数える元の日。
+     画面で確かめた記録（db）は表の全部を確かめた日をそのまま使う。コードに書いた確かめは、各決まりの確かめた日のいちばん古い日と比べる。
+     確かめがまだ（どちらも無い・前の版の記録だけ）の時は ''（＝確かめがまだ・メニューの札が出る）。rec を渡さない時は今までどおり */
+  function reviewBase(rec) {
+    var v = reviewOf(rec);
+    if (!v || !v.checked) return '';
+    if (v.from === 'db') return v.checked;
+    var d = v.checked, all = RULES.concat([SAME]);
     for (var i = 0; i < all.length; i++) {
       var c = all[i].src && all[i].src.checked;
       if (!isYmd(c)) return '';
@@ -239,10 +258,12 @@
     return d;
   }
   /* 窓に出す表の1行（srcLine とは別の行） */
-  function reviewLine() {
-    return '注意の表：版 ' + str(REVIEW.version) + '・' +
-      (reviewBase() ? '確かめた日 ' + str(REVIEW.checked) + '・確かめた人 ' + str(REVIEW.by) +
-        (reviewBase() !== REVIEW.checked ? '（見直しは決まりの古い確かめた日 ' + reviewBase() + ' から数えます）' : '') : '薬剤師の確かめはまだです');
+  function reviewLine(rec) {
+    var v = reviewOf(rec), base = reviewBase(rec);
+    var head = '注意の表：版 ' + str(VERSION) + '・';
+    if (!base) return head + (v && v.stale ? '表が新しくなりました。薬剤師の確かめはまだです' : '薬剤師の確かめはまだです');
+    return head + '確かめた日 ' + v.checked + '・確かめた人 ' + v.by +
+      (base !== v.checked ? '（見直しは決まりの古い確かめた日 ' + base + ' から数えます）' : '');
   }
 
   /* 表の全体を1行ずつの文にする（窓の「注意の表を全部見る」・2026-12-09 本人「推奨で進めて」）。
@@ -260,7 +281,7 @@
     return out;
   }
 
-  var api = { VERSION: VERSION, REVIEW: REVIEW, tableRows: tableRows, REVIEW_DAYS: REVIEW_DAYS, reviewBase: reviewBase, reviewLine: reviewLine, GROUPS: GROUPS, RULES: RULES, SAME: SAME, KIND: KIND, alerts: alerts, groupCodes: groupCodes, nameOf: nameOf, baseOf: baseOf, srcLine: srcLine };
+  var api = { VERSION: VERSION, REVIEW: REVIEW, tableRows: tableRows, REVIEW_DAYS: REVIEW_DAYS, reviewBase: reviewBase, reviewLine: reviewLine, reviewOf: reviewOf, GROUPS: GROUPS, RULES: RULES, SAME: SAME, KIND: KIND, alerts: alerts, groupCodes: groupCodes, nameOf: nameOf, baseOf: baseOf, srcLine: srcLine };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.HvMedAlert = api;
 })(typeof window !== 'undefined' ? window : this);
