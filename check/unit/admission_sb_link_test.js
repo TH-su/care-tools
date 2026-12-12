@@ -297,6 +297,15 @@ async function run() {
     p.b.afSbOnItems_(SBL._t.cleanItems('admission', clone([ITEMS[1], ITEMS[3]])), NONCE);
     p.b.afSbCommit_();
     t('6-3 足す物が無く未送信も無い時はすぐ返す', p.log.merges.length === 0 && p.log.acks.length === 1 && JSON.stringify(p.log.acks[0].done.slice().sort()) === '["s2","s4"]' && /足した案件はありません/.test(p.log.toasts[0]), p.log);
+    t('6-3a1 返事を送れた時は「選んだ物を仕上げ番に知らせました」と出す', p.log.toasts.length === 1 && p.log.toasts[0] === '足した案件はありません。選んだ物を仕上げ番に知らせました', p.log.toasts);
+  }
+  {
+    /* 部品が返事を断った時（仕上げ番の窓が閉じていた等）は「知らせました」と出さず、知らせていないと出す（文は仮置き） */
+    const p = mk();
+    p.b.window.SUSbLink.ack = (n, done) => { p.log.acks.push({ n, done: done.slice() }); return false; };
+    p.b.afSbOnItems_(SBL._t.cleanItems('admission', clone([ITEMS[1], ITEMS[3]])), NONCE);
+    p.b.afSbCommit_();
+    t('6-3a2 返事を断られた時は「仕上げ番の窓が閉じていたので知らせていません」と出し、「知らせました」と出さない', p.log.acks.length === 1 && p.log.toasts.length === 1 && p.log.toasts[0] === '仕上げ番の窓が閉じていたので知らせていません。次に受け取る時に［もうある］で片づけてください' && !/知らせました/.test(p.log.toasts[0]), p.log.toasts);
   }
   {
     /* 消した案件（deleted）と同じ番号に［もうある］を選んだ時は、今すぐ返す道でも返さない（待つ道と同じ・反証レビュー 2026-12-12） */

@@ -2032,7 +2032,33 @@ const regMsg = (L, id) => String(L.ctx.reg[id || UID(1)] && L.ctx.reg[id || UID(
       await L2.ctx.sbRun_(); await settle();
       const m2 = L2.ctx.importMsg;
       t('19-31 返事を断られた時は「知らせました」と出さない（足した時・足さずに返す時）', /1件を足しました/.test(m1) && !/知らせました/.test(m1) && /足した応募はありません/.test(m2) && !/知らせました/.test(m2) && f.acks.length === 1 && f2.acks.length === 1, { m1, m2 });
+      const NT = '仕上げ番の窓が閉じていたので知らせていません。次に受け取る時に［もうある］で片づけてください。';
+      t('19-31b 返事を断られた時は「窓が閉じていたので知らせていません」と出す（足した時・足さずに返す時・文は仮置き）', m1.includes(NT) && m2.includes(NT), { m1, m2 });
       f2.ackRet = null;
+    }
+    for (const how of ['file', 'clear']) {
+      /* 足す答えを待つ間に［やめる］かファイルを選んだ時も、サーバーには足されたので件数と「知らせていない」を出し、一覧を読み直す（試算・返事は触らない・審査の指摘 2026-12-12） */
+      const { L, f } = await got();
+      L.ctx.sbPress_(); f.fn(SBL._t.cleanItems('ats', [{ sbid: 'sb-x', row: row({ 氏名: '試験 五' }) }]), NONCE);
+      let release; const gate = new Promise((r) => { release = r; });
+      L.ctx.rpc_ = (name, args) => { L.log.push({ kind: 'rpc', name, args: JSON.parse(JSON.stringify(args)) }); return gate.then(() => ({ ok: true, inserted: 1, skipped: 0, live: true })); };
+      const pr = L.ctx.sbRun_(); await settle();
+      if (how === 'file') {
+        const fp = L.ctx.onImportFile_({ name: 'x.csv' });
+        if (fp && fp.catch) fp.catch(() => {});
+      } else {
+        L.ctx.onClick_({ target: { closest: () => ({ hasAttribute: (k) => k === 'data-act', getAttribute: (k) => (k === 'data-act' ? 'sb-clear' : null) }) } });
+      }
+      await settle();
+      const plan = L.ctx.importPlan;
+      const orig = L.ctx.loadAll_; let reloads = 0;
+      L.ctx.loadAll_ = function () { reloads++; return orig.apply(this, arguments); };
+      f.ackRet = () => false;
+      release(); const r = await pr; await settle();
+      const msg = L.els['a-msg'].textContent;
+      t('19-30b 待つ間に' + (how === 'file' ? 'ファイルを選んだ' : '［やめる］を押した') + '時も「1件を足しました（仕上げ番には知らせていません）」と出し、一覧を読み直す（返事は空の1回だけ・試算は触らない）',
+        r === true && msg.includes('1件を足しました（仕上げ番には知らせていません）。') && !/知らせました/.test(msg) && reloads === 1 && f.acks.length === 1 && f.acks[0].done.length === 0 && L.ctx.importPlan === plan,
+        { msg, reloads, acks: f.acks, samePlan: L.ctx.importPlan === plan });
     }
     t('19-25 部品は画面のスクリプトより前に読み、帯の文字は部品が textContent で入れる（画面は innerHTML で帯を書かない）', HTML.indexOf('<script src="su-sb-link.js?v=') > 0 && HTML.indexOf('<script src="su-sb-link.js?v=') < HTML.indexOf("<script>\n'use strict';") && !/a-sb'\)\.innerHTML|\$\('a-sb'\)\.innerHTML/.test(S));
     t('19-26 CSP の印は仕上げ番（local-shiageban）', /<meta name="su-csp-connect" content="local-shiageban">/.test(HTML) && /connect-src[^;"]*http:\/\/127\.0\.0\.1:8971/.test(HTML));

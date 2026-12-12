@@ -285,6 +285,27 @@ const okJson = (d) => Promise.resolve({ ok: true, json: () => Promise.resolve(d)
     p.band.children.find((c) => c.tagName === 'BUTTON').click();
     t('4-20 窓が閉じていれば待ちを外して次の窓を開ける', p.log.opens.length === 2 && !/前に受け取った分の保存が終わるまで/.test(p.band.textContent), p.band.textContent);
   }
+  {
+    /* 閉じた窓へは返事をしない。偽を返し、送らず、待ちを外す（画面が「知らせました」と出さないように） */
+    const { p } = await opened();
+    p.band.children.find((c) => c.tagName === 'BUTTON').click();
+    const nonce = /n=([0-9a-f]{32})/.exec(p.log.opens[0].u)[1];
+    p.msg({ origin: 'http://127.0.0.1:8971', source: p.popup, data: { t: 'sb-handoff', v: 1, kind: 'ats', nonce, items: [{ sbid: 'a1', row: ROW }] } });
+    p.popup.closed = true;
+    t('4-21 閉じた窓への返事は偽で、送らない', p.S.ack(nonce, ['a1']) === false && p.log.posts.length === 0, p.log.posts);
+    t('4-22 閉じた窓への返事の後は待ちを外す', p.S.pending(nonce) === false);
+    p.band.children.find((c) => c.tagName === 'BUTTON').click();
+    t('4-23 閉じた窓への返事の後は次の窓を開ける', p.log.opens.length === 2 && !/前に受け取った分の保存が終わるまで/.test(p.band.textContent), p.band.textContent);
+  }
+  {
+    /* 窓の closed が読めない（例外）時は閉じていないとみなして返事をする（今までどおり） */
+    const { p } = await opened();
+    p.band.children.find((c) => c.tagName === 'BUTTON').click();
+    const nonce = /n=([0-9a-f]{32})/.exec(p.log.opens[0].u)[1];
+    p.msg({ origin: 'http://127.0.0.1:8971', source: p.popup, data: { t: 'sb-handoff', v: 1, kind: 'ats', nonce, items: [{ sbid: 'a1', row: ROW }] } });
+    Object.defineProperty(p.popup, 'closed', { get() { throw new Error('x'); }, configurable: true });
+    t('4-24 closed が読めない時は返事をする', p.S.ack(nonce, ['a1']) === true && p.log.posts.length === 1, p.log.posts);
+  }
 
   say('\n— 5. 氏名の似方 —');
   {

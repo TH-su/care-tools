@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-hM/e7rx9wxll/DmYnCwiPAukJ8L9m3kBBec28uVjTHY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:8971; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-zw1D062McW7x7ugEFo+uhzVhuCSxNZ0zfu+6aAjWTPU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:8971; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
@@ -12,7 +12,7 @@
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="staff-master-calc.js?v=2026-12-06">
 <link rel="preload" as="script" href="ats-calc.js?v=2026-12-12">
-<link rel="preload" as="script" href="su-sb-link.js?v=2026-12-12.2">
+<link rel="preload" as="script" href="su-sb-link.js?v=2026-12-12.3">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
@@ -42,7 +42,7 @@
 <script src="staff-master-calc.js?v=2026-12-06"></script>
 <script src="ats-calc.js?v=2026-12-12"></script>
 <!-- 仕上げ番から届いた件数の帯と受け取りの窓（代表者の決定 2026-12-12）。住所の ?sb= の印を、ゲートより前に読む。読み込めなくても画面は今までどおり -->
-<script src="su-sb-link.js?v=2026-12-12.2"></script>
+<script src="su-sb-link.js?v=2026-12-12.3"></script>
 <style>
 /* 採用管理（2026-10-26 代表者承認の凍結仕様 v1）。
    色は担当者会議のページと同じ濃さ（コントラスト7:1目標）。ライト固定。段階は色でなく番号と名前で示す。
@@ -3032,7 +3032,8 @@ function sbPress_(){
   setTab_('import');
   window.SUSbLink.open('ats',sbOnItems_);
 }
-/* 返事を送れた時だけ真（部品が断った＝もう返した・窓が閉じた等は偽。偽の時は「知らせました」と出さない） */
+/* 返事を送れた時だけ真（部品が断った＝もう返した・仕上げ番の窓が閉じていた等は偽。偽の時は「知らせました」と出さず、SB_NOT_TOLD を出す） */
+var SB_NOT_TOLD='仕上げ番の窓が閉じていたので知らせていません。次に受け取る時に［もうある］で片づけてください。';   /* 文は仮置き */
 function sbAck_(nonce,done){ try{ return !!(window.SUSbLink&&window.SUSbLink.ack(nonce,done||[])); }catch(e){ atsNote_('仕上げ番への返事', e); return false; } }
 /* 返事をせずに部品の待ちを外す（返す物が無い時。外さないと読み込み直すまで次の窓を開けない・2026-12-12） */
 function sbDrop_(nonce){ try{ if(window.SUSbLink&&typeof window.SUSbLink.drop==='function') window.SUSbLink.drop(nonce); }catch(e){ atsNote_('仕上げ番の手放し', e); } }
@@ -3121,7 +3122,7 @@ function sbRun_(){
     sbCtx=null; importPlan=null;
     /* 返す番号が空（［このまま］の行だけ等）の時は返事を送らず、知らせたとも言わない（窓の時間切れに任せる・入居申込・調整と同じ・仮置き） */
     if(!other.length){ sbDrop_(c.nonce); importMsg='足した応募はありません。仕上げ番に知らせる物はありません。'; paintImport_(); return Promise.resolve(true); }
-    importMsg='足した応募はありません。'+(sbAck_(c.nonce,other)?'選んだ '+other.length+'件を仕上げ番に知らせました。':'');
+    importMsg='足した応募はありません。'+(sbAck_(c.nonce,other)?'選んだ '+other.length+'件を仕上げ番に知らせました。':SB_NOT_TOLD);
     paintImport_(); return Promise.resolve(true);
   }
   return askConfirm_(addRows.length+'件を足しますか？',['「新しく足す」の行だけを入れます。取り込み済みの方は、データベースでも外します。','面接日のある行は、面接の記録も作ります。'],'足す',false).then(function(ok){
@@ -3132,12 +3133,13 @@ function sbRun_(){
       if(my!==gen) return false;
       setSync('');
       if(d&&d.ok===true){
-        /* 答えを待つ間にやめた・ファイルを選んだ（空の返事を送った）時は、返事も文も出さず、今の試算も触らない（読み直しだけ・審査の指摘 2026-12-12・仮置き） */
-        if(sbCtx!==c) return loadAll_().then(function(){ return true; });
+        /* 答えを待つ間にやめた・ファイルを選んだ（空の返事を送った）時は、返事を送らず、今の試算（importPlan）も触らない。
+           サーバーには足されたので、足した件数と「知らせていない」ことだけを出して一覧を読み直す（審査の指摘 2026-12-12・文は仮置き） */
+        if(sbCtx!==c){ setMsg(Number(d.inserted||0)+'件を足しました（仕上げ番には知らせていません）。','warn'); return loadAll_().then(function(){ return true; }); }
         /* サーバーに載った（足した・もう入っていて外した）行と、もうある・取り込まないを選んだ行を返す */
         var told=sbAck_(c.nonce,add.concat(other));
         sbCtx=null; importPlan=null;
-        importMsg=Number(d.inserted||0)+'件を足しました（もう入っていて外した行 '+Number(d.skipped||0)+'件）。'+(told?'仕上げ番に知らせました。':'');
+        importMsg=Number(d.inserted||0)+'件を足しました（もう入っていて外した行 '+Number(d.skipped||0)+'件）。'+(told?'仕上げ番に知らせました。':SB_NOT_TOLD);
         return loadAll_().then(function(){ return true; });
       }
       if(d&&d.error==='notlive'){ setMsg('足せませんでした（1件も入っていません）。'+(typeof d.index==='number'&&addRows[d.index]?(d.index+1)+'件目の行は入職済みの記録のため、この道では足せません。':'')); return false; }

@@ -288,6 +288,10 @@
   function ack(nonce, done) {
     try {
       if (!cur || cur.nonce !== nonce || !cur.got || cur.acked) return false;
+      /* 仕上げ番の窓が閉じていれば返事を届けられない＝待ちを外して偽（画面は「知らせました」と出さない） */
+      var closed = false;
+      try { closed = !cur.win || cur.win.closed === true; } catch (e) { closed = false; }
+      if (closed) { cur = null; return false; }
       var list = (Array.isArray(done) ? done : []).filter(function (x, i, a) { return typeof x === 'string' && cur.sbids[x] === 1 && a.indexOf(x) === i; });
       cur.acked = true;
       cur.win.postMessage({ t: 'sb-ack', v: 1, nonce: nonce, done: list }, BASE);

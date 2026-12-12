@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+953qNJAhLri62QWxRudHHtgSCxKi6hMCp+7g19lJ6Y='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:8971; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-ZTKJ/j3/r5UMEQV9M2v0rcDmGDFcrWS698KHiqQtD0c='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:8971; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -19,7 +19,7 @@
 <link rel="preload" as="script" href="su-adm-full.js?v=2026-12-07">
 <link rel="preload" as="script" href="su-doc-live.js?v=2026-12-07.2">
 <link rel="preload" as="script" href="staff-master-calc.js?v=2026-12-06">
-<link rel="preload" as="script" href="su-sb-link.js?v=2026-12-12.2">
+<link rel="preload" as="script" href="su-sb-link.js?v=2026-12-12.3">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
@@ -912,7 +912,7 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
 <!-- 日付の和暦⇔西暦変換。職員マスタと同じものを使う（規則を2か所に書かない） -->
 <script src="staff-master-calc.js?v=2026-12-06" defer></script>
 <!-- 仕上げ番から届いた件数の帯と受け取りの窓（代表者の決定 2026-12-12）。住所の ?sb= の印を、端末の用途の止め・ゲートより前に読む。読み込めなくても画面は今までどおり -->
-<script src="su-sb-link.js?v=2026-12-12.2"></script>
+<script src="su-sb-link.js?v=2026-12-12.3"></script>
 <!-- 止めて知らせる窓（alert・confirm）の代わりに画面の中の窓を出す共通部品（2026-11-12 代表者の決定）。画面のスクリプトより前に置く -->
 <script src="su-dialog.js?v=2026-11-14.2"></script>
 <script>
@@ -6186,7 +6186,8 @@ function afSbPress_() {
   if (busyEditing()) { toast('編集中は取り込みません。保存してから押してください'); return; }
   window.SUSbLink.open('admission', afSbOnItems_);
 }
-function afSbAck_(nonce, done) { try { if (window.SUSbLink) window.SUSbLink.ack(nonce, done || []); } catch (e) { afNote_('仕上げ番への返事', e); } }
+/* 返事を送れた時だけ真（部品が断った＝もう返した・仕上げ番の窓が閉じていた等は偽。偽の時は「知らせました」と出さない） */
+function afSbAck_(nonce, done) { try { return !!(window.SUSbLink && window.SUSbLink.ack(nonce, done || [])); } catch (e) { afNote_('仕上げ番への返事', e); return false; } }
 /* 返事をせずに部品の待ちを外す（返す物が無い時。外さないと読み込み直すまで次の窓を開けない・2026-12-12） */
 function afSbDrop_(nonce) { try { if (window.SUSbLink && typeof window.SUSbLink.drop === 'function') window.SUSbLink.drop(nonce); } catch (e) { afNote_('仕上げ番の手放し', e); } }
 function afSbOnItems_(items, nonce) {
@@ -6260,8 +6261,8 @@ function afSbCommit_() {
     var back = done.concat(ids.filter(function (x) { return live[x.id]; }).map(function (x) { return x.sbid; }));
     /* 返す番号が空（消した案件だけを［もうある］にした等）の時は返事を送らず、知らせたとも言わない（窓の時間切れに任せる・反証レビュー 2026-12-12・文は仮置き） */
     if (!back.length) { afSbDrop_(s.nonce); toast('足した案件はありません。仕上げ番に知らせる物はありません'); return; }
-    afSbAck_(s.nonce, back);
-    toast('足した案件はありません。選んだ物を仕上げ番に知らせました');
+    if (afSbAck_(s.nonce, back)) toast('足した案件はありません。選んだ物を仕上げ番に知らせました');
+    else toast('仕上げ番の窓が閉じていたので知らせていません。次に受け取る時に［もうある］で片づけてください');   /* 文は仮置き */
     return;
   }
   if (adds.length) {
