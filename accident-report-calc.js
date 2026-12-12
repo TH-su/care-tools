@@ -192,7 +192,7 @@
     var s = half(trim(v)).replace(/[\s　]/g, '');
     return optIds('careLevel').indexOf(s) >= 0 ? s : '';
   }
-  /* 認知症高齢者の日常生活自立度。入居者マスタ（resident-master.js の bfNormRank）と同じ読み方で正しい書き方にそろえ、
+  /* 認知症高齢者の日常生活自立度。入居者マスタ（resident-master-detail.js の bfNormRank）と同じ読み方で正しい書き方にそろえ、
      様式の選択肢（Ⅰ〜M）に当たる時だけ返す。「自立」や読めない値は空（推測で埋めない） */
   var RANKS = ['', '自立', 'Ⅰ', 'Ⅱa', 'Ⅱb', 'Ⅲa', 'Ⅲb', 'Ⅳ', 'M'];
   var RANK_ALIAS = { 'I': 'Ⅰ', 'II': 'Ⅱ', 'III': 'Ⅲ', 'IV': 'Ⅳ', 'Ⅰ': 'Ⅰ', 'Ⅱ': 'Ⅱ', 'Ⅲ': 'Ⅲ', 'Ⅳ': 'Ⅳ' };
