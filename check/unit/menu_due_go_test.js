@@ -91,7 +91,7 @@ const defLine = INDEX.match(/"dueGo":\s*"([^"]*)"/g) || [];
 t('★定義の dueGo は設備・修繕の記録の1つだけで、行き先は equip-log.html?view=due', defLine.length === 1 && /"equip-log\.html\?view=due"/.test(defLine[0]), defLine);
 t('dueGo は札（due）があり、形の合う時だけ data-due-go に付ける', /if \(typeof t\.due === 'string' && typeof t\.dueGo === 'string' && \/\^\[a-z0-9-\]\+\\\.html\(\\\?\[a-z0-9=&-\]\+\)\?\$\/\.test\(t\.dueGo\)\) a\.setAttribute\('data-due-go', t\.dueGo\);/.test(INDEX));
 const legalDef = INDEX.match(/"legalGo":\s*"([^"]*)"/g) || [];
-t('★定義の legalGo は受診連絡の1つだけで、行き先は hospital-visit.html?view=table', legalDef.length === 1 && /"hospital-visit\.html\?view=table"/.test(legalDef[0]), legalDef);
+t('★定義の legalGo は受診連絡（hospital-visit.html?view=table）と担当者会議の記録（care-meeting.html?view=late・2026-12-12）の2つだけ', legalDef.length === 2 && legalDef.some((x) => /"hospital-visit\.html\?view=table"/.test(x)) && legalDef.some((x) => /"care-meeting\.html\?view=late"/.test(x)), legalDef);
 t('legalGo は札（due）があり、形の合う時だけ data-legal-go に付ける', /if \(typeof t\.due === 'string' && typeof t\.legalGo === 'string' && \/\^\[a-z0-9-\]\+\\\.html\(\\\?\[a-z0-9=&-\]\+\)\?\$\/\.test\(t\.legalGo\)\) a\.setAttribute\('data-legal-go', t\.legalGo\);/.test(INDEX));
 t('赤の札だけの行き先のある赤の札にも下線（画面だけ）', /@media screen \{[^}]*\.tile\[data-legal-go\] \.due\.legal/.test(INDEX));
 t('札の下線は画面だけ（@media screen の中）', /@media screen \{ \.tile\[data-due-go\] \.due \{ text-decoration: underline;/.test(INDEX));
