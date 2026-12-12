@@ -650,6 +650,37 @@
     return keys.map(function (k) { var b = by[k]; if (b.total) b.rate = Math.floor(b.ontime * 100 / b.total); return b; });
   }
 
+  /* 期限内に開いた割合の一覧（A4 縦の紙・2026-12-12 本人指示・期間は直近6か月か1年・語と並びは仮置き）。
+     月ごとの表（monthlyOnTime）と同じ期限（dueEvents）を、期間（今月を含めて months か月・期限の日の月で数える）の分だけ方ごとに並べる。
+     戻り値 {months, from:'YYYY-MM-01', to:今日, total, ontime, late, open, inquiry, rate, byMonth:[古い月から], people:[{id, active, items:[{kind, label, due, held, status, statusLabel, reason, altDate}]}]}
+     ★氏名・居室は持たない（番号だけ。氏名は画面が名簿から入れる・居室は紙に出さない）。外部の AI へは送らない */
+  var OT_STATUS = { ontime: '期限内', late: '遅れて開いた', open: 'まだ開いていない' };
+  function dueKindLabel(kind, months) {
+    return kind === 'cert' ? '認定の更新' : kind === 'change' ? '区分変更' : kind === 'discharge' ? '退院' : kind === 'interval' ? '前回から' + (months > 0 ? months : 6) + 'か月' : '';
+  }
+  function onTimeReport(rows, lateRows, today, months, cfg) {
+    if (!Array.isArray(rows) || !ymdOk(today)) return null;
+    var n = months === 12 ? 12 : 6, lm = lateMap(lateRows);
+    var ms = monthlyOnTime(rows, lateRows, today, n, cfg);
+    if (!ms) return null;
+    var byMonth = ms.slice().reverse(), from = byMonth[0].ym + '-01';
+    var iv = cfg && cfg.intervalMonths > 0 ? cfg.intervalMonths : 6;
+    var out = { months: n, from: from, to: today, total: 0, ontime: 0, late: 0, open: 0, inquiry: 0, rate: null, byMonth: byMonth, people: [] };
+    rows.forEach(function (r) {
+      if (!dueRowOk(r)) return;
+      var items = dueEvents(r, today, cfg).filter(function (e) { return e.due >= from; }).map(function (e) {
+        var rec = lm[lateKey(r.id, e.kind, e.due)] || null;
+        out.total++; out[e.status]++;
+        if (e.status !== 'ontime' && rec && rec.alt === 'inquiry') out.inquiry++;
+        return { kind: e.kind, label: dueKindLabel(e.kind, iv), due: e.due, held: e.held || '', status: e.status, statusLabel: OT_STATUS[e.status],
+          reason: rec && e.status !== 'ontime' ? lateReasonLabel(rec.reason) : '', altDate: rec && e.status !== 'ontime' && rec.alt === 'inquiry' ? rec.altDate : '' };
+      });
+      if (items.length) out.people.push({ id: String(r.id), active: r.active !== false, items: items });
+    });
+    if (out.total) out.rate = Math.floor(out.ontime * 100 / out.total);
+    return out;
+  }
+
   /* ── 招集の文（2026-12-09 本人指示・文は仮置き） ──
      in: {facility 施設名, resident 方の氏名, date 'YYYY-MM-DD', timeText, place, agenda（1行に1つ）, invitees:[{role, name}], sender 担当者, reason 開催の理由, interval（前回から6か月の候補から作った時だけ true）, issued 作った日}
      戻り値 {ok:true, title, titleAt（lines の中の表題の行）, issuedAt（作った日の行・無ければ -1）, lines:[…]}（lines を改行でつなげばそのまま写せる文）。日付の形が違う・氏名が無い・出席をお願いする方が0人の時は {ok:false, why}
@@ -1200,7 +1231,7 @@
     residentMatch: residentMatch, checkSave: checkSave, checkFinal: checkFinal, finalGaps: finalGaps, flowSteps: flowSteps, printAttRows: printAttRows, bulkRemoveTargets: bulkRemoveTargets, dueAlerts: dueAlerts, lastHeld: lastHeld, menuDueSummary: menuDueSummary, changeHist: changeHist, nextCandidates: nextCandidates, inviteText: inviteText, agendaDraft: agendaDraft, jaDate: jaDate,
     addMonths: addMonths, todayJST: todayJST, hospitalState: hospitalState, lastCareChange: lastCareChange,
     attKey: attKey, attendeeCandidates: attendeeCandidates,
-    LATE_REASONS: LATE_REASONS, LATE_KINDS: LATE_KINDS, lateReasonLabel: lateReasonLabel, lateKey: lateKey, lateMap: lateMap, overdueOf: overdueOf, lateSummary: lateSummary, dueEvents: dueEvents, monthlyOnTime: monthlyOnTime,
+    LATE_REASONS: LATE_REASONS, LATE_KINDS: LATE_KINDS, lateReasonLabel: lateReasonLabel, lateKey: lateKey, lateMap: lateMap, overdueOf: overdueOf, lateSummary: lateSummary, dueEvents: dueEvents, monthlyOnTime: monthlyOnTime, onTimeReport: onTimeReport, dueKindLabel: dueKindLabel,
     IMP_ROWS_MAX: IMP_ROWS_MAX, IMP_BYTES_MAX: IMP_BYTES_MAX, IMP_STATUSES: IMP_STATUSES,
     impTable: impTable, impDecode: impDecode, impGuessCols: impGuessCols, impDate: impDate, impRow: impRow, impPlan: impPlan, impKey: impKey };
   if (typeof module === 'object' && module.exports) module.exports = api;

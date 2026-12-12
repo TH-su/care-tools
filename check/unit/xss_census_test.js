@@ -303,6 +303,9 @@ const CENSUS = {
     [E, "el.innerHTML=nextHtml_()"],
     [E, "if(el&&inv) el.innerHTML=invPvHtml_()"],
     [E, "if(p) p.innerHTML=r.ok?invPrintHtml_(r):''"],
+    [F, "if(p) p.innerHTML=''"],
+    /* 2026-12-12: 期限内に開いた割合の一覧の紙（氏名・根拠・日付・理由の語は esc を通る・刷り終えたら空にする） */
+    [E, "if(p) p.innerHTML=r?otPrintHtml_(r):''"],
     [F, "if(p) p.innerHTML=''"]
   ],
   "equip-calc.js": [],
