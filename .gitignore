@@ -196,7 +196,19 @@
 !/facesheet-print.js
 !/genogram.html
 !/resident-master.html
-!/resident-master.js
+!/resident-master-core.js
+!/resident-master-sheets.js
+!/resident-master-meds.js
+!/resident-master-medcand.js
+!/resident-master-yakujo.js
+!/resident-master-yjphoto.js
+!/resident-master-detail.js
+!/resident-master-yjreview.js
+!/resident-master-view.js
+!/resident-master-edit.js
+!/resident-master-revenue.js
+!/resident-master-a4.js
+!/resident-master-boot.js
 # 入居者の顔写真と写真つき一覧（2026-12-02 本人指示）。写真は共通 DB（0147）だけに置き、端末に残さない
 !/res-photo-calc.js
 !/su-res-photo.js

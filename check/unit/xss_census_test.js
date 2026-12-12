@@ -618,21 +618,26 @@ const CENSUS = {
   ],
   "resident-master.html": [],
   /* 2026-11-13 に画面のスクリプトを resident-master.js へ移した（代入の一覧はそのまま移した・HTML に残した判定の区間には代入が無い） */
-  "resident-master.js": [
+  /* 2026-12-12 に resident-master.js を13の部品へ分けた（並びも中身も変えずに移した）。代入の行は区分・注記を変えずに、実際に入った部品へ載せ直した */
+  "resident-master-core.js": [
     [E, "gb.innerHTML=html"],   // 家族構成図の枠: ほかの端末から届いた絵（JPEG の data URL だけ）を esc を通して img に入れる（統合 0056）
     [E, "box.innerHTML=items.map(function(a){ return '<a href=\"'+esc(a.href)+'\" target=\"_blank\" rel=\"noopener\">'+ '<span class=\"ai\" aria-hidden=\"true\">'+esc(a.ic)+'</span>'+ '<span class=\"at\"><span>'+esc(facFill(a.name))+'</span><span class=\"ad\">'+esc(facFill(a.desc))+'</span></span></a>'; }).join('')"],
     [F, "if(!vma) box.innerHTML+='<p class=\"applead\" style=\"margin:4px 0 0\">訪問診療アプリは「☁️同期設定」でURLを登録すると表示されます。</p>'"],
     [E, "box.innerHTML=revHtml()"],   // 収支の見通し（2026-11-07）: 氏名・介護度・予定の名前・知らせの文は esc、金額は数だけ（RevenueCalc.yen）
-    [F, "else box.innerHTML='<div class=\"empty\">写真つき一覧の部品を読み込めませんでした。ページを読み込み直してください</div>'"],   // 写真つき一覧の部品が読めない時（2026-12-02）
     [E, "box.innerHTML=mealHtml(q)"],
     [E, "box.innerHTML=mfHtml()"],
+    [F, "else box.innerHTML='<div class=\"empty\">写真つき一覧の部品を読み込めませんでした。ページを読み込み直してください</div>'"],   // 写真つき一覧の部品が読めない時（2026-12-02）
     [F, "box.innerHTML='<div class=\"empty\">'+(roster.length?'該当する入居者がいません':'入居者がいません。「同期設定」でURLを設定するか「新規」で登録してください')+'</div>'"],
     [E, "box.innerHTML=html"],
-    [E, "$('revMain').innerHTML=r.main"],   // 収支の見通しの数字の部分だけを差し替える（中身は revHtml と同じ）
-    [E, "if(ll) ll.innerHTML=revLimLineText_(r.o.L)"],   // 収支の見通しの限度額の行（介護度の名前は esc・単位は数だけ）
+  ],
+  "resident-master-sheets.js": [
+  ],
+  "resident-master-meds.js": [
     [E, "a.innerHTML=esc(st.msg||'')+(st.login ? ' <a href=\"login.html?next=resident-master.html\" target=\"_blank\" rel=\"noopener\">ログイン画面を開く（別のタブ）</a>'+ '<br>ログインしたら、この小窓の「🔄 もう一度確かめる」を押してください。' : '')"],
     [E, "$('msScroll').innerHTML='<table class=\"ms-tbl\"><thead><tr><th>居室</th><th>氏名</th><th>時間帯（定期薬から）</th>'+ '<th>確認が必要な行・読み取れない行</th><th>care-log の今</th><th>差分</th></tr></thead><tbody id=\"msBody\">'+ msRows.map(msRowHtml_).join('')+'</tbody></table>'"],
     [N, "cell.innerHTML=msDfHtml_(row, d)"],   /* 決まった表（MED_SLOT_LBL）の時間帯の名前だけ */
+  ],
+  "resident-master-medcand.js": [
     [E, "bar.innerHTML=show?('<button type=\"button\" class=\"mc-open\" id=\"mcOpen\"'+(n?'':' disabled')+'>💊 薬の変更候補（'+n+'件）</button>'+ (note?'<span class=\"mc-note\">'+esc(note)+'</span>':'')):''"],
     [E, "if(dm.innerHTML!==want) dm.innerHTML=want"],
     [F, "$('mcListBox').innerHTML=''"],
@@ -645,13 +650,19 @@ const CENSUS = {
     [E, "$('mcWork').innerHTML=mcBulk?mcBulkHtml_():(mcCur?mcWorkHtml_():'<p class=\"mc-empty\">左の一覧から候補を選んでください。</p>')"],
     [E, "if(dv) dv.innerHTML=mcDiffHtml_()"],
     [E, "if(dv) dv.innerHTML=mcDiffHtml_()"],
+  ],
+  "resident-master-yakujo.js": [
     [F, "$('yjBody').innerHTML=''"],
     [F, "$('yjBody').innerHTML=''"],
     [F, "box.innerHTML=''"],
     [E, "box.innerHTML=h"],
+  ],
+  "resident-master-yjphoto.js": [
     [F, "b.innerHTML=''"],
     [E, "b.innerHTML=h"],
     [F, "if(b) b.innerHTML=''"],
+  ],
+  "resident-master-detail.js": [
     [F, "$('viewBox').innerHTML='<div class=\"loading\">読み込み中…</div>'"],
     [F, "$('viewBox').innerHTML='<div class=\"empty\">同期設定のURLが未設定です</div>'"],
     [E, "$('viewBox').innerHTML='<div class=\"empty\">取得に失敗しました: '+esc(e&&e.gone?String(e.message||''):rmErrWords_(e,'この方の取得'))+ (e&&e.gone?'':'<div style=\"margin-top:12px\"><button class=\"btn btn-sec\" id=\"viewRetry\" type=\"button\">🔄 もう一度読み込む</button></div>'+ '<div style=\"margin-top:8px;font-size:0.8125rem;color:var(--g6)\">混み合う時間帯は、どなたかの保存が終わるまで数十秒かかることがあります。</div>')+ '</div>'"],
@@ -666,21 +677,27 @@ const CENSUS = {
     [N, "out.innerHTML='<p class=\"muted\">点検を中止しました（'+i+' / '+targets.length+' 名まで読み取り。1文字も書いていません）。</p>'"],
     [N, "out.innerHTML='<p class=\"muted\">点検中… '+i+' / '+targets.length+' 名</p>' +'<button class=\"btn btn-gray\" type=\"button\" id=\"medsAuditStopBtn\">中止</button>'"],
     [E, "out.innerHTML=h+'</div>'"],
+  ],
+  "resident-master-yjreview.js": [
     [E, "if(el&&el.getAttribute('data-id')===id) el.innerHTML=yjlHtml_(r.rows)"],
+    [F, "el.innerHTML=''"],
     /* 薬情の見直し（2026-11-11）: 印（yrMarkHtml_）と一覧（yrPaint_）の外からの値は全部 esc を通す */
     [E, "el.innerHTML=yrMarkHtml_(id, yjlMem.rows)"],
-    [E, "box.innerHTML=h"],
-    [E, "box.innerHTML='<p class=\"yr-note\" role=\"alert\">読み込めませんでした：'+esc(A.err)+'</p>'"],
     [F, "box.innerHTML='<p class=\"yr-note\" role=\"status\">読み込んでいます…</p>'"],
-    [F, "el.innerHTML=''"],
-    [F, "if(b) b.innerHTML=''"],
+    [E, "box.innerHTML='<p class=\"yr-note\" role=\"alert\">読み込めませんでした：'+esc(A.err)+'</p>'"],
+    [E, "box.innerHTML=h"],
     [F, "$('yrBody').innerHTML=''"],
+    [F, "if(b) b.innerHTML=''"],
     [F, "if(sl) sl.innerHTML=''"],
+  ],
+  "resident-master-view.js": [
     [F, "b.innerHTML=''"],
     [E, "$('wisheet').innerHTML=wiHtml_(curResident)"],
     [F, "nav.innerHTML=''"],
     [E, "nav.innerHTML=secs.map(function(s,i){ return '<button type=\"button\" data-vgo=\"'+i+'\">'+esc(viewSecName_(s))+'</button>'; }).join('')+ '<button type=\"button\" class=\"all\" data-vall=\"open\">すべて開く</button>'+ '<button type=\"button\" class=\"all\" data-vall=\"fold\">すべてたたむ</button>'"],
     [E, "$('viewBox').innerHTML=glanceHtml_(r)+h"],
+  ],
+  "resident-master-edit.js": [
     [E, "$('editBox').innerHTML=h"],
     [N, "box.insertAdjacentHTML('beforeend',bfDisRowsEdit([{}],n))"],   /* 空の既往歴の行（[{}]）と行の番号だけ */
     [F, "bar.innerHTML=''"],
@@ -696,16 +713,24 @@ const CENSUS = {
     [E, "box.innerHTML=h"],
     [E, "box.innerHTML=h"],
     [E, "box.innerHTML=h"],
+  ],
+  "resident-master-revenue.js": [
+    [E, "$('revMain').innerHTML=r.main"],   // 収支の見通しの数字の部分だけを差し替える（中身は revHtml と同じ）
+    [E, "if(ll) ll.innerHTML=revLimLineText_(r.o.L)"],   // 収支の見通しの限度額の行（介護度の名前は esc・単位は数だけ）
+  ],
+  "resident-master-a4.js": [
     [E, "if(e.getAttribute('data-du-id')===key)e.innerHTML=html"],
     [F, "box.innerHTML=''"],
     [E, "$('a4sheet').innerHTML=h"],
     [F, "if(b)b.innerHTML=''"],
+  ],
+  "resident-master-boot.js": [
     [F, "$('bulkScroll').innerHTML='<div class=\"loading\">読み込み中…</div>'"],
     [F, "$('bulkScroll').innerHTML='<div class=\"empty\">対象の方がいません</div>'"],
     [E, "$('bulkScroll').innerHTML='<div class=\"empty\">取得に失敗しました: '+esc(rmErrWords_(e,'一括編集の読み込み'))+'</div>'"],
     [N, "$('bulkTabs').innerHTML=BULK_GROUPS.map(function(g){ return '<button class=\"chip'+(g[0]===bulkGroup?' on':'')+'\" type=\"button\" data-bg=\"'+esc(g[0])+'\">'+esc(g[1])+'</button>'; }).join('')"],
     [E, "$('bulkScroll').innerHTML=h"],
-    [E, "$('nameWarnBody').innerHTML= '<p>次の <b>'+nmv.keyChanged.length+'名</b> の氏名を、スペースではなく<b>文字そのもの</b>を変えます。</p>'+ '<div class=\"nw-names\">'+names+'</div>'+ (nmv.dup.length?('<p class=\"nw-danger\"><b>⚠️ 直した後に同姓同名になります: '+esc(nmv.dup.join('・'))+'</b><br>'+ '同姓同名の方は、家族構成図や体重の最新値が同じ方のものとして扱われます。</p>'):'')+ '<p class=\"nw-danger\"><b>1. デイ利用日が、紙の上で誤って読まれることがあります（いちばん重い）</b><br>'+ 'A4様式・詳細画面の印刷・フェイスシートで「▲ 未確認」になります。'+ '<b>週間計画側の記録が利用者Noで紐づいていない方は「未確認」ではなく【空欄】</b>になり、'+ '紙の上で「デイ利用なし」と読まれます。この様式は救急搬送先や処方と同じ紙で'+ '<b>外部（居宅・病院）へ渡ります</b>。<br>'+ '→ <b>印刷の前に、週間計画アプリでも同じ氏名に直してください。</b></p>'+ '<p>スペースの調整と違い、文字が変わると次のことも起きます（<b>エラーは出ません。「無い」ように見えるだけです</b>）。</p>'+ '<ol>'+ '<li><b>排泄ケア記録のマスタ連携が止まります。</b>以後この方をマスタで入院・退去にしても届かず、'+ '居室・ふりがな・介護度も更新されません。<b>自然には戻りません</b>'+ '（排泄ケア記録で氏名を揃えるか「表記ゆれ確認済み」にすると戻ります）</li>'+ '<li><b>家族構成図</b>が「未作成」になります（図そのものは消えていません。'+ 'ジェノグラムで新しい氏名で保存し直すと戻ります）</li>'+ '<li><b>支援経過の取込</b>が見送られます（元のスプレッドシートの氏名も直してください）</li>'+ '<li><b>申送ビューア</b>で居室が出ず、五十音の並びが変わります</li>'+ '<li><b>体重の最新値</b>が古い値に戻ります（体重管理アプリ側が利用者Noで紐づいていない方だけ）</li>'+ '</ol>'+ '<p class=\"muted\">週間計画・ワークスケジュールの表示は自動では変わりません（旧表記のまま残ります）。'+ '週間計画側に利用者Noで紐づいていない行があると、予定ゼロの行が新しく作られることがあります。</p>'"]
+    [E, "$('nameWarnBody').innerHTML= '<p>次の <b>'+nmv.keyChanged.length+'名</b> の氏名を、スペースではなく<b>文字そのもの</b>を変えます。</p>'+ '<div class=\"nw-names\">'+names+'</div>'+ (nmv.dup.length?('<p class=\"nw-danger\"><b>⚠️ 直した後に同姓同名になります: '+esc(nmv.dup.join('・'))+'</b><br>'+ '同姓同名の方は、家族構成図や体重の最新値が同じ方のものとして扱われます。</p>'):'')+ '<p class=\"nw-danger\"><b>1. デイ利用日が、紙の上で誤って読まれることがあります（いちばん重い）</b><br>'+ 'A4様式・詳細画面の印刷・フェイスシートで「▲ 未確認」になります。'+ '<b>週間計画側の記録が利用者Noで紐づいていない方は「未確認」ではなく【空欄】</b>になり、'+ '紙の上で「デイ利用なし」と読まれます。この様式は救急搬送先や処方と同じ紙で'+ '<b>外部（居宅・病院）へ渡ります</b>。<br>'+ '→ <b>印刷の前に、週間計画アプリでも同じ氏名に直してください。</b></p>'+ '<p>スペースの調整と違い、文字が変わると次のことも起きます（<b>エラーは出ません。「無い」ように見えるだけです</b>）。</p>'+ '<ol>'+ '<li><b>排泄ケア記録のマスタ連携が止まります。</b>以後この方をマスタで入院・退去にしても届かず、'+ '居室・ふりがな・介護度も更新されません。<b>自然には戻りません</b>'+ '（排泄ケア記録で氏名を揃えるか「表記ゆれ確認済み」にすると戻ります）</li>'+ '<li><b>家族構成図</b>が「未作成」になります（図そのものは消えていません。'+ 'ジェノグラムで新しい氏名で保存し直すと戻ります）</li>'+ '<li><b>支援経過の取込</b>が見送られます（元のスプレッドシートの氏名も直してください）</li>'+ '<li><b>申送ビューア</b>で居室が出ず、五十音の並びが変わります</li>'+ '<li><b>体重の最新値</b>が古い値に戻ります（体重管理アプリ側が利用者Noで紐づいていない方だけ）</li>'+ '</ol>'+ '<p class=\"muted\">週間計画・ワークスケジュールの表示は自動では変わりません（旧表記のまま残ります）。'+ '週間計画側に利用者Noで紐づいていない行があると、予定ゼロの行が新しく作られることがあります。</p>'"],
   ],
   "shadow-check.html": [],
   "shadow-check.js": [],

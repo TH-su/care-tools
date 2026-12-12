@@ -25,7 +25,7 @@ function body(src, startRe, len) {
 
 console.log('遅れて届いた応答を捨てる守り');
 
-const rm = read('resident-master.js');
+const rm = require('../master-page.cjs').masterJs();   /* 部品をつないだ1本（2026-12-12 に分けた） */
 const rmOpen = body(rm, /function openResident\(id\)\{/, 5000);
 t('1 入居者マスタ: 開く回の番号を進める', /var myOpen=openResident\.seq=\(openResident\.seq\|\|0\)\+1;/.test(rmOpen));
 t('2 入居者マスタ: 成功の応答で番号を照らす', /\.then\(function\(d\)\{[\s\S]{0,80}if\(myOpen!==openResident\.seq\) return;/.test(rmOpen));

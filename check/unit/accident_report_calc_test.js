@@ -26,7 +26,7 @@ t('要介護度（全角の数字・空白も読む・当たらなければ空�
 t('自立度は入居者マスタと同じ読み方（IIIa→Ⅲa・ii b→Ⅱb・Ⅳ・M）', C.normDementia('IIIa') === 'IIIa' && C.normDementia('ii b') === 'IIb' && C.normDementia('Ⅳ') === 'IV' && C.normDementia('M') === 'M' && C.normDementia('I') === 'I');
 t('自立度の「自立」・読めない値は空（推測で埋めない）', C.normDementia('自立') === '' && C.normDementia('III c') === '' && C.normDementia('軽度') === '' && C.normDementia('') === '');
 t('bfNormRank は入居者マスタ（resident-master.js）の写しと同じ答え', (function () {
-  const src = fs.readFileSync(path.join(ROOT, 'resident-master.js'), 'utf8');
+  const src = require('../master-page.cjs').masterJs();   /* 部品をつないだ1本（2026-12-12 に分けた） */
   const m = /function bfNormRank\(s\)\{[\s\S]*?\n\}/.exec(src);
   if (!m) return false;
   const vm = require('vm'); const ctx = { BF_DEMENTIA_RANKS: ['', '自立', 'Ⅰ', 'Ⅱa', 'Ⅱb', 'Ⅲa', 'Ⅲb', 'Ⅳ', 'M'], BF_RANK_ALIAS: { 'I': 'Ⅰ', 'II': 'Ⅱ', 'III': 'Ⅲ', 'IV': 'Ⅳ', 'Ⅰ': 'Ⅰ', 'Ⅱ': 'Ⅱ', 'Ⅲ': 'Ⅲ', 'Ⅳ': 'Ⅳ' },

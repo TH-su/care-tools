@@ -196,7 +196,7 @@ function runClick(code, ctx, ans, target, ev0) {
   return { prevented: ev.prevented, asked, ctx: c, bound: !!h };
 }
 const CASES = [
-  { name: '入居者マスタ', src: () => raw('resident-master.js'), flag: 'rmMenuLeaveOk_', dirty: { rmMenuLeaveDirty_: () => true }, clean: { rmMenuLeaveDirty_: () => false } },
+  { name: '入居者マスタ', src: () => require('../master-page.cjs').masterJs(), flag: 'rmMenuLeaveOk_', dirty: { rmMenuLeaveDirty_: () => true }, clean: { rmMenuLeaveDirty_: () => false } },
   { name: '職員マスタ', src: () => raw('staff-master.js'), flag: 'smMenuLeaveOk_', dirty: { hasUnsaved: () => true }, clean: { hasUnsaved: () => false } },
   { name: '入居申込・調整', src: () => raw('admission-flow.html'), flag: 'afMenuLeaveOk_', dirty: { editing: {}, editDirty: true }, clean: { editing: null, editDirty: false } },
   { name: '消耗品管理', src: () => raw('supplies.html'), flag: 'SUP_LEAVE_OK', dirty: { supUnsaved: () => true }, clean: { supUnsaved: () => false } }
