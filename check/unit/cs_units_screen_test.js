@@ -295,7 +295,7 @@ function realAnswer(body, levels) {
 
   /* ── 11〜14（2026-12-12 反証レビューの5件の直し）: 区画の中の関数をそのまま使う。待つ長さの試験は、偽の箱の時計を 1/100 に縮めて回す ── */
   const more = (box) => { vm.runInContext('this.__more = { csUCan_: csUCan_, csUnitsWait_: csUnitsWait_, csUnitsBusy_: csUnitsBusy_, csUDropUnits_: csUDropUnits_, csUEvMoved_: csUEvMoved_, csUnitsRetry_: csUnitsRetry_, WAIT: CS_UNITS_WAIT_MS };', box); return box.__more; };
-  const fastClock = (box) => { box.setTimeout = (fn, ms) => setTimeout(fn, Math.max(0, Math.floor((Number(ms) || 0) / 100))); };
+  const fastClock = (box) => { box.asked = []; box.setTimeout = (fn, ms) => { box.asked.push(Number(ms) || 0); return setTimeout(fn, Math.max(0, Math.floor((Number(ms) || 0) / 100))); }; };
 
   console.log('11. 中身を変えた方は、数え直しの間に前の答えを今の答えのように出さない（「—」と「単位を数えています」）');
   {
@@ -324,6 +324,7 @@ function realAnswer(body, levels) {
     A.renderResidentListTable();
     const rows = box.els['rl-tbody'].innerHTML.split('</tr>');
     ok('一覧も変えた方だけ「—」', /<td>—<\/td><td>—<\/td>/.test(rows[0]) && rows[1].includes('<td>' + old2.monthUnits.toLocaleString() + '</td>'), rows.slice(0, 2).map((x) => x.slice(0, 200)));
+    ok('一覧の合計は、1人でも「—」なら「—」（数えた方だけの和を合計として出さない）', /¥—/.test(box.els['rl-total'].innerHTML) && /rl-fee rl-fee-exp">—/.test(box.els['rl-tfoot'].innerHTML), box.els['rl-total'].innerHTML);
     hold(); await A.csU_.pend;
     const now = A.computeResidentSummary(r1);
     ok('答えが届いたら今の答えを出す', A.csU_.state === 'ok' && now.monthUnits === realAnswer(box.calls[1].body).residents.r1.monthUnits && now.monthUnits !== null, now.monthUnits);
@@ -435,14 +436,32 @@ function realAnswer(body, levels) {
     ok('スイッチが読めたら数え直して ok', A.csU_.state === 'ok' && box.calls.length === 1, [A.csU_.state, box.calls.length]);
   }
   {
-    /* 読めた上で「切」の時は数え直さない（受け口を呼ばない・見回りも止まる） */
+    /* 端末の控えの古い「切」で起動し、読み直しで「入」が届いた時も数え直す */
     const box = makeBox({ routed: false, invoke: async (body) => ({ data: realAnswer(body) }) });
     fastClock(box);
-    box.SUKv._flags = () => ({ supabase: {} });
+    let flags = { supabase: {} };
+    box.SUKv.routed = () => !!(flags && flags.supabase && flags.supabase.care_schedule_v2);
+    box.SUKv._flags = () => flags;
     const A = box.__api; A.setDB(fakeDb());
     await A.csUnitsRefresh_(true);
+    ok('控えの「切」の間は na（route）', A.csU_.state === 'na' && A.csU_.why === 'route' && box.calls.length === 0);
+    await sleep(25);
+    flags = { supabase: { care_schedule_v2: true } };   /* su-kv.js の読み直しは控えの物を入れ替える */
+    for (let i = 0; i < 50 && A.csU_.state !== 'ok'; i++) await sleep(10);
+    ok('読み直しで「入」が届いたら数え直して ok', A.csU_.state === 'ok' && box.calls.length === 1, [A.csU_.state, box.calls.length]);
+  }
+  {
+    /* 読み直した後も「切」の時は、それ以上は見ない（受け口を呼ばない・見回りも止まる） */
+    const box = makeBox({ routed: false, invoke: async (body) => ({ data: realAnswer(body) }) });
+    fastClock(box);
+    let flags = { supabase: {} };
+    box.SUKv._flags = () => flags;
+    const A = box.__api; A.setDB(fakeDb());
+    await A.csUnitsRefresh_(true);
+    await sleep(25);
+    flags = { supabase: {} };   /* 読み直した（中身は同じ「切」） */
     await sleep(150);
-    ok('スイッチが切と読めている時は見回らない', A.csU_.state === 'na' && box.calls.length === 0 && !A.csU_.flagTimer);
+    ok('読み直した後も「切」なら見回りを止める', A.csU_.state === 'na' && box.calls.length === 0 && !A.csU_.flagTimer && A.csU_.flagTry === 10, [A.csU_.flagTry, box.calls.length]);
   }
   {
     /* 読めないまま（最大10回見て止まる） */
@@ -480,7 +499,9 @@ function realAnswer(body, levels) {
     const t0 = Date.now();
     await A.csUnitsRefresh_(true);
     const took = Date.now() - t0;
+    const W = more(box).WAIT;
     ok('確かめと受け口を合わせて打ち切りの長さで終わる', A.csU_.state === 'fail' && took < 260, [A.csU_.state, took]);
+    ok('受け口を待つ長さは、確かめに使った分だけ短い（打ち切りの長さより短く頼む）', box.asked.some((ms) => ms > W - 5000 && ms < W) && box.calls.length === 1, box.asked);
   }
 
   console.log(`\ncs_units_screen_test: ${pass} 件合格 / ${fail} 件失敗`);

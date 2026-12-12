@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-EvjCpc7ZfNxi77s3Vi/DLqKn3ixkcNE4ZMxtsuFVl1c='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-45yS5TRzkDtliYf8PSL9BS+eo9QbBR+gYZxvK/UGl3M='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -2809,20 +2809,22 @@ document.addEventListener('visibilitychange', function () {
   if (document.hidden) return;
   if (csU_.hiddenPending || csU_.state === 'na' || csU_.state === 'fail') { csU_.hiddenPending = false; csUnitsKick_(true); }
 });
-/* 切り替えスイッチ（su-backend.json）をまだ一度も読めていない間に「新しい保存先でない」になった時は、読めるまで1秒ごとに見て（最大10回）、
-   読めたら数え直す（2026-12-12 反証レビュー 4・SUKv._flags は su-doc-live.js・su-stf.js と同じ読み方）。読めた後の「切」は数え直さない */
+/* 「新しい保存先でない」になった時、切り替えスイッチ（su-backend.json）の読み込みがまだ届いていないかもしれない（一度も読めていない端末・
+   端末の控えの古い「切」で起動した直後）。1秒ごとに見て（合わせて最大10回）、su-kv.js が読み直した（控えの物が入れ替わった）ら1回だけ数え直す
+   （2026-12-12 反証レビュー 4・SUKv._flags は su-doc-live.js・su-stf.js と同じ読み方）。読み直した後も「切」なら、それ以上は見ない */
 function csUFlagWait_() {
   if (csU_.flagTimer || csU_.flagTry >= 10) return;
-  let unread = false;
-  try { unread = !!(window.SUKv && typeof SUKv._flags === 'function' && SUKv._flags() == null); } catch (e) { unread = false; }
-  if (!unread) return;
-  csU_.flagTimer = setTimeout(() => {
+  if (!(window.SUKv && typeof SUKv._flags === 'function')) return;
+  let ref = null;
+  try { ref = SUKv._flags(); } catch (e) { return; }
+  const tick = () => {
     csU_.flagTimer = null; csU_.flagTry++;
-    let read = false;
-    try { read = !!(window.SUKv && typeof SUKv._flags === 'function' && SUKv._flags() != null); } catch (e) { read = false; }
-    if (read) { if (csU_.state === 'na' && csU_.why === 'route') csUnitsKick_(true); return; }
-    if (csU_.state === 'na' && csU_.why === 'route') csUFlagWait_();
-  }, 1000);
+    let now = ref;
+    try { now = SUKv._flags(); } catch (e) { now = ref; }
+    if (now !== ref) { csU_.flagTry = 10; if (csU_.state === 'na' && csU_.why === 'route') csUnitsKick_(true); return; }
+    if (csU_.flagTry < 10 && csU_.state === 'na' && csU_.why === 'route') csU_.flagTimer = setTimeout(tick, 1000);
+  };
+  csU_.flagTimer = setTimeout(tick, 1000);
 }
 /* 送った本文の指紋（共通の部分と、方ごとの本文）。答えがどの入力の答えかを方ごとに見分ける（2026-12-12 反証レビュー 1） */
 function csUSnap_(body) {
@@ -3005,10 +3007,21 @@ function csUPatchLocal_() {
   for (const res of d.residents) {
     const r = csUOf_(res);
     if (!r || !r.events || !res || !Array.isArray(res.events)) continue;
-    for (const ev of res.events) {
+    const mem = (DB.residents || []).find(x => x && String(x.id) === String(res.id));
+    res.events.forEach((ev, i) => {
       const e = ev ? r.events[ev.id] : null;
-      if (e && typeof e.units === 'number' && isFinite(e.units) && ev.units !== e.units) { ev.units = e.units; changed = true; }
-    }
+      if (!(e && typeof e.units === 'number' && isFinite(e.units) && ev.units !== e.units)) return;
+      changed = true;
+      if (Object.prototype.hasOwnProperty.call(ev, 'units')) { ev.units = e.units; return; }
+      /* 中身を変えて単位を外した予定（控えには units の項目が無い）は、メモリの予定と同じ並びの位置に入れる（保存の形の並びを変えない） */
+      const m = mem && Array.isArray(mem.events) ? mem.events.find(x => x && x.id === ev.id) : null;
+      const keys = m ? Object.keys(m) : [];
+      if (keys.indexOf('units') < 0) { ev.units = e.units; return; }
+      const o = {};
+      keys.forEach(k => { if (k === 'units') o.units = e.units; else if (Object.prototype.hasOwnProperty.call(ev, k)) o[k] = ev[k]; });
+      Object.keys(ev).forEach(k => { if (!Object.prototype.hasOwnProperty.call(o, k)) o[k] = ev[k]; });
+      res.events[i] = o;
+    });
   }
   if (!changed) return;
   const json = JSON.stringify(d);
