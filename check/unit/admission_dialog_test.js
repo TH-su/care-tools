@@ -182,7 +182,8 @@ async function run() {
         schedulePushRetry() {}, setTimeout, clearTimeout,
         answers: [], kvPutWithOpts: (db, rev, opts) => { log.puts.push(opts); return Promise.resolve(b.answers.length ? b.answers.shift() : { ok: true, rev: 4 }); } };
       vm.createContext(b);
-      vm.runInContext(grabFn('push') + '\nfunction schedulePush() { __log.scheduled++; }', Object.assign(b, { __log: log }));
+      /* 送信の成功で仕上げ番から足した案件の保存を確かめる処理（afSbPushed_・2026-12-12）も push が呼ぶので、本物を一緒に切り出す */
+      vm.runInContext('var afPushSeq_ = 0, afSbWait_ = null;\n' + grabFn('afSbPushed_') + '\n' + grabFn('push') + '\nfunction schedulePush() { __log.scheduled++; }', Object.assign(b, { __log: log }));
       return { b, d, log };
     };
     let p = mk(); p.d.busy = true;
