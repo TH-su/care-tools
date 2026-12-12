@@ -437,6 +437,7 @@
 # リポジトリには一切含まれない。提供先は利用者No（数字）だけで、氏名はシートにも持たない
 !/supplies.html
 !/supplies-calc.js
+!/sup-invoice-calc.js
 !/sup-acl.js
 
 # SilverMail — 複数アカウント対応ローカルメーラー（2026-08-15）。
