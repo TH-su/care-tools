@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-eQlxn8FAuzH5fD/+Gj7pFkSkPkK/0JKGhp3z5rQqsPk='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:8971; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-lh6CtuVvb+XaP6P8u8cdjIsLnbXszgZDB95l1vPoqIY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:8971; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
@@ -3074,8 +3074,8 @@ function sbNoRec_(pl,it){
   }
   if(it.issues.indexOf(W)<0){ it.issues.push(W); sm.reasons=sm.reasons||{}; sm.reasons[W]=(sm.reasons[W]||0)+1; }
 }
-/* 受付日の無い行（norec）は［このまま］だけ（足さない・仕上げ番へも返さない＝仕上げ番の側で受付日を直す・仮置き） */
-function sbOptions_(r){ return r.fixed==='norec'?['keep']:(r.fixed==='done'?['have','skip']:(r.fixed==='ng'?['keep','skip']:['add','have','skip'])); }
+/* 受付日の無い行（norec）は［このまま］か［取り込まない］（足さない。［取り込まない］を選んだ時だけ仕上げ番へ返す＝ほかの［取り込まない］と同じ・代表者の決定 2026-12-12） */
+function sbOptions_(r){ return r.fixed==='norec'?['keep','skip']:(r.fixed==='done'?['have','skip']:(r.fixed==='ng'?['keep','skip']:['add','have','skip'])); }
 function sbPlanHtml_(){
   var pl=importPlan, c=sbCtx, add=0;
   c.rows.forEach(function(r,i){ if(r.choice==='add'&&pl.items[i].ok) add++; });
@@ -3111,6 +3111,8 @@ function sbRun_(){
   });
   if(!addRows.length){
     sbCtx=null; importPlan=null;
+    /* 返す番号が空（［このまま］の行だけ等）の時は返事を送らず、知らせたとも言わない（窓の時間切れに任せる・入居申込・調整と同じ・仮置き） */
+    if(!other.length){ importMsg='足した応募はありません。仕上げ番に知らせる物はありません。'; paintImport_(); return Promise.resolve(true); }
     sbAck_(c.nonce,other);
     importMsg='足した応募はありません。選んだ '+other.length+'件を仕上げ番に知らせました。';
     paintImport_(); return Promise.resolve(true);

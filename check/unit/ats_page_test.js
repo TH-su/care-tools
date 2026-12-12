@@ -1902,7 +1902,8 @@ const regMsg = (L, id) => String(L.ctx.reg[id || UID(1)] && L.ctx.reg[id || UID(
         L.ctx.settings.lostDays === days && fileWay.items[0].row.stage === 'lost' && ch === 'add' && sent.stage === 'applied' && !sent.closed_on && !sent.outcome_reason && sent.received_on === rec && f.acks.length === 1,
         { lostDays: L.ctx.settings.lostDays, file: fileWay.items[0] && fileWay.items[0].row.stage, ch, sent: [sent.stage, sent.closed_on, sent.outcome_reason, sent.received_on] });
     }
-    /* 受付日が空の行は、試算では受付日の無い行＝終わった選考（連絡途絶・閉じた日＝今日）になる。帯の道だけ取り込めない行にし、足さない・返さない（反証レビュー 2026-12-12・文は仮置き） */
+    /* 受付日が空の行は、試算では受付日の無い行＝終わった選考（連絡途絶・閉じた日＝今日）になる。帯の道だけ取り込めない行にし、足さない。
+       選べるのは［このまま］か［取り込まない］で、［取り込まない］を選んだ時だけ返す（反証レビュー 2026-12-12・代表者の決定 2026-12-12・文は仮置き） */
     {
       const { L, f } = await got();
       const NR = [
@@ -1917,20 +1918,30 @@ const regMsg = (L, id) => String(L.ctx.reg[id || UID(1)] && L.ctx.reg[id || UID(
       t('19-19d 試算のまとめも入れられない行へ移す（段階・経路・面接は1件だけ・理由に受付日がありません 2件）', pl.summary.reasons['受付日がありません'] === 2 && JSON.stringify(pl.summary.stages) === '{"applied":1}' && pl.summary.interviewOn === 0 && pl.summary.sources['ハローワーク'] === 1, pl.summary);
       t('19-19e ファイルの道（planImport）は変えない（受付日の無い行も入れられる行のまま）', fileWay.items[1].ok === true && !fileWay.items[1].issues.includes('受付日がありません'));
       const ph = L.els['p-import'].innerHTML;
-      t('19-19f 受付日が空の行は「新しく足す」「取り込まない」を選べない（このままだけ）', /<select data-sbc="1"[^>]*><option value="keep" selected>このまま（入れられません）<\/option><\/select>/.test(ph) && /<select data-sbc="2"[^>]*><option value="keep" selected>このまま（入れられません）<\/option><\/select>/.test(ph) && ph.includes('受付日がありません'));
+      const SEL = (i) => new RegExp('<select data-sbc="' + i + '"[^>]*><option value="keep" selected>このまま（入れられません）<\\/option><option value="skip">取り込まない<\\/option><\\/select>');
+      t('19-19f 受付日が空の行は「このまま」「取り込まない」だけ（「新しく足す」は選べない）', SEL(1).test(ph) && SEL(2).test(ph) && ph.includes('受付日がありません'), ph);
       L.ctx.onChange_({ target: { id: '', value: 'add', getAttribute: () => '1', hasAttribute: (k) => k === 'data-sbc', closest: () => null } });
+      L.ctx.onChange_({ target: { id: '', value: 'have', getAttribute: () => '2', hasAttribute: (k) => k === 'data-sbc', closest: () => null } });
+      t('19-19g 受付日が空の行を足す・もうあるに変えられない', c.rows[1].choice === 'keep' && c.rows[2].choice === 'keep');
       L.ctx.onChange_({ target: { id: '', value: 'skip', getAttribute: () => '2', hasAttribute: (k) => k === 'data-sbc', closest: () => null } });
-      t('19-19g 受付日が空の行を足す・取り込まないに変えられない', c.rows[1].choice === 'keep' && c.rows[2].choice === 'keep');
+      t('19-19g2 受付日が空の行は取り込まないに変えられる', c.rows[1].choice === 'keep' && c.rows[2].choice === 'skip');
       L.ctx.rpc_ = (name, args) => { L.log.push({ kind: 'rpc', name, args: JSON.parse(JSON.stringify(args)) }); return Promise.resolve({ ok: true, inserted: 1, skipped: 0, live: true }); };
       await L.ctx.sbRun_(); await settle();
       const live = L.rpcs().filter((x) => x.name === 'ats_import_live');
-      t('19-19h 送るのは受付日のある行だけ・返すのもその行だけ（受付日が空の行は返さない）', live.length === 1 && live[0].args.p_rows.length === 1 && live[0].args.p_rows[0].name === '試験 五' && f.acks.length === 1 && JSON.stringify(f.acks[0].done) === '["sb-a"]', { live: live.map((x) => x.args.p_rows.map((r) => r.name)), acks: f.acks });
+      t('19-19h 送るのは受付日のある行だけ・返すのは足した行と、受付日が空で「取り込まない」を選んだ行（「このまま」の行は返さない）', live.length === 1 && live[0].args.p_rows.length === 1 && live[0].args.p_rows[0].name === '試験 五' && f.acks.length === 1 && JSON.stringify(f.acks[0].done.slice().sort()) === '["sb-a","sb-c"]', { live: live.map((x) => x.args.p_rows.map((r) => r.name)), acks: f.acks });
     }
     {
       const { L, f } = await got();
       L.ctx.sbPress_(); f.fn(SBL._t.cleanItems('ats', [{ sbid: 'sb-b', row: row({ 氏名: '試験 六', 受付日: '' }) }]), NONCE);
       await L.ctx.sbRun_(); await settle();
-      t('19-19i 受付日が空の行だけの時は送らず、その行の番号を返さない（返事は空＝やめると同じ）', !L.rpcs().some((x) => /^ats_import/.test(x.name)) && f.acks.length === 1 && f.acks[0].done.length === 0, { rpcs: L.rpcs().map((x) => x.name), acks: f.acks });
+      t('19-19i 受付日が空の行が「このまま」だけの時は送らず、返事も送らない・「仕上げ番に知らせる物はありません」と出す（「知らせました」と出さない）', !L.rpcs().some((x) => /^ats_import/.test(x.name)) && f.acks.length === 0 && /仕上げ番に知らせる物はありません/.test(L.ctx.importMsg) && !/知らせました/.test(L.ctx.importMsg) && L.ctx.sbCtx === null, { rpcs: L.rpcs().map((x) => x.name), acks: f.acks, msg: L.ctx.importMsg });
+    }
+    {
+      const { L, f } = await got();
+      L.ctx.sbPress_(); f.fn(SBL._t.cleanItems('ats', [{ sbid: 'sb-b', row: row({ 氏名: '試験 六', 受付日: '' }) }]), NONCE);
+      L.ctx.onChange_({ target: { id: '', value: 'skip', getAttribute: () => '0', hasAttribute: (k) => k === 'data-sbc', closest: () => null } });
+      await L.ctx.sbRun_(); await settle();
+      t('19-19j 受付日が空の行だけでも「取り込まない」を選べば送らずにその番号を返し、「選んだ 1件を仕上げ番に知らせました」と出す', !L.rpcs().some((x) => /^ats_import/.test(x.name)) && f.acks.length === 1 && JSON.stringify(f.acks[0].done) === '["sb-b"]' && /選んだ 1件を仕上げ番に知らせました/.test(L.ctx.importMsg), { rpcs: L.rpcs().map((x) => x.name), acks: f.acks, msg: L.ctx.importMsg });
     }
     {
       const { L, f } = await got();
