@@ -111,7 +111,7 @@ const OPS = {
     { name: '利用者一覧を開く（全員の表）', kind: 'dom', do: () => document.querySelector('[data-on-click="openResidentListModal"]').click(),
       ok: () => document.getElementById('mk-resident-list').classList.contains('open'),
       undo: { dom: () => document.querySelector('[data-on-click="closeResidentListModal"]').click() } },
-    { name: '週ボードの印刷の準備（🖨）', kind: 'dom', do: () => document.querySelector('[data-on-click="printWeek"]').click(),
+    { name: '週ボードの印刷の準備（🖨）', kind: 'dom', do: () => document.querySelector('[data-on-click="printWeekGated_"]').click(),
       undo: { dom: () => window.dispatchEvent(new Event('afterprint')), wait: 500 } },
     { name: 'A3週間予定表の印刷の準備', kind: 'dom', do: () => document.querySelector('[data-on-click="printWeeklySheet"]').click(),
       undo: { dom: () => window.dispatchEvent(new Event('afterprint')), wait: 500 } },
