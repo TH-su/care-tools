@@ -511,6 +511,7 @@ const CENSUS = {
     [F, "btnsEl.innerHTML = ''"]
   ],
   "connection-settings.html": [],
+  "cs-units-calc.js": [],   // 週間計画の単位の計算（2026-12-12）: 画面に触れない純関数
   "daycare-roster.html": [],
   "dcr-day-calc.js": [],
   "dcr-day.js": [],   // 当日の変更（2026-12-07）: 文字は textContent だけで入れる

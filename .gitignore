@@ -57,6 +57,9 @@
 !/check/ws-catch-note-strip.cjs
 !/check/load-latency.mjs
 !/check/snap.mjs
+# 週間計画の単位の計算を、今の画面の計算（f22aeec の写し）と比べる道具（2026-12-12）
+!/check/cs-units-legacy-build.mjs
+!/check/cs_units_parity.mjs
 !/check/compare.mjs
 !/check/compare-calc.mjs
 !/check/jscheck.mjs
@@ -190,6 +193,8 @@
 # freee の給与・賞与の明細の CSV の架空の見本（2026-11-23・payroll_freee_slips_test.js が読む）。架空の職員と架空の金額だけ
 !/check/fixtures/freee-slips-*.csv
 !/care-schedule.html
+# 週間計画の単位・限度額の計算を画面の外で行う部品（2026-12-12・試験は check/unit/cs_units_calc_test.js）
+!/cs-units-calc.js
 !/facesheet.html
 !/facesheet-list.js
 !/facesheet-detail.js

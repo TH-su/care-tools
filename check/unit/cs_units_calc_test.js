@@ -1,0 +1,121 @@
+/* 週間計画の単位・限度額の計算の純関数（cs-units-calc.js）の試験（2026-12-12 新設・本人指示）
+   実行: node check/unit/cs_units_calc_test.js
+   何を守るか:
+     1. 介護度が月の中で1つなら、旧い画面の計算（care-schedule.html から check/cs-units-legacy-build.mjs で切り出したもの）と1人ずつ・1コマずつ同じ（架空の利用者を乱数で多数作って照合）
+     2. 月の途中で介護度が変わる月は、重い方の限度額・介護度の日数で按分した月の単位（代表者の決定 2026-12-12）
+     3. 期間の外・期間の無い日・どれにも入らない日の知らせ
+     4. 崩れた入力で例外を外へ出さない
+     5. 照合の道具は違いがあれば止まる（甘くしていないことの確かめ）
+   氏名は使わない（利用者は番号だけ・架空）。 */
+'use strict';
+const path = require('path');
+const fs = require('fs');
+const { pathToFileURL } = require('url');
+const ROOT = path.join(__dirname, '..', '..');
+const C = require(path.join(ROOT, 'cs-units-calc.js'));
+
+let pass = 0, fail = 0;
+function ok(name, cond) { if (cond) pass++; else { fail++; console.log('  ✗ ' + name); } }
+function eq(name, a, b) { ok(name + '（' + JSON.stringify(a) + ' / ' + JSON.stringify(b) + '）', JSON.stringify(a) === JSON.stringify(b)); }
+
+/* 乱数（種つき・毎回同じ） */
+let seed = 20261212;
+function rnd() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
+function pick(a) { return a[Math.floor(rnd() * a.length)]; }
+function hhmm(m) { return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); }
+
+const LEVELS = ['', '要支援1', '要支援2', '要介護1', '要介護2', '要介護3', '要介護4', '要介護5', '事業対象者', '自立'];
+const CATS = ['身体０１', '身体１', '身体２', '身体１生活１', '身体１生活２', '生活２', '生活３', 'A21121', 'A21221', 'A2111', 'A21211', '不明な区分', ''];
+function fakeEvents(n) {
+  const evs = [];
+  for (let i = 0; i < n; i++) {
+    const dc = rnd() < 0.3;
+    const st = Math.floor(rnd() * 23) * 60 + pick([0, 15, 30, 45]);
+    const dur = dc ? pick([180, 240, 270, 300, 330, 360, 420, 480, 540]) : pick([15, 20, 30, 45, 60, 90]);
+    evs.push({ id: 'e' + i, serviceType: dc ? 'daycare' : 'visit', category: dc ? undefined : pick(CATS), dayOfWeek: Math.floor(rnd() * 7),
+      startTime: hhmm(st), endTime: hhmm(Math.min(24 * 60, st + dur)), bathing: rnd() < 0.5, detail: '架空', notes: '' });
+  }
+  return evs;
+}
+function fakeOffice() {
+  return { unitPrice: pick([undefined, 10, 10.27, 11.4]),
+    visitAddons: { tokuteijigyo: pick([0, 3, 5, 10, 20]), svcStrength: pick([0, 1, 3, 6]), chiikiKasan: pick([0, 10, 15]),
+      nursingKasan: pick([0, 13.7, 22.4, 24.5]), douitsuGensan: pick([0, 10, 12, 15]) },
+    daycareAddons: { bathingType: pick([0, 40, 55]), heavyCare: pick([0, 45]), dementia: pick([0, 60]), indvTraining: pick([0, 20, 56, 76]),
+      svcStrength: pick([0, 6, 18, 22]), nursingKasan: pick([0, 5.9, 8.1, 9.2]), douitsuGensan: pick([0, 47, 94]) } };
+}
+function fakeRates() {
+  const m = JSON.parse(JSON.stringify(C.DEFAULT_RATES));
+  m.facilityType = pick(['jutaku', 'jutaku', 'tokutei', 'sakoju', 'ふめい']);
+  if (rnd() < 0.3) m.careLimits['要介護3'] = pick([27048, 0, 'x', 30000]);
+  if (rnd() < 0.2) m.visitBase['身体１'] = pick([250, 'x', -1]);
+  if (rnd() < 0.2) delete m.daycareBase;
+  if (rnd() < 0.2) m.timeZones = [{ startH: 0, endH: 7, label: '深夜加算', pct: 50 }];
+  if (rnd() < 0.1) return null;
+  return m;
+}
+function monthSpan(ym, lv) { return [{ from: ym + '-01', to: ym + '-' + String(new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate()).padStart(2, '0'), level: lv, src: 'cert' }]; }
+
+(async () => {
+  const { runParity } = await import(path.join(ROOT, 'check', 'cs_units_parity.mjs'));
+
+  console.log('1. 介護度が月の中で1つなら旧い計算と同じ（架空・乱数 60 回 × 6〜10名）');
+  let people = 0, events = 0, diffs = 0;
+  for (let round = 0; round < 60; round++) {
+    const ym = pick(['2026-11', '2026-02', '2027-01']);
+    const residents = [], spans = {};
+    const n = 6 + Math.floor(rnd() * 5);
+    for (let i = 0; i < n; i++) {
+      const id = 'r' + round + '_' + i, lv = pick(LEVELS);
+      residents.push({ id, careLevel: lv, welfareEquipUnits: pick([0, 0, 500, 1200, 'x']), copayRate: pick([1, 2, 3, undefined]), events: fakeEvents(Math.floor(rnd() * 14)) });
+      spans[id] = monthSpan(ym, lv);
+    }
+    const r = runParity({ ym, asOf: ym + '-15', baseUnitPrice: pick([undefined, 10.27, 10.84]), office: pick([fakeOffice(), fakeOffice(), null]), rateMaster: fakeRates(), residents, spans });
+    people += r.people; events += r.events; diffs += r.diffs.length;
+    if (!r.ok) console.log('    違い: ' + JSON.stringify(r.diffs.slice(0, 5)));
+  }
+  ok(`全員一致（${people}名・${events}コマ）`, diffs === 0 && people > 300 && events > 1000);
+
+  console.log('2. 月の途中で介護度が変わる月');
+  const evs = [{ id: 'd1', serviceType: 'daycare', dayOfWeek: 1, startTime: '09:00', endTime: '16:00', bathing: true },
+               { id: 'v1', serviceType: 'visit', category: '身体１', dayOfWeek: 2, startTime: '10:00', endTime: '10:29' }];
+  const mixed = C.compute({ ym: '2026-11', asOf: '2026-11-20', office: null, rateMaster: null, residents: [{ id: 'm1', events: evs,
+    spans: [{ from: '2026-11-01', to: '2026-11-14', level: '要介護1', src: 'hist' }, { from: '2026-11-15', to: '2026-11-30', level: '要介護3', src: 'cert' }] }] });
+  const m = mixed.residents.m1;
+  eq('限度額は重い方（要介護3）', m.limit, 27048);
+  eq('基準の日の介護度', m.level, '要介護3');
+  eq('介護度ごとの日数', m.levels, [{ level: '要介護1', days: 14 }, { level: '要介護3', days: 16 }]);
+  const w1 = 649 + 244, w3 = 887 + 244;   /* 通所 9:00-16:00＝7時間で7h区分＋身体１（加算なし） */
+  eq('月の単位は日数で按分して四捨五入', m.monthUnits, Math.round(w1 * 4.3 * 14 / 30 + w3 * 4.3 * 16 / 30));
+  eq('週の単位は基準の日の介護度', m.weekUnits, w3);
+  ok('知らせに介護度の変わり目がある', m.notices.some((x) => x.kind === 'change'));
+
+  console.log('3. 期間の外・期間の無い日の知らせ');
+  const o = C.compute({ ym: '2026-11', asOf: '2026-11-01', residents: [{ id: 'o1', events: [],
+    spans: [{ from: '2026-11-01', to: '2026-11-10', level: '要介護2', src: 'cert' }, { from: '2026-11-11', to: '2026-11-30', level: '要介護2', src: 'outside' }] }] }).residents.o1;
+  eq('期間の外の日数', o.notices.find((x) => x.kind === 'outside'), { kind: 'outside', days: 20 });
+  ok('同じ介護度なら変わり目の知らせは出さない', !o.notices.some((x) => x.kind === 'change'));
+  const none = C.compute({ ym: '2026-11', residents: [{ id: 'n1', events: [], spans: [] }] }).residents.n1;
+  eq('どれにも入らない日は介護度なし・限度額なし', [none.level, none.limit, none.notices[0]], ['', null, { kind: 'none', days: 30 }]);
+
+  console.log('4. 崩れた入力');
+  let threw = false, res;
+  try {
+    res = C.compute({ ym: '2026-11', residents: [null, { id: 'b1', events: 'x', spans: 'x' }, { id: 'b2', events: [null, { id: 'e', serviceType: 'daycare' }], spans: [{ from: 1 }] }, { id: '' }] });
+  } catch (e) { threw = true; }
+  ok('例外を外へ出さない', !threw && res.ok && res.residents.b1.ok);
+  ok('介護度の無い日の時刻の無い通所は0単位（旧い計算と同じ）', res.residents.b2.events.e.units === 0);
+  eq('月が読めない時は断る', C.compute({ ym: '2026-13' }), { ok: false, error: 'ym' });
+  ok('引数を書き換えない', (() => { const q = { ym: '2026-11', rateMaster: { careLimits: {} }, residents: [{ id: 'x', events: [], spans: [] }] }; const s = JSON.stringify(q); C.compute(q); return JSON.stringify(q) === s; })());
+
+  console.log('5. 照合の道具は違いがあれば止まる');
+  const bad = runParity({ ym: '2026-11', residents: [{ id: 'p1', careLevel: '要介護2', events: evs }], spans: { p1: monthSpan('2026-11', '要介護3') } });
+  ok('介護度が違えば違いとして数える', !bad.ok && bad.diffs.some((d) => d.field === 'limit') && bad.diffs.some((d) => d.field === 'monthUnits'));
+
+  console.log('6. 照合に使う旧い計算は f22aeec の画面の計算と一字一句同じ');
+  const { buildLegacy, LEGACY_SHA } = await import(pathToFileURL(path.join(ROOT, 'check', 'cs-units-legacy-build.mjs')).href);
+  eq('画面から切り出した本文の sha256 が f22aeec の時と同じ', buildLegacy().sha, LEGACY_SHA);
+
+  console.log(`\ncs_units_calc_test: ${pass} 件合格 / ${fail} 件失敗`);
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });
