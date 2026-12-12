@@ -20,3 +20,8 @@
 @media print {
   #sec-enroll, .en-qr { display: none !important; }
 }
+
+/* 使える人の管理の「Google のアカウントが無い」の印（2026-12-12 本人指示・accounts-noemail.js）。押す所は 44px 以上 */
+.en-chk { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.en-chk input { width: 22px; height: 22px; margin: 0; flex: none; }
+#f-email-box[hidden] { display: none; }

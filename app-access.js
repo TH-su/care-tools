@@ -171,7 +171,7 @@
     if (kind === 'role' && menuHide[who] && menuHide[who][app.href]) tags.push(['menu', 'メニューに出ない']);
     if (changed) tags.push(['chg', '未保存']);
     tags.forEach(function (t) { b.appendChild(el('span', 'bdg ' + t[0], t[1])); });
-    var whoName = kind === 'role' ? ROLE[who] + 'の決まり' : (who.label || who.email) + '（' + ROLE[who.role] + '）';
+    var whoName = kind === 'role' ? ROLE[who] + 'の決まり' : (who.label || mail(who.email)) + '（' + ROLE[who.role] + '）';
     label = whoName + '・' + app.nm + '：' + (st.allow ? yes : no) +
       (fieldNo ? '（現場は押せない・変えられない）' : locked ? '（管理者は常に' + yes + '・変えられない）' : (st.src === 'acct' ? '（この人だけの決まり）' : (st.src === 'default' ? '（既定）' : (kind === 'role' ? '' : '（役割の決まりどおり）')))) +
       (changed ? '・未保存' : '');
@@ -249,10 +249,12 @@
     tr.appendChild(th);
     return tr;
   }
+  // Google のアカウントが無い現場の職員の代わりの住所は札と見分けの印にする（accounts-noemail.js・2026-12-12）
+  function mail(e) { return window.SUNoEmail ? window.SUNoEmail.show(e) : (e == null ? '' : String(e)); }
   function whoCell(a) {
     var th = el('th', 'whoc'); th.scope = 'row';
     th.appendChild(el('span', 'nm', a.label || '（名前なし）'));
-    th.appendChild(el('span', 'em', a.email));
+    th.appendChild(el('span', 'em', mail(a.email)));
     if (me && a.email === me.email) th.appendChild(el('span', 'tag me', '自分'));
     return th;
   }
@@ -313,7 +315,7 @@
     } else {
       var ar = acctRule(cfg, who.email, app.key);
       var base = G.effective(app.key, who.role, cfg.role, null).allow;
-      $('pick-h').textContent = (who.label || who.email) + '（' + ROLE[who.role] + '）';
+      $('pick-h').textContent = (who.label || mail(who.email)) + '（' + ROLE[who.role] + '）';
       $('pick-now').textContent = 'いまは「' + (G.effective(app.key, who.role, cfg.role, cfg.acct[who.email] || null).allow ? '開ける' : '開けない') + '」' + (ar === null ? '（' + ROLE[who.role] + 'の決まりどおり）' : '（この人だけの決まり）') + 'です。';
       box.appendChild(opt(ROLE[who.role] + 'の決まりどおり', 'いまの' + ROLE[who.role] + 'の決まりは「' + (base ? '開ける' : '開けない') + '」', ar === null, function () { setAcct(who.email, app.key, null); }));
       box.appendChild(opt('✓ この人は開ける', '役割の決まりより優先', ar === true, function () { setAcct(who.email, app.key, true); }));

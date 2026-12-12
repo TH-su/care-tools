@@ -98,6 +98,7 @@ GitHub Pages で公開している **公開リポジトリ** です。読み手�
 - `.claude/rules/connection-settings.md` … 接続設定の初回の案内（合言葉の確かめ）
 - `.claude/rules/accident-report.md` … 事故報告書（紙の写し方・別紙・保存の形・入居者マスタから入れる時と入れない時・端末に残してよい物）
 - `.claude/rules/accounts.md` … 使える人の管理の全データの書き出しと、端末登録の QR・登録の番号
+- `.claude/rules/login.md` … Google のアカウントを持たない現場の職員を、招待の QR と端末の登録だけで入れる形（代わりの住所・現場だけ・2段階認証の要る画面は使えない）
 - `.claude/rules/ats.md` … 採用管理（ats.html）の保存・職員マスタへの登録・保管期限・カレンダー・応募の知らせ
 - `.claude/rules/admission.md` … 入居申込・調整のご家族の行の番号と統合・上書きの確かめの後の捨て方
 - `.claude/rules/care-schedule.md` … 週間計画の描き方と介護度

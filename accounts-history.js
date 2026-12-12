@@ -59,6 +59,7 @@
   function who(label, email) {
     var l = typeof label === 'string' ? label : '';
     var e = typeof email === 'string' ? email : '';
+    if (e && window.SUNoEmail) e = window.SUNoEmail.show(e);   // Google なしの代わりの住所は札にする（2026-12-12）
     if (l && e) return l + '（' + e + '）';
     return l || e || '';
   }
