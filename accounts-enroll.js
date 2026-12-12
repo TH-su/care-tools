@@ -98,6 +98,9 @@
     return r.data;
   }
 
+  // Google のアカウントが無い人の代わりの住所は画面に出さず札にする（accounts-noemail.js・2026-12-12 本人指示）
+  function mail(e) { return window.SUNoEmail ? window.SUNoEmail.show(e) : (e == null ? '' : String(e)); }
+
   function fillAccounts(rows) {
     var sel = $('en-acct');
     var keep = sel.value;
@@ -144,8 +147,8 @@
     ul.replaceChildren.apply(ul, rows.map(function (r) {
       var li = el('li');
       var left = el('div');
-      left.appendChild(el('div', 'nm', (r.deviceLabel ? r.deviceLabel + ' … ' : '') + (r.label || r.email)));
-      left.appendChild(el('div', 'em', r.email));
+      left.appendChild(el('div', 'nm', (r.deviceLabel ? r.deviceLabel + ' … ' : '') + (r.label || mail(r.email))));
+      left.appendChild(el('div', 'em', mail(r.email)));
       var tags = el('div', 'tags');
       tags.appendChild(el('span', 'tag st-' + r.state, STATE[r.state] || r.state));
       if (r.deviceRole) tags.appendChild(el('span', 'tag', DEV[r.deviceRole] || r.deviceRole));
@@ -179,7 +182,7 @@
       var li = el('li');
       var left = el('div');
       left.appendChild(el('div', 'nm', r.deviceLabel || '（呼び名なし）'));
-      left.appendChild(el('div', 'em', (r.label || '（名前なし）') + ' ・ ' + r.email));
+      left.appendChild(el('div', 'em', (r.label || '（名前なし）') + ' ・ ' + mail(r.email)));
       var tags = el('div', 'tags');
       tags.appendChild(el('span', 'tag', r.deviceRole ? '用途: ' + (DEV[r.deviceRole] || r.deviceRole) : '用途: 決めていない'));
       if (r.boundAt) tags.appendChild(el('span', 'tag', '登録 ' + day(r.boundAt)));
@@ -230,7 +233,7 @@
 
   function isLogin(st) { return st === 'active' || st === 'lapsed'; }
   async function revoke(r, btn, again) {
-    var name = (r.deviceLabel ? r.deviceLabel + '（' : '') + (r.label || r.email) + (r.deviceLabel ? '）' : '');
+    var name = (r.deviceLabel ? r.deviceLabel + '（' : '') + (r.label || mail(r.email)) + (r.deviceLabel ? '）' : '');
     var q = isLogin(r.state)
       ? name + ' の端末のログインを取り消しますか？\n\nその端末はその場で何も見られなくなります。使い続けるには、もう一度 QR を読むか Google でログインします。'
       : name + ' 用に出した QR を取り消しますか？';

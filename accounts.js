@@ -16,6 +16,8 @@ if (!window.SUDialog) window.SUDialog = {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
   var ROLE = SUAuth.ROLE_LABEL;
+  // Google のアカウントが無い現場の職員（代わりの住所・accounts-noemail.js・2026-12-12 本人指示）。部品が無い時は今までどおり
+  var NE = window.SUNoEmail || { is: function () { return false; }, show: function (e) { return e == null ? '' : String(e); }, make: function () { return null; } };
   var me = null;          // SUAuth.check() の結果
   var tenantId = null;    // 追加する行の事業者（自分の行から取る）
 
@@ -67,7 +69,8 @@ if (!window.SUDialog) window.SUDialog = {
     var isMe = a.email === me.email;
     var left = el('div');
     left.appendChild(el('div', 'nm', a.label || '（名前なし）'));
-    left.appendChild(el('div', 'em', a.email));
+    var noMail = NE.is(a.email);
+    left.appendChild(el('div', 'em', NE.show(a.email)));
     var tags = el('div', 'tags');
     tags.appendChild(el('span', 'pill ' + a.role, ROLE[a.role] || a.role));
     if (a.allow_password) tags.appendChild(el('span', 'tag shared', '施設共有・パスワード可'));
@@ -80,7 +83,7 @@ if (!window.SUDialog) window.SUDialog = {
       ops.appendChild(el('span', 'muted', '自分の行はここでは変えられません'));
     } else if (a.is_active) {
       var sel = el('select', 'sel');
-      sel.setAttribute('aria-label', (a.label || a.email) + ' の役割');
+      sel.setAttribute('aria-label', (a.label || NE.show(a.email)) + ' の役割');
       ['field', 'office', 'admin'].forEach(function (k) {
         var o = el('option', null, ROLE[k]);
         o.value = k;
@@ -89,6 +92,11 @@ if (!window.SUDialog) window.SUDialog = {
       });
       // パスワード可の行（施設共有）は管理者にできない（データベースの約束）
       if (a.allow_password) sel.querySelector('option[value=admin]').disabled = true;
+      // Google なしの行は現場だけ（事務所・管理者は Google で入るため、変えると誰も入れなくなる）
+      if (noMail) {
+        sel.querySelector('option[value=office]').disabled = true;
+        sel.querySelector('option[value=admin]').disabled = true;
+      }
       sel.addEventListener('change', function () { changeRole(a, sel); });
       ops.appendChild(sel);
       var stop = el('button', 'btn sm ng', '停止');
@@ -121,7 +129,12 @@ if (!window.SUDialog) window.SUDialog = {
 
   async function changeRole(a, sel) {
     var to = sel.value;
-    var name = a.label || a.email;
+    var name = a.label || NE.show(a.email);
+    if (NE.is(a.email) && to !== 'field') {
+      sel.value = a.role;
+      msg(name + ' は Google のアカウントが無いので「現場」のままです。事務所・管理者にする時は、その人の Google のメールアドレスで追加し直してください。');
+      return;
+    }
     var extra = to === 'admin' ? '\n\n管理者は、次のログインで2段階認証の登録が必要になります。' : '';
     if (!(await window.SUDialog.confirm(name + ' の役割を「' + ROLE[a.role] + '」から「' + ROLE[to] + '」に変えますか？' + extra))) {
       sel.value = a.role;
@@ -141,7 +154,7 @@ if (!window.SUDialog) window.SUDialog = {
   }
 
   async function setActive(a, on, btn) {
-    var name = a.label || a.email;
+    var name = a.label || NE.show(a.email);
     var q = on ? name + ' を再開しますか？（また使えるようになります）'
                : name + ' を停止しますか？\n\n停止すると、その人はその場で何も見られなくなります（あとで再開できます）。';
     if (!(await window.SUDialog.confirm(q))) return;
@@ -158,32 +171,70 @@ if (!window.SUDialog) window.SUDialog = {
   }
 
   var EMAIL_RE = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
+
+  // 「Google のアカウントが無い」の印: 付けるとメールの欄を隠し、役割を現場に決める（2026-12-12 本人指示）
+  function noMailUi() {
+    var on = !!($('f-noemail') && $('f-noemail').checked);
+    if ($('f-email-box')) $('f-email-box').hidden = on;
+    if ($('f-noemail-hint')) $('f-noemail-hint').hidden = !on;
+    if (on) { $('f-email').value = ''; $('f-role').value = 'field'; }
+    $('f-role').disabled = on;
+  }
+  if ($('f-noemail')) {
+    if (!window.SUNoEmail) $('f-noemail').disabled = true;   // 部品が読めない時は選ばせない
+    $('f-noemail').addEventListener('change', noMailUi);
+  }
+
   $('b-add').addEventListener('click', async function () {
-    var email = $('f-email').value.trim().toLowerCase();
+    var noMail = !!($('f-noemail') && $('f-noemail').checked && window.SUNoEmail);
+    var email = noMail ? NE.make() : $('f-email').value.trim().toLowerCase();
     var label = $('f-label').value.trim();
-    var role = $('f-role').value;
-    if (!EMAIL_RE.test(email)) { msg('メールアドレスの形を確かめてください。'); $('f-email').focus(); return; }
+    var role = noMail ? 'field' : $('f-role').value;
+    if (noMail && !email) { msg('この端末では追加できません（乱数を作れません）。別のパソコンで試してください。'); return; }
+    if (!noMail && NE.is(email)) { msg('この形のメールアドレスは使えません。Google のアカウントが無い人は、上の印を付けて追加してください。'); $('f-email').focus(); return; }
+    if (!noMail && !EMAIL_RE.test(email)) { msg('メールアドレスの形を確かめてください。'); $('f-email').focus(); return; }
     if (!label) { msg('名前（メモ）を入れてください。一覧で見分けるために使います。'); $('f-label').focus(); return; }
-    var q = email + '（' + label + '）を「' + ROLE[role] + '」として追加しますか？';
+    var q = noMail ? label + ' を「現場」（Google のアカウントなし）として追加しますか？'
+                   : email + '（' + label + '）を「' + ROLE[role] + '」として追加しますか？';
     if (role === 'admin') q += '\n\n管理者はこの画面も使えるようになります。初めてのログインで2段階認証の登録が必要です。';
     if (!(await window.SUDialog.confirm(q))) return;
     msg('');
     var btn = this;
     btn.disabled = true;
-    var r = await SUAuth.client().from('allowed_accounts')
-      .insert({ email: email, label: label, role: role, tenant_id: tenantId })
-      .select('email');
+    var r;
+    // 代わりの住所が重なった時（ほぼ起きない）だけ作り直す。3回まで
+    for (var tries = 0; tries < 3; tries++) {
+      r = await SUAuth.client().from('allowed_accounts')
+        .insert({ email: email, label: label, role: role, tenant_id: tenantId })
+        .select('email');
+      if (!(noMail && r.error && r.error.code === '23505')) break;
+      email = NE.make();
+    }
     btn.disabled = false;
     if (r.error) { msg(friendly(r.error)); return; }
     $('f-email').value = '';
     $('f-label').value = '';
     $('f-role').value = 'field';
+    if ($('f-noemail')) $('f-noemail').checked = false;
+    noMailUi();
     // 0163: 現場の人は Google を使わずに、本人のスマホだけで初めてのログインができる（下の「端末登録の QR」の招待）
-    msg(role === 'field'
+    msg(noMail
+      ? label + ' を追加しました（Google のアカウントなし）。下の「端末登録の QR」でこの人を選ぶと、招待の QR と8文字の番号が出ます。本人のスマホのカメラで読んでもらうと、初めてのログインと端末の登録が済みます。'
+      : role === 'field'
       ? email + ' を追加しました。下の「端末登録の QR」でこの人を選ぶと、招待の QR と8文字の番号を出せます（本人のスマホだけで初めてのログインと端末の登録ができます）。Google で入ることもできます。'
       : email + ' を追加しました。本人に「ログイン」の画面（login.html）から Google で入るよう伝えてください。', 'ok');
     await reload();
-    if (role === 'field' && window.SUAccountsEnroll && window.SUAccountsEnroll.refresh) window.SUAccountsEnroll.refresh();
+    if (role === 'field' && window.SUAccountsEnroll && window.SUAccountsEnroll.refresh) {
+      var added = email;
+      Promise.resolve(window.SUAccountsEnroll.refresh()).then(function () {
+        // 足した人を QR の欄で選んでおく（候補にある時だけ・選ぶだけで QR は出さない）
+        var s = $('en-acct');
+        if (s && s.querySelector && s.querySelector('option[value="' + added.replace(/[^a-z0-9@._+-]/g, '') + '"]')) {
+          s.value = added;
+          try { s.dispatchEvent(new Event('change')); } catch (_) { /* 古い端末では選ぶだけ */ }
+        }
+      });
+    }
   });
 
   // 自分の2段階認証の手段（予備の認証アプリの登録・なくした手段を外す）。ここに来るのは2段階認証を済ませた管理者だけ（my_account が判定）

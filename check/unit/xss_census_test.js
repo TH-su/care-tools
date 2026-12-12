@@ -186,6 +186,7 @@ const CENSUS = {
   "accounts.html": [],
   "accounts-export.js": [],
   "accounts-enroll.js": [],   // 端末登録の QR（2026-11-08）: 代入なし（textContent と createElementNS だけ）
+  "accounts-noemail.js": [],  // Google のアカウントが無い現場の職員の代わりの住所（2026-12-12）: 代入なし（文字を返すだけ）
   "accounts-mfa.js": [],   // 2段階認証を外す（2026-12-05）: 代入なし（textContent と replaceChildren だけ）
   "accounts-history.js": [],   // 取り消しと2段階認証の記録（2026-12-06）: 代入なし（textContent と replaceChildren だけ）
   "help-start.js": [],   // 最初の30分で覚える5つ（2026-12-09）: 代入なし（textContent・hidden・属性だけ）
