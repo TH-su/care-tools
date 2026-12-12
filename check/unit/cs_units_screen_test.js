@@ -504,6 +504,142 @@ function realAnswer(body, levels) {
     ok('受け口を待つ長さは、確かめに使った分だけ短い（打ち切りの長さより短く頼む）', box.asked.some((ms) => ms > W - 5000 && ms < W) && box.calls.length === 1, box.asked);
   }
 
+  console.log('15. 送信の前の別タブ取り込み（csRebaseEdits）で、相手の区分・時間・曜日・種類・入浴を採った予定は、このタブの古い単位を外す（2026-12-13 反証レビューの残り 1）');
+  {
+    /* 本物の csRebaseEdits と3-wayの判定・単位を外す関数（区画の CS_UNITS_EV_KEYS・csUDropUnits_）を切り出して動かす */
+    const grabLine = (re, name) => { const m = SRC.match(re); if (!m) throw new Error('宣言が見つかりません: ' + name); return m[0].replace(/^const /, 'var '); };
+    const unitsKeys = grabLine(/\nconst CS_UNITS_EV_KEYS = \[[^\n]*\];/, 'CS_UNITS_EV_KEYS');
+    const evMoved = (SRC.match(/\nfunction csUEvMoved_\(a, b\) \{[^\n]*\}/) || [''])[0];
+    ok('単位を外す部品を切り出せた', !!evMoved && unitsKeys.includes('bathing'));
+    const mb = { JSON, Math, Number, String, Array, Object, console, SYNC: { _dirty: false }, base: {} };
+    vm.createContext(mb);
+    vm.runInContext([
+      'function csNote_() {}',
+      grabLine(/\nconst CS_MERGE_FIELDS\s*=\s*\[[^\n]*\];/, 'CS_MERGE_FIELDS'),
+      grabLine(/\nconst CS_STAMP_AT = \{[^\n]*\};/, 'CS_STAMP_AT'),
+      grabLine(/\nconst CS_STAMP_FP = \{[^\n]*\};/, 'CS_STAMP_FP'),
+      grabFn('csFingerprint_'), (SRC.match(/\nfunction csAuthorFp_\(v\) \{[^\n]*\}/) || [''])[0],
+      grabFn('csAuthoredAt_'), grabFn('csPickField_'), grabFn('csPickFieldStamped_'),
+      'var csBathRestored_ = 0, csFieldsKept_ = 0, csFieldChanges_ = [], csPlanDropped_ = 0, csPlanLost_ = 0, csPlanTook_ = {};',
+      'function csFieldBaseLoad_() { return base; }',
+      'function csFieldBaseRec_(id) { return Object.prototype.hasOwnProperty.call(base, id) ? base[id] : null; }',
+      unitsKeys, evMoved, grabFn('csUDropUnits_'),
+      grabFn('csRebaseEdits'),
+      'this.__rb = csRebaseEdits;',
+    ].join('\n'), mb);
+    const ev = (o) => Object.assign({ serviceType: 'visit', category: '身体１', dayOfWeek: 0, startTime: '10:00', endTime: '10:30', detail: '架空の支援', notes: '', bathing: false, units: 500 }, o);
+    const baseOf = (e) => ({ detail: e.detail, category: e.category, startTime: e.startTime, endTime: e.endTime, dayOfWeek: String(e.dayOfWeek), serviceType: e.serviceType, notes: e.notes });
+    const mineEvs = [ev({ id: 'm1' }), ev({ id: 'm2', serviceType: 'daycare', category: '', startTime: '09:30', endTime: '16:00' }), ev({ id: 'm3' }), ev({ id: 'm4', startTime: '14:00', endTime: '14:30' }),
+      ev({ id: 'm5' }), ev({ id: 'm6' }), ev({ id: 'm7' })];
+    /* 土台（最後にサーバーと一致した時）: m4 は自分が時間を変えた（土台は 10:00）。ほかは自分の予定のまま */
+    mb.base = {};
+    mineEvs.forEach((e) => { mb.base[e.id] = baseOf(e); });
+    mb.base.m4 = baseOf(ev({ id: 'm4' }));
+    const serverEvs = [
+      ev({ id: 'm1', category: '生活２', units: 700 }),                         /* 相手が区分を変えた */
+      ev({ id: 'm2', serviceType: 'daycare', category: '', startTime: '09:30', endTime: '16:00', bathing: true, units: 900 }),   /* 相手が入浴を付けた（和で戻る） */
+      ev({ id: 'm3', detail: '架空の別の支援', notes: '架空のメモ', units: 700 }), /* 相手は支援内容・メモだけ */
+      ev({ id: 'm4', units: 700 }),                                              /* 自分が時間を変えて自分が勝つ */
+      ev({ id: 'm5', startTime: '11:00', endTime: '11:30', units: 700 }),        /* 相手が時間を変えた */
+      ev({ id: 'm6', dayOfWeek: 3, units: 700 }),                                /* 相手が曜日を変えた */
+      ev({ id: 'm7', serviceType: 'other', units: 700 }),                        /* 相手が種類を変えた */
+    ];
+    const out = mb.__rb({ residents: [{ id: 'r1', events: serverEvs }] }, { residents: [{ id: 'r1', events: mineEvs }] });
+    const got = {}; out.residents[0].events.forEach((e) => { got[e.id] = e; });
+    const dropped = (e) => e.units === undefined && !/"units"/.test(JSON.stringify(e));
+    ok('相手の区分を採った予定は単位を外す', got.m1.category === '生活２' && dropped(got.m1), got.m1);
+    ok('入浴が戻った予定は単位を外す', got.m2.bathing === true && dropped(got.m2), got.m2);
+    ok('相手の時間を採った予定は単位を外す', got.m5.startTime === '11:00' && dropped(got.m5), got.m5);
+    ok('相手の曜日を採った予定は単位を外す', String(got.m6.dayOfWeek) === '3' && dropped(got.m6), got.m6);
+    ok('相手の種類を採った予定は単位を外す', got.m7.serviceType === 'other' && dropped(got.m7), got.m7);
+    ok('支援内容・メモだけを採った予定は単位を残す', got.m3.detail === '架空の別の支援' && got.m3.units === 500, got.m3);
+    ok('自分が変えて自分が勝った予定は単位を残す', got.m4.startTime === '14:00' && got.m4.units === 500, got.m4);
+    eq('外した予定も項目の並びは変えない（units の位置のまま）', Object.keys(got.m1), Object.keys(mineEvs[0]));
+    ok('自分の元の予定は書き換えない', mineEvs.every((e) => e.units === 500));
+  }
+
+  console.log('16. スイッチ待ちは一度きりにしない（後から画面が見えた時・オンラインに戻った時の読み直しでも数え直す・2026-12-13 反証レビューの残り 2）');
+  {
+    const box = makeBox({ routed: false, invoke: async (body) => ({ data: realAnswer(body) }) });
+    fastClock(box);
+    let flags = null;
+    box.SUKv.routed = () => !!(flags && flags.supabase && flags.supabase.care_schedule_v2);
+    box.SUKv._flags = () => flags;
+    const A = box.__api; A.setDB(fakeDb());
+    vm.runInContext('this.__wake = csUnitsWake_;', box);
+    await A.csUnitsRefresh_(true);
+    for (let i = 0; i < 60 && A.csU_.flagTry < 10; i++) await sleep(10);
+    await sleep(30);
+    ok('前提: 10回見ても読めないまま止まった（受け口は呼ばない）', A.csU_.state === 'na' && A.csU_.why === 'route' && A.csU_.flagTry === 10 && !A.csU_.flagTimer && box.calls.length === 0, A.csU_.flagTry);
+    box.__wake();   /* 画面が見えた（su-kv.js はここで読み直しを始める） */
+    await sleep(30);
+    ok('画面が見えたら見回りを始め直す', !!A.csU_.flagTimer && A.csU_.flagTry < 10, [A.csU_.flagTry, !!A.csU_.flagTimer]);
+    flags = { supabase: { care_schedule_v2: true } };   /* 読み直しが後から届いた */
+    for (let i = 0; i < 50 && A.csU_.state !== 'ok'; i++) await sleep(10);
+    ok('後から届いた読み直しで数え直して ok', A.csU_.state === 'ok' && box.calls.length === 1, [A.csU_.state, box.calls.length]);
+    await sleep(150);
+    ok('見回りは止まっている（止まらない見張りを置かない）', !A.csU_.flagTimer);
+  }
+  {
+    /* 見えた後の読み直しも「切」なら、その回はそこで止める（始め直しを繰り返さない） */
+    const box = makeBox({ routed: false, invoke: async (body) => ({ data: realAnswer(body) }) });
+    fastClock(box);
+    let flags = { supabase: {} };
+    box.SUKv._flags = () => flags;
+    const A = box.__api; A.setDB(fakeDb());
+    vm.runInContext('this.__wake = csUnitsWake_;', box);
+    await A.csUnitsRefresh_(true);
+    for (let i = 0; i < 60 && A.csU_.flagTry < 10; i++) await sleep(10);
+    await sleep(30);
+    box.__wake();
+    await sleep(25);
+    flags = { supabase: {} };   /* 読み直した（中身は同じ「切」） */
+    await sleep(200);
+    ok('見えた後の読み直しも「切」なら止まる', A.csU_.state === 'na' && box.calls.length === 0 && !A.csU_.flagTimer && A.csU_.flagTry === 10, [A.csU_.flagTry, box.calls.length]);
+  }
+  {
+    /* オンラインに戻った時の聞き手が単位の数え直し（retry つき）を呼ぶ（同期の聞き手と並べる・試算中・同期先の無い時も） */
+    const m = SRC.match(/window\.addEventListener\('online', \(\) => \{([\s\S]*?)\n\}\);/);
+    ok('オンラインに戻った時の聞き手がある', !!m);
+    const body = m ? m[1] : '';
+    const iWake = body.indexOf('csUnitsWake_()'), iSim = body.indexOf('if (SIM_ON) return;'), iPush = body.indexOf('SYNC.push()');
+    ok('聞き手は試算・同期先の止めより前に単位の数え直しを呼ぶ', iWake >= 0 && iSim > iWake && iPush > iWake, [iWake, iSim, iPush]);
+    /* 呼ばれた時は、失敗（fail）からも数え直す */
+    const box = makeBox({ routed: true, invoke: (body, n) => (n === 1 ? Promise.resolve({ data: null, error: { name: 'FunctionsFetchError' } }) : Promise.resolve({ data: realAnswer(body) })) });
+    const A = box.__api; A.setDB(fakeDb());
+    vm.runInContext('this.__wake = csUnitsWake_;', box);
+    await A.csUnitsRefresh_(true);
+    ok('前提: 通信の失敗で fail', A.csU_.state === 'fail');
+    box.__wake(); await A.csU_.pend;
+    ok('オンラインに戻ったら数え直して ok', A.csU_.state === 'ok' && box.calls.length === 2, [A.csU_.state, box.calls.length]);
+  }
+
+  console.log('17. ログインの部品を読めない（読み込みの失敗・時間切れ）時は失敗として［数え直す］を出す（2026-12-13 反証レビューの残り 3）');
+  for (const why of ['load', 'timeout']) {
+    const box = makeBox({ routed: true, invoke: async (body) => ({ data: realAnswer(body) }) });
+    let broken = true;
+    vm.runInContext('csAuthLoad_ = function () { return __broken() ? Promise.reject(new Error(__why)) : Promise.resolve(); };', Object.assign(box, { __broken: () => broken, __why: why }));
+    const A = box.__api; A.setDB(fakeDb());
+    await A.csUnitsRefresh_(true);
+    ok(why + ': fail（na の「ログインしている事務所の端末で」ではない）・受け口は呼ばない', A.csU_.state === 'fail' && A.csU_.why === 'net' && box.calls.length === 0, [A.csU_.state, A.csU_.why]);
+    ok(why + ': 記録に残す', box.notes.includes('単位の受け口のログインの部品'), box.notes);
+    A.renderSummaryBar(A.getDB().residents[0]);
+    eq(why + ': 「単位を数えられませんでした」と［数え直す］', [box.els['sum-units-note'].textContent, box.els['sum-units-retry'].hidden], ['単位を数えられませんでした（通信を確かめてください）', false]);
+    eq(why + ': 予定の窓などの確かめも失敗（error）', await more(box).csUCan_(), 'error');
+    broken = false;
+    more(box).csUnitsRetry_(); await A.csU_.pend;
+    ok(why + ': 読めるようになったら［数え直す］で ok', A.csU_.state === 'ok' && box.calls.length === 1, A.csU_.state);
+  }
+  {
+    /* 部品は読めたがログインの部品の形が違う（check が無い）時も、ログインしていないと確かめられたのではない＝失敗 */
+    const box = makeBox({ routed: true, invoke: async (body) => ({ data: realAnswer(body) }) });
+    const A = box.__api; A.setDB(fakeDb());
+    const keep = box.window.SUAuth.check; delete box.window.SUAuth.check;
+    await A.csUnitsRefresh_(true);
+    ok('部品の形が違う時も fail', A.csU_.state === 'fail' && box.calls.length === 0, A.csU_.state);
+    box.window.SUAuth.check = keep;
+  }
+
   console.log(`\ncs_units_screen_test: ${pass} 件合格 / ${fail} 件失敗`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

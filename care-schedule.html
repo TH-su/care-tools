@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-mzyUC2P1B61Ml9kYkLg2z0KLF86yWEeWMA5/SkZJ2i8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-WpTtfqnA+anbUWLeTWTmHcMVGNj/xizNlubtlbNgLSY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -2679,7 +2679,7 @@ function effectiveCareLimit_(careLevel) {
    ・数えられない時は数の欄を「—」にし、集計の段に理由を出す。予定の編集・保存・印刷は止めない */
 const CS_UNITS_WAIT_MS = 15000;   /* 受け口の答えを待つ長さ */
 const csU_ = { state: 'idle', why: '', key: '', okKey: '', seq: 0, data: null, at: 0, pend: null, timer: null, trail: false, retryPending: false, hiddenPending: false,
-               okSnap: null, cur: null, flagTry: 0, flagTimer: null };
+               okSnap: null, cur: null, flagTry: 0, flagTimer: null, flagRead: false };
 function csUNum_(v) { return (typeof v === 'number' && isFinite(v)) ? v.toLocaleString() : '—'; }
 function csUN_(v) { return (typeof v === 'number' && isFinite(v)) ? v : null; }
 /* 日本時間の今日（YYYY-MM-DD） */
@@ -2725,8 +2725,10 @@ async function csUCan_(ms) {
   let tm = null;
   const late = new Promise(ok => { tm = setTimeout(() => ok({ timeout: true }), ms > 0 ? ms : CS_UNITS_WAIT_MS); });
   const run = (async () => {
-    try { await csAuthLoad_(); } catch (e) { csNote_('単位の受け口のログインの部品', e); return 'login'; }
-    if (!(window.SUAuth && typeof SUAuth.check === 'function' && typeof SUAuth.client === 'function')) return 'login';
+    /* ログインの部品を読めない（読み込みの失敗・10秒の時間切れ）・読めても形が違う時は、ログインしていないと確かめられたのではない＝失敗（［数え直す］）。
+       na('login') はログインしていないと確かめられた時だけ（2026-12-13 反証レビューの残り 3・部品の形が違う時を失敗にするのは仮置き） */
+    try { await csAuthLoad_(); } catch (e) { csNote_('単位の受け口のログインの部品', e); return 'error'; }
+    if (!(window.SUAuth && typeof SUAuth.check === 'function' && typeof SUAuth.client === 'function')) return 'error';
     let st = null;
     try { st = await SUAuth.check(); } catch (e) { csNote_('単位の受け口のログインの確かめ', e); return 'error'; }
     if (st && SUAuth.STATUS && SUAuth.STATUS.ERROR && st.status === SUAuth.STATUS.ERROR) return 'error';
@@ -2763,6 +2765,7 @@ function csUnitsRefresh_(retry) {
     if (!retry) return Promise.resolve();
   }
   const seq = ++csU_.seq;
+  const afterRead = csU_.flagRead; csU_.flagRead = false;   /* スイッチの読み直しが届いたための数え直しか（その後も「切」なら見回りを始め直さない） */
   csU_.key = key; csU_.state = 'loading'; csU_.why = ''; csU_.cur = null;
   /* ログインの確かめと受け口の呼び出しを合わせて CS_UNITS_WAIT_MS で打ち切る（保存・印刷の前の待ちと同じ長さ・2026-12-12 反証レビュー 5） */
   const until = Date.now() + CS_UNITS_WAIT_MS;
@@ -2771,7 +2774,7 @@ function csUnitsRefresh_(retry) {
     try { why = await csUCan_(CS_UNITS_WAIT_MS); } catch (e) { csNote_('単位の受け口の確かめ', e); why = 'error'; }
     if (seq !== csU_.seq) return;
     if (why === 'error') { csU_.state = 'fail'; csU_.why = 'net'; csU_.data = null; csU_.okKey = ''; csU_.okSnap = null; csURedraw_(); return; }
-    if (why) { csU_.state = 'na'; csU_.why = why; csU_.data = null; csU_.okKey = ''; csU_.okSnap = null; if (why === 'route') csUFlagWait_(); csURedraw_(); return; }
+    if (why) { csU_.state = 'na'; csU_.why = why; csU_.data = null; csU_.okKey = ''; csU_.okSnap = null; if (why === 'route' && !afterRead) csUFlagWait_(true); csURedraw_(); return; }
     let data = null;
     try {
       const left = until - Date.now();
@@ -2805,14 +2808,23 @@ function csUnitsKick_(retry) {
     if (csU_.trail) { csU_.trail = false; csUnitsKick_(false); }
   }, 400);
 }
+/* 画面が見えた時・オンラインに戻った時: 隠れている間のきっかけと、数えられなかった（na・fail）分を数え直す（retry つき）。
+   「新しい保存先でない」（na の route）からの数え直しは、また「切」なら見回り（csUFlagWait_）をそこから始め直す（2026-12-13 反証レビューの残り 2） */
+function csUnitsWake_() {
+  if (csU_.hiddenPending || csU_.state === 'na' || csU_.state === 'fail') { csU_.hiddenPending = false; csU_.flagRead = false; csUnitsKick_(true); }
+}
 document.addEventListener('visibilitychange', function () {
   if (document.hidden) return;
-  if (csU_.hiddenPending || csU_.state === 'na' || csU_.state === 'fail') { csU_.hiddenPending = false; csUnitsKick_(true); }
+  csUnitsWake_();
 });
 /* 「新しい保存先でない」になった時、切り替えスイッチ（su-backend.json）の読み込みがまだ届いていないかもしれない（一度も読めていない端末・
-   端末の控えの古い「切」で起動した直後）。1秒ごとに見て（合わせて最大10回）、su-kv.js が読み直した（控えの物が入れ替わった）ら1回だけ数え直す
-   （2026-12-12 反証レビュー 4・SUKv._flags は su-doc-live.js・su-stf.js と同じ読み方）。読み直した後も「切」なら、それ以上は見ない */
-function csUFlagWait_() {
+   端末の控えの古い「切」で起動した直後・画面が見えた時の su-kv.js の読み直しの前）。1秒ごとに見て（合わせて最大10回）、su-kv.js が読み直した
+   （控えの物が入れ替わった）ら1回だけ数え直す（2026-12-12 反証レビュー 4・SUKv._flags は su-doc-live.js・su-stf.js と同じ読み方）。
+   読み直した後も「切」なら、その回の見回りはそこで止める。数え直しの結果が「新しい保存先でない」になるたび（起動・予定の編集・画面が見えた時・
+   オンラインに戻った時・［数え直す］）に、10回の見回りを最初から始め直す（一度きりにしない・止まらない見張りは置かない・2026-12-13 反証レビューの残り 2）。
+   fresh … 回数を 0 に戻す（見回りの最中なら、その見回りを続けたまま回数だけ戻す） */
+function csUFlagWait_(fresh) {
+  if (fresh) csU_.flagTry = 0;
   if (csU_.flagTimer || csU_.flagTry >= 10) return;
   if (!(window.SUKv && typeof SUKv._flags === 'function')) return;
   let ref = null;
@@ -2821,7 +2833,7 @@ function csUFlagWait_() {
     csU_.flagTimer = null; csU_.flagTry++;
     let now = ref;
     try { now = SUKv._flags(); } catch (e) { now = ref; }
-    if (now !== ref) { csU_.flagTry = 10; if (csU_.state === 'na' && csU_.why === 'route') csUnitsKick_(true); return; }
+    if (now !== ref) { csU_.flagTry = 10; if (csU_.state === 'na' && csU_.why === 'route') { csU_.flagRead = true; csUnitsKick_(true); } return; }
     if (csU_.flagTry < 10 && csU_.state === 'na' && csU_.why === 'route') csU_.flagTimer = setTimeout(tick, 1000);
   };
   csU_.flagTimer = setTimeout(tick, 1000);
@@ -5697,6 +5709,10 @@ function csRebaseEdits(server, mine) {
           }
         }
       }
+      /* ★相手の区分・時間・曜日・種類・入浴を採った予定（送る7項目のどれかが自分の予定と変わった）は、このタブの古い単位（units）を外して送る。
+         外さないと、相手の中身に自分の前の中身の単位が付いたまま、ワークスケジュール・収入の画面へ届く。答えが届けば数え直しで入る
+         （予定の窓の保存・盤面の移動と同じ csUDropUnits_・7項目は CS_UNITS_EV_KEYS の1か所・2026-12-13 反証レビューの残り 1） */
+      if (typeof csUDropUnits_ === 'function') csUDropUnits_(mEvents[k], cp);
       merged.push(cp); seen[id] = true;
     }
     for (k = 0; k < sEvents.length; k++) {            /* server限定イベントは保持 */
@@ -11998,6 +12014,8 @@ window.addEventListener('storage', (e) => {
 });
 // ネットワーク復帰で即再同期（オフライン固着の自動復帰）。未送信があれば送信、無ければ最新を取得。
 window.addEventListener('online', () => {
+  /* 単位の数え直し（retry つき・数えられなかった時だけ）。試算中・同期先の無い時も数え直す（同期とは別・2026-12-13 反証レビューの残り 2・仮置き） */
+  try { csUnitsWake_(); } catch (e) { csNote_('オンラインに戻った時の単位の数え直し', e); }
   if (SIM_ON) return;   /* 試算中はネットワーク復帰でも同期しない */
   if (!SYNC.hasTarget()) return;
   if (SYNC._dirty) { SYNC.push(); } else { SYNC.pollIfNeeded(); }
