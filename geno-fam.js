@@ -16,7 +16,7 @@
 (function () {
   'use strict';
   var C = window.GenoFamCalc;
-  var RES_READ = 'su-res-read.js?v=2026-12-09';
+  var RES_READ = 'su-res-read.js?v=2026-12-12';
   var S = null, gen = 0, opener = null;
 
   function el(id) { return document.getElementById(id); }

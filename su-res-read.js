@@ -427,6 +427,17 @@
       if (!fr.data || fr.data.ok !== true) throw dbErr({ code: fr.data && fr.data.error });
       return answer(action, body, fr.data.rows || [], true);
     }
+    /* 家族の欄だけ（getSection の family）は、事務所・管理者なら家族の欄だけの口（res_family_get・統合 0202・開いた記録は D だけ）で読む。
+       医療などほかの項目は端末へ届かない。口が無い時（0202 の前）だけ今までの全項目の口で読む（2026-12-12 本人指示） */
+    if (action === 'getSection' && body.section === 'family' && (st.role === 'office' || st.role === 'admin')) {
+      var fg = await sb.rpc('res_family_get', { p_id: String(body.id == null ? '' : body.id), p_screen: screen });
+      var fc = String(fg && fg.error && (fg.error.code || fg.error.message) || '');
+      if (!(fg && fg.error && /PGRST202|42883/.test(fc))) {
+        if (!fg || fg.error) throw dbErr(fg && fg.error);
+        if (!fg.data || fg.data.ok !== true) throw dbErr({ code: fg.data && fg.data.error });
+        return answer(action, body, fg.data.rows || []);
+      }
+    }
     var ids;
     if (action === 'getResident' || action === 'getSection') ids = [String(body.id == null ? '' : body.id)];
     else if (action === 'getMedsBulk') ids = String(body.ids == null ? '' : body.ids).split(',').map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 100);
