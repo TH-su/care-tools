@@ -125,6 +125,15 @@ console.log('E2 段階を戻した案件・先の日付（差分の審査 2026-1
   t('後ろに残った新しい日付で止まっている日数を短くしない', s2.total.stuck === 1);
 }
 
+console.log('E3 反証レビュー 2026-12-12');
+{
+  const s = K.summarize([C({ id: 'q1', stage: 'movedin', stageDates: { inquiry: '2026-11-01', movedin: '2026-11-30' } }), C({ id: 'q2', stage: 'movedin', stageDates: { movedin: '2026-11-10' } })], { from: '2026-11-01', to: '2026-11-30', today: '2026-12-12' });
+  t('問い合わせの日が無い案件は問い合わせ→入居の日数に入れない（29日・1件）', K.avg(s.total.gaps[4]) === 29 && s.total.gaps[4].n === 1, s.total.gaps[4]);
+  let ok = true, s2 = null;
+  try { s2 = K.summarize([C({ id: 'q3', source: 'constructor', stageDates: { inquiry: '2026-11-03' } }), C({ id: 'q4', source: '__proto__', stage: 'tour', stageDates: { inquiry: '2025-01-01', tour: '2025-01-02' } }), C({ id: 'q5', source: 'toString', stageDates: { inquiry: '2026-11-04' } })], { from: '2026-11-01', to: '2026-11-30', today: '2026-12-12' }); K.renderTables(s2); } catch (e) { ok = false; }
+  t('経路の名前が constructor・__proto__・toString でも落ちず、元の箱を汚さない', ok && s2 && s2.rows.length === 3 && s2.total.n[0] === 2 && ({}).stuck === undefined, s2 && s2.rows.map((r) => r.key));
+}
+
 console.log('F 経路の並び');
 {
   t('画面の経路の順・知らない経路・未記入は最後', S.rows.map((r) => r.key).join('|') === 'ケアマネ紹介|病院・連携室|Web|見本の経路|' + K.NO_SOURCE, S.rows.map((r) => r.key));
@@ -154,7 +163,10 @@ console.log('H 画面');
   const pf = (html.match(/function buildPrintKpi_\(\)[\s\S]*?\n\}\n/) || [''])[0] + (html.match(/function printKpi\(\)[\s\S]*?\n\}\n/) || [''])[0];
   t('新しい箱と紙は案件の札（氏名入り）を使わない', fn && pf && !/candCard|\.name\b|\.kana\b|sourceDetail/.test(fn + pf));
   t('紙は施設名と印刷日の印を持ち、施設情報の門を通る', /data-su-print-head="name date"/.test(pf) && /SUPrint\.facGate/.test(pf));
-  t('期間の控えは決まった値だけを戻す', /var AKP_KEY = 'admf_kpi_period'/.test(html) && /K\.PRESETS\[v\]|AdmKpiCalc\.PRESETS\[v\]/.test(html));
+  t('期間の控えは決まった値だけを戻す', /var AKP_KEY = 'admf_kpi_period'/.test(html) && /AdmKpiCalc\.isPreset\(v\)/.test(html));
+  t('期間の決まった値の確かめは元の名前（toString など）を通さない', K.isPreset('m6') && !K.isPreset('toString') && !K.isPreset('__proto__') && !K.isPreset(null));
+  t('印刷は紙を出している間の二重押しで2回刷らない', /if \(box\.classList\.contains\('on'\)\) return;/.test(pf));
+  t('新しい箱の例外で今までの集計を止めない', /try \{ renderKpiFunnel\(\); \} catch \(e\) \{ afNote_\(/.test(html));
   t('部品が読めない時は集計の箱に断りを出し、ほかの集計は今までどおり', /window\.AdmKpiCalc/.test(fn));
 }
 

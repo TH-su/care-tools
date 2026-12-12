@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-v/emMzrnF3zvNbmscvLc5mT1rrEny76nBJcWZGti91c='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+URtT+1ikzMtKjLsoM96IaipikqIA42MTWCaBzdkl/Y='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -5883,7 +5883,7 @@ function referrerStats(cands) {
 var AKP_KEY = 'admf_kpi_period';
 var akpFromV = '', akpToV = '';
 function akpLoad_() {
-  try { var v = localStorage.getItem(AKP_KEY); return (window.AdmKpiCalc && AdmKpiCalc.PRESETS[v]) ? v : 'm6'; } catch (e) { return 'm6'; }
+  try { var v = localStorage.getItem(AKP_KEY); return (window.AdmKpiCalc && AdmKpiCalc.isPreset(v)) ? v : 'm6'; } catch (e) { return 'm6'; }
 }
 function akpCurrent_() {
   var preset = $('akpPeriod') ? $('akpPeriod').value : 'm6';
@@ -5945,6 +5945,7 @@ function printKpi() {
   if (!akpCurrent_().ok) { toast('期間を選んでください'); return; }
   var box = $('printKpi');
   function go() {
+    if (box.classList.contains('on')) return;   /* 紙を出している間の二重押しで2回刷らない（反証レビュー 2026-12-12） */
     if (!buildPrintKpi_()) return;
     var restore = function () { box.classList.remove('on'); box.innerHTML = ''; };
     var once = function () { restore(); window.removeEventListener('afterprint', once); };
@@ -5970,7 +5971,8 @@ function printKpi() {
   $('akpPrint').addEventListener('click', printKpi);
 })();
 function renderKpi() {
-  renderKpiFunnel();
+  /* 新しい箱で例外が出ても、下の今までの集計は描く */
+  try { renderKpiFunnel(); } catch (e) { afNote_('段階ごとの集計', e); }
   var cands = DB.candidates.filter(function (c) { return !c.deleted; });
   var months = [];
   var d = new Date();

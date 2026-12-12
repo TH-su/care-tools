@@ -36,6 +36,7 @@
   var NO_SOURCE = '（未記入）';
   var STUCK_DAYS = 7;
   var PRESETS = { m0: '今月', m1: '先月', m3: '直近3か月', m6: '直近6か月', fy: '今年度', custom: '期間を指定' };
+  function isPreset(v) { return typeof v === 'string' && Object.prototype.hasOwnProperty.call(PRESETS, v); }
 
   function isObj(o) { return !!o && typeof o === 'object' && !Array.isArray(o); }
   function idx7(k) { return STAGES7.indexOf(k); }
@@ -126,14 +127,14 @@
       row.gaps[slot].n++;
     }
     for (var i = 0; i < FUNNEL.length - 1; i++) gap(sd[FUNNEL[i][0]], sd[FUNNEL[i + 1][0]], i);
-    gap(sd.inquiry || usable(inquiryDate(c), today), sd.movedin, 4);
+    gap(sd.inquiry, sd.movedin, 4);   /* 問い合わせの日が無い案件は入れない（早い段階の日で代わりにすると日数が縮む・反証レビュー 2026-12-12） */
   }
 
   /* 集計の本体。opts = { from, to, today } → { rows, total, noDate, period, stuckDays } */
   function summarize(cands, opts) {
     opts = opts || {};
     var from = ymd(opts.from), to = ymd(opts.to), today = ymd(opts.today);
-    var by = {}, total = newRow('合計'), noDate = 0, stuckNoDateAll = 0;
+    var by = Object.create(null), total = newRow('合計'), noDate = 0, stuckNoDateAll = 0;   /* 経路の名前が constructor などでも壊れないよう、元の無い箱にする */
     function rowOf(k) { if (!by[k]) by[k] = newRow(k); return by[k]; }
     (Array.isArray(cands) ? cands : []).forEach(function (c) {
       if (!isObj(c) || c.deleted) return;
@@ -210,7 +211,7 @@
   function notes(sum) {
     var out = [
       '問い合わせの日が期間に入る案件を数えています（集計の画面の「月次ファネル」は、その月に段階へ進んだ件数なので数え方が違います）。',
-      '入居審査・入居決定は申込の中に数えます。段階を飛ばした案件は、飛ばした段階も通ったものとして数えます。今の段階より後ろの日付（段階を戻した時に残った日付・入居の予定日）と今日より先の日付は数えません。見送りの案件は見送る前に進んだ段階までを数えます。',
+      '入居審査・入居決定は申込の中に数えます。段階を飛ばした案件は、飛ばした段階も通ったものとして数えます。今の段階より後ろの日付（段階を戻した時に残った日付・入居の予定日）と今日より先の日付は数えません。見送りの案件は見送る前に進んだ段階までを、見送りから戻した案件は戻した段階（入居審査）までを数えます。問い合わせ→入居の日数は、問い合わせの日がある案件だけで数えます。',
       '「今' + sum.stuckDays + '日以上止まっている」は期間に関係なく、今進行中の案件のうち、今の段階までのいちばん新しい段階の日から' + sum.stuckDays + '日以上たった件数です。'
     ];
     if (sum.noDate) out.push('段階の日付が1つも無い案件 ' + sum.noDate + '件は数えていません（編集画面の段階の日付を入れると数えます）。');
@@ -218,7 +219,7 @@
   }
 
   var api = {
-    FUNNEL: FUNNEL, STAGES7: STAGES7, SOURCE_ORDER: SOURCE_ORDER, NO_SOURCE: NO_SOURCE, STUCK_DAYS: STUCK_DAYS, PRESETS: PRESETS,
+    FUNNEL: FUNNEL, STAGES7: STAGES7, SOURCE_ORDER: SOURCE_ORDER, NO_SOURCE: NO_SOURCE, STUCK_DAYS: STUCK_DAYS, PRESETS: PRESETS, isPreset: isPreset,
     ymd: ymd, daysBetween: daysBetween, periodRange: periodRange, inquiryDate: inquiryDate, lastStageDate: lastStageDate,
     reachedIdx: reachedIdx, reachedDates: reachedDates, summarize: summarize, rate: rate, avg: avg, renderTables: renderTables, notes: notes, esc: esc
   };
