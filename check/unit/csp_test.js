@@ -36,9 +36,13 @@ function t(label, ok, detail) {
     const pol = m ? m[1] : '';
     const dir = n => (pol.split(';').map(x => x.trim()).find(x => x.startsWith(n + ' ')) || '');
     t(p + ': スクリプトは自サイトと指紋だけ', /^script-src 'self'( 'sha256-[A-Za-z0-9+/=]+')*$/.test(dir('script-src')), dir('script-src'));
-    t(p + ': 通信は自サイト・Google の受け口・Supabase だけ',
-      /* 担当者会議の記録だけは、事務所の Mac の中の議事録の受け口（127.0.0.1）へもつなぐ（印 su-csp-connect・本人指示 2026-12-09） */
-      dir('connect-src') === "connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co" + (p === 'care-meeting.html' ? ' http://127.0.0.1:47821' : ''), dir('connect-src'));
+    /* 事務所の Mac の中の道具（127.0.0.1）へもつなぐのは、印 su-csp-connect のある画面だけ。足す住所は csp.mjs の表（LOCAL_CONNECT）から作る
+       （議事録の受け口＝担当者会議の記録・本人指示 2026-12-09／仕上げ番＝入居申込・調整と採用管理・代表者の決定 2026-12-12） */
+    const mk = /<meta name="su-csp-connect" content="([^"]*)">/.exec(html);
+    const extra = mk && C.LOCAL_CONNECT[mk[1]] ? ' ' + C.LOCAL_CONNECT[mk[1]] : '';
+    t(p + ': 通信は自サイト・Google の受け口・Supabase だけ（印のある画面だけ表の住所を1つ足す）',
+      dir('connect-src') === "connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co" + extra, dir('connect-src'));
+    t(p + ': 印の値は表にある物か、印が無い', !mk || Object.prototype.hasOwnProperty.call(C.LOCAL_CONNECT, mk[1]), mk && mk[1]);
     t(p + ': 既定は自サイト・object は無し・base は無し', dir('default-src') === "default-src 'self'" && dir('object-src') === "object-src 'none'" && dir('base-uri') === "base-uri 'none'");
   }
   t('対象は業務画面25（すでに自分の CSP を持つ画面と配信で作る画面は別。採用管理 2026-10-26・設備・修繕の記録 2026-11-03・勤怠の2画面 2026-11-18・給与 2026-11-19・受診連絡 2026-11-27・事故報告書 2026-11-28）', C.PAGES.length === 25 && C.PAGES.includes('accident-report.html') && C.PAGES.includes('hospital-visit.html') && C.PAGES.includes('equip-log.html') && C.PAGES.includes('kintai.html') && C.PAGES.includes('kintai-clock.html') && C.PAGES.includes('payroll.html'), C.PAGES.length);
@@ -62,6 +66,24 @@ function t(label, ok, detail) {
   const w = C.withMeta(sample);
   t('meta は <meta charset> の直後に入り、2回書いても1つだけ', C.checkPage(w) === '' && C.withMeta(w) === w && (w.match(/data-su-csp/g) || []).length === 1, C.checkPage(w));
   t('中身を1文字変えると「合っていない」になる', /合っていません/.test(C.checkPage(w.replace('a()', 'a( )'))));
+
+  console.log('\n— 4-2. 事務所の Mac の中の道具へつなぐ印の表 —');
+  {
+    t('表は議事録の受け口と仕上げ番の2つ（127.0.0.1 の決まった口だけ）', JSON.stringify(C.LOCAL_CONNECT) === JSON.stringify({ 'local-minutes': 'http://127.0.0.1:47821', 'local-shiageban': 'http://127.0.0.1:8971' }), C.LOCAL_CONNECT);
+    t('前の名前 LOCAL_MINUTES は表の議事録の受け口と同じ', C.LOCAL_MINUTES === C.LOCAL_CONNECT['local-minutes']);
+    const base = '<!doctype html><meta charset="utf-8">\n';
+    const conn = (h) => (C.policy(h).split(';').map(x => x.trim()).find(x => x.startsWith('connect-src ')) || '');
+    const plain = conn(base);
+    for (const k of Object.keys(C.LOCAL_CONNECT)) {
+      t('印 ' + k + ' の画面は ' + C.LOCAL_CONNECT[k] + ' だけを足す', conn(base + '<meta name="su-csp-connect" content="' + k + '">') === plain + ' ' + C.LOCAL_CONNECT[k]);
+    }
+    t('知らない値の印は何も足さない', conn(base + '<meta name="su-csp-connect" content="local-other">') === plain && conn(base + '<meta name="su-csp-connect" content="">') === plain && conn(base + '<meta name="su-csp-connect" content="toString">') === plain);
+    t('印の無い画面は何も足さない', !/127\.0\.0\.1/.test(plain));
+    const marked = C.PAGES.filter(p => /<meta name="su-csp-connect" content="local-shiageban">/.test(fs.readFileSync(path.join(ROOT, p), 'utf8'))).sort();
+    t('仕上げ番の印は入居申込・調整と採用管理だけ', JSON.stringify(marked) === JSON.stringify(['admission-flow.html', 'ats.html']), marked);
+    const minutes = C.PAGES.filter(p => /<meta name="su-csp-connect" content="local-minutes">/.test(fs.readFileSync(path.join(ROOT, p), 'utf8')));
+    t('議事録の受け口の印は担当者会議の記録だけ', JSON.stringify(minutes) === JSON.stringify(['care-meeting.html']), minutes);
+  }
 
   console.log('\n— 5. 配信で作る3画面 —');
   for (const p of C.DEPLOY_BUILT) {
