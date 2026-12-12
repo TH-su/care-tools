@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+URtT+1ikzMtKjLsoM96IaipikqIA42MTWCaBzdkl/Y='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-BrL/YXfNe2wd+Mus/H/zNqZmu8pjoEP85jAEsRz7t1E='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -478,8 +478,11 @@ table.shgrid textarea.shin { resize: vertical; min-height: 3em; }
 /* 段階ごとの集計（経路別）の箱（2026-12-12 本人指示・集計の画面の中だけ） */
 .akp-tool { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 6px; }
 .akp-tool label { font-size: 0.8125rem; font-weight: 700; color: var(--g7); }
-.akp-tool select, .akp-tool input[type="date"] { font: inherit; font-size: 0.875rem; min-height: 36px; padding: 4px 8px; border: 1px solid var(--g3); border-radius: 8px; background: #fff; color: var(--g9); }
-.akp-range { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.akp-tool select, .akp-range .dtin { font: inherit; font-size: 0.875rem; min-height: 36px; padding: 4px 8px; border: 1px solid var(--g3); border-radius: 8px; background: #fff; color: var(--g9); }
+.akp-range { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; }
+.akp-range .akp-d { display: inline-block; width: 13.5em; max-width: 100%; }
+.akp-range .akp-sep { line-height: 44px; }
+.akp-range .dtin.bad { border-color: var(--err); background: #fdecea; }
 .akp-range[hidden] { display: none !important; }
 .akp-per { margin: 0 0 8px; font-size: 0.8125rem; color: var(--g8); font-weight: 700; }
 .akp-wrap { overflow-x: auto; margin: 0 0 10px; }
@@ -493,7 +496,7 @@ table.shgrid textarea.shin { resize: vertical; min-height: 3em; }
 .akp-tbl tr.akp-tot th, .akp-tbl tr.akp-tot td { background: var(--g1); font-weight: 700; }
 .akp-notes { margin: 4px 0 0; padding-left: 1.2em; font-size: 0.75rem; color: var(--g7); line-height: 1.5; }
 @media screen and (max-width: 899px) {
-  .akp-tool select, .akp-tool input[type="date"] { min-height: 44px; font-size: 1rem; }
+  .akp-tool select, .akp-range .dtin { min-height: 44px; font-size: 1rem; }
 }
 #printKpi { display: none; color: #000; }
 #printKpi .pk-hd { display: flex; align-items: flex-end; gap: 8px; margin: 0 0 2mm; }
@@ -756,7 +759,6 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
           <option value="custom">期間を指定</option>
         </select>
         <span class="akp-range" id="akpRange" hidden>
-          <input id="akpFrom" type="date" aria-label="期間の始めの日">〜<input id="akpTo" type="date" aria-label="期間の終わりの日">
         </span>
         <button class="btn sm" id="akpPrint" type="button">🖨️ この集計を印刷</button>
       </div>
@@ -5896,6 +5898,16 @@ function akpPrefill_() {
   if (!r0.ok) return;
   akpFromV = r0.from; akpToV = r0.to;
   $('akpFrom').value = akpFromV; $('akpTo').value = akpToV;
+  normalizeDateInput($('akpFrom')); normalizeDateInput($('akpTo'));
+}
+/* 日付の2つの欄を読む。和暦・区切り違いでも西暦に直し（ほかの日付の欄と同じ部品）、読めない欄があれば数え直さない（打った値は消さない） */
+function akpSyncDates_() {
+  var f = $('akpFrom'), t = $('akpTo');
+  if (!f || !t) return;
+  var okF = normalizeDateInput(f), okT = normalizeDateInput(t);
+  if (!okF || !okT) return;
+  akpFromV = f.value; akpToV = t.value;
+  renderKpiFunnel();
 }
 function renderKpiFunnel() {
   var out = $('akpOut'), per = $('akpPer');
@@ -5959,6 +5971,9 @@ function printKpi() {
 (function () {
   var sel = $('akpPeriod');
   if (!sel) return;
+  /* 期間を指定する日付の欄は、ほかの日付の欄と同じ部品で組む（和暦でも打てる・カレンダーからも選べる） */
+  $('akpRange').innerHTML = '<span class="akp-d">' + dateCellHtml('akpFrom', 'aria-label="期間の始めの日"', '', '期間の始めの日') + '</span>' +
+    '<span class="akp-sep">〜</span><span class="akp-d">' + dateCellHtml('akpTo', 'aria-label="期間の終わりの日"', '', '期間の終わりの日') + '</span>';
   sel.value = akpLoad_();
   if (sel.value === 'custom') akpPrefill_();
   sel.addEventListener('change', function () {
@@ -5966,8 +5981,16 @@ function printKpi() {
     if (sel.value === 'custom') akpPrefill_();
     renderKpiFunnel();
   });
-  $('akpFrom').addEventListener('change', function () { akpFromV = $('akpFrom').value; renderKpiFunnel(); });
-  $('akpTo').addEventListener('change', function () { akpToV = $('akpTo').value; renderKpiFunnel(); });
+  $('akpRange').addEventListener('change', function (e) {
+    var pk = e.target;
+    /* カレンダーで選んだ時は、文字の欄へ先に写してから読む（document 側の写しより先に届くため） */
+    if (pk && pk.classList && pk.classList.contains('dpk')) {
+      var el = pk.parentNode.querySelector('.dtin');
+      if (!el || !pk.value) return;
+      el.value = pk.value;
+    }
+    akpSyncDates_();
+  });
   $('akpPrint').addEventListener('click', printKpi);
 })();
 function renderKpi() {

@@ -156,7 +156,9 @@ console.log('H 画面');
 {
   t('部品を読む（版の印つき）', /<script src="admission-kpi-calc\.js\?v=\d{4}-\d{2}-\d{2}(\.\d+)?"><\/script>/.test(html));
   t('紙の見出しの部品を読む', /<script src="su-print\.js\?v=[^"]+"><\/script>/.test(html) && /<link rel="stylesheet" href="su-print\.css\?v=[^"]+">/.test(html));
-  t('集計の画面に期間の選び方・指定の日・印刷のボタンがある', /id="akpPeriod"/.test(html) && /id="akpFrom"[^>]*type="date"|type="date"[^>]*id="akpFrom"/.test(html) && /id="akpTo"/.test(html) && /id="akpPrint"/.test(html));
+  t('集計の画面に期間の選び方・指定の日・印刷のボタンがある', /id="akpPeriod"/.test(html) && /dateCellHtml\('akpFrom'/.test(html) && /dateCellHtml\('akpTo'/.test(html) && /id="akpPrint"/.test(html));
+  /* 期間の日付の欄は、ほかの日付の欄と同じ部品（dateCellHtml・文字の欄＋カレンダー）で組む。type="date" を直書きすると和暦を打てない（反証: 非公開の admission_flow_test 2026-12-12） */
+  t('期間の日付の欄に type="date" を直書きしない（和暦でも打てる部品で組む）', !/id="akp(From|To)"[^>]*type="date"|type="date"[^>]*id="akp(From|To)"/.test(html) && /function akpSyncDates_\(\)[\s\S]*?normalizeDateInput/.test(html));
   t('期間の選び方は決まった値だけ', ['m0', 'm1', 'm3', 'm6', 'fy', 'custom'].every((k) => new RegExp('<option value="' + k + '"').test(html)));
   t('紙の箱があり、印刷の時だけ出る', /<div id="printKpi"><\/div>/.test(html) && /#printKpi\.on \{ display: block !important; \}/.test(html));
   const fn = (html.match(/function renderKpiFunnel\(\)[\s\S]*?\n\}\n/) || [''])[0];
