@@ -57,6 +57,8 @@ export function seed() {
         bought_on: '2025-06-01', price: 88000, vendor_id: 'v-1', warranty_until: '2027-05-31', cycle_months: 6, next_due: null, status: 'active', note: '', extra: {}, rev: 1 },
       { id: 'a-2', tenant_id: T, kind: 'facility', place_key: 'room:201', place_name: '201', category: 'furniture', name: '見本ベッド', status: 'active', cycle_months: null, extra: {}, rev: 1 },
       { id: 'a-3', tenant_id: T, kind: 'visit', place_key: 'place:p-1', place_name: '見本の車', category: 'vehicle', name: '見本の軽自動車', status: 'active', cycle_months: 12, bought_on: '2025-01-15', extra: {}, rev: 1 },
+      /* 年間の計画の紙の材料（2026-12-12）: 2025年度の中に点検の予定（2月・3月）と更新の目安（購入日＋空調の13年＝2026-03-01）が来る架空の設備 */
+      { id: 'a-4', tenant_id: T, kind: 'facility', place_key: 'room:202', place_name: '202', category: 'aircon', name: '見本の古いエアコン', status: 'active', cycle_months: 1, next_due: '2026-02-20', bought_on: '2013-03-01', price: 120000, extra: {}, rev: 1 },
     ],
     events: [
       { id: 'e-1', tenant_id: T, asset_id: 'a-1', place_key: 'room:101', etype: 'cleaning', found_on: null, requested_on: '2025-11-20', handled_on: '2025-12-01', done_on: '2025-12-01',

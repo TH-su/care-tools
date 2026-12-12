@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-BaMxfT+rPM5YEMoV4jVbc+xSd4ISL7RHu5wvk1E9RBA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-M4ng2ePu14RFnfyse9oCWXdtAsj8uwE8fvGT2fueYBc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
@@ -140,17 +140,20 @@ h3{font-size:1.0625rem; margin:14px 0 6px}
 /* 年間の計画（2026-12-12）: 月ごとの表は横に流す（幅が足りない時は横に送る）・名前の並びは小さな箇条 */
 .yp-wrap .yp-t{min-width:960px}
 .yp-t tbody th{background:var(--g1); text-align:left; white-space:normal; font-weight:700}
-.yp-wrap .yp-t thead th:first-child,.yp-wrap .yp-t tbody th{min-width:9em}
-.yp-t td.yp-names{min-width:4.5em; font-size:0.875rem; line-height:1.45}
+.yp-wrap .yp-t thead th:first-child,.yp-wrap .yp-t tbody th{min-width:9.5em}
+.yp-t td.yp-names{min-width:4.5em; font-size:0.9375rem; line-height:1.45}
 .yp-t tr.yp-strong td{font-weight:700}
-.yp-t .sub{display:block; color:var(--g7); font-size:0.8125rem}
+.tbl.yp-t .sub{display:block; color:var(--g7); font-size:0.9375rem}
 .yp-ul{margin:0; padding:0; list-style:none}
 .yp-ul li{margin:0 0 2px}
 .yp-pre{white-space:pre-wrap}
 .lf-list{display:grid; gap:8px}
 .lf{margin:0; padding:6px 10px 8px; border:1px solid var(--g3); border-radius:10px}
 .lf legend{font-weight:700; padding:0 4px}
-@media (max-width:899px){ .yp-wrap .yp-t{min-width:0} .yp-t tbody th{display:block; white-space:normal; border:0} }
+#yp-fy{min-width:19em}
+@media (min-width:900px){ .lf .fgrid{grid-template-columns:9em minmax(0,1fr)} }
+/* iPhone・iPad 縦は値の無い月（0円・—）を出さず、値のある月だけを並べる（縦に長くなりすぎるため・PC と紙は全部の月） */
+@media (max-width:899px){ .yp-wrap .yp-t{min-width:0} .yp-t tbody th{display:block; white-space:normal; border:0} .yp-t td.yp-zero{display:none} }
 tr.over td{background:var(--ng-l)}
 tr.soon td{background:var(--warn-bg)}
 
@@ -1095,7 +1098,11 @@ function ypMonthCell_(r,m,names){
     var list=r.cell(m);
     if(!list.length) return '—';
     if(!names) return s_(list.length)+'件';
-    return h_('ul',{'class':'yp-ul'},list.map(function(x){ return h_('li',null,ypDay_(x.date)+' '+s_(ypItemName_(x))); }));
+    /* 紙は1か月に名前を cap 件まで出し、残りは「ほか n件」（設備が多いと月の表が1枚に収まらないため・画面は全部出す） */
+    var cap=typeof names==='number'?names:list.length;
+    var lis=list.slice(0,cap).map(function(x){ return h_('li',null,ypDay_(x.date)+' '+s_(ypItemName_(x))); });
+    if(list.length>cap) lis.push(h_('li',null,'ほか '+s_(list.length-cap)+'件'));
+    return h_('ul',{'class':'yp-ul'},lis);
   }
   var v=r.key==='diff'?m.act-m.est:m[r.key];
   var out=[ypYen_(v,r.diff)];
@@ -1109,7 +1116,8 @@ function ypMonthTable_(P,names,cls){
     h_('thead',null,h_('tr',null,[h_('th',{scope:'col'},'項目')].concat(P.months.map(function(m){ return h_('th',{scope:'col','class':'num'},s_(m.month)+'月'); }),h_('th',{scope:'col','class':'num'},'合計')))),
     h_('tbody',null,rows.map(function(r){
       return h_('tr',{'class':r.strong?'yp-strong':r.diff?'yp-diff':null},[h_('th',{scope:'row'},s_(r.label))].concat(
-        P.months.map(function(m){ return h_('td',{'data-label':s_(m.month)+'月','class':r.cell&&names?'yp-names':'num'},ypMonthCell_(r,m,names)); }),
+        P.months.map(function(m){ var z=r.cell?!r.cell(m).length:!(r.key==='diff'?m.act-m.est:m[r.key])&&!(r.key==='estInspect'&&m.noPrice);
+          return h_('td',{'data-label':s_(m.month)+'月','class':(r.cell&&names?'yp-names':'num')+(z?' yp-zero':'')},ypMonthCell_(r,m,names)); }),
         h_('td',{'data-label':'合計','class':'num'},r.yen?ypYen_(r.total,r.diff):s_(r.total))));
     }))]);
 }
@@ -1121,14 +1129,17 @@ function ypRenewTable_(P,cls,print){
     h_('tbody',null,P.renew.map(function(x){
       var a=byId_(data.assets,x.asset_id)||{};
       var tag=print?ypRenewStatus_(x.status):h_('span',{'class':'tag '+(x.status==='over'?'over':x.status==='this'?'soon':'okk')},ypRenewStatus_(x.status));
-      return h_('tr',{'class':print?null:x.status==='over'?'over':x.status==='this'?'soon':null},[td_('設備',s_(a.name||'（見つからない設備）')),td_('種類',s_(catLabel_(a.category))),td_('場所',s_(placeName_(a.place_key))),
+      /* 行の色は過ぎている行だけ（黄の帯は見込み 0円の知らせと同じ色なので、この年度の行には付けない・札の文字で分かる） */
+      return h_('tr',{'class':print?null:x.status==='over'?'over':null},[td_('設備',s_(a.name||'（見つからない設備）')),td_('種類',s_(catLabel_(a.category))),td_('場所',s_(placeName_(a.place_key))),
         td_('購入日',s_(a.bought_on||'')),td_('耐用年数',s_(x.years)+'年','num'),td_('更新の目安',s_(x.until)),td_('購入金額',x.price?yen_(x.price):'—','num'),td_('時期',tag),
         td_('根拠の資料',x.basis?s_(x.basis):h_('span',{'class':'muted'},'（書いていません）'),'yp-pre')]);
     }))]);
 }
-function ypNotes_(P){
+function ypNotes_(P,cap){
   var out=[];
-  if(P.carry.length) out.push('年度の始まりより前の予定日のまま、まだ対応の記録が無い予定が '+P.carry.length+'件あります（'+P.carry.map(function(x){ return ypItemName_(x)+' '+x.due; }).join('・')+'）。');
+  /* cap: 紙は名前を cap 件まで（残りは「ほか n件」）。画面は全部 */
+  var cl=typeof cap==='number'?P.carry.slice(0,cap):P.carry;
+  if(P.carry.length) out.push('年度の始まりより前の予定日のまま、まだ対応の記録が無い予定が '+P.carry.length+'件あります（'+cl.map(function(x){ return ypItemName_(x)+' '+x.due; }).join('・')+(P.carry.length>cl.length?'・ほか '+(P.carry.length-cl.length)+'件':'')+'）。');
   if(P.total.overPrice) out.push('耐用年数を過ぎている設備の購入金額 '+yen_(P.total.overPrice)+' は、月の見込みに入れていません。');
   if(P.noBought) out.push('耐用年数を決めた種類で購入日の無い設備が '+P.noBought+'台あり、更新の目安を出せません。');
   if(P.total.noPrice) out.push('点検・清掃の予定のうち '+P.total.noPrice+'件は、前の点検・清掃の金額が無いため見込みを 0円にしています。');
@@ -1163,8 +1174,8 @@ function ypPrintDom_(){
   if(!P) return h_('div',{'class':'ep'},h_('p',{'class':'ep-none'},'年度を選び直してください。'));
   var kids=[h_('div',{'class':'ep-h su-print-head-host'},[h_('span',{'class':'ep-title'},'設備の年間の計画'),h_('span',{'class':'su-print-head su-print-head-abs ep-fac','data-su-print-head':'name date'})]),
     h_('p',{'class':'ep-cond'},s_(P.fy)+'年度（'+s_(P.start)+'〜'+s_(P.end)+'）　事業所：'+(ypKind?s_(officeName_(ypKind)):'全部')+'　見込み '+s_(yen_(P.total.est))+'・実績 '+s_(yen_(P.total.act))+'（'+s_(P.total.actCount)+'件）・税込')];
-  kids.push(ypMonthTable_(P,true,'ep-t yp-pt'));
-  ypNotes_(P).forEach(function(t){ kids.push(h_('p',{'class':'yp-pn'},'※'+s_(t))); });
+  kids.push(ypMonthTable_(P,4,'ep-t yp-pt'));
+  ypNotes_(P,8).forEach(function(t){ kids.push(h_('p',{'class':'yp-pn'},'※'+s_(t))); });
   if(ypLifeReady_()&&Object.keys(keep.life).length){
     kids.push(P.renew.length?ypRenewTable_(P,'ep-t yp-prt',true):h_('p',{'class':'yp-pn'},'更新が近い設備（購入日＋耐用年数）：この年度と来年度に目安が来る設備・過ぎている設備はありません。'));
     if(P.noLife.length) kids.push(h_('p',{'class':'yp-pn'},'※耐用年数を決めていない種類：'+s_(P.noLife.map(catLabel_).join('・'))));
