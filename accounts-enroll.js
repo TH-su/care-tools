@@ -235,7 +235,9 @@
   async function revoke(r, btn, again) {
     var name = (r.deviceLabel ? r.deviceLabel + '（' : '') + (r.label || mail(r.email)) + (r.deviceLabel ? '）' : '');
     var q = isLogin(r.state)
-      ? name + ' の端末のログインを取り消しますか？\n\nその端末はその場で何も見られなくなります。使い続けるには、もう一度 QR を読むか Google でログインします。'
+      ? name + ' の端末のログインを取り消しますか？\n\nその端末はその場で何も見られなくなります。' + (window.SUNoEmail && window.SUNoEmail.is(r.email)
+          ? '使い続けるには、もう一度 QR を出して読んでもらいます（Google のアカウントが無い人なので、Google では入れません）。'
+          : '使い続けるには、もう一度 QR を読むか Google でログインします。')
       : name + ' 用に出した QR を取り消しますか？';
     if (!(await window.SUDialog.confirm(q))) return;
     /* 画面の中の窓は答えを待つ間も画面が動く。窓の間にその QR が端末で読まれると、聞いた文（QR を取り消す）と効き目（端末のログインを取り消す）がずれる。

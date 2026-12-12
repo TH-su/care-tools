@@ -47,11 +47,15 @@
     m.className = 'msg ' + (kind || 'ng');
     m.textContent = text || '';
   }
+  // Google のアカウントが無い現場の職員の代わりの住所（accounts-noemail.js と同じ形・この画面は部品を読まない・2026-12-12）
+  function noMail(e) { return typeof e === 'string' && /^f-[a-z0-9]{12}@noemail\.invalid$/.test(e.trim().toLowerCase()); }
   function fill(view, st) {
+    var nm = $('denied-noemail');
+    if (nm && view === 'denied') nm.hidden = !noMail(st.email);
     var root = $('v-' + view);
     root.querySelectorAll('[data-f]').forEach(function (el) {
       var k = el.getAttribute('data-f');
-      if (k === 'email') el.textContent = st.email || '';
+      if (k === 'email') el.textContent = noMail(st.email) ? 'Google なし（招待の QR で入った人）' : (st.email || '');
       if (k === 'message') el.textContent = st.message || '';
       if (k === 'role') { el.textContent = st.roleLabel || ''; el.className = 'pill ' + (st.role || ''); }
       if (k === 'how') el.textContent = howText(st);

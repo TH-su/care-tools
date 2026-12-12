@@ -113,7 +113,9 @@ if (!window.SUDialog) window.SUDialog = {
     return li;
   }
 
+  var lastList = [];
   function render(list) {
+    lastList = list || [];
     var on = list.filter(function (a) { return a.is_active; });
     var off = list.filter(function (a) { return !a.is_active; });
     $('list-on').replaceChildren.apply($('list-on'), on.map(row));
@@ -155,7 +157,7 @@ if (!window.SUDialog) window.SUDialog = {
 
   async function setActive(a, on, btn) {
     var name = a.label || NE.show(a.email);
-    var q = on ? name + ' を再開しますか？（また使えるようになります）'
+    var q = on ? name + ' を再開しますか？（また使えるようになります）' + (NE.is(a.email) ? '\n\nGoogle のアカウントが無い人は、止めた時に端末の登録が取り消されています。再開した後、下の「端末登録の QR」で招待の QR を出し直してください。' : '')
                : name + ' を停止しますか？\n\n停止すると、その人はその場で何も見られなくなります（あとで再開できます）。';
     if (!(await window.SUDialog.confirm(q))) return;
     msg('');
@@ -181,8 +183,9 @@ if (!window.SUDialog) window.SUDialog = {
     $('f-role').disabled = on;
   }
   if ($('f-noemail')) {
-    if (!window.SUNoEmail) $('f-noemail').disabled = true;   // 部品が読めない時は選ばせない
+    if (!window.SUNoEmail) { $('f-noemail').checked = false; $('f-noemail').disabled = true; }   // 部品が読めない時は選ばせない
     $('f-noemail').addEventListener('change', noMailUi);
+    noMailUi();   // ブラウザが印の状態だけを戻した時も、見た目と送る中身をそろえる
   }
 
   $('b-add').addEventListener('click', async function () {
@@ -196,6 +199,10 @@ if (!window.SUDialog) window.SUDialog = {
     if (!label) { msg('名前（メモ）を入れてください。一覧で見分けるために使います。'); $('f-label').focus(); return; }
     var q = noMail ? label + ' を「現場」（Google のアカウントなし）として追加しますか？'
                    : email + '（' + label + '）を「' + ROLE[role] + '」として追加しますか？';
+    // Google なしは押すたびに別の住所になるので、同じ名前（メモ）の Google なしの行があれば先に知らせる（二重に足さない）
+    if (noMail && lastList.some(function (a) { return NE.is(a.email) && a.label === label; })) {
+      q += '\n\n同じ名前（メモ）の「Google なし」の人がすでにいます。同じ人を2回足していないか確かめてください（別の人なら、名前（メモ）を見分けられるように変えてください）。';
+    }
     if (role === 'admin') q += '\n\n管理者はこの画面も使えるようになります。初めてのログインで2段階認証の登録が必要です。';
     if (!(await window.SUDialog.confirm(q))) return;
     msg('');
@@ -211,7 +218,7 @@ if (!window.SUDialog) window.SUDialog = {
       email = NE.make();
     }
     btn.disabled = false;
-    if (r.error) { msg(friendly(r.error)); return; }
+    if (r.error) { msg(noMail && r.error.code === '23505' ? '追加できませんでした。もう一度「追加する」を押してください。' : friendly(r.error)); return; }
     $('f-email').value = '';
     $('f-label').value = '';
     $('f-role').value = 'field';
@@ -229,6 +236,7 @@ if (!window.SUDialog) window.SUDialog = {
       Promise.resolve(window.SUAccountsEnroll.refresh()).then(function () {
         // 足した人を QR の欄で選んでおく（候補にある時だけ・選ぶだけで QR は出さない）
         var s = $('en-acct');
+        if ($('en-qr') && !$('en-qr').hidden) return;   // 別の人の QR を出している間は選択を変えない（選択と QR が別の人を指さないように）
         if (s && s.querySelector && s.querySelector('option[value="' + added.replace(/[^a-z0-9@._+-]/g, '') + '"]')) {
           s.value = added;
           try { s.dispatchEvent(new Event('change')); } catch (_) { /* 古い端末では選ぶだけ */ }

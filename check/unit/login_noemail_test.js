@@ -66,6 +66,8 @@ function runAccounts(rows, opts) {
   const els = {};
   ACC_IDS.forEach((i) => { els[i] = mkEl(i); });
   els['f-noemail-hint'].hidden = true;
+  els['en-qr'] = mkEl('en-qr'); els['en-qr'].hidden = !opts.qrShown;
+  if (opts.restoredCheck) els['f-noemail'].checked = true;
   els['f-role'].value = 'field';
   ['field', 'office', 'admin'].forEach((k) => { const o = mkEl('', 'option'); o.value = k; els['f-role'].children.push(o); });
   const inserts = [], updates = [];
@@ -137,7 +139,8 @@ function runAccounts(rows, opts) {
     t('accounts.js の EMAIL_RE はこの試験の形と同じ', read('accounts.js').includes("var EMAIL_RE = /^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$/;"));
     t('見分け: 作った形だけを Google なしとみる（大文字でも）', NE.is(FAKE) && NE.is(FAKE.toUpperCase()) && !NE.is('someone@example.invalid')
       && !NE.is('x@noemail.invalid') && !NE.is(null) && !NE.is(123));
-    t('画面の文字: Google なしは札・ほかはそのまま・空は空', NE.show(FAKE) === 'Google なし（招待の QR で入る）' && NE.show('a@example.invalid') === 'a@example.invalid' && NE.show(null) === '');
+    t('画面の文字: Google なしは札と見分けの印（f- の後ろ12文字）・ほかはそのまま・空は空', NE.show(FAKE) === 'Google なし（招待の QR で入る）・見分け abcdefghjkmn' && NE.mark(FAKE) === 'abcdefghjkmn' && NE.mark('a@example.invalid') === ''
+      && NE.show('a@example.invalid') === 'a@example.invalid' && NE.show(null) === '');
     t('乱数を作れない端末では null（決まった住所を作らない）', loadNoEmail(undefined).make() === null);
     const src = read('accounts-noemail.js');
     t('Math.random を使わない（暗号の乱数だけ）', !/Math\.random/.test(src.replace(/\/\*[\s\S]*?\*\//g, '')));
@@ -202,6 +205,40 @@ function runAccounts(rows, opts) {
     r.els['b-add'].click(); await settle();
     t('印なしで代わりの住所の形を打っても追加しない', r.inserts.length === 0 && /印を付けて/.test(r.els.msg.textContent), r.els.msg.textContent);
 
+    // 別の人の QR を出している間は選び直さない
+    r = runAccounts(base, { qrShown: true });
+    await settle();
+    r.els['en-acct'].value = 'staff-c@example.invalid';
+    r.els['f-noemail'].checked = true; r.els['f-noemail'].fire('change');
+    r.els['f-label'].value = '職員H';
+    r.els['b-add'].click(); await settle();
+    t('別の人の QR を出している間は、足した人を自動で選ばない', r.inserts.length === 1 && r.els['en-acct'].value === 'staff-c@example.invalid', r.els['en-acct'].value);
+
+    // 同じ名前の Google なしの行がある時は窓で知らせる
+    r = runAccounts(base);
+    let asked = '';
+    r.ctx.SUDialog.confirm = async (q) => { asked = q; return true; };
+    await settle();
+    r.els['f-noemail'].checked = true; r.els['f-noemail'].fire('change');
+    r.els['f-label'].value = '職員B';
+    r.els['b-add'].click(); await settle();
+    t('同じ名前（メモ）の Google なしの人がいる時は、追加の窓で先に知らせる', /同じ名前（メモ）の「Google なし」の人がすでにいます/.test(asked), asked);
+
+    // ブラウザが印の状態だけを戻した時
+    r = runAccounts(base, { restoredCheck: true });
+    await settle();
+    t('起動時に印が付いていれば、見た目（メールの欄・役割）も合わせる', r.els['f-email-box'].hidden && r.els['f-role'].disabled && r.els['f-role'].value === 'field');
+
+    // 再開の窓
+    const off = base.map((a) => a.label === '職員B' ? Object.assign({}, a, { is_active: false }) : a);
+    r = runAccounts(off);
+    asked = '';
+    r.ctx.SUDialog.confirm = async (q) => { asked = q; return false; };
+    await settle();
+    const rowOff = r.els['list-off'].children.find((li) => textOf(li).includes('職員B'));
+    allEls(rowOff).find((e) => e.tag === 'button').click(); await settle();
+    t('Google なしの人の再開の窓は、招待の QR を出し直すと書く', /招待の QR を出し直して/.test(asked), asked);
+
     // ふつうの追加は今までどおり
     r = runAccounts(base);
     await settle();
@@ -228,6 +265,7 @@ function runAccounts(rows, opts) {
     t('QR の欄: 一覧・登録した端末・取り消しの窓で住所を札に置き換える（mail）',
       /function mail\(e\) \{ return window\.SUNoEmail \? window\.SUNoEmail\.show\(e\)/.test(en)
       && (en.match(/mail\(r\.email\)/g) || []).length >= 4, (en.match(/mail\(r\.email\)/g) || []).length);
+    t('QR の欄: Google なしの人の端末を取り消す窓は、Google で入る道を書かない', /Google のアカウントが無い人なので、Google では入れません/.test(en));
     t('QR の欄: 住所をそのまま画面の文字に入れる所が残っていない',
       !/el\('div', 'em', r\.email\)/.test(en) && !/' ・ ' \+ r\.email\)/.test(en) && !/\(r\.label \|\| r\.email\)/.test(en));
     // 記録の who を動かす
@@ -238,12 +276,37 @@ function runAccounts(rows, opts) {
     const ctx = { window: { SUNoEmail: loadNoEmail(webCrypto) } };
     vm.createContext(ctx);
     vm.runInContext('who = ' + hs.slice(h, i + 1), ctx);
-    t('記録: Google なしの人は札で出す', ctx.who('職員B', FAKE) === '職員B（Google なし（招待の QR で入る））' && ctx.who('', FAKE) === 'Google なし（招待の QR で入る）');
+    t('記録: Google なしの人は札で出す', ctx.who('職員B', FAKE) === '職員B（Google なし（招待の QR で入る）・見分け abcdefghjkmn）' && !/noemail/.test(ctx.who('', FAKE)));
     t('記録: ふつうの人は今までどおり', ctx.who('職員C', 'staff-c@example.invalid') === '職員C（staff-c@example.invalid）');
+  }
+
+  group('3b. アプリの使える人');
+  {
+    const aa = read('app-access.js');
+    t('アプリの使える人: 行の名前・窓の見出し・読み上げの名前で住所を札にする', /function mail\(e\) \{ return window\.SUNoEmail \? window\.SUNoEmail\.show\(e\)/.test(aa)
+      && /el\('span', 'em', mail\(a\.email\)\)/.test(aa) && (aa.match(/who\.label \|\| mail\(who\.email\)/g) || []).length === 2 && !/who\.label \|\| who\.email/.test(aa));
+    const ah2 = read('app-access.html');
+    t('アプリの使える人: 部品を本体より前に読む', ah2.indexOf('<script src="accounts-noemail.js') > 0 && ah2.indexOf('<script src="accounts-noemail.js') < ah2.indexOf('<script src="app-access.js'));
   }
 
   group('4. ログイン');
   {
+    {
+      const L = read('login.js');
+      const cut = (name) => { const h = L.indexOf('function ' + name + '('); let i = L.indexOf('{', h), d = 0; for (; i < L.length; i++) { if (L[i] === '{') d++; else if (L[i] === '}') { d--; if (d === 0) break; } } return L.slice(h, i + 1); };
+      const mk = (f) => ({ textContent: '', className: '', getAttribute: () => f });
+      const emailEl = mk('email');
+      const note = { hidden: true };
+      const c = { $: (id) => (id === 'denied-noemail' ? note : { querySelectorAll: () => [emailEl] }), howText: () => '' };
+      vm.createContext(c);
+      vm.runInContext(cut('noMail') + '\n' + cut('fill'), c);
+      c.fill('denied', { email: FAKE });
+      t('ログインの画面: 住所を出さず「Google なし」と出し、断りの画面に招待の QR の案内を出す', emailEl.textContent === 'Google なし（招待の QR で入った人）' && note.hidden === false, [emailEl.textContent, note.hidden]);
+      c.fill('denied', { email: 'staff-c@example.invalid' });
+      t('ログインの画面: ふつうのアカウントは今までどおり（案内は隠す）', emailEl.textContent === 'staff-c@example.invalid' && note.hidden === true);
+      t('ログインの画面: 判定の形は部品と同じ', L.includes('/^f-[a-z0-9]{12}@noemail\\.invalid$/') && read('accounts-noemail.js').includes('/^f-[a-z0-9]{12}@noemail\\.invalid$/'));
+      t('ログインの画面: 断りの画面の案内は初め隠す', /<p class="msg warn" id="denied-noemail" hidden>/.test(read('login.html')));
+    }
     const LOGIN = read('login.js');
     const h = LOGIN.indexOf('function officeMfa(');
     let i = LOGIN.indexOf('{', h), d = 0;
@@ -280,7 +343,7 @@ function runAccounts(rows, opts) {
     t('決まりの文書: paths に画面と部品と試験', /- "login\*"/.test(rule) && /- "accounts-noemail\.js"/.test(rule) && /check\/unit\/login_noemail_test\.js/.test(rule));
     t('決まりの文書: .invalid だけ・現場だけ・2段階認証の要る画面は使えない', /\.invalid/.test(rule) && /現場」だけ/.test(rule) && /2段階認証の要る画面/.test(rule));
     t('CLAUDE.md の索引に決まりの文書', /`\.claude\/rules\/login\.md`/.test(read('CLAUDE.md')));
-    t('使い方の「使える人の管理」に Google なしの足し方', /Google のアカウントが無い現場の職員は、<span class="key">Google のアカウントが無い<\/span> に印を付けて追加/.test(read('help.html')));
+    t('使い方の「使える人の管理」に Google なしの足し方', /Google のアカウントが無い現場の職員も「Google のアカウントが無い」に印を付けて足せ、招待の QR で本人のスマホから入ってもらいます。/.test(read('help.html')));
     const acc = read('accounts.js');
     t('accounts.js: console を足さない・端末に残さない', !/console\./.test(acc) && !/localStorage|sessionStorage/.test(acc));
   }

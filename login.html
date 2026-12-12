@@ -16,7 +16,7 @@
 <link rel="preload" as="script" href="su-auth.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-mfa-self.js?v=2026-12-08">
 <link rel="preload" as="script" href="login-invite.js?v=2026-12-09">
-<link rel="preload" as="script" href="login.js?v=2026-12-09">
+<link rel="preload" as="script" href="login.js?v=2026-12-12">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <!-- /su-preload -->
 <title>ログイン</title>
@@ -76,6 +76,7 @@
     <dl class="who"><dt>アカウント</dt><dd data-f="email"></dd></dl>
     <p>登録されていない、止められている、またはこのログイン方法では使えないアカウントです。
       別のアカウントでログインし直すか、管理者に確認してください。</p>
+    <p class="msg warn" id="denied-noemail" hidden>Google のアカウントが無い方は、Google ではログインできません。管理者に「招待の QR」を出し直してもらい、このスマホのカメラで読んでください。</p>
     <div class="acts">
       <button type="button" class="btn pri" data-act="switch">別のアカウントでログイン</button>
     </div>
@@ -243,7 +244,7 @@
 <script src="su-auth.js?v=2026-11-21"></script>
 <script src="su-mfa-self.js?v=2026-12-08"></script>
 <script src="login-invite.js?v=2026-12-09"></script>
-<script src="login.js?v=2026-12-09"></script>
+<script src="login.js?v=2026-12-12"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>
 </body>
 </html>
