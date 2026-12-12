@@ -130,6 +130,8 @@
       model.secs.forEach(function (s) { s.tiles.forEach(function (t) { if (model.hide[r[0]][t.href]) list.push(t.href); }); });
       // よく使うを出さない役割（固定の並び）は予約の鍵を持ち回る（ボタンではないので上の一覧には出ない・2026-12-08 本人指示）
       if (model.hide[r[0]][SUMenu.FREQ_OFF]) list.push(SUMenu.FREQ_OFF);
+      // 今日やることの押されることの少ない札を「ほか」にまとめる役割も予約の鍵を持ち回る（2026-12-12 本人指示）
+      if (model.hide[r[0]][SUMenu.TODAY_LOW]) list.push(SUMenu.TODAY_LOW);
       hide[r[0]] = list;
     });
     var cfg = { ver: 1, secs: model.secs.map(function (s) { return s.id; }), order: order, hide: hide };
@@ -572,6 +574,7 @@
     drawAddCard();
     syncBall();
     syncFreq();
+    syncTdLow();
     refreshState();
     if (focusKey) {
       // 動かしたボタンへ手元を戻す（端まで行って押せなくなった時は、反対向きのボタンへ）
@@ -621,6 +624,69 @@
       refreshState();
     });
   })();
+  // 今日やること（2026-12-12 本人指示）。チェックあり＝押されることの少ない札を「ほか」にまとめる＝hide[役割] に予約の鍵（SUMenu.TODAY_LOW）
+  function tdBoxes() { return document.querySelectorAll('#tdlow-card input[name="tdlow"]'); }
+  function syncTdLow() {
+    var bs = tdBoxes();
+    for (var i = 0; i < bs.length; i++) {
+      var h = model && model.hide[bs[i].value];
+      bs[i].checked = !!(h && h[SUMenu.TODAY_LOW]);
+      bs[i].disabled = busy || !model;
+    }
+  }
+  (function () {
+    var bs = tdBoxes();
+    for (var i = 0; i < bs.length; i++) bs[i].addEventListener('change', function (e) {
+      var h = model && model.hide[e.target.value];
+      if (!h) return;
+      if (e.target.checked) h[SUMenu.TODAY_LOW] = 1; else delete h[SUMenu.TODAY_LOW];
+      refreshState();
+    });
+  })();
+  /* この端末で数えた30日分の押された割合を、役割ごとに札（タイルの名前）で並べる。氏名・札の文は持っていないので出ない。
+     並びは割合の低い順（出た回数が少なく決めない札は後ろ）。読むだけで書かない */
+  function drawTdStats() {
+    var box = $('tdlow-stats');
+    if (!box || !window.SUMenu || typeof SUMenu.readToday !== 'function') return;
+    try {
+      var names = {};
+      if (def && Array.isArray(def.sections)) def.sections.forEach(function (s) {
+        (s && Array.isArray(s.tiles) ? s.tiles : []).forEach(function (t) { if (t && typeof t.due === 'string' && !names[t.due]) names[t.due] = String(t.nm || '').replace(/\{\{[^}]*\}\}/g, '').trim(); });
+      });
+      var today = SUMenu.dayStr(new Date()), f = SUMenu.readToday(today), frag = document.createDocumentFragment(), any = false;
+      ROLES.forEach(function (r) {
+        var rates = SUMenu.todayRates(f.r[r[0]], today), keys = Object.keys(rates);
+        if (!keys.length) return;
+        any = true;
+        keys.sort(function (a, b) {
+          var x = rates[a], y = rates[b], xs = x.shown >= SUMenu.TODAY_MIN, ys = y.shown >= SUMenu.TODAY_MIN;
+          if (xs !== ys) return xs ? -1 : 1;
+          return ((x.rate === null ? 2 : x.rate) - (y.rate === null ? 2 : y.rate)) || (names[a] || a).localeCompare(names[b] || b, 'ja');
+        });
+        frag.appendChild(el('h3', 'ms-td-h', r[1]));
+        var tb = el('table', 'ms-td'), hr = el('tr');
+        ['札', '出た', '押された', '押された割合'].forEach(function (h) { var th = el('th', null, h); th.setAttribute('scope', 'col'); hr.appendChild(th); });
+        var th0 = el('thead'); th0.appendChild(hr); tb.appendChild(th0);
+        var bd = el('tbody');
+        keys.forEach(function (k) {
+          var x = rates[k], tr = el('tr');
+          var pc = x.rate === null ? '—' : (Math.round(x.rate * 1000) / 10) + '%';
+          if (x.shown < SUMenu.TODAY_MIN) pc += '（' + SUMenu.TODAY_MIN + '回未満・決めない）';
+          else if (x.low) pc += '（ほかにまとめる対象）';
+          tr.appendChild(el('td', null, names[k] || k));
+          tr.appendChild(el('td', 'num', String(x.shown)));
+          tr.appendChild(el('td', 'num', String(x.click)));
+          tr.appendChild(el('td', x.low ? 'num low' : 'num', pc));
+          bd.appendChild(tr);
+        });
+        tb.appendChild(bd); frag.appendChild(tb);
+      });
+      if (!any) frag.appendChild(el('p', 'muted', 'この端末では、まだ30日の間に今日やることの札が出ていません。'));
+      box.replaceChildren(frag);
+    } catch (e) {
+      try { if (window.SUErrors && SUErrors.note) SUErrors.note('メニューの設定', e, 'menu-settings.js'); } catch (e2) { /* 表なしで選べる */ }
+    }
+  }
   // 見本（完成した毬・メニューの見出しと同じ小さい描き方）。部品（su-itomari.js）が無い・描けない時は見本なしで選べる
   function drawBallPreviews() {
     try {
@@ -725,6 +791,7 @@
       baseline = JSON.stringify(toConfig());
       render();
       drawBallPreviews();
+      drawTdStats();
       view('admin');
       // 施設情報が後から届いたら名前を差し替えて描き直す（入力中の変更は model に残っているので消えない）
       try { if (window.SUFacility && SUFacility.onReady) SUFacility.onReady(function () { if (model) render(); }); } catch (e) { /* 一般名のまま */ }
