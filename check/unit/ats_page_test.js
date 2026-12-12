@@ -166,10 +166,12 @@ function load(opt) {
   const toasts = [], asks = [];
   ctx.toast = (m) => toasts.push(String(m));
   ctx.openDlg_ = (o) => { asks.push(o); return Promise.resolve(opt.answer === undefined ? (o.collect ? null : true) : opt.answer); };
-  const rpcs = () => log.filter((x) => x.kind === 'rpc');
+  /* 書く RPC の並び。起動の時に読む定着面談の記録（ats_follow_list・読むだけ・2026-12-12）は rpcAll で見る */
+  const rpcAll = () => log.filter((x) => x.kind === 'rpc');
+  const rpcs = () => rpcAll().filter((x) => x.name !== 'ats_follow_list');
   const reads = () => log.filter((x) => x.kind === 'table');
   const stores = () => log.filter((x) => x.kind === 'storage');
-  return { ctx, ls, ss, writes, log, fetches, created, el, els, toasts, asks, rpcs, reads, stores, db };
+  return { ctx, ls, ss, writes, log, fetches, created, el, els, toasts, asks, rpcs, rpcAll, reads, stores, db };
 }
 const UID = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
 const NOW_ISO = new Date().toISOString();
@@ -214,7 +216,7 @@ const regMsg = (L, id) => String(L.ctx.reg[id || UID(1)] && L.ctx.reg[id || UID(
     const L = load({ tables: { ats_applicants: [app()] } });
     const r = await L.ctx.boot_(); await settle();
     t('管理者＋2段階認証: 読み込んでアプリの欄を出す', r === 'app' && !L.els['a-app'].hidden && L.els['a-gate'].hidden && L.ctx.apps.length === 1, r);
-    t('読むのは応募者・面接・設定と、保管期限で消した記録（操作記録・人数と件数だけ）だけ（職員の一覧は読まない・表から読むだけ・RPC は呼ばない）', L.reads().map((x) => x.table).sort().join() === 'ats_applicants,ats_interviews,ats_settings,audit_log' && L.rpcs().length === 0, L.reads().map((x) => x.table));
+    t('読むのは応募者・面接・設定と、保管期限で消した記録（操作記録・人数と件数だけ）だけ（職員の一覧は読まない・表から読む・RPC は定着面談の記録を読む ats_follow_list だけ）', L.reads().map((x) => x.table).sort().join() === 'ats_applicants,ats_interviews,ats_settings,audit_log' && L.rpcs().length === 0 && L.rpcAll().map((x) => x.name).join() === 'ats_follow_list', { reads: L.reads().map((x) => x.table), rpc: L.rpcAll().map((x) => x.name) });
     t('起動では職員マスタへ送らない', L.fetches.length === 0);
   }
 
@@ -584,7 +586,7 @@ const regMsg = (L, id) => String(L.ctx.reg[id || UID(1)] && L.ctx.reg[id || UID(
     t('ボード: 取り込み元で入職済み・入職日が60日より前の入職完了は列に出さない', !cols.includes('data-id="' + UID(2) + '"') && !cols.includes('data-id="' + UID(3) + '"'));
     t('「終わった人」に入職完了（隠した方）も出し、開くボタンを付ける', endTbl.includes('data-act="open" data-id="' + UID(2) + '"') && endTbl.includes('data-act="open" data-id="' + UID(3) + '"') && /取り込み元で入職済み/.test(endTbl) && !endTbl.includes('data-id="' + UID(1) + '"'), endTbl.slice(0, 400));
     t('「終わった人」の件数に隠した入職完了を含める（連絡途絶1＋入職完了2）', /終わった人 3件/.test(b));
-    t('取り込み元で入職済みの方は職員マスタへ登録するボタンを出さない・押しても送らない', (L.ctx.curId = UID(3), !/data-act="reg-start"/.test(L.ctx.regHtml_(L.ctx.rowById_(UID(3))))) && (await L.ctx.regStart_()) === 'blocked' && L.fetches.length === 0);
+    t('取り込み元で入職済みの方は職員マスタへ登録するボタンを出さない・押しても送らない', (L.ctx.curId = UID(3), !/data-act="reg-start"/.test(L.ctx.regHtml_(L.ctx.rowById_(UID(3))))) && (await L.ctx.regStart_()) === 'blocked' && stfCalls(L).every((a) => a === 'list'), stfCalls(L));  // 定着面談のために職員マスタの一覧を読むだけ（2026-12-12）・書く送信は0
     L.ctx.paintExpire_();
     t('保管期限: 取り込んだ記録（retain_until が空）は消せる一覧に出ない', !L.els['p-expire'].innerHTML.includes(UID(3)) && !L.els['p-expire'].innerHTML.includes(UID(4)) && /保管期限を過ぎた方はいません/.test(L.els['p-expire'].innerHTML));
 
@@ -2062,6 +2064,110 @@ const regMsg = (L, id) => String(L.ctx.reg[id || UID(1)] && L.ctx.reg[id || UID(
     }
     t('19-25 部品は画面のスクリプトより前に読み、帯の文字は部品が textContent で入れる（画面は innerHTML で帯を書かない）', HTML.indexOf('<script src="su-sb-link.js?v=') > 0 && HTML.indexOf('<script src="su-sb-link.js?v=') < HTML.indexOf("<script>\n'use strict';") && !/a-sb'\)\.innerHTML|\$\('a-sb'\)\.innerHTML/.test(S));
     t('19-26 CSP の印は仕上げ番（local-shiageban）', /<meta name="su-csp-connect" content="local-shiageban">/.test(HTML) && /connect-src[^;"]*http:\/\/127\.0\.0\.1:8971/.test(HTML));
+  }
+
+  group('20. 定着面談（入職から1か月・3か月・2026-12-12 本人指示）');
+  {
+    const TD = CALC.todayJST(), START = CALC.addDays(TD, -25);
+    const hired = (o) => app(Object.assign({ stage: 'hired', staff_id: 'S0301', start_on: START, prep: null }, o || {}));
+    const putRow = (a) => ({ ok: true, row: { id: UID(61), applicantId: a.p_applicant, kind: a.p_kind, heldOn: a.p_held_on, work: a.p_work, people: a.p_people, health: a.p_health, intent: a.p_intent, note: a.p_note, rev: 1 } });
+    const L = await opened({ row: hired(), tables: { ats_applicants: [hired()], ats_interviews: [], ats_settings: [], staff_names: [], ats_contacts: [] },
+      rpc: { ats_follow_list: () => ({ ok: true, rows: [] }), ats_follow_put: putRow } });
+    t('20-1 起動の時に定着面談の記録を読む（ats_follow_list・読むだけ）', L.rpcAll().some((x) => x.name === 'ats_follow_list') && L.ctx.followSt === 'ok');
+    const due = JSON.parse(L.ls.getItem('ats_menu_due') || 'null');
+    t('20-2 メニューの札の控えに、まだの面談の期日だけを残す（氏名・番号・職員IDを入れない）',
+      due && Array.isArray(due.follow) && due.follow.length === 2 && due.follow[0] === CALC.addMonths(START, 1) && !/甲野|S0301|0000-4000/.test(JSON.stringify(due.follow)), due);
+    t('20-3 タブ「定着面談」に期限が近い数を出す', /定着面談（1）/.test(L.els['t-follow'] && L.els['t-follow'].textContent || ''), L.els['t-follow'] && L.els['t-follow'].textContent);
+    L.ctx.tab = 'follow'; L.ctx.paintFollow_(); await settle();
+    const fp = L.els['p-follow'].innerHTML;
+    t('20-4 定着面談のタブ: 期限が近い面談を出す・対象の方がいる時は職員マスタの一覧を1回だけ読む（書く送信はしない）', /期限が近い/.test(fp) && /甲野/.test(fp) && stfCalls(L).join() === 'list', stfCalls(L));
+    L.ctx.tab = 'board';
+    L.ctx.paintDetail_();
+    const dh = L.els['a-pane'].innerHTML;
+    t('20-5 詳細に定着面談の所を出し、聞いてはいけない事項の注意を常に出す', /定着面談/.test(dh) && dh.indexOf(CALC.FOLLOW_HINT.slice(0, 20)) >= 0 && /id="u1-work"/.test(dh) && /id="u1-intent"/.test(dh) && /maxlength="200"/.test(dh));
+    const fill = (note) => { L.el('u1-date').value = TD; L.el('u1-work').value = 'good'; L.el('u1-people').value = 'mid'; L.el('u1-health').value = 'good'; L.el('u1-intent').value = 'stay'; L.el('u1-note').value = note; };
+    fill('通院のため早退したいと話した');
+    L.ctx.openDlg_ = (o) => { L.asks.push(o); return Promise.resolve(false); };
+    L.asks.length = 0;
+    let r = await L.ctx.saveFollow_('m1'); await settle();
+    t('20-6 所見に聞かない事項に当たりそうな語 → 確かめの窓（初めは「戻って直す」）・やめれば送らない',
+      r === false && L.asks.length === 1 && L.asks[0].no === '戻って直す' && /病名・通院/.test(L.asks[0].lines.join()) && !L.rpcAll().some((x) => x.name === 'ats_follow_put'), L.asks);
+    fill('夜勤は月4回までにしたい');
+    r = await L.ctx.saveFollow_('m1'); await settle();
+    const put = L.rpcAll().find((x) => x.name === 'ats_follow_put');
+    t('20-7 保存は ats_follow_put に4項目と所見だけ（氏名を送らない）',
+      r === true && put && put.args.p_kind === 'm1' && put.args.p_work === 'good' && put.args.p_intent === 'stay' && put.args.p_note === '夜勤は月4回までにしたい' && !/甲野/.test(JSON.stringify(put.args)), put && put.args);
+    const due2 = JSON.parse(L.ls.getItem('ats_menu_due') || 'null');
+    t('20-8 保存したら札の控えから消える', due2 && due2.follow.length === 1 && due2.follow[0] === CALC.addMonths(START, 3), due2);
+    L.el('u3-date').value = ''; L.el('u3-work').value = ''; L.el('u3-people').value = ''; L.el('u3-health').value = ''; L.el('u3-intent').value = ''; L.el('u3-note').value = '';
+    const n0 = L.rpcAll().length;
+    r = await L.ctx.saveFollow_('m3'); await settle();
+    t('20-9 足りない時は送らない', r === false && L.rpcAll().length === n0);
+    /* 記録を読めない時は札の前の日付を残し、保存させない */
+    const L2 = await opened({ row: hired(), tables: { ats_applicants: [hired()], ats_interviews: [], ats_settings: [], staff_names: [], ats_contacts: [] },
+      local: { ats_menu_due: JSON.stringify({ v: 1, at: TD, overdue: 0, warn: 0, none: 0, expire: [], follow: ['2026-12-20'] }) },
+      rpc: { ats_follow_list: () => ({ __error: { message: 'Failed to fetch' } }) } });
+    const due3 = JSON.parse(L2.ls.getItem('ats_menu_due') || 'null');
+    t('20-10 記録を読めない時は札の前の日付を消さない', due3 && JSON.stringify(due3.follow) === '["2026-12-20"]', due3);
+    L2.ctx.paintDetail_();
+    r = await L2.ctx.saveFollow_('m1'); await settle();
+    t('20-11 記録を読めない時は保存しない', r === false && !L2.rpcAll().some((x) => x.name === 'ats_follow_put'));
+    const L3 = await opened({ row: hired(), tables: { ats_applicants: [hired()], ats_interviews: [], ats_settings: [], staff_names: [], ats_contacts: [] },
+      rpc: { ats_follow_list: () => ({ __error: { code: 'PGRST202', message: 'Could not find the function' } }) } });
+    t('20-12 関数がまだ無い時は「まだ使えません」', L3.ctx.followSt === 'nodb');
+    t('20-14 3か月定着の集計の表に「定着面談の実施」の列（済み／期限が来た数・確かめられない数）', /定着面談の実施/.test(cutF(S, 'yieldTable_')) && /fDone/.test(cutF(S, 'yieldTable_')) && /fUnk/.test(cutF(S, 'yieldTable_')));
+    /* 20-15〜: 反証レビュー 2026-12-12 の場面 */
+    {
+      const A = hired(), B = hired({ id: UID(2), name: '乙川 二郎', staff_id: 'S0302' });
+      let hold;
+      const Lx = await opened({ row: A, tables: { ats_applicants: [A, B], ats_interviews: [], ats_settings: [], staff_names: [], ats_contacts: [] },
+        rpc: { ats_follow_list: () => ({ ok: true, rows: [] }), ats_follow_put: (a) => new Promise((res) => { hold = () => res(putRow(a)); }) } });
+      Lx.ctx.paintDetail_();
+      Lx.el('u1-date').value = TD; Lx.el('u1-work').value = 'good'; Lx.el('u1-people').value = 'good'; Lx.el('u1-health').value = 'good'; Lx.el('u1-intent').value = 'stay'; Lx.el('u1-note').value = '';
+      const pr = Lx.ctx.saveFollow_('m1'); await settle();
+      t('20-15 送信中は「保存の途中です」と知らせ、黙って止めない', (await Lx.ctx.saveDrafts_()) === false && /保存の途中/.test(Lx.els['d-msg'] ? Lx.els['d-msg'].textContent : '') , Lx.els['d-msg'] && Lx.els['d-msg'].textContent);
+      await Lx.ctx.openDetail_(UID(2)); await settle();
+      const w = Lx.el('u1-work'); w.value = 'bad'; Lx.ctx.onInput_({ target: w });
+      hold(); await pr; await settle();
+      t('20-16 Aさんの保存の答えが、開き直したBさんの打った値（同じ欄）を消さない', Lx.ctx.hasDraft_('u1-') && Lx.el('u1-work').value === 'bad');
+    }
+    {
+      const A = hired();
+      const cur = { id: UID(62), applicantId: A.id, kind: 'm1', heldOn: TD, work: 'mid', people: 'mid', health: 'mid', intent: 'unsure', note: 'ほかで入れた', rev: 2 };
+      const Lc = await opened({ row: A, tables: { ats_applicants: [A], ats_interviews: [], ats_settings: [], staff_names: [], ats_contacts: [] },
+        rpc: { ats_follow_list: () => ({ ok: true, rows: [] }), ats_follow_put: () => ({ ok: false, conflict: true, row: cur }), ats_follow_del: () => ({ ok: true, n: 1 }) } });
+      Lc.ctx.paintDetail_();
+      Lc.el('u1-date').value = TD; Lc.el('u1-work').value = 'good'; Lc.el('u1-people').value = 'good'; Lc.el('u1-health').value = 'good'; Lc.el('u1-intent').value = 'stay'; Lc.el('u1-note').value = '打った所見';
+      Lc.ctx.onInput_({ target: Lc.el('u1-note') });
+      const r1 = await Lc.ctx.saveFollow_('m1'); await settle();
+      const h1 = (Lc.els['d-follow'] || Lc.els['a-pane']).innerHTML;
+      t('20-17 ぶつかった時は欄を開いたまま打った値を残し、次はほかで入れた記録の版で送る', r1 === false && /id="u1-note"/.test(h1) && Lc.el('u1-note').value === '打った所見' && Lc.ctx.followBy[A.id].m1.rev === 2 && /打った値は欄に残しています/.test(h1), { r1, v: Lc.el('u1-note').value });
+      Lc.ctx.openDlg_ = (o) => { Lc.asks.push(o); return Promise.resolve(true); };
+      const r2 = await Lc.ctx.delFollow_('m1'); await settle();
+      const dl = Lc.rpcAll().find((x) => x.name === 'ats_follow_del');
+      t('20-18 消す: 確かめの窓の後に版つきで消し、札の控えに期日が戻る', r2 === true && dl && dl.args.p_id === UID(62) && dl.args.p_rev === 2 && !Lc.ctx.followBy[A.id].m1 && JSON.parse(Lc.ls.getItem('ats_menu_due')).follow.length === 2, dl && dl.args);
+      /* 全部の読み直し（記録を null に戻す）と保存の答えが重なっても止まらない */
+      Lc.ctx.followBy = null; Lc.ctx.followSt = 'loading';
+      let threw = false; try { Lc.ctx.putFollowRow_(cur); } catch (e) { threw = true; }
+      t('20-19 全部の読み直しの途中に届いた保存の答えでエラーにならない', !threw);
+    }
+    {
+      /* 20-20・20-21: 期限より前に退職した方の期日は札に入れない／職員マスタを読み終わるまでは前の日付のまま（反証レビュー 2026-12-12 再） */
+      const A = hired();
+      const Lr = await opened({ row: A, tables: { ats_applicants: [A], ats_interviews: [], ats_settings: [], staff_names: [], ats_contacts: [] },
+        local: { ats_menu_due: JSON.stringify({ v: 1, at: TD, overdue: 0, warn: 0, none: 0, expire: [], follow: ['2026-12-20'] }) },
+        stf: (b) => b.action === 'list' ? { ok: true, rows: [{ id: 'S0301', retireDate: CALC.addDays(TD, -1) }] } : { ok: true },
+        rpc: { ats_follow_list: () => ({ ok: true, rows: [] }) } });
+      const d1 = JSON.parse(Lr.ls.getItem('ats_menu_due') || 'null');
+      t('20-20 期限より前に退職した方の期日は、起動の時の札の控えに入れない', Lr.ctx.stfRetireState === 'ok' && d1 && Array.isArray(d1.follow) && d1.follow.length === 0, d1);
+      Lr.ls.setItem('ats_menu_due', JSON.stringify({ v: 1, at: TD, overdue: 0, warn: 0, none: 0, expire: [], follow: ['2026-12-20'] }));
+      Lr.ctx.stfRetireState = 'loading'; Lr.ctx.saveMenuDue_();
+      const d2 = JSON.parse(Lr.ls.getItem('ats_menu_due') || 'null');
+      Lr.ctx.stfRetireState = ''; Lr.ctx.saveMenuDue_();
+      const d3 = JSON.parse(Lr.ls.getItem('ats_menu_due') || 'null');
+      t('20-21 職員マスタを読み終わるまで（読んでいる途中・まだ読んでいない）は前の日付のまま', JSON.stringify(d2.follow) === '["2026-12-20"]' && JSON.stringify(d3.follow) === '["2026-12-20"]', { d2, d3 });
+    }
+    t('20-13 定着面談の画面は印刷しない（集計の紙に氏名を出さない）', !/p-follow|followList/.test(cutF(S, 'printDashHtml_')));
   }
 
   say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
