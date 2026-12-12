@@ -430,6 +430,7 @@
 # 職員の情報は専用スプレッドシート＋職員マスタAPI（GAS）側にあり、リポジトリには一切含まれない
 !/staff-master.html
 !/staff-master-calc.js
+!/admission-kpi-calc.js
 !/staff-master.js
 !/staff-actual-calc.js
 # 消耗品管理（2026-09-17・管理者承認のうえ公開）。コードのみ公開。

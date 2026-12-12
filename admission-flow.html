@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-aO+NDFJqN2cZp1IlX6Y62WA9BvkKXIT4r84nwWfgKL4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-v/emMzrnF3zvNbmscvLc5mT1rrEny76nBJcWZGti91c='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -19,6 +19,8 @@
 <link rel="preload" as="script" href="su-adm-full.js?v=2026-12-07">
 <link rel="preload" as="script" href="su-doc-live.js?v=2026-12-07.2">
 <link rel="preload" as="script" href="staff-master-calc.js?v=2026-12-06">
+<link rel="preload" as="script" href="admission-kpi-calc.js?v=2026-12-12">
+<link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
@@ -473,6 +475,43 @@ table.shgrid textarea.shin { resize: vertical; min-height: 3em; }
 .kpi-tbl th, .kpi-tbl td { border: 1px solid var(--g3); padding: 5px 7px; text-align: right; }
 .kpi-tbl th { background: var(--g1); text-align: center; }
 .kpi-tbl td.l { text-align: left; }
+/* 段階ごとの集計（経路別）の箱（2026-12-12 本人指示・集計の画面の中だけ） */
+.akp-tool { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 6px; }
+.akp-tool label { font-size: 0.8125rem; font-weight: 700; color: var(--g7); }
+.akp-tool select, .akp-tool input[type="date"] { font: inherit; font-size: 0.875rem; min-height: 36px; padding: 4px 8px; border: 1px solid var(--g3); border-radius: 8px; background: #fff; color: var(--g9); }
+.akp-range { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.akp-range[hidden] { display: none !important; }
+.akp-per { margin: 0 0 8px; font-size: 0.8125rem; color: var(--g8); font-weight: 700; }
+.akp-wrap { overflow-x: auto; margin: 0 0 10px; }
+.akp-tbl { font-variant-numeric: tabular-nums; }
+.akp-tbl caption { caption-side: top; text-align: left; font-size: 0.8125rem; font-weight: 700; color: var(--g7); padding: 2px 0 4px; }
+.akp-tbl thead th { white-space: nowrap; }
+.akp-tbl th[scope="row"] { background: #fff; text-align: left; font-weight: 700; white-space: nowrap; }
+.akp-tbl .akp-n { display: block; font-weight: 700; }
+.akp-tbl .akp-r { display: block; font-size: 0.75rem; color: var(--g7); }
+.akp-tbl .akp-c { font-size: 0.75rem; color: var(--g7); }
+.akp-tbl tr.akp-tot th, .akp-tbl tr.akp-tot td { background: var(--g1); font-weight: 700; }
+.akp-notes { margin: 4px 0 0; padding-left: 1.2em; font-size: 0.75rem; color: var(--g7); line-height: 1.5; }
+@media screen and (max-width: 899px) {
+  .akp-tool select, .akp-tool input[type="date"] { min-height: 44px; font-size: 1rem; }
+}
+#printKpi { display: none; color: #000; }
+#printKpi .pk-hd { display: flex; align-items: flex-end; gap: 8px; margin: 0 0 2mm; }
+#printKpi .pk-t { flex: 0 0 auto; font-size: 13pt; font-weight: 700; }
+#printKpi .su-print-head { flex: 1 1 auto; min-width: 0; font-size: 8pt; }
+#printKpi .pk-per { margin: 0 0 3mm; font-size: 10pt; font-weight: 700; }
+#printKpi .akp-wrap { overflow: visible; margin: 0 0 4mm; }
+#printKpi table { width: 100%; border-collapse: collapse; font-size: 9pt; font-variant-numeric: tabular-nums; }
+#printKpi th, #printKpi td { border: 1px solid #000; padding: 1.2mm 1.5mm; text-align: right; background: #fff; color: #000; }
+#printKpi thead th { text-align: center; font-weight: 700; }
+#printKpi th[scope="row"] { text-align: left; white-space: nowrap; }
+#printKpi caption { caption-side: top; text-align: left; font-size: 10pt; font-weight: 700; padding: 0 0 1mm; color: #000; }
+#printKpi .akp-n { display: block; font-weight: 700; }
+#printKpi .akp-r { display: block; font-size: 8pt; color: #000; }
+#printKpi .akp-c { font-size: 8pt; color: #000; }
+#printKpi tr.akp-tot th, #printKpi tr.akp-tot td { font-weight: 700; border-top-width: 2px; }
+#printKpi tr { break-inside: avoid; page-break-inside: avoid; }
+#printKpi .akp-notes { margin: 2mm 0 0; padding-left: 1.2em; font-size: 8.5pt; line-height: 1.45; color: #000; }
 
 /* 端末ブロック画面（入居者マスタと同じ作法：現場端末では開かない） */
 #deviceBlock {
@@ -635,6 +674,7 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
   .hdr, .bnav, #toast, .mk, main, .fab { display: none !important; }
   body { padding: 0; background: #fff; }
   #printSheet.on { display: block !important; }
+  #printKpi.on { display: block !important; }
   @page { size: A4 portrait; margin: 7mm; }
 }
 /* 台帳の写し（自動）で違い・止まった時だけ出す帯（画面だけ・印刷しない・統合 0040） */
@@ -657,6 +697,7 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
 </style>
 <!-- 見た目の共通の型（画面だけ・印刷は変えない・代表者の決定 2026-11-02） -->
 <link rel="stylesheet" href="su-theme.css?v=2026-12-04">
+<link rel="stylesheet" href="su-print.css?v=2026-11-13">   <!-- 集計の紙の見出しの施設名と印刷日（.su-print-head・印刷だけ・2026-12-12） -->
 </head>
 <body>
 
@@ -700,7 +741,30 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
   <section class="sc" id="sc-edit" aria-label="案件の編集"><div id="editBox"></div></section>
 
   <!-- ══ KPI ══ -->
-  <section class="sc" id="sc-kpi" aria-label="ファネル集計"><div id="kpiBox"></div></section>
+  <section class="sc" id="sc-kpi" aria-label="ファネル集計">
+    <!-- 段階ごとの集計（経路別・2026-12-12 本人指示）。氏名は出さない。期間の選び方は描き直す中身（akpOut）の外に置く（入力の途中で消さない） -->
+    <div class="cd" id="akpBox">
+      <h3>段階ごとの集計（経路別）</h3>
+      <div class="akp-tool">
+        <label for="akpPeriod">期間</label>
+        <select id="akpPeriod">
+          <option value="m0">今月</option>
+          <option value="m1">先月</option>
+          <option value="m3">直近3か月</option>
+          <option value="m6" selected>直近6か月</option>
+          <option value="fy">今年度</option>
+          <option value="custom">期間を指定</option>
+        </select>
+        <span class="akp-range" id="akpRange" hidden>
+          <input id="akpFrom" type="date" aria-label="期間の始めの日">〜<input id="akpTo" type="date" aria-label="期間の終わりの日">
+        </span>
+        <button class="btn sm" id="akpPrint" type="button">🖨️ この集計を印刷</button>
+      </div>
+      <p class="akp-per" id="akpPer"></p>
+      <div id="akpOut"></div>
+    </div>
+    <div id="kpiBox"></div>
+  </section>
 
   <!-- ══ ご相談シート（様式どおりの格子。ここで直接書き換えられる） ══ -->
   <section class="sc" id="sc-sheet" aria-label="ご相談シート"><div id="sheetBox"></div></section>
@@ -811,7 +875,8 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
     <div style="font-size:0.84375rem">
       <p><b>1. 問い合わせが来たら右下の「＋」で1件起票</b><br>
       経路（ケアマネ紹介・病院連携室・家族・本人等）と紹介元を必ず記録します。当日中の返信が原則です。
-      経路と紹介元は「集計」の<b>経路ごとの成績</b>に積み上がります。</p>
+      経路と紹介元は「集計」の<b>経路ごとの成績</b>に積み上がります。
+      「集計」の<b>段階ごとの集計（経路別）</b>では、期間を選ぶと段階ごとの件数・通過率・平均の日数と、今7日以上止まっている案件の数が経路ごとに出ます（氏名は出ません・印刷できます）。</p>
       <p><b>1-2. 朝いちばんは「🔔 今日」を開く</b><br>
       期限が過ぎたタスク・連絡が要る案件・<b>見学から3日たってまだ記録が無い案件</b>・14日以上動いていない案件が、
       一覧の件数ではなく<b>行</b>で出ます。押せばその案件へ飛びます。</p>
@@ -866,6 +931,8 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
 
 <!-- ご相談シートの印刷面（画面では非表示・印刷時のみ表示） -->
 <div id="printSheet"></div>
+<!-- 段階ごとの集計（経路別）の印刷面（画面では非表示・印刷時のみ表示・氏名は入れない） -->
+<div id="printKpi"></div>
 
 <div id="toast" role="status"></div>
 <input type="file" id="importFile" accept="application/json,.json" hidden aria-label="控えのファイルから取り込む">
@@ -888,6 +955,9 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
 <script src="su-doc-live.js?v=2026-12-07.2"></script>
 <!-- 日付の和暦⇔西暦変換。職員マスタと同じものを使う（規則を2か所に書かない） -->
 <script src="staff-master-calc.js?v=2026-12-06" defer></script>
+<!-- 段階ごとの集計（経路別）の純関数と、集計の紙の見出し（施設名・印刷日）と施設情報を待つ門（2026-12-12） -->
+<script src="admission-kpi-calc.js?v=2026-12-12"></script>
+<script src="su-print.js?v=2026-11-13"></script>
 <!-- 止めて知らせる窓（alert・confirm）の代わりに画面の中の窓を出す共通部品（2026-11-12 代表者の決定）。画面のスクリプトより前に置く -->
 <script src="su-dialog.js?v=2026-11-14.2"></script>
 <script>
@@ -5807,7 +5877,100 @@ function referrerStats(cands) {
   return Object.keys(by).map(function (k) { return by[k]; })
     .sort(function (a, b) { return b.won - a.won || b.n - a.n || String(a.key).localeCompare(String(b.key), 'ja'); });
 }
+/* ── 段階ごとの集計（経路別・2026-12-12 本人指示）──
+   数え方は admission-kpi-calc.js（試験 check/unit/admission_kpi_calc_test.js）。氏名・紹介元は読まない。
+   ★端末に残すのは期間の選び方（決まった値）だけ。指定した日付・集計の中身は残さない。 */
+var AKP_KEY = 'admf_kpi_period';
+var akpFromV = '', akpToV = '';
+function akpLoad_() {
+  try { var v = localStorage.getItem(AKP_KEY); return (window.AdmKpiCalc && AdmKpiCalc.PRESETS[v]) ? v : 'm6'; } catch (e) { return 'm6'; }
+}
+function akpCurrent_() {
+  var preset = $('akpPeriod') ? $('akpPeriod').value : 'm6';
+  return AdmKpiCalc.periodRange(preset, todayYmd(), akpFromV, akpToV);
+}
+/* 期間を指定にした時、日付がまだ無ければ直近6か月を入れておく（直せる） */
+function akpPrefill_() {
+  if (akpFromV || akpToV || !window.AdmKpiCalc) return;
+  var r0 = AdmKpiCalc.periodRange('m6', todayYmd());
+  if (!r0.ok) return;
+  akpFromV = r0.from; akpToV = r0.to;
+  $('akpFrom').value = akpFromV; $('akpTo').value = akpToV;
+}
+function renderKpiFunnel() {
+  var out = $('akpOut'), per = $('akpPer');
+  if (!out) return;
+  if (!window.AdmKpiCalc) {
+    per.textContent = '';
+    out.innerHTML = '<p class="note err">段階ごとの集計の部品を読み込めませんでした。画面を読み込み直してください（下の集計はそのまま使えます）。</p>';
+    $('akpPrint').disabled = true;
+    return;
+  }
+  var K = window.AdmKpiCalc;
+  $('akpRange').hidden = $('akpPeriod').value !== 'custom';
+  var r = akpCurrent_();
+  if (!r.ok) {
+    per.textContent = '';
+    out.innerHTML = '<p class="note warn">始めの日と終わりの日を選んでください（始めの日は終わりの日と同じか前にします）。</p>';
+    $('akpPrint').disabled = true;
+    return;
+  }
+  $('akpPrint').disabled = false;
+  var sum = K.summarize(DB.candidates, { from: r.from, to: r.to, today: todayYmd() });
+  per.textContent = '期間：' + r.label + '（問い合わせの日）・' + sum.total.n[0] + '件';
+  out.innerHTML = (sum.rows.length ? K.renderTables(sum)
+      : '<p class="empty" style="padding:8px 0">この期間に問い合わせのあった案件はありません。</p>') +
+    '<ul class="akp-notes">' + K.notes(sum).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
+}
+/* 集計の紙を組む（印刷のボタンと紙の撮影の材料 check/fixtures/admission-flow.mjs が同じ道を通る）。組めた時は true */
+function buildPrintKpi_() {
+  var K = window.AdmKpiCalc, box = $('printKpi');
+  if (!K || !box) return false;
+  var r = akpCurrent_();
+  if (!r.ok) return false;
+  var sum = K.summarize(DB.candidates, { from: r.from, to: r.to, today: todayYmd() });
+  box.innerHTML = '<div class="pk-hd"><div class="pk-t">入居申込・調整　段階ごとの集計（経路別）</div>' +
+    '<span class="su-print-head" data-su-print-head="name date"></span></div>' +
+    '<p class="pk-per">期間：' + esc(r.label) + '（問い合わせの日）・' + esc(sum.total.n[0]) + '件</p>' +
+    (sum.rows.length ? K.renderTables(sum) : '<p>この期間に問い合わせのあった案件はありません。</p>') +
+    '<ul class="akp-notes">' + K.notes(sum).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
+  if (window.SUPrint && SUPrint.fillHeads) SUPrint.fillHeads(box);
+  box.classList.add('on');
+  return true;
+}
+/* 紙の撮影の材料（check/fixtures/admission-flow.mjs）が、印刷のボタンと同じ組み立てで紙を組むための入口（組むのは数と経路の名前だけの紙） */
+window.afKpiPaper_ = buildPrintKpi_;
+function printKpi() {
+  if (!window.AdmKpiCalc) { toast('集計の部品を読み込めませんでした。画面を読み込み直してください'); return; }
+  if (!akpCurrent_().ok) { toast('期間を選んでください'); return; }
+  var box = $('printKpi');
+  function go() {
+    if (!buildPrintKpi_()) return;
+    var restore = function () { box.classList.remove('on'); box.innerHTML = ''; };
+    var once = function () { restore(); window.removeEventListener('afterprint', once); };
+    window.addEventListener('afterprint', once);
+    setTimeout(function () { window.print(); setTimeout(restore, 1500); }, 60);
+  }
+  /* 紙の見出しに施設名を刷るので、施設情報を最大3秒待ち、読めなければ刷らない（su-print.js の facGate）。部品が無い時は施設名なしで刷る */
+  if (window.SUPrint && SUPrint.facGate) SUPrint.facGate(go, function (msg) { toast(msg); });
+  else go();
+}
+(function () {
+  var sel = $('akpPeriod');
+  if (!sel) return;
+  sel.value = akpLoad_();
+  if (sel.value === 'custom') akpPrefill_();
+  sel.addEventListener('change', function () {
+    try { localStorage.setItem(AKP_KEY, sel.value); } catch (e) {}
+    if (sel.value === 'custom') akpPrefill_();
+    renderKpiFunnel();
+  });
+  $('akpFrom').addEventListener('change', function () { akpFromV = $('akpFrom').value; renderKpiFunnel(); });
+  $('akpTo').addEventListener('change', function () { akpToV = $('akpTo').value; renderKpiFunnel(); });
+  $('akpPrint').addEventListener('click', printKpi);
+})();
 function renderKpi() {
+  renderKpiFunnel();
   var cands = DB.candidates.filter(function (c) { return !c.deleted; });
   var months = [];
   var d = new Date();
