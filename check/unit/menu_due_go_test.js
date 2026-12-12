@@ -39,12 +39,13 @@ function run(ev) {
   fn(Object.assign({ defaultPrevented: false, button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, preventDefault() { prevented = true; } }, ev));
   return { href: loc.href, prevented };
 }
-/* 偽の部品: .due の札 → a.tile[data-due-go] の祖先 */
-function tile(go) {
-  const a = { getAttribute: (k) => (k === 'data-due-go' ? go : null) };
-  const due = { closest: (sel) => (sel === '.due' ? due : sel === 'a.tile[data-due-go]' ? (go == null ? null : a) : null) };
-  const name = { closest: (sel) => (sel === '.due' ? null : sel === 'a.tile[data-due-go]' ? (go == null ? null : a) : null) };
-  return { due, name };
+/* 偽の部品: .due の札 → a.tile の祖先（2026-12-12 から a.tile で探し、赤の札は data-legal-go を先に見る） */
+function tile(go, legalGo) {
+  const a = { getAttribute: (k) => (k === 'data-due-go' ? (go == null ? null : go) : k === 'data-legal-go' ? (legalGo == null ? null : legalGo) : null) };
+  const mk = (cls) => { const el = { classList: { contains: (c) => c === cls } }; el.closest = (sel) => (sel === '.due' ? el : sel === 'a.tile' ? a : null); return el; };
+  const due = mk('due'), legal = mk('legal');
+  const name = { closest: (sel) => (sel === '.due' ? null : sel === 'a.tile' ? a : null) };
+  return { due, legal, name };
 }
 
 console.log('\n— 1. 札を押した時だけ差し替える —');
@@ -64,6 +65,19 @@ t('ほかの処理が先に止めたクリックは触らない', !r.prevented &
 r = run({ target: tile(null).due });
 t('札の行き先が無いタイル（ほかのタイルの .due）は差し替えない', !r.prevented && r.href === 'index.html', r);
 
+console.log('\n— 1b. 赤の札だけの行き先（2026-12-12 本人指示・受診連絡の注意の表の確かめ） —');
+const H = tile(null, 'hospital-visit.html?view=table');
+r = run({ target: H.legal });
+t('★赤の札を押すと data-legal-go（hospital-visit.html?view=table）を開く', r.prevented && r.href === 'hospital-visit.html?view=table', r);
+r = run({ target: H.due });
+t('★同じタイルの黒の札は今までどおり（札の行き先が無ければタイルの行き先）', !r.prevented && r.href === 'index.html', r);
+r = run({ target: tile('equip-log.html?view=due', null).legal });
+t('赤の札だけの行き先が無い時は、赤の札も札の行き先（dueGo）を開く', r.prevented && r.href === 'equip-log.html?view=due', r);
+for (const bad of ['https://kakuu.example/x.html', 'javascript:alert(1)', '../x.html']) {
+  r = run({ target: tile(null, bad).legal });
+  t('形の合わない赤の札の行き先（' + bad + '）では差し替えない', !r.prevented && r.href === 'index.html', r);
+}
+
 console.log('\n— 2. 行き先の形 —');
 for (const bad of ['https://kakuu.example/x.html', '//kakuu.example/x.html', 'javascript:alert(1)', '../x.html', 'Equip.html', 'x.html?a=<b>', '']) {
   r = run({ target: tile(bad).due });
@@ -76,6 +90,10 @@ console.log('\n— 3. メニューの定義と札の付け方 —');
 const defLine = INDEX.match(/"dueGo":\s*"([^"]*)"/g) || [];
 t('★定義の dueGo は設備・修繕の記録の1つだけで、行き先は equip-log.html?view=due', defLine.length === 1 && /"equip-log\.html\?view=due"/.test(defLine[0]), defLine);
 t('dueGo は札（due）があり、形の合う時だけ data-due-go に付ける', /if \(typeof t\.due === 'string' && typeof t\.dueGo === 'string' && \/\^\[a-z0-9-\]\+\\\.html\(\\\?\[a-z0-9=&-\]\+\)\?\$\/\.test\(t\.dueGo\)\) a\.setAttribute\('data-due-go', t\.dueGo\);/.test(INDEX));
+const legalDef = INDEX.match(/"legalGo":\s*"([^"]*)"/g) || [];
+t('★定義の legalGo は受診連絡の1つだけで、行き先は hospital-visit.html?view=table', legalDef.length === 1 && /"hospital-visit\.html\?view=table"/.test(legalDef[0]), legalDef);
+t('legalGo は札（due）があり、形の合う時だけ data-legal-go に付ける', /if \(typeof t\.due === 'string' && typeof t\.legalGo === 'string' && \/\^\[a-z0-9-\]\+\\\.html\(\\\?\[a-z0-9=&-\]\+\)\?\$\/\.test\(t\.legalGo\)\) a\.setAttribute\('data-legal-go', t\.legalGo\);/.test(INDEX));
+t('赤の札だけの行き先のある赤の札にも下線（画面だけ）', /@media screen \{[^}]*\.tile\[data-legal-go\] \.due\.legal/.test(INDEX));
 t('札の下線は画面だけ（@media screen の中）', /@media screen \{ \.tile\[data-due-go\] \.due \{ text-decoration: underline;/.test(INDEX));
 
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
