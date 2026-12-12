@@ -295,6 +295,42 @@ function harness(opt) {
       store.hv_menu_due = '{壊れ'; const d = env.keptTbl_();
       t('控えの今の確かめた日を読む（日付・空はそのまま、崩れた値は無い扱い）', a === '2026-12-01' && b2 === '' && c === undefined && d === undefined, [a, b2, c, d]);
     }
+    /* 反証レビュー 2026-12-12 の1〜4: 動かして確かめる */
+    {
+      const store = { hv_menu_due: JSON.stringify({ v: 1, tbl: '2026-12-12' }) };
+      const AL2 = Object.assign({}, AL, { reviewBase: (rec) => (rec ? rec.checked : '') });
+      const env = {
+        window: { HvMedAlert: AL2 }, C: { MENU_DUE_KEY: 'hv_menu_due', todayJST: () => '2026-12-12', menuDue: (v, d, tbl) => JSON.stringify({ v: 1, tbl }) },
+        localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = v; } },
+        isField: () => false, recent: [], recentOk: true, alRev: null, alRevSt: 'ok', alCan: true, alSaving: false, alSeq: 0, gen: 1, dlgOpen: '',
+        note_: () => {}, noDb_: () => false, alDlg_: () => { env.drew = (env.drew || 0) + 1; },
+        rpc_: () => new Promise((r) => { env.answer = r; }), Promise,
+      };
+      vm.createContext(env);
+      vm.runInContext([fnSrc('keptTbl_'), fnSrc('writeMenuDue_'), fnSrc('alTake_'), fnSrc('loadAlertReview_')].join('\n'), env);
+      /* タブ A は確かめる前の古い記録（alRev=null）のまま。タブ B が確かめて控えは今日。タブ A が一覧へ戻る（loadHome_ と同じ引き継ぎ） */
+      env.writeMenuDue_(true);
+      t('★一覧へ戻る時の書き直しは、このタブの古い記録で控えの確かめた日を「まだ」に戻さない', JSON.parse(store.hv_menu_due).tbl === '2026-12-12', store.hv_menu_due);
+      t('★一覧を読めた時（loadHome_）は確かめた日を引き継ぎ、確かめた記録を読み直す', /dbState='ok';[\s\S]{0,200}writeMenuDue_\(true\); if\(alRevSt\) loadAlertReview_\(\);/.test(fnSrc('loadHome_')));
+      /* 読んでいる間に入居者を選んで gen が進んでも、答えを捨てない */
+      env.alRevSt = ''; const p = env.loadAlertReview_(); env.gen = 2;
+      env.answer({ ok: true, can_decide: true, latest: { version: AL.VERSION, checked: '2026-12-12', by: '薬剤師' }, other: null }); await p;
+      t('★確かめた記録を読む間に入居者を選んでも答えを使う（窓が読み込み中のまま止まらない）', env.alRevSt === 'ok' && env.alRev && env.alRev.by === '薬剤師' && env.alCan === true);
+    }
+    {
+      /* 答えを止めておき、窓を閉じた後に返す */
+      const held = (b, ans) => { let go; b.env.rpc_ = (n, a) => { b.calls.push({ rpc: n, args: a }); return new Promise((ok, ng) => { go = () => (ans ? ok(ans) : ng({ code: 'x' })); }); }; return () => go(); };
+      let b3 = box({ st: 'ok', can: true, by: '薬剤師' });
+      let release = held(b3, { ok: true, can_decide: true, latest: { version: AL.VERSION, checked: '2026-12-12', by: '薬剤師' } });
+      b3.env.dlgOpen = 'tbl'; b3.env.alPut_(); await tick(); b3.env.dlgOpen = ''; b3.env.gen = 2; release(); await tick(); await tick();
+      t('★押した後に窓を閉じて入居者を選んでも、残せた記録と控えを書く（窓の文は出さない）', b3.env.alRev && b3.env.alRev.by === '薬剤師' && b3.calls.some((c) => c.menu) && b3.dom.msg === '');
+      b3 = box({ st: 'ok', can: true, by: '薬剤師' }); release = held(b3, { ok: false, error: 'denied' });
+      b3.env.dlgOpen = 'tbl'; b3.env.alPut_(); await tick(); b3.env.dlgOpen = 'set'; release(); await tick(); await tick();
+      t('★窓を閉じてほかの窓を開いた後の断りの文は、ほかの窓に出さない', b3.calls.some((c) => c.rpc) && b3.dom.msg === '');
+      b3 = box({ st: 'ok', can: true, by: '薬剤師' }); release = held(b3, null);
+      b3.env.dlgOpen = 'tbl'; b3.env.alPut_(); await tick(); b3.env.dlgOpen = 'hosp'; release(); await tick(); await tick();
+      t('窓を閉じた後の通信の失敗の文も、ほかの窓に出さない', b3.calls.some((c) => c.rpc) && b3.dom.msg === '');
+    }
     t('?view=table で開いた時は注意の表の窓を開く', /vw==='table'&&!dlgOpen\) alDlg_\(\)/.test(fnSrc('openFromUrl_')));
     t('窓を閉じたら URL から view を外す', /if\(dlgOpen==='tbl'\) alUrl_\(false\)/.test(fnSrc('closeDlg_')));
     t('確かめた記録は端末に残さない', !/(localStorage|sessionStorage)[^\n]*alRev/.test(H));
