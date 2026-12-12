@@ -31,6 +31,12 @@
   }
   function cnt(n) { return typeof n === 'number' && isFinite(n) && n >= 0 && n <= 9999 && Math.floor(n) === n; }
 
+  function days7(v, today) {
+    if (v === undefined) return [];
+    if (!Array.isArray(v) || v.length > 7) return null;
+    for (var k = 0; k < v.length; k++) if (!ymdOk(v[k]) || !(v[k] < today) || (k && !(v[k - 1] < v[k]))) return null;
+    return v.slice();
+  }
   function normList(r) {
     if (!r || typeof r !== 'object' || r.ok !== true || r.ver !== 1 || !ymdOk(r.today) || !Array.isArray(r.rows) || r.rows.length > 2000) return null;
     var rows = [], seen = {};
@@ -41,8 +47,12 @@
       var sd = x.stopDay === undefined ? null : x.stopDay;
       if (sd !== null && !(ymdOk(sd) && sd <= r.today)) return null;
       for (var j = 0; j < x.miss.length; j++) if (!ymdOk(x.miss[j]) || !(x.miss[j] < r.today)) return null;
+      /* 前の日の貼った日（統合 0207・後から取り消すボタンに使う）。無い時（0207 の前の口）は空。形が違えば全体を捨てる */
+      /*   取り消した貼った日（undoneDays・付け直すボタンに使う）も同じ形 */
+      var dd = days7(x.doneDays, r.today), ud = days7(x.undoneDays, r.today);
+      if (!dd || !ud) return null;
       seen[x.id] = true;
-      rows.push({ id: x.id, tracked: x.tracked, miss: x.miss.slice(), today: x.today, stopDay: sd });
+      rows.push({ id: x.id, tracked: x.tracked, miss: x.miss.slice(), today: x.today, stopDay: sd, doneDays: dd, undoneDays: ud });
     }
     return { today: r.today, rows: rows };
   }
@@ -100,7 +110,7 @@
       var x = byId[r.id];
       if (!x || named[r.id]) return;
       named[r.id] = true;
-      var it = { id: r.id, label: lab(r.name), room: typeof r.room === 'string' ? r.room : '', miss: x.miss.slice(), today: x.today, tracked: x.tracked, stopDay: x.stopDay || null };
+      var it = { id: r.id, label: lab(r.name), room: typeof r.room === 'string' ? r.room : '', miss: x.miss.slice(), today: x.today, tracked: x.tracked, stopDay: x.stopDay || null, doneDays: Array.isArray(x.doneDays) ? x.doneDays.slice() : [], undoneDays: Array.isArray(x.undoneDays) ? x.undoneDays.slice() : [] };
       if (x.today === 'notyet') { out.later.push(it); return; }
       if (!x.tracked) { out.untracked.push(it); return; }
       if (x.miss.length) out.late.push(it);

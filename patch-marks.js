@@ -179,7 +179,20 @@
       var today = cur.today;
       if (it.today === 'done') bs.appendChild(btn('今日の印を取り消す', false, function () { put(it, today, 'undo'); }));
       else bs.appendChild(btn(it.today === 'stop' ? '今日 貼った（また数える）' : '今日 貼った', true, function () { put(it, today, 'done'); }));
-      it.miss.forEach(function (d) { bs.appendChild(btn(D.md(d) + ' 貼った', false, function () { put(it, d, 'done'); })); });
+      /* 取り消した貼った日（undoneDays）も付け直せる。数え始めの日・やめた後の日を取り消すと印なしに出ないため（統合 0207） */
+      it.miss.concat(it.undoneDays.filter(function (d) { return it.miss.indexOf(d) < 0; })).sort().forEach(function (d) {
+        bs.appendChild(btn(D.md(d) + ' 貼った', false, function () { put(it, d, 'done'); }));
+      });
+      /* 前の日の「貼った」の印も7日前まで後から取り消せる（統合 0207 の doneDays・押した後に「元に戻す」を1回出す・本人指示 2026-12-12） */
+      if (it.doneDays.length) {
+        var pg = txt('span', 'pm-past', '前の日の貼った印を取り消す：');
+        it.doneDays.forEach(function (d) {
+          var b = btn(D.md(d), false, function () { put(it, d, 'undo'); });
+          b.setAttribute('aria-label', D.md(d) + ' の貼った印を取り消す');
+          pg.appendChild(b);
+        });
+        bs.appendChild(pg);
+      }
       /* やめた印は、印の無い最初の日から付けられる（入院に後から気づいた時・その日から次に貼るまで数えない） */
       /* 今日すでに貼った方には「やめた」を出さない（今日の貼った印を上書きしないため。やめる時は今日の印を取り消してから） */
       if (it.today !== 'stop' && it.today !== 'done') {
@@ -267,7 +280,8 @@
     }).catch(function () { return null; }).then(function (r) {
       var d = r && !r.late && !r.error ? r.data : null;
       var ok = d && d.ok === true;
-      var text = ok ? (isBack && state !== 'undo' ? D.md(day) + ' の印を取り消し、前の印に戻しました。'
+      var text = ok ? (isBack === 'redo' ? D.md(day) + ' の印を元に戻しました。'
+        : isBack && state !== 'undo' ? D.md(day) + ' の印を取り消し、前の印に戻しました。'
         : state === 'undo' ? D.md(day) + ' の印を取り消しました。'
           : (state === 'stop' ? D.md(day) + ' から貼るのをやめた印を残しました。' : D.md(day) + ' の貼った印を残しました。'))
         : (r && r.error === 'login' ? 'ログインしてから印を付けてください。'
@@ -277,7 +291,10 @@
       /* 押し間違えた時にすぐ戻せるように、残した印の取り消しを1回だけ出す */
       /*   戻す先は、その日にもともとあった印（prev）。無ければ取り消し。その日の前の印まで消さない */
       var back = ok && (d.prev === 'done' || d.prev === 'stop') ? d.prev : 'undo';
-      var undo = ok && !d.unchanged && state !== 'undo' && !isBack ? { label: '取り消す', fn: function () { put(it, day, back, true); } } : null;
+      /*   取り消した時も、取り消す前の印（prev）があれば「元に戻す」を1回出す（前の日の取り消しの押し間違いを戻せるように） */
+      var undo = !ok || d.unchanged || isBack ? null
+        : state !== 'undo' ? { label: '取り消す', fn: function () { put(it, day, back, true); } }
+          : (d.prev === 'done' || d.prev === 'stop') ? { label: '元に戻す', fn: function () { put(it, day, d.prev, 'redo'); } } : null;
       return refresh().then(function () { busy = false; if (cur) draw(); show(text, !ok, undo); });
     }).then(null, function () { busy = false; if (cur) draw(); show('印を残せませんでした。もう一度押してください。', true); });
   }

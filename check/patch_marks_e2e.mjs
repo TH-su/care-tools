@@ -10,6 +10,7 @@
  *   4. ログインしていない・口が無い（0205 の前）時は欄も帯も出さず、呼ばない
  *   5. 未実施の一覧の印刷: 読み直してから刷る・紙は一覧だけ（カレンダーは隠れる）・刷った後はカレンダーの紙に戻る。読めない時は刷らない
  *   6. カレンダーの［印刷］の紙には一覧も帯も欄も出ない
+ *  10. 前の日の「貼った」の印も7日前まで後から取り消せる（統合 0207 の doneDays）・押した後に「元に戻す」
  *   7. メニュー: 現場の端末にも事務所PCにも札「予定日を過ぎて印なしn人（m/d時点）」（氏名なし）。0人・口が無い・ログインしていない時は出さない
  */
 import { startServer, loadPlaywright } from './lib.mjs';
@@ -78,6 +79,18 @@ async function open(page0, opts = {}) {
         if (row && args.p_state === 'undo' && row.stopDay === args.p_day) { row.today = 'due'; row.stopDay = null; }
         else if (row && args.p_state === 'undo' && args.p_day === list.today) row.today = 'due';
         if (row && args.p_state === 'stop') { row.today = 'stop'; row.stopDay = args.p_day; row.miss = row.miss.filter((d) => d < args.p_day); }
+        /* 前の日の貼った日（doneDays・統合 0207）: 貼ると足し、取り消すと外して印なしに戻す */
+        if (row && Array.isArray(row.doneDays) && args.p_day < list.today) {
+          row.undoneDays = row.undoneDays || [];
+          if (args.p_state === 'done' && !row.doneDays.includes(args.p_day)) { row.doneDays = row.doneDays.concat(args.p_day).sort(); row.undoneDays = row.undoneDays.filter((d) => d !== args.p_day); }
+          /* サーバーと同じく、数え始めの日（いちばん早い貼った日）を取り消すと印なしには戻らず undoneDays にだけ出る。それ以外は印なしにも戻る */
+          if (args.p_state === 'undo' && row.doneDays.includes(args.p_day)) {
+            const first = row.doneDays[0] === args.p_day;
+            row.doneDays = row.doneDays.filter((d) => d !== args.p_day);
+            row.undoneDays = row.undoneDays.concat(args.p_day).sort();
+            if (!first) row.miss = row.miss.concat(args.p_day).sort();
+          }
+        }
         return Promise.resolve({ data: { ok: true, written: true, today: list.today, prev }, error: null });
       }
       return Promise.resolve({ data: null, error: { code: 'x' } });
@@ -303,6 +316,49 @@ for (const [role, acct] of [['field', 'field'], ['office', 'office']]) {
 for (const [nm, o] of [['0人', { count: { ok: true, ver: 1, today: '2026-12-12', late: 0, todo: 4 } }], ['口が無い', { list: 'nofn' }], ['読めない', { count: 'err' }], ['ログインしていない', { login: false }]]) {
   const { ctx, page } = await open('index.html', Object.assign({ wait: 1500 }, o));
   t('7d ' + nm + ': 札を出さない', (await page.$$('a.tile .pdue')).length === 0);
+  await ctx.close();
+}
+
+{
+  /* 10. 前の日の「貼った」の印も後から取り消せる（統合 0207 の doneDays・本人指示 2026-12-12） */
+  const list = JSON.parse(JSON.stringify(LIST));
+  list.rows[1].doneDays = ['2026-12-09', '2026-12-11'];
+  const { ctx, page, errs } = await open('patch-calendar.html', { roster: ROSTER, list, marks: { 'r2|2026-12-11': 'done', 'r2|2026-12-09': 'done' } });
+  const row2 = '#pmList .pm-row:nth-child(2)';
+  t('10a 前の日の貼った日に取り消しのボタンが出る（読み上げは日付つき）', await page.isVisible(row2 + ' .pm-past button[aria-label="12/11 の貼った印を取り消す"]')
+    && await page.isVisible(row2 + ' .pm-past button[aria-label="12/9 の貼った印を取り消す"]'));
+  t('10b 前の日の貼った日の無い方には出ない', (await page.$$('#pmList .pm-row:first-child .pm-past')).length === 0);
+  await page.click(row2 + ' .pm-past button[aria-label="12/11 の貼った印を取り消す"]');
+  await page.waitForTimeout(500);
+  let calls = (await page.evaluate(() => window.__calls)).filter((c) => c.startsWith('patch_mark_put'));
+  const msg = await page.textContent('#pmMsg');
+  t('10c 押すとその日の印を取り消す（1回だけ送る）', calls.length === 1 && calls[0] === 'patch_mark_put:{"p_id":"r2","p_day":"2026-12-11","p_state":"undo"}', calls);
+  t('10d 取り消した日が印なしに戻り、ボタンが消える', msg.includes('12/11 の印を取り消しました。') && (await page.textContent(row2)).includes('印の無い日：12/11')
+    && !(await page.isVisible(row2 + ' .pm-past button[aria-label="12/11 の貼った印を取り消す"]')), msg);
+  await page.click('#pmMsg button:has-text("元に戻す")');
+  await page.waitForTimeout(500);
+  calls = (await page.evaluate(() => window.__calls)).filter((c) => c.startsWith('patch_mark_put'));
+  t('10e 押し間違いは「元に戻す」で取り消す前の印（貼った）へ戻す', calls.length === 2 && calls[1] === 'patch_mark_put:{"p_id":"r2","p_day":"2026-12-11","p_state":"done"}'
+    && (await page.textContent('#pmMsg')).includes('12/11 の印を元に戻しました。') && (await page.$$('#pmMsg button')).length === 0, calls);
+  /* 数え始めの日（12/9）を取り消すと印なしには出ないが、［12/9 貼った］で付け直せる */
+  await page.click(row2 + ' .pm-past button[aria-label="12/9 の貼った印を取り消す"]');
+  await page.waitForTimeout(500);
+  const txt9 = await page.textContent(row2);
+  t('10h 数え始めの日を取り消しても［m/d 貼った］で付け直せる', !txt9.includes('印の無い日：12/9') && await page.isVisible(row2 + ' button:has-text("12/9 貼った")'), txt9);
+  await page.waitForTimeout(100);
+  await page.evaluate(() => window.PatchMarks.refresh());
+  await page.waitForTimeout(500);
+  await page.click(row2 + ' button:has-text("12/9 貼った")');
+  await page.waitForTimeout(500);
+  calls = (await page.evaluate(() => window.__calls)).filter((c) => c.startsWith('patch_mark_put'));
+  t('10i 付け直すと貼った印を送る', calls[calls.length - 1] === 'patch_mark_put:{"p_id":"r2","p_day":"2026-12-09","p_state":"done"}', calls);
+  t('10f 例外なし', errs.length === 0, errs);
+  await ctx.close();
+}
+{
+  /* 0207 の前の口（doneDays が無い）では前の日の取り消しを出さない */
+  const { ctx, page } = await open('patch-calendar.html', { roster: ROSTER });
+  t('10g doneDays が無い時は出さない', (await page.$$('#pmList .pm-past')).length === 0 && await page.isVisible('#pmList'));
   await ctx.close();
 }
 

@@ -79,6 +79,20 @@ t('4f 名簿が無ければ全員人数だけ', D.plan(L, [], false).lateUnknown
   const P2 = D.plan(D.normList(g3), roster.concat([r5]), false);
   t('4h 開始日が先の方は later に入れ、今日まだ・人数に数えない', P2.later.length === 1 && P2.later[0].id === 'r5' && !P2.todo.some((x) => x.id === 'r5') && D.plan(D.normList(g3), roster, false).todoUnknown === 1);
   t('4i やめた印の日を行に渡す', D.plan(L2, roster, false).stop.concat(D.plan(L2, roster, false).late).some((x) => x.stopDay === '2026-12-09'));
+  /* 前の日の貼った日（統合 0207） */
+  const g4 = JSON.parse(JSON.stringify(g2)); g4.rows[1].doneDays = ['2026-12-09', '2026-12-11'];
+  const L3 = D.normList(g4);
+  const P3 = L3 ? D.plan(L3, roster, false) : null;
+  t('4j 前の日の貼った日を読み、行に渡す・無い時は空', L3 && L3.rows[1].doneDays.join() === '2026-12-09,2026-12-11' && L3.rows[0].doneDays.length === 0
+    && P3.done.concat(P3.todo, P3.late, P3.stop, P3.untracked).some((x) => x.doneDays.join() === '2026-12-09,2026-12-11'));
+  const bad3 = (f) => { const c = JSON.parse(JSON.stringify(g4)); f(c); return D.normList(c); };
+  t('4k 前の日の貼った日の形違い（今日・先の日・並びが逆・重なり・8日以上・配列でない）は一覧ごと捨てる',
+    [(c) => { c.rows[1].doneDays = [c.today]; }, (c) => { c.rows[1].doneDays = ['2026-12-13']; }, (c) => { c.rows[1].doneDays = ['2026-12-11', '2026-12-09']; },
+     (c) => { c.rows[1].doneDays = ['2026-12-09', '2026-12-09']; }, (c) => { c.rows[1].doneDays = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08']; },
+     (c) => { c.rows[1].doneDays = '2026-12-09'; }, (c) => { c.rows[1].doneDays = ['12/9']; }, (c) => { c.rows[1].undoneDays = [c.today]; }, (c) => { c.rows[1].undoneDays = 'x'; }].every((f) => bad3(f) === null));
+  const g5 = JSON.parse(JSON.stringify(g4)); g5.rows[1].undoneDays = ['2026-12-10'];
+  const L5 = D.normList(g5);
+  t('4l 取り消した貼った日を読み、行に渡す・無い時は空', L5 && L5.rows[1].undoneDays.join() === '2026-12-10' && L5.rows[0].undoneDays.length === 0);
 }
 t('4g 形違いの名簿の行は使わない', D.plan(L, [{ id: 'r1' }, { id: 'r1', name: 7 }], false).late.length === 0);
 
@@ -99,7 +113,8 @@ t('5g 印の欄は世代で遅れた答えを捨てる', (PM.match(/gen !== pmGe
 
 t('5h 確かめの通信の失敗は「ログインしていない」と分ける・確かめ全体を打ち切る', /st\.status === A\.STATUS\.ERROR\) return \{ ng: true \}/.test(PM) && /return timeout\(auth\(\)/.test(PM));
 t('5i 一覧を刷る時は印刷の止めを付け直し、後片づけは3秒待つ', /classList\.add\('pm-printing'\);\s*stopSync\(\);/.test(PM) && /CLEAR_MS = 3000/.test(PM) && /setTimeout\(endPrint, CLEAR_MS\)/.test(PM));
-t('5j 名簿は端末の用途ごとに1回だけ読む（世代で捨てない控え）', /if \(roster && rosterField === field\) return Promise\.resolve\(roster\);/.test(PM) && !/rosterGen/.test(PM));
+/* 0206 の氏名だけの口で読んだ名簿は控えに置かない（rosterKeep・反証レビュー 2026-12-12）ので、控えを使う条件に rosterKeep が入った */
+t('5j 名簿は端末の用途ごとに1回だけ読む（世代で捨てない控え）', /if \(roster && rosterKeep && rosterField === field\) return Promise\.resolve\(roster\);/.test(PM) && !/rosterGen/.test(PM));
 t('5k 札は戻る・画面に戻った時に30秒の間は聞き直さない', /AGAIN_MS = 30000/.test(BG) && /if \(Date\.now\(\) - lastAt >= AGAIN_MS\) run\(\);/.test(BG));
 
 /* 6. 画面・メニュー */
