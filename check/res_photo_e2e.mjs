@@ -517,7 +517,8 @@ try {
   await okDialog(c12.p);
   await c12.p.waitForFunction(() => /同意なし/.test((document.querySelector('#viewBox .rph-box') || {}).textContent || '') && !document.querySelector('#viewBox .rph-box img.rph-img'), null, { timeout: 10000 }).catch(() => {});
   t('12f. OK で同意なしを送ると写真も消え、貼るボタンが無くなる', !store.rows.R02 && store.consent.R02.agreed === false && !(await c12.p.$('#viewBox .rph-box [data-rph="pick"]')) && !c12.errs.length, { errs: c12.errs, txt: await slotText(c12.p) });
-  const keys12 = await c12.p.evaluate(() => Object.keys(localStorage).concat(Object.keys(sessionStorage)).map((k) => k + '=' + (localStorage.getItem(k) || sessionStorage.getItem(k) || '')).filter((x) => /guardian|contract|consent|agreed|同意/.test(x)));
+  // 施設情報の控え（su_facility_json_v1）は公開の施設情報で、加算の要件の文（説明と同意）を含むので数えない（ce6bf97 の後・2026-12-12）
+  const keys12 = await c12.p.evaluate(() => Object.keys(localStorage).concat(Object.keys(sessionStorage)).filter((k) => k !== 'su_facility_json_v1').map((k) => k + '=' + (localStorage.getItem(k) || sessionStorage.getItem(k) || '')).filter((x) => /guardian|contract|consent|agreed|同意/.test(x)));
   t('12g. 同意の記録は端末に残らない', keys12.length === 0, keys12);
   const off12 = await c12.p.evaluate(() => { const b = document.getElementById('phoRetain'); return b ? b.hidden : null; });
   await c12.ctx.close();

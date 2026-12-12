@@ -150,7 +150,7 @@ console.log('\n— 6. 画面と紙 —');
     /dashPeriod==='custom'\?'<div class="fi inl"><label for="dash-from">始まり<\/label><input id="dash-from" type="date"/.test(S) &&
     /dv=AtsCalc\.isDate\(dv\)\?dv:''/.test(S) && !/(localStorage|sessionStorage)[^\n]*dash(From|To)/.test(S));
   t('集計に渡す形は段階・経路・日付・職員IDだけ（氏名・電話を渡さない）',
-    /var list=apps\.map\(function\(a\)\{ return \{stage:a\.stage,sources:a\.sources,received_on:a\.received_on,reached:[^}]*start_on:a\.start_on\|\|'',staff_id:a\.staff_id\|\|''\}; \}\);/.test(S) &&
+    /var list=apps\.map\(function\(a\)\{ return \{stage:a\.stage,sources:a\.sources,received_on:a\.received_on,reached:[^}]*start_on:a\.start_on\|\|'',staff_id:a\.staff_id\|\|'',\s*follow:frecs\?AtsCalc\.followTally\(a,frecs,stfRetire,today_\(\)\):null\}; \}\);/.test(S) &&
     !/a\.name|a\.phones/.test(fn('dashData_')));
   const yt = fn('yieldTable_');
   t('表は1つの関数（画面と紙で同じ）・値は全部 esc を通す', yt && (yt.match(/esc\(/g) || []).length >= 9 && !/\+\s*b\.(source|n|cost)\s*\+/.test(yt));
@@ -172,7 +172,7 @@ console.log('\n— 6. 画面と紙 —');
   t('ほかの設定を保存しても費用を落とさない', /costs:keepCost\}\)/.test(S) && /mail_url:settings\.mailUrl,costs:settings\.costs\}\)/.test(S));
   t('設定の行に列が無い時は費用を「まだ使えません」と出す', /costCol=!st\[0\]\|\|Object\.prototype\.hasOwnProperty\.call\(st\[0\],'cost_json'\)/.test(S));
   /* 2026-12-12 仕上げ番の届く帯で ats-calc.js に sbCsv・sbSimilar を足したので、版を 2026-12-12 へ上げた（253ee0d と同じく、版を上げるたびにここも上げる） */
-  t('部品の版を上げた', /<script src="ats-calc\.js\?v=2026-12-12"><\/script>/.test(S) && /<link rel="preload" as="script" href="ats-calc\.js\?v=2026-12-12">/.test(S));
+  t('部品の版を上げた', /<script src="ats-calc\.js\?v=2026-12-12(\.\d+)?"><\/script>/.test(S) && /<link rel="preload" as="script" href="ats-calc\.js\?v=2026-12-12(\.\d+)?">/.test(S));
   t('console.log を足していない', !/console\.log/.test(S));
 }
 
