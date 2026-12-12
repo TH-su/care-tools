@@ -55,21 +55,35 @@ export function hashOf(body) { return "'sha256-" + crypto.createHash('sha256').u
 /* 画面が自分で作った blob の URL（メモリの PDF など）を枠に出す画面だけ、frame-src に blob: を足す（2026-10-29・採用管理の書類を左に出す）。
    印は <meta name="su-csp-frame" content="blob">。印の無い画面の CSP は変わらない */
 export const FRAME_BLOB_RE = /<meta name="su-csp-frame" content="blob">/;
-/* この Mac の中の「議事録の受け口」（127.0.0.1 だけで受ける・当社の画面からの依頼だけを通す）へ録音を渡す画面だけ、connect-src に受け口を足す
-   （2026-12-09 本人指示・担当者会議の記録）。印は <meta name="su-csp-connect" content="local-minutes">。印の無い画面の CSP は変わらない */
-export const LOCAL_MINUTES = 'http://127.0.0.1:47821';
+/* この Mac の中の道具（127.0.0.1 だけで受け、当社の画面からの依頼だけを通す）へつなぐ画面だけ、connect-src にその住所を足す。
+   印は <meta name="su-csp-connect" content="<値>">。値と住所の組はこの表1つに持つ（試験 csp_test もこの表から期待を作る）。
+   表に無い値・印の無い画面の CSP は変わらない。1つの画面に印は1つ（値は1つ）
+     local-minutes   … 議事録の受け口（2026-12-09 本人指示・担当者会議の記録）
+     local-shiageban … 仕上げ番（件数を聞くだけ・2026-12-12 代表者の決定・入居申込・調整と採用管理） */
+export const LOCAL_CONNECT = Object.freeze({
+  'local-minutes': 'http://127.0.0.1:47821',
+  'local-shiageban': 'http://127.0.0.1:8971',
+});
+export const CONNECT_RE = /<meta name="su-csp-connect" content="([^"]*)">/;
+/* 前の名前（議事録の受け口）。表から作る・ほかの道具が読んでいても同じ値 */
+export const LOCAL_MINUTES = LOCAL_CONNECT['local-minutes'];
 export const CONNECT_LOCAL_RE = /<meta name="su-csp-connect" content="local-minutes">/;
+/* 印の値 → 足す住所（表に無い値は空） */
+export function localConnectOf(html) {
+  const m = CONNECT_RE.exec(String(html || ''));
+  return m && Object.prototype.hasOwnProperty.call(LOCAL_CONNECT, m[1]) ? LOCAL_CONNECT[m[1]] : '';
+}
 export function policy(html) {
   const hashes = [...new Set(inlineScripts(html).map(hashOf))];
   const frameBlob = FRAME_BLOB_RE.test(html);
-  const localMin = CONNECT_LOCAL_RE.test(html);
+  const local = localConnectOf(html);
   return [
     "default-src 'self'",
     "script-src 'self'" + (hashes.length ? ' ' + hashes.join(' ') : ''),
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "font-src 'self' data:",
-    "connect-src 'self' https://script.google.com https://script.googleusercontent.com " + SUPABASE + ' ' + SUPABASE.replace('https://', 'wss://') + (localMin ? ' ' + LOCAL_MINUTES : ''),
+    "connect-src 'self' https://script.google.com https://script.googleusercontent.com " + SUPABASE + ' ' + SUPABASE.replace('https://', 'wss://') + (local ? ' ' + local : ''),
     "frame-src 'self'" + (frameBlob ? ' blob:' : ''),
     "object-src 'none'",
     "base-uri 'none'",
