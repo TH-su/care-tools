@@ -79,6 +79,9 @@ jobs:
       - name: 事故報告書の画面のヒヤリハット（現場は自分の分だけ・事故報告書を読まない・事務所の確かめ・集計の比と重なり）を通す（check/accident_hiyari_e2e.mjs・2026-12-08）
         if: success() || failure()
         run: node check/accident_hiyari_e2e.mjs
+      - name: 事故報告書の期間のまとめ（期間を選ぶ・前の期間と比べる・再読み込みで戻る・氏名を出さない・iPhone の幅）を通す（check/accident_period_e2e.mjs・2026-12-09）
+        if: success() || failure()
+        run: node check/accident_period_e2e.mjs
       - name: 家族構成図の家族（入居者マスタの家族の欄を正本に読む・開いただけでは変えない・図で直した人を直しの候補として送る・連絡先を端末に残さない）を通す（check/genogram_fam_e2e.mjs・2026-12-12）
         if: success() || failure()
         run: node check/genogram_fam_e2e.mjs
