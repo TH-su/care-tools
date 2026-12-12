@@ -422,6 +422,7 @@ const CENSUS = {
     [E, "box.innerHTML=h+measuresHtml_()"],   /* 提出の期限の欄の下に再発防止策の期限切れ・見直しの時期（2026-12-07）。氏名・策の文・担当・日付は esc、決まった文は固定 */
     [F, "body.innerHTML='<p class=\"as-none\">読み込んでいます…</p>'"],
     [F, "body.innerHTML='<div class=\"due-ngrow\"><p class=\"due-ng\">事故報告書を読めなかったため、集計できません。読み直してください。</p><button type=\"button\" class=\"btn sm\" data-act=\"due-reload\">読み直す</button></div>'"],
+    [E, "body.innerHTML=C.periodHtml(C.periodStats(chains,perFrom,perTo,statsOpts_()))"],   /* 期間のまとめの表（2026-12-09・calc の periodHtml が選択肢の名前と件数を esc） */
     [E, "body.innerHTML=C.statsHtml(C.monthStats(chains,statsYm,statsOpts_()))"],   /* 集計の表（calc の statsHtml が選択肢の名前と件数を esc） */
     [E, "if(p) p.innerHTML=statsPrintHtml_()"],   /* 集計の紙（固定の印の枠＋statsHtml） */
     [F, "if(p) p.innerHTML=''"]
@@ -437,6 +438,21 @@ const CENSUS = {
     [E, "box.innerHTML = h + '<p class=\"yr-note\">反映待ちはありません。</p>'"],
     [E, "box.innerHTML = h"],
     [E, "if (b && st && st.cur) b.innerHTML = alertHtml(st.cur)"]   /* 知らせの印（文・元・住所は esc を通す・住所は pmda の決まった形だけ） */
+  ],
+  "geno-fam-calc.js": [],
+  "rm-genofam.js": [   /* 家族構成図からの直しの候補（2026-12-12）。氏名・続柄・連絡先・理由は esc を通す */
+    [F, "if (b) b.innerHTML = ''"],
+    [F, "el('gfmBody').innerHTML = ''"],
+    [E, "box.innerHTML = h + '<p class=\"yr-note\">読み込んでいます…</p>'"],
+    [E, "box.innerHTML = h"],
+    [E, "box.innerHTML = h"]
+  ],
+  "geno-fam.js": [   /* 家族構成図の「入居者マスタの家族」の窓（2026-12-12）。氏名・続柄・連絡先・日時は esc を通す */
+    [F, "box.innerHTML = '<p class=\"fam-note\">この図では使えません。</p>'"],
+    [F, "box.innerHTML = '<p class=\"fam-note\">入居者マスタの家族の欄を読んでいます…</p>'"],
+    [F, "box.innerHTML = '<p class=\"fam-note\">入居者マスタの家族の欄を読めませんでした。通信とログインを確かめて、図を開き直してください（図はこのまま使えます）。</p>'"],
+    [F, "box.innerHTML = '<p class=\"fam-note\">図を読み込んでいます。少し待ってから開き直してください。</p>'"],
+    [E, "box.innerHTML = h.join('')"]
   ],
   "hospital-visit.html": [
     [F, "g.innerHTML='<h2>この画面は事務所のパソコンで使います</h2><p>この端末は「現場」として設定されているため、受診連絡は開きません。</p><p><a class=\"btn\" href=\"index.html\">メニューへ戻る</a></p>'"],

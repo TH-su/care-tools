@@ -260,7 +260,22 @@
      rows   = その方の行だけの配列 [{kind:'resident', name, date:'YYYY-MM-DD', time, shift, body}]
      others = ほかの方の {name, kana} の一覧（伏せ字の辞書にだけ使う）
      → { ok:true, body, refs:[{n, row, date, time}] } か { ok:false, error } */
-  function buildRequest(person, rows, others, staff) {
+  /* 厳しくする種類があれば、AI への指示に「厳しい照合で止まる書き方をしない」を足す（2026-12-12・反証レビュー指摘4）。
+     無い時は SYSTEM のまま（今までと同じ） */
+  var STRICT_RULE = {
+    date: '「昨日」「翌日」「月曜」など相対の日付・曜日を書かない。「14時」のような時だけの時刻は書かない。時刻は、記録の本文に「14:05」の形で書かれている時だけその形で書き、記録を書いた時刻を出来事の時刻として書かない。',
+    num: '数値は元の記録と同じ単位のまま書く。単位の無い数に単位（%・回・kg・度 など）を足さない。',
+    drug: '薬・処置の名前（カタカナの語・「〜薬」「〜剤」の語）は、その文の番号の記録にある語だけを書く。',
+    person: '「〔他の方〕」「〔ある方〕」と、「さん」「様」の付いた呼び名を書かない。ほかの方が関わる時は「ほかの方」と書く。',
+    other: '文は元の記録の言葉をそのまま使い、言い換えない。'
+  };
+  function systemFor(opt) {
+    var S = strictOf(opt), add = [];
+    FB_KINDS.forEach(function (k) { if (S[k]) add.push(STRICT_RULE[k]); });
+    if (!add.length) return SYSTEM;
+    return SYSTEM + '\n次の点は特に厳しく確かめるので守ること:\n' + add.map(function (t, i) { return (7 + i) + '. ' + t; }).join('\n');
+  }
+  function buildRequest(person, rows, others, staff, opt) {
     if (!person || typeof person.key !== 'string' || !person.key) return { ok: false, error: 'no_person' };
     if (!Array.isArray(rows) || !rows.length) return { ok: false, error: 'empty' };
     if (normName(person.name) !== person.key) return { ok: false, error: 'mixed' };
@@ -294,7 +309,7 @@
     var body = {
       model: MODEL,
       max_tokens: MAX_TOKENS,
-      system: SYSTEM,
+      system: systemFor(opt),
       messages: [{ role: 'user', content: content }],
       output_config: { format: { type: 'json_schema', schema: SCHEMA } }
     };
@@ -407,6 +422,69 @@
     (t.match(DRUG_KIND_RE) || []).forEach(function (w) { out.push(w); });
     return out;
   }
+  /* 厳しい照合の薬名らしい語: カタカナ2字以上・漢字の後の「薬」「剤」（下剤・内服薬 など） */
+  function takeWordsStrict(s) {
+    var out = [];
+    var t = String(s).replace(/〔本人〕|〔他の方〕|〔ある方〕/g, ' ');
+    (t.match(/[ァ-ヶー]{2,}/g) || []).forEach(function (w) { if (!/^ー+$/.test(w)) out.push(w); });
+    (t.match(/[一-龥]{1,6}(?:薬|剤)/g) || []).forEach(function (w) { out.push(w); });
+    return out;
+  }
+  /* 厳しい照合の「その他」: 文の漢字・カタカナの2字の並びのうち、元の記録に無いものが4割を超えたら止める（並びが3つ未満の短い文は見ない） */
+  var OVERLAP_MIN = 0.6;
+  function overlapOk(p, hay) {
+    var t = String(p).replace(/〔本人〕|〔他の方〕|〔ある方〕/g, ' ');
+    var grams = [], seen = {};
+    (t.match(/[一-龥々ァ-ヶー]{2,}/g) || []).forEach(function (run) {
+      for (var i = 0; i + 2 <= run.length; i++) { var g = run.substr(i, 2); if (!seen[g]) { seen[g] = 1; grams.push(g); } }
+    });
+    if (grams.length < 3) return true;
+    var hit = 0;
+    grams.forEach(function (g) { if (hay.indexOf(g) >= 0) hit++; });
+    return hit / grams.length >= OVERLAP_MIN;
+  }
+  /* 返事の種類（2026-12-12 本人指示）。画面の順に並べる。中身は持たず、種類の名前だけ */
+  var FB_KINDS = ['date', 'num', 'drug', 'person', 'other'];
+  var FB_LABEL = { date: '日時', num: '数値', drug: '薬名', person: '人名', other: 'その他' };
+  /* 照合の止まった理由 → 返事の種類（厳しくする種類を決める時の対応・time は日時・word は薬名・name は人名） */
+  var REASON_KIND = { date: 'date', time: 'date', num: 'num', word: 'drug', name: 'person', other: 'other', ref: 'other', shape: 'other' };
+  /* opt から厳しくする種類を取り出す。知らない種類は捨てる */
+  function strictOf(opt) {
+    var out = {}, s = opt && opt.strict;
+    FB_KINDS.forEach(function (k) { out[k] = !!(s && s[k] === true); });
+    return out;
+  }
+  /* 厳しくする種類を合わせる。server: 共通 DB が返した種類の一覧（読めない時は null＝全部の種類を厳しくする）・local: この画面で違うと言われた種類 */
+  function strictSet(server, local) {
+    var out = {};
+    FB_KINDS.forEach(function (k) { out[k] = false; });
+    if (!Array.isArray(server)) FB_KINDS.forEach(function (k) { out[k] = true; });
+    else server.forEach(function (k) { if (FB_LABEL[k]) out[k] = true; });
+    if (local && typeof local === 'object') FB_KINDS.forEach(function (k) { if (local[k] === true) out[k] = true; });
+    return out;
+  }
+  /* 返事の送る形。verdict 'good' | 'wrong'、picks は違うと選んだ文ごとの種類の一覧（文の中身・番号は受け取らない）。
+     → { verdict, kinds } か null（形が違う時）。kinds は wrong の時だけ種類ごとの文の数（0 の種類は入れない） */
+  function fbPayload(verdict, picks) {
+    if (verdict === 'good') return (picks == null || (Array.isArray(picks) && !picks.length)) ? { verdict: 'good', kinds: {} } : null;
+    if (verdict !== 'wrong' || !Array.isArray(picks) || !picks.length || picks.length > MAX_ITEMS) return null;
+    var kinds = {};
+    for (var i = 0; i < picks.length; i++) {
+      if (!FB_LABEL[picks[i]]) return null;
+      kinds[picks[i]] = (kinds[picks[i]] || 0) + 1;
+    }
+    return { verdict: 'wrong', kinds: kinds };
+  }
+  /* 管理者に見せる1行（共通 DB の counts から）。形が違えば null */
+  function countsLine(c, days) {
+    if (!c || typeof c !== 'object') return null;
+    var keys = ['good', 'wrong'].concat(FB_KINDS);
+    for (var i = 0; i < keys.length; i++) { var v = c[keys[i]]; if (typeof v !== 'number' || !(v >= 0) || Math.floor(v) !== v) return null; }
+    var d = Number(days) >= 1 ? Math.floor(Number(days)) : 30;
+    return '直近' + d + '日の返事: 役に立った ' + c.good + '件・違う所がある ' + c.wrong + '件（違うと言われた文: '
+      + FB_KINDS.map(function (k) { return FB_LABEL[k] + ' ' + c[k]; }).join('・') + '）';
+  }
+
   /* 相対の日付・曜日（昨日・翌日・月曜 など）。元の記録に同じ語が無ければ止める */
   var REL_RE = /一昨日|昨日|今日|明日|本日|前日|翌日|昨夜|昨晩|今朝|今夜|[月火水木金土日]曜/g;
 
@@ -433,8 +511,16 @@
   }
 
   /* 返った items を確かめる。refs は buildRequest の refs、dict は伏せ字の辞書。
-     → { ok:true, items:[{text, refs:[{n,date,time,row}]}] } か { ok:false, reason, at }（reason は種類だけ・中身は持たない） */
-  function verify(items, refs, dict) {
+     → { ok:true, items:[{text, refs:[{n,date,time,row}]}] } か { ok:false, reason, at, strict }（reason は種類だけ・中身は持たない）
+     opt.strict = { date, num, drug, person, other }（true の種類は照合を厳しくする・2026-12-12 本人指示）。
+     ★厳しい照合は、ふつうの照合に止める道を足すだけ（ふつうで止まる答えは厳しくても必ず止まる）。opt が無ければ今までと同じ。
+       日時: 相対の語（昨日・翌日・曜日など）と時だけの時刻（14時）は、元の記録にあっても止める
+       数値: 単位なしの数に単位を付けた・体温の後の数を度と書いた・「5日に」を日付の日として照らした・日と日間を読み替えた、の例外を通さない
+       薬名: カタカナ2字以上と「〜薬」「〜剤」の語も、元の記録（その文の番号の記録）に無ければ止める
+       人名: 敬称の付いた語は元の記録にあっても止める。〔他の方〕〔ある方〕を書いた文も止める
+       その他: 文の語（漢字・カタカナの2字の並び）のうち、その文の番号の記録にあるものが6割に満たなければ止める */
+  function verify(items, refs, dict, opt) {
+    var S = strictOf(opt);
     if (!Array.isArray(items) || !items.length || items.length > MAX_ITEMS) return { ok: false, reason: 'shape', at: -1 };
     var byN = {};
     (refs || []).forEach(function (r) { byN[r.n] = r; });
@@ -456,10 +542,12 @@
       for (var d = 0; d < (dict || []).length; d++) if (tn.indexOf(dict[d].w) >= 0) return { ok: false, reason: 'name', at: i };
       var hh = maskHonor(tn).hits, sent = rl.map(function (r) { return nfkc(r.text); }).join('\n');
       for (var h2 = 0; h2 < hh.length; h2++) if (sent.indexOf(hh[h2]) < 0) return { ok: false, reason: 'name', at: i };
+      if (S.person && (hh.length || /〔(?:他の方|ある方)〕/.test(tn))) return { ok: false, reason: 'name', at: i, strict: 1 };
       var src = sourceOf(rl);
       var p = prep(text);
       var rel = p.match(REL_RE) || [];
       for (var q = 0; q < rel.length; q++) if (src.hay.indexOf(rel[q]) < 0) return { ok: false, reason: 'date', at: i };
+      if (S.date && rel.length) return { ok: false, reason: 'date', at: i, strict: 1 };
       var td = takeDates(p);
       for (var a = 0; a < td.list.length; a++) {
         var dt = td.list[a];
@@ -470,6 +558,7 @@
       for (var b = 0; b < tt.list.length; b++) {
         var tk = tt.list[b];
         if (tk.length === 5 ? !src.times[tk] : !src.hours[tk]) return { ok: false, reason: 'time', at: i };
+        if (S.date && tk.length !== 5) return { ok: false, reason: 'time', at: i, strict: 1 };
       }
       var ns = takeNums(tt.rest);
       for (var c = 0; c < ns.length; c++) {
@@ -486,9 +575,15 @@
             || (o.u === '%' && src.tmp['s|' + o.n] && v >= 50 && v <= 100) || (o.u === '回' && src.tmp['p|' + o.n] && v >= 30 && v <= 200) || (o.u === 'kg' && src.tmp['w|' + o.n] && v >= 20 && v <= 150))
           : src.bare[o.n];
         if (!okN) return { ok: false, reason: 'num', at: i };
+        if (S.num && !(o.u === '/' ? src.nums[o.n + '|/'] : o.u ? src.nums[o.n + '|' + o.u] : src.bare[o.n])) return { ok: false, reason: 'num', at: i, strict: 1 };
       }
       var ws = takeWords(p);
       for (var e = 0; e < ws.length; e++) if (src.hay.indexOf(ws[e]) < 0) return { ok: false, reason: 'word', at: i };
+      if (S.drug) {
+        var ws2 = takeWordsStrict(p);
+        for (var e2 = 0; e2 < ws2.length; e2++) if (src.hay.indexOf(ws2[e2]) < 0) return { ok: false, reason: 'word', at: i, strict: 1 };
+      }
+      if (S.other && !overlapOk(p, src.hay)) return { ok: false, reason: 'other', at: i, strict: 1 };
       rl.sort(function (x, y2) { return x.n - y2.n; });
       out.push({ text: text, refs: rl.map(function (r) { return { n: r.n, date: r.date, time: r.time, row: r.row }; }) });
     }
@@ -503,7 +598,8 @@
     date: 'AI の要約に、元の記録に無い日付があったため、要約を出しませんでした。',
     time: 'AI の要約に、元の記録に無い時刻があったため、要約を出しませんでした。',
     num: 'AI の要約に、元の記録に無い数値があったため、要約を出しませんでした。',
-    word: 'AI の要約に、元の記録に無い語（薬の名前など）があったため、要約を出しませんでした。'
+    word: 'AI の要約に、元の記録に無い語（薬の名前など）があったため、要約を出しませんでした。',
+    other: 'AI の要約に、元の記録と言い回しが大きく離れた文があったため、要約を出しませんでした。'
   };
   var BUILD_MSG = {
     no_person: '入居者を選んでから押してください。',
@@ -519,7 +615,8 @@
     VERSION: VERSION, PURPOSE: PURPOSE, MODEL: MODEL, MAX_ROWS: MAX_ROWS, MAX_CHARS: MAX_CHARS, MAX_REFS: MAX_REFS, SELF: SELF, OTHER: OTHER, SOME: SOME,
     SYSTEM: SYSTEM, SCHEMA: SCHEMA, REASON_MSG: REASON_MSG, BUILD_MSG: BUILD_MSG,
     normName: normName, nameVariants: nameVariants, maskDict: maskDict, maskText: maskText,
-    buildRequest: buildRequest, parseReply: parseReply, verify: verify, kanjiNum: kanjiNum, maskHonor: maskHonor
+    buildRequest: buildRequest, parseReply: parseReply, verify: verify, kanjiNum: kanjiNum, maskHonor: maskHonor,
+    FB_KINDS: FB_KINDS, systemFor: systemFor, FB_LABEL: FB_LABEL, REASON_KIND: REASON_KIND, strictSet: strictSet, fbPayload: fbPayload, countsLine: countsLine
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.HoSumCalc = api;

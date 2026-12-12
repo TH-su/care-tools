@@ -80,7 +80,7 @@ t('端末に書くのは acc_pane・acc_view・acc_menu_due だけ（lsSet の1�
   && /LS_PANE='acc_pane', LS_VIEW='acc_view'/.test(JS) && (JS.match(/localStorage\.setItem/g) || []).length === 1, [...new Set(sets)]);
 t('端末から消すのは acc_menu_due だけ（lsDel の1か所を通す）', (JS.match(/localStorage\.removeItem/g) || []).length === 1
   && [...JS.matchAll(/lsDel\(([^,)]+)\)/g)].map((m) => m[1]).filter((k) => k !== 'k').every((k) => k === 'C.MENU_DUE_KEY'));
-t('acc_view は計算の部品の白リスト（pickView）を通して読む', /var v0=C\.pickView\(lsGet\(LS_VIEW\)\);/.test(JS) && (JS.match(/lsSet\(LS_VIEW,'([a-z]+)'\)/g) || []).every((x) => /'(home|stats)'/.test(x)));
+t('acc_view は計算の部品の白リスト（pickView）を通して読む', /var v0=C\.pickView\(lsGet\(LS_VIEW\)\);/.test(JS) && (JS.match(/lsSet\(LS_VIEW,'([a-z]+)'\)/g) || []).every((x) => /'(home|stats|period)'/.test(x)));
 t('console.log を書かない', !/console\.(log|info|debug)/.test(H));
 t('service worker を入れない', !/serviceWorker/.test(H));
 t('外の配信元のスクリプトを読まない', [...H.matchAll(/<script src="([^"]+)"/g)].every((m) => !/^https?:/.test(m[1])));
@@ -232,6 +232,32 @@ console.log('9. 提出の期限の見張りと月ごとの集計（2026-12-06）
   t('集計の印刷は施設情報を待つ（facGate）', /window\.SUPrint\.facGate\(go,/.test(fn('statsPrint_')));
   t('集計の紙の CSS は印刷の時だけ出す（ふだんは隠す）', /#a-stats-print\{display:none\}/.test(H) && /body\.su-print-accstats #a-stats-print\{display:block/.test(H));
   t('再読み込みで集計の画面に戻る（acc_view が stats の時だけ）・URL の入居者が先', /if\(v0==='stats'\) showStats_\(\);/.test(fn('startApp_')) && /openFromUrl_\(\)/.test(fn('startApp_')));
+}
+
+/* 2026-12-09（本人指示）: 期間を選んで事故・ヒヤリの件数・種類・時間帯・場所・策の実施率・前の期間との比べを A4 1〜2枚に刷る */
+{
+  const ps = fn('paintStats_'), sp = fn('setStatsMode_'), pp = fn('perPick_'), sph = fn('statsPrintHtml_');
+  t('期間のまとめ: まとめ方の切り替え（1か月ごと／期間を選ぶ・aria-pressed）と開始月・終了月の入力（ラベル付き）・直近3・6・12か月', /data-act="stats-mode" data-mode="month" aria-pressed="true">1か月ごと</.test(H)
+    && /data-act="stats-mode" data-mode="period" aria-pressed="false">期間を選ぶ</.test(H) && /<label class="per-l" for="a-per-from">開始月<\/label><input type="month" id="a-per-from"/.test(H)
+    && /<label class="per-l" for="a-per-to">終了月<\/label><input type="month" id="a-per-to"/.test(H) && ['3', '6', '12'].every((n) => H.indexOf('data-act="per-n" data-n="' + n + '">直近' + n + 'か月') >= 0));
+  t('期間のまとめ: 表は calc の periodHtml（月ごとの集計の道は今のまま）・印刷のボタンは期間が選べない時に止める', /if\(per\)\{ body\.innerHTML=C\.periodHtml\(C\.periodStats\(chains,perFrom,perTo,statsOpts_\(\)\)\); return; \}/.test(ps)
+    && /body\.innerHTML=C\.statsHtml\(C\.monthStats\(chains,statsYm,statsOpts_\(\)\)\)/.test(ps) && /pb\.disabled=chainState!=='ok'\|\|\(per&&!C\.periodOf\(perFrom,perTo\)\)/.test(ps)
+    && ps.indexOf("if(chainState==='loading')") < ps.indexOf('if(per){'));
+  t('期間のまとめ: 紙も同じ枠（accstats・施設名と印刷日の印は1か所のまま）で、まとめ方で表を選ぶ', /statsMode==='period'\?C\.periodHtml\(C\.periodStats\(chains,perFrom,perTo,statsOpts_\(\)\)\):C\.statsHtml\(C\.monthStats\(chains,statsYm,statsOpts_\(\)\)\)/.test(sph)
+    && (H.match(/data-su-print-head/g) || []).length === 1 && /if\(statsMode==='period'&&!C\.periodOf\(perFrom,perTo\)\)\{ toast\(/.test(fn('statsPrint_')));
+  t('期間のまとめ: 再読み込みで戻る（acc_view の period だけ・期間は端末に残さない）', /else if\(v0==='period'\)\{ statsMode='period'; showStats_\(\); \}/.test(fn('startApp_'))
+    && /if\(statsMode==='period'\) lsSet\(LS_VIEW,'period'\); else lsSet\(LS_VIEW,'stats'\);/.test(sp) && !/lsSet\([^)]*per(From|To)/.test(JS)
+    && (JS.match(/lsSet\(LS_VIEW,[^)]*\)/g) || []).every((x) => /^lsSet\(LS_VIEW,'(home|stats|period)'\)$/.test(x)));
+  t('期間のまとめ: 切り替えは集計の画面の時だけ・期間の既定は前の月までの3か月', /if\(view!=='app'\|\|sub!=='stats'\) return;/.test(sp) && /if\(!C\.periodOf\(perFrom,perTo\)\) perLast_\(3\);/.test(fn('showStats_'))
+    && /var to=C\.addMonths\(today_\(\)\.slice\(0,7\),-1\)/.test(fn('perLast_')));
+  /* 開始月・終了月を選んだ時の動きを、画面の関数そのもので確かめる */
+  const run = (f0, t0, which, v) => { const ctx = { perFrom: f0, perTo: t0, C: require(path.join(ROOT, 'accident-report-calc.js')) }; const r = new Function('C', 'perFrom', 'perTo', pp + '; var ok=perPick_(arguments[3],arguments[4]); return [ok,perFrom,perTo];'); return r(ctx.C, f0, t0, which, v); };
+  t('開始月・終了月: 逆になれば相手をそろえる・12か月を超えれば相手を寄せる・形の違う値は変えない', (function () {
+    const a = run('2026-01', '2026-03', 'from', '2026-05'), b = run('2026-01', '2026-03', 'to', '2025-11'), c = run('2026-01', '2026-03', 'to', '2027-06'), d = run('2026-01', '2026-03', 'from', '2026-1');
+    return a[1] === '2026-05' && a[2] === '2026-05' && b[1] === '2025-11' && b[2] === '2025-11' && c[1] === '2026-07' && c[2] === '2027-06' && d[0] === false && d[1] === '2026-01' && d[2] === '2026-03';
+  })());
+  t('一覧へ戻ると、次の「月ごとの集計」は月ごとの集計で開く', /statsMode='month';/.test(fn('showHome_')));
+  t('期間のまとめの画面の型（ap-）は画面だけ・紙は #a-stats-print の中で別に決める（.as-hy の改ページは使わない）', /#a-stats-print \.ap-t\{width:100%; margin:0; min-width:0; table-layout:fixed\}/.test(H) && /@media \(max-width:700px\)\{\n  \.ap-wrap\{overflow-x:auto\}/.test(H) && /\n\.ap-key\{/.test(H));
 }
 
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');

@@ -870,6 +870,59 @@ const SHEET = [
     t('M11 端末に書かない', x.w.length === 0);
   }
 
+  console.log('N 家族の欄だけを読む口（res_family_get・統合 0202・2026-12-12）');
+  {
+    const ON = { supabase: { master_live: true } };
+    const FULL = [{ id: '10', name: '見本 甲', family: [{ name: '見本 乙', relation: '長男' }], currentDiseases: '架空病A', medsRegular: '架空薬A錠' }];
+    function famAuth(o) {
+      const calls = [];
+      const A = { STATUS: { OK: 'ok' }, check: async () => ({ status: 'ok', role: o.role || 'office' }),
+        client: () => ({ rpc: async (n, a) => {
+          calls.push([n, a]);
+          if (n === 'res_mode_get') return { data: { mode: o.mode || 'live' } };
+          if (n === 'res_family_get') return o.famErr ? { error: o.famErr } : { data: o.famData || { ok: true, rows: [{ id: '10', name: '見本 甲', family: [{ name: '見本 乙', relation: '長男' }] }] } };
+          if (n === 'res_get') return { data: { ok: true, rows: FULL } };
+          if (n === 'res_roster') return { data: { ok: true, rows: rosterRecs } };
+          return { error: { code: 'PGRST202' } };
+        } }) };
+      return { io: { auth: async () => A }, calls };
+    }
+    const g = []; const gas = () => { g.push(1); return Promise.resolve({ via: 'gas' }); };
+    const run = async (o, body) => { const { R: R2 } = load({ flags: ON }); const a = famAuth(o); g.length = 0;
+      let r = null, e = null; try { r = await R2.call(body || { action: 'getSection', id: '10', section: 'family' }, gas, { screen: 'genogram' }, a.io); } catch (x) { e = x; }
+      return { r, e, gas: g.length, names: a.calls.map(c => c[0]), calls: a.calls }; };
+    let x = await run({});
+    t('N1 事務所: 家族の欄は家族の欄だけの口で読み、全項目の口（res_get）は呼ばない',
+      x.r && x.names.indexOf('res_family_get') >= 0 && x.names.indexOf('res_get') < 0 && x.gas === 0, x.names);
+    t('N2 送るのは番号と画面の名前だけ', JSON.stringify(x.calls.filter(c => c[0] === 'res_family_get')[0][1]) === '{"p_id":"10","p_screen":"genogram"}');
+    t('N3 答えは Google の getSection family と同じ形（番号・氏名・家族）', JSON.stringify(x.r) === '{"section":{"id":"10","name":"見本 甲","family":[{"name":"見本 乙","relation":"長男"}]}}', x.r);
+    x = await run({ role: 'admin' });
+    t('N4 管理者も同じ口', x.names.indexOf('res_family_get') >= 0 && x.names.indexOf('res_get') < 0);
+    x = await run({ famErr: { code: 'PGRST202' } });
+    t('N5 口がまだ無い（0202 の前）→ 今までの全項目の口で読む（同じ形・家族の欄だけ）',
+      x.r && x.names.indexOf('res_get') >= 0 && JSON.stringify(x.r) === '{"section":{"id":"10","name":"見本 甲","family":[{"name":"見本 乙","relation":"長男"}]}}', x.r);
+    x = await run({ famErr: { code: '42501' } });
+    t('N6 断られた → 失敗（全項目の口にも Google にも流さない）', x.e && x.e.code === '42501' && x.names.indexOf('res_get') < 0 && x.gas === 0);
+    x = await run({ famData: { ok: false, error: 'badrow' } });
+    t('N7 形の違う答え → 失敗（全項目の口へ流さない）', x.e && x.names.indexOf('res_get') < 0 && x.gas === 0);
+    x = await run({ role: 'field' });
+    t('N8 事務所PCの現場のアカウント → 今までどおり全項目の口（現場の項目だけが返る）', x.names.indexOf('res_family_get') < 0 && x.names.indexOf('res_get') >= 0);
+    x = await run({}, { action: 'getSection', id: '10', section: 'medical' });
+    t('N9 ほかの節（medical）は今までどおり全項目の口', x.names.indexOf('res_family_get') < 0 && x.names.indexOf('res_get') >= 0);
+    x = await run({}, { action: 'getResident', id: '10' });
+    t('N10 1人分の全項目（getResident）は今までどおり', x.names.indexOf('res_family_get') < 0 && x.names.indexOf('res_get') >= 0);
+    x = await run({ mode: 'shadow' });
+    t('N11 印が写しの期間 → Google（どちらの口も呼ばない）', x.r && x.r.via === 'gas' && x.names.indexOf('res_family_get') < 0 && x.names.indexOf('res_get') < 0);
+  }
+
+  {
+    /* 家族構成図は su-res-read.js を geno-fam.js の中から読む（HTML に無いので版の数えの試験に入らない）。ほかの画面と同じ版か */
+    const fs2 = require('fs'), path2 = require('path'), ROOT2 = path2.join(__dirname, '..', '..');
+    const gv = (/var RES_READ = 'su-res-read\.js\?v=([0-9.-]+)'/.exec(fs2.readFileSync(path2.join(ROOT2, 'geno-fam.js'), 'utf8')) || [])[1];
+    const rv = (/su-res-read\.js\?v=([0-9.-]+)/.exec(fs2.readFileSync(path2.join(ROOT2, 'resident-master.html'), 'utf8')) || [])[1];
+    t('N12 家族構成図（geno-fam.js の中から読む）の su-res-read.js の版は入居者マスタと同じ', !!gv && gv === rv, { gv, rv });
+  }
+
   console.log('H 端末に保存しない');
   t('localStorage へ書かない', writes.length === 0 && !/setItem/.test(SRC));
 
