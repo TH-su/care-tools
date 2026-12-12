@@ -24,10 +24,12 @@
 <link rel="preload" as="script" href="res-photo-calc.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-res-photo.js?v=2026-12-06">
 <link rel="preload" as="script" href="resident-photo.js?v=2026-12-06.4">
-<link rel="preload" as="script" href="resident-master.js?v=2026-12-08.4">
+<link rel="preload" as="script" href="resident-master.js?v=2026-12-12">
 <link rel="preload" as="script" href="hv-med-calc.js?v=2026-12-05">
 <link rel="preload" as="script" href="hv-med-alert.js?v=2026-12-12">
 <link rel="preload" as="script" href="rm-hvmed.js?v=2026-12-12">
+<link rel="preload" as="script" href="geno-fam-calc.js?v=2026-12-12">
+<link rel="preload" as="script" href="rm-genofam.js?v=2026-12-12">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
@@ -692,6 +694,16 @@ input,select,textarea{font-family:inherit; font-size: 0.9375rem}
 .hvm-al-k{display:inline-block; padding:0 6px; border:1px solid #8a3a00; border-radius:4px; color:#8a3a00; font-weight:700; font-size:.85em}
 .hvm-al-src{color:#4a4a4a; font-size:.85em}
 .hvm-skip{margin-top:12px; border-top:1px solid var(--g3); padding-top:8px}
+/* 家族構成図からの直しの候補（rm-genofam.js・本人指示 2026-12-12） */
+.gfm-row{display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; justify-content:space-between; border:1px solid var(--g2); border-radius:8px; padding:8px 10px; margin:0 0 6px}
+.gfm-row .btn{min-height:44px}
+.gfm-item{border:1px solid var(--g2); border-radius:8px; padding:6px 12px 8px; margin:0 0 10px}
+.gfm-chk{display:inline-flex; align-items:center; gap:8px; min-height:44px; font-weight:700; cursor:pointer}
+.gfm-chk input{width:20px; height:20px}
+.gfm-diffs{list-style:none; margin:0; padding:0}
+.gfm-diffs li{padding:3px 0; overflow-wrap:anywhere}
+.gfm-f{display:inline-block; min-width:6.5em; font-weight:700}
+.gfm-why{font-size:0.875rem; color:var(--g9); background:#fff4e5; border-left:4px solid #8a3a00; padding:4px 8px; margin:6px 0 0}
 @media (max-width:700px){.hvm-cols{grid-template-columns:1fr}}
 .yj-actions .btn{min-height:44px}
 .yj-queue .yj-qrow{display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; justify-content:space-between; border:1px solid var(--g2); border-radius:8px; padding:8px 10px; margin:0 0 6px}
@@ -1740,6 +1752,8 @@ body.meal-on #sc-list{max-width:none}
     <button class="bulk-open" id="yrOpen" type="button" hidden>🔎 薬情の見直し</button>
     <!-- 受診の結果の薬（2026-12-05 本人指示）。受診連絡から渡された薬の変更の反映待ちがある時だけ、事務所・管理者でログインした事務所PCに出す（rm-hvmed.js）。印刷しない -->
     <button class="bulk-open" id="hvmOpen" type="button" hidden>🏥 受診の結果の薬</button>
+    <!-- 家族構成図からの直しの候補（2026-12-12 本人指示）。反映待ちがある時だけ、事務所・管理者でログインした事務所PCに出す（rm-genofam.js）。印刷しない -->
+    <button class="bulk-open" id="gfmOpen" type="button" hidden>👪 家族構成図からの直しの候補</button>
   </div>
   <!-- 2026-10-16 第2弾: 「見る」（並べ方）と「帳票」（印刷する表）の2段に分けた。押せば1回で開くのは従来どおり。
        ★段と見出しは見た目のまとまりだけ（role="presentation"）。←→の移動は2段をまたいで14個を順に回る -->
@@ -2095,6 +2109,17 @@ body.meal-on #sc-list{max-width:none}
     <div id="yrBody"></div>
   </div>
 </div>
+<!-- 家族構成図からの直しの候補（2026-12-12 本人指示・rm-genofam.js）。確かめてから家族の欄へ反映する。自動では書き換えない -->
+<div class="modal" id="mGenoFam" role="dialog" aria-modal="true" aria-labelledby="mGenoFamH">
+  <div class="box">
+    <div class="mc-head">
+      <h2 id="mGenoFamH" tabindex="-1">👪 家族構成図からの直しの候補</h2>
+      <span><button class="btn btn-gray" id="gfmReload" type="button">読み直す</button> <button class="btn btn-gray" id="gfmClose" type="button">閉じる</button></span>
+    </div>
+    <div id="gfmBody"></div>
+  </div>
+</div>
+
 <!-- 受診の結果の薬（2026-12-05 本人指示・rm-hvmed.js）。確かめてから反映する。自動では書き換えない -->
 <div class="modal" id="mHvMed" role="dialog" aria-modal="true" aria-labelledby="mHvMedH">
   <div class="box">
@@ -2441,11 +2466,14 @@ function mcBuild_(d){
 }
 /* ==== 薬の変更候補の判定ここまで（MC-JUDGE-END） ==== */
 </script>
-<script src="resident-master.js?v=2026-12-08.4"></script>
+<script src="resident-master.js?v=2026-12-12"></script>
 <!-- 受診の結果の薬（2026-12-05）。純関数と窓。resident-master.js の後に読む -->
 <script src="hv-med-calc.js?v=2026-12-05"></script>
 <script src="hv-med-alert.js?v=2026-12-12"></script>
 <script src="rm-hvmed.js?v=2026-12-12"></script>
+<!-- 家族構成図からの直しの候補（2026-12-12）。純関数と窓。resident-master.js の後に読む -->
+<script src="geno-fam-calc.js?v=2026-12-12"></script>
+<script src="rm-genofam.js?v=2026-12-12"></script>
 <!-- 見出しの下の初回の案内の帯（2026-11-02 本人の決定）。×で閉じた端末では出さない。画面の動き・保存・印刷には触れない -->
 <script src="su-intro.js?v=2026-12-06"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>
