@@ -1,0 +1,283 @@
+/* 週間計画の画面が「受け口 cs-units の答えを読むだけ」になったことの試験（2026-12-12 新設・代表者の指示 2026-12-12）
+   実行: node check/unit/cs_units_screen_test.js
+   何を守るか:
+     1. 数えられない時（na: 新しい保存先でない・現場の端末・ログインなし）は受け口を呼ばず、集計の段と一覧の数の欄が「—」（0 を出さない）で、理由の1行が出る
+     2. 失敗（fail）は「単位を数えられませんでした」と［数え直す］。数の欄は「—」
+     3. ok は受け口の答え（偽物は cs-units-calc.js の compute で数える＝本物と同じ式）の数がそのまま集計の段・一覧に出る
+     4. 遅れて届いた古い答え（後から別の取り直しが始まった）は捨てる
+     5. 答えが無い・古い時に ev.units を書き換えない（0 や空を書かない）。答えが今の本文の答えの時だけ書く
+     6. 送る本文に支援内容（detail）・メモ（notes）・氏名・居室が入らない（予定は7項目だけ）
+     7. 月の途中で介護度が変わる方は「要介護2→要介護3」と出し、限度額は重い方
+     8. 知らせ（期間の外・マスタに居ない ほか）の文
+   画面の HTML から受け口の区画（「受け口 cs-units の答えを読む」〜 COLORS の前）と集計の段・一覧の関数を切り出し、
+   DOM・ログイン・保存先の偽物の上で動かす（node だけ・ブラウザは使わない）。氏名は架空の記号的な語だけ。 */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const ROOT = path.join(__dirname, '..', '..');
+const SRC = fs.readFileSync(path.join(ROOT, 'care-schedule.html'), 'utf8');
+const CUC = require(path.join(ROOT, 'cs-units-calc.js'));
+
+let pass = 0, fail = 0;
+function ok(name, cond, info) { if (cond) pass++; else { fail++; console.log('  ✗ ' + name + (info === undefined ? '' : '  → ' + JSON.stringify(info).slice(0, 400))); } }
+function eq(name, a, b) { ok(name, JSON.stringify(a) === JSON.stringify(b), { got: a, want: b }); }
+
+function scanBlock(src, from, open, close) {
+  let depth = 0, seen = false, q = null;
+  for (let i = from; i < src.length; i++) {
+    const c = src[i], n = src[i + 1], p = src[i - 1];
+    if (q) { if (c === q && p !== '\\') q = null; continue; }
+    if (c === '/' && n === '/') { const e = src.indexOf('\n', i); if (e < 0) return -1; i = e; continue; }
+    if (c === '/' && n === '*') { const e = src.indexOf('*/', i + 2); if (e < 0) return -1; i = e + 1; continue; }
+    if (c === "'" || c === '"' || c === '`') { q = c; continue; }
+    if (c === open) { depth++; seen = true; }
+    else if (c === close) { depth--; if (seen && depth === 0) return i; }
+  }
+  return -1;
+}
+function grabFn(name) {
+  const start = SRC.indexOf('\nfunction ' + name + '(');
+  if (start < 0) throw new Error('関数が見つかりません: ' + name);
+  const end = scanBlock(SRC, start, '{', '}');
+  return SRC.slice(start + 1, end + 1);
+}
+/* escHtml は正規表現の中の引用符で切り出しの数え方が狂うので、1行の定義をそのまま拾う */
+const ESC = (SRC.match(/\nfunction escHtml\(s\) \{\n[^\n]*\n\}/) || [''])[0];
+const BEGIN = SRC.indexOf('/* ── 受け口 cs-units の答えを読む');
+const END = SRC.indexOf('\nconst COLORS = {', BEGIN);
+ok('受け口の区画が画面にある', BEGIN > 0 && END > BEGIN);
+const BLOCK = SRC.slice(BEGIN, END);
+
+/* ── 偽の DOM（id で引く要素だけ） ── */
+function makeEl(id) {
+  const el = { id, textContent: '', innerHTML: '', hidden: false, style: {}, attrs: {},
+    classList: { _s: new Set(), add(c) { this._s.add(c); }, remove(c) { this._s.delete(c); }, toggle(c, on) { if (on) this._s.add(c); else this._s.delete(c); }, contains(c) { return this._s.has(c); } },
+    setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return this.attrs[k] === undefined ? null : this.attrs[k]; } };
+  return el;
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function makeBox(opt) {
+  const els = {};
+  const $ = (sel) => { const id = sel.replace(/^#/, ''); return els[id] || (els[id] = makeEl(id)); };
+  const store = { su_device_role: opt.field ? 'field' : 'office' };
+  const calls = [];
+  const notes = [];
+  const box = {
+    console, JSON, Math, Number, String, Array, Object, Set, Map, Promise, Date, isFinite, parseInt, isNaN, Error,
+    setTimeout, clearTimeout,
+    document: { hidden: false, addEventListener() {}, querySelectorAll() { return []; } },
+    localStorage: { getItem: (k) => (k in store ? store[k] : null) },
+    window: {},
+    $,
+    els, calls, notes,
+  };
+  box.window.SUKv = { routed: () => !!opt.routed };
+  box.window.SUAuth = {
+    STATUS: { OK: 'ok' },
+    check: async () => ({ status: opt.login === false ? 'nologin' : 'ok', role: opt.role || 'office' }),
+    client: () => ({ functions: { invoke: (name, arg) => {
+      const body = JSON.parse(JSON.stringify(arg.body));
+      calls.push({ name, body });
+      return opt.invoke(body, calls.length);
+    } } }),
+  };
+  box.SUAuth = box.window.SUAuth; box.SUKv = box.window.SUKv;   /* ブラウザでは window の物がそのまま名前で読める */
+  vm.createContext(box);
+  const pre = [
+    'var SU_DEVICE_KEY = "su_device_role";',
+    'var SIM_ON = false; var SIM = { kind: "sim", plan: null };',
+    'var DB = { residents: [], office: null, rateMaster: null, currentResidentId: null };',
+    'var FEE_PER_UNIT = 10;',
+    "var RATE_DISCLAIMER = '参考値';",
+    "var DAYS_JA = ['月','火','水','木','金','土','日'];",
+    "var TOKUTEI_LIMIT_NOTE = '特定施設';",
+    'function csNote_(w, e) { notes.push(w); }',
+    'function csAuthLoad_() { return Promise.resolve(); }',
+    'function csProfileUnitPrice_() { return 0; }',
+    'function csRenderOrDefer_() { renderSummaryBar(DB.residents.find(function (r) { return r.id === DB.currentResidentId; })); }',
+    'function renderResidentListTable_stub() {}',
+    'function csEditedText_() { return ""; }',
+    'function isTokuteiFacility_() { return false; }',
+    'function csVisibleResidents() { return DB.residents; }',
+    'function csResidentSort() { return 0; }',
+    'function csDcDays_() { return [0, 1, 2, 3, 4, 5]; }',
+    'var CS_DC_DAYS_DEFAULT = [0, 1, 2, 3, 4, 5];',
+    'function csDcDayHead_() {}',
+    'function residentDaycareDays_(res, days) { return days.map(function () { return false; }); }',
+    'function residentCatMismatchCount_() { return 0; }',
+    'function csIsMasterLinked_(r) { return !!(r && r.masterId != null && r.masterId !== ""); }',
+  ].join('\n');
+  vm.runInContext(pre + '\n' + grabFn('suGetDeviceRole') + '\n' + ESC + '\n' + grabFn('careLevelShort_') + '\n' + BLOCK + '\n'
+    + grabFn('renderSummaryBar') + '\n' + grabFn('renderResidentListTable') + '\n' + grabFn('recalcAllEventUnits') + '\n'
+    + 'this.__api = { csU_: csU_, csUnitsRefresh_: csUnitsRefresh_, csUBody_: csUBody_, computeResidentSummary: computeResidentSummary, renderSummaryBar: renderSummaryBar,'
+    + ' renderResidentListTable: renderResidentListTable, recalcAllEventUnits: recalcAllEventUnits, getUnitBreakdown: getUnitBreakdown, getEventCoverage: getEventCoverage,'
+    + ' setDB: function (d) { DB = d; }, getDB: function () { return DB; }, setSim: function (on, kind, plan) { SIM_ON = on; SIM.kind = kind; SIM.plan = plan; } };', box);
+  /* renderSummaryBar の中の csPlanRenderBar_ は typeof で守られている */
+  return box;
+}
+
+/* 架空の利用者（氏名は記号的な語・居室も架空） */
+function fakeDb() {
+  return { currentResidentId: 'r1', office: null, rateMaster: null, residents: [
+    { id: 'r1', name: '試験 甲', room: '901', masterId: 7001, careLevel: '要介護2', copayRate: 1, welfareEquipUnits: 300, events: [
+      { id: 'a1', dayOfWeek: 0, serviceType: 'visit', category: '身体１', startTime: '10:00', endTime: '10:30', detail: '架空の支援内容', notes: '架空のメモ', units: 111, bathing: false },
+      { id: 'a2', dayOfWeek: 2, serviceType: 'daycare', category: '', startTime: '09:30', endTime: '16:00', detail: '入浴', notes: '', units: 222, bathing: true }] },
+    { id: 'r2', name: '見本 乙', room: '902', careLevel: '要介護4', copayRate: 2, welfareEquipUnits: 0, events: [
+      { id: 'b1', dayOfWeek: 1, serviceType: 'visit', category: '身体２', startTime: '08:00', endTime: '09:00', detail: '', notes: '', units: 333, bathing: false }] },
+  ] };
+}
+/* 本物の受け口と同じ順で数える偽物（cs-units-calc.js） */
+function realAnswer(body, levels) {
+  const ym = body.ym;
+  const end = ym + '-' + String(new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate()).padStart(2, '0');
+  const full = (lv, src) => [{ from: ym + '-01', to: end, level: lv || '', src }];
+  const nomaster = [];
+  const residents = body.residents.map((r) => {
+    let sp;
+    if (typeof r.levelOverride === 'string') sp = full(r.levelOverride, 'plan');
+    else if (r.masterId != null) { const g = levels ? levels(String(r.masterId), ym, end) : full(r.careLevel, 'cert'); if (g) sp = g; else { nomaster.push(r.id); sp = full(r.careLevel, 'nomaster'); } }
+    else sp = full(r.careLevel, 'plan');
+    return { id: r.id, spans: sp, events: r.events, welfareEquipUnits: r.welfareEquipUnits, copayRate: r.copayRate };
+  });
+  const out = JSON.parse(JSON.stringify(CUC.compute({ ym, asOf: body.asOf, rateMaster: body.rateMaster, office: body.office, baseUnitPrice: body.baseUnitPrice, residents })));
+  nomaster.forEach((id) => out.residents[id].notices.push({ kind: 'nomaster' }));
+  return out;
+}
+
+(async () => {
+  console.log('1. 数えられない時（na）');
+  for (const [name, opt] of [['新しい保存先でない', { routed: false }], ['現場の端末', { routed: true, field: true }], ['ログインしていない', { routed: true, login: false }], ['現場のアカウント', { routed: true, role: 'field' }]]) {
+    const box = makeBox(Object.assign({ invoke: () => { throw new Error('呼ばない'); } }, opt));
+    const A = box.__api; A.setDB(fakeDb());
+    await A.csUnitsRefresh_(true);
+    ok(name + ': 状態は na・受け口を呼ばない', A.csU_.state === 'na' && box.calls.length === 0, A.csU_.state);
+    const s = A.computeResidentSummary(A.getDB().residents[0]);
+    ok(name + ': 集計の数は null（0 を出さない）', s.na === true && s.monthUnits === null && s.limit === null && s.pct === null && s.fee === null && s.copayAmt === null, s);
+    A.renderSummaryBar(A.getDB().residents[0]);
+    const E = box.els;
+    eq(name + ': 集計の段は「—」', [E['sum-week'].textContent, E['sum-month'].textContent, E['sum-total'].textContent, E['sum-limit'].textContent, E['sum-copay'].textContent, E['sum-pct'].textContent],
+      ['—', '—', '—', '—', '—円', '—%']);
+    eq(name + ': 理由の1行', [E['sum-units-note'].textContent, E['sum-units-note'].style.display, E['sum-units-retry'].hidden], ['単位は、ログインしている事務所の端末で数えます', '', true]);
+    A.renderResidentListTable();
+    const row = E['rl-tbody'].innerHTML.split('</tr>')[0];   /* 1人目（福祉用具 300 は入力の値なのでそのまま出す） */
+    ok(name + ': 一覧の数の欄は「—」で 0 を出さない', /<td>—<\/td><td>—<\/td><td>300<\/td><td class="rl-mid">—<\/td><td class="rl-fee">—<\/td><td class="rl-fee rl-fee-exp">—<\/td>$/.test(row) && !/>0<\/td>/.test(row), row.slice(0, 600));
+    ok(name + ': 一覧の合計も「—」', /¥—/.test(E['rl-total'].innerHTML) && /rl-fee rl-fee-exp">—/.test(E['rl-tfoot'].innerHTML));
+    eq(name + ': 内訳は空・超過の色の判定は無し', [A.getUnitBreakdown(A.getDB().residents[0].events[0], A.getDB().residents[0]), A.getEventCoverage(A.getDB().residents[0].events, A.getDB().residents[0])], [[], null]);
+  }
+
+  console.log('2. 失敗（fail）');
+  {
+    const box = makeBox({ routed: true, invoke: async () => ({ data: null, error: { name: 'FunctionsHttpError' } }) });
+    const A = box.__api; A.setDB(fakeDb());
+    await A.csUnitsRefresh_(true);
+    ok('状態は fail・失敗を記録に残す', A.csU_.state === 'fail' && box.notes.includes('単位の受け口'), [A.csU_.state, box.notes]);
+    A.renderSummaryBar(A.getDB().residents[0]);
+    eq('「単位を数えられませんでした」と［数え直す］', [box.els['sum-units-note'].textContent, box.els['sum-units-retry'].hidden], ['単位を数えられませんでした（通信を確かめてください）', false]);
+    eq('数の欄は「—」', box.els['sum-month'].textContent, '—');
+    const before = A.getDB().residents.map((r) => r.events.map((e) => e.units));
+    A.recalcAllEventUnits();
+    eq('失敗の時は ev.units を書き換えない', A.getDB().residents.map((r) => r.events.map((e) => e.units)), before);
+  }
+  {
+    const box = makeBox({ routed: true, invoke: async () => ({ data: { ok: true, residents: [] } }) });
+    const A = box.__api; A.setDB(fakeDb());
+    await A.csUnitsRefresh_(true);
+    ok('形の崩れた答えも fail', A.csU_.state === 'fail');
+  }
+
+  console.log('3. ok（受け口の答えをそのまま出す）');
+  {
+    const box = makeBox({ routed: true, invoke: async (body) => ({ data: realAnswer(body), error: null }) });
+    const A = box.__api; A.setDB(fakeDb());
+    await A.csUnitsRefresh_(true);
+    ok('状態は ok・1回だけ呼ぶ', A.csU_.state === 'ok' && box.calls.length === 1 && box.calls[0].name === 'cs-units');
+    const body = box.calls[0].body;
+    const want = realAnswer(body).residents.r1;
+    A.renderSummaryBar(A.getDB().residents[0]);
+    const E = box.els;
+    eq('集計の段は答えの数', [E['sum-level'].textContent, E['sum-limit'].textContent, E['sum-week'].textContent, E['sum-month'].textContent, E['sum-welfare'].textContent, E['sum-total'].textContent, E['sum-copay'].textContent],
+      [want.level, want.limit.toLocaleString(), want.weekUnits.toLocaleString(), want.monthUnits.toLocaleString(), want.welfareUnits.toLocaleString(), want.totalUnits.toLocaleString(), want.copayAmt.toLocaleString() + '円']);
+    eq('知らせが無ければ理由の行は出さない', [E['sum-units-note'].textContent, E['sum-units-note'].style.display], ['', 'none']);
+    A.renderResidentListTable();
+    const row = E['rl-tbody'].innerHTML;
+    ok('一覧の行に月の単位・報酬額', row.includes('<td>' + want.monthUnits.toLocaleString() + '</td>') && row.includes('>' + want.fee.toLocaleString() + '</td>'), row.slice(0, 500));
+    const w2 = realAnswer(body).residents.r2;
+    ok('一覧の合計は2人の報酬額の和', E['rl-total'].innerHTML.includes('¥' + (want.fee + w2.fee).toLocaleString()));
+    eq('内訳は答えの breakdown', A.getUnitBreakdown(A.getDB().residents[0].events[0], A.getDB().residents[0]), want.events.a1.breakdown);
+    /* ev.units は今の本文の答えの時だけ書く */
+    A.recalcAllEventUnits();
+    eq('答えが今の本文の答えなら ev.units を書く', A.getDB().residents[0].events.map((e) => e.units), [want.events.a1.units, want.events.a2.units]);
+    A.getDB().residents[1].events[0].startTime = '20:00';   /* 中身を変えた＝今の答えは古い */
+    A.getDB().residents[1].events[0].units = 99999;          /* 前の値（古い答えで書き換えられたら分かる値） */
+    const keep = 99999;
+    A.recalcAllEventUnits();
+    eq('答えが古い（中身を変えた後）時は ev.units を書き換えない', A.getDB().residents[1].events[0].units, keep);
+
+    console.log('6. 送る本文');
+    const sent = JSON.stringify(body);
+    ok('支援内容・メモ・氏名・居室・保存された単位を送らない', !/架空の支援内容|架空のメモ|試験 甲|見本 乙|"room"|"name"|"detail"|"notes"|"units"/.test(sent), sent.slice(0, 300));
+    eq('予定は7項目だけ', Object.keys(body.residents[0].events[0]).sort(), ['bathing', 'category', 'dayOfWeek', 'endTime', 'id', 'serviceType', 'startTime']);
+    eq('利用者は番号・マスタの番号・介護度・福祉用具・負担割合・予定', Object.keys(body.residents[0]).sort(), ['careLevel', 'copayRate', 'events', 'id', 'masterId', 'welfareEquipUnits']);
+    ok('月と基準の日は日本時間の今日', /^\d{4}-\d{2}$/.test(body.ym) && body.asOf.slice(0, 7) === body.ym);
+  }
+
+  console.log('4. 遅れて届いた古い答えを捨てる');
+  {
+    let release1;
+    const box = makeBox({ routed: true, invoke: (body, n) => {
+      if (n === 1) return new Promise((r) => { release1 = () => r({ data: { ok: true, residents: { r1: Object.assign(realAnswer(body).residents.r1, { monthUnits: 1 }) } } }); });
+      return Promise.resolve({ data: realAnswer(body) });
+    } });
+    const A = box.__api; A.setDB(fakeDb());
+    const p1 = A.csUnitsRefresh_(true);
+    for (let i = 0; i < 20 && !release1; i++) await sleep(5);
+    A.getDB().residents[0].events[0].startTime = '11:00';   /* 新しい編集 */
+    await A.csUnitsRefresh_(true);
+    release1(); await p1;
+    const s = A.computeResidentSummary(A.getDB().residents[0]);
+    ok('後から始めた取り直しの答えが残り、先の答え（monthUnits=1）は捨てる', box.calls.length === 2 && A.csU_.state === 'ok' && s.monthUnits !== 1 && s.monthUnits === realAnswer(box.calls[1].body).residents.r1.monthUnits, s.monthUnits);
+  }
+
+  console.log('7. 月の途中で介護度が変わる方・8. 知らせの文');
+  {
+    const box = makeBox({ routed: true, invoke: async (body) => ({ data: realAnswer(body, (mid, ym, end) => (mid === '7001'
+      ? [{ from: ym + '-01', to: ym + '-10', level: '要介護2', src: 'hist' }, { from: ym + '-11', to: end, level: '要介護3', src: 'cert' }] : null)) }) });
+    const A = box.__api; const db = fakeDb(); db.residents[1].masterId = 7002; A.setDB(db);
+    await A.csUnitsRefresh_(true);
+    const s = A.computeResidentSummary(A.getDB().residents[0]);
+    eq('限度額は重い方（要介護3）', s.limit, 27048);
+    A.renderSummaryBar(A.getDB().residents[0]);
+    eq('集計の段の介護度は「要介護2→要介護3」', box.els['sum-level'].textContent, '要介護2→要介護3');
+    ok('変わり目の知らせの文', /^月の途中で介護度が変わります（要介護2→要介護3）。限度額は重い方で数えています$/.test(box.els['sum-units-note'].textContent), box.els['sum-units-note'].textContent);
+    A.renderResidentListTable();
+    ok('一覧の介護度は「2→3」', box.els['rl-tbody'].innerHTML.includes('<td class="rl-mid">2→3</td>'));
+    A.setDB(Object.assign(A.getDB(), { currentResidentId: 'r2' }));
+    A.renderSummaryBar(A.getDB().residents[1]);
+    eq('入居者マスタに居ない方の知らせ', box.els['sum-units-note'].textContent, '入居者マスタに居ないため、週間計画の介護度で数えています');
+  }
+  {
+    const box = makeBox({ routed: true, invoke: async (body) => ({ data: realAnswer(body, (mid, ym) => [{ from: ym + '-01', to: ym + '-05', level: '要介護2', src: 'cert' }, { from: ym + '-06', to: ym + '-28', level: '要介護2', src: 'outside' }]) }) });
+    const A = box.__api; A.setDB(fakeDb());
+    await A.csUnitsRefresh_(true);
+    A.renderSummaryBar(A.getDB().residents[0]);
+    ok('期間の外・穴の日の知らせ', /^認定の期間の外の日が23日あり、今の介護度で数えています／介護度の分からない日が\d+日あり、近い日の介護度で数えています$/.test(box.els['sum-units-note'].textContent), box.els['sum-units-note'].textContent);
+  }
+
+  console.log('9. 予約の編集の砂場はその方に予約の介護度（levelOverride）を付ける');
+  {
+    const box = makeBox({ routed: true, invoke: async (body) => ({ data: realAnswer(body) }) });
+    const A = box.__api; const db = fakeDb(); db.residents[0].careLevel = '要介護5'; A.setDB(db);
+    A.setSim(true, 'plan', { resId: 'r1', careLevel: '要介護5' });
+    const b = A.csUBody_();
+    eq('予約の方だけ levelOverride', [b.residents[0].levelOverride, b.residents[1].levelOverride], ['要介護5', undefined]);
+    A.setSim(true, 'sim', null);
+    eq('試算では付けない', A.csUBody_().residents[0].levelOverride, undefined);
+  }
+
+  console.log(`\ncs_units_screen_test: ${pass} 件合格 / ${fail} 件失敗`);
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

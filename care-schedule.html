@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-pMfa9Yik8vGROyNgCsVOzKDshEenYvnvwNaZ0WvDOG8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-TnPZhqTn8SWBSZPabDQKZqu1I4kc8OtxqiXP5QVP2HU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -1044,7 +1044,7 @@ select.inp { cursor: pointer; }
 @media print{.su-help-link{display:none !important}}
 /* 見出しの絵だけのボタン（🖨 週ボードを印刷・⬇ 書き出す）は、iPad 縦と iPhone で幅も 44px 以上にする（高さは型が 44px にしている）。
    ボタン群は横に送れるので盤面の位置は変わらない。PC と印刷は変えない（2026-12-04 デザインの検品） */
-@media screen and (max-width:899px){.hdr-btns>.hdr-btn[data-on-click="printWeek"],.hdr-btns>.hdr-btn[data-on-click="exportJSON"]{min-width:44px}}
+@media screen and (max-width:899px){.hdr-btns>.hdr-btn[data-on-click="printWeekGated_"],.hdr-btns>.hdr-btn[data-on-click="exportJSON"]{min-width:44px}}
 </style>
 <!-- 見た目の共通の型（画面だけ・印刷は変えない・代表者の決定 2026-11-02） -->
 <link rel="stylesheet" href="su-theme.css?v=2026-12-04">
@@ -1100,7 +1100,7 @@ select.inp { cursor: pointer; }
     <button class="hdr-btn" data-on-click="csOpenTab_" data-args="[&quot;shift-app.html&quot;]" title="シフト作成アプリを開く">👥 シフト</button>
     <button class="hdr-btn" data-on-click="openResidentModal">👤 利用者</button>
     <button class="hdr-btn" data-on-click="openBulkImport" title="予定を貼り付けで一括登録">📋 一括取込</button>
-    <button class="hdr-btn" data-on-click="printWeek" aria-label="週ボードを印刷" title="週ボードを印刷">🖨</button>
+    <button class="hdr-btn" data-on-click="printWeekGated_" aria-label="週ボードを印刷" title="週ボードを印刷">🖨</button>
     <button class="hdr-btn" data-on-click="exportJSON" aria-label="予定を控えのファイルに書き出す" title="予定を控えのファイルに書き出す">⬇</button>
     <button class="hdr-btn savebtn" id="btnSave" data-label="💾 保存" data-on-click="manualSave" title="今すぐ保存＋クラウド同期 (Ctrl/Cmd+S)">💾 保存</button>
   </div>
@@ -1170,7 +1170,7 @@ select.inp { cursor: pointer; }
     <button class="sum-edit-btn" id="cs-hop-btn" data-on-click="csToggleHop" aria-expanded="false" aria-controls="cs-hop-pop" hidden title="同じ方のほかの画面へ移る（同じタブで開きます）">🔗 この方の画面 ▾</button>
   </div>
   <!-- 3段目: 参考値の注記。単位・金額を出す画面には必ず添える（文言は RATE_DISCLAIMER が正） -->
-  <div class="sum-row sum-note-row"><span class="cs-plan-mode-note" id="cs-plan-mode-note" hidden></span><button type="button" class="cs-plan-warn" id="cs-plan-warn" data-on-click="csPlanOpenYear_" hidden>計画の年表を開く</button><span class="sum-limit-warn" id="cs-app-warn" role="alert" style="display:none"></span><span class="sum-limit-warn" id="sum-limit-warn" style="display:none"></span><span class="sum-limit-warn" id="cs-oldpeer-warn" role="status" title="押すと消えます" data-on-click="csHideSelf_" data-this="1" style="display:none;cursor:pointer"></span><span class="rate-note" id="sum-rate-note"></span></div>
+  <div class="sum-row sum-note-row"><span class="cs-plan-mode-note" id="cs-plan-mode-note" hidden></span><button type="button" class="cs-plan-warn" id="cs-plan-warn" data-on-click="csPlanOpenYear_" hidden>計画の年表を開く</button><span class="sum-limit-warn" id="cs-app-warn" role="alert" style="display:none"></span><span class="sum-limit-warn" id="sum-limit-warn" style="display:none"></span><span class="sum-limit-warn" id="sum-units-note" role="status" style="display:none"></span><button type="button" class="cs-plan-warn" id="sum-units-retry" data-on-click="csUnitsRetry_" hidden>数え直す</button><span class="sum-limit-warn" id="cs-oldpeer-warn" role="status" title="押すと消えます" data-on-click="csHideSelf_" data-this="1" style="display:none;cursor:pointer"></span><span class="rate-note" id="sum-rate-note"></span></div>
 </div>
 
 <div class="no-resident" id="no-resident" style="display:none">
@@ -1752,7 +1752,7 @@ select.inp { cursor: pointer; }
     </div>
     <div class="btn-row">
       <button class="btn btn-pri" data-on-click="openResidentBulkModal">✎ 一括編集</button>
-      <button class="btn btn-sec" data-on-click="printResidentList">🖨 A3で印刷</button>
+      <button class="btn btn-sec" data-on-click="printResidentListGated_">🖨 A3で印刷</button>
       <button class="btn btn-sec" data-on-click="closeResidentListModal">閉じる</button>
     </div>
   </div>
@@ -2746,8 +2746,12 @@ function calcDaycareUnits(startTime, endTime, bathing, res) {
   return units;
 }
 
-// 内訳表示用: [{label, units}] の配列を返す
-function getUnitBreakdown(ev, res) {
+/* 内訳の旧い計算: [{label, units}] の配列を返す。
+   ★2026-12-12（代表者の指示「画面は受け口 cs-units の結果を読むだけ」）: 盤面・集計・一覧・印刷は受け口の答え（getUnitBreakdown など
+     「受け口 cs-units の答えを読む」区画）を読む。ここから下の旧い計算は、受け口の答えの形に当てはまらず移していない3か所
+     （予定の窓の単位の欄 autoCalcUnits・報酬マスタの確認の窓 rmSnapshotAll_・計画の年表の予約の札の週の単位 csPlanWeekUnits_）だけが使う。
+     3か所を移す時にまとめて消す。 */
+function csLegacyBreakdown_(ev, res) {
   const rows = [];
   if (ev.serviceType === 'visit') {
     const cat = ev.category || '訪問介護';
@@ -2831,10 +2835,6 @@ function getUnitBreakdown(ev, res) {
   return rows;
 }
 
-// 限度額計算/枠内表示用: 処遇改善加算など outsideLimit フラグの付いた行を除外して合計
-function sumLimitUnits(breakdown) {
-  return Math.max(0, breakdown.reduce((s, r) => s + (r.outsideLimit ? 0 : r.units), 0));
-}
 // 表示用合計: 処遇改善加算・同一建物減算（hideInDisplay）を除外した合計
 function sumDisplayUnits(breakdown) {
   return Math.max(0, breakdown.reduce((s, r) =>
@@ -2862,66 +2862,9 @@ function sogoMonthlyUnits_(events) {
 function kaigoWeekUnits_(events, res) {
   return (events || []).reduce((s, ev) => {
     if (ev && SOGO_VISIT_CODES[ev.category]) return s;   // 総合事業は週次に含めない
-    try { return s + sumDisplayUnits(getUnitBreakdown(ev, res)); }
+    try { return s + sumDisplayUnits(csLegacyBreakdown_(ev, res)); }
     catch (e) { return s; }
   }, 0);
-}
-
-// 各イベントの「限度額内カバー単位数」を返す Map<id, coveredUnits>
-// coveredUnits = 限度額内で使える単位数（超過分は0または端数）
-// ※処遇改善加算は枠外なのでカバー計算から完全に除外
-function getEventCoverage(events, res) {
-  const limit = effectiveCareLimit_(res.careLevel);
-  if (!limit) return null; // 介護度未設定・特定施設 → 制限なし
-
-  /* ★週枠は「限度額から、週次の按分を通らずに先に消費されるぶんを引いた残り」を按分する
-     （2026-08-30 管理者の裁定＝限度額を超えたらコマも赤くする）。
-     引く2つはどちらも下のループで週枠を消費しない:
-       ・福祉用具（月額の単位数。そもそもコマとして盤面に無い）
-       ・総合事業（月額包括。ループ冒頭で「満額カバー・週枠を消費しない」扱い）
-     引かないと、サマリーの使用率（この2つを含めて計算）が100%を超えていても
-     盤面のコマだけが限度内に見え、判定基準が画面内で2つある状態になる。
-     福祉用具の単位が大きい方ほどズレが大きかった。 */
-  const welfareUnits = Math.max(0, Number(res && res.welfareEquipUnits) || 0);
-  const monthlyFixedUnits = welfareUnits + sogoMonthlyUnits_(events);
-  /* 先に消費されるぶんだけで限度額に達している時は週枠0＝全コマが超過（赤）になる。
-     0で止めるのは意味のない負の週枠を残さないためで、判定の結果は負のままでも同じ
-     （remaining が最初から0以下＝全コマ超過）。挙動を変える行ではない。 */
-  const weeklyLimit = Math.max(0, limit - monthlyFixedUnits) / 4.3; // 週あたりの限度目安
-
-  // 曜日→時刻順にソート
-  const sorted = [...events].sort((a, b) =>
-    a.dayOfWeek !== b.dayOfWeek
-      ? a.dayOfWeek - b.dayOfWeek
-      : a.startTime.localeCompare(b.startTime)
-  );
-
-  const coverage = new Map();
-  let accumulated = 0;
-
-  for (const ev of sorted) {
-    // 総合事業（月額包括）は週次の限度額按分の対象外＝満額カバー扱い・週枠を消費しない
-    if (SOGO_VISIT_CODES[ev.category]) {
-      coverage.set(ev.id, sumDisplayUnits(getUnitBreakdown(ev, res)));
-      continue;
-    }
-    const breakdown = getUnitBreakdown(ev, res);
-    // 表示合計と整合させるため sumDisplayUnits を使用（処遇改善加算＋同一建物減算 を除外）
-    const total = sumDisplayUnits(breakdown);
-    const remaining = weeklyLimit - accumulated;
-
-    if (remaining <= 0) {
-      coverage.set(ev.id, 0); // 限度額超過
-    } else if (total <= remaining) {
-      coverage.set(ev.id, total); // 全量カバー
-    } else {
-      coverage.set(ev.id, Math.round(remaining)); // 一部カバー
-    }
-
-    accumulated += total;
-  }
-
-  return coverage;
 }
 
 function autoCalcUnits() {
@@ -2987,6 +2930,250 @@ const TOKUTEI_LIMIT_NOTE = '特定施設（日額包括）のため、区分支�
 function effectiveCareLimit_(careLevel) {
   if (isTokuteiFacility_()) return 0;
   return CARE_LIMITS[careLevel] || 0;
+}
+
+/* ── 受け口 cs-units の答えを読む（2026-12-12 代表者の指示「画面は受け口の結果を読むだけ」）─────────────
+   介護報酬の単位・区分支給限度額は受け口 cs-units（共通 DB の Edge Function・計算は cs-units-calc.js）が数える。
+   介護度は受け口が入居者マスタの認定期間から日ごとに決める（この画面の介護度では数えない・入居者マスタとつながっていない方だけ週間計画の介護度）。
+   ・呼ぶのは 新しい保存先の道（SUKv.routed）・事務所の端末・事務所か管理者としてログインしている時だけ。それ以外は数えない（na）
+   ・送るのは番号・介護度・福祉用具・負担割合と予定の7項目（id・種類・区分・曜日・開始・終了・入浴）だけ。支援内容・メモ・氏名・居室は送らない
+   ・答えはこのタブのメモリだけ（端末に残さない）。古い答え（利用者・月・試算の切り替え・新しい編集の後に届いた答え）は捨てる
+   ・答えが届いたら描き直し、ev.units をメモリの中で書き直す（保存は始めない＝次の保存で入る）
+   ・数えられない時は数の欄を「—」にし、集計の段に理由を出す。予定の編集・保存・印刷は止めない */
+const CS_UNITS_WAIT_MS = 15000;   /* 受け口の答えを待つ長さ */
+const csU_ = { state: 'idle', why: '', key: '', okKey: '', seq: 0, data: null, at: 0, pend: null, timer: null, hiddenPending: false };
+function csUNum_(v) { return (typeof v === 'number' && isFinite(v)) ? v.toLocaleString() : '—'; }
+function csUN_(v) { return (typeof v === 'number' && isFinite(v)) ? v : null; }
+/* 日本時間の今日（YYYY-MM-DD） */
+function csUToday_() {
+  const d = new Date(Date.now() + 9 * 3600000);
+  return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0');
+}
+/* 1人分の送る形（予定は7項目だけを拾う・中身は直さない）。levelOverride は予約の編集の砂場のその方だけ */
+function csUResBody_(res, opt) {
+  const o = { id: String(res.id) };
+  if (res.masterId != null && res.masterId !== '') o.masterId = res.masterId;
+  /* 介護度は全員に付ける。受け口が使うのは、入居者マスタとつながっていない方と、つながっているのにマスタに居ない方（知らせ nomaster）だけ */
+  o.careLevel = typeof res.careLevel === 'string' ? res.careLevel : '';
+  if (opt && typeof opt.levelOverride === 'string') o.levelOverride = opt.levelOverride;
+  o.welfareEquipUnits = (opt && opt.welfare !== undefined) ? opt.welfare : res.welfareEquipUnits;
+  o.copayRate = res.copayRate;
+  o.events = (Array.isArray(res.events) ? res.events : []).filter(ev => ev && typeof ev === 'object').map(ev => ({
+    id: ev.id, serviceType: ev.serviceType, category: ev.category, dayOfWeek: ev.dayOfWeek,
+    startTime: ev.startTime, endTime: ev.endTime, bathing: ev.bathing }));
+  return o;
+}
+/* 予約の編集の砂場（kind 'plan'）のその方は、その予約の介護度で数える（砂場に入れた介護度＝予約の介護度） */
+function csUPlanLevel_(res) {
+  if (!(SIM_ON && SIM.kind === 'plan' && SIM.plan && res && res.id === SIM.plan.resId)) return undefined;
+  return typeof res.careLevel === 'string' ? res.careLevel : '';
+}
+function csUBody_(residents) {
+  const asOf = csUToday_();
+  const list = (residents || DB.residents || []).filter(r => r && r.id != null && r.id !== '');
+  return { ym: asOf.slice(0, 7), asOf: asOf, rateMaster: DB.rateMaster, office: DB.office, baseUnitPrice: csProfileUnitPrice_(),
+    residents: list.map(r => csUResBody_(r, { levelOverride: csUPlanLevel_(r) })) };
+}
+/* 呼んでよいか（新しい保存先の道・事務所の端末・事務所か管理者のログイン）。違う時は理由を返す */
+async function csUCan_() {
+  let routed = false;
+  try { routed = !!(window.SUKv && typeof SUKv.routed === 'function' && SUKv.routed('care_schedule_v2')); } catch (e) { routed = false; }
+  if (!routed) return 'route';
+  if (suGetDeviceRole() === 'field') return 'field';
+  try { await csAuthLoad_(); } catch (e) { csNote_('単位の受け口のログインの部品', e); return 'login'; }
+  if (!(window.SUAuth && typeof SUAuth.check === 'function' && typeof SUAuth.client === 'function')) return 'login';
+  const st = await SUAuth.check();
+  const ok = !!(st && SUAuth.STATUS && st.status === SUAuth.STATUS.OK && (st.role === 'office' || st.role === 'admin'));
+  return ok ? '' : 'login';
+}
+/* 受け口を1回呼ぶ（15秒で打ち切り）。答えの residents（形を確かめた物）を返す。だめな時は例外 */
+async function csUInvoke_(body) {
+  let tm = null;
+  const timer = new Promise(ok => { tm = setTimeout(() => ok({ timeout: true }), CS_UNITS_WAIT_MS); });
+  const r = await Promise.race([Promise.resolve(SUAuth.client().functions.invoke('cs-units', { body: body })), timer]);
+  clearTimeout(tm);
+  if (r && r.timeout) throw new Error('cs-units: timeout');
+  if (!r || r.error) throw new Error('cs-units: ' + ((r && r.error && r.error.name) || 'error'));
+  const d = r.data;
+  if (!d || typeof d !== 'object' || d.ok !== true || !d.residents || typeof d.residents !== 'object' || Array.isArray(d.residents)) throw new Error('cs-units: shape');
+  return d.residents;
+}
+/* 取り直し。retry … 同じ本文でも数えられなかった（na・fail）時は呼び直す（きっかけの取り直し・［数え直す］） */
+function csUnitsRefresh_(retry) {
+  if (csU_.timer) { clearTimeout(csU_.timer); csU_.timer = null; }
+  let body, key;
+  try { body = csUBody_(); key = JSON.stringify(body); } catch (e) { csNote_('単位の受け口の本文', e); return Promise.resolve(); }
+  if (key === csU_.key) {
+    if (csU_.state === 'ok' || csU_.state === 'loading') return csU_.pend || Promise.resolve();
+    if (!retry) return Promise.resolve();
+  }
+  const seq = ++csU_.seq;
+  csU_.key = key; csU_.state = 'loading'; csU_.why = '';
+  const p = (async () => {
+    let why = '';
+    try { why = await csUCan_(); } catch (e) { csNote_('単位の受け口の確かめ', e); why = 'login'; }
+    if (seq !== csU_.seq) return;
+    if (why) { csU_.state = 'na'; csU_.why = why; csU_.data = null; csU_.okKey = ''; csURedraw_(); return; }
+    let data = null;
+    try { data = await csUInvoke_(body); }
+    catch (e) {
+      if (seq !== csU_.seq) return;
+      csNote_('単位の受け口', e);
+      csU_.state = 'fail'; csU_.why = 'net'; csU_.data = null; csU_.okKey = ''; csURedraw_(); return;
+    }
+    if (seq !== csU_.seq) return;   /* 呼んだ後に別の取り直しが始まった＝古い答えは捨てる */
+    csU_.state = 'ok'; csU_.data = data; csU_.okKey = key; csU_.at = Date.now();
+    try { recalcAllEventUnits(); } catch (e) { csNote_('単位の書き直し', e); }   /* メモリだけ（保存は始めない） */
+    csURedraw_();
+  })();
+  csU_.pend = p;
+  return p;
+}
+/* きっかけ（予定・介護情報・事業所情報・報酬マスタを変えた後・起動・描き直し）から 400ms まとめて1回。画面が隠れている間は呼ばず、見えた時に1回 */
+function csUnitsKick_(retry) {
+  if (retry) csU_.retryPending = true;
+  if (csU_.timer) clearTimeout(csU_.timer);
+  csU_.timer = setTimeout(() => {
+    csU_.timer = null;
+    if (document.hidden) { csU_.hiddenPending = true; return; }
+    const r = !!csU_.retryPending; csU_.retryPending = false;
+    csUnitsRefresh_(r);
+  }, 400);
+}
+document.addEventListener('visibilitychange', function () {
+  if (document.hidden) return;
+  if (csU_.hiddenPending || csU_.state === 'na' || csU_.state === 'fail') { csU_.hiddenPending = false; csUnitsKick_(true); }
+});
+/* 保存・印刷の前: 取り直しが走っていれば最大 ms だけ待つ（来なければそのまま進む） */
+function csUnitsWait_(ms) {
+  if (csU_.timer) { try { csUnitsRefresh_(true); } catch (e) { csNote_('単位の受け口の待ち', e); } }
+  if (csU_.state !== 'loading' || !csU_.pend) return Promise.resolve();
+  return Promise.race([csU_.pend.catch(() => {}), new Promise(r => setTimeout(r, ms))]);
+}
+function csUnitsBusy_() { return !!csU_.timer || csU_.state === 'loading'; }
+/* ［数え直す］ */
+function csUnitsRetry_() { csUnitsRefresh_(true); }
+/* 答えが届いた・数えられないと分かった時の描き直し（裏にある間は見えた時に1回） */
+function csURedraw_() {
+  try { csRenderOrDefer_(); } catch (e) { csNote_('単位の描き直し', e); }
+  try { const m = $('#mk-resident-list'); if (m && m.classList.contains('open')) renderResidentListTable(); } catch (e) { csNote_('単位の描き直し（一覧）', e); }
+  try { const m = $('#mk-resident-bulk'); if (m && m.classList.contains('open')) rbRefreshPct_(); } catch (e) { csNote_('単位の描き直し（一括編集）', e); }
+}
+/* その方の答え（ok の物だけ）。取り直しの間は前の答えを出す（数が出たり消えたりしないように） */
+function csUOf_(res) {
+  if (!res || !csU_.data || !(csU_.state === 'ok' || csU_.state === 'loading')) return null;
+  const r = csU_.data[String(res.id)];
+  return (r && typeof r === 'object' && r.ok === true) ? r : null;
+}
+/* 1利用者の集計（戻り値の形は前の computeResidentSummary と同じ＋weekUnits・copayAmt・levels・notices）。
+   答えが無い時は na:true で、数はすべて null（呼び出し元は「—」を出す）。負担割合・福祉用具は入力の値なのでそのまま出す（仮置き） */
+function computeResidentSummary(res) {
+  const r = csUOf_(res);
+  const copayRate = Number(res && res.copayRate) || 1;
+  const welfareUnits = Math.max(0, Number(res && res.welfareEquipUnits) || 0);
+  if (!r) return { na: true, careLevel: (res && res.careLevel) || '', levels: null, limit: null, copayRate, welfareUnits,
+    weekUnits: null, monthUnits: null, totalUnits: null, pct: null, fee: null, expectedUnits: null, feeExpected: null, copayAmt: null, notices: [] };
+  const levels = Array.isArray(r.levels) ? r.levels.filter(x => x && typeof x === 'object').map(x => ({ level: typeof x.level === 'string' ? x.level : '', days: csUN_(x.days) })) : null;
+  return { careLevel: typeof r.level === 'string' ? r.level : '', levels, limit: csUN_(r.limit) || null,
+    copayRate: csUN_(r.copayRate) || copayRate, welfareUnits: csUN_(r.welfareUnits) !== null ? r.welfareUnits : welfareUnits,
+    weekUnits: csUN_(r.weekUnits), monthUnits: csUN_(r.monthUnits), totalUnits: csUN_(r.totalUnits), pct: csUN_(r.pct),
+    fee: csUN_(r.fee), expectedUnits: csUN_(r.expectedUnits), feeExpected: csUN_(r.feeExpected), copayAmt: csUN_(r.copayAmt),
+    notices: Array.isArray(r.notices) ? r.notices.filter(x => x && typeof x === 'object') : [] };
+}
+/* 介護度の表示（月の途中で変わる月は「要介護2→要介護3」）。short … 一覧の短い形（careLevelShort_） */
+function csULevelText_(s, short) {
+  const f = short ? careLevelShort_ : (v => v || '—');
+  if (s && Array.isArray(s.levels) && s.levels.length > 1) return s.levels.map(x => f(x.level)).join('→');
+  return f(s ? s.careLevel : '');
+}
+/* 集計の段の下の1行（数えられない理由・知らせ）。文は仮置き */
+function csUNoteText_(s) {
+  if (csU_.state === 'na') return '単位は、ログインしている事務所の端末で数えます';
+  if (csU_.state === 'fail') return '単位を数えられませんでした（通信を確かめてください）';
+  if (!s || s.na) return '';
+  const out = [];
+  s.notices.forEach(n => {
+    const d = csUN_(n.days);
+    if (n.kind === 'outside' && d) out.push('認定の期間の外の日が' + d + '日あり、今の介護度で数えています');
+    else if (n.kind === 'nocert' && d) out.push('認定の日付が入っていない日が' + d + '日あり、今の介護度で数えています');
+    else if (n.kind === 'none' && d) out.push('介護度の分からない日が' + d + '日あり、近い日の介護度で数えています');
+    else if (n.kind === 'change') out.push('月の途中で介護度が変わります（' + csULevelText_(s, false) + '）。限度額は重い方で数えています');
+    else if (n.kind === 'nomaster') out.push('入居者マスタに居ないため、週間計画の介護度で数えています');
+  });
+  return out.join('／');
+}
+function csURenderNote_(s) {
+  const el = $('#sum-units-note'), btn = $('#sum-units-retry');
+  const txt = csUNoteText_(s);
+  if (el) { el.textContent = txt; el.style.display = txt ? '' : 'none'; }
+  if (btn) btn.hidden = csU_.state !== 'fail';
+}
+/* 内訳（受け口の答え・無い時は []） */
+function getUnitBreakdown(ev, res) {
+  const r = csUOf_(res);
+  const e = r && r.events && ev ? r.events[ev.id] : null;
+  if (!e || !Array.isArray(e.breakdown)) return [];
+  return e.breakdown.filter(x => x && typeof x === 'object').map(x => {
+    const o = { label: typeof x.label === 'string' ? x.label : '', units: csUN_(x.units) || 0 };
+    if (x.outsideLimit) o.outsideLimit = true;
+    if (x.hideInDisplay) o.hideInDisplay = true;
+    return o;
+  });
+}
+/* 表示の単位（処遇改善加算・同一建物減算を除く・受け口の display）。無い時は null */
+function csUDisplay_(ev, res) {
+  const r = csUOf_(res);
+  const e = r && r.events && ev ? r.events[ev.id] : null;
+  return e ? csUN_(e.display) : null;
+}
+/* 限度額の中で賄える単位（Map<予定の id, 単位>）。答えが無い・限度額が無い時は null＝超過の色を付けない */
+function getEventCoverage(events, res) {
+  const r = csUOf_(res);
+  if (!r || !r.coverage || typeof r.coverage !== 'object') return null;
+  const m = new Map();
+  (events || []).forEach(ev => { if (ev && Object.prototype.hasOwnProperty.call(r.coverage, ev.id)) { const v = csUN_(r.coverage[ev.id]); if (v !== null) m.set(ev.id, v); } });
+  return m;
+}
+/* 一括編集の窓の使用単位%（窓の値で1人分だけ受け口を呼ぶ・400ms まとめて1回・古い答えは捨てる） */
+const csUBulk_ = { seq: Object.create(null), timer: Object.create(null) };   /* 行（利用者の番号）ごと */
+function rbRefreshPct_() {
+  document.querySelectorAll('#rb-tbody tr[data-rid]').forEach(tr => {
+    const rid = tr.getAttribute('data-rid');
+    const res = DB.residents.find(r => String(r.id) === String(rid));
+    const cell = tr.querySelector('.rb-pct');
+    if (!res || !cell || tr.getAttribute('data-rb-edited') === '1') return;
+    const s = computeResidentSummary(res);
+    cell.textContent = s.pct !== null ? s.pct.toFixed(1) + '%' : '—';
+  });
+}
+/* 行の編集値で使用単位%を数え直す（res は変えない）。つながっている方は介護度を変えられないので、マスタの介護度のまま（levelOverride を付けない） */
+function rbPreview_(el) {
+  const tr = el.closest('tr'); if (!tr) return;
+  const rid = tr.getAttribute('data-rid');
+  const res = DB.residents.find(r => String(r.id) === String(rid)); if (!res) return;
+  const level = tr.querySelector('.rb-level').value;
+  const welfare = Math.max(0, Number(tr.querySelector('.rb-welfare').value) || 0);
+  const cell = tr.querySelector('.rb-pct');
+  tr.setAttribute('data-rb-edited', '1');
+  if (cell) cell.textContent = '—';
+  const k = String(rid);
+  const seq = csUBulk_.seq[k] = (csUBulk_.seq[k] || 0) + 1;
+  if (csUBulk_.timer[k]) clearTimeout(csUBulk_.timer[k]);
+  csUBulk_.timer[k] = setTimeout(async () => {
+    delete csUBulk_.timer[k];
+    let pct = null;
+    try {
+      if (await csUCan_()) return;
+      const body = csUBody_([]);
+      body.residents = [csUResBody_(res, { levelOverride: csIsMasterLinked_(res) ? undefined : level, welfare: welfare })];
+      const data = await csUInvoke_(body);
+      if (seq !== csUBulk_.seq[k]) return;   /* 後から別の入力があった＝古い答えは捨てる */
+      const r = data[String(res.id)];
+      pct = (r && r.ok === true) ? csUN_(r.pct) : null;
+    } catch (e) { csNote_('一括編集の使用単位%', e); }
+    if (seq !== csUBulk_.seq[k]) return;
+    if (cell && cell.isConnected) cell.textContent = pct !== null ? pct.toFixed(1) + '%' : '—';
+  }, 400);
 }
 
 const COLORS = {
@@ -4970,6 +5157,8 @@ const SYNC = {
     this._busy = true;
     this.updateStatusUI('保存中…');
     try {
+      /* 単位の取り直しが走っていれば最大5秒だけ待ち、届いた答えで ev.units を書き直してから送る（来なければ前の値のまま送る・2026-12-12） */
+      if (typeof csUnitsBusy_ === 'function' && csUnitsBusy_()) { try { await csUnitsWait_(5000); recalcAllEventUnits(); } catch (e) { csNote_('単位の受け口の待ち', e); } }
       /* ★送信前に、他タブ（ワースケ等）が書き換えた localStorage を取り込む（2026-08-31）。
          取り込まないと、この画面の DB 全量が相手の書き込みごとサーバーを上書きする＝消失の主経路。
          取り込みは既存の競合リベースと同じ規則（相手を土台に、自分の編集を id 単位で優先）。 */
@@ -6859,6 +7048,7 @@ function renderAll() {
   }
   noRes.style.display = 'none'; calWrap.style.display = 'flex';
   fab.style.display = res ? 'flex' : 'none';
+  try { csUnitsKick_(false); } catch (e) { csNote_('単位の受け口のきっかけ', e); }   /* 本文が前と同じなら呼ばない（2026-12-12） */
   const coverage = res ? getEventCoverage(res.events || [], res) : null;
   renderColumnHeaders(res, coverage);
   renderHourGrid();
@@ -6869,33 +7059,23 @@ function renderAll() {
 
 function renderSummaryBar(res) {
   if (!res) return;
-  const careLevel     = res.careLevel || '';
-  const limit         = effectiveCareLimit_(careLevel) || null;   // 特定施設は限度額管理の対象外＝null
-  const unitPrice     = Number((DB.office && DB.office.unitPrice)) || rmDefaultUnitPrice_();
-  const copayRate     = Number(res.copayRate)      || 1;
-  // 福祉用具は単位ベースで取り扱う（月額単位数）
-  const welfareUnits  = Math.max(0, Number(res.welfareEquipUnits) || 0);
+  /* 2026-12-12: 数は受け口 cs-units の答えを読むだけ（computeResidentSummary）。数えられない時は「—」 */
+  const s = computeResidentSummary(res);
+  const limit        = s.limit;                  // 特定施設は限度額管理の対象外＝null
+  const welfareUnits = s.welfareUnits;
+  const weekUnits    = s.weekUnits;
+  const monthUnits   = s.monthUnits;
+  const totalUnits   = s.totalUnits;
+  const copayAmt     = s.copayAmt;
+  const pct          = s.pct;
 
-  // 週合計は要介護／通所のみ（総合事業＝月額包括は週次から除外・曜日下部の日計と同基準）
-  const weekUnits = kaigoWeekUnits_(res.events, res);
-  // 月合計＝週×4.3（要介護／通所）＋ 総合事業の月額（コード単位で月1回）
-  const monthUnits = Math.round(weekUnits * 4.3) + sogoMonthlyUnits_(res.events);
-  // 福祉用具を含めた月総合計（限度額・自己負担の算定基礎）
-  const totalUnits = monthUnits + welfareUnits;
-  const copayAmt   = (limit || totalUnits > 0)
-    ? Math.round(totalUnits * unitPrice * copayRate / 10)
-    : null;
-  // 使用率：福祉用具を含めた合計に対する % を表示（小数点第一位まで）
-  const pct = (limit && totalUnits > 0) ? Math.round(totalUnits / limit * 1000) / 10 : null;
-
-  $('#sum-level').textContent   = careLevel || '—';
+  $('#sum-level').textContent   = csULevelText_(s, false);
   $('#sum-limit').textContent   = limit ? limit.toLocaleString() : '—';
-  $('#sum-week').textContent    = weekUnits.toLocaleString();
-  $('#sum-month').textContent   = monthUnits.toLocaleString();
-  $('#sum-welfare').textContent = welfareUnits.toLocaleString();
-  $('#sum-total').textContent   = totalUnits.toLocaleString();
+  $('#sum-week').textContent    = csUNum_(weekUnits);
+  $('#sum-month').textContent   = csUNum_(monthUnits);
+  $('#sum-welfare').textContent = csUNum_(welfareUnits);
+  $('#sum-total').textContent   = csUNum_(totalUnits);
   $('#sum-copay').textContent   = copayAmt !== null ? copayAmt.toLocaleString() + '円' : '—円';
-
   if (pct !== null) {
     const isOver = pct > 100;
     const color  = pct >= 100 ? '#c62828' : pct >= 80 ? '#f57c00' : '#2e7d32';
@@ -6921,7 +7101,7 @@ function renderSummaryBar(res) {
      理由を出す価値がある。出さないと、予定を減らしても赤が消えない理由が現場に分からない。 */
   const limWarnEl = $('#sum-limit-warn');
   if (limWarnEl) {
-    const mismatch = !!(limit && welfareUnits > 0 && totalUnits > limit && monthUnits <= limit);
+    const mismatch = !!(!s.na && limit && welfareUnits > 0 && totalUnits > limit && monthUnits <= limit);
     limWarnEl.style.display = mismatch ? '' : 'none';
     limWarnEl.textContent = mismatch
       ? '⚠ 福祉用具を含めると限度額を超えています（訪問・通所だけなら限度内です。盤面の赤い枠は福祉用具を差し引いた残りで判定しています）'
@@ -6929,6 +7109,7 @@ function renderSummaryBar(res) {
   }
 
   /* 参考値の注記は常時出す。単位・金額が画面に出ている間は必ず読める位置に置く。 */
+  csURenderNote_(s);   /* 数えられない理由・介護度の知らせ（2026-12-12） */
   const noteEl = $('#sum-rate-note');
   if (noteEl) noteEl.textContent = '※ ' + RATE_DISCLAIMER;
   const edEl = $('#cs-edited-note');
@@ -6955,13 +7136,13 @@ function renderColumnHeaders(res, coverage) {
       if (dayEvents.length > 0) {
         // 日合計は減算（同一建物減算）と処遇改善加算を含まない単位数（総合事業＝月額は週次日計から除外）
         const dayTotal = dayEvents.reduce((s, ev) =>
-          SOGO_VISIT_CODES[ev.category] ? s : s + sumDisplayUnits(getUnitBreakdown(ev, res)), 0);
+          SOGO_VISIT_CODES[ev.category] ? s : s + (csUDisplay_(ev, res) || 0), 0);   /* 受け口の答えの表示の単位（2026-12-12） */
         /* 限度額超過判定は coverage を利用。ただし coverage が 0 になる理由は2つあり、
            「限度額を使い切って賄えなかった」だけでなく「そもそも単位が0＝算定対象外」でも 0 になる。
            後者（要支援・自立・介護度未設定の通所）まで超過（赤字）にすると誤警告が画面と紙に出るため、
            表示単位が正のイベントに限って超過とみなす。 */
         const isOver = !!(coverage && dayEvents.some(ev =>
-          coverage.get(ev.id) === 0 && sumDisplayUnits(getUnitBreakdown(ev, res)) > 0));
+          coverage.get(ev.id) === 0 && (csUDisplay_(ev, res) || 0) > 0));
         if (dayTotal > 0 || isOver) {
           const overClass = isOver ? ' over' : '';
           unitsHtml = `<span class="day-units${overClass}">${dayTotal}単位</span>`;
@@ -7078,7 +7259,7 @@ function renderDayEvents(events, colEl, res, coverage) {
     // 限度額カバー量（表示合計と同じ基準：処遇改善加算＋同一建物減算 を除外）
     const coveredUnits = coverage ? (function(){ const _v = coverage.get(ev.id); return _v === undefined ? null : _v; })() : null;
     const isOverLimit  = coveredUnits !== null && coveredUnits === 0;
-    const evDispTotal  = res ? sumDisplayUnits(getUnitBreakdown(ev, res)) : 0;
+    const evDispTotal  = res ? (csUDisplay_(ev, res) || 0) : 0;
     const isPartial    = coveredUnits !== null && coveredUnits > 0 && coveredUnits < evDispTotal;
 
     const block = document.createElement('div');
@@ -7122,9 +7303,9 @@ function renderDayEvents(events, colEl, res, coverage) {
       }
       // 限度額の個別バッジは表示しない(グレーアウト解除に合わせ通常表示)。超過把握は上部の使用率%バーで行う。
     } else {
-      // breakdown が空の異常系（res未設定など）
-      const units = Number(ev.units) || 0;
-      innerHtml += `<div class="ev-row ev-main"><span class="ev-cat-label">${escHtml(catLabel)}</span>${units ? `<span class="ev-unit-num">${units}</span>` : ''}</div>`;
+      /* 受け口の答えが無い（数えている途中・数えられない）。保存されている単位は出さず「—」。数えられない時は内訳の所に理由を出す（2026-12-12） */
+      innerHtml += `<div class="ev-row ev-main"><span class="ev-cat-label">${escHtml(catLabel)}</span><span class="ev-unit-num">—</span></div>`;
+      if (csU_.state === 'na' || csU_.state === 'fail') innerHtml += `<div class="ev-row ev-sub"><span class="ev-cat-label">数えられません</span></div>`;
     }
 
     // 時刻・詳細を常に表示（枠外にはみ出ても表示する仕様）
@@ -8099,11 +8280,11 @@ function rmEventCodeMissing_(ev) {
    両方を見るのは、表示に出ない加算（処遇改善・同一建物減算）だけが動く変更を見落とさないため。 */
 function rmSnapshotAll_() {
   return (DB.residents || []).map(res => {
-    const s = computeResidentSummary(res);
+    const s = csLegacySummary_(res);   /* 旧い計算（受け口へまだ移していない・2026-12-12） */
     const evs = {}, units = {};
     let missing = 0;
     (res.events || []).forEach(ev => {
-      try { evs[ev.id] = sumDisplayUnits(getUnitBreakdown(ev, res)); } catch (e) { evs[ev.id] = null; }
+      try { evs[ev.id] = sumDisplayUnits(csLegacyBreakdown_(ev, res)); } catch (e) { evs[ev.id] = null; }
       try {
         units[ev.id] = (ev.serviceType === 'visit' || !ev.serviceType)
           ? calcVisitUnits(ev.category, res, ev.startTime)
@@ -8414,21 +8595,23 @@ function saveOfficeInfo() {
   showToast('事業所情報を保存しました');
 }
 
-// 設定変更時に全予定の単位数を再計算
+// 全予定の ev.units（ワークスケジュール・収入の画面が読む・保存される）を受け口の答えで書き直す（2026-12-12）。
+// 今の答えが今の本文の答えの時だけ書く。答えが無い・古い・失敗の時は前の値を残し（0 や空を書かない）、取り直しを頼む。
 function recalcAllEventUnits() {
+  let key = '';
+  try { key = JSON.stringify(csUBody_()); } catch (e) { csNote_('単位の受け口の本文', e); return; }
+  if (csU_.state !== 'ok' || !csU_.data || key !== csU_.okKey) {
+    /* 中身が変わった＝走っている取り直しの答えは古い。捨てて 400ms 後に取り直す */
+    if (key !== csU_.key && csU_.state === 'loading') { csU_.seq++; csU_.key = ''; }
+    csUnitsKick_(true);
+    return;
+  }
   for (const res of DB.residents) {
+    const r = csUOf_(res);
+    if (!r || !r.events) continue;
     for (const ev of res.events || []) {
-      try {
-        if (ev.serviceType === 'visit') {
-          ev.units = calcVisitUnits(ev.category, res, ev.startTime) || 0;
-        } else {
-          ev.units = calcDaycareUnits(ev.startTime, ev.endTime, ev.bathing, res) || 0;
-        }
-      } catch(e) {
-        // ev を丸ごと出すと detail/notes のケア内容が console に残るため識別子のみ出力（personal-info 規約）
-        console.warn('単位再計算エラー（スキップ）: evId=' + (ev && ev.id) + ' cat=' + (ev && ev.category), e);
-        ev.units = ev.units || 0;
-      }
+      const e = ev ? r.events[ev.id] : null;
+      if (e && typeof e.units === 'number' && isFinite(e.units)) ev.units = e.units;
     }
   }
 }
@@ -8446,6 +8629,19 @@ function exportJSON() {
   showToast('控えのファイルに書き出しました');
 }
 function printWeek() { clearRlPrintState_(); window.print(); }
+/* 「🖨」（週ボード）と「🖨 A3で印刷」（利用者一覧）のボタンの入口。単位の取り直しの最中は答えを最大5秒待ってから刷る
+   （来なければ「—」のまま刷る・紙の形は変えない・2026-12-12）。取り直していない時は今までどおりその場で刷る */
+function printWeekGated_() {
+  if (csUnitsBusy_()) { csUnitsWait_(5000).then(() => printWeek()); return; }
+  printWeek();
+}
+function printResidentListGated_() {
+  if (csUnitsBusy_()) {
+    csUnitsWait_(5000).then(() => { try { renderResidentListTable(); } catch (e) { csNote_('単位の描き直し（一覧）', e); } printResidentList(); });
+    return;
+  }
+  printResidentList();
+}
 
 /* ===== 週ボード印刷: A4横1枚へ収める（2026-10-01 本人指示で作り直し）=====
  * 指示: 「A4横1枚。全体的に縦に圧縮し、日本語は認識できるように。支援が入っていない時間帯は更に圧縮」。
@@ -8986,8 +9182,8 @@ function residentDaycareDays_(res, days) {
   });
   return d;
 }
-// 1利用者の集計。renderSummaryBar と同一算式を再利用（既存表示を壊さないため renderSummaryBar 自体は無改変）。
-function computeResidentSummary(res) {
+// 1利用者の集計の旧い計算（2026-12-12 から報酬マスタの確認の窓 rmSnapshotAll_ だけが使う。画面の集計は computeResidentSummary＝受け口の答え）
+function csLegacySummary_(res) {
   const careLevel    = (res && res.careLevel) || '';
   const limit        = effectiveCareLimit_(careLevel) || null;  // 負担限度額＝区分支給限度基準額（単位/月・特定施設は対象外）
   const copayRate    = Number(res && res.copayRate) || 1;
@@ -9056,9 +9252,9 @@ function renderResidentListTable() {
   let h = '';
   let totalFee = 0, totalFeeExp = 0;
   list.forEach(res => {
-    const s = computeResidentSummary(res);
-    totalFee += s.fee;
-    totalFeeExp += s.feeExpected;
+    const s = computeResidentSummary(res);   /* 受け口の答え（数えられない方は数が null＝「—」・合計も「—」・2026-12-12） */
+    totalFee = (totalFee === null || s.fee === null) ? null : totalFee + s.fee;
+    totalFeeExp = (totalFeeExp === null || s.feeExpected === null) ? null : totalFeeExp + s.feeExpected;
     let pctCell = '<td class="rl-mid">—</td>';
     if (s.pct !== null) {
       const cls = s.pct >= 100 ? 'over' : s.pct >= 80 ? 'warn' : 'ok';
@@ -9077,26 +9273,26 @@ function renderResidentListTable() {
       : '';
     h += '<tr>'
       + `<td class="rl-name">${escHtml(res.name || '（無名）')}${res.external ? '<span style="font-size:inherit;color:#1565c0">（外）</span>' : ''}${mismBadge}</td>`
-      + `<td class="rl-mid">${careLevelShort_(s.careLevel)}</td>`
+      + `<td class="rl-mid">${csULevelText_(s, true)}</td>`
       + `<td class="rl-mid">${s.copayRate}割</td>`
       + dayCells
       + `<td>${s.limit ? s.limit.toLocaleString() : '—'}</td>`
-      + `<td>${s.monthUnits.toLocaleString()}</td>`
-      + `<td>${s.welfareUnits.toLocaleString()}</td>`
+      + `<td>${csUNum_(s.monthUnits)}</td>`
+      + `<td>${csUNum_(s.welfareUnits)}</td>`
       + pctCell
-      + `<td class="rl-fee">${s.fee.toLocaleString()}</td>`
+      + `<td class="rl-fee">${csUNum_(s.fee)}</td>`
       /* 想定は「限度額で頭打ちにした後」の額。頭打ちが効いた行だけ報酬額と違う値になるので、
          その行はひと目で分かるようにする（色だけで伝えず、下の凡例に意味を書く）。 */
-      + `<td class="rl-fee rl-fee-exp${s.feeExpected < s.fee ? ' capped' : ''}">${s.feeExpected.toLocaleString()}</td>`
+      + `<td class="rl-fee rl-fee-exp${s.feeExpected < s.fee ? ' capped' : ''}">${csUNum_(s.feeExpected)}</td>`
       + '</tr>';
   });
   tbody.innerHTML = h;
   // 上部バナー（総合計）と tfoot 合計行
   if (totalEl) {
     totalEl.innerHTML = '報酬額 総合計'
-      + `<span class="rl-total-amt">¥${totalFee.toLocaleString()}</span>`
+      + `<span class="rl-total-amt">¥${csUNum_(totalFee)}</span>`
       + '<span class="rl-total-exp-label">想定</span>'
-      + `<span class="rl-total-exp">¥${totalFeeExp.toLocaleString()}</span>`
+      + `<span class="rl-total-exp">¥${csUNum_(totalFeeExp)}</span>`
       + `<span class="rl-total-sub">対象 ${list.length}名・報酬額＝使用単位数(月)×${FEE_PER_UNIT}円（福祉用具除く）`
       + '／想定＝負担限度額で頭打ちにした単位から福祉用具を引いた額</span>';
   }
@@ -9104,8 +9300,8 @@ function renderResidentListTable() {
     /* 合計の文字の桁は 7＋曜日の列の数（既定の6日で13） */
     tfoot.innerHTML = '<tr>'
       + `<td class="rl-foot-label" colspan="${7 + dcDays.length}">報酬額 合計</td>`
-      + `<td class="rl-fee">${totalFee.toLocaleString()}</td>`
-      + `<td class="rl-fee rl-fee-exp">${totalFeeExp.toLocaleString()}</td>`
+      + `<td class="rl-fee">${csUNum_(totalFee)}</td>`
+      + `<td class="rl-fee rl-fee-exp">${totalFeeExp === null ? '—' : totalFeeExp.toLocaleString()}</td>`
       + '</tr>';
   }
 }
@@ -9164,17 +9360,6 @@ function renderResidentBulkRows_() {
       + '</tr>';
   });
   tbody.innerHTML = h;
-}
-/* 行の編集値で使用単位%プレビューを再計算（res は変異させない） */
-function rbPreview_(el) {
-  const tr = el.closest('tr'); if (!tr) return;
-  const rid = tr.getAttribute('data-rid');
-  const res = DB.residents.find(r => String(r.id) === String(rid)); if (!res) return;
-  const level = tr.querySelector('.rb-level').value;
-  const welfare = Math.max(0, Number(tr.querySelector('.rb-welfare').value) || 0);
-  const s = computeResidentSummary({ ...res, careLevel: level, welfareEquipUnits: welfare });
-  const cell = tr.querySelector('.rb-pct');
-  if (cell) cell.textContent = s.pct !== null ? s.pct.toFixed(1) + '%' : '—';
 }
 async function saveResidentBulk_() {
   const rows = document.querySelectorAll('#rb-tbody tr[data-rid]');
@@ -11033,7 +11218,7 @@ function csPlanRenderYear_() {
   crow.appendChild(csPlanEl_('span', 'cs-pl-chip', '現行'));
   crow.appendChild(csPlanEl_('span', 'cs-pl-ttl', C.isYmd(sum.current.from) ? (csPlanYmdJa_(sum.current.from, true) + 'から') : '開始日の記録なし'));
   cc.appendChild(crow);
-  cc.appendChild(csPlanEl_('div', 'cs-pl-meta', '介護度 ' + csPlanLvText_(sum.current.careLevel) + '　予定 ' + sum.current.count + '件・週 ' + csPlanWeekUnits_(res.events, res).toLocaleString() + '単位'));
+  cc.appendChild(csPlanEl_('div', 'cs-pl-meta', '介護度 ' + csPlanLvText_(sum.current.careLevel) + '　予定 ' + sum.current.count + '件・週 ' + csUNum_(computeResidentSummary(res).weekUnits) + '単位'));
   if (sum.current.note) cc.appendChild(csPlanEl_('div', 'cs-pl-note', sum.current.note));
   sCur.appendChild(cc);
   md.appendChild(sCur);
@@ -11883,6 +12068,7 @@ const CS_ACTIONS = {
   'SIM.editPlanMeta': (a) => SIM.editPlanMeta(...a),
   'SIM.copyViewToPlan': (a) => SIM.copyViewToPlan(...a),
   'csPlanOpenYear_': (a) => csPlanOpenYear_(...a),
+  'csUnitsRetry_': (a) => csUnitsRetry_(...a),
   'addResident': (a) => addResident(...a),
   'applyBulkImport': (a) => applyBulkImport(...a),
   'autoCalcUnits': (a) => autoCalcUnits(...a),
@@ -11929,6 +12115,8 @@ const CS_ACTIONS = {
   'persistSyncInputs': (a) => persistSyncInputs(...a),
   'printResidentList': (a) => printResidentList(...a),
   'printWeek': (a) => printWeek(...a),
+  'printWeekGated_': (a) => printWeekGated_(...a),
+  'printResidentListGated_': (a) => printResidentListGated_(...a),
   'printWeeklySheet': (a) => printWeeklySheet(...a),
   'printWeeklySheetGated_': (a) => printWeeklySheetGated_(...a),
   'rbPreview_': (a) => rbPreview_(...a),

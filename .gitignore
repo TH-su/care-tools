@@ -60,6 +60,8 @@
 # 週間計画の単位の計算を、今の画面の計算（f22aeec の写し）と比べる道具（2026-12-12）
 !/check/cs-units-legacy-build.mjs
 !/check/cs_units_parity.mjs
+# 週間計画: 受け口の答えを読む画面と、計算を持っていた前の画面の見た目を比べる道具（2026-12-12・前の画面を渡して回す）
+!/check/cs_units_pixel_e2e.mjs
 !/check/compare.mjs
 !/check/compare-calc.mjs
 !/check/jscheck.mjs
