@@ -51,6 +51,8 @@
 !/check/kintai-vendor.json
 # care-backend の受け口 sup-write が写す sup-acl.js の sha256（見張りは check/unit/sup_acl_test.js・2026-12-08）
 !/check/sup-acl.json
+# care-backend の受け口 cs-units が写す cs-units-calc.js の sha256（見張りは check/unit/cs_units_vendor_test.js・2026-12-12）
+!/check/cs-units.json
 !/check/lib.mjs
 # ワークスケジュールの空だった catch を記録つきにした前後の通しの比べと、足した1文の取り除き（2026-12-05）
 !/check/ws_catch_note_e2e.mjs
