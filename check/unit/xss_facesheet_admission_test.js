@@ -16,11 +16,12 @@
  */
 'use strict';
 const fs = require('fs');
+const { readFacesheet } = require('../facesheet-page.cjs');
 const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..', '..');
-const FS = fs.readFileSync(process.env.FACESHEET_HTML || path.join(ROOT, 'facesheet.html'), 'utf8');
+const FS = readFacesheet(process.env.FACESHEET_HTML || path.join(ROOT, 'facesheet.html'));
 const AF = fs.readFileSync(process.env.ADMISSION_HTML || path.join(ROOT, 'admission-flow.html'), 'utf8');
 
 function scanBlock(src, from, open, close) {

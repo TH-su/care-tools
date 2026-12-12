@@ -106,7 +106,7 @@ GitHub Pages で公開している **公開リポジトリ** です。読み手�
 - `.claude/rules/yakujo-reader.md` … 薬情よみとり（`yakujo-reader/`・事務所の Mac の道具）の決まり（送信を足さない・読み終えた書類の扱い・手で入れる印・2台目以降の Mac）
 - `.claude/rules/weight-record.md` … 体重管理の保存先とログインしていない端末の帯
 - `.claude/rules/support-overview.md` … 全支援 週間俯瞰の「訪問だけ」「左右比較」の統合と写しの帯
-- `.claude/rules/facesheet.md` … フェイスシートの階別の区画・施設情報なしの印刷・年齢の数え方
+- `.claude/rules/facesheet.md` … フェイスシートの階別の区画・施設情報なしの印刷・年齢の数え方・スクリプトの3つの部品（一覧・詳細・印刷）と試験の読み方
 - `.claude/rules/staff-master.md` … 職員マスタの委員会の既定・事業所の区分・変更の記録・勤怠の実績
 - `.claude/rules/shift.md` … シフト作成・シフト分析の共通の部品・部品分け・配信の確かめ
 - `.claude/rules/equip-log.md` … 設備・修繕の記録の印刷・添付・部品と試験

@@ -21,6 +21,7 @@
    ★架空データのみ（氏名は使わない）。 */
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
+const { readFacesheet } = require('../facesheet-page.cjs');
 /* 入居者マスタの画面のスクリプトは 2026-11-13 に resident-master.js へ移した（判定の区間 MC-JUDGE だけ HTML に残す）。移す前と同じ文字に戻して確かめる */
 const { readMaster } = require('../master-page.cjs');
 const ROOT = path.join(__dirname, '..', '..');
@@ -637,7 +638,7 @@ const SHEET = [
   console.log('L 画面のつなぎ（入居者マスタ・フェイスシートの本物の関数・接続先の無い端末・2026-11-08）');
   {
     const RM = readMaster(path.join(ROOT, 'resident-master.html'));
-    const FS = fs.readFileSync(path.join(ROOT, 'facesheet.html'), 'utf8');
+    const FS = readFacesheet(path.join(ROOT, 'facesheet.html'));
     const grab = (src, name) => {
       let i = src.indexOf('\nfunction ' + name + '(');
       /* 2026-11-13: 画面の中の窓（su-dialog.js）の答えを待つ関数は async になった。頭の async も一緒に切り出す（確かめる中身は同じ） */

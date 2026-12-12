@@ -17,6 +17,7 @@
    ★このファイルは公開リポジトリの check/unit にある（2026-10-08 に gas/tests から移した）。氏名は全て架空にすること。 */
 'use strict';
 const fs = require('fs');
+const { readFacesheet } = require('../facesheet-page.cjs');
 /* 入居者マスタの画面のスクリプトは 2026-11-13 に resident-master.js へ移した（判定の区間 MC-JUDGE だけ HTML に残す）。移す前と同じ文字に戻して確かめる */
 const { readMaster } = require('../master-page.cjs');
 const path = require('path');
@@ -27,7 +28,7 @@ const ROOT = path.join(__dirname, '..', '..');
 const stfmPage_ = (h) => h.replace(/<script src="staff-master\.js\?v=[^"]*"><\/script>/, () => '<script>\n' + fs.readFileSync(path.join(__dirname, '..', '..', 'staff-master.js'), 'utf8') + '</script>');
 const SRC = {
   master: readMaster(path.join(ROOT, 'resident-master.html')),
-  face: fs.readFileSync(path.join(ROOT, 'facesheet.html'), 'utf8'),
+  face: readFacesheet(path.join(ROOT, 'facesheet.html')),
   geno: fs.readFileSync(path.join(ROOT, 'genogram.html'), 'utf8')
 };
 

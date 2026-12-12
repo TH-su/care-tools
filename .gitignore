@@ -137,6 +137,7 @@
 !/check/score.mjs
 # 入居者マスタの画面の文字を、スクリプトを分ける前の形に戻して読む道具（2026-11-13・HTML の文字を確かめる試験が使う）
 !/check/master-page.cjs
+!/check/facesheet-page.cjs
 # 体重管理の推移図：点の詳しい情報がグラフの外を押すと閉じるか（2026-11-04・iPhone の押し方を再現）
 !/check/weight_tooltip_outside_e2e.mjs
 !/check/cs_live_collapse_e2e.mjs
@@ -190,6 +191,9 @@
 !/check/fixtures/freee-slips-*.csv
 !/care-schedule.html
 !/facesheet.html
+!/facesheet-list.js
+!/facesheet-detail.js
+!/facesheet-print.js
 !/genogram.html
 !/resident-master.html
 !/resident-master.js
