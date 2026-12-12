@@ -97,6 +97,16 @@ function monthSpan(ym, lv) { return [{ from: ym + '-01', to: ym + '-' + String(n
   ok('同じ介護度なら変わり目の知らせは出さない', !o.notices.some((x) => x.kind === 'change'));
   const none = C.compute({ ym: '2026-11', residents: [{ id: 'n1', events: [], spans: [] }] }).residents.n1;
   eq('どれにも入らない日は介護度なし・限度額なし', [none.level, none.limit, none.notices[0]], ['', null, { kind: 'none', days: 30 }]);
+  /* 期間に穴がある月（反証レビュー 2026-12-12 の指摘）: 穴の日は近い日の介護度で埋め、変わり目とは数えず、旧い計算と同じ答え */
+  const holeEvs = [{ id: 'h1', serviceType: 'daycare', dayOfWeek: 1, startTime: '09:00', endTime: '16:00', bathing: false },
+    { id: 'h2', serviceType: 'visit', category: '身体１', dayOfWeek: 2, startTime: '10:00', endTime: '10:30' }];
+  for (const asOf of ['2026-11-05', '2026-11-20']) {
+    const hp = runParity({ ym: '2026-11', asOf, residents: [{ id: 'h', careLevel: '要介護2', events: holeEvs }],
+      spans: { h: [{ from: '2026-11-16', to: '2026-11-30', level: '要介護2', src: 'cert' }] } });
+    ok('前半が穴の月も旧い計算と同じ（基準日 ' + asOf + '）' + JSON.stringify(hp.diffs), hp.ok);
+  }
+  const hn = C.compute({ ym: '2026-11', residents: [{ id: 'h', events: holeEvs, spans: [{ from: '2026-11-16', to: '2026-11-30', level: '要介護2', src: 'cert' }] }] }).residents.h;
+  eq('穴の日数は知らせに出し、変わり目は出さない', hn.notices, [{ kind: 'none', days: 15 }]);
 
   console.log('4. 崩れた入力');
   let threw = false, res;
@@ -108,9 +118,45 @@ function monthSpan(ym, lv) { return [{ from: ym + '-01', to: ym + '-' + String(n
   eq('月が読めない時は断る', C.compute({ ym: '2026-13' }), { ok: false, error: 'ym' });
   ok('引数を書き換えない', (() => { const q = { ym: '2026-11', rateMaster: { careLimits: {} }, residents: [{ id: 'x', events: [], spans: [] }] }; const s = JSON.stringify(q); C.compute(q); return JSON.stringify(q) === s; })());
 
+  console.log('4b. 名前が特別な語でも黙って消えない');
+  const pr = C.compute({ ym: '2026-11', residents: [{ id: '__proto__', events: [{ id: '__proto__', serviceType: 'visit', category: '身体１', dayOfWeek: 1, startTime: '10:00', endTime: '10:30' }],
+    spans: monthSpan('2026-11', '__proto__') }] });
+  const prr = JSON.parse(JSON.stringify(pr)).residents;
+  ok('番号 __proto__ の方が答えに残る', !!prr && Object.prototype.hasOwnProperty.call(prr, '__proto__'));
+  const p1 = prr && prr['__proto__'];
+  ok('介護度 __proto__ でも月の単位が数になり、予定も残る', !!p1 && typeof p1.monthUnits === 'number' && p1.levels.length === 1 && Object.prototype.hasOwnProperty.call(p1.events, '__proto__'));
+  /* 施設の既定の単価が数でない時は、画面と同じく使わない */
+  const bs = runParity({ ym: '2026-11', baseUnitPrice: '10.84', residents: [{ id: 's1', careLevel: '要介護1', events: holeEvs }], spans: { s1: monthSpan('2026-11', '要介護1') } });
+  const bsn = C.compute({ ym: '2026-11', baseUnitPrice: '10.84', residents: [] });
+  ok('文字の単価は使わない（' + bsn.unitPrice + '）', bs.ok && bsn.unitPrice === C.DEFAULT_RATES.unitPrice);
+
   console.log('5. 照合の道具は違いがあれば止まる');
   const bad = runParity({ ym: '2026-11', residents: [{ id: 'p1', careLevel: '要介護2', events: evs }], spans: { p1: monthSpan('2026-11', '要介護3') } });
   ok('介護度が違えば違いとして数える', !bad.ok && bad.diffs.some((d) => d.field === 'limit') && bad.diffs.some((d) => d.field === 'monthUnits'));
+
+  /* わざと式を変えた新しい計算を照合に通し、違いが出ることを確かめる（3通り） */
+  const { useNewCalc } = await import(pathToFileURL(path.join(ROOT, 'check', 'cs_units_parity.mjs')).href);
+  const srcNew = fs.readFileSync(path.join(ROOT, 'cs-units-calc.js'), 'utf8');
+  const MUT = [
+    ['月の週数を変える', 'var WEEKS_PER_MONTH = 4.3;', 'var WEEKS_PER_MONTH = 4.4;'],
+    ['月の単位の丸めを切り捨てにする', 'monthUnits = Math.round(weekUnits * WEEKS_PER_MONTH) + sogo;', 'monthUnits = Math.floor(weekUnits * WEEKS_PER_MONTH) + sogo;'],
+    ['限度額を超えた分の上限を外す', 'var cappedUnits = limit ? Math.min(limit, totalUnits) : totalUnits;', 'var cappedUnits = totalUnits;'],
+  ];
+  const mutInput = { ym: '2026-11', residents: [], spans: {} };
+  for (let i = 0; i < 12; i++) {
+    const id = 'm' + i, lv = ['要支援2', '要介護1', '要介護3', '要介護5'][i % 4];
+    mutInput.residents.push({ id, careLevel: lv, events: fakeEvents(6 + (i % 4) * 8) });
+    mutInput.spans[id] = monthSpan('2026-11', lv);
+  }
+  ok('式を変える前は一致する', runParity(mutInput).ok);
+  for (const [name, a, b] of MUT) {
+    const hit = srcNew.split(a).length - 1;
+    ok('変える所が1か所ある: ' + name, hit === 1);
+    const m = { exports: {} };
+    new Function('module', 'globalThis', srcNew.replace(a, b))(m, {});
+    useNewCalc(m.exports);
+    try { ok('照合が違いを見つける: ' + name, !runParity(mutInput).ok); } finally { useNewCalc(null); }
+  }
 
   console.log('6. 照合に使う旧い計算は f22aeec の画面の計算と一字一句同じ');
   const { buildLegacy, LEGACY_SHA } = await import(pathToFileURL(path.join(ROOT, 'check', 'cs-units-legacy-build.mjs')).href);

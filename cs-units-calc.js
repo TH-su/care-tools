@@ -84,7 +84,7 @@
   /* normalizeRateMaster_ のうち計算に使う項目だけの写し。baseUnitPrice は施設情報の既定（rmBaseUnitPrice_）。 */
   function normRates(raw, baseUnitPrice) {
     var d = DEFAULT_RATES;
-    var bup = num(baseUnitPrice, 1, 100) || d.unitPrice;
+    var bup = (typeof baseUnitPrice === 'number' ? num(baseUnitPrice, 1, 100) : null) || d.unitPrice;
     if (!isObj(raw)) { var m0 = clone(d); m0.unitPrice = bup; return m0; }
     var src = raw, m = {};
     m.facilityType = (src.facilityType === 'tokutei' || src.facilityType === 'sakoju' || src.facilityType === 'jutaku') ? src.facilityType : 'jutaku';
@@ -324,7 +324,7 @@
     var sorted = (events || []).slice().sort(function (a, b) {
       return a.dayOfWeek !== b.dayOfWeek ? a.dayOfWeek - b.dayOfWeek : a.startTime.localeCompare(b.startTime);
     });
-    var coverage = {}, accumulated = 0;
+    var coverage = Object.create(null), accumulated = 0;
     sorted.forEach(function (ev) {
       if (T.SOGO_VISIT_CODES[ev.category]) { coverage[ev.id] = sumDisplayUnits(getUnitBreakdown(T, ev, careLevel)); return; }
       var total = sumDisplayUnits(getUnitBreakdown(T, ev, careLevel));
@@ -342,7 +342,7 @@
   function isYm(s) { return typeof s === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(s); }
   function daysIn(ym) { return new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate(); }
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
-  /* spans: [{from, to, level, src}]（日付は両端を含む）。月の各日の介護度（重なった時は配列の後ろの物）。どれにも入らない日は '' */
+  /* spans: [{from, to, level, src}]（日付は両端を含む）。月の各日の介護度（重なった時は配列の後ろの物）。どれにも入らない日は下の埋め方 */
   function dayLevels(ym, spans) {
     var dim = daysIn(ym), out = [];
     for (var d = 1; d <= dim; d++) {
@@ -353,6 +353,11 @@
       });
       out.push({ day: day, level: lv, src: src });
     }
+    /* どれにも入らない日（穴）は、前の日の介護度（無ければ後の日の介護度）で埋める。src は 'none' のまま（知らせに出す）。
+       全部の日が穴の時は '' のまま（介護度の無い方として数える） */
+    var known = '', i;
+    for (i = 0; i < out.length; i++) { if (out[i].src !== 'none') { known = out[i].level; break; } }
+    for (i = 0; i < out.length; i++) { if (out[i].src === 'none') out[i].level = known; else known = out[i].level; }
     return out;
   }
 
@@ -363,7 +368,7 @@
     var days = dayLevels(ym, input.spans);
     var asOf = isYmd(input.asOf) && input.asOf.slice(0, 7) === ym ? input.asOf
       : (isYmd(input.asOf) && input.asOf.slice(0, 7) > ym ? days[days.length - 1].day : days[0].day);
-    var asOfLevel = '', counts = {}, order = [], srcs = {};
+    var asOfLevel = '', counts = Object.create(null), order = [], srcs = Object.create(null);
     days.forEach(function (x) {
       if (x.day === asOf) asOfLevel = x.level;
       if (!own(counts, x.level)) { counts[x.level] = 0; order.push(x.level); }
@@ -393,7 +398,7 @@
     var feeExpected = expectedUnits * T.FEE_PER_UNIT;
     var unitPrice = Number(T.office && T.office.unitPrice) || Number(T.rateUnitPrice) || DEFAULT_RATES.unitPrice;
     var copayAmt = (limit || totalUnits > 0) ? Math.round(totalUnits * unitPrice * copayRate / 10) : null;
-    var evOut = {};
+    var evOut = Object.create(null);
     events.forEach(function (ev) {
       if (typeof ev.id !== 'string' && typeof ev.id !== 'number') return;
       var o = { units: 0, display: 0, limitUnits: 0, breakdown: [] };
@@ -424,7 +429,7 @@
     if (!isYm(q.ym)) return { ok: false, error: 'ym' };
     var rates = normRates(q.rateMaster, q.baseUnitPrice);
     var T = makeCtx(rates, q.office);
-    var out = {};
+    var out = Object.create(null);
     (Array.isArray(q.residents) ? q.residents : []).forEach(function (r) {
       if (!isObj(r) || typeof r.id !== 'string' || !r.id) return;
       try {

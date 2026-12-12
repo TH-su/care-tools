@@ -19,14 +19,16 @@ import { buildLegacy } from './cs-units-legacy-build.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
-const NEW = require(path.join(ROOT, 'cs-units-calc.js'));
+let NEW = require(path.join(ROOT, 'cs-units-calc.js'));
+/* 試験から、わざと式を変えた新しい計算を差し込むための口（照合が違いを見逃さないことの確かめに使う） */
+export function useNewCalc(mod) { NEW = mod || require(path.join(ROOT, 'cs-units-calc.js')); }
 const LEGACY_SRC = buildLegacy().body;
 
 function legacyBox(input) {
   const box = { JSON, Math, Number, String, Array, Object, Set, Map, isFinite, parseInt, isNaN, console };
   vm.createContext(box);
   box.__base = input.baseUnitPrice;
-  vm.runInContext('function csProfileUnitPrice_(){ var n = Number(__base); return (isFinite(n) && n >= 1 && n <= 100) ? n : 0; }\n'
+  vm.runInContext('function csProfileUnitPrice_(){ var n = __base; return (typeof n === "number" && isFinite(n) && n >= 1 && n <= 100) ? n : 0; }\n'
     + 'function csProfileMunicipality_(){ return ""; }\n'
     + 'function rmBaseUnitPrice_(){ return csProfileUnitPrice_() || RATE_MASTER_DEFAULT.unitPrice; }\n'
     + 'var DB = { residents: [], office: null, rateMaster: null };\n' + LEGACY_SRC, box);
@@ -41,6 +43,7 @@ function legacyOne(box, res) {
   box.__res = JSON.parse(JSON.stringify(res));
   return vm.runInContext(`(function () {
     var res = __res, s = computeResidentSummary(res);
+    /* 自己負担額は画面では renderSummaryBar（表示の関数のため切り出さない）の中の式。ここはその式の手写し（指紋の対象外）。 */
     var unitPrice = Number((DB.office && DB.office.unitPrice)) || rmDefaultUnitPrice_();
     var copayAmt = (s.limit || s.totalUnits > 0) ? Math.round(s.totalUnits * unitPrice * s.copayRate / 10) : null;
     var evs = {};
@@ -71,7 +74,8 @@ export function runParity(input) {
   let events = 0;
   if (!got.ok) return { ok: false, people: 0, events: 0, diffs: [{ id: '-', field: 'compute:' + got.error }] };
   for (const r of residents) {
-    const old = JSON.parse(legacyOne(box, r));
+    let old;
+    try { old = JSON.parse(legacyOne(box, r)); } catch (e) { diffs.push({ id: r.id, field: 'legacy:throw' }); continue; }
     const nu = got.residents[r.id];
     if (!nu || !nu.ok) { diffs.push({ id: r.id, field: 'new:' + (nu ? nu.error : 'missing') }); continue; }
     for (const f of FIELDS) if (JSON.stringify(old[f]) !== JSON.stringify(nu[f])) diffs.push({ id: r.id, field: f });
