@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-swTIxKnlZJVuvBF9OM9/aubkS4NLi1rzzdiEVGGPgWw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:8971; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-eQlxn8FAuzH5fD/+Gj7pFkSkPkK/0JKGhp3z5rQqsPk='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:8971; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
@@ -3043,21 +3043,39 @@ function sbOnItems_(items,nonce){
   var sbSet={}; Object.keys(settings||{}).forEach(function(k){ sbSet[k]=settings[k]; }); sbSet.lostDays=Number.MAX_SAFE_INTEGER;
   var plan=AtsCalc.planImport(csv.text,today_(),sbSet,have,null);
   if(!plan.ok||plan.items.length!==csv.keep.length){ sbAck_(nonce,[]); importMsg=''; setMsg('仕上げ番から届いた物を読めませんでした。何も入れていません。'); return; }
+  /* 受付日が空の行は、試算では受付日の無い行＝終わった選考（連絡途絶・閉じた日＝今日）になる。帯の道だけ、取り込めない行にする（反証レビュー 2026-12-12・文は仮置き） */
+  var noRec=plan.items.map(function(it,i){ var raw=items[csv.keep[i]].row; return !String((raw&&raw['受付日'])||'').trim()||!it.row.received_on; });
+  plan.items.forEach(function(it,i){ if(noRec[i]) sbNoRec_(plan,it); });
   var sim=window.SUSbLink&&window.SUSbLink.similarName;
   var rows=plan.items.map(function(it,i){
     var p={name:it.row.name,received_on:it.row.received_on};
     var similar=AtsCalc.sbSimilar(p,apps,sim);
     var prev=AtsCalc.sbSimilar(p,plan.items.slice(0,i).map(function(x,j){ return {id:String(j+1),name:x.row.name,received_on:x.row.received_on}; }),sim,1)[0]||null;
     var done=it.issues.some(function(w){ return w==='取り込み済みです'||/の行が上にあります$/.test(w); });
-    var choice=done?'have':(!it.ok?'keep':((similar.length||prev)?'have':'add'));
-    return {sbid:items[csv.keep[i]].sbid,similar:similar,prev:prev,choice:choice,fixed:done?'done':(it.ok?'':'ng')};
+    var choice=noRec[i]?'keep':(done?'have':(!it.ok?'keep':((similar.length||prev)?'have':'add')));
+    return {sbid:items[csv.keep[i]].sbid,similar:similar,prev:prev,choice:choice,fixed:noRec[i]?'norec':(done?'done':(it.ok?'':'ng'))};
   });
   importPlan=plan; importStaff='ok'; importMsg='';
   sbCtx={nonce:nonce,rows:rows};
   setMsg('');
   if(tab!=='import') setTab_('import'); else paintImport_();
 }
-function sbOptions_(r){ return r.fixed==='done'?['have','skip']:(r.fixed==='ng'?['keep','skip']:['add','have','skip']); }
+/* 試算の1行を、帯の道だけ「受付日がありません」で取り込めない行にする（試算のまとめの数も入れられない行へ移す・planImport は変えない） */
+function sbNoRec_(pl,it){
+  var W='受付日がありません', sm=pl.summary||(pl.summary={});
+  var dec=function(o,k){ if(o&&o[k]){ o[k]--; if(!o[k]) delete o[k]; } };
+  if(it.ok){
+    dec(sm.stages,it.row.stage);
+    if(it.row.legacy_hired){ if(it.row.staff_id) sm.staffFound--; else sm.staffMissing--; }
+    if(it.row.interview_on) sm.interviewOn--;
+    if(it.warns&&it.warns.length) sm.warned--;
+    ((it.row.sources&&it.row.sources.length)?it.row.sources:['（経路なし）']).forEach(function(k){ dec(sm.sources,k); });
+    it.ok=false; pl.count=Math.max(0,(pl.count||0)-1);
+  }
+  if(it.issues.indexOf(W)<0){ it.issues.push(W); sm.reasons=sm.reasons||{}; sm.reasons[W]=(sm.reasons[W]||0)+1; }
+}
+/* 受付日の無い行（norec）は［このまま］だけ（足さない・仕上げ番へも返さない＝仕上げ番の側で受付日を直す・仮置き） */
+function sbOptions_(r){ return r.fixed==='norec'?['keep']:(r.fixed==='done'?['have','skip']:(r.fixed==='ng'?['keep','skip']:['add','have','skip'])); }
 function sbPlanHtml_(){
   var pl=importPlan, c=sbCtx, add=0;
   c.rows.forEach(function(r,i){ if(r.choice==='add'&&pl.items[i].ok) add++; });

@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-do4UfuVUstaux6D4zTw75Bz1vcNqDYPoLMAXjSar28E='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:8971; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Q6OmqeDq8z51qe2tu6ze2LgYpf0MgJy7+qYnsdj+Cxo='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:8971; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -2218,7 +2218,9 @@ function push(force) {
     /* 「失敗」と返ってもサーバーには書けていることがある（data-contracts §13）。
        決めつけず取り直して確かめ、入っていれば未送信を解消する。 */
     verifyPushed().then(function (done) {
-      if (done) afSbPushed_(mySeq);   /* サーバーに書けていた（台帳とサーバーが同じ）＝保存が通った（仕上げ番へ返す・2026-12-12） */
+      /* サーバーに書けていた（取り直した台帳とこの端末の台帳が同じ）＝保存が通った。最初の送信の番号では決めず（送信の途中で足した案件を見落とすため）、
+         サーバーの内容に合わせた時と同じく、足した案件が取り直した台帳（消した案件を除く）にあれば返す（反証レビュー 2026-12-12） */
+      if (done) afSbTook_();
       if (done) { setSync('同期OK'); return; }
       afNote_('送信', e);   /* 取り直しても入っていなかった時だけ（書けていた時は失敗ではない） */
       setSync('オフライン（自動再送）', 'err');
@@ -6253,7 +6255,10 @@ function afSbCommit_() {
        待つ道（afSbPushed_）と同じく、消した案件（deleted）の番号は返さない（2026-12-12） */
     var live = {};
     DB.candidates.forEach(function (c) { if (c && c.id && !c.deleted) live[c.id] = 1; });
-    afSbAck_(s.nonce, done.concat(ids.filter(function (x) { return live[x.id]; }).map(function (x) { return x.sbid; })));
+    var back = done.concat(ids.filter(function (x) { return live[x.id]; }).map(function (x) { return x.sbid; }));
+    /* 返す番号が空（消した案件だけを［もうある］にした等）の時は返事を送らず、知らせたとも言わない（窓の時間切れに任せる・反証レビュー 2026-12-12・文は仮置き） */
+    if (!back.length) { toast('足した案件はありません。仕上げ番に知らせる物はありません'); return; }
+    afSbAck_(s.nonce, back);
     toast('足した案件はありません。選んだ物を仕上げ番に知らせました');
     return;
   }
@@ -6274,7 +6279,7 @@ function afSbPushed_(seq) {
   afSbWait_ = null;
   afSbAck_(w.nonce, w.done.concat(w.ids.filter(function (x) { return live[x.id]; }).map(function (x) { return x.sbid; })));
 }
-/* サーバーの内容に合わせた時（afTakeServer_）に呼ぶ。合わせた台帳＝サーバーの内容なので、
+/* サーバーの内容に合わせた時（afTakeServer_）と、失敗と返ったが取り直すと書けていた時（push の verifyPushed・台帳＝取り直したサーバーの内容）に呼ぶ。合わせた台帳＝サーバーの内容なので、
    足した案件が台帳（消した案件を除く）に残っていれば返す。足した案件が1件も残っていなければ返さず、待つのもやめる
    （仕上げ番の窓の時間切れに任せる・後の別の送信で［もうある］の行だけを返さない・反証レビュー 2026-12-12・仮置き） */
 function afSbTook_() {

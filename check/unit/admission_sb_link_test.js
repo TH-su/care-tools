@@ -233,6 +233,22 @@ async function run() {
     t('5-9 食い違いで取り直して統合し、送り直した保存（足した案件を含む）の成功で1回だけ返す', p.log.puts.length === 2 && p.log.puts[1].indexOf('csb1') >= 0 && p.log.acks.length === 1 && JSON.stringify(p.log.acks[0].done) === '["s1"]' && p.b.st().wait === null, { puts: p.log.puts, acks: p.log.acks });
   }
   {
+    /* 統合の前に始まった送信が「失敗」と返り、取り直すとサーバーに書けていた（足した案件も入っていた）時も返す（最初の送信の番号で決めない・反証レビュー 2026-12-12） */
+    for (const del of [false, true]) {
+      const p = mk();
+      let release; p.b.__put = () => new Promise((r) => { release = r; });
+      p.b.__setDirty();
+      p.b.push(); await settle();
+      p.b.afSbOnItems_(SBL._t.cleanItems('admission', clone([ITEMS[0], ITEMS[1]])), NONCE);
+      p.b.afSbCommit_();
+      if (del) p.b.delCand('csb1');   /* 取り直した台帳では足した案件が消されていた */
+      p.b.__verify = true;
+      release({ ok: false, error: 'x' }); await settle();
+      if (!del) t('5-7b 送信の途中で足し、失敗と返っても取り直した台帳に足した案件があれば1回だけ返す（もうあるの行と一緒に）', p.log.acks.length === 1 && JSON.stringify(p.log.acks[0].done.slice().sort()) === '["s1","s2"]' && p.b.st().wait === null, p.log.acks);
+      else t('5-7c 取り直した台帳で足した案件が消されていた時は返さず、待つのもやめる', p.log.acks.length === 0 && p.b.st().wait === null, p.log.acks);
+    }
+  }
+  {
     /* 大きく減る保存の守り（admwipe）で止まり、サーバーの内容に合わせた時: 足した案件がサーバーにあれば返す */
     const p = mk();
     p.b.afSbOnItems_(SBL._t.cleanItems('admission', clone([ITEMS[0], ITEMS[1]])), NONCE);
@@ -288,6 +304,13 @@ async function run() {
     t('6-3b 消した案件と同じ番号の行は「同じ番号の案件がもう台帳にあります」の次に「消した案件です」を1行出す・選べるのはもうある・取り込まない', r3.inDb === true && r3.inDel === true && r3.choice === 'have' && h.includes('同じ番号の案件がもう台帳にあります<br>消した案件です') && (h.match(/消した案件です/g) || []).length === 1 && /<select data-sbc="1"[^>]*><option value="have" selected>/.test(h), h);
     p.b.afSbCommit_();
     t('6-3c 今すぐ返す道でも、消した案件の番号は返さない（もうあるの s2 だけ）', p.log.acks.length === 1 && JSON.stringify(p.log.acks[0].done) === '["s2"]', p.log.acks);
+  }
+  {
+    /* 消した案件と同じ番号の行だけを［もうある］にした時は、返す番号が空なので返事を送らず、知らせたとも言わない（反証レビュー 2026-12-12・文は仮置き） */
+    const p = mk({ db: { v: 1, updatedAt: 'a', candidates: [C('c1', '甲野 一郎'), C('c9', '丁野 四郎', { deleted: true })] } });
+    p.b.afSbOnItems_(SBL._t.cleanItems('admission', clone([ITEMS[3]])), NONCE);
+    p.b.afSbCommit_();
+    t('6-3d 返す番号が空なら返事を送らず「仕上げ番に知らせる物はありません」と出す（「知らせました」と出さない）', p.log.acks.length === 0 && p.log.merges.length === 0 && p.b.st().wait === null && p.log.toasts.length === 1 && /仕上げ番に知らせる物はありません/.test(p.log.toasts[0]) && !/知らせました/.test(p.log.toasts[0]), p.log);
   }
   {
     const p = mk({ dirty: true });
