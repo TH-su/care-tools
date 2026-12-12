@@ -17,9 +17,10 @@
    ★出力に console.log を使わない（個人情報を出力に流さないための決まり・facesheet の他の試験と同じ） */
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
+const { readFacesheet } = require('../facesheet-page.cjs');
 const ROOT = path.join(__dirname, '..', '..');
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
-const SRC = process.env.FACESHEET_HTML ? fs.readFileSync(process.env.FACESHEET_HTML, 'utf8') : read('facesheet.html');
+const SRC = readFacesheet(process.env.FACESHEET_HTML || path.join(ROOT, 'facesheet.html'));
 const FAC_SRC = read('su-facility.js');
 
 let pass = 0, fail = 0;

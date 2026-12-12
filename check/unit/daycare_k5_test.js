@@ -15,7 +15,8 @@ const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..', '..');
-const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+const { readFacesheet } = require('../facesheet-page.cjs');
+const read = f => f === 'facesheet.html' ? readFacesheet(path.join(ROOT, f)) : fs.readFileSync(path.join(ROOT, f), 'utf8');
 const SRC = fs.readFileSync(process.env.DCR_HTML || path.join(ROOT, 'daycare-roster.html'), 'utf8');
 const FAC_SRC = read('su-facility.js');
 const SAMPLE = JSON.parse(read('facility-profile.sample.json'));

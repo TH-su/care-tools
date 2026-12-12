@@ -12,13 +12,14 @@
  */
 'use strict';
 const fs = require('fs');
+const { readFacesheet } = require('../facesheet-page.cjs');
 const path = require('path');
 const vm = require('vm');
 const { readMaster } = require('../master-page.cjs');
 
 const ROOT = path.join(__dirname, '..', '..');
 const SRC = readMaster(process.env.MASTER_HTML || path.join(ROOT, 'resident-master.html'));
-const FS = fs.readFileSync(path.join(ROOT, 'facesheet.html'), 'utf8');
+const FS = readFacesheet(path.join(ROOT, 'facesheet.html'));
 
 let pass = 0, fail = 0;
 const say = (m) => process.stdout.write(m + '\n');
