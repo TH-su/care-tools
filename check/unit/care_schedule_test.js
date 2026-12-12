@@ -339,24 +339,30 @@ eq('次にどうすればよいかを日本語で出す', /入力中の内容を
 /* ═══ 6-2. 限度額の判定を画面内で1つに揃える（2026-08-30 管理者の裁定）═══
    裁定前は「サマリーの使用率は福祉用具と総合事業を含めて100%超なのに、盤面のコマは赤くならない」
    という二重基準だった。週枠の按分から、週次を通らずに先に消費される2つを引いて揃える。 */
-group('getEventCoverage（限度額を超えたらコマも赤くする）');
-const covBox = { JSON, Math, Number, String, Array, Object, isFinite };
-vm.createContext(covBox);
-vm.runInContext([
-  'var SOGO_VISIT_CODES = { "A11": { units: 1000, name: "総合A11" } };',
-  'var __limit = 10000;',
-  'function effectiveCareLimit_(lv) { return __limit; }',
-  'function getUnitBreakdown(ev, res) { return ev.__u; }',   /* 表示単位をそのまま返すスタブ */
-  'function sumDisplayUnits(b) { return b; }',
-  grabFn('sogoMonthlyUnits_'),
-  grabFn('getEventCoverage')
-].join('\n'), covBox);
-const ev_ = (id, units, cat) => ({ id, dayOfWeek: 0, startTime: '09:00', serviceType: 'visit',
-                                   category: cat || '身体１', __u: units });
+/* ★2026-12-12（代表者の指示「画面は受け口 cs-units の結果を読むだけ」）: 限度額の中で賄える単位（getEventCoverage）と
+     1利用者の集計（computeResidentSummary）の式は、画面から cs-units-calc.js（受け口 cs-units と同じファイル）へ移った。
+     画面にはもう式が無いので、この2組は同じ場面・同じ期待値のまま cs-units-calc.js の compute に向け直した。
+     前は単位を返す関数を差し替えて（スタブ）コマの単位を与えていたが、今は報酬マスタの基本単位を場面の単位にして同じ単位のコマを作る
+     （時間帯加算の無い 9:00・加算なし）。限度額が無い場面は、限度額の表に 0 を入れられない（既定へ倒れる）ので特定施設にして作る。
+     総合事業の場面だけ、総合事業のコマの賄える単位は本物の月額（1000）になる（スタブでは 0 を与えていた）。確かめるのは前と同じ
+     「訪問のコマの賄える単位が週枠から総合事業の月額を引いた残りになること（2093）」。 */
+const CUC = require(path.join(ROOT, 'cs-units-calc.js'));
+/* units … { 区分: 単位 }。limit … 要介護3 の限度額（0 は特定施設＝限度額なし） */
+function cucOne_(events, units, welfare, limit, sogo) {
+  const rm = { facilityType: limit === 0 ? 'tokutei' : 'jutaku', visitBase: units, careLimits: { '要介護3': limit || 10000 } };
+  if (sogo) rm.sogoVisit = sogo;
+  const out = CUC.compute({ ym: '2026-11', asOf: '2026-11-15', office: null, rateMaster: rm,
+    residents: [{ id: 'p1', events, welfareEquipUnits: welfare || 0, copayRate: 1,
+      spans: [{ from: '2026-11-01', to: '2026-11-30', level: '要介護3', src: 'cert' }] }] });
+  return out.residents.p1;
+}
+
+group('getEventCoverage（限度額を超えたらコマも赤くする）・2026-12-12 から cs-units-calc.js');
+const ev_ = (id, units, cat) => ({ id, dayOfWeek: 0, startTime: '09:00', endTime: '09:30', serviceType: 'visit', category: cat || ('U' + units) });
 const cov_ = (events, welfare, limit) => {
-  covBox.__limit = (limit === undefined) ? 10000 : limit;
-  const m = covBox.getEventCoverage(events, { careLevel: '要介護3', welfareEquipUnits: welfare || 0 });
-  return m ? Array.from(m.values()) : m;
+  const units = {}; events.forEach((e) => { if (/^U/.test(e.category)) units[e.category] = Number(e.category.slice(1)); });
+  const r = cucOne_(events, units, welfare, limit, { A11: { name: '総合A11', label: '【A11】', units: 1000 } });
+  return r.coverage ? events.map((e) => r.coverage[e.id]) : r.coverage;
 };
 /* 限度額10000 → 週枠 10000/4.3 ≒ 2325。週2000 は収まる＝全量カバー */
 eq('福祉用具なし・限度内なら全量カバー', cov_([ev_('e1', 2000)], 0), [2000]);
@@ -372,25 +378,12 @@ eq('限度額を大きく超える福祉用具でも全コマ超過で安定', c
      限度額10000 − 総合事業1000 = 9000 → 週枠 9000/4.3 ≒ 2093。
      2200 のコマは、引いた時だけ一部カバー（＝赤）になる（引かなければ週枠2325で全量カバー）。 */
 eq('総合事業の月額ぶんも週枠から引く',
-   cov_([ev_('s1', 0, 'A11'), ev_('e1', 2200)], 0), [0, 2093]);
+   cov_([ev_('s1', 0, 'A11'), ev_('e1', 2200)], 0)[1], 2093);
 eq('限度額が無ければ判定しない（従来どおり null）', cov_([ev_('e1', 2000)], 0, 0), null);
 
-group('computeResidentSummary（報酬額と報酬額(想定)）');
-const sumBox = { JSON, Math, Number, String, Array, Object, isFinite };
-vm.createContext(sumBox);
-vm.runInContext([
-  'var FEE_PER_UNIT = 10;',
-  'var __limit = 10000;',
-  'function effectiveCareLimit_(lv) { return __limit; }',
-  'function kaigoWeekUnits_(evs, res) { return res.__week || 0; }',   /* 週合計をテストから直接与える */
-  'function sogoMonthlyUnits_(evs) { return 0; }',
-  grabFn('computeResidentSummary')
-].join('\n'), sumBox);
-const sum_ = (week, welfare, limit) => {
-  sumBox.__limit = (limit === undefined) ? 10000 : limit;
-  return sumBox.computeResidentSummary({ careLevel: '要介護3', copayRate: 1,
-                                         welfareEquipUnits: welfare || 0, events: [], __week: week });
-};
+group('computeResidentSummary（報酬額と報酬額(想定)）・2026-12-12 から cs-units-calc.js');
+const sum_ = (week, welfare, limit) => cucOne_([{ id: 'w', dayOfWeek: 0, startTime: '09:00', endTime: '09:30', serviceType: 'visit', category: 'W' }],
+  { W: week }, welfare, limit);
 /* ★限度額を超えていない方は、頭打ちも福祉用具の引き算も打ち消し合って報酬額と同額になる。
      ここが食い違うと「超えていないのに想定だけ少ない」という誤った数字を出す。 */
 {
