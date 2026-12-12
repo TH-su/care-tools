@@ -805,6 +805,7 @@ const CENSUS = {
   "su-devcfg.js": [],   // 統合 0080（2026-11-08）: 配った接続先と合言葉を返すだけで、画面に何も書かない
   "supplies-calc.js": [],
   "sup-acl.js": [],
+  "sup-invoice-calc.js": [],   // 2026-12-12: 請求書の割り付けを数えるだけで、画面に何も書かない（描くのは canvas）
   "supplies.html": [],
   "support-overview.html": [],
   "training-plan-form.js": [],
