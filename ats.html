@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-JIIiBgm5nsoextpVjxMhl1sedR99mfoFHcSXOjQQClU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:8971; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-SciuYLMGi0nVqPFBr8+3PaLmV0i2qnkMxB4LHd0peUo='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:8971; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
@@ -11,7 +11,8 @@
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-08.2">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="staff-master-calc.js?v=2026-12-06">
-<link rel="preload" as="script" href="ats-calc.js?v=2026-12-08.2">
+<link rel="preload" as="script" href="ats-calc.js?v=2026-12-12">
+<link rel="preload" as="script" href="su-sb-link.js?v=2026-12-12">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
@@ -39,7 +40,9 @@
 <script src="su-facility.js?v=2026-12-08.2"></script>
 <script src="su-print.js?v=2026-11-13"></script>
 <script src="staff-master-calc.js?v=2026-12-06"></script>
-<script src="ats-calc.js?v=2026-12-08.2"></script>
+<script src="ats-calc.js?v=2026-12-12"></script>
+<!-- 仕上げ番から届いた件数の帯と受け取りの窓（代表者の決定 2026-12-12）。住所の ?sb= の印を、ゲートより前に読む。読み込めなくても画面は今までどおり -->
+<script src="su-sb-link.js?v=2026-12-12"></script>
 <style>
 /* 採用管理（2026-10-26 代表者承認の凍結仕様 v1）。
    色は担当者会議のページと同じ濃さ（コントラスト7:1目標）。ライト固定。段階は色でなく番号と名前で示す。
@@ -185,6 +188,8 @@ h3{font-size:1.0625rem; margin:14px 0 6px}
 .tbl-wrap{overflow-x:auto}
 .tbl caption{text-align:left; font-weight:700; padding:4px 0}
 .imp-sum{display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:10px; margin:8px 0}
+/* 仕上げ番から届いた応募の「どうする」（取り込みのタブの中だけ・2026-12-12） */
+select[data-sbc]{font:inherit; min-height:44px; max-width:100%}
 .ok-t{color:var(--ok); font-weight:700}
 .ng-t{color:var(--ng); font-weight:700}
 
@@ -514,6 +519,8 @@ body:has(#a-gate:not([hidden])) .sui-band{display:none}
   <div class="cd gate" id="a-gate" hidden></div>
 
   <section id="a-app" hidden>
+    <!-- 仕上げ番から届いた件数の帯（su-sb-link.js が中身を入れる・印のある事務所の端末で件数がある時だけ・幅700px以下と印刷では出さない） -->
+    <div id="a-sb" hidden></div>
     <nav class="tabs" role="tablist" aria-label="採用管理の画面">
       <button type="button" class="tab" role="tab" id="t-board" data-tab="board" aria-controls="p-board">選考</button>
       <button type="button" class="tab" role="tab" id="t-sched" data-tab="sched" aria-controls="p-sched">面接予定</button>
@@ -614,6 +621,7 @@ var undoT=null;
 var importPlan=null;
 var importStaff='';     // 試算の時に職員マスタの一覧を読めたか（'ok'／'ng'／'nocfg'）
 var importMsg='';
+var sbCtx=null;         // 仕上げ番から届いた行の選び方 {nonce, rows:[{sbid,similar,prev,choice,fixed}]}（メモリだけ・代表者の決定 2026-12-12）
 var dashPeriod='';      // 集計の期間（'' は未選択＝初めて開いた時に今月の件数で決める）
 var stageLog=null;      // 集計のための段階の履歴（応募者の id と移った先だけ）
 var dashFrom='', dashTo='';   // 集計の「期間を指定」の始まりと終わり（メモリだけ・端末に残さない）
@@ -852,6 +860,7 @@ function loadAll_(){
     if(open&&rowById_(open)) openDetail_(open);
     saveMenuDue_();
     loadPurgeLog_();
+    sbStart_();
   })['catch'](function(e){
     if(my!==gen) return;
     setSync('');
@@ -2912,7 +2921,8 @@ function paintImport_(){
     '<p class="hint">前の採用の一覧（CSV・UTF-8 か Shift_JIS）を選ぶと、取り込む前に試算の一覧を出します。氏名と受付日が同じ方は1人として数え、取り込み済みの方は外します。選んだファイルの中身は端末に保存しません。</p>'+
     '<div class="fi" style="max-width:420px"><label for="imp-file">CSV のファイル</label><input id="imp-file" type="file" accept=".csv,text/csv"></div>'+
     '<div class="msg'+(importMsg?' ok':'')+'" role="status">'+esc(importMsg)+'</div>';
-  if(importPlan){
+  if(importPlan&&sbCtx&&importPlan.ok) h+=sbPlanHtml_();
+  else if(importPlan){
     if(!importPlan.ok) h+='<p class="msg ng">'+esc(importPlan.error)+'</p>';
     else{
       var n=importPlan.count;
@@ -2927,6 +2937,7 @@ function paintImport_(){
 }
 function onImportFile_(file){
   if(!file) return Promise.resolve(false);
+  sbCancel_();   /* 仕上げ番から届いた分の選びの途中でファイルを選んだら、届いた分は何も入れずに返す（件数は仕上げ番に残る） */
   importMsg='';
   return new Promise(function(ok){
     var fr=new FileReader();
@@ -2961,14 +2972,15 @@ function planFromText_(text){
   });
 }
 /* 試算のまとめ（取り込む前に件数を見る・2026-10-27 本人指示） */
-function importSummaryHtml_(pl){
+function importSummaryHtml_(pl,sb){
   var sm=pl.summary||{}, li=function(k,v){ return '<tr><td>'+esc(k)+'</td><td class="num">'+esc(v)+'</td></tr>'; };
   var tbl=function(cap,rows){ return '<div class="tbl-wrap"><table class="tbl"><caption>'+esc(cap)+'</caption><thead><tr><th>内訳</th><th class="num">件数</th></tr></thead><tbody>'+(rows||'<tr><td colspan="2">ありません。</td></tr>')+'</tbody></table></div>'; };
   var st=AtsCalc.STAGES.concat(AtsCalc.END_STAGES).filter(function(x){ return sm.stages&&sm.stages[x.id]; }).map(function(x){ return li(AtsCalc.stageLabel(x.id),sm.stages[x.id]); }).join('');
   var src=Object.keys(sm.sources||{}).sort(function(a,b){ return sm.sources[b]-sm.sources[a]||(a<b?-1:1); }).map(function(k){ return li(k,sm.sources[k]); }).join('');
   var rs=Object.keys(sm.reasons||{}).sort().map(function(k){ return li(k,sm.reasons[k]); }).join('');
   var staffMsg=importStaff==='ok'?'':(importStaff==='nocfg'?'職員マスタの接続先が見つからないため（接続設定）、':'職員マスタの一覧を読めなかったため、')+(importStaff==='ok'?'':'職員IDは付けず「取り込み元で入職済み」の印だけで入れます。');
-  return '<h3>試算のまとめ</h3><p class="hint">取り込んだ記録は保管期限の対象外です（ずっと残ります）。</p>'+
+  /* 仕上げ番から届いた分（sb）は普段の応募と同じく保管期限の対象になる（ats_import_live）ので、「対象外」の文を出さない */
+  return '<h3>試算のまとめ</h3>'+(sb?'':'<p class="hint">取り込んだ記録は保管期限の対象外です（ずっと残ります）。</p>')+
     (staffMsg?'<p class="msg warn">'+esc(staffMsg)+'</p>':'')+
     '<div class="imp-sum">'+tbl('段階ごと（入れられる行）',st)+
     tbl('職員マスタとの照合（取り込み元で入職済みの方）',li('職員マスタで見つかった',sm.staffFound||0)+li('見つからなかった',sm.staffMissing||0))+
@@ -2994,6 +3006,119 @@ function runImport_(){
       var bad=(d&&typeof d.index==='number'&&okItems[d.index])?okItems[d.index]:null;
       setMsg('取り込めませんでした（1件も入っていません）。'+(bad?'CSV の '+bad.line+'行目の値をデータベースが受け付けませんでした。':'')); return false;
     },function(e){ if(my!==gen) return false; setSync(''); atsNote_('取り込み', e); setMsg(friendly_(e)); return false; });
+  });
+}
+
+/* ═══════════ 仕上げ番から届いた応募（届く帯・代表者の決定 2026-12-12）═══════════
+   事務所の Mac の中の仕上げ番が判を押した応募の件数だけを su-sb-link.js が聞き、帯に出す（全部の読み込みが成功した後・タブによらず）。
+   ［選んで受け取る］で取り込みのタブへ移り、仕上げ番の窓を開く。代表が窓で［渡す］を押した時だけ、選んだ行（6列）が届く。
+   届いた行は今の取り込みの試算（planImport）に通し、1件ずつ「似ている今の記録」を並べ、［新しく足す］［もうある（足さない）］［取り込まない］を選ぶ。
+   似ている記録がある行・取り込み済みの行・上の行と同じ方かもしれない行は、初めは［もうある］。
+   足すのは ats_import_live（ats_import と同じ守り・普段の応募と同じく保管期限の対象・面接日は面接の記録）。関数が無い時は ats_import に落とさない。
+   仕上げ番へ返す番号（sb-ack）は、サーバーに載った行と［もうある］［取り込まない］を選んだ行だけで、ats_import_live が成功した後に1回だけ。
+   中身はメモリだけ（端末に残さない・console に出さない・外部の AI へ送らない） */
+var SB_CHOICE={add:'新しく足す',have:'もうある（足さない）',skip:'取り込まない',keep:'このまま（入れられません）'};
+function sbStart_(){
+  try{
+    if(!window.SUSbLink||view!=='app'||isField()) return;
+    var my=gen;
+    window.SUSbLink.start({kind:'ats',el:'a-sb',pc:true,alive:function(){ return my===gen&&view==='app'&&!isField(); },onPress:sbPress_});
+  }catch(e){ atsNote_('仕上げ番の帯', e); }
+}
+function sbPress_(){
+  if(view!=='app'||isField()||!window.SUSbLink) return;
+  setTab_('import');
+  window.SUSbLink.open('ats',sbOnItems_);
+}
+function sbAck_(nonce,done){ try{ if(window.SUSbLink) window.SUSbLink.ack(nonce,done||[]); }catch(e){ atsNote_('仕上げ番への返事', e); } }
+/* 選びの途中でやめた・別のファイルを選んだ時は、何も入れずに返す（仕上げ番は何も記録しない＝件数は残る） */
+function sbCancel_(){ if(!sbCtx) return; var n=sbCtx.nonce; sbCtx=null; importPlan=null; sbAck_(n,[]); }
+function sbOnItems_(items,nonce){
+  if(view!=='app'||isField()){ sbAck_(nonce,[]); return; }
+  if(sbCtx) sbCancel_();
+  var csv=AtsCalc.sbCsv(items.map(function(x){ return x.row; }));
+  var have=apps.map(function(a){ return a.import_key; }).filter(Boolean);
+  var plan=AtsCalc.planImport(csv.text,today_(),settings,have,null);
+  if(!plan.ok||plan.items.length!==csv.keep.length){ sbAck_(nonce,[]); importMsg=''; setMsg('仕上げ番から届いた物を読めませんでした。何も入れていません。'); return; }
+  var sim=window.SUSbLink&&window.SUSbLink.similarName;
+  var rows=plan.items.map(function(it,i){
+    var p={name:it.row.name,received_on:it.row.received_on};
+    var similar=AtsCalc.sbSimilar(p,apps,sim);
+    var prev=AtsCalc.sbSimilar(p,plan.items.slice(0,i).map(function(x,j){ return {id:String(j+1),name:x.row.name,received_on:x.row.received_on}; }),sim,1)[0]||null;
+    var done=it.issues.some(function(w){ return w==='取り込み済みです'||/の行が上にあります$/.test(w); });
+    var choice=done?'have':(!it.ok?'keep':((similar.length||prev)?'have':'add'));
+    return {sbid:items[csv.keep[i]].sbid,similar:similar,prev:prev,choice:choice,fixed:done?'done':(it.ok?'':'ng')};
+  });
+  importPlan=plan; importStaff='ok'; importMsg='';
+  sbCtx={nonce:nonce,rows:rows};
+  setMsg('');
+  if(tab!=='import') setTab_('import'); else paintImport_();
+}
+function sbOptions_(r){ return r.fixed==='done'?['have','skip']:(r.fixed==='ng'?['keep','skip']:['add','have','skip']); }
+function sbPlanHtml_(){
+  var pl=importPlan, c=sbCtx, add=0;
+  c.rows.forEach(function(r,i){ if(r.choice==='add'&&pl.items[i].ok) add++; });
+  return '<h3>仕上げ番から届いた応募（'+esc(pl.items.length)+'件）</h3>'+
+    '<p class="hint">1件ずつ「どうする」を選んでから押してください。似ている今の記録がある行・取り込み済みの行は、初めは「もうある（足さない）」にしています。足した応募は普段の応募と同じく保管期限の対象です。</p>'+
+    importSummaryHtml_(pl,true)+
+    '<div class="tbl-wrap"><table class="tbl"><thead><tr><th class="num">番号</th><th>氏名</th><th>受付日</th><th>段階</th><th>似ている今の記録</th><th>入れられない理由</th><th>どうする</th></tr></thead><tbody>'+
+    pl.items.map(function(it,i){
+      var r=c.rows[i];
+      var sim=r.similar.map(function(s){ return esc(s.name)+(s.received_on?'（'+esc(s.received_on)+' 受付）':''); }).join('<br>');
+      if(r.prev) sim+=(sim?'<br>':'')+'上の行と同じ方かもしれません（'+esc(r.prev.id)+'番）';
+      return '<tr><td class="num">'+esc(i+1)+'</td><td>'+esc(it.row.name)+'</td><td>'+esc(it.row.received_on||'')+'</td><td>'+esc(it.row.stage?AtsCalc.stageLabel(it.row.stage):'')+(it.row.interview_on?'（面接日 '+esc(it.row.interview_on)+'）':'')+'</td>'+
+        '<td>'+(sim||'<span class="muted">ありません</span>')+'</td><td>'+esc(it.issues.join('・'))+'</td>'+
+        '<td><select data-sbc="'+esc(i)+'" aria-label="'+esc((i+1)+'番の行をどうするか')+'">'+sbOptions_(r).map(function(k){ return '<option value="'+esc(k)+'"'+(r.choice===k?' selected':'')+'>'+esc(SB_CHOICE[k])+'</option>'; }).join('')+'</select></td></tr>';
+    }).join('')+
+    '</tbody></table></div><div class="acts" style="margin-top:10px"><button type="button" class="btn pri" data-act="sb-run">'+(add?esc(add)+'件を足して、仕上げ番に知らせる':'足さずに、選んだ物を仕上げ番に知らせる')+'</button><button type="button" class="btn" data-act="sb-clear">やめる</button></div>';
+}
+function sbChoose_(t){
+  if(!sbCtx) return;
+  var i=Number(t.getAttribute('data-sbc')), r=sbCtx.rows[i];
+  if(!r||sbOptions_(r).indexOf(t.value)<0) return;
+  r.choice=t.value;
+  paintImport_();
+  try{ var s=document.querySelector('[data-sbc="'+i+'"]'); if(s) s.focus(); }catch(e){ atsNote_('選んだ欄へ戻る', e); }
+}
+function sbRun_(){
+  if(!sbCtx||!importPlan||!importPlan.ok) return Promise.resolve(false);
+  var c=sbCtx, add=[], addRows=[], other=[];
+  importPlan.items.forEach(function(it,i){
+    var r=c.rows[i];
+    if(r.choice==='add'&&it.ok){ add.push(r.sbid); addRows.push(it.row); }
+    else if(r.choice==='have'||r.choice==='skip') other.push(r.sbid);
+  });
+  if(!addRows.length){
+    sbCtx=null; importPlan=null;
+    sbAck_(c.nonce,other);
+    importMsg='足した応募はありません。選んだ '+other.length+'件を仕上げ番に知らせました。';
+    paintImport_(); return Promise.resolve(true);
+  }
+  return askConfirm_(addRows.length+'件を足しますか？',['「新しく足す」の行だけを入れます。取り込み済みの方は、データベースでも外します。','面接日のある行は、面接の記録も作ります。'],'足す',false).then(function(ok){
+    if(!ok||sbCtx!==c) return false;
+    var my=gen;
+    setSync('取り込んでいます…');
+    return rpc_('ats_import_live',{p_rows:addRows}).then(function(d){
+      if(my!==gen) return false;
+      setSync('');
+      if(d&&d.ok===true){
+        /* サーバーに載った（足した・もう入っていて外した）行と、もうある・取り込まないを選んだ行を返す */
+        sbAck_(c.nonce,add.concat(other));
+        sbCtx=null; importPlan=null;
+        importMsg=Number(d.inserted||0)+'件を足しました（もう入っていて外した行 '+Number(d.skipped||0)+'件）。仕上げ番に知らせました。';
+        return loadAll_().then(function(){ return true; });
+      }
+      if(d&&d.error==='notlive'){ setMsg('足せませんでした（1件も入っていません）。'+(typeof d.index==='number'&&addRows[d.index]?(d.index+1)+'件目の行は入職済みの記録のため、この道では足せません。':'')); return false; }
+      if(d&&d.error==='badshape'){ setMsg('足せませんでした（1件も入っていません）。データベースの更新がまだです。代表者に確かめてください。'); return false; }
+      if(d&&d.error==='oldscreen'){ setMsg('足せませんでした（1件も入っていません）。画面が古いままです。読み込み直してください。'); return false; }
+      setMsg('足せませんでした（1件も入っていません）。'); return false;
+    },function(e){
+      if(my!==gen) return false;
+      setSync('');
+      /* 関数がまだ無い（統合 0195 の前）時は、過去の記録の取り込み（ats_import）に落とさない。仕上げ番へも返さない */
+      if(e&&e.code==='PGRST202'){ setMsg('仕上げ番からの取り込みはまだ使えません（データベースの更新が必要です）。1件も入っていません。'); return false; }
+      atsNote_('仕上げ番からの取り込み', e); setMsg(friendly_(e)); return false;
+    });
   });
 }
 
@@ -3265,6 +3390,8 @@ function onClick_(e){
   else if(act==='cmp-reload'){ cmpData=null; paintCmp_(); }
   else if(act==='imp-run') runImport_();
   else if(act==='imp-clear'){ importPlan=null; importStaff=''; paintImport_(); }
+  else if(act==='sb-run') sbRun_();
+  else if(act==='sb-clear'){ sbCancel_(); importStaff=''; paintImport_(); }
   else if(act==='purge') runPurge_();
   else if(act==='file-pick'){ var fp=$('d-file'); if(fp&&!upBusy) fp.click(); }
   else if(act==='file-open') openFile_(t.getAttribute('data-fid')||'');
@@ -3291,6 +3418,7 @@ function onChange_(e){
   if(t.hasAttribute&&t.hasAttribute('data-birth')) birthNorm_(t);
   noteDraft_(t);
   if(t.id==='imp-file'){ onImportFile_(t.files&&t.files[0]); try{ t.value=''; }catch(err){ atsNote_('ファイルの選択', err); } return; }
+  if(t.hasAttribute&&t.hasAttribute('data-sbc')){ sbChoose_(t); return; }
   if(t.hasAttribute&&t.hasAttribute('data-exp')){ expireSel[t.getAttribute('data-exp')]=!!t.checked; paintExpire_(); return; }
   if(t.closest&&t.closest('#a-evdlg')&&evalCtx){ evalCtx.dirty=true; return; }
   if(t.hasAttribute&&t.hasAttribute('data-dirty')) edDirty=true;

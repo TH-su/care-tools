@@ -1,0 +1,15 @@
+/* su-sb-link.css — 仕上げ番から届いた件数の帯（su-sb-link.js が読む・代表者の決定 2026-12-12）。画面だけに出し、印刷しない。
+   名前は部品の接頭辞 su-sb- のつく物だけ。色はつむぐケアの型（su-theme.css）の藍と淡い藍（無い画面でも同じ値に落ちる）。
+   文字は地との差 7:1 以上（藍の地に白 14:1・淡い藍の地に藍 12:1）。押す所は 44px 以上・iPhone 幅でも折り返して横にはみ出さない */
+.su-sb-band{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;box-sizing:border-box;max-width:100%;margin:8px 12px;padding:8px 14px;background:var(--su-ink-l,#EEF0F5);color:var(--su-ink,#1F2A44);border-left:4px solid var(--su-ink,#1F2A44);border-radius:6px;font-family:inherit;font-size:0.9375rem;font-weight:700;line-height:1.55}
+.su-sb-band[hidden]{display:none!important}
+.su-sb-text{flex:1 1 16em;min-width:0;overflow-wrap:anywhere}
+.su-sb-btn{flex:0 0 auto;box-sizing:border-box;min-height:44px;margin:0;padding:6px 18px;background:var(--su-ink,#1F2A44);color:#ffffff;border:1px solid var(--su-ink,#1F2A44);border-radius:8px;font-family:inherit;font-size:0.9375rem;font-weight:700;line-height:1.3;cursor:pointer}
+.su-sb-btn:hover{background:#2e3d5f}
+.su-sb-btn:focus-visible{outline:3px solid var(--su-ink,#1F2A44);outline-offset:2px}
+.su-sb-note{flex:1 1 100%;margin:0;font-size:0.8125rem;font-weight:400;overflow-wrap:anywhere}
+/* 件数の無い時（つながらない・つないだ知らせだけ）は小さく静かに出す */
+.su-sb-band.su-sb-quiet{padding:4px 12px;background:#f4f6f9;border-left-color:#8592a6;color:#2b3445}
+.su-sb-band.su-sb-quiet .su-sb-note{flex-basis:auto}
+@media (max-width:700px){.su-sb-band.su-sb-pc{display:none!important}}
+@media print{.su-sb-band{display:none!important}}
