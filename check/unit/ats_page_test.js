@@ -1802,6 +1802,268 @@ const regMsg = (L, id) => String(L.ctx.reg[id || UID(1)] && L.ctx.reg[id || UID(
     t('比較の表は印刷に出さない（印刷の対象は面接予定と集計だけ・比較のタブでは何も選ばない）', /SUPrint\.setActive\(t==='sched'\?'sched':\(t==='dash'\?'dash':null\)\)/.test(S));
   }
 
+  group('19. 仕上げ番から届いた応募（届く帯・代表者の決定 2026-12-12）');
+  {
+    const SBL = require(path.join(ROOT, 'su-sb-link.js')).SUSbLink;
+    const T0 = CALC.todayJST(), D = (n) => CALC.addDays(T0, n);
+    /* 偽の部品（帯・窓・返事を記録する）。似方の判定は本物 */
+    function sbFake(L) {
+      const f = { starts: [], opens: [], acks: [], drops: [], ackRet: null };
+      L.ctx.window.SUSbLink = {
+        start(o) { f.starts.push(o); return true; },
+        open(kind, fn) { f.opens.push(kind); f.fn = fn; return true; },
+        ack(nonce, done) { f.acks.push({ nonce, done: done.slice() }); return f.ackRet ? f.ackRet(nonce, done) : true; },
+        drop(nonce) { f.drops.push(nonce); return true; },   /* 返事をせずに手放す（2026-12-12） */
+        similarName: SBL.similarName
+      };
+      return f;
+    }
+    const HAVE = [app({ id: UID(1), name: '甲野 一郎', received_on: D(-10), stage: 'applied', import_key: '' }),
+      app({ id: UID(2), name: '丙田 三郎', received_on: D(-20), stage: 'applied', import_key: '丙田三郎|' + D(-20) })];
+    const tables = () => ({ ats_applicants: JSON.parse(JSON.stringify(HAVE)), ats_interviews: [], ats_settings: [], staff_names: [], ats_contacts: [] });
+    const row = (o) => Object.assign({ 受付日: D(-1), 経路: 'ハローワーク', 氏名: '', 職種: '介護職', 面接日: '', 備考: '' }, o);
+    const ITEMS = [
+      { sbid: 'sb-1', row: row({ 氏名: '乙川 花子', 面接日: D(5) }) },          // 新しい方 → 新しく足す
+      { sbid: 'sb-2', row: row({ 氏名: '甲野さん' }) },                          // 今の記録（甲野 一郎・10日前）に似ている → もうある
+      { sbid: 'sb-3', row: row({ 氏名: '乙川 花子', 経路: '紹介' }) },           // 上の行と同じ方かもしれない → もうある
+      { sbid: 'sb-4', row: row({ 氏名: '丙田 三郎', 受付日: D(-20) }) },         // 取り込み済み（鍵が同じ） → もうある
+      { sbid: 'sb-5', row: row({ 氏名: '' }) },                                  // 氏名なし → このまま（入れられません）
+      { sbid: 'sb-6', row: { 受付日: '', 経路: '', 氏名: '', 職種: '', 面接日: '', 備考: '' } },   // 全部空 → 一覧に出さず返さない
+      { sbid: 'sb-7', row: row({ 氏名: '<img src=x onerror=alert(1)>' }) }       // 危険な値 → 文字のまま
+    ];
+    const NONCE = 'a'.repeat(32);
+    async function got(opt) {
+      const L = load(Object.assign({ tables: tables() }, opt || {}));
+      const f = sbFake(L);
+      await L.ctx.boot_(); await settle();
+      return { L, f };
+    }
+    {
+      const { L, f } = await got();
+      t('19-1 全部の読み込みが成功した後に帯を始める（採用管理・入れ物 a-sb・幅700px以下で出さない）', f.starts.length === 1 && f.starts[0].kind === 'ats' && f.starts[0].el === 'a-sb' && f.starts[0].pc === true && f.starts[0].alive() === true, f.starts);
+      L.ctx.gen++;
+      t('19-2 世代が変わった後は聞いてよいと答えない（遅れた件数を捨てる）', f.starts[0].alive() === false);
+      t('19-3 帯の入れ物はアプリの欄の中（ゲートの覆いで一緒に隠れる）', /<section id="a-app" hidden>\n\s*<!--[^\n]*-->\n\s*<div id="a-sb" hidden><\/div>/.test(HTML));
+    }
+    {
+      const LF = load({ role: 'field', tables: tables() }); const ff = sbFake(LF);
+      await LF.ctx.boot_(); await settle();
+      const LG = load({ tables: tables(), status: { status: 'ok', role: 'office', mfa: true } }); const fg = sbFake(LG);
+      await LG.ctx.boot_(); await settle();
+      t('19-4 現場の端末・管理者でない時は帯を始めない', ff.starts.length === 0 && fg.starts.length === 0);
+    }
+    {
+      const { L, f } = await got();
+      L.ctx.sbPress_();
+      t('19-5 押すと取り込みのタブへ移り、窓を開く', L.ctx.tab === 'import' && JSON.stringify(f.opens) === '["ats"]');
+      f.fn(SBL._t.cleanItems('ats', ITEMS), NONCE);
+      const c = L.ctx.sbCtx, ch = c && c.rows.map((r) => r.choice);
+      t('19-6 届いた行を planImport に通し、全部空の行は外す（6行）', c && L.ctx.importPlan.items.length === 6 && c.rows.map((r) => r.sbid).join(',') === 'sb-1,sb-2,sb-3,sb-4,sb-5,sb-7', c && c.rows.map((r) => r.sbid));
+      t('19-7 初めの選び: 新しい方は足す・似ている記録／上の行と同じ方／取り込み済みはもうある・入れられない行はこのまま', JSON.stringify(ch) === JSON.stringify(['add', 'have', 'have', 'have', 'keep', 'add']), ch);
+      t('19-8 似ている今の記録は氏名の似方と受付日の前後60日で見つける', c.rows[1].similar.length === 1 && c.rows[1].similar[0].id === UID(1) && c.rows[2].prev && c.rows[2].prev.id === '1', [c.rows[1], c.rows[2]]);
+      const ph = L.els['p-import'].innerHTML;
+      t('19-9 一覧に「似ている今の記録」「どうする」の列・上の行と同じ方の知らせ', /<th>似ている今の記録<\/th>/.test(ph) && /<th>どうする<\/th>/.test(ph) && ph.includes('上の行と同じ方かもしれません（1番）') && ph.includes('甲野 一郎（' + D(-10) + ' 受付）'));
+      t('19-10 帯の道では「保管期限の対象外」の文を出さない', !ph.includes('保管期限の対象外') && ph.includes('保管期限の対象です'));
+      t('19-11 危険な値は文字のまま', !ph.includes('<img src=x') && ph.includes('&lt;img src=x onerror=alert(1)&gt;'));
+      t('19-12 入れられない行は「このまま」か「取り込まない」だけを選べる', /<select data-sbc="4"[^>]*><option value="keep" selected>このまま（入れられません）<\/option><option value="skip">取り込まない<\/option><\/select>/.test(ph));
+      /* 1行を取り込まないに変える */
+      L.ctx.onChange_({ target: { id: '', value: 'skip', getAttribute: () => '4', hasAttribute: (k) => k === 'data-sbc', closest: () => null } });
+      L.ctx.onChange_({ target: { id: '', value: 'add', getAttribute: () => '3', hasAttribute: (k) => k === 'data-sbc', closest: () => null } });
+      t('19-13 選べない値（取り込み済みの行を足す）は受け付けない', L.ctx.sbCtx.rows[3].choice === 'have' && L.ctx.sbCtx.rows[4].choice === 'skip');
+      const w0 = L.writes.length;
+      L.ctx.rpc_ = (name, args) => { L.log.push({ kind: 'rpc', name, args: JSON.parse(JSON.stringify(args)) }); return Promise.resolve({ ok: true, inserted: 2, skipped: 0, live: true }); };
+      await L.ctx.sbRun_(); await settle();
+      const rp = L.rpcs();
+      const live = rp.filter((x) => x.name === 'ats_import_live');
+      t('19-14 足すのは ats_import_live だけ（ats_import・ats_put を呼ばない）', live.length === 1 && !rp.some((x) => x.name === 'ats_import' || x.name === 'ats_put'), rp.map((x) => x.name));
+      t('19-15 送るのは「新しく足す」の行だけ・面接日は面接の記録の項目で送る', live[0] && live[0].args.p_rows.length === 2 && live[0].args.p_rows[0].name === '乙川 花子' && live[0].args.p_rows[0].interview_on === D(5) && live[0].args.p_rows[1].name === '<img src=x onerror=alert(1)>', live[0] && live[0].args.p_rows.map((r) => [r.name, r.interview_on]));
+      t('19-16 成功の後に1回だけ返す: 足した行と、もうある・取り込まないを選んだ行（このままの行・全部空の行は返さない）', f.acks.length === 1 && f.acks[0].nonce === NONCE && JSON.stringify(f.acks[0].done.slice().sort()) === JSON.stringify(['sb-1', 'sb-2', 'sb-3', 'sb-4', 'sb-5', 'sb-7']), f.acks);
+      t('19-17 終わったら選びを捨て、読み直す・端末に何も書かない', L.ctx.sbCtx === null && L.ctx.importPlan === null && /2件を足しました/.test(L.ctx.importMsg) && L.writes.slice(w0).every((w) => w[2] !== 'su_sb_link' && !/sb/i.test(w[2])), L.writes.slice(w0));
+    }
+    {
+      const { L, f } = await got();
+      L.ctx.sbPress_(); f.fn(SBL._t.cleanItems('ats', ITEMS.slice(0, 2)), NONCE);
+      L.ctx.rpc_ = (name) => { L.log.push({ kind: 'rpc', name }); return Promise.reject({ code: 'PGRST202', message: 'Could not find the function' }); };
+      await L.ctx.sbRun_(); await settle();
+      t('19-18 関数がまだ無い時は ats_import に落とさず「まだ使えません」・返事もしない', !L.rpcs().some((x) => x.name === 'ats_import') && f.acks.length === 0 && /仕上げ番からの取り込みはまだ使えません/.test(L.els['a-msg'].textContent) && L.ctx.sbCtx !== null, [L.els['a-msg'].textContent, f.acks]);
+      L.ctx.onClick_({ target: { closest: () => ({ hasAttribute: (k) => k === 'data-act', getAttribute: (k) => (k === 'data-act' ? 'sb-clear' : null) }) } });
+      t('19-19 やめると何も入れずに空の返事（仕上げ番は何も記録しない）', f.acks.length === 1 && f.acks[0].done.length === 0 && L.ctx.sbCtx === null, f.acks);
+    }
+    /* 帯から来た行の受付日は録音の日。連絡途絶の日数より前でも連絡途絶（閉じた日＝受付日・保管期限の対象）にしない（反証レビュー 2026-12-12） */
+    for (const [rec, days] of [['2026-09-10', 90], ['2026-11-01', 30]]) {
+      const tb = tables(); if (days !== 90) tb.ats_settings = [{ lost_days: days }];
+      const { L, f } = await got({ tables: tb });
+      const fileWay = CALC.planImport(CALC.sbCsv([row({ 氏名: '試験 五', 受付日: rec })]).text, L.ctx.today_(), L.ctx.settings, []);   /* 同じ行を今の設定のまま試算すると連絡途絶になる（直す前の帯の道と同じ） */
+      L.ctx.sbPress_(); f.fn(SBL._t.cleanItems('ats', [{ sbid: 'sb-9', row: row({ 氏名: '試験 五', 受付日: rec }) }]), NONCE);
+      L.ctx.rpc_ = (name, args) => { L.log.push({ kind: 'rpc', name, args: JSON.parse(JSON.stringify(args)) }); return Promise.resolve({ ok: true, inserted: 1, skipped: 0, live: true }); };
+      const ch = L.ctx.sbCtx && L.ctx.sbCtx.rows[0].choice;
+      await L.ctx.sbRun_(); await settle();
+      const sent = (L.rpcs().find((x) => x.name === 'ats_import_live') || { args: { p_rows: [] } }).args.p_rows[0] || {};
+      t('19-19b 受付日 ' + rec + '・連絡途絶の日数 ' + days + ': 帯の道では応募（applied）のまま足し、閉じた日・理由を付けない（ファイルの道は今までどおり連絡途絶）',
+        L.ctx.settings.lostDays === days && fileWay.items[0].row.stage === 'lost' && ch === 'add' && sent.stage === 'applied' && !sent.closed_on && !sent.outcome_reason && sent.received_on === rec && f.acks.length === 1,
+        { lostDays: L.ctx.settings.lostDays, file: fileWay.items[0] && fileWay.items[0].row.stage, ch, sent: [sent.stage, sent.closed_on, sent.outcome_reason, sent.received_on] });
+    }
+    /* 受付日が空の行は、試算では受付日の無い行＝終わった選考（連絡途絶・閉じた日＝今日）になる。帯の道だけ取り込めない行にし、足さない。
+       選べるのは［このまま］か［取り込まない］で、［取り込まない］を選んだ時だけ返す（反証レビュー 2026-12-12・代表者の決定 2026-12-12・文は仮置き） */
+    {
+      const { L, f } = await got();
+      const NR = [
+        { sbid: 'sb-a', row: row({ 氏名: '試験 五' }) },                          // 受付日あり → 新しく足す
+        { sbid: 'sb-b', row: row({ 氏名: '試験 六', 受付日: '' }) },              // 受付日が空 → このまま（入れられません）
+        { sbid: 'sb-c', row: row({ 氏名: '試験 七', 受付日: '', 面接日: D(3) }) }  // 受付日が空（面接日はある） → このまま
+      ];
+      const fileWay = CALC.planImport(CALC.sbCsv(NR.map((x) => x.row)).text, L.ctx.today_(), L.ctx.settings, []);   /* ファイルの道（planImport）は今までどおり */
+      L.ctx.sbPress_(); f.fn(SBL._t.cleanItems('ats', NR), NONCE);
+      const c = L.ctx.sbCtx, pl = L.ctx.importPlan;
+      t('19-19c 受付日が空の行は「受付日がありません」で入れられない行にし、初めは「このまま」', c && JSON.stringify(c.rows.map((r) => r.choice)) === '["add","keep","keep"]' && pl.items[1].ok === false && pl.items[2].ok === false && pl.items[1].issues.includes('受付日がありません') && pl.items[2].issues.includes('受付日がありません') && pl.items[0].ok === true && pl.count === 1, c && [c.rows.map((r) => r.choice), pl.items.map((x) => [x.ok, x.issues])]);
+      t('19-19d 試算のまとめも入れられない行へ移す（段階・経路・面接は1件だけ・理由に受付日がありません 2件）', pl.summary.reasons['受付日がありません'] === 2 && JSON.stringify(pl.summary.stages) === '{"applied":1}' && pl.summary.interviewOn === 0 && pl.summary.sources['ハローワーク'] === 1, pl.summary);
+      t('19-19e ファイルの道（planImport）は変えない（受付日の無い行も入れられる行のまま）', fileWay.items[1].ok === true && !fileWay.items[1].issues.includes('受付日がありません'));
+      const ph = L.els['p-import'].innerHTML;
+      const SEL = (i) => new RegExp('<select data-sbc="' + i + '"[^>]*><option value="keep" selected>このまま（入れられません）<\\/option><option value="skip">取り込まない<\\/option><\\/select>');
+      t('19-19f 受付日が空の行は「このまま」「取り込まない」だけ（「新しく足す」は選べない）', SEL(1).test(ph) && SEL(2).test(ph) && ph.includes('受付日がありません'), ph);
+      L.ctx.onChange_({ target: { id: '', value: 'add', getAttribute: () => '1', hasAttribute: (k) => k === 'data-sbc', closest: () => null } });
+      L.ctx.onChange_({ target: { id: '', value: 'have', getAttribute: () => '2', hasAttribute: (k) => k === 'data-sbc', closest: () => null } });
+      t('19-19g 受付日が空の行を足す・もうあるに変えられない', c.rows[1].choice === 'keep' && c.rows[2].choice === 'keep');
+      L.ctx.onChange_({ target: { id: '', value: 'skip', getAttribute: () => '2', hasAttribute: (k) => k === 'data-sbc', closest: () => null } });
+      t('19-19g2 受付日が空の行は取り込まないに変えられる', c.rows[1].choice === 'keep' && c.rows[2].choice === 'skip');
+      L.ctx.rpc_ = (name, args) => { L.log.push({ kind: 'rpc', name, args: JSON.parse(JSON.stringify(args)) }); return Promise.resolve({ ok: true, inserted: 1, skipped: 0, live: true }); };
+      await L.ctx.sbRun_(); await settle();
+      const live = L.rpcs().filter((x) => x.name === 'ats_import_live');
+      t('19-19h 送るのは受付日のある行だけ・返すのは足した行と、受付日が空で「取り込まない」を選んだ行（「このまま」の行は返さない）', live.length === 1 && live[0].args.p_rows.length === 1 && live[0].args.p_rows[0].name === '試験 五' && f.acks.length === 1 && JSON.stringify(f.acks[0].done.slice().sort()) === '["sb-a","sb-c"]', { live: live.map((x) => x.args.p_rows.map((r) => r.name)), acks: f.acks });
+    }
+    {
+      const { L, f } = await got();
+      L.ctx.sbPress_(); f.fn(SBL._t.cleanItems('ats', [{ sbid: 'sb-b', row: row({ 氏名: '試験 六', 受付日: '' }) }]), NONCE);
+      await L.ctx.sbRun_(); await settle();
+      t('19-19i 受付日が空の行が「このまま」だけの時は送らず、返事も送らない・「仕上げ番に知らせる物はありません」と出す（「知らせました」と出さない）', !L.rpcs().some((x) => /^ats_import/.test(x.name)) && f.acks.length === 0 && /仕上げ番に知らせる物はありません/.test(L.ctx.importMsg) && !/知らせました/.test(L.ctx.importMsg) && L.ctx.sbCtx === null, { rpcs: L.rpcs().map((x) => x.name), acks: f.acks, msg: L.ctx.importMsg });
+      t('19-19i2 返事を送らない時は部品に手放させる（読み込み直さなくても次の窓を開ける・2026-12-12）', f.drops.length === 1 && f.drops[0] === NONCE && f.acks.length === 0, { drops: f.drops, acks: f.acks });
+    }
+    {
+      const { L, f } = await got();
+      L.ctx.sbPress_(); f.fn(SBL._t.cleanItems('ats', [{ sbid: 'sb-b', row: row({ 氏名: '試験 六', 受付日: '' }) }]), NONCE);
+      L.ctx.onChange_({ target: { id: '', value: 'skip', getAttribute: () => '0', hasAttribute: (k) => k === 'data-sbc', closest: () => null } });
+      await L.ctx.sbRun_(); await settle();
+      t('19-19j 受付日が空の行だけでも「取り込まない」を選べば送らずにその番号を返し、「選んだ 1件を仕上げ番に知らせました」と出す', !L.rpcs().some((x) => /^ats_import/.test(x.name)) && f.acks.length === 1 && JSON.stringify(f.acks[0].done) === '["sb-b"]' && /選んだ 1件を仕上げ番に知らせました/.test(L.ctx.importMsg), { rpcs: L.rpcs().map((x) => x.name), acks: f.acks, msg: L.ctx.importMsg });
+    }
+    {
+      const { L, f } = await got();
+      L.ctx.sbPress_(); f.fn(SBL._t.cleanItems('ats', ITEMS.slice(0, 1)), NONCE);
+      L.ctx.rpc_ = (name) => { L.log.push({ kind: 'rpc', name }); return Promise.resolve({ ok: false, error: 'notlive', index: 0 }); };
+      await L.ctx.sbRun_(); await settle();
+      t('19-20 断られた（notlive）時は返事をしない・1件も入っていないと出す', f.acks.length === 0 && /1件も入っていません/.test(L.els['a-msg'].textContent));
+    }
+    {
+      const { L, f } = await got({ answer: false });
+      L.ctx.sbPress_(); f.fn(SBL._t.cleanItems('ats', ITEMS.slice(0, 1)), NONCE);
+      await L.ctx.sbRun_(); await settle();
+      t('19-21 確かめの窓でやめたら送らず返事もしない（選び直せる）', !L.rpcs().some((x) => x.name === 'ats_import_live') && f.acks.length === 0 && L.ctx.sbCtx !== null);
+    }
+    {
+      const { L, f } = await got();
+      L.ctx.sbPress_(); f.fn(SBL._t.cleanItems('ats', [ITEMS[1], ITEMS[3]]), NONCE);
+      await L.ctx.sbRun_(); await settle();
+      t('19-22 足す行が無い時は送らずに、もうある・取り込まないの行だけを返す', !L.rpcs().some((x) => /^ats_import/.test(x.name)) && f.acks.length === 1 && JSON.stringify(f.acks[0].done) === '["sb-2","sb-4"]', f.acks);
+    }
+    {
+      const { L, f } = await got();
+      L.ctx.sbPress_(); f.fn(SBL._t.cleanItems('ats', ITEMS.slice(0, 2)), NONCE);
+      L.ctx.onImportFile_(null);
+      t('19-23 ファイルを選ばなかった時は届いた分をそのまま残す', L.ctx.sbCtx !== null && f.acks.length === 0);
+      const pr = L.ctx.onImportFile_({ name: 'x.csv' });   /* ファイルの読み取り（FileReader）はこの試験に無いので、読み取りの失敗は捨てる */
+      if (pr && pr.catch) pr.catch(() => {});
+      await settle();
+      t('19-24 選びの途中でファイルを選んだら、届いた分は空の返事で返す', f.acks.length === 1 && f.acks[0].done.length === 0 && L.ctx.sbCtx === null);
+    }
+    /* 職員マスタの一覧を待つ間（ファイルの試算）に仕上げ番の分が届いた時は、届いた後の試算で帯の分を上書きしない（審査の指摘・2026-12-12） */
+    {
+      const { L, f } = await got();
+      let release; const gate = new Promise((r) => { release = r; });
+      L.ctx.fetch = function (u, o) { L.fetches.push({ url: u, opt: o, body: JSON.parse(o.body) }); return gate.then(() => ({ ok: true, status: 200, text: () => Promise.resolve('{"ok":true,"rows":[]}') })); };
+      L.ctx.tab = 'import';
+      const pr = L.ctx.planFromText_(CALC.sbCsv([row({ 氏名: '試験 六' })]).text);
+      await settle();
+      const asked = L.fetches.some((x) => x.body.action === 'list');
+      L.ctx.sbPress_(); f.fn(SBL._t.cleanItems('ats', [{ sbid: 'sb-x', row: row({ 氏名: '試験 五' }) }]), NONCE);
+      release(); const r = await pr; await settle();
+      const pl = L.ctx.importPlan;
+      t('19-27 一覧を待つ間に帯の分が届いたら、届いた後のファイルの試算は捨てる（帯の分のまま・読んでいますの文は消す）', asked && r === false && pl && pl.items.length === 1 && pl.items[0].row.name === '試験 五' && pl.sb === L.ctx.sbCtx && L.els['a-sync'].textContent === '', { asked, r, names: pl && pl.items.map((x) => x.row.name), sync: L.els['a-sync'].textContent });
+      L.ctx.rpc_ = (name, args) => { L.log.push({ kind: 'rpc', name, args: JSON.parse(JSON.stringify(args)) }); return Promise.resolve({ ok: true, inserted: 1, skipped: 0, live: true }); };
+      await L.ctx.sbRun_(); await settle();
+      const live = L.rpcs().filter((x) => x.name === 'ats_import_live');
+      t('19-28 その後に押すと、足すのは帯の行だけ（ファイルの行を足さない）・返すのは帯の番号', live.length === 1 && JSON.stringify(live[0].args.p_rows.map((x) => x.name)) === '["試験 五"]' && f.acks.length === 1 && JSON.stringify(f.acks[0].done) === '["sb-x"]', { live: live.map((x) => x.args.p_rows.map((y) => y.name)), acks: f.acks });
+    }
+    {
+      /* 試算が帯から作った物でない時は、足さず返事もしない（帯の行と試算の行を番号で取り違えない） */
+      const { L, f } = await got();
+      L.ctx.sbPress_(); f.fn(SBL._t.cleanItems('ats', [{ sbid: 'sb-x', row: row({ 氏名: '試験 五' }) }]), NONCE);
+      const c = L.ctx.sbCtx;
+      L.ctx.importPlan = CALC.planImport(CALC.sbCsv([row({ 氏名: '試験 六' })]).text, L.ctx.today_(), L.ctx.settings, [], null);
+      L.ctx.rpc_ = (name, args) => { L.log.push({ kind: 'rpc', name, args: JSON.parse(JSON.stringify(args)) }); return Promise.resolve({ ok: true, inserted: 1, skipped: 0, live: true }); };
+      const r = await L.ctx.sbRun_(); await settle();
+      t('19-29 試算が帯から作った物でなければ足さず、返事も手放しもしない', r === false && !L.rpcs().some((x) => /^ats_import/.test(x.name)) && f.acks.length === 0 && f.drops.length === 0 && L.ctx.sbCtx === c, { rpcs: L.rpcs().map((x) => x.name), acks: f.acks });
+    }
+    {
+      /* 足す答えを待つ間に CSV を選んだ（空の返事を送った）時は、成功の後に返事も「知らせました」も出さず、試算も触らない（審査の指摘・2026-12-12） */
+      const { L, f } = await got();
+      L.ctx.sbPress_(); f.fn(SBL._t.cleanItems('ats', [{ sbid: 'sb-x', row: row({ 氏名: '試験 五' }) }]), NONCE);
+      let release; const gate = new Promise((r) => { release = r; });
+      L.ctx.rpc_ = (name, args) => { L.log.push({ kind: 'rpc', name, args: JSON.parse(JSON.stringify(args)) }); return gate.then(() => ({ ok: true, inserted: 1, skipped: 0, live: true })); };
+      const pr = L.ctx.sbRun_(); await settle();
+      const fp = L.ctx.onImportFile_({ name: 'x.csv' });   /* ファイルの読み取り（FileReader）はこの試験に無いので、読み取りの失敗は捨てる */
+      if (fp && fp.catch) fp.catch(() => {});
+      await settle();
+      const mine = CALC.planImport(CALC.sbCsv([row({ 氏名: '試験 六' })]).text, L.ctx.today_(), L.ctx.settings, [], null);
+      L.ctx.importPlan = mine;   /* 選んだファイルの試算 */
+      f.ackRet = () => false;    /* 部品は返事を断る（もう空の返事を送った） */
+      release(); await pr; await settle();
+      t('19-30 足す答えを待つ間にファイルを選んだら、成功の後に返事をせず「知らせました」と出さず、ファイルの試算を消さない', f.acks.length === 1 && f.acks[0].done.length === 0 && !/知らせました/.test(L.ctx.importMsg) && L.ctx.importPlan === mine && L.rpcs().filter((x) => x.name === 'ats_import_live').length === 1, { acks: f.acks, msg: L.ctx.importMsg, same: L.ctx.importPlan === mine });
+    }
+    {
+      /* 部品が返事を断った時（窓が閉じた等）は「仕上げ番に知らせました」と出さない（文は仮置き） */
+      const { L, f } = await got();
+      L.ctx.sbPress_(); f.fn(SBL._t.cleanItems('ats', [{ sbid: 'sb-x', row: row({ 氏名: '試験 五' }) }]), NONCE);
+      f.ackRet = () => false;
+      L.ctx.rpc_ = (name, args) => { L.log.push({ kind: 'rpc', name, args: JSON.parse(JSON.stringify(args)) }); return Promise.resolve({ ok: true, inserted: 1, skipped: 0, live: true }); };
+      await L.ctx.sbRun_(); await settle();
+      const m1 = L.ctx.importMsg;
+      const { L: L2, f: f2 } = await got();
+      L2.ctx.sbPress_(); f2.fn(SBL._t.cleanItems('ats', [ITEMS[1]]), NONCE);
+      f2.ackRet = () => false;
+      await L2.ctx.sbRun_(); await settle();
+      const m2 = L2.ctx.importMsg;
+      t('19-31 返事を断られた時は「知らせました」と出さない（足した時・足さずに返す時）', /1件を足しました/.test(m1) && !/知らせました/.test(m1) && /足した応募はありません/.test(m2) && !/知らせました/.test(m2) && f.acks.length === 1 && f2.acks.length === 1, { m1, m2 });
+      const NT = '仕上げ番の窓が閉じていたので知らせていません。次に受け取る時に［もうある］で片づけてください。';
+      t('19-31b 返事を断られた時は「窓が閉じていたので知らせていません」と出す（足した時・足さずに返す時・文は仮置き）', m1.includes(NT) && m2.includes(NT), { m1, m2 });
+      f2.ackRet = null;
+    }
+    for (const how of ['file', 'clear']) {
+      /* 足す答えを待つ間に［やめる］かファイルを選んだ時も、サーバーには足されたので件数と「知らせていない」を出し、一覧を読み直す（試算・返事は触らない・審査の指摘 2026-12-12） */
+      const { L, f } = await got();
+      L.ctx.sbPress_(); f.fn(SBL._t.cleanItems('ats', [{ sbid: 'sb-x', row: row({ 氏名: '試験 五' }) }]), NONCE);
+      let release; const gate = new Promise((r) => { release = r; });
+      L.ctx.rpc_ = (name, args) => { L.log.push({ kind: 'rpc', name, args: JSON.parse(JSON.stringify(args)) }); return gate.then(() => ({ ok: true, inserted: 1, skipped: 0, live: true })); };
+      const pr = L.ctx.sbRun_(); await settle();
+      if (how === 'file') {
+        const fp = L.ctx.onImportFile_({ name: 'x.csv' });
+        if (fp && fp.catch) fp.catch(() => {});
+      } else {
+        L.ctx.onClick_({ target: { closest: () => ({ hasAttribute: (k) => k === 'data-act', getAttribute: (k) => (k === 'data-act' ? 'sb-clear' : null) }) } });
+      }
+      await settle();
+      const plan = L.ctx.importPlan;
+      const orig = L.ctx.loadAll_; let reloads = 0;
+      L.ctx.loadAll_ = function () { reloads++; return orig.apply(this, arguments); };
+      f.ackRet = () => false;
+      release(); const r = await pr; await settle();
+      const msg = L.els['a-msg'].textContent;
+      t('19-30b 待つ間に' + (how === 'file' ? 'ファイルを選んだ' : '［やめる］を押した') + '時も「1件を足しました（仕上げ番には知らせていません）」と出し、一覧を読み直す（返事は空の1回だけ・試算は触らない）',
+        r === true && msg.includes('1件を足しました（仕上げ番には知らせていません）。') && !/知らせました/.test(msg) && reloads === 1 && f.acks.length === 1 && f.acks[0].done.length === 0 && L.ctx.importPlan === plan,
+        { msg, reloads, acks: f.acks, samePlan: L.ctx.importPlan === plan });
+    }
+    t('19-25 部品は画面のスクリプトより前に読み、帯の文字は部品が textContent で入れる（画面は innerHTML で帯を書かない）', HTML.indexOf('<script src="su-sb-link.js?v=') > 0 && HTML.indexOf('<script src="su-sb-link.js?v=') < HTML.indexOf("<script>\n'use strict';") && !/a-sb'\)\.innerHTML|\$\('a-sb'\)\.innerHTML/.test(S));
+    t('19-26 CSP の印は仕上げ番（local-shiageban）', /<meta name="su-csp-connect" content="local-shiageban">/.test(HTML) && /connect-src[^;"]*http:\/\/127\.0\.0\.1:8971/.test(HTML));
+  }
+
   say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
   process.exit(fail ? 1 : 0);
 })().catch((e) => { say('  ✗ 試験が途中で止まりました: ' + (e && e.stack || e)); process.exit(1); });

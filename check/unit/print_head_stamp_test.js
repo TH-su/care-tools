@@ -187,7 +187,8 @@ console.log('\n— 2. 施設情報が読めない時 —');
     'daycare-roster.html': { parts: ['name'], why: '凡例の右端に印刷日が既にある' },
     'support-overview.html': { parts: ['name date'], why: '' },
     'shift-analyzer.html': { parts: ['name date'], why: '' },
-    'visit-overview.html': { parts: ['name date'], why: '' }
+    'visit-overview.html': { parts: ['name date'], why: '' },
+    'admission-flow.html': { parts: ['name date'], why: '' }   // 段階ごとの集計（経路別）の紙（2026-12-12）
   };
   for (const [f, exp] of Object.entries(PAGES)) {
     const src = read(f);
@@ -222,7 +223,8 @@ console.log('\n— 2. 施設情報が読めない時 —');
       'moushiokuri-viewer.html': /if\(SUPrint\.facGate\) SUPrint\.facGate\(function\(\)\{ SUPrint\.print\(view\); \}/,
       'care-meeting.html': /return SUPrint\.facGate\(function\(\)\{ if\(ed&&cur\) SUPrint\.print\('meeting'\); \}/,
       'ats.html': /return suFacReady_\(\)\.then\(function\(ok\)\{\s*if\(!ok\)\{ toast\(SU_FAC_NG_MSG\); return false; \}/,
-      'daycare-roster.html': /suFacReady_\(\)\.then\(ok => \{\s*if \(!ok\) \{ toast\(SU_FAC_NG_MSG, true\); return; \}/
+      'daycare-roster.html': /suFacReady_\(\)\.then\(ok => \{\s*if \(!ok\) \{ toast\(SU_FAC_NG_MSG, true\); return; \}/,
+      'admission-flow.html': /function printKpi\(\) \{[\s\S]*?if \(window\.SUPrint && SUPrint\.facGate\) SUPrint\.facGate\(go, function \(msg\) \{ toast\(msg\); \}\);/
     };
     for (const [f, re] of Object.entries(gate)) t(f + ': 印刷のボタンは施設情報を待ち、読めなければ刷らない', re.test(read(f)));
   }
