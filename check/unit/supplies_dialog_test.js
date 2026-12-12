@@ -82,7 +82,7 @@ async function run() {
     "SUDialog.confirm(msg.join('\\n') + '\\nよろしいですか？')"
   ].forEach((w, i) => t('2-' + (i + 1) + ' 文は一字一句そのまま: ' + w.slice(16, 50), src.indexOf(w) >= 0));
   t('2-10 入出庫の登録は聞く文がある時だけ画面の中の窓で聞く', src.indexOf('SUDialog.confirm(ask).then(function (ok) { if (ok && itemById(it.id)) go(); })') >= 0);
-  t('2-11 窓の答えの後の続きで起きた例外は記録へ残す（空の catch で捨てない）', (src.match(/\.catch\(function \(e\) \{ splDlgNote_\('/g) || []).length === 7);   // 品目の非表示・遡及の付け直し・入出庫の登録・入庫の後の改定・月の付け直し・型の削除・締め（複写と価格の取り消しは今までの約束の続きの catch に入る）
+  t('2-11 窓の答えの後の続きで起きた例外は記録へ残す（空の catch で捨てない）', (src.match(/\.catch\(function \(e\) \{ splDlgNote_\('/g) || []).length === 8);   // 品目の非表示・遡及の付け直し・入出庫の登録・入庫の後の改定・月の付け直し・型の削除・締め・渡した控えの取り消し（2026-12-12）（複写と価格の取り消しは今までの約束の続きの catch に入る）
 
   console.log('— 4・5. 品目の非表示（実物の toggleStatus を動かす）—');
   {
