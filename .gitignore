@@ -120,6 +120,7 @@
 !/check/flow_e2e.mjs
 !/check/revenue_e2e.mjs
 !/check/patch_config_e2e.mjs
+!/check/patch_marks_e2e.mjs
 !/check/yakujo_bulk_e2e.mjs
 !/check/yakujo_review_e2e.mjs
 !/check/support_free_e2e.mjs
@@ -261,6 +262,8 @@
 !/shift-app-print.js
 !/shift-app-grid.js
 !/patch-calendar.html
+!/patch-due-calc.js
+!/patch-marks.js
 !/moushiokuri-viewer.html
 !/connection-settings.html
 # 入居申込・調整（申込〜入居の多機関連携ボード・2026-08-27）。コードのみ公開。
@@ -628,6 +631,7 @@ mailer/.DS_Store
 !/su-health-calc.js
 !/su-health.js
 !/su-health-badge.js
+!/su-patch-due-badge.js
 # 空だった catch の回数を共通 DB へ送る部品（統合 0161・2026-12-05）
 !/su-silent.js
 # 仕上げ番から届いた件数の帯と受け取りの窓（入居申込・調整・採用管理・代表者の決定 2026-12-12）

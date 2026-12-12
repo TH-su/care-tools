@@ -2,13 +2,16 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-GHaNPQUs1YBG9E/x42OPLAK1IwBLaDA8jZTBtWLvztI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-HLbfYw0llu7SwwwpqfS/6cszKnz/legWwIwsiYS8Z7s='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-patch-sync.js?v=2026-11-16">
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-08.2">
+<link rel="preload" as="script" href="patch-due-calc.js?v=2026-12-12">
+<link rel="preload" as="script" href="su-res-read.js?v=2026-12-12">
+<link rel="preload" as="script" href="patch-marks.js?v=2026-12-12">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
 <!-- /su-preload -->
@@ -210,6 +213,35 @@ body {
   html.pc-fieldstop body > *:not(#pcFieldStop) { display: none !important; }
   html.pc-fieldstop #pcFieldStop { display: block !important; font-size: 5mm; padding: 10mm; }
 }
+/* 貼った印の欄・帯（2026-12-12 本人指示・画面だけ・印は共通 DB 統合 0205・patch-marks.js）。未実施の一覧の紙（#pmSheet）は一覧の印刷の時だけ出す */
+.pm[hidden], .pmband[hidden], #pmMsg[hidden] { display: none !important; }
+.pm summary { font-weight: 700; min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.pm-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.pm-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--g3); }
+.pm-nm { font-weight: 700; flex: 0 1 12em; }
+.pm-st { flex: 1 1 14em; font-size: 0.9375rem; }
+.pm-st.late { color: #992b0a; font-weight: 700; }
+.pm-bs { display: flex; flex-wrap: wrap; gap: 8px; }
+.pm-unk { color: var(--g9); font-size: 0.875rem; }
+.pm .msg { font-size: 0.9375rem; margin: 8px 0 0; color: var(--g9); }
+p.pmband, .pm p.hint { font-size: 0.9375rem; }   /* 現場の端末で読める大きさ（15px） */
+.pm .msg.ng { color: #b3261e; font-weight: 700; }
+#pmSheet { display: none; }
+@media print {
+  html.pm-printing body > *:not(#pmSheet) { display: none !important; }
+  html.pm-printing body > section#pmSheet { display: block !important; color: #000; font-size: 4mm; }
+  #pmSheet .pm-sh-ttl { display: flex; align-items: flex-end; gap: 4mm; border-bottom: .4mm solid #000; padding-bottom: 1.5mm; }
+  #pmSheet h2 { font-size: 5.6mm; margin: 0; }
+  #pmSheet .pm-sh-day { font-size: 4.4mm; font-weight: 700; }
+  #pmSheet .su-print-head { flex: 1 1 0; min-width: 0; justify-content: flex-end; font-size: 3mm; }
+  #pmSheet h3 { font-size: 4.4mm; margin: 5mm 0 1.5mm; }
+  #pmSheet table { width: 100%; border-collapse: collapse; }
+  #pmSheet th, #pmSheet td { border: .3mm solid #000; padding: 1.4mm 2mm; text-align: left; vertical-align: top; }
+  #pmSheet th { background: #eee; }
+  #pmSheet tr { break-inside: avoid; }
+  #pmSheet .pm-none { margin: 1.5mm 0; }
+  #pmSheet .pm-foot { margin-top: 5mm; font-size: 3.2mm; }
+}
 @media (prefers-reduced-motion: reduce) { .btn { transition: none; } }
 /* 用紙は固定寸法なので、狭い画面では横スクロールで全体を確認できるようにする */
 @media (max-width: 800px) { .wrap { justify-content: flex-start; overflow-x: auto; } }
@@ -241,6 +273,17 @@ body {
   <p class="hint warn svband noprint" id="svband" role="status" hidden>サーバーに届かないため、この端末の控えを表示しています</p>
   <!-- 施設情報が読めず端末の控えも無い時だけ出す（既定の背中8箇所で表示していることを知らせる・保存は止めない・紙には出さない・2026-11-13） -->
   <p class="hint warn svband noprint" id="pcFacBand" role="status" hidden>施設情報が読めないため、既定の貼る場所で表示しています。</p>
+  <!-- 貼った印（2026-12-12 本人指示・文と位置は仮置き）。ログインして共通 DB の口（統合 0205）がある時だけ出す。氏名は帯と欄の中だけ・端末に残さない・紙には出さない -->
+  <p class="hint warn pmband noprint" id="pmBand" role="status" hidden></p>
+  <div class="cd pm noprint" id="pmBox" hidden>
+    <details id="pmDet" open>
+      <summary>貼った印（<span id="pmSum"></span>）</summary>
+      <p class="hint">貼り替えたら［今日 貼った］を押してください。印は共通の保存先に残り、どの端末からでも同じに見えます。前日までに印の無い日があると、上の帯とメニューの札に人数が出ます。入院などで貼らない間は［貼るのをやめた］を押してください（印の無い日がある時は、その最初の日から止められます。次に［貼った］を押すと、また数えます）。印は、その方に初めて［貼った］を押した日から数えます。</p>
+      <ul class="pm-list" id="pmList"></ul>
+      <p class="msg" id="pmMsg" role="status" hidden></p>
+      <div class="row"><button class="btn" id="pmPrintBtn" type="button">🖨 未実施の一覧を印刷</button></div>
+    </details>
+  </div>
   <div class="cd">
     <div class="row">
       <div class="fld" style="flex:1 1 210px">
@@ -352,6 +395,16 @@ body {
     </div>
   </div>
 </div>
+
+<!-- 未実施の一覧の紙（2026-12-12 本人指示・形は仮置き）。［未実施の一覧を印刷］の時だけ紙に出す（画面とカレンダーの紙には出さない）。中身は patch-marks.js が刷る直前に入れる -->
+<section id="pmSheet" aria-hidden="true">
+  <div class="pm-sh-ttl">
+    <h2>貼り薬の貼り替え 未実施の一覧</h2>
+    <span class="pm-sh-day" id="pmSheetDay"></span>
+    <span class="su-print-head" data-su-print-head="name date"></span>
+  </div>
+  <div id="pmSheetBody"></div>
+</section>
 
 <!-- 画面が黙って壊れないようにする共通モジュール。このツールのスクリプトより前に置く
      （起動時の例外も拾うため）。記録と通知だけを行い、既存の動作は変えない。 -->
@@ -1711,6 +1764,8 @@ function pcFieldPrintStop() { return pcKindUiOn() && pcIsField(); }
    事務所PCと、施設情報を読めた種類なしの施設の現場の端末には印を付けない（今のまま） */
 function pcPrintStopMsg() {
   if (!pcIsField()) return '';
+  var pmCl = document.documentElement.classList;
+  if (pmCl && typeof pmCl.contains === 'function' && pmCl.contains('pm-printing')) return '';   /* 未実施の一覧（貼り薬の種類に依らない紙）は止めない（2026-12-12・仮置き） */
   var rdy = false;
   try { rdy = !!(window.SUFacility && SUFacility.ready()); } catch (e) { rdy = false; }
   if (!rdy) return PC_FAC_NG_MSG;
@@ -1724,6 +1779,7 @@ function pcFieldStopSync() {
   document.documentElement.classList.toggle('pc-fieldstop', !!m);
 }
 window.addEventListener('beforeprint', pcFieldStopSync);
+window.pcFieldStopSync = pcFieldStopSync;   /* 未実施の一覧の印刷（patch-marks.js）が印を付け外しした後に付け直すため（2026-12-12） */
 window.addEventListener('afterprint', pcFieldStopSync);
 var PC_FAC_NG_MSG = '⚠️ 施設情報が読めません。貼り薬の名前と貼る場所を正しく刷れないため、印刷を中止しました。通信を確かめて画面を再読み込みしてから、もう一度押してください';
 pcFieldStopSync();   /* 開いた時に1回。施設情報が届いた時も付け直す */
@@ -1820,6 +1876,10 @@ el.pv.addEventListener('change', function () {
 </script>
 
 <!-- 見出しの下の初回の案内の帯（2026-11-02 本人の決定）。×で閉じた端末では出さない。画面の動き・保存・印刷には触れない -->
+<!-- 貼った印（2026-12-12 本人指示）: 数え方の読み取り（純関数）・名簿の口（メモリだけで読む）・印の欄と帯と未実施の一覧 -->
+<script src="patch-due-calc.js?v=2026-12-12"></script>
+<script src="su-res-read.js?v=2026-12-12"></script>
+<script src="patch-marks.js?v=2026-12-12"></script>
 <script src="su-intro.js?v=2026-12-06"></script>
 <!-- 現場から不具合を1タップで報告する共有部品（全画面共通・2026-10-04）。画面の動き・保存・印刷には触れない -->
 <script src="su-report.js?v=2026-12-06.2" data-tool="貼り薬カレンダー"></script>
