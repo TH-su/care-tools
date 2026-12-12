@@ -23,7 +23,7 @@
 <link rel="preload" as="script" href="su-res-full.js?v=2026-11-16">
 <link rel="preload" as="script" href="res-photo-calc.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-res-photo.js?v=2026-12-06">
-<link rel="preload" as="script" href="resident-photo.js?v=2026-12-06.4">
+<link rel="preload" as="script" href="resident-photo.js?v=2026-12-12">
 <link rel="preload" as="script" href="resident-master-core.js?v=2026-12-12">
 <link rel="preload" as="script" href="resident-master-sheets.js?v=2026-12-12">
 <link rel="preload" as="script" href="resident-master-meds.js?v=2026-12-12">
@@ -39,9 +39,9 @@
 <link rel="preload" as="script" href="resident-master-boot.js?v=2026-12-12">
 <link rel="preload" as="script" href="hv-med-calc.js?v=2026-12-05">
 <link rel="preload" as="script" href="hv-med-alert.js?v=2026-12-12">
-<link rel="preload" as="script" href="rm-hvmed.js?v=2026-12-12">
+<link rel="preload" as="script" href="rm-hvmed.js?v=2026-12-12.2">
 <link rel="preload" as="script" href="geno-fam-calc.js?v=2026-12-12">
-<link rel="preload" as="script" href="rm-genofam.js?v=2026-12-12">
+<link rel="preload" as="script" href="rm-genofam.js?v=2026-12-12.2">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
@@ -2223,8 +2223,8 @@ if(!window.SUDialog) window.SUDialog = {
 <!-- 顔写真（共通 DB 0147 の res_photo_*・端末に残さない）と写真つき一覧（2026-12-02 本人指示）。画面の処理より先に読む。読めなくても画面は動く -->
 <script src="res-photo-calc.js?v=2026-12-06.2"></script>
 <script src="su-res-photo.js?v=2026-12-06"></script>
-<script src="resident-photo.js?v=2026-12-06.4"></script>
-<!-- 薬の変更候補の判定の区間。朝回診の定期タスクがこの HTML から取り出して指紋を確かめるため、画面の処理（resident-master.js）へ移さずここに残す。
+<script src="resident-photo.js?v=2026-12-12"></script>
+<!-- 薬の変更候補の判定の区間。朝回診の定期タスクがこの HTML から取り出して指紋を確かめるため、画面の処理（resident-master-*.js の部品）へ移さずここに残す。
      区間には var と function だけがあり、読み込む時に区間の外の名前を使わないので、画面の処理より先に読んでも動きは同じ -->
 <script>
 /* ==== 薬の変更候補の判定ここから（MC-JUDGE-BEGIN）。朝回診の定期タスクが、この印から下の印までをそのまま取り出して動かす。
@@ -2495,10 +2495,10 @@ function mcBuild_(d){
 <!-- 受診の結果の薬（2026-12-05）。純関数と窓。画面の部品（resident-master-core.js〜resident-master-boot.js）の後に読む -->
 <script src="hv-med-calc.js?v=2026-12-05"></script>
 <script src="hv-med-alert.js?v=2026-12-12"></script>
-<script src="rm-hvmed.js?v=2026-12-12"></script>
+<script src="rm-hvmed.js?v=2026-12-12.2"></script>
 <!-- 家族構成図からの直しの候補（2026-12-12）。純関数と窓。画面の部品（resident-master-core.js〜resident-master-boot.js）の後に読む -->
 <script src="geno-fam-calc.js?v=2026-12-12"></script>
-<script src="rm-genofam.js?v=2026-12-12"></script>
+<script src="rm-genofam.js?v=2026-12-12.2"></script>
 <!-- 見出しの下の初回の案内の帯（2026-11-02 本人の決定）。×で閉じた端末では出さない。画面の動き・保存・印刷には触れない -->
 <script src="su-intro.js?v=2026-12-06"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>

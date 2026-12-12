@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-pMfa9Yik8vGROyNgCsVOzKDshEenYvnvwNaZ0WvDOG8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-9C2dmm0WD0e093KrTld4fpACjglNDpottd1CobaRgzA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -5952,7 +5952,7 @@ function csApplyMasterNameCut(tgt, c, allowDelete){
    引数なしの既存呼び出し（起動時・adopt）は従来どおり共有名簿(LS)を読む。 */
 /* 入居者マスタの取り込みで決まった介護度の知らせ（利用者id → resolveLevel の notice・hold／mismatch）。保存しない・メモリだけ（2026-11-27） */
 var csPlanLvNotice_ = Object.create(null);
-/* 共有名簿（LS）を介護度の元にしてよいほど新しいか。入居者マスタ（resident-master.js の writeCommonRoster）が添える
+/* 共有名簿（LS）を介護度の元にしてよいほど新しいか。入居者マスタ（resident-master-core.js の writeCommonRoster）が添える
    「サーバーから名簿を取り直せた時刻」fetchedAt が今から15分以内（先の時刻は5分のずれまで）の時だけ true。
    updatedAt（書いた時刻）は使わない（端末の控えの古い名簿を書いた時も今の時刻になるため）。無い・読めない時は false（2026-12-02・15分は仮置き） */
 var CS_COMMON_LV_FRESH_MS = 15 * 60 * 1000;

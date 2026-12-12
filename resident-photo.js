@@ -1,6 +1,6 @@
 /* resident-photo.js — 入居者マスタの顔写真（詳細画面のひと目カード）と「🖼️ 写真つき一覧」（window.RMPhoto・2026-12-02 新設・本人指示 2026-12-02）
  *
- * resident-master.js より前に読み込む。中で使う画面の名前（devGen・curResident・getDeviceRole・shBase・bkOf・fullOf・fullMap・bkRows・
+ * 入居者マスタの画面の部品（resident-master-core.js〜resident-master-boot.js）より前に読み込む。中で使う画面の名前（devGen・curResident・getDeviceRole・shBase・bkOf・fullOf・fullMap・bkRows・
  * histDiseases・esc・toast・todayISO・fmtJDate・renderRoster・rmPrint_・shViewActive_ など）は、呼ばれた時に読む（読み込みの時には読まない）。
  *
  * 約束:

@@ -9,8 +9,8 @@
  *  - 反映した・見送ったは共通 DB に残す（反映した人・時刻はログインで DB が決める）。見比べた版と違えば決めない
  *  - 事務所PCで事務所・管理者としてログインしている時だけ出す。現場の端末では読まない・出さない
  *  - 読んだ候補・家族の欄はメモリだけ（端末に残さない）。端末の用途が変わった時（devGen）は捨てる
- * resident-master.js の部品（$・esc・devGen・apiGet・apiPostRaw・msAuthLoad_・mcHasLogin_・navEnter・navLeave・famCmp_・
- * refreshRoster・openResident・curResident）を使う。resident-master.js の後に読む。
+ * 入居者マスタの画面の部品（resident-master-*.js）の名前（$・esc・devGen・apiGet・apiPostRaw・msAuthLoad_・mcHasLogin_・navEnter・navLeave・famCmp_・
+ * refreshRoster・openResident・curResident）を使う。最後の部品（resident-master-boot.js）の後に読む。
  */
 (function () {
   'use strict';
