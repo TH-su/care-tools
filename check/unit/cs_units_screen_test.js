@@ -113,7 +113,7 @@ function makeBox(opt) {
   ].join('\n');
   vm.runInContext(pre + '\n' + grabFn('suGetDeviceRole') + '\n' + ESC + '\n' + grabFn('careLevelShort_') + '\n' + BLOCK + '\n'
     + grabFn('renderSummaryBar') + '\n' + grabFn('renderResidentListTable') + '\n' + grabFn('recalcAllEventUnits') + '\n'
-    + 'this.__api = { csU_: csU_, csUnitsRefresh_: csUnitsRefresh_, csUBody_: csUBody_, computeResidentSummary: computeResidentSummary, renderSummaryBar: renderSummaryBar,'
+    + 'this.__api = { csU_: csU_, csUnitsRefresh_: csUnitsRefresh_, csUnitsKick_: csUnitsKick_, csUBody_: csUBody_, computeResidentSummary: computeResidentSummary, renderSummaryBar: renderSummaryBar,'
     + ' renderResidentListTable: renderResidentListTable, recalcAllEventUnits: recalcAllEventUnits, getUnitBreakdown: getUnitBreakdown, getEventCoverage: getEventCoverage,'
     + ' setDB: function (d) { DB = d; }, getDB: function () { return DB; }, setSim: function (on, kind, plan) { SIM_ON = on; SIM.kind = kind; SIM.plan = plan; } };', box);
   /* renderSummaryBar の中の csPlanRenderBar_ は typeof で守られている */
@@ -276,6 +276,21 @@ function realAnswer(body, levels) {
     eq('予約の方だけ levelOverride', [b.residents[0].levelOverride, b.residents[1].levelOverride], ['要介護5', undefined]);
     A.setSim(true, 'sim', null);
     eq('試算では付けない', A.csUBody_().residents[0].levelOverride, undefined);
+  }
+
+  console.log('10. きっかけの最初の1回はすぐ呼び、続けて来たきっかけは 400ms でまとめて1回（前の答えを今の答えのように出す間を短く）');
+  {
+    const box = makeBox({ routed: true, invoke: async (body) => ({ data: realAnswer(body) }) });
+    const A = box.__api; const db = fakeDb(); A.setDB(db);
+    A.csUnitsKick_(false);
+    await sleep(60);
+    ok('最初のきっかけは 400ms を待たずに呼ぶ（60ms で ok）', box.calls.length === 1 && A.csU_.state === 'ok', [box.calls.length, A.csU_.state]);
+    db.residents[0].welfareEquipUnits = 111; A.csUnitsKick_(false);
+    db.residents[0].welfareEquipUnits = 222; A.csUnitsKick_(false);
+    await sleep(60);
+    ok('400ms の間に続いたきっかけはすぐには呼ばない', box.calls.length === 1, box.calls.length);
+    await sleep(500);
+    ok('続いたきっかけは最後の中身で1回だけ呼ぶ', box.calls.length === 2 && box.calls[1].body.residents[0].welfareEquipUnits === 222 && A.csU_.state === 'ok', [box.calls.length, box.calls[1] && box.calls[1].body.residents[0].welfareEquipUnits]);
   }
 
   console.log(`\ncs_units_screen_test: ${pass} 件合格 / ${fail} 件失敗`);

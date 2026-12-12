@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-TnPZhqTn8SWBSZPabDQKZqu1I4kc8OtxqiXP5QVP2HU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-tlMbJsD1EEZmE/Lw4eEAgFCPwt9sdXDNGX0VsxyZcq8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -2941,7 +2941,7 @@ function effectiveCareLimit_(careLevel) {
    ・答えが届いたら描き直し、ev.units をメモリの中で書き直す（保存は始めない＝次の保存で入る）
    ・数えられない時は数の欄を「—」にし、集計の段に理由を出す。予定の編集・保存・印刷は止めない */
 const CS_UNITS_WAIT_MS = 15000;   /* 受け口の答えを待つ長さ */
-const csU_ = { state: 'idle', why: '', key: '', okKey: '', seq: 0, data: null, at: 0, pend: null, timer: null, hiddenPending: false };
+const csU_ = { state: 'idle', why: '', key: '', okKey: '', seq: 0, data: null, at: 0, pend: null, timer: null, trail: false, retryPending: false, hiddenPending: false };
 function csUNum_(v) { return (typeof v === 'number' && isFinite(v)) ? v.toLocaleString() : '—'; }
 function csUN_(v) { return (typeof v === 'number' && isFinite(v)) ? v : null; }
 /* 日本時間の今日（YYYY-MM-DD） */
@@ -3001,6 +3001,7 @@ async function csUInvoke_(body) {
 /* 取り直し。retry … 同じ本文でも数えられなかった（na・fail）時は呼び直す（きっかけの取り直し・［数え直す］） */
 function csUnitsRefresh_(retry) {
   if (csU_.timer) { clearTimeout(csU_.timer); csU_.timer = null; }
+  csU_.trail = false;
   let body, key;
   try { body = csUBody_(); key = JSON.stringify(body); } catch (e) { csNote_('単位の受け口の本文', e); return Promise.resolve(); }
   if (key === csU_.key) {
@@ -3029,15 +3030,17 @@ function csUnitsRefresh_(retry) {
   csU_.pend = p;
   return p;
 }
-/* きっかけ（予定・介護情報・事業所情報・報酬マスタを変えた後・起動・描き直し）から 400ms まとめて1回。画面が隠れている間は呼ばず、見えた時に1回 */
+/* きっかけ（予定・介護情報・事業所情報・報酬マスタを変えた後・起動・描き直し）。最初の1回はすぐ呼び、続けて来たきっかけは 400ms まとめて1回
+   （前の答えを今の答えのように出す間を短くするため）。画面が隠れている間は呼ばず、見えた時に1回 */
 function csUnitsKick_(retry) {
   if (retry) csU_.retryPending = true;
-  if (csU_.timer) clearTimeout(csU_.timer);
+  if (csU_.timer) { csU_.trail = true; return; }
+  if (document.hidden) { csU_.hiddenPending = true; return; }
+  const r = !!csU_.retryPending; csU_.retryPending = false;
+  csUnitsRefresh_(r);
   csU_.timer = setTimeout(() => {
     csU_.timer = null;
-    if (document.hidden) { csU_.hiddenPending = true; return; }
-    const r = !!csU_.retryPending; csU_.retryPending = false;
-    csUnitsRefresh_(r);
+    if (csU_.trail) { csU_.trail = false; csUnitsKick_(false); }
   }, 400);
 }
 document.addEventListener('visibilitychange', function () {
@@ -3046,11 +3049,11 @@ document.addEventListener('visibilitychange', function () {
 });
 /* 保存・印刷の前: 取り直しが走っていれば最大 ms だけ待つ（来なければそのまま進む） */
 function csUnitsWait_(ms) {
-  if (csU_.timer) { try { csUnitsRefresh_(true); } catch (e) { csNote_('単位の受け口の待ち', e); } }
+  if (csU_.trail) { try { csUnitsRefresh_(true); } catch (e) { csNote_('単位の受け口の待ち', e); } }
   if (csU_.state !== 'loading' || !csU_.pend) return Promise.resolve();
   return Promise.race([csU_.pend.catch(() => {}), new Promise(r => setTimeout(r, ms))]);
 }
-function csUnitsBusy_() { return !!csU_.timer || csU_.state === 'loading'; }
+function csUnitsBusy_() { return !!csU_.trail || csU_.state === 'loading'; }
 /* ［数え直す］ */
 function csUnitsRetry_() { csUnitsRefresh_(true); }
 /* 答えが届いた・数えられないと分かった時の描き直し（裏にある間は見えた時に1回） */
