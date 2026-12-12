@@ -8,7 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const src = fs.readFileSync(path.join(__dirname, '..', '..', 'resident-master.js'), 'utf8');
+const src = require('../master-page.cjs').masterJs();   /* 部品をつないだ1本（2026-12-12 に分けた） */
 const i = src.indexOf('var fullMap=null, fullLoading=false');
 const j = src.indexOf('\nfunction ', src.indexOf('function fullEnsure(force){') + 10);
 let pass = 0, fail = 0;

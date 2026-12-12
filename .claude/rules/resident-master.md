@@ -3,6 +3,7 @@ paths:
   - "check/unit/care_level_next_due_test.js"
   - "check/unit/a4_daycare_days_test.js"
   - "resident-master*"
+  - "check/master-page.cjs"
   - "resident-photo*"
   - "su-res-photo.js"
   - "res-photo-calc.js"
@@ -68,3 +69,7 @@ paths:
 ## CLAUDE.md から移した決まり（2026-12-11・文は一字一句そのまま）
 
 - 入居者マスタの「薬情の取り込み」は、反映できた書類ごとに一致率の記録（薬名の行数・名簿の一致・人が直した行数と種類の数だけ。氏名・薬名・入居者の番号は持たない）をその端末に直近30件だけ残し、取り込み画面に出す。現場端末では記録も表示もしない（本人指示 2026-10-26）。直近の記録が5件以上あり、名簿の一致か直さずに使えた行（読めた行から、人が直した行と用法を読めなかった行を除く）の割合が目安（名簿 90%・行 80%・未満で出す）を下回った時は、取り込み画面を開いた時（ファイルを選ぶ前）に注意の帯を出す（判定は `yakujo-calc.js` の metricAlert・新しく端末に残す物は作らない・試験は `check/unit/yakujo_calc_test.js` の 12b と `check/yakujo_metric_e2e.mjs`・本人指示 2026-12-06・目安の値と文は仮置き）。記録と集計は入居者マスタの画面が持ち、薬情よみとり（Mac の道具）は名簿の一致も確認表の直しも知らないので記録しない（薬情よみとりが記録するのは、読んだ直後の手で入れる印の見分けの理由と測った値だけ・`.claude/rules/yakujo-reader.md`）。反映できた書類ごとに、様式の印（読み方の道筋と量の見出しの決まった符号）と、読めた行・人が直した行・直し方の種類（薬名・量・用法・その他）・用法を読めなかった行・日数を読めなかった内服の行（外用・頓服・N回分は数えない）の数だけを、管理者のログインで共通 DB（統合 0183 の yakujo_fix_note）へも送り（氏名・番号・薬名・行の文字・薬局の名前は送らない・書類の番号はその場の乱数・送れなくても反映は止めない・形は `yakujo-calc.js` の fixNoteOf）、毎月1日の定期タスク（`check/routine/monthly-yakujo-fix.md`）が前の月の直しの多い種類と様式の上位と、読み方の規則を足す候補（fixMonthLines・目安は仮置き）を Drive に置く。日数は定期薬の行に持たないので、直した数ではなく読めなかった行で数える。試験は `check/unit/yakujo_fix_note_test.js` と `check/yakujo_bulk_e2e.mjs` の 3b（本人指示 2026-12-08）。
+
+## 画面のスクリプトの部品（本人指示 2026-12-12・部品の分け方と名前は仮置き）
+
+- 入居者マスタの画面のスクリプト（2026-11-13 に HTML から移した1本のファイル）は、13の部品（`resident-master-core.js` 共通・名簿・一覧／`resident-master-sheets.js` 一覧の帳票／`resident-master-meds.js` 薬効辞書・用法の読み取り／`resident-master-medcand.js` 薬の変更候補／`resident-master-yakujo.js` 薬情の取り込み／`resident-master-yjphoto.js` 薬情・お薬シールの写真の帯／`resident-master-detail.js` 詳細の画面／`resident-master-yjreview.js` 薬情の反映記録と見直し／`resident-master-view.js` 詳細の描き方／`resident-master-edit.js` 編集・保存／`resident-master-revenue.js` 収支の見通し／`resident-master-a4.js` A4 様式とデイ利用日／`resident-master-boot.js` 端末の守り・接続設定・一括編集・起動）に、分ける前の1本と同じ並び・同じ中身で置き、部品を同時に読み始める指示（su-preload）に載せる。部品は同じ大域の名前を使い合う普通のスクリプトなので、並べる順を変えない・読み込み中（出来事の受け口の外）に後ろの部品の関数や変数を使う文を書かない。部品の中を直したら13とも同じ `?v=` にそろえ、CSP の指紋と先読みの指示を作り直す（CLAUDE.md §1・§5 の道具）。画面の文字を読む試験は `check/master-page.cjs` の readMaster（HTML）か masterJs（部品をつないだ1本）で読み、部品のファイルを1つだけ読んで確かめない。分け方の見張りは `check/unit/master_parts_test.js`。薬の変更候補の判定の区間（MC-JUDGE）は今までどおり HTML の中に残す。

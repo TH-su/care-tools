@@ -9,7 +9,7 @@
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const { readFacesheet } = require('../facesheet-page.cjs');
 const ROOT = path.join(__dirname, '..', '..');
-const RM = fs.readFileSync(path.join(ROOT, 'resident-master.js'), 'utf8');
+const RM = require('../master-page.cjs').masterJs();   /* 2026-12-12 に部品へ分けた。順につなぐと分ける前の resident-master.js と同じ文字 */
 const FS = readFacesheet(path.join(ROOT, 'facesheet.html'));
 const DCR = fs.readFileSync(path.join(ROOT, 'daycare-roster.html'), 'utf8');
 let pass = 0, fail = 0;

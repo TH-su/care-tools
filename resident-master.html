@@ -24,7 +24,19 @@
 <link rel="preload" as="script" href="res-photo-calc.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-res-photo.js?v=2026-12-06">
 <link rel="preload" as="script" href="resident-photo.js?v=2026-12-06.4">
-<link rel="preload" as="script" href="resident-master.js?v=2026-12-12">
+<link rel="preload" as="script" href="resident-master-core.js?v=2026-12-12">
+<link rel="preload" as="script" href="resident-master-sheets.js?v=2026-12-12">
+<link rel="preload" as="script" href="resident-master-meds.js?v=2026-12-12">
+<link rel="preload" as="script" href="resident-master-medcand.js?v=2026-12-12">
+<link rel="preload" as="script" href="resident-master-yakujo.js?v=2026-12-12">
+<link rel="preload" as="script" href="resident-master-yjphoto.js?v=2026-12-12">
+<link rel="preload" as="script" href="resident-master-detail.js?v=2026-12-12">
+<link rel="preload" as="script" href="resident-master-yjreview.js?v=2026-12-12">
+<link rel="preload" as="script" href="resident-master-view.js?v=2026-12-12">
+<link rel="preload" as="script" href="resident-master-edit.js?v=2026-12-12">
+<link rel="preload" as="script" href="resident-master-revenue.js?v=2026-12-12">
+<link rel="preload" as="script" href="resident-master-a4.js?v=2026-12-12">
+<link rel="preload" as="script" href="resident-master-boot.js?v=2026-12-12">
 <link rel="preload" as="script" href="hv-med-calc.js?v=2026-12-05">
 <link rel="preload" as="script" href="hv-med-alert.js?v=2026-12-12">
 <link rel="preload" as="script" href="rm-hvmed.js?v=2026-12-12">
@@ -2466,12 +2478,25 @@ function mcBuild_(d){
 }
 /* ==== 薬の変更候補の判定ここまで（MC-JUDGE-END） ==== */
 </script>
-<script src="resident-master.js?v=2026-12-12"></script>
-<!-- 受診の結果の薬（2026-12-05）。純関数と窓。resident-master.js の後に読む -->
+<!-- 画面のスクリプトは13の部品に、分ける前の1本（resident-master.js）と同じ並び・同じ中身で分けた（並べる順を変えない・決まりは .claude/rules/resident-master.md） -->
+<script src="resident-master-core.js?v=2026-12-12"></script>
+<script src="resident-master-sheets.js?v=2026-12-12"></script>
+<script src="resident-master-meds.js?v=2026-12-12"></script>
+<script src="resident-master-medcand.js?v=2026-12-12"></script>
+<script src="resident-master-yakujo.js?v=2026-12-12"></script>
+<script src="resident-master-yjphoto.js?v=2026-12-12"></script>
+<script src="resident-master-detail.js?v=2026-12-12"></script>
+<script src="resident-master-yjreview.js?v=2026-12-12"></script>
+<script src="resident-master-view.js?v=2026-12-12"></script>
+<script src="resident-master-edit.js?v=2026-12-12"></script>
+<script src="resident-master-revenue.js?v=2026-12-12"></script>
+<script src="resident-master-a4.js?v=2026-12-12"></script>
+<script src="resident-master-boot.js?v=2026-12-12"></script>
+<!-- 受診の結果の薬（2026-12-05）。純関数と窓。画面の部品（resident-master-core.js〜resident-master-boot.js）の後に読む -->
 <script src="hv-med-calc.js?v=2026-12-05"></script>
 <script src="hv-med-alert.js?v=2026-12-12"></script>
 <script src="rm-hvmed.js?v=2026-12-12"></script>
-<!-- 家族構成図からの直しの候補（2026-12-12）。純関数と窓。resident-master.js の後に読む -->
+<!-- 家族構成図からの直しの候補（2026-12-12）。純関数と窓。画面の部品（resident-master-core.js〜resident-master-boot.js）の後に読む -->
 <script src="geno-fam-calc.js?v=2026-12-12"></script>
 <script src="rm-genofam.js?v=2026-12-12"></script>
 <!-- 見出しの下の初回の案内の帯（2026-11-02 本人の決定）。×で閉じた端末では出さない。画面の動き・保存・印刷には触れない -->
