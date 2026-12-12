@@ -14,7 +14,8 @@
   var C = window.HvMedCalc;
   var AL = window.HvMedAlert;   // 知らせの印（hv-med-alert.js・2026-12-07）。読めない時は印を出さないだけで、ほかは今までどおり
   var yj = { state: '', yjOf: null, text: '' };   // 薬価基準の一覧（成分コード）。''＝まだ／'wait'＝読んでいる／'ok'／'ng'
-  var st = null;        // {rows, canDecide, server:'?'|'ok'|'old'|'ng', cur, msg}
+  var st = null;        // {rows, canDecide, server:'?'|'ok'|'old'|'ng', cur, msg, alRev}
+  /* alRev: 注意の表を確かめた記録（共通 DB 統合 0194・2026-12-12）。undefined＝読めない・関数が無い（コードに書いた確かめで出す）。メモリだけ */
   var gen = 0, countGen = 0, opener = null, email = '';
   var SKIP_WHY = ['医師・薬局に確かめた結果、変えない', '受診連絡の書き間違い', 'ほかの記録で反映済み', 'そのほか'];
 
@@ -64,7 +65,21 @@
     st = { rows: [], canDecide: false, server: '?', cur: null, msg: '', loading: true };
     m.classList.add('on'); navEnter();
     try { el('mHvMedH').focus(); } catch (e) { /* 焦点を移せない時もそのまま */ }
-    load(); ping();
+    load(); ping(); loadAlRev();
+  }
+  /* 注意の表の確かめた記録を読む（窓を開いた時だけ・読めない時はコードに書いた確かめで出す） */
+  function loadAlRev() {
+    var S = st, dg = devGen;
+    if (!AL || !AL.VERSION) return;
+    rpc('hv_alert_review_get', { p_version: AL.VERSION }).then(function (d) {
+      if (st !== S || dg !== devGen) return;
+      if (!d || d.ok !== true) throw new Error('bad');
+      var l = d.latest && typeof d.latest === 'object' ? d.latest : null, o = d.other && typeof d.other === 'object' ? d.other : null;
+      S.alRev = l || o;   // 今の版の行が無ければ、ほかの版の行（「表が新しくなりました」と出す）
+    }).catch(function (e) {
+      if (st !== S || dg !== devGen) return;
+      if (!noFn(e)) S.alRevNg = true;   // 関数がまだ無い時は今までどおり（コードに書いた確かめ）
+    }).then(function () { if (st === S && S.cur) paintAlert(); });
   }
   function close(fromPop) {
     var m = el('mHvMed'); if (!m || !m.classList.contains('on')) return true;
@@ -395,7 +410,7 @@
     }).join('') + '</ul>';
     h += '<p class="yr-note">印は知らせだけです。印が無いことは、重なりや飲み合わせが無いことを意味しません。腎機能の印はその薬の性質の知らせで、この方の腎機能の値は見ていません。</p>';
     /* 表の版と確かめた日・確かめた人（2026-12-09 本人指示）。前の版の部品（reviewLine が無い）では出さない */
-    if (typeof AL.reviewLine === 'function') h += '<p class="yr-note hvm-al-src">' + esc(AL.reviewLine()) + '</p>';
+    if (typeof AL.reviewLine === 'function') h += '<p class="yr-note hvm-al-src">' + esc(st && st.alRevNg ? '注意の表：版 ' + AL.VERSION + '・確かめた記録を読めませんでした' : AL.reviewLine(st && st.alRev !== undefined ? st.alRev : undefined)) + '</p>';
     return h;
   }
   function paintAlert() { var b = el('hvmAlert'); if (b && st && st.cur) b.innerHTML = alertHtml(st.cur); }
