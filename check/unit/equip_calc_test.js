@@ -190,7 +190,8 @@ t('UI 状態の復元: 壊れた控え（JSON でない・空）でも既定で�
 group('14. 固定の表');
 t('設備の種類は 10 種（空調〜その他）', C.CATEGORIES.map((x) => x.label).join() === '空調,厨房,PC・通信,家具・寝具,水回り,電気・照明,消防・防災,建物,車両,その他');
 t('対応の種類は 7 種（購入〜その他）', C.EVENT_TYPES.map((x) => x.label).join() === '購入,修理,清掃,点検,交換,廃棄,その他');
-t('タブは 7 つ（図面・設備・対応の記録・予定・費用・業者・項目の設定）', C.TABS.join() === 'map,assets,events,sched,cost,vendors,fields');
+/* 2026-12-12 に「年間の計画」（plan）を予定の次に足したので 7→8 に改めた（本人指示） */
+t('タブは 8 つ（図面・設備・対応の記録・予定・年間の計画・費用・業者・項目の設定）', C.TABS.join() === 'map,assets,events,sched,plan,cost,vendors,fields');
 
 group('15. 探す（上部の検索1つ・U2）');
 {
@@ -327,6 +328,89 @@ group('添付の保管期間（2026-12-08 本人指示）');
   t('一覧: 付けた日 added_on は日付の時だけ（違えば空）・全部の数 total は一覧より多い時だけ使う', r2 && r2.files[0].added_on === '2024-01-02' && r2.files[1].added_on === '' && r2.total === 700, r2);
   t('一覧: total が無い・一覧より少ない時は一覧の数（形の違う行を含む）', r.total === 4 && C.retainRows({ ok: true, years: 5, files: [ok], undated: 0, total: 0 }).total === 1);
   t('一覧: 答えの形が違えば null（ok でない・files が無い・年数が範囲外）', C.retainRows(null) === null && C.retainRows({ ok: false }) === null && C.retainRows({ ok: true }) === null && C.retainRows({ ok: true, years: 99, files: [] }) === null);
+}
+
+group('年間の計画と耐用年数（2026-12-12 本人指示）');
+{
+  t('年数: 1〜100 の整数だけ（全角も読む・空は決めない・ほかは null）', C.lifeYearsOf(13) === 13 && C.lifeYearsOf('１００') === 100 && C.lifeYearsOf('') === '' && C.lifeYearsOf(null) === ''
+    && C.lifeYearsOf(0) === null && C.lifeYearsOf(101) === null && C.lifeYearsOf('2.5') === null && C.lifeYearsOf('十') === null && C.lifeYearsOf(' 8 ') === 8);
+  const nl = C.normLife({ aircon: { years: 13, basis: '架空の資料' }, kitchen: { years: 0 }, Bad: { years: 5 }, water: { years: 2.5 }, it: 'x', furniture: { years: 8 }, newkind: { years: 3, basis: null } });
+  t('答えの耐用年数: 形の合う種類だけ残す（年数 0・小数・大文字の種類・表でない物は捨てる・根拠が無ければ空・知らない種類も形が合えば残す）',
+    JSON.stringify(nl) === JSON.stringify({ aircon: { years: 13, basis: '架空の資料' }, furniture: { years: 8, basis: '' }, newkind: { years: 3, basis: '' } }), nl);
+  t('答えの耐用年数: 表でなければ空', JSON.stringify(C.normLife(null)) === '{}' && JSON.stringify(C.normLife([])) === '{}');
+  const f1 = C.lifeFromForm([{ code: 'aircon', years: '13', basis: ' 架空の資料 第3版 ' }, { code: 'kitchen', years: '', basis: '' }, { code: 'water', years: '', basis: '根拠だけ' },
+    { code: 'it', years: '101', basis: '' }, { code: 'fire', years: '8', basis: 'あ'.repeat(501) }], { newkind: { years: 3, basis: '' }, kitchen: { years: 9, basis: '' } });
+  t('入力から保存する表: 空の種類は書かない（消す）・根拠だけ・範囲外・長すぎる根拠は断る・画面に無い種類は今の値を残す',
+    JSON.stringify(f1.value) === JSON.stringify({ aircon: { years: 13, basis: '架空の資料 第3版' }, newkind: { years: 3, basis: '' } })
+    && f1.errors.map((e) => e.code).join() === 'water,it,fire' && /根拠の資料だけは残せません/.test(f1.errors[0].msg), f1);
+  t('月を足す: 月末は丸める・年をまたぐ・12 年分', C.addMonths('2026-01-31', 1) === '2026-02-28' && C.addMonths('2024-01-31', 1) === '2024-02-29'
+    && C.addMonths('2026-11-15', 3) === '2027-02-15' && C.addMonths('2014-06-01', 144) === '2026-06-01' && C.addMonths('x', 1) === '' && C.addMonths('2026-01-01', 1.5) === '');
+  t('更新の目安の日: 購入日＋耐用年数（購入日・年数が無ければ空）', C.renewDate({ category: 'aircon', bought_on: '2013-07-10' }, { aircon: { years: 13 } }) === '2026-07-10'
+    && C.renewDate({ category: 'aircon' }, { aircon: { years: 13 } }) === '' && C.renewDate({ category: 'kitchen', bought_on: '2013-07-10' }, { aircon: { years: 13 } }) === '');
+
+  /* 架空の設備と記録（今日 = 2026-11-03・2026年度 = 2026-04-01〜2027-03-31） */
+  const A = [
+    { id: 'p1', kind: 'facility', place_key: 'room:101', category: 'aircon', name: '架空エアコン', status: 'active', cycle_months: 6, bought_on: '2013-07-10', price: 120000 },
+    { id: 'p2', kind: 'facility', place_key: 'area:f1:厨房', category: 'kitchen', name: '架空冷蔵庫', status: 'active', cycle_months: 3, bought_on: '2020-05-01', price: 300000 },
+    { id: 'p3', kind: 'visit', place_key: 'place:x', category: 'vehicle', name: '架空の車', status: 'active', cycle_months: 12, next_due: '2027-01-20', bought_on: '2021-02-01', price: 1500000 },
+    { id: 'p4', kind: 'facility', place_key: 'room:102', category: 'aircon', name: '架空古いエアコン', status: 'active', bought_on: '2010-04-01', price: 90000 },
+    { id: 'p5', kind: 'facility', place_key: 'room:103', category: 'aircon', name: '架空廃棄', status: 'retired', bought_on: '2000-04-01', price: 1, cycle_months: 1 },
+    { id: 'p6', kind: 'facility', place_key: 'room:104', category: 'aircon', name: '架空購入日なし', status: 'active' },
+    { id: 'p7', kind: 'facility', place_key: 'room:105', category: 'water', name: '架空給湯器', status: 'repairing', next_due: '2026-02-10' },
+    { id: 'p8', kind: 'facility', place_key: 'room:106', category: 'aircon', name: '架空年度末', status: 'active', bought_on: '2014-01-15', price: 80000 },
+    { id: 'p9', kind: 'facility', place_key: 'room:107', category: 'aircon', name: '架空来年度', status: 'active', bought_on: '2014-09-01', price: 70000 },
+    { id: 'p10', kind: 'facility', place_key: 'room:108', category: 'aircon', name: '架空まだ先', status: 'active', bought_on: '2015-04-01', price: 60000 },
+  ];
+  const E = [
+    { id: 'e1', asset_id: 'p1', etype: 'inspection', handled_on: '2026-05-10', amount: 11000 },
+    { id: 'e2', asset_id: 'p2', etype: 'cleaning', handled_on: '2026-09-01', amount: 5000 },
+    { id: 'e3', asset_id: 'p2', etype: 'repair', handled_on: '2026-10-05', amount: 40000 },
+    { id: 'e4', asset_id: 'p1', etype: 'repair', handled_on: '2025-08-01', amount: 60000 },
+    { id: 'e5', asset_id: 'p4', etype: 'replace', done_on: '2026-03-15', amount: 12001 },
+    { id: 'e6', asset_id: 'p1', etype: 'inspection', handled_on: '2026-06-01', amount: 99999, cancelled_at: '2026-06-02T00:00:00Z' },
+    { id: 'e7', asset_id: null, place_key: 'area:f1:浴室1', kind: 'facility', etype: 'cleaning', handled_on: '2026-07-07', amount: 3000, next_due: '2026-12-01' },
+    { id: 'e8', asset_id: 'p5', etype: 'repair', handled_on: '2026-04-20', amount: 7000 },
+  ];
+  const LIFE = { aircon: { years: 13, basis: '架空の資料' }, kitchen: { years: 8, basis: '' }, vehicle: { years: 6, basis: '架空の手引き' } };
+  const P = C.annualPlan(A, E, 2026, { life: LIFE, today: '2026-11-03' });
+  const m = (ym) => P.months.find((x) => x.ym === ym);
+  const ids = (list) => list.map((x) => (x.asset_id || x.event_id) + '@' + (x.date || x.due)).join(',');
+  t('年度: 4月〜翌3月の 12 か月', P.fy === 2026 && P.start === '2026-04-01' && P.end === '2027-03-31' && P.months.length === 12 && P.months[0].ym === '2026-04' && P.months[11].ym === '2027-03' && P.months[11].month === 3);
+  t('点検の予定: 周期6か月の設備は最後の点検から 11/10・5/10 は年度外（11月に1つ）', ids(m('2026-11').plan) === 'p1@2026-11-10', m('2026-11').plan);
+  t('点検の予定: 周期3か月の設備は最後の清掃（修理は数えない予定の起点＝いちばん新しい記録 10/5）から 1/5・4/5 は年度外', ids(m('2027-01').plan).split(',').includes('p2@2027-01-05') && m('2027-04') === undefined, P.months.map((x) => x.ym + ':' + ids(x.plan)));
+  t('点検の予定: 設備の次回予定日だけの設備・場所の記録の次回予定日も出す', ids(m('2027-01').plan).includes('p3@2027-01-20') && ids(m('2026-12').plan) === 'e7@2026-12-01');
+  t('点検の予定: 廃棄した設備・取り消した記録は数えない', !P.months.some((x) => x.plan.some((y) => y.asset_id === 'p5')) && !m('2026-06').done.some((y) => y.event_id === 'e6'));
+  t('年度より前の予定日のまま（周期の無い設備）は carry に出し、月には置かない', ids(P.carry) === 'p7@2026-02-10' && !P.months.some((x) => x.plan.some((y) => y.asset_id === 'p7')));
+  t('行った点検・清掃: 月ごと（修理は入れない）', ids(m('2026-05').done) === 'p1@2026-05-10' && ids(m('2026-09').done) === 'p2@2026-09-01' && m('2026-10').done.length === 0 && ids(m('2026-07').done) === 'e7@2026-07-07');
+  t('実績: その月の取り消していない記録の合計（廃棄した設備の記録も数える）', m('2026-10').act === 40000 && m('2026-04').act === 7000 && m('2026-06').act === 0 && P.total.act === 11000 + 5000 + 40000 + 3000 + 7000 && P.total.actCount === 5);
+  t('見込み（点検）: その設備のいちばん新しい点検・清掃の金額・金額の無い予定は noPrice', m('2026-11').estInspect === 11000 && m('2027-01').estInspect >= 5000 && m('2026-12').noPrice === 1 && m('2026-12').estInspect === 0, P.months.map((x) => x.ym + ':' + x.estInspect + '/' + x.noPrice));
+  t('見込み（修理）: 前の年度の修理・交換の合計 72001 を 12 で割り、端数は3月', P.total.prevRepair === 72001 && m('2026-04').estRepair === 6000 && m('2027-03').estRepair === 6001 && P.months.reduce((s, x) => s + x.estRepair, 0) === 72001);
+  const R = Object.fromEntries(P.renew.map((x) => [x.asset_id, x]));
+  t('更新が近い設備: この年度（7/10 に目安・購入金額を7月の見込みへ）・過ぎた（over）・来年度（next）', R.p1 && R.p1.status === 'this' && R.p1.until === '2026-07-10' && m('2026-07').estRenew === 120000
+    && R.p4 && R.p4.status === 'over' && R.p4.until === '2023-04-01' && R.p9 && R.p9.status === 'next' && R.p9.until === '2027-09-01' && !R.p10, P.renew);
+  t('更新が近い設備: 年度末の目安（2027-01-15 は今年度）・遠い設備（冷蔵庫 2028 は出さない・車 2027-02 は今年度）', R.p8.status === 'this' && R.p3 && R.p3.status === 'this' && R.p3.until === '2027-02-01' && !R.p2, P.renew);
+  t('更新が近い設備: 根拠の資料と年数を持つ・目安の早い順・廃棄は出さない', R.p1.basis === '架空の資料' && R.p1.years === 13 && P.renew[0].asset_id === 'p4' && !R.p5);
+  t('更新を過ぎた設備の購入金額は月に置かず overPrice に', P.total.overPrice === 90000 && P.total.estRenew === 120000 + 80000 + 1500000);
+  t('購入日の無い設備は noBought・耐用年数を決めていない種類（使っている設備のある分）は noLife', P.noBought === 1 && P.noLife.join() === 'water', P.noLife);
+  t('合計: 見込み = 点検＋更新＋修理', P.total.est === P.total.estInspect + P.total.estRenew + P.total.estRepair && P.months.every((x) => x.est === x.estInspect + x.estRenew + x.estRepair));
+  const PV = C.annualPlan(A, E, 2026, { life: LIFE, today: '2026-11-03', kind: 'visit' });
+  t('事業所で絞る: 訪問の設備・記録だけ', PV.renew.map((x) => x.asset_id).join() === 'p3' && PV.total.act === 0 && PV.total.plan === 1 && PV.total.prevRepair === 0, PV.total);
+  const P27 = C.annualPlan(A, E, 2027, { life: LIFE, today: '2026-11-03' });
+  const m27 = (ym) => P27.months.find((x) => x.ym === ym);
+  t('来年度: 周期の予定は年度の中で繰り返す（6か月 → 5月・11月）・前の年度より前の予定日は carry', ids(m27('2027-05').plan).includes('p1@2027-05-10') && ids(m27('2027-11').plan).includes('p1@2027-11-10')
+    && P27.carry.some((x) => x.asset_id === 'p7'));
+  /* ★来年度を選んでも、今日の時点でまだ期限前の予定は「年度の前から残る予定」に数えない（反証レビュー 2026-12-12） */
+  {
+    const AF = [{ id: 'f1', kind: 'facility', place_key: 'room:201', category: 'aircon', name: '架空先の点検', status: 'active', next_due: '2027-01-10' },
+      { id: 'f2', kind: 'facility', place_key: 'room:202', category: 'aircon', name: '架空過ぎた点検', status: 'active', next_due: '2026-10-01' }];
+    const PF = C.annualPlan(AF, [], 2027, { today: '2026-12-12' });
+    t('★来年度: 期限前（2027-01-10）の予定は carry に入れず、今日より前（2026-10-01）だけ入れる', PF.carry.length === 1 && PF.carry[0].asset_id === 'f2', PF.carry);
+  }
+  t('来年度: 年度より前の予定日でも周期があれば年度の中へ進めて置く（3か月 → 4・7・10・1月）', ['2027-04', '2027-07', '2027-10', '2028-01'].every((k) => ids(m27(k).plan).includes('p2@' + k)), P27.months.map((x) => x.ym + ':' + ids(x.plan)));
+  t('形の違う年度は null・耐用年数が無ければ更新の欄は空で noLife に全種類', C.annualPlan(A, E, 'x') === null && C.annualPlan(A, E, 1999) === null
+    && C.annualPlan(A, E, 2026, { today: '2026-11-03' }).renew.length === 0 && C.annualPlan(A, E, 2026, { today: '2026-11-03' }).noLife.join() === 'aircon,kitchen,water,vehicle');
+  t('空の入力でも 12 か月を返す', C.annualPlan(null, null, 2026, {}).months.length === 12 && C.annualPlan([], [], 2026, {}).total.est === 0);
+  t('タブに「年間の計画」（plan）がある・UI 状態の復元で plan を戻せる', C.TABS.indexOf('plan') >= 0 && C.restoreUiState({ tab: 'plan' }).tab === 'plan');
 }
 
 say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
