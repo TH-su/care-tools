@@ -10,8 +10,9 @@
 /* 端末は国内（日本の時間帯）。前の数え方は UTC より西の時間帯では誕生日の前日に1歳多く出ていた（部品の方が正しい）ので、比べるのは日本の時間帯で */
 process.env.TZ = 'Asia/Tokyo';
 const fs = require('fs'), vm = require('vm'), path = require('path');
+const { readFacesheet } = require('../facesheet-page.cjs');
 const ROOT = path.join(__dirname, '..', '..');
-const FS = fs.readFileSync(path.join(ROOT, 'facesheet.html'), 'utf8');
+const FS = readFacesheet(path.join(ROOT, 'facesheet.html'));
 const RM = fs.readFileSync(path.join(ROOT, 'resident-master.html'), 'utf8');
 const P = require(path.join(ROOT, 'res-photo-calc.js'));
 let pass = 0, fail = 0;

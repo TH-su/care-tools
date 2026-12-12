@@ -12,6 +12,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { readFacesheet } = require('../facesheet-page.cjs');
 
 const ROOT = path.join(__dirname, '..', '..');
 const SRC = fs.readFileSync(path.join(ROOT, 'su-resident-hop.js'), 'utf8');
@@ -66,7 +67,7 @@ t('4b 氏名に危ない文字があっても属性の外に出ない', !/<img/i
 
 console.log('5 帯に入れた画面');
 for (const pg of ['facesheet.html', 'weight-record.html', 'genogram.html', 'care-schedule.html', 'training-plan.html', 'care-meeting.html', 'moushiokuri-viewer.html']) {
-  const s = fs.readFileSync(path.join(ROOT, pg), 'utf8');
+  const s = pg === 'facesheet.html' ? readFacesheet(path.join(ROOT, pg)) : fs.readFileSync(path.join(ROOT, pg), 'utf8');
   t('5a ' + pg + ': 部品と CSS を読み込む', /<script src="su-resident-hop\.js\?v=[0-9.-]+"><\/script>/.test(s) && /<link rel="stylesheet" href="su-resident-hop\.css\?v=[0-9.-]+">/.test(s), '');
   t('5b ' + pg + ': 自分の画面の名前で呼ぶ', s.indexOf("SUResHop.html('" + pg + "'") >= 0 || s.indexOf("SUResHop.node('" + pg + "'") >= 0, '');
   if (['facesheet.html', 'weight-record.html', 'genogram.html'].indexOf(pg) >= 0) t('5c ' + pg + ': 帯は「〇〇さんを開いています」', /さんを開いています/.test(s), '');
