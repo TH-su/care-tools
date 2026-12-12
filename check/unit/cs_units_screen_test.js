@@ -294,7 +294,7 @@ function realAnswer(body, levels) {
   }
 
   /* ── 11〜14（2026-12-12 反証レビューの5件の直し）: 区画の中の関数をそのまま使う。待つ長さの試験は、偽の箱の時計を 1/100 に縮めて回す ── */
-  const more = (box) => { vm.runInContext('this.__more = { csUCan_: csUCan_, csUnitsWait_: csUnitsWait_, csUnitsBusy_: csUnitsBusy_, csUDropUnits_: csUDropUnits_, csUEvMoved_: csUEvMoved_, csUnitsRetry_: csUnitsRetry_, csUDropStaleUnits_: (typeof csUDropStaleUnits_ === "function" ? csUDropStaleUnits_ : function () {}), WAIT: CS_UNITS_WAIT_MS };', box); return box.__more; };
+  const more = (box) => { vm.runInContext('this.__more = { csUCan_: csUCan_, csUnitsWait_: csUnitsWait_, csUnitsBusy_: csUnitsBusy_, csUDropUnits_: csUDropUnits_, csUEvMoved_: csUEvMoved_, csUnitsRetry_: csUnitsRetry_, WAIT: CS_UNITS_WAIT_MS };', box); return box.__more; };
   const fastClock = (box) => { box.asked = []; box.setTimeout = (fn, ms) => { box.asked.push(Number(ms) || 0); return setTimeout(fn, Math.max(0, Math.floor((Number(ms) || 0) / 100))); }; };
 
   console.log('11. 中身を変えた方は、数え直しの間に前の答えを今の答えのように出さない（「—」と「単位を数えています」）');
@@ -640,105 +640,162 @@ function realAnswer(body, levels) {
     box.window.SUAuth.check = keep;
   }
 
-  console.log('18. 介護度・報酬マスタ・事業所情報を変えて答えが届かないまま送る時は、その方の前の単位を外す（2026-12-13 反証レビューの medium）');
-  const failAfterFirst = (body, n) => (n === 1 ? Promise.resolve({ data: realAnswer(body) }) : Promise.resolve({ data: null, error: { name: 'FunctionsFetchError' } }));
+  console.log('18. 介護情報・報酬マスタ・事業所情報で単位の材料を変えた時点で、その方（報酬マスタ・事業所情報は全員）の前の単位を外す（2026-12-13 反証レビューの medium・親の判断）');
+  /* 本物の保存の関数（saveCareInfo・saveOfficeInfo・rmApplyConfirmed・rmUndo）を偽の箱に入れて動かす。saveDB は控え（端末の localStorage）に今の DB を書くだけの偽物 */
+  const grabAsync = (name) => {
+    const start = SRC.indexOf('\nasync function ' + name + '(');
+    if (start < 0) throw new Error('関数が見つかりません: ' + name);
+    return SRC.slice(start + 1, scanBlock(SRC, start, '{', '}') + 1);
+  };
+  const saveBox = (invoke) => {
+    const box = makeBox({ routed: true, invoke });
+    const ls = {}; box.ls = ls; box.toasts = [];
+    box.localStorage = { getItem: (k) => (k in ls ? ls[k] : (k === 'su_device_role' ? 'office' : null)), setItem: (k, v) => { ls[k] = String(v); }, removeItem: (k) => { delete ls[k]; }, key: (i) => Object.keys(ls)[i], get length() { return Object.keys(ls).length; } };
+    box.SUDialog = { confirm: async () => true };
+    vm.runInContext([
+      'var LS_KEY = "care_schedule_v2";',
+      'var SYNC = { hasTarget: function () { return false; } };',
+      'function currentResident() { return DB.residents.find(function (r) { return r.id === DB.currentResidentId; }); }',
+      'function saveDB() { localStorage.setItem(LS_KEY, JSON.stringify(DB)); return true; }',
+      'function closeCareInfoModal() {} function closeOfficeInfoModal() {} function closeRmPreview() {}',
+      'function renderAll() { csUnitsKick_(false); }   /* 本物の描き直しと同じく、単位のきっかけを出す */',
+      'function showToast(m) { toasts.push(m); }',
+      'function rmDefaultUnitPrice_() { return 10; }',
+      'function ensureRateMaster_() {} function ensureServiceDict_() {} function refreshRateMasterUI_() {} function renderRateMasterEditor_() {}',
+      'var RM_PENDING = null, RM_UNDO = null, RM_FILLED_AT_LOAD = [];',
+      grabFn('rmClone_'), grabFn('saveOfficeInfo'), grabFn('rmApplyConfirmed'),
+      grabAsync('saveCareInfo'), grabAsync('rmUndo'),
+      'this.__save = { saveCareInfo: saveCareInfo, saveOfficeInfo: saveOfficeInfo, rmApplyConfirmed: rmApplyConfirmed, rmUndo: rmUndo, setPending: function (m) { RM_PENDING = m; }, csUDropResUnits_: csUDropResUnits_ };',
+    ].join('\n'), box);
+    return box;
+  };
+  const okAlways = async (body) => ({ data: realAnswer(body) });
+  const okThenFail = (body, n) => (n === 1 ? Promise.resolve({ data: realAnswer(body) }) : Promise.resolve({ data: null, error: { name: 'FunctionsFetchError' } }));
   const unitsOf = (r) => r.events.map((e) => e.units);
-  const noUnits = (r) => r.events.every((e) => e.units === undefined && Object.prototype.hasOwnProperty.call(e, 'units')) && !/"units"/.test(JSON.stringify(r.events));
+  const noUnits = (r) => r.events.every((e) => e.units === undefined) && !/"units"/.test(JSON.stringify(r.events));
+  const savedRes = (box, id) => JSON.parse(box.ls.care_schedule_v2).residents.find((r) => r.id === id);
+  const ciForm = (box, lv, copay, wf) => { box.$('#ci-level').value = lv; box.$('#ci-copay').value = String(copay); box.$('#ci-welfare').value = String(wf); };
+  const ofForm = (box, unit, tokutei) => {
+    box.$('#oi-unit-price').value = String(unit);
+    ['oi-v-tokuteijigyo', 'oi-v-svc-strength', 'oi-v-chiiki', 'oi-v-nursing', 'oi-v-douitsu', 'oi-dc-bathing', 'oi-dc-heavy', 'oi-dc-dementia', 'oi-dc-training', 'oi-dc-svc-strength', 'oi-dc-nursing', 'oi-dc-douitsu'].forEach((id) => { box.$('#' + id).value = '0'; });
+    box.$('#oi-v-tokuteijigyo').value = String(tokutei);
+  };
   {
-    const box = makeBox({ routed: true, invoke: failAfterFirst });
-    const A = box.__api, M = more(box); const db = fakeDb(); A.setDB(db);
+    /* 介護度を変えて保存（受け口はつながらない）→ 控えの単位が消え、読み込み直した後も単位なしのまま送る */
+    const box = saveBox(okThenFail);
+    const A = box.__api, S = box.__save; const db = fakeDb(); db.residents[0].masterId = undefined; A.setDB(db);
     await A.csUnitsRefresh_(true); A.recalcAllEventUnits();
     const u2 = unitsOf(db.residents[1]);
-    ok('前提: 答えで単位を書いた', db.residents[0].events.every((e) => typeof e.units === 'number'));
-    db.residents[0].careLevel = '要介護4';   /* 介護度を変えた（受け口はつながらない） */
-    A.recalcAllEventUnits(); await A.csU_.pend;
+    ciForm(box, '要介護4', 1, 300);
+    await S.saveCareInfo(); await A.csU_.pend;
     ok('前提: 数え直しは失敗', A.csU_.state === 'fail', A.csU_.state);
-    M.csUDropStaleUnits_();
-    ok('介護度を変えた方は単位なしで送る（項目は残し値だけ外す）', noUnits(db.residents[0]), unitsOf(db.residents[0]));
-    eq('変えていない方は単位つきのまま', unitsOf(db.residents[1]), u2);
+    ok('介護度を変えた時点でメモリの単位を外す（項目は残し値だけ外す）', noUnits(db.residents[0]) && db.residents[0].events.every((e) => Object.prototype.hasOwnProperty.call(e, 'units')), unitsOf(db.residents[0]));
+    ok('控え（端末に書いた中身）からも単位が消える', !/"units"/.test(JSON.stringify(savedRes(box, 'r1').events)), savedRes(box, 'r1').events);
+    eq('変えていない方は単位つきのまま', [unitsOf(db.residents[1]), savedRes(box, 'r2').events.map((e) => e.units)], [u2, u2]);
+    const reloaded = JSON.parse(box.ls.care_schedule_v2);   /* 読み込み直した（メモリは消える）＝控えから送る */
+    ok('読み込み直した後も単位なしのまま送る', !/"units"/.test(JSON.stringify(reloaded.residents.find((r) => r.id === 'r1').events)) && /"units"/.test(JSON.stringify(reloaded.residents.find((r) => r.id === 'r2').events)));
   }
   {
-    const box = makeBox({ routed: true, invoke: failAfterFirst });
-    const A = box.__api, M = more(box); const db = fakeDb(); A.setDB(db);
+    /* 同じ値で保存しても消えない */
+    const box = saveBox(okThenFail);
+    const A = box.__api, S = box.__save; const db = fakeDb(); db.residents[0].masterId = undefined; A.setDB(db);
     await A.csUnitsRefresh_(true); A.recalcAllEventUnits();
-    db.rateMaster = { rev: 2, note: '架空の改訂' };   /* 報酬マスタを適用した（受け口はつながらない） */
-    A.recalcAllEventUnits(); await A.csU_.pend;
-    M.csUDropStaleUnits_();
-    ok('報酬マスタを適用した後は全員を単位なしで送る', noUnits(db.residents[0]) && noUnits(db.residents[1]), [unitsOf(db.residents[0]), unitsOf(db.residents[1])]);
+    const u1 = unitsOf(db.residents[0]);
+    ciForm(box, '要介護2', 1, 300);
+    await S.saveCareInfo();
+    eq('介護情報を同じ値で保存しても単位は消えない', [unitsOf(db.residents[0]), savedRes(box, 'r1').events.map((e) => e.units)], [u1, u1]);
   }
   {
-    const box = makeBox({ routed: true, invoke: failAfterFirst });
-    const A = box.__api, M = more(box); const db = fakeDb(); A.setDB(db);
+    /* 負担割合・福祉用具も材料（受け口へ送る項目）なので、変えた方は外す */
+    const box = saveBox(okThenFail);
+    const A = box.__api, S = box.__save; const db = fakeDb(); A.setDB(db);
     await A.csUnitsRefresh_(true); A.recalcAllEventUnits();
-    db.office = { visit: { tokuteiJigyosho: 0 } };   /* 事業所情報を保存した */
-    A.recalcAllEventUnits(); await A.csU_.pend;
-    M.csUDropStaleUnits_();
-    ok('事業所情報を変えた後も全員を単位なしで送る', noUnits(db.residents[0]) && noUnits(db.residents[1]));
+    ciForm(box, '要介護2', 2, 300);
+    await S.saveCareInfo();
+    ok('負担割合を変えた方は単位を外す', noUnits(db.residents[0]));
   }
   {
-    /* 答えが届いた方は単位つきのまま（新しい介護度の答えで書いた単位） */
-    const box = makeBox({ routed: true, invoke: async (body) => ({ data: realAnswer(body) }) });
-    const A = box.__api, M = more(box); const db = fakeDb(); A.setDB(db);
+    /* 答えが届けば戻る（メモリと控え） */
+    const box = saveBox(okAlways);
+    const A = box.__api, S = box.__save; const db = fakeDb(); db.residents[0].masterId = undefined; A.setDB(db);
     await A.csUnitsRefresh_(true); A.recalcAllEventUnits();
-    db.residents[0].careLevel = '要介護4';
-    A.recalcAllEventUnits(); await A.csU_.pend; A.recalcAllEventUnits();
+    ciForm(box, '要介護4', 1, 300);
+    await S.saveCareInfo();
+    ok('変えた直後は外れている', noUnits(db.residents[0]));
+    await A.csU_.pend; A.recalcAllEventUnits();
     const want = realAnswer(box.calls[box.calls.length - 1].body).residents.r1.events;
-    M.csUDropStaleUnits_();
-    eq('答えが届いた方は新しい答えの単位つきで送る', unitsOf(db.residents[0]), [want.a1.units, want.a2.units]);
+    eq('答えが届けば新しい介護度の単位が入る', unitsOf(db.residents[0]), [want.a1.units, want.a2.units]);
   }
   {
-    /* 予定の支援内容・メモ・氏名だけを変えた方・何も変えていない方は、失敗しても単位を残す（材料が同じ） */
-    const box = makeBox({ routed: true, invoke: failAfterFirst });
-    const A = box.__api, M = more(box); const db = fakeDb(); A.setDB(db);
+    /* 報酬マスタを適用（受け口はつながらない）→ 全員の単位を外す。同じ中身（版数だけ違う）を適用しても外さない。戻すも同じ */
+    const box = saveBox(okThenFail);
+    const A = box.__api, S = box.__save; const db = fakeDb(); db.rateMaster = { rev: 1, note: '架空' }; A.setDB(db);
     await A.csUnitsRefresh_(true); A.recalcAllEventUnits();
-    const u1 = unitsOf(db.residents[0]), u2 = unitsOf(db.residents[1]);
-    db.residents[0].events[0].detail = '架空の別の支援'; db.residents[0].name = '試験 丙';
-    db.residents[1].events[0].startTime = '08:30';   /* 予定の7項目の変更は予定ごとの外し方（12）に任せる＝ここでは外さない */
-    A.recalcAllEventUnits(); await A.csU_.pend;
-    M.csUDropStaleUnits_();
-    eq('材料を変えていない方は単位を残す', [unitsOf(db.residents[0]), unitsOf(db.residents[1])], [u1, u2]);
+    const u = db.residents.map(unitsOf);
+    S.setPending({ rev: 1, note: '架空' });
+    S.rmApplyConfirmed();
+    eq('報酬マスタを同じ中身で適用しても単位は消えない', db.residents.map(unitsOf), u);
+    S.setPending({ rev: 1, note: '架空の改訂' });
+    S.rmApplyConfirmed(); await A.csU_.pend;
+    ok('報酬マスタを適用した時点で全員の単位を外す（控えも）', noUnits(db.residents[0]) && noUnits(db.residents[1]) && !/"units"/.test(box.ls.care_schedule_v2), db.residents.map(unitsOf));
+    db.residents.forEach((r, i) => r.events.forEach((e, j) => { e.units = u[i][j]; }));
+    await S.rmUndo();
+    ok('報酬マスタを戻した時も全員の単位を外す', noUnits(db.residents[0]) && noUnits(db.residents[1]));
   }
   {
-    /* 答えを一度も受け取っていない端末（受け口を使えない・na）は、送る時に単位を外さない（7項目と同じく、変えた時だけ外す） */
-    const box = makeBox({ routed: false, invoke: () => { throw new Error('呼ばない'); } });
-    const A = box.__api, M = more(box); const db = fakeDb(); A.setDB(db);
+    /* 事業所情報 */
+    const box = saveBox(okThenFail);
+    const A = box.__api, S = box.__save; const db = fakeDb(); A.setDB(db);
+    ofForm(box, 10, 0); S.saveOfficeInfo();   /* 起動の時の事業所情報 */
+    db.residents.forEach((r) => r.events.forEach((e, j) => { e.units = 100 + j; }));
+    await A.csUnitsRefresh_(true); A.recalcAllEventUnits();
+    const u = db.residents.map(unitsOf);
+    ofForm(box, 10, 0); S.saveOfficeInfo();
+    eq('事業所情報を同じ値で保存しても単位は消えない', db.residents.map(unitsOf), u);
+    ofForm(box, 10, 10); S.saveOfficeInfo(); await A.csU_.pend;
+    ok('事業所情報を変えた時点で全員の単位を外す（控えも）', noUnits(db.residents[0]) && noUnits(db.residents[1]) && !/"units"/.test(box.ls.care_schedule_v2), db.residents.map(unitsOf));
+  }
+  {
+    /* 受け口を使えない端末（na）でも、変えた時に外す（予定の7項目と同じ） */
+    const box = saveBox(() => { throw new Error('呼ばない'); });
+    box.SUKv.routed = () => false;
+    const A = box.__api, S = box.__save; const db = fakeDb(); db.residents[0].masterId = undefined; A.setDB(db);
     await A.csUnitsRefresh_(true);
-    db.residents[0].careLevel = '要介護4';
-    M.csUDropStaleUnits_();
-    eq('答えの無い端末では単位を外さない', unitsOf(db.residents[0]), [111, 222]);
+    ciForm(box, '要介護4', 1, 300);
+    await S.saveCareInfo();
+    ok('答えの無い端末でも、介護度を変えた方は単位を外す', A.csU_.state === 'na' && noUnits(db.residents[0]) && db.residents[1].events[0].units === 333);
   }
   {
-    /* 試算・予約の編集の砂場の間は外さない（送らない） */
-    const box = makeBox({ routed: true, invoke: failAfterFirst });
-    const A = box.__api, M = more(box); const db = fakeDb(); A.setDB(db);
-    await A.csUnitsRefresh_(true); A.recalcAllEventUnits();
-    const u1 = unitsOf(db.residents[0]);
+    /* 試算・予約の編集の砂場の中では外さない（送らない） */
+    const box = saveBox(okAlways);
+    const A = box.__api, S = box.__save; const db = fakeDb(); A.setDB(db);
     A.setSim(true, 'sim', null);
-    db.residents[0].careLevel = '要介護4';
-    M.csUDropStaleUnits_();
-    eq('試算の間は外さない', unitsOf(db.residents[0]), u1);
+    eq('試算の間は外さない', [S.csUDropResUnits_(db.residents[0]), unitsOf(db.residents[0])], [0, [111, 222]]);
   }
+
+  console.log('19. ログインの部品の読み込みに失敗した後の［数え直す］で読み直す（入れた要素を外す・2026-12-13 親の判断）');
   {
-    /* 予約の編集の砂場（予約の介護度で数えた答え）で書いた単位の材料は覚えない＝砂場を出た後、本物の中身を変えていなければ外さない */
-    const box = makeBox({ routed: true, invoke: (body, n) => (n <= 2 ? Promise.resolve({ data: realAnswer(body) }) : Promise.resolve({ data: null, error: { name: 'FunctionsFetchError' } })) });
-    const A = box.__api, M = more(box); const db = fakeDb(); A.setDB(db);
-    await A.csUnitsRefresh_(true); A.recalcAllEventUnits();
-    const u1 = unitsOf(db.residents[0]);
-    A.setSim(true, 'plan', { resId: 'r1', careLevel: '要介護5' });
-    const real = db.residents[0].careLevel; db.residents[0].careLevel = '要介護5';   /* 砂場の中の介護度 */
-    A.recalcAllEventUnits(); await A.csU_.pend; A.recalcAllEventUnits();
-    db.residents[0].careLevel = real; db.residents[0].events.forEach((e, i) => { e.units = u1[i]; });   /* 砂場を出た（本物の中身に戻る） */
-    A.setSim(false, 'sim', null);
-    A.recalcAllEventUnits(); await A.csU_.pend;
-    M.csUDropStaleUnits_();
-    eq('砂場を出た後、本物の中身を変えていない方は外さない', unitsOf(db.residents[0]), u1);
-  }
-  {
-    /* 送信は、別タブの取り込みの後・本文を作る前に外す */
-    const i0 = SRC.indexOf('csUDropStaleUnits_() > 0) saveLocalOnly();');
-    const seg = i0 > 0 ? SRC.slice(i0 - 2500, i0 + 400) : '';
-    const iWait = seg.indexOf('csUnitsWait_(CS_UNITS_WAIT_MS)'), iMerge = seg.indexOf('csMergeLocalBeforePush_();'), iDrop = seg.indexOf('csUDropStaleUnits_() > 0'), iBody = seg.indexOf('ensureServiceDict_();');
-    ok('送信は単位の待ち→別タブの取り込み→古い単位を外す→本文を作る の順', iWait >= 0 && iMerge > iWait && iDrop > iMerge && iBody > iDrop, [iWait, iMerge, iDrop, iBody]);
+    const added = [];
+    let fail = true;
+    const scripts = [];
+    const doc = {
+      get scripts() { return scripts; },
+      createElement: () => ({ attrs: {}, set src(v) { this.attrs.src = v; }, getAttribute(k) { return k === 'src' ? this.attrs.src : null; }, parentNode: null }),
+      head: { appendChild(s) { s.parentNode = this; scripts.push(s); added.push(s.attrs.src); setTimeout(() => { if (fail) s.onerror(); else { if (/supabase-js/.test(s.attrs.src)) lb.window.supabase = {}; else lb.window.SUAuth = {}; s.onload(); } }, 1); },
+              removeChild(s) { const i = scripts.indexOf(s); if (i >= 0) scripts.splice(i, 1); s.parentNode = null; } },
+    };
+    const lb = { window: {}, document: doc, Promise, Error, setTimeout, notes: [], Array };
+    vm.createContext(lb);
+    vm.runInContext('function csNote_(w) { notes.push(w); }\n' + grabFn('csAuthLoad_') + '\nthis.__load = csAuthLoad_;', lb);
+    /* 箱の中で window の物を名前で読む（ブラウザと同じ） */
+    Object.defineProperty(lb, 'supabase', { get() { return lb.window.supabase; } });
+    Object.defineProperty(lb, 'SUAuth', { get() { return lb.window.SUAuth; } });
+    let e1 = null; try { await lb.__load(); } catch (e) { e1 = e; }
+    ok('1回目は読み込みの失敗', !!e1 && e1.message === 'load', e1 && e1.message);
+    eq('失敗した要素は残さない', scripts.length, 0);
+    fail = false;
+    let e2 = null; try { await lb.__load(); } catch (e) { e2 = e; }
+    ok('［数え直す］（2回目）は読み直して読める', !e2 && !!lb.window.SUAuth && added.length === 3, [e2 && e2.message, added]);
   }
 
   console.log(`\ncs_units_screen_test: ${pass} 件合格 / ${fail} 件失敗`);
