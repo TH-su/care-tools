@@ -115,7 +115,7 @@ GitHub Pages で公開している **公開リポジトリ** です。読み手�
 - `.claude/rules/facility-onboarding.md` … 2つ目以降の施設の公開の型（別の GitHub の組織・`check/facility-site/pages.yml`）と、導入の手順書・チェック表・通しの試験の段の一覧をそろえる決まり
 - `.claude/rules/res-read.md` … 入居者マスタの読み取り（`SUResRead.call`・officeOnly・stateRev）と、名簿だけを読む画面・予定の読み取り・版数の見張りが、どの時に新しい保存先を読みどの時に Google を読むか（名簿・予定・版数の読み先を触る前に読む）
 - `.claude/rules/resident-hop.md` … 入居者を軸にした行き来（「この方の画面：」・`su-resident-hop.js`）の並べる画面・渡すのは番号だけ・現場の端末で出さない画面
-- `.claude/rules/routine.md` … 毎週月曜の定期タスク（自動運用の週報 weekly-auto-ops・使い方の言い換えの週次 PR weekly-help-alias）
+- `.claude/rules/routine.md` … 毎週月曜の定期タスク（自動運用の週報 weekly-auto-ops・使い方の言い換えの週次 PR weekly-help-alias）と毎月1日の最初の30分の書き直しの月次 PR（monthly-help-stuck）
 - `.claude/rules/shadow-check.md` … 写しの見比べの「切り替える前の確かめ」の表（排泄ケア記録・切り替えのボタンを足す時の登録）と「本番の健康」（保存の失敗の数え方・保存の入口に足す時）
 - `.claude/rules/shared-parts.md` … 共通部品（su-*.js・su-*.css）のそれぞれの役目と決まり（§3 の表の「共通部品」の行の全文）
 - `.claude/rules/su-doc.md` … 職員マスタ・入居申込・調整の添付書類（`su-doc-live.js`・スイッチ docs・Google ドライブに残っている書類の取り出し）
@@ -311,7 +311,7 @@ PR を出すと同じ比較が GitHub Actions で自動で回り（チェック�
   報告の本文・題名を、このリポジトリ（公開）のコミット文・PR に引用しない。指す時は `TH-su/care-tools-reports#番号` の番号だけ。
   毎晩の定期タスク（`check/routine/nightly-fix.md`）が再現→修正→ドラフト PR まで行い、取り込みは代表者が行う（2026-11-04 の「聞かずに完遂」の例外。人のいない時間に作られ、反証レビューを通っていないため）。
   Issue の報告文に実名らしきものがあっても、コミット文・PR・コメントに引用しない。
-- 使い方の言い換えの週次 PR（weekly-help-alias・決まりは `.claude/rules/routine.md`）も、取り込みは代表者が行う（人のいない時間に作った PR のため）。
+- 使い方の言い換えの週次 PR（weekly-help-alias）と、最初の30分の書き直しの月次 PR（monthly-help-stuck・本人指示 2026-12-12）も、取り込みは代表者が行う（人のいない時間に作った PR のため・決まりは `.claude/rules/routine.md`）。
 - **朝の点検で純関数の試験（check/unit）が落ちた時**は、代表者の Mac の自動修復が直しを作り、専用トークン（所有者ではないアカウント）が
   ある時だけ `auto-heal/日付` ブランチの下書き PR を出す（2026-10-14〜）。所有者の資格では push しない。取り込みは代表者が行う（2026-11-04 の「聞かずに完遂」の例外。人のいない時間に作られ、反証レビューを通っていないため）。
 - 本番データ（Google シート・Supabase）を読む・書く作業は、指示があった時だけ。試算・検証は架空データで。

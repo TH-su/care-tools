@@ -130,6 +130,8 @@
 # 使い方の「見つからなかった言葉」を数える語の一覧を作る道具と、毎週の言い換えの候補を選ぶ道具（2026-12-08）
 !/check/build-help-vocab.mjs
 !/check/help-alias-pick.mjs
+# 「最初の30分」で分からなかった手順の書き直しの下書き（毎月1日の定期タスク monthly-help-stuck・2026-12-12）
+!/check/help-rewrite.mjs
 # 押してから描き変わるまでの遅れを架空データで測る道具（2026-10-27）
 !/check/tap-latency.mjs
 # 画面ごとの商用の点を出す物差し（2026-11-12・代表者の決定 案1）。score-calc.mjs は採点の純関数、score.mjs は入口

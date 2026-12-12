@@ -5,7 +5,8 @@
  *   C 頁の動き（架空の頁）: 押すと今の役割・番号・端末の印を1回だけ控えに足す（中身なし）／同じ頁で同じ手順は二度数えない／
  *     別の手順は数える／押した手順へ戻ると受け取った形のまま／最後まで見た回数（s30-）とは別に数える
  *   D 管理者の表（help-stats.js）: s30q- は探した回数に混ぜず、手順ごとの表にする
- *   E 月の見直しの指示書: 公開の許可リストにあり、stuckTop で上位3つを書き、読むのは SELECT だけ
+ *   E 月の見直しの指示書: 公開の許可リストにあり、毎月1日に stuckTop の上位3つの書き直しの下書き PR を作り（取り込まない）、読むのは SELECT だけ
+ *     （2026-12-12 本人指示で、毎月10日・Drive に一覧だけ・PR を作らない形から置き換えた。試験の値もその指示に合わせて直した）
  * 架空データだけを使う。実行: node check/unit/help_stuck_test.js */
 'use strict';
 const fs = require('fs');
@@ -24,7 +25,7 @@ console.log('\n— A. 頁の形 —');
 t('4つの役割に「ここで分からなかった」が1つずつ（前へ・次への段のすぐ下・初めは隠す）', ROLES.every((r) =>
   new RegExp('id="fs-next-' + r + '">次へ →</button>\\n      </div>\\n      <p class="fs-q" id="fs-qp-' + r + '"><button type="button" class="fs-btn fs-qb" id="fs-q-' + r + '" aria-pressed="false" hidden>ここで分からなかった</button><span class="fs-qm" id="fs-qm-' + r + '" role="status"></span></p>').test(H)));
 t('部品が動く時だけ出し、印刷しない', /\.fs-q \{ display: none; \}/.test(H) && /\.fs-on \.fs-q \{/.test(H) && /@media print \{ \.fs-q \{ display: none !important; \} \}/.test(H));
-t('頁は新しい版の help-start.js を読む', /<script src="help-start\.js\?v=2026-12-09\.2"><\/script>/.test(H));
+t('頁は新しい版の help-start.js を読む', /<script src="help-start\.js\?v=2026-12-12"><\/script>/.test(H));
 
 console.log('\n— B. 純関数 —');
 const ctxP = { Date, JSON, Math, Object, Number, String };
@@ -148,19 +149,25 @@ vm.createContext(ctxN);
 vm.runInContext(read('help-stats.js'), ctxN);
 t('部品（help-start.js）が無い時は表を null にする（探した回数はそのまま）', (() => { const w = ctxN.window.HelpStats.shape({ ok: true, rows: [{ kind: 'hit', topic: 's30q-care-2-phone', n: 3 }] }); return w && w.stuck === null && w.hitN === 0; })());
 const SC = read('shadow-check.html');
-t('写しの見比べは help-start.js を help-stats.js の前に読む（同じ版）', SC.indexOf('<script src="help-start.js?v=2026-12-09.2">') > 0 && SC.indexOf('<script src="help-start.js?v=2026-12-09.2">') < SC.indexOf('<script src="help-stats.js?v=2026-12-09.2">'));
+t('写しの見比べは help-start.js を help-stats.js の前に読む（同じ版）', SC.indexOf('<script src="help-start.js?v=2026-12-12">') > 0 && SC.indexOf('<script src="help-start.js?v=2026-12-12">') < SC.indexOf('<script src="help-stats.js?v=2026-12-09.2">'));
 t('表を描く: 読めた時に renderStuck を呼ぶ・端末の内訳の列', /renderFirst\(v\);\s*renderStuck\(v\);/.test(read('help-stats.js')) && /'スマートフォン', 'タブレット', 'PC'/.test(read('help-stats.js')));
 
 console.log('\n— E. 月の見直しの指示書 —');
 const R = read('check/routine/monthly-help-stuck.md');
 const GI = read('.gitignore');
 t('公開の許可リストにある', /\n!\/check\/routine\/monthly-help-stuck\.md\n/.test(GI));
-t('毎月10日（前の月の末日の分が送り終わってから）に読む', /毎月10日 8:40/.test(R) && !/毎月1日/.test(R));
+t('毎月1日に前の月の分を読む（10日ではない・2026-12-12 本人指示）', /毎月1日 8:50/.test(R) && !/毎月10日 8:40 に/.test(R));
 t('頁の説明が「ここで分からなかった」と端末の種類を数えることを書く', /「ここで分からなかった」を押した回数を数えます（どの役割の何番目の手順か・スマートフォン／タブレット／PC のどれか・回数だけ/.test(H));
-t('上位3つを stuckTop で書き、印 s30q- を前の月の分だけ読む', /stuckTop\(rows, 3, 見出し\)/.test(R) && /topic like 's30q-%'/.test(R) && /上位3つ/.test(R));
+t('上位3つを stuckTop（help-rewrite.mjs）で選び、印 s30q- を前の月の分だけ読む', /stuckTop/.test(R) && /check\/help-rewrite\.mjs --rows/.test(R) && /topic like 's30q-%'/.test(R) && /上位3つ/.test(R));
 const sqls = R.match(/```sql[\s\S]*?```/g) || [];
 t('流す SQL は SELECT だけ（書き換え・消す・権限の語なし）', sqls.length === 2 && sqls.every((q) => /^```sql\s*select/i.test(q) && !/\b(insert|update|delete|drop|alter|grant|create|truncate)\b/i.test(q.replace(/^```sql|```$/g, ''))));
-t('PR を作らない・読むだけと書いてある', /読むだけの作業/.test(R) && /PR を作ることは一切しません/.test(R));
+t('PR は下書きだけで専用アカウント・取り込みは代表者・0件の月は「0件」の1行だけ', /gh pr create[^\n]*--draft/.test(R) && /\*\*取り込みはしない\*\*/.test(R) && /care-tools-bot\.token/.test(R) && /中身は `0件` の1行だけ/.test(R) && /読めなかった月を「0件」と書かない/.test(R));
+
+t('どの塊も作業場所を決め直して確かめ、使い捨てのファイルは絶対の場所（../ を使わない・反証レビュー 2026-12-12）', !/\.\.\/help-stuck/.test(R) &&
+  (R.match(/\[ "\$\(git rev-parse --show-toplevel\)" = "\$WT" \]/g) || []).length >= 4 && (R.match(/^ *M=<M>; WT=\/Users\/Takeshi\/Claude\/Repos\/care-tools-wt-help-stuck-\$M; OUT=/mg) || []).length >= 4);
+t('push は専用トークンだけ（git push origin と打たない・gh api user も専用トークンで確かめる）', /git -c credential\.helper= push/.test(R) && /GH_TOKEN="\$\(cat "\$TOK_FILE"\)" gh api user/.test(R) && /\*\*`git push origin` とは打たない\*\*/.test(R));
+t('下書き（PR の本文）を入居者の氏名の指紋で照らし、当たった・照らせない時は止める', /resident_fp\.py "\$OUT-draft\.md"/.test(R) && /`fp=2`/.test(R) && /`fp=3`/.test(R));
+t('コミットが残る手元のブランチは消さない', /rev-list --count origin\/main\.\.HEAD/.test(R));
 
 console.log('\n結果: 成功 ' + ok + ' / 失敗 ' + ng);
 process.exit(ng ? 1 : 0);

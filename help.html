@@ -15,7 +15,7 @@
 <link rel="preload" as="script" href="help-vocab.js?v=2026-12-08">
 <link rel="preload" as="script" href="help-alias.js?v=2026-12-08">
 <link rel="preload" as="script" href="help-find.js?v=2026-12-08">
-<link rel="preload" as="script" href="help-start.js?v=2026-12-09.2">
+<link rel="preload" as="script" href="help-start.js?v=2026-12-12">
 <link rel="preload" as="script" href="su-device-role.js?v=2026-11-08">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
@@ -472,6 +472,14 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
       <p class="fs-end" id="fs-end-admin" role="status" hidden>5つ見終わりました。分からなくなったら、いつでもここに戻って見直せます。</p>
     </div>
     <p class="muted">この手順を最後まで見た回数と、「ここで分からなかった」を押した回数を数えます（どの役割の何番目の手順か・スマートフォン／タブレット／PC のどれか・回数だけで、名前や端末の中身は数えません）。</p>
+  </section>
+
+  <!-- 使い方の頁の運用（2026-12-12 本人指示・置き場所と文は仮置き）。次に入る職員1人に「最初の30分」を通してもらう日の手順を1段で書く。
+       押された数は毎月1日の定期タスク（check/routine/monthly-help-stuck.md）が前の月の分を集め、上位3つの書き直しの下書き PR を作る（check/help-rewrite.mjs）。
+       名前は記録しない（数えるのは役割・手順の番号・端末の種類と回数だけ）。check/unit/help_rewrite_test.js が確かめる -->
+  <section class="cd" id="ops-box" aria-labelledby="h-ops">
+    <h2 id="h-ops">使い方の頁の運用（最初の30分を通してもらう日）</h2>
+    <p id="ops-first30">次に入る職員1人に、入った日に「最初の30分で覚える5つ」を自分の役割で1から5まで、30分を目安に1人で通してもらいます。始める前に管理者が事務所PCの <a href="#h-shadow-check">写しの見比べ</a> の「使い方で探した回数」を7日で開き、「ここで分からなかった」の手順ごとの数を控えます。事務所の人は横で見たり教えたりせず、「分からない所では、その手順の <span class="key">ここで分からなかった</span> を押してください」とだけ伝えます。終わったら、その職員にログインしたままメニューを一度開いて10秒ほどそのままにしてもらい（押した数はメニューを開いて数秒たってから送られます）、管理者がもう一度同じ所を開いて、増えた数と手順を確かめます。記録に残るのは役割・手順の番号・端末の種類と回数だけで、通した職員の名前はどこにも書きません。押された数は毎月1日に前の月の分を集め、多い手順の上位3つの書き直しの下書きを作ります（押されなかった月は「0件」とだけ残します）。</p>
   </section>
 
   <!-- 画面ごとの使い方の目次（2026-11-13 代表者の指示・文は仮置き）。各画面の節へは help.html?sec=<画面> でも飛べる（help-sec.js） -->
@@ -2186,7 +2194,7 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
 <script src="help-alias.js?v=2026-12-08"></script>
 <script src="help-find.js?v=2026-12-08"></script>
 <!-- 最初の30分で覚える5つ（2026-12-09 本人指示）。役割ごとの手順を1つずつ送り、最後まで見た回数だけを使い方で探した回数と同じ控えに足す -->
-<script src="help-start.js?v=2026-12-09.2"></script>
+<script src="help-start.js?v=2026-12-12"></script>
 <script src="su-device-role.js?v=2026-11-08" data-mode="show"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>
 <script src="su-report.js?v=2026-12-06.2" data-tool="使い方・困った時"></script>
