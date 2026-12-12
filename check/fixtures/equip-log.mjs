@@ -34,6 +34,17 @@ export const sheets = [
       evPrint_();
       return !!(await wait(() => document.body.classList.contains('su-printing')));
     } },
+  /* 年間の計画の紙（SUPrint の 'yplan'・2026-12-12 本人指示）。耐用年数を読み終えるのを待ち、押した時と同じ道（ypPrint_）で組む */
+  { key: 'yplan', arg: null, ready: '#e-print .yp-pt',
+    prepare: async () => {
+      const wait = async (fn) => { for (let i = 0; i < 150; i++) { let v = null; try { v = fn(); } catch (e) { v = null; } if (v) return v; await new Promise((r) => setTimeout(r, 100)); } return null; };
+      if (!(await wait(() => typeof ypPrint_ === 'function' && window.SUPrint && typeof view !== 'undefined' && view === 'app' && typeof dbState !== 'undefined' && dbState === 'ok'))) return false;
+      if (keep.state === 'idle') loadKeep_();
+      if (!(await wait(() => keep.state !== 'loading' && keep.state !== 'idle'))) return false;
+      window.print = function () {};
+      ypPrint_();
+      return !!(await wait(() => document.body.classList.contains('su-printing')));
+    } },
 ];
 
 const T = 'kakuu-tenant';
@@ -46,6 +57,8 @@ export function seed() {
         bought_on: '2025-06-01', price: 88000, vendor_id: 'v-1', warranty_until: '2027-05-31', cycle_months: 6, next_due: null, status: 'active', note: '', extra: {}, rev: 1 },
       { id: 'a-2', tenant_id: T, kind: 'facility', place_key: 'room:201', place_name: '201', category: 'furniture', name: '見本ベッド', status: 'active', cycle_months: null, extra: {}, rev: 1 },
       { id: 'a-3', tenant_id: T, kind: 'visit', place_key: 'place:p-1', place_name: '見本の車', category: 'vehicle', name: '見本の軽自動車', status: 'active', cycle_months: 12, bought_on: '2025-01-15', extra: {}, rev: 1 },
+      /* 年間の計画の紙の材料（2026-12-12）: 2025年度の中に点検の予定（2月・3月）と更新の目安（購入日＋空調の13年＝2026-03-01）が来る架空の設備 */
+      { id: 'a-4', tenant_id: T, kind: 'facility', place_key: 'room:202', place_name: '202', category: 'aircon', name: '見本の古いエアコン', status: 'active', cycle_months: 1, next_due: '2026-02-20', bought_on: '2013-03-01', price: 120000, extra: {}, rev: 1 },
     ],
     events: [
       { id: 'e-1', tenant_id: T, asset_id: 'a-1', place_key: 'room:101', etype: 'cleaning', found_on: null, requested_on: '2025-11-20', handled_on: '2025-12-01', done_on: '2025-12-01',
@@ -63,6 +76,8 @@ export function seed() {
       { id: 'v-2', tenant_id: T, name: '見本自動車', field: '車両', phone: '000-0000-0002', contact: '', note: '', disabled: false, rev: 1 },
     ],
     places: [{ id: 'p-1', tenant_id: T, kind: 'visit', name: '見本の車', sort: 10, rev: 1 }],
+    /* 設定（2026-12-12）: 耐用年数は架空の根拠つき。車両は2年にして年間の計画の「更新が近い設備」に出す（年数は見本・実在の資料ではない） */
+    settings: { file_keep_years: 5, rev: 3, life_years: { aircon: { years: 13, basis: '見本の資料 第1版 10ページ' }, vehicle: { years: 2, basis: '見本の手引き（架空）' } } },
     fields: [{ id: 'f-1', tenant_id: T, target: 'event', name: '見積番号', ftype: 'text', options: null, sort: 10, disabled: false, rev: 1 }],
     /* 添付の台帳（2026-12-06・写真・PDF の見本）。中身は下の FILE_BYTES の見本の絵と見本の PDF */
     files: [
@@ -150,6 +165,13 @@ export function routesFor(opt = {}) {
       if (name === 'eq_remove_file') { db.files = db.files.filter((f) => f.id !== p.p_file_id); return json({ ok: true }); }
       if (name === 'eq_cancel_event') return json(state('events', p, { cancelled_at: now(), cancelled_by: '00000000-0000-4000-8000-0000000c4eck' }));
       if (name === 'eq_retire_asset') return json(state('assets', p, { status: 'retired' }));
+      /* 設定（0190・0197）: 保管年数と耐用年数（架空の根拠）。耐用年数の保存は版が合えば置き換える */
+      if (name === 'eq_settings_get') return json({ ok: true, file_keep_years: db.settings.file_keep_years, rev: db.settings.rev, admin: false, life_years: db.settings.life_years });
+      if (name === 'eq_life_put') {
+        if (p.p_rev !== db.settings.rev) return json({ ok: false, conflict: true, life_years: db.settings.life_years, file_keep_years: db.settings.file_keep_years, rev: db.settings.rev });
+        db.settings = Object.assign({}, db.settings, { life_years: p.p_life || {}, rev: db.settings.rev + 1 });
+        return json({ ok: true, life_years: db.settings.life_years, file_keep_years: db.settings.file_keep_years, rev: db.settings.rev });
+      }
       return missing();
     },
   }, PROFILE_ROUTE];
