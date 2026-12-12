@@ -16,7 +16,8 @@
  *   ・中身（氏名を含む）は、代表が仕上げ番の窓で［渡す］を押した時だけ、window.open で開いた窓から postMessage で届く。
  *     origin（http://127.0.0.1:8971 と完全一致）・source（開いた窓）・t・v・nonce・kind・件数と長さを確かめ、違えば捨てる。同じ nonce の2回目は捨てる。
  *     中身はメモリだけ（端末に残さない・console に出さない・外部の AI へ送らない）。画面は保存まで終わった後に ack(nonce, done) で番号を1回だけ返す
- *   ・前に受け取った分の返事がまだの間は、新しい窓を開かない（返事を取りこぼさない）
+ *   ・前に受け取った分の返事がまだの間は、新しい窓を開かない（返事を取りこぼさない）。ただし仕上げ番の窓が閉じていれば待ちを外す（返事を届けられないため）
+ *   ・画面が返事をせずに終える時（返す物が無い等）は drop(nonce) で手放す（返事は送らない・仕上げ番は窓の時間切れに任せる・2026-12-12）
  *   ・帯は文字を textContent で入れる（innerHTML を使わない）。見た目は同じサイトの su-sb-link.css を <link> で読む（<style> を差し込まない）。
  *     CSS の名前は部品の接頭辞 su-sb- のつく物だけ。印刷しない
  *
@@ -243,7 +244,13 @@
   function say(kind, msg) { var b = bands[kind]; if (!b) return; b.msg = String(msg || ''); paint(b); }
 
   var cur = null;
-  function pendingAny() { return !!(cur && cur.got && !cur.acked); }
+  function pendingAny() {
+    if (!(cur && cur.got && !cur.acked)) return false;
+    var closed = false;
+    try { closed = !cur.win || cur.win.closed === true; } catch (e) { closed = false; }
+    if (closed) { cur = null; return false; }   /* 窓が閉じた後は返事を届けられない＝待ちを外す */
+    return true;
+  }
   /* ［選んで受け取る］から呼ぶ。仕上げ番の窓を開き、届いた中身を確かめてから onItems(items, nonce) に渡す */
   function open(kind, onItems) {
     try {
@@ -287,6 +294,14 @@
       return true;
     } catch (e) { note('返事', e); return false; }
   }
+  /* 返事をせずに手放す（返す物が無い・待つのをやめた時に画面が呼ぶ）。返事（postMessage）は送らない */
+  function drop(nonce) {
+    try {
+      if (!cur || cur.nonce !== nonce || cur.acked) return false;
+      cur = null;
+      return true;
+    } catch (e) { note('手放す', e); return false; }
+  }
   function pending(nonce) { return !!(cur && cur.nonce === nonce && cur.got && !cur.acked); }
 
   readUrl();
@@ -294,7 +309,7 @@
 
   root.SUSbLink = {
     BASE: BASE, KINDS: KINDS,
-    flag: flag, start: start, refresh: refresh, say: say, open: open, ack: ack, pending: pending,
+    flag: flag, start: start, refresh: refresh, say: say, open: open, ack: ack, drop: drop, pending: pending,
     similarName: similarName, nameParts: nameParts,
     _t: { stripSb: stripSb, cleanItems: cleanItems, makeNonce: makeNonce, onMsg: onMsg, count: count, TXT: TXT, ATS_COLS: ATS_COLS }
   };

@@ -43,7 +43,7 @@ async function settle() { for (let i = 0; i < 12; i++) await tick(); }
 const C = (id, name, o) => Object.assign({ id, name, kana: '', stage: 'inquiry', stageDates: {}, deleted: false }, o || {});
 function mk(opt) {
   opt = opt || {};
-  const log = { acks: [], opens: [], starts: [], toasts: [], merges: [], dirty: 0, renders: 0, modal: [], puts: [] };
+  const log = { acks: [], drops: [], opens: [], starts: [], toasts: [], merges: [], dirty: 0, renders: 0, modal: [], puts: [] };
   const box = { innerHTML: '' }, go = { textContent: '' };
   const b = {
     Promise, String, Number, Object, Array, JSON, setTimeout, clearTimeout,
@@ -51,6 +51,7 @@ function mk(opt) {
       start(o) { log.starts.push(o); return true; },
       open(kind, fn) { log.opens.push(kind); b.__fn = fn; return true; },
       ack(n, done) { log.acks.push({ n, done: done.slice() }); return true; },
+      drop(n) { log.drops.push(n); return true; },   /* 返事をせずに手放す（2026-12-12） */
       similarName: SBL.similarName
     } },
     $: (id) => (id === 'sbBody' ? box : id === 'sbGo' ? go : { classList: { contains: () => false } }),
@@ -98,7 +99,7 @@ function mk(opt) {
     'var afSb_ = null, afSbWait_ = null, afPushSeq_ = 0, afTaking_ = false, afTakeGen_ = 0;',
     /* 画面の esc は正規表現の中の引用符で切り出しが乱れるので、同じ置き換えをここに書く（画面と同じ5文字） */
     'function esc(s) { return String(s == null ? "" : s).replace(/[&<>"\\x27]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\\x22": "&quot;", "\\x27": "&#39;" }[c]; }); }',
-    ['asObj', 'asArr', 'afIncoming_', 'afSbStart_', 'afSbPress_', 'afSbAck_', 'afSbOnItems_', 'afSbOptions_', 'afSbPaint_', 'afSbCancel_', 'afSbCommit_', 'afSbPushed_', 'afSbTook_', 'afSbChoose_', 'push', 'serverLooksLost', 'afTakeServer_'].map(grabFn).join('\n'),
+    ['asObj', 'asArr', 'afIncoming_', 'afSbStart_', 'afSbPress_', 'afSbAck_', 'afSbDrop_', 'afSbOnItems_', 'afSbOptions_', 'afSbPaint_', 'afSbCancel_', 'afSbCommit_', 'afSbPushed_', 'afSbTook_', 'afSbChoose_', 'push', 'serverLooksLost', 'afTakeServer_'].map(grabFn).join('\n'),
     'this.st = function () { return { DB: DB, dirty: dirty, sb: afSb_, wait: afSbWait_ }; };',
     'this.sentAt = function () { return DB.updatedAt; };',
     'this.setField = function (v) { __field = v; };',
@@ -268,6 +269,7 @@ async function run() {
       const r = await p.b.afTakeServer_(p.b.sentAt()); await settle();
       p.b.__setDirty(); p.b.push(); await settle();
       t('5-12 合わせた台帳に足した案件が' + label + '時は返さない（後の別の送信でも返さない）', r === true && p.log.acks.length === 0 && p.b.st().wait === null, p.log.acks);
+      t('5-12b 合わせた台帳に足した案件が' + label + '時は、部品に手放させる（読み込み直さなくても次の窓を開ける・2026-12-12）', JSON.stringify(p.log.drops) === JSON.stringify([NONCE]), p.log.drops);
     }
   }
   {
@@ -311,6 +313,7 @@ async function run() {
     p.b.afSbOnItems_(SBL._t.cleanItems('admission', clone([ITEMS[3]])), NONCE);
     p.b.afSbCommit_();
     t('6-3d 返す番号が空なら返事を送らず「仕上げ番に知らせる物はありません」と出す（「知らせました」と出さない）', p.log.acks.length === 0 && p.log.merges.length === 0 && p.b.st().wait === null && p.log.toasts.length === 1 && /仕上げ番に知らせる物はありません/.test(p.log.toasts[0]) && !/知らせました/.test(p.log.toasts[0]), p.log);
+    t('6-3e 返す番号が空の時は、部品に手放させる（読み込み直さなくても次の窓を開ける・2026-12-12）', JSON.stringify(p.log.drops) === JSON.stringify([NONCE]) && p.log.acks.length === 0, p.log.drops);
   }
   {
     const p = mk({ dirty: true });

@@ -263,6 +263,29 @@ const okJson = (d) => Promise.resolve({ ok: true, json: () => Promise.resolve(d)
     t('4-15 端末が現場に変わった後に届いた中身は捨てる', got.length === 0);
   }
 
+  {
+    /* 画面が返事をせずに終わる道（返す物が無い等）は drop で手放す。返事は送らず、次の窓を開ける（2026-12-12） */
+    const { p, got } = await opened();
+    p.band.children.find((c) => c.tagName === 'BUTTON').click();
+    const nonce = /n=([0-9a-f]{32})/.exec(p.log.opens[0].u)[1];
+    p.msg({ origin: 'http://127.0.0.1:8971', source: p.popup, data: { t: 'sb-handoff', v: 1, kind: 'ats', nonce, items: [{ sbid: 'a1', row: ROW }] } });
+    t('4-16 違う nonce では手放さない', got.length === 1 && p.S.drop('0'.repeat(32)) === false && p.S.pending(nonce) === true);
+    t('4-17 手放すと返事を送らずに待ちを外す', p.S.drop(nonce) === true && p.log.posts.length === 0 && p.S.pending(nonce) === false);
+    t('4-18 手放した後の返事はしない', p.S.ack(nonce, ['a1']) === false && p.log.posts.length === 0);
+    p.band.children.find((c) => c.tagName === 'BUTTON').click();
+    t('4-19 手放した後は次の窓を開ける', p.log.opens.length === 2 && !/前に受け取った分の保存が終わるまで/.test(p.band.textContent));
+  }
+  {
+    /* 仕上げ番の窓が閉じていれば、返事の前でも待ちを外す（窓が閉じた後は返事を届けられない） */
+    const { p } = await opened();
+    p.band.children.find((c) => c.tagName === 'BUTTON').click();
+    const nonce = /n=([0-9a-f]{32})/.exec(p.log.opens[0].u)[1];
+    p.msg({ origin: 'http://127.0.0.1:8971', source: p.popup, data: { t: 'sb-handoff', v: 1, kind: 'ats', nonce, items: [{ sbid: 'a1', row: ROW }] } });
+    p.popup.closed = true;
+    p.band.children.find((c) => c.tagName === 'BUTTON').click();
+    t('4-20 窓が閉じていれば待ちを外して次の窓を開ける', p.log.opens.length === 2 && !/前に受け取った分の保存が終わるまで/.test(p.band.textContent), p.band.textContent);
+  }
+
   say('\n— 5. 氏名の似方 —');
   {
     const p = mk(); const sim = p.S.similarName;
