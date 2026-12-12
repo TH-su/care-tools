@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-83JcqSJ1cRBTYj6ZwSUu7QBJz8i8hTkLeUc9KAv4Pno=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-HIxmb/yTwZYU6hQy7TkJsIXDWivwjD4MOq6/SbVaNzA=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <!-- 検索エンジンにこのページと配下ツールを辿らせない。
@@ -45,7 +45,7 @@
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-cfg-hint.js?v=2026-11-21.2">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
-<link rel="preload" as="script" href="su-menu.js?v=2026-12-08">
+<link rel="preload" as="script" href="su-menu.js?v=2026-12-12">
 <link rel="preload" as="script" href="su-itomari.js?v=2026-11-19">
 <link rel="preload" as="script" href="su-sync-stale.js?v=2026-10-26">
 <link rel="preload" as="script" href="su-health-calc.js?v=2026-12-07">
@@ -61,7 +61,7 @@
 <script src="su-errors.js?v=2026-11-21"></script>
 <script src="su-cfg-hint.js?v=2026-11-21.2"></script>
 <script src="su-perf.js?v=2026-12-06.2"></script>
-<script src="su-menu.js?v=2026-12-08"></script>
+<script src="su-menu.js?v=2026-12-12"></script>
 <!-- メニューの毬（藤の手毬・菊かがり・麻の葉）を描く部品（2026-10-26 代表者の決定・藤の手毬は 2026-11-10 本人指示）。読めなくてもメニューは動く（毬のボタンを出さないだけ） -->
 <script src="su-itomari.js?v=2026-11-19"></script>
 <!-- 写しが止まっている時の札（2026-10-26 本人指示）。現場端末では何も読まない・読めなくてもメニューは動く -->
@@ -251,6 +251,7 @@ main {
 .today .td-nm { flex: 1 0 100%; color: #3c4043; }
 .today .td-u { color: #fff; background: var(--due-tx); border-radius: 4px; padding: 0 6px; text-decoration: none; font-size: 0.9375rem; }
 .today .td-more { margin: 2px 4px 0; font-size: 0.9375rem; color: #3c4043; }
+.today .td-low { margin: 2px 4px 0; font-size: 0.9375rem; color: #3c4043; }
 @media print { .today { display: none !important; } }
 /* 「よく使う」の段（2026-12-08 本人指示）は画面だけ。紙は今までどおり（端末ごとの回数で紙が変わらないように） */
 @media print { .sec.sec-freq { display: none !important; } }
@@ -1085,6 +1086,18 @@ main {
     out.sort(function (a, b) { return a.r - b.r || a.i - b.i; });
     return { list: out.slice(0, 5).map(function (o) { return o.it; }), rest: Math.max(0, out.length - 5) };
   }
+  /* 押されることの少ない札を「ほか」に分ける（2026-12-12 本人指示・管理者が役割ごとに選んだ時だけ＝on）。
+     rates は SUMenu.todayRates の答え（控えの名前 → {low}）。赤の札のある項目は分けない。{ main: 帯に並べる, low: 「ほか」にまとめる } */
+  function todaySplit(items, rates, on) {
+    var main = [], low = [];
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      if (!it) continue;
+      var r = on && rates && it.k && Object.prototype.hasOwnProperty.call(rates, it.k) ? rates[it.k] : null;
+      if (r && r.low === true && !it.legal && it.txt) low.push(it); else main.push(it);
+    }
+    return { main: main, low: low };
+  }
   /* TODAY_END */
   /* タイルに付けた札から帯を組む（よく使うの写しは数えない・現場端末は札が無いので出ない） */
   function drawToday() {
@@ -1107,12 +1120,24 @@ main {
         /* 赤の札がある項目は、赤の札だけの行き先があればそこ（2026-12-12・受診連絡の注意の表の確かめ） */
         var go = (legal && a.getAttribute('data-legal-go')) || a.getAttribute('data-due-go') || a.getAttribute('href') || '';
         if (!/^[a-z0-9-]+\.html(\?[a-z0-9=&-]+)?$/.test(go)) continue;
-        items.push({ nm: nm, txt: txt, legal: legal, go: go });
+        items.push({ k: k, nm: nm, txt: txt, legal: legal, go: go });
       }
-      var pick = todayPick(items);
+      /* 札ごとの出た・押された回数（端末の中だけ・役割ごと・SUMenu が数える）と、管理者が選んだ「ほか」へのまとめ */
+      var tdRole = (typeof role === 'string') ? role : null, M = (typeof window !== 'undefined' && window.SUMenu) || null, lowOn = false, rates = null;
+      try {
+        if (M && typeof M.todayLowOn === 'function' && M.todayLowOn(curCfg, tdRole)) {
+          lowOn = true;
+          rates = M.todayRates(M.readToday().r[tdRole], M.dayStr(new Date()));
+        }
+      } catch (e) { lowOn = false; }
+      var sp = todaySplit(items, rates, lowOn);
+      var pick = todayPick(sp.main);
       pick.list.forEach(function (it) {
         var li = el('li'), ln = el('a');
         ln.setAttribute('href', it.go);
+        ln.setAttribute('data-td', it.k);
+        /* 帯に出た回数は、このページを開いている間に札ごとに1回だけ数える（組み直しで重ねて数えない） */
+        try { if (M && typeof M.bumpToday === 'function' && tdRole && !tdShown[tdRole + '|' + it.k] && M.bumpToday(tdRole, it.k, 'shown')) tdShown[tdRole + '|' + it.k] = 1; } catch (e) { /* 数えられなくても出す */ }
         ln.appendChild(el('span', 'td-nm', it.nm));
         if (it.legal) ln.appendChild(el('span', 'td-u', it.legal));
         if (it.txt) ln.appendChild(el('span', null, it.txt));
@@ -1120,10 +1145,23 @@ main {
       });
       var more = band.querySelector('.td-more');
       if (more) band.removeChild(more);
+      var low = band.querySelector('.td-low');
+      if (low) band.removeChild(low);
       if (pick.rest > 0) band.appendChild(el('p', 'td-more', 'ほか' + pick.rest + '件はメニューの札で確かめてください'));
-      band.hidden = !pick.list.length;
+      if (sp.low.length) band.appendChild(el('p', 'td-low', 'ほか（押されることの少ない札）：' + sp.low.map(function (x) { return x.nm; }).join('・')));
+      band.hidden = !pick.list.length && !sp.low.length;
     } catch (e) { /* 出せなくてもメニューは動く */ }
   }
+  var tdShown = {};
+  /* 帯から押された回数（札の控えの名前だけ・役割が分かっている時だけ・SUMenu.bumpToday が端末に書く・送らない） */
+  try {
+    document.getElementById('todayBand').addEventListener('click', function (e) {
+      try {
+        var a = e.target && e.target.closest ? e.target.closest('a[data-td]') : null;
+        if (a && window.SUMenu && typeof SUMenu.bumpToday === 'function') SUMenu.bumpToday(role, a.getAttribute('data-td'), 'click');
+      } catch (e2) { /* 数えられなくても開く */ }
+    });
+  } catch (e) { /* 数えられなくても帯は動く */ }
   var cache = null, role = null, loggedIn = false;
   try { cache = window.SUMenu ? SUMenu.readCache() : null; } catch (e) { cache = null; }
   try { loggedIn = !!(window.SUMenu && SUMenu.hasLogin()); } catch (e) { loggedIn = false; }
