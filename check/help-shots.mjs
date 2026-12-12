@@ -142,7 +142,26 @@ function healthRows() {
     .map((k, i) => ({ kind: k, mode: 'live', ok: 3 + i, fails: {}, last_mirror_at: at, last_kind: 'ack', mirror_seen: true, pending: 0, oldest_pending_at: null })) };
 }
 
+/* 貼り薬カレンダーの「貼った印」の欄と帯（2026-12-12 本人指示）: 架空の3名の名簿（事務所PCの共有名簿）と、印の口（統合 0205 の patch_due_list）の架空の答え。
+   日付は撮影の固定時刻（2026-01-14）に合わせる。1人は予定日を過ぎて印なし・1人は今日貼った・1人は今日まだ */
+const PM_ROSTER = JSON.stringify({ residents: [
+  { masterId: 'hp1', name: '見本 一郎', room: '101', active: true },
+  { masterId: 'hp2', name: '架空 二美', room: '102', active: true },
+  { masterId: 'hp3', name: '試験 三郎', room: '103', active: true },
+] });
+const PM_LIST = { ok: true, ver: 1, today: '2026-01-14', rows: [
+  { id: 'hp1', tracked: true, miss: ['2026-01-12', '2026-01-13'], today: 'due' },
+  { id: 'hp2', tracked: true, miss: [], today: 'done' },
+  { id: 'hp3', tracked: true, miss: [], today: 'due' },
+] };
+const PM_RPC = { patch_due_list: () => PM_LIST };
+/* 現場の端末は、入居者マスタを切り替えた後の名簿の口（res_roster・在籍者の項目だけ）から氏名を読む形で撮る（切り替える前の施設では名簿の無い形になる） */
+const PM_FIELD_RPC = Object.assign({}, PM_RPC, {
+  res_mode_get: () => ({ ok: true, mode: 'live', stateRev: 1 }),
+  res_roster: () => ({ ok: true, rows: JSON.parse(PM_ROSTER).residents.map((r) => ({ id: r.masterId, name: r.name, kana: '', room: r.room, gender: '', careLevel: '', active: true })) }),
+});
 const SHOTS = {
+  'patch-calendar': { storage: { su_residents_common: PM_ROSTER }, rpc: PM_RPC },
   /* 写しの見比べ: 知らない関数にも空の一覧で答える（「データベースの準備が足りません」の帯を出さない） */
   'shadow-check': { rpcEmpty: true, rpc: { save_health: () => healthRows() } },
   'index': { file: 'index.html' },
@@ -226,7 +245,9 @@ const FIRST = {
   'first-work-schedule': Object.assign({}, FIELD, { file: 'work-schedule.html', fixture: 'work-schedule' }),
   /* 体重管理は接続先の無い端末に「サーバーに接続されていません」の帯を出すので、架空の接続先を入れて撮る（材料の答えは中身なし） */
   'first-weight-record': Object.assign({}, FIELD, { file: 'weight-record.html', fixture: 'weight-record', storage: { su_device_role: 'field', wtmgr_api_url: 'https://script.google.com/macros/s/CHECK-FIXTURE-DUMMY/exec' }, wait: 7000 }),
-  'first-patch-calendar': Object.assign({}, FIELD, { file: 'patch-calendar.html', fixture: 'patch-calendar' }),
+  'first-patch-calendar': Object.assign({}, FIELD, { file: 'patch-calendar.html', fixture: 'patch-calendar', rpc: Object.assign({}, FIELD.rpc, PM_FIELD_RPC),
+    /* 材料はスイッチを全部切で答えるので、この絵だけ master_live を入で答える（後から足した横取りが先に効く） */
+    routes: FIELD_ROUTES.concat([{ match: '**/su-backend.json*', handle: (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ supabase: { master_live: true } }) }) }]) }),
   'first-hiyari': Object.assign({}, FIELD, { file: 'accident-report.html?view=hiyari', fixture: 'accident-report' }),
 };
 const FIRST_KEYS = Object.keys(FIRST);
