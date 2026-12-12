@@ -58,6 +58,8 @@
  *   load   動的: 開いてから load まで ≤1000ms=1・≤2000ms=2/3・≤4000ms=1/3・それより遅い=0
  *   size   HTML の大きさ ≤150KB=1・≤400KB=2/3・≤800KB=1/3・それより大きい=0
  *   sync   defer・async・type=module の無い <script src> のうち、大きい部品（SYNC_BIG_BYTES 以上・sizes が無い時は全部）の数 0=1・1=2/3・2=1/3・3以上=0
+ *          その画面のための部品（isOwnScript）で、同じ住所（?v= まで同じ）の先読みの指示（<link rel="preload" as="script">）がある物は数えない
+ *          （画面の中のスクリプトを部品へ移して同時に読み始めるようにしただけで点が下がらないように・代表者の決定 2026-12-12）
  * そろっている（共通部品）
  *   report su-report.js を読む。REPORT_EXEMPT（CLAUDE.md で除くと決めた画面＝ログイン・使える人の管理・動作記録・写しの見比べ）は対象外
  *   hdr    見出しが class="hdr"（topbar 型も可）
@@ -182,6 +184,15 @@ function scriptText(parts) {
 }
 function scriptSrcs(parts) {
   return parts.scripts.map((s) => parseAttrs(s.attrs)).filter((a) => a.src != null);
+}
+/* 先読みの指示（<link rel="preload" as="script" href>）の住所の集まり（コメントの中の link は splitHtml が外している） */
+function preloadScriptHrefs(markup) {
+  const out = new Set();
+  for (const m of String(markup || '').matchAll(/<link\b([^>]*)>/gi)) {
+    const a = parseAttrs(m[1]);
+    if (String(a.rel || '').toLowerCase().split(/\s+/).includes('preload') && String(a.as || '').toLowerCase() === 'script' && a.href) out.add(a.href);
+  }
+  return out;
 }
 function baseName(src) { return String(src || '').split(/[?#]/)[0].split('/').pop(); }
 function loadsPart(parts, js, file) {
@@ -438,8 +449,12 @@ export function scorePage(name, html, opts = {}) {
   const kb = parts.bytes / 1024;
   r.size = { frac: step(kb, [150, 400, 800], STEP3), detail: Math.round(kb) + 'KB' };
   const sync = scriptSrcs(parts).filter((a) => a.defer == null && a.async == null && String(a.type || '').toLowerCase() !== 'module');
-  const big = sizes ? sync.filter((a) => (Number(sizes[baseName(a.src)]) || 0) >= SYNC_BIG_BYTES) : sync;
-  r.sync = { frac: step(big.length, [0, 1, 2], STEP3), detail: big.length + '本' };
+  const big0 = sizes ? sync.filter((a) => (Number(sizes[baseName(a.src)]) || 0) >= SYNC_BIG_BYTES) : sync;
+  /* その画面のための部品で、同じ住所の先読みの指示がある物は数えない（代表者の決定 2026-12-12）。共通部品・外の部品の同梱物は先読みがあっても数える */
+  const pre = preloadScriptHrefs(parts.markup);
+  const big = big0.filter((a) => !(isOwnScript(page, a.src) && pre.has(a.src)));
+  const skipped = big0.length - big.length;
+  r.sync = { frac: step(big.length, [0, 1, 2], STEP3), detail: big.length + '本' + (skipped ? '（先読みに載せた画面の部品' + skipped + '本は数えない）' : '') };
 
   /* そろっている */
   r.report = REPORT_EXEMPT.includes(page) ? NA('ボタンを置かないと決めた画面') : bool(loadsPart(parts, js, 'su-report.js'), '');
