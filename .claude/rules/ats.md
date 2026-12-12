@@ -3,6 +3,7 @@ paths:
   - "ats*"
   - "check/unit/ats_*"
   - "staff-master-calc.js"
+  - "su-sb-link.js"
 ---
 # 採用管理 の決まり（CLAUDE.md §3 から移した・文は一字一句そのまま）
 

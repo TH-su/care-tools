@@ -5,6 +5,7 @@ paths:
   - "check/unit/xss_facesheet_admission_test.js"
   - "su-doc-live.js"
   - "check/unit/su_doc_adopt_test.js"
+  - "su-sb-link.js"
 ---
 # 入居申込・調整 の決まり（CLAUDE.md §3 から移した・文は一字一句そのまま）
 
