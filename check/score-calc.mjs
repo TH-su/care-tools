@@ -80,10 +80,12 @@ export const HOP_PAGES = ['facesheet.html', 'genogram.html', 'care-schedule.html
   'moushiokuri-viewer.html', 'training-plan.html', 'care-meeting.html'];
 /* 見た目の共通の型を当てないと決めた画面（CLAUDE.md §3） */
 /* 閉じる前の確かめ（leave）を課さない、読むだけの画面（2026-12-08 本人「やって」）。入力欄が表示の切り替え（選ぶ欄・チェック・検索の欄）だけで、
-   保存する中身を持たないため、閉じても失うものが無い。足す時は理由を書く。表の画面が文字を打つ欄・書き込みを持ったら check/unit/score_calc_test.js が落ちる */
+   保存する中身を持たないため、閉じても失うものが無い。足す時は理由を書く。表の画面が文字を打つ欄・書き込みを持ったら check/unit/score_calc_test.js が落ちる。
+   allowInputs は、業務の記録ではない端末の設定の窓（自分の保存のボタンを持つ）の文字の欄の id だけを名指しで外す（ほかの文字の欄が増えれば落ちる・2026-12-12） */
 export const LEAVE_READONLY = [
   { page: 'support-overview.html', reason: '週間計画を読むだけの俯瞰。入力欄は重ねる週数・左右の連動の切り替えだけ' },
   { page: 'help.html', reason: '使い方の頁。入力欄は節を探す検索の欄だけ' },
+  { page: 'facesheet.html', reason: '入居者マスタを読んで見る・刷るだけの画面。文字を打つ欄は接続設定の窓の接続先と合言葉だけで、窓の「保存して再読込」で保存する', allowInputs: ['cfgUrl', 'cfgToken'] },
 ];
 export const LEAVE_READONLY_PAGES = LEAVE_READONLY.map((x) => x.page);
 export const THEME_EXEMPT = ['index.html', 'care-meeting.html', 'moushiokuri-viewer.html', 'shift-app.html', 'work-schedule.html', 'kotowaza-jiten.html'];
@@ -406,7 +408,8 @@ export function scorePage(name, html, opts = {}) {
   const editable = labelStats(parts.markup).total > 0 || /contenteditable/i.test(parts.markup)
     || /<(input|textarea|select)\b|createElement\(\s*['"`](input|textarea|select)['"`]|contentEditable/i.test(jsAll);
   if (!editable) r.leave = NA('入力欄が無い');
-  else if (LEAVE_READONLY_PAGES.includes(page)) r.leave = NA('読むだけの画面（入力欄は表示の切り替えだけ）');
+  else if (LEAVE_READONLY_PAGES.includes(page)) r.leave = NA(LEAVE_READONLY.find((x) => x.page === page).allowInputs
+    ? '読むだけの画面（文字を打つ欄は端末の接続設定の窓だけ）' : '読むだけの画面（入力欄は表示の切り替えだけ）');
   else {
     /* その画面のための部品は beforeunload の形（addEventListener('beforeunload' か onbeforeunload =）だけを見る。confirm の語の決め方は画面の中のスクリプトだけに当てる
        （部品の書き出し・消す処理の confirm の「保存」「消え」で「あり」にしない・代表者の決定 2026-11-12 推奨1・仮置き）。共通部品・借りた部品は見ない */
