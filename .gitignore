@@ -603,5 +603,8 @@ mailer/.DS_Store
 !/su-health-badge.js
 # 空だった catch の回数を共通 DB へ送る部品（統合 0161・2026-12-05）
 !/su-silent.js
+# 仕上げ番から届いた件数の帯と受け取りの窓（入居申込・調整・採用管理・代表者の決定 2026-12-12）
+!/su-sb-link.js
+!/su-sb-link.css
 !/su-office-look.css
 !/su-office-look.js

@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-BrL/YXfNe2wd+Mus/H/zNqZmu8pjoEP85jAEsRz7t1E='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-JgeV3If+fSPIseBk12aSmpC0DBwF11XQfuFWdH+NmKE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:8971; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -21,12 +21,15 @@
 <link rel="preload" as="script" href="staff-master-calc.js?v=2026-12-06">
 <link rel="preload" as="script" href="admission-kpi-calc.js?v=2026-12-12">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
+<link rel="preload" as="script" href="su-sb-link.js?v=2026-12-12.3">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
 <!-- /su-preload -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- 事務所の Mac の中の仕上げ番へ件数を聞くため、この画面だけ CSP の connect-src に 127.0.0.1:8971 を足す（check/csp.mjs が読む印・代表者の決定 2026-12-12） -->
+<meta name="su-csp-connect" content="local-shiageban">
 <meta name="color-scheme" content="light">
 <!-- 機微情報を含むためキャッシュ無効（入居者マスタ・職員マスタと同じ扱い。
      2026-09-12 追加: 添付書類で診療情報提供書などを扱うようになったため揃えた） -->
@@ -684,6 +687,12 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
 .admf-band{margin:8px 12px;border-radius:var(--r);padding:8px 12px;background:#fef3c7;color:#92400e;font-size:13px;font-weight:700}
 .admf-band[hidden]{display:none !important}
 @media print{.admf-band{display:none !important}}
+/* 仕上げ番から届いた入居相談の一覧（窓の中だけ・2026-12-12） */
+#mk-sb .md { max-width: 860px; }
+#mk-sb .sb-scroll { overflow-x: auto; }
+#mk-sb .sb-scroll table { min-width: 640px; }
+#mk-sb select { font: inherit; font-size: 16px; min-height: 44px; max-width: 100%; }
+#mk-sb .sb-kana { color: var(--g7); font-size: 0.75rem; }
 /* 見出しの「← メニュー」（ホーム画面から開いた iPhone でもメニューへ戻れるように・画面だけ・印刷しない・2026-11-12） */
 .su-menu-back{display:inline-flex;align-items:center;flex:0 0 auto;white-space:nowrap;text-decoration:none}
 .su-menu-back{display:inline-flex;align-items:center;padding:2px 10px;border:1px solid currentColor;border-radius:8px;color:inherit;font-size:0.8125rem;font-weight:700;line-height:1.2}
@@ -713,6 +722,8 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
 <!-- ログインしていない端末の帯（2026-11-02 代表者の依頼・su-login-band.js が中身を入れる。印刷しない） -->
 <div id="suLoginBand" role="status" hidden></div>
 <div class="admf-band" id="admfBand" role="status" hidden></div>
+<!-- 仕上げ番から届いた件数の帯（su-sb-link.js が中身を入れる・印のある事務所の端末で件数がある時だけ・印刷しない・代表者の決定 2026-12-12） -->
+<div id="sbBand" hidden></div>
 
 <main>
   <!-- ══ 一覧 ══ -->
@@ -914,6 +925,18 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
   </div>
 </div>
 
+<!-- 仕上げ番から届いた入居相談を1件ずつ選ぶ（代表者の決定 2026-12-12・中身は画面の中だけ） -->
+<div class="mk" id="mk-sb" role="dialog" aria-modal="true" aria-labelledby="sb-h">
+  <div class="md">
+    <h2 id="sb-h">仕上げ番から届いた入居相談<button class="md-close" type="button" data-sb-cancel aria-label="閉じる">✕</button></h2>
+    <div id="sbBody"></div>
+    <div class="btn-row">
+      <button class="btn" type="button" data-sb-cancel>やめる</button>
+      <button class="btn pri" id="sbGo" type="button">足して、仕上げ番に知らせる</button>
+    </div>
+  </div>
+</div>
+
 <!-- 同期状態・バックアップ -->
 <div class="mk" id="mk-sync" role="dialog" aria-modal="true" aria-labelledby="sync-h">
   <div class="md">
@@ -960,6 +983,8 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
 <!-- 段階ごとの集計（経路別）の純関数と、集計の紙の見出し（施設名・印刷日）と施設情報を待つ門（2026-12-12） -->
 <script src="admission-kpi-calc.js?v=2026-12-12"></script>
 <script src="su-print.js?v=2026-11-13"></script>
+<!-- 仕上げ番から届いた件数の帯と受け取りの窓（代表者の決定 2026-12-12）。住所の ?sb= の印を、端末の用途の止め・ゲートより前に読む。読み込めなくても画面は今までどおり -->
+<script src="su-sb-link.js?v=2026-12-12.3"></script>
 <!-- 止めて知らせる窓（alert・confirm）の代わりに画面の中の窓を出す共通部品（2026-11-12 代表者の決定）。画面のスクリプトより前に置く -->
 <script src="su-dialog.js?v=2026-11-14.2"></script>
 <script>
@@ -2189,6 +2214,7 @@ function push(force) {
   if (!t.endpoint && !AF_LIVE) { setSync('未接続'); return; }
   pushing = true; setSync('保存中…');
   var sentAt = DB.updatedAt;
+  var mySeq = ++afPushSeq_;   /* 仕上げ番から足した案件が、統合の後に始まった送信で保存されたかを見分ける（2026-12-12） */
   var opts = force ? { force: true } : null;
   kvPutWithOpts(DB, kvRev, opts).then(function (j) {
     pushing = false;
@@ -2196,6 +2222,7 @@ function push(force) {
       kvRev = Number(j.rev) || kvRev;
       retryWait = 0;
       if (DB.updatedAt === sentAt) dirty = false;
+      afSbPushed_(mySeq);
       saveCache(); setSync(dirty ? '未送信あり' : '同期OK');
       if (dirty) schedulePush();
       return;
@@ -2244,10 +2271,13 @@ function push(force) {
            ここで無条件に dirty=false にすると、統合中の1〜3秒に入れた入力が
            次回起動の「未送信が無いならサーバー版を採用」で端末からも消える。 */
         var sentAt2 = DB.updatedAt;
+        /* 送り直しは新しい送信として番号を取る（最初の送信の後に仕上げ番の案件を足した時も、統合して送り直した成功で返す・反証レビュー 2026-12-12） */
+        var mySeq2 = ++afPushSeq_;
         return kvPutWithOpts(DB, kvRev, null).then(function (j2) {
           if (j2 && j2.ok) {
             kvRev = Number(j2.rev) || kvRev; retryWait = 0;
             if (DB.updatedAt === sentAt2) dirty = false;
+            afSbPushed_(mySeq2);
             saveCache(); setSync(dirty ? '未送信あり' : '同期OK');
             if (dirty) schedulePush();
           } else { setSync('未送信あり', 'err'); schedulePushRetry(); }
@@ -2260,6 +2290,9 @@ function push(force) {
     /* 「失敗」と返ってもサーバーには書けていることがある（data-contracts §13）。
        決めつけず取り直して確かめ、入っていれば未送信を解消する。 */
     verifyPushed().then(function (done) {
+      /* サーバーに書けていた（取り直した台帳とこの端末の台帳が同じ）＝保存が通った。最初の送信の番号では決めず（送信の途中で足した案件を見落とすため）、
+         サーバーの内容に合わせた時と同じく、足した案件が取り直した台帳（消した案件を除く）にあれば返す（反証レビュー 2026-12-12） */
+      if (done) afSbTook_();
       if (done) { setSync('同期OK'); return; }
       afNote_('送信', e);   /* 取り直しても入っていなかった時だけ（書けていた時は失敗ではない） */
       setSync('オフライン（自動再送）', 'err');
@@ -2327,6 +2360,7 @@ function afTakeServer_(sentAt) {
     }
     DB = remote; kvRev = Number(g.rev) || 0;
     dirty = false; afWipeHold_ = false; retryWait = 0;
+    afSbTook_();   /* 仕上げ番から足した案件の保存を待っていた時は、合わせた台帳で決める（2026-12-12） */
     /* 端末の控えへ書けなかった時は saveCache が「端末に保存できませんでした」を出す。合わせた知らせは書けた時だけ出す */
     var saved = saveCache(true); renderAll(); setSync('同期OK');
     if (saved) toast('サーバーの内容に合わせました（この端末の変更は「合わせる前の控え」に残しています）');
@@ -6289,27 +6323,179 @@ function exportJson() {
     toast('書き出しました');
   } catch (e) { toast('書き出せませんでした'); }
 }
+/* 届いた中身（控えのファイル・仕上げ番から届いた案件）を台帳の形にそろえる。控えのファイルの形（{db:{candidates}}）でも台帳そのもの（{candidates}）でも読む。
+   ファイルの道と仕上げ番の帯の道が同じ確かめを使う（2026-12-12・試験 admission_import_file_test.js が出す前と同じ動きを確かめる） */
+function afIncoming_(o) { return normalizeDb(asObj(o).db || o); }
+/* 控えのファイルの文字を読み、件数を見せて確かめてから統合する（ファイルの道・動きと文は出す前と同じ） */
+function afImportText_(text) {
+  var o;
+  try { o = JSON.parse(String(text)); } catch (e) { toast('読み込めませんでした（控えのファイルの形ではありません）'); return; }
+  var incoming = afIncoming_(o);
+  if (!incoming.candidates.length) { toast('案件が入っていないファイルです'); return; }
+  SUDialog.confirm('ファイルの ' + incoming.candidates.length + '件 を取り込みます。\n\n' +
+      '置き換えではなく統合します（いまの ' + DB.candidates.length + '件 は消えません）。よろしいですか？').then(function (ok) {
+    if (!ok) return;
+    /* 統合は答えた時の台帳に対して行う（窓の間に読み直した分も消さない・2026-11-13） */
+    DB = mergeDb(DB, incoming, { keepFilled: true });   /* 取り込みも人の意図＝消した印を効かせない */
+    markDirty(); renderAll(); closeModal('mk-sync');
+    toast('取り込みました（' + DB.candidates.length + '件）');
+  }).catch(function (e) { afDlgNote_('控えのファイルの取り込み', e); });
+}
 $('importFile').addEventListener('change', function () {
   var f = this.files && this.files[0];
   this.value = '';
   if (!f) return;
   var rd = new FileReader();
-  rd.onload = function () {
-    var o;
-    try { o = JSON.parse(String(rd.result)); } catch (e) { toast('読み込めませんでした（控えのファイルの形ではありません）'); return; }
-    var incoming = normalizeDb(asObj(o).db || o);
-    if (!incoming.candidates.length) { toast('案件が入っていないファイルです'); return; }
-    SUDialog.confirm('ファイルの ' + incoming.candidates.length + '件 を取り込みます。\n\n' +
-      '置き換えではなく統合します（いまの ' + DB.candidates.length + '件 は消えません）。よろしいですか？').then(function (ok) {
-      if (!ok) return;
-      /* 統合は答えた時の台帳に対して行う（窓の間に読み直した分も消さない・2026-11-13） */
-      DB = mergeDb(DB, incoming, { keepFilled: true });   /* 取り込みも人の意図＝消した印を効かせない */
-      markDirty(); renderAll(); closeModal('mk-sync');
-      toast('取り込みました（' + DB.candidates.length + '件）');
-    }).catch(function (e) { afDlgNote_('控えのファイルの取り込み', e); });
-  };
+  rd.onload = function () { afImportText_(rd.result); };
   rd.readAsText(f);
 });
+
+/* ═══════════ 仕上げ番から届いた入居相談（届く帯・代表者の決定 2026-12-12）═══════════
+   事務所の Mac の中の仕上げ番が判を押した入居相談の件数だけを su-sb-link.js が聞き、帯に出す（サーバーから台帳を読めた後＝startupPull が ok の後だけ）。
+   ［選んで受け取る］で仕上げ番の窓を開き、代表が窓で［渡す］を押した時だけ、選んだ案件（取り込み用ファイルの candidates の1件と同じ形）が届く。
+   ・押す前と届いた時に編集中（busyEditing）なら一覧を出さずに断り、窓へ空の返事を返す
+   ・届いた案件は控えのファイルと同じ確かめ（afIncoming_＝normalizeDb）に通し、1件ずつの一覧に「似ている今の案件」「上の行と同じ方かもしれない」を並べ、
+     ［新しく足す］［もうある（足さない）］［取り込まない］を選ぶ。今の台帳に同じ番号がある・似ている案件がある行は、初めは［もうある］
+   ・統合は選んだ新しい案件だけ（今の台帳に番号の無い物だけ・keepFilled を使わない＝今の案件を古い値で埋め直さない）
+   ・仕上げ番へ返す番号（sb-ack）は、統合の後に始まった送信が成功し、その案件が台帳に残っている時に1回だけ（［もうある］［取り込まない］の行と一緒に）
+   中身はメモリだけ（端末に残すのは台帳に統合した案件だけ＝今の取り込みと同じ・console に出さない・外部の AI へ送らない） */
+var AF_SB_CHOICE = { add: '新しく足す', have: 'もうある（足さない）', skip: '取り込まない' };
+var afSb_ = null;        // 選んでいる間 {nonce, rows:[{sbid, cand, similar, prev, inDb, choice}]}
+var afSbWait_ = null;    // 統合した後、送信の成功を待つ間 {nonce, after, ids:[{sbid,id}], done:[sbid]}
+var afPushSeq_ = 0;      // 送信を始めた回数（統合の後に始まった送信かを見分ける）
+function afSbStart_() {
+  try {
+    if (!window.SUSbLink || afFieldNow_()) return;
+    window.SUSbLink.start({ kind: 'admission', el: 'sbBand', alive: function () { return afGateOk_ && !afFieldNow_(); }, onPress: afSbPress_ });
+  } catch (e) { afNote_('仕上げ番の帯', e); }
+}
+function afSbPress_() {
+  if (!window.SUSbLink || afFieldNow_()) return;
+  if (busyEditing()) { toast('編集中は取り込みません。保存してから押してください'); return; }
+  window.SUSbLink.open('admission', afSbOnItems_);
+}
+/* 返事を送れた時だけ真（部品が断った＝もう返した・仕上げ番の窓が閉じていた等は偽。偽の時は「知らせました」と出さない） */
+function afSbAck_(nonce, done) { try { return !!(window.SUSbLink && window.SUSbLink.ack(nonce, done || [])); } catch (e) { afNote_('仕上げ番への返事', e); return false; } }
+/* 返事をせずに部品の待ちを外す（返す物が無い時。外さないと読み込み直すまで次の窓を開けない・2026-12-12） */
+function afSbDrop_(nonce) { try { if (window.SUSbLink && typeof window.SUSbLink.drop === 'function') window.SUSbLink.drop(nonce); } catch (e) { afNote_('仕上げ番の手放し', e); } }
+function afSbOnItems_(items, nonce) {
+  if (afFieldNow_()) { afSbAck_(nonce, []); return; }
+  if (busyEditing()) { afSbAck_(nonce, []); toast('編集を終えてから、もう一度［選んで受け取る］を押してください'); return; }
+  var inc = afIncoming_({ candidates: items.map(function (x) { return x.cand; }) });
+  if (inc.candidates.length !== items.length) { afSbAck_(nonce, []); toast('仕上げ番から届いた物を読めませんでした。何も入れていません'); return; }
+  var have = {};
+  DB.candidates.forEach(function (c) { if (c && c.id) have[c.id] = c.deleted ? 2 : 1; });
+  var sim = window.SUSbLink.similarName;
+  var rows = inc.candidates.map(function (c, i) {
+    var similar = DB.candidates.filter(function (d) { return d && !d.deleted && d.id !== c.id && sim(c.name, d.name); }).slice(0, 3);
+    var prev = -1;
+    for (var j = 0; j < i && prev < 0; j++) if (sim(c.name, inc.candidates[j].name)) prev = j;
+    var inDb = !!have[c.id];
+    return { sbid: items[i].sbid, cand: c, similar: similar, prev: prev, inDb: inDb, inDel: have[c.id] === 2, choice: (inDb || similar.length || prev >= 0) ? 'have' : 'add' };
+  });
+  afSb_ = { nonce: nonce, rows: rows };
+  afSbPaint_();
+  openModal('mk-sb');
+}
+function afSbOptions_(r) { return r.inDb ? ['have', 'skip'] : ['add', 'have', 'skip']; }
+function afSbPaint_() {
+  var s = afSb_, box = $('sbBody'), go = $('sbGo');
+  if (!s || !box) return;
+  var add = s.rows.filter(function (r) { return r.choice === 'add'; }).length;
+  /* 消した案件（deleted）と同じ番号の行は「消した案件です」を1行足す（［もうある］でも仕上げ番へ返さない・文は仮置き・2026-12-12） */
+  box.innerHTML = '<p class="note">1件ずつ「どうする」を選んでから押してください。同じ番号の案件がある行・似ている今の案件がある行は、初めは「もうある（足さない）」にしています。' +
+    '「新しく足す」の案件だけを台帳に足し、保存が終わると仕上げ番の窓が閉じます。</p>' +
+    '<div class="sb-scroll"><table><thead><tr><th>番号</th><th>氏名</th><th>段階</th><th>似ている今の案件</th><th>どうする</th></tr></thead><tbody>' +
+    s.rows.map(function (r, i) {
+      var c = r.cand, sim = r.similar.map(function (d) { return esc(d.name || '（氏名なし）') + '（' + esc(stageLabel(d.stage)) + '）'; });
+      if (r.inDb) sim.unshift('同じ番号の案件がもう台帳にあります');
+      if (r.inDel) sim.splice(1, 0, '消した案件です');
+      if (r.prev >= 0) sim.push('上の行と同じ方かもしれません（' + esc(r.prev + 1) + '番）');
+      return '<tr><td>' + esc(i + 1) + '</td><td>' + esc(c.name || '（氏名なし）') + (c.kana ? '<br><span class="sb-kana">' + esc(c.kana) + '</span>' : '') + '</td>' +
+        '<td>' + esc(stageLabel(c.stage)) + (c.stageDates && c.stageDates.inquiry ? '<br>' + esc(c.stageDates.inquiry) : '') + '</td>' +
+        '<td>' + (sim.length ? sim.join('<br>') : 'ありません') + '</td>' +
+        '<td><select data-sbc="' + esc(i) + '" aria-label="' + esc((i + 1) + '番の案件をどうするか') + '">' + afSbOptions_(r).map(function (k) {
+          return '<option value="' + esc(k) + '"' + (r.choice === k ? ' selected' : '') + '>' + esc(AF_SB_CHOICE[k]) + '</option>'; }).join('') + '</select></td></tr>';
+    }).join('') + '</tbody></table></div>';
+  if (go) go.textContent = add ? add + '件を足して、仕上げ番に知らせる' : '足さずに、選んだ物を仕上げ番に知らせる';
+}
+/* 一覧をやめる（✕・やめる・Esc）。何も入れずに空の返事（仕上げ番は何も記録しない＝件数は残る） */
+function afSbCancel_() {
+  if (!afSb_) return;
+  var n = afSb_.nonce; afSb_ = null;
+  closeModal('mk-sb');
+  afSbAck_(n, []);
+}
+function afSbCommit_() {
+  var s = afSb_;
+  if (!s) return;
+  if (afFieldNow_()) { afSbCancel_(); return; }
+  var have = {}, adds = [], done = [], ids = [];
+  DB.candidates.forEach(function (c) { if (c && c.id) have[c.id] = 1; });
+  s.rows.forEach(function (r) {
+    if (r.choice === 'skip' || r.choice === 'have') { if (!have[r.cand.id] || r.choice === 'skip') done.push(r.sbid); else ids.push({ sbid: r.sbid, id: r.cand.id }); return; }
+    if (r.choice !== 'add') return;
+    /* 選んでいる間にほかの端末から同じ番号が入った時は、足さずにその案件の保存を待って返す */
+    if (have[r.cand.id]) { ids.push({ sbid: r.sbid, id: r.cand.id }); return; }
+    adds.push(r.cand); ids.push({ sbid: r.sbid, id: r.cand.id });
+  });
+  afSb_ = null;
+  closeModal('mk-sb');
+  if (!adds.length && (!ids.length || !dirty)) {
+    /* 足す物が無く、台帳に同じ番号がある案件はもう送信済み（未送信が無い）＝今すぐ返す。
+       待つ道（afSbPushed_）と同じく、消した案件（deleted）の番号は返さない（2026-12-12） */
+    var live = {};
+    DB.candidates.forEach(function (c) { if (c && c.id && !c.deleted) live[c.id] = 1; });
+    var back = done.concat(ids.filter(function (x) { return live[x.id]; }).map(function (x) { return x.sbid; }));
+    /* 返す番号が空（消した案件だけを［もうある］にした等）の時は返事を送らず、知らせたとも言わない（窓の時間切れに任せる・反証レビュー 2026-12-12・文は仮置き） */
+    if (!back.length) { afSbDrop_(s.nonce); toast('足した案件はありません。仕上げ番に知らせる物はありません'); return; }
+    if (afSbAck_(s.nonce, back)) toast('足した案件はありません。選んだ物を仕上げ番に知らせました');
+    else toast('仕上げ番の窓が閉じていたので知らせていません。次に受け取る時に［もうある］で片づけてください');   /* 文は仮置き */
+    return;
+  }
+  if (adds.length) {
+    DB = mergeDb(DB, { candidates: adds });   /* 新しい番号の案件だけ。keepFilled を使わない（今の案件を古い値で埋め直さない） */
+    markDirty(); renderAll();
+    toast(adds.length + '件を足しました。保存が終わると仕上げ番に知らせます');
+  }
+  afSbWait_ = { nonce: s.nonce, after: afPushSeq_, n: adds.length, add: adds.map(function (c) { return c.id; }), ids: ids, done: done };
+}
+/* 送信が成功した時に push から呼ぶ（seq はその送信を始めた番号）。統合の後に始まった送信だけを数える */
+function afSbPushed_(seq) {
+  var w = afSbWait_;
+  /* 足した案件がある時は統合の後に始まった送信だけ。足さずに台帳にある番号を待つ時は、未送信が無くなった送信でもよい（台帳とサーバーが同じ） */
+  if (!w || !(seq > w.after || (!w.n && !dirty))) return;
+  var live = {};
+  DB.candidates.forEach(function (c) { if (c && c.id && !c.deleted) live[c.id] = 1; });
+  afSbWait_ = null;
+  afSbAck_(w.nonce, w.done.concat(w.ids.filter(function (x) { return live[x.id]; }).map(function (x) { return x.sbid; })));
+}
+/* サーバーの内容に合わせた時（afTakeServer_）と、失敗と返ったが取り直すと書けていた時（push の verifyPushed・台帳＝取り直したサーバーの内容）に呼ぶ。合わせた台帳＝サーバーの内容なので、
+   足した案件が台帳（消した案件を除く）に残っていれば返す。足した案件が1件も残っていなければ返さず、待つのもやめる
+   （仕上げ番の窓の時間切れに任せる・後の別の送信で［もうある］の行だけを返さない・反証レビュー 2026-12-12・仮置き） */
+function afSbTook_() {
+  var w = afSbWait_;
+  if (!w) return;
+  var live = {};
+  DB.candidates.forEach(function (c) { if (c && c.id && !c.deleted) live[c.id] = 1; });
+  afSbWait_ = null;
+  var add = w.add || [];
+  if (add.length && !add.some(function (id) { return live[id]; })) { afSbDrop_(w.nonce); return; }
+  afSbAck_(w.nonce, w.done.concat(w.ids.filter(function (x) { return live[x.id]; }).map(function (x) { return x.sbid; })));
+}
+function afSbChoose_(t) {
+  if (!afSb_) return;
+  var i = Number(t.getAttribute('data-sbc')), r = afSb_.rows[i];
+  if (!r || afSbOptions_(r).indexOf(t.value) < 0) return;
+  r.choice = t.value;
+  afSbPaint_();
+  try { var el = document.querySelector('#sbBody [data-sbc="' + i + '"]'); if (el) el.focus(); } catch (e) { afNote_('選んだ欄へ戻る', e); }
+}
+$('sbBody').addEventListener('change', function (ev) { var t = ev.target; if (t && t.hasAttribute && t.hasAttribute('data-sbc')) afSbChoose_(t); });
+$('sbGo').addEventListener('click', afSbCommit_);
+Array.prototype.forEach.call($('mk-sb').querySelectorAll('[data-sb-cancel]'), function (b) { b.addEventListener('click', afSbCancel_); });
+/* Esc（上の共通の受け口が窓を閉じた後）でも、選んでいた分は空の返事で返す */
+document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && afSb_ && !$('mk-sb').classList.contains('on')) afSbCancel_(); });
 
 /* ═══════════ 描画まとめ・起動 ═══════════ */
 function renderAll() {
@@ -6439,7 +6625,8 @@ function afStart_() {
     }, 300);
   }
   /* 添付の目録はサーバーにしか無い（端末には残さない）。台帳のあとに取り直す */
-  startupPull().then(function (ok) { if (ok) admFullAuto_(); return refreshFiles(); }).then(function () { renderAll(); });
+  /* 仕上げ番の帯（afSbStart_）も、サーバーから台帳を読めた後だけ始める（端末の控えだけの時は件数を聞かない・2026-12-12） */
+  startupPull().then(function (ok) { if (ok) admFullAuto_(); if (ok) afSbStart_(); return refreshFiles(); }).then(function () { renderAll(); });
   try { afResolveWho_(); } catch (e) { /* 直した人の確認の失敗は運用を止めない */ }
   window.addEventListener('storage', function (e) { if (e.key === null || AF_SESSION_RE.test(e.key || '')) { try { afResolveWho_(); } catch (e2) {} } });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { try { afResolveWho_(); } catch (e) {} } });

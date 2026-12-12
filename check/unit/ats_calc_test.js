@@ -605,5 +605,27 @@ console.log('\n— 20. 評価の項目ごとの所見・聞いてはいけない
   t('職種の一覧: 重ならない・出てきた順・空と200字を超えるものは除く', J(C.jobList([{ jobs: ['介護職', ' 看護職 ', '甲'.repeat(201)] }, { jobs: ['介護職', ''] }, { jobs: null }, null])) === J(['介護職', '看護職']));
 }
 
+console.log('\n— 仕上げ番から届いた応募（sbCsv・sbSimilar・代表者の決定 2026-12-12） —');
+{
+  const J = JSON.stringify;
+  const rows = [
+    { 受付日: '2026-12-01', 経路: 'ハローワーク', 氏名: '甲野 一郎', 職種: '介護職', 面接日: '2026-12-10', 備考: 'a,"b"\nc' },
+    { 受付日: '', 経路: '', 氏名: '', 職種: '', 面接日: '', 備考: '  ' },
+    { 受付日: '2026-12-02', 経路: '', 氏名: '乙川 花子', 職種: '', 面接日: '', 備考: '' }
+  ];
+  const v = C.sbCsv(rows);
+  t('sbCsv: 見出しは決まった6列・全部空の行は入れず keep に届いた順の番号', J(C.SB_COLS) === J(['受付日', '経路', '氏名', '職種', '面接日', '備考']) && J(v.keep) === J([0, 2]) && v.text.split('\r\n')[0] === '"受付日","経路","氏名","職種","面接日","備考"');
+  const p = C.planImport(v.text, '2026-12-12', null, [], null);
+  t('sbCsv: 今の取り込みの試算（planImport）が1行ずつ同じ並びで読む（カンマ・" ・改行のある備考も1行）', p.ok && p.items.length === 2 && p.items[0].row.name === '甲野 一郎' && p.items[1].row.name === '乙川 花子' && /a,"b"\nc/.test(p.items[0].row.note_text));
+  t('sbCsv: 面接日は面接の記録の項目になる', p.items[0].row.interview_on === '2026-12-10' && p.items[0].row.stage === 'interview');
+  t('sbCsv: 形の違う入力でも止まらない', J(C.sbCsv(null).keep) === '[]' && J(C.sbCsv([null, 'x']).keep) === '[]');
+  const A = [{ id: 'a1', name: '甲野 一郎', received_on: '2026-11-20' }, { id: 'a2', name: '甲野 一郎', received_on: '2026-08-01' }, { id: 'a3', name: '乙川 花子', received_on: '2026-12-01' }];
+  const sim = (x, y) => x.replace(/さん$/, '') === y.split(' ')[0];
+  t('sbSimilar: 同じ氏名で受付日が前後60日の方（postingDup の receivedGuess と同じ）', J(C.sbSimilar({ name: '甲野 一郎', received_on: '2026-12-01' }, A).map((x) => x.id)) === J(['a1']));
+  t('sbSimilar: 氏名が似ている（判定は渡した関数）で前後60日の方', J(C.sbSimilar({ name: '甲野さん', received_on: '2026-12-01' }, A, sim).map((x) => x.id)) === J(['a1']));
+  t('sbSimilar: 判定の関数が無い時は同じ氏名だけ・60日を超える方は入れない', C.sbSimilar({ name: '甲野さん', received_on: '2026-12-01' }, A).length === 0 && C.sbSimilar({ name: '甲野 一郎', received_on: '2027-03-01' }, A).length === 0);
+  t('sbSimilar: 最大の件数・氏名が空・形の違う入力', C.sbSimilar({ name: '甲野 一郎', received_on: '2026-10-01' }, A, null, 1).length === 1 && C.sbSimilar({ name: '' }, A).length === 0 && C.sbSimilar(null, null).length === 0);
+}
+
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 process.exit(fail ? 1 : 0);
