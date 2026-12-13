@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-Q6Z+fZv34FezA0hv2GK99mQlKr9lIB2JtrlrQrAO+H4=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-uqo9JvSrVDsra79jBDHnzS9qVIYNpcBw2/eHtB/HelU=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <!-- 検索エンジンにこのページと配下ツールを辿らせない。
@@ -45,7 +45,7 @@
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-cfg-hint.js?v=2026-11-21.2">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
-<link rel="preload" as="script" href="su-menu.js?v=2026-12-12">
+<link rel="preload" as="script" href="su-menu.js?v=2026-12-13">
 <link rel="preload" as="script" href="su-itomari.js?v=2026-11-19">
 <link rel="preload" as="script" href="su-sync-stale.js?v=2026-10-26">
 <link rel="preload" as="script" href="su-health-calc.js?v=2026-12-07">
@@ -56,7 +56,7 @@
 <link rel="preload" as="script" href="su-device-role.js?v=2026-11-08">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
-<link rel="preload" as="script" href="su-facility.js?v=2026-12-12">
+<link rel="preload" as="script" href="su-facility.js?v=2026-12-13">
 <link rel="preload" as="script" href="help-find-calc.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-help-send.js?v=2026-12-08">
 <!-- 画面が黙って壊れないようにする共通モジュール。このツールのスクリプトより前に置く
@@ -64,7 +64,7 @@
 <script src="su-errors.js?v=2026-11-21"></script>
 <script src="su-cfg-hint.js?v=2026-11-21.2"></script>
 <script src="su-perf.js?v=2026-12-06.2"></script>
-<script src="su-menu.js?v=2026-12-12"></script>
+<script src="su-menu.js?v=2026-12-13"></script>
 <!-- メニューの毬（藤の手毬・菊かがり・麻の葉）を描く部品（2026-10-26 代表者の決定・藤の手毬は 2026-11-10 本人指示）。読めなくてもメニューは動く（毬のボタンを出さないだけ） -->
 <script src="su-itomari.js?v=2026-11-19"></script>
 <!-- 写しが止まっている時の札（2026-10-26 本人指示）。現場端末では何も読まない・読めなくてもメニューは動く -->
@@ -1095,8 +1095,10 @@ main {
   /* 施設で使うアプリ（2026-11-02・SUFacility.apps() の id の配列）。施設情報はこの後ろで読むので、最初は null（絞らない）で組み立て、
      読めた時に値が変わっていれば1回だけ組み立て直す（下の appsCheck）。書いていない施設（null）では組み立て直さない＝今と同じ */
   var apps = null;
+  /* 施設に無い事業所（2026-12-13・SUFacility.has が false の訪問・通所）。施設情報を読めるまでは空（全部出す）で組み立て、読めて変われば組み立て直す（appsCheck） */
+  var absent = [];
   function arranged(cfg, role) {
-    try { return window.SUMenu ? SUMenu.view(def, cfg, role, apps) : def; } catch (e) { fail(e); return def; }
+    try { return window.SUMenu ? SUMenu.view(def, cfg, role, apps, absent) : def; } catch (e) { fail(e); return def; }
   }
   /* 今の役割の帯。'unsure' はログインの記録はあるが確かめられなかった時（既定のメニューに倒している） */
   var BAND = { admin: '管理者としてログイン中', office: '事務所としてログイン中', field: '現場としてログイン中',
@@ -1306,8 +1308,10 @@ main {
     var a = null;
     try { a = (window.SUFacility && SUFacility.apps) ? SUFacility.apps() : null; } catch (e) { a = null; }
     if (!Array.isArray(a)) a = null;
-    if (JSON.stringify(a) === JSON.stringify(apps)) return;
-    apps = a;
+    var ab = [];
+    try { if (window.SUFacility && typeof SUFacility.has === 'function') ['訪問', '通所'].forEach(function (k) { if (SUFacility.has(k) === false) ab.push(k); }); } catch (e) { ab = []; }
+    if (JSON.stringify(a) === JSON.stringify(apps) && JSON.stringify(ab) === JSON.stringify(absent)) return;
+    apps = a; absent = ab;
     rebuild(curCfg, role);
   }
   try {
@@ -1452,7 +1456,7 @@ main {
 <script src="su-net.js?v=2026-11-12.2"></script>
 <script src="su-report.js?v=2026-12-06.2" data-tool="介護ツール メニュー"></script>
 <!-- 事業所の呼び名は施設情報（facility-profile.json）から差し込む。読めない時は一般名のまま -->
-<script src="su-facility.js?v=2026-12-12"></script>
+<script src="su-facility.js?v=2026-12-13"></script>
 <!-- 使い方の「困っていることから探す」で数えた回数（当たった／見つからなかった・言葉のまとまりの印だけ・打った文字は無い）を、
      ログインしている時に共通 DB へ送る（2026-12-06 本人指示・統合 0166）。ログインの部品を自分では読まない・読めなくてもメニューは動く -->
 <script src="help-find-calc.js?v=2026-12-08"></script>

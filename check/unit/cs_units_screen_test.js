@@ -105,6 +105,7 @@ function makeBox(opt) {
     'function csVisibleResidents() { return DB.residents; }',
     'function csResidentSort() { return 0; }',
     'function csDcDays_() { return [0, 1, 2, 3, 4, 5]; }',
+    'function csHasDaycare_() { return true; }',
     'var CS_DC_DAYS_DEFAULT = [0, 1, 2, 3, 4, 5];',
     'function csDcDayHead_() {}',
     'function residentDaycareDays_(res, days) { return days.map(function () { return false; }); }',

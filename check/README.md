@@ -171,9 +171,12 @@ node check/facility-swap.mjs --pages index.html,daycare-roster.html   # 画面�
 この試験は、架空の2施設目（`fixtures/facility-profile.alt3f.mjs`＝3階建て・階の名前が違う・事業所の種類が違う・通所は日曜営業で土曜休み）を配り、施設の導入手順の順に立ち上げます。
 
 ```bash
-node check/facility_boot_e2e.mjs              # (A)(B)(C) を通す（約3分）
+node check/facility_boot_e2e.mjs              # (A)(B)(C) を通す（約2分20秒）
 node check/facility_boot_e2e.mjs --only C     # 段を絞る
+node check/facility_boot_e2e.mjs --profile ~/施設の導入/facility-profile.json   # 導入する施設の施設情報で通す（2026-12-13）
 ```
+
+- `--profile` を付けると、その施設情報で同じ (A)(B)(C) を通す（形の確かめの外で開く・入居者は12名の架空データを階の数で分けて置く）。(C) の階の区画・通所の曜日の列の確かめは施設情報の階・営業曜日から作り、居室一覧は roomPlan がある時だけ見る。通所の無い施設は、通所の画面の今の見え方を「◇ 見え方」として出す（合否に数えない・作り方が決まっていない）。演習の3施設目は `fixtures/facility-profile.alt2f-nodc.mjs`（2階建て・施設と訪問だけ）
 
 - (A) 何も入っていない端末で全画面（`facility-swap.mjs` の PAGES・EXTRA_PAGES）を開く: 画面のエラー0件・見本の名前0件・読んだ施設名が配った施設
 - (B) 導入の後の端末（接続先・事務所PC・事務所のアカウントでログイン・架空データ）で全画面を開く: 上に加えて、見本と同じ既定の階の名前（１階・２階）が見える文字に0件
@@ -181,7 +184,7 @@ node check/facility_boot_e2e.mjs --only C     # 段を絞る
 - 通信は `fixtures/flow.mjs` の偽物（入居者マスタ GAS・統合同期 GAS・Supabase）が答え、横取りしていない外への要求は数えて落とす。成功 0／不合格 1／確かめられない 2
 - 段の一覧（`check/facility-boot-steps.mjs` の BOOT_STEPS）は導入の手順書・チェック表（`docs/`）と同じ順。端末に入れる控えはこの一覧から取り、ずれは `check/unit/facility_onboarding_docs_test.js`（run-all に入る）が見つける
 - `check/unit/run-all.mjs` には入れていない（軽い確かめは `check/unit/facility_boot_test.js`：許可・名前を共有しない・階／事業所／営業曜日が見本と違う・架空データが違いの所を通る）
-- 訪問の無い施設は、今の施設情報の形の確かめ（`facility-secret-check.mjs`）が通さないので、この試験の合否には使わない
+- 訪問・通所の無い施設も形の確かめを通る（施設は1つ必須・2026-12-13 代表者の決定）。`--profile check/fixtures/facility-profile.alt2f-nodc.mjs`（通所なし）で、メニューにデイの区分が無い・デイ利用表に帯・週間計画の一覧に通所の列が無いことを確かめる
 
 ## 失敗を起こして数える（check/fail-inject/・2026-10-31〜）
 

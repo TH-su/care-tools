@@ -532,7 +532,7 @@ const CENSUS = {
     [F, "body.innerHTML = '<div class=\"evlist-empty\">利用者が選択されていません</div>'"],
     [F, "body.innerHTML = '<div class=\"evlist-empty\">予定が登録されていません</div>'"],
     [E, "body.innerHTML = (_evlistView === 'svc') ? renderEventListBySvc(sorted) : (_evlistView === 'simple') ? renderSimplePlanList(sorted) : renderEventListByDay(sorted)"],
-    [E, "desc.innerHTML = '各利用者の介護度・負担・利用状況の横断一覧。' + (dcDefault ? '月〜土' : escHtml(dcDays.map(d => DAYS_JA[d]).join('・'))) + '＝通所(デイ)利用日に○。' + `報酬額＝使用単位数(月)×${escHtml(String(FEE_PER_UNIT))}円（福祉用具は含まない）。`"],
+    [E, "desc.innerHTML = '各利用者の介護度・負担・利用状況の横断一覧。' + (!dcDays.length ? '' : (dcDefault ? '月〜土' : escHtml(dcDays.map(d => DAYS_JA[d]).join('・'))) + '＝通所(デイ)利用日に○。') + `報酬額＝使用単位数(月)×${escHtml(String(FEE_PER_UNIT))}円（福祉用具は含まない）。`"],
     [N, "tbody.innerHTML = `<tr><td id=\"rl-empty\" colspan=\"${9 + dcDays.length}\">表示対象の利用者がいません</td></tr>`"],
     [F, "if (tfoot) tfoot.innerHTML = ''"],
     [F, "if (totalEl) totalEl.innerHTML = ''"],
