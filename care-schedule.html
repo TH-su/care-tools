@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-35z2S6a3n7PhAOR79dnXdjvidxO0UGrpxMuM7KxQJ7s='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-gp/lRWEroLmUr1PjOic77vA/JxUUILvrHS+qCkf5bRg='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -2967,15 +2967,26 @@ function csUDropResUnits_(res) {
   res.events.forEach(ev => { if (ev && typeof ev === 'object' && Object.prototype.hasOwnProperty.call(ev, 'units') && ev.units !== undefined) { csUDropUnits_(null, ev); n++; } });
   return n;
 }
+/* 鍵の並びに依らない文字（入れ子の鍵も並べ替える・配列の順は保つ・undefined の鍵は JSON と同じく出さない）。
+   共通 DB（jsonb）から戻った物は鍵の並びが変わる（短い鍵が先）ので、素の JSON.stringify で比べると同じ値でも「変わった」になる（2026-12-13 反証レビュー 3回目）。
+   材料が変わったかの比べ（下の2つ）だけに使い、受け口へ送る本文・答えの照合の鍵（csUSnap_・okKey）には使わない */
+function csUStableKey_(v) {
+  const norm = (x) => {
+    if (Array.isArray(x)) return x.map(y => (y === undefined ? null : norm(y)));
+    if (x && typeof x === 'object') { const o = {}; Object.keys(x).sort().forEach(k => { if (x[k] !== undefined) o[k] = norm(x[k]); }); return o; }
+    return x;
+  };
+  return JSON.stringify(norm(v === undefined ? null : v));
+}
 /* その方の予定以外の材料（受け口へ送る1人分の本文から予定を除いた物＝マスタの番号・介護度・福祉用具・負担割合）。変わったかを比べるのに使う */
 function csUResMat_(res) {
-  try { return JSON.stringify(Object.assign({}, csUResBody_(res), { events: undefined })); } catch (e) { return ''; }
+  try { return csUStableKey_(Object.assign({}, csUResBody_(res), { events: undefined })); } catch (e) { return ''; }
 }
 /* 報酬マスタ（版数 rev を除く）・事業所情報が変わったか。変わった時は全員の単位を外す */
 function csUSheetKey_(o) {
-  if (!o || typeof o !== 'object') return JSON.stringify(o === undefined ? null : o);
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return csUStableKey_(o);
   const c = Object.assign({}, o); delete c.rev;
-  return JSON.stringify(c);
+  return csUStableKey_(c);
 }
 function csUDropAllUnits_() { let n = 0; (DB.residents || []).forEach(r => { n += csUDropResUnits_(r); }); return n; }
 /* 一括編集の窓の使用単位%（窓の値で1人分だけ受け口を呼ぶ・400ms まとめて1回・古い答えは捨てる） */
@@ -3778,7 +3789,16 @@ function csAuthLoad_() {
     : (has(/^supabase-js-/) ? wait(() => !!window.supabase) : load('supabase-js-2.112.4.js'));
   return p.then(() => {
     if (window.SUAuth) return null;
-    return has(/^su-auth\.js/) ? wait(() => !!window.SUAuth) : load('su-auth.js?v=2026-11-21');
+    if (!has(/^su-auth\.js/)) return load('su-auth.js?v=2026-11-21');
+    /* ほかの部品（su-kv.js など）が入れた要素が読み込みに失敗して残っていると、待つだけでは読めない。待った後も無ければ、残っている要素を外して入れ直す
+       （［数え直す］で読み直せるように・su-auth.js は2回目の読み込みでは何もしないので、遅いだけだった元の要素が後から動いても二重には動かない・2026-12-13 反証レビュー 3回目） */
+    return wait(() => !!window.SUAuth).catch(() => {
+      if (window.SUAuth) return null;
+      Array.prototype.slice.call(document.scripts).forEach(s => {
+        if (/^su-auth\.js/.test(s.getAttribute('src') || '')) { try { if (s.parentNode) s.parentNode.removeChild(s); } catch (e) { csNote_('ログインの部品の入れ直し', e); } }
+      });
+      return load('su-auth.js?v=2026-11-21');
+    });
   });
 }
 /* 起動時・別タブでのログイン/ログアウト（storage）・画面に戻った時（visibilitychange）に取り直す。
@@ -5747,7 +5767,14 @@ function csRebaseEdits(server, mine) {
        なる。自端末の介護情報編集の保護は saveCareInfo / saveResidentBulk_ が push解決後に自分の patch を
        id で焼き直す方式(=真の provenance)で担保する。events は id単位マージで従来どおり。 */
     sr.events = merged;
+    /* ★相手の介護度・負担割合・福祉用具（予定以外の単位の材料）を採った方は、自分の材料で数えた単位を外す（csUDropResUnits_ と同じ外し方・2026-12-13 反証レビュー 3回目） */
+    if (typeof csUResMat_ === 'function' && typeof csUDropResUnits_ === 'function' && csUResMat_(sr) !== csUResMat_(mr)) csUDropResUnits_(sr);
     if (typeof csTakeNewerEdit_ === 'function') csTakeNewerEdit_(sr, mr);   /* 直した人・日時だけは新しい方（利用者直下の他の項目は従来どおり server のまま） */
+  }
+  /* ★報酬マスタ（版数を除く）・事業所情報は相手のものになる。自分と違えば全員の単位を外す（同じ外し方・2026-12-13 反証レビュー 3回目） */
+  if (typeof csUSheetKey_ === 'function' && typeof csUDropResUnits_ === 'function'
+      && (csUSheetKey_(out.rateMaster) !== csUSheetKey_(mine.rateMaster) || csUSheetKey_(out.office) !== csUSheetKey_(mine.office))) {
+    out.residents.forEach(function (r) { csUDropResUnits_(r); });
   }
   return out;
 }
