@@ -527,13 +527,33 @@ const rpcs = (h, n) => h.calls.filter((c) => c.rpc === n);
     const rows = (/<div id="hvmRows">([\s\S]*?)<\/table><\/div><\/div>/.exec(h.els.hvmBody.innerHTML) || [])[1] || '';
     const lrow = rows.split('<tr').filter((r) => r.indexOf(L) >= 0)[0] || '';
     t('候補の表に「知らせ」の列を出し、新しく入る行の横に飲み合わせの印と相手の薬を出す', /<th>知らせ<\/th>/.test(rows) && /hvm-al-k">飲み合わせ<\/span> 「ワーファリン錠1mg 1錠 朝食後」と/.test(lrow), lrow);
-    t('印の無い行の知らせの欄は空', rows.split('<tr').filter((r) => /<td>/.test(r) && r.indexOf(L) < 0).every((r) => /<td><\/td><\/tr>$/.test(r.trim())), rows.slice(0, 600));
+    {
+      /* 反証レビュー 2026-12-14: 前の確かめは印の無い行が1つも無く、空の並びで合格していた。中止の行（印の無い行）を必ず1つ持つ材料で見る */
+      const S0 = 'ミホン散1g 1包 朝食後';
+      const h5 = rmHarness({ rows: [Object.assign({}, row, { med_before: A + '\n' + S0, med_after: A + '\n' + L })], current: A + '\n' + S0 + '\n' + W, alert: true, yj: true });
+      h5.click({ id: 'hvmOpen' }); await tick(); h5.click({ 'data-hvm-pick': VID }); await tick(12);
+      const r5 = h5.els.hvmRows.innerHTML.split('<tr').filter((r) => /<td>/.test(r));
+      const other = r5.filter((r) => r.indexOf(L) < 0);
+      t('印の無い行（中止の行）の知らせの欄は空で、印のある行だけに印が付く', other.length >= 1 && other.every((r) => /<td><\/td><\/tr>$/.test(r.trim())) && r5.some((r) => r.indexOf(L) >= 0 && /hvm-al-k/.test(r)), r5.join('|').slice(0, 900));
+    }
+    /* 反証レビュー 2026-12-14: 直し案で量だけ直すと文が変わり、行の横の印が消えていた。名前（規格の前まで）で当てる */
+    h.handlers.input({ target: { id: 'hvmAfter', value: A + '\n' + W + '\n' + 'ロキソニン錠60mg 2錠 毎食後' } });
+    const lrow2 = h.els.hvmRows.innerHTML.split('<tr').filter((r) => r.indexOf(L) >= 0)[0] || '';
+    t('直し案で量だけ直しても、候補の行の横の飲み合わせの印は残る', /hvm-al-k">飲み合わせ<\/span> 「ワーファリン錠1mg 1錠 朝食後」と/.test(lrow2), lrow2);
     h.handlers.input({ target: { id: 'hvmAfter', value: A + '\n' + W } });
     t('直し案を直すと行の横の印も同じ時に描き直す（直し案から消した行には付けない）', !/hvm-al-k/.test(h.els.hvmRows.innerHTML) && /<th>知らせ<\/th>/.test(h.els.hvmRows.innerHTML), h.els.hvmRows.innerHTML.slice(0, 400));
     const X = 'ロキソニン<img src=x onerror=alert(1)>錠 1錠';
     const h2 = rmHarness({ rows: [Object.assign({}, row, { med_after: A + '\n' + X })], current: A + '\n' + W, alert: true, yj: true });
     h2.click({ id: 'hvmOpen' }); await tick(); h2.click({ 'data-hvm-pick': VID }); await tick(12);
     t('行の横の印に危ない文字をそのまま入れない（esc を通る）', !/<img/.test(h2.els.hvmBody.innerHTML) && /&lt;img/.test(h2.els.hvmBody.innerHTML));
+    {
+      /* 反証レビュー 2026-12-14: 上は危ない文字が行の文の側にあり、行の横の印（相手の薬）の esc を外しても合格していた。相手の薬の側に入れて、行の横の欄そのものを見る */
+      const WX = 'ワーファリン錠1mg 1錠 朝食後<img src=x onerror=alert(1)>';
+      const h6 = rmHarness({ rows: [Object.assign({}, row)], current: A + '\n' + WX, alert: true, yj: true });
+      h6.click({ id: 'hvmOpen' }); await tick(); h6.click({ 'data-hvm-pick': VID }); await tick(12);
+      const c6 = (h6.els.hvmRows.innerHTML.split('<tr').filter((r) => r.indexOf(L) >= 0)[0] || '').split('<td>').pop();
+      t('行の横の印の相手の薬も esc を通る（危ない文字を欄にそのまま入れない）', /hvm-al-k/.test(c6) && /&lt;img/.test(c6) && !/<img/.test(c6), c6);
+    }
     const h3 = rmHarness({ rows: [Object.assign({}, row)], current: A + '\n' + W });
     h3.click({ id: 'hvmOpen' }); await tick(); h3.click({ 'data-hvm-pick': VID }); await tick(12);
     t('印の部品が無い時も表は出て、知らせの欄は空・反映のボタンは残る', /<th>知らせ<\/th>/.test(h3.els.hvmBody.innerHTML) && !/hvm-al-k/.test(h3.els.hvmBody.innerHTML.split('hvmRows')[1] || '') && /data-hvm="apply">/.test(h3.els.hvmBody.innerHTML));

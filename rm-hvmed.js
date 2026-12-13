@@ -316,17 +316,31 @@
     return d >= 3 ? '⚠ ' + d + '日（3日以上）' : d + '日';
   }
   /* 候補の行の横に出す知らせの印（2026-12-14 本人指示「注意の表に当たる組み合わせは候補の横に出す」）。
-     印の箱（marksOf）と同じ結果を、受診後の行（to）か相手の行（other）の文が同じ行に当てる。印は知らせだけで、直し案・送る中身には触れない */
+     印の箱（marksOf）と同じ結果を、受診後の行（to）か相手の行（other）の文が同じ行に当てる。直し案で量などを直した行は文が変わるので、
+     文が同じ行が無い時は薬の名前（規格の前まで・hv-med-alert.js の nameOf と baseOf）で当てる。印は知らせだけで、直し案・送る中身には触れない */
   function lineKey(l) { return String(l == null ? '' : l).replace(/[\s\u3000]+/g, ' ').trim(); }
+  function nameKey(l) {
+    if (!AL || typeof AL.nameOf !== 'function' || typeof AL.baseOf !== 'function') return '';
+    var n = ''; try { n = AL.baseOf(lineKey(AL.nameOf(l))); } catch (e) { n = ''; }
+    return lineKey(n);
+  }
+  /* その印の中で、この行に当たる側（'line'・'other'）。当たらなければ '' */
+  function sideOf(m, row) {
+    var k = lineKey(row && row.to); if (!k) return '';
+    if (lineKey(m.line) === k) return 'line';
+    if (m.other && lineKey(m.other) === k) return 'other';
+    var nk = nameKey(row.to); if (!nk) return '';
+    if (nameKey(m.line) === nk) return 'line';
+    if (m.other && nameKey(m.other) === nk) return 'other';
+    return '';
+  }
   function rowMarks(marks, row) {
-    var k = lineKey(row && row.to); if (!k) return [];
-    return marks.filter(function (m) { return lineKey(m.line) === k || (m.other && lineKey(m.other) === k); });
+    return marks.filter(function (m) { return sideOf(m, row) !== ''; });
   }
   function rowMarkHtml(ms, row) {
     if (!ms.length) return '';
-    var k = lineKey(row.to);
     return ms.map(function (m) {
-      var o = lineKey(m.line) === k ? m.other : m.line;
+      var o = sideOf(m, row) === 'line' ? m.other : m.line;
       return '<span class="hvm-al-k">' + esc(AL && AL.KIND ? (AL.KIND[m.kind] || '') : '') + '</span>' + (o ? ' 「' + esc(o) + '」と' : '');
     }).join('<br>');
   }
