@@ -107,7 +107,8 @@ t('ページのどこにも端末の保存領域への直接の書き込み（se
   t('ページが端末に書く道は SUMenu.setBall と SUMenu.bumpFreq の1か所ずつだけ（よく使うは 2026-12-08 本人指示）', (HTML.match(/SUMenu\.setBall\(/g) || []).length === 1 && (HTML.match(/SUMenu\.bumpFreq\(/g) || []).length === 1, [(HTML.match(/SUMenu\.setBall\(/g) || []).length, (HTML.match(/SUMenu\.bumpFreq\(/g) || []).length]);
   t("su-menu.js の毬の柄の鍵は su_menu_ball・値は 'fuji'・'kiku'・'asanoha' だけ", /var BALL_KEY = 'su_menu_ball';/.test(SM) && /var BALLS = \['fuji', 'kiku', 'asanoha'\];/.test(SM), '');
   const writes = SM.match(/localStorage\.(setItem|removeItem)\(([A-Z_]+)/g) || [];
-  t('su-menu.js が書く鍵は控え（CACHE_KEY）と毬の柄（BALL_KEY）とよく使うの回数（FREQ_KEY）だけ', writes.length > 0 && writes.every(w => /\((CACHE_KEY|BALL_KEY|FREQ_KEY)$/.test(w)), writes);
+  t('su-menu.js が書く鍵は控え（CACHE_KEY）と毬の柄（BALL_KEY）とよく使うの回数（FREQ_KEY）と今日やることの札の回数（TODAY_KEY・2026-12-12）だけ', writes.length > 0 && writes.every(w => /\((CACHE_KEY|BALL_KEY|FREQ_KEY|TODAY_KEY)$/.test(w)), writes);
+  { const tb = SM.slice(SM.indexOf('function bumpToday('), SM.indexOf('function todayRates(')); t('今日やることの札の回数の鍵を書くのは bumpToday の中だけで、鍵は su_menu_today', /var TODAY_KEY = 'su_menu_today';/.test(SM) && /localStorage\.setItem\(TODAY_KEY/.test(tb) && !/localStorage\.(setItem|removeItem)\(TODAY_KEY/.test(SM.replace(tb, '')), ''); }
   const fb = SM.slice(SM.indexOf('function bumpFreq'), SM.indexOf('\n  }\n', SM.indexOf('function bumpFreq')));
   t('よく使うの回数の鍵を書くのは bumpFreq の中だけで、鍵は su_menu_freq', /var FREQ_KEY = 'su_menu_freq';/.test(SM) && /localStorage\.setItem\(FREQ_KEY/.test(fb)
     && !/localStorage\.(setItem|removeItem)\(FREQ_KEY/.test(SM.replace(fb, '')), '');

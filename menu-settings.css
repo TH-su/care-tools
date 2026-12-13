@@ -77,3 +77,11 @@
   .sticky-acts .acts { margin-top: 8px; gap: 8px; flex-wrap: nowrap; }
   .sticky-acts .btn { min-height: 44px; padding: 6px 10px; font-size: 0.9375rem; flex: 1; }
 }
+/* 今日やることの札の押された割合（2026-12-12 本人指示・画面だけ） */
+.ms-td-h { margin: 12px 0 4px; font-size: 1rem; font-weight: 700; }
+.ms-td { border-collapse: collapse; width: 100%; max-width: 640px; font-size: 0.9375rem; }
+.ms-td th, .ms-td td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--g3); }
+.ms-td th { font-weight: 700; color: var(--g7); }
+.ms-td td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.ms-td td.low { color: var(--due-tx, #b3261e); font-weight: 700; }
+@media print { #tdlow-card { display: none !important; } }
