@@ -856,7 +856,7 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     const due = (L) => { const v = L.ls.getItem('eql_menu_due'); return v == null ? null : JSON.parse(v); };
     const L = await opened();
     t('読めた時: 件数と数えた日だけを残す（a1 は 2026-11-03 が期限＝30日以内1）',
-      JSON.stringify(due(L)) === JSON.stringify({ v: 1, at: '2026-11-03', eq: true, overdue: 0, soon: 1, legal: 0, find: 0, findOver: 0 }), due(L));
+      JSON.stringify(due(L)) === JSON.stringify({ v: 1, at: '2026-11-03', eq: true, overdue: 0, soon: 1, legal: 0, find: 0, findOver: 0, fdue: [] }), due(L));
     t('残す中身に設備名・場所・業者を入れない', !L.writes.some((w) => w[1] === 'eql_menu_due' && /架空|room:|v1|a1/.test(w[2] || '')), L.writes);
     const n0 = L.writes.filter((w) => w[1] === 'eql_menu_due').length;
     L.ctx.setTab_('cost'); L.ctx.setTab_('map');
@@ -872,7 +872,7 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     const store = {};
     const S2 = await opened({ rpc: { eq_list: okList({ fields: baseData().fields.concat([LEG]) }), eq_save_asset: saver(store) } });
     const ok = await S2.ctx.saveRow_('asset', { kind: 'facility', place_key: 'room:102', category: 'fire', name: '架空消火器', status: 'active', next_due: '2026-10-01', extra: { fl: '法定' } }, null, []); await settle();
-    t('保存の後に数え直す: 法定の印の設備の期限切れが「法定の期限切れ」に入る', ok === true && JSON.stringify(due(S2)) === JSON.stringify({ v: 1, at: '2026-11-03', eq: true, overdue: 1, soon: 1, legal: 1, find: 0, findOver: 0 }), due(S2));
+    t('保存の後に数え直す: 法定の印の設備の期限切れが「法定の期限切れ」に入る', ok === true && JSON.stringify(due(S2)) === JSON.stringify({ v: 1, at: '2026-11-03', eq: true, overdue: 1, soon: 1, legal: 1, find: 0, findOver: 0, fdue: [] }), due(S2));
     S2.ctx.openAsset_(null, 'room:101');
     const adlg = S2.els['e-dlg'].innerHTML;
     S2.el('a-name').value = '架空照明'; S2.el('a-category').value = 'electric'; S2.el('a-place').value = 'room:101'; S2.el('a-kind').value = 'facility'; S2.el('a-status').value = 'active';
@@ -881,7 +881,7 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     t('法定の項目は初め「（選ばない）」で、触らずに保存しても法定の印は付かない', /<select id="fx-1"><option value="" selected="">（選ばない）<\/option>/.test(adlg) && okN === true && sN && !Object.prototype.hasOwnProperty.call(sN.args.p_row.extra, 'fl'), sN && sN.args.p_row.extra);
     const id = S2.ctx.data.assets.find((x) => x.name === '架空消火器').id;
     await S2.ctx.saveRow_('asset', Object.assign({}, S2.ctx.data.assets.find((x) => x.id === id), { next_due: '2027-04-01' }), 1, []); await settle();
-    t('直した後は札の件数も減る（0件の項目は 0 のまま書く）', JSON.stringify(due(S2)) === JSON.stringify({ v: 1, at: '2026-11-03', eq: true, overdue: 0, soon: 1, legal: 0, find: 0, findOver: 0 }), due(S2));
+    t('直した後は札の件数も減る（0件の項目は 0 のまま書く）', JSON.stringify(due(S2)) === JSON.stringify({ v: 1, at: '2026-11-03', eq: true, overdue: 0, soon: 1, legal: 0, find: 0, findOver: 0, fdue: [] }), due(S2));
     L.ctx.setTab_('fields'); L.ctx.act_('ftarget', { getAttribute: (k) => (k === 'data-target' ? 'asset' : null) });
     let h = L.els['p-fields'].innerHTML;
     t('項目の設定（設備に付ける項目）: 「法定」の印の案内と「「法定」の印の項目を足す」を出す', /法定点検のある設備は、選択肢の項目で「法定」を選ぶと/.test(h) && /data-act="field-legal"/.test(h), h.slice(0, 600));
@@ -1298,7 +1298,7 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     const se = L.rpcs('eq_save_event')[0];
     t('保存: 指摘の5つを共通 DB の形で送る（語は一覧の並び・直した日は空）', ok === true && se && se.args.p_row.finding === true && se.args.p_row.finding_tags.join() === 'repair,wear'
       && se.args.p_row.finding_note === '架空の指摘の中身' && se.args.p_row.fix_due === '2026-11-01' && se.args.p_row.fixed_on === null, se && se.args.p_row);
-    t('札の控え: 指摘の残り1・直す期限切れ1（件数だけ・設備名や中身は入れない）', due(L) && due(L).find === 1 && due(L).findOver === 1 && !/架空|repair|room:/.test(L.ls.getItem('eql_menu_due')), due(L));
+    t('札の控え: 指摘の残り1・直す期限切れ1（件数だけ・設備名や中身は入れない）', due(L) && due(L).find === 1 && due(L).findOver === 1 && JSON.stringify(due(L).fdue) === '["2026-11-01"]' && !/架空|repair|room:/.test(L.ls.getItem('eql_menu_due')), due(L));
     L.ctx.setTab_('sched'); await settle();
     let sc = L.els['p-sched'].innerHTML;
     t('予定のタブ: 「指摘が残っている設備：1（うち直す期限切れ 1）」と表・記録を開くボタン',

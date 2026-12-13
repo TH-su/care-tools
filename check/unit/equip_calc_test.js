@@ -289,13 +289,13 @@ group('メニューの札の件数と「法定」の印（2026-11-13 代表者�
   ];
   const m = C.menuDueSummary(A, E, F, D);
   t('件数: 期限切れ3（a1・a7・設備に付かない予定）・30日以内2（a3・a4）・法定の期限切れ2（a1・a7）',
-    JSON.stringify(m) === JSON.stringify({ v: 1, at: D, eq: true, overdue: 3, soon: 2, legal: 2, find: 0, findOver: 0 }), m);
-  t('件数と数えた日だけ（設備名・場所・番号は入れない）', Object.keys(m).sort().join() === 'at,eq,find,findOver,legal,overdue,soon,v');
+    JSON.stringify(m) === JSON.stringify({ v: 1, at: D, eq: true, overdue: 3, soon: 2, legal: 2, find: 0, findOver: 0, fdue: [] }), m);
+  t('件数と数えた日・直す期限の日付だけ（設備名・場所・番号は入れない）', Object.keys(m).sort().join() === 'at,eq,fdue,find,findOver,legal,overdue,soon,v' && m.fdue.every((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)));
   t('予定の一覧（schedule）の期限の判定と同じ数', (() => { const sc = C.schedule(A, E, D); return sc.filter((x) => x.status === 'overdue').length === m.overdue && sc.filter((x) => x.status === 'soon').length === m.soon; })());
   t('使わないにした法定の項目の値は法定に数えない', C.menuDueSummary([{ id: 'b1', status: 'active', next_due: '2026-11-01', extra: { fo: '法定' } }], [], F, D).legal === 0);
-  t('設備が無い時は全部0件', JSON.stringify(C.menuDueSummary([], [], F, D)) === JSON.stringify({ v: 1, at: D, eq: true, overdue: 0, soon: 0, legal: 0, find: 0, findOver: 0 }));
+  t('設備が無い時は全部0件', JSON.stringify(C.menuDueSummary([], [], F, D)) === JSON.stringify({ v: 1, at: D, eq: true, overdue: 0, soon: 0, legal: 0, find: 0, findOver: 0, fdue: [] }));
   t('今日の日付が 年-月-日 でなければ null（実際の今日に落とさない）', C.menuDueSummary(A, E, F, '') === null && C.menuDueSummary(A, E, F, '2026-02-30') === null && C.menuDueSummary(A, E, F) === null);
-  t('壊れた入力でも落ちない', JSON.stringify(C.menuDueSummary(null, null, null, D)) === JSON.stringify({ v: 1, at: D, eq: true, overdue: 0, soon: 0, legal: 0, find: 0, findOver: 0 }));
+  t('壊れた入力でも落ちない', JSON.stringify(C.menuDueSummary(null, null, null, D)) === JSON.stringify({ v: 1, at: D, eq: true, overdue: 0, soon: 0, legal: 0, find: 0, findOver: 0, fdue: [] }));
 }
 
 group('添付の判定・縮める大きさ・一覧の数・いまの状況（2026-12-06 本人指示）');
@@ -457,7 +457,13 @@ group('点検の指摘（2026-12-13 本人指示・共通 DB 0211）');
     && f1.value.fix_due === '2026-12-31' && f1.value.fixed_on === null, f1);
   t('指摘あり・中身なしは止める', C.findingFromForm({ has: 'yes', tags: [], note: '  ' }, 'inspection').errors.length === 1);
   { const fk = C.findingFromForm({ has: 'yes', tags: ['oldword', 'nope'], keep: ['oldword'], note: '' }, 'inspection');
-    t('前の記録の今の一覧に無い語（keep）は残す・keep に無い知らない語は落とす・それだけでも中身ありとする', fk.errors.length === 0 && fk.value.finding_tags.join() === 'oldword', fk); }
+    { const as = [{ id: 'a1', name: '甲' }, { id: 'a2', name: '乙' }];
+    const iv = (id, asset, fix_due, extra) => Object.assign({ id, asset_id: asset, place_key: 'room:101', etype: 'inspection', handled_on: '2026-10-01', finding: true, finding_tags: ['repair'], fix_due }, extra || {});
+    const m2 = C.menuDueSummary(as, [iv('f1', 'a1', '2026-11-20'), iv('f2', 'a1', '2026-11-01'), iv('f3', 'a2', null), iv('f4', 'a2', '2026-10-01', { fixed_on: '2026-10-05' })], [], '2026-11-03');
+    const m3 = C.menuDueSummary(as, [iv('f1', 'a1', '0026-12-01'), iv('f3', 'a2', '2026-12-20')], [], '2026-11-03');
+    t('札の控えの fdue: 年を2桁で打った期限（0026）がある時は fdue を書かず、数えた日の findOver に任せる（メニューの札を消さない）', m3.find === 2 && m3.findOver === 1 && !('fdue' in m3), m3);
+    t('札の控えの fdue: 残っている指摘の直す期限の日付だけ（設備ごとにいちばん早い日・期限なしと直した分は入れない・日付の順）', m2.find === 2 && m2.findOver === 1 && JSON.stringify(m2.fdue) === JSON.stringify(['2026-11-01']), m2); }
+  t('前の記録の今の一覧に無い語（keep）は残す・keep に無い知らない語は落とす・それだけでも中身ありとする', fk.errors.length === 0 && fk.value.finding_tags.join() === 'oldword', fk); }
   t('自由記載 1001 文字は止める・日付でない期限は止める', C.findingFromForm({ has: 'yes', note: 'あ'.repeat(1001) }, 'inspection').errors.length === 1
     && C.findingFromForm({ has: 'yes', tags: ['repair'], fix_due: '2026-02-30' }, 'inspection').errors.length === 1);
   const f2 = C.findingFromForm({ has: 'no', tags: ['repair'], note: 'x', fix_due: '2026-12-31' }, 'inspection');

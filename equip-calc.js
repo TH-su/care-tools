@@ -255,6 +255,11 @@
     var fd = openFindings(assets, events, today);
     /* find＝指摘が残っている設備の数・findOver＝そのうち直す期限を過ぎた数（2026-12-13 本人指示・鍵の無い前の控えはメニューが今までどおり読む） */
     var out = { v: 1, at: today, eq: true, overdue: 0, soon: 0, legal: 0, find: fd.open, findOver: fd.over };
+    /* fdue＝残っている指摘の直す期限の日付だけ（設備ごとにいちばん早い日・期限の無い分は入れない・500件まで）。
+       メニューが今日の日付で数え直し、画面を開いた後に期限が過ぎても赤の札にする（設備名・場所は入れない・2026-12-13 本人指示） */
+    /* 年が 1000〜9999 でない日付（年を2桁で打った 0026 など）がある時は、メニューの日付の読み方で読めず札が全部消えるので、fdue を書かずに findOver に任せる */
+    var fdue = fd.items.map(function (u) { return u.due; }).filter(isDate).sort();
+    if (fdue.length <= 500 && fdue.every(function (x) { return /^[1-9]\d{3}-/.test(x); })) out.fdue = fdue;
     schedule(assets, events, today).forEach(function (x) {
       if (x.status === 'overdue') {
         out.overdue++;

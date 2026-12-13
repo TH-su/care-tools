@@ -177,6 +177,13 @@ t('設備の指摘: 0件は書かない・鍵の無い前の控えは今まで�
 t('設備の指摘: 形の違う数・片方だけ・期限切れが残りより多い控えは出さない（どちらの札も）',
   [{ find: 1 }, { findOver: 0 }, { find: 1, findOver: 2 }, { find: '1', findOver: 0 }, { find: 1.5, findOver: 0 }, { find: -1, findOver: 0 }, { find: 1, findOver: null }]
     .every((o) => dueText(eq(o), TODAY) === '' && dueLegal(eq(o), TODAY) === ''), '');
+t('設備の指摘 fdue: 今日の日付で直す期限切れを数え直す（数えた日より後に過ぎた分も赤の札に・今日が期限の日はまだ）',
+  dueLegal(eq({ legal: 0, find: 3, findOver: 0, fdue: ['2026-10-20', '2026-10-23', '2026-10-24'] }), TODAY) === '直す期限切れの指摘2'
+  && dueLegal(eq({ legal: 0, find: 2, findOver: 2, fdue: ['2026-10-24', '2026-11-30'] }), TODAY) === ''
+  && dueText(eq({ find: 3, findOver: 0, fdue: ['2026-10-20'] }), TODAY) === '期限切れ2・30日以内3・指摘の残り3（10/24時点）', dueLegal(eq({ legal: 0, find: 3, findOver: 0, fdue: ['2026-10-20', '2026-10-23', '2026-10-24'] }), TODAY));
+t('設備の指摘 fdue: 形が違う（配列でない・日付でない・残りの数より多い）時は全部出さない',
+  [{ find: 1, findOver: 0, fdue: '2026-10-01' }, { find: 1, findOver: 0, fdue: ['10/01'] }, { find: 1, findOver: 0, fdue: [1] }, { find: 1, findOver: 0, fdue: ['2026-10-01', '2026-10-02'] }]
+    .every((o) => dueText(eq(o), TODAY) === '' && dueLegal(eq(o), TODAY) === ''), '');
 t('設備の指摘: 数えた日が今日より先なら出さない', dueText(eq({ at: '2026-10-25', find: 1, findOver: 1 }), TODAY) === '' && dueLegal(eq({ at: '2026-10-25', find: 1, findOver: 1 }), TODAY) === '', '');
 /* 薬情の見直しの期限切れ（2026-11-13 代表者の決定）: 控えは v:2 で overdue（review の内数）を持つ。赤の札「期限切れn」は管理者だけ。v:1 の控えも読む */
 const rv2 = (o) => J(Object.assign({ v: 2, at: '2026-10-24', admin: true, review: 3, overdue: 1 }, o));
