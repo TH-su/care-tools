@@ -193,6 +193,14 @@ async function main() {
     t('入力欄が無い画面は部品に確かめがあっても対象外のまま', item(C.scorePage('kakuu-page.html', '<html><body><p>架空</p></body></html>', { scripts: { 'kakuu-page.js': 'addEventListener("beforeunload",f)' } }), 'leave').status === '対象外');
     t('isOwnScript: 画面名.js・画面名-○○.js（?v= つき・フォルダつき）だけ', C.isOwnScript('a-b.html', 'a-b.js') && C.isOwnScript('a-b.html', './a-b-c.js?v=2026-01-01')
       && !C.isOwnScript('a-b.html', 'a-bc.js') && !C.isOwnScript('a-b.html', 'su-a-b.js') && !C.isOwnScript('a-b.html', 'a-b.css') && !C.isOwnScript('', 'a.js'));
+    /* 2026-12-13: 画面の頭の <style> をその画面の CSS へ一字一句そのまま移しても、16進色の数が見かけだけ動かない */
+    t('isOwnCss: 画面名.css・画面名-○○.css（?v= つき）だけ。共通の su-*.css・ほかの画面の CSS・.js は入れない', C.isOwnCss('a-b.html', 'a-b.css?v=2026-12-13') && C.isOwnCss('a-b.html', 'a-b-print.css')
+      && !C.isOwnCss('a-b.html', 'a-bc.css') && !C.isOwnCss('a-b.html', 'su-theme.css') && !C.isOwnCss('a-b.html', 'a-b.js') && !C.isOwnCss('', 'a.css'));
+    const styled = '<html><head><style>.x{color:#123456}.y{background:#abcdef}</style></head><body><p>架空</p></body></html>';
+    const moved = '<html><head><link rel="stylesheet" href="kakuu-page.css?v=1"></head><body><p>架空</p></body></html>';
+    const hx = (html, css) => item(C.scorePage('kakuu-page.html', html, { css }), 'hex').detail;
+    t('16進色: 画面の <style> を画面の CSS へ移しても同じ数', hx(styled, {}) === '2件' && hx(moved, { 'kakuu-page.css': '.x{color:#123456}.y{background:#abcdef}' }) === '2件', [hx(styled, {}), hx(moved, { 'kakuu-page.css': '.x{color:#123456}.y{background:#abcdef}' })]);
+    t('16進色: 共通の CSS（su-*.css）の中は今までどおり数えない', hx(moved, { 'su-theme.css': '.x{color:#123456}' }) === '0件');
   }
 
   group('8. 英語の例外文: 出していない・日本語と確かめられる所は数えず、本物の英語は数える（2026-11-12 直し）');

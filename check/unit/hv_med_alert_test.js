@@ -125,7 +125,10 @@ group('4. 新しく入る行・知らせだけ');
   const code = fs.readFileSync(path.join(ROOT, 'hv-med-alert.js'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   t('通信・端末への保存・console を使わない', !/localStorage|sessionStorage|indexedDB|fetch\(|XMLHttpRequest|console\./.test(code));
   const RMH = fs.readFileSync(path.join(ROOT, 'resident-master.html'), 'utf8');
-  t('入居者マスタは hv-med-alert.js を rm-hvmed.js の前に読む', RMH.indexOf('src="hv-med-alert.js') > 0 && RMH.indexOf('src="hv-med-alert.js') < RMH.indexOf('src="rm-hvmed.js'));
+  /* 2026-12-13 から入居者マスタは窓の部品をボタンを押した時に読む（rm-lazy.js の FILES）。先に読む部品（deps）を読み終えてから窓の部品（main）を読む */
+  const LZ = fs.readFileSync(path.join(ROOT, 'rm-lazy.js'), 'utf8');
+  const hvLine = (/hvmed: \{ deps: \[([^\]]*)\], main: '([^']*)'/.exec(LZ) || []);
+  t('入居者マスタは hv-med-alert.js を rm-hvmed.js の前に読む（rm-lazy.js の先に読む部品）', RMH.indexOf('src="rm-lazy.js') > 0 && /'hv-med-alert\.js\?v=/.test(hvLine[1] || '') && /^rm-hvmed\.js\?v=/.test(hvLine[2] || ''), hvLine[0]);
   t('公開の許可（.gitignore）', /^!\/hv-med-alert\.js$/m.test(fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8')));
 }
 

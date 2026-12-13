@@ -9,13 +9,15 @@
  *  - 反映した・見送ったは共通 DB に残す（反映した人・時刻はログインで DB が決める）。見比べた版と違えば決めない
  *  - 事務所PCで事務所・管理者としてログインしている時だけ出す。現場の端末では読まない・出さない
  *  - 読んだ候補・家族の欄はメモリだけ（端末に残さない）。端末の用途が変わった時（devGen）は捨てる
+ * 入口のボタンと反映待ちの件数は rm-lazy.js が最初から持ち、この部品はボタンを押した時に rm-lazy.js が読む（2026-12-13・開いた直後を軽くするため）。
  * 入居者マスタの画面の部品（resident-master-*.js）の名前（$・esc・devGen・apiGet・apiPostRaw・msAuthLoad_・mcHasLogin_・navEnter・navLeave・famCmp_・
  * refreshRoster・openResident・curResident）を使う。最後の部品（resident-master-boot.js）の後に読む。
  */
 (function () {
   'use strict';
+  if (window.RmLazy && window.RmLazy.has && window.RmLazy.has('genofam')) return;   // 2回目に動いた時は何もしない（受け口を2組付けない）
   var C = window.GenoFamCalc;
-  var st = null, gen = 0, countGen = 0, opener = null;
+  var st = null, gen = 0, opener = null;
   var SKIP_WHY = ['ご家族に確かめた結果、直さない', '家族構成図の書き間違い', 'ほかの記録で直し済み', 'そのほか'];
 
   function el(id) { return document.getElementById(id); }
@@ -35,30 +37,12 @@
     try { if (window.SUErrors && typeof window.SUErrors.note === 'function') window.SUErrors.note('家族構成図からの直しの候補: ' + where, e && e.message || e); } catch (x) { /* 記録できなくても止めない */ }
   }
 
-  /* ── 入口のボタン（事務所・管理者としてログインした事務所PCで、反映待ちがある時だけ） ── */
-  function hideBtn() { var b = el('gfmOpen'); if (b) b.hidden = true; }
-  function gate() {
-    hideBtn();
-    if (!C || !live() || typeof mcHasLogin_ !== 'function' || !mcHasLogin_() || typeof Promise === 'undefined') { purge(); return; }
-    var dg = devGen, my = ++countGen;
-    msAuthLoad_().then(function () { return window.SUAuth.check(); }).then(function (s) {
-      if (dg !== devGen || my !== countGen || !live()) return;
-      if (!(s && s.status === window.SUAuth.STATUS.OK && (s.role === 'admin' || s.role === 'office'))) { purge(); return; }
-      return rpc('geno_fam_list', { p_resident: null }).then(function (d) {
-        if (dg !== devGen || my !== countGen || !live() || !d || d.ok !== true) return;
-        paintBtn((Array.isArray(d.rows) ? d.rows : []).length);
-      });
-    }).catch(function () { /* 聞けない・共通 DB にまだ無い時は出さない */ });
-  }
-  function paintBtn(n) {
-    var b = el('gfmOpen'); if (!b) return;
-    b.textContent = '👪 家族構成図からの直しの候補' + (n ? '（反映待ち ' + n + '）' : '');
-    b.hidden = !n && !(el('mGenoFam') && el('mGenoFam').classList.contains('on'));
-  }
-  function purge() {
-    gen++; countGen++; st = null;
-    try { var m = el('mGenoFam'); if (m) m.classList.remove('on'); var b = el('gfmBody'); if (b) b.innerHTML = ''; hideBtn(); } catch (e) { /* そのまま */ }
-  }
+  /* ── 入口のボタン（rm-lazy.js が最初から持つ・2026-12-13）。この部品は窓を開いた時に読まれる ── */
+  var F = window.RmGenoFam;
+  function gate() { if (F) F.gate(); }
+  function paintBtn(n) { if (F) F.paintBtn(n); }
+  /* 捨てる（窓を閉じる・ボタンを隠すのは入口の purge が行う） */
+  function purge() { gen++; st = null; }
 
   /* ── 窓 ── */
   function open() {
@@ -265,9 +249,8 @@
 
   /* ── つなぐ ── */
   document.addEventListener('click', function (ev) {
-    var t = ev.target && ev.target.closest ? ev.target.closest('#gfmOpen,#gfmClose,#gfmReload,[data-gfm],[data-gfm-pick]') : null;
+    var t = ev.target && ev.target.closest ? ev.target.closest('#gfmClose,#gfmReload,[data-gfm],[data-gfm-pick]') : null;
     if (!t) return;
-    if (t.id === 'gfmOpen') return open();
     if (t.id === 'gfmClose') return close(false);
     if (t.id === 'gfmReload') { if (st && !(st.cur && st.cur.writing)) { st.cur = null; st.msg = ''; load(); } return; }
     if (t.hasAttribute('data-gfm-pick')) return pick(t.getAttribute('data-gfm-pick'));
@@ -295,5 +278,5 @@
     if (t.id === 'gfmWhyMore') st.cur.whyMore = String(t.value || '');
   });
 
-  window.RmGenoFam = { gate: gate, purge: purge, isOpen: function () { var m = el('mGenoFam'); return !!(m && m.classList.contains('on')); }, close: close };
+  if (window.RmLazy) window.RmLazy.mount('genofam', { open: open, close: close, purge: purge });
 })();
