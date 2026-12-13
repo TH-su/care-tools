@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-eCANGHrXVV5F9xvTHDHbVuFMjciGV3CzRWWIJMXxdyA=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-Q6Z+fZv34FezA0hv2GK99mQlKr9lIB2JtrlrQrAO+H4=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <!-- 検索エンジンにこのページと配下ツールを辿らせない。
@@ -52,6 +52,7 @@
 <link rel="preload" as="script" href="su-health-badge.js?v=2026-11-14">
 <link rel="preload" as="script" href="patch-due-calc.js?v=2026-12-12">
 <link rel="preload" as="script" href="su-patch-due-badge.js?v=2026-12-12">
+<link rel="preload" as="script" href="su-cs-health-auto.js?v=2026-12-13">
 <link rel="preload" as="script" href="su-device-role.js?v=2026-11-08">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
@@ -75,6 +76,9 @@
 <!-- 貼り薬カレンダーの予定日を過ぎても印の無い方の人数の札（2026-12-12 本人指示・統合 0205 の patch_due_count・人数と日付だけ・現場の端末にも出す） -->
 <script src="patch-due-calc.js?v=2026-12-12"></script>
 <script src="su-patch-due-badge.js?v=2026-12-12"></script>
+<!-- 接続設定の「接続を確かめる」を、事務所の端末でその日最初にメニューを開いた時に1回だけ、接続設定を隠したフレームで開いて回す（2026-12-13 本人指示）。
+     この部品は通信せず端末にも書かない（確かめと控え cs_health_log は接続設定の画面が行う）。読めなくてもメニューは動く -->
+<script src="su-cs-health-auto.js?v=2026-12-13"></script>
 <!-- 端末の用途を、管理者が「アプリの使える人」の「端末の用途」で決めたとおりに受け取る（2026-11-08 代表者の決定 段3 案A・統合 0081）。
      スイッチ device_role が入の時だけ動く。送るのは意味のない乱数の印・今の用途・ログインの有無だけ。届いた用途が違えば
      su_device_role を書き換えてページを読み込み直す（書くのはこの部品だけ・このページは直接書かない）。読めなくてもメニューは動く -->
@@ -92,7 +96,7 @@
 <style>
 /* care-tools 共通の CSS 変数体系（各アプリと同じ見た目に揃える）。
    このページは氏名・記録を持たない。localStorage は読み取りのみ（端末用途 su_device_role・メニューの設定の控え su_menu_v1・
-   期限の件数の控え tp_menu_due・eql_menu_due・cm_menu_due・hv_menu_due・acc_menu_due・未送信の件数の控え unsent_menu_due・毬の柄 su_menu_ball・よく使うの回数 su_menu_freq）。毬の柄だけは、毬を押した時に su-menu.js の SUMenu.setBall が書く。
+   期限の件数の控え tp_menu_due・eql_menu_due・cm_menu_due・hv_menu_due・acc_menu_due・未送信の件数の控え unsent_menu_due・接続の確かめの控え cs_health_log と回し始めた時刻 cs_health_try（どちらも接続設定が書く）・毬の柄 su_menu_ball・よく使うの回数 su_menu_freq）。毬の柄だけは、毬を押した時に su-menu.js の SUMenu.setBall が書く。
    よく使うの回数（ボタンの鍵と回数だけ・送らない・2026-12-08 本人指示）だけは、タイルを押した時に su-menu.js の SUMenu.bumpFreq が書く。 */
 /* 現場端末では事務所専用のタイルを出さない（押してもブロック画面になるだけの行き止まりを作らない）。
    ★data-office-only を付ける条件＝リンク先が su_device_role==='field' で起動をブロックするタイル。
@@ -657,7 +661,9 @@ main {
      "href": "connection-settings.html",
      "ic": "🔌",
      "nm": "接続設定",
-     "note": "新しい端末のセットアップ"
+     "note": "新しい端末のセットアップ",
+     "due": "cs_health_log",
+     "_why": "due: 接続設定の「接続を確かめる」を事務所の端末で毎朝1回自動で回した結果（cs_health_log・日付・系統・結果の種類だけを7日分）の、いちばん新しい日に食い違い（つながらない・版が違う・読めない・書けない）があった系統の数の札。管理者のログインの時だけ出す（2026-12-13 本人指示・文は仮置き）。札を押すとタイルと同じく接続設定を開き、「接続を確かめる」の下に「この7日の確かめ」がある"
     }
    ],
    "officeOnly": true,
@@ -757,6 +763,7 @@ main {
     var mo = Number(m[2]), dd = Number(m[3]);
     if (mo < 1 || mo > 12 || dd < 1 || dd > 31) return '';
     var when = '（' + (m[1] !== tm[1] ? m[1] + '/' : '') + mo + '/' + dd + '時点）';
+    if (d.csh != null) return dueCsh(d, String(today), role, when);
     if (d.admin === true || d.review != null) {
       var rv = d.review;
       if (d.admin !== true || role !== 'admin' || typeof rv !== 'number' || !isFinite(rv) || rv < 0 || rv > 9999 || Math.floor(rv) !== rv) return '';
@@ -881,6 +888,36 @@ main {
     var t = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])), dt = new Date(t);
     if (dt.getUTCFullYear() !== Number(m[1]) || dt.getUTCMonth() !== Number(m[2]) - 1 || dt.getUTCDate() !== Number(m[3])) return null;
     return Math.round(t / 86400000);
+  }
+  /* 接続の確かめ（2026-12-13 本人指示・接続設定が書く cs_health_log）: {"v":1,"csh":true,"at":"YYYY-MM-DD","days":[{"d":"YYYY-MM-DD","r":{系統:[結果の種類…]}}…（7日まで）]}。
+     管理者の時だけ、at の日（7日より前なら出さない）の食い違い（reach・ver・read・write）のある系統の数を「接続の食い違いn系統」と書く。
+     系統・結果の種類は決まった値だけ（接続設定の CS_LOG_SYS・CS_LOG_KIND と同じ・試験で一致を確かめる）。形が1つでも違えば出さない */
+  var CSH_SYS = { ws:1, adm:1, tp:1, master:1, haiben:1, weight:1, msk:1, geno:1, analyzer:1, med:1, report:1 };
+  var CSH_KIND = { ok:1, unk:1, none:1, reach:1, ver:1, read:1, write:1 };
+  var CSH_NG = { reach:1, ver:1, read:1, write:1 };
+  function dueCsh(d, today, role, when) {
+    if (d.csh !== true || d.v !== 1 || role !== 'admin' || !Array.isArray(d.days) || !d.days.length || d.days.length > 7) return '';
+    var t = /^(\d{4})-(\d{2})-(\d{2})$/.exec(today);
+    if (!t) return '';
+    var from = new Date(Number(t[1]), Number(t[2]) - 1, Number(t[3]) - 6);
+    var fromYmd = from.getFullYear() + '-' + ('0' + (from.getMonth() + 1)).slice(-2) + '-' + ('0' + from.getDate()).slice(-2);
+    if (String(d.at) < fromYmd) return '';
+    var hit = null;
+    for (var i = 0; i < d.days.length; i++) {
+      var x = d.days[i];
+      if (!x || typeof x !== 'object' || typeof x.d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(x.d) || !x.r || typeof x.r !== 'object' || Array.isArray(x.r)) return '';
+      var ks = Object.keys(x.r);
+      for (var j = 0; j < ks.length; j++) {
+        var v = x.r[ks[j]];
+        if (!CSH_SYS[ks[j]] || !Array.isArray(v) || !v.length || v.length > 4) return '';
+        for (var q = 0; q < v.length; q++) if (typeof v[q] !== 'string' || !Object.prototype.hasOwnProperty.call(CSH_KIND, v[q])) return '';
+      }
+      if (x.d === d.at) hit = x;
+    }
+    if (!hit) return '';
+    var n = 0;
+    Object.keys(hit.r).forEach(function (k) { if (hit.r[k].some(function (q) { return CSH_NG[q]; })) n++; });
+    return n > 0 ? '接続の食い違い' + n + '系統' + when : '';
   }
   function dueNum(n) { return typeof n === 'number' && isFinite(n) && n >= 0 && n <= 9999 && Math.floor(n) === n; }
   /* 受診連絡の控えの形（next・tbl は任意。あれば形を確かめ、1つでも違えば札を全部出さない） */
@@ -1221,6 +1258,12 @@ main {
     pdApply();
     drawToday();
   }
+  /* 接続の確かめ（2026-12-13 本人指示・su-cs-health-auto.js）。ログインを確かめられた（ok）事務所・管理者の役割だけを覚え、
+     その日の分がまだ無ければ裏で1回回し、終わったら札だけ付け直す（refreshDue）。「戻る」で戻った時は、SUMenu.startSync がログインを確かめ直して ok の時に同じ道で呼ぶ */
+  var csAutoRole = null;
+  function csAutoTry() {
+    try { if (window.SUCsHealthAuto && csAutoRole) SUCsHealthAuto.maybe(csAutoRole, function () { refreshDue(); }); } catch (e2) { /* 回せなくてもメニューは動く */ }
+  }
   try {
     if (window.SUMenu) SUMenu.startSync(function (cfg, r) {
       role = r;
@@ -1232,6 +1275,8 @@ main {
       if (role === 'pending' && kind !== 'ok') { role = null; rebuild(null, null); }
       // ログアウトした後に「戻る」で戻った時（控えもログインの記録も消えていて onChange が呼ばれない）も、前の役割の並びを残さない
       else if (kind === 'out' && role !== null) { role = null; rebuild(null, null); }
+      /* 接続の確かめ（2026-12-13 本人指示・su-cs-health-auto.js）。ログインを確かめられた事務所・管理者の時だけ、その日の分がまだ無ければ裏で1回回し、終わったら札を付け直す */
+      if (kind === 'ok') { csAutoRole = role; csAutoTry(); } else if (kind === 'out') csAutoRole = null;
       if (kind === 'error' && role !== null) return;   // 確かめられない時は、出している控えの役割のまま
       drawRole(kind === 'error' ? 'unsure' : (role || 'none'), kind === 'ok' && info ? info.name : '');
       perfApply();
