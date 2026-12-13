@@ -2,14 +2,14 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-M4ng2ePu14RFnfyse9oCWXdtAsj8uwE8fvGT2fueYBc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+tZRfgDf2qOreecAr+kThF0HBazEmuYQobGs7jmiMec='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-app-gate.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-12">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
-<link rel="preload" as="script" href="equip-calc.js?v=2026-12-12">
+<link rel="preload" as="script" href="equip-calc.js?v=2026-12-13">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
@@ -29,7 +29,7 @@
 <script src="su-facility.js?v=2026-12-12"></script>
 <!-- 印刷の共通部品（点検・修繕の記録の紙・A4 横・2026-11-14 代表者の決定） -->
 <script src="su-print.js?v=2026-11-13"></script>
-<script src="equip-calc.js?v=2026-12-12"></script>
+<script src="equip-calc.js?v=2026-12-13"></script>
 <style>
 /* 設備・修繕の記録（2026-11-03 本人の決定）。色は採用管理と同じ濃さ（コントラスト7:1目標）。ライト固定。
    文字は 17px・押せる所は 44px 以上・フォーカスは 3px の枠。印刷は「対応の記録」の「一覧を印刷（A4 横）」で組む点検・修繕の記録の紙だけ（SUPrint・2026-11-14 代表者の決定）。ほかは画面と CSV だけ */
@@ -119,6 +119,10 @@ h3{font-size:1.0625rem; margin:14px 0 6px}
 .dt input{flex:1}
 .chk{display:flex; align-items:center; gap:8px; min-height:44px; font-weight:600; cursor:pointer}
 .chk input{width:24px; height:24px; flex:0 0 auto}
+/* 点検の指摘（2026-12-13 本人指示） */
+.fnd .fh,.fnd .ftags{display:flex; flex-wrap:wrap; gap:8px 16px}
+.fnd .lf{margin:0 0 8px}
+.fnd .rep{display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:4px 0 8px}
 
 /* ── 表 ── */
 .tbl{width:100%; border-collapse:collapse; background:#fff}
@@ -542,7 +546,7 @@ function setSync(t){var e=$('e-sync');if(e)e.textContent=t||''}
 function setMsg(t,kind){var e=$('e-msg');if(!e)return;e.className='msg'+(t?' '+(kind||'ng'):'');e.textContent=t||''}
 /* 黙って捨てると後で原因が追えない失敗だけを記録に残す（画面には出さない・su-errors の note） */
 /* 共通 DB が {ok:false,error} を返した時の言葉。直らない原因なので記録にも残す */
-var NG_TEXT={notfound:'この行は見つかりませんでした。画面を読み直してください。',noasset:'選んだ設備が見つかりませんでした。読み直してから選び直してください。',cancelled:'取り消した記録は直せません。',in_use:'使っている所があるので、この操作はできません。',badkey:'入力の項目が今の設定と合いません。読み直してください。',baddate:'廃棄日は 2000年1月1日〜今日の日付を入れてください。'};
+var NG_TEXT={notfound:'この行は見つかりませんでした。画面を読み直してください。',noasset:'選んだ設備が見つかりませんでした。読み直してから選び直してください。',cancelled:'取り消した記録は直せません。',in_use:'使っている所があるので、この操作はできません。',badkey:'入力の項目が今の設定と合いません。読み直してください。',badfinding:'指摘の欄の値を確かめてください（決まった語・自由記載は 1000 文字まで・日付の形）。',baddate:'廃棄日は 2000年1月1日〜今日の日付を入れてください。'};
 function ngAnswer_(where,d){
   var code=d&&typeof d.error==='string'?d.error:'';
   eqNote_(where,{message:'ok:false '+(code||'no-error')});
@@ -1004,6 +1008,7 @@ function schedDom_(){
   var list=all.filter(function(x){ return EquipCalc.matchSchedule(x,query,cx)&&(!dueOnly||x.status==='overdue'||x.status==='soon'); });
   var out=[h_('div',{'class':'ph'},h_('h2',null,'予定')),stateDom_(),h_('p',{'class':'hint'},'点検・清掃の周期と記録の次回予定日から出します。取り消した記録と廃棄した設備は出しません。')];
   if(dueOnly) out.push(h_('p',{'class':'msg warn',id:'s-due'},['期限切れ・30日以内の予定だけを出しています。 ',btn_('btn sm',{'data-act':'sched-all'},'全部の予定を出す')]));
+  out.push(findListDom_());
   if(!all.length) return out.concat(data.assets.length
     ?guide_('予定はまだありません。設備を開いて「直す」から「点検・清掃の周期（月）」か「次回予定日」を入れると、ここに並びます。',[btn_('btn pri',{'data-tab':'assets'},'設備の一覧を開く')])
     :guide_('予定はまだありません。先に設備を足し、点検・清掃の周期（月）か次回予定日を入れると、ここに並びます。',[btn_('btn pri',{'data-act':'asset-new',disabled:noW_()},'＋ 設備を足す')]));
@@ -1017,6 +1022,27 @@ function schedDom_(){
   out.push(h_('div',{'class':'tbl-wrap'},h_('table',{'class':'tbl'},[h_('caption',null,'日付の早い順（'+s_(list.length)+'件）'),
     h_('thead',null,h_('tr',null,[h_('th',{scope:'col'},'次回予定日'),h_('th',{scope:'col'},'期限'),h_('th',{scope:'col'},'場所'),h_('th',{scope:'col'},'設備'),h_('th',{scope:'col'},'操作')])),h_('tbody',null,body)])));
   return out;
+}
+
+/* 指摘が残っている設備（2026-12-13 本人指示）。数え方は EquipCalc.openFindings だけが決める（メニューの札・年間の計画と同じ）。
+   残りが無い時は何も出さない。探す（上部の検索）には合わせず、いつも全部を出す（数を札と食い違わせないため・仮置き） */
+function findListDom_(){
+  var fd=EquipCalc.openFindings(data.assets,data.events,today_(),{places:data.places});
+  if(!fd.open) return null;
+  var body=fd.items.map(function(u){
+    /* 期限切れの札の行は、期限切れの記録を開く（同じ設備に新しい期限内の指摘があっても） */
+    var e0=u.events.filter(function(x){ return x.state==='over'; })[0]||u.events[0], ev=e0?byId_(data.events,e0.event_id):null;
+    var tag=u.over?h_('span',{'class':'tag over'},'期限切れ'):h_('span',{'class':'tag soon'},'残り');
+    var what=u.events.map(function(x){ var e=byId_(data.events,x.event_id); return EquipCalc.findingLabel(e)||'（中身なし）'; }).join('／');
+    return h_('tr',{'class':u.over?'over':null},[td_('直す期限',s_(u.due||'決めていない')),td_('状態',tag),td_('場所',s_(placeName_(u.place_key))),
+      td_('設備',s_(u.asset_id!=null?assetName_(u.asset_id):'（場所の記録）')),td_('指摘',s_(what)+(u.events.length>1?'（'+u.events.length+'件）':'')),
+      td_('操作',ev?btn_('btn sm',{'data-act':'event-edit','data-id':s_(ev.id)},'点検の記録を開く'):'')]);
+  });
+  return h_('section',{'class':'fnd-list','aria-labelledby':'s-fnd-h'},[
+    h_('h3',{id:'s-fnd-h'},'指摘が残っている設備：'+fd.open+(fd.over?'（うち直す期限切れ '+fd.over+'）':'')),
+    h_('p',{'class':'hint'},'点検の記録で「指摘あり」にして、直した日がまだの物です。直したら、その点検の記録を開いて「直した日」を入れてください。'),
+    h_('div',{'class':'tbl-wrap'},h_('table',{'class':'tbl'},[h_('caption',null,'期限切れ → 直す期限の早い順（'+s_(fd.open)+'件）'),
+      h_('thead',null,h_('tr',null,['直す期限','状態','場所','設備','指摘','操作'].map(function(x){ return h_('th',{scope:'col'},x); }))),h_('tbody',null,body)]))]);
 }
 
 /* ── 費用（年度・事業所・種類・業者の合計・日付なし・CSV） ── */
@@ -1146,6 +1172,11 @@ function ypNotes_(P,cap){
   return out;
 }
 function ypLifeReady_(){ return keep.state==='ok'&&keep.lifeOk; }
+/* 指摘の残りの1句（2026-12-13 本人指示・画面と紙で同じ文・数は annualPlan の findings＝今日の時点・事業所の絞りに従う） */
+function ypFindText_(P){
+  var f=P&&P.findings; if(!f) return '';
+  return '指摘の残り '+s_(f.open)+'設備'+(f.over?'（うち直す期限切れ '+s_(f.over)+'）':'');
+}
 function ypDom_(){
   if(dbState==='ok'&&keep.state==='idle') loadKeep_();
   var P=ypCalc_(), ys=ypFyOptions_();
@@ -1155,7 +1186,8 @@ function ypDom_(){
     h_('div',{'class':'fi'},[h_('label',{'for':'yp-fy'},'年度'),h_('select',{id:'yp-fy','data-act-change':'yp-fy'},ys.map(function(y){ return opt_(String(y),y+'年度（'+y+'年4月〜'+(y+1)+'年3月）',String(ypFy)); }))]),
     h_('div',{'class':'fi'},[h_('label',{'for':'yp-kind'},'事業所'),h_('select',{id:'yp-kind','data-act-change':'yp-kind'},[opt_('','全部',ypKind)].concat(EquipCalc.OFFICE_KINDS.map(function(k){ return opt_(k.code,officeName_(k.code),ypKind); })))])]));
   if(!P) return out;
-  out.push(h_('p',{id:'yp-sum'},[h_('b',null,'見込み '+s_(yen_(P.total.est))),'・',h_('b',null,'実績 '+s_(yen_(P.total.act))),'（'+s_(P.total.actCount)+'件）・点検・清掃の予定 '+s_(P.total.plan)+'件・行った点検・清掃 '+s_(P.total.done)+'件']));
+  out.push(h_('p',{id:'yp-sum'},[h_('b',null,'見込み '+s_(yen_(P.total.est))),'・',h_('b',null,'実績 '+s_(yen_(P.total.act))),'（'+s_(P.total.actCount)+'件）・点検・清掃の予定 '+s_(P.total.plan)+'件・行った点検・清掃 '+s_(P.total.done)+'件・',
+    P.findings&&P.findings.over?h_('b',null,s_(ypFindText_(P))):s_(ypFindText_(P))]));
   out.push(h_('div',{'class':'tbl-wrap yp-wrap'},ypMonthTable_(P,true,'tbl yp-t')));
   ypNotes_(P).forEach(function(t){ out.push(h_('p',{'class':'msg warn'},s_(t))); });
   out.push(h_('h3',{id:'yp-renew-h'},'更新が近い設備'));
@@ -1173,7 +1205,7 @@ function ypPrintDom_(){
   var P=ypCalc_();
   if(!P) return h_('div',{'class':'ep'},h_('p',{'class':'ep-none'},'年度を選び直してください。'));
   var kids=[h_('div',{'class':'ep-h su-print-head-host'},[h_('span',{'class':'ep-title'},'設備の年間の計画'),h_('span',{'class':'su-print-head su-print-head-abs ep-fac','data-su-print-head':'name date'})]),
-    h_('p',{'class':'ep-cond'},s_(P.fy)+'年度（'+s_(P.start)+'〜'+s_(P.end)+'）　事業所：'+(ypKind?s_(officeName_(ypKind)):'全部')+'　見込み '+s_(yen_(P.total.est))+'・実績 '+s_(yen_(P.total.act))+'（'+s_(P.total.actCount)+'件）・税込')];
+    h_('p',{'class':'ep-cond'},s_(P.fy)+'年度（'+s_(P.start)+'〜'+s_(P.end)+'）　事業所：'+(ypKind?s_(officeName_(ypKind)):'全部')+'　見込み '+s_(yen_(P.total.est))+'・実績 '+s_(yen_(P.total.act))+'（'+s_(P.total.actCount)+'件）・税込　'+s_(ypFindText_(P)))];
   kids.push(ypMonthTable_(P,4,'ep-t yp-pt'));
   ypNotes_(P,8).forEach(function(t){ kids.push(h_('p',{'class':'yp-pn'},'※'+s_(t))); });
   if(ypLifeReady_()&&Object.keys(keep.life).length){
@@ -1861,6 +1893,7 @@ function openEvent_(id,key,assetId){
     dateDom_('v-done','完了日',r.done_on)]),
     h_('p',{'class':'msg',id:'d-warn',role:'status'}),
     fiDom_('v-content','内容',ta_({id:'v-content',maxlength:'2000'},r.body||'')),
+    findingDom_(r,ro),
     h_('h3',{'class':'sec-t'},'費用・業者・次の予定'),h_('div',{'class':'fgrid'},[
     inputDom_('v-amount','金額（税込・円）',r.amount,'text',{inputmode:'numeric'}),
     vendorField_('v-vendor',r.vendor_id),
@@ -1873,6 +1906,39 @@ function openEvent_(id,key,assetId){
   paintWarn_();
   if(e) loadFiles_(e.id);
   return true;
+}
+/* ── 点検の指摘（2026-12-13 本人指示・共通 DB 0211）。種類が点検の時だけ出す。決まった語は EquipCalc.FINDING_TAGS（仮置き）。
+   業者の報告書の写真は、今の添付の口（写真・PDF）へ1枚だけ渡す（新しい置き場は作らない・保存前の記録は保存の後に付く） ── */
+function findingDom_(r,ro){
+  var has=r.finding===true?'yes':r.finding===false?'no':'', tags=EquipCalc.findingTagsOf(r.finding_tags);
+  var on=EquipCalc.FINDING_TYPES.indexOf(r.etype)>=0;
+  function rad(v,l){ return h_('label',{'class':'chk'},[h_('input',{type:'radio',name:'v-fhas',id:'v-fhas-'+(v||'none'),value:v,checked:has===v}),l]); }
+  return h_('section',{'class':'fnd',id:'v-fnd',hidden:!on,'aria-labelledby':'v-fnd-h'},[
+    h_('h3',{'class':'sec-t',id:'v-fnd-h'},'点検の指摘'),
+    h_('fieldset',{'class':'lf'},[h_('legend',null,'指摘の有無'),h_('div',{'class':'fh'},[rad('','書かない'),rad('no','指摘なし'),rad('yes','指摘あり')])]),
+    h_('div',{id:'v-fnd-body',hidden:has!=='yes'},[
+      h_('fieldset',{'class':'lf'},[h_('legend',null,'指摘の種類（当てはまる語を選ぶ）'),h_('div',{'class':'ftags'},EquipCalc.FINDING_TAGS.map(function(g){
+        return h_('label',{'class':'chk'},[h_('input',{type:'checkbox',id:'v-ftag-'+s_(g.code),'data-ftag':s_(g.code),checked:tags.indexOf(g.code)>=0}),s_(g.label)]); }))]),
+      fiDom_('v-fnote','指摘の中身（自由記載・'+EquipCalc.FINDING_NOTE_MAX+' 文字まで）',ta_({id:'v-fnote',maxlength:String(EquipCalc.FINDING_NOTE_MAX)},r.finding_note||'')),
+      h_('div',{'class':'fgrid'},[dateDom_('v-fdue','直す期限',r.fix_due),dateDom_('v-fixed','直した日（直したら入れる）',r.fixed_on)]),
+      h_('p',{'class':'hint'},'直した日を入れるまで「指摘が残っている」と数え、メニューの札と年間の計画に出します。直す期限を過ぎると赤の札になります。')]),
+    h_('div',{'class':'rep'},[btn_('btn',{'data-act':'file-report',disabled:!!ro||!canWrite_()},'📄 業者の報告書の写真を付ける（1枚）'),
+      h_('span',{'class':'hint'},'この窓の「写真・PDF」の欄に付きます'),
+      h_('input',{id:'d-rep',type:'file',accept:'image/*,.heic,.heif,application/pdf,.pdf',hidden:true,'aria-label':'業者の報告書の写真を選ぶ'})])]);
+}
+function fHas_(){ var y=$('v-fhas-yes'), n=$('v-fhas-no'); return y&&y.checked?'yes':n&&n.checked?'no':''; }
+function readFinding_(){
+  var tags=[];
+  EquipCalc.FINDING_TAGS.forEach(function(g){ var x=$('v-ftag-'+g.code); if(x&&x.checked) tags.push(g.code); });
+  /* 今の一覧に無い前の語は、窓に出せないのでそのまま残す（後で語を減らしても前の記録を書き換えない） */
+  var keep=EquipCalc.findingTagsOf(form&&form.row?form.row.finding_tags:null).filter(function(c){ return !EquipCalc.FINDING_TAGS.some(function(g){ return g.code===c; }); });
+  return {has:fHas_(),tags:tags.concat(keep),keep:keep,note:val_('v-fnote'),fix_due:dateVal_('v-fdue'),fixed_on:dateVal_('v-fixed')};
+}
+/* 種類・有無を変えた時に、指摘の欄を出す・隠す（入れた値は消さない＝保存の時に種類で決める） */
+function paintFinding_(){
+  var s=$('v-fnd'), b=$('v-fnd-body');
+  if(s) s.hidden=EquipCalc.FINDING_TYPES.indexOf(val_('v-etype'))<0;
+  if(b) b.hidden=fHas_()!=='yes';
 }
 function eventDates_(){ return {found_on:dateVal_('v-found'),requested_on:dateVal_('v-requested'),handled_on:dateVal_('v-handled'),done_on:dateVal_('v-done')}; }
 /* 日付の順の逆転は黄色で知らせるだけ（保存は止めない） */
@@ -1897,6 +1963,10 @@ function collectEvent_(){
   var v=EquipCalc.validateExtra(readExtra_('event'),data.fields,'event',r.extra||{});
   v.errors.forEach(function(x){ errs.push(x.msg); });
   row.extra=v.value;
+  /* 点検の指摘（点検でない種類・書かない時は5つとも空を送る＝前の指摘を残さない） */
+  var fv=EquipCalc.findingFromForm(readFinding_(),row.etype);
+  fv.errors.forEach(function(x){ errs.push(x); });
+  Object.keys(fv.value).forEach(function(k){ row[k]=fv.value[k]; });
   return {row:row,errs:errs};
 }
 
@@ -1957,6 +2027,13 @@ function saveForm_(){
   else c=collectField_();
   if(c.errs.length){ formMsg_(c.errs.join('／'),'ng'); return Promise.resolve(false); }
   var warns=form.kind==='event'?paintWarn_():[];
+  /* 直した日のまだ無い指摘がある点検の記録を、ほかの種類にして保存すると指摘が消えるので、先に知らせる（もう一度「保存する」で進む。
+     窓を閉じる確かめ（askConfirm_）は編集中の窓を閉じてしまうため使わない） */
+  if(form.kind==='event'&&form.row&&EquipCalc.isFindingOpen(form.row)&&EquipCalc.FINDING_TYPES.indexOf(c.row.etype)<0&&!form.fndOk){
+    form.fndOk=true;
+    formMsg_('種類を点検からほかへ変えると、この記録の指摘（直した日がまだの分）は消え、残りの数から外れます。直した時は種類を点検のまま「直した日」を入れてください。消してよければ、もう一度「保存する」を押してください。','warn');
+    return Promise.resolve(false);
+  }
   return saveRow_(form.kind,c.row,form.rev,warns);
 }
 function saveRow_(kind,row,rev,warns){
@@ -2472,6 +2549,7 @@ function act_(a,b){
   if(a==='confirm-no'){ if(confirmDone_) confirmDone_(false); return; }
   if(a==='file-pick'){ var fi=$('d-file'); if(fi&&fi.click) fi.click(); return; }
   if(a==='file-cam'){ var fc=$('d-cam'); if(fc&&fc.click) fc.click(); return; }
+  if(a==='file-report'){ var fr=$('d-rep'); if(fr&&fr.click) fr.click(); return; }
   if(a==='file-view') return viewFile_(attr_(b,'data-fid'));
   if(a==='view-prev') return viewStep_(-1);
   if(a==='view-next') return viewStep_(1);
@@ -2525,6 +2603,14 @@ function onChange_(ev){
   if(e.getAttribute('data-act-change')==='yp-fy'){ var py=Number(e.value); if(isFinite(py)) ypFy=py; paintAll_(); return; }
   if(e.getAttribute('data-act-change')==='yp-kind'){ var pk=String(e.value||''); ypKind=EquipCalc.OFFICE_KINDS.some(function(k){ return k.code===pk; })?pk:''; paintAll_(); return; }
   if(e.id==='d-file'||e.id==='d-cam'){ var fl=Array.prototype.slice.call(e.files||[]); try{ e.value=''; }catch(x){ eqNote_('ファイルの欄', x); } addFiles_(fl); return; }
+  /* 業者の報告書の写真は1枚だけ渡す（今の添付の口と同じ流れ） */
+  if(e.id==='d-rep'){
+    var fr1=Array.prototype.slice.call(e.files||[],0,1); try{ e.value=''; }catch(x){ eqNote_('報告書の写真の欄', x); }
+    /* 添付を読み込んでいる間・送っている間は付けられない（黙って捨てず、知らせる） */
+    var saved=!!(form&&form.row&&form.row.id!=null);
+    if(fr1.length&&(saved?(upBusy||filesState!=='ok'):(form&&form.busy))){ formMsg_('今は報告書の写真を付けられません。写真・PDF の欄が出てから（送っている時は終わってから）、もう一度選んでください。','warn'); return; }
+    addFiles_(fr1); return;
+  }
 }
 /* 上部の検索（打つたびに今のタブの一覧を絞る・検索語はメモリだけ） */
 function onAppInput_(ev){
@@ -2535,8 +2621,10 @@ function onAppInput_(ev){
 }
 function onDlgInput_(ev){
   var id=ev&&ev.target&&ev.target.id;
-  if(form&&form.kind!=='confirm'&&form.kind!=='card'&&form.kind!=='retain'&&id!=='d-file'&&id!=='d-cam'&&id!=='d-vq-name') form.dirty=true;
+  if(form&&form.kind!=='confirm'&&form.kind!=='card'&&form.kind!=='retain'&&id!=='d-file'&&id!=='d-cam'&&id!=='d-rep'&&id!=='d-vq-name') form.dirty=true;
   if(id==='v-found'||id==='v-requested'||id==='v-handled'||id==='v-done') paintWarn_();
+  if(id==='v-etype'&&form) form.fndOk=false;   // 種類を選び直したら、指摘を消す知らせをもう一度出す
+  if(id==='v-etype'||String(id||'').indexOf('v-fhas-')===0) paintFinding_();
 }
 function onBeforeUnload_(e){ if(isDirty_()){ e.preventDefault(); e.returnValue=''; return ''; } }
 function bindEvents_(){

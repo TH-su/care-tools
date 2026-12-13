@@ -16,7 +16,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '2026-12-12';
+  var VERSION = '2026-12-13';
 
   /* 設備の種類（ROOT の 10 種・固定）。保存するのは code */
   var CATEGORIES = [
@@ -252,7 +252,14 @@
     if (!isDate(today)) return null;
     var al = Array.isArray(assets) ? assets : [], byId = {};
     for (var i = 0; i < al.length; i++) if (isObj(al[i]) && al[i].id != null) byId[String(al[i].id)] = al[i];
-    var out = { v: 1, at: today, eq: true, overdue: 0, soon: 0, legal: 0 };
+    var fd = openFindings(assets, events, today);
+    /* find＝指摘が残っている設備の数・findOver＝そのうち直す期限を過ぎた数（2026-12-13 本人指示・鍵の無い前の控えはメニューが今までどおり読む） */
+    var out = { v: 1, at: today, eq: true, overdue: 0, soon: 0, legal: 0, find: fd.open, findOver: fd.over };
+    /* fdue＝残っている指摘の直す期限の日付だけ（設備ごとにいちばん早い日・期限の無い分は入れない・500件まで）。
+       メニューが今日の日付で数え直し、画面を開いた後に期限が過ぎても赤の札にする（設備名・場所は入れない・2026-12-13 本人指示） */
+    /* 年が 1000〜9999 でない日付（年を2桁で打った 0026 など）がある時は、メニューの日付の読み方で読めず札が全部消えるので、fdue を書かずに findOver に任せる */
+    var fdue = fd.items.map(function (u) { return u.due; }).filter(isDate).sort();
+    if (fdue.length <= 500 && fdue.every(function (x) { return /^[1-9]\d{3}-/.test(x); })) out.fdue = fdue;
     schedule(assets, events, today).forEach(function (x) {
       if (x.status === 'overdue') {
         out.overdue++;
@@ -260,6 +267,97 @@
       } else if (x.status === 'soon') out.soon++;
     });
     return out;
+  }
+
+  /* 点検の指摘（2026-12-13 本人指示・共通 DB 0211）。点検の記録に「指摘の有無・決まった語・自由記載・直す期限・直した日」を持つ。
+     決まった語の一覧（固定・保存するのは code・共通 DB は英小文字 1〜20 文字・10 個まで・重なりなしだけを確かめる・語と並びは仮置き） */
+  var FINDING_TAGS = [
+    { code: 'repair', label: '要修理' }, { code: 'replace', label: '要交換' }, { code: 'adjust', label: '要調整' },
+    { code: 'clean', label: '要清掃' }, { code: 'wear', label: '劣化' }, { code: 'broken', label: '破損' },
+    { code: 'fault', label: '動作不良' }, { code: 'legal', label: '法令の基準に合わない' }, { code: 'watch', label: '経過観察' },
+    { code: 'other', label: 'その他' }
+  ];
+  var FINDING_NOTE_MAX = 1000;
+  /* 指摘の欄を出す記録の種類（点検だけ） */
+  var FINDING_TYPES = ['inspection'];
+  /* 保存された語の並びを、形の合う code だけ・重なりなしで返す（知らない code も消さずに残す＝後で語を減らしても前の記録を書き換えない） */
+  function findingTagsOf(v) {
+    var out = [];
+    (Array.isArray(v) ? v : []).forEach(function (c) { if (typeof c === 'string' && /^[a-z]{1,20}$/.test(c) && out.indexOf(c) < 0 && out.length < 10) out.push(c); });
+    return out;
+  }
+  /* 指摘が残っている記録＝取り消していない・指摘あり（true）・直した日が空 */
+  function isFindingOpen(ev) { return isObj(ev) && !isCancelled(ev) && ev.finding === true && !isDate(ev.fixed_on); }
+  /* 1件の指摘の状態: 'none'（書いていない・指摘なし・取り消し）／'fixed'（直した）／'over'（直す期限を過ぎた＝期限の翌日から）／'open'（残っている）。
+     期限の当日はまだ期限内（仮置き） */
+  function findingState(ev, today) {
+    if (!isObj(ev) || isCancelled(ev) || ev.finding !== true) return 'none';
+    if (isDate(ev.fixed_on)) return 'fixed';
+    return isDate(ev.fix_due) && isDate(today) && ev.fix_due < today ? 'over' : 'open';
+  }
+  /* 指摘が残っている設備の数（メニューの札・予定のタブ・年間の計画が同じ数え方を使う）。
+     ・設備ごとに1つと数える（同じ設備に残りが2件あっても1）。設備に付かない場所だけの記録は、記録ごとに1つと数える（仮置き）
+     ・廃棄した設備の指摘は数えない（仮置き）。後の点検で「指摘なし」でも、前の指摘は直した日を入れるまで残す（仮置き）
+     ・直す期限を過ぎた指摘が1件でもある設備は over に数える（open の内数）
+     opt: {kind（事業所の種類で絞る・空は全部）, places}
+     返す: {open, over, items:[{key, asset_id, place_key, over, due（いちばん早い直す期限・無ければ ''）, events:[{event_id, date, fix_due, tags, state}]}]}
+     items の並びは 期限切れ → 直す期限の早い順 → 期限なし */
+  function openFindings(assets, events, today, opt) {
+    opt = opt || {};
+    var kind = codeIn(OFFICE_KINDS, opt.kind) ? opt.kind : '';
+    var byId = {}, units = {}, order = [];
+    (Array.isArray(assets) ? assets : []).forEach(function (a) { if (isObj(a) && a.id != null) byId[String(a.id)] = a; });
+    (Array.isArray(events) ? events : []).forEach(function (e) {
+      if (!isFindingOpen(e)) return;
+      var a = e.asset_id != null ? byId[String(e.asset_id)] : null;
+      if (a && a.status === 'retired') return;
+      if (kind && eventOffice(e, assets, opt.places) !== kind) return;
+      var key = a ? 'a:' + String(a.id) : 'e:' + String(e.id);
+      if (!has(units, key)) { units[key] = { key: key, asset_id: a ? a.id : null, place_key: a ? a.place_key : e.place_key, over: false, due: '', events: [] }; order.push(key); }
+      var u = units[key], st = findingState(e, today);
+      u.events.push({ event_id: e.id, date: effectiveDate(e) || '', fix_due: isDate(e.fix_due) ? e.fix_due : '', tags: findingTagsOf(e.finding_tags), state: st });
+      if (st === 'over') u.over = true;
+      if (isDate(e.fix_due) && (!u.due || e.fix_due < u.due)) u.due = e.fix_due;
+    });
+    var items = order.map(function (k) { return units[k]; });
+    items.forEach(function (u) { u.events.sort(function (x, y) { return x.date < y.date ? 1 : x.date > y.date ? -1 : 0; }); });
+    items.sort(function (x, y) {
+      if (x.over !== y.over) return x.over ? -1 : 1;
+      if (!!x.due !== !!y.due) return x.due ? -1 : 1;
+      return x.due < y.due ? -1 : x.due > y.due ? 1 : 0;
+    });
+    return { open: items.length, over: items.filter(function (u) { return u.over; }).length, items: items };
+  }
+  /* 入力の窓の値から、保存する5つの値を作る（共通 DB の eq_finding_ok と同じ形）。
+     f: {has: 'yes'|'no'|''（書かない）, tags: [code], note, fix_due, fixed_on}。etype が点検でなければ5つとも空（null）を送る
+     ＝種類を点検からほかへ変えた時に、前の指摘を残さない（送らない＝今の値のまま、と区別するため null を明示する） */
+  function findingFromForm(f, etype) {
+    var empty = { finding: null, finding_tags: null, finding_note: null, fix_due: null, fixed_on: null };
+    var errors = [];
+    if (FINDING_TYPES.indexOf(etype) < 0 || !isObj(f) || (f.has !== 'yes' && f.has !== 'no')) return { value: empty, errors: errors };
+    if (f.has === 'no') return { value: { finding: false, finding_tags: null, finding_note: null, fix_due: null, fixed_on: null }, errors: errors };
+    var tags = [];
+    /* keep: 前の記録にあった、今の一覧に無い語（後で語を減らしても前の記録を書き換えない・形は findingTagsOf と同じ） */
+    var keep = findingTagsOf(f.keep);
+    (Array.isArray(f.tags) ? f.tags : []).forEach(function (c) { if ((codeIn(FINDING_TAGS, c) || keep.indexOf(c) >= 0) && tags.indexOf(c) < 0) tags.push(c); });
+    var note = typeof f.note === 'string' ? f.note.replace(/\s+$/, '') : '';
+    if (note.length > FINDING_NOTE_MAX) errors.push('指摘の中身（自由記載）は ' + FINDING_NOTE_MAX + ' 文字までにしてください');
+    if (!tags.length && !note.trim()) errors.push('指摘の中身を、決まった語か自由記載のどちらかで書いてください');
+    var due = f.fix_due || '', fixed = f.fixed_on || '';
+    if (due && !isDate(due)) errors.push('直す期限の日付を確かめてください');
+    if (fixed && !isDate(fixed)) errors.push('直した日の日付を確かめてください');
+    return {
+      value: { finding: true, finding_tags: tags.length ? tags : null, finding_note: note.trim() ? note : null, fix_due: isDate(due) ? due : null, fixed_on: isDate(fixed) ? fixed : null },
+      errors: errors
+    };
+  }
+  /* 一覧・窓に出す短い文（決まった語の名前を「・」でつなぐ。無ければ自由記載の頭 30 文字） */
+  function findingLabel(ev) {
+    if (!isObj(ev) || ev.finding !== true) return '';
+    var t = findingTagsOf(ev.finding_tags).map(function (c) { return labelOf(FINDING_TAGS, c); }).join('・');
+    if (t) return t;
+    var n = String(ev.finding_note || '').replace(/\s+/g, ' ').trim();
+    return n.length > 30 ? n.slice(0, 30) + '…' : n;
   }
 
   /* 時系列の並び: 基準日の新しい順。基準日の無い記録は作った時刻（created_at）で並べ、日付のある記録の後ろに置く */
@@ -440,6 +538,7 @@
     ctx = ctx || {};
     if (!isObj(e)) return [];
     var out = [e.body, vendorNameOf(e.vendor_id, ctx.vendors)].concat(extraTexts(e, ctx.fields, 'event'));
+    if (e.finding === true) { out.push(e.finding_note); findingTagsOf(e.finding_tags).forEach(function (c) { out.push(labelOf(FINDING_TAGS, c)); }); }   // 点検の指摘も探す（2026-12-13）
     if (e.asset_id != null) {
       var list = Array.isArray(ctx.assets) ? ctx.assets : [];
       for (var i = 0; i < list.length; i++) {
@@ -779,7 +878,10 @@
     });
     var noLife = CATEGORIES.map(function (c) { return c.code; }).filter(function (c) { return noLifeMap[c]; });
     Object.keys(noLifeMap).forEach(function (c) { if (noLife.indexOf(c) < 0) noLife.push(c); });
-    return { fy: year, start: start, end: end, months: months, carry: carry, renew: renew, noBought: noBought, noLife: noLife, total: total };
+    /* 指摘の残り（2026-12-13 本人指示）: 年度に関わらず今日の時点で残っている数（事業所の絞りに従う）。紙の見出しの下と画面に出す */
+    var fd = openFindings(assets, events, today, { kind: kind, places: places });
+    return { fy: year, start: start, end: end, months: months, carry: carry, renew: renew, noBought: noBought, noLife: noLife, total: total,
+      findings: { open: fd.open, over: fd.over } };
   }
 
   var api = {
@@ -798,7 +900,10 @@
     fileTypeOf: fileTypeOf, fileUploadPlan: fileUploadPlan, shrinkSize: shrinkSize, jpegName: jpegName, sizeLabel: sizeLabel, fileCounts: fileCounts, overview: overview,
     KEEP_YEARS_MAX: KEEP_YEARS_MAX, keepYearsOf: keepYearsOf, retainRows: retainRows,
     LIFE_YEARS_MAX: LIFE_YEARS_MAX, LIFE_BASIS_MAX: LIFE_BASIS_MAX, lifeYearsOf: lifeYearsOf, normLife: normLife, lifeFromForm: lifeFromForm,
-    addMonths: addMonths, renewDate: renewDate, annualPlan: annualPlan
+    addMonths: addMonths, renewDate: renewDate, annualPlan: annualPlan,
+    FINDING_TAGS: FINDING_TAGS, FINDING_NOTE_MAX: FINDING_NOTE_MAX, FINDING_TYPES: FINDING_TYPES,
+    findingTagsOf: findingTagsOf, isFindingOpen: isFindingOpen, findingState: findingState, openFindings: openFindings,
+    findingFromForm: findingFromForm, findingLabel: findingLabel
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.EquipCalc = api;
