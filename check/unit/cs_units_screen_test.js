@@ -504,6 +504,496 @@ function realAnswer(body, levels) {
     ok('受け口を待つ長さは、確かめに使った分だけ短い（打ち切りの長さより短く頼む）', box.asked.some((ms) => ms > W - 5000 && ms < W) && box.calls.length === 1, box.asked);
   }
 
+  console.log('15. 送信の前の別タブ取り込み（csRebaseEdits）で、相手の区分・時間・曜日・種類・入浴を採った予定は、このタブの古い単位を外す（2026-12-13 反証レビューの残り 1）');
+  {
+    /* 本物の csRebaseEdits と3-wayの判定・単位を外す関数（区画の CS_UNITS_EV_KEYS・csUDropUnits_）を切り出して動かす */
+    const grabLine = (re, name) => { const m = SRC.match(re); if (!m) throw new Error('宣言が見つかりません: ' + name); return m[0].replace(/^const /, 'var '); };
+    const unitsKeys = grabLine(/\nconst CS_UNITS_EV_KEYS = \[[^\n]*\];/, 'CS_UNITS_EV_KEYS');
+    const evMoved = (SRC.match(/\nfunction csUEvMoved_\(a, b\) \{[^\n]*\}/) || [''])[0];
+    ok('単位を外す部品を切り出せた', !!evMoved && unitsKeys.includes('bathing'));
+    const mb = { JSON, Math, Number, String, Array, Object, console, SYNC: { _dirty: false }, base: {} };
+    vm.createContext(mb);
+    vm.runInContext([
+      'function csNote_() {}',
+      grabLine(/\nconst CS_MERGE_FIELDS\s*=\s*\[[^\n]*\];/, 'CS_MERGE_FIELDS'),
+      grabLine(/\nconst CS_STAMP_AT = \{[^\n]*\};/, 'CS_STAMP_AT'),
+      grabLine(/\nconst CS_STAMP_FP = \{[^\n]*\};/, 'CS_STAMP_FP'),
+      grabFn('csFingerprint_'), (SRC.match(/\nfunction csAuthorFp_\(v\) \{[^\n]*\}/) || [''])[0],
+      grabFn('csAuthoredAt_'), grabFn('csPickField_'), grabFn('csPickFieldStamped_'),
+      'var csBathRestored_ = 0, csFieldsKept_ = 0, csFieldChanges_ = [], csPlanDropped_ = 0, csPlanLost_ = 0, csPlanTook_ = {};',
+      'function csFieldBaseLoad_() { return base; }',
+      'function csFieldBaseRec_(id) { return Object.prototype.hasOwnProperty.call(base, id) ? base[id] : null; }',
+      unitsKeys, evMoved, grabFn('csUDropUnits_'),
+      grabFn('csRebaseEdits'),
+      'this.__rb = csRebaseEdits;',
+    ].join('\n'), mb);
+    const ev = (o) => Object.assign({ serviceType: 'visit', category: '身体１', dayOfWeek: 0, startTime: '10:00', endTime: '10:30', detail: '架空の支援', notes: '', bathing: false, units: 500 }, o);
+    const baseOf = (e) => ({ detail: e.detail, category: e.category, startTime: e.startTime, endTime: e.endTime, dayOfWeek: String(e.dayOfWeek), serviceType: e.serviceType, notes: e.notes });
+    const mineEvs = [ev({ id: 'm1' }), ev({ id: 'm2', serviceType: 'daycare', category: '', startTime: '09:30', endTime: '16:00' }), ev({ id: 'm3' }), ev({ id: 'm4', startTime: '14:00', endTime: '14:30' }),
+      ev({ id: 'm5' }), ev({ id: 'm6' }), ev({ id: 'm7' })];
+    /* 土台（最後にサーバーと一致した時）: m4 は自分が時間を変えた（土台は 10:00）。ほかは自分の予定のまま */
+    mb.base = {};
+    mineEvs.forEach((e) => { mb.base[e.id] = baseOf(e); });
+    mb.base.m4 = baseOf(ev({ id: 'm4' }));
+    const serverEvs = [
+      ev({ id: 'm1', category: '生活２', units: 700 }),                         /* 相手が区分を変えた */
+      ev({ id: 'm2', serviceType: 'daycare', category: '', startTime: '09:30', endTime: '16:00', bathing: true, units: 900 }),   /* 相手が入浴を付けた（和で戻る） */
+      ev({ id: 'm3', detail: '架空の別の支援', notes: '架空のメモ', units: 700 }), /* 相手は支援内容・メモだけ */
+      ev({ id: 'm4', units: 700 }),                                              /* 自分が時間を変えて自分が勝つ */
+      ev({ id: 'm5', startTime: '11:00', endTime: '11:30', units: 700 }),        /* 相手が時間を変えた */
+      ev({ id: 'm6', dayOfWeek: 3, units: 700 }),                                /* 相手が曜日を変えた */
+      ev({ id: 'm7', serviceType: 'other', units: 700 }),                        /* 相手が種類を変えた */
+    ];
+    const out = mb.__rb({ residents: [{ id: 'r1', events: serverEvs }] }, { residents: [{ id: 'r1', events: mineEvs }] });
+    const got = {}; out.residents[0].events.forEach((e) => { got[e.id] = e; });
+    const dropped = (e) => e.units === undefined && !/"units"/.test(JSON.stringify(e));
+    ok('相手の区分を採った予定は単位を外す', got.m1.category === '生活２' && dropped(got.m1), got.m1);
+    ok('入浴が戻った予定は単位を外す', got.m2.bathing === true && dropped(got.m2), got.m2);
+    ok('相手の時間を採った予定は単位を外す', got.m5.startTime === '11:00' && dropped(got.m5), got.m5);
+    ok('相手の曜日を採った予定は単位を外す', String(got.m6.dayOfWeek) === '3' && dropped(got.m6), got.m6);
+    ok('相手の種類を採った予定は単位を外す', got.m7.serviceType === 'other' && dropped(got.m7), got.m7);
+    ok('支援内容・メモだけを採った予定は単位を残す', got.m3.detail === '架空の別の支援' && got.m3.units === 500, got.m3);
+    ok('自分が変えて自分が勝った予定は単位を残す', got.m4.startTime === '14:00' && got.m4.units === 500, got.m4);
+    eq('外した予定も項目の並びは変えない（units の位置のまま）', Object.keys(got.m1), Object.keys(mineEvs[0]));
+    ok('自分の元の予定は書き換えない', mineEvs.every((e) => e.units === 500));
+  }
+
+  console.log('15b. 統合で相手の介護度・負担割合・福祉用具・報酬マスタ・事業所情報を採った時も、自分の材料で数えた単位を外す（2026-12-13 反証レビュー 3回目）');
+  {
+    const grabLine = (re, name) => { const m = SRC.match(re); if (!m) throw new Error('宣言が見つかりません: ' + name); return m[0].replace(/^\s*const /, 'var '); };
+    const mb = { JSON, Math, Number, String, Array, Object, console, SYNC: { _dirty: false }, base: {} };
+    vm.createContext(mb);
+    vm.runInContext([
+      'function csNote_() {}', 'var SIM_ON = false;',
+      grabLine(/\nconst CS_MERGE_FIELDS\s*=\s*\[[^\n]*\];/, 'CS_MERGE_FIELDS'),
+      grabLine(/\nconst CS_STAMP_AT = \{[^\n]*\};/, 'CS_STAMP_AT'),
+      grabLine(/\nconst CS_STAMP_FP = \{[^\n]*\};/, 'CS_STAMP_FP'),
+      grabFn('csFingerprint_'), (SRC.match(/\nfunction csAuthorFp_\(v\) \{[^\n]*\}/) || [''])[0],
+      grabFn('csAuthoredAt_'), grabFn('csPickField_'), grabFn('csPickFieldStamped_'),
+      'var csBathRestored_ = 0, csFieldsKept_ = 0, csFieldChanges_ = [], csPlanDropped_ = 0, csPlanLost_ = 0, csPlanTook_ = {};',
+      'function csFieldBaseLoad_() { return base; }',
+      'function csFieldBaseRec_(id) { return null; }',
+      grabLine(/\nconst CS_UNITS_EV_KEYS = \[[^\n]*\];/, 'CS_UNITS_EV_KEYS'), (SRC.match(/\nfunction csUEvMoved_\(a, b\) \{[^\n]*\}/) || [''])[0],
+      grabFn('csUDropUnits_'), grabFn('csUResBody_'), grabFn('csUStableKey_'), grabFn('csUResMat_'), grabFn('csUSheetKey_'), grabFn('csUDropResUnits_'), grabFn('csUMergeDropUnits_'),
+      grabFn('csRebaseEdits'),
+      'this.__rb = csRebaseEdits; this.__drop = csUMergeDropUnits_;',
+    ].join('\n'), mb);
+    const jsonbOrder = (v) => { if (Array.isArray(v)) return v.map(jsonbOrder); if (v && typeof v === 'object') { const o = {}; Object.keys(v).sort((a, b) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0)).forEach((k) => { o[k] = jsonbOrder(v[k]); }); return o; } return v; };
+    const mk = (over) => {
+      const d = fakeDb();
+      d.rateMaster = { rev: 3, visit: { '身体１': { units: 244 }, '生活２': { units: 179 } } };
+      d.office = { unitPrice: 10.21, visitAddons: { tokuteijigyo: 0, svcStrength: 0 }, daycareAddons: { bathingType: 0, heavyCare: 0 } };
+      return Object.assign(d, over || {});
+    };
+    /* 競合の送り直しの道と同じく、統合（csRebaseEdits）の後に最終の中身で判定する（2026-12-13 反証レビュー 4回目で判定を呼び出し元へ移した） */
+    const run = (server, mine) => { const sv = JSON.parse(JSON.stringify(server)), mn = JSON.parse(JSON.stringify(mine)); const out = mb.__rb(sv, mn); mb.__drop(out, mn, sv); return out; };
+    const has = (r) => r.events.every((e) => typeof e.units === 'number');
+    const none = (r) => r.events.every((e) => e.units === undefined) && !/"units"/.test(JSON.stringify(r.events));
+    {
+      const mine = mk(), server = mk(); server.residents[0].careLevel = '要介護4';   /* 別タブで介護度を変えた */
+      const out = run(server, mine);
+      ok('別タブで介護度を変えた方の予定は、統合で単位が外れる', out.residents[0].careLevel === '要介護4' && none(out.residents[0]), out.residents[0].events);
+      ok('材料の同じ方は単位を残す', has(out.residents[1]), out.residents[1].events);
+    }
+    {
+      const mine = mk(), server = mk(); server.residents[1].copayRate = 3;
+      ok('相手の負担割合を採った方も外れる', none(run(server, mine).residents[1]));
+    }
+    {
+      const mine = mk(), server = mk(); server.rateMaster = { rev: 4, visit: { '身体１': { units: 250 }, '生活２': { units: 179 } } };
+      const out = run(server, mine);
+      ok('報酬マスタが違えば全員外れる', none(out.residents[0]) && none(out.residents[1]));
+    }
+    {
+      const mine = mk(), server = mk(); server.office = Object.assign({}, server.office, { unitPrice: 11.4 });
+      const out = run(server, mine);
+      ok('事業所情報が違えば全員外れる', none(out.residents[0]) && none(out.residents[1]));
+    }
+    {
+      /* 材料が同じ（共通 DB から戻った鍵の並び・報酬マスタの版数だけ違う）なら外さない */
+      const mine = mk(), server = mk();
+      server.rateMaster = jsonbOrder(Object.assign({}, server.rateMaster, { rev: 9 }));
+      server.office = jsonbOrder(server.office);
+      server.residents = server.residents.map(jsonbOrder);
+      const out = run(server, mine);
+      ok('材料が同じなら外さない（鍵の並び・報酬マスタの版数だけ違う）', has(out.residents[0]) && has(out.residents[1]), out.residents.map((r) => r.events.map((e) => e.units)));
+    }
+  }
+
+  console.log('15c. 別タブの取り込み（csMergeEventsFrom_・csAbsorbForeignWrite_）は報酬マスタ・介護度を自分のまま残すので、材料の変わっていない自分の予定の単位は外さない・相手にしかない予定は相手の材料と違えば外して数え直す（2026-12-13 反証レビュー 4回目）');
+  {
+    const grabLine = (re, name) => { const m = SRC.match(re); if (!m) throw new Error('宣言が見つかりません: ' + name); return m[0].replace(/^\s*const /, 'var '); };
+    const store = {};
+    const ab = { JSON, Math, Number, String, Array, Object, console, kicks: 0, recalcs: 0, toasts: [],
+      localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } } };
+    vm.createContext(ab);
+    vm.runInContext([
+      'function csNote_() {}', 'var SIM_ON = false; var DB = null; var LS_KEY = "care_schedule_v2";',
+      grabLine(/\nconst CS_LOCAL_FP_KEY\s*=[^\n]*;/, 'CS_LOCAL_FP_KEY'),
+      'var SYNC = { _dirty: false, log: function () {} };',
+      'function showToast(m) { toasts.push(m); }', 'function recalcAllEventUnits() { recalcs++; }', 'function csUnitsKick_() { kicks++; }',
+      'function csNoteOldPeerWrite_() {}',
+      grabLine(/\nconst CS_MERGE_FIELDS\s*=\s*\[[^\n]*\];/, 'CS_MERGE_FIELDS'),
+      grabLine(/\nconst CS_STAMP_AT = \{[^\n]*\};/, 'CS_STAMP_AT'),
+      grabLine(/\nconst CS_STAMP_FP = \{[^\n]*\};/, 'CS_STAMP_FP'),
+      grabFn('csFingerprint_'), (SRC.match(/\nfunction csAuthorFp_\(v\) \{[^\n]*\}/) || [''])[0],
+      grabFn('csAuthoredAt_'), grabFn('csPickField_'), grabFn('csPickFieldStamped_'), grabFn('csFieldChangeText_'),
+      'var csBathRestored_ = 0, csFieldsKept_ = 0, csFieldChanges_ = [], csPlanDropped_ = 0, csPlanLost_ = 0, csPlanTook_ = {};',
+      'function csFieldBaseLoad_() { return null; }', 'function csFieldBaseRec_() { return null; }',
+      grabLine(/\nconst CS_UNITS_EV_KEYS = \[[^\n]*\];/, 'CS_UNITS_EV_KEYS'), (SRC.match(/\nfunction csUEvMoved_\(a, b\) \{[^\n]*\}/) || [''])[0],
+      grabFn('csUDropUnits_'), grabFn('csUResBody_'), grabFn('csUStableKey_'), grabFn('csUResMat_'), grabFn('csUSheetKey_'), grabFn('csUDropResUnits_'),
+      grabFn('csUMergeDropUnits_'), grabFn('csUAfterMergeDrop_'),
+      grabFn('csRebaseEdits'), grabFn('csMergeEventsFrom_'), grabFn('csLocalReplacedJson_'), grabFn('csCountEventsAll_'),
+      'var _csAbsorbing = false;', grabFn('csAbsorbForeignWrite_'),
+      'this.__ab = { absorb: csAbsorbForeignWrite_, setDB: function (d) { DB = d; }, getDB: function () { return DB; } };',
+    ].join('\n'), ab);
+    const FPKEY = vm.runInContext('CS_LOCAL_FP_KEY', ab);
+    const ev = (o) => Object.assign({ serviceType: 'visit', category: '身体１', dayOfWeek: 0, startTime: '10:00', endTime: '10:30', detail: '', notes: '', bathing: false }, o);
+    const mine = () => ({ rateMaster: { rev: 5, x: 2 }, office: { unitPrice: 10 }, residents: [
+      { id: 'r1', careLevel: '要介護3', copayRate: 1, welfareEquipUnits: 0, events: [ev({ id: 'e1', units: 300 }), ev({ id: 'e2', startTime: '14:00', endTime: '14:30', units: 200 })] }] });
+    const other = (extra) => ({ rateMaster: { rev: 4, x: 1 }, office: { unitPrice: 10 }, residents: [
+      { id: 'r1', careLevel: '要介護2', copayRate: 1, welfareEquipUnits: 0, events: [ev({ id: 'e1', units: 290 }), ev({ id: 'e2', startTime: '14:00', endTime: '14:30', units: 190 })].concat(extra || []) }] });
+    const absorb = (m, o) => {
+      ab.kicks = 0;
+      ab.__ab.setDB(m);
+      const raw = JSON.stringify(o);
+      store.care_schedule_v2 = raw; store[FPKEY] = 'stale-fp';   /* 別タブが書いた（指紋が合わない） */
+      const r = ab.__ab.absorb();
+      return { r, db: ab.__ab.getDB() };
+    };
+    {
+      const { r, db } = absorb(mine(), other());
+      const r1 = db.residents.find((x) => x.id === 'r1');
+      eq('レビューの再現: 報酬マスタ・介護度は自分のまま、自分の予定の単位は残る（300/200）', [db.rateMaster.x, r1.careLevel, r1.events.map((e) => e.units)], [2, '要介護3', [300, 200]]);
+      eq('外していない時は数え直しを起こさない', ab.kicks, 0);
+      ok('前提: 取り込みは走った', r && typeof r.changed === 'boolean');
+    }
+    {
+      const { db } = absorb(mine(), other([ev({ id: 'e9', dayOfWeek: 4, units: 150 })]));
+      const r1 = db.residents.find((x) => x.id === 'r1');
+      const e9 = r1.events.find((e) => e.id === 'e9');
+      ok('相手にしかない予定（相手の材料で数えた単位）は、最終の材料が相手と違えば外れる', e9 && e9.units === undefined && Object.prototype.hasOwnProperty.call(e9, 'units'), e9);
+      eq('自分の予定の単位は残る', r1.events.filter((e) => e.id !== 'e9').map((e) => e.units), [300, 200]);
+      eq('外した時は数え直しを起こす', ab.kicks, 1);
+    }
+    {
+      /* 相手にしかない予定でも、相手の材料が最終と同じ（報酬マスタは版数だけ違う・同じ介護度）なら残す */
+      const o = other([ev({ id: 'e9', dayOfWeek: 4, units: 150 })]); o.rateMaster = { rev: 9, x: 2 }; o.residents[0].careLevel = '要介護3';
+      const { db } = absorb(mine(), o);
+      const e9 = db.residents[0].events.find((e) => e.id === 'e9');
+      eq('相手の材料が最終と同じなら、相手にしかない予定の単位も残す', [e9 && e9.units, ab.kicks], [150, 0]);
+    }
+    {
+      /* 相手にしか居ない方（丸ごと足す）も、相手の材料で数えた単位なので、報酬マスタが違えば外す */
+      const o = other(); o.residents.push({ id: 'r2', careLevel: '要介護1', copayRate: 1, welfareEquipUnits: 0, events: [ev({ id: 'f1', units: 120 })] });
+      const { db } = absorb(mine(), o);
+      const r2 = db.residents.find((x) => x.id === 'r2');
+      ok('相手にしか居ない方の予定も、報酬マスタが違えば外す', r2 && r2.events[0].units === undefined && ab.kicks === 1, r2 && r2.events);
+    }
+  }
+
+  console.log('16. スイッチ待ちは一度きりにしない（後から画面が見えた時・オンラインに戻った時の読み直しでも数え直す・2026-12-13 反証レビューの残り 2）');
+  {
+    const box = makeBox({ routed: false, invoke: async (body) => ({ data: realAnswer(body) }) });
+    fastClock(box);
+    let flags = null;
+    box.SUKv.routed = () => !!(flags && flags.supabase && flags.supabase.care_schedule_v2);
+    box.SUKv._flags = () => flags;
+    const A = box.__api; A.setDB(fakeDb());
+    vm.runInContext('this.__wake = csUnitsWake_;', box);
+    await A.csUnitsRefresh_(true);
+    for (let i = 0; i < 60 && A.csU_.flagTry < 10; i++) await sleep(10);
+    await sleep(30);
+    ok('前提: 10回見ても読めないまま止まった（受け口は呼ばない）', A.csU_.state === 'na' && A.csU_.why === 'route' && A.csU_.flagTry === 10 && !A.csU_.flagTimer && box.calls.length === 0, A.csU_.flagTry);
+    box.__wake();   /* 画面が見えた（su-kv.js はここで読み直しを始める） */
+    await sleep(30);
+    ok('画面が見えたら見回りを始め直す', !!A.csU_.flagTimer && A.csU_.flagTry < 10, [A.csU_.flagTry, !!A.csU_.flagTimer]);
+    flags = { supabase: { care_schedule_v2: true } };   /* 読み直しが後から届いた */
+    for (let i = 0; i < 50 && A.csU_.state !== 'ok'; i++) await sleep(10);
+    ok('後から届いた読み直しで数え直して ok', A.csU_.state === 'ok' && box.calls.length === 1, [A.csU_.state, box.calls.length]);
+    await sleep(150);
+    ok('見回りは止まっている（止まらない見張りを置かない）', !A.csU_.flagTimer);
+  }
+  {
+    /* 見えた後の読み直しも「切」なら、その回はそこで止める（始め直しを繰り返さない） */
+    const box = makeBox({ routed: false, invoke: async (body) => ({ data: realAnswer(body) }) });
+    fastClock(box);
+    let flags = { supabase: {} };
+    box.SUKv._flags = () => flags;
+    const A = box.__api; A.setDB(fakeDb());
+    vm.runInContext('this.__wake = csUnitsWake_;', box);
+    await A.csUnitsRefresh_(true);
+    for (let i = 0; i < 60 && A.csU_.flagTry < 10; i++) await sleep(10);
+    await sleep(30);
+    box.__wake();
+    await sleep(25);
+    flags = { supabase: {} };   /* 読み直した（中身は同じ「切」） */
+    await sleep(200);
+    ok('見えた後の読み直しも「切」なら止まる', A.csU_.state === 'na' && box.calls.length === 0 && !A.csU_.flagTimer && A.csU_.flagTry === 10, [A.csU_.flagTry, box.calls.length]);
+  }
+  {
+    /* オンラインに戻った時の聞き手が単位の数え直し（retry つき）を呼ぶ（同期の聞き手と並べる・試算中・同期先の無い時も） */
+    const m = SRC.match(/window\.addEventListener\('online', \(\) => \{([\s\S]*?)\n\}\);/);
+    ok('オンラインに戻った時の聞き手がある', !!m);
+    const body = m ? m[1] : '';
+    const iWake = body.indexOf('csUnitsWake_()'), iSim = body.indexOf('if (SIM_ON) return;'), iPush = body.indexOf('SYNC.push()');
+    ok('聞き手は試算・同期先の止めより前に単位の数え直しを呼ぶ', iWake >= 0 && iSim > iWake && iPush > iWake, [iWake, iSim, iPush]);
+    /* 呼ばれた時は、失敗（fail）からも数え直す */
+    const box = makeBox({ routed: true, invoke: (body, n) => (n === 1 ? Promise.resolve({ data: null, error: { name: 'FunctionsFetchError' } }) : Promise.resolve({ data: realAnswer(body) })) });
+    const A = box.__api; A.setDB(fakeDb());
+    vm.runInContext('this.__wake = csUnitsWake_;', box);
+    await A.csUnitsRefresh_(true);
+    ok('前提: 通信の失敗で fail', A.csU_.state === 'fail');
+    box.__wake(); await A.csU_.pend;
+    ok('オンラインに戻ったら数え直して ok', A.csU_.state === 'ok' && box.calls.length === 2, [A.csU_.state, box.calls.length]);
+  }
+
+  console.log('17. ログインの部品を読めない（読み込みの失敗・時間切れ）時は失敗として［数え直す］を出す（2026-12-13 反証レビューの残り 3）');
+  for (const why of ['load', 'timeout']) {
+    const box = makeBox({ routed: true, invoke: async (body) => ({ data: realAnswer(body) }) });
+    let broken = true;
+    vm.runInContext('csAuthLoad_ = function () { return __broken() ? Promise.reject(new Error(__why)) : Promise.resolve(); };', Object.assign(box, { __broken: () => broken, __why: why }));
+    const A = box.__api; A.setDB(fakeDb());
+    await A.csUnitsRefresh_(true);
+    ok(why + ': fail（na の「ログインしている事務所の端末で」ではない）・受け口は呼ばない', A.csU_.state === 'fail' && A.csU_.why === 'net' && box.calls.length === 0, [A.csU_.state, A.csU_.why]);
+    ok(why + ': 記録に残す', box.notes.includes('単位の受け口のログインの部品'), box.notes);
+    A.renderSummaryBar(A.getDB().residents[0]);
+    eq(why + ': 「単位を数えられませんでした」と［数え直す］', [box.els['sum-units-note'].textContent, box.els['sum-units-retry'].hidden], ['単位を数えられませんでした（通信を確かめてください）', false]);
+    eq(why + ': 予定の窓などの確かめも失敗（error）', await more(box).csUCan_(), 'error');
+    broken = false;
+    more(box).csUnitsRetry_(); await A.csU_.pend;
+    ok(why + ': 読めるようになったら［数え直す］で ok', A.csU_.state === 'ok' && box.calls.length === 1, A.csU_.state);
+  }
+  {
+    /* 部品は読めたがログインの部品の形が違う（check が無い）時も、ログインしていないと確かめられたのではない＝失敗 */
+    const box = makeBox({ routed: true, invoke: async (body) => ({ data: realAnswer(body) }) });
+    const A = box.__api; A.setDB(fakeDb());
+    const keep = box.window.SUAuth.check; delete box.window.SUAuth.check;
+    await A.csUnitsRefresh_(true);
+    ok('部品の形が違う時も fail', A.csU_.state === 'fail' && box.calls.length === 0, A.csU_.state);
+    box.window.SUAuth.check = keep;
+  }
+
+  console.log('18. 介護情報・報酬マスタ・事業所情報で単位の材料を変えた時点で、その方（報酬マスタ・事業所情報は全員）の前の単位を外す（2026-12-13 反証レビューの medium・親の判断）');
+  /* 本物の保存の関数（saveCareInfo・saveOfficeInfo・rmApplyConfirmed・rmUndo）を偽の箱に入れて動かす。saveDB は控え（端末の localStorage）に今の DB を書くだけの偽物 */
+  const grabAsync = (name) => {
+    const start = SRC.indexOf('\nasync function ' + name + '(');
+    if (start < 0) throw new Error('関数が見つかりません: ' + name);
+    return SRC.slice(start + 1, scanBlock(SRC, start, '{', '}') + 1);
+  };
+  const saveBox = (invoke) => {
+    const box = makeBox({ routed: true, invoke });
+    const ls = {}; box.ls = ls; box.toasts = [];
+    box.localStorage = { getItem: (k) => (k in ls ? ls[k] : (k === 'su_device_role' ? 'office' : null)), setItem: (k, v) => { ls[k] = String(v); }, removeItem: (k) => { delete ls[k]; }, key: (i) => Object.keys(ls)[i], get length() { return Object.keys(ls).length; } };
+    box.SUDialog = { confirm: async () => true };
+    vm.runInContext([
+      'var LS_KEY = "care_schedule_v2";',
+      'var SYNC = { hasTarget: function () { return false; } };',
+      'function currentResident() { return DB.residents.find(function (r) { return r.id === DB.currentResidentId; }); }',
+      'function saveDB() { localStorage.setItem(LS_KEY, JSON.stringify(DB)); return true; }',
+      'function closeCareInfoModal() {} function closeOfficeInfoModal() {} function closeRmPreview() {}',
+      'function renderAll() { csUnitsKick_(false); }   /* 本物の描き直しと同じく、単位のきっかけを出す */',
+      'function showToast(m) { toasts.push(m); }',
+      'function rmDefaultUnitPrice_() { return 10; }',
+      'function ensureRateMaster_() {} function ensureServiceDict_() {} function refreshRateMasterUI_() {} function renderRateMasterEditor_() {}',
+      'var RM_PENDING = null, RM_UNDO = null, RM_FILLED_AT_LOAD = [];',
+      grabFn('rmClone_'), grabFn('saveOfficeInfo'), grabFn('rmApplyConfirmed'),
+      grabAsync('saveCareInfo'), grabAsync('rmUndo'),
+      'this.__save = { saveCareInfo: saveCareInfo, saveOfficeInfo: saveOfficeInfo, rmApplyConfirmed: rmApplyConfirmed, rmUndo: rmUndo, setPending: function (m) { RM_PENDING = m; }, csUDropResUnits_: csUDropResUnits_ };',
+    ].join('\n'), box);
+    return box;
+  };
+  const okAlways = async (body) => ({ data: realAnswer(body) });
+  const okThenFail = (body, n) => (n === 1 ? Promise.resolve({ data: realAnswer(body) }) : Promise.resolve({ data: null, error: { name: 'FunctionsFetchError' } }));
+  const unitsOf = (r) => r.events.map((e) => e.units);
+  const noUnits = (r) => r.events.every((e) => e.units === undefined) && !/"units"/.test(JSON.stringify(r.events));
+  const savedRes = (box, id) => JSON.parse(box.ls.care_schedule_v2).residents.find((r) => r.id === id);
+  const ciForm = (box, lv, copay, wf) => { box.$('#ci-level').value = lv; box.$('#ci-copay').value = String(copay); box.$('#ci-welfare').value = String(wf); };
+  const ofForm = (box, unit, tokutei) => {
+    box.$('#oi-unit-price').value = String(unit);
+    ['oi-v-tokuteijigyo', 'oi-v-svc-strength', 'oi-v-chiiki', 'oi-v-nursing', 'oi-v-douitsu', 'oi-dc-bathing', 'oi-dc-heavy', 'oi-dc-dementia', 'oi-dc-training', 'oi-dc-svc-strength', 'oi-dc-nursing', 'oi-dc-douitsu'].forEach((id) => { box.$('#' + id).value = '0'; });
+    box.$('#oi-v-tokuteijigyo').value = String(tokutei);
+  };
+  {
+    /* 介護度を変えて保存（受け口はつながらない）→ 控えの単位が消え、読み込み直した後も単位なしのまま送る */
+    const box = saveBox(okThenFail);
+    const A = box.__api, S = box.__save; const db = fakeDb(); db.residents[0].masterId = undefined; A.setDB(db);
+    await A.csUnitsRefresh_(true); A.recalcAllEventUnits();
+    const u2 = unitsOf(db.residents[1]);
+    ciForm(box, '要介護4', 1, 300);
+    await S.saveCareInfo(); await A.csU_.pend;
+    ok('前提: 数え直しは失敗', A.csU_.state === 'fail', A.csU_.state);
+    ok('介護度を変えた時点でメモリの単位を外す（項目は残し値だけ外す）', noUnits(db.residents[0]) && db.residents[0].events.every((e) => Object.prototype.hasOwnProperty.call(e, 'units')), unitsOf(db.residents[0]));
+    ok('控え（端末に書いた中身）からも単位が消える', !/"units"/.test(JSON.stringify(savedRes(box, 'r1').events)), savedRes(box, 'r1').events);
+    eq('変えていない方は単位つきのまま', [unitsOf(db.residents[1]), savedRes(box, 'r2').events.map((e) => e.units)], [u2, u2]);
+    const reloaded = JSON.parse(box.ls.care_schedule_v2);   /* 読み込み直した（メモリは消える）＝控えから送る */
+    ok('読み込み直した後も単位なしのまま送る', !/"units"/.test(JSON.stringify(reloaded.residents.find((r) => r.id === 'r1').events)) && /"units"/.test(JSON.stringify(reloaded.residents.find((r) => r.id === 'r2').events)));
+  }
+  {
+    /* 同じ値で保存しても消えない */
+    const box = saveBox(okThenFail);
+    const A = box.__api, S = box.__save; const db = fakeDb(); db.residents[0].masterId = undefined; A.setDB(db);
+    await A.csUnitsRefresh_(true); A.recalcAllEventUnits();
+    const u1 = unitsOf(db.residents[0]);
+    ciForm(box, '要介護2', 1, 300);
+    await S.saveCareInfo();
+    eq('介護情報を同じ値で保存しても単位は消えない', [unitsOf(db.residents[0]), savedRes(box, 'r1').events.map((e) => e.units)], [u1, u1]);
+  }
+  {
+    /* 負担割合・福祉用具も材料（受け口へ送る項目）なので、変えた方は外す */
+    const box = saveBox(okThenFail);
+    const A = box.__api, S = box.__save; const db = fakeDb(); A.setDB(db);
+    await A.csUnitsRefresh_(true); A.recalcAllEventUnits();
+    ciForm(box, '要介護2', 2, 300);
+    await S.saveCareInfo();
+    ok('負担割合を変えた方は単位を外す', noUnits(db.residents[0]));
+  }
+  {
+    /* 答えが届けば戻る（メモリと控え） */
+    const box = saveBox(okAlways);
+    const A = box.__api, S = box.__save; const db = fakeDb(); db.residents[0].masterId = undefined; A.setDB(db);
+    await A.csUnitsRefresh_(true); A.recalcAllEventUnits();
+    ciForm(box, '要介護4', 1, 300);
+    await S.saveCareInfo();
+    ok('変えた直後は外れている', noUnits(db.residents[0]));
+    await A.csU_.pend; A.recalcAllEventUnits();
+    const want = realAnswer(box.calls[box.calls.length - 1].body).residents.r1.events;
+    eq('答えが届けば新しい介護度の単位が入る', unitsOf(db.residents[0]), [want.a1.units, want.a2.units]);
+  }
+  {
+    /* 報酬マスタを適用（受け口はつながらない）→ 全員の単位を外す。同じ中身（版数だけ違う）を適用しても外さない。戻すも同じ */
+    const box = saveBox(okThenFail);
+    const A = box.__api, S = box.__save; const db = fakeDb(); db.rateMaster = { rev: 1, note: '架空' }; A.setDB(db);
+    await A.csUnitsRefresh_(true); A.recalcAllEventUnits();
+    const u = db.residents.map(unitsOf);
+    S.setPending({ rev: 1, note: '架空' });
+    S.rmApplyConfirmed();
+    eq('報酬マスタを同じ中身で適用しても単位は消えない', db.residents.map(unitsOf), u);
+    /* 共通 DB から戻った報酬マスタ（中の表も鍵の並びが変わる）に、同じ中身を適用しても外さない（2026-12-13 反証レビュー 3回目） */
+    A.getDB().rateMaster = { note: '架空', rev: 2, table: { visitLongName: { units: 1 }, b: { zz: 2, a: 3 } } };
+    S.setPending({ rev: 2, table: { b: { a: 3, zz: 2 }, visitLongName: { units: 1 } }, note: '架空' });
+    S.rmApplyConfirmed();
+    eq('鍵の並びの違う同じ中身の報酬マスタを適用しても単位は消えない', db.residents.map(unitsOf), u);
+    S.setPending({ rev: 1, note: '架空' });
+    S.rmApplyConfirmed();
+    eq('前提: 元の報酬マスタに戻すと（中身が変わる）外れる', db.residents.map((r) => r.events.every((e) => e.units === undefined)), [true, true]);
+    db.residents.forEach((r, i) => r.events.forEach((e, j) => { e.units = u[i][j]; }));
+    S.setPending({ rev: 1, note: '架空の改訂' });
+    S.rmApplyConfirmed(); await A.csU_.pend;
+    ok('報酬マスタを適用した時点で全員の単位を外す（控えも）', noUnits(db.residents[0]) && noUnits(db.residents[1]) && !/"units"/.test(box.ls.care_schedule_v2), db.residents.map(unitsOf));
+    db.residents.forEach((r, i) => r.events.forEach((e, j) => { e.units = u[i][j]; }));
+    await S.rmUndo();
+    ok('報酬マスタを戻した時も全員の単位を外す', noUnits(db.residents[0]) && noUnits(db.residents[1]));
+  }
+  {
+    /* 事業所情報 */
+    const box = saveBox(okThenFail);
+    const A = box.__api, S = box.__save; const db = fakeDb(); A.setDB(db);
+    ofForm(box, 10, 0); S.saveOfficeInfo();   /* 起動の時の事業所情報 */
+    db.residents.forEach((r) => r.events.forEach((e, j) => { e.units = 100 + j; }));
+    await A.csUnitsRefresh_(true); A.recalcAllEventUnits();
+    const u = db.residents.map(unitsOf);
+    ofForm(box, 10, 0); S.saveOfficeInfo();
+    eq('事業所情報を同じ値で保存しても単位は消えない', db.residents.map(unitsOf), u);
+    /* 共通 DB（jsonb）から戻った事業所情報は鍵の並びが変わる（短い鍵が先）。同じ値で保存しても外さない（2026-12-13 反証レビュー 3回目） */
+    const jsonbOrder = (v) => { if (Array.isArray(v)) return v.map(jsonbOrder); if (v && typeof v === 'object') { const o = {}; Object.keys(v).sort((a, b) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0)).forEach((k) => { o[k] = jsonbOrder(v[k]); }); return o; } return v; };
+    db.office = jsonbOrder(JSON.parse(JSON.stringify(db.office)));
+    ok('前提: 鍵の並びが窓の並びと違う', JSON.stringify(Object.keys(db.office.visitAddons)) !== JSON.stringify(['tokuteijigyo', 'svcStrength', 'chiikiKasan', 'nursingKasan', 'douitsuGensan']));
+    await A.csUnitsRefresh_(true);   /* 受け口はつながらない（答えで書き戻せない＝外れたら外れたまま） */
+    ok('前提: 数え直しは失敗', A.csU_.state === 'fail', A.csU_.state);
+    ofForm(box, 10, 0); S.saveOfficeInfo();
+    eq('鍵の並びの違う事業所情報を同じ値で保存しても単位は消えない', db.residents.map(unitsOf), u);
+    ofForm(box, 10, 10); S.saveOfficeInfo(); await A.csU_.pend;
+    ok('事業所情報を変えた時点で全員の単位を外す（控えも）', noUnits(db.residents[0]) && noUnits(db.residents[1]) && !/"units"/.test(box.ls.care_schedule_v2), db.residents.map(unitsOf));
+  }
+  {
+    /* 受け口を使えない端末（na）でも、変えた時に外す（予定の7項目と同じ） */
+    const box = saveBox(() => { throw new Error('呼ばない'); });
+    box.SUKv.routed = () => false;
+    const A = box.__api, S = box.__save; const db = fakeDb(); db.residents[0].masterId = undefined; A.setDB(db);
+    await A.csUnitsRefresh_(true);
+    ciForm(box, '要介護4', 1, 300);
+    await S.saveCareInfo();
+    ok('答えの無い端末でも、介護度を変えた方は単位を外す', A.csU_.state === 'na' && noUnits(db.residents[0]) && db.residents[1].events[0].units === 333);
+  }
+  {
+    /* 試算・予約の編集の砂場の中では外さない（送らない） */
+    const box = saveBox(okAlways);
+    const A = box.__api, S = box.__save; const db = fakeDb(); A.setDB(db);
+    A.setSim(true, 'sim', null);
+    eq('試算の間は外さない', [S.csUDropResUnits_(db.residents[0]), unitsOf(db.residents[0])], [0, [111, 222]]);
+  }
+
+  console.log('19. ログインの部品の読み込みに失敗した後の［数え直す］で読み直す（入れた要素を外す・2026-12-13 親の判断）');
+  {
+    const added = [];
+    let fail = true;
+    const scripts = [];
+    const doc = {
+      get scripts() { return scripts; },
+      createElement: () => ({ attrs: {}, set src(v) { this.attrs.src = v; }, getAttribute(k) { return k === 'src' ? this.attrs.src : null; }, parentNode: null }),
+      head: { appendChild(s) { s.parentNode = this; scripts.push(s); added.push(s.attrs.src); setTimeout(() => { if (fail) s.onerror(); else { if (/supabase-js/.test(s.attrs.src)) lb.window.supabase = {}; else lb.window.SUAuth = {}; s.onload(); } }, 1); },
+              removeChild(s) { const i = scripts.indexOf(s); if (i >= 0) scripts.splice(i, 1); s.parentNode = null; } },
+    };
+    const lb = { window: {}, document: doc, Promise, Error, setTimeout, notes: [], Array };
+    vm.createContext(lb);
+    vm.runInContext('function csNote_(w) { notes.push(w); }\n' + grabFn('csAuthLoad_') + '\nthis.__load = csAuthLoad_;', lb);
+    /* 箱の中で window の物を名前で読む（ブラウザと同じ） */
+    Object.defineProperty(lb, 'supabase', { get() { return lb.window.supabase; } });
+    Object.defineProperty(lb, 'SUAuth', { get() { return lb.window.SUAuth; } });
+    let e1 = null; try { await lb.__load(); } catch (e) { e1 = e; }
+    ok('1回目は読み込みの失敗', !!e1 && e1.message === 'load', e1 && e1.message);
+    eq('失敗した要素は残さない', scripts.length, 0);
+    fail = false;
+    let e2 = null; try { await lb.__load(); } catch (e) { e2 = e; }
+    ok('［数え直す］（2回目）は読み直して読める', !e2 && !!lb.window.SUAuth && added.length === 3, [e2 && e2.message, added]);
+  }
+  {
+    /* よその部品（su-kv.js など）が入れて読み込みに失敗した su-auth.js の要素が残っていても、待った後に外して入れ直す（2026-12-13 反証レビュー 3回目） */
+    const added = [];
+    const scripts = [];
+    const mkEl = (src) => ({ attrs: { src }, set src(v) { this.attrs.src = v; }, getAttribute(k) { return k === 'src' ? this.attrs.src : null; }, parentNode: null });
+    const doc = {
+      get scripts() { return scripts; },
+      createElement: () => mkEl(undefined),
+      head: { appendChild(s) { s.parentNode = this; scripts.push(s); added.push(s.attrs.src); setTimeout(() => { lb.window.SUAuth = {}; s.onload(); }, 1); },
+              removeChild(s) { const i = scripts.indexOf(s); if (i >= 0) scripts.splice(i, 1); s.parentNode = null; } },
+    };
+    const foreign = mkEl('su-auth.js?v=2026-11-21'); foreign.parentNode = doc.head; scripts.push(foreign);   /* よその部品が入れて失敗した要素（読み終わらない） */
+    const lb = { window: { supabase: {} }, document: doc, Promise, Error, Array, notes: [], setTimeout: (fn, ms) => setTimeout(fn, Math.floor((Number(ms) || 0) / 100)) };
+    vm.createContext(lb);
+    vm.runInContext('function csNote_(w) { notes.push(w); }\n' + grabFn('csAuthLoad_') + '\nthis.__load = csAuthLoad_;', lb);
+    Object.defineProperty(lb, 'supabase', { get() { return lb.window.supabase; } });
+    Object.defineProperty(lb, 'SUAuth', { get() { return lb.window.SUAuth; } });
+    let e1 = null; try { await lb.__load(); } catch (e) { e1 = e; }
+    ok('よその部品の失敗した要素が残っていても、待った後に入れ直して読める', !e1 && !!lb.window.SUAuth && added.length === 1 && !scripts.includes(foreign), [e1 && e1.message, added, scripts.length]);
+  }
+  {
+    /* su-auth.js は2回目の読み込みでは何もしない（入れ直しで二重に動かないことの前提） */
+    const AUTH = fs.readFileSync(path.join(ROOT, 'su-auth.js'), 'utf8');
+    ok('su-auth.js の頭に「既にあれば何もしない」がある', /\(function \(\) \{\s*'use strict';[\s\S]{0,400}?\n\s*if \(window\.SUAuth\) return;/.test(AUTH));
+  }
+
+  {
+    /* 20. 送信の頭: 取り込み（csMergeLocalBeforePush_）で単位を外して数え直しが始まった時は、もう一度待ってから送る
+       （待たずに put へ進むと受け口が正常でも単位なしで送っていた・2026-12-13 反証レビュー 5 の M1） */
+    const iPut = SRC.indexOf("action: 'put', key: 'care_schedule_v2'");
+    const head = iPut > 0 ? SRC.slice(SRC.lastIndexOf('async push(', iPut), iPut) : '';
+    const iLoop = head.indexOf('for (let csURound = 0; csURound < 2; csURound++)');
+    const loop = iLoop >= 0 ? head.slice(iLoop, head.indexOf('ensureServiceDict_()', iLoop)) : '';
+    const iWait = loop.indexOf('await csUnitsWait_(CS_UNITS_WAIT_MS)'), iMerge = loop.indexOf('csMergeLocalBeforePush_()'), iBreak = loop.indexOf('if (!(typeof csUnitsBusy_ === \'function\' && csUnitsBusy_())) break;');
+    ok('送信の頭で、待つ→取り込む→まだ数えていればもう一度待つ、を2回まで回す', iLoop >= 0 && iWait >= 0 && iMerge > iWait && iBreak > iMerge, [iLoop, iWait, iMerge, iBreak]);
+    ok('取り込みは待ちの外に1回だけ残っていない（回す中だけで呼ぶ）', (head.match(/csMergeLocalBeforePush_\(\)/g) || []).length === 1);
+    /* 動きの確かめ: 1回目の取り込みで外して数え直しが始まれば、2回目の待ちを通ってから送る */
+    let busy = false, waits = 0, merges = 0;
+    const csUnitsBusy_ = () => busy, csUnitsWait_ = async () => { waits++; busy = false; }, recalcAllEventUnits = () => {}, csNote_ = () => {};
+    const csMergeLocalBeforePush_ = () => { merges++; if (merges === 1) busy = true; };
+    const CS_UNITS_WAIT_MS = 15000;
+    const run = new Function('csUnitsBusy_', 'csUnitsWait_', 'recalcAllEventUnits', 'csNote_', 'csMergeLocalBeforePush_', 'CS_UNITS_WAIT_MS', 'return (async () => {' + loop + '})();');
+    await run(csUnitsBusy_, csUnitsWait_, recalcAllEventUnits, csNote_, csMergeLocalBeforePush_, CS_UNITS_WAIT_MS);
+    ok('取り込みで数え直しが始まった時は、もう一度待ってから送る', waits === 1 && merges === 2 && busy === false, [waits, merges, busy]);
+  }
+
   console.log(`\ncs_units_screen_test: ${pass} 件合格 / ${fail} 件失敗`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
