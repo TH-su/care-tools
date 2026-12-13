@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-v1Wwxu3PzmOwN4ztBlcyMT1kZkY8F6YEfmp8+ogVncE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-PdEIAFcl6+L/J7i2g7SD5Ts3wX5aM/CdHB7ryRXxWfM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -5235,11 +5235,16 @@ const SYNC = {
       /* 単位の取り直しが走っていれば受け口の打ち切りと同じ長さ（CS_UNITS_WAIT_MS）まで待ち、届いた答えで ev.units を書き直してから送る。
          来なければ書き直さずに送る（中身を変えた予定は前の単位を外してあるので単位なしで送る・介護度・報酬マスタ・事業所情報を変えた方は変えた時に単位を外してある（csUDropResUnits_）・どちらも変えていない予定は前の値のまま・2026-12-12 反証レビュー 2・2026-12-13）。
          遅れて届いた答えは単位を書き直すだけで、送信は始めない */
-      if (typeof csUnitsBusy_ === 'function' && csUnitsBusy_()) { try { await csUnitsWait_(CS_UNITS_WAIT_MS); recalcAllEventUnits(); } catch (e) { csNote_('単位の受け口の待ち', e); } }
       /* ★送信前に、他タブ（ワースケ等）が書き換えた localStorage を取り込む（2026-08-31）。
          取り込まないと、この画面の DB 全量が相手の書き込みごとサーバーを上書きする＝消失の主経路。
-         取り込みは既存の競合リベースと同じ規則（相手を土台に、自分の編集を id 単位で優先）。 */
-      csMergeLocalBeforePush_();
+         取り込みは既存の競合リベースと同じ規則（相手を土台に、自分の編集を id 単位で優先）。
+         取り込みで相手の材料を採って単位を外した時は数え直しが始まるので、もう一度だけ待ってから取り込み直す
+         （待たずに送ると、受け口が正常でも単位なしで送っていた・2026-12-13 反証レビュー 5 の M1・親の判断・仮置き） */
+      for (let csURound = 0; csURound < 2; csURound++) {
+        if (typeof csUnitsBusy_ === 'function' && csUnitsBusy_()) { try { await csUnitsWait_(CS_UNITS_WAIT_MS); recalcAllEventUnits(); } catch (e) { csNote_('単位の受け口の待ち', e); } }
+        csMergeLocalBeforePush_();
+        if (!(typeof csUnitsBusy_ === 'function' && csUnitsBusy_())) break;
+      }
       ensureServiceDict_();   // payload 構築前に辞書を自己修復（競合リベースで server 丸取りした後の再push でも辞書を復元）
       /* 版数は「編集を始めた時点」の固定値を送る（中-1）。固定が無い時（未編集の再送・
          前セッションから引き継いだ未送信）だけ現在値へ倒す＝従来と同じ挙動。 */

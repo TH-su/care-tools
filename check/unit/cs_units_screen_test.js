@@ -974,6 +974,26 @@ function realAnswer(body, levels) {
     ok('su-auth.js の頭に「既にあれば何もしない」がある', /\(function \(\) \{\s*'use strict';[\s\S]{0,400}?\n\s*if \(window\.SUAuth\) return;/.test(AUTH));
   }
 
+  {
+    /* 20. 送信の頭: 取り込み（csMergeLocalBeforePush_）で単位を外して数え直しが始まった時は、もう一度待ってから送る
+       （待たずに put へ進むと受け口が正常でも単位なしで送っていた・2026-12-13 反証レビュー 5 の M1） */
+    const iPut = SRC.indexOf("action: 'put', key: 'care_schedule_v2'");
+    const head = iPut > 0 ? SRC.slice(SRC.lastIndexOf('async push(', iPut), iPut) : '';
+    const iLoop = head.indexOf('for (let csURound = 0; csURound < 2; csURound++)');
+    const loop = iLoop >= 0 ? head.slice(iLoop, head.indexOf('ensureServiceDict_()', iLoop)) : '';
+    const iWait = loop.indexOf('await csUnitsWait_(CS_UNITS_WAIT_MS)'), iMerge = loop.indexOf('csMergeLocalBeforePush_()'), iBreak = loop.indexOf('if (!(typeof csUnitsBusy_ === \'function\' && csUnitsBusy_())) break;');
+    ok('送信の頭で、待つ→取り込む→まだ数えていればもう一度待つ、を2回まで回す', iLoop >= 0 && iWait >= 0 && iMerge > iWait && iBreak > iMerge, [iLoop, iWait, iMerge, iBreak]);
+    ok('取り込みは待ちの外に1回だけ残っていない（回す中だけで呼ぶ）', (head.match(/csMergeLocalBeforePush_\(\)/g) || []).length === 1);
+    /* 動きの確かめ: 1回目の取り込みで外して数え直しが始まれば、2回目の待ちを通ってから送る */
+    let busy = false, waits = 0, merges = 0;
+    const csUnitsBusy_ = () => busy, csUnitsWait_ = async () => { waits++; busy = false; }, recalcAllEventUnits = () => {}, csNote_ = () => {};
+    const csMergeLocalBeforePush_ = () => { merges++; if (merges === 1) busy = true; };
+    const CS_UNITS_WAIT_MS = 15000;
+    const run = new Function('csUnitsBusy_', 'csUnitsWait_', 'recalcAllEventUnits', 'csNote_', 'csMergeLocalBeforePush_', 'CS_UNITS_WAIT_MS', 'return (async () => {' + loop + '})();');
+    await run(csUnitsBusy_, csUnitsWait_, recalcAllEventUnits, csNote_, csMergeLocalBeforePush_, CS_UNITS_WAIT_MS);
+    ok('取り込みで数え直しが始まった時は、もう一度待ってから送る', waits === 1 && merges === 2 && busy === false, [waits, merges, busy]);
+  }
+
   console.log(`\ncs_units_screen_test: ${pass} 件合格 / ${fail} 件失敗`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
