@@ -109,11 +109,13 @@ const withDue = tiles.filter((x) => x.due);
    「事務所専用のタイルだけ」の決まりを「事務所専用か、管理者だけに出す札か」に広げた */
 /* 2026-11-14: 未送信の一覧のタイルに、一覧の画面が残した件数の札を足した（代表者の決定）。未送信の一覧は現場端末でも出すタイルだが、
    札は件数と数えた日だけの鍵で、ほかの札と同じく現場端末では読まない（dueBadge）ので、入居者マスタと同じく「事務所専用」の決まりの外に置く */
-t('札を出すのは個別機能訓練計画書と採用管理（2026-10-29）と入居者マスタ（2026-11-11・管理者だけの札）と設備・修繕の記録と担当者会議の記録（2026-11-13）と未送信の一覧（2026-11-14）と受診連絡（2026-11-28）と事故報告書（2026-12-06）のタイルだけ',
-  withDue.length === 8 && withDue.some((x) => x.href === 'accident-report.html' && x.due === 'acc_menu_due') && withDue.some((x) => x.href === 'equip-log.html' && x.due === 'eql_menu_due')
+/* 2026-12-13: 接続設定のタイルに、毎朝の接続の確かめの食い違いの系統の数の札を足した（本人指示・管理者だけの札）。
+   接続設定は区分（設定）ごと事務所専用で、タイルに officeOnly を持たないので、入居者マスタ・未送信の一覧と同じく事務所専用の決まりの外に置く */
+t('札を出すのは個別機能訓練計画書と採用管理（2026-10-29）と入居者マスタ（2026-11-11・管理者だけの札）と設備・修繕の記録と担当者会議の記録（2026-11-13）と未送信の一覧（2026-11-14）と受診連絡（2026-11-28）と事故報告書（2026-12-06）と接続設定（2026-12-13・管理者だけの札）のタイルだけ',
+  withDue.length === 9 && withDue.some((x) => x.href === 'connection-settings.html' && x.due === 'cs_health_log') && withDue.some((x) => x.href === 'accident-report.html' && x.due === 'acc_menu_due') && withDue.some((x) => x.href === 'equip-log.html' && x.due === 'eql_menu_due')
   && withDue.some((x) => x.href === 'hospital-visit.html' && x.due === 'hv_menu_due')
   && withDue.some((x) => x.href === 'unsent.html' && x.due === 'unsent_menu_due')
-  && withDue.some((x) => x.href === 'care-meeting.html' && x.due === 'cm_menu_due') && withDue.filter((x) => x.href !== 'resident-master.html' && x.href !== 'unsent.html').every((x) => x.officeOnly === true)
+  && withDue.some((x) => x.href === 'care-meeting.html' && x.due === 'cm_menu_due') && withDue.filter((x) => x.href !== 'resident-master.html' && x.href !== 'unsent.html' && x.href !== 'connection-settings.html').every((x) => x.officeOnly === true)
   && withDue.some((x) => x.href === 'training-plan.html' && x.due === 'tp_menu_due')
   && withDue.some((x) => x.href === 'ats.html' && x.due === 'ats_menu_due' && x.adminOnly === true)
   && withDue.some((x) => x.href === 'resident-master.html' && x.due === 'rm_yjrev_due'), withDue);

@@ -155,6 +155,7 @@
 !/check/weight_tooltip_outside_e2e.mjs
 !/check/cs_live_collapse_e2e.mjs
 !/check/cs_health_e2e.mjs
+!/check/cs_health_auto_e2e.mjs
 # 画面・共通部品の純関数の試験（2026-10-08・CI の「試験」で回す）。*.js は試験、run-all.mjs は全部を回す道具
 !/check/unit
 /check/unit/*
@@ -640,6 +641,7 @@ mailer/.DS_Store
 !/su-health.js
 !/su-health-badge.js
 !/su-patch-due-badge.js
+!/su-cs-health-auto.js
 # 空だった catch の回数を共通 DB へ送る部品（統合 0161・2026-12-05）
 !/su-silent.js
 # 仕上げ番から届いた件数の帯と受け取りの窓（入居申込・調整・採用管理・代表者の決定 2026-12-12）

@@ -192,6 +192,7 @@ const CENSUS = {
   "patch-due-calc.js": [],   // 貼り薬の印なしの数え方の純関数（2026-12-12）: 代入なし（文字と数を返すだけ）
   "patch-marks.js": [],   // 貼り薬カレンダーの貼った印・帯・一覧の紙（2026-12-12）: 代入なし（textContent・createElement・replaceChildren だけ）
   "su-patch-due-badge.js": [],   // メニューの貼り薬の札（2026-12-12）: 代入なし（textContent だけ）
+  "su-cs-health-auto.js": [],   // メニューの毎朝の接続の確かめ（2026-12-13）: 代入なし（隠したフレームを置くだけ・文字を入れない）
   "help-start.js": [],   // 最初の30分で覚える5つ（2026-12-09）: 代入なし（textContent・hidden・属性だけ）
   "login-invite.js": [],   // 招待の案内の紙（2026-12-05）: 代入なし（textContent と replaceChildren だけ）
   "tp-kasan-calc.js": [],   // 加算の要件の判定（2026-12-12）: 代入なし（純関数・画面に触らない）
