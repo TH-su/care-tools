@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-83JcqSJ1cRBTYj6ZwSUu7QBJz8i8hTkLeUc9KAv4Pno=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-DtlkTBiBCaaMLUJbZ4PTVsNBfJfPNG5gczEpfqfyJUI=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <!-- 検索エンジンにこのページと配下ツールを辿らせない。
@@ -50,6 +50,8 @@
 <link rel="preload" as="script" href="su-sync-stale.js?v=2026-10-26">
 <link rel="preload" as="script" href="su-health-calc.js?v=2026-12-07">
 <link rel="preload" as="script" href="su-health-badge.js?v=2026-11-14">
+<link rel="preload" as="script" href="patch-due-calc.js?v=2026-12-12">
+<link rel="preload" as="script" href="su-patch-due-badge.js?v=2026-12-12">
 <link rel="preload" as="script" href="su-device-role.js?v=2026-11-08">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
@@ -70,6 +72,9 @@
      失敗が5件以上か写し返しが2時間以上遅れた種類の画面のタイルに札を出す。現場端末では何も読まない・端末に残さない・読めなくてもメニューは動く -->
 <script src="su-health-calc.js?v=2026-12-07"></script>
 <script src="su-health-badge.js?v=2026-11-14"></script>
+<!-- 貼り薬カレンダーの予定日を過ぎても印の無い方の人数の札（2026-12-12 本人指示・統合 0205 の patch_due_count・人数と日付だけ・現場の端末にも出す） -->
+<script src="patch-due-calc.js?v=2026-12-12"></script>
+<script src="su-patch-due-badge.js?v=2026-12-12"></script>
 <!-- 端末の用途を、管理者が「アプリの使える人」の「端末の用途」で決めたとおりに受け取る（2026-11-08 代表者の決定 段3 案A・統合 0081）。
      スイッチ device_role が入の時だけ動く。送るのは意味のない乱数の印・今の用途・ログインの有無だけ。届いた用途が違えば
      su_device_role を書き換えてページを読み込み直す（書くのはこの部品だけ・このページは直接書かない）。読めなくてもメニューは動く -->
@@ -731,6 +736,9 @@ main {
        dueLegal が別の赤の札「期限切れn」にする。overdue が review より多い・形が違う時は出さない。v:1（overdue なし）の控えも今までどおり読む
      eq（2026-11-13 代表者の指示・設備・修繕の記録）: {"v":1,"at":…,"eq":true,"overdue":n,"soon":n,"legal":n} は点検・清掃の期限で、
      「期限切れn・30日以内n」と書く。legal（法定の期限切れ・overdue の内数）は dueLegal が別の赤の札にする。legal が overdue より多い時は出さない
+       点検の指摘（2026-12-13 本人指示）: "find":n（指摘が残っている設備）・"findOver":n（そのうち直す期限切れ）を足した控えは「指摘の残りn」を足し、
+       findOver は赤の札に「直す期限切れの指摘n」として足す（鍵の無い前の控えは今までどおり・形が違えば全部出さない）。
+       "fdue":[直す期限の日付…（500件まで・find 以下）] がある時は、赤の札の数を今日の日付で数え直す（今日より前の日付の数）
      cm（2026-11-13 代表者の決定・担当者会議の記録・仮置き）: {"v":1,"at":…,"cm":true,"overdue":n,"soon":n} は前回から6か月の期限で、
      「期限切れn・30日以内n（6か月の分だけ・m/d時点）」と書く（認定の更新・区分変更・退院の後は数えていないため、注記で分かるようにする）
        次回の候補日（2026-12-09 本人指示）: 担当者会議の記録が認定期間も読めた時は "cand":true・"cOver":n・"cSoon":n を足す。その時は
@@ -820,6 +828,7 @@ main {
       var eqp = [];
       if (d.overdue > 0) eqp.push('期限切れ' + d.overdue);
       if (d.soon > 0) eqp.push('30日以内' + d.soon);
+      if (d.find > 0) eqp.push('指摘の残り' + d.find);
       return eqp.length ? eqp.join('・') + when : '';
     }
     var parts = [], keys = [['overdue', '超過'], ['warn', '要注意'], ['none', '計画なし']];
@@ -883,7 +892,25 @@ main {
     if (d.tbl != null && !(d.tbl === '' || (typeof d.tbl === 'string' && dueDay(d.tbl) !== null))) return false;
     return true;
   }
-  function dueEq(d) { return d.eq === true && dueNum(d.overdue) && dueNum(d.soon) && dueNum(d.legal) && d.legal <= d.overdue; }
+  function dueEq(d) {
+    if (!(d.eq === true && dueNum(d.overdue) && dueNum(d.soon) && dueNum(d.legal) && d.legal <= d.overdue)) return false;
+    /* 点検の指摘（2026-12-13 本人指示）: find（指摘が残っている設備の数）と findOver（そのうち直す期限切れ）。鍵の無い前の控えは今までどおり・片方だけ・形が違えば出さない */
+    if (d.find == null && d.findOver == null) return true;
+    if (!(dueNum(d.find) && dueNum(d.findOver) && d.findOver <= d.find)) return false;
+    /* fdue（2026-12-13 本人指示）: 残っている指摘の直す期限の日付だけの並び。あれば今日の日付で直す期限切れを数え直す（無い前の控えは findOver のまま） */
+    if (d.fdue == null) return true;
+    if (!Array.isArray(d.fdue) || d.fdue.length > 500 || d.fdue.length > d.find) return false;
+    for (var i = 0; i < d.fdue.length; i++) if (typeof d.fdue[i] !== 'string' || dueDay(d.fdue[i]) === null) return false;
+    return true;
+  }
+  /* 直す期限切れの指摘の数: fdue があれば今日より前の日付を数え、無ければ数えた日の findOver */
+  function dueFindOver(d, today) {
+    if (d.fdue == null) return d.findOver > 0 ? d.findOver : 0;
+    var td = dueDay(String(today || '')); if (td === null) return 0;
+    var n = 0;
+    for (var i = 0; i < d.fdue.length; i++) if (dueDay(d.fdue[i]) < td) n++;
+    return n;
+  }
   function dueLegal(raw, today, role) {
     var d;
     try { d = JSON.parse(raw); } catch (e) { return ''; }
@@ -911,9 +938,14 @@ main {
       if (cmat === null || cmtd === null || cmat > cmtd) return '';
       return '会議の期限を過ぎた' + d.late + (d.lateR > 0 ? '（理由の記録' + d.lateR + '）' : '');
     }
-    if (!d || typeof d !== 'object' || d.v !== 1 || d.eq !== true || !dueEq(d) || d.legal < 1) return '';
+    if (!d || typeof d !== 'object' || d.v !== 1 || d.eq !== true || !dueEq(d)) return '';
+    var fo = dueFindOver(d, today);
+    if (d.legal < 1 && fo < 1) return '';
     if (!dueText(raw, today, '')) return '';
-    return '法定の期限切れ' + d.legal;
+    var lg = [];
+    if (d.legal > 0) lg.push('法定の期限切れ' + d.legal);
+    if (fo > 0) lg.push('直す期限切れの指摘' + fo);   // 点検の指摘の直す期限切れ（2026-12-13 本人指示・同じ赤の札にまとめる）
+    return lg.join('・');
   }
   /* DUE_TEXT_END */
   function todayYmd() {
@@ -1148,6 +1180,7 @@ main {
     drawBall();
     staleApply();
     hlApply();
+    pdApply();
     drawToday();
   }
   try {
@@ -1173,6 +1206,9 @@ main {
   /* 本番の健康の札（2026-11-14 代表者の依頼・su-health-badge.js）。写しが止まっている時の札と同じ作り */
   function hlApply() { try { if (window.SUHealthBadge) SUHealthBadge.apply(main); } catch (e) { /* 付けられなくても動く */ } }
   try { if (window.SUHealthBadge) SUHealthBadge.start(main); } catch (e) { /* 確かめられなくても動く */ }
+  /* 貼り薬カレンダーの印なしの人数の札（2026-12-12 本人指示・su-patch-due-badge.js）。現場の端末にも出す（人数だけ・代表者「推奨どおり」） */
+  function pdApply() { try { if (window.SUPatchDueBadge) SUPatchDueBadge.apply(main); } catch (e) { /* 付けられなくても動く */ } }
+  try { if (window.SUPatchDueBadge) SUPatchDueBadge.start(main); } catch (e) { /* 確かめられなくても動く */ }
   function fill() {
     if (!window.SUFacility || !SUFacility.ready || !SUFacility.ready()) return;
     var els = document.querySelectorAll('[data-fac-name]');
