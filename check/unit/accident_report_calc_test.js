@@ -832,5 +832,106 @@ say('17. 期間のまとめ（2026-12-09 本人指示・期間の単位・既定
   t('月ごとの集計の策の数えは前の形のまま（1か所へ寄せても鍵の並びと値の向きは同じ）', (function () { const m = C.monthStats(ch, '2026-11', { today: TD }); return Object.keys(m.measures).join() === 'cur,prev,y12,noDue' && m.measures.y12.due >= m.measures.cur.due && C.monthStats(ch, '2026-11').measures === null; })());
 }
 
+/* 18. 市への報告の下書き（2026-12-13・本人指示）: 決まった語の判定・様式の版・下書きの欄・Word の中身・メニューの控えの c1 */
+group('18. 市への報告の下書き');
+{
+  /* 判定（決まった語だけ・推測しない） */
+  t('判定: 入院・死亡・受診・救急搬送・骨折・誤薬・誤嚥は「要る」・理由は重ねない', (function () {
+    const a = C.cityNeed({ severity: ['admit', 'death'], consult: ['ambulance'], diag: ['fracture'], kind: ['med', 'choke'] });
+    return a.need && a.reasons.join() === '入院,死亡,救急搬送,骨折,誤薬・与薬もれ,誤嚥・窒息';
+  })(), C.cityNeed({ severity: ['admit', 'death'] }));
+  t('判定: 転倒だけ・何も無い・知らない値は「当たらない」', !C.cityNeed({ kind: ['fall'], place: ['toilet'] }).need && !C.cityNeed({}).need && !C.cityNeed(null).need && !C.cityNeed({ severity: ['x'], kind: 'med' }).need);
+  t('判定: 死亡年月日だけでも「死亡」・その他の程度だけでは当たらない', C.cityNeed({ deathDate: '2026-12-01' }).reasons.join() === '死亡' && !C.cityNeed({ severity: ['other'], severityOther: '入院した' }).need);
+  t('判定: 期限の材料の行（上の段に鍵）も同じに読む', C.cityNeed({ id: '1', severity: ['outpatient'] }).reasons.join() === '受診・応急処置');
+
+  /* 様式の版（施設情報の accidentReport.form） */
+  const F = { version: '2020-04-01', versionNote: '様式ファイルの更新日', sourceUrl: 'https://example.jp/accident', checkedOn: '2026-12-13' };
+  const fo = (x, td) => C.formOf({ form: x }, td === undefined ? '2026-12-13' : td);
+  t('様式の版: 正しい形は読む・無ければ f:null で崩れなし', JSON.stringify(fo(F).f) === JSON.stringify(F) && fo(F).bad.length === 0 && C.formOf({}).f === null && C.formOf({}).bad.length === 0 && C.formOf(null).f === null);
+  t('様式の版: 必須が崩れたら使わない（日付の形・実在しない日・今日より先・http・空白入りの URL・知らない項目・確かめた日より後の版）',
+    [{ version: '2020/04/01' }, { version: '2022-02-30' }, { version: '2026-12-14' }, { checkedOn: '2026-12-14' }, { sourceUrl: 'http://example.jp' }, { sourceUrl: 'https://a b' }, { extra: 1 }, { version: '2026-12-13', checkedOn: '2026-12-01' }, { checkedOn: undefined }]
+      .every((o) => { const r = fo(Object.assign({}, F, o)); return r.f === null && r.bad.length > 0; }) && fo('x').f === null);
+  t('様式の版: 任意の注記だけ崩れたら注記だけ使わない（値は理由に出さない）', (function () {
+    const r = fo(Object.assign({}, F, { versionNote: 'a<b' }));
+    return r.f && r.f.versionNote === '' && r.bad.length === 1 && JSON.stringify(r.bad).indexOf('a<b') < 0;
+  })());
+  t('様式の版: 知らない項目の名前は理由に出さない', JSON.stringify(fo(Object.assign({}, F, { '秘密の値': 1 })).bad).indexOf('秘密の値') < 0);
+  t('様式の版: 画面の1行（版の日付・注記・確かめた日）と、180日を過ぎたら確かめ直し', (function () {
+    const l = C.formLine(fo(F).f, '2026-12-13'), s = C.formLine(fo(F).f, '2027-06-12'), n = C.formLine(null, '2026-12-13');
+    return l.text === '様式の版：2020年4月1日（様式ファイルの更新日）・2026年12月13日に公開の頁で確かめた' && !l.stale && s.stale && s.days === 181 && !C.formLine(fo(F).f, '2027-06-11').stale && /書いていません/.test(n.text) && !n.stale;
+  })());
+  t('様式の版: 事業所名の確かめ（accidentLabelsOf）は form を知らない項目にしない', C.accidentLabelsOf({ form: F }, []).bad.length === 0 && C.accidentLabelsOf({ formx: F }, []).bad.length === 1);
+  t('様式の版: 期限の確かめ（deadlinesOf）は form があっても今までどおり', C.deadlinesOf({ form: F, deadlines: { firstDays: 5, sourceUrl: 'https://example.jp/a', checkedOn: '2026-12-06' } }).dl.firstDays === 5);
+
+  /* 下書き（様式の 1〜9 の欄に当てはめる） */
+  const fac = { municipality: '見本市', corpName: '見本法人', offices: [{ kind: '施設', formalName: '見本ホーム', officeNo: '0000000001', address: '見本町1' }, { kind: '訪問', formalName: '見本訪問' }] };
+  const data = { severity: ['admit'], name: '試験 花子', age: '88', gender: 'f', offices: ['施設'], serviceKinds: ['in'], corpName: '見本法人', officeNo: '0000000001', officeAddress: '見本町1',
+    occurDate: '2026-12-10', occurHour: '7', occurMin: '30', place: ['toilet', 'other'], placeOther: '物置', kind: ['fall'], detail: '1行目\n2行目 <b>&', diag: ['fracture'], fracturePart: '右大腿骨',
+    agencies: ['police'], agencyPolice: '見本署', familyRel: ['child'], familyDate: '2026-12-10', cause: '原因', prevention: '策', note: '' };
+  const dr = C.cityDraft({ data, kind: 'first', submit: '2026-12-11', fac });
+  const row = (n, lab) => { const s = dr.sections.find((x) => x.n === n); const r = s && s.rows.find((x) => x.label === lab); return r ? r.text : null; };
+  t('下書き: 題は施設情報の市区町村・報告区分と提出日・注記2行', dr.title === '事故報告書　（事業者→見本市）' && /^■第1報　□第　報　□最終報告　　提出日：西暦 2026 年 12 月 11 日$/.test(dr.head) && dr.notes.length === 2 && /５日以内/.test(dr.notes[0]));
+  t('下書き: 様式の 1〜9 の節がこの順', dr.sections.map((s) => s.n).join('') === '123456789');
+  t('下書き: 選択肢は ■□ で並び、その他（）の中身・骨折の部位・警察署名を添える', row('1', '事故状況の程度') === '□受診（外来・往診）、自施設で応急処置　■入院　□死亡　□その他（）'
+    && /■トイレ/.test(row('4', '発生場所')) && /■その他（物置）/.test(row('4', '発生場所')) && /■骨折（部位：右大腿骨）/.test(row('5', '診断内容')) && /■警察（警察署名：見本署）/.test(row('6', '連絡した関係機関（連絡した場合のみ）'))
+    && /■子　/.test(row('6', '家族等への報告（報告した家族等の続柄）')), dr.sections);
+  t('下書き: 事業所は選んだ所の名前・サービス種別は記録の選択・日時は様式の書き方', row('2', '事業所（施設）名') === '見本ホーム' && row('2', 'サービス種別') === '入所'
+    && row('4', '発生日時') === '西暦 2026 年 12 月 10 日　7 時 30 分頃（24時間表記）' && row('3', '氏名・年齢・性別') === '氏名：試験 花子　年齢：88　性別：□男性　■女性');
+  t('下書き: 長文はそのまま（切り詰めない）・7〜9 は欄の名前なしの1行', row('4', '発生時状況、事故内容の詳細') === '1行目\n2行目 <b>&' && dr.sections[6].rows.length === 1 && dr.sections[6].rows[0].label === '' && dr.sections[6].rows[0].text === '原因');
+  t('下書き: 何も無い記録でも落ちない（空の欄は空・日付は枠だけ）', (function () { const e = C.cityDraft({}); return e.sections.length === 9 && /西暦 　　 年/.test(e.head) && e.sections[1].rows.every((r) => r.text === ''); })());
+  t('まだの欄: 第1報の1〜6だけを名前で出す（7〜9 は数えない）', (function () {
+    const m0 = C.cityMissing({}), m1 = C.cityMissing(data);
+    return m0.indexOf('事故状況の程度') >= 0 && m0.indexOf('利用者の状況') >= 0 && m0.indexOf('事故の原因分析') < 0 && m1.indexOf('事故状況の程度') < 0 && m1.indexOf('発生の時刻') < 0 && m1.indexOf('利用者の状況') >= 0;
+  })());
+
+  /* Word の中身 */
+  const files = C.docxFiles(dr);
+  const doc = files.find((f) => f.name === 'word/document.xml').data;
+  t('Word: 決まった3つのファイル', files.map((f) => f.name).join() === '[Content_Types].xml,_rels/.rels,word/document.xml');
+  t('Word: 文字はエスケープ・改行は改行・XML に入れられない制御文字は捨てる', doc.indexOf('&lt;b&gt;&amp;') >= 0 && doc.indexOf('<b>&') < 0 && /1行目<\/w:t><\/w:r><w:r>.*?<w:br\/><w:t xml:space="preserve">2行目/.test(doc)
+    && C.docxFiles(C.cityDraft({ data: { detail: 'a\u0001b\u000bc' } }))[2].data.indexOf('abc') >= 0);
+  t('Word: 段落の設定は spacing を jc より前に置く（OOXML の並び・反証レビュー 2026-12-13）', doc.indexOf('<w:jc ') > 0 && !/<w:jc [^>]*\/><w:spacing/.test(doc) && /<w:spacing w:after="40"\/><w:jc w:val="center"\/>/.test(doc));
+  t('下書き: 欄の名前は入力の画面と同じ定義から取る（OPTS の label・TEXT の名前）', (function () {
+    const all = []; dr.sections.forEach((s) => s.rows.forEach((r) => all.push(r.label)));
+    return ['severity', 'serviceKinds', 'place', 'kind', 'consult', 'diag'].every((k) => all.indexOf(C.OPTS[k].label) >= 0)
+      && ['corpName', 'officeNo', 'detail', 'response', 'treatment', 'status', 'followup', 'diagName'].every((k) => all.indexOf(C.TEXT_LABEL[k]) >= 0);
+  })());
+  t('Word: A4 縦・表の列の幅は3つ・行の数は欄の数と同じ', /<w:pgSz w:w="11906" w:h="16838"\/>/.test(doc) && (doc.match(/<w:gridCol /g) || []).length === 3
+    && (doc.match(/<w:tr>/g) || []).length === dr.sections.reduce((n, s) => n + s.rows.length, 0));
+  t('Word: XML として読める（タグの開き閉じがそろう）', (function () {
+    const stack = []; let ok = true;
+    doc.replace(/<(\/?)(w:[a-zA-Z]+)([^>]*?)(\/?)>/g, (m, c, n, a, self) => { if (self) return m; if (!c) stack.push(n); else if (stack.pop() !== n) ok = false; return m; });
+    return ok && stack.length === 0;
+  })());
+  t('Word: ファイルの名前に氏名を入れない（発生日と報告区分だけ）', C.docxName({ data, kind: 'first' }) === '事故報告書_下書き_2026-12-10_第1報.docx' && C.docxName({ data: {}, kind: 'nth', no: 3 }) === '事故報告書_下書き_発生日なし_第3報.docx' && C.docxName({ data, kind: 'final' }).indexOf('花子') < 0);
+  t('Word: 共通の ZIP の部品で .docx にでき、Python の zipfile で開ける', (function () {
+    const vm = require('vm'); const ctx = { TextEncoder, Uint8Array, Uint32Array, DataView, ArrayBuffer, Date, Error }; ctx.window = ctx;
+    vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'su-export.js'), 'utf8'), ctx);
+    const z = ctx.SUExport.zip(files);
+    const tmp = path.join(require('os').tmpdir(), 'acc-docx-' + process.pid + '.docx');
+    fs.writeFileSync(tmp, Buffer.from(z));
+    try {
+      const out = require('child_process').execFileSync('python3', ['-I', '-c', 'import sys,zipfile\nz=zipfile.ZipFile(sys.argv[1])\nprint(z.testzip() is None, ",".join(z.namelist()), "試験 花子" in z.read("word/document.xml").decode("utf-8"))', tmp]).toString().trim();
+      return out === 'True [Content_Types].xml,_rels/.rels,word/document.xml True';
+    } finally { try { fs.unlinkSync(tmp); } catch (e) { /* 片付けだけ */ } }
+  })());
+
+  /* 期限の材料の鎖とメニューの控え */
+  const rows = [
+    { id: 'a1', resident_id: 'r1', occurred_on: '2026-12-10', report_kind: 'first', severity: ['admit'] },
+    { id: 'b1', resident_id: 'r2', occurred_on: '2026-12-11', report_kind: 'first', kind: ['fall'] },
+    { id: 'c1', resident_id: 'r3', occurred_on: '2026-12-01', report_kind: 'first', kind: ['fall'], updated_at: '1' },
+    { id: 'c2', resident_id: 'r3', occurred_on: '2026-12-01', report_kind: 'nth', report_no: 2, prev_id: 'c1', consult: ['ambulance'], cancelled_at: '2026-12-02T00:00:00Z' },
+    { id: 'd1', resident_id: 'r4', occurred_on: '2026-12-02', report_kind: 'first', diag: ['fracture'], sent: true, submit_date: '2026-12-03' }
+  ];
+  const ch = C.chainsOf(rows, '2026-12-13');
+  const cOf = (id) => ch.find((c) => c.rowIds.indexOf(id) >= 0);
+  t('鎖: 市への報告の理由を持つ（取り消した報告は数えない）', cOf('a1').city.join() === '入院' && cOf('b1').city.length === 0 && cOf('c1').city.length === 0 && cOf('d1').city.join() === '骨折');
+  const w = C.watchList(ch, { firstDays: 5, finalDays: 30 }, '2026-12-13');
+  const md = JSON.parse(C.menuDue(w, '2026-12-13', ch));
+  t('控え: c1 は市への報告が要る事故の第1報の期限だけ（出した事故・要らない事故は入れない・due の内数）', JSON.stringify(md.c1) === JSON.stringify(['2026-12-15']) && md.due.indexOf('2026-12-15') >= 0 && md.due.length === 4);
+  t('控え: 氏名・番号・理由の語は入れない', (function () { const s = C.menuDue(w, '2026-12-13', ch); return s.indexOf('r1') < 0 && s.indexOf('入院') < 0 && s.indexOf('a1') < 0; })());
+}
+
 say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 if (fail) process.exitCode = 1;
