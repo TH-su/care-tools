@@ -299,7 +299,7 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     t('記録の保存: 4つの日付・金額・業者・増やした項目（extra）を送る', se && se.args.p_row.found_on === '2026-06-10' && se.args.p_row.requested_on === '2026-06-11' && se.args.p_row.handled_on === '2026-06-09' && se.args.p_row.done_on === '2026-06-20'
       && se.args.p_row.amount === 33000 && se.args.p_row.vendor_id === 'v1' && se.args.p_row.extra.fd1 === '2026-06-12' && se.args.p_row.extra.fd2 === '高' && se.args.p_row.kind === 'facility', se && se.args.p_row);
     t('送る項目の名前は共通 DB（eq_*）の書ける項目だけ（設備・記録）', Object.keys(sa.args.p_row).every((k) => ['id', 'kind', 'place_key', 'place_name', 'category', 'name', 'maker', 'model', 'serial', 'bought_on', 'price', 'vendor_id', 'warranty_until', 'cycle_months', 'next_due', 'status', 'note', 'extra'].includes(k))
-      && Object.keys(se.args.p_row).every((k) => ['id', 'asset_id', 'kind', 'place_key', 'etype', 'found_on', 'requested_on', 'handled_on', 'done_on', 'amount', 'vendor_id', 'staff_name', 'body', 'next_due', 'extra'].includes(k)), { a: Object.keys(sa.args.p_row), e: Object.keys(se.args.p_row) });
+      && Object.keys(se.args.p_row).every((k) => ['id', 'asset_id', 'kind', 'place_key', 'etype', 'found_on', 'requested_on', 'handled_on', 'done_on', 'amount', 'vendor_id', 'staff_name', 'body', 'next_due', 'extra', 'finding', 'finding_tags', 'finding_note', 'fix_due', 'fixed_on'].includes(k)), { a: Object.keys(sa.args.p_row), e: Object.keys(se.args.p_row) });
     L.ctx.tab = 'events'; L.ctx.paintAll_();
     const ev = L.els['p-events'].innerHTML;
     t('時系列: 新しい記録が出て、増やした項目の列（見積受領日・緊急度）がある', /架空の部品交換/.test(ev) && /<th scope="col">見積受領日<\/th>/.test(ev) && /<td data-label="見積受領日"><div class="v">2026-06-12<\/div><\/td>/.test(ev) && ev.indexOf('架空の部品交換') < ev.indexOf('架空の修理'));
@@ -856,7 +856,7 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     const due = (L) => { const v = L.ls.getItem('eql_menu_due'); return v == null ? null : JSON.parse(v); };
     const L = await opened();
     t('読めた時: 件数と数えた日だけを残す（a1 は 2026-11-03 が期限＝30日以内1）',
-      JSON.stringify(due(L)) === JSON.stringify({ v: 1, at: '2026-11-03', eq: true, overdue: 0, soon: 1, legal: 0 }), due(L));
+      JSON.stringify(due(L)) === JSON.stringify({ v: 1, at: '2026-11-03', eq: true, overdue: 0, soon: 1, legal: 0, find: 0, findOver: 0 }), due(L));
     t('残す中身に設備名・場所・業者を入れない', !L.writes.some((w) => w[1] === 'eql_menu_due' && /架空|room:|v1|a1/.test(w[2] || '')), L.writes);
     const n0 = L.writes.filter((w) => w[1] === 'eql_menu_due').length;
     L.ctx.setTab_('cost'); L.ctx.setTab_('map');
@@ -872,7 +872,7 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     const store = {};
     const S2 = await opened({ rpc: { eq_list: okList({ fields: baseData().fields.concat([LEG]) }), eq_save_asset: saver(store) } });
     const ok = await S2.ctx.saveRow_('asset', { kind: 'facility', place_key: 'room:102', category: 'fire', name: '架空消火器', status: 'active', next_due: '2026-10-01', extra: { fl: '法定' } }, null, []); await settle();
-    t('保存の後に数え直す: 法定の印の設備の期限切れが「法定の期限切れ」に入る', ok === true && JSON.stringify(due(S2)) === JSON.stringify({ v: 1, at: '2026-11-03', eq: true, overdue: 1, soon: 1, legal: 1 }), due(S2));
+    t('保存の後に数え直す: 法定の印の設備の期限切れが「法定の期限切れ」に入る', ok === true && JSON.stringify(due(S2)) === JSON.stringify({ v: 1, at: '2026-11-03', eq: true, overdue: 1, soon: 1, legal: 1, find: 0, findOver: 0 }), due(S2));
     S2.ctx.openAsset_(null, 'room:101');
     const adlg = S2.els['e-dlg'].innerHTML;
     S2.el('a-name').value = '架空照明'; S2.el('a-category').value = 'electric'; S2.el('a-place').value = 'room:101'; S2.el('a-kind').value = 'facility'; S2.el('a-status').value = 'active';
@@ -881,7 +881,7 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     t('法定の項目は初め「（選ばない）」で、触らずに保存しても法定の印は付かない', /<select id="fx-1"><option value="" selected="">（選ばない）<\/option>/.test(adlg) && okN === true && sN && !Object.prototype.hasOwnProperty.call(sN.args.p_row.extra, 'fl'), sN && sN.args.p_row.extra);
     const id = S2.ctx.data.assets.find((x) => x.name === '架空消火器').id;
     await S2.ctx.saveRow_('asset', Object.assign({}, S2.ctx.data.assets.find((x) => x.id === id), { next_due: '2027-04-01' }), 1, []); await settle();
-    t('直した後は札の件数も減る（0件の項目は 0 のまま書く）', JSON.stringify(due(S2)) === JSON.stringify({ v: 1, at: '2026-11-03', eq: true, overdue: 0, soon: 1, legal: 0 }), due(S2));
+    t('直した後は札の件数も減る（0件の項目は 0 のまま書く）', JSON.stringify(due(S2)) === JSON.stringify({ v: 1, at: '2026-11-03', eq: true, overdue: 0, soon: 1, legal: 0, find: 0, findOver: 0 }), due(S2));
     L.ctx.setTab_('fields'); L.ctx.act_('ftarget', { getAttribute: (k) => (k === 'data-target' ? 'asset' : null) });
     let h = L.els['p-fields'].innerHTML;
     t('項目の設定（設備に付ける項目）: 「法定」の印の案内と「「法定」の印の項目を足す」を出す', /法定点検のある設備は、選択肢の項目で「法定」を選ぶと/.test(h) && /data-act="field-legal"/.test(h), h.slice(0, 600));
@@ -1268,6 +1268,72 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     t('共通 DB が形の違いで断った時（badvalue）は窓に知らせて閉じない', (await R.ctx.saveForm_()) === false && /年数は 1〜100 年/.test(R.els['d-msg'].textContent) && R.ctx.form && R.ctx.form.kind === 'life');
     const N = await opened({ rpc: { eq_list: () => ({ __error: { code: 'PGRST202', message: 'x' } }), eq_settings_get: set() } });
     t('準備中（eq_list が無い）の時は耐用年数を直せない', N.ctx.openLife_() === false);
+  }
+
+  group('21. 点検の指摘（有無・決まった語＋自由記載・直す期限・直した日）と業者の報告書の写真・札・予定・年間の計画（2026-12-13 本人指示・試験の今日は 2026-11-03）');
+  {
+    const store = {};
+    const due = (X) => { const v = X.ls.getItem('eql_menu_due'); return v == null ? null : JSON.parse(v); };
+    const L = await opened({ rpc: { eq_list: okList(), eq_save_event: saver(store) } });
+    L.ctx.openEvent_(null, 'room:101', 'a1');
+    let dlg = L.els['e-dlg'].innerHTML;
+    t('記録の窓: 種類が点検でない時は指摘の欄を隠す（修理から始まる）', /<section class="fnd" id="v-fnd" hidden="" aria-labelledby="v-fnd-h">/.test(dlg), dlg.slice(dlg.indexOf('v-fnd') - 40, dlg.indexOf('v-fnd') + 80));
+    t('記録の窓: 有無（書かない・指摘なし・指摘あり）と決まった語・自由記載・直す期限・直した日の欄がある',
+      /id="v-fhas-none"/.test(dlg) && /id="v-fhas-no"/.test(dlg) && /id="v-fhas-yes"/.test(dlg) && /id="v-ftag-repair"/.test(dlg) && /id="v-ftag-wear"/.test(dlg)
+      && /<textarea id="v-fnote" maxlength="1000">/.test(dlg) && /id="v-fdue" type="date"/.test(dlg) && /id="v-fixed" type="date"/.test(dlg));
+    t('記録の窓: 業者の報告書の写真を付けるボタン（今の添付の口へ1枚・複数は選ばせない）',
+      /data-act="file-report"/.test(dlg) && /業者の報告書の写真を付ける（1枚）/.test(dlg) && /<input id="d-rep" type="file"/.test(dlg) && !/id="d-rep"[^>]*multiple/.test(dlg));
+    L.el('v-etype').value = 'inspection'; L.ctx.onDlgInput_({ target: { id: 'v-etype' } });
+    t('種類を点検にすると指摘の欄を出す・「指摘あり」でないうちは中身の欄を隠す', L.el('v-fnd').hidden === false && L.el('v-fnd-body').hidden === true);
+    L.el('v-fhas-yes').checked = true; L.ctx.onDlgInput_({ target: { id: 'v-fhas-yes' } });
+    t('「指摘あり」を選ぶと中身の欄を出す', L.el('v-fnd-body').hidden === false && L.ctx.form.dirty === true);
+    // 報告書の写真: 1枚だけ今の添付の口へ（保存前の記録は並べるだけ）
+    await L.ctx.onChange_({ target: { id: 'd-rep', getAttribute: () => null, files: [{ name: '報告書.jpg', type: 'image/jpeg', size: 2048 }, { name: '2枚目.jpg', type: 'image/jpeg', size: 2048 }], value: 'x' } }); await settle();
+    t('業者の報告書の写真: 1枚だけを今の添付の口（保存前は並べて保存の後に送る）へ渡す', L.ctx.pend.length === 1 && L.ctx.pend[0].name === '報告書.jpg' && L.rpcs('eq_register_file').length === 0, L.ctx.pend.map((x) => x.name));
+    // 中身なしは止める
+    L.el('v-place').value = 'room:101'; L.el('v-asset').value = 'a1'; L.el('v-handled').value = '2026-10-20'; L.el('v-amount').value = '0';
+    t('「指摘あり」で語も自由記載も無い時は保存しない', (await L.ctx.saveForm_()) === false && /指摘の中身を、決まった語か自由記載のどちらかで書いてください/.test(L.els['d-msg'].textContent) && L.rpcs('eq_save_event').length === 0, L.els['d-msg'].textContent);
+    L.el('v-ftag-repair').checked = true; L.el('v-ftag-wear').checked = true; L.el('v-fnote').value = '架空の指摘の中身'; L.el('v-fdue').value = '2026-11-01';
+    const ok = await L.ctx.saveForm_(); await settle(80);
+    const se = L.rpcs('eq_save_event')[0];
+    t('保存: 指摘の5つを共通 DB の形で送る（語は一覧の並び・直した日は空）', ok === true && se && se.args.p_row.finding === true && se.args.p_row.finding_tags.join() === 'repair,wear'
+      && se.args.p_row.finding_note === '架空の指摘の中身' && se.args.p_row.fix_due === '2026-11-01' && se.args.p_row.fixed_on === null, se && se.args.p_row);
+    t('札の控え: 指摘の残り1・直す期限切れ1（件数だけ・設備名や中身は入れない）', due(L) && due(L).find === 1 && due(L).findOver === 1 && !/架空|repair|room:/.test(L.ls.getItem('eql_menu_due')), due(L));
+    L.ctx.setTab_('sched'); await settle();
+    let sc = L.els['p-sched'].innerHTML;
+    t('予定のタブ: 「指摘が残っている設備：1（うち直す期限切れ 1）」と表・記録を開くボタン',
+      /指摘が残っている設備：1（うち直す期限切れ 1）/.test(sc) && /<span class="tag over">期限切れ<\/span>/.test(sc) && /要修理・劣化/.test(sc) && /data-act="event-edit" data-id="new-1">点検の記録を開く/.test(sc), sc.slice(0, 400));
+    L.ctx.setTab_('plan'); await settle();
+    t('年間の計画（画面）: 指摘の残りの数を出す', /指摘の残り 1設備（うち直す期限切れ 1）/.test(L.els['p-plan'].innerHTML));
+    t('年間の計画（紙）: 見出しの下の行に指摘の残りの数を出す', /<p class="ep-cond">[^<]*指摘の残り 1設備（うち直す期限切れ 1）<\/p>/.test(L.ctx.ypPrintDom_().outerHTML));
+    // 直した日を入れると残りから外れる
+    const row = L.ctx.data.events.find((x) => x.id === 'new-1');
+    L.ctx.openEvent_('new-1');
+    L.el('v-place').value = 'room:101'; L.el('v-asset').value = 'a1'; L.el('v-etype').value = 'inspection'; L.el('v-handled').value = '2026-10-20'; L.el('v-amount').value = '0';
+    L.el('v-fhas-yes').checked = true; L.el('v-ftag-repair').checked = true; L.el('v-fdue').value = '2026-11-01'; L.el('v-fixed').value = '2026-11-02';
+    const ok2 = await L.ctx.saveForm_(); await settle(80);
+    const se2 = L.rpcs('eq_save_event').slice(-1)[0];
+    t('直した日を入れて保存すると、札の残りも 0（0 のまま書く）', !!row && ok2 === true && se2.args.p_row.fixed_on === '2026-11-02' && due(L).find === 0 && due(L).findOver === 0, due(L));
+    L.ctx.setTab_('sched'); await settle();
+    t('予定のタブ: 残りが無ければ指摘の表は出さない', !/指摘が残っている設備/.test(L.els['p-sched'].innerHTML));
+    // 点検でない種類にすると5つとも空を送る（前の指摘を残さない）
+    L.ctx.openEvent_('new-1');
+    L.el('v-place').value = 'room:101'; L.el('v-asset').value = 'a1'; L.el('v-etype').value = 'repair'; L.el('v-amount').value = '0';
+    L.el('v-fhas-yes').checked = true; L.el('v-ftag-repair').checked = true;
+    await L.ctx.saveForm_(); await settle(80);
+    const se3 = L.rpcs('eq_save_event').slice(-1)[0];
+    t('種類を点検からほかへ変えると、指摘の5つは空（null）を明示して送る', ['finding', 'finding_tags', 'finding_note', 'fix_due', 'fixed_on'].every((k) => Object.prototype.hasOwnProperty.call(se3.args.p_row, k) && se3.args.p_row[k] === null), se3.args.p_row);
+    // 危険な値と、ほかの種類の記録
+    const BAD = '<img src=x onerror=alert(1)>';
+    const X = await opened({ rpc: { eq_list: okList({ events: baseData().events.concat([{ id: 'e9', asset_id: 'a1', place_key: 'room:101', etype: 'inspection', handled_on: '2026-10-01', amount: 0, finding: true, finding_note: BAD, fix_due: '2026-12-01', rev: 1, extra: {} }]) }) } });
+    X.ctx.setTab_('sched'); await settle();
+    const xs = X.els['p-sched'].innerHTML;
+    t('★危険な値（指摘の中身）はエスケープして出す・期限前は「残り」', !/<img src=x/.test(xs) && /&lt;img src=x onerror=alert\(1\)&gt;/.test(xs) && /<span class="tag soon">残り<\/span>/.test(xs) && /指摘が残っている設備：1<\/h3>/.test(xs), xs.slice(0, 300));
+    t('読み込んだ時の札の控え: 残り1・期限切れ0', due(X).find === 1 && due(X).findOver === 0, due(X));
+    X.ctx.openEvent_('e9');
+    const xd = X.els['e-dlg'].innerHTML;
+    t('保存済みの点検の記録を開くと、指摘の欄を出し「指摘あり」に印を付けて中身を入れる',
+      /<section class="fnd" id="v-fnd" aria-labelledby="v-fnd-h">/.test(xd) && /id="v-fhas-yes" value="yes" checked=""/.test(xd) && /<div id="v-fnd-body">/.test(xd) && /&lt;img src=x onerror=alert\(1\)&gt;<\/textarea>/.test(xd) && /id="v-fdue" type="date" value="2026-12-01"/.test(xd), xd.slice(xd.indexOf('v-fnd') - 20, xd.indexOf('v-fnd') + 300));
   }
 
   say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');

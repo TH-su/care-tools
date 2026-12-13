@@ -63,7 +63,7 @@ export function seed() {
     events: [
       { id: 'e-1', tenant_id: T, asset_id: 'a-1', place_key: 'room:101', etype: 'cleaning', found_on: null, requested_on: '2025-11-20', handled_on: '2025-12-01', done_on: '2025-12-01',
         amount: 5500, vendor_id: 'v-1', staff_name: '', body: '見本のフィルター清掃', next_due: null, cancelled_at: null, extra: {}, rev: 1, created_at: '2025-12-01T10:00:00+09:00' },
-      { id: 'e-2', tenant_id: T, asset_id: 'a-3', place_key: 'place:p-1', etype: 'inspection', handled_on: '2025-10-10', amount: 22000, vendor_id: 'v-2', body: '見本の法定点検', next_due: '2026-10-10', cancelled_at: null, extra: {}, rev: 1, created_at: '2025-10-10T10:00:00+09:00' },
+      { id: 'e-2', tenant_id: T, asset_id: 'a-3', place_key: 'place:p-1', etype: 'inspection', handled_on: '2025-10-10', amount: 22000, vendor_id: 'v-2', body: '見本の法定点検', next_due: '2026-10-10', finding: true, finding_tags: ['repair'], finding_note: '見本の指摘', fix_due: '2025-12-10', fixed_on: null, cancelled_at: null, extra: {}, rev: 1, created_at: '2025-10-10T10:00:00+09:00' },
       /* 紙（点検・修繕の記録）の材料として足した架空の記録（2026-11-14）。同じ設備の2件目・場所だけの記録・取り消した記録（紙には載せない）・増やした項目の値 */
       { id: 'e-3', tenant_id: T, asset_id: 'a-1', place_key: 'room:101', etype: 'repair', found_on: '2025-08-02', requested_on: '2025-08-03', handled_on: '2025-08-05', done_on: '2025-08-05',
         amount: 16500, vendor_id: 'v-1', body: '見本の修理（冷えない）\n見本の部品を交換した', next_due: null, cancelled_at: null, extra: { 'f-1': 'MT-0001' }, rev: 1, created_at: '2025-08-05T10:00:00+09:00' },
