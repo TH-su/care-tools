@@ -3,7 +3,7 @@
 <head>
 <meta name="robots" content="noindex,nofollow">
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-QwqHf5mz9Ov7ZcsACvraP+In0RQ0oaaL2f5A4O6PRr8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-FsuacE4DzymPCmjDYIfveUViPxLmJO338Wmk7EBysKg='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
@@ -5145,22 +5145,28 @@ function payCsvImport() {
   }
   SUDialog.confirm(picks.length + '件の入金を記録に残します（入金を確かめた日・方法・額）。よろしいですか？').then(function (ok) {
     if (!ok || !busyOn('payCsv')) return;
-    var gen = ST.payGen, done = 0, ng = 0, k = 0;
+    var gen = ST.payGen, done = 0, ng = 0, skip = 0, k = 0;
     $('payCsvImport').disabled = true;
     function next() {
       if (k >= picks.length || gen !== ST.payGen) return Promise.resolve();
       var p = picks[k++];
       setState('payCsvState', '', '取り込んでいます…（' + k + ' / ' + picks.length + '）', 'この画面を開いたままにしてください。');
       return invRpc('sup_payment_put', { p_ym: p.ym, p_resident: p.rid, p_due: p.due || null, p_paid: p.date, p_method: p.method,
-        p_amount: p.amount, p_src: 'csv' }).then(function (d) { if (d.ok === true) done += 1; else ng += 1; },
+        p_amount: p.amount, p_src: 'csv' }).then(function (d) {
+          if (d.ok === true) done += 1;
+          else if (d.error === 'paidalready') skip += 1;   /* 別の端末ですでに入金を確かめていた（共通 DB が断った・統合 0217） */
+          else ng += 1;
+        },
         function (e) { payModeOf(e); ng += 1; }).then(next);
     }
     next().then(function () {
       busyOff('payCsv'); $('payCsvImport').disabled = false;
-      ng = picks.length - done;                           /* 途中で止まった残りも取り込めなかった分に数える（2026-12-13 反証レビュー指摘2） */
+      ng = picks.length - done - skip;                    /* 途中で止まった残りも取り込めなかった分に数える（2026-12-13 反証レビュー指摘2） */
       payCsvClear();
-      setState('payCsvState', ng ? 'warn' : 'ok', done + '件を取り込みました' + (ng ? '（' + ng + '件は取り込めませんでした）' : ''),
-        ng ? '取り込めなかった分は、もう一度 CSV を選ぶと候補に残っています。' : '月ごとの表を読み直しました。');
+      setState('payCsvState', ng || skip ? 'warn' : 'ok', done + '件を取り込みました' + (ng ? '（' + ng + '件は取り込めませんでした）' : '')
+        + (skip ? '（' + skip + '件は別の端末ですでに入金を確かめていたため、取り込みませんでした）' : ''),
+        (ng ? '取り込めなかった分は、もう一度 CSV を選ぶと候補に残っています。' : '月ごとの表を読み直しました。')
+        + (skip ? '確かめ済みの分は今の記録のままです。直す時は、その方の「入金」から手で直してください。' : ''));
       $('payCsvState').hidden = false;
       payLoadRange();
       if (ST.payInv) payLoadMonth();
