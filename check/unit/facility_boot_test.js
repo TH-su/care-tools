@@ -72,6 +72,26 @@ function t(n, c, e) { if (c) { pass++; console.log('  ✓ ' + n); } else { fail+
   t('3階の方にも通所の予定がある', db.residents.some((r) => String(r.room).startsWith('3') && r.events.some((e) => e.serviceType === 'daycare')));
   t('週間計画の方と入居者マスタの方は同じ番号でつながる', db.residents.every((r, i) => r.masterId === recs[i].id && r.room === recs[i].room));
 
+  console.log('\n— F. 演習の架空の3施設目（2階建て・通所なし・2026-12-13） —');
+  const nodcFile = path.join(ROOT, 'check', 'fixtures', 'facility-profile.alt2f-nodc.mjs');
+  const q = (await import(pathToFileURL(nodcFile).href)).default;
+  const wq = words(q);
+  for (const [nm, other] of [['見本', sample], ['1つ目の架空の施設', alt], ['2施設目', p]]) {
+    const wo = words(other);
+    const shared = wq.filter((a) => wo.some((s) => a.includes(s) || s.includes(a)));
+    t('3施設目は' + nm + 'と名前・電話・住所・市区町村・階の名前を共有しない（含む形も無い）', shared.length === 0, shared);
+  }
+  t('3施設目は2階建てで、事業所は施設と訪問だけ（通所なし）', JSON.stringify((q.floors || []).map((f) => f.no)) === '[1,2]' && JSON.stringify((q.offices || []).map((o) => o.kind)) === '["施設","訪問"]');
+  /* 通所の無い施設は今の形の確かめを通らない（手順書の手順1の 4・代表者の判断待ち）。作り方が決まって確かめを変えたら、ここと手順書を一緒に直す */
+  const chkQ = checkFacilityProfile(JSON.stringify(q), JSON.stringify(sample));
+  t('3施設目（通所なし）は今の形の確かめで止まる（事業所の3つの決まり・手順書の手順1の 4 と同じ）', !chkQ.ok && chkQ.errors.some((e) => /offices/.test(JSON.stringify(e))), chkQ.errors);
+  const r2 = boot.bootRecords([1, 2]);
+  t('2階建ての架空データは居室が 1階・2階 だけ', r2.every((r) => /^[12]/.test(r.room)) && r2.some((r) => r.room.startsWith('2')), r2.map((r) => r.room));
+  const db2 = boot.bootCareDb(r2, { daycare: false });
+  t('通所の無い施設の架空データは通所の予定を持たない', db2.residents.every((r) => r.events.every((e) => e.serviceType !== 'daycare')));
+  const db3 = boot.bootCareDb(boot.bootRecords(), { days: [0, 1, 2, 3, 4, 6] });
+  t('2施設目の架空データは曜日を渡しても渡さなくても同じ', JSON.stringify(db3) === JSON.stringify(boot.bootCareDb(boot.bootRecords())));
+
   console.log('\n— E. 画面の表は二重に持たない —');
   const src = fs.readFileSync(path.join(ROOT, 'check', 'facility_boot_e2e.mjs'), 'utf8');
   t('facility-swap.mjs の PAGES・EXTRA_PAGES を import して使う', /import \{[^}]*\bPAGES\b[^}]*\bEXTRA_PAGES\b[^}]*\} from '\.\/facility-swap\.mjs'/.test(src));
