@@ -2,18 +2,20 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-v83ZZs4PK0hkv2izWn27n8dp4cFivZ7nqFvcJyHZZ6s='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-/I9YzoD1ktxvUV4Hik3QBjYwa/Fr2SeuQIZ4tRI+LSc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-app-gate.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-13">
-<link rel="preload" as="script" href="su-res-read.js?v=2026-12-12">
+<link rel="preload" as="script" href="su-res-read.js?v=2026-12-13">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
-<link rel="preload" as="script" href="hospital-visit-calc.js?v=2026-12-09">
+<link rel="preload" as="script" href="hospital-visit-calc.js?v=2026-12-13">
 <link rel="preload" as="script" href="hv-med-calc.js?v=2026-12-05">
 <link rel="preload" as="script" href="hv-med-alert.js?v=2026-12-12">
+<link rel="preload" as="script" href="fam-contact-calc.js?v=2026-12-13.2">
+<link rel="preload" as="script" href="fam-contact-pick.js?v=2026-12-13">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
@@ -30,13 +32,17 @@
 <script src="su-perf.js?v=2026-12-06.2"></script>
 <script src="su-app-gate.js?v=2026-12-08"></script>
 <script src="su-facility.js?v=2026-12-13"></script>
-<script src="su-res-read.js?v=2026-12-12"></script>
+<script src="su-res-read.js?v=2026-12-13"></script>
 <script src="su-print.js?v=2026-11-13"></script>
 <script src="su-dialog.js?v=2026-11-14.2"></script>
-<script src="hospital-visit-calc.js?v=2026-12-09"></script>
+<script src="hospital-visit-calc.js?v=2026-12-13"></script>
 <script src="hv-med-calc.js?v=2026-12-05"></script>
 <!-- 注意の表（メニューの管理者の札の確かめた日・2026-12-09 本人指示／表の全体と「確かめた」の窓・2026-12-12 本人指示）。読めない時は控えに日付を書かないだけ・窓は「表を読めません」と出す -->
 <script src="hv-med-alert.js?v=2026-12-12"></script>
+<!-- 家族の連絡の順番の候補（入居者マスタの家族の欄・押した時だけ読む・電話番号は候補の箱の中だけ・2026-12-13 本人指示） -->
+<script src="fam-contact-calc.js?v=2026-12-13.2"></script>
+<script src="fam-contact-pick.js?v=2026-12-13"></script>
+<link rel="stylesheet" href="fam-contact-pick.css?v=2026-12-13">
 <style>
 /* 受診連絡（2026-11-27 本人指示）。色は勤怠管理・給与の画面と同じ「グレージュ＋ピンク」（2026-11-28 本人指示「勤怠管理・給与アプリの色に合わせよ」・
    値は勤怠管理・給与の見た目の部品（明るい表示）の値と同じ・その部品は読まずに値だけを写す）。ライト固定。
@@ -613,7 +619,7 @@ function readForm_(){
   var f=function(id){ var e=$(id); return e?e.value:null; };
   var map={'f-letter_date':'letter_date','f-visit_date':'visit_date','f-hospital_name':'hospital_name','f-dept':'dept','f-doctor':'doctor',
     'f-letter_title':'letter_title','f-letter_body':'letter_body','f-visit_kind':'visit_kind','f-result1':'result1','f-result2':'result2',
-    'f-result_body':'result_body','f-added_med_note':'added_med_note','f-result_note':'result_note','f-next_date':'next_date'};
+    'f-result_body':'result_body','f-added_med_note':'added_med_note','f-result_note':'result_note','f-next_date':'next_date','f-family_contact':'family_contact'};
   Object.keys(map).forEach(function(id){ var v=f(id); if(v!==null) draft[map[id]]=v; });
   var am=document.querySelector('input[name=f-added_med]:checked'); if(document.querySelector('input[name=f-added_med]')) draft.added_med=am?am.value:'';
 }
@@ -801,10 +807,37 @@ function paintRight_(){
     '<div class="fi"><label for="f-added_med_note">追加薬の内容</label><input type="text" id="f-added_med_note" maxlength="200" value="'+esc(v.added_med_note)+'"></div></div>'+
     '<div class="grid2" style="margin-top:12px"><div class="fi"><label for="f-next_date">次回の受診日</label><input type="date" id="f-next_date" value="'+esc(v.next_date)+'"></div><div></div></div>'+
     '<div class="fi" style="margin-top:10px"><label for="f-result_note">備考</label><textarea id="f-result_note" rows="4" maxlength="4000">'+esc(v.result_note)+'</textarea></div>'+
+    '<div class="fi" style="margin-top:10px"><label for="f-family_contact">家族への連絡</label><div id="rp-famc"></div><textarea id="f-family_contact" rows="3" maxlength="400">'+esc(v.family_contact)+'</textarea></div>'+
     '<div class="hvmed" id="rp-hvmed">'+hvMedHtml_()+'</div>';
+  famcMount_();
   /* 紙の見本 */
   $('rp-paper').innerHTML='<div class="paperwrap">'+C.letterHtml(v,settings,facName_())+'</div>'+
     '<p class="sub" style="color:var(--ink2);font-size:.9375rem">署名（施設名・肩書と氏名）と定型文は「設定」で変えられます。</p>';
+}
+
+/* 「家族への連絡」の上の、入居者マスタの家族の連絡の順番の候補（fam-contact-pick.js・2026-12-13 本人指示・文と位置は仮置き）。
+   押した時だけ家族の欄を読み、電話番号は候補の箱の中だけに出す。選ぶと欄に「1番 続柄 氏名（方法・時間帯）」の1行を足す（電話番号は入れない）。
+   この欄は手紙の紙・受診の一覧には出さない */
+function famcMount_(){
+  var box=$('rp-famc'); if(!box) return;
+  if(!window.FamContactPick||!window.FamContactCalc){ box.hidden=true; return; }
+  window.FamContactPick.mount(box,{
+    read:function(body){ return resRead_(body); },
+    residentId:function(){ return draft&&cur&&String(draft.resident_id)===String(cur.id)?String(cur.id):''; },
+    field:function(){ return isField(); },
+    note:function(w,e){ note_(w,e); },
+    pickLabel:'この方に連絡した',
+    onPick:function(c,text){ famPick_(text); }
+  });
+}
+function famPick_(text){
+  var ta=$('f-family_contact'); if(!draft||!ta||!text) return;
+  var cur_=ta.value.replace(/\s+$/,'');
+  var add=(cur_?cur_+'\n':'')+text;
+  if(add.length>400){ toast('家族への連絡が長すぎます（400字まで）。欄を短くしてから選んでください'); return; }
+  ta.value=add;
+  ta.dispatchEvent(new Event('input',{bubbles:true}));
+  toast('家族への連絡に「'+text+'」を足しました');
 }
 
 /* ═══════════ 書く・差し込む ═══════════ */

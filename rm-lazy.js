@@ -16,7 +16,7 @@
   var FILES = {
     hvmed: { deps: ['hv-med-calc.js?v=2026-12-05', 'hv-med-alert.js?v=2026-12-12'], main: 'rm-hvmed.js?v=2026-12-13',
       opt: ['hv-med-alert.js?v=2026-12-12'] },   // 知らせの印の部品は読めなくても窓を開く（前と同じ・印を出さないだけ）
-    genofam: { deps: ['geno-fam-calc.js?v=2026-12-12'], main: 'rm-genofam.js?v=2026-12-13', opt: [] }
+    genofam: { deps: ['geno-fam-calc.js?v=2026-12-13.2'], main: 'rm-genofam.js?v=2026-12-13.2', opt: [] }
   };
   var LOAD_MS = 20000;   // 押した1回を待つ時間の上限（過ぎたら知らせる。差し込んだ部品はそのまま読み続け、押し直すと同じ読み込みを待つ）
   var files = {};        // 住所 → 読んでいる・読めた約束（読めなかった時だけ消す）

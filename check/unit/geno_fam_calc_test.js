@@ -71,8 +71,9 @@ console.log('■ 3. 送る候補');
 ns = nodes(); ns[2].relation = '息子'; ns[1].relation = '娘';
 R = C.rows(ns, fam(), {}, { n2: true });
 let its = C.items(R.rows);
-t('送るのは「送る」にした件だけ・直す前は入居者マスタの4項目', its.length === 1 && its[0].before.relation === '長男' && its[0].after.relation === '息子'
-  && Object.keys(its[0].before).sort().join() === 'kp,name,phone,relation', its);
+// 2026-12-13 本人指示で連絡の順番・時間帯・方法の3項目を足したので、比べる項目は7つ（4項目→7項目に直した）
+t('送るのは「送る」にした件だけ・直す前は入居者マスタの7項目', its.length === 1 && its[0].before.relation === '長男' && its[0].after.relation === '息子'
+  && Object.keys(its[0].before).sort().join() === 'contactMethod,contactOrder,contactTime,kp,name,phone,relation', its);
 t('住所・間柄・緊急連絡は候補に入れない', its.every(i => !('address' in i.after) && !('role' in i.after) && !('emergency' in i.after)));
 const many = []; for (let i = 0; i < 25; i++) many.push({ action: 'send', before: C.person({ name: 'a' + i }), after: C.person({ name: 'b' + i }) });
 t('20件まで', C.items(many).length === 20);
@@ -149,6 +150,42 @@ console.log('■ 7. 2回目の反証レビューの直し（2026-12-12）');
   const m3 = C.mergeAfter(before, Object.assign({}, before, { relation: '次男' }), { before: Object.assign({}, before, { relation: '長女' }), after: Object.assign({}, before, { name: 'x' }) });
   t('反映待ちの直す前が今の入居者マスタと違う時は引き継がない', m3.name === '架空 乙' && m3.relation === '次男', m3);
   t('反映待ちが無い時はそのまま', JSON.stringify(C.mergeAfter(before, before, null)) === JSON.stringify(before));
+}
+
+console.log('■ 8. 連絡の順番・時間帯・方法（2026-12-13 本人指示）');
+{
+  const F = [{ name: '架空 丙', relation: '長女', phone: '000-0000-0001', kp: true, contactOrder: '1', contactTime: '平日の夕方', contactMethod: '携帯電話' },
+             { name: '架空 丁', relation: '長男', phone: '000-0000-0002', kp: false }];
+  const N = [{ id: 'a', name: '架空 丙', relation: '長女', kp: true }, { id: 'b', name: '架空 丁', relation: '長男' }];
+  let R = C.rows(N, F, {}, {}, {});
+  t('図に何も持たない時は入居者マスタの値＝違いなし', R.rows.length === 0, R.rows);
+  R = C.rows(N, F, {}, { b: true }, { b: { contactOrder: '2', contactTime: '土日' } });
+  t('メモリの値で違いになり、直した方は送るが既定', R.rows.length === 1 && R.rows[0].action === 'send'
+    && R.rows[0].fields.join() === 'contactOrder,contactTime' && R.rows[0].after.contactOrder === '2', R.rows);
+  const its = C.items(R.rows);
+  t('送る候補は7項目（連絡先は図に保存しないのと同じくメモリだけ）', its.length === 1 && its[0].after.contactTime === '土日', its);
+  t('連絡の順番は1〜3のほかは空にそろえる', C.person({ name: 'x', contactOrder: '4' }).contactOrder === '' && C.person({ name: 'x', contactOrder: ' 3 ' }).contactOrder === '3');
+  t('時間帯41字は長すぎる', C.itemWhy(C.person({ name: 'x' }), C.person({ name: 'x', contactTime: 'あ'.repeat(41) })) === 'toolong');
+  t('方法21字は長すぎる', C.itemWhy(C.person({ name: 'x' }), C.person({ name: 'x', contactMethod: 'あ'.repeat(21) })) === 'toolong');
+  /* 入居者マスタへ当てる: 書くのは違う項目だけ。ほかの項目（間柄・住所）はそのまま */
+  const fam2 = [{ name: '架空 丁', relation: '長男', role: '主介護者', phone: '000-0000-0002', kp: false }];
+  const b = C.person(fam2[0]), a = Object.assign({}, b, { contactOrder: '1', contactMethod: 'LINE' });
+  let P = C.applyToFamily(fam2, [{ before: b, after: a }]);
+  t('連絡の順番と方法を当てる・ほかの項目はそのまま', P.applied.length === 1 && P.family[0].contactOrder === '1' && P.family[0].contactMethod === 'LINE'
+    && P.family[0].role === '主介護者' && !('contactTime' in P.family[0]), P);
+  /* 前の形（4項目だけ）の候補: 入居者マスタで後から連絡の順番を決めていても当てられ、順番は消さない */
+  const fam3 = [{ name: '架空 丁', relation: '長男', phone: '000-0000-0002', kp: false, contactOrder: '1' }];
+  const old = { before: { name: '架空 丁', relation: '長男', phone: '000-0000-0002', kp: false }, after: { name: '架空 丁', relation: '息子', phone: '000-0000-0002', kp: false } };
+  const row = C.normRow({ id: 'r1', resident_id: 'R1', items: [old] });
+  t('前の形の候補は連絡の3項目を持たないと分かる', row && row.items[0].cx === false, row);
+  P = C.applyToFamily(fam3, row.items);
+  t('前の形の候補は4項目だけで比べて当て、連絡の順番は残す', P.applied.length === 1 && P.family[0].relation === '息子' && P.family[0].contactOrder === '1', P);
+  t('前の形の候補を送り直す時は4項目だけ', Object.keys(C.wire(row.items[0]).before).sort().join() === 'kp,name,phone,relation', C.wire(row.items[0]));
+  t('新しい候補を送る時は7項目', Object.keys(C.wire(its[0]).after).length === 7, C.wire(its[0]));
+  const row2 = C.normRow({ id: 'r2', resident_id: 'R1', items: [{ before: Object.assign({}, b), after: Object.assign({}, a) }] });
+  t('7項目の候補は連絡の3項目も比べる（入居者マスタが先に順番を変えたら当てない）',
+    C.applyToFamily([Object.assign({}, fam2[0], { contactOrder: '2' })], row2.items).skipped[0].why === 'changed');
+  t('表示: 連絡の順番', C.show({ contactOrder: '2' }, 'contactOrder') === '2番' && C.show({ contactOrder: '' }, 'contactOrder') === '（決めていない）');
 }
 
 console.log('\n合格 ' + pass + ' / 不合格 ' + fail);
