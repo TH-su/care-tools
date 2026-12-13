@@ -68,6 +68,8 @@ function hvHarness(opt) {
 
 /* ════ B. 入居者マスタ ════ */
 const RM = fs.readFileSync(path.join(ROOT, 'rm-hvmed.js'), 'utf8');
+/* 入口のボタンと件数は rm-lazy.js が持ち、窓の部品はボタンを押した時に読まれる（2026-12-13）。ここでは入口の後に窓の部品を読んだ形で確かめる */
+const LAZY = fs.readFileSync(path.join(ROOT, 'rm-lazy.js'), 'utf8');
 function cls() { const s = new Set(); return { add: (c) => s.add(c), remove: (c) => s.delete(c), contains: (c) => s.has(c) }; }
 function rmHarness(opt) {
   opt = opt || {};
@@ -81,7 +83,7 @@ function rmHarness(opt) {
     HvMedCalc: HV, devGen: 0, calls,
     document: {
       getElementById: (id) => els[id] || null,
-      addEventListener: (ev, fn) => { handlers[ev] = fn; },
+      addEventListener: (ev, fn) => { const prev = handlers[ev]; handlers[ev] = prev ? (e) => { prev(e); fn(e); } : fn; },
       contains: () => true, activeElement: null,
     },
     getDeviceRole: () => opt.role || 'office',
@@ -119,6 +121,7 @@ function rmHarness(opt) {
   };
   ctx._rows = rows;
   vm.createContext(ctx);
+  vm.runInContext(LAZY, ctx);
   vm.runInContext(RM, ctx);
   const target = (attrs) => ({ id: attrs.id || '', getAttribute: (k) => (attrs[k] == null ? null : attrs[k]), hasAttribute: (k) => attrs[k] != null, closest() { return this; } });
   ctx.click = (attrs) => handlers.click({ target: target(attrs) });
@@ -522,7 +525,11 @@ const rpcs = (h, n) => h.calls.filter((c) => c.rpc === n);
     const RMJ = require('../master-page.cjs').masterJs();   /* 部品をつないだ1本（2026-12-12 に分けた） */
     const RMH = fs.readFileSync(path.join(ROOT, 'resident-master.html'), 'utf8');
     t('入居者マスタは起動で入口を確かめ、現場へ変わった時に捨て、戻るで閉じる', /RmHvMed\.gate\(\)/.test(RMJ) && /RmHvMed\.purge\(\)/.test(RMJ) && /RmHvMed\.close\(true\)/.test(RMJ));
-    t('部品は入居者マスタの画面の部品（最後の resident-master-boot.js）の後に読む', RMH.indexOf('src="resident-master-boot.js') >= 0 && RMH.indexOf('src="resident-master-boot.js') < RMH.indexOf('src="rm-hvmed.js') && RMH.indexOf('src="hv-med-calc.js') < RMH.indexOf('src="rm-hvmed.js'));
+    /* 2026-12-13 から窓の部品はボタンを押した時に rm-lazy.js が読む（hv-med-calc.js を読み終えてから rm-hvmed.js）。rm-lazy.js は画面の部品の後 */
+    const LZ = fs.readFileSync(path.join(ROOT, 'rm-lazy.js'), 'utf8');
+    const hvLine = (/hvmed: \{ deps: \[([^\]]*)\], main: '([^']*)'/.exec(LZ) || []);
+    t('部品は入居者マスタの画面の部品（最後の resident-master-boot.js）の後に読む', RMH.indexOf('src="resident-master-boot.js') >= 0 && RMH.indexOf('src="resident-master-boot.js') < RMH.indexOf('src="rm-lazy.js') && /'hv-med-calc\.js\?v=/.test(hvLine[1] || '') && /^rm-hvmed\.js\?v=/.test(hvLine[2] || ''));
+    t('窓の部品は開いた直後には読まない（画面の札に無い）', RMH.indexOf('src="rm-hvmed.js') < 0 && RMH.indexOf('src="hv-med-calc.js') < 0 && RMH.indexOf('src="hv-med-alert.js') < 0);
   }
 
   t('窓に注意の表の全体を、閉じた折りたたみ（details）でエスケープして出す', /typeof AL\.tableRows === 'function'\) h \+= '<details class="hvm-al-all"><summary>注意の表を全部見る<\/summary>/.test(RM) && /esc\(r\.what\)/.test(RM) && !/<details class="hvm-al-all" open/.test(RM));

@@ -13,6 +13,10 @@ paths:
   - "hv-med-calc.js"
   - "hv-med-alert.js"
   - "rm-hvmed.js"
+  - "rm-genofam.js"
+  - "rm-lazy.js"
+  - "check/unit/rm_lazy_test.js"
+  - "check/rm_lazy_e2e.mjs"
   - "check/unit/hv_med_*"
   - "revenue-calc.js"
   - "meds-*.js"
@@ -73,3 +77,4 @@ paths:
 ## 画面のスクリプトの部品（本人指示 2026-12-12・部品の分け方と名前は仮置き）
 
 - 入居者マスタの画面のスクリプト（2026-11-13 に HTML から移した1本のファイル）は、13の部品（`resident-master-core.js` 共通・名簿・一覧／`resident-master-sheets.js` 一覧の帳票／`resident-master-meds.js` 薬効辞書・用法の読み取り／`resident-master-medcand.js` 薬の変更候補／`resident-master-yakujo.js` 薬情の取り込み／`resident-master-yjphoto.js` 薬情・お薬シールの写真の帯／`resident-master-detail.js` 詳細の画面／`resident-master-yjreview.js` 薬情の反映記録と見直し／`resident-master-view.js` 詳細の描き方／`resident-master-edit.js` 編集・保存／`resident-master-revenue.js` 収支の見通し／`resident-master-a4.js` A4 様式とデイ利用日／`resident-master-boot.js` 端末の守り・接続設定・一括編集・起動）に、分ける前の1本と同じ並び・同じ中身で置き、部品を同時に読み始める指示（su-preload）に載せる。部品は同じ大域の名前を使い合う普通のスクリプトなので、並べる順を変えない・読み込み中（出来事の受け口の外）に後ろの部品の関数や変数を使う文を書かない。部品の中を直したら13とも同じ `?v=` にそろえ、CSP の指紋と先読みの指示を作り直す（CLAUDE.md §1・§5 の道具）。画面の文字を読む試験は `check/master-page.cjs` の readMaster（HTML）か masterJs（部品をつないだ1本）で読み、部品のファイルを1つだけ読んで確かめない。分け方の見張りは `check/unit/master_parts_test.js`。薬の変更候補の判定の区間（MC-JUDGE）は今までどおり HTML の中に残す。
+- 入居者マスタの開いた直後に要らない窓の部品（本人指示 2026-12-13・どの窓を後から読むかは仮置き）: 「🏥 受診の結果の薬」（`hv-med-calc.js` → `hv-med-alert.js` → `rm-hvmed.js`）と「👪 家族構成図からの直しの候補」（家族構成図の照らす決まりの部品 → `rm-genofam.js`）の部品は画面の札にも先読みの指示にも載せず、`rm-lazy.js`（画面の部品の最後 `resident-master-boot.js` の後に読む）の表（FILES）にだけ名前と版を書き、その窓のボタンを押した時に読む。入口（ボタン・反映待ちの件数・window.RmHvMed／window.RmGenoFam の gate・purge・isOpen・close・反映に添えるメール）は `rm-lazy.js` が最初から持ち、窓の部品は包みの中に閉じて `RmLazy.mount` で open・close・purge だけを渡す（大域の名前を足さない）。最初から読む部品は計算の窓口（HvMedCalc・HvMedAlert・GenoFamCalc）を直接使わない。押した時に「…を読み込んでいます…」と出し、読めなかった時は職員に分かる文で知らせ、もう一度押せば読めなかった部品だけを読み直す（20秒待っても読めない時は知らせるだけで、差し込んだ部品は外さずに読み続ける・同じ部品を2回動かさない）。知らせの印の部品（`hv-med-alert.js`）は読めなくても窓を開く（前と同じ・印を出さないだけ）。読んでいる間に端末の用途が変わった・別の窓を開いた・後から別の窓のボタンを押した時は開かない（もう一度押せば開く）・現場の端末では読まない。版は受診連絡の画面など同じ部品を読むほかの画面とそろえ、部品の中を直したら FILES の `?v=` も上げる。画面の見た目は `resident-master.css`（前の <style> を一字一句そのまま移した物・試験は `check/master-page.cjs` の withStyle で HTML に戻して読む）、ログインの部品（supabase-js・su-auth.js）は役割の確かめが差し込む物と同じ版で、接続先の部品より前に読む（開いた時の確かめを待たせないため）。試験は `check/unit/rm_lazy_test.js`・通しは `check/rm_lazy_e2e.mjs`。

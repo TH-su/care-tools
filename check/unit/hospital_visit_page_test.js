@@ -213,7 +213,7 @@ function harness(opt) {
     const w = H.slice(H.indexOf('function writeMenuDue_'), H.indexOf('function cancelVisit_'));
     t('控えは現場の端末では書かない', /if\(isField\(\)\) return;/.test(w));
     t('注意の表の部品が読めない時は確かめた日を渡さない（tbl を書かない）', /A&&typeof A\.reviewBase==='function'/.test(w) && /catch\(e\)\{ tbl=undefined; \}/.test(w) && /C\.menuDue\(recent,C\.todayJST\(\),tbl\)/.test(w));
-    t('注意の表の部品を読む（版は入居者マスタと同じ）', (H.match(/hv-med-alert\.js\?v=([0-9.-]+)/) || [])[1] === (fs.readFileSync(path.join(ROOT, 'resident-master.html'), 'utf8').match(/hv-med-alert\.js\?v=([0-9.-]+)/) || [])[1]);
+    t('注意の表の部品を読む（版は入居者マスタと同じ）', (H.match(/hv-med-alert\.js\?v=([0-9.-]+)/) || [])[1] === (fs.readFileSync(path.join(ROOT, 'rm-lazy.js'), 'utf8').match(/hv-med-alert\.js\?v=([0-9.-]+)/) || [])[1]);   // 入居者マスタは押した時に rm-lazy.js が読む（2026-12-13）
   }
 
   group('6. 注意の表の窓と「表をすべて確かめた」（2026-12-12 本人指示）');

@@ -449,9 +449,11 @@ const CENSUS = {
   "hospital-visit-calc.js": [],
   "hv-med-calc.js": [],
   "hv-med-alert.js": [],
-  "rm-hvmed.js": [
+  "rm-lazy.js": [   /* 入居者マスタの窓の部品を押した時に読む入口（2026-12-13）。窓を捨てる時に中身を空にするだけ */
+    [F, "if (b) b.innerHTML = ''"]
+  ],
+  "rm-hvmed.js": [   /* 窓を捨てる時の空にする代入は rm-lazy.js へ移した（2026-12-13） */
     [F, "el('hvmBody').innerHTML = ''"],
-    [F, "if (b) b.innerHTML = ''"],
     [E, "box.innerHTML = h + detail(S, S.cur)"],
     [E, "box.innerHTML = h + '<p class=\"yr-note\">読み込んでいます…</p>'"],
     [E, "box.innerHTML = h + '<p class=\"yr-note\">反映待ちはありません。</p>'"],
@@ -459,8 +461,7 @@ const CENSUS = {
     [E, "if (b && st && st.cur) b.innerHTML = alertHtml(st.cur)"]   /* 知らせの印（文・元・住所は esc を通す・住所は pmda の決まった形だけ） */
   ],
   "geno-fam-calc.js": [],
-  "rm-genofam.js": [   /* 家族構成図からの直しの候補（2026-12-12）。氏名・続柄・連絡先・理由は esc を通す */
-    [F, "if (b) b.innerHTML = ''"],
+  "rm-genofam.js": [   /* 家族構成図からの直しの候補（2026-12-12）。氏名・続柄・連絡先・理由は esc を通す。窓を捨てる時の空にする代入は rm-lazy.js へ移した（2026-12-13） */
     [F, "el('gfmBody').innerHTML = ''"],
     [E, "box.innerHTML = h + '<p class=\"yr-note\">読み込んでいます…</p>'"],
     [E, "box.innerHTML = h"],

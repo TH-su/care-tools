@@ -135,6 +135,7 @@
 !/check/overview_live_e2e.mjs
 !/check/overview_hosp_e2e.mjs
 !/check/res_photo_e2e.mjs
+!/check/rm_lazy_e2e.mjs
 !/check/build-yakka-yj.py
 # 使い方の「見つからなかった言葉」を数える語の一覧を作る道具と、毎週の言い換えの候補を選ぶ道具（2026-12-08）
 !/check/build-help-vocab.mjs
@@ -216,6 +217,7 @@
 !/facesheet-print.js
 !/genogram.html
 !/resident-master.html
+!/resident-master.css
 !/resident-master-core.js
 !/resident-master-sheets.js
 !/resident-master-meds.js
@@ -307,6 +309,7 @@
 !/hv-med-alert.js
 !/rm-hvmed.js
 !/rm-genofam.js
+!/rm-lazy.js
 !/geno-fam-calc.js
 !/geno-fam.js
 # 事故報告書の画面と純関数（2026-11-28 本人指示）。コードのみ公開。報告書は共通ログインのデータベース（事務所・管理者だけ）にあり、端末には残さない

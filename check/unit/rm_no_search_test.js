@@ -10,11 +10,11 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { readMaster } = require('../master-page.cjs');
+const { readMaster, withStyle } = require('../master-page.cjs');
 
 const ROOT = path.join(__dirname, '..', '..');
 const RM = readMaster(path.join(ROOT, 'resident-master.html'));
-const HTML = fs.readFileSync(path.join(ROOT, 'resident-master.html'), 'utf8');
+const HTML = withStyle(fs.readFileSync(path.join(ROOT, 'resident-master.html'), 'utf8'))   /* 頭の CSS は resident-master.css へ移した（2026-12-13）。元の位置へ戻して読む */;
 let pass = 0, fail = 0;
 function t(name, ok, info) {
   if (ok) { pass++; console.log('  ✓ ' + name); }

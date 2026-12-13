@@ -15,7 +15,7 @@ const fs = require('fs');
 const { readFacesheet } = require('../facesheet-page.cjs');
 const path = require('path');
 const vm = require('vm');
-const { readMaster } = require('../master-page.cjs');
+const { readMaster, withStyle } = require('../master-page.cjs');
 
 const ROOT = path.join(__dirname, '..', '..');
 const SRC = readMaster(process.env.MASTER_HTML || path.join(ROOT, 'resident-master.html'));
@@ -89,7 +89,7 @@ t('画面の凡例は変えない', /var MEDS_MARK_NOTE='＊＝薬剤師が未�
 t('紙の文は指示どおり', /var MEDS_MARK_PRINT_NOTE='＊ 最新情報はお薬手帳等を確認してください';/.test(SRC));
 const cell = grabFn(SRC, 'medsRegularCell');
 t('脚注に画面の文と紙の文を両方置く（＊がある時だけ）', /mark\?\('<div class="meds2-ft"><span class="meds2-ft-scr">'\+esc\(MEDS_MARK_NOTE\)\+'<\/span><span class="meds2-ft-prt">'\+esc\(MEDS_MARK_PRINT_NOTE\)\+'<\/span><\/div>'\):''/.test(cell));
-const html = fs.readFileSync(path.join(ROOT, 'resident-master.html'), 'utf8');
+const html = withStyle(fs.readFileSync(path.join(ROOT, 'resident-master.html'), 'utf8'))   /* 頭の CSS は resident-master.css へ移した（2026-12-13）。元の位置へ戻して読む */;
 t('画面では紙の文を隠す', /\n\.meds2-ft-prt\{display:none\}/.test(html));
 const pm = /@media print\{\n  \.mlink[\s\S]*?\n\}/.exec(html);
 t('紙では画面の凡例を消し、紙の文を出す', !!pm && /\.meds2-ft-scr\{display:none !important\}/.test(pm[0]) && /\.meds2-ft-prt\{display:inline !important\}/.test(pm[0]), pm && pm[0]);
