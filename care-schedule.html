@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-gp/lRWEroLmUr1PjOic77vA/JxUUILvrHS+qCkf5bRg='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-v1Wwxu3PzmOwN4ztBlcyMT1kZkY8F6YEfmp8+ogVncE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -2989,6 +2989,44 @@ function csUSheetKey_(o) {
   return csUStableKey_(c);
 }
 function csUDropAllUnits_() { let n = 0; (DB.residents || []).forEach(r => { n += csUDropResUnits_(r); }); return n; }
+/* 統合（別タブの取り込み・競合の送り直し）の後、最終の中身（result）で、数えた時と材料の違う予定の単位を外す（2026-12-13 反証レビュー 4回目）。
+   予定の単位は、その単位を持っていた側の材料で数えたものとみなす。自分（統合前の mine）に同じ予定 id で7項目も単位の値も同じ予定があれば自分の、
+   無ければ相手（other）に同じ予定があれば相手の材料で数えたものとし、その側の材料（方ごとの介護度・負担割合・福祉用具と、
+   報酬マスタ（版数を除く）・事業所情報）が最終の中身と同じなら残し、違えば外す。
+   どちらの側にも見当たらない単位は触らない。外した数を返す（1つでも外したら呼び出し元が数え直しを起こす）。試算・予約の編集の砂場の中では外さない */
+function csUMergeDropUnits_(result, mine, other) {
+  if (SIM_ON || !result || !Array.isArray(result.residents)) return 0;
+  const sheet = (d) => csUSheetKey_(d.rateMaster) + '|' + csUSheetKey_(d.office);
+  const sides = [mine, other].filter(d => d && typeof d === 'object' && Array.isArray(d.residents)).map(d => {
+    const res = Object.create(null);
+    d.residents.forEach(r => { if (r && r.id != null) res[String(r.id)] = r; });
+    return { sheet: sheet(d), res: res, mat: Object.create(null) };
+  });
+  const rSheet = sheet(result);
+  let n = 0;
+  result.residents.forEach(r => {
+    if (!r || r.id == null || !Array.isArray(r.events)) return;
+    const id = String(r.id);
+    let rMat = null;
+    r.events.forEach(ev => {
+      if (!ev || typeof ev !== 'object' || !Object.prototype.hasOwnProperty.call(ev, 'units') || ev.units === undefined) return;
+      const sd = sides.find(x => {   /* 先に自分・無ければ相手 */
+        const sr = x.res[id];
+        const se = (sr && Array.isArray(sr.events)) ? sr.events.find(y => y && y.id === ev.id) : null;
+        return !!se && se.units === ev.units && !csUEvMoved_(se, ev);
+      });
+      if (!sd) return;
+      if (rMat === null) rMat = csUResMat_(r);
+      if (sd.mat[id] === undefined) sd.mat[id] = csUResMat_(sd.res[id]);
+      if (sd.sheet !== rSheet || sd.mat[id] !== rMat) { csUDropUnits_(null, ev); n++; }
+    });
+  });
+  return n;
+}
+/* 統合で単位を外した時の数え直し（今の数え直しのきっかけ・retry つき） */
+function csUAfterMergeDrop_(n) {
+  if (n > 0) { try { csUnitsKick_(true); } catch (e) { csNote_('統合の後の単位の数え直し', e); } }
+}
 /* 一括編集の窓の使用単位%（窓の値で1人分だけ受け口を呼ぶ・400ms まとめて1回・古い答えは捨てる） */
 const csUBulk_ = { seq: Object.create(null), timer: Object.create(null) };   /* 行（利用者の番号）ごと */
 function rbRefreshPct_() {
@@ -3608,7 +3646,10 @@ function csAbsorbForeignWrite_() {
     csNoteOldPeerWrite_();                       // 未送信中に古い版のタブが書いていたら知らせる
     const before = csCountEventsAll_(DB.residents);
     const beforeJson = JSON.stringify(DB);
+    const mineDb = DB;
     DB = csMergeEventsFrom_(other, DB);
+    /* 最終の中身で、数えた時と材料の違う予定の単位を外し、外したら数え直す（2026-12-13 反証レビュー 4回目） */
+    try { if (typeof csUMergeDropUnits_ === 'function') csUAfterMergeDrop_(csUMergeDropUnits_(DB, mineDb, other)); } catch (e) { csNote_('別タブの取り込みの単位', e); }
     if (typeof csPlanDroppedNotify_ === 'function') csPlanDroppedNotify_();   /* 計画が切り替わって載せなかった未送信の変更（2026-11-27） */
     const changed = JSON.stringify(DB) !== beforeJson;
     const gained = csCountEventsAll_(DB.residents) - before;
@@ -3888,7 +3929,10 @@ function csMergeLocalBeforePush_() {
   try {
     /* 土台＝相手の版・自分の編集は id 単位で優先（既存の競合リベースと同じ規則）。
        ここで DB を差し替えても、自分の編集は mine 側として全部残る。 */
+    const mineDb = DB;
     DB = csRebaseEdits(other, DB);
+    /* 最終の中身で、数えた時と材料の違う予定の単位を外し、外したら数え直す（2026-12-13 反証レビュー 4回目） */
+    try { if (typeof csUMergeDropUnits_ === 'function') csUAfterMergeDrop_(csUMergeDropUnits_(DB, mineDb, other)); } catch (e2) { csNote_('送信の前の取り込みの単位', e2); }
   } catch (e) { return 0; }
   if (typeof csPlanDroppedNotify_ === 'function') csPlanDroppedNotify_();   /* 計画が切り替わって載せなかった未送信の変更（2026-11-27） */
   saveLocalOnly();                 // 指紋も更新される＝次回はこの版が基準になる
@@ -5322,7 +5366,10 @@ const SYNC = {
           csAppBand_('計画の部品を読めませんでした。読み込み直してください');
           return false;
         }
+        const serverDb_ = DB;
         DB = csRebaseEdits(DB, mine);                 // サーバー土台に自分の編集をイベントid単位で再適用
+        /* 最終の中身で、数えた時と材料の違う予定の単位を外し、外したら数え直す（2026-12-13 反証レビュー 4回目） */
+        try { if (typeof csUMergeDropUnits_ === 'function') csUAfterMergeDrop_(csUMergeDropUnits_(DB, mine, serverDb_)); } catch (e) { csNote_('競合の統合の単位', e); }
         if (typeof csPlanDroppedNotify_ === 'function' && csPlanDroppedNotify_()) this.updateStatusUI('要確認');   /* 計画が切り替わって載せなかった未送信の変更（2026-11-27） */
         try { csApplyDeviceSelection_(true); } catch (e) {}   // 土台=server版のため表示中の利用者も戻す
         /* この端末が触っていない項目でクラウド側の値を残した件数を記録に残す（2026-09-07 追加）。
@@ -5767,14 +5814,7 @@ function csRebaseEdits(server, mine) {
        なる。自端末の介護情報編集の保護は saveCareInfo / saveResidentBulk_ が push解決後に自分の patch を
        id で焼き直す方式(=真の provenance)で担保する。events は id単位マージで従来どおり。 */
     sr.events = merged;
-    /* ★相手の介護度・負担割合・福祉用具（予定以外の単位の材料）を採った方は、自分の材料で数えた単位を外す（csUDropResUnits_ と同じ外し方・2026-12-13 反証レビュー 3回目） */
-    if (typeof csUResMat_ === 'function' && typeof csUDropResUnits_ === 'function' && csUResMat_(sr) !== csUResMat_(mr)) csUDropResUnits_(sr);
     if (typeof csTakeNewerEdit_ === 'function') csTakeNewerEdit_(sr, mr);   /* 直した人・日時だけは新しい方（利用者直下の他の項目は従来どおり server のまま） */
-  }
-  /* ★報酬マスタ（版数を除く）・事業所情報は相手のものになる。自分と違えば全員の単位を外す（同じ外し方・2026-12-13 反証レビュー 3回目） */
-  if (typeof csUSheetKey_ === 'function' && typeof csUDropResUnits_ === 'function'
-      && (csUSheetKey_(out.rateMaster) !== csUSheetKey_(mine.rateMaster) || csUSheetKey_(out.office) !== csUSheetKey_(mine.office))) {
-    out.residents.forEach(function (r) { csUDropResUnits_(r); });
   }
   return out;
 }
@@ -12047,7 +12087,9 @@ function csScheduleStorageAdopt_(delay) {
       if (typeof csPlanOlderThanMine_ === 'function' && csPlanOlderThanMine_(other_, DB)) {
         /* 書き手の指紋（CS_LOCAL_FP_KEY）はタブの間で共有なので、別タブが書いた後も「自分が書いた」と見える。指紋に頼らず、ここで直接統合する */
         const before_ = JSON.stringify(DB);
+        const mineDb_ = DB;
         DB = csMergeEventsFrom_(other_, DB);
+        try { if (typeof csUMergeDropUnits_ === 'function') csUAfterMergeDrop_(csUMergeDropUnits_(DB, mineDb_, other_)); } catch (e4) { csNote_('別タブの取り込みの単位', e4); }   /* 2026-12-13 反証レビュー 4回目 */
         if (typeof csPlanDroppedNotify_ === 'function') csPlanDroppedNotify_();
         if (JSON.stringify(DB) !== before_) {
           try { recalcAllEventUnits(); } catch (e2) { csNote_('別タブの取り込みの単位', e2); }

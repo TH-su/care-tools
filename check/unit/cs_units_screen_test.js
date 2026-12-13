@@ -574,9 +574,9 @@ function realAnswer(body, levels) {
       'function csFieldBaseLoad_() { return base; }',
       'function csFieldBaseRec_(id) { return null; }',
       grabLine(/\nconst CS_UNITS_EV_KEYS = \[[^\n]*\];/, 'CS_UNITS_EV_KEYS'), (SRC.match(/\nfunction csUEvMoved_\(a, b\) \{[^\n]*\}/) || [''])[0],
-      grabFn('csUDropUnits_'), grabFn('csUResBody_'), grabFn('csUStableKey_'), grabFn('csUResMat_'), grabFn('csUSheetKey_'), grabFn('csUDropResUnits_'),
+      grabFn('csUDropUnits_'), grabFn('csUResBody_'), grabFn('csUStableKey_'), grabFn('csUResMat_'), grabFn('csUSheetKey_'), grabFn('csUDropResUnits_'), grabFn('csUMergeDropUnits_'),
       grabFn('csRebaseEdits'),
-      'this.__rb = csRebaseEdits;',
+      'this.__rb = csRebaseEdits; this.__drop = csUMergeDropUnits_;',
     ].join('\n'), mb);
     const jsonbOrder = (v) => { if (Array.isArray(v)) return v.map(jsonbOrder); if (v && typeof v === 'object') { const o = {}; Object.keys(v).sort((a, b) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0)).forEach((k) => { o[k] = jsonbOrder(v[k]); }); return o; } return v; };
     const mk = (over) => {
@@ -585,7 +585,8 @@ function realAnswer(body, levels) {
       d.office = { unitPrice: 10.21, visitAddons: { tokuteijigyo: 0, svcStrength: 0 }, daycareAddons: { bathingType: 0, heavyCare: 0 } };
       return Object.assign(d, over || {});
     };
-    const run = (server, mine) => mb.__rb(JSON.parse(JSON.stringify(server)), JSON.parse(JSON.stringify(mine)));
+    /* 競合の送り直しの道と同じく、統合（csRebaseEdits）の後に最終の中身で判定する（2026-12-13 反証レビュー 4回目で判定を呼び出し元へ移した） */
+    const run = (server, mine) => { const sv = JSON.parse(JSON.stringify(server)), mn = JSON.parse(JSON.stringify(mine)); const out = mb.__rb(sv, mn); mb.__drop(out, mn, sv); return out; };
     const has = (r) => r.events.every((e) => typeof e.units === 'number');
     const none = (r) => r.events.every((e) => e.units === undefined) && !/"units"/.test(JSON.stringify(r.events));
     {
@@ -616,6 +617,78 @@ function realAnswer(body, levels) {
       server.residents = server.residents.map(jsonbOrder);
       const out = run(server, mine);
       ok('材料が同じなら外さない（鍵の並び・報酬マスタの版数だけ違う）', has(out.residents[0]) && has(out.residents[1]), out.residents.map((r) => r.events.map((e) => e.units)));
+    }
+  }
+
+  console.log('15c. 別タブの取り込み（csMergeEventsFrom_・csAbsorbForeignWrite_）は報酬マスタ・介護度を自分のまま残すので、材料の変わっていない自分の予定の単位は外さない・相手にしかない予定は相手の材料と違えば外して数え直す（2026-12-13 反証レビュー 4回目）');
+  {
+    const grabLine = (re, name) => { const m = SRC.match(re); if (!m) throw new Error('宣言が見つかりません: ' + name); return m[0].replace(/^\s*const /, 'var '); };
+    const store = {};
+    const ab = { JSON, Math, Number, String, Array, Object, console, kicks: 0, recalcs: 0, toasts: [],
+      localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } } };
+    vm.createContext(ab);
+    vm.runInContext([
+      'function csNote_() {}', 'var SIM_ON = false; var DB = null; var LS_KEY = "care_schedule_v2";',
+      grabLine(/\nconst CS_LOCAL_FP_KEY\s*=[^\n]*;/, 'CS_LOCAL_FP_KEY'),
+      'var SYNC = { _dirty: false, log: function () {} };',
+      'function showToast(m) { toasts.push(m); }', 'function recalcAllEventUnits() { recalcs++; }', 'function csUnitsKick_() { kicks++; }',
+      'function csNoteOldPeerWrite_() {}',
+      grabLine(/\nconst CS_MERGE_FIELDS\s*=\s*\[[^\n]*\];/, 'CS_MERGE_FIELDS'),
+      grabLine(/\nconst CS_STAMP_AT = \{[^\n]*\};/, 'CS_STAMP_AT'),
+      grabLine(/\nconst CS_STAMP_FP = \{[^\n]*\};/, 'CS_STAMP_FP'),
+      grabFn('csFingerprint_'), (SRC.match(/\nfunction csAuthorFp_\(v\) \{[^\n]*\}/) || [''])[0],
+      grabFn('csAuthoredAt_'), grabFn('csPickField_'), grabFn('csPickFieldStamped_'), grabFn('csFieldChangeText_'),
+      'var csBathRestored_ = 0, csFieldsKept_ = 0, csFieldChanges_ = [], csPlanDropped_ = 0, csPlanLost_ = 0, csPlanTook_ = {};',
+      'function csFieldBaseLoad_() { return null; }', 'function csFieldBaseRec_() { return null; }',
+      grabLine(/\nconst CS_UNITS_EV_KEYS = \[[^\n]*\];/, 'CS_UNITS_EV_KEYS'), (SRC.match(/\nfunction csUEvMoved_\(a, b\) \{[^\n]*\}/) || [''])[0],
+      grabFn('csUDropUnits_'), grabFn('csUResBody_'), grabFn('csUStableKey_'), grabFn('csUResMat_'), grabFn('csUSheetKey_'), grabFn('csUDropResUnits_'),
+      grabFn('csUMergeDropUnits_'), grabFn('csUAfterMergeDrop_'),
+      grabFn('csRebaseEdits'), grabFn('csMergeEventsFrom_'), grabFn('csLocalReplacedJson_'), grabFn('csCountEventsAll_'),
+      'var _csAbsorbing = false;', grabFn('csAbsorbForeignWrite_'),
+      'this.__ab = { absorb: csAbsorbForeignWrite_, setDB: function (d) { DB = d; }, getDB: function () { return DB; } };',
+    ].join('\n'), ab);
+    const FPKEY = vm.runInContext('CS_LOCAL_FP_KEY', ab);
+    const ev = (o) => Object.assign({ serviceType: 'visit', category: '身体１', dayOfWeek: 0, startTime: '10:00', endTime: '10:30', detail: '', notes: '', bathing: false }, o);
+    const mine = () => ({ rateMaster: { rev: 5, x: 2 }, office: { unitPrice: 10 }, residents: [
+      { id: 'r1', careLevel: '要介護3', copayRate: 1, welfareEquipUnits: 0, events: [ev({ id: 'e1', units: 300 }), ev({ id: 'e2', startTime: '14:00', endTime: '14:30', units: 200 })] }] });
+    const other = (extra) => ({ rateMaster: { rev: 4, x: 1 }, office: { unitPrice: 10 }, residents: [
+      { id: 'r1', careLevel: '要介護2', copayRate: 1, welfareEquipUnits: 0, events: [ev({ id: 'e1', units: 290 }), ev({ id: 'e2', startTime: '14:00', endTime: '14:30', units: 190 })].concat(extra || []) }] });
+    const absorb = (m, o) => {
+      ab.kicks = 0;
+      ab.__ab.setDB(m);
+      const raw = JSON.stringify(o);
+      store.care_schedule_v2 = raw; store[FPKEY] = 'stale-fp';   /* 別タブが書いた（指紋が合わない） */
+      const r = ab.__ab.absorb();
+      return { r, db: ab.__ab.getDB() };
+    };
+    {
+      const { r, db } = absorb(mine(), other());
+      const r1 = db.residents.find((x) => x.id === 'r1');
+      eq('レビューの再現: 報酬マスタ・介護度は自分のまま、自分の予定の単位は残る（300/200）', [db.rateMaster.x, r1.careLevel, r1.events.map((e) => e.units)], [2, '要介護3', [300, 200]]);
+      eq('外していない時は数え直しを起こさない', ab.kicks, 0);
+      ok('前提: 取り込みは走った', r && typeof r.changed === 'boolean');
+    }
+    {
+      const { db } = absorb(mine(), other([ev({ id: 'e9', dayOfWeek: 4, units: 150 })]));
+      const r1 = db.residents.find((x) => x.id === 'r1');
+      const e9 = r1.events.find((e) => e.id === 'e9');
+      ok('相手にしかない予定（相手の材料で数えた単位）は、最終の材料が相手と違えば外れる', e9 && e9.units === undefined && Object.prototype.hasOwnProperty.call(e9, 'units'), e9);
+      eq('自分の予定の単位は残る', r1.events.filter((e) => e.id !== 'e9').map((e) => e.units), [300, 200]);
+      eq('外した時は数え直しを起こす', ab.kicks, 1);
+    }
+    {
+      /* 相手にしかない予定でも、相手の材料が最終と同じ（報酬マスタは版数だけ違う・同じ介護度）なら残す */
+      const o = other([ev({ id: 'e9', dayOfWeek: 4, units: 150 })]); o.rateMaster = { rev: 9, x: 2 }; o.residents[0].careLevel = '要介護3';
+      const { db } = absorb(mine(), o);
+      const e9 = db.residents[0].events.find((e) => e.id === 'e9');
+      eq('相手の材料が最終と同じなら、相手にしかない予定の単位も残す', [e9 && e9.units, ab.kicks], [150, 0]);
+    }
+    {
+      /* 相手にしか居ない方（丸ごと足す）も、相手の材料で数えた単位なので、報酬マスタが違えば外す */
+      const o = other(); o.residents.push({ id: 'r2', careLevel: '要介護1', copayRate: 1, welfareEquipUnits: 0, events: [ev({ id: 'f1', units: 120 })] });
+      const { db } = absorb(mine(), o);
+      const r2 = db.residents.find((x) => x.id === 'r2');
+      ok('相手にしか居ない方の予定も、報酬マスタが違えば外す', r2 && r2.events[0].units === undefined && ab.kicks === 1, r2 && r2.events);
     }
   }
 
