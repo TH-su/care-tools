@@ -230,7 +230,7 @@ async function opened(opt) {
     const head = HTML.slice(0, HTML.indexOf('</head>'));
     const srcs = [...head.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
     t('head の部品は su-errors → su-devcfg → su-gas-auth → su-res-read → su-cfg-hint → su-perf → su-login-band → su-app-gate → su-facility → su-print → care-meeting-calc → meeting-plan-calc → su-resident-hop の順（su-cfg-hint は改善プロンプト第6弾の2・su-gas-auth と su-res-read は 2026-10-29・su-devcfg は統合 0080・meeting-plan-calc は 2026-12-08 週間計画へ渡す）', JSON.stringify(srcs) === JSON.stringify(
-      ['su-errors.js?v=2026-11-21', 'su-devcfg.js?v=2026-12-06.2', 'su-gas-auth.js?v=2026-11-17', 'su-res-read.js?v=2026-12-12', 'su-cfg-hint.js?v=2026-11-21.2', 'su-perf.js?v=2026-12-06.2', 'su-login-band.js?v=2026-12-06.2', 'su-app-gate.js?v=2026-12-08', 'su-facility.js?v=2026-12-12', 'su-print.js?v=2026-11-13', 'care-meeting-calc.js?v=2026-12-12', 'meeting-plan-calc.js?v=2026-12-08', 'su-resident-hop.js?v=2026-11-13']), srcs);
+      ['su-errors.js?v=2026-11-21', 'su-devcfg.js?v=2026-12-06.2', 'su-gas-auth.js?v=2026-11-17', 'su-res-read.js?v=2026-12-12', 'su-cfg-hint.js?v=2026-11-21.2', 'su-perf.js?v=2026-12-06.2', 'su-login-band.js?v=2026-12-06.2', 'su-app-gate.js?v=2026-12-08', 'su-facility.js?v=2026-12-12', 'su-print.js?v=2026-11-13', 'care-meeting-calc.js?v=2026-12-12.2', 'meeting-plan-calc.js?v=2026-12-08', 'su-resident-hop.js?v=2026-11-13']), srcs);
     t('su-print.css を読み、su-errors.js より前にスクリプトが無い', /<link rel="stylesheet" href="su-print\.css\?v=2026-11-13">/.test(head) && head.indexOf('<script') === head.indexOf('<script src="su-errors.js'));
     t('CSP・拡大を禁止しない viewport・no-store・noindex・題', /data-su-csp/.test(head) && /<meta name="viewport" content="width=device-width,initial-scale=1">/.test(head) && !/user-scalable=no|maximum-scale=1[^.0-9]/.test(head) &&
       /Cache-Control" content="no-store"/.test(head) && /robots" content="noindex/.test(head) && /<title>担当者会議の記録<\/title>/.test(head));
@@ -977,10 +977,10 @@ async function opened(opt) {
 
     /* 全数: 代入の数と、固定文だけの代入が本当に固定文か */
     const assigns = S.split('\n').filter((l) => /\.innerHTML\s*=(?!=)/.test(l)).reduce((n, l) => n + (l.match(/\.innerHTML\s*=(?!=)/g) || []).length, 0);
-    t('innerHTML への代入は25か所（増えたら点検表に足す・25 は録音の枠 recPaint_・中身は esc を通す recZoneHtml_）', assigns === 25, assigns);
+    t('innerHTML への代入は27か所（増えたら点検表に足す・25 は録音の枠 recPaint_・中身は esc を通す recZoneHtml_・26〜27 は期限内に開いた割合の一覧の紙 defineOtPrint_・中身は esc を通す otPrintHtml_＝22-12・後始末は空の固定文）', assigns === 27, assigns);
     t('insertAdjacentHTML・outerHTML・document.write は使わない', !/insertAdjacentHTML|outerHTML|document\.write/.test(S));
     const fixed = [...S.matchAll(/\.innerHTML\s*=\s*('(?:[^'\\]|\\.)*')\s*;/g)].map((m) => m[1]);
-    t('固定文だけの代入は11か所で、文字列に値をつないでいない', fixed.length === 11 && fixed.every((x) => x.indexOf("'+") < 0), fixed.length);
+    t('固定文だけの代入は12か所で、文字列に値をつないでいない', fixed.length === 12 && fixed.every((x) => x.indexOf("'+") < 0), fixed.length);
 
     /* 名簿・入居者・記録・サーバーの文のすべてに入れる */
     const ROS = { v: 1, residents: [{ masterId: '901', name: EVIL, room: BREAK, active: true }, { masterId: '902', name: BREAK, room: ATTR, active: true }] };
@@ -2167,6 +2167,48 @@ async function opened(opt) {
     const Z = await mkLate({ rows: [DUE({ held: [daysAgo(10)] })] });
     t('21-18 期限を過ぎた方がいない時は「いません」と出し、控えは 0', /期限を過ぎて、確定した記録の無い方はいません/.test(Z.html()) && Z.menu().late === 0);
     t('21-19 期限を過ぎた会議と遅れの記録は端末に残さない', [A, EV, V].every((T) => T.writes.every((w) => !/late|cm_due|interval/.test(String(w[1] || '')) || /cm_menu_due/.test(String(w[1] || '')))));
+  }
+
+  group('22. 期限内に開いた割合の一覧（A4 縦の紙・期間を選ぶ・2026-12-12 本人指示）');
+  {
+    const ROW = { id: '901', active: true, hospitalized: false, careCertStart: '', careCertEnd: '', careChange: '', certStarts: [], stateLog: [], held: [daysAgo(400), daysAgo(150)] };
+    const answer = (fn) => fn === 'cm_due_list' ? { data: { ok: true, rows: [ROW] } } : fn === 'cm_late_list' ? { data: { ok: true, rows: [] } } : { error: { code: 'PGRST202', message: 'x' } };
+    const rpc = [];
+    const SUAuth = { STATUS: { OK: 'ok' }, check: () => Promise.resolve({ status: 'ok', role: 'office' }),
+      client: () => ({ auth: { getSession: () => Promise.resolve({ data: { session: { access_token: 'at-kakuu' } } }) }, rpc: (fn, args) => { rpc.push(fn); return Promise.resolve(answer(fn)); } }) };
+    let pdef = null, printed = [];
+    const T = load({ roster: { v: 1, residents: [{ masterId: '901', name: '架空 一郎', room: '777', active: true }] }, handler: gas({ summary: () => ({ ok: true, residents: {} }) }),
+      window: { SUAuth, SUResRead: { liveReady: () => Promise.resolve(true), call() { return Promise.reject(new Error('x')); }, write() {} } } });
+    T.ls.m.set('sb-kakuu-auth-token', '{}');
+    T.ctx.showPicker_(); await settle(); await settle();
+    const H = () => T.el('cm-pick').innerHTML;
+    t('22-1 期限の欄に期間（直近6か月・直近1年）と［一覧を印刷］を出す（初めは6か月）', /value="6" checked>直近6か月/.test(H()) && /value="12">直近1年/.test(H()) && /data-act="ot-print">一覧を印刷</.test(H()));
+    T.ctx.SUPrint = { define(n, d) { if (n === 'ontime') pdef = d; }, print(n) { printed.push(n); }, facGate(ok) { ok(); } }; T.ctx.window.SUPrint = T.ctx.SUPrint;
+    T.ctx.defineOtPrint_();
+    t('22-2 紙は A4 縦・#cm-ot-print だけ・ボタンから刷る時だけ準備する', pdef && pdef.paper === 'A4 portrait' && pdef.root === '#cm-ot-print' && pdef.when() === false);
+    T.ctx.lateChange_({ getAttribute: () => 'otMonths', value: '12' });
+    T.ctx.otPrint_(); await settle();
+    t('22-3 ［一覧を印刷］は施設情報の門を通って刷る', printed.join() === 'ontime' && pdef.when() === true);
+    pdef.before();
+    const P = T.el('cm-ot-print').innerHTML;
+    t('22-4 見出しに施設名と印刷日の印・表題・直近1年の期間', /data-su-print-head="name date"/.test(P) && /期限内に開いた割合の一覧/.test(P) && /直近1年/.test(P));
+    t('22-5 上に「期限内に開いた割合」と月ごとの数（12か月）を置く', /期限内に開いた割合　\d+%/.test(P) && (P.match(/<tr><th scope="row">\d{4}年\d+月<\/th>/g) || []).length === 12, P.slice(0, 600));
+    t('22-6 方ごとに 氏名・根拠・期限・開催日・期限内か・遅れた理由・照会の日 を並べる', /<th scope="col">氏名<\/th><th scope="col">根拠<\/th><th scope="col">期限<\/th><th scope="col">開催日<\/th><th scope="col">期限内か<\/th><th scope="col">遅れた理由<\/th><th scope="col">照会の日<\/th>/.test(P) && /架空 一郎/.test(P) && /前回から6か月/.test(P));
+    t('22-7 居室は紙に出さない', !/777|居室/.test(P));
+    pdef.after();
+    t('22-8 刷り終えたら紙の中身を消す（端末に残さない）', T.el('cm-ot-print').innerHTML === '' && pdef.when() === false);
+    t('22-9 一覧のために新しく読まない・書かない（読むのは2つだけ）', rpc.slice().sort().join() === 'cm_due_list,cm_late_list');
+    t('22-10 期間と一覧は端末に残さない', T.writes.every((w) => !/otMonths|ontime|cm-ot/.test(String(w[0] || '') + String(w[1] || ''))));
+    T.ctx.lateChange_({ getAttribute: () => 'otMonths', value: '99' });
+    t('22-11 決まった期間（6・12）のほかは6か月にする', /value="6" checked/.test(T.ctx.otCtlHtml_()) && !/value="12" checked/.test(T.ctx.otCtlHtml_()));
+    const EVN = load({ roster: { v: 1, residents: [{ masterId: '901', name: '<img src=x onerror=alert(1)>', room: '1', active: true }] }, handler: gas({ summary: () => ({ ok: true, residents: {} }) }),
+      window: { SUAuth, SUResRead: { liveReady: () => Promise.resolve(true), call() { return Promise.reject(new Error('x')); }, write() {} } } });
+    EVN.ls.m.set('sb-kakuu-auth-token', '{}');
+    EVN.ctx.showPicker_(); await settle(); await settle();
+    EVN.ctx.lateChange_({ getAttribute: () => 'otMonths', value: '12' });
+    const PE = EVN.ctx.otReport_() ? EVN.ctx.otPrintHtml_(EVN.ctx.otReport_()) : 'NOREPORT:' + JSON.stringify(EVN.ctx.lateSt && EVN.ctx.lateSt.st);
+    t('22-12 危ない氏名も紙では文字のまま', !/<img/i.test(PE) && /&lt;img/.test(PE), PE.slice(0, 300));
+    t('22-13 紙の CSS は印刷の時だけ #cm-ot-print を出し、要点の紙を隠す', /body\.su-print-ontime #cm-print,body\.su-print-ontime #cm-inv-print\{display:none !important\}/.test(HTML) && /#cm-ot-print\{display:none\}/.test(HTML));
   }
 
   say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
