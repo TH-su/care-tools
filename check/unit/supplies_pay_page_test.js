@@ -59,7 +59,7 @@ t('同じ請求書を2つの行に当てると止める', /PCALC\(\)\.checkPicks
 t('取り込む時に請求額と CSV の額が同じで、まだ入金を確かめていないかを確かめ直す', /if \(!inv \|\| inv\.billed !== m\.row\.amount \|\| \(inv\.pay && inv\.pay\.paid\)\) return;/.test(sec));
 t('取り込む時に、当てる請求書が今の候補にあるかを確かめ直す（反証レビュー指摘1）', /if \(!m\.cands\.some\(/.test(sec));
 t('読み直しで候補から外れた請求書の選択と✔︎は捨てる（反証レビュー指摘1）', /if \(pk && pk\.key && keys\.indexOf\(pk\.key\) < 0\) pk = null;/.test(sec));
-t('途中で止まった残りも取り込めなかった分に数える（反証レビュー指摘2）', /ng = picks\.length - done;/.test(sec));
+t('途中で止まった残りも取り込めなかった分に数える（反証レビュー指摘2）', /ng = picks\.length - done - skip;/.test(sec));
 t('取り込みの間は読み込み・手の記録を止める（反証レビュー指摘2）', (sec.match(/if \(BUSY\.payCsv\)/g) || []).length === 2);
 t('方法の既定は請求書の予定に入れた方法（反証レビュー指摘3）', /function payCsvMethodOf\(key\)/.test(sec) && !/method: 'transfer' \}/.test(sec));
 t('取り込みは src: csv', /p_src: 'csv'/.test(sec));
@@ -76,6 +76,9 @@ t('入金の欄（payForm）は請求書の箱（noprint）の中', src.indexOf(
 t('選んだ月の答えは invGen で捨てる', /var ym = ST\.billMonth, gen = ST\.invGen;[\s\S]{0,400}if \(gen !== ST\.invGen\) return;/.test(sec));
 t('月ごとの表の答えは payGen で捨てる', /var gen = ST\.payGen;[\s\S]{0,400}if \(gen !== ST\.payGen\) return;/.test(sec));
 t('控えを読み直す時に入金も読み直す（前の月の入金を残さない）', /ST\.payInv = null; ST\.payMode = 'off'; payCloseForm\(\);/.test(src));
+t('CSV の取り込みで共通 DB が断った確かめ済み（paidalready・統合 0217）は、取り込めなかった数と分けて数える',
+  /else if \(d\.error === 'paidalready'\) skip \+= 1;/.test(sec) && /ng = picks\.length - done - skip;/.test(sec)
+  && /別の端末ですでに入金を確かめていたため、取り込みませんでした/.test(sec));
 
 console.log('— 7. 使い方 —');
 const hs = help.indexOf('id="sec-supplies"'), he = help.indexOf('<section', hs + 10);
