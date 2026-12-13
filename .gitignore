@@ -73,6 +73,7 @@
 # 週間計画の計画の版（予約・切替・年表）の通し試験（2026-11-27・架空データ・通信は全部偽物）
 !/check/care_plan_e2e.mjs
 !/check/meeting_plan_e2e.mjs
+!/check/sup_pay_e2e.mjs
 # 職員マスタの事業所の区分の一覧と変更の記録の通し（2026-12-06）
 !/check/staff_site_list_e2e.mjs
 !/check/staff_actual_e2e.mjs
@@ -481,6 +482,7 @@
 !/supplies.html
 !/supplies-calc.js
 !/sup-invoice-calc.js
+!/sup-pay-calc.js
 !/sup-acl.js
 
 # SilverMail — 複数アカウント対応ローカルメーラー（2026-08-15）。
