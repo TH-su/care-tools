@@ -973,6 +973,7 @@ function perResidentLinksHtml(r){
   for(var i=0;i<APP_LINKS.length;i++){
     var href=APP_LINKS[i].href;
     if(!Object.prototype.hasOwnProperty.call(PER_RESIDENT_APPS,href))continue;
+    if(!appLinkShown(APP_LINKS[i]))continue;   // 施設に無い事業所だけのアプリ（通所の無い施設の計画書）は出さない（2026-12-13）
     var need=PER_RESIDENT_TARGET[href];
     if(need&&tg.indexOf(need)<0)continue;   // 対象外のアプリへは導線を出さない
     items.push(APP_LINKS[i]);

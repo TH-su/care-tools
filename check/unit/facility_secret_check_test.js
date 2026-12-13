@@ -55,10 +55,22 @@ const leaks = (lines) => lines.filter(l => SECRET_WORDS.some(w => l.includes(w))
   const frag = ng('support の部分だけを貼った', JSON.stringify(good().support), /corpName：ありません/);
   t('一部分だけの時は offices も無いと出す', has(frag, /^offices：ありません/), frag.errors);
   ng('一覧（[ ]）を貼った', [good()], /1つのかたまりではありません/);
+  /* 事業所の種類（2026-12-13 代表者の決定「通所・訪問の無い施設も導入できるようにする」で、通所が無い時の NG を OK に変えた）:
+     施設はちょうど1つ必須・訪問と通所は0か1つ・ほかの種類は NG */
   const noDay = good(); noDay.offices = noDay.offices.filter(o => o.kind !== '通所');
-  ng('通所が無い', noDay, /施設・訪問・通所 の3つがそろっていません/);
+  t('通所が無い施設は OK（2026-12-13）', run(noDay).ok, run(noDay).errors);
+  const noVisit = good(); noVisit.offices = noVisit.offices.filter(o => o.kind !== '訪問');
+  t('訪問が無い施設は OK（2026-12-13）', run(noVisit).ok, run(noVisit).errors);
+  const onlyFac = good(); onlyFac.offices = onlyFac.offices.filter(o => o.kind === '施設');
+  t('施設だけの施設は OK（2026-12-13）', run(onlyFac).ok && /事業所 1 つ/.test(run(onlyFac).summary), run(onlyFac));
+  const noFac = good(); noFac.offices = noFac.offices.filter(o => o.kind !== '施設');
+  ng('施設が無い', noFac, /施設（kind が 施設）を1つ書いてください/);
   const dup = good(); dup.offices[2].kind = '施設';
-  ng('同じ種類が2つ', dup, /そろっていません/);
+  ng('施設が2つ', dup, /施設（kind が 施設）を1つ書いてください/);
+  const dupDay = good(); dupDay.offices.push(JSON.parse(JSON.stringify(dupDay.offices.find(o => o.kind === '通所'))));
+  ng('通所が2つ', dupDay, /通所 は1つだけ書いてください/);
+  const otherKind = good(); otherKind.offices.push({ kind: '居宅', name: '試験の丘居宅' });
+  ng('施設・訪問・通所のほかの種類', otherKind, /kind は 施設・訪問・通所 のどれか/);
   const noName = good(); noName.facilityName = '';
   ng('施設名が空', noName, /^facilityName：文字が入っていません/);
   const numName = good(); numName.corpName = 123;

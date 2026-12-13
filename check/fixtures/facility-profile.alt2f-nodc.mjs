@@ -5,9 +5,9 @@
  *   ・階: 2階建て。階の名前は「本館1F・本館2F」
  *   ・事業所: 施設（介護付有料老人ホーム）と訪問（訪問看護）の2つだけ。通所は無い
  *   ・食事の時刻・貼り薬・間取り（2階分）も見本と違う値
- * ・今の施設情報の形の確かめ（facility-secret-check.mjs）は、施設・訪問・通所の3つがそろわない施設を通さない。
- *   この施設は演習の時点では「形の確かめで止まる」施設のまま置く（通すように決まりを緩めない・代表者の判断待ち）。
- *   通しの試験は node check/facility_boot_e2e.mjs --profile check/fixtures/facility-profile.alt2f-nodc.mjs で、形の確かめの外で画面を開いて見る
+ * ・2026-12-13 代表者の決定「通所・訪問の無い施設も導入できるようにする」で、形の確かめ（facility-secret-check.mjs）を通る施設になった。
+ *   通しの試験 node check/facility_boot_e2e.mjs --profile check/fixtures/facility-profile.alt2f-nodc.mjs で、メニューにデイの区分が無い・
+ *   デイ利用表に「通所の事業所がありません」の帯・週間計画の一覧に通所の列が無いことを確かめる
  * ・電話は最初の組が 0 だけ・事業所番号は 000000 で始まる・住所は「架空」の語入り
  */
 export default {

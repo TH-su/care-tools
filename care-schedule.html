@@ -2,18 +2,18 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-PdEIAFcl6+L/J7i2g7SD5Ts3wX5aM/CdHB7ryRXxWfM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-j6Y2V3wxR4rO0+sfcKZFH95S2taJ8JO8Gg8Pw/oBPx8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
 <link rel="preload" as="script" href="su-res-read.js?v=2026-12-12">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
-<link rel="preload" as="script" href="su-facility.js?v=2026-12-12">
+<link rel="preload" as="script" href="su-facility.js?v=2026-12-13">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-cfg-hint.js?v=2026-11-21.2">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
-<link rel="preload" as="script" href="su-resident-hop.js?v=2026-11-13">
+<link rel="preload" as="script" href="su-resident-hop.js?v=2026-12-13">
 <link rel="preload" as="script" href="su-kv-shadow.js?v=2026-11-16">
 <link rel="preload" as="script" href="su-kv.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-roster.js?v=2026-11-17">
@@ -1875,11 +1875,11 @@ if(!window.SUDialog) window.SUDialog = {
   idle: function(){ return Promise.resolve(); }
 };
 </script>
-<script src="su-facility.js?v=2026-12-12"></script>   <!-- 施設情報（報酬マスタの「自治体」の既定・監査10月版 #10） -->
+<script src="su-facility.js?v=2026-12-13"></script>   <!-- 施設情報（報酬マスタの「自治体」の既定・監査10月版 #10） -->
 <script src="su-print.js?v=2026-11-13"></script>   <!-- A3 週間予定表の見出しの施設名と、印刷の前に施設情報を待つ門だけに使う（2026-11-13） -->
 <script src="su-cfg-hint.js?v=2026-11-21.2"></script>
 <script src="su-perf.js?v=2026-12-06.2"></script>
-<script src="su-resident-hop.js?v=2026-11-13"></script>
+<script src="su-resident-hop.js?v=2026-12-13"></script>
 <!-- 同期データの写し（統合 0005・写しの期間）。supabase-js と su-auth.js は写す時にだけ読み込む -->
 <script src="su-kv-shadow.js?v=2026-11-16"></script>
 <!-- 同期データの保存先の切り替え（統合 0005）。スイッチは su-backend.json -->
@@ -9282,9 +9282,14 @@ function csDcDayHead_(days) {
   const ths = Array.from(tr.querySelectorAll('th.rl-day'));
   const want = days.map(d => DAYS_JA[d]);
   if (ths.map(th => th.textContent).join('') === want.join('')) return;
-  const before = ths.length ? ths[ths.length - 1].nextElementSibling : null;   // 「負担限度額」の列の前に並べる
+  /* 「負担限度額」の列の前に並べる。列が1つも無い時（通所の無い施設で外した後）は「負担割合」の次（4つ目） */
+  const before = ths.length ? ths[ths.length - 1].nextElementSibling : (tr.children[3] || null);
   ths.forEach(th => th.remove());
   want.forEach(lb => { const th = document.createElement('th'); th.className = 'rl-day'; th.textContent = lb; tr.insertBefore(th, before); });
+}
+/* 施設に通所の事業所があるか（2026-12-13）。施設情報が読めない・部品の無い時は「ある」＝今の列のまま */
+function csHasDaycare_() {
+  try { return !(window.SUFacility && typeof SUFacility.has === 'function' && SUFacility.has('通所') === false); } catch (e) { return true; /* 捨ててよい: 確かめられない時は今までどおり列を出す */ }
 }
 // 通所利用曜日の真偽配列（days＝列にする曜日・既定は月〜土。営業曜日でない曜日の予定は列が無いので出さない＝デイ利用表の一覧表と同じ）
 function residentDaycareDays_(res, days) {
@@ -9303,14 +9308,16 @@ function renderResidentListTable() {
   const tfoot = $('#rl-tfoot');
   const totalEl = $('#rl-total');
   const list = csVisibleResidents().slice().sort(csResidentSort);   // 施設内→外部・各群ふりがな五十音(プルダウンと同順)
-  const dcDays = csDcDays_();   // 通所の曜日の列（施設情報の営業曜日・既定は月〜土）
+  /* 通所の曜日の列（施設情報の営業曜日・既定は月〜土）。施設情報に通所の事業所が無い施設（SUFacility.has('通所') が false）では列を出さない（2026-12-13 代表者の決定）。
+     ただし通所の予定がある方が1人でもいれば列を残す（外のデイに通う方の予定を黙って落とさない・A4 とフェイスシートのデイ利用日と同じ・2026-12-13 構造の検品） */
+  const dcDays = (csHasDaycare_() || list.some(r => ((r && r.events) || []).some(ev => ev && ev.serviceType === 'daycare'))) ? csDcDays_() : [];
   const dcDefault = dcDays.join() === CS_DC_DAYS_DEFAULT.join();
   csDcDayHead_(dcDays);
   /* 凡例と注記。単価は報酬マスタから入れ、特定施設なら限度額の列が「—」になる理由も書く。 */
   const desc = $('#rl-desc');
   if (desc) {
     desc.innerHTML = '各利用者の介護度・負担・利用状況の横断一覧。'
-      + (dcDefault ? '月〜土' : escHtml(dcDays.map(d => DAYS_JA[d]).join('・'))) + '＝通所(デイ)利用日に○。'
+      + (!dcDays.length ? '' : (dcDefault ? '月〜土' : escHtml(dcDays.map(d => DAYS_JA[d]).join('・'))) + '＝通所(デイ)利用日に○。')
       + `報酬額＝使用単位数(月)×${escHtml(String(FEE_PER_UNIT))}円（福祉用具は含まない）。`
       /* 想定の意味は必ず式で書く。「実際の請求額」と誤読されると、限度額を超えている方の
          請求根拠として使われかねない（この一覧は参考値であって請求根拠ではない）。 */

@@ -82,9 +82,9 @@ function t(n, c, e) { if (c) { pass++; console.log('  ✓ ' + n); } else { fail+
     t('3施設目は' + nm + 'と名前・電話・住所・市区町村・階の名前を共有しない（含む形も無い）', shared.length === 0, shared);
   }
   t('3施設目は2階建てで、事業所は施設と訪問だけ（通所なし）', JSON.stringify((q.floors || []).map((f) => f.no)) === '[1,2]' && JSON.stringify((q.offices || []).map((o) => o.kind)) === '["施設","訪問"]');
-  /* 通所の無い施設は今の形の確かめを通らない（手順書の手順1の 4・代表者の判断待ち）。作り方が決まって確かめを変えたら、ここと手順書を一緒に直す */
+  /* 通所の無い施設も形の確かめを通る（2026-12-13 代表者の決定・手順書の手順1の 4 も同じ日に直した） */
   const chkQ = checkFacilityProfile(JSON.stringify(q), JSON.stringify(sample));
-  t('3施設目（通所なし）は今の形の確かめで止まる（事業所の3つの決まり・手順書の手順1の 4 と同じ）', !chkQ.ok && chkQ.errors.some((e) => /offices/.test(JSON.stringify(e))), chkQ.errors);
+  t('3施設目（通所なし）は形の確かめを通る（2026-12-13 代表者の決定「通所・訪問の無い施設も導入できるようにする」）', chkQ.ok, chkQ.errors);
   const r2 = boot.bootRecords([1, 2]);
   t('2階建ての架空データは居室が 1階・2階 だけ', r2.every((r) => /^[12]/.test(r.room)) && r2.some((r) => r.room.startsWith('2')), r2.map((r) => r.room));
   const db2 = boot.bootCareDb(r2, { daycare: false });

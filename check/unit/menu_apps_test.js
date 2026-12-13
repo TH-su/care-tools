@@ -272,6 +272,40 @@ console.log('5 メニューの画面（index.html）');
   t('5m 設定を読み直した後に届いた apps では、読み直した設定のまま組み直す', p.tiles().indexOf('staff-master.html') < 0 && p.tiles().indexOf('supplies.html') >= 0 && p.tiles().indexOf('weight-record.html') < 0, p.tiles());
 }
 
+console.log('7 施設に無い事業所（2026-12-13 代表者の決定「通所・訪問の無い施設も導入できるようにする」）');
+{
+  const DC = ['daycare-roster.html', 'training-plan.html', 'https://th-su.github.io/care-log/#/record/daycare'];
+  const OV = M0.officesView;
+  t('7a 部品に口がある', typeof OV === 'function');
+  if (typeof OV === 'function') {
+    const base = M.view(DEF, null, 'admin');
+    t('7b absent が空・配列でない → 渡した形をそのまま返す', [[], null, undefined, '通所', { 0: '通所' }].every(a => OV(base, a) === base));
+    const vv = OV(base, ['訪問']), vt = [].concat(...vv.sections.map(s => s.tiles)).find(x => x.href === 'visit-overview.html');
+    t('7c 訪問だけ無い → 何も消さず、週間計画俯瞰の開く先を全支援の盤面へ替える（鍵は今のまま）', JSON.stringify(hrefsOf(vv)) === JSON.stringify(hrefsOf(base)) && !!vt && vt.go === 'support-overview.html' && vt.note === '全支援の週間まとめ', vt);
+    t('7c2 通所だけ無い → 週間計画俯瞰は訪問だけの盤面のまま', [].concat(...OV(base, ['通所']).sections.map(s => s.tiles)).find(x => x.href === 'visit-overview.html').go === 'support-overview.html?view=visit');
+    const v = M.view(DEF, null, 'admin', null, ['通所']), hv = hrefsOf(v);
+    t('7d 通所なし → デイ利用表・計画書・ケアログのデイだけ出ない', DC.every(h => hv.indexOf(h) < 0) && JSON.stringify(hv) === JSON.stringify(ALL.filter(h => DC.indexOf(h) < 0)), hv);
+    t('7e ボタンが全部無くなったデイの区分は区分ごと出さない', v.sections.every(s => s.id !== 'sec-daycare'));
+    const cfg = { ver: 1, mv: { 'daycare-roster.html': 'sec-resident' } };
+    const vm2 = hrefsOf(M.view(DEF, cfg, 'admin', null, ['通所']));
+    t('7f 設定でほかの区分へ移したデイ利用表も出ない', vm2.indexOf('daycare-roster.html') < 0 && vm2.indexOf('resident-master.html') >= 0, vm2);
+    const custom = { sections: [{ id: 'sec-x', tiles: [{ href: 'training-plan.html?x=1', custom: true }, { href: 'help.html' }] }] };
+    t('7g ?… を付けた計画書のタイルも出ない・ほかのボタンは残る', JSON.stringify(hrefsOf(OV(custom, ['通所']))) === JSON.stringify(['help.html']));
+    t('7h 元の定義を書き換えない', (() => { const b = JSON.stringify(DEF); M.view(DEF, null, 'admin', null, ['通所']); return JSON.stringify(DEF) === b; })());
+  }
+  /* 画面: 施設情報が後から届き、通所が無いと分かった時に1回だけ組み直す */
+  const mk = (hasFn) => { const f = fac(() => null); f.has = hasFn; return f; };
+  const f1 = mk(k => k !== '通所'), p1 = page({ fac: f1 });
+  p1.ready();
+  t('7i 通所なしの施設情報が読めた時点でデイの区分を出さない', p1.heads().indexOf('sec-daycare') < 0 && p1.tiles().indexOf('daycare-roster.html') < 0, p1.heads());
+  const s1 = p1.sec0(); f1.later();
+  t('7j 同じ値が届き直しても組み直さない', s1 === p1.sec0());
+  const f2 = mk(() => true), p2 = page({ fac: f2 }); const s2 = p2.sec0(); p2.ready(); f2.later();
+  t('7k 3つともある施設 → 組み直さない・デイの区分が出る', s2 === p2.sec0() && p2.heads().indexOf('sec-daycare') >= 0);
+  const f3 = mk(() => { throw new Error('架空の故障'); }), p3 = page({ fac: f3 }); p3.ready(); f3.later();
+  t('7l has が例外 → 全部出す', p3.heads().indexOf('sec-daycare') >= 0 && !p3.err);
+}
+
 console.log('6 版');
 {
   const v = f => { const m = /src="su-menu\.js\?v=([^"]+)"/.exec(fs.readFileSync(path.join(ROOT, f), 'utf8')); return m && m[1]; };

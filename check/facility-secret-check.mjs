@@ -110,8 +110,13 @@ export function checkFacilityProfile(text, sampleText) {
       if ('tel' in o && !isStr(o.tel)) ng(`${w}.tel`, '文字ではありません');
       else if (filled(o.tel) && !TEL_RE.test(o.tel.trim())) ng(`${w}.tel`, '電話の形ではありません（例 096-000-0000 の形・空でもよい）');
     });
-    const kinds = p.offices.filter(isObj).map((o) => o.kind).sort();
-    if (JSON.stringify(kinds) !== JSON.stringify([...KINDS].sort())) ng('offices', '施設・訪問・通所 の3つがそろっていません（kind が1つずつ）');
+    /* 事業所の種類（2026-12-13 代表者の決定「通所・訪問の無い施設も導入できるようにする」）:
+       施設はちょうど1つ必須。訪問・通所は無くてもよい（書くなら1つずつ）。施設・訪問・通所のほかの種類は書かない */
+    const kinds = p.offices.filter(isObj).map((o) => o.kind).filter(filled);
+    const other = kinds.filter((k) => !KINDS.includes(k));
+    if (other.length) ng('offices', 'kind は 施設・訪問・通所 のどれかにしてください（ほかの種類は書けません）');
+    if (kinds.filter((k) => k === '施設').length !== 1) ng('offices', '施設（kind が 施設）を1つ書いてください（必須・1つだけ）');
+    for (const k of ['訪問', '通所']) if (kinds.filter((x) => x === k).length > 1) ng('offices', k + ' は1つだけ書いてください（無い施設は書かない）');
   }
 
   // 見本のまま

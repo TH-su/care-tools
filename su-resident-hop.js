@@ -24,7 +24,7 @@
     { href: 'weight-record.html', ic: '⚖️', nm: '体重管理', q: 'masterId' },
     { href: 'moushiokuri-viewer.html', ic: '📝', nm: '申送ビューア', q: 'masterId', office: true },   // 現場の端末では起動時に止まる画面
     { href: '../haiben-record/haiben-record.html', ic: '🚽', nm: '排便ケア記録', q: 'masterId' },
-    { href: 'training-plan.html', ic: '🏃', nm: '計画書', q: 'masterId', office: true },
+    { href: 'training-plan.html', ic: '🏃', nm: '計画書', q: 'masterId', office: true, kind: '通所' },   // kind: その事業所が施設に無い時は出さない（2026-12-13）
     { href: 'care-meeting.html', ic: '🤝', nm: '担当者会議', q: 'resident', office: true }
   ];
   var ID_RE = /^[0-9A-Za-z_-]{1,32}$/;
@@ -40,6 +40,10 @@
   function linkOf(t, id) {
     return t.href + '?' + t.q + '=' + encodeURIComponent(id);
   }
+  /* その事業所がこの施設にあるか（2026-12-13 代表者の決定「通所・訪問の無い施設も導入できるようにする」）。施設情報に書いていない時だけ false・読めない時は true（今までどおり出す） */
+  function hasOffice(k) {
+    try { return !(window.SUFacility && typeof SUFacility.has === 'function' && SUFacility.has(k) === false); } catch (e) { return true; }
+  }
   /* 帯に並べる行き先の一覧（試験からも使う） */
   function targets(current, id, name, field) {
     if (id == null) return [];
@@ -52,6 +56,7 @@
       if (field && t.office) continue;
       if (field && t.fieldHide) continue;
       if (t.needName && !name) continue;
+      if (t.kind && !hasOffice(t.kind)) continue;
       out.push({ href: linkOf(t, id), ic: t.ic, nm: t.nm });
     }
     return out;
