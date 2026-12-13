@@ -111,11 +111,13 @@ const withDue = tiles.filter((x) => x.due);
    札は件数と数えた日だけの鍵で、ほかの札と同じく現場端末では読まない（dueBadge）ので、入居者マスタと同じく「事務所専用」の決まりの外に置く */
 /* 2026-12-13: 接続設定のタイルに、毎朝の接続の確かめの食い違いの系統の数の札を足した（本人指示・管理者だけの札）。
    接続設定は区分（設定）ごと事務所専用で、タイルに officeOnly を持たないので、入居者マスタ・未送信の一覧と同じく事務所専用の決まりの外に置く */
-t('札を出すのは個別機能訓練計画書と採用管理（2026-10-29）と入居者マスタ（2026-11-11・管理者だけの札）と設備・修繕の記録と担当者会議の記録（2026-11-13）と未送信の一覧（2026-11-14）と受診連絡（2026-11-28）と事故報告書（2026-12-06）と接続設定（2026-12-13・管理者だけの札）のタイルだけ',
-  withDue.length === 9 && withDue.some((x) => x.href === 'connection-settings.html' && x.due === 'cs_health_log') && withDue.some((x) => x.href === 'accident-report.html' && x.due === 'acc_menu_due') && withDue.some((x) => x.href === 'equip-log.html' && x.due === 'eql_menu_due')
+/* 2026-12-13: 消耗品管理のタイルに、入金の予定日を過ぎても入金を確かめていない数の札を足した（本人指示）。消耗品管理は職員も現場端末で入出庫を入れるので
+   officeOnly を持たないが、札は現場端末では読まず（dueBadge）、事務所・管理者のログインの時だけ出す（dueText）ので、同じく事務所専用の決まりの外に置く */
+t('札を出すのは個別機能訓練計画書と採用管理（2026-10-29）と入居者マスタ（2026-11-11・管理者だけの札）と設備・修繕の記録と担当者会議の記録（2026-11-13）と未送信の一覧（2026-11-14）と受診連絡（2026-11-28）と事故報告書（2026-12-06）と接続設定（2026-12-13・管理者だけの札）と消耗品管理（2026-12-13・事務所・管理者の札）のタイルだけ',
+  withDue.length === 10 && withDue.some((x) => x.href === 'supplies.html' && x.due === 'sup_menu_due') && withDue.some((x) => x.href === 'connection-settings.html' && x.due === 'cs_health_log') && withDue.some((x) => x.href === 'accident-report.html' && x.due === 'acc_menu_due') && withDue.some((x) => x.href === 'equip-log.html' && x.due === 'eql_menu_due')
   && withDue.some((x) => x.href === 'hospital-visit.html' && x.due === 'hv_menu_due')
   && withDue.some((x) => x.href === 'unsent.html' && x.due === 'unsent_menu_due')
-  && withDue.some((x) => x.href === 'care-meeting.html' && x.due === 'cm_menu_due') && withDue.filter((x) => x.href !== 'resident-master.html' && x.href !== 'unsent.html' && x.href !== 'connection-settings.html').every((x) => x.officeOnly === true)
+  && withDue.some((x) => x.href === 'care-meeting.html' && x.due === 'cm_menu_due') && withDue.filter((x) => x.href !== 'resident-master.html' && x.href !== 'unsent.html' && x.href !== 'connection-settings.html' && x.href !== 'supplies.html').every((x) => x.officeOnly === true)
   && withDue.some((x) => x.href === 'training-plan.html' && x.due === 'tp_menu_due')
   && withDue.some((x) => x.href === 'ats.html' && x.due === 'ats_menu_due' && x.adminOnly === true)
   && withDue.some((x) => x.href === 'resident-master.html' && x.due === 'rm_yjrev_due'), withDue);
@@ -294,6 +296,25 @@ t('定着面談: 鍵の無い前の控えは今までどおり', dueText(J({ v: 
 t('定着面談: 形が違えば全部出さない', ['2026-10-01', ['2026/10/01'], ['2026-02-30'], [20261001], Array(501).fill('2026-10-01'), [null]]
   .every((f) => dueText(fu(f, { expire: ['2026-10-01'] }), TODAY) === ''));
 t('定着面談: 札に氏名を出さない（日付だけを数える）', !/様|さん/.test(dueText(fu(['2026-10-01']), TODAY)));
+
+console.log('\n— 消耗品管理の入金の予定日（2026-12-13 本人指示）—');
+const sp = (o) => JSON.stringify(Object.assign({ v: 1, at: '2026-10-24', sup: true, due: ['2026-10-20', '2026-10-23', '2026-10-24', '2026-11-30'] }, o));
+t('消耗品: 今日より前の予定日の数を「入金の予定日を過ぎたn」（当日は数えない）', dueText(sp({}), TODAY, 'office') === '入金の予定日を過ぎた2（10/24時点）', dueText(sp({}), TODAY, 'office'));
+t('消耗品: 管理者にも出す', dueText(sp({}), TODAY, 'admin') === '入金の予定日を過ぎた2（10/24時点）');
+t('消耗品: 現場のアカウント・ログインしていない・役割がまだ分からない時は出さない', ['field', '', undefined, null].every((r) => dueText(sp({}), TODAY, r) === ''));
+t('消耗品: 前に数えた控えでも今日の日付で数える', dueText(sp({ at: '2026-10-01' }), '2026-12-01', 'office') === '入金の予定日を過ぎた4（10/1時点）', dueText(sp({ at: '2026-10-01' }), '2026-12-01', 'office'));
+t('消耗品: 0件・形が違う・数えた日が先は出さない', dueText(sp({ due: ['2026-11-01'] }), TODAY, 'office') === '' && dueText(sp({ due: ['2026-13-01'] }), TODAY, 'office') === ''
+  && dueText(sp({ due: 'x' }), TODAY, 'office') === '' && dueText(sp({ sup: 1 }), TODAY, 'office') === '' && dueText(sp({ at: '2026-10-25' }), TODAY, 'office') === ''
+  && dueText(sp({ due: new Array(501).fill('2026-10-01') }), TODAY, 'office') === '');
+t('消耗品: 札に氏名・額を出さない', !/様|円/.test(dueText(sp({}), TODAY, 'office')));
+{
+  const tiles = JSON.parse(INDEX.slice(INDEX.indexOf('<script type="application/json" id="menuDef">') + '<script type="application/json" id="menuDef">'.length, INDEX.indexOf('</script>', INDEX.indexOf('id="menuDef"'))));
+  const flat = []; (function walk(o) { if (Array.isArray(o)) o.forEach(walk); else if (o && typeof o === 'object') { if (o.href) flat.push(o); Object.keys(o).forEach((k) => walk(o[k])); } })(tiles);
+  t('消耗品管理のタイルが sup_menu_due を読む', flat.some((x) => x.href === 'supplies.html' && x.due === 'sup_menu_due'));
+}
+const SUPH = fs.readFileSync(path.join(ROOT, 'supplies.html'), 'utf8');
+t('消耗品管理が書く控えは sup-pay-calc.js の menuDue（日付と数えた日だけ）・現場端末では書かない',
+  /var PAY_MENU_KEY = 'sup_menu_due';/.test(SUPH) && /function payMenuWrite\(due\) \{\n  if \(isFieldDevice\(\)\) return;/.test(SUPH) && /PCALC\(\)\.menuDue\(due, SPL\(\)\.today\(\)\)/.test(SUPH));
 
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 process.exit(fail ? 1 : 0);

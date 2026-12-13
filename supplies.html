@@ -3,13 +3,14 @@
 <head>
 <meta name="robots" content="noindex,nofollow">
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-NdlLjmPRgRrBDBXWEh7c9Ov2BqArEA/5ChJqrJUmJiA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-QwqHf5mz9Ov7ZcsACvraP+In0RQ0oaaL2f5A4O6PRr8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-13">
 <link rel="preload" as="script" href="supplies-calc.js?v=2026-12-08">
 <link rel="preload" as="script" href="sup-invoice-calc.js?v=2026-12-12">
+<link rel="preload" as="script" href="sup-pay-calc.js?v=2026-12-13">
 <link rel="preload" as="script" href="sup-acl.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-sup.js?v=2026-11-16">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
@@ -905,7 +906,7 @@ body.staff .adm{display:none !important}
         <table class="grid">
           <caption class="sr-only">入居者ごとのご請求金額と渡した控え</caption>
           <thead><tr><th scope="col">利用者No</th><th scope="col">氏名</th><th scope="col" class="num">ご請求金額</th>
-            <th scope="col">渡した控え</th><th scope="col">操作</th></tr></thead>
+            <th scope="col">渡した控え</th><th scope="col">入金</th><th scope="col">操作</th></tr></thead>
           <tbody id="invBody"></tbody>
         </table>
       </div>
@@ -923,6 +924,88 @@ body.staff .adm{display:none !important}
         </div>
         <div id="invFormState" class="state" role="status" hidden></div>
       </form>
+      <!-- 入金の予定日・確かめた日・方法（2026-12-13 本人指示・共通 DB 統合 0216 にだけ残す・氏名は持たない） -->
+      <form id="payForm" class="cd mt3" hidden>
+        <p id="payFormTtl"><b>—</b></p>
+        <div class="row mt2">
+          <div class="fld"><label for="payDue">入金の予定日</label><input type="date" id="payDue"></div>
+        </div>
+        <fieldset class="seg mt2"><legend>方法</legend>
+          <input type="radio" name="payMethod" id="payM_none" value="" checked><label for="payM_none">決めていない</label>
+          <input type="radio" name="payMethod" id="payM_transfer" value="transfer"><label for="payM_transfer">振込</label>
+          <input type="radio" name="payMethod" id="payM_debit" value="debit"><label for="payM_debit">口座振替</label>
+          <input type="radio" name="payMethod" id="payM_cash" value="cash"><label for="payM_cash">現金</label>
+        </fieldset>
+        <div class="row mt2">
+          <div class="fld"><label for="payPaid">入金を確かめた日（まだなら空のまま）</label><input type="date" id="payPaid"></div>
+          <div class="fld"><label for="payAmt">入金額（円）</label><input type="number" id="payAmt" inputmode="numeric" min="0" max="99999999" step="1"></div>
+        </div>
+        <div class="row mt2">
+          <button type="submit" class="btn pri" id="paySave">入金の記録を残す</button>
+          <button type="button" class="btn" id="payCancel">やめる</button>
+        </div>
+        <div id="payFormState" class="state" role="status" hidden></div>
+      </form>
+    </div>
+  </div>
+  <!-- 入金の状況（月ごと）と freee の入金の CSV の取り込み（2026-12-13 本人指示・画面だけ・印刷しない）。
+       CSV の中身（振込人の名前を含む）はこの画面のメモリにだけ置き、端末にも共通 DB にも残さない。共通 DB に書くのは事務所が✔︎を付けて取り込んだ分の番号・日・方法・額だけ -->
+  <div class="cd noprint" id="payCard" hidden>
+    <h3 class="sub">入金の状況（月ごと）</h3>
+    <p class="muted">渡した請求書（渡した控えのある分）ごとに、請求額・入金額・未入金を月ごとに出します。請求額は渡した時の額です。</p>
+    <div class="row mt2">
+      <div class="fld"><label for="payFrom">はじめの月</label><input type="month" id="payFrom"></div>
+      <div class="fld"><label for="payTo">おわりの月</label><input type="month" id="payTo"></div>
+      <button type="button" class="btn pri" id="payLoad">読み込む</button>
+    </div>
+    <div id="payState" class="state" role="status"></div>
+    <div id="payMain" hidden>
+      <div class="tbl-wrap sm mt2">
+        <table class="grid">
+          <caption class="sr-only">月ごとの請求額・入金額・未入金</caption>
+          <thead><tr><th scope="col">月</th><th scope="col" class="num">渡した数</th><th scope="col" class="num">請求額</th>
+            <th scope="col" class="num">入金額</th><th scope="col" class="num">未入金</th><th scope="col" class="num">予定日を過ぎた</th></tr></thead>
+          <tbody id="payMonths"></tbody>
+          <tfoot id="payMonthsFoot"></tfoot>
+        </table>
+      </div>
+      <p class="swarn mt2" id="payOrphan" hidden></p>
+      <h4 class="sub mt3">予定日を過ぎても入金を確かめていない請求書</h4>
+      <p class="muted" id="payOverNone" hidden>ありません。</p>
+      <div class="tbl-wrap sm mt2" id="payOverWrap" hidden>
+        <table class="grid">
+          <caption class="sr-only">予定日を過ぎても入金を確かめていない請求書</caption>
+          <thead><tr><th scope="col">月</th><th scope="col">利用者No</th><th scope="col">氏名</th><th scope="col" class="num">請求額</th>
+            <th scope="col">入金の予定日</th><th scope="col">操作</th></tr></thead>
+          <tbody id="payOverBody"></tbody>
+        </table>
+      </div>
+      <h4 class="sub mt3">freee の入金の CSV から当てる</h4>
+      <p class="muted">freee から書き出した入金の CSV を選ぶと、金額と日付が合う請求書を候補に出します。CSV の中身はこの画面の中だけで使い、どこにも残しません。
+        候補を確かめて✔︎を付けた分だけ、「取り込む」で入金の記録に残します。</p>
+      <div class="row mt2">
+        <div class="fld grow"><label for="payCsv">入金の CSV（.csv）</label><input type="file" id="payCsv" accept=".csv,text/csv"></div>
+      </div>
+      <div id="payCsvState" class="state" role="status" hidden></div>
+      <div id="payCsvMain" hidden>
+        <div class="row mt2">
+          <div class="fld"><label for="payColDate">日付の列</label><select id="payColDate"></select></div>
+          <div class="fld"><label for="payColAmt">入金の金額の列</label><select id="payColAmt"></select></div>
+          <div class="fld"><label for="payColMemo">摘要の列</label><select id="payColMemo"></select></div>
+        </div>
+        <div class="tbl-wrap sm mt2">
+          <table class="grid">
+            <caption class="sr-only">CSV の入金の行と当てる請求書の候補</caption>
+            <thead><tr><th scope="col">取り込む</th><th scope="col">入金の日</th><th scope="col" class="num">金額</th><th scope="col">摘要</th>
+              <th scope="col">当てる請求書</th><th scope="col">方法</th></tr></thead>
+            <tbody id="payCsvBody"></tbody>
+          </table>
+        </div>
+        <div class="row mt2">
+          <button type="button" class="btn pri" id="payCsvImport">✔︎を付けた分を取り込む</button>
+          <button type="button" class="btn" id="payCsvClear">CSV を閉じる</button>
+        </div>
+      </div>
     </div>
   </div>
   <div id="billSheet">
@@ -1274,6 +1357,7 @@ body.staff .adm{display:none !important}
 <script src="su-facility.js?v=2026-12-13"></script>   <!-- 明細・料金表の発行者（施設名・住所・電話）・監査10月版 #14 -->
 <script src="supplies-calc.js?v=2026-12-08"></script>
 <script src="sup-invoice-calc.js?v=2026-12-12"></script>   <!-- ご家族向けの請求書（PDF）の割り付けと渡した控え（2026-12-12） -->
+<script src="sup-pay-calc.js?v=2026-12-13"></script>   <!-- 入金の記録・月ごとの表・freee の入金の CSV の当て（2026-12-13） -->
 <script src="sup-acl.js?v=2026-12-08"></script>   <!-- 誰がどの操作をできるか（受け口 sup-write と同じ1つのファイル・2026-12-08） -->
 <script src="su-sup.js?v=2026-11-16"></script>   <!-- 新しい保存先への切り替え（統合 0047） -->
 <!-- 止めて知らせる窓（confirm）の代わりに画面の中の窓を出す共通部品（2026-11-12 代表者の決定）。画面のスクリプトより前に置く -->
@@ -1523,6 +1607,14 @@ var ST = {
   invHoMode: 'off',        /* ok・loading・login・nofn・denied・err・off */
   invHoGen: 0,             /* 控えを読みに出した時の世代（読む間に世代が変われば、描く時に読み直す） */
   invForm: null,           /* 開いている「渡した控え」の欄 */
+  /* 入金の記録と月ごとの表（メモリのみ・2026-12-13）。CSV の中身（振込人の名前を含む）もメモリだけ */
+  payInv: null,            /* 選んだ月の入居者の番号ごとの請求書と入金（sup-pay-calc.js の normList） */
+  payMode: 'off',          /* ok・loading・login・nofn・denied・err・off */
+  payForm: null,           /* 開いている「入金を記録」の欄 */
+  payGen: 0,               /* 月ごとの表を読み直したら上げる。違う世代の答えは捨てる */
+  payList: null,           /* 月ごとの表の材料 {from, to, L} */
+  payListMode: 'off',
+  payCsv: null,            /* 読んだ CSV（表・列・選んだ当て） */
   billNotesCap: null,
   billNotesOk: true,       /* false＝サーバーがメモを読めていない（notes タブが無い等）*/
   /* 送れなかった記録の控え（メモリのみ）。{fp:中身の指紋, id:送った番号}。
@@ -3782,6 +3874,7 @@ function fillBillSelects() {
   if (txt(is.value) !== txt(keep)) { is.value = ''; ST.billItem = ''; }
 }
 function renderBillControls() {
+  renderPayCard();
   /* 開いたままの編集欄は畳む。並びが変われば idx の指す行が別物になり、
      別の入居者・別の品目のセルに編集欄が出て見える（絞り込みの切替と同じ扱い） */
   ST.billEdit = null;
@@ -4491,12 +4584,14 @@ var INV_HO_NOTE = {
 function invLoadHandover() {
   var ym = ST.billMonth, gen = ST.invGen;
   ST.invHo = null; ST.invHoMode = 'loading'; ST.invHoGen = gen;
+  ST.payInv = null; ST.payMode = 'off'; payCloseForm();
   if (isFieldDevice() || !YM_RE.test(ym) || !isClosed(ym)) { ST.invHoMode = 'off'; renderInvCard(); return; }
   renderInvCard();
   invRpc('sup_handover_list', { p_ym: ym }).then(function (d) {
     if (gen !== ST.invGen) return;                       /* 月を変えた・読み直した後に届いた答えは捨てる */
     if (d.ok !== true || !Array.isArray(d.rows)) throw new Error('INV_DB');
     ST.invHo = IVC().handover(d.rows); ST.invHoMode = 'ok';
+    payLoadMonth();
     renderInvCard();
   }).catch(function (e) {
     if (gen !== ST.invGen) return;
@@ -4506,6 +4601,7 @@ function invLoadHandover() {
   });
 }
 function invOpenForm(g) {
+  payCloseForm();
   ST.invForm = { rid: g.rid, name: g.name, total: g.total, gen: ST.invGen };
   $('invFormTtl').firstChild.textContent = g.name + ' 様（' + g.rid + '）の ' + IVC().ymText(ST.billMonth) + '・' + yen(g.total) + ' を渡した控え';
   $('invOn').value = SPL().today();
@@ -4588,18 +4684,18 @@ function renderInvCard() {
   card.hidden = false;
   var main = $('invMain');
   if (!invReady()) {
-    main.hidden = true; invCloseForm();
+    main.hidden = true; invCloseForm(); payCloseForm();
     setState('invState', '', '「読み込む」を押してください', '選んでいる月の明細を読み込むと、請求書を作れます。');
     return;
   }
   if (!isClosed(ST.billMonth)) {
-    main.hidden = true; invCloseForm();
+    main.hidden = true; invCloseForm(); payCloseForm();
     setState('invState', '', 'この月はまだ締めていません', '請求書は締めた月だけ作れます。設定画面の「月次締め」で締めてから、もう一度「読み込む」を押してください。');
     return;
   }
   var gs = invGroups();
   if (!gs.length) {
-    main.hidden = true; invCloseForm();
+    main.hidden = true; invCloseForm(); payCloseForm();
     setState('invState', '', 'この月にご家族へ請求する出庫はありません', '共用（提供先なし）の分は請求書に入りません。');
     return;
   }
@@ -4612,6 +4708,7 @@ function renderInvCard() {
   var note = $('invHoNote');
   note.textContent = INV_HO_NOTE[ST.invHoMode] || '';
   note.hidden = !INV_HO_NOTE[ST.invHoMode];
+  if (ST.invHoMode === 'ok' && PAY_NOTE[ST.payMode]) { note.textContent = PAY_NOTE[ST.payMode] + '（PDF と渡した控えは使えます）'; note.hidden = false; }
   var body = $('invBody');
   clearNode(body);
   gs.forEach(function (g) {
@@ -4621,6 +4718,7 @@ function renderInvCard() {
     tr.appendChild(h('td', { text: g.name || '—' }));
     tr.appendChild(h('td', { cls: 'num', text: yen(g.total) }));
     tr.appendChild(invHoCell(g));
+    tr.appendChild(payCell(g));
     var ops = h('td');
     if (p.length) {
       ops.appendChild(h('span', { cls: 'muted', text: invProblemText(p) }));
@@ -4640,11 +4738,434 @@ function renderInvCard() {
           ops.appendChild(document.createTextNode(' '));
           ops.appendChild(b3);
         }
+        var b4 = payButton(g);
+        if (b4) { ops.appendChild(document.createTextNode(' ')); ops.appendChild(b4); }
       }
     }
     tr.appendChild(ops);
     body.appendChild(tr);
   });
+}
+
+/* ════════════════════════════════════════════════════════════════
+   入金の記録と月ごとの表・freee の入金の CSV の当て（2026-12-13 本人指示）
+   ・渡した請求書（0195 の取り消されていない最後の「渡した」）ごとに、入金の予定日・確かめた日・方法・入金額を共通 DB（統合 0216 sup_payment_*）に残す。
+     氏名は持たない（番号だけ）。書けるのは事務所・管理者としてログインしている時だけ。関数が無い・断られた時は入金の欄だけを止める（PDF と渡した控えは今のまま）。
+   ・月ごとの表の請求額は渡した時の額。入金額は確かめた額。未入金は1通ごとに足りない分だけを足す（sup-pay-calc.js の months）。
+   ・予定日を過ぎても確かめていない数は、メニューの札の控え（sup_menu_due・予定日の日付と数えた日だけ）にして、メニューが今日の日付で数える。
+   ・CSV の中身（摘要＝振込人の名前を含む）はこの画面のメモリにだけ置く（端末に残さない・送らない・console に出さない）。
+     候補は金額と日付で当てるだけで、✔︎は初め外す。同じ額の方が何人いても全部を候補に出し、選ぶのは事務所。
+   ・月を変えた・読み直した後に届いた答えは世代（ST.invGen・ST.payGen）で捨てる。
+   ════════════════════════════════════════════════════════════════ */
+var PAY_MENU_KEY = 'sup_menu_due';
+function PCALC() { return window.SupPayCalc; }
+var PAY_NOTE = {
+  login: '入金の記録は、事務所か管理者のアカウントでログインしている時だけ使えます。',
+  nofn: '入金の記録は、まだ準備中です。',
+  denied: 'このアカウントでは入金の記録を使えません。事務所か管理者のアカウントでログインしてください。',
+  err: '入金の記録を読み込めませんでした。通信を確かめ、もう一度「読み込む」を押してください。'
+};
+function payMethodName(m) { return (PCALC() && PCALC().METHODS[m]) || ''; }
+/* メニューの札の控え。読めた時だけ書く（同じ値なら書かない）。関数が無い・断られた時は前の控えを消す（古い数を出し続けない） */
+function payMenuWrite(due) {
+  if (isFieldDevice()) return;
+  try {
+    if (due === 'clear') { localStorage.removeItem(PAY_MENU_KEY); return; }
+    var o = PCALC().menuDue(due, SPL().today());
+    if (!o) return;
+    var v = JSON.stringify(o);
+    if (localStorage.getItem(PAY_MENU_KEY) !== v) localStorage.setItem(PAY_MENU_KEY, v);
+  } catch (e) { splDlgNote_('payMenu', e); }
+}
+function payModeOf(e) {
+  var md = invHoMode(e);
+  if (md === 'nofn' || md === 'denied') payMenuWrite('clear');
+  if (md === 'err') splDlgNote_('payRpc', e);
+  return md;
+}
+
+/* ── 選んだ月の入金（請求書の表の「入金」の欄）── */
+function payLoadMonth() {
+  var ym = ST.billMonth, gen = ST.invGen;
+  ST.payInv = null; ST.payMode = 'loading';
+  if (!PCALC() || isFieldDevice() || !YM_RE.test(ym)) { ST.payMode = 'off'; return; }
+  invRpc('sup_payment_list', { p_from: ym, p_to: ym }).then(function (d) {
+    if (gen !== ST.invGen) return;
+    var L = PCALC().normList(d);
+    if (!L) throw new Error('INV_DB');
+    var m = {};
+    L.invoices.forEach(function (inv) { if (inv.ym === ym) m[inv.rid] = inv; });
+    ST.payInv = m; ST.payMode = 'ok';
+    if (L.due) payMenuWrite(L.due);
+    renderInvCard();
+  }).catch(function (e) {
+    if (gen !== ST.invGen) return;
+    ST.payMode = payModeOf(e);
+    renderInvCard();
+  });
+}
+function payCell(g) {
+  var td = h('td');
+  if (ST.payMode !== 'ok') { td.textContent = ST.payMode === 'loading' ? '読み込み中…' : '—'; return td; }
+  var inv = ST.payInv && ST.payInv[g.rid];
+  if (!inv) { td.textContent = '—'; return td; }
+  var p = inv.pay, s = PCALC().status(inv, SPL().today());
+  if (s === 'paid') td.textContent = '✓ ' + payMethodName(p.method) + '　' + jpDate(p.paid) + '　' + yen(p.amount);
+  else if (s === 'part') {
+    td.appendChild(h('span', { text: '✓ ' + payMethodName(p.method) + '　' + jpDate(p.paid) + '　' + yen(p.amount) }));
+    td.appendChild(h('div', { cls: 'swarn', text: '⚠ 足りない ' + yen(inv.billed - p.amount) }));
+  } else if (s === 'over') td.appendChild(h('span', { cls: 'swarn', text: '⚠ 予定日 ' + jpDate(p.due) + ' を過ぎています' }));
+  else if (s === 'wait') td.textContent = '予定日 ' + jpDate(p.due) + (p.method ? '（' + payMethodName(p.method) + '）' : '');
+  else td.textContent = 'まだ（予定日なし）';
+  return td;
+}
+function payButton(g) {
+  if (ST.payMode !== 'ok' || !(ST.payInv && ST.payInv[g.rid])) return null;
+  var b = h('button', { type: 'button', cls: 'btn sm', text: '入金を記録', 'aria-label': g.name + ' 様の入金の予定日・確かめた日を記録する' });
+  b.addEventListener('click', function () { payOpenForm(g); });
+  return b;
+}
+function payOpenForm(g) {
+  var inv = ST.payInv && ST.payInv[g.rid];
+  if (!inv) return;
+  invCloseForm();
+  var p = inv.pay || { due: '', paid: '', method: '', amount: null };
+  ST.payForm = { ym: inv.ym, rid: inv.rid, name: g.name, billed: inv.billed, gen: ST.invGen };
+  $('payFormTtl').firstChild.textContent = g.name + ' 様（' + g.rid + '）の ' + IVC().ymText(inv.ym) + '・請求額 ' + yen(inv.billed) + ' の入金';
+  $('payDue').value = p.due || '';
+  $('payPaid').value = p.paid || '';
+  $('payAmt').value = p.paid && p.amount !== null ? String(p.amount) : String(inv.billed);
+  var r = document.querySelector('input[name="payMethod"][value="' + (p.method || '') + '"]');
+  if (r) r.checked = true;
+  $('payFormState').hidden = true;
+  $('payForm').hidden = false;
+  $('payDue').focus();
+}
+function payCloseForm() { ST.payForm = null; if ($('payForm')) $('payForm').hidden = true; }
+var PAY_BAD = {
+  baddue: ['入金の予定日を確かめてください', '2020年1月1日から、今日の400日後までの日付をカレンダーから選んでください。'],
+  badpaid: ['入金を確かめた日を確かめてください', '2020年1月1日から明日までの日付をカレンダーから選んでください。'],
+  badmethod: ['方法を選んでください', '入金を確かめた日を入れる時は、振込・口座振替・現金のどれかを選んでください。'],
+  badamount: ['入金額を確かめてください', '入金を確かめた日を入れる時は、0円から99,999,999円までの整数を入れてください。'],
+  nohandover: ['この方の請求書の渡した控えがありません', '先に「渡した控えを記録」をしてから、入金を記録してください。']
+};
+function payAmtOf(v) { var s = txt(v).trim(); if (!/^\d{1,8}$/.test(s)) return s === '' ? null : -1; return Number(s); }
+function paySaveForm(ev) {
+  if (ev) ev.preventDefault();
+  var f = ST.payForm;
+  if (!f || f.gen !== ST.invGen) { payCloseForm(); renderInvCard(); return; }
+  var m = document.querySelector('input[name="payMethod"]:checked');
+  var paid = txt($('payPaid').value);
+  var o = { ym: f.ym, rid: f.rid, due: txt($('payDue').value), paid: paid, method: m ? m.value : '',
+    amount: paid ? payAmtOf($('payAmt').value) : null, src: 'hand' };
+  var bad = PCALC().checkPay(o, SPL().today());
+  if (bad) {
+    var w = PAY_BAD[bad] || ['記録できない内容です', 'この画面を読み込み直してから、もう一度お試しください。'];
+    setState('payFormState', 'err', w[0], w[1]);
+    $('payFormState').hidden = false;
+    return;
+  }
+  if (BUSY.payCsv) { setState('payFormState', 'warn', 'CSV の取り込みの途中です', '取り込みが終わってから、もう一度「入金の記録を残す」を押してください。'); $('payFormState').hidden = false; return; }
+  if (!busyOn('paySave')) return;
+  var gen = ST.invGen;
+  $('paySave').disabled = true;
+  invRpc('sup_payment_put', { p_ym: o.ym, p_resident: o.rid, p_due: o.due || null, p_paid: o.paid || null,
+    p_method: o.method || null, p_amount: o.amount, p_src: 'hand' }).then(function (d) {
+    if (d.ok !== true) {
+      var w2 = PAY_BAD[txt(d.error)];
+      if (w2) { setState('payFormState', 'err', w2[0], w2[1]); $('payFormState').hidden = false; return; }
+      throw new Error('INV_DB');
+    }
+    payCloseForm();
+    toast('入金の記録を残しました（' + f.name + ' 様' + (o.paid ? '・' + payMethodName(o.method) + '・' + jpDate(o.paid) : (o.due ? '・予定日 ' + jpDate(o.due) : '')) + '）');
+    if (gen === ST.invGen) payLoadMonth();
+    ST.payGen += 1;
+    if (ST.payList) payLoadRange();                       /* 月ごとの表を開いていれば読み直す */
+  }).catch(function (e) {
+    var md = payModeOf(e);
+    setState('payFormState', 'err', '記録できませんでした', PAY_NOTE[md] || PAY_NOTE.err);
+    $('payFormState').hidden = false;
+  }).then(function () { busyOff('paySave'); $('paySave').disabled = false; }, function () { busyOff('paySave'); $('paySave').disabled = false; });
+}
+
+/* ── 月ごとの表 ── */
+function payRangeDefault() {
+  var to = SPL().today().slice(0, 7), n = PCALC().ymNum(to);
+  return { from: PCALC().ymOf(n - 11), to: to };
+}
+function renderPayCard() {
+  var card = $('payCard');
+  if (!card) return;
+  if (isFieldDevice() || !PCALC() || !SPL() || !isAdmin()) { card.hidden = true; return; }
+  card.hidden = false;
+  if (!YM_RE.test(txt($('payFrom').value)) || !YM_RE.test(txt($('payTo').value))) {
+    var r = payRangeDefault();
+    $('payFrom').value = r.from; $('payTo').value = r.to;
+  }
+  if (!ST.payList) {
+    $('payMain').hidden = true;
+    if (!ST.payListMode || ST.payListMode === 'off') setState('payState', '', '「読み込む」を押してください', '選んだ期間の月ごとの請求額・入金額・未入金を出します（36か月まで）。');
+    return;
+  }
+  payRenderList();
+}
+function payLoadRange() {
+  if (BUSY.payCsv) { setState('payState', 'warn', 'CSV の取り込みの途中です', '取り込みが終わってから、もう一度「読み込む」を押してください。'); return; }
+  var from = txt($('payFrom').value), to = txt($('payTo').value);
+  var a = PCALC().ymNum(from), b = PCALC().ymNum(to);
+  if (a === null || b === null) { setState('payState', 'err', '月を選んでください', 'はじめの月とおわりの月をカレンダーから選んでください。'); return; }
+  if (b < a || b - a > 35) { setState('payState', 'err', '期間を確かめてください', 'おわりの月をはじめの月より後にし、36か月までにしてください。'); return; }
+  ST.payGen += 1;
+  var gen = ST.payGen;
+  ST.payListMode = 'loading';
+  setState('payState', '', '読み込み中…', IVC().ymText(from) + '〜' + IVC().ymText(to) + 'の入金の記録を読んでいます。');
+  invRpc('sup_payment_list', { p_from: from, p_to: to }).then(function (d) {
+    if (gen !== ST.payGen) return;
+    var L = PCALC().normList(d);
+    if (!L) throw new Error('INV_DB');
+    ST.payList = { from: from, to: to, L: L }; ST.payListMode = 'ok';
+    if (L.due) payMenuWrite(L.due);
+    payRenderList();
+    if (ST.payCsv) payCsvRender();                       /* 取り込みの候補を新しい記録で当て直す */
+  }).catch(function (e) {
+    if (gen !== ST.payGen) return;
+    var md = payModeOf(e);
+    ST.payListMode = md; ST.payList = null;
+    $('payMain').hidden = true;
+    setState('payState', md === 'err' ? 'err' : 'warn', '入金の記録を出せません', PAY_NOTE[md] || PAY_NOTE.err,
+      md === 'err' ? 'もう一度読み込む' : null, md === 'err' ? payLoadRange : null);
+  });
+}
+function payRenderList() {
+  var P = ST.payList;
+  if (!P) return;
+  var today = SPL().today();
+  var M = PCALC().months(P.L, P.from, P.to, today);
+  if (!M) return;
+  $('payMain').hidden = false;
+  setState('payState', 'ok', IVC().ymText(P.from) + '〜' + IVC().ymText(P.to) + '（' + M.total.n + '通）',
+    M.total.over ? '予定日を過ぎても入金を確かめていない請求書が ' + M.total.over + ' 通あります（下の一覧）。' : '予定日を過ぎた請求書はありません。');
+  var body = $('payMonths');
+  clearNode(body);
+  M.rows.forEach(function (r) {
+    body.appendChild(h('tr', null, [
+      h('th', { scope: 'row', text: IVC().ymText(r.ym) }),
+      h('td', { cls: 'num', text: String(r.n) }),
+      h('td', { cls: 'num', text: yen(r.billed) }),
+      h('td', { cls: 'num', text: yen(r.received) }),
+      h('td', { cls: 'num', text: yen(r.unpaid) }),
+      h('td', { cls: 'num', text: r.over ? '⚠ ' + r.over : '0' })
+    ]));
+  });
+  var foot = $('payMonthsFoot');
+  clearNode(foot);
+  foot.appendChild(h('tr', null, [
+    h('th', { scope: 'row', text: '合計' }),
+    h('td', { cls: 'num', text: String(M.total.n) }),
+    h('td', { cls: 'num', text: yen(M.total.billed) }),
+    h('td', { cls: 'num', text: yen(M.total.received) }),
+    h('td', { cls: 'num', text: yen(M.total.unpaid) }),
+    h('td', { cls: 'num', text: M.total.over ? '⚠ ' + M.total.over : '0' })
+  ]));
+  var orp = $('payOrphan');
+  orp.hidden = !M.total.orphan;
+  orp.textContent = M.total.orphan ? '⚠ 渡した控えを取り消した後に、入金の記録だけが残っている分が ' + M.total.orphan + ' 件あります（入金額には入れています）。その月を開き、渡した控えを記録し直してください。' : '';
+  var od = PCALC().overdue(P.L, today), ob = $('payOverBody');
+  clearNode(ob);
+  $('payOverNone').hidden = od.length > 0;
+  $('payOverWrap').hidden = od.length === 0;
+  od.forEach(function (inv) {
+    var nm = nameOf(inv.rid) || '—';
+    var b = h('button', { type: 'button', cls: 'btn sm', text: 'この月を開く', 'aria-label': IVC().ymText(inv.ym) + 'の ' + nm + ' 様の明細を開く' });
+    b.addEventListener('click', function () { payOpenMonth(inv.ym); });
+    ob.appendChild(h('tr', null, [
+      h('td', { text: IVC().ymText(inv.ym) }), h('td', { text: inv.rid }), h('td', { text: nm }),
+      h('td', { cls: 'num', text: yen(inv.billed) }), h('td', { text: jpDate(inv.pay.due) }), h('td', null, b)
+    ]));
+  });
+}
+function payOpenMonth(ym) {
+  $('billMonth').value = ym;
+  ST.month = ym;
+  lsSet(UI_KEYS.month, ym);
+  ST.invGen += 1;
+  loadBill();
+  var c = $('invCard');
+  if (c && c.scrollIntoView) c.scrollIntoView({ block: 'start' });
+}
+
+/* ── freee の入金の CSV ── */
+function payCsvClear() {
+  ST.payCsv = null;
+  if ($('payCsv')) $('payCsv').value = '';
+  clearNode($('payCsvBody'));
+  $('payCsvMain').hidden = true;
+  $('payCsvState').hidden = true;
+}
+function payCsvOpen() {
+  var inp = $('payCsv'), file = inp.files && inp.files[0];
+  ST.payCsv = null;
+  $('payCsvMain').hidden = true;
+  if (!file) { $('payCsvState').hidden = true; return; }
+  if (!ST.payList) {
+    setState('payCsvState', 'warn', '先に上の「読み込む」を押してください', '当てる請求書は、読み込んだ期間の中から探します。');
+    inp.value = '';
+    return;
+  }
+  if (file.size > 5 * 1024 * 1024) { setState('payCsvState', 'err', 'ファイルが大きすぎます', '5MB までの CSV にしてください（期間を区切って書き出してください）。'); inp.value = ''; return; }
+  var gen = ST.payGen;
+  setState('payCsvState', '', 'CSV を読んでいます…', '');
+  file.arrayBuffer().then(function (buf) {
+    if (gen !== ST.payGen) return;
+    var dec = PCALC().decode(new Uint8Array(buf), function (l) { return new TextDecoder(l); });
+    var tb = PCALC().parseCsv(dec.text);
+    if (!tb || tb.length < 2) {
+      setState('payCsvState', 'err', 'CSV を読めませんでした', tb === null ? '行が多すぎるか、引用符（"）が閉じていないセルがあります。freee から書き出し直してください。' : '入金の行がありません。');
+      return;
+    }
+    var g = PCALC().guessCols(tb[0]);
+    ST.payCsv = { table: tb, cols: { date: g.date, amount: g.inAmt >= 0 ? g.inAmt : g.amount, useIn: g.inAmt >= 0, outAmt: g.outAmt, dir: g.dir, memo: g.memo }, picks: {} };
+    payCsvFillCols();
+    payCsvRender();
+  }).catch(function (e) {
+    splDlgNote_('payCsvRead', e);
+    setState('payCsvState', 'err', 'CSV を読めませんでした', 'もう一度ファイルを選んでください。');
+  });
+}
+function payCsvFillCols() {
+  var C = ST.payCsv, head = C.table[0];
+  [['payColDate', 'date', false], ['payColAmt', 'amount', false], ['payColMemo', 'memo', true]].forEach(function (x) {
+    var sel = $(x[0]);
+    clearNode(sel);
+    sel.appendChild(h('option', { val: '-1', text: x[2] ? '（使わない）' : '（選んでください）' }));
+    head.forEach(function (hd, i) { sel.appendChild(h('option', { val: String(i), text: (i + 1) + '列目：' + txt(hd).slice(0, 20) })); });
+    sel.value = String(C.cols[x[1]]);
+  });
+}
+function payCsvColChange() {
+  var C = ST.payCsv;
+  if (!C) return;
+  var amt = Number($('payColAmt').value);
+  if (amt !== C.cols.amount) C.cols.useIn = false;       /* 人が選んだ金額の列は、区分の列があれば区分で入金だけを残す */
+  C.cols.date = Number($('payColDate').value); C.cols.amount = amt; C.cols.memo = Number($('payColMemo').value);
+  C.picks = {};
+  payCsvRender();
+}
+function payCsvRows() {
+  var C = ST.payCsv, c = C.cols;
+  var cols = c.useIn ? { date: c.date, inAmt: c.amount, outAmt: c.outAmt, memo: c.memo }
+                     : { date: c.date, amount: c.amount, dir: c.dir, memo: c.memo };
+  return PCALC().csvRows(C.table, cols);
+}
+function payCsvRender() {
+  var C = ST.payCsv;
+  if (!C || !ST.payList) return;
+  var rs = payCsvRows();
+  var body = $('payCsvBody');
+  clearNode(body);
+  $('payCsvMain').hidden = false;
+  if (!rs.ok) {
+    setState('payCsvState', 'warn', rs.reason === 'nocol' ? '日付と入金の金額の列を選んでください' : '入金の行がありません',
+      rs.reason === 'nocol' ? '見出しから列を見つけられませんでした。下の欄で、日付の列と入金の金額の列を選んでください。' : '');
+    return;
+  }
+  var mt = PCALC().match(rs.rows, ST.payList.L, SPL().today());
+  C.match = mt;
+  var hit = 0;
+  mt.forEach(function (m) {
+    var r = m.row, keys = m.cands.map(function (cd) { return cd.ym + '|' + cd.rid; });
+    var pk = C.picks[r.i];
+    /* 読み直しで候補から外れた請求書（ほかで入金を確かめた等）の選択と✔︎は捨てる（2026-12-13 反証レビュー指摘1） */
+    if (pk && pk.key && keys.indexOf(pk.key) < 0) pk = null;
+    if (!pk) { var k1 = keys.length === 1 ? keys[0] : ''; pk = { on: false, key: k1, method: payCsvMethodOf(k1) }; }
+    C.picks[r.i] = pk;
+    if (m.cands.length) hit += 1;
+    var cb = h('input', { type: 'checkbox', 'aria-label': jpDate(r.date) + ' の ' + yen(r.amount) + ' を取り込む' });
+    cb.checked = !!pk.on && !!pk.key;
+    cb.disabled = !m.cands.length;
+    cb.addEventListener('change', function () { pk.on = cb.checked; });
+    var ms = null, sel = h('select', { 'aria-label': jpDate(r.date) + ' の ' + yen(r.amount) + ' を当てる請求書' });
+    if (!m.cands.length) sel.appendChild(h('option', { val: '', text: '当てられる請求書がありません' }));
+    else {
+      if (m.cands.length > 1) sel.appendChild(h('option', { val: '', text: '（' + m.cands.length + '人の候補から選んでください）' }));
+      m.cands.forEach(function (cd) {
+        sel.appendChild(h('option', { val: cd.ym + '|' + cd.rid, text: IVC().ymText(cd.ym) + '　' + cd.rid + '　' + (nameOf(cd.rid) || '—') + ' 様　' + yen(cd.billed) }));
+      });
+    }
+    sel.value = pk.key;
+    sel.disabled = !m.cands.length;
+    sel.addEventListener('change', function () {
+      pk.key = sel.value;
+      if (!pk.key) { pk.on = false; cb.checked = false; }
+      else { pk.method = payCsvMethodOf(pk.key); ms.value = pk.method; }   /* 方法の既定は、その請求書の予定に入れた方法（無ければ振込） */
+    });
+    ms = h('select', { 'aria-label': jpDate(r.date) + ' の ' + yen(r.amount) + ' の方法' });
+    ['transfer', 'debit', 'cash'].forEach(function (k) { ms.appendChild(h('option', { val: k, text: payMethodName(k) })); });
+    ms.value = pk.method;
+    ms.disabled = !m.cands.length;
+    ms.addEventListener('change', function () { pk.method = ms.value; });
+    body.appendChild(h('tr', null, [h('td', null, cb), h('td', { text: jpDate(r.date) }), h('td', { cls: 'num', text: yen(r.amount) }),
+      h('td', { text: r.memo || '—' }), h('td', null, sel), h('td', null, ms)]));
+  });
+  var sk = rs.skip, skipText = [];
+  if (sk.out) skipText.push('出金 ' + sk.out + '行');
+  if (sk.zero) skipText.push('0円 ' + sk.zero + '行');
+  if (sk.bad) skipText.push('日付か金額を読めない ' + sk.bad + '行');
+  setState('payCsvState', '', '入金 ' + rs.rows.length + '行のうち ' + hit + '行に候補があります',
+    '候補を確かめ、取り込む行に✔︎を付けてください（初めは外しています）。' + (skipText.length ? '読まなかった行: ' + skipText.join('・') + '。' : ''));
+}
+/* 請求書の予定に入れた方法（振込・口座振替・現金）。無い・分からない時は振込（2026-12-13 反証レビュー指摘3） */
+function payCsvMethodOf(key) {
+  var L = ST.payList && ST.payList.L, m = '';
+  if (key && L) L.invoices.forEach(function (inv) { if (inv.ym + '|' + inv.rid === key && inv.pay && inv.pay.method) m = inv.pay.method; });
+  return m === 'debit' || m === 'cash' ? m : 'transfer';
+}
+function payCsvImport() {
+  var C = ST.payCsv;
+  if (!C || !C.match || !ST.payList) return;
+  var picks = [], byKey = {};
+  ST.payList.L.invoices.forEach(function (inv) { byKey[inv.ym + '|' + inv.rid] = inv; });
+  C.match.forEach(function (m) {
+    var pk = C.picks[m.row.i];
+    if (!pk || !pk.on || !pk.key) return;
+    var inv = byKey[pk.key];
+    if (!inv || inv.billed !== m.row.amount || (inv.pay && inv.pay.paid)) return;
+    if (!m.cands.some(function (cd) { return cd.ym + '|' + cd.rid === pk.key; })) return;
+    picks.push({ i: m.row.i, ym: inv.ym, rid: inv.rid, date: m.row.date, amount: m.row.amount, method: pk.method, due: inv.pay && inv.pay.due ? inv.pay.due : '' });
+  });
+  if (!picks.length) { setState('payCsvState', 'warn', '✔︎を付けた行がありません', '取り込む行に✔︎を付け、当てる請求書を選んでください。'); return; }
+  if (PCALC().checkPicks(picks).length) { setState('payCsvState', 'err', '同じ請求書を2つの行に当てています', '1つの請求書には1つの行だけを当ててください。'); return; }
+  var today = SPL().today();
+  for (var i = 0; i < picks.length; i++) {
+    var p = picks[i];
+    if (PCALC().checkPay({ ym: p.ym, rid: p.rid, due: p.due, paid: p.date, method: p.method, amount: p.amount, src: 'csv' }, today)) {
+      setState('payCsvState', 'err', '取り込めない行があります', jpDate(p.date) + ' の行の日付を確かめてください（明日より先の入金は取り込めません）。');
+      return;
+    }
+  }
+  SUDialog.confirm(picks.length + '件の入金を記録に残します（入金を確かめた日・方法・額）。よろしいですか？').then(function (ok) {
+    if (!ok || !busyOn('payCsv')) return;
+    var gen = ST.payGen, done = 0, ng = 0, k = 0;
+    $('payCsvImport').disabled = true;
+    function next() {
+      if (k >= picks.length || gen !== ST.payGen) return Promise.resolve();
+      var p = picks[k++];
+      setState('payCsvState', '', '取り込んでいます…（' + k + ' / ' + picks.length + '）', 'この画面を開いたままにしてください。');
+      return invRpc('sup_payment_put', { p_ym: p.ym, p_resident: p.rid, p_due: p.due || null, p_paid: p.date, p_method: p.method,
+        p_amount: p.amount, p_src: 'csv' }).then(function (d) { if (d.ok === true) done += 1; else ng += 1; },
+        function (e) { payModeOf(e); ng += 1; }).then(next);
+    }
+    next().then(function () {
+      busyOff('payCsv'); $('payCsvImport').disabled = false;
+      ng = picks.length - done;                           /* 途中で止まった残りも取り込めなかった分に数える（2026-12-13 反証レビュー指摘2） */
+      payCsvClear();
+      setState('payCsvState', ng ? 'warn' : 'ok', done + '件を取り込みました' + (ng ? '（' + ng + '件は取り込めませんでした）' : ''),
+        ng ? '取り込めなかった分は、もう一度 CSV を選ぶと候補に残っています。' : '月ごとの表を読み直しました。');
+      $('payCsvState').hidden = false;
+      payLoadRange();
+      if (ST.payInv) payLoadMonth();
+    });
+  }).catch(function (e) { splDlgNote_('payCsvImport', e); });
 }
 
 /* ════════════════════════════════════════════════════════════════
@@ -5857,6 +6378,14 @@ function bindEvents() {
   $('invAll').addEventListener('click', invMakeAll);
   $('invForm').addEventListener('submit', invSaveForm);
   $('invCancel').addEventListener('click', invCloseForm);
+  /* 入金の記録と月ごとの表・CSV（2026-12-13） */
+  $('payForm').addEventListener('submit', paySaveForm);
+  $('payCancel').addEventListener('click', payCloseForm);
+  $('payLoad').addEventListener('click', payLoadRange);
+  $('payCsv').addEventListener('change', payCsvOpen);
+  $('payCsvImport').addEventListener('click', payCsvImport);
+  $('payCsvClear').addEventListener('click', payCsvClear);
+  ['payColDate', 'payColAmt', 'payColMemo'].forEach(function (id) { $(id).addEventListener('change', payCsvColChange); });
   $('billResident').addEventListener('change', function () {
     ST.billResident = txt($('billResident').value);
     ST.billEdit = null;                       /* 行の並びが変わるので編集は閉じる */

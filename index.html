@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-uqo9JvSrVDsra79jBDHnzS9qVIYNpcBw2/eHtB/HelU=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-6MUog9FCtQupkZvcXHOpfMxHT/MrU2VIIOyz3QT1L8o=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <!-- 検索エンジンにこのページと配下ツールを辿らせない。
@@ -28,6 +28,7 @@
        受診連絡が数えて残した結果がまだの受診の件数（hv_menu_due・件数と数えた日だけ・氏名と病院名なし）も同じ作りで読む（2026-11-28）。
        同じ控えの今日以降の受診の予定の日付（日付だけ）と注意の表の確かめた日も読み、7日以内の受診の数と、管理者にだけ表の見直しの札を出す（2026-12-09）。
        事故報告書が数えて残した提出の期限（acc_menu_due・期限の日付と期限を数えられない件数と再発防止策の期限・見直しの日付と数えた日だけ・氏名と番号と策の文なし）も同じ作りで読む（2026-12-06・策は 2026-12-07）。
+       消耗品管理が入金の記録を読めた時に残した、入金を確かめていない請求書の入金の予定日（sup_menu_due・日付と数えた日だけ・氏名・番号・額なし）も同じ作りで読み、事務所・管理者としてログインしている時だけ予定日を過ぎた数を出す（2026-12-13）。
        管理者（Google＋2段階認証）でログイン中の事務所の端末でだけ、写しの記録（master_sync_runs の at・failed だけ）を読み、
        最後の成功が24時間より前なら入居者マスタのタイルに札を出す（su-sync-stale.js・2026-10-26 本人指示）。札に出すのは時刻だけ。
      ★端末に書くのは、見出しの毬を押した時の毬の柄（su_menu_ball・値は 'fuji'・'kiku'・'asanoha' だけ）だけで、
@@ -96,7 +97,7 @@
 <style>
 /* care-tools 共通の CSS 変数体系（各アプリと同じ見た目に揃える）。
    このページは氏名・記録を持たない。localStorage は読み取りのみ（端末用途 su_device_role・メニューの設定の控え su_menu_v1・
-   期限の件数の控え tp_menu_due・eql_menu_due・cm_menu_due・hv_menu_due・acc_menu_due・未送信の件数の控え unsent_menu_due・接続の確かめの控え cs_health_log と回し始めた時刻 cs_health_try（どちらも接続設定が書く）・毬の柄 su_menu_ball・よく使うの回数 su_menu_freq）。毬の柄だけは、毬を押した時に su-menu.js の SUMenu.setBall が書く。
+   期限の件数の控え tp_menu_due・eql_menu_due・cm_menu_due・hv_menu_due・acc_menu_due・sup_menu_due・未送信の件数の控え unsent_menu_due・接続の確かめの控え cs_health_log と回し始めた時刻 cs_health_try（どちらも接続設定が書く）・毬の柄 su_menu_ball・よく使うの回数 su_menu_freq）。毬の柄だけは、毬を押した時に su-menu.js の SUMenu.setBall が書く。
    よく使うの回数（ボタンの鍵と回数だけ・送らない・2026-12-08 本人指示）だけは、タイルを押した時に su-menu.js の SUMenu.bumpFreq が書く。 */
 /* 現場端末では事務所専用のタイルを出さない（押してもブロック画面になるだけの行き止まりを作らない）。
    ★data-office-only を付ける条件＝リンク先が su_device_role==='field' で起動をブロックするタイル。
@@ -546,7 +547,8 @@ main {
      "ic": "🧻",
      "nm": "消耗品管理",
      "note": "価格・在庫・提供の記録",
-     "_why": "消耗品管理（2026-09-17 追加）。区分の末尾に足す。officeOnly を付けない: 職員も現場端末で入出庫（提供の記録）を入れるため（価格・品目・棚卸・締め・集計は管理者の合言葉でしか開かない＝アプリ側で出し分ける）。入居者の氏名はスプレッドシートに持たず、提供先は利用者Noだけを保存する"
+     "due": "sup_menu_due",
+     "_why": "due: 渡した請求書の入金の予定日を過ぎても入金を確かめていない数の札（2026-12-13 本人指示・消耗品管理が事務所の端末で入金の記録を読めた時に残した予定日の日付と数えた日だけ・sup_menu_due・氏名・番号・額なし・メニューが今日の日付で数える・事務所・管理者としてログインしている時だけ出す）。消耗品管理（2026-09-17 追加）。区分の末尾に足す。officeOnly を付けない: 職員も現場端末で入出庫（提供の記録）を入れるため（価格・品目・棚卸・締め・集計は管理者の合言葉でしか開かない＝アプリ側で出し分ける）。入居者の氏名はスプレッドシートに持たず、提供先は利用者Noだけを保存する"
     },
     {
      "href": "https://th-su.github.io/care-log/",
@@ -804,6 +806,21 @@ main {
         if (hn > 0) hvp.push('7日以内の受診' + hn);
       }
       return hvp.length ? hvp.join('・') + when : '';
+    }
+    if (d.sup != null) {
+      /* 消耗品管理の入金（2026-12-13 本人指示・文は仮置き）: {"v":1,"at":…,"sup":true,"due":["YYYY-MM-DD"…（500件まで）]} は、
+         渡した請求書のうち入金を確かめていない分の入金の予定日。今日より前の数を「入金の予定日を過ぎたn」と書く（当日は数えない）。
+         事務所・管理者としてログインしている時だけ出す（ログアウトした後の端末に残った控えでは出さない）。形が1つでも違えば出さない */
+      if (role !== 'admin' && role !== 'office') return '';
+      if (d.sup !== true || !Array.isArray(d.due) || d.due.length > 500) return '';
+      var std = dueDay(String(today)), sov = 0;
+      if (std === null) return '';
+      for (var si = 0; si < d.due.length; si++) {
+        var sdn = typeof d.due[si] === 'string' ? dueDay(d.due[si]) : null;
+        if (sdn === null) return '';
+        if (sdn < std) sov++;
+      }
+      return sov > 0 ? '入金の予定日を過ぎた' + sov + when : '';
     }
     if (d.acc != null) {
       if (d.acc !== true || !Array.isArray(d.due) || d.due.length > 500 || !dueNum(d.open)) return '';
