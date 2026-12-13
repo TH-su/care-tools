@@ -133,9 +133,11 @@ console.log('7. 厳しくする種類は AI への指示にも足す（反証レ
   const b1 = C.buildRequest(SELF, ROWS, [], [], { strict: {} });
   t('厳しくする種類が無い時は指示を変えない', b0.ok && b0.body.system === C.SYSTEM && b1.body.system === C.SYSTEM);
   const b2 = C.buildRequest(SELF, ROWS, [], [], { strict: { date: true, person: true } });
+  /* 指示の文面は毎月の定期タスク（monthly-ho-prompt）が直すので、種類ごとの文は systemFor から取る（文を二重に持たない） */
+  const ruleOf = k => { const o = {}; o[k] = true; const m = /\n\d+\. ([^\n]*)$/.exec(C.systemFor({ strict: o })); return m ? m[1] : '\u0000'; };
+  const has = k => b2.body.system.indexOf(ruleOf(k)) >= 0;
   t('日時・人名を厳しくする時は、その2つの書き方の決まりだけを足す', b2.ok && b2.body.system.indexOf(C.SYSTEM) === 0
-    && /相対の日付・曜日を書かない/.test(b2.body.system) && /「〔他の方〕」「〔ある方〕」/.test(b2.body.system)
-    && !/単位の無い数に単位/.test(b2.body.system) && !/言い換えない/.test(b2.body.system));
+    && has('date') && has('person') && !has('num') && !has('drug') && !has('other') && new Set(C.FB_KINDS.map(ruleOf)).size === C.FB_KINDS.length);
   t('足しても送る記録（messages）は同じ', JSON.stringify(b2.body.messages) === JSON.stringify(b0.body.messages) && JSON.stringify(b2.refs) === JSON.stringify(b0.refs));
   const b3 = C.buildRequest(SELF, ROWS, [], [], { strict: { date: true, num: true, drug: true, person: true, other: true } });
   t('日時の決まりは、記録を書いた時刻へ寄せる書き方を求めない（反証レビュー2回目の指摘1）',
