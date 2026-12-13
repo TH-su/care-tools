@@ -137,7 +137,7 @@ console.log('7. 厳しくする種類は AI への指示にも足す（反証レ
   const ruleOf = k => { const o = {}; o[k] = true; const m = /\n\d+\. ([^\n]*)$/.exec(C.systemFor({ strict: o })); return m ? m[1] : '\u0000'; };
   const has = k => b2.body.system.indexOf(ruleOf(k)) >= 0;
   t('日時・人名を厳しくする時は、その2つの書き方の決まりだけを足す', b2.ok && b2.body.system.indexOf(C.SYSTEM) === 0
-    && has('date') && has('person') && !has('num') && !has('drug') && new Set(C.FB_KINDS.map(ruleOf)).size === C.FB_KINDS.length);
+    && has('date') && has('person') && !has('num') && !has('drug') && !has('other') && new Set(C.FB_KINDS.map(ruleOf)).size === C.FB_KINDS.length);
   t('足しても送る記録（messages）は同じ', JSON.stringify(b2.body.messages) === JSON.stringify(b0.body.messages) && JSON.stringify(b2.refs) === JSON.stringify(b0.refs));
   const b3 = C.buildRequest(SELF, ROWS, [], [], { strict: { date: true, num: true, drug: true, person: true, other: true } });
   t('日時の決まりは、記録を書いた時刻へ寄せる書き方を求めない（反証レビュー2回目の指摘1）',
