@@ -882,6 +882,7 @@ const CENSUS = {
   "supplies-calc.js": [],
   "sup-acl.js": [],
   "sup-invoice-calc.js": [],   // 2026-12-12: 請求書の割り付けを数えるだけで、画面に何も書かない（描くのは canvas）
+  "sup-pay-calc.js": [],   // 2026-12-13: 入金の状態・月ごとの集計・CSV の読み取りと候補を数えるだけで、画面に何も書かない
   "supplies.html": [],
   "support-overview.html": [],
   "training-plan-form.js": [],
