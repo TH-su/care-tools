@@ -77,6 +77,7 @@
 !/check/staff_site_list_e2e.mjs
 !/check/staff_actual_e2e.mjs
 !/check/menu_freq_e2e.mjs
+!/check/menu_today_stat_e2e.mjs
 # 予約を使わない端末で、計画の版の改修の前（git の HEAD）と後の保存データ・送信の中身が同じことを確かめる通し試験（架空データ）
 !/check/care_plan_nochange_e2e.mjs
 # 古い版の週間計画のタブと新しい版のタブが同じ端末にある時に、切り替えた後の計画へ前の計画が混ざらないことを確かめる通し試験（架空データ）
@@ -140,6 +141,8 @@
 !/check/help-alias-pick.mjs
 # 「最初の30分」で分からなかった手順の書き直しの下書き（毎月1日の定期タスク monthly-help-stuck・2026-12-12）
 !/check/help-rewrite.mjs
+# 申送ビューアの AI要約の指示文の直しの下書き（毎月1日の定期タスク monthly-ho-prompt・2026-12-12）
+!/check/ho-prompt-fix.mjs
 # 押してから描き変わるまでの遅れを架空データで測る道具（2026-10-27）
 !/check/tap-latency.mjs
 # 画面ごとの商用の点を出す物差し（2026-11-12・代表者の決定 案1）。score-calc.mjs は採点の純関数、score.mjs は入口
@@ -187,6 +190,8 @@
 !/check/routine/weekly-help-alias.md
 # 毎月1日の「最初の30分」で分からなかった手順の見直しの指示書（2026-12-09）
 !/check/routine/monthly-help-stuck.md
+# 毎月1日の申送ビューアの AI要約の指示文の直しの指示書（2026-12-12）
+!/check/routine/monthly-ho-prompt.md
 # 帳票の紙を架空データで撮るための材料（2026-10-26・snap.mjs が画面名で探す）
 !/check/fixtures
 /check/fixtures/*
