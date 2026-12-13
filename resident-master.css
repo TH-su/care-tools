@@ -1,0 +1,1676 @@
+/* resident-master.css — 入居者マスタの見た目（2026-12-13 に画面の頭の <style> から中身を一字一句そのまま移した）。
+   画面の HTML を軽くして、開いてから使えるまでを早めるため。中身を変えたら resident-master.html の ?v= も上げる */
+:root{
+  --pri:#0b57d0; --pri-l:#ecf3fe; --pri-d:#0842a0;
+  --ok:#2e7d32; --ok-l:#e8f5e9; --ng:#c62828; --ng-l:#ffebee;
+  --warn-bg:#fff8e1; --warn-tx:#e65100;
+  /* 食形態チップ用。未定義のままだと color/background が無効値になり、
+     白背景に黒文字＝他の注意チップと見分けが付かなくなるため定義する */
+  --u:#6a1b9a; --u-bg:#f3e5f5;
+  --g0:#f8f9fa; --g1:#f1f3f4; --g2:#e8eaed; --g3:#dadce0;
+  --g5:#9aa0a6; --g6:#80868b; --g7:#5f6368; --g9:#202124;
+  /* 2026-08-14 コンパクト化（管理者の指示）: 角丸をやや締め、影は2層の繊細なものへ（HIGの「服従性」＝
+     クロームを控えめに）。プライマリはコントラストの高い青へ寄せる（白文字で6.5:1・介護現場要件5） */
+  --r:10px; --sh:0 1px 2px rgba(0,0,0,.06),0 1px 3px rgba(0,0,0,.1);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",Meiryo,sans-serif;
+  background:var(--g0); color:var(--g9); font-size: 0.9375rem; line-height:1.5; padding-bottom:72px;}
+button{font-family:inherit; cursor:pointer}
+input,select,textarea{font-family:inherit; font-size: 0.9375rem}
+
+/* ── ヘッダー ── */
+.hdr{position:sticky; top:0; z-index:50; background:var(--pri); color:#fff;
+  padding:8px 14px; display:flex; align-items:center; gap:10px; box-shadow:var(--sh)}
+.hdr h1{font-size: 1rem; margin:0; font-weight:700; flex:1}
+/* ★2026-10-01: iPhone の表示200%（CSS幅201px）で見出しが「入居者マス／タ」と途中で折れ、検索欄と「一括編集」の行が
+   画面の外へはみ出していた（sim-check で検出）。見出しは1行のまま、収まらない時だけ右側の表示・ボタンを次の行へ送る。
+   1行に収まる幅（事務所PC・通常のiPhone）では今までと同じ並び。 */
+.hdr{flex-wrap:wrap}
+.hdr h1{white-space:nowrap}
+/* 状態バッジは暗い下地で白文字のコントラストを確保する（白の重ねでは逆に下がる・実測8.9:1） */
+.hdr .sync{font-size: 0.75rem; background:rgba(0,0,0,.22); padding:3px 9px; border-radius:14px; white-space:nowrap}
+.hdr .sync.ok{background:rgba(46,125,50,.9)} .hdr .sync.err{background:rgba(198,40,40,.95)}
+
+/* ── 画面切替 ── */
+.scr{display:none; padding:12px; max-width:980px; margin:0 auto}
+.scr.on{display:block}
+
+/* ── カード ── */
+.cd{background:#fff; border-radius:var(--r); box-shadow:var(--sh); padding:12px; margin-bottom:10px}
+
+/* ── 一覧 ── */
+.search-bar{display:flex; gap:8px; margin-bottom:10px; align-items:center}
+.search-bar input{flex:1; padding:8px 11px; border:1px solid var(--g3); border-radius:9px; min-height:44px}
+/* ★2026-10-01: 表示200%で検索欄と「一括編集」の行がはみ出していた。収まらない時だけボタンを次の行へ送る。
+   基本の指定（すぐ上）より後に置く（前に置くと flex:1 に負けて検索欄が潰れる・レビュー指摘） */
+.search-bar{flex-wrap:wrap}
+.search-bar input{min-width:0; flex:1 1 150px}
+.filter-row{display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px}
+.chip{padding:4px 11px; border:1px solid var(--g3); border-radius:15px; background:#fff; font-size: 0.8125rem; color:var(--g7);
+  min-height:44px; display:inline-flex; align-items:center}   /* 押せる大きさは44px（2026-10-16 第1弾・従来36px） */
+.chip.on{background:var(--pri); color:#fff; border-color:var(--pri)}
+/* ── 表示パターンのタブ（並べ方だけを変える。検索・在籍フィルタは全タブで有効） ── */
+.view-tabs{display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; border-bottom:2px solid var(--g2)}
+.vtab{min-height:44px; padding:8px 14px; border:none; border-bottom:3px solid transparent; margin-bottom:-2px;
+      background:none; font-size: 0.875rem; font-weight:700; color:var(--g6); cursor:pointer}
+.vtab.on{color:var(--pri); border-bottom-color:var(--pri)}
+.vtab:hover{color:var(--pri)}
+.vtab:focus-visible{outline:2px solid var(--pri); outline-offset:-2px; border-radius:6px}
+/* 2026-10-16 第2弾: タブを「見る」「帳票」の2段に分ける。段ごとに見出しを付ける */
+.view-tabs{display:block}
+.vt-row{display:flex; gap:6px; flex-wrap:wrap; align-items:center}
+.vt-row+.vt-row{border-top:1px dashed var(--g3)}
+.vt-lbl{flex:0 0 auto; min-width:3.2em; padding:0 6px 0 2px; font-size:0.8125rem; font-weight:700; color:var(--g7)}
+/* 認定期限タブの人数（60日以内・期限切れ）。数字だけでなく読み上げのラベルでも伝える */
+.vt-badge{display:inline-block; min-width:1.6em; margin-left:6px; padding:0 6px; border-radius:999px;
+  background:var(--ng); color:#fff; font-size:0.8125rem; line-height:1.6; text-align:center}
+/* 区画（1階/2階/五十音の各行）の見出しと中身 */
+.rsec{margin-bottom:14px}
+.rsec>h3{font-size: 0.875rem; font-weight:700; color:var(--g7); margin:0 0 6px;
+         padding:4px 9px; background:var(--g1); border-left:3px solid var(--pri); border-radius:0 6px 6px 0}
+.rsec>h3 .cnt{font-weight:400; color:var(--g7); font-size: 0.75rem; margin-left:6px}
+.roster-count{font-size: 0.75rem; color:var(--g7); margin-bottom:8px}
+/* 階が判定できない人を黙って落とさないための区画（居室未登録など）。色で他と区別する */
+.rsec.nofloor>h3{border-left-color:var(--warn-tx); background:var(--warn-bg)}
+/* 階別（左右）: 1階と2階を横並びに1列ずつ */
+.fl-2col{display:grid; grid-template-columns:1fr 1fr; gap:14px; align-items:start}
+.fl-2col .rsec{margin-bottom:0}
+.fl-2col .rlist{grid-template-columns:1fr}
+/* 階別（4列）: 1階を4列 → その下に2階を4列 */
+.fl-4col .rlist{grid-template-columns:repeat(4,1fr)}
+/* 画面が狭い時は列数を落とす（スマホで4列・2分割は実用にならない） */
+@media(max-width:900px){ .fl-4col .rlist{grid-template-columns:repeat(2,1fr)} }
+@media(max-width:640px){
+  .fl-2col{grid-template-columns:1fr}
+  .fl-2col .rsec{margin-bottom:14px}
+  .fl-4col .rlist{grid-template-columns:1fr}
+}
+.rlist{display:grid; grid-template-columns:repeat(auto-fill,minmax(205px,1fr)); gap:8px}
+/* ★2026-10-01: 入居者カードの最小幅205pxが、iPhone の表示200%の画面幅（201px）を超えて横にはみ出していた（sim-check で検出）。
+   画面より狭くしかとれない時だけ画面幅に合わせる（205px入る幅では不変）。上の基本の指定より後に置く（前に置くと上書きされる） */
+.rlist{grid-template-columns:repeat(auto-fill,minmax(min(205px,100%),1fr))}
+/* ── 入居日順（2026-09-02 追加）。左に入居年月日・右に既存のカード ── */
+.adm-bar{display:flex; align-items:center; gap:8px; padding:8px 0; flex-wrap:wrap}
+.adm-bar .lb{font-size: 0.8125rem; color:var(--g7)}
+.adm-bar .nt{font-size: 0.75rem; color:var(--g7)}
+.achip{min-height:44px; padding:8px 14px; border:1px solid var(--g3); background:#fff; color:var(--g7);
+  border-radius:999px; font-size: 0.8125rem; font-family:inherit; cursor:pointer}
+.achip.on{background:var(--pri-l); border-color:var(--pri); color:var(--pri); font-weight:700}
+.achip:focus-visible{outline:2px solid var(--pri); outline-offset:2px}
+.admlist{display:flex; flex-direction:column; gap:8px}
+.adm-row{display:grid; grid-template-columns:132px 1fr; gap:10px; align-items:center}
+.adm-d{font-size: 0.8125rem; font-weight:700; color:var(--g9); text-align:end; white-space:nowrap;
+  background:var(--g0); border:1px solid var(--g2); border-radius:8px; padding:8px 10px; align-self:stretch;
+  display:flex; flex-direction:column; justify-content:center; gap:2px}
+.adm-d .yr{font-size: 0.75rem; font-weight:400; color:var(--g7)}
+.adm-d.none{background:var(--warn-bg); border-color:var(--warn-tx); color:var(--warn-tx); font-weight:400}
+.adm-row .rcard{min-width:0}
+/* 狭い画面では日付を上、カードを下へ（132pxを削るとカードが潰れるため） */
+@media (max-width:560px){
+  .adm-row{grid-template-columns:1fr; gap:4px}
+  .adm-d{text-align:start; align-self:auto}
+}
+.rcard{background:#fff; border:1px solid var(--g2); border-radius:9px; padding:8px 10px; cursor:pointer; transition:.12s}
+.rcard:hover{box-shadow:var(--sh); border-color:var(--pri)}
+.rcard .nm{font-size: 0.9375rem; font-weight:700}
+.rcard .kn{font-size: 0.6875rem; color:var(--g6)}
+.rcard .meta{margin-top:4px; display:flex; gap:5px; flex-wrap:wrap}
+.tag{font-size: 0.6875rem; padding:1px 7px; border-radius:9px; background:var(--g1); color:var(--g7)}
+/* 追加情報のタグ。既存の居室(room)・介護度(care)・退去(out)の色は変えない */
+.tag.bd,.tag.ht,.tag.wt{background:var(--g0); color:var(--g7); border:1px solid var(--g2)}
+.tag.care{background:var(--pri-l); color:var(--pri-d)} .tag.room{background:#ede7f6; color:#5e35b1}
+.tag.out{background:var(--ng-l); color:var(--ng)}
+/* 利用者No の札（2026-12-07 本人指示）。画面だけ＝紙には出さない（原則2・印刷は1pxも変えない） */
+.tag.no{background:#fff; color:var(--g7); border:1px solid var(--g3,#bdbdbd)}
+@media print{.tag.no{display:none !important}}
+.tag.hosp{background:var(--warn-bg); color:var(--warn-tx); font-weight:700}
+/* 詳細画面「この方を各アプリで開く」のリンク。タップ領域は44px以上（HIG） */
+.rlink{display:inline-flex; align-items:center; gap:5px; min-height:44px; padding:6px 11px;
+  border:1px solid var(--g3); border-radius:8px; background:#fff; color:var(--pri-d);
+  font-size: 0.8125rem; text-decoration:none; white-space:nowrap}
+.rlink:hover{background:var(--pri-l)}
+.rlink:focus-visible{outline:2px solid var(--pri); outline-offset:1px}
+/* 印刷はセクションごと消す。sec-body は inline の display:flex を持つため !important が必要 */
+@media print{.sec-applinks{display:none !important}}
+/* 移行時の退避データは画面だけに出す（既存の印刷レイアウトの高さを変えないため。2026-08-08） */
+@media print{.sec-unmapped{display:none !important}}
+/* 退去日・ご逝去日・退去先・退去後状況は紙には出さない（2026-08-09 管理者指示）。
+   画面では従来どおり表示する。.cell は inline の flex 指定を持つため !important が要る */
+@media print{.noprint-cell{display:none !important}}
+/* 最後に直した人（2026-10-10）。画面だけ・紙には出さない。#4a4f57 on 白で約 8:1 */
+.rm-edited{margin:4px 0 8px;font-size:0.875rem;line-height:1.5;color:#4a4f57}
+.rm-edited-note{display:block;font-size:0.8125rem}
+@media print{.rm-edited{display:none !important}}
+@media print{.clh-by{display:none !important}}
+@media print{.clh-due{display:none !important}}
+/* ── 印刷しない欄（2026-08-17 指示）──
+   入居者ごとに「この欄は紙に出さない」を選べる（ご家族へお渡しする紙で伏せる用途）。
+   ★画面には従来どおり全部出す。隠すのは紙だけ。
+   ★除外中であることを画面に必ず明示する（黙って消えると「入力が消えた」と誤解され、
+     同じ内容を二重に入力される。原則6「ユーザー記載内容のみを出力」の運用面の担保）。 */
+@media print{
+  [data-nop="1"]{display:none !important}
+  [data-nop-row="1"]{display:none !important}
+  .nop-tag,.nop-mark{display:none !important}
+  /* 行の最後のセルを伏せた時に、紙の右端へ残る縦罫線を消す（applyPrintHide が付ける） */
+  .row-cells .cell.nop-last{border-right:none !important}
+  /* 事業所を伏せた時に、右隣（家族構成図）の枠の左罫線が紙の左内縁へ来るのを消す。
+     ★家族構成図の枠は border-left をインラインで持つので !important が要る */
+  .biz-geno-row>.nop-first{border-left:none !important}
+}
+.nop-tag{background:var(--warn-bg); color:var(--warn-tx); font-size:0.75rem; font-weight:700;
+  padding:3px 8px; border-bottom:1px solid var(--g3)}
+/* 13px＝業務ツールの下限。「印刷しない」は取り違えると事故になる印なので小さくしない */
+.nop-mark{background:var(--warn-bg); color:var(--warn-tx); font-size:0.8125rem; font-weight:700;
+  border-radius:999px; padding:1px 7px; margin-right:6px; white-space:nowrap}
+.nop-row{opacity:.6}
+/* ── 編集画面の見出しタブ（2026-08-17 指示）──
+   押すとその欄へジャンプする。★表示の切替ではないので入力中の値は失われない。
+   高さ44pxはタップ領域の下限（HIG・介護現場要件2）。事務所PCの幅では2行に収まる。
+   狭い画面では3行以上になるため、タブ帯だけを縦スクロールさせて本文を潰さない。 */
+/* ★タブ帯は【ボタン帯の下】に貼り付ける。--eact-h は buildEditTabs が実測して入れる
+   （固定値にすると、画面が狭くてボタンが2行に折り返した時にタブがボタンへ潜り込む）。 */
+.etabs{position:sticky; top:calc(var(--hdr-h,52px) + var(--eact-h,60px)); z-index:30; background:#fff;
+  border:1px solid var(--g2); border-radius:var(--r); box-shadow:var(--sh);
+  display:flex; flex-wrap:wrap; gap:8px; padding:8px; margin-bottom:10px;
+  max-height:124px; overflow-y:auto}
+/* gap 8px＝隣接要素の間隔の下限（介護現場要件2・誤タップ防止）。
+   max-height は2行ぶん（96px）＋余白16px＋12px。最後の12pxで3行目の頭が覗くので
+   「まだ下に続く」と分かる（ちょうど2行で切ると、隠れたタブの存在に気づけない）。
+   実測: タブ25個の総幅 2567px＝事務所PC（1280px）で3行。選択中のタブは markEditTab が見える位置へ寄せる */
+/* ★[hidden] は UA スタイルなので、作成者の display:flex に特異度と無関係に負ける。
+   1行足さないと「見出しが1つも無い時に隠す」経路で空の枠だけが出る */
+.etabs[hidden]{display:none !important}
+/* 文字サイズはフェイスシートの同型タブ（.ftab 0.875rem）に揃える */
+.etab{min-height:44px; padding:4px 12px; border:1px solid var(--g3); border-radius:22px;
+  background:#fff; color:var(--g7); font-size:0.875rem; font-weight:700; cursor:pointer;
+  display:inline-flex; align-items:center}
+.etab.on{background:var(--pri); color:#fff; border-color:var(--pri)}
+.etab:focus-visible{outline:2px solid var(--pri); outline-offset:2px}
+@media print{.etabs{display:none !important}}
+/* 支援経過（編集画面）: 過去分の折りたたみと読み取り専用の全件一覧 */
+.slog-past{margin:0 0 10px}
+.slog-past>summary{cursor:pointer; min-height:44px; display:flex; align-items:center;
+  font-size:0.8125rem; font-weight:700; color:var(--pri-d)}
+.slog-ro{max-height:320px; overflow-y:auto; border:1px solid var(--g2); border-radius:8px;
+  padding:8px; background:var(--g0)}
+.slog-ro .l{display:flex; gap:10px; padding:3px 0; border-bottom:1px dotted var(--g3); font-size:0.875rem}
+.slog-ro .l:last-child{border-bottom:none}
+.slog-ro .d{flex-shrink:0; font-weight:700; color:var(--pri-d); min-width:96px}
+.slog-ro .t{flex:1; white-space:pre-wrap; word-break:break-word}
+/* 行内の「印刷しない」チェック。ラベルごと押せるようにして44pxを確保する */
+.rowchk{display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:0 8px;
+  font-size:0.8125rem; color:var(--g7); cursor:pointer}
+.rowchk input{width:auto}
+.empty{text-align:center; color:var(--g5); padding:40px 10px}
+
+/* ── 詳細（印刷レイアウト） ── */
+.sheet{background:#fff; border:2px solid var(--g9); border-radius:6px; overflow:hidden}
+.sheet .sec{display:flex; border-top:1px solid var(--g9)}
+.sheet .sec:first-child{border-top:none}
+.sheet .sec-lbl{writing-mode:vertical-rl; text-orientation:upright; background:var(--g1);
+  border-right:1px solid var(--g9); padding:6px 3px; font-weight:700; font-size: 0.8125rem; min-width:30px;
+  display:flex; align-items:center; justify-content:center; letter-spacing:1.5px}
+.sheet .sec-body{flex:1; min-width:0}
+.grid{display:grid; gap:0}
+/* 2026-08-14 コンパクト化: セルは上下も詰める（管理者の指示）。ラベルと値の行間も締める */
+.cell{border-right:1px solid var(--g3); border-bottom:1px solid var(--g3); padding:3px 7px; min-width:0}
+.cell:last-child{border-right:none}
+.cell .lab{font-size: 0.6875rem; color:var(--g7); display:block; margin-bottom:0; line-height:1.15}
+/* ★値の文字は画面15px（規約下限）を維持し、縮めるのは紙だけ（下の @media print）。
+   例外: w-cert・w-tel・w-num（日付・電話・FAXの数字セル）は1行維持のため画面も13px（2026-08-14 電話欄の指示） */
+.cell .val{font-size: 0.9375rem; word-break:break-word; white-space:pre-wrap; line-height:1.4}
+/* 氏名は太字のまま一回り小さく。紙は 0.9375rem×内容幅 約112px＝7文字＋空白までは1行（2026-08-14 実測）
+   （★nowrap にはしない＝それより長いお名前では折り返しを許す。「基本1行」の指示） */
+.cell .val.big{font-size: 1rem; font-weight:700}
+.row-cells{display:flex; flex-wrap:wrap}
+.row-cells .cell{flex:1}
+/* 幅を食う3セルに明示配分する。氏名だけを広げると認定期間・生年月日が折り返して行が伸びる。
+   2026-08-14 指示: 氏名の枠を狭め、認定期間は「開始 〜 終了」の1行表記へ（表示の形だけ・値は変えない）。
+   入居日(w-adm)も1行に収め、同じ行の小さい項目(w-sm)の左右を詰めて幅を融通する */
+.row-cells .cell.w-name{flex:1.8}
+.row-cells .cell.w-cert{flex:2.75}
+.row-cells .cell.w-cert .val{font-size:0.8125rem}
+.row-cells .cell.w-birth{flex:1.65}
+.row-cells .cell.w-adm{flex:1.3}
+.row-cells .cell.w-sm{flex:0.75}
+/* 事業所欄（2026-08-14 指示: 名称・担当を詰めて電話番号を広げ、縦罫線を行どうしで一直線に揃える）。
+   ★flex比（grow）はセル数が違う行どうしで数pxずれる（実測 +3〜5px）ため、固定%（flex-basis）で揃える。
+   各行の先頭セル（居宅/福祉用具/前の居宅）だけ grow＝残りを吸収。デイ55%系は必ず 電話+FAX の和にする
+   （行をまたいで累積%を一致させる＝罫線が一直線になる条件）。紙は下の @media print で別配分
+   （紙の幅では2番号ペアがどのみち入らないため、名称・FAXのラベル/値の1行を優先した配分）。
+   w-q は ADL・状態の25%セル（4セル行と3セル行の罫線合わせ）。w-h は必ず w-q の2倍にする。
+   ★w-* の basis 合計は各行で必ず100%未満に保つ（超えると flex-wrap でセルが次の行へ落ち、罫線が崩れる） */
+.row-cells .cell.w-b2{flex:0 0 17%}
+.row-cells .cell.w-tel{flex:0 0 39.5%}
+.row-cells .cell.w-b4{flex:0 0 21%}
+.row-cells .cell.w-day{flex:0 0 60.5%; border-right:none}
+.row-cells .cell.w-q{flex:0 0 25%}
+.row-cells .cell.w-h{flex:0 0 50%; border-right:none}
+/* 電話・FAXは数字なので一回り小さくして1行に収める（認定期間 w-cert と同じ作法）。
+   w-num は個別セル指定（FAX番号など）。★サ責（人名）は15pxのまま＝w-b4 全体には掛けない */
+.row-cells .cell.w-tel .val,
+.row-cells .cell.w-num .val{font-size:0.8125rem}
+/* 紙だけさらに一段詰める（画面の文字下限15pxは守りつつ、頁数を減らす）。
+   2026-08-14 指示: 1枚目に家族情報・事業所・家族構成図まで収めるため、文字と余白を一段縮小 */
+@media print{
+  .sheet .cell{padding:2px 5px}
+  .sheet .cell .lab{font-size:0.625rem; line-height:1.15}
+  .sheet .cell .val{font-size:0.8125rem; line-height:1.3}
+  .sheet .cell .val.big{font-size:0.9375rem}
+  .sheet .row-cells .cell.w-cert .val{font-size:0.75rem}
+  /* 紙の事業所欄の配分（累積を row3 と一致させる: 名称grow25 → 担当19.9 → 電話30.1 → FAX25、デイ=55.1）。
+     根拠: 紙幅415pxでは「居宅介護支援事業所」ラベル90px・FAX番号12桁90pxの1行維持が先で、電話ペアは折返し許容 */
+  .sheet .row-cells .cell.w-b2{flex-basis:19.9%}
+  .sheet .row-cells .cell.w-tel{flex-basis:30.1%}
+  .sheet .row-cells .cell.w-b4{flex-basis:25%}
+  .sheet .row-cells .cell.w-day{flex-basis:55.1%}
+  .sheet .fulltext{font-size:0.8125rem; line-height:1.4}
+  .sheet .rhythm{font-size:0.8125rem}
+  .sheet .sec-lbl{font-size:0.75rem; min-width:24px; padding:4px 2px; letter-spacing:1px}
+  .sheet .biz-geno-row{break-inside:avoid; page-break-inside:avoid}
+}
+/* 測定日は本文より小さい文字で添える。
+   ★体重セルを広げてはいけない。widthは行で取り合いなので、広げると隣のセル
+     （生活自立度・認知症自立度）が狭まって折り返し、印刷が +6mm 伸びる（実測）。
+     小さい文字なら幅を奪わずに収まり、隣が長い方でも増加0px（4パターンで実測）。 */
+/* .bd-w（生年月日の和暦）も同じ作法。値の後ろに小さく添えるだけで幅を奪わない */
+.wt-on{font-size:0.6875rem; color:var(--g6); margin-left:2px; white-space:nowrap}
+/* 和暦は日付の下の行に確定で置き、その行だけ行間を詰める（2026-08-14 指示: 生年月日セルの縦圧縮）。
+   ★.wt-on（体重の測定日）は値の後ろに続けるインライン表示のまま＝分けて定義する */
+.bd-w{font-size:0.6875rem; color:var(--g6); display:block; line-height:1.2; white-space:nowrap}
+@media print{ .wt-on,.bd-w{color:#333} }
+/* 家族構成図のサムネイル。枠に収める（はみ出させない・縦横比を崩さない） */
+.geno-img{max-width:100%; max-height:100%; object-fit:contain}
+.fulltext{white-space:pre-wrap; word-break:break-word; font-size: 0.875rem; line-height:1.5}
+/* 薬剤情報（定期）の2列表示（2026-08-11 追加）。左=薬剤、右=効果・効能。
+   ★右列は固定幅。行は grid の行で揃うので、薬剤名が折り返しても効能は1行目に留まる。
+   ★見出しも値も左揃え（管理者の指定）。 */
+/* ★右列は固定幅にせず auto にする。固定にすると、その方の効能が「降圧・利尿」のように
+     短くても常に幅を取り、左列が狭まって【1列の時は収まっていた薬剤名が折り返す】。
+     折り返しは印刷の改ページ位置を動かすので（原則2）、右列は中身の最大幅ちょうどに留める。 */
+/* ★左列は max-content。効能列を右端に飛ばさず、薬剤名のすぐ右（＝中央寄り）に置く。
+     長い薬剤名がある方では minmax の下限0で縮み、はみ出さない。 */
+/* 効果・効能の列を、紙の幅に対して5%ぶん右へ寄せる（2026-08-12 指示）。
+   ★％は「この枠（薬剤の枠）の幅」に対する割合で、枠は紙の65%しかない。
+     そのまま 5% と書くと紙に対しては 3.2% にしかならない（実測）。
+     紙の◯% ＝ 枠の ◯ ÷ 0.65。この対応関係は枠の比を変えたら計算し直すこと。
+   ★これ以上ここを増やしても効果・効能は右へ動かない（2026-08-12 実測）。
+     効能は枠の右端に貼り付いており、動ける余地が無い。増やすと薬剤名だけが折り返す。
+     さらに右へ寄せたい時は、隣の「頓服・外用等」の枠を右へ戻して余地を作る（flex の比）。 */
+.meds2{display:grid; grid-template-columns:minmax(0,max-content) auto; column-gap:calc(20px + 7.7%)}
+.meds2-h{font-size:0.6875rem; color:var(--g6); text-align:left; white-space:nowrap;
+  padding-bottom:2px; margin-bottom:2px; border-bottom:1px solid var(--g2)}
+.meds2-d,.meds2-e{font-size:0.875rem; line-height:1.6}
+.meds2-d{word-break:break-word; white-space:pre-wrap}
+/* ★2026-09-24 本人決定（Q3）: 効能は med_dict の文言（分類より長いことがある）を出すので、
+   幅の上限を 7em（全角7文字）にし、超えた分はセルの中で折り返す。上限が無いと効能列が広がって
+   薬剤名の列を押し縮め、紙で薬剤名が折り返す（2026-08-12 に決めた幅の配分が崩れる）。
+   ★em はこの要素の文字サイズ基準＝紙で文字を小さくしても「全角7文字」のまま。
+   ★6em→7em（2026-09-24 本人決定）: 6em だと全角6文字の未確認効能で＊だけが2行目に回るため。 */
+.meds2-e{color:var(--g7); text-align:left; align-self:start; white-space:normal; max-width:7em; overflow-wrap:anywhere}
+.meds2-na{color:var(--g5)}
+/* ＊の凡例（表の下の脚注）。＊がある時だけ出る */
+.meds2-ft{font-size:0.6875rem; color:var(--g6); margin-top:2px}
+/* 紙だけの脚注（2026-12-08 本人指示）。画面は「＊＝薬剤師が未確認の効能」、紙は「＊ 最新情報はお薬手帳等を確認してください」 */
+.meds2-ft-prt{display:none}
+/* 効能欄を出せない理由（画面だけ。紙には出さない＝下の @media print で消す） */
+.meds-note{margin-top:4px; font-size:0.75rem; color:var(--warn-tx)}
+/* 薬剤名リンク。既存の本文と同じ色のまま、点線の下線でだけ「押せる」と分かるようにする */
+.mlink{color:inherit; text-decoration:underline; text-decoration-style:dotted; text-underline-offset:2px}
+/* ── 入居者基本情報（外部様式）のチェック表示（2026-08-12 追加） ──
+   画面と印刷で同じ見た目にする。□＋✓で、色だけに意味を持たせない（介護現場要件4）。
+   ★□は固定寸法（12px）なので、中身が空でも✓でも幅は動かない。だから未チェック時は
+     ✓を出さない（透明の✓を置くと、読み上げとコピー＆ペーストで全項目が「✓」になる）。 */
+.bfck{display:inline-flex; align-items:center; gap:4px; margin-right:12px; white-space:nowrap;
+  font-size:0.875rem; line-height:1.5}
+.bfck i{width:12px; height:12px; flex:0 0 12px; border:1px solid var(--g7); border-radius:2px;
+  display:inline-block; text-align:center; line-height:11px; font-size:11px; font-weight:700;
+  font-style:normal; color:var(--g9)}
+.bfck.on{font-weight:700}
+.bfwrap{display:flex; flex-wrap:wrap; padding:1px 0}
+.bfadl{width:100%; border-collapse:collapse; font-size:0.875rem}
+.bfadl th,.bfadl td{border:1px solid var(--g3); padding:2px 5px; vertical-align:middle}
+.bfadl thead th{background:var(--g1); font-size:0.6875rem; color:var(--g7); font-weight:700; text-align:center}
+.bfadl th.bfrow{width:88px; text-align:left; font-weight:700; background:var(--g0)}
+.bfadl td.bfc{width:46px; text-align:center}
+.bfadl .bfmark{font-style:normal; font-weight:700}
+.bfdis{width:100%; border-collapse:collapse; font-size:0.875rem}
+.bfdis th,.bfdis td{border:1px solid var(--g3); padding:2px 5px; word-break:break-word}
+.bfdis thead th{background:var(--g1); font-size:0.6875rem; color:var(--g7); font-weight:700}
+.bfdis .bfno{width:26px; color:var(--g6); text-align:center}
+/* 2026-08-15: 既往歴表は「縦3×横2組」＝1行に4列×2。幅は2組ぶんで100%に収まる値にする
+   （旧: onset 112px・hosp 34% の1組ぶん。2組にしたのでそれぞれ半分以下へ） */
+.bfdis .bfonset{width:84px}
+.bfdis .bfhosp{width:16%}
+.bfdis .bfmid{border-left:2px solid var(--g5)}   /* 左右の組の境目 */
+.bflegacy{font-size:0.8125rem; line-height:1.7}
+.bflegacy b{color:var(--g7)}
+/* ── 様式の編集UI（画面のみ。印刷面には出ない） ── */
+.bfe-h{margin:14px 0 4px; font-size:0.9375rem; color:var(--pri-d); border-bottom:1px solid var(--g2); padding-bottom:3px}
+.bfe-row{display:flex; align-items:flex-start; gap:8px; padding:4px 0; border-bottom:1px dotted var(--g2)}
+.bfe-lab{flex:0 0 120px; font-weight:700; font-size:0.875rem; color:var(--g7); padding-top:12px}
+.bfe-body{flex:1; min-width:0}
+/* タップ領域は44px以上（介護現場要件2）。チェックは手袋でも押せる大きさにする */
+.bfe{display:inline-flex; align-items:center; gap:6px; margin:0 12px 0 0; min-height:44px;
+  font-size:0.9375rem; cursor:pointer}
+.bfe input{width:20px; height:20px; flex:0 0 20px}
+.bfet,.bfes{padding:8px; border:1px solid var(--g3); border-radius:6px; font-size:0.9375rem;
+  min-height:44px; background:#fff; max-width:100%}
+.bfe-inline{display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:0.9375rem}
+.bfe-inline .fld{margin:0}
+.bfe-svc{display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:0 12px}
+.bfe-svc1{display:flex; align-items:center; gap:6px}
+.bfe-svc1 .bfet{flex:1; min-width:0}
+/* アレルゲン・禁食の選択（2026-10-22・編集画面のみ）。押す所は .bfe の44px。幅700px以下は文字16px */
+.algtags{margin:2px 0 10px}
+.algtags-note{margin:6px 0 0;font-size:13px;color:var(--g7)}@media(max-width:700px){.algtags-note{font-size:16px}}@media print{.algtags-note{display:none}}
+@media (max-width:700px){ .algtags .bfe{font-size:1rem} }
+/* 生年月日の和暦入力（画面のみ）。日付欄のすぐ下に置く */
+.wareki-in{margin-top:4px; padding:8px; border:1px solid var(--g3); border-radius:6px;
+  font-size:0.875rem; min-height:44px; width:100%}
+.wareki-echo{font-size:0.8125rem; color:var(--g6); margin-top:2px; display:block; min-height:1.2em}
+@media (max-width:640px){ .bfe-row{flex-direction:column} .bfe-lab{flex:none; padding-top:0} }
+/* 「移行前の記載」は画面だけに出す（既存の .sec-unmapped と同じ扱い＝印刷の高さを変えない） */
+/* 紙は画面よりさらに詰める（様式化でページが増えないようにするため。実測で調整） */
+@media print{
+  .sec-bflegacy{display:none !important}
+  .bfadl,.bfdis{page-break-inside:avoid}
+  .bfck{line-height:1.35; margin-right:10px}
+  .bfck i{border-color:#333; color:#000}
+  .bfadl th,.bfadl td,.bfdis th,.bfdis td{padding:1px 4px; border-color:#666}
+  /* グレーの小さい文字はモノクロ印刷で潰れる（既存 .btbl .bno と同じ扱い） */
+  .bfadl thead th,.bfdis thead th,.bfdis .bfno{color:#000}
+  /* デイ利用日が「未確認」の時の理由書きも黒に落とす。ここが読めないと、
+     受け取った側は空欄と区別できず『デイを使っていない』と読む（2026-08-19） */
+  .rhythm .du-note{color:#000}
+}
+.mlink:hover,.mlink:focus{color:var(--pri-d); text-decoration-style:solid}
+@media print{
+  .mlink{color:#000 !important; text-decoration:none !important}   /* 紙では普通の文字に戻す */
+  .meds2-h{border-bottom-color:#999}
+  .meds2-e{color:#000; font-size:0.8125rem}   /* 紙では右列をさらに詰めて左列を広く保つ */
+  .meds2-na{color:#666}
+  .meds2-ft{color:#000}
+  .meds2-ft-scr{display:none !important}
+  .meds2-ft-prt{display:inline !important}
+  .meds-note{display:none !important}   /* 理由書きは画面だけ（2026-09-24 本人決定 Q1） */
+}
+.rhythm{display:flex; flex-wrap:wrap; gap:4px 14px; font-size: 0.875rem}
+.rhythm span b{color:var(--pri-d)}
+/* デイ利用日が確かめられなかった時（2026-08-19）。空欄＝利用なし と必ず区別する。
+   ★色だけで区別しない。「未確認」という文字そのもので伝える（介護現場要件4） */
+.rhythm .du-unk{font-weight:700}
+.rhythm .du-note{color:var(--g7); font-size:0.8125rem}   /* --g5 はマスタ側が薄すぎる（約2.6:1） */
+
+.detail-actions{display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap}   /* 間隔8px＝誤タップ防止の下限（介護現場要件2） */
+/* ★編集画面の「取消・保存」だけはヘッダーの直下に貼り付ける（2026-08-20 指示）。
+   フォームが23枚のカードに及ぶので、上まで戻らなくても保存できるようにする。
+   ・#sc-edit に限定する。詳細画面（726行）・誕生日一覧・一括編集の同じクラスには効かせない
+   ・背景はページと同じ色を敷く。透明のままだとスクロールしてきた入力欄が透けて重なる
+   ・z-index はタブ帯(30)より上、ヘッダー(50)より下。3段が上から
+     ヘッダー → ボタン → タブ帯 の順で重なる
+   ・印刷では従来どおり出ない（@media print で .detail-actions を消している） */
+#sc-edit .detail-actions{position:sticky; top:var(--hdr-h,52px); z-index:31;
+  background:var(--g0); padding:8px 0; margin-bottom:0}
+/* 見た目は締めつつ、タップ領域は44pxを維持する（HIG・iPadでも使うため） */
+.btn{padding:8px 14px; border:none; border-radius:8px; font-size: 0.875rem; font-weight:700; min-height:44px}
+.btn-pri{background:var(--pri); color:#fff} .btn-ok{background:var(--ok); color:#fff}
+.btn-sec{background:#fff; color:var(--pri); border:1px solid var(--pri)}
+.btn-gray{background:var(--g2); color:var(--g7)} .btn-ng{background:#fff;color:var(--ng);border:1px solid var(--ng)}
+.btn:disabled{opacity:.5}
+
+/* ── 編集フォーム ── */
+.fgroup{margin-bottom:18px}
+.fgroup h3{font-size: 0.875rem; color:var(--pri-d); border-left:3px solid var(--pri); padding-left:8px; margin:0 0 10px}
+/* 見出しの右に操作ボタンを並べる（2026-08-19 指示）。
+   ★h3 を <div> で包んではいけない。編集画面の見出しタブ（buildEditTabs）は
+     .fgroup>h3 を拾って作るので、包んだ瞬間にタブが消える。
+   ★h3 の【中】にも入れてはいけない。タブの文字は h3.textContent から作るので、
+     ボタンの文字（「＋ 経過を追加」）がタブ名に混ざる。
+   兄弟のまま、CSS だけで横に並べる。 */
+.fgroup h3.h3-inline{display:inline-block; vertical-align:middle; margin:0 8px 10px 0}
+.btn.h3-btn{vertical-align:middle; margin:0 0 10px}
+/* 下のボタン群も左右に並べる（2026-08-19 指示）。折り返しても隣とは8px空ける＝誤タップ防止 */
+.row-btns{display:flex; align-items:center; gap:8px; flex-wrap:wrap}
+.row-btns>div:empty{display:none}
+.fgrid{display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:10px}
+.fld{display:flex; flex-direction:column}
+.fld.wide{grid-column:1/-1}
+.fld label{font-size: 0.75rem; color:var(--g7); margin-bottom:3px}
+.fld input,.fld select,.fld textarea{padding:9px 10px; border:1px solid var(--g3); border-radius:8px; width:100%}
+.fld textarea{min-height:72px; resize:vertical}
+/* 「1行に1医院」で入れられる欄（2026-08-19 指示）。医院が2つある方のための2行入力。
+   ★.wide を付けない＝列の幅は他の欄と変わらない。高さだけ増える。
+   ★min-height は textarea の既定(72px)を打ち消す。付け忘れると医療情報の欄だけ縦に伸びる。
+   ★高さは決め打ちしない。長い医院名は1件でも折り返して2行になるため、決め打つと
+     2件目が枠の外に隠れる（実測）。fitLines() が中身に合わせて伸ばし、
+     JSが動かない時も rows="2" で2行ぶんは見える。 */
+/* 支援経過（自由記載）の空欄。書きやすい広さを最初から取る（中身に合わせて伸びる・2026-12-08） */
+.fld textarea.sfree-ta{min-height:240px; line-height:1.6}
+.fld textarea.lines{min-height:0; resize:vertical; line-height:1.5; overflow:hidden}
+.fam-row{display:grid; grid-template-columns:1fr 1fr; gap:6px; border:1px solid var(--g2); border-radius:8px; padding:8px; margin-bottom:8px}
+.fam-row .full{grid-column:1/-1}
+.fam-del{justify-self:end; background:none; border:none; color:var(--ng); font-size: 0.8125rem}
+/* ── 定期薬の入力パネル（2026-10-01 代表承認）──
+   「薬剤情報（定期）」の欄の上に置く。候補とボタンで1行を組み立てて欄へ足すだけで、保存の形
+   （1行1剤の自由文）は変えない。★部品に data-k を付けない（collectForm が保存項目として拾う）。
+   ★選択中のチップは色だけにしない（✓＋太字＋aria-pressed）。タップ領域は44px以上・間隔8px。
+   ★入力欄は16px以上（iPhone で入力時に画面が勝手に拡大しないため）。紙には出さない。 */
+/* --mpk-warn: 注意の文字色。#8a3a00 は --warn-bg(#fff8e1) に対して 7.36:1・白に対して 7.82:1（--warn-tx #e65100 は 3.57:1 で文字には足りない） */
+.mpk{--mpk-warn:#8a3a00; border:1px solid var(--g3); border-radius:8px; padding:10px; margin:0 0 10px; background:var(--g0); min-width:0}
+.mpk-h{font-size:0.875rem; color:var(--pri-d); margin:0 0 8px; font-weight:700}
+.mpk-f{margin-bottom:10px; min-width:0}
+.mpk-lb{display:block; font-size:0.8125rem; color:var(--g7); margin-bottom:4px}
+.mpk-row{display:flex; flex-wrap:wrap; gap:8px; align-items:center}
+/* 1回量・単位は見出しの右に選択肢を並べて上下を詰める（見出しの幅をそろえて左端を合わせる・エラー文は下の行いっぱい・幅が足りない時は選択肢が見出しの下へ回る） */
+.mpk-inline{display:flex; flex-wrap:wrap; align-items:center; column-gap:10px; row-gap:4px}
+.mpk-inline>.mpk-lb{margin:0; flex:0 0 3.5em}
+.mpk-inline>.mpk-row{flex:1 1 12em; min-width:0}
+.mpk-inline>.mpk-err{flex:0 0 100%}
+.mpk input[type=text],.mpk input[type=number],.mpk select{font-size:1rem; min-height:44px; padding:9px 10px;
+  border:1px solid var(--g3); border-radius:8px; background:#fff; color:var(--g9); max-width:100%}
+.mpk input[type=text],.mpk select{width:100%}
+.mpk input[type=number]{width:7em}
+.mpk .chip{min-height:44px; min-width:44px; justify-content:center; font-size:0.9375rem; padding:6px 14px; border-radius:22px}
+.mpk .chip.on{font-weight:700}
+.mpk .chip.on::before{content:"✓"; margin-right:4px}
+.mpk .chip:focus-visible,.mpk-cand button:focus-visible{outline:2px solid var(--pri); outline-offset:2px}
+.mpk-other{display:inline-flex; flex-wrap:wrap; align-items:center; gap:6px; max-width:100%; font-size:0.875rem; color:var(--g7)}
+.mpk-sep{width:1px; align-self:stretch; background:var(--g3)}
+.mpk-cand{display:flex; flex-direction:column; gap:8px; margin-top:8px}
+.mpk-cand:empty{display:none}
+.mpk-cand button{min-height:44px; padding:8px 12px; border:1px solid var(--g3); border-radius:8px; background:#fff;
+  color:var(--g9); font-size:0.9375rem; text-align:left; display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px;
+  overflow-wrap:anywhere; word-break:break-word}
+.mpk-cand .mpk-used{font-size:0.75rem; font-weight:700; color:var(--ok); border:1px solid var(--ok); border-radius:999px; padding:0 7px; white-space:nowrap}
+.mpk-msg{font-size:0.8125rem; color:var(--g7); margin-top:6px; overflow-wrap:anywhere}
+.mpk-msg:empty{display:none}
+.mpk-err{font-size:0.8125rem; color:var(--ng); font-weight:700; margin-top:6px; overflow-wrap:anywhere}
+/* role="alert" の欄は常に置いておく（display:none から出すと読み上げられない環境がある）。空の時は高さ0 */
+.mpk-err:empty{margin:0}
+.mpk-err:not(:empty)::before{content:"⚠ "}
+.mpk-pvnote{font-size:0.8125rem; color:var(--mpk-warn); font-weight:700; margin-top:6px; overflow-wrap:anywhere}
+.mpk-pvnote:empty{display:none}
+.mpk-pv{border:1px dashed var(--g3); border-radius:8px; background:#fff; padding:8px 10px; min-height:44px;
+  font-size:0.9375rem; overflow-wrap:anywhere; word-break:break-word}
+.mpk-pv.none{color:var(--g7); font-size:0.8125rem}
+.mpk-editing{font-size:0.8125rem; color:var(--mpk-warn); background:var(--warn-bg); border-radius:6px; padding:6px 8px; margin-bottom:8px; overflow-wrap:anywhere}
+.mpk-editing[hidden]{display:none}
+.mpk-st{display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:8px}
+.mpk-ls{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px}
+.mpk-ls li{display:flex; flex-wrap:wrap; align-items:center; gap:8px; background:#fff; border:1px solid var(--g2); border-radius:8px; padding:6px 8px}
+.mpk-ls li.on{border-color:var(--warn-tx)}
+.mpk-ls .tx{flex:1 1 12em; min-width:0; font-size:0.9375rem; overflow-wrap:anywhere; word-break:break-word}
+.mpk-ls .tag-ed{font-size:0.75rem; font-weight:700; color:var(--mpk-warn); white-space:nowrap}
+.mpk-ls .bt{display:flex; gap:8px; margin-left:auto}
+.mpk-empty{font-size:0.8125rem; color:var(--g7); margin:0}
+@media print{.mpk{display:none !important}}
+/* ── 定期薬の変更履歴（2026-10-02 管理者指示）。記録はサーバー（gas/master.gs の _mhPush）だけが書く。
+   ★画面だけ＝印刷しない（同日の管理者指示）。詳細画面の「過去の臨時薬」の下に出す。
+   ★追加・変更・中止は色だけでなく文字の札で区別する（色覚に頼らない） ── */
+.sec-medshist .mh-e{padding:6px 0; border-bottom:1px dotted var(--g3)}
+.sec-medshist .mh-e:last-child{border-bottom:none}
+.mh-hd{display:flex; flex-wrap:wrap; gap:2px 10px; align-items:baseline}
+.mh-at{font-weight:700; color:var(--pri-d)}
+.mh-via{font-size:0.8125rem; color:var(--g7)}
+.mh-ls{list-style:none; margin:4px 0 0; padding:0}
+.mh-ls li{display:flex; gap:8px; align-items:baseline; padding:2px 0; min-width:0}
+.mh-ls li>span:last-child{min-width:0; overflow-wrap:anywhere; word-break:break-word}
+.mh-tag{flex:0 0 auto; font-size:0.75rem; font-weight:700; border:1px solid currentColor; border-radius:999px; padding:0 7px; white-space:nowrap; background:#fff}
+.mh-tag.add{color:var(--ok)}
+.mh-tag.chg{color:#8a3a00}
+.mh-tag.del{color:var(--ng)}
+.mh-from{color:var(--g7)}
+.mh-prev{margin-top:4px}
+.mh-prev summary{cursor:pointer; padding:12px 0; line-height:20px; font-size:0.8125rem; color:var(--g7)}
+.mh-prev summary:focus-visible{outline:2px solid var(--pri); outline-offset:2px}
+@media print{.sec-medshist{display:none !important}}
+/* ── 薬情の反映記録（30日）（2026-10-24 代表者の決定）。記録はサーバー（gas/med-cand.gs）だけが書く。
+   ★事務所PCだけ・画面だけ＝印刷しない。詳細画面の「定期薬の変更履歴」の下に出す ── */
+.sec-yjlog .yjl-e{border-bottom:1px dotted var(--g3)}
+.sec-yjlog .yjl-e:last-child{border-bottom:none}
+.yjl-e summary{cursor:pointer; padding:12px 0; line-height:20px; display:flex; flex-wrap:wrap; gap:2px 10px; align-items:baseline}
+.yjl-e summary:focus-visible{outline:2px solid var(--pri); outline-offset:2px}
+.yjl-lbl{font-size:0.8125rem; font-weight:700; color:var(--g7); margin:6px 0 2px}
+.yjl-pre{margin:0 0 4px; white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word; font:inherit; font-size:0.875rem}
+@media print{.sec-yjlog,.yjl-slot{display:none !important}}
+/* ── 薬情の反映の見直し（2026-11-11 代表者の決定）。詳細画面の「薬剤情報」の欄の頭に出す印と、管理者の一覧。
+   ★事務所PCだけ・画面だけ＝印刷しない。印は黄色の地に⚠の文字（色だけで伝えない）・文字は地との差 7:1 以上（--g9） ── */
+.yr-box{border:2px solid var(--warn-tx); background:var(--warn-bg); border-radius:8px; padding:8px 12px; margin:6px 8px}
+.yr-mark+.yr-mark{border-top:1px dotted var(--warn-tx); margin-top:6px; padding-top:6px}
+.yr-t{font-weight:700; color:var(--g9); overflow-wrap:anywhere}
+.yr-g,.yr-u{font-size:0.875rem; color:var(--g9); overflow-wrap:anywhere}
+.yr-acts{display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:6px}
+.yr-msg{font-size:0.875rem; color:var(--g9); font-weight:700}
+.yr-tbl{width:100%; border-collapse:collapse; font-size:0.875rem}
+.yr-tbl th,.yr-tbl td{border-bottom:1px solid var(--g3); padding:6px 8px; text-align:left; vertical-align:top; overflow-wrap:anywhere}
+.yr-tbl th{background:var(--g1); color:var(--g9)}
+.yr-sec{margin:12px 0 4px; font-size:1rem}
+.yr-note{font-size:0.875rem; color:var(--g9); margin:4px 0 8px}
+.yr-wrap{overflow-x:auto}
+/* 期限切れ（反映から7日を過ぎて見直されていない・2026-11-13 代表者の決定）。札は白地に --ng（約 5.6:1）・色だけに頼らず「期限切れ」の語で書く */
+.yr-mark.yr-over{border-left:4px solid var(--ng); padding-left:8px}
+.yr-tag{display:inline-block; background:var(--ng); color:#fff; border-radius:4px; padding:0 6px; font-weight:700}
+.yr-tbl tr.yr-over td{background:var(--ng-l)}
+.yr-over-n{color:var(--ng)}
+@media print{.yr-slot,#mYjRev{display:none !important}}
+/* ── 担当者会議（2026-10-25 本人指示）。詳細画面の「意向・人生会議（ACP）」の直後に、担当者会議のページへのリンクだけを置く。
+   ★事務所PCだけ・画面だけ＝印刷しない（PRINT_SECS に入れない・data-k を付けない） ── */
+@media print{.sec-cmeet{display:none !important}}
+@media print{.sec-hvisit{display:none !important}}
+/* ── 薬の変更候補（2026-10-06 代表者の決定・案B）。管理者だけ・画面だけ（印刷しない）。既存の .modal には触れない ──
+   ★追加・変更・中止は変更履歴と同じ文字の札（.mh-tag）で示す。注意は黄色＋⚠の文字（色だけで伝えない） */
+.mc-bar{display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; margin:0 0 8px}
+.mc-open{min-height:44px; padding:0 16px; border:1px solid var(--warn-tx); border-radius:999px; background:var(--warn-bg);
+  color:#8a3a00; font-weight:700; font-size:0.875rem; cursor:pointer}
+.mc-open:disabled{cursor:default; opacity:.7}
+.mc-open:focus-visible,.mc-item:focus-visible{outline:2px solid var(--pri); outline-offset:2px}
+.mc-note{font-size:0.8125rem; color:var(--g9)}
+.mc-dmark{display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; margin:6px 0; padding:6px 10px;
+  border:1px solid var(--warn-tx); border-radius:8px; background:var(--warn-bg); color:#8a3a00; font-weight:700; font-size:0.875rem}
+.mc-dmark:empty{display:none}
+#mMedCand .box{max-width:1100px; width:96vw; max-height:92vh; padding:14px; display:flex; flex-direction:column}
+#mMedCandH:focus{outline:none}
+.mc-body{flex:1 1 auto; min-height:0; display:grid; grid-template-columns:minmax(220px,320px) 1fr; gap:12px}
+.mc-listbox,.mc-work{overflow:auto; min-height:0; border:1px solid var(--g2); border-radius:8px; padding:8px}
+.mc-item{display:block; width:100%; text-align:start; border:1px solid var(--g3); border-radius:8px; background:#fff;
+  padding:8px 10px; margin:0 0 6px; cursor:pointer; font:inherit; color:var(--g9); min-height:44px}
+.mc-item.on{border-color:var(--pri); background:var(--pri-l)}
+.mc-ih{display:block; font-weight:700; font-size:0.8125rem; color:var(--pri-d)}
+.mc-it{display:block; font-size:0.8125rem; line-height:1.5; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden}
+.mc-redo{display:block; font-size:0.75rem; color:#8a3a00; font-weight:700}
+.mc-empty,.mc-sub,.mc-filter{font-size:0.8125rem; color:var(--g7); margin:4px 0 8px; line-height:1.6}
+.mc-lbl{display:block; font-size:0.75rem; font-weight:700; color:var(--g7); margin:0 0 4px}
+.mc-src{margin:0 0 10px}
+.mc-txt{white-space:pre-wrap; overflow-wrap:anywhere; font-size:0.875rem; line-height:1.6; background:var(--g0); border-radius:6px; padding:8px}
+.mc-cols{display:grid; grid-template-columns:1fr 1fr; gap:10px}
+.mc-pre{margin:0; white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; font-size:0.8125rem; line-height:1.6;
+  background:var(--g0); border:1px solid var(--g2); border-radius:6px; padding:8px; min-height:160px}
+.mc-ta{width:100%; box-sizing:border-box; min-height:160px; font:inherit; font-size:0.8125rem; line-height:1.6; padding:8px;
+  border:1px solid var(--g3); border-radius:6px; resize:vertical}
+.mc-ai{font-size:0.8125rem; line-height:1.6; margin:10px 0 0; padding:8px 10px; background:var(--pri-l); border-radius:6px}
+.mc-uns{margin:4px 0 0; padding-inline-start:1.2em}
+.mc-diff{margin:10px 0 0; font-size:0.8125rem}
+.mc-warn{background:var(--warn-bg); border:1px solid var(--warn-tx); border-radius:6px; color:#8a3a00; font-weight:700;
+  font-size:0.8125rem; padding:6px 10px; margin:8px 0 0}
+.mc-dec{display:flex; flex-wrap:wrap; gap:6px 8px; align-items:center; margin:12px 0 0}
+.mc-dec .mc-lbl{margin:0; flex-basis:100%}
+.mc-dec select,.mc-dec input{min-height:44px; font:inherit; font-size:0.875rem; border:1px solid var(--g3); border-radius:6px; padding:0 8px}
+.mc-dec input{flex:1 1 200px}
+.mc-foot{display:flex; gap:8px; align-items:center; justify-content:flex-end; padding-top:10px; flex-wrap:wrap}
+.mc-foot .grow{flex:1; font-size:0.8125rem; color:var(--g9); min-width:200px}
+.mc-ack{display:flex; margin:6px 0 0; font-weight:700; color:#8a3a00; white-space:normal}
+.mc-bulkbar{display:flex; gap:8px; flex-wrap:wrap; margin:0 0 6px}
+.mc-bulkls{border:1px solid var(--g2); border-radius:8px; padding:4px 8px; max-height:40vh; overflow:auto}
+.mc-bulkit{display:flex; align-items:flex-start; white-space:normal; font-size:0.8125rem; line-height:1.5; padding:6px 0; border-bottom:1px dotted var(--g3)}
+.mc-bulkit input{margin-top:2px; flex:0 0 auto}
+.mc-bulkit span{overflow-wrap:anywhere}
+.mc-head{display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap}
+@media (max-width:700px){ .mc-body{grid-template-columns:1fr} .mc-cols{grid-template-columns:1fr} }
+@media print{ .mc-bar,.mc-dmark,#mMedCand{display:none !important} }
+/* ── 薬情の取り込み（2026-10-22 代表者の決定）。管理者だけ・画面だけ（印刷しない）。既存の .modal・.mc-* の見た目には触れない ──
+   ★確かめる行は黄色の地＋⚠の文字（色だけで伝えない）。反映できない理由は赤枠の文で出す */
+#yjOpen[hidden]{display:none !important}
+#mYakujo .box{max-width:1320px; width:97vw; max-height:94vh; padding:14px; display:flex; flex-direction:column}
+#mYakujoH:focus{outline:none}
+.yj-body{flex:1 1 auto; min-height:0; overflow:auto; font-size:0.9375rem; line-height:1.6}
+.yj-lead{margin:0 0 10px; color:var(--g9)}
+.yj-sub{font-size:0.875rem; color:var(--g7)}
+.yj-ok{color:var(--ok); font-weight:700}
+.yj-warn{color:#8a3a00; font-weight:700}
+.yj-stop{margin:8px 0; padding:8px 10px; border:1px solid var(--ng); border-radius:6px; background:var(--ng-l); color:var(--ng); font-weight:700}
+.yj-file{display:inline-flex; align-items:center; gap:10px; min-height:44px; padding:6px 16px; border:1px solid var(--pri); border-radius:10px;
+  background:var(--pri-l); color:var(--pri-d); font-weight:700; cursor:pointer}
+.yj-file input{font:inherit; max-width:100%}
+.yj-file:focus-within{outline:2px solid var(--pri); outline-offset:2px}
+.yj-arow{display:grid; grid-template-columns:150px 1fr; gap:12px; border:1px solid var(--g2); border-radius:8px; padding:10px; margin:0 0 8px; background:#fff}
+.yj-arow.out{background:var(--g0)}
+.yj-outtag{grid-column:1 / -1; justify-self:start; font-size:0.875rem; font-weight:700; color:var(--g9); border:1px solid var(--g3); border-radius:999px; padding:0 10px; background:#fff}
+#yjOpen{min-height:44px}
+.yj-thumb img{display:block; max-width:150px; max-height:200px; border:1px solid var(--g2); border-radius:4px}
+.yj-ainfo>div{margin:2px 0}
+.yj-zoomw{margin:6px 0}
+.yj-zoom{display:block; width:100%; max-width:320px; height:auto; border:1px solid var(--g2); border-radius:4px; background:#fff}
+.yj-zoom .yj-box{fill:none; stroke:var(--warn-tx); stroke-width:2; vector-effect:non-scaling-stroke}
+.yj-lbl{display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:6px 0 0; font-weight:700}
+.yj-lbl select,.yj-tbl select{min-height:44px; font:inherit; font-size:0.9375rem; padding:0 8px; border:1px solid var(--g3); border-radius:6px; background:#fff; max-width:100%}
+.yj-chk{display:flex; gap:8px; align-items:center; min-height:44px; cursor:pointer}
+.yj-chk input{width:20px; height:20px; flex:0 0 auto}
+.yj-skip{margin:8px 0}
+.yj-skip summary{cursor:pointer; min-height:44px; line-height:44px}
+.yj-actions{display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; margin:12px 0 4px}
+/* 受診の結果の薬（2026-12-05）: 今の定期薬と直し案を左右に。狭い幅では縦に */
+.hvm-cols{display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:10px 0}
+.hvm-cols textarea{width:100%; box-sizing:border-box; font-size:1rem}
+.hvm-alert{margin:10px 0; padding:8px 10px; border:1px solid #c8a96a; border-radius:6px; background:#fffaf0}
+.hvm-al-h{margin:0 0 4px}
+.hvm-al-list{margin:4px 0; padding-left:1.2em}
+.hvm-al-list li{margin:4px 0}
+.hvm-al-all summary{min-height:44px; display:flex; align-items:center; cursor:pointer; font-weight:700}
+.hvm-al-k{display:inline-block; padding:0 6px; border:1px solid #8a3a00; border-radius:4px; color:#8a3a00; font-weight:700; font-size:.85em}
+.hvm-al-src{color:#4a4a4a; font-size:.85em}
+.hvm-skip{margin-top:12px; border-top:1px solid var(--g3); padding-top:8px}
+/* 家族構成図からの直しの候補（rm-genofam.js・本人指示 2026-12-12） */
+.gfm-row{display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; justify-content:space-between; border:1px solid var(--g2); border-radius:8px; padding:8px 10px; margin:0 0 6px}
+.gfm-row .btn{min-height:44px}
+.gfm-item{border:1px solid var(--g2); border-radius:8px; padding:6px 12px 8px; margin:0 0 10px}
+.gfm-chk{display:inline-flex; align-items:center; gap:8px; min-height:44px; font-weight:700; cursor:pointer}
+.gfm-chk input{width:20px; height:20px}
+.gfm-diffs{list-style:none; margin:0; padding:0}
+.gfm-diffs li{padding:3px 0; overflow-wrap:anywhere}
+.gfm-f{display:inline-block; min-width:6.5em; font-weight:700}
+.gfm-why{font-size:0.875rem; color:var(--g9); background:#fff4e5; border-left:4px solid #8a3a00; padding:4px 8px; margin:6px 0 0}
+@media (max-width:700px){.hvm-cols{grid-template-columns:1fr}}
+.yj-actions .btn{min-height:44px}
+.yj-queue .yj-qrow{display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; justify-content:space-between; border:1px solid var(--g2); border-radius:8px; padding:8px 10px; margin:0 0 6px}
+.yj-work{display:grid; grid-template-columns:minmax(260px,40%) 1fr; gap:14px; align-items:start}
+.yj-pages{position:sticky; top:0; max-height:84vh; overflow:auto; border:1px solid var(--g2); border-radius:8px; padding:6px; background:var(--g0)}
+.yj-pno{font-size:0.875rem; font-weight:700; color:var(--g7); margin:4px 0}
+.yj-psvg{display:block; width:100%; height:auto; margin:0 0 8px; background:#fff}
+.yj-psvg .yj-box{fill:var(--warn-bg); fill-opacity:.35; stroke:var(--warn-tx); stroke-width:3; vector-effect:non-scaling-stroke}
+.yj-h3{margin:0 0 8px; font-size:1rem}
+.yj-meta{border:1px solid var(--g2); border-radius:8px; padding:8px 10px; margin:0 0 10px}
+.yj-tblw{overflow-x:auto}
+.yj-tbl{width:100%; border-collapse:collapse}
+.yj-tbl th,.yj-tbl td{border:1px solid var(--g2); padding:6px 8px; vertical-align:top; text-align:start; overflow-wrap:anywhere}
+.yj-tbl th{background:var(--g0); font-size:0.875rem}
+.yj-r.need{background:var(--warn-bg)}
+.yj-src,.yj-cur{min-width:120px}
+.yj-line{width:100%; box-sizing:border-box; min-height:44px; font:inherit; font-size:0.9375rem; line-height:1.5; padding:4px 8px; border:1px solid var(--g3); border-radius:6px; resize:vertical}
+.yj-tbl th:nth-child(1){width:7em}
+.yj-tbl th:nth-child(4){width:30%}
+.yj-tbl th:nth-child(5){width:11em}
+.yj-w{margin-top:6px; color:#8a3a00; font-size:0.875rem}
+.yj-after{margin:12px 0 0}
+.yj-met{margin:0 0 8px; font-size:0.875rem; color:var(--g7)}
+.yj-macs div{overflow-wrap:anywhere}
+/* 手で入れる印（2026-12-06 本人指示）。文字と ✍ で伝える（色だけにしない）・画面だけ（#mYakujo ごと印刷しない） */
+.yj-handtag{display:inline-block; margin:2px 0; padding:0 10px; border:1px solid var(--warn-tx); border-radius:999px; background:var(--warn-bg); color:#8a3a00; font-size:0.875rem; font-weight:700}
+.yj-hand{border:2px solid var(--warn-tx); border-radius:8px; padding:8px 10px; margin:0 0 10px; background:var(--warn-bg)}
+.yj-handh{margin:0 0 4px; font-size:1rem; color:#8a3a00}
+.yj-handl{display:block; margin:6px 0 4px; font-weight:700}
+.yj-typed{min-height:8em; font-size:1rem; background:#fff}
+.yj-met-warn{margin:0 0 10px; padding:8px 10px; border:1px solid var(--warn-tx); border-radius:8px; background:var(--warn-bg); color:var(--mpk-warn,#8a3a00); font-size:0.875rem; font-weight:700; overflow-wrap:anywhere}
+/* まとめて反映（2026-11-04）。違いの一覧は文字で出す（色だけで伝えない） */
+.yj-bulk{border:2px solid var(--pri); border-radius:10px; padding:10px 12px; margin:0 0 14px; background:var(--pri-l)}
+.yj-brow{border:1px solid var(--g2); border-radius:8px; padding:6px 10px; margin:0 0 6px; background:#fff}
+.yj-blist{margin:2px 0 4px; padding-left:1.4em; overflow-wrap:anywhere}
+.yj-blist li{margin:2px 0}
+@media (max-width:900px){ .yj-work{grid-template-columns:1fr} .yj-pages{position:static; max-height:none} .yj-arow{grid-template-columns:1fr} }
+@media print{ #mYakujo,#yjOpen{display:none !important} }
+/* 薬情・お薬シールの写真を入れる帯（2026-10-23 代表者の決定）。詳細画面の「薬剤情報」の欄の上。
+   管理者が事務所の Mac の Chrome で開いている時だけ中身が入る（ほかでは空＝出さない）。画面だけ（印刷しない） */
+.yjp-bar{display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; margin:6px 0; padding:8px 12px;
+  border:2px dashed var(--pri); border-radius:10px; background:var(--pri-l); color:var(--g9); font-size:0.9375rem}
+.yjp-bar:empty{display:none}
+.yjp-bar.yjp-over{background:#d6e4fd; border-style:solid}   /* ドラッグ中だけの色（--pri-l より一段濃い・案内の文字との比 4.5 以上を実測） */
+.yjp-t{font-weight:700; color:var(--pri-d)}
+.yjp-bar .btn{min-height:44px}
+.yjp-bar .yj-file{position:relative; background:#fff}
+.yjp-bar .yj-file input{position:absolute; width:1px; height:1px; opacity:0; overflow:hidden}
+.yjp-hint{color:var(--g7)}
+.yjp-again{background:none; border:none; padding:0 4px; min-height:44px; color:var(--pri-d); text-decoration:underline; font:inherit; cursor:pointer}
+.yjp-again:focus-visible{outline:2px solid var(--pri); outline-offset:2px}
+.yjp-msg{flex-basis:100%; font-weight:700}
+.yjp-msg:empty{display:none}
+@media print{ .yjp-bar{display:none !important} }
+
+/* ── ボトムナビ ── */
+.bnav{position:fixed; bottom:0; left:0; right:0; background:#fff; border-top:1px solid var(--g2);
+  display:flex; z-index:50; box-shadow:0 -1px 2px rgba(0,0,0,.06),0 -1px 3px rgba(0,0,0,.1)}
+.bnav button{flex:1; border:none; background:none; padding:8px 4px; font-size: 0.6875rem; color:var(--g6);
+  display:flex; flex-direction:column; align-items:center; gap:2px; min-height:56px; justify-content:center}
+.bnav button.on{color:var(--pri)} .bnav button .ic{font-size: 1.25rem}
+
+/* ── トースト ── */
+#toast{position:fixed; bottom:80px; left:50%; transform:translateX(-50%) translateY(20px);
+  background:var(--g9); color:#fff; padding:10px 18px; border-radius:22px; font-size: 0.875rem; z-index:200;
+  opacity:0; transition:.25s; pointer-events:none; max-width:90%; text-align:center}
+#toast.on{opacity:1; transform:translateX(-50%) translateY(0)}
+
+/* ── モーダル ── */
+.modal{position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:150; display:none; align-items:center; justify-content:center; padding:16px}
+.modal.on{display:flex}
+.modal .box{background:#fff; border-radius:var(--r); max-width:520px; width:100%; max-height:88vh; overflow:auto; padding:18px}
+/* 氏名を直す時の2段階目。一括編集モーダル（z-index:150）の【上】に重ねる */
+#mNameWarn{z-index:160}
+#mNameWarn .box{max-width:640px}
+/* 端末用途のブロック表示は、氏名の確認窓（160）より【上】に出す（2026-10-01）。別のタブで現場用へ
+   切り替わった時に確認窓が開いていても、その上から一括保存を押せないようにする。トースト（200）よりは下 */
+#deviceBlock{z-index:170}
+.nw-body{font-size:0.875rem; line-height:1.75; color:var(--g9); max-height:58vh; overflow:auto}
+.nw-body p{margin:0 0 10px}
+.nw-body ol{margin:6px 0 10px; padding-inline-start:1.4em}
+.nw-body li{margin-bottom:8px}
+.nw-body .muted{color:var(--g7); font-size:0.8125rem}
+.nw-names{background:var(--g1); border-radius:8px; padding:8px 12px; margin:0 0 12px; font-weight:600}
+.nw-danger{background:var(--warn-bg); border:1px solid var(--warn-tx); border-radius:8px;
+  padding:10px 12px; margin:0 0 12px}
+.modal h2{font-size: 1rem; margin:0 0 12px}
+/* ── 一括編集（2026-08-08 追加。既存の .modal / .fld には一切触れない） ── */
+#mBulk .box{max-width:1500px; width:98vw; max-height:92vh; padding:12px; display:flex; flex-direction:column}
+.bulk-open{padding:9px 14px; border:1px solid var(--pri); border-radius:10px; background:var(--pri-l);
+  color:var(--pri-d); font-size: 0.8125rem; font-weight:700; white-space:nowrap; min-height:40px}
+.bulk-open:hover{background:#fff}
+.bulk-open:focus-visible{outline:2px solid var(--pri); outline-offset:2px}
+@media print{.bulk-open{display:none !important}}
+.bulk-tabs{display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px}
+.bulk-tools{display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:8px}
+.bulk-tools input[type=search]{flex:1; min-width:180px; padding:8px 10px; border:1px solid var(--g3); border-radius:8px}
+.bulk-tools label{display:flex; align-items:center; gap:5px; font-size: 0.8125rem; color:var(--g7); white-space:nowrap}
+.bulk-scroll{flex:1 1 auto; overflow:auto; border:1px solid var(--g2); border-radius:8px; min-height:200px}
+.bulk-tbl{border-collapse:separate; border-spacing:0; font-size: 0.8125rem; white-space:nowrap}
+.bulk-tbl th,.bulk-tbl td{border-bottom:1px solid var(--g2); border-right:1px solid var(--g2); padding:0}
+.bulk-tbl thead th{position:sticky; top:0; z-index:3; background:var(--g1); padding:7px 8px;
+  font-size: 0.75rem; text-align:start; font-weight:700; color:var(--g9)}
+/* 氏名列は横スクロールしても残す。★背景色は必須（無いと下の行が透ける）
+   ★2026-09-02: 氏名も直せるようにしたので入力欄が入る。padding は input 側が持つ
+     （他のセルと同じ作法）。★これで thead 側の padding も消えるため下で入れ直す。
+     幅は 132→150px（入力欄に余裕を持たせる）。★居室列の left も同じだけずらすこと
+     （ずらさないと sticky の2列が重なって氏名が読めなくなる） */
+.bulk-tbl .bk-name{position:sticky; left:0; z-index:2; background:#fff; padding:0;
+  min-width:150px; max-width:150px}
+.bulk-tbl .bk-name input{font-weight:700; min-width:0}
+.bulk-tbl thead .bk-name{z-index:4; background:var(--g1); padding:7px 8px}
+.bulk-tbl .bk-room{position:sticky; left:150px; z-index:2; background:#fff; min-width:74px}
+.bulk-tbl thead .bk-room{z-index:4; background:var(--g1)}
+.bulk-tbl input,.bulk-tbl select{width:100%; min-width:92px; border:none; background:transparent;
+  padding:8px; font-size: 0.8125rem; font-family:inherit; color:var(--g9)}
+.bulk-tbl input:focus,.bulk-tbl select:focus{outline:2px solid var(--pri); outline-offset:-2px; background:#fff}
+.bulk-tbl td.dirty{background:var(--warn-bg)}
+/* ═══ 入居者居室一覧（部屋番号割当表）2026-09-08 管理者指示 ═══
+   原本は手描き寄りの単純な間取り図。罫線は細い実線1本、文字は黒、塗りなし。
+   ★文字サイズは1箇所（--rpfs）で持ち、roomFontPx_ が間取りの比と氏名の字数から計算で決める（文字の幅は測らない・2026-10-23）。 */
+/* ★文字の大きさは【紙の幅に対する割合】で持つ。px で固定すると、採寸は紙幅(1047px)で
+   行うのに画面は器の幅(実測933px)なので、画面でだけ文字がセルからはみ出して切れる
+   （実測で8セル）。1cqw＝この紙の幅の1% なので、画面でも紙でも見た目の比率が変わらない。
+   ★cqw を解さない古い端末には px の既定値が残る（図は出る。大きさだけ固定）。 */
+.rp-sheet{--rpk:1.30; --rpfs:13px; --rpbd:1px solid #000}
+@supports (width:1cqw){
+  .rp-sheet{container-type:inline-size; --rpfs:calc(var(--rpk)*1cqw)}
+}
+/* 表題。原本は1階が左寄せ・2階が中央（そのまま模倣する） */
+.rp-hd{text-align:center; font-size:calc(var(--rpfs)*1.5); font-weight:600; margin:0 0 calc(var(--rpfs)*1.4)}
+.rp-hd-l{text-align:left; padding-left:calc(var(--rpfs)*0.6)}
+.rp-body{position:relative}
+/* ★方位（東・西と矢印）は 2026-09-08 管理者指示で削除した。
+   図の余白に絶対配置していたぶんの上下の余白も要らない。 */
+/* ★高さは【縦横比】で持つ。grid-template-rows の fr は、器の高さが決まっていないと
+   比率にならず中身の高さで決まる（実測: 紙の高さ718pxに対し図が432pxしか使えなかった）。
+   採寸が紙の寸法から比を計算して aspect-ratio に入れるので、画面でも紙でも形が変わらない。 */
+.rp-grid{display:grid; width:100%; font-size:var(--rpfs); line-height:1.25}
+.rp-cell{border:var(--rpbd); display:flex; flex-direction:column; justify-content:center;
+  align-items:center; text-align:center; padding:2px 1px; min-width:0; overflow:hidden}
+/* 辺を選ぶ箱（厨房のL字など）。既定の四方を消してから指定の辺だけ引く */
+.rp-cell.rp-nb{border:0}
+.rp-cell.rp-nb.rp-l{border-left:var(--rpbd)}
+.rp-cell.rp-nb.rp-t{border-top:var(--rpbd)}
+.rp-cell.rp-nb.rp-r{border-right:var(--rpbd)}
+.rp-cell.rp-nb.rp-b{border-bottom:var(--rpbd)}
+/* 居室は「番号（上）」と「氏名（中央）」。氏名の位置は 2026-09-08 管理者指示。
+   番号は絶対配置で上に固定し、氏名はマスの中央に置く（互いの位置に影響しない）。 */
+.rp-room{position:relative; justify-content:center; padding:1px}
+.rp-no{position:absolute; top:calc(var(--rpfs)*0.30); left:0; right:0; text-align:center;
+  font-size:calc(var(--rpfs)*1.0)}
+/* ★氏名は【1行】。原本も全員1行で、折り返すとセルが縦に伸びて図の形が崩れる。
+   いちばん長い氏名が1行に入る大きさを、roomFontPx_ が字数から計算で決める（全体で1つの大きさ）。
+   ★ここの padding・罫線・番号の位置（top 0.30・行の高さ 1.25）を変えたら、roomFontPx_ の数（-4・-6・3.1・1.25）も直す
+     （check/unit/master_room_fit_test.js が両方を照らし合わせる） */
+.rp-nm{font-size:calc(var(--rpfs)*1.0); white-space:nowrap}
+.rp-lb{font-size:calc(var(--rpfs)*1.0)}
+/* 同じ居室に2名以上。画面だけで知らせ、紙は原本どおり（色を足さない） */
+.rp-room.rp-dup .rp-nm{color:var(--warn-tx)}
+@media print{ .rp-room.rp-dup .rp-nm{color:#000} }
+/* 2枚の紙にする（1階／2階）。最後の1枚のあとで改ページしない */
+@media print{
+  body.room-on .rp-sheet{break-after:page; page-break-after:always}
+  body.room-on .rp-sheet:last-of-type{break-after:auto; page-break-after:auto}
+}
+/* 値に改行が入りうる列（医療機関の4つ）。input だと往復で改行が落ちるので textarea にする。
+   ★表の行が高くならないよう1行ぶんに抑え、必要な人だけ縦に広げられるようにする。 */
+.bulk-tbl textarea.bk-lines{width:100%; min-height:0; height:34px; padding:6px 8px; border:none;
+  font:inherit; line-height:1.3; resize:vertical; background:transparent; overflow:auto}
+/* 枠に入りきらない家族が居ることの表示（読み取り専用） */
+.bulk-tbl .bk-note{display:block; padding:6px 8px; color:var(--g7); cursor:help; white-space:nowrap}
+.bulk-tbl .bk-note-0{color:var(--g5); cursor:default}
+/* 家族の形が壊れていて読めなかった行の、家族の枠。入力欄そのものを出さない
+   （空欄の入力欄を出すと、1つ直した瞬間に読めなかった元データを空で上書きする）。 */
+.bulk-tbl .bk-lock{display:block; padding:6px 8px; color:var(--g7); background:var(--warn-bg); cursor:help}
+/* ★入力できる欄になったので --g6（≒3.5:1）では足りない。--g7（≒5.9:1）で AA を満たす */
+.bulk-tbl tr.bulk-out .bk-name,.bulk-tbl tr.bulk-out .bk-name input{color:var(--g7)}
+/* ★入力欄が幅いっぱいなので、⚠ を文字の後ろに置くと押し出される。角に重ねる
+   （セルは position:sticky＝位置の基準になっている）。理由は title にも出している */
+.bulk-tbl tr.bulk-broken .bk-name::after{content:'⚠'; color:var(--ng); position:absolute;
+  right:2px; top:0; font-size:0.6875rem; line-height:1.4; pointer-events:none}
+.bulk-tbl tr.bulk-hide{display:none}
+.bulk-foot{flex:0 0 auto; display:flex; gap:8px; align-items:center; justify-content:flex-end;
+  padding-top:10px; flex-wrap:wrap}
+.bulk-foot .grow{flex:1; font-size: 0.8125rem; color:var(--g7)}
+.bulk-note{font-size: 0.75rem; color:var(--g7); margin:0 0 8px; line-height:1.6}
+/* ── 与薬チェック（care-log）へ服薬の時間帯を送る小窓（2026-09-27 追加。既存の .modal には触れない） ──
+   ★読み取れない行は【黄色＋⚠と件数の文字】の両方で示す（色だけで伝えない）。差分も「● 変更あり」の文字で出す */
+#mMedSlots .box{max-width:1100px; width:96vw; max-height:92vh; padding:14px; display:flex; flex-direction:column}
+#mMedSlotsH:focus{outline:none}   /* 開いた時に読み上げの起点として見出しへ移すだけ（操作部品ではない） */
+.ms-lead{font-size: 0.8125rem; color:var(--g7); margin:0 0 8px; line-height:1.6}
+.ms-auth{font-size: 0.8125rem; border-radius:8px; padding:8px 12px; margin:0 0 8px; background:var(--g1);
+  color:var(--g9); line-height:1.6}
+.ms-auth.ng{background:var(--warn-bg); border:1px solid var(--warn-tx)}
+.ms-auth a{color:var(--pri-d); font-weight:700; display:inline-flex; align-items:center; min-height:44px}
+.ms-sum{font-size: 0.8125rem; color:var(--g7); margin:0 0 6px}
+.ms-scroll{flex:1 1 auto; overflow:auto; border:1px solid var(--g2); border-radius:8px; min-height:160px}
+.ms-tbl{border-collapse:separate; border-spacing:0; width:100%; font-size: 0.8125rem}
+.ms-tbl th,.ms-tbl td{border-bottom:1px solid var(--g2); padding:4px 8px; text-align:start; vertical-align:top}
+.ms-tbl thead th{position:sticky; top:0; z-index:1; background:var(--g1); font-size: 0.75rem; font-weight:700; white-space:nowrap}
+.ms-tbl td.ms-nm{font-weight:700; white-space:nowrap}
+.ms-ck{display:inline-flex; align-items:center; gap:4px; min-height:44px; min-width:44px; padding:0 8px 0 2px;
+  cursor:pointer; white-space:nowrap}
+.ms-ck input{width:20px; height:20px; margin:0}
+.ms-tbl tr.ms-unk td{background:var(--warn-bg)}
+.ms-unkmark{font-weight:700; white-space:nowrap}
+.ms-unkl{margin:2px 0 0; padding-inline-start:1.2em}
+.ms-df.diff{color:var(--pri-d); font-weight:700}
+.ms-drop{color:var(--ng); font-weight:700; white-space:nowrap}
+.ms-hold{color:var(--g9); font-weight:700; white-space:nowrap}
+.ms-okd{display:flex; font-weight:700}
+.ms-foot{flex:0 0 auto; display:flex; gap:8px; align-items:center; justify-content:flex-end; padding-top:10px; flex-wrap:wrap}
+.ms-foot .grow{flex:1; font-size: 0.8125rem; color:var(--g9); min-width:200px; white-space:pre-line}
+@media print{ #histMedSlots{display:none !important} }
+.applead{font-size: 0.75rem; color:var(--g7); margin:0 0 12px; line-height:1.6}
+.applist{display:grid; gap:8px}
+.applist a{display:flex; align-items:center; gap:10px; min-height:52px; padding:10px 14px;
+  border:1px solid var(--g2); border-radius:10px; background:#fff; color:var(--g9);
+  text-decoration:none; font-size: 0.875rem; font-weight:700}
+.applist a:hover{border-color:var(--pri); background:var(--pri-l)}
+.applist a:focus-visible{outline:2px solid var(--pri); outline-offset:2px}
+.applist .ai{font-size: 1.25rem; line-height:1; flex:0 0 auto}
+.applist .at{display:flex; flex-direction:column; gap:2px; min-width:0}
+.applist .ad{font-size: 0.6875rem; font-weight:400; color:var(--g7); line-height:1.4}
+.muted{color:var(--g6); font-size: 0.75rem}
+
+/* ── 誕生日一覧 ── */
+.bday-bar{display:flex; align-items:center; gap:8px; margin:8px 0; flex-wrap:wrap}
+.bday-bar button{min-height:44px; min-width:44px; padding:6px 12px; border:1px solid var(--g3);
+  border-radius:8px; background:#fff; color:var(--g9); font-size: 0.875rem; cursor:pointer}
+.bday-bar button:focus-visible{outline:2px solid var(--pri); outline-offset:1px}
+/* 年度の端。無効だと分かる見た目にする（押しても無反応、の理由が見えないのを防ぐ） */
+.bday-bar button:disabled{opacity:.45; cursor:default; background:var(--g1)}
+.bday-bar #bdayFY{font-size: 0.9375rem; font-weight:700; min-width:6em; text-align:center}
+.bday-bar .btn-print{margin-left:auto; background:var(--pri); color:#fff; border-color:var(--pri)}
+.bday-sheet{background:#fff; padding:6px 4px}
+.bday-hd{text-align:center; margin-bottom:6px}
+.bday-hd .bt1{font-size:var(--bhd1,26px); font-weight:700; letter-spacing:.08em; line-height:1.2}
+.bday-hd .bt2{font-size:var(--bhd2,17px); font-weight:700; margin-top:2px; line-height:1.2}
+/* ★表は「内容ぴったりの幅」にする（table-layout:auto ＋ width:auto）。
+   横幅を100%にすると氏名欄だけが間延びし、その分だけ文字を小さくせざるを得ない。
+   幅を content に寄せた分、文字サイズを大きくして用紙を縦に使い切る（fitBdaySheet）。 */
+/* ★align-items:stretch で左右の列を同じ高さにし、低い方の表を伸ばして下端を揃える。
+   誕生日順の表は月の区切り(2px)が入るぶん、同じ行数でも年齢順の表より数px高くなるため
+   （27名・10か月グループで9px）、揃えないと紙の上で下端がずれる。 */
+.bday-2col{display:grid; grid-template-columns:auto auto; gap:10px;
+  justify-content:center; align-items:stretch}
+.bcol{display:flex; flex-direction:column; align-items:center}
+/* 伸ばすだけ・絶対に縮めない（shrink=0）。縮む方向に倒れると紙の上で表が潰れて読めなくなる */
+.bcol .btbl{flex:1 0 auto}
+/* ★画面では中央に置く。ただし素の center は不可。
+   表は内容幅なので狭い端末では確実に溢れ、素の center だと左へはみ出した分
+   （No.・誕生月の列）がスクロールで到達できなくなるため。
+   safe center は「収まる時は中央／溢れる時は自動で左寄せ」になる。
+   safe を解さない古いブラウザは直前の start が残り、従来どおり左端に到達できる。 */
+@media screen{
+  .bday-2col{justify-content:start; justify-content:safe center; overflow-x:auto}
+}
+.bcol-t{font-weight:700; margin-bottom:3px; line-height:1.2; font-size:var(--btitle,20px)}
+.btbl{width:auto; border-collapse:collapse; table-layout:auto}
+.btbl th,.btbl td{border:1px solid #000; padding:var(--bpad,2px) 6px; text-align:center;
+  line-height:1.25; white-space:nowrap}
+.btbl th{background:var(--g2); font-weight:700}
+.btbl .bn{text-align:start}
+.btbl .bno{font-variant-numeric:tabular-nums; color:var(--g7)}
+.btbl .bd{font-variant-numeric:tabular-nums}
+.btbl .ba{font-variant-numeric:tabular-nums}
+/* 誕生日順の表は月の変わり目を太線で区切る。
+   先頭行はヘッダの罫線と重なるだけなので対象外にする（左右の表でヘッダ罫の太さを揃える） */
+.bt-date tbody tr.mstart:not(:first-child)>td{border-top:2px solid #000}
+.bday-ft{margin-top:6px; text-align:end; font-size: 0.625rem; color:var(--g7)}
+.bday-warn{margin-bottom:6px; padding:6px 10px; border-radius:8px;
+  background:var(--warn-bg); color:var(--warn-tx); font-size: 0.75rem; font-weight:700}
+.bday-bad{margin-top:4px; font-size: 0.625rem; color:var(--ng)}
+@media print{ .bday-warn{display:none !important} }   /* 警告は画面だけ。印刷物には出さない */
+@media (max-width:640px){ .bday-2col{grid-template-columns:1fr} }   /* スマホは縦積み（印刷は常に2列） */
+
+/* ── 帳票ビュー共通のバー（CM表・介護度別。誕生日/食形態のバーと同じ作り）── */
+.sh-bar{display:flex; align-items:center; gap:8px; margin:8px 0; flex-wrap:wrap}
+.sh-bar button{min-height:44px; min-width:44px; padding:6px 12px; border:1px solid var(--g3);
+  border-radius:8px; background:#fff; color:var(--g9); font-size: 0.875rem; cursor:pointer}
+.sh-bar button:focus-visible{outline:2px solid var(--pri); outline-offset:1px}
+.sh-bar .btn-print{margin-left:auto; background:var(--pri); color:#fff; border-color:var(--pri)}
+.sh-bar .st{font-size: 0.8125rem; color:var(--g7)}
+.sh-sheet{background:#fff; padding:6px 4px; overflow-x:auto}
+.sh-hd{text-align:center; margin-bottom:6px}
+.sh-hd .st1{font-size:var(--shd1,22px); font-weight:700; letter-spacing:.06em; line-height:1.2}
+.sh-ft{margin-top:6px; text-align:end; font-size: 0.625rem; color:var(--g7)}
+.sh-warn{margin-bottom:6px; padding:6px 10px; border-radius:8px;
+  background:var(--warn-bg); color:var(--warn-tx); font-size: 0.75rem; font-weight:700}
+@media print{ .sh-warn{display:none !important} }
+
+/* ── 現入居者家族CM表（A4横1枚。原本の列順どおり）── */
+/* ★A4横1枚で【高さ】が先に限界に来る（33行）。余白と行間を詰めたぶんを文字サイズに回す。
+   幅は余っているので width:100% で使い切る（列が広がって読みやすくなる）。 */
+/* ★画面では内容ぴったりの幅にする。width:100% にすると shFit_ の wide() が
+   【器の幅】を測ることになり、器が紙より広い環境（.scr の max-width を広げた・
+   印刷メディアが当たった状態で採寸した）で「収まらない」と誤判定して最小文字に落ちる。
+   紙でだけ全幅に広げる（全セル nowrap なので行数・行高は変わらない＝高さの採寸に影響しない）。 */
+.cmtbl{border-collapse:collapse; table-layout:auto; margin:0 auto;
+  width:max-content; max-width:100%}
+.cmtbl th,.cmtbl td{border:1px solid #000; padding:var(--cmpad,1px) var(--cmpx,6px);
+  line-height:1.15; white-space:nowrap; text-align:center}
+.cmtbl th{background:var(--g2); font-weight:700}
+.cmtbl .cno,.cmtbl .cnum{font-variant-numeric:tabular-nums}
+.cmtbl .cnm,.cmtbl .cof,.cmtbl .ccm{text-align:start}
+/* 居宅別表示の見出し行（2026-09-17 管理者指示）。
+   ★列の構成は五十音順表示と同じままで、まとまりの切れ目だけを1行足す。
+     居宅別のときだけ列を減らすと、同じ帳票なのに2つの紙の形が変わる（原則2）。
+   ★セルは th（scope="colgroup"）。理由は2つ:
+     ①読み上げで「次の行たちはこの居宅のもの」と伝わる
+     ②網掛けを紙に出す指定（.cmtbl th の print-color-adjust:exact）にそのまま乗る。
+       td にすると画面ではグレーなのに紙では白のまま出る（列見出しだけ網掛けされて不揃いになる）。 */
+.cmtbl .cmgrp th{text-align:start; padding-top:0; padding-bottom:0; line-height:1.05}
+.cm-sum{display:flex; gap:18px; justify-content:center; margin-bottom:2px;
+  font-size:var(--cmsum,13px); font-weight:700; line-height:1.2}
+.cm-sum b{font-variant-numeric:tabular-nums}
+/* CM表の大きさ（画面だけ・2026-10-23 本人指示）。ボタンはバーの中＝紙には出ない（body.cm-on の印刷CSSで消える）。
+   ★端（50%・300%）で押せないことを薄さでも見せる（誕生日一覧のバーと同じ見せ方） */
+.cmzoom{display:inline-flex; align-items:center; gap:4px}
+.cmzoom .cmzv{min-width:3.5em; text-align:center; font-size: 0.8125rem; color:var(--g9); font-variant-numeric:tabular-nums}
+.cmzoom button:disabled{opacity:.45; cursor:default; background:var(--g1)}
+/* 倍率の読み上げ専用（画面には出さない）。ピンチ中に1コマごとに読み上げないよう、操作が止まってから書く（cmZoomAnnounce_） */
+.cmzoom .cmzsr{position:absolute; width:1px; height:1px; margin:-1px; padding:0; border:0;
+  overflow:hidden; clip:rect(0 0 0 0); clip-path:inset(50%); white-space:nowrap}
+/* ★表の上の2本指はこの画面で扱う（ブラウザがページ全体を拡大しない）。1本指の縦横のスクロールはそのまま */
+#cmSheet{touch-action:pan-x pan-y}
+
+/* ── 介護度別表（A4縦1枚。スクリーンショットの様式どおり）──
+   ・左端に行番号（罫線なし）、その右に介護度1〜5の列
+   ・氏名セルだけを黒1px罫で囲む（空欄も枠を出す＝原本と同じ）
+   ・右外に「平均介護度」「介護4以上割合」、最下行に「人数」と「合計」 */
+/* ★幅を測れるように内容ぴったりにする（shFit_ が .lvlwrap の offsetWidth を見る） */
+.lvlwrap{display:flex; gap:14px; justify-content:center; align-items:flex-start;
+  width:max-content; max-width:100%; margin:0 auto}
+.lvltbl{border-collapse:collapse; table-layout:fixed}
+.lvltbl th,.lvltbl td{padding:var(--lvpad,2px) 4px; line-height:1.3; text-align:center;
+  white-space:nowrap; font-size:var(--lvfs,13px)}
+.lvltbl .lvh{font-weight:700; font-size:calc(var(--lvfs,13px) * 1.25); border:0}
+.lvltbl .lvn{border:1px solid #000; width:var(--lvcw,120px)}
+.lvltbl .lvrow{border:0; color:var(--g7); font-variant-numeric:tabular-nums; width:2.4em}
+.lvltbl .lvcnt{font-weight:700; font-size:calc(var(--lvfs,13px) * 1.4); border:0;
+  font-variant-numeric:tabular-nums}
+.lvltbl .lvlbl{font-weight:700; border:0; text-align:end}
+.lvl-side{display:flex; flex-direction:column; gap:16px; font-size:var(--lvfs,13px)}
+.lvl-side .k{font-weight:700}
+.lvl-side .v{font-style:italic; font-weight:700; font-size:calc(var(--lvfs,13px) * 1.6);
+  font-variant-numeric:tabular-nums}
+.lvl-other{margin-top:6px; font-size: 0.75rem; color:var(--ng); font-weight:700}
+/* ── 食形態一覧表（配布用・A4縦1枚・2026-10-15 管理者指示）──
+   紙の原本「[食形態一覧表]」を写したもの。画面でも紙と同じ幅（A4の印字面）で組み、
+   文字の大きさは fitMfSheet() が紙1枚に収まる最大にする（--mffs）。
+   ★氏名は1人ずつ折り返さない（nowrap）。行の折り返しは氏名と氏名のあいだだけで起きる＝原本と同じ。 */
+.mf-page{width:var(--mfw,718px); margin:0 auto; background:#fff; color:#000;
+  font-size:var(--mffs,16px); line-height:1.75; display:flex; flex-direction:column;
+  font-family:"Hiragino Mincho ProN","Yu Mincho","YuMincho","Noto Serif JP",serif}
+.mf-title{text-align:center; font-size:1.25em; letter-spacing:.05em; margin:0 0 .5em}
+.mf-sec{padding:.35em 0 .45em}
+.mf-sec+.mf-sec{border-top:1px solid #000}
+.mf-cat{font-size:1.3em; margin:0 0 .15em .1em}
+.mf-row{display:flex; align-items:baseline; padding-left:.6em}
+.mf-fl{flex:0 0 auto; color:#333; margin-right:.4em; white-space:nowrap}
+.mf-nms{flex:1; min-width:0}
+.mf-nm{white-space:nowrap; display:inline-block}
+.mf-raw{font-size:.75em}
+.mf-ft{margin-top:auto; padding-top:.6em; display:flex; align-items:baseline; justify-content:center; gap:2.5em}
+.mf-upd{font-size:1.05em}
+.mf-tot{font-size:2.2em; letter-spacing:.06em}
+.mf-note{max-width:718px; margin:6px auto 0; font-size:0.75rem; color:var(--g7)}
+.mf-bad{color:var(--ng); font-weight:700}
+.sh-bar .mfdate{display:inline-flex; align-items:center; gap:6px; font-size:0.8125rem; color:var(--g7)}
+.sh-bar .mfdate input{min-height:44px; padding:4px 8px; border:1px solid var(--g3); border-radius:8px; font-size:1rem}
+
+/* ── 要介護認定 期限一覧（A4縦・2026-09-26 追加）──
+   ★区分の札は色だけで意味を伝えない。必ず文字（期限切れ／今月満了…）を併記し、
+     白黒で刷っても区別できるよう枠線と太さも変える（期限切れ＝太字＋2px枠）。
+   ★文字と地の比はすべて 4.5:1 以上（実測: 赤4.92・橙5.49・黄7.26・薄黄6.70・灰5.44）。
+     既存の --warn-tx は --warn-bg の上で 3.57:1 のため、橙の札は文字だけ濃い橙にしている。 */
+.cert-sub{margin-top:2px; font-size: 0.8125rem; color:var(--g7)}
+.cert-sum{margin-bottom:6px; text-align:center; font-size: 0.875rem; font-weight:700; line-height:1.4}
+.cert-sum b{font-variant-numeric:tabular-nums}
+.certtbl{border-collapse:collapse; margin:0 auto; font-size: 0.9375rem}
+.certtbl th,.certtbl td{border:1px solid #000; padding:3px 8px; line-height:1.35;
+  text-align:center; white-space:nowrap}
+.certtbl th{background:var(--g2); font-weight:700}
+.certtbl .cert-no,.certtbl .cert-dy{font-variant-numeric:tabular-nums}
+.certtbl .cert-nm{text-align:start}
+/* 認定期間は幅が足りない時だけ「開始」と「〜満了」の間で折り返す（日付の途中では切らない） */
+.certtbl .cert-pd{white-space:normal}
+.certtbl .cert-pd span{white-space:nowrap}
+.certtbl .cert-ov{font-weight:700; color:var(--ng)}
+.cert-tag{display:inline-block; padding:0 8px; border:1px solid; border-radius:999px;
+  font-size:.875em; font-weight:700; line-height:1.5}
+.cert-tag.k-over{background:var(--ng-l); color:var(--ng); border:2px solid var(--ng); font-weight:800}
+.cert-tag.k-m0{background:#ffe0b2; color:#a33200; border-color:var(--warn-tx)}
+.cert-tag.k-m1{background:#fff176; color:#5f4b00; border-color:#f9a825}
+.cert-tag.k-m2{background:#fff9c4; color:#6b5500; border-color:#fbc02d; font-weight:400}
+.cert-tag.k-bad,.cert-tag.k-none{background:var(--g1); color:var(--g7); border-color:var(--g5); font-weight:400}
+
+/* ── 家族情報一覧・病歴薬一覧（A3縦・複数ページ）──
+   原本（スプレッドシート）と同じ列順・黒1px罫・地色なし。1名の情報量が多いので
+   セル内は折り返す（切らない）。切ると処方や連絡先が紙から消えるため。 */
+.wtbl{border-collapse:collapse; table-layout:fixed; width:100%}
+.wtbl th,.wtbl td{border:1px solid #000; padding:var(--wpad,3px) 5px; line-height:1.3;
+  vertical-align:top; text-align:start; font-size:var(--wfs,12px);
+  word-break:break-word; overflow-wrap:anywhere; white-space:pre-wrap}
+.wtbl th{background:var(--g2); font-weight:700; text-align:center; white-space:nowrap}
+.wtbl .wno{text-align:center; font-variant-numeric:tabular-nums; color:var(--g7)}
+.wtbl .wct{text-align:center; white-space:nowrap}
+.wtbl tbody tr{break-inside:avoid; page-break-inside:avoid}   /* 行を途中で割らない */
+/* ★1人ぶん（tbody）を途中で割らない。薬剤ごとに行を分けているので、tbody を単位にする */
+.wtbl tbody.hgrp{break-inside:avoid; page-break-inside:avoid}
+/* ★内服は「服薬時点まで含めて1行」を狙う。空白（語）の区切りだけで折り返し、
+   薬剤名や用量の【途中では切らない】。極端に長い記載だけが2行になる。 */
+/* ★語の区切りだけで折り返す（薬剤名や用量の途中で切らない）。
+   ただし overflow-wrap:break-word を必ず残すこと。外すと【分割点が1つも無い長い記載】
+   （空白を含まない行・長い商品名＋メーカー名）が折り返せず、右隣の効能列へ重なって刷られる。
+   fitHistSheet は5%が1行に収まらないことを許容している＝この状況は設計上いつでも起こる。
+   ★white-space は pre-wrap のまま（normal にすると桁を揃えた連続スペースが1つに詰まる）。 */
+.wtbl .hmed{word-break:keep-all; overflow-wrap:break-word}
+/* 服薬時点。★内服と同じ扱い（語の区切りで折り返し、どうしても入らない時だけ語中で折る）。
+   nowrap にすると隣の効能列へ重なる（2026-09-07 レビュー H-3 と同じ罠）。 */
+.wtbl .htime{word-break:keep-all; overflow-wrap:break-word}
+.wtbl .heff{white-space:nowrap; text-align:center}
+/* 電話は1つずつ1行に収める。市外局番と番号が分かれると読み違えるため（2026-09-07 指示）。
+   ★行そのものは複数（家族の人数ぶん）。折り返さないのは1件ずつの中だけ。 */
+/* ★pre は【ソフトラップ自体を禁止】するので overflow-wrap の逃げ道が消え、
+   長い1件（migrate が ' / ' で複数番号を連結した値）が右隣の列へ重なって刷られる。
+   pre-wrap にすると「1件は1行のまま／どうしても入らない1件だけ折り返す」になる
+   （.hmed と同じ考え方・2026-09-07 レビュー H-3）。 */
+.wtbl .ftel{white-space:pre-wrap; word-break:keep-all; overflow-wrap:break-word}
+.wtbl .hnm{white-space:nowrap}
+.w-empty{color:var(--g5)}
+
+/* ── 薬効辞書（薬剤名→効能）2026-09-04 ── */
+.mdtbl{border-collapse:collapse; table-layout:fixed; width:100%; max-width:1100px; margin:0 auto}
+.mdtbl th,.mdtbl td{border:1px solid var(--g3); padding:4px 6px; line-height:1.35;
+  vertical-align:middle; text-align:start; font-size: 0.8125rem}
+.mdtbl th{background:var(--g2); font-weight:700; text-align:center; white-space:nowrap}
+.mdtbl .mdc{text-align:center; white-space:nowrap; font-variant-numeric:tabular-nums}
+/* ★ここは入力画面なので、タップ領域は44pxを確保する（介護現場要件2・HIG） */
+/* 薬剤名も直せる。効能欄と同じ作りにして、どちらも同じように触れることを見た目で示す */
+.mdtbl input.mdn{width:100%; box-sizing:border-box; min-height:44px; padding:6px 8px;
+  border:1px solid var(--g3); border-radius:6px; font:inherit; background:#fff}
+.mdtbl input.mdn:focus-visible{outline:2px solid var(--pri); outline-offset:1px}
+/* 名前を直している最中の行は、保存前だと分かるようにする（効能の「未保存」と同じ考え方） */
+.mdtbl input.mdn.mdren{background:var(--warn-bg); border-color:var(--pri)}
+/* 改名の内容を文字でも出す（色だけで意味を伝えない） */
+.mdtbl .mdren-note{display:block; margin-top:2px; color:var(--warn-tx); font-size:11px; word-break:break-all}
+.mdtbl input.mde{width:100%; box-sizing:border-box; min-height:44px; padding:6px 8px;
+  border:1px solid var(--g3); border-radius:6px; font:inherit}
+.mdtbl input.mde:focus-visible{outline:2px solid var(--pri); outline-offset:1px}
+.mdtbl .mdok{text-align:center}
+.mdtbl .mdok{padding:0}
+/* チェックは見た目20pxのまま、押せる範囲をラベルで44pxに広げる */
+/* 家族欄のチェックボックス（緊急連絡先・KP）。押せる範囲を44pxにする（介護現場要件2） */
+.fam-row .fchk{display:flex; align-items:center; gap:8px; min-height:44px; cursor:pointer}
+.fam-row .fchk input{width:20px; height:20px; margin:0}
+.fam-row .fchk span{font-size: 0.875rem}
+.mdtbl .mdok label{display:flex; align-items:center; justify-content:center;
+  min-height:44px; min-width:44px; margin:0 auto; cursor:pointer}
+.mdtbl .mdok input{width:20px; height:20px; margin:0}
+/* 薬剤師の確認が済んでいない下書きは、色だけでなく文字でも分かるようにする（介護現場要件4） */
+.mdbadge{display:inline-block; padding:1px 6px; border-radius:999px; font-size: 0.6875rem; font-weight:700}
+.mdbadge.ai{background:var(--warn-bg); color:var(--warn-tx)}
+.mdbadge.ok{background:var(--g2); color:var(--g9)}
+.md-lead{max-width:1100px; margin:0 auto 8px; font-size: 0.8125rem; color:var(--g7); line-height:1.5}
+.md-lead b{color:var(--ng)}
+.md-prog{font-size: 0.8125rem; color:var(--g7)}
+.sh-bar .lb{font-size: 0.8125rem; color:var(--g7)}
+.sh-bar .mdchip[aria-pressed="true"],
+.sh-bar button[aria-pressed="true"]{background:var(--pri); color:#fff; border-color:var(--pri)}
+/* 削除は押し間違えると辞書から消えるので、44pxの領域を確保したうえで色でも区別する */
+.mdtbl .mddel{min-height:44px; min-width:44px; padding:4px 8px; border:1px solid var(--g3);
+  border-radius:8px; background:#fff; color:var(--ng); font-size: 0.8125rem; cursor:pointer}
+.mdtbl .mddel:focus-visible{outline:2px solid var(--pri); outline-offset:1px}
+.mdtbl tr.mdgone td{opacity:.45; text-decoration:line-through}
+.mdtbl tr.mdgone .mddel{text-decoration:none; color:var(--pri)}
+/* 紙には削除の列そのものを出さない（見出しだけの空列が紙幅を食う）。
+   削除予定の行も出さない＝脚注の件数と紙の行数を合わせる（下の mdHtml の数え方と対） */
+@media print{ .mdtbl .mdd{display:none !important} .mdtbl tr.mdgone{display:none !important} }
+
+/* ── 食形態一覧（A3縦1枚の配膳表・2026-08-24 追加）──
+   ★フェイスシート facesheet.html の同名ブロックの【逐語コピー】。同じ紙が出ることが要件なので、
+     片方を直したらもう片方も必ず直すこと（PRINT_SECS と同じ作法）。
+     ★このファイルだけの追加は「一覧のセルを直接直せる（.med）」ことと、そのための画面用の
+       文字サイズ（--mfs は画面では読める大きさ・印刷の直前だけ用紙に合わせて縮める）。 */
+.meal-bar{display:flex; align-items:center; gap:8px; margin:8px 0; flex-wrap:wrap}
+/* 食形態の「配膳・編集用（A3）／配布用（A4）」の切り替え（2026-10-16 第1弾・2つのタブを1つにまとめた） */
+.mfseg{display:inline-flex; border:1px solid var(--pri); border-radius:10px; overflow:hidden}
+.mfseg button{min-height:44px; padding:6px 12px; border:0 !important; border-radius:0 !important;
+  background:#fff; color:var(--pri); font-size:0.875rem; cursor:pointer}
+.mfseg button+button{border-left:1px solid var(--pri) !important}
+.mfseg button[aria-pressed="true"]{background:var(--pri) !important; color:#fff !important}
+.mfseg button:focus-visible{outline:2px solid var(--pri-d); outline-offset:-3px}
+.meal-bar button{min-height:44px; min-width:44px; padding:6px 12px; border:1px solid var(--g3);
+  border-radius:8px; background:#fff; color:var(--g9); font-size: 0.875rem; cursor:pointer}
+.meal-bar button:focus-visible{outline:2px solid var(--pri); outline-offset:1px}
+/* ★色も戻すこと。戻さないと塗りボタン（保存・印刷）の白文字が薄い地色に載って読めなくなる
+   （2026-08-24 実測: #fff on #f1f3f4 ＝ コントラスト比 1.07:1） */
+.meal-bar button:disabled{opacity:.45; cursor:default; background:var(--g1); color:var(--g9)}
+.meal-bar .btn-save{background:var(--pri); color:#fff; border-color:var(--pri)}
+.meal-bar .btn-print{margin-left:auto}
+.meal-bar .st{font-size: 0.875rem; color:var(--g7); font-weight:700}
+.meal-bar .dirtymsg{font-size: 0.875rem; font-weight:700; color:var(--warn-tx)}
+/* 画面では横スクロール（狭い端末でも表を潰さない）。紙では全幅＝スクロールしない */
+.meal-sheet{background:#fff; padding:6px 4px; overflow-x:auto}
+.meal-hd{display:flex; align-items:baseline; gap:14px; margin-bottom:4px;
+  font-size:var(--mfs,16px); line-height:1.3; color:#000}
+.meal-hd .mt1{font-weight:700; font-size:calc(var(--mfs,16px) * 1.7); letter-spacing:.06em}
+.meal-hd .mt3{margin-left:auto; white-space:nowrap}
+/* ★画面でも紙と同じ列の比で見せる。狭い端末では横スクロール（.meal-sheet が overflow-x:auto）。
+   min-width をA3縦の印字可能幅(1062px)に合わせておかないと、画面では16pxで組むぶん
+   数字の列が潰れ、「負担割合」が縦1文字ずつに割れて編集しづらくなる（2026-08-24 実測）。 */
+.mtbl{border-collapse:collapse; table-layout:fixed; width:100%; min-width:1062px;
+  font-size:var(--mfs,16px); line-height:1.25; color:#000}
+/* この表だけ一覧画面の横幅の上限を外す（他のビュー・他の画面の幅は1pxも変えない） */
+body.meal-on #sc-list{max-width:none}
+.mtbl th,.mtbl td{border:1px solid #000; text-align:center; vertical-align:middle;
+  padding:var(--mpv,.3em) .25em; height:3.3em; font-weight:400;
+  white-space:pre-wrap; overflow-wrap:anywhere}
+/* 氏名は折り返さない。列幅は fitMealSheet() が実データの最長氏名から決める */
+.mtbl .mnm{white-space:nowrap}
+.mtbl.namewrap .mnm{white-space:pre-wrap}
+.mtbl .mno{border-left:none}          /* 連番列は左罫線なし（原本と同じ） */
+.mtbl thead .mno{border:none}         /* 見出しの連番セルは罫線なし（原本と同じ） */
+.mtbl .mnum{font-variant-numeric:tabular-nums}
+.mtbl .mbad{color:var(--ng); font-weight:700}   /* 取得できなかった欄。紙では黒に落とす */
+/* 直接編集できるセル。編集できることが【見て分かる】ようにする（点線＋カーソル）。
+   ★紙には出さない（下の @media print で消す）。画面と紙の見た目を変えるのはここだけ。 */
+.mtbl td.med{cursor:text; box-shadow:inset 0 -2px 0 var(--g2)}
+.mtbl td.med:hover{background:var(--g0)}
+/* ★色は var(--pri)。このファイルの :root には --focus が無く、未定義のカスタム属性を書くと
+   宣言ごと無効になって【フォーカスリングが消える】（2026-08-24 レビュー指摘 H-1） */
+.mtbl td.med:focus{outline:3px solid var(--pri); outline-offset:-3px; background:#fff}
+.mtbl td.med.dirty{background:var(--warn-bg)}          /* 未保存＝一括編集と同じ黄色 */
+.mtbl td.mlock{cursor:not-allowed; box-shadow:none; background:var(--g1)}   /* 保存データが壊れている行＝直せない */
+.meal-ft{margin-top:6px; font-size:calc(var(--mfs,16px) * .85); line-height:1.35; color:#000}
+/* 画面だけに出す警告。紙に出ないので用紙の大きさに縛られない＝業務ツールの下限15pxで出す */
+.meal-warn{margin-bottom:6px; padding:6px 10px; border-radius:8px;
+  background:var(--warn-bg); color:var(--warn-tx); font-size: 0.9375rem; font-weight:700}
+@media print{ .meal-warn{display:none !important} }   /* 警告は画面だけ。印刷物には出さない */
+
+/* ── 印刷 ── */
+@media print{
+  body{padding:0; background:#fff}
+  .hdr,.bnav,.detail-actions,#toast,.modal{display:none !important}
+  .scr{padding:0; max-width:none}
+  .scr:not(.on){display:none}
+  .sheet{border:2px solid #000; page-break-inside:avoid}
+  .sheet .sec{border-top:1px solid #000}
+  .cell{border-color:#999}
+  .geno-box{border:none !important; cursor:default !important; min-height:200px !important}
+  .geno-hint{display:none !important}
+  /* 家族構成図は紙にも出す。背景画像ではなく <img> なので「背景のグラフィックを印刷」の
+     設定に左右されず必ず刷られる。色を落とさないよう print-color-adjust を明示する。 */
+  .geno-img{-webkit-print-color-adjust:exact; print-color-adjust:exact}
+  @page{size:A4; margin:10mm}
+
+  /* ── 誕生日一覧（A4縦1枚）──
+     ★body.bday-on を付けて【誕生日ビューの時だけ】効かせる。
+       付けないと標準・階別・五十音タブの印刷からも検索窓や件数が消え、
+       指示していない画面の印刷結果を変えてしまう（原則1・原則2）。
+     ★既存の詳細画面(.sheet)の印刷指定には触れていない。 */
+  body.bday-on .search-bar,
+  body.bday-on .view-tabs,
+  body.bday-on .filter-row,
+  body.bday-on .roster-count,
+  body.bday-on .bday-bar{display:none !important}
+  .bday-sheet{padding:0}
+  /* 印刷は必ず2列。画面が狭くて1列になっていても、紙では横に並べる */
+  .bday-2col{grid-template-columns:auto auto !important; gap:10px; justify-content:center}
+  .btbl{page-break-inside:avoid}
+  .btbl th{background:#e8eaed !important; -webkit-print-color-adjust:exact; print-color-adjust:exact}
+  .btbl .bno{color:#000}   /* 連番のグレーはモノクロ印刷で潰れるため黒に落とす */
+  .bday-ft{font-size:8px; color:#000}
+
+  /* ── CM表（A4横1枚）・介護度別（A4縦1枚）──
+     ★body.cm-on / body.lvl-on を付けている時だけ効かせる。付けないと他のビュー・他タブの
+       紙まで変わる（誕生日一覧A4・個票A4・食形態A3は1pxも変えない）。
+     ★用紙（CM表のA4横）は静的に書かない。書くと従来のA4縦印刷まで用紙が変わるため、
+       印刷の直前に su-print が @page を注入し、終わったら必ず外す。 */
+  body.cm-on .search-bar,  body.lvl-on .search-bar,
+  body.cm-on .view-tabs,   body.lvl-on .view-tabs,
+  body.cm-on .filter-row,  body.lvl-on .filter-row,
+  body.cm-on .roster-count,body.lvl-on .roster-count,
+  body.cm-on .sh-bar,      body.lvl-on .sh-bar{display:none !important}
+  .sh-sheet{padding:0; overflow:visible}       /* 紙では横スクロールを作らない＝全幅で刷る */
+  .cmtbl{width:100%}                           /* 紙では余った幅も使い切る */
+  .cmtbl th{background:#e8eaed !important; -webkit-print-color-adjust:exact; print-color-adjust:exact}
+  /* 居宅の見出し行だけがページの末尾に取り残されないようにする（紙が複数枚になった時） */
+  .cmtbl .cmgrp{break-after:avoid; page-break-after:avoid}
+  .cmtbl .cno{color:#000}                      /* 連番のグレーはモノクロ印刷で潰れるため黒に落とす */
+  .lvltbl .lvrow{color:#000}
+  .sh-ft{color:#000}
+
+  /* ── 家族情報一覧・病歴薬一覧（A3縦・複数ページ）──
+     ★body.fam-on / body.hist-on を付けている時だけ効かせる（他の紙を1pxも変えない）。
+     ★見出しを各ページの先頭に出す。出さないと2枚目以降がどの列か分からない紙になる。 */
+  body.fam-on .search-bar,  body.hist-on .search-bar,
+  body.fam-on .view-tabs,   body.hist-on .view-tabs,
+  body.fam-on .filter-row,  body.hist-on .filter-row,
+  body.fam-on .roster-count,body.hist-on .roster-count,
+  body.fam-on .sh-bar,      body.hist-on .sh-bar{display:none !important}
+  .wtbl thead{display:table-header-group}
+  .wtbl th{background:#e8eaed !important; -webkit-print-color-adjust:exact; print-color-adjust:exact}
+  .wtbl .wno{color:#000}
+  .w-empty{color:#000}
+
+  body.md-on .search-bar, body.md-on .view-tabs, body.md-on .filter-row,
+  body.md-on .roster-count, body.md-on .sh-bar, body.md-on .md-lead{display:none !important}
+
+  /* ── 居室一覧（A4横・1階/2階で1枚ずつ）──
+     ★他の帳票と同じく、検索欄・ビュータブ・絞り込み・件数・操作バーは紙に出さない。
+       この指定が抜けていたため、タブ等が図の上に積まれて【1階の図がA4横1枚に収まらなかった】
+       （2026-09-08 管理者指摘）。
+     ★脚注も出さない。管理者指示は「1階の図面としてのみ」で、原本にも脚注は無い。 */
+  body.room-on .search-bar, body.room-on .view-tabs, body.room-on .filter-row,
+  body.room-on .roster-count, body.room-on .sh-bar,
+  body.room-on .rp-sheet .sh-ft{display:none !important}
+  .mdtbl th{background:#e8eaed !important; -webkit-print-color-adjust:exact; print-color-adjust:exact}
+  /* 紙では入力欄の枠と未保存の色を出さない。★.mdn.mdren（詳細度0,3,1）に負けないよう
+     同じ詳細度で並べる（2026-09-08 レビュー L-2） */
+  .mdtbl input.mde,
+  .mdtbl input.mdn,
+  .mdtbl input.mdn.mdren{border:0; padding:0; background:transparent}
+  .mdtbl .mdren-note{display:none}
+  .mdtbl thead{display:table-header-group}
+  .mdtbl tr{break-inside:avoid; page-break-inside:avoid}
+
+  /* ── 要介護認定 期限一覧（A4縦・2026-09-26 追加）──
+     ★body.cert-on を付けている時だけ操作部品を消す（他の紙を1pxも変えない）。
+     ★人数が多い時は複数ページに流す。列見出しを各ページの先頭に出し、行は途中で割らない。 */
+  body.cert-on .search-bar, body.cert-on .view-tabs, body.cert-on .filter-row,
+  body.cert-on .roster-count, body.cert-on .sh-bar{display:none !important}
+  .certtbl{width:100%; font-size:12px}
+  .certtbl thead{display:table-header-group}
+  .certtbl tr{break-inside:avoid; page-break-inside:avoid}
+  .certtbl th{background:#e8eaed !important; -webkit-print-color-adjust:exact; print-color-adjust:exact}
+  .cert-tag{-webkit-print-color-adjust:exact; print-color-adjust:exact}
+  .cert-sub{color:#000}
+
+  /* ── 食形態一覧表（配布用・A4縦1枚・2026-10-15 追加）──
+     ★body.mf-on を付けている時だけ効かせる（他の紙を1pxも変えない）。画面だけの注記は紙に出さない。 */
+  body.mf-on .search-bar, body.mf-on .view-tabs, body.mf-on .filter-row,
+  body.mf-on .roster-count, body.mf-on .sh-bar, body.mf-on .mf-note,
+  body.mf-on .mc-bar{display:none !important}
+  body.mf-on .mf-page{margin:0}
+  .mf-fl{color:#000}
+
+  /* ── 食形態一覧（A3縦1枚）──
+     ★body.meal-on を付けている時だけ効かせる（bday-on と同じ作法）。
+       付けない印刷＝従来の詳細印刷・誕生日一覧・A4様式は1pxも変わらない（原則2）。
+     ★用紙の指定（@page size:A3 portrait）は静的に書かない。印刷の直前だけ注入して必ず外す
+       （msMealPageOn / msMealPageOff）。静的に書くと他の印刷まで用紙が変わる。 */
+  body.meal-on .search-bar,
+  body.meal-on .view-tabs,
+  body.meal-on .filter-row,
+  body.meal-on .roster-count,
+  body.meal-on .bulk-open,
+  body.meal-on .meal-bar{display:none !important}
+  .meal-sheet{padding:0; overflow:visible}      /* 紙では横スクロールを作らない＝全幅で刷る */
+  /* ★画面用の最低幅(1062px)を紙では外す。外さないと、印字可能幅がそれを下回る条件
+     （プリンタ側で余白を広げた・A3以外を選んだ）で右端がはみ出す（facesheet と同じ指定） */
+  .mtbl{min-width:0}
+  /* 編集できる印（下線・黄色・枠）は紙に出さない。原本と同じ「黒い罫線だけ」の表にする */
+  .mtbl td.med{box-shadow:none !important; background:transparent !important; outline:none !important}
+  .mtbl .mbad{color:#000}
+  .mtbl td.mlock{background:transparent !important}
+
+  /* ── A4様式（旧「利用者基本情報」1枚様式）──
+     ★body.a4-on を付けて【A4様式ボタンを押した時だけ】効かせる（bday-on と同じ作法）。
+       付けない印刷＝従来の詳細印刷・誕生日一覧は1pxも変わらない（原則2）。 */
+  body.a4-on .scr,
+  body.a4-on .hdr,
+  body.a4-on .bnav,
+  body.a4-on #toast{display:none !important}
+  body.a4-on #a4sheet{display:block; position:static; left:auto; z-index:auto}
+  /* その方らしさの紙（2026-10-17 第3弾）。ボタンを押した時だけ body.wi-on を付ける（a4-on と同じ作法） */
+  body.wi-on .scr,
+  body.wi-on .hdr,
+  body.wi-on .bnav,
+  body.wi-on #toast{display:none !important}
+  body.wi-on #wisheet{display:block; position:static; left:auto; z-index:auto}
+}
+.loading{text-align:center; color:var(--g5); padding:30px}
+
+/* ══════════ A4様式（旧「利用者基本情報」1枚様式・2026-08-13 管理者の指示）══════════
+   旧スプレッドシートのA4たて1枚の印刷様式を模倣する。画面には出さない（#a4sheet は常時非表示・
+   印刷時に body.a4-on が付いた時だけ表示）。フィット計測時のみ画面外に一時表示する。
+   寸法の考え方: @page A4 余白10mm → 印字面 190mm×277mm。190mm＝718px 基準で組み、
+   縦は 276mm(約1043px) に固定して最後の【支援経過】が残りを全部使う（＝紙を最大限使う）。
+   文字サイズは --a4fs 基準。長文で溢れる時は a4Fit() が 12.0→7.5px の範囲で縮める。 */
+#a4sheet{display:none}
+.a4s{width:190mm; height:276mm; display:flex; flex-direction:column; gap:3px;
+     background:#fff; color:#000; font-size:var(--a4fs,10.5px); line-height:1.35;
+     font-family:inherit; overflow:hidden;
+     -webkit-text-size-adjust:100%; text-size-adjust:100%}
+.a4s *{box-sizing:border-box}
+.a4s .a4-head{display:flex; justify-content:space-between; align-items:flex-end; flex:0 0 auto}
+.a4s .a4-title{font-size:calc(var(--a4fs,10.5px)*1.5); font-weight:700}
+.a4s .a4-fac{text-align:right; font-size:calc(var(--a4fs,10.5px)*1.05); line-height:1.4}
+.a4s .a4-sec{display:flex; border:1.5px solid #000; flex:0 0 auto}
+.a4s .a4-lbl{flex:0 0 17px; writing-mode:vertical-rl; text-align:center; letter-spacing:3px;
+             border-right:1px solid #000; padding:1px 0; font-weight:700;
+             font-size:calc(var(--a4fs,10.5px)*0.95)}
+.a4s .a4-bd{flex:1; min-width:0; display:flex; flex-direction:column}
+.a4s .a4-row{display:flex; border-top:1px solid #666}
+.a4s .a4-bd .a4-row:first-child{border-top:none}
+.a4s .a4-c{flex:1; min-width:0; border-left:1px solid #666; padding:0 3px 1px; overflow:hidden}
+.a4s .a4-row .a4-c:first-child{border-left:none}
+.a4s .a4-h{font-size:calc(var(--a4fs,10.5px)*0.78); color:#333; display:block; line-height:1.2}
+.a4s .a4-v{display:block; font-weight:600; white-space:pre-wrap; word-break:break-word}
+.a4s .a4-v.ctr{text-align:center}
+.a4s .a4-v.nowrap{white-space:nowrap}
+.a4s .a4-free{white-space:pre-wrap; word-break:break-word; padding:1px 3px}
+/* 医療情報の右に添える生活リズムの縦タイムライン */
+.a4s .a4-mid{display:flex; flex:0 0 auto}
+.a4s .a4-mid-l{flex:1; min-width:0; display:flex; flex-direction:column; gap:3px}
+/* 生活リズム（2026-08-14 作り直し・管理者の指示）:
+   「時刻（右揃え）｜下向き矢印の縦線｜ラベル（左揃え）」の3列。
+   ★以前はマイナスマージンで時刻を線の左へ張り出させており、環境によって線がラベルに重なった。
+     列で分ければ重なりは構造的に起きない。線は2列のあいだ＝欄のほぼ中央（左右のバランス）。 */
+/* 右列は「デイ利用（上）＋生活リズム（下）」の2段（2026-08-19 指示）。
+   ★幅 88px（2026-08-19 に 100px から細くした・管理者の指示「できる限り細く」）。
+     細くしたぶんは左の事業所・医療情報が広がる＝長い病院名・薬剤名の折り返しが減り、
+     結果として紙が縦に縮んで支援経過が多く載る（実測は下の a4Fit のコメント）。
+     ★これ以上細くできない理由: 生活リズムの1行は 時刻30px＋間8px＋ラベル「おやつ」3文字
+       （12px×3=36px）＝74px。左右の padding 2px×2 と枠線 1.5px×2 を足すと 81px。
+       88px は「20:00」のような広い時刻表記の余裕ぶん。
+   ★高さは デイ利用:生活リズム＝【3:7】（2026-08-19 の3回目の指示）。
+     ・flex-basis は【0】にする。auto（中身の大きさを基準にして余りだけ配る）だと、
+       利用日数の多い方ほどデイ利用の枠が広がって比率が崩れる（実測で 4:6〜6:4 に割れた）
+     ・3割で足りない時は中身の高さまで必ず確保される（min-height は既定の auto ＝ min-content が
+       下限。ここに min-height:0 を書くと縦書きの時間帯が切れて読めなくなる）
+     ・生活リズムは残りを取り、6項目を枠いっぱいに均等配置する
+     ★経緯: 一度「生活リズムは中身の高さだけ・余りは全部デイ利用へ」にしたが、
+       デイ利用の枠が縦に間延びし、生活リズムが窮屈になった＝行き過ぎだった。 */
+.a4s .a4-rt{flex:0 0 88px; margin-left:3px; display:flex; flex-direction:column; gap:3px}
+.a4s .a4-rhy{flex:7 1 0; border:1.5px solid #000; padding:2px 2px;
+             display:flex; flex-direction:column}
+.a4s .a4-rhy-t{font-size:calc(var(--a4fs,10.5px)*0.85); font-weight:700; text-align:center}
+/* ★gap は入れない（2026-08-19 に 3px を試して差し戻し）。項目が2行になる方
+   （「20:00〜21:00」のような範囲表記）では 5本ぶん＝15px がそのまま紙の伸びになり、
+   支援経過が2件減った（実測）。枠いっぱいへの均等配置（space-between）で読み分ける。 */
+.a4s .a4-rhy-list{flex:1; display:flex; flex-direction:column; justify-content:space-between;
+                  margin-top:2px; position:relative}
+/* 下向き矢印の縦線。時刻列(30px)とラベル列のあいだ（34px）に置き、下端は▼の分だけ空ける */
+.a4s .a4-rhy-ln{position:absolute; left:34px; top:1px; bottom:7px; width:2px; background:#000;
+                -webkit-print-color-adjust:exact; print-color-adjust:exact}
+.a4s .a4-rhy-ln::after{content:''; position:absolute; left:-3px; bottom:-7px; width:0; height:0;
+                border-left:4px solid transparent; border-right:4px solid transparent;
+                border-top:7px solid #000}
+.a4s .a4-rhy-i{display:flex; align-items:center; position:relative}
+.a4s .a4-rhy-i .tm{flex:0 0 30px; text-align:right; line-height:1.15}
+.a4s .a4-rhy-i b{font-weight:600; margin-left:8px; white-space:nowrap}
+/* デイ利用（週間計画 care_schedule_v2 の読み取り専用参照・2026-08-19 指示）。
+   月〜土の6列。列幅は 88px÷6≒13.5px しかないため時刻は【縦書き】にする
+   （横書きだと「13.5」が入らない）。text-orientation:upright で数字を1文字ずつ立てて積むので、
+   「9-13.5」は縦に6文字ぶん並ぶ＝様式の縦罫の中に収まる。
+   ★ここに出すのは週間計画（通所の予定）の実データだけ。マスタの dayUse（移行時の旧スプレッドシート
+     由来の手書き値）は【出さない】。実測で両者は食い違う（旧値に 9-16 が残る一方、
+     現在の週間計画は 9-13 と 9-13.5 の2種類しか無い）。外部へ渡す紙に古い方を載せない。 */
+.a4s .a4-day{flex:3 1 0; border:1.5px solid #000; display:flex; flex-direction:column}
+.a4s .a4-day-t{font-size:calc(var(--a4fs,10.5px)*0.85); font-weight:700; text-align:center;
+               line-height:1.2; border-bottom:1px solid #000}
+.a4s .a4-day-g{display:flex; flex:1}
+.a4s .a4-day-c{flex:1; min-width:0; border-left:1px solid #666;
+               display:flex; flex-direction:column; align-items:center}
+.a4s .a4-day-g .a4-day-c:first-child{border-left:none}
+.a4s .a4-day-h{width:100%; text-align:center; font-weight:700; line-height:1.2;
+               border-bottom:1px solid #666; font-size:calc(var(--a4fs,10.5px)*0.8)}
+.a4s .a4-day-v{writing-mode:vertical-rl; text-orientation:upright; -webkit-text-orientation:upright;
+               font-size:calc(var(--a4fs,10.5px)*0.85); font-weight:600; line-height:1;
+               letter-spacing:0; padding:1px 0; min-height:1px}
+/* ★時間帯は曜日の見出しの【すぐ下】から始める（上揃え）。上下中央に置くと、文字数の違う曜日
+   （「9-13.5」6文字と「9-13」4文字）で開始位置がずれ、6列が不揃いに見える＝どの曜日の
+   時間かを目で追いにくい。夜勤帯・片手で読む紙なので、揃っていることを優先する。
+   ★ハイフンだけは横棒でなく【縦棒】にする（.hy）。縦組みで「9 から 13.5 まで」と読ませるため。
+     文字そのものは変えない（コピーすれば「9-13.5」のまま・データにも触れない）。
+     回転は inline-block + transform で行う。text-orientation:sideways は環境差があり、
+     効かない端末では横棒のまま出る＝見た目が端末ごとに割れる。
+   ★文字を 0.95 倍へ上げるのは【やめた】（2026-08-19 に試して差し戻し）。同じ曜日に2枠ある方の
+     「9-13.5／14-16.5」は縦書き13文字で、0.85→0.95 にすると 15px 伸びる。すると右列が左の
+     医療情報より高くなって【紙全体が縦に伸び】、支援経過が2件減った（実測）。
+     縦書きの列は「いちばん長い方」で決まるので、余白が見えていても上げてはいけない。 */
+.a4s .a4-day-v .hy{display:inline-block; transform:rotate(90deg)}
+/* 見出しだけの行（家族情報の列名）は上下を最大限詰める（2026-08-19 指示）。
+   a4Cell は値が空でも全角スペースを1文字入れて行の高さを作るので、その値行ごと消す。
+   ★このクラスが付いた行にしか効かない＝他の枠の高さは1pxも変わらない。 */
+.a4s .a4-row.a4-hd .a4-c{padding:0 3px}
+/* ★2026-08-19 追記: 行の高さは「文字サイズ×行間」で決まるので、そこまで詰める。
+   0.72倍・行間1.0 は他の欄の見出し（0.78倍・1.2）より一段小さいが、列名だけの行なので読める。 */
+.a4s .a4-row.a4-hd .a4-h{line-height:1; font-size:calc(var(--a4fs,10.5px)*0.72)}
+.a4s .a4-row.a4-hd .a4-v{display:none}
+/* 薬剤情報（定期）・薬備考・問題行動の3列 */
+.a4s .a4-meds{display:flex; border-top:1px solid #666; flex:1; min-height:0}
+.a4s .a4-meds>div{flex:1; min-width:0; border-left:1px solid #666; padding:0 3px; overflow:hidden}
+/* 薬剤情報は【1剤1行】で出す（2026-10-08 管理者の指示「1薬剤につき2行になっている」）。
+   ★列の幅を「いちばん長い1剤の行の長さ」に合わせる（flex-basis:auto＝中身の最大幅。
+     pre-wrap の最大幅は改行で区切った1行の長さ）。残りを薬備考・問題行動 等で分ける。
+   ★min-width 36% は従来の幅（1.15:1:1＝36.5%）。薬の行が短い方でも従来より狭くしない。
+   ★max-width 55% は右の2列を潰さないための上限。これより長い1剤だけは従来どおり折り返す
+     （枠からはみ出させない・文字は切らない）。
+   ★2026-10-12 に 70%→55%（管理者の承認・監査10月版 第3版 9）。70% では長い1剤（56文字）がある方で
+     薬備考・問題行動が各24mm（1行7文字）まで細り、頓服の指示が「カロナー／ル錠」と薬名の途中で割れた。
+     同じ6剤の実測: 70%＝薬剤 1行34文字・7行／薬備考 1行7文字・13行／薬の欄 60mm、
+     55%＝薬剤 1行27文字・7行（行数は増えない）／薬備考 1行10文字・9行／薬の欄 43mm（低くなった分は支援経過へ）。
+     50% は薬剤の行が1行増える（8行）ので 55% で止める。上限を変える時はこの3つを測り直すこと。 */
+.a4s .a4-meds>div:first-child{border-left:none; flex:0 1 auto; min-width:36%; max-width:55%}
+.a4s .a4-bh{font-weight:700; font-size:calc(var(--a4fs,10.5px)*0.9)}
+/* 支援経過（残りの紙面を全部使う） */
+.a4s .a4-slog{flex:1; min-height:0; display:flex; flex-direction:column}
+.a4s .a4-slog-t{font-weight:700; flex:0 0 auto; padding:0}
+.a4s .a4-slog-bx{flex:1; min-height:0; border:1.5px solid #000; padding:1px 3px; overflow:hidden}
+/* 2026-08-15 指示: 日付ごとの横線を削除し、できるだけ詰めて出す（同じ紙により多くの記録が載る）。
+   区切りは日付の太字で読めるので、線が無くても行の始まりは分かる。 */
+.a4s .a4-slog-r{display:flex; gap:6px; padding:0; line-height:1.2}
+.a4s .a4-slog-r .d{flex:0 0 auto; font-weight:600}
+.a4s .a4-slog-r .t{flex:1; min-width:0; white-space:pre-wrap; word-break:break-word}
+/* フィット計測時に画面外へ一時表示するためのクラス（a4Fit が付け外しする） */
+#a4sheet.a4-measure{display:block; position:fixed; left:-9999px; top:0; z-index:-1}
+
+/* ── 画面の小さい文字を14pxへ上げる（2026-10-16 管理者指示・使いやすさ改善の第1弾）──
+   ★@media screen に閉じる＝印刷の紙面は1pxも変わらない（原則2）。
+   ★帳票の脚注（.sh-ft・.bday-ft 等）と、紙に合わせて採寸する表の中の文字は対象にしない。
+     印刷前の採寸（su-print の採寸窓）は画面の上で測るので、ここに入れると紙の文字サイズが変わる。 */
+@media screen{
+  .hdr .sync, .rsec>h3 .cnt, .roster-count, .adm-bar .nt, .adm-d .yr,
+  .rcard .kn, .tag, .nop-tag, .cell .lab, .wt-on, .bd-w, .meds-note,
+  .fld label, .mh-tag, .mc-redo, .mc-lbl, .bnav button, .bulk-note,
+  .applead, .applist .ad, .muted, .mdbadge, .mf-note{font-size:0.875rem}
+}
+/* ── 詳細画面のひと目カード・目次・欄をたたむ（2026-10-16 第2弾・管理者指示）──
+   ★3つとも画面だけ。紙（全項目の印刷・1枚にまとめた印刷）には出さず、たたんだ欄も紙では全部開いて刷る。 */
+.glance{border:2px solid var(--pri); border-radius:10px; background:#fff; padding:10px 12px; margin:0 0 10px}
+.glance-hd{display:flex; flex-wrap:wrap; align-items:baseline; gap:8px 12px; margin-bottom:6px}
+.glance-hd .gname{font-size:1.125rem; font-weight:700; color:var(--g9)}
+.glance-hd .groom{font-size:0.875rem; color:var(--g7)}
+.glance-hd .ghosp{background:var(--warn-bg); color:var(--warn-tx); border-radius:999px; padding:2px 10px; font-weight:700; font-size:0.875rem}
+.glance-g{display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:8px 16px}
+.glance .gk{display:block; font-size:0.8125rem; color:var(--g7)}
+.glance .gv{display:block; font-size:1rem; font-weight:700; color:var(--g9); white-space:pre-wrap; word-break:break-word}
+.glance .gv.warn{color:var(--ng)}
+.glance .gv.gnone{color:var(--g6); font-weight:400}
+.vtoc{position:sticky; top:var(--hdr-h,52px); z-index:20; background:var(--g0); display:flex; gap:6px;
+  overflow-x:auto; padding:6px 0; margin:0 0 8px; -webkit-overflow-scrolling:touch}
+.vtoc[hidden]{display:none !important}
+.vtoc button{flex:0 0 auto; min-height:44px; padding:6px 12px; border:1px solid var(--g3); border-radius:999px;
+  background:#fff; font-size:0.875rem; color:var(--g9); white-space:nowrap; cursor:pointer}
+.vtoc button.all{color:var(--pri-d); border-color:var(--pri)}
+.vtoc button:focus-visible{outline:2px solid var(--pri); outline-offset:1px}
+@media screen{
+  #viewBox .sec{scroll-margin-top:calc(var(--hdr-h,52px) + 64px)}
+  #viewBox .sec>.sec-lbl[role="button"]{cursor:pointer}
+  #viewBox .sec>.sec-lbl[role="button"]:hover{background:var(--pri-l)}
+  #viewBox .sec>.sec-lbl[role="button"]:focus-visible{outline:2px solid var(--pri); outline-offset:-2px}
+  /* たたんだ欄は「横書きの見出しの帯＋一言」だけにする。縦書きのままだと見出しの長さで高さが決まり、
+     短い欄はたたんでも縮まない（2026-10-16 実測: 144px のまま） */
+  #viewBox .sec.folded{flex-direction:column}
+  #viewBox .sec.folded>.sec-lbl{writing-mode:horizontal-tb; text-orientation:mixed; letter-spacing:.04em;
+    padding:6px 10px; text-align:start}
+  #viewBox .sec.folded>.sec-lbl::after{content:attr(data-fold-note); font-weight:400; color:var(--g6); font-size:0.8125rem}
+  #viewBox .sec.folded>.sec-body{display:none}
+}
+@media print{ .glance, .vtoc{display:none !important} }
+/* 医療支援経過の本文（2026-10-20）。見出しの下の文は2文字下げる。画面と紙で同じ */
+.ml-l{white-space:pre-wrap; word-break:break-word}
+.ml-rx{font-weight:700}   /* 処方の変更の印（2026-10-25）。色に頼らず太字と文言で示す（紙も同じ） */
+.ml-ind{padding-left:2em}
+/* ── 第3弾（2026-10-17）: 副食の入力の手助け・未入力の一覧・その方らしさの紙 ── */
+.mside-aid{display:flex; flex-wrap:wrap; align-items:center; gap:6px}
+.mside-aid .msa-l{font-size:0.875rem; color:var(--g7)}
+.mside-aid .msa-b{min-height:44px; padding:6px 14px; border:1px solid var(--pri); border-radius:999px;
+  background:#fff; color:var(--pri-d); font-size:0.9375rem; cursor:pointer}
+.mside-aid .msa-b:focus-visible{outline:2px solid var(--pri); outline-offset:1px}
+.mside-aid .msa-warn{flex-basis:100%; font-size:0.875rem; color:var(--warn-tx)}
+.miss-sum{margin:4px 0 8px; font-size:0.9375rem}
+.misstbl{width:100%; border-collapse:collapse; background:#fff}
+.misstbl th,.misstbl td{border:1px solid var(--g3); padding:8px 10px; text-align:start; vertical-align:top; font-size:0.9375rem}
+.misstbl th{background:var(--g1); font-weight:700}
+.misstbl .mno{width:3em; text-align:center; color:var(--g7)}
+.misstbl .mroom{width:4.5em}
+.misstbl button.mname{min-height:44px; padding:4px 0; border:0; background:none; color:var(--pri-d); font-weight:700;
+  font-size:0.9375rem; cursor:pointer; text-align:start; text-decoration:underline}
+.misstbl .mlist{color:var(--ng)}
+#wisheet{display:none}
+#wisheet.wi-measure{display:block; position:fixed; left:-9999px; top:0; z-index:-1}
+.wis{width:190mm; height:276mm; display:flex; flex-direction:column; gap:.45em; background:#fff; color:#000;
+  font-size:var(--wifs,13px); line-height:1.45; overflow:hidden}
+.wis *{box-sizing:border-box}
+.wis-hd{display:flex; justify-content:space-between; align-items:flex-end; border-bottom:2px solid #000; padding-bottom:.2em}
+.wis-t{font-size:1.45em; font-weight:700}
+.wis-who{font-size:1.25em; font-weight:700}
+.wis-who .wr{font-size:.75em; font-weight:400; margin-left:.6em}
+.wis-g{display:grid; grid-template-columns:1fr 1fr; gap:.45em}
+.wis-b{border:1.5px solid #000; border-radius:6px; padding:.25em .5em .35em; min-height:3em}
+.wis-b.full{grid-column:1 / -1}
+.wis-k{display:block; font-size:.8em; font-weight:700; color:#333}
+.wis-v{display:block; white-space:pre-wrap; word-break:break-word}
+.wis-ft{margin-top:auto; font-size:.75em; color:#333; text-align:end}
+/* 入居者マスタの全項目の写し（自動・統合 0034）の知らせの帯。違い・止まった時だけ出す（画面だけ・印刷しない） */
+.rfband{margin:6px 12px;padding:8px 12px;border-radius:8px;background:#fff4e5;color:#7a3e00;border:1px solid #f0c38a;font-size:14px;line-height:1.5}
+.rfband[hidden]{display:none !important}
+@media print{.rfband{display:none !important}}
+/* 動きを減らす設定への対応（2026-08-10 追加・通常表示に影響なし） */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+/* 字と地の差を 7:1 以上にそろえる（画面だけ・色合いはそのまま濃くする・印刷の紙は元の色のまま・代表者「推奨どおり色も7:1にそろえて」2026-11-03） */
+@media screen { :root[data-su-theme] .tag.room { color: #5932a7; } }   /* 居室の札の紫（淡い紫の地 7.1:1） */
+/* ── 💴 収支の見通し（2026-11-07 本人指示）。画面だけ・印刷しない ── */
+.rev{--rv-f:#d9822b; --rv-c:#2f5d9a; --rv-v:#2f5d9a; --rv-d:#1f8a70; --rv-o:#80868b; max-width:1100px; margin:0 auto; padding:4px 0 24px}
+.rev [hidden]{display:none!important}
+.rev-hd{display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin:4px 0 10px}
+.rev-hd h2{font-size:1.125rem; margin:0}
+.rev-st{color:var(--g7); font-size:0.9375rem; flex:1; min-width:12em}
+.rev-btn{min-height:44px; padding:8px 14px; border:1px solid var(--g3); border-radius:8px; background:#fff; color:var(--g9); font-size:0.9375rem; font-weight:600}
+.rev-btn.pri{background:var(--pri); border-color:var(--pri); color:#fff}
+.rev-btn:focus-visible,.rev [tabindex]:focus-visible,.rev-seg button:focus-visible{outline:3px solid var(--pri-d); outline-offset:2px}
+.rev-warn{background:var(--warn-bg); color:#5d2b00; border:1px solid #f0c36d; border-radius:var(--r); padding:8px 14px; margin:0 0 12px; font-size:0.9375rem}
+.rev-warn ul{margin:4px 0 0; padding-left:1.2em}
+.rev-kpi{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin:0 0 12px}
+.rev-tile{background:#fff; border:1px solid var(--g2); border-radius:var(--r); padding:10px 14px; box-shadow:var(--sh)}
+.rev-tile .k{font-size:0.875rem; color:var(--g7); font-weight:600}
+.rev-tile .v{font-size:1.625rem; font-weight:700; font-variant-numeric:tabular-nums; line-height:1.3}
+.rev-tile .v small{font-size:0.875rem; margin-left:2px; font-weight:600}
+.rev-tile .s{font-size:0.875rem; color:var(--g7)}
+.rev-ctl{display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; margin:0 0 8px}
+.rev-seg{display:inline-flex; border:1px solid var(--g3); border-radius:8px; overflow:hidden}
+.rev-seg button{min-height:44px; padding:8px 14px; border:none; background:#fff; color:var(--g9); font-size:0.9375rem; font-weight:600}
+.rev-seg button+button{border-left:1px solid var(--g3)}
+.rev-seg button[aria-pressed="true"]{background:var(--pri); color:#fff}
+.rev-lb{display:inline-flex; align-items:center; gap:6px; font-size:0.9375rem; color:var(--g9)}
+.rev-lb select,.rev-lb input,.rev-prem input,.rev-prem select{min-height:44px; padding:6px 8px; border:1px solid var(--g5); border-radius:6px; background:#fff; color:var(--g9); font-size:1rem}
+.rev-prem input[type=number]{width:6em}
+.rev-fig{margin:0 0 12px; background:#fff; border:1px solid var(--g2); border-radius:var(--r); padding:10px 12px}
+.rev-fig figcaption{display:flex; flex-wrap:wrap; gap:6px 16px; align-items:center; font-size:0.9375rem; margin-bottom:4px}
+.rev-leg{display:inline-flex; align-items:center; gap:6px; font-weight:600}
+.rev-leg .sw{width:14px; height:14px; border-radius:3px; display:inline-block}
+.rev-leg .sw.c,.rev-leg .sw.v{background:var(--rv-v)} .rev-leg .sw.d{background:var(--rv-d)} .rev-leg .sw.o{background:var(--rv-o)}
+.rev-leg .ln{width:22px; height:0; border-top:3px solid var(--rv-f); display:inline-block; position:relative}
+.rev-leg .ln::after{content:''; position:absolute; left:7px; top:-6px; width:8px; height:8px; border-radius:50%; background:var(--rv-f)}
+.rev-cap{color:var(--g7)}
+.rev-svg{width:100%; height:auto; display:block}
+.rev-svg .grid{stroke:var(--g2); stroke-width:1}
+.rev-svg .base{stroke:var(--g6); stroke-width:1}
+.rev-svg .ax{fill:var(--g7); font-size:12px}
+.rev-svg .ax.on{fill:var(--g9); font-weight:700}
+.rev-svg .lbl{fill:var(--g9); font-size:12px; font-weight:600}
+.rev-svg .c,.rev-svg .v{fill:var(--rv-v)} .rev-svg .d{fill:var(--rv-d)} .rev-svg .o{fill:var(--rv-o)}
+.rev-svg .fline{fill:none; stroke:var(--rv-f); stroke-width:2.5; stroke-linejoin:round; pointer-events:none}
+.rev-svg .fdot{fill:var(--rv-f); stroke:#fff; stroke-width:2; pointer-events:none}
+.rev-svg .now{stroke:var(--g7); stroke-width:1; stroke-dasharray:4 3}
+.rev-svg .nowl{fill:var(--g7); font-weight:600}
+.rev-svg .bar.past .v,.rev-svg .bar.past .d,.rev-svg .bar.past .o,.rev-svg .bar.past .c{opacity:.6}
+.rev-tbl tbody tr.past th,.rev-tbl tbody tr.past td{color:var(--g7)}
+.rev-chk{display:inline-flex; align-items:center; gap:8px; min-height:44px; font-size:0.9375rem; font-weight:600; cursor:pointer}
+.rev-chk input{width:22px; height:22px}
+.rev-svg .hit{fill:transparent}
+.rev-svg .bar{cursor:pointer; outline:none}
+.rev-svg .bar:hover .hit,.rev-svg .bar:focus .hit{fill:rgba(11,87,208,.07)}
+.rev-svg .bar.on .hit{fill:rgba(11,87,208,.12)}
+.rev-tw{overflow-x:auto; margin:0 0 14px; background:#fff; border:1px solid var(--g2); border-radius:var(--r)}
+.rev-tbl{border-collapse:collapse; width:100%; font-size:0.9375rem; font-variant-numeric:tabular-nums}
+.rev-tbl caption{text-align:start; padding:8px 12px; color:var(--g7); font-size:0.875rem}
+.rev-tbl th,.rev-tbl td{padding:8px 10px; border-top:1px solid var(--g2); text-align:right; white-space:nowrap}
+.rev-tbl thead th{background:var(--g1); color:var(--g9); font-weight:700; text-align:right}
+.rev-tbl th[scope=row],.rev-tbl thead th:first-child{text-align:start}
+.rev-tbl td.tot{font-weight:700}
+.rev-tbl tbody tr[data-rev]{cursor:pointer}
+.rev-tbl tbody tr[data-rev]:hover{background:var(--pri-l)}
+.rev-tbl tbody tr.on{background:var(--pri-l); box-shadow:inset 4px 0 0 var(--pri)}
+.rev-tbl.det td.why{text-align:start; white-space:normal; min-width:16em; color:var(--g7)}
+.rev-tbl.det tr.plan th{font-style:italic}
+.rev-tbl tfoot th,.rev-tbl tfoot td{font-weight:700; background:var(--g0)}
+.rev-det h3,.rev-plan h3{font-size:1rem; margin:14px 0 6px}
+.rev-plan,.rev-prem{background:#fff; border:1px solid var(--g2); border-radius:var(--r); padding:10px 14px; margin:0 0 12px}
+.rev-form{display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center}
+.rev-plist{list-style:none; padding:0; margin:8px 0 0}
+.rev-plist li{display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 0; border-top:1px solid var(--g2)}
+.rev-note{font-size:0.875rem; color:var(--g7); margin:6px 0 0}
+.rev-prem summary{min-height:44px; display:flex; align-items:center; font-weight:700; cursor:pointer}
+.rev-prem ul{margin:4px 0 8px; padding-left:1.2em; line-height:2.1}
+.rev-fgrid{display:flex; flex-wrap:wrap; gap:8px 14px; margin:6px 0}
+.rev-fgrid input{width:8em}
+@media (max-width:899px){ .rev-kpi{grid-template-columns:repeat(2,minmax(0,1fr))} }
+@media (max-width:700px){
+  .rev-fig{overflow-x:auto}
+  .rev-svg{min-width:640px}
+  .rev-tile .v{font-size:1.375rem}
+  .rev-lb select,.rev-lb input,.rev-prem input,.rev-prem select{font-size:16px}
+  .rev-svg .ax,.rev-svg .lbl{font-size:16px}
+}
+@media print{ .rev{display:none!important} }
+/* 見出しの「← メニュー」（ホーム画面から開いた iPhone でもメニューへ戻れるように・画面だけ・印刷しない・2026-11-12） */
+.su-menu-back{display:inline-flex;align-items:center;flex:0 0 auto;white-space:nowrap;text-decoration:none}
+.su-menu-back{display:inline-flex;align-items:center;padding:2px 10px;border:1px solid currentColor;border-radius:8px;color:inherit;font-size:0.8125rem;font-weight:700;line-height:1.2}
+@media screen and (max-width:899px){.su-menu-back{min-height:44px}}
+@media print{.su-menu-back{display:none !important}}
+/* 見出しの「使い方」（「← メニュー」の右隣・同じ大きさと色・使い方の画面のこの画面の節へ・画面だけ・印刷しない・代表者の決定 2026-11-13） */
+.su-help-link{display:inline-flex;align-items:center;flex:0 0 auto;white-space:nowrap;text-decoration:none}
+.su-help-link{display:inline-flex;align-items:center;padding:2px 10px;border:1px solid currentColor;border-radius:8px;color:inherit;font-size:0.8125rem;font-weight:700;line-height:1.2}
+@media screen and (max-width:899px){.su-help-link{min-height:44px}}
+@media print{.su-help-link{display:none !important}}

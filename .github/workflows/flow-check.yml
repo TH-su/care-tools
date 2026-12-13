@@ -106,6 +106,9 @@ jobs:
       - name: 入居者マスタの顔写真と写真つき一覧を通す（check/res_photo_e2e.mjs・2026-12-02）
         if: success() || failure()
         run: node check/res_photo_e2e.mjs --shots check/out/flow
+      - name: 入居者マスタの窓の部品を開いた時だけ読む形を通す（check/rm_lazy_e2e.mjs・2026-12-13）
+        if: success() || failure()
+        run: node check/rm_lazy_e2e.mjs
 
       - name: 接続先の無い端末のデイ利用表と、合言葉の欄・端末の用途の守りを通す（check/daycare_live_e2e.mjs・2026-11-08）
         if: success() || failure()

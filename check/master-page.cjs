@@ -10,6 +10,8 @@
  *   readMaster(file)   … file を読み、分けた形なら同じフォルダの部品を使って戻す（分ける前の版のファイルはそのまま返す）
  *   masterPage(html, js) … 文字だけで戻す（js を省くとリポジトリの部品をつないで使う）
  *   masterJs(dir)      … 部品を順につないだ1本（分ける前の resident-master.js と同じ文字）。dir を省くとリポジトリの根
+ * 2026-12-13 に頭の <style> の中身を一字一句そのまま resident-master.css へ移した（開いてから使えるまでを早めるため）。戻す時は、移した印（説明の1行と
+ * <link rel="stylesheet" href="resident-master.css?v=…">）を、移す前の <style>…</style> に戻す（CSS の文字を読んで確かめる試験のため）。
  * facesheet.html を渡した時は、フェイスシートの戻す道具（facesheet-page.cjs の readFacesheet）で戻す（2026-12-12・画面の一覧を回して読む試験のため）
  */
 'use strict';
@@ -26,12 +28,24 @@ const TAG_RE = new RegExp('<!-- 薬の変更候補の判定の区間。[\\s\\S]*
 const PRELOAD_RE = new RegExp('\\n<link rel="preload" as="script" href="(?:' + PARTS.map(esc).join('|') + ')\\?v=[^"]*">', 'g');
 const ANCHOR = '/* 開ける候補すべて（変更らしい候補＋畳んだ候補） */\nfunction mcAll_';
 
+/* 頭の <style> を移した印。読む CSS は同じフォルダの resident-master.css（css を渡した時はそれ） */
+const CSS_RE = /<!-- 画面の見た目は resident-master\.css[^\n]*-->\n<link rel="stylesheet" href="resident-master\.css\?v=[^"]*">/;
+function masterCss(dir) { return fs.readFileSync(path.join(dir || ROOT, 'resident-master.css'), 'utf8'); }
+/* 移したファイルの頭の説明（このファイルにだけ足した3行のコメント）を外して、<style> の中身だけに戻す */
+function cssBody(css) { return String(css).replace(/^\/\* resident-master\.css — [\s\S]*?\*\/\n/, ''); }
+function withStyle(html, css) {
+  const m = CSS_RE.exec(html);
+  if (!m) return html;
+  const body = cssBody(css != null ? css : masterCss());
+  return html.slice(0, m.index) + '<style>\n' + body + '</style>' + html.slice(m.index + m[0].length);
+}
+
 function masterJs(dir) {
   return PARTS.map((p) => fs.readFileSync(path.join(dir || ROOT, p), 'utf8')).join('');
 }
 
-function masterPage(html, js) {
-  const src = String(html);
+function masterPage(html, js, css) {
+  const src = withStyle(String(html), CSS_RE.test(String(html)) ? css : null);
   const m = TAG_RE.exec(src);
   if (!m) return src;   // 分ける前の版
   const code = js != null ? String(js) : masterJs();
@@ -45,9 +59,10 @@ function masterPage(html, js) {
 function readMaster(file) {
   const f = file || path.join(ROOT, 'resident-master.html');
   if (path.basename(f) === 'facesheet.html') return require('./facesheet-page.cjs').readFacesheet(f);
-  const html = fs.readFileSync(f, 'utf8');
+  const raw = fs.readFileSync(f, 'utf8');
+  const html = CSS_RE.test(raw) ? withStyle(raw, masterCss(path.dirname(f))) : raw;
   if (!TAG_RE.test(html)) return html;
   return masterPage(html, masterJs(path.dirname(f)));
 }
 
-module.exports = { masterPage, readMaster, masterJs, PARTS };
+module.exports = { masterPage, readMaster, masterJs, masterCss, withStyle, PARTS };
