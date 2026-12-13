@@ -77,6 +77,7 @@
 !/check/staff_site_list_e2e.mjs
 !/check/staff_actual_e2e.mjs
 !/check/menu_freq_e2e.mjs
+!/check/menu_today_stat_e2e.mjs
 # 予約を使わない端末で、計画の版の改修の前（git の HEAD）と後の保存データ・送信の中身が同じことを確かめる通し試験（架空データ）
 !/check/care_plan_nochange_e2e.mjs
 # 古い版の週間計画のタブと新しい版のタブが同じ端末にある時に、切り替えた後の計画へ前の計画が混ざらないことを確かめる通し試験（架空データ）
