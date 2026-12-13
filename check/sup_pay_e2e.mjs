@@ -10,6 +10,8 @@
  *   4. 月ごとの表に請求額・入金額・未入金が出て、予定日を過ぎた一覧に氏名が出る（画面だけ・印刷に出さない）
  *   5. freee の入金の CSV（UTF-8）を読むと、金額と日付で候補が出て、✔︎は初め外れている。✔︎を付けて「取り込む」→窓で OK を押した分だけ src=csv で送る
  *   6. 入金の関数が無い（準備中）時は入金の欄だけが止まり、控えの札（sup_menu_due）は消える
+ *   7. CSV で✔︎を付けた後に、同じ請求書の入金を手で確かめると、読み直しで✔︎が外れ、取り込みで上書きしない（反証レビュー指摘1）
+ *   方法の既定は、その請求書の予定に入れた方法（反証レビュー指摘3）
  * ★架空データだけ（CLAUDE.md §2-1）。通信は全部横取りし、外へは出ない。共通 DB の呼び出しは画面のメモリの偽物（invRpc）に差し替える。
  */
 import { startServer, loadPlaywright } from './lib.mjs';
@@ -129,15 +131,21 @@ try {
     t('4-3 予定日を過ぎた一覧に 901 の氏名が出る（画面だけ）', od.length === 1 && /901/.test(od[0]) && /架空 一郎/.test(od[0]), od);
 
     console.log('— 5. freee の入金の CSV —');
+    /* 901 の予定に「口座振替」を入れておく（方法の既定がそれになるか） */
+    await p.evaluate(() => { window.__db.pay['2026-11|901'].method = 'debit'; });
+    await p.click('#payLoad');
+    await p.waitForFunction(() => ST.payListMode === 'ok' && window.__db.calls.filter((c) => c[0] === 'sup_payment_list').length >= 4, null, { timeout: 5000 });
     const csv = '取引日,取引内容,入金額,出金額,摘要\n2026-12-12,振込,3000,,カクウ イチロウ\n2026-12-12,振込,9999,,別の入金\n2026-12-11,引落,,500,出金\n';
     await p.setInputFiles('#payCsv', { name: 'freee.csv', mimeType: 'text/csv', buffer: Buffer.from(csv, 'utf8') });
     await p.waitForFunction(() => document.querySelectorAll('#payCsvBody tr').length > 0, null, { timeout: 5000 });
     const cs = await p.evaluate(() => Array.from(document.querySelectorAll('#payCsvBody tr')).map((tr) => ({
       text: tr.textContent, cb: (tr.querySelector('input[type=checkbox]') || {}).checked, dis: (tr.querySelector('input[type=checkbox]') || {}).disabled,
-      opts: Array.from((tr.querySelector('select') || { options: [] }).options).map((o) => o.textContent) })));
+      opts: Array.from((tr.querySelector('select') || { options: [] }).options).map((o) => o.textContent),
+      method: (tr.querySelectorAll('select')[1] || {}).value })));
     t('5-1 入金の2行だけが並ぶ（出金は出ない）', cs.length === 2, cs.map((x) => x.text));
     const hit = cs.find((x) => /3,000/.test(x.text));
     t('5-2 3,000円の行は 901 が候補・✔︎は初め外れている', hit && hit.cb === false && hit.dis === false && hit.opts.some((o) => /901.*架空 一郎/.test(o)), hit);
+    t('5-2b 方法の既定は予定に入れた方法（口座振替）', hit && hit.method === 'debit', hit && hit.method);
     const miss = cs.find((x) => /9,999/.test(x.text));
     t('5-3 当てられない行は✔︎できない', miss && miss.dis === true && /当てられる請求書がありません/.test(miss.opts.join()), miss);
     /* ✔︎を付けずに取り込むと止まる */
@@ -152,13 +160,39 @@ try {
     await p.focus('.sud-dlg .sud-btn.pri'); await p.keyboard.press('Enter');
     await p.waitForFunction(() => window.__db.calls.filter((c) => c[0] === 'sup_payment_put').length === 2, null, { timeout: 5000 });
     const put2 = await p.evaluate(() => window.__db.calls.filter((c) => c[0] === 'sup_payment_put')[1][1]);
-    t('5-6 送るのは ✔︎ の1件・src=csv・確かめた日は CSV の日付', put2.p_resident === '901' && put2.p_ym === '2026-11' && put2.p_paid === '2026-12-12' && put2.p_amount === 3000 && put2.p_src === 'csv' && put2.p_method === 'transfer' && put2.p_due === '2026-12-10', put2);
+    t('5-6 送るのは ✔︎ の1件・src=csv・確かめた日は CSV の日付', put2.p_resident === '901' && put2.p_ym === '2026-11' && put2.p_paid === '2026-12-12' && put2.p_amount === 3000 && put2.p_src === 'csv' && put2.p_method === 'debit' && put2.p_due === '2026-12-10', put2);
     await p.waitForFunction(() => /1件を取り込みました/.test(document.getElementById('payCsvState').textContent), null, { timeout: 5000 });
     await p.waitForFunction(() => document.getElementById('payOverNone') && !document.getElementById('payOverNone').hidden, null, { timeout: 5000 });
     t('5-7 取り込んだ後、過ぎた一覧が空になり、札の控えも空になる', await p.evaluate(() => { try { return JSON.parse(localStorage.getItem('sup_menu_due')).due.length === 0; } catch (e) { return false; } }));
     const keys = await p.evaluate(() => Object.keys(localStorage).filter((k) => /sup|pay|csv/i.test(k)));
     t('5-8 CSV の中身を端末に残さない（残すのは札の控えと画面の状態だけ）', keys.every((k) => k === 'sup_menu_due' || !/pay|csv/i.test(k)), keys);
     t('5-9 画面のエラー 0', errors.length === 0, errors);
+    await ctx.close();
+  }
+
+  console.log('— 7. ✔︎の後に手で確かめた請求書は取り込まない —');
+  {
+    const { p, ctx, errors } = await open();
+    await p.waitForFunction(() => ST.payMode === 'ok' && document.querySelectorAll('#invBody tr').length === 2, null, { timeout: 10000 });
+    await p.fill('#payFrom', '2026-11'); await p.fill('#payTo', '2026-11');
+    await p.click('#payLoad');
+    await p.waitForFunction(() => ST.payListMode === 'ok', null, { timeout: 5000 });
+    const csv = '取引日,入金額,摘要\n2026-12-12,3000,カクウ\n';
+    await p.setInputFiles('#payCsv', { name: 'freee.csv', mimeType: 'text/csv', buffer: Buffer.from(csv, 'utf8') });
+    await p.waitForFunction(() => document.querySelectorAll('#payCsvBody tr').length === 1, null, { timeout: 5000 });
+    await p.evaluate(() => document.querySelector('#payCsvBody input[type=checkbox]').click());
+    t('7-1 ✔︎が付いた', await p.evaluate(() => document.querySelector('#payCsvBody input[type=checkbox]').checked));
+    /* 同じ 901 を「入金を記録」から現金・別の日で確かめる */
+    await p.evaluate(() => { const tr = Array.from(document.querySelectorAll('#invBody tr')).find((x) => x.cells[0].textContent === '901'); Array.from(tr.querySelectorAll('button')).find((b) => b.textContent === '入金を記録').click(); });
+    await p.fill('#payPaid', '2026-12-11');
+    await p.click('label[for="payM_cash"]');
+    await p.click('#paySave');
+    await p.waitForFunction(() => window.__db.calls.filter((c) => c[0] === 'sup_payment_put').length === 1 && window.__db.calls.filter((c) => c[0] === 'sup_payment_list').length >= 3, null, { timeout: 5000 });
+    await p.waitForFunction(() => { const cb = document.querySelector('#payCsvBody input[type=checkbox]'); return cb && cb.disabled; }, null, { timeout: 5000 });
+    t('7-2 読み直した後、その行の✔︎は外れて押せない', await p.evaluate(() => { const cb = document.querySelector('#payCsvBody input[type=checkbox]'); return !cb.checked && cb.disabled; }));
+    await p.click('#payCsvImport');
+    t('7-3 取り込んでも送らない（手で確かめた記録を上書きしない）', await p.evaluate(() => window.__db.calls.filter((c) => c[0] === 'sup_payment_put').length === 1 && window.__db.pay['2026-11|901'].method === 'cash' && /✔︎を付けた行がありません/.test(document.getElementById('payCsvState').textContent)));
+    t('7-4 画面のエラー 0', errors.length === 0, errors);
     await ctx.close();
   }
 

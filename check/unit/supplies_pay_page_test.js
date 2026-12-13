@@ -51,12 +51,17 @@ t('console に出さない', !/console\./.test(sec));
 t('innerHTML を使わない', !/innerHTML|insertAdjacentHTML|outerHTML/.test(sec));
 
 console.log('— 4. 取り込み —');
-t('✔︎は初め外す', /var r = m\.row, pk = C\.picks\[r\.i\] \|\| \{ on: false,/.test(sec));
+t('✔︎は初め外す', /if \(!pk\) \{ var k1 = [^;]+; pk = \{ on: false,/.test(sec));   // 2026-12-13 反証レビュー指摘1 で、読み直しの時に選択を捨てる形へ書き直した（意味は同じ）
 t('候補が無い行は✔︎・選ぶ欄・方法を選べない', /cb\.disabled = !m\.cands\.length;/.test(sec) && /sel\.disabled = !m\.cands\.length;/.test(sec) && /ms\.disabled = !m\.cands\.length;/.test(sec));
-t('候補が2人以上なら初めは選ばない（1人の時だけ選んだ形で出す）', /key: m\.cands\.length === 1 \? m\.cands\[0\]\.ym \+ '\|' \+ m\.cands\[0\]\.rid : ''/.test(sec));
+t('候補が2人以上なら初めは選ばない（1人の時だけ選んだ形で出す）', /var k1 = keys\.length === 1 \? keys\[0\] : '';/.test(sec) && /keys = m\.cands\.map\(function \(cd\) \{ return cd\.ym \+ '\|' \+ cd\.rid; \}\)/.test(sec));
 t('取り込む前に確かめの窓', /SUDialog\.confirm\(picks\.length \+ '件の入金を記録に残します/.test(sec));
 t('同じ請求書を2つの行に当てると止める', /PCALC\(\)\.checkPicks\(picks\)\.length/.test(sec));
-t('取り込む時に請求額と CSV の額が同じかを確かめ直す', /if \(!inv \|\| inv\.billed !== m\.row\.amount\) return;/.test(sec));
+t('取り込む時に請求額と CSV の額が同じで、まだ入金を確かめていないかを確かめ直す', /if \(!inv \|\| inv\.billed !== m\.row\.amount \|\| \(inv\.pay && inv\.pay\.paid\)\) return;/.test(sec));
+t('取り込む時に、当てる請求書が今の候補にあるかを確かめ直す（反証レビュー指摘1）', /if \(!m\.cands\.some\(/.test(sec));
+t('読み直しで候補から外れた請求書の選択と✔︎は捨てる（反証レビュー指摘1）', /if \(pk && pk\.key && keys\.indexOf\(pk\.key\) < 0\) pk = null;/.test(sec));
+t('途中で止まった残りも取り込めなかった分に数える（反証レビュー指摘2）', /ng = picks\.length - done;/.test(sec));
+t('取り込みの間は読み込み・手の記録を止める（反証レビュー指摘2）', (sec.match(/if \(BUSY\.payCsv\)/g) || []).length === 2);
+t('方法の既定は請求書の予定に入れた方法（反証レビュー指摘3）', /function payCsvMethodOf\(key\)/.test(sec) && !/method: 'transfer' \}/.test(sec));
 t('取り込みは src: csv', /p_src: 'csv'/.test(sec));
 
 console.log('— 5. 現場端末・断られた時 —');

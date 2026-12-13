@@ -3,7 +3,7 @@
 <head>
 <meta name="robots" content="noindex,nofollow">
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-N3frZomI1sNkeyRg+kwH4sDYoJ5mR/asN9KR259p+EY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-QwqHf5mz9Ov7ZcsACvraP+In0RQ0oaaL2f5A4O6PRr8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
@@ -4865,6 +4865,7 @@ function paySaveForm(ev) {
     $('payFormState').hidden = false;
     return;
   }
+  if (BUSY.payCsv) { setState('payFormState', 'warn', 'CSV の取り込みの途中です', '取り込みが終わってから、もう一度「入金の記録を残す」を押してください。'); $('payFormState').hidden = false; return; }
   if (!busyOn('paySave')) return;
   var gen = ST.invGen;
   $('paySave').disabled = true;
@@ -4909,6 +4910,7 @@ function renderPayCard() {
   payRenderList();
 }
 function payLoadRange() {
+  if (BUSY.payCsv) { setState('payState', 'warn', 'CSV の取り込みの途中です', '取り込みが終わってから、もう一度「読み込む」を押してください。'); return; }
   var from = txt($('payFrom').value), to = txt($('payTo').value);
   var a = PCALC().ymNum(from), b = PCALC().ymNum(to);
   if (a === null || b === null) { setState('payState', 'err', '月を選んでください', 'はじめの月とおわりの月をカレンダーから選んでください。'); return; }
@@ -5071,14 +5073,18 @@ function payCsvRender() {
   C.match = mt;
   var hit = 0;
   mt.forEach(function (m) {
-    var r = m.row, pk = C.picks[r.i] || { on: false, key: m.cands.length === 1 ? m.cands[0].ym + '|' + m.cands[0].rid : '', method: 'transfer' };
+    var r = m.row, keys = m.cands.map(function (cd) { return cd.ym + '|' + cd.rid; });
+    var pk = C.picks[r.i];
+    /* 読み直しで候補から外れた請求書（ほかで入金を確かめた等）の選択と✔︎は捨てる（2026-12-13 反証レビュー指摘1） */
+    if (pk && pk.key && keys.indexOf(pk.key) < 0) pk = null;
+    if (!pk) { var k1 = keys.length === 1 ? keys[0] : ''; pk = { on: false, key: k1, method: payCsvMethodOf(k1) }; }
     C.picks[r.i] = pk;
     if (m.cands.length) hit += 1;
     var cb = h('input', { type: 'checkbox', 'aria-label': jpDate(r.date) + ' の ' + yen(r.amount) + ' を取り込む' });
     cb.checked = !!pk.on && !!pk.key;
     cb.disabled = !m.cands.length;
     cb.addEventListener('change', function () { pk.on = cb.checked; });
-    var sel = h('select', { 'aria-label': jpDate(r.date) + ' の ' + yen(r.amount) + ' を当てる請求書' });
+    var ms = null, sel = h('select', { 'aria-label': jpDate(r.date) + ' の ' + yen(r.amount) + ' を当てる請求書' });
     if (!m.cands.length) sel.appendChild(h('option', { val: '', text: '当てられる請求書がありません' }));
     else {
       if (m.cands.length > 1) sel.appendChild(h('option', { val: '', text: '（' + m.cands.length + '人の候補から選んでください）' }));
@@ -5088,8 +5094,12 @@ function payCsvRender() {
     }
     sel.value = pk.key;
     sel.disabled = !m.cands.length;
-    sel.addEventListener('change', function () { pk.key = sel.value; if (!pk.key) { pk.on = false; cb.checked = false; } });
-    var ms = h('select', { 'aria-label': jpDate(r.date) + ' の ' + yen(r.amount) + ' の方法' });
+    sel.addEventListener('change', function () {
+      pk.key = sel.value;
+      if (!pk.key) { pk.on = false; cb.checked = false; }
+      else { pk.method = payCsvMethodOf(pk.key); ms.value = pk.method; }   /* 方法の既定は、その請求書の予定に入れた方法（無ければ振込） */
+    });
+    ms = h('select', { 'aria-label': jpDate(r.date) + ' の ' + yen(r.amount) + ' の方法' });
     ['transfer', 'debit', 'cash'].forEach(function (k) { ms.appendChild(h('option', { val: k, text: payMethodName(k) })); });
     ms.value = pk.method;
     ms.disabled = !m.cands.length;
@@ -5104,6 +5114,12 @@ function payCsvRender() {
   setState('payCsvState', '', '入金 ' + rs.rows.length + '行のうち ' + hit + '行に候補があります',
     '候補を確かめ、取り込む行に✔︎を付けてください（初めは外しています）。' + (skipText.length ? '読まなかった行: ' + skipText.join('・') + '。' : ''));
 }
+/* 請求書の予定に入れた方法（振込・口座振替・現金）。無い・分からない時は振込（2026-12-13 反証レビュー指摘3） */
+function payCsvMethodOf(key) {
+  var L = ST.payList && ST.payList.L, m = '';
+  if (key && L) L.invoices.forEach(function (inv) { if (inv.ym + '|' + inv.rid === key && inv.pay && inv.pay.method) m = inv.pay.method; });
+  return m === 'debit' || m === 'cash' ? m : 'transfer';
+}
 function payCsvImport() {
   var C = ST.payCsv;
   if (!C || !C.match || !ST.payList) return;
@@ -5113,7 +5129,8 @@ function payCsvImport() {
     var pk = C.picks[m.row.i];
     if (!pk || !pk.on || !pk.key) return;
     var inv = byKey[pk.key];
-    if (!inv || inv.billed !== m.row.amount) return;
+    if (!inv || inv.billed !== m.row.amount || (inv.pay && inv.pay.paid)) return;
+    if (!m.cands.some(function (cd) { return cd.ym + '|' + cd.rid === pk.key; })) return;
     picks.push({ i: m.row.i, ym: inv.ym, rid: inv.rid, date: m.row.date, amount: m.row.amount, method: pk.method, due: inv.pay && inv.pay.due ? inv.pay.due : '' });
   });
   if (!picks.length) { setState('payCsvState', 'warn', '✔︎を付けた行がありません', '取り込む行に✔︎を付け、当てる請求書を選んでください。'); return; }
@@ -5140,6 +5157,7 @@ function payCsvImport() {
     }
     next().then(function () {
       busyOff('payCsv'); $('payCsvImport').disabled = false;
+      ng = picks.length - done;                           /* 途中で止まった残りも取り込めなかった分に数える（2026-12-13 反証レビュー指摘2） */
       payCsvClear();
       setState('payCsvState', ng ? 'warn' : 'ok', done + '件を取り込みました' + (ng ? '（' + ng + '件は取り込めませんでした）' : ''),
         ng ? '取り込めなかった分は、もう一度 CSV を選ぶと候補に残っています。' : '月ごとの表を読み直しました。');
