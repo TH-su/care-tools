@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-PGaB4T3CT6SX8NrFu4ADLJDEsXnYWS2/DsOm3h3hE6Q=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-Pdk/TSWqRVDJYrBW5DI+42H7hGbDByI9p1Og7zpvHbY=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <!-- 検索エンジンにこのページと配下ツールを辿らせない。
@@ -762,7 +762,9 @@ main {
      acc（2026-12-06 本人指示・事故報告書）: {"v":1,"at":…,"acc":true,"due":["YYYY-MM-DD"…（500件まで）],"open":n} は提出の期限の日付と、期限を数えられない件数（最終報告の日数が施設情報に無い・発生日が無い）。
      今日の日付で数え、「期限切れa・次はあとd日（今日なら「今日まで」）・期限を数えられないn（m/d時点）」と書く。形が1つでも違えば出さない
        再発防止策（2026-12-07 本人指示）: 任意の "mDue":[実施していない策の期限…（500件まで）]・"mRev":[実施済みで見直していない策の見直しの日…（500件まで）] は、
-       今日より前の期限を「策の期限切れn」、今日以前の見直しの日を「策の見直しn」と足す（鍵の無い前の控えは今までどおり・形が違えば全部出さない） */
+       今日より前の期限を「策の期限切れn」、今日以前の見直しの日を「策の見直しn」と足す（鍵の無い前の控えは今までどおり・形が違えば全部出さない）
+       市への第1報（2026-12-13 本人指示）: 任意の "c1":[市への報告が要る事故の第1報の期限…（500件まで・due の内数）] は、dueLegal が管理者にだけ
+       赤の札「市への第1報 期限切れa・あと2日以内b」にする（この札の文は変えない） */
   function dueText(raw, today, role) {
     var d;
     try { d = JSON.parse(raw); } catch (e) { return ''; }
@@ -999,6 +1001,24 @@ main {
       var cmat = /^\d{4}-\d{2}-\d{2}$/.test(String(d.at || '')) ? dueDay(String(d.at)) : null, cmtd = dueDay(String(today || ''));
       if (cmat === null || cmtd === null || cmat > cmtd) return '';
       return '会議の期限を過ぎた' + d.late + (d.lateR > 0 ? '（理由の記録' + d.lateR + '）' : '');
+    }
+    /* 事故報告書の市への第1報（2026-12-13 本人指示・管理者の札・「過ぎそう」は今日から2日以内＝仮置き）: acc の控えの c1（市への報告が要る事故の
+       第1報の期限の日付・due の内数）。今日より前を「期限切れ」、今日から2日以内を「あと2日以内」と数える。管理者としてログインしている時だけ。
+       件数の札と同じ守り（dueText が出せる控えだけ・形が1つでも違えば出さない）。c1 の無い前の控えは出さない */
+    if (d && typeof d === 'object' && d.v === 1 && d.acc != null && d.c1 != null) {
+      if (role !== 'admin') return '';
+      if (!Array.isArray(d.c1) || !Array.isArray(d.due) || d.c1.length > 500 || d.c1.length > d.due.length || !dueText(raw, today, role)) return '';
+      var ctd = dueDay(String(today || '')), co = 0, cs = 0;
+      if (ctd === null) return '';
+      for (var ci = 0; ci < d.c1.length; ci++) {
+        var cn = typeof d.c1[ci] === 'string' ? dueDay(d.c1[ci]) : null;
+        if (cn === null) return '';
+        if (cn < ctd) co++; else if (cn <= ctd + 2) cs++;
+      }
+      var cp = [];
+      if (co > 0) cp.push('期限切れ' + co);
+      if (cs > 0) cp.push('あと2日以内' + cs);
+      return cp.length ? '市への第1報 ' + cp.join('・') : '';
     }
     if (!d || typeof d !== 'object' || d.v !== 1 || d.eq !== true || !dueEq(d)) return '';
     var fo = dueFindOver(d, today);

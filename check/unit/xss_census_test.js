@@ -444,6 +444,7 @@ const CENSUS = {
     [F, "$('a-bigpv').innerHTML=''"],
     [E, "box.innerHTML=h"],   /* 提出の期限の欄（2026-12-06）。氏名・番号・日付・注記・出典の URL は esc、決まった文は固定 */
     [E, "box.innerHTML=h+measuresHtml_()"],   /* 提出の期限の欄の下に再発防止策の期限切れ・見直しの時期（2026-12-07）。氏名・策の文・担当・日付は esc、決まった文は固定 */
+    [E, "b.innerHTML=h"],   /* 市への報告の下書きの欄（2026-12-13）。理由・様式の版の文・出典の URL・期限・まだの欄の名前は esc、決まった文は固定 */
     [F, "body.innerHTML='<p class=\"as-none\">読み込んでいます…</p>'"],
     [F, "body.innerHTML='<div class=\"due-ngrow\"><p class=\"due-ng\">事故報告書を読めなかったため、集計できません。読み直してください。</p><button type=\"button\" class=\"btn sm\" data-act=\"due-reload\">読み直す</button></div>'"],
     [E, "body.innerHTML=C.periodHtml(C.periodStats(chains,perFrom,perTo,statsOpts_()))"],   /* 期間のまとめの表（2026-12-09・calc の periodHtml が選択肢の名前と件数を esc） */
