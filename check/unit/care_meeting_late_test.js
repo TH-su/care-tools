@@ -195,5 +195,30 @@ console.log('6. メニューの控え');
   t('控えに氏名・番号は入れない', !/"1"|masterId|name/.test(J(o)), o);
 }
 
+console.log('8. 期限内に開いた割合の一覧（A4 縦の紙・onTimeReport・2026-12-12 本人指示）');
+{
+  /* 架空の方 E: 期限内に開いた6か月・遅れた6か月・まだ開いていない6か月 */
+  const E = { id: '8', active: true, hospitalized: false, careCertStart: '', careCertEnd: '', careChange: '', certStarts: [], stateLog: [], held: ['2025-09-01', '2026-02-20', '2026-09-10'] };
+  const recs = [{ id: '8', kind: 'interval', due: '2026-08-20', reason: 'family', alt: 'inquiry', altDate: '2026-08-25' }];
+  const r12 = C.onTimeReport([A, B, Cq, D, E], recs, TODAY, 12);
+  const m12 = C.monthlyOnTime([A, B, Cq, D, E], recs, TODAY, 12);
+  t('期間は今月を含めて12か月（2026-01-01 から今日まで）・月は古い順', r12.from === '2026-01-01' && r12.to === TODAY && r12.byMonth.length === 12 && r12.byMonth[0].ym === '2026-01' && r12.byMonth[11].ym === '2026-12', [r12.from, r12.byMonth.map((m) => m.ym)]);
+  const sum = (k) => m12.reduce((a, m) => a + m[k], 0);
+  t('合計は月ごとの表（monthlyOnTime）の合計とそろう', ['total', 'ontime', 'late', 'open', 'inquiry'].every((k) => r12[k] === sum(k)), [r12, sum('total')]);
+  t('割合は期限内 ÷ 期限の数（小数を切り捨て）', r12.rate === Math.floor(r12.ontime * 100 / r12.total), r12);
+  t('方ごとの行の数は期限の数とそろう', r12.people.reduce((a, p) => a + p.items.length, 0) === r12.total);
+  const e = r12.people.find((p) => p.id === '8');
+  t('Eは期限内（2026-02-20）・遅れて（2026-09-10・理由と照会の日つき）', e && J(e.items.map((i) => [i.label, i.due, i.held, i.statusLabel, i.reason, i.altDate])) === J([['前回から6か月', '2026-03-01', '2026-02-20', '期限内', '', ''], ['前回から6か月', '2026-08-20', '2026-09-10', '遅れて開いた', 'ご家族の都合', '2026-08-25']]), e);
+  const d = r12.people.find((p) => p.id === '4');
+  t('根拠の名前は 認定の更新・前回から6か月・退院・区分変更', C.dueKindLabel('cert') === '認定の更新' && C.dueKindLabel('interval') === '前回から6か月' && C.dueKindLabel('discharge') === '退院' && C.dueKindLabel('change') === '区分変更' && (!d || d.items.every((i) => i.label)));
+  const r6 = C.onTimeReport([A, B, Cq, D, E], recs, TODAY, 6);
+  t('6か月は 2026-07-01 から・期限は期間の中だけ', r6.from === '2026-07-01' && r6.byMonth.length === 6 && r6.people.every((p) => p.items.every((i) => i.due >= '2026-07-01' && i.due <= TODAY)), r6);
+  t('6・12 以外の期間は6か月にする', C.onTimeReport([A], [], TODAY, 24).months === 6 && C.onTimeReport([A], [], TODAY).months === 6);
+  t('期限内の行には遅れた理由・照会の日を出さない', r12.people.every((p) => p.items.every((i) => i.status !== 'ontime' || (!i.reason && !i.altDate))));
+  t('氏名・居室は持たない（番号と日付と決まった語だけ）', !/name|room|居室/.test(J(r12)));
+  t('期限が1件も無い時は割合を出さない（null）', C.onTimeReport([B], [], TODAY, 6).rate === null);
+  t('形が違う材料は null', C.onTimeReport(null, [], TODAY, 6) === null && C.onTimeReport([], [], 'x', 6) === null);
+}
+
 console.log('\n' + (fail ? '✗ ' + fail + ' 件失敗 / ' : '✓ ') + pass + ' 件合格');
 process.exit(fail ? 1 : 0);
