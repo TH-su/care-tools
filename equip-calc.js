@@ -332,7 +332,9 @@
     if (FINDING_TYPES.indexOf(etype) < 0 || !isObj(f) || (f.has !== 'yes' && f.has !== 'no')) return { value: empty, errors: errors };
     if (f.has === 'no') return { value: { finding: false, finding_tags: null, finding_note: null, fix_due: null, fixed_on: null }, errors: errors };
     var tags = [];
-    (Array.isArray(f.tags) ? f.tags : []).forEach(function (c) { if (codeIn(FINDING_TAGS, c) && tags.indexOf(c) < 0) tags.push(c); });
+    /* keep: 前の記録にあった、今の一覧に無い語（後で語を減らしても前の記録を書き換えない・形は findingTagsOf と同じ） */
+    var keep = findingTagsOf(f.keep);
+    (Array.isArray(f.tags) ? f.tags : []).forEach(function (c) { if ((codeIn(FINDING_TAGS, c) || keep.indexOf(c) >= 0) && tags.indexOf(c) < 0) tags.push(c); });
     var note = typeof f.note === 'string' ? f.note.replace(/\s+$/, '') : '';
     if (note.length > FINDING_NOTE_MAX) errors.push('指摘の中身（自由記載）は ' + FINDING_NOTE_MAX + ' 文字までにしてください');
     if (!tags.length && !note.trim()) errors.push('指摘の中身を、決まった語か自由記載のどちらかで書いてください');

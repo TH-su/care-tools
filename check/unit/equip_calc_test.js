@@ -456,6 +456,8 @@ group('点検の指摘（2026-12-13 本人指示・共通 DB 0211）');
     f1.errors.length === 0 && f1.value.finding === true && f1.value.finding_tags.join() === 'wear,repair' && f1.value.finding_note === '架空の中身'
     && f1.value.fix_due === '2026-12-31' && f1.value.fixed_on === null, f1);
   t('指摘あり・中身なしは止める', C.findingFromForm({ has: 'yes', tags: [], note: '  ' }, 'inspection').errors.length === 1);
+  { const fk = C.findingFromForm({ has: 'yes', tags: ['oldword', 'nope'], keep: ['oldword'], note: '' }, 'inspection');
+    t('前の記録の今の一覧に無い語（keep）は残す・keep に無い知らない語は落とす・それだけでも中身ありとする', fk.errors.length === 0 && fk.value.finding_tags.join() === 'oldword', fk); }
   t('自由記載 1001 文字は止める・日付でない期限は止める', C.findingFromForm({ has: 'yes', note: 'あ'.repeat(1001) }, 'inspection').errors.length === 1
     && C.findingFromForm({ has: 'yes', tags: ['repair'], fix_due: '2026-02-30' }, 'inspection').errors.length === 1);
   const f2 = C.findingFromForm({ has: 'no', tags: ['repair'], note: 'x', fix_due: '2026-12-31' }, 'inspection');

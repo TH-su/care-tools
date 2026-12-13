@@ -1336,6 +1336,52 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
       /<section class="fnd" id="v-fnd" aria-labelledby="v-fnd-h">/.test(xd) && /id="v-fhas-yes" value="yes" checked=""/.test(xd) && /<div id="v-fnd-body">/.test(xd) && /&lt;img src=x onerror=alert\(1\)&gt;<\/textarea>/.test(xd) && /id="v-fdue" type="date" value="2026-12-01"/.test(xd), xd.slice(xd.indexOf('v-fnd') - 20, xd.indexOf('v-fnd') + 300));
   }
 
+  group('22. 点検の指摘の反証レビューの直し（2026-12-13）');
+  {
+    const ins = (o) => Object.assign({ asset_id: 'a1', place_key: 'room:101', etype: 'inspection', amount: 0, rev: 1, extra: {}, finding: true }, o);
+    const evs = baseData().events.concat([
+      ins({ id: 'x1', handled_on: '2026-09-01', finding_tags: ['repair'], fix_due: '2026-10-01' }),
+      ins({ id: 'x2', handled_on: '2026-10-15', finding_tags: ['wear'], fix_due: '2026-12-01' }),
+      ins({ id: 'x3', asset_id: 'a2', handled_on: '2026-10-20', finding_tags: ['oldword'], fix_due: '2026-12-20' })
+    ]);
+    const fill = (L, asset, etype) => { L.el('v-place').value = 'room:101'; L.el('v-asset').value = asset; L.el('v-etype').value = etype; L.el('v-handled').value = '2026-10-20'; L.el('v-amount').value = '0'; L.el('v-fhas-yes').checked = true; };
+    const store = {};
+    const Y = await opened({ rpc: { eq_list: okList({ events: evs }), eq_save_event: saver(store) } });
+    Y.ctx.setTab_('sched'); await settle();
+    const ys = Y.els['p-sched'].innerHTML;
+    const row1 = ys.slice(ys.indexOf('要修理'), ys.indexOf('要修理') + 600);
+    t('同じ設備に期限切れと期限内の指摘がある時、「点検の記録を開く」は期限切れの方（x1）を開く', /data-act="event-edit" data-id="x1">点検の記録を開く/.test(ys) && !/data-id="x2">点検の記録を開く/.test(ys), row1);
+    // 今の一覧に無い語は、ほかの欄を直して保存しても残す
+    Y.ctx.openEvent_('x3'); fill(Y, 'a2', 'inspection');
+    Y.el('v-amount').value = '1000';
+    const okk = await Y.ctx.saveForm_(); await settle(80);
+    const sk = Y.rpcs('eq_save_event').slice(-1)[0];
+    t('今の一覧に無い前の語（oldword）は、ほかの欄を直して保存しても消さずに送る', okk === true && sk && sk.args.p_row.finding_tags.join() === 'oldword', sk && sk.args.p_row);
+    // 種類を点検からほかへ変える時は、1回目は知らせて止め、2回目で進む
+    Y.ctx.openEvent_('x1'); fill(Y, 'a1', 'inspection'); Y.el('v-ftag-repair').checked = true;
+    Y.el('v-etype').value = 'repair'; Y.ctx.onDlgInput_({ target: { id: 'v-etype' } });
+    const n0 = Y.rpcs('eq_save_event').length;
+    const s1 = await Y.ctx.saveForm_();
+    t('残っている指摘のある点検を、ほかの種類にして保存する1回目は送らずに知らせる', s1 === false && Y.rpcs('eq_save_event').length === n0 && /この記録の指摘（直した日がまだの分）は消え/.test(Y.els['d-msg'].textContent), Y.els['d-msg'].textContent);
+    Y.el('v-etype').value = 'clean'; Y.ctx.onDlgInput_({ target: { id: 'v-etype' } });
+    const s1b = await Y.ctx.saveForm_();
+    t('種類を選び直したら、もう一度知らせる', s1b === false && Y.rpcs('eq_save_event').length === n0);
+    const s2 = await Y.ctx.saveForm_(); await settle(80);
+    const sr = Y.rpcs('eq_save_event').slice(-1)[0];
+    t('知らせた後にもう一度「保存する」を押すと、指摘を空にして送る', s2 === true && Y.rpcs('eq_save_event').length === n0 + 1 && sr.args.p_row.finding === null && sr.args.p_row.etype === 'clean', sr && sr.args.p_row);
+    // 報告書の写真: 添付の一覧を読んでいる間は付けずに知らせる
+    Y.ctx.openEvent_('x2');
+    Y.ctx.filesState = 'loading';
+    const p0 = Y.rpcs('eq_register_file').length;
+    await Y.ctx.onChange_({ target: { id: 'd-rep', getAttribute: () => null, files: [{ name: '報告書.jpg', type: 'image/jpeg', size: 2048 }], value: 'x' } }); await settle();
+    t('保存済みの記録で添付を読んでいる間は、報告書の写真を黙って捨てずに知らせる', Y.rpcs('eq_register_file').length === p0 && /今は報告書の写真を付けられません/.test(Y.els['d-msg'].textContent), Y.els['d-msg'].textContent);
+    // 共通 DB が badfinding で断った時の文
+    const Z = await opened({ rpc: { eq_list: okList({ events: evs }), eq_save_event: () => ({ ok: false, error: 'badfinding' }) } });
+    Z.ctx.openEvent_('x2'); fill(Z, 'a1', 'inspection'); Z.el('v-ftag-wear').checked = true; Z.el('v-amount').value = '500';
+    await Z.ctx.saveForm_(); await settle(80);
+    t('共通 DB が指摘の値を断った時は、指摘の欄を確かめる文を出す', /指摘の欄の値を確かめてください/.test(Z.els['d-msg'].textContent + Z.els['e-msg'].textContent), Z.els['d-msg'].textContent);
+  }
+
   say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
   process.exit(fail ? 1 : 0);
 })().catch((e) => { say('  ✗ 試験が途中で止まりました: ' + (e && e.stack || e)); process.exit(1); });
