@@ -75,7 +75,7 @@ function rmHarness(opt) {
   opt = opt || {};
   const calls = [], handlers = {};
   const els = {};
-  ['hvmOpen', 'mHvMed', 'mHvMedH', 'hvmBody', 'hvmAlert', 'sc-list', 'sc-edit', 'mBulk', 'sc-view'].forEach((id) => { els[id] = { id, hidden: true, textContent: '', innerHTML: '', value: '', classList: cls(), focus() {} }; });
+  ['hvmOpen', 'mHvMed', 'mHvMedH', 'hvmBody', 'hvmAlert', 'hvmRows', 'sc-list', 'sc-edit', 'mBulk', 'sc-view'].forEach((id) => { els[id] = { id, hidden: true, textContent: '', innerHTML: '', value: '', classList: cls(), focus() {} }; });
   const rows = opt.rows || [{ visit_id: VID, resident_id: '20', resident_name: '見本 丁', visit_date: '2026-12-01', hospital_name: '見本医院',
     med_before: A + '\n' + B2, med_after: A + '\n' + B1 + '\n' + C, state: 'pending', rev: 1, handed_at: '2026-12-02T01:00:00Z', handed_by: 'clerk@example.test' }];
   const ctx = {
@@ -509,6 +509,39 @@ const rpcs = (h, n) => h.calls.filter((c) => c.rpc === n);
     D.go && D.go(); await tick(12);
     t('一覧の読み込みを待つ間に窓を閉じると、届いた後も窓は閉じたまま・中身を描かない', waiting && !h6.els.mHvMed.classList.contains('on') && !/hvmAlert/.test(h6.els.hvmBody.innerHTML), h6.els.hvmBody.innerHTML.slice(0, 200));
     t('直し案を直すと印の箱だけを描き直す（直し案から消した行には付けない）', /新しく入る行はありません/.test(h3.els.hvmAlert.innerHTML) && !/hvm-al-k/.test(h3.els.hvmAlert.innerHTML), h3.els.hvmAlert.innerHTML);
+  }
+
+  group('B7. 候補の横の知らせの印と、3日以上の確定待ち（2026-12-14 本人指示）');
+  {
+    const W = 'ワーファリン錠1mg 1錠 朝食後', L = 'ロキソニン錠60mg 3錠 毎食後';
+    const old = new Date(Date.now() - 5 * 86400000).toISOString(), fresh = new Date(Date.now() - 3600000).toISOString();
+    const row = { visit_id: VID, resident_id: '20', resident_name: '見本 丁', visit_date: '2026-12-01', hospital_name: '見本医院',
+      med_before: A, med_after: A + '\n' + L, state: 'pending', rev: 1, handed_at: old, handed_by: 'clerk@example.test' };
+    const row2 = Object.assign({}, row, { visit_id: '00000000-0000-4000-8000-00000000b702', handed_at: fresh });
+    const h = rmHarness({ rows: [Object.assign({}, row), row2], current: A + '\n' + W, alert: true, yj: true });
+    h.click({ id: 'hvmOpen' }); await tick(12);
+    const list = h.els.hvmBody.innerHTML;
+    t('一覧に「確定待ち」の列を出し、渡してから3日以上は ⚠ と日数', /<th>確定待ち<\/th>/.test(list) && /⚠ 5日（3日以上）/.test(list) && /<td>0日<\/td>/.test(list), list.slice(0, 900));
+    t('入口のボタンに「うち3日以上」の数を足す', /反映待ち 2・うち3日以上 1/.test(h.els.hvmOpen.textContent), h.els.hvmOpen.textContent);
+    h.click({ 'data-hvm-pick': VID }); await tick(12);
+    const rows = (/<div id="hvmRows">([\s\S]*?)<\/table><\/div><\/div>/.exec(h.els.hvmBody.innerHTML) || [])[1] || '';
+    const lrow = rows.split('<tr').filter((r) => r.indexOf(L) >= 0)[0] || '';
+    t('候補の表に「知らせ」の列を出し、新しく入る行の横に飲み合わせの印と相手の薬を出す', /<th>知らせ<\/th>/.test(rows) && /hvm-al-k">飲み合わせ<\/span> 「ワーファリン錠1mg 1錠 朝食後」と/.test(lrow), lrow);
+    t('印の無い行の知らせの欄は空', rows.split('<tr').filter((r) => /<td>/.test(r) && r.indexOf(L) < 0).every((r) => /<td><\/td><\/tr>$/.test(r.trim())), rows.slice(0, 600));
+    h.handlers.input({ target: { id: 'hvmAfter', value: A + '\n' + W } });
+    t('直し案を直すと行の横の印も同じ時に描き直す（直し案から消した行には付けない）', !/hvm-al-k/.test(h.els.hvmRows.innerHTML) && /<th>知らせ<\/th>/.test(h.els.hvmRows.innerHTML), h.els.hvmRows.innerHTML.slice(0, 400));
+    const X = 'ロキソニン<img src=x onerror=alert(1)>錠 1錠';
+    const h2 = rmHarness({ rows: [Object.assign({}, row, { med_after: A + '\n' + X })], current: A + '\n' + W, alert: true, yj: true });
+    h2.click({ id: 'hvmOpen' }); await tick(); h2.click({ 'data-hvm-pick': VID }); await tick(12);
+    t('行の横の印に危ない文字をそのまま入れない（esc を通る）', !/<img/.test(h2.els.hvmBody.innerHTML) && /&lt;img/.test(h2.els.hvmBody.innerHTML));
+    const h3 = rmHarness({ rows: [Object.assign({}, row)], current: A + '\n' + W });
+    h3.click({ id: 'hvmOpen' }); await tick(); h3.click({ 'data-hvm-pick': VID }); await tick(12);
+    t('印の部品が無い時も表は出て、知らせの欄は空・反映のボタンは残る', /<th>知らせ<\/th>/.test(h3.els.hvmBody.innerHTML) && !/hvm-al-k/.test(h3.els.hvmBody.innerHTML.split('hvmRows')[1] || '') && /data-hvm="apply">/.test(h3.els.hvmBody.innerHTML));
+    const LZ = fs.readFileSync(path.join(ROOT, 'rm-lazy.js'), 'utf8');
+    const ctx = { window: {}, document: { addEventListener() {}, getElementById() { return null; } } }; ctx.window = ctx; vm.createContext(ctx); vm.runInContext(LZ, ctx);
+    const now = Date.parse('2026-12-14T12:00:00Z'), S = ctx.RmLazy.staleOf;
+    t('3日以上の数え方は72時間（ちょうど72時間は数え、71時間は数えない・時刻を読めない行は数えない）',
+      S([{ handed_at: '2026-12-11T12:00:00Z' }, { handed_at: '2026-12-11T13:00:00Z' }, { handed_at: 'x' }, {}, null], now) === 1 && S(null, now) === 0);
   }
 
   group('B4. 端末に残さない・捨てる');
