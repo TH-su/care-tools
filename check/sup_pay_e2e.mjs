@@ -1,7 +1,7 @@
 /* check/sup_pay_e2e.mjs — 消耗品管理の「入金の記録」と「入金の状況（月ごと）」と「freee の入金の CSV」を、
  * 本物の画面（supplies.html）と架空の2名で通して確かめる（2026-12-13 本人指示）。
  *
- *   node check/sup_pay_e2e.mjs
+ *   node check/sup_pay_e2e.mjs [--shots <撮影の置き場>]
  *
  * 確かめること:
  *   1. 締めた月の請求書の表に「入金」の欄が出て、予定日を過ぎた方に ⚠、まだの方に予定日が出る
@@ -12,12 +12,18 @@
  *   6. 入金の関数が無い（準備中）時は入金の欄だけが止まり、控えの札（sup_menu_due）は消える
  *   7. CSV で✔︎を付けた後に、同じ請求書の入金を手で確かめると、読み直しで✔︎が外れ、取り込みで上書きしない（反証レビュー指摘1）
  *   方法の既定は、その請求書の予定に入れた方法（反証レビュー指摘3）
+ *   8. 入金の窓・月ごとの表・CSV の候補の3つの場面で、PC（1280px）と iPhone（375px）の横はみ出しが 0（--shots があれば撮る）
  * ★架空データだけ（CLAUDE.md §2-1）。通信は全部横取りし、外へは出ない。共通 DB の呼び出しは画面のメモリの偽物（invRpc）に差し替える。
  */
-import { startServer, loadPlaywright } from './lib.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { startServer, parseArgs, loadPlaywright } from './lib.mjs';
 import * as fx from './fixtures/supplies.mjs';
 
 const { chromium } = loadPlaywright();
+const args = parseArgs(process.argv.slice(2));
+const shots = args.shots || '';
+if (shots) fs.mkdirSync(shots, { recursive: true });
 let pass = 0, fail = 0;
 const t = (n, c, e) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (e !== undefined ? '  → ' + JSON.stringify(e).slice(0, 400) : '')); } };
 
@@ -80,6 +86,21 @@ async function open(opts) {
   }, opts || {});
   return { p, ctx, errors };
 }
+/* 8. その場面の横はみ出しを PC と iPhone の幅で測る（撮影の置き場があれば、その部品を撮る） */
+async function wide(p, name, sel) {
+  for (const w of [1280, 375]) {
+    await p.setViewportSize({ width: w, height: 900 });
+    await new Promise((r) => setTimeout(r, 150));
+    const o = await p.evaluate((q) => {
+      const d = document.documentElement, el = document.querySelector(q);
+      const r = el ? el.getBoundingClientRect() : null;
+      return { page: d.scrollWidth - d.clientWidth, right: r ? Math.round(r.right - d.clientWidth) : null, shown: !!(el && r.width > 0) };
+    }, sel);
+    t('8 ' + name + '（' + w + 'px）横はみ出し 0', o.shown && o.page <= 0 && o.right <= 0, o);
+    if (shots) await p.locator(sel).screenshot({ path: path.join(shots, 'sup-pay-' + name + '-' + w + '.png') });
+  }
+  await p.setViewportSize({ width: 1280, height: 900 });
+}
 const cellOf = (p, rid) => p.evaluate((r) => {
   const tr = Array.from(document.querySelectorAll('#invBody tr')).find((x) => x.cells[0] && x.cells[0].textContent === r);
   if (!tr) return null;
@@ -103,6 +124,7 @@ try {
     /* 902 の入金を記録する */
     await p.evaluate(() => { const tr = Array.from(document.querySelectorAll('#invBody tr')).find((x) => x.cells[0].textContent === '902'); Array.from(tr.querySelectorAll('button')).find((b) => b.textContent === '入金を記録').click(); });
     t('2-1 入金の窓が開き、額は請求額で始まる', await p.evaluate(() => !document.getElementById('payForm').hidden && document.getElementById('payAmt').value === '1500' && document.getElementById('payDue').value === '2026-12-20'));
+    await wide(p, '入金の窓', '#invCard');
     await p.fill('#payPaid', '2026-12-12');
     /* 方法を選ばずに保存すると止まる */
     await p.evaluate(() => { const r = document.querySelector('input[name="payMethod"][value=""]'); if (r) r.checked = true; });
@@ -129,6 +151,7 @@ try {
     t('4-2 月は新しい順に3か月', rows.length === 3 && /12月/.test(rows[0][0]) && /10月/.test(rows[2][0]), rows.map((r) => r[0]));
     const od = await p.evaluate(() => Array.from(document.querySelectorAll('#payOverBody tr')).map((tr) => tr.textContent));
     t('4-3 予定日を過ぎた一覧に 901 の氏名が出る（画面だけ）', od.length === 1 && /901/.test(od[0]) && /架空 一郎/.test(od[0]), od);
+    await wide(p, '月ごとの表', '#payCard');
 
     console.log('— 5. freee の入金の CSV —');
     /* 901 の予定に「口座振替」を入れておく（方法の既定がそれになるか） */
@@ -146,6 +169,7 @@ try {
     const hit = cs.find((x) => /3,000/.test(x.text));
     t('5-2 3,000円の行は 901 が候補・✔︎は初め外れている', hit && hit.cb === false && hit.dis === false && hit.opts.some((o) => /901.*架空 一郎/.test(o)), hit);
     t('5-2b 方法の既定は予定に入れた方法（口座振替）', hit && hit.method === 'debit', hit && hit.method);
+    await wide(p, 'CSVの候補', '#payCard');
     const miss = cs.find((x) => /9,999/.test(x.text));
     t('5-3 当てられない行は✔︎できない', miss && miss.dis === true && /当てられる請求書がありません/.test(miss.opts.join()), miss);
     /* ✔︎を付けずに取り込むと止まる */
