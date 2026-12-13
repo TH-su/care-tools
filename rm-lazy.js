@@ -14,7 +14,7 @@
 (function () {
   'use strict';
   var FILES = {
-    hvmed: { deps: ['hv-med-calc.js?v=2026-12-05', 'hv-med-alert.js?v=2026-12-12'], main: 'rm-hvmed.js?v=2026-12-13',
+    hvmed: { deps: ['hv-med-calc.js?v=2026-12-05', 'hv-med-alert.js?v=2026-12-12'], main: 'rm-hvmed.js?v=2026-12-14',
       opt: ['hv-med-alert.js?v=2026-12-12'] },   // 知らせの印の部品は読めなくても窓を開く（前と同じ・印を出さないだけ）
     genofam: { deps: ['geno-fam-calc.js?v=2026-12-13.2'], main: 'rm-genofam.js?v=2026-12-13.2', opt: [] }
   };
@@ -70,15 +70,28 @@
   function has(key) { return !!impl[key]; }
   function anyOpen() { try { return !!document.querySelector('.modal.on'); } catch (e) { return false; } }
 
+  /* 渡してから3日（72時間）以上たった候補の数（共通 DB 統合 0218 の hv_med_stale_count と同じ数え方・渡した時刻 handed_at で数える）。
+     時刻を読めない候補は数えない。now は試験のために渡せる */
+  function staleOf(rows, now) {
+    if (!Array.isArray(rows)) return 0;
+    var t = typeof now === 'number' ? now : Date.now(), n = 0;
+    for (var i = 0; i < rows.length; i++) {
+      var h = rows[i] && rows[i].handed_at ? Date.parse(rows[i].handed_at) : NaN;
+      if (isFinite(h) && t - h >= 3 * 86400000) n++;
+    }
+    return n;
+  }
   /* 入口（ボタン・件数）。窓の部品にあった gate・paintBtn・hideBtn と同じ動き */
   function front(cfg) {
     var countGen = 0, email = '', busy = null, want = 0;
     function modal() { return el(cfg.modal); }
     function isOpen() { var m = modal(); return !!(m && m.classList.contains('on')); }
     function hideBtn() { var b = el(cfg.btn); if (b) b.hidden = true; }
-    function paintBtn(n) {
+    /* n: 反映待ちの数・rows: 候補（cfg.stale の窓だけ・渡してから3日以上の数を「うち3日以上 m」と足す・2026-12-14 本人指示） */
+    function paintBtn(n, rows) {
       var b = el(cfg.btn); if (!b) return;
-      b.textContent = cfg.label + (n ? '（反映待ち ' + n + '）' : '');
+      var m = cfg.stale ? staleOf(rows) : 0;
+      b.textContent = cfg.label + (n ? '（反映待ち ' + n + (m ? '・うち3日以上 ' + m : '') + '）' : '');
       b.hidden = !n && !isOpen();
     }
     function purge() {
@@ -97,7 +110,8 @@
         return window.SUAuth.client().rpc(cfg.list, { p_resident: null }).then(function (r) {
           var d = r && !r.error ? r.data : null;
           if (dg !== devGen || my !== countGen || !live() || !d || d.ok !== true) return;
-          paintBtn((Array.isArray(d.rows) ? d.rows : []).length);
+          var rows = Array.isArray(d.rows) ? d.rows : [];
+          paintBtn(rows.length, rows);
         });
       }).catch(function () { /* 聞けない・共通 DB にまだ無い時は出さない */ });
     }
@@ -127,7 +141,7 @@
     return { gate: gate, purge: purge, isOpen: isOpen, close: close, paintBtn: paintBtn, email: function () { return email; } };
   }
 
-  window.RmLazy = { load: load, mount: mount, has: has, FILES: FILES };
-  window.RmHvMed = front({ key: 'hvmed', btn: 'hvmOpen', modal: 'mHvMed', body: 'hvmBody', list: 'hv_med_list', label: '🏥 受診の結果の薬', title: '受診の結果の薬' });
+  window.RmLazy = { load: load, mount: mount, has: has, FILES: FILES, staleOf: staleOf };
+  window.RmHvMed = front({ key: 'hvmed', btn: 'hvmOpen', modal: 'mHvMed', body: 'hvmBody', list: 'hv_med_list', label: '🏥 受診の結果の薬', title: '受診の結果の薬', stale: true });
   window.RmGenoFam = front({ key: 'genofam', btn: 'gfmOpen', modal: 'mGenoFam', body: 'gfmBody', list: 'geno_fam_list', label: '👪 家族構成図からの直しの候補', title: '家族構成図からの直しの候補' });
 })();

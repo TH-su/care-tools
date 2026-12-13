@@ -87,7 +87,8 @@ try {
     t('1. 使えるようになった時には窓の部品を1本も読まない', st.reqs.length === 0, st.reqs);
     await p.waitForFunction(() => { const a = document.getElementById('hvmOpen'), b = document.getElementById('gfmOpen'); return a && !a.hidden && b && !b.hidden; }, null, { timeout: 20000 });
     const txt = await p.evaluate(() => [document.getElementById('hvmOpen').textContent, document.getElementById('gfmOpen').textContent]);
-    t('1b. 入口のボタンは件数つきで出る（受診の結果の薬・家族構成図の直しの候補）', /受診の結果の薬（反映待ち 1）/.test(txt[0]) && /家族構成図からの直しの候補（反映待ち 1）/.test(txt[1]), txt);
+    /* 架空の候補は 2026-11-02 に渡したので3日以上（2026-12-14 本人指示で「うち3日以上」を足した。3日未満の文は check/unit/hv_med_page_test.js の B7） */
+    t('1b. 入口のボタンは件数つきで出る（受診の結果の薬・家族構成図の直しの候補）', /受診の結果の薬（反映待ち 1・うち3日以上 1）/.test(txt[0]) && /家族構成図からの直しの候補（反映待ち 1）/.test(txt[1]), txt);
     t('1c. ボタンが出た時も窓の部品を読まない', st.reqs.length === 0, st.reqs);
 
     await p.click('#hvmOpen');

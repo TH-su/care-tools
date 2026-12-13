@@ -659,4 +659,5 @@ mailer/.DS_Store
 !/fam-contact-pick.js
 !/fam-contact-pick.css
 !/su-fam-order-badge.js
+!/su-hvmed-badge.js
 !/.claude/rules/fam-contact.md

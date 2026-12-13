@@ -194,6 +194,7 @@ const CENSUS = {
   "su-patch-due-badge.js": [],
   "fam-contact-calc.js": [],   // 家族の連絡の順番の確かめと候補の純関数（2026-12-13）: 代入なし（文字と数を返すだけ）
   "su-fam-order-badge.js": [],   // メニューの連絡の順番の札（2026-12-13）: 代入なし（textContent だけ）
+  "su-hvmed-badge.js": [],   // メニューの受診の結果の薬の確定待ちの札（2026-12-14）: 代入なし（textContent だけ）
   "fam-contact-pick.js": [   /* 事故報告書・受診連絡の家族の連絡の順番の候補の箱（2026-12-13）。続柄・氏名・時間帯・方法・電話・ボタンの文・断りの文は esc を通す。番号と固定の文のほかは入れない */
     [E, "box.innerHTML = h"]
   ],   // メニューの貼り薬の札（2026-12-12）: 代入なし（textContent だけ）
@@ -464,7 +465,8 @@ const CENSUS = {
     [E, "box.innerHTML = h + '<p class=\"yr-note\">読み込んでいます…</p>'"],
     [E, "box.innerHTML = h + '<p class=\"yr-note\">反映待ちはありません。</p>'"],
     [E, "box.innerHTML = h"],
-    [E, "if (b && st && st.cur) b.innerHTML = alertHtml(st.cur)"]   /* 知らせの印（文・元・住所は esc を通す・住所は pmda の決まった形だけ） */
+    [E, "if (b && st && st.cur) b.innerHTML = alertHtml(st.cur)"],   /* 知らせの印（文・元・住所は esc を通す・住所は pmda の決まった形だけ） */
+    [E, "if (t && st && st.cur && st.cur.loaded && st.cur.plan) t.innerHTML = rowsTable(st.cur)"]   /* 行の横の知らせの印（2026-12-14・行と印の文は esc を通す） */
   ],
   "geno-fam-calc.js": [],
   "rm-genofam.js": [   /* 家族構成図からの直しの候補（2026-12-12）。氏名・続柄・連絡先・理由は esc を通す。窓を捨てる時の空にする代入は rm-lazy.js へ移した（2026-12-13） */
