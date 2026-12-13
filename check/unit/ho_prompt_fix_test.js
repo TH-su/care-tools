@@ -75,7 +75,7 @@ function t(name, cond, info) { if (cond) { ok++; console.log('  ✓ ' + name); }
   const S = (items) => JSON.stringify({ items });
   const good = {
     num: { '直した指示文の案': '数値は元の記録の表記と単位のまま書き、割合や回数に言い換えない。', '要約（今の指示文）': S([{ text: '昼食は主食5割を摂取。', refs: [1] }]), '要約（直した指示文）': S([{ text: '昼食 主食5 副食7 摂取。', refs: [1] }]) },
-    date: { '直した指示文の案': '相対の日付・曜日と、時だけの時刻を書かない。日付は記録の日付の形で書く。', '要約（今の指示文）': S([{ text: '翌日に受診の予定。', refs: [2] }]), '要約（直した指示文）': S([{ text: '14:05 協力医療機関を受診。', refs: [3] }]) },
+    date: { '直した指示文の案': '相対の日付・曜日と、時だけの時刻を書かない。日付は記録の日付の形で書き、記録を書いた時刻を出来事の時刻として書かない。', '要約（今の指示文）': S([{ text: '翌日に受診の予定。', refs: [2] }]), '要約（直した指示文）': S([{ text: '14:05 協力医療機関を受診。', refs: [3] }]) },
     person: { '直した指示文の案': 'ほかの方の呼び名と伏せ字を書かず、ほかの方が関わる時は「ほかの方」とだけ書く。', '要約（今の指示文）': S([{ text: '居間で 〔他の方〕 と談笑。', refs: [1] }]), '要約（直した指示文）': S([{ text: 'ご家族 来訪。居間で談笑。', refs: [1] }]) }
   };
   const md1 = fill(d.md, good);
@@ -111,6 +111,13 @@ function t(name, cond, info) { if (cond) { ok++; console.log('  ✓ ' + name); }
   const page = '<link href="ho-sum-calc.js?v=2026-12-12">\n<script src="ho-sum-calc.js?v=2026-12-12"></script>\n<script src="ho-sum.js?v=2026-12-12"></script>';
   const b1 = M.bumpVersion(page, '2027-01-01'), b2 = M.bumpVersion(page, '2026-12-12'), b3 = M.bumpVersion(page.replace(/12-12/g, '12-12.2'), '2026-12-12');
   t('版は今日へ・同じ日は .2・.2 の次は .3（見本の3か所とも・ho-sum.js を含む）', b1.to === '2027-01-01' && b2.to === '2026-12-12.2' && b3.to === '2026-12-12.3' && (b1.html.match(/v=2027-01-01/g) || []).length === 3);
+  {
+    const cur = M.ruleOf(C, 'date');
+    t('今の日時の指示文は守りの一文を満たす（KEEP と試験が食い違わない）', M.checkRule(cur + '追記。', cur, 'date').length === 0, M.checkRule(cur + '追記。', cur, 'date'));
+    t('日時の案が「記録を書いた時刻を出来事の時刻として書かない」を落とすと、下書きの確かめで止める',
+      M.checkRule('相対の日付や曜日を足さない。', cur, 'date').some((w) => /照合の守りの決まり/.test(w)));
+    t('数値の案には日時の守りを当てない', M.checkRule('数値は記録の形のまま写す。', null, 'num').length === 0);
+  }
   t('ho-sum.js も同じ版へそろえて上げる', b1 && /ho-sum\.js\?v=2027-01-01"/.test(b1.html) && /ho-sum-calc\.js\?v=2027-01-01"/.test(b1.html) && !/2026-12-12/.test(b1.html), b1 && b1.html);
   t('ho-sum.js と ho-sum-calc.js の版が違う時は上げない', M.bumpVersion(page.replace('ho-sum.js?v=2026-12-12', 'ho-sum.js?v=2026-12-01'), '2027-01-01') === null);
   t('版が2種類ある時は上げない', M.bumpVersion(page.replace('v=2026-12-12">', 'v=2026-12-01">'), '2027-01-01') === null);

@@ -199,8 +199,13 @@ function skeleton(md) {
   }).join('\n').trim();
 }
 const BAD = /[<>&"|@'`\\]/;
+/* 種類ごとに、直しても残す一文・入れてはいけない一文（試験 ho_sum_fb_test の「日時の決まりは、記録を書いた時刻へ寄せる書き方を求めない」と同じ。
+   試験の段で初めて落ちて PR を作らずに止まらないよう、下書きの確かめ（--check）で先に知らせる） */
+export const KEEP = {
+  date: { must: ['記録を書いた時刻を出来事の時刻として書かない'], never: ['記録の「14:05」の形で書く'] }
+};
 /* 案の指示文が決まりに合うか。合わない理由の一覧 */
-export function checkRule(text, cur) {
+export function checkRule(text, cur, kind) {
   const why = [];
   const t = String(text || '').trim();
   if (!t || t === TODO) { why.push('書かれていない'); return why; }
@@ -210,6 +215,11 @@ export function checkRule(text, cur) {
   if (t.length > 200) why.push('200字を超える（' + t.length + '字）');
   if (!/。$/.test(t)) why.push('「。」で終わっていない');
   if (cur && t === cur) why.push('今の指示文と同じ');
+  const k = KEEP[kind];
+  if (k) {
+    k.must.forEach((w) => { if (t.indexOf(w) < 0) why.push('「' + w + '」を残していない（照合の守りの決まり）'); });
+    k.never.forEach((w) => { if (t.indexOf(w) >= 0) why.push('「' + w + '」を入れている（照合の守りの決まり）'); });
+  }
   return why;
 }
 /* 要約の JSON を読む → items か null */
@@ -241,7 +251,7 @@ export function checkDraft(md, base, C = loadCalc()) {
   const results = {};
   items.forEach((it) => {
     if (!KINDS.includes(it.kind)) { errors.push(it.kind + ': 知らない種類'); return; }
-    checkRule(it['直した指示文の案'], ruleOf(C, it.kind)).forEach((w) => errors.push(LABEL[it.kind] + ': 案の指示文が' + w));
+    checkRule(it['直した指示文の案'], ruleOf(C, it.kind), it.kind).forEach((w) => errors.push(LABEL[it.kind] + ': 案の指示文が' + w));
     const fx = fixtureRequest(C, it.kind);
     const a = parseSummary(it['要約（今の指示文）']), b = parseSummary(it['要約（直した指示文）']);
     if (!a) errors.push(LABEL[it.kind] + ': 要約（今の指示文）が {"items":[{"text":…,"refs":[…]}]} の形でない（1〜6文・使えない記号なし）');
