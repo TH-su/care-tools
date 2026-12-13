@@ -216,7 +216,7 @@ function autoBox(opt) {
   t('need: 控えが無い・壊れている・前の日 → 回す／今日の分がある → 回さない',
     T.A.need(null, '2026-12-13') === true && T.A.need('{壊', '2026-12-13') === true && T.A.need('{"v":1,"csh":true,"at":"2026-12-12"}', '2026-12-13') === true &&
     T.A.need('{"v":1,"csh":true,"at":"2026-12-13"}', '2026-12-13') === false && T.A.need(null, 'x') === false);
-  const N0 = Date.parse('2026-12-13T09:00:00+09:00'), MIN = 60000;
+  const N0 = new Date(2026, 11, 13, 9, 0).getTime()   /* 端末の時刻（その地方の時刻）で作る。部品は日付を端末の時刻で数えるため */, MIN = 60000;
   const logOf = (r) => JSON.stringify({ v: 1, csh: true, at: '2026-12-13', days: [{ d: '2026-12-13', r }] });
   t('need: 回し始めてから30分の間は、今日の分が無くても回さない（途中で離れた直後に開いた時）',
     T.A.need(null, '2026-12-13', String(N0 - 10 * MIN), N0) === false && T.A.need(null, '2026-12-13', String(N0 - 29 * MIN), N0) === false &&
@@ -232,10 +232,10 @@ function autoBox(opt) {
     T.A.need(logOf({}), '2026-12-13', null, N0) === false);
   t('need: 回し直しは1日1回まで（今日の印 r があれば、つながらないが残っても回さない・前の日の印 r は数えない）',
     T.A.need(logOf({ ws: ['reach'] }), '2026-12-13', String(N0 - 120 * MIN) + 'r', N0) === false &&
-    T.A.need(logOf({ ws: ['reach'] }), '2026-12-13', String(Date.parse('2026-12-12T09:00:00+09:00')) + 'r', N0) === true);
+    T.A.need(logOf({ ws: ['reach'] }), '2026-12-13', String(new Date(2026, 11, 12, 9, 0).getTime()) + 'r', N0) === true);
   t('need: 接続設定のゲートが今日断った（印 x）時は、その日はもう回さない・前の日の印 x は数えない',
     T.A.need(null, '2026-12-13', String(N0 - 300 * MIN) + 'x', N0) === false &&
-    T.A.need(null, '2026-12-13', String(Date.parse('2026-12-12T20:00:00+09:00')) + 'x', N0) === true &&
+    T.A.need(null, '2026-12-13', String(new Date(2026, 11, 12, 20, 0).getTime()) + 'x', N0) === true &&
     T.A.need(null, '2026-12-13', String(N0 - 300 * MIN) + 'z', N0) === true);
   t('役割が事務所・管理者でない（現場・ログインなし・分からない）時は開かない',
     ['field', null, 'pending', 'none', undefined].every((r) => autoBox().A.maybe(r) === false) && T.frames.length === 0);
@@ -266,7 +266,7 @@ function autoBox(opt) {
   L.timers[0][0]();
   t('知らせが来ない時は時間切れでフレームを外す', L.frames.length === 0 && d2 === 1 && L.listeners.filter((x) => x[0] === 'message').length === 0);
   {
-    let now = Date.parse('2026-12-13T08:00:00+09:00');
+    let now = new Date(2026, 11, 13, 8, 0).getTime();
     const FDate = new Proxy(Date, { get: (o, k) => (k === 'now' ? () => now : o[k]) });
     const P = autoBox({ Date: FDate });
     let n = 0;
