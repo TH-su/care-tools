@@ -15,7 +15,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '2026-12-09';
+  var VERSION = '2026-12-13';
 
   function str(v) { return v == null ? '' : String(v); }
   function trim(v) { return str(v).replace(/^[\s　]+|[\s　]+$/g, ''); }
@@ -227,10 +227,10 @@
     (Array.isArray(offices) ? offices : []).forEach(function (x) { if (x && typeof x === 'object' && typeof x.kind === 'string' && (trim(x.formalName) || trim(x.name))) have[x.kind] = 1; });
     Object.keys(ar).forEach(function (fk) {
       /* deadlines（提出の期限・2026-12-06）は deadlinesOf が確かめる（ここでは飛ばす） */
-      if (fk === 'deadlines') return;
+      if (fk === 'deadlines' || fk === 'form') return;   /* form（様式の版・2026-12-13）は formOf が確かめる */
       var def = null; AR_FIELDS.forEach(function (f) { if (f[0] === fk) def = f; });
       /* 知らない鍵の名前は理由に出さない（値と鍵を取り違えた時に、公開の記録へ名前が出ないように） */
-      if (!def) { out.bad.push({ where: 'accidentReport', why: '知らない項目があります（書けるのは officeNames・officeAddresses・deadlines だけ）' }); return; }
+      if (!def) { out.bad.push({ where: 'accidentReport', why: '知らない項目があります（書けるのは officeNames・officeAddresses・deadlines・form だけ）' }); return; }
       var blk = ar[fk];
       if (blk === undefined || blk === null) return;
       if (typeof blk !== 'object' || Array.isArray(blk)) { out.bad.push({ where: 'accidentReport.' + fk, why: '{ } のかたまりではありません' }); return; }
@@ -1051,6 +1051,7 @@
                発生日が自分の発生日の365日前以後のものがあれば真。発生日の無い鎖は偽で、ほかの鎖の判定にも使わない
        recurSame … 同じ種類の再発（2026-12-07・仮置き）: recur の条件に加えて、その前の鎖と事故の種別（latest の kind）が1つ以上重なる。
                「その他」「不明」は中身が分からないので重なりに数えない。種別が空の鎖は偽
+       city … 市への報告が要る理由（cityNeed の語・取り消していない報告をまとめる・2026-12-13）。空なら決まった語に当たらない
        measures … 最終報告で決めた再発防止策（2026-12-07）: latest が最終報告の時だけ、その報告の策（normMeasures）。ほかは空。
                写した続報の策と二重に数えないよう、鎖のいちばん新しい最終報告の策だけを使う */
   function kindRank(r) { return r.report_kind === 'final' ? 3 : (r.report_kind === 'nth' ? 2 : 1); }
@@ -1112,6 +1113,8 @@
         finalDone: rs.some(function (r) { return kindRank(r) === 3 && done(r); }),
         rowIds: rs.map(function (r) { return str(r.id); }),
         recur: false, recurSame: false,
+        /* 市への報告が要るか（2026-12-13）: 取り消していない報告のどれかが決まった語に当たれば真（理由は重ねない） */
+        city: rs.reduce(function (a, r) { cityNeed(r.data && typeof r.data === 'object' ? r.data : r).reasons.forEach(function (x) { if (a.indexOf(x) < 0) a.push(x); }); return a; }, []),
         measures: latest.report_kind === 'final' ? normMeasures(latest.measures !== undefined ? latest.measures : (latest.data && latest.data.measures)) : []
       });
     });
@@ -1146,14 +1149,14 @@
       var stage, due;
       if (!isIso(c.occurred_on)) {
         out.push({ rootId: c.rootId, latestId: c.latest ? str(c.latest.id) : c.rootId, resident_id: c.resident_id, resident_name: c.resident_name,
-          occurred_on: '', stage: c.firstDone ? 'final' : 'first', due: null, days: null, noDate: true });
+          occurred_on: '', stage: c.firstDone ? 'final' : 'first', due: null, days: null, noDate: true, city: Array.isArray(c.city) && c.city.length > 0 });
         return;
       }
       if (!c.firstDone) { stage = 'first'; due = addDays(c.occurred_on, dl.firstDays); }
       else if (dl.finalDays) { stage = 'final'; due = addDays(c.occurred_on, dl.finalDays); }
       else { stage = 'final'; due = null; }
       out.push({ rootId: c.rootId, latestId: c.latest ? str(c.latest.id) : c.rootId, resident_id: c.resident_id, resident_name: c.resident_name,
-        occurred_on: c.occurred_on, stage: stage, due: due || null, days: due ? daysBetween(today, due) : null });
+        occurred_on: c.occurred_on, stage: stage, due: due || null, days: due ? daysBetween(today, due) : null, city: Array.isArray(c.city) && c.city.length > 0 });
     });
     out.sort(function (a, b) {
       if (!!a.noDate !== !!b.noDate) return a.noDate ? 1 : -1;
@@ -1193,7 +1196,8 @@
   /* メニューのタイルの札の控え（acc_menu_due）。期限の日付と期限なしの件数だけ（氏名・番号・発生日は入れない）。
      {"v":1,"at":今日,"acc":true,"due":[期限の日付・早い順・500件まで],"open":期限を数えられない件数（最終報告の日数が無い・発生日が無い）}
      chains を渡した時だけ、再発防止策の日付を足す（2026-12-07）: "mDue":[実施していない策の期限・早い順・500件まで],
-     "mRev":[実施済みで見直していない策の見直しの日・早い順・500件まで]。メニューが今日の日付で数え直す（策の文・担当は入れない） */
+     "mRev":[実施済みで見直していない策の見直しの日・早い順・500件まで]。メニューが今日の日付で数え直す（策の文・担当は入れない）
+     "c1":[市への報告が要る事故（決まった語・cityNeed）の第1報の期限・早い順・500件まで・due の内数]（2026-12-13）。メニューは管理者にだけ赤の札で出す */
   var MENU_DUE_KEY = 'acc_menu_due';
   function menuDue(items, today, chains) {
     if (!isIso(today) || !Array.isArray(items)) return null;
@@ -1201,6 +1205,10 @@
     items.forEach(function (x) { if (!x) return; if (isIso(x.due)) due.push(x.due); else if (x.due == null) open++; });
     due.sort();
     var o = { v: 1, at: today, acc: true, due: due.slice(0, 500), open: open };
+    /* 市への報告が要る事故の第1報の期限（2026-12-13・管理者の赤の札）。due の内数（第1報を出していない・発生日がある事故だけ） */
+    var c1 = [];
+    items.forEach(function (x) { if (x && x.city === true && x.stage === 'first' && isIso(x.due)) c1.push(x.due); });
+    c1.sort(); o.c1 = c1.slice(0, 500);
     if (Array.isArray(chains)) {
       var md = [], mr = [];
       chains.forEach(function (c) {
@@ -1610,6 +1618,188 @@
     return h;
   }
 
+  /* ═══════════ 市への報告の下書き（2026-12-13・本人指示・決まった語と書き出しの形は仮置き） ═══════════
+     1. cityNeed  … 記録の選択肢（決まった語）から「行政への報告が要る事故」かを決める。外部の AI へは送らない・推測しない
+     2. formOf    … 施設情報の accidentReport.form（様式の版の日付・出典・確かめた日）を確かめる（貼る前の確かめも同じ関数）
+     3. cityDraft … 保存した記録を、様式の 1〜9 の欄の順に当てはめた下書き（欄の名前と選択肢は上の OPTS・TEXT から作る）
+     4. docxFiles … 下書きを Word（.docx）の中身のファイルの並びにする（ZIP にするのは画面が SUExport.zip で行う） */
+  /* 決まった語（仮置き）: 事故状況の程度の 受診・入院・死亡、受診方法の 受診・救急搬送、診断内容の 骨折、
+     事故の種別の 誤薬・誤嚥（けがが無くても報告の対象）、死亡年月日が書いてある */
+  var CITY_NEED = [
+    ['severity', 'outpatient', '受診・応急処置'], ['severity', 'admit', '入院'], ['severity', 'death', '死亡'],
+    ['consult', 'visit', '受診（外来・往診）'], ['consult', 'ambulance', '救急搬送'],
+    ['diag', 'fracture', '骨折'], ['kind', 'med', '誤薬・与薬もれ'], ['kind', 'choke', '誤嚥・窒息']
+  ];
+  /* data は報告の data か、期限の材料の行（severity・consult・diag・kind・deathDate を上の段に持つ）。返すのは { need, reasons:[語] } */
+  function cityNeed(data) {
+    var d = normData(data), out = [];
+    CITY_NEED.forEach(function (r) { if (isOn(d, r[0], r[1]) && out.indexOf(r[2]) < 0) out.push(r[2]); });
+    if (isIso(d.deathDate) && out.indexOf('死亡') < 0) out.push('死亡');
+    return { need: out.length > 0, reasons: out };
+  }
+  /* 第1報で「少なくとも1から6まで」書く欄のうち、まだの欄の名前（missing と同じ数え方を名前にしたもの） */
+  function cityMissing(data) {
+    var d = normData(data), has = function (k) { return trim(d[k]) !== ''; }, out = [];
+    var need = function (k, label) { if (Array.isArray(d[k]) ? !d[k].length : !has(k)) out.push(label); };
+    var oth = function (g) { if (isOn(d, g, 'other') && !has(optOf(g, 'other').other)) out.push(OPTS[g].label + '（その他の中身）'); };
+    need('severity', '事故状況の程度'); oth('severity');
+    if (isOn(d, 'severity', 'death') && !has('deathDate')) out.push('死亡年月日');
+    need('corpName', '法人名'); need('offices', '事業所（施設）名'); need('officeNo', '事業所番号'); need('serviceKinds', 'サービス種別'); need('officeAddress', '所在地');
+    need('name', '氏名'); need('age', '年齢'); need('gender', '性別'); need('serviceStart', 'サービス提供開始日'); need('insurer', '保険者');
+    need('addressKind', '住所'); if (d.addressKind === 'other' && !has('addressOther')) out.push('住所（その他の中身）');
+    need('careLevel', '要介護度'); need('dementia', '認知症高齢者日常生活自立度');
+    need('occurDate', '発生日'); need('occurHour', '発生の時刻'); need('place', '発生場所'); oth('place'); need('kind', '事故の種別'); oth('kind'); need('detail', '発生時状況、事故内容の詳細');
+    need('response', '発生時の対応'); need('consult', '受診方法'); oth('consult');
+    if (isOn(d, 'consult', 'visit') || isOn(d, 'consult', 'ambulance')) { need('hospName', '医療機関名'); need('diagName', '診断名'); }
+    oth('diag'); if (isOn(d, 'diag', 'fracture') && !has('fracturePart')) out.push('骨折の部位');
+    need('status', '利用者の状況'); need('familyRel', '報告した家族等の続柄'); oth('familyRel'); need('familyDate', '家族等への報告年月日'); need('followup', '追加対応予定');
+    return out;
+  }
+
+  /* 施設情報の accidentReport.form（様式の版・2026-12-13）。
+     { version: 'YYYY-MM-DD'（様式の版の日付・必須）, versionNote: 1〜80字（その日付が何の日か・任意）,
+       sourceUrl: 'https://…'（様式を確かめた公開の頁・必須）, checkedOn: 'YYYY-MM-DD'（確かめた日・必須） }。
+     知らない項目・崩れた必須の項目があれば使わない（f:null）。任意の項目だけ崩れていればその項目だけ使わない。
+     返すのは { f, bad:[{ where, why }]（値は入れない） }。form が無ければ { f:null, bad:[] }。today を渡すと今日より先の日付を崩れとみなす
+     ★貼る前の確かめ（check/facility-secret-check.mjs）はこの関数をそのまま使う */
+  var FORM_KEYS = ['version', 'versionNote', 'sourceUrl', 'checkedOn'];
+  var FORM_STALE = 180;   // 確かめてからこの日数を過ぎたら、確かめ直しを促す（仮置き）
+  function formOf(ar, today) {
+    var out = { f: null, bad: [] };
+    if (!ar || typeof ar !== 'object' || Array.isArray(ar) || !Object.prototype.hasOwnProperty.call(ar, 'form') || ar.form === undefined) return out;
+    var v = ar.form, W = 'accidentReport.form', broken = false;
+    if (!v || typeof v !== 'object' || Array.isArray(v)) { out.bad.push({ where: W, why: '{ } のかたまりではありません' }); return out; }
+    /* 知らない鍵の名前は理由に出さない（値と鍵を取り違えた時に、公開の記録へ中身が出ないように） */
+    Object.keys(v).forEach(function (k) { if (FORM_KEYS.indexOf(k) < 0) { broken = true; out.bad.push({ where: W, why: '知らない項目があります（書けるのは ' + FORM_KEYS.join('・') + ' だけ）' }); } });
+    var td = isIso(today) ? today : '';
+    var dayOk = function (x) { return typeof x === 'string' && isIso(x) && (!td || x <= td); };
+    if (!dayOk(v.version)) { broken = true; out.bad.push({ where: W + '.version', why: 'YYYY-MM-DD の正しい日付で書いてください（今日より先は不可・必須）' }); }
+    var url = typeof v.sourceUrl === 'string' ? v.sourceUrl : '';
+    if (!(url.indexOf('https://') === 0 && url.length > 8 && url.length <= 300 && !/[\s<>"'{}\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(url))) {
+      broken = true; out.bad.push({ where: W + '.sourceUrl', why: 'https:// で始まる 300字までの URL で書いてください（空白・< > " \' { } は使えません・必須）' });
+    }
+    if (!dayOk(v.checkedOn)) { broken = true; out.bad.push({ where: W + '.checkedOn', why: 'YYYY-MM-DD の正しい日付で書いてください（今日より先は不可・必須）' }); }
+    var note = '';
+    if (v.versionNote !== undefined && v.versionNote !== null && !(typeof v.versionNote === 'string' && trim(v.versionNote) === '')) {
+      var t = typeof v.versionNote === 'string' ? trim(v.versionNote) : '', n = Array.from ? Array.from(t).length : t.length;
+      if (typeof v.versionNote !== 'string' || DL_NOTE_BAD.test(v.versionNote) || n < 1 || n > 80) out.bad.push({ where: W + '.versionNote', why: '1〜80字で書いてください（改行・制御文字・< > { } は使えません・この項目だけ使いません）' });
+      else note = t;
+    }
+    if (!broken && v.version > v.checkedOn) { broken = true; out.bad.push({ where: W + '.version', why: '確かめた日（checkedOn）より後の日付です' }); }
+    if (broken) return out;
+    out.f = { version: v.version, versionNote: note, sourceUrl: url, checkedOn: v.checkedOn };
+    return out;
+  }
+  /* 画面に出す様式の版の1行（f が無ければ「書いていません」）。stale は確かめてから FORM_STALE 日を過ぎた時に真 */
+  function formLine(f, today) {
+    if (!f) return { text: '様式の版は施設情報に書いていません（市の公開の頁で確かめてから書きます）', stale: false, days: null };
+    var days = isIso(today) ? daysBetween(f.checkedOn, today) : null;
+    return { text: '様式の版：' + jpDate(f.version) + (f.versionNote ? '（' + f.versionNote + '）' : '') + '・' + jpDate(f.checkedOn) + 'に公開の頁で確かめた',
+      stale: typeof days === 'number' && days > FORM_STALE, days: days };
+  }
+
+  /* 選択肢の行の文字（■ 選んだ・□ 選んでいない。紙の丸の代わり。その他（）の中身・骨折の部位・関係機関の名前を添える） */
+  function optLineText(group, d) {
+    return OPTS[group].opts.map(function (o) {
+      var on = isOn(d, group, o.id), lab = str(group === 'dementia' ? o.label : (o.chip || o.label)).replace(/\n/g, '');   /* 自立度は様式どおりのローマ数字 */
+      var inner = o.other ? trim(d[o.other]) : '';
+      if (o.id === 'fracture' && group === 'diag') lab = '骨折（部位：' + inner + '）';
+      else if (o.sub) lab = lab + '（' + o.sub + '：' + inner + '）';
+      else if (o.other) lab = lab + '（' + inner + '）';
+      return (on ? '■' : '□') + lab;
+    }).join('　');
+  }
+  function dateText(iso) { var p = ymd(iso); return '西暦 ' + (p.y || '　　') + ' 年 ' + (p.m || '　') + ' 月 ' + (p.d || '　') + ' 日'; }
+  /* 下書き。m = { data, kind, no, submit, fac }（paperHtml と同じ形）。
+     返すのは { title, notes:[2行], head, sections:[{ n, title, rows:[{ label, text }] }] }。
+     サービス種別は記録の選択（入所・訪問・通所）のまま書く（様式の一覧の名前への当てはめはしない・仮置き） */
+  function cityDraft(m) {
+    var d = normData(m && m.data), f = asFac(m && m.fac), kind = m && m.kind, no = m && m.no;
+    var names = officeLabels(d, f), offs = [];
+    OFFICE_KINDS.forEach(function (k, i) { if (d.offices.indexOf(k) >= 0 && trim(names[i])) offs.push(trim(names[i])); });
+    var svc = OPTS.serviceKinds.opts.filter(function (o) { return isOn(d, 'serviceKinds', o.id); }).map(function (o) { return o.label; }).join('・');
+    var hh = trim(d.occurHour), mi = trim(d.occurMin);
+    var rows = function (a) { return a.map(function (r) { return { label: r[0], text: str(r[1]) }; }); };
+    var dt = function (k) { return isIso(d[k]) ? dateText(d[k]) : ''; };
+    /* 欄の名前は入力の画面と同じ定義（OPTS の label・TEXT の名前）から取る。様式の書き方が画面と違う欄（要介護度の括弧書きなど）だけここに書く */
+    var lb = function (k) { return OPTS[k] ? OPTS[k].label : TEXT_LABEL[k]; };
+    return {
+      title: '事故報告書　（事業者→' + (f.municipality || '　　') + '）',
+      notes: ['※第１報（電話での第一報を除く）は、少なくとも1から6までについては可能な限り記載し、事故発生後速やかに、遅くとも５日以内を目安に提出すること',
+        '※選択肢については該当する項目をチェックし、該当する項目が複数ある場合は全て選択すること'],
+      head: [(kind === 'first' ? '■' : '□') + '第1報', (kind === 'nth' ? '■第' + (no || '　') + '報' : '□第　報'), (kind === 'final' ? '■' : '□') + '最終報告'].join('　') +
+        '　　提出日：' + dateText(m && m.submit),
+      sections: [
+        { n: '1', title: '事故状況', rows: rows([[lb('severity'), optLineText('severity', d)], ['死亡に至った場合 死亡年月日', dt('deathDate')]]) },
+        { n: '2', title: '事業所の概要', rows: rows([[lb('corpName'), d.corpName], ['事業所（施設）名', offs.join('・')], [lb('officeNo'), d.officeNo], [lb('serviceKinds'), svc], [lb('officeAddress'), d.officeAddress]]) },
+        { n: '3', title: '対象者', rows: rows([
+          ['氏名・年齢・性別', '氏名：' + d.name + '　年齢：' + d.age + '　性別：' + optLineText('gender', d)],
+          [lb('serviceStart'), dt('serviceStart')], [lb('insurer'), d.insurer], ['住所', optLineText('addressKind', d)],
+          ['身体状況（要介護度）', optLineText('careLevel', d)], ['身体状況（認知症高齢者日常生活自立度）', optLineText('dementia', d)]]) },
+        { n: '4', title: '事故の概要', rows: rows([
+          ['発生日時', (dt('occurDate') || dateText('')) + '　' + (hh || '　') + ' 時 ' + (mi || '　') + ' 分頃（24時間表記）'],
+          [lb('place'), optLineText('place', d)], [lb('kind'), optLineText('kind', d)],
+          [lb('detail'), d.detail], [lb('special'), d.special]]) },
+        { n: '5', title: '事故発生時の対応', rows: rows([
+          [lb('response'), d.response], [lb('consult'), optLineText('consult', d)],
+          ['受診先', '医療機関名：' + d.hospName + '　連絡先（電話番号）：' + d.hospTel], [lb('diagName'), d.diagName],
+          [lb('diag'), optLineText('diag', d)], [lb('treatment'), d.treatment]]) },
+        { n: '6', title: '事故発生後の状況', rows: rows([
+          [lb('status'), d.status], ['家族等への報告（報告した家族等の続柄）', optLineText('familyRel', d)],
+          ['家族等への報告（報告年月日）', dt('familyDate')],
+          ['連絡した関係機関（連絡した場合のみ）', optLineText('agencies', d)], [lb('followup'), d.followup]]) },
+        { n: '7', title: '事故の原因分析（本人要因、職員要因、環境要因の分析）', rows: rows([['', d.cause]]) },
+        { n: '8', title: '再発防止策（手順変更、環境変更、その他の対応、再発防止策の評価時期および結果等）', rows: rows([['', d.prevention]]) },
+        { n: '9', title: 'その他特記すべき事項', rows: rows([['', d.note]]) }
+      ]
+    };
+  }
+  /* Word の XML に入れる文字（XML の印をエスケープし、XML に入れられない制御文字は捨てる） */
+  function xmlText(s) {
+    return str(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function wRun(text, bold, sz) {
+    var rp = '<w:rPr><w:rFonts w:ascii="MS Mincho" w:eastAsia="MS Mincho" w:hAnsi="MS Mincho"/>' + (bold ? '<w:b/>' : '') + '<w:sz w:val="' + (sz || 20) + '"/></w:rPr>';
+    return str(text).split(/\r\n|\r|\n/).map(function (ln, i) { return '<w:r>' + rp + (i ? '<w:br/>' : '') + '<w:t xml:space="preserve">' + xmlText(ln) + '</w:t></w:r>'; }).join('');
+  }
+  function wPara(text, bold, sz, center) { return '<w:p><w:pPr><w:spacing w:after="40"/>' + (center ? '<w:jc w:val="center"/>' : '') + '</w:pPr>' + wRun(text, bold, sz) + '</w:p>'; }
+  function wCell(w, inner, shade, span, vm) {
+    return '<w:tc><w:tcPr><w:tcW w:w="' + w + '" w:type="dxa"/>' + (span ? '<w:gridSpan w:val="' + span + '"/>' : '') + (vm ? '<w:vMerge' + (vm === 'restart' ? ' w:val="restart"' : '') + '/>' : '') +
+      (shade ? '<w:shd w:val="clear" w:color="auto" w:fill="DDEBF7"/>' : '') + '</w:tcPr>' + inner + '</w:tc>';
+  }
+  /* 下書き（cityDraft の答え）→ [{ name, data }]（Word の最小の中身・A4 縦・余白 15mm・表は 3 列（節・欄・中身）・欄の名前は水色） */
+  var DOCX_W = [1300, 2900, 5900];
+  function docxFiles(dr) {
+    var B = '<w:tblBorders>' + ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(function (s) { return '<w:' + s + ' w:val="single" w:sz="4" w:space="0" w:color="000000"/>'; }).join('') + '</w:tblBorders>';
+    var tbl = '<w:tbl><w:tblPr><w:tblW w:w="' + (DOCX_W[0] + DOCX_W[1] + DOCX_W[2]) + '" w:type="dxa"/>' + B + '<w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>' +
+      DOCX_W.map(function (w) { return '<w:gridCol w:w="' + w + '"/>'; }).join('') + '</w:tblGrid>';
+    dr.sections.forEach(function (s) {
+      var many = s.rows.length > 1;
+      s.rows.forEach(function (r, i) {
+        if (!r.label) { tbl += '<w:tr>' + wCell(DOCX_W[0] + DOCX_W[1], wPara(s.n + ' ' + s.title, true, 18), true, 2) + wCell(DOCX_W[2], wPara(r.text, false, 20)) + '</w:tr>'; return; }
+        var sec = wCell(DOCX_W[0], wPara(i === 0 ? s.n + ' ' + s.title : '', true, 18), true, 0, many ? (i === 0 ? 'restart' : 'cont') : '');
+        tbl += '<w:tr>' + sec + wCell(DOCX_W[1], wPara(r.label, false, 18), true) + wCell(DOCX_W[2], wPara(r.text, false, 20)) + '</w:tr>';
+      });
+    });
+    tbl += '</w:tbl>';
+    var body = wPara(dr.title, true, 28, true) + dr.notes.map(function (n) { return wPara(n, false, 16); }).join('') + wPara(dr.head, false, 20) + tbl +
+      '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="850" w:right="850" w:bottom="850" w:left="850" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr>';
+    var X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+    return [
+      { name: '[Content_Types].xml', data: X + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
+        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>' },
+      { name: '_rels/.rels', data: X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>' },
+      { name: 'word/document.xml', data: X + '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' + body + '</w:body></w:document>' }
+    ];
+  }
+  /* 書き出すファイルの名前（氏名は入れない・発生日と報告区分だけ） */
+  function docxName(m) {
+    var d = normData(m && m.data);
+    return '事故報告書_下書き_' + (isIso(d.occurDate) ? d.occurDate : '発生日なし') + '_' + kindLabel(m && m.kind, m && m.no).replace(/[＿\s]/g, '') + '.docx';
+  }
+
   /* 画面の状態（端末に残すのは決まった値だけ） */
   var PANES = ['form', 'paper'];
   function pickPane(v) { return PANES.indexOf(v) >= 0 ? v : 'form'; }
@@ -1634,7 +1824,8 @@
     M_MAX: M_MAX, M_TEXT: M_TEXT, blankMeasure: blankMeasure, normMeasures: normMeasures, reviewDueOf: reviewDueOf, measureState: measureState, measureWatch: measureWatch,
     HY_BACK: HY_BACK, HY_TEXT: HY_TEXT, HY_SPAN: HY_SPAN, hyText: hyText, blankHy: blankHy, checkHy: checkHy, hyPayload: hyPayload, normHy: normHy, hyRows: hyRows,
     hyLabels: hyLabels, hyHourText: hyHourText, hyFrom: hyFrom, hyStats: hyStats, hyStatsHtml: hyStatsHtml,
-    PERIOD_MAX: PERIOD_MAX, periodOf: periodOf, periodStats: periodStats, periodHtml: periodHtml, periodText: periodText, diffText: diffText
+    PERIOD_MAX: PERIOD_MAX, periodOf: periodOf, periodStats: periodStats, periodHtml: periodHtml, periodText: periodText, diffText: diffText,
+    CITY_NEED: CITY_NEED, FORM_KEYS: FORM_KEYS, FORM_STALE: FORM_STALE, cityNeed: cityNeed, cityMissing: cityMissing, formOf: formOf, formLine: formLine, cityDraft: cityDraft, docxFiles: docxFiles, docxName: docxName
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.AccidentReportCalc = api;

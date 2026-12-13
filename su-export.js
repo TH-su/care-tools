@@ -3,6 +3,7 @@
  * ════════════════════════════════════════════════════════════════
  * ここは通信も画面も触らない純関数だけ（試験は check/unit/export_zip_test.js）。
  *   zip(files)          … 圧縮しない ZIP（stored）を作る。外部の部品に頼らない。名前は UTF-8 の印（bit 11）付き
+ *                         （Word の .docx も同じ ZIP。決まった3つの名前 OOXML_NAMES だけは名前の規則の外でも入れる・2026-12-13）
  *   csv(rows, cols)     … 表計算用の CSV（UTF-8・BOM 付き・改行は CRLF）。
  *                         ★先頭が = + - @ タブ 改行 の値は、頭に ' を付ける（表計算ソフトが式として動かさないように）。
  *                           そのため CSV は「見る用」。元の値のとおりに戻すのは JSON の方（説明書きにも書く）
@@ -45,12 +46,14 @@
      ★名前は英数字と / . _ - だけを受ける（よその階層へ展開させない・どの解凍ソフトでも同じ名前にする）。
        名前が重なった時・4GB を超えた時・65535 個を超えた時は作らずに例外（途中まで作った物を渡さない）。 */
   var NAME_RE = /^[A-Za-z0-9_\-]+(\/[A-Za-z0-9_\-]+)*\.[A-Za-z0-9]+$/;
+  /* Word（.docx）の決まった名前（2026-12-13・事故報告書の下書きの書き出し）。この3つだけは上の規則の外でも入れる（よその階層へは出ない名前） */
+  var OOXML_NAMES = { '[Content_Types].xml': 1, '_rels/.rels': 1, 'word/_rels/document.xml.rels': 1 };
   function zipParts(files, when) {
     var d = dosTime(when || new Date());
     var seen = {}, parts = [], central = [], offset = 0;
     if (files.length > 65535) throw new Error('ファイルが多すぎます');
     files.forEach(function (f) {
-      if (!NAME_RE.test(f.name) || f.name.length > 200) throw new Error('ZIP に入れられない名前です: ' + f.name);
+      if (!(NAME_RE.test(f.name) || OOXML_NAMES[f.name] === 1) || f.name.length > 200) throw new Error('ZIP に入れられない名前です: ' + f.name);
       if (seen[f.name]) throw new Error('同じ名前が2つあります: ' + f.name);
       seen[f.name] = true;
       var name = utf8(f.name);
