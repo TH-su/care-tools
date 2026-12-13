@@ -157,8 +157,11 @@ console.log('9. 提出の期限の見張りと月ごとの集計（2026-12-06）
   const sel = (JS.match(/var ACC_SEL='([^']+)';/) || [])[1] || '';
   t('表は acc_reports を読むだけ（insert・update・delete・upsert を使わない）', /db_\(\)\.from\('acc_reports'\)\.select\(ACC_SEL\)/.test(rc) && !/\.(insert|update|delete|upsert)\(/.test(JS.replace(/classList\.(add|remove)/g, '')) && (JS.match(/\.from\(/g) || []).length === 1);
   /* 2026-12-07（本人指示）: 再発防止策の実施の記録（measures）を足して6つ。策の文と担当は一覧の画面の行にだけ使う（控え・集計に出さないことは calc の試験の 15） */
-  t('select は data 全体を取らない（data の6つの鍵 kind・place・careLevel・occurHour・sent・measures だけ）', sel !== '' && !/(^|,)\s*data\s*(,|$)/.test(sel) && !/\*/.test(sel)
-    && (sel.match(/data->/g) || []).length === 6 && ['kind:data->kind', 'place:data->place', 'careLevel:data->careLevel', 'occurHour:data->occurHour', 'sent:data->sent', 'measures:data->measures'].every((k) => sel.indexOf(k) >= 0), sel);
+  /* 2026-12-13: 市への報告が要るかを決める severity・consult・diag・deathDate の4つを足した（選択肢と日付だけ・自由記述は読まない） */
+  t('select は data 全体を取らない（data の10の鍵 kind・place・careLevel・occurHour・sent・measures・severity・consult・diag・deathDate だけ・自由記述は読まない）', sel !== '' && !/(^|,)\s*data\s*(,|$)/.test(sel) && !/\*/.test(sel)
+    && (sel.match(/data->/g) || []).length === 10 && ['kind:data->kind', 'place:data->place', 'careLevel:data->careLevel', 'occurHour:data->occurHour', 'sent:data->sent', 'measures:data->measures',
+      'severity:data->severity', 'consult:data->consult', 'diag:data->diag', 'deathDate:data->deathDate'].every((k) => sel.indexOf(k) >= 0)
+    && !/data->(detail|special|response|status|cause|prevention|note|followup|name|severityOther|kindOther|placeOther|diagName|hospName)/.test(sel), sel);
   /* 構造の検品 2026-12-06 の 1・4: 取り消した行も cancelled_at つきで読み（鎖をつなぐため・数えるのは calc）、1000件ずつ・5000件まで */
   t('取り消した報告も cancelled_at つきで読む（読み取りでは絞らない）', /(^|,)cancelled_at(,|$)/.test(sel) && !/cancelled_at/.test(rc.replace(/select\(ACC_SEL\)/, '')) && !/\.is\(/.test(rc));
   t('1000件ずつ読み（id を2つ目の並びにして頁の境目で抜けない）、1000件未満で止め、5000件で止めて capped', /var ACC_CAP=5000, ACC_PAGE=1000;/.test(JS)
@@ -258,6 +261,28 @@ console.log('9. 提出の期限の見張りと月ごとの集計（2026-12-06）
   })());
   t('一覧へ戻ると、次の「月ごとの集計」は月ごとの集計で開く', /statsMode='month';/.test(fn('showHome_')));
   t('期間のまとめの画面の型（ap-）は画面だけ・紙は #a-stats-print の中で別に決める（.as-hy の改ページは使わない）', /#a-stats-print \.ap-t\{width:100%; margin:0; min-width:0; table-layout:fixed\}/.test(H) && /@media \(max-width:700px\)\{\n  \.ap-wrap\{overflow-x:auto\}/.test(H) && /\n\.ap-key\{/.test(H));
+}
+
+/* 市への報告の下書き（2026-12-13・本人指示） */
+console.log('\n10. 市への報告の下書き（2026-12-13）');
+{
+  const pc = fn('paintCity_'), dx = fn('docx_');
+  t('下書きの欄は入力の画面の上に置き、印刷には出さない', /<section class="city" id="a-city"/.test(H) && /@media print\{ \.city\{display:none\} \}/.test(H));
+  t('判定・様式の版・まだの欄は calc の cityNeed・formOf・formLine・cityMissing から出す（値は esc を通す）', /C\.cityNeed\(draft\.data\)/.test(pc) && /C\.formOf\(facAr_\(\),today_\(\)\)/.test(pc) && /C\.cityMissing\(draft\.data\)/.test(pc)
+    && !/innerHTML=[^;]*\+(?!esc\()[a-z]+\.(reasons|text|sourceUrl)/.test(pc) && /esc\(fo\.sourceUrl\)/.test(pc));
+  t('出典は新しいタブで開き、開いた先に元の画面を触らせない', /target="_blank" rel="noopener noreferrer">出典（市の公開の頁）/.test(pc));
+  t('まだの欄は入力のたびに描き直す（paintMissing_ から呼ぶ）', /paintCity_\(\);/.test(fn('paintMissing_')));
+  t('Word の書き出し: 保存していなければ先に保存・保存できない時は書き出さない・施設情報の門を通る', /if\(!draft\.id\|\|isDirty_\(\)\)/.test(dx) && /save_\(\)\.then\(function\(ok\)\{ if\(ok\) gate\(\); \}\)/.test(dx) && /facGate\(go,/.test(dx));
+  t('Word の書き出し: 端末に残さず送らない（localStorage・fetch・sessionStorage を使わない・Blob の URL は後で捨てる）', !/localStorage|sessionStorage|fetch\(|lsSet\(|rpc_\(/.test(dx) && /URL\.revokeObjectURL\(url\)/.test(dx) && /C\.docxName\(m\)/.test(dx));
+  t('Word の書き出し: 外部の AI へ送らない（su-ai を呼ばない）', !/su-ai|SUAi|ai_call|functions\/v1/.test(dx + pc));
+  t('ZIP の部品 su-export.js を読み、版は全画面で1種類', (function () {
+    const v = (H.match(/su-export\.js\?v=([^"]+)"/) || [])[1], a = (fs.readFileSync(path.join(ROOT, 'accounts.html'), 'utf8').match(/su-export\.js\?v=([^"]+)"/g) || []);
+    return !!v && a.length === 2 && a.every((x) => x.indexOf(v) >= 0);
+  })());
+  t('見張りの一覧の行に「市への報告が要る」の札（calc の city）', /w\.city\?'<span class="tag tcity">市への報告が要る<\/span>'/.test(fn('paintDue_')));
+  t('書き出す前に報告が替わった・保存の後に書き換えた時は書き出さない（押した時の下書きと同じで、保存済みで、変更が無い時だけ）', /var d0=draft;/.test(dx) && /if\(draft!==d0\|\|!draft\.id\|\|isDirty_\(\)\)\{ toast\(/.test(dx) && dx.indexOf('draft!==d0') < dx.indexOf('C.docxFiles('));
+  t('一覧の札は下書きの欄の見た目（.city）と別の名前（tcity）', /\.tag\.tcity\{/.test(H) && !/class="tag city"/.test(H));
+  t('ボタン: Word で書き出す・PDF は印刷の画面（同じ print_）', /data-act="docx" id="a-docx">Word で書き出す（下書き）</.test(H) && /data-act="print">PDF にする（印刷の画面で「PDFに保存」）</.test(H) && /if\(a==='docx'\) return docx_\(\);/.test(H));
 }
 
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');

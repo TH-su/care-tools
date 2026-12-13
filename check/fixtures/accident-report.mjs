@@ -89,6 +89,8 @@ export function hySeed() {
 const EDIT_KEYS = ['id', 'resident_id', 'resident_name', 'occurred_on', 'report_kind', 'report_no', 'submit_date', 'prev_id', 'data'];
 /* 架空の提出の期限（出典の URL は架空の example.jp） */
 export const DEADLINES = { firstDays: 5, firstNote: '見本の注記', finalDays: 30, sourceUrl: 'https://example.jp/accident', checkedOn: '2026-12-06' };
+/* 様式の版（accidentReport.form・2026-12-13）も見本の施設情報に書かないので、架空の値を足す（市への報告の下書きの欄を撮るため） */
+export const FORM = { version: '2020-04-01', versionNote: '見本の様式ファイルの更新日', sourceUrl: 'https://example.jp/accident-form', checkedOn: '2026-12-13' };
 const SAMPLE_PROFILE = new globalThis.URL('../../facility-profile.sample.json', import.meta.url);
 const PROFILE_ROUTE = {
   match: '**/facility-profile.json',
@@ -96,7 +98,7 @@ const PROFILE_ROUTE = {
     const fs = await import('node:fs');
     /* 提出の期限（accidentReport.deadlines・2026-12-06）は見本の施設情報に書かないので、ここで架空の値を足して返す（期限の欄と集計の紙を撮るため） */
     const prof = JSON.parse(fs.readFileSync(SAMPLE_PROFILE, 'utf8'));
-    prof.accidentReport = Object.assign({}, prof.accidentReport, { deadlines: DEADLINES });
+    prof.accidentReport = Object.assign({}, prof.accidentReport, { deadlines: DEADLINES, form: FORM });
     return route.fulfill({ status: 200, contentType: 'application/json; charset=utf-8', body: JSON.stringify(prof) });
   },
 };
@@ -214,7 +216,9 @@ export function routesFor(opt = {}) {
           .map((r) => ({ id: r.id, resident_id: r.resident_id, resident_name: r.resident_name, occurred_on: r.occurred_on, report_kind: r.report_kind, report_no: r.report_no, submit_date: r.submit_date,
             prev_id: r.prev_id, updated_at: r.updated_at, cancelled_at: r.cancelled_at || null, kind: (r.data && r.data.kind) || null, place: (r.data && r.data.place) || null,
             careLevel: (r.data && r.data.careLevel) || null, occurHour: (r.data && r.data.occurHour) || null, sent: r.data && 'sent' in r.data ? r.data.sent : null,
-            measures: (r.data && r.data.measures) || null }));
+            measures: (r.data && r.data.measures) || null,
+            /* 市への報告が要るかを決める4つ（2026-12-13・本物の select と同じ鍵） */
+            severity: (r.data && r.data.severity) || null, consult: (r.data && r.data.consult) || null, diag: (r.data && r.data.diag) || null, deathDate: (r.data && r.data.deathDate) || null }));
         return json(rows.slice(off, off + lim));
       }
       const m = /\/rest\/v1\/rpc\/([a-z_]+)/.exec(u);
