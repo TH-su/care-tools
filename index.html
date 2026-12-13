@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-uqo9JvSrVDsra79jBDHnzS9qVIYNpcBw2/eHtB/HelU=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-HukkvwMmasmFi89eueevBj0JkE2icWJOi57KZObTXQI=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <!-- 検索エンジンにこのページと配下ツールを辿らせない。
@@ -52,6 +52,8 @@
 <link rel="preload" as="script" href="su-health-badge.js?v=2026-11-14">
 <link rel="preload" as="script" href="patch-due-calc.js?v=2026-12-12">
 <link rel="preload" as="script" href="su-patch-due-badge.js?v=2026-12-12">
+<link rel="preload" as="script" href="fam-contact-calc.js?v=2026-12-13.2">
+<link rel="preload" as="script" href="su-fam-order-badge.js?v=2026-12-13.2">
 <link rel="preload" as="script" href="su-cs-health-auto.js?v=2026-12-13">
 <link rel="preload" as="script" href="su-device-role.js?v=2026-11-08">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
@@ -76,6 +78,9 @@
 <!-- 貼り薬カレンダーの予定日を過ぎても印の無い方の人数の札（2026-12-12 本人指示・統合 0205 の patch_due_count・人数と日付だけ・現場の端末にも出す） -->
 <script src="patch-due-calc.js?v=2026-12-12"></script>
 <script src="su-patch-due-badge.js?v=2026-12-12"></script>
+<!-- 家族の連絡の順番の決まっていない方の人数の札（管理者だけ・人数と日付だけ・2026-12-13 本人指示） -->
+<script src="fam-contact-calc.js?v=2026-12-13.2"></script>
+<script src="su-fam-order-badge.js?v=2026-12-13.2"></script>
 <!-- 接続設定の「接続を確かめる」を、事務所の端末でその日最初にメニューを開いた時に1回だけ、接続設定を隠したフレームで開いて回す（2026-12-13 本人指示）。
      この部品は通信せず端末にも書かない（確かめと控え cs_health_log は接続設定の画面が行う）。読めなくてもメニューは動く -->
 <script src="su-cs-health-auto.js?v=2026-12-13"></script>
@@ -204,6 +209,8 @@ main {
 .tile .note { font-size: 0.6875rem; color: var(--g7); font-weight: 400; }
 /* 期限の件数の札（2026-10-24 代表者の決定 案A）。色だけに頼らず「超過」等の語で書く */
 .tile .due { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
+/* 連絡の順番の札（su-fam-order-badge.js・2026-12-13）。.due と同じ見た目で、.due でないので札の付け直しと今日やることの帯に拾われない */
+.tile .fodue { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
 /* 法定の期限切れの赤の札（2026-11-13 代表者の指示）。地を --due-tx・文字を白にして約 7.9:1。色だけに頼らず「法定の期限切れ」の語で書く */
 .tile .due.legal { color: #fff; background: var(--due-tx); border-radius: 4px; padding: 0 6px; justify-self: start; }
 /* 押すと絞り込んだ一覧を開く札（2026-12-08 本人指示）。下線で押せる所だと分かるようにする（画面だけ） */
@@ -314,7 +321,7 @@ main {
    印刷は変えない（@media screen の中だけで上書きし、上の元の指定は印刷のために残す）。色・並び・太さは変えない */
 @media screen {
   .hdr .sub { font-size: 0.9375rem; }
-  .tile .nm, .tile .note, .tile .due, .tile .stale, .tile .hlbad { font-size: 0.9375rem; }
+  .tile .nm, .tile .note, .tile .due, .tile .fodue, .tile .stale, .tile .hlbad { font-size: 0.9375rem; }
   .sec .sup { font-size: 0.9375rem; }
   .foot, .foot a { font-size: 0.9375rem; }
   .role-band { font-size: 0.9375rem; }
@@ -344,7 +351,7 @@ main {
   .tile:hover:not(:active) { box-shadow: none; }
   .tile:focus-visible, .foot a:focus-visible, .hdr .ball:focus-visible { outline-color: var(--tc-focus); }
   /* 期限・古さの字は暗い地の上で読める淡い赤。法定・健康の札（白い字・--due-tx の地）は今のまま */
-  .tile .due:not(.legal), .tile .stale { color: var(--tc-danger); }
+  .tile .due:not(.legal), .tile .fodue, .tile .stale { color: var(--tc-danger); }
   .menu-broken { background: #33280F; color: #EBB765; }
   .role-band { --rb-bar: #586E7E; --rb-bg: var(--tc-surface); --rb-tx: var(--tc-ink2); }
   .today { background: var(--tc-surface); border-color: #586E7E; border-left-color: var(--tc-danger); }
@@ -1257,6 +1264,7 @@ main {
     drawBall();
     staleApply();
     hlApply();
+    foApply();
     pdApply();
     drawToday();
   }
@@ -1294,6 +1302,9 @@ main {
   /* 貼り薬カレンダーの印なしの人数の札（2026-12-12 本人指示・su-patch-due-badge.js）。現場の端末にも出す（人数だけ・代表者「推奨どおり」） */
   function pdApply() { try { if (window.SUPatchDueBadge) SUPatchDueBadge.apply(main); } catch (e) { /* 付けられなくても動く */ } }
   try { if (window.SUPatchDueBadge) SUPatchDueBadge.start(main); } catch (e) { /* 確かめられなくても動く */ }
+  /* 家族の連絡の順番（1番）の決まっていない方の人数の札（2026-12-13 本人指示・su-fam-order-badge.js）。事務所の端末の管理者だけ */
+  function foApply() { try { if (window.SUFamOrderBadge) SUFamOrderBadge.apply(main); } catch (e) { /* 付けられなくても動く */ } }
+  try { if (window.SUFamOrderBadge) SUFamOrderBadge.start(main); } catch (e) { /* 確かめられなくても動く */ }
   function fill() {
     if (!window.SUFacility || !SUFacility.ready || !SUFacility.ready()) return;
     var els = document.querySelectorAll('[data-fac-name]');

@@ -150,6 +150,9 @@
         cur.msg = '家族の欄を書いています…'; paint();
         var keep = plan.family.filter(function (x) { return x && (x.name || x.phone || x.address); });
         plan.keep = keep;
+        /* 連絡の順番（1〜3）が2人に重なる・氏名の無い人に番号がある時は書かない（2026-12-13・fam-contact-calc.js） */
+        var fcErr = window.FamContactCalc ? window.FamContactCalc.check(keep) : [];
+        if (fcErr.length) throw Object.assign(new Error('この候補を当てると、' + fcErr.join('') + ' 入居者マスタの編集画面で家族の連絡の順番を直してから反映してください。家族の欄は書き換えていません。'), { staff: true });
         /* 氏名を添える（一括編集と同じ。開いてから別の方に変わっていたらサーバーが中止する） */
         return apiPostRaw({ action: 'savePartial', changes: [{ id: rid, name: f.name || undefined, fields: { family: keep } }] }, 60000);
       }).then(function (d) {

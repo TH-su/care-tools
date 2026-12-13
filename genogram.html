@@ -11,8 +11,9 @@
 <link rel="preload" as="script" href="su-geno.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
 <link rel="preload" as="script" href="konva-9.3.22.min.js">
-<link rel="preload" as="script" href="geno-fam-calc.js?v=2026-12-12">
-<link rel="preload" as="script" href="geno-fam.js?v=2026-12-12.2">
+<link rel="preload" as="script" href="fam-contact-calc.js?v=2026-12-13.2">
+<link rel="preload" as="script" href="geno-fam-calc.js?v=2026-12-13.2">
+<link rel="preload" as="script" href="geno-fam.js?v=2026-12-13">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
 <!-- /su-preload -->
@@ -598,6 +599,14 @@ textarea.fi{resize:vertical;min-height:60px}
       <label class="pf-kp"><input type="checkbox" id="pKp"> キーパーソン（KP）</label>
       <div class="fg" id="pPhoneRow" hidden><label class="fl" for="pPhone">連絡先（入居者マスタの家族の欄・図には保存しません）</label>
         <input type="tel" class="fi" id="pPhone" autocomplete="off" inputmode="tel"></div>
+      <div id="pFamCtRow" hidden>
+        <div class="fr">
+          <div class="fg"><label class="fl" for="pCtOrder">連絡の順番</label><select class="fi" id="pCtOrder"></select></div>
+          <div class="fg"><label class="fl" for="pCtMethod">連絡の方法</label><select class="fi" id="pCtMethod"></select></div>
+        </div>
+        <div class="fg"><label class="fl" for="pCtTime">つながりやすい時間帯（図には保存しません）</label>
+          <input type="text" class="fi" id="pCtTime" maxlength="40" autocomplete="off" placeholder="例: 平日の夕方"></div>
+      </div>
       <p class="pf-hint" id="pFamHint" hidden></p>
       <div class="fg"><label class="fl">メモ</label>
         <textarea class="fi" id="pNote" rows="3" placeholder="病歴・職業など" aria-label="メモ"></textarea></div>
@@ -5596,8 +5605,9 @@ init();
 
 <!-- 現場から不具合を1タップで報告する共有部品（全画面共通・2026-10-04）。画面の動き・保存・印刷には触れない -->
 <!-- 本番の健康（2026-11-14・統合 0088）: 新しい保存先への保存の失敗を種類と理由だけ数えて送る。保存の動きには触れない・読めなくても動く -->
-<script src="geno-fam-calc.js?v=2026-12-12"></script>
-<script src="geno-fam.js?v=2026-12-12.2"></script>
+<script src="fam-contact-calc.js?v=2026-12-13.2"></script>
+<script src="geno-fam-calc.js?v=2026-12-13.2"></script>
+<script src="geno-fam.js?v=2026-12-13"></script>
 <script src="su-health.js?v=2026-11-14"></script>
 <script src="su-report.js?v=2026-12-06.2" data-tool="ジェノグラム作成"></script>
 </body>

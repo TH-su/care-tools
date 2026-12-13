@@ -416,7 +416,7 @@ function openEdit(rec){
   renderMedsPastRows();
   mpkInit_();
   $('medsPastAdd').addEventListener('click',function(){collectMedsPast();editing.medsPastLog.unshift({date:todayISO(),text:''});renderMedsPastRows()});
-  $('famAdd').addEventListener('click',function(){editing.family.push({name:'',relation:'',role:'',address:'',phone:'',emergency:false,kp:false});collectFam();renderFamRows()});
+  $('famAdd').addEventListener('click',function(){editing.family.push({name:'',relation:'',role:'',address:'',phone:'',emergency:false,kp:false,contactOrder:'',contactTime:'',contactMethod:''});collectFam();renderFamRows()});
   /* 上下2つの「＋ 経過を追加」は同じ動き。★足した行へ移動する＝上のボタンから押した時に
      「何も起きなかった」と見えるのを防ぐ（入力行は画面のずっと下にある） */
   var supAdd=function(){
@@ -1574,11 +1574,26 @@ function renderFamRows(){
         '<label class="fchk"><input type="checkbox" data-fk="emergency"'+(f.emergency?' checked':'')+'><span>緊急連絡先</span></label>'+
         '<label class="fchk"><input type="checkbox" data-fk="kp"'+(f.kp?' checked':'')+'><span>KP（キーパーソン）</span></label>'+
       '</div>'+
+      famContactFields_(f,i)+
       '<button class="fam-del" type="button" data-del="'+i+'">削除</button>'+
     '</div>';
   });
   box.innerHTML=h;
   Array.prototype.forEach.call(box.querySelectorAll('[data-del]'),function(b){b.addEventListener('click',function(){collectFam();editing.family.splice(parseInt(this.getAttribute('data-del')),1);renderFamRows()})});
+}
+/* 家族ごとの連絡の順番（1〜3）・つながりやすい時間帯・連絡の方法（2026-12-13 本人指示・選択肢と文は仮置き）。
+   決まりと選択肢は fam-contact-calc.js（FamContactCalc）。選択肢に無い前の値は消さずに1つ目に足して出す。
+   電話番号はここでは今までどおりの欄のまま（事故報告書・受診連絡の候補にだけ出し、紙・一覧には出さない） */
+function famContactFields_(f,i){
+  var C=typeof window!=='undefined'?window.FamContactCalc:null; if(!C) return '';
+  var ord=C.orderOf(f), met=String(f.contactMethod==null?'':f.contactMethod).trim();
+  var id='famCo'+i, idT='famCt'+i, idM='famCm'+i;
+  var oo='<option value=""'+(ord?'':' selected')+'>（決めていない）</option>'+C.ORDERS.map(function(o){return '<option value="'+o+'"'+(ord===o?' selected':'')+'>'+o+'番</option>'}).join('');
+  var ms=C.METHODS.slice(); if(met&&ms.indexOf(met)<0) ms.unshift(met);
+  var mo='<option value=""'+(met?'':' selected')+'>（決めていない）</option>'+ms.map(function(m){return '<option value="'+esc(m)+'"'+(met===m?' selected':'')+'>'+esc(m)+'</option>'}).join('');
+  return '<div class="fld"><label for="'+id+'">連絡の順番</label><select id="'+id+'" data-fk="contactOrder">'+oo+'</select></div>'+
+    '<div class="fld"><label for="'+idM+'">連絡の方法</label><select id="'+idM+'" data-fk="contactMethod">'+mo+'</select></div>'+
+    '<div class="fld full"><label for="'+idT+'">つながりやすい時間帯</label><input id="'+idT+'" data-fk="contactTime" maxlength="'+C.MAX.contactTime+'" value="'+esc(f.contactTime==null?'':f.contactTime)+'"></div>';
 }
 function collectFam(){
   Array.prototype.forEach.call($('famList').querySelectorAll('.fam-row'),function(row){
@@ -1741,6 +1756,12 @@ function collectForm(){
 function saveResident(){
   var rec=collectForm();
   if(!rec.name){toast('⚠️ 氏名は必須です');return}
+  /* 家族の連絡の順番は1人に1つ（同じ順番が2人にある・氏名の無い人に順番がある時は保存しない・2026-12-13 本人指示） */
+  var FCC=typeof window!=='undefined'?window.FamContactCalc:null;
+  if(FCC&&Array.isArray(rec.family)){
+    var fcErr=FCC.check(rec.family);
+    if(fcErr.length){ SUDialog.alert('家族の連絡の順番を確かめてください。\n'+fcErr.join('\n')); return; }
+  }
   /* 対象アプリを3つ全部外した保存は止める（全部外すと名簿の対象アプリの列が空になり、すべてのアプリに表示される扱いに戻るため。
      一括編集と同じ決まり・2026-11-11 本人指示） */
   if(Array.isArray(rec.targetApps)&&!rec.targetApps.length){
@@ -1847,13 +1868,16 @@ function saveStampSame_(a,b){
    食い違うと「送ったのに一致しない」＝いつまでも未保存の色が残る。 */
 function famCmp_(v){
   if(Object.prototype.toString.call(v)!=='[object Array]') return [];
-  var K=['name','relation','role','phone','address','emergency','kp'], out=[];
+  var K=['name','relation','role','phone','address','emergency','kp','contactOrder','contactTime','contactMethod'], out=[];   /* 連絡の3つ（2026-12-13）も GAS の _famNorm と同じ */
   for(var i=0;i<v.length;i++){
     var f=v[i]; if(!f||typeof f!=='object') continue;
     var o={};
     for(var j=0;j<K.length;j++){
       var k=K[j];
       o[k]=(k==='emergency'||k==='kp')?!!bulkTruthy(f[k]):String(f[k]==null?'':f[k]).trim();
+      if(k==='contactOrder'&&!/^[123]$/.test(o[k])) o[k]='';
+      if(k==='contactTime') o[k]=o[k].slice(0,40);
+      if(k==='contactMethod') o[k]=o[k].slice(0,20);
     }
     if(o.name===''&&o.phone===''&&o.address==='') continue;
     out.push(o);

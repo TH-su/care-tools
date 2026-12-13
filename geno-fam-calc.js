@@ -14,27 +14,43 @@
 (function (root) {
   'use strict';
   var MAX_ITEMS = 20, NAME_MAX = 60, REL_MAX = 40, PHONE_MAX = 40;
-  var FIELDS = ['name', 'relation', 'phone', 'kp'];
-  var LABEL = { name: '氏名', relation: '続柄', phone: '連絡先', kp: 'キーパーソン' };
+  /* 連絡の順番・つながりやすい時間帯・連絡の方法（2026-12-13 本人指示）。図には書かず、連絡先と同じく画面のメモリだけで直す */
+  var CONTACT = ['contactOrder', 'contactTime', 'contactMethod'], TIME_MAX = 40, METHOD_MAX = 20;
+  var BASE = ['name', 'relation', 'phone', 'kp'];
+  var FIELDS = BASE.concat(CONTACT);
+  var LABEL = { name: '氏名', relation: '続柄', phone: '連絡先', kp: 'キーパーソン',
+    contactOrder: '連絡の順番', contactTime: 'つながりやすい時間帯', contactMethod: '連絡の方法' };
 
   function txt(v) { return (v == null ? '' : String(v)).replace(/[\s　]+/g, ' ').trim(); }
   /* 結び付けの鍵: 空白（半角・全角）を全部落とした氏名 */
   function key(v) { return (v == null ? '' : String(v)).replace(/[\s　]+/g, ''); }
   function truthy(v) { return v === true || v === 1 || v === '1' || v === 'true' || v === 'TRUE' || v === 'True'; }
   function own(o, k) { return !!o && Object.prototype.hasOwnProperty.call(o, k); }
-  /* 入居者マスタの家族の1行・図の人を、比べる4項目にそろえる */
+  function order(v) { var o = txt(v); return /^[123]$/.test(o) ? o : ''; }
+  /* 入居者マスタの家族の1行・図の人を、比べる7項目にそろえる（連絡の順番は 1〜3 のほかは空） */
   function person(f) {
     f = (f && typeof f === 'object') ? f : {};
-    return { name: txt(f.name), relation: txt(f.relation), phone: txt(f.phone), kp: truthy(f.kp) };
+    return { name: txt(f.name), relation: txt(f.relation), phone: txt(f.phone), kp: truthy(f.kp),
+      contactOrder: order(f.contactOrder), contactTime: txt(f.contactTime), contactMethod: txt(f.contactMethod) };
   }
-  function same(a, b) {
-    for (var i = 0; i < FIELDS.length; i++) if (a[FIELDS[i]] !== b[FIELDS[i]]) return false;
+  /* 比べる項目（fs を省くと7項目） */
+  function same(a, b, fs) {
+    fs = fs || FIELDS;
+    for (var i = 0; i < fs.length; i++) if (a[fs[i]] !== b[fs[i]]) return false;
     return true;
   }
-  function diffFields(a, b) {
+  function diffFields(a, b, fs) {
+    fs = fs || FIELDS;
     var out = [];
-    for (var i = 0; i < FIELDS.length; i++) if (a[FIELDS[i]] !== b[FIELDS[i]]) out.push(FIELDS[i]);
+    for (var i = 0; i < fs.length; i++) if (a[fs[i]] !== b[fs[i]]) out.push(fs[i]);
     return out;
+  }
+  /* 候補の1件が連絡の3項目を持つか（0215 より前に送った候補は4項目だけ＝連絡の3項目は比べない・書かない） */
+  function hasContact(it) {
+    if (!it || typeof it !== 'object') return false;
+    if (it.cx === true) return true;
+    if (it.cx === false) return false;
+    return CONTACT.some(function (k) { return own(it.before, k) || own(it.after, k); });
   }
   /* 結び付ける図の人か（本人・氏名も結び付けも無い人は除く。亡くなった方は結び付けるが、違いにも候補にもしない） */
   function linkable(n) {
@@ -96,12 +112,16 @@
   }
 
   /* 図の人の今の値（連絡先は図に保存しないので、画面のメモリの値 phones[nodeId] があればそれ・無ければ入居者マスタの値。
+   * 連絡の3項目も同じく、メモリの値 contacts[nodeId][項目] があればそれ・無ければ入居者マスタの値。
    * キーパーソンの印が図に無い時は入居者マスタの値） */
-  function graphVal(n, m, phones) {
-    var id = String(n && n.id);
+  function graphVal(n, m, phones, contacts) {
+    var id = String(n && n.id), c = own(contacts, id) && contacts[id] && typeof contacts[id] === 'object' ? contacts[id] : {};
     return {
       name: txt(n && n.name), relation: txt(n && n.relation),
-      phone: own(phones, id) ? txt(phones[id]) : m.phone, kp: own(n, 'kp') ? truthy(n.kp) : m.kp
+      phone: own(phones, id) ? txt(phones[id]) : m.phone, kp: own(n, 'kp') ? truthy(n.kp) : m.kp,
+      contactOrder: own(c, 'contactOrder') ? order(c.contactOrder) : m.contactOrder,
+      contactTime: own(c, 'contactTime') ? txt(c.contactTime) : m.contactTime,
+      contactMethod: own(c, 'contactMethod') ? txt(c.contactMethod) : m.contactMethod
     };
   }
   /* 候補として送れる形か（共通 DB の 0199 と同じ決まり）。'' なら送れる */
@@ -110,17 +130,19 @@
     if (before.name.length > NAME_MAX || after.name.length > NAME_MAX) return 'toolong';
     if (before.relation.length > REL_MAX || after.relation.length > REL_MAX) return 'toolong';
     if (before.phone.length > PHONE_MAX || after.phone.length > PHONE_MAX) return 'toolong';
+    if ((before.contactTime || '').length > TIME_MAX || (after.contactTime || '').length > TIME_MAX) return 'toolong';
+    if ((before.contactMethod || '').length > METHOD_MAX || (after.contactMethod || '').length > METHOD_MAX) return 'toolong';
     if (same(before, after)) return 'same';
     return '';
   }
   /* 違いのある人の一覧。action の既定は、この画面で直した人（edited[nodeId]）は 'send'（入居者マスタへ候補を送る）、
    * それ以外は 'match'（図を入居者マスタに合わせる・入居者マスタが正本） */
-  function rows(nodes, famRaw, phones, edited) {
+  function rows(nodes, famRaw, phones, edited, contacts) {
     var L = link(nodes, famRaw), byId = {}, out = [];
     (Object.prototype.toString.call(nodes) === '[object Array]' ? nodes : []).forEach(function (n) { if (n) byId[String(n.id)] = n; });
     L.pairs.forEach(function (pr) {
       if (pr.dead) return;   // 亡くなった方は図の側だけ
-      var n = byId[pr.nodeId], g = graphVal(n, pr.m, phones);
+      var n = byId[pr.nodeId], g = graphVal(n, pr.m, phones, contacts);
       if (same(g, pr.m)) return;
       var why = itemWhy(pr.m, g);
       out.push({ nodeId: pr.nodeId, idx: pr.idx, before: pr.m, after: g, fields: diffFields(pr.m, g),
@@ -140,14 +162,25 @@
   /* 送る件に、反映待ちの同じ方の直しを引き継ぐ: 今回の窓で直していない項目（直す前と同じ項目）は、反映待ちの件の直した後の値を使う。
    * 反映待ちの件の直す前が今の入居者マスタと違う時は引き継がない（入居者マスタが先に直った）。返すのは新しい after */
   function mergeAfter(before, after, pend) {
-    var out = { name: after.name, relation: after.relation, phone: after.phone, kp: after.kp };
-    if (!pend || !pend.before || !pend.after || !same(person(pend.before), before)) return out;
+    var out = {}, i;
+    for (i = 0; i < FIELDS.length; i++) out[FIELDS[i]] = after[FIELDS[i]];
+    var fs = hasContact(pend) ? FIELDS : BASE;   // 前の形の反映待ちは4項目だけを比べて引き継ぐ
+    if (!pend || !pend.before || !pend.after || !same(person(pend.before), before, fs)) return out;
     var pb = person(pend.before), pa = person(pend.after);
-    for (var i = 0; i < FIELDS.length; i++) {
-      var f = FIELDS[i];
+    for (i = 0; i < fs.length; i++) {
+      var f = fs[i];
       if (after[f] === before[f] && pa[f] !== pb[f]) out[f] = pa[f];
     }
     return out;
+  }
+  /* 共通 DB へ送る形。前の形の反映待ち（連絡の3項目を持たない件）を送り直す時は4項目だけにする
+   * （空の3項目を足すと、入居者マスタで後から決めた連絡の順番と食い違い、反映できなくなるため） */
+  function wire(it) {
+    var b = person(it && it.before), a = person(it && it.after), ob = {}, oa = {};
+    /* 連絡の3項目が前も後も空の件は4項目で送る（0215 を戻した共通 DB でも氏名などの直しを送れるように・2026-12-13） */
+    var fs = hasContact(it) && CONTACT.some(function (k) { return b[k] || a[k]; }) ? FIELDS : BASE;
+    for (var i = 0; i < fs.length; i++) { ob[fs[i]] = b[fs[i]]; oa[fs[i]] = a[fs[i]]; }
+    return { before: ob, after: oa };
   }
   /* 図を入居者マスタに合わせる時に、図の人へ入れる値（連絡先は図に入れない） */
   function matchPatch(m) { return { name: m.name, relation: m.relation, kp: !!m.kp, famLink: m.name }; }
@@ -170,24 +203,24 @@
       if (pick && pick.indexOf(i) < 0) continue;
       var it = list[i];
       if (!it || typeof it !== 'object' || !it.before || !it.after) { skipped.push({ i: i, why: 'bad' }); continue; }
-      var b = person(it.before), a = person(it.after);
+      var b = person(it.before), a = person(it.after), fs = hasContact(it) ? FIELDS : BASE;
       if (itemWhy(b, a)) { skipped.push({ i: i, why: 'bad' }); continue; }
       var hits = [], done = [];
       for (var j = 0; j < fam.length; j++) if (fam[j] && key(fam[j].name) === key(b.name)) hits.push(j);
       if (!hits.length && key(a.name) !== key(b.name)) {
         for (j = 0; j < fam.length; j++) if (fam[j] && key(fam[j].name) === key(a.name)) done.push(j);
-        if (done.length === 1 && same(person(fam[done[0]]), a)) { skipped.push({ i: i, why: 'done' }); continue; }
+        if (done.length === 1 && same(person(fam[done[0]]), a, fs)) { skipped.push({ i: i, why: 'done' }); continue; }
       }
       if (!hits.length) { skipped.push({ i: i, why: 'missing' }); continue; }
       if (hits.length > 1) { skipped.push({ i: i, why: 'dup' }); continue; }
       var at = hits[0];
-      if (!touched[at] && same(person(fam[at]), a)) { skipped.push({ i: i, why: 'done' }); continue; }
-      if (touched[at] || !same(person(fam[at]), b)) { skipped.push({ i: i, why: 'changed' }); continue; }
+      if (!touched[at] && same(person(fam[at]), a, fs)) { skipped.push({ i: i, why: 'done' }); continue; }
+      if (touched[at] || !same(person(fam[at]), b, fs)) { skipped.push({ i: i, why: 'changed' }); continue; }
       var clash = false;
       for (j = 0; j < fam.length; j++) if (j !== at && fam[j] && key(fam[j].name) === key(a.name)) clash = true;
       if (clash) { skipped.push({ i: i, why: 'dupname' }); continue; }
       var row = (fam[at] && typeof fam[at] === 'object') ? fam[at] : {};
-      diffFields(b, a).forEach(function (f) { row[f] = a[f]; });
+      diffFields(b, a, fs).forEach(function (f) { row[f] = a[f]; });
       fam[at] = row; touched[at] = true; applied.push(i);
     }
     return { family: fam, applied: applied, skipped: skipped };
@@ -198,21 +231,25 @@
     var its = Object.prototype.toString.call(r.items) === '[object Array]' ? r.items : null;
     if (!its || !its.length) return null;
     return { id: r.id, rid: String(r.resident_id), name: txt(r.resident_name), state: String(r.state || ''),
-      items: its.map(function (it) { return { before: person(it && it.before), after: person(it && it.after) }; }),
+      items: its.map(function (it) { return { before: person(it && it.before), after: person(it && it.after), cx: hasContact(it) }; }),
       sentAt: r.sent_at || '', sentBy: txt(r.sent_by), doneAt: r.done_at || '', doneBy: txt(r.done_by),
       doneNote: txt(r.done_note), doneCount: r.done_count == null ? null : +r.done_count, rev: r.rev == null ? null : +r.rev };
   }
   var WHY = { missing: '入居者マスタにこの氏名の方がいません', dup: '入居者マスタに同じ氏名の方が2人以上います',
     changed: '入居者マスタの方が先に直っています', done: 'もう直した後の値になっています', dupname: '直した後の氏名がほかの方と同じです', bad: '候補の形が読めません',
-    noname: '氏名が空です', toolong: '長すぎます（氏名60字・続柄40字・連絡先40字まで）', same: '違いがありません' };
+    noname: '氏名が空です', toolong: '長すぎます（氏名60字・続柄40字・連絡先40字・時間帯40字・方法20字まで）', same: '違いがありません' };
   function whyText(w) { return WHY[w] || ''; }
   function fieldLabel(f) { return LABEL[f] || f; }
-  function show(p, f) { return f === 'kp' ? (p.kp ? 'KP' : '（なし）') : (p[f] || '（空）'); }
+  function show(p, f) {
+    if (f === 'kp') return p.kp ? 'KP' : '（なし）';
+    if (f === 'contactOrder') return p.contactOrder ? p.contactOrder + '番' : '（決めていない）';
+    return p[f] || '（空）';
+  }
 
   var api = { key: key, person: person, same: same, diffFields: diffFields, linkable: linkable, famList: famList, link: link,
     graphVal: graphVal, itemWhy: itemWhy, rows: rows, items: items, matchPatch: matchPatch, addPatch: addPatch, mergeAfter: mergeAfter,
     applyToFamily: applyToFamily, normRow: normRow, whyText: whyText, fieldLabel: fieldLabel, show: show,
-    FIELDS: FIELDS, MAX_ITEMS: MAX_ITEMS };
+    hasContact: hasContact, wire: wire, FIELDS: FIELDS, BASE: BASE, CONTACT: CONTACT, MAX_ITEMS: MAX_ITEMS };
   root.GenoFamCalc = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : this);

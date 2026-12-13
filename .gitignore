@@ -649,3 +649,8 @@ mailer/.DS_Store
 !/su-sb-link.css
 !/su-office-look.css
 !/su-office-look.js
+!/fam-contact-calc.js
+!/fam-contact-pick.js
+!/fam-contact-pick.css
+!/su-fam-order-badge.js
+!/.claude/rules/fam-contact.md
