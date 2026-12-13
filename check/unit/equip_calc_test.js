@@ -289,13 +289,13 @@ group('メニューの札の件数と「法定」の印（2026-11-13 代表者�
   ];
   const m = C.menuDueSummary(A, E, F, D);
   t('件数: 期限切れ3（a1・a7・設備に付かない予定）・30日以内2（a3・a4）・法定の期限切れ2（a1・a7）',
-    JSON.stringify(m) === JSON.stringify({ v: 1, at: D, eq: true, overdue: 3, soon: 2, legal: 2 }), m);
-  t('件数と数えた日だけ（設備名・場所・番号は入れない）', Object.keys(m).sort().join() === 'at,eq,legal,overdue,soon,v');
+    JSON.stringify(m) === JSON.stringify({ v: 1, at: D, eq: true, overdue: 3, soon: 2, legal: 2, find: 0, findOver: 0, fdue: [] }), m);
+  t('件数と数えた日・直す期限の日付だけ（設備名・場所・番号は入れない）', Object.keys(m).sort().join() === 'at,eq,fdue,find,findOver,legal,overdue,soon,v' && m.fdue.every((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)));
   t('予定の一覧（schedule）の期限の判定と同じ数', (() => { const sc = C.schedule(A, E, D); return sc.filter((x) => x.status === 'overdue').length === m.overdue && sc.filter((x) => x.status === 'soon').length === m.soon; })());
   t('使わないにした法定の項目の値は法定に数えない', C.menuDueSummary([{ id: 'b1', status: 'active', next_due: '2026-11-01', extra: { fo: '法定' } }], [], F, D).legal === 0);
-  t('設備が無い時は全部0件', JSON.stringify(C.menuDueSummary([], [], F, D)) === JSON.stringify({ v: 1, at: D, eq: true, overdue: 0, soon: 0, legal: 0 }));
+  t('設備が無い時は全部0件', JSON.stringify(C.menuDueSummary([], [], F, D)) === JSON.stringify({ v: 1, at: D, eq: true, overdue: 0, soon: 0, legal: 0, find: 0, findOver: 0, fdue: [] }));
   t('今日の日付が 年-月-日 でなければ null（実際の今日に落とさない）', C.menuDueSummary(A, E, F, '') === null && C.menuDueSummary(A, E, F, '2026-02-30') === null && C.menuDueSummary(A, E, F) === null);
-  t('壊れた入力でも落ちない', JSON.stringify(C.menuDueSummary(null, null, null, D)) === JSON.stringify({ v: 1, at: D, eq: true, overdue: 0, soon: 0, legal: 0 }));
+  t('壊れた入力でも落ちない', JSON.stringify(C.menuDueSummary(null, null, null, D)) === JSON.stringify({ v: 1, at: D, eq: true, overdue: 0, soon: 0, legal: 0, find: 0, findOver: 0, fdue: [] }));
 }
 
 group('添付の判定・縮める大きさ・一覧の数・いまの状況（2026-12-06 本人指示）');
@@ -411,6 +411,68 @@ group('年間の計画と耐用年数（2026-12-12 本人指示）');
     && C.annualPlan(A, E, 2026, { today: '2026-11-03' }).renew.length === 0 && C.annualPlan(A, E, 2026, { today: '2026-11-03' }).noLife.join() === 'aircon,kitchen,water,vehicle');
   t('空の入力でも 12 か月を返す', C.annualPlan(null, null, 2026, {}).months.length === 12 && C.annualPlan([], [], 2026, {}).total.est === 0);
   t('タブに「年間の計画」（plan）がある・UI 状態の復元で plan を戻せる', C.TABS.indexOf('plan') >= 0 && C.restoreUiState({ tab: 'plan' }).tab === 'plan');
+}
+
+group('点検の指摘（2026-12-13 本人指示・共通 DB 0211）');
+{
+  const T = '2026-12-13';
+  const A = [
+    { id: 'f1', status: 'active', kind: 'facility', place_key: 'room:101' },
+    { id: 'f2', status: 'active', kind: 'visit', place_key: 'place:pv' },
+    { id: 'f3', status: 'retired', kind: 'facility', place_key: 'room:102' },
+    { id: 'f4', status: 'repairing', kind: 'facility', place_key: 'area:厨房' }
+  ];
+  const P = [{ id: 'pv', kind: 'visit' }];
+  const E = [
+    { id: 'x1', asset_id: 'f1', etype: 'inspection', handled_on: '2026-11-01', finding: true, finding_tags: ['repair'], fix_due: '2026-12-12' },   // 期限切れ（昨日）
+    { id: 'x2', asset_id: 'f1', etype: 'inspection', handled_on: '2026-12-01', finding: true, finding_tags: ['wear'], fix_due: '2027-01-31' },     // 同じ設備の2件目＝1つと数える
+    { id: 'x3', asset_id: 'f2', etype: 'inspection', handled_on: '2026-11-15', finding: true, finding_note: '架空の指摘', fix_due: '2026-12-13' },  // 期限の当日＝まだ期限内
+    { id: 'x4', asset_id: 'f3', etype: 'inspection', handled_on: '2026-10-01', finding: true, finding_tags: ['broken'] },                          // 廃棄した設備＝数えない
+    { id: 'x5', asset_id: 'f4', etype: 'inspection', handled_on: '2026-10-01', finding: true, finding_tags: ['fault'], fixed_on: '2026-10-20' },  // 直した
+    { id: 'x6', asset_id: 'f4', etype: 'inspection', handled_on: '2026-10-02', finding: true, finding_tags: ['fault'], cancelled_at: '2026-10-03T00:00:00Z' }, // 取り消し
+    { id: 'x7', asset_id: 'f4', etype: 'inspection', handled_on: '2026-11-02', finding: false },                                                  // 指摘なし
+    { id: 'x8', asset_id: null, kind: 'facility', place_key: 'area:屋上', etype: 'inspection', handled_on: '2026-11-03', finding: true, finding_tags: ['adjust'] }, // 場所だけ＝記録ごとに1つ
+    { id: 'x9', asset_id: null, kind: 'facility', place_key: 'area:屋上', etype: 'inspection', handled_on: '2026-11-04', finding: true, finding_tags: ['clean'], fix_due: '2026-11-30' }
+  ];
+  const r = C.openFindings(A, E, T, { places: P });
+  t('残っている設備の数: 設備ごとに1つ・場所だけの記録は記録ごと・廃棄・直した・取り消し・指摘なしは数えない', r.open === 4, r);
+  t('直す期限を過ぎた数: 期限の翌日から（当日は数えない）', r.over === 2 && r.items.filter((u) => u.over).map((u) => u.key).sort().join() === 'a:f1,e:x9', r.items.map((u) => [u.key, u.over]));
+  t('並び: 期限切れ → 期限の早い順 → 期限なし', r.items.map((u) => u.key).join() === 'e:x9,a:f1,a:f2,e:x8', r.items.map((u) => u.key));
+  t('同じ設備の指摘は新しい順に並び、いちばん早い期限を持つ', r.items[1].events.map((e) => e.event_id).join() === 'x2,x1' && r.items[1].due === '2026-12-12');
+  t('事業所で絞る（訪問だけ）', C.openFindings(A, E, T, { kind: 'visit', places: P }).open === 1 && C.openFindings(A, E, T, { kind: 'daycare', places: P }).open === 0);
+  t('状態: 書いていない・指摘なし・直した・期限切れ・残り', C.findingState({}, T) === 'none' && C.findingState(E[6], T) === 'none' && C.findingState(E[4], T) === 'fixed'
+    && C.findingState(E[0], T) === 'over' && C.findingState(E[2], T) === 'open' && C.findingState(E[5], T) === 'none');
+  t('壊れた入力でも落ちない', C.openFindings(null, null, T).open === 0 && C.openFindings([], [null, 1, 'x'], '').open === 0);
+  const m = C.menuDueSummary(A, E, [], T);
+  t('メニューの札の控え: find＝残り4・findOver＝期限切れ2（件数だけ）', m.find === 4 && m.findOver === 2 && !JSON.stringify(m).includes('f1') && !JSON.stringify(m).includes('屋上'), m);
+  const pl = C.annualPlan(A, E, 2026, { today: T, places: P });
+  t('年間の計画にも同じ数（事業所の絞りに従う）', pl.findings.open === 4 && pl.findings.over === 2 && C.annualPlan(A, E, 2026, { today: T, places: P, kind: 'visit' }).findings.open === 1, pl.findings);
+  t('決まった語の一覧: code は英小文字・重なりなし・10 個まで（共通 DB の形）',
+    C.FINDING_TAGS.length <= 10 && C.FINDING_TAGS.every((x) => /^[a-z]{1,20}$/.test(x.code)) && new Set(C.FINDING_TAGS.map((x) => x.code)).size === C.FINDING_TAGS.length);
+  t('保存された語: 形の違う物と重なりを落とし、知らない code は残す', C.findingTagsOf(['repair', 'repair', 'Bad', 3, 'zzz']).join() === 'repair,zzz' && C.findingTagsOf(null).length === 0);
+  // 窓の値から保存の値
+  const f1 = C.findingFromForm({ has: 'yes', tags: ['wear', 'repair', 'wear', 'nope'], note: '架空の中身 \n', fix_due: '2026-12-31', fixed_on: '' }, 'inspection');
+  t('指摘あり: 語は一覧にある物だけ・重なりなし・自由記載は末尾の空白を外す・空の日は null',
+    f1.errors.length === 0 && f1.value.finding === true && f1.value.finding_tags.join() === 'wear,repair' && f1.value.finding_note === '架空の中身'
+    && f1.value.fix_due === '2026-12-31' && f1.value.fixed_on === null, f1);
+  t('指摘あり・中身なしは止める', C.findingFromForm({ has: 'yes', tags: [], note: '  ' }, 'inspection').errors.length === 1);
+  { const fk = C.findingFromForm({ has: 'yes', tags: ['oldword', 'nope'], keep: ['oldword'], note: '' }, 'inspection');
+    { const as = [{ id: 'a1', name: '甲' }, { id: 'a2', name: '乙' }];
+    const iv = (id, asset, fix_due, extra) => Object.assign({ id, asset_id: asset, place_key: 'room:101', etype: 'inspection', handled_on: '2026-10-01', finding: true, finding_tags: ['repair'], fix_due }, extra || {});
+    const m2 = C.menuDueSummary(as, [iv('f1', 'a1', '2026-11-20'), iv('f2', 'a1', '2026-11-01'), iv('f3', 'a2', null), iv('f4', 'a2', '2026-10-01', { fixed_on: '2026-10-05' })], [], '2026-11-03');
+    const m3 = C.menuDueSummary(as, [iv('f1', 'a1', '0026-12-01'), iv('f3', 'a2', '2026-12-20')], [], '2026-11-03');
+    t('札の控えの fdue: 年を2桁で打った期限（0026）がある時は fdue を書かず、数えた日の findOver に任せる（メニューの札を消さない）', m3.find === 2 && m3.findOver === 1 && !('fdue' in m3), m3);
+    t('札の控えの fdue: 残っている指摘の直す期限の日付だけ（設備ごとにいちばん早い日・期限なしと直した分は入れない・日付の順）', m2.find === 2 && m2.findOver === 1 && JSON.stringify(m2.fdue) === JSON.stringify(['2026-11-01']), m2); }
+  t('前の記録の今の一覧に無い語（keep）は残す・keep に無い知らない語は落とす・それだけでも中身ありとする', fk.errors.length === 0 && fk.value.finding_tags.join() === 'oldword', fk); }
+  t('自由記載 1001 文字は止める・日付でない期限は止める', C.findingFromForm({ has: 'yes', note: 'あ'.repeat(1001) }, 'inspection').errors.length === 1
+    && C.findingFromForm({ has: 'yes', tags: ['repair'], fix_due: '2026-02-30' }, 'inspection').errors.length === 1);
+  const f2 = C.findingFromForm({ has: 'no', tags: ['repair'], note: 'x', fix_due: '2026-12-31' }, 'inspection');
+  t('指摘なし: finding だけ false・ほかは空', f2.value.finding === false && f2.value.finding_tags === null && f2.value.fix_due === null && f2.errors.length === 0);
+  const f3 = C.findingFromForm({ has: 'yes', tags: ['repair'] }, 'repair');
+  t('点検でない種類・書かない時は5つとも null を送る（前の指摘を残さない）', Object.keys(f3.value).length === 5 && Object.values(f3.value).every((v) => v === null)
+    && Object.values(C.findingFromForm({ has: '' }, 'inspection').value).every((v) => v === null));
+  t('一覧の短い文: 語の名前・無ければ自由記載の頭', C.findingLabel(E[0]) === '要修理' && C.findingLabel(E[2]) === '架空の指摘' && C.findingLabel(E[6]) === '');
+  t('探す: 指摘の語と自由記載でも引ける', C.matchEvent(E[0], '要修理', {}) && C.matchEvent(E[2], '架空の指摘', {}) && !C.matchEvent(E[6], '要修理', {}));
 }
 
 say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');

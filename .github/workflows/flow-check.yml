@@ -58,6 +58,9 @@ jobs:
       - name: 入居者マスタの支援経過（自由記載）と紙の薬剤情報の脚注を通す（check/support_free_e2e.mjs・2026-12-08）
         if: success() || failure()
         run: node check/support_free_e2e.mjs --shots check/out/flow
+      - name: 貼り薬カレンダーの貼った印・印なしの帯・未実施の一覧の印刷・メニューの札を通す（check/patch_marks_e2e.mjs・2026-12-12）
+        if: success() || failure()
+        run: node check/patch_marks_e2e.mjs
       - name: 薬情の取り込みの振り分けの画面を通す（check/yakujo_assign_e2e.mjs・2026-11-12）
         if: success() || failure()
         run: node check/yakujo_assign_e2e.mjs --shots check/out/flow
