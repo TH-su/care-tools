@@ -57,6 +57,8 @@ async function open(page0, opts = {}) {
     localStorage.setItem('sb-check-auth-token', '{}');
     let list = JSON.parse(JSON.stringify(o.list));
     const marks = Object.assign({}, o.marks || {});
+    const hist = {}, mine = {};
+    window.__setToday = (d) => { list.today = d; };
     const rpc = (fn, args) => {
       window.__calls.push(fn + (args ? ':' + JSON.stringify(args) : ''));
       if (o.list === 'nofn') return Promise.resolve({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } });
@@ -74,6 +76,14 @@ async function open(page0, opts = {}) {
         if (o.putFail) return Promise.reject(new Error('offline'));
         const row = list.rows.find((x) => x.id === args.p_id);
         const key = args.p_id + '|' + args.p_day, prev = marks[key] || null;
+        /* サーバーと同じ日の範囲（統合 0212）: 今日から7日前まで。ちょうど8日前は、この画面で付けた印のすぐ後の戻し（1つ前の印・無ければ取り消し）だけ。
+           「同じアカウント・昨日か今日」はまねない（それは SQL の試験 pr-1・pr-2 が確かめる） */
+        const back = Math.round((Date.parse(list.today) - Date.parse(args.p_day)) / 864e5), h = hist[key] || (marks[key] ? [marks[key]] : []);
+        const restore = h.length >= 2 ? h[h.length - 2] : 'undo';
+        if (back < 0 || back > 8 || (back === 8 && !(mine[key] && args.p_state === restore))) {
+          return Promise.resolve({ data: { ok: false, error: 'badday' }, error: null });
+        }
+        if ((prev || 'undo') !== args.p_state) { hist[key] = h.concat(args.p_state); mine[key] = true; }
         marks[key] = args.p_state === 'undo' ? undefined : args.p_state;
         if (row && args.p_state === 'done') { if (args.p_day === list.today) row.today = 'done'; row.miss = row.miss.filter((d) => d !== args.p_day); row.tracked = true; }
         if (row && args.p_state === 'undo' && row.stopDay === args.p_day) { row.today = 'due'; row.stopDay = null; }
@@ -353,6 +363,44 @@ for (const [nm, o] of [['0人', { count: { ok: true, ver: 1, today: '2026-12-12'
   calls = (await page.evaluate(() => window.__calls)).filter((c) => c.startsWith('patch_mark_put'));
   t('10i 付け直すと貼った印を送る', calls[calls.length - 1] === 'patch_mark_put:{"p_id":"r2","p_day":"2026-12-09","p_state":"done"}', calls);
   t('10f 例外なし', errs.length === 0, errs);
+  await ctx.close();
+}
+{
+  /* 11. 7日前の日の印を付けた・取り消した直後に日付が変わっても、「取り消す」「元に戻す」が通る（統合 0212・本人指示 2026-12-13） */
+  const list = JSON.parse(JSON.stringify(LIST));
+  list.rows[0].miss = ['2026-12-05', '2026-12-10', '2026-12-11'];
+  list.rows[1].doneDays = ['2026-12-05'];
+  const { ctx, page, errs } = await open('patch-calendar.html', { roster: ROSTER, list, marks: { 'r2|2026-12-05': 'done' } });
+  const row1 = '#pmList .pm-row:nth-child(1)', row2 = '#pmList .pm-row:nth-child(2)';
+  const puts = async () => (await page.evaluate(() => window.__calls)).filter((c) => c.startsWith('patch_mark_put'));
+  /* 元に戻す: 12/5 の貼った印を取り消した後に日付が 12/13 に変わる */
+  await page.click(row2 + ' .pm-past button[aria-label="12/5 の貼った印を取り消す"]');
+  await page.waitForTimeout(500);
+  await page.evaluate(() => window.__setToday('2026-12-13'));
+  await page.click('#pmMsg button:has-text("元に戻す")');
+  await page.waitForTimeout(500);
+  let calls = await puts();
+  t('11a 日付が変わった後の「元に戻す」が通る', calls[calls.length - 1] === 'patch_mark_put:{"p_id":"r2","p_day":"2026-12-05","p_state":"done"}'
+    && (await page.textContent('#pmMsg')).includes('12/5 の印を元に戻しました。'), [calls, await page.textContent('#pmMsg')]);
+  t('11a2 例外なし', errs.length === 0, errs);
+  await ctx.close();
+}
+{
+  const list = JSON.parse(JSON.stringify(LIST));
+  list.rows[0].miss = ['2026-12-05', '2026-12-10', '2026-12-11'];
+  const { ctx, page, errs } = await open('patch-calendar.html', { roster: ROSTER, list });
+  const row1 = '#pmList .pm-row:nth-child(1)';
+  const puts = async () => (await page.evaluate(() => window.__calls)).filter((c) => c.startsWith('patch_mark_put'));
+  /* 取り消す: 12/5 に貼った印を付けた後に日付が 12/13 に変わる */
+  await page.click(row1 + ' button:has-text("12/5 貼った")');
+  await page.waitForTimeout(500);
+  await page.evaluate(() => window.__setToday('2026-12-13'));
+  await page.click('#pmMsg button:has-text("取り消す")');
+  await page.waitForTimeout(500);
+  let calls = await puts();
+  t('11b 日付が変わった後の「取り消す」が通る', calls[calls.length - 1] === 'patch_mark_put:{"p_id":"r1","p_day":"2026-12-05","p_state":"undo"}'
+    && (await page.textContent('#pmMsg')).includes('12/5 の印を取り消しました。'), [calls, await page.textContent('#pmMsg')]);
+  t('11c 例外なし', errs.length === 0, errs);
   await ctx.close();
 }
 {
