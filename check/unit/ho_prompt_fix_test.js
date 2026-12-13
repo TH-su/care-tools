@@ -108,9 +108,11 @@ function t(name, cond, info) { if (cond) { ok++; console.log('  ✓ ' + name); }
   t('今の文が見つからない時は入れない', M.applyRule(src, 'num', '無い文。', 'x。') === null);
   const C2 = (() => { const m = { exports: {} }; new Function('module', 'exports', next)(m, m.exports); return m.exports; })();
   t('入れた後の部品で systemFor がその文を出す', M.ruleOf(C2, 'num') === good.num['直した指示文の案']);
-  const page = '<link href="ho-sum-calc.js?v=2026-12-12">\n<script src="ho-sum-calc.js?v=2026-12-12"></script>';
+  const page = '<link href="ho-sum-calc.js?v=2026-12-12">\n<script src="ho-sum-calc.js?v=2026-12-12"></script>\n<script src="ho-sum.js?v=2026-12-12"></script>';
   const b1 = M.bumpVersion(page, '2027-01-01'), b2 = M.bumpVersion(page, '2026-12-12'), b3 = M.bumpVersion(page.replace(/12-12/g, '12-12.2'), '2026-12-12');
-  t('版は今日へ・同じ日は .2・.2 の次は .3（2か所とも）', b1.to === '2027-01-01' && b2.to === '2026-12-12.2' && b3.to === '2026-12-12.3' && (b1.html.match(/v=2027-01-01/g) || []).length === 2);
+  t('版は今日へ・同じ日は .2・.2 の次は .3（見本の3か所とも・ho-sum.js を含む）', b1.to === '2027-01-01' && b2.to === '2026-12-12.2' && b3.to === '2026-12-12.3' && (b1.html.match(/v=2027-01-01/g) || []).length === 3);
+  t('ho-sum.js も同じ版へそろえて上げる', b1 && /ho-sum\.js\?v=2027-01-01"/.test(b1.html) && /ho-sum-calc\.js\?v=2027-01-01"/.test(b1.html) && !/2026-12-12/.test(b1.html), b1 && b1.html);
+  t('ho-sum.js と ho-sum-calc.js の版が違う時は上げない', M.bumpVersion(page.replace('ho-sum.js?v=2026-12-12', 'ho-sum.js?v=2026-12-01'), '2027-01-01') === null);
   t('版が2種類ある時は上げない', M.bumpVersion(page.replace('v=2026-12-12">', 'v=2026-12-01">'), '2027-01-01') === null);
   t('本物の申送ビューアの版を1つに決められる', !!M.bumpVersion(read('moushiokuri-viewer.html'), '2099-01-01'));
 

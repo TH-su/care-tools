@@ -269,15 +269,17 @@ export function applyRule(src, kind, oldText, newText) {
   if (at < 0 || src.indexOf(needle, at + 1) >= 0) return null;
   return src.slice(0, at) + '    ' + kind + ': ' + lit(newText) + src.slice(at + needle.length);
 }
-/* 申送ビューアの ho-sum-calc.js の ?v= を今日へ上げる（同じ日なら .2・.3 …）。見つからなければ null */
+/* 申送ビューアの ho-sum-calc.js と ho-sum.js の ?v= を今日へ上げる（同じ日なら .2・.3 …）。
+   2つは同じ版で読む決まり（ho_sum_fb_page_test）なので、そろえて上げる。2つの版が違う・見つからない時は null */
 export function bumpVersion(html, today) {
-  const re = /ho-sum-calc\.js\?v=([0-9-]+(?:\.\d+)?)/g;
-  const vs = [...html.matchAll(re)].map((m) => m[1]);
-  if (!vs.length || new Set(vs).size !== 1) return null;
+  const re = /(ho-sum(?:-calc)?\.js)\?v=([0-9-]+(?:\.\d+)?)/g;
+  const ms = [...html.matchAll(re)];
+  const vs = ms.map((m) => m[2]);
+  if (!ms.some((m) => m[1] === 'ho-sum-calc.js') || new Set(vs).size !== 1) return null;
   const cur = vs[0];
   let next = today;
   if (cur.slice(0, 10) === today) { const n = /\.(\d+)$/.exec(cur); next = today + '.' + (n ? Number(n[1]) + 1 : 2); }
-  return { html: html.replace(re, 'ho-sum-calc.js?v=' + next), from: cur, to: next };
+  return { html: html.replace(re, (all, f) => f + '?v=' + next), from: cur, to: next };
 }
 const jstToday = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 
@@ -308,7 +310,7 @@ function main(argv) {
     src = next;
   }
   const b = bumpVersion(fs.readFileSync(PAGE_FILE, 'utf8'), arg('today') || jstToday());
-  if (!b) { console.error('NG: 申送ビューアの ho-sum-calc.js の版を1つに決められない'); return 1; }
+  if (!b) { console.error('NG: 申送ビューアの ho-sum-calc.js と ho-sum.js の版を1つに決められない'); return 1; }
   fs.writeFileSync(CALC_FILE, src);
   fs.writeFileSync(PAGE_FILE, b.html);
   console.log('入れた: ' + r.items.map((it) => LABEL[it.kind]).join('・') + '／版 ' + b.from + ' → ' + b.to);

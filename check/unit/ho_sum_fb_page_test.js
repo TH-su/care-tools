@@ -244,7 +244,10 @@ async function summarize(W, host, items) {
     const host = mount(W, ctx());
     byCls(host, 'hsum-go')[0].click(); await tick();
     const sys = W.invokes[0] && W.invokes[0].body.body.system;
-    t('厳しくする種類（日時）は AI への指示にも足して送る（数値の決まりは足さない）', /相対の日付・曜日を書かない/.test(sys || '') && !/単位の無い数に単位/.test(sys || ''));
+    /* 指示の文面は毎月の定期タスクが直すので、文面は ho-sum-calc.js の systemFor から取る（文を二重に持たない） */
+    const HC = require(path.join(ROOT, 'ho-sum-calc.js'));
+    const ruleOf = k => { const o = {}; o[k] = true; const m = /\n\d+\. ([^\n]*)$/.exec(HC.systemFor({ strict: o })); return m ? m[1] : '\u0000'; };
+    t('厳しくする種類（日時）は AI への指示にも足して送る（数値の決まりは足さない）', (sys || '').indexOf(ruleOf('date')) >= 0 && (sys || '').indexOf(ruleOf('num')) < 0);
     const W2 = world();
     const h2 = mount(W2, ctx());
     byCls(h2, 'hsum-go')[0].click(); await tick();
@@ -281,7 +284,9 @@ async function summarize(W, host, items) {
     t('種類を選ぶ欄は 44px 以上・文字 16px', /min-height:44px/.test(pick) && /font-size:1rem/.test(pick), pick);
     const src = fs.readFileSync(path.join(ROOT, 'ho-sum.js'), 'utf8');
     t('返事の欄も textContent だけで組む（innerHTML を使わない）', src.indexOf('innerHTML') < 0);
-    t('画面は ho-sum.js・ho-sum-calc.js を同じ版で読む', /ho-sum-calc\.js\?v=2026-12-12"/.test(html) && /ho-sum\.js\?v=2026-12-12"/.test(html));
+    /* 版の日付は毎月の定期タスク（monthly-ho-prompt）が上げるので固定しない。2つが同じ版で、日付の形であることを見る */
+    const vCalc = [...html.matchAll(/ho-sum-calc\.js\?v=([^"&]+)"/g)].map(m => m[1]), vSum = [...html.matchAll(/ho-sum\.js\?v=([^"&]+)"/g)].map(m => m[1]);
+    t('画面は ho-sum.js・ho-sum-calc.js を同じ版で読む', vCalc.length > 0 && vSum.length > 0 && new Set(vCalc.concat(vSum)).size === 1 && /^\d{4}-\d{2}-\d{2}(\.\d+)?$/.test(vCalc[0]), [vCalc, vSum]);
   }
 
   console.log('\n合格 ' + pass + ' / 不合格 ' + fail);

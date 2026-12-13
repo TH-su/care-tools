@@ -78,9 +78,10 @@ select coalesce(jsonb_agg(jsonb_build_object('month', m, 'verdict', verdict, 'ki
 ## 4. 指示文を直した月を読む
 
 ```bash
-gh pr list -R TH-su/care-tools --state merged --limit 100 --json headRefName,mergedAt \
+gh pr list -R TH-su/care-tools --state merged --search 'AI要約 in:title' --limit 500 --json headRefName,mergedAt \
   --jq '[.[] | select(.headRefName | startswith("ho-prompt/")) | (.mergedAt | fromdateiso8601 + 32400 | strftime("%Y-%m"))] | unique | join(",")'
 ```
+- 題の語で絞ってから枝の名前で選ぶ（取り込み済みの PR は1週間で100件を超えるので、`--limit` だけの一覧では前の月の分が窓の外に出る）。
 - 出た値（例 `2027-01,2027-03`・空なら空）を `<F>` とする。
 
 ## 5. 下書きを作る（作業場所の外で・まだ PR にしない）
@@ -126,7 +127,7 @@ node check/unit/ho_sum_fb_page_test.js
 node check/unit/run-all.mjs
 node check/name-guard.mjs
 ```
-- 変わるのは `ho-sum-calc.js` のその種類の指示の行（3つまで）と、`moushiokuri-viewer.html` の版（`?v=`）・先読み・CSP の指紋だけ。`git diff --stat` がこの2つのファイルだけであることを確かめる。
+- 変わるのは `ho-sum-calc.js` のその種類の指示の行（3つまで）と、`moushiokuri-viewer.html` の版（`ho-sum-calc.js` と `ho-sum.js` の `?v=` をそろえて上げる）・先読み・CSP の指紋だけ。`git diff --stat` がこの2つのファイルだけであることを確かめる。
 - 試験が落ちたら原因を直す（試験を甘くしない）。指示の文そのものを確かめている試験が落ちた時は、その試験の値を直さずに止める（代表者が決める）。2回で直らなければ PR を作らずに止める。
 - 実名ガードは一覧がある時だけ「exit 0」と書ける。終了コード 2（一覧なし）は「未実施」と書く。1（当たり）なら止める。
 
