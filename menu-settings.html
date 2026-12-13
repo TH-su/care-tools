@@ -11,10 +11,10 @@
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="supabase-js-2.112.4.js">
 <link rel="preload" as="script" href="su-auth.js?v=2026-11-21">
-<link rel="preload" as="script" href="su-menu.js?v=2026-12-08">
+<link rel="preload" as="script" href="su-menu.js?v=2026-12-12">
 <link rel="preload" as="script" href="su-itomari.js?v=2026-11-19">
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-12">
-<link rel="preload" as="script" href="menu-settings.js?v=2026-12-08">
+<link rel="preload" as="script" href="menu-settings.js?v=2026-12-12">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
@@ -35,7 +35,7 @@
     見本は su-itomari.js が図形を1つずつ作って描く（style を使わない＝この画面の CSP のまま）。
 -->
 <link rel="stylesheet" href="su-auth.css?v=2026-09-26">
-<link rel="stylesheet" href="menu-settings.css?v=2026-12-06">
+<link rel="stylesheet" href="menu-settings.css?v=2026-12-12">
 <!-- 見た目の共通の型（画面だけ・印刷は変えない・代表者の決定 2026-11-02） -->
 <link rel="stylesheet" href="su-theme.css?v=2026-12-04">
 <!-- 見出しの「← メニュー」とログイン中の役割の札の見た目（画面だけ・印刷しない・2026-11-12） -->
@@ -93,6 +93,18 @@
       </div>
       <p class="muted">チェックの付いた役割でログインしている人のメニューの先頭に、その端末で押した回数の多いボタン（6つまで）を「よく使う」として出します。下の区分の並びは変わりません。チェックを外すと、その役割は固定の並びだけになります。押した回数は各端末の中だけに残り、どこにも送りません。ログインしていない端末には出しません。</p>
     </section>
+    <!-- 今日やることの札の押された割合（2026-12-12 本人指示）。表は「この端末」で数えた30日分（各端末の中だけ・ここにも送られて来ない）。
+         チェックを入れた役割は、押された割合が10%を下回る札を帯の「ほか」にまとめる。設定の非表示（hide）に予約の鍵 '#todaylow' を入れて保存する -->
+    <section class="cd" id="tdlow-card">
+      <h2 id="tdlow-h">今日やること（押されることの少ない札を「ほか」にまとめる）</h2>
+      <div class="ms-ball" role="group" aria-labelledby="tdlow-h">
+        <label class="ms-ball-opt"><input type="checkbox" name="tdlow" value="admin">管理者</label>
+        <label class="ms-ball-opt"><input type="checkbox" name="tdlow" value="office">事務所</label>
+        <label class="ms-ball-opt"><input type="checkbox" name="tdlow" value="field">現場</label>
+      </div>
+      <p class="muted">チェックの付いた役割では、メニューの「今日やること」の帯で、30日に10回以上出て押された割合が10%を下回る札を、帯の最後の「ほか」の1行にまとめます（赤の札はまとめません）。出た回数・押された回数は各端末の中だけで数え、どこにも送りません。下の表は、この端末で数えた30日分です。</p>
+      <div id="tdlow-stats"></div>
+    </section>
     <!-- 施設で足したタイル（2026-12-06 本人指示・移行 0167）。データベースが受け付ける時だけ menu-settings.js が出す -->
     <section class="cd" id="add-card" hidden>
       <h2 id="add-h">タイルを足す</h2>
@@ -113,10 +125,10 @@
 <script src="su-errors.js?v=2026-11-21"></script>
 <script src="supabase-js-2.112.4.js"></script>
 <script src="su-auth.js?v=2026-11-21"></script>
-<script src="su-menu.js?v=2026-12-08"></script>
+<script src="su-menu.js?v=2026-12-12"></script>
 <script src="su-itomari.js?v=2026-11-19"></script>
 <script src="su-facility.js?v=2026-12-12"></script>
-<script src="menu-settings.js?v=2026-12-08"></script>
+<script src="menu-settings.js?v=2026-12-12"></script>
 <script src="su-shell.js?v=2026-12-06"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>
 <script src="su-report.js?v=2026-12-06.2" data-tool="メニューの設定"></script>
