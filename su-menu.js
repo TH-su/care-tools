@@ -44,6 +44,7 @@
  *                                       設定が無くても役割の決まりは効く。メニューの画面はこれで組み立てる（2026-10-29 本人承認）
  *   SUMenu.view(def, config, role, apps) → 上に加えて、施設で使うアプリ（SUFacility.apps() の id の配列）に当たらないボタンを出さない（2026-11-02）。
  *                                       apps が配列でない（書いていない＝null・読めない）時は今までと同じ（同じものを返す）
+ *   SUMenu.view(def, config, role, apps, absent) → absent（施設に無い事業所の種類の配列・例 ['通所']）の事業所だけのボタンを出さない（2026-12-13）
  *   SUMenu.appOf(href)                → ボタンが当たるアプリの id（APP_OF の表）。どの id にも当たらないボタンは null＝絞らない
  *   SUMenu.autoHidden(tile, secOfficeOnly, role) → 役割の決まりで出ないボタンか（メニューの設定の画面が札を出すのに使う）
  *   SUMenu.layout(def, cleaned)       → 非表示を当てる前の区分とボタンの配置（メニューの設定の画面が使う）。空の区分も残す
@@ -376,12 +377,49 @@
     return out;
   }
 
-  /* 画面に出す形＝設定の並び・非表示（arrange）＋役割の決まり＋施設で使うアプリ。設定が無くても役割の決まりと施設のアプリは効く */
-  function view(def, config, role, apps) {
+  /* ── 施設に無い事業所（2026-12-13 代表者の決定「通所・訪問の無い施設も導入できるようにする」）──
+     施設情報の offices に通所が無い施設（SUFacility.has('通所') が false）では、通所だけのボタン（デイ利用表・個別機能訓練計画書・ケアログのデイ）を出さない。
+     ボタンが無くなった区分は区分ごと出さない（見出しだけ残さない）。absent が配列でない（読めない・書いていない）時は今までと同じ（同じものを返す）。
+     ★施設で足したタイル（0167）も最後のファイル名で当てる（? や # を付けて外せないように）。
+     ★訪問の無い施設では「週間計画俯瞰」（開く先が訪問だけの盤面）を消さずに、開く先を全支援の盤面へ替える（鍵は今のまま・2026-12-13 構造の検品） */
+  var OFFICE_OF = {
+    'daycare-roster.html': '通所', 'training-plan.html': '通所', 'https://th-su.github.io/care-log/#/record/daycare': '通所'
+  };
+  var OFFICE_OF_FILE = { 'daycare-roster.html': '通所', 'training-plan.html': '通所' };
+  function officeOfTile(t) {
+    if (!t || typeof t.href !== 'string') return null;
+    if (Object.prototype.hasOwnProperty.call(OFFICE_OF, t.href)) return OFFICE_OF[t.href];
+    var b = baseFile(t.href);
+    return (b && Object.prototype.hasOwnProperty.call(OFFICE_OF_FILE, b)) ? OFFICE_OF_FILE[b] : null;
+  }
+  function officesView(view, absent) {
+    if (!Array.isArray(absent) || !absent.length) return view;
+    if (!view || typeof view !== 'object' || !Array.isArray(view.sections)) return view;
+    var cut = false, secs = [];
+    view.sections.forEach(function (s) {
+      if (!s || !Array.isArray(s.tiles)) { secs.push(s); return; }
+      var swapped = false;
+      var keep = s.tiles.filter(function (t) { var k = officeOfTile(t); return !(k && absent.indexOf(k) >= 0); }).map(function (t) {
+        if (t && t.href === 'visit-overview.html' && absent.indexOf('訪問') >= 0) { swapped = true; var nt = copy(t); nt.go = 'support-overview.html'; nt.note = '全支援の週間まとめ'; return nt; }
+        return t;
+      });
+      if (keep.length === s.tiles.length && !swapped) { secs.push(s); return; }
+      cut = true;
+      if (!keep.length) return;
+      var ns = copy(s); ns.tiles = keep; secs.push(ns);
+    });
+    if (!cut) return view;
+    var out = copy(view); out.sections = secs;
+    return out;
+  }
+
+  /* 画面に出す形＝設定の並び・非表示（arrange）＋役割の決まり＋施設で使うアプリ＋施設に無い事業所。設定が無くても役割の決まりと施設のアプリは効く */
+  function view(def, config, role, apps, absent) {
     var v = def;
     try { v = config ? arrange(def, config, role) : def; } catch (e) { v = def; }
     v = roleView(v, role);
-    try { return appsView(v, apps); } catch (e) { return v; }
+    try { v = appsView(v, apps); } catch (e) { /* 絞れない時は絞らない */ }
+    try { return officesView(v, absent); } catch (e) { return v; }
   }
 
   /* 控えはログインの記録がある時だけ使う（ログアウトした端末で前の人の並びを出さない）。
@@ -714,7 +752,7 @@
     window.addEventListener('pageshow', function (e) { if (e.persisted) run(); });
   }
 
-  window.SUMenu = { arrange: arrange, view: view, roleView: roleView, autoHidden: autoHidden, perfLinkShown: perfLinkShown, appsView: appsView, appOf: appOf, layout: layout, clean: clean, readCache: readCache, clearCache: clearCache, startSync: startSync, ROLES: ROLES, KEEP: KEEP,
+  window.SUMenu = { arrange: arrange, view: view, roleView: roleView, autoHidden: autoHidden, perfLinkShown: perfLinkShown, appsView: appsView, officesView: officesView, appOf: appOf, layout: layout, clean: clean, readCache: readCache, clearCache: clearCache, startSync: startSync, ROLES: ROLES, KEEP: KEEP,
     ball: ball, getBall: getBall, setBall: setBall, chooseBall: chooseBall, BALLS: BALLS.slice(),
     // 写しが止まっている時の札（su-sync-stale.js・2026-10-26 本人指示）が、同じログインの部品を二重に読み込まないために使う
     hasLogin: hasLogin, loadAuth: loadAuth,

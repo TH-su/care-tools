@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-JgeV3If+fSPIseBk12aSmpC0DBwF11XQfuFWdH+NmKE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:8971; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-4t41tsUddKq7mZHDF6aG+1Ws9JwuKTCfMmSM3TRuAH8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:8971; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -12,7 +12,7 @@
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-login-band.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-app-gate.js?v=2026-12-08">
-<link rel="preload" as="script" href="su-facility.js?v=2026-12-12">
+<link rel="preload" as="script" href="su-facility.js?v=2026-12-13">
 <link rel="preload" as="script" href="su-data.js?v=2026-12-07">
 <link rel="preload" as="script" href="su-data-gas.js?v=2026-10-29">
 <link rel="preload" as="script" href="su-data-supabase.js?v=2026-12-07">
@@ -972,7 +972,7 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
 <script src="su-perf.js?v=2026-12-06.2"></script>
 <script src="su-login-band.js?v=2026-12-06.2"></script>
 <script src="su-app-gate.js?v=2026-12-08"></script>
-<script src="su-facility.js?v=2026-12-12"></script>
+<script src="su-facility.js?v=2026-12-13"></script>
 <script src="su-data.js?v=2026-12-07"></script>
 <script src="su-data-gas.js?v=2026-10-29"></script>
 <script src="su-data-supabase.js?v=2026-12-07"></script>
@@ -1233,6 +1233,18 @@ var CATS = [
 function catLabel(k) { for (var i = 0; i < CATS.length; i++) if (CATS[i][0] === k) return CATS[i][1]; return String(k || ''); }
 /* 内部事業所（連絡先が未登録でも「連絡先を追加」で1タップ用意できるようにする） */
 var INTERNAL_CATS = ['facility', 'homecare', 'daycare', 'kitchen'];
+/* 施設に無い訪問・通所（施設情報の offices に書いていない・SUFacility.has が false）は内部事業所に数えない（2026-12-13 代表者の決定「通所・訪問の無い施設も導入できるようにする」）。
+   読めない・部品の無い時は4つとも（今までどおり） */
+function internalCats_() {
+  var no = {};
+  try { var F = window.SUFacility; if (F && typeof F.has === 'function') { if (F.has('訪問') === false) no.homecare = 1; if (F.has('通所') === false) no.daycare = 1; } } catch (e) { no = {}; /* 捨ててよい: 確かめられない時は4つとも */ }
+  return INTERNAL_CATS.filter(function (k) { return !no[k]; });
+}
+/* 「＋ 内部事業所（…）」の文。施設に無い事業所の名前は出さない */
+function internalBtnText_() {
+  var nm = { facility: '施設現場', homecare: '{{訪問}}', daycare: '{{通所}}', kitchen: '厨房' };
+  return facFill('＋ 内部事業所（' + internalCats_().map(function (k) { return nm[k]; }).join('・') + '）');
+}
 
 /* 方向: ask=こちらから依頼・送付 / get=先方から受領（相手待ちになりやすい）/ meet=日程調整 / do=施設内で実施 */
 var DIRS = [['ask', '依頼・送付'], ['get', '受領'], ['meet', '日程調整'], ['do', '施設内']];
@@ -3494,7 +3506,7 @@ function renderView(c) {
   } else {
     hCt += '<p class="empty" style="padding:8px 0">未登録（「編集」から追加できます）</p>';
   }
-  var missingInternal = INTERNAL_CATS.filter(function (k) { return !hasCat(c, k); });
+  var missingInternal = internalCats_().filter(function (k) { return !hasCat(c, k); });
   if (missingInternal.length) {
     hCt += '<p class="note">入居後に関わる先が未登録です: ' + esc(missingInternal.map(catLabel).join('・')) +
       '。<button class="btn sm" type="button" id="addInternalBtn" style="margin-left:6px">まとめて追加</button></p>';
@@ -3674,7 +3686,7 @@ function bindViewEvents(c) {
   });
   if ($('addInternalBtn')) $('addInternalBtn').addEventListener('click', function () {
     pushUndoCand(c, '内部事業所の追加');
-    INTERNAL_CATS.forEach(function (k) {
+    internalCats_().forEach(function (k) {
       if (hasCat(c, k)) return;
       c.contacts.push({ id: newId('k'), cat: k, org: catLabel(k), person: '', tel: '', fax: '', note: '' });
     });
@@ -4721,7 +4733,7 @@ function renderEdit() {
       '</div></div>';
   });
   h += '</div><div class="frow"><button class="btn sm" id="ctAdd" type="button">＋ 連携先を追加</button>' +
-    '<button class="btn sm" id="ctAddInternal" type="button">' + esc(facFill('＋ 内部事業所（施設現場・{{訪問}}・{{通所}}・厨房）')) + '</button></div>' +
+    '<button class="btn sm" id="ctAddInternal" type="button">' + esc(internalBtnText_()) + '</button></div>' +
     '<p class="note">居宅ケアマネ・医療機関・薬局をここに登録しておくと、入居決定時にそのまま入居者マスタへ引き継がれます。' +
     '内部事業所を登録しておくと、情報が入った時に「誰へ連絡するか」が自動で出ます。</p></div>';
 
@@ -4812,7 +4824,7 @@ function bindEditEvents() {
   });
   $('ctAddInternal').addEventListener('click', function () {
     collectEditInputs();
-    INTERNAL_CATS.forEach(function (k) {
+    internalCats_().forEach(function (k) {
       var exists = editing.contacts.some(function (ct) { return ct.cat === k; });
       if (exists) return;
       editing.contacts.push({ id: newId('k'), cat: k, org: catLabel(k), person: '', tel: '', fax: '', note: '' });

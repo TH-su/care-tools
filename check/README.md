@@ -184,7 +184,7 @@ node check/facility_boot_e2e.mjs --profile ~/施設の導入/facility-profile.js
 - 通信は `fixtures/flow.mjs` の偽物（入居者マスタ GAS・統合同期 GAS・Supabase）が答え、横取りしていない外への要求は数えて落とす。成功 0／不合格 1／確かめられない 2
 - 段の一覧（`check/facility-boot-steps.mjs` の BOOT_STEPS）は導入の手順書・チェック表（`docs/`）と同じ順。端末に入れる控えはこの一覧から取り、ずれは `check/unit/facility_onboarding_docs_test.js`（run-all に入る）が見つける
 - `check/unit/run-all.mjs` には入れていない（軽い確かめは `check/unit/facility_boot_test.js`：許可・名前を共有しない・階／事業所／営業曜日が見本と違う・架空データが違いの所を通る）
-- 訪問・通所の無い施設は、今の施設情報の形の確かめ（`facility-secret-check.mjs`）が通さない（施設・訪問・通所の3つが必須）。導入の手順書は、その施設を手順1の前で止めて代表者へ渡す
+- 訪問・通所の無い施設も形の確かめを通る（施設は1つ必須・2026-12-13 代表者の決定）。`--profile check/fixtures/facility-profile.alt2f-nodc.mjs`（通所なし）で、メニューにデイの区分が無い・デイ利用表に帯・週間計画の一覧に通所の列が無いことを確かめる
 
 ## 失敗を起こして数える（check/fail-inject/・2026-10-31〜）
 

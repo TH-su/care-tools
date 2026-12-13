@@ -6,7 +6,7 @@
  *   node check/facility_boot_e2e.mjs --settle 1500  … 開いてから待つミリ秒（既定 1500）
  *   node check/facility_boot_e2e.mjs --profile check/fixtures/facility-profile.alt2f-nodc.mjs
  *                                                    … 別の架空の施設で通す（2026-12-13・施設の導入の演習）。(C) の確かめは施設情報の階・営業曜日から作る。
- *                                                      通所の無い施設は、通所の曜日の確かめの代わりに通所の画面の今の見え方を「◇ 見え方」として出す（合否に数えない）
+ *                                                      通所の無い施設は、メニューにデイの区分が無い・デイ利用表に帯・週間計画の一覧に通所の列が無いことを確かめる（2026-12-13）。「◇ 見え方」は合否に数えない）
  *
  * facility-swap.mjs（施設の差し替えの確かめ）は、ログインしていない・データの無い端末で開くだけなので、事務所向けの画面は覆い（SUAppGate）で
  * 止まり、階・営業曜日・事業所の分かれ道を通らない。この試験は、施設の導入手順書の段の順（何も入っていない端末 → ログイン・端末の用途・接続設定 → 各画面）で
@@ -25,7 +25,7 @@
  * データはすべて架空。画面のコードは1文字も変えない。成功で exit 0、1つでも落ちたら exit 1、Chrome を起動できない等で確かめられない時は 2。
  * ・check/unit/run-all.mjs には入れない（全画面を2回開くので時間がかかる）。組み立ての軽い確かめは check/unit/facility_boot_test.js
  * ・導入の段の一覧（BOOT_STEPS）は docs/施設の導入手順書.md・docs/施設の導入チェック表.md と同じ id・順で、端末に入れる控えはその一覧から取る（2026-12-09）
- * ・訪問の無い施設は、今の施設情報の形の確かめ（facility-secret-check.mjs）が通さないので合否に使わない（直書きの一覧は PR 本文）
+ * ・訪問・通所の無い施設も形の確かめを通る（2026-12-13 代表者の決定）。通所の無い施設は --profile check/fixtures/facility-profile.alt2f-nodc.mjs で確かめる（訪問の無い施設の架空の材料はまだ無い・メニューの開く先の替え方は check/unit/menu_apps_test.js の 7）
  */
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -302,11 +302,13 @@ async function main() {
         const topDown = [...floorLabels].map((l, i) => ({ l, no: profile.floors[i].no })).sort((a, b) => b.no - a.no).map((x) => x.l);
         const dayIdx = dcDays ? dcDays.map((d) => DOW.indexOf(d)) : null;
         if (!dcDays) {
-          /* 通所の無い施設: デイ利用表を開いた時の今の見え方を出す（合否に数えない・どう出すべきかは決まっていない） */
-          const head = await page.evaluate(() => { const h = document.querySelector('h1, header, .hdr, .topbar'); return h ? h.textContent.trim().slice(0, 120) : ''; }).catch(() => '');
-          look('デイ利用表（通所なし）: 見出し', head);
-          look('デイ利用表（通所なし）: 名簿の区画', roster ? { floors: [...new Set(roster.floors)], n: Object.keys(roster.byName).length, days: roster.days } : '名簿が出ない');
-        } else t('デイ利用表: 名簿が出る', !!roster, roster);
+          /* 通所の無い施設（2026-12-13 代表者の決定「通所・訪問の無い施設も導入できるようにする」）: 開いた時に「通所の事業所がありません」の帯を出す */
+          const band = await waitFor(() => page.evaluate(() => { const b = document.getElementById('dcrNoDc'); return b && !b.hidden && b.offsetParent !== null ? b.textContent.trim() : null; }));
+          t('デイ利用表（通所なし）: 「通所の事業所がありません」の帯が出る', !!band && band.includes('通所の事業所がありません'), band);
+        } else {
+          t('デイ利用表: 名簿が出る', !!roster, roster);
+          t('デイ利用表: 「通所の事業所がありません」の帯は出ない', await page.evaluate(() => { const b = document.getElementById('dcrNoDc'); return !!b && b.hidden; }));
+        }
         if (roster && dcDays) {
           const fl = [...new Set(roster.floors)];
           t('デイ利用表: 階の区画は ' + topDown.join('・') + ' の順（上の階から）', JSON.stringify(fl.filter((x) => floorLabels.includes(x))) === JSON.stringify(topDown), fl);
@@ -327,6 +329,19 @@ async function main() {
         t('デイ利用者一覧表: 曜日の列は営業曜日（' + dcDays.join('') + (dcDays.includes('土') ? '' : '・土曜なし') + '）', daylist && JSON.stringify(daylist.heads.slice(0, dcDays.length)) === JSON.stringify(dcDays) && daylist.heads.every((h) => dcDays.includes(h)), daylist && daylist.heads);
         if (profile.daycareNotes && profile.daycareNotes.lunchPlace) t('デイ利用者一覧表: 昼食の場所の呼び名（daycareNotes の lunchPlace＝' + profile.daycareNotes.lunchPlace + '）が出る', daylist && daylist.txt.includes(profile.daycareNotes.lunchPlace), daylist && daylist.txt.slice(0, 200));
         }
+        await page.close();
+
+        /* メニュー: 通所の無い施設ではデイの区分（デイ利用表・計画書・ケアログのデイ）を出さない（2026-12-13 代表者の決定） */
+        env.st.tag = 'index.html';
+        page = await env.context.newPage();
+        await page.goto(srv.url + '/index.html', { waitUntil: 'load' });
+        const menu = await waitFor(() => page.evaluate(() => {
+          const F = window.SUFacility;
+          if (!F || !F.ready() || !document.querySelector('#menu a.tile')) return null;
+          return { dcSec: !!document.getElementById('sec-daycare'), dcr: !!document.querySelector('#menu a.tile[href="daycare-roster.html"]'), tp: !!document.querySelector('#menu a.tile[href="training-plan.html"]'), cs: !!document.querySelector('#menu a.tile[href="care-schedule.html"]') };
+        }));
+        if (dcDays) t('メニュー: デイの区分とデイ利用表が出る（通所のある施設）', !!menu && menu.dcSec && menu.dcr, menu);
+        else t('メニュー（通所なし）: デイの区分・デイ利用表・計画書が出ない・週間計画は出る', !!menu && !menu.dcSec && !menu.dcr && !menu.tp && menu.cs, menu);
         await page.close();
 
         /* 週間計画の利用者一覧（横断一覧）: 通所の曜日の列が営業曜日（日曜あり・土曜なし）・日曜の予定に○（2026-12-08） */
@@ -350,7 +365,7 @@ async function main() {
         if (dcDays) {
           t('週間計画（利用者一覧）: 通所の曜日の列は営業曜日（' + dcDays.join('') + (dcDays.includes('土') ? '' : '・土曜なし') + '）', !!rl && rl.heads.join('') === dcDays.join(''), rl && rl.heads);
           t('週間計画（利用者一覧）: ' + sunDay + '曜に通う方の' + sunDay + '曜の列に○', !!rl && rl.cells[rl.heads.indexOf(sunDay)] === '○', rl);
-        } else look('週間計画（利用者一覧・通所なし）: 通所の曜日の列', rl ? { heads: rl.heads, cells: rl.cells } : '一覧の行が出ない');
+        } else t('週間計画（利用者一覧・通所なし）: 通所の曜日の列が無い（2026-12-13）', !!rl && rl.heads.length === 0 && rl.cells.length === 0, rl);
         t('週間計画（利用者一覧）: 行の桁と見出しの桁がそろう', !!rl && rl.all === rl.headAll, rl && [rl.all, rl.headAll]);
         await page.close();
 
@@ -386,7 +401,7 @@ async function main() {
             t(label + '（デイ利用日）: 日曜に通う方は日曜の時間帯が出る', !!r.sun && /日 <b>/.test(r.sun), r);
             t(label + '（デイ利用日）: 土曜の予定は出さない（営業曜日でない）', !!r.sat && !/土 <b>/.test(r.sat), r);
           } else if (dcDays) t(label + '（デイ利用日）: 曜日は営業曜日（' + dcDays.join('') + '）', !!r.days && JSON.stringify(r.days) === JSON.stringify(dayIdx), r);
-          else look(label + '（デイ利用日・通所なし）', r);
+          else t(label + '（デイ利用日・通所なし）: 通所の予定が無いので日曜・土曜の方は出ない（欄は空）', !!r && !r.err && r.sun == null && r.sat == null, r);
         };
         const fsA4 = await a4Probe();
         a4Check('フェイスシート', fsA4);

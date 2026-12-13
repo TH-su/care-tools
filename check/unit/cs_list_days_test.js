@@ -68,12 +68,21 @@ console.log('\n— 4. 見出し —');
 const head = cutF(CS, 'csDcDayHead_');
 t('同じ文字なら何もしない（既定の施設は見出しを触らない）', /if \(ths\.map\(th => th\.textContent\)\.join\(''\) === want\.join\(''\)\) return;/.test(head));
 t('並べ直す時は最後の曜日の列の次（負担限度額）の前に入れる', /nextElementSibling/.test(head) && /insertBefore\(th, before\)/.test(head));
+t('列が1つも無い時は負担割合の次（4つ目）に入れる（通所の列を外した後に戻す時）', /: \(tr\.children\[3\] \|\| null\)/.test(head));
 t('文字は textContent で入れる（innerHTML に入れない）', /th\.textContent = lb/.test(head) && !/innerHTML/.test(head));
 const render = cutF(CS, 'renderResidentListTable');
 t('一覧を描く時に営業曜日を読み、見出し・行・空行・合計行に同じ列を使う',
-  /const dcDays = csDcDays_\(\);/.test(render) && /csDcDayHead_\(dcDays\)/.test(render) && /residentDaycareDays_\(res, dcDays\)/.test(render)
+  /const dcDays = \(csHasDaycare_\(\) \|\| list\.some\(r => \(\(r && r\.events\) \|\| \[\]\)\.some\(ev => ev && ev\.serviceType === 'daycare'\)\)\) \? csDcDays_\(\) : \[\];/.test(render) && /csDcDayHead_\(dcDays\)/.test(render) && /residentDaycareDays_\(res, dcDays\)/.test(render)
   && /colspan="\$\{9 \+ dcDays\.length\}"/.test(render) && /colspan="\$\{7 \+ dcDays\.length\}"/.test(render));
 t('凡例は既定の施設では今の文（月〜土＝通所(デイ)利用日に○。）のまま', /\(dcDefault \? '月〜土' : /.test(render) && /'＝通所\(デイ\)利用日に○。'/.test(render));
+t('通所の無い施設（列が0）は凡例の「＝通所(デイ)利用日に○。」を出さない（2026-12-13）', /\(!dcDays\.length \? '' : \(dcDefault/.test(render));
+{
+  /* 通所の事業所があるか（csHasDaycare_・2026-12-13 代表者の決定）を実際に動かす */
+  const hs = cutF(CS, 'csHasDaycare_');
+  const run = (fac) => { const b = { window: fac === undefined ? {} : { SUFacility: fac } }; b.SUFacility = b.window.SUFacility; vm.createContext(b); vm.runInContext(hs + '; this.r = csHasDaycare_();', b); return b.r; };
+  t('通所なし（has が false）→ 列を出さない', run({ has: k => k !== '通所' }) === false);
+  t('通所あり・has の無い前の部品・部品が無い・has が例外 → 今の列のまま', run({ has: () => true }) === true && run({}) === true && run(undefined) === true && run({ has: () => { throw new Error('x'); } }) === true);
+}
 
 
 console.log('\n— 5. 既定の施設の判定（dcDefault）を実際に動かす —');
