@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme="keep-font">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-464RisUyFOseey9cr1XGk+xilfWNqcYdmXO5c4QabSY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-vasPdXMUt3wPvWUu4LcnYYyOWBp68M60/paMo8OXGgo='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-cfg-hint.js?v=2026-11-21.2">
@@ -3594,6 +3594,58 @@ function listDocs() {
      m['name:'+正規化氏名] … 常に書く。読み手は masterId → 氏名 の順に探す
    ★正規化は空白除去のみ（他アプリの名寄せと同じ作法。NFKC 正規化はしない）。
    ★同姓同名は同じ図を指す（このアプリ自体が氏名を文書キーにしているため、元から同じ制限）。 */
+/* ── 絵の二重持ちをやめる（2026-12-14・同じサイトの保存領域の不足の直し）──
+   保存は masterId のキーと氏名キーに同じ絵を書くので、端末の控えに同じ絵が2つずつ入っていた（実機で約0.34MB）。
+   端末に書く時だけ、masterId の記録の絵が「その記録の氏名の氏名キー」の絵と一字一句同じで、保存した日時も同じ時に限り、
+   masterId の記録から絵を外して印 img:'name' を付ける（suGenoPack・日時の無い古い記録は詰めない）。読んだ直後に、印のある記録へ氏名キーの絵を戻す（suGenoHydrate・
+   氏名キーの日時と氏名が同じ時だけ）。この画面の中の処理（送る・消す・まとめ反映・誤りの掃除）は今までどおり絵のある形で動く。
+   入居者マスタ・フェイスシートの読み手（getGenogramRec）は、masterId の記録に絵が無ければ氏名キーへ回り、masterId の記録を使うのは
+   氏名が一致する時だけなので、出る絵は前と同じ（変えていない）。氏名キーだけを書き換えた保存では、組が崩れた masterId の記録に絵が戻ったまま書かれる。 */
+function suGenoNorm(v) { return String(v == null ? '' : v).replace(/\s+/g, ''); }
+function suGenoHydrate(m) {
+  if (!m || typeof m !== 'object') return m;
+  Object.keys(m).forEach(function (k) {
+    if (k.indexOf('name:') === 0) return;
+    var rec = m[k];
+    if (!rec || typeof rec !== 'object' || rec.img !== 'name' || (typeof rec.image === 'string' && rec.image)) return;
+    var nk = m['name:' + suGenoNorm(rec.name)];
+    if (nk && typeof nk === 'object' && typeof nk.image === 'string' && nk.image &&
+        suGenoNorm(nk.name) === suGenoNorm(rec.name) && typeof rec.updatedAt === 'string' && rec.updatedAt && nk.updatedAt === rec.updatedAt) {
+      m[k] = { image: nk.image, name: rec.name, updatedAt: rec.updatedAt };
+    }
+  });
+  return m;
+}
+function suGenoPack(m) {
+  if (!m || typeof m !== 'object') return m;
+  var out = {};
+  Object.keys(m).forEach(function (k) {
+    var rec = m[k];
+    out[k] = rec;
+    if (k.indexOf('name:') === 0 || !rec || typeof rec !== 'object' || typeof rec.image !== 'string' || !rec.image) return;
+    var n = suGenoNorm(rec.name);
+    if (!n) return;
+    var nk = m['name:' + n];
+    if (typeof rec.updatedAt !== 'string' || !rec.updatedAt) return;   /* 日時の無い古い記録は詰めない */
+    if (nk && typeof nk === 'object' && nk.image === rec.image && suGenoNorm(nk.name) === n && nk.updatedAt === rec.updatedAt) {
+      out[k] = { img: 'name', name: rec.name, updatedAt: rec.updatedAt };
+    }
+  });
+  return out;
+}
+/* 前の版が書いた二重持ちの控えを、起動の掃除の時に1回だけ詰める（詰めて短くなった時だけ書く・読めない時は何もしない） */
+function suGenoCompactStored() {
+  var raw;
+  try { raw = localStorage.getItem('su_genograms'); } catch (e) { return 0; }
+  if (!raw) return 0;
+  var m;
+  try { m = JSON.parse(raw); } catch (e) { return 0; }
+  if (!m || typeof m !== 'object' || Array.isArray(m)) return 0;
+  var packed = JSON.stringify(suGenoPack(suGenoHydrate(m)));
+  if (packed.length >= raw.length) return 0;
+  try { localStorage.setItem('su_genograms', packed); } catch (e) { CloudSync.note('thumb:pack', e); return 0; }
+  return raw.length - packed.length;
+}
 function suGenoNameKey(name) {
   return 'name:' + String(name == null ? '' : name).replace(/\s+/g, '');
 }
@@ -3642,11 +3694,11 @@ function writeSuGenogram(name, opts) {
         var img = canvas.toDataURL('image/jpeg', 0.6); // サムネイル（容量節約）
         var raw = localStorage.getItem('su_genograms');
         var m = {};
-        if (raw) { try { m = JSON.parse(raw) || {}; } catch (e) { m = {}; } }
+        if (raw) { try { m = suGenoHydrate(JSON.parse(raw)) || {}; } catch (e) { m = {}; } }
         var rec = { image: img, name: name, updatedAt: nowISO() };
         if (mid != null && mid !== '') m[String(mid)] = rec;
         if (nameKey) m[nameKey] = rec;
-        localStorage.setItem('su_genograms', JSON.stringify(m));
+        localStorage.setItem('su_genograms', JSON.stringify(suGenoPack(m)));
         if (mid != null && mid !== '') sendRec = rec;   // 端末に書けた時だけ送る
       } catch (e) { /* 連携書き出し失敗は本体保存に影響させない（容量超過など） */ }
       fin();
@@ -3760,7 +3812,7 @@ function sweepSuGenoThumbs() {
   _suThumbSweepDone = true;
   if (!CloudSync.hasLogin()) return;
   var m = {}, roster = null;
-  try { m = JSON.parse(localStorage.getItem('su_genograms') || '{}') || {}; } catch (e) { return; }
+  try { m = suGenoHydrate(JSON.parse(localStorage.getItem('su_genograms') || '{}')) || {}; } catch (e) { return; }
   try { var rr = JSON.parse(localStorage.getItem('su_residents_common') || 'null'); if (rr && Array.isArray(rr.residents)) roster = rr.residents; } catch (e) { return; }
   var todo = suGenoThumbTodo(m, roster, suGenoReadSent());
   (function next(i) {
@@ -3832,7 +3884,7 @@ var SU_GENO_DEL_MISS_MSG = 'ほかの端末の絵は消せませんでした（�
 function suGenoDelThumbs(name) {
   if (!CloudSync.hasLogin()) return;
   var m = {}, roster = null;
-  try { m = JSON.parse(localStorage.getItem('su_genograms') || '{}') || {}; } catch (e) { m = {}; }
+  try { m = suGenoHydrate(JSON.parse(localStorage.getItem('su_genograms') || '{}')) || {}; } catch (e) { m = {}; }
   try { var rr = JSON.parse(localStorage.getItem('su_residents_common') || 'null'); if (rr && Array.isArray(rr.residents)) roster = rr.residents; } catch (e) { roster = null; }
   var tg = suGenoDelTargets(m, roster, name), mids = tg.mids;
   CloudSync.thumbIsAdmin().then(function (yes) {
@@ -3877,7 +3929,7 @@ function backfillSuGenograms() {
   _suBackfillDone = true;
   var idx, m = {};
   try { idx = listDocs() || []; } catch (e) { return; }
-  try { m = JSON.parse(localStorage.getItem('su_genograms') || '{}') || {}; } catch (e) { m = {}; }
+  try { m = suGenoHydrate(JSON.parse(localStorage.getItem('su_genograms') || '{}')) || {}; } catch (e) { m = {}; }
   var todo = [];
   idx.forEach(function (e) {
     var n = e && e.name;
@@ -3936,7 +3988,7 @@ function backfillSuGenograms() {
    ★氏名キー（'name:'…）には一切触らない。 */
 function pruneWrongMasterGenograms() {
   var m, roster = null;
-  try { m = JSON.parse(localStorage.getItem('su_genograms') || '{}'); } catch (e) { return 0; }
+  try { m = suGenoHydrate(JSON.parse(localStorage.getItem('su_genograms') || '{}')); } catch (e) { return 0; }
   if (!m || typeof m !== 'object') return 0;
   try {
     var rr = JSON.parse(localStorage.getItem('su_residents_common') || 'null');
@@ -3974,7 +4026,7 @@ function pruneWrongMasterGenograms() {
     changed++;
   });
   if (!changed) return 0;
-  try { localStorage.setItem('su_genograms', JSON.stringify(m)); } catch (e) { return 0; }
+  try { localStorage.setItem('su_genograms', JSON.stringify(suGenoPack(m))); } catch (e) { return 0; }
   return changed;
 }
 
@@ -5525,6 +5577,7 @@ async function init() {
     if (pruned) {
       try { flashStatus('別の方の欄に出ていた家族構成図 ' + pruned + '件を切り離しました（図はお名前で残っています）'); } catch (e) {}
     }
+    try { suGenoCompactStored(); } catch (e) { CloudSync.note('thumb:pack', e); }   /* 絵の二重持ちを詰める（2026-12-14） */
     try { backfillSuGenograms(); } catch (e) {}
     /* まだ送っていない版をほかの端末へ送る（統合 0056・1回だけ・失敗しても編集には影響させない） */
     try { sweepSuGenoThumbs(); } catch (e) { CloudSync.note('thumb:sweep', e); }
