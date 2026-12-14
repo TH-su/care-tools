@@ -492,6 +492,16 @@
       if (cfg.legal_holiday != null) hol += holidayMinutes(segs[i][0], segs[i][1], cfg.legal_holiday, hov);
     }
     bound = Math.round(bound); gap = Math.round(gap);
+    /* 予定の時刻の外（開始より前・終わりより後）で数えた区間の長さ（中抜けは入れない）。半日有休の日の残業の上限にだけ使う（2026-12-14）。
+       結果の形（JSON）を変えないよう、数えない印（列挙しない）で持つ */
+    if (r.sched && b.start != null && b.end != null) {
+      var outM = 0;
+      for (i = 0; i < segs.length; i++) {
+        if (segs[i][0] < b.start) outM += (Math.min(segs[i][1], b.start) - segs[i][0]) / MIN;
+        if (segs[i][1] > b.end) outM += (segs[i][1] - Math.max(segs[i][0], b.end)) / MIN;
+      }
+      Object.defineProperty(r, 'outMin', { value: Math.round(outM), enumerable: false, writable: true, configurable: true });
+    }
     var span = bound + gap, br;   /* span＝最初の出勤から最後の退勤まで（打刻した昼休みを含む） */
     /* 休憩は「6時間を超える時」だけ（労基法34条・ちょうど6時間は引かない・夜勤を途中で帰った日も同じ・指摘2・14）。
        昼休みを打刻した日は、打刻の間の時間がもう休憩なので、予定の休憩からその分を引く（二重に引かない・指摘1） */
@@ -894,6 +904,31 @@
           luDays = +lu.days === 0.5 ? 0.5 : 1;
           if (shiftPaid > 0) { var pdShift = shiftPaid / (dswP > 0 ? dswP + shiftPaid : 480) <= 0.5 ? 0.5 : 1; if (luDays < pdShift) paidMin = Math.round(shiftPaid * luDays / pdShift); }
           else paidMin = Math.round((dsw > 0 ? dsw : 480 - sbDiff) * luDays);
+        }
+        /* 半日有休の日の予定の外の勤務（本人指示 2026-12-14「計算を直して」）: 勤務の塊の残業は「実働 − 予定の実働」で、その日の手入力の有休を入れていない。
+           午前を有休にして午後から出て予定の終わりの後まで働いた日は、予定の中の有休＋実働が予定を超えても残業 0分になり、超えた分がどこにも払われなかった
+           （遅刻の差し引きの方は有休を入れて数えるので 0分）。予定のある日の手入力の有休（シフトの有休の行の無い日）だけ、
+           予定の時刻の外（開始より前・終わりより後）で数えた時間を上限に、有休＋予定のある塊の実働が予定の実働を超えた分を、
+           残業に足りない分だけ後ろの予定のある塊から残業に足す（時刻の後ろ＝法定内残業の候補・日の法定外は実働だけで数えるので変えない）。
+           予定の時刻の中だけで働いた日（午前を有休にして 13〜18時の予定どおり）は、有休の時間と休憩の置き場の差で超えて見えても足さない。
+           時間単位の有休・半日の特別休暇・代休の日はまだ足さない（仮置き） */
+        if (luDays && !shiftPaid && dsw > 0 && paidMin > 0) {
+          /* 上限は塊ごとの「予定の時刻の外で数えた区間の長さ（中抜けを入れない・outMin）」。足す先も、その外の時間がある塊（足りない分だけ・後ろから）にする
+             （分割勤務で前の塊の早出を、予定の中だけで働いた後ろの塊に付けない・反証レビュー 2026-12-14） */
+          var luSw = 0, luOt = 0, luOut = 0, lxb, lb;
+          for (lxb = 0; lxb < bl.length; lxb++) {
+            lb = bl[lxb];
+            if (!lb.sched) continue;
+            luSw += lb.workMin; luOt += Math.max(0, lb.overtimeMin || 0);
+            luOut += Math.max(0, (lb.outMin || 0) - Math.max(0, lb.overtimeMin || 0));
+          }
+          var luAdd = Math.min(luOut, Math.max(0, Math.max(0, luSw + paidMin - dsw) - luOt));
+          for (lxb = bl.length - 1; lxb >= 0 && luAdd > 0; lxb--) {
+            var lc = bl[lxb];
+            if (!lc.sched) continue;
+            var lroom = Math.min(Math.max(0, (lc.outMin || 0) - Math.max(0, lc.overtimeMin || 0)), Math.max(0, lc.workMin - Math.max(0, lc.overtimeMin || 0))), lm = Math.min(luAdd, lroom);
+            if (lm > 0) { lc.overtimeMin = Math.max(0, lc.overtimeMin || 0) + lm; sum.overtimeMin += lm; luAdd -= lm; }
+          }
         }
         (paidSym[st.staff_id + '|' + date] || []).forEach(function (sy) { sum.counts[sy] = (sum.counts[sy] || 0) + 1; });
         if (dsw > 0 || paidMin > 0) sum.schedDays++;   /* 所定日数＝働く予定か有休のある日（仮置き） */

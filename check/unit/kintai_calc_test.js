@@ -597,6 +597,42 @@ console.log('\n— 9. v4 手で入れた有休の使用（leave_uses・L8） —
   t('同じ人・同じ日の2行目は数えない（DB も1行だけ）', dayOf(m3, 'sT01', '2026-12-12').paidDays === 1);
 }
 
+console.log('\n— 9b. 半日有休の日に予定の終わりの後まで働いた分（本人指示 2026-12-14「計算を直して」）—');
+{
+  /* 早 7:00〜16:00（休憩60分・実働480分）の日に午前を手入力の有休（半日＝240分）にして、12:00 に出て 17:30 まで働き残業を認めた。
+     有休240分＋実働330分＝570分で予定の480分を90分超える。前は実働330分だけを予定と比べて残業0分（どこにも払われない）だった */
+  const d = YM + '-03';
+  const rows = sched({ 3: '早' }).rows;
+  const pun = [P('sT01', 'in', d, '12:00'), P('sT01', 'out', d, '17:30')];
+  const lu = [{ id: 'h1', staff_id: 'sT01', use_date: d, days: 0.5 }];
+  const ok = [{ staff_id: 'sT01', work_date: d, overtime_ok: true }];
+  const mk = (days, uses) => C.computeMonth({ ym: YM, staff: K_STAFF, schedule: rows, punches: pun, days, config: { variableMonth: true }, now: NOW, leave_uses: uses });
+  const m1 = mk(ok, lu), x1 = dayOf(m1, 'sT01', d), s1 = sumOf(m1, 'sT01');
+  t('実働330分・有休240分（半日）', x1.workMin === 330 && x1.paidMin === 240 && x1.paidDays === 0.5, [x1.workMin, x1.paidMin, x1.paidDays]);
+  t('予定を超えた90分を残業に数える（塊の残業も90分）', x1.blocks[0].overtimeMin === 90 && s1.overtimeMin === 90, [x1.blocks[0].overtimeMin, s1.overtimeMin]);
+  t('実働は8時間に届かないので法定内残業90分・法定外0分', s1.legalInOverMin === 90 && s1.legalOverMin === 0, [s1.legalInOverMin, s1.legalOverMin]);
+  t('遅刻は有休で埋まるので0分（今までどおり）', s1.lateMin === 0, s1.lateMin);
+  t('所定内＋法定内＋法定外＋休日＝実働（4つの和がそろう）', s1.schedInMin + s1.legalInOverMin + s1.legalOverMin + s1.holidayMin === s1.workMin, s1);
+  const m2 = mk([], lu), s2 = sumOf(m2, 'sT01');
+  t('残業を認めていない日は予定の終わりで切るので残業0分（今までどおり）', s2.overtimeMin === 0 && dayOf(m2, 'sT01', d).workMin === 240, [s2.overtimeMin, dayOf(m2, 'sT01', d).workMin]);
+  const m3 = mk(ok, []), s3 = sumOf(m3, 'sT01');
+  t('有休の無い日は遅れて来て残業した分を今までどおり相殺する（残業0分）', s3.overtimeMin === 0 && dayOf(m3, 'sT01', d).workMin === 330, [s3.overtimeMin]);
+  const inW = C.computeMonth({ ym: YM, staff: K_STAFF, schedule: rows, punches: [P('sT01', 'in', d, '11:00'), P('sT01', 'out', d, '16:00')], days: ok, config: { variableMonth: true }, now: NOW, leave_uses: lu });
+  t('予定の時刻の中だけで働いた日（11:00〜16:00・実働300分＋有休240分）は、予定を超えて見えても残業にしない', sumOf(inW, 'sT01').overtimeMin === 0 && sumOf(inW, 'sT01').lateMin === 0, sumOf(inW, 'sT01'));
+  /* 反証レビュー（2026-12-14）: 予定の後に中抜けがある日は、中抜けを上限に入れない */
+  const gapM = C.computeMonth({ ym: YM, staff: K_STAFF, schedule: rows, punches: [P('sT01', 'in', d, '12:00'), P('sT01', 'out', d, '16:00'), P('sT01', 'in', d, '17:00'), P('sT01', 'out', d, '17:30')], days: ok, config: { variableMonth: true }, now: NOW, leave_uses: lu });
+  t('予定の後に中抜け60分があって 17:00〜17:30 に戻った日は、予定の外で数えた30分だけ残業にする（中抜けを入れない）', sumOf(gapM, 'sT01').overtimeMin === 30 && dayOf(gapM, 'sT01', d).workMin === 270, [sumOf(gapM, 'sT01').overtimeMin, dayOf(gapM, 'sT01', d).workMin]);
+  t('塊の数えない印 outMin は結果の JSON に出さない', JSON.stringify(dayOf(gapM, 'sT01', d).blocks[0]).indexOf('outMin') < 0);
+  /* 分割勤務（A 8〜12・B 13〜17）で午後を有休、A の早出 7:00〜8:00 を認め、B は予定の中だけ: 足す残業は A に付ける */
+  const W = (seq, s, e) => ({ staff_id: 'sT01', work_date: d, seq, kind: 'work', start_at: d + 'T' + s + ':00+09:00', end_at: d + 'T' + e + ':00+09:00', break_min: 0, office: 'facility' });
+  const spl = C.computeMonth({ ym: YM, staff: K_STAFF, schedule: [W(1, '08:00', '12:00'), W(2, '13:00', '17:00')], punches: [P('sT01', 'in', d, '7:00'), P('sT01', 'out', d, '10:00'), P('sT01', 'in', d, '13:00'), P('sT01', 'out', d, '15:00')], days: [{ staff_id: 'sT01', work_date: d, early_ok: true }], config: { variableMonth: true }, now: NOW, leave_uses: lu });
+  const sb = dayOf(spl, 'sT01', d).blocks;
+  t('分割勤務で前の塊の早出の分は前の塊の残業にし、予定の中だけで働いた後ろの塊には付けない', sb.length === 2 && sb[0].overtimeMin === 60 && sb[1].overtimeMin === 0 && sumOf(spl, 'sT01').legalInOverMin === 60, sb.map((x) => [x.workMin, x.overtimeMin]));
+  const m4 = C.computeMonth({ ym: YM, staff: K_STAFF, schedule: sched({ 3: '有 12-17' }).rows, punches: pun, days: ok, config: { variableMonth: true }, now: NOW, leave_uses: lu });
+  const r4 = C.computeMonth({ ym: YM, staff: K_STAFF, schedule: sched({ 3: '有 12-17' }).rows, punches: pun, days: ok, config: { variableMonth: true }, now: NOW });
+  t('シフトの有休の行のある日は足さない（手入力の有休が無い時と残業が同じ）', sumOf(m4, 'sT01').overtimeMin === sumOf(r4, 'sT01').overtimeMin, [sumOf(m4, 'sT01').overtimeMin, sumOf(r4, 'sT01').overtimeMin]);
+}
+
 { /* シフトのタイミー枠のマスの数字はデイの人数（2026-12-04）。予定・記号の警告にしない。数字でない値と、タイミー枠でない行の数字は今までどおり */
   const tStaff = [{ id: 'sTm1', name: 'タイミー介', mainDivision: '訪問', active: true }, { id: 'sTm2', name: '試験 丁', mainDivision: '施設', active: true }];
   const r = C.buildSchedule({ ym: YM, plan: { cells: { sTm2: { 3: '2' } }, subCells: { sTm1: { '通所': { 1: '2', 2: '０', 3: '9-14', 4: '休' } } } }, nextPlan: {}, staff: tStaff, symbols: Sym.DEFAULT_SYMBOLS, settings: { breakThresholdH: 6, breakH: 1, nightBreakH: 2 } });
