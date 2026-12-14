@@ -621,8 +621,9 @@
    * 入居者マスタを開くと、薬の変更候補の一覧（medCand:list）と薬情の見直しの件数（medCand:yjAudit）がこの口を通り、そのたびに
    * Google への写し返し（resMirror）を追加で送っていた（開いた時の追いつきの1回とは別に、もう1〜2回）。写し返しは Google で1本ずつしか
    * 走らない（ほかの写し返し・保存を待たせる）ので、書いていない時は送らない。受け口は中身が変わらない時は何も書かない（res-write の changes）。
-   * 職員マスタの写し返し（su-stf.js の WRITE_ACTIONS）と同じ考え方。ここに無い操作は今までどおり送る（迷ったら送る側） */
-  var READ_ONLY_OPS = { 'getMedDict': 1, 'medCand:ping': 1, 'medCand:list': 1, 'medCand:yjLog': 1, 'medCand:yjAudit': 1,
+   * 職員マスタの写し返し（su-stf.js の WRITE_ACTIONS）と同じ考え方。ここに無い操作は今までどおり送る（迷ったら送る側）。
+   * medCand:yjLog は入れない（30日を過ぎた反映記録の行を消すことがある＝中身が変わる・反証レビュー 2026-12-14） */
+  var READ_ONLY_OPS = { 'getMedDict': 1, 'medCand:ping': 1, 'medCand:list': 1, 'medCand:yjAudit': 1,
                         'meeting:ping': 1, 'meeting:list': 1, 'meeting:summary': 1 };
   function readOnlyOp(body) {
     try {

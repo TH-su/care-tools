@@ -449,7 +449,7 @@ const SHEET = [
   }
   /* 読むだけの操作（2026-12-14・本人指示「読み込みの遅さを直す」）: 保存の口を通っても写し返しを送らない。書く操作は今までどおり送る */
   for (const body of [{ action: 'medCand', op: 'list', since: '2026-11-01' }, { action: 'medCand', op: 'yjAudit', countOnly: true }, { action: 'medCand', op: 'ping' },
-                      { action: 'medCand', op: 'yjLog', id: 'r1' }, { action: 'meeting', op: 'list', id: 'r1' }, { action: 'meeting', op: 'summary' }, { action: 'getMedDict' }]) {
+                      { action: 'meeting', op: 'list', id: 'r1' }, { action: 'meeting', op: 'summary' }, { action: 'getMedDict' }]) {
     const { R: R2 } = load({ flags: { supabase: { master_live: true } } });
     const a = authM({ mode: 'live', reply: { ok: true, rows: [] } });
     await R2.write(Object.assign({ token: 'x' }, body), gasFn, { screen: 'resident-master', parse: 'raw' }, a.io);
@@ -457,6 +457,7 @@ const SHEET = [
     t('読むだけの操作（' + body.action + (body.op ? ':' + body.op : '') + '）の後は写し返しを送らない', a.sent.length === 0, a.sent.length);
   }
   for (const body of [{ action: 'medCand', op: 'decide', id: 'r1' }, { action: 'medCand', op: 'apply', id: 'r1' }, { action: 'medCand', op: 'yjReview', id: 'r1' },
+                      { action: 'medCand', op: 'yjLog', id: 'r1' },   // 30日を過ぎた反映記録を消すことがあるので書く側（反証レビュー 2026-12-14）
                       { action: 'meeting', op: 'save', id: 'r1' }, { action: 'meeting', op: 'importRows', dry: true }, { action: 'setMedDict' }, { action: 'medCand', op: 'zzz' }]) {
     const { R: R2 } = load({ flags: { supabase: { master_live: true } } });
     const a = authM({ mode: 'live', reply: { ok: true } });
@@ -751,22 +752,31 @@ const SHEET = [
             window: { SUResRead: { liveReady: () => { c.n++; c.order.push('probe'); return wait.then(() => res); } } },
             SUPerf: { ready() { c.ready++; } },
             setSync(m) { c.order.push('sync:' + m); },
-            paintAdmBar() { c.paint.push('adm'); }, loadRosterCache() { c.paint.push('cache'); }, renderRoster() { c.paint.push('render'); c.order.push('render'); } };
+            roster: [], paintAdmBar() { c.paint.push('adm'); }, loadRosterCache() { c.paint.push('cache'); box.roster = cached.slice(); }, renderRoster() { c.paint.push('render'); c.order.push('render'); } };
           box.window.SUPerf = box.SUPerf;
-          vm.createContext(box); vm.runInContext(code2 + '\nfunction getDeviceRole(){ return role; }', box);
+          vm.createContext(box); vm.runInContext(code2 + '\nfunction getDeviceRole(){ return role; }\nfunction rmStartBody_(){ __c.fn++; }', Object.assign(box, { __c: c }));
           return { box, c, done };
         };
+        let cached = [{ id: 'r1', name: '見本 甲' }];
         let L = mk2('', 'office', true);
-        L.box.rmLiveGate_(() => { L.c.fn++; });
+        L.box.rmLiveGate_(L.box.rmStartBody_);
         const before = { paint: L.c.paint.join(','), fn: L.c.fn, ready: L.c.ready };
         L.done(); await settle();
-        t('L 入居者マスタ 起動: 接続先の無い事務所PCは、確かめの答えを待つ間に控えの名簿を先に描く（控え→描く・使えるようになった印）', before.paint === 'adm,cache,render' && before.fn === 0 && before.ready === 1 && L.c.fn === 1, before);
+        t('L 入居者マスタ 起動: 接続先の無い事務所PCは、確かめの答えを待つ間に控えの名簿を先に描く（控え→描く・使えるようになった印）', before.paint === 'cache,adm,render' && before.fn === 0 && before.ready === 1 && L.c.fn === 1, before);
         t('L 入居者マスタ 起動: 先に描くのは「同期中…」の後・確かめを始める前（確かめの答えは待たない）', L.c.order.indexOf('sync:同期中…') < L.c.order.indexOf('render') && L.c.order.indexOf('render') < L.c.order.indexOf('probe'), L.c.order);
-        L = mk2('https://example.invalid/exec', 'office', true);
+        L = mk2('', 'office', true);
         L.box.rmLiveGate_(() => { L.c.fn++; });
+        t('L 入居者マスタ 起動: 同期設定の保存の後（開いた時の道でない）は先に描き足さない（今までどおり・反証レビュー 2026-12-14）', L.c.paint.length === 0 && L.c.ready === 0);
+        cached = [];
+        L = mk2('', 'office', true);
+        L.box.rmLiveGate_(L.box.rmStartBody_);
+        t('L 入居者マスタ 起動: 控えが無い初めての端末は描かずに「読み込み中…」のまま確かめを待つ（「接続先が入っていません」を一瞬出さない・反証レビュー 2026-12-14）', L.c.paint.join(',') === 'cache' && L.c.ready === 0, L.c.paint);
+        cached = [{ id: 'r1', name: '見本 甲' }];
+        L = mk2('https://example.invalid/exec', 'office', true);
+        L.box.rmLiveGate_(L.box.rmStartBody_);
         t('L 入居者マスタ 起動: 接続先がある端末は先に描き足さない（loadData が描く・今までどおり）', L.c.paint.length === 0 && L.c.fn === 1);
         L = mk2('', 'field', true);
-        L.box.rmLiveGate_(() => { L.c.fn++; });
+        L.box.rmLiveGate_(L.box.rmStartBody_);
         t('L 入居者マスタ 起動: 現場の端末は先に描き足さない（今までどおり）', L.c.paint.length === 0);
         const bx = { CFG: { url: '', token: '' }, Promise, setTimeout, window: {}, paintAdmBar() { throw new Error('x'); } };
         vm.createContext(bx); vm.runInContext(grab(RM, 'rmPaintCache_'), bx);

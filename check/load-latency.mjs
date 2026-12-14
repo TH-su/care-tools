@@ -40,6 +40,8 @@ const LIVE = !!args.live;
 const WARM = !!args.warm;
 /* --nocfg（2026-12-14）: 端末に入居者マスタ・フェイスシートの接続先（rmaster_cfg）を入れずに開く（接続先の無い事務所PCがログインだけで使う道を測る） */
 const NOCFG = !!args.nocfg;
+/* --rmcache（2026-12-14）: 入居者マスタの名簿の控え（rmaster_roster）を、偽物の名簿（架空データ）で入れてから開く（前にも開いたことのある端末の道を測る） */
+const RMCACHE = !!args.rmcache;
 /* --warm の時、画面ごとの偽物の覚え（Google の入居者マスタ・統合 KV・新しい保存先の kv）を1回目と2回目で使い回す */
 const kept = new Map();
 function fakesFor(pg) {
@@ -92,7 +94,9 @@ async function measure(pg) {
       if (v && typeof v.ready === 'function') { const o = v.ready; v.ready = function () { if (window.__suReadyAt == null) window.__suReadyAt = Math.round(performance.now()); return o.apply(this, arguments); }; }
       held = v;
     } });
-  }, { s: (() => { const o = { ...F.storage(DEVICE), su_perf_off: '1', su_backend_flags: JSON.stringify(flags) }; if (NOCFG) delete o.rmaster_cfg; return o; })() });
+  }, { s: (() => { const o = { ...F.storage(DEVICE), su_perf_off: '1', su_backend_flags: JSON.stringify(flags) }; if (NOCFG) delete o.rmaster_cfg;
+    if (RMCACHE) { const g = F.createMaster().respond({ action: 'getRoster' }); o.rmaster_roster = JSON.stringify((g && g.roster) || []); }
+    return o; })() });
   let t0 = 0;
   const now = () => Date.now() - t0;
   const bodyKey = (req) => {
