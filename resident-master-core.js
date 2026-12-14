@@ -544,10 +544,21 @@ function rmProbeLive_(){
   });
   return rmLiveP_;
 }
+/* 端末の控え（localStorage の名簿）だけで一覧を描く。通信はしない。ログインの役割の確かめ（su-app-gate.js）を通った後にだけ呼ばれ、
+   確かめの後の loadData が同じ控えで描き直す（今までは確かめの往復が終わるまで「読み込み中…」のままだった）。控えが無い時・描けない時は描かずに確かめを待つ */
+function rmPaintCache_(){
+  /* 控えが無い（初めての端末）時は描かない。描くと確かめの間だけ「接続先が入っていません」の案内が出る（反証レビュー 2026-12-14）。「読み込み中…」のまま確かめを待つ */
+  try{ loadRosterCache(); if(!roster||!roster.length) return; paintAdmBar();renderRoster(); }
+  catch(e){ try{ rmNote_('控えの名簿の描画', e); }catch(x){ /* 記録の部品が無い時（試験の箱）は何もしない */ } return; }
+  try{ if(window.SUPerf) SUPerf.ready(); }catch(e){ /* 記録できなくても止めない */ }
+}
 /* 接続先の無い事務所PCは、確かめ終わってから fn を進める（確かめている間は一覧の「読み込み中…」のまま。現場の端末は確かめない） */
 function rmLiveGate_(fn){
   if(CFG.url||rmLiveTried_||getDeviceRole()==='field'){ fn(); return; }
   setSync('同期中…');
+  /* 開いた時（rmStart_）だけ、確かめを待つ間にこの端末の控えの名簿を先に出す（2026-12-14 本人指示「読み込みの遅さを直す」・確かめの後の loadData も同じ控えを描き直す）。
+     同期設定の保存の後（fn が loadData）は今までどおり出さない（確かめの間に押した方を開き直す道が無いため・反証レビュー 2026-12-14） */
+  if(typeof rmStartBody_==='function'&&fn===rmStartBody_) rmPaintCache_();
   rmProbeLive_().then(function(){ if(getDeviceRole()==='field') return; fn(); });
 }
 /* 読み取りだけ1回やり直す。★書き込みは絶対に再試行しない（同じ保存が2回通り、

@@ -2,14 +2,14 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+tZRfgDf2qOreecAr+kThF0HBazEmuYQobGs7jmiMec='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Xgy8w67wJhBlmi10fuvUKKG1cquibP11RPBL9lLQlRE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-app-gate.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-13">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
-<link rel="preload" as="script" href="equip-calc.js?v=2026-12-13">
+<link rel="preload" as="script" href="equip-calc.js?v=2026-12-14">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
@@ -29,7 +29,7 @@
 <script src="su-facility.js?v=2026-12-13"></script>
 <!-- 印刷の共通部品（点検・修繕の記録の紙・A4 横・2026-11-14 代表者の決定） -->
 <script src="su-print.js?v=2026-11-13"></script>
-<script src="equip-calc.js?v=2026-12-13"></script>
+<script src="equip-calc.js?v=2026-12-14"></script>
 <style>
 /* 設備・修繕の記録（2026-11-03 本人の決定）。色は採用管理と同じ濃さ（コントラスト7:1目標）。ライト固定。
    文字は 17px・押せる所は 44px 以上・フォーカスは 3px の枠。印刷は「対応の記録」の「一覧を印刷（A4 横）」で組む点検・修繕の記録の紙だけ（SUPrint・2026-11-14 代表者の決定）。ほかは画面と CSV だけ */
@@ -265,6 +265,9 @@ tr.soon td{background:var(--warn-bg)}
 #e-print .yp-pn{margin:0 0 .2em}
 #e-print .yp-prt{margin:.3em 0 0}
 #e-print .yp-pre{white-space:pre-wrap}
+/* 紙の「更新を考える」の列の幅（2026-12-14・理由の欄を広く・数の欄を狭く。同じ幅だと見出しと理由が折り返して紙全体の字が縮むため） */
+#e-print .yp-prk th:nth-child(1){width:15%} #e-print .yp-prk th:nth-child(2){width:7%} #e-print .yp-prk th:nth-child(3){width:11%} #e-print .yp-prk th:nth-child(4),#e-print .yp-prk th:nth-child(5){width:7%}
+#e-print .yp-prk th:nth-child(6){width:9%} #e-print .yp-prk th:nth-child(7){width:11%} #e-print .yp-prk th:nth-child(8){width:33%}
 /* 初回の案内の帯（su-intro.js）は、現場端末などの止めの案内を出している間は出さない（個別機能訓練計画書と同じ・代表者の決定 2026-11-13・仮置き） */
 body:has(#e-gate:not([hidden])) .sui-band{display:none}
 
@@ -1177,6 +1180,49 @@ function ypFindText_(P){
   var f=P&&P.findings; if(!f) return '';
   return '指摘の残り '+s_(f.open)+'設備'+(f.over?'（うち直す期限切れ '+s_(f.over)+'）':'');
 }
+/* ── 更新を考える（2026-12-14 本人指示・3年・50%・3回・見込みの費用＝購入金額・文と位置は仮置き） ──
+   数え方は EquipCalc.rethinkList（annualPlan の rethink）だけ。画面は数えない。画面と紙で同じ表を出し、紙は cap 件まで（残りは「ほか n件」） */
+function rkSameText_(r){ return r.same.map(function(x){ return EquipCalc.labelOf(EquipCalc.FINDING_TAGS,x.code)+' '+x.count+'回'; }).join('・'); }
+function rkWhy_(r){
+  var o=[];
+  if(r.overCost) o.push('修繕の費用が見込みの '+EquipCalc.rethinkRatioText(r));
+  if(r.same.length) o.push('同じ指摘（'+rkSameText_(r)+'）');
+  return o.join('／');
+}
+function rkNoCostText_(R){ return '更新の見込みの費用が入っていない設備 '+R.noCost+'台'; }
+function rkSpan_(R){ return R.from+'〜'+R.to; }
+function rkTable_(R,cls,print,cap){
+  var list=typeof cap==='number'?R.items.slice(0,cap):R.items;
+  var body=list.map(function(r){
+    var a=byId_(data.assets,r.asset_id)||{}, nm=s_(a.name||'（見つからない設備）');
+    return h_('tr',null,[td_('設備',print?nm:btn_('lk',{'data-act':'asset-edit','data-id':s_(r.asset_id)},nm)),td_('種類',s_(catLabel_(a.category))),td_('場所',s_(placeName_(a.place_key))),
+      td_('指摘の数',s_(r.findCount)+'件','num'),td_('修繕の回数',s_(r.repairCount)+'回','num'),td_('修繕の費用',yen_(r.repairSum),'num'),
+      td_('更新の見込みの費用',r.cost?yen_(r.cost):(print?'（入っていません）':h_('span',{'class':'muted'},'（入っていません）')),'num'),td_('理由',s_(rkWhy_(r)))]);
+  });
+  if(list.length<R.items.length) body.push(h_('tr',null,h_('td',{colspan:'8'},'ほか '+s_(R.items.length-list.length)+'台')));
+  return h_('table',{'class':cls},[
+    h_('caption',null,'更新を考える設備（直近'+s_(R.years)+'年＝'+s_(rkSpan_(R))+'・税込）'),
+    h_('thead',null,h_('tr',null,['設備','種類','場所','指摘の数','修繕の回数','修繕の費用','更新の見込みの費用','理由'].map(function(t){ return h_('th',{scope:'col','class':/の数|の回数|費用/.test(t)?'num':null},t); }))),
+    h_('tbody',null,body)]);
+}
+function rkDom_(P){
+  var R=P&&P.rethink; if(!R) return [];
+  var out=[h_('h3',{id:'yp-rt-h'},['更新を考える',R.noCost?[' ',h_('span',{'class':'tag soon',id:'yp-rt-nocost'},s_(rkNoCostText_(R)))]:null]),
+    h_('p',{'class':'hint'},'直近'+s_(R.years)+'年（'+s_(rkSpan_(R))+'）に、修理・交換の費用の合計が更新の見込みの費用（今は購入金額）の50%を超えた設備と、点検で同じ指摘が3回以上あった設備です。年度の選びに関わらず今日から数えます。設備の名前を押すと、その設備の記録を開きます。')];
+  if(R.noCost) out.push(h_('p',{'class':'msg warn'},s_(rkNoCostText_(R))+'。この設備は費用の割合を確かめられません（同じ指摘の数だけで見ます）。設備を開いて「直す」で購入金額を入れてください。'));
+  if(!R.items.length) return out.concat(h_('p',{'class':'muted'},'いま更新を考える設備はありません。'));
+  out.push(h_('div',{'class':'tbl-wrap'},rkTable_(R,'tbl yp-rtk',false)));
+  return out;
+}
+/* 紙の「更新を考える」（月の表・知らせの後・耐用年数の読み込みに関わらず出す） */
+function rkPrintDom_(P){
+  var R=P&&P.rethink; if(!R) return [];
+  var out=[];
+  if(R.items.length) out.push(rkTable_(R,'ep-t yp-prt yp-prk',true,8));
+  else out.push(h_('p',{'class':'yp-pn'},'更新を考える設備（直近'+s_(R.years)+'年＝'+s_(rkSpan_(R))+'）：ありません。'));
+  if(R.noCost) out.push(h_('p',{'class':'yp-pn'},'※'+s_(rkNoCostText_(R))+'（費用の割合は確かめていません）'));
+  return out;
+}
 function ypDom_(){
   if(dbState==='ok'&&keep.state==='idle') loadKeep_();
   var P=ypCalc_(), ys=ypFyOptions_();
@@ -1190,6 +1236,7 @@ function ypDom_(){
     P.findings&&P.findings.over?h_('b',null,s_(ypFindText_(P))):s_(ypFindText_(P))]));
   out.push(h_('div',{'class':'tbl-wrap yp-wrap'},ypMonthTable_(P,true,'tbl yp-t')));
   ypNotes_(P).forEach(function(t){ out.push(h_('p',{'class':'msg warn'},s_(t))); });
+  out=out.concat(rkDom_(P));
   out.push(h_('h3',{id:'yp-renew-h'},'更新が近い設備'));
   if(keep.state==='loading'||keep.state==='idle') return out.concat(h_('p',{'class':'muted'},'耐用年数を読み込んでいます…'));
   if(keep.state==='nodb'||(keep.state==='ok'&&!keep.lifeOk)) return out.concat(h_('p',{'class':'muted'},'準備中：耐用年数の仕組みが、まだ共通のデータベースに入っていません。更新が近い設備は出せません。'));
@@ -1208,6 +1255,7 @@ function ypPrintDom_(){
     h_('p',{'class':'ep-cond'},s_(P.fy)+'年度（'+s_(P.start)+'〜'+s_(P.end)+'）　事業所：'+(ypKind?s_(officeName_(ypKind)):'全部')+'　見込み '+s_(yen_(P.total.est))+'・実績 '+s_(yen_(P.total.act))+'（'+s_(P.total.actCount)+'件）・税込　'+s_(ypFindText_(P)))];
   kids.push(ypMonthTable_(P,4,'ep-t yp-pt'));
   ypNotes_(P,8).forEach(function(t){ kids.push(h_('p',{'class':'yp-pn'},'※'+s_(t))); });
+  kids=kids.concat(rkPrintDom_(P));
   if(ypLifeReady_()&&Object.keys(keep.life).length){
     kids.push(P.renew.length?ypRenewTable_(P,'ep-t yp-prt',true):h_('p',{'class':'yp-pn'},'更新が近い設備（購入日＋耐用年数）：この年度と来年度に目安が来る設備・過ぎている設備はありません。'));
     if(P.noLife.length) kids.push(h_('p',{'class':'yp-pn'},'※耐用年数を決めていない種類：'+s_(P.noLife.map(catLabel_).join('・'))));
@@ -1769,6 +1817,15 @@ function openCard_(id){
   loadCardFiles_(a);
   return true;
 }
+/* 設備の窓の「直近3年」（2026-12-14 本人指示・数えるのは EquipCalc.rethinkList） */
+function rkCardText_(a){
+  var R=EquipCalc.rethinkList(data.assets,data.events,today_()), r=null;
+  R.rows.forEach(function(x){ if(String(x.asset_id)===String(a.id)) r=x; });
+  if(!r) return h_('span',{'class':'muted'},'—');
+  var t='指摘 '+r.findCount+'件・修繕 '+r.repairCount+'回 '+yen_(r.repairSum)+(r.cost?'（更新の見込みの費用の '+EquipCalc.rethinkRatioText(r)+'）':'（更新の見込みの費用が入っていません）');
+  var w=rkWhy_(r);
+  return [s_(t),w?[' ',h_('span',{'class':'tag soon'},'更新を考える')]:null];
+}
 function cardDom_(a){
   var his=EquipCalc.assetHistory(a,data.events), ret=a.status==='retired';
   var due=ret?'':dueOfAsset_(a), st=EquipCalc.dueStatus(due,today_());
@@ -1785,6 +1842,7 @@ function cardDom_(a){
     kv('次回予定日',due?[s_(due),st==='overdue'?[' ',h_('span',{'class':'tag over'},'期限切れ')]:st==='soon'?[' ',h_('span',{'class':'tag soon'},'30日以内')]:null]:h_('span',{'class':'muted'},'（予定なし）')),
     kv('保証の残り',warrantyDom_(a.warranty_until)),
     kv('累計費用',s_(yen_(his.total.amount))+'（'+s_(his.total.count)+'件・取り消した記録を除く）'),
+    ret?null:kv('直近3年',rkCardText_(a)),
     kv('種類',s_(catLabel_(a.category))),kv('場所',s_(placeName_(a.place_key))),kv('事業所',s_(officeName_(a.kind))),
     kv('メーカー',tx(a.maker)),kv('型番',tx(a.model)),kv('製造番号',tx(a.serial)),kv('購入日',tx(a.bought_on)),
     kv('購入金額',a.price==null||a.price===''?tx(''):s_(yen_(a.price))),kv('購入先の業者',tx(vendorName_(a.vendor_id))),
