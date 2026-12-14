@@ -16,7 +16,8 @@
 
   var VERSION = '2026-11-28';
   var MAX = { letter_body: 8000, result_body: 8000, result_note: 4000, added_med_note: 200, hospital_name: 80, dept: 40, doctor: 60,
-              visit_kind: 20, result1: 20, result2: 20, letter_title: 40, resident_name: 60 };
+              visit_kind: 20, result1: 20, result2: 20, letter_title: 40, resident_name: 60,
+              family_contact: 400 };
 
   /* 既定（仮置き。設定の画面から変えられる）。文は見本の手紙のまま */
   var DEFAULTS = {
@@ -205,11 +206,13 @@
     return e;
   }
   var LABEL = { letter_body: '手紙の本文', result_body: '診察内容', result_note: '備考', added_med_note: '追加薬の内容', hospital_name: '病院名',
-                dept: '受診科', doctor: '医師名', visit_kind: '受診種別', result1: '結果', result2: '結果', letter_title: '手紙の題', resident_name: '氏名' };
+                dept: '受診科', doctor: '医師名', visit_kind: '受診種別', result1: '結果', result2: '結果', letter_title: '手紙の題', resident_name: '氏名',
+                family_contact: '家族への連絡' };
 
   /* 保存する項目だけを取り出す（画面の下書き → 共通 DB へ送る形）。空文字の日付は空のまま送る（共通 DB が null にする） */
   var SAVE_KEYS = ['resident_id', 'resident_name', 'letter_date', 'visit_date', 'visit_kind', 'hospital_id', 'hospital_name', 'dept', 'doctor',
-                   'letter_title', 'letter_body', 'result_body', 'result1', 'result2', 'added_med', 'added_med_note', 'result_note', 'next_date'];
+                   'letter_title', 'letter_body', 'result_body', 'result1', 'result2', 'added_med', 'added_med_note', 'result_note', 'next_date',
+                   'family_contact'];
   function toSave(draft) {
     var o = {};
     SAVE_KEYS.forEach(function (k) { var v = draft ? draft[k] : null; o[k] = v == null ? '' : (k === 'hospital_id' ? (v || '') : String(v)); });
@@ -225,7 +228,8 @@
   function blankVisit(resident, today) {
     return { id: null, rev: null, resident_id: resident ? str(resident.id) : '', resident_name: resident ? trim(resident.name) : '',
              letter_date: today || '', visit_date: '', visit_kind: '', hospital_id: '', hospital_name: '', dept: '', doctor: '',
-             letter_title: '', letter_body: '', result_body: '', result1: '', result2: '', added_med: '', added_med_note: '', result_note: '', next_date: '' };
+             letter_title: '', letter_body: '', result_body: '', result1: '', result2: '', added_med: '', added_med_note: '', result_note: '', next_date: '',
+             family_contact: '' };
   }
   function fromRow(r) {
     var b = blankVisit(null, '');

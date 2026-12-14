@@ -24,7 +24,7 @@ t('1 部品はすべて同じ版', tags.length === PARTS.length && new Set(tags.
 
 const first = html.indexOf('src="' + PARTS[0]), last = html.indexOf('src="' + PARTS[PARTS.length - 1]);
 t('2 部品は判定の区間の後に読む', html.indexOf('（MC-JUDGE-END）') >= 0 && html.indexOf('（MC-JUDGE-END）') < first);
-t('2 部品は受診の結果の薬・家族構成図の直しの候補の部品より前に読む', last >= 0 && last < html.indexOf('src="rm-hvmed.js') && last < html.indexOf('src="rm-genofam.js'));
+t('2 部品は受診の結果の薬・家族構成図の直しの候補の入口（rm-lazy.js・窓の部品は押した時に読む・2026-12-13）より前に読む', last >= 0 && last < html.indexOf('src="rm-lazy.js'));
 
 const block = (/<!-- su-preload:[\s\S]*?<!-- \/su-preload -->/.exec(html) || [''])[0];
 t('3 部品はすべて先読みの指示に同じ住所で載る', tags.length === PARTS.length && tags.every((m) => block.includes('<link rel="preload" as="script" href="' + m[1] + '?v=' + m[2] + '">')));

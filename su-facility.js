@@ -9,6 +9,7 @@
  *   SUFacility.ready()            … 設定を読めているか（端末の控え・ファイルのどちらかから）
  *   SUFacility.onReady(fn)        … 読めたら（または読めないと分かったら）fn() を呼ぶ。読めた後なら直ちに呼ぶ
  *   SUFacility.office('通所')     … {kind, name, formalName, type, officeNo, address, tel, aliases[]}（無ければ空の器）
+ *   SUFacility.has('通所')        … その事業所がこの施設にあるか（施設情報の offices に書いていない訪問・通所だけ false・読めていない時は true）（2026-12-13）
  *   SUFacility.officeName('通所') … 事業所の呼び名（未設定なら「通所介護」などの一般名）
  *   SUFacility.aliases()          … {呼び名: '施設'|'訪問'|'通所'}（名前・正式名・別名）
  *   SUFacility.get()              … 設定全体の写し（書き換えても元は変わらない）
@@ -89,7 +90,7 @@
     if (!p || typeof p !== 'object' || !Array.isArray(p.offices)) return null;
     var out = { version: 1, corpName: str(p.corpName), facilityName: str(p.facilityName), municipality: str(p.municipality), invoiceNo: '', bankTransfer: null, offices: [], floors: [], roomPlan: null,
                 corpSettings: { homeGuidelineName: '', homeGuidelineUrl: '' }, apps: null, visitingClinics: [],
-                support: { contactName: '', contactTel: '', hours: '', emergency: '', replyTarget: '' }, sections: {}, secKeys: [], secUnknown: {} };
+                support: { contactName: '', contactTel: '', hours: '', emergency: '', replyTarget: '' }, sections: {}, secKeys: [], secUnknown: {}, absent: [] };
     /* 端末の控え（norm 済みの形）が前の版で作られ、その後に足した塊の名前を知らない時は、その塊を「まだ分からない」とする
        （控えには生の値が無いので、読めないのを「書いていない」と取り違えない。新しく読めた設定で消える・2026-12-08 反証レビュー） */
     var fromCache = !!(p.sections && typeof p.sections === 'object');
@@ -158,6 +159,18 @@
       }
       if (okPlan && anyFloor) out.roomPlan = JSON.parse(JSON.stringify(p.roomPlan));
     }
+    /* 施設に無い事業所（訪問・通所だけ・2026-12-13 代表者の決定「通所・訪問の無い施設も導入できるようにする」）。
+       offices の器は今までどおり3つとも作り（無い事業所は空の器）、無いことは absent に持つ。
+       端末の控え（norm 済みの形）は3つとも器があるので、控えの absent をそのまま読む。前の版の控え（absent が無い）は「全部ある」＝今までの動き */
+    if (fromCache) {
+      if (Array.isArray(p.absent)) for (var ab = 0; ab < p.absent.length; ab++) { if ((p.absent[ab] === '訪問' || p.absent[ab] === '通所') && out.absent.indexOf(p.absent[ab]) < 0) out.absent.push(p.absent[ab]); }
+    } else {
+      ['訪問', '通所'].forEach(function (kd) {
+        var found = false;
+        for (var i = 0; i < p.offices.length; i++) if (p.offices[i] && p.offices[i].kind === kd) found = true;
+        if (!found) out.absent.push(kd);
+      });
+    }
     for (var k = 0; k < KINDS.length; k++) {
       var src = null;
       for (var i = 0; i < p.offices.length; i++) {
@@ -219,6 +232,8 @@
     },
     get: function () { return data ? JSON.parse(JSON.stringify(data)) : null; },
     office: office,
+    /* その事業所がこの施設にあるか（2026-12-13）。施設情報に書いていない訪問・通所だけ false。読めていない時・前の版の控えの時は true（今までどおり出す） */
+    has: function (kind) { return !(data && data.absent && data.absent.indexOf(kind) >= 0); },
     officeName: function (kind) { return office(kind).name || GENERIC[kind] || ''; },
     fill: function (text) {
       return String(text == null ? '' : text).replace(/\{\{(施設名|施設|訪問|通所)\}\}/g, function (a, k) {

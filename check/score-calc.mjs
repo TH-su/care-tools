@@ -63,7 +63,7 @@
  * そろっている（共通部品）
  *   report su-report.js を読む。REPORT_EXEMPT（CLAUDE.md で除くと決めた画面＝ログイン・使える人の管理・動作記録・写しの見比べ）は対象外
  *   hdr    見出しが class="hdr"（topbar 型も可）
- *   hex    16進色の直書きの数（画面の CSS と style 属性。色の名前の定義 --名前: #… は数えない。JS は色の指定の形と '#rrggbb' の文字だけ）
+ *   hex    16進色の直書きの数（画面の CSS（その画面のための CSS ファイル＝isOwnCss を含む・2026-12-13）と style 属性。色の名前の定義 --名前: #… は数えない。JS は色の指定の形と '#rrggbb' の文字だけ）
  *          ≤20=1・≤80=2/3・≤200=1/3・それより多い=0
  *   dialog 止めて知らせる窓 alert(・confirm(・prompt( の数 ≤5=1・≤20=2/3・≤50=1/3・それより多い=0
  */
@@ -381,6 +381,15 @@ export function isOwnScript(page, file) {
   return f === stem + '.js' || f.startsWith(stem + '-');
 }
 
+/* その画面のための CSS か（ファイル名が「画面名.css」か「画面名-」で始まる .css。共通の su-*.css は入れない）。2026-12-13: 入居者マスタが頭の <style> を
+   resident-master.css へ一字一句そのまま移した時、16進色の数が見かけだけ減らないよう、画面の中の <style> と同じに数える（isOwnScript と同じ考え） */
+export function isOwnCss(page, file) {
+  const stem = String(page || '').replace(/\.html$/i, '');
+  const f = baseName(file);
+  if (!stem || !/\.css$/i.test(f) || /^su-/i.test(f)) return false;
+  return f === stem + '.css' || f.startsWith(stem + '-');
+}
+
 /* 1画面を採点する。opts.css: 読み込んでいる同じサイトの CSS（名前→中身）・opts.sizes: 部品の大きさ（名前→バイト）・
    opts.scripts: 画面が読む同じサイトのスクリプト（名前→中身・使うのはその画面のための部品だけ＝isOwnScript）・opts.dynamic: 動的に測った値 */
 export function scorePage(name, html, opts = {}) {
@@ -461,7 +470,8 @@ export function scorePage(name, html, opts = {}) {
   const hdr = [...parts.markup.matchAll(/\sclass\s*=\s*("([^"]*)"|'([^']*)')/gi)]
     .some((m) => String(m[2] != null ? m[2] : m[3]).split(/\s+/).some((c) => c === 'hdr' || c === 'topbar'));
   r.hdr = bool(hdr, '');
-  const hex = countHexColors(parts.styles.join('\n'), styleAttrs, jsAll);
+  const ownCss = (opts && opts.css && typeof opts.css === 'object') ? Object.keys(opts.css).filter((k) => isOwnCss(page, k)).map((k) => String(opts.css[k])) : [];
+  const hex = countHexColors(parts.styles.concat(ownCss).join('\n'), styleAttrs, jsAll);
   r.hex = { frac: step(hex, [20, 80, 200], STEP3), detail: hex + '件' };
   const dl = countDialogs(jsAll);
   r.dialog = { frac: step(dl, [5, 20, 50], STEP3), detail: dl + '件' };

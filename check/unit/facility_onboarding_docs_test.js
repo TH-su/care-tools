@@ -7,6 +7,7 @@
      E 各手順に書くべきコマンド・画面が、その手順の節に書いてあり、ファイルが実在する。画面の確かめの画面は全画面の表にある
      F 導入の後の端末に入れる控えは段の一覧から取る（一覧に無い控えを試験が入れていない・通しの試験は seededStorage だけで入れる）
      G 手順書が見本の施設の名前を書いていない
+     H 各手順の時間の目安（段の一覧の time）が、手順書の「目安:」の行とチェック表の「目安」の列に同じ文で書いてある（2026-12-13）
    Chrome は使わない。実行: node check/unit/facility_onboarding_docs_test.js */
 'use strict';
 const fs = require('fs'), path = require('path');
@@ -28,7 +29,7 @@ function rows(md) {
   return md.split('\n').filter((l) => /<!-- boot-check: [a-z]+ -->/.test(l)).map((l) => {
     const id = l.match(/<!-- boot-check: ([a-z]+) -->/)[1];
     const cells = l.split('|').map((c) => c.trim());
-    return { id, test: cells[cells.length - 2] };
+    return { id, test: cells[cells.length - 2], time: cells[cells.length - 3] };
   });
 }
 const STAGE_HAND = { pre: '組み立ての確かめ', A: '段 (A)', B: '段 (B)', C: '段 (C)' };
@@ -135,6 +136,14 @@ function compare(steps, hand, list) {
   t('手順を1つ抜いた手順書は合わない', compare(STEPS, dropped, list).length > 0);
   const swapped = list.replace('<!-- boot-check: login -->', '<!-- boot-check: TMP -->').replace('<!-- boot-check: device -->', '<!-- boot-check: login -->').replace('<!-- boot-check: TMP -->', '<!-- boot-check: device -->');
   t('行の順を入れ替えたチェック表は合わない', compare(STEPS, hand, swapped).length > 0);
+
+  console.log('\n— H. 時間の目安 —');
+  for (const s of STEPS) {
+    const sec = (secs.find((x) => x.id === s.id) || { body: '' }).body, row = rs.find((x) => x.id === s.id) || {};
+    t(s.id + ' 段の一覧に時間の目安がある', typeof s.time === 'string' && s.time.length >= 3, s.time);
+    t(s.id + ' 手順書の「目安:」の行が段の一覧と同じ', ((sec.match(/^目安: .*$/m) || [''])[0]) === '目安: ' + s.time, (sec.match(/^目安: .*$/m) || [''])[0]);
+    t(s.id + ' チェック表の「目安」の列が段の一覧と同じ', row.time === s.time, row.time);
+  }
 
   console.log('\n— G. 見本の施設の名前を書かない —');
   const sample = JSON.parse(fs.readFileSync(path.join(ROOT, 'facility-profile.sample.json'), 'utf8'));

@@ -17,6 +17,8 @@ const vm = require('vm');
 const ROOT = path.join(__dirname, '..', '..');
 const GFC = require(path.join(ROOT, 'geno-fam-calc.js'));
 const SRC = fs.readFileSync(path.join(ROOT, 'rm-genofam.js'), 'utf8');
+/* 入口のボタンと件数は rm-lazy.js が持ち、窓の部品はボタンを押した時に読まれる（2026-12-13）。ここでは入口の後に窓の部品を読んだ形で確かめる */
+const LAZY = fs.readFileSync(path.join(ROOT, 'rm-lazy.js'), 'utf8');
 let pass = 0, fail = 0;
 const say = (m) => process.stdout.write(m + '\n');
 function t(name, ok, info) {
@@ -94,6 +96,7 @@ function harness(opt) {
     }),
   };
   vm.createContext(ctx);
+  vm.runInContext(LAZY, ctx);
   vm.runInContext(SRC, ctx);
   const fire = (ev, target) => (handlers[ev] || []).forEach((fn) => fn(Object.assign({ target }, ev === 'keydown' ? { key: target.key } : {})));
   const btn = (attrs) => ({ closest: () => ({ id: attrs.id || '', hasAttribute: (a) => Object.prototype.hasOwnProperty.call(attrs, a), getAttribute: (a) => (a in attrs ? attrs[a] : null) }) });

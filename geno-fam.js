@@ -16,7 +16,7 @@
 (function () {
   'use strict';
   var C = window.GenoFamCalc;
-  var RES_READ = 'su-res-read.js?v=2026-12-12';
+  var RES_READ = 'su-res-read.js?v=2026-12-13';
   var S = null, gen = 0, opener = null;
 
   function el(id) { return document.getElementById(id); }
@@ -51,7 +51,7 @@
   }
   /* 今の図が読んだ方の図の時だけ照らす（まとめ反映が図を一時的に差し替えている間・別の図を開いた直後は照らさない） */
   function current() { return !!(S && S.status === 'ready' && C && tokenNow() === S.token); }
-  function calc() { return current() ? C.rows(linkedNodes(), S.fam, S.phones, S.edited) : null; }
+  function calc() { return current() ? C.rows(linkedNodes(), S.fam, S.phones, S.edited, S.contacts) : null; }
 
   /* ── 読み込み ── */
   var resReadLoading = null;
@@ -80,7 +80,7 @@
     var t = tokenNow();
     if (S && S.token === t) { paint(); return; }
     gen++;
-    S = t ? { token: t, rid: t.split('|')[0], status: 'checking', fam: null, phones: {}, edited: {}, links: {}, choice: {}, dropped: {}, server: '?', pending: null, last: null, sending: false } : null;
+    S = t ? { token: t, rid: t.split('|')[0], status: 'checking', fam: null, phones: {}, contacts: {}, edited: {}, links: {}, choice: {}, dropped: {}, server: '?', pending: null, last: null, sending: false } : null;
     if (!t) { closeModal(); paint(); return; }
     paint(); load();
   }
@@ -132,7 +132,7 @@
     S.pending.items.forEach(function (it) {
       var k = C.key(it.before.name);
       L.pairs.forEach(function (p) {
-        if (p.dead || C.key(p.m.name) !== k || !C.same(p.m, it.before)) return;
+        if (p.dead || C.key(p.m.name) !== k || !C.same(p.m, it.before, C.hasContact(it) ? C.FIELDS : C.BASE)) return;
         if (!Object.prototype.hasOwnProperty.call(S.edited, p.nodeId)) S.edited[p.nodeId] = true;
       });
     });
@@ -167,22 +167,29 @@
       note('候補の一覧', e); S.server = 'ng'; return false;
     }
   }
-  /* まだ送っていない連絡先の直しがあるか（閉じる・別の図を開く前の確かめに使う） */
+  /* まだ送っていない連絡先・連絡の順番・時間帯・方法の直しがあるか（閉じる・別の図を開く前の確かめに使う。どれも図に保存しない） */
   function unsent() {
     var R = calc(); if (!R) return false;
     return R.rows.some(function (r) {
-      if (!Object.prototype.hasOwnProperty.call(S.phones, r.nodeId) || r.fields.indexOf('phone') < 0) return false;
-      var p = pendOf(r);   // 同じ連絡先をもう送ってあれば数えない（連絡先だけを比べる）
-      return !(p && C.person(p.after).phone === r.after.phone);
+      var mem = ['phone'].concat(C.CONTACT).filter(function (f) {
+        if (r.fields.indexOf(f) < 0) return false;
+        return f === 'phone' ? Object.prototype.hasOwnProperty.call(S.phones, r.nodeId)
+          : !!(S.contacts[r.nodeId] && Object.prototype.hasOwnProperty.call(S.contacts[r.nodeId], f));
+      });
+      if (!mem.length) return false;
+      var p = pendOf(r);   // 同じ値をもう送ってあれば数えない（メモリだけの項目だけを比べる）
+      if (!p) return true;
+      var pa = C.person(p.after);
+      return mem.some(function (f) { return pa[f] !== r.after[f]; });
     });
   }
   /* 図を丸ごと差し替えた時（版の履歴で戻す・全部消す・別の方の図で空にする）に genogram.html が呼ぶ。前の図の印を捨てて読み直す */
   function reset() {
     /* 同じ方の図のままなら、結び付け・直した印・連絡先は引き継ぐ（全部消す・版で戻すの後に「元に戻す」で戻した時に、
        まだ保存していない氏名の直しの結び付けと、送っていない連絡先を失わないため） */
-    var keep = S && S.token === tokenNow() ? { links: S.links, edited: S.edited, phones: S.phones } : null;
+    var keep = S && S.token === tokenNow() ? { links: S.links, edited: S.edited, phones: S.phones, contacts: S.contacts } : null;
     S = null; onDoc();
-    if (keep && S) { S.links = keep.links; S.edited = keep.edited; S.phones = keep.phones; }
+    if (keep && S) { S.links = keep.links; S.edited = keep.edited; S.phones = keep.phones; S.contacts = keep.contacts; }
   }
 
   /* ── 人の欄（連絡先・キーパーソン）── */
@@ -202,12 +209,37 @@
     if (row) row.hidden = !pr || !!n.deceased;
     if (pr) ph.value = Object.prototype.hasOwnProperty.call(S.phones, String(n.id)) ? S.phones[String(n.id)] : pr.m.phone;
     else ph.value = '';
+    ctPanel(n, pr);
     if (hint) {
       hint.hidden = !S || S.status !== 'ready' || !n || n.isIP;
       hint.textContent = !n ? '' : n.deceased ? '亡くなった方は図の側だけに残します（入居者マスタへは送りません）。'
         : pr ? '入居者マスタの家族の欄の方です。直した時は「入居者マスタの家族」から直しの候補を送れます（連絡先は図に保存しません）。'
         : '入居者マスタの家族の欄にいない方です（図の側だけに残します）。';
     }
+  }
+  /* 連絡の順番・時間帯・方法の欄（2026-12-13 本人指示）。値は入居者マスタの家族の欄の値か、この画面で直したメモリの値。図には書かない */
+  function ctVal(id, pr, f) {
+    var c = S && S.contacts[String(id)];
+    return c && Object.prototype.hasOwnProperty.call(c, f) ? c[f] : pr.m[f];
+  }
+  function ctPanel(n, pr) {
+    var row = el('pFamCtRow'), o = el('pCtOrder'), m = el('pCtMethod'), t = el('pCtTime');
+    if (!row || !o || !m || !t) return;
+    var F = window.FamContactCalc;
+    row.hidden = !pr || !n || !!n.deceased || !F;
+    if (row.hidden) return;
+    o.innerHTML = '<option value="">（決めていない）</option>' + F.ORDERS.map(function (x) { return '<option value="' + x + '">' + x + '番</option>'; }).join('');
+    o.value = ctVal(n.id, pr, 'contactOrder') || '';
+    var mv = ctVal(n.id, pr, 'contactMethod') || '', ms = F.METHODS.slice();
+    if (mv && ms.indexOf(mv) < 0) ms.push(mv);   // 選択肢に無い前の値も消さずに出す
+    m.innerHTML = '<option value="">（決めていない）</option>' + ms.map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('');
+    m.value = mv;
+    t.value = ctVal(n.id, pr, 'contactTime') || '';
+  }
+  function ctSet(f, v) {
+    var n = host('currentNode'); if (!n || !S || !pairOf(n.id)) return;
+    var id = String(n.id);
+    (S.contacts[id] = S.contacts[id] || {})[f] = v; edited(n.id);
   }
   /* 氏名・続柄を直した時に genogram.html が呼ぶ */
   function edited(id) { if (S && id != null) { S.edited[String(id)] = true; delete S.choice[String(id)]; paint(); } }
@@ -223,6 +255,10 @@
       var n = host('currentNode'); if (!n || !S || !pairOf(n.id)) return;
       S.phones[String(n.id)] = ph.value; edited(n.id);
     });
+    var co = el('pCtOrder'), cm = el('pCtMethod'), ct = el('pCtTime');
+    if (co) co.addEventListener('change', function () { ctSet('contactOrder', co.value); });
+    if (cm) cm.addEventListener('change', function () { ctSet('contactMethod', cm.value); });
+    if (ct) ct.addEventListener('input', function () { ctSet('contactTime', ct.value); });
   }
 
   /* ── 見出しのボタン ── */
@@ -376,7 +412,7 @@
         if (r.fields.indexOf('kp') >= 0) { if (p.kp) n.kp = true; else delete n.kp; }
         if (n.famLink) n.famLink = p.famLink;
         S.links[r.nodeId] = p.famLink;
-        delete S.phones[r.nodeId]; delete S.edited[r.nodeId]; delete S.choice[r.nodeId];
+        delete S.phones[r.nodeId]; delete S.contacts[r.nodeId]; delete S.edited[r.nodeId]; delete S.choice[r.nodeId];
         if (pendOf(r)) S.dropped[C.key(r.before.name)] = true;   // この画面の間は送り直しに含めない
       });
       host('render'); host('showProperties');
@@ -390,7 +426,7 @@
     var figNote = match.length ? '図は入居者マスタに合わせました（保存すると図に残ります）。入居者マスタへは送れていません。' : '図はそのままです。';
     S.sending = true; el('btnFamDo').disabled = true; el('btnFamDo').textContent = '送っています…';
     try {
-      var d = await rpc('geno_fam_propose', { p_resident: S.rid, p_name: window._suMasterName || null, p_items: its });
+      var d = await rpc('geno_fam_propose', { p_resident: S.rid, p_name: window._suMasterName || null, p_items: its.map(C.wire) });
       if (my !== gen || !S) return;
       if (!d || d.ok !== true) {
         await SUDialog.alert('入居者マスタへ候補を送れませんでした（' + (d && d.error === 'baditems' ? '候補の形が読めません' : '受け付けられませんでした') + '）。' + figNote);

@@ -428,6 +428,10 @@ function bulkFamBuild(r, dirty){
     }
     /* 枠に出ない項目（role など）は元の値を引き継ぐ */
     o.role=String((src&&src.role)==null?'':src.role).trim();
+    /* 連絡の順番・時間帯・方法（2026-12-13）も枠に出ないので、氏名（空白を除く）が元と同じ時だけ元の値を引き継ぐ。
+       枠の氏名を別の人に書き換えた時は引き継がない（前の人の順番を新しい人に付けない・空で送る） */
+    var sameNm=String((src&&src.name)||'').replace(/[\s　]+/g,'')===o.name.replace(/[\s　]+/g,'');
+    ['contactOrder','contactTime','contactMethod'].forEach(function(ck){ o[ck]=(sameNm&&src&&src[ck]!=null)?String(src[ck]).trim():''; });
     if(o.name===''&&o.phone===''&&o.address==='') continue;
     out.push(o);
   }

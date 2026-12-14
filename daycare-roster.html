@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme="keep-font">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-yHn0Fk0z0uxunmzXda8/7sYmLaxP3X8HWz9BOvh31jQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-aONa27ND5lrO1CXNC4AR395VZZtk+t/OEvZnWX3CIEU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -11,8 +11,8 @@
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-kv.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-roster.js?v=2026-11-17">
-<link rel="preload" as="script" href="su-res-read.js?v=2026-12-12">
-<link rel="preload" as="script" href="su-facility.js?v=2026-12-12">
+<link rel="preload" as="script" href="su-res-read.js?v=2026-12-13">
+<link rel="preload" as="script" href="su-facility.js?v=2026-12-13">
 <link rel="preload" as="script" href="su-data.js?v=2026-12-07">
 <link rel="preload" as="script" href="su-data-gas.js?v=2026-10-29">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
@@ -444,6 +444,10 @@ table.wk tr.wk-total td.wk-sum { border-top: 2px solid var(--g9); padding-top: 7
 }
 .cfg-guide a { color: var(--pri-d); font-weight: 700; min-height: 44px; display: inline-flex; align-items: center; }
 .cfg-guide[hidden] { display: none; }
+/* 通所の事業所が無い施設の帯（2026-12-13 代表者の決定・画面だけで印刷しない） */
+.dcr-nodc { margin: 8px 12px; padding: 10px 12px; border: 1px solid #b26a00; border-radius: 8px; background: #fff7e6; color: #5c3a00; font-size: 14px; }
+.dcr-nodc[hidden] { display: none; }
+@media print { .dcr-nodc { display: none !important; } }
 #toast {
   position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
   background: var(--g9); color: #fff; border-radius: 8px; padding: 10px 18px;
@@ -664,6 +668,7 @@ table.wk tr.wk-total td.wk-sum { border-top: 2px solid var(--g9); padding-top: 7
   <button class="hdr-btn" id="btnRefresh" aria-label="クラウドから最新の週間計画を取得">更新</button>
   <button class="hdr-btn" id="btnPrint" aria-label="表示中のタブの印刷設定を開く" aria-haspopup="dialog">印刷</button>
 </header>
+<p class="dcr-nodc" id="dcrNoDc" role="status" hidden>この施設の施設情報には通所の事業所がありません。通所を使う時は、施設情報（facility-profile.json）に通所の事業所を足してください。</p>
 
 <nav class="tnav" id="tnav" role="tablist" aria-label="帳票の切り替え">
   <button role="tab" data-sc="sc-roster"  aria-selected="true"  aria-controls="sc-roster">利用表</button>
@@ -789,8 +794,8 @@ table.wk tr.wk-total td.wk-sum { border-top: 2px solid var(--g9); padding-top: 7
 <script src="su-kv.js?v=2026-12-06"></script>
 <!-- 入居者マスタの名簿の読み取り（getRoster）の入口。スイッチ（master_roster_read と master_care_read）が入っている時だけ、訪問日・かかりつけ病院も含めて写しから読む（切の間は今までどおり Google・段2b・2026-10-24） -->
 <script src="su-roster.js?v=2026-11-17"></script>
-<script src="su-res-read.js?v=2026-12-12"></script>
-<script src="su-facility.js?v=2026-12-12"></script>
+<script src="su-res-read.js?v=2026-12-13"></script>
+<script src="su-facility.js?v=2026-12-13"></script>
 <script src="su-data.js?v=2026-12-07"></script>
 <script src="su-data-gas.js?v=2026-10-29"></script>
 <script src="su-print.js?v=2026-11-13"></script>
@@ -1724,6 +1729,9 @@ function applyDcrTitles() {
   const h = document.getElementById('dcrHdrTitle'); if (h) h.textContent = '通所' + n;
   const st = document.getElementById('dcrSheetTitle'); if (st) st.textContent = 'デイサービス' + n + ' 利用登録表（利用時間別）';
   const tb = document.getElementById('roster'); if (tb) tb.setAttribute('aria-label', '通所' + n + ' 利用登録表');
+  /* 施設情報に通所の事業所が無い施設では帯を出す（2026-12-13 代表者の決定・中身は変えない・読めない時は出さない） */
+  const nd = document.getElementById('dcrNoDc');
+  if (nd) { let no = false; try { no = !!(window.SUFacility && typeof SUFacility.has === 'function' && SUFacility.has('通所') === false); } catch (e) { no = false; /* 捨ててよい: 確かめられない時は帯を出さない */ } nd.hidden = !no; }
 }
 applyDcrTitles();
 if (window.SUFacility) SUFacility.onReady(applyDcrTitles);

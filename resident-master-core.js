@@ -797,14 +797,20 @@ function srevStart(){
      設定されている時だけ出す＝壊れたリンクを踏ませない。 */
 var APP_LINKS=[
   {href:'care-schedule.html',                     ic:'📅', name:'週間計画',       desc:'週間ケア計画・単位の管理'},
-  {href:'daycare-roster.html',                    ic:'🍵', name:'{{通所}}利用表', desc:'通所の利用予定と帳票'},
+  {href:'daycare-roster.html',                    ic:'🍵', name:'{{通所}}利用表', desc:'通所の利用予定と帳票', office:'通所'},
   {href:'facesheet.html',                         ic:'📄', name:'フェイスシート', desc:'入居者の基本情報を1枚に'},
   {href:'weight-record.html',                     ic:'⚖️', name:'体重管理',       desc:'体重の記録と推移'},
   {href:'../haiben-record/haiben-record.html',    ic:'🚽', name:'排便ケア記録',   desc:'排泄の記録'},
   {href:'genogram.html',                          ic:'🌳', name:'ジェノグラム',   desc:'家系図の作成'},
   {href:'moushiokuri-viewer.html',                ic:'📝', name:'申送ビューア',   desc:'申し送り・バイタル・食事量'},
-  {href:'training-plan.html',                     ic:'🏃', name:'機能訓練計画書', desc:'{{通所}} 個別機能訓練計画書'}
+  {href:'training-plan.html',                     ic:'🏃', name:'機能訓練計画書', desc:'{{通所}} 個別機能訓練計画書', office:'通所'}
 ];
+/* その事業所がこの施設にあるか（2026-12-13 代表者の決定「通所・訪問の無い施設も導入できるようにする」）。
+   office の付いたリンク（通所だけのアプリ）は、施設情報に通所が無い施設では出さない。読めない・部品の無い時は出す（今までどおり） */
+function appLinkShown(a){
+  if(!a||!a.office) return true;
+  try{ return !(window.SUFacility&&typeof SUFacility.has==='function'&&SUFacility.has(a.office)===false); }catch(e){ return true; /* 捨ててよい: 確かめられない時は今までどおり出す */ }
+}
 /* ── 入居者単位リンク（この方を各アプリで開く） ──
    ★載せてよいのは「?masterId= を実際に解釈する受け側が実装済みのアプリ」だけ。
      未実装のアプリを載せると、パラメータが無視されて【前回開いていた別人が選択済みの画面】が開く。
@@ -845,7 +851,7 @@ function facFill(t){
 }
 function renderAppList(){
   var box=$('appList'); if(!box) return;
-  var items=APP_LINKS.slice();
+  var items=APP_LINKS.filter(appLinkShown);
   var vma=safeHttpUrl(CFG.vmaUrl);
   if(vma) items.push({href:vma, ic:'🩺', name:'訪問診療', desc:'訪問診療の予定・記録（別サイト）'});
   box.innerHTML=items.map(function(a){

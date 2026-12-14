@@ -191,7 +191,14 @@ const CENSUS = {
   "accounts-history.js": [],   // 取り消しと2段階認証の記録（2026-12-06）: 代入なし（textContent と replaceChildren だけ）
   "patch-due-calc.js": [],   // 貼り薬の印なしの数え方の純関数（2026-12-12）: 代入なし（文字と数を返すだけ）
   "patch-marks.js": [],   // 貼り薬カレンダーの貼った印・帯・一覧の紙（2026-12-12）: 代入なし（textContent・createElement・replaceChildren だけ）
-  "su-patch-due-badge.js": [],   // メニューの貼り薬の札（2026-12-12）: 代入なし（textContent だけ）
+  "su-patch-due-badge.js": [],
+  "fam-contact-calc.js": [],   // 家族の連絡の順番の確かめと候補の純関数（2026-12-13）: 代入なし（文字と数を返すだけ）
+  "su-fam-order-badge.js": [],   // メニューの連絡の順番の札（2026-12-13）: 代入なし（textContent だけ）
+  "su-hvmed-badge.js": [],   // メニューの受診の結果の薬の確定待ちの札（2026-12-14）: 代入なし（textContent だけ）
+  "fam-contact-pick.js": [   /* 事故報告書・受診連絡の家族の連絡の順番の候補の箱（2026-12-13）。続柄・氏名・時間帯・方法・電話・ボタンの文・断りの文は esc を通す。番号と固定の文のほかは入れない */
+    [E, "box.innerHTML = h"]
+  ],   // メニューの貼り薬の札（2026-12-12）: 代入なし（textContent だけ）
+  "su-cs-health-auto.js": [],   // メニューの毎朝の接続の確かめ（2026-12-13）: 代入なし（隠したフレームを置くだけ・文字を入れない）
   "help-start.js": [],   // 最初の30分で覚える5つ（2026-12-09）: 代入なし（textContent・hidden・属性だけ）
   "login-invite.js": [],   // 招待の案内の紙（2026-12-05）: 代入なし（textContent と replaceChildren だけ）
   "tp-kasan-calc.js": [],   // 加算の要件の判定（2026-12-12）: 代入なし（純関数・画面に触らない）
@@ -306,6 +313,9 @@ const CENSUS = {
     [E, "el.innerHTML=nextHtml_()"],
     [E, "if(el&&inv) el.innerHTML=invPvHtml_()"],
     [E, "if(p) p.innerHTML=r.ok?invPrintHtml_(r):''"],
+    [F, "if(p) p.innerHTML=''"],
+    /* 2026-12-12: 期限内に開いた割合の一覧の紙（氏名・根拠・日付・理由の語は esc を通る・刷り終えたら空にする） */
+    [E, "if(p) p.innerHTML=r?otPrintHtml_(r):''"],
     [F, "if(p) p.innerHTML=''"]
   ],
   "equip-calc.js": [],
@@ -435,6 +445,7 @@ const CENSUS = {
     [F, "$('a-bigpv').innerHTML=''"],
     [E, "box.innerHTML=h"],   /* 提出の期限の欄（2026-12-06）。氏名・番号・日付・注記・出典の URL は esc、決まった文は固定 */
     [E, "box.innerHTML=h+measuresHtml_()"],   /* 提出の期限の欄の下に再発防止策の期限切れ・見直しの時期（2026-12-07）。氏名・策の文・担当・日付は esc、決まった文は固定 */
+    [E, "b.innerHTML=h"],   /* 市への報告の下書きの欄（2026-12-13）。理由・様式の版の文・出典の URL・期限・まだの欄の名前は esc、決まった文は固定 */
     [F, "body.innerHTML='<p class=\"as-none\">読み込んでいます…</p>'"],
     [F, "body.innerHTML='<div class=\"due-ngrow\"><p class=\"due-ng\">事故報告書を読めなかったため、集計できません。読み直してください。</p><button type=\"button\" class=\"btn sm\" data-act=\"due-reload\">読み直す</button></div>'"],
     [E, "body.innerHTML=C.periodHtml(C.periodStats(chains,perFrom,perTo,statsOpts_()))"],   /* 期間のまとめの表（2026-12-09・calc の periodHtml が選択肢の名前と件数を esc） */
@@ -445,18 +456,20 @@ const CENSUS = {
   "hospital-visit-calc.js": [],
   "hv-med-calc.js": [],
   "hv-med-alert.js": [],
-  "rm-hvmed.js": [
+  "rm-lazy.js": [   /* 入居者マスタの窓の部品を押した時に読む入口（2026-12-13）。窓を捨てる時に中身を空にするだけ */
+    [F, "if (b) b.innerHTML = ''"]
+  ],
+  "rm-hvmed.js": [   /* 窓を捨てる時の空にする代入は rm-lazy.js へ移した（2026-12-13） */
     [F, "el('hvmBody').innerHTML = ''"],
-    [F, "if (b) b.innerHTML = ''"],
     [E, "box.innerHTML = h + detail(S, S.cur)"],
     [E, "box.innerHTML = h + '<p class=\"yr-note\">読み込んでいます…</p>'"],
     [E, "box.innerHTML = h + '<p class=\"yr-note\">反映待ちはありません。</p>'"],
     [E, "box.innerHTML = h"],
-    [E, "if (b && st && st.cur) b.innerHTML = alertHtml(st.cur)"]   /* 知らせの印（文・元・住所は esc を通す・住所は pmda の決まった形だけ） */
+    [E, "if (b && st && st.cur) b.innerHTML = alertHtml(st.cur)"],   /* 知らせの印（文・元・住所は esc を通す・住所は pmda の決まった形だけ） */
+    [E, "if (t && st && st.cur && st.cur.loaded && st.cur.plan) t.innerHTML = rowsTable(st.cur)"]   /* 行の横の知らせの印（2026-12-14・行と印の文は esc を通す） */
   ],
   "geno-fam-calc.js": [],
-  "rm-genofam.js": [   /* 家族構成図からの直しの候補（2026-12-12）。氏名・続柄・連絡先・理由は esc を通す */
-    [F, "if (b) b.innerHTML = ''"],
+  "rm-genofam.js": [   /* 家族構成図からの直しの候補（2026-12-12）。氏名・続柄・連絡先・理由は esc を通す。窓を捨てる時の空にする代入は rm-lazy.js へ移した（2026-12-13） */
     [F, "el('gfmBody').innerHTML = ''"],
     [E, "box.innerHTML = h + '<p class=\"yr-note\">読み込んでいます…</p>'"],
     [E, "box.innerHTML = h"],
@@ -467,7 +480,9 @@ const CENSUS = {
     [F, "box.innerHTML = '<p class=\"fam-note\">入居者マスタの家族の欄を読んでいます…</p>'"],
     [F, "box.innerHTML = '<p class=\"fam-note\">入居者マスタの家族の欄を読めませんでした。通信とログインを確かめて、図を開き直してください（図はこのまま使えます）。</p>'"],
     [F, "box.innerHTML = '<p class=\"fam-note\">図を読み込んでいます。少し待ってから開き直してください。</p>'"],
-    [E, "box.innerHTML = h.join('')"]
+    [E, "box.innerHTML = h.join('')"],
+    [N, "o.innerHTML = '<option value=\"\">（決めていない）</option>' + F.ORDERS.map(function (x) { return '<option value=\"' + x + '\">' + x + '番</option>'; }).join('')"],   /* 連絡の順番の選択肢（2026-12-13）。fam-contact-calc.js の定数の表だけ */
+    [E, "m.innerHTML = '<option value=\"\">（決めていない）</option>' + ms.map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('')"]   /* 連絡の方法の選択肢。選択肢に無い前の値（入居者マスタの文）を含むので esc を通す */
   ],
   "hospital-visit.html": [
     [F, "g.innerHTML='<h2>この画面は事務所のパソコンで使います</h2><p>この端末は「現場」として設定されているため、受診連絡は開きません。</p><p><a class=\"btn\" href=\"index.html\">メニューへ戻る</a></p>'"],
@@ -484,7 +499,7 @@ const CENSUS = {
     [E, "$('lp-prev').innerHTML=h"],
     [E, "$('lp-meds').innerHTML=mh"],
     [E, "$('rp-letter').innerHTML= '<div class=\"grid2\"><div class=\"fi\"><label for=\"f-letter_date\">手紙の日付</label><input type=\"date\" id=\"f-letter_date\" value=\"'+esc(v.letter_date)+'\"></div>'+ '<div class=\"fi\"><label for=\"f-visit_date\">受診日</label><input type=\"date\" id=\"f-visit_date\" value=\"'+esc(v.visit_date)+'\"></div></div>'+ '<h3>宛先の病院</h3>'+chips+ '<div class=\"grid3\" style=\"margin-top:8px\"><div class=\"fi\"><label for=\"f-hospital_name\">病院名</label><input type=\"text\" id=\"f-hospital_name\" maxlength=\"80\" value=\"'+esc(v.hospital_name)+'\"></div>'+ '<div class=\"fi\"><label for=\"f-dept\">受診科</label><input type=\"text\" id=\"f-dept\" maxlength=\"40\" value=\"'+esc(v.dept)+'\"></div>'+ '<div class=\"fi\"><label for=\"f-doctor\">医師名（宛名）</label><input type=\"text\" id=\"f-doctor\" maxlength=\"60\" value=\"'+esc(v.doctor)+'\"></div></div>'+ '<div class=\"fi\" style=\"margin-top:10px\"><label for=\"f-letter_title\">題（空なら「'+esc(settings.titleTail)+'」）</label><input type=\"text\" id=\"f-letter_title\" maxlength=\"40\" value=\"'+esc(v.letter_title)+'\"></div>'+ '<div class=\"fi\" style=\"margin-top:10px\"><label for=\"f-letter_body\">本文（枠の中に刷る文）</label><textarea id=\"f-letter_body\" rows=\"18\" maxlength=\"8000\">'+esc(v.letter_body)+'</textarea></div>'+ '<div class=\"acts\"><button type=\"button\" class=\"btn orange sm\" data-act=\"letter-start\"'+(C.trim(v.letter_body)||(!medsOk_()&&!prevHasMeds_())?' disabled':'')+'>前回の薬で書き始める</button>'+ '<span class=\"sub\" style=\"color:var(--ink2);font-size:.9375rem;align-self:center\">本文が空の時だけ使えます。左の「前回の受診」「服薬中の薬」からも差し込めます。</span></div>'"],
-    [E, "$('rp-result').innerHTML= '<div class=\"grid2\"><div class=\"fi\"><label for=\"f-visit_kind\">受診種別</label><select id=\"f-visit_kind\">'+opt_(settings.kinds,v.visit_kind)+'</select></div>'+ '<div class=\"fi\"><label for=\"f-visit_date2\">受診日</label><input type=\"date\" id=\"f-visit_date2\" value=\"'+esc(v.visit_date)+'\"></div></div>'+ '<div class=\"fi\" style=\"margin-top:10px\"><span class=\"lb\">受診病院・受診科</span><div class=\"ro\" style=\"min-height:44px;padding:8px 10px\">'+esc([v.hospital_name,v.dept].filter(Boolean).join(' ')||'（手紙のタブで選びます）')+'</div></div>'+ '<div class=\"fi\" style=\"margin-top:10px\"><label for=\"f-result_body\">診察内容</label><textarea id=\"f-result_body\" rows=\"14\" maxlength=\"8000\">'+esc(v.result_body)+'</textarea></div>'+ diffHtml_(v.result_body)+ '<div class=\"acts\"><button type=\"button\" class=\"btn orange sm\" data-act=\"result-start\"'+(C.trim(v.result_body)||!medsOk_()?' disabled':'')+'>今の定期薬で書き始める</button></div>'+ '<div class=\"grid2\" style=\"margin-top:12px\"><div class=\"fi\"><label for=\"f-result1\">結果</label><select id=\"f-result1\">'+opt_(settings.results1,v.result1)+'</select></div>'+ '<div class=\"fi\"><label for=\"f-result2\">結果（もう1つ）</label><select id=\"f-result2\">'+opt_(settings.results2,v.result2)+'</select></div></div>'+ '<div class=\"grid2\" style=\"margin-top:12px\"><div class=\"fi\"><span class=\"lb\" id=\"lb-am\">追加薬</span><div class=\"radios\" role=\"radiogroup\" aria-labelledby=\"lb-am\">'+ ['有','無'].map(function(x){ return '<label><input type=\"radio\" name=\"f-added_med\" value=\"'+x+'\"'+(v.added_med===x?' checked':'')+'>'+x+'</label>'; }).join('')+ '<button type=\"button\" class=\"btn quiet sm\" data-act=\"am-clear\">選び直す</button></div></div>'+ '<div class=\"fi\"><label for=\"f-added_med_note\">追加薬の内容</label><input type=\"text\" id=\"f-added_med_note\" maxlength=\"200\" value=\"'+esc(v.added_med_note)+'\"></div></div>'+ '<div class=\"grid2\" style=\"margin-top:12px\"><div class=\"fi\"><label for=\"f-next_date\">次回の受診日</label><input type=\"date\" id=\"f-next_date\" value=\"'+esc(v.next_date)+'\"></div><div></div></div>'+ '<div class=\"fi\" style=\"margin-top:10px\"><label for=\"f-result_note\">備考</label><textarea id=\"f-result_note\" rows=\"4\" maxlength=\"4000\">'+esc(v.result_note)+'</textarea></div>'+ '<div class=\"hvmed\" id=\"rp-hvmed\">'+hvMedHtml_()+'</div>'"],
+    [E, "$('rp-result').innerHTML= '<div class=\"grid2\"><div class=\"fi\"><label for=\"f-visit_kind\">受診種別</label><select id=\"f-visit_kind\">'+opt_(settings.kinds,v.visit_kind)+'</select></div>'+ '<div class=\"fi\"><label for=\"f-visit_date2\">受診日</label><input type=\"date\" id=\"f-visit_date2\" value=\"'+esc(v.visit_date)+'\"></div></div>'+ '<div class=\"fi\" style=\"margin-top:10px\"><span class=\"lb\">受診病院・受診科</span><div class=\"ro\" style=\"min-height:44px;padding:8px 10px\">'+esc([v.hospital_name,v.dept].filter(Boolean).join(' ')||'（手紙のタブで選びます）')+'</div></div>'+ '<div class=\"fi\" style=\"margin-top:10px\"><label for=\"f-result_body\">診察内容</label><textarea id=\"f-result_body\" rows=\"14\" maxlength=\"8000\">'+esc(v.result_body)+'</textarea></div>'+ diffHtml_(v.result_body)+ '<div class=\"acts\"><button type=\"button\" class=\"btn orange sm\" data-act=\"result-start\"'+(C.trim(v.result_body)||!medsOk_()?' disabled':'')+'>今の定期薬で書き始める</button></div>'+ '<div class=\"grid2\" style=\"margin-top:12px\"><div class=\"fi\"><label for=\"f-result1\">結果</label><select id=\"f-result1\">'+opt_(settings.results1,v.result1)+'</select></div>'+ '<div class=\"fi\"><label for=\"f-result2\">結果（もう1つ）</label><select id=\"f-result2\">'+opt_(settings.results2,v.result2)+'</select></div></div>'+ '<div class=\"grid2\" style=\"margin-top:12px\"><div class=\"fi\"><span class=\"lb\" id=\"lb-am\">追加薬</span><div class=\"radios\" role=\"radiogroup\" aria-labelledby=\"lb-am\">'+ ['有','無'].map(function(x){ return '<label><input type=\"radio\" name=\"f-added_med\" value=\"'+x+'\"'+(v.added_med===x?' checked':'')+'>'+x+'</label>'; }).join('')+ '<button type=\"button\" class=\"btn quiet sm\" data-act=\"am-clear\">選び直す</button></div></div>'+ '<div class=\"fi\"><label for=\"f-added_med_note\">追加薬の内容</label><input type=\"text\" id=\"f-added_med_note\" maxlength=\"200\" value=\"'+esc(v.added_med_note)+'\"></div></div>'+ '<div class=\"grid2\" style=\"margin-top:12px\"><div class=\"fi\"><label for=\"f-next_date\">次回の受診日</label><input type=\"date\" id=\"f-next_date\" value=\"'+esc(v.next_date)+'\"></div><div></div></div>'+ '<div class=\"fi\" style=\"margin-top:10px\"><label for=\"f-result_note\">備考</label><textarea id=\"f-result_note\" rows=\"4\" maxlength=\"4000\">'+esc(v.result_note)+'</textarea></div>'+ '<div class=\"fi\" style=\"margin-top:10px\"><label for=\"f-family_contact\">家族への連絡</label><div id=\"rp-famc\"></div><textarea id=\"f-family_contact\" rows=\"3\" maxlength=\"400\">'+esc(v.family_contact)+'</textarea></div>'+ '<div class=\"hvmed\" id=\"rp-hvmed\">'+hvMedHtml_()+'</div>'"],
     [E, "if(b) b.innerHTML=hvMedHtml_()"],
     [E, "$('rp-paper').innerHTML='<div class=\"paperwrap\">'+C.letterHtml(v,settings,facName_())+'</div>'+ '<p class=\"sub\" style=\"color:var(--ink2);font-size:.9375rem\">署名（施設名・肩書と氏名）と定型文は「設定」で変えられます。</p>'"],
     [E, "if(p) p.innerHTML=C.letterHtml(draft,settings,facName_())"],
@@ -528,7 +543,7 @@ const CENSUS = {
     [F, "body.innerHTML = '<div class=\"evlist-empty\">利用者が選択されていません</div>'"],
     [F, "body.innerHTML = '<div class=\"evlist-empty\">予定が登録されていません</div>'"],
     [E, "body.innerHTML = (_evlistView === 'svc') ? renderEventListBySvc(sorted) : (_evlistView === 'simple') ? renderSimplePlanList(sorted) : renderEventListByDay(sorted)"],
-    [E, "desc.innerHTML = '各利用者の介護度・負担・利用状況の横断一覧。' + (dcDefault ? '月〜土' : escHtml(dcDays.map(d => DAYS_JA[d]).join('・'))) + '＝通所(デイ)利用日に○。' + `報酬額＝使用単位数(月)×${escHtml(String(FEE_PER_UNIT))}円（福祉用具は含まない）。`"],
+    [E, "desc.innerHTML = '各利用者の介護度・負担・利用状況の横断一覧。' + (!dcDays.length ? '' : (dcDefault ? '月〜土' : escHtml(dcDays.map(d => DAYS_JA[d]).join('・'))) + '＝通所(デイ)利用日に○。') + `報酬額＝使用単位数(月)×${escHtml(String(FEE_PER_UNIT))}円（福祉用具は含まない）。`"],
     [N, "tbody.innerHTML = `<tr><td id=\"rl-empty\" colspan=\"${9 + dcDays.length}\">表示対象の利用者がいません</td></tr>`"],
     [F, "if (tfoot) tfoot.innerHTML = ''"],
     [F, "if (totalEl) totalEl.innerHTML = ''"],
@@ -871,6 +886,7 @@ const CENSUS = {
   "supplies-calc.js": [],
   "sup-acl.js": [],
   "sup-invoice-calc.js": [],   // 2026-12-12: 請求書の割り付けを数えるだけで、画面に何も書かない（描くのは canvas）
+  "sup-pay-calc.js": [],   // 2026-12-13: 入金の状態・月ごとの集計・CSV の読み取りと候補を数えるだけで、画面に何も書かない
   "supplies.html": [],
   "support-overview.html": [],
   "training-plan-form.js": [],

@@ -110,8 +110,13 @@ export function checkFacilityProfile(text, sampleText) {
       if ('tel' in o && !isStr(o.tel)) ng(`${w}.tel`, '文字ではありません');
       else if (filled(o.tel) && !TEL_RE.test(o.tel.trim())) ng(`${w}.tel`, '電話の形ではありません（例 096-000-0000 の形・空でもよい）');
     });
-    const kinds = p.offices.filter(isObj).map((o) => o.kind).sort();
-    if (JSON.stringify(kinds) !== JSON.stringify([...KINDS].sort())) ng('offices', '施設・訪問・通所 の3つがそろっていません（kind が1つずつ）');
+    /* 事業所の種類（2026-12-13 代表者の決定「通所・訪問の無い施設も導入できるようにする」）:
+       施設はちょうど1つ必須。訪問・通所は無くてもよい（書くなら1つずつ）。施設・訪問・通所のほかの種類は書かない */
+    const kinds = p.offices.filter(isObj).map((o) => o.kind).filter(filled);
+    const other = kinds.filter((k) => !KINDS.includes(k));
+    if (other.length) ng('offices', 'kind は 施設・訪問・通所 のどれかにしてください（ほかの種類は書けません）');
+    if (kinds.filter((k) => k === '施設').length !== 1) ng('offices', '施設（kind が 施設）を1つ書いてください（必須・1つだけ）');
+    for (const k of ['訪問', '通所']) if (kinds.filter((x) => x === k).length > 1) ng('offices', k + ' は1つだけ書いてください（無い施設は書かない）');
   }
 
   // 見本のまま
@@ -207,18 +212,21 @@ export function checkFacilityProfile(text, sampleText) {
   /* 事故報告書の紙だけの事業所名・所在地の書き方（代表者の決定 2026-11-28）。読む部品（accident-report-calc.js の accidentLabelsOf）を
      そのまま使い（同じ決まりを2か所に書かない）、崩れた鍵が1つでもあれば止める（画面は黙ってその鍵だけ捨て、offices の formalName・address に戻るため・値は出さない） */
   if ('accidentReport' in p) {
-    let lab = null, dls = null;
+    let lab = null, dls = null, frm = null;
     try {
       const AC = createRequire(import.meta.url)(path.join(ROOT, 'accident-report-calc.js'));
       lab = AC.accidentLabelsOf(p.accidentReport, Array.isArray(p.offices) ? p.offices : []);
       /* 提出の期限（deadlines・2026-12-06）も画面と同じ deadlinesOf で確かめる（値は出さない） */
       dls = AC.deadlinesOf(p.accidentReport);
-    } catch (e) { lab = null; dls = null; }
-    if (!lab || !dls) ng('accidentReport', '確かめる決まり（事故報告書の画面の読み方）を読めませんでした。道具の不具合なので管理者に知らせてください');
+      /* 様式の版（form・2026-12-13）も画面と同じ formOf で確かめる（今日より先の日付も崩れ・値は出さない） */
+      frm = AC.formOf(p.accidentReport, new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10));
+    } catch (e) { lab = null; dls = null; frm = null; }
+    if (!lab || !dls || !frm) ng('accidentReport', '確かめる決まり（事故報告書の画面の読み方）を読めませんでした。道具の不具合なので管理者に知らせてください');
     else if (p.accidentReport === null) ng('accidentReport', '{ } のかたまりではありません（書かない時は accidentReport ごと消してください）');
     else {
       lab.bad.forEach((b) => ng(b.where, b.why + '（崩れた所は事故報告書の紙に使わず、offices の formalName・address のまま出します）'));
       dls.bad.forEach((b) => ng(b.where, b.why + '（必須の項目・知らない項目が崩れていると、事故報告書は提出の期限を見ません）'));
+      frm.bad.forEach((b) => ng(b.where, b.why + '（必須の項目・知らない項目が崩れていると、事故報告書は様式の版を出しません）'));
     }
   }
   /* 日本時間の今日（YYYY-MM-DD）。確かめた日が先の日付の要件を、画面と同じく崩れとみなすため */

@@ -2,17 +2,20 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-lJwhFOz72vR+a+d8j7Mz2/SlbIP+OLXyrkdwjOzrBTY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Eh3fZgZ9n7Td1pfCM3NqNNtCMIwMJrNk1L0hwSWNRFY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-app-gate.js?v=2026-12-08">
-<link rel="preload" as="script" href="su-facility.js?v=2026-12-12">
-<link rel="preload" as="script" href="su-res-read.js?v=2026-12-12">
+<link rel="preload" as="script" href="su-facility.js?v=2026-12-13">
+<link rel="preload" as="script" href="su-res-read.js?v=2026-12-13">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
-<link rel="preload" as="script" href="accident-report-calc.js?v=2026-12-12">
+<link rel="preload" as="script" href="accident-report-calc.js?v=2026-12-13">
+<link rel="preload" as="script" href="su-export.js?v=2026-12-13">
 <link rel="preload" as="script" href="accident-hy.js?v=2026-12-08">
+<link rel="preload" as="script" href="fam-contact-calc.js?v=2026-12-13.2">
+<link rel="preload" as="script" href="fam-contact-pick.js?v=2026-12-13">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
@@ -28,12 +31,15 @@
 <script src="su-errors.js?v=2026-11-21"></script>
 <script src="su-perf.js?v=2026-12-06.2"></script>
 <script src="su-app-gate.js?v=2026-12-08"></script>
-<script src="su-facility.js?v=2026-12-12"></script>
-<script src="su-res-read.js?v=2026-12-12"></script>
+<script src="su-facility.js?v=2026-12-13"></script>
+<script src="su-res-read.js?v=2026-12-13"></script>
 <script src="su-print.js?v=2026-11-13"></script>
 <script src="su-dialog.js?v=2026-11-14.2"></script>
-<script src="accident-report-calc.js?v=2026-12-12"></script>
+<script src="accident-report-calc.js?v=2026-12-13"></script>
+<script src="su-export.js?v=2026-12-13"></script>
 <script src="accident-hy.js?v=2026-12-08"></script>
+<script src="fam-contact-calc.js?v=2026-12-13.2"></script>
+<script src="fam-contact-pick.js?v=2026-12-13"></script>
 <style>
 /* 事故報告書（2026-11-28 本人指示）。画面は「つむぐケアの型」（su-theme.css の藍と生成り）でライト固定。
    文字は 17px・押せる所は 44px 以上・フォーカスは 3px の枠。塗りのボタンは「保存する」の1つだけ。
@@ -111,6 +117,7 @@ input:focus,textarea:focus{border-color:var(--ink)}
 .recent .nm{font-weight:700}
 .tag{display:inline-block; border:1.5px solid var(--ink); border-radius:999px; padding:0 10px; font-size:.9375rem; font-weight:700; white-space:nowrap; background:#fff}
 .tag.final{background:var(--ink); color:#fff}
+.tag.tcity{border-color:var(--ng); color:var(--ng)}
 .empty{color:var(--ink2); padding:12px 4px}
 
 /* ── 入居者を選んだ後：左＝過去の報告／中＝入力／右＝紙 ── */
@@ -172,6 +179,15 @@ input:focus,textarea:focus{border-color:var(--ink)}
 .card > h2 .tool{margin-left:auto}
 .card > h2 .tool + .tool{margin-left:8px}
 .imp-rest{border:1px solid var(--line,#ccc); border-radius:8px; padding:10px 12px; margin:0 0 12px; background:#fff}
+/* 市への報告の下書き（2026-12-13・画面だけ・印刷には出さない） */
+.city{border:1.5px solid var(--line2); border-radius:10px; padding:10px 14px; margin:0 0 12px; background:var(--surf)}
+.city h2{font-size:1rem; margin:0 0 6px}
+.city p{margin:4px 0; font-size:.9375rem; color:var(--ink2)}
+.city .need{font-weight:700; color:var(--ng)}
+.city .noneed{font-weight:700; color:var(--ink)}
+.city .stale{font-weight:700; color:var(--ng)}
+.city .acts{display:flex; flex-wrap:wrap; gap:8px; margin-top:8px}
+@media print{ .city{display:none} }
 .imp-rest pre{white-space:pre-wrap; word-break:break-all; font-family:inherit; font-size:1rem; margin:6px 0 8px; max-height:16em; overflow:auto}
 @media print{ .imp-rest{display:none!important} }
 .fld{margin:0 0 14px}
@@ -502,6 +518,7 @@ input[type=month]:focus{border-color:var(--ink)}
 <link rel="stylesheet" href="su-theme.css?v=2026-12-04">
 <!-- ログインの役割の確かめの覆い（su-app-gate.js が後から読む型）を先に読み、覆いが出る時に画面がずれないようにする -->
 <link rel="stylesheet" href="su-app-gate.css?v=2026-11-27">
+<link rel="stylesheet" href="fam-contact-pick.css?v=2026-12-13">
 <link rel="stylesheet" href="su-print.css?v=2026-11-13">
 <link rel="stylesheet" href="su-shell.css?v=2026-11-13">
 </head>
@@ -637,6 +654,9 @@ input[type=month]:focus{border-color:var(--ink)}
         </nav>
         <p class="msg" id="a-dmsg" role="alert"></p>
         <div class="imp-rest" id="a-imp-rest" hidden><p class="lb">控えのファイルの中で、入れる欄の無かった文（入れていません。必要なら手で写してください）</p><pre id="a-imp-text"></pre><button type="button" class="btn sm" data-act="imp-rest-close">閉じる</button></div>
+        <section class="city" id="a-city" aria-labelledby="a-city-h"><h2 id="a-city-h">市への報告の下書き</h2><div id="a-city-body"></div>
+          <div class="acts"><button type="button" class="btn sm" data-act="docx" id="a-docx">Word で書き出す（下書き）</button>
+          <button type="button" class="btn sm" data-act="print">PDF にする（印刷の画面で「PDFに保存」）</button></div></section>
         <input type="file" id="a-imp" accept=".txt,text/plain" hidden aria-label="控えのファイルを選ぶ">
         <div class="form" id="a-form"></div>
         <div class="endzone" id="a-endzone" hidden>
@@ -722,12 +742,13 @@ function rpc_(name,args){
     return r?r.data:null;
   });
 }
-/* 期限の見張りと月ごとの集計の材料（2026-12-06）。表 acc_reports を直接読む（読むだけ）。data は kind・place・careLevel・occurHour・sent・measures の6つの鍵だけ
+/* 期限の見張りと月ごとの集計の材料（2026-12-06）。表 acc_reports を直接読む（読むだけ）。data は kind・place・careLevel・occurHour・sent・measures の6つの鍵と、
+   市への報告が要るかを決める severity・consult・diag・deathDate の4つ（2026-12-13・calc の cityNeed）だけ
    （自由記述・その他（　）の中は読まない。measures（再発防止策の実施の記録・2026-12-07）の策の文と担当は、一覧の画面の「再発防止策」の行にだけ使い、
    メニューの控えと集計には日付と件数しか出さない＝calc の menuDue・monthStats）。取り消した報告も cancelled_at つきで読む（途中の報告を取り消しても鎖をつなぐため。数えるのは calc の chainsOf が取り消していない行だけ）。
    新しい方から1000件ずつ読み、返った行が1000件未満なら止める。全部で5000件まで（達したら capped） */
 var ACC_CAP=5000, ACC_PAGE=1000;
-var ACC_SEL='id,resident_id,resident_name,occurred_on,report_kind,report_no,submit_date,prev_id,updated_at,cancelled_at,kind:data->kind,place:data->place,careLevel:data->careLevel,occurHour:data->occurHour,sent:data->sent,measures:data->measures';
+var ACC_SEL='id,resident_id,resident_name,occurred_on,report_kind,report_no,submit_date,prev_id,updated_at,cancelled_at,kind:data->kind,place:data->place,careLevel:data->careLevel,occurHour:data->occurHour,sent:data->sent,measures:data->measures,severity:data->severity,consult:data->consult,diag:data->diag,deathDate:data->deathDate';
 function readChains_(){
   var rows=[];
   var page=function(from){
@@ -996,7 +1017,7 @@ function paintDue_(){
     var cls=w.days==null?'':(w.days<0?' over':(w.days<=2?' soon':''));
     return '<li><button type="button" data-act="open-recent" data-rid="'+esc(w.resident_id)+'" data-aid="'+esc(w.latestId)+'">'+
       '<span class="dt">'+esc(w.noDate?'発生日なし':C.mdw(w.occurred_on))+'</span><span class="nm">'+esc(w.resident_name||'（名前なし）')+'</span>'+
-      '<span class="wl"><span class="tag'+(w.stage==='final'?' final':'')+'">'+esc(stageLabel_(w))+'</span>'+
+      '<span class="wl"><span class="tag'+(w.stage==='final'?' final':'')+'">'+esc(stageLabel_(w))+'</span>'+(w.city?'<span class="tag tcity">市への報告が要る</span>':'')+
       '<span>'+esc(w.noDate?'発生日なし・期限を数えられません':(w.due?'期限 '+dueMd_(w.due):'期限の日数なし'))+'</span>'+
       (w.due?'<span class="due-d'+cls+'">'+esc(C.daysText(w.days))+'</span>':'')+'</span></button></li>';
   }).join('')+'</ul>';
@@ -1270,6 +1291,7 @@ function buildForm_(){
     txt_('treatment','検査、処置等の概要',{area:true,rows:3}));
   h+=card_(6,'事故発生後の状況',
     txt_('status','利用者の状況',{area:true,rows:5})+
+    '<div id="a-famc"></div>'+
     choice_('familyRel','家族等への報告　報告した家族等の続柄',{multi:true,after:other_('familyRel','other','その他の続柄')})+
     '<div class="g2">'+date_('familyDate','家族等への報告年月日',{today:true})+'<div></div></div>'+
     choice_('agencies','連絡した関係機関（連絡した場合のみ）',{multi:true,after:'<div class="agency">'+C.OPTS.agencies.opts.map(function(o){
@@ -1281,7 +1303,34 @@ function buildForm_(){
     '<div class="ms-box" id="a-meas"></div>');
   h+=card_(9,'その他',txt_('note','特記すべき事項',{area:true,rows:3}));
   $('a-form').innerHTML=h;
+  famcMount_();
   syncForm_();
+}
+/* 「家族等への報告」の上の、入居者マスタの家族の連絡の順番の候補（fam-contact-pick.js・2026-12-13 本人指示・文と位置は仮置き）。
+   押した時だけ家族の欄を読み、電話番号は候補の箱の中だけに出す。選ぶと続柄の丸（と「その他」の続柄）・報告の年月日（空の時だけ今日）を入れる。
+   報告（data）に入るのは様式の欄だけで、氏名・電話番号は入れない */
+function famcMount_(){
+  var box=$('a-famc'); if(!box) return;
+  if(!window.FamContactPick||!window.FamContactCalc){ box.hidden=true; return; }
+  window.FamContactPick.mount(box,{
+    read:function(body){ return resRead_(body); },
+    residentId:function(){ return draft&&cur&&String(draft.resident_id)===String(cur.id)?String(cur.id):''; },
+    field:function(){ return isField(); },
+    note:function(w,e){ note_(w,e); },
+    pickLabel:'この方に報告した',
+    onPick:function(c){ famPick_(c); }
+  });
+}
+function famPick_(c){
+  if(!draft||view!=='app'||loading||!c) return;
+  var k=window.FamContactCalc.relKind(c.relation);
+  var on=Array.isArray(draft.data.familyRel)&&draft.data.familyRel.indexOf(k)>=0;
+  if(!on) draft.data=C.toggle(draft.data,'familyRel',k);
+  if(k==='other'&&c.relation&&!String(draft.data.familyOther||'').trim()) draft.data.familyOther=String(c.relation).slice(0,C.TEXT_MAX.familyOther||40);
+  if(!draft.data.familyDate){ draft.data.familyDate=today_(); delete autoKeys.familyDate; }
+  delete autoKeys.familyRel; touched.familyRel=1;
+  changed_();
+  toast('続柄（'+(c.relation||'その他')+'）に丸を付けました。報告の年月日を確かめてください');
 }
 /* 書いている報告（draft）の値を入力の画面へ映す（描き直さない＝打っている欄の焦点と文字の位置を動かさない） */
 function syncForm_(){
@@ -1358,8 +1407,22 @@ function paintMeasures_(){
   });
 }
 function grow_(ta){ try{ ta.style.height='auto'; ta.style.height=Math.max(96,ta.scrollHeight+4)+'px'; }catch(_){} }
+/* 市への報告の下書きの欄（2026-12-13・本人指示・決まった語と文は仮置き）。記録の選択肢だけで決め、外へは送らない */
+function paintCity_(){
+  var b=$('a-city-body'); if(!b||!draft) return;
+  var cn=C.cityNeed(draft.data), fo=C.formOf(facAr_(),today_()).f, fl=C.formLine(fo,today_()), dl=dlInfo, h='';
+  h+=cn.need?'<p class="need">'+esc('市への報告が要る事故です（'+cn.reasons.join('・')+'）')+'</p>'
+    :'<p class="noneed">記録の選択肢は、市への報告が要る決まった語（受診・入院・死亡・救急搬送・骨折・誤薬・誤嚥）に当たりません。けががなくても報告が要る事故もあるので、出典の決まりで確かめてください。</p>';
+  h+='<p>'+esc(fl.text)+(fo?'　<a href="'+esc(fo.sourceUrl)+'" target="_blank" rel="noopener noreferrer">出典（市の公開の頁）</a>':'')+'</p>';
+  if(fl.stale) h+='<p class="stale">'+esc('様式の版を確かめてから'+fl.days+'日たちました。出典の頁で新しい様式が出ていないか確かめてください。')+'</p>';
+  if(dl&&draft.report_kind==='first'&&C.isIso(draft.data.occurDate)){ var due=C.addDays(draft.data.occurDate,dl.firstDays); h+='<p>'+esc('第1報の期限：'+C.jpDate(due)+'（'+C.daysText(C.daysBetween(today_(),due))+'）')+'</p>'; }
+  var ms=C.cityMissing(draft.data);
+  h+='<p>'+esc(ms.length?'第1報で書く1〜6のうち、まだの欄（'+ms.length+'）：'+ms.join('・'):'第1報で書く1〜6の欄はそろっています。')+'</p>';
+  b.innerHTML=h;
+}
 function paintMissing_(){
   if(!draft) return;
+  paintCity_();
   var m=C.missing(draft.data);
   Array.prototype.forEach.call(document.querySelectorAll('[data-miss]'),function(el){ var n=m[el.getAttribute('data-miss')]||0; el.textContent=n?'未記入 '+n:''; });
 }
@@ -1529,6 +1592,7 @@ document.addEventListener('click',function(ev){
   }
   if(a==='save') return save_();
   if(a==='print') return print_();
+  if(a==='docx') return docx_();
   if(a==='cancel-report') return cancelReport_();
   if(a==='reload-report'){
     var row=showConflict_.row;
@@ -1738,6 +1802,34 @@ function print_(){
   /* 保存していないまま印刷を押したら、先に保存する（保存できなければ刷らない） */
   if(!draft.id||isDirty_()){
     if(loading||saving||dbState!=='ok'){ setMsg('a-dmsg','保存できない状態のため印刷しません。読み込み直してから試してください。'); return; }
+    return save_().then(function(ok){ if(ok) gate(); });
+  }
+  gate();
+}
+
+/* Word で書き出す（2026-12-13）。保存した記録を様式の欄に当てはめた下書きを、この端末にファイルとして保存させるだけ（送らない・端末の控えに残さない）。
+   保存していない時は先に保存する（保存できなければ書き出さない）。施設情報が読めるまで印刷と同じく待つ */
+function docx_(){
+  if(view!=='app'||!draft) return;
+  if(!window.SUExport||typeof window.SUExport.zip!=='function'){ toast('書き出しの部品を読み込めていません。ページを読み込み直してください'); return; }
+  var d0=draft;
+  var go=function(){
+    if(view!=='app'||!draft) return;
+    /* 押した後に別の報告へ移った・保存の後に書き換えた時は、保存した記録と違うので書き出さない（反証レビュー 2026-12-13） */
+    if(draft!==d0||!draft.id||isDirty_()){ toast('書き出す前に報告が替わったか書き換えられたため、書き出しませんでした。保存してからもう一度押してください'); return; }
+    var url='';
+    try{
+      var m=paperModel_(), bytes=window.SUExport.zip(C.docxFiles(C.cityDraft(m)));
+      var blob=new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+      url=URL.createObjectURL(blob);
+      var a=document.createElement('a'); a.href=url; a.download=C.docxName(m); a.hidden=true; document.body.appendChild(a); a.click(); a.remove();
+      toast('Word の下書きを書き出しました。中身を確かめてから市へ出してください');
+    }catch(e){ note_('Word の書き出し',e); toast('Word の下書きを書き出せませんでした。もう一度試してください'); }
+    if(url) setTimeout(function(){ try{ URL.revokeObjectURL(url); }catch(_){} },60000);
+  };
+  var gate=function(){ if(!window.SUPrint||!window.SUPrint.facGate){ go(); return; } window.SUPrint.facGate(go,function(msg){ toast(msg); }); };
+  if(!draft.id||isDirty_()){
+    if(loading||saving||dbState!=='ok'){ setMsg('a-dmsg','保存できない状態のため書き出しません。読み込み直してから試してください。'); return; }
     return save_().then(function(ok){ if(ok) gate(); });
   }
   gate();

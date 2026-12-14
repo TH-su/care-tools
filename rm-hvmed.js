@@ -7,16 +7,18 @@
  *  - 反映・見送りができるのは、管理者が「アプリの使える人」の「薬の見直し」で許した方（看護職・薬剤師）と管理者だけ（受け口と共通 DB が確かめる）
  *  - 事務所PCで事務所・管理者としてログインしている時だけ出す。現場の端末では読まない・出さない
  *  - 読んだ候補・定期薬はメモリだけ（端末に残さない）。端末の用途が変わった時（devGen）は捨てる
+ * 入口のボタンと反映待ちの件数は rm-lazy.js が最初から持ち、この部品はボタンを押した時に rm-lazy.js が読む（2026-12-13・開いた直後を軽くするため）。
  * 入居者マスタの画面の部品（resident-master-*.js）の名前（$・esc・toast・devGen・apiPostRaw・apiGetRetry・rmAccessToken_ など）を使う。最後の部品（resident-master-boot.js）の後に読む。
  */
 (function () {
   'use strict';
+  if (window.RmLazy && window.RmLazy.has && window.RmLazy.has('hvmed')) return;   // 2回目に動いた時は何もしない（受け口を2組付けない）
   var C = window.HvMedCalc;
   var AL = window.HvMedAlert;   // 知らせの印（hv-med-alert.js・2026-12-07）。読めない時は印を出さないだけで、ほかは今までどおり
   var yj = { state: '', yjOf: null, text: '' };   // 薬価基準の一覧（成分コード）。''＝まだ／'wait'＝読んでいる／'ok'／'ng'
   var st = null;        // {rows, canDecide, server:'?'|'ok'|'old'|'ng', cur, msg, alRev}
   /* alRev: 注意の表を確かめた記録（共通 DB 統合 0194・2026-12-12）。undefined＝読めない・関数が無い（コードに書いた確かめで出す）。メモリだけ */
-  var gen = 0, countGen = 0, opener = null, email = '';
+  var gen = 0, opener = null;
   var SKIP_WHY = ['医師・薬局に確かめた結果、変えない', '受診連絡の書き間違い', 'ほかの記録で反映済み', 'そのほか'];
 
   function el(id) { return document.getElementById(id); }
@@ -35,27 +37,10 @@
   }
   function md(iso) { var m = /^\d{4}-(\d{2})-(\d{2})$/.exec(String(iso || '')); return m ? (+m[1]) + '/' + (+m[2]) : ''; }
 
-  /* ── 入口のボタン（事務所・管理者としてログインした事務所PCで、反映待ちがある時だけ） ── */
-  function hideBtn() { var b = el('hvmOpen'); if (b) b.hidden = true; }
-  function gate() {
-    hideBtn();
-    if (!C || !live() || typeof mcHasLogin_ !== 'function' || !mcHasLogin_() || typeof Promise === 'undefined') { purge(); return; }
-    var dg = devGen, my = ++countGen;
-    msAuthLoad_().then(function () { return window.SUAuth.check(); }).then(function (s) {
-      if (dg !== devGen || my !== countGen || !live()) return;
-      if (!(s && s.status === window.SUAuth.STATUS.OK && (s.role === 'admin' || s.role === 'office'))) { purge(); return; }
-      email = String(s.email || '');
-      return rpc('hv_med_list', { p_resident: null }).then(function (d) {
-        if (dg !== devGen || my !== countGen || !live() || !d || d.ok !== true) return;
-        paintBtn((Array.isArray(d.rows) ? d.rows : []).length);
-      });
-    }).catch(function () { /* 聞けない・共通 DB にまだ無い時は出さない */ });
-  }
-  function paintBtn(n) {
-    var b = el('hvmOpen'); if (!b) return;
-    b.textContent = '🏥 受診の結果の薬' + (n ? '（反映待ち ' + n + '）' : '');
-    b.hidden = !n && !(el('mHvMed') && el('mHvMed').classList.contains('on'));
-  }
+  /* ── 入口のボタン（rm-lazy.js が最初から持つ・2026-12-13）。この部品は窓を開いた時に読まれる ── */
+  var F = window.RmHvMed;
+  function gate() { if (F) F.gate(); }
+  function paintBtn(n, rows) { if (F) F.paintBtn(n, rows); }
 
   /* ── 窓 ── */
   function open() {
@@ -97,10 +82,8 @@
     }
     return finish();
   }
-  function purge() {
-    gen++; countGen++; st = null; email = '';
-    try { var m = el('mHvMed'); if (m) m.classList.remove('on'); var b = el('hvmBody'); if (b) b.innerHTML = ''; hideBtn(); } catch (e) { /* そのまま */ }
-  }
+  /* 捨てる（窓を閉じる・ボタンを隠すのは入口の purge が行う） */
+  function purge() { gen++; st = null; }
   function load() {
     var S = st, my = ++gen, dg = devGen;
     if (!S) return;
@@ -109,7 +92,7 @@
       if (my !== gen || dg !== devGen || st !== S) return;
       if (!d || d.ok !== true) throw new Error('bad');
       S.rows = Array.isArray(d.rows) ? d.rows : []; S.canDecide = d.can_decide === true; S.msg = '';
-      paintBtn(S.rows.length);
+      paintBtn(S.rows.length, S.rows);
     }).catch(function (e) {
       if (my !== gen || dg !== devGen || st !== S) return;
       S.msg = noFn(e) ? 'まだ使えません（共通のデータベースの更新が要ります）。管理者に知らせてください。' : '一覧を読めませんでした。「読み直す」を押してください。';
@@ -218,7 +201,7 @@
       if (dg !== devGen) return;
       if (!at) { cur.msg = 'ログインし直してから押してください（何も書いていません）'; return; }
       return apiPostRaw({ action: 'medCand', op: 'apply', id: src.id, name: cur.name, srcKey: src.key, srcKind: '受診', srcDate: src.date,
-        srcText: C.srcText(row), before: cur.before, after: cur.before, note: '', by: email, docRows: '（変更なし）', accessToken: at }, 40000).then(function (r) {
+        srcText: C.srcText(row), before: cur.before, after: cur.before, note: '', by: (F ? F.email() : ''), docRows: '（変更なし）', accessToken: at }, 40000).then(function (r) {
         if (dg !== devGen) return;
         if (r && r.already === '反映') return done(cur, 'applied', src.key, '', null, 'この受診の薬の変更は、既に反映されていました（記録を残し直しました）');
         if (r && r.denied) { cur.msg = String(r.error || '反映する許しがありません（何も書いていません）'); return; }
@@ -233,7 +216,7 @@
     {
       var dg = devGen, sent = fixed, before = cur.before, row = cur.row, src = cur.src;
       var body = { action: 'medCand', op: 'apply', id: src.id, name: cur.name, srcKey: src.key, srcKind: '受診', srcDate: src.date,
-        srcText: C.srcText(row), before: before, after: sent, note: '', by: email, docRows: doc };
+        srcText: C.srcText(row), before: before, after: sent, note: '', by: (F ? F.email() : ''), docRows: doc };
       if (cur.ack) body.ackSameDay = true;
       cur.busy = true; cur.writing = true; cur.msg = '反映しています…'; paint();
       return rmAccessToken_()['catch'](function () { return ''; }).then(function (at) {
@@ -309,7 +292,7 @@
       /* 受診連絡が渡した受診前の文を送る（今の定期薬が空・「（不明）」を含む時に、確かめの前で断られないように） */
       var before = String(cur.row.med_before || '');
       return apiPostRaw({ action: 'medCand', op: 'apply', id: src.id, name: cur.name || String(cur.row.resident_name || ''), srcKey: src.key, srcKind: '受診', srcDate: src.date,
-        srcText: C.srcText(cur.row), before: before, after: before, note: '', by: email, docRows: '（変更なし）', accessToken: at }, 40000).then(function (r) {
+        srcText: C.srcText(cur.row), before: before, after: before, note: '', by: (F ? F.email() : ''), docRows: '（変更なし）', accessToken: at }, 40000).then(function (r) {
         if (dg !== devGen) return;
         if (r && r.already === '反映') { cur.wrote = true; return done(cur, 'applied', src.key, '', null, 'この受診の薬の変更は、既に定期薬へ反映されていました。見送りにせず「反映済み」と残しました'); }
         if (r && (r.denied || r.unverified)) { cur.msg = String((r && r.error) || 'ログインを確かめられませんでした（何も残していません）'); return; }
@@ -325,6 +308,53 @@
     }).then(function () { cur.busy = false; cur.writing = false; if (st && st.cur === cur) paint(); });
   }
 
+  /* 渡してから何日か（3日以上は ⚠・メニューの看護職の札と同じ72時間の数え方・2026-12-14 本人指示）。時刻を読めない時は '' */
+  function waitDays(at, now) {
+    var h = at ? Date.parse(at) : NaN; if (!isFinite(h)) return '';
+    var d = Math.floor(((typeof now === 'number' ? now : Date.now()) - h) / 86400000);
+    if (d < 0) d = 0;
+    return d >= 3 ? '⚠ ' + d + '日（3日以上）' : d + '日';
+  }
+  /* 候補の行の横に出す知らせの印（2026-12-14 本人指示「注意の表に当たる組み合わせは候補の横に出す」）。
+     印の箱（marksOf）と同じ結果を、受診後の行（to）か相手の行（other）の文が同じ行に当てる。直し案で量などを直した行は文が変わるので、
+     文が同じ行が無い時は薬の名前（規格の前まで・hv-med-alert.js の nameOf と baseOf）で当てる。印は知らせだけで、直し案・送る中身には触れない */
+  function lineKey(l) { return String(l == null ? '' : l).replace(/[\s\u3000]+/g, ' ').trim(); }
+  function nameKey(l) {
+    if (!AL || typeof AL.nameOf !== 'function' || typeof AL.baseOf !== 'function') return '';
+    var n = ''; try { n = AL.baseOf(lineKey(AL.nameOf(l))); } catch (e) { n = ''; }
+    return lineKey(n);
+  }
+  /* その印の中で、この行に当たる側（'line'・'other'）。当たらなければ '' */
+  function sideOf(m, row) {
+    var k = lineKey(row && row.to); if (!k) return '';
+    if (lineKey(m.line) === k) return 'line';
+    if (m.other && lineKey(m.other) === k) return 'other';
+    var nk = nameKey(row.to); if (!nk) return '';
+    if (nameKey(m.line) === nk) return 'line';
+    if (m.other && nameKey(m.other) === nk) return 'other';
+    return '';
+  }
+  function rowMarks(marks, row) {
+    return marks.filter(function (m) { return sideOf(m, row) !== ''; });
+  }
+  function rowMarkHtml(ms, row) {
+    if (!ms.length) return '';
+    return ms.map(function (m) {
+      var o = sideOf(m, row) === 'line' ? m.other : m.line;
+      return '<span class="hvm-al-k">' + esc(AL && AL.KIND ? (AL.KIND[m.kind] || '') : '') + '</span>' + (o ? ' 「' + esc(o) + '」と' : '');
+    }).join('<br>');
+  }
+  /* 扱い・受診前・受診後・直し案と、行の横の知らせの印の表（印の箱と同じ時に描き直す） */
+  function rowsTable(cur) {
+    var marks = [];
+    if (AL) { var r0 = marksOf(cur); marks = r0 && !r0.err && Array.isArray(r0.marks) ? r0.marks : []; }
+    return '<div style="overflow-x:auto"><table class="yr-tbl"><thead><tr><th>扱い</th><th>受診前</th><th>受診後</th><th>直し案</th><th>知らせ</th></tr></thead><tbody>' +
+      cur.plan.rows.map(function (x) {
+        var s = x.state === 'ok' ? (x.note ? '⚠ 入れた（' + x.note + '）' : '入れた') : (x.state === 'already' ? x.note : '⚠ ' + x.note);
+        return '<tr' + (x.state === 'missing' ? ' class="yr-over"' : '') + '><td>' + esc(KIND[x.kind] || '') + '</td><td>' + esc(x.from || '') + '</td><td>' + esc(x.to || '') + '</td><td>' + esc(s) + '</td><td>' + rowMarkHtml(rowMarks(marks, x), x) + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+
   /* ── 描く ── */
   var KIND = { change: '変える', stop: '中止', add: '足す' };
   function paint() {
@@ -338,10 +368,10 @@
     if (S.loading) { box.innerHTML = h + '<p class="yr-note">読み込んでいます…</p>'; return; }
     h += '<p class="yr-note">受診連絡で「薬の変更を入居者マスタへ渡す」を押した受診です。開くと、今の定期薬から作った直し案を確かめて反映できます。自動では書き換えません。</p>';
     if (!S.rows.length) { box.innerHTML = h + '<p class="yr-note">反映待ちはありません。</p>'; return; }
-    h += '<div style="overflow-x:auto"><table class="yr-tbl"><thead><tr><th>受診日</th><th>利用者</th><th>病院</th><th>渡した</th><th></th></tr></thead><tbody>' +
+    h += '<div style="overflow-x:auto"><table class="yr-tbl"><thead><tr><th>受診日</th><th>利用者</th><th>病院</th><th>渡した</th><th>確定待ち</th><th></th></tr></thead><tbody>' +
       S.rows.map(function (r) {
         return '<tr><td>' + esc(md(r.visit_date) || '日付なし') + '</td><td>' + esc(String(r.resident_name || '') + '（' + String(r.resident_id || '') + '）') + '</td><td>' + esc(r.hospital_name || '') +
-          '</td><td>' + esc(whenWho(r.handed_at, r.handed_by)) + '</td><td><button type="button" class="btn btn-sec" data-hvm-pick="' + esc(r.visit_id) + '">開く</button></td></tr>';
+          '</td><td>' + esc(whenWho(r.handed_at, r.handed_by)) + '</td><td>' + esc(waitDays(r.handed_at)) + '</td><td><button type="button" class="btn btn-sec" data-hvm-pick="' + esc(r.visit_id) + '">開く</button></td></tr>';
       }).join('') + '</tbody></table></div>';
     box.innerHTML = h;
   }
@@ -359,11 +389,7 @@
     if (AL && typeof AL.tableRows === 'function') h += '<details class="hvm-al-all"><summary>注意の表を全部見る</summary><ul class="hvm-al-list">' +
       AL.tableRows().map(function (r) { return '<li><span class="hvm-al-k">' + esc(r.kind) + '</span> ' + esc(r.what) + '：' + esc(r.text) + '<br><span class="hvm-al-src">' + esc(r.src) + '</span></li>'; }).join('') +
       '</ul></details>';
-    h += '<div style="overflow-x:auto"><table class="yr-tbl"><thead><tr><th>扱い</th><th>受診前</th><th>受診後</th><th>直し案</th></tr></thead><tbody>' +
-      p.rows.map(function (x) {
-        var s = x.state === 'ok' ? (x.note ? '⚠ 入れた（' + x.note + '）' : '入れた') : (x.state === 'already' ? x.note : '⚠ ' + x.note);
-        return '<tr' + (x.state === 'missing' ? ' class="yr-over"' : '') + '><td>' + esc(KIND[x.kind] || '') + '</td><td>' + esc(x.from || '') + '</td><td>' + esc(x.to || '') + '</td><td>' + esc(s) + '</td></tr>';
-      }).join('') + '</tbody></table></div>';
+    h += '<div id="hvmRows">' + rowsTable(cur) + '</div>';
     h += '<div class="hvm-cols"><div><label class="yr-note" for="hvmNow">今の定期薬（入居者マスタ）</label><textarea id="hvmNow" rows="10" readonly>' + esc(cur.before) + '</textarea></div>' +
       '<div><label class="yr-note" for="hvmAfter">直し案（ここで直せます）</label><textarea id="hvmAfter" rows="10" maxlength="5000"' + (S.canDecide ? '' : ' readonly') + '>' + esc(cur.after) + '</textarea></div></div>';
     if (cur.sameDay) h += '<label class="yj-chk yj-warn"><input type="checkbox" id="hvmAck"' + (cur.ack ? ' checked' : '') + '> 同じ日の記録（' + esc(cur.sameDay) + '）と見比べ、それでも反映する</label>';
@@ -413,7 +439,10 @@
     if (typeof AL.reviewLine === 'function') h += '<p class="yr-note hvm-al-src">' + esc(st && st.alRevNg ? '注意の表：版 ' + AL.VERSION + '・確かめた記録を読めませんでした' : AL.reviewLine(st && st.alRev !== undefined ? st.alRev : undefined)) + '</p>';
     return h;
   }
-  function paintAlert() { var b = el('hvmAlert'); if (b && st && st.cur) b.innerHTML = alertHtml(st.cur); }
+  function paintAlert() {
+    var b = el('hvmAlert'); if (b && st && st.cur) b.innerHTML = alertHtml(st.cur);
+    var t = el('hvmRows'); if (t && st && st.cur && st.cur.loaded && st.cur.plan) t.innerHTML = rowsTable(st.cur);   /* 行の横の印も同じ時に描き直す（2026-12-14） */
+  }
 
   /* 見送りの欄（定期薬を読めなかった時も出す＝名前が合わない方の候補も理由を残して閉じられる・反証レビュー 2026-12-05） */
   function skipHtml(cur) {
@@ -429,9 +458,8 @@
 
   /* ── つなぐ ── */
   document.addEventListener('click', function (ev) {
-    var t = ev.target && ev.target.closest ? ev.target.closest('#hvmOpen,#hvmClose,#hvmReload,[data-hvm],[data-hvm-pick]') : null;
+    var t = ev.target && ev.target.closest ? ev.target.closest('#hvmClose,#hvmReload,[data-hvm],[data-hvm-pick]') : null;
     if (!t) return;
-    if (t.id === 'hvmOpen') return open();
     if (t.id === 'hvmClose') return close(false);
     if (t.id === 'hvmReload') return reload();
     if (t.hasAttribute('data-hvm-pick')) return pick(t.getAttribute('data-hvm-pick'));
@@ -454,5 +482,5 @@
     if (t.id === 'hvmAck') { st.cur.ack = !!t.checked; var ta = el('hvmAfter'); if (ta) st.cur.after = String(ta.value || ''); paint(); }
   });
 
-  window.RmHvMed = { gate: gate, purge: purge, isOpen: function () { var m = el('mHvMed'); return !!(m && m.classList.contains('on')); }, close: close };
+  if (window.RmLazy) window.RmLazy.mount('hvmed', { open: open, close: close, purge: purge });
 })();

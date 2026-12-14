@@ -48,7 +48,8 @@
     }
     var HEADERS = ['id','name','kana','room','gender','careLevel','active','updatedAt','dataJson','targetApps'];
     function _truthy(v){ return v!==false && v!=='false' && v!=='退去' && v!==''; }
-    var FAMILY_KEYS = ['name','relation','role','phone','address','emergency','kp'];
+    var FAMILY_KEYS = ['name','relation','role','phone','address','emergency','kp','contactOrder','contactTime','contactMethod'];
+    var FAMILY_CONTACT_MAX  = { contactTime:40, contactMethod:20 };
     var FAMILY_MAX  = 10;
     var ROSTER_EXTRA = ['birthDate','height','dischargeDate','doctor','visitDay','hospital'];
     var FACESHEET_SAFE = ['name','kana','room','gender','preferredName','allergy','infections','medicalCare',
@@ -81,6 +82,8 @@
         for(var k = 0; k < FAMILY_KEYS.length; k++){
           var key = FAMILY_KEYS[k];
           if(key === 'emergency' || key === 'kp') o[key] = (f[key] === true || f[key] === 'true' || f[key] === 1 || f[key] === '1');
+          else if(key === 'contactOrder'){ var co = String(f[key] == null ? '' : f[key]).trim(); o[key] = /^[123]$/.test(co) ? co : ''; }
+          else if(FAMILY_CONTACT_MAX[key]) o[key] = String(f[key] == null ? '' : f[key]).trim().slice(0, FAMILY_CONTACT_MAX[key]);
           else o[key] = String(f[key] == null ? '' : f[key]).trim();
         }
         if(o.name === '' && o.phone === '' && o.address === '') continue;

@@ -68,12 +68,14 @@ function hvHarness(opt) {
 
 /* ════ B. 入居者マスタ ════ */
 const RM = fs.readFileSync(path.join(ROOT, 'rm-hvmed.js'), 'utf8');
+/* 入口のボタンと件数は rm-lazy.js が持ち、窓の部品はボタンを押した時に読まれる（2026-12-13）。ここでは入口の後に窓の部品を読んだ形で確かめる */
+const LAZY = fs.readFileSync(path.join(ROOT, 'rm-lazy.js'), 'utf8');
 function cls() { const s = new Set(); return { add: (c) => s.add(c), remove: (c) => s.delete(c), contains: (c) => s.has(c) }; }
 function rmHarness(opt) {
   opt = opt || {};
   const calls = [], handlers = {};
   const els = {};
-  ['hvmOpen', 'mHvMed', 'mHvMedH', 'hvmBody', 'hvmAlert', 'sc-list', 'sc-edit', 'mBulk', 'sc-view'].forEach((id) => { els[id] = { id, hidden: true, textContent: '', innerHTML: '', value: '', classList: cls(), focus() {} }; });
+  ['hvmOpen', 'mHvMed', 'mHvMedH', 'hvmBody', 'hvmAlert', 'hvmRows', 'sc-list', 'sc-edit', 'mBulk', 'sc-view'].forEach((id) => { els[id] = { id, hidden: true, textContent: '', innerHTML: '', value: '', classList: cls(), focus() {} }; });
   const rows = opt.rows || [{ visit_id: VID, resident_id: '20', resident_name: '見本 丁', visit_date: '2026-12-01', hospital_name: '見本医院',
     med_before: A + '\n' + B2, med_after: A + '\n' + B1 + '\n' + C, state: 'pending', rev: 1, handed_at: '2026-12-02T01:00:00Z', handed_by: 'clerk@example.test' }];
   const ctx = {
@@ -81,7 +83,7 @@ function rmHarness(opt) {
     HvMedCalc: HV, devGen: 0, calls,
     document: {
       getElementById: (id) => els[id] || null,
-      addEventListener: (ev, fn) => { handlers[ev] = fn; },
+      addEventListener: (ev, fn) => { const prev = handlers[ev]; handlers[ev] = prev ? (e) => { prev(e); fn(e); } : fn; },
       contains: () => true, activeElement: null,
     },
     getDeviceRole: () => opt.role || 'office',
@@ -119,6 +121,7 @@ function rmHarness(opt) {
   };
   ctx._rows = rows;
   vm.createContext(ctx);
+  vm.runInContext(LAZY, ctx);
   vm.runInContext(RM, ctx);
   const target = (attrs) => ({ id: attrs.id || '', getAttribute: (k) => (attrs[k] == null ? null : attrs[k]), hasAttribute: (k) => attrs[k] != null, closest() { return this; } });
   ctx.click = (attrs) => handlers.click({ target: target(attrs) });
@@ -508,6 +511,59 @@ const rpcs = (h, n) => h.calls.filter((c) => c.rpc === n);
     t('直し案を直すと印の箱だけを描き直す（直し案から消した行には付けない）', /新しく入る行はありません/.test(h3.els.hvmAlert.innerHTML) && !/hvm-al-k/.test(h3.els.hvmAlert.innerHTML), h3.els.hvmAlert.innerHTML);
   }
 
+  group('B7. 候補の横の知らせの印と、3日以上の確定待ち（2026-12-14 本人指示）');
+  {
+    const W = 'ワーファリン錠1mg 1錠 朝食後', L = 'ロキソニン錠60mg 3錠 毎食後';
+    const old = new Date(Date.now() - 5 * 86400000).toISOString(), fresh = new Date(Date.now() - 3600000).toISOString();
+    const row = { visit_id: VID, resident_id: '20', resident_name: '見本 丁', visit_date: '2026-12-01', hospital_name: '見本医院',
+      med_before: A, med_after: A + '\n' + L, state: 'pending', rev: 1, handed_at: old, handed_by: 'clerk@example.test' };
+    const row2 = Object.assign({}, row, { visit_id: '00000000-0000-4000-8000-00000000b702', handed_at: fresh });
+    const h = rmHarness({ rows: [Object.assign({}, row), row2], current: A + '\n' + W, alert: true, yj: true });
+    h.click({ id: 'hvmOpen' }); await tick(12);
+    const list = h.els.hvmBody.innerHTML;
+    t('一覧に「確定待ち」の列を出し、渡してから3日以上は ⚠ と日数', /<th>確定待ち<\/th>/.test(list) && /⚠ 5日（3日以上）/.test(list) && /<td>0日<\/td>/.test(list), list.slice(0, 900));
+    t('入口のボタンに「うち3日以上」の数を足す', /反映待ち 2・うち3日以上 1/.test(h.els.hvmOpen.textContent), h.els.hvmOpen.textContent);
+    h.click({ 'data-hvm-pick': VID }); await tick(12);
+    const rows = (/<div id="hvmRows">([\s\S]*?)<\/table><\/div><\/div>/.exec(h.els.hvmBody.innerHTML) || [])[1] || '';
+    const lrow = rows.split('<tr').filter((r) => r.indexOf(L) >= 0)[0] || '';
+    t('候補の表に「知らせ」の列を出し、新しく入る行の横に飲み合わせの印と相手の薬を出す', /<th>知らせ<\/th>/.test(rows) && /hvm-al-k">飲み合わせ<\/span> 「ワーファリン錠1mg 1錠 朝食後」と/.test(lrow), lrow);
+    {
+      /* 反証レビュー 2026-12-14: 前の確かめは印の無い行が1つも無く、空の並びで合格していた。中止の行（印の無い行）を必ず1つ持つ材料で見る */
+      const S0 = 'ミホン散1g 1包 朝食後';
+      const h5 = rmHarness({ rows: [Object.assign({}, row, { med_before: A + '\n' + S0, med_after: A + '\n' + L })], current: A + '\n' + S0 + '\n' + W, alert: true, yj: true });
+      h5.click({ id: 'hvmOpen' }); await tick(); h5.click({ 'data-hvm-pick': VID }); await tick(12);
+      const r5 = h5.els.hvmRows.innerHTML.split('<tr').filter((r) => /<td>/.test(r));
+      const other = r5.filter((r) => r.indexOf(L) < 0);
+      t('印の無い行（中止の行）の知らせの欄は空で、印のある行だけに印が付く', other.length >= 1 && other.every((r) => /<td><\/td><\/tr>$/.test(r.trim())) && r5.some((r) => r.indexOf(L) >= 0 && /hvm-al-k/.test(r)), r5.join('|').slice(0, 900));
+    }
+    /* 反証レビュー 2026-12-14: 直し案で量だけ直すと文が変わり、行の横の印が消えていた。名前（規格の前まで）で当てる */
+    h.handlers.input({ target: { id: 'hvmAfter', value: A + '\n' + W + '\n' + 'ロキソニン錠60mg 2錠 毎食後' } });
+    const lrow2 = h.els.hvmRows.innerHTML.split('<tr').filter((r) => r.indexOf(L) >= 0)[0] || '';
+    t('直し案で量だけ直しても、候補の行の横の飲み合わせの印は残る', /hvm-al-k">飲み合わせ<\/span> 「ワーファリン錠1mg 1錠 朝食後」と/.test(lrow2), lrow2);
+    h.handlers.input({ target: { id: 'hvmAfter', value: A + '\n' + W } });
+    t('直し案を直すと行の横の印も同じ時に描き直す（直し案から消した行には付けない）', !/hvm-al-k/.test(h.els.hvmRows.innerHTML) && /<th>知らせ<\/th>/.test(h.els.hvmRows.innerHTML), h.els.hvmRows.innerHTML.slice(0, 400));
+    const X = 'ロキソニン<img src=x onerror=alert(1)>錠 1錠';
+    const h2 = rmHarness({ rows: [Object.assign({}, row, { med_after: A + '\n' + X })], current: A + '\n' + W, alert: true, yj: true });
+    h2.click({ id: 'hvmOpen' }); await tick(); h2.click({ 'data-hvm-pick': VID }); await tick(12);
+    t('行の横の印に危ない文字をそのまま入れない（esc を通る）', !/<img/.test(h2.els.hvmBody.innerHTML) && /&lt;img/.test(h2.els.hvmBody.innerHTML));
+    {
+      /* 反証レビュー 2026-12-14: 上は危ない文字が行の文の側にあり、行の横の印（相手の薬）の esc を外しても合格していた。相手の薬の側に入れて、行の横の欄そのものを見る */
+      const WX = 'ワーファリン錠1mg 1錠 朝食後<img src=x onerror=alert(1)>';
+      const h6 = rmHarness({ rows: [Object.assign({}, row)], current: A + '\n' + WX, alert: true, yj: true });
+      h6.click({ id: 'hvmOpen' }); await tick(); h6.click({ 'data-hvm-pick': VID }); await tick(12);
+      const c6 = (h6.els.hvmRows.innerHTML.split('<tr').filter((r) => r.indexOf(L) >= 0)[0] || '').split('<td>').pop();
+      t('行の横の印の相手の薬も esc を通る（危ない文字を欄にそのまま入れない）', /hvm-al-k/.test(c6) && /&lt;img/.test(c6) && !/<img/.test(c6), c6);
+    }
+    const h3 = rmHarness({ rows: [Object.assign({}, row)], current: A + '\n' + W });
+    h3.click({ id: 'hvmOpen' }); await tick(); h3.click({ 'data-hvm-pick': VID }); await tick(12);
+    t('印の部品が無い時も表は出て、知らせの欄は空・反映のボタンは残る', /<th>知らせ<\/th>/.test(h3.els.hvmBody.innerHTML) && !/hvm-al-k/.test(h3.els.hvmBody.innerHTML.split('hvmRows')[1] || '') && /data-hvm="apply">/.test(h3.els.hvmBody.innerHTML));
+    const LZ = fs.readFileSync(path.join(ROOT, 'rm-lazy.js'), 'utf8');
+    const ctx = { window: {}, document: { addEventListener() {}, getElementById() { return null; } } }; ctx.window = ctx; vm.createContext(ctx); vm.runInContext(LZ, ctx);
+    const now = Date.parse('2026-12-14T12:00:00Z'), S = ctx.RmLazy.staleOf;
+    t('3日以上の数え方は72時間（ちょうど72時間は数え、71時間は数えない・時刻を読めない行は数えない）',
+      S([{ handed_at: '2026-12-11T12:00:00Z' }, { handed_at: '2026-12-11T13:00:00Z' }, { handed_at: 'x' }, {}, null], now) === 1 && S(null, now) === 0);
+  }
+
   group('B4. 端末に残さない・捨てる');
   {
     const code = RM.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
@@ -522,7 +578,11 @@ const rpcs = (h, n) => h.calls.filter((c) => c.rpc === n);
     const RMJ = require('../master-page.cjs').masterJs();   /* 部品をつないだ1本（2026-12-12 に分けた） */
     const RMH = fs.readFileSync(path.join(ROOT, 'resident-master.html'), 'utf8');
     t('入居者マスタは起動で入口を確かめ、現場へ変わった時に捨て、戻るで閉じる', /RmHvMed\.gate\(\)/.test(RMJ) && /RmHvMed\.purge\(\)/.test(RMJ) && /RmHvMed\.close\(true\)/.test(RMJ));
-    t('部品は入居者マスタの画面の部品（最後の resident-master-boot.js）の後に読む', RMH.indexOf('src="resident-master-boot.js') >= 0 && RMH.indexOf('src="resident-master-boot.js') < RMH.indexOf('src="rm-hvmed.js') && RMH.indexOf('src="hv-med-calc.js') < RMH.indexOf('src="rm-hvmed.js'));
+    /* 2026-12-13 から窓の部品はボタンを押した時に rm-lazy.js が読む（hv-med-calc.js を読み終えてから rm-hvmed.js）。rm-lazy.js は画面の部品の後 */
+    const LZ = fs.readFileSync(path.join(ROOT, 'rm-lazy.js'), 'utf8');
+    const hvLine = (/hvmed: \{ deps: \[([^\]]*)\], main: '([^']*)'/.exec(LZ) || []);
+    t('部品は入居者マスタの画面の部品（最後の resident-master-boot.js）の後に読む', RMH.indexOf('src="resident-master-boot.js') >= 0 && RMH.indexOf('src="resident-master-boot.js') < RMH.indexOf('src="rm-lazy.js') && /'hv-med-calc\.js\?v=/.test(hvLine[1] || '') && /^rm-hvmed\.js\?v=/.test(hvLine[2] || ''));
+    t('窓の部品は開いた直後には読まない（画面の札に無い）', RMH.indexOf('src="rm-hvmed.js') < 0 && RMH.indexOf('src="hv-med-calc.js') < 0 && RMH.indexOf('src="hv-med-alert.js') < 0);
   }
 
   t('窓に注意の表の全体を、閉じた折りたたみ（details）でエスケープして出す', /typeof AL\.tableRows === 'function'\) h \+= '<details class="hvm-al-all"><summary>注意の表を全部見る<\/summary>/.test(RM) && /esc\(r\.what\)/.test(RM) && !/<details class="hvm-al-all" open/.test(RM));

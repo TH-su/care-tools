@@ -2,24 +2,24 @@
 <html lang="ja" data-ds="ops" data-su-theme="keep-hdr">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+fTgaoEsBnP79Pu1f5ZBFhmNRgkP9OFInwP4WtEMA6w=' 'sha256-tDN+kRyJm/o5C+Rg+md0qyMakItXXvN07XmHeT8h6zg='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+fTgaoEsBnP79Pu1f5ZBFhmNRgkP9OFInwP4WtEMA6w=' 'sha256-vGV6rfa6Zy6RyVlum/Dmv1UWA4j9jbZSeDCx3+CHfOA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
-<link rel="preload" as="script" href="su-res-read.js?v=2026-12-12">
+<link rel="preload" as="script" href="su-res-read.js?v=2026-12-13">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
 <link rel="preload" as="script" href="su-tp-full.js?v=2026-11-16">
 <link rel="preload" as="script" href="su-cfg-hint.js?v=2026-11-21.2">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-login-band.js?v=2026-12-06.2">
-<link rel="preload" as="script" href="su-resident-hop.js?v=2026-11-13">
+<link rel="preload" as="script" href="su-resident-hop.js?v=2026-12-13">
 <link rel="preload" as="script" href="su-app-gate.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-data.js?v=2026-12-07">
 <link rel="preload" as="script" href="su-data-gas.js?v=2026-10-29">
 <link rel="preload" as="script" href="su-data-supabase.js?v=2026-12-07">
 <link rel="preload" as="script" href="su-kv.js?v=2026-12-06">
-<link rel="preload" as="script" href="su-facility.js?v=2026-12-12">
+<link rel="preload" as="script" href="su-facility.js?v=2026-12-13">
 <link rel="preload" as="script" href="training-plan-form.js?v=2026-09-24">
 <link rel="preload" as="script" href="tp-ai-diff-calc.js?v=2026-12-07">
 <link rel="preload" as="script" href="tp-kasan-calc.js?v=2026-12-12">
@@ -251,6 +251,10 @@ textarea{resize:vertical;min-height:5.5rem}
 .tpf-band{margin:var(--sp-2) var(--sp-3);border-radius:var(--r-md);padding:var(--sp-2) var(--sp-3);
   background:var(--c-warn-bg);color:var(--c-warn);font-size:var(--fs-2xs);font-weight:var(--fw-bold)}
 .tpf-band[hidden]{display:none !important}
+/* 通所の事業所が無い施設の帯（2026-12-13 代表者の決定・画面だけで印刷しない） */
+.tp-nodc{margin:8px 12px;padding:10px 12px;border:1px solid #b26a00;border-radius:8px;background:#fff7e6;color:#5c3a00;font-size:14px}
+.tp-nodc[hidden]{display:none !important}
+@media print{.tp-nodc{display:none !important}}
 @media print{.tpf-band{display:none !important}}
 /* AIの案（前回との違い）を1件ずつ「採る／採らない」で決める窓（画面だけ・印刷しない・2026-12-07 本人指示） */
 @media screen{
@@ -448,6 +452,7 @@ body.blocked .sui-band{display:none}
   <label class="sr-only" for="staffSel">操作している職員</label>
   <select id="staffSel" aria-label="操作している職員"><option value="">職員未選択</option></select>
 </header>
+<p class="tp-nodc" id="tpNoDc" role="status" hidden>この施設の施設情報には通所の事業所がありません。計画書の様式の事業所名・事業所番号が入らないため印刷できません。通所を使う時は、施設情報（facility-profile.json）に通所の事業所を足してください。</p>
 <!-- ログインしていない端末の帯（2026-11-02 代表者の依頼・su-login-band.js が中身を入れる。印刷しない） -->
 <div id="suLoginBand" role="status" hidden></div>
 <div class="tpf-band" id="tpfBand" role="status" hidden></div>
@@ -1067,21 +1072,21 @@ body.blocked .sui-band{display:none}
 <script src="su-errors.js?v=2026-11-21"></script>
 <script src="su-devcfg.js?v=2026-12-06.2"></script>
 <script src="su-gas-auth.js?v=2026-11-17"></script>
-<script src="su-res-read.js?v=2026-12-12"></script>
+<script src="su-res-read.js?v=2026-12-13"></script>
 <!-- 止めて知らせる窓（confirm）の代わりに画面の中の窓を出す共通部品（2026-11-12 代表者の決定）。画面のスクリプトより前に置く -->
 <script src="su-dialog.js?v=2026-11-14.2"></script>
 <script src="su-tp-full.js?v=2026-11-16"></script>
 <script src="su-cfg-hint.js?v=2026-11-21.2"></script>
 <script src="su-perf.js?v=2026-12-06.2"></script>
 <script src="su-login-band.js?v=2026-12-06.2"></script>
-<script src="su-resident-hop.js?v=2026-11-13"></script>
+<script src="su-resident-hop.js?v=2026-12-13"></script>
 <script src="su-app-gate.js?v=2026-12-08"></script>
 <script src="su-data.js?v=2026-12-07"></script>
 <script src="su-data-gas.js?v=2026-10-29"></script>
 <script src="su-data-supabase.js?v=2026-12-07"></script>
 <!-- 週間計画の保存先の切り替え（統合 0005/0007）。デイ利用者の判定は、切り替え後は Supabase から読む（未ログインは Google） -->
 <script src="su-kv.js?v=2026-12-06"></script>
-<script src="su-facility.js?v=2026-12-12"></script>
+<script src="su-facility.js?v=2026-12-13"></script>
 <script src="training-plan-form.js?v=2026-09-24"></script>
 <!-- AIの案を前回との違いで出し、職員が1件ずつ採る・採らないを決めるための純関数（2026-12-07 本人指示） -->
 <script src="tp-ai-diff-calc.js?v=2026-12-07"></script>
@@ -8648,6 +8653,10 @@ function doPrint() {
   /* 様式の下端（事業所名・番号・住所・電話）は施設情報から組む。読めていない時に組んだシートを紙に出さない */
   var dayOffice = (window.SUFacility && SUFacility.ready()) ? SUFacility.office('通所') : null;
   if (!dayOffice || !dayOffice.officeNo || host.textContent.indexOf(dayOffice.officeNo) < 0) {
+    /* 施設情報に通所の事業所が無い施設では、開き直しても直らないのでそう知らせる（2026-12-13） */
+    var noDc = false;
+    try { noDc = !!(window.SUFacility && typeof SUFacility.has === 'function' && SUFacility.has('通所') === false); } catch (e) { noDc = false; }
+    if (noDc) { toast('この施設の施設情報には通所の事業所が無いため、計画書を印刷できません'); return; }
     toast('施設情報（事業所名・事業所番号）を読み込めていないため印刷できません。画面を開き直してから印刷してください');
     return;
   }
@@ -9864,6 +9873,15 @@ function startLoad_() {
   }).then(function (n) {
     if (n) toast('一覧の情報を ' + n + '件 直しました');
   });
+  /* 施設情報に通所の事業所が無い施設では帯を出す（2026-12-13 代表者の決定・中身は変えない・読めない時は出さない） */
+  function noDcBand() {
+    var nd = $('tpNoDc'); if (!nd) return;
+    var no = false;
+    try { no = !!(window.SUFacility && typeof SUFacility.has === 'function' && SUFacility.has('通所') === false); } catch (e) { no = false; /* 捨ててよい: 確かめられない時は帯を出さない */ }
+    nd.hidden = !no;
+  }
+  noDcBand();
+  try { if (window.SUFacility && typeof SUFacility.onReady === 'function') SUFacility.onReady(noDcBand); } catch (e) { /* 捨ててよい: 帯を出せなくても画面は動く */ }
   /* 施設情報（加算の要件の中身と出典）が後から読めた時に、メニューの控えと加算の要件を描き直す（2026-12-12） */
   try {
     if (window.SUFacility && typeof SUFacility.onReady === 'function') SUFacility.onReady(function () {

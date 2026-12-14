@@ -117,12 +117,13 @@ GitHub Pages で公開している **公開リポジトリ** です。読み手�
 - `.claude/rules/facility-onboarding.md` … 2つ目以降の施設の公開の型（別の GitHub の組織・`check/facility-site/pages.yml`）と、導入の手順書・チェック表・通しの試験の段の一覧をそろえる決まり
 - `.claude/rules/res-read.md` … 入居者マスタの読み取り（`SUResRead.call`・officeOnly・stateRev）と、名簿だけを読む画面・予定の読み取り・版数の見張りが、どの時に新しい保存先を読みどの時に Google を読むか（名簿・予定・版数の読み先を触る前に読む）
 - `.claude/rules/resident-hop.md` … 入居者を軸にした行き来（「この方の画面：」・`su-resident-hop.js`）の並べる画面・渡すのは番号だけ・現場の端末で出さない画面
-- `.claude/rules/routine.md` … 毎週月曜の定期タスク（自動運用の週報 weekly-auto-ops・使い方の言い換えの週次 PR weekly-help-alias）と毎月1日の最初の30分の書き直しの月次 PR（monthly-help-stuck）
+- `.claude/rules/routine.md` … 毎週月曜の定期タスク（自動運用の週報 weekly-auto-ops・使い方の言い換えの週次 PR weekly-help-alias）と毎月1日の最初の30分の書き直しの月次 PR（monthly-help-stuck）と AI要約の指示文の直しの月次 PR（monthly-ho-prompt）
 - `.claude/rules/shadow-check.md` … 写しの見比べの「切り替える前の確かめ」の表（排泄ケア記録・切り替えのボタンを足す時の登録）と「本番の健康」（保存の失敗の数え方・保存の入口に足す時）
 - `.claude/rules/shared-parts.md` … 共通部品（su-*.js・su-*.css）のそれぞれの役目と決まり（§3 の表の「共通部品」の行の全文）
 - `.claude/rules/su-doc.md` … 職員マスタ・入居申込・調整の添付書類（`su-doc-live.js`・スイッチ docs・Google ドライブに残っている書類の取り出し）
 - `.claude/rules/su-intro.md` … 初回の案内の帯（`su-intro.js`）を出す画面・文言を変えない決まり・「困った時」の行
 - `.claude/rules/supplies.md` … 消耗品管理の明細の登録番号（施設情報の invoiceNo）と税率ごとの合計・軽減税率の ※
+- `.claude/rules/fam-contact.md` … 家族の連絡の順番（1〜3）・時間帯・方法（入居者マスタの家族の欄・家族構成図・事故報告書と受診連絡の候補の箱・電話番号は箱の中だけ・メニューの管理者の札）
 
 - `admission-flow.html` の名前は「入居申込・調整」（旧名「入居調整」）。画面・メニュー・使い方・断りの文・説明書きはこの名前で書く。旧名が残るのは、切り替えスイッチの説明（`su-backend.json`・スイッチの PR は単独のため）・案件の段階の昔の名前の注記・別の正本から配るワークスケジュールの容量の表示（正本で直す）だけ（本人指示 2026-12-07）。
 - 施設名・事業所名・電話などは `facility-profile.json` にだけ置き、画面は `SUFacility` から読む。
@@ -132,6 +133,7 @@ GitHub Pages で公開している **公開リポジトリ** です。読み手�
 - 他の施設で使い始める手順は `施設の導入手順.md` が正本。facility-profile.json の差し替えだけで20画面（と使い方などそのほかの公開の画面10）が動くことは `node check/facility-swap.mjs` で確かめる（CSP の指紋を作り直した後に回す・run-all には入れない）（2026-11-02）。
 - 階・事業所・通所の営業曜日が見本と違う施設で、ログインした後の画面まで施設情報どおりに動くことは `node check/facility_boot_e2e.mjs`（架空の2施設目 `check/fixtures/facility-profile.alt3f.mjs`・3階建て・日曜営業）で確かめる。施設ごとに変わる前提を画面に直書きしたら、施設情報へ移し、この試験の (C) に確かめを足す（run-all には入れない・本人指示 2026-12-08）。
 - 施設ごとの値の塊は `SUFacility.section(名前)` で読む（今は scheduleColors・corpSettings.committeeDefaults・corpSettings.siteLabels・mealTimes・mealForms・daycareNotes・daycareTransport・residenceFees・patchCalendar・accidentReport）。中身の形は読む画面が確かめ、書いていない・崩れている時は画面の既定のまま動く（2026-11-02）。
+- 施設情報の事業所（offices）は施設が1つ必須で、訪問・通所は無い施設なら書かない（形の確かめ・公開の判定は同じ `checkFacilityProfile`）。画面は `SUFacility.has(種類)`（書いていない訪問・通所だけ false・読めない時と前の版の控えは true）で分け、通所の無い施設ではメニューのデイの区分・入居者マスタの行き先と「この方の画面」の計画書・週間計画の利用者一覧の通所の列（通所の予定がある方がいれば残す）を出さず、デイ利用表・個別機能訓練計画書は開くと「通所の事業所がありません」の帯（画面だけ）を出す。訪問の無い施設ではメニューの「週間計画俯瞰」の開く先を全支援の盤面へ替え、入居申込・調整の内部事業所に数えない。通所だけの画面の表（su-menu.js の OFFICE_OF・resident-master-core.js の office・su-resident-hop.js の kind）はそろえる（試験は `check/unit/facility_has_office_test.js`・代表者の決定 2026-12-13・帯の文と俯瞰の開く先は仮置き）。
   - 入居者マスタ・フェイスシートの食事の時刻の既定は、mealTimes に4つ全部（HH:MM）がある時だけ差し替え、1つでも崩れていれば画面の既定を使う。入居者ごとに保存した時刻が勝つ（編集画面で一度保存した方は、その時の時刻がその方の値として残る）（2026-11-02 便8）。
 - 施設情報の bankTransfer（振込先・任意）は銀行名・支店名・種類（普通・当座・貯蓄）・口座番号7桁・名義の5つがそろって形が合う時だけ、消耗品管理の明細の下に「お振込先」の1行を出す（2026-11-13 の「振込先は書かない」を本人指示 2026-12-08 で改めた）。読む部品（su-facility.js の bankOf）と貼る前の確かめ（check/facility-secret-check.mjs）は同じ読み方。facility-profile.json は公開サイトで読めるので、入れると口座も誰でも読める（入れるかは代表者が決める）。
 - 消耗品管理の「誰がどの操作をできるか」（価格改定・価格の取消・締め・品目と設定の書き換えは事務所・管理者だけ、職員の入出庫の取消は当日の個数で数える品目の入庫・出庫だけ）は `sup-acl.js` 1つで決め、画面（supplies.html の取消のボタン）と受け口（care-backend の sup-write・写しは vendor/sup-acl.js）が同じファイルを使う。受け口は現場のログインの事務所だけの操作を、データベースを読む前に GAS と同じ答えで断る。sup-acl.js を変えたら、同じ日に care-backend で `node tools/sup-acl-sync.mjs --write` を回して sup-write を置き直す（変えると `check/unit/sup_acl_test.js` が落ちて知らせる・本人指示 2026-12-08）。
@@ -313,7 +315,7 @@ PR を出すと同じ比較が GitHub Actions で自動で回り（チェック�
   報告の本文・題名を、このリポジトリ（公開）のコミット文・PR に引用しない。指す時は `TH-su/care-tools-reports#番号` の番号だけ。
   毎晩の定期タスク（`check/routine/nightly-fix.md`）が再現→修正→ドラフト PR まで行い、取り込みは代表者が行う（2026-11-04 の「聞かずに完遂」の例外。人のいない時間に作られ、反証レビューを通っていないため）。
   Issue の報告文に実名らしきものがあっても、コミット文・PR・コメントに引用しない。
-- 使い方の言い換えの週次 PR（weekly-help-alias）と、最初の30分の書き直しの月次 PR（monthly-help-stuck・本人指示 2026-12-12）も、取り込みは代表者が行う（人のいない時間に作った PR のため・決まりは `.claude/rules/routine.md`）。
+- 使い方の言い換えの週次 PR（weekly-help-alias）と、最初の30分の書き直しの月次 PR（monthly-help-stuck・本人指示 2026-12-12）と、申送ビューアの AI要約の指示文の直しの月次 PR（monthly-ho-prompt・本人指示 2026-12-12）も、取り込みは代表者が行う（人のいない時間に作った PR のため・決まりは `.claude/rules/routine.md`）。
 - **朝の点検で純関数の試験（check/unit）が落ちた時**は、代表者の Mac の自動修復が直しを作り、専用トークン（所有者ではないアカウント）が
   ある時だけ `auto-heal/日付` ブランチの下書き PR を出す（2026-10-14〜）。所有者の資格では push しない。取り込みは代表者が行う（2026-11-04 の「聞かずに完遂」の例外。人のいない時間に作られ、反証レビューを通っていないため）。
 - 本番データ（Google シート・Supabase）を読む・書く作業は、指示があった時だけ。試算・検証は架空データで。
