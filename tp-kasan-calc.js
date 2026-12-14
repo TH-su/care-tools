@@ -386,14 +386,22 @@
   function levelKind(lv) {
     var t = str(lv).replace(/[\s　]/g, '').replace(/[１-５]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); });
     if (/^要介護[1-5]$/.test(t)) return 'kaigo';
-    if (/^要支援[12]$/.test(t) || /事業対象者/.test(t)) return 'shien';
+    if (/^要支援[12]$/.test(t) || /事業対象者/.test(t) || t === '自立') return 'shien';
     return '';
   }
-  /* 「このままだと」の判定: 今月は月末まで今の記録のままと見なして判定する（月の途中で期限が切れる方・記録待ちのまま14日を過ぎる方も入る）。
-     過ぎた月・先の月は judge そのもの */
+  /* 「このままだと」の判定: 今月は月末まで今の記録のままと見なして判定する（月の途中で見直しの期限が切れる方も入る）。
+     ただし今日の判定で記録待ち（△）の要件は、記録待ちのまま残す（記録待ちは金額にしない決まり・仮置き）。
+     今日の判定で×でなく月末で×になった要件には soon:true を付ける（画面が理由を出すため）。過ぎた月・先の月は judge そのもの */
   function projOf(kp, ym, today, reqs) {
-    if (isYm(ym) && ym === ymOf(today)) return judge(kp, ym, ymdOfDay(monthRange(ym).e), reqs);
-    return judge(kp, ym, today, reqs);
+    if (!(isYm(ym) && ym === ymOf(today))) return judge(kp, ym, today, reqs);
+    var now = judge(kp, ym, today, reqs), end = judge(kp, ym, ymdOfDay(monthRange(ym).e), reqs);
+    if (!isObj(now) || !isObj(end)) return end;
+    for (var k in end) {
+      if (!Object.prototype.hasOwnProperty.call(end, k) || !now[k] || !end[k]) continue;
+      if (now[k].st === 'pend') end[k] = now[k];
+      else if (end[k].st === 'ng' && now[k].st !== 'ng') end[k].soon = true;
+    }
+    return end;
   }
   var LOSS_IDS = ['plan', 'review', 'consent'];
   /* 1人・1か月の算定できない見込み。cells は judge（今月は projOf）の答え。× の無い月は null。
@@ -430,7 +438,7 @@
         if (dows.indexOf(dowOfDay(d)) >= 0) days++;
       }
     }
-    if (f === null) return null;
+    if (f === null || !days) return null;   /* 範囲に通所の日が1日も無い時は失う額なし */
     var units = rate.units * days, kz = Math.floor(units * rate.kaizen / 100), total = units + kz;
     var yen = Math.floor(Math.round(total * rate.price * 100) / 100);   /* 浮動小数の誤差で1円減らないよう、銭の位で丸めてから切り捨てる */
     if (yen > MAX_YEN) return { ok: false, why: '金額が大きすぎます' };

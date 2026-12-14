@@ -225,6 +225,13 @@ const ST = (res) => K.IDS.map((id) => res[id].st).join(',');
   t('×の無い月は数えない（null）', K.lossOf(K.judge([['2026-11-01', '2027-02-01', '2026-10-30', '2026-11-01', 1]], '2026-12', '2026-12-14', REQS), '2026-12', MWF, RATE) === null, '');
   const cPend = K.judge([['2026-12-05', '2027-03-05', '2026-12-03', '', 0]], '2026-12', '2026-12-14', REQS);
   t('記録待ち（△）は金額にしない', cPend.consent.st === 'pend' && K.lossOf(cPend, '2026-12', MWF, RATE) === null, cPend.consent);
+  const pPend = K.projOf([['2026-12-05', '2027-03-05', '2026-12-03', '', 0]], '2026-12', '2026-12-14', REQS);
+  t('画面の道（projOf）でも、今日の記録待ち（△）は月末で×にせず金額にしない', pPend.consent.st === 'pend' && K.lossOf(pPend, '2026-12', MWF, RATE, '要介護1') === null, pPend.consent);
+  const pMid = K.projOf(KP_MID, '2026-12', '2026-12-14', REQS);
+  t('今日は○で月末までに×になる要件には soon の印と理由が付く・今日から×の要件には付かない', pMid.review.st === 'ng' && pMid.review.soon === true && !!pMid.review.why &&
+    !K.projOf(KP_OVER, '2026-12', '2026-12-14', REQS).review.soon, pMid.review);
+  t('介護度「自立」の方は数えない（0円・数えた扱い・メニューの額を止めない）', K.lossOf(cOver, '2026-12', MWF, RATE, '自立').skip === true, '');
+  t('範囲に通所の日が1日も無い時は失う額なし（null・0日の行を出さない）', K.lossOf(K.projOf([['2026-09-30', '2026-12-30', '2026-09-28', '2026-09-30', 1]], '2026-12', '2026-12-14', REQS), '2026-12', [0], RATE, '要介護1') === null, '');
   t('未確認・作り直し待ちは金額にしない', K.lossOf(K.judge([], '2026-12', '2026-12-14', K.reqsOf(null, TODAY)), '2026-12', MWF, RATE) === null &&
     K.lossOf(K.judge(undefined, '2026-12', '2026-12-14', REQS), '2026-12', MWF, RATE) === null, '');
   t('報酬の表が読めない・曜日が分からない時は数えられないと返す', K.lossOf(cOver, '2026-12', MWF, { ok: false, why: 'x' }).ok === false && K.lossOf(cOver, '2026-12', null, RATE).ok === false && K.lossOf(cOver, '2026-12', [], RATE).ok === false, '');
@@ -281,7 +288,7 @@ const ST = (res) => K.IDS.map((id) => res[id].st).join(',');
   t('メニューの控えへ額（ky）を足すのは数えられた時だけ', /if \(typeof ky === 'number'\) sum\.ky = ky;/.test(kz) && /TPKasan\.menuLoss\(rows, today, reqs, KZ_RATE\)/.test(kz), '');
   t('×の方の行の下に見込みと期限を出す（textContent・参考値の注記つき）', /function kasanLossEl\(/.test(kz) && /TPKasan\.restoreBy\(src\.kp, ym, src\.dows, today, reqs\)/.test(kz) && /id="kzLossNote" hidden>[^<]*請求根拠ではありません/.test(TPH), '');
 
-  t('画面は今月を projOf で見込み、介護度を渡して数える', /TPKasan\.lossOf\(TPKasan\.projOf\(src\.kp, ym, today, reqs\), ym, src\.dows, KZ_RATE, s_\(src\.careLevel\)\)/.test(kz) && /careLevel: s_\(list\[i\]\.careLevel\)/.test(TPH), '');
+  t('画面は今月を projOf で見込み、介護度を渡して数える', /var P = TPKasan\.projOf\(src\.kp, ym, today, reqs\);\n    var L = TPKasan\.lossOf\(P, ym, src\.dows, KZ_RATE, s_\(src\.careLevel\)\);/.test(kz) && /careLevel: s_\(list\[i\]\.careLevel\)/.test(TPH), '');
   t('「今月中に入れると今月も○に戻ります」は出さない', !/今月も○に戻ります/.test(TPH), '');
   t('週間計画を読む前に曜日と報酬の表を捨てる（読めなかった道で使い回さない）', /function loadDaySet\(\) \{\n  DAYDOW = \{\}; DAYDOWN = \{\}; KZ_RATE = null;/.test(TPH), '');
 

@@ -2,7 +2,7 @@
 <html lang="ja" data-ds="ops" data-su-theme="keep-hdr">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+fTgaoEsBnP79Pu1f5ZBFhmNRgkP9OFInwP4WtEMA6w=' 'sha256-Q99OiS6TGW3k4qfHKorLnIsqhLdrQKUqY+pGRADZlCs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+fTgaoEsBnP79Pu1f5ZBFhmNRgkP9OFInwP4WtEMA6w=' 'sha256-rCQYCY8Gqy2MXhOSv8dD1MsN6w6ohgJkUZy257pRPi4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -919,7 +919,7 @@ body.blocked .sui-band{display:none}
   <div id="kzBanners"></div>
   <div class="cd" style="padding:var(--sp-2)">
     <div id="kzBox"></div>
-    <p class="muted" id="kzLossNote" hidden>算定できない見込みの単位・金額は、週間計画の「事業所情報」（単位単価・個別機能訓練加算の単位・処遇改善の率）と通所の曜日から数えた参考値です（10割・円未満切り捨て）。今月は月末まで今の記録のままと見なした見込みです。祝日・休み・入院の日と、区分支給限度額を超えた分は引いていません。要支援・事業対象者の方は数えません。請求根拠ではありません。</p>
+    <p class="muted" id="kzLossNote" hidden>算定できない見込みの単位・金額は、週間計画の「事業所情報」（単位単価・個別機能訓練加算の単位・処遇改善の率）と通所の曜日から数えた参考値です（10割・円未満切り捨て）。今月は月末まで今の記録のままと見なした見込みです。祝日・休み・入院の日と、区分支給限度額を超えた分は引いていません。記録待ち（△）と、要支援・事業対象者・自立の方は数えません。請求根拠ではありません。</p>
   </div>
   <div class="cd">
     <h3 style="margin:0 0 var(--sp-2)">要件と出典</h3>
@@ -3154,23 +3154,32 @@ function renderKasan() {
   var kRows = kasanRows(list), t = TPKasan.monthTable(kRows, ym, today, reqs);
   /* 算定できない見込み（×の方だけ・2026-12-14 本人指示）。単位・単価は週間計画の事業所情報（KZ_RATE）からだけ読む */
   /* 今月は月末まで今の記録のままと見なして数える（projOf・今日まだ○でも月の途中で期限が切れる方を含む） */
-  var kById = {}, loss = {}, lossYen = 0, lossNg = 0, lossN = 0, lossAny = 0;
+  var kById = {}, loss = {}, soon = {}, lossYen = 0, lossNg = 0, lossN = 0, lossAny = 0, soonN = 0;
   for (i = 0; i < kRows.length; i++) kById[s_(kRows[i].masterId)] = kRows[i];
   t.rows.forEach(function (r) {
     var src = kById[s_(r.masterId)] || {};
-    var L = TPKasan.lossOf(TPKasan.projOf(src.kp, ym, today, reqs), ym, src.dows, KZ_RATE, s_(src.careLevel));
+    var P = TPKasan.projOf(src.kp, ym, today, reqs);
+    var L = TPKasan.lossOf(P, ym, src.dows, KZ_RATE, s_(src.careLevel));
     if (!L) return;
     loss[r.masterId] = L;
+    if (L.skip) return;
     lossAny++;
+    /* 今日は×でなく、このままだと月末までに×になる要件の理由（画面に出す） */
+    var sw = [];
+    for (var q = 0; q < reqs.items.length; q++) { var pc = P && P[reqs.items[q].id]; if (pc && pc.soon && pc.why) sw.push(reqs.items[q].label + '：' + pc.why); }
+    if (sw.length) soon[r.masterId] = sw;
+    if (!r.ng) soonN++;
     if (L.ok !== true) lossNg++;
-    else if (!L.skip) { lossYen += L.yen; lossN++; }
+    else { lossYen += L.yen; lossN++; }
   });
   if (lossAny && (!KZ_RATE || !KZ_RATE.ok)) banner(bn, 'warn', '算定できない見込みの金額を出せません（' + ((KZ_RATE && KZ_RATE.why) || '週間計画（報酬の表）を読めていません') + '）。週間計画の「事業所情報」を確かめてください。');
   if (t.wait) banner(bn, 'warn', t.wait + '名は一覧の情報が古いため確かめられません（？）。設定の「データの管理」にある「一覧を作り直す」を押すと出ます。');
   sumEl.textContent = TPKasan.ymText(ym) + '：在籍デイ利用者 ' + t.n + '名のうち、×のある方 ' + t.ng + '名' +
     (t.wait ? '・確かめられない方 ' + t.wait + '名' : '') + '（' + (ym === ch[0] ? '今日まで' : '月末まで') + 'で判定）' +
-    (lossAny && KZ_RATE && KZ_RATE.ok && (lossN || lossNg) ? '。' + (ym === ch[0] ? 'このままだと今月' : 'この月に') + '算定できない見込み 約' + kzYen(lossYen) + '円' +
-      (lossNg ? '（ほかに数えられない方 ' + lossNg + '名）' : '') : '');
+    (lossAny && KZ_RATE && KZ_RATE.ok && lossN ? '。' + (ym === ch[0] ? 'このままだと今月' : 'この月に') + '算定できない見込み 約' + kzYen(lossYen) + '円' +
+      (soonN ? '（今日は×が無く、このままだと月末までに×になる方 ' + soonN + '名を含む）' : '') +
+      (lossNg ? '（ほかに数えられない方 ' + lossNg + '名）' : '') :
+      (lossAny && KZ_RATE && KZ_RATE.ok && lossNg ? '。算定できない見込みを数えられない方 ' + lossNg + '名' : ''));
   $('kzLossNote').hidden = !(lossAny && KZ_RATE && KZ_RATE.ok);
   if (!t.n) { box.appendChild(el('p', 'muted', '在籍デイ利用者がいません（名簿とデイ利用者の判定を読めているか、一覧の画面で確かめてください）。')); }
   else {
@@ -3198,7 +3207,7 @@ function renderKasan() {
         if (cl.why && cl.st !== 'ok') cd.appendChild(el('span', 'kz-why', cl.why));
         row.appendChild(cd);
       }
-      if (loss[r.masterId]) row.appendChild(kasanLossEl(loss[r.masterId], (kById[s_(r.masterId)] || {}), ym, today, reqs, ym === ch[0]));
+      if (loss[r.masterId]) row.appendChild(kasanLossEl(loss[r.masterId], (kById[s_(r.masterId)] || {}), ym, today, reqs, ym === ch[0], soon[r.masterId]));
       box.appendChild(row);
     });
   }
@@ -3227,9 +3236,10 @@ function renderKasan() {
 /* ×の方の行の下に出す「算定できない見込み」と「次の月に戻す期限」（画面だけ・氏名は入れない） */
 function kzYen(n) { return Number(n).toLocaleString('ja-JP'); }
 function kzMd(ymd) { return Number(ymd.slice(5, 7)) + '/' + Number(ymd.slice(8, 10)); }
-function kasanLossEl(L, src, ym, today, reqs, isNow) {
+function kasanLossEl(L, src, ym, today, reqs, isNow, soonWhy) {
   var d = el('div', 'kz-loss');
-  if (L.skip) { d.appendChild(el('div', 'kz-why', '算定できない見込み：数えません（要支援・事業対象者の方）')); return d; }
+  if (L.skip) { d.appendChild(el('div', 'kz-why', '算定できない見込み：数えません（要支援・事業対象者・自立の方）')); return d; }
+  if (soonWhy) for (var w = 0; w < soonWhy.length; w++) d.appendChild(el('div', 'kz-why', 'このままだと月末までに×：' + soonWhy[w]));
   var hd = isNow ? 'このままだと算定できない見込み：' : '算定できない見込み：';
   if (L.ok !== true) d.appendChild(el('div', null, hd + '数えられません（' + (L.why || '報酬の表を読めていません') + '）'));
   else {
