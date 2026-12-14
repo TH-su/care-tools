@@ -231,7 +231,10 @@ const ST = (res) => K.IDS.map((id) => res[id].st).join(',');
   t('今日は○で月末までに×になる要件には soon の印と理由が付く・今日から×の要件には付かない', pMid.review.st === 'ng' && pMid.review.soon === true && !!pMid.review.why &&
     !K.projOf(KP_OVER, '2026-12', '2026-12-14', REQS).review.soon, pMid.review);
   t('介護度「自立」の方は数えない（0円・数えた扱い・メニューの額を止めない）', K.lossOf(cOver, '2026-12', MWF, RATE, '自立').skip === true, '');
-  t('範囲に通所の日が1日も無い時は失う額なし（null・0日の行を出さない）', K.lossOf(K.projOf([['2026-09-30', '2026-12-30', '2026-09-28', '2026-09-30', 1]], '2026-12', '2026-12-14', REQS), '2026-12', [0], RATE, '要介護1') === null, '');
+  const KP_D30 = [['2026-09-30', '2026-12-30', '2026-09-28', '2026-09-30', 1]], L0 = K.lossOf(K.projOf(KP_D30, '2026-12', '2026-12-14', REQS), '2026-12', [0], RATE, '要介護1');
+  t('範囲に通所の日が1日も無い時は 0日・0円（行は消さず、次の月の期限は出せる）', L0 && L0.ok === true && L0.days === 0 && L0.yen === 0 &&
+    K.restoreBy(KP_D30, '2026-12', [0], '2026-12-14', REQS).ok === false, L0);
+  t('画面は 0日の時に金額の行を出さず、合計と「月末までに×になる方」には数えない', /else if \(!L\.days\) d\.appendChild/.test(kz) && /else if \(L\.days > 0\) \{ lossYen \+= L\.yen; lossN\+\+; if \(!r\.ng\) soonN\+\+; \}/.test(kz), '');
   t('未確認・作り直し待ちは金額にしない', K.lossOf(K.judge([], '2026-12', '2026-12-14', K.reqsOf(null, TODAY)), '2026-12', MWF, RATE) === null &&
     K.lossOf(K.judge(undefined, '2026-12', '2026-12-14', REQS), '2026-12', MWF, RATE) === null, '');
   t('報酬の表が読めない・曜日が分からない時は数えられないと返す', K.lossOf(cOver, '2026-12', MWF, { ok: false, why: 'x' }).ok === false && K.lossOf(cOver, '2026-12', null, RATE).ok === false && K.lossOf(cOver, '2026-12', [], RATE).ok === false, '');

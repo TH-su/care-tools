@@ -438,7 +438,7 @@
         if (dows.indexOf(dowOfDay(d)) >= 0) days++;
       }
     }
-    if (f === null || !days) return null;   /* 範囲に通所の日が1日も無い時は失う額なし */
+    if (f === null) return null;   /* 範囲に通所の日が1日も無い時は days 0・0円（画面は金額の行を出さず、期限は出す） */
     var units = rate.units * days, kz = Math.floor(units * rate.kaizen / 100), total = units + kz;
     var yen = Math.floor(Math.round(total * rate.price * 100) / 100);   /* 浮動小数の誤差で1円減らないよう、銭の位で丸めてから切り捨てる */
     if (yen > MAX_YEN) return { ok: false, why: '金額が大きすぎます' };

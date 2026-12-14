@@ -2,7 +2,7 @@
 <html lang="ja" data-ds="ops" data-su-theme="keep-hdr">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+fTgaoEsBnP79Pu1f5ZBFhmNRgkP9OFInwP4WtEMA6w=' 'sha256-rCQYCY8Gqy2MXhOSv8dD1MsN6w6ohgJkUZy257pRPi4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+fTgaoEsBnP79Pu1f5ZBFhmNRgkP9OFInwP4WtEMA6w=' 'sha256-ZVf4nBDlCIxlNaf8Oq6zTZBHSXlZ8ABXQJesCJrk5nM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -3162,15 +3162,14 @@ function renderKasan() {
     var L = TPKasan.lossOf(P, ym, src.dows, KZ_RATE, s_(src.careLevel));
     if (!L) return;
     loss[r.masterId] = L;
-    if (L.skip) return;
-    lossAny++;
     /* 今日は×でなく、このままだと月末までに×になる要件の理由（画面に出す） */
     var sw = [];
     for (var q = 0; q < reqs.items.length; q++) { var pc = P && P[reqs.items[q].id]; if (pc && pc.soon && pc.why) sw.push(reqs.items[q].label + '：' + pc.why); }
     if (sw.length) soon[r.masterId] = sw;
-    if (!r.ng) soonN++;
+    if (L.skip) return;
+    lossAny++;
     if (L.ok !== true) lossNg++;
-    else { lossYen += L.yen; lossN++; }
+    else if (L.days > 0) { lossYen += L.yen; lossN++; if (!r.ng) soonN++; }
   });
   if (lossAny && (!KZ_RATE || !KZ_RATE.ok)) banner(bn, 'warn', '算定できない見込みの金額を出せません（' + ((KZ_RATE && KZ_RATE.why) || '週間計画（報酬の表）を読めていません') + '）。週間計画の「事業所情報」を確かめてください。');
   if (t.wait) banner(bn, 'warn', t.wait + '名は一覧の情報が古いため確かめられません（？）。設定の「データの管理」にある「一覧を作り直す」を押すと出ます。');
@@ -3238,10 +3237,11 @@ function kzYen(n) { return Number(n).toLocaleString('ja-JP'); }
 function kzMd(ymd) { return Number(ymd.slice(5, 7)) + '/' + Number(ymd.slice(8, 10)); }
 function kasanLossEl(L, src, ym, today, reqs, isNow, soonWhy) {
   var d = el('div', 'kz-loss');
-  if (L.skip) { d.appendChild(el('div', 'kz-why', '算定できない見込み：数えません（要支援・事業対象者・自立の方）')); return d; }
   if (soonWhy) for (var w = 0; w < soonWhy.length; w++) d.appendChild(el('div', 'kz-why', 'このままだと月末までに×：' + soonWhy[w]));
+  if (L.skip) { d.appendChild(el('div', 'kz-why', '算定できない見込み：数えません（要支援・事業対象者・自立の方）')); return d; }
   var hd = isNow ? 'このままだと算定できない見込み：' : '算定できない見込み：';
   if (L.ok !== true) d.appendChild(el('div', null, hd + '数えられません（' + (L.why || '報酬の表を読めていません') + '）'));
+  else if (!L.days) d.appendChild(el('div', null, hd + 'この月はありません（' + kzMd(L.from) + '〜' + kzMd(L.to) + 'に通所の日がありません）'));
   else {
     d.appendChild(el('div', null, hd + L.unit + '単位×' + L.days + '日（' + kzMd(L.from) + '〜' + kzMd(L.to) + 'の通所の日）' +
       (L.kaizenUnits ? '＋処遇改善 ' + L.kaizenUnits + '単位' : '') + '＝' + L.total + '単位・約' + kzYen(L.yen) + '円（単価 ' + L.price + '円）'));
