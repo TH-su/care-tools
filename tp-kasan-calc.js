@@ -68,6 +68,12 @@
   }
   function md(n) { var t = ymdOfDay(n); return Number(t.slice(5, 7)) + '/' + Number(t.slice(8, 10)); }
   function minN(a, b) { return a === null ? b : Math.min(a, b); }
+  /* ×の答えに、算定できない見込みの日の範囲（ranges・[[YYYY-MM-DD, YYYY-MM-DD]…]）と、そのいちばん早い日（from）を付ける */
+  function ngWith(why, rs) {
+    var out = [], f = null;
+    for (var i = 0; i < rs.length; i++) { out.push([ymdOfDay(rs[i][0]), ymdOfDay(rs[i][1])]); f = minN(f, rs[i][0]); }
+    return { st: 'ng', why: why, from: f === null ? '' : ymdOfDay(f), ranges: out };
+  }
   function clip(s, n) { s = str(s).replace(/^[\s　]+|[\s　]+$/g, ''); return s.length > n ? '' : s; }
 
   /* ═══ 施設情報の trainingKasan を読む ═══
@@ -224,29 +230,30 @@
       if (effOf(plans[i]) <= end) effOk = true;
       else retroWhy = plans[i][0] + ' の期は後から作った計画です（作った日 ' + plans[i][5] + '）';
     }
-    res.plan = effOk ? { st: 'ok', why: '' } : { st: 'ng', why: retroWhy || 'この月までに作った計画がありません', from: ymdOfDay(r.s) };
+    res.plan = effOk ? { st: 'ok', why: '' } : { st: 'ng', why: retroWhy || 'この月までに作った計画がありません', from: ymdOfDay(r.s), ranges: [[ymdOfDay(r.s), ymdOfDay(end)]] };
 
     /* 2. 3か月ごとの評価と見直し（期限を過ぎた日が無いこと・その期の居宅訪問日があること） */
     if (!spans.length) res.review = { st: 'na', why: '計画が無いため見られません' };
     else {
-      var rv = [], rvFrom = null;
+      var rv = [], rvR = [];
       for (i = 0; i < spans.length; i++) {
         var sp = spans[i], due = dayOf(sp.p[1]), whole = false;
         if (due === null) { rv.push(sp.p[0] + ' の期の次回の期限が読めません'); whole = true; }
-        else if (sp.e > due) { rv.push('見直しの期限（' + md(due) + '）を過ぎています'); rvFrom = minN(rvFrom, Math.max(sp.s, due + 1)); }
+        else if (sp.e > due) { rv.push('見直しの期限（' + md(due) + '）を過ぎています'); if (!whole) rvR.push([Math.max(sp.s, due + 1), sp.e]); }
         if (!isYmd(sp.p[2])) { rv.push(sp.p[0] + ' の期の居宅訪問日が入っていません'); whole = true; }
         else if (dayOf(sp.p[2]) > dayOf(sp.p[0])) { rv.push(sp.p[0] + ' の期の居宅訪問日（' + sp.p[2] + '）が作成日より後です'); whole = true; }
         else if (dayOf(sp.p[0]) - dayOf(sp.p[2]) > VISIT_DAYS) { rv.push(sp.p[0] + ' の期の居宅訪問日（' + sp.p[2] + '）が作成日の3か月より前です'); whole = true; }
-        /* 算定できない見込みの日の始まり（from）: 期限を過ぎた期は期限の翌日から、期限が読めない・訪問の日が合わない期はその期が受け持つ日の頭から */
-        if (whole) rvFrom = minN(rvFrom, sp.s);
+        /* 算定できない見込みの日（ranges）: 期限を過ぎた期は期限の翌日からその期が受け持つ日の終わりまで、
+           期限が読めない・訪問の日が合わない期はその期が受け持つ日の全部（新しい期が受け持つ日は入れない・2026-12-14 反証レビュー） */
+        if (whole) { if (rvR.length && rvR[rvR.length - 1][1] === sp.e) rvR.pop(); rvR.push([sp.s, sp.e]); }
       }
-      res.review = rv.length ? { st: 'ng', why: rv.join('・'), from: ymdOfDay(rvFrom === null ? r.s : rvFrom) } : { st: 'ok', why: '' };
+      res.review = rv.length ? ngWith(rv.join('・'), rvR.length ? rvR : [[r.s, end]]) : { st: 'ok', why: '' };
     }
 
     /* 3. 利用者または家族への説明と同意（説明日と、家族の署名の受け取り） */
     if (!spans.length) res.consent = { st: 'na', why: '計画が無いため見られません' };
     else {
-      var cv = [], pend = false, cvFrom = null;
+      var cv = [], pend = false, cvR = [];
       for (i = 0; i < spans.length; i++) {
         var q = spans[i].p, miss = [];
         if (!isYmd(q[3]) || dayOf(q[3]) > spans[i].e) miss.push('説明日');
@@ -254,9 +261,9 @@
         if (!miss.length) continue;
         if (tdn - dayOf(q[0]) < PEND_DAYS) { pend = true; continue; }
         cv.push(q[0] + ' の期の' + miss.join('と') + 'が入っていません');
-        cvFrom = minN(cvFrom, spans[i].s);
+        cvR.push([spans[i].s, spans[i].e]);
       }
-      res.consent = cv.length ? { st: 'ng', why: cv.join('・'), from: ymdOfDay(cvFrom) } :
+      res.consent = cv.length ? ngWith(cv.join('・'), cvR) :
         (pend ? { st: 'pend', why: '作成から' + PEND_DAYS + '日の間です（説明日・署名がまだ入っていません）' } : { st: 'ok', why: '' });
     }
 
@@ -360,79 +367,121 @@
     return true;
   }
   function dowOfDay(n) { return (new Date(n * 86400000).getUTCDay() + 6) % 7; }   /* 0=月 … 6=日 */
-  /* ym の from（YYYY-MM-DD・無ければ月の初日）〜月末のうち、通所の曜日の日の数（祝日・休み・入院は数えない＝見込み） */
-  function useDays(ym, dows, from) {
+  /* ym の from（YYYY-MM-DD・無ければ月の初日）〜to（無ければ月末）のうち、通所の曜日の日の数（祝日・休み・入院は数えない＝見込み） */
+  function useDays(ym, dows, from, to) {
     if (!isYm(ym) || !dowsOk(dows)) return null;
-    var r = monthRange(ym), s = isYmd(from) ? Math.max(r.s, dayOf(from)) : r.s, n = 0;
-    for (var d = s; d <= r.e; d++) if (dows.indexOf(dowOfDay(d)) >= 0) n++;
+    var r = monthRange(ym), s = isYmd(from) ? Math.max(r.s, dayOf(from)) : r.s, e = isYmd(to) ? Math.min(r.e, dayOf(to)) : r.e, n = 0;
+    for (var d = s; d <= e; d++) if (dows.indexOf(dowOfDay(d)) >= 0) n++;
     return n;
   }
-  function firstUse(ym, dows) {
+  /* ym の from（無ければ月の初日）から後で最初の通所の曜日の日（無ければ ''） */
+  function firstUse(ym, dows, from) {
     if (!isYm(ym) || !dowsOk(dows)) return '';
-    var r = monthRange(ym);
-    for (var d = r.s; d <= r.e; d++) if (dows.indexOf(dowOfDay(d)) >= 0) return ymdOfDay(d);
+    var r = monthRange(ym), s = isYmd(from) ? Math.max(r.s, dayOf(from)) : r.s;
+    for (var d = s; d <= r.e; d++) if (dows.indexOf(dowOfDay(d)) >= 0) return ymdOfDay(d);
     return '';
   }
+  /* 介護度で通所介護の加算の対象かを見る。要介護1〜5 は 'kaigo'、要支援・事業対象者は 'shien'
+     （総合事業の通所型で、この加算の単位が付かない＝週間計画の単位の計算と同じ）、空・読めない時は '' */
+  function levelKind(lv) {
+    var t = str(lv).replace(/[\s　]/g, '').replace(/[１-５]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); });
+    if (/^要介護[1-5]$/.test(t)) return 'kaigo';
+    if (/^要支援[12]$/.test(t) || /事業対象者/.test(t)) return 'shien';
+    return '';
+  }
+  /* 「このままだと」の判定: 今月は月末まで今の記録のままと見なして判定する（月の途中で期限が切れる方・記録待ちのまま14日を過ぎる方も入る）。
+     過ぎた月・先の月は judge そのもの */
+  function projOf(kp, ym, today, reqs) {
+    if (isYm(ym) && ym === ymOf(today)) return judge(kp, ym, ymdOfDay(monthRange(ym).e), reqs);
+    return judge(kp, ym, today, reqs);
+  }
   var LOSS_IDS = ['plan', 'review', 'consent'];
-  /* 1人・1か月の算定できない見込み。cells は judge の答え。× の無い月は null。
+  /* 1人・1か月の算定できない見込み。cells は judge（今月は projOf）の答え。× の無い月は null。
      数えるのは ×（ng）だけで、未確認・記録待ち・確かめられない・作り直し待ちは数えない。
-     日は ×の要件のいちばん早い from（期限を過ぎた見直しは期限の翌日から）〜月末の利用日（今月は先の日も数える＝このままの見込み）。
-     返す: { ok:true, from, days, units, kaizenUnits, total, yen, price } か { ok:false, why }。
+     日は ×の要件の範囲（ranges・新しい期が受け持つ日は入れない）を合わせた日のうち、通所の曜日の日。
+     level（介護度）を渡した時は、要支援・事業対象者なら skip（0円・数えた扱い）、分からなければ数えられない。
+     返す: { ok:true, from, to, days, unit, units, kaizenUnits, total, yen, price } か { ok:true, skip:true, yen:0, why } か { ok:false, why }。
      金額は「(加算の単位×日数＋処遇改善の単位（切り捨て）)×単価」の円未満切り捨て（10割・利用者負担を含む・仮置き） */
-  function lossOf(cells, ym, dows, rate) {
-    if (!isObj(cells)) return null;
-    var from = '', any = false;
-    for (var i = 0; i < LOSS_IDS.length; i++) {
+  function lossOf(cells, ym, dows, rate, level) {
+    if (!isObj(cells) || !isYm(ym)) return null;
+    var any = false, ranges = [], i, j;
+    for (i = 0; i < LOSS_IDS.length; i++) {
       var c = cells[LOSS_IDS[i]];
       if (!c || c.st !== 'ng') continue;
       any = true;
-      var f = isYmd(c.from) ? c.from : (isYm(ym) ? ym + '-01' : '');
-      if (!from || f < from) from = f;
+      var rs = isArr(c.ranges) && c.ranges.length ? c.ranges : [[ym + '-01', ymdOfDay(monthRange(ym).e)]];
+      for (j = 0; j < rs.length; j++) if (isArr(rs[j]) && isYmd(rs[j][0]) && isYmd(rs[j][1])) ranges.push([dayOf(rs[j][0]), dayOf(rs[j][1])]);
     }
     if (!any) return null;
+    if (level !== undefined) {
+      var lk = levelKind(level);
+      if (lk === 'shien') return { ok: true, skip: true, yen: 0, why: '要支援・事業対象者の方は通所介護の個別機能訓練加算の対象ではないため数えません' };
+      if (!lk) return { ok: false, why: '介護度が分からないため数えられません' };
+    }
     if (!rate || rate.ok !== true) return { ok: false, why: (rate && rate.why) || '報酬の表を読めていません' };
     if (!dowsOk(dows)) return { ok: false, why: '週間計画に通所の曜日が見つかりません' };
-    var days = useDays(ym, dows, from);
-    if (days === null) return { ok: false, why: '月が読めません' };
+    var mr = monthRange(ym), hit = {}, days = 0, f = null, t = null;
+    for (i = 0; i < ranges.length; i++) {
+      for (var d = Math.max(mr.s, ranges[i][0]); d <= Math.min(mr.e, ranges[i][1]); d++) {
+        if (hit[d]) continue;
+        hit[d] = 1;
+        if (f === null || d < f) f = d;
+        if (t === null || d > t) t = d;
+        if (dows.indexOf(dowOfDay(d)) >= 0) days++;
+      }
+    }
+    if (f === null) return null;
     var units = rate.units * days, kz = Math.floor(units * rate.kaizen / 100), total = units + kz;
     var yen = Math.floor(Math.round(total * rate.price * 100) / 100);   /* 浮動小数の誤差で1円減らないよう、銭の位で丸めてから切り捨てる */
     if (yen > MAX_YEN) return { ok: false, why: '金額が大きすぎます' };
-    return { ok: true, from: from, days: days, unit: rate.units, units: units, kaizenUnits: kz, total: total, yen: yen, price: rate.price };
+    return { ok: true, from: ymdOfDay(f), to: ymdOfDay(t), days: days, unit: rate.units, units: units, kaizenUnits: kz, total: total, yen: yen, price: rate.price };
   }
   /* 次の月（ym の翌月）に算定を戻すための期限。判定は judge そのもので見る:
      次の月を「月末まで来た」として今の記録で judge し、×の無い時は { ok:true }（今の記録で戻る見込み）。
-     ×が残る時は、次の月の最初の利用日（曜日が分からなければ1日）を同意の日の期限にし、計画の作成か評価と見直しに×が残る時だけ、
-     評価の日（居宅訪問と計画の見直し＝新しい期の作成日）の期限を次の月の1日にする（judge は次の月の1日から新しい期が受け持たないと、
-     利用日の無い日でも古い期の期限切れで×にするため。居宅訪問→計画の見直し→説明と同意の順・仮置き）。
-     today より前の期限は past:true。返す: { ok, nextYm, first, evalBy, consentBy, past } */
+     ×が残る時は、その×が始まる日（ranges のいちばん早い日）から決める:
+       評価の日（居宅訪問と計画の見直し＝新しい期の作成日）… 計画の作成か評価と見直しの×が始まる日まで
+         （judge は新しい期の作成日の前日で古い期を閉じるため、その日までに作れば古い期の期限切れの日が無くなる）
+       同意の日 … ×が始まる日から後の最初の利用日（曜日が分からなければ×が始まる日）。judge は説明日をその期の終わりまで受けるが、
+         同意より前の利用日は算定しない考え方に合わせて利用日で出す（仮置き）
+     today より前の期限は evalPast・consentPast（両方過ぎたら past）。返す: { ok, nextYm, evalBy, consentBy, firstKnown, evalPast, consentPast, past } */
   function restoreBy(kp, ym, dows, today, reqs) {
     var nm = addMonthsYm(ym, 1);
     if (!nm || !isYmd(today) || !kpOk(kp)) return null;
-    var r = monthRange(nm), nj = judge(kp, nm, ymdOfDay(r.e), reqs), needEval = false, needAny = false;
-    for (var i = 0; i < LOSS_IDS.length; i++) {
+    var r = monthRange(nm), nj = judge(kp, nm, ymdOfDay(r.e), reqs), evS = null, allS = null, i, j;
+    for (i = 0; i < LOSS_IDS.length; i++) {
       var c = nj[LOSS_IDS[i]];
       if (!c) continue;
-      if (c.st === 'ng') { needAny = true; if (LOSS_IDS[i] !== 'consent') needEval = true; }
       if (c.st === 'unk' || c.st === 'wait') return null;
+      if (c.st !== 'ng') continue;
+      var rs = isArr(c.ranges) && c.ranges.length ? c.ranges : [[nm + '-01', ymdOfDay(r.e)]];
+      for (j = 0; j < rs.length; j++) {
+        var s0 = dayOf(rs[j][0]);
+        if (s0 === null) continue;
+        allS = minN(allS, s0);
+        if (LOSS_IDS[i] !== 'consent') evS = minN(evS, s0);
+      }
     }
-    if (!needAny) return { ok: true, nextYm: nm };
-    var first = firstUse(nm, dows) || (nm + '-01');
-    var evalBy = needEval ? nm + '-01' : '';
-    return { ok: false, nextYm: nm, first: first, firstKnown: !!firstUse(nm, dows), evalBy: evalBy, consentBy: first,
-      past: dayOf(evalBy || first) < dayOf(today) };
+    if (allS === null) return { ok: true, nextYm: nm };
+    var tdn = dayOf(today);
+    var evalBy = evS === null ? '' : ymdOfDay(evS);
+    var fu = firstUse(nm, dows, ymdOfDay(allS));
+    var consentBy = fu || ymdOfDay(allS);
+    var evalPast = !!evalBy && dayOf(evalBy) < tdn, consentPast = dayOf(consentBy) < tdn;
+    return { ok: false, nextYm: nm, evalBy: evalBy, consentBy: consentBy, firstKnown: !!fu,
+      evalPast: evalPast, consentPast: consentPast, past: consentPast && (!evalBy || evalPast) };
   }
   /* メニューの管理者の札に出す「今月このままだと失う額」（円・整数）。数えられない時は null（鍵を書かない）:
-     menuCount が数えられない時・報酬の表が読めない時・×の方のうち1人でも曜日が分からず数えられない時 */
+     menuCount が数えられない時・報酬の表が読めない時・数えられない方（曜日・介護度が分からない）が1人でもいる時。
+     数えるのは今月を月末まで今の記録のままと見なした×（projOf）で、今日はまだ○の方の月の途中の期限切れも入る。要支援・事業対象者は 0円 */
   function menuLoss(rows, today, reqs, rate) {
     var n = menuCount(rows, today, reqs);
     if (typeof n !== 'number' || !rate || rate.ok !== true) return null;
-    var ym = ymOf(today), t = monthTable(rows, ym, today, reqs), sum = 0, byId = {};
-    var src = isArr(rows) ? rows : [];
-    for (var i = 0; i < src.length; i++) if (src[i]) byId[str(src[i].masterId)] = src[i];
-    for (var j = 0; j < t.rows.length; j++) {
-      if (!t.rows[j].ng) continue;
-      var L = lossOf(t.rows[j].cells, ym, (byId[t.rows[j].masterId] || {}).dows, rate);
-      if (!L || L.ok !== true) return null;
+    var ym = ymOf(today), src = isArr(rows) ? rows : [], sum = 0;
+    for (var i = 0; i < src.length; i++) {
+      var row = src[i] || {};
+      var L = lossOf(projOf(row.kp, ym, today, reqs), ym, row.dows, rate, row.careLevel);
+      if (!L) continue;
+      if (L.ok !== true) return null;
       sum += L.yen;
     }
     return sum > MAX_YEN ? null : sum;
@@ -442,7 +491,7 @@
     IDS: IDS, DEF_LABEL: DEF_LABEL, SECTION: SECTION, KP_MAX: KP_MAX, PEND_DAYS: PEND_DAYS, MARK: MARK, STATE_TEXT: STATE_TEXT,
     reqsOf: reqsOf, kpOf: kpOf, kpOk: kpOk, judge: judge, monthTable: monthTable, menuCount: menuCount,
     monthChoices: monthChoices, ymText: ymText, ymOf: ymOf, isYm: isYm, isYmd: isYmd,
-    rateOf: rateOf, dowsOf: dowsOf, useDays: useDays, firstUse: firstUse, lossOf: lossOf, restoreBy: restoreBy, menuLoss: menuLoss, MAX_YEN: MAX_YEN
+    rateOf: rateOf, dowsOf: dowsOf, useDays: useDays, firstUse: firstUse, levelKind: levelKind, projOf: projOf, lossOf: lossOf, restoreBy: restoreBy, menuLoss: menuLoss, MAX_YEN: MAX_YEN
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.TPKasan = api;

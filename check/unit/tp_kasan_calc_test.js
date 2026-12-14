@@ -202,14 +202,26 @@ const ST = (res) => K.IDS.map((id) => res[id].st).join(',');
   const MWF = [0, 2, 4];
   t('2026年12月の月・水・金は13日、12/11からは9日', K.useDays('2026-12', MWF) === 13 && K.useDays('2026-12', MWF, '2026-12-11') === 9, [K.useDays('2026-12', MWF), K.useDays('2026-12', MWF, '2026-12-11')]);
   const KP_OVER = [['2026-08-01', '2026-12-10', '2026-07-30', '2026-08-01', 1]];   /* 見直しの期限 12/10 を過ぎた方 */
-  const cOver = K.judge(KP_OVER, '2026-12', '2026-12-14', REQS);
-  t('見直しの期限を過ぎた×は期限の翌日から', cOver.review.st === 'ng' && cOver.review.from === '2026-12-11', cOver.review);
+  const cOver = K.projOf(KP_OVER, '2026-12', '2026-12-14', REQS);
+  t('見直しの期限を過ぎた×は期限の翌日から（今月は月末まで今の記録のままと見なす）', cOver.review.st === 'ng' && cOver.review.from === '2026-12-11' && J(cOver.review.ranges) === J([['2026-12-11', '2026-12-31']]), cOver.review);
   const L1 = K.lossOf(cOver, '2026-12', MWF, RATE);
   /* 30単位×9日＝270・処遇改善 270×10%＝27・計297単位×10.5円＝3118.5 → 3118円（円未満切り捨て） */
   t('単位×日数＋処遇改善の単位、金額は単価を掛けて円未満切り捨て', L1 && L1.ok && L1.days === 9 && L1.units === 270 && L1.kaizenUnits === 27 && L1.total === 297 && L1.yen === 3118 && L1.from === '2026-12-11', L1);
-  const cNoPlan = K.judge([], '2026-12', '2026-12-14', REQS);
+  const cNoPlan = K.projOf([], '2026-12', '2026-12-14', REQS);
   const L2 = K.lossOf(cNoPlan, '2026-12', MWF, RATE);
   t('計画の無い方の今月は月の初日から全部（このままの見込み＝先の日も数える）', L2.ok && L2.days === 13 && L2.from === '2026-12-01', L2);
+  const kpDone = KP_OVER.concat([['2026-12-12', '2027-03-12', '2026-12-10', '2026-12-12', 1]]);
+  const LD = K.lossOf(K.projOf(kpDone, '2026-12', '2026-12-14', REQS), '2026-12', MWF, RATE);
+  /* 12/12 に新しい期を作った方は、古い期の期限切れの日（12/11〜12/11）だけ＝金曜1日・30＋3単位×10.5＝346円 */
+  t('月の途中で新しい期を作った方は、新しい期が受け持つ日を数えない', LD && LD.ok && LD.days === 1 && LD.from === '2026-12-11' && LD.to === '2026-12-11' && LD.yen === 346, LD);
+  const KP_NOV = [['2026-08-01', '2026-11-05', '2026-07-30', '2026-08-01', 1], ['2026-11-10', '2027-02-10', '2026-11-08', '2026-11-10', 1]];
+  const LN = K.lossOf(K.projOf(KP_NOV, '2026-11', '2026-12-14', REQS), '2026-11', MWF, RATE);
+  t('過ぎた月も、期限切れから新しい期の前日まで（11/6〜11/9 の金・月の2日）', LN && LN.ok && LN.days === 2 && LN.from === '2026-11-06' && LN.to === '2026-11-09', LN);
+  const KP_MID = [['2026-09-20', '2026-12-20', '2026-09-18', '2026-09-20', 1]];   /* 今日（12/14）はまだ○・期限 12/20 */
+  const cMidNow = K.judge(KP_MID, '2026-12', '2026-12-14', REQS), LM = K.lossOf(K.projOf(KP_MID, '2026-12', '2026-12-14', REQS), '2026-12', MWF, RATE);
+  t('今日はまだ○でも、今月の途中で期限が切れる方は「このままだと」の見込みに入る（12/21〜の5日）', cMidNow.review.st === 'ok' && LM && LM.ok && LM.days === 5 && LM.from === '2026-12-21' && LM.yen === 1732, [cMidNow.review, LM]);
+  t('要支援・事業対象者の方は数えない（0円・数えた扱い）', K.lossOf(cOver, '2026-12', MWF, RATE, '要支援2').skip === true && K.lossOf(cOver, '2026-12', MWF, RATE, '事業対象者').yen === 0, '');
+  t('介護度が分からない方は数えられない・全角の数字の要介護は数える', K.lossOf(cOver, '2026-12', MWF, RATE, '').ok === false && K.lossOf(cOver, '2026-12', MWF, RATE, '要介護３').yen === 3118, '');
   t('×の無い月は数えない（null）', K.lossOf(K.judge([['2026-11-01', '2027-02-01', '2026-10-30', '2026-11-01', 1]], '2026-12', '2026-12-14', REQS), '2026-12', MWF, RATE) === null, '');
   const cPend = K.judge([['2026-12-05', '2027-03-05', '2026-12-03', '', 0]], '2026-12', '2026-12-14', REQS);
   t('記録待ち（△）は金額にしない', cPend.consent.st === 'pend' && K.lossOf(cPend, '2026-12', MWF, RATE) === null, cPend.consent);
@@ -229,20 +241,31 @@ const ST = (res) => K.IDS.map((id) => res[id].st).join(',');
   t('説明と同意だけの×は評価の日を出さない', R2 && !R2.ok && R2.evalBy === '' && R2.consentBy === '2027-01-01', R2);
   const kpCons2 = [['2026-11-02', '2027-02-02', '2026-10-30', R2.consentBy, 1]];
   t('同意の日を期限に入れれば次の月は○', ST(K.judge(kpCons2, '2027-01', '2027-01-31', REQS)) === 'ok,ok,ok,na', ST(K.judge(kpCons2, '2027-01', '2027-01-31', REQS)));
-  const kpDone = KP_OVER.concat([['2026-12-12', '2027-03-12', '2026-12-10', '2026-12-12', 1]]);
   const R3 = K.restoreBy(kpDone, '2026-12', MWF, '2026-12-14', REQS);
   t('今の記録で次の月が○なら期限を出さない（ok）', R3 && R3.ok === true && K.judge(kpDone, '2026-12', '2026-12-14', REQS).review.st === 'ng', R3);
+  const KP_N3 = [['2026-09-20', '2026-12-20', '2026-09-18', '', 0]];
+  const R4 = K.restoreBy(KP_N3, '2026-11', MWF, '2026-12-14', REQS);
+  t('11月を開いた時の12月の期限は、見直しは期限の翌日（12/21・まだ）・同意は過ぎた利用日（12/2）で、全部過ぎたとは出さない', R4 && R4.evalBy === '2026-12-21' && !R4.evalPast && R4.consentBy === '2026-12-02' && R4.consentPast && !R4.past, R4);
+  const KP_J = [['2026-10-20', '2027-01-20', '2026-10-18', '', 0]];
+  const R5 = K.restoreBy(KP_J, '2026-12', MWF, '2026-12-14', REQS);
+  t('期限が次の月の途中にある方の評価の日は、その期限の翌日（1/21）', R5 && R5.evalBy === '2027-01-21' && R5.consentBy === '2027-01-01', R5);
+  const okJ = [['2026-10-20', '2027-01-20', '2026-10-18', R5.consentBy, 1], [R5.evalBy, '2027-04-21', R5.evalBy, R5.evalBy, 1]];
+  const lateJ = [['2026-10-20', '2027-01-20', '2026-10-18', R5.consentBy, 1], ['2027-01-22', '2027-04-22', '2027-01-22', '2027-01-22', 1]];
+  t('その期限どおりなら次の月は○・1日遅れると×（judge で確かめる）', ST(K.judge(okJ, '2027-01', '2027-01-31', REQS)) === 'ok,ok,ok,na' && K.judge(lateJ, '2027-01', '2027-01-31', REQS).review.st === 'ng', [ST(K.judge(okJ, '2027-01', '2027-01-31', REQS)), ST(K.judge(lateJ, '2027-01', '2027-01-31', REQS))]);
   t('過ぎた月の次の月の期限は past', K.restoreBy(kpCons, '2026-10', MWF, '2026-12-14', REQS).past === true, K.restoreBy(kpCons, '2026-10', MWF, '2026-12-14', REQS));
   t('曜日が分からない時は次の月の1日', K.restoreBy(KP_OVER, '2026-12', null, '2026-12-14', REQS).consentBy === '2027-01-01' && K.restoreBy(KP_OVER, '2026-12', null, '2026-12-14', REQS).firstKnown === false, '');
   t('作り直し待ちの方は期限を出さない（null）', K.restoreBy(undefined, '2026-12', MWF, '2026-12-14', REQS) === null, '');
-  const MR = [{ masterId: 'R9101', name: '架空 一郎', kp: KP_OVER, dows: MWF }, { masterId: 'R9102', name: '架空 二郎', kp: [], dows: [0] },
-    { masterId: 'R9103', name: '架空 三郎', kp: [['2026-11-01', '2027-02-01', '2026-10-30', '2026-11-01', 1]], dows: MWF }];
+  const MR = [{ masterId: 'R9101', name: '架空 一郎', kp: KP_OVER, dows: MWF, careLevel: '要介護2' }, { masterId: 'R9102', name: '架空 二郎', kp: [], dows: [0], careLevel: '要介護1' },
+    { masterId: 'R9103', name: '架空 三郎', kp: [['2026-11-01', '2027-02-01', '2026-10-30', '2026-11-01', 1]], dows: MWF, careLevel: '要介護3' }];
   /* 一郎 3118円・二郎 30×4日（12月の月曜）＝120＋12＝132単位×10.5＝1386円 → 4504円 */
   t('今月このままだと失う額は×の方の合計', K.menuLoss(MR, '2026-12-14', REQS, RATE) === 4504, K.menuLoss(MR, '2026-12-14', REQS, RATE));
   t('×の方の曜日が1人でも分からない・報酬の表が読めない・数えられない日は出さない（null）',
     K.menuLoss(MR.map((r, i) => i === 1 ? Object.assign({}, r, { dows: null }) : r), '2026-12-14', REQS, RATE) === null &&
     K.menuLoss(MR, '2026-12-14', REQS, { ok: false }) === null && K.menuLoss(MR, '2026-12-14', K.reqsOf(null, TODAY), RATE) === null, '');
   t('×の方がいなければ 0', K.menuLoss([MR[2]], '2026-12-14', REQS, RATE) === 0, '');
+  t('要支援の方の×は 0円として足す・介護度が分からない方の×があれば出さない', K.menuLoss(MR.concat([{ masterId: 'R9104', name: '架空 四郎', kp: [], dows: MWF, careLevel: '要支援1' }]), '2026-12-14', REQS, RATE) === 4504 &&
+    K.menuLoss(MR.concat([{ masterId: 'R9104', name: '架空 四郎', kp: [], dows: MWF, careLevel: '' }]), '2026-12-14', REQS, RATE) === null, '');
+  t('今日はまだ○の方の今月の途中の期限切れも足す', K.menuLoss(MR.concat([{ masterId: 'R9105', name: '架空 五郎', kp: KP_MID, dows: MWF, careLevel: '要介護1' }]), '2026-12-14', REQS, RATE) === 4504 + 1732, '');
 
   const b3 = { v: 1, at: '2026-12-03', overdue: 0, warn: 0, none: 0, kx: 2, ky: 4504 };
   t('管理者・今月の控え・月の1〜7日なら「今月このままだと失う額 約n円」', box.dueText(J(b3), '2026-12-05', 'admin') === '加算の要件×2・今月このままだと失う額 約4,504円（12/3時点）', box.dueText(J(b3), '2026-12-05', 'admin'));
@@ -257,6 +280,10 @@ const ST = (res) => K.IDS.map((id) => res[id].st).join(',');
   t('画面は報酬の表を週間計画の読み込み（j.data）から rateOf で読み、メモリだけに置く', /KZ_RATE = window\.TPKasan \? TPKasan\.rateOf\(j\.data, kasanBasePrice\(\)\) : null;/.test(TPH) && !/localStorage[^\n]*(KZ_RATE|DAYDOW|ky)/.test(TPH), '');
   t('メニューの控えへ額（ky）を足すのは数えられた時だけ', /if \(typeof ky === 'number'\) sum\.ky = ky;/.test(kz) && /TPKasan\.menuLoss\(rows, today, reqs, KZ_RATE\)/.test(kz), '');
   t('×の方の行の下に見込みと期限を出す（textContent・参考値の注記つき）', /function kasanLossEl\(/.test(kz) && /TPKasan\.restoreBy\(src\.kp, ym, src\.dows, today, reqs\)/.test(kz) && /id="kzLossNote" hidden>[^<]*請求根拠ではありません/.test(TPH), '');
+
+  t('画面は今月を projOf で見込み、介護度を渡して数える', /TPKasan\.lossOf\(TPKasan\.projOf\(src\.kp, ym, today, reqs\), ym, src\.dows, KZ_RATE, s_\(src\.careLevel\)\)/.test(kz) && /careLevel: s_\(list\[i\]\.careLevel\)/.test(TPH), '');
+  t('「今月中に入れると今月も○に戻ります」は出さない', !/今月も○に戻ります/.test(TPH), '');
+  t('週間計画を読む前に曜日と報酬の表を捨てる（読めなかった道で使い回さない）', /function loadDaySet\(\) \{\n  DAYDOW = \{\}; DAYDOWN = \{\}; KZ_RATE = null;/.test(TPH), '');
 
   console.log('\n' + (fail ? '✗ ' + fail + ' 件失敗 / ' : '✓ ') + pass + ' 件合格');
   process.exit(fail ? 1 : 0);
