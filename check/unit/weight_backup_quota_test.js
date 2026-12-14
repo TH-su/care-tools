@@ -1,7 +1,7 @@
 /* 体重管理：端末の保存領域が足りない時、控え（二世代目から）を捨てて本体と一世代目を守る（2026-11-11・自動報告 QuotaExceededError の直し）
    実行: node check/unit/weight_backup_quota_test.js
    守ること:
-     1. 容量が足りる時は今までどおり、本体・一世代目・二世代目を書く
+     1. 容量が足りる時は本体・一世代目を書く（二世代目は 2026-12-14 から書かない・前の版の二世代目は捨てる。試験 storage_reclaim_test.js）
      2. 二世代目が入らない時は二世代目を捨て、記録しない（端末の状態のため）。本体・一世代目は書く
      3. 一世代目が入らない時は二世代目を捨てて書き直す。それでも入らない時だけ1件記録し、本体の保存は続ける
      4. 容量以外の失敗は今までどおり記録する
@@ -28,7 +28,7 @@ function world(cap, opts) {
   };
   const ctx = { localStorage: ls, console: { error() {}, info() {}, warn() {} }, JSON, Date, window: { dispatchEvent() {} }, CustomEvent: function () {},
     LS_KEY: 'wtmgr_v1', LS_BAK: 'wtmgr_v1_bak', LS_BAK2: 'wtmgr_v1_bak2', LS_LAST_SAVE: 'wtmgr_last_save_at',
-    wrNote_: (w, e) => notes.push(w), toast: () => {}, DB: opts.db || { residents: [{ id: 1, name: '架空 一郎' }], records: [] } };
+    wrNote_: (w, e) => notes.push(w), toast: () => {}, _wrBootRecovered: false, DB: opts.db || { residents: [{ id: 1, name: '架空 一郎' }], records: [] } };
   vm.createContext(ctx);
   vm.runInContext('let _lastSaveOk=true, _lastSaveAt=null;\n' + cut('save') + '\nthis.save=save;', ctx);
   return { ctx, store, notes };
@@ -40,7 +40,7 @@ console.log('体重管理：控えの容量');
 {
   const w = world(1e6, { store: { wtmgr_v1: old1, wtmgr_v1_bak: old2 }, db: newDb });
   const ok = w.ctx.save();
-  t('1. 容量が足りる時は本体・一世代目・二世代目を書く', ok && w.store.wtmgr_v1 === JSON.stringify(newDb) && w.store.wtmgr_v1_bak === old1 && w.store.wtmgr_v1_bak2 === old2 && !w.notes.length, w.notes);
+  t('1. 容量が足りる時は本体・一世代目を書き、二世代目は作らない', ok && w.store.wtmgr_v1 === JSON.stringify(newDb) && w.store.wtmgr_v1_bak === old1 && !('wtmgr_v1_bak2' in w.store) && !w.notes.length, w.notes);
 }
 {
   /* 本体＋一世代目は入るが、二世代目まで入らない大きさ */
