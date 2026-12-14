@@ -250,6 +250,26 @@ openDecide(0); OUT.ctx = dlgCtx;`)(C, m, dn, out);
     t('分割勤務: 1つ目を認めないにしても、16:40 から認めた2つ目の実働・日の実働は同じ・1つ目は要確認から外れる',
       bA.length === 2 && bA[1].workMin === bB[1].workMin && dayOf(after, 'sT01', '2026-12-04').workMin === dayOf(m, 'sT01', '2026-12-04').workMin && !C.needsReview(bA[0]) && bA[0].flags.indexOf('early_ng') >= 0, [bA.map((x) => x.workMin), bB.map((x) => x.workMin), bA[0].flags]);
   }
+  /* 法定外休日の確かめの文（代表者の決定 2026-12-15）: 予定の無い日の勤務だけに出し、予定のある日に予定の外の打刻があるだけの日には出さない（反証レビュー） */
+  {
+    const odSrc = fnSrc('openDecide');
+    const openWith = (S, pun) => {
+      const m = month(S, pun, []), out = {};
+      new Function('C', 'M', 'OUT', `var month = M, data = { days: [] }, busy = false, dlgCtx = null; var MISS = { missing_in: 1, missing_out: 1, no_punch: 1 }, DECIDE_REASONS = ['その他'];
+        function isLocked() { return false; } function toast() {} function personOf(s) { return M.people.filter(function (p) { return p.staff.staff_id === s; })[0]; }
+        function esc(s) { return String(s); } function hm() { return ''; } function fm(m) { return String(m); }
+        function schedText() { return ''; } function countText() { return ''; } function flagTags() { return ''; } function rawPunches() { return ''; } function nameOf(s) { return s; } function md(d) { return d; } function wd() { return ''; }
+        function openDlg(t, b, lk) { OUT.body = b; } function addFootBtn() {} function formState() { return ''; }
+        ${odSrc}
+openDecide(0);`)(C, m, out);
+      return out.body || '';
+    };
+    pid = 400;
+    const bNo = openWith(build({}), [P('sT01', 'in', '2026-12-06', '9:00'), P('sT01', 'out', '2026-12-06', '17:00')]);
+    t('決める窓: 予定の無い日の勤務には「法定外休日の勤務」か「シフトの入れ漏れ」かを確かめる文を出す', /nosched-hol/.test(bNo) && /法定外休日の勤務/.test(bNo) && /シフトの入れ漏れ/.test(bNo), bNo.slice(0, 300));
+    const bIn = openWith(build({ sT01: { 6: '9-13' } }), [P('sT01', 'in', '2026-12-06', '8:58'), P('sT01', 'out', '2026-12-06', '13:02'), P('sT01', 'in', '2026-12-06', '17:00'), P('sT01', 'out', '2026-12-06', '19:00')]);
+    t('決める窓: 予定のある日に予定の外の打刻（予定の無い勤務の塊）があるだけの日には、法定外休日の文を出さない', bIn.length > 0 && /ほかの要確認/.test(bIn) && !/nosched-hol/.test(bIn), bIn.slice(0, 300));
+  }
   const se0 = fnSrc('saveEdit');
   t('直す窓: 早出・残業が「まだ決めない」のまま「確認済み」にはさせない（理由の無いまま締められる抜け道を閉じる）',
     /if \(mark === 'checked' && dn\.day_mark !== 'checked'\)/.test(se0) && /が「まだ決めない」のままでは確認済みにできません/.test(se0) && se0.indexOf("undec.length") < se0.indexOf("patch.day_mark = mark"));

@@ -2591,7 +2591,10 @@
         '<label><input type="radio" name="d-om" value="ng"> 認めない（予定の終わりまで数える・理由を残す）</label></div></fieldset>';
     }
     if (other.length) {
-      b += '<fieldset><legend>ほかの要確認</legend><p>' + flagTags(other, false) + '</p>' + (miss ?
+      /* 予定の無い日の勤務＝法定外休日の勤務の見込み（代表者の決定 2026-12-15「法定外休日はまず発生しないため、発生する場合はその旨確認できる状態とせよ」・文は仮置き）。
+         その日の塊に予定のある塊が1つも無い時だけ出す（予定のある日に予定の外の打刻がある時は出さない・反証レビュー） */
+      b += '<fieldset><legend>ほかの要確認</legend><p>' + flagTags(other, false) + '</p>' +
+        (other.indexOf('no_schedule') >= 0 && !d.blocks.some(function (x) { return x.sched; }) ? '<p class="help nosched-hol"><b>この日は予定（シフト）がありません。</b>休みの日に働いた日なら<b>法定外休日の勤務</b>で、実働は全部を残業として数えます（法定休日の勤務は別に数えます）。シフトの入れ漏れなら、シフト作成で直して予定を取り込み直してください。</p>' : '') + (miss ?
         '<p class="help">打刻が欠けているため、ここでは決められません。「打刻・欠勤を直す」で打刻を足すか、欠勤の印を付けてください。</p>' :
         '<div class="row" role="radiogroup" aria-label="ほかの要確認"><label><input type="radio" name="d-ck" value="ok"> 認める（このまま数える・確認済みにする）</label></div>' +
         '<p class="help">数え方を変える時は「打刻・欠勤を直す」で打刻を直してください。</p>') + '</fieldset>';
