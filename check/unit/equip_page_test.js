@@ -1382,6 +1382,54 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     t('共通 DB が指摘の値を断った時は、指摘の欄を確かめる文を出す', /指摘の欄の値を確かめてください/.test(Z.els['d-msg'].textContent + Z.els['e-msg'].textContent), Z.els['d-msg'].textContent);
   }
 
+  group('23. 更新を考える（直近3年の指摘・修繕・費用・50%・同じ指摘3回）と見込みの費用なしの札（2026-12-14 本人指示・試験の今日は 2026-11-03）');
+  {
+    const AS = [
+      { id: 'a1', kind: 'facility', place_key: 'room:101', category: 'aircon', name: '架空エアコン', status: 'active', cycle_months: 6, bought_on: '2026-04-10', price: 20000, rev: 1, extra: {} },
+      { id: 'a2', kind: 'visit', place_key: 'place:p1', category: 'vehicle', name: '架空の車<b>', status: 'active', rev: 1, extra: {} },
+      { id: 'a3', kind: 'facility', place_key: 'room:102', category: 'water', name: '架空給湯器', status: 'active', price: 50000, rev: 1, extra: {} },
+    ];
+    const ins = (id, d) => ({ id, asset_id: 'a2', place_key: 'place:p1', etype: 'inspection', handled_on: d, finding: true, finding_tags: ['wear'], amount: 0, rev: 1, extra: {} });
+    const EV = baseData().events.concat([ins('i1', '2024-01-10'), ins('i2', '2025-01-10'), ins('i3', '2026-01-10')]);
+    const life = (o) => () => Object.assign({ ok: true, file_keep_years: 5, rev: 2, admin: true, life_years: { aircon: { years: 13, basis: '架空' } } }, o || {});
+    const P = await opened({ rpc: { eq_list: okList({ assets: AS, events: EV }), eq_settings_get: life() } });
+    P.ctx.setTab_('plan'); await settle();
+    const h = P.els['p-plan'].innerHTML;
+    t('画面: 「更新を考える」を「更新が近い設備」の前に出す', /<h3 id="yp-rt-h">更新を考える/.test(h) && h.indexOf('id="yp-rt-h"') < h.indexOf('id="yp-renew-h"'), h.slice(0, 400));
+    t('画面: 修繕の費用が見込みの50%を超えた設備（11,000円÷20,000円＝55%）と、同じ指摘3回の設備を並べる', /修繕の費用が見込みの 55%/.test(h) && /同じ指摘（劣化 3回）/.test(h) && /data-act="asset-edit" data-id="a1">架空エアコン<\/button>/.test(h), h);
+    t('画面: 50%以下の設備（記録なし）は並べない', !/架空給湯器/.test(h.slice(h.indexOf('id="yp-rt-h"'), h.indexOf('id="yp-renew-h"'))));
+    t('画面: 設備ごとの数（指摘の数・修繕の回数・費用・見込みの費用）', /data-label="指摘の数" class="num"><div class="v">3件/.test(h) && /data-label="修繕の回数" class="num"><div class="v">1回/.test(h) && /data-label="修繕の費用" class="num"><div class="v">11,000円/.test(h) && /data-label="更新の見込みの費用" class="num"><div class="v"><span class="muted">（入っていません）/.test(h), h);
+    t('★札: 更新の見込みの費用が入っていない設備の数（1台）', /<span class="tag soon" id="yp-rt-nocost">更新の見込みの費用が入っていない設備 1台<\/span>/.test(h), h.match(/yp-rt-h[^]*?<\/h3>/));
+    t('★危険な値（設備の名前）はエスケープして出す', /架空の車&lt;b&gt;/.test(h) && !/架空の車<b>/.test(h));
+    const pr = P.ctx.ypPrintDom_().outerHTML;
+    t('紙: 同じ表を月の表の後に（ボタン・札なし）・見込みの費用なしは ※ の1行', /class="ep-t yp-prt yp-prk"/.test(pr) && pr.indexOf('yp-pt') < pr.indexOf('yp-prk') && /※更新の見込みの費用が入っていない設備 1台/.test(pr) && !/<button/.test(pr) && !/class="tag/.test(pr), pr);
+    t('紙の表は列ごとに幅を決める（理由の欄を広く）', /#e-print \.yp-prk th:nth-child\(8\)\{width:33%\}/.test(HTML) && /#e-print \.yp-prk th:nth-child\(1\)\{width:15%\}/.test(HTML));
+    t('割合の文は部品（rethinkRatioText）を通す（50%を超えた設備に「50%」と出さない）', (HTML.match(/EquipCalc\.rethinkRatioText\(r\)/g) || []).length === 2 && !/'\+r\.ratio\+'%/.test(HTML));
+    P.ctx.onChange_({ target: { getAttribute: (k) => (k === 'data-act-change' ? 'yp-kind' : null), value: 'facility' } });
+    t('事業所で絞る（施設だけ: 車は出ず、札も出さない）', /修繕の費用が見込みの 55%/.test(P.els['p-plan'].innerHTML) && !/架空の車/.test(P.els['p-plan'].innerHTML) && !/yp-rt-nocost/.test(P.els['p-plan'].innerHTML));
+    const O = await opened({ rpc: { eq_list: okList({ assets: AS, events: EV }), eq_settings_get: () => ({ ok: true, file_keep_years: 5, rev: 2, admin: true }) } });
+    O.ctx.setTab_('plan'); await settle();
+    t('★耐用年数が準備中・読めない時も、画面と紙に「更新を考える」を出す', /id="yp-rt-h"/.test(O.els['p-plan'].innerHTML) && /yp-prk/.test(O.ctx.ypPrintDom_().outerHTML));
+    const Q = await opened({ rpc: { eq_list: okList({ assets: [AS[2]], events: [] }), eq_settings_get: life() } });
+    Q.ctx.setTab_('plan'); await settle();
+    t('当たる設備が無い時: 画面は「ありません」・札は出さない・紙は1行だけ', /いま更新を考える設備はありません/.test(Q.els['p-plan'].innerHTML) && !/yp-rt-nocost/.test(Q.els['p-plan'].innerHTML)
+      && /更新を考える設備（直近3年＝2023-11-03〜2026-11-03）：ありません/.test(Q.ctx.ypPrintDom_().outerHTML) && !/yp-prk/.test(Q.ctx.ypPrintDom_().outerHTML));
+    /* 紙は8台まで（残りは「ほか n台」） */
+    const many = Array.from({ length: 10 }, (_, i) => ({ id: 'm' + i, kind: 'facility', place_key: 'room:101', category: 'aircon', name: '架空' + i, status: 'active', price: 100, rev: 1, extra: {} }));
+    const mev = many.map((a, i) => ({ id: 'mr' + i, asset_id: a.id, place_key: 'room:101', etype: 'repair', handled_on: '2026-01-01', amount: 100, rev: 1, extra: {} }));
+    const M = await opened({ rpc: { eq_list: okList({ assets: many, events: mev }), eq_settings_get: life() } });
+    M.ctx.setTab_('plan'); await settle();
+    const mp = M.ctx.ypPrintDom_().outerHTML;
+    t('紙は8台まで・残りは「ほか 2台」・画面は10台全部', (mp.slice(mp.indexOf('yp-prk')).match(/data-label="設備"/g) || []).length === 8 && /ほか 2台/.test(mp)
+      && (M.els['p-plan'].innerHTML.match(/data-act="asset-edit"/g) || []).length >= 10, mp.slice(mp.indexOf('yp-prk'), mp.indexOf('yp-prk') + 300));
+    P.ctx.openCard_('a1');
+    const dl = P.els['e-dlg'].innerHTML;
+    t('設備の窓: 「直近3年」に指摘・修繕の回数と費用・見込みの費用の割合と「更新を考える」の札', /<dt>直近3年<\/dt><dd>指摘 0件・修繕 1回 11,000円（更新の見込みの費用の 55%） <span class="tag soon">更新を考える<\/span><\/dd>/.test(dl), dl.match(/直近3年[^]*?<\/dd>/));
+    { const seen = {}, dup = []; (HTML.match(/\bfunction ([A-Za-z0-9_$]+)\s*\(/g) || []).forEach((x) => { const n = x.replace(/^function\s+|\s*\($/g, ''); if (seen[n]) dup.push(n); seen[n] = 1; });
+      t('★同じ名前の関数を2つ書かない（後の方が前の方を黙って上書きする・2026-12-14 に添付を消す窓の理由の文が壊れかけた）', dup.length === 0, dup); }
+    t('数え方は部品（EquipCalc.rethinkList）だけで、画面は数えない', /EquipCalc\.rethinkList\(data\.assets,data\.events,today_\(\)\)/.test(HTML) && !/repairSum\s*\+=/.test(HTML) && !/\*\s*2\s*>\s*r\.cost/.test(HTML));
+  }
+
   say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
   process.exit(fail ? 1 : 0);
 })().catch((e) => { say('  ✗ 試験が途中で止まりました: ' + (e && e.stack || e)); process.exit(1); });

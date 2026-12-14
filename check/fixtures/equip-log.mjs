@@ -70,6 +70,11 @@ export function seed() {
       { id: 'e-4', tenant_id: T, asset_id: 'a-2', place_key: 'room:201', etype: 'repair', found_on: '2025-09-12', handled_on: '2025-09-15', amount: 0, vendor_id: null, body: '見本の手すりのゆるみを締めた', next_due: null, cancelled_at: null, extra: {}, rev: 1, created_at: '2025-09-15T10:00:00+09:00' },
       { id: 'e-5', tenant_id: T, asset_id: null, place_key: 'room:102', etype: 'cleaning', handled_on: '2025-11-05', amount: 3300, vendor_id: 'v-1', body: '見本の換気扇の清掃', next_due: null, cancelled_at: null, extra: {}, rev: 1, created_at: '2025-11-05T10:00:00+09:00' },
       { id: 'e-6', tenant_id: T, asset_id: 'a-1', place_key: 'room:101', etype: 'inspection', handled_on: '2025-07-01', amount: 2200, vendor_id: 'v-1', body: '見本の取り消した点検', next_due: null, cancelled_at: '2025-07-02T10:00:00+09:00', extra: {}, rev: 1, created_at: '2025-07-01T10:00:00+09:00' },
+      /* 更新を考える（2026-12-14 本人指示）の材料: 見本エアコンは直近3年の修理・交換の合計 46,500円が購入金額 88,000円の50%を超える。
+         見本の軽自動車（購入金額なし）は同じ指摘「要修理」が3回（e-2 と合わせて） */
+      { id: 'e-7', tenant_id: T, asset_id: 'a-1', place_key: 'room:101', etype: 'replace', handled_on: '2024-05-10', amount: 30000, vendor_id: 'v-1', body: '見本の部品の交換', next_due: null, cancelled_at: null, extra: {}, rev: 1, created_at: '2024-05-10T10:00:00+09:00' },
+      { id: 'e-8', tenant_id: T, asset_id: 'a-3', place_key: 'place:p-1', etype: 'inspection', handled_on: '2024-10-10', amount: 22000, vendor_id: 'v-2', body: '見本の法定点検', next_due: null, finding: true, finding_tags: ['repair'], finding_note: '', fix_due: null, fixed_on: '2024-11-01', cancelled_at: null, extra: {}, rev: 1, created_at: '2024-10-10T10:00:00+09:00' },
+      { id: 'e-9', tenant_id: T, asset_id: 'a-3', place_key: 'place:p-1', etype: 'inspection', handled_on: '2023-10-10', amount: 22000, vendor_id: 'v-2', body: '見本の法定点検', next_due: null, finding: true, finding_tags: ['repair', 'wear'], finding_note: '', fix_due: null, fixed_on: '2023-11-01', cancelled_at: null, extra: {}, rev: 1, created_at: '2023-10-10T10:00:00+09:00' },
     ],
     vendors: [
       { id: 'v-1', tenant_id: T, name: '見本設備サービス', field: '空調', phone: '000-0000-0001', contact: '見本 担当', note: '', disabled: false, rev: 1 },

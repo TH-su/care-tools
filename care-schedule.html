@@ -2,12 +2,12 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-j6Y2V3wxR4rO0+sfcKZFH95S2taJ8JO8Gg8Pw/oBPx8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-RRxYf7BLL7+epKIcAymuuqru4szFKOAMB3fYkzLL00w='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
-<link rel="preload" as="script" href="su-res-read.js?v=2026-12-13">
+<link rel="preload" as="script" href="su-res-read.js?v=2026-12-14">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-13">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
@@ -1859,7 +1859,7 @@ select.inp { cursor: pointer; }
 <script src="su-errors.js?v=2026-11-21"></script>
 <script src="su-devcfg.js?v=2026-12-06.2"></script>
 <script src="su-gas-auth.js?v=2026-11-17"></script>
-<script src="su-res-read.js?v=2026-12-13"></script>
+<script src="su-res-read.js?v=2026-12-14"></script>
 <!-- 止めて知らせる窓（alert・confirm）の代わりに画面の中の窓を出す共通部品（2026-11-12 代表者の決定）。画面のスクリプトより前に置く -->
 <script src="su-dialog.js?v=2026-11-14.2"></script>
 <script>
@@ -4402,6 +4402,43 @@ function csRestoreResidentsIfLost() {
  * ws が書く 'care_schedule_v2_backup_ws'(末尾 'ws'=非数値) や末尾が parseInt 不能なキーは NaN で対象外＝安全側。
  * 剪定対象: _backup_<ts>（自動生成の復旧退避）／_PRE_RESTORE_<ts>（過去の手動復旧退避・自動生成されない）。
  * _backup_before_notes_clear は移行フラグ care_notes_cleared_v1 が立っている時のみ削除（冪等）。 */
+/* 日付つきの一回限りの退避の剪定（2026-12-14・同じサイトの保存領域の不足の直し）。
+ * 2026-07〜08 の復旧の作業で手で作った退避（本体の全量の写し・1件が約0.2MB）が、どのコードも読まないまま残り、
+ * 実機で合わせて約0.9MB を使っていた。名前が下の形に一字一句合い、名前の日付から90日を過ぎた物だけを消す。
+ * 本体（LS_KEY）が読めない時は何も消さない（手掛かりになりうるため）。未送信の印・世代の控え（cs_backup_gens_v1）・
+ * ワークスケジュールの控え（_backup_ws・_gens_ws）・数字の時刻の退避（_backup_<時刻>）は形が違うので当たらない。 */
+const CS_ORPHAN_BACKUP_RE_ = [
+  /^care_schedule_v2_bak_(\d{8})_[a-z]+$/,
+  /^care_schedule_v2_prefloor_backup_(\d{8})$/,
+  /^cs_undo_(?:bath|delete)_(\d{8})$/,
+  /^cs_watch_(?:base|log)_(\d{8})$/
+];
+const CS_ORPHAN_BACKUP_DAYS_ = 90;
+function pruneCareOrphanBackups_(nowMs) {
+  try {
+    const now = typeof nowMs === 'number' ? nowMs : Date.now();
+    const cutoff = now - CS_ORPHAN_BACKUP_DAYS_ * 24 * 3600 * 1000;
+    const hit = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k) continue;
+      for (let j = 0; j < CS_ORPHAN_BACKUP_RE_.length; j++) {
+        const m = CS_ORPHAN_BACKUP_RE_[j].exec(k);
+        if (!m) continue;
+        const d = m[1], y = +d.slice(0, 4), mo = +d.slice(4, 6), dd = +d.slice(6, 8);
+        const t = new Date(y, mo - 1, dd).getTime();
+        if (y >= 2000 && mo >= 1 && mo <= 12 && dd >= 1 && dd <= 31 && !isNaN(t) && t < cutoff) hit.push(k);
+        break;
+      }
+    }
+    if (!hit.length) return 0;   /* 当たりが無い普通の起動では本体を読まない（読み込みの重さを足さない） */
+    const db = localStorage.getItem(LS_KEY);
+    if (!db) return 0;
+    try { const p = JSON.parse(db); if (!p || typeof p !== 'object') return 0; } catch (_) { return 0; }
+    hit.forEach(k => { try { localStorage.removeItem(k); } catch (_) { /* 捨ててよい: 消せない時は次の起動でまた試す */ } });
+    return hit.length;
+  } catch (e) { return 0; }
+}
 function pruneCareBackups_() {
   try {
     const cutoff = Date.now() - 7 * 24 * 3600 * 1000;
@@ -4437,6 +4474,7 @@ function pruneCareBackups_() {
       const db = localStorage.getItem(LS_KEY);
       if (fb && db && fb.length > db.length) localStorage.removeItem(CS_FIELD_BASE_KEY);
     } catch (_) {}
+    pruneCareOrphanBackups_();
     // 2026-07-01 の一回限り移行の事前バックアップ: 移行完了フラグが立っている時のみ削除（冪等・毎起動で無害）
     if (localStorage.getItem('care_notes_cleared_v1')) {
       try { localStorage.removeItem(LS_KEY + '_backup_before_notes_clear'); } catch (_) {}
