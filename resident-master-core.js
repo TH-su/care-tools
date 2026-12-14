@@ -544,10 +544,18 @@ function rmProbeLive_(){
   });
   return rmLiveP_;
 }
+/* 端末の控え（localStorage の名簿）だけで一覧を描く。通信はしない。ログインの役割の確かめ（su-app-gate.js）を通った後にだけ呼ばれ、
+   確かめの後の loadData が同じ控えで描き直す（今までは確かめの往復が終わるまで「読み込み中…」のままだった）。描けない時は記録だけ残して確かめを待つ */
+function rmPaintCache_(){
+  try{ paintAdmBar();loadRosterCache();renderRoster(); }
+  catch(e){ try{ rmNote_('控えの名簿の描画', e); }catch(x){ /* 記録の部品が無い時（試験の箱）は何もしない */ } return; }
+  try{ if(window.SUPerf) SUPerf.ready(); }catch(e){ /* 記録できなくても止めない */ }
+}
 /* 接続先の無い事務所PCは、確かめ終わってから fn を進める（確かめている間は一覧の「読み込み中…」のまま。現場の端末は確かめない） */
 function rmLiveGate_(fn){
   if(CFG.url||rmLiveTried_||getDeviceRole()==='field'){ fn(); return; }
   setSync('同期中…');
+  rmPaintCache_();   /* 確かめを待つ間に、この端末の控えの名簿を先に出す（2026-12-14 本人指示「読み込みの遅さを直す」・確かめの後の loadData も同じ控えを描き直す） */
   rmProbeLive_().then(function(){ if(getDeviceRole()==='field') return; fn(); });
 }
 /* 読み取りだけ1回やり直す。★書き込みは絶対に再試行しない（同じ保存が2回通り、

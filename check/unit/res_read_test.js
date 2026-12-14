@@ -447,6 +447,34 @@ const SHEET = [
     for (let i = 0; i < 10; i++) await tick();
     t('写しきれなかった残り（more）があれば続けて送る', a.sent.length === 2, a.sent.length);
   }
+  /* 読むだけの操作（2026-12-14・本人指示「読み込みの遅さを直す」）: 保存の口を通っても写し返しを送らない。書く操作は今までどおり送る */
+  for (const body of [{ action: 'medCand', op: 'list', since: '2026-11-01' }, { action: 'medCand', op: 'yjAudit', countOnly: true }, { action: 'medCand', op: 'ping' },
+                      { action: 'medCand', op: 'yjLog', id: 'r1' }, { action: 'meeting', op: 'list', id: 'r1' }, { action: 'meeting', op: 'summary' }, { action: 'getMedDict' }]) {
+    const { R: R2 } = load({ flags: { supabase: { master_live: true } } });
+    const a = authM({ mode: 'live', reply: { ok: true, rows: [] } });
+    await R2.write(Object.assign({ token: 'x' }, body), gasFn, { screen: 'resident-master', parse: 'raw' }, a.io);
+    for (let i = 0; i < 5; i++) await tick();
+    t('読むだけの操作（' + body.action + (body.op ? ':' + body.op : '') + '）の後は写し返しを送らない', a.sent.length === 0, a.sent.length);
+  }
+  for (const body of [{ action: 'medCand', op: 'decide', id: 'r1' }, { action: 'medCand', op: 'apply', id: 'r1' }, { action: 'medCand', op: 'yjReview', id: 'r1' },
+                      { action: 'meeting', op: 'save', id: 'r1' }, { action: 'meeting', op: 'importRows', dry: true }, { action: 'setMedDict' }, { action: 'medCand', op: 'zzz' }]) {
+    const { R: R2 } = load({ flags: { supabase: { master_live: true } } });
+    const a = authM({ mode: 'live', reply: { ok: true } });
+    await R2.write(Object.assign({ token: 'x' }, body), gasFn, { screen: 'resident-master', parse: 'raw' }, a.io);
+    for (let i = 0; i < 5; i++) await tick();
+    t('書く操作・一覧に無い操作（' + body.action + (body.op ? ':' + body.op : '') + '）の後は今までどおり写し返しを1回送る', a.sent.length === 1, a.sent.length);
+  }
+  {
+    const { R: R2 } = load({ flags: { supabase: { master_live: true } } });
+    let open; const gate = new Promise(r => { open = r; });
+    const a = authM({ mode: 'live', reply: { ok: true, rows: [] }, gate });
+    await R2.write({ action: 'setState', id: 'r1', token: 'x' }, gasFn, { screen: 'resident-master', parse: 'json' }, a.io);
+    await R2.write({ action: 'medCand', op: 'list', token: 'x' }, gasFn, { screen: 'resident-master', parse: 'raw' }, a.io);
+    await R2.write({ action: 'medCand', op: 'yjAudit', countOnly: true, token: 'x' }, gasFn, { screen: 'resident-master', parse: 'raw' }, a.io);
+    open();
+    for (let i = 0; i < 10; i++) await tick();
+    t('写し返しを送っている間に読むだけの操作が来ても、もう1回（mirrorAgain）を足さない', a.sent.length === 1, a.sent.length);
+  }
 
   console.log('I 名簿だけを読む画面の入口（officeOnly）');
   {
@@ -691,7 +719,7 @@ const SHEET = [
     }
     /* L-b 入居者マスタ: 起動・同期設定の保存の後は、接続先の無い事務所PCだけ確かめてから進む */
     {
-      const code = [line(RM, 'var RM_LIVE='), grab(RM, 'rmOn_'), grab(RM, 'rmProbeLive_'), grab(RM, 'rmLiveGate_')].join('\n');
+      const code = [line(RM, 'var RM_LIVE='), grab(RM, 'rmOn_'), grab(RM, 'rmProbeLive_'), grab(RM, 'rmLiveGate_'), grab(RM, 'rmPaintCache_')].join('\n');   // rmPaintCache_ は 2026-12-14 に rmLiveGate_ が呼ぶようになった（箱に描く関数が無い時は何もしない）
       const mk = (url, role, res, flip) => {
         const c = { n: 0, fn: 0, sync: [] };
         const box = { CFG: { url, token: '' }, Promise, setTimeout, role,
@@ -713,6 +741,38 @@ const SHEET = [
       t('L 入居者マスタ 起動: 使えない時も進む（今までどおり「未接続」で止まる側へ）', r.L.c.fn === 1 && r.L.box.RM_LIVE === false);
       r = await run('', 'office', true, true);
       t('L 入居者マスタ 起動: 確かめている間に現場の端末へ変わったら進まない', r.L.c.fn === 0);
+      /* 2026-12-14（本人指示「読み込みの遅さを直す」）: 確かめを待つ間に、端末の控えの名簿だけを先に描く（通信はしない）。接続先がある端末・現場の端末は今までどおり描き足さない */
+      {
+        const code2 = code;
+        const mk2 = (url, role, res) => {
+          const c = { n: 0, fn: 0, paint: [], ready: 0, order: [] };
+          let done; const wait = new Promise(r => { done = r; });
+          const box = { CFG: { url, token: '' }, Promise, setTimeout, role,
+            window: { SUResRead: { liveReady: () => { c.n++; c.order.push('probe'); return wait.then(() => res); } } },
+            SUPerf: { ready() { c.ready++; } },
+            setSync(m) { c.order.push('sync:' + m); },
+            paintAdmBar() { c.paint.push('adm'); }, loadRosterCache() { c.paint.push('cache'); }, renderRoster() { c.paint.push('render'); c.order.push('render'); } };
+          box.window.SUPerf = box.SUPerf;
+          vm.createContext(box); vm.runInContext(code2 + '\nfunction getDeviceRole(){ return role; }', box);
+          return { box, c, done };
+        };
+        let L = mk2('', 'office', true);
+        L.box.rmLiveGate_(() => { L.c.fn++; });
+        const before = { paint: L.c.paint.join(','), fn: L.c.fn, ready: L.c.ready };
+        L.done(); await settle();
+        t('L 入居者マスタ 起動: 接続先の無い事務所PCは、確かめの答えを待つ間に控えの名簿を先に描く（控え→描く・使えるようになった印）', before.paint === 'adm,cache,render' && before.fn === 0 && before.ready === 1 && L.c.fn === 1, before);
+        t('L 入居者マスタ 起動: 先に描くのは「同期中…」の後・確かめを始める前（確かめの答えは待たない）', L.c.order.indexOf('sync:同期中…') < L.c.order.indexOf('render') && L.c.order.indexOf('render') < L.c.order.indexOf('probe'), L.c.order);
+        L = mk2('https://example.invalid/exec', 'office', true);
+        L.box.rmLiveGate_(() => { L.c.fn++; });
+        t('L 入居者マスタ 起動: 接続先がある端末は先に描き足さない（loadData が描く・今までどおり）', L.c.paint.length === 0 && L.c.fn === 1);
+        L = mk2('', 'field', true);
+        L.box.rmLiveGate_(() => { L.c.fn++; });
+        t('L 入居者マスタ 起動: 現場の端末は先に描き足さない（今までどおり）', L.c.paint.length === 0);
+        const bx = { CFG: { url: '', token: '' }, Promise, setTimeout, window: {}, paintAdmBar() { throw new Error('x'); } };
+        vm.createContext(bx); vm.runInContext(grab(RM, 'rmPaintCache_'), bx);
+        let thrown = false; try { bx.rmPaintCache_(); } catch (e) { thrown = true; }
+        t('L 入居者マスタ 起動: 控えを描けない時も例外を外に出さない（確かめは続ける）', !thrown);
+      }
     }
     /* L-c デイ利用日（入居者マスタとフェイスシートで同じ文面）: 週間計画の接続先の無い端末は新しい保存先から読めた時だけ使い、Google へ送らない */
     {

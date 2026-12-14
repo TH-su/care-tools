@@ -617,6 +617,20 @@
   /* 本番の健康（統合 0088）: 新しい保存先（res-write）への保存の失敗だけを、理由で数える（su-health.js が無ければ何もしない）。
      受け口の断りは印（code）のあるものだけ数える（入居者マスタの GAS と同じ処理が返す競合などの断りは数えない）。答え・投げ方は変えない */
   function health(info) { try { if (root.SUHealth) root.SUHealth.fail('res', info); } catch (e) { /* 数えられなくても止めない */ } }
+  /* 保存の口（res-write）を通るが、入居者マスタの中身を変えない読むだけの操作（2026-12-14・本人指示「読み込みの遅さを直す」）。
+   * 入居者マスタを開くと、薬の変更候補の一覧（medCand:list）と薬情の見直しの件数（medCand:yjAudit）がこの口を通り、そのたびに
+   * Google への写し返し（resMirror）を追加で送っていた（開いた時の追いつきの1回とは別に、もう1〜2回）。写し返しは Google で1本ずつしか
+   * 走らない（ほかの写し返し・保存を待たせる）ので、書いていない時は送らない。受け口は中身が変わらない時は何も書かない（res-write の changes）。
+   * 職員マスタの写し返し（su-stf.js の WRITE_ACTIONS）と同じ考え方。ここに無い操作は今までどおり送る（迷ったら送る側） */
+  var READ_ONLY_OPS = { 'getMedDict': 1, 'medCand:ping': 1, 'medCand:list': 1, 'medCand:yjLog': 1, 'medCand:yjAudit': 1,
+                        'meeting:ping': 1, 'meeting:list': 1, 'meeting:summary': 1 };
+  function readOnlyOp(body) {
+    try {
+      var a = String(body.action);
+      var k = (a === 'medCand' || a === 'meeting') ? a + ':' + String(body.op || '') : a;
+      return READ_ONLY_OPS[k] === 1;
+    } catch (e) { return false; }
+  }
   function write(body, gasFn, opts, io) {
     try {
       if (!body || typeof body.action !== 'string' || !switchOn()) return gasFn(body);
@@ -629,7 +643,7 @@
       return postWrite(body, io).then(function (d) {
         if (d && typeof d === 'object' && d.error && typeof d.code === 'string') health({ code: d.code });
         var out = parseAs(d, opts && opts.parse);
-        mirrorSoon(io);   // 保存できたら、Google へ写し返す（待たない・失敗しても保存の結果は変えない）
+        if (!readOnlyOp(body)) mirrorSoon(io);   // 保存できたら、Google へ写し返す（待たない・失敗しても保存の結果は変えない）。読むだけの操作の後は送らない（下の READ_ONLY_OPS）
         return out;
       }, function (e) {
         var c = String(e && e.code || '');
