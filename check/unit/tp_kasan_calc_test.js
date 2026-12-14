@@ -7,6 +7,9 @@
      D メニューの札の文字「加算の要件×n」（鍵の無い前の控えは今までどおり・形が違えば出さない）
      E 画面は要件・氏名を textContent で出し、端末に残すのは見ていた月だけ。メニューの控えには人数だけ
      F 施設情報を貼る前の確かめ（facility-secret-check）も同じ読み方で崩れを止める
+     G 算定できない見込みの単位・金額は、週間計画の事業所情報（報酬の表）の単位・単価から数え、コードに値を書かない。
+       数えるのは×だけ。次の月に戻す期限は judge で確かめ、期限どおりに入れれば次の月は○になる。
+       メニューの「今月このままだと失う額」は管理者・今月の控え・月の1〜7日の時だけ（2026-12-14 本人指示）
    ★日付・氏名・番号はすべて架空。 */
 'use strict';
 const fs = require('fs');
@@ -176,6 +179,84 @@ const ST = (res) => K.IDS.map((id) => res[id].st).join(',');
   t('null も止める', has(withTk(null), /^trainingKasan/), withTk(null).errors);
   const future = clone(SAMPLE.trainingKasan); future.items.plan.checkedOn = '2999-01-01';
   t('確かめた日が先の日付の要件は止める（画面と同じく今日で見る）', has(withTk(future), /trainingKasan\.items\.plan/), withTk(future).errors);
+
+  console.log('\n— G. 算定できない見込みと次の月に戻す期限 —');
+  const SRC_CALC = fs.readFileSync(path.join(ROOT, 'tp-kasan-calc.js'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  t('計算の部品に加算の単位・地域区分の単価の値を書いていない（56・76・20・10.27・10.00 など）', !/[^\w.](56|76|10\.27|10\.00|10\.84|11\.40|11\.8)[^\w.]/.test(SRC_CALC), '');
+  /* 架空の報酬の表（実在の値と違う値で、表から読んでいることを確かめる） */
+  const DATA = { office: { unitPrice: 10.5, daycareAddons: { indvTraining: 30, nursingKasan: 10 } }, rateMaster: { unitPrice: 11 } };
+  const RATE = K.rateOf(DATA, null);
+  t('単位・単価・処遇改善の率を事業所情報から読む', RATE.ok && RATE.units === 30 && RATE.price === 10.5 && RATE.kaizen === 10, RATE);
+  t('事業所情報に単価が無ければ報酬マスタ、無ければ施設情報の既定', K.rateOf({ office: { daycareAddons: { indvTraining: 30 } }, rateMaster: { unitPrice: 11 } }).price === 11 &&
+    K.rateOf({ office: { daycareAddons: { indvTraining: 30 } } }, 9.5).price === 9.5, '');
+  t('単価がどこにも無い時は出さない（既定の値で埋めない）', K.rateOf({ office: { daycareAddons: { indvTraining: 30 } } }, null).ok === false, '');
+  t('加算が「なし」（0）・単位の形が違う・処遇改善の率が崩れている時は出さない', K.rateOf({ office: { unitPrice: 10, daycareAddons: { indvTraining: 0 } } }).ok === false &&
+    K.rateOf({ office: { unitPrice: 10, daycareAddons: { indvTraining: '30' } } }).ok === false &&
+    K.rateOf({ office: { unitPrice: 10, daycareAddons: { indvTraining: 30, nursingKasan: 'x' } } }).ok === false &&
+    K.rateOf(null).ok === false && K.rateOf({}).ok === false, '');
+  t('処遇改善の率を書いていなければ 0', K.rateOf({ office: { unitPrice: 10, daycareAddons: { indvTraining: 30 } } }).kaizen === 0, '');
+  const EVS = [{ serviceType: 'daycare', dayOfWeek: 0, startTime: '09:30', endTime: '15:30' }, { serviceType: 'daycare', dayOfWeek: 0, startTime: '16:00', endTime: '17:00' },
+    { serviceType: 'daycare', dayOfWeek: 4, startTime: '09:30', endTime: '15:30' }, { serviceType: 'daycare', dayOfWeek: 2, startTime: '10:00', endTime: '09:00' },
+    { serviceType: 'visit', dayOfWeek: 1, startTime: '09:00', endTime: '09:30' }, { serviceType: 'daycare', dayOfWeek: 7, startTime: '09:00', endTime: '10:00' }];
+  t('通所の曜日はデイの予定だけ・時刻の崩れた予定と曜日の外の値は数えない・同じ曜日は1つ', J(K.dowsOf(EVS)) === J([0, 4]), K.dowsOf(EVS));
+  const MWF = [0, 2, 4];
+  t('2026年12月の月・水・金は13日、12/11からは9日', K.useDays('2026-12', MWF) === 13 && K.useDays('2026-12', MWF, '2026-12-11') === 9, [K.useDays('2026-12', MWF), K.useDays('2026-12', MWF, '2026-12-11')]);
+  const KP_OVER = [['2026-08-01', '2026-12-10', '2026-07-30', '2026-08-01', 1]];   /* 見直しの期限 12/10 を過ぎた方 */
+  const cOver = K.judge(KP_OVER, '2026-12', '2026-12-14', REQS);
+  t('見直しの期限を過ぎた×は期限の翌日から', cOver.review.st === 'ng' && cOver.review.from === '2026-12-11', cOver.review);
+  const L1 = K.lossOf(cOver, '2026-12', MWF, RATE);
+  /* 30単位×9日＝270・処遇改善 270×10%＝27・計297単位×10.5円＝3118.5 → 3118円（円未満切り捨て） */
+  t('単位×日数＋処遇改善の単位、金額は単価を掛けて円未満切り捨て', L1 && L1.ok && L1.days === 9 && L1.units === 270 && L1.kaizenUnits === 27 && L1.total === 297 && L1.yen === 3118 && L1.from === '2026-12-11', L1);
+  const cNoPlan = K.judge([], '2026-12', '2026-12-14', REQS);
+  const L2 = K.lossOf(cNoPlan, '2026-12', MWF, RATE);
+  t('計画の無い方の今月は月の初日から全部（このままの見込み＝先の日も数える）', L2.ok && L2.days === 13 && L2.from === '2026-12-01', L2);
+  t('×の無い月は数えない（null）', K.lossOf(K.judge([['2026-11-01', '2027-02-01', '2026-10-30', '2026-11-01', 1]], '2026-12', '2026-12-14', REQS), '2026-12', MWF, RATE) === null, '');
+  const cPend = K.judge([['2026-12-05', '2027-03-05', '2026-12-03', '', 0]], '2026-12', '2026-12-14', REQS);
+  t('記録待ち（△）は金額にしない', cPend.consent.st === 'pend' && K.lossOf(cPend, '2026-12', MWF, RATE) === null, cPend.consent);
+  t('未確認・作り直し待ちは金額にしない', K.lossOf(K.judge([], '2026-12', '2026-12-14', K.reqsOf(null, TODAY)), '2026-12', MWF, RATE) === null &&
+    K.lossOf(K.judge(undefined, '2026-12', '2026-12-14', REQS), '2026-12', MWF, RATE) === null, '');
+  t('報酬の表が読めない・曜日が分からない時は数えられないと返す', K.lossOf(cOver, '2026-12', MWF, { ok: false, why: 'x' }).ok === false && K.lossOf(cOver, '2026-12', null, RATE).ok === false && K.lossOf(cOver, '2026-12', [], RATE).ok === false, '');
+  const R1 = K.restoreBy(KP_OVER, '2026-12', [0], '2026-12-14', REQS);
+  /* 2027年1月の最初の月曜は 1/4 → 評価の日（居宅訪問と計画の見直し）1/1・同意の日 1/4 */
+  t('見直しの×は、評価の日を次の月の1日・同意の日を次の月の最初の利用日で出す', R1 && !R1.ok && R1.nextYm === '2027-01' && R1.consentBy === '2027-01-04' && R1.evalBy === '2027-01-01' && R1.firstKnown && !R1.past, R1);
+  const fixed = KP_OVER.concat([[R1.evalBy, '2027-04-03', R1.evalBy, R1.consentBy, 1]]);
+  const jf = K.judge(fixed, '2027-01', '2027-01-31', REQS);
+  t('期限どおりに評価・計画・同意を入れれば次の月は○（judge で確かめる）', jf.plan.st === 'ok' && jf.review.st === 'ok' && jf.consent.st === 'ok', ST(jf));
+  const late = KP_OVER.concat([['2027-01-02', '2027-04-02', '2027-01-02', R1.consentBy, 1]]);
+  t('評価と計画の見直しが期限の翌日（1/2）だと次の月は×のまま', K.judge(late, '2027-01', '2027-01-31', REQS).review.st === 'ng', ST(K.judge(late, '2027-01', '2027-01-31', REQS)));
+  const kpCons = [['2026-11-02', '2027-02-02', '2026-10-30', '', 0]];
+  const R2 = K.restoreBy(kpCons, '2026-12', MWF, '2026-12-14', REQS);
+  t('説明と同意だけの×は評価の日を出さない', R2 && !R2.ok && R2.evalBy === '' && R2.consentBy === '2027-01-01', R2);
+  const kpCons2 = [['2026-11-02', '2027-02-02', '2026-10-30', R2.consentBy, 1]];
+  t('同意の日を期限に入れれば次の月は○', ST(K.judge(kpCons2, '2027-01', '2027-01-31', REQS)) === 'ok,ok,ok,na', ST(K.judge(kpCons2, '2027-01', '2027-01-31', REQS)));
+  const kpDone = KP_OVER.concat([['2026-12-12', '2027-03-12', '2026-12-10', '2026-12-12', 1]]);
+  const R3 = K.restoreBy(kpDone, '2026-12', MWF, '2026-12-14', REQS);
+  t('今の記録で次の月が○なら期限を出さない（ok）', R3 && R3.ok === true && K.judge(kpDone, '2026-12', '2026-12-14', REQS).review.st === 'ng', R3);
+  t('過ぎた月の次の月の期限は past', K.restoreBy(kpCons, '2026-10', MWF, '2026-12-14', REQS).past === true, K.restoreBy(kpCons, '2026-10', MWF, '2026-12-14', REQS));
+  t('曜日が分からない時は次の月の1日', K.restoreBy(KP_OVER, '2026-12', null, '2026-12-14', REQS).consentBy === '2027-01-01' && K.restoreBy(KP_OVER, '2026-12', null, '2026-12-14', REQS).firstKnown === false, '');
+  t('作り直し待ちの方は期限を出さない（null）', K.restoreBy(undefined, '2026-12', MWF, '2026-12-14', REQS) === null, '');
+  const MR = [{ masterId: 'R9101', name: '架空 一郎', kp: KP_OVER, dows: MWF }, { masterId: 'R9102', name: '架空 二郎', kp: [], dows: [0] },
+    { masterId: 'R9103', name: '架空 三郎', kp: [['2026-11-01', '2027-02-01', '2026-10-30', '2026-11-01', 1]], dows: MWF }];
+  /* 一郎 3118円・二郎 30×4日（12月の月曜）＝120＋12＝132単位×10.5＝1386円 → 4504円 */
+  t('今月このままだと失う額は×の方の合計', K.menuLoss(MR, '2026-12-14', REQS, RATE) === 4504, K.menuLoss(MR, '2026-12-14', REQS, RATE));
+  t('×の方の曜日が1人でも分からない・報酬の表が読めない・数えられない日は出さない（null）',
+    K.menuLoss(MR.map((r, i) => i === 1 ? Object.assign({}, r, { dows: null }) : r), '2026-12-14', REQS, RATE) === null &&
+    K.menuLoss(MR, '2026-12-14', REQS, { ok: false }) === null && K.menuLoss(MR, '2026-12-14', K.reqsOf(null, TODAY), RATE) === null, '');
+  t('×の方がいなければ 0', K.menuLoss([MR[2]], '2026-12-14', REQS, RATE) === 0, '');
+
+  const b3 = { v: 1, at: '2026-12-03', overdue: 0, warn: 0, none: 0, kx: 2, ky: 4504 };
+  t('管理者・今月の控え・月の1〜7日なら「今月このままだと失う額 約n円」', box.dueText(J(b3), '2026-12-05', 'admin') === '加算の要件×2・今月このままだと失う額 約4,504円（12/3時点）', box.dueText(J(b3), '2026-12-05', 'admin'));
+  t('管理者でない時は額を出さない（人数は出す）', box.dueText(J(b3), '2026-12-05', 'office') === '加算の要件×2（12/3時点）' && box.dueText(J(b3), '2026-12-05', '') === '加算の要件×2（12/3時点）', '');
+  t('月の8日からは額を出さない', box.dueText(J(b3), '2026-12-08', 'admin') === '加算の要件×2（12/3時点）', box.dueText(J(b3), '2026-12-08', 'admin'));
+  t('先月に数えた額を今月と出さない', box.dueText(J(Object.assign({}, b3, { at: '2026-11-30' })), '2026-12-02', 'admin') === '加算の要件×2（11/30時点）', box.dueText(J(Object.assign({}, b3, { at: '2026-11-30' })), '2026-12-02', 'admin'));
+  t('0円は出さない', box.dueText(J(Object.assign({}, b3, { ky: 0 })), '2026-12-05', 'admin') === '加算の要件×2（12/3時点）', '');
+  t('ky の形が違う・kx の無い ky は全部出さない', box.dueText(J(Object.assign({}, b3, { ky: '4504' })), '2026-12-05', 'admin') === '' &&
+    box.dueText(J(Object.assign({}, b3, { ky: 1.5 })), '2026-12-05', 'admin') === '' && box.dueText(J(Object.assign({}, b3, { ky: -1 })), '2026-12-05', 'admin') === '' &&
+    box.dueText(J({ v: 1, at: '2026-12-03', overdue: 1, warn: 0, none: 0, ky: 10 }), '2026-12-05', 'admin') === '', '');
+
+  t('画面は報酬の表を週間計画の読み込み（j.data）から rateOf で読み、メモリだけに置く', /KZ_RATE = window\.TPKasan \? TPKasan\.rateOf\(j\.data, kasanBasePrice\(\)\) : null;/.test(TPH) && !/localStorage[^\n]*(KZ_RATE|DAYDOW|ky)/.test(TPH), '');
+  t('メニューの控えへ額（ky）を足すのは数えられた時だけ', /if \(typeof ky === 'number'\) sum\.ky = ky;/.test(kz) && /TPKasan\.menuLoss\(rows, today, reqs, KZ_RATE\)/.test(kz), '');
+  t('×の方の行の下に見込みと期限を出す（textContent・参考値の注記つき）', /function kasanLossEl\(/.test(kz) && /TPKasan\.restoreBy\(src\.kp, ym, src\.dows, today, reqs\)/.test(kz) && /id="kzLossNote" hidden>[^<]*請求根拠ではありません/.test(TPH), '');
 
   console.log('\n' + (fail ? '✗ ' + fail + ' 件失敗 / ' : '✓ ') + pass + ' 件合格');
   process.exit(fail ? 1 : 0);
