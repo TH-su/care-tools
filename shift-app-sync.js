@@ -2,13 +2,13 @@
  * （「['symbols']」を、その部品より前に読み終えているはずの部品の名前の並びに置き換える）。
  * 画面のスクリプトは機能ごとの部品（記号・同期・印刷・勤務表）に分かれ、1本ずつ別に動く。前の部品が読めなかった・途中で止まったまま
  * 次の部品が動くと、保存・同期の守り（editlock・synccore）抜きで画面が動きうるので、前の部品が最後まで動いた印がそろわない時は
- * 画面の上に職員向けの1文を出し、ここで止める（保存・同期は始めない）。印は組み立ての印（build.sh の BUILD_ID・"8e8ce4feba41" を置き換える）で、
+ * 画面の上に職員向けの1文を出し、ここで止める（保存・同期は始めない）。印は組み立ての印（build.sh の BUILD_ID・"b87af9e55192" を置き換える）で、
  * 違う組み立ての部品（古い控えとの混ざり）もそろっていないとみなす。そろっていれば何もしない。 */
 (function () {
   var need = ['symbols'];
   var have = window.ShiftAppParts || {};
   for (var i = 0; i < need.length; i++) {
-    if (have[need[i]] === '8e8ce4feba41') continue;
+    if (have[need[i]] === 'b87af9e55192') continue;
     var MSG = '画面の部品を読み込めませんでした。通信状況を確かめてから、ページを読み込み直してください。';
     try {
       if (!document.getElementById('shiftParseMissing') && !document.getElementById('shiftPartsMissing')) {
@@ -1021,6 +1021,8 @@
 
   /* このアプリ自身のキー(shiftapp:v1:*)のみ圧縮。共有キー(su_sync_common/ws_settings)は
    * 他アプリが平文JSONで読むため圧縮しない＝クロスアプリ互換を維持。 */
+  /* 編集用ドラフトの本体のキー（sched:YYYY-MM:draft:<id>）か */
+  function isDraftBodyKey_(key) { return /^sched:\d{4}-\d{2}:draft:.+$/.test(String(key)); }
   function isOwnKey(key) { return String(key).indexOf(PREFIX) === 0; }
   function encodeVal(key, val) {
     var s = JSON.stringify(val);
@@ -1141,6 +1143,7 @@
        * 先に空きを作ってから _meta を書き戻せる。同期の書き込みではない（何も送らない）ので
        * 閲覧モード・閲覧専用トークンでも実行する。 */
       this.purgeForeignKeys_();
+      this.pruneOldDrafts_();
       this.markLegacyOrigins_();
       /* fromJSONが旧形式のデータ複製を落とすため、ここで一度書き戻すと肥大化した既存_metaが
        * 即座にスリム化され、容量を即時回復できる（圧縮も同時に適用される）。 */
@@ -1198,6 +1201,56 @@
         if (changed) this.saveMeta();
       } catch (e3) {}
       this.lastPurgeCount = removed;
+      return removed;
+    },
+    /* 古い月の編集用ドラフト本体（sched:YYYY-MM:draft:<id>）を端末から片づける（2026-12-14・同じサイトの保存領域の不足の直し）。
+     * 消すのは、今月から3か月より前の月の本体で、サーバーに写しがある（rev を持つ）・未送信の印（dirty）が無い・
+     * 送信待ち（キュー）に無い物だけ。同期先が無い端末では何も消さない（サーバーに写しが無いため）。
+     * 月の本体・希望休・ドラフトの一覧（drafts:YM）・退避した編集（local:*）・_meta の他のキーには触れない。
+     * 消した本体の rev も外すので、その月を開けば月の取得の第2弾（draftBodyKeys_）と maybePullDraftBody_ がサーバーから取り直す。
+     * 何も送らない（端末の中だけ）ので閲覧モードでも行う。例外は投げない。戻り値＝消した件数（lastDraftPruneCount にも残す）。 */
+    pruneOldDrafts_: function (nowMs) {
+      var removed = 0, doomed = [], i, k, rest, mm, ym, cut;
+      try {
+        var cfg = this.getSyncConfig ? this.getSyncConfig() : null;
+        if (!cfg || !cfg.url || !this.meta || !this.meta.revs) { this.lastDraftPruneCount = 0; return 0; }
+        var d = new Date(typeof nowMs === 'number' ? nowMs : Date.now());
+        var y = d.getFullYear(), m = d.getMonth() + 1 - 3;
+        while (m < 1) { m += 12; y--; }
+        cut = y + '-' + (m < 10 ? '0' : '') + m;   /* この月より前を片づける（今月と前の3か月は残す） */
+        var queued = {};
+        var qk = this.queue ? this.queue.keys() : [];
+        for (i = 0; i < qk.length; i++) queued[qk[i]] = 1;
+        var dirty = this.meta.dirty || {};
+        for (i = 0; i < localStorage.length; i++) {
+          k = localStorage.key(i);
+          if (!k || k.indexOf(PREFIX + 'sched:') !== 0) continue;
+          rest = k.slice(PREFIX.length);
+          mm = isDraftBodyKey_(rest) ? /^sched:(\d{4})-(\d{2}):/.exec(rest) : null;
+          if (!mm) continue;
+          ym = mm[1] + '-' + mm[2];
+          if (!(ym < cut)) continue;
+          if (typeof this.meta.revs[rest] !== 'number' || !(this.meta.revs[rest] > 0)) continue;   /* サーバーに写しが無い */
+          if (dirty[rest] || queued[rest] === 1) continue;                                           /* 未送信の印・送信待ち */
+          if (this._corruptKeys && this._corruptKeys[rest]) continue;
+          doomed.push(rest);   /* 走査中に消すと添字がずれるため、先に集めてから消す */
+        }
+      } catch (e) { doomed = []; }
+      if (doomed.length) {
+        /* 先に rev を外した _meta を書き、書けた時だけ本体を消す（rev だけが残ると、取り直す時に「同じ版」と見て取り直さないため） */
+        var saved = {}, ok = false;
+        for (i = 0; i < doomed.length; i++) { saved[doomed[i]] = this.meta.revs[doomed[i]]; delete this.meta.revs[doomed[i]]; }
+        try { ok = this.saveMeta() === true; } catch (e3) { ok = false; }
+        if (!ok) {
+          for (k in saved) { if (Object.prototype.hasOwnProperty.call(saved, k)) this.meta.revs[k] = saved[k]; }
+        } else {
+          for (i = 0; i < doomed.length; i++) {
+            try { localStorage.removeItem(PREFIX + doomed[i]); removed++; } catch (e2) {}
+            if (this.serverSeen) delete this.serverSeen[doomed[i]];
+          }
+        }
+      }
+      this.lastDraftPruneCount = removed;
       return removed;
     },
     /* 旧版（由来の印を持たない版）で積まれた未送信に、内容から印を付け直す。
@@ -1434,6 +1487,14 @@
         for (i = 0; i < optExclude.length; i++) skip[String(optExclude[i])] = true;
       }
       var mark_ = function (self, key) {
+        /* 下書きの本体が端末に無いのに rev がある（サーバーに写しがあるのに取り込めていない）キーは、確認済みに数えない
+           （数えると空の表のまま編集でき、サーバーの下書きを空に近い形で上書きする・2026-12-14 反証レビュー） */
+        if (isDraftBodyKey_(key) && lsGet(PREFIX + key) === null && self.meta && self.meta.revs &&
+            self.meta.revs[key] > 0 && !(self.meta.dirty && self.meta.dirty[key])) {
+          delete self.serverSeen[key];
+          self._serverUnseen[key] = true;
+          return;
+        }
         if (skip[key]) {
           delete self.serverSeen[key];
           self._serverUnseen[key] = true;   /* 全量pull済みでもこのキーだけは未確認へ戻す */
@@ -1856,6 +1917,10 @@
           continue;
         }
         var local = { rev: this.meta.revs[key] || 0, dirty: !!this.meta.dirty[key] };
+        /* 下書きの本体が端末に無いのに rev だけが残っている時は、rev を基準にしない（2026-12-14 反証レビュー）。
+         * 古い月の下書きを片づけた後、先に開いていた別のタブが古い rev を _meta に書き戻すと、
+         * 「サーバーの rev ＝ 端末の rev」で取り直さず、本体の無いまま編集できてしまうため。未送信の印がある時は従来どおり。 */
+        if (isDraftBodyKey_(key) && (lv === null || lv === undefined) && !local.dirty) local.rev = 0;
         var decision = SC.decideOnPull(local, server);
         if (decision === 'take-server') {
           /* 書き込み成功時のみrevを前進。失敗時に進めると「旧データ×最新rev」になり、
@@ -2794,4 +2859,4 @@
   }
 })();
 /* この部品が最後まで動いた印（次の部品と画面の確かめが見る） */
-(window.ShiftAppParts = window.ShiftAppParts || {}).sync = '8e8ce4feba41';
+(window.ShiftAppParts = window.ShiftAppParts || {}).sync = 'b87af9e55192';
