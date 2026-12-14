@@ -174,7 +174,7 @@ eq('init が _suMasterName を保持している',
 /* ═══ 4. 既に混入した控えの始末 ═══ */
 group('始末：画像を失わずに切り離す');
 function makePrune(){
-  const P = makeBox(SRC.geno, [{kind:'fn', name:'pruneWrongMasterGenograms'}]);
+  const P = makeBox(SRC.geno, [{kind:'fn', name:'suGenoNorm'}, {kind:'fn', name:'suGenoHydrate'}, {kind:'fn', name:'suGenoPack'}, {kind:'fn', name:'pruneWrongMasterGenograms'}]);
   P.setRoster = function(list){ P.store['su_residents_common'] = JSON.stringify({v:1, residents:list}); };
   P.setGeno = function(obj){ P.store['su_genograms'] = JSON.stringify(obj); };
   P.geno = function(){ return JSON.parse(P.store['su_genograms']); };

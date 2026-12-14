@@ -263,7 +263,7 @@ group('7. 書く側: 応答の分け方（suGenoRpcKind）');
 function genoBox(ls, extra){
   const sb = Object.assign({ localStorage: ls || makeLS(), window: {}, Promise, JSON, String, Object, Array, setTimeout, Date }, extra || {});
   vm.createContext(sb);
-  const names = ['suGenoRpcKind', 'suGenoReadSent', 'suGenoMarkSent', 'suGenoFitImage', 'suGenoPutThumb', 'suGenoThumbTodo', 'sweepSuGenoThumbs', 'suGenoMidsOfName', 'suGenoDelTargets', 'suGenoDelThumbs', 'suGenoNameKey', 'suGenoMasterIdFor', 'writeSuGenogram'];
+  const names = ['suGenoRpcKind', 'suGenoReadSent', 'suGenoMarkSent', 'suGenoFitImage', 'suGenoPutThumb', 'suGenoThumbTodo', 'sweepSuGenoThumbs', 'suGenoMidsOfName', 'suGenoDelTargets', 'suGenoDelThumbs', 'suGenoNameKey', 'suGenoMasterIdFor', 'suGenoNorm', 'suGenoHydrate', 'suGenoPack', 'writeSuGenogram'];
   vm.runInContext([grabLine(SRC.geno, 'var SU_GENO_SENT_KEY = '), grabLine(SRC.geno, 'var SU_GENO_IMG_MAX = '), grabLine(SRC.geno, 'var SU_GENO_DEL_MISS_MSG = '), grabLine(SRC.geno, 'var _suThumbSweepDone = ')].concat(names.map(n => grabFn(SRC.geno, n))).join('\n'), sb);
   return sb;
 }
@@ -358,7 +358,8 @@ group('9b. 書く側: 保存が中止された版の絵は送らない（gate）
     r.ls.setItem('su_residents_common', JSON.stringify({ residents: [{ masterId: 'R-1', name: '架空 一郎' }] }));
     G.sweepSuGenoThumbs(); await settle();
     eq('  └ 読み込み直した後のまとめ送りでも中止した版は送らない', swept, []);
-    const m = JSON.parse(r.ls.getItem('su_genograms')); m['R-1'].updatedAt = '2026-11-03T11:00:00+09:00'; r.ls.setItem('su_genograms', JSON.stringify(m));
+    /* 端末の控えは絵の二重持ちを詰めた形（2026-12-14）なので、画面の中と同じく絵を戻した形で日時を書き換える */
+    const m = G.suGenoHydrate(JSON.parse(r.ls.getItem('su_genograms'))); m['R-1'].updatedAt = '2026-11-03T11:00:00+09:00'; r.ls.setItem('su_genograms', JSON.stringify(m));
     eq('  └ 保存し直した新しい版はまとめ送りの対象になる', [...G.suGenoThumbTodo(m, [{ masterId: 'R-1', name: '架空 一郎' }], JSON.parse(r.ls.getItem('genogram:thumbSent')))], ['R-1']);
   }
   r = await writeCase({ session: true, mid: 'R-1', mName: '架空 一郎', name: '架空 一郎', gate: Promise.resolve(true), reply: { data: { ok: true } } });
