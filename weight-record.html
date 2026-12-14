@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+a6M7AUchzQy68UCJfqAQyAw8RagRoLRqMJUjx7EXXo=' 'sha256-/xee9X631qv8LnKgWrL6XIRbivsrrpIDuVEQ1jILCCQ=' 'sha256-/soeecGSBsExBDyIKwsyRK5eYKmJ8OHsIsYe6ikjlP0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+a6M7AUchzQy68UCJfqAQyAw8RagRoLRqMJUjx7EXXo=' 'sha256-/xee9X631qv8LnKgWrL6XIRbivsrrpIDuVEQ1jILCCQ=' 'sha256-XXzMCLpMRfonl8qB8tAuBbCOG1iWQBi0ph4t7+coSJ4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -1733,6 +1733,8 @@ function _readDbFromKey(key){
   }
 }
 
+/* 起動の読み込みが本体でなく控え（一世代目・二世代目）から戻した時、または全部読めなかった時 true。true の間は二世代目を捨てない */
+var _wrBootRecovered = false;
 function load(){
   try{
     // 1) 一次キーから読み出し試行
@@ -1752,6 +1754,7 @@ function load(){
     if(!d){
       const hadAnyKey = !!localStorage.getItem(LS_KEY) || !!localStorage.getItem(LS_BAK) || !!localStorage.getItem(LS_BAK2);
       if(hadAnyKey){
+        _wrBootRecovered = true;
         // 何かはあったが全部壊れていた → ユーザに警告できるよう残しておく
         console.error('load: all DB keys were unreadable; starting empty');
         try{ sessionStorage.setItem('wtmgr_load_error', '1'); }catch(e){}
@@ -1759,6 +1762,7 @@ function load(){
       return deepClone(DEFAULT_DB);
     }
     if(recoveredFrom){
+      _wrBootRecovered = true;
       console.warn('load: recovered DB from '+recoveredFrom);
       try{ sessionStorage.setItem('wtmgr_recovered_from', recoveredFrom); }catch(e){}
     }
@@ -1792,15 +1796,15 @@ function load(){
       TOGGLES.forEach(t => r[t.k] = !!latest[t.k]);
     }
     return d;
-  }catch(e){ console.error(e); return deepClone(DEFAULT_DB); }
+  }catch(e){ _wrBootRecovered = true; console.error(e); return deepClone(DEFAULT_DB); }
 }
-/* 永続化：try/catch + 読み戻し検証 + 二世代バックアップローテーション
+/* 永続化：try/catch + 読み戻し検証 + 一世代の控え（二世代目は 2026-12-14 から書かない）
    ----------------------------------------------------------------
    旧実装は setItem 一発で、quota 超過・プライベートモード・部分書込み等で
    黙って失敗 → 次回 load() で JSON 破損 → DEFAULT_DB（空）が返り全データ
    消失、という最悪の経路があった。これを以下で潰す：
      1. シリアライズが成功するか先に検証
-     2. 旧 LS_KEY を LS_BAK へ、旧 LS_BAK を LS_BAK2 へローテーション
+     2. 旧 LS_KEY を LS_BAK へ（旧 LS_BAK2 への送りは 2026-12-14 にやめた）
         （新規書込みが失敗・部分書込みでも、直前世代が無事なので復旧可）
      3. setItem を try/catch で包み、書込み後に getItem で文字列一致を検証
      4. 最終保存時刻を LS_LAST_SAVE に記録（UI で「保存済み HH:MM」表示）
@@ -1826,19 +1830,19 @@ function save(){
     if(typeof toast === 'function') toast('⚠️ データを保存できませんでした（保存する形を確かめられませんでした）','err');
     return false;
   }
-  // ローテーション：書込み前に「現在の良好なスナップショット」を二世代まで残す
+  // ローテーション：書込み前に「現在の良好なスナップショット」を一世代目に残す（二世代目は書かない・下の説明）
   try{
     const cur = localStorage.getItem(LS_KEY);
     if(cur && cur.length > 30){       // 微小な値（例: '{}'）はバックアップしない
-      const prevBak = localStorage.getItem(LS_BAK);
       /* 同じサイトの画面は端末の保存領域（約5MB）を分け合う。容量が足りない時は控えが本体の保存の場所を奪わないよう、
          古い方の控え（二世代目）から捨てて、一世代目だけ書き直す（2026-11-11・自動報告 QuotaExceededError の直し）。
          容量の不足は端末の状態なので、捨てて書けた時は記録しない。二世代目まで捨てても書けない時だけ記録する（1回の保存で1件まで） */
       const isQuota = (e) => !!(e && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22 || e.code === 1014));
-      if(prevBak && prevBak !== cur){
-        try{ localStorage.setItem(LS_BAK2, prevBak); }
-        catch(e){ if(isQuota(e)){ try{ localStorage.removeItem(LS_BAK2); }catch(_){} } else wrNote_('控えの書き込み（二世代目）', e); }   /* 二世代目は best-effort */
-      }
+      /* 二世代目（LS_BAK2）は書かない（2026-12-14・同じサイトの保存領域の不足の直し）。本体と同じ大きさ（実機で約0.6MB）があり、
+         同じサイトのほかの画面（ワークスケジュール等）の保存の場所を奪っていた。保存のたびに読み戻して確かめているので
+         本体の壊れは一世代目で戻せる（接続先のある端末では記録をサーバーにも送っている）。前の版が書いた二世代目は、起動を控えから戻さなかった時だけ捨てる（起動の直後と保存の時）
+         （控えから戻した起動では、まだ二世代目が最後の手掛かりのことがあるので残す）。読み出しの道（load の3番目）は残す */
+      if(!_wrBootRecovered){ try{ if(localStorage.getItem(LS_BAK2) !== null) localStorage.removeItem(LS_BAK2); }catch(_){ /* 捨ててよい: 消せない時は次の保存でまた試す */ } }
       try{ localStorage.setItem(LS_BAK, cur); }
       catch(e){
         if(!isQuota(e)) wrNote_('控えの書き込み', e);
@@ -1881,6 +1885,8 @@ function save(){
   return true;
 }
 let DB = load();
+/* 前の版が書いた二世代目の控えを捨てる（本体を素直に読めた起動の時だけ・save() の説明を参照・2026-12-14） */
+if(!_wrBootRecovered){ try{ if(localStorage.getItem(LS_BAK2) !== null) localStorage.removeItem(LS_BAK2); }catch(e){ /* 捨ててよい: 消せない時は次の保存でまた試す */ } }
 /* 起動直後の自己修復：load() の中で型崩れを修正済みだが、それを localStorage
    にも書き戻して恒久的にクリーンな状態にする。次回ロード以降、再変換コストが
    かからず、別経路（CSV エクスポート等）でも一貫したデータが得られる。 */
