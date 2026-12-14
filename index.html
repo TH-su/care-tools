@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-Ivi55hYU4n9qKX8KWoG37+hjkT5ORZMjtC/yJOqQ0lc=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-XSgcoD/7x9LKFtRhphWtCFUviNtfx9AhxtbUYH6H4BQ=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <!-- 検索エンジンにこのページと配下ツールを辿らせない。
@@ -750,6 +750,7 @@ main {
      （日付で持つので、採用管理を開かない日が続いても期限を過ぎた日から出る）。形の違う日付が1つでもあれば出さない
      follow（2026-12-12 本人指示・採用管理）: 定着面談の期日の並び（500件まで）。「定着面談 期限を過ぎたn・期限が近いn」（14日以内）と足す
      kx（2026-12-12 本人指示・個別機能訓練計画書）: 任意の人数。今月の加算の要件に×のある在籍デイ利用者の数を「加算の要件×n」と足す（0 は書かない）
+     ky（2026-12-14 本人指示・個別機能訓練計画書）: 任意の円（kx と一緒）。管理者で、数えた日が今月・今日が1〜7日の時だけ「今月このままだと失う額 約n円」と足す
      admin・review（2026-11-11 代表者の決定・入居者マスタ）: {"v":1,"at":…,"admin":true,"review":n} は薬情の見直し待ちの数で、
      role（今のログインの役割）が管理者の時だけ「見直し待ちn」と書く。admin の印の無い review・管理者でない時・0件は出さない
        v:2（2026-11-13 代表者の決定）: {"v":2,"at":…,"admin":true,"review":n,"overdue":n} の overdue は見直しの期限切れの数（review の内数）で、
@@ -880,6 +881,14 @@ main {
          数えられない日は計画書が鍵を書かない（鍵の無い前の控えは今までどおり・形が違えば全部出さない） */
       if (!dueNum(d.kx)) return '';
       if (d.kx > 0) parts.push('加算の要件×' + d.kx);
+    }
+    if (d.ky != null) {
+      /* 個別機能訓練計画書の「今月このままだと失う額」（2026-12-14 本人指示・文と月初の7日は仮置き）: 任意の "ky":円（整数・kx と一緒に書く）。
+         管理者の時だけ、数えた日（at）が今月で、今日が月の1〜7日の時だけ「今月このままだと失う額 約n円」と足す（先月の額を今月と出さない）。
+         形が違えば全部出さない。0円・管理者でない・月初でない時は足さない（鍵の無い前の控えは今までどおり） */
+      if (typeof d.ky !== 'number' || !isFinite(d.ky) || d.ky < 0 || d.ky > 99999999 || Math.floor(d.ky) !== d.ky || d.kx == null) return '';
+      var tdy = String(today);
+      if (d.ky > 0 && role === 'admin' && String(d.at).slice(0, 7) === tdy.slice(0, 7) && Number(tdy.slice(8, 10)) <= 7) parts.push('今月このままだと失う額 約' + d.ky.toLocaleString('ja-JP') + '円');
     }
     if (d.expire != null) {
       if (!Array.isArray(d.expire) || d.expire.length > 2000) return '';
