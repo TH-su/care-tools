@@ -895,6 +895,30 @@
           if (shiftPaid > 0) { var pdShift = shiftPaid / (dswP > 0 ? dswP + shiftPaid : 480) <= 0.5 ? 0.5 : 1; if (luDays < pdShift) paidMin = Math.round(shiftPaid * luDays / pdShift); }
           else paidMin = Math.round((dsw > 0 ? dsw : 480 - sbDiff) * luDays);
         }
+        /* 半日有休の日の予定の外の勤務（本人指示 2026-12-14「計算を直して」）: 勤務の塊の残業は「実働 − 予定の実働」で、その日の手入力の有休を入れていない。
+           午前を有休にして午後から出て予定の終わりの後まで働いた日は、予定の中の有休＋実働が予定を超えても残業 0分になり、超えた分がどこにも払われなかった
+           （遅刻の差し引きの方は有休を入れて数えるので 0分）。予定のある日の手入力の有休（シフトの有休の行の無い日）だけ、
+           予定の時刻の外（開始より前・終わりより後）で数えた時間を上限に、有休＋予定のある塊の実働が予定の実働を超えた分を、
+           残業に足りない分だけ後ろの予定のある塊から残業に足す（時刻の後ろ＝法定内残業の候補・日の法定外は実働だけで数えるので変えない）。
+           予定の時刻の中だけで働いた日（午前を有休にして 13〜18時の予定どおり）は、有休の時間と休憩の置き場の差で超えて見えても足さない。
+           時間単位の有休・半日の特別休暇・代休の日はまだ足さない（仮置き） */
+        if (luDays && !shiftPaid && dsw > 0 && paidMin > 0) {
+          var luSw = 0, luOt = 0, luOut = 0, lxb, lb;
+          for (lxb = 0; lxb < bl.length; lxb++) {
+            lb = bl[lxb];
+            if (!lb.sched) continue;
+            luSw += lb.workMin; luOt += Math.max(0, lb.overtimeMin || 0);
+            if (lb.countStart != null && lb.schedStart != null && lb.countStart < lb.schedStart) luOut += Math.round((Math.min(lb.schedStart, lb.countEnd) - lb.countStart) / MIN);
+            if (lb.countEnd != null && lb.schedEnd != null && lb.countEnd > lb.schedEnd) luOut += Math.round((lb.countEnd - Math.max(lb.schedEnd, lb.countStart)) / MIN);
+          }
+          var luAdd = Math.max(0, Math.min(luOut, Math.max(0, luSw + paidMin - dsw)) - luOt);
+          for (lxb = bl.length - 1; lxb >= 0 && luAdd > 0; lxb--) {
+            var lc = bl[lxb];
+            if (!lc.sched) continue;
+            var lroom = Math.max(0, lc.workMin - Math.max(0, lc.overtimeMin || 0)), lm = Math.min(luAdd, lroom);
+            if (lm > 0) { lc.overtimeMin = Math.max(0, lc.overtimeMin || 0) + lm; sum.overtimeMin += lm; luAdd -= lm; }
+          }
+        }
         (paidSym[st.staff_id + '|' + date] || []).forEach(function (sy) { sum.counts[sy] = (sum.counts[sy] || 0) + 1; });
         if (dsw > 0 || paidMin > 0) sum.schedDays++;   /* 所定日数＝働く予定か有休のある日（仮置き） */
         if (dw > 0) (workSym[st.staff_id + '|' + date] || []).forEach(function (sy) { if (pSymD.indexOf(sy) < 0) sum.counts[sy] = (sum.counts[sy] || 0) + 1; });   /* 「有)(21」は有休の側で1回数えた（同じマスを2回にしない・2026-12-01） */   /* 働いた日の予定の記号ごと */
