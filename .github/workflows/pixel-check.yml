@@ -36,15 +36,10 @@ jobs:
           node-version: 22
 
       - name: 日本語の字形と、帳票の PDF をページごとに絵にする道具（poppler-utils の pdftoppm）を入れる
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq fonts-noto-cjk poppler-utils
+        run: bash check/ci-install.sh apt fonts-noto-cjk poppler-utils
 
       - name: 撮影の道具を入れる
-        working-directory: check
-        run: |
-          npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.56.1
-          npx playwright install --with-deps chromium
+        run: bash check/ci-install.sh browser
 
       - name: 変えてよい画面を決める
         id: allow

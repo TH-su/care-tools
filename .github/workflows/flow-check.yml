@@ -36,10 +36,7 @@ jobs:
           node-version: 22
 
       - name: ブラウザの道具を入れる
-        working-directory: check
-        run: |
-          npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.56.1
-          npx playwright install --with-deps chromium
+        run: bash check/ci-install.sh browser
 
       - name: 業務の流れを通す（check/flow_e2e.mjs）
         run: node check/flow_e2e.mjs --shots check/out/flow
@@ -185,10 +182,7 @@ jobs:
           node-version: 22
 
       - name: ブラウザの道具を入れる
-        working-directory: check
-        run: |
-          npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.56.1
-          npx playwright install --with-deps chromium
+        run: bash check/ci-install.sh browser
 
       - name: 計画の版（予約・切替・年表・版の印の送り直し）を通す（check/care_plan_e2e.mjs）
         run: node check/care_plan_e2e.mjs --shots check/out/care-plan
