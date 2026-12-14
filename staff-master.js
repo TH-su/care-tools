@@ -413,6 +413,11 @@ function stfmAccessToken_() {
 
 /* timeoutMs を渡すと待ち時間を変えられる（省略時は 45 秒。大きい添付だけ長く待たせる） */
 function apiPost(action, body, timeoutMs) {
+  /* 起動の段のどこかで落ちた画面は、選択肢や欄が組み立て途中のことがある。そのまま保存すると空の欄を「消した」として送り、
+     性別・勤務形態などを消してしまうので、書く action は送らずに止める（読むのは今までどおり・2026-12-14 反証レビュー） */
+  if (typeof ST !== 'undefined' && ST.bootFails && REQ_WRITE_ACTIONS.indexOf(action) >= 0) {
+    return Promise.reject(mkErr('画面の準備が途中で止まったため、保存を止めています', 'この画面のままでは、何度押しても保存できません。画面を読み込み直してから入力し直してください。入力した内容は保存されていません。'));
+  }
   var cfg = loadCfg(), payload = { action: action, token: cfg.token }, k;
   var noCfg = !URL_OK_RE.test(cfg.url) ? mkErr('接続先が設定されていません', '右上の歯車（設定）で接続先URLと合言葉を入れて保存してください。')
     : (!cfg.token ? mkErr('合言葉が設定されていません', '右上の歯車（設定）で合言葉を入れて保存してください。') : null);
@@ -855,9 +860,19 @@ function applyFilter() {
     if (next && next.classList.contains('cexp')) next.hidden = !vis;
     if (vis) shown++;
   });
-  $('lb_all').textContent = 'すべて ' + counts.all;
-  $('lb_active').textContent = '在職中 ' + counts.active;
-  $('lb_retired').textContent = '退職済 ' + counts.retired;
+  /* 一度も読めていない間は件数を出さない（「0」と出すと、職員が消えたように見える・2026-12-14） */
+  $('lb_all').textContent = ST.loaded ? 'すべて ' + counts.all : 'すべて';
+  $('lb_active').textContent = ST.loaded ? '在職中 ' + counts.active : '在職中';
+  $('lb_retired').textContent = ST.loaded ? '退職済 ' + counts.retired : '退職済';
+  /* 読み込んでいない・読み込み中でもない・何の案内も出ていない＝空の表だけが残る形を作らない（2026-12-14 本人指示）。
+     起動の途中で止まった時も、読み込む道を必ず見せる */
+  /* 案内の箱は、隠れている時と、中身が空の時（開いた直後は見えているが空）の両方を「何も出ていない」と見る */
+  var lsBox = $('listState');
+  if (!ST.loaded && !ST.loading && lsBox && (lsBox.hidden || !String(lsBox.textContent || '').trim())) {
+    setState('listState', 'warn', '職員の一覧をまだ読み込めていません',
+      '職員のデータは消えていません。下のボタンで読み込んでください。続く時は、画面を読み込み直してください。',
+      '一覧を読み込む', function () { loadList(); });
+  }
   $('listCount').textContent = ST.loaded ? (shown + '名を表示（全 ' + counts.all + '名）') : '—';
   if (ST.loaded && counts.all > 0 && shown === 0) {
     setState('listState', '', '該当する職員がいません', '検索語や絞り込みを見直してください。');
@@ -876,9 +891,13 @@ function loadList(quiet) {
   }
   ST.loading = true;
   var startedAt = Date.now();                /* 読み直し待ち（2026-09-23.8）は、始めた時刻で「失敗の後の読み込みか」を見る */
-  if (ST.screen === 'cmt') renderCmt();      /* 委員会タブに「読み込んでいます」を出す */
   if (!quiet) setState('listState', '', '読み込み中…', '職員データを取得しています。');
-  return apiPost('list', {}).then(smAfterDialog_).then(function (d) {
+  /* 送る前の処理で例外が出ても「読み込み中」の印を立てたままにしない（立ったままだと、再読み込みのボタンも黙って何もしなくなる・2026-12-14） */
+  /* 委員会タブの描き直しが落ちても、一覧の要求は送る（描き直しの失敗は記録だけ） */
+  try { if (ST.screen === 'cmt') renderCmt(); } catch (e) { bootFail_('renderCmt', e, true); }   /* 委員会タブに「読み込んでいます」を出す */
+  var req;
+  try { req = apiPost('list', {}); } catch (e) { req = Promise.reject(e); }
+  return req.then(smAfterDialog_).then(function (d) {
     var rows = Array.isArray(d.rows) ? d.rows : null;
     ST.ver = Number(d.ver) || ST.ver;
     if (rows === null) {
@@ -6476,7 +6495,7 @@ function hasUnsaved() {
 function init() {
   if (applyDeviceGuard()) return;
   if (!window.SUAppGate) { appGateMissing_(); return; }
-  window.SUAppGate.run('staff-master', { dirty: function () { return hasUnsaved() || !!(ST.detail && ST.detail.saving); } }).then(function (ok) { if (ok) start_(); });
+  window.SUAppGate.run('staff-master', { dirty: function () { return hasUnsaved() || !!(ST.detail && ST.detail.saving); } }).then(function (ok) { if (ok) bootStart_(); });
 }
 function appGateMissing_() {
   document.body.textContent = '';
@@ -6484,26 +6503,45 @@ function appGateMissing_() {
   p.textContent = 'ログインを確かめる部品を読み込めませんでした。ページを読み込み直してください。';
   document.body.appendChild(p);
 }
+/* 起動の1段ずつ（2026-12-14 本人指示「同じエラーが起きないよう改善せよ」）。
+   直す前は、起動のどこか1段で例外が出ると、そこで起動が止まり、一覧を読みに行かないまま「すべて 0」の空の表が残った
+   （職員が消えたように見えた）。1段が落ちても次の段へ進み、一覧の読み込みまで必ず届くようにする。
+   落ちた段の名前は su-errors.js の記録（note）に残す（不具合の報告に場所が載る）。 */
+/* 欄や選択肢を組み立てる段。ここが落ちた画面は欄が組み立て途中のことがあるので、書く送信を止める（apiPost）。
+   読み込みや表示の段が落ちても欄は揃っているので、記録だけにして保存は止めない */
+var BOOT_BUILD_STEPS = ['snapshotDefaultEnumCodes', 'fillSelect', 'buildQualChips', 'buildCmtPicker', 'fillFileKinds', 'fillSettings', 'buildCorpForm', 'bindEvents'];
+function bootStep_(name, fn) {
+  try { return fn(); } catch (e) { bootFail_(name, e, BOOT_BUILD_STEPS.indexOf(name) < 0); return undefined; }
+}
+function bootFail_(name, e, noteOnly) {
+  if (!noteOnly) ST.bootFails = (ST.bootFails || 0) + 1;   /* noteOnly＝記録だけ（画面の組み立ては済んでいるので保存は止めない） */
+  try { if (window.SUErrors && typeof window.SUErrors.note === 'function') window.SUErrors.note('職員マスタの起動', e, 'stfm:' + name); } catch (x) { /* 記録できなくても起動は続ける */ }
+}
 function start_() {
   if (!window.StaffCalc || typeof window.StaffCalc.today !== 'function') {
     $('calcBlock').classList.add('on');
     return;
   }
-  restoreUi();
-  snapshotDefaultEnumCodes();      /* 既定コード（消せない）を、差し替えの前に控える */
-  fillSelect('f_gender', 'gender', '—');
-  fillSelect('f_primarySite', 'primarySite', '—');
-  fillSelect('f_employmentType', 'employmentType', '—');
-  fillSelect('f_workStyle', 'workStyle', '—');
-  buildQualChips();
-  buildCmtPicker();            /* 所属委員会の欄は委員会マスタから組み立てる */
-  fillFileKinds();
-  fillSettings();
-  buildCorpForm();             /* 法人設定の欄（中身は calc.js の今の値＝既定。サーバーの値は loadCorp で当てる） */
-  bindEvents();
-  buildListHead();
-  showScreen(ST.screen);
-  $('bulkBar').hidden = true;
+  bootStep_('restoreUi', restoreUi);
+  bootStep_('snapshotDefaultEnumCodes', snapshotDefaultEnumCodes);      /* 既定コード（消せない）を、差し替えの前に控える */
+  bootStep_('fillSelect', function () {
+    fillSelect('f_gender', 'gender', '—');
+    fillSelect('f_primarySite', 'primarySite', '—');
+    fillSelect('f_employmentType', 'employmentType', '—');
+    fillSelect('f_workStyle', 'workStyle', '—');
+  });
+  bootStep_('buildQualChips', buildQualChips);
+  bootStep_('buildCmtPicker', buildCmtPicker);            /* 所属委員会の欄は委員会マスタから組み立てる */
+  bootStep_('fillFileKinds', fillFileKinds);
+  bootStep_('fillSettings', fillSettings);
+  bootStep_('buildCorpForm', buildCorpForm);             /* 法人設定の欄（中身は calc.js の今の値＝既定。サーバーの値は loadCorp で当てる） */
+  bootStep_('bindEvents', bindEvents);
+  bootStep_('buildListHead', buildListHead);
+  bootStep_('showScreen', function () {
+    var p = showScreen(ST.screen);
+    if (p && typeof p.then === 'function') p.then(null, function (e) { bootFail_('showScreen', e, true); });
+  });
+  bootStep_('bulkBar', function () { $('bulkBar').hidden = true; });
   /* 接続先・合言葉の無い端末は、ログインだけで新しい保存先を使えるかを先に1回だけ確かめてから読む（2026-11-08 代表者「端末ごとの設定を極限までなくす」）。
      使えない・分からない時は今までどおり（初回の案内と「接続先が未設定です」） */
   if (!cfgReady() && !ST.liveTried) {
@@ -6516,16 +6554,26 @@ function start_() {
 /* 起動の読み込み。接続先が空のまま開いた端末（ログインだけでは使えない端末）は、設定タブに初回の案内を出す。開く画面は変えない
    （再読み込みで現在地を保つ・承認した計画の範囲。一覧の「接続先が設定されていません」の案内から設定タブへ進む） */
 function startLoads_() {
-  startWizIfNew();
-  renderWiz();
-  updateFilesBtn();
-  updateEnumBtn();
-  refreshCaps();               /* サーバーが持っている機能を先に確かめる（書類ボタンの可否） */
-  loadList();
-  loadEnums();                 /* 選択肢はサーバーが正本。取れなければ既定値のまま動く */
-  loadCorp();                  /* 法人設定（使う事業所・厨房の数え方）。取れなければ既定のまま＝今と同じ */
-  loadCommittees();            /* 委員会マスタと外部委員。取れなければ既定のマスタで動く */
-  applyLocality();             /* 委員会の熊本市基準を施設情報の所在自治体と法人設定から決める（熊本市・未設定は今のまま） */
+  /* 段ごとに守る。ほかの段で例外が出ても、一覧は必ず読みに行く（2026-12-14） */
+  bootStep_('startWizIfNew', startWizIfNew);
+  bootStep_('renderWiz', renderWiz);
+  bootStep_('updateFilesBtn', updateFilesBtn);
+  bootStep_('updateEnumBtn', updateEnumBtn);
+  bootStep_('refreshCaps', function () { var p = refreshCaps(); if (p && typeof p.then === 'function') p.then(null, function (e) { bootFail_('refreshCaps', e, true); }); });               /* サーバーが持っている機能を先に確かめる（書類ボタンの可否） */
+  bootStep_('loadList', loadList);
+  bootStep_('loadEnums', loadEnums);                 /* 選択肢はサーバーが正本。取れなければ既定値のまま動く */
+  bootStep_('loadCorp', loadCorp);                  /* 法人設定（使う事業所・厨房の数え方）。取れなければ既定のまま＝今と同じ */
+  bootStep_('loadCommittees', loadCommittees);            /* 委員会マスタと外部委員。取れなければ既定のマスタで動く */
+  bootStep_('applyLocality', applyLocality);             /* 委員会の熊本市基準を施設情報の所在自治体と法人設定から決める（熊本市・未設定は今のまま） */
+}
+
+/* 開ける時だけ呼ぶ（init の確かめの後）。起動の外側で落ちた時も黙らず、一覧を読みに行く道を残す（2026-12-14）。
+   入口（init）に読み込みの名前を書かない決まり（app_gate_test）があるので、ここに分ける */
+function bootStart_() {
+  try { start_(); } catch (e) {
+    bootFail_('start', e);
+    try { if (!ST.loaded && !ST.loading) loadList(); } catch (x) { bootFail_('loadList', x); }
+  }
 }
 
 if (document.readyState === 'loading') {

@@ -157,7 +157,7 @@ console.log('\n— ⑦ 画面のつなぎ —');
   t('計算部品の ?v= と VERSION がそろう', vm1 && vm1[1] === C.VERSION, [vm1 && vm1[1], C.VERSION]);
   t('施設情報の読み口を計算部品より前に読む', HTML.indexOf('src="su-facility.js') > 0 && HTML.indexOf('src="su-facility.js') < HTML.indexOf('src="staff-master-calc.js'));
   const init = HTML.slice(HTML.indexOf('function init()'));
-  t('起動時に所在自治体を当てる（委員会の読み込みの後）', /loadCommittees\(\);[^\n]*\n\s*applyLocality\(\);/.test(init));
+  t('起動時に所在自治体を当てる（委員会の読み込みの後）', /(loadCommittees\(\);|bootStep_\('loadCommittees', loadCommittees\);)[^\n]*\n\s*(applyLocality\(\);|bootStep_\('applyLocality', applyLocality\);)/.test(init));
   t('端末の控えで読めていれば、通信を待たずにまず当てる', /SUFacility\.ready\(\)\) applyLocalityNow\(\);/.test(HTML));
   t('変わった時だけ描き直す（熊本市・未設定は描き直さない）', /if \(!changed\) return;/.test(HTML.slice(HTML.indexOf('function applyLocality()'), HTML.indexOf('function loadCommittees()'))));
   t('「既定に戻す」は所在自治体を当てた既定を引く', /SC\(\)\.localDefaults\(\)/.test(HTML.slice(HTML.indexOf('function cmtShippedOf('), HTML.indexOf('function cmtShippedOf(') + 400)));
