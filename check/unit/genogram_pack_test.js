@@ -83,6 +83,34 @@ t('3. まとめ送りの対象は詰める前と同じ（送った控えあり�
 }
 t('5. 送った控え・送信待ち・unsent-calc.js の鍵は1字も変わらない', Object.keys(keep).every(k => store[k] === keep[k]), Object.keys(keep).filter(k => store[k] !== keep[k]));
 t('5. 読んで壊れていた控えは書き換えない', (() => { const s3 = { su_genograms: '{壊れ' }; box(s3).suGenoCompactStored(); return s3.su_genograms === '{壊れ'; })());
+{
+  /* 実物の保存（writeSuGenogram）を、詰めた控えに番号なしで書かせる（まとめ反映・一覧から開いた保存と同じ道・2026-12-14 反証レビュー） */
+  const s4 = { su_genograms: store.su_genograms };
+  const ctx = { localStorage: mkLS(s4), JSON, Object, String, Array, Promise, CloudSync: { note() {} }, window: {},
+    hasAnyContent: () => true, buildExportCanvas: (cb) => cb({ toDataURL: () => B }), nowISO: () => T2,
+    suGenoMasterIdFor: () => 'R-1', suGenoPutThumb: () => 'ok', suGenoMarkSent() {} };
+  vm.createContext(ctx);
+  vm.runInContext(['function suGenoNorm(', 'function suGenoHydrate(', 'function suGenoPack(', 'function suGenoNameKey(', 'function writeSuGenogram(', 'function suGenoThumbTodo('].map(h => cut(G, h)).join('\n') +
+    '\nthis.w=writeSuGenogram;this.todo=suGenoThumbTodo;this.hyd=suGenoHydrate;', ctx);
+  ctx.w('架空 一郎', { nameKeyOnly: true });
+  const m4 = JSON.parse(s4.su_genograms);
+  t('7. 実物の保存で氏名キーだけを書き換えると、masterId の記録は絵が戻ったまま残る', m4['R-1'].image === A && m4['R-1'].updatedAt === T1 && m4['R-1'].img === undefined && m4['name:架空一郎'].image === B, m4['R-1']);
+  const r4 = reader(RM, s4)('R-1', '架空 一郎');
+  t('7. その後も入居者マスタの読み手は masterId の絵と日時を出す', r4 && r4.image === A && r4.at === T1, r4 && r4.at);
+  t('7. まだ送っていない masterId の版はまとめ送りの対象に残る', JSON.stringify([...ctx.todo(ctx.hyd(m4), roster, {})]).indexOf('R-1') >= 0);
+}
+{
+  /* 詰める・戻す条件を1つずつ外した組（絵だけ同じ・日時だけ同じ・氏名だけ違う） */
+  const g5 = box({});
+  const p1 = g5.suGenoPack({ 'R-1': { image: A, name: '架空 一郎', updatedAt: T1 }, 'name:架空一郎': { image: A, name: '架空 一郎', updatedAt: T2 } });
+  t('8. 絵が同じでも日時が違えば詰めない', p1['R-1'].image === A && p1['R-1'].img === undefined);
+  const p2 = g5.suGenoPack({ 'R-1': { image: A, name: '架空 一郎', updatedAt: T1 }, 'name:架空一郎': { image: B, name: '架空 一郎', updatedAt: T1 } });
+  t('8. 日時が同じでも絵が違えば詰めない', p2['R-1'].image === A && p2['R-1'].img === undefined);
+  const h1 = g5.suGenoHydrate({ 'R-1': { img: 'name', name: '架空 一郎', updatedAt: T1 }, 'name:架空一郎': { image: B, name: '架空 一郎', updatedAt: T2 } });
+  t('8. 氏名キーの日時が違えば戻さない', h1['R-1'].image === undefined);
+  const h2 = g5.suGenoHydrate({ 'R-1': { img: 'name', name: '架空 一郎', updatedAt: T1 }, 'name:架空一郎': { image: B, name: '架空 二郎', updatedAt: T1 } });
+  t('8. 氏名が違えば戻さない', h2['R-1'].image === undefined);
+}
 /* 画面の中の読み書きは全部、戻す・詰めるを通る */
 const reads = (G.match(/localStorage\.getItem\('su_genograms'\)/g) || []).length;
 const hyd = (G.match(/suGenoHydrate\(JSON\.parse\(localStorage\.getItem\('su_genograms'\)/g) || []).length;
