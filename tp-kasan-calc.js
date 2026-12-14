@@ -253,18 +253,19 @@
     /* 3. 利用者または家族への説明と同意（説明日と、家族の署名の受け取り） */
     if (!spans.length) res.consent = { st: 'na', why: '計画が無いため見られません' };
     else {
-      var cv = [], pend = false, cvR = [];
+      var cv = [], pend = false, cvR = [], pdS = [];
       for (i = 0; i < spans.length; i++) {
         var q = spans[i].p, miss = [];
         if (!isYmd(q[3]) || dayOf(q[3]) > spans[i].e) miss.push('説明日');
         if (q[4] !== 1) miss.push('家族の署名の受け取り');
         if (!miss.length) continue;
-        if (tdn - dayOf(q[0]) < PEND_DAYS) { pend = true; continue; }
+        if (tdn - dayOf(q[0]) < PEND_DAYS) { pend = true; pdS.push(ymdOfDay(spans[i].s)); continue; }
         cv.push(q[0] + ' の期の' + miss.join('と') + 'が入っていません');
         cvR.push([spans[i].s, spans[i].e]);
       }
       res.consent = cv.length ? ngWith(cv.join('・'), cvR) :
         (pend ? { st: 'pend', why: '作成から' + PEND_DAYS + '日の間です（説明日・署名がまだ入っていません）' } : { st: 'ok', why: '' });
+      if (pdS.length) res.consent.pendS = pdS;   /* 記録待ちの期が受け持つ日の頭（projOf が見込みから外すため） */
     }
 
     /* 4. 訓練の記録（この画面には実施の記録が無い） */
@@ -398,8 +399,14 @@
     if (!isObj(now) || !isObj(end)) return end;
     for (var k in end) {
       if (!Object.prototype.hasOwnProperty.call(end, k) || !now[k] || !end[k]) continue;
-      if (now[k].st === 'pend') end[k] = now[k];
-      else if (end[k].st === 'ng' && now[k].st !== 'ng') end[k].soon = true;
+      if (now[k].st === 'pend') { end[k] = now[k]; continue; }
+      /* 今日すでに×でも、今日記録待ちの期（ほかの期の×と同居）が受け持つ日は見込みに入れない（2026-12-14 反証レビュー） */
+      if (end[k].st === 'ng' && isArr(now[k].pendS) && isArr(end[k].ranges)) {
+        var keep = [];
+        for (var j = 0; j < end[k].ranges.length; j++) if (now[k].pendS.indexOf(end[k].ranges[j][0]) < 0) keep.push(end[k].ranges[j]);
+        end[k] = keep.length ? { st: 'ng', why: now[k].why, from: keep[0][0], ranges: keep } : now[k];
+      }
+      if (end[k].st === 'ng' && now[k].st !== 'ng') end[k].soon = true;
     }
     return end;
   }

@@ -227,6 +227,10 @@ const ST = (res) => K.IDS.map((id) => res[id].st).join(',');
   t('記録待ち（△）は金額にしない', cPend.consent.st === 'pend' && K.lossOf(cPend, '2026-12', MWF, RATE) === null, cPend.consent);
   const pPend = K.projOf([['2026-12-05', '2027-03-05', '2026-12-03', '', 0]], '2026-12', '2026-12-14', REQS);
   t('画面の道（projOf）でも、今日の記録待ち（△）は月末で×にせず金額にしない', pPend.consent.st === 'pend' && K.lossOf(pPend, '2026-12', MWF, RATE, '要介護1') === null, pPend.consent);
+  const KP_AB = [['2026-09-15', '2026-12-15', '2026-09-13', '', 0], ['2026-12-10', '2027-03-10', '2026-12-08', '', 0]];
+  const nAB = K.judge(KP_AB, '2026-12', '2026-12-14', REQS), pAB = K.projOf(KP_AB, '2026-12', '2026-12-14', REQS);
+  t('古い期の同意が×で新しい期が記録待ちの時、記録待ちの期の日（12/10〜）は見込みに入れない', nAB.consent.st === 'ng' && pAB.consent.st === 'ng' &&
+    pAB.consent.ranges.length === 1 && pAB.consent.ranges[0][0] === '2026-12-01' && pAB.consent.ranges[0][1] === '2026-12-09', pAB.consent);
   const pMid = K.projOf(KP_MID, '2026-12', '2026-12-14', REQS);
   t('今日は○で月末までに×になる要件には soon の印と理由が付く・今日から×の要件には付かない', pMid.review.st === 'ng' && pMid.review.soon === true && !!pMid.review.why &&
     !K.projOf(KP_OVER, '2026-12', '2026-12-14', REQS).review.soon, pMid.review);
