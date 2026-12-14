@@ -492,6 +492,16 @@
       if (cfg.legal_holiday != null) hol += holidayMinutes(segs[i][0], segs[i][1], cfg.legal_holiday, hov);
     }
     bound = Math.round(bound); gap = Math.round(gap);
+    /* 予定の時刻の外（開始より前・終わりより後）で数えた区間の長さ（中抜けは入れない）。半日有休の日の残業の上限にだけ使う（2026-12-14）。
+       結果の形（JSON）を変えないよう、数えない印（列挙しない）で持つ */
+    if (r.sched && b.start != null && b.end != null) {
+      var outM = 0;
+      for (i = 0; i < segs.length; i++) {
+        if (segs[i][0] < b.start) outM += (Math.min(segs[i][1], b.start) - segs[i][0]) / MIN;
+        if (segs[i][1] > b.end) outM += (segs[i][1] - Math.max(segs[i][0], b.end)) / MIN;
+      }
+      Object.defineProperty(r, 'outMin', { value: Math.round(outM), enumerable: false, writable: true, configurable: true });
+    }
     var span = bound + gap, br;   /* span＝最初の出勤から最後の退勤まで（打刻した昼休みを含む） */
     /* 休憩は「6時間を超える時」だけ（労基法34条・ちょうど6時間は引かない・夜勤を途中で帰った日も同じ・指摘2・14）。
        昼休みを打刻した日は、打刻の間の時間がもう休憩なので、予定の休憩からその分を引く（二重に引かない・指摘1） */
@@ -903,19 +913,20 @@
            予定の時刻の中だけで働いた日（午前を有休にして 13〜18時の予定どおり）は、有休の時間と休憩の置き場の差で超えて見えても足さない。
            時間単位の有休・半日の特別休暇・代休の日はまだ足さない（仮置き） */
         if (luDays && !shiftPaid && dsw > 0 && paidMin > 0) {
+          /* 上限は塊ごとの「予定の時刻の外で数えた区間の長さ（中抜けを入れない・outMin）」。足す先も、その外の時間がある塊（足りない分だけ・後ろから）にする
+             （分割勤務で前の塊の早出を、予定の中だけで働いた後ろの塊に付けない・反証レビュー 2026-12-14） */
           var luSw = 0, luOt = 0, luOut = 0, lxb, lb;
           for (lxb = 0; lxb < bl.length; lxb++) {
             lb = bl[lxb];
             if (!lb.sched) continue;
             luSw += lb.workMin; luOt += Math.max(0, lb.overtimeMin || 0);
-            if (lb.countStart != null && lb.schedStart != null && lb.countStart < lb.schedStart) luOut += Math.round((Math.min(lb.schedStart, lb.countEnd) - lb.countStart) / MIN);
-            if (lb.countEnd != null && lb.schedEnd != null && lb.countEnd > lb.schedEnd) luOut += Math.round((lb.countEnd - Math.max(lb.schedEnd, lb.countStart)) / MIN);
+            luOut += Math.max(0, (lb.outMin || 0) - Math.max(0, lb.overtimeMin || 0));
           }
-          var luAdd = Math.max(0, Math.min(luOut, Math.max(0, luSw + paidMin - dsw)) - luOt);
+          var luAdd = Math.min(luOut, Math.max(0, Math.max(0, luSw + paidMin - dsw) - luOt));
           for (lxb = bl.length - 1; lxb >= 0 && luAdd > 0; lxb--) {
             var lc = bl[lxb];
             if (!lc.sched) continue;
-            var lroom = Math.max(0, lc.workMin - Math.max(0, lc.overtimeMin || 0)), lm = Math.min(luAdd, lroom);
+            var lroom = Math.min(Math.max(0, (lc.outMin || 0) - Math.max(0, lc.overtimeMin || 0)), Math.max(0, lc.workMin - Math.max(0, lc.overtimeMin || 0))), lm = Math.min(luAdd, lroom);
             if (lm > 0) { lc.overtimeMin = Math.max(0, lc.overtimeMin || 0) + lm; sum.overtimeMin += lm; luAdd -= lm; }
           }
         }
