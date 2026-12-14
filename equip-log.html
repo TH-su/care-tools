@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-J4Y2oM1f8SYzm2R/xK9HzEWlq+NShAuoqa41/mMCcQc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Xgy8w67wJhBlmi10fuvUKKG1cquibP11RPBL9lLQlRE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
@@ -265,6 +265,9 @@ tr.soon td{background:var(--warn-bg)}
 #e-print .yp-pn{margin:0 0 .2em}
 #e-print .yp-prt{margin:.3em 0 0}
 #e-print .yp-pre{white-space:pre-wrap}
+/* 紙の「更新を考える」の列の幅（2026-12-14・理由の欄を広く・数の欄を狭く。同じ幅だと見出しと理由が折り返して紙全体の字が縮むため） */
+#e-print .yp-prk th:nth-child(1){width:15%} #e-print .yp-prk th:nth-child(2){width:7%} #e-print .yp-prk th:nth-child(3){width:11%} #e-print .yp-prk th:nth-child(4),#e-print .yp-prk th:nth-child(5){width:7%}
+#e-print .yp-prk th:nth-child(6){width:9%} #e-print .yp-prk th:nth-child(7){width:11%} #e-print .yp-prk th:nth-child(8){width:33%}
 /* 初回の案内の帯（su-intro.js）は、現場端末などの止めの案内を出している間は出さない（個別機能訓練計画書と同じ・代表者の決定 2026-11-13・仮置き） */
 body:has(#e-gate:not([hidden])) .sui-band{display:none}
 
@@ -1182,7 +1185,7 @@ function ypFindText_(P){
 function rkSameText_(r){ return r.same.map(function(x){ return EquipCalc.labelOf(EquipCalc.FINDING_TAGS,x.code)+' '+x.count+'回'; }).join('・'); }
 function rkWhy_(r){
   var o=[];
-  if(r.overCost) o.push('修繕の費用が見込みの '+r.ratio+'%');
+  if(r.overCost) o.push('修繕の費用が見込みの '+EquipCalc.rethinkRatioText(r));
   if(r.same.length) o.push('同じ指摘（'+rkSameText_(r)+'）');
   return o.join('／');
 }
@@ -1819,7 +1822,7 @@ function rkCardText_(a){
   var R=EquipCalc.rethinkList(data.assets,data.events,today_()), r=null;
   R.rows.forEach(function(x){ if(String(x.asset_id)===String(a.id)) r=x; });
   if(!r) return h_('span',{'class':'muted'},'—');
-  var t='指摘 '+r.findCount+'件・修繕 '+r.repairCount+'回 '+yen_(r.repairSum)+(r.cost?'（更新の見込みの費用の '+r.ratio+'%）':'（更新の見込みの費用が入っていません）');
+  var t='指摘 '+r.findCount+'件・修繕 '+r.repairCount+'回 '+yen_(r.repairSum)+(r.cost?'（更新の見込みの費用の '+EquipCalc.rethinkRatioText(r)+'）':'（更新の見込みの費用が入っていません）');
   var w=rkWhy_(r);
   return [s_(t),w?[' ',h_('span',{'class':'tag soon'},'更新を考える')]:null];
 }

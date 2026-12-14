@@ -1403,6 +1403,8 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     t('★危険な値（設備の名前）はエスケープして出す', /架空の車&lt;b&gt;/.test(h) && !/架空の車<b>/.test(h));
     const pr = P.ctx.ypPrintDom_().outerHTML;
     t('紙: 同じ表を月の表の後に（ボタン・札なし）・見込みの費用なしは ※ の1行', /class="ep-t yp-prt yp-prk"/.test(pr) && pr.indexOf('yp-pt') < pr.indexOf('yp-prk') && /※更新の見込みの費用が入っていない設備 1台/.test(pr) && !/<button/.test(pr) && !/class="tag/.test(pr), pr);
+    t('紙の表は列ごとに幅を決める（理由の欄を広く）', /#e-print \.yp-prk th:nth-child\(8\)\{width:33%\}/.test(HTML) && /#e-print \.yp-prk th:nth-child\(1\)\{width:15%\}/.test(HTML));
+    t('割合の文は部品（rethinkRatioText）を通す（50%を超えた設備に「50%」と出さない）', (HTML.match(/EquipCalc\.rethinkRatioText\(r\)/g) || []).length === 2 && !/'\+r\.ratio\+'%/.test(HTML));
     P.ctx.onChange_({ target: { getAttribute: (k) => (k === 'data-act-change' ? 'yp-kind' : null), value: 'facility' } });
     t('事業所で絞る（施設だけ: 車は出ず、札も出さない）', /修繕の費用が見込みの 55%/.test(P.els['p-plan'].innerHTML) && !/架空の車/.test(P.els['p-plan'].innerHTML) && !/yp-rt-nocost/.test(P.els['p-plan'].innerHTML));
     const O = await opened({ rpc: { eq_list: okList({ assets: AS, events: EV }), eq_settings_get: () => ({ ok: true, file_keep_years: 5, rev: 2, admin: true }) } });

@@ -517,6 +517,8 @@ group('23. 更新を考える（直近3年の指摘・修繕の回数と費用�
   t('設備ごとの数は廃棄していない設備の全部（廃棄した設備は出さない）', R.rows.map((r) => r.asset_id).join() === 'h1,h2,h3,h4,h6', R.rows.map((r) => r.asset_id));
   t('修繕は修理と交換だけ（清掃は数えない）: h1 は2回 50,000円', row('h1').repairCount === 2 && row('h1').repairSum === 50000, row('h1'));
   t('★ちょうど50%は一覧に入れない', row('h1').overCost === false && row('h1').ratio === 50 && !R.items.some((r) => r.asset_id === 'h1'));
+  t('★割合の文: 50%を超えたのに切り捨てで 50 になる時は「50%超」・ちょうど 50% は「50%」・費用なしは空', row('h2').ratio === 50 && C.rethinkRatioText(row('h2')) === '50%超' && C.rethinkRatioText(row('h1')) === '50%'
+    && C.rethinkRatioText({ ratio: 63, overCost: true }) === '63%' && C.rethinkRatioText(row('h3')) === '' && C.rethinkRatioText(null) === '');
   t('★50%を1円でも超えれば入れる・3年前の同じ日は入り前の日・取り消し・日付なし・今日より後は入らない', row('h2').repairSum === 50001 && row('h2').repairCount === 1 && row('h2').overCost === true, row('h2'));
   t('同じ指摘3回（直した指摘も数える）は費用が無くても一覧に入る・2回の語は入れない', row('h3').findCount === 3 && JSON.stringify(row('h3').same) === JSON.stringify([{ code: 'wear', count: 3 }]) && R.items.some((r) => r.asset_id === 'h3'), row('h3'));
   t('違う指摘3回・自由記載だけの指摘は「同じ指摘」にしない（指摘の数には入る）', row('h4').findCount === 4 && row('h4').same.length === 0 && !R.items.some((r) => r.asset_id === 'h4'), row('h4'));

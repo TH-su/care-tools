@@ -900,6 +900,11 @@
     var n = Number(isObj(asset) ? asset.price : NaN);
     return isFinite(n) && n > 0 ? Math.floor(n) : 0;
   }
+  /* 割合の短い文（切り捨てで 50 になっても、50% を超えて一覧に入った設備は「50%超」と書く＝ちょうど 50% と見分ける・反証レビュー 2026-12-14） */
+  function rethinkRatioText(r) {
+    if (!isObj(r) || r.ratio == null) return '';
+    return r.overCost && r.ratio <= 50 ? '50%超' : r.ratio + '%';
+  }
   function rethinkList(assets, events, today, opt) {
     opt = opt || {};
     var t = isDate(today) ? today : todayJST(), from = addMonths(t, -RETHINK_YEARS * 12);
@@ -955,7 +960,7 @@
     KEEP_YEARS_MAX: KEEP_YEARS_MAX, keepYearsOf: keepYearsOf, retainRows: retainRows,
     LIFE_YEARS_MAX: LIFE_YEARS_MAX, LIFE_BASIS_MAX: LIFE_BASIS_MAX, lifeYearsOf: lifeYearsOf, normLife: normLife, lifeFromForm: lifeFromForm,
     addMonths: addMonths, renewDate: renewDate, annualPlan: annualPlan,
-    RETHINK_YEARS: RETHINK_YEARS, RETHINK_SAME: RETHINK_SAME, renewCostOf: renewCostOf, rethinkList: rethinkList,
+    RETHINK_YEARS: RETHINK_YEARS, RETHINK_SAME: RETHINK_SAME, renewCostOf: renewCostOf, rethinkList: rethinkList, rethinkRatioText: rethinkRatioText,
     FINDING_TAGS: FINDING_TAGS, FINDING_NOTE_MAX: FINDING_NOTE_MAX, FINDING_TYPES: FINDING_TYPES,
     findingTagsOf: findingTagsOf, isFindingOpen: isFindingOpen, findingState: findingState, openFindings: openFindings,
     findingFromForm: findingFromForm, findingLabel: findingLabel
