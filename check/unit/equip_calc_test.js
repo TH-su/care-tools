@@ -475,5 +475,62 @@ group('点検の指摘（2026-12-13 本人指示・共通 DB 0211）');
   t('探す: 指摘の語と自由記載でも引ける', C.matchEvent(E[0], '要修理', {}) && C.matchEvent(E[2], '架空の指摘', {}) && !C.matchEvent(E[6], '要修理', {}));
 }
 
+group('23. 更新を考える（直近3年の指摘・修繕の回数と費用・50%・同じ指摘3回・2026-12-14 本人指示）');
+{
+  const T = '2026-12-14';
+  const A = [
+    { id: 'h1', kind: 'facility', category: 'aircon', name: '架空エアコンA', status: 'active', price: 100000 },
+    { id: 'h2', kind: 'facility', category: 'aircon', name: '架空エアコンB', status: 'active', price: 100000 },
+    { id: 'h3', kind: 'visit', category: 'vehicle', name: '架空の車', status: 'active' },
+    { id: 'h4', kind: 'facility', category: 'water', name: '架空給湯器', status: 'active', price: 0 },
+    { id: 'h5', kind: 'facility', category: 'water', name: '架空の廃棄した給湯器', status: 'retired', price: 10 },
+    { id: 'h6', kind: 'facility', category: 'kitchen', name: '架空冷蔵庫', status: 'repairing', price: 80000 },
+  ];
+  const insp = (id, asset, d, tags, extra) => Object.assign({ id, asset_id: asset, etype: 'inspection', handled_on: d, finding: true, finding_tags: tags }, extra || {});
+  const E = [
+    // h1: 修理＋交換でちょうど 50,000円（50%ちょうど＝入れない）
+    { id: 'r1', asset_id: 'h1', etype: 'repair', handled_on: '2025-01-01', amount: 30000 },
+    { id: 'r2', asset_id: 'h1', etype: 'replace', handled_on: '2026-06-01', amount: 20000 },
+    { id: 'r3', asset_id: 'h1', etype: 'cleaning', handled_on: '2026-06-02', amount: 90000 },   // 清掃は修繕に数えない
+    // h2: 50,001円（50%を超える）。3年前の同じ日の記録は入り、その前の日は入らない
+    { id: 'r4', asset_id: 'h2', etype: 'repair', handled_on: '2023-12-14', amount: 50001 },
+    { id: 'r5', asset_id: 'h2', etype: 'repair', handled_on: '2023-12-13', amount: 99999 },
+    { id: 'r6', asset_id: 'h2', etype: 'repair', handled_on: '2026-01-01', amount: 99999, cancelled_at: '2026-01-02T00:00:00+09:00' },   // 取り消しは数えない
+    { id: 'r7', asset_id: 'h2', etype: 'repair', amount: 99999 },   // 日付の無い記録は数えない
+    { id: 'r8', asset_id: 'h2', etype: 'repair', handled_on: '2026-12-15', amount: 99999 },   // 今日より後は数えない
+    // h3（費用なし）: 同じ指摘「劣化」3回（直した指摘も数える）＋「要修理」2回
+    insp('f1', 'h3', '2024-03-01', ['wear', 'repair'], { fixed_on: '2024-04-01' }), insp('f2', 'h3', '2025-03-01', ['wear', 'repair']), insp('f3', 'h3', '2026-03-01', ['wear']),
+    // h4（費用 0）: 違う指摘を3回・自由記載だけの指摘1回（同じ指摘にはならない）
+    insp('f4', 'h4', '2025-01-01', ['wear']), insp('f5', 'h4', '2025-02-01', ['broken']), insp('f6', 'h4', '2025-03-01', ['fault']),
+    insp('f7', 'h4', '2025-04-01', [], { finding_note: '架空の自由記載' }),
+    // h5（廃棄）: 数えない
+    { id: 'r9', asset_id: 'h5', etype: 'repair', handled_on: '2026-01-01', amount: 100 },
+    // h6: 同じ指摘 2回（足りない）・1件は取り消し・「指摘なし」は数えない
+    insp('f8', 'h6', '2025-01-01', ['clean']), insp('f9', 'h6', '2025-02-01', ['clean']), insp('f10', 'h6', '2025-03-01', ['clean'], { cancelled_at: '2025-03-02T00:00:00+09:00' }),
+    insp('f11', 'h6', '2025-04-01', ['clean'], { finding: false }),
+    // 場所だけの記録は数えない
+    { id: 'r10', asset_id: null, place_key: 'room:101', etype: 'repair', handled_on: '2026-01-01', amount: 1 },
+  ];
+  const R = C.rethinkList(A, E, T);
+  const row = (id) => R.rows.find((r) => r.asset_id === id);
+  t('期間は3年前の同じ日〜今日', R.from === '2023-12-14' && R.to === T && R.years === 3, R);
+  t('設備ごとの数は廃棄していない設備の全部（廃棄した設備は出さない）', R.rows.map((r) => r.asset_id).join() === 'h1,h2,h3,h4,h6', R.rows.map((r) => r.asset_id));
+  t('修繕は修理と交換だけ（清掃は数えない）: h1 は2回 50,000円', row('h1').repairCount === 2 && row('h1').repairSum === 50000, row('h1'));
+  t('★ちょうど50%は一覧に入れない', row('h1').overCost === false && row('h1').ratio === 50 && !R.items.some((r) => r.asset_id === 'h1'));
+  t('★50%を1円でも超えれば入れる・3年前の同じ日は入り前の日・取り消し・日付なし・今日より後は入らない', row('h2').repairSum === 50001 && row('h2').repairCount === 1 && row('h2').overCost === true, row('h2'));
+  t('同じ指摘3回（直した指摘も数える）は費用が無くても一覧に入る・2回の語は入れない', row('h3').findCount === 3 && JSON.stringify(row('h3').same) === JSON.stringify([{ code: 'wear', count: 3 }]) && R.items.some((r) => r.asset_id === 'h3'), row('h3'));
+  t('違う指摘3回・自由記載だけの指摘は「同じ指摘」にしない（指摘の数には入る）', row('h4').findCount === 4 && row('h4').same.length === 0 && !R.items.some((r) => r.asset_id === 'h4'), row('h4'));
+  t('同じ指摘2回は入れない・取り消し・「指摘なし」は数えない', row('h6').findCount === 2 && row('h6').same.length === 0 && !R.items.some((r) => r.asset_id === 'h6'), row('h6'));
+  t('更新の見込みの費用が入っていない設備（無い・0）を数える・廃棄した設備は数えない', R.noCost === 2 && R.noCostIds.join() === 'h3,h4' && row('h3').ratio === null, R);
+  t('一覧の並び: 費用の割合の大きい順（費用の無い設備は後）', R.items.map((r) => r.asset_id).join() === 'h2,h3', R.items.map((r) => r.asset_id));
+  const RV = C.rethinkList(A, E, T, { kind: 'visit' });
+  t('事業所で絞る', RV.rows.map((r) => r.asset_id).join() === 'h3' && RV.items.length === 1 && RV.noCost === 1, RV);
+  t('見込みの費用は購入金額（形の違う値・負の数は 0）', C.renewCostOf({ price: 1234.9 }) === 1234 && C.renewCostOf({ price: '5000' }) === 5000 && C.renewCostOf({ price: -1 }) === 0 && C.renewCostOf({}) === 0 && C.renewCostOf(null) === 0);
+  t('空の入力でも形を返す', C.rethinkList(null, null, T).rows.length === 0 && C.rethinkList(null, null, T).items.length === 0 && C.rethinkList(null, null, T).noCost === 0);
+  const AP = C.annualPlan(A, E, 2024, { today: T });
+  t('年間の計画の答えにも同じ一覧（年度に関わらず今日から3年・事業所の絞りに従う）', AP.rethink.items.map((r) => r.asset_id).join() === 'h2,h3' && AP.rethink.from === '2023-12-14'
+    && C.annualPlan(A, E, 2026, { today: T, kind: 'facility' }).rethink.items.map((r) => r.asset_id).join() === 'h2', AP.rethink.items);
+}
+
 say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 process.exit(fail ? 1 : 0);

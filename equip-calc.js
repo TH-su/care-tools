@@ -16,7 +16,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '2026-12-13';
+  var VERSION = '2026-12-14';
 
   /* 設備の種類（ROOT の 10 種・固定）。保存するのは code */
   var CATEGORIES = [
@@ -880,8 +880,62 @@
     Object.keys(noLifeMap).forEach(function (c) { if (noLife.indexOf(c) < 0) noLife.push(c); });
     /* 指摘の残り（2026-12-13 本人指示）: 年度に関わらず今日の時点で残っている数（事業所の絞りに従う）。紙の見出しの下と画面に出す */
     var fd = openFindings(assets, events, today, { kind: kind, places: places });
+    /* 更新を考える（2026-12-14 本人指示）: 年度に関わらず今日から3年前まで（事業所の絞りに従う）。紙と画面で同じ一覧 */
     return { fy: year, start: start, end: end, months: months, carry: carry, renew: renew, noBought: noBought, noLife: noLife, total: total,
-      findings: { open: fd.open, over: fd.over } };
+      findings: { open: fd.open, over: fd.over }, rethink: rethinkList(assets, events, today, { kind: kind }) };
+  }
+
+  /* ── 更新を考える（2026-12-14 本人指示・3年・50%・3回・見込みの費用＝購入金額は仮置き） ──
+     設備ごとに、今日から 3 年前の同じ日〜今日（基準日で数える・日付の無い記録と取り消した記録は数えない）の
+       指摘の数（点検の「指摘あり」の記録の数・直した指摘も数える）・修繕の回数と費用（修理・交換の記録・年間の計画の修理の見込みと同じ組）を数え、
+       (1) 修繕の費用の合計が更新の見込みの費用の 50% を超えた（ちょうど 50% は入れない）
+       (2) 同じ指摘（決まった語の同じ符号）が 3 回以上
+     のどちらかに当たる設備を「更新を考える」の一覧にする。自由記載だけの指摘は指摘の数には入るが「同じ指摘」には数えない。
+     更新の見込みの費用は、今は設備の購入金額（年間の計画の「見込み：更新」と同じ）。入っていない・0 の設備は (1) を確かめず noCost に数える（(2) では一覧に入る）。
+     数えるのは廃棄していない設備だけ（設備の無い場所だけの記録は数えない）。opt: {kind（事業所の種類で絞る・空は全部）}
+     返す: {from, to, rows:[設備ごとの数・全部], items:[一覧に入る設備], noCost:台数, noCostIds} */
+  var RETHINK_YEARS = 3, RETHINK_SAME = 3, RETHINK_REPAIR_TYPES = ['repair', 'replace'];
+  /* 更新の見込みの費用（今は購入金額・入っていない・0・形の違う値は 0）。別の欄を作った時はここだけを直す */
+  function renewCostOf(asset) {
+    var n = Number(isObj(asset) ? asset.price : NaN);
+    return isFinite(n) && n > 0 ? Math.floor(n) : 0;
+  }
+  function rethinkList(assets, events, today, opt) {
+    opt = opt || {};
+    var t = isDate(today) ? today : todayJST(), from = addMonths(t, -RETHINK_YEARS * 12);
+    var kind = codeIn(OFFICE_KINDS, opt.kind) ? opt.kind : '';
+    var rows = [], byId = {};
+    (Array.isArray(assets) ? assets : []).forEach(function (a) {
+      if (!isObj(a) || a.id == null || a.status === 'retired' || (kind && a.kind !== kind)) return;
+      var k = String(a.id);
+      if (has(byId, k)) return;
+      var r = { asset_id: a.id, findCount: 0, tags: {}, repairCount: 0, repairSum: 0, cost: renewCostOf(a), ratio: null, overCost: false, same: [] };
+      byId[k] = r; rows.push(r);
+    });
+    (Array.isArray(events) ? events : []).forEach(function (e) {
+      if (!isObj(e) || isCancelled(e) || e.asset_id == null) return;
+      var r = byId[String(e.asset_id)], d = effectiveDate(e);
+      if (!r || !d || d < from || d > t) return;
+      if (e.finding === true) { r.findCount++; findingTagsOf(e.finding_tags).forEach(function (c) { r.tags[c] = (r.tags[c] || 0) + 1; }); }
+      if (RETHINK_REPAIR_TYPES.indexOf(e.etype) >= 0) { r.repairCount++; r.repairSum += amountOf(e); }
+    });
+    var items = [], noCostIds = [];
+    rows.forEach(function (r) {
+      if (r.cost > 0) { r.ratio = Math.floor(r.repairSum * 100 / r.cost); r.overCost = r.repairSum * 2 > r.cost; }
+      else noCostIds.push(r.asset_id);
+      Object.keys(r.tags).forEach(function (c) { if (r.tags[c] >= RETHINK_SAME) r.same.push({ code: c, count: r.tags[c] }); });
+      r.same.sort(function (x, y) { return y.count - x.count || (x.code < y.code ? -1 : x.code > y.code ? 1 : 0); });
+      if (r.overCost || r.same.length) items.push(r);
+    });
+    /* 並び: 両方に当たる → 費用の割合の大きい順（費用の無い設備は後）→ 同じ指摘の多い順 */
+    items.sort(function (x, y) {
+      var bx = x.overCost && x.same.length ? 1 : 0, by = y.overCost && y.same.length ? 1 : 0;
+      if (bx !== by) return by - bx;
+      var rx = x.ratio == null ? -1 : x.ratio, ry = y.ratio == null ? -1 : y.ratio;
+      if (rx !== ry) return ry - rx;
+      return (y.same[0] ? y.same[0].count : 0) - (x.same[0] ? x.same[0].count : 0);
+    });
+    return { from: from, to: t, years: RETHINK_YEARS, rows: rows, items: items, noCost: noCostIds.length, noCostIds: noCostIds };
   }
 
   var api = {
@@ -901,6 +955,7 @@
     KEEP_YEARS_MAX: KEEP_YEARS_MAX, keepYearsOf: keepYearsOf, retainRows: retainRows,
     LIFE_YEARS_MAX: LIFE_YEARS_MAX, LIFE_BASIS_MAX: LIFE_BASIS_MAX, lifeYearsOf: lifeYearsOf, normLife: normLife, lifeFromForm: lifeFromForm,
     addMonths: addMonths, renewDate: renewDate, annualPlan: annualPlan,
+    RETHINK_YEARS: RETHINK_YEARS, RETHINK_SAME: RETHINK_SAME, renewCostOf: renewCostOf, rethinkList: rethinkList,
     FINDING_TAGS: FINDING_TAGS, FINDING_NOTE_MAX: FINDING_NOTE_MAX, FINDING_TYPES: FINDING_TYPES,
     findingTagsOf: findingTagsOf, isFindingOpen: isFindingOpen, findingState: findingState, openFindings: openFindings,
     findingFromForm: findingFromForm, findingLabel: findingLabel
