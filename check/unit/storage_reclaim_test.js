@@ -111,7 +111,7 @@ function wrWorld(store, recovered) {
     LS_KEY: 'wtmgr_v1', LS_BAK: 'wtmgr_v1_bak', LS_BAK2: 'wtmgr_v1_bak2', LS_LAST_SAVE: 'wtmgr_last_save_at',
     wrNote_: () => {}, toast: () => {}, DB: { residents: [{ id: 1, name: '架空 一郎' }], records: [{ v: 'n' }] }, _wrBootRecovered: !!recovered };
   vm.createContext(ctx);
-  vm.runInContext('let _lastSaveOk=true, _lastSaveAt=null;\n' + cut(WR, 'function save(') + '\nthis.save=save;', ctx);
+  vm.runInContext('let _lastSaveOk=true, _lastSaveAt=null;\n' + cut(WR, 'function _readDbFromKey(') + '\n' + cut(WR, 'function save(') + '\nthis.save=save;', ctx);
   return ctx;
 }
 const w1 = JSON.stringify({ residents: [{ id: 1, name: '架空 一郎' }], records: [{ v: 'a'.repeat(60) }] });
@@ -132,6 +132,27 @@ const w0 = JSON.stringify({ residents: [{ id: 1, name: '架空 一郎' }], recor
   const store = { wtmgr_v1: w1, wtmgr_v1_bak: w0, wtmgr_v1_bak2: 'keep-me' };
   const ctx = wrWorld(store, true); ctx.save();
   t('C4. 控えから戻した起動では二世代目を残す', store.wtmgr_v1_bak2 === 'keep-me');
+}
+/* 実物の load() を動かして、控えから戻した時・全部読めなかった時・例外の時に印が立つこと（文字を数えるだけでなく・2026-12-14 反証レビュー） */
+function loadWorld(store) {
+  const ctx = { localStorage: mkLS(store), sessionStorage: mkLS({}), console: { error() {}, info() {}, warn() {} }, JSON, Date, Math, Object, Array, String,
+    LS_KEY: 'wtmgr_v1', LS_BAK: 'wtmgr_v1_bak', LS_BAK2: 'wtmgr_v1_bak2', TOGGLES: [], DEFAULT_DB: { residents: [], records: [] } };
+  vm.createContext(ctx);
+  vm.runInContext('var _wrBootRecovered = false;\n' + cut(WR, 'function deepClone(') + '\n' + cut(WR, 'function _readDbFromKey(') + '\n' + cut(WR, 'function load(') +
+    '\nthis.load=load; this.flag=function(){return _wrBootRecovered;};', ctx);
+  return ctx;
+}
+const good = JSON.stringify({ residents: [{ id: 'a', name: '架空 一郎' }], records: [] });
+{ const c = loadWorld({ wtmgr_v1: good, wtmgr_v1_bak: good }); c.load(); t('C6a. 本体を素直に読めた起動では印は立たない', c.flag() === false); }
+{ const c = loadWorld({ wtmgr_v1: '{壊れ', wtmgr_v1_bak: good }); c.load(); t('C6b. 一世代目から戻した起動で印が立つ', c.flag() === true); }
+{ const c = loadWorld({ wtmgr_v1: '{壊れ', wtmgr_v1_bak: '{壊れ', wtmgr_v1_bak2: good }); c.load(); t('C6c. 二世代目から戻した起動で印が立つ', c.flag() === true); }
+{ const c = loadWorld({ wtmgr_v1: '{壊れ' }); c.load(); t('C6d. 全部読めなかった起動で印が立つ', c.flag() === true); }
+{ const c = loadWorld({ wtmgr_v1: good }); vm.runInContext('var normalizeResident = function(){ throw new Error("x"); };', c); c.load(); t('C6e. 読み込みの途中の例外で印が立つ', c.flag() === true); }
+{
+  /* 戻した起動の最初の保存で、壊れた本体が良い一世代目を上書きしない */
+  const store = { wtmgr_v1: '{壊れた本体' + 'x'.repeat(40), wtmgr_v1_bak: good };
+  const ctx = wrWorld(store, true); ctx.save();
+  t('C8. 控えから戻した起動の保存で、壊れた本体を一世代目へ送らない', store.wtmgr_v1_bak === good && store.wtmgr_v1 === JSON.stringify(ctx.DB), Object.keys(store));
 }
 /* 起動の直後の捨て方と、控えから戻した印の立て方が画面に入っていること */
 t('C5. 起動の直後に、控えから戻していない時だけ二世代目を捨てる', /let DB = load\(\);\n[^\n]*\n?if\(!_wrBootRecovered\)\{ try\{ if\(localStorage\.getItem\(LS_BAK2\) !== null\) localStorage\.removeItem\(LS_BAK2\);/.test(WR));

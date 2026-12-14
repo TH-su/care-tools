@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+a6M7AUchzQy68UCJfqAQyAw8RagRoLRqMJUjx7EXXo=' 'sha256-/xee9X631qv8LnKgWrL6XIRbivsrrpIDuVEQ1jILCCQ=' 'sha256-XXzMCLpMRfonl8qB8tAuBbCOG1iWQBi0ph4t7+coSJ4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+a6M7AUchzQy68UCJfqAQyAw8RagRoLRqMJUjx7EXXo=' 'sha256-/xee9X631qv8LnKgWrL6XIRbivsrrpIDuVEQ1jILCCQ=' 'sha256-lt1Oo9RMb/K+cHUGgCCNATizc13aZzns3FpdNAWijaE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -1833,7 +1833,9 @@ function save(){
   // ローテーション：書込み前に「現在の良好なスナップショット」を一世代目に残す（二世代目は書かない・下の説明）
   try{
     const cur = localStorage.getItem(LS_KEY);
-    if(cur && cur.length > 30){       // 微小な値（例: '{}'）はバックアップしない
+    /* 控えから戻した起動では、本体が壊れていることがある。壊れた本体で良い一世代目を上書きしない（読める時だけ控えへ送る・2026-12-14 反証レビュー） */
+    const curBad = _wrBootRecovered && !_readDbFromKey(LS_KEY);
+    if(cur && cur.length > 30 && !curBad){       // 微小な値（例: '{}'）はバックアップしない
       /* 同じサイトの画面は端末の保存領域（約5MB）を分け合う。容量が足りない時は控えが本体の保存の場所を奪わないよう、
          古い方の控え（二世代目）から捨てて、一世代目だけ書き直す（2026-11-11・自動報告 QuotaExceededError の直し）。
          容量の不足は端末の状態なので、捨てて書けた時は記録しない。二世代目まで捨てても書けない時だけ記録する（1回の保存で1件まで） */
