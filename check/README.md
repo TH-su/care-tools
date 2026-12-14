@@ -71,6 +71,7 @@ node check/run.mjs --hide-report                # 「不具合を報告」ボタ
 | `name-guard.mjs` | 実名ガード exit 0 | 実名の一覧（リポジトリには置かない）が変更行に無いか確かめる |
 | `run.mjs` | まとめ | 上を順に回して `summary.md` を書く |
 | `ci-allow.mjs` | — | PR の自動チェックで「違ってよい画面」を決める |
+| `ci-install.sh` | — | GitHub の自動チェックで試験の道具（apt のパッケージ・playwright と Chromium）を入れる。配信元が一時的に断った時は 20秒・40秒 待って最大3回まで入れ直し、試験で使わない Microsoft の apt の配信元は読まない（CI だけで使う） |
 | `annot-render.mjs` | — | 「画面の指摘」の Issue 本文から配置図（文字を塗りつぶした画面の形）を PNG にする（`--body issue.txt --out x.png`） |
 | `serve.mjs` | — | 配布物を手元で開く |
 | `export_e2e.mjs` | 全データの書き出しの通し試験 | 使える人の管理の「全データの書き出し」を、ログイン・データベース・GAS を偽物にして画面のボタンから回し、既定の暗号化（.suenc）を戻して架空のデータと突き合わせる・暗号化しない時の理由・画面で開く方も確かめる（外へは通信しない） |
