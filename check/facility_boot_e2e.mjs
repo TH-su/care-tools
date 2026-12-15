@@ -122,6 +122,11 @@ async function makeEnv(browser, srv, { seeded, floorNos, daycare, dcIdx }) {
         '/rest/v1/rpc/patch_due_list': { ok: true, ver: 1, today: TODAY, rows: [] },
         '/rest/v1/rpc/geno_fam_list': { ok: true, rows: [] },
         '/rest/v1/rpc/hv_alert_review_get': { ok: true, latest: null, other: null, can_decide: true },
+        /* 2026-12-14〜15 に足された口（受診の薬の確定待ちの札・薬の見守り 統合 0218・0222）。空の答え（2026-12-16・反証レビューで (B) が3件落ちていると判明） */
+        '/rest/v1/rpc/hv_med_stale_count': { ok: true, ver: 1, today: TODAY, n: 0, wait: 0 },
+        '/rest/v1/rpc/med_watch_count': { ok: true, ver: 1, today: TODAY, concern: 0 },
+        '/rest/v1/rpc/med_watch_list': { ok: true, ver: 1, today: TODAY, rows: [], can_decide: true },
+        '/rest/v1/rpc/med_watch_review_get': { ok: true, can_decide: true, latest: null, other: null },
         '/rest/v1/acc_reports': [],
         '/rest/v1/master_residents': [],
       };
