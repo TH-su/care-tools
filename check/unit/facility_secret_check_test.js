@@ -271,6 +271,22 @@ const leaks = (lines) => lines.filter(l => SECRET_WORDS.some(w => l.includes(w))
     t('書いていない設定は今までどおり OK', run(good()).ok);
   }
 
+  console.log('— G. 設備の予算案の補助金の候補 equipSubsidies（2026-12-15 本人指示・読み方は equip-calc.js の subsidiesOf と同じ） —');
+  {
+    const withSb = (v) => { const p = good(); p.equipSubsidies = v; return check(JSON.stringify(p), SAMPLE_SRC); };
+    const hasSb = (r) => r.errors.some((e) => /equipSubsidies/.test(e));
+    const ok1 = withSb({ items: [{ name: '試験の丘の補助', deadline: '2099-01-31', categories: ['aircon', 'fire'], url: 'https://example.invalid/a', note: '架空' }] });
+    t('正しい候補では止めない', !hasSb(ok1), ok1.errors);
+    const past = withSb({ items: [{ name: '架空の過ぎた補助', deadline: '2000-01-31', categories: ['aircon'] }] });
+    t('締め切りを過ぎた候補は崩れではないので止めない', !hasSb(past), past.errors);
+    const bad = withSb({ items: [{ name: '試験の丘の補助', deadline: '2099/01/31', categories: ['spaceship'] }] });
+    t('崩れた候補（日付の形・知らない種類）は止める・場所は items[0]', hasSb(bad) && bad.errors.some((e) => /equipSubsidies\.items\[0\]/.test(e)), bad.errors);
+    t('崩れの知らせに候補の名前（値）を出さない', !bad.errors.some((e) => e.includes('試験の丘')), bad.errors);
+    t('塊でない・null も止める', hasSb(withSb('x')) && hasSb(withSb(null)));
+    const none = check(JSON.stringify(good()), SAMPLE_SRC);
+    t('書いていなければ何も言わない', !hasSb(none));
+  }
+
   console.log('— E. 公開の手順も同じ道具を呼ぶ —');
   const Y = read('.github/workflows/pages.yml');
   t('pages.yml は facility-secret-check.mjs を --github で呼び、別の判定を持たない', /node check\/facility-secret-check\.mjs --github facility-profile\.json/.test(Y) && !/json\.load\(open\('facility-profile\.json'/.test(Y));

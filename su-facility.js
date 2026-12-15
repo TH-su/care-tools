@@ -61,6 +61,7 @@
     rateDefaults: function (p) { return p.rateDefaults; },                                             /* 週間計画の単位単価の既定（地域区分の単価・端末に保存の無い時だけ・2026-11-13） */
     accidentReport: function (p) { return p.accidentReport; },                                         /* 事故報告書の紙だけの事業所名・所在地の書き方（2026-11-28） */
     trainingKasan: function (p) { return p.trainingKasan; },                                           /* 個別機能訓練計画書の「加算の要件」の要件の中身と出典（読み方は tp-kasan-calc.js の reqsOf・2026-12-12 本人指示） */
+    equipSubsidies: function (p) { return p.equipSubsidies; },                                         /* 設備の更新の予算案の補助金の候補（名前・締め切り・対象の設備の種類・読み方は equip-calc.js の subsidiesOf・2026-12-15 本人指示） */
     daycareDays: function (p) {                                                                        /* デイ利用表の曜日の列（通所の事業所の営業曜日 days・2026-11-14 第6段 K5） */
       for (var i = 0; i < p.offices.length; i++) if (p.offices[i] && p.offices[i].kind === '通所') return p.offices[i].days;
       return null;
