@@ -50,7 +50,7 @@ vm.runInContext([
   grab(src, /var CS_LOG_NG = \{[^}]*\};/),
   cut('syncTargetVerdict'), cut('syncForeign'), cut('tokenVerdict_'),
   cut('csVerAtLeast_'), cut('csVerOf_'), cut('csHealthJudge_'),
-  cut('csHealthKinds_'), cut('csYmd_'), cut('csYmdAdd_'), cut('csLogDays_'), cut('csLogPut_'), cut('csHealthRecord_'),
+  cut('csHealthKinds_'), cut('csYmd_'), cut('csYmdAdd_'), cut('csLogParse_'), cut('csLogWkOk_'), cut('csWeekMon_'), cut('csWeekSum_'), cut('csFixedKinds_'), cut('csWeekCarry_'), cut('csLogDays_'), cut('csLogPut_'), cut('csHealthRecord_'),
   cut('lsGetStr'),
   'function getDeviceRole(){ return deviceRole; }',
   'function csLogRender_(){ rendered++; }'
@@ -159,7 +159,9 @@ console.log('\n— 5. メニューの札 —');
   const two = put('2026-12-13', [{ id: 'ws', kinds: ['reach'] }, { id: 'tp', kinds: ['read', 'write'] }, { id: 'master', kinds: ['ok'] }, { id: 'haiben', kinds: ['unk'] }, { id: 'weight', kinds: ['none'] }]);
   t('管理者: 食い違いのある系統の数（2系統・確かめられない・入っていないは数えない）', mb.dueText(two, '2026-12-13', 'admin') === '接続の食い違い2系統（12/13時点）', mb.dueText(two, '2026-12-13', 'admin'));
   t('事務所・現場・ログインなしには出さない', mb.dueText(two, '2026-12-13', 'office') === '' && mb.dueText(two, '2026-12-13', 'field') === '' && mb.dueText(two, '2026-12-13', null) === '');
-  t('いちばん新しい日の分だけを数える（前の日の食い違いは数えない）', mb.dueText(box.csLogPut_(two, '2026-12-14', [{ id: 'ws', kinds: ['ok'] }]), '2026-12-14', 'admin') === '');
+  /* 2026-12-15: 12/14 は月曜で、12/13 は先週の分。今日の食い違いの数には入れず、先週のまとめ（cs_fix_week_test.js）の1行にだけ出る */
+  t('いちばん新しい日の分だけを数える（前の日の食い違いは今日の数に入れない・先週の分はまとめの1行だけ）', mb.dueText(box.csLogPut_(two, '2026-12-14', [{ id: 'ws', kinds: ['ok'] }]), '2026-12-14', 'admin') === '先週の食い違い 2件・直った 1件', mb.dueText(box.csLogPut_(two, '2026-12-14', [{ id: 'ws', kinds: ['ok'] }]), '2026-12-14', 'admin'));
+  t('同じ週の中なら前の日の食い違いは数えない', mb.dueText(box.csLogPut_(box.csLogPut_('', '2026-12-15', [{ id: 'ws', kinds: ['reach'] }]), '2026-12-16', [{ id: 'ws', kinds: ['ok'] }]), '2026-12-16', 'admin') === '');
   t('食い違い0は出さない', mb.dueText(put('2026-12-13', [{ id: 'ws', kinds: ['ok'] }]), '2026-12-13', 'admin') === '');
   t('前の日の分なら「m/d時点」を付けて出す', mb.dueText(two, '2026-12-15', 'admin') === '接続の食い違い2系統（12/13時点）');
   t('7日より前の分は出さない', mb.dueText(two, '2026-12-20', 'admin') === '' && mb.dueText(two, '2026-12-19', 'admin') !== '');

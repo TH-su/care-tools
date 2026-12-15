@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-sHVDFWZkEMtlVxX2xb8ODpZs4JfBNJTTPxsaR5ZKVXY=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-isW7/jpczq9unPHBLac6jC5Hziomj82Gq1+4JeED7XE=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <!-- 検索エンジンにこのページと配下ツールを辿らせない。
@@ -720,7 +720,8 @@ main {
      "nm": "接続設定",
      "note": "新しい端末のセットアップ",
      "due": "cs_health_log",
-     "_why": "due: 接続設定の「接続を確かめる」を事務所の端末で毎朝1回自動で回した結果（cs_health_log・日付・系統・結果の種類だけを7日分）の、いちばん新しい日に食い違い（つながらない・版が違う・読めない・書けない）があった系統の数の札。管理者のログインの時だけ出す（2026-12-13 本人指示・文は仮置き）。札を押すとタイルと同じく接続設定を開き、「接続を確かめる」の下に「この7日の確かめ」がある"
+     "dueGo": "connection-settings.html?view=fix",
+     "_why": "due: 接続設定の「接続を確かめる」を事務所の端末で毎朝1回自動で回した結果（cs_health_log・日付・系統・結果の種類だけを7日分）の、いちばん新しい日に食い違い（つながらない・版が違う・読めない・書けない）があった系統の数の札。管理者のログインの時だけ出す（2026-12-13 本人指示・文は仮置き）。週の始めからは、先週の分のまとめ「先週の食い違い n件・直った n件」も同じ札に足す（2026-12-15 本人指示）。dueGo: 札を押すと接続設定を開いてすぐ「食い違いの直し方」の窓（系統ごとの種類・直し方・頼む先）を出す（2026-12-15 本人指示）。タイルのほかの所は今までどおり接続設定を開く"
     }
    ],
    "officeOnly": true,
@@ -1000,7 +1001,25 @@ main {
     if (!hit) return '';
     var n = 0;
     Object.keys(hit.r).forEach(function (k) { if (hit.r[k].some(function (q) { return CSH_NG[q]; })) n++; });
-    return n > 0 ? '接続の食い違い' + n + '系統' + when : '';
+    var parts = [];
+    if (n > 0) parts.push('接続の食い違い' + n + '系統' + when);
+    /* 先週のまとめ（2026-12-15 本人指示・接続設定が今週の最初の控えの時に数えて残す wk）: {from:先週の月曜, n, fix}。
+       今日の週の前の週の分で、食い違いが1件以上の時だけ「先週の食い違い n件・直った n件」と足す（文は本人指示のまま）。形が違えば札を全部出さない */
+    if (d.wk != null) {
+      var w = d.wk, wn = function (x) { return typeof x === 'number' && isFinite(x) && x >= 0 && x <= 99 && Math.floor(x) === x; };
+      if (!w || typeof w !== 'object' || Array.isArray(w) || typeof w.from !== 'string' || !wn(w.n) || !wn(w.fix) || w.fix > w.n) return '';
+      /* 接続設定の csLogWkOk_ と同じ確かめ: from は実在する月曜・ng はまだ直っていない系統の印（決まった印・重なりなし・n−fix 個） */
+      var fm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(w.from), fd = fm ? new Date(Number(fm[1]), Number(fm[2]) - 1, Number(fm[3])) : null;
+      if (!fd || fd.getFullYear() !== Number(fm[1]) || fd.getMonth() !== Number(fm[2]) - 1 || fd.getDate() !== Number(fm[3]) || fd.getDay() !== 1) return '';
+      if (!Array.isArray(w.ng) || w.ng.length !== w.n - w.fix) return '';
+      var wseen = {};
+      for (var wi = 0; wi < w.ng.length; wi++) { if (typeof w.ng[wi] !== 'string' || !CSH_SYS[w.ng[wi]] || wseen[w.ng[wi]]) return ''; wseen[w.ng[wi]] = 1; }
+      var td = new Date(Number(t[1]), Number(t[2]) - 1, Number(t[3]));
+      var pm = new Date(Number(t[1]), Number(t[2]) - 1, Number(t[3]) - ((td.getDay() + 6) % 7) - 7);
+      var pmYmd = pm.getFullYear() + '-' + ('0' + (pm.getMonth() + 1)).slice(-2) + '-' + ('0' + pm.getDate()).slice(-2);
+      if (w.from === pmYmd && w.n > 0) parts.push('先週の食い違い ' + w.n + '件・直った ' + w.fix + '件');
+    }
+    return parts.join(' ／ ');
   }
   function dueNum(n) { return typeof n === 'number' && isFinite(n) && n >= 0 && n <= 9999 && Math.floor(n) === n; }
   /* 受診連絡の控えの形（next・tbl は任意。あれば形を確かめ、1つでも違えば札を全部出さない） */
