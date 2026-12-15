@@ -57,6 +57,14 @@ const row = (id, o) => Object.assign({ id, rid: 'K' + id, name: '見本 甲', ro
     t('changed の断りは飛ばして次へ（文に残さない）', v.ok && v.done === 1 && calls.filter((c) => c.n === 'med_watch_classify').length === 2 && notes.length === 0, notes);
   }
   {
+    /* 統合 0224: この画面の表より新しい版で付けた行がある時は oldversion で断られる。残りも同じ答えなので、その回は付けずに終える（2026-12-16） */
+    const { S, notes } = load();
+    const calls = [];
+    const rpc = (n, a) => { calls.push({ n, a }); return Promise.resolve(n === 'med_watch_list' ? { ok: true, ver: 1, today: '2026-12-15', rows: [row(1), row(2), row(3)] } : { ok: false, error: 'oldversion' }); };
+    const v = await S.run(rpc);
+    t('oldversion の断りを受けたら、その回の残りは付けずに終える（文に残さない・例外なし）', v.ok && v.done === 0 && calls.filter((c) => c.n === 'med_watch_classify').length === 1 && notes.length === 0, { calls: calls.length, notes });
+  }
+  {
     const { S } = load();
     let alive = true; const calls = [];
     const rpc = (n, a) => { calls.push({ n }); if (n === 'med_watch_classify') alive = false; return Promise.resolve(n === 'med_watch_list' ? { ok: true, ver: 1, today: '2026-12-15', rows: [row(1), row(2), row(3)] } : { ok: true }); };
