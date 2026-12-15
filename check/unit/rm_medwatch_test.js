@@ -56,6 +56,7 @@ function harness(o) {
     } })
   };
   vm.createContext(ctx);
+  vm.runInContext(read('med-watch-table.js'), ctx);
   vm.runInContext(read('med-watch-calc.js'), ctx);
   vm.runInContext(read('su-medwatch-sweep.js'), ctx);
   vm.runInContext(read('rm-medwatch.js'), ctx);

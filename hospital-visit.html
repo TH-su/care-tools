@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-zimX+ijZ73k2xYjyrG/FkxIg9x9qp/6SD4YRRfRSP3g='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-ZZRaBSFr6XS+bgnp/uyF8xYonBwnx70jr9hNjxSw8zY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
@@ -14,8 +14,9 @@
 <link rel="preload" as="script" href="hospital-visit-calc.js?v=2026-12-13">
 <link rel="preload" as="script" href="hv-med-calc.js?v=2026-12-05">
 <link rel="preload" as="script" href="hv-med-alert.js?v=2026-12-12">
-<link rel="preload" as="script" href="med-watch-calc.js?v=2026-12-15">
-<link rel="preload" as="script" href="su-medwatch-sweep.js?v=2026-12-15">
+<link rel="preload" as="script" href="med-watch-table.js?v=2026-12-16">
+<link rel="preload" as="script" href="med-watch-calc.js?v=2026-12-16">
+<link rel="preload" as="script" href="su-medwatch-sweep.js?v=2026-12-16">
 <link rel="preload" as="script" href="fam-contact-calc.js?v=2026-12-13.2">
 <link rel="preload" as="script" href="fam-contact-pick.js?v=2026-12-13">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-06">
@@ -42,8 +43,9 @@
 <!-- 注意の表（メニューの管理者の札の確かめた日・2026-12-09 本人指示／表の全体と「確かめた」の窓・2026-12-12 本人指示）。読めない時は控えに日付を書かないだけ・窓は「表を読めません」と出す -->
 <script src="hv-med-alert.js?v=2026-12-12"></script>
 <!-- 薬の見守り（2026-12-15 本人指示）: 見る点の表（版・薬剤師の確かめ）と、開いた時に見る点を付ける処理（入居者マスタと同じ部品）。読めない時は節を出さないだけ -->
-<script src="med-watch-calc.js?v=2026-12-15"></script>
-<script src="su-medwatch-sweep.js?v=2026-12-15"></script>
+<script src="med-watch-table.js?v=2026-12-16"></script>
+<script src="med-watch-calc.js?v=2026-12-16"></script>
+<script src="su-medwatch-sweep.js?v=2026-12-16"></script>
 <!-- 家族の連絡の順番の候補（入居者マスタの家族の欄・押した時だけ読む・電話番号は候補の箱の中だけ・2026-12-13 本人指示） -->
 <script src="fam-contact-calc.js?v=2026-12-13.2"></script>
 <script src="fam-contact-pick.js?v=2026-12-13"></script>
@@ -1164,7 +1166,7 @@ function alPut_(){
   });
 }
 /* ── 見る点の表（薬の見守り・2026-12-15 本人指示「見る点の表は注意の表と同じく版と薬剤師の確かめた日を持たせる」・文と位置は仮置き）──
-   表は med-watch-calc.js の一般の薬理の知識だけ（入居者の情報なし）。確かめた記録の正本は共通 DB（統合 0222 の med_watch_review_get・put）。
+   表は med-watch-table.js の一般の薬理の知識だけ（入居者の情報なし）。確かめた記録の正本は共通 DB（統合 0222 の med_watch_review_get・put）。
    注意の表と同じ作り（確かめの窓・役割の選び・読めない時の文）。口がまだ無い（0222 の前）時は節ごと出さない（今と同じ見た目・仮置き）。
    メニューの札（hv_menu_due の tbl）には入れない。記録はメモリだけで端末に残さない */
 var mwRev=null, mwRevSt='', mwCan=false, mwSaving=false, mwSeq=0;

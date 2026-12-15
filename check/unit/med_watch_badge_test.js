@@ -17,7 +17,7 @@ const tick = (n) => new Promise((r) => { let i = n || 6; const go = () => (--i <
 
 const SRC = read('su-medwatch-badge.js');
 const TB = read('su-tile-badge.js');   /* 4つの札の共通の作り（2026-12-16 共通化） */
-const CALC = read('med-watch-calc.js');
+const CALC = read('med-watch-table.js') + '\n' + read('med-watch-calc.js');   /* 表は別のファイル（2026-12-16 に分けた） */
 
 function fakeRoot() {
   const mk = (href) => { const a = { href, kids: [], getAttribute: (k) => (k === 'href' ? href : null), appendChild(c) { c.parentNode = a; a.kids.push(c); } }; return a; };

@@ -1,4 +1,4 @@
-/* 薬の見守り（med-watch-calc.js・2026-12-15 本人指示）の純関数の試験
+/* 薬の見守り（表は med-watch-table.js・純関数は med-watch-calc.js・2026-12-15 本人指示）の表と純関数の試験
    実行: node check/unit/med_watch_calc_test.js
    守ること:
      1. 見る点の表: 見る点は決まった6語だけ・どのまとまりにも元と作った日・表を変えたら版を上げる（表の中身と版の組）
@@ -41,7 +41,7 @@ group('表の中身と版の組');
 {
   /* 表（GROUPS・ALL_WHEN_UNKNOWN）を変えたのに版（VERSION）を上げ忘れると、前の表への確かめが新しい表に効き続け、
      付けた見る点も付け直されない。表を変えたらこの試験が赤くなる。
-     直す順番: med-watch-calc.js の VERSION を上げる → 下の PIN の版と指紋を直す（版だけ直して指紋を戻さない） */
+     直す順番: med-watch-table.js の VERSION を上げる（読む3画面の ?v= も上げる） → 下の PIN の版と指紋を直す（版だけ直して指紋を戻さない） */
   const PIN = { version: '2026-12-15', hash: '6a9aaa9f0d8cd59d' };
   const crypto = require('crypto');
   const h = crypto.createHash('sha256').update(JSON.stringify({ GROUPS: MW.GROUPS, ALL: MW.ALL_WHEN_UNKNOWN })).digest('hex').slice(0, 16);
