@@ -25,7 +25,7 @@ console.log('\n— A. 頁の形 —');
 t('4つの役割に「ここで分からなかった」が1つずつ（前へ・次への段のすぐ下・初めは隠す）', ROLES.every((r) =>
   new RegExp('id="fs-next-' + r + '">次へ →</button>\\n      </div>\\n      <p class="fs-q" id="fs-qp-' + r + '"><button type="button" class="fs-btn fs-qb" id="fs-q-' + r + '" aria-pressed="false" hidden>ここで分からなかった</button><span class="fs-qm" id="fs-qm-' + r + '" role="status"></span></p>').test(H)));
 t('部品が動く時だけ出し、印刷しない', /\.fs-q \{ display: none; \}/.test(H) && /\.fs-on \.fs-q \{/.test(H) && /@media print \{ \.fs-q \{ display: none !important; \} \}/.test(H));
-t('頁は新しい版の help-start.js を読む', /<script src="help-start\.js\?v=2026-12-12"><\/script>/.test(H));
+t('頁は新しい版の help-start.js を読む', /<script src="help-start\.js\?v=2026-12-15"><\/script>/.test(H));
 
 console.log('\n— B. 純関数 —');
 const ctxP = { Date, JSON, Math, Object, Number, String };
@@ -149,7 +149,7 @@ vm.createContext(ctxN);
 vm.runInContext(read('help-stats.js'), ctxN);
 t('部品（help-start.js）が無い時は表を null にする（探した回数はそのまま）', (() => { const w = ctxN.window.HelpStats.shape({ ok: true, rows: [{ kind: 'hit', topic: 's30q-care-2-phone', n: 3 }] }); return w && w.stuck === null && w.hitN === 0; })());
 const SC = read('shadow-check.html');
-t('写しの見比べは help-start.js を help-stats.js の前に読む（同じ版）', SC.indexOf('<script src="help-start.js?v=2026-12-12">') > 0 && SC.indexOf('<script src="help-start.js?v=2026-12-12">') < SC.indexOf('<script src="help-stats.js?v=2026-12-09.2">'));
+t('写しの見比べは help-start.js を help-stats.js の前に読む（同じ版）', SC.indexOf('<script src="help-start.js?v=2026-12-15">') > 0 && SC.indexOf('<script src="help-start.js?v=2026-12-15">') < SC.indexOf('<script src="help-stats.js?v=2026-12-15">'));
 t('表を描く: 読めた時に renderStuck を呼ぶ・端末の内訳の列', /renderFirst\(v\);\s*renderStuck\(v\);/.test(read('help-stats.js')) && /'スマートフォン', 'タブレット', 'PC'/.test(read('help-stats.js')));
 
 console.log('\n— E. 月の見直しの指示書 —');
@@ -157,7 +157,8 @@ const R = read('check/routine/monthly-help-stuck.md');
 const GI = read('.gitignore');
 t('公開の許可リストにある', /\n!\/check\/routine\/monthly-help-stuck\.md\n/.test(GI));
 t('毎月1日に前の月の分を読む（10日ではない・2026-12-12 本人指示）', /毎月1日 8:50/.test(R) && !/毎月10日 8:40 に/.test(R));
-t('頁の説明が「ここで分からなかった」と端末の種類を数えることを書く', /「ここで分からなかった」を押した回数を数えます（どの役割の何番目の手順か・スマートフォン／タブレット／PC のどれか・回数だけ/.test(H));
+/* 2026-12-15: かかった時間の区切りも数えるようにしたので、説明の括弧は「回数と時間の区切りだけ」になった */
+t('頁の説明が「ここで分からなかった」と端末の種類を数えることを書く', /「ここで分からなかった」を押した回数を数えます（どの役割の何番目の手順か・スマートフォン／タブレット／PC のどれか・回数と時間の区切りだけ/.test(H));
 t('上位3つを stuckTop（help-rewrite.mjs）で選び、印 s30q- を前の月の分だけ読む', /stuckTop/.test(R) && /check\/help-rewrite\.mjs --rows/.test(R) && /topic like 's30q-%'/.test(R) && /上位3つ/.test(R));
 const sqls = R.match(/```sql[\s\S]*?```/g) || [];
 t('流す SQL は SELECT だけ（書き換え・消す・権限の語なし）', sqls.length === 2 && sqls.every((q) => /^```sql\s*select/i.test(q) && !/\b(insert|update|delete|drop|alter|grant|create|truncate)\b/i.test(q.replace(/^```sql|```$/g, ''))));
