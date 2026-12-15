@@ -195,6 +195,10 @@ const CENSUS = {
   "fam-contact-calc.js": [],   // 家族の連絡の順番の確かめと候補の純関数（2026-12-13）: 代入なし（文字と数を返すだけ）
   "su-fam-order-badge.js": [],   // メニューの連絡の順番の札（2026-12-13）: 代入なし（textContent だけ）
   "su-hvmed-badge.js": [],   // メニューの受診の結果の薬の確定待ちの札（2026-12-14）: 代入なし（textContent だけ）
+  "su-medwatch-badge.js": [],   // メニューの薬の見守りの「気になる」の札（2026-12-15）: 代入なし（textContent だけ）
+  "su-medwatch-band.js": [],    // メニューの見守りの帯（2026-12-15）: 代入なし（createElement と textContent だけ・姓・見る点・申し送りの候補の文も textContent）
+  "su-medwatch-sweep.js": [],   // 見る点を付ける処理（2026-12-15）: 画面に触らない
+  "med-watch-calc.js": [],      // 見る点の表と純関数（2026-12-15）: 画面に触らない
   "fam-contact-pick.js": [   /* 事故報告書・受診連絡の家族の連絡の順番の候補の箱（2026-12-13）。続柄・氏名・時間帯・方法・電話・ボタンの文・断りの文は esc を通す。番号と固定の文のほかは入れない */
     [E, "box.innerHTML = h"]
   ],   // メニューの貼り薬の札（2026-12-12）: 代入なし（textContent だけ）
@@ -458,6 +462,11 @@ const CENSUS = {
   "hv-med-alert.js": [],
   "rm-lazy.js": [   /* 入居者マスタの窓の部品を押した時に読む入口（2026-12-13）。窓を捨てる時に中身を空にするだけ */
     [F, "if (b) b.innerHTML = ''"]
+  ],
+  "rm-medwatch.js": [   /* 入居者マスタの薬の見守りの窓（2026-12-15）。氏名・居室・変わった行・見る点・申し送りの候補の文は h（esc と同じ）を通す */
+    [F, "if (b) b.innerHTML = ''"],
+    [F, "el('mwBody').innerHTML = ''"],
+    [E, "b.innerHTML = o"]
   ],
   "rm-hvmed.js": [   /* 窓を捨てる時の空にする代入は rm-lazy.js へ移した（2026-12-13） */
     [F, "el('hvmBody').innerHTML = ''"],

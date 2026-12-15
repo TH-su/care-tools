@@ -83,6 +83,7 @@ GitHub Pages で公開している **公開リポジトリ** です。読み手�
 | 設備・修繕の記録 | `equip-log.html` + `equip-calc.js`（設備・備品と対応の記録・事務所PCで事務所・管理者だけ・記録と添付は共通 DB だけ）。部品と試験の一覧と決まりは `.claude/rules/equip-log.md` |
 | 受診連絡 | `hospital-visit.html` + `hospital-visit-calc.js`・`hv-med-*.js`・`rm-hvmed.js`（受診の手紙と結果・事務所PCで事務所・管理者だけ・入居者の名簿と医療の欄は端末に残さない・外部の AI へ送らない・保存先は共通 DB（統合 0137・0158）だけ）。部品と試験の一覧は `.claude/rules/hospital-visit.md` |
 | 事故報告書 | `accident-report.html` + `accident-report-calc.js`（行政へ出す事故報告書・事務所PCで事務所・管理者だけ・保存先は共通 DB（統合 0141）だけ・外部の AI へ送らない）・`accident-hy.js`（同じ画面のヒヤリハット・現場の端末からも書け、現場は自分が書いた分だけを見て事故報告書は読まない・保存先は共通 DB（統合 0187）だけ・本人指示 2026-12-08）。部品と試験の一覧は `.claude/rules/accident-report.md` |
+| 薬の見守り | `med-watch-calc.js`（見る点の表・版と薬剤師の確かめ・純関数）・`su-medwatch-band.js`（メニューの現場の端末の「見守り」の帯・姓だけ）・`su-medwatch-badge.js`（入居者マスタのタイルの「気になる」の札）・`su-medwatch-sweep.js`（事務所の画面が見る点を付ける）・`rm-medwatch.js`（入居者マスタの「👀 薬の見守り」の窓）と受診連絡の「見る点の表」の節。保存先は共通 DB（統合 0222）だけ・外部の AI へは送らない。部品と試験の一覧と決まりは `.claude/rules/med-watch.md` |
 | 勤怠管理 | `kintai-clock.html`（打刻）・`kintai.html`（事務所PCの管理画面）・`kintai-self.html`（自分の勤怠）と `kintai-*.js` の部品。部品と試験の一覧は `.claude/rules/kintai.md`・保存先は共通 DB |
 | 給与 | `payroll.html` + `payroll*.js`（月の給与の計算・確定・明細・振込・賞与・事務所PCで管理者と給与の名簿の人だけ）。部品と試験の一覧は `.claude/rules/payroll.md`・保存先は共通 DB |
 
@@ -113,6 +114,7 @@ GitHub Pages で公開している **公開リポジトリ** です。読み手�
 - `.claude/rules/equip-log.md` … 設備・修繕の記録の印刷・添付・部品と試験
 - `.claude/rules/training-plan.md` … 個別機能訓練計画書の加算の要件（月ごとの○×・施設情報の trainingKasan・`tp-kasan-calc.js`・メニューの札の kx）
 - `.claude/rules/hospital-visit.md` … 受診連絡の部品と試験
+- `.claude/rules/med-watch.md` … 薬の見守り（定期薬を変えた日から3日目・7日目の現場の帯・「気になる」の札と確かめ・見る点の表と付け方・申し送りの候補）
 - `.claude/rules/help.md` … 使い方の頁の節・絵・困っていることから探す
 - `.claude/rules/facility-onboarding.md` … 2つ目以降の施設の公開の型（別の GitHub の組織・`check/facility-site/pages.yml`）と、導入の手順書・チェック表・通しの試験の段の一覧をそろえる決まり
 - `.claude/rules/res-read.md` … 入居者マスタの読み取り（`SUResRead.call`・officeOnly・stateRev）と、名簿だけを読む画面・予定の読み取り・版数の見張りが、どの時に新しい保存先を読みどの時に Google を読むか（名簿・予定・版数の読み先を触る前に読む）

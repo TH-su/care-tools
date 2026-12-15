@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-/I9YzoD1ktxvUV4Hik3QBjYwa/Fr2SeuQIZ4tRI+LSc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-zimX+ijZ73k2xYjyrG/FkxIg9x9qp/6SD4YRRfRSP3g='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
@@ -14,6 +14,8 @@
 <link rel="preload" as="script" href="hospital-visit-calc.js?v=2026-12-13">
 <link rel="preload" as="script" href="hv-med-calc.js?v=2026-12-05">
 <link rel="preload" as="script" href="hv-med-alert.js?v=2026-12-12">
+<link rel="preload" as="script" href="med-watch-calc.js?v=2026-12-15">
+<link rel="preload" as="script" href="su-medwatch-sweep.js?v=2026-12-15">
 <link rel="preload" as="script" href="fam-contact-calc.js?v=2026-12-13.2">
 <link rel="preload" as="script" href="fam-contact-pick.js?v=2026-12-13">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-06">
@@ -39,6 +41,9 @@
 <script src="hv-med-calc.js?v=2026-12-05"></script>
 <!-- 注意の表（メニューの管理者の札の確かめた日・2026-12-09 本人指示／表の全体と「確かめた」の窓・2026-12-12 本人指示）。読めない時は控えに日付を書かないだけ・窓は「表を読めません」と出す -->
 <script src="hv-med-alert.js?v=2026-12-12"></script>
+<!-- 薬の見守り（2026-12-15 本人指示）: 見る点の表（版・薬剤師の確かめ）と、開いた時に見る点を付ける処理（入居者マスタと同じ部品）。読めない時は節を出さないだけ -->
+<script src="med-watch-calc.js?v=2026-12-15"></script>
+<script src="su-medwatch-sweep.js?v=2026-12-15"></script>
 <!-- 家族の連絡の順番の候補（入居者マスタの家族の欄・押した時だけ読む・電話番号は候補の箱の中だけ・2026-12-13 本人指示） -->
 <script src="fam-contact-calc.js?v=2026-12-13.2"></script>
 <script src="fam-contact-pick.js?v=2026-12-13"></script>
@@ -221,6 +226,9 @@ body.sur-has-fab .foot{padding-right:150px}
 .al-by{border:0; padding:0; margin:10px 0}
 .al-by label{display:inline-flex; align-items:center; gap:6px; min-height:44px; margin-right:16px}
 .al-by input{width:22px; height:22px; margin:0}
+/* 見る点の表（薬の見守り・2026-12-15 本人指示）。注意の表の窓の下の節。画面だけ */
+.mw-sec{margin-top:16px; padding-top:10px; border-top:1px solid var(--line2)}
+.mw-sec h3{margin:0 0 6px; font-size:1.0625rem}
 .htbl th,.htbl td{border-bottom:1px solid var(--line2); padding:6px; text-align:left; vertical-align:middle}
 .htbl th{color:var(--ink2); font-size:.9375rem}
 .htbl tr.off td{color:var(--ink3)}
@@ -452,7 +460,7 @@ function startApp_(){
   ltab=C.pickTab(lsGet(LS_L),C.LEFT_TABS,'prev'); rtab=C.pickTab(lsGet(LS_R),C.RIGHT_TABS,'letter');
   showHome_();
   try{ if(window.SUPerf) window.SUPerf.ready(); }catch(e){ note_('速さの記録', e); }
-  loadAlertReview_();
+  loadAlertReview_(); loadMwReview_(); mwSweep_();
   return loadHome_().then(function(){ openFromUrl_(); return 'app'; });
 }
 /* 入居者マスタの「受診連絡を開く」（?resident=<利用者No>）。番号は形を確かめ、名簿にいる方だけを開く。名前は URL から受けない */
@@ -1117,7 +1125,13 @@ function alDlg_(){
   } else if(alRevSt==='ok') h+='<p class="sub">「表をすべて確かめた」を押せるのは、管理者と、「アプリの使える人」の「薬の見直し」を許された方だけです。</p>';
   h+='<p class="msg" id="d-msg" role="alert"></p><div class="btns"><button type="button" class="btn" data-act="dlg-close">閉じる</button>'+
     (alRevSt==='ok'&&alCan?'<button type="button" class="btn go" data-act="al-put"'+(alSaving?' disabled':'')+'>表をすべて確かめた</button>':'')+'</div>';
+  /* 見る点の表（薬の見守り・2026-12-15）の節は、注意の表の文と［表をすべて確かめた］の後ろ（窓の下側）。部品・口が無い時は何も足さない */
+  h+=(typeof mwSecHtml_==='function'?mwSecHtml_():'');
+  /* 片方の表を確かめて描き直した時に、もう片方で選んでいた役割を消さない（描き直す前に読み、描いた後に戻す） */
+  var keepBy={};
+  ['al-by','mw-by'].forEach(function(n){ var c=dlgOpen==='tbl'?document.querySelector('#h-dlg-box input[name="'+n+'"]:checked'):null; if(c) keepBy[n]=c.value; });
   openDlg_('tbl',h);
+  try{ Object.keys(keepBy).forEach(function(n){ var r=document.querySelectorAll('#h-dlg-box input[name="'+n+'"]'); for(var i=0;i<r.length;i++){ if(r[i].value===keepBy[n]) r[i].checked=true; } }); }catch(_){ /* 戻せなくても窓は動く（選び直せばよい） */ }
   /* 初めの焦点は「閉じる」（役割を選んだように見せない） */
   var cb=document.querySelector('#h-dlg-box [data-act="dlg-close"]'); if(cb) try{ cb.focus(); }catch(_){}
 }
@@ -1146,6 +1160,78 @@ function alPut_(){
     }).catch(function(e){ note_('注意の表の確かめ',e); if(dlgOpen==='tbl') setMsg('d-msg',friendly_(e)); }).then(function(){
       alSaving=false;
       var b2=document.querySelector('#h-dlg-box [data-act="al-put"]'); if(b2) b2.disabled=false;
+    });
+  });
+}
+/* ── 見る点の表（薬の見守り・2026-12-15 本人指示「見る点の表は注意の表と同じく版と薬剤師の確かめた日を持たせる」・文と位置は仮置き）──
+   表は med-watch-calc.js の一般の薬理の知識だけ（入居者の情報なし）。確かめた記録の正本は共通 DB（統合 0222 の med_watch_review_get・put）。
+   注意の表と同じ作り（確かめの窓・役割の選び・読めない時の文）。口がまだ無い（0222 の前）時は節ごと出さない（今と同じ見た目・仮置き）。
+   メニューの札（hv_menu_due の tbl）には入れない。記録はメモリだけで端末に残さない */
+var mwRev=null, mwRevSt='', mwCan=false, mwSaving=false, mwSeq=0;
+function mwTake_(d){
+  var l=d&&d.latest&&typeof d.latest==='object'?d.latest:null, o=d&&d.other&&typeof d.other==='object'?d.other:null;
+  mwRev=l||o; mwCan=d.can_decide===true; mwRevSt='ok';
+}
+function loadMwReview_(){
+  var W=window.MedWatch; if(!W||!W.VERSION) return Promise.resolve();
+  var seq=++mwSeq;
+  return rpc_('med_watch_review_get',{p_version:W.VERSION}).then(function(d){
+    if(seq!==mwSeq) return;
+    if(!d||d.ok!==true){ mwRevSt='ng'; note_('見る点の表の確かめ',{message:'ok:false'}); }
+    else mwTake_(d);
+  }).catch(function(e){
+    if(seq!==mwSeq) return;
+    if(noDb_(e)){ mwRevSt='none'; mwRev=null; mwCan=false; } else { mwRevSt='ng'; note_('見る点の表の確かめ',e); }
+  }).then(function(){
+    if(seq!==mwSeq) return;
+    if(dlgOpen==='tbl') alDlg_();
+  });
+}
+/* 開いた時に1回、見る点を付ける（入居者マスタと同じ部品・失敗しても画面は止めない） */
+function mwSweep_(){
+  try{ if(window.SUMedWatchSweep&&window.MedWatch) window.SUMedWatchSweep.run(rpc_,function(){ return view==='app'&&!isField(); }); }catch(e){ note_('見る点を付ける',e); }
+}
+function mwSecHtml_(){
+  var W=window.MedWatch;
+  if(!W||typeof W.tableRows!=='function'||mwRevSt==='none') return '';
+  var rows=W.tableRows(), base=mwRevSt==='ok'?W.reviewBase(mwRev):'';
+  var line=mwRevSt===''?'確かめた記録を読み込んでいます…':mwRevSt==='ng'?'確かめた記録を読めませんでした。少し待ってから、ページを読み込み直してください。':W.reviewLine(mwRev||undefined);
+  var h='<section class="mw-sec" aria-labelledby="mw-sec-h"><h3 id="mw-sec-h">見る点の表（薬の見守り）</h3>'+
+    '<p class="sub" style="color:var(--ink2)">定期薬を変えた日から3日目と7日目に、現場の端末の「見守り」の帯に出す見る点（'+esc(W.POINTS.join('・'))+'）を、薬の種類から決める表です。入居者の情報は入っていません。薬剤師が表の全部を確かめたら、下の「見る点の表（薬の見守り）をすべて確かめた」を押してください。</p>'+
+    '<p class="al-line'+(base?'':' due')+'" role="status">'+(base?'':'⚠ ')+esc(line)+'</p>'+
+    '<ul class="al-list" tabindex="0" aria-label="見る点の表（'+rows.length+'項目）">'+rows.map(function(r){
+      return '<li><span class="al-k">'+esc(r.points)+'</span> '+esc(r.what)+'<br><span class="al-src">当たる薬：'+esc(r.names)+'</span><br><span class="al-src">'+esc(r.src)+'</span></li>'; }).join('')+'</ul>';
+  if(mwRevSt==='ok'&&mwCan){
+    h+='<fieldset class="al-by"><legend>確かめた人の役割（本人の申告）</legend>'+
+      '<label><input type="radio" name="mw-by" value="薬剤師">薬剤師</label><label><input type="radio" name="mw-by" value="管理薬剤師">管理薬剤師</label></fieldset>'+
+      '<p class="msg" id="mw-msg" role="alert"></p><div class="btns"><button type="button" class="btn orange" data-act="mw-put"'+(mwSaving?' disabled':'')+'>見る点の表（薬の見守り）をすべて確かめた</button></div>';
+  } else if(mwRevSt==='ok') h+='<p class="sub">「見る点の表（薬の見守り）をすべて確かめた」を押せるのは、管理者と、「アプリの使える人」の「薬の見直し」を許された方だけです。</p>';
+  return h+'</section>';
+}
+function mwPut_(){
+  var W=window.MedWatch; if(!W||mwSaving) return;
+  var pick=document.querySelector('#h-dlg-box input[name="mw-by"]:checked'), by=pick?pick.value:'';
+  if(by!=='薬剤師'&&by!=='管理薬剤師'){ setMsg('mw-msg','確かめた人の役割（薬剤師・管理薬剤師）を選んでください。'); return; }
+  var n=W.tableRows().length;
+  confirm_('見る点の表の全部（'+n+'項目）を確かめた記録を残します。確かめた人：'+by+'。よろしいですか？').then(function(ok){
+    if(!ok||dlgOpen!=='tbl') return;
+    mwSaving=true;
+    var b=document.querySelector('#h-dlg-box [data-act="mw-put"]'); if(b) b.disabled=true;
+    var seq=++mwSeq;
+    return rpc_('med_watch_review_put',{p_version:W.VERSION,p_by:by}).then(function(d){
+      if(d&&d.ok===true){
+        if(seq===mwSeq) mwTake_(d);
+        mwSaving=false;
+        if(dlgOpen==='tbl'){ alDlg_(); setMsg('mw-msg','確かめた記録を残しました。',true); }
+        return;
+      }
+      var c=d&&typeof d.error==='string'?d.error:'';
+      note_('見る点の表の確かめ',{message:'ok:false '+(c||'no-error')});
+      if(dlgOpen==='tbl') setMsg('mw-msg',c==='denied'?'「見る点の表（薬の見守り）をすべて確かめた」を押せるのは、管理者と、「アプリの使える人」の「薬の見直し」を許された方だけです。':
+        (c==='badversion'||c==='badby')?'記録の形が今の仕組みと合いません。ページを読み込み直してください。':'記録できませんでした。もう一度試してください。');
+    }).catch(function(e){ note_('見る点の表の確かめ',e); if(dlgOpen==='tbl') setMsg('mw-msg',friendly_(e)); }).then(function(){
+      mwSaving=false;
+      var b2=document.querySelector('#h-dlg-box [data-act="mw-put"]'); if(b2) b2.disabled=false;
     });
   });
 }
@@ -1238,6 +1324,7 @@ document.addEventListener('click',function(ev){
   if(a==='dlg-close') return askCloseDlg_();
   if(a==='al-open') return alDlg_();
   if(a==='al-put') return alPut_();
+  if(a==='mw-put') return mwPut_();
 });
 document.addEventListener('input',function(ev){
   var t=ev.target;

@@ -2041,6 +2041,8 @@ function navTopModal(){
   if(typeof RmHvMed!=='undefined'&&RmHvMed&&RmHvMed.isOpen())return function(){return RmHvMed.close(true)};
   /* 家族構成図からの直しの候補（2026-12-12）。反映・見送りの送信中は閉じない（false＝開いたまま） */
   if(typeof RmGenoFam!=='undefined'&&RmGenoFam&&RmGenoFam.isOpen())return function(){return RmGenoFam.close(true)};
+  /* 薬の見守り（2026-12-15）。読むだけの一覧なので、いつでも閉じる */
+  if(typeof RmMedWatch!=='undefined'&&RmMedWatch&&RmMedWatch.isOpen())return function(){return RmMedWatch.close(true)};
   if($('mBulk')&&$('mBulk').classList.contains('on'))return function(){var p=closeBulk(true);if(p&&typeof p.then==='function')return p.then(function(){return !$('mBulk').classList.contains('on')});return !$('mBulk').classList.contains('on')};
   if($('mSync')&&$('mSync').classList.contains('on'))return function(){closeSync();return true};
   if($('mApps')&&$('mApps').classList.contains('on'))return function(){closeApps();return true};

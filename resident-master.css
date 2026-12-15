@@ -653,6 +653,24 @@ input,select,textarea{font-family:inherit; font-size: 0.9375rem}
 .hvm-al-k{display:inline-block; padding:0 6px; border:1px solid #8a3a00; border-radius:4px; color:#8a3a00; font-weight:700; font-size:.85em}
 .hvm-al-src{color:#4a4a4a; font-size:.85em}
 .hvm-skip{margin-top:12px; border-top:1px solid var(--g3); padding-top:8px}
+/* 薬の見守り（2026-12-15 本人指示・rm-medwatch.js）。画面だけ（窓は印刷しない） */
+.mwk-row{border-top:1px solid var(--g3); padding:8px 0}
+.mwk-h{font-size:1rem; margin:0 0 2px}
+.mwk-room{margin-left:8px; font-weight:400; color:var(--g7)}
+.mwk-sub{margin:2px 0; color:var(--g7); font-size:.9375rem}
+.mwk-chg{margin:4px 0; padding-left:1.2em; font-size:.9375rem}
+.mwk-chg li{margin:2px 0; overflow-wrap:anywhere}
+.mwk-k{display:inline-block; padding:0 6px; border:1px solid var(--g7); border-radius:4px; font-weight:700; font-size:1em}
+.mwk-pts{margin:4px 0; font-weight:700; font-size:.9375rem}
+.mwk-mark{margin:6px 0; padding:6px 8px; border:1px solid var(--g3); border-radius:6px; font-size:.9375rem}
+.mwk-mark.due{border-color:#a50e0e; color:#a50e0e; font-weight:700}
+.mwk-mark .btn{margin-left:8px}
+.mwk-day{display:inline-block; min-width:3.5em; font-weight:700}
+.mwk-ho{display:grid; gap:4px; margin-top:6px; color:var(--g9); font-weight:400}
+.mwk-ho textarea{width:100%; box-sizing:border-box; font-size:1rem; padding:6px 8px}
+.mwk-ho .btn{justify-self:start; margin-left:0}
+.mwk-msg{margin:4px 0; color:#a50e0e; font-weight:700; font-size:.9375rem}
+@media print{#mMedWatch,#mwOpen{display:none !important}}
 /* 家族構成図からの直しの候補（rm-genofam.js・本人指示 2026-12-12） */
 .gfm-row{display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; justify-content:space-between; border:1px solid var(--g2); border-radius:8px; padding:8px 10px; margin:0 0 6px}
 .gfm-row .btn{min-height:44px}
