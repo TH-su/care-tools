@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="su-csp-connect" content="local-minutes">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-lcvNqc2KoUKCSspBhUtutidPL/1Qla/0fI18gkGtPaA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:47821; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-hB7qH9NoYdsiq//JBU1z7JzzVrezIQbGIzYZxK+Pp3A='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:47821; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -15,7 +15,7 @@
 <link rel="preload" as="script" href="su-app-gate.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-13">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
-<link rel="preload" as="script" href="care-meeting-calc.js?v=2026-12-12.2">
+<link rel="preload" as="script" href="care-meeting-calc.js?v=2026-12-15">
 <link rel="preload" as="script" href="meeting-plan-calc.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-resident-hop.js?v=2026-12-13">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
@@ -42,7 +42,7 @@
 <script src="su-app-gate.js?v=2026-12-08"></script>
 <script src="su-facility.js?v=2026-12-13"></script>
 <script src="su-print.js?v=2026-11-13"></script>
-<script src="care-meeting-calc.js?v=2026-12-12.2"></script>
+<script src="care-meeting-calc.js?v=2026-12-15"></script>
 <script src="meeting-plan-calc.js?v=2026-12-08"></script>   <!-- 結論からサービスの変更を取り出す決まり（週間計画へ次の計画の候補として渡す・AI は呼ばない・2026-12-08） -->
 <script src="su-resident-hop.js?v=2026-12-13"></script>
 <style>
@@ -284,6 +284,8 @@ h3{font-size:1.0625rem; margin:14px 0 6px}
 .late-it{display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; padding:4px 0}
 .late-it .late-d{font-weight:700; color:var(--g9)}
 .late-rec{color:var(--g7)}
+.late.refl-calm{border-color:var(--g3); background:var(--g0)}
+#cm-refl-s{min-width:16em}
 .late-f{display:flex; flex-wrap:wrap; gap:8px 12px; align-items:flex-end; margin:6px 0; padding:8px; border:1px solid var(--g3); border-radius:8px}
 .late-f label{display:flex; flex-direction:column; gap:2px; font-weight:600; max-width:100%; min-width:0}
 .late-f select,.late-f input[type=date]{min-height:44px; font-size:1rem; max-width:100%}
@@ -865,6 +867,7 @@ function pickerHtml_(rs,sum,state,err){
   var h='<h2 id="cm-pick-h">入居者を選ぶ</h2>';
   if(!list.length) return h+'<p class="hint">共有の名簿がまだありません。<a href="resident-master.html">入居者マスタ</a>を一度開いてから、この画面を開き直してください。</p>'+impHtml_()+impcHtml_();
   h+=lateHtml_();
+  h+=reflHtml_();   // サービスの変更の反映（2026-12-15）
   h+='<p class="hint">在籍している方の一覧です（最終開催日は確定した記録の日付）。</p>';
   if(state==='ok'&&certsState==='error') h+='<p class="hint" role="status">入居者マスタの認定期間を読めなかったため、次回の候補日は前回から6か月の分だけで出しています。</p>';
   if(state==='loading') h+='<p class="hint" role="status">最終開催日を読み込み中…</p>';
@@ -1119,6 +1122,207 @@ function lateScroll_(){
   var d=d0; if(!d) return;
   lateScrolled=true;
   try{ d.scrollIntoView({block:'start'}); }catch(e){}
+}
+/* ═══════════ サービスの変更の反映（事務所・管理者だけ・2026-12-15 本人指示・照らす期間・理由の語・文・位置は仮置き） ═══════════
+   確定した記録の「結論」から取り出したサービスの変更（meeting-plan-calc.js の extract）ごとに、開始日（無ければ開催日）の1か月後に、
+   週間計画（受け口 cs-units が単位を数えた予定）と実施の記録（ケアログのデイの出欠・デイ利用表のその日の名簿）に反映されたかを照らし、
+   反映されていない変更の数を選ぶ画面の札とメニューの札に出す。反映を確かめた日・反映しなかった理由（決まった語）を残せる。
+   ・材料は共通 DB（統合 0221）の cm_reflect_src（確定した会議の結論の文・週間計画の予定の7項目・デイの名簿と出欠の日付だけ・氏名なし。
+     結論の文を返した方は共通 DB が開いた記録に残す）と cm_reflect_list（人の記録）。期限を過ぎた会議と同じく、入居者マスタを
+     新しい保存先へ切り替えた後で、事務所・管理者としてログインした事務所PCの時だけ読む（SUResRead.liveReady）
+   ・単位は受け口 cs-units に、確かめる日の月ごとに番号・介護度・負担割合・福祉用具と予定の7項目だけを送って数える（答えはメモリだけ）
+   ・照らす決まりは care-meeting-calc.js の reflectItems・reflectSummary。訪問介護は実施の記録が無いので週間計画だけで照らす
+   ・氏名は名簿から画面の中だけに出す。材料・記録・答えはメモリだけで端末に残さない（メニューの札の控えは件数だけ）。現場へ変わったら捨てる
+   ・外部の AI へは送らない。関数がまだ無い・切り替える前（shadow）の時は欄を出さない */
+var reflSt={st:'idle'}, reflGen=0, reflOpen=reflViewParam_();
+/* ?view=reflect か、メニューの赤の札の行き先 ?view=late（同じ札に「反映されていない変更」を足したため）の時に欄を開く */
+function reflViewParam_(){ try{ var v=new URLSearchParams(location.search||'').get('view'); return v==='reflect'||v==='late'; }catch(e){ return false; } }
+var REFL_UNITS_MS=15000;   // 受け口 cs-units の1回の呼び出しを打ち切る長さ（週間計画の CS_UNITS_WAIT_MS と同じ）
+function reflUnits_(body){
+  var timer=new Promise(function(ok){ setTimeout(function(){ ok({timeout:true}); },REFL_UNITS_MS); });
+  return cmAuthLoad_().then(function(){
+    if(!window.SUAuth||typeof window.SUAuth.client!=='function') throw new Error('ログインの部品を読み込めませんでした');
+    return Promise.race([Promise.resolve(window.SUAuth.client().functions.invoke('cs-units',{body:body})),timer]);
+  }).then(function(r){
+    /* 断られた時は data が無い（error の文は読まない・答えの形は reflectUnitsOf が確かめる） */
+    return r&&!r.timeout&&r.data&&typeof r.data==='object'?r.data:null;
+  });
+}
+function reflLoad_(){
+  var g=++reflGen;
+  reflSt={st:'idle'};
+  if(isField()||!cmHasLogin_()||typeof Promise==='undefined') return Promise.resolve();
+  var R=window.SUResRead, C=typeof CareMeetingCalc==='object'?CareMeetingCalc:null, MP=window.MeetingPlanCalc;
+  if(!R||typeof R.liveReady!=='function'||!C||typeof C.reflectItems!=='function'||!MP) return Promise.resolve();
+  var today=C.todayJST(), rg=C.reflectRange(today);
+  reflSt={st:'loading'};
+  return Promise.resolve().then(function(){ return R.liveReady(); }).then(function(v){
+    if(g!==reflGen||isField()) return;
+    if(v!==true){ reflSt={st:'idle'}; saveMenuDue_(); latePaint_(); return; }
+    return Promise.all([lateRpc_('cm_reflect_src',{p_from:rg.from,p_to:rg.to}),lateRpc_('cm_reflect_list')]).then(function(two){
+      if(g!==reflGen||isField()) return;
+      var d=two[0], l=two[1];
+      if(d&&d.ok===false&&d.code==='shadow'){ reflSt={st:'idle'}; saveMenuDue_(); latePaint_(); return; }
+      if(!d||d.ok!==true||!Array.isArray(d.meetings)||!l||l.ok!==true||!Array.isArray(l.rows)) throw new Error(d&&d.code==='head'?'会議の記録の見出しが決まりと違います':'答えの形が違います');
+      reflSt={st:'ok',src:d,recs:l.rows,units:{},unitsBusy:true,unitsFail:0,edit:null,busy:false,msg:'',err:false,today:today};
+      reflCalc_(); latePaint_();
+      /* 単位を確かめる日の月ごとに数える（1つずつ順に・失敗した月はその分だけ「確かめられない」） */
+      var reqs=C.reflectUnitsReq(reflSt.items,d), s=reflSt;
+      return reqs.reduce(function(p,q){
+        return p.then(function(){
+          if(g!==reflGen||isField()) return;
+          return reflUnits_(q.body).then(function(ans){
+            if(g!==reflGen) return;
+            var u=C.reflectUnitsOf(ans);
+            if(!ans||ans.ok!==true) s.unitsFail++;
+            Object.keys(u).forEach(function(k){ s.units[k]=u[k]; });
+          },function(e){ if(g===reflGen){ s.unitsFail++; cmNote_('反映の照らしの単位',e); } });
+        });
+      },Promise.resolve()).then(function(){
+        if(g!==reflGen||isField()) return;
+        s.unitsBusy=false; reflCalc_(); saveMenuDue_(); latePaint_();
+      });
+    });
+  })['catch'](function(e){
+    if(g!==reflGen||isField()) return;
+    if(lateMissing_(e)){ reflSt={st:'idle'}; saveMenuDue_(); latePaint_(); return; }
+    cmNote_('サービスの変更の反映の読み取り',e);
+    /* 読めなかった時は、読んでいる間に引き継いだ前の数をメニューの控えから外す（照らせていない数を今日の数として残さない・差分の審査 2026-12-15） */
+    reflSt={st:'error',msg:cmExMsg_(e)}; saveMenuDue_(); latePaint_();
+  });
+}
+function reflCalc_(){
+  var s=reflSt; if(!s||s.st!=='ok') return;
+  var C=CareMeetingCalc;
+  s.items=C.reflectItems(s.src,window.MeetingPlanCalc,s.today,s.units)||[];
+  s.sum=C.reflectSummary(s.items,s.recs);
+}
+/* メニューの札に足す数（単位を数え終えた後だけ） */
+function reflMenu_(){
+  var s=reflSt;
+  if(s&&s.st==='ok'&&!s.unitsBusy&&s.sum) return {n:s.sum.n,reasoned:s.sum.reasoned};
+  /* 読んでいる間・単位を数えている間は、控えに今ある数を引き継ぐ（数え終える前にメニューへ戻っても札を消さない・反証レビュー 2026-12-15）。
+     数を捨てた後（記録の確定・取り消し・現場への切り替え＝idle）と読めなかった時は引き継がない */
+  if(!s||(s.st!=='loading'&&!(s.st==='ok'&&s.unitsBusy))) return undefined;
+  try{
+    var o=JSON.parse(localStorage.getItem(MENU_DUE_KEY)||'null');
+    if(o&&typeof o==='object'&&typeof o.refl==='number'&&typeof o.reflR==='number') return {n:o.refl,reasoned:o.reflR};
+  }catch(e){ cmNote_('メニューの札の控えの読み取り',e); }
+  return undefined;
+}
+var REFL_STATE={ok:'反映されています',ng:'反映されていません',unknown:'確かめられません',none:'—'};
+function reflHtml_(){
+  var s=reflSt;
+  if(!s||s.st==='idle'||isField()) return '';
+  if(s.st==='loading') return '<p class="hint" role="status">サービスの変更の反映を照らしています…</p>';
+  if(s.st==='error') return '<p class="msg ng" role="alert">⚠ サービスの変更の反映を照らせませんでした（'+esc(s.msg||'')+'）。<button type="button" class="btn sm" data-act="refl-reload">もう一度読む</button></p>';
+  var sum=s.sum||{n:0,reasoned:0,checked:0,ok:0,unknown:0,wait:0,list:[]}, MP=window.MeetingPlanCalc;
+  var h='<details class="late'+(sum.n||s.unitsBusy?'':' refl-calm')+'" id="cm-reflect"'+(reflOpen||s.edit?' open':'')+'><summary>'+
+    (s.unitsBusy?'<span>サービスの変更の反映（単位を数えています…）</span>'
+      :sum.n?'<span class="late-badge">⚠ 週間計画・実施に反映されていない変更 '+sum.n+' 件</span>':'<span>サービスの変更の反映（反映されていない変更はありません）</span>')+
+    '<span>理由の記録 '+sum.reasoned+' 件・反映を確かめた '+sum.checked+' 件・確かめられない '+sum.unknown+' 件</span></summary><div class="late-in">';
+  if(s.msg) h+='<p class="msg'+(s.err?' ng':' ok')+'" role="'+(s.err?'alert':'status')+'">'+(s.err?'⚠ ':'')+esc(s.msg)+'</p>';
+  h+='<p class="hint">確定した記録の「結論」に決まった書き方で書いたサービスの変更を、開始日（無ければ開催日）の1か月後の週間計画（単位が数えられた予定）と、その間のデイの出欠（「来た」の記録）で照らしています。訪問介護は実施の記録が無いので週間計画だけで照らします。反映を確かめた変更・理由を残した変更は数に入れません。</p>';
+  if(s.unitsFail) h+='<p class="hint" role="status">単位を数えられなかった月があります（'+s.unitsFail+' 回）。その月の変更は「確かめられません」になります。</p>';
+  if(sum.wait) h+='<p class="hint">確かめる日がまだの変更 '+sum.wait+' 件は数えていません。</p>';
+  var rows=sum.list.filter(function(it){ return it.status!=='ok'||it.rec; });
+  if(!rows.length) h+='<p class="late-ok" role="status">✓ 照らした変更 '+sum.ok+' 件はすべて反映されています。</p>';
+  else{
+    h+='<ul class="late-list">';
+    rows.forEach(function(it){
+      var rk=CareMeetingCalc.reflectRecKey(it.id,it.mid,it.key), on=s.edit&&s.edit.rk===rk;
+      var rec=!it.rec?'記録なし':it.rec.state==='ok'?'反映を確かめた日 '+fmtDate_(it.rec.date):'反映しなかった理由：'+CareMeetingCalc.reflectReasonLabel(it.rec.reason)+'（'+fmtDate_(it.rec.date)+'）';
+      var who=lateName_(it.id);
+      h+='<li class="late-p"><h3>'+esc(who)+'</h3><div class="late-it"><span>'+esc(MP.summary(it.cand))+'</span><span>開催日 '+esc(fmtDate_(it.held))+'</span><span>確かめる日 '+esc(fmtDate_(it.check))+'</span></div>'+
+        '<div class="late-it"><span>週間計画：'+esc(REFL_STATE[it.plan.state]||'—')+(it.plan.why?'（'+esc(it.plan.why)+'）':'')+'</span>'+
+        '<span>実施：'+esc(REFL_STATE[it.exec.state]||'—')+(it.exec.why?'（'+esc(it.exec.why)+'）':'')+'</span>'+
+        '<span class="late-rec">'+esc(rec)+'</span>'+
+        (on?'':'<button type="button" class="btn sm" data-act="refl-edit" data-rk="'+esc(rk)+'"'+(s.busy?' disabled':'')+' aria-label="'+esc(who+'さんの変更の反映を'+(it.rec?'直す':'記録する'))+'">'+(it.rec?'直す':'記録する')+'</button>')+'</div>';
+      if(on) h+=reflFormHtml_(s.edit,!!it.rec);
+      h+='</li>';
+    });
+    h+='</ul>';
+  }
+  return h+'</div></details>';
+}
+function reflFormHtml_(e,had){
+  var C=CareMeetingCalc, today=C.todayJST(), busy=reflSt.busy;
+  var h='<div class="late-f" role="group" aria-label="反映の記録"><label for="cm-refl-s">記録すること<select id="cm-refl-s" data-refl="state">'+
+    '<option value="ok"'+(e.state==='ok'?' selected':'')+'>反映を確かめた</option><option value="reason"'+(e.state==='reason'?' selected':'')+'>反映しなかった理由を残す</option></select></label>';
+  if(e.state==='reason') h+='<label for="cm-refl-r">反映しなかった理由<select id="cm-refl-r" data-refl="reason"><option value="">（選ぶ）</option>'+
+    C.REFLECT_REASONS.map(function(r){ return '<option value="'+r.code+'"'+(e.reason===r.code?' selected':'')+'>'+esc(r.label)+'</option>'; }).join('')+'</select></label>';
+  h+='<label for="cm-refl-d">確かめた日<input type="date" id="cm-refl-d" data-refl="date" max="'+today+'" value="'+esc(e.date||'')+'"></label>';
+  h+='<span class="late-btns"><button type="button" class="btn pri" data-act="refl-save"'+(busy?' disabled':'')+'>記録する</button> '+
+    (had?'<button type="button" class="btn" data-act="refl-clear"'+(busy?' disabled':'')+'>記録を取り消す</button> ':'')+
+    '<button type="button" class="btn" data-act="refl-cancel">閉じる</button></span></div>';
+  return h;
+}
+function reflFind_(rk){
+  var s=reflSt, out=null;
+  (s&&s.sum&&s.sum.list||[]).forEach(function(it){ if(CareMeetingCalc.reflectRecKey(it.id,it.mid,it.key)===rk) out=it; });
+  return out;
+}
+function reflEdit_(rk){
+  var s=reflSt; if(!s||s.st!=='ok'||s.busy) return;
+  var it=reflFind_(rk); if(!it) return;
+  reflOpen=true;
+  s.edit={rk:rk,id:it.id,mid:it.mid,key:it.key,state:it.rec?it.rec.state:(it.status==='ng'?'reason':'ok'),reason:it.rec?it.rec.reason:'',date:it.rec?it.rec.date:CareMeetingCalc.todayJST()};
+  s.msg=''; latePaint_();
+  var f=$('cm-refl-s'); if(f) try{ f.focus(); }catch(e){}
+}
+function reflChange_(t){
+  var k=t&&t.getAttribute?t.getAttribute('data-refl'):null; if(!k) return false;
+  var s=reflSt, e=s&&s.edit; if(!e) return true;
+  if(k==='state'){ e.state=t.value==='reason'?'reason':'ok'; if(e.state==='ok') e.reason=''; }
+  else if(k==='reason'){ e.reason=t.value; return true; }
+  else if(k==='date'){ e.date=t.value; return true; }
+  latePaint_();
+  var f=$('cm-refl-s'); if(f) try{ f.focus(); }catch(x){}
+  return true;
+}
+function reflPut_(clear){
+  var s=reflSt, e=s&&s.edit; if(!e||s.busy) return;
+  var st=clear?'':e.state, reason=clear||st!=='reason'?'':e.reason, d=clear?'':(e.date||'');
+  if(!clear){
+    if(st==='reason'&&!reason){ s.msg='反映しなかった理由を選んでください'; s.err=true; latePaint_(); return; }
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(d)){ s.msg='確かめた日を入れてください'; s.err=true; latePaint_(); return; }
+    if(d>CareMeetingCalc.todayJST()){ s.msg='確かめた日に先の日付は入れられません'; s.err=true; latePaint_(); return; }
+  }
+  var g=reflGen;
+  s.busy=true; s.msg='記録しています…'; s.err=false; latePaint_();
+  lateRpc_('cm_reflect_put',{p_id:e.id,p_mid:e.mid,p_key:e.key,p_state:st,p_reason:reason,p_date:d}).then(function(r){
+    if(g!==reflGen||isField()) return;
+    if(!r||r.ok!==true) throw new Error(r&&r.code==='baddate'?'確かめた日の形が違います':'記録できませんでした');
+    return lateRpc_('cm_reflect_list').then(function(l){
+      if(g!==reflGen||isField()) return;
+      if(!l||l.ok!==true||!Array.isArray(l.rows)) throw new Error('記録しましたが、読み直せませんでした。画面を開き直してください');
+      s.recs=l.rows; s.busy=false; s.edit=null; s.msg=clear?'記録を取り消しました':'記録しました'; s.err=false;
+      reflCalc_(); saveMenuDue_(); latePaint_();
+    });
+  })['catch'](function(x){
+    if(g!==reflGen||isField()) return;
+    cmNote_('反映の記録',x);
+    s.busy=false; s.msg=(x&&x.message)||'記録できませんでした'; s.err=true; latePaint_();
+  });
+}
+function reflClick_(act,t){
+  if(act==='refl-reload'){ reflLoad_(); return true; }
+  if(act==='refl-edit'){ reflEdit_(t.getAttribute('data-rk')); return true; }
+  if(act==='refl-save'){ reflPut_(false); return true; }
+  if(act==='refl-clear'){ reflPut_(true); return true; }
+  if(act==='refl-cancel'){ if(reflSt&&!reflSt.busy){ reflSt.edit=null; reflSt.msg=''; latePaint_(); } return true; }
+  return false;
+}
+var reflScrolled=false;
+function reflScroll_(){
+  var d0=$('cm-reflect');
+  if(d0&&d0.addEventListener&&!d0.__reflT){ d0.__reflT=true; d0.addEventListener('toggle',function(){ reflOpen=!!d0.open; }); }
+  if(!reflViewParam_()||reflScrolled||!reflSt||reflSt.st!=='ok'||!d0) return;
+  /* ?view=late で期限を過ぎた方がいる時は、そちらの欄へ送る（lateScroll_）。いない時だけこの欄へ送る */
+  var lv=false; try{ lv=new URLSearchParams(location.search||'').get('view')==='late'; }catch(e){}
+  if(lv&&(!lateSt||lateSt.st!=='ok'||!lateSt.sum||lateSt.sum.n>0)) return;
+  reflScrolled=true;
+  try{ d0.scrollIntoView({block:'start'}); }catch(e){}
 }
 /* ═══════════ 過去の記録の取り込み（E表別紙・管理者だけ・2026-10-25 代表者の決定） ═══════════
    スプレッドシート「E表別紙 サービス担当者会議の要点」の各タブを GAS（meeting.gs の importScan・importApply）が読み、
@@ -2025,6 +2229,7 @@ function showFieldOnly_(){
   impSt=null; impAdmin=false; impGen++;   // 過去の記録の取り込みの一覧（タブ名・氏名を含む）も捨てる
   impcSt=null; impcOk=false; impcGen++;   // ほかの形の表から読んだ表・当て方・一覧も捨てる
   lateSt={st:'idle'}; lateGen++;          // 期限を過ぎた会議の材料・記録も捨てる
+  reflSt={st:'idle'}; reflGen++;          // サービスの変更の反映の材料・記録・単位も捨てる
   ['cm-who','cm-alerts','cm-next','cm-inv-print','cm-list','cm-detail','cm-prev','cm-pick'].forEach(function(id){ var el=$(id); if(el) el.innerHTML=''; });
   var nx=$('cm-next'); if(nx) nx.hidden=true;
   var g=$('cm-gate'); if(g) g.innerHTML='<p>担当者会議の記録は事務所PCだけで使えます</p>';
@@ -2045,6 +2250,7 @@ function paintPicker_(){
   el.innerHTML=pickerHtml_(roster,summary,summaryState,summaryErr);
   showOnly_('cm-pick');
   lateScroll_();
+  reflScroll_();
   var pzf=!!(pz&&ae===pz), pzs=pzf?[pz.selectionStart,pz.selectionEnd]:null;
   if(pzv){ var pz2=$('cm-impc-paste'); if(pz2&&pz2!==pz&&!pz2.disabled){ pz2.value=pzv; if(pzf) try{ pz2.focus(); pz2.setSelectionRange(pzs[0],pzs[1]); }catch(e){} } }
   if(fa==='imp-scan'||fa==='imp-apply'){ var nb=el.querySelector('[data-act="'+fa+'"]')||el.querySelector('[data-act="imp-scan"]'); if(nb) try{ nb.focus(); }catch(e){} }
@@ -2530,13 +2736,14 @@ function showPicker_(){
   if(!impAdmin) impGate_();   // 過去の記録の取り込み（管理者だけ）。入居者マスタから来て「ほかの方を選ぶ」で戻った時も
   if(!impcOk) impcGate_();    // ほかの形の表からの取り込み（管理者だけ・接続先が無くても新しい保存先で使える時）
   lateLoad_();               // 期限を過ぎた会議と月ごとの割合（事務所・管理者・新しい保存先へ切り替えた後だけ）
+  reflLoad_();               // サービスの変更の反映（同じ条件・2026-12-15）
 
   if(!roster.ok){ certsState='idle'; return Promise.resolve(); }
   var rs0=roster, sm0=null, seq0=-1;   // この画面で読めた名簿と要約（方を開いた後に届いた認定期間でも札を書けるように・反証レビュー 2026-12-09）
   var pc=loadCerts_().then(function(m){
     if(isField()) return;
     if(g!==gen){
-      try{ if(m&&sm0&&seq0===menuDueSeq) writeMenuDue_(CareMeetingCalc.menuDueSummary(rs0.residents,sm0,CareMeetingCalc.todayJST(),m,lateMenu_())); }catch(e){ cmNote_('メニューの札の件数の保存',e); }
+      try{ if(m&&sm0&&seq0===menuDueSeq) writeMenuDue_(CareMeetingCalc.menuDueSummary(rs0.residents,sm0,CareMeetingCalc.todayJST(),m,lateMenu_(),reflMenu_())); }catch(e){ cmNote_('メニューの札の件数の保存',e); }
       return;
     }
     certs=m; certsState=m?'ok':'error';
@@ -2562,7 +2769,7 @@ function saveMenuDue_(){
   try{
     if(isField()||summaryState!=='ok'||!summary||!roster||!roster.ok) return;
     /* 認定期間を読めた時だけ次回の候補日の数も足す（読めない時は今までどおり6か月の分だけ・2026-12-09） */
-    writeMenuDue_(CareMeetingCalc.menuDueSummary(roster.residents,summary,CareMeetingCalc.todayJST(),certsState==='ok'?certs:undefined,lateMenu_()));
+    writeMenuDue_(CareMeetingCalc.menuDueSummary(roster.residents,summary,CareMeetingCalc.todayJST(),certsState==='ok'?certs:undefined,lateMenu_(),reflMenu_()));
   }catch(e){ cmNote_('メニューの札の件数の保存',e); }
 }
 var menuDueSeq=0;   // 札の控えを書いた回数（遅れて届いた認定期間で、後から書いた新しい件数を上書きしないため）
@@ -2579,6 +2786,7 @@ function refreshMenuDue_(){
   if(isField()||typeof Promise==='undefined') return null;
   /* 記録を確定・取り消した後は、期限を過ぎた会議の数が古くなる。数え直せるのは選ぶ画面で読み直した時なので、ここでは捨てて赤の札を外す（古い数を出さない・2026-12-12） */
   lateGen++; lateSt={st:'idle'};
+  reflGen++; reflSt={st:'idle'};   // 反映の数も同じく捨てる
   var rs=readRoster_();
   if(!rs.ok){ dropMenuDue_(); return Promise.resolve(); }
   var pr=meetingRead_({action:'meeting',op:'summary'}).then(function(d){return{d:d}},function(e){return{e:e}});
@@ -2588,7 +2796,7 @@ function refreshMenuDue_(){
     try{
       if(!r.e&&classify_(r.d)==='ok'){
         var sm=(r.d.residents&&typeof r.d.residents==='object')?r.d.residents:{};
-        var sum=CareMeetingCalc.menuDueSummary(rs.residents,sm,CareMeetingCalc.todayJST(),cm||undefined,lateMenu_());
+        var sum=CareMeetingCalc.menuDueSummary(rs.residents,sm,CareMeetingCalc.todayJST(),cm||undefined,lateMenu_(),reflMenu_());
         if(sum){ writeMenuDue_(sum); return; }
       }
     }catch(e){ cmNote_('メニューの札の件数の数え直し',e); }
@@ -3171,6 +3379,7 @@ function onWhoClick_(ev){
 function onPickChange_(ev){
   var t=ev.target; if(!t||!t.getAttribute) return;
   if(lateChange_(t)) return;   // 期限を過ぎた会議の遅れの理由の欄
+  if(reflChange_(t)) return;   // サービスの変更の反映の記録の欄
   if(impcChange_(t)) return;   // ほかの形の表からの取り込み（ファイル・列の欄・✔︎）
   var g=t.getAttribute('data-impg'); if(g==null) return;
   var s=impSt; if(!s||s.phase!=='scanned') return;
@@ -3184,6 +3393,7 @@ function onPickClick_(ev){
   var t=ev.target&&ev.target.closest?ev.target.closest('[data-act]'):null; if(!t||t.disabled) return;
   var act=t.getAttribute('data-act');
   if(lateClick_(act,t)) return;
+  if(reflClick_(act,t)) return;
   if(act==='imp-scan'){ impScan_(); return; }
   if(act==='imp-apply'){ impApply_(); return; }
   if(act==='impc-paste'){ impcReadPaste_(); return; }

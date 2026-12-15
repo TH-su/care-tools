@@ -20,7 +20,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '2026-12-12';
+  var VERSION = '2026-12-15';
   /* 様式の欄（並びは様式どおり）。max は1欄の上限の文字数（GAS の meeting.gs と同じ値）。optional は無くても知らせない欄 */
   var FIELDS = [
     { key: 'sourceName', label: '利用者名', max: 40 },
@@ -392,7 +392,9 @@
   }
   /* 2026-12-12 本人指示: late（lateSummary の {n, reasoned}・期限を過ぎて確定した記録の無い方の数とそのうち理由を記録した方の数）を渡した時は、
      late と lateR を足す（メニューの赤の札）。形が違う・渡さない時は足さない（前の控えと同じ） */
-  function menuDueSummary(residents, summary, today, certs, late) {
+  /* 2026-12-15 本人指示: refl（reflectSummary の {n, reasoned}・反映されていないサービスの変更の数と理由を残した数）を渡した時は、
+     refl と reflR を足す（メニューの担当者会議の札）。形が違う・渡さない時は足さない（前の控えと同じ） */
+  function menuDueSummary(residents, summary, today, certs, late, refl) {
     if (!ymdOk(today) || !Array.isArray(residents) || !summary || typeof summary !== 'object') return null;
     var overdue = 0, soon = 0, useC = !!(certs && typeof certs === 'object' && !Array.isArray(certs)), cOver = 0, cSoon = 0;
     residents.forEach(function (r) {
@@ -416,6 +418,7 @@
     var o = { v: 1, at: today, cm: true, overdue: overdue, soon: soon };
     if (useC) { o.cand = true; o.cOver = cOver; o.cSoon = cSoon; }
     if (late && typeof late === 'object' && cnt(late.n) && cnt(late.reasoned) && late.reasoned <= late.n) { o.late = late.n; o.lateR = late.reasoned; }
+    if (refl && typeof refl === 'object' && cnt(refl.n) && cnt(refl.reasoned)) { o.refl = refl.n; o.reflR = refl.reasoned; }
     return o;
   }
 
@@ -1226,6 +1229,208 @@
     }).sort(function (x, y) { return String(x.heldDate || '') < String(y.heldDate || '') ? 1 : String(x.heldDate || '') > String(y.heldDate || '') ? -1 : 0; });
   }
 
+  /* ── サービスの変更の反映（2026-12-15 本人指示・照らす期間・理由の語・判定の細部は仮置き）──
+     確定した記録の「結論」から取り出したサービスの変更（meeting-plan-calc.js の extract・mp に渡す）ごとに、開始日（無ければ開催日）の
+     1か月後（確かめる日）の週間計画（予定と、受け口 cs-units が数えたその予定の単位）と、開始日から確かめる日までの実施の記録
+     （ケアログのデイの出欠・デイ利用表のその日の名簿）に反映されたかを照らす。材料は共通 DB（統合 0221）の cm_reflect_src、
+     人が残す記録は cm_reflect_list の行 {id, mid, key, state:'ok'|'reason', reason, date}。
+     ★氏名は扱わない（番号・日付・決まった語だけ）。外部の AI へは送らない。訪問介護は実施の記録の表が無いので週間計画だけで照らす */
+  var REFLECT_REASONS = [
+    { code: 'family', label: 'ご家族の希望' },
+    { code: 'self', label: 'ご本人の希望' },
+    { code: 'health', label: 'ご本人の体調' },
+    { code: 'hospital', label: '入院中' },
+    { code: 'plan', label: '計画を見直した' },
+    { code: 'other', label: 'その他' }
+  ];
+  var REFLECT_DAYS_BACK = 365;   // 照らす会議の開催日の古さ（今日から1年まで・仮置き）
+  function reflectReasonLabel(code) { for (var i = 0; i < REFLECT_REASONS.length; i++) if (REFLECT_REASONS[i].code === code) return REFLECT_REASONS[i].label; return ''; }
+  /* 照らす会議の開催日の期間（cm_reflect_src に渡す） */
+  function reflectRange(today) { return ymdOk(today) ? { from: addDays(today, -REFLECT_DAYS_BACK), to: today } : null; }
+  /* 変更の印（cm_reflect_log の cand_key・英小文字と数字 16字）。中身（動き・種類・区分・入浴・曜日・時間・開始日）から作る。原文は入れない */
+  function fnv(s, seed) { var h = seed >>> 0; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return ('0000000' + h.toString(16)).slice(-8); }
+  function reflectKey(c) {
+    if (!c || typeof c !== 'object') return '';
+    var s = [c.op, c.serviceType, c.category || '', c.bathing === true ? 'b1' : c.bathing === false ? 'b0' : '', (c.days || []).join(','), c.start || '', c.end || '', c.from || ''].join('|');
+    return fnv(s, 2166136261) + fnv(s, 3141592653);
+  }
+  function reflectRecKey(id, mid, key) { return String(id) + '|' + String(mid) + '|' + String(key); }
+  /* 人の記録の一覧を鍵の表にする。形の違う行は捨てる */
+  function reflectRecMap(rows) {
+    var m = {};
+    (Array.isArray(rows) ? rows : []).forEach(function (r) {
+      if (!r || typeof r !== 'object' || (typeof r.id !== 'string' && typeof r.id !== 'number') || typeof r.mid !== 'string' || typeof r.key !== 'string') return;
+      if (!ymdOk(String(r.date || ''))) return;
+      if (r.state === 'ok') m[reflectRecKey(r.id, r.mid, r.key)] = { state: 'ok', reason: '', date: String(r.date) };
+      else if (r.state === 'reason' && reflectReasonLabel(r.reason)) m[reflectRecKey(r.id, r.mid, r.key)] = { state: 'reason', reason: r.reason, date: String(r.date) };
+    });
+    return m;
+  }
+  /* 曜日の番号（週間計画と同じ 0=月 … 6=日） */
+  function dowOf(s) { var d = parseYmd(s); return d ? (d.getUTCDay() + 6) % 7 : -1; }
+  /* 確かめる日に効いている週間計画の予定: 予約のうち開始日が確かめる日以前のいちばん新しい物、無ければ今の計画 */
+  function planEventsAt(pr, day) {
+    if (!pr || typeof pr !== 'object') return null;
+    var best = null;
+    (Array.isArray(pr.next) ? pr.next : []).forEach(function (n) {
+      if (n && ymdOk(String(n.from || '')) && n.from <= day && Array.isArray(n.events) && (!best || n.from > best.from)) best = n;
+    });
+    /* 効く予約が無く、今の計画の開始日が確かめる日より後なら、確かめる日の時点の計画は残っていない（'stale'・反証レビュー 2026-12-15） */
+    if (!best && ymdOk(String(pr.planFrom || '')) && pr.planFrom > day) return 'stale';
+    var evs = best ? best.events : pr.events;
+    return (Array.isArray(evs) ? evs : []).filter(function (e) { return e && typeof e === 'object'; });
+  }
+  function sameEv(ev, c, d) {
+    var st = ev.serviceType === 'daycare' ? 'daycare' : 'visit';
+    if (st !== c.serviceType || ev.dayOfWeek !== d) return false;
+    if (st === 'visit' && String(ev.category || '') !== c.category) return false;
+    if (String(ev.startTime || '') !== c.start || String(ev.endTime || '') !== c.end) return false;
+    if (st === 'daycare' && c.bathing !== null && c.bathing !== undefined && (ev.bathing === true) !== c.bathing) return false;
+    return true;
+  }
+  /* 週間計画の照らし。evs は予定の並び・null（週間計画にこの方がいない）・'stale'（確かめる日の時点の計画が残っていない）、
+     known は週間計画の材料そのものがあるか（無い＝新しい保存先へ切り替える前）。units は {予定の id: 単位}（受け口 cs-units の答え）か null（数えられない）。
+     add・change: 書いた曜日ごとに、種類・区分・時間・入浴の同じ予定があり、その単位が 0 より大きい（単位が 0・無い時は「確かめられない」＝要支援の
+     通所など受け口が数えない介護度で「反映されていない」と言わないため）。change はさらに、同じ種類（訪問は区分も）の書いた曜日でない予定が
+     残っていれば反映されていない（変更は今の予定を外して入れるため）。stop: 外す条件に合う予定が無い */
+  function planJudge(c, evs, units, mp, known) {
+    if (evs === 'stale') return { state: 'unknown', why: '確かめる日より後に週間計画を直したため、その時点の計画を確かめられません' };
+    if (!evs) {
+      if (known && c.op !== 'stop') return { state: 'ng', why: '週間計画にこの方の予定がありません' };
+      return known ? { state: 'ok', why: '' } : { state: 'none', why: '週間計画を読めません' };
+    }
+    if (c.op === 'stop') {
+      var left = mp.matchEvents(evs, c);
+      return left.length ? { state: 'ng', why: '中止した予定が週間計画に残っています（' + left.length + '件）' } : { state: 'ok', why: '' };
+    }
+    var dn = function (a) { return a.map(function (d) { return '月火水木金土日'.charAt(d); }).join('・'); };
+    var miss = [], nounit = [];
+    c.days.forEach(function (d) {
+      var hit = evs.filter(function (e) { return sameEv(e, c, d); });
+      if (!hit.length) { miss.push(d); return; }
+      if (!units || !hit.some(function (e) { var u = units[String(e.id)]; return typeof u === 'number' && u > 0; })) nounit.push(d);
+    });
+    if (miss.length) return { state: 'ng', why: dn(miss) + 'の予定が週間計画にありません' };
+    if (c.op === 'change') {
+      var old = evs.filter(function (e) {
+        var st = e.serviceType === 'daycare' ? 'daycare' : 'visit';
+        if (st !== c.serviceType || (st === 'visit' && c.category && String(e.category || '') !== c.category)) return false;
+        return !c.days.some(function (d) { return sameEv(e, c, d); });
+      });
+      if (old.length) return { state: 'ng', why: '変更の前の予定が週間計画に残っています（' + old.length + '件）' };
+    }
+    if (nounit.length) return { state: 'unknown', why: units ? dn(nounit) + 'の予定の単位を数えられませんでした' : '単位を数えられませんでした' };
+    return { state: 'ok', why: '' };
+  }
+  /* 実施の記録の照らし（通所介護だけ）。rows はデイの名簿と出欠 [{d, s, e, b, roster, att}]。
+     来た日は出欠が「来た」の日だけで数える（デイ利用表の名簿はその日の週間計画の写しなので、来た証にしない・反証レビュー 2026-12-15）。
+     期間に出欠の記録（来た・休み）が1つも無い時は照らさない */
+  function execJudge(c, rows, from, to) {
+    if (c.serviceType !== 'daycare') return { state: 'none', why: '訪問介護は実施の記録がありません' };
+    var inWin = (Array.isArray(rows) ? rows : []).filter(function (r) { return r && ymdOk(String(r.d || '')) && r.d >= from && r.d < to && (r.att === 'in' || r.att === 'absent'); });
+    if (!inWin.length) return { state: 'none', why: 'この期間のデイの出欠の記録がありません' };
+    var came = function (r) { return r.att === 'in'; };
+    if (c.op === 'stop') {
+      var hit = inWin.filter(function (r) { return came(r) && (!c.days.length || c.days.indexOf(dowOf(r.d)) >= 0); });
+      return hit.length ? { state: 'ng', why: '中止の後もデイに来た日があります（' + hit.length + '日）' } : { state: 'ok', why: '' };
+    }
+    var miss = c.days.filter(function (d) { return !inWin.some(function (r) { return came(r) && dowOf(r.d) === d; }); });
+    if (miss.length) return { state: 'ng', why: miss.map(function (d) { return '月火水木金土日'.charAt(d); }).join('・') + 'にデイへ来た記録がありません' };
+    return { state: 'ok', why: '' };
+  }
+  /* 照らす変更の一覧を作る。src は cm_reflect_src の答え、mp は MeetingPlanCalc、unitsBy は {item.ukey: {予定の id: 単位}}（無い時は数え中）。
+     戻り値 [{id, mid, held, cand, key, start, check, status, plan, exec, ukey}]。status:
+       wait 確かめる日がまだ・replaced 後の会議で同じサービスを決め直した・ok 反映された・ng 反映されていない・unknown 確かめられない */
+  function reflectItems(src, mp, today, unitsBy) {
+    if (!src || typeof src !== 'object' || !Array.isArray(src.meetings) || !mp || !ymdOk(today)) return null;
+    var planBy = {};
+    if (src.plan && Array.isArray(src.plan.residents)) src.plan.residents.forEach(function (p) { if (p && typeof p.mid === 'string' && !planBy[p.mid]) planBy[p.mid] = p; });
+    var day = src.day && typeof src.day === 'object' ? src.day : {};
+    var all = [];
+    src.meetings.forEach(function (m) {
+      if (!m || typeof m.mid !== 'string' || (typeof m.id !== 'string' && typeof m.id !== 'number') || !ymdOk(String(m.held || ''))) return;
+      var ex;
+      try { ex = mp.extract(String(m.conclusion || ''), m.held); } catch (e) { return; }
+      (ex && Array.isArray(ex.cands) ? ex.cands : []).forEach(function (raw) {
+        if (!raw || raw.ok === false) return;
+        var c = mp.normCand(raw);
+        if (!c) return;
+        var start = c.from || m.held;
+        all.push({ id: String(m.id), mid: m.mid, held: m.held, cand: c, key: reflectKey(c), start: start, check: addMonths(start, 1) });
+      });
+    });
+    /* 後の会議が決め直した＝同じ種類（訪問は区分も）で、後の会議の変更が「変更」（今の予定を外して入れ直す）か、曜日が重なる（曜日を書かない中止は全部）。
+       別の曜日を足しただけの後の追加では、前の変更を外さない（反証レビュー 2026-12-15） */
+    var same = function (a, b) {
+      if (a.serviceType !== b.serviceType || (a.serviceType === 'visit' && a.category && b.category && a.category !== b.category)) return false;
+      if (a.op === 'change' || (a.op === 'stop' && !a.days.length)) return true;
+      return a.days.some(function (d) { return b.days.indexOf(d) >= 0; });
+    };
+    all.forEach(function (it) {
+      it.ukey = it.id + '@' + it.check;
+      if (all.some(function (o) { return o !== it && o.id === it.id && o.held > it.held && same(o.cand, it.cand); })) { it.status = 'replaced'; return; }
+      if (it.check > today) { it.status = 'wait'; return; }
+      var pr = planBy[it.id];
+      it.events = planEventsAt(pr, it.check);
+      it.plan = planJudge(it.cand, pr ? it.events : null, unitsBy && unitsBy[it.ukey] ? unitsBy[it.ukey] : null, mp, !!(src.plan && Array.isArray(src.plan.residents)));
+      it.exec = execJudge(it.cand, day[it.id], it.start, it.check);
+      it.status = it.plan.state === 'ng' || it.exec.state === 'ng' ? 'ng'
+        : it.plan.state === 'ok' ? 'ok' : 'unknown';
+    });
+    all.sort(function (a, b) { return a.check < b.check ? -1 : a.check > b.check ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0; });
+    return all;
+  }
+  /* 受け口 cs-units へ送る本文（確かめる日の月ごと・方×確かめる日ごとに1人分）。番号・介護度・負担割合・福祉用具と予定の7項目だけ。
+     戻り値 [{ym, body}]。residents の id は item.ukey（答えの鍵にする） */
+  function reflectUnitsReq(items, src) {
+    if (!Array.isArray(items) || !src || !src.plan || !Array.isArray(src.plan.residents)) return [];
+    var planBy = {};
+    src.plan.residents.forEach(function (p) { if (p && typeof p.mid === 'string' && !planBy[p.mid]) planBy[p.mid] = p; });
+    var byYm = {}, seen = {};
+    items.forEach(function (it) {
+      if (!it || it.status === 'wait' || it.status === 'replaced' || it.cand.op === 'stop' || seen[it.ukey]) return;
+      var pr = planBy[it.id];
+      if (!pr || !Array.isArray(it.events) || it.plan && it.plan.state === 'ng') return;   // 予定が無い・前の予定が残る変更は数えるまでもなく反映されていない
+      seen[it.ukey] = true;
+      var ym = it.check.slice(0, 7);
+      if (!byYm[ym]) byYm[ym] = { ym: ym, body: { ym: ym, asOf: it.check, rateMaster: src.plan.rateMaster || undefined, office: src.plan.office || undefined, residents: [] } };
+      byYm[ym].body.residents.push({ id: it.ukey, masterId: it.id, careLevel: pr.careLevel || '', copayRate: pr.copayRate, welfareEquipUnits: pr.welfareEquipUnits,
+        events: it.events.map(function (e) { return { id: e.id, dayOfWeek: e.dayOfWeek, serviceType: e.serviceType, category: e.category, startTime: e.startTime, endTime: e.endTime, bathing: e.bathing === true }; }) });
+    });
+    return Object.keys(byYm).sort().map(function (k) { return byYm[k]; });
+  }
+  /* 受け口の答えから {ukey: {予定の id: 単位}} を作る。形の違う答えは捨てる */
+  function reflectUnitsOf(ans) {
+    var out = {};
+    if (!ans || ans.ok !== true || !ans.residents || typeof ans.residents !== 'object') return out;
+    Object.keys(ans.residents).forEach(function (k) {
+      var r = ans.residents[k];
+      if (!r || r.ok !== true || !r.events || typeof r.events !== 'object') return;
+      var m = {};
+      Object.keys(r.events).forEach(function (eid) { var u = r.events[eid] && r.events[eid].units; if (typeof u === 'number' && isFinite(u)) m[eid] = u; });
+      out[k] = m;
+    });
+    return out;
+  }
+  /* 札と一覧の数: ng（反映されていない）のうち人の記録の無い数 n（札）・理由を残した数 reasoned・反映を確かめた数 checked。
+     ok・unknown・wait・replaced の数も返す。rec は items に付ける */
+  function reflectSummary(items, recRows) {
+    if (!Array.isArray(items)) return null;
+    var rm = reflectRecMap(recRows), s = { n: 0, reasoned: 0, checked: 0, ok: 0, unknown: 0, wait: 0, replaced: 0, list: [] };
+    items.forEach(function (it) {
+      it.rec = rm[reflectRecKey(it.id, it.mid, it.key)] || null;
+      if (it.status === 'wait') { s.wait++; return; }
+      if (it.status === 'replaced') { s.replaced++; return; }
+      if (it.rec && it.rec.state === 'ok') s.checked++;
+      else if (it.rec && it.rec.state === 'reason') s.reasoned++;
+      else if (it.status === 'ng') s.n++;
+      else if (it.status === 'ok') s.ok++;
+      else s.unknown++;
+      s.list.push(it);
+    });
+    return s;
+  }
+
   var api = { VERSION: VERSION, FIELDS: FIELDS, KINDS: KINDS, ATTENDEE_MAX: ATTENDEE_MAX, ATTENDEE_LEN: ATTENDEE_LEN, ATTENDEE_PRINT: ATTENDEE_PRINT, INPUT_MAX: INPUT_MAX,
     parse: parse, guess: guess, guessApply: guessApply, guessHead: guessHead, normDate: normDate, normTime: normTime, normCount: normCount, normKind: normKind, parseAttendees: parseAttendees,
     residentMatch: residentMatch, checkSave: checkSave, checkFinal: checkFinal, finalGaps: finalGaps, flowSteps: flowSteps, printAttRows: printAttRows, bulkRemoveTargets: bulkRemoveTargets, dueAlerts: dueAlerts, lastHeld: lastHeld, menuDueSummary: menuDueSummary, changeHist: changeHist, nextCandidates: nextCandidates, inviteText: inviteText, agendaDraft: agendaDraft, jaDate: jaDate,
@@ -1233,7 +1438,9 @@
     attKey: attKey, attendeeCandidates: attendeeCandidates,
     LATE_REASONS: LATE_REASONS, LATE_KINDS: LATE_KINDS, lateReasonLabel: lateReasonLabel, lateKey: lateKey, lateMap: lateMap, overdueOf: overdueOf, lateSummary: lateSummary, dueEvents: dueEvents, monthlyOnTime: monthlyOnTime, onTimeReport: onTimeReport, dueKindLabel: dueKindLabel,
     IMP_ROWS_MAX: IMP_ROWS_MAX, IMP_BYTES_MAX: IMP_BYTES_MAX, IMP_STATUSES: IMP_STATUSES,
-    impTable: impTable, impDecode: impDecode, impGuessCols: impGuessCols, impDate: impDate, impRow: impRow, impPlan: impPlan, impKey: impKey };
+    impTable: impTable, impDecode: impDecode, impGuessCols: impGuessCols, impDate: impDate, impRow: impRow, impPlan: impPlan, impKey: impKey,
+    REFLECT_REASONS: REFLECT_REASONS, reflectReasonLabel: reflectReasonLabel, reflectRange: reflectRange, reflectKey: reflectKey, reflectRecKey: reflectRecKey, reflectRecMap: reflectRecMap,
+    reflectItems: reflectItems, reflectUnitsReq: reflectUnitsReq, reflectUnitsOf: reflectUnitsOf, reflectSummary: reflectSummary };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CareMeetingCalc = api;
 })(typeof window !== 'undefined' ? window : this);
