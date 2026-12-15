@@ -16,7 +16,7 @@ function t(name, ok, info) { if (ok) { pass++; say('  ✓ ' + name); } else { fa
 const tick = (n) => new Promise((r) => { let i = n || 8; const go = () => (--i <= 0 ? r() : setImmediate(go)); setImmediate(go); });
 
 const SRC = read('su-medwatch-band.js');
-const CALC = read('med-watch-calc.js');
+const CALC = read('med-watch-table.js') + '\n' + read('med-watch-calc.js');   /* 表は別のファイル（2026-12-16 に分けた） */
 const PATCH = read('patch-due-calc.js');
 
 /* 小さな偽の DOM（帯の部品が使う所だけ） */
@@ -344,7 +344,7 @@ const DUE = (rows) => ({ ok: true, ver: 1, today: '2026-12-15', rows: rows || [
   t('端末に保存しない・console・innerHTML を使わない', !/localStorage\.setItem|localStorage\.removeItem|sessionStorage|indexedDB/.test(code) && !/console\./.test(code) && !/innerHTML/.test(code));
   t('姓だけにする部品（PatchDue.labeler の現場の形）を使う', /PatchDue\.labeler\(names, true\)/.test(SRC));
   const IX = read('index.html');
-  for (const f of ['med-watch-calc.js', 'su-medwatch-band.js']) {
+  for (const f of ['med-watch-table.js', 'med-watch-calc.js', 'su-medwatch-band.js']) {
     const v = (new RegExp('src="' + f.replace('.', '\\.') + '\\?v=([^"]+)"').exec(IX) || [])[1];
     t('メニューが ' + f + ' を読み、先読みの版もそろえる', !!v && IX.indexOf('<link rel="preload" as="script" href="' + f + '?v=' + v + '">') >= 0);
   }
@@ -353,7 +353,20 @@ const DUE = (rows) => ({ ok: true, ver: 1, today: '2026-12-15', rows: rows || [
   t('押す所は 44px 以上・入力の字は 16px', /\.mw \.mw-btn \{ min-height: 44px;[^}]*font-size: 1rem;/.test(IX) && /\.mw \.mw-ho-t \{[^}]*font-size: 1rem;/.test(IX) && /\.mw \.mw-done summary \{ min-height: 44px;/.test(IX));
   const v1 = (/src="med-watch-calc\.js\?v=([^"]+)"/.exec(IX) || [])[1], v2 = (/src="med-watch-calc\.js\?v=([^"]+)"/.exec(read('resident-master.html')) || [])[1], v3 = (/src="med-watch-calc\.js\?v=([^"]+)"/.exec(read('hospital-visit.html')) || [])[1];
   t('med-watch-calc.js の版は3画面で同じ', v1 && v1 === v2 && v2 === v3, [v1, v2, v3]);
-  t('公開するファイルに入っている（.gitignore）', ['su-medwatch-band.js', 'med-watch-calc.js'].every((f) => new RegExp('^!/' + f.replace('.', '\\.') + '$', 'm').test(read('.gitignore'))));
+  /* 表は別のファイル（med-watch-table.js・2026-12-16 に分けた）。3画面とも表を計算のすぐ前に同じ版で読み、表が読めない時は計算の部品を作らない */
+  {
+    const vt = ['index.html', 'resident-master.html', 'hospital-visit.html'].map((p) => {
+      const H = read(p), m = /<script src="med-watch-table\.js\?v=([^"]+)"><\/script>\n<script src="med-watch-calc\.js\?v=/.exec(H);
+      return m ? m[1] : null;
+    });
+    t('3画面とも表を計算のすぐ前に読み、表の版は3画面で同じ', vt.every(Boolean) && vt[0] === vt[1] && vt[1] === vt[2], vt);
+    const c0 = { console }; c0.window = c0; vm.createContext(c0); vm.runInContext(read('med-watch-calc.js'), c0);
+    const c1 = { console }; c1.window = c1; vm.createContext(c1); vm.runInContext(read('med-watch-table.js') + '\n' + read('med-watch-calc.js'), c1);
+    t('表が読めない時は計算の部品を作らない（例外を外に出さない）・読めた時は表の値をそのまま見せる', !c0.MedWatch && !!c1.MedWatch && c1.MedWatch.GROUPS === c1.MedWatchTable.GROUPS && c1.MedWatch.VERSION === c1.MedWatchTable.VERSION);
+    const tcode = read('med-watch-table.js').replace(/\/\*[\s\S]*?\*\//g, '');
+    t('表のファイルは関数・通信・端末への保存を持たない', !/function\s+[a-zA-Z]|fetch\(|localStorage|sessionStorage|XMLHttpRequest/.test(tcode.replace(/\(function \(root\)/, '')));
+  }
+  t('公開するファイルに入っている（.gitignore）', ['su-medwatch-band.js', 'med-watch-calc.js', 'med-watch-table.js'].every((f) => new RegExp('^!/' + f.replace('.', '\\.') + '$', 'm').test(read('.gitignore'))));
 
   say('\n合格 ' + pass + ' / 不合格 ' + fail);
   process.exit(fail ? 1 : 0);
