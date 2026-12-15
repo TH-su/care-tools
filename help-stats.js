@@ -10,6 +10,9 @@
  *   探した回数（見つかった・見つからなかった・割合）には混ぜず、役割ごとの別の表にする（知らない役割の印は出さない）。
  * ★「ここで分からなかった」（help-start.js・2026-12-09 本人指示）の回数は印 s30q-<役割>-<番号>-<端末> の hit として入る。
  *   これも探した回数には混ぜず、手順ごとの表（多い順・端末の内訳つき）にする。数え方は help-start.js の stuckTable（月の見直しと同じ）。
+ * ★かかった時間（help-start.js・2026-12-15 本人指示）は印 s30m-<役割>-<区切り> の hit。探した回数には混ぜず、役割×区切りの表にする（timeTable）。
+ * ★通してもらう日の1行（2026-12-15 本人指示・形は仮置き）: 「始める前の数を控える」で7日の回数をこの画面のメモリにだけ控え、
+ *   「終わった後の1行を作る」でもう一度読み、増えた分から役割ごとの1行を作る（dayLines）。控えは端末に残さない（画面を閉じると消える）。
  * ★文字は textContent で入れる。端末に何も残さない。読めない時は理由を1文で出す。例外を外に出さない。
  */
 (function () {
@@ -31,7 +34,7 @@
       var n = Math.max(0, Math.floor(Number(r && r.n) || 0));
       if (!n) return;
       /* 「ここで分からなかった」の回数（探した回数には入れない・手順ごとの表は stuckTable で作る） */
-      if (r.kind === 'hit' && typeof r.topic === 'string' && /^s30q-/.test(r.topic)) return;
+      if (r.kind === 'hit' && typeof r.topic === 'string' && /^s30[qm]-/.test(r.topic)) return;   // 分からなかった・かかった時間は別の表
       /* 最初の30分の手順を最後まで見た回数（探した回数には入れない） */
       if (r.kind === 'hit' && typeof r.topic === 'string' && /^s30-/.test(r.topic)) {
         if (Object.prototype.hasOwnProperty.call(S30, r.topic)) { s30[r.topic] = (s30[r.topic] || 0) + n; s30N += n; }
@@ -52,7 +55,8 @@
     return { from: String(resp.from || ''), to: String(resp.to || ''), days: Number(resp.days) || 0, hits: hits, hitN: hitN, miss: miss, all: all,
       missRate: all ? Math.round(miss * 100 / all) : 0,
       first: Object.keys(S30).map(function (k) { return { role: S30[k], n: s30[k] || 0 }; }), firstN: s30N,
-      stuck: window.HelpStart && typeof window.HelpStart.stuckTable === 'function' ? window.HelpStart.stuckTable(resp.rows) : null };
+      stuck: window.HelpStart && typeof window.HelpStart.stuckTable === 'function' ? window.HelpStart.stuckTable(resp.rows) : null,
+      time: window.HelpStart && typeof window.HelpStart.timeTable === 'function' ? window.HelpStart.timeTable(resp.rows) : null };
   }
   /* 語の印ごとの回数（{ok, rows:[{v, n}]}）→ [{w, n}]（多い順10・一覧に無い印は出さない・純関数） */
   function shapeWords(resp, vocab) {
@@ -107,6 +111,7 @@
     st.textContent = v.from + '〜' + v.to + '（' + v.days + '日）に探した回数は ' + v.all + '回。見つかった ' + v.hitN + '回・見つからなかった ' + v.miss + '回' + (v.all ? '（' + v.missRate + '%）' : '') + '。';
     renderFirst(v);
     renderStuck(v);
+    renderTime(v);
     if (!v.hits.length) return;
     var tb = el('table', 'hl-t');
     tb.appendChild(el('caption', 'hl-cap', '見つかった回数（言葉のまとまりごと・多い順）'));
@@ -161,6 +166,62 @@
     tb.appendChild(body);
     wrap.appendChild(tb);
   }
+  /* かかった時間（役割ごと・区切りごとの人数。最後まで見た時だけ数える） */
+  function renderTime(v) {
+    var wrap = $('hfs-table'), H = window.HelpStart;
+    if (!wrap || !v || !v.time || !H) return;
+    var tb = el('table', 'hl-t');
+    tb.appendChild(el('caption', 'hl-cap', '「最初の30分で覚える5つ」を最後まで見るのにかかった時間（役割ごと・最後まで見た時だけ）'));
+    var thead = el('thead'), hd = el('tr');
+    ['役割'].concat(H.TBUCKETS.map(function (b) { return H.TLABEL[b]; })).forEach(function (h) { var th = el('th', null, h); th.scope = 'col'; hd.appendChild(th); });
+    thead.appendChild(hd); tb.appendChild(thead);
+    var body = el('tbody'), LB = { care: '介護職', nurse: '看護職', office: '事務所', admin: '管理者' };
+    H.ROLES.forEach(function (r) {
+      var tr = el('tr'), th = el('th', null, LB[r]); th.scope = 'row';
+      tr.appendChild(th);
+      H.TBUCKETS.forEach(function (b) { tr.appendChild(el('td', 'num', v.time[r][b] + '人')); });
+      body.appendChild(tr);
+    });
+    tb.appendChild(body);
+    wrap.appendChild(tb);
+  }
+  /* 通してもらう日の1行: 7日の回数を読む（行の配列か null） */
+  var dayBefore = null;
+  function read7() {
+    var A = window.SUAuth;
+    if (!A || typeof A.client !== 'function') return Promise.resolve(null);
+    return Promise.resolve(A.client().rpc('help_counts_get', { p_days: 7 })).then(function (r) {
+      var d = r && !r.error ? r.data : null;
+      return d && d.ok === true && Array.isArray(d.rows) ? d.rows : null;
+    }).catch(function () { return null; });
+  }
+  function dayMsg(t) { var m = $('hfs-day-st'); if (m) m.textContent = t; }
+  function dayBeforeClick() {
+    var b = $('b-hfs-day0');
+    b.disabled = true; dayMsg('読んでいます…');
+    read7().then(function (rows) {
+      b.disabled = false;
+      if (!rows) { dayMsg('回数を読めませんでした。少し待ってから、もう一度押してください。'); return; }
+      dayBefore = rows;
+      var t = new Date();
+      dayMsg('始める前の数を控えました（' + t.getHours() + '時' + ('0' + t.getMinutes()).slice(-2) + '分）。この画面を閉じると控えは消えます。終わったら「終わった後の1行を作る」を押してください。');
+      var a = $('b-hfs-day1'); if (a) a.disabled = false;
+    });
+  }
+  function dayAfterClick() {
+    var b = $('b-hfs-day1'), out = $('hfs-day-out'), H = window.HelpStart;
+    if (!dayBefore || !H || typeof H.dayLines !== 'function') { dayMsg('先に「始める前の数を控える」を押してください。'); return; }
+    b.disabled = true; dayMsg('読んでいます…');
+    read7().then(function (rows) {
+      b.disabled = false;
+      if (!rows) { dayMsg('回数を読めませんでした。職員にメニューを開いて10秒ほどそのままにしてもらってから、もう一度押してください。'); return; }
+      var t = new Date(), ym = t.getFullYear() + '-' + ('0' + (t.getMonth() + 1)).slice(-2);
+      var lines = H.dayLines(dayBefore, rows, ym) || [];
+      if (out) out.textContent = lines.join('\n');
+      dayMsg(lines.length ? (lines.length > 1 ? '増えた役割が' + lines.length + 'つあります。ほかの職員が同じ時に使った分が混ざっていることがあります。' : '') + '下の1行を写して、使い方の頁の運用の節に残してください（名前は書きません）。'
+        : 'まだ増えていません。職員にログインしたままメニューを開いて10秒ほどそのままにしてもらってから、もう一度押してください。');
+    });
+  }
   function load() {
     var b = $('b-hfs');
     try {
@@ -189,6 +250,9 @@
     var b = $('b-hfs');
     if (!b) return;
     b.addEventListener('click', load);
+    var d0 = $('b-hfs-day0'), d1 = $('b-hfs-day1');
+    if (d0) d0.addEventListener('click', dayBeforeClick);
+    if (d1) d1.addEventListener('click', dayAfterClick);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();

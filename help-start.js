@@ -14,6 +14,12 @@
  *    （phone・tablet・pc の3つ・画面の短い辺の幅と触れる画面かだけで決める）を、同じ控え su_help_q に印 s30q-<役割>-<番号>-<端末> の hit として1回足す
  *    （氏名・端末の印・押した時刻は持たない・同じ頁で同じ手順は1回だけ・控えに入らなかった時は「受け取りました」と出さない）。管理者は写しの見比べで手順ごとの数を見て（help-stats.js）、
  *    毎月1日の定期タスク（check/routine/monthly-help-stuck.md）が前の月の多い手順の上位3つ（stuckTop）の書き直しの下書き PR を作る（check/help-rewrite.mjs・2026-12-12）。
+ * 6. かかった時間（2026-12-15 本人指示・区切りは仮置き）: その役割の1を開いてから「最後まで見た」までの分を、頁のメモリだけで測り、
+ *    最後まで見た時に1回だけ、同じ控え su_help_q に印 s30m-<役割>-<区切り>（u10 10分未満・u20・u30・u45・u60・o60 60分以上）の hit を足す
+ *    （始めた時刻・終わった時刻は端末にも記録にも残さない・残すのは10〜15分ごとの区切りの回数だけ）。
+ * 7. 通してもらう日の1行（2026-12-15 本人指示・形は仮置き）: 写しの見比べで始める前と終わった後の回数の差から、役割ごとに
+ *    「年月｜役割｜最後まで：…｜時間：…｜分からなかった：…」の1行を作る（dayLines）。使い方の頁の運用の節に貼り、
+ *    書き直しの下書きの道具（check/help-rewrite.mjs --line）は同じ1行から押された手順の回数を読み戻す（parseDayLine）。名前・日・時刻は入れない。
  * ★文字は textContent だけ。例外を外に出さない。画面の動き・保存・通信には触れない（数えるのは端末の控えに足すだけ）。
  */
 (function (root) {
@@ -86,14 +92,86 @@
       return { rank: i + 1, r: x.r, s: x.s, n: x.n, dev: x.dev, text: (i + 1) + '. ' + x.role + 'の' + x.s + '番目' + t + ' … ' + x.n + '回（' + d + '）' };
     });
   }
-  var api = { DEVS: DEVS, devOf: devOf, stuckTopic: stuckTopic, parseStuck: parseStuck, stuckTable: stuckTable, stuckTop: stuckTop, ROLES: ROLES, STEPS: STEPS, roleOk: roleOk, fromQuery: fromQuery, parseView: parseView, topicOf: topicOf, isDone: isDone };
+  /* かかった時間の区切り（分）。印は help_note の印の形に収まる（最長 s30m-office-u10 の15字） */
+  var TBUCKETS = ['u10', 'u20', 'u30', 'u45', 'u60', 'o60'];
+  var TLABEL = { u10: '10分未満', u20: '10〜20分', u30: '20〜30分', u45: '30〜45分', u60: '45〜60分', o60: '60分以上' };
+  function timeBucket(ms) {
+    var m = Number(ms);
+    if (!isFinite(m) || m < 0) return null;
+    m = m / 60000;
+    return m < 10 ? 'u10' : m < 20 ? 'u20' : m < 30 ? 'u30' : m < 45 ? 'u45' : m < 60 ? 'u60' : 'o60';
+  }
+  function timeTopic(r, ms) { var b = timeBucket(ms); return roleOk(r) && b ? 's30m-' + r + '-' + b : null; }
+  function parseTime(t) {
+    var m = /^s30m-([a-z]{1,10})-([a-z0-9]{3})$/.exec(String(t || ''));
+    return m && roleOk(m[1]) && TBUCKETS.indexOf(m[2]) >= 0 ? { r: m[1], b: m[2] } : null;
+  }
+  /* 回数の行 → 役割ごとの区切りの数 { care: { u10: n, … }, … }（知らない印は捨てる） */
+  function timeTable(rows) {
+    var out = {};
+    ROLES.forEach(function (r) { out[r] = {}; TBUCKETS.forEach(function (b) { out[r][b] = 0; }); });
+    (Array.isArray(rows) ? rows : []).forEach(function (x) {
+      if (!x || x.kind !== 'hit') return;
+      var p = parseTime(x.topic), n = Math.max(0, Math.floor(Number(x.n) || 0));
+      if (p && n) out[p.r][p.b] += n;
+    });
+    return out;
+  }
+  /* 通してもらう日の1行。before・after は同じ期間で読んだ回数の行（help_counts_get の rows）。ym は 'YYYY-MM'。
+     増えた分だけを役割ごとに1行にする（増えた役割が無ければ空の配列）。名前・日・時刻は入れない */
+  function sumOf(rows) {
+    var m = {};
+    (Array.isArray(rows) ? rows : []).forEach(function (x) {
+      if (!x || x.kind !== 'hit' || typeof x.topic !== 'string') return;
+      var n = Math.max(0, Math.floor(Number(x.n) || 0));
+      if (n) m[x.topic] = (m[x.topic] || 0) + n;
+    });
+    return m;
+  }
+  function dayLines(before, after, ym) {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(ym || '')) || !Array.isArray(before) || !Array.isArray(after)) return null;
+    var b = sumOf(before), a = sumOf(after), inc = {};
+    Object.keys(a).forEach(function (k) { var d = a[k] - (b[k] || 0); if (d > 0) inc[k] = d; });
+    var lines = [];
+    ROLES.forEach(function (r) {
+      var done = inc['s30-' + r] || 0, times = [], stuckL = [];
+      TBUCKETS.forEach(function (x) { var n = inc['s30m-' + r + '-' + x]; if (n) times.push(TLABEL[x] + (n > 1 ? ' ' + n + '人' : '')); });
+      for (var s = 1; s <= STEPS; s++) DEVS.forEach(function (d) { var n = inc['s30q-' + r + '-' + s + '-' + d]; if (n) stuckL.push(s + '番・' + DEV_LABEL[d] + ' ' + n + '回'); });
+      if (!done && !times.length && !stuckL.length) return;
+      lines.push(ym + '｜' + ROLE_LABEL[r] + '｜最後まで：' + (done ? '見た' + (done > 1 ? '（' + done + '人）' : '') : '見ていない') +
+        '｜時間：' + (times.length ? times.join('・') : '記録なし') + '｜分からなかった：' + (stuckL.length ? stuckL.join('、') : '0件'));
+    });
+    return lines;
+  }
+  /* 1行 → { ym, r, rows }（rows は書き直しの下書きの道具が読む「ここで分からなかった」の回数の形）。形が違えば null */
+  function parseDayLine(line) {
+    /* 「最後まで」「時間」の欄は dayLines が出す値の組だけ受ける（メモ・名前・日・時刻を足した1行は形が違うとして止める・反証レビュー 2026-12-15） */
+    var TL = TBUCKETS.map(function (b) { return TLABEL[b]; }).join('|'), TONE = '(?:' + TL + ')(?: [2-9]\\d{0,3}人)?';
+    var m = new RegExp('^(\\d{4}-(?:0[1-9]|1[0-2]))｜(介護職|看護職|事務所|管理者)｜最後まで：(?:見た|見た（[2-9]\\d{0,3}人）|見ていない)｜時間：(?:記録なし|' + TONE + '(?:・' + TONE + ')*)｜分からなかった：(.+)$').exec(String(line || '').trim());
+    if (!m) return null;
+    var r = null;
+    Object.keys(ROLE_LABEL).forEach(function (k) { if (ROLE_LABEL[k] === m[2]) r = k; });
+    var rows = [];
+    if (m[3] !== '0件') {
+      var parts = m[3].split('、');
+      for (var i = 0; i < parts.length; i++) {
+        var p = /^([1-5])番・(スマートフォン|タブレット|PC) ([1-9]\d{0,4})回$/.exec(parts[i]);
+        if (!p) return null;
+        var dev = null;
+        DEVS.forEach(function (d) { if (DEV_LABEL[d] === p[2]) dev = d; });
+        rows.push({ kind: 'hit', topic: 's30q-' + r + '-' + p[1] + '-' + dev, n: Number(p[3]) });
+      }
+    }
+    return { ym: m[1], r: r, rows: rows };
+  }
+  var api = { TBUCKETS: TBUCKETS, TLABEL: TLABEL, timeBucket: timeBucket, timeTopic: timeTopic, parseTime: parseTime, timeTable: timeTable, dayLines: dayLines, parseDayLine: parseDayLine, DEVS: DEVS, devOf: devOf, stuckTopic: stuckTopic, parseStuck: parseStuck, stuckTable: stuckTable, stuckTop: stuckTop, ROLES: ROLES, STEPS: STEPS, roleOk: roleOk, fromQuery: fromQuery, parseView: parseView, topicOf: topicOf, isDone: isDone };
   root.HelpStart = api;
   if (typeof document === 'undefined') return;
 
   function note(e) { try { if (root.SUErrors && typeof root.SUErrors.note === 'function') root.SUErrors.note('help-start', e); } catch (x) { /* 何もしない */ } }
   function $(id) { return document.getElementById(id); }
 
-  var cur = null, step = 1, seen = {}, counted = {}, stuck = {};
+  var cur = null, step = 1, seen = {}, counted = {}, stuck = {}, t0 = null;
 
   function saveView() { try { root.localStorage.setItem(VKEY, cur + ':' + step); } catch (e) { /* 残せなくても動く */ } }
   function count(r) {
@@ -101,6 +179,7 @@
       if (counted[r]) return;
       counted[r] = true;
       addHit(topicOf(r));
+      if (t0 !== null) addHit(timeTopic(r, Date.now() - t0));   // かかった時間は区切りの回数だけ（時刻は残さない）
     } catch (e) { note(e); }
   }
   function addHit(t) {
@@ -140,9 +219,10 @@
     } catch (e) { note(e); syncStuck(r, true); return; }
     syncStuck(r);
   }
-  function show(r, s, byNext) {
+  function show(r, s, byNext, clock) {
     if (!roleOk(r)) return;
-    if (r !== cur) seen = {};
+    if (r !== cur) { seen = {}; t0 = null; }
+    if (clock) t0 = Date.now();   // 役割のボタンか ?start= で1から開いた時だけ測り始める（戻した位置・前へで1に戻った時は測らない・反証レビュー 2026-12-15）
     cur = r; step = Math.min(Math.max(1, s | 0), STEPS);
     seen[step] = true;
     ROLES.forEach(function (x) {
@@ -216,7 +296,7 @@
       wrap.classList.add('fs-on');   // 部品が動く時だけ、1つずつ送る形にする（動かない時は全部の手順が読める）
       ROLES.forEach(function (r) {
         var b = $('fs-b-' + r);
-        if (b) { b.hidden = false; b.addEventListener('click', function () { show(r, 1, false); focusStep(); }); }
+        if (b) { b.hidden = false; b.addEventListener('click', function () { show(r, 1, false, true); focusStep(); }); }
         var prev = $('fs-prev-' + r), next = $('fs-next-' + r);
         if (prev) prev.addEventListener('click', function () { show(r, step - 1, false); focusStep(); });
         if (next) next.addEventListener('click', function () { show(r, step + 1, true); focusStep(); });
@@ -228,7 +308,8 @@
       try { v = parseView(root.localStorage.getItem(VKEY)); } catch (e) { v = null; }
       if (q) {
         /* 住所の役割が先。再読み込み・戻るで同じ役割を見ていた時だけ、その番号に戻す（新しく開いた時は1から） */
-        show(q, v && v.r === q && isReturn() ? v.s : 1, false);
+        var back = !!(v && v.r === q && isReturn());
+        show(q, back ? v.s : 1, false, !back);
         var h = $('h-first');
         if (h) { if (h.scrollIntoView) h.scrollIntoView({ block: 'start' }); if (h.focus) h.focus({ preventScroll: true }); }
         return;

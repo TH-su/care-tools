@@ -31,8 +31,8 @@
 <link rel="preload" as="script" href="shadow-check.js?v=2026-12-08">
 <link rel="preload" as="script" href="help-find-calc.js?v=2026-12-08">
 <link rel="preload" as="script" href="help-vocab.js?v=2026-12-08">
-<link rel="preload" as="script" href="help-start.js?v=2026-12-12">
-<link rel="preload" as="script" href="help-stats.js?v=2026-12-09.2">
+<link rel="preload" as="script" href="help-start.js?v=2026-12-15">
+<link rel="preload" as="script" href="help-stats.js?v=2026-12-15">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <!-- /su-preload -->
@@ -84,7 +84,7 @@
 <link rel="stylesheet" href="su-theme.css?v=2026-12-04">
 <!-- 見出しの右のログイン中の役割の札の見た目（画面だけ・印刷しない・2026-11-12） -->
 <link rel="stylesheet" href="su-shell.css?v=2026-11-13">
-<link rel="stylesheet" href="su-cutover-gate.css?v=2026-11-14">
+<link rel="stylesheet" href="su-cutover-gate.css?v=2026-12-15">
 </head>
 <body>
 <header class="hdr su-shell-hdr">
@@ -130,6 +130,13 @@
         <button type="button" class="btn" id="b-hfs">探した回数を見る</button></div>
       <p id="hfs-st" class="msg" role="status"></p>
       <div class="hl-wrap" id="hfs-table"></div>
+      <!-- 通してもらう日の1行（2026-12-15 本人指示・形は仮置き・help-stats.js）。始める前の数はこの画面のメモリにだけ控える -->
+      <h3>最初の30分を通してもらう日の1行</h3>
+      <p class="muted">職員に紙を渡す前に「始める前の数を控える」を押し、終わってその職員がメニューを開いて10秒ほどたってから「終わった後の1行を作る」を押します。増えた分から、最後まで見たか・かかった時間・「ここで分からなかった」が押された手順を1行にします（名前・日・時刻は入りません）。</p>
+      <div class="acts"><button type="button" class="btn" id="b-hfs-day0">始める前の数を控える</button>
+        <button type="button" class="btn" id="b-hfs-day1" disabled>終わった後の1行を作る</button></div>
+      <p id="hfs-day-st" class="msg" role="status"></p>
+      <pre id="hfs-day-out" class="hfs-day-out"></pre>
     </section>
     <section class="cd">
       <h2>入居者マスタの写し</h2>
@@ -423,8 +430,8 @@
 <script src="shadow-check.js?v=2026-12-08"></script>
 <script src="help-find-calc.js?v=2026-12-08"></script>
 <script src="help-vocab.js?v=2026-12-08"></script>
-<script src="help-start.js?v=2026-12-12"></script>
-<script src="help-stats.js?v=2026-12-09.2"></script>
+<script src="help-start.js?v=2026-12-15"></script>
+<script src="help-stats.js?v=2026-12-15"></script>
 <script src="su-shell.js?v=2026-12-06"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>
 </body>

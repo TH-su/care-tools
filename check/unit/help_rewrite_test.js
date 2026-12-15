@@ -10,7 +10,10 @@
  *     手順や今の文・絵の行を書き換えた（同じ回数から作り直した下書きと違う）で止める
  *   D 入れる: 言い換えた文が、その手順の説明の段だけに入り（見出し・絵・ほかの手順は変えない）、［名前］はボタンの名前の形になる
  *   E 運用の節: 最初の30分のすぐ後に1段で、次に入る職員1人・事務所が横で見ない・終わったら押された数を確かめる・名前を書かない・
- *     毎月1日・0件 を書く。公開の許可リストに道具と試験がある */
+ *     毎月1日・0件 を書く。公開の許可リストに道具と試験がある
+ *     （2026-12-15 本人指示で、当日の紙・確かめる3つ・結果の1行の段と一覧を足したので「段は1つだけ」を「運用の段と1行の段の2つ・一覧1つ」に直した）
+ *   F 通してもらう日（2026-12-15 本人指示）: かかった時間の区切り・前後の回数の差からの1行（名前・日・時刻なし）・1行から回数を読み戻す・
+ *     運用の節の一覧へ足す（同じ1行は足さない・形の違う1行は足さない）・1行から書き直しの下書きを作る */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -111,13 +114,60 @@ const ROLES = ['care', 'nurse', 'office', 'admin'];
   t('最初の30分の節のすぐ後（画面ごとの使い方の目次より前）にある', a > 0 && o > a && toc > o);
   const box = REAL.slice(o, REAL.indexOf('</section>', o));
   const paras = box.match(/<p[\s>]/g) || [];
-  t('見出しが1つ・段は1つだけ', /<h2 id="h-ops">使い方の頁の運用（最初の30分を通してもらう日）<\/h2>/.test(box) && paras.length === 1);
+  t('見出しが1つ・段は運用の段と1行の段の2つ・結果の一覧が1つ', /<h2 id="h-ops">使い方の頁の運用（最初の30分を通してもらう日）<\/h2>/.test(box) && paras.length === 2 &&
+    /<p id="ops-line">/.test(box) && (box.match(/<ul id="ops-log"/g) || []).length === 1);
   const P = (/<p id="ops-first30">([\s\S]*?)<\/p>/.exec(box) || [])[1] || '';
   t('次に入る職員1人に最初の30分を通してもらう', /次に入る職員1人/.test(P) && /「最初の30分で覚える5つ」/.test(P) && /30分を目安に1人で通して/.test(P));
   t('事務所が横で見ない', /事務所の人は横で見たり教えたりせず/.test(P));
   t('終わったら押された数を確かめる（メニューを開くと送られる・写しの見比べで前と比べる）', /終わったら/.test(P) && /メニューを一度開いて10秒ほどそのままに/.test(P) && /増えた数と手順を確かめます/.test(P) && /<a href="#h-shadow-check">写しの見比べ<\/a>/.test(P));
   t('名前を書かない・毎月1日・0件', /名前はどこにも書きません/.test(P) && /毎月1日/.test(P) && /「0件」とだけ残します/.test(P));
   t('写しの見比べの節が頁にある（リンク先）', /id="h-shadow-check"/.test(REAL));
+  t('当日の紙・確かめる3つ（押された数・かかった時間・最後まで見たか）・始める前に控えると終わった後の1行のボタンを書く',
+    /最初の30分を通す日の紙を印刷/.test(P) && /招待の QR は10分で切れる/.test(P) && /押された数（どの手順で何回）・かかった時間（10分ごとの目安）・最後まで見たかの3つ/.test(P) &&
+    /始める前の数を控える/.test(P) && /終わった後の1行を作る/.test(P));
+  const PL = (/<p id="ops-line">([\s\S]*?)<\/p>/.exec(box) || [])[1] || '';
+  t('1行の形を書き、日・時刻・名前は書かない・押された手順の上位を書き直しの下書きへ回す', /年月｜役割｜最後まで：見た｜時間：20〜30分｜分からなかった：3番・スマートフォン 2回/.test(PL) &&
+    /日・時刻・名前は書きません/.test(PL) && /書き直しの下書きへ回します/.test(PL));
+  const HS = (() => { const vm = require('vm'); const b = {}; vm.runInNewContext(read('help-start.js'), b); return b.HelpStart; })();
+  const logItems = (/<ul id="ops-log"[^>]*>([\s\S]*?)<\/ul>/.exec(box) || [])[1] || '';
+  t('一覧の行は「まだありません。」か、決まった形の1行だけ', (logItems.match(/<li[^>]*>[\s\S]*?<\/li>/g) || []).every((li) => /^<li class="muted">まだありません。<\/li>$/.test(li) ||
+    HS.parseDayLine(li.replace(/^<li>|<\/li>$/g, '')) !== null), logItems);
+
+  console.log('\n— F. 通してもらう日（1行・時間） —');
+  t('時間の区切り: 9分59秒→u10・10分→u20・29分→u30・30分→u45・59分→u60・60分→o60・負と数でない値は null',
+    ['u10', 'u20', 'u30', 'u45', 'u60', 'o60'].join() === [599000, 600000, 29 * 60000, 30 * 60000, 59 * 60000, 3600000].map(HS.timeBucket).join() && HS.timeBucket(-1) === null && HS.timeBucket('x') === null);
+  t('時間の印は s30m-<役割>-<区切り> で help_note の印の形に収まり、知らない役割では作らない', HS.timeTopic('office', 25 * 60000) === 's30m-office-u30' && /^[a-z][a-z0-9-]{0,23}$/.test(HS.timeTopic('office', 7200000)) &&
+    HS.timeTopic('bogus', 1) === null && HS.parseTime('s30m-care-u99') === null && JSON.stringify(HS.parseTime('s30m-nurse-o60')) === '{"r":"nurse","b":"o60"}');
+  const tt = HS.timeTable([{ kind: 'hit', topic: 's30m-care-u30', n: 2 }, { kind: 'hit', topic: 's30m-care-u30', n: 1 }, { kind: 'hit', topic: 's30m-bogus-u30', n: 5 }, { kind: 'miss', topic: '-', n: 3 }]);
+  t('時間の表: 役割×区切りで足し、知らない印・miss は捨てる', tt.care.u30 === 3 && Object.values(tt).every((x) => Object.keys(x).length === 6) && tt.nurse.u30 === 0);
+  const before = [{ kind: 'hit', topic: 's30q-care-3-phone', n: 4 }, { kind: 'hit', topic: 's30-care', n: 1 }, { kind: 'hit', topic: 'save', n: 7 }];
+  const after = [{ kind: 'hit', topic: 's30q-care-3-phone', n: 6 }, { kind: 'hit', topic: 's30q-care-5-phone', n: 1 }, { kind: 'hit', topic: 's30-care', n: 2 },
+    { kind: 'hit', topic: 's30m-care-u30', n: 1 }, { kind: 'hit', topic: 'save', n: 9 }, { kind: 'miss', topic: '-', n: 4 }];
+  const L = HS.dayLines(before, after, '2026-12');
+  t('前後の差から役割ごとの1行（増えた分だけ・探した回数は入れない）', JSON.stringify(L) === JSON.stringify(['2026-12｜介護職｜最後まで：見た｜時間：20〜30分｜分からなかった：3番・スマートフォン 2回、5番・スマートフォン 1回']), L);
+  t('増えていなければ空・形の違う年月や読めない回数は null', HS.dayLines(after, after, '2026-12').length === 0 && HS.dayLines(before, after, '2026-13') === null && HS.dayLines(null, after, '2026-12') === null);
+  const L2 = HS.dayLines([], [{ kind: 'hit', topic: 's30q-nurse-2-tablet', n: 1 }], '2026-12');
+  t('最後まで見ていない・時間の記録が無い時もそう書く', L2[0] === '2026-12｜看護職｜最後まで：見ていない｜時間：記録なし｜分からなかった：2番・タブレット 1回', L2);
+  t('1行には名前・日・時刻を入れない（年月の後に日の数字・時刻の形が無い）', L.concat(L2).every((x) => !/\d{4}-\d{2}-\d{2}|\d{1,2}:\d{2}|\d+時/.test(x)));
+  const back = HS.parseDayLine(L[0]);
+  t('1行から「ここで分からなかった」の回数を読み戻す（年月・役割も）', back && back.ym === '2026-12' && back.r === 'care' &&
+    JSON.stringify(back.rows) === JSON.stringify([{ kind: 'hit', topic: 's30q-care-3-phone', n: 2 }, { kind: 'hit', topic: 's30q-care-5-phone', n: 1 }]), back);
+  t('「0件」の1行は空の回数・形の違う1行は null', JSON.stringify(HS.parseDayLine('2026-12｜事務所｜最後まで：見た｜時間：10分未満｜分からなかった：0件').rows) === '[]' &&
+    HS.parseDayLine('2026-12｜介護職｜最後まで：見た｜時間：20〜30分｜分からなかった：3番 2回') === null && HS.parseDayLine('<b>x</b>') === null && HS.parseDayLine('2026-12｜甲乙｜最後まで：見た｜時間：x｜分からなかった：0件') === null);
+  const H0 = REAL;
+  const H1 = M.logLine(H0, L[0]);
+  t('一覧へ足す: 「まだありません。」を外して1行を足し、ほかの所は変えない', H1 && /<li>2026-12｜介護職｜最後まで：見た/.test(H1) && !/<li class="muted">まだありません。<\/li>/.test(H1.slice(H1.indexOf('id="ops-log"'), H1.indexOf('</ul>', H1.indexOf('id="ops-log"')))) &&
+    H1.slice(0, H1.indexOf('<ul id="ops-log"')) === H0.slice(0, H0.indexOf('<ul id="ops-log"')) && H1.slice(H1.indexOf('</ul>', H1.indexOf('id="ops-log"'))) === H0.slice(H0.indexOf('</ul>', H0.indexOf('id="ops-log"'))));
+  t('メモ・名前・日・時刻を足した1行は形が違うとして受けない（反証レビュー 2026-12-15）', HS.parseDayLine('2026-12｜介護職｜最後まで：見た（備考あり）｜時間：12月15日 10時05分｜分からなかった：0件') === null &&
+    HS.parseDayLine('2026-12｜介護職｜最後まで：見た｜時間：20〜30分（メモ）｜分からなかった：0件') === null && M.logLine(H0, '2026-12｜介護職｜最後まで：見た（備考あり）｜時間：記録なし｜分からなかった：0件') === null &&
+    HS.parseDayLine('2026-12｜介護職｜最後まで：見た（2人）｜時間：20〜30分 2人・60分以上｜分からなかった：0件') !== null);
+  t('一覧へ足す: 同じ形の1行も人ごとに足す（2人目が消えない）・2行目は1行目の後・形の違う1行は足さない（null）', (M.logLine(H1, L[0]).split(L[0]).length - 1) === 2 &&
+    (() => { const H2 = M.logLine(H1, L2[0]); return H2.indexOf(L[0]) < H2.indexOf(L2[0]); })() && M.logLine(H0, '<script>x</script>') === null);
+  const dl = M.draftOf(back.rows, back.ym, real, true);
+  t('1行から書き直しの下書きを作る（上位は押された数の多い手順から）', dl && /# 使い方「最初の30分で覚える5つ」の書き直しの下書き（2026-12）/.test(dl.md) && dl.md.indexOf('介護職の3番目') > 0 && dl.md.indexOf('介護職の3番目') < dl.md.indexOf('介護職の5番目') &&
+    /通してもらった日の1行/.test(dl.md) && !/毎月1日に前の月の分を数えるので/.test(dl.md), dl && dl.md.slice(0, 300));
+  t('「0件」の1行からは0件の下書き', (() => { const z = M.draftOf([], '2026-12', real); return z && /0件/.test(z.md); })());
+
   const GI = read('.gitignore');
   t('道具と試験が公開の許可リストにある', /\n!\/check\/help-rewrite\.mjs\n/.test(GI) && /\n!\/check\/unit\n/.test(GI));
 

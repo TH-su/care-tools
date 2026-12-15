@@ -7,6 +7,9 @@
  *        書く所のほか（手順・今の文・絵の行）が同じ回数から作り直した下書きと同じかを確かめる（合わなければ終了コード 1）
  *   node check/help-rewrite.mjs --apply <下書き.md> --rows <回数のJSON> --month YYYY-MM  … 確かめた上で、言い換えた文を help.html のその手順の説明の段へ入れる
  *
+ *   node check/help-rewrite.mjs --line "<1行>" [--log] [--check <md> | --apply <md>]   … 通してもらう日の1行（2026-12-15 本人指示）から、
+ *        押された手順の回数を読み戻して同じ下書きを作る（--rows・--month の代わり・年月は1行の頭）。--log を付けると、その1行を help.html の
+ *        運用の節の一覧（id="ops-log"）の末に足す（同じ1行が既にある時は足さない）。1行の形が違う時は終了コード 2（1行の作り方は help-start.js の dayLines・読み方は parseDayLine）。
  *   <回数のJSON>: [{"kind":"hit","topic":"s30q-<役割>-<番号>-<端末>","n":回数}, …]（共通 DB の help_counts を印ごとに足したもの）。
  *     配列でない・読めない・その形でない行が1つでもある時は終了コード 2（「取得できず」。0件とは書かない＝読めなかった月・形の違う答えを0件と記録しない）。
  *     「0件」は空の配列の時だけ。
@@ -71,7 +74,7 @@ export function rowsOk(rows) {
 }
 
 /* 下書き。回数の形が違う時は null（取得できず）。空の配列（押された数が0）なら「0件」だけ */
-export function draftOf(rows, month, steps) {
+export function draftOf(rows, month, steps, day) {
   if (!rowsOk(rows)) return null;
   const table = HS.stuckTable(rows);
   const total = table.reduce((a, x) => a + x.n, 0);
@@ -82,7 +85,8 @@ export function draftOf(rows, month, steps) {
   const L = [];
   L.push('# 使い方「最初の30分で覚える5つ」の書き直しの下書き（' + month + '）', '');
   L.push('「ここで分からなかった」が押された数 ' + total + '回（手順 ' + table.length + ' 個）。押された数の多い手順の上位3つについて、今の文と、短く言い換えた文・画面の絵の差し替え案を並べます。');
-  L.push('毎月1日に前の月の分を数えるので、月の終わりの数日に押されて、まだ送られていない端末の分（ログインしてメニューを開くと送られる）は入っていません。押した人の名前は記録にありません。', '');
+  L.push(day ? '最初の30分を通してもらった日の1行（運用の節の一覧）から数えました。その日に1人が押した数なので、月の集計より少なく出ます。押した人の名前は記録にありません。'
+    : '毎月1日に前の月の分を数えるので、月の終わりの数日に押されて、まだ送られていない端末の分（ログインしてメニューを開くと送られる）は入っていません。押した人の名前は記録にありません。', '');
   top.forEach((x) => {
     const k = x.r + '-' + x.s;
     const st = steps[k] || { title: '', plain: '（今の文が使い方の頁に見つかりません）', img: '', alt: '' };
@@ -172,24 +176,54 @@ export function applyDraft(html, md, base) {
   return out;
 }
 
+/* 運用の節の一覧（id="ops-log"）の末に1行を足す。形の違う1行・一覧が無い時は null（頁を変えない）。
+   日も名前も入れない1行なので、同じ月・同じ役割・同じ結果の2人目は同じ文字列になる。同じ1行があっても人ごとに足す（反証レビュー 2026-12-15） */
+export function logLine(html, line) {
+  const t = String(line || '').trim();
+  if (!HS.parseDayLine(t)) return null;
+  const a = html.indexOf('<ul id="ops-log"');
+  if (a < 0) return null;
+  const b = html.indexOf('</ul>', a);
+  if (b < 0) return null;
+  let box = html.slice(a, b);
+  const li = '<li>' + esc(t) + '</li>';
+  box = box.replace(/\n\s*<li class="muted">まだありません。<\/li>/, '');
+  return html.slice(0, a) + box.replace(/\s*$/, '') + '\n      ' + li + '\n    ' + html.slice(b);
+}
+
 function main(argv) {
   const arg = (n) => { const i = argv.indexOf('--' + n); return i >= 0 ? argv[i + 1] : undefined; };
   const HTML = path.join(ROOT, 'help.html');
-  const html = fs.readFileSync(HTML, 'utf8');
+  let html = fs.readFileSync(HTML, 'utf8');
   const steps = stepsOf(html);
-  if (!arg('rows')) { console.error('使い方: --rows <JSON> --month YYYY-MM [--check <md> | --apply <md>]'); return 2; }
-  const month = arg('month') || '';
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) { console.error('--month は YYYY-MM で渡してください'); return 2; }
-  let rows;
-  try { rows = JSON.parse(fs.readFileSync(arg('rows'), 'utf8')); } catch (e) { rows = undefined; }
-  const d = draftOf(rows, month, steps);
+  let rows, month, day = false;
+  if (arg('line') !== undefined) {
+    const p = HS.parseDayLine(arg('line'));
+    if (!p) { console.error('1行の形が違います（写しの見比べの「終わった後の1行を作る」で作った1行をそのまま渡してください）'); return 2; }
+    rows = p.rows; month = p.ym; day = true;
+    if (argv.includes('--log') && logLine(html, arg('line')) === null) { console.error('運用の節の一覧（id="ops-log"）が見つかりません'); return 2; }
+  } else {
+    if (!arg('rows')) { console.error('使い方: --rows <JSON> --month YYYY-MM [--check <md> | --apply <md>]  または  --line "<1行>" [--log]'); return 2; }
+    month = arg('month') || '';
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) { console.error('--month は YYYY-MM で渡してください'); return 2; }
+    try { rows = JSON.parse(fs.readFileSync(arg('rows'), 'utf8')); } catch (e) { rows = undefined; }
+  }
+  const d = draftOf(rows, month, steps, day);
   if (!d) { console.error('取得できず（回数の答えの形が違います。0件とは書かないでください）'); return 2; }
+  /* 一覧へ足すのは、下書きの確かめが要る時は通った後だけ（NG で終わった時に頁を変えない・反証レビュー 2026-12-15） */
+  const doLog = () => {
+    if (!(day && argv.includes('--log'))) return;
+    html = logLine(html, arg('line'));
+    fs.writeFileSync(HTML, html);
+    console.error('運用の節の一覧に1行を足しました');
+  };
   const f = arg('check') || arg('apply');
-  if (!f) { process.stdout.write(d.md); return 0; }
+  if (!f) { doLog(); process.stdout.write(d.md); return 0; }
   {
     const md = fs.readFileSync(f, 'utf8');
     const c = checkDraft(md, steps, d.md);
     if (!c.ok) { c.errors.forEach((e) => console.error('NG ' + e)); return 1; }
+    doLog();
     if (arg('apply')) {
       const next = applyDraft(html, md, d.md);
       if (next !== html) fs.writeFileSync(HTML, next);

@@ -8,6 +8,8 @@
  * 4. 印刷の間だけ html に印 su-inv-print を付け、印刷の CSS（login-invite.css）が紙だけを出す。終わったら印を外す
  * 5. 紙の「最初の30分で覚える5つを見る」に、役割ごと（介護職・看護職・事務所・管理者）の QR を4つ入れる（2026-12-09 本人指示）。
  *    行き先はこのサイトの help.html?start=<役割>（役割の4つの値だけ・ほかの ? と # は付けない）。読むと使い方の頁のその役割の手順が開く（help-start.js）
+ * 6. 「最初の30分を通す日の紙」（2026-12-15 本人指示・文は仮置き）: 選んだ役割1つの help.html?start=<役割> の QR と、ログインの画面・メニュー（index.html・? と # なし）の QR だけ。
+ *    招待の QR（1回だけ・10分）は紙に載せない（画面か口で渡す決まり）。名前の欄は置かない。刷り方は招待の案内と同じ（facGate・印刷の間だけ印 su-day-print）
  * ★紙に入れるのは住所（このサイトの login.html・? と # は付けない。最初の30分の QR だけは help.html?start=<役割>）と手順だけ。氏名・メール・施設名は文に書かない（見出しの右上の施設名と印刷日は su-print.js）。
  * ★端末には何も残さない。表示はすべて textContent。
  */
@@ -15,7 +17,7 @@
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
   var PARTS = ['su-facility.js?v=2026-12-13', 'su-print.js?v=2026-11-13', 'su-qr.js?v=2026-11-08'];
-  var STYLES = ['su-print.css?v=2026-11-13', 'login-invite.css?v=2026-12-09'];
+  var STYLES = ['su-print.css?v=2026-11-13', 'login-invite.css?v=2026-12-15'];
   var loading = null;
   var printing = false;
   var clearTm = null;
@@ -71,6 +73,26 @@
     u.hash = '';
     return u.href;
   }
+  /* メニューの住所（このサイトの index.html・? と # は付けない） */
+  function menuUrl() {
+    var u = new URL('index.html', location.href);
+    u.search = '';
+    u.hash = '';
+    return u.href;
+  }
+  var ROLE_NAME = { care: '介護職', nurse: '看護職', office: '事務所', admin: '管理者' };
+  function qrInto(id, url, px, label) {
+    var box = $(id), svg = null;
+    if (!box) return;
+    try { svg = url ? window.SUQr.svg(url, { px: px, label: label }) : null; } catch (e) { svg = null; }
+    if (svg) box.replaceChildren(svg); else box.replaceChildren();
+  }
+  function fillDay(role) {
+    $('day-role-name').textContent = ROLE_NAME[role];
+    qrInto('day-qr-login', loginUrl(), 160, 'ログインの画面の QR コード');
+    qrInto('day-qr-start', startUrl(role), 200, '最初の30分で覚える5つ（' + ROLE_NAME[role] + '）の QR コード');
+    qrInto('day-qr-menu', menuUrl(), 160, 'メニューの QR コード');
+  }
   function fill() {
     var url = loginUrl();
     $('invite-url').textContent = url;
@@ -88,23 +110,32 @@
   function done() {
     if (clearTm) { clearTimeout(clearTm); clearTm = null; }
     document.documentElement.classList.remove('su-inv-print');
+    document.documentElement.classList.remove('su-day-print');
     var sh = $('invite-sheet');
     if (sh) sh.hidden = true;
+    var dy = $('day-sheet');
+    if (dy) dy.hidden = true;
     printing = false;
   }
-  function go() {
-    fill();
-    $('invite-sheet').hidden = false;
-    document.documentElement.classList.add('su-inv-print');
-    try { if (window.SUPrint && window.SUPrint.fillHeads) window.SUPrint.fillHeads($('invite-sheet')); } catch (e) { /* 見出しは beforeprint でも入る */ }
+  function go(kind, role) {
+    var id = kind === 'day' ? 'day-sheet' : 'invite-sheet';
+    if (kind === 'day') fillDay(role); else fill();
+    $(id).hidden = false;
+    document.documentElement.classList.add(kind === 'day' ? 'su-day-print' : 'su-inv-print');
+    try { if (window.SUPrint && window.SUPrint.fillHeads) window.SUPrint.fillHeads($(id)); } catch (e) { /* 見出しは beforeprint でも入る */ }
     clearTm = setTimeout(done, 60000);   // afterprint が来ない端末（iOS など）の保険
     window.print();
   }
-  async function print() {
+  async function print(ev, kind) {
     if (printing) return;
+    var role = null;
+    if (kind === 'day') {
+      role = ($('day-role') || {}).value;
+      if (START_ROLES.indexOf(role) < 0 || !$('day-sheet')) return;
+    }
     printing = true;
     note('');
-    var btn = $('b-invite');
+    var btn = $(kind === 'day' ? 'b-day' : 'b-invite');
     btn.disabled = true;
     try {
       await loadParts();
@@ -116,7 +147,7 @@
     }
     btn.disabled = false;
     var ran = false;
-    await window.SUPrint.facGate(function () { ran = true; go(); }, function (msg) { note(msg || '施設情報が読めません。'); });
+    await window.SUPrint.facGate(function () { ran = true; go(kind, role); }, function (msg) { note(msg || '施設情報が読めません。'); });
     if (!ran) printing = false;
   }
   function toggle(on) {
@@ -127,7 +158,9 @@
 
   window.addEventListener('afterprint', function () { if (printing) done(); });
   var b = $('b-invite');
-  if (b) b.addEventListener('click', print);
+  if (b) b.addEventListener('click', function (ev) { print(ev, 'invite'); });
+  var bd = $('b-day');
+  if (bd) bd.addEventListener('click', function (ev) { print(ev, 'day'); });
 
-  window.SULoginInvite = { toggle: toggle, _loginUrl: loginUrl, _startUrl: startUrl };
+  window.SULoginInvite = { toggle: toggle, _loginUrl: loginUrl, _startUrl: startUrl, _menuUrl: menuUrl };
 })();
