@@ -687,5 +687,45 @@ console.log('\n— 人ごとの休憩（本人の希望で長く取る人・2026
   t('開いていない時の同じ分の「出勤・退勤」は退勤漏れにしない', !ufl.includes('missing_out') && !ufl.includes('missing_in'), ufl);
 }
 
+{ /* 法定外休日の勤務の印（kintai_days.hol_out・代表者の決定 2026-12-15「印を作って freee と同じに」） */
+  const cells = {}, pun = [];
+  for (let d = 1; d <= 26; d++) {
+    if (new Date(Date.UTC(2026, 11, d)).getUTCDay() === 0) continue;   /* 日曜は休み */
+    cells[d] = '9-18'; const ds = YM + '-' + String(d).padStart(2, '0');
+    pun.push(P('sT01', 'in', ds, '9:00'), P('sT01', 'out', ds, '18:00'));
+  }
+  const rows = sched(cells).rows;
+  const base = month(rows, pun, []), s0 = sumOf(base, 'sT01');
+  const hd = [{ staff_id: 'sT01', work_date: YM + '-24', hol_out: true }, { staff_id: 'sT01', work_date: YM + '-25', hol_out: true }, { staff_id: 'sT01', work_date: YM + '-26', hol_out: true }];
+  const hm = month(rows, pun, hd), s1 = sumOf(hm, 'sT01');
+  t('印の無い月は今までどおり: 23日×8h が変形の総枠を超えた分だけ法定外', s0.legalOverMin === s0.frameOverMin && s0.frameOverMin > 0 && s0.schedDays === 23, [s0.legalOverMin, s0.frameOverMin, s0.schedDays]);
+  t('印の3日は数えた実働を全部時間外（480分×3）にし、総枠・所定日数に入れない', s1.legalOverMin === 1440 && s1.frameOverMin === 0 && s1.schedDays === 20 && s1.workMin === s0.workMin && s1.legalInOverMin === 0, [s1.legalOverMin, s1.frameOverMin, s1.schedDays]);
+  t('印の日の行に holOut が付き、日の法定外は実働と同じ', dayOf(hm, 'sT01', YM + '-24').holOut === true && dayOf(hm, 'sT01', YM + '-24').legalOverMin === 480 && dayOf(base, 'sT01', YM + '-24').holOut === undefined);
+  t('時間の区分の和は総労働のまま', s1.schedInMin + s1.legalInOverMin + s1.legalOverMin + s1.holidayMin === s1.workMin, [s1.schedInMin, s1.legalInOverMin, s1.legalOverMin]);
+  /* hol_out が false・文字の 'true' は印なし（合計は印の無い時と同じ） */
+  const fs0 = sumOf(month(rows, pun, [{ staff_id: 'sT01', work_date: YM + '-24', hol_out: false }]), 'sT01'), fs1 = sumOf(month(rows, pun, [{ staff_id: 'sT01', work_date: YM + '-24', hol_out: 'true' }]), 'sT01');
+  t('印が false・文字の true の時の合計は印の無い時と同じ', JSON.stringify(fs0) === JSON.stringify(s0) && JSON.stringify(fs1) === JSON.stringify(s0));
+  /* 予定の無い日の勤務にも効く（法定内の残業でなく時間外） */
+  const np = pun.concat([P('sT01', 'in', YM + '-27', '9:00'), P('sT01', 'out', YM + '-27', '15:30')]);
+  const n0 = sumOf(month(rows, np, []), 'sT01'), n1 = sumOf(month(rows, np, [{ staff_id: 'sT01', work_date: YM + '-27', hol_out: true }]), 'sT01');
+  const nday = dayOf(month(rows, np, [{ staff_id: 'sT01', work_date: YM + '-27', hol_out: true }]), 'sT01', YM + '-27');
+  t('予定の無い日に印を付けると、その日の実働は全部時間外（法定内の残業にしない）', nday.legalOverMin === nday.workMin && nday.workMin > 0 && n1.legalOverMin - n0.legalOverMin >= nday.workMin - (n0.legalOverMin - s0.legalOverMin) && n1.legalInOverMin <= n0.legalInOverMin, [nday.workMin, n0.legalOverMin, n1.legalOverMin, n0.legalInOverMin, n1.legalInOverMin]);
+  /* 法定休日に当たる日は法定休日が先（時間外に重ねない） */
+  const sun = YM + '-27';   /* 日曜 */
+  const lh = month(rows, np, [{ staff_id: 'sT01', work_date: sun, hol_out: true }], { legal_holiday: 0 });
+  t('法定休日の日は法定休日が先で、時間外に重ねない', dayOf(lh, 'sT01', sun).holidayMin === dayOf(lh, 'sT01', sun).workMin && dayOf(lh, 'sT01', sun).legalOverMin === 0, [dayOf(lh, 'sT01', sun).holidayMin, dayOf(lh, 'sT01', sun).legalOverMin]);
+  /* 反証レビュー（2026-12-15）: 印の日は所定の日でないので、遅刻・早退・欠勤・予定の無い勤務の警告に数えない */
+  const lp = pun.filter((p) => !(p.at.startsWith(YM + '-24') || p.at.startsWith(YM + '-23T15'))).concat([P('sT01', 'in', YM + '-24', '11:00'), P('sT01', 'out', YM + '-24', '15:00')]);
+  const le0 = sumOf(month(rows, lp, []), 'sT01'), le1 = sumOf(month(rows, lp, [{ staff_id: 'sT01', work_date: YM + '-24', hol_out: true }]), 'sT01');
+  t('印の日の遅刻・早退は数えない（印が無ければ今までどおり数える）', le0.lateCount === 1 && le0.earlyLeaveCount === 1 && le1.lateCount === 0 && le1.earlyLeaveCount === 0 && le1.lateMin === 0, [le0.lateCount, le0.earlyLeaveCount, le1.lateCount, le1.earlyLeaveCount]);
+  const ab = pun.filter((p) => !p.at.startsWith(YM + '-24') && !p.at.startsWith(YM + '-23T15'));
+  const ab0 = sumOf(month(rows, ab, [{ staff_id: 'sT01', work_date: YM + '-24', day_mark: 'absent' }]), 'sT01'), ab1 = sumOf(month(rows, ab, [{ staff_id: 'sT01', work_date: YM + '-24', day_mark: 'absent', hol_out: true }]), 'sT01');
+  t('印の日は欠勤に数えない（印が無ければ欠勤1日）', ab0.absentDays === 1 && ab1.absentDays === 0, [ab0.absentDays, ab1.absentDays]);
+  t('印の日の予定の無い勤務は給与の警告（予定の無い勤務の実働）に積まない', n1.noSchedWorkMin === n0.noSchedWorkMin - nday.workMin && n0.noSchedWorkMin >= nday.workMin, [n0.noSchedWorkMin, n1.noSchedWorkMin, nday.workMin]);
+  /* 変形なしでも印の日は全部時間外 */
+  const v0 = month(rows, pun, hd, { variableMonth: false });
+  t('変形なしでも印の日は全部時間外', dayOf(v0, 'sT01', YM + '-25').legalOverMin === 480);
+}
+
 console.log(`\n${pass} 件合格 / ${fail} 件不合格`);
 process.exit(fail ? 1 : 0);
