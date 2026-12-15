@@ -239,6 +239,14 @@ export function checkFacilityProfile(text, sampleText) {
     if (!rq) ng('trainingKasan', '確かめる決まり（計画書の加算の要件の読み方）を読めませんでした。道具の不具合なので管理者に知らせてください');
     else rq.bad.forEach((b) => ng(b.where, b.why));
   }
+  /* 設備の更新の予算案の補助金の候補（2026-12-15 本人指示）。読む部品（equip-calc.js の subsidiesOf）をそのまま使い、崩れた候補が1つでもあれば止める
+     （画面は崩れた候補を当てはめずに件数だけ知らせるため・値は出さない。締め切りを過ぎた候補は崩れではないので止めない） */
+  if ('equipSubsidies' in p) {
+    let sb = null;
+    try { sb = createRequire(import.meta.url)(path.join(ROOT, 'equip-calc.js')).subsidiesOf(p.equipSubsidies === null ? 0 : p.equipSubsidies, jstToday_()); } catch (e) { sb = null; }
+    if (!sb) ng('equipSubsidies', '確かめる決まり（設備の予算案の補助金の候補の読み方）を読めませんでした。道具の不具合なので管理者に知らせてください');
+    else sb.bad.forEach((b) => ng(b.where, b.why + '（崩れた候補は設備の予算案に当てはめません）'));
+  }
   if ('visitingClinics' in p) {
     if (!Array.isArray(p.visitingClinics)) ng('visitingClinics', '一覧（[ ]）ではありません');
     else p.visitingClinics.forEach((c, i) => { if (!isObj(c) || !filled(c.name)) ng(`visitingClinics[${i}].name`, '文字が入っていません'); });

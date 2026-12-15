@@ -534,5 +534,119 @@ group('23. 更新を考える（直近3年の指摘・修繕の回数と費用�
     && C.annualPlan(A, E, 2026, { today: T, kind: 'facility' }).rethink.items.map((r) => r.asset_id).join() === 'h2', AP.rethink.items);
 }
 
+group('24. 来年度の更新の予算案（急ぐ順・置く月・補助金の候補・月ごとの支出の CSV・2026-12-15 本人指示）');
+{
+  const T = '2026-12-15';   // 今年度 2026・来年度 2027（2027-04-01〜2028-03-31）
+  const FIELDS = [
+    { id: 'imp', target: 'asset', ftype: 'select', options: ['影響大', '影響中', '影響小'] },
+    { id: 'leg', target: 'asset', ftype: 'select', options: ['法定', '任意'] },
+    { id: 'off', target: 'asset', ftype: 'select', options: ['影響大'], disabled: true },   // 使わない項目の値は数えない
+  ];
+  const LIFE = { aircon: { years: 10, basis: '架空の資料' }, kitchen: { years: 8, basis: '' }, fire: { years: 5, basis: '' } };
+  const A = [
+    // b1: 空調・目安 2027-08-01（来年度の中）・影響小
+    { id: 'b1', name: '架空の空調A', category: 'aircon', kind: 'facility', bought_on: '2017-08-01', price: 300000, status: 'active', extra: { imp: '影響小' } },
+    // b2: 厨房・目安 2027-01-01（来年度の前に過ぎる）・影響大
+    { id: 'b2', name: '架空の冷蔵庫', category: 'kitchen', kind: 'facility', bought_on: '2019-01-01', price: 200000, status: 'active', extra: { imp: '影響大' } },
+    // b3: 消防・目安 2028-06-01（来年度の後）だが「法定」の印＋修繕費 60% で「更新を考える」→ 4月・安全あり
+    { id: 'b3', name: '架空の火災報知の盤', category: 'fire', kind: 'facility', bought_on: '2023-06-01', price: 100000, status: 'active', extra: { leg: '法定' } },
+    // b4: その他・耐用年数なし・同じ指摘3回で「更新を考える」・購入金額なし（合計に入れない）・使わない項目の「影響大」は数えない
+    { id: 'b4', name: '架空の物置', category: 'other', kind: 'visit', status: 'active', extra: { off: '影響大' } },
+    // b5: 空調・目安 2028-05（来年度の後）・更新を考えない → 入らない
+    { id: 'b5', name: '架空の空調B', category: 'aircon', kind: 'facility', bought_on: '2018-05-01', price: 300000, status: 'active', extra: {} },
+    // b6: 廃棄・目安が来年度の中でも入らない
+    { id: 'b6', name: '架空の廃棄した空調', category: 'aircon', kind: 'facility', bought_on: '2017-09-01', price: 300000, status: 'retired', extra: {} },
+    // b7: 空調・目安 2027-10-01・影響小・修繕費の割合 40%（b1 と同じ影響なら割合の大きい方が先）
+    { id: 'b7', name: '架空の空調C', category: 'aircon', kind: 'facility', bought_on: '2017-10-01', price: 100000, status: 'active', extra: { imp: '影響小' } },
+  ];
+  const insp = (id, aid, d, tags, more) => Object.assign({ id, asset_id: aid, etype: 'inspection', handled_on: d, amount: 0, finding: true, finding_tags: tags, fixed_on: '2026-01-01' }, more || {});
+  const E = [
+    { id: 'x1', asset_id: 'b3', etype: 'repair', handled_on: '2025-06-01', amount: 60000 },
+    insp('x2', 'b4', '2025-01-01', ['wear']), insp('x3', 'b4', '2025-06-01', ['wear']), insp('x4', 'b4', '2026-01-01', ['wear']),
+    // b1: 直していない指摘「破損」で安全あり
+    insp('x5', 'b1', '2026-11-01', ['broken'], { fixed_on: null, fix_due: '2027-01-31' }),
+    { id: 'x6', asset_id: 'b7', etype: 'repair', handled_on: '2026-06-01', amount: 40000 },
+    // 来年度の修理の見込みの元（今年度 2026 の修理・交換の実績）: x6 の 40,000 と下の 20,000 = 60,000 → 毎月 5,000
+    { id: 'x7', asset_id: 'b5', etype: 'replace', handled_on: '2026-05-01', amount: 20000 },
+    // 点検の見込みの元: b5 の点検 3,000円・周期 6か月（次回予定 2027-05-01 → 5月と11月）
+    { id: 'x8', asset_id: 'b5', etype: 'inspection', handled_on: '2026-11-01', amount: 3000, next_due: '2027-05-01' },
+  ];
+  A.find((a) => a.id === 'b5').cycle_months = 6;
+  const SUBS = { items: [
+    { name: '架空の省エネ補助', deadline: '2027-05-31', categories: ['aircon', 'kitchen'] },
+    { name: '架空の防災補助', deadline: '2026-12-15', categories: ['fire'], url: 'https://example.invalid/x', note: '架空の注記' },   // 今日が締め切り＝当てはめる
+    { name: '架空の締め切りの過ぎた補助', deadline: '2026-12-14', categories: ['aircon'] },
+  ] };
+  const B = C.budgetPlan(A, E, { today: T, life: LIFE, fields: FIELDS, subsidies: SUBS });
+  const it = (id) => B.items.find((x) => x.asset_id === id);
+  t('来年度は今日の年度の次（2027-04-01〜2028-03-31）', B.fy === 2027 && B.start === '2027-04-01' && B.end === '2028-03-31', [B.fy, B.start, B.end]);
+  t('入るのは来年度の終わりまでに目安が来る設備と「更新を考える」の設備だけ（来年度の後の目安・廃棄は入らない）', B.items.map((x) => x.asset_id).sort().join() === 'b1,b2,b3,b4,b7', B.items.map((x) => x.asset_id));
+  t('★急ぐ順: 安全あり（その中も影響 → 割合・影響小の b1 が影響を決めていない b3 より先）→ 影響大 → 影響小 → 影響を決めていない', B.items.map((x) => x.asset_id).join() === 'b1,b3,b2,b7,b4' && B.items.map((x) => x.rank).join() === '1,2,3,4,5', B.items.map((x) => [x.asset_id, x.safety.length, x.impactRank, x.ratio]));
+  t('安全の理由: 「法定」の印・直していない指摘の「破損」（直した指摘は数えない）', JSON.stringify(it('b3').safety) === JSON.stringify(['法定点検の設備']) && JSON.stringify(it('b1').safety) === JSON.stringify(['直していない指摘（破損）']) && it('b4').safety.length === 0, [it('b3').safety, it('b1').safety]);
+  t('止まった時の影響は選択肢の項目の値（使わない項目の値は数えない）', it('b2').impact === 'high' && it('b2').impactLabel === '大' && it('b1').impact === 'low' && it('b4').impact === '' && it('b4').impactRank === 0);
+  t('★置く月: 来年度の中の目安はその月・来年度の前に過ぎる目安と「更新を考える」だけは4月', it('b1').ym === '2027-08' && it('b1').why === 'life' && it('b2').ym === '2027-04' && it('b2').why === 'over' && it('b3').ym === '2027-04' && it('b3').why === 'rethink' && it('b4').ym === '2027-04', B.items.map((x) => [x.asset_id, x.ym, x.why]));
+  t('修繕費の割合は「更新を考える」と同じ数（直近3年・費用の無い設備は null）', it('b3').ratio === 60 && it('b3').overCost === true && it('b7').ratio === 40 && it('b4').ratio === null && it('b1').ratio === 0, B.items.map((x) => [x.asset_id, x.ratio]));
+  t('★補助金の候補: 締め切りが今日以後で種類が当たる物だけ（締め切りを過ぎた候補は当てはめない）', JSON.stringify(it('b1').subsidies) === JSON.stringify(['架空の省エネ補助']) && JSON.stringify(it('b2').subsidies) === JSON.stringify(['架空の省エネ補助'])
+    && JSON.stringify(it('b3').subsidies) === JSON.stringify(['架空の防災補助']) && it('b4').subsidies.length === 0, B.items.map((x) => [x.asset_id, x.subsidies]));
+  t('補助金の候補の一覧は締め切りの早い順で、過ぎた候補に印', B.subsidies.map((s) => s.name + (s.expired ? '×' : '')).join() === '架空の締め切りの過ぎた補助×,架空の防災補助,架空の省エネ補助' && B.subsidyBad === 0, B.subsidies);
+  t('合計: 更新は購入金額の入った設備だけ・入っていない設備は台数', B.total.renew === 700000 && B.total.renewCount === 4 && B.total.noCost === 1, B.total);
+  const m = (ym) => B.months.find((x) => x.ym === ym);
+  t('月ごと: 4月に過ぎた目安と「更新を考える」（購入金額のある分）・8月と10月に目安の月', m('2027-04').renew === 300000 && m('2027-04').renewCount === 2 && m('2027-08').renew === 300000 && m('2027-10').renew === 100000, B.months.map((x) => x.renew));
+  t('点検・清掃と修理の見込みは来年度の年間の計画と同じ（年間の計画の更新の見込みは使わない＝二重に数えない）', m('2027-05').inspect === 3000 && m('2027-11').inspect === 3000 && B.total.inspect === 6000
+    && B.total.repair === 60000 && m('2027-04').repair === 5000 && B.prevRepair === 60000, [B.total, B.months.map((x) => x.inspect)]);
+  t('月の合計と年度の合計がそろう', B.months.every((x) => x.total === x.renew + x.inspect + x.repair) && B.total.all === B.months.reduce((s, x) => s + x.total, 0) && B.total.all === 700000 + 6000 + 60000, B.total);
+  const BV = C.budgetPlan(A, E, { today: T, life: LIFE, fields: FIELDS, kind: 'visit' });
+  t('事業所で絞る', BV.items.map((x) => x.asset_id).join() === 'b4' && BV.total.renew === 0 && BV.total.noCost === 1, BV.items);
+  // 反証レビュー 2026-12-15: 指摘の記録の事業所が保存した時のまま（設備の事業所を後で変えた）でも、絞った予算案から安全の理由が落ちない
+  const EM = E.map((e) => (e.id === 'x5' ? Object.assign({}, e, { kind: 'visit' }) : e));
+  const BF = C.budgetPlan(A, EM, { today: T, life: LIFE, fields: FIELDS, kind: 'facility' });
+  t('★事業所で絞っても、記録の事業所が違う指摘で安全の理由が落ちない（指摘は設備の番号で引く）', JSON.stringify((BF.items.find((x) => x.asset_id === 'b1') || {}).safety) === JSON.stringify(['直していない指摘（破損）']) && BF.items[0].asset_id === 'b1', BF.items.map((x) => [x.asset_id, x.safety]));
+  t('金額の入っていない点検・清掃の予定の数（noPrice）を合計に持つ', typeof B.total.noPrice === 'number' && B.total.noPrice === B.months.reduce((s, x) => s + (x.noPrice || 0), 0), B.total);
+  const BN = C.budgetPlan(A, E, { today: T, fields: FIELDS });
+  t('耐用年数が無い時は「更新を考える」の設備だけ', BN.items.map((x) => x.asset_id).sort().join() === 'b3,b4', BN.items.map((x) => x.asset_id));
+  t('補助金の候補を書いていない時は空（例外を出さない）', BN.subsidies.length === 0 && BN.subsidyBad === 0 && BN.items.every((x) => x.subsidies.length === 0));
+  t('空の入力でも形を返す', (() => { const Z = C.budgetPlan(null, null, { today: T }); return Z && Z.items.length === 0 && Z.months.length === 12 && Z.total.all === 0; })());
+  t('3月の今日は来年度＝次の4月から', C.budgetPlan([], [], { today: '2027-03-31' }).fy === 2027 && C.budgetPlan([], [], { today: '2027-04-01' }).fy === 2028);
+
+  say('  （補助金の候補の読み方）');
+  const S = (v) => C.subsidiesOf(v, T);
+  t('書いていない（null・undefined）は空', S(null).items.length === 0 && S(null).bad.length === 0 && S(undefined).bad.length === 0);
+  t('塊でない・items が一覧でない・知らない項目は崩れ', S('x').bad.length === 1 && S([]).bad.length === 1 && S({ items: 'x' }).bad.length === 1 && S({ items: [], foo: 1 }).bad.some((b) => b.where === 'equipSubsidies.foo'));
+  t('31件以上は崩れ', S({ items: Array.from({ length: 31 }, (_, i) => ({ name: 'n' + i, deadline: '2027-01-01', categories: ['other'] })) }).bad.length === 1);
+  const bad1 = S({ items: [
+    { name: '', deadline: '2027-01-01', categories: ['aircon'] },
+    { name: '架空A', deadline: '2027/01/01', categories: ['aircon'] },
+    { name: '架空B', deadline: '2027-01-01', categories: [] },
+    { name: '架空C', deadline: '2027-01-01', categories: ['spaceship'] },
+    { name: '架空D', deadline: '2027-01-01', categories: ['aircon'], url: 'http://example.invalid' },
+    { name: '架空E', deadline: '2027-01-01', categories: ['aircon'], extra: 1 },
+    { name: '<b>架空</b>', deadline: '2027-01-01', categories: ['aircon'] },
+    { name: '架空F', deadline: '2027-01-01', categories: ['aircon', 'aircon'] },
+    { name: '架空F', deadline: '2027-02-01', categories: ['water'] },
+  ] });
+  t('★崩れた候補（名前なし・日付の形・種類なし・知らない種類・http・知らない項目・< >・同じ名前）は当てはめず、場所だけを返す', bad1.items.map((x) => x.name).join() === '架空F' && bad1.bad.length === 8
+    && bad1.bad.every((b) => /^equipSubsidies\.items\[\d\]$/.test(b.where)) && JSON.stringify(bad1.items[0].categories) === '["aircon"]', bad1);
+  t('崩れの文に値（名前）を出さない', !JSON.stringify(bad1.bad).includes('架空'));
+
+  say('  （止まった時の影響の読み方）');
+  t('選択肢から外した値・選択肢の項目でない・設備向けでない項目は数えない', C.impactOf({ extra: { a: '影響大' } }, [{ id: 'a', target: 'asset', ftype: 'select', options: ['影響中'] }]) === null
+    && C.impactOf({ extra: { a: '影響大' } }, [{ id: 'a', target: 'asset', ftype: 'text', options: ['影響大'] }]) === null
+    && C.impactOf({ extra: { a: '影響大' } }, [{ id: 'a', target: 'event', ftype: 'select', options: ['影響大'] }]) === null
+    && C.impactOf({ extra: { a: '影響中' } }, [{ id: 'a', target: 'asset', ftype: 'select', options: ['影響中'] }]).code === 'mid' && C.impactOf(null, []) === null);
+
+  say('  （月ごとの支出の見込みの CSV）');
+  const csv = C.buildBudgetCsv(B, { officeLabel: '見本の施設' });
+  const lines = csv.replace(/^﻿/, '').split('\r\n');
+  t('BOM・CRLF・見出しは 名前・種類・事業所・年月・金額（税込）・区分・内訳（2026-12-15 反証レビューで受け取る側の並びに合わせ直した）', csv.charCodeAt(0) === 0xFEFF && csv.endsWith('\r\n') && lines[0] === '名前,種類,事業所,年月,金額（税込）,区分,内訳', lines[0]);
+  t('★更新は設備の購入など（capex）・点検・清掃と修理はその月の費用（exp）・0円の行は出さない', lines[1] === '設備の更新 2台,capex,見本の施設,2027-04,300000,設備の購入など,架空の火災報知の盤・架空の冷蔵庫'
+    && lines[2] === '設備の修理,exp,見本の施設,2027-04,5000,その月の費用,2026年度の4月から' + T + 'までの修理・交換の実績を12か月に割った額（年度の途中なら少なめ）。見通しが修繕を平均で入れている時は足さない'
+    && /^設備の点検・清掃,exp,.*見通しが点検を平均で入れている時は足さない$/.test(lines[3]) && !lines.some((l) => /,0,/.test(l)), lines.slice(0, 4));
+  t('金額の合計が年度の合計と一致', lines.slice(1).filter(Boolean).reduce((s, l) => s + Number(l.split(',')[4]), 0) === B.total.all);
+  const evil = C.buildBudgetCsv(C.budgetPlan([{ id: 'z', name: '=HYPERLINK("x")', category: 'other', status: 'active', price: 10, extra: {} }],
+    [{ id: 'y', asset_id: 'z', etype: 'repair', handled_on: '2026-06-01', amount: 9 }], { today: T }), {});
+  t('★設備の名前が = で始まっても数式として動かない・事業所の既定は「全部」', evil.includes(',"\'=HYPERLINK(""x"")"') && evil.includes(',全部,'), evil);
+  t('空の予算でも見出しだけ', C.buildBudgetCsv(null) === '﻿名前,種類,事業所,年月,金額（税込）,区分,内訳\r\n');
+}
+
 say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 process.exit(fail ? 1 : 0);

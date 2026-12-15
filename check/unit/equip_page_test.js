@@ -180,7 +180,8 @@ function load(opt) {
   };
   const gateCalls = [];
   const SUAppGate = { run(key, o) { gateCalls.push({ key, o }); return Promise.resolve(opt.gate === undefined ? true : opt.gate); } };
-  const SUFacility = { roomPlan() { return opt.noPlan ? null : JSON.parse(JSON.stringify(opt.plan || PLAN)); }, officeName(k) { return OFFICE[k] || ''; }, onReady(fn) { fn(); } };
+  const SUFacility = { roomPlan() { return opt.noPlan ? null : JSON.parse(JSON.stringify(opt.plan || PLAN)); }, officeName(k) { return OFFICE[k] || ''; }, onReady(fn) { fn(); },
+    section(n) { return opt.sections && Object.prototype.hasOwnProperty.call(opt.sections, n) ? JSON.parse(JSON.stringify(opt.sections[n])) : null; }, sectionKnown() { return !opt.secUnknown; } };
   const hist = { state: null, replaceState(st, ti, u) { log.push({ kind: 'replace', url: u }); } };
   const win = { history: hist, addEventListener() {}, SUAuth: { client() { return db; } }, SUAppGate: opt.noGate ? undefined : SUAppGate, SUFacility, confirm() { return opt.confirm === undefined ? true : opt.confirm; },
     open() { return { closed: false, location: { replace(u) { log.push({ kind: 'open', url: u }); } } }; } };
@@ -805,7 +806,7 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
   {
     const srcs = [...HTML.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
     t('su-errors.js が最初の script', srcs[0] === 'su-errors.js?v=2026-11-21', srcs);
-    t('su-app-gate.js・su-facility.js・equip-calc.js を読む', srcs.includes('su-app-gate.js?v=2026-12-08') && srcs.includes('su-facility.js?v=2026-12-13') && srcs.some((s) => /^equip-calc\.js\?v=/.test(s)), srcs);
+    t('su-app-gate.js・su-facility.js・equip-calc.js を読む', srcs.includes('su-app-gate.js?v=2026-12-08') && srcs.includes('su-facility.js?v=2026-12-15') && srcs.some((s) => /^equip-calc\.js\?v=/.test(s)), srcs);
     t('su-report.js（data-tool="設備・修繕の記録"）が </body> の直前', /<script src="su-report\.js\?v=2026-12-06\.2" data-tool="設備・修繕の記録"><\/script>\n<\/body>/.test(HTML));
     t('<html lang="ja" data-su-theme> と su-theme.css', /<html lang="ja" data-su-theme>/.test(HTML) && /<link rel="stylesheet" href="su-theme\.css\?v=/.test(HTML));
     t('Content-Security-Policy の meta が <meta charset> の直後', /<meta charset="UTF-8">\n<meta http-equiv="Content-Security-Policy" data-su-csp content="/.test(HTML));
@@ -1428,6 +1429,60 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     { const seen = {}, dup = []; (HTML.match(/\bfunction ([A-Za-z0-9_$]+)\s*\(/g) || []).forEach((x) => { const n = x.replace(/^function\s+|\s*\($/g, ''); if (seen[n]) dup.push(n); seen[n] = 1; });
       t('★同じ名前の関数を2つ書かない（後の方が前の方を黙って上書きする・2026-12-14 に添付を消す窓の理由の文が壊れかけた）', dup.length === 0, dup); }
     t('数え方は部品（EquipCalc.rethinkList）だけで、画面は数えない', /EquipCalc\.rethinkList\(data\.assets,data\.events,today_\(\)\)/.test(HTML) && !/repairSum\s*\+=/.test(HTML) && !/\*\s*2\s*>\s*r\.cost/.test(HTML));
+  }
+
+  group('24. 来年度の更新の予算案（A4 縦の紙・月ごとの支出の CSV・補助金の候補は施設情報から・2026-12-15 本人指示・試験の今日は 2026-11-03＝来年度は 2027年度）');
+  {
+    const FL = [{ id: 'imp', target: 'asset', ftype: 'select', name: '止まった時の影響', options: ['影響大', '影響中', '影響小'], rev: 1 }];
+    const AS = [
+      // 目安 2027-06-01（空調 13年）・影響大・修繕 55%
+      { id: 'a1', kind: 'facility', place_key: 'room:101', category: 'aircon', name: '架空エアコン<img src=x onerror=alert(1)>', status: 'active', bought_on: '2014-06-01', price: 20000, rev: 1, extra: { imp: '影響大' } },
+      // 同じ指摘3回（「更新を考える」だけ）・購入金額なし
+      { id: 'a2', kind: 'visit', place_key: 'place:p1', category: 'vehicle', name: '架空の車', status: 'active', rev: 1, extra: {} },
+      // どちらにも当たらない
+      { id: 'a3', kind: 'facility', place_key: 'room:102', category: 'water', name: '架空給湯器', status: 'active', price: 50000, rev: 1, extra: {} },
+    ];
+    const ins = (id, d) => ({ id, asset_id: 'a2', place_key: 'place:p1', etype: 'inspection', handled_on: d, finding: true, finding_tags: ['wear'], amount: 0, rev: 1, extra: {} });
+    const EV = [{ id: 'r1', asset_id: 'a1', place_key: 'room:101', etype: 'repair', handled_on: '2026-05-01', amount: 11000, rev: 1, extra: {} }, ins('i1', '2024-01-10'), ins('i2', '2025-01-10'), ins('i3', '2026-01-10')];
+    const life = () => ({ ok: true, file_keep_years: 5, rev: 2, admin: true, life_years: { aircon: { years: 13, basis: '架空' } } });
+    const SUBS = { equipSubsidies: { items: [{ name: '架空の省エネ補助&', deadline: '2027-01-31', categories: ['aircon'] }, { name: '架空の終わった補助', deadline: '2026-10-01', categories: ['aircon'] }, { name: '', deadline: 'x', categories: [] }] } };
+    const P = await opened({ sections: SUBS, rpc: { eq_list: okList({ assets: AS, events: EV, fields: FL }), eq_settings_get: life } });
+    P.ctx.setTab_('plan'); await settle();
+    const h = P.els['p-plan'].innerHTML;
+    const bg = h.slice(h.indexOf('id="bg-h"'));
+    t('画面: 「更新を考える」の後に「来年度の更新の予算案」（2027年度）と2つのボタン', h.indexOf('id="yp-rt-h"') < h.indexOf('id="bg-h"') && /2027年度（2027-04-01〜2028-03-31）/.test(bg)
+      && /data-act="bg-print">予算案を印刷（A4 縦・1枚）<\/button>/.test(bg) && /data-act="bg-csv">月ごとの支出の見込みを CSV に書き出す<\/button>/.test(bg), bg.slice(0, 600));
+    t('急ぐ順: 影響大のエアコンが1番・車が2番・当たらない給湯器は出ない', bg.indexOf('data-id="a1"') > 0 && bg.indexOf('data-id="a1"') < bg.indexOf('data-id="a2"') && !/架空給湯器/.test(bg.slice(0, bg.indexOf('bg-mt'))), bg);
+    t('行: 置く月・見込みの費用・影響・修繕費の割合・補助金の候補（締め切り前の物だけ）', /2027年6月（耐用年数の目安）/.test(bg) && /data-label="止まった時の影響"><div class="v">大/.test(bg) && /data-label="修繕費の割合" class="num"><div class="v">55%/.test(bg)
+      && /data-label="補助金の候補"><div class="v">架空の省エネ補助&amp;</.test(bg) && /2027年4月（更新を考える）/.test(bg), bg);
+    t('★危険な値（設備の名前・補助金の名前）はエスケープ', /架空エアコン&lt;img/.test(bg) && !/<img src=x/.test(h) && !/架空の省エネ補助&</.test(h));
+    t('合計: 更新 1台 20,000円（入っていない1台は除く）', /更新 1台 20,000円（見込みの費用が入っていない 1台は除く）/.test(bg), (bg.match(/id="bg-sum"[^]*?<\/p>/) || [])[0]);
+    t('補助金の候補の一覧: 締め切りを過ぎた候補は件数だけ・崩れた候補は件数を知らせる', /締め切りを過ぎた候補 1件（当てはめていません）/.test(bg) && /書き方が崩れているため使っていません/.test(bg) && !/架空の終わった補助/.test(bg), bg);
+    const pr = P.ctx.bgPrintDom_().outerHTML;
+    t('紙: 題・施設名と印刷日の印・候補の表・月の表・補助金・※（ボタンなし）', /来年度の設備の更新の予算案/.test(pr) && /data-su-print-head="name date"/.test(pr) && /class="ep-t yp-prt bg-pt"/.test(pr) && /class="ep-t bg-pm"/.test(pr)
+      && /補助金の候補（施設情報）/.test(pr) && /※急ぐ順/.test(pr) && !/<button/.test(pr), pr.slice(0, 500));
+    const csv = P.ctx.bgCsv_();
+    t('CSV: 月ごとの支出の見込み（更新は capex・ファイル名に年度）', /^﻿名前,種類,事業所,年月,金額（税込）,区分,内訳\r\n/.test(csv) && /\r\n設備の更新 1台,capex,全部,2027-06,20000,設備の購入など,架空エアコン<img src=x onerror=alert\(1\)>\r\n/.test(csv)
+      && P.log.some((x) => x.kind === 'download' && x.name === 'equip-budget-2027.csv'), csv);
+    P.ctx.onChange_({ target: { getAttribute: (k) => (k === 'data-act-change' ? 'yp-kind' : null), value: 'visit' } });
+    t('事業所で絞る（訪問だけ: 車だけ・CSV の事業所とファイル名も）', /data-id="a2"/.test(P.els['p-plan'].innerHTML.slice(P.els['p-plan'].innerHTML.indexOf('id="bg-h"'))) && !/data-id="a1"/.test(P.els['p-plan'].innerHTML.slice(P.els['p-plan'].innerHTML.indexOf('id="bg-h"')))
+      && P.log.some((x) => x.kind === 'download' && x.name === 'equip-budget-2027.csv') && /equip-budget-2027-visit\.csv/.test((() => { P.ctx.bgCsv_(); return JSON.stringify(P.log); })()));
+    const N = await opened({ rpc: { eq_list: okList({ assets: AS, events: EV, fields: FL }), eq_settings_get: life } });
+    N.ctx.setTab_('plan'); await settle();
+    t('補助金の候補を書いていない施設: 「施設情報に書いていません」・行の補助金は —', /補助金の候補：施設情報に書いていません/.test(N.els['p-plan'].innerHTML) && /data-label="補助金の候補"><div class="v">—/.test(N.els['p-plan'].innerHTML));
+    const U = await opened({ secUnknown: true, sections: SUBS, rpc: { eq_list: okList({ assets: AS, events: EV, fields: FL }), eq_settings_get: life } });
+    U.ctx.setTab_('plan'); await settle();
+    t('★施設情報の控えが前の版でこの塊を知らない時は「書いていない」と取り違えない', /補助金の候補：施設情報を読み込めていないため当てはめていません/.test(U.els['p-plan'].innerHTML));
+    // 反証レビュー 2026-12-15: 耐用年数を読めていない間は、更新が抜けた CSV を黙って書き出さない
+    const X = await opened({ rpc: { eq_list: okList({ assets: AS, events: EV, fields: FL }), eq_settings_get: () => ({ __error: { code: 'PGRST202', message: 'not found' } }) } });
+    X.ctx.setTab_('plan'); await settle();
+    const dl0 = X.log.filter((x) => x.kind === 'download').length;
+    t('★耐用年数を読めていない時は CSV を書き出さず、理由を出す', X.ctx.bgCsv_() === false && X.log.filter((x) => x.kind === 'download').length === dl0
+      && /耐用年数を読み込めないため、CSV を書き出しませんでした/.test(X.els['e-msg'] ? X.els['e-msg'].textContent : '') && X.ctx.bgPrint_() === false && /予算案を印刷しませんでした/.test(X.els['e-msg'].textContent), X.log.slice(-3));
+    t('紙の行の補助金の候補は先頭2件と「ほか n件」・画面は全部', P.ctx.bgSubCell_(['甲', '乙', '丙', '丁'], true) === '甲・乙・ほか 2件' && P.ctx.bgSubCell_(['甲', '乙', '丙'], false) === '甲・乙・丙' && P.ctx.bgSubCell_(['甲', '乙'], true) === '甲・乙');
+    t('数え方は部品（EquipCalc.budgetPlan・buildBudgetCsv）だけ・補助金の名前をコードに書かない', /EquipCalc\.budgetPlan\(/.test(HTML) && /EquipCalc\.buildBudgetCsv\(/.test(HTML) && !/補助金'\s*,\s*deadline/.test(HTML));
+    t('紙の定義: A4 縦・施設情報の門（facGate）を通る', /SUPrint\.define\('budget',\{label:'来年度の設備の更新の予算案',paper:'A4 portrait'/.test(HTML) && /function bgPrint_\(\)[^]*?SUPrint\.facGate\(go/.test(HTML));
+    t('端末に何も残さない（予算案の部品は localStorage・sessionStorage に触れない）', !/(localStorage|sessionStorage)/.test(HTML.slice(HTML.indexOf('var bgPrintOn_'), HTML.indexOf('function ypDom_'))));
   }
 
   say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');

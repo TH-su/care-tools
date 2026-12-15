@@ -2,14 +2,14 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Xgy8w67wJhBlmi10fuvUKKG1cquibP11RPBL9lLQlRE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tHt7P+Xb7F/KnhdOs5aFthioOjE5kUp6gZRrtNWpcsI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-app-gate.js?v=2026-12-08">
-<link rel="preload" as="script" href="su-facility.js?v=2026-12-13">
+<link rel="preload" as="script" href="su-facility.js?v=2026-12-15">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
-<link rel="preload" as="script" href="equip-calc.js?v=2026-12-14">
+<link rel="preload" as="script" href="equip-calc.js?v=2026-12-15">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
@@ -26,10 +26,10 @@
 <script src="su-errors.js?v=2026-11-21"></script>
 <script src="su-perf.js?v=2026-12-06.2"></script>
 <script src="su-app-gate.js?v=2026-12-08"></script>
-<script src="su-facility.js?v=2026-12-13"></script>
+<script src="su-facility.js?v=2026-12-15"></script>
 <!-- 印刷の共通部品（点検・修繕の記録の紙・A4 横・2026-11-14 代表者の決定） -->
 <script src="su-print.js?v=2026-11-13"></script>
-<script src="equip-calc.js?v=2026-12-14"></script>
+<script src="equip-calc.js?v=2026-12-15"></script>
 <style>
 /* 設備・修繕の記録（2026-11-03 本人の決定）。色は採用管理と同じ濃さ（コントラスト7:1目標）。ライト固定。
    文字は 17px・押せる所は 44px 以上・フォーカスは 3px の枠。印刷は「対応の記録」の「一覧を印刷（A4 横）」で組む点検・修繕の記録の紙だけ（SUPrint・2026-11-14 代表者の決定）。ほかは画面と CSV だけ */
@@ -158,6 +158,7 @@ h3{font-size:1.0625rem; margin:14px 0 6px}
 @media (min-width:900px){ .lf .fgrid{grid-template-columns:9em minmax(0,1fr)} }
 /* iPhone・iPad 縦は値の無い月（0円・—）を出さず、値のある月だけを並べる（縦に長くなりすぎるため・PC と紙は全部の月） */
 @media (max-width:899px){ .yp-wrap .yp-t{min-width:0} .yp-t tbody th{display:block; white-space:normal; border:0} .yp-t td.yp-zero{display:none} }
+@media screen and (max-width:899px){ .bg-mt tbody th{display:block; white-space:normal; border:0} .bg-mt td.yp-zero{display:none} }
 tr.over td{background:var(--ng-l)}
 tr.soon td{background:var(--warn-bg)}
 
@@ -253,6 +254,16 @@ tr.soon td{background:var(--warn-bg)}
 #e-print .ep-t tr.ep-g th{background:#f4f4f4; font-weight:700}
 #e-print .ep-t .ep-pre{white-space:pre-wrap}
 #e-print .ep-none{margin:.5em 0 0}
+/* 来年度の更新の予算案の紙（'budget'・A4 縦・2026-12-15） */
+@media print{ body.su-print-budget{background:#fff !important; padding:0 !important} body.su-print-budget #e-print{display:block; font-size:var(--ep-fs,11px)} }
+#e-print .bg-pt th:nth-child(1){width:4%} #e-print .bg-pt th:nth-child(2){width:20%} #e-print .bg-pt th:nth-child(3){width:11%} #e-print .bg-pt th:nth-child(4){width:10%}
+#e-print .bg-pt th:nth-child(5){width:18%} #e-print .bg-pt th:nth-child(6){width:8%} #e-print .bg-pt th:nth-child(7){width:11%} #e-print .bg-pt th:nth-child(8){width:18%}
+#e-print .bg-pt .sub{display:block; font-size:.9em}
+#e-print .bg-pt .num{white-space:normal}
+#e-print .bg-pm{margin:.4em 0 .2em} #e-print .bg-pm th,#e-print .bg-pm td{padding:.15em .2em; font-size:.9em}
+#e-print .bg-pm thead th:first-child,#e-print .bg-pm tbody th{width:11%}
+#e-print .bg-pm tbody th{background:#f4f4f4; font-weight:700; text-align:left}
+#e-print .bg-pm tr.yp-strong td{font-weight:700}
 /* 年間の計画の紙（'yplan'・2026-12-12） */
 #e-print .yp-pt{margin:0 0 .4em}
 #e-print .yp-pt caption,#e-print .yp-prt caption{text-align:left; font-weight:700; padding:0 0 .15em}
@@ -1223,6 +1234,140 @@ function rkPrintDom_(P){
   if(R.noCost) out.push(h_('p',{'class':'yp-pn'},'※'+s_(rkNoCostText_(R))+'（費用の割合は確かめていません）'));
   return out;
 }
+/* ── 来年度の更新の予算案（2026-12-15 本人指示・急ぐ順の決め方・月の置き方・影響の持たせ方・紙の向き・文と位置は仮置き） ──
+   数え方は EquipCalc.budgetPlan だけ。画面は数えない。補助金の候補は施設情報の equipSubsidies（決め打ちしない）。
+   紙は A4 縦の1枚（SUPrint の budget・設備は20台まで出し、残りは「ほか n台」・合計は全部の設備で数える）。CSV は月ごとの支出の見込み。端末に何も残さない */
+var bgPrintOn_=false;
+function bgSubRaw_(){ try{ return window.SUFacility&&typeof window.SUFacility.section==='function'?window.SUFacility.section('equipSubsidies'):null; }catch(e){ eqNote_('補助金の候補の読込', e); return null; } }
+function bgFacKnown_(){ try{ return !!(window.SUFacility&&typeof window.SUFacility.sectionKnown==='function'&&window.SUFacility.sectionKnown('equipSubsidies')); }catch(e){ return false; } }
+function bgCalc_(){
+  return EquipCalc.budgetPlan(data.assets,data.events,{life:ypLifeReady_()?keep.life:{},today:today_(),kind:ypKind,places:data.places,fields:data.fields,subsidies:bgSubRaw_()});
+}
+function bgWhenText_(x){ return x.ym.slice(0,4)+'年'+Number(x.ym.slice(5,7))+'月'+(x.why==='over'?'（目安を過ぎる）':x.why==='rethink'?'（更新を考える）':'（耐用年数の目安）'); }
+function bgRatioText_(x){ return x.ratio==null?'—':EquipCalc.rethinkRatioText({ratio:x.ratio,overCost:x.overCost}); }
+function bgSafeText_(x){ return x.safety.length?x.safety.join('・'):'—'; }
+function bgFyText_(B){ return s_(B.fy)+'年度（'+s_(B.start)+'〜'+s_(B.end)+'）'; }
+function bgSumText_(B){
+  var t=B.total;
+  return '更新 '+s_(t.renewCount)+'台 '+yen_(t.renew)+(t.noCost?'（見込みの費用が入っていない '+s_(t.noCost)+'台は除く）':'')+'・点検・清掃 '+yen_(t.inspect)+'・修理 '+yen_(t.repair)+'・合計 '+yen_(t.all)+'（税込）';
+}
+/* 紙の行の補助金の候補は先頭2件と「ほか n件」（A4 1枚に収めるため・画面は全部） */
+function bgSubCell_(list,print){ return print&&list.length>2?list.slice(0,2).join('・')+'・ほか '+(list.length-2)+'件':list.join('・'); }
+function bgTable_(B,cls,print,cap){
+  var list=typeof cap==='number'?B.items.slice(0,cap):B.items;
+  var body=list.map(function(x){
+    var a=byId_(data.assets,x.asset_id)||{}, nm=s_(a.name||'（見つからない設備）'), sub=s_(catLabel_(x.category))+'・'+s_(placeName_(a.place_key));
+    return h_('tr',null,[td_('順',s_(x.rank),'num'),
+      td_('設備',[print?nm:btn_('lk',{'data-act':'asset-edit','data-id':s_(x.asset_id)},nm),h_('span',{'class':'sub'},sub)]),
+      td_('置く月',s_(bgWhenText_(x))),
+      td_('見込みの費用',x.cost?yen_(x.cost):(print?'（入っていません）':h_('span',{'class':'muted'},'（入っていません）')),'num'),
+      td_('安全',s_(bgSafeText_(x))),
+      td_('止まった時の影響',x.impactLabel?s_(x.impactLabel):(print?'決めていない':h_('span',{'class':'muted'},'決めていない'))),
+      td_('修繕費の割合',[s_(bgRatioText_(x)),x.repairCount?h_('span',{'class':'sub'},s_(x.repairCount)+'回 '+yen_(x.repairSum)):null],'num'),
+      td_('補助金の候補',x.subsidies.length?s_(bgSubCell_(x.subsidies,print)):'—')]);
+  });
+  if(list.length<B.items.length){ var rest=B.items.slice(list.length), rc=rest.filter(function(x){ return x.cost; }).length;
+    body.push(h_('tr',null,h_('td',{colspan:'8'},'ほか '+s_(rest.length)+'台（'+(rc===rest.length?'合計には入っています':'見込みの費用のある '+rc+'台は合計に入っています')+'）'))); }
+  return h_('table',{'class':cls},[
+    h_('caption',null,'更新の候補（急ぐ順・費用は税込）'),
+    h_('thead',null,h_('tr',null,['順','設備','置く月','見込みの費用','安全','止まった時の影響','修繕費の割合（直近3年）','補助金の候補'].map(function(t){ return h_('th',{scope:'col','class':/^順$|費用|割合/.test(t)?'num':null},t); }))),
+    h_('tbody',null,body)]);
+}
+function bgMonthTable_(B,cls){
+  var rows=[['設備の更新','renew'],['点検・清掃','inspect'],['修理','repair'],['合計','total']];
+  return h_('table',{'class':cls},[
+    h_('caption',null,'月ごとの支出の見込み（円・税込）'),
+    h_('thead',null,h_('tr',null,[h_('th',{scope:'col'},'項目')].concat(B.months.map(function(m){ return h_('th',{scope:'col','class':'num bg-m'},s_(m.month)+'月'); }),h_('th',{scope:'col','class':'num bg-m'},'年度の合計')))),
+    h_('tbody',null,rows.map(function(r){
+      var sum=r[1]==='total'?B.total.all:B.total[r[1]];
+      return h_('tr',{'class':r[1]==='total'?'yp-strong':null},[h_('th',{scope:'row'},r[0])].concat(B.months.map(function(m){ return td_(s_(m.month)+'月',m[r[1]]?s_(Number(m[r[1]]).toLocaleString('ja-JP')):'—',m[r[1]]?'num':'num yp-zero'); }),td_('年度の合計',s_(Number(sum).toLocaleString('ja-JP')),'num')));
+    }))]);
+}
+function bgSubText_(B,cap){
+  var live=B.subsidies.filter(function(x){ return !x.expired; }), gone=B.subsidies.length-live.length;
+  var more=typeof cap==='number'&&live.length>cap?live.length-cap:0;
+  if(more) live=live.slice(0,cap);
+  return live.map(function(x){ return x.name+'（締め切り '+x.deadline+'・対象：'+x.categories.map(catLabel_).join('・')+'）'; }).join('／')
+    +(more?'／ほか '+more+'件':'')
+    +(gone?(live.length?'／':'')+'締め切りを過ぎた候補 '+gone+'件（当てはめていません）':'');
+}
+function bgSubDom_(B,print){
+  var cls=print?'yp-pn':'hint';
+  if(!bgFacKnown_()) return [h_('p',{'class':cls},'補助金の候補：施設情報を読み込めていないため当てはめていません。')];
+  var o=[];
+  if(B.subsidies.length) o.push(h_('p',{'class':cls},'補助金の候補（施設情報）：'+s_(bgSubText_(B,print?6:undefined))));
+  else o.push(h_('p',{'class':cls},'補助金の候補：施設情報に書いていません（施設情報に名前・締め切り・対象の設備の種類を書くと、ここで当てはめます）。'));
+  if(B.subsidyBad) o.push(h_('p',{'class':print?'yp-pn':'msg warn'},'施設情報の補助金の候補のうち '+s_(B.subsidyBad)+'件は書き方が崩れているため使っていません。'));
+  return o;
+}
+function bgNotes_(B){
+  var o=['急ぐ順：安全の理由（法定点検の設備・直していない指摘の「法令の基準に合わない」「破損」「動作不良」・直す期限を過ぎた指摘）がある設備 → 止まった時の影響（大・中・小・決めていない）→ 修繕費の割合の大きい順。',
+    '置く月：耐用年数の目安が来年度の中にある設備はその月、来年度の前に目安を過ぎる設備と「更新を考える」だけの設備は4月。見込みの費用は今は購入金額。',
+    '修理の見込みは、前の年度（'+s_(B.fy-1)+'年度）の修理・交換の実績（'+s_(B.today)+'まで '+yen_(B.prevRepair)+'）を12か月に割った額です（年度の途中なら少なめに出ます）。'];
+  var noImp=B.items.filter(function(x){ return !x.impactRank; }).length;
+  if(noImp) o.push('止まった時の影響を決めていない設備 '+noImp+'台（設備に付ける選択肢の項目で「影響大」「影響中」「影響小」を選ぶと急ぐ順に入ります）。');
+  if(B.total.noPrice) o.push('金額の入っていない点検・清掃の予定 '+B.total.noPrice+'件は見込みに入っていません。');
+  if(!ypLifeReady_()) o.push('耐用年数を読み込めていないため、耐用年数の目安から出す設備は入っていません（「更新を考える」の設備だけ）。');
+  return o;
+}
+function bgDom_(){
+  var B=bgCalc_(); if(!B) return [];
+  var out=[h_('h3',{id:'bg-h'},'来年度の更新の予算案'),
+    h_('p',{'class':'hint'},bgFyText_(B)+'に更新を考える設備（耐用年数の目安が来年度の終わりまでに来る設備と、上の「更新を考える」の設備）を、急ぐ順に並べます。年度の選びに関わらず来年度で作り、事業所の絞りに従います。'),
+    h_('p',{'class':'acts'},[btn_('btn',{'data-act':'bg-print'},'予算案を印刷（A4 縦・1枚）'),' ',btn_('btn',{'data-act':'bg-csv'},'月ごとの支出の見込みを CSV に書き出す')]),
+    h_('p',{id:'bg-sum'},h_('b',null,s_(bgSumText_(B))))];
+  out=out.concat(bgSubDom_(B,false));
+  if(!B.items.length) out.push(h_('p',{'class':'muted'},'来年度に更新を考える設備はありません。'));
+  else out.push(h_('div',{'class':'tbl-wrap'},bgTable_(B,'tbl bg-t',false)));
+  out.push(h_('div',{'class':'tbl-wrap'},bgMonthTable_(B,'tbl bg-mt')));
+  bgNotes_(B).forEach(function(t){ out.push(h_('p',{'class':'hint'},s_(t))); });
+  return out;
+}
+function bgPrintDom_(){
+  var B=bgCalc_();
+  if(!B) return h_('div',{'class':'ep'},h_('p',{'class':'ep-none'},'予算案を作れませんでした。'));
+  var kids=[h_('div',{'class':'ep-h su-print-head-host'},[h_('span',{'class':'ep-title'},'来年度の設備の更新の予算案'),h_('span',{'class':'su-print-head su-print-head-abs ep-fac','data-su-print-head':'name date'})]),
+    h_('p',{'class':'ep-cond'},bgFyText_(B)+'　事業所：'+(ypKind?s_(officeName_(ypKind)):'全部')+'　'+s_(bgSumText_(B)))];
+  kids.push(B.items.length?bgTable_(B,'ep-t yp-prt bg-pt',true,20):h_('p',{'class':'yp-pn'},'来年度に更新を考える設備はありません。'));
+  kids.push(bgMonthTable_(B,'ep-t bg-pm'));
+  kids=kids.concat(bgSubDom_(B,true));
+  bgNotes_(B).forEach(function(t){ kids.push(h_('p',{'class':'yp-pn'},'※'+s_(t))); });
+  return h_('div',{'class':'ep'},kids);
+}
+function bgPrint_(){
+  if(view!=='app') return false;
+  if(!ypLifeReady_()) return bgLifeNg_('予算案を印刷しませんでした');
+  if(!window.SUPrint){ toast('印刷の部品（su-print.js）を読み込めていません。ページを読み込み直してください'); return false; }
+  var go=function(){
+    if(view!=='app') return;
+    bgPrintOn_=true;
+    try{ window.SUPrint.print('budget'); }
+    catch(e){ eqNote_('予算案の印刷', e); }
+    if(!document.body.classList.contains('su-printing')) bgPrintOn_=false;
+  };
+  if(!window.SUPrint.facGate){ go(); return true; }
+  window.SUPrint.facGate(go,function(msg){ toast(msg); });
+  return true;
+}
+/* 耐用年数を読めていない時は、更新が抜けた予算を紙にも CSV にも出さない（反証レビュー 2026-12-15） */
+function bgLifeNg_(what){
+  var t='耐用年数を'+(keep.state==='loading'||keep.state==='idle'?'読み込んでいる途中のため':'読み込めないため')+'、'+what+'（耐用年数から出す更新が抜けるため）。'+(keep.state==='loading'||keep.state==='idle'?'少し待ってから押してください。':'画面を読み直しても直らない時は「不具合を報告」から知らせてください。');
+  setMsg(t,'ng'); toast(t); return false;
+}
+function bgCsv_(){
+  if(!ypLifeReady_()) return bgLifeNg_('CSV を書き出しませんでした');
+  var B=bgCalc_(); if(!B) return false;
+  var text=EquipCalc.buildBudgetCsv(B,{officeLabel:ypKind?officeName_(ypKind):'全部'});
+  try{
+    var blob=new Blob([text],{type:'text/csv;charset=utf-8'}), url=URL.createObjectURL(blob);
+    var a=document.createElement('a'); a.href=url; a.download='equip-budget-'+B.fy+(ypKind?'-'+ypKind:'')+'.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ try{ URL.revokeObjectURL(url); }catch(e){ eqNote_('予算の CSV の後片付け', e); } },1000);
+    setMsg('');
+    toast('月ごとの支出の見込みを CSV に書き出しました（'+B.fy+'年度'+(B.total.noCost?'・見込みの費用が入っていない '+B.total.noCost+'台は入っていません':'')+'）');
+  }catch(e){ eqNote_('予算の CSV', e); setMsg('CSV を書き出せませんでした。','ng'); }
+  return text;
+}
 function ypDom_(){
   if(dbState==='ok'&&keep.state==='idle') loadKeep_();
   var P=ypCalc_(), ys=ypFyOptions_();
@@ -1237,6 +1382,7 @@ function ypDom_(){
   out.push(h_('div',{'class':'tbl-wrap yp-wrap'},ypMonthTable_(P,true,'tbl yp-t')));
   ypNotes_(P).forEach(function(t){ out.push(h_('p',{'class':'msg warn'},s_(t))); });
   out=out.concat(rkDom_(P));
+  out=out.concat(bgDom_());
   out.push(h_('h3',{id:'yp-renew-h'},'更新が近い設備'));
   if(keep.state==='loading'||keep.state==='idle') return out.concat(h_('p',{'class':'muted'},'耐用年数を読み込んでいます…'));
   if(keep.state==='nodb'||(keep.state==='ok'&&!keep.lifeOk)) return out.concat(h_('p',{'class':'muted'},'準備中：耐用年数の仕組みが、まだ共通のデータベースに入っていません。更新が近い設備は出せません。'));
@@ -1420,6 +1566,12 @@ function definePrint_(){
     before:function(){ var p=$('e-print'); if(p) fill_(p,evPrintDom_()); },
     after:function(){ var p=$('e-print'); if(p) p.textContent=''; evPrintOn_=false; }});
   /* 年間の計画の紙（2026-12-12 本人指示）: 1枚に収める（7px まで縮める・それでも収まらない時は 7px のまま次のページへ・仮置き） */
+  /* 来年度の更新の予算案の紙（2026-12-15 本人指示）: A4 縦の1枚に収める（7px まで縮める・仮置き） */
+  window.SUPrint.define('budget',{label:'来年度の設備の更新の予算案',paper:'A4 portrait',margin:8,root:'#e-print',
+    fit:{mode:'height',cssVar:'--ep-fs',base:11,min:7,step:0.25},
+    when:function(){ return bgPrintOn_&&view==='app'; },
+    before:function(){ var p=$('e-print'); if(p) fill_(p,bgPrintDom_()); },
+    after:function(){ var p=$('e-print'); if(p) p.textContent=''; bgPrintOn_=false; }});
   window.SUPrint.define('yplan',{label:'設備の年間の計画',paper:'A4 landscape',margin:8,root:'#e-print',
     fit:{mode:'height',cssVar:'--ep-fs',base:11,min:7,step:0.25},
     when:function(){ return ypPrintOn_&&view==='app'; },
@@ -2581,6 +2733,8 @@ function act_(a,b){
   if(a==='event-cancel') return cancelEvent_(attr_(b,'data-id'));
   if(a==='ev-print') return evPrint_();
   if(a==='yp-print') return ypPrint_();
+  if(a==='bg-print') return bgPrint_();
+  if(a==='bg-csv') return bgCsv_();
   if(a==='life-edit') return openLife_();
   if(a==='vendor-new') return openVendor_(null);
   if(a==='vendor-edit') return openVendor_(attr_(b,'data-id'));
