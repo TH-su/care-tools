@@ -2294,6 +2294,10 @@ async function opened(opt) {
           events: [{ id: 'e3', dayOfWeek: 1, serviceType: 'visit', category: '身体１', startTime: '10:00', endTime: '10:30', bathing: false }], next: [] }] } }) });
     BUSY.ctx.saveMenuDue_();
     t('23-22 単位を数えている間に控えを書き直しても、前の反映の数を引き継ぐ（札を消さない）', BUSY.inv.length === 1 && BUSY.ctx.reflSt.unitsBusy === true && BUSY.menu() && BUSY.menu().refl === 5 && BUSY.menu().reflR === 1, BUSY.menu());
+    const FAILR = await mkRefl({ menu0: { v: 1, at: TODAY, cm: true, overdue: 0, soon: 0, refl: 5, reflR: 1 },
+      rpc: (fn) => fn === 'cm_reflect_src' ? { data: { ok: false, code: 'x' } } : undefined });
+    await settle(); await settle();
+    t('23-23 引き継いだ後に反映を読めなかった時は、前の反映の数をメニューの控えから外す', FAILR.ctx.reflSt.st === 'error' && FAILR.menu() && FAILR.menu().refl === undefined && FAILR.menu().reflR === undefined, FAILR.menu());
     t('23-21 記録を確定・取り消した後は反映の数を捨てる（古い数を出さない）', /reflGen\+\+; reflSt=\{st:'idle'\}/.test(cutF(S, 'refreshMenuDue_')) && /reflSt=\{st:'idle'\}; reflGen\+\+/.test(cutF(S, 'showFieldOnly_')));
   }
 
