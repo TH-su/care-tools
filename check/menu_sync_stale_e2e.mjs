@@ -97,7 +97,7 @@ try {
       /* 後から足した札（貼り薬の予定日・連絡の順番・受診の薬の確定待ち）も、数だけの口を聞く前にログインを確かめる */
       t('確かめを呼ぶのはメニューの決まった部品だけ（写しの札・本番の健康の札・端末の用途・貼り薬・連絡の順番・受診の薬の札）',
         Object.keys(who).every((k) => ['su-sync-stale.js', 'su-health-badge.js', 'su-device-role.js',
-          'su-patch-due-badge.js', 'su-fam-order-badge.js', 'su-hvmed-badge.js'].includes(k)), who);
+          'su-patch-due-badge.js', 'su-fam-order-badge.js', 'su-hvmed-badge.js', 'su-medwatch-badge.js'].includes(k)), who);
     }
     t('画面のエラーなし', state.errors.length === 0, state.errors);
     if (shots) { fs.mkdirSync(shots, { recursive: true }); await page.locator('a.tile[href="resident-master.html"]').screenshot({ path: path.join(shots, 'menu-stale-badge.png') }); }
@@ -144,11 +144,12 @@ try {
     await page.waitForTimeout(2500);
     /* 端末の用途の部品（su-device-role.js）は現場端末でもログインの有無を確かめる（管理者が決めた用途を受け取るため）。
        貼り薬の予定日の札（su-patch-due-badge.js）も現場の端末に出す札なので確かめる（menu.md の貼り薬カレンダーの決まり）。
+       薬の見守りの帯（su-medwatch-band.js・2026-12-15）も現場の端末だけに出す帯なので確かめる（.claude/rules/med-watch.md）。
        事務所だけの札の部品（写しの札・本番の健康の札・連絡の順番・受診の薬の札）が確かめないことを見る */
     const who = await page.evaluate(() => window.__who || {});
     t('ログインの記録あり（管理者）: 札の部品は確かめない・写しの記録を読まない・札なし',
-      !who['su-sync-stale.js'] && !who['su-health-badge.js'] && !who['su-fam-order-badge.js'] && !who['su-hvmed-badge.js'] &&
-      Object.keys(who).every((k) => k === 'su-device-role.js' || k === 'su-patch-due-badge.js') &&
+      !who['su-sync-stale.js'] && !who['su-health-badge.js'] && !who['su-fam-order-badge.js'] && !who['su-hvmed-badge.js'] && !who['su-medwatch-badge.js'] &&
+      Object.keys(who).every((k) => k === 'su-device-role.js' || k === 'su-patch-due-badge.js' || k === 'su-medwatch-band.js') &&
       state.runs.length === 0 && (await badges(page)).length === 0, { who, runs: state.runs, authReq: state.authReq });
     console.log('    （参考: この時メニューの並びの部品が読んだもの: ' + (state.authReq.join('・') || 'なし') + '）');
     await context.close();

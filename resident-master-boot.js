@@ -28,6 +28,7 @@ function applyDeviceGuard(){
     yjPurge_();   /* 薬情の取り込み（書類の画像・読んだ文字・定期薬を持つ）も、中身ごと捨てる（2026-10-22） */
     if(typeof RmHvMed!=='undefined'&&RmHvMed) RmHvMed.purge();   /* 受診の結果の薬（候補と定期薬を持つ）も捨てる（2026-12-05） */
     if(typeof RmGenoFam!=='undefined'&&RmGenoFam) RmGenoFam.purge();   /* 家族構成図からの直しの候補（候補と家族の欄を持つ）も捨てる（2026-12-12） */
+    if(typeof RmMedWatch!=='undefined'&&RmMedWatch) RmMedWatch.purge();   /* 薬の見守り（氏名と変わった薬の行を持つ）も捨てる（2026-12-15） */
     /* 取得中の印も下ろす。応答側は世代（devGen）で捨てるので、ここで下ろさないと
        事務所PCへ戻した時に「取得中」のまま二度と取りに行かない（fullLoading と同じ）（2026-10-01）。
        ★mealSeq は進めない。食形態一覧の保存の確認（取り直しで突き合わせる所）が mealSeq を見ているので、
@@ -98,6 +99,7 @@ function loadData(){
   yjGate_();   // 薬情の取り込みの入口（管理者だけ・現場端末では出さない）（2026-10-22）
   if(typeof RmHvMed!=='undefined'&&RmHvMed) RmHvMed.gate();   // 受診の結果の薬（rm-hvmed.js・事務所・管理者だけ・現場端末では出さない）（2026-12-05）
   if(typeof RmGenoFam!=='undefined'&&RmGenoFam) RmGenoFam.gate();   // 家族構成図からの直しの候補（rm-genofam.js・事務所・管理者だけ・現場端末では出さない）（2026-12-12）
+  if(typeof RmMedWatch!=='undefined'&&RmMedWatch) RmMedWatch.gate();   // 薬の見守り（rm-medwatch.js・見る点を付けてボタンを出す・事務所・管理者だけ・現場端末では出さない）（2026-12-15）
 }
 
 /* ═══════════ 同期設定 ═══════════ */

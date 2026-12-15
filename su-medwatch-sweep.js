@@ -1,0 +1,61 @@
+/*
+ * su-medwatch-sweep.js — 薬の見守り（2026-12-15 本人指示）の「見る点を付ける」処理。入居者マスタ（rm-medwatch.js）と受診連絡が使う
+ * ════════════════════════════════════════════════════════════════
+ * 共通 DB（統合 0222）の見守りの行は、入居者マスタの定期薬の変更履歴から共通 DB が作る。薬の種類から見る点を決めるのは画面の表
+ * （med-watch-calc.js）なので、事務所の画面が開いた時（と入居者マスタで定期薬を保存・反映した後）に、
+ *   med_watch_list(21) → MedWatch.needClassify(rows) → 選ばれた行だけ med_watch_classify を1件ずつ（最大20件・見た変わった行を添える）
+ * 呼んで見る点を付ける。付く前の行は、現場の帯が6つ全部を出す（共通 DB の決まり）。
+ * ★呼ぶ側が事務所・管理者としてログインしていることを確かめてから呼ぶ（この部品は役割を確かめない・最後の判定は共通 DB）。
+ * ★失敗しても画面は止めない（答えに ok:false を返すだけ・例外を外に出さない）。同時に2本走らせない（走っている間の呼び出しは同じ約束を返す）。
+ * ★薬の行は画面のメモリの中だけ（端末に残さない・外部の AI へ送らない）。
+ *   SUMedWatchSweep.run(rpc, alive) … rpc(名前, 引数) は答えの data を返す約束（断られた時は例外）・alive() が false になったら途中でやめる
+ *   答え: { ok, none（口がまだ無い）, data（med_watch_list の答え・付けた行の points と version は付けた値に直す）, todo（付ける数）, done（付けた数） }
+ *   ★med_watch_list は返した方を共通 DB の開いた記録（res_open_log）に残すので、呼ぶのは開いた時・保存の後だけにする（呼び直さない）
+ *   試験は check/unit/med_watch_sweep_test.js
+ */
+(function () {
+  'use strict';
+  if (window.SUMedWatchSweep) return;
+  var MAX = 20, DAYS = 21;
+  var running = null;
+
+  function noFn(e) { var c = e && e.code; return c === 'PGRST202' || c === '42883' || c === 'PGRST205' || c === '42P01'; }
+  function note(where, e) {
+    try { if (window.SUErrors && typeof window.SUErrors.note === 'function') window.SUErrors.note('薬の見守りの見る点: ' + where, e && e.message || e); } catch (x) { /* 記録できなくても止めない */ }
+  }
+
+  function run(rpc, alive) {
+    if (running) return running;
+    var ok = function () { try { return typeof alive !== 'function' || alive() === true; } catch (e) { return false; } };
+    var p;
+    try {
+      var M = window.MedWatch;
+      if (typeof rpc !== 'function' || !M || typeof M.needClassify !== 'function') return Promise.resolve({ ok: false });
+      p = Promise.resolve().then(function () { return rpc('med_watch_list', { p_days: DAYS }); }).then(function (d) {
+        if (!d || d.ok !== true || d.ver !== 1 || !Array.isArray(d.rows)) return { ok: false };
+        var todo = M.needClassify(d.rows).slice(0, MAX), done = 0, stop = false, byId = {};
+        d.rows.forEach(function (r) { if (r && typeof r.id === 'number') byId[r.id] = r; });
+        var chain = Promise.resolve();
+        todo.forEach(function (x) {
+          chain = chain.then(function () {
+            if (stop || !ok()) { stop = true; return; }
+            /* 見た変わった行（p_changes）も添える: その間に同じ日の薬が足された行は共通 DB が changed で断る（次に開いた時に付け直す） */
+            return rpc('med_watch_classify', { p_id: x.id, p_points: x.points, p_version: x.version, p_changes: byId[x.id].changes }).then(function (r) {
+              if (r && r.ok === true) { done++; byId[x.id].points = x.points; byId[x.id].version = x.version; }
+              else if (!(r && r.error === 'changed')) note('付ける', { message: 'ok:false ' + (r && r.error || '') });
+            }, function (e) { note('付ける', e); if (noFn(e)) stop = true; });
+          });
+        });
+        return chain.then(function () { return { ok: true, data: d, todo: todo.length, done: done }; });
+      }, function (e) {
+        if (noFn(e)) return { ok: false, none: true };
+        note('一覧', e);
+        return { ok: false };
+      }).catch(function (e) { note('一覧', e); return { ok: false }; });
+    } catch (e) { note('一覧', e); return Promise.resolve({ ok: false }); }
+    running = p.then(function (v) { running = null; return v; }, function () { running = null; return { ok: false }; });
+    return running;
+  }
+
+  window.SUMedWatchSweep = { run: run, MAX: MAX, DAYS: DAYS };
+})();

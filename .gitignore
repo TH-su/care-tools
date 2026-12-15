@@ -311,6 +311,10 @@
 !/hv-med-alert.js
 !/rm-hvmed.js
 !/med-watch-calc.js
+!/su-medwatch-band.js
+!/su-medwatch-badge.js
+!/su-medwatch-sweep.js
+!/rm-medwatch.js
 !/rm-genofam.js
 !/rm-lazy.js
 !/geno-fam-calc.js
@@ -541,6 +545,7 @@ mailer/.DS_Store
 !/.claude/rules/facesheet.md
 !/.claude/rules/help.md
 !/.claude/rules/hospital-visit.md
+!/.claude/rules/med-watch.md
 !/.claude/rules/shift.md
 !/.claude/rules/staff-master.md
 !/.claude/rules/support-overview.md
