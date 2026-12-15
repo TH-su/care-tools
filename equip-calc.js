@@ -16,7 +16,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '2026-12-14';
+  var VERSION = '2026-12-15';
 
   /* 設備の種類（ROOT の 10 種・固定）。保存するのは code */
   var CATEGORIES = [
@@ -943,6 +943,163 @@
     return { from: from, to: t, years: RETHINK_YEARS, rows: rows, items: items, noCost: noCostIds.length, noCostIds: noCostIds };
   }
 
+  /* ── 来年度の更新の予算案（2026-12-15 本人指示・急ぐ順の決め方・月の置き方・影響の持たせ方・文は仮置き） ──
+     来年度＝今日の年度の次の年度（4月〜翌3月）。予算案に入れる設備は、廃棄していない設備のうち
+       (1) 耐用年数から出した更新の目安が来年度の終わりまでに来る（来年度の中・来年度の前に過ぎる）設備（annualPlan の renew の over・this）
+       (2)「更新を考える」の一覧（rethinkList・今日から3年）に入っている設備
+     のどちらか（両方に当たる設備は1行）。数え方は全部ここで決め、画面は数えない。
+     見込みの費用＝更新の見込みの費用（renewCostOf・今は購入金額）。入っていない・0 の設備は合計に入れず noCost に数える。
+     置く月: 目安が来年度の中にある設備はその月・来年度の前に過ぎる設備と目安の無い（「更新を考える」だけの）設備は来年度の4月（仮置き）。
+     急ぐ順（仮置き）: 安全の理由がある → 止まった時の影響（大 → 中 → 小 → 決めていない）→ 修繕費の割合の大きい順（割合の無い設備は後）
+       → 置く月の早い順 → 設備の番号。
+     安全の理由＝「法定」の印の設備（isLegalAsset）／直していない指摘に「法令の基準に合わない」「破損」「動作不良」がある／直す期限を過ぎた指摘がある。
+     止まった時の影響＝設備に付ける選択肢の項目（増やした項目）で IMPACTS の値（影響大・影響中・影響小）を選んだもの（「法定」の印と同じ持たせ方・新しい列は作らない）。
+     修繕費の割合＝今日から3年の修理・交換の費用の合計 ÷ 更新の見込みの費用（rethinkList と同じ数）。
+     補助金の候補＝施設情報の equipSubsidies（subsidiesOf で読む）のうち、締め切りが今日以後で、対象の種類に設備の種類が入っている物の名前（決め打ちしない）。
+     月ごとの支出の見込み＝更新（上の置き方）・点検・清掃と修理（来年度の annualPlan の見込みと同じ。annualPlan の更新の見込みは使わない＝二重に数えない）。
+     opt: {life, today, kind（事業所の種類で絞る・空は全部）, places, fields, subsidies（施設情報の equipSubsidies の生の値）} */
+  var IMPACTS = [{ code: 'high', value: '影響大', label: '大', rank: 3 }, { code: 'mid', value: '影響中', label: '中', rank: 2 }, { code: 'low', value: '影響小', label: '小', rank: 1 }];
+  var SAFETY_TAGS = ['legal', 'broken', 'fault'];
+  var SUBSIDY_MAX = 30, SUBSIDY_NAME_MAX = 60, SUBSIDY_NOTE_MAX = 200;
+  /* 設備の止まった時の影響（IMPACTS の1つ・決めていなければ null）。使わない項目・選択肢から外した値は数えない（isLegalAsset と同じ読み方） */
+  function impactOf(asset, fields) {
+    if (!isObj(asset) || !isObj(asset.extra)) return null;
+    var fl = Array.isArray(fields) ? fields : [];
+    for (var i = 0; i < fl.length; i++) {
+      var f = fl[i];
+      if (!isObj(f) || f.id == null || f.target !== 'asset' || f.ftype !== 'select' || f.disabled || !Array.isArray(f.options)) continue;
+      var v = asset.extra[String(f.id)];
+      if (f.options.indexOf(v) < 0) continue;
+      for (var k = 0; k < IMPACTS.length; k++) if (IMPACTS[k].value === v) return IMPACTS[k];
+    }
+    return null;
+  }
+  /* 施設情報の equipSubsidies を読む: { items: [{ name（1〜60字）, deadline（年-月-日）, categories（設備の種類の符号の並び・1つ以上）, url（https:// ・任意）, note（200字まで・任意） }] }（30件まで）。
+     崩れた候補は items に入れず bad に「どこ・なぜ」だけを入れる（値は出さない）。書いていない（null・undefined）時は items も bad も空。
+     締め切りが today より前の候補は expired の印を付けて残す（当てはめない）。貼る前の確かめ（check/facility-secret-check.mjs）も同じ関数を使う */
+  function subsidiesOf(sec, today) {
+    var out = { items: [], bad: [] };
+    if (sec === null || sec === undefined) return out;
+    function bad(where, why) { out.bad.push({ where: 'equipSubsidies' + where, why: why }); }
+    if (!isObj(sec)) { bad('', '{ } のかたまりではありません（書かない時は equipSubsidies ごと消してください）'); return out; }
+    Object.keys(sec).forEach(function (k) { if (k !== 'items') bad('.' + k, '知らない項目です（items だけを書きます）'); });
+    if (!Array.isArray(sec.items)) { bad('.items', '一覧（[ ]）ではありません'); return out; }
+    if (sec.items.length > SUBSIDY_MAX) { bad('.items', SUBSIDY_MAX + '件までです'); return out; }
+    var t = isDate(today) ? today : todayJST(), names = {};
+    sec.items.forEach(function (s, i) {
+      var w = '.items[' + i + ']';
+      if (!isObj(s)) { bad(w, '{ } のかたまりではありません'); return; }
+      var why = [];
+      var nm = typeof s.name === 'string' ? s.name.trim() : '';
+      if (!nm || nm.length > SUBSIDY_NAME_MAX || /[<>\r\n]/.test(nm)) why.push('name は1〜' + SUBSIDY_NAME_MAX + '字（< > と改行は使えない）');
+      else if (has(names, nm)) why.push('同じ name の候補が2つあります');
+      if (!isDate(s.deadline)) why.push('deadline（締め切り）は 年-月-日（例 2027-05-31）で書く');
+      var cats = Array.isArray(s.categories) ? s.categories : null;
+      if (!cats || !cats.length || cats.length > CATEGORIES.length || !cats.every(function (c) { return codeIn(CATEGORIES, c); }))
+        why.push('categories（対象の設備の種類）は ' + CATEGORIES.map(function (c) { return c.code; }).join('・') + ' から1つ以上の並び');
+      if (s.url !== undefined && (typeof s.url !== 'string' || !/^https:\/\/[^\s<>"']+$/.test(s.url))) why.push('url は https:// で始まる住所');
+      if (s.note !== undefined && (typeof s.note !== 'string' || s.note.length > SUBSIDY_NOTE_MAX || /[<>]/.test(s.note))) why.push('note は' + SUBSIDY_NOTE_MAX + '字まで（< > は使えない）');
+      Object.keys(s).forEach(function (k) { if (['name', 'deadline', 'categories', 'url', 'note'].indexOf(k) < 0) why.push('知らない項目 ' + k); });
+      if (why.length) { bad(w, why.join('・')); return; }
+      names[nm] = 1;
+      var uniq = [];
+      cats.forEach(function (c) { if (uniq.indexOf(c) < 0) uniq.push(c); });
+      out.items.push({ name: nm, deadline: s.deadline, categories: uniq, url: s.url || '', note: s.note || '', expired: s.deadline < t });
+    });
+    out.items.sort(function (x, y) { return x.deadline < y.deadline ? -1 : x.deadline > y.deadline ? 1 : x.name < y.name ? -1 : 1; });
+    return out;
+  }
+  function budgetPlan(assets, events, opt) {
+    opt = opt || {};
+    var today = isDate(opt.today) ? opt.today : todayJST(), fy = fiscalYearOf(today) + 1;
+    var kind = codeIn(OFFICE_KINDS, opt.kind) ? opt.kind : '';
+    var P = annualPlan(assets, events, fy, { life: opt.life, today: today, kind: kind, places: opt.places });
+    if (!P) return null;
+    var byId = {};
+    (Array.isArray(assets) ? assets : []).forEach(function (a) { if (isObj(a) && a.id != null && !has(byId, String(a.id))) byId[String(a.id)] = a; });
+    var R = P.rethink, rowOf = {};
+    R.rows.forEach(function (r) { rowOf[String(r.asset_id)] = r; });
+    /* 指摘は事業所で絞らず設備の番号だけで引く（記録の事業所は保存した時の設備の事業所で、設備の事業所を後で変えると絞りで落ちるため） */
+    var fd = openFindings(assets, events, today, { places: opt.places }), findOf = {};
+    fd.items.forEach(function (u) { if (u.asset_id != null) findOf[String(u.asset_id)] = u; });
+    var sub = subsidiesOf(opt.subsidies, today), live = sub.items.filter(function (s) { return !s.expired; });
+    var cand = {}, order = [];
+    function add(id, k, v) {
+      var key = String(id), a = byId[key];
+      if (!a || a.status === 'retired') return;
+      if (!has(cand, key)) { cand[key] = { asset: a, renew: null, rethink: false }; order.push(key); }
+      cand[key][k] = v;
+    }
+    P.renew.forEach(function (x) { if (x.status === 'over' || x.status === 'this') add(x.asset_id, 'renew', x); });
+    R.items.forEach(function (r) { add(r.asset_id, 'rethink', true); });
+    var startYm = P.start.slice(0, 7);
+    var items = order.map(function (key) {
+      var c = cand[key], a = c.asset, r = rowOf[key] || null, u = findOf[key] || null;
+      var ym = c.renew && c.renew.status === 'this' ? c.renew.until.slice(0, 7) : startYm;
+      var why = c.renew ? (c.renew.status === 'this' ? 'life' : 'over') : 'rethink';
+      var safety = [];
+      if (isLegalAsset(a, opt.fields)) safety.push('法定点検の設備');
+      if (u) {
+        var tags = [];
+        u.events.forEach(function (e) { e.tags.forEach(function (t) { if (SAFETY_TAGS.indexOf(t) >= 0 && tags.indexOf(t) < 0) tags.push(t); }); });
+        SAFETY_TAGS.forEach(function (t) { if (tags.indexOf(t) >= 0) safety.push('直していない指摘（' + labelOf(FINDING_TAGS, t) + '）'); });
+        if (u.over) safety.push('直す期限を過ぎた指摘');
+      }
+      var imp = impactOf(a, opt.fields), cost = renewCostOf(a);
+      return {
+        asset_id: a.id, kind: a.kind || '', category: a.category || '', ym: ym, why: why, until: c.renew ? c.renew.until : '', rethink: c.rethink,
+        cost: cost, safety: safety, impact: imp ? imp.code : '', impactLabel: imp ? imp.label : '', impactRank: imp ? imp.rank : 0,
+        ratio: r && r.cost > 0 ? r.ratio : null, overCost: !!(r && r.overCost), repairSum: r ? r.repairSum : 0, repairCount: r ? r.repairCount : 0, same: r ? r.same : [],
+        subsidies: live.filter(function (s) { return s.categories.indexOf(a.category) >= 0; }).map(function (s) { return s.name; })
+      };
+    });
+    items.sort(function (x, y) {
+      var sx = x.safety.length ? 1 : 0, sy = y.safety.length ? 1 : 0;
+      if (sx !== sy) return sy - sx;
+      if (x.impactRank !== y.impactRank) return y.impactRank - x.impactRank;
+      var rx = x.ratio == null ? -1 : x.ratio, ry = y.ratio == null ? -1 : y.ratio;
+      if (rx !== ry) return ry - rx;
+      if (x.ym !== y.ym) return x.ym < y.ym ? -1 : 1;
+      var ix = String(x.asset_id), iy = String(y.asset_id);
+      return ix < iy ? -1 : ix > iy ? 1 : 0;
+    });
+    items.forEach(function (x, i) { x.rank = i + 1; });
+    var total = { renew: 0, renewCount: 0, noCost: 0, inspect: P.total.estInspect, repair: P.total.estRepair, all: 0, noPrice: 0 };
+    var months = P.months.map(function (m) {
+      return { ym: m.ym, month: m.month, renew: 0, renewCount: 0, renewNames: [], inspect: m.estInspect, repair: m.estRepair, total: 0, noPrice: m.noPrice };
+    });
+    var mOf = {};
+    months.forEach(function (m) { mOf[m.ym] = m; });
+    items.forEach(function (x) {
+      if (!x.cost) { total.noCost++; return; }
+      var m = mOf[x.ym];
+      if (!m) return;
+      m.renew += x.cost; m.renewCount++; m.renewNames.push(String(byId[String(x.asset_id)].name || ''));
+      total.renew += x.cost; total.renewCount++;
+    });
+    months.forEach(function (m) { m.total = m.renew + m.inspect + m.repair; total.all += m.total; total.noPrice += m.noPrice || 0; });
+    return { fy: fy, start: P.start, end: P.end, today: today, kind: kind, items: items, months: months, total: total,
+      subsidies: sub.items, subsidyBad: sub.bad.length, rethinkFrom: R.from, prevRepair: P.total.prevRepair };
+  }
+  /* 月ごとの支出の見込みの CSV（UTF-8 の BOM 付き・CRLF・buildCsv と同じ引用符と数式の守り）。
+     列は 名前・種類（capex＝設備の購入など／exp＝その月の費用）・事業所・年月・金額（税込）・区分・内訳（仮置き）。
+     1か月に「設備の更新」「点検・清掃」「修理」の3行まで（0円の行は出さない）。金額は税込の円。
+     点検・清掃と修理は、受け取る側の見通しが修繕・点検を平均で既に入れている時は足さない（内訳に書く）。
+     ctx: {officeLabel（事業所の欄に書く文字・既定は「全部」）} */
+  var BUDGET_CSV_HEAD = ['名前', '種類', '事業所', '年月', '金額（税込）', '区分', '内訳'];
+  function buildBudgetCsv(B, ctx) {
+    ctx = ctx || {};
+    var off = typeof ctx.officeLabel === 'string' && ctx.officeLabel ? ctx.officeLabel : '全部';
+    var rows = [BUDGET_CSV_HEAD];
+    var repNote = B && B.fy ? (B.fy - 1) + '年度の4月から' + String(B.today || '') + 'までの修理・交換の実績を12か月に割った額（年度の途中なら少なめ）。見通しが修繕を平均で入れている時は足さない' : '';
+    (B && Array.isArray(B.months) ? B.months : []).forEach(function (m) {
+      if (m.renew > 0) rows.push(['設備の更新 ' + m.renewCount + '台', 'capex', off, m.ym, m.renew, '設備の購入など', m.renewNames.join('・')]);
+      if (m.inspect > 0) rows.push(['設備の点検・清掃', 'exp', off, m.ym, m.inspect, 'その月の費用', '前回の点検・清掃の金額から。見通しが点検を平均で入れている時は足さない']);
+      if (m.repair > 0) rows.push(['設備の修理', 'exp', off, m.ym, m.repair, 'その月の費用', repNote]);
+    });
+    return '﻿' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n') + '\r\n';
+  }
+
   var api = {
     VERSION: VERSION, CATEGORIES: CATEGORIES, EVENT_TYPES: EVENT_TYPES, STATUSES: STATUSES, OFFICE_KINDS: OFFICE_KINDS, FTYPES: FTYPES,
     TARGETS: TARGETS, TABS: TABS, TEXT_MAX: TEXT_MAX, SOON_DAYS: SOON_DAYS, LEGAL_VALUE: LEGAL_VALUE, CSV_FIXED: CSV_FIXED, FILTER_DEF: FILTER_DEF,
@@ -961,6 +1118,8 @@
     LIFE_YEARS_MAX: LIFE_YEARS_MAX, LIFE_BASIS_MAX: LIFE_BASIS_MAX, lifeYearsOf: lifeYearsOf, normLife: normLife, lifeFromForm: lifeFromForm,
     addMonths: addMonths, renewDate: renewDate, annualPlan: annualPlan,
     RETHINK_YEARS: RETHINK_YEARS, RETHINK_SAME: RETHINK_SAME, renewCostOf: renewCostOf, rethinkList: rethinkList, rethinkRatioText: rethinkRatioText,
+    IMPACTS: IMPACTS, SAFETY_TAGS: SAFETY_TAGS, SUBSIDY_MAX: SUBSIDY_MAX, BUDGET_CSV_HEAD: BUDGET_CSV_HEAD,
+    impactOf: impactOf, subsidiesOf: subsidiesOf, budgetPlan: budgetPlan, buildBudgetCsv: buildBudgetCsv,
     FINDING_TAGS: FINDING_TAGS, FINDING_NOTE_MAX: FINDING_NOTE_MAX, FINDING_TYPES: FINDING_TYPES,
     findingTagsOf: findingTagsOf, isFindingOpen: isFindingOpen, findingState: findingState, openFindings: openFindings,
     findingFromForm: findingFromForm, findingLabel: findingLabel

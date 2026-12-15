@@ -45,6 +45,30 @@ export const sheets = [
       ypPrint_();
       return !!(await wait(() => document.body.classList.contains('su-printing')));
     } },
+  /* 来年度の更新の予算案の紙（SUPrint の 'budget'・A4 縦・2026-12-15 本人指示）。耐用年数を読み終えるのを待ち、押した時と同じ道（bgPrint_）で組む */
+  { key: 'budget', arg: null, ready: '#e-print .bg-pm',
+    prepare: async () => {
+      const wait = async (fn) => { for (let i = 0; i < 150; i++) { let v = null; try { v = fn(); } catch (e) { v = null; } if (v) return v; await new Promise((r) => setTimeout(r, 100)); } return null; };
+      if (!(await wait(() => typeof bgPrint_ === 'function' && window.SUPrint && typeof view !== 'undefined' && view === 'app' && typeof dbState !== 'undefined' && dbState === 'ok'))) return false;
+      if (keep.state === 'idle') loadKeep_();
+      if (!(await wait(() => keep.state !== 'loading' && keep.state !== 'idle'))) return false;
+      /* 多い場面（反証レビュー 2026-12-15）: この紙を組む時だけ、架空の空調24台（名前が長い・目安が来年度の中）と、
+         安全の理由が長くなる直していない指摘と、名前の長い補助金の候補4件を足し、A4 1枚に収まるかを見る（ほかの紙は変えない） */
+      for (let i = 1; i <= 24; i++) {
+        const id = 'z-' + i;
+        data.assets.push({ id, tenant_id: 'kakuu-tenant', kind: 'facility', place_key: 'room:10' + (1 + (i % 4)), category: 'aircon', name: '見本の長い名前の業務用エアコン 室外機つき 第' + i + '号',
+          status: 'active', bought_on: '2013-' + String(1 + (i % 12)).padStart(2, '0') + '-01', price: 100000 + i * 1000, extra: {}, rev: 1 });
+        if (i % 3 === 0) data.events.push({ id: 'zf-' + i, tenant_id: 'kakuu-tenant', asset_id: id, place_key: 'room:101', etype: 'inspection', handled_on: '2025-09-01', amount: 0,
+          finding: true, finding_tags: ['legal', 'broken', 'fault'], finding_note: '', fix_due: '2025-10-01', fixed_on: null, cancelled_at: null, extra: {}, rev: 1 });
+      }
+      const subs = { items: [1, 2, 3, 4].map((k) => ({ name: '見本の省エネルギー設備の導入を支える架空の補助の制度 その' + k, deadline: '2026-0' + (k + 2) + '-28', categories: ['aircon', 'kitchen', 'water'] })) };
+      const sec0 = window.SUFacility.section, known0 = window.SUFacility.sectionKnown;
+      window.SUFacility.section = function (n) { return n === 'equipSubsidies' ? subs : sec0.apply(this, arguments); };
+      window.SUFacility.sectionKnown = function (n) { return n === 'equipSubsidies' ? true : known0.apply(this, arguments); };
+      window.print = function () {};
+      bgPrint_();
+      return !!(await wait(() => document.body.classList.contains('su-printing')));
+    } },
 ];
 
 const T = 'kakuu-tenant';

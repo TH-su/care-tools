@@ -9,7 +9,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-36B0Nx8CT+kjN8LjV/HLwj7CKdPZrNKvLH/5EOGuv4s='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
-<link rel="preload" as="script" href="su-facility.js?v=2026-12-13">
+<link rel="preload" as="script" href="su-facility.js?v=2026-12-15">
 <link rel="preload" as="script" href="help-sec.js?v=2026-12-06">
 <link rel="preload" as="script" href="help-find-calc.js?v=2026-12-08">
 <link rel="preload" as="script" href="help-vocab.js?v=2026-12-08">
@@ -1233,6 +1233,7 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
           <li>廃棄した設備の写真・PDF を何年残すかは、<span class="key">項目の設定</span> の「添付の保管期間」で決めます（廃棄した日から数え、廃棄の後に付けた物は付けた日から数えます）。年数を決める・消すのは管理者（2段階認証まで済んだログイン）だけです。<span class="key">期限を過ぎた添付を見る</span> で一覧を開き、選んで <span class="key">選んだ添付を消す</span> を2回押すと消えます。自動では消さず、消すと元に戻せません。</li>
           <li><span class="key">年間の計画</span> で年度（4月〜翌年3月）と事業所を選ぶと、月ごとの点検・清掃の予定と行った記録、耐用年数から出した更新が近い設備、費用の見込みと実績を1枚で見られます。<span class="key">年間の計画を印刷（A4 横）</span> で1枚に印刷します。見込みは、点検・清掃＝その設備の前回の点検・清掃の金額、更新＝購入金額、修理＝前年度の修理・交換の実績を12か月に割った額です。</li>
           <li><span class="key">年間の計画</span> の「更新を考える」には、直近3年に修理・交換の費用の合計が更新の見込みの費用（購入金額）の50%を超えた設備と、点検で同じ指摘が3回以上あった設備が並び、印刷した紙にも載ります。購入金額が入っていない設備の数は見出しの札に出ます。設備を開くと「直近3年」に指摘の数・修繕の回数と費用が出ます。</li>
+          <li><span class="key">年間の計画</span> の「来年度の更新の予算案」には、来年度（4月〜翌年3月）の終わりまでに耐用年数の目安が来る設備と「更新を考える」の設備が、急ぐ順（安全の理由 → 止まった時の影響 → 修繕費の割合）に並びます。<span class="key">予算案を印刷（A4 縦・1枚）</span> で1枚に印刷し、<span class="key">月ごとの支出の見込みを CSV に書き出す</span> で、月ごとの更新・点検・清掃・修理の見込み（税込）を収支の見通しに渡すファイルにします（点検・清掃と修理は、見通しが平均で既に入れている時は足さないでください）。止まった時の影響は、<span class="key">項目の設定</span> で設備の選択肢の項目に「影響大」「影響中」「影響小」を作って選ぶと入ります。補助金の候補は施設情報に書いた名前・締め切り・対象の設備の種類から当てはめます（書いていなければ出ません）。</li>
           <li>種類が「点検」の記録には「指摘」の欄が出ます。業者の点検で指摘があった時は <span class="key">指摘あり</span> を選び、決まった語（要修理・劣化など）と自由記載で中身を書き、直す期限を入れます。直したら同じ記録を開いて「直した日」を入れると、指摘の残りから外れます。業者の報告書は <span class="key">📄 業者の報告書の写真を付ける（1枚）</span> で、ほかの添付と同じ所に1枚付けられます。</li>
           <li>直した日の無い指摘は、<span class="key">予定</span> の「指摘が残っている設備」に直す期限の順で並び、メニューのタイルの札に「指摘の残りn」と出ます。直す期限を過ぎた指摘は赤の札「直す期限切れの指摘n」になります。<span class="key">年間の計画</span> と印刷した紙にも、指摘の残りの数が出ます。</li>
           <li>耐用年数は <span class="key">項目の設定</span> の「耐用年数（設備の種類ごと）」の <span class="key">耐用年数を直す</span> で、設備の種類ごとに年数と根拠の資料（資料の名前・版・ページなど）を書きます。更新の目安は設備の購入日に年数を足した日で、購入日の無い設備は出ません。</li>
@@ -2199,7 +2200,7 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
 </main>
 
 <!-- 問い合わせ先は施設情報（facility-profile.json）の support から差し込む。読めない時・空の項目は決まりの文言のまま -->
-<script src="su-facility.js?v=2026-12-13"></script>
+<script src="su-facility.js?v=2026-12-15"></script>
 <script>
 /* HELP_SUPPORT（2026-10-26 本人指示）。文字は textContent で入れる（電話も tel: のリンクにせず、選んで写せる文字のまま） */
 (function () {
