@@ -64,9 +64,18 @@ t('割合は sup-dun-calc.js の rates・rateText', /DCALC\(\)\.rates\(P\.L, ST\
 
 console.log('— 6. 断られた時・世代 —');
 t('使った日を読めない時に入金の札の控えを消さない', !/payMenuWrite|payModeOf/.test(sec));
-t('月ごとの表の答えは payGen で捨てる', /invRpc\('sup_dun_list'[\s\S]{0,120}if \(gen !== ST\.payGen\) return;/.test(sec) && /\}\)\.catch\(function \(e\) \{\n    if \(gen !== ST\.payGen\) return;/.test(sec));
-t('月ごとの表を読み込む時に使った日も読む', /dunLoad\(from, to, gen\);/.test(src));
-t('予定日を過ぎた一覧に無くなった請求書の下書きは閉じる', /if \(!dunFindOver\(O\.ym, O\.rid\)\) \{ dunClose\(\); return; \}/.test(sec));
+t('使った日の答えは payGen と dunGen の両方で捨てる（最後に出した読み込みだけ）', /ST\.dunGen \+= 1;/.test(sec)
+  && /invRpc\('sup_dun_list'[\s\S]{0,120}if \(gen !== ST\.payGen \|\| dgen !== ST\.dunGen\) return;/.test(sec)
+  && /\}\)\.catch\(function \(e\) \{\n    if \(gen !== ST\.payGen \|\| dgen !== ST\.dunGen\) return;/.test(sec));
+t('記録・取り消しの後の読み直しは、表に今出ている期間で行う', /function dunReload\(\) \{\n  if \(ST\.payListMode === 'ok' && ST\.payList\) dunLoad\(ST\.payList\.from, ST\.payList\.to, true\);/.test(sec)
+  && (sec.match(/dunReload\(\);/g) || []).length === 2);
+t('月ごとの表を読み込む時に使った日も読む', /dunLoad\(from, to\);/.test(src));
+t('読み込んだ期間に無くなった請求書の下書きは閉じる（入金を確かめた後は開いたまま）', /var inv = dunFindInv\(O\.ym, O\.rid\);\n  if \(!inv\) \{ dunClose\(\); return; \}/.test(sec) && /id="payDunPaid"/.test(src));
+t('結果の文は、その請求書の窓がまだ開いている時だけ出す', /function dunStateFor\(key, kind, title, detail\) \{\n  if \(ST\.dunOpen && dunKey\(ST\.dunOpen\) === key\)/.test(sec));
+t('記録・取り消しの失敗は読み込みと別の文', /var DUN_SAVE_ERR = '記録できませんでした。/.test(sec) && !/DUN_NOTE\[md\] \|\| DUN_NOTE\.err\)\);\n  \}\)\.then/.test(sec));
+t('人が直した下書きの文は作り直しで上書きしない', /var edited1 = !force && t1\.value !== O\.base1/.test(sec) && /if \(!edited1\) t1\.value = O\.base1;/.test(sec));
+t('施設情報に無い項目は欄で知らせ、読めたら入れ直す', /id="payDunMiss"/.test(src) && /miss\.push\('振込先'\)/.test(sec) && /dunRender\(\);\s+\/\* 開いている下書きの振込先/.test(src));
+t('下書きの欄は自動入力・綴りの確かめをしない', /<textarea id="payDun1" rows="9" autocomplete="off" spellcheck="false">/.test(src) && /<textarea id="payDun2" rows="9" autocomplete="off" spellcheck="false">/.test(src));
 t('月ごとの表が読めなかった時は下書きを閉じる', /ST\.payListMode = md; ST\.payList = null;\n    dunClose\(\);/.test(src));
 
 console.log('— 7. 使い方 —');

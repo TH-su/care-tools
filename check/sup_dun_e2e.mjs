@@ -67,8 +67,15 @@ async function open(opts) {
         return Promise.resolve({ ok: true, invoices: inv, orphans: [], due });
       }
       if (o.dunNofn && /^sup_dun_/.test(fn)) return Promise.reject(new Error('INV_NOFN'));
-      if (fn === 'sup_dun_list') return Promise.resolve({ ok: true, rows: DB.dun.filter((r) => !r.void) });
+      if (fn === 'sup_dun_list') {
+        const rows = DB.dun.filter((r) => !r.void).map((r) => Object.assign({}, r));
+        /* 競り合い: 遅れて届く古い答え（幽霊の行つき）を後の答えより後に返す */
+        if (DB.slowOnce) { DB.slowOnce = false; rows.push({ id: 999, ym: '2026-11', resident: '901', kind: 2, on: '2026-12-01', by: '古い答え' });
+          return new Promise((r) => setTimeout(() => r({ ok: true, rows }), 600)); }
+        return Promise.resolve({ ok: true, rows });
+      }
       if (fn === 'sup_dun_put') {
+        if (DB.failPut) return Promise.reject(new Error('net'));
         if (DB.dun.some((r) => !r.void && r.ym === args.p_ym && r.resident === args.p_resident && r.kind === args.p_kind && r.on === args.p_on)) return Promise.resolve({ ok: true, unchanged: true });
         const id = DB.nextId++;
         DB.dun.push({ id, ym: args.p_ym, resident: args.p_resident, kind: args.p_kind, on: args.p_on, by: '架空 事務所' });
@@ -102,7 +109,7 @@ const overRows = (p) => p.evaluate(() => Array.from(document.querySelectorAll('#
 const stores = (p) => p.evaluate(() => { const a = []; for (const s of [localStorage, sessionStorage]) for (let i = 0; i < s.length; i++) a.push(s.key(i) + '=' + s.getItem(s.key(i))); return a.join('\n'); });
 
 try {
-  console.log('— 1〜6. 下書き・写す・使った日・割合 —');
+  console.log('— 1〜6. 下書き・写す・使った日・取り消し・割合・競り合い —');
   {
     const { p, ctx, errors } = await open();
     let r11 = await rowOf(p, '2026年11月分'), r10 = await rowOf(p, '2026年10月分');
@@ -145,8 +152,30 @@ try {
     await p.click('#payLoad');
     await p.waitForFunction(() => ST.payListMode === 'ok' && ST.dunMode === 'ok' && document.querySelectorAll('#payOverBody tr').length === 0, null, { timeout: 5000 });
     r11 = await rowOf(p, '2026年11月分');
-    t('5-1 入金を確かめると下書きが閉じる', await p.evaluate(() => document.getElementById('payDun').hidden && !ST.dunOpen));
+    t('5-1 入金を確かめても下書きの欄は開いたまま・入金済みの一言が出て、記録は残せる', await p.evaluate(() => !document.getElementById('payDun').hidden && !!ST.dunOpen
+      && !document.getElementById('payDunPaid').hidden && /入金を確かめました/.test(document.getElementById('payDunPaid').textContent) && !document.getElementById('payDunSave').disabled));
     t('5-2 連絡の後の入金 1/1（100%）・期日内は遅れたので 0/1', r11.after === '1/1（100%）' && r11.ontime === '0/1（0%）', r11);
+    /* 記録の失敗は読み込みの文と別の文 */
+    await p.evaluate(() => { window.__db.failPut = true; document.getElementById('payDunOn').value = '2026-12-14'; });
+    await p.click('#payDunSave');
+    await p.waitForFunction(() => !document.getElementById('payDunState').hidden && /記録できませんでした/.test(document.getElementById('payDunState').textContent), null, { timeout: 5000 });
+    t('5-3 記録の失敗は「記録できませんでした」（読み込みの文を出さない）', await p.evaluate(() => !/読み込めませんでした/.test(document.getElementById('payDunState').textContent)));
+    await p.evaluate(() => { window.__db.failPut = false; });
+    /* 取り消し: 窓で OK を押すと sup_dun_void に番号だけが送られ、記録が消える */
+    await p.evaluate(() => document.querySelector('#payDunLog p button').click());
+    const okb = p.locator('.sud-dlg .sud-btn.pri:visible');
+    await okb.waitFor({ timeout: 5000 });
+    await p.waitForTimeout(400);                         /* 開いてすぐの押し間違いの守り（su-dialog の 350ms）より後に押す */
+    await okb.click();
+    await p.waitForFunction(() => window.__db.calls.some((c) => c[0] === 'sup_dun_void') && ST.dunMode === 'ok' && document.querySelectorAll('#payDunLog p button').length === 0, null, { timeout: 5000 });
+    const vd = await p.evaluate(() => window.__db.calls.find((c) => c[0] === 'sup_dun_void')[1]);
+    t('5-4 取り消しで送るのは番号だけ', JSON.stringify(vd) === '{"p_id":1}', vd);
+    r11 = await rowOf(p, '2026年11月分');
+    t('5-5 取り消すと連絡の後の入金は「—」に戻る', r11.after === '—', r11);
+    /* 競り合い: 先に出した読み込みの答えが後から届いても使わない */
+    await p.evaluate(() => { window.__db.slowOnce = true; dunReload(); dunReload(); });
+    await p.waitForTimeout(900);
+    t('5-6 遅れて届いた古い使った日の答えを捨てる', await p.evaluate(() => ST.dunMode === 'ok' && !ST.dunRows.some((r) => r.by === '古い答え')));
     t('ページの例外 0', errors.length === 0, errors);
     await ctx.close();
   }

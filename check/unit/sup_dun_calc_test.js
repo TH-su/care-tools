@@ -65,6 +65,11 @@ const X2 = C.rates(L, [{ id: 9, ym: '2026-10', rid: 'T001', kind: 1, on: '2026-1
 t('最初の連絡より前の入金は「連絡の後」に入れない', X2.rows[0].after.n === 0 && X2.rows[0].after.d === 1, X2.rows[0].after);
 const X3 = C.rates(L, [{ id: 9, ym: '2026-10', rid: 'T001', kind: 1, on: '2026-12-05' }], '2026-10', '2026-10', TODAY);
 t('連絡と同じ日の入金は「連絡の後」に入れる', X3.rows[0].after.n === 1, X3.rows[0].after);
+const LP = P.normList({ ok: true, invoices: [
+  { ym: '2026-11', resident: 'T009', billed: 5000, handedOn: '2026-12-01', pay: { due: '2026-12-31', paid: '2026-12-10', method: 'transfer', amount: 3000, src: 'hand', by: '' } }
+], orphans: [], due: [] });
+t('予定日がまだ先の一部の入金は、予定日を過ぎるまで数えない（反証レビュー指摘4）', C.rates(LP, [], '2026-11', '2026-11', TODAY).rows[0].ontime.d === 0
+  && C.rates(LP, [], '2026-11', '2026-11', '2027-01-05').rows[0].ontime.d === 1);
 const X4 = C.rates(L, null, '2026-10', '2026-11', TODAY);
 t('使った日を読めない時は連絡の後を null（期日内は出す）', X4.rows[0].after === null && X4.total.after === null && X4.total.ontime.d === 6);
 t('月の形が違えば null', C.rates(L, R, '2026-13', '2026-11', TODAY) === null && C.rates(L, R, '2026-11', '2026-10', TODAY) === null);
