@@ -3,7 +3,7 @@
 <head>
 <meta name="robots" content="noindex,nofollow">
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-h5fiK2hrv4//6ST3AtTg1YKzI6dcibT84EMfd6QSf7c='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-pfLtHl0kHhR4/ye3CLxe0KJjIcKjlwUn4gNt7LmLxjU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
@@ -4862,7 +4862,9 @@ function dunFill(force) {
   var g = DB[dunKey(O)];
   var f = dunFacility();
   var o = { name: O.name, ym: O.ym, amount: O.billed, due: O.due, facility: f.facility, tel: f.tel, staff: f.staff, bank: f.bank, firstOn: g ? g.first : '' };
-  var n1 = DCALC().draft(1, o), n2 = DCALC().draft(2, o);
+  /* 使った日の読み込み中は作り直さない（記録が空のまま組むと2回目の文が一時「前回も…」に替わり、直した欄が「変わった」と誤って数えられる） */
+  var hold = !force && ST.dunMode === 'loading';
+  var n1 = hold ? O.base1 : DCALC().draft(1, o), n2 = hold ? O.base2 : DCALC().draft(2, o);
   /* 直した欄は作り直さない。その欄の元の文が変わった（予定日・請求額・施設情報が後から変わった）時は、送る前に確かめる知らせを残す */
   if (edited1 && n1 !== O.base1) O.stale1 = true;
   if (edited2 && n2 !== O.base2) O.stale2 = true;
@@ -5010,6 +5012,7 @@ function dunVoid(r) {
     if (!busyOn('dunSave')) { dunStateFor(key, 'warn', '送っています', DUN_BUSY); return; }
     return invRpc('sup_dun_void', { p_id: r.id }).then(function (d) {
       if (d.ok !== true && txt(d.error) !== 'already') throw new Error('INV_DB');
+      dunStateFor(key, '', '', '');                      /* 送っている間に出した「送っています」を消す */
       toast(d.ok === true ? '使った日の記録を取り消しました（' + r.kind + '回目・' + jpDate(r.on) + '）' : 'この記録はすでに取り消されていました（' + r.kind + '回目・' + jpDate(r.on) + '）');
       dunReload();
     }).catch(function (e) {

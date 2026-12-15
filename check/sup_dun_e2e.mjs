@@ -147,6 +147,12 @@ try {
     t('6-2 閉じると文を消す', await p.evaluate(() => document.getElementById('payDun').hidden && document.getElementById('payDun1').value === '' && document.getElementById('payDun2').value === ''));
     await p.evaluate(() => Array.from(document.querySelectorAll('#payOverBody button')).find((b) => b.textContent === '連絡の下書き').click());
     t('2-7 開き直すと2回目は1回目の日を書き、2回目を選んだ形で始まる', await p.evaluate(() => /12月15日にもご連絡さしあげました/.test(document.getElementById('payDun2').value) && document.getElementById('payDunK2').checked));
+    /* 2回目を直して読み直しても、何も変わっていなければ「作り直していません」を出さず、直した文は残る */
+    await p.evaluate(() => { const t = document.getElementById('payDun2'); t.value = t.value + '（2を直した）'; });
+    await p.click('#payLoad');
+    await p.waitForFunction(() => ST.payListMode === 'ok' && ST.dunMode === 'ok', null, { timeout: 5000 });
+    t('2-12 何も変わらない読み直しでは「作り直していません」を出さない', await p.evaluate(() => !/直した2回目/.test(document.getElementById('payDunMiss').textContent)
+      && /12月15日にもご連絡さしあげました[\s\S]*（2を直した）$/.test(document.getElementById('payDun2').value)));
     /* 予定日を先へ直して読み直すと: 欄は開いたまま・題と文は新しい予定日・送らない知らせ */
     await p.evaluate(() => { window.__db.pay['2026-11|901'] = { due: '2026-12-25', paid: null, method: null, amount: null, src: 'hand' }; });
     await p.click('#payLoad');

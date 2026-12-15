@@ -81,6 +81,8 @@ t('直した文の元が変わったら知らせる', /if \(edited1 && n1 !== O\
 t('施設情報が読めなかった時は「読み込み中」と出さない', /ST\.dunFacDone \? '⚠ 施設情報を読めなかったため/.test(sec) && /SUFacility\.onReady\(function \(\) \{\n    ST\.dunFacDone = true;/.test(src));
 t('取り消しの失敗は「取り消せませんでした」の文', /var DUN_VOID_ERR = '取り消せませんでした。/.test(sec) && /md === 'err' \? DUN_VOID_ERR/.test(sec));
 t('送っている間に押した記録・取り消しは黙って捨てない', (sec.match(/DUN_BUSY\)/g) || []).length === 2);
+t('使った日の読み込み中は下書きを作り直さない', /var hold = !force && ST\.dunMode === 'loading';/.test(sec));
+t('取り消しが済んだら「送っています」を消す', /throw new Error\('INV_DB'\);\n      dunStateFor\(key, '', '', ''\);/.test(sec));
 t('下書きの欄は自動入力・綴りの確かめをしない', /<textarea id="payDun1" rows="9" autocomplete="off" spellcheck="false">/.test(src) && /<textarea id="payDun2" rows="9" autocomplete="off" spellcheck="false">/.test(src));
 t('月ごとの表が読めなかった時は下書きを閉じる', /ST\.payListMode = md; ST\.payList = null;\n    dunClose\(\);/.test(src));
 
