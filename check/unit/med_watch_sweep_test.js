@@ -19,6 +19,7 @@ function load() {
   ctx.window = ctx;
   ctx.SUErrors = { note: (w) => notes.push(w) };
   vm.createContext(ctx);
+  vm.runInContext(read('med-watch-table.js'), ctx);
   vm.runInContext(read('med-watch-calc.js'), ctx);
   vm.runInContext(read('su-medwatch-sweep.js'), ctx);
   return { ctx, notes, S: ctx.SUMedWatchSweep, M: ctx.MedWatch };

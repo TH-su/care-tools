@@ -312,6 +312,7 @@
 !/hv-med-alert.js
 !/rm-hvmed.js
 !/med-watch-calc.js
+!/med-watch-table.js
 !/su-medwatch-band.js
 !/su-medwatch-badge.js
 !/su-medwatch-sweep.js
