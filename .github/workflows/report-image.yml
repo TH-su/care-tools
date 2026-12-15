@@ -41,7 +41,7 @@ jobs:
           persist-credentials: false
 
       - name: Node を用意する
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
 
@@ -63,7 +63,7 @@ jobs:
 
       - name: 絵を次の仕事に渡す
         if: steps.draw.outputs.ok == '1'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: annot-image
           path: ${{ runner.temp }}/img/
@@ -79,7 +79,7 @@ jobs:
       issues: write      # 絵をコメントで貼るため
     steps:
       - name: 渡された絵を受け取る
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: annot-image
           path: ${{ runner.temp }}/img
@@ -131,7 +131,7 @@ jobs:
           exit 1
 
       - name: 絵を Issue にコメントで貼る
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         env:
           SHA: ${{ steps.pub.outputs.sha }}
         with:
