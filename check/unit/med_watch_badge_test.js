@@ -16,6 +16,7 @@ function t(name, ok, info) { if (ok) { pass++; say('  ✓ ' + name); } else { fa
 const tick = (n) => new Promise((r) => { let i = n || 6; const go = () => (--i <= 0 ? r() : setImmediate(go)); setImmediate(go); });
 
 const SRC = read('su-medwatch-badge.js');
+const TB = read('su-tile-badge.js');   /* 4つの札の共通の作り（2026-12-16 共通化） */
 const CALC = read('med-watch-calc.js');
 
 function fakeRoot() {
@@ -50,6 +51,7 @@ function harness(o) {
   };
   vm.createContext(ctx);
   if (o.calc !== false) vm.runInContext(CALC, ctx);
+  if (o.tb !== false) vm.runInContext(TB, ctx);
   vm.runInContext(SRC, ctx);
   const root = fakeRoot();
   return { ctx, calls, root, badge: () => root.tiles[0].kids.filter((k) => k.className === 'mwdue').map((k) => k.textContent), other: () => root.tiles[1].kids.length };
@@ -100,16 +102,23 @@ function harness(o) {
   }
 
   say('■ 置き方');
-  const code = SRC.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  const code = (SRC + '\n' + TB).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   t('端末に保存しない・console・innerHTML を使わない', !/localStorage\.setItem|sessionStorage|indexedDB/.test(code) && !/console\./.test(code) && !/innerHTML/.test(code));
-  t('札は .due を付けない', /s\.className = 'mwdue';/.test(SRC) && !/className = '[^']*\bdue\b/.test(SRC));
+  t('札は .due を付けない', /cls: 'mwdue',/.test(SRC) && !/due: true/.test(SRC) && /s\.className = o\.due \? 'due ' \+ o\.cls : o\.cls;/.test(TB));
   const IX = read('index.html');
   const v = (/src="su-medwatch-badge\.js\?v=([^"]+)"/.exec(IX) || [])[1];
   t('メニューが部品を読み、先読みの版もそろえる', !!v && IX.indexOf('<link rel="preload" as="script" href="su-medwatch-badge.js?v=' + v + '">') >= 0);
   t('メニューが start と、組み立て直した時の apply を呼ぶ', /SUMedWatchBadge\.start\(main\)/.test(IX) && /function foApply\(\) \{[\s\S]{0,400}SUMedWatchBadge\.apply\(main\)/.test(IX));
   t('札は受診の薬の確定待ちの札と同じ見た目（明るい・暗い・大きい字）', /\.tile \.mwdue \{ font-size: 0\.6875rem; color: var\(--due-tx\); font-weight: 700; line-height: 1\.4; \}/.test(IX)
     && /\.tile \.hvdue, \.tile \.mwdue, \.tile \.stale \{ color: var\(--tc-danger\); \}/.test(IX) && /\.tile \.hvdue, \.tile \.mwdue, \.tile \.stale, \.tile \.hlbad \{ font-size: 0\.9375rem; \}/.test(IX));
-  t('公開するファイルに入っている（.gitignore）', /^!\/su-medwatch-badge\.js$/m.test(read('.gitignore')));
+  t('公開するファイルに入っている（.gitignore）', /^!\/su-medwatch-badge\.js$/m.test(read('.gitignore')) && /^!\/su-tile-badge\.js$/m.test(read('.gitignore')));
+  {
+    const tv = (/src="su-tile-badge\.js\?v=([^"]+)"/.exec(IX) || [])[1];
+    t('メニューが共通の作りを札の部品より前に読み、先読みの版もそろえる', !!tv && IX.indexOf('<link rel="preload" as="script" href="su-tile-badge.js?v=' + tv + '">') >= 0
+      && IX.indexOf('src="su-tile-badge.js') < IX.indexOf('src="su-patch-due-badge.js') && IX.indexOf('src="su-tile-badge.js') < IX.indexOf('src="su-medwatch-badge.js'));
+    const h = harness({ tb: false });
+    t('共通の作りが読めない時は札の部品を作らない（例外を外に出さない）', !h.ctx.SUMedWatchBadge);
+  }
 
   say('\n合格 ' + pass + ' / 不合格 ' + fail);
   process.exit(fail ? 1 : 0);

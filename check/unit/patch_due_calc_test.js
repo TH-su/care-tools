@@ -99,7 +99,7 @@ t('4g 形違いの名簿の行は使わない', D.plan(L, [{ id: 'r1' }, { id: '
 /* 5. 部品の守り */
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-const PM = strip(read('patch-marks.js')), BG = strip(read('su-patch-due-badge.js')), CALC = strip(read('patch-due-calc.js'));
+const PM = strip(read('patch-marks.js')), BG = strip(read('su-patch-due-badge.js')) + '\n' + strip(read('su-tile-badge.js')),   /* 札の作りは共通の部品（2026-12-16 共通化） */ CALC = strip(read('patch-due-calc.js'));
 for (const [nm, src] of [['patch-marks.js', PM], ['su-patch-due-badge.js', BG], ['patch-due-calc.js', CALC]]) {
   t('5a ' + nm + ' は端末に書かない', !/(localStorage|sessionStorage)\.(setItem|removeItem|clear)|indexedDB|document\.cookie/.test(src));
   t('5b ' + nm + ' は console に出さない・innerHTML を使わない', !/console\.|innerHTML|insertAdjacentHTML|outerHTML/.test(src));
@@ -108,7 +108,7 @@ t('5c 印の欄は Google へ読みに行かない（名簿の口の代わりの
   && !/script\.google|gasCall|fetch\(/.test(PM));
 t('5d 印は送信待ちを作らない（送れなければ知らせるだけ）', !/queue|pending|retry/i.test(PM.replace(/送れなかった/g, '')));
 t('5e 印の欄は口が無い時に欄ごと隠す', /PGRST202/.test(PM) && /box\.hidden = true/.test(PM));
-t('5f 札は人数の口だけを呼ぶ（一覧の口を呼ばない）', /rpc\('patch_due_count'\)/.test(BG) && !/patch_due_list|patch_mark_put/.test(BG));
+t('5f 札は人数の口だけを呼ぶ（一覧の口を呼ばない）', /rpc: 'patch_due_count',/.test(BG) && /fieldOk: true,/.test(BG) && /A\.client\(\)\.rpc\(o\.rpc\)/.test(BG) && !/patch_due_list|patch_mark_put/.test(BG));
 t('5g 印の欄は世代で遅れた答えを捨てる', (PM.match(/gen !== pmGen/g) || []).length >= 3);
 
 t('5h 確かめの通信の失敗は「ログインしていない」と分ける・確かめ全体を打ち切る', /st\.status === A\.STATUS\.ERROR\) return \{ ng: true \}/.test(PM) && /return timeout\(auth\(\)/.test(PM));

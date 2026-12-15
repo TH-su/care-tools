@@ -16,6 +16,7 @@ function t(name, ok, info) { if (ok) { pass++; say('  ✓ ' + name); } else { fa
 const tick = (n) => new Promise((r) => { let i = n || 6; const go = () => (--i <= 0 ? r() : setImmediate(go)); setImmediate(go); });
 
 const SRC = read('su-hvmed-badge.js');
+const TB = read('su-tile-badge.js');   /* 4つの札の共通の作り（2026-12-16 共通化） */
 
 /* 小さな偽の DOM（タイルの a と札の span だけ） */
 function fakeRoot() {
@@ -49,6 +50,7 @@ function harness(o) {
     client: () => ({ rpc: (name, args) => { calls.push({ rpc: name, args }); return Promise.resolve(o.res || { data: { ok: true, ver: 1, today: '2026-12-14', n: 2, wait: 5 } }); } })
   };
   vm.createContext(ctx);
+  vm.runInContext(TB, ctx);
   vm.runInContext(SRC, ctx);
   const root = fakeRoot();
   return { ctx, calls, root, store, badge: () => root.tiles[0].kids.filter((k) => k.className === 'hvdue').map((k) => k.textContent), other: () => root.tiles[1].kids.length };
@@ -107,9 +109,9 @@ function harness(o) {
   }
 
   say('■ 置き方');
-  const code = SRC.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  const code = (SRC + '\n' + TB).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   t('端末に保存しない・console を使わない・innerHTML を使わない', !/localStorage\.setItem|sessionStorage|indexedDB/.test(code) && !/console\./.test(code) && !/innerHTML/.test(code));
-  t('札は .due を付けない（札の付け直し・今日やることの帯に拾われない）', /s\.className = 'hvdue';/.test(SRC) && !/className = '[^']*\bdue\b/.test(SRC));
+  t('札は .due を付けない（札の付け直し・今日やることの帯に拾われない）', /cls: 'hvdue',/.test(SRC) && !/due: true/.test(SRC) && /s\.className = o\.due \? 'due ' \+ o\.cls : o\.cls;/.test(TB));
   const IX = read('index.html');
   const v = (/src="su-hvmed-badge\.js\?v=([^"]+)"/.exec(IX) || [])[1];
   t('メニューが部品を読み、先読みの版もそろえる', !!v && IX.indexOf('<link rel="preload" as="script" href="su-hvmed-badge.js?v=' + v + '">') >= 0);
