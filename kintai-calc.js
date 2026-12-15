@@ -325,6 +325,12 @@
     list.sort(function (a, b) { return a.at - b.at; });
     var pairs = [], open = null;
     for (i = 0; i < list.length; i++) {
+      /* 出勤が開いている時に同じ分の出勤と退勤が並んだら、退勤を先にする（訪問の続けての支援で「10:30 退勤・10:30 出勤」を出勤から並べると、前の組が閉じずに2つの組が消えていた・開いていない時は今までの順のまま・2026-12-15） */
+      if (open && list[i].kind === 'in') {
+        for (var j = i + 1; j < list.length && list[j].at === list[i].at; j++) {
+          if (list[j].kind === 'out') { var sw = list[j]; list.splice(j, 1); list.splice(i, 0, sw); break; }
+        }
+      }
       var q = list[i];
       var lastP = pairs.length ? pairs[pairs.length - 1] : null;
       if (q.kind === 'in') {

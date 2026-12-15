@@ -675,5 +675,17 @@ console.log('\n— 人ごとの休憩（本人の希望で長く取る人・2026
   t('夜勤の休憩は人ごとの休憩で変えない', dayOf(nm, 'sT01', YM + '-10').workMin === dayOf(nb, 'sT01', YM + '-10').workMin);
 }
 
+{ /* 同じ分の退勤と出勤（訪問の続けての支援）は退勤を先にして組む（2026-12-15） */
+  const d = YM + '-20';
+  const sm = month(sched({ 20: '9-17' }).rows, [P('sT01', 'in', d, '9:00'), P('sT01', 'in', d, '10:30'), P('sT01', 'out', d, '10:30'), P('sT01', 'out', d, '12:00'), P('sT01', 'in', d, '13:00'), P('sT01', 'out', d, '17:00')]);
+  const sd = dayOf(sm, 'sT01', d), fl = sd.blocks.reduce((a, b) => a.concat(b.flags), []);
+  t('同じ分の「退勤・出勤」は前の組を閉じてから次の組を始める（実働7h・打刻漏れなし）', sd.workMin === 420 && !fl.includes('missing_in') && !fl.includes('missing_out'), [sd.workMin, fl]);
+  /* 反証レビュー: 出勤が開いていない時の同じ分の「出勤・退勤」（押し間違えの打ち消し）は今までの順のまま */
+  const d2 = YM + '-21';
+  const um = month(sched({ 20: '9-17', 21: '9-17' }).rows, [P('sT01', 'in', d, '9:00'), P('sT01', 'out', d, '17:00'), P('sT01', 'in', d, '17:05'), P('sT01', 'out', d, '17:05'), P('sT01', 'in', d2, '9:00'), P('sT01', 'out', d2, '17:00')]);
+  const ufl = [d, d2].reduce((a, x) => a.concat(dayOf(um, 'sT01', x).blocks.reduce((b, k) => b.concat(k.flags), [])), []);
+  t('開いていない時の同じ分の「出勤・退勤」は退勤漏れにしない', !ufl.includes('missing_out') && !ufl.includes('missing_in'), ufl);
+}
+
 console.log(`\n${pass} 件合格 / ${fail} 件不合格`);
 process.exit(fail ? 1 : 0);
