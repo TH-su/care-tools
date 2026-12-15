@@ -26,12 +26,12 @@ jobs:
     timeout-minutes: 60   # 多くの画面の見た目を一度に変える PR（共通の型など）は、撮り直しの確かめで30分を超えるため（2026-11-02）
     steps:
       - name: リポジトリを取り出す
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Node を用意する
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
 
@@ -74,7 +74,7 @@ jobs:
 
       - name: 差分画像を成果物として残す
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: pixel-diff
           path: |
@@ -87,7 +87,7 @@ jobs:
       - name: 結果を PR にコメントする
         if: always()
         continue-on-error: true   # 別のアカウントから出た PR（fork）では書き込めないため、失敗しても止めない
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         env:
           ALLOW: ${{ steps.allow.outputs.allow }}
           CHANGED: ${{ steps.allow.outputs.changed }}

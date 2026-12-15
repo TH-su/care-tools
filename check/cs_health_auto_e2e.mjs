@@ -153,6 +153,23 @@ try {
     t('同じ日にもう一度メニューを開いても回さない（受け口へ送らない・フレームを開かない）', st.sent.length === n0 && (await frames(page)) === 0, st.sent.length - n0);
     t('開き直しても札は出たまま', /^接続の食い違い3系統/.test(await badge(page) || ''), await badge(page));
 
+    console.log('\n— 6. 札を押すと直し方の窓（2026-12-15）—');
+    await page.click('a.tile[href="connection-settings.html"] .due');
+    await page.waitForURL(/connection-settings\.html\?view=fix$/, { timeout: 15000 });
+    await page.waitForSelector('#csFixDlg[open]', { timeout: 15000 });
+    const fx = await page.evaluate(() => ({
+      items: Array.from(document.querySelectorAll('#csFixBody .cs-fix-list > li')).map((li) => li.textContent),
+      html: document.getElementById('csFixDlg').outerHTML,
+      modal: document.getElementById('csFixDlg').matches(':modal')
+    }));
+    t('札の1押しで接続設定を開き、窓が開く（食い違いの3系統）', fx.modal && fx.items.length === 3, fx.items.length);
+    t('系統ごとに種類・頼む先・直し方が出る', fx.items.every((x) => /食い違い：/.test(x) && /頼む先：(事務所で直せる|Claude に頼む|業者)/.test(x)) && fx.items.some((x) => /過去シフト分析/.test(x) && /版が違う/.test(x) && /Claude に頼む/.test(x)), fx.items);
+    t('窓に合言葉・URL・版の番号を出さない', fx.html.indexOf(TOK) < 0 && fx.html.indexOf('script.google.com') < 0 && !/2026-1[01]-\d\d\./.test(fx.html));
+    if (shotDir) await page.locator('#csFixDlg').screenshot({ path: path.join(shotDir, 'cs_fix_dialog.png') });
+    await page.click('#csFixClose');
+    t('［閉じる］で閉じる', await page.evaluate(() => !document.getElementById('csFixDlg').open));
+    t('画面の例外 0（窓）', st.errs.length === 0, st.errs);
+
     console.log('\n— 5. 7日分の一覧とボタンでの上書き —');
     await page.goto(srv.url + '/connection-settings.html', { waitUntil: 'load' });
     await page.waitForSelector('#csHealthRun', { state: 'visible', timeout: 15000 });
