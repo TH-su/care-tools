@@ -36,7 +36,7 @@ jobs:
       ok: ${{ steps.draw.outputs.ok }}
     steps:
       - name: リポジトリを取り出す（書く鍵は残さない）
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 

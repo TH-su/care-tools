@@ -28,7 +28,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: リポジトリを取り出す
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
