@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-ZP9kTlJJOtQNW1qXi1HMCHcMSpO9parWeeESm15QiPk='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-s8TXGnW3HHAH8NkktQQdP1JyoU/Fy4oCF1TMPODAXNE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
@@ -1195,7 +1195,7 @@ function mwSecHtml_(){
   var h='<section class="mw-sec" aria-labelledby="mw-sec-h"><h3 id="mw-sec-h">見る点の表（薬の見守り）</h3>'+
     '<p class="sub" style="color:var(--ink2)">定期薬を変えた日から3日目と7日目に、現場の端末の「見守り」の帯に出す見る点（'+esc(W.POINTS.join('・'))+'）を、薬の種類から決める表です。入居者の情報は入っていません。薬剤師が表の全部を確かめたら、下の「見る点の表をすべて確かめた」を押してください。</p>'+
     '<p class="al-line'+(base?'':' due')+'" role="status">'+(base?'':'⚠ ')+esc(line)+'</p>'+
-    '<ul class="al-list" aria-label="見る点の表（'+rows.length+'項目）">'+rows.map(function(r){
+    '<ul class="al-list" tabindex="0" aria-label="見る点の表（'+rows.length+'項目）">'+rows.map(function(r){
       return '<li><span class="al-k">'+esc(r.points)+'</span> '+esc(r.what)+'<br><span class="al-src">当たる薬：'+esc(r.names)+'</span><br><span class="al-src">'+esc(r.src)+'</span></li>'; }).join('')+'</ul>';
   if(mwRevSt==='ok'&&mwCan){
     h+='<fieldset class="al-by"><legend>確かめた人の役割（本人の申告）</legend>'+

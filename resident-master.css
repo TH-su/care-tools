@@ -660,7 +660,7 @@ input,select,textarea{font-family:inherit; font-size: 0.9375rem}
 .mwk-sub{margin:2px 0; color:var(--g7); font-size:.9375rem}
 .mwk-chg{margin:4px 0; padding-left:1.2em; font-size:.9375rem}
 .mwk-chg li{margin:2px 0; overflow-wrap:anywhere}
-.mwk-k{display:inline-block; padding:0 6px; border:1px solid var(--g7); border-radius:4px; font-weight:700; font-size:.85em}
+.mwk-k{display:inline-block; padding:0 6px; border:1px solid var(--g7); border-radius:4px; font-weight:700; font-size:1em}
 .mwk-pts{margin:4px 0; font-weight:700; font-size:.9375rem}
 .mwk-mark{margin:6px 0; padding:6px 8px; border:1px solid var(--g3); border-radius:6px; font-size:.9375rem}
 .mwk-mark.due{border-color:#a50e0e; color:#a50e0e; font-weight:700}
