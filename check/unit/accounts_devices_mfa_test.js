@@ -272,7 +272,8 @@ async function testMfa() {
 }
 
 /* ── 3. 招待の案内 ── */
-const INV_IDS = ['ok-invite', 'b-invite', 'invite-msg', 'invite-sheet', 'invite-url', 'invite-qr'];
+const INV_IDS = ['ok-invite', 'b-invite', 'invite-msg', 'invite-sheet', 'invite-url', 'invite-qr',
+  'b-day', 'day-role', 'day-sheet', 'day-role-name', 'day-qr-login', 'day-qr-start', 'day-qr-menu'];
 function runInvite(opt) {
   opt = opt || {};
   const { els, document } = mkDom(INV_IDS);
@@ -283,6 +284,8 @@ function runInvite(opt) {
   document.querySelectorAll = (sel) => (sel === '[data-inv-start]' ? starts : []);
   els['ok-invite'].hidden = true;
   els['invite-sheet'].hidden = true;
+  els['day-sheet'].hidden = true;
+  els['day-role'].value = opt.role || 'care';
   const prints = [];
   const listeners = {};
   const ctx = {
@@ -291,7 +294,9 @@ function runInvite(opt) {
     addEventListener(k, f) { (listeners[k] = listeners[k] || []).push(f); },
     print() {
       prints.push({ cls: document.documentElement.classList.contains('su-inv-print'), sheetHidden: els['invite-sheet'].hidden, url: els['invite-url'].textContent, qr: els['invite-qr'].children.length,
-        starts: starts.map((b) => [b.role, b.children.length ? b.children[0].url : ''] ) });
+        starts: starts.map((b) => [b.role, b.children.length ? b.children[0].url : ''] ),
+        day: { cls: document.documentElement.classList.contains('su-day-print'), hidden: els['day-sheet'].hidden, role: els['day-role-name'].textContent,
+          qr: ['day-qr-login', 'day-qr-start', 'day-qr-menu'].map((i) => (els[i].children[0] ? els[i].children[0].url : '')) } });
       (listeners.afterprint || []).forEach((f) => f({}));
     },
   };
@@ -331,6 +336,26 @@ async function testInvite() {
   r.els['b-invite'].click();
   await settle();
   t('部品を読み込めない時は刷らずに知らせ、もう一度押せる', r.prints.length === 0 && /部品を読み込めませんでした/.test(r.els['invite-msg'].textContent) && r.els['b-invite'].disabled === false, r.els['invite-msg'].textContent);
+  /* 最初の30分を通す日の紙（2026-12-15 本人指示） */
+  r = runInvite({ role: 'nurse' });
+  r.els['b-day'].click();
+  await settle();
+  const dp = r.prints[0] && r.prints[0].day;
+  t('通す日の紙: 押すと1回刷り、通す日の紙だけを出す（招待の案内の印は付けない）', r.prints.length === 1 && dp && dp.cls && dp.hidden === false && !r.prints[0].cls && r.prints[0].sheetHidden === true, r.prints);
+  t('通す日の紙: 選んだ役割1つの入口と、ログインの画面・メニューの QR だけ（? と # はほかに付けない）', dp && dp.role === '看護職' &&
+    JSON.stringify(dp.qr) === JSON.stringify(['https://example.invalid/care-tools/login.html', 'https://example.invalid/care-tools/help.html?start=nurse', 'https://example.invalid/care-tools/index.html']), dp);
+  t('通す日の紙: 刷り終えたら印を外し、紙を隠す', !r.document.documentElement.classList.contains('su-day-print') && r.els['day-sheet'].hidden === true, '');
+  r = runInvite({ role: 'bogus' });
+  r.els['b-day'].click();
+  await settle();
+  t('通す日の紙: 決まっていない役割では刷らない', r.prints.length === 0, r.prints);
+  {
+    const lg = read('login.html'), day = (/<section id="day-sheet"[\s\S]*?<\/section>/.exec(lg) || [''])[0];
+    t('通す日の紙: 初めは隠し、名前の欄（表）を持たず、招待の QR は紙に載せないと書く', /<section id="day-sheet" class="inv-sheet" hidden>/.test(day) && !/<table/.test(day) && !/お名前/.test(day) &&
+      /紙には載せていません/.test(day) && /data-su-print-head="name date"/.test(day), '');
+    t('通す日の紙: 終わったらメニューを開いて10秒ほどそのままにと書く', /メニューを開き、10秒ほどそのままに/.test(day), '');
+    t('通す日の紙の印刷の欄は招待の案内の欄（管理者だけ）の中にある', (() => { const a = lg.indexOf('<div id="ok-invite" hidden>'), b = lg.indexOf('id="b-day"'), c = lg.indexOf('id="ok-mfa-self"'); return a > 0 && b > a && c > b; })(), '');
+  }
   t('部品は押した時に初めて読む（同じサイトの3つ・版つき）', (() => { const src = read('login-invite.js'); return /'su-facility\.js\?v=[\d.-]+'/.test(src) && /'su-print\.js\?v=[\d.-]+'/.test(src) && /'su-qr\.js\?v=[\d.-]+'/.test(src); })(), '');
 }
 
@@ -378,9 +403,10 @@ function testFiles() {
   t('押した時に読む部品（3つの JS と su-print.css）の版が、ほかの画面の版と同じ', pairs.length === 5 && off.length === 0, { pairs, off });
   t('ふだんのログインでは紙の CSS（su-print.css・login-invite.css）を読まない（押した時に読む）',
     !/href="su-print\.css/.test(login) && !/href="login-invite\.css/.test(login), '');
-  t('紙の CSS: 名前つきのページで A4 縦・紙の箱は画面に出さない・名前は箱の id と inv- と su-inv-print だけ',
-    /@page inv \{ size: A4 portrait;/.test(css) && /@media screen \{ #invite-sheet \{ display: none !important; \} \}/.test(css)
-    && css.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((l) => /\{/.test(l) && !/^\s*@/.test(l)).every((l) => /#invite-sheet|su-inv-print/.test(l)), '');
+  /* 2026-12-15: 通す日の紙（箱 #day-sheet・印 su-day-print）を足したので、その箱の id と印も同じ扱いで受ける */
+  t('紙の CSS: 名前つきのページで A4 縦・紙の箱は画面に出さない・名前は箱の id（#invite-sheet・#day-sheet）と inv- と印（su-inv-print・su-day-print）だけ',
+    /@page inv \{ size: A4 portrait;/.test(css) && /@media screen \{ #invite-sheet, #day-sheet \{ display: none !important; \} \}/.test(css)
+    && css.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((l) => /\{/.test(l) && !/^\s*@/.test(l)).every((l) => /#invite-sheet|su-inv-print|#day-sheet|su-day-print/.test(l)), '');
 }
 
 (async () => {

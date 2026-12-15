@@ -23,3 +23,6 @@
 .hl-t tr.ok td:last-child { color: var(--ok); font-weight: 700; }
 .hl-t td .em { font-weight: 400; color: var(--ink, inherit); margin-top: 4px; }
 @media print { .hl { display: none !important; } }
+/* 通してもらう日の1行（2026-12-15・help-stats.js）。写しやすいよう全部を選べる形で、折り返して出す。空の時は出さない */
+.hfs-day-out { white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; font: inherit; font-size: 1rem; margin: 8px 0 0; padding: 10px 12px; border: 1px solid var(--line, #e3e3e3); border-radius: 6px; }
+.hfs-day-out:empty { display: none; }
