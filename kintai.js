@@ -1458,6 +1458,7 @@
     if ((b.note || '') !== (a.note || '')) parts.push(a.note ? 'メモ「' + a.note + '」' : 'メモを消した');
     var bm = b.day_mark || null, am = a.day_mark || null;
     if (bm !== am) parts.push(am === 'checked' ? '確認済みにした' : am === 'absent' ? '欠勤にした' : (bm === 'absent' ? '欠勤の印を外した' : '確認済みの印を外した'));
+    if ((b.hol_out === true) !== (a.hol_out === true)) parts.push(a.hol_out === true ? '法定外休日の勤務にした' : '法定外休日の勤務の印を外した');   /* 0220 */
     return parts.join('・') || '変えた所なし';
   }
   function editsHtml(list) {
@@ -2406,6 +2407,8 @@
       '<label><input type="radio" name="e-mark" value="checked"' + (mark === 'checked' ? ' checked' : '') + '> 確認済みにする（要確認から外す）</label>' +
       '<label><input type="radio" name="e-mark" value="absent"' + (mark === 'absent' ? ' checked' : '') + '> 欠勤にする（打刻なしを欠勤として数える）</label>' +
       '<label><input type="radio" name="e-mark" value=""' + (mark === '' ? ' checked' : '') + '> ' + (mark ? '印を外す' : '印なし') + '</label></div></fieldset>';
+    /* 0220（代表者の決定 2026-12-15）: 法定外休日の勤務の印。付けた日は数えた実働を全部時間外にし、週40時間・変形の総枠・所定日数に入れない（法定休日の日は法定休日が先） */
+    b += '<fieldset' + (lk ? ' disabled' : '') + '><legend>法定外休日</legend><div class="row"><label><input type="checkbox" id="e-holout"' + (dn && dn.hol_out === true ? ' checked' : '') + '> 法定外休日の勤務にする（この日の実働を全部時間外として数え、週40時間・所定の日数に入れない）</label></div></fieldset>';
     var em = dn && dn.early_ok ? 'all' : (dn && dn.early_from ? 'from' : (dn && dn.early_ng ? 'ng' : 'none')), om = dn && dn.overtime_ok ? 'all' : (dn && dn.ot_until ? 'until' : (dn && dn.ot_ng ? 'ng' : 'none'));   /* 0120: 認めないと決めた日は ng */
     var eft = dn && dn.early_from ? hm(dn.early_from) : (firstIn ? hm(firstIn.at) : ''), out = dn && dn.ot_until ? hm(dn.ot_until) : (lastOut ? hm(lastOut.at) : '');
     b += '<fieldset' + (lk ? ' disabled' : '') + '><legend>早出・残業の承認（この日）</legend>' +
@@ -2511,6 +2514,8 @@
       if (undec.length) { msg.textContent = undec.join('・') + 'が「まだ決めない」のままでは確認済みにできません。' + undec.join('・') + 'を「認める」か「認めない（理由を残す）」に決めてから保存してください。'; return; }
     }
     if (mark !== (dn.day_mark || null)) { patch.day_mark = mark; changed = true; }
+    var hoEl = $('e-holout'), ho = !!(hoEl && hoEl.checked);   /* 0220: 変えた時だけ送る */
+    if (hoEl && ho !== (dn.hol_out === true)) { patch.hol_out = ho; changed = true; }
     if (changed) ops.push({ f: 'kintai_day_put', a: { p_staff_id: ctx.sid, p_date: ctx.date, p_patch: patch, p_rev: ctx.rev, p_reason: reason } });
     if (!ops.length) { msg.textContent = '直す所がありません。'; return; }
     busy = true; msg.textContent = '保存しています…';
@@ -2594,7 +2599,7 @@
       /* 予定の無い日の勤務＝法定外休日の勤務の見込み（代表者の決定 2026-12-15「法定外休日はまず発生しないため、発生する場合はその旨確認できる状態とせよ」・文は仮置き）。
          その日の塊に予定のある塊が1つも無い時だけ出す（予定のある日に予定の外の打刻がある時は出さない・反証レビュー） */
       b += '<fieldset><legend>ほかの要確認</legend><p>' + flagTags(other, false) + '</p>' +
-        (other.indexOf('no_schedule') >= 0 && !d.blocks.some(function (x) { return x.sched; }) ? '<p class="help nosched-hol"><b>この日は予定（シフト）がありません。</b>休みの日に働いた日なら<b>法定外休日の勤務</b>で、実働は全部を残業として数えます（法定休日の勤務は別に数えます）。シフトの入れ漏れなら、シフト作成で直して予定を取り込み直してください。</p>' : '') + (miss ?
+        (other.indexOf('no_schedule') >= 0 && !d.blocks.some(function (x) { return x.sched; }) ? '<p class="help nosched-hol"><b>この日は予定（シフト）がありません。</b>休みの日に働いた日なら<b>法定外休日の勤務</b>です。「直す」で「法定外休日の勤務にする」に✔︎を付けると、実働を全部時間外として数えます（法定休日の勤務は別に数えます）。シフトの入れ漏れなら、シフト作成で直して予定を取り込み直してください。</p>' : '') + (miss ?
         '<p class="help">打刻が欠けているため、ここでは決められません。「打刻・欠勤を直す」で打刻を足すか、欠勤の印を付けてください。</p>' :
         '<div class="row" role="radiogroup" aria-label="ほかの要確認"><label><input type="radio" name="d-ck" value="ok"> 認める（このまま数える・確認済みにする）</label></div>' +
         '<p class="help">数え方を変える時は「打刻・欠勤を直す」で打刻を直してください。</p>') + '</fieldset>';

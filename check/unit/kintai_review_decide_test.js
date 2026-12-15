@@ -271,6 +271,14 @@ openDecide(0);`)(C, m, out);
     t('決める窓: 予定のある日に予定の外の打刻（予定の無い勤務の塊）があるだけの日には、法定外休日の文を出さない', bIn.length > 0 && /ほかの要確認/.test(bIn) && !/nosched-hol/.test(bIn), bIn.slice(0, 300));
   }
   const se0 = fnSrc('saveEdit');
+  /* 0220 法定外休日の勤務の印（代表者の決定 2026-12-15「印を作って freee と同じに」） */
+  {
+    const oe = fnSrc('openEdit'), ds = fnSrc('describe');
+    t('直す窓: 「法定外休日の勤務にする」の✔︎は日の行の hol_out が true の時だけ付き、締めた月分は押せない欄に入る',
+      /id="e-holout"' \+ \(dn && dn\.hol_out === true \? ' checked' : ''\)/.test(oe) && /'<fieldset' \+ \(lk \? ' disabled' : ''\) \+ '><legend>法定外休日<\/legend>/.test(oe));
+    t('直す窓: 印は変えた時だけ hol_out を送る', /if \(hoEl && ho !== \(dn\.hol_out === true\)\) \{ patch\.hol_out = ho; changed = true; \}/.test(se0));
+    t('直しの履歴: 印を付けた・外したを出す', /法定外休日の勤務にした/.test(ds) && /法定外休日の勤務の印を外した/.test(ds));
+  }
   t('直す窓: 早出・残業が「まだ決めない」のまま「確認済み」にはさせない（理由の無いまま締められる抜け道を閉じる）',
     /if \(mark === 'checked' && dn\.day_mark !== 'checked'\)/.test(se0) && /が「まだ決めない」のままでは確認済みにできません/.test(se0) && se0.indexOf("undec.length") < se0.indexOf("patch.day_mark = mark"));
   t('直す窓: 「この時刻から／まで」を選んだ日は認めない理由を外さない（「まだ決めない」「全部認める」の時だけ外す）', /else if \(\(em === 'none' \|\| em === 'all'\) && dn\.early_ng\)/.test(se0) && /else if \(\(om === 'none' \|\| om === 'all'\) && dn\.ot_ng\)/.test(se0));
