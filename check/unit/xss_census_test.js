@@ -196,6 +196,7 @@ const CENSUS = {
   "su-fam-order-badge.js": [],   // メニューの連絡の順番の札（2026-12-13）: 代入なし（textContent だけ）
   "su-hvmed-badge.js": [],   // メニューの受診の結果の薬の確定待ちの札（2026-12-14）: 代入なし（textContent だけ）
   "su-medwatch-badge.js": [],   // メニューの薬の見守りの「気になる」の札（2026-12-15）: 代入なし（textContent だけ）
+  "su-tile-badge.js": [],   // メニューの4つの札の共通の作り（2026-12-16）: 代入なし（textContent だけ）
   "su-medwatch-band.js": [],    // メニューの見守りの帯（2026-12-15）: 代入なし（createElement と textContent だけ・姓・見る点・申し送りの候補の文も textContent）
   "su-medwatch-sweep.js": [],   // 見る点を付ける処理（2026-12-15）: 画面に触らない
   "med-watch-calc.js": [],      // 見る点の表と純関数（2026-12-15）: 画面に触らない

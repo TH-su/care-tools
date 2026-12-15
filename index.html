@@ -51,14 +51,15 @@
 <link rel="preload" as="script" href="su-sync-stale.js?v=2026-10-26">
 <link rel="preload" as="script" href="su-health-calc.js?v=2026-12-07">
 <link rel="preload" as="script" href="su-health-badge.js?v=2026-11-14">
+<link rel="preload" as="script" href="su-tile-badge.js?v=2026-12-16">
 <link rel="preload" as="script" href="patch-due-calc.js?v=2026-12-12">
-<link rel="preload" as="script" href="su-patch-due-badge.js?v=2026-12-12">
+<link rel="preload" as="script" href="su-patch-due-badge.js?v=2026-12-16">
 <link rel="preload" as="script" href="fam-contact-calc.js?v=2026-12-13.2">
-<link rel="preload" as="script" href="su-fam-order-badge.js?v=2026-12-13.2">
-<link rel="preload" as="script" href="su-hvmed-badge.js?v=2026-12-14">
+<link rel="preload" as="script" href="su-fam-order-badge.js?v=2026-12-16">
+<link rel="preload" as="script" href="su-hvmed-badge.js?v=2026-12-16">
 <link rel="preload" as="script" href="med-watch-calc.js?v=2026-12-15">
 <link rel="preload" as="script" href="su-medwatch-band.js?v=2026-12-15">
-<link rel="preload" as="script" href="su-medwatch-badge.js?v=2026-12-15">
+<link rel="preload" as="script" href="su-medwatch-badge.js?v=2026-12-16">
 <link rel="preload" as="script" href="su-cs-health-auto.js?v=2026-12-13">
 <link rel="preload" as="script" href="su-device-role.js?v=2026-11-08">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
@@ -80,17 +81,19 @@
      失敗が5件以上か写し返しが2時間以上遅れた種類の画面のタイルに札を出す。現場端末では何も読まない・端末に残さない・読めなくてもメニューは動く -->
 <script src="su-health-calc.js?v=2026-12-07"></script>
 <script src="su-health-badge.js?v=2026-11-14"></script>
+<!-- タイルに数だけの札を1つ出す4つの札（貼り薬・連絡の順番・受診の薬・見守り）の共通の作り（2026-12-16）。読めない時は4つとも札を出さないだけ -->
+<script src="su-tile-badge.js?v=2026-12-16"></script>
 <!-- 貼り薬カレンダーの予定日を過ぎても印の無い方の人数の札（2026-12-12 本人指示・統合 0205 の patch_due_count・人数と日付だけ・現場の端末にも出す） -->
 <script src="patch-due-calc.js?v=2026-12-12"></script>
-<script src="su-patch-due-badge.js?v=2026-12-12"></script>
+<script src="su-patch-due-badge.js?v=2026-12-16"></script>
 <!-- 家族の連絡の順番の決まっていない方の人数の札（管理者だけ・人数と日付だけ・2026-12-13 本人指示） -->
 <script src="fam-contact-calc.js?v=2026-12-13.2"></script>
-<script src="su-fam-order-badge.js?v=2026-12-13.2"></script>
-<script src="su-hvmed-badge.js?v=2026-12-14"></script>
+<script src="su-fam-order-badge.js?v=2026-12-16"></script>
+<script src="su-hvmed-badge.js?v=2026-12-16"></script>
 <!-- 薬の見守り（2026-12-15 本人指示）: 見る点の表と純関数・現場の端末の「見守り」の帯（姓だけ・画面だけ）・入居者マスタのタイルの「気になる」の札（看護職・薬剤師・管理者だけ・数は共通 DB が決める） -->
 <script src="med-watch-calc.js?v=2026-12-15"></script>
 <script src="su-medwatch-band.js?v=2026-12-15"></script>
-<script src="su-medwatch-badge.js?v=2026-12-15"></script>
+<script src="su-medwatch-badge.js?v=2026-12-16"></script>
 <!-- 接続設定の「接続を確かめる」を、事務所の端末でその日最初にメニューを開いた時に1回だけ、接続設定を隠したフレームで開いて回す（2026-12-13 本人指示）。
      この部品は通信せず端末にも書かない（確かめと控え cs_health_log は接続設定の画面が行う）。読めなくてもメニューは動く -->
 <script src="su-cs-health-auto.js?v=2026-12-13"></script>

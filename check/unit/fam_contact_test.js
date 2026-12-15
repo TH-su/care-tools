@@ -137,10 +137,11 @@ function harness(opt) {
   t('「家族への連絡」は保存する項目（400字まで）', HC.toSave({ family_contact: '1番 長女 架空 丙' }).family_contact === '1番 長女 架空 丙'
     && HC.checkVisit({ resident_id: 'R1', family_contact: 'あ'.repeat(401) }).some((e) => /家族への連絡/.test(e)));
   t('手紙の紙には「家族への連絡」を出さない', !/架空 丙/.test(HC.letterHtml(Object.assign(HC.blankVisit({ id: 'R1', name: '架空 甲' }, '2026-12-13'), { family_contact: '1番 長女 架空 丙' }), {}, '')));
-  const IX = read('index.html'), FB = read('su-fam-order-badge.js');
+  const IX = read('index.html'), FB = read('su-fam-order-badge.js'), TB = read('su-tile-badge.js');
   t('メニューが札の部品を読む', /su-fam-order-badge\.js/.test(IX) && /SUFamOrderBadge\.start\(main\)/.test(IX) && /foApply\(\);/.test(IX));
-  t('札は管理者だけ・人数だけの口・現場の端末では読まない', /st\.role === 'admin'/.test(FB) && /rpc\('res_fam_order_count'\)/.test(FB) && /su_device_role'\) === 'field'/.test(FB)
-    && !/localStorage\.setItem|sessionStorage/.test(FB));
+  t('札は管理者だけ・人数だけの口・現場の端末では読まない', /roles: \['admin'\],/.test(FB) && /rpc: 'res_fam_order_count',/.test(FB) && !/fieldOk/.test(FB)
+    && /roles\.indexOf\(st\.role\) >= 0/.test(TB) && /su_device_role'\) === 'field'/.test(TB) && /function blocked\(\) \{ return !o\.fieldOk && isField\(\); \}/.test(TB)
+    && !/localStorage\.setItem|sessionStorage/.test(FB + TB));
   const G = read('genogram.html');
   t('家族構成図の人の欄に3つの欄（図には保存しない）', /id="pCtOrder"/.test(G) && /id="pCtMethod"/.test(G) && /id="pCtTime"/.test(G) && /fam-contact-calc\.js/.test(G));
   t('家族構成図は連絡の3つをメモリ（contacts）だけに持ち、図の人に書かない', !/n\.contact(Order|Time|Method)\s*=/.test(read('geno-fam.js')));
@@ -174,8 +175,34 @@ function harness(opt) {
     t('家族構成図からの反映は、順番が重なる時に書く前に止める', /FamContactCalc\.check\(keep\)[\s\S]{0,80}if \(fcErr\.length\) throw/.test(RG) && RG.indexOf('FamContactCalc.check(keep)') < RG.indexOf("action: 'savePartial'"));
     const IX = read('index.html');
     const FB2 = read('su-fam-order-badge.js');
-    t('連絡の順番の札は .due を付けない（札の付け直しで外されず、今日やることの帯に拾われない）', /s\.className = 'fodue';/.test(FB2) && !/className = '[^']*\bdue\b/.test(FB2));
+    t('連絡の順番の札は .due を付けない（札の付け直しで外されず、今日やることの帯に拾われない）', /cls: 'fodue',/.test(FB2) && !/due: true/.test(FB2) && /s\.className = o\.due \? 'due ' \+ o\.cls : o\.cls;/.test(read('su-tile-badge.js')));
     t('連絡の順番の札は .due と同じ見た目', /\.tile \.fodue \{ font-size: 0\.6875rem; color: var\(--due-tx\)/.test(IX) && /\.tile \.due:not\(\.legal\), \.tile \.fodue,/.test(IX));
+  }
+  /* 札の作りを共通の部品（su-tile-badge.js）へ移した後も、管理者だけが聞き、現場の端末では聞かないことを動かして確かめる（2026-12-16） */
+  say('■ 連絡の順番の札の動き');
+  for (const [name, o, want] of [['管理者', { role: 'admin' }, true], ['事務所のアカウント', { role: 'office' }, false],
+    ['現場の端末の管理者', { role: 'admin', field: true }, false], ['ログインしていない端末', { role: 'admin', login: false }, false]]) {
+    const calls = [], kids = [];
+    const tile = { getAttribute: (k) => (k === 'href' ? 'resident-master.html' : null), appendChild: (c) => kids.push(c) };
+    const root = { querySelectorAll: (sel) => (sel === 'a.tile' ? [tile] : []) };
+    const ctx = {
+      setTimeout: () => 0, Date, Promise,
+      localStorage: { getItem: (k) => (k === 'su_device_role' && o.field ? 'field' : null) },
+      document: { readyState: 'complete', createElement: () => ({ className: '', textContent: '' }), addEventListener() {} },
+      addEventListener() {}
+    };
+    ctx.window = ctx;
+    ctx.SUMenu = { hasLogin: () => o.login !== false, loadAuth: () => Promise.resolve() };
+    ctx.SUAuth = { STATUS: { OK: 'ok' }, check: () => Promise.resolve({ status: 'ok', role: o.role }),
+      client: () => ({ rpc: (nm) => { calls.push(nm); return Promise.resolve({ data: { ok: true, ver: 1, today: '2026-12-16', total: 5, none: 2, nofam: 1 } }); } }) };
+    vm.createContext(ctx);
+    vm.runInContext(read('fam-contact-calc.js'), ctx);
+    vm.runInContext(read('su-tile-badge.js'), ctx);
+    vm.runInContext(read('su-fam-order-badge.js'), ctx);
+    ctx.SUFamOrderBadge.start(root); await tick(8);
+    const ok = want ? calls.join() === 'res_fam_order_count' && kids.length === 1 && kids[0].className === 'fodue' && /2人/.test(kids[0].textContent)
+      : calls.length === 0 && kids.length === 0;
+    t(name + (want ? ': 人数だけの口を1回聞き、.due の無い札を1枚出す' : ': 聞かない・出さない'), ok, { calls, kids });
   }
   say('\n合格 ' + pass + ' / 不合格 ' + fail);
   process.exit(fail ? 1 : 0);
