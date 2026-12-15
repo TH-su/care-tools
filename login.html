@@ -15,7 +15,7 @@
 <link rel="preload" as="script" href="supabase-js-2.112.4.js">
 <link rel="preload" as="script" href="su-auth.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-mfa-self.js?v=2026-12-08">
-<link rel="preload" as="script" href="login-invite.js?v=2026-12-13">
+<link rel="preload" as="script" href="login-invite.js?v=2026-12-15">
 <link rel="preload" as="script" href="login.js?v=2026-12-12">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <!-- /su-preload -->
@@ -159,6 +159,11 @@
       <p class="muted mt">新しい職員に渡す、ログインの始め方の案内（A4 縦1枚）を印刷できます。氏名・メールは印刷せず、本人が手で書く欄にしてあります。</p>
       <div class="acts"><button type="button" class="btn" id="b-invite">新しい職員への招待の案内を印刷</button></div>
       <div id="invite-msg" class="msg" role="status" aria-live="polite"></div>
+      <!-- 最初の30分を1人で通してもらう日の紙（2026-12-15 本人指示・文は仮置き）。選んだ役割の入口の QR だけを載せる。招待の QR は10分で切れるので紙に載せない -->
+      <p class="muted mt">次に入る職員に、最初の30分を1人で通してもらう日の朝に渡す紙（A4 縦1枚）も印刷できます。選んだ役割の「最初の30分」の入口と、ログイン・メニューの QR だけを載せます（名前の欄はありません）。</p>
+      <div class="acts"><label for="day-role">役割</label>
+        <select id="day-role"><option value="care">介護職</option><option value="nurse">看護職</option><option value="office">事務所</option><option value="admin">管理者</option></select>
+        <button type="button" class="btn" id="b-day">最初の30分を通す日の紙を印刷</button></div>
     </div>
     <!-- 管理者（2段階認証を済ませた時）: 予備の認証アプリの登録となくした手段を外す（2026-12-08 本人指示・su-mfa-self.js） -->
     <div id="ok-mfa-self" class="mt" hidden></div>
@@ -237,13 +242,44 @@
   <p>分からない時は、管理者に聞いてください。</p>
 </section>
 
+<!-- 最初の30分を通す日の紙（印刷の時だけ出す・中身は login-invite.js が開く時に入れる・2026-12-15 本人指示・文は仮置き） -->
+<section id="day-sheet" class="inv-sheet" hidden>
+  <h1 class="inv-h su-print-head-host">「最初の30分」を1人で通す日の案内<span class="su-print-head su-print-head-abs" data-su-print-head="name date"></span></h1>
+  <p>今日は、ご自分のスマートフォンで、介護ツールの「最初の30分で覚える5つ」を1人で通してもらいます。30分を目安に、上から順に進めてください。事務所の人は横で見ません。QR はどれもスマートフォンのカメラで読んでください（ホーム画面に置いたアプリからは開かないでください）。</p>
+  <h2>1. ログインする</h2>
+  <div class="inv-open">
+    <div>
+      <p>現場の方は、管理者が画面に出す「招待の QR」をカメラで読みます（10分で切れるので、この紙には載せていません）。</p>
+      <p>事務所・管理者の方は、右の QR でログインの画面を開き、「Google でログイン」を押します。</p>
+    </div>
+    <div class="inv-qr" id="day-qr-login"></div>
+  </div>
+  <h2>2. 最初の30分を開く（<span id="day-role-name"></span>）</h2>
+  <div class="inv-open">
+    <div>
+      <p>ログインできたら、右の QR を読みます。1から5まで、「次へ」で進んでください。</p>
+      <p>分からない所では、その手順の「ここで分からなかった」を押してから、次へ進んでください。</p>
+    </div>
+    <div class="inv-qr day-qr-big" id="day-qr-start"></div>
+  </div>
+  <h2>3. 終わったらメニューを開く</h2>
+  <div class="inv-open">
+    <div>
+      <p>5まで見終わったら、右の QR でメニューを開き、10秒ほどそのままにしてください（押した数が送られます）。</p>
+      <p>それから、管理者に「終わりました」と伝えてください。</p>
+    </div>
+    <div class="inv-qr" id="day-qr-menu"></div>
+  </div>
+  <p class="day-note">名前は記録しません。数えるのは、役割・手順の番号・端末の種類・押した回数と、かかった時間の目安だけです。</p>
+</section>
+
 <p class="foot">この画面は氏名や記録を表示しません。ここでのログインは、同じ端末の記録アプリ（care-log）と共通です。</p>
 
 <script src="su-errors.js?v=2026-11-21"></script>
 <script src="supabase-js-2.112.4.js"></script>
 <script src="su-auth.js?v=2026-11-21"></script>
 <script src="su-mfa-self.js?v=2026-12-08"></script>
-<script src="login-invite.js?v=2026-12-13"></script>
+<script src="login-invite.js?v=2026-12-15"></script>
 <script src="login.js?v=2026-12-12"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>
 </body>

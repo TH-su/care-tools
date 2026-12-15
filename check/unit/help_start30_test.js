@@ -85,7 +85,8 @@ for (const r of ROLES) {
 t('役割のボタンは hidden の時に必ず隠れる（.fs-rb の display に負けない）', /\.fs-rb\[hidden\] \{ display: none; \}/.test(H));
 t('介護職・看護職の1番目は、名前のある現場のアカウントの帯の文（○○でログイン中（現場））も書く', (box.match(/「（名前）でログイン中（現場）」/g) || []).length === 2 && /n \+ 'でログイン中（' \+ ROLE_JA\[role\] \+ '）'/.test(read('su-menu.js')));
 t('看護職の貼り薬カレンダーの手順は、現場のスマホの手入力（入居者名）で書く（名簿から選ぶとは書かない）', /「入居者名」に名前を手で入れて/.test(box) && !/入居者・「開始日」/.test(box) && /<label for="nm">入居者名/.test(read('patch-calendar.html')));
-t('最後まで見た回数と「ここで分からなかった」の回数だけを数えると頁に書いてある', /最後まで見た回数と、「ここで分からなかった」を押した回数を数えます/.test(box) && /名前や端末の中身は数えません/.test(box));
+/* 2026-12-15: かかった時間の区切りも数えるようにしたので、頁の説明もそれを書く（反証レビュー） */
+t('最後まで見た回数・かかった時間の区切り・「ここで分からなかった」の回数だけを数えると頁に書いてある', /最後まで見た回数と、最後まで見るのにかかった時間の目安（10分ごとの区切り）と、「ここで分からなかった」を押した回数を数えます/.test(box) && /名前・端末の中身・始めた時刻は数えません/.test(box));
 t('部品が動かない時は前へ・次へを出さない（.fs-on の時だけ）', /\.fs-nav \{ display: none; \}/.test(H) && /\.fs-on \.fs-nav \{ display: flex;/.test(H));
 t('印刷では役割のボタン・前へ次へ・絵を出さず、隠した手順も全部出す', /@media print \{ \.fs-roles, \.fs-nav, \.fs-fig, \.fs-end \{ display: none !important; \} \.fs-role\[hidden\], \.fs-steps > li\[hidden\] \{ display: block !important; \}/.test(H));
 
@@ -171,7 +172,9 @@ t('4番目まででは数えない', p.visible('care') === 4 && !p.ls.su_help_q)
 p.els['fs-next-care'].click();
 t('次へで5番目へ進むと1回数える（印 s30-care）', p.visible('care') === 5 && sumS30(p.ls, 'care') === 1, p.ls.su_help_q);
 t('5番目では次へを隠し、「おわり」の文を出す', p.els['fs-next-care'].hidden === true && p.els['fs-end-care'].hidden === false && p.els['fs-pos-care'].textContent === '5 / 5');
-t('控えに足すのは「日|hit|s30-care」と回数だけ', Object.keys(qOf(p.ls)).every((k) => /^\d{4}-\d{2}-\d{2}\|hit\|s30-care$/.test(k)) && Object.values(qOf(p.ls)).every((n) => n === 1));
+/* 2026-12-15 本人指示: 最後まで見た時に、かかった時間の区切り（s30m-<役割>-<区切り>）も1回足すようにしたので、その印も受ける */
+t('控えに足すのは「日|hit|s30-care」と「日|hit|s30m-care-<区切り>」と回数だけ（時刻は持たない）', Object.keys(qOf(p.ls)).every((k) => /^\d{4}-\d{2}-\d{2}\|hit\|(s30-care|s30m-care-(u10|u20|u30|u45|u60|o60))$/.test(k)) &&
+  Object.keys(qOf(p.ls)).filter((k) => /\|s30m-/.test(k)).length === 1 && Object.values(qOf(p.ls)).every((n) => n === 1), qOf(p.ls));
 p.els['fs-prev-care'].click(); p.els['fs-next-care'].click();
 t('同じ頁で戻ってもう一度5番目へ進んでも、二度は数えない', sumS30(p.ls, 'care') === 1);
 t('今いる役割と番号を控える（役割:番号だけ）', p.ls.su_help_start === 'care:5');
@@ -182,6 +185,15 @@ p = page('?start=care', kept, 'reload');
 t('再読み込み（同じ住所）で5番目に戻り、数え直さない', p.visible('care') === 5 && sumS30(p.ls, 'care') === 1);
 p.els['fs-prev-care'].click(); p.els['fs-next-care'].click();
 t('戻した位置から1つ戻して進んでも、1〜5を全部見ていないので数えない', sumS30(p.ls, 'care') === 1);
+{ /* 反証レビュー 2026-12-15: 途中で再読み込みした後に前へで1まで戻って5まで進んだ時は、最後まで見たとは数えても、時間は測り直さない（短く出さない） */
+  const q0 = page('?start=care', { su_help_start: 'care:3' }, 'reload');
+  q0.els['fs-prev-care'].click(); q0.els['fs-prev-care'].click();
+  for (let i = 0; i < 4; i++) q0.els['fs-next-care'].click();
+  t('再読み込みの後に前へで1へ戻った時は時間を測らない（s30-care は数えても s30m- は足さない）', sumS30(q0.ls, 'care') === 1 && !Object.keys(qOf(q0.ls)).some((k) => /\|s30m-/.test(k)), qOf(q0.ls));
+  const q1 = page('', {}, 'navigate');
+  q1.els['fs-b-office'].click(); for (let i = 0; i < 4; i++) q1.els['fs-next-office'].click();
+  t('役割のボタンから1〜5を見た時は時間の区切りを1回足す', Object.keys(qOf(q1.ls)).filter((k) => /\|hit\|s30m-office-u10$/.test(k)).length === 1, qOf(q1.ls));
+}
 p = page('', { su_help_start: 'nurse:5' }, 'reload');
 t('住所の無い時の再読み込みは控えの役割と番号に戻す（数えない）', p.visible('nurse') === 5 && !p.ls.su_help_q);
 p = page('', { su_help_start: 'nurse:3' }, 'back_forward');
@@ -215,7 +227,17 @@ const v = ctxS.window.HelpStats.shape({ ok: true, days: 30, from: '2026-11-10', 
 t('s30- の回数は探した回数に混ぜない（見つかった4・見つからなかった1・割合20%）', v && v.hitN === 4 && v.miss === 1 && v.all === 5 && v.missRate === 20 && v.hits.length === 1, v && { hitN: v.hitN, all: v.all, hits: v.hits.length });
 t('役割ごとの表に出す（0回の役割も出す・知らない s30- の印は出さない）', v && JSON.stringify(v.first) === JSON.stringify([{ role: '介護職', n: 3 }, { role: '看護職', n: 0 }, { role: '事務所', n: 0 }, { role: '管理者', n: 2 }]) && v.firstN === 5, v && v.first);
 t('表を描く: 読めた時の描き方（render）から役割ごとの表（renderFirst）を呼び、見出しに合わせた回数を出す', /function render\([\s\S]*?renderFirst\(v\);/.test(read('help-stats.js')) && /合わせて ' \+ v\.firstN \+ '回）'/.test(read('help-stats.js')) && /x\.n \+ '回'/.test(read('help-stats.js')));
-t('写しの見比べの画面は新しい版の help-stats.js を読み、説明に最後まで見た回数を書く', /help-stats\.js\?v=2026-12-09\.2/.test(read('shadow-check.html')) && /最初の30分で覚える5つ」を最後まで見た回数/.test(read('shadow-check.html')));
+{ /* かかった時間（2026-12-15 本人指示）: s30m- は探した回数に混ぜず、役割×区切りの表にする */
+  { const b = {}; vm.runInNewContext(read('help-start.js'), b); ctxS.window.HelpStart = b.HelpStart; }
+  const vt = ctxS.window.HelpStats.shape({ ok: true, days: 7, from: '2026-12-09', to: '2026-12-15', rows: [
+    { kind: 'hit', topic: 'save', n: 4 }, { kind: 'hit', topic: 's30m-care-u30', n: 2 }, { kind: 'hit', topic: 's30m-nurse-o60', n: 1 }] });
+  t('かかった時間の印は探した回数に混ぜない', vt && vt.hitN === 4 && vt.hits.length === 1, vt && { hitN: vt.hitN, hits: vt.hits });
+  t('かかった時間を役割×区切りの表に出す（描き方から呼ぶ）', vt && vt.time && vt.time.care.u30 === 2 && vt.time.nurse.o60 === 1 && /renderStuck\(v\);\s*renderTime\(v\);/.test(read('help-stats.js')), vt && vt.time);
+  const sc = read('shadow-check.html');
+  t('写しの見比べに通してもらう日の1行のボタン（始める前・終わった後）と出す所がある（終わった後は初めは押せない）', /id="b-hfs-day0"/.test(sc) && /<button type="button" class="btn" id="b-hfs-day1" disabled>/.test(sc) && /id="hfs-day-out"/.test(sc));
+  t('始める前の数は画面のメモリだけに控える（端末に残さない）', !/localStorage|sessionStorage/.test(read('help-stats.js')));
+}
+t('写しの見比べの画面は新しい版の help-stats.js を読み、説明に最後まで見た回数を書く', /help-stats\.js\?v=2026-12-15/.test(read('shadow-check.html')) && /最初の30分で覚える5つ」を最後まで見た回数/.test(read('shadow-check.html')));
 
 console.log('\n— E. 読み込みと公開 —');
 const iCalc = H.indexOf('<script src="help-find-calc.js'), iMe = H.indexOf('<script src="help-start.js');
