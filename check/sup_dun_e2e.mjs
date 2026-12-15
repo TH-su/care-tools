@@ -147,6 +147,20 @@ try {
     t('6-2 閉じると文を消す', await p.evaluate(() => document.getElementById('payDun').hidden && document.getElementById('payDun1').value === '' && document.getElementById('payDun2').value === ''));
     await p.evaluate(() => Array.from(document.querySelectorAll('#payOverBody button')).find((b) => b.textContent === '連絡の下書き').click());
     t('2-7 開き直すと2回目は1回目の日を書き、2回目を選んだ形で始まる', await p.evaluate(() => /12月15日にもご連絡さしあげました/.test(document.getElementById('payDun2').value) && document.getElementById('payDunK2').checked));
+    /* 予定日を先へ直して読み直すと: 欄は開いたまま・題と文は新しい予定日・送らない知らせ */
+    await p.evaluate(() => { window.__db.pay['2026-11|901'] = { due: '2026-12-25', paid: null, method: null, amount: null, src: 'hand' }; });
+    await p.click('#payLoad');
+    await p.waitForFunction(() => ST.payListMode === 'ok' && ST.dunMode === 'ok' && /12\/25/.test(document.getElementById('payDunTtl').textContent), null, { timeout: 5000 });
+    const w = await p.evaluate(() => ({ open: !document.getElementById('payDun').hidden, note: document.getElementById('payDunPaid').textContent, d1: document.getElementById('payDun1').value }));
+    t('2-8 予定日を先へ直すと、送らないでくださいの知らせが出る', w.open && /予定日はまだ先です/.test(w.note), w.note);
+    t('2-9 直していない1回目は新しい予定日で作り直す', /12月25日/.test(w.d1) && !/12月10日/.test(w.d1), w.d1.slice(0, 120));
+    /* 1回目を直してから予定日を戻すと: 直した文は残し、作り直していないことを知らせる */
+    await p.evaluate(() => { const t = document.getElementById('payDun1'); t.value = t.value + '（直した）'; window.__db.pay['2026-11|901'] = { due: '2026-12-10', paid: null, method: null, amount: null, src: 'hand' }; });
+    await p.click('#payLoad');
+    await p.waitForFunction(() => ST.payListMode === 'ok' && ST.dunMode === 'ok' && /12\/10/.test(document.getElementById('payDunTtl').textContent), null, { timeout: 5000 });
+    const w2 = await p.evaluate(() => ({ hidden: document.getElementById('payDunPaid').hidden, miss: document.getElementById('payDunMiss').textContent, d1: document.getElementById('payDun1').value }));
+    t('2-10 直した1回目は残し、作り直していないことを知らせる', /（直した）$/.test(w2.d1) && /12月25日/.test(w2.d1) && /直した1回目の文は/.test(w2.miss), w2.miss);
+    t('2-11 予定日を過ぎた未入金に戻ると、送らない知らせは消える', w2.hidden);
     /* 901 の入金を確かめて読み直す */
     await p.evaluate(() => { window.__db.pay['2026-11|901'] = { due: '2026-12-10', paid: '2026-12-15', method: 'transfer', amount: 3000, src: 'hand' }; });
     await p.click('#payLoad');

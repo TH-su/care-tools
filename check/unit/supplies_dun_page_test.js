@@ -73,8 +73,14 @@ t('月ごとの表を読み込む時に使った日も読む', /dunLoad\(from, t
 t('読み込んだ期間に無くなった請求書の下書きは閉じる（入金を確かめた後は開いたまま）', /var inv = dunFindInv\(O\.ym, O\.rid\);\n  if \(!inv\) \{ dunClose\(\); return; \}/.test(sec) && /id="payDunPaid"/.test(src));
 t('結果の文は、その請求書の窓がまだ開いている時だけ出す', /function dunStateFor\(key, kind, title, detail\) \{\n  if \(ST\.dunOpen && dunKey\(ST\.dunOpen\) === key\)/.test(sec));
 t('記録・取り消しの失敗は読み込みと別の文', /var DUN_SAVE_ERR = '記録できませんでした。/.test(sec) && !/DUN_NOTE\[md\] \|\| DUN_NOTE\.err\)\);\n  \}\)\.then/.test(sec));
-t('人が直した下書きの文は作り直しで上書きしない', /var edited1 = !force && t1\.value !== O\.base1/.test(sec) && /if \(!edited1\) t1\.value = O\.base1;/.test(sec));
+t('人が直した下書きの文は作り直しで上書きしない', /var edited1 = !force && t1\.value !== O\.base1/.test(sec) && /if \(!edited1\) \{ t1\.value = n1; O\.stale1 = false; \}/.test(sec));
 t('施設情報に無い項目は欄で知らせ、読めたら入れ直す', /id="payDunMiss"/.test(src) && /miss\.push\('振込先'\)/.test(sec) && /dunRender\(\);\s+\/\* 開いている下書きの振込先/.test(src));
+t('予定日を過ぎた未入金でなくなった時（入金済み・一部・予定日が先・予定日なし）は送らない知らせを出す', /var stt = PCALC\(\) \? PCALC\(\)\.status\(inv, SPL\(\)\.today\(\)\) : 'over';/.test(sec) && ['paid:', 'part:', 'wait:', 'nodue:'].every((k) => sec.includes(k)));
+t('予定日・請求額は今の記録から取り直す', /if \(inv\.pay && inv\.pay\.due\) O\.due = inv\.pay\.due;\n  O\.billed = inv\.billed;/.test(sec));
+t('直した文の元が変わったら知らせる', /if \(edited1 && n1 !== O\.base1\) O\.stale1 = true;/.test(sec) && /で作り直していません。送る前に文を確かめてください。/.test(sec));
+t('施設情報が読めなかった時は「読み込み中」と出さない', /ST\.dunFacDone \? '⚠ 施設情報を読めなかったため/.test(sec) && /SUFacility\.onReady\(function \(\) \{\n    ST\.dunFacDone = true;/.test(src));
+t('取り消しの失敗は「取り消せませんでした」の文', /var DUN_VOID_ERR = '取り消せませんでした。/.test(sec) && /md === 'err' \? DUN_VOID_ERR/.test(sec));
+t('送っている間に押した記録・取り消しは黙って捨てない', (sec.match(/DUN_BUSY\)/g) || []).length === 2);
 t('下書きの欄は自動入力・綴りの確かめをしない', /<textarea id="payDun1" rows="9" autocomplete="off" spellcheck="false">/.test(src) && /<textarea id="payDun2" rows="9" autocomplete="off" spellcheck="false">/.test(src));
 t('月ごとの表が読めなかった時は下書きを閉じる', /ST\.payListMode = md; ST\.payList = null;\n    dunClose\(\);/.test(src));
 

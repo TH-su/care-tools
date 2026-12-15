@@ -3,7 +3,7 @@
 <head>
 <meta name="robots" content="noindex,nofollow">
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Tj3K1LV9DircQ5wSTgJMoWtw2NsL5inISwtcydGpLcE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-h5fiK2hrv4//6ST3AtTg1YKzI6dcibT84EMfd6QSf7c='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
@@ -971,7 +971,7 @@ body.staff .adm{display:none !important}
           <tfoot id="payMonthsFoot"></tfoot>
         </table>
       </div>
-      <p class="muted mt2" id="payRateNote">期日内の入金＝入金の予定日を過ぎたか入金を確かめた請求書のうち、予定日までに全額の入金を確かめた通数の割合です（予定日の無い請求書と、予定日がまだ先で全額の入金を確かめていない請求書は数えません）。
+      <p class="muted mt2" id="payRateNote">期日内の入金＝入金の予定日を過ぎたか全額の入金を確かめた請求書のうち、予定日までに全額の入金を確かめた通数の割合です（予定日の無い請求書と、予定日がまだ先で全額の入金を確かめていない請求書は数えません）。
         連絡の後の入金＝お支払いのご連絡の下書きを使った請求書のうち、最初に使った日から後に全額の入金を確かめた通数の割合です。</p>
       <p class="muted" id="payDunModeNote" hidden></p>
       <p class="swarn mt2" id="payOrphan" hidden></p>
@@ -1649,6 +1649,7 @@ var ST = {
   dunRows: null,           /* お支払いのご連絡の下書きを使った日（sup-dun-calc.js の normList・月ごとの表と同じ期間・2026-12-15） */
   dunMode: 'off',          /* ok・loading・login・nofn・denied・err・off */
   dunOpen: null,           /* 開いている下書きの請求書 {ym, rid, name, billed, due, base1, base2, kindTouched}（文はメモリと画面の中だけ） */
+  dunFacDone: false,       /* 施設情報の読み込みが終わったか（読めた・読めなかったどちらも） */
   dunGen: 0,               /* 使った日の読み込みの連番（最後に出した答えだけを使う） */
   billNotesCap: null,
   billNotesOk: true,       /* false＝サーバーがメモを読めていない（notes タブが無い等）*/
@@ -4800,6 +4801,8 @@ var DUN_NOTE = {
 };
 /* 記録・取り消しの失敗は読み込みと別の文（反証レビュー指摘6） */
 var DUN_SAVE_ERR = '記録できませんでした。通信を確かめ、もう一度押してください。';
+var DUN_VOID_ERR = '取り消せませんでした。通信を確かめ、もう一度押してください。';
+var DUN_BUSY = '前の記録・取り消しを送っています。終わってから、もう一度押してください。';
 var DUN_BAD = {
   badon: ['使った日を確かめてください', '2020年1月1日から明日までの日付をカレンダーから選んでください。'],
   badkind: ['使った下書きを選んでください', '1回目か2回目を選んでください。'],
@@ -4859,30 +4862,36 @@ function dunFill(force) {
   var g = DB[dunKey(O)];
   var f = dunFacility();
   var o = { name: O.name, ym: O.ym, amount: O.billed, due: O.due, facility: f.facility, tel: f.tel, staff: f.staff, bank: f.bank, firstOn: g ? g.first : '' };
-  O.base1 = DCALC().draft(1, o); O.base2 = DCALC().draft(2, o);
-  if (!edited1) t1.value = O.base1;
-  if (!edited2) t2.value = O.base2;
+  var n1 = DCALC().draft(1, o), n2 = DCALC().draft(2, o);
+  /* 直した欄は作り直さない。その欄の元の文が変わった（予定日・請求額・施設情報が後から変わった）時は、送る前に確かめる知らせを残す */
+  if (edited1 && n1 !== O.base1) O.stale1 = true;
+  if (edited2 && n2 !== O.base2) O.stale2 = true;
+  O.base1 = n1; O.base2 = n2;
+  if (!edited1) { t1.value = n1; O.stale1 = false; }
+  if (!edited2) { t2.value = n2; O.stale2 = false; }
   if (force || (!O.kindTouched && ST.dunMode === 'ok')) {
     var k = document.querySelector('input[name="payDunKind"][value="' + (g ? '2' : '1') + '"]');
     if (k) k.checked = true;
   }
   /* 施設情報に無い項目は、黙って抜かずに知らせる */
-  var miss = [];
-  if (!f.ready) miss = ['施設情報（読み込み中）'];
+  var miss = [], msg = [];
+  if (!f.ready) msg.push(ST.dunFacDone ? '⚠ 施設情報を読めなかったため、振込先・施設の名前・電話番号が下書きに入っていません。送る前に文へ書き足してください。'
+    : '⚠ 施設情報を読み込んでいます。読めたら振込先・施設の名前・電話番号を下書きに入れます（直した文には入れません）。');
   else {
     if (!f.bank) miss.push('振込先');
     if (!f.facility) miss.push('施設の名前');
     if (!f.tel) miss.push('電話番号');
+    if (miss.length) msg.push('⚠ ' + miss.join('・') + 'が施設情報に無いため、下書きに入っていません。送る前に文へ書き足してください。');
   }
+  if (O.stale1 || O.stale2) msg.push('⚠ 直した' + (O.stale1 && O.stale2 ? '1回目・2回目' : O.stale1 ? '1回目' : '2回目') + 'の文は、後から変わった予定日・請求額・施設情報で作り直していません。送る前に文を確かめてください。');
   var mn = $('payDunMiss');
-  mn.textContent = miss.length ? '⚠ ' + miss.join('・') + 'が施設情報に無いため、下書きに入っていません。送る前に文へ書き足してください。' : '';
-  mn.hidden = !miss.length;
+  mn.textContent = msg.join(' ');
+  mn.hidden = !msg.length;
 }
 function dunOpen(inv) {
   if (!DCALC()) return;
-  ST.dunOpen = { ym: inv.ym, rid: inv.rid, name: nameOf(inv.rid) || '', billed: inv.billed, due: inv.pay.due, base1: null, base2: null, kindTouched: false };
+  ST.dunOpen = { ym: inv.ym, rid: inv.rid, name: nameOf(inv.rid) || '', billed: inv.billed, due: inv.pay.due, base1: null, base2: null, stale1: false, stale2: false, kindTouched: false };
   dunFill(true);
-  $('payDunTtl').textContent = (ST.dunOpen.name || inv.rid) + ' 様の ' + IVC().ymText(inv.ym) + '・請求額 ' + yen(inv.billed) + '・予定日 ' + jpDate(inv.pay.due) + ' のお支払いのご連絡';
   $('payDunOn').value = SPL().today();
   setState('payDunState', '', '', '');
   $('payDun').hidden = false;
@@ -4906,11 +4915,22 @@ function dunRender() {
   if (!O || !$('payDun')) return;
   var inv = dunFindInv(O.ym, O.rid);
   if (!inv) { dunClose(); return; }
+  /* 予定日・請求額は今の記録から取り直す（直していない文は作り直し、直した文は dunFill が知らせる） */
+  if (inv.pay && inv.pay.due) O.due = inv.pay.due;
+  O.billed = inv.billed;
   dunFill(false);
-  var paid = PCALC() && PCALC().status(inv, SPL().today()) === 'paid';
+  $('payDunTtl').textContent = (O.name || inv.rid) + ' 様の ' + IVC().ymText(inv.ym) + '・請求額 ' + yen(O.billed) + '・予定日 ' + jpDate(O.due) + ' のお支払いのご連絡';
+  /* 予定日を過ぎた未入金でなくなった時は、送らないよう知らせる（記録だけは残せる） */
+  var stt = PCALC() ? PCALC().status(inv, SPL().today()) : 'over';
+  var DUN_STATE_NOTE = {
+    paid: '✓ この請求書は入金を確かめました。下書きはもう送らないでください（使った日の記録だけは残せます）。',
+    part: '⚠ この請求書は一部の入金を確かめています。下書きの文は全額が未入金の形なので、このまま送らないでください（使った日の記録だけは残せます）。',
+    wait: '⚠ この請求書の入金の予定日はまだ先です（予定日を直しました）。下書きはこのまま送らないでください（使った日の記録だけは残せます）。',
+    nodue: '⚠ この請求書には入金の予定日がありません（予定日を外しました）。下書きはこのまま送らないでください（使った日の記録だけは残せます）。'
+  };
   var pn = $('payDunPaid');
-  pn.textContent = paid ? '✓ この請求書は入金を確かめました。下書きはもう送らないでください（使った日の記録だけは残せます）。' : '';
-  pn.hidden = !paid;
+  pn.textContent = DUN_STATE_NOTE[stt] || '';
+  pn.hidden = !DUN_STATE_NOTE[stt];
   var ul = $('payDunLog');
   clearNode(ul);
   var on = ST.dunMode === 'ok';
@@ -4965,7 +4985,7 @@ function dunSave() {
     setState('payDunState', 'err', w[0], w[1]);
     return;
   }
-  if (!busyOn('dunSave')) return;
+  if (!busyOn('dunSave')) { setState('payDunState', 'warn', '送っています', DUN_BUSY); return; }
   $('payDunSave').disabled = true;
   invRpc('sup_dun_put', { p_ym: o.ym, p_resident: o.rid, p_kind: o.kind, p_on: o.on }).then(function (d) {
     if (d.ok !== true) {
@@ -4986,7 +5006,8 @@ function dunVoid(r) {
   if (ST.dunMode !== 'ok') return;
   var key = r.ym + '|' + r.rid;
   SUDialog.confirm(r.kind + '回目・' + jpDate(r.on) + ' の使った日の記録を取り消します。取り消したことも記録に残ります。よろしいですか？').then(function (ok) {
-    if (!ok || !busyOn('dunSave')) return;
+    if (!ok) return;
+    if (!busyOn('dunSave')) { dunStateFor(key, 'warn', '送っています', DUN_BUSY); return; }
     return invRpc('sup_dun_void', { p_id: r.id }).then(function (d) {
       if (d.ok !== true && txt(d.error) !== 'already') throw new Error('INV_DB');
       toast(d.ok === true ? '使った日の記録を取り消しました（' + r.kind + '回目・' + jpDate(r.on) + '）' : 'この記録はすでに取り消されていました（' + r.kind + '回目・' + jpDate(r.on) + '）');
@@ -4994,7 +5015,7 @@ function dunVoid(r) {
     }).catch(function (e) {
       var md = invHoMode(e);
       if (md === 'err') splDlgNote_('dunVoid', e);
-      dunStateFor(key, 'err', '取り消せませんでした', md === 'err' ? DUN_SAVE_ERR : (DUN_NOTE[md] || DUN_SAVE_ERR));
+      dunStateFor(key, 'err', '取り消せませんでした', md === 'err' ? DUN_VOID_ERR : (DUN_NOTE[md] || DUN_VOID_ERR));
     }).then(function () { busyOff('dunSave'); dunRender(); }, function () { busyOff('dunSave'); dunRender(); });
   }).catch(function (e) { splDlgNote_('dunVoid', e); });
 }
@@ -6736,6 +6757,7 @@ function bindEvents() {
   /* 施設情報が読めたら発行者の欄を描き直す。入居者ごとの刷り方では上の1か所は出さず（各人の紙に入る）、
      読み込んだ明細があれば renderBill() で各人の紙ごと描き直す（2026-10-12・監査10月版 v2 消耗品 第3手） */
   if (window.SUFacility) SUFacility.onReady(function () {
+    ST.dunFacDone = true;
     try {
       renderIssuerSettings();
       /* 1枚続きの紙も、読み込んだ明細があれば描き直す（後から届いた登録番号・振込先で内訳・※・振込先が欠けた紙を刷らない・反証レビュー） */
