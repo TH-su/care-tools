@@ -1,7 +1,7 @@
 /* 薬の見守りの「見る点を付ける」処理（su-medwatch-sweep.js・2026-12-15 本人指示）の試験
    実行: node check/unit/med_watch_sweep_test.js
    守ること: med_watch_list(21) → MedWatch.needClassify の行だけ med_watch_classify を1件ずつ（最大20件）。見た変わった行（p_changes）を添える。
-     changed の断りは飛ばして次回に付け直す。口が無い・断られた時も例外を外に出さない。同時に2本走らせない。途中で alive() が false ならやめる。
+     changed の断りは飛ばして次回に付け直す。口が無い・断られた時も例外を外に出さない。同時に2本走らせず、走っている間の呼び出しは終わった後に1回だけ走り直す。途中で alive() が false ならやめる。
    ★データはすべて架空（架空の薬の名前は一般の薬の名前だけ・入居者の情報なし）。出力に console を使わない。 */
 'use strict';
 const fs = require('fs');
@@ -72,14 +72,46 @@ const row = (id, o) => Object.assign({ id, rid: 'K' + id, name: '見本 甲', ro
     t('呼び出しが投げても外に出さない', v3.ok === false);
   }
   {
+    /* 走っている間の呼び出し（2026-12-15 の審査で「同じ約束を返す」から「終わったらもう1回」へ改めた） */
     const { S } = load();
-    let n = 0, ok;
-    const rpc = (name) => { if (name === 'med_watch_list') { n++; return new Promise((r) => { ok = r; }); } return Promise.resolve({ ok: true }); };
-    const p1 = S.run(rpc), p2 = S.run(rpc);
+    let n = 0;
+    const waits = [], cls = [];
+    const rpc = (name, a) => {
+      if (name === 'med_watch_list') { n++; return new Promise((r) => { waits.push(r); }); }
+      cls.push(a.p_id); return Promise.resolve({ ok: true });
+    };
+    let alive1 = true;
+    const lists = [];
+    const p1 = S.run(rpc, () => alive1, (d) => lists.push('1:' + d.rows.length));
+    const p2 = S.run(rpc, () => true, (d) => lists.push('2:' + d.rows.length));
+    const p3 = S.run(rpc, () => true, (d) => lists.push('3:' + d.rows.length));
     await new Promise((r) => setImmediate(r));
-    ok({ ok: true, ver: 1, today: '2026-12-15', rows: [] });
-    await p1; await p2;
-    t('★走っている間の呼び出しは同じ約束を返す（一覧を2回読まない）', n === 1 && p1 === p2);
+    t('★走っている間は一覧を読み直さない（1本だけ）', n === 1 && waits.length === 1);
+    t('走っている間の2回目・3回目は同じ走り直しの約束', p2 === p3 && p1 !== p2);
+    waits[0]({ ok: true, ver: 1, today: '2026-12-15', rows: [row(1), row(2)] });
+    const v1 = await p1;
+    t('★先の回は後の呼び出しで途中で止まらない（2件とも付ける）', v1.ok === true && v1.done === 2 && cls.join() === '1,2', { v1, cls });
+    await new Promise((r) => setImmediate(r));
+    t('★終わった後に1回だけ走り直す（一覧の2回目）', n === 2 && waits.length === 2);
+    waits[1]({ ok: true, ver: 1, today: '2026-12-15', rows: [row(5)] });
+    const v2 = await p2;
+    t('走り直しの答えを返し、最後の呼び出しの onList を使う', v2.ok === true && v2.done === 1 && lists.join() === '1:2,3:1', { v2, lists });
+    await new Promise((r) => setImmediate(r));
+    t('走り直しの後はもう走らない', n === 2);
+  }
+  {
+    const { S } = load();
+    const order = [];
+    const rpc = (name) => {
+      if (name === 'med_watch_list') return Promise.resolve({ ok: true, ver: 1, today: '2026-12-15', rows: [row(1)] });
+      order.push('classify'); return new Promise((r) => setTimeout(() => r({ ok: true }), 5));
+    };
+    await S.run(rpc, () => true, () => order.push('onList'));
+    t('★onList は一覧を読めたらすぐ（見る点を付け終えるのを待たない）', order.join() === 'onList,classify', order);
+    const r2 = await S.run(rpc, () => true, () => { throw new Error('x'); });
+    t('onList が投げても止まらない', r2.ok === true && r2.done === 1);
+    const r3 = await S.run((name) => name === 'med_watch_list' ? Promise.resolve({ ok: true, ver: 1, today: '2026-12-15', rows: [row(1, { on: '2026-12-01' })] }) : Promise.resolve({ ok: true }), () => true);
+    t('★確定した日が今日−9日より前の行は付けない（帯に出ない）', r3.ok === true && r3.todo === 0);
   }
   const code = read('su-medwatch-sweep.js').replace(/\/\*[\s\S]*?\*\//g, '');
   t('端末に保存しない・console を使わない', !/localStorage|sessionStorage|indexedDB|console\./.test(code));

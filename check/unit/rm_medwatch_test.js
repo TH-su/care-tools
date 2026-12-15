@@ -40,7 +40,7 @@ function harness(o) {
     msAuthLoad_: () => Promise.resolve(),
     navEnter: () => calls.push({ nav: 'enter' }), navLeave() {}, toast: (m) => calls.push({ toast: m }),
     apiPost: (body) => { calls.push({ post: body.action }); return o.postFail ? Promise.reject(new Error('x')) : Promise.resolve({ ok: true }); },
-    apiPostRaw: (body) => { calls.push({ raw: body.action, op: body.op }); return Promise.resolve({ ok: true }); }
+    apiPostRaw: (body) => { calls.push({ raw: body.action, op: body.op }); return Promise.resolve(o.rawAns ? o.rawAns(body) : { ok: true }); }
   };
   ctx.window = ctx;
   ctx.SUAuth = {
@@ -49,7 +49,8 @@ function harness(o) {
     client: () => ({ rpc: (n, a) => {
       calls.push({ rpc: n, args: a });
       if (o.none) return Promise.resolve({ error: { code: 'PGRST202' } });
-      if (n === 'med_watch_list') return Promise.resolve({ data: list });
+      if (n === 'med_watch_list') return o.listErr && o.listErr() ? Promise.resolve({ error: { message: 'Failed to fetch' } }) : Promise.resolve({ data: list });
+      if (n === 'med_watch_classify' && o.classifyHang) return new Promise(() => {});
       if (n === 'med_watch_ack') return Promise.resolve({ data: o.ack || { ok: true, written: true } });
       return Promise.resolve({ data: { ok: true, written: true } });
     } })
@@ -72,7 +73,7 @@ function harness(o) {
     const h = harness();
     h.ctx.RmMedWatch.gate(); await tick();
     const cl = h.rpcs().filter((c) => c.rpc === 'med_watch_classify');
-    t('事務所としてログイン: 一覧を1回読み、見る点が要る行だけ付ける', h.rpcs().filter((c) => c.rpc === 'med_watch_list').length === 1 && h.rpcs()[0].args.p_days === 21 && cl.length === 2 && cl[0].args.p_changes, cl);
+    t('事務所としてログイン: 一覧を1回読み、見る点が要る行だけ付ける（確定した日が今日−9日より前の行は付けない）', h.rpcs().filter((c) => c.rpc === 'med_watch_list').length === 1 && h.rpcs()[0].args.p_days === 21 && cl.length === 1 && cl[0].args.p_id === 1 && cl[0].args.p_changes, cl);
     t('ボタン「👀 薬の見守り（気になる n）」（確かめた「気になる」は数えない）', h.els.mwOpen.hidden === false && h.els.mwOpen.textContent === '👀 薬の見守り（気になる 1）', h.els.mwOpen);
   }
   for (const [name, o] of [['現場の端末', { role: 'field' }], ['ログインしていない', { login: false }], ['現場のアカウント', { acct: 'field' }]]) {
@@ -90,10 +91,33 @@ function harness(o) {
     h.ctx.RmMedWatch.gate(); await tick();
     t('行が無い時はボタンを出さない', h.els.mwOpen.hidden === true);
   }
+  {
+    const h = harness({ classifyHang: true });
+    h.ctx.RmMedWatch.gate(); await tick();
+    t('★ボタンは一覧を読めた時点ですぐ出す（見る点付けの終わりを待たない）', h.els.mwOpen.hidden === false && h.els.mwOpen.textContent === '👀 薬の見守り（気になる 1）' &&
+      h.rpcs().filter((c) => c.rpc === 'med_watch_classify').length === 1);
+  }
+  {
+    let fail = false;
+    const h = harness({ listErr: () => fail });
+    h.ctx.RmMedWatch.gate(); await tick();
+    const t0 = h.els.mwOpen.textContent;
+    fail = true;
+    h.ctx.RmMedWatch.gate(); await tick();
+    t('★頭で隠さない・一覧を読めなかった時は前のボタンのまま', t0 === '👀 薬の見守り（気になる 1）' && h.els.mwOpen.hidden === false && h.els.mwOpen.textContent === t0 &&
+      h.rpcs().filter((c) => c.rpc === 'med_watch_list').length === 2);
+  }
+  {
+    const h = harness();
+    h.ctx.RmMedWatch.gate(); await tick();
+    h.ctx.getDeviceRole = () => 'field';
+    h.ctx.RmMedWatch.gate(); await tick();
+    t('現場の端末に変わったら隠す', h.els.mwOpen.hidden === true);
+  }
 
   say('■ 窓');
   {
-    const bad = row(3, { on: '2026-12-14', name: '<img src=x onerror=1>', room: '"><b>', changes: { add: ['<script>x</script>'], del: [], chg: [{ from: 'A<i>', to: 'B&' }] }, d7: 'concern' });
+    const bad = row(3, { on: '2026-12-14', name: '<img src=x onerror=1>', room: '"><b>', changes: { add: ['<script>x</script>'], del: [], chg: [{ from: 'A<i>', to: 'B&' }] }, points: null, d7: 'concern' });
     const h = harness({ can: false, list: { ok: true, ver: 1, today: '2026-12-15', rows: [row(1, { d3: 'concern' }), row(2, { on: '2026-11-01', name: '試験 乙', d3: 'ok', d7: 'concern', d7Ack: '2026-11-09T00:00:00Z' }), bad], can_decide: false } });
     h.click({ id: 'mwOpen' }); await tick();
     const H = h.els.mwBody.innerHTML;
@@ -103,6 +127,9 @@ function harness(o) {
     t('★［確かめた］は can_decide の人だけ（押せない方には出さず、押せる人を書く）', !/data-mwk-ack/.test(H) && /薬の見直し/.test(H));
     t('申し送りの候補の文と［写す］は全員に出す（確かめていない「気になる」だけ）', (H.match(/data-mwk-copy/g) || []).length === 2 && /見本 甲さん：薬の追加（12\/13）から3日目の見守りで、気になることがありました/.test(H));
     t('見る点（付いていない行は6つ全部を見ると書く）', /見る点：ふらつき・眠気・転倒/.test(H));
+    t('★種類と見る点の語は帯・申し送りの候補と同じ（MedWatch.kindText・pointsText）', /確定した日 12\/14・追加/.test(H) && /<span class="mwk-k">量・飲み方の変更<\/span>/.test(H) &&
+      /見る点：ふらつき・眠気・食欲・便通・血圧・転倒（6つ全部）/.test(H) && !/まだ付いていません/.test(H));
+    t('★申し送りの候補に居室を入れ、欄は5行', /101 見本 甲さん：薬の追加/.test(H) && /readonly rows="5"/.test(H) && !/rows="3"/.test(H));
     t('戻るの段を積む（navEnter）', h.calls.some((c) => c.nav === 'enter'));
   }
   {
@@ -144,6 +171,26 @@ function harness(o) {
     h.ctx.apiPostRaw({ action: 'medCand', op: 'apply' }); await tick();
     t('反映（medCand apply）の後も予約する', h.timers.length === before + 2);
     t('書く種類の見分け', h.ctx.RmMedWatch.medWrite({ action: 'savePartial' }) && !h.ctx.RmMedWatch.medWrite({ action: 'getRoster' }));
+    for (const b of [{ action: 'medCand', op: 'yjLog', id: 'K1' }, { action: 'medCand', op: 'yjAudit' }, { action: 'medCand', op: 'yjAudit', countOnly: true },
+      { action: 'medCand', op: 'yjReview', id: 'K1' }, { action: 'medCand', op: 'decide' }, { action: 'medCand' }, { action: 'setState' }]) {
+      const n0 = h.timers.length;
+      await h.ctx.apiPostRaw(b); await tick();
+      t('★読み取り・定期薬を書かない送りでは走らせない: ' + (b.op || b.action) + (b.countOnly ? '（countOnly）' : ''), h.timers.length === n0 && !h.ctx.RmMedWatch.medWrite(b));
+    }
+  }
+  {
+    const h = harness({ rawAns: (b) => (b.op === 'apply' ? { ok: false, error: 'conflict' } : { ok: true }) });
+    const before = h.timers.length;
+    const r = await h.ctx.apiPostRaw({ action: 'medCand', op: 'apply' }); await tick();
+    t('★答えが ok:false の反映では走らせない（答えはそのまま返す）', r.ok === false && r.error === 'conflict' && h.timers.length === before);
+    const r2 = await h.ctx.apiPostRaw({ action: 'savePartial' }); await tick();
+    t('ok:true の一括編集の保存では走らせる', r2.ok === true && h.timers.length === before + 1);
+  }
+  {
+    const h = harness({ rawAns: () => ({ unverified: true }) });
+    const before = h.timers.length;
+    await h.ctx.apiPostRaw({ action: 'medCand', op: 'apply' }); await tick();
+    t('ok の無い答え（ログインを確かめられない等）では走らせない', h.timers.length === before);
   }
   {
     const h = harness({ postFail: true });

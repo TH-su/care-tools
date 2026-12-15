@@ -25,7 +25,7 @@ function fnSrc(name) {
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 function box(st) {
-  const calls = [], dom = { msg: {}, html: '', checked: st.by || '' };
+  const calls = [], dom = { msg: {}, html: '', checked: st.by || '', alChecked: st.alBy || '', restored: [] };
   const env = {
     window: { HvMedAlert: AL, MedWatch: Object.assign({}, MW, { tableRows: () => (st.rows || MW.tableRows()) }) },
     alRev: null, alRevSt: 'ok', alCan: false, alSaving: false, alSeq: 0,
@@ -39,7 +39,10 @@ function box(st) {
     confirm_: (m) => { calls.push({ confirm: m }); return Promise.resolve(st.ok !== false); },
     rpc_: (n, a) => { calls.push({ rpc: n, args: a }); return st.put ? Promise.resolve(st.put) : Promise.reject({ code: 'x' }); },
     friendly_: () => '通信の断り',
-    document: { querySelector: (q) => (/checked/.test(q) ? (dom.checked ? { value: dom.checked } : null) : { disabled: false }) },
+    document: {
+      querySelector: (q) => (/checked/.test(q) ? (/al-by/.test(q) ? (dom.alChecked ? { value: dom.alChecked } : null) : (dom.checked ? { value: dom.checked } : null)) : { disabled: false }),
+      querySelectorAll: (q) => ['薬剤師', '管理薬剤師'].map((v) => ({ value: v, set checked(x) { if (x) dom.restored.push((/al-by/.test(q) ? 'al-by' : 'mw-by') + '=' + v); } }))
+    },
     Promise,
   };
   env.window.window = env.window;
@@ -52,13 +55,15 @@ function box(st) {
   let b = box({ st: 'ok', can: false });
   b.env.alDlg_();
   const sec = b.dom.html.slice(b.dom.html.indexOf('mw-sec'));
-  t('★注意の表の窓の下（注意の表の決まりの後）に「見る点の表（薬の見守り）」の節', b.dom.html.indexOf('見る点の表（薬の見守り）') > b.dom.html.indexOf('al-list') && b.dom.html.indexOf('mw-sec') < b.dom.html.indexOf('id="d-msg"'));
+  t('★見る点の表の節は、注意の表の文と［表をすべて確かめた］の後ろ（窓の下側）', b.dom.html.indexOf('見る点の表（薬の見守り）') > b.dom.html.indexOf('al-list') && b.dom.html.indexOf('mw-sec') > b.dom.html.indexOf('id="d-msg"') &&
+    b.dom.html.indexOf('mw-sec') > b.dom.html.indexOf('data-act="dlg-close"'));
   t('見る点の表を全部並べる', (sec.match(/<li>/g) || []).length === MW.tableRows().length, (sec.match(/<li>/g) || []).length);
   t('確かめがまだの時は ⚠ の行（版つき）', new RegExp('al-line due[^>]*>⚠ 見る点の表：版 ' + MW.VERSION.replace(/\./g, '\\.')).test(sec));
   t('★押せない方には［見る点の表をすべて確かめた］も役割の選びも出さず、押せる人を書く', !/mw-put/.test(sec) && !/name="mw-by"/.test(sec) && /薬の見直し/.test(sec));
   b = box({ st: 'ok', can: true });
   b.env.alDlg_();
-  t('★押せる方には役割の選び（初めは選ばない）と［見る点の表をすべて確かめた］', /data-act="mw-put"/.test(b.dom.html) && /name="mw-by" value="薬剤師"/.test(b.dom.html) && /name="mw-by" value="管理薬剤師"/.test(b.dom.html) && !/checked/.test(b.dom.html));
+  t('★節のボタンは go の紫でない形・名前は「見る点の表（薬の見守り）をすべて確かめた」', /<button type="button" class="btn orange" data-act="mw-put">見る点の表（薬の見守り）をすべて確かめた<\/button>/.test(b.dom.html) && !/class="btn go" data-act="mw-put"/.test(b.dom.html));
+  t('★押せる方には役割の選び（初めは選ばない）と［見る点の表（薬の見守り）をすべて確かめた］', /data-act="mw-put"/.test(b.dom.html) && /name="mw-by" value="薬剤師"/.test(b.dom.html) && /name="mw-by" value="管理薬剤師"/.test(b.dom.html) && !/checked/.test(b.dom.html));
   b = box({ st: 'ok', can: true, rows: [{ what: '<b>', points: '<i>', names: '<img src=x onerror=1>', src: '元：&' }] });
   b.env.alDlg_();
   t('★表の文字はエスケープして出す', !/<img|<b>|<i>/.test(b.dom.html.slice(b.dom.html.indexOf('mw-sec'))) && /&lt;img src=x onerror=1&gt;/.test(b.dom.html));
@@ -78,10 +83,11 @@ function box(st) {
   b = box({ st: 'ok', can: true, by: '薬剤師', ok: false });
   b.env.dlgOpen = 'tbl'; b.env.mwPut_(); await tick();
   t('確かめの窓でやめたら送らない', b.calls.some((c) => c.confirm) && !b.calls.some((c) => c.rpc));
-  b = box({ st: 'ok', can: true, by: '管理薬剤師', put: { ok: true, can_decide: true, latest: { version: MW.VERSION, checked: '2026-12-15', by: '管理薬剤師' } } });
+  b = box({ st: 'ok', can: true, by: '管理薬剤師', alBy: '薬剤師', put: { ok: true, can_decide: true, latest: { version: MW.VERSION, checked: '2026-12-15', by: '管理薬剤師' } } });
   b.env.dlgOpen = 'tbl'; b.env.mwPut_(); await tick(); await tick();
   const put = b.calls.find((c) => c.rpc);
   t('★押すと確かめの窓の後に版と役割だけを送る', put && put.rpc === 'med_watch_review_put' && JSON.stringify(put.args) === JSON.stringify({ p_version: MW.VERSION, p_by: '管理薬剤師' }) && /見る点の表の全部（\d+項目）/.test(b.calls[0].confirm));
+  t('★見る点の表を確かめて描き直しても、注意の表で選んでいた役割を戻す', b.dom.restored.includes('al-by=薬剤師') && b.dom.restored.includes('mw-by=管理薬剤師'), b.dom.restored);
   t('残せたら確かめた日の行に替え、メニューの札（注意の表の tbl）には書かない', /確かめた日 2026-12-15・確かめた人 管理薬剤師/.test(b.dom.html) && !b.calls.some((c) => c.menu) && /残しました/.test(b.dom.msg['mw-msg'] || ''));
   b = box({ st: 'ok', can: true, by: '薬剤師', put: { ok: false, error: 'denied' } });
   b.env.dlgOpen = 'tbl'; b.env.mwPut_(); await tick(); await tick();

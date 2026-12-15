@@ -119,7 +119,7 @@ const DUE = (rows) => ({ ok: true, ver: 1, today: '2026-12-15', rows: rows || [
     t('現場・事務所・管理者の役割を確かめてから、引数なしで med_watch_due を読む', h.rpcs().length === 1 && h.rpcs()[0].rpc === 'med_watch_due' && h.rpcs()[0].args === undefined);
     t('帯を出す・一言「見る点に無い変化でも…」を出す', h.band.hidden === false && tx.includes('見る点に無い変化でも、気になったら『気になる』を押してください'));
     t('★姓だけ（名は出さない）・居室は出す', tx.includes('見本　薬の追加（12/13）から3日目') && tx.includes('試験　薬の量・飲み方の変更（12/9）から7日目') && !tx.includes('甲') && !tx.includes('乙') && tx.includes('居室 101'), tx);
-    t('見る点（付く前は6つ全部と書く）', tx.includes('見る点：ふらつき・眠気・転倒') && tx.includes('見る点（表で決める前のため6つ全部）：ふらつき・眠気・食欲・便通・血圧・転倒'));
+    t('見る点（付く前は6つ全部・結果だけを言う）', tx.includes('見る点：ふらつき・眠気・転倒') && tx.includes('見る点：ふらつき・眠気・食欲・便通・血圧・転倒（6つ全部）') && !tx.includes('表で決める'));
     t('★薬の名前を出さない（答えに紛れていても）', !/ゾルピデム|錠/.test(tx), tx);
     const b0 = h.rowBtns(0);
     t('行ごとに「変わりなし」「気になる」の2つ', b0.length === 2 && b0[0].textContent === '変わりなし' && b0[1].textContent === '気になる');
@@ -151,7 +151,7 @@ const DUE = (rows) => ({ ok: true, ver: 1, today: '2026-12-15', rows: rows || [
     const m = h.rpcs().find((c) => c.rpc === 'med_watch_mark');
     t('「気になる」は (id, day, concern) で送る', m && m.args.p_id === 12 && m.args.p_day === 7 && m.args.p_result === 'concern');
     const ta = h.band.all().find((n) => n.tagName === 'TEXTAREA');
-    t('★気になるの後に、申し送りの候補の文（読むだけ）を出す', ta && ta.readOnly === true && ta.value.startsWith('試験さん：薬の量・飲み方の変更（12/9）から7日目の見守りで、気になることがありました') && !ta.value.includes('乙'), ta && ta.value);
+    t('★気になるの後に、申し送りの候補の文（読むだけ）を出す', ta && ta.readOnly === true && ta.value.startsWith('102 試験さん：薬の量・飲み方の変更（12/9）から7日目の見守りで、気になることがありました') && !ta.value.includes('乙') && ta.rows === 5, ta && ta.value);
     const cp = h.btns().find((b) => b.textContent === '写す');
     cp.click(); await tick();
     t('［写す］でクリップボードへ写す', h.calls.some((c) => c.clip === ta.value) && h.text().includes('写しました'));
@@ -229,6 +229,114 @@ const DUE = (rows) => ({ ok: true, ver: 1, today: '2026-12-15', rows: rows || [
     t('★ログインが変わったら、その場で帯を空にしてから読み直す', h.band.children.length === 0);
     await tick();
     t('読み直した答えで描き直す', h.band.hidden === false && h.rpcs().filter((c) => c.rpc === 'med_watch_due').length === 2);
+  }
+
+  say('■ 2026-12-15 の審査の直し');
+  {
+    /* (1) 一時の失敗は今の帯のまま・空にするのは権限が無い・口が無い時だけ */
+    let ans = { data: DUE() };
+    const h = harness({ due: undefined });
+    h.ctx.SUAuth.client = () => ({ rpc: (name, args) => { h.calls.push({ rpc: name, args }); return name === 'med_watch_due' ? Promise.resolve(ans) : Promise.resolve({ data: { ok: true, written: true, result: args.p_result } }); } });
+    h.ctx.SUMedWatchBand.run(); await tick();
+    const before = h.text();
+    for (const [name, a] of [['通信の失敗（コードなし）', { error: { message: 'Failed to fetch' } }], ['つながらない（08006）', { error: { code: '08006' } }],
+      ['答えなし', null], ['形の違う答え', { data: { ok: true, ver: 2 } }]]) {
+      ans = a; h.ctx.SUMedWatchBand.run(); await tick();
+      t('★' + name + 'は今の帯のまま', h.band.hidden === false && h.text() === before);
+    }
+    ans = { error: { code: '42501' } }; h.ctx.SUMedWatchBand.run(); await tick();
+    t('★権限が無い（42501）時は空にする', h.band.hidden === true && h.band.children.length === 0);
+    ans = { data: DUE() }; h.ctx.SUMedWatchBand.run(); await tick();
+    ans = { error: { code: 'PGRST202' } }; h.ctx.SUMedWatchBand.run(); await tick();
+    t('★口が無い時は空にする', h.band.hidden === true);
+    ans = { data: DUE() }; h.ctx.SUMedWatchBand.run(); await tick();
+    ans = { data: { ok: false, error: 'denied' } }; h.ctx.SUMedWatchBand.run(); await tick();
+    t('断りの答え（ok:false）は空にする', h.band.hidden === true);
+  }
+  {
+    const h = harness({ status: 'error' });
+    h.ctx.SUAuth.STATUS.ERROR = 'error';
+    await tick();
+    t('ログインを確かめられない（通信）時は出さないまま（読まない）', h.band.hidden === true && !h.rpcs().length);
+  }
+  {
+    /* (2) 指紋が同じなら描き直さない・開け閉めは side に持つ */
+    const rows = DUE().rows.map((r, i) => Object.assign({}, r, { result: i === 0 ? 'ok' : 'concern' }));
+    const h = harness({ due: { data: DUE(rows) } });
+    await tick();
+    const ul = h.band.children[2];
+    const d = h.band.all().find((n) => n.tagName === 'DETAILS');
+    d.open = true; (d.ls.toggle || []).forEach((f) => f({}));
+    h.ctx.SUMedWatchBand.run(); await tick();
+    t('★行の指紋が同じなら描き直さない（同じ部品のまま）', h.band.children[2] === ul && h.band.all().find((n) => n.tagName === 'DETAILS') === d);
+    h.ctx.SUMedWatchBand.run(); await tick();
+    const rows2 = rows.map((r) => Object.assign({}, r));
+    rows2[0].points = ['転倒'];
+    h.ctx.SUAuth.client = () => ({ rpc: () => Promise.resolve({ data: DUE(rows2) }) });
+    h.ctx.SUMedWatchBand.run(); await tick();
+    const d2 = h.band.all().find((n) => n.tagName === 'DETAILS');
+    t('★指紋が変われば描き直し、「記録済み」の開け閉めは引き継ぐ', d2 && d2 !== d && d2.open === true && h.text().includes('見る点：転倒'));
+  }
+  {
+    /* (3)(4) 送り終えたら1回読み直す・通信でない断りの文・応答なしの文 */
+    const h = harness({ mark: { data: { ok: false, error: 'notfound' } } });
+    await tick();
+    const n0 = h.rpcs().filter((c) => c.rpc === 'med_watch_due').length;
+    h.rowBtns(0)[0].click(); await tick();
+    t('★通信でない断り（notfound）は「この見守りは今は残せません。読み直します」', h.text().includes('この見守りは今は残せません。読み直します'));
+    t('★送り終えたら1回読み直す', h.rpcs().filter((c) => c.rpc === 'med_watch_due').length === n0 + 1);
+  }
+  for (const [name, m] of [['badday', { data: { ok: false, error: 'badday' } }], ['42501', { error: { code: '42501', message: 'x' } }]]) {
+    const h = harness({ mark: m });
+    await tick();
+    h.rowBtns(0)[1].click(); await tick();
+    t('★' + name + ' も「この見守りは今は残せません。読み直します」', h.text().includes('この見守りは今は残せません。読み直します') && !h.text().includes('通信を確かめて'));
+  }
+  {
+    const h = harness({ manual: true });
+    let fire = null;
+    h.ctx.setTimeout = (f) => { fire = f; return 1; };
+    await tick();
+    h.pend.shift().ok({ data: DUE() }); await tick();
+    h.rowBtns(0)[0].click(); await tick();
+    fire(); await tick();
+    t('★応答なしは「届いたか確かめられませんでした。もう一度押してください（同じ印は二重になりません）」', h.text().includes('届いたか確かめられませんでした。もう一度押してください（同じ印は二重になりません）') &&
+      h.rowBtns(0).every((b) => b.disabled === false));
+  }
+  {
+    /* (5) ログアウト（メニューの 'out'）・「戻る」で戻った時 */
+    const h = harness({ manual: true });
+    await tick();
+    h.pend.shift().ok({ data: DUE() }); await tick();
+    t('（前提）帯が出ている', h.band.hidden === false);
+    h.ctx.SUMedWatchBand.out();
+    t('★out() ですぐ帯を空にする', h.band.hidden === true && h.band.children.length === 0);
+    await tick();
+    const p = h.pend.shift();
+    t('ログインを確かめ直してから読む（確かめられるまで出さない）', p && p.name === 'med_watch_due' && h.band.hidden === true);
+    (h.winL.pageshow || []).forEach((f) => f({ persisted: true }));
+    t('★「戻る」で戻った時（persisted）もすぐ空にする', h.band.hidden === true);
+    p.ok({ data: DUE() }); await tick();
+    t('戻った後に出した読み直しより前の答えは当てない', h.band.hidden === true);
+    h.pend.shift().ok({ data: DUE() }); await tick();
+    t('確かめ直した答えで出す', h.band.hidden === false);
+  }
+  {
+    /* (6) 未記録の行は3件まで・残りは「ほか n件」 */
+    const many = [1, 2, 3, 4, 5].map((i) => ({ id: 30 + i, rid: 'K' + i, name: '見本' + i + ' 甲', room: '10' + i, day: 3, on: '2026-12-13', kinds: ['add'], points: ['転倒'], result: null }));
+    many.push({ id: 40, rid: 'K9', name: '試験 乙', room: '201', day: 7, on: '2026-12-09', kinds: ['del'], points: ['血圧'], result: 'ok' });
+    const h = harness({ due: { data: DUE(many) } });
+    await tick();
+    const top = h.band.children.find((n) => n.className === 'mw-list');
+    const dets = h.band.all().filter((n) => n.tagName === 'DETAILS');
+    t('★未記録の行は3件まで帯に出す', top && top.children.length === 3);
+    t('★残りは「ほか 2件」にまとめ、記録済みは別に畳む', dets.length === 2 && dets[0].children[0].textContent === 'ほか 2件' && dets[0].all().filter((n) => n.className === 'mw-row').length === 2 &&
+      dets[1].children[0].textContent === '記録済み 1件');
+  }
+  {
+    /* index.html がメニューの 'out' で帯を空にする */
+    const IX = read('index.html');
+    t('★メニューが同期で out だった時に SUMedWatchBand.out() を呼ぶ', /kind === 'out'[^\n]*SUMedWatchBand\.out\(\)/.test(IX));
   }
 
   say('■ 置き方');

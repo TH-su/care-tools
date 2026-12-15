@@ -82,7 +82,8 @@
     iron:    { label: '鉄の薬', points: ['食欲', '便通'],
                names: ['クエン酸第一鉄', 'フェロミア', 'フェロ・グラデュメット', '硫酸鉄', 'フマル酸第一鉄', 'フェルム', 'クエン酸第二鉄', 'リオナ'], src: FAC }
   };
-  /* 変わった行のどれもまとまりに当たらない時は、6つ全部を見る（表から決められない薬・仮置き） */
+  /* 変わった行に、表のどのまとまりにも当たらない行が1つでもあれば6つ全部を見る（表から決められない薬があれば入居者の安全を先にする・
+     2026-12-15 の審査で「どれも当たらない時だけ」から広げた・表の中身は変えていない・仮置き） */
   var ALL_WHEN_UNKNOWN = true;
 
   function str(v) { return v == null ? '' : String(v); }
@@ -128,15 +129,23 @@
       ids.forEach(function (id) { g[id] = 1; GROUPS[id].points.forEach(function (p) { pts[p] = 1; }); });
     });
     var points = order(Object.keys(pts)), all = false;
-    if (!points.length && ALL_WHEN_UNKNOWN) { points = POINTS.slice(); all = true; }
+    if (ALL_WHEN_UNKNOWN && (!points.length || unknown.length)) { points = POINTS.slice(); all = true; }
     return { points: points, groups: Object.keys(GROUPS).filter(function (id) { return g[id] === 1; }), unknown: unknown, all: all };
   }
   /* 事務所の一覧（med_watch_list の rows）から、見る点を付ける（付け直す）べき行を選ぶ。
-     見る点がまだ・前の版で付けた・今の表で決めた点と違う行だけ。返す形 [{ id, points, version }] */
-  function needClassify(rows) {
-    var out = [];
+     見る点がまだ・前の版で付けた・今の表で決めた点と違う行だけ。返す形 [{ id, points, version }]
+     today（YYYY-MM-DD・一覧の答えの today）を渡すと、確定した日が今日−9日以降の行だけ（帯に出るのは7日目の窓の＋9日まで。
+     確かめていない「気になる」の古い行は一覧に残るが、付け直しても帯には出ないので選ばない）。today が無い・崩れている時は日で切らない */
+  function addDays(ymd, n) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str(ymd)); if (!m) return '';
+    var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + n));
+    return d.toISOString().slice(0, 10);
+  }
+  function needClassify(rows, today) {
+    var out = [], from = isYmd(today) ? addDays(today, -9) : '';
     (Array.isArray(rows) ? rows : []).forEach(function (r) {
       if (!r || typeof r !== 'object' || typeof r.id !== 'number' || !r.changes || typeof r.changes !== 'object') return;
+      if (from && !(isYmd(r.on) && r.on >= from)) return;
       var want = classify(r.changes).points;
       var have = Array.isArray(r.points) ? r.points : null;
       if (have && r.version === VERSION && have.join('・') === want.join('・')) return;
@@ -171,11 +180,17 @@
   function headText(label, row) {
     return str(label) + '　薬の' + kindText(row.kinds) + '（' + md(row.on) + '）から' + row.day + '日目';
   }
-  function pointsText(row) { return (row.all ? '見る点（表で決める前のため6つ全部）：' : '見る点：') + row.points.join('・'); }
-  /* 申し送りの候補の文（「気になる」を押した後に出す・写して申送に貼る）。氏名は画面の中だけ（この文も端末に残さない） */
+  /* 見る点の文（結果だけを言う・6つ全部の時は後ろに「（6つ全部）」） */
+  function pointsText(row) {
+    var p = row && Array.isArray(row.points) ? row.points : [];
+    return '見る点：' + p.join('・') + ((row && row.all) || p.length === POINTS.length ? '（6つ全部）' : '');
+  }
+  /* 申し送りの候補の文（「気になる」を押した後に出す・写して申送に貼る）。氏名は画面の中だけ（この文も端末に残さない）。
+     同じ姓の方の取り違えを防ぐため居室を頭に入れる（居室が空なら入れない）。帯の同じ姓の番号（(1)(2)）は入れない */
   function handoffText(label, row) {
-    return str(label) + 'さん：薬の' + kindText(row.kinds) + '（' + md(row.on) + '）から' + row.day + '日目の見守りで、気になることがありました（' +
-      pointsText(row) + '）。様子：';
+    var room = str(row && row.room).trim(), nm = str(label).replace(/[(（]\d+[)）]$/, '');
+    return (room ? room + ' ' : '') + nm + 'さん：薬の' + kindText(row.kinds) + '（' + md(row.on) + '）から' + row.day + '日目の見守りで、気になることがありました。' +
+      pointsText(row) + '。様子：';
   }
   /* 看護職の札（med_watch_count の答え）。形が違う・0件は ''（出さない） */
   function countText(d) {
@@ -224,7 +239,7 @@
       var g = GROUPS[id];
       return { what: g.label, points: g.points.join('・'), names: g.names.join('、'), src: srcLine(g.src) };
     });
-    if (ALL_WHEN_UNKNOWN) out.push({ what: '表のどれにも当たらない薬', points: POINTS.join('・'), names: '（変わった行のどれも上に当たらない時）', src: srcLine(FAC) });
+    if (ALL_WHEN_UNKNOWN) out.push({ what: '表のどれにも当たらない薬', points: POINTS.join('・'), names: '（変わった行に、上のどれにも当たらない行が1つでもある時）', src: srcLine(FAC) });
     return out;
   }
 

@@ -62,7 +62,11 @@ group('2. 薬の種類から見る点');
   r = c(['見本A錠5mg 1錠 朝食後']);
   t('表に無い薬だけの時は6つ全部（all）', r.all === true && r.points.join() === MW.POINTS.join() && r.unknown.length === 1, r);
   r = c(['見本A錠5mg 1錠 朝食後', 'ベルソムラ錠15mg 1錠 寝る前']);
-  t('表に無い薬が混じっても、当たった種類の点だけ（6つ全部にしない）', r.points.join() === 'ふらつき,眠気,転倒' && !r.all && r.unknown.length === 1, r);
+  t('★表に無い薬が1行でも混じれば6つ全部（入居者の安全を先にする・2026-12-15 の審査）', r.points.join() === MW.POINTS.join() && r.all === true && r.unknown.length === 1 && r.groups.length === 1, r);
+  r = c([], ['見本C錠 1錠'], [{ from: 'アムロジピン錠5mg 1錠', to: 'アムロジピン錠2.5mg 1錠' }]);
+  t('★中止の行が表に無い薬でも6つ全部', r.all === true && r.points.length === 6, r);
+  r = c(['アムロジピン錠5mg 1錠', '※ 朝の分を減らす']);
+  t('※ の注記は表に無い行に数えない（当たった点だけ）', r.points.join() === 'ふらつき,血圧,転倒' && !r.all, r);
   r = c(['見本B錠 1錠 ※ロキソニン併用中のため', 'レバミピド錠100mg（ロキソニン服用時） 3錠']);
   t('注記・括弧書きの語には当てない（名前の所だけ）', r.all === true, r);
   r = c(['2. ｱﾑﾛｼﾞﾋﾟﾝ錠5mg 1錠']);
@@ -90,6 +94,16 @@ group('3. 付け直す行の選び方');
   t('まだ・前の版・違う点だけを選ぶ（同じ版・同じ点・崩れた行は選ばない）', n.map((x) => x.id).join() === '1,3,4', n);
   t('付ける値は今の表の点と版', n[0].points.join() === 'ふらつき,血圧,転倒' && n[0].version === MW.VERSION);
   t('崩れた答えでも止まらない', MW.needClassify(null).length === 0 && MW.needClassify('x').length === 0);
+  const dated = [
+    { id: 11, on: '2026-12-06', changes: ch, points: null },   // 今日−9日（帯の7日目の窓の終わり）
+    { id: 12, on: '2026-12-05', changes: ch, points: null },   // 今日−10日（帯にはもう出ない）
+    { id: 13, on: '2026-12-15', changes: ch, points: null },
+    { id: 14, changes: ch, points: null },                     // 確定した日が無い
+    { id: 15, on: '2025-12-31', changes: ch, points: null }
+  ];
+  t('★today を渡すと、確定した日が今日−9日以降の行だけを選ぶ', MW.needClassify(dated, '2026-12-15').map((x) => x.id).join() === '11,13', MW.needClassify(dated, '2026-12-15'));
+  t('月と年をまたいでも数える（1/3 の−9日は 12/25）', MW.needClassify([{ id: 21, on: '2025-12-25', changes: ch }, { id: 22, on: '2025-12-24', changes: ch }], '2026-01-03').map((x) => x.id).join() === '21');
+  t('today が無い・崩れている時は日で切らない', MW.needClassify(dated).length === 5 && MW.needClassify(dated, '12/15').length === 5);
 }
 
 group('4. 帯・申し送りの候補・看護職の札');
@@ -107,9 +121,13 @@ group('4. 帯・申し送りの候補・看護職の札');
     MW.dueRows(Object.assign({}, ok, { rows: [Object.assign({}, row, { name: null })] })) === null);
   t('知らない見る点の語は外す', MW.dueRows(Object.assign({}, ok, { rows: [Object.assign({}, row, { points: ['めまい', '転倒'] })] })).rows[0].points.join() === '転倒');
   t('帯の見出し: 姓・種類・確定した日・何日目', MW.headText('見本', d.rows[0]) === '見本　薬の追加・量・飲み方の変更（12/13）から3日目', MW.headText('見本', d.rows[0]));
-  t('見る点の文（6つ全部の時はそう書く）', MW.pointsText(d.rows[0]) === '見る点：ふらつき・転倒' && /表で決める前のため6つ全部/.test(MW.pointsText(d.rows[1])));
-  t('申し送りの候補の文: 何日目・見る点・様子を書き足す所', MW.handoffText('見本', d.rows[1]) ===
-    '見本さん：薬の追加・量・飲み方の変更（12/13）から7日目の見守りで、気になることがありました（見る点（表で決める前のため6つ全部）：ふらつき・眠気・食欲・便通・血圧・転倒）。様子：', MW.handoffText('見本', d.rows[1]));
+  t('見る点の文は結果だけ（6つ全部の時は後ろに「（6つ全部）」）', MW.pointsText(d.rows[0]) === '見る点：ふらつき・転倒' &&
+    MW.pointsText(d.rows[1]) === '見る点：ふらつき・眠気・食欲・便通・血圧・転倒（6つ全部）' && !/表で決める/.test(MW.pointsText(d.rows[1])) &&
+    MW.pointsText({ points: MW.POINTS.slice(), all: false }) === '見る点：ふらつき・眠気・食欲・便通・血圧・転倒（6つ全部）');
+  t('★申し送りの候補の文: 居室・姓・何日目・見る点・様子を書き足す所', MW.handoffText('見本', d.rows[1]) ===
+    '101 見本さん：薬の追加・量・飲み方の変更（12/13）から7日目の見守りで、気になることがありました。見る点：ふらつき・眠気・食欲・便通・血圧・転倒（6つ全部）。様子：', MW.handoffText('見本', d.rows[1]));
+  t('★候補の文に同じ姓の番号（(1)(2)）は入れない', MW.handoffText('見本(2)', d.rows[0]).indexOf('101 見本さん：') === 0 && MW.handoffText('見本（1）', d.rows[0]).indexOf('101 見本さん：') === 0);
+  t('居室が空なら居室を入れない', MW.handoffText('見本', Object.assign({}, d.rows[0], { room: '' })).indexOf('見本さん：') === 0);
   t('候補の文に薬の名前は入らない（答えに無い）', !/錠/.test(MW.handoffText('見本', d.rows[0])));
   t('看護職の札', MW.countText({ ok: true, ver: 1, today: '2026-12-15', concern: 2 }) === '見守りで気になる2件' &&
     MW.countText({ ok: true, ver: 1, today: '2026-12-15', concern: 0 }) === '' && MW.countText({ ok: false, error: 'denied' }) === '' &&

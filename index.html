@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-/Z6uh45rr5NSLnCQopSFBZ253T6GqoV59GYkP/pk0M4=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-sHVDFWZkEMtlVxX2xb8ODpZs4JfBNJTTPxsaR5ZKVXY=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <!-- 検索エンジンにこのページと配下ツールを辿らせない。
@@ -1387,6 +1387,8 @@ main {
       else if (kind === 'out' && role !== null) { role = null; rebuild(null, null); }
       /* 接続の確かめ（2026-12-13 本人指示・su-cs-health-auto.js）。ログインを確かめられた事務所・管理者の時だけ、その日の分がまだ無ければ裏で1回回し、終わったら札を付け直す */
       if (kind === 'ok') { csAutoRole = role; csAutoTry(); } else if (kind === 'out') csAutoRole = null;
+      /* 薬の見守りの帯（2026-12-15）: ログアウトした・使えない人だった時は、氏名の入った帯をすぐ空にしてログインを確かめ直す */
+      if (kind === 'out') { try { if (window.SUMedWatchBand) SUMedWatchBand.out(); } catch (e3) { /* 空にできなくてもメニューは動く */ } }
       if (kind === 'error' && role !== null) return;   // 確かめられない時は、出している控えの役割のまま
       drawRole(kind === 'error' ? 'unsure' : (role || 'none'), kind === 'ok' && info ? info.name : '');
       perfApply();

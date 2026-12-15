@@ -4,6 +4,10 @@
  *    su-medwatch-sweep.js で med_watch_list(21) → MedWatch.needClassify → med_watch_classify（最大20件）を1回走らせる。失敗しても画面は止めない。
  *    一覧の口は返した方を開いた記録に残すので、読むのは一覧を読んだ後・保存の後・窓を開いた時・窓の「読み直す」だけ（続けて呼ばない）。
  *    保存・反映の後は、保存の口（apiPost・apiPostRaw）の答えを見て1か所で走らせる（保存の道が6か所以上あるため・本文と送り方は1バイトも変えない）。
+ *    走らせるのは定期薬を書く送り（saveResident・savePartial（一括編集）・medCand の apply（薬の変更候補・薬情の取り込み・受診の結果の薬の反映））の
+ *    答えが ok:true の時だけ。読み取り（medCand の yjLog・yjAudit・yjReview・ping・decide など）では走らせない（一覧の口が開いた記録を増やすため）。
+ *    ボタンは一覧を読めた時点ですぐ描く（見る点を付け終えるのを待たない）。隠すのは現場の端末・権限が無い・口が無い時だけで、
+ *    一覧を読めなかった時は前のボタンのまま残す。見る点を付ける処理が走っている間の呼び出しは、終わった後に1回だけ走り直す（su-medwatch-sweep.js）。
  * 2. 「👀 薬の見守り（気になる n）」のボタン（受診の結果の薬のボタンの隣）と窓: 直近21日の見守りを、確定した日の新しい順に
  *    氏名・居室・確定した日・変わった行・見る点・3日目/7日目の印（まだ・変わりなし・気になる・確かめた）で並べる。
  *    「気になる」で確かめていない印には、確かめられる方（can_decide＝管理者と「薬の見直し」を許された方）だけに［確かめた］（med_watch_ack）と、
@@ -16,7 +20,6 @@
 (function () {
   'use strict';
   if (window.RmMedWatch) return;
-  var KIND = { add: '追加', del: '中止', chg: '変更' };
   var gen = 0, ggen = 0, st = null, opener = null, soonT = 0;   // gen: 窓の読み直しの世代・ggen: 見る点を付ける処理の世代
 
   function el(id) { return document.getElementById(id); }
@@ -60,19 +63,23 @@
     b.textContent = '👀 薬の見守り' + (n ? '（気になる ' + n + '）' : '');
     b.hidden = !(Array.isArray(rows) && rows.length) && !isOpen();
   }
-  /* 見る点を付け、ボタンを描き直す（一覧を読んだ後・保存の後・窓を閉じた後） */
+  /* 見る点を付け、ボタンを描き直す（一覧を読んだ後・保存の後）。
+     ggen は捨てた（purge）回数だけ進める（後の gate で先の回を止めない＝先の回の見る点付けは最後まで走る・走り直しは部品が1回にまとめる） */
   function gate() {
-    hideBtn();
-    if (!live() || typeof mcHasLogin_ !== 'function' || !mcHasLogin_() || typeof Promise === 'undefined' || !window.SUMedWatchSweep || !window.MedWatch) return;
-    var dg = dgNow(), my = ++ggen;
+    if (!live() || typeof mcHasLogin_ !== 'function' || !mcHasLogin_()) { hideBtn(); return; }
+    if (typeof Promise === 'undefined' || !window.SUMedWatchSweep || !window.MedWatch) return;
+    var dg = dgNow(), my = ggen;
     var alive = function () { return dg === dgNow() && my === ggen && live(); };
+    var A = window.SUAuth;
     msAuthLoad_().then(function () { return window.SUAuth.check(); }).then(function (s) {
       if (!alive()) return;
-      if (!(s && s.status === window.SUAuth.STATUS.OK && (s.role === 'admin' || s.role === 'office'))) return;
-      return window.SUMedWatchSweep.run(rpc, alive).then(function (v) {
-        if (!alive() || !v || v.ok !== true) return;
-        /* 読み直さない（一覧は開いた記録を残すため・ボタンの数は見る点に寄らない） */
-        paintBtn(v.data.rows.filter(okRow));
+      A = window.SUAuth;
+      if (!s || s.status === (A.STATUS && A.STATUS.ERROR)) return;   // 確かめられない時は今のボタンのまま
+      if (!(s.status === A.STATUS.OK && (s.role === 'admin' || s.role === 'office'))) { hideBtn(); return; }
+      /* ボタンは一覧を読めた時点ですぐ描く（読み直さない＝一覧は開いた記録を残すため・ボタンの数は見る点に寄らない） */
+      return window.SUMedWatchSweep.run(rpc, alive, function (d) { if (alive()) paintBtn(d.rows.filter(okRow)); }).then(function (v) {
+        if (!alive() || !v) return;
+        if (v.none) hideBtn();   // 口が無い。読めなかった時は前のボタンのまま
       });
     }).catch(function (e) { if (!noFn(e)) note('確かめ', e); });
   }
@@ -80,10 +87,11 @@
   function soon() {
     try { clearTimeout(soonT); soonT = setTimeout(function () { soonT = 0; if (!isOpen()) gate(); }, 3000); } catch (e) { /* そのまま */ }
   }
+  /* 定期薬を書く送りだけ（許可の一覧）。読み取り（yjLog・yjAudit・yjReview・ping・decide ほか）は入れない */
   function medWrite(body) {
     if (!body || typeof body !== 'object') return false;
     var a = body.action;
-    return a === 'saveResident' || a === 'savePartial' || (a === 'medCand' && body.op !== 'ping');
+    return a === 'saveResident' || a === 'savePartial' || (a === 'medCand' && body.op === 'apply');
   }
   /* 保存の口の答えを見るだけ（本文・送り方・答えは変えない。同じ約束をそのまま返す） */
   function hook(name) {
@@ -92,7 +100,7 @@
       if (typeof f !== 'function' || f.__mw) return;
       var g = function (body) {
         var p = f.apply(this, arguments);
-        try { if (medWrite(body) && p && typeof p.then === 'function') p.then(function () { soon(); }, function () { /* 失敗した保存の後は走らせない */ }); } catch (e) { /* 見るだけ */ }
+        try { if (medWrite(body) && p && typeof p.then === 'function') p.then(function (d) { if (d && d.ok === true) soon(); }, function () { /* 失敗した保存の後は走らせない */ }); } catch (e) { /* 見るだけ */ }
         return p;
       };
       g.__mw = true;
@@ -143,30 +151,32 @@
   }
   function changesHtml(c) {
     var out = [];
-    (Array.isArray(c.add) ? c.add : []).forEach(function (l) { if (typeof l === 'string') out.push('<li><span class="mwk-k">追加</span> ' + h(l) + '</li>'); });
-    (Array.isArray(c.del) ? c.del : []).forEach(function (l) { if (typeof l === 'string') out.push('<li><span class="mwk-k">中止</span> ' + h(l) + '</li>'); });
+    var K = window.MedWatch.kindText;   // 種類の語は帯・申し送りの候補と同じ（MedWatch.kindText）
+    (Array.isArray(c.add) ? c.add : []).forEach(function (l) { if (typeof l === 'string') out.push('<li><span class="mwk-k">' + h(K(['add'])) + '</span> ' + h(l) + '</li>'); });
+    (Array.isArray(c.del) ? c.del : []).forEach(function (l) { if (typeof l === 'string') out.push('<li><span class="mwk-k">' + h(K(['del'])) + '</span> ' + h(l) + '</li>'); });
     (Array.isArray(c.chg) ? c.chg : []).forEach(function (x) {
-      if (x && typeof x.from === 'string' && typeof x.to === 'string') out.push('<li><span class="mwk-k">変更</span> ' + h(x.from) + ' → ' + h(x.to) + '</li>');
+      if (x && typeof x.from === 'string' && typeof x.to === 'string') out.push('<li><span class="mwk-k">' + h(K(['chg'])) + '</span> ' + h(x.from) + ' → ' + h(x.to) + '</li>');
     });
     return out.length ? '<ul class="mwk-chg">' + out.join('') + '</ul>' : '<p class="mwk-sub">（変わった行を読めませんでした）</p>';
   }
-  function pointsLine(r) {
-    var M = window.MedWatch, P = M.POINTS;
-    if (!Array.isArray(r.points) || !r.points.length) return '見る点：まだ付いていません（6つ全部を見ます）';
-    var pts = P.filter(function (p) { return r.points.indexOf(p) >= 0; });
-    return '見る点：' + (pts.length === P.length ? '6つ全部（' + pts.join('・') + '）' : pts.join('・'));
+  /* 見る点の語は帯・申し送りの候補と同じ（MedWatch.pointsText）。付く前の行は6つ全部（帯と同じ） */
+  function ptsOf(r) {
+    var P = window.MedWatch.POINTS;
+    var pts = Array.isArray(r.points) ? P.filter(function (p) { return r.points.indexOf(p) >= 0; }) : [];
+    return pts.length ? { points: pts, all: false } : { points: P.slice(), all: true };
   }
+  function pointsLine(r) { return window.MedWatch.pointsText(ptsOf(r)); }
   function markHtml(r, day) {
     var res = r['d' + day], ack = r['d' + day + 'Ack'], k = r.id + '|' + day;
     var txt = res === 'ok' ? '変わりなし' : res === 'concern' ? (ack ? '気になる（確かめた）' : '⚠ 気になる（確かめていない）') : 'まだ';
     var o = '<div class="mwk-mark' + (res === 'concern' && !ack ? ' due' : '') + '"><span class="mwk-day">' + day + '日目</span> ' + h(txt);
     if (res === 'concern' && !ack) {
       if (st.can) o += ' <button type="button" class="btn btn-gray" data-mwk-ack="' + h(k) + '"' + (st.busy[k] ? ' disabled' : '') + '>確かめた</button>';
-      var M = window.MedWatch, all = !Array.isArray(r.points) || !r.points.length;
-      var text = M.handoffText(r.name || '', { kinds: Array.isArray(r.kinds) ? r.kinds : [], on: r.on, day: day, all: all, points: all ? M.POINTS.slice() : r.points });
+      var M = window.MedWatch, pp = ptsOf(r);
+      var text = M.handoffText(r.name || '', { room: typeof r.room === 'string' ? r.room : '', kinds: Array.isArray(r.kinds) ? r.kinds : [], on: r.on, day: day, all: pp.all, points: pp.points });
       var id = 'mwk-ho-' + r.id + '-' + day;
       o += '<div class="mwk-ho"><label for="' + h(id) + '">申し送りの候補（写して申送に貼ってください）</label>' +
-        '<textarea id="' + h(id) + '" readonly rows="3">' + h(text) + '</textarea>' +
+        '<textarea id="' + h(id) + '" readonly rows="5">' + h(text) + '</textarea>' +
         '<button type="button" class="btn btn-gray" data-mwk-copy="' + h(id) + '">写す</button></div>';
     }
     if (st.rowMsg[k]) o += '<p class="mwk-msg" role="status">' + h(st.rowMsg[k]) + '</p>';
@@ -182,7 +192,7 @@
     o += rows.map(function (r) {
       return '<section class="mwk-row"><h3 class="mwk-h">' + h(r.name || '（氏名なし）') + (r.room ? '<span class="mwk-room">居室 ' + h(r.room) + '</span>' : '') +
         (r.active === false ? '<span class="mwk-room">（退去）</span>' : '') + '</h3>' +
-        '<p class="mwk-sub">確定した日 ' + h(md(r.on)) + '・' + h((Array.isArray(r.kinds) ? r.kinds : []).map(function (k) { return KIND[k] || ''; }).filter(Boolean).join('・') || '変更') + '</p>' +
+        '<p class="mwk-sub">確定した日 ' + h(md(r.on)) + '・' + h(window.MedWatch.kindText(Array.isArray(r.kinds) ? r.kinds : [])) + '</p>' +
         changesHtml(r.changes) + '<p class="mwk-pts">' + h(pointsLine(r)) + '</p>' + markHtml(r, 3) + markHtml(r, 7) + '</section>';
     }).join('');
     if (st.rows.length && !st.can && concernOf(st.rows)) o += '<p class="mwk-sub">「確かめた」を押せるのは、管理者と、「アプリの使える人」の「薬の見直し」を許された方だけです。</p>';
