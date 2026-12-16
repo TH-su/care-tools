@@ -14,7 +14,9 @@
  *     印のある端末で件数を聞けなかった時だけ、小さく「仕上げ番につながりません…」。印の無い端末では何も出さない
  *   ・印を付けたその場だけ「仕上げ番とつなぎました。…［許可］を押してください」を出す
  *   ・中身（氏名を含む）は、代表が仕上げ番の窓で［渡す］を押した時だけ、window.open で開いた窓から postMessage で届く。
- *     origin（http://127.0.0.1:8971 と完全一致）・source（開いた窓）・t・v・nonce・kind・件数と長さを確かめ、違えば捨てる。同じ nonce の2回目は捨てる。
+ *     origin（http://127.0.0.1:8971 と完全一致）・source（開いた窓）・t・v・nonce を確かめ、違えば何も返さずに捨てる。同じ nonce の2回目は捨てる。
+ *     それらが合って kind・件数と長さ・形（cleanItems）が違う時は、画面へ渡さず空の返事 {t:'sb-ack', v:1, nonce, done:[], why:'bad'} を1回送り、
+ *     待ちを外す（返事済みにする・窓が閉じていれば送らない・2026-12-16）
  *     中身はメモリだけ（端末に残さない・console に出さない・外部の AI へ送らない）。画面は保存まで終わった後に ack(nonce, done) で番号を1回だけ返す
  *   ・確かめて画面へ渡せた直後に、窓へ受け取りの知らせ {t:'sb-got', v:1, nonce, n:渡した件数} を1回だけ送る（中身は件数だけ・2026-12-16）。
  *     画面が受け取りの中で同期に返事や手放しをした時は、返事（sb-ack）の後に届く
@@ -23,6 +25,7 @@
  *     （仕上げ番の窓が「何も記録していません」と出して閉じる。送らないと窓が30分待って閉じなかった・2026-12-16）
  *   ・受け取った後、返事の前に頁を離れる時（読み込み直す・閉じる・別の頁へ移る＝pagehide）は、窓が開いていれば同じ空の返事を1回送る（2026-12-16）。
  *     beforeunload では送らない（保存前の確かめで離れるのを取り消されると、空の返事だけが先に届くため）
+ *   ・窓を開いた後、中身を受け取る前に頁を離れる時（pagehide）は、窓が開いていれば {t:'sb-gone', v:1, nonce} を1回送る（中身は nonce だけ・2026-12-16）
  *   ・帯は文字を textContent で入れる（innerHTML を使わない）。見た目は同じサイトの su-sb-link.css を <link> で読む（<style> を差し込まない）。
  *     CSS の名前は部品の接頭辞 su-sb- のつく物だけ。印刷しない
  *
@@ -274,9 +277,11 @@
       var d = ev.data;
       if (!plainObj(d) || d.v !== 1 || typeof d.nonce !== 'string' || !NONCE_RE.test(d.nonce) || d.nonce !== cur.nonce) return;
       if (d.t === 'sb-handoff') {
-        if (cur.got || d.kind !== cur.kind || isField() || !flag()) return;
-        var items = cleanItems(cur.kind, d.items);
-        if (!items) return;
+        if (cur.got || cur.acked || isField() || !flag()) return;
+        var items = d.kind === cur.kind ? cleanItems(cur.kind, d.items) : null;
+        /* 形の確かめで落ちた（種類が違う・cleanItems が通らない）時は、画面へ渡さず、空の返事に why:'bad' を付けて1回だけ返し、待ちを外す
+           （送らないと仕上げ番の窓が30分待った・origin・source・t・v・nonce が合った時だけ＝なりすましには返さない・2026-12-16） */
+        if (!items) { badAck(); return; }
         cur.got = true;
         items.forEach(function (x) { cur.sbids[x.sbid] = 1; });
         var c = cur;
@@ -311,6 +316,20 @@
     cur.win.postMessage({ t: 'sb-ack', v: 1, nonce: cur.nonce, done: [] }, BASE);
     return true;
   }
+  /* 届いた中身の形が悪かった時の空の返事（why:'bad'）。返事済みとして残し、画面へは渡さない。窓が閉じていれば送らずに待ちを外す */
+  function badAck() {
+    var c = cur;
+    c.got = true; c.acked = true;
+    if (winClosed(c)) { cur = null; return; }
+    try { c.win.postMessage({ t: 'sb-ack', v: 1, nonce: c.nonce, done: [], why: 'bad' }, BASE); } catch (e) { note('形の悪い中身への返事', e); }
+  }
+  /* 窓を開いた後、中身を受け取る前に頁を離れた時の知らせ（sb-gone・中身は nonce だけ）。窓が開いている時だけ1回送り、cur を外す */
+  function goneNote() {
+    var c = cur;
+    cur = null;
+    if (winClosed(c)) return;
+    c.win.postMessage({ t: 'sb-gone', v: 1, nonce: c.nonce }, BASE);
+  }
   /* 画面の処理が終わった時に1回だけ呼ぶ。done は受け取った番号のうち、サーバーに載った物と「もうある」「取り込まない」を選んだ物（取り消しは []） */
   function ack(nonce, done) {
     try {
@@ -337,9 +356,13 @@
       return true;
     } catch (e) { note('手放す', e); return false; }
   }
-  /* 受け取った後、返事の前に頁を離れる時は空の返事を送る（窓が「返事がありませんでした」で30分待たないように・2026-12-16） */
+  /* 受け取った後、返事の前に頁を離れる時は空の返事を送る（窓が「返事がありませんでした」で30分待たないように・2026-12-16）。
+     窓を開いた後、受け取る前に離れる時は sb-gone を送る（2026-12-16） */
   function onLeave() {
-    try { if (cur && cur.got && !cur.acked) emptyAck(); } catch (e) { note('頁を離れる', e); }
+    try {
+      if (cur && cur.got && !cur.acked) emptyAck();
+      else if (cur && !cur.got && !cur.acked) goneNote();
+    } catch (e) { note('頁を離れる', e); }
   }
   function pending(nonce) { return !!(cur && cur.nonce === nonce && cur.got && !cur.acked); }
 
