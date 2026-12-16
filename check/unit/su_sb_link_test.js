@@ -11,6 +11,8 @@
      4b. 手放す（drop）・頁を離れる（pagehide）時は、受け取った後で窓が開いていれば空の返事を1回だけ送る。受け取りの知らせ（sb-got）は
         画面へ渡した直後に1回だけで中身は件数だけ（2026-12-16）。偽の窓は sb-got を log.gots、それ以外を log.posts に分けて記録し、
         窓へ出た全部は log.all で数える（既存の試験の posts は返事だけを数える・仮置き）
+     4c. origin・source・t・v・nonce が合って形（kind・件数・長さ・cleanItems）が悪い中身は、画面へ渡さず why:'bad' の空の返事を1回送り待ちを外す。
+        nonce 違い・送り主違いには何も返さない。受け取る前に頁を離れた時は、窓が開いていれば sb-gone（中身は nonce だけ）を1回（2026-12-16）
      5. 氏名の似方（敬称・空白を外す・姓か名の一致）
      6. 部品の決まり: console を使わない・innerHTML を使わない・<style> を差し込まない（su-sb-link.css を <link> で読む）・印のほかに端末へ書かない・
         読み込むだけで例外を外に出さない
@@ -231,11 +233,10 @@ const okJson = (d) => Promise.resolve({ ok: true, json: () => Promise.resolve(d)
     p.msg({ origin: 'http://127.0.0.1:8971', source: {}, data: good });
     p.msg({ origin: 'http://127.0.0.1:8971', source: p.popup, data: Object.assign({}, good, { nonce: 'f'.repeat(32) }) });
     p.msg({ origin: 'http://127.0.0.1:8971', source: p.popup, data: Object.assign({}, good, { v: 2 }) });
-    p.msg({ origin: 'http://127.0.0.1:8971', source: p.popup, data: Object.assign({}, good, { kind: 'admission' }) });
     p.msg({ origin: 'http://127.0.0.1:8971', source: p.popup, data: Object.assign({}, good, { t: 'sb-x' }) });
-    p.msg({ origin: 'http://127.0.0.1:8971', source: p.popup, data: Object.assign({}, good, { items: [{ sbid: 'a1', row: Object.assign({ 電話: '0' }, ROW) }] }) });
     p.msg({ origin: 'http://127.0.0.1:8971', source: p.popup, data: JSON.stringify(good) });
-    t('4-4 origin・source・nonce・v・kind・t・形・文字の知らせのどれかが違えば捨てる', got.length === 0);
+    /* kind 違い・形の悪い items は 2026-12-16 から why:'bad' の空の返事で待ちを外すので、4c-1〜4c-3 へ移した（同じ窓のままだと 4-5 以降の正しい中身を受け取れないため） */
+    t('4-4 origin・source・nonce・v・t・文字の知らせのどれかが違えば捨てる（何も返さない）', got.length === 0 && p.log.all.length === 0);
     p.msg({ origin: 'http://127.0.0.1:8971', source: p.popup, data: good });
     t('4-5 正しい知らせだけ画面へ渡す（nonce つき）', got.length === 1 && got[0].nonce === nonce && got[0].items.length === 2 && got[0].items[1].row.氏名 === '乙川 花子');
     p.msg({ origin: 'http://127.0.0.1:8971', source: p.popup, data: good });
@@ -400,6 +401,99 @@ const okJson = (d) => Promise.resolve({ ok: true, json: () => Promise.resolve(d)
     let r, threw = false;
     try { r = p.S.drop(nonce); } catch (e) { threw = true; }
     t('4b-23 手放しで送れなくても例外を外に出さず、待ちを外す', !threw && r === true && p.S.pending(nonce) === false);
+  }
+
+  say('\n— 4c. 形の悪い中身への返事・受け取る前に頁を離れる時（2026-12-16）—');
+  const BAD = (nonce) => JSON.stringify({ d: { t: 'sb-ack', v: 1, nonce, done: [], why: 'bad' }, o: B8971 });
+  async function openedOnly(extra) {
+    const { p, got } = await opened(extra);
+    p.band.children.find((c) => c.tagName === 'BUTTON').click();
+    const nonce = /n=([0-9a-f]{32})/.exec(p.log.opens[0].u)[1];
+    return { p, got, nonce };
+  }
+  const HO = (nonce, extra) => Object.assign({ t: 'sb-handoff', v: 1, kind: 'ats', nonce, items: [{ sbid: 'a1', row: ROW }] }, extra || {});
+  {
+    const { p, got, nonce } = await openedOnly();
+    p.msg({ origin: B8971, source: p.popup, data: HO(nonce, { items: [{ sbid: 'a1', row: Object.assign({ 電話: '0' }, ROW) }] }) });
+    t('4c-1 形の悪い中身は画面へ渡さず、why:\'bad\' の空の返事を1回だけ送る', got.length === 0 && p.log.all.length === 1 && JSON.stringify(p.log.all[0]) === BAD(nonce) && p.S.pending(nonce) === false, p.log.all);
+    p.msg({ origin: B8971, source: p.popup, data: HO(nonce, { items: [{ sbid: '<x>', row: ROW }] }) });
+    p.msg({ origin: B8971, source: p.popup, data: HO(nonce) });
+    t('4c-2 返事の後に届いた物（形の悪い2通目・正しい中身）は捨て、何も返さない', got.length === 0 && p.log.all.length === 1, p.log.all);
+    t('4c-3 返事の後は返事・手放しをしない', p.S.ack(nonce, ['a1']) === false && p.S.drop(nonce) === false && p.log.all.length === 1);
+    p.leave();
+    t('4c-4 返事の後に頁を離れても何も出さない（sb-gone も出さない）', p.log.all.length === 1);
+    p.band.children.find((c) => c.tagName === 'BUTTON').click();
+    t('4c-5 返事の後は次の窓を開ける', p.log.opens.length === 2 && !/前に受け取った分の保存が終わるまで/.test(p.band.textContent));
+  }
+  {
+    const { p, got, nonce } = await openedOnly();
+    p.msg({ origin: B8971, source: p.popup, data: HO(nonce, { kind: 'admission' }) });
+    t('4c-6 種類が違う中身も why:\'bad\' の空の返事を1回', got.length === 0 && p.log.all.length === 1 && JSON.stringify(p.log.all[0]) === BAD(nonce), p.log.all);
+  }
+  {
+    const many = Array.from({ length: 301 }, (_, i) => ({ sbid: 's' + i, row: ROW }));
+    const long = [{ sbid: 'a1', row: Object.assign({}, ROW, { 備考: 'x'.repeat(20001) }) }];
+    const outs = [];
+    for (const items of [many, long, [], 'x', null]) {
+      const { p, got, nonce } = await openedOnly();
+      p.msg({ origin: B8971, source: p.popup, data: HO(nonce, { items }) });
+      outs.push(got.length === 0 && p.log.all.length === 1 && JSON.stringify(p.log.all[0]) === BAD(nonce));
+    }
+    t('4c-7 件数・長さが範囲外・items が空や配列でない時も why:\'bad\' を1回', outs.every(Boolean), outs);
+  }
+  {
+    const { p, got, nonce } = await openedOnly();
+    const bad = HO(nonce, { items: [{ sbid: 'a1', row: Object.assign({ 電話: '0' }, ROW) }] });
+    p.msg({ origin: B8971, source: p.popup, data: Object.assign({}, bad, { nonce: 'f'.repeat(32) }) });
+    p.msg({ origin: B8971, source: p.popup, data: Object.assign({}, bad, { nonce: 'zz' }) });
+    p.msg({ origin: B8971, source: {}, data: bad });
+    p.msg({ origin: 'https://th-su.github.io', source: p.popup, data: bad });
+    p.msg({ origin: B8971, source: p.popup, data: Object.assign({}, bad, { v: 2 }) });
+    p.msg({ origin: B8971, source: p.popup, data: Object.assign({}, bad, { t: 'sb-x' }) });
+    t('4c-8 nonce 違い・送り主違い・origin 違い・v 違い・t 違いの形の悪い中身には何も返さない', got.length === 0 && p.log.all.length === 0 && p.S.pending(nonce) === false, p.log.all);
+    p.msg({ origin: B8971, source: p.popup, data: HO(nonce) });
+    t('4c-9 その後に届いた正しい中身は今までどおり受け取る', got.length === 1 && p.log.gots.length === 1 && p.log.posts.length === 0);
+  }
+  {
+    const { p, nonce } = await openedOnly();
+    p.popup.closed = true;
+    p.msg({ origin: B8971, source: p.popup, data: HO(nonce, { kind: 'admission' }) });
+    t('4c-10 窓が閉じていれば形の悪い中身にも返さず、待ちを外す', p.log.all.length === 0 && p.S.pending(nonce) === false);
+    p.popup.closed = false; p.leave();
+    t('4c-11 その後に頁を離れても何も出さない', p.log.all.length === 0);
+  }
+  {
+    const { p, nonce } = await openedOnly();
+    p.popup.postMessage = () => { throw new Error('x'); };
+    let threw = false;
+    try { p.msg({ origin: B8971, source: p.popup, data: HO(nonce, { kind: 'admission' }) }); } catch (e) { threw = true; }
+    t('4c-12 形の悪い中身への返事が送れなくても例外を外に出さない', !threw);
+  }
+  {
+    const { p, got, nonce } = await openedOnly();
+    p.leave();
+    t('4c-13 受け取る前に頁を離れると sb-gone を1回だけ送る（中身は t・v・nonce だけ）', got.length === 0 && p.log.all.length === 1
+      && JSON.stringify(p.log.all[0]) === JSON.stringify({ d: { t: 'sb-gone', v: 1, nonce }, o: B8971 }) && Object.keys(p.log.all[0].d).length === 3, p.log.all);
+    p.leave();
+    t('4c-14 もう一度離れても2回目は送らない', p.log.all.length === 1);
+  }
+  {
+    const { p } = await openedOnly();
+    p.popup.closed = true;
+    p.leave();
+    t('4c-15 窓が閉じていれば受け取る前に離れても sb-gone を出さない', p.log.all.length === 0);
+  }
+  {
+    const { p } = await openedOnly();
+    p.popup.postMessage = () => { throw new Error('x'); };
+    let threw = false;
+    try { p.leave(); } catch (e) { threw = true; }
+    t('4c-16 sb-gone を送れなくても例外を外に出さない', !threw);
+  }
+  {
+    const { p, nonce } = await received();
+    p.leave();
+    t('4c-17 受け取った後に離れた時は今までどおり空の返事（why なし・sb-gone を出さない）', p.log.posts.length === 1 && JSON.stringify(p.log.posts[0]) === EMPTY(nonce) && !p.log.all.some((x) => x.d.t === 'sb-gone'), p.log.all);
   }
 
   say('\n— 5. 氏名の似方 —');
