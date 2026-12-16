@@ -180,9 +180,10 @@ body {
 .cell .top { display: flex; align-items: center; gap: 1mm; width: 100%; }
 .cell .dn { font-size: 3.8mm; font-weight: 800; line-height: 1; }
 .cell.sun .dn { color: #b00; } .cell.sat .dn { color: #05a; }
+/* 角は高さの半分ちょうど（999px＝丸い端）。2.4mm は札の高さの半分を超えて縮める計算が入り、撮るたびに角の端の色が揺れることがある（2026-12-16・紙も画面も描かれる形は同じ） */
 .cell .cyc {
   font-size: 2.7mm; font-weight: 800; color: #fff; background: #444;
-  border-radius: 2.4mm; padding: .2mm 1.4mm; line-height: 1.35; white-space: nowrap;
+  border-radius: 999px; padding: .2mm 1.4mm; line-height: 1.35; white-space: nowrap;
 }
 .cell .cyc.off { background: #fff; color: #b00; border: .35mm solid #b00; }
 .cell .sp { flex: 1 1 auto; }
