@@ -2,13 +2,13 @@
  * （「['symbols','sync','print']」を、その部品より前に読み終えているはずの部品の名前の並びに置き換える）。
  * 画面のスクリプトは機能ごとの部品（記号・同期・印刷・勤務表）に分かれ、1本ずつ別に動く。前の部品が読めなかった・途中で止まったまま
  * 次の部品が動くと、保存・同期の守り（editlock・synccore）抜きで画面が動きうるので、前の部品が最後まで動いた印がそろわない時は
- * 画面の上に職員向けの1文を出し、ここで止める（保存・同期は始めない）。印は組み立ての印（build.sh の BUILD_ID・"b87af9e55192" を置き換える）で、
+ * 画面の上に職員向けの1文を出し、ここで止める（保存・同期は始めない）。印は組み立ての印（build.sh の BUILD_ID・"2a6bafb1e11a" を置き換える）で、
  * 違う組み立ての部品（古い控えとの混ざり）もそろっていないとみなす。そろっていれば何もしない。 */
 (function () {
   var need = ['symbols','sync','print'];
   var have = window.ShiftAppParts || {};
   for (var i = 0; i < need.length; i++) {
-    if (have[need[i]] === 'b87af9e55192') continue;
+    if (have[need[i]] === '2a6bafb1e11a') continue;
     var MSG = '画面の部品を読み込めませんでした。通信状況を確かめてから、ページを読み込み直してください。';
     try {
       if (!document.getElementById('shiftParseMissing') && !document.getElementById('shiftPartsMissing')) {
@@ -3885,7 +3885,7 @@
       return { sched: this.planSched(), layer: 'plan' };
     },
     lockGuard: function () {
-      if (this.isLockedNow()) { this.toast('🔒 ロック中です。編集するにはロックを外してください'); return true; }
+      if (this.isLockedNow()) { try { if (this.openBarForHint_) this.openBarForHint_(); } catch (eB) {} this.toast('🔒 ロック中です。編集するにはロックを外してください'); return true; }
       return false;
     },
     /* ★職員 ID の形の点検（2026-10-11・監査10月版 第2版 シフト作成 第1手）。同期・バックアップ・名簿の取り込みで
@@ -3905,7 +3905,7 @@
     },
 
     reorderGuard: function () {
-      if (this.isLockedNow()) { this.toast('🔒 ロック中です。編集するにはロックを外してください'); return true; }
+      if (this.isLockedNow()) { try { if (this.openBarForHint_) this.openBarForHint_(); } catch (eB) {} this.toast('🔒 ロック中です。編集するにはロックを外してください'); return true; }
       if (this.usingSnapshot()) { this.toast('この月は確定済みのため並べ替えは固定です'); return true; }
       return false;
     },
@@ -4942,6 +4942,35 @@
       if (!(avail > 0) || !isFinite(avail)) return;
       document.documentElement.style.setProperty('--grid-max-h', Math.max(avail, 240) + 'px');
     },
+    /* 上の帯を畳む・開く（2026-12-16 本人指示）。ボタンが出るのは指で触る端末（iPhone・iPad＝pointer: coarse）だけで、
+     * 畳んだ時の見た目は styles.css の body.barmin だけが決める（帯の部品の位置・結線・表示の切り替えには触れない）。
+     * 端末に残すのは真偽だけ（Store.setLocal('barMin')・画面の状態）。残していない時は、指で触る端末なら畳んで始める。
+     * 読んだ値は true/false の時だけ使い、ほかの値は無かったものとして扱う（再読み込みで畳んだ・開いたが戻らないようにする） */
+    bindBarMin_: function () {
+      var self = this, btn = document.getElementById('btnBarMin');
+      if (!btn) return;
+      function coarse() {
+        try { return !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches); } catch (e) { return false; }
+      }
+      function apply(on) {
+        document.body.classList.toggle('barmin', on);
+        btn.textContent = on ? '▼ 操作' : '▲ 畳む';
+        btn.setAttribute('aria-expanded', on ? 'false' : 'true');
+        btn.setAttribute('aria-label', on ? '上の帯の操作を開く' : '上の帯を畳む');
+        btn.title = on ? '畳んだ上の帯を開いて、すべての操作を出す' : '上の帯を畳んで、シフト表を広く見る';
+        if (document.body.classList.contains('fitscreen')) { try { self.applyFitScreen(); } catch (e) {} }
+      }
+      /* 畳んでいる間に「✎ 編集」「🔒 ロック」を案内する知らせを出す時は、先に帯を開いて案内した部品を見せる（端末には残さない＝次に開いた時は畳んだまま） */
+      self.openBarForHint_ = function () { if (document.body.classList.contains('barmin') && coarse()) apply(false); };
+      var saved = null;
+      try { saved = Store.getLocal('barMin', null); } catch (e) { saved = null; }
+      apply((saved === true || saved === false) ? saved : coarse());
+      btn.addEventListener('click', function () {
+        var on = !document.body.classList.contains('barmin');
+        apply(on);
+        try { Store.setLocal('barMin', on); } catch (e) {}
+      });
+    },
     /* 上のバー・知らせの帯の高さが変わった時（折り返し・帯の出入り）と画面の大きさが変わった時に測り直す。1コマに1回だけ */
     watchGridBox_: function () {
       var self = this, pending = false;
@@ -5375,7 +5404,7 @@
     },
     undo: function () {
       if (this.leaseGuard()) return;
-      if (this.isLockedNow()) { this.toast('🔒 ロック中です。編集するにはロックを外してください'); return; }
+      if (this.isLockedNow()) { try { if (this.openBarForHint_) this.openBarForHint_(); } catch (eB) {} this.toast('🔒 ロック中です。編集するにはロックを外してください'); return; }
       if (!this._undo.length) return;
       var snap = this._undo.pop();
       this._redo.push(this.snapshotNow(snap.label));
@@ -5388,7 +5417,7 @@
     },
     redo: function () {
       if (this.leaseGuard()) return;
-      if (this.isLockedNow()) { this.toast('🔒 ロック中です。編集するにはロックを外してください'); return; }
+      if (this.isLockedNow()) { try { if (this.openBarForHint_) this.openBarForHint_(); } catch (eB) {} this.toast('🔒 ロック中です。編集するにはロックを外してください'); return; }
       if (!this._redo.length) return;
       var snap = this._redo.pop();
       this._undo.push(this.snapshotNow(snap.label));
@@ -5957,7 +5986,7 @@
     },
     reorderShift: function (sid, beforeSid) {
       if (this.leaseGuard()) return;
-      if (this.isLockedNow()) { this.toast('🔒 ロック中です。編集するにはロックを外してください'); return; }   /* ロックは従来どおり要解除 */
+      if (this.isLockedNow()) { try { if (this.openBarForHint_) this.openBarForHint_(); } catch (eB) {} this.toast('🔒 ロック中です。編集するにはロックを外してください'); return; }   /* ロックは従来どおり要解除 */
       if (this.usingSnapshot()) { this.reorderInSnap('shiftOrder', sid, beforeSid, true); return; }            /* 確定月=その月のスナップショット順を更新(データ安全) */
       this.reorderBy('shiftOrder', this.sortedStaff, sid, beforeSid, true);                                     /* 非確定月=従来どおりマスタ順 */
     },
@@ -6154,6 +6183,8 @@
       window.addEventListener('resize', function () {
         if (document.body.classList.contains('fitscreen')) self.applyFitScreen();
       });
+      /* 上の帯を畳む（2026-12-16 本人指示）。表の箱の高さは下の見張りが帯の高さの変化で測り直す */
+      try { self.bindBarMin_(); } catch (e) {}
       this.watchGridBox_();
       document.getElementById('btnUndo').addEventListener('click', function () { self.undo(); });
       document.getElementById('btnRedo').addEventListener('click', function () { self.redo(); });
@@ -6673,6 +6704,7 @@
       /* 閲覧モードでは端末にもサーバにも書かない＝「保存しました」と言ってはいけない（誤解が事故になる） */
       if (!Store.editMode) {
         flash('👁 閲覧モード');
+        try { if (this.openBarForHint_) this.openBarForHint_(); } catch (eB) {}
         this.toast('👁 閲覧モードのため送信されません（右上の「✎ 編集」をオンにしてください）');
         return;
       }
@@ -6713,6 +6745,7 @@
     /* 閲覧モードの編集ガード（lockGuard と同型: true が返ったら呼び出し側は処理を中止する）。 */
     leaseGuard: function () {
       if (!Store.editMode) {
+        try { if (this.openBarForHint_) this.openBarForHint_(); } catch (eB) {}   /* 畳んだ帯の中の「✎ 編集」を見せる（2026-12-16） */
         this.toast('👁 閲覧モードです。編集するには右上の「✎ 編集」をオンにしてください');
         return true;
       }
@@ -6901,6 +6934,7 @@
         var now = Date.now();
         if (self._blockedT && (now - self._blockedT) < 3000) return;
         self._blockedT = now;
+        try { if (self.openBarForHint_) self.openBarForHint_(); } catch (eB) {}
         self.toast('👁 閲覧モードのため保存しませんでした（右上の「✎ 編集」をオンにしてください）');
       };
       /* 編集権を失った時（他端末が引き継いだ・厳格モードで券なし）。
@@ -7857,4 +7891,4 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = { App: App };
 })();
 /* この部品が最後まで動いた印（次の部品と画面の確かめが見る） */
-(window.ShiftAppParts = window.ShiftAppParts || {}).grid = 'b87af9e55192';
+(window.ShiftAppParts = window.ShiftAppParts || {}).grid = '2a6bafb1e11a';

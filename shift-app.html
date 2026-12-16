@@ -2,19 +2,19 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-uhA+fTsWIv4UEmZvgdgB7EeOSV+0SBvA5OAoHc2yI/8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-vgHRMJJni28ZaRJ4ASHfpH0Qbb8aYF3mTshZx135lF8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
-<link rel="preload" as="script" href="su-facility.js?v=2026-12-13">
+<link rel="preload" as="script" href="su-facility.js?v=2026-12-15">
 <link rel="preload" as="script" href="su-kv.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-kv-shadow.js?v=2026-11-16">
 <link rel="preload" as="script" href="shift-parse.js?v=91b26e64c815">
-<link rel="preload" as="script" href="shift-app-symbols.js?v=739897de2a88">
-<link rel="preload" as="script" href="shift-app-sync.js?v=581281b6c77d">
-<link rel="preload" as="script" href="shift-app-print.js?v=6844cafafc09">
-<link rel="preload" as="script" href="shift-app-grid.js?v=284fbc2799e1">
+<link rel="preload" as="script" href="shift-app-symbols.js?v=7e61d9454c6d">
+<link rel="preload" as="script" href="shift-app-sync.js?v=659d4f3fc284">
+<link rel="preload" as="script" href="shift-app-print.js?v=4ea6e73be640">
+<link rel="preload" as="script" href="shift-app-grid.js?v=d59e4a9810bf">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
 <!-- /su-preload -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, user-scalable=yes">
@@ -168,6 +168,36 @@ body.edit-mode #syncBadge.nosync { background: rgba(43,16,0,.75); }
 #lockBanner2 button { min-height: 36px; }
 /* 手袋・夜勤帯での誤タップを避けるため、新規ぶんは44px以上（隣接間隔は上の gap:8px）。 */
 #staleBanner button { min-height: 44px; }
+/* 上の帯を畳む（2026-12-16 本人指示）: iPhone・iPad（指で触る端末＝pointer: coarse）だけ。PC（マウス）では開閉のボタンごと出さず、帯は今のまま。
+ * 畳んでいる間は帯を1行にし、残すのは 開閉・← メニュー・月の前後・閲覧/編集の札・同期の札だけ（ほかは開けば元の位置に出る）。
+ * 表に出ていない職員がいる時の赤い札（👤 非表示職員 n）も残す。予定/実績/編集用のタブの帯は、選んでいる1つだけを残す（どの版を見ているかを隠さない）。
+ * 未取得・未送信・ロック中の帯は隠さず切り詰めない。表の箱の高さは上の帯の高さの見張り（watchGridBox_）が測り直す。印刷は #toolbar ごと消えるので紙は不変 */
+#btnBarMin { display: none; }
+@media screen and (pointer: coarse) {
+  #toolbar #btnBarMin { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px;
+    box-sizing: border-box; white-space: nowrap; font-weight: 700; }
+  body.barmin #toolbar { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding: 4px 8px; gap: 6px; }
+  body.barmin #toolbar > :not(#btnBarMin):not(.su-menu-back):not(.ymnav):not(#modeBadge):not(#syncBadge):not(#btnHiddenStaff.has) { display: none !important; }
+  body.barmin #toolbar > * { flex: 0 0 auto; }
+  body.barmin #toolbar .ymnav button { min-width: 44px; min-height: 44px; }
+  /* iPhone の幅（390px）でも同期の札まで1行に入るよう、畳んでいる間だけ月の文字の横の余白と「← メニュー」の横の余白を詰める */
+  body.barmin #toolbar #ymLabel { min-width: 0; padding: 0 4px; }
+  body.barmin #toolbar a.su-menu-back { padding-left: 8px; padding-right: 8px; }
+  body.barmin #toolbar a.su-help-link { padding-left: 8px; padding-right: 8px; }   /* 「使い方」は「← メニュー」と同じ決まりをそろえる（畳んでいる間は隠れている） */
+  body.barmin #toolbar #btnBarMin { padding-left: 8px; padding-right: 8px; }
+  /* 並びは見た目の順だけ変える（部品の位置は動かさない）: 開閉・月・同期の札・閲覧/編集の札を先に、「← メニュー」を最後に。
+   * 狭い iPhone で1行に入りきらない時は、右の「← メニュー」が帯を横に送った先に出る */
+  body.barmin #toolbar #btnBarMin { order: 1; }
+  body.barmin #toolbar .ymnav { order: 2; }
+  body.barmin #toolbar #syncBadge { order: 3; margin-left: 0; }
+  body.barmin #toolbar #modeBadge { order: 4; }
+  body.barmin #toolbar #btnHiddenStaff { order: 4; }
+  body.barmin #toolbar a.su-menu-back { order: 5; }
+  body.barmin #toolbar a.su-help-link { order: 5; }
+  body.barmin #layerBar > :not(.on):not(#draftTabs) { display: none !important; }
+  body.barmin #layerBar #draftTabs > :not(.on) { display: none !important; }
+  body.barmin #layerBar { padding-top: 4px; }
+}
 /* 退避データ一覧（マスタ→設定→バックアップ） */
 #rescueList table.plain td { vertical-align: middle; }
 #rescueList .muted { margin: 0; }
@@ -598,7 +628,7 @@ html.su-field #frdCSV { display: none !important; }
 <script src="su-errors.js?v=2026-11-21"></script>
 <script src="su-dialog.js?v=2026-11-14.2"></script>
 <script src="su-perf.js?v=2026-12-06.2"></script>
-<script src="su-facility.js?v=2026-12-13"></script>
+<script src="su-facility.js?v=2026-12-15"></script>
 <script src="su-kv.js?v=2026-12-06"></script>
 <script src="su-kv-shadow.js?v=2026-11-16"></script>
 <script src="shift-parse.js?v=91b26e64c815"></script>
@@ -606,6 +636,9 @@ html.su-field #frdCSV { display: none !important; }
 <body>
 <!-- 見出しの型（care-tools の共通の型 topbar・過去シフト・アナライザと同じ名前）。印だけで、この画面の見た目は #toolbar の指定のまま（2026-12-06） -->
 <div id="toolbar" class="topbar">
+  <!-- 上の帯を畳む（2026-12-16 本人指示）: iPhone・iPad（指で触る端末）だけに出る。畳むと月・閲覧/編集・同期の札だけの1行になり、
+       表を広く見られる。PC では出さない（styles.css の pointer: coarse の中だけで出す）。状態は端末に真偽だけ残す（app.js bindBarMin_） -->
+  <button id="btnBarMin" class="noprint" type="button" aria-controls="toolbar" aria-expanded="true" aria-label="上の帯を畳む" title="上の帯を畳んで、シフト表を広く見る">▲ 畳む</button>
   <!-- メニュー（index.html）へ戻る（care-tools のほかの画面と同じ形・2026-11-13）。移る時の保存は pagehide の flushNow_ が確定し、
        編集中で送っていない変更がある時は beforeunload の確認が出る。右隣の「使い方」も同じタブで移るので同じ確認になる（代表者の決定 2026-11-13） -->
   <a class="su-menu-back" href="index.html">← メニュー</a>
@@ -978,10 +1011,10 @@ html.su-field #frdCSV { display: none !important; }
     <button id="frdCSV" class="act">CSVダウンロード（Shift-JIS）</button>
   </div>
 </dialog>
-<script src="shift-app-symbols.js?v=739897de2a88" defer></script>
-<script src="shift-app-sync.js?v=581281b6c77d" defer></script>
-<script src="shift-app-print.js?v=6844cafafc09" defer></script>
-<script src="shift-app-grid.js?v=284fbc2799e1" defer></script>
+<script src="shift-app-symbols.js?v=7e61d9454c6d" defer></script>
+<script src="shift-app-sync.js?v=659d4f3fc284" defer></script>
+<script src="shift-app-print.js?v=4ea6e73be640" defer></script>
+<script src="shift-app-grid.js?v=d59e4a9810bf" defer></script>
 <script>
 /* シフト作成の部品がそろったかの確かめ（2026-12-07）。build.sh が4つの部品の <script src … defer> のすぐ後に、画面の中のスクリプトとして入れる。
  * 部品は defer で読む（ページを読み終えた後・DOMContentLoaded の前に、並べた順で動く）ので、確かめは DOMContentLoaded まで待つ
@@ -994,7 +1027,7 @@ html.su-field #frdCSV { display: none !important; }
     var need = ['symbols', 'sync', 'print', 'grid'];
     var have = window.ShiftAppParts || {};
     for (var i = 0; i < need.length; i++) {
-      if (have[need[i]] === 'b87af9e55192') continue;
+      if (have[need[i]] === '2a6bafb1e11a') continue;
       try {
         if (document.getElementById('shiftParseMissing') || document.getElementById('shiftPartsMissing')) return;
         var box = document.createElement('div');
