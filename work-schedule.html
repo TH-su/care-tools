@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-M8YOVzGnrzEI10VA6/q7sZeo78z9MC+QFvxQMwfC378='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-XmLTdcbTARyQsrIAk4ivstargnk/L+rmsm/QXTmIwEs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-10-27">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
@@ -178,6 +178,24 @@ body.printing .unsent-bar { display: none !important; }
   margin-bottom: 56px;   /* =.bnav高。スクロール箱(＝横スクロールバー)を固定ボトムナビの上端へ。印刷でmargin:0に解除 */
 }
 .board { display: inline-block; min-width: 100%; background: #fff; }
+/* 盤面の拡大縮小（ピンチで無段階・zoom.js・2026-12-16 本人指示）。
+ * 倍率は #boardWrap の --wsz。100% の時は .wsz を付けない＝今までの画面と画素まで同じ。
+ * 盤面と全体コメントの層に同じ倍率を掛ける（コメントの x/y は盤面の px）。印刷（body.printing・@media print）には当てない（§10 に触れない）。
+ * 盤面の上の2本指はブラウザのページの拡大に渡さず zoom.js が受ける（1本指の縦横スクロールはそのまま）。 */
+@media screen {
+  .board-wrap { touch-action: pan-x pan-y; }
+  body:not(.printing) .board-wrap.wsz > .board,
+  body:not(.printing) .board-wrap.wsz > .note-layer { zoom: var(--wsz, 1); }
+  .wsz-pill {
+    position: fixed; right: 12px; bottom: 68px; z-index: 95;
+    min-height: 44px; padding: 0 14px; border-radius: 22px;
+    border: 1px solid var(--pri); background: #fff; color: var(--pri);
+    font-size: 0.875rem; font-weight: 700; box-shadow: 0 2px 8px rgba(0,0,0,.2); cursor: pointer;
+  }
+  .wsz-pill[hidden] { display: none; }
+  body.printing .wsz-pill { display: none; }
+}
+@media print { .wsz-pill { display: none !important; } }
 .b-heads {
   display: grid; position: -webkit-sticky; position: sticky; top: 0; z-index: 40;
   background: #fff; border-bottom: 2px solid var(--g9);
@@ -9457,6 +9475,96 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.WSStaffing = api;
 })();
+/* ===== src/logic/zoomcalc.js ===== */
+/* zoomcalc.js — 盤面の拡大縮小（ピンチ・無段階）の純関数（2026-12-16 本人指示）
+ *
+ * 画面の盤面（#board と全体コメントの層 #noteLayer）に CSS の zoom を掛ける倍率の計算だけを持つ。
+ * 盤面の座標（札の位置・コメントの x/y）は倍率 1 の px のまま保存し、倍率は画面の見え方だけを変える。
+ * 指の位置（clientX/Y）から盤面の座標へ直す時は、矩形からの差を倍率で割る（toLocal）。
+ * 印刷（§10）には効かない（倍率の規則は @media screen かつ body:not(.printing) の時だけ当たる）。
+ *
+ * 旧Safari互換のため ?. / ?? は使わない */
+(function () {
+  'use strict';
+
+  var MIN = 0.3, MAX = 2.5;
+  var SNAP = 0.03;   /* 指を離した時、100% から ±3% 以内なら 100% にそろえる（倍率の規則を外して元の見た目と画素まで同じにする） */
+
+  /* 倍率を範囲に収める。数でない・有限でない時は 1 */
+  function clamp(z) {
+    z = Number(z);
+    if (!isFinite(z) || z <= 0) return 1;
+    if (z < MIN) return MIN;
+    if (z > MAX) return MAX;
+    return Math.round(z * 1000) / 1000;
+  }
+
+  /* 指を離した時の倍率（100% の近くは 100%） */
+  function settle(z) {
+    z = clamp(z);
+    return Math.abs(z - 1) <= SNAP ? 1 : z;
+  }
+
+  /* 端末に控えた文字から倍率を読む。範囲外・壊れた値は 1（既知の値だけを通す） */
+  function parseStored(s) {
+    if (typeof s !== 'string' || !/^\d+(\.\d+)?$/.test(s)) return 1;
+    var z = parseFloat(s);
+    if (!isFinite(z) || z < MIN || z > MAX) return 1;
+    return settle(z);
+  }
+
+  /* 指の位置の差（画面の px）を盤面の px へ */
+  function toLocal(dPx, z) {
+    var f = (isFinite(z) && z > 0) ? z : 1;
+    return dPx / f;
+  }
+
+  /* 2本の指の間の距離 */
+  function dist(ax, ay, bx, by) {
+    var dx = ax - bx, dy = ay - by;
+    return Math.sqrt(dx * dx + dy * dy);
+  }
+
+  /* ピンチの途中の倍率: 始めた時の倍率 × 指の間の距離の比 */
+  function pinchZoom(z0, d0, d1) {
+    if (!(d0 > 0) || !(d1 > 0)) return clamp(z0);
+    return clamp(z0 * (d1 / d0));
+  }
+
+  /* 指の下の盤面の点を動かさないスクロール位置（1軸）。
+   * origin: スクロールの中身の中で盤面が始まる位置（倍率に依らない＝盤面の前の部品は倍率を掛けない）
+   * p: 盤面の座標（倍率 1 の px）・z: 新しい倍率・m: スクロールの箱の左（上）端から指までの距離 */
+  function anchorScroll(origin, p, z, m) {
+    var s = origin + p * z - m;
+    return s > 0 ? s : 0;
+  }
+
+  /* 指の下の盤面の点（盤面の座標）: スクロール位置 s・倍率 z0 の時に、箱の端から m の所にある点 */
+  function pointAt(origin, s, z0, m) {
+    var f = (isFinite(z0) && z0 > 0) ? z0 : 1;
+    return (s + m - origin) / f;
+  }
+
+  /* ctrl＋ホイール1回の倍率の掛け目。マウスのホイールの1刻み（|dy|≥50）は 1.1 倍ずつ、
+   * トラックパッドのピンチ（細かい値）は動いた量に比べて無段階に変える */
+  function wheelFactor(dy) {
+    dy = Number(dy);
+    if (!isFinite(dy) || dy === 0) return 1;
+    if (Math.abs(dy) >= 50) return dy > 0 ? 1 / 1.1 : 1.1;
+    return Math.exp(-dy * 0.01);
+  }
+
+  /* 表示の文字（例 75%） */
+  function label(z) { return Math.round(clamp(z) * 100) + '%'; }
+
+  var api = {
+    MIN: MIN, MAX: MAX, SNAP: SNAP,
+    clamp: clamp, settle: settle, parseStored: parseStored, toLocal: toLocal,
+    dist: dist, wheelFactor: wheelFactor, pinchZoom: pinchZoom, anchorScroll: anchorScroll, pointAt: pointAt, label: label
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (typeof window !== 'undefined') window.WSZoomCalc = api;
+})();
 /* ===== src/ui/board.js ===== */
 /* board.js — ボード描画（二重時間軸: 左=日中 / 右=夜勤・2026-06版ワースケ準拠）
  * 旧Safari互換のため ?. / ?? / replaceAll は使用しない */
@@ -10186,6 +10294,274 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     markHeadAlerts: markHeadAlerts
   };
 })();
+/* ===== src/ui/zoom.js ===== */
+/* zoom.js — 各日の盤面の拡大縮小（ピンチで無段階・2026-12-16 本人指示）
+ *
+ * - 盤面（#board）と全体コメントの層（#noteLayer）に、同じ倍率の CSS zoom を掛ける（倍率は #boardWrap の --wsz）。
+ *   zoom は上の見出し（職員名）・左の時刻の固定（sticky）とスクロールの範囲をそのまま保つ（transform:scale は保たない）。
+ * - 倍率 100% の時は規則を外す（.wsz を付けない）＝今までの画面と画素まで同じ。
+ * - 印刷（§10）には効かない: 規則は @media screen かつ body:not(.printing) の時だけ当たり、
+ *   fitPrint・unfitPrint・印刷の CSS には触れない。印刷中は倍率 1 として扱う（factor）。
+ * - 盤面の座標は倍率 1 の px のまま（札の時刻・コメントの位置の保存の形は変えない）。
+ *   指の位置から盤面の座標へ直す所（drag.js の minAt・app.js の空き列のダブルタップ・コメントの移動）は WSZoom.factor() で割る。
+ * - 操作: iPhone・iPad は2本指のピンチ（中点の下の点を動かさず、2本指のまま動かすと盤面も動く）、
+ *   Mac のトラックパッドのピンチ（Chrome・Edge は ctrl＋wheel、Safari は gesture の出来事）、
+ *   Windows は ctrl＋ホイール。100% 以外の時は右下に倍率の札を出し、押すと 100% に戻す。
+ * - ピンチの間（2本目の指が触れてから全部の指が離れるまで）は busy()＝札のドラッグ・長押しを始めない（drag.js が見る）。
+ * - 倍率は画面の状態として端末に控える（ws_zoom・数だけ・範囲外は 1）。氏名・記録は控えない。 */
+(function () {
+  'use strict';
+  var ZC = window.WSZoomCalc;
+  var KEY = 'ws_zoom';
+  var z = 1;
+  var touchIds = {}, touchN = 0;   /* 触れている指（pointer の id） */
+  var hold = false;                /* 2本目の指が触れてから全部の指が離れるまで */
+  var pinch = null;                /* 指2本のピンチの途中 */
+  var gest = null;                 /* Mac の Safari の gesture の途中 */
+  var raf = 0, pending = null;
+  var wheelTimer = 0;
+  var pill = null;
+  var supported = true;
+
+  /* CSS の zoom が実際に効くかを測る（倍率 2 で幅 10px の箱が 20px に見えるか） */
+  function zoomWorks_() {
+    try {
+      var o = document.createElement('div'), i = document.createElement('div');
+      o.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden;zoom:2';
+      i.style.cssText = 'width:10px;height:10px';
+      o.appendChild(i); document.body.appendChild(o);
+      var w = i.getBoundingClientRect().width;
+      document.body.removeChild(o);
+      return w > 15;
+    } catch (e) { note_('c.zoom.probe', e); return false; }
+  }
+
+  function $(id) { return document.getElementById(id); }
+  function note_(where, e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_(where, e); }
+  function printing_() {
+    var b = document.body;
+    return !!(b && (b.classList.contains('printing') || b.classList.contains('su-printing')));
+  }
+
+  /* 画面の今の倍率（印刷中は 1） */
+  function factor() { return (printing_() || !supported) ? 1 : z; }
+  function busy() { return supported && (hold || !!pinch || touchN >= 2); }
+
+  function readStored_() {
+    try { return ZC.parseStored(window.localStorage.getItem(KEY)); } catch (e) { note_('c.zoom.read', e); return 1; }
+  }
+  function persist_() {
+    try {
+      if (z === 1) window.localStorage.removeItem(KEY);
+      else window.localStorage.setItem(KEY, String(z));
+    } catch (e) { note_('c.zoom.persist', e); }
+  }
+
+  /* スクロールの箱の中で盤面が始まる位置（倍率に依らない） */
+  function origin_(wrap, board) {
+    var wr = wrap.getBoundingClientRect(), br = board.getBoundingClientRect();
+    return { x: br.left - wr.left - wrap.clientLeft + wrap.scrollLeft,
+             y: br.top - wr.top - wrap.clientTop + wrap.scrollTop };
+  }
+  /* 画面の点（client）を箱の端からの距離へ */
+  function boxPt_(wrap, cx, cy) {
+    var wr = wrap.getBoundingClientRect();
+    return { x: cx - wr.left - wrap.clientLeft, y: cy - wr.top - wrap.clientTop };
+  }
+
+  function paintPill_() {
+    if (!pill) return;
+    if (z === 1) { pill.hidden = true; return; }
+    pill.hidden = false;
+    pill.textContent = ZC.label(z) + '　100%に戻す';
+    pill.setAttribute('aria-label', '盤面の表示 ' + ZC.label(z) + '。押すと 100% に戻します');
+  }
+
+  /* 倍率を当てる。anchor: { org, p:{x,y}（盤面の座標）, m:{x,y}（箱の端から指まで） } の点を動かさない */
+  function setZ_(nz, anchor) {
+    var wrap = $('boardWrap');
+    nz = ZC.clamp(nz);
+    z = nz;
+    if (wrap) {
+      if (nz === 1) { wrap.classList.remove('wsz'); wrap.style.removeProperty('--wsz'); }
+      else { wrap.style.setProperty('--wsz', String(nz)); wrap.classList.add('wsz'); }
+      if (anchor) {
+        wrap.scrollLeft = ZC.anchorScroll(anchor.org.x, anchor.p.x, nz, anchor.m.x);
+        wrap.scrollTop = ZC.anchorScroll(anchor.org.y, anchor.p.y, nz, anchor.m.y);
+      }
+    }
+    paintPill_();
+  }
+
+  /* 画面の点（cx, cy）の下の盤面の点を控える */
+  function anchorAt_(cx, cy) {
+    var wrap = $('boardWrap'), board = $('board');
+    if (!wrap || !board) return null;
+    var org = origin_(wrap, board), m = boxPt_(wrap, cx, cy);
+    return { org: org, m: m,
+             p: { x: ZC.pointAt(org.x, wrap.scrollLeft, z, m.x), y: ZC.pointAt(org.y, wrap.scrollTop, z, m.y) } };
+  }
+
+  function schedule_(nz, anchor) {
+    pending = { z: nz, a: anchor };
+    if (raf) return;
+    raf = window.requestAnimationFrame(function () {
+      raf = 0;
+      var p = pending; pending = null;
+      if (p) { try { setZ_(p.z, p.a); } catch (e) { note_('c.zoom.frame', e); } }
+    });
+  }
+  function flush_() {
+    if (raf) { window.cancelAnimationFrame(raf); raf = 0; }
+    if (pending) { var p = pending; pending = null; setZ_(p.z, p.a); }
+  }
+
+  /* 指を離した・ホイールが止まった時: 100% の近くは 100% にそろえて控える */
+  function settleAt_(cx, cy) {
+    flush_();
+    var s = ZC.settle(z);
+    if (s !== z) setZ_(s, (cx === null || cx === undefined) ? null : anchorAt_(cx, cy));
+    persist_();
+  }
+
+  /* ===== 指（iPhone・iPad） ===== */
+  function onTouchStart(e) {
+    if (!e.touches || e.touches.length < 2 || printing_()) return;
+    hold = true;
+    var a = e.touches[0], b = e.touches[1];
+    var mx = (a.clientX + b.clientX) / 2, my = (a.clientY + b.clientY) / 2;
+    var an = anchorAt_(mx, my);
+    if (!an) return;
+    pinch = { d0: ZC.dist(a.clientX, a.clientY, b.clientX, b.clientY), z0: z, an: an, lastX: mx, lastY: my };
+  }
+  function onTouchMove(e) {
+    if (!pinch || !e.touches || e.touches.length < 2) return;
+    /* 1本指のスクロールの途中に2本目を足した時など、止められない動きはブラウザに任せる（スクロールの書き込みをぶつけない） */
+    if (!e.cancelable) return;
+    e.preventDefault();   /* 2本指の時だけ（ブラウザの拡大・スクロールに渡さない） */
+    var a = e.touches[0], b = e.touches[1];
+    var wrap = $('boardWrap'); if (!wrap) return;
+    var mx = (a.clientX + b.clientX) / 2, my = (a.clientY + b.clientY) / 2;
+    var nz = ZC.pinchZoom(pinch.z0, pinch.d0, ZC.dist(a.clientX, a.clientY, b.clientX, b.clientY));
+    pinch.lastX = mx; pinch.lastY = my;
+    /* 始めた時に指の間にあった盤面の点を、今の指の中点の下に置く（ズームと2本指の移動を同時に） */
+    schedule_(nz, { org: pinch.an.org, p: pinch.an.p, m: boxPt_(wrap, mx, my) });
+  }
+  function onTouchEnd(e) {
+    if (pinch && (!e.touches || e.touches.length < 2)) {
+      var lx = pinch.lastX, ly = pinch.lastY;
+      pinch = null;
+      try { settleAt_(lx, ly); } catch (er) { note_('c.zoom.end', er); }
+    }
+  }
+  /* 全部の指が離れたら、ピンチの間の印を外す（取りこぼした pointer の id も捨てる） */
+  function onDocTouchEnd(e) {
+    if (!e.touches || e.touches.length === 0) {
+      hold = false; touchIds = {}; touchN = 0;
+      if (pinch) { var lx = pinch.lastX, ly = pinch.lastY; pinch = null; try { settleAt_(lx, ly); } catch (er) { note_('c.zoom.docend', er); } }
+    }
+  }
+
+  /* pointer の出来事は drag.js より先に（capture）数える＝2本目の指の pointerdown で長押しのドラッグを始めさせない */
+  function onPtrDown(e) {
+    if (e.pointerType !== 'touch') {   /* マウス・ペンを押した＝指の操作は終わっている（取りこぼしの残りでマウスのドラッグを止めない） */
+      if (hold || pinch || touchN) {
+        touchIds = {}; touchN = 0; hold = false;
+        if (pinch) { var mx = pinch.lastX, my = pinch.lastY; pinch = null; try { settleAt_(mx, my); } catch (er) { note_('c.zoom.mouse', er); } }
+      }
+      return;
+    }
+    if (e.isPrimary) {   /* 1本目の指＝新しい操作（取りこぼしの残りを捨てる。ピンチの途中で盤面が描き直され、指の終わりが届かなかった時も） */
+      touchIds = {}; touchN = 0; hold = false;
+      if (pinch) { var lx = pinch.lastX, ly = pinch.lastY; pinch = null; try { settleAt_(lx, ly); } catch (er) { note_('c.zoom.stale', er); } }
+    }
+    if (!touchIds[e.pointerId]) { touchIds[e.pointerId] = 1; touchN++; }
+    if (touchN >= 2) hold = true;
+  }
+  function onPtrUp(e) {
+    if (e.pointerType !== 'touch') return;
+    if (touchIds[e.pointerId]) { delete touchIds[e.pointerId]; touchN--; }
+    if (touchN <= 0) { touchN = 0; touchIds = {}; if (!pinch) hold = false; }
+  }
+
+  /* ===== トラックパッド・ホイール（Chrome・Edge のピンチは ctrl＋wheel） ===== */
+  function onWheel(e) {
+    if (!e.ctrlKey || printing_()) return;
+    if (e.cancelable) e.preventDefault();
+    var dy = e.deltaY;
+    if (e.deltaMode !== 0) dy = dy > 0 ? 100 : (dy < 0 ? -100 : 0);   /* 行・頁の単位＝マウスのホイールの1刻み */
+    flush_();
+    var an = anchorAt_(e.clientX, e.clientY);
+    setZ_(z * ZC.wheelFactor(dy), an);
+    var cx = e.clientX, cy = e.clientY;
+    if (wheelTimer) clearTimeout(wheelTimer);
+    wheelTimer = setTimeout(function () { wheelTimer = 0; try { settleAt_(cx, cy); } catch (er) { note_('c.zoom.wheel', er); } }, 300);
+  }
+
+  /* ===== Mac の Safari のトラックパッド（gesture の出来事）。iPhone・iPad は指の出来事で扱い、ここでは止めるだけ ===== */
+  /* 指のピンチ（指の出来事で扱う）と重ねない: 2本の指が触れている時の gesture は止めるだけ。
+   * 指が触れていない gesture＝トラックパッド（Mac の Safari・iPad につないだトラックパッド） */
+  function fingerPinch_() { return !!pinch || touchN >= 2; }
+  function onGestureStart(e) {
+    if (e.cancelable) e.preventDefault();   /* 盤面の上ではページ全体の拡大をしない */
+    if (fingerPinch_() || printing_()) { gest = null; return; }
+    var cx = e.clientX, cy = e.clientY;
+    if (typeof cx !== 'number' || !isFinite(cx) || typeof cy !== 'number' || !isFinite(cy)) {   /* 位置の無い出来事は盤面の真ん中 */
+      var wrap = $('boardWrap'); if (!wrap) return;
+      var wr = wrap.getBoundingClientRect(); cx = wr.left + wrap.clientWidth / 2; cy = wr.top + wrap.clientHeight / 2;
+    }
+    gest = { z0: z, an: anchorAt_(cx, cy), cx: cx, cy: cy };
+  }
+  function onGestureChange(e) {
+    if (e.cancelable) e.preventDefault();
+    if (!gest) return;
+    if (fingerPinch_()) { gest = null; return; }
+    schedule_(gest.z0 * (e.scale || 1), gest.an);
+  }
+  function onGestureEnd(e) {
+    if (e.cancelable) e.preventDefault();
+    if (!gest) return;
+    var g = gest; gest = null;
+    try { settleAt_(g.cx, g.cy); } catch (er) { note_('c.zoom.gend', er); }
+  }
+
+  function reset() {
+    var wrap = $('boardWrap'); if (!wrap) return;
+    flush_();
+    var wr = wrap.getBoundingClientRect();
+    setZ_(1, anchorAt_(wr.left + wrap.clientWidth / 2, wr.top + wrap.clientHeight / 2));
+    persist_();
+  }
+
+  function init() {
+    var wrap = $('boardWrap');
+    if (!wrap || !ZC) return;
+    /* CSS の zoom が効かないブラウザ（古い Firefox など）では何もしない＝見た目が変わらないのに座標だけ割る食い違いを作らない */
+    if (!zoomWorks_()) { supported = false; return; }
+    pill = document.createElement('button');
+    pill.type = 'button'; pill.id = 'wsZoomPill'; pill.className = 'wsz-pill'; pill.hidden = true;
+    pill.addEventListener('click', function () { try { reset(); } catch (e) { note_('c.zoom.reset', e); } });
+    document.body.appendChild(pill);
+    document.addEventListener('pointerdown', onPtrDown, true);
+    document.addEventListener('pointerup', onPtrUp, true);
+    document.addEventListener('pointercancel', onPtrUp, true);
+    document.addEventListener('touchend', onDocTouchEnd);      /* 盤面の受け手（onTouchEnd）の後に走る */
+    document.addEventListener('touchcancel', onDocTouchEnd);
+    wrap.addEventListener('touchstart', onTouchStart, { passive: true });
+    wrap.addEventListener('touchmove', onTouchMove, { passive: false });
+    wrap.addEventListener('touchend', onTouchEnd);
+    wrap.addEventListener('touchcancel', onTouchEnd);
+    wrap.addEventListener('wheel', onWheel, { passive: false });
+    wrap.addEventListener('gesturestart', onGestureStart, { passive: false });
+    wrap.addEventListener('gesturechange', onGestureChange, { passive: false });
+    wrap.addEventListener('gestureend', onGestureEnd, { passive: false });
+    var s = readStored_();
+    if (s !== 1) setZ_(s, null);
+  }
+
+  window.WSZoom = { factor: factor, busy: busy, reset: reset, set: function (nz) { setZ_(nz, null); persist_(); } };
+  try { init(); } catch (e) { note_('c.zoom.init', e); }
+})();
 /* ===== src/ui/drag.js ===== */
 /* drag.js — D&D・リサイズ・スワップ（Pointer Events + touch/mouseフォールバック）
  * 旧Safari互換のため ?. / ?? は使用しない */
@@ -10231,6 +10607,9 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     }
 
     function canvasEl() { return board.querySelector('.b-canvas'); }
+    /* 盤面の拡大縮小の倍率（zoom.js が無い・印刷中は 1）とピンチの途中か */
+    function zoomF_() { var f = (window.WSZoom && window.WSZoom.factor) ? window.WSZoom.factor() : 1; return (f > 0 && isFinite(f)) ? f : 1; }
+    function zoomBusy_() { return !!(window.WSZoom && window.WSZoom.busy && window.WSZoom.busy()); }
 
     function laneAt(x) {
       var lanes = board.querySelectorAll('.b-lane');
@@ -10246,7 +10625,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       var cv = canvasEl();
       if (!cv) return isNight ? null : 0;
       var r = cv.getBoundingClientRect();
-      var yy = y - r.top;
+      /* 盤面の拡大縮小（zoom.js・2026-12-16）: 画面の差を倍率で割って盤面の座標（倍率1の px）へ */
+      var yy = (y - r.top) / zoomF_();
       return isNight ? TS.nightMinFromY(opts.getScale(), yy)
                      : TS.minFromY(opts.getScale(), yy);
     }
@@ -11034,8 +11414,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
 
     function onDown(e) {
       if (drag) clearDrag();
-      /* 2本指以上(ピンチズーム)はD&Dを開始しない＝ネイティブのピンチを邪魔しない(要件1) */
+      /* 2本指以上(ピンチズーム)はD&Dを開始しない(要件1)。pointer の経路は e.touches が無いので、
+       * 盤面の拡大縮小（zoom.js）が数えた指の数（busy）でも止める＝2本目の指の長押しでドラッグを始めない */
       if (e.touches && e.touches.length > 1) return;
+      if (zoomBusy_()) return;
       var pt = getPoint(e);
       var isTouch = (e.pointerType ? e.pointerType !== 'mouse' : e.type === 'touchstart');
 
@@ -11121,6 +11503,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       if (!drag) return;
       /* ドラッグ中に2本目の指=ピンチズーム開始 → ドラッグを中止しネイティブのピンチに譲る(要件1) */
       if (e.touches && e.touches.length > 1) { clearDrag(); return; }
+      if (zoomBusy_()) { clearDrag(); return; }   /* ピンチの途中（pointer の経路）も同じく中止 */
       var pt = getPoint(e);
       var dx = pt.x - drag.startPt.x, dy = pt.y - drag.startPt.y;
       var dist = Math.sqrt(dx * dx + dy * dy);
@@ -11797,9 +12180,6 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   /* 3-way祖先(wsbase_<date>)を保持期限と別に残す日数（今日を含めず過去この日数まで）。理由は pruneOld 内のコメント */
   var BASE_KEEP_DAYS = 3;
   function pruneOld() {
-    /* 前の版が書いた1世代だけの退避（_backup_ws）を捨てる（2026-12-14・書くのをやめた。読むコードは無い）。
-     * 週間計画の本体・未送信の印・世代の控え（_gens_ws）には触れない */
-    try { if (localStorage.getItem(CARE_KEY + '_backup_ws') !== null) localStorage.removeItem(CARE_KEY + '_backup_ws'); } catch (eBw) { /* 消せない時は次の起動でまた試す */ if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.pruneOld.7', eBw); }
     try {
       var limit = shiftDate(todayKey(), -Math.max(7, settings.retentionDays));
       /* 未送信編集がある日(ws_dirty_v1)と取り直し待ちの日(ws_refetch_v1)は保持期限を過ぎても掃除しない
@@ -12798,9 +13178,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   }
   function saveCareDb(db) {
     try {
-      /* 1世代だけの退避（_backup_ws）はもう書かない（2026-12-14・同じサイトの保存領域の不足の直し）。読むコードが無く、
-       * 本体と同じ大きさ（実機で約0.3MB）。この道では端末に直前の版を残さなくなる（直前の版はサーバーへ送った版として
-       * サーバーの履歴に、週間計画で書いた版は週間計画の世代の控え cs_backup_gens_v1 にある） */
+      var old = localStorage.getItem(CARE_KEY);
+      if (old) localStorage.setItem(CARE_KEY + '_backup_ws', old);
       if (typeof careStripAppVer_ === 'function') careStripAppVer_(db);   /* 版の印は端末に残さない（反証レビュー 2026-11-27） */
       localStorage.setItem(CARE_KEY, JSON.stringify(db));
       try { schedulePushCare(); } catch (e2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.saveCareDb.1', e2); }
@@ -15480,6 +15859,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   /* 印刷中判定（§10保護）。printActive だけを見ると、万一フラグが true のまま残ったとき
    * renderAll が永久に無効化され画面が固まる。DOM の実状態(body.printing)と AND を取り、
    * どちらかが解けていれば通常動作へ戻す＝フェイルセーフ。 */
+  /* 盤面の拡大縮小（zoom.js・2026-12-16 本人指示）の倍率（無い・印刷中は 1）とピンチの途中か。
+   * 指の位置（client）の差を盤面の座標（倍率1の px）へ直す所は、この倍率で割る */
+  function wsZoomF_() { var f = (window.WSZoom && window.WSZoom.factor) ? window.WSZoom.factor() : 1; return (f > 0 && isFinite(f)) ? f : 1; }
+  function wsZoomBusy_() { return !!(window.WSZoom && window.WSZoom.busy && window.WSZoom.busy()); }
   function printing_() {
     return printActive && document.body.classList.contains('printing');
   }
@@ -15967,12 +16350,13 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     var wrap = $('boardWrap'), ns = getNotes_();
     /* x はボタン左に揃える。y は職員名ヘッダ(.b-heads=7:00の行)より下に出す
      * ＝ヘッダは sticky(z-index40) で吹き出し(z31)の上に被るため、ヘッダに重なるとD&Dできないので必ず下へ。 */
-    var x = wrap.scrollLeft + 24;
+    var zf = wsZoomF_();   /* 盤面の拡大縮小（2026-12-16）: スクロールと画面の差は倍率で割って全体コメントの座標へ */
+    var x = (wrap.scrollLeft + 24) / zf;
     var btn = $('btnAddNote');
-    if (btn) { var bw = wrap.getBoundingClientRect(), br = btn.getBoundingClientRect(); x = wrap.scrollLeft + Math.max(8, br.left - bw.left); }
+    if (btn) { var bw = wrap.getBoundingClientRect(), br = btn.getBoundingClientRect(); x = (wrap.scrollLeft + Math.max(8, br.left - bw.left)) / zf; }
     var heads = $('board') ? $('board').querySelector('.b-heads') : null;
     var hh = heads ? heads.offsetHeight : 72;
-    var y = wrap.scrollTop + hh + 26;   /* 職員名ヘッダの下＝7:00の少し下＝確実に掴める */
+    var y = wrap.scrollTop / zf + hh + 26;   /* 職員名ヘッダの下＝7:00の少し下＝確実に掴める */
     var casc = (ns.length % 6) * 16;   /* 複数追加時は少しずつずらす */
     x += casc; y += casc;
     var n = { id: M.genId('note'), text: '', x: x, y: y,
@@ -16091,6 +16475,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     function ptOf(e) { if (e.touches && e.touches[0]) return { x: e.touches[0].clientX, y: e.touches[0].clientY }; return { x: e.clientX, y: e.clientY }; }
     function onDown(e) {
       if (typeof e.button === 'number' && e.button !== 0) return;   /* 右クリック等はドラッグ開始しない */
+      if (wsZoomBusy_()) return;   /* ピンチの途中（2本目の指）は全体コメントをつかまない */
       var box = noteOf(e.target); if (!box) return;
       var isRs = hasCls(e.target, 'b-note-rs'), isGrip = hasCls(e.target, 'b-note-bar');   /* バー全体がドラッグ取手 */
       if (!isRs && !isGrip) return;
@@ -16102,15 +16487,20 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     }
     function onMove(e) {
       if (!drag) return; e.stopPropagation(); if (e.cancelable) e.preventDefault();
-      var p = ptOf(e);
+      if (wsZoomBusy_()) {   /* ピンチが始まった＝つかみを取り消し、元の位置・大きさに戻す */
+        drag.box.style.left = drag.baseX + 'px'; drag.box.style.top = drag.baseY + 'px';
+        if (drag.mode === 'resize') { drag.box.style.width = drag.baseW + 'px'; drag.box.style.height = drag.baseH + 'px'; }
+        drag = null; return;
+      }
+      var p = ptOf(e), zf = wsZoomF_();   /* 画面の差を盤面の拡大縮小の倍率で割る（2026-12-16） */
       if (drag.mode === 'resize') {
-        var nw = drag.baseW + (p.x - drag.startX), nh = drag.baseH + (p.y - drag.startY);
+        var nw = drag.baseW + (p.x - drag.startX) / zf, nh = drag.baseH + (p.y - drag.startY) / zf;
         if (nw < 80) nw = 80; if (nh < 32) nh = 32;
         drag.box.style.maxWidth = 'none';   /* CSS max-width(280)を解除して任意幅に */
         drag.box.style.width = nw + 'px'; drag.box.style.height = nh + 'px';
         var bd = drag.box.querySelector('.b-note-body'); if (bd) bd.style.overflow = 'auto';
       } else {
-        var nx = drag.baseX + (p.x - drag.startX), ny = drag.baseY + (p.y - drag.startY);
+        var nx = drag.baseX + (p.x - drag.startX) / zf, ny = drag.baseY + (p.y - drag.startY) / zf;
         if (nx < 0) nx = 0; if (ny < 0) ny = 0;
         drag.box.style.left = nx + 'px'; drag.box.style.top = ny + 'px';
       }
@@ -20578,7 +20968,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     try {
       raw = JSON.stringify(data);
       var old = localStorage.getItem(CARE_KEY);
-      if (old && old !== raw) careBackupGen_(old);   /* 1世代だけの退避（_backup_ws）は書かない（世代の控えの末尾と同じ中身・2026-12-14） */
+      if (old && old !== raw) {
+        localStorage.setItem(CARE_KEY + '_backup_ws', old);
+        careBackupGen_(old);
+      }
       localStorage.setItem(CARE_KEY, raw);
     } catch (e) { return; }
     saveRevsPatch({ care: rev });
@@ -22012,9 +22405,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         if (!colDef || !colDef.staffIds.length) return;
         var rect = $('board').querySelector('.b-canvas').getBoundingClientRect();
         var isNightLane = lane.getAttribute('data-night') === '1';
+        var yLoc_ = (e.clientY - rect.top) / wsZoomF_();   /* 盤面の拡大縮小の倍率で割って盤面の座標へ（2026-12-16） */
         var rawMin = isNightLane
-          ? TS.nightMinFromY(scale, e.clientY - rect.top)
-          : TS.minFromY(scale, e.clientY - rect.top);
+          ? TS.nightMinFromY(scale, yLoc_)
+          : TS.minFromY(scale, yLoc_);
         if (rawMin === null) return;
         var m = TS.snapMin(rawMin, 10);
         var staffId = colDef.staffIds[0];
@@ -22078,6 +22472,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       d.line.setAttribute('x2', tx); d.line.setAttribute('y2', ty);
     }
     function onDown(e) {
+      if (wsZoomBusy_()) return;   /* ピンチの途中（2本目の指）は吹き出しをつかまない */
       var box = closestCmt_(e.target);
       if (!box) return;
       var isResize = isRsTarget_(e.target);
@@ -22101,7 +22496,14 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       e.stopPropagation();
       if (e.cancelable) e.preventDefault();
       var p = ptOf_(e);
-      var z = parseFloat($('board').style.zoom) || 1;
+      if (wsZoomBusy_()) {   /* ピンチが始まった＝つかみを取り消し、元の位置・大きさに戻す（離した時に編集窓を開かない） */
+        drag.box.style.left = drag.baseLeft + 'px'; drag.box.style.top = drag.baseTop + 'px';
+        if (drag.mode === 'resize') { drag.box.style.width = drag.baseW + 'px'; drag.box.style.height = drag.baseH + 'px'; }
+        redrawLine_(drag);
+        drag.box.classList.remove('cmt-dragging'); drag = null;
+        return;
+      }
+      var z = (parseFloat($('board').style.zoom) || 1) * wsZoomF_();   /* 印刷の zoom × 画面の拡大縮小の倍率 */
       if (Math.abs(p.x - drag.startX) > 2 || Math.abs(p.y - drag.startY) > 2) drag.moved = true;
       if (drag.mode === 'resize') {
         var nw = drag.baseW + (p.x - drag.startX) / z;
@@ -22489,7 +22891,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    *   ・WS_APP_VER … 送る盤面に付ける「アプリの版」の印。Supabase の kv_put がこれより古い（または無い）盤面の書き込みを断る
    *   ・眠りから覚めた（時計が5分以上飛んだ）／10分以上隠れていたタブが戻った時は、公開中の版を確かめ終えるまで送受信を止める
    *   ・使っていない時（3分操作なし）は30分ごとに確かめ、新しい版があれば読み込み直す（日付は URL に残る＝同じ画面に戻る） */
-  var WS_BUILD = '20261214143129';
+  var WS_BUILD = '20261216102641';
   var WS_APP_VER = 2026112701;   /* 2026-11-27 週間計画の予約した次の計画（nextPlans）で先の日の盤面を作るようにした。前の版の画面が先の日の盤面を現行の予定で作り直し、
                                   * 予約の予定の札を消して送らないよう上げた（サーバーの下限は配信の後でチーフが決める）
                                   * （2026102701: 2026-10-27 まだ届いていないロックを「外した」に変えて送り、版の進んでいない古い未送信を退避して捨てる前の版の画面が、仕上げたロックの盤面を前の版で上書きしないよう上げた（代表者承認 A・B）
