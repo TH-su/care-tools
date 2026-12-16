@@ -24,7 +24,7 @@ concurrency:
 jobs:
   flow:
     name: 業務の流れを通す試験
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30   # 通しの試験が増え、全部を通すと20分を超えるようになったため（2026-12-08・段ごとの確かめは変えない）
     steps:
       - name: リポジトリを取り出す
@@ -168,7 +168,7 @@ jobs:
   # ここでは回さない（週間計画・デイ利用表を直す時に手元で回す）。
   care-plan:
     name: 計画の版の通し試験
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
       - name: リポジトリを取り出す（古い版の画面と比べるので履歴ごと）

@@ -35,7 +35,7 @@ apt_install() {
 
 browser_install() {
   ( cd "$(dirname "$0")" &&
-    npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.56.1 &&
+    npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.66.0 &&
     npx playwright install --with-deps chromium )
 }
 
