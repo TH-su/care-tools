@@ -304,7 +304,8 @@ const ST = (res) => K.IDS.map((id) => res[id].st).join(',');
   console.log('\n— H. 評価と同意の期限・担当の札・CSV・×から○へ戻せた実績 —');
   const KP_SIGNED = [['2026-09-20', '2026-12-20', '2026-09-18', '2026-09-20', 1]];
   const D1 = K.duesOf(KP_SIGNED, '');
-  t('評価の日は最新の期の期限・同意がそろっていれば次の計画の分（評価の日＋13日）', D1 && D1.evalBy === '2026-12-20' && D1.consentBy === '2027-01-02' && D1.consentNow === false, D1);
+  /* 次の計画の分は「評価の日＋13日」と「評価の日の月の末日」の早い方（12/20＋13日＝1/2 は月をまたぐので 12/31・H2 の反証レビューで決まりを直した） */
+  t('評価の日は最新の期の期限・同意がそろっていれば次の計画の分（評価の日＋13日か、その月の末日の早い方）', D1 && D1.evalBy === '2026-12-20' && D1.consentBy === '2026-12-31' && D1.consentNow === false, D1);
   const KP_UNSIGNED = [['2026-12-10', '2027-03-10', '2026-12-01', '', 0]];
   const D2 = K.duesOf(KP_UNSIGNED, '');
   t('今の期に説明日か署名が無ければ、作成日から14日目（作成日＋13日）が同意の期限', D2 && D2.consentBy === '2026-12-23' && D2.consentNow === true, D2);
@@ -376,6 +377,41 @@ const ST = (res) => K.IDS.map((id) => res[id].st).join(',');
   t('一覧の情報の行に担当の職員の番号（tr）を入れる・氏名は入れない', /tr: trOfPlan\(latest, st\),/.test(TPH) && /return s_\(st\.staff\[i\]\.id\);/.test(TPH.slice(TPH.indexOf('function trOfPlan('), TPH.indexOf('function trOfPlan(') + 600)), '');
   t('選んだ担当は職員の一覧にある値だけ復元する', /lsGet\(LS\.dueTr, ch, ''\)/.test(dz) && /dueTr: 'tp_dueTr'/.test(TPH), '');
   t('現場の端末では担当の札を出さない', /function renderDueBand\(\) \{\n  var host = \$\('tpDueBand'\);\n  clear\(host\); host\.hidden = true;\n  if \(isFieldDevice\(\)\) return;/.test(dz), '');
+
+  console.log('\n— H2. 反証レビューで見つかった場面（2026-12-16） —');
+  const KP_LATE = [['2026-11-25', '2027-02-25', '2026-11-20', '', 0]];
+  const DL = K.duesOf(KP_LATE, '');
+  t('月末の13日以内に作った期の同意の期限は、作成日の月の末日（月をまたいで前の月を×にしない）', DL.consentBy === '2026-11-30', DL);
+  const KP_LATE_OK = [['2026-11-25', '2027-02-25', '2026-11-20', DL.consentBy, 1]];
+  t('期限の日に説明日を入れ署名を受け取れば、作った月の同意は×にならない', K.judge(KP_LATE_OK, '2026-11', '2026-12-20', REQS).consent.st === 'ok', K.judge(KP_LATE_OK, '2026-11', '2026-12-20', REQS).consent);
+  t('期限の翌日に説明日を入れると、作った月の同意は×（judge と同じ物差し）', K.judge([['2026-11-25', '2027-02-25', '2026-11-20', '2026-12-01', 1]], '2026-11', '2026-12-20', REQS).consent.st === 'ng', '');
+  const DNV = K.duesOf([['2026-11-28', '2027-02-28', '', '2026-11-28', 1]], '');
+  t('居宅訪問日の無い期は、評価の日を作成日（過ぎています）にする（judge は今の期を始めから×にする）', DNV.evalBy === '2026-11-28' && DNV.noVisit === true && K.stageOf(DNV.evalBy, '2026-12-10') === 'over' &&
+    K.judge([['2026-11-28', '2027-02-28', '', '2026-11-28', 1]], '2026-12', '2026-12-10', REQS).review.st === 'ng', DNV);
+  t('作り直し待ち（計画があるのに kp が無い）の方は、期限を出せない人数として数える（計画の無い方は数えない）',
+    K.dueWait([{ kp: undefined }, { kp: [] }, { kp: KP_SIGNED }, { kp: [['x']] }]) === 2, '');
+  const PR = [{ masterId: 'R9401', name: '架空 子', kp: [['2026-11-25', '2027-02-25', '2026-11-20', '', 0]], dows: MWF, careLevel: '要介護1' }];
+  t('1段目: 記録待ち（△）の方がいる月は締めず次に回す（×でないと凍結しない）', K.closeMonth(PR, '2026-11', '2026-12-01', REQS, RATE) === null &&
+    K.closeMonth(PR, '2026-11', '2026-12-20', REQS, RATE).ng === 1, [K.closeMonth(PR, '2026-11', '2026-12-01', REQS, RATE)]);
+  const PEND2 = { ng: 1, yen: 0, nyen: 0, at: '2026-11-02', ids: ['R9402'] };
+  const PR2 = [{ masterId: 'R9402', name: '架空 孫', kp: [['2026-08-24', '2026-11-24', '2026-08-20', '2026-08-24', 1], ['2026-11-24', '2027-02-24', '2026-11-20', '', 0]], dows: MWF, careLevel: '要介護1' }];
+  t('2段目: 翌月に記録待ち（△）の方がいる時は数えず次に回す（戻せなかったと凍結しない）', K.finishMonth(PEND2, PR2, '2026-10', '2026-12-01', REQS, RATE) === null, K.finishMonth(PEND2, PR2, '2026-10', '2026-12-01', REQS, RATE));
+  const PR2b = [Object.assign({}, PR2[0], { kp: [PR2[0].kp[0], ['2026-11-24', '2027-02-24', '2026-11-20', '2026-11-24', 1]] })];
+  t('2段目: 後から署名が入り翌月が全部○なら戻せたに入る', K.finishMonth(PEND2, PR2b, '2026-10', '2026-12-10', REQS, RATE).back === 1, K.finishMonth(PEND2, PR2b, '2026-10', '2026-12-10', REQS, RATE));
+  const CPW = K.closePlan({ '2026-10': PEND2 }, '2027-02-01');
+  t('2段目は3か月の窓を過ぎても出す（番号を残したままにしない）', CPW.some((o) => o.ym === '2026-10' && o.op === 'finish'), CPW);
+  const NP = [{ masterId: 'R9403', name: '架空 曾', kp: [], dows: MWF, careLevel: '要介護1', adm: '2026-09-01' },
+    { masterId: 'R9404', name: '架空 玄', kp: [['2026-12-01', '2027-03-01', '2026-11-28', '2026-12-01', 1]], dows: MWF, careLevel: '要介護2', adm: '2026-11-16' },
+    { masterId: 'R9405', name: '架空 来', kp: [], dows: MWF, careLevel: '要介護1', adm: '2026-12-03' },
+    { masterId: 'R9406', name: '架空 昆', kp: [], dows: MWF, careLevel: '要介護1', adm: '' }];
+  const CNP = K.closeMonth(NP, '2026-11', '2026-12-20', REQS, RATE);
+  t('1段目: その月に計画が無かった方は、入居日がその月の末日以前の時だけ×に数える（入居日の分からない方・翌月に入居した方は数えない）', CNP && J(CNP.ids) === J(['R9403', 'R9404']), CNP);
+  const fullNov = K.lossOf({ plan: { st: 'ng' } }, '2026-11', MWF, RATE, '要介護1').yen;
+  const halfNov = K.lossOf({ plan: { st: 'ng', ranges: [['2026-11-16', '2026-11-30']] } }, '2026-11', MWF, RATE, '要介護1').yen;
+  t('月の途中で入居した方の額は入居日から数える', CNP.yen === fullNov + halfNov && halfNov < fullNov, [CNP.yen, fullNov, halfNov]);
+  t('2段目: 翌月に要支援になった方は戻せたに入れ、額は数えられないに入れる', (() => { const f = K.finishMonth({ ng: 1, yen: 0, nyen: 0, at: '2026-12-01', ids: ['R9301'] }, [Object.assign({}, CR[0], { careLevel: '要支援1' })], '2026-12', '2027-02-03', REQS, RATE); return f.back === 1 && f.byen === 0 && f.bnyen === 1; })(), '');
+  t('担当（tr）の鍵の無い行も起動時の自己修復で入れ直す', /\(!TPKasan\.kpOk\(r\.kp\) \|\| typeof r\.tr !== 'string'\)/.test(TPH), '');
+  t('締めを書けなかった月が残る時は締め終えた印を付けず、保存に失敗した日はこの読み込みで送り直さない', /if \(ks\.length === ops\.length\) KZ_CLOSED_YMD = today;/.test(TPH) && /KZ_CLOSE_FAIL = today;/.test(TPH) && /KZ_CLOSE_FAIL === today/.test(TPH) && !/\n\s+KZ_CLOSED_YMD = '';/.test(TPH), '');
 
   console.log('\n' + (fail ? '✗ ' + fail + ' 件失敗 / ' : '✓ ') + pass + ' 件合格');
   process.exit(fail ? 1 : 0);

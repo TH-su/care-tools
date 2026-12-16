@@ -509,15 +509,26 @@
                           そろっている時は次の期の分＝評価の日に次の計画を作ったとして、その日＋13日（仮置き）
      返す: { evalBy, consentBy, consentNow(今の期の分か), planDate } か null（kp が無い・崩れている・期が無い） */
   function addDays(ymd, n) { var d = dayOf(ymd); return d === null ? '' : ymdOfDay(d + n); }
+  /* 説明日は、その期がその月に受け持つ日の終わりまでに入っていないと、その月の説明と同意が×になる（judge）。
+     そのため同意の期限は「作成日＋13日」と「作成日の月の末日」の早い方（月をまたぐ期で、前の月を×にしない・2026-12-16 反証レビュー） */
+  function consentByOf(from) {
+    var a = addDays(from, PEND_DAYS - 1);
+    if (!a) return '';
+    var me = ymdOfDay(monthRange(ymOf(from)).e);
+    return a < me ? a : me;
+  }
   function duesOf(kp, nextDue) {
     if (!kpOk(kp) || !kp.length) return null;
     var q = kp[kp.length - 1];
     var ev = isYmd(q[1]) ? q[1] : '';
     if (isYmd(nextDue) && (!ev || nextDue < ev)) ev = str(nextDue);
+    /* 居宅訪問日が無い・作成日より後・作成日の92日より前の期は、judge がその期の評価と見直しを始めから×にするので、評価の日は作成日（過ぎています） */
+    var vd = dayOf(q[2]), pd = dayOf(q[0]), noVisit = (vd === null || vd > pd || pd - vd > VISIT_DAYS);
+    if (noVisit) ev = q[0];
     var missing = !isYmd(q[3]) || q[4] !== 1;
-    var cb = missing ? addDays(q[0], PEND_DAYS - 1) : (ev ? addDays(ev, PEND_DAYS - 1) : '');
+    var cb = missing ? consentByOf(q[0]) : (ev && !noVisit ? consentByOf(ev) : '');
     if (!ev && !cb) return null;
-    return { evalBy: ev, consentBy: cb, consentNow: missing, planDate: q[0] };
+    return { evalBy: ev, consentBy: cb, consentNow: missing, planDate: q[0], noVisit: noVisit };
   }
   /* 札の段: 過ぎた日は 'over'、0〜3日前は 'd3'、4〜14日前は 'd14'、15日以上前は ''（札を出さない） */
   var STAGE_DAYS = [14, 3];
@@ -540,7 +551,7 @@
       var r = src[i] || {}, D = duesOf(r.kp, r.nextDue);
       if (!D) continue;
       var base = { masterId: str(r.masterId), name: str(r.name), tr: str(r.tr) };
-      if (D.evalBy) out.push(mk('eval', D.evalBy, false));
+      if (D.evalBy) { var e0 = mk('eval', D.evalBy, false); if (D.noVisit) e0.noVisit = true; out.push(e0); }
       if (D.consentBy) out.push(mk('consent', D.consentBy, D.consentNow));
     }
     function mk(kind, by, now) {
@@ -548,6 +559,12 @@
     }
     out.sort(function (a, b) { return a.by < b.by ? -1 : (a.by > b.by ? 1 : (a.kind < b.kind ? 1 : (a.kind > b.kind ? -1 : 0))); });
     return out;
+  }
+  /* 期限を出せない方（計画があるのに一覧の情報の要約 kp が無い・崩れている＝作り直し待ち）の人数。黙って落とさず画面に数を出す */
+  function dueWait(rows) {
+    var src = isArr(rows) ? rows : [], n = 0;
+    for (var i = 0; i < src.length; i++) { var r = src[i] || {}; if (!(isArr(r.kp) && r.kp.length === 0) && !kpOk(r.kp)) n++; }
+    return n;
   }
   /* 担当の札に出す物（過ぎた・3日以内・14日以内）。tr を渡すとその担当の分と、担当が分からない分（全員に出す）だけ */
   function dueBadges(items, tr) {
@@ -601,7 +618,8 @@
     var ng = false;
     for (var i = 0; i < THREE.length; i++) {
       var c = cells && cells[THREE[i]];
-      if (!c || c.st === 'unk' || c.st === 'wait' || c.st === 'future') return null;
+      /* 記録待ち（△）は、作成から14日が過ぎて○か×に決まるまで数えない（締めを次に回す・2026-12-16 反証レビュー） */
+      if (!c || c.st === 'unk' || c.st === 'wait' || c.st === 'future' || c.st === 'pend') return null;
       if (c.st === 'ng') ng = true;
     }
     return ng ? 'ng' : 'other';
@@ -613,10 +631,18 @@
   function ended(ym, today) { return isYm(ym) && isYmd(today) && ym < ymOf(today); }
   function closeMonth(rows, ym, today, reqs, rate) {
     if (!ended(ym, today)) return null;
-    var src = isArr(rows) ? rows : [], ids = [], yen = 0, nyen = 0;
+    var src = isArr(rows) ? rows : [], ids = [], yen = 0, nyen = 0, mr = monthRange(ym);
     for (var i = 0; i < src.length; i++) {
       var r = src[i] || {};
-      var cells = judge(r.kp, ym, today, reqs), k = threeOf(cells);
+      var cells = judge(r.kp, ym, today, reqs);
+      /* その月に計画が1つも無かった方は、judge は過ぎた月を「—」にする（その月に利用していたかが分からないため）。
+         締めでは、入居日が分かりその月の末日以前の方だけ、月末の時点で見た×（計画の作成）として数える。
+         数える日は入居日（月の途中なら）から（その月の間にメニューと加算の表で×と出ていた方を実績から落とさない・2026-12-16 反証レビュー・仮置き） */
+      if (cells && cells.plan && cells.plan.st === 'na' && kpOk(r.kp) && isYmd(r.adm) && dayOf(r.adm) <= mr.e) {
+        cells = judge(r.kp, ym, ymdOfDay(mr.e), reqs);
+        if (cells.plan && cells.plan.st === 'ng' && dayOf(r.adm) > mr.s) cells.plan.ranges = [[str(r.adm), ymdOfDay(mr.e)]];
+      }
+      var k = threeOf(cells);
       if (k === null) return null;
       if (k !== 'ng') continue;
       var L = lossOf(cells, ym, r.dows, rate, r.careLevel);
@@ -639,7 +665,7 @@
       if (!allOk(cells)) continue;
       back++;
       var V = lossOf({ plan: { st: 'ng' } }, nm, r.dows, rate, r.careLevel);
-      if (V && V.ok === true) byen += V.yen; else bnyen++;   /* 前の月は数えた方が今は要支援なら、額は数えられないに入れる */
+      if (V && V.ok === true && !V.skip) byen += V.yen; else bnyen++;   /* 前の月は数えた方が今は要支援なら、額は数えられないに入れる */
     }
     return { back: back, byen: byen, bnyen: bnyen, gone: gone, at2: str(today) };
   }
@@ -677,16 +703,22 @@
     var cur = ymOf(today), out = [];
     if (!cur) return out;
     var lg = isObj(log) ? log : {};
-    for (var i = 3; i >= 1; i--) {
-      var ym = addMonthsYm(cur, -i), e = lg[ym];
-      if (e === undefined) out.push({ ym: ym, op: 'close', late: i > 1 });
-      else if (logEntryOk(e) && e.at2 === undefined && isArr(e.ids) && ended(addMonthsYm(ym, 1), today)) out.push({ ym: ym, op: 'finish' });
+    /* 2段目は窓に関係なく、1段目だけ済んで翌月も終わった月を全部（番号を残したままにしない・2026-12-16 反証レビュー） */
+    var ks = Object.keys(lg).filter(isYm).sort();
+    for (var j = 0; j < ks.length; j++) {
+      var e0 = lg[ks[j]];
+      if (logEntryOk(e0) && e0.at2 === undefined && isArr(e0.ids) && ended(addMonthsYm(ks[j], 1), today)) { out.push({ ym: ks[j], op: 'finish' }); }
     }
+    for (var i = 3; i >= 1; i--) {
+      var ym = addMonthsYm(cur, -i);
+      if (lg[ym] === undefined) out.push({ ym: ym, op: 'close', late: i > 1 });
+    }
+    out.sort(function (a, b) { return a.ym < b.ym ? -1 : (a.ym > b.ym ? 1 : 0); });
     return out;
   }
 
   var api = {
-    duesOf: duesOf, stageOf: stageOf, dueItems: dueItems, dueBadges: dueBadges, csvOf: csvOf, DUE_KIND_TEXT: DUE_KIND_TEXT, STAGE_DAYS: STAGE_DAYS,
+    duesOf: duesOf, dueWait: dueWait, stageOf: stageOf, dueItems: dueItems, dueBadges: dueBadges, csvOf: csvOf, DUE_KIND_TEXT: DUE_KIND_TEXT, STAGE_DAYS: STAGE_DAYS,
     closeMonth: closeMonth, finishMonth: finishMonth, logEntryOk: logEntryOk, logTable: logTable, closePlan: closePlan, LOG_MAX: LOG_MAX,
     IDS: IDS, DEF_LABEL: DEF_LABEL, SECTION: SECTION, KP_MAX: KP_MAX, PEND_DAYS: PEND_DAYS, MARK: MARK, STATE_TEXT: STATE_TEXT,
     reqsOf: reqsOf, kpOf: kpOf, kpOk: kpOk, judge: judge, monthTable: monthTable, menuCount: menuCount,
