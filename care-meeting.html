@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="su-csp-connect" content="local-minutes">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-hB7qH9NoYdsiq//JBU1z7JzzVrezIQbGIzYZxK+Pp3A='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:47821; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-gOUpD5sGr+IBdkjFes0worohDly4vwCo/oBY2Vkp7Yk='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:47821; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -15,7 +15,7 @@
 <link rel="preload" as="script" href="su-app-gate.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-15">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
-<link rel="preload" as="script" href="care-meeting-calc.js?v=2026-12-15">
+<link rel="preload" as="script" href="care-meeting-calc.js?v=2026-12-16">
 <link rel="preload" as="script" href="meeting-plan-calc.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-resident-hop.js?v=2026-12-13">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
@@ -42,7 +42,7 @@
 <script src="su-app-gate.js?v=2026-12-08"></script>
 <script src="su-facility.js?v=2026-12-15"></script>
 <script src="su-print.js?v=2026-11-13"></script>
-<script src="care-meeting-calc.js?v=2026-12-15"></script>
+<script src="care-meeting-calc.js?v=2026-12-16"></script>
 <script src="meeting-plan-calc.js?v=2026-12-08"></script>   <!-- 結論からサービスの変更を取り出す決まり（週間計画へ次の計画の候補として渡す・AI は呼ばない・2026-12-08） -->
 <script src="su-resident-hop.js?v=2026-12-13"></script>
 <style>
@@ -278,7 +278,7 @@ h3{font-size:1.0625rem; margin:14px 0 6px}
 .late-badge{display:inline-block; background:var(--ng); color:#fff; border-radius:999px; padding:2px 12px; font-weight:700}
 .late-ok{margin:0 0 16px; color:var(--g7)}
 .late-in{background:#fff; border-radius:8px; padding:4px 12px 12px; margin:0 0 12px; color:var(--g9)}
-.late-list{list-style:none; margin:0; padding:0}
+.late-list,.cr-l{list-style:none; margin:0; padding:0}
 .late-p{border-bottom:1px solid var(--g3); padding:8px 0}
 .late-p h3{margin:0 0 4px; font-size:1rem}
 .late-it{display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; padding:4px 0}
@@ -1148,24 +1148,31 @@ function reflUnits_(body){
     return r&&!r.timeout&&r.data&&typeof r.data==='object'?r.data:null;
   });
 }
-function reflLoad_(){
-  var g=++reflGen;
+/* person: 方の画面から始めた読み込み（carryAsk_）。この時は選ぶ画面の要約が古いことがあるので、メニューの控えを書かず、
+   読んでいる間に控えの前の数を引き継がない（差分の審査 2026-12-16） */
+function reflLoad_(person){
+  var g=++reflGen, pp=!!person;
+  function save(){ if(!pp) saveMenuDue_(); }
   reflSt={st:'idle'};
   if(isField()||!cmHasLogin_()||typeof Promise==='undefined') return Promise.resolve();
   var R=window.SUResRead, C=typeof CareMeetingCalc==='object'?CareMeetingCalc:null, MP=window.MeetingPlanCalc;
   if(!R||typeof R.liveReady!=='function'||!C||typeof C.reflectItems!=='function'||!MP) return Promise.resolve();
   var today=C.todayJST(), rg=C.reflectRange(today);
-  reflSt={st:'loading'};
+  reflSt={st:'loading',person:pp};
   return Promise.resolve().then(function(){ return R.liveReady(); }).then(function(v){
     if(g!==reflGen||isField()) return;
-    if(v!==true){ reflSt={st:'idle'}; saveMenuDue_(); latePaint_(); return; }
-    return Promise.all([lateRpc_('cm_reflect_src',{p_from:rg.from,p_to:rg.to}),lateRpc_('cm_reflect_list')]).then(function(two){
+    if(v!==true){ reflSt={st:'idle'}; save(); latePaint_(); paintCarry_(); return; }
+    /* 会議で決めたこと（統合 0225）は口がまだ無い・読めない時も反映の照らしを止めない（決めたことの欄だけ出さない・2026-12-16） */
+    var cl=lateRpc_('cm_carry_list').then(function(c){ return c&&c.ok===true&&Array.isArray(c.rows)?{rows:c.rows}:{err:'答えの形が違います'}; },
+      function(e){ if(lateMissing_(e)) return {missing:true}; cmNote_('会議で決めたことの読み取り',e); return {err:cmExMsg_(e)}; });
+    return Promise.all([lateRpc_('cm_reflect_src',{p_from:rg.from,p_to:rg.to}),lateRpc_('cm_reflect_list'),cl]).then(function(two){
       if(g!==reflGen||isField()) return;
-      var d=two[0], l=two[1];
-      if(d&&d.ok===false&&d.code==='shadow'){ reflSt={st:'idle'}; saveMenuDue_(); latePaint_(); return; }
+      var d=two[0], l=two[1], c=two[2]||{};
+      if(d&&d.ok===false&&d.code==='shadow'){ reflSt={st:'idle'}; save(); latePaint_(); paintCarry_(); return; }
       if(!d||d.ok!==true||!Array.isArray(d.meetings)||!l||l.ok!==true||!Array.isArray(l.rows)) throw new Error(d&&d.code==='head'?'会議の記録の見出しが決まりと違います':'答えの形が違います');
-      reflSt={st:'ok',src:d,recs:l.rows,units:{},unitsBusy:true,unitsFail:0,edit:null,busy:false,msg:'',err:false,today:today};
-      reflCalc_(); latePaint_();
+      reflSt={st:'ok',person:pp,src:d,recs:l.rows,units:{},unitsBusy:true,unitsFail:0,edit:null,busy:false,msg:'',err:false,today:today,
+        carry:c.rows||[],carryOk:!!c.rows,carryErr:c.err||'',cEdit:null,cBusy:false,cMsg:'',cErr:false};
+      reflCalc_(); latePaint_(); paintCarry_();
       /* 単位を確かめる日の月ごとに数える（1つずつ順に・失敗した月はその分だけ「確かめられない」） */
       var reqs=C.reflectUnitsReq(reflSt.items,d), s=reflSt;
       return reqs.reduce(function(p,q){
@@ -1180,22 +1187,23 @@ function reflLoad_(){
         });
       },Promise.resolve()).then(function(){
         if(g!==reflGen||isField()) return;
-        s.unitsBusy=false; reflCalc_(); saveMenuDue_(); latePaint_();
+        s.unitsBusy=false; reflCalc_(); save(); latePaint_(); paintCarry_();
       });
     });
   })['catch'](function(e){
     if(g!==reflGen||isField()) return;
-    if(lateMissing_(e)){ reflSt={st:'idle'}; saveMenuDue_(); latePaint_(); return; }
+    if(lateMissing_(e)){ reflSt={st:'idle'}; save(); latePaint_(); paintCarry_(); return; }
     cmNote_('サービスの変更の反映の読み取り',e);
     /* 読めなかった時は、読んでいる間に引き継いだ前の数をメニューの控えから外す（照らせていない数を今日の数として残さない・差分の審査 2026-12-15） */
-    reflSt={st:'error',msg:cmExMsg_(e)}; saveMenuDue_(); latePaint_();
+    reflSt={st:'error',msg:cmExMsg_(e)}; save(); latePaint_(); paintCarry_();
   });
 }
 function reflCalc_(){
   var s=reflSt; if(!s||s.st!=='ok') return;
   var C=CareMeetingCalc;
   s.items=C.reflectItems(s.src,window.MeetingPlanCalc,s.today,s.units)||[];
-  s.sum=C.reflectSummary(s.items,s.recs);
+  s.sum=C.reflectSummary(s.items,s.recs,s.carryOk?s.carry:undefined);
+  s.rate=typeof C.reflectRate==='function'?C.reflectRate(s.items,s.recs,s.carryOk?s.carry:[],s.today,11):null;
 }
 /* メニューの札に足す数（単位を数え終えた後だけ） */
 function reflMenu_(){
@@ -1203,7 +1211,7 @@ function reflMenu_(){
   if(s&&s.st==='ok'&&!s.unitsBusy&&s.sum) return {n:s.sum.n,reasoned:s.sum.reasoned};
   /* 読んでいる間・単位を数えている間は、控えに今ある数を引き継ぐ（数え終える前にメニューへ戻っても札を消さない・反証レビュー 2026-12-15）。
      数を捨てた後（記録の確定・取り消し・現場への切り替え＝idle）と読めなかった時は引き継がない */
-  if(!s||(s.st!=='loading'&&!(s.st==='ok'&&s.unitsBusy))) return undefined;
+  if(!s||s.person||(s.st!=='loading'&&!(s.st==='ok'&&s.unitsBusy))) return undefined;
   try{
     var o=JSON.parse(localStorage.getItem(MENU_DUE_KEY)||'null');
     if(o&&typeof o==='object'&&typeof o.refl==='number'&&typeof o.reflR==='number') return {n:o.refl,reasoned:o.reflR};
@@ -1220,7 +1228,7 @@ function reflHtml_(){
   var h='<details class="late'+(sum.n||s.unitsBusy?'':' refl-calm')+'" id="cm-reflect"'+(reflOpen||s.edit?' open':'')+'><summary>'+
     (s.unitsBusy?'<span>サービスの変更の反映（単位を数えています…）</span>'
       :sum.n?'<span class="late-badge">⚠ 週間計画・実施に反映されていない変更 '+sum.n+' 件</span>':'<span>サービスの変更の反映（反映されていない変更はありません）</span>')+
-    '<span>理由の記録 '+sum.reasoned+' 件・反映を確かめた '+sum.checked+' 件・確かめられない '+sum.unknown+' 件</span></summary><div class="late-in">';
+    '<span>理由の記録 '+sum.reasoned+' 件・反映を確かめた '+sum.checked+' 件'+(sum.decided?'・会議で決めた '+sum.decided+' 件':'')+'・確かめられない '+sum.unknown+' 件</span></summary><div class="late-in">';
   if(s.msg) h+='<p class="msg'+(s.err?' ng':' ok')+'" role="'+(s.err?'alert':'status')+'">'+(s.err?'⚠ ':'')+esc(s.msg)+'</p>';
   h+='<p class="hint">確定した記録の「結論」に決まった書き方で書いたサービスの変更を、開始日（無ければ開催日）の1か月後の週間計画（単位が数えられた予定）と、その間のデイの出欠（「来た」の記録）で照らしています。訪問介護は実施の記録が無いので週間計画だけで照らします。反映を確かめた変更・理由を残した変更は数に入れません。</p>';
   if(s.unitsFail) h+='<p class="hint" role="status">単位を数えられなかった月があります（'+s.unitsFail+' 回）。その月の変更は「確かめられません」になります。</p>';
@@ -1231,7 +1239,7 @@ function reflHtml_(){
     h+='<ul class="late-list">';
     rows.forEach(function(it){
       var rk=CareMeetingCalc.reflectRecKey(it.id,it.mid,it.key), on=s.edit&&s.edit.rk===rk;
-      var rec=!it.rec?'記録なし':it.rec.state==='ok'?'反映を確かめた日 '+fmtDate_(it.rec.date):'反映しなかった理由：'+CareMeetingCalc.reflectReasonLabel(it.rec.reason)+'（'+fmtDate_(it.rec.date)+'）';
+      var rec=!it.rec?(it.carry?'会議で決めた：'+CareMeetingCalc.carryDecisionLabel(it.carry.decision)+'（'+fmtDate_(it.carry.date)+'）':'記録なし'):it.rec.state==='ok'?'反映を確かめた日 '+fmtDate_(it.rec.date):'反映しなかった理由：'+CareMeetingCalc.reflectReasonLabel(it.rec.reason)+'（'+fmtDate_(it.rec.date)+'）';
       var who=lateName_(it.id);
       h+='<li class="late-p"><h3>'+esc(who)+'</h3><div class="late-it"><span>'+esc(MP.summary(it.cand))+'</span><span>開催日 '+esc(fmtDate_(it.held))+'</span><span>確かめる日 '+esc(fmtDate_(it.check))+'</span></div>'+
         '<div class="late-it"><span>週間計画：'+esc(REFL_STATE[it.plan.state]||'—')+(it.plan.why?'（'+esc(it.plan.why)+'）':'')+'</span>'+
@@ -1243,7 +1251,17 @@ function reflHtml_(){
     });
     h+='</ul>';
   }
+  if(!s.unitsBusy) h+=reflRateHtml_(s.rate,s.carryOk);
   return h+'</div></details>';
+}
+/* 月ごとの反映率（2026-12-16 本人指示・数え方は care-meeting-calc.js の reflectRate・仮置き）。確かめる日の月で数え、会議で決めたことは決めた日の月の件数だけ */
+function reflRateHtml_(ms,dOk){
+  if(!ms||!ms.length) return '';
+  var h='<h3>反映率（月ごと・確かめる日の月で数えます）</h3><div class="late-tw"><table class="late-t"><thead><tr><th scope="col">月</th><th scope="col">照らした変更</th><th scope="col">反映された</th><th scope="col">反映されていない</th><th scope="col">反映率</th><th scope="col">会議で続ける</th><th scope="col">会議でやめる</th><th scope="col">会議で形を変える</th></tr></thead><tbody>';
+  ms.forEach(function(m){
+    h+='<tr><th scope="row">'+esc(m.ym.slice(0,4)+'年'+parseInt(m.ym.slice(5),10)+'月')+'</th><td>'+m.total+'</td><td>'+m.ok+'</td><td>'+m.ng+'</td><td>'+(m.rate==null?'—':m.rate+'%')+'</td><td>'+(dOk?m.keep:'—')+'</td><td>'+(dOk?m.stop:'—')+'</td><td>'+(dOk?m.change:'—')+'</td></tr>';
+  });
+  return h+'</tbody></table></div><p class="hint">「反映を確かめた」と記録した変更は反映されたに数えます。確かめる日がまだの変更・後の会議で決め直した変更・確かめられない変更は数えません。会議で決めた数（続ける・やめる・形を変える）は決めた日の月で数え、反映率には入れません。'+(dOk?'':'会議で決めたことを読めない間は、決めた数を「—」で出します。')+'</p>';
 }
 function reflFormHtml_(e,had){
   var C=CareMeetingCalc, today=C.todayJST(), busy=reflSt.busy;
@@ -2365,6 +2383,7 @@ function nextHtml_(){
     });
     h+='</ul>';
   }
+  h+='<div id="cm-carry">'+carryHtml_()+'</div>';
   var cs=candsNow_(), hosp=cur&&(typeof cur.hospitalized==='boolean'?cur.hospitalized:CareMeetingCalc.hospitalState(cur.stateLog).inHospital);
   if(hosp) h+='<div class="nx-dp"><label class="fl" for="cm-dplan" style="margin:0">退院の予定日</label><input type="date" id="cm-dplan" value="'+esc(dplan)+'">'+
     '<span class="fhint">入院中です。予定日を入れると退院の日を候補日に出します（この画面の中だけで使い、残しません）</span></div>';
@@ -2384,8 +2403,137 @@ function nextHtml_(){
 function paintNext_(){
   var el=$('cm-next'); if(!el) return;
   if(!cur||listState==='loading'||isField()){ el.hidden=true; el.innerHTML=''; return; }
+  carryAsk_();
   try{ el.innerHTML=nextHtml_(); el.hidden=false; }
   catch(e){ cmNote_('次回の候補日の描画',e); el.hidden=true; el.innerHTML=''; }
+}
+/* ═══════════ 前回決めて反映されていない変更（2026-12-16 本人指示・語・文・位置は仮置き） ═══════════
+   ・サービスの変更の反映（reflSt・統合 0221）で「反映されていない」と照らした変更のうち、反映しなかった理由が「その他」か記録の無い物を、
+     開いている方の次回の会議の候補日の窓に並べる（care-meeting-calc.js の carryItems）
+   ・［議題に足す］は招集の文の「議題の案」に1行（carryAgendaLine・氏名は入れない）を足すだけ。招集の文のコピー・印刷と、
+     ［この日で決めて下書きに残す］の「検討した項目」へはその議題の案から入る（新しい保存先・受け口は作らない）
+   ・次の会議で決めたこと（続ける・やめる・形を変える）と決めた日は共通 DB（統合 0225）の cm_carry_put で残す（足すだけ・取り消しも1行）。
+     口がまだ無い時は記録の欄を出さない
+   ・材料は選ぶ画面と同じ reflLoad_（事務所・管理者・新しい保存先へ切り替えた後だけ）。入居者マスタから直接開いた時はこの方の画面で1回だけ読む
+   ・氏名・変更の中身・決めたことは画面の中だけ（端末・URL・メニューの控えに残さない）。外部の AI へは送らない */
+var carryAskGen=-1;
+function carryAsk_(){
+  if(!cur||isField()||listState!=='ok'||carryAskGen===gen||!reflSt||reflSt.st!=='idle') return;
+  carryAskGen=gen; reflLoad_(true);
+}
+function carryList_(){
+  var s=reflSt;
+  if(!cur||!s||s.st!=='ok'||s.unitsBusy||!s.items) return [];
+  return CareMeetingCalc.carryItems(s.items,cur.id);
+}
+function carryHtml_(){
+  var s=reflSt; if(!cur||!s||isField()) return '';
+  if(s.st==='loading'||(s.st==='ok'&&s.unitsBusy)) return '<p class="hint" role="status">前回決めて反映されていない変更を照らしています…</p>';
+  if(s.st==='error') return '<p class="msg ng" role="alert">⚠ 前回決めた変更の反映を照らせませんでした（'+esc(s.msg||'')+'）。<button type="button" class="btn sm" data-act="carry-reload">もう一度読む</button></p>';
+  var list=carryList_(); if(!list.length) return '';
+  var MP=window.MeetingPlanCalc, C=CareMeetingCalc, und=list.filter(function(it){ return !it.carry; });
+  var h='<div class="cr" role="group" aria-labelledby="cm-carry-h"><h3 id="cm-carry-h">前回決めて反映されていない変更（'+list.length+' 件'+(und.length<list.length?'・まだ決めていない '+und.length+' 件':'')+'）</h3>'+
+    '<p class="fhint">確定した会議の結論のサービスの変更のうち、1か月後の週間計画・実施に反映されていない変更です（反映しなかった理由が「その他」か、記録の無い物）。次の会議で「続ける・やめる・形を変える」のどれにしたかを残してください。</p>';
+  if(s.cMsg) h+='<p class="msg'+(s.cErr?' ng':' ok')+'" role="'+(s.cErr?'alert':'status')+'">'+(s.cErr?'⚠ ':'')+esc(s.cMsg)+'</p>';
+  if(!s.carryOk) h+='<p class="hint">'+(s.carryErr?'会議で決めたことを読めませんでした（'+esc(s.carryErr)+'）。':'会議で決めたことを残す仕組みは、まだ入っていません。')+'議題に足すことはできます。</p>';
+  if(inv&&und.length>1) h+='<p><button type="button" class="btn" data-act="carry-add-all">まだ決めていない変更を全部、招集の文の議題に足す</button></p>';
+  if(inv&&inv.fromMid) h+='<p class="hint">この招集の文は決まっている会議（下書き）から作っています。議題に足した行は下書きには入らないので、その下書きを開いて「検討した項目」に写してください。</p>';
+  else if(!inv) h+='<p class="hint">下の候補日から「招集の文を作る」を開くと、議題に足せます（議題は「この日で決めて下書きに残す」で下書きの「検討した項目」に入ります）。</p>';
+  h+='<ul class="cr-l">';
+  list.forEach(function(it){
+    var rk=C.reflectRecKey(it.id,it.mid,it.key), on=s.cEdit&&s.cEdit.rk===rk, what=MP?MP.summary(it.cand):'';
+    var dec=it.carry?'会議で決めた：'+C.carryDecisionLabel(it.carry.decision)+'（'+fmtDate_(it.carry.date)+'）':'まだ決めていません';
+    h+='<li class="cr-i"><div class="late-it"><span>'+esc(what)+'</span><span>前回の会議 '+esc(fmtDate_(it.held))+'</span><span>確かめる日 '+esc(fmtDate_(it.check))+'</span>'+
+      '<span>'+(it.rec?'理由：その他':'反映の記録なし')+'</span></div>'+
+      '<div class="late-it"><span>週間計画：'+esc(REFL_STATE[it.plan&&it.plan.state]||'—')+(it.plan&&it.plan.why?'（'+esc(it.plan.why)+'）':'')+'</span>'+
+      '<span class="late-rec">'+esc(dec)+'</span>'+
+      (inv?'<button type="button" class="btn sm" data-act="carry-add" data-rk="'+esc(rk)+'" aria-label="'+esc(what+'を招集の文の議題に足す')+'">議題に足す</button>':'')+
+      (s.carryOk&&!on?'<button type="button" class="btn sm" data-act="carry-edit" data-rk="'+esc(rk)+'"'+(s.cBusy?' disabled':'')+' aria-label="'+esc(what+'について会議で決めたことを'+(it.carry?'直す':'残す'))+'">'+(it.carry?'決めたことを直す':'決めたことを残す')+'</button>':'')+'</div>';
+    if(on) h+=carryFormHtml_(s.cEdit,!!it.carry);
+    h+='</li>';
+  });
+  return h+'</ul></div>';
+}
+function carryFormHtml_(e,had){
+  var C=CareMeetingCalc, today=C.todayJST(), busy=reflSt.cBusy;
+  var h='<div class="late-f" role="group" aria-label="会議で決めたこと"><label for="cm-carry-dc">会議で決めたこと<select id="cm-carry-dc" data-carry="decision"><option value="">（選ぶ）</option>'+
+    C.CARRY_DECISIONS.map(function(d){ return '<option value="'+d.code+'"'+(e.decision===d.code?' selected':'')+'>'+esc(d.label)+'</option>'; }).join('')+'</select></label>'+
+    '<label for="cm-carry-d">決めた日<input type="date" id="cm-carry-d" data-carry="date" max="'+today+'" value="'+esc(e.date||'')+'"></label>'+
+    '<span class="late-btns"><button type="button" class="btn pri" data-act="carry-save"'+(busy?' disabled':'')+'>残す</button> '+
+    (had?'<button type="button" class="btn" data-act="carry-clear"'+(busy?' disabled':'')+'>記録を取り消す</button> ':'')+
+    '<button type="button" class="btn" data-act="carry-cancel">閉じる</button></span></div>';
+  return h;
+}
+/* 決めたことの欄だけを描き直す（招集の文の入力の焦点を奪わない） */
+function paintCarry_(){
+  var el=$('cm-carry'); if(!el||!cur) return;
+  try{ el.innerHTML=carryHtml_(); }catch(e){ cmNote_('前回決めた変更の描画',e); el.innerHTML=''; }
+}
+function carryFind_(rk){ var out=null; carryList_().forEach(function(it){ if(CareMeetingCalc.reflectRecKey(it.id,it.mid,it.key)===rk) out=it; }); return out; }
+/* 招集の文の議題の案に1行足す（同じ行が既にあれば足さない） */
+function carryAdd_(list){
+  if(!inv||!list.length) return;
+  var MP=window.MeetingPlanCalc, base=String(inv.agenda||''), have=base.split(/\r?\n/), add=[];
+  list.forEach(function(it){
+    var l=CareMeetingCalc.carryAgendaLine(it,MP); if(!l||have.indexOf(l)>=0||add.indexOf(l)>=0) return;
+    add.push(l);
+  });
+  var n=add.length;
+  if(!n){ toast('議題にもう入っています'); return; }
+  inv.agenda=base+(base&&!/\n$/.test(base)?'\n':'')+add.join('\n'); inv.touched=true;
+  var ta=$('cm-inv-agenda'); if(ta) ta.value=inv.agenda;
+  paintInvPv_(); toast('議題の案に '+n+' 件足しました');
+}
+function carryEdit_(rk){
+  var s=reflSt; if(!s||s.st!=='ok'||s.cBusy||!s.carryOk) return;
+  var it=carryFind_(rk); if(!it) return;
+  s.cEdit={rk:rk,id:it.id,mid:it.mid,key:it.key,decision:it.carry?it.carry.decision:'',date:it.carry?it.carry.date:CareMeetingCalc.todayJST()};
+  s.cMsg=''; paintCarry_();
+  var f=$('cm-carry-dc'); if(f) try{ f.focus(); }catch(e){}
+}
+function carryChange_(t){
+  var k=t&&t.getAttribute?t.getAttribute('data-carry'):null; if(!k) return false;
+  var e=reflSt&&reflSt.cEdit; if(!e) return true;
+  if(k==='decision') e.decision=String(t.value||''); else if(k==='date') e.date=String(t.value||'');
+  return true;
+}
+function carryPut_(clear){
+  var s=reflSt, e=s&&s.cEdit; if(!e||s.cBusy) return;
+  var dc=clear?'':e.decision, d=clear?'':(e.date||'');
+  if(!clear){
+    if(!CareMeetingCalc.carryDecisionLabel(dc)){ s.cMsg='会議で決めたこと（続ける・やめる・形を変える）を選んでください'; s.cErr=true; paintCarry_(); return; }
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(d)){ s.cMsg='決めた日を入れてください'; s.cErr=true; paintCarry_(); return; }
+    if(d>CareMeetingCalc.todayJST()){ s.cMsg='決めた日に先の日付は入れられません'; s.cErr=true; paintCarry_(); return; }
+  }
+  var g=reflGen, c0=cur;
+  s.cBusy=true; s.cMsg='残しています…'; s.cErr=false; paintCarry_();
+  lateRpc_('cm_carry_put',{p_id:e.id,p_mid:e.mid,p_key:e.key,p_decision:dc,p_date:d}).then(function(r){
+    if(g!==reflGen||isField()) return;
+    if(!r||r.ok!==true) throw new Error(r&&r.code==='baddate'?'決めた日の形が違います':'残せませんでした');
+    return lateRpc_('cm_carry_list').then(function(l){
+      if(g!==reflGen||isField()) return;
+      if(!l||l.ok!==true||!Array.isArray(l.rows)) throw new Error('残しましたが、読み直せませんでした。画面を開き直してください');
+      s.carry=l.rows; s.cBusy=false; s.cEdit=null; s.cMsg=cur===c0?(clear?'記録を取り消しました':'会議で決めたことを残しました'):''; s.cErr=false;
+      /* 決めたことは方の画面で残すので、ここではメニューの控えを書かない（選ぶ画面の要約が古いことがある・選ぶ画面へ戻った時に数え直す・差分の審査 2026-12-16） */
+      reflCalc_(); if(cmView==='pick') saveMenuDue_(); latePaint_(); if(cur===c0) paintCarry_();
+    });
+  })['catch'](function(x){
+    if(g!==reflGen||isField()) return;
+    cmNote_('会議で決めたことの記録',x);
+    s.cBusy=false;
+    if(cur===c0){ s.cMsg=(x&&x.message)||'残せませんでした'; s.cErr=true; paintCarry_(); }
+    else{ s.cMsg=''; toast('会議で決めたことを残せませんでした（'+((x&&x.message)||'')+'）'); }
+  });
+}
+function carryClick_(a,b){
+  if(a==='carry-reload'){ carryAskGen=gen; reflLoad_(true); paintCarry_(); return true; }
+  if(a==='carry-add'){ var it=carryFind_(b.getAttribute('data-rk')); if(it) carryAdd_([it]); return true; }
+  if(a==='carry-add-all'){ carryAdd_(carryList_().filter(function(it){ return !it.carry; })); return true; }
+  if(a==='carry-edit'){ carryEdit_(b.getAttribute('data-rk')); return true; }
+  if(a==='carry-save'){ carryPut_(false); return true; }
+  if(a==='carry-clear'){ carryPut_(true); return true; }
+  if(a==='carry-cancel'){ if(reflSt&&!reflSt.cBusy){ reflSt.cEdit=null; reflSt.cMsg=''; paintCarry_(); } return true; }
+  return false;
 }
 /* 出席をお願いする方の候補: ケアマネージャー（入居者マスタ）・ご家族（入居者マスタ・キーパーソンは初めから✔︎）・前回までの出席者（初めは外す） */
 function invWho_(){
@@ -2526,6 +2674,7 @@ function invLeave_(){
 function onNextClick_(ev){
   var b=ev.target&&ev.target.closest?ev.target.closest('[data-act]'):null; if(!b||!cur) return;
   var a=b.getAttribute('data-act'), c0=cur;
+  if(b.disabled||carryClick_(a,b)) return;
   var reopen=function(o){ return invLeave_().then(function(go){ if(go&&cur===c0) invOpen_(o); }); };
   if(a==='inv-cand'){
     var c=candsNow_().list[Number(b.getAttribute('data-i'))]; if(!c||!c.date) return;
@@ -2547,6 +2696,7 @@ function onNextInput_(ev){
 }
 function onNextChange_(ev){
   var t=ev.target; if(!t) return;
+  if(carryChange_(t)) return;
   if(t.id==='cm-dplan'){
     var v=String(t.value||''); dplan=/^\d{4}-\d{2}-\d{2}$/.test(v)?v:'';
     var keep=inv; paintNext_(); inv=keep;
@@ -2691,6 +2841,7 @@ function openPerson_(id){
   gen++; var g=gen, seq=++listSeq;
   openId=String(id); cur=null; personErr=''; meetings=[]; listState='loading'; listErr=''; ed=null; edNotice=''; writeStop=false; bulk=null; bulkNote=null;
   dplan=''; inv=null;
+  if(reflSt&&reflSt.st==='ok'){ reflSt.cMsg=''; reflSt.cErr=false; reflSt.cEdit=null; }   // 前の方の決めたことの知らせ・編集を持ち越さない（差分の審査 2026-12-16）
   roster=readRoster_();
   paintPerson_(); setSync('読み込み中…');
   var pr=apiGetRetry({action:'getResident',id:id}).then(function(d){return{d:d}},function(e){return{e:e}});
@@ -2787,6 +2938,8 @@ function refreshMenuDue_(){
   /* 記録を確定・取り消した後は、期限を過ぎた会議の数が古くなる。数え直せるのは選ぶ画面で読み直した時なので、ここでは捨てて赤の札を外す（古い数を出さない・2026-12-12） */
   lateGen++; lateSt={st:'idle'};
   reflGen++; reflSt={st:'idle'};   // 反映の数も同じく捨てる
+  carryAskGen=-1;                   // 開いている方の「前回決めて反映されていない変更」は次に描く時に読み直す（2026-12-16）
+  if(cmView==='person'){ carryAsk_(); paintCarry_(); }   // 捨てた並びのボタンを残さない（反証レビュー 2026-12-16）
   var rs=readRoster_();
   if(!rs.ok){ dropMenuDue_(); return Promise.resolve(); }
   var pr=meetingRead_({action:'meeting',op:'summary'}).then(function(d){return{d:d}},function(e){return{e:e}});

@@ -20,7 +20,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '2026-12-15';
+  var VERSION = '2026-12-16';
   /* 様式の欄（並びは様式どおり）。max は1欄の上限の文字数（GAS の meeting.gs と同じ値）。optional は無くても知らせない欄 */
   var FIELDS = [
     { key: 'sourceName', label: '利用者名', max: 40 },
@@ -1414,21 +1414,89 @@
   }
   /* 札と一覧の数: ng（反映されていない）のうち人の記録の無い数 n（札）・理由を残した数 reasoned・反映を確かめた数 checked。
      ok・unknown・wait・replaced の数も返す。rec は items に付ける */
-  function reflectSummary(items, recRows) {
+  /* carryRows（任意・cm_carry_list の行）がある時は、会議で決めたこと（続ける・やめる・形を変える）を it.carry に付け、
+     人の記録の無い反映されていない変更のうち会議で決めた物は n に入れず decided に数える（2026-12-16・仮置き） */
+  function reflectSummary(items, recRows, carryRows) {
     if (!Array.isArray(items)) return null;
-    var rm = reflectRecMap(recRows), s = { n: 0, reasoned: 0, checked: 0, ok: 0, unknown: 0, wait: 0, replaced: 0, list: [] };
+    var rm = reflectRecMap(recRows), cm = carryRecMap(carryRows), s = { n: 0, reasoned: 0, checked: 0, decided: 0, ok: 0, unknown: 0, wait: 0, replaced: 0, list: [] };
     items.forEach(function (it) {
       it.rec = rm[reflectRecKey(it.id, it.mid, it.key)] || null;
+      it.carry = cm[reflectRecKey(it.id, it.mid, it.key)] || null;
       if (it.status === 'wait') { s.wait++; return; }
       if (it.status === 'replaced') { s.replaced++; return; }
       if (it.rec && it.rec.state === 'ok') s.checked++;
       else if (it.rec && it.rec.state === 'reason') s.reasoned++;
+      else if (it.status === 'ng' && it.carry) s.decided++;
       else if (it.status === 'ng') s.n++;
       else if (it.status === 'ok') s.ok++;
       else s.unknown++;
       s.list.push(it);
     });
     return s;
+  }
+
+  /* ── 前回決めて反映されていない変更と、次の会議で決めたこと（2026-12-16 本人指示・語・数え方の細部は仮置き）──
+     反映の照らし（reflectItems・reflectSummary）で「反映されていない」（ng）になった変更のうち、反映しなかった理由が「その他」か
+     人の記録の無い物を、その方の次回の会議の候補日の窓に並べる。次の会議で決めたこと（続ける・やめる・形を変える）は
+     共通 DB（統合 0225）の cm_carry_log に残す（cm_carry_list の行 {id, mid, key, decision, date}）。
+     ★氏名は扱わない（番号・日付・決まった語だけ）。外部の AI へは送らない */
+  var CARRY_DECISIONS = [
+    { code: 'keep', label: '続ける' },
+    { code: 'stop', label: 'やめる' },
+    { code: 'change', label: '形を変える' }
+  ];
+  function carryDecisionLabel(code) { for (var i = 0; i < CARRY_DECISIONS.length; i++) if (CARRY_DECISIONS[i].code === code) return CARRY_DECISIONS[i].label; return ''; }
+  /* 会議で決めたことの一覧を鍵の表にする。形の違う行は捨てる */
+  function carryRecMap(rows) {
+    var m = {};
+    (Array.isArray(rows) ? rows : []).forEach(function (r) {
+      if (!r || typeof r !== 'object' || (typeof r.id !== 'string' && typeof r.id !== 'number') || typeof r.mid !== 'string' || typeof r.key !== 'string') return;
+      if (!ymdOk(String(r.date || '')) || !carryDecisionLabel(r.decision)) return;
+      m[reflectRecKey(r.id, r.mid, r.key)] = { decision: r.decision, date: String(r.date) };
+    });
+    return m;
+  }
+  /* 並べる変更: reflectSummary を通した items のうち、id の方の、反映されていない（ng）変更で、人の記録が無いか理由が「その他」の物。
+     会議で決めた物も含める（it.carry で見分ける）。前回の会議の開催日の古い順・確かめる日の順 */
+  function carryItems(items, id) {
+    if (!Array.isArray(items)) return [];
+    var k = String(id == null ? '' : id);
+    return items.filter(function (it) {
+      return it && it.id === k && it.status === 'ng' && (!it.rec || (it.rec.state === 'reason' && it.rec.reason === 'other'));
+    }).sort(function (a, b) { return a.held < b.held ? -1 : a.held > b.held ? 1 : a.check < b.check ? -1 : a.check > b.check ? 1 : 0; });
+  }
+  /* 招集の文・下書きの議題に載せる1行（氏名は入れない）。mp は MeetingPlanCalc（summary を使う） */
+  function carryAgendaLine(it, mp) {
+    if (!it || !it.cand || !ymdOk(String(it.held || ''))) return '';
+    var d = (+it.held.slice(5, 7)) + '月' + (+it.held.slice(8, 10)) + '日';
+    var what = mp && typeof mp.summary === 'function' ? mp.summary(it.cand) : '';
+    return '前回（' + d + '）決めて反映されていない変更：' + what + '（続ける・やめる・形を変えるを決める）';
+  }
+  /* 月ごとの反映率（確かめる日の月で数える・今月を含めて months か月・既定 12）。
+     数えるのは照らせた変更だけ: 反映された＝照らしが ok か「反映を確かめた」の記録がある・反映されていない＝照らしが ng で「反映を確かめた」の記録が無い。
+     確かめる日がまだ（wait）・後の会議で決め直した（replaced）・確かめられない（unknown で記録の無い物）は数えない。
+     rate は 反映された÷（反映された＋反映されていない）の整数の百分率（数えた変更が無い月は null）。
+     会議で決めたこと（keep・stop・change）は割合に入れず、決めた日の月で件数を並べる。戻り値は新しい月から */
+  function reflectRate(items, recRows, carryRows, today, months) {
+    if (!Array.isArray(items) || !ymdOk(today)) return null;
+    var n = months > 0 ? Math.min(Math.floor(months), 36) : 12, rm = reflectRecMap(recRows), by = {}, keys = [];
+    var y = +today.slice(0, 4), m = +today.slice(5, 7);
+    for (var i = 0; i < n; i++) {
+      var ym = y + '-' + ('0' + m).slice(-2);
+      keys.push(ym); by[ym] = { ym: ym, total: 0, ok: 0, ng: 0, rate: null, keep: 0, stop: 0, change: 0 };
+      if (--m < 1) { m = 12; y--; }
+    }
+    items.forEach(function (it) {
+      if (!it || it.status === 'wait' || it.status === 'replaced' || !ymdOk(String(it.check || ''))) return;
+      var b = by[it.check.slice(0, 7)];
+      if (!b) return;
+      var rec = rm[reflectRecKey(it.id, it.mid, it.key)];
+      if (it.status === 'ok' || (rec && rec.state === 'ok')) { b.total++; b.ok++; }
+      else if (it.status === 'ng') { b.total++; b.ng++; }
+    });
+    var cm = carryRecMap(carryRows);
+    Object.keys(cm).forEach(function (k) { var c = cm[k], b = by[c.date.slice(0, 7)]; if (b) b[c.decision]++; });
+    return keys.map(function (k) { var b = by[k]; if (b.total) b.rate = Math.floor(b.ok * 100 / b.total); return b; });
   }
 
   var api = { VERSION: VERSION, FIELDS: FIELDS, KINDS: KINDS, ATTENDEE_MAX: ATTENDEE_MAX, ATTENDEE_LEN: ATTENDEE_LEN, ATTENDEE_PRINT: ATTENDEE_PRINT, INPUT_MAX: INPUT_MAX,
@@ -1440,7 +1508,8 @@
     IMP_ROWS_MAX: IMP_ROWS_MAX, IMP_BYTES_MAX: IMP_BYTES_MAX, IMP_STATUSES: IMP_STATUSES,
     impTable: impTable, impDecode: impDecode, impGuessCols: impGuessCols, impDate: impDate, impRow: impRow, impPlan: impPlan, impKey: impKey,
     REFLECT_REASONS: REFLECT_REASONS, reflectReasonLabel: reflectReasonLabel, reflectRange: reflectRange, reflectKey: reflectKey, reflectRecKey: reflectRecKey, reflectRecMap: reflectRecMap,
-    reflectItems: reflectItems, reflectUnitsReq: reflectUnitsReq, reflectUnitsOf: reflectUnitsOf, reflectSummary: reflectSummary };
+    reflectItems: reflectItems, reflectUnitsReq: reflectUnitsReq, reflectUnitsOf: reflectUnitsOf, reflectSummary: reflectSummary,
+    CARRY_DECISIONS: CARRY_DECISIONS, carryDecisionLabel: carryDecisionLabel, carryRecMap: carryRecMap, carryItems: carryItems, carryAgendaLine: carryAgendaLine, reflectRate: reflectRate };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CareMeetingCalc = api;
 })(typeof window !== 'undefined' ? window : this);
