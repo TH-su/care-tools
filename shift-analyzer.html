@@ -9,7 +9,7 @@
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-cfg-hint.js?v=2026-11-21.2">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
-<link rel="preload" as="script" href="su-facility.js?v=2026-12-08.2">
+<link rel="preload" as="script" href="su-facility.js?v=2026-12-15">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-sa.js?v=2026-11-14">
 <link rel="preload" as="script" href="shift-parse.js?v=91b26e64c815">
@@ -89,7 +89,8 @@ table.sheet td.cell{min-width:22px}
 }
 .nowrap{white-space:nowrap}
 .spacer{flex:1 1 auto}
-.opt2{font-size:11px;color:var(--mut);border:1px solid var(--line);border-radius:10px;padding:1px 8px;margin-left:8px;font-weight:400}
+/* 札の角は高さの半分ちょうど（999px＝丸い端）。10px は札の高さ（17px）の半分を超えて縮める計算が入り、撮るたびに角の色が揺れることがある（2026-12-16・描かれる形は同じ） */
+.opt2{font-size:11px;color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:1px 8px;margin-left:8px;font-weight:400}
 code{background:#eef1f4;border-radius:4px;padding:1px 5px;font-size:12px}
 .cloudstat{font-size:12px;color:var(--mut)}
 .cloudstat.ok{color:#2f855a}
@@ -133,7 +134,7 @@ code{background:#eef1f4;border-radius:4px;padding:1px 5px;font-size:12px}
 <script src="su-devcfg.js?v=2026-12-06.2"></script>
 <script src="su-cfg-hint.js?v=2026-11-21.2"></script>
 <script src="su-perf.js?v=2026-12-06.2"></script>
-<script src="su-facility.js?v=2026-12-08.2"></script>
+<script src="su-facility.js?v=2026-12-15"></script>
 <script src="su-print.js?v=2026-11-13"></script>
 <link rel="stylesheet" href="su-print.css?v=2026-11-13">
 <script src="su-sa.js?v=2026-11-14"></script>
