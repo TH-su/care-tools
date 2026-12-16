@@ -317,6 +317,9 @@ const CENSUS = {
     [F, "el.innerHTML=''"],
     [F, "el.innerHTML=''"],
     [E, "el.innerHTML=nextHtml_()"],
+    /* 2026-12-16: 前回決めて反映されていない変更の欄（変更の中身・日付・決めたことの語・知らせは esc を通る・描けない時は空にする） */
+    [E, "el.innerHTML=carryHtml_()"],
+    [F, "el.innerHTML=''"],
     [E, "if(el&&inv) el.innerHTML=invPvHtml_()"],
     [E, "if(p) p.innerHTML=r.ok?invPrintHtml_(r):''"],
     [F, "if(p) p.innerHTML=''"],
