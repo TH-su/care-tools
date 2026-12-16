@@ -111,7 +111,7 @@
     }).join('');
     var h = c.printHead('シフト表') + '<div class="cd kl">' + headHtml(c, 'シフト表') +
       toolHtml(c, all.length, pg, zoomHtml() + '<button type="button" class="btn" data-act="kl-csv">出力（CSV）</button>') +
-      '<p class="help no-print">シフト作成の画面で決めた予定を、勤怠に取り込んだまま見せます。升を押すと、その日の出勤予定を直す窓が開きます（直しはシフトの取り込み直しで消えない別の記録に残り、シフト作成の画面は変えません）。シフトそのものを変えた時は「月の一覧」の「シフトを取り込み直す」を押してください。' + (zoomOk() ? '表は指2本（トラックパッドのピンチ）か「−」「＋」で縮める・広げることができます。' : '') + '</p>';
+      '<p class="help no-print">シフト作成の画面で決めた予定を、勤怠に取り込んだまま見せます。升を押すと、その日の出勤予定を直す窓が開きます（直しはシフトの取り込み直しで消えない別の記録に残り、シフト作成の画面は変えません）。シフトそのものを変えた時は「月の一覧」の「シフトを取り込み直す」を押してください。' + (zoomOk() ? '表は指2本（トラックパッドのピンチ）か「−」「＋」で縮める・広げることができ、「月全体」で月の全部の日を枠の幅に収めます。' : '') + '</p>';
     h += '<div class="tw kl-sw' + (zoomOk() ? ' kl-zt' : '') + '"><table class="kl-t kl-shift"><thead><tr><th class="nm kl-sticky">氏名</th><th class="num">出勤時間</th><th class="num">出勤日数</th><th class="num">休日日数</th><th class="num">有休残数</th><th class="num">有休取得数</th><th>部門</th><th>雇用形態</th>' +
       ds.map(function (x) { var w = c.wd(x); return '<th class="kl-d' + (w === '日' ? ' sun' : w === '土' ? ' sat' : '') + '">' + e(w) + '<br>' + e((+x.slice(5, 7)) + '/' + (+x.slice(8))) + '</th>'; }).join('') + '</tr>' +
       '<tr class="kl-cnt"><th class="nm kl-sticky">出勤者数</th><td colspan="7"></td>' + ds.map(function (x) { return '<td class="num">' + e(cnt[x]) + '</td>'; }).join('') + '</tr></thead><tbody>' +
@@ -120,7 +120,16 @@
   }
   /* シフト表の表の大きさ（指2本で縮める・広げる、トラックパッドのピンチ、ボタン）。画面だけ・メモリだけで端末に残さない・紙は変えない（2026-12-16 本人指示）。
      使える端末（CSS の zoom が効く）の時だけ出す。効かない端末では今のまま（ボタンを出さず、指2本の動きも横取りしない）。 */
-  var ZMIN = 0.4, ZMAX = 2, zoom = 1, zSup = null;
+  var ZMIN = 0.4, ZFLOOR = 0.1, ZMAX = 2, zoom = 1, zSup = null;
+  /* 縮める下限: 月全体が枠の幅に収まる大きさまで（iPhone の幅では 40% でも表が画面の4倍あった・2026-12-16 本人指示）。ただし 10% より小さくはしない */
+  function zFit(sw) {
+    try {
+      var t = sw && sw.querySelector ? sw.querySelector('table.kl-shift') : null; if (!t) return NaN;
+      var w = t.getBoundingClientRect().width / zoom, cw = sw.clientWidth;
+      return w > 0 && cw > 0 ? Math.floor(cw / w * 100) / 100 : NaN;
+    } catch (_) { return NaN; }
+  }
+  function zMin(sw) { var f = zFit(sw); return isFinite(f) ? Math.max(ZFLOOR, Math.min(ZMIN, f)) : ZMIN; }
   function zoomOk() {
     if (zSup === null) { try { zSup = !!(window.CSS && CSS.supports && CSS.supports('zoom', '0.5')); } catch (_) { zSup = false; } }
     return zSup;
@@ -129,11 +138,11 @@
     if (!zoomOk()) return '';
     return '<span class="kl-zm" role="group" aria-label="表の大きさ"><button type="button" class="btn sm" data-act="kl-zo" aria-label="表を縮める">−</button>' +
       '<span id="kl-zl" aria-live="polite">' + Math.round(zoom * 100) + '%</span><button type="button" class="btn sm" data-act="kl-zi" aria-label="表を広げる">＋</button>' +
-      '<button type="button" class="btn sm" data-act="kl-z1">元の大きさ</button></span>';
+      '<button type="button" class="btn sm" data-act="kl-zf">月全体</button><button type="button" class="btn sm" data-act="kl-z1">元の大きさ</button></span>';
   }
   function setZoom(z, sw, cx, cy) {
     if (typeof z !== 'number' || !isFinite(z)) return;
-    z = Math.max(ZMIN, Math.min(ZMAX, Math.round(z * 100) / 100));
+    z = Math.max(zMin(sw), Math.min(ZMAX, Math.round(z * 100) / 100));
     if (z === zoom) return;
     var z0 = zoom; zoom = z;
     try {
@@ -200,7 +209,7 @@
         if (ev.cancelable) ev.preventDefault();
         var now = Date.now(); if (wz === null || now - wt > 300) wz = zoom; wt = now;
         var dy = Math.max(-50, Math.min(50, +ev.deltaY || 0)), m = mid(sw, ev.clientX, ev.clientY);
-        wz = Math.max(ZMIN, Math.min(ZMAX, wz * Math.exp(-dy / 100)));
+        wz = Math.max(zMin(sw), Math.min(ZMAX, wz * Math.exp(-dy / 100)));
         queue({ sw: sw, z: wz, cx: m.cx, cy: m.cy });
       };
       document.addEventListener('mouseover', function (ev) {
@@ -234,9 +243,10 @@
       var b = e.target && e.target.closest ? e.target.closest('button[data-act^="kl-"]') : null;
       if (!b || b.disabled) return;
       var a = b.getAttribute('data-act');
-      if (a === 'kl-zo' || a === 'kl-zi' || a === 'kl-z1') {
+      if (a === 'kl-zo' || a === 'kl-zi' || a === 'kl-z1' || a === 'kl-zf') {
         var sw = document.querySelector('.kl-sw.kl-zt');
-        setZoom(a === 'kl-z1' ? 1 : zoom * (a === 'kl-zi' ? 1.25 : 0.8), sw, sw ? sw.clientWidth / 2 : NaN, sw ? sw.clientHeight / 2 : NaN);
+        setZoom(a === 'kl-z1' ? 1 : a === 'kl-zf' ? zMin(sw) : zoom * (a === 'kl-zi' ? 1.25 : 0.8), sw, sw ? sw.clientWidth / 2 : NaN, sw ? sw.clientHeight / 2 : NaN);
+        if (a === 'kl-zf' && sw) sw.scrollLeft = 0;
         return;
       }
       if (a === 'kl-pv') st.page--; else if (a === 'kl-nx') st.page++; else if (a === 'kl-csv') { var c = getCtx(); if (c && c.month) csv(c); return; } else return;
