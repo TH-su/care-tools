@@ -48,8 +48,12 @@ const { chromium } = loadPlaywright();
 const srv = await startServer(repoDir);
 /* 文字の位置を画素の格子に揃えて描く（--disable-font-subpixel-positioning）。
    揃えないと、入力欄・選択欄の文字が撮るたびに1画素未満ずれて描かれることがあり、目に見えない違いで比較が赤くなっていた
-   （2026-10-04 実測: 貼り薬カレンダーの iPhone 幅で 30回中1回、CI では約半分。揃えると 30回とも同じ絵）。直す前・後とも同じ設定で撮る */
-const browser = await chromium.launch({ args: ['--disable-font-subpixel-positioning'] });
+   （2026-10-04 実測: 貼り薬カレンダーの iPhone 幅で 30回中1回、CI では約半分。揃えると 30回とも同じ絵）。直す前・後とも同じ設定で撮る
+   描き直す時は、変わった所だけでなく区画ごと全部描き直す（--disable-partial-raster）。
+   ブラウザを新しい版（撮影の道具 1.66.0・Chromium 160）にしてから、変わった所だけを描き直すと角の丸い部品の弧の端の色が
+   撮るたびに3段ずつ揺れ、シフト作成の見出しの「← メニュー」「使い方」で画素の見比べが落ちていた
+   （2026-12-16 実測: GitHub の機械で 80回中6回。全部描き直すと 80回とも同じ絵で、多いほうの絵と同じ色。位置・幅は揺れた絵も同じ）。 */
+const browser = await chromium.launch({ args: ['--disable-font-subpixel-positioning', '--disable-partial-raster'] });
 const prev = MERGE ? readJsonSafe(path.join(outDir, 'metrics.json')) : null;
 const metrics = (prev && prev.pages) || {};
 const sheetMetrics = (prev && prev.sheets) || {};
