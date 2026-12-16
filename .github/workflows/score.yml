@@ -22,7 +22,7 @@ concurrency:
 jobs:
   score:
     name: 画面ごとの商用の点を出す
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
       - name: リポジトリを取り出す
