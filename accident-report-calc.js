@@ -123,7 +123,14 @@
   /* measures: 最終報告で決めた再発防止策の実施の記録（2026-12-07・本人指示・仮置き）。様式の欄ではない（紙・別紙・控えの取り込み・未記入の数に出さない）。
      1つの策＝{ text: 策（200字まで）, owner: 担当（40字まで）, due: 期限, doneOn: 実施した日, reviewedOn: 見直した日, review: 見直しの結果（200字まで） }
      （日付は 'YYYY-MM-DD' か空）。20まで。見直しの日（実施した日の1か月後）は持たずに数える（reviewDueOf） */
-  var KEYS = TEXT.map(function (t) { return t[0]; }).concat(LIST_KEYS, SINGLE_KEYS, ['officeNames', 'sent', 'measures']);
+  /* 市へ出した記録（2026-12-16・本人指示・方法の選択肢・字数は仮置き）: 印 sent が付いた報告ごとに、出した日（sentOn）・方法（sentHow）・
+     受付の控え（sentNote＝受付番号や受けた担当の名前・60字まで）。様式の欄ではないので、紙・別紙・控えの取り込み・未記入の数には出さない。
+     期限の見張りの「出した日」は sentOn（無い前の報告だけ提出日）で決める */
+  var SENT_HOW = [{ id: 'window', label: '窓口' }, { id: 'post', label: '郵送' }, { id: 'email', label: 'メール' }, { id: 'fax', label: 'FAX' },
+    { id: 'online', label: '電子申請' }, { id: 'phone', label: '電話' }, { id: 'other', label: 'その他' }];
+  var SENT_NOTE_MAX = 60;
+  function sentHowLabel(id) { var l = ''; SENT_HOW.forEach(function (o) { if (o.id === id) l = o.label; }); return l; }
+  var KEYS = TEXT.map(function (t) { return t[0]; }).concat(LIST_KEYS, SINGLE_KEYS, ['officeNames', 'sent', 'sentOn', 'sentHow', 'sentNote', 'measures']);
   var DATA_MAX = 60000;
   var M_MAX = 20, M_TEXT = { text: 200, owner: 40, review: 200 }, M_DATES = ['due', 'doneOn', 'reviewedOn'], M_KEYS = ['text', 'owner', 'due', 'doneOn', 'reviewedOn', 'review'];
 
@@ -278,6 +285,7 @@
     SINGLE_KEYS.forEach(function (k) { d[k] = ''; });
     d.officeNames = [];
     d.sent = false;
+    d.sentOn = ''; d.sentHow = ''; d.sentNote = '';
     d.measures = [];
     return d;
   }
@@ -293,6 +301,9 @@
     SINGLE_KEYS.forEach(function (k) { var v = str(src[k]); d[k] = optIds(k).indexOf(v) >= 0 ? v : ''; });
     if (Array.isArray(src.officeNames)) d.officeNames = OFFICE_KINDS.map(function (k, i) { return str(src.officeNames[i]).slice(0, 100); });
     d.sent = src.sent === true;
+    d.sentOn = typeof src.sentOn === 'string' && isIso(src.sentOn) ? src.sentOn : '';
+    d.sentHow = typeof src.sentHow === 'string' && sentHowLabel(src.sentHow) ? src.sentHow : '';
+    d.sentNote = typeof src.sentNote === 'string' ? src.sentNote.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').slice(0, SENT_NOTE_MAX) : '';
     d.measures = normMeasures(src.measures);
     return d;
   }
@@ -424,8 +435,14 @@
     r = r || {};
     return { id: r.id == null ? null : String(r.id), rev: r.rev == null ? null : Number(r.rev), resident_id: str(r.resident_id), resident_name: str(r.resident_name),
       report_kind: REPORT_KINDS.indexOf(r.report_kind) >= 0 ? r.report_kind : 'first', report_no: r.report_no == null ? '' : String(r.report_no),
-      submit_date: isIso(r.submit_date) ? r.submit_date : '', prev_id: r.prev_id == null ? '' : String(r.prev_id), data: normData(r.data),
+      submit_date: isIso(r.submit_date) ? r.submit_date : '', prev_id: r.prev_id == null ? '' : String(r.prev_id), data: sentBackfill(normData(r.data), r.submit_date),
       updated_at: str(r.updated_at), occurred_on: isIso(r.occurred_on) ? r.occurred_on : '' };
+  }
+  /* 出した日の記録が無い前の報告（2026-12-16 より前に印を付けた報告）は、開いた時に提出日を出した日として補う（今までの数え方と同じ日・
+     開いた時の draft と base の両方に入るので「変更あり」にしない・直して保存しても出した日を空にして止めない・反証レビュー 2026-12-16） */
+  function sentBackfill(d, submit) {
+    if (d.sent === true && !isIso(d.sentOn) && typeof submit === 'string' && isIso(submit)) d.sentOn = submit;
+    return d;
   }
   /* 保存する本文（決まった8つの鍵＋更新の時は id）。空の日付は null（データベースも空文字を null にする） */
   function toSave(rep, fac) {
@@ -461,6 +478,15 @@
     if (trim(d.occurMin) && !(/^\d{1,2}$/.test(trim(d.occurMin)) && +d.occurMin <= 59)) e.push('発生の時刻（分）は 0〜59 で入れてください。');
     if (trim(d.age) && !/^\d{1,3}$/.test(trim(d.age))) e.push('年齢は数字で入れてください。');
     TEXT.forEach(function (t) { if (str(d[t[0]]).length > t[1]) e.push(t[2] + 'は ' + t[1] + ' 字までです。'); });
+    /* 市へ出した記録（2026-12-16）: 印を付けた時だけ、出した日が要る（今日より後は止める）。受付の控えは字数だけ */
+    var tdS = isIso(today) ? today : '';
+    if (d.sent === true) {
+      if (!trim(d.sentOn)) e.push('市へ出した日を入れてください（「この報告を市へ出した」を付けた時に要ります）。');
+      else if (!isIso(d.sentOn)) e.push('市へ出した日の形が違います。日付を選び直してください。');
+      else if (tdS && d.sentOn > tdS) e.push('市へ出した日が、今日より後です。出した後に入れてください。');
+      else if (isIso(d.occurDate) && d.sentOn < d.occurDate) e.push('市へ出した日が、発生日より前です。日付を確かめてください。');
+    }
+    if (str(d.sentNote).length > SENT_NOTE_MAX) e.push('受付の控えは ' + SENT_NOTE_MAX + ' 字までです。');
     /* 策の確かめは最終報告の時だけ（ほかの区分では入力欄を出さないので、見えない策の誤りで保存を止めない・反証レビュー 2026-12-07） */
     var ms = rep.report_kind === 'final' && Array.isArray(d.measures) ? d.measures : [], td = isIso(today) ? today : '';
     if (ms.filter(function (m) { return !measureEmpty(normMeasure(m)); }).length > M_MAX) e.push('再発防止策は ' + M_MAX + ' までです。');
@@ -504,7 +530,7 @@
     var r = fromRow(row);
     return { id: null, rev: null, resident_id: r.resident_id, resident_name: r.resident_name, report_kind: kind === 'final' ? 'final' : 'nth',
       report_no: kind === 'final' ? '' : String(nextNo(r)), submit_date: isIso(today) ? today : '', prev_id: r.id || '',
-      data: (function () { var d = normData(JSON.parse(JSON.stringify(r.data))); d.sent = false; return d; })() };   /* 続報はまだ出していない */
+      data: (function () { var d = normData(JSON.parse(JSON.stringify(r.data))); d.sent = false; d.sentOn = ''; d.sentHow = ''; d.sentNote = ''; return d; })() };   /* 続報はまだ出していない */
   }
 
   /* 節ごとの未記入の数（第1報の注記「少なくとも1から6までについては可能な限り記載」に合わせて、知らせるだけ・止めない）。
@@ -1064,6 +1090,12 @@
   }
   function isCancelled(r) { return r.cancelled_at != null && str(r.cancelled_at) !== ''; }
   function isSent(r) { return r.sent === true || !!(r.data && typeof r.data === 'object' && r.data.sent === true); }
+  /* 出した日（2026-12-16）: 出した日の記録（sentOn）があればそれ、無い前の報告だけ提出日 */
+  function sentDateOf(r) {
+    var v = r.sentOn !== undefined ? r.sentOn : (r.data && typeof r.data === 'object' ? r.data.sentOn : undefined);
+    if (typeof v === 'string' && isIso(v)) return v;
+    return isIso(r.submit_date) ? r.submit_date : '';
+  }
   /* 同じ種類の比べに使う種別（その他・不明を除く） */
   function sameKinds(v) { return idsIn(v, 'kind').filter(function (k) { return k !== 'other' && k !== 'unknown'; }); }
   function hourKey(c) { var h = hourOf(c.latest && c.latest.occurHour); return h === null ? 99 : h; }
@@ -1099,7 +1131,9 @@
       groups[rt].push(by[id]);
     });
     var td = isIso(today) ? today : '';
-    var done = function (r) { return isSent(r) && isIso(r.submit_date) && td !== '' && r.submit_date <= td; };
+    var done = function (r) { var sd = sentDateOf(r); return isSent(r) && sd !== '' && td !== '' && sd <= td; };
+    /* いちばん早く出した日（出した報告の中で）。無ければ空 */
+    var firstOn = function (list) { var o = ''; list.forEach(function (r) { if (!done(r)) return; var sd = sentDateOf(r); if (!o || sd < o) o = sd; }); return o; };
     var out = [];
     roots.forEach(function (rt) {
       var rs = groups[rt].filter(function (r) { return !isCancelled(r); });
@@ -1111,6 +1145,8 @@
         rootId: rt, resident_id: str(oldest.resident_id || latest.resident_id), resident_name: str(latest.resident_name || oldest.resident_name), occurred_on: occ, latest: latest,
         firstDone: rs.some(done),
         finalDone: rs.some(function (r) { return kindRank(r) === 3 && done(r); }),
+        /* 第1報を出した日（どの区分でも最初に出した日）と最終報告を出した日（2026-12-16・出し遅れの数え） */
+        firstSentOn: firstOn(rs), finalSentOn: firstOn(rs.filter(function (r) { return kindRank(r) === 3; })),
         rowIds: rs.map(function (r) { return str(r.id); }),
         recur: false, recurSame: false,
         /* 市への報告が要るか（2026-12-13）: 取り消していない報告のどれかが決まった語に当たれば真（理由は重ねない） */
@@ -1198,8 +1234,23 @@
      chains を渡した時だけ、再発防止策の日付を足す（2026-12-07）: "mDue":[実施していない策の期限・早い順・500件まで],
      "mRev":[実施済みで見直していない策の見直しの日・早い順・500件まで]。メニューが今日の日付で数え直す（策の文・担当は入れない）
      "c1":[市への報告が要る事故（決まった語・cityNeed）の第1報の期限・早い順・500件まで・due の内数]（2026-12-13）。メニューは管理者にだけ赤の札で出す */
+  /* 市への報告の出し遅れ（2026-12-16・本人指示・数え方は仮置き）。市への報告が要る事故（鎖の city）で発生日がある時だけ数える。
+     第1報: 期限＝発生日＋firstDays。出した日が期限より後なら遅れ、まだ出しておらず今日が期限より後なら遅れ（期限の日ちょうどは遅れでない）。
+     最終報告: finalDays がある時だけ同じ数え方。無ければ null（数えない）。
+     返す: null（要らない事故・発生日が無い・期限が無い）か { firstDue, finalDue, firstLate, finalLate, firstOver, finalOver, late }
+       firstOver/finalOver … まだ出しておらず今日が期限より後（いま出し遅れている＝メニューの赤の札）
+       late … 第1報か最終報告のどちらかが遅れた（出した後に遅れと分かった分も含む＝期間のまとめの「出し遅れ」） */
+  function cityLate(c, dl, today) {
+    if (!c || !dl || !isIso(today) || !Array.isArray(c.city) || !c.city.length || !isIso(c.occurred_on)) return null;
+    var f = addDays(c.occurred_on, dl.firstDays), fn = dl.finalDays ? addDays(c.occurred_on, dl.finalDays) : null;
+    var lateOf = function (due, on) { return on ? on > due : today > due; };
+    var o = { firstDue: f, finalDue: fn, firstOver: !c.firstSentOn && today > f, finalOver: !!fn && !c.finalSentOn && today > fn,
+      firstLate: lateOf(f, c.firstSentOn || ''), finalLate: fn ? lateOf(fn, c.finalSentOn || '') : null };
+    o.late = o.firstLate || o.finalLate === true;
+    return o;
+  }
   var MENU_DUE_KEY = 'acc_menu_due';
-  function menuDue(items, today, chains) {
+  function menuDue(items, today, chains, dl) {
     if (!isIso(today) || !Array.isArray(items)) return null;
     var due = [], open = 0;
     items.forEach(function (x) { if (!x) return; if (isIso(x.due)) due.push(x.due); else if (x.due == null) open++; });
@@ -1209,6 +1260,13 @@
     var c1 = [];
     items.forEach(function (x) { if (x && x.city === true && x.stage === 'first' && isIso(x.due)) c1.push(x.due); });
     c1.sort(); o.c1 = c1.slice(0, 500);
+    /* 市への報告が要る事故で最終報告を出していない事故の最終報告の期限（2026-12-16・管理者の赤の札「最終報告 期限切れ」）。
+       施設情報に最終報告の日数がある時だけ（第1報を出していない事故も入れる）。due の内数ではない */
+    if (dl && dl.finalDays && Array.isArray(chains)) {
+      var c2 = [];
+      chains.forEach(function (c) { var L = cityLate(c, dl, today); if (L && L.finalDue && !c.finalSentOn) c2.push(L.finalDue); });
+      c2.sort(); o.c2 = c2.slice(0, 500);
+    }
     if (Array.isArray(chains)) {
       var md = [], mr = [];
       chains.forEach(function (c) {
@@ -1413,7 +1471,17 @@
     }
     var M = td ? measureTally(cs, td, ['cur', 'prev'], function (dm) { var k = colOf(dm); return k ? [k] : []; }) : null;
     var tdYm = td ? td.slice(0, 7) : '';
-    return { from: P.from, to: P.to, months: P.months, prevFrom: P.prevFrom, prevTo: P.prevTo, total: total, groups: G, measures: M,
+    /* 市への報告（2026-12-16・本人指示）: 発生日が期間の中にある、市への報告が要る事故の数と、そのうち出し遅れ（cityLate の late）の数。
+       施設情報に期限が無い時は出し遅れを数えない（null＝「—」） */
+    var dl = opts && opts.dl && typeof opts.dl === 'object' ? opts.dl : null;
+    var city = { cur: { n: 0, late: dl && td ? 0 : null }, prev: { n: 0, late: dl && td ? 0 : null } };
+    dated.forEach(function (c) {
+      var k = colOf(c.occurred_on.slice(0, 7));
+      if (!k || !Array.isArray(c.city) || !c.city.length) return;
+      city[k].n++;
+      if (city[k].late !== null) { var L = cityLate(c, dl, td); if (L && L.late) city[k].late++; }
+    });
+    return { from: P.from, to: P.to, months: P.months, prevFrom: P.prevFrom, prevTo: P.prevTo, total: total, groups: G, measures: M, city: city,
       hy: hyState, unread: { acc: accUnread, hy: hyUnread }, hyFrom: hyFromD,
       notes: { noDate: noDate, cap: cap, partial: !!(tdYm && P.to >= tdYm), future: !!(tdYm && P.to > tdYm) } };
   }
@@ -1441,10 +1509,13 @@
     var nTxt = function (v) { return v === null ? '—' : v + '件'; };
     /* 要点（題の下の1行・数だけ） */
     var pts = ['事故 ' + nTxt(ac) + '（前の期間 ' + nTxt(ap) + '・' + diffText(diffOf(ac, ap)) + '）'];
+    /* 市への報告（2026-12-16）: 事故の件数と同じく、読み切れていない期間は「—」 */
+    var CY = st.city, cyN = function (k) { return !CY || UA[k] ? null : CY[k].n; }, cyL = function (k) { return !CY || UA[k] ? null : CY[k].late; };
     if (st.hy) pts.push('ヒヤリ ' + nTxt(hc) + '（前の期間 ' + nTxt(hp) + '・' + diffText(diffOf(hc, hp)) + '）');
     /* 5000件の上限に当たった時は、期限で数える策が古い事故から欠けうるので数を出さない（0 や低い率と見せない） */
     var mCap = ((st.notes || {}).cap || 0) > 0, mv = function (v) { return mCap ? null : v; };
     if (st.measures) pts.push('再発防止策の実施率 ' + (mv(st.measures.cur.rate) == null ? '—' : st.measures.cur.rate + '%') + '（前の期間 ' + (mv(st.measures.prev.rate) == null ? '—' : st.measures.prev.rate + '%') + '）');
+    if (CY) pts.push('市への報告 ' + nTxt(cyN('cur')) + '・出し遅れ ' + nTxt(cyL('cur')));
     var h = '<div class="as-root ap-root">' +
       '<h2 class="as-title">' + esc('事故・ヒヤリハットのまとめ　' + periodText(st.from, st.to)) + '</h2>' +
       '<p class="as-period">' + esc('今の期間＝' + periodText(st.from, st.to) + '（' + st.months + 'か月）・前の期間＝' + periodText(st.prevFrom, st.prevTo) + '（同じ長さのすぐ前）') + '</p>' +
@@ -1454,6 +1525,13 @@
       '<tr><th scope="row" class="as-l">件数</th>' + trio(ac, ap) + trio(hc, hp) + '</tr>' +
       '</tbody></table></div>';
     if (st.hy) h += '<p class="ap-sub">' + esc(hyOk ? '確かめ待ちのヒヤリ（数えていない）：今の期間 ' + (UH.cur ? '—' : T.hyOpen.cur + '件') + '・前の期間 ' + (UH.prev ? '—' : T.hyOpen.prev + '件') : hyNote) + '</p>';
+    if (CY) {
+      var ch = '<thead><tr><th scope="col" class="as-l">項目</th><th scope="col" class="as-n">今の期間</th><th scope="col" class="as-n">前の期間</th><th scope="col" class="as-n">増減</th></tr></thead>';
+      h += '<table class="as-t as-meas ap-city"><caption class="as-cap">市への報告<span class="as-multi">（市への報告が要る事故を、発生日の月で数える）</span></caption>' + ch + '<tbody>' +
+        '<tr><th scope="row" class="as-l">市への報告が要る事故</th>' + trio(cyN('cur'), cyN('prev')) + '</tr>' +
+        '<tr><th scope="row" class="as-l">うち出し遅れ</th>' + trio(cyL('cur'), cyL('prev')) + '</tr>' +
+        '</tbody></table>';
+    }
     st.groups.forEach(function (g) {
       h += '<div class="ap-wrap"><table class="as-t ap-t"><caption class="as-cap">' + esc(g.label) + (g.multi ? '<span class="as-multi">（複数選んだ時はそれぞれに数える）</span>' : '') + '</caption>' + head + '<tbody>' +
         g.rows.map(function (r) { return '<tr><th scope="row" class="as-l">' + esc(r.label) + '</th>' + trio(accV(r.acc, 'cur'), accV(r.acc, 'prev')) + trio(hyV(r.hy, 'cur'), hyV(r.hy, 'prev')) + '</tr>'; }).join('') +
@@ -1473,6 +1551,7 @@
     h += '<ul class="as-notes">' +
       '<li>事故の件数は続報・最終報告をまとめて1件と数え、値はいちばん新しい報告で数えます。ヒヤリは事務所が「確かめた」分だけを数えます。</li>' +
       '<li>複数選んだ項目はそれぞれに数えるため、合計が件数と合わないことがあります。「—」は数えていない欄です。</li>' +
+      (CY ? '<li>' + esc(CY.cur.late === null ? '市への報告：施設情報に提出の期限が無いため、出し遅れは数えていません（「—」）。' : '市への報告の出し遅れ：第1報か最終報告を、期限（発生日の翌日から数えた日数・施設情報）より後に出した事故と、期限を過ぎてもまだ出していない事故（最終報告は施設情報に日数がある時だけ）。') + '</li>' : '') +
       (st.measures ? '<li>策の実施率：期限が期間の中にあり、期限を過ぎたか実施した策のうち、実施した日が入っている策の割合（期限がまだ来ていない策・期限の無い策は数えない）。増減はポイントの差です。</li>' : '') +
       (N.future ? '<li>終了月にまだ来ていない月を含みます。件数は今日までの分です。</li>' : (N.partial ? '<li>終了月は今月で、まだ途中です。件数は今日までの分です。</li>' : '')) +
       (N.noDate > 0 ? '<li>' + esc('発生日の無い報告書 ' + N.noDate + '件は数えていません。') + '</li>' : '') +
@@ -1825,6 +1904,7 @@
     HY_BACK: HY_BACK, HY_TEXT: HY_TEXT, HY_SPAN: HY_SPAN, hyText: hyText, blankHy: blankHy, checkHy: checkHy, hyPayload: hyPayload, normHy: normHy, hyRows: hyRows,
     hyLabels: hyLabels, hyHourText: hyHourText, hyFrom: hyFrom, hyStats: hyStats, hyStatsHtml: hyStatsHtml,
     PERIOD_MAX: PERIOD_MAX, periodOf: periodOf, periodStats: periodStats, periodHtml: periodHtml, periodText: periodText, diffText: diffText,
+    SENT_HOW: SENT_HOW, SENT_NOTE_MAX: SENT_NOTE_MAX, sentHowLabel: sentHowLabel, sentDateOf: sentDateOf, cityLate: cityLate,
     CITY_NEED: CITY_NEED, FORM_KEYS: FORM_KEYS, FORM_STALE: FORM_STALE, cityNeed: cityNeed, cityMissing: cityMissing, formOf: formOf, formLine: formLine, cityDraft: cityDraft, docxFiles: docxFiles, docxName: docxName
   };
   if (typeof module === 'object' && module.exports) module.exports = api;

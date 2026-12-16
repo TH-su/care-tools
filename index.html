@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-isW7/jpczq9unPHBLac6jC5Hziomj82Gq1+4JeED7XE=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-nJ/KQhKppm97LZgvCOlvQ1C2k9kHdO0z7CfucODagwU=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <!-- 検索エンジンにこのページと配下ツールを辿らせない。
@@ -819,7 +819,9 @@ main {
        再発防止策（2026-12-07 本人指示）: 任意の "mDue":[実施していない策の期限…（500件まで）]・"mRev":[実施済みで見直していない策の見直しの日…（500件まで）] は、
        今日より前の期限を「策の期限切れn」、今日以前の見直しの日を「策の見直しn」と足す（鍵の無い前の控えは今までどおり・形が違えば全部出さない）
        市への第1報（2026-12-13 本人指示）: 任意の "c1":[市への報告が要る事故の第1報の期限…（500件まで・due の内数）] は、dueLegal が管理者にだけ
-       赤の札「市への第1報 期限切れa・あと2日以内b」にする（この札の文は変えない） */
+       赤の札「市への第1報 期限切れa・あと2日以内b」にする（この札の文は変えない）
+       市への最終報告（2026-12-16 本人指示）: 任意の "c2":[市への報告が要る事故で最終報告を出していない事故の最終報告の期限…（500件まで・due の内数ではない）] は、
+       同じ赤の札の後ろに「市への最終報告 期限切れc」と足す（今日より前の日付の数・c2 の形が違えば c2 の分だけ出さない） */
   function dueText(raw, today, role) {
     var d;
     try { d = JSON.parse(raw); } catch (e) { return ''; }
@@ -1105,7 +1107,18 @@ main {
       var cp = [];
       if (co > 0) cp.push('期限切れ' + co);
       if (cs > 0) cp.push('あと2日以内' + cs);
-      return cp.length ? '市への第1報 ' + cp.join('・') : '';
+      var cout = cp.length ? ['市への第1報 ' + cp.join('・')] : [];
+      /* 市への最終報告の期限切れ（2026-12-16）: c2 の形が1つでも違えば、この分だけ出さない */
+      if (d.c2 != null && Array.isArray(d.c2) && d.c2.length <= 500) {
+        var fo2 = 0, ok2 = true;
+        for (var fi = 0; fi < d.c2.length; fi++) {
+          var fn2 = typeof d.c2[fi] === 'string' ? dueDay(d.c2[fi]) : null;
+          if (fn2 === null) { ok2 = false; break; }
+          if (fn2 < ctd) fo2++;
+        }
+        if (ok2 && fo2 > 0) cout.push('市への最終報告 期限切れ' + fo2);
+      }
+      return cout.join('・');
     }
     if (!d || typeof d !== 'object' || d.v !== 1 || d.eq !== true || !dueEq(d)) return '';
     var fo = dueFindOver(d, today);

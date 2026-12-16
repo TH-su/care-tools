@@ -158,10 +158,11 @@ console.log('9. 提出の期限の見張りと月ごとの集計（2026-12-06）
   t('表は acc_reports を読むだけ（insert・update・delete・upsert を使わない）', /db_\(\)\.from\('acc_reports'\)\.select\(ACC_SEL\)/.test(rc) && !/\.(insert|update|delete|upsert)\(/.test(JS.replace(/classList\.(add|remove)/g, '')) && (JS.match(/\.from\(/g) || []).length === 1);
   /* 2026-12-07（本人指示）: 再発防止策の実施の記録（measures）を足して6つ。策の文と担当は一覧の画面の行にだけ使う（控え・集計に出さないことは calc の試験の 15） */
   /* 2026-12-13: 市への報告が要るかを決める severity・consult・diag・deathDate の4つを足した（選択肢と日付だけ・自由記述は読まない） */
-  t('select は data 全体を取らない（data の10の鍵 kind・place・careLevel・occurHour・sent・measures・severity・consult・diag・deathDate だけ・自由記述は読まない）', sel !== '' && !/(^|,)\s*data\s*(,|$)/.test(sel) && !/\*/.test(sel)
-    && (sel.match(/data->/g) || []).length === 10 && ['kind:data->kind', 'place:data->place', 'careLevel:data->careLevel', 'occurHour:data->occurHour', 'sent:data->sent', 'measures:data->measures',
+  /* 2026-12-16（本人指示）: 出し遅れを数えるため、市へ出した日 sentOn を足して11（方法・受付の控えは読まない） */
+  t('select は data 全体を取らない（data の11の鍵 kind・place・careLevel・occurHour・sent・sentOn・measures・severity・consult・diag・deathDate だけ・自由記述は読まない）', sel !== '' && !/(^|,)\s*data\s*(,|$)/.test(sel) && !/\*/.test(sel)
+    && (sel.match(/data->/g) || []).length === 11 && ['kind:data->kind', 'place:data->place', 'careLevel:data->careLevel', 'occurHour:data->occurHour', 'sent:data->sent', 'sentOn:data->sentOn', 'measures:data->measures',
       'severity:data->severity', 'consult:data->consult', 'diag:data->diag', 'deathDate:data->deathDate'].every((k) => sel.indexOf(k) >= 0)
-    && !/data->(detail|special|response|status|cause|prevention|note|followup|name|severityOther|kindOther|placeOther|diagName|hospName)/.test(sel), sel);
+    && !/data->(sentHow|sentNote|detail|special|response|status|cause|prevention|note|followup|name|severityOther|kindOther|placeOther|diagName|hospName)/.test(sel), sel);
   /* 構造の検品 2026-12-06 の 1・4: 取り消した行も cancelled_at つきで読み（鎖をつなぐため・数えるのは calc）、1000件ずつ・5000件まで */
   t('取り消した報告も cancelled_at つきで読む（読み取りでは絞らない）', /(^|,)cancelled_at(,|$)/.test(sel) && !/cancelled_at/.test(rc.replace(/select\(ACC_SEL\)/, '')) && !/\.is\(/.test(rc));
   t('1000件ずつ読み（id を2つ目の並びにして頁の境目で抜けない）、1000件未満で止め、5000件で止めて capped', /var ACC_CAP=5000, ACC_PAGE=1000;/.test(JS)
@@ -180,7 +181,7 @@ console.log('9. 提出の期限の見張りと月ごとの集計（2026-12-06）
   /* 構造の検品 2026-12-06 の 5 */
   t('一覧の読み直しは番号を振り、いちばん新しい応答だけ使い、0件の守りを当て直す', /var my=gen, seq=\+\+listSeq;/.test(fn('refreshRecent_')) && /if\(my!==gen\|\|seq!==listSeq\|\|!d\|\|d\.ok!==true\) return;[^\n]*applyChains_\(\);/.test(fn('refreshRecent_'))
     && /var lseq=\+\+listSeq;/.test(lh) && /if\(my!==gen\|\|lseq!==listSeq\) return;/.test(lh));
-  t('上限に当たった時は集計（画面と紙）の注記に古い分を数えていないと出す', /function statsOpts_\(\)\{ return \{cap:chainCapped\?ACC_CAP:0(,today:today_\(\))?(,hy:window\.AccHy\?window\.AccHy\.officeData\(\):\{state:'ng'\})?\}; \}/.test(JS)
+  t('上限に当たった時は集計（画面と紙）の注記に古い分を数えていないと出す', /function statsOpts_\(\)\{ return \{cap:chainCapped\?ACC_CAP:0(,today:today_\(\))?(,dl:dlInfo)?(,hy:window\.AccHy\?window\.AccHy\.officeData\(\):\{state:'ng'\})?\}; \}/.test(JS)
     && /C\.monthStats\(chains,statsYm,statsOpts_\(\)\)/.test(fn('paintStats_')) && /C\.monthStats\(chains,statsYm,statsOpts_\(\)\)/.test(fn('statsPrintHtml_')));
   const pd = fn('paintDue_');
   t('期限の欄: 期限が無い時・読めない時・0件の文', /施設情報に事故報告の期限が書かれていないため、期限は見ていません。/.test(pd) && /期限を数えられませんでした。読み直してください。/.test(pd) && /期限の近い報告はありません。/.test(pd));
@@ -197,7 +198,7 @@ console.log('9. 提出の期限の見張りと月ごとの集計（2026-12-06）
   /* 反証レビュー 2026-12-06: 「この報告を市へ出した」の印（data.sent）。保存しただけでは出したことにしない */
   t('上の段に「この報告を市へ出した」のチェック（44px 以上・data-k を付けない・提出日の隣）', /<label class="sent" for="a-sent"><input type="checkbox" id="a-sent"><span>この報告を市へ出した<\/span><\/label>/.test(H)
     && H.indexOf('id="a-sent"') > H.indexOf('id="a-submit"') && H.indexOf('id="a-sent"') < H.indexOf('data-act="save"') && /\.bar \.sent\{[^}]*min-height:44px/.test(H) && !/id="a-sent"[^>]*data-k/.test(H));
-  t('チェックは change で data.sent に真偽だけを入れ、描き直しで映す', /if\(!t\|\|t\.id!=='a-sent'\|\|view!=='app'\|\|!draft\) return;\s*draft\.data\.sent=t\.checked===true; changed_\(\);/.test(JS)
+  t('チェックは change で data.sent に真偽を入れ（付けた時は出した日に今日・外した時は出した記録を空に）、描き直しで映す', /if\(!t\|\|t\.id!=='a-sent'\|\|view!=='app'\|\|!draft\) return;\s*draft\.data\.sent=t\.checked===true;[\s\S]{0,500}?changed_\(\);/.test(JS)
     && /var sn=\$\('a-sent'\); if\(sn&&sn\.checked!==\(d\.sent===true\)\) sn\.checked=d\.sent===true;/.test(fn('syncForm_')));
   t('期限の欄の行は「最近の事故報告書」と同じ動き（open-recent でいちばん新しい報告を開く）', /data-act="open-recent" data-rid="'\+esc\(w\.resident_id\)\+'" data-aid="'\+esc\(w\.latestId\)\+'"/.test(pd));
   t('期限の欄の決まりの行と出典のリンク（新しいタブ・noopener noreferrer・URL は esc）', /発生日の翌日から数えて/.test(pd) && /日数が施設情報に無いため、まだの件数だけ出します/.test(pd)
@@ -209,7 +210,7 @@ console.log('9. 提出の期限の見張りと月ごとの集計（2026-12-06）
   t('メニューの札: 期限が施設情報に無く、策の日付も無い時は acc_menu_due を消す（読めた後だけ）', /if\(!dlInfo&&!C\.menuDueHas\(v\)\)\{ if\(lsGet\(C\.MENU_DUE_KEY\)!==null\) lsDel\(C\.MENU_DUE_KEY\); return; \}/.test(sm)
     && sm.indexOf("if(chainState!=='ok') return;") < sm.indexOf('lsDel('));
   t('メニューの札: 読めた時だけ・同じ値なら書かない・施設情報が読めていない時は触らない・策の日付を足す', /if\(chainState!=='ok'\) return;/.test(sm) && /if\(lsGet\(C\.MENU_DUE_KEY\)!==v\) lsSet\(C\.MENU_DUE_KEY,v\);/.test(sm) && /F\.ready\(\)\) return;/.test(sm)
-    && /var v=C\.menuDue\(dlInfo\?watch:\[\],today_\(\),chains\)/.test(sm));
+    && /var v=C\.menuDue\(dlInfo\?watch:\[\],today_\(\),chains,dlInfo\)/.test(sm));
   /* 再発防止策の実施の記録（2026-12-07 本人指示） */
   const pm = fn('paintMeasures_');
   t('策の入力欄は data-k を使わない（様式の欄の流れに混ぜない）・紙には出さない', /data-m="'\+i\+'" data-mk="'\+k\+'"/.test(fn('msField_')) && !/data-k=/.test(fn('msField_')) && /@media print\{ \.ms-box\{display:none!important\} \}/.test(H));
@@ -283,6 +284,27 @@ console.log('\n10. 市への報告の下書き（2026-12-13）');
   t('書き出す前に報告が替わった・保存の後に書き換えた時は書き出さない（押した時の下書きと同じで、保存済みで、変更が無い時だけ）', /var d0=draft;/.test(dx) && /if\(draft!==d0\|\|!draft\.id\|\|isDirty_\(\)\)\{ toast\(/.test(dx) && dx.indexOf('draft!==d0') < dx.indexOf('C.docxFiles('));
   t('一覧の札は下書きの欄の見た目（.city）と別の名前（tcity）', /\.tag\.tcity\{/.test(H) && !/class="tag city"/.test(H));
   t('ボタン: Word で書き出す・PDF は印刷の画面（同じ print_）', /data-act="docx" id="a-docx">Word で書き出す（下書き）</.test(H) && /data-act="print">PDF にする（印刷の画面で「PDFに保存」）</.test(H) && /if\(a==='docx'\) return docx_\(\);/.test(H));
+}
+
+console.log('11. 市へ出した記録と出し遅れ（2026-12-16 本人指示）');
+{
+  const box = (H.match(/<div class="sent-rec" id="a-sent-rec" hidden>[\s\S]*?<\/p>\s*<\/div>\s*<div class="acts">/) || [''])[0];
+  t('出した日・方法・受付の控えの欄は「この報告を市へ出した」のすぐ後・初めは隠す・ラベル付き', box !== ''
+    && /<label class="lb" for="a-sent-on">市へ出した日<\/label>/.test(box) && /<label class="lb" for="a-sent-how">出した方法<\/label>/.test(box)
+    && /<label class="lb" for="a-sent-note">受付の控え（受付番号や受けた担当の名前）<\/label>/.test(box) && /id="a-sent-note" maxlength="60"/.test(box) && /data-act="today-sent"/.test(box));
+  t('欄は様式の流れに混ぜない（data-k を使わない）・隠した時は必ず隠れる', !/data-k=/.test(box) && /\.bar \.sent-rec\[hidden\]\{display:none\}/.test(CSS));
+  const ps = fn('paintSentRec_');
+  t('描き直し: 印が付いた時だけ見せ、方法の選択肢は calc の SENT_HOW から作り、値は value に入れる（innerHTML を使わない）', /box\.hidden=d\.sent!==true;/.test(ps)
+    && /C\.SENT_HOW\.forEach/.test(ps) && /textContent=o\.label/.test(ps) && !/innerHTML/.test(ps) && /paintSentRec_\(d\);/.test(JS));
+  t('印を付けた時、出した日が無ければ今日を入れる・外した時は3つの欄を空にする', /if\(draft\.data\.sent&&!C\.isIso\(draft\.data\.sentOn\)\) draft\.data\.sentOn=today_\(\);/.test(JS)
+    && /if\(!draft\.data\.sent\)\{ draft\.data\.sentOn=''; draft\.data\.sentHow=''; draft\.data\.sentNote=''; \}/.test(JS));
+  t('印刷の時は出した記録の欄を隠す', /@media print\{ #a-sent-rec\{display:none!important\} \}/.test(H));
+  t('入力: 出した日・方法は change、受付の控えは input で data に入れる（方法は知っている値だけ・控えは60字まで）', /if\(t\.id==='a-sent-on'\)\{ draft\.data\.sentOn=t\.value\|\|''; changed_\(\); \}/.test(JS)
+    && /draft\.data\.sentHow=C\.sentHowLabel\(t\.value\)\?t\.value:'';/.test(JS) && /if\(t\.id==='a-sent-note'\)\{ draft\.data\.sentNote=String\(t\.value\|\|''\)\.slice\(0,C\.SENT_NOTE_MAX\);/.test(JS)
+    && /if\(a==='today-sent'\)\{ if\(!draft\) return; draft\.data\.sentOn=today_\(\); changed_\(\); return; \}/.test(JS));
+  t('期限の材料は出した日（sentOn）を読み、方法・受付の控えは読まない', /sentOn:data->sentOn/.test(JS) && !/data->sentHow|data->sentNote/.test(JS));
+  t('期間のまとめに施設情報の期限を渡す・メニューの控えに期限を渡す', /function statsOpts_\(\)\{ return \{[^}]*dl:dlInfo/.test(JS) && /C\.menuDue\(dlInfo\?watch:\[\],today_\(\),chains,dlInfo\)/.test(JS));
+  t('期間のまとめの紙でも市への報告の表は再発防止策の表と同じ幅', /#a-stats-print \.ap-m,#a-stats-print \.ap-city\{width:60%\}/.test(CSS));
 }
 
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
