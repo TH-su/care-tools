@@ -435,8 +435,14 @@
     r = r || {};
     return { id: r.id == null ? null : String(r.id), rev: r.rev == null ? null : Number(r.rev), resident_id: str(r.resident_id), resident_name: str(r.resident_name),
       report_kind: REPORT_KINDS.indexOf(r.report_kind) >= 0 ? r.report_kind : 'first', report_no: r.report_no == null ? '' : String(r.report_no),
-      submit_date: isIso(r.submit_date) ? r.submit_date : '', prev_id: r.prev_id == null ? '' : String(r.prev_id), data: normData(r.data),
+      submit_date: isIso(r.submit_date) ? r.submit_date : '', prev_id: r.prev_id == null ? '' : String(r.prev_id), data: sentBackfill(normData(r.data), r.submit_date),
       updated_at: str(r.updated_at), occurred_on: isIso(r.occurred_on) ? r.occurred_on : '' };
+  }
+  /* 出した日の記録が無い前の報告（2026-12-16 より前に印を付けた報告）は、開いた時に提出日を出した日として補う（今までの数え方と同じ日・
+     開いた時の draft と base の両方に入るので「変更あり」にしない・直して保存しても出した日を空にして止めない・反証レビュー 2026-12-16） */
+  function sentBackfill(d, submit) {
+    if (d.sent === true && !isIso(d.sentOn) && typeof submit === 'string' && isIso(submit)) d.sentOn = submit;
+    return d;
   }
   /* 保存する本文（決まった8つの鍵＋更新の時は id）。空の日付は null（データベースも空文字を null にする） */
   function toSave(rep, fac) {
@@ -478,6 +484,7 @@
       if (!trim(d.sentOn)) e.push('市へ出した日を入れてください（「この報告を市へ出した」を付けた時に要ります）。');
       else if (!isIso(d.sentOn)) e.push('市へ出した日の形が違います。日付を選び直してください。');
       else if (tdS && d.sentOn > tdS) e.push('市へ出した日が、今日より後です。出した後に入れてください。');
+      else if (isIso(d.occurDate) && d.sentOn < d.occurDate) e.push('市へ出した日が、発生日より前です。日付を確かめてください。');
     }
     if (str(d.sentNote).length > SENT_NOTE_MAX) e.push('受付の控えは ' + SENT_NOTE_MAX + ' 字までです。');
     /* 策の確かめは最終報告の時だけ（ほかの区分では入力欄を出さないので、見えない策の誤りで保存を止めない・反証レビュー 2026-12-07） */

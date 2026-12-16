@@ -947,6 +947,13 @@ group('19. 市へ出した記録と出し遅れ');
   t('確かめ: 印を付けたのに出した日が無い・今日より後なら止める・印が無ければ止めない', C.checkReport(rep({ sent: true }), TD).some((x) => /市へ出した日を入れてください/.test(x))
     && C.checkReport(rep({ sent: true, sentOn: '2026-12-17' }), TD).some((x) => /今日より後/.test(x))
     && C.checkReport(rep({ sent: true, sentOn: '2026-12-16' }), TD).length === 0 && C.checkReport(rep({ sent: false }), TD).length === 0);
+  t('確かめ: 出した日が発生日より前なら止める（発生日ちょうどは通す）', C.checkReport(rep({ occurDate: '2026-12-01', sent: true, sentOn: '2025-12-05' }), TD).some((x) => /発生日より前/.test(x))
+    && C.checkReport(rep({ occurDate: '2026-12-01', sent: true, sentOn: '2026-12-01' }), TD).length === 0);
+  t('前の報告（印ありで出した日なし）は、開いた時に提出日を出した日として補い、直して保存しても止めない・変更ありにしない', (function () {
+    const row = { id: '7', resident_id: 'R9001', report_kind: 'final', submit_date: '2026-11-01', data: { sent: true } };
+    const a = C.fromRow(row), b = C.fromRow(row), c = C.fromRow(Object.assign({}, row, { data: { sent: false } })), d = C.fromRow(Object.assign({}, row, { submit_date: null }));
+    return a.data.sentOn === '2026-11-01' && C.sameReport(a, b) && C.checkReport(a, TD).every((x) => !/市へ出した日/.test(x)) && c.data.sentOn === '' && d.data.sentOn === '';
+  })());
   t('確かめ: 受付の控えは60字まで', C.checkReport(rep({ sentNote: 'あ'.repeat(61) }), TD).some((x) => /受付の控えは 60 字まで/.test(x)));
   t('紙・別紙・未記入の数には出さない（受付の控えの文が紙に出ない）', (function () {
     const d = Object.assign(C.blankData(), { sent: true, sentOn: '2026-12-10', sentHow: 'window', sentNote: '受付ZZ123' });

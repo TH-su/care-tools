@@ -86,7 +86,8 @@ try {
   await page.fill('#a-sent-note', '受付番号 ZZ-0001');
   await page.locator('#a-bar').screenshot({ path: path.join(OUT, '6-sent.png') });
   await page.emulateMedia({ media: 'print' });
-  t('印刷では出した記録の欄を出さない（紙の枠の外）', await page.evaluate(() => { const r = document.getElementById('a-sent-rec').getBoundingClientRect(); const p = document.getElementById('a-print'); return !p.contains(document.getElementById('a-sent-rec')) && p.innerText.indexOf('ZZ-0001') < 0; }));
+  t('印刷では出した記録の欄を出さない（印刷の見た目で隠れる・紙の枠の中身にも受付の控えが無い）', await page.evaluate(() => getComputedStyle(document.getElementById('a-sent-rec')).display === 'none'
+    && !document.getElementById('a-print').contains(document.getElementById('a-sent-rec')) && document.getElementById('a-print').innerHTML.indexOf('ZZ-0001') < 0));
   await page.emulateMedia({ media: 'screen' });
   const n0 = log.length;
   await page.click('#a-save');

@@ -198,7 +198,7 @@ console.log('9. 提出の期限の見張りと月ごとの集計（2026-12-06）
   /* 反証レビュー 2026-12-06: 「この報告を市へ出した」の印（data.sent）。保存しただけでは出したことにしない */
   t('上の段に「この報告を市へ出した」のチェック（44px 以上・data-k を付けない・提出日の隣）', /<label class="sent" for="a-sent"><input type="checkbox" id="a-sent"><span>この報告を市へ出した<\/span><\/label>/.test(H)
     && H.indexOf('id="a-sent"') > H.indexOf('id="a-submit"') && H.indexOf('id="a-sent"') < H.indexOf('data-act="save"') && /\.bar \.sent\{[^}]*min-height:44px/.test(H) && !/id="a-sent"[^>]*data-k/.test(H));
-  t('チェックは change で data.sent に真偽を入れ（付けた時は出した日に今日）、描き直しで映す', /if\(!t\|\|t\.id!=='a-sent'\|\|view!=='app'\|\|!draft\) return;\s*draft\.data\.sent=t\.checked===true;[\s\S]{0,160}?changed_\(\);/.test(JS)
+  t('チェックは change で data.sent に真偽を入れ（付けた時は出した日に今日・外した時は出した記録を空に）、描き直しで映す', /if\(!t\|\|t\.id!=='a-sent'\|\|view!=='app'\|\|!draft\) return;\s*draft\.data\.sent=t\.checked===true;[\s\S]{0,500}?changed_\(\);/.test(JS)
     && /var sn=\$\('a-sent'\); if\(sn&&sn\.checked!==\(d\.sent===true\)\) sn\.checked=d\.sent===true;/.test(fn('syncForm_')));
   t('期限の欄の行は「最近の事故報告書」と同じ動き（open-recent でいちばん新しい報告を開く）', /data-act="open-recent" data-rid="'\+esc\(w\.resident_id\)\+'" data-aid="'\+esc\(w\.latestId\)\+'"/.test(pd));
   t('期限の欄の決まりの行と出典のリンク（新しいタブ・noopener noreferrer・URL は esc）', /発生日の翌日から数えて/.test(pd) && /日数が施設情報に無いため、まだの件数だけ出します/.test(pd)
@@ -296,7 +296,9 @@ console.log('11. 市へ出した記録と出し遅れ（2026-12-16 本人指示�
   const ps = fn('paintSentRec_');
   t('描き直し: 印が付いた時だけ見せ、方法の選択肢は calc の SENT_HOW から作り、値は value に入れる（innerHTML を使わない）', /box\.hidden=d\.sent!==true;/.test(ps)
     && /C\.SENT_HOW\.forEach/.test(ps) && /textContent=o\.label/.test(ps) && !/innerHTML/.test(ps) && /paintSentRec_\(d\);/.test(JS));
-  t('印を付けた時、出した日が無ければ今日を入れる', /if\(draft\.data\.sent&&!C\.isIso\(draft\.data\.sentOn\)\) draft\.data\.sentOn=today_\(\);/.test(JS));
+  t('印を付けた時、出した日が無ければ今日を入れる・外した時は3つの欄を空にする', /if\(draft\.data\.sent&&!C\.isIso\(draft\.data\.sentOn\)\) draft\.data\.sentOn=today_\(\);/.test(JS)
+    && /if\(!draft\.data\.sent\)\{ draft\.data\.sentOn=''; draft\.data\.sentHow=''; draft\.data\.sentNote=''; \}/.test(JS));
+  t('印刷の時は出した記録の欄を隠す', /@media print\{ #a-sent-rec\{display:none!important\} \}/.test(H));
   t('入力: 出した日・方法は change、受付の控えは input で data に入れる（方法は知っている値だけ・控えは60字まで）', /if\(t\.id==='a-sent-on'\)\{ draft\.data\.sentOn=t\.value\|\|''; changed_\(\); \}/.test(JS)
     && /draft\.data\.sentHow=C\.sentHowLabel\(t\.value\)\?t\.value:'';/.test(JS) && /if\(t\.id==='a-sent-note'\)\{ draft\.data\.sentNote=String\(t\.value\|\|''\)\.slice\(0,C\.SENT_NOTE_MAX\);/.test(JS)
     && /if\(a==='today-sent'\)\{ if\(!draft\) return; draft\.data\.sentOn=today_\(\); changed_\(\); return; \}/.test(JS));
