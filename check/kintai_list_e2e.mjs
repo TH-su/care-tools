@@ -128,6 +128,92 @@ try {
     const dlg = await page.evaluate(() => { const d = document.querySelector('dialog[open]'); const sel = d.querySelector('select'); const dt = d.querySelector('input[type="date"], select[id*="date"], input[id*="date"]'); return { title: d.textContent.slice(0, 60), sid: sel ? sel.value : null, date: dt ? dt.value : null }; });
     t('窓の題は「出勤予定を直す・入れる」・押した人と日が選ばれている', /出勤予定を直す・入れる/.test(dlg.title) && dlg.sid === want.sid && (dlg.date === want.date || dlg.date === null), [dlg, want]);
     await page.keyboard.press('Escape');
+    /* 表の大きさ（縮める・広げる・ピンチ・本人指示 2026-12-16）。画面だけで、紙は変えない */
+    const zs = () => page.evaluate(() => { const sw = document.querySelector('.kl-sw'), tb = sw.querySelector('table'), nm = tb.querySelector('tbody th.kl-sticky'), lb = document.getElementById('kl-zl');
+      return { lbl: lb ? lb.textContent : null, z: getComputedStyle(tb).zoom, w: Math.round(tb.getBoundingClientRect().width), nmL: Math.round(nm.getBoundingClientRect().left - sw.getBoundingClientRect().left), sl: sw.scrollLeft, ta: getComputedStyle(sw).touchAction }; });
+    const z0 = await zs();
+    t('表の大きさのボタン（縮める・広げる・元の大きさ）と 100% の表示がある・表の中は指2本を画面の拡大に渡さない', z0.lbl === '100%' && (await page.locator('[data-act="kl-zo"],[data-act="kl-zi"],[data-act="kl-z1"]').count()) === 3 && /pan-x/.test(z0.ta), z0);
+    await page.click('[data-act="kl-zo"]'); await page.click('[data-act="kl-zo"]');
+    const z1 = await zs();
+    t('「−」を2回で 64%・表の幅が縮む', z1.lbl === '64%' && z1.w < z0.w * 0.7, [z0, z1]);
+    await page.evaluate(() => { document.querySelector('.kl-sw').scrollLeft = 300; });
+    const z1s = await zs();
+    t('縮めても、横に送った時に氏名の列が左に残る', z1s.sl > 0 && Math.abs(z1s.nmL) <= 1, z1s);
+    for (let i = 0; i < 12; i++) await page.click('[data-act="kl-zo"]');
+    t('縮めるのは 40% まで', (await zs()).lbl === '40%');
+    await page.click('[data-act="kl-z1"]');
+    t('「元の大きさ」で 100% に戻る', (await zs()).lbl === '100%');
+    /* トラックパッドのピンチ（Chrome は ctrl＋ホイールで届く）を表の中で縮める側に */
+    const sb = await page.locator('.kl-sw').boundingBox();
+    await page.mouse.move(sb.x + sb.width / 2, sb.y + sb.height / 2);
+    await page.keyboard.down('Control'); await page.mouse.wheel(0, 40); await page.keyboard.up('Control');
+    await page.waitForTimeout(150);
+    const z2 = await zs();
+    t('表の中のピンチ（ctrl＋ホイール）で縮まる', parseInt(z2.lbl, 10) < 100 && parseInt(z2.lbl, 10) >= 40, z2);
+    /* ゆっくりのピンチ（小さな動きを何度も）でも縮まる（丸めで捨てない・反証レビュー） */
+    const zb = parseInt(z2.lbl, 10);
+    await page.keyboard.down('Control'); for (let i = 0; i < 40; i++) { await page.mouse.wheel(0, 0.4); await page.waitForTimeout(20); } await page.keyboard.up('Control');
+    await page.waitForTimeout(150);
+    const zSlow = parseInt((await zs()).lbl, 10);
+    t('ゆっくりのピンチ（小さな動き40回）でも縮まる', zSlow < zb, [zb, zSlow]);
+    /* 右端まで送ってから縮めても、真ん中に見えていた所が真ん中のまま（右端・下端で飛ばない・反証レビュー） */
+    await page.click('[data-act="kl-z1"]');
+    const edge = await page.evaluate(() => { const sw = document.querySelector('.kl-sw'); sw.scrollLeft = sw.scrollWidth; return { sl: sw.scrollLeft, cw: sw.clientWidth, sw: sw.scrollWidth }; });
+    await page.click('[data-act="kl-zo"]');
+    const edge2 = await page.evaluate(() => { const sw = document.querySelector('.kl-sw'); return { sl: sw.scrollLeft, max: sw.scrollWidth - sw.clientWidth }; });
+    const wantSl = Math.min(edge2.max, (edge.sl + edge.cw / 2) * 0.8 - edge.cw / 2);
+    t('右端で縮めても、見ていた所から飛ばない', edge.sl > 0 && Math.abs(edge2.sl - wantSl) <= 2, { edge, edge2, wantSl });
+    await page.click('[data-act="kl-z1"]');
+    await page.keyboard.down('Control'); await page.mouse.wheel(0, 40); await page.keyboard.up('Control'); await page.waitForTimeout(150);
+    z2.lbl = (await zs()).lbl;
+    /* 月を描き直しても大きさは変わらない（メモリだけ・端末に残さない） */
+    await page.fill('#kl-q', 'zz'); await page.waitForTimeout(500); await page.fill('#kl-q', ''); await page.waitForTimeout(500);
+    const z3 = await zs();
+    t('描き直しても表の大きさはそのまま・端末に残さない', z3.lbl === z2.lbl && !(await page.evaluate(() => JSON.stringify(Object.assign({}, localStorage, sessionStorage)).includes('kl-z'))), [z2, z3]);
+    await page.emulateMedia({ media: 'print' });
+    t('紙では表の大きさを変えない（zoom 1）', (await zs()).z === '1');
+    await page.emulateMedia({ media: 'screen' });
+    t('画面のエラー 0', errs.length === 0, errs);
+    await ctx.close();
+  }
+  console.log('\n— 2b. シフト表の指2本（iPhone）—');
+  {
+    const { ctx, page, errs } = await open(browser, server.url, 'shift', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    await page.waitForSelector('#g-main table.kl-shift tbody tr', { timeout: 20000 });
+    const pinch = (from, to, want) => page.evaluate(([a, b]) => {
+      const sw = document.querySelector('.kl-sw'), r = sw.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + Math.min(r.height / 2, 150), tg = sw.querySelector('tbody td');
+      const mk = (d) => [new Touch({ identifier: 1, target: tg, clientX: cx - d / 2, clientY: cy }), new Touch({ identifier: 2, target: tg, clientX: cx + d / 2, clientY: cy })];
+      const fire = (type, ts, cancel) => { const ev = new TouchEvent(type, { touches: ts, targetTouches: ts, changedTouches: ts, bubbles: true, cancelable: true }); tg.dispatchEvent(ev); return ev.defaultPrevented; };
+      fire('touchstart', mk(a));
+      const prevented = fire('touchmove', mk((a + b) / 2)) && fire('touchmove', mk(b));
+      tg.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: mk(b), bubbles: true }));
+      return prevented;
+    }, [from, to]).then(async (prevented) => {   /* 描き直しは次の描画の時（requestAnimationFrame）なので、表示が変わるのを待つ */
+      await page.waitForFunction((w) => document.getElementById('kl-zl').textContent === w, want, { timeout: 3000 }).catch(() => {});
+      return { prevented, lbl: await page.textContent('#kl-zl') };
+    });
+    /* 読み込みの直後（描き直しの最中）に指を置いても効く */
+    const p1 = await pinch(200, 100, '50%');
+    t('指2本を狭めると表が縮む（画面ごとの拡大は止める）', p1.prevented && p1.lbl === '50%', p1);
+    await page.locator('.kl-sw').screenshot({ path: path.join(OUT, 'shift_iphone_pinch50.png') });
+    const p2 = await pinch(60, 300, '200%');
+    /* 1本目が表・2本目が表の外（見出しの上）でも、表の大きさに替える（反証レビュー） */
+    const p3 = await page.evaluate(() => {
+      const sw = document.querySelector('.kl-sw'), r = sw.getBoundingClientRect(), tg = sw.querySelector('tbody td'), out = document.querySelector('.kl-hd') || document.body;
+      const mk = (d) => [new Touch({ identifier: 1, target: tg, clientX: r.left + 100, clientY: r.top + 40 }), new Touch({ identifier: 2, target: out, clientX: r.left + 100 + d, clientY: r.top - 20 })];
+      const fire = (type, ts, el) => { const ev = new TouchEvent(type, { touches: ts, targetTouches: ts, changedTouches: ts, bubbles: true, cancelable: true }); el.dispatchEvent(ev); return ev.defaultPrevented; };
+      fire('touchstart', mk(200), out);
+      const pv = fire('touchmove', mk(100), out);
+      fire('touchend', [], out);
+      return pv;
+    });
+    const w3 = Math.round(200 * Math.hypot(100, 60) / Math.hypot(200, 60)) + '%';   /* 2本の指の間の長さの比（200% から） */
+    await page.waitForFunction((w) => document.getElementById('kl-zl').textContent === w, w3, { timeout: 3000 }).catch(() => {});
+    t('1本目が表・2本目が表の外でも縮む', p3 && (await page.textContent('#kl-zl')) === w3, [p3, await page.textContent('#kl-zl'), w3]);
+    t('指2本を広げると表が広がる（200% まで）', p2.lbl === '200%', p2);
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    t('広げても画面の横はみ出し 0（表は枠の中で送る）', over <= 0, over);
+    await page.locator('.kl-sw').screenshot({ path: path.join(OUT, 'shift_iphone_pinch150.png') });
     t('画面のエラー 0', errs.length === 0, errs);
     await ctx.close();
   }

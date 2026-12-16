@@ -110,13 +110,104 @@
         '<td>' + e(c.officeName(p.staff.office) || '—') + '</td><td>' + e(empJa(m.employment_type)) + '</td>' + cells + '</tr>';
     }).join('');
     var h = c.printHead('シフト表') + '<div class="cd kl">' + headHtml(c, 'シフト表') +
-      toolHtml(c, all.length, pg, '<button type="button" class="btn" data-act="kl-csv">出力（CSV）</button>') +
-      '<p class="help no-print">シフト作成の画面で決めた予定を、勤怠に取り込んだまま見せます。升を押すと、その日の出勤予定を直す窓が開きます（直しはシフトの取り込み直しで消えない別の記録に残り、シフト作成の画面は変えません）。シフトそのものを変えた時は「月の一覧」の「シフトを取り込み直す」を押してください。</p>';
-    h += '<div class="tw kl-sw"><table class="kl-t kl-shift"><thead><tr><th class="nm kl-sticky">氏名</th><th class="num">出勤時間</th><th class="num">出勤日数</th><th class="num">休日日数</th><th class="num">有休残数</th><th class="num">有休取得数</th><th>部門</th><th>雇用形態</th>' +
+      toolHtml(c, all.length, pg, zoomHtml() + '<button type="button" class="btn" data-act="kl-csv">出力（CSV）</button>') +
+      '<p class="help no-print">シフト作成の画面で決めた予定を、勤怠に取り込んだまま見せます。升を押すと、その日の出勤予定を直す窓が開きます（直しはシフトの取り込み直しで消えない別の記録に残り、シフト作成の画面は変えません）。シフトそのものを変えた時は「月の一覧」の「シフトを取り込み直す」を押してください。' + (zoomOk() ? '表は指2本（トラックパッドのピンチ）か「−」「＋」で縮める・広げることができます。' : '') + '</p>';
+    h += '<div class="tw kl-sw' + (zoomOk() ? ' kl-zt' : '') + '"><table class="kl-t kl-shift"><thead><tr><th class="nm kl-sticky">氏名</th><th class="num">出勤時間</th><th class="num">出勤日数</th><th class="num">休日日数</th><th class="num">有休残数</th><th class="num">有休取得数</th><th>部門</th><th>雇用形態</th>' +
       ds.map(function (x) { var w = c.wd(x); return '<th class="kl-d' + (w === '日' ? ' sun' : w === '土' ? ' sat' : '') + '">' + e(w) + '<br>' + e((+x.slice(5, 7)) + '/' + (+x.slice(8))) + '</th>'; }).join('') + '</tr>' +
       '<tr class="kl-cnt"><th class="nm kl-sticky">出勤者数</th><td colspan="7"></td>' + ds.map(function (x) { return '<td class="num">' + e(cnt[x]) + '</td>'; }).join('') + '</tr></thead><tbody>' +
       (body || '<tr><td class="empty" colspan="40">該当する職員はいません</td></tr>') + '</tbody></table></div></div>';
     return h;
+  }
+  /* シフト表の表の大きさ（指2本で縮める・広げる、トラックパッドのピンチ、ボタン）。画面だけ・メモリだけで端末に残さない・紙は変えない（2026-12-16 本人指示）。
+     使える端末（CSS の zoom が効く）の時だけ出す。効かない端末では今のまま（ボタンを出さず、指2本の動きも横取りしない）。 */
+  var ZMIN = 0.4, ZMAX = 2, zoom = 1, zSup = null;
+  function zoomOk() {
+    if (zSup === null) { try { zSup = !!(window.CSS && CSS.supports && CSS.supports('zoom', '0.5')); } catch (_) { zSup = false; } }
+    return zSup;
+  }
+  function zoomHtml() {
+    if (!zoomOk()) return '';
+    return '<span class="kl-zm" role="group" aria-label="表の大きさ"><button type="button" class="btn sm" data-act="kl-zo" aria-label="表を縮める">−</button>' +
+      '<span id="kl-zl" aria-live="polite">' + Math.round(zoom * 100) + '%</span><button type="button" class="btn sm" data-act="kl-zi" aria-label="表を広げる">＋</button>' +
+      '<button type="button" class="btn sm" data-act="kl-z1">元の大きさ</button></span>';
+  }
+  function setZoom(z, sw, cx, cy) {
+    if (typeof z !== 'number' || !isFinite(z)) return;
+    z = Math.max(ZMIN, Math.min(ZMAX, Math.round(z * 100) / 100));
+    if (z === zoom) return;
+    var z0 = zoom; zoom = z;
+    try {
+      /* 縮めると送れる幅も縮むので、元の位置は大きさを変える前に控える（右端・下端で飛ばない・反証レビュー） */
+      var sl0 = sw ? sw.scrollLeft : 0, st0 = sw ? sw.scrollTop : 0;
+      document.documentElement.style.setProperty('--kl-z', String(z));
+      var lb = document.getElementById('kl-zl'); if (lb) lb.textContent = Math.round(z * 100) + '%';
+      /* 指の間（ボタンの時は表の真ん中）の所が動かないように、表の中の位置を合わせる */
+      if (sw && isFinite(cx) && isFinite(cy)) { var r = z / z0; sw.scrollLeft = Math.max(0, (sl0 + cx) * r - cx); sw.scrollTop = Math.max(0, (st0 + cy) * r - cy); }
+    } catch (_) {}
+  }
+  function zoomArea(t) { var sw = t && t.closest ? t.closest('.kl-sw.kl-zt') : null; return sw && sw.isConnected !== false ? sw : null; }
+  function bindZoom() {
+    if (!zoomOk()) return;
+    var pz = null, gz = null, last = null, raf = 0, wz = null, wt = 0, wOn = false;
+    function dist(ts) { var dx = ts[0].clientX - ts[1].clientX, dy = ts[0].clientY - ts[1].clientY; return Math.sqrt(dx * dx + dy * dy); }
+    function mid(sw, x, y) { var r = sw.getBoundingClientRect(); return { cx: x - r.left, cy: y - r.top }; }
+    /* 指を置いている間に表が描き直されても（読み込みの後など）、新しい表に同じ大きさを当てる */
+    function live(sw) { return sw && sw.isConnected !== false ? sw : document.querySelector('.kl-sw.kl-zt'); }
+    function flush() { raf = 0; var l = last; last = null; if (l) setZoom(l.z, live(l.sw), l.cx, l.cy); }
+    function queue(l) { last = l; if (!raf) raf = (window.requestAnimationFrame || function (f) { return setTimeout(f, 16); })(flush); }
+    try {
+      /* 指の動きを止めて受け取る（passive でない）のは、表の上で指2本を置いた間だけ（ほかのタブのスクロールを待たせない・反証レビュー） */
+      var onMove = function (ev) {
+        var ts = ev.touches; if (!pz || !ts || ts.length !== 2) return;
+        pz.sw = live(pz.sw); if (!pz.sw) { pz = null; return; }
+        if (ev.cancelable) ev.preventDefault();
+        var m = mid(pz.sw, (ts[0].clientX + ts[1].clientX) / 2, (ts[0].clientY + ts[1].clientY) / 2);
+        queue({ sw: pz.sw, z: pz.z * dist(ts) / pz.d, cx: m.cx, cy: m.cy });
+      };
+      var stopT = function () { pz = null; document.removeEventListener('touchmove', onMove, { passive: false }); };
+      document.addEventListener('touchstart', function (ev) {
+        var ts = ev.touches; if (!ts || ts.length !== 2) { stopT(); return; }
+        /* どちらかの指が表の上なら（1本目が表・2本目が表の外でも）表の大きさに替える */
+        var sw = zoomArea(ev.target) || zoomArea(ts[0].target) || zoomArea(ts[1].target); if (!sw) { stopT(); return; }
+        var d = dist(ts); if (!(d > 10)) { stopT(); return; }
+        pz = { sw: sw, d: d, z: zoom };
+        document.addEventListener('touchmove', onMove, { passive: false });
+      }, { passive: true });
+      var endT = function (ev) { if (!ev.touches || ev.touches.length < 2) stopT(); };
+      document.addEventListener('touchend', endT, { passive: true });
+      document.addEventListener('touchcancel', endT, { passive: true });
+      /* Safari（Mac のトラックパッド・iPhone）は指2本で画面ごと拡大するので、表の中だけ止めて表の大きさに替える。
+         iPhone は上の指の動きで数えるので、ここでは数えない（二重に効かせない） */
+      document.addEventListener('gesturestart', function (ev) {
+        var sw = zoomArea(ev.target); if (!sw) { gz = null; return; }
+        if (ev.cancelable) ev.preventDefault();
+        gz = pz ? null : { sw: sw, z: zoom };
+      }, { passive: false });
+      document.addEventListener('gesturechange', function (ev) {
+        if (!zoomArea(ev.target) && !gz) return;
+        if (ev.cancelable) ev.preventDefault();
+        if (!gz || pz || !(ev.scale > 0)) return;
+        gz.sw = live(gz.sw); if (!gz.sw) { gz = null; return; }
+        var m = mid(gz.sw, ev.clientX, ev.clientY);
+        queue({ sw: gz.sw, z: gz.z * ev.scale, cx: m.cx, cy: m.cy });
+      }, { passive: false });
+      document.addEventListener('gestureend', function () { gz = null; }, { passive: true });
+      /* Chrome・Edge・Firefox のトラックパッドのピンチ（ctrl＋ホイールとして届く）。受け取りは表にマウスが初めて乗った時に付ける（それまでほかのタブのスクロールを待たせない）。
+         小さな動きを丸めで捨てないよう、ピンチの間は丸める前の大きさ（wz）を持ち、止まって 300ms で捨てる（反証レビュー） */
+      var onWheel = function (ev) {
+        if (!ev.ctrlKey) return;
+        var sw = zoomArea(ev.target); if (!sw) return;
+        if (ev.cancelable) ev.preventDefault();
+        var now = Date.now(); if (wz === null || now - wt > 300) wz = zoom; wt = now;
+        var dy = Math.max(-50, Math.min(50, +ev.deltaY || 0)), m = mid(sw, ev.clientX, ev.clientY);
+        wz = Math.max(ZMIN, Math.min(ZMAX, wz * Math.exp(-dy / 100)));
+        queue({ sw: sw, z: wz, cx: m.cx, cy: m.cy });
+      };
+      document.addEventListener('mouseover', function (ev) {
+        if (wOn || !zoomArea(ev.target)) return;
+        wOn = true; document.addEventListener('wheel', onWheel, { passive: false });
+      }, { passive: true });
+    } catch (_) {}
   }
   function paint(t, c) {
     if (st.ym !== c.ym) st = { q: '', of: '', size: 50, page: 0, ym: c.ym };
@@ -138,10 +229,16 @@
   var bound = false;
   function bind(getCtx, repaint) {
     if (bound) return; bound = true;
+    bindZoom();
     document.addEventListener('click', function (e) {
       var b = e.target && e.target.closest ? e.target.closest('button[data-act^="kl-"]') : null;
       if (!b || b.disabled) return;
       var a = b.getAttribute('data-act');
+      if (a === 'kl-zo' || a === 'kl-zi' || a === 'kl-z1') {
+        var sw = document.querySelector('.kl-sw.kl-zt');
+        setZoom(a === 'kl-z1' ? 1 : zoom * (a === 'kl-zi' ? 1.25 : 0.8), sw, sw ? sw.clientWidth / 2 : NaN, sw ? sw.clientHeight / 2 : NaN);
+        return;
+      }
       if (a === 'kl-pv') st.page--; else if (a === 'kl-nx') st.page++; else if (a === 'kl-csv') { var c = getCtx(); if (c && c.month) csv(c); return; } else return;
       repaint();
       var nb = document.querySelector('button[data-act="' + a + '"]:not([disabled])') || document.querySelector('button[data-act="kl-pv"],button[data-act="kl-nx"]');
