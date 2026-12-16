@@ -8,6 +8,9 @@
      4. 窓: ボタンを押した時だけ開く。開けない時はポップアップの許可の文。届いた知らせは origin・source・t・v・nonce・kind・形を確かめ、
         違えば捨てる。同じ nonce の2回目は捨てる。返事（sb-ack）は1回だけで、届いた番号だけを返す。返事の前は新しい窓を開かない。
         記録の知らせ（sb-recorded）で件数を聞き直す
+     4b. 手放す（drop）・頁を離れる（pagehide）時は、受け取った後で窓が開いていれば空の返事を1回だけ送る。受け取りの知らせ（sb-got）は
+        画面へ渡した直後に1回だけで中身は件数だけ（2026-12-16）。偽の窓は sb-got を log.gots、それ以外を log.posts に分けて記録し、
+        窓へ出た全部は log.all で数える（既存の試験の posts は返事だけを数える・仮置き）
      5. 氏名の似方（敬称・空白を外す・姓か名の一致）
      6. 部品の決まり: console を使わない・innerHTML を使わない・<style> を差し込まない（su-sb-link.css を <link> で読む）・印のほかに端末へ書かない・
         読み込むだけで例外を外に出さない
@@ -45,13 +48,13 @@ function mkEl(tag) {
 function mk(opt) {
   opt = opt || {};
   const store = new Map(Object.entries(opt.ls || {}));
-  const log = { fetches: [], opens: [], posts: [], replaced: [], sets: [], notes: [], links: [], styles: 0 };
+  const log = { fetches: [], opens: [], posts: [], gots: [], all: [], replaced: [], sets: [], notes: [], links: [], styles: 0 };
   const timers = [];
   const head = mkEl('head');
   head.appendChild = function (c) { if (c.tagName === 'LINK') log.links.push(c.href); if (c.tagName === 'STYLE') log.styles++; return c; };
   const band = mkEl('div'); band.id = 'sbBand'; band.hidden = true;
-  let msgFn = null;
-  const popup = { closed: false, postMessage(d, o) { log.posts.push({ d: JSON.parse(JSON.stringify(d)), o }); } };
+  let msgFn = null, leaveFn = null;
+  const popup = { closed: false, postMessage(d, o) { const x = { d: JSON.parse(JSON.stringify(d)), o }; log.all.push(x); (d && d.t === 'sb-got' ? log.gots : log.posts).push(x); } };
   const w = {
     Promise, JSON, Object, Array, String, Number, Math, Uint8Array,
     location: { pathname: '/care-tools/ats.html', search: opt.search || '', hash: opt.hash || '' },
@@ -67,7 +70,7 @@ function mk(opt) {
     AbortController: function () { this.signal = { aborted: false }; this.abort = () => { this.signal.aborted = true; }; },
     fetch: (url, o) => { log.fetches.push({ url, o }); return opt.fetch ? opt.fetch(url, o, log.fetches.length) : Promise.resolve({ ok: true, json: () => Promise.resolve({ ver: '1', admission: 2, ats: 3 }) }); },
     open: (u, name, feat) => { log.opens.push({ u, name, feat }); return opt.noPopup ? null : popup; },
-    addEventListener: (ev, fn) => { if (ev === 'message') msgFn = fn; },
+    addEventListener: (ev, fn) => { if (ev === 'message') msgFn = fn; if (ev === 'pagehide') leaveFn = fn; },
     document: { head, documentElement: head, getElementById: (id) => (id === 'sbBand' ? band : null), createElement: (tag) => mkEl(tag) },
     SUErrors: { note: (a, e, w2) => log.notes.push(w2) }
   };
@@ -90,7 +93,7 @@ function mk(opt) {
   const origST = w.setTimeout;
   w.setTimeout = (fn, ms) => { const id = origST(fn, ms); timers[id - 1].base = w.__now || 0; return id; };
   vm.runInContext('', w);
-  return { w, log, band, store, popup, flush, advance, msg: (ev) => msgFn && msgFn(ev), S: w.SUSbLink };
+  return { w, log, band, store, popup, flush, advance, msg: (ev) => msgFn && msgFn(ev), leave: () => leaveFn && leaveFn({ persisted: false }), S: w.SUSbLink };
 }
 const okJson = (d) => Promise.resolve({ ok: true, json: () => Promise.resolve(d) });
 
@@ -264,14 +267,14 @@ const okJson = (d) => Promise.resolve({ ok: true, json: () => Promise.resolve(d)
   }
 
   {
-    /* 画面が返事をせずに終わる道（返す物が無い等）は drop で手放す。返事は送らず、次の窓を開ける（2026-12-12） */
+    /* 画面が番号を返さずに終わる道（返す物が無い等）は drop で手放す。窓が開いていれば空の返事を1回送り（2026-12-16・前は送らなかった）、次の窓を開ける（2026-12-12） */
     const { p, got } = await opened();
     p.band.children.find((c) => c.tagName === 'BUTTON').click();
     const nonce = /n=([0-9a-f]{32})/.exec(p.log.opens[0].u)[1];
     p.msg({ origin: 'http://127.0.0.1:8971', source: p.popup, data: { t: 'sb-handoff', v: 1, kind: 'ats', nonce, items: [{ sbid: 'a1', row: ROW }] } });
     t('4-16 違う nonce では手放さない', got.length === 1 && p.S.drop('0'.repeat(32)) === false && p.S.pending(nonce) === true);
-    t('4-17 手放すと返事を送らずに待ちを外す', p.S.drop(nonce) === true && p.log.posts.length === 0 && p.S.pending(nonce) === false);
-    t('4-18 手放した後の返事はしない', p.S.ack(nonce, ['a1']) === false && p.log.posts.length === 0);
+    t('4-17 手放すと空の返事を1回送って待ちを外す（2026-12-16）', p.S.drop(nonce) === true && p.log.posts.length === 1 && JSON.stringify(p.log.posts[0].d) === JSON.stringify({ t: 'sb-ack', v: 1, nonce, done: [] }) && p.S.pending(nonce) === false);
+    t('4-18 手放した後の返事はしない', p.S.ack(nonce, ['a1']) === false && p.log.posts.length === 1);
     p.band.children.find((c) => c.tagName === 'BUTTON').click();
     t('4-19 手放した後は次の窓を開ける', p.log.opens.length === 2 && !/前に受け取った分の保存が終わるまで/.test(p.band.textContent));
   }
@@ -305,6 +308,98 @@ const okJson = (d) => Promise.resolve({ ok: true, json: () => Promise.resolve(d)
     p.msg({ origin: 'http://127.0.0.1:8971', source: p.popup, data: { t: 'sb-handoff', v: 1, kind: 'ats', nonce, items: [{ sbid: 'a1', row: ROW }] } });
     Object.defineProperty(p.popup, 'closed', { get() { throw new Error('x'); }, configurable: true });
     t('4-24 closed が読めない時は返事をする', p.S.ack(nonce, ['a1']) === true && p.log.posts.length === 1, p.log.posts);
+  }
+
+  say('\n— 4b. 空の返事・頁を離れる時・受け取りの知らせ（2026-12-16）—');
+  const B8971 = 'http://127.0.0.1:8971';
+  async function received(extra, items) {
+    const { p, got } = await opened(extra);
+    p.band.children.find((c) => c.tagName === 'BUTTON').click();
+    const nonce = /n=([0-9a-f]{32})/.exec(p.log.opens[0].u)[1];
+    p.msg({ origin: B8971, source: p.popup, data: { t: 'sb-handoff', v: 1, kind: 'ats', nonce, items: items || [{ sbid: 'a1', row: ROW }] } });
+    return { p, got, nonce };
+  }
+  const EMPTY = (nonce) => JSON.stringify({ d: { t: 'sb-ack', v: 1, nonce, done: [] }, o: B8971 });
+  {
+    const { p, got, nonce } = await received(null, [{ sbid: 'a1', row: ROW }, { sbid: 'a2', row: Object.assign({}, ROW, { 氏名: '乙川 花子' }) }, { sbid: 'a3', row: Object.assign({}, ROW, { 氏名: '丙田 三郎' }) }]);
+    t('4b-1 受け取りの知らせは画面へ渡した後に1回だけ・中身は件数だけ', got.length === 1 && p.log.gots.length === 1
+      && JSON.stringify(p.log.gots[0]) === JSON.stringify({ d: { t: 'sb-got', v: 1, nonce, n: 3 }, o: B8971 }) && Object.keys(p.log.gots[0].d).length === 4, p.log.gots);
+    t('4b-2 受け取りの知らせに氏名・番号を入れない', !/甲野|乙川|丙田|"a[1-3]"/.test(JSON.stringify(p.log.gots).split(nonce).join('')));
+    p.msg({ origin: B8971, source: p.popup, data: { t: 'sb-handoff', v: 1, kind: 'ats', nonce, items: [{ sbid: 'a4', row: ROW }] } });
+    t('4b-3 同じ nonce の2回目では受け取りの知らせを出さない', p.log.gots.length === 1 && p.log.all.length === 1);
+    t('4b-4 手放すと空の返事を1回だけ送る（真を返す）', p.S.drop(nonce) === true && p.log.posts.length === 1 && JSON.stringify(p.log.posts[0]) === EMPTY(nonce), p.log.posts);
+    t('4b-5 窓へ出たのは受け取りの知らせと空の返事の2つだけ', p.log.all.length === 2 && p.log.all[0].d.t === 'sb-got' && p.log.all[1].d.t === 'sb-ack');
+    t('4b-6 手放した後は待たない（pending も偽）', p.S.pending(nonce) === false);
+    t('4b-7 2回目の手放し・手放した後の返事は何も送らない', p.S.drop(nonce) === false && p.S.ack(nonce, ['a1']) === false && p.log.all.length === 2);
+    p.leave();
+    t('4b-8 手放した後に頁を離れても送らない', p.log.all.length === 2);
+    const before = p.log.fetches.length;
+    p.msg({ origin: B8971, source: p.popup, data: { t: 'sb-recorded', v: 1, nonce, n: 0 } });
+    await p.flush();
+    t('4b-9 空の返事の後の記録の知らせで件数を聞き直し、次の窓を開ける', p.log.fetches.length === before + 1 && (p.band.children.find((c) => c.tagName === 'BUTTON').click(), p.log.opens.length === 2));
+  }
+  {
+    const { p, nonce } = await received();
+    p.popup.closed = true;
+    t('4b-10 窓が閉じていれば手放しても空の返事を出さない（待ちは外す）', p.S.drop(nonce) === true && p.log.posts.length === 0 && p.S.pending(nonce) === false, p.log.posts);
+    p.leave();
+    t('4b-11 その後に頁を離れても何も出さない', p.log.posts.length === 0);
+  }
+  {
+    const { p } = await opened();
+    p.band.children.find((c) => c.tagName === 'BUTTON').click();
+    const nonce = /n=([0-9a-f]{32})/.exec(p.log.opens[0].u)[1];
+    t('4b-12 受け取る前の手放しは返事を出さずに待ちを外す', p.S.drop(nonce) === true && p.log.all.length === 0);
+    p.leave();
+    t('4b-13 受け取る前に頁を離れても何も出さない', p.log.all.length === 0);
+  }
+  {
+    const { p, nonce } = await received();
+    t('4b-14 違う nonce の手放しは何も出さない', p.S.drop('0'.repeat(32)) === false && p.log.posts.length === 0 && p.S.pending(nonce) === true);
+    p.leave();
+    t('4b-15 返事の前に頁を離れると空の返事を1回送る', p.log.posts.length === 1 && JSON.stringify(p.log.posts[0]) === EMPTY(nonce) && p.S.pending(nonce) === false, p.log.posts);
+    p.leave();
+    t('4b-16 もう一度離れても2回目は送らない', p.log.posts.length === 1);
+    t('4b-17 空の返事の後の返事・手放しは何も送らない', p.S.ack(nonce, ['a1']) === false && p.S.drop(nonce) === false && p.log.posts.length === 1);
+  }
+  {
+    const { p, nonce } = await received();
+    p.S.ack(nonce, ['a1']);
+    p.leave();
+    t('4b-18 返事を済ませた後に頁を離れても送らない', p.log.posts.length === 1 && p.log.posts[0].d.done.length === 1);
+    t('4b-19 返事の後の手放しは偽で何も出さない', p.S.drop(nonce) === false && p.log.all.length === 2);
+  }
+  {
+    const { p, nonce } = await received();
+    p.popup.closed = true;
+    p.leave();
+    t('4b-20 窓が閉じていれば頁を離れても送らない', p.log.posts.length === 0);
+    void nonce;
+  }
+  {
+    /* 画面が受け取りの中で同期に手放した時（入居申込・調整の編集中）: 空の返事の後に受け取りの知らせ */
+    const p = mk({ ls: { su_sb_link: '1' } });
+    p.S.start({ kind: 'ats', el: 'sbBand', onPress: () => p.S.open('ats', (items, n) => p.S.drop(n)) }); await p.flush();
+    p.band.children.find((c) => c.tagName === 'BUTTON').click();
+    const nonce = /n=([0-9a-f]{32})/.exec(p.log.opens[0].u)[1];
+    p.msg({ origin: B8971, source: p.popup, data: { t: 'sb-handoff', v: 1, kind: 'ats', nonce, items: [{ sbid: 'a1', row: ROW }] } });
+    t('4b-21 受け取りの中で手放した時は空の返事と受け取りの知らせを1回ずつ（返事が先）', p.log.all.length === 2 && JSON.stringify(p.log.all[0]) === EMPTY(nonce) && p.log.all[1].d.t === 'sb-got' && p.log.all[1].d.n === 1, p.log.all.map((x) => x.d.t));
+  }
+  {
+    /* 窓へ送る時に例外が出ても外に出さない */
+    const { p, nonce } = await received();
+    p.popup.postMessage = () => { throw new Error('x'); };
+    let threw = false;
+    try { p.leave(); } catch (e) { threw = true; }
+    t('4b-22 頁を離れる時に送れなくても例外を外に出さない', !threw);
+    void nonce;
+  }
+  {
+    const { p, nonce } = await received();
+    p.popup.postMessage = () => { throw new Error('x'); };
+    let r, threw = false;
+    try { r = p.S.drop(nonce); } catch (e) { threw = true; }
+    t('4b-23 手放しで送れなくても例外を外に出さず、待ちを外す', !threw && r === true && p.S.pending(nonce) === false);
   }
 
   say('\n— 5. 氏名の似方 —');
