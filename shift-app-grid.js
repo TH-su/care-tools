@@ -2,13 +2,13 @@
  * （「['symbols','sync','print']」を、その部品より前に読み終えているはずの部品の名前の並びに置き換える）。
  * 画面のスクリプトは機能ごとの部品（記号・同期・印刷・勤務表）に分かれ、1本ずつ別に動く。前の部品が読めなかった・途中で止まったまま
  * 次の部品が動くと、保存・同期の守り（editlock・synccore）抜きで画面が動きうるので、前の部品が最後まで動いた印がそろわない時は
- * 画面の上に職員向けの1文を出し、ここで止める（保存・同期は始めない）。印は組み立ての印（build.sh の BUILD_ID・"7e63d2aeee87" を置き換える）で、
+ * 画面の上に職員向けの1文を出し、ここで止める（保存・同期は始めない）。印は組み立ての印（build.sh の BUILD_ID・"68d9695d6119" を置き換える）で、
  * 違う組み立ての部品（古い控えとの混ざり）もそろっていないとみなす。そろっていれば何もしない。 */
 (function () {
   var need = ['symbols','sync','print'];
   var have = window.ShiftAppParts || {};
   for (var i = 0; i < need.length; i++) {
-    if (have[need[i]] === '7e63d2aeee87') continue;
+    if (have[need[i]] === '68d9695d6119') continue;
     var MSG = '画面の部品を読み込めませんでした。通信状況を確かめてから、ページを読み込み直してください。';
     try {
       if (!document.getElementById('shiftParseMissing') && !document.getElementById('shiftPartsMissing')) {
@@ -5209,9 +5209,16 @@
       }
       if (bc.contains('fitscreen') || bc.contains('printsim') || wrap.offsetParent === null) return;
       var top = wrap.getBoundingClientRect().top + (window.pageYOffset || 0);
-      var avail = Math.floor((window.innerHeight - top - 8) / this.gridZoomFactors_(wrap).z);   /* 箱の高さは箱の倍率で伸び縮みする */
+      var vh = window.innerHeight, zf = this.gridZoomFactors_(wrap).z;
+      /* 触れる画面でページを指で拡大している間は、拡大で変わらない画面の高さ（clientHeight）で測る（2026-12-16・iPhone の Safari は innerHeight が見えている範囲だけになるため）。パソコンは今までどおり */
+      if (this._touchZoom) {
+        try { var vs = window.visualViewport && window.visualViewport.scale; var ch = document.documentElement.clientHeight; if (vs > 1.01 && ch > 0) vh = ch; } catch (e) {}
+      }
+      var avail = Math.floor((vh - top - 8) / zf);   /* 箱の高さは箱の倍率で伸び縮みする */
       if (!(avail > 0) || !isFinite(avail)) return;
-      document.documentElement.style.setProperty('--grid-max-h', Math.max(avail, 240) + 'px');
+      /* 下限 240px は画面の上の長さ。触れる画面で大きく広げた時に、箱が画面より高くならないよう倍率で割る（パソコンは今までどおり） */
+      var floor = this._touchZoom ? Math.ceil(240 / Math.max(1, zf)) : 240;
+      document.documentElement.style.setProperty('--grid-max-h', Math.max(avail, floor) + 'px');
     },
     /* 上の帯を畳む・開く（2026-12-16 本人指示）。ボタンが出るのは指で触る端末（iPhone・iPad＝pointer: coarse）だけで、
      * 畳んだ時の見た目は styles.css の body.barmin だけが決める（帯の部品の位置・結線・表示の切り替えには触れない）。
@@ -5412,6 +5419,9 @@
     },
     bindGridZoom_: function () {
       var self = this;
+      var touch = navigator.maxTouchPoints > 0 || ('ontouchstart' in window);
+      /* 触れる画面では表の上のつまみがページの拡大の代わりになるため、広げる上限を 300% にする（パソコンは 160% のまま） */
+      if (touch) { this.GRID_ZOOM_MAX = 3; this._touchZoom = true; }
       var bOut = document.getElementById('btnZoomOut'), bIn = document.getElementById('btnZoomIn'), bR = document.getElementById('btnZoomReset');
       if (bOut) bOut.addEventListener('click', function () { self.setGridZoom(self.gridZoom_() / 1.1); });
       if (bIn) bIn.addEventListener('click', function () { self.setGridZoom(self.gridZoom_() * 1.1); });
@@ -5423,7 +5433,11 @@
       this._gridZoom = Math.round(gz * 100) / 100;
       document.documentElement.style.setProperty('--grid-zoom', String(this._gridZoom));
       this.updateZoomUI_();
-      /* つまむ操作は Mac（触れる画面の無い端末）だけ表の倍率にする。Windows の Ctrl＋ホイール・iPad のピンチは今までどおりブラウザに任せる */
+      /* 触れる画面（iPhone・iPad など）: 表の箱の中を2本指でつまむと表の倍率を変える（2026-12-16 本人指示「iPhone でさらに縮小できるように」。
+       * ブラウザのページの拡大に任せると、ページは画面の幅より小さくならず、縮小がそこで止まっていた）。
+       * 1本指の送り・表の箱の外のつまみ（ページの拡大）は今までどおり */
+      if (touch) this.bindTouchZoom_();
+      /* つまむ操作のうちトラックパッド（Ctrl つきのホイール・gesture の出来事）は Mac（触れる画面の無い端末）だけ表の倍率にする。Windows の Ctrl＋ホイールは今までどおりブラウザに任せる */
       var mac = /Mac/i.test(navigator.platform || navigator.userAgent || '') && !(navigator.maxTouchPoints > 0);
       if (!mac) return;
       document.addEventListener('wheel', function (e) {
@@ -5451,6 +5465,62 @@
       }, { passive: false });
     },
 
+    /* 2本指のつまみ（触れる画面）: 指の間の長さの比で倍率を変え、2本の指の真ん中の下に見えている所を動かさない。
+     * 描き直しは画面の描く間合い（requestAnimationFrame）に1回へまとめる。2本で触れている間だけページの拡大を止める（preventDefault） */
+    bindTouchZoom_: function () {
+      var self = this, p0 = null, raf = 0, want = null;
+      var dist = function (t) { var dx = t[0].clientX - t[1].clientX, dy = t[0].clientY - t[1].clientY; return Math.sqrt(dx * dx + dy * dy); };
+      var inGrid = function (t) { return !!(t && t.closest && t.closest('#gridWrap')); };
+      /* ページを指で拡大している間（入力欄に触れた時の自動の拡大を含む）は、表の上のつまみもページの拡大・縮小に任せる＝表の上でつまんでページを戻せる。
+       * 印 html.su-pagezoom が付いている間は CSS の touch-action も外す */
+      var pageZoomed = function () { try { var v = window.visualViewport; return !!(v && v.scale > 1.01); } catch (er) { return false; } };
+      var markPZ = function () { try { document.documentElement.classList.toggle('su-pagezoom', pageZoomed()); } catch (er) {} };
+      try { if (window.visualViewport) window.visualViewport.addEventListener('resize', markPZ); } catch (er) {}
+      markPZ();
+      var flush = function () {
+        raf = 0;
+        if (!want) return;
+        var w = want; want = null;
+        try { self.setGridZoom(w.z, w.x, w.y); } catch (er) {}
+      };
+      document.addEventListener('touchstart', function (e) {
+        try {
+          if (!e.touches || e.touches.length !== 2) { if (e.touches && e.touches.length > 2) p0 = null; return; }
+          var a = e.touches[0].target, b = e.touches[1].target;
+          var t = inGrid(a) ? a : (inGrid(b) ? b : null);   /* どちらかの指が表の上なら表の倍率（縮めた小さな表を広げる時に、もう1本が表の外に出やすい） */
+          if (!t || !self.zoomTarget_(t) || pageZoomed() || e.cancelable === false) { p0 = null; return; }   /* 送っている最中など取り消せない時は取らない */
+          var d = dist(e.touches);
+          if (!(d > 0)) return;
+          p0 = { d: d, z: self.gridZoom_() };
+          e.preventDefault();
+        } catch (er) { p0 = null; }
+      }, { passive: false });
+      document.addEventListener('touchmove', function (e) {
+        if (!p0) return;
+        try {
+          if (!e.touches || e.touches.length !== 2) return;
+          if (e.cancelable === false) return;
+          e.preventDefault();
+          var d = dist(e.touches);
+          if (!(d > 0)) return;
+          want = { z: p0.z * d / p0.d, x: (e.touches[0].clientX + e.touches[1].clientX) / 2, y: (e.touches[0].clientY + e.touches[1].clientY) / 2 };
+          if (!raf) { raf = -1; var id = (window.requestAnimationFrame || function (f) { return setTimeout(f, 16); })(flush); if (raf === -1) raf = id; }
+        } catch (er) {}
+      }, { passive: false });
+      var end = function (e) {
+        if (!p0) return;
+        if (e.touches && e.touches.length >= 2) return;
+        p0 = null;
+        if (raf > 0) { try { (window.cancelAnimationFrame || clearTimeout)(raf); } catch (er) {} }
+        raf = 0;
+        flush();
+      };
+      document.addEventListener('touchend', end, { passive: true });
+      document.addEventListener('touchcancel', end, { passive: true });
+      /* iOS の Safari はつまみで gesture の出来事も出す。表の中のつまみではページの拡大を止める（倍率は touch の側で変える） */
+      document.addEventListener('gesturestart', function (e) { try { if (p0) e.preventDefault(); } catch (er) {} }, { passive: false });
+      document.addEventListener('gesturechange', function (e) { try { if (p0) e.preventDefault(); } catch (er) {} }, { passive: false });
+    },
     /* 止める行と位置を、実際の行の高さから測って入れる（行の高さは分割勤務・字の大きさで変わるため決め打ちしない）。
      * - 止める位置 --dpb＝その行の下端から表の最後の行の下端までの高さ。名前のマス（rowspan）は、またがる最後の行の値
      * - 表の箱に、見出しの下で上の区画を送る場所（最低 DAYPIN_MIN_TOP px）が残る分だけを止める。入りきらない時は
@@ -8167,4 +8237,4 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = { App: App };
 })();
 /* この部品が最後まで動いた印（次の部品と画面の確かめが見る） */
-(window.ShiftAppParts = window.ShiftAppParts || {}).grid = '7e63d2aeee87';
+(window.ShiftAppParts = window.ShiftAppParts || {}).grid = '68d9695d6119';
