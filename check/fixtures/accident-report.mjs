@@ -207,7 +207,7 @@ export function routesFor(opt = {}) {
       if (/\/rest\/v1\/rpc\/app_access_mine/.test(u)) return json({ ok: true, role, rules: null, mine: null, updatedAt: null });
       /* 現場のアカウントは事故報告書の表も関数も読めない（0141 の守りと同じ・届いたら試験で数える） */
       if (role === 'field' && (/\/rest\/v1\/acc_reports\b/.test(u) || /\/rest\/v1\/rpc\/acc_/.test(u))) { if (log) log.push({ name: 'DENIED', body: u }); return json({ code: '42501', message: 'permission denied' }, 403); }
-      /* 期限の見張りと月ごとの集計の読み取り（表 acc_reports を直接・data は6つの鍵だけ（2026-12-07 に measures を足した）・取り消した行も cancelled_at つき・offset と limit で頁に分ける） */
+      /* 期限の見張りと月ごとの集計の読み取り（表 acc_reports を直接・data は決まった鍵だけ（2026-12-07 に measures・2026-12-16 に sentOn を足した）・取り消した行も cancelled_at つき・offset と limit で頁に分ける） */
       if (/\/rest\/v1\/acc_reports\b/.test(u) && req.method() === 'GET') {
         if (log) log.push({ name: 'acc_reports', body: u.slice(u.indexOf('?')) });
         const q = new globalThis.URL(u).searchParams, off = Number(q.get('offset')) || 0, lim = q.get('limit') == null ? Infinity : Number(q.get('limit'));
@@ -217,6 +217,7 @@ export function routesFor(opt = {}) {
             prev_id: r.prev_id, updated_at: r.updated_at, cancelled_at: r.cancelled_at || null, kind: (r.data && r.data.kind) || null, place: (r.data && r.data.place) || null,
             careLevel: (r.data && r.data.careLevel) || null, occurHour: (r.data && r.data.occurHour) || null, sent: r.data && 'sent' in r.data ? r.data.sent : null,
             measures: (r.data && r.data.measures) || null,
+            sentOn: (r.data && r.data.sentOn) || null,   /* 市へ出した日（2026-12-16・本物の select と同じ鍵） */
             /* 市への報告が要るかを決める4つ（2026-12-13・本物の select と同じ鍵） */
             severity: (r.data && r.data.severity) || null, consult: (r.data && r.data.consult) || null, diag: (r.data && r.data.diag) || null, deathDate: (r.data && r.data.deathDate) || null }));
         return json(rows.slice(off, off + lim));

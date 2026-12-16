@@ -810,7 +810,7 @@ say('17. 期間のまとめ（2026-12-09 本人指示・期間の単位・既定
   t('HTML: 題・期間・要点の1行（事故・ヒヤリ・策の実施率と前の期間）', /事故・ヒヤリハットのまとめ　2026年10月〜12月/.test(html) && /前の期間＝2026年7月〜9月（同じ長さのすぐ前）/.test(html)
     && /<span class="ap-pt">事故 3件（前の期間 3件・±0）<\/span><span class="ap-sep">／<\/span><span class="ap-pt">ヒヤリ 2件（前の期間 1件・\+1）<\/span><span class="ap-sep">／<\/span><span class="ap-pt">再発防止策の実施率 66\.7%（前の期間 50%）<\/span>/.test(html), html.slice(0, 500));
   t('HTML: 表は件数・事故の種別・時間帯・発生場所・再発防止策の実施（事故とヒヤリを今の期間・前の期間・増減で並べる）', ['>件数<', '>事故の種別<', '>時間帯<', '>発生場所<', '再発防止策の実施<'].every((x) => html.indexOf(x) >= 0)
-    && (html.match(/>今の期間</g) || []).length === 9
+    && (html.match(/>今の期間</g) || []).length === 10   /* 2026-12-16: 市への報告の表（今の期間・前の期間・増減）を足して 9→10 */
     && /<th scope="row" class="as-l">転倒<\/th><td class="as-n">1<\/td><td class="as-n">1<\/td><td class="as-n ap-d as-z">±0<\/td><td class="as-n">2<\/td><td class="as-n as-z">0<\/td><td class="as-n ap-d">\+2<\/td>/.test(html)
     && /策の実施率<\/th><td class="as-n">66\.7%<\/td><td class="as-n">50%<\/td><td class="as-n ap-d">\+16\.7ポイント<\/td>/.test(html));
   t('増減の字（+n・−n・±0・—）', C.diffText(-2) === '−2' && C.diffText(3) === '+3' && C.diffText(0) === '±0' && C.diffText(null) === '—');
@@ -931,6 +931,90 @@ group('18. 市への報告の下書き');
   const md = JSON.parse(C.menuDue(w, '2026-12-13', ch));
   t('控え: c1 は市への報告が要る事故の第1報の期限だけ（出した事故・要らない事故は入れない・due の内数）', JSON.stringify(md.c1) === JSON.stringify(['2026-12-15']) && md.due.indexOf('2026-12-15') >= 0 && md.due.length === 4);
   t('控え: 氏名・番号・理由の語は入れない', (function () { const s = C.menuDue(w, '2026-12-13', ch); return s.indexOf('r1') < 0 && s.indexOf('入院') < 0 && s.indexOf('a1') < 0; })());
+}
+
+/* 19. 市へ出した記録と出し遅れ（2026-12-16・本人指示）: 出した日・方法・受付の控えの形・確かめ・続報で戻す・鎖の出した日・出し遅れ・控えの c2・期間のまとめ */
+group('19. 市へ出した記録と出し遅れ');
+{
+  const TD = '2026-12-16';
+  t('形: 出した日・方法・受付の控えは KEYS にあり、空で始まる', ['sentOn', 'sentHow', 'sentNote'].every((k) => C.KEYS.indexOf(k) >= 0) && (function () { const b = C.blankData(); return b.sentOn === '' && b.sentHow === '' && b.sentNote === ''; })());
+  t('形: 崩れた値は空（日付の形・知らない方法・文字でない控え）・控えは60字まで・制御文字は空白', (function () {
+    const a = C.normData({ sentOn: '2026/12/01', sentHow: 'pigeon', sentNote: 12 }), b = C.normData({ sentOn: '2026-12-01', sentHow: 'fax', sentNote: 'あ'.repeat(70) }), c = C.normData({ sentNote: '受付\n番号\u0000A' });
+    return a.sentOn === '' && a.sentHow === '' && a.sentNote === '' && b.sentOn === '2026-12-01' && b.sentHow === 'fax' && b.sentNote.length === 60 && c.sentNote === '受付 番号 A';
+  })());
+  t('方法の選択肢（窓口・郵送・メール・FAX・電子申請・電話・その他）', C.SENT_HOW.map((o) => o.label).join() === '窓口,郵送,メール,FAX,電子申請,電話,その他' && C.sentHowLabel('online') === '電子申請' && C.sentHowLabel('x') === '');
+  const rep = (d) => ({ resident_id: 'R9001', report_kind: 'first', submit_date: '2026-12-10', data: Object.assign(C.blankData(), d) });
+  t('確かめ: 印を付けたのに出した日が無い・今日より後なら止める・印が無ければ止めない', C.checkReport(rep({ sent: true }), TD).some((x) => /市へ出した日を入れてください/.test(x))
+    && C.checkReport(rep({ sent: true, sentOn: '2026-12-17' }), TD).some((x) => /今日より後/.test(x))
+    && C.checkReport(rep({ sent: true, sentOn: '2026-12-16' }), TD).length === 0 && C.checkReport(rep({ sent: false }), TD).length === 0);
+  t('確かめ: 受付の控えは60字まで', C.checkReport(rep({ sentNote: 'あ'.repeat(61) }), TD).some((x) => /受付の控えは 60 字まで/.test(x)));
+  t('紙・別紙・未記入の数には出さない（受付の控えの文が紙に出ない）', (function () {
+    const d = Object.assign(C.blankData(), { sent: true, sentOn: '2026-12-10', sentHow: 'window', sentNote: '受付ZZ123' });
+    const html = C.paperHtml({ data: d, kind: 'first', no: '', submit: '2026-12-10', fac: null, over: {} });
+    return html.indexOf('受付ZZ123') < 0 && JSON.stringify(C.missing(d)) === JSON.stringify(C.missing(Object.assign(C.blankData(), { sent: false })));
+  })());
+  t('続報を写す時は出した記録を空に戻す', (function () {
+    const f = C.followUp({ id: '9', resident_id: 'R9001', report_kind: 'first', submit_date: '2026-12-10', data: { sent: true, sentOn: '2026-12-10', sentHow: 'fax', sentNote: '受付1' } }, 'final', TD);
+    return f.data.sent === false && f.data.sentOn === '' && f.data.sentHow === '' && f.data.sentNote === '';
+  })());
+
+  /* 鎖の出した日（出した日の記録があればそれ・無い前の報告だけ提出日） */
+  const R = (id, o) => Object.assign({ id, resident_id: 'R9001', occurred_on: '2026-12-01', report_kind: 'first', report_no: null, submit_date: null, prev_id: null, updated_at: '2026-12-01T10:00:00Z', severity: ['admit'] }, o);
+  t('出した日: sentOn があればそれ（提出日より先）・無ければ提出日・今日より後は出していない', (function () {
+    const a = C.chainsOf([R('a', { sent: true, sentOn: '2026-12-04', submit_date: '2026-12-02' })], TD)[0];
+    const b = C.chainsOf([R('b', { sent: true, submit_date: '2026-12-03' })], TD)[0];
+    const c = C.chainsOf([R('c', { data: { sent: true, sentOn: '2026-12-05' }, submit_date: '2026-12-01' })], TD)[0];
+    const d = C.chainsOf([R('d', { sent: true, sentOn: '2026-12-20', submit_date: '2026-12-01' })], TD)[0];
+    return a.firstSentOn === '2026-12-04' && a.firstDone && b.firstSentOn === '2026-12-03' && c.firstSentOn === '2026-12-05' && d.firstSentOn === '' && !d.firstDone;
+  })());
+  t('出した日: 第1報はどの区分でも最初に出した日・最終報告は最終報告を出した日・取り消した報告は数えない', (function () {
+    const c = C.chainsOf([R('f1', { sent: true, sentOn: '2026-12-05' }), R('f2', { prev_id: 'f1', report_kind: 'nth', report_no: 2, sent: true, sentOn: '2026-12-03', cancelled_at: '2026-12-04T00:00:00Z' }),
+      R('f3', { prev_id: 'f1', report_kind: 'final', sent: true, sentOn: '2026-12-12' })], TD)[0];
+    return c.firstSentOn === '2026-12-05' && c.finalSentOn === '2026-12-12' && c.finalDone;
+  })());
+
+  /* 出し遅れ（第1報 5日・最終報告 30日・期限の日ちょうどは遅れでない） */
+  const DL = { firstDays: 5, finalDays: 30 };
+  const one = (rows, dl, td) => C.cityLate(C.chainsOf(rows, td || TD)[0], dl === undefined ? DL : dl, td || TD);
+  t('出し遅れ: 期限の日ちょうどに出したら遅れでない・翌日なら遅れ', !one([R('x', { sent: true, sentOn: '2026-12-06' })]).firstLate && one([R('x', { sent: true, sentOn: '2026-12-07' })]).firstLate);
+  t('出し遅れ: まだ出していない時は今日が期限より後なら遅れ（今日が期限の日なら遅れでない）', one([R('x')], DL, '2026-12-07').firstOver && one([R('x')], DL, '2026-12-07').late
+    && !one([R('x')], DL, '2026-12-06').firstOver && !one([R('x')], DL, '2026-12-06').late);
+  t('出し遅れ: 最終報告は日数がある時だけ（無ければ null）・まだ出していない事故は期限を過ぎたら finalOver', (function () {
+    const a = one([R('x', { sent: true, sentOn: '2026-12-03' })], DL, '2027-01-01'), b = one([R('x', { sent: true, sentOn: '2026-12-03' })], { firstDays: 5, finalDays: null }, '2027-01-01');
+    return a.finalOver && a.late && !a.firstLate && a.finalDue === '2026-12-31' && b.finalLate === null && !b.late && !b.finalOver;
+  })());
+  t('出し遅れ: 市への報告が要らない事故・発生日の無い事故・期限が無い時は数えない（null）', one([R('x', { severity: [], kind: ['fall'] })]) === null
+    && one([R('x', { occurred_on: null })]) === null && one([R('x')], null) === null);
+
+  /* メニューの控えの c2（最終報告の期限・第1報を出していない事故も入れる・出した事故は入れない） */
+  const rows = [R('m1', { occurred_on: '2026-11-01' }), R('m2', { occurred_on: '2026-11-05', sent: true, sentOn: '2026-11-06' }),
+    R('m3', { occurred_on: '2026-11-10', sent: true, sentOn: '2026-11-11' }), R('m4', { prev_id: 'm3', report_kind: 'final', occurred_on: '2026-11-10', sent: true, sentOn: '2026-12-01' }),
+    R('m5', { occurred_on: '2026-11-12', severity: [], kind: ['fall'] })];
+  const ch = C.chainsOf(rows, TD);
+  const md = JSON.parse(C.menuDue(C.watchList(ch, DL, TD), TD, ch, DL));
+  t('控え: c2 は市への報告が要り最終報告を出していない事故の最終報告の期限だけ', JSON.stringify(md.c2) === JSON.stringify(['2026-12-01', '2026-12-05']));
+  t('控え: 最終報告の日数が無い・期限を渡さない時は c2 を書かない', JSON.parse(C.menuDue(C.watchList(ch, { firstDays: 5, finalDays: null }, TD), TD, ch, { firstDays: 5, finalDays: null })).c2 === undefined
+    && JSON.parse(C.menuDue(C.watchList(ch, DL, TD), TD, ch)).c2 === undefined);
+  t('控え: c2 に氏名・番号を入れない', (function () { const s = C.menuDue(C.watchList(ch, DL, TD), TD, ch, DL); return s.indexOf('R9001') < 0 && s.indexOf('m1') < 0; })());
+
+  /* 期間のまとめの「市への報告 n件・出し遅れ n件」 */
+  const pr = [R('p1', { occurred_on: '2026-10-03', sent: true, sentOn: '2026-10-05', updated_at: '1' }), R('p1f', { prev_id: 'p1', report_kind: 'final', occurred_on: '2026-10-03', sent: true, sentOn: '2026-10-20' }),
+    R('p2', { occurred_on: '2026-11-01', sent: true, sentOn: '2026-11-09' }),
+    R('p3', { occurred_on: '2026-12-01' }),
+    R('p4', { occurred_on: '2026-11-15', severity: [], kind: ['fall'] }),
+    R('p5', { occurred_on: '2026-08-01', sent: true, sentOn: '2026-08-02' })];
+  const pc = C.chainsOf(pr, TD);
+  const ps = C.periodStats(pc, '2026-10', '2026-12', { today: TD, dl: DL });
+  /* p1: 期限内に第1報・最終報告 → 遅れでない。p2: 第1報が4日遅れ → 遅れ。p3: 12/06 を過ぎてもまだ → 遅れ。p4: 要らない。p5: 前の期間・最終報告の期限 8/31 を過ぎてもまだ → 遅れ */
+  t('期間のまとめ: 市への報告が要る事故の数と出し遅れの数（今の期間・前の期間）', ps.city.cur.n === 3 && ps.city.cur.late === 2 && ps.city.prev.n === 1 && ps.city.prev.late === 1, ps.city);
+  const ph = C.periodHtml(ps);
+  t('期間のまとめ: 要点の1行に「市への報告 n件・出し遅れ n件」と表', /<span class="ap-pt">市への報告 3件・出し遅れ 2件<\/span>/.test(ph) && /市への報告が要る事故<\/th><td class="as-n">3<\/td><td class="as-n">1<\/td>/.test(ph)
+    && /うち出し遅れ<\/th><td class="as-n">2<\/td><td class="as-n">1<\/td>/.test(ph) && /市への報告の出し遅れ：/.test(ph));
+  const pn = C.periodHtml(C.periodStats(pc, '2026-10', '2026-12', { today: TD }));
+  t('期間のまとめ: 施設情報に期限が無い時は出し遅れを「—」にして断る', /市への報告 3件・出し遅れ —/.test(pn) && /出し遅れは数えていません/.test(pn));
+  const pcap = C.periodHtml(C.periodStats(C.chainsOf(pr.filter((r) => r.id === 'p3'), TD), '2026-10', '2026-12', { today: TD, dl: DL, cap: 5000 }));
+  t('期間のまとめ: 読み切れていない期間は市への報告も「—」', /市への報告 —・出し遅れ —/.test(pcap));
+  t('期間のまとめ: 氏名・番号・受付の控えは出さない', ph.indexOf('R9001') < 0 && JSON.stringify(ps.city).indexOf('R9001') < 0);
 }
 
 say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
