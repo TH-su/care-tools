@@ -109,9 +109,10 @@ input,select{font-family:inherit; font-size: 0.9375rem}
 .nop-mark{background:var(--warn-bg); color:var(--warn-tx); font-size:0.8125rem; font-weight:700;
   border-radius:999px; padding:1px 7px; margin-right:6px; white-space:nowrap}
 .nop-row{opacity:.6}
-.hdr .role{font-size: 0.6875rem; background:rgba(255,255,255,.18); padding:3px 9px; border-radius:14px; white-space:nowrap}
+/* 見出しの札の角は高さの半分ちょうどにする（999px＝丸い端）。14px だと高さ（22.5px）の半分を超えて縮める計算が入り、撮るたびに角の端の色が1段ずつ揺れていた（2026-12-16・見た目は今の多数派の絵と同じ） */
+.hdr .role{font-size: 0.6875rem; background:rgba(255,255,255,.18); padding:3px 9px; border-radius:999px; white-space:nowrap}
 .hdr .role.field{background:rgba(230,81,0,.92)}
-.hdr .sync{font-size: 0.75rem; background:rgba(255,255,255,.18); padding:3px 9px; border-radius:14px; white-space:nowrap}
+.hdr .sync{font-size: 0.75rem; background:rgba(255,255,255,.18); padding:3px 9px; border-radius:999px; white-space:nowrap}
 .hdr .sync.ok{background:rgba(46,125,50,.9)} .hdr .sync.err{background:rgba(198,40,40,.95)}
 
 /* ── 画面切替 ── */
