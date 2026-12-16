@@ -2,14 +2,14 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-QANm5m267NKX5OF2UflIfySuCkqldsi2QUysWsSFREQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-JM7ovUr7gKgTNIp+54bAS9l48be/0FfGEiS+JlYAnp8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-10-27">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
 <link rel="preload" as="script" href="su-perf.js?v=2026-10-27">
 <link rel="preload" as="script" href="su-silent.js?v=2026-12-05">
 <link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
-<link rel="preload" as="script" href="su-kv.js?v=2026-12-06">
+<link rel="preload" as="script" href="su-kv.js?v=2026-12-17">
 <link rel="preload" as="script" href="su-roster.js?v=2026-11-17">
 <link rel="preload" as="script" href="su-res-read.js?v=2026-12-14">
 <link rel="preload" as="script" href="su-kv-shadow.js?v=2026-11-16">
@@ -812,7 +812,7 @@ body.su-print-staff24 #rp-print, body.su-print-staff24range #rp-print { display:
 <script src="su-silent.js?v=2026-12-05"></script>
 <script src="su-gas-auth.js?v=2026-11-17"></script>
 <!-- 同期データの保存先の切り替え（統合 0005）。スイッチは su-backend.json -->
-<script src="su-kv.js?v=2026-12-06"></script>
+<script src="su-kv.js?v=2026-12-17"></script>
 <script src="su-roster.js?v=2026-11-17"></script>
 <script src="su-res-read.js?v=2026-12-14"></script>
 <script src="su-kv-shadow.js?v=2026-11-16"></script>
@@ -12029,12 +12029,29 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    * 動き（戻り値・保存の可否・トースト）は変えない。su-errors.js が古い・無い端末では何もしない。 */
   /* 勤務表を Supabase から読めなかった理由を、不具合報告に残る「〜Error」の名前にする（2026-10-22・現場報告の切り分け）。
      su-report.js は例外の名前（[A-Z]…Error）だけを種類として送り、文の中身は送らない。理由の文字は su-kv.js の callShift と、この入口の打ち切り・例外 */
+  /* su-kv.js の答えから、上の名前に渡す理由の文字を作る。「通信失敗」に種類の印（why・英小文字だけ）があれば「通信失敗:種類」 */
+  function shiftReadWhy_(j) {
+    var w = j && j.error;
+    if (w === '通信失敗' && typeof j.why === 'string' && /^[a-z]{2,8}$/.test(j.why)) return '通信失敗:' + j.why;
+    return w;
+  }
   function shiftReadErrName_(why) {
     var w = String(why == null ? '' : why);
     if (w === '打ち切り') return 'TimeoutError';
     if (w === 'login') return 'AuthError';
     if (w === 'forbidden') return 'ForbiddenError';
     if (w === '通信失敗') return 'NetworkError';
+    /* 「通信失敗」の中の種類（su-kv.js の why・2026-12-17 本人指示「報告を見分けられるようにする」）。知らない種類は今までどおり NetworkError */
+    if (w.indexOf('通信失敗:') === 0) {
+      var k = w.substring(5);
+      if (k === 'auth') return 'AuthCheckError';      /* ログインの確かめが終わらない */
+      if (k === 'jwt') return 'JwtError';             /* ログインの証明の断り（401・PGRST30x） */
+      if (k === 'rpc') return 'DbError';              /* そのほかのデータベースの失敗 */
+      if (k === 'empty') return 'EmptyResponseError'; /* 応答の中身が空 */
+      if (k === 'load') return 'ScriptLoadError';     /* ログインの部品が読めない・読み終わらない（電波が弱い時など） */
+      if (k === 'throw') return 'KvScriptError';      /* su-kv.js の中のそのほかの例外 */
+      return 'NetworkError';                          /* net＝通信の失敗（1回やり直した後も） */
+    }
     if (w === '例外') return 'ScriptError';
     if (w === 'empty') return 'EmptyResultError';
     return w ? 'ServerError' : 'UnknownError';
@@ -18186,10 +18203,14 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     var done = false;
     function out(j) { if (done) return; done = true; try { cb(j); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.out.1', e); } }
     /* 記録は種類ごとに一度だけ。場所の文字は定数で渡す（save_sync_note.test.js の約束） */
-    function note(kind, why) {
+    function note(kind, why, j) {
       if (shiftReadNoted_[kind]) return;
       shiftReadNoted_[kind] = true;
       var e = new Error(String(why || '-'));
+      /* 決まった形の符号・番号だけを例外に写す（su-errors.js の手がかりが拾って報告に載せる・文の中身は写さない）。
+         j は su-kv.js の答えの素の物。型を確かめてから読むので例外は出ない（出ても呼び出し元の settle が受ける） */
+      if (j && typeof j.code === 'string' && /^(?:[0-9A-Z]{5}|PGRST[0-9]{3})$/.test(j.code)) e.code = j.code;
+      if (j && typeof j.status === 'number' && j.status >= 100 && j.status <= 599 && Math.floor(j.status) === j.status) e.status = j.status;
       e.name = shiftReadErrName_(why);   // 不具合報告は「〜Error」の名前だけを種類として送る（文の中身は送らない・2026-10-22）
       /* ★場所の文字に空白を入れない（su-report.js は空白の入った場所を捨てるため、報告に場所が残らなかった・2026-10-22） */
       if (kind === 'pull') wsNote_('勤務表の読み取り（Supabase→Googleへ戻した）', e);
@@ -18210,13 +18231,13 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         out(g);
       });
     }
-    function failed(why) {
-      if (payload.action === 'pull') { note('pull', why); pullFromGoogle(); }
+    function failed(why, j) {
+      if (payload.action === 'pull') { note('pull', why, j); pullFromGoogle(); }
       else {
         var nowF = Date.now();
         /* 1回目・前の失敗から3分より空いた（間に確かめが無かった）・時計が戻った時は、新しい1回目として控える */
         if (!shiftHeadFailAt_ || nowF < shiftHeadFailAt_ || nowF - shiftHeadFailLast_ > 180000) shiftHeadFailAt_ = shiftHeadFailLast_ = nowF;
-        else { shiftHeadFailLast_ = nowF; if (nowF - shiftHeadFailAt_ >= 25000) note('head', why); }   /* 25秒たってもまだ失敗している */
+        else { shiftHeadFailLast_ = nowF; if (nowF - shiftHeadFailAt_ >= 25000) note('head', why, j); }   /* 25秒たってもまだ失敗している */
         out(null);
       }
     }
@@ -18238,7 +18259,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       settle(function () {
         if (off) { shiftHeadFailAt_ = 0; try { shiftFallbackBanner_(false); } catch (eB) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.shiftReadViaSupabase_.3', eB); } asBefore(); return; }   /* スイッチ切＝何も変えない（Google が正本＝知らせは消す） */
         if (payload.action === 'pull') {
-          if (!(j && j.ok === true && j.entries && typeof j.entries === 'object')) { failed(j && j.error); return; }
+          if (!(j && j.ok === true && j.entries && typeof j.entries === 'object')) { failed(shiftReadWhy_(j), j); return; }
           /* 成功なのに勤務表のキーが1つも無い＝手順違い（読む範囲・権限の取り違え）。空の勤務表を取り込まない */
           if (!shiftKeys.some(function (k) { return !!j.entries[k]; })) {
             note('empty', 'empty');
@@ -18249,7 +18270,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           out(j); return;
         }
         var okRevs = !!(j && j.ok === true && j.revs && shiftKeys.every(function (k) { return typeof j.revs[k] === 'number'; }));
-        if (!okRevs) { failed(j && j.error); return; }
+        if (!okRevs) { failed(shiftReadWhy_(j), j); return; }
         shiftHeadFailAt_ = 0;   /* 版が読めた＝失敗の続きは途切れた */
         if (single) { out({ ok: true, rev: j.revs[payload.key] }); return; }
         var mine = {};
@@ -22892,7 +22913,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    *   ・WS_APP_VER … 送る盤面に付ける「アプリの版」の印。Supabase の kv_put がこれより古い（または無い）盤面の書き込みを断る
    *   ・眠りから覚めた（時計が5分以上飛んだ）／10分以上隠れていたタブが戻った時は、公開中の版を確かめ終えるまで送受信を止める
    *   ・使っていない時（3分操作なし）は30分ごとに確かめ、新しい版があれば読み込み直す（日付は URL に残る＝同じ画面に戻る） */
-  var WS_BUILD = '20261216214915';
+  var WS_BUILD = '20261217071740';
   var WS_APP_VER = 2026112701;   /* 2026-11-27 週間計画の予約した次の計画（nextPlans）で先の日の盤面を作るようにした。前の版の画面が先の日の盤面を現行の予定で作り直し、
                                   * 予約の予定の札を消して送らないよう上げた（サーバーの下限は配信の後でチーフが決める）
                                   * （2026102701: 2026-10-27 まだ届いていないロックを「外した」に変えて送り、版の進んでいない古い未送信を退避して捨てる前の版の画面が、仕上げたロックの盤面を前の版で上書きしないよう上げた（代表者承認 A・B）
