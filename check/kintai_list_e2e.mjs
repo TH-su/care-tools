@@ -132,15 +132,20 @@ try {
     const zs = () => page.evaluate(() => { const sw = document.querySelector('.kl-sw'), tb = sw.querySelector('table'), nm = tb.querySelector('tbody th.kl-sticky'), lb = document.getElementById('kl-zl');
       return { lbl: lb ? lb.textContent : null, z: getComputedStyle(tb).zoom, w: Math.round(tb.getBoundingClientRect().width), nmL: Math.round(nm.getBoundingClientRect().left - sw.getBoundingClientRect().left), sl: sw.scrollLeft, ta: getComputedStyle(sw).touchAction }; });
     const z0 = await zs();
-    t('表の大きさのボタン（縮める・広げる・元の大きさ）と 100% の表示がある・表の中は指2本を画面の拡大に渡さない', z0.lbl === '100%' && (await page.locator('[data-act="kl-zo"],[data-act="kl-zi"],[data-act="kl-z1"]').count()) === 3 && /pan-x/.test(z0.ta), z0);
+    t('表の大きさのボタン（縮める・広げる・月全体・元の大きさ）と 100% の表示がある・表の中は指2本を画面の拡大に渡さない', z0.lbl === '100%' && (await page.locator('[data-act="kl-zo"],[data-act="kl-zi"],[data-act="kl-zf"],[data-act="kl-z1"]').count()) === 4 && /pan-x/.test(z0.ta), z0);
     await page.click('[data-act="kl-zo"]'); await page.click('[data-act="kl-zo"]');
     const z1 = await zs();
     t('「−」を2回で 64%・表の幅が縮む', z1.lbl === '64%' && z1.w < z0.w * 0.7, [z0, z1]);
     await page.evaluate(() => { document.querySelector('.kl-sw').scrollLeft = 300; });
     const z1s = await zs();
     t('縮めても、横に送った時に氏名の列が左に残る', z1s.sl > 0 && Math.abs(z1s.nmL) <= 1, z1s);
-    for (let i = 0; i < 12; i++) await page.click('[data-act="kl-zo"]');
-    t('縮めるのは 40% まで', (await zs()).lbl === '40%');
+    /* 縮める下限は、月全体が枠の幅に収まる所（40% より小さくてよい・10% より小さくしない・本人指示 2026-12-16「まだあまり小さくならない」） */
+    for (let i = 0; i < 20; i++) await page.click('[data-act="kl-zo"]');
+    const zMinPc = await page.evaluate(() => { const sw = document.querySelector('.kl-sw'), tb = sw.querySelector('table'); return { lbl: document.getElementById('kl-zl').textContent, w: tb.getBoundingClientRect().width, cw: sw.clientWidth }; });
+    t('「−」を続けると、月全体が枠の幅に収まる所まで縮む（40% より小さく・10% 以上）', parseInt(zMinPc.lbl, 10) < 40 && parseInt(zMinPc.lbl, 10) >= 10 && zMinPc.w <= zMinPc.cw + 1 && zMinPc.w >= zMinPc.cw * 0.95, zMinPc);
+    await page.click('[data-act="kl-z1"]');
+    await page.click('[data-act="kl-zf"]');
+    t('「月全体」で一度に同じ大きさ（月全体が枠に収まる）になる', (await zs()).lbl === zMinPc.lbl, [await zs(), zMinPc]);
     await page.click('[data-act="kl-z1"]');
     t('「元の大きさ」で 100% に戻る', (await zs()).lbl === '100%');
     /* トラックパッドのピンチ（Chrome は ctrl＋ホイールで届く）を表の中で縮める側に */
@@ -211,6 +216,16 @@ try {
     await page.waitForFunction((w) => document.getElementById('kl-zl').textContent === w, w3, { timeout: 3000 }).catch(() => {});
     t('1本目が表・2本目が表の外でも縮む', p3 && (await page.textContent('#kl-zl')) === w3, [p3, await page.textContent('#kl-zl'), w3]);
     t('指2本を広げると表が広がる（200% まで）', p2.lbl === '200%', p2);
+    /* 指2本を何度も狭めると、月全体が画面の枠に収まる所まで縮む（40% で止まらない・本人指示 2026-12-16） */
+    for (let i = 0; i < 6; i++) await pinch(300, 60, null);
+    await page.waitForTimeout(100);
+    const pmin = await page.evaluate(() => { const sw = document.querySelector('.kl-sw'), tb = sw.querySelector('table'); return { lbl: document.getElementById('kl-zl').textContent, w: Math.round(tb.getBoundingClientRect().width), cw: sw.clientWidth }; });
+    t('iPhone: 指2本で月全体が枠の幅に収まるまで縮む（40% より小さく・10% 以上）', parseInt(pmin.lbl, 10) < 40 && parseInt(pmin.lbl, 10) >= 10 && pmin.w <= pmin.cw + 1, pmin);
+    await page.locator('.kl-sw').screenshot({ path: path.join(OUT, 'shift_iphone_fit.png') });
+    await page.click('[data-act="kl-z1"]');
+    await page.click('[data-act="kl-zf"]');
+    const pf = await page.evaluate(() => { const sw = document.querySelector('.kl-sw'), tb = sw.querySelector('table'); return { lbl: document.getElementById('kl-zl').textContent, w: Math.round(tb.getBoundingClientRect().width), cw: sw.clientWidth, sl: sw.scrollLeft }; });
+    t('iPhone:「月全体」で月の全部の日が枠の幅に収まる', pf.lbl === pmin.lbl && pf.w <= pf.cw + 1 && pf.sl === 0, [pf, pmin]);
     const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     t('広げても画面の横はみ出し 0（表は枠の中で送る）', over <= 0, over);
     await page.locator('.kl-sw').screenshot({ path: path.join(OUT, 'shift_iphone_pinch150.png') });
