@@ -5,7 +5,8 @@
  *   2. 区分の並びは施設情報の事業所の並び（夜勤は施設のすぐ後ろ）。0枠の区分は出さない
  *   3. 4週の紙は、週ごとにその週に置かれた時刻のまま・古い週から並べ、今の表示（施設／外部）に合わせる。データの無い曜日を見分ける
  *   4. いつもの「印刷」は A3 縦のまま。4週の紙は印 data-so-print="month" の時だけ A3 横（名前のある頁）で、いつもの印刷は印を外して刷る
- *   5. ボタンと紙の置き場は全支援の盤面にだけあり、訪問・左右比較の盤面には無い */
+ *   5. ボタンと紙の置き場は全支援の盤面にだけあり、訪問・左右比較の盤面には無い
+ *   6. 4週の紙の氏名は頭の1文字（居室なし）・週ごとの空きと同じ方の重なりの印・事業所ごとの枠の数（2026-12-16・重なりの読み方は仮置き） */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -127,6 +128,52 @@ const FAC = {
   const ib = cut(SO, 'function soMonthBuild_(');
   t('5d 紙は文字として入れる（innerHTML を使わない）', !!ib && ib.indexOf('innerHTML') < 0);
   t('5e 紙は通信しない・端末に残さない', !!ib && !/gasCall|fetch\(|localStorage|sessionStorage/.test(ib));
+}
+
+// 6 頭の1文字・空き・重なり（2026-12-16 本人指示・重なりの読み方は仮置き）
+{
+  const P = ['function ovBareName_(', 'function computeGaps(', 'function soInitial_(', 'function soMonthMarks_('].map((h) => cut(SO, h));
+  t('6a 関数を切り出せる', P.every(Boolean));
+  const ctx = { Array, String, Set, Math, Object };
+  vm.createContext(ctx);
+  vm.runInContext('const SLOT = 30, GAP_RATIO = 0.25, GAP_MIN = 60;\n' + P.join('\n') + '\nthis.api={soInitial_,soMonthMarks_};', ctx);
+  const A = ctx.api;
+  t('6b 氏名は頭の1文字（端末の用途にかかわらない）', A.soInitial_('架空 一郎') === '架' && A.soInitial_('見本花子') === '見');
+  t('6c 敬称・かっこ書きを外してから切る', A.soInitial_('（体験）') === '' && A.soInitial_('試験 三郎 様') === '試' && A.soInitial_('試験三郎（体験）') === '試');
+  t('6d 頭や後ろの部屋の番号は出さない', A.soInitial_('201 架空 一郎') === '架' && A.soInitial_('２０１号室　見本') === '見' && A.soInitial_('架空 一郎 305') === '架');
+  t('6e 空・無い名前は空', A.soInitial_('') === '' && A.soInitial_(null) === '');
+  const dom = { lo: 480, hi: 1080 };   // 8:00〜18:00
+  const w = { observed: [true, true, false, true, true, true, true], byDow: [
+    [{ name: '架空 一郎', s: 480, e: 600 }, { name: '架空 一郎', s: 570, e: 630 }, { name: '見本 花子', s: 900, e: 1080 }],
+    [], [], [{ name: '架空 一郎', s: 480, e: 1080 }], [{ name: '試験 三郎', s: 600, e: 660 }, { name: '見本 花子', s: 600, e: 660 }], [], []] };
+  const m = A.soMonthMarks_(w, dom);
+  t('6f 空き: 支援の無い時間が1時間以上続く所', JSON.stringify(m.gaps[0]) === JSON.stringify([{ s: 630, e: 900 }]), m.gaps[0]);
+  t('6g 空き: 枠の無い曜日は丸ごと空き・データの無い曜日は空きにしない', JSON.stringify(m.gaps[1]) === JSON.stringify([{ s: 480, e: 1080 }]) && m.gaps[2].length === 0);
+  t('6h 空き: 埋まっている曜日には出さない', m.gaps[3].length === 0);
+  t('6i 重なり: 同じ方の枠が重なる所だけ印を付ける', m.ovlN === 1 && w.byDow[0][0].ovl === true && w.byDow[0][1].ovl === true && !w.byDow[0][2].ovl
+    && JSON.stringify(m.ovl[0]) === JSON.stringify([{ s: 570, e: 600 }]));
+  t('6j 重なり: 別の方が同じ時刻に並ぶだけでは印を付けない', m.ovl[4].length === 0 && !w.byDow[4][0].ovl && !w.byDow[4][1].ovl);
+  const w2 = { observed: [true, true, true, true, true, true, true], byDow: [[{ name: '架空 一郎', s: 480, e: 540 }, { name: '架空一郎 様', s: 540, e: 600 }], [], [], [], [], [], []] };
+  t('6k 重なり: 続いているだけ（終わり＝始まり）は重なりにしない', A.soMonthMarks_(w2, dom).ovlN === 0);
+  const w3 = { observed: [true, true, true, true, true, true, true], byDow: [[{ name: '架空 一郎', s: 480, e: 540 }, { name: '架空 一郎 様', s: 500, e: 560 }], [], [], [], [], [], []] };
+  t('6l 重なり: 敬称の有無だけ違う同じ方も重なりにする', A.soMonthMarks_(w3, dom).ovlN === 1);
+  // 反証レビューの指摘（2026-12-16）: 3枠の重なりは1か所・空白違いの同じ方も重なり・部屋番号の書き方
+  const w4 = { observed: [true, true, true, true, true, true, true], byDow: [[{ name: '架空 一郎', s: 540, e: 660 }, { name: '架空 一郎', s: 540, e: 660 }, { name: '架空 一郎', s: 540, e: 660 }], [], [], [], [], [], []] };
+  const m4 = A.soMonthMarks_(w4, dom);
+  t('6r 重なり: 同じ方の3枠が同じ時刻に重なっても1か所', m4.ovlN === 1 && JSON.stringify(m4.ovl[0]) === JSON.stringify([{ s: 540, e: 660 }]) && w4.byDow[0].every((c) => c.ovl), m4);
+  const w5 = { observed: [true, true, true, true, true, true, true], byDow: [[{ name: '架空 一郎', s: 540, e: 600 }, { name: '架空一郎', s: 570, e: 630 }], [], [], [], [], [], []] };
+  t('6s 重なり: 空白の有無だけ違う同じ方も重なりにする', A.soMonthMarks_(w5, dom).ovlN === 1);
+  const w6 = { observed: [true, true, true, true, true, true, true], byDow: [[{ name: '架空 一郎', s: 540, e: 600 }, { name: '架空 一郎', s: 570, e: 630 }, { name: '見本 花子', s: 540, e: 600 }, { name: '見本 花子', s: 580, e: 620 }], [], [], [], [], [], []] };
+  t('6t 重なり: 別の方の重なりは別に数え、名前を残さない', A.soMonthMarks_(w6, dom).ovlN === 2 && !/架空|見本/.test(JSON.stringify(A.soMonthMarks_(w6, dom).ovl)));
+  t('6u 部屋番号の書き方（201室・【201】）も外す', A.soInitial_('201室 架空') === '架' && A.soInitial_('【201】架空') === '架' && A.soInitial_('(305) 見本') === '見');
+  const ib = cut(SO, 'function soMonthBuild_(') || '';
+  t('6m 紙の氏名は頭の1文字だけ（名簿の表記の関数を使わない）', ib.indexOf('soInitial_(c.name)') >= 0 && ib.indexOf('ovNameLabeler_') < 0
+    && (ib.match(/c\.name/g) || []).length === (ib.match(/soInitial_\(c\.name\)/g) || []).length);
+  t('6n 紙は居室・部屋の番号を読まない', !/\broom|居室を|roomNo/i.test(ib.replace('氏名は頭の1文字（居室は出さない）', '')));
+  t('6o 週の見出しに事業所ごとの枠の数と重なりの数を出す', /soZoneLine_\(w\.byDow, soZoneName_, soZoneOrder_\(\)\)/.test(ib) && ib.indexOf("'・重なり '") >= 0);
+  t('6p 空きは破線と「空き」の字・重なりは「重」の字と太枠（色だけに頼らない）', ib.indexOf("gp.textContent = '空き'") >= 0 && ib.indexOf("(c.ovl ? '重 ' : '')") >= 0
+    && /\.so-month \.sm-gap \{[^}]*dashed/.test(SO) && /\.so-month \.sm-card\.sm-ovl \{[^}]*2px solid/.test(SO));
+  t('6q 紙に凡例を刷る', ib.indexOf('氏名は頭の1文字（居室は出さない）') >= 0);
 }
 
 console.log('ok ' + ok + ' / ng ' + ng);
