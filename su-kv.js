@@ -84,12 +84,14 @@
   function kvRouted(key) { return !!kvFlagOf(key) && routed(key); }
 
   // ── ログイン（supabase-js と su-auth.js は使う時にだけ読み込む）──
+  /* 部品が読めない・読み終わらない時の失敗。「通信失敗」の種類（why）で、部品の中の例外（throw）と分けるための印を付ける */
+  function loadErr() { var e = new Error('load'); e.suKvLoad = true; return e; }
   function loadScript(src) {
     return new Promise(function (ok, ng) {
       var s = document.createElement('script');
       s.src = src; s.async = true;
       s.onload = function () { ok(); };
-      s.onerror = function () { ng(new Error('load')); };
+      s.onerror = function () { ng(loadErr()); };
       document.head.appendChild(s);
     });
   }
@@ -103,7 +105,7 @@
   function waitFor(test, ms) {
     return new Promise(function (ok, ng) {
       var t0 = Date.now();
-      (function poll() { if (test()) ok(); else if (Date.now() - t0 > ms) ng(new Error('load')); else setTimeout(poll, 100); })();
+      (function poll() { if (test()) ok(); else if (Date.now() - t0 > ms) ng(loadErr()); else setTimeout(poll, 100); })();
     });
   }
   function ensureAuth() {
@@ -357,7 +359,28 @@
   function fail(r) {
     var m = String((r && r.error && (r.error.code || r.error.message)) || '');
     if (m === '42501' || /not allowed/i.test(m)) return { ok: false, error: 'forbidden' };
-    return { ok: false, error: '通信失敗' };
+    var msg = String((r && r.error && r.error.message) || '');
+    var k = failKind('rpc', r);
+    if (/fetch|network|load failed/i.test(msg)) k.why = 'net';
+    else if (k.status === 401 || /^PGRST30[0-9]$/.test(k.code || '')) k.why = 'jwt';
+    return k;
+  }
+  /* 「通信失敗」の中の種類（2026-12-17 本人指示「報告を見分けられるようにする」）。error の文字は今までどおり '通信失敗' のまま
+   * （読む側の判定は変わらない）。足すのは次の決まった値だけで、文の中身は入れない:
+   *   why    … auth＝ログインの確かめが終わらない／net＝通信の失敗（1回やり直した後も）／jwt＝ログインの証明の断り（401・PGRST30x）
+   *            ／rpc＝そのほかのデータベースの失敗／empty＝応答の中身が空
+   *            ／load＝ログインの部品（supabase-js・su-auth.js）が読めない・8秒で読み終わらない／throw＝そのほかの例外
+   *   code   … データベースの符号（SQLSTATE の5文字か PGRST と3桁）。形の違う値は入れない
+   *   status … HTTP の番号（100〜599 の整数）。無ければ入れない */
+  function failKind(why, r) {
+    var o = { ok: false, error: '通信失敗', why: why };
+    try {
+      var c = String((r && r.error && r.error.code) == null ? '' : r.error.code);
+      if (/^(?:[0-9A-Z]{5}|PGRST[0-9]{3})$/.test(c)) o.code = c;
+      var st = Number(r && r.status);
+      if (st >= 100 && st <= 599 && Math.floor(st) === st) o.status = st;
+    } catch (e) { /* 取り出せない値は入れない */ }
+    return o;
   }
 
   /** この通信を SUKv が受け持つか（同期で答える）。キーが候補に入っている時だけ真＝それ以外は今までどおり */
@@ -553,11 +576,11 @@
           showLoginBanner();
           return { ok: false, error: 'login' };
         }
-        return { ok: false, error: '通信失敗' };
+        return failKind('auth');
       }
       var writer = st.role === 'office' || st.role === 'admin';
       var keys = Array.isArray(payload.keys) ? payload.keys.filter(isShiftKey) : null;
-      var pass = function (r) { return r.error ? fail(r) : (r.data || { ok: false, error: '通信失敗' }); };
+      var pass = function (r) { return r.error ? fail(r) : (r.data || failKind('empty', r)); };
       switch (payload.action) {
         case 'pull':
           return rpc('shift_pull', { p_keys: keys && keys.length ? keys : null }).then(pass);
@@ -592,7 +615,7 @@
         default:
           return rawGas(payload);
       }
-    }).catch(function () { return { ok: false, error: '通信失敗' }; });
+    }).catch(function (e) { return failKind(e && e.suKvLoad === true ? 'load' : 'throw'); });
   }
 
   /* ── 勤務表の「最終更新：誰・いつ」（care-backend 0029・2026-10-27 本人指示・代表者の決定）──
