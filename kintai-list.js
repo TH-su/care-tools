@@ -29,9 +29,16 @@
   /* シフト表の1日の升: 予定の時刻（複数は「・」でつなぐ）・有休・所定休日。hm は時刻の文字にする関数 */
   function shiftCell(day, hm) {
     var bl = day && Array.isArray(day.blocks) ? day.blocks.filter(function (b) { return b && b.schedStart != null; }) : [];
-    if (bl.length) return { kind: 'work', text: bl.map(function (b) { return hm(b.schedStart) + '-' + hm(b.schedEnd); }).join('・'), min: bl.reduce(function (a, b) { return a + (Number(b.schedWork) || 0); }, 0) };
+    if (bl.length) { var ps = bl.map(function (b) { return hm(b.schedStart) + '-' + hm(b.schedEnd); }); return { kind: 'work', text: ps.join('・'), parts: ps, min: bl.reduce(function (a, b) { return a + (Number(b.schedWork) || 0); }, 0) }; }
     if (day && day.paidMin) return { kind: 'paid', text: '有休', min: 0 };
     return { kind: 'off', text: '所定休日', min: 0 };
+  }
+
+  /* 升の中身: 予定が2つ以上の日は1つずつ上下の段に分け、升の幅を1区分の幅に収める（行の高さは変えない・本人指示 2026-12-16）。
+     つなぎの「・」は画面では隠し、文字（CSV・読み上げの無い写し）には残す */
+  function cellText(sc, e) {
+    if (!sc.parts || sc.parts.length < 2) return e(sc.text);
+    return sc.parts.map(function (x) { return '<span class="kl-p">' + e(x) + '</span>'; }).join('<span class="kl-dot">・</span>');
   }
 
   function syncTabs(cur) {
@@ -95,7 +102,7 @@
         var sc = shiftCell(by[x], c.hm);
         if (sc.kind === 'work') { tot += sc.min; wdN++; } else if (sc.kind === 'paid') paid++; else offN++;
         /* 升を押すと勤怠の「出勤予定を直す・入れる」の窓（手直しの記録・0111）をその人・その日で開く（2026-11-28） */
-        return '<td class="kl-s ' + sc.kind + '"><button type="button" class="kl-sb" data-act="sched-cell" data-sid="' + e(p.staff.staff_id) + '" data-date="' + e(x) + '" aria-label="' + e(c.dispName(p.staff) + ' さんの ' + (+x.slice(5, 7)) + '月' + (+x.slice(8)) + '日の予定を直す') + '">' + e(sc.text) + '</button></td>';
+        return '<td class="kl-s ' + sc.kind + '"><button type="button" class="kl-sb" data-act="sched-cell" data-sid="' + e(p.staff.staff_id) + '" data-date="' + e(x) + '" aria-label="' + e(c.dispName(p.staff) + ' さんの ' + (+x.slice(5, 7)) + '月' + (+x.slice(8)) + '日の予定を直す') + '">' + cellText(sc, e) + '</button></td>';
       }).join('');
       var lv = c.leaveRemain(p.staff);
       return '<tr><th class="nm kl-sticky" scope="row"><button type="button" class="kl-nm" data-act="person" data-sid="' + e(p.staff.staff_id) + '">' + e(c.dispName(p.staff)) + '</button><span class="kl-code">' + e(p.staff.emp_code || '') + '</span></th>' +

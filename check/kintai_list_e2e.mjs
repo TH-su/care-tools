@@ -20,10 +20,11 @@ let pass = 0, fail = 0;
 const t = (n, c, e) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (e !== undefined ? '  → ' + JSON.stringify(e).slice(0, 500) : '')); } };
 const YM = '2025-12';
 
-async function open(browser, base, tabName, opt) {
+async function open(browser, base, tabName, opt, extra) {
   const ctx = await browser.newContext(Object.assign({ viewport: { width: 1280, height: 900 }, locale: 'ja-JP', timezoneId: 'Asia/Tokyo' }, opt || {}));
   await ctx.addInitScript((s) => { try { if (sessionStorage.getItem('__e2e_init')) return; sessionStorage.setItem('__e2e_init', '1'); for (const k in s) localStorage.setItem(k, s[k]); } catch (e) { /* 既定 */ } }, Object.assign({}, FX.storage, { kintai_tab: tabName, kintai_ym: YM }));
   for (const r of FX.routes) await ctx.route(r.match, r.handle);
+  if (extra) await ctx.route(extra.match, extra.handle);   /* 後に足した方が先に当たる */
   const page = await ctx.newPage();
   await page.clock.setFixedTime(FIXED_TIME);
   const errs = [];
@@ -77,7 +78,20 @@ try {
   }
   console.log('\n— 2. シフト表 —');
   {
-    const { ctx, page, errs } = await open(browser, server.url, 'shift');
+    /* 架空の2区分の日（見本 二美の最初の平日を 7:00-9:00 と 17:00-21:00 に分ける・本人指示 2026-12-16） */
+    const split = { match: (u) => /\/rest\/v1\/rpc\/kintai_month_get/.test(String(u)), handle: async (route) => {
+      const req = route.request();
+      if (req.method() === 'OPTIONS') return route.fallback();
+      let p = {}; try { p = JSON.parse(req.postData() || '{}'); } catch (e) { p = {}; }
+      const m = FX.monthOf(p.p_ym);
+      const i = (m.schedule || []).findIndex((x) => x.staff_id === 'sK02' && x.kind === 'work');
+      if (i >= 0) {
+        const a = m.schedule[i], at = (hm) => a.start_at.replace(/T\d{2}:\d{2}/, 'T' + hm);
+        m.schedule.splice(i, 1, Object.assign({}, a, { start_at: at('07:00'), end_at: at('09:00'), break_min: 0 }), Object.assign({}, a, { seq: 2, start_at: at('17:00'), end_at: at('21:00'), break_min: 0 }));
+      }
+      return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(m) });
+    } };
+    const { ctx, page, errs } = await open(browser, server.url, 'shift', null, split);
     await page.waitForSelector('#g-main table.kl-shift tbody tr', { timeout: 20000 });
     const heads = await page.$$eval('#g-main table.kl-shift thead tr:first-child th', (ths) => ths.map((x) => x.textContent.trim()));
     t('先頭の列: 氏名・出勤時間・出勤日数・休日日数・有休残数・有休取得数・部門・雇用形態', heads.slice(0, 8).join() === '氏名,出勤時間,出勤日数,休日日数,有休残数,有休取得数,部門,雇用形態', heads.slice(0, 8));
@@ -87,6 +101,23 @@ try {
     const cells = await page.$$eval('#g-main table.kl-shift tbody td.kl-s', (tds) => tds.map((x) => x.textContent));
     t('升は予定の時刻（HH:MM-HH:MM）か「所定休日」か「有休」', cells.length > 0 && cells.every((x) => /^(\d{1,2}:\d{2}-\d{1,2}:\d{2})(・\d{1,2}:\d{2}-\d{1,2}:\d{2})*$|^所定休日$|^有休$/.test(x)), cells.slice(0, 5));
     t('予定の時刻の升がある', cells.some((x) => /:/.test(x)));
+    /* 予定が2つの日は上下2段・行の高さは変えない・升の幅は1区分の幅に収まる（本人指示 2026-12-16） */
+    const two = await page.$$eval('#g-main table.kl-shift tbody td.kl-s', (tds) => {
+      const r = [];
+      for (const td of tds) {
+        const ps = td.querySelectorAll('.kl-p'); if (ps.length < 2) continue;
+        const a = ps[0].getBoundingClientRect(), b = ps[1].getBoundingClientRect(), tr = td.closest('tr');
+        const one = Array.from(tr.querySelectorAll('td.kl-s')).filter((x) => !x.querySelector('.kl-p'));
+        const rowH = Math.max.apply(null, Array.from(tr.querySelectorAll('th,td')).map((x) => x.scrollHeight));
+        r.push({ below: b.top >= a.bottom - 1, sameLeft: Math.abs(a.left - b.left) < 1, fit: td.scrollWidth <= td.clientWidth + 1, oneLine: Math.max(a.width, b.width) < td.clientWidth, btnH: td.querySelector('button').scrollHeight, rowH: tr.getBoundingClientRect().height, maxCell: rowH, dotHidden: getComputedStyle(td.querySelector('.kl-dot')).display === 'none', txt: td.textContent });
+      }
+      return r;
+    });
+    t('予定が2つの日の升は2段（2つ目が1つ目の下・左がそろう・「・」は画面に出さない）', two.length > 0 && two.every((x) => x.below && x.sameLeft && x.dotHidden), two.slice(0, 3));
+    t('2段の升は押す所の高さ 36px のまま（行の高さを押し上げない）', two.length > 0 && two.every((x) => x.btnH <= 36), two.slice(0, 3));
+    const rowHs = await page.$$eval('#g-main table.kl-shift tbody tr', (trs) => trs.map((tr) => Math.round(tr.getBoundingClientRect().height)));
+    t('2段の升のある行も、ほかの行と同じ高さ', rowHs.length > 1 && rowHs.every((h) => h === rowHs[0]), rowHs);
+    t('2段の升の文字は升の中に収まる（はみ出さない）・文字には「・」が残る（CSV と同じ）', two.length > 0 && two.every((x) => x.fit && x.oneLine && /・/.test(x.txt)), two.slice(0, 3));
     await page.screenshot({ path: path.join(OUT, 'shift_pc.png'), fullPage: false });
     /* 升を押すと出勤予定を直す窓がその人・その日で開く（2026-11-28） */
     const b0 = page.locator('#g-main table.kl-shift tbody td.kl-s button[data-act="sched-cell"]').nth(2);
