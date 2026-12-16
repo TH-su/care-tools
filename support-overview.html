@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme="keep-hdr">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-B/mqDdiJLuR8Xkg0589zTRKTcLe4l3EucDrJdqf7aKU=' 'sha256-VB2NRwqDGUpe82CCpVfuaie+LSRpnANXHwmeZymueZI=' 'sha256-+SSEVGaC9xVrxiEeFDMF0Y19dW2NoAG+A09YMBd5ZSM=' 'sha256-C7A3PDprxDwBRyYpYRrHRIBEKuMQB6N+1mjAF3XlyWA=' 'sha256-RIiBsZ9t0lHPhrcsAQnVLvIBrji+7GWcKavlVHZImws='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-B/mqDdiJLuR8Xkg0589zTRKTcLe4l3EucDrJdqf7aKU=' 'sha256-VB2NRwqDGUpe82CCpVfuaie+LSRpnANXHwmeZymueZI=' 'sha256-+SSEVGaC9xVrxiEeFDMF0Y19dW2NoAG+A09YMBd5ZSM=' 'sha256-jZkoe+sFuzvdoNQ/il/S9kQcj5vciEa0EfGMp2rlHWI=' 'sha256-RIiBsZ9t0lHPhrcsAQnVLvIBrji+7GWcKavlVHZImws='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -354,7 +354,8 @@ body {
   .so-month .sm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; }
   .so-month .sm-week { border: 1px solid #000; break-inside: avoid; }
   .so-month .sm-wh { display: flex; justify-content: space-between; gap: 2mm; font-size: 10pt; font-weight: 700; padding: 0.8mm 2mm; border-bottom: 1px solid #000; }
-  .so-month .sm-wh .sm-wn { font-weight: 400; }
+  .so-month .sm-wh .sm-wn { font-weight: 400; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* 事業所の名前が長くても1行で止め、紙を2枚目へ送らない（2026-12-16） */
+  .so-month .sm-wh > span:first-child { flex: none; }
   .so-month .sm-heads, .so-month .sm-body { display: grid; grid-template-columns: 9mm repeat(7, 1fr); }
   .so-month .sm-heads > div { font-size: 8pt; text-align: center; padding: 0.4mm 0; border-left: 1px solid #999; border-bottom: 1px solid #999; }
   .so-month .sm-heads > div:first-child { border-left: 0; }
@@ -371,6 +372,8 @@ body {
   .so-month .sm-card.k-mix  { background: var(--c-mix);  border-color: var(--c-mix-b); }
   .so-month .sm-card.k-sogo { background: var(--c-sogo); border-color: var(--c-sogo-b); }
   .so-month .sm-card.k-oth  { background: var(--c-oth);  border-color: var(--c-oth-b); }
+  .so-month .sm-gap { position: absolute; left: 0.5mm; right: 0.5mm; border: 1px dashed #666; border-radius: 0.8mm; font-size: 6.5pt; color: #333; text-align: center; overflow: hidden; }
+  .so-month .sm-card.sm-ovl { border: 2px solid #000; font-weight: 700; }   /* 重なり: 太枠と「重」の字（色だけに頼らない・2026-12-16） */
 }
 </style>
 <!-- 左右比較の盤面（?view=compare）の見た目。統合の前の左右比較（overview-compare.html）の指定をそのまま写した。
@@ -1575,6 +1578,45 @@ function soMonthModel_(raw, view, W) {
   }
   return out;
 }
+/* 4週の紙の氏名は頭の1文字だけ（端末の用途にかかわらず・居室は出さない・本人指示 2026-12-16）。
+   敬称・かっこ書きを外し、頭や後ろに付いた部屋の番号（数字・「号室」）も外してから1文字を取る。氏名の文字は保持しない */
+function soInitial_(name) {
+  const b = ovBareName_(name).replace(/^[【\[［(（]?[0-9０-９]+[\-－‐]?[0-9０-９]*(号室|号|室)?[】\]］)）]?[\s　]*/, '').replace(/[\s　]*[0-9０-９]+(号室|号|室)?$/, '').trim();
+  return b ? Array.from(b)[0] : '';
+}
+/* 4週の紙の週ごとの印（2026-12-16・重なりの読み方は仮置き）:
+   空き … その週・その曜日に支援の無い時間が GAP_MIN 分以上続く所（重ねた盤面と同じ computeGaps・データの無い曜日は空きにしない）
+   重なり … 同じ方の枠が同じ曜日に時刻が重なっている所（組み直しの漏れの見張り）。重なった枠に印 ovl を付ける */
+function soMonthMarks_(w, dom) {
+  const cov = [{}, {}, {}, {}, {}, {}, {}], obs = [];
+  const ovl = [[], [], [], [], [], [], []];
+  let ovlN = 0;
+  for (let d = 0; d < 7; d++) {
+    obs.push(w.observed[d] ? new Set([0]) : new Set());
+    const arr = w.byDow[d] || [];
+    for (const c of arr) {
+      for (let bb = Math.floor(c.s / SLOT); bb < Math.ceil(c.e / SLOT); bb++) cov[d][bb * SLOT] = new Set([0]);
+    }
+    const key = (n) => ovBareName_(n).replace(/[\s　]+/g, '');   // 空白の有無だけ違う同じ方は1人（ovNameLabeler_ と同じ）
+    const segs = [];
+    for (let i = 0; i < arr.length; i++) for (let j = i + 1; j < arr.length; j++) {
+      const a = arr[i], b = arr[j];
+      if (key(a.name) !== key(b.name) || !(a.s < b.e && b.s < a.e)) continue;
+      a.ovl = true; b.ovl = true;
+      segs.push({ k: key(a.name), s: Math.max(a.s, b.s), e: Math.min(a.e, b.e) });
+    }
+    /* 数えるのは組ではなく、同じ方のつながった重なりの塊（3枠が同じ時刻に重なっても1か所） */
+    segs.sort((x, y) => (x.k < y.k ? -1 : x.k > y.k ? 1 : x.s - y.s));
+    for (const g of segs) {
+      const last = ovl[d].length ? ovl[d][ovl[d].length - 1] : null;
+      if (last && last.k === g.k && g.s <= last.e) { if (g.e > last.e) last.e = g.e; continue; }
+      ovl[d].push({ k: g.k, s: g.s, e: g.e });
+    }
+    ovlN += ovl[d].length;
+    for (const g of ovl[d]) delete g.k;   // 名前の鍵は残さない
+  }
+  return { gaps: computeGaps(cov, obs, dom), ovl: ovl, ovlN: ovlN };
+}
 function soMd_(key) { const p = String(key || '').split('-'); return p.length === 3 ? (parseInt(p[1], 10) + '/' + parseInt(p[2], 10)) : ''; }
 function soMonthBuild_() {
   const host = $('soMonth');
@@ -1582,9 +1624,8 @@ function soMonthBuild_() {
   const W = Math.min(4, Array.isArray(RAW.weeks) ? RAW.weeks.length : 0);
   if (!W) return false;
   const weeks = soMonthModel_(RAW, VIEW, W);
-  const all = [[], [], [], [], [], [], []], names = [];
-  for (const w of weeks) for (let d = 0; d < 7; d++) for (const c of w.byDow[d]) { all[d].push(c); names.push(c.name); }
-  const lab = ovNameLabeler_(names, (MASKS && MASKS.cuts) || {});
+  const all = [[], [], [], [], [], [], []];
+  for (const w of weeks) for (let d = 0; d < 7; d++) for (const c of w.byDow[d]) all[d].push(c);
   const dom = computeDomain(all);
   const span = dom.hi - dom.lo, hours = span / 60;
   const pct = (m) => ((m - dom.lo) / span * 100);
@@ -1598,7 +1639,11 @@ function soMonthBuild_() {
   tt.className = 'sm-tt';
   tt.textContent = '全支援 週間俯瞰 ' + W + '週（' + viewLabel + '・' + soMd_(first) + '〜' + soMd_(last) + '・週ごとの実配置）';
   ttl.appendChild(tt);
-  if (zoneLine) { const zl = document.createElement('span'); zl.className = 'sm-zl'; zl.textContent = zoneLine; ttl.appendChild(zl); }
+  if (zoneLine) { const zl = document.createElement('span'); zl.className = 'sm-zl'; zl.textContent = '4週の合計：' + zoneLine; ttl.appendChild(zl); }
+  const lg = document.createElement('span');
+  lg.className = 'sm-zl sm-lg';
+  lg.textContent = '氏名は頭の1文字（居室は出さない）／破線の「空き」＝30分ごとに見て支援の無い時間が1時間以上続く所／「重」と太枠＝同じ方の枠が同じ時刻に重なっている';
+  ttl.appendChild(lg);
   const hd = document.createElement('span');
   hd.className = 'su-print-head su-print-head-abs';
   hd.setAttribute('data-su-print-head', 'name date');
@@ -1610,19 +1655,26 @@ function soMonthBuild_() {
     const sec = document.createElement('section');
     sec.className = 'sm-week';
     let n = 0; for (const a of w.byDow) n += a.length;
+    const mk = soMonthMarks_(w, dom);
+    const wz = soZoneLine_(w.byDow, soZoneName_, soZoneOrder_());   // その週の事業所ごとの枠の数
     const wh = document.createElement('div');
     wh.className = 'sm-wh';
     const wl = document.createElement('span');
     wl.textContent = soMd_(w.days[0]) + '（月）〜' + soMd_(w.days[6]) + '（日）' + (w.wi === 0 ? '　今週（途中まで）' : '');
     const wn = document.createElement('span');
     wn.className = 'sm-wn';
-    wn.textContent = n + '枠';
+    wn.textContent = n + '枠' + (wz ? '（' + wz + '）' : '') + (mk.ovlN ? '・重なり ' + mk.ovlN + 'か所' : '');
     wh.appendChild(wl); wh.appendChild(wn);
     sec.appendChild(wh);
     const heads = document.createElement('div');
     heads.className = 'sm-heads';
     heads.appendChild(document.createElement('div'));
-    for (let d = 0; d < 7; d++) { const h = document.createElement('div'); h.textContent = soMd_(w.days[d]) + ' ' + DAYS_JA[d]; heads.appendChild(h); }
+    for (let d = 0; d < 7; d++) {
+      const h = document.createElement('div');
+      const dn = w.byDow[d].length;
+      h.textContent = soMd_(w.days[d]) + ' ' + DAYS_JA[d] + ' ' + (!w.observed[d] ? '—' : dn ? dn + '枠' : '空き');
+      heads.appendChild(h);
+    }
     sec.appendChild(heads);
     const body = document.createElement('div');
     body.className = 'sm-body';
@@ -1647,16 +1699,24 @@ function soMonthBuild_() {
         nd.textContent = 'データなし';
         lane.appendChild(nd);
       }
+      for (const g of mk.gaps[d]) {   // 空き（カードの下に破線で・文字でも示す）
+        const gp = document.createElement('div');
+        gp.className = 'sm-gap';
+        gp.style.top = pct(g.s) + '%';
+        gp.style.height = (pct(g.e) - pct(g.s)) + '%';
+        gp.textContent = '空き';
+        lane.appendChild(gp);
+      }
       const evs = assignLayout(w.byDow[d].map(c => Object.assign({}, c)));
       for (const c of evs) {
         const card = document.createElement('div');
-        card.className = 'sm-card k-' + c.cls;
+        card.className = 'sm-card k-' + c.cls + (c.ovl ? ' sm-ovl' : '');
         const wPct = 100 / c._ncols;
         card.style.top = pct(c.s) + '%';
         card.style.height = Math.max(pct(c.e) - pct(c.s), 2) + '%';
         card.style.left = (c._col * wPct) + '%';
         card.style.width = wPct + '%';
-        card.textContent = lab(c.name) + ' ';
+        card.textContent = (c.ovl ? '重 ' : '') + soInitial_(c.name) + ' ';
         const cc = document.createElement('span');
         cc.textContent = codeLabel(c.code);   // 略称は文字として入れる（試験 sogo_label_test の決まり）
         card.appendChild(cc);
