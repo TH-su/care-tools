@@ -2,7 +2,7 @@
 <html lang="ja" data-ds="ops" data-su-theme="keep-hdr">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+fTgaoEsBnP79Pu1f5ZBFhmNRgkP9OFInwP4WtEMA6w=' 'sha256-ZVf4nBDlCIxlNaf8Oq6zTZBHSXlZ8ABXQJesCJrk5nM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+fTgaoEsBnP79Pu1f5ZBFhmNRgkP9OFInwP4WtEMA6w=' 'sha256-CS9RFBskaqwmNfJM3jtSU1O8ErasKrW7F+24dpNPmP4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -22,7 +22,7 @@
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-15">
 <link rel="preload" as="script" href="training-plan-form.js?v=2026-09-24">
 <link rel="preload" as="script" href="tp-ai-diff-calc.js?v=2026-12-07">
-<link rel="preload" as="script" href="tp-kasan-calc.js?v=2026-12-14">
+<link rel="preload" as="script" href="tp-kasan-calc.js?v=2026-12-16">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
@@ -205,6 +205,20 @@ textarea{resize:vertical;min-height:5.5rem}
 .kz-legend b{color:var(--c-ink);margin-right:var(--sp-1)}
 .kz-req{padding:var(--sp-2) 0;border-bottom:1px solid var(--c-border);font-size:var(--fs-xs);line-height:var(--lh-base)}
 .kz-req:last-child{border-bottom:none}
+/* 担当の札・期限の候補・戻せた実績（2026-12-16）。色だけに頼らず文字でも段を書く */
+.tp-due h3{margin:0 0 var(--sp-2);font-size:var(--fs-base)}
+.due-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);padding:var(--sp-2) 0;border-bottom:1px solid var(--c-border);line-height:var(--lh-base)}
+.due-row:last-child{border-bottom:none}
+.due-tag{display:inline-flex;align-items:center;min-height:28px;padding:0 var(--sp-2);border-radius:var(--r-sm);font-weight:var(--fw-bold);border:1px solid currentColor}
+.due-tag.over{color:var(--c-danger);background:var(--c-danger-bg)}
+.due-tag.d3{color:var(--c-danger)}
+.due-tag.d14{color:var(--c-warn)}
+.due-tag.none{color:var(--c-ink2)}
+.due-nm{min-height:44px}
+.kzlog{width:100%;min-width:40rem;border-collapse:collapse;font-size:var(--fs-sm)}
+.kzlog th,.kzlog td{padding:var(--sp-2);border-bottom:1px solid var(--c-border);text-align:right;vertical-align:top}
+.kzlog th:first-child,.kzlog td:first-child{text-align:left}
+#kzLogBox{overflow-x:auto}
 .kz-req a{display:inline-flex;align-items:center;min-height:44px;word-break:break-all}
 @media (max-width:820px){
   .kzrow{grid-template-columns:1fr;row-gap:var(--sp-1)}
@@ -463,6 +477,8 @@ body.blocked .sui-band{display:none}
 <!-- ══════════ 一覧 ══════════ -->
 <section id="scr-list" class="scr on" aria-label="計画書の一覧">
   <div id="listBanners"></div>
+  <!-- 担当の札（評価の日と説明・同意の期限の14日前・3日前・2026-12-16 本人指示・画面だけ） -->
+  <div id="tpDueBand" class="cd tp-due" role="status" hidden></div>
   <div class="cd">
     <div class="stack">
       <div>
@@ -921,6 +937,27 @@ body.blocked .sui-band{display:none}
     <div id="kzBox"></div>
     <p class="muted" id="kzLossNote" hidden>算定できない見込みの単位・金額は、週間計画の「事業所情報」（単位単価・個別機能訓練加算の単位・処遇改善の率）と通所の曜日から数えた参考値です（10割・円未満切り捨て）。今月は月末まで今の記録のままと見なした見込みです。祝日・休み・入院の日と、区分支給限度額を超えた分は引いていません。記録待ち（△）と、要支援・事業対象者・自立の方は数えません。請求根拠ではありません。</p>
   </div>
+  <!-- 評価の日と説明・同意の期限の候補（担当ごと・予定の一覧の CSV・2026-12-16 本人指示）。CSV には氏名・番号・職員名を入れない -->
+  <div class="cd">
+    <h3 style="margin:0 0 var(--sp-2)">評価と同意の期限（担当ごと）</h3>
+    <div class="stack">
+      <div>
+        <label for="dueTr">担当</label>
+        <select id="dueTr"></select>
+      </div>
+      <button id="btnDueCsv" class="btn" type="button">この担当の予定を CSV で書き出す</button>
+    </div>
+    <p class="muted" style="margin-top:var(--sp-2)" id="dueSummary" role="status" aria-live="polite"></p>
+    <div id="dueBox"></div>
+    <p class="muted">CSV は Google カレンダーの「設定 → インポート」で担当の方のカレンダーへ取り込めます。中身は日付と人数だけで、氏名は入りません（この画面で確かめてください）。評価の日は次回の期限（今の期の居宅訪問日が入っていない時は作成日）、説明と同意の期限は作成日から14日目（今の期に説明日か家族の署名が無い時）か、評価の日に次の計画を作った時の14日目です。どちらも月をまたぐ時はその月の末日までです（説明日がその月に入っていないと、その月が×になるため）。</p>
+  </div>
+  <!-- ×から○へ戻せた実績（月ごと・2026-12-16 本人指示）。人数と金額だけ・締めた値は書き換えない -->
+  <div class="cd">
+    <h3 style="margin:0 0 var(--sp-2)">×から○へ戻せた実績（月ごと）</h3>
+    <div id="kzLogBanners"></div>
+    <div id="kzLogBox"></div>
+    <p class="muted">月が替わって最初に事務所PCでこの画面を開いた時（記録待ちの方がいる月は、○か×に決まってから）に、前の月に×だった方の人数と算定できなかった見込みの額を残し、その次の月が終わった後に、そのうち翌月に3つの要件（作成・評価と見直し・説明と同意）が全部○に戻った方の人数と、その方が翌月に算定できた見込みの額を足します。残した値は後から記録を直しても変えません。額は週間計画の事業所情報と今の通所の曜日から数えた参考値です（10割・円未満切り捨て・祝日・休み・入院は引いていません）。要支援・事業対象者・自立の方は数えません。</p>
+  </div>
   <div class="cd">
     <h3 style="margin:0 0 var(--sp-2)">要件と出典</h3>
     <div id="kzReqs"></div>
@@ -1093,7 +1130,7 @@ body.blocked .sui-band{display:none}
 <!-- AIの案を前回との違いで出し、職員が1件ずつ採る・採らないを決めるための純関数（2026-12-07 本人指示） -->
 <script src="tp-ai-diff-calc.js?v=2026-12-07"></script>
 <!-- 加算の要件（月ごとの○×）の判定の純関数。要件の中身と出典は施設情報の trainingKasan から読む（2026-12-12 本人指示） -->
-<script src="tp-kasan-calc.js?v=2026-12-14"></script>
+<script src="tp-kasan-calc.js?v=2026-12-16"></script>
 <script>
 /* ═══════════════════════════════════════════════════════════════
    TP_PURE_MODULE — 純関数だけの層（DOM・通信・localStorage に触れない）
@@ -2287,7 +2324,7 @@ function isFieldDevice() {
 
 /* ── 画面状態（UIだけ・ホワイトリスト復元）── */
 var LS = { scr: 'tp_scr', sort: 'tp_listSort', filter: 'tp_listFilter', view: 'tp_editView', zoom: 'tp_previewZoom', staff: 'tp_staff',
-           cmpOffset: 'tp_cmpOffset', aiModel: 'tp_ai_model', aiOn: 'tp_ai_enabled', printKind: 'tp_printKind', kasanYm: 'tp_kasanYm' };
+           cmpOffset: 'tp_cmpOffset', aiModel: 'tp_ai_model', aiOn: 'tp_ai_enabled', printKind: 'tp_printKind', kasanYm: 'tp_kasanYm', dueTr: 'tp_dueTr' };
 var SCREENS = ['scr-list', 'scr-edit', 'scr-print', 'scr-settings', 'scr-kasan'];
 var SORTS = ['due', 'name', 'state'];
 var FILTERS = ['day', 'all', 'aidraft'];
@@ -2798,9 +2835,20 @@ function indexRowOf(doc) {
     /* 加算の要件の判定に使う期ごとの日付だけの要約（作成日・次回の期限・居宅訪問日・説明日・署名の受け取り・2026-12-12）。部品が無い時は書かない（「作り直し待ち」になる） */
     /* 見直しの期限は手で上書きした次回期限ではなく、作成日から施設の数え方（設定の期限の数え方）で数える（上書きで3か月を超えても○にしない・2026-12-12 反証レビュー） */
     kp: window.TPKasan ? TPKasan.kpOf(plans, function (p) { return TP.nextDueOf(p.planDate, st.dueRule); }) : undefined,
+    /* 担当の機能訓練指導員の職員id（最新の期のプログラム立案者、無ければ計画作成者を職員の一覧の名前で引く・氏名は入れない・分からなければ ''・2026-12-16 本人指示・仮置き） */
+    tr: trOfPlan(latest, st),
     /* 通知を止める指定（理由と指定日だけ。ひとこと・誰がは各人の計画データにだけ残す）。無ければ null */
     stop: (function (st) { return st ? { reason: st.reason, from: st.from } : null; })(TP.normalizeStop(doc && doc.stop))
   };
+}
+function trOfPlan(p, st) {
+  if (!p) return '';
+  var names = [s_(p.programPlanner), s_(p.planner)];
+  for (var k = 0; k < names.length; k++) {
+    if (!names[k]) continue;
+    for (var i = 0; i < st.staff.length; i++) if (s_(st.staff[i].name) === names[k]) return s_(st.staff[i].id);
+  }
+  return '';
 }
 /* 状態が draft_ai の期の数（一覧の「AI下書き」バッジ・絞込用） */
 function aiDraftCountOf(plans) {
@@ -2910,7 +2958,8 @@ function idxRowBroken(r) {
    読めなくても「未更新」に数えない（メニューの期限の札を止めない）。その方は加算の画面で「作り直し待ち」のまま */
 var KP_HEAL_MAX = 40;
 function idxKpMissing(r) {
-  return !!(window.TPKasan && isObj(r) && (Number(r.count) || 0) > 0 && !TPKasan.kpOk(r.kp));
+  /* 担当の職員id（tr・2026-12-16）の鍵そのものが無い行も同じ枠で入れ直す（前の版が書いた行。'' は「分からない」と決まった行なので読み直さない） */
+  return !!(window.TPKasan && isObj(r) && (Number(r.count) || 0) > 0 && (!TPKasan.kpOk(r.kp) || typeof r.tr !== 'string'));
 }
 function healIndexOnBoot() {
   if (!tpOn_() || !IDX_OK || !IDX || !IDX.rows) return Promise.resolve(0);
@@ -3055,6 +3104,7 @@ function saveMenuDue() {
     if (!list.length) return;
     var sum = TP.menuDueSummary(list, today);
     if (sum) { kasanToSum(sum, list, today); localStorage.setItem(MENU_DUE_KEY, JSON.stringify(sum)); }
+    kasanCloseMonths(list, today);   /* 月の締め（×から○へ戻せた実績）。期限の件数と同じ守りがそろった時だけ */
   } catch (e) { /* 残せなくても画面は動く */ }
 }
 /* ═══════════ 加算の要件（月ごとの○×・2026-12-12 本人指示）═══════════
@@ -3098,7 +3148,7 @@ function kasanBasePrice() {
 }
 function kasanRows(list) {
   var out = [];
-  for (var i = 0; i < list.length; i++) out.push({ masterId: list[i].masterId, name: list[i].name, kana: list[i].kana, careLevel: s_(list[i].careLevel), kp: kasanKpOf(list[i].masterId), dows: kasanDowsOf(list[i]) });
+  for (var i = 0; i < list.length; i++) out.push({ masterId: list[i].masterId, name: list[i].name, kana: list[i].kana, careLevel: s_(list[i].careLevel), kp: kasanKpOf(list[i].masterId), dows: kasanDowsOf(list[i]), adm: TP.isYmd(list[i].admissionDate) ? list[i].admissionDate : '' });
   return out;
 }
 /* メニューの控えに「今月の×のある人数」（kx）を足す。数えられない時（施設情報を読めていない・要件を1つも確かめていない・作り直し待ちの方がいる）は足さない */
@@ -3121,6 +3171,11 @@ function kasanYm() {
   return lsGet(LS.kasanYm, ch, ch[0] || '');
 }
 function renderKasan() {
+  renderKasanMain();
+  try { renderDue(); } catch (e) { tpNote_('tp-due', e); }
+  try { renderKasanLog(); } catch (e2) { tpNote_('tp-kzlog', e2); }
+}
+function renderKasanMain() {
   var box = $('kzBox'), bn = $('kzBanners'), rq = $('kzReqs'), sumEl = $('kzSummary'), sel = $('kzMonth');
   clear(box); clear(bn); clear(rq); sumEl.textContent = '';
   $('kzLossNote').hidden = true;
@@ -3259,6 +3314,187 @@ function kasanLossEl(L, src, ym, today, reqs, isNow, soonWhy) {
   }
   return d;
 }
+/* ═══════════ 評価の日と説明・同意の期限・担当の札・×から○へ戻せた実績（2026-12-16 本人指示）═══════════
+   期限の数え方は tp-kasan-calc.js（duesOf・stageOf・dueItems・csvOf・closeMonth・finishMonth）。
+   ★氏名は画面にだけ textContent で出す。CSV には日付・種類・人数だけ。実績は人数と金額だけを一覧の情報の設定（settings.kasanLog）に残し、
+     締めの途中だけ×だった方の番号（ids）を持つ（翌月の締めで捨てる）。端末に残すのは選んだ担当（tp_dueTr・職員の一覧にある id だけ） */
+function dueRowsOf(list) {
+  var out = [], rows = kasanRows(list);
+  for (var i = 0; i < rows.length; i++) {
+    var ir = (IDX && IDX.rows) ? IDX.rows[rows[i].masterId] : null;
+    out.push({ masterId: rows[i].masterId, name: rows[i].name, kp: rows[i].kp,
+      nextDue: isObj(ir) ? s_(ir.nextDue) : '', tr: (isObj(ir) && typeof ir.tr === 'string') ? ir.tr : '' });
+  }
+  return out;
+}
+var DUE_WAIT = 0;   /* 作り直し待ちで期限を出せない方の人数（メモリだけ） */
+function dueAll() {
+  if (!window.TPKasan || !IDX_OK) return null;
+  var st = settings(), today = todayYmd();
+  var list = TP.buildAlerts(baseRows(), { today: today, warnDays: st.warnDays, dueRule: st.dueRule, scope: 'day', sort: 'name' });
+  var rows = dueRowsOf(list);
+  DUE_WAIT = TPKasan.dueWait(rows);
+  return TPKasan.dueItems(rows, today);
+}
+function dueWaitText() { return DUE_WAIT ? '一覧の情報が古いため期限を出せない方が ' + DUE_WAIT + '名います（設定の「データの管理」にある「一覧を作り直す」で出ます）。' : ''; }
+var DUE_STAGE_TEXT = { over: '過ぎています', d3: 'あと3日以内', d14: 'あと14日以内' };
+function dueTagText(it) {
+  if (it.stage === 'over') return '⚠ 過ぎています（' + Math.abs(it.days) + '日）';
+  if (it.stage === 'd3') return '▲▲ ' + (it.days === 0 ? '今日まで' : 'あと' + it.days + '日');
+  if (it.stage === 'd14') return '▲ あと' + it.days + '日';
+  return 'あと' + it.days + '日';
+}
+function dueRowEl(it, showTr) {
+  var d = el('div', 'due-row');
+  d.appendChild(el('span', 'due-tag ' + (it.stage || 'none'), dueTagText(it)));
+  var nm = el('button', 'btn due-nm', it.name || '（氏名不明）');
+  nm.type = 'button';
+  nm.setAttribute('data-id', it.masterId);
+  nm.setAttribute('aria-label', (it.name || '氏名不明') + 'さんの計画書を開く');
+  nm.addEventListener('click', function () { openResident(this.getAttribute('data-id'), 'scr-edit'); });
+  d.appendChild(nm);
+  d.appendChild(el('span', null, TPKasan.DUE_KIND_TEXT[it.kind] + '：' + kzMd(it.by) + 'まで' + (it.kind === 'consent' && !it.now ? '（次の計画の分）' : '') +
+    (it.noVisit ? '（今の期の居宅訪問日が入っていないか、作成日に合っていません）' : '')));
+  if (showTr) d.appendChild(el('span', 'muted', '担当：' + (staffName(it.tr) || '未設定')));
+  return d;
+}
+/* 一覧の上の担当の札: 操作している職員が担当の方と担当が分からない方のうち、期限まで14日以内・過ぎた方 */
+function renderDueBand() {
+  var host = $('tpDueBand');
+  clear(host); host.hidden = true;
+  if (isFieldDevice()) return;
+  var items = dueAll();
+  if (!items) return;
+  var me = currentStaffId(), b = TPKasan.dueBadges(items, me);
+  if (!b.length) { if (DUE_WAIT) { host.appendChild(el('p', 'muted', dueWaitText())); host.hidden = false; } return; }
+  var n3 = 0, nOver = 0;
+  for (var i = 0; i < b.length; i++) { if (b[i].stage === 'over') nOver++; else if (b[i].stage === 'd3') n3++; }
+  host.appendChild(el('h3', null, (me ? staffName(me) + 'さんの担当の期限' : '担当の期限（職員を選ぶと自分の担当だけになります）') +
+    '：' + b.length + '件（過ぎています ' + nOver + '・あと3日以内 ' + n3 + '）'));
+  var show = b.slice(0, 8);
+  for (var j = 0; j < show.length; j++) host.appendChild(dueRowEl(show[j], !me || !show[j].tr));
+  if (b.length > show.length) host.appendChild(el('p', 'muted', 'ほか ' + (b.length - show.length) + '件は、下のナビの「加算」の「評価と同意の期限」で見られます。'));
+  if (DUE_WAIT) host.appendChild(el('p', 'muted', dueWaitText()));
+  host.hidden = false;
+}
+function dueTrChoices() {
+  var ids = [''].concat(staffIds(), ['-']);
+  return ids;
+}
+function renderDue() {
+  var sel = $('dueTr'), box = $('dueBox'), sm = $('dueSummary');
+  clear(box); clear(sel); sm.textContent = '';
+  var ch = dueTrChoices(), cur = lsGet(LS.dueTr, ch, '');
+  for (var c = 0; c < ch.length; c++) {
+    var o = el('option', null, ch[c] === '' ? '全員' : (ch[c] === '-' ? '担当が分からない方' : staffName(ch[c])));
+    o.value = ch[c];
+    if (ch[c] === cur) o.selected = true;
+    sel.appendChild(o);
+  }
+  $('btnDueCsv').disabled = (cur === '' || cur === '-');
+  var items = dueAll();
+  if (!items) { sm.textContent = '一覧の情報を読み込めていないため、期限を出せません。'; $('btnDueCsv').disabled = true; return; }
+  var mine = items.filter(function (it) { return cur === '' ? true : (cur === '-' ? !it.tr : it.tr === cur); });
+  var soon = mine.filter(function (it) { return !!it.stage; });
+  sm.textContent = (cur === '' ? '全員' : (cur === '-' ? '担当が分からない方' : staffName(cur) + 'さんの担当')) + '：期限の候補 ' + mine.length + '件のうち、14日以内・過ぎた ' + soon.length + '件' +
+    (cur === '' || cur === '-' ? '（CSV は担当を1人選ぶと書き出せます）' : '') + (DUE_WAIT ? '。' + dueWaitText() : '');
+  if (!mine.length) { box.appendChild(el('p', 'muted', '期限の候補がありません（計画がまだ無い方は一覧の「計画なし」で確かめてください）。')); return; }
+  var show = soon.length ? soon : mine.slice(0, 10);
+  if (!soon.length) box.appendChild(el('p', 'muted', '14日以内の期限はありません。近い順に10件まで出します。'));
+  for (var i = 0; i < show.length; i++) box.appendChild(dueRowEl(show[i], cur === ''));
+}
+function dueCsv() {
+  var cur = $('dueTr').value;
+  if (!cur || cur === '-' || staffIds().indexOf(cur) < 0) return;
+  var items = dueAll();
+  if (!items) { toast('一覧の情報を読み込めていないため、書き出せません'); return; }
+  var mine = items.filter(function (it) { return it.tr === cur; });
+  var r = TPKasan.csvOf(mine, todayYmd());
+  if (!r.rows) { toast('書き出す予定がありません' + (r.past ? '（過ぎた期限 ' + r.past + '件は入れていません）' : '')); return; }
+  var a = document.createElement('a');
+  var url = URL.createObjectURL(new Blob([r.text], { type: 'text/csv;charset=utf-8' }));
+  a.href = url;
+  a.download = '個別機能訓練の期限_' + todayYmd() + '.csv';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  toast('CSV を書き出しました（' + r.rows + '行' + (r.past ? '・過ぎた期限 ' + r.past + '件は入れていません' : '') + '）');
+}
+/* ×から○へ戻せた実績の表（人数と金額だけ） */
+function kasanLogOf(idx) { return (idx && isObj(idx.settings) && isObj(idx.settings.kasanLog)) ? idx.settings.kasanLog : {}; }
+function renderKasanLog() {
+  var box = $('kzLogBox'), bn = $('kzLogBanners');
+  clear(box); clear(bn);
+  if (!IDX_OK) { box.appendChild(el('p', 'muted', '一覧の情報を読み込めていないため、実績を出せません。')); return; }
+  var t = TPKasan.logTable(kasanLogOf(IDX));
+  if (t.bad) banner(bn, 'warn', t.bad + 'か月分の実績の書き方が崩れているため出していません。管理者に知らせてください。');
+  if (!t.rows.length) { box.appendChild(el('p', 'muted', 'まだ実績がありません。月が替わって最初に事務所PCでこの画面を開いた時に、前の月の分を残します。')); return; }
+  var tb = el('table', 'kzlog'), th = el('tr');
+  ['月', '×だった方', '算定できなかった見込み', '翌月に○へ戻せた方', '戻せた方が翌月に算定できた見込み'].forEach(function (h) { var c = el('th', null, h); c.setAttribute('scope', 'col'); th.appendChild(c); });
+  var thead = el('thead'); thead.appendChild(th); tb.appendChild(thead);
+  var tbody = el('tbody');
+  t.rows.forEach(function (r) {
+    var tr = el('tr');
+    tr.appendChild(el('td', null, TPKasan.ymText(r.ym) + (r.late ? '（遅れて締めた）' : '')));
+    tr.appendChild(el('td', null, r.ng + '名'));
+    tr.appendChild(el('td', null, '約' + kzYen(r.yen) + '円' + (r.nyen ? '（ほかに数えられない方 ' + r.nyen + '名）' : '')));
+    if (!r.done) {
+      tr.appendChild(el('td', 'muted', r.ng ? '翌月が終わった後に数えます' : '—'));
+      tr.appendChild(el('td', 'muted', r.ng ? '翌月が終わった後に数えます' : '—'));
+    } else {
+      tr.appendChild(el('td', null, r.back + '名' + (r.gone ? '（デイ利用者でなくなった方 ' + r.gone + '名）' : '')));
+      tr.appendChild(el('td', null, '約' + kzYen(r.byen) + '円' + (r.bnyen ? '（ほかに数えられない方 ' + r.bnyen + '名）' : '')));
+    }
+    tbody.appendChild(tr);
+  });
+  tb.appendChild(tbody);
+  box.appendChild(tb);
+}
+/* 月の締め（saveMenuDue の守りがそろった時だけ呼ばれる）。要件の確かめ・作り直し待ちなし・報酬の表がそろわない日は書かずに次回へ回す。
+   書いた月は上書きしない（読み直した最新の一覧の情報に既にあれば何もしない）。1回の読み込みで1度だけ */
+var KZ_CLOSED_YMD = '';   /* 締め終えた（または締める物が無かった）日。締めを書けなかった日は空のまま＝自己修復の後の描き直しでもう一度数える */
+var KZ_CLOSE_FAIL = '';   /* 保存に失敗した日。この読み込みの中ではもう送らない（描き直しのたびに通信しない） */
+function tpNote_(where, e) { try { if (window.SUErrors && typeof SUErrors.note === 'function') SUErrors.note(where, s_(e && e.message), 'training-plan'); } catch (x) { /* 記録できなくても止めない */ } }
+function kasanCloseMonths(list, today) {
+  try {
+    if (!window.TPKasan || KZ_CLOSED_YMD === today || KZ_CLOSE_FAIL === today || !kasanFacOk() || !DAY_OK || DAY_MSG || !KZ_RATE || KZ_RATE.ok !== true) return;
+    var ops = TPKasan.closePlan(kasanLogOf(IDX), today);
+    if (!ops.length) { KZ_CLOSED_YMD = today; return; }
+    var rows = kasanRows(list), reqs = kasanReqs(), put = {};
+    ops.forEach(function (op) {
+      if (op.op === 'close') {
+        var c = TPKasan.closeMonth(rows, op.ym, today, reqs, KZ_RATE);
+        if (c) { if (op.late) c.late = 1; put[op.ym] = { op: 'close', v: c }; }
+      } else {
+        var e = kasanLogOf(IDX)[op.ym], f = TPKasan.finishMonth(e, rows, op.ym, today, reqs, KZ_RATE);
+        if (f) put[op.ym] = { op: 'finish', v: f, ids: e.ids.join(',') };
+      }
+    });
+    var ks = Object.keys(put);
+    if (ks.length === ops.length) KZ_CLOSED_YMD = today;   /* 数えられなかった月（記録待ち・作り直し待ち）が残る時は、次の描き直しでまた数える（書くのは数えられた月だけ） */
+    if (!ks.length) return;
+    saveIndex(function (idx) {
+      if (!isObj(idx.settings)) idx.settings = defSettings();
+      var log = isObj(idx.settings.kasanLog) ? idx.settings.kasanLog : {};
+      ks.forEach(function (ym) {
+        var p = put[ym], cur = log[ym];
+        if (p.op === 'close') { if (cur === undefined) log[ym] = p.v; return; }
+        /* 2段目は、1段目の番号が数えた時と同じで、まだ2段目が無い時だけ足す */
+        if (!TPKasan.logEntryOk(cur) || cur.at2 !== undefined || !Array.isArray(cur.ids) || cur.ids.join(',') !== p.ids) return;
+        var nx = {}; Object.keys(cur).forEach(function (k) { if (k !== 'ids') nx[k] = cur[k]; });
+        Object.keys(p.v).forEach(function (k) { nx[k] = p.v[k]; });
+        log[ym] = nx;
+      });
+      var keep = Object.keys(log).filter(TPKasan.isYm).sort().reverse().slice(0, TPKasan.LOG_MAX), out = {};
+      keep.forEach(function (k) { out[k] = log[k]; });
+      idx.settings.kasanLog = out;
+    }).then(function () {
+      if ($('scr-kasan').classList.contains('on')) renderKasanLog();
+    }).catch(function (e) {
+      KZ_CLOSE_FAIL = today;   /* この読み込みの中ではもう送らない（次に画面を読み込んだ時にやり直す） */
+      tpNote_('tp-kzclose', e);
+    });
+  } catch (e) { tpNote_('tp-kzclose', e); }
+}
 function cell(label, text) {
   var n = el('div', null, text);
   n.setAttribute('data-label', label);
@@ -3295,6 +3531,7 @@ function renderList() {
   renderBanners();
   renderIndexChip();
   saveMenuDue();
+  try { renderDueBand(); } catch (e) { tpNote_('tp-dueband', e); }
   var box = $('listBox');
   clear(box);
   var rows = listRows();
@@ -9553,6 +9790,8 @@ function bindUI() {
   $('btnReload').addEventListener('click', function () { refreshAll().then(function () { toast('最新を読み込みました'); }); });
   $('btnRebuildIdx').addEventListener('click', rebuildIndex);
   $('kzMonth').addEventListener('change', function () { lsSet(LS.kasanYm, this.value); renderKasan(); });
+  $('dueTr').addEventListener('change', function () { lsSet(LS.dueTr, this.value); renderDue(); });
+  $('btnDueCsv').addEventListener('click', dueCsv);
   $('btnImport').addEventListener('click', function () {
     if (!tpOn_()) { toast('先に設定画面で接続先を入れてください'); showScreen('scr-settings'); return; }
     $('importFile').click();
@@ -9577,7 +9816,7 @@ function bindUI() {
   /* D47〜D50: 未作成の期を全員分（未作成の期がある方すべて）まとめてAIで作る */
   $('btnBatchAll').addEventListener('click', function () { runBatchAiAllResidents(); });
   $('btnBatchAllStop').addEventListener('click', requestBatchStop);
-  $('staffSel').addEventListener('change', function () { lsSet(LS.staff, this.value); });
+  $('staffSel').addEventListener('change', function () { lsSet(LS.staff, this.value); try { renderDueBand(); } catch (e) { tpNote_('tp-dueband', e); } });
 
   for (var k = 0; k < META.length; k++) {
     (function (pair) {
