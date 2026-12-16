@@ -2,13 +2,13 @@
  * （「['symbols','sync','print']」を、その部品より前に読み終えているはずの部品の名前の並びに置き換える）。
  * 画面のスクリプトは機能ごとの部品（記号・同期・印刷・勤務表）に分かれ、1本ずつ別に動く。前の部品が読めなかった・途中で止まったまま
  * 次の部品が動くと、保存・同期の守り（editlock・synccore）抜きで画面が動きうるので、前の部品が最後まで動いた印がそろわない時は
- * 画面の上に職員向けの1文を出し、ここで止める（保存・同期は始めない）。印は組み立ての印（build.sh の BUILD_ID・"2a6bafb1e11a" を置き換える）で、
+ * 画面の上に職員向けの1文を出し、ここで止める（保存・同期は始めない）。印は組み立ての印（build.sh の BUILD_ID・"7e63d2aeee87" を置き換える）で、
  * 違う組み立ての部品（古い控えとの混ざり）もそろっていないとみなす。そろっていれば何もしない。 */
 (function () {
   var need = ['symbols','sync','print'];
   var have = window.ShiftAppParts || {};
   for (var i = 0; i < need.length; i++) {
-    if (have[need[i]] === '2a6bafb1e11a') continue;
+    if (have[need[i]] === '7e63d2aeee87') continue;
     var MSG = '画面の部品を読み込めませんでした。通信状況を確かめてから、ページを読み込み直してください。';
     try {
       if (!document.getElementById('shiftParseMissing') && !document.getElementById('shiftPartsMissing')) {
@@ -3496,6 +3496,7 @@
       if (!this.monthReady_(this.ym, layer || this.layer)) { this.notReadyToast_(); return false; }
       var ok = Store.set(this.schedKey(layer), sched);
       if ((layer || this.layer) === this.layer) this.sched = sched;
+      this._followMemo = null;
       return ok === true;   /* 端末へ保存できたか（確定前の控えの確かめに使う・2026-10-20） */
     },
 
@@ -3868,8 +3869,233 @@
     monthRoster: function () { var s = this.monthMeta().staffSnap; return (s && s.length) ? s : this.staff; },
     usingSnapshot: function () { return !!this.draftSnap() || !!(this.monthMeta().staffSnap && this.monthMeta().staffSnap.length); },
     isLockedNow: function () { return !!this.monthMeta().locked; },
-    /* アクティブ表示用の名簿: 編集用タブは自身のスナップショット（新規=最新マスタ取込）を優先、それ以外は月(plan)基準 */
-    monthStaff: function () { return this.draftSnap() || this.monthRoster(); },
+    /* アクティブ表示用の名簿: 編集用タブは自身のスナップショット（新規=最新マスタ取込）を優先、それ以外は月(plan)基準。
+     * ただし予定が職員の登録に追従している月の編集用タブは、確定版と同じ名簿（登録）に、タブで変えた並び・帯・行の表示だけを重ねて見せる
+     * （2026-12-16 本人指示「編集用タブで調整した内容を確定で確定版に反映できる作り」。ShiftMonthPkg.draftRoster） */
+    monthStaff: function () {
+      if (this.followsMasterDraft_()) return this.followRoster_();
+      return this.draftSnap() || this.monthRoster();
+    },
+    /* 予定が職員の登録に追従している月（予定が名簿の写しを持たない＝一度もロックしていない）の編集用タブで、
+     * 登録を読み込めている時だけ true。ロックしたことのある月・登録を読めていない時は今までどおり写しを読む */
+    followsMasterDraft_: function () {
+      try {
+        if (!window.ShiftMonthPkg || typeof window.ShiftMonthPkg.draftRoster !== 'function') return false;
+        if (!this.draftSnap()) return false;
+        if (!Array.isArray(this.sched.meta.layoutBase)) return false;   /* 作った時の並びの控えが無い古いタブは今までどおり写しを読む（タブで変えた分を見分けられない） */
+        if (!this.staff || !this.staff.length || !this.serverSeen_('staff')) return false;
+        if (!this.monthReady_(this.ym, this.layer)) return false;      /* この月の予定（ロックの有無）を確かめられるまでは写しを読む */
+        var ps = this.monthMeta().staffSnap;                           /* 予定の meta の控え（monthRoster・usingSnapshot と同じ読み方・端末の保存を毎回読まない） */
+        return !(ps && ps.length);
+      } catch (e) { return false; }
+    },
+    /* 組み立てた名簿は同じ処理の中でだけ使い回す（描き直し・保存・次の出来事で捨てる）。返す配列は組み立てた写し＝書き換えても保存されない */
+    followRoster_: function () {
+      var m = this.sched && this.sched.meta, k = this._followMemo;
+      if (k && k.sched === this.sched && k.staff === this.staff && k.snap === m.staffSnap && k.base === m.layoutBase) return k.list;
+      var list = window.ShiftMonthPkg.draftRoster(this.staff, m.staffSnap, m.layoutBase);
+      this._followMemo = { sched: this.sched, staff: this.staff, snap: m.staffSnap, base: m.layoutBase, list: list };
+      var self = this;
+      setTimeout(function () { self._followMemo = null; }, 0);
+      return list;
+    },
+    /* 編集用タブの写し（sched）を、今見えている名簿にそろえる。書き換えるのは並び・所属の帯・行の表示の3つだけで、
+     * 写しの氏名・隠す前の行（hiddenRowsBefore）などはそのまま残す（ロックした後・登録を読めない時は写しを読むため）。
+     * 写しに居ない人（タブを作った後に登録へ足した人）は登録の写しを足す。基準（layoutBase）は登録の並びから作り直す
+     * ＝以後の基準との差は「タブで変えた分」だけになる。保存は呼ぶ側が行う */
+    rebaseSnapOf_: function (sched, full) {
+      var MP = window.ShiftMonthPkg, m = sched && sched.meta;
+      if (!MP || !m || !Array.isArray(m.staffSnap) || !Array.isArray(m.layoutBase)) return false;
+      var view = MP.draftRoster(this.staff, m.staffSnap, m.layoutBase), byId = {}, have = {};
+      view.forEach(function (st) { byId[st.id] = st; });
+      if (full) {
+        /* ロックの時: 見えていたとおりの名簿で固める。登録から消した人（見えていなかった人）は外し、
+         * 各人は見えていた値に置き換える（登録で消した項目を写しに残さない）。隠す前の行の控えだけは写しの値を残す */
+        var prevById = {};
+        m.staffSnap.forEach(function (st) { if (st && st.id) prevById[st.id] = st; });
+        m.staffSnap = view.map(function (v) {
+          var o = JSON.parse(JSON.stringify(v)), p0 = prevById[v.id];
+          if (p0 && Array.isArray(p0.hiddenRowsBefore) && !Array.isArray(o.hiddenRowsBefore)) o.hiddenRowsBefore = p0.hiddenRowsBefore.slice();
+          return o;
+        });
+        m.layoutBase = MP.layoutBaseOf(this.staff);
+        this._followMemo = null;
+        return true;
+      }
+      m.staffSnap.forEach(function (st) {
+        if (!st || !st.id || !byId[st.id]) return;
+        have[st.id] = 1;
+        var v = byId[st.id];
+        st.group = v.group;
+        if (typeof v.shiftOrder === 'number') st.shiftOrder = v.shiftOrder;
+        if (Array.isArray(v.hiddenDivisions)) st.hiddenDivisions = v.hiddenDivisions.slice(); else delete st.hiddenDivisions;
+      });
+      view.forEach(function (v) { if (!have[v.id]) m.staffSnap.push(JSON.parse(JSON.stringify(v))); });
+      m.layoutBase = MP.layoutBaseOf(this.staff);
+      this._followMemo = null;
+      return true;
+    },
+    /* ロックしたことのある月の確定で予定の写しへ重ねる並び: 控え（layoutBase）とタブの写しの差。控えの無い古いタブは取り込んだ並び */
+    lockedTabLayout_: function (draftSched) {
+      var MP = window.ShiftMonthPkg, m = draftSched && draftSched.meta;
+      if (!MP || !m) return null;
+      if (!Array.isArray(m.layoutBase) || !Array.isArray(m.staffSnap)) return m.layoutImported || null;
+      var inB = {}, ids = [];
+      m.layoutBase.forEach(function (b) { if (b && b.id) inB[b.id] = 1; });
+      m.staffSnap.forEach(function (st) { if (st && st.id && inB[st.id]) ids.push(st.id); });
+      return MP.layoutDiff(m.layoutBase, m.staffSnap, ids);
+    },
+    /* ロックしたことのある月の確定で予定の写しへ重ねる並び（lockedTabLayout_）から、新しく隠す行のうち、
+     * この月の実績・行政提出用に入力がある（まだ確かめられない）行を外す（実績も予定の写しを読むため・2026-12-16 反証レビュー）。
+     * 戻り値 {lay, kept}: kept は確定の窓に出す {id, keptRows} */
+    lockedLayoutGuarded_: function (draftSched, planSnap, ym) {
+      var lay = this.lockedTabLayout_(draftSched), kept = [];
+      if (!lay || !lay.hidden) return { lay: lay, kept: kept };
+      var cfg = Store.getSyncConfig ? Store.getSyncConfig() : null, synced = !!(cfg && cfg.url), self = this, unknown = false;
+      var scheds = ['actual', 'official'].map(function (l) {
+        var k = 'sched:' + ym + ':' + l;
+        if (synced && !self.serverSeen_(k)) { unknown = true; return null; }
+        return Store.get(k, null);
+      });
+      var byId = {};
+      (planSnap || []).forEach(function (p) { if (p && p.id) byId[p.id] = p; });
+      var hid = {};
+      Object.keys(lay.hidden).forEach(function (sid) {
+        var nh = (lay.hidden[sid] || []).slice(), cur = byId[sid];
+        var oh = (cur && Array.isArray(cur.hiddenDivisions)) ? cur.hiddenDivisions : [];
+        var added = nh.filter(function (dv) { return oh.indexOf(dv) < 0; });
+        var k2 = added.length ? (unknown ? added.slice() : self.rowsWithData_(cur || { id: sid }, added, scheds, [])) : [];
+        if (k2.length) { kept.push({ id: sid, keptRows: k2 }); nh = nh.filter(function (dv) { return k2.indexOf(dv) < 0; }); }
+        hid[sid] = nh;
+      });
+      var out = { order: lay.order || {}, group: lay.group || {}, hidden: hid };
+      return { lay: out, kept: kept };
+    },
+    /* 戻り値: そろえたタブの数。追従しているタブがあるのに職員の登録を取れていない時は -1（ロックを止める） */
+    freezeFollowDrafts_: function () {
+      var drafts = this.getDrafts() || [], n = 0;
+      var ready = !!(this.staff && this.staff.length && this.serverSeen_('staff'));
+      for (var i = 0; i < drafts.length; i++) {
+        if (!drafts[i] || !drafts[i].id || drafts[i].auto) continue;
+        var layer = 'draft:' + drafts[i].id;
+        /* タブの本体をまだ受け取っていない時は、そのタブがどの名簿で見えていたかを固められない＝ロックを止める（2026-12-16 反証レビュー） */
+        if (layer !== this.layer && !this.monthReady_(this.ym, layer)) return -1;
+        var sched = (layer === this.layer) ? this.sched : this.getSched(layer);
+        var m = sched && sched.meta;
+        if (!m || !Array.isArray(m.staffSnap) || !m.staffSnap.length || !Array.isArray(m.layoutBase)) continue;
+        if (!ready) return -1;
+        if (!this.rebaseSnapOf_(sched, true) || this.saveSched(layer, sched) !== true) return -1;   /* 保存できなければロックしない */
+        n++;
+      }
+      return n;
+    },
+    /* 写しへ書く前に、開いている編集用タブを見えている名簿にそろえる（後から足した人の行もタブで変えられる） */
+    rebaseFollowSnap_: function () {
+      if (!this.followsMasterDraft_()) return false;
+      return this.rebaseSnapOf_(this.sched);
+    },
+    /* 確定で職員の登録へ写す並び・帯・行の表示: 確定の時点でこのタブに見えている値（draftRoster）を、その月に出る人の分だけ。
+     * 登録と違う人だけを返す＝確定した後の確定版の表＝確定前のこのタブの表（並びも同じ） */
+    confirmLayout_: function (draftSched, ym, exceptLayer) {
+      var MP = window.ShiftMonthPkg, m = draftSched && draftSched.meta, out = [];
+      if (!MP || typeof MP.draftRoster !== 'function' || !m || !Array.isArray(m.staffSnap) || !Array.isArray(m.layoutBase) || !this.staff || !this.staff.length) return out;
+      var view = MP.draftRoster(this.staff, m.staffSnap, m.layoutBase), byId = {}, snapById = {}, ids = this.monthStaffIds_(this.staff, ym);
+      view.forEach(function (st) { byId[st.id] = st; });
+      m.staffSnap.forEach(function (st) { if (st && st.id) snapById[st.id] = st; });
+      var hk = function (a) { return Array.isArray(a) ? a.slice().sort().join('|') : ''; };
+      for (var i = 0; i < this.staff.length; i++) {
+        var o = this.staff[i], v = o && byId[o.id];
+        if (!v) continue;
+        var ch = {}, inMonth = ids.indexOf(o.id) >= 0;
+        /* 並びの番号は、その月に出ない人（同じ帯の退職者など）の分も見えている名簿の番号で書く（番号が2人で重ならない・反証レビュー 2026-12-16） */
+        if (typeof v.shiftOrder === 'number' && v.shiftOrder !== o.shiftOrder) ch.shiftOrder = v.shiftOrder;
+        if (inMonth) {
+          if (v.group !== o.group) ch.group = v.group;
+          if (hk(v.hiddenDivisions) !== hk(o.hiddenDivisions)) {
+            var nh = Array.isArray(v.hiddenDivisions) ? v.hiddenDivisions.slice() : [], oh = Array.isArray(o.hiddenDivisions) ? o.hiddenDivisions : [];
+            /* 登録の行の表示はロックしていないほかの月にも効く。新しく隠す行に、ほかの月の予定・実績で勤務の入力がある
+             * （または、まだ確かめられない）時は、その行を登録では隠さない（隠すとその月の表から勤務ごと消える・2026-12-16 本人の1月の予定で確かめた） */
+            var added = nh.filter(function (d) { return oh.indexOf(d) < 0; }), kept = [];
+            if (added.length) {
+              kept = this.rowsUsedElsewhere_(o, added, ym, exceptLayer);
+              if (kept.length) nh = nh.filter(function (d) { return kept.indexOf(d) < 0; });
+            }
+            if (kept.length) ch.keptRows = kept;
+            if (hk(nh) !== hk(oh)) {
+              ch.hiddenDivisions = nh;
+              /* タブで「表に出さない」にした人は、隠す前の行の控えも渡す（確定版で「表に出す」と元の行に戻る） */
+              var se = snapById[o.id];
+              if (se && Array.isArray(se.hiddenRowsBefore) && nh.length >= 3) ch.hiddenRowsBefore = se.hiddenRowsBefore.slice();
+            }
+          }
+        }
+        if (Object.keys(ch).length) { ch.id = o.id; out.push(ch); }
+      }
+      return out;
+    },
+    /* 確定で登録の行を隠す前の確かめ（2026-12-16 本人の1月の予定で確かめた・反証レビュー）: 登録の行の表示は、ロックしていない月の
+     * 予定・実績・行政提出用と、登録に追従する編集用タブのすべてに効く。新しく隠す行に、表示中の前後の月（ロックしたことのない月）の
+     * 予定・実績・行政提出用・編集用タブと、確定する月の実績・行政提出用・ほかの編集用タブのどれかで入力がある行を返す。
+     * まだ確かめられない物（受け取っていない月・タブの本体）がある時は、行をすべて返す（隠さない側に倒す）。
+     * 前後の月より外の月は見ない（ふだんはロックした過去の月か、まだ予定の無い先の月・仮置き） */
+    rowsUsedElsewhere_: function (st, divs, ym, exceptLayer) {
+      var cfg = Store.getSyncConfig ? Store.getSyncConfig() : null, synced = !!(cfg && cfg.url), self = this;
+      var y = +String(ym).slice(0, 4), mo = +String(ym).slice(5, 7), out = [], unknown = false;
+      var get = function (k) { if (synced && !self.serverSeen_(k)) { unknown = true; return null; } return Store.get(k, null); };
+      for (var d = -1; d <= 1 && !unknown; d++) {
+        var M = ymShift_(y, mo, d), layers = [];
+        if (d) {
+          var plan = get('sched:' + M + ':plan');
+          if (plan && plan.meta && Array.isArray(plan.meta.staffSnap) && plan.meta.staffSnap.length) continue;   /* 写しを持つ月は登録の行の表示に関係しない */
+          layers.push(plan);
+        }
+        layers.push(get('sched:' + M + ':actual'), get('sched:' + M + ':official'));
+        var list = get('drafts:' + M);
+        if (Object.prototype.toString.call(list) === '[object Array]') {
+          list.forEach(function (it) {
+            if (!it || !it.id || it.auto || (d === 0 && 'draft:' + it.id === exceptLayer)) return;
+            var body = get('sched:' + M + ':draft:' + it.id);
+            if (body && body.meta && Array.isArray(body.meta.layoutBase)) layers.push(body);   /* 登録に追従するタブだけ（写しだけを読む古いタブには効かない） */
+          });
+        }
+        this.rowsWithData_(st, divs, layers, out);
+      }
+      return unknown ? divs.slice() : out;
+    },
+    /* 予定・実績などの中で、その人のその行に入力がある行を out へ足す（主の行は cells、ほかの行は subCells） */
+    rowsWithData_: function (st, divs, scheds, out) {
+      var main = st.mainDivision || '施設';
+      scheds.forEach(function (sc) {
+        if (!sc) return;
+        divs.forEach(function (dv) {
+          if (out.indexOf(dv) >= 0) return;
+          var row = (dv === main) ? ((sc.cells || {})[st.id]) : (((sc.subCells || {})[st.id] || {})[dv]);
+          if (row && hasAny(row)) out.push(dv);
+        });
+      });
+      return out;
+    },
+    /* 確定の窓に出す、登録へ写す人と中身（最大8名） */
+    confirmLayoutLines_: function (chs) {
+      var self = this, lines = [], ord = 0;
+      chs.forEach(function (c) {
+        var m = self.masterStaffById_(c.id), parts = [];
+        if (!m) return;
+        if (c.hiddenDivisions) {
+          var shown = ['施設', '訪問', '通所'].filter(function (d) { return c.hiddenDivisions.indexOf(d) < 0; });
+          parts.push('表に出す行「' + (shown.length ? shown.join('・') : 'なし') + '」');
+        }
+        if (c.group) parts.push('グループ「' + groupLabel_(c.group) + '」');
+        if (c.keptRows) parts.push('「' + c.keptRows.join('・') + '」の行は、ほかの表（実績・前後の月・ほかの編集用）に勤務の入力がある（または確かめられない）ため隠しません');
+        if (!parts.length) { ord++; return; }
+        if (lines.length < 8) lines.push('・' + (m.name || '') + '：' + parts.join('、'));
+      });
+      var more = chs.length - ord - lines.length;
+      var out = lines.join('\n');
+      if (more > 0) out += '\n（ほか ' + more + ' 名）';
+      if (ord) out += (out ? '\n' : '') + '・並び順を変える人 ' + ord + ' 名';
+      return out;
+    },
     /* マスタ現在値の職員を id で引く（居なければ null）。
      * 凍結名簿(staffSnap)を使う確定月でも「運用ルール」だけはマスタ現在値で解決するために使う。
      * スケジュールデータ（セル・並び順）には使わないこと＝過去月の凍結を壊さない。 */
@@ -3953,6 +4179,13 @@
         /* スナップショットは「初回ロック時のみ」凍結。再ロックでは再取得しない
          * ＝解除→編集→再ロックで凍結名簿・月別上書き・削除済み職員を失わない（マスタへ巻き戻さない）。 */
         if (!(p.meta.staffSnap && p.meta.staffSnap.length)) {
+          /* 初めてロックすると、この月の編集用タブは登録に追従する形から写しを読む形へ戻る。見えていた表のまま凍結するよう、
+           * 先にこの月の編集用タブの写しを、今見えている名簿（登録＋タブで変えた分）にそろえて保存する（2026-12-16） */
+          if (this.freezeFollowDrafts_() < 0) {
+            this.toast('職員の登録か編集用の内容をまだ読み込めていない（または保存できなかった）ため、ロックしませんでした（少し待ってから、もう一度押してください）');
+            this.syncLockUI();
+            return;
+          }
           p.meta.staffSnap = JSON.parse(JSON.stringify(this.staff)); /* 全件ディープコピー＝当時の名簿を凍結 */
           p.meta.lockedAt = new Date().toISOString();
         }
@@ -4027,7 +4260,12 @@
             if (!ent || !ms) continue;
             for (var q = 0; q < diffs[k].fields.length; q++) {
               var fq = diffs[k].fields[q];
-              if (fq === 'rows') ent.hiddenDivisions = (ms.hiddenDivisions || []).slice();
+              if (fq === 'rows') {
+                ent.hiddenDivisions = (ms.hiddenDivisions || []).slice();
+                /* 登録から合わせた行の表示は「タブで変えた分」と数えない（基準も同じ値にそろえる・2026-12-16） */
+                var lb2 = h2.sched.meta.layoutBase;
+                if (Array.isArray(lb2)) for (var r2 = 0; r2 < lb2.length; r2++) { if (lb2[r2] && lb2[r2].id === ent.id) { lb2[r2].hiddenDivisions = ent.hiddenDivisions.slice().sort(); break; } }
+              }
               else ent[fq] = ms[fq];
             }
             u++;
@@ -4093,7 +4331,12 @@
             if (norm(ent[f]) === norm(before[f]) && norm(ent[f]) !== norm(st[f])) { ent[f] = st[f]; changed = true; }
           }
           /* 表に出るようになった人（退職→在籍など）の行が写しで全部隠れていれば、マスタの行の表示に合わせる（2026-12-02） */
-          if (!wasVis && nowVis && allRowsHidden_(ent) && !allRowsHidden_(st)) { ent.hiddenDivisions = (st.hiddenDivisions || []).slice(); changed = true; }
+          if (!wasVis && nowVis && allRowsHidden_(ent) && !allRowsHidden_(st)) {
+            ent.hiddenDivisions = (st.hiddenDivisions || []).slice(); changed = true;
+            /* 登録から届けた行の表示は「タブで変えた分」と数えない（基準も同じ値にそろえる・2026-12-16） */
+            var lb = sched.meta.layoutBase;
+            if (Array.isArray(lb)) for (var q = 0; q < lb.length; q++) { if (lb[q] && lb[q].id === st.id) { lb[q].hiddenDivisions = ent.hiddenDivisions.slice().sort(); break; } }
+          }
         } else if (!wasVis && nowVis) {
           snap.push(JSON.parse(JSON.stringify(st)));
           changed = true;
@@ -4139,7 +4382,8 @@
       var cb = document.getElementById('chkLock');
       if (cb) cb.checked = locked;
       var mb = document.getElementById('btnMergeStaff');
-      if (mb) mb.style.display = (this.usingSnapshot() && !locked) ? '' : 'none';
+      /* 登録に追従する編集用タブは名簿がいつも登録どおりなので、取り込みのボタンは要らない（2026-12-16） */
+      if (mb) mb.style.display = (this.usingSnapshot() && !locked && !this.followsMasterDraft_()) ? '' : 'none';
       var banner = document.getElementById('lockBanner');
       if (banner) banner.style.display = locked ? '' : 'none';
       document.body.classList.toggle('month-locked', locked);
@@ -4334,7 +4578,9 @@
       var ids = this.monthStaffIds_(this.monthStaff(), this.ym);
       var curSched = this.getSched(this.layer), base = curSched.meta && curSched.meta.layoutBase;
       /* 並びを運ぶのは、作った時の並びの控えを持つ編集用タブだけ（予定の版などは運ばない） */
-      var lay = (this.layer.indexOf('draft:') === 0 && Array.isArray(base)) ? MP.layoutDiff(base, this.monthStaff(), ids) : {};
+      var lay = (this.layer.indexOf('draft:') === 0 && Array.isArray(base))
+        ? (this.followsMasterDraft_() ? MP.layoutDiff(MP.layoutBaseOf(this.staff), this.monthStaff(), ids)   /* 見えている名簿と今の登録の差＝タブで変えた分（後から足した人も見えている位置で運ぶ） */
+                                      : MP.layoutDiff(base, this.monthStaff(), ids)) : {};
       var pkg = MP.build(curSched, this.ym, ids, from, null, reqIds, lay);
       var blob = new Blob([JSON.stringify(pkg, null, 1)], { type: 'application/json' });
       var a = document.createElement('a');
@@ -4596,9 +4842,15 @@
       var ow = this.countPlanOverwrite_(this.getSched('plan'), draftSched);
       var MP_ = window.ShiftMonthPkg;
       var planHasSnap = !!(this.getSched('plan').meta && this.getSched('plan').meta.staffSnap);   /* 確定処理の分岐（prevMeta.staffSnap）と同じ判定 */
-      var layAsk = (draftSched.meta && MP_ && MP_.hasLayout(draftSched.meta.layoutImported))
-        ? (planHasSnap ? '\n\n取り込んだ並び順・行の表示／非表示は、この月の予定にだけ反映します。'
-                       : '\n\n取り込んだ並び順・行の表示／非表示は、職員の登録に反映します（ロックしていないほかの月の表示も同じ並びになります）。')
+      /* 予定が職員の登録に追従している月は、このタブで変えた並び・行の表示（月の取り込みで入れた分を含む）を確定で登録へ渡す
+       * ＝確定した後の確定版が、確定する前のこのタブと同じ並び・行になる（2026-12-16 本人指示） */
+      var lk = null;
+      var tabCh = planHasSnap ? [] : this.confirmLayout_(draftSched, draftYm, 'draft:' + id);
+      var layAsk = tabCh.length
+        ? '\n\nこの編集用で変えた並び順・行の表示／非表示を、職員の登録に反映します（ロックしていないほかの月の表示も同じになります）。\n' + this.confirmLayoutLines_(tabCh)
+        : (planHasSnap && MP_ && (lk = this.lockedLayoutGuarded_(draftSched, this.getSched('plan').meta.staffSnap, draftYm)) && MP_.hasLayout(lk.lay))
+        ? '\n\nこの編集用で変えた並び順・行の表示／非表示（取り込んだ分を含む）を、この月の予定・実績の表に反映します（職員の登録・ほかの月は変えません）。'
+          + (lk.kept.length ? '\n' + this.confirmLayoutLines_(lk.kept) : '')
         : '';
       var owMsg = (ow.onlyPlan + ow.differ > 0)
         ? '\n\n予定にだけある入力 ' + ow.onlyPlan + 'マス・内容が違う入力 ' + ow.differ + 'マスは、確定すると編集用の内容に置き換わります。'
@@ -4611,9 +4863,16 @@
           var prevMeta = plan.meta || {};   /* 既存のロック/職員スナップショットを保全（確定で凍結名簿を消さない） */
           if (self.ym !== draftYm) return;   /* 確認を出している間に月が変わった＝別の月の予定を触らない */
           /* 取り込んだ並びを職員の登録へ反映する確定は、職員の登録を読み込めていない時は何も書かずに止める（2026-11-08 反証レビュー） */
-          var lay = draftSched.meta && draftSched.meta.layoutImported;
-          var layOn = !!(lay && MP_.hasLayout(lay));
-          if (layOn && !prevMeta.staffSnap && !self.masterReady_('staff')) {
+          /* ロックしたことのある月は今までどおり取り込んだ並びだけを予定の写しへ。登録に追従する月は、このタブで変えた分を登録へ */
+          /* ロックしたことのある月: このタブで変えた並び・行の表示（取り込んだ並びを含む）を予定の写しへ重ねる（2026-12-16 反証レビュー）。
+           * 作った時の控えが無い古いタブは今までどおり取り込んだ並びだけ */
+          var lay = prevMeta.staffSnap ? self.lockedLayoutGuarded_(draftSched, prevMeta.staffSnap, draftYm).lay : null;
+          var layOn = !!(prevMeta.staffSnap && lay && MP_ && MP_.hasLayout(lay));
+          /* 登録に追従する月: 確定の時点でこのタブに見えている並び・帯・行の表示（窓を出している間に登録が同期で変わっても、今の登録に対して取り直す） */
+          var tabCh2 = (prevMeta.staffSnap ? [] : self.confirmLayout_(draftSched, draftYm, 'draft:' + id)).filter(function (c) {
+            return c.group || typeof c.shiftOrder === 'number' || c.hiddenDivisions;   /* 隠さない行の知らせだけの人は書かない */
+          });
+          if (tabCh2.length && !self.masterReady_('staff')) {
             self.confirmInfo('確定を中止しました', '職員の登録をまだ読み込めていないため、取り込んだ並び順を反映できません。予定は変わっていません。少し待ってから、もう一度押してください。');
             return;
           }
@@ -4654,11 +4913,8 @@
           /* 「月を取り込む」で運んできた並び（2026-11-08）: ロックしたことのある月は予定の名簿の写しへ重ねる。
            * ロックしていない月は予定がマスタに追従するため、勤務表で並べ替えた時と同じく職員の登録へ反映する
            * （月を切り離さない＝あとの氏名・資格・退職の変更もこの月に効く）。 */
-          var layToMaster = false;
-          var monthIds = self.monthStaffIds_(self.staff, draftYm);   /* その月に出る職員だけを並べ直す（休職・退職後の人は動かさない） */
           if (layOn) {
             if (copy.meta.staffSnap) MP_.applyLayout(copy.meta.staffSnap, lay, self.monthStaffIds_(copy.meta.staffSnap, draftYm));
-            else layToMaster = true;
           }
           if (prevMeta.locked) copy.meta.locked = prevMeta.locked;
           if (prevMeta.lockedAt) copy.meta.lockedAt = prevMeta.lockedAt;
@@ -4668,16 +4924,26 @@
             return;
           }
           var layMsg = '';
-          if (layToMaster) {
-            /* 写しに当ててから、保存できる時だけ置き換える（途中で止まってもメモリの職員の登録を汚さない） */
-            var staff2 = JSON.parse(JSON.stringify(self.staff));
-            var nM = MP_.applyLayout(staff2, lay, monthIds);
-            if (nM && self.masterReady_('staff')) {
-              /* 同じ職員の物をその場で書き換える（ほかの画面が持つ参照を切らない） */
-              staff2.forEach(function (n2) { for (var q = 0; q < self.staff.length; q++) { var o2 = self.staff[q]; if (o2 && o2.id === n2.id) { o2.group = n2.group; o2.shiftOrder = n2.shiftOrder; if (n2.hiddenDivisions) o2.hiddenDivisions = n2.hiddenDivisions; break; } } });
+          if (tabCh2.length) {
+            if (self.masterReady_('staff')) {
+              /* 同じ職員の物をその場で書き換える（ほかの画面が持つ参照を切らない）。書くのは並び・帯・行の表示の3つだけ */
+              tabCh2.forEach(function (c) {
+                for (var q = 0; q < self.staff.length; q++) {
+                  var o2 = self.staff[q];
+                  if (!o2 || o2.id !== c.id) continue;
+                  if (c.group) o2.group = c.group;
+                  if (typeof c.shiftOrder === 'number') o2.shiftOrder = c.shiftOrder;
+                  if (c.hiddenDivisions) o2.hiddenDivisions = c.hiddenDivisions.slice();
+                  if (c.hiddenRowsBefore) o2.hiddenRowsBefore = c.hiddenRowsBefore.slice();
+                  break;
+                }
+              });
               self.saveStaff();
-              layMsg = '\n作業用ファイルで変えた並び順・行の表示／非表示を、職員の登録に反映しました（ロックしていないほかの月の表示も同じ並びになります）。';
-            } else if (nM) {
+              layMsg = '\nこの編集用で変えた並び順・行の表示／非表示を、職員の登録に反映しました（ロックしていないほかの月の表示も同じになります）。';
+              /* 確定した後のこのタブは、基準を今の登録にそろえる（同じタブをあとでもう一度確定しても、登録で動かした並びを書き戻さない） */
+              var ds2 = self.getSched('draft:' + id);
+              if (ds2 && self.rebaseSnapOf_(ds2)) self.saveSched('draft:' + id, ds2);
+            } else {
               layMsg = '\n並び順・行の表示／非表示は、職員の登録を読み込めなかったため反映していません（勤務表で並べ替えてください）。';
             }
           }
@@ -4775,6 +5041,7 @@
     },
 
     rerender: function () {
+      this._followMemo = null;   /* 編集用タブの名簿は描き直すたびに組み立て直す（写し・登録の書き換えを拾う） */
       try { this.syncTimeeAuto_(); } catch (e) {}   /* タイミー介・看の数を今の人員に合わせる（2026-12-10 本人指示） */
       this.recompute();
       if (this.view === 'grid') {
@@ -4888,9 +5155,12 @@
         ent.hiddenDivisions = ALL.slice();
       };
       if (this.usingSnapshot()) {
+        /* 保存できなかった時に元へ戻す（写しと基準の両方を、そろえる前の組で控える） */
+        var h0 = this.snapHost(), m0 = h0.sched.meta || {};
+        var keep = JSON.stringify(m0.staffSnap || null), keepBase = JSON.stringify(m0.layoutBase || null);
+        this.rebaseFollowSnap_();
         var h = this.snapHost(), snap = h.sched.meta && h.sched.meta.staffSnap;
         if (!snap) return false;
-        var keep = JSON.stringify(snap);   /* 保存できなかった時に元へ戻す */
         var e = null, i;
         for (i = 0; i < snap.length; i++) if (snap[i] && snap[i].id === sid) { e = snap[i]; break; }
         if (on) {
@@ -4904,6 +5174,7 @@
         }
         if (this.saveSched(h.layer, h.sched) !== true) {
           h.sched.meta.staffSnap = JSON.parse(keep);
+          var kb = JSON.parse(keepBase); if (kb) h.sched.meta.layoutBase = kb; else delete h.sched.meta.layoutBase;
           this.refreshMonthMeta(); this.rerender();
           return false;
         }
@@ -5072,7 +5343,8 @@
     /* 表の拡大・縮小（2026-12-02 本人指示）: シフト表の箱（#gridWrap）にだけ倍率を当てる。上のバー・ほかの画面・印刷は変えない。
      * MacBook の2本指のつまみ（Chrome は Ctrl つきのホイール・Safari は gesture の出来事）と、上のバーの －・％・＋ で変える。
      * 倍率はこの端末に数だけを残す（gridZoom・画面の状態）。全体表示・印刷の見積もりの間は CSS が倍率を外す。 */
-    GRID_ZOOM_MIN: 0.4,
+    /* 下限は 20%（2026-12-16 本人指示「つまみでさらに縮小できるように」。40% では1か月の表全体を1画面で見渡せなかった） */
+    GRID_ZOOM_MIN: 0.2,
     GRID_ZOOM_MAX: 1.6,
     /* z＝箱の倍率（画面の長さ÷箱の中の長さ）。r＝getBoundingClientRect が返す長さの倍率
      * （Chrome 128 以降は倍率を掛けた見た目の長さ＝z、倍率を掛けないブラウザでは 1）。測って決める */
@@ -5350,7 +5622,8 @@
         onStaffEdit: function (sid) {
           if (self.leaseGuard()) return;
           if (self.isLockedNow()) { self.toast('🔒 ロック中です。編集するにはロックを外してください'); return; }
-          if (self.usingSnapshot()) { self.editSnapName(sid); return; }  /* 凍結月＝その月だけ氏名上書き（マスタ非波及） */
+          /* 登録に追従する編集用タブは確定版と同じく登録の編集を開く（タブだけの氏名は確定版へ渡らないため・2026-12-16） */
+          if (self.usingSnapshot() && !self.followsMasterDraft_()) { self.editSnapName(sid); return; }  /* 凍結月＝その月だけ氏名上書き（マスタ非波及） */
           window.ShiftMaster.editStaff(sid);
         }
       };
@@ -5832,6 +6105,7 @@
     saveStaff: function () {
       if (!this.masterReady_('staff')) return;
       this.ensureOrders(); /* 新規職員にも各画面の並び順を付与 */
+      this._followMemo = null;
       Store.set('staff', this.staff);
       this.protectStaff(); /* 端末ローカルに名簿バックアップを更新 */
       this.rerender();
@@ -5912,6 +6186,7 @@
       /* 凍結月（スナップショット使用）はグリッドが snapshot を読むため、hiddenDivisions も snapshot 側を更新
        * （マスタを書いても表示に反映されない＝§0保護の表示/非表示が効かない不具合の解消・マスタ非波及）。 */
       if (this.usingSnapshot()) {
+        this.rebaseFollowSnap_();   /* 登録に追従する編集用タブ: 後から足した人にも書けるよう、写しを見えている名簿にそろえる */
         var h = this.snapHost();
         var snap = h.sched.meta && h.sched.meta.staffSnap;
         if (!snap) return;
@@ -5958,6 +6233,7 @@
      * 職員エントリの order フィールドを再付番する（cells は職員IDキー＝データ非依存で安全・他月/マスタ非波及）。
      * 表示(grid.js)は st.shiftOrder(無ければ order)でソートするため、配列順spliceではなく必ず再付番する。 */
     reorderInSnap: function (field, sid, beforeSid, syncGroup) {
+      this.rebaseFollowSnap_();   /* 登録に追従する編集用タブ: 見えている並び（登録＋タブで変えた分）から並べ替える */
       var h = this.snapHost();
       var snap = (h && h.sched && h.sched.meta) ? h.sched.meta.staffSnap : null;
       if (!snap || !snap.length) return;
@@ -7891,4 +8167,4 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = { App: App };
 })();
 /* この部品が最後まで動いた印（次の部品と画面の確かめが見る） */
-(window.ShiftAppParts = window.ShiftAppParts || {}).grid = '2a6bafb1e11a';
+(window.ShiftAppParts = window.ShiftAppParts || {}).grid = '7e63d2aeee87';

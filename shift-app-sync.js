@@ -2,13 +2,13 @@
  * （「['symbols']」を、その部品より前に読み終えているはずの部品の名前の並びに置き換える）。
  * 画面のスクリプトは機能ごとの部品（記号・同期・印刷・勤務表）に分かれ、1本ずつ別に動く。前の部品が読めなかった・途中で止まったまま
  * 次の部品が動くと、保存・同期の守り（editlock・synccore）抜きで画面が動きうるので、前の部品が最後まで動いた印がそろわない時は
- * 画面の上に職員向けの1文を出し、ここで止める（保存・同期は始めない）。印は組み立ての印（build.sh の BUILD_ID・"2a6bafb1e11a" を置き換える）で、
+ * 画面の上に職員向けの1文を出し、ここで止める（保存・同期は始めない）。印は組み立ての印（build.sh の BUILD_ID・"7e63d2aeee87" を置き換える）で、
  * 違う組み立ての部品（古い控えとの混ざり）もそろっていないとみなす。そろっていれば何もしない。 */
 (function () {
   var need = ['symbols'];
   var have = window.ShiftAppParts || {};
   for (var i = 0; i < need.length; i++) {
-    if (have[need[i]] === '2a6bafb1e11a') continue;
+    if (have[need[i]] === '7e63d2aeee87') continue;
     var MSG = '画面の部品を読み込めませんでした。通信状況を確かめてから、ページを読み込み直してください。';
     try {
       if (!document.getElementById('shiftParseMissing') && !document.getElementById('shiftPartsMissing')) {
@@ -762,7 +762,37 @@
     return { sched: out, report: { matched: matched.length, unknown: unknown, missing: missing, needs: needs } };
   }
 
-  var api = { APP: APP, VERSION: VERSION, build: build, parse: parse, apply: apply, requestsToIds: requestsToIds, mergeRequests: mergeRequests, layoutDiff: layoutDiff, layoutBaseOf: layoutBaseOf, hasLayout: hasLayout, applyLayout: applyLayout };
+  /* 編集用タブの名簿（2026-12-16 本人指示「編集用タブで調整した内容を確定で確定版に反映できる作り」）。
+   * 予定がマスタに追従している月では、確定版はいつも職員の登録（master）を読む。編集用タブも同じ名簿を見せないと、
+   * 作った後に登録で足した人・在籍に戻した人がタブにだけ出ず、退職にした人がタブにだけ残る（1月の「予定(初期)」の実例）。
+   * そこで、タブの名簿の写し（snap）は「タブで変えた並び・所属の帯・行の表示」を運ぶ物として読み、名簿そのものは登録から組み立てる:
+   *   - 顔ぶれ・氏名・状態・退職月・在籍の印・資格・許可の記号など＝登録の値（確定版と同じ）
+   *   - 並び・帯・行の表示＝作った時の控え（base）とタブの写しが違う所だけタブの値（layoutDiff と applyLayout・月の取り込みと同じ道）
+   *   - 写しにだけ居て登録に居ない人は出さない（確定版にも出ない）。セル・写しそのものは触らない
+   * 返すのは新しい配列（登録の物を書き換えない）。master が空の時は写しをそのまま返す（登録を読めていない時に表を空にしない） */
+  function localLayoutIds(master, snap, base, onlyIds) {
+    var inM = {}, inB = {}, out = [], only = null;
+    if (Array.isArray(onlyIds)) { only = {}; onlyIds.forEach(function (id) { only[id] = 1; }); }
+    (master || []).forEach(function (st) { if (st && safeKey(st.id)) inM[st.id] = 1; });
+    (base || []).forEach(function (st) { if (st && safeKey(st.id)) inB[st.id] = 1; });
+    (snap || []).forEach(function (st) { if (st && safeKey(st.id) && inM[st.id] && inB[st.id] && (!only || only[st.id]) && out.indexOf(st.id) < 0) out.push(st.id); });
+    return out;
+  }
+  /* タブで変えた分だけ（基準に居ない人・登録に居ない人は数えない。onlyIds を渡すとその人たちだけ）。基準が無い時は空 */
+  function localLayout(master, snap, base, onlyIds) {
+    if (!Array.isArray(base) || !Array.isArray(snap)) return {};
+    return layoutDiff(base, snap, localLayoutIds(master, snap, base, onlyIds));
+  }
+  function draftRoster(master, snap, base) {
+    if (!Array.isArray(master) || !master.length) return Array.isArray(snap) ? snap : [];
+    var list = master.filter(function (st) { return st && safeKey(st.id); }).map(clone);
+    var lay = localLayout(master, snap, base);
+    if (hasLayout(lay)) applyLayout(list, lay, localLayoutIds(master, snap, base));
+    return list;
+  }
+
+  var api = { APP: APP, VERSION: VERSION, build: build, parse: parse, apply: apply, requestsToIds: requestsToIds, mergeRequests: mergeRequests, layoutDiff: layoutDiff, layoutBaseOf: layoutBaseOf, hasLayout: hasLayout, applyLayout: applyLayout,
+    localLayout: localLayout, draftRoster: draftRoster };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.ShiftMonthPkg = api;
 })();
@@ -2859,4 +2889,4 @@
   }
 })();
 /* この部品が最後まで動いた印（次の部品と画面の確かめが見る） */
-(window.ShiftAppParts = window.ShiftAppParts || {}).sync = '2a6bafb1e11a';
+(window.ShiftAppParts = window.ShiftAppParts || {}).sync = '7e63d2aeee87';
