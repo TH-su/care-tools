@@ -169,24 +169,28 @@ body.edit-mode #syncBadge.nosync { background: rgba(43,16,0,.75); }
 /* 手袋・夜勤帯での誤タップを避けるため、新規ぶんは44px以上（隣接間隔は上の gap:8px）。 */
 #staleBanner button { min-height: 44px; }
 /* 上の帯を畳む（2026-12-16 本人指示）: iPhone・iPad（指で触る端末＝pointer: coarse）だけ。PC（マウス）では開閉のボタンごと出さず、帯は今のまま。
- * 畳んでいる間は帯を1行にし、残すのは 開閉・← メニュー・月の前後・閲覧/編集の札・同期の札だけ（ほかは開けば元の位置に出る）。
+ * 畳んでいる間は帯を1行にし、残すのは 開閉・月の前後・閲覧/編集の札・同期の札・← メニュー・使い方だけ（ほかは開けば元の位置に出る）。
  * 表に出ていない職員がいる時の赤い札（👤 非表示職員 n）も残す。予定/実績/編集用のタブの帯は、選んでいる1つだけを残す（どの版を見ているかを隠さない）。
+ * 編集用を開いている時は「｜ 編集用:」と［✓ この編集用を確定］も残す（確定前の版だと分かるように・反証レビュー 2026-12-16）。
+ * シフト表以外（希望休・行政提出・マスタ）を開いている時は、画面のタブ4つを帯の2行目に出す（今どの画面かを隠さない・同）。
  * 未取得・未送信・ロック中の帯は隠さず切り詰めない。表の箱の高さは上の帯の高さの見張り（watchGridBox_）が測り直す。印刷は #toolbar ごと消えるので紙は不変 */
 #btnBarMin { display: none; }
 @media screen and (pointer: coarse) {
   #toolbar #btnBarMin { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px;
     box-sizing: border-box; white-space: nowrap; font-weight: 700; }
-  body.barmin #toolbar { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding: 4px 8px; gap: 6px; }
-  body.barmin #toolbar > :not(#btnBarMin):not(.su-menu-back):not(.ymnav):not(#modeBadge):not(#syncBadge):not(#btnHiddenStaff.has) { display: none !important; }
+  body.barmin #toolbar { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding: 4px 6px; gap: 4px; }
+  body.barmin #toolbar > :not(#btnBarMin):not(.su-menu-back):not(.su-help-link):not(.ymnav):not(#modeBadge):not(#syncBadge):not(#btnHiddenStaff.has):not(#viewTabs) { display: none !important; }
   body.barmin #toolbar > * { flex: 0 0 auto; }
   body.barmin #toolbar .ymnav button { min-width: 44px; min-height: 44px; }
-  /* iPhone の幅（390px）でも同期の札まで1行に入るよう、畳んでいる間だけ月の文字の横の余白と「← メニュー」の横の余白を詰める */
-  body.barmin #toolbar #ymLabel { min-width: 0; padding: 0 4px; }
+  /* iPhone の幅（375〜390px）で編集中も同期の札まで1行に入るよう、畳んでいる間だけ横の余白と札の文字を少し詰める（字の大きさは 11px 以上を保つ） */
+  body.barmin #toolbar .ymnav { padding: 0; }
+  body.barmin #toolbar #ymLabel { min-width: 0; padding: 0 2px; font-size: 0.875rem; }
+  body.barmin #toolbar #modeBadge, body.barmin #toolbar #syncBadge { padding-left: 5px; padding-right: 5px; font-size: 0.6875rem; }
   body.barmin #toolbar a.su-menu-back { padding-left: 8px; padding-right: 8px; }
-  body.barmin #toolbar a.su-help-link { padding-left: 8px; padding-right: 8px; }   /* 「使い方」は「← メニュー」と同じ決まりをそろえる（畳んでいる間は隠れている） */
-  body.barmin #toolbar #btnBarMin { padding-left: 8px; padding-right: 8px; }
-  /* 並びは見た目の順だけ変える（部品の位置は動かさない）: 開閉・月・同期の札・閲覧/編集の札を先に、「← メニュー」を最後に。
-   * 狭い iPhone で1行に入りきらない時は、右の「← メニュー」が帯を横に送った先に出る */
+  body.barmin #toolbar a.su-help-link { padding-left: 8px; padding-right: 8px; }   /* 「使い方」は「← メニュー」と同じ決まりをそろえる */
+  body.barmin #toolbar #btnBarMin { padding-left: 4px; padding-right: 4px; }
+  /* 並びは見た目の順だけ変える（部品の位置は動かさない）: 開閉・月・同期の札（未送信・保存失敗・オフラインを見落とさない）・閲覧/編集の札の順に、「← メニュー」「使い方」を最後に（この2つは隣どうしのまま）。
+   * 狭い iPhone で1行に入りきらない時は、右の「← メニュー」「使い方」が帯を横に送った先に出る */
   body.barmin #toolbar #btnBarMin { order: 1; }
   body.barmin #toolbar .ymnav { order: 2; }
   body.barmin #toolbar #syncBadge { order: 3; margin-left: 0; }
@@ -194,8 +198,24 @@ body.edit-mode #syncBadge.nosync { background: rgba(43,16,0,.75); }
   body.barmin #toolbar #btnHiddenStaff { order: 4; }
   body.barmin #toolbar a.su-menu-back { order: 5; }
   body.barmin #toolbar a.su-help-link { order: 5; }
-  body.barmin #layerBar > :not(.on):not(#draftTabs) { display: none !important; }
+  /* 画面のタブ: シフト表の時は出さない。ほかの画面の時だけ、タブ4つを「← メニュー」「使い方」の前に出し、入りきらない分は帯の2行目へ送る
+   * （iPhone では2行・iPad では1行。押せばそのまま画面を移れる）。:has が効かない古い端末では出ない（今までと同じ）だけで、帯は崩れない */
+  body.barmin #toolbar > #viewTabs { display: none; }
+  body.barmin #toolbar:has(> #viewTabs > button.on:not([data-view="grid"])) { flex-wrap: wrap; }
+  body.barmin #toolbar:has(> #viewTabs > button.on:not([data-view="grid"])) > #viewTabs { display: flex; order: 5; }
+  body.barmin #toolbar:has(> #viewTabs > button.on:not([data-view="grid"])) > a.su-menu-back { order: 6; }
+  body.barmin #toolbar:has(> #viewTabs > button.on:not([data-view="grid"])) > a.su-help-link { order: 6; }
+  body.barmin #toolbar #viewTabs button { min-height: 44px; padding-left: 4px; padding-right: 4px; font-size: 0.75rem; }
+  /* 開いている画面のタブは白地にして、ほかのタブ・「← メニュー」と見分ける（帯を開いた時と PC の見た目は変えない） */
+  body.barmin #toolbar #viewTabs button.on { background: #fff; color: var(--blue-d); }
+  body.barmin.edit-mode #toolbar #viewTabs button.on { color: var(--edit-ink); }
+  body.barmin #layerBar > :not(.on):not(#draftTabs):not(#btnConfirmDraft):not(.draftsep) { display: none !important; }
   body.barmin #layerBar #draftTabs > :not(.on) { display: none !important; }
+  /* 編集用の名前が長くても［✓ この編集用を確定］まで1行に入るよう、畳んだ時だけタブの幅を詰める（名前は … で切り、全文はタブの title に出ている） */
+  body.barmin #layerBar #draftTabs .drafttab { max-width: 120px; }
+  /* 「｜ 編集用:」は編集用を開いている時だけ（:has が効かない端末では出ない＝今までと同じ）。［✓ この編集用を確定］は画面のコードが編集用の時だけ出す */
+  body.barmin #layerBar > .draftsep { display: none; margin-left: 0; }
+  body.barmin #layerBar:has(#draftTabs > .on) > .draftsep { display: inline; }
   body.barmin #layerBar { padding-top: 4px; }
 }
 /* 退避データ一覧（マスタ→設定→バックアップ） */
