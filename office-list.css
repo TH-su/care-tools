@@ -142,6 +142,10 @@
   .kl-shift th.kl-d.sat{color:var(--focus)}
   .kl-shift .kl-cnt th,.kl-shift .kl-cnt td{background:var(--card);font-size:14px;font-weight:400}
   .kl-sw{max-height:calc(100vh - 220px);overflow:auto}
+  .kl-sw>.kl-shift{zoom:var(--kl-z,1)}
+  .kl-sw.kl-zt{touch-action:pan-x pan-y}
+  .kl-zm{display:inline-flex;align-items:center;gap:4px}
+  #kl-zl{min-width:3.2em;text-align:center;font-variant-numeric:tabular-nums}
   .kl-shift .kl-sticky{position:sticky;left:0;z-index:2;background:var(--card);min-width:8em}
   .kl-shift thead .kl-sticky{background:var(--th);z-index:3}
   .kl-shift thead tr:first-child th{position:sticky;top:0;z-index:2}
