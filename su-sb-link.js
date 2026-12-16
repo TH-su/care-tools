@@ -16,8 +16,13 @@
  *   ・中身（氏名を含む）は、代表が仕上げ番の窓で［渡す］を押した時だけ、window.open で開いた窓から postMessage で届く。
  *     origin（http://127.0.0.1:8971 と完全一致）・source（開いた窓）・t・v・nonce・kind・件数と長さを確かめ、違えば捨てる。同じ nonce の2回目は捨てる。
  *     中身はメモリだけ（端末に残さない・console に出さない・外部の AI へ送らない）。画面は保存まで終わった後に ack(nonce, done) で番号を1回だけ返す
+ *   ・確かめて画面へ渡せた直後に、窓へ受け取りの知らせ {t:'sb-got', v:1, nonce, n:渡した件数} を1回だけ送る（中身は件数だけ・2026-12-16）。
+ *     画面が受け取りの中で同期に返事や手放しをした時は、返事（sb-ack）の後に届く
  *   ・前に受け取った分の返事がまだの間は、新しい窓を開かない（返事を取りこぼさない）。ただし仕上げ番の窓が閉じていれば待ちを外す（返事を届けられないため）
- *   ・画面が返事をせずに終える時（返す物が無い等）は drop(nonce) で手放す（返事は送らない・仕上げ番は窓の時間切れに任せる・2026-12-12）
+ *   ・画面が返事をせずに終える時（返す物が無い等）は drop(nonce) で手放す。受け取った後で窓が開いていれば、空の返事 {t:'sb-ack', v:1, nonce, done:[]} を1回送る
+ *     （仕上げ番の窓が「何も記録していません」と出して閉じる。送らないと窓が30分待って閉じなかった・2026-12-16）
+ *   ・受け取った後、返事の前に頁を離れる時（読み込み直す・閉じる・別の頁へ移る＝pagehide）は、窓が開いていれば同じ空の返事を1回送る（2026-12-16）。
+ *     beforeunload では送らない（保存前の確かめで離れるのを取り消されると、空の返事だけが先に届くため）
  *   ・帯は文字を textContent で入れる（innerHTML を使わない）。見た目は同じサイトの su-sb-link.css を <link> で読む（<style> を差し込まない）。
  *     CSS の名前は部品の接頭辞 su-sb- のつく物だけ。印刷しない
  *
@@ -276,6 +281,7 @@
         items.forEach(function (x) { cur.sbids[x.sbid] = 1; });
         var c = cur;
         try { c.onItems(items, c.nonce); } catch (e) { note('受け取った後', e); }
+        gotNote(c, items.length);
       } else if (d.t === 'sb-recorded') {
         if (!cur.acked) return;
         var k = cur.kind;
@@ -283,6 +289,27 @@
         refresh(k);
       }
     } catch (e) { note('窓からの知らせ', e); }
+  }
+  /* 窓が閉じているか（closed が読めない時は閉じていないとみなす＝今までどおり） */
+  function winClosed(c) {
+    var closed = false;
+    try { closed = !c.win || c.win.closed === true; } catch (e) { closed = false; }
+    return closed;
+  }
+  /* 受け取りの知らせ（sb-got）を窓へ1回だけ送る。中身は件数だけ。受け取りの中で cur が変わっていても、控えた c の窓へ送る */
+  function gotNote(c, n) {
+    try {
+      if (!c || c.gotSent || winClosed(c)) return;
+      c.gotSent = true;
+      c.win.postMessage({ t: 'sb-got', v: 1, nonce: c.nonce, n: n }, BASE);
+    } catch (e) { note('受け取りの知らせ', e); }
+  }
+  /* 空の返事を送る（drop と頁を離れる時）。受け取った後・未返事・窓が開いている時だけ。送れば cur.acked を真にして真 */
+  function emptyAck() {
+    if (!cur || !cur.got || cur.acked || winClosed(cur)) return false;
+    cur.acked = true;
+    cur.win.postMessage({ t: 'sb-ack', v: 1, nonce: cur.nonce, done: [] }, BASE);
+    return true;
   }
   /* 画面の処理が終わった時に1回だけ呼ぶ。done は受け取った番号のうち、サーバーに載った物と「もうある」「取り込まない」を選んだ物（取り消しは []） */
   function ack(nonce, done) {
@@ -298,23 +325,32 @@
       return true;
     } catch (e) { note('返事', e); return false; }
   }
-  /* 返事をせずに手放す（返す物が無い・待つのをやめた時に画面が呼ぶ）。返事（postMessage）は送らない */
+  /* 番号を返さずに手放す（返す物が無い・待つのをやめた時に画面が呼ぶ）。nonce が合い未返事なら待ちを外して真。
+     受け取った後で窓が開いていれば、空の返事を1回送る（cur は返事済みとして残し、記録の知らせ sb-recorded で件数を聞き直す）。
+     まだ受け取っていない・窓が閉じている時は送らずに cur を外す（2026-12-16） */
   function drop(nonce) {
     try {
       if (!cur || cur.nonce !== nonce || cur.acked) return false;
-      cur = null;
+      var sent = false;
+      try { sent = emptyAck(); } catch (e) { note('空の返事', e); sent = false; }
+      if (!sent) cur = null;
       return true;
     } catch (e) { note('手放す', e); return false; }
+  }
+  /* 受け取った後、返事の前に頁を離れる時は空の返事を送る（窓が「返事がありませんでした」で30分待たないように・2026-12-16） */
+  function onLeave() {
+    try { if (cur && cur.got && !cur.acked) emptyAck(); } catch (e) { note('頁を離れる', e); }
   }
   function pending(nonce) { return !!(cur && cur.nonce === nonce && cur.got && !cur.acked); }
 
   readUrl();
   try { if (root.addEventListener) root.addEventListener('message', onMsg); } catch (e) { note('知らせの受け口', e); }
+  try { if (root.addEventListener) root.addEventListener('pagehide', onLeave); } catch (e) { note('頁を離れる時の受け口', e); }
 
   root.SUSbLink = {
     BASE: BASE, KINDS: KINDS,
     flag: flag, start: start, refresh: refresh, say: say, open: open, ack: ack, drop: drop, pending: pending,
     similarName: similarName, nameParts: nameParts,
-    _t: { stripSb: stripSb, cleanItems: cleanItems, makeNonce: makeNonce, onMsg: onMsg, count: count, TXT: TXT, ATS_COLS: ATS_COLS }
+    _t: { stripSb: stripSb, cleanItems: cleanItems, makeNonce: makeNonce, onMsg: onMsg, onLeave: onLeave, count: count, TXT: TXT, ATS_COLS: ATS_COLS }
   };
 })(typeof window !== 'undefined' ? window : this);
