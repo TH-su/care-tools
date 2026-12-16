@@ -39,6 +39,8 @@ const prepare = async (a) => {
       b.weeks.add(wi); b.sList.push(s); b.eList.push(e); b.occ.push({ w: wi, s, e });
     });
   }
+  /* 同じ方の枠が同じ曜日に時刻が重なる架空の1組（4週の紙の「重」の印を撮るため・2026-12-16） */
+  { const b = { dow: 1, name: '見本 花子', code: '生活2', cls: codeClass('生活2'), zone: 'visit', binStart: 1020, ext: false, weeks: new Set([1, 2]), hospWeeks: new Set(), sList: [1020, 1020], eList: [1050, 1050], occ: [{ w: 1, s: 1020, e: 1050 }, { w: 2, s: 1020, e: 1050 }] }; agg.set('1|見本 花子|生活2|1020', b); }
   RAW = { agg, observed, coverage, weeks, weeksFetched: 8, weeksError: 0, weeksTotal: 8 };
   MASKS = { moved: {}, ext: {}, hosp: {}, cuts: {} };
   RAW_N = 8;

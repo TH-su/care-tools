@@ -85,7 +85,7 @@ export const HOP_PAGES = ['facesheet.html', 'genogram.html', 'care-schedule.html
    保存する中身を持たないため、閉じても失うものが無い。足す時は理由を書く。表の画面が文字を打つ欄・書き込みを持ったら check/unit/score_calc_test.js が落ちる。
    allowInputs は、業務の記録ではない端末の設定の窓（自分の保存のボタンを持つ）の文字の欄の id だけを名指しで外す（ほかの文字の欄が増えれば落ちる・2026-12-12） */
 export const LEAVE_READONLY = [
-  { page: 'support-overview.html', reason: '週間計画を読むだけの俯瞰。入力欄は重ねる週数・左右の連動の切り替えだけ' },
+  { page: 'support-overview.html', reason: '週間計画を読むだけの俯瞰。入力欄は重ねる週数・左右の連動の切り替えだけで、「4週を1枚」の印刷も集計済みの盤面を刷るだけで保存する中身を持たない' },
   { page: 'help.html', reason: '使い方の頁。入力欄は節を探す検索の欄だけ' },
   { page: 'facesheet.html', reason: '入居者マスタを読んで見る・刷るだけの画面。文字を打つ欄は接続設定の窓の接続先と合言葉だけで、窓の「保存して再読込」で保存する', allowInputs: ['cfgUrl', 'cfgToken'] },
 ];
