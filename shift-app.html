@@ -131,6 +131,9 @@ body.edit-mode #toolbar a.su-help-link:hover { background: rgba(255,255,255,.5);
 #toolbar #modeBadge { font-size: 0.75rem; padding: 4px 10px; border-radius: 12px; white-space: nowrap;
   border: 1px solid rgba(255,255,255,.6); color: #fff; }
 #toolbar #modeBadge.edit { background: #fff; color: var(--edit-ink); border-color: #fff; font-weight: 700; }
+/* 閲覧の時の札は印の名前 view が画面の箱の .view { display: none } に当たり、8月の追加の時から出ていなかった（2026-12-16 本人指示で直す）。
+ * 札の印の名前は画面のコード（updateModeBadge）が付けるので変えず、ここで札だけ出す。編集の時の札と同じく帯の並びの1つとして出る */
+#toolbar #modeBadge.view { display: inline; }
 /* 編集モード中のツールバーは明るいオレンジ（2026-08-18 指示 #fc9423）。
    青(--blue)とも既存の警告色(--warn #e67e22)とも別トーンにして、閲覧中と一目で区別できるようにする。
    明るい地に白文字は読めない（2.1:1）ため、この帯の中に限って文字とボタンを濃色へ切り替える。
@@ -178,14 +181,14 @@ body.edit-mode #syncBadge.nosync { background: rgba(43,16,0,.75); }
 @media screen and (pointer: coarse) {
   #toolbar #btnBarMin { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px;
     box-sizing: border-box; white-space: nowrap; font-weight: 700; }
-  body.barmin #toolbar { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding: 4px 6px; gap: 4px; }
+  body.barmin #toolbar { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding: 4px 4px; gap: 4px; }
   body.barmin #toolbar > :not(#btnBarMin):not(.su-menu-back):not(.su-help-link):not(.ymnav):not(#modeBadge):not(#syncBadge):not(#btnHiddenStaff.has):not(#viewTabs) { display: none !important; }
   body.barmin #toolbar > * { flex: 0 0 auto; }
   body.barmin #toolbar .ymnav button { min-width: 44px; min-height: 44px; }
   /* iPhone の幅（375〜390px）で編集中も同期の札まで1行に入るよう、畳んでいる間だけ横の余白と札の文字を少し詰める（字の大きさは 11px 以上を保つ） */
-  body.barmin #toolbar .ymnav { padding: 0; }
-  body.barmin #toolbar #ymLabel { min-width: 0; padding: 0 2px; font-size: 0.875rem; }
-  body.barmin #toolbar #modeBadge, body.barmin #toolbar #syncBadge { padding-left: 5px; padding-right: 5px; font-size: 0.6875rem; }
+  body.barmin #toolbar .ymnav { padding: 0; gap: 0; }
+  body.barmin #toolbar #ymLabel { min-width: 0; padding: 0 1px; font-size: 0.875rem; }
+  body.barmin #toolbar #modeBadge, body.barmin #toolbar #syncBadge { padding-left: 4px; padding-right: 4px; font-size: 0.6875rem; }
   body.barmin #toolbar a.su-menu-back { padding-left: 8px; padding-right: 8px; }
   body.barmin #toolbar a.su-help-link { padding-left: 8px; padding-right: 8px; }   /* 「使い方」は「← メニュー」と同じ決まりをそろえる */
   body.barmin #toolbar #btnBarMin { padding-left: 4px; padding-right: 4px; }
