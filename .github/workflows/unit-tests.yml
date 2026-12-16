@@ -24,7 +24,7 @@ concurrency:
 jobs:
   unit:
     name: 構文と純関数の試験
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
       - name: リポジトリを取り出す
