@@ -502,7 +502,192 @@
     return sum > MAX_YEN ? null : sum;
   }
 
+  /* ═══ 評価の日と説明・同意の期限の候補、担当の札、月の締め（2026-12-16 本人指示） ═══
+     期限は judge と同じ物差しで作る（期限の日までは judge が×にせず、翌日から×になる）:
+       評価の日 … 最新の期の次回の期限（kp の2つ目＝作成日から設定の数え方で数えた日）。手で上書きした次回期限（nextDue）が早い時はそちら
+       説明・同意の期限 … 最新の期に説明日か家族の署名が無い時は、その期の作成日から PEND_DAYS 日目（作成日＋13日）。
+                          そろっている時は次の期の分＝評価の日に次の計画を作ったとして、その日＋13日（仮置き）
+     返す: { evalBy, consentBy, consentNow(今の期の分か), planDate } か null（kp が無い・崩れている・期が無い） */
+  function addDays(ymd, n) { var d = dayOf(ymd); return d === null ? '' : ymdOfDay(d + n); }
+  function duesOf(kp, nextDue) {
+    if (!kpOk(kp) || !kp.length) return null;
+    var q = kp[kp.length - 1];
+    var ev = isYmd(q[1]) ? q[1] : '';
+    if (isYmd(nextDue) && (!ev || nextDue < ev)) ev = str(nextDue);
+    var missing = !isYmd(q[3]) || q[4] !== 1;
+    var cb = missing ? addDays(q[0], PEND_DAYS - 1) : (ev ? addDays(ev, PEND_DAYS - 1) : '');
+    if (!ev && !cb) return null;
+    return { evalBy: ev, consentBy: cb, consentNow: missing, planDate: q[0] };
+  }
+  /* 札の段: 過ぎた日は 'over'、0〜3日前は 'd3'、4〜14日前は 'd14'、15日以上前は ''（札を出さない） */
+  var STAGE_DAYS = [14, 3];
+  function stageOf(by, today) {
+    var a = dayOf(by), t = dayOf(today);
+    if (a === null || t === null) return '';
+    var n = a - t;
+    if (n < 0) return 'over';
+    if (n <= STAGE_DAYS[1]) return 'd3';
+    if (n <= STAGE_DAYS[0]) return 'd14';
+    return '';
+  }
+  var DUE_KIND_TEXT = { eval: '3か月ごとの評価（居宅訪問と計画の見直し）', consent: '説明と同意（家族の署名の受け取りまで）' };
+  /* rows: [{masterId, name, kp, nextDue, tr(担当の職員id・分からなければ '')}]。返す: 期限の候補の並び（日付の早い順）
+     [{ masterId, name, tr, kind:'eval'|'consent', by, days, stage, now(同意が今の期の分か) }] */
+  function dueItems(rows, today) {
+    var src = isArr(rows) ? rows : [], out = [], t = dayOf(today);
+    if (t === null) return out;
+    for (var i = 0; i < src.length; i++) {
+      var r = src[i] || {}, D = duesOf(r.kp, r.nextDue);
+      if (!D) continue;
+      var base = { masterId: str(r.masterId), name: str(r.name), tr: str(r.tr) };
+      if (D.evalBy) out.push(mk('eval', D.evalBy, false));
+      if (D.consentBy) out.push(mk('consent', D.consentBy, D.consentNow));
+    }
+    function mk(kind, by, now) {
+      return { masterId: base.masterId, name: base.name, tr: base.tr, kind: kind, by: by, days: dayOf(by) - t, stage: stageOf(by, today), now: now };
+    }
+    out.sort(function (a, b) { return a.by < b.by ? -1 : (a.by > b.by ? 1 : (a.kind < b.kind ? 1 : (a.kind > b.kind ? -1 : 0))); });
+    return out;
+  }
+  /* 担当の札に出す物（過ぎた・3日以内・14日以内）。tr を渡すとその担当の分と、担当が分からない分（全員に出す）だけ */
+  function dueBadges(items, tr) {
+    var src = isArr(items) ? items : [], out = [], me = str(tr);
+    for (var i = 0; i < src.length; i++) {
+      var it = src[i];
+      if (!it || !it.stage) continue;
+      if (me && it.tr && it.tr !== me) continue;
+      out.push(it);
+    }
+    return out;
+  }
+  /* 予定の一覧の CSV（Google カレンダーの取り込みの形: Subject,Start Date,All Day Event,Description,Private）。
+     氏名・利用者番号・職員名は入れない。1日・1種類ごとに人数だけを1行にまとめる。今日より前の候補は入れない。
+     返す: { text, rows(行の数), past(入れなかった過ぎた候補の数) } */
+  function csvCell(v) {
+    var s = str(v).replace(/[\r\n]+/g, ' ');
+    if (/^[=+\-@\t]/.test(s)) s = "'" + s;   /* 表計算が式として読まないように */
+    return '"' + s.replace(/"/g, '""') + '"';
+  }
+  function csvOf(items, today) {
+    var src = isArr(items) ? items : [], t = dayOf(today), g = {}, keys = [], past = 0;
+    for (var i = 0; i < src.length; i++) {
+      var it = src[i];
+      if (!it || !isYmd(it.by) || !DUE_KIND_TEXT[it.kind]) continue;
+      if (t !== null && dayOf(it.by) < t) { past++; continue; }
+      var k = it.by + '|' + it.kind;
+      if (!g[k]) { g[k] = { by: it.by, kind: it.kind, n: 0 }; keys.push(k); }
+      g[k].n++;
+    }
+    keys.sort();
+    var lines = ['Subject,Start Date,All Day Event,Description,Private'];
+    for (var j = 0; j < keys.length; j++) {
+      var e = g[keys[j]];
+      var dt = e.by.slice(5, 7) + '/' + e.by.slice(8, 10) + '/' + e.by.slice(0, 4);
+      lines.push([csvCell('個別機能訓練：' + DUE_KIND_TEXT[e.kind] + 'の期限 ' + e.n + '名'), csvCell(dt), csvCell('True'),
+        csvCell('この日までに済ませる方がいます。氏名は個別機能訓練計画書の画面の「担当の期限」で確かめてください。'), csvCell('True')].join(','));
+    }
+    return { text: lines.join('\r\n') + '\r\n', rows: keys.length, past: past };
+  }
+
+  /* ═══ 月の締め: ×だった方のうち、翌月に○へ戻せた数と金額（2026-12-16 本人指示） ═══
+     締めは2段で、書いた値は上書きしない（後から記録を入れても過ぎた月の実績を変えない）:
+       1段目 closeMonth … 月 M が終わった後に、M に×のあった方の番号（ids）・人数・算定できなかった見込みの額を残す
+       2段目 finishMonth … 月 M+1 が終わった後に、ids のうち M+1 の3つの要件（作成・評価と見直し・説明と同意）が全部○の人数と、
+                           その方が M+1 に算定できた見込みの額（加算の単位×通所の曜日の日＋処遇改善）を足し、ids を捨てる
+     要支援・事業対象者・自立の方は数えない。介護度・曜日・報酬の表が分からない方は人数に入れ、額は「数えられない」に数える。
+     数えられない時（要件の未確認・作り直し待ち・今の月が終わっていない）は null（書かずに次に回す） */
+  var THREE = ['plan', 'review', 'consent'];
+  function threeOf(cells) {
+    var ng = false;
+    for (var i = 0; i < THREE.length; i++) {
+      var c = cells && cells[THREE[i]];
+      if (!c || c.st === 'unk' || c.st === 'wait' || c.st === 'future') return null;
+      if (c.st === 'ng') ng = true;
+    }
+    return ng ? 'ng' : 'other';
+  }
+  function allOk(cells) {
+    for (var i = 0; i < THREE.length; i++) { var c = cells && cells[THREE[i]]; if (!c || c.st !== 'ok') return false; }
+    return true;
+  }
+  function ended(ym, today) { return isYm(ym) && isYmd(today) && ym < ymOf(today); }
+  function closeMonth(rows, ym, today, reqs, rate) {
+    if (!ended(ym, today)) return null;
+    var src = isArr(rows) ? rows : [], ids = [], yen = 0, nyen = 0;
+    for (var i = 0; i < src.length; i++) {
+      var r = src[i] || {};
+      var cells = judge(r.kp, ym, today, reqs), k = threeOf(cells);
+      if (k === null) return null;
+      if (k !== 'ng') continue;
+      var L = lossOf(cells, ym, r.dows, rate, r.careLevel);
+      if (L && L.skip) continue;
+      ids.push(str(r.masterId));
+      if (L && L.ok === true) yen += L.yen; else if (L) nyen++;
+    }
+    return { ng: ids.length, yen: yen, nyen: nyen, ids: ids, at: str(today) };
+  }
+  function finishMonth(entry, rows, ym, today, reqs, rate) {
+    var nm = addMonthsYm(ym, 1);
+    if (!logEntryOk(entry) || !isArr(entry.ids) || !ended(nm, today)) return null;
+    var by = {}, src = isArr(rows) ? rows : [], back = 0, byen = 0, bnyen = 0, gone = 0, i;
+    for (i = 0; i < src.length; i++) if (src[i]) by[str(src[i].masterId)] = src[i];
+    for (i = 0; i < entry.ids.length; i++) {
+      var r = by[entry.ids[i]];
+      if (!r) { gone++; continue; }
+      var cells = judge(r.kp, nm, today, reqs);
+      if (threeOf(cells) === null) return null;
+      if (!allOk(cells)) continue;
+      back++;
+      var V = lossOf({ plan: { st: 'ng' } }, nm, r.dows, rate, r.careLevel);
+      if (V && V.ok === true) byen += V.yen; else bnyen++;   /* 前の月は数えた方が今は要支援なら、額は数えられないに入れる */
+    }
+    return { back: back, byen: byen, bnyen: bnyen, gone: gone, at2: str(today) };
+  }
+  /* 残した実績の形を確かめる（受け取った値を信じない）。ids は締めの途中だけ持つ */
+  function nInt(v) { return typeof v === 'number' && isFinite(v) && v >= 0 && Math.floor(v) === v && v <= MAX_YEN; }
+  function logEntryOk(e) {
+    if (!isObj(e) || !nInt(e.ng) || !nInt(e.yen) || !nInt(e.nyen) || !isYmd(e.at)) return false;
+    if (e.ids !== undefined) {
+      if (!isArr(e.ids) || e.ids.length !== e.ng || e.ids.length > 500) return false;
+      for (var i = 0; i < e.ids.length; i++) if (typeof e.ids[i] !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(e.ids[i])) return false;
+    }
+    if (e.at2 !== undefined) {
+      if (!isYmd(e.at2) || !nInt(e.back) || !nInt(e.byen) || !nInt(e.bnyen) || !nInt(e.gone) || e.back + e.gone > e.ng) return false;
+    }
+    return true;
+  }
+  /* 月ごとの表（新しい月から）。崩れている月は bad に数えて出さない。done は2段目まで済んだ月 */
+  var LOG_MAX = 36;
+  function logTable(log) {
+    var out = [], bad = 0;
+    if (!isObj(log)) return { rows: out, bad: 0 };
+    var ks = Object.keys(log).filter(isYm).sort().reverse();
+    for (var i = 0; i < ks.length && out.length < LOG_MAX; i++) {
+      var e = log[ks[i]];
+      if (!logEntryOk(e)) { bad++; continue; }
+      out.push({ ym: ks[i], ng: e.ng, yen: e.yen, nyen: e.nyen, late: e.late === 1, done: e.at2 !== undefined,
+        back: e.at2 !== undefined ? e.back : null, byen: e.at2 !== undefined ? e.byen : null,
+        bnyen: e.at2 !== undefined ? e.bnyen : null, gone: e.at2 !== undefined ? e.gone : null });
+    }
+    return { rows: out, bad: bad };
+  }
+  /* 今日締められる月の作業の並び: 終わった月のうち、記録の無い月（先月から3か月前まで）は 'close'、
+     1段目だけ済んで翌月も終わった月は 'finish'。返す: [{ ym, op }] */
+  function closePlan(log, today) {
+    var cur = ymOf(today), out = [];
+    if (!cur) return out;
+    var lg = isObj(log) ? log : {};
+    for (var i = 3; i >= 1; i--) {
+      var ym = addMonthsYm(cur, -i), e = lg[ym];
+      if (e === undefined) out.push({ ym: ym, op: 'close', late: i > 1 });
+      else if (logEntryOk(e) && e.at2 === undefined && isArr(e.ids) && ended(addMonthsYm(ym, 1), today)) out.push({ ym: ym, op: 'finish' });
+    }
+    return out;
+  }
+
   var api = {
+    duesOf: duesOf, stageOf: stageOf, dueItems: dueItems, dueBadges: dueBadges, csvOf: csvOf, DUE_KIND_TEXT: DUE_KIND_TEXT, STAGE_DAYS: STAGE_DAYS,
+    closeMonth: closeMonth, finishMonth: finishMonth, logEntryOk: logEntryOk, logTable: logTable, closePlan: closePlan, LOG_MAX: LOG_MAX,
     IDS: IDS, DEF_LABEL: DEF_LABEL, SECTION: SECTION, KP_MAX: KP_MAX, PEND_DAYS: PEND_DAYS, MARK: MARK, STATE_TEXT: STATE_TEXT,
     reqsOf: reqsOf, kpOf: kpOf, kpOk: kpOk, judge: judge, monthTable: monthTable, menuCount: menuCount,
     monthChoices: monthChoices, ymText: ymText, ymOf: ymOf, isYm: isYm, isYmd: isYmd,

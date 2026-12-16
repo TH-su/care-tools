@@ -10,6 +10,8 @@
      G 算定できない見込みの単位・金額は、週間計画の事業所情報（報酬の表）の単位・単価から数え、コードに値を書かない。
        数えるのは×だけ。次の月に戻す期限は judge で確かめ、期限どおりに入れれば次の月は○になる。
        メニューの「今月このままだと失う額」は管理者・今月の控え・月の1〜7日の時だけ（2026-12-14 本人指示）
+     H 評価の日と説明・同意の期限は judge と同じ物差し（期限の日までは×にせず、翌日から×）。担当の札は14日前・3日前・過ぎた。
+       予定の一覧の CSV には氏名・番号・職員名を入れない。月の締めは2段で、×から○へ戻せた人数と金額を残し、書いた月は上書きしない（2026-12-16 本人指示）
    ★日付・氏名・番号はすべて架空。 */
 'use strict';
 const fs = require('fs');
@@ -298,6 +300,82 @@ const ST = (res) => K.IDS.map((id) => res[id].st).join(',');
   t('画面は今月を projOf で見込み、介護度を渡して数える', /var P = TPKasan\.projOf\(src\.kp, ym, today, reqs\);\n    var L = TPKasan\.lossOf\(P, ym, src\.dows, KZ_RATE, s_\(src\.careLevel\)\);/.test(kz) && /careLevel: s_\(list\[i\]\.careLevel\)/.test(TPH), '');
   t('「今月中に入れると今月も○に戻ります」は出さない', !/今月も○に戻ります/.test(TPH), '');
   t('週間計画を読む前に曜日と報酬の表を捨てる（読めなかった道で使い回さない）', /function loadDaySet\(\) \{\n  DAYDOW = \{\}; DAYDOWN = \{\}; KZ_RATE = null;/.test(TPH), '');
+
+  console.log('\n— H. 評価と同意の期限・担当の札・CSV・×から○へ戻せた実績 —');
+  const KP_SIGNED = [['2026-09-20', '2026-12-20', '2026-09-18', '2026-09-20', 1]];
+  const D1 = K.duesOf(KP_SIGNED, '');
+  t('評価の日は最新の期の期限・同意がそろっていれば次の計画の分（評価の日＋13日）', D1 && D1.evalBy === '2026-12-20' && D1.consentBy === '2027-01-02' && D1.consentNow === false, D1);
+  const KP_UNSIGNED = [['2026-12-10', '2027-03-10', '2026-12-01', '', 0]];
+  const D2 = K.duesOf(KP_UNSIGNED, '');
+  t('今の期に説明日か署名が無ければ、作成日から14日目（作成日＋13日）が同意の期限', D2 && D2.consentBy === '2026-12-23' && D2.consentNow === true, D2);
+  t('手で上書きした次回期限が早い時はそちら・遅い時は数え方の期限', K.duesOf(KP_SIGNED, '2026-12-15').evalBy === '2026-12-15' && K.duesOf(KP_SIGNED, '2027-01-15').evalBy === '2026-12-20', '');
+  t('kp が無い・崩れている・期が無い時は出さない（null）', K.duesOf(undefined) === null && K.duesOf([]) === null && K.duesOf([['x']]) === null, '');
+  t('評価の日の当日は見直しが×でなく、翌日から×（judge と同じ物差し）',
+    K.judge(KP_SIGNED, '2026-12', D1.evalBy, REQS).review.st === 'ok' && K.judge(KP_SIGNED, '2026-12', '2026-12-21', REQS).review.st === 'ng', '');
+  t('同意の期限の当日は記録待ち（△）、翌日から×',
+    K.judge(KP_UNSIGNED, '2026-12', D2.consentBy, REQS).consent.st === 'pend' && K.judge(KP_UNSIGNED, '2026-12', '2026-12-24', REQS).consent.st === 'ng', '');
+  const stg = ['2026-12-16', '2026-12-15', '2026-12-05', '2026-12-04', '2026-12-01', '2026-11-30'].map((d) => K.stageOf(d, '2026-12-01'));
+  t('札の段: 15日前=なし・14〜4日前=14日以内・3〜0日前=3日以内・過ぎた=過ぎています', J(stg) === J(['', 'd14', 'd14', 'd3', 'd3', 'over']), stg);
+  t('日付が読めない時は札を出さない', K.stageOf('', '2026-12-01') === '' && K.stageOf('2026-12-01', 'x') === '', '');
+  const DR = [{ masterId: 'R9201', name: '架空 一子', kp: KP_SIGNED, nextDue: '', tr: 'S1' },
+    { masterId: 'R9202', name: '架空 二子', kp: KP_UNSIGNED, nextDue: '', tr: 'S2' },
+    { masterId: 'R9203', name: '架空 三子', kp: [['2026-12-01', '2026-12-20', '2026-11-30', '2026-12-01', 1]], nextDue: '', tr: '' },
+    { masterId: 'R9204', name: '架空 四子', kp: undefined, nextDue: '', tr: 'S1' }];
+  const DI = K.dueItems(DR, '2026-12-10');
+  t('期限の候補は1人に評価と同意の2つ・日付の早い順・kp の無い方は出さない', DI.length === 6 && DI.every((x, i) => i === 0 || DI[i - 1].by <= x.by) && !DI.some((x) => x.masterId === 'R9204'), DI.map((x) => x.by + x.kind));
+  const DB = K.dueBadges(DI, 'S1');
+  t('担当の札はその担当の分と担当が分からない方の分（ほかの担当の分は出さない）・14日より先は出さない',
+    DB.length && DB.every((x) => x.tr === 'S1' || x.tr === '') && DB.some((x) => x.tr === '') && DB.every((x) => x.stage), DB.map((x) => x.masterId + x.kind + x.stage));
+  t('担当を選んでいない時は全員の分', K.dueBadges(DI, '').length === DI.filter((x) => x.stage).length, '');
+  const CSV = K.csvOf(DI, '2026-12-21');
+  t('CSV は Google カレンダーの取り込みの形（見出しの行・月/日/年・終日）', CSV.text.split('\r\n')[0] === 'Subject,Start Date,All Day Event,Description,Private' && /"12\/23\/2026","True"/.test(CSV.text), CSV.text);
+  t('CSV に氏名・利用者番号・職員の番号を入れない', !/架空|R92\d\d|"S1"|S2/.test(CSV.text), CSV.text);
+  t('同じ日・同じ種類は人数でまとめ、過ぎた候補は入れず数だけ返す', /評価（居宅訪問と計画の見直し）の期限 2名/.test(K.csvOf(DI, '2026-12-10').text) && CSV.past === 2 && CSV.rows === 3, [CSV.rows, CSV.past, K.csvOf(DI, '2026-12-10').text]);
+
+  /* 月の締め（架空の4名・12月に×＝見直しの期限 12/20 を過ぎた方） */
+  const KP_BACK = KP_SIGNED.concat([['2026-12-28', '2027-03-28', '2026-12-20', '2026-12-28', 1]]);   /* 12/28 に新しい期を作り、1月は全部○ */
+  const CR = [{ masterId: 'R9301', name: '架空 甲', kp: KP_BACK, dows: MWF, careLevel: '要介護2' },
+    { masterId: 'R9302', name: '架空 乙', kp: KP_SIGNED, dows: MWF, careLevel: '要介護1' },        /* 12月×・1月も× */
+    { masterId: 'R9303', name: '架空 丙', kp: KP_SIGNED, dows: MWF, careLevel: '要支援1' },        /* 数えない */
+    { masterId: 'R9304', name: '架空 丁', kp: [['2026-10-01', '2027-01-01', '2026-09-30', '2026-10-01', 1]], dows: MWF, careLevel: '要介護3' }];   /* 12月は○ */
+  const C1 = K.closeMonth(CR, '2026-12', '2027-01-05', REQS, RATE);
+  const decLoss = ['R9301', 'R9302'].map((id) => K.lossOf(K.judge(CR.find((r) => r.masterId === id).kp, '2026-12', '2027-01-05', REQS), '2026-12', MWF, RATE, '要介護1').yen).reduce((a, b) => a + b, 0);
+  t('1段目: 終わった月に×のあった方の番号・人数・算定できなかった見込みの額（要支援は数えない）', C1 && C1.ng === 2 && J(C1.ids) === J(['R9301', 'R9302']) && C1.yen === decLoss && C1.nyen === 0 && C1.at === '2027-01-05', [C1, decLoss]);
+  t('1段目: 月が終わっていない・作り直し待ちがいる・要件を確かめていない時は締めない（null）',
+    K.closeMonth(CR, '2027-01', '2027-01-05', REQS, RATE) === null &&
+    K.closeMonth(CR.concat([{ masterId: 'R9305', name: '架空 戊', kp: undefined, dows: MWF, careLevel: '要介護1' }]), '2026-12', '2027-01-05', REQS, RATE) === null &&
+    K.closeMonth(CR, '2026-12', '2027-01-05', K.reqsOf(null, TODAY), RATE) === null, '');
+  t('1段目: 報酬の表が読めない時は人数を残し、額は「数えられない」に数える', K.closeMonth(CR, '2026-12', '2027-01-05', REQS, { ok: false }).nyen === 2, '');
+  const C1e = Object.assign({}, C1);
+  const F1 = K.finishMonth(C1e, CR, '2026-12', '2027-02-03', REQS, RATE);
+  const janFull = K.lossOf({ plan: { st: 'ng' } }, '2027-01', MWF, RATE, '要介護2').yen;
+  t('2段目: 翌月に3つの要件が全部○に戻った人数と、その方が翌月に算定できた見込みの額', F1 && F1.back === 1 && F1.byen === janFull && F1.bnyen === 0 && F1.gone === 0 && janFull > 0, [F1, janFull]);
+  t('2段目: 翌月が終わっていない時は数えない（null）', K.finishMonth(C1e, CR, '2026-12', '2027-01-31', REQS, RATE) === null, '');
+  t('2段目: デイ利用者でなくなった方は戻せなかった方として別に数える', K.finishMonth(C1e, CR.filter((r) => r.masterId !== 'R9302'), '2026-12', '2027-02-03', REQS, RATE).gone === 1, '');
+  const done = Object.assign({}, C1, F1); delete done.ids;
+  t('締めた記録の形を確かめる（番号の数と人数が違う・戻せた方が×の方より多い・額が負は崩れ）',
+    K.logEntryOk(C1) && K.logEntryOk(done) && !K.logEntryOk(Object.assign({}, C1, { ng: 3 })) && !K.logEntryOk(Object.assign({}, done, { back: 5 })) &&
+    !K.logEntryOk(Object.assign({}, C1, { yen: -1 })) && !K.logEntryOk(Object.assign({}, C1, { ids: ['<x>', 'R1'] })) && !K.logEntryOk('x'), '');
+  const LT = K.logTable({ '2026-11': done, '2026-12': C1, '2026-10': { ng: 'x' }, 'bad': done });
+  t('月ごとの表は新しい月から・崩れた月は数だけ・2段目の前は戻せた数を出さない',
+    LT.rows.map((r) => r.ym).join() === '2026-12,2026-11' && LT.bad === 1 && LT.rows[0].done === false && LT.rows[0].back === null && LT.rows[1].back === 1 && LT.rows[1].byen === janFull, LT);
+  const CP0 = K.closePlan({}, '2027-01-05');
+  t('締める月: 記録の無い月は先月から3か月前まで（先月より前は遅れて締めた印）', J(CP0) === J([{ ym: '2026-10', op: 'close', late: true }, { ym: '2026-11', op: 'close', late: true }, { ym: '2026-12', op: 'close', late: false }]), CP0);
+  const CP1 = K.closePlan({ '2026-10': done, '2026-11': done, '2026-12': C1 }, '2027-02-01');
+  t('1段目だけ済んで翌月も終わった月は2段目・済んだ月は何もしない', J(CP1) === J([{ ym: '2026-12', op: 'finish' }, { ym: '2027-01', op: 'close', late: false }]), CP1);
+  t('翌月がまだの月は2段目にしない', J(K.closePlan({ '2026-11': done, '2026-10': done, '2026-12': C1 }, '2027-01-20')) === J([]), K.closePlan({ '2026-11': done, '2026-10': done, '2026-12': C1 }, '2027-01-20'));
+
+  /* 画面の作り（静的に確かめる） */
+  const dz = TPH.slice(TPH.indexOf('function dueRowsOf('), TPH.indexOf('function cell(label, text)'));
+  t('CSV は csvOf だけで組み、氏名・番号を渡す経路を持たない（担当を1人選んだ時だけ）', /TPKasan\.csvOf\(mine, todayYmd\(\)\)/.test(dz) && /if \(!cur \|\| cur === '-' \|\| staffIds\(\)\.indexOf\(cur\) < 0\) return;/.test(dz) && !/\.name[^\n]*Blob|Blob[^\n]*\.name/.test(dz), '');
+  t('氏名は textContent で出す（innerHTML を使わない）', !/innerHTML/.test(dz), '');
+  t('実績は一覧の情報の設定（settings.kasanLog）にだけ置き、端末には残さない', /idx\.settings\.kasanLog = out;/.test(dz) && !/localStorage[^\n]*kasanLog|lsSet\([^\n]*kasanLog/.test(TPH), '');
+  t('書いた月は上書きしない（1段目は無い時だけ・2段目は番号が同じで2段目が無い時だけ）', /if \(p\.op === 'close'\) \{ if \(cur === undefined\) log\[ym\] = p\.v; return; \}/.test(dz) && /cur\.at2 !== undefined \|\| !Array\.isArray\(cur\.ids\) \|\| cur\.ids\.join\(','\) !== p\.ids\) return;/.test(dz) && /if \(k !== 'ids'\)/.test(dz), '');
+  t('締めはメニューの期限の件数と同じ守りの後だけで呼ぶ', /localStorage\.setItem\(MENU_DUE_KEY, JSON\.stringify\(sum\)\); \}\n    kasanCloseMonths\(list, today\);/.test(TPH) && /KZ_RATE\.ok !== true\) return;/.test(dz), '');
+  t('一覧の情報の読み書きは設定の塊をそのまま持つ（古い版の保存でも実績が消えない）', /settings: isObj\(d\) && isObj\(d\.settings\) \? d\.settings : defSettings\(\),/.test(TPH) && /idx\.settings\.defaults = d;/.test(TPH) && !/idx\.settings = \{/.test(TPH), '');
+  t('一覧の情報の行に担当の職員の番号（tr）を入れる・氏名は入れない', /tr: trOfPlan\(latest, st\),/.test(TPH) && /return s_\(st\.staff\[i\]\.id\);/.test(TPH.slice(TPH.indexOf('function trOfPlan('), TPH.indexOf('function trOfPlan(') + 600)), '');
+  t('選んだ担当は職員の一覧にある値だけ復元する', /lsGet\(LS\.dueTr, ch, ''\)/.test(dz) && /dueTr: 'tp_dueTr'/.test(TPH), '');
+  t('現場の端末では担当の札を出さない', /function renderDueBand\(\) \{\n  var host = \$\('tpDueBand'\);\n  clear\(host\); host\.hidden = true;\n  if \(isFieldDevice\(\)\) return;/.test(dz), '');
 
   console.log('\n' + (fail ? '✗ ' + fail + ' 件失敗 / ' : '✓ ') + pass + ' 件合格');
   process.exit(fail ? 1 : 0);
