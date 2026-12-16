@@ -54,6 +54,9 @@
             /* 見た変わった行（p_changes）も添える: その間に同じ日の薬が足された行は共通 DB が changed で断る（次に開いた時に付け直す） */
             return rpc('med_watch_classify', { p_id: x.id, p_points: x.points, p_version: x.version, p_changes: byId[x.id].changes }).then(function (r) {
               if (r && r.ok === true) { done++; byId[x.id].points = x.points; byId[x.id].version = x.version; }
+              /* この画面の表より新しい版で付けた行がある（統合 0224・配った直後に開いたままの古い画面）: 残りも同じ答えなので、この回は付けずに終える。
+                 読み込み直せば新しい版の表で付く。黙ると困る失敗ではないので文に残さない */
+              else if (r && r.error === 'oldversion') stop = true;
               else if (!(r && r.error === 'changed')) note('付ける', { message: 'ok:false ' + (r && r.error || '') });
             }, function (e) { note('付ける', e); if (noFn(e)) stop = true; });
           });
