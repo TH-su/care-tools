@@ -2332,6 +2332,8 @@ async function opened(opt) {
         window: { SUAuth, MeetingPlanCalc: MP, SUResRead: { liveReady: () => Promise.resolve(true), call() { return Promise.reject(new Error('x')); }, write() {} } } });
       T.ls.m.set('sb-kakuu-auth-token', '{}');
       T.ctx.navigator = { clipboard: { text: null, writeText(x) { this.text = x; return Promise.resolve(); } } };
+      if (o.pick) { await T.ctx.showPicker_(); for (let i = 0; i < 10; i++) await settle(); }
+      T.w0 = T.writes.length;
       await T.ctx.openPerson_('901'); for (let i = 0; i < 10; i++) await settle();
       /* 決めたことの欄は #cm-carry だけを描き直す（試験の箱は id ごとに別なので、窓と欄の両方を読む） */
       return Object.assign(T, { rpc, nx: () => T.el('cm-next').innerHTML + T.el('cm-carry').innerHTML, menu: () => JSON.parse(T.ls.m.get('cm_menu_due') || 'null') });
@@ -2370,10 +2372,10 @@ async function opened(opt) {
     A.ctx.carryPut_(false); await settle(); await settle();
     const put = A.rpc.find((c) => c.fn === 'cm_carry_put');
     t('24-13 送るのは番号・会議の番号・変更の印・決めたこと・日付だけ（氏名・原文は送らない）', put && put.args.p_id === '901' && put.args.p_mid === 'M901a' && /^[0-9a-f]{16}$/.test(put.args.p_key) && put.args.p_decision === 'stop' && put.args.p_date === daysAgo(1) && Object.keys(put.args).length === 5 && !/架空|生活|中止/.test(JSON.stringify(put.args)), put && put.args);
-    t('24-14 残した後は「会議で決めた：やめる」を出し、札の数から外して控えは数だけ', /会議で決めた：やめる/.test(A.nx()) && A.ctx.reflSt.sum.decided === 1 && A.ctx.reflSt.sum.n === 0 && (A.menu() === null || (A.menu().refl === 0 && !/架空|901|M901|stop|やめる/.test(JSON.stringify(A.menu())))), A.menu());
+    t('24-14 残した後は「会議で決めた：やめる」を出し、札の数から外して控えは数だけ', /会議で決めた：やめる/.test(A.nx()) && A.ctx.reflSt.sum.decided === 1 && A.ctx.reflSt.sum.n === 0 && A.menu() === null, A.menu());
     t('24-15 招集の文の入力は残したまま（決めたことの欄だけ描き直す）', !A.ctx.inv || A.ctx.inv.agenda.indexOf(line) >= 0);
     t('24-16 月ごとの反映率と会議で決めた数を出す（選ぶ画面の反映の欄）', Array.isArray(A.ctx.reflSt.rate) && A.ctx.reflSt.rate.some((m) => m.stop === 1) && /反映率（月ごと/.test(A.ctx.reflHtml_()) && /会議でやめる/.test(A.ctx.reflHtml_()));
-    t('24-17 材料・決めたことは端末に残さない（控えは cm_menu_due の数だけ）', A.writes.every((w) => !/carry|M901|生活２|やめる/.test(String(w[0] || '') + String(w[1] || ''))));
+    t('24-17 材料・決めたことは端末に残さない（控えは cm_menu_due の数だけ）', A.writes.every((w) => !/carry|M901|生活２|やめる|架空/.test(w.join(' '))), A.writes);
     /* 並べない物・口が無い時・現場 */
     const OT = await mkCarry({ recs: [{ id: '901', mid: 'M901a', key: it0.key, state: 'reason', reason: 'other', date: daysAgo(3) }] });
     t('24-18 反映しなかった理由が「その他」の変更は並べる', /前回決めて反映されていない変更（1 件）/.test(OT.nx()) && /理由：その他/.test(OT.nx()));
@@ -2387,6 +2389,42 @@ async function opened(opt) {
     t('24-22 現場の端末では読まない・出さない', FD.rpc.length === 0 && !/前回決めて/.test(FD.nx()));
     const DC = await mkCarry({ carry: [{ id: '901', mid: 'M901a', key: it0.key, decision: 'keep', date: daysAgo(2) }] });
     t('24-23 決めた変更も並び、決めたことと日付を出す（まだ決めていない数を見出しに出す）', /会議で決めた：続ける/.test(DC.nx()) && /まだ決めていない 0 件/.test(DC.nx()));
+    /* 差分の審査・反証レビュー（2026-12-16）の場面 */
+    const PK = await mkCarry({ pick: true });
+    const pkMenu = PK.writes.filter((w) => w[2] === 'cm_menu_due');
+    t('24-24 選ぶ画面では控えを書く（数だけ・氏名・番号・変更の中身なし）', pkMenu.length > 0 && pkMenu.every((w) => !/架空|901|M901|生活|やめる/.test(w[3] || '')), pkMenu);
+    t('24-25 選ぶ画面から開いた時は選ぶ画面で読んだ反映を使い（読み直さない）、開いた時に控えを書き直さない', PK.ctx.reflSt.st === 'ok' && PK.rpc.filter((c) => c.fn === 'cm_reflect_src').length === 1 && PK.writes.slice(PK.w0).every((w) => w[2] !== 'cm_menu_due'), PK.writes.slice(PK.w0));
+    const it9 = PK.ctx.carryList_()[0], rk9 = PK.ctx.CareMeetingCalc.reflectRecKey(it9.id, it9.mid, it9.key), w1 = PK.writes.length;
+    PK.ctx.carryEdit_(rk9); PK.ctx.carryChange_({ getAttribute: () => 'decision', value: 'keep' }); PK.ctx.carryPut_(false); await settle(); await settle(); await settle();
+    t('24-26 方の画面で決めたことを残しても、控えは書き直さない（確定の後に古い数へ戻さない）', /会議で決めた：続ける/.test(PK.nx()) && PK.writes.slice(w1).every((w) => w[2] !== 'cm_menu_due'), PK.writes.slice(w1));
+    PK.ls.m.set('cm_menu_due', JSON.stringify({ v: 1, at: TODAY, cm: true, overdue: 0, soon: 0, refl: 5, reflR: 1 }));
+    PK.ctx.reflSt = { st: 'loading', person: true };
+    const inh1 = PK.ctx.reflMenu_();
+    PK.ctx.reflSt = { st: 'loading' };
+    const inh2 = PK.ctx.reflMenu_();
+    t('24-27 方の画面から読んでいる間は、控えの前の反映の数を引き継がない（選ぶ画面では今までどおり引き継ぐ）', inh1 === undefined && inh2 && inh2.n === 5 && inh2.reasoned === 1, [inh1, inh2]);
+    const RB = await mkCarry();
+    const rbBefore = /data-act="carry-edit"/.test(RB.nx());
+    RB.ctx.refreshMenuDue_();
+    const rbMid = RB.nx();
+    t('24-28 確定・取り消しで数を捨てた直後は、捨てた並びのボタンを残さず読み直す', rbBefore && !/data-act="carry-edit"/.test(rbMid) && /照らしています/.test(rbMid) && RB.ctx.reflSt.person === true, rbMid.slice(0, 400));
+    for (let i = 0; i < 10; i++) await settle();
+    t('24-29 読み直した後はまた並ぶ', /data-act="carry-edit"/.test(RB.nx()));
+    await click(RB, 'inv-cand', { 'data-i': '0' });
+    RB.ctx.inv.agenda = '本人の1行\n\n本人の2行';
+    const it8 = RB.ctx.carryList_()[0], rk8 = RB.ctx.CareMeetingCalc.reflectRecKey(it8.id, it8.mid, it8.key);
+    await click(RB, 'carry-add', { 'data-rk': rk8 });
+    t('24-30 ［議題に足す］は本人の文（空行も）をそのまま残し、末尾に足す', RB.ctx.inv.agenda === '本人の1行\n\n本人の2行\n' + RB.ctx.CareMeetingCalc.carryAgendaLine(it8, MP), RB.ctx.inv.agenda);
+    RB.ctx.inv.fromMid = 'M-kakuu';
+    t('24-31 決まっている会議の招集の文では、足した行が下書きに入らないことを知らせる', /下書きには入らない/.test(RB.ctx.carryHtml_()));
+    RB.ctx.reflSt.cMsg = '残せませんでした'; RB.ctx.reflSt.cErr = true; RB.ctx.reflSt.cEdit = { rk: 'x' };
+    await RB.ctx.openPerson_('901');
+    t('24-32 ほかの方を開くと、前の方の決めたことの知らせと編集を持ち越さない', RB.ctx.reflSt.cMsg === '' && RB.ctx.reflSt.cEdit === null);
+    const NR = await mkCarry({ rpc: (fn) => (fn === 'cm_carry_list' ? { data: { ok: false } } : undefined) });
+    const nrH = NR.ctx.reflHtml_();
+    t('24-33 会議で決めたことを読めない時は、反映率の表の決めた数を「—」で出す（0 と見分ける）', NR.ctx.reflSt.carryOk === false && /会議で決めたことを読めない間は/.test(nrH) && !/<td>0<\/td><td>0<\/td><td>0<\/td><\/tr>/.test(nrH), nrH.slice(-900));
+    t('24-34 反映率の表は11か月（材料は開催日が365日前までなので、欠ける月を出さない）', Array.isArray(A.ctx.reflSt.rate) && A.ctx.reflSt.rate.length === 11);
+    t('24-35 並びの日付は「確かめる日」（人が確かめた日と読み違えない）', /確かめる日 /.test(DC.nx()) && !/確かめた日 /.test(DC.ctx.carryHtml_()));
   }
 
 
