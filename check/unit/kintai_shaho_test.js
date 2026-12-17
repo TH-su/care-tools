@@ -182,7 +182,7 @@ t('答えはすぐ取り出し（payDigest）にして元を捨てる・10分で
 t('端末に残さない（localStorage・lsSet を使わない）', !/localStorage|lsSet\(/.test(blk));
 t('金額を画面に出さない（wage を描かない）', !/\.wage\b/.test(blk));
 t('設定の保存に shaho を入れる・欄が無い時は今の設定のまま', /if \(shs && \('shaho' in cur \|\| JSON\.stringify\(shs\.vals\) !== JSON\.stringify\(KS\.fillConfig\(\{\}\)\)\)\) outCfg\.shaho = shs\.vals;/.test(js) && /\.concat\(shs \? \['shaho'\] : \[\]\)/.test(js));
-t('対象外の保存はほかの設定を全部残して送る（管理者だけ）', /function shExempt\(sid, on, btn\) \{\n    if \(busy \|\| !isAdmin\(\)/.test(blk) && /for \(k in cur\) out\[k\] = cur\[k\];/.test(blk));
+t('対象外の保存はほかの設定を全部残して送る（管理者か、設定の保存を任された勤怠の管理者だけ・統合 0227）', /function shExempt\(sid, on, btn\) \{\n    if \(busy \|\| !canSet\(\)/.test(blk) && /for \(k in cur\) out\[k\] = cur\[k\];/.test(blk));
 const ksrc = read('kintai-shaho.js');
 t('kintai-shaho.js は kintai-calc.js・payroll-calc.js を読まない・DOM と通信を持たない', !/require\(|KintaiCalc|PayrollCalc|document\.|fetch\(|XMLHttpRequest|localStorage/.test(ksrc));
 
