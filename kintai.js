@@ -85,6 +85,10 @@
   function corpName() { try { var f = window.SUFacility && window.SUFacility.get && window.SUFacility.get(); return (f && (f.corpName || f.facilityName)) || ''; } catch (_) { return ''; } }
   function isLocked() { return !!(data && data.month && data.month.locked_at); }
   function isAdmin() { return role === 'admin'; }
+  /* 統合 0227: 勤怠の設定を保存できるか。管理者か、管理者が名簿で「設定の保存」を任せた勤怠の管理者（kintai_set_can が答える）。
+     画面のボタンの押せる・押せないだけに使い、最終の判定はデータベース（kintai_settings_put）。読めない・古い DB の時は管理者だけ */
+  var setCan = false;
+  function canSet() { return isAdmin() || setCan; }
   /* 0101: その月分の期間（DB の period。読む前・形が違う時はその月の1日〜末日） */
   function per() { return C.periodOf(ym, data && data.period); }
   function inPer(d) { var p = per(); return d >= p.from && d <= p.to; }
@@ -170,7 +174,7 @@
   function mgrMsg(e) { return e && e.kintai && NG_MGR[e.kintai] ? NG_MGR[e.kintai] : msgOf(e); }
   function friendly(e) {
     var code = e && e.code, m = String((e && e.message) || e || '');
-    if (code === '42501' || /permission denied/i.test(m)) return 'この操作をする権限がありません（勤怠の管理は、管理者と許された事務所のアカウントだけが使えます。締めの解除と設定の保存は管理者だけです）。';
+    if (code === '42501' || /permission denied/i.test(m)) return 'この操作をする権限がありません（勤怠の管理は、管理者と許された事務所のアカウントだけが使えます。締めの解除は管理者だけ、設定の保存は管理者と設定の保存を任された人だけです）。';
     if (noDb(e)) return '共通のデータベースに勤怠の仕組みがまだありません（データベースの更新が必要です）。管理者に知らせてください。';
     if (/failed to fetch|network|load failed|timeout/i.test(m)) return '通信できませんでした。電波・Wi-Fi を確かめてから、もう一度試してください。';
     return 'うまくいきませんでした。少し待ってから、もう一度試してください。';
@@ -432,13 +436,13 @@
     return C.computeMonth({ ym: y, period: d.period, staff: d.staff || [], schedule: d.schedule || [], punches: d.punches || [], days: d.days || [], leave_uses: d.leave_uses, absences: d.absences, config: cfg, lockedAt: d.month && d.month.locked_at, now: Date.now() });
   }
   function vwCtx() {
-    return { ym: ym, month: month, cfg: rawCfg, isNetErr: isNetErr, breaksKnown: function () { return !!vwBr(); }, isAdmin: isAdmin, esc: esc, fm: fm, officeName: officeName, dispName: dispName, printHead: printHead, note: note, msgOf: msgOf,
+    return { ym: ym, month: month, cfg: rawCfg, isNetErr: isNetErr, breaksKnown: function () { return !!vwBr(); }, isAdmin: canSet, esc: esc, fm: fm, officeName: officeName, dispName: dispName, printHead: printHead, note: note, msgOf: msgOf,
       order: function () { return month ? month.people.map(function (p) { return p.staff.staff_id; }) : []; },
       loadMonth: function (y) { return rpc('kintai_month_get', { p_ym: y }).then(okOr).then(function (d) { return vwMonth(y, d); }); },
       repaint: function () { if (view === 'app' && vwTab(tab) && !busy && !printAll) paint(); },
       repaintYear: function () { if (view === 'app' && tab === 'year' && !busy && !printAll) paint(); },
       saveConfig: function (cfg, btn, msg, onOk) {
-        if (busy || !isAdmin()) return;
+        if (busy || !canSet()) return;
         busy = true; var restore = pressBusy(btn, '保存しています…');
         rpc('kintai_settings_put', { p_config: cfg, p_rev: (data.settings && data.settings.rev) || 0 }).then(okOr).then(function () { busy = false; if (onOk) onOk(); toast(msg || '保存しました'); return load(false); })['catch'](function (e) { busy = false; restore(); note('休日の保存', e); alert(msgOf(e)); });
       } };
@@ -1376,6 +1380,7 @@
     master_import: '職員マスタと突き合わせた', master_add: '職員マスタから職員を足した', staff_link: '職員マスタとの結び付けを直した', clock_visible: '打刻画面に出す・出さないを変えた',
     leave_profile: '有給の設定を変えた', leave_grant_add: '有給の付与を足した', leave_grant_void: '有給の付与を取り消した', leave_use_add: '有休の使用を足した', leave_use_void: '有休の使用を取り消した',
     managers_add: '勤怠の管理者に足した', managers_remove: '勤怠の管理者から外した',
+    managers_set_on: '設定の保存を任せた', managers_set_off: '設定の保存を任せるのをやめた',   /* 統合 0227 */
     absence_add: '休暇を入れた', absence_void: '休暇を取り消した',   /* v5 段4（統合 0113） */
     month_import: 'freee の月の集計を取り込んだ', month_import_void: 'freee の取り込みを取り消した' };   /* 統合 0123（2026-11-23） */
   /* v5 段4: 休暇の種類の言い方（直しの履歴・有給の窓の一覧・個人の月の印） */
@@ -1441,6 +1446,7 @@
     if (e.action === 'leave_use_void') return b.days != null ? '有休の使用 ' + daysJa(b.days) + 'を取り消した' : ACT_LABEL.leave_use_void;
     if (e.action === 'managers_add') return ACT_LABEL.managers_add + (a.email ? '（' + a.email + '）' : '');
     if (e.action === 'managers_remove') return ACT_LABEL.managers_remove + (b.email ? '（' + b.email + '）' : '');
+    if (e.action === 'managers_set_on' || e.action === 'managers_set_off') return ACT_LABEL[e.action] + (a.email ? '（' + a.email + '）' : '');
     if (e.action === 'absence_add') return ABS_JA[a.kind] ? absTxt(a) + 'を入れた' : ACT_LABEL.absence_add;
     if (e.action === 'absence_void') return ABS_JA[b.kind] ? absTxt(b) + 'を取り消した' : ACT_LABEL.absence_void;
     var ymT = function (y) { return typeof y === 'string' && /^\d{4}-\d{2}$/.test(y) ? (+y.slice(0, 4)) + '年' + (+y.slice(5, 7)) + '月分・' : ''; };
@@ -1535,7 +1541,7 @@
     var c = month.config;
     /* 締め日は今の設定から出す（締めた月分を開いている間の month.config は締めた時の控え。そのまま保存すると締め日が戻る） */
     var cdNow = C.fillConfig((data && data.settings && data.settings.config) || {}).close_day;
-    var h = printHead('設定') + '<div class="cd"><p class="help">設定は事業者（法人）ごとに1つです。保存できるのは管理者（2段階認証まで済んだ人）だけです。' + (isAdmin() ? '' : '<b>いまのアカウントでは見るだけです。</b>') + '</p><form id="g-set" class="kv">';
+    var h = printHead('設定') + '<div class="cd"><p class="help">設定は事業者（法人）ごとに1つです。保存できるのは管理者（2段階認証まで済んだ人）と、管理者が「設定の保存」を任せた勤怠の管理者です。' + (canSet() ? '' : '<b>いまのアカウントでは見るだけです。</b>') + '</p><form id="g-set" class="kv">';
     SET_FIELDS.forEach(function (f) { h += '<label for="s-' + f[0] + '">' + esc(f[1]) + '</label><span><input type="number" step="any" id="s-' + f[0] + '" value="' + esc(c[f[0]]) + '" style="width:7em"> ' + f[2] + '</span>'; });
     h += '<label for="s-closeDay">締め日（○月分の期間の終わり）</label><span><select id="s-closeDay"><option value="0"' + (cdNow ? '' : ' selected') + '>月末</option>' +
       Array.apply(null, Array(28)).map(function (_, i) { return '<option value="' + (i + 1) + '"' + (cdNow === i + 1 ? ' selected' : '') + '>' + (i + 1) + '日</option>'; }).join('') +
@@ -1548,12 +1554,12 @@
     h += lvSetHtml();   /* v5 段4: 休暇と丸め（設定の欄の続き） */
     h += exSetHtml();   /* 段A1: 補助項目（関数が無い時は出さない） */
     if (typeof VW !== 'undefined' && VW) h += VW.setHtml(rawCfg());   /* 年別・事業所別・休日のタブの入り切り（2026-11-25・既定は切） */
-    if (typeof window !== 'undefined' && window.KintaiBoard) h += window.KintaiBoard.settingsHtml(rawCfg(), isAdmin());   /* 段B（統合 0130）: 職員のスマホの画面のお知らせと補助項目の申請の入り切り */
+    if (typeof window !== 'undefined' && window.KintaiBoard) h += window.KintaiBoard.settingsHtml(rawCfg(), canSet());   /* 段B（統合 0130）: 職員のスマホの画面のお知らせと補助項目の申請の入り切り */
     h += shSetHtml();   /* 社保の知らせ（部品が無い時は出さない） */
     if ((typeof CT !== 'undefined' && CT)) h += CT.setHtml(rawCfg());   /* 資格の期限の知らせの入り切り（既定は切） */
-    if ((typeof STF !== 'undefined' && STF)) h += STF.setHtml(rawCfg(), isAdmin(), officeName);   /* 今日の人員配置の入り切りと決まり（既定は切・2026-11-28） */
+    if ((typeof STF !== 'undefined' && STF)) h += STF.setHtml(rawCfg(), canSet(), officeName);   /* 今日の人員配置の入り切りと決まり（既定は切・2026-11-28） */
     h += alSetHtml();   /* 手当の単価と対象（kintai-allow.js が無い時は出さない・2026-12-08） */
-    h += '</form>' + a36Form() + '<div class="row"><button type="button" class="btn pri" data-act="save-set"' + (isAdmin() ? '' : ' disabled') + '>設定を保存する</button></div>' +
+    h += '</form>' + a36Form() + '<div class="row"><button type="button" class="btn pri" data-act="save-set"' + (canSet() ? '' : ' disabled') + '>設定を保存する</button></div>' +
       '<p class="help">休憩の時間（日勤 ' + esc(c.breakH) + ' 時間・夜勤 ' + esc(c.nightBreakH) + ' 時間・拘束が ' + esc(c.breakThresholdH) + ' 時間を超えたら引く）はシフトアプリの設定を取り込んで使います（ここでは変えません）。丸めの決まり: 予定より早い出勤は予定の開始から、予定より遅い退勤は予定の終わりまで数えます。始業前・終業後に実際に働いた時は、その日を「直す」で早出・残業を認めてください（認めないまま切り捨てると賃金の未払いになります）。</p></div>';
     /* v5 1-5: 勤怠の管理者の名簿（管理者だけに出す・画面だけで印刷しない） */
     if (isAdmin()) {
@@ -1686,7 +1692,7 @@
       var lv = SH_LV[r.level], cells = r.months.length ? r.months.map(shMonthCell).join('') : res.yms.map(function () { return '<td class="num">—</td>'; }).join('');
       var nx = r.next ? '<td class="num" data-l="次の月分の予定">' + (r.next.planHit ? '<b>' : '') + '週' + fm(Math.round(r.next.planWeek)) + '・' + esc(String(r.next.planDays)) + '日' + (r.next.planHit ? '</b>' : '') + '</td>' : '<td class="num" data-l="次の月分の予定">—</td>';
       var ex = r.level === 'exempt' && r.why === '対象外にしています', canEx = r.level !== 'enrolled' && !(r.level === 'exempt' && !ex);
-      var btn = canEx ? '<button type="button" class="btn sm" data-act="sh-ex" data-sid="' + esc(r.staff_id) + '" data-on="' + (ex ? '0' : '1') + '"' + (isAdmin() ? '' : ' disabled') + '>' + (ex ? '対象外を戻す' : '対象外にする') + '</button>' : '';
+      var btn = canEx ? '<button type="button" class="btn sm" data-act="sh-ex" data-sid="' + esc(r.staff_id) + '" data-on="' + (ex ? '0' : '1') + '"' + (canSet() ? '' : ' disabled') + '>' + (ex ? '対象外を戻す' : '対象外にする') + '</button>' : '';
       return '<tr><td class="nm">' + esc(r.name) + '</td><td data-l="知らせ"><span class="tag ' + lv[0] + '">' + lv[1] + '</span> ' + esc(r.why) + '</td>' + cells + nx + '<td class="no-print">' + btn + '</td></tr>';
     }).join('');
     h += '<div class="tw"><table class="mt sh-t"><thead>' + head + '</thead><tbody>' + (body || '<tr><td class="empty" colspan="' + (res.yms.length + 4) + '">この月分の名簿に職員がいません</td></tr>') + '</tbody></table></div>';
@@ -1695,7 +1701,7 @@
   }
   /* 対象外の一覧を1人足す・外す（設定の鍵 shaho.exempt だけを変えて、ほかの設定はそのまま送る・管理者だけ） */
   function shExempt(sid, on, btn) {
-    if (busy || !isAdmin() || !KS || !sid) return;
+    if (busy || !canSet() || !KS || !sid) return;
     if (settingsDirty()) { alert('保存していない設定の変更があります。先に設定を保存してください。'); return; }
     var cur = rawCfg(), out = {}, k, sh = {}, s0 = cur.shaho && typeof cur.shaho === 'object' && !Array.isArray(cur.shaho) ? cur.shaho : {};
     for (k in cur) out[k] = cur[k];
@@ -1807,7 +1813,7 @@
     var items = exItems();
     /* DB は設定に extraItems を保存するまで、どの項目も断る（初期の7つは案で、DB は持たない・統合 0127） */
     if (!items) return h + '<p class="help">初めの7つ（' + esc(EX.EXTRA_ITEMS_DEFAULT.map(function (x) { return x.name; }).join('・')) + '）は案です。設定のタブの「補助項目」で保存すると、ここで日ごとに入れられるようになります。' +
-      (isAdmin() ? '設定のタブで中身を確かめて「設定を保存する」を押してください。' : '保存できるのは管理者（2段階認証まで済んだ人）だけです。管理者に保存を頼んでください。') + '</p></div>';
+      (canSet() ? '設定のタブで中身を確かめて「設定を保存する」を押してください。' : '保存できるのは管理者（2段階認証まで済んだ人）と、設定の保存を任された勤怠の管理者です。管理者に保存を頼んでください。') + '</p></div>';
     var act = exActive(), rs = exRowsOf(sid, null).filter(exManual).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.code < b.code ? -1 : 1; });
     var lk = isLocked(), S0 = EX.sumExtras(rs, items), sums = S0.byStaff[sid] || Object.create(null), mm = EX.mismatchText(S0.mismatch, items);
     var tot = EX.csvItems(items, rs).filter(exManual).map(function (it) { return EX.label(it, sums[it.code] || 0); }).join('・');   /* 使う項目と、止めた項目でもこの月分に行がある項目（CSV の列と同じ） */
@@ -1918,7 +1924,7 @@
       (saved ? 'この月分に入れた行がある項目は、形を変えられません（変える時は止めて、新しいコードで足します）。' : '<b>まだ決めていません。下は初めの案です。案のまま使う時は下の「この案で補助項目を使い始める」を、直す時は欄を直して「設定を保存する」を押します（ほかの設定だけを保存しても、補助項目は決まりません）。</b>') + '</p>' +
       '<span class="tw" style="display:block"><table><thead><tr><th>コード（英数字）</th><th>名前</th><th>形</th><th>単位</th><th>小数の桁</th><th>使う</th></tr></thead><tbody id="ex-s-rows">' +
       list.map(function (it, i) { return exSetRow(i, it, !!saved); }).join('') + '</tbody></table></span>' +
-      '<button type="button" class="btn sm k5" data-act="ex-add-row">行を足す</button>' + (saved ? '' : ' <button type="button" class="btn sm k5 pri" data-act="ex-adopt"' + (isAdmin() ? '' : ' disabled') + '>この案で補助項目を使い始める</button>') + ' <span class="help">' + EX.MAX_ITEMS + '個まで。コードと名前を空にした新しい行は保存しません。</span></div>';
+      '<button type="button" class="btn sm k5" data-act="ex-add-row">行を足す</button>' + (saved ? '' : ' <button type="button" class="btn sm k5 pri" data-act="ex-adopt"' + (canSet() ? '' : ' disabled') + '>この案で補助項目を使い始める</button>') + ' <span class="help">' + EX.MAX_ITEMS + '個まで。コードと名前を空にした新しい行は保存しません。</span></div>';
   }
   /* 空の行を1つ足す（画面全体は描き直さない＝入れている途中の値を消さない） */
   function exAddRow() {
@@ -2139,7 +2145,7 @@
           '<td><input type="text" class="k5" id="als-k-' + i + '" inputmode="decimal" autocomplete="off" style="width:6em" value="' + esc(o.km != null ? o.km : '') + '" aria-label="' + esc(nm) + 'さんの通勤の距離（km・1日の往復）"> km</td>' +
           (ex ? '<td><label style="white-space:nowrap"><input type="checkbox" id="als-d-' + i + '"' + (o.distOk ? ' checked' : '') + ' aria-label="' + esc(nm) + 'さんが自分のスマホから移動距離を申請できる"> 申請できる</label></td>' : '') + '</tr>';
       }).join('') + (list.length ? '' : '<tr><td colspan="' + (ex ? 8 : 7) + '" class="empty">勤怠の職員がいません</td></tr>') + '</tbody></table></span>' +
-      '<div class="row"><button type="button" class="btn sm k5 pri" data-act="als-save"' + (isAdmin() ? '' : ' disabled') + '>手当の設定を保存する</button> <span class="help">上のほかの設定の欄も一緒に保存します（下の「設定を保存する」と同じ）。距離が空の人は、通勤手当を日数だけ数えます。</span></div></div>';
+      '<div class="row"><button type="button" class="btn sm k5 pri" data-act="als-save"' + (canSet() ? '' : ' disabled') + '>手当の設定を保存する</button> <span class="help">上のほかの設定の欄も一緒に保存します（下の「設定を保存する」と同じ）。距離が空の人は、通勤手当を日数だけ数えます。</span></div></div>';
     return h;
   }
   /* 入れた値を設定の鍵にする。{ vals, bad }（欄が無い・触っていない時は null＝今の設定のまま。force は「手当の設定を保存する」） */
@@ -2289,13 +2295,16 @@
     if (mgrSt.err) return '<div class="band warn" role="status">' + esc(mgrSt.err) + '</div><div class="row"><button type="button" class="btn sm" data-act="mgr-reload">読み直す</button></div>';
     var rows = mgrSt.rows.map(function (r) {
       var acct = r.in_allowlist ? esc(MGR_ROLE[r.role] || r.role || '') + (r.active ? '' : ' <span class="tag rv">止めてある</span>') : '<span class="tag rv">許可リストに無い</span>';
-      return '<tr><td>' + esc(r.email) + '</td><td>' + acct + '</td><td>' + (r.in_payroll ? '載っている' : '') + '</td><td>' + esc(r.added_by || '') + '</td><td>' + esc(r.added_at ? new Date(r.added_at).toLocaleString('ja-JP') : '') + '</td>' +
+      /* 統合 0227: 設定の保存を任せているか（古い DB で set_ok が無い時は列を空にする） */
+      var so = typeof r.set_ok !== 'boolean' ? '' : (r.set_ok ? '<span class="tag ok">任せている</span> ' : '') +
+        '<button type="button" class="btn sm" data-act="mgr-set-open" data-email="' + esc(r.email) + '" data-on="' + (r.set_ok ? '0' : '1') + '">' + (r.set_ok ? '任せるのをやめる' : '任せる') + '</button>';
+      return '<tr><td>' + esc(r.email) + '</td><td>' + acct + '</td><td>' + (r.in_payroll ? '載っている' : '') + '</td><td>' + so + '</td><td>' + esc(r.added_by || '') + '</td><td>' + esc(r.added_at ? new Date(r.added_at).toLocaleString('ja-JP') : '') + '</td>' +
         '<td>' + (r.in_payroll ? '<span class="help">給与の名簿に載っているため外せません（先に給与の画面で外します）</span>' : '<button type="button" class="btn sm" data-act="mgr-del-open" data-email="' + esc(r.email) + '">外す</button>') + '</td></tr>';
     }).join('');
-    return '<p class="help">勤怠の管理画面を使える事務所のアカウントの名簿です。管理者（2段階認証まで済んだ人）は載せなくても使えます。足せるのは、許可リストにある使える状態の事務所のアカウントだけです。給与の名簿に載っている人は勤怠の名簿にも載せておきます（外す時は先に給与の画面で外します）。足す・外すは直しの履歴に残ります。</p>' +
+    return '<p class="help">勤怠の管理画面を使える事務所のアカウントの名簿です。管理者（2段階認証まで済んだ人）は載せなくても使えます。足せるのは、許可リストにある使える状態の事務所のアカウントだけです。給与の名簿に載っている人は勤怠の名簿にも載せておきます（外す時は先に給与の画面で外します）。「設定の保存」を任せた人は、この設定のタブを管理者と同じに保存できます（名簿の足し外し・締めの解除・freee の取り込み・スマホの登録は管理者だけのままです）。足す・外す・任せるは直しの履歴に残ります。</p>' +
       '<div class="row"><button type="button" class="btn sm pri" data-act="mgr-add-open">足す</button><button type="button" class="btn sm" data-act="mgr-reload">読み直す</button></div>' +
-      '<div class="tw"><table><thead><tr><th>メール</th><th>許可リストの役割</th><th>給与の名簿</th><th>足した人</th><th>足した日時</th><th></th></tr></thead><tbody>' +
-      (rows || '<tr><td colspan="6" class="empty">まだ誰も載っていません</td></tr>') + '</tbody></table></div>';
+      '<div class="tw"><table><thead><tr><th>メール</th><th>許可リストの役割</th><th>給与の名簿</th><th>設定の保存</th><th>足した人</th><th>足した日時</th><th></th></tr></thead><tbody>' +
+      (rows || '<tr><td colspan="7" class="empty">まだ誰も載っていません</td></tr>') + '</tbody></table></div>';
   }
   function openMgrAdd() {
     dlgCtx = { mode: 'mgr' };
@@ -2310,6 +2319,25 @@
     openDlg('勤怠の管理者から外す', '<p>' + esc(email) + ' を勤怠の管理者の名簿から外します。外すと、このアカウントは勤怠の管理画面を開けなくなります（管理者の役割のアカウントを除く）。</p>' +
       reasonRow('例: 担当を外れたため'), false, '外す', 'mgr-del-go');
     dlgCtx.init = formState();
+  }
+  /* 統合 0227: 設定の保存を任せる・やめる（kintai_managers_set_put・アカウントの管理者だけ＝DB が決める・理由が必ず） */
+  function openMgrSet(email, on) {
+    if (!email) return;
+    dlgCtx = { mode: 'mgr-set', email: email, on: !!on };
+    openDlg(on ? '設定の保存を任せる' : '設定の保存を任せるのをやめる', '<p>' + esc(email) + (on ? ' に、勤怠の設定のタブの保存を任せます。任せると、このアカウントは設定（締め日・手当・休日・36協定など）を管理者と同じに保存できます。' : ' に任せていた設定の保存をやめます。やめると、設定のタブは見るだけになります。') + '</p>' +
+      reasonRow(on ? '例: 勤怠の設定を担当するため' : '例: 担当を外れたため'), false, on ? '任せる' : 'やめる', 'mgr-set-go');
+    dlgCtx.init = formState();
+  }
+  function saveMgrSet(btn) {
+    if (!dlgCtx || dlgCtx.mode !== 'mgr-set' || busy || !isAdmin()) return;
+    var ctx = dlgCtx, msg = $('e-msg');
+    var reason = needReason(msg); if (!reason) return;
+    busy = true; var restore = pressBusy(btn, '保存しています…', $('g-dlg-f'));
+    rpc('kintai_managers_set_put', { p_email: ctx.email, p_on: ctx.on, p_reason: reason }).then(okOr).then(function () {
+      busy = false; closeDlg(); toast(ctx.on ? '設定の保存を任せました（' + ctx.email + '）' : '設定の保存を任せるのをやめました（' + ctx.email + '）');
+      editsCache = null;
+      return loadMgr();
+    })['catch'](function (e) { busy = false; restore(); note('設定の保存を任せる', e); var t = noDb(e) ? 'データベースの更新がまだです。' : mgrMsg(e); if ($('g-dlg').open && $('e-msg') === msg) msg.textContent = t; else toast(t); });
   }
   function saveMgr(btn, add) {
     if (!dlgCtx || dlgCtx.mode !== 'mgr' || busy || !isAdmin()) return;
@@ -3483,7 +3511,7 @@
     })['catch'](function (e) { if (my !== gen) return; note('直しの履歴', e); var el = $('g-edits'); if (el) el.innerHTML = '<div class="band ng">' + esc(msgOf(e)) + '</div>'; });
   }
   function saveSettings(btn, alForce) {
-    if (busy || !isAdmin()) return;
+    if (busy || !canSet()) return;
     var cfg = {}, bad = [];
     SET_FIELDS.forEach(function (f) { var v = $('s-' + f[0]).value; if (v === '') return; var n = +v; if (!isFinite(n)) bad.push(f[1]); else cfg[f[0]] = n; });
     if (bad.length) { alert('数で入れてください: ' + bad.join('、')); return; }
@@ -4209,6 +4237,8 @@
       else if (a === 'mgr-del-open') openMgrDel(b.getAttribute('data-email'));
       else if (a === 'mgr-add-go') saveMgr(b, true);
       else if (a === 'mgr-del-go') saveMgr(b, false);
+      else if (a === 'mgr-set-open') openMgrSet(b.getAttribute('data-email'), b.getAttribute('data-on') === '1');
+      else if (a === 'mgr-set-go') saveMgrSet(b);
       else if (a === 'print') doPrint();
       else if (a === 'print-all') printAllPeople();
       else if (a === 'print-edits') printEdits();
@@ -4358,8 +4388,15 @@
       bind();
       try { if (window.SUPerf) window.SUPerf.ready(); } catch (_) {}
       return window.SUAuth.check().then(function (st) { role = st && st.status === window.SUAuth.STATUS.OK ? st.role : null; paintHop(); }, function () { role = null; paintHop(); })
+        .then(loadSetCan)
         .then(function () { return load(true); });
     })['catch'](function (e) { note('起動', e); });
+  }
+  /* 統合 0227: 事務所のアカウントの時だけ、設定の保存を任されているかを聞く（管理者は聞かない・断られた・古い DB の時は任されていない扱い） */
+  function loadSetCan() {
+    setCan = false;
+    if (role !== 'office') return null;
+    return rpc('kintai_set_can', {}).then(function (r) { setCan = !!(r && r.ok === true && r.can === true); }, function (e) { if (!noDb(e)) note('設定の保存の確かめ', e); setCan = false; });
   }
   var go = function () { try { boot(); } catch (e) { note('起動', e); } };
   if (window.SUFacility && typeof window.SUFacility.onReady === 'function') window.SUFacility.onReady(go); else go();

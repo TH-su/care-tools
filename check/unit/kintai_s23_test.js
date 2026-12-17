@@ -174,7 +174,7 @@ console.log('\n— 6. 画面（kintai.js の関数を取り出して動かす）
       if (a36vals) { els['g-a36'] = {}; for (const k in a36vals) els['a-' + k] = typeof a36vals[k] === 'boolean' ? el('', a36vals[k]) : el(String(a36vals[k])); }
       const f = new Function('C', 'K36', 'CUR', 'ELS', 'SENT', 'ALERTS', `
         var busy = false, data = { settings: { config: CUR, rev: 3 } };
-        function isAdmin() { return true; } function $(id) { return ELS[id] || null; } function alert(m) { ALERTS.push(m); }
+        function isAdmin() { return true; } function canSet() { return true; } function $(id) { return ELS[id] || null; } function alert(m) { ALERTS.push(m); }
         function pressBusy() { return function () {}; } function sync() {} function toast() {} function load() {} function note() {} function msgOf() { return ''; }
         function okOr(r) { return r; } function rawCfg() { return (data && data.settings && data.settings.config) || {}; }
         function rpc(n, a) { SENT.push([n, a]); return new Promise(function () {}); }
@@ -203,7 +203,7 @@ console.log('\n— 6. 画面（kintai.js の関数を取り出して動かす）
     const r6 = run({ earlyAlertMin: 20, foo: 1 }, { 's-earlyAlertMin': { value: '' } }, null);
     t('設定の保存: 空にした欄は今までどおり送らない（今の値を写して残さない＝既定に戻る）・欄に無い鍵は残す', r6.sent.length === 1 && !('earlyAlertMin' in r6.sent[0][1].p_config) && r6.sent[0][1].p_config.foo === 1, r6.sent);
     t('読み込み: 月の計算の設定（fillConfig）を通っても agreement36 が残る（締めの控えの config にも残る）', JSON.stringify(C.fillConfig(r1.sent[0][1].p_config).agreement36) === JSON.stringify(cfg1.agreement36));
-    t('36協定の欄は今の設定から出す（締めた月分の控えから出さない）・保存は「設定を保存する」と同じボタン（管理者だけ）', /var a = K36\.fillAgreement\(rawCfg\(\)\);/.test(K) && /'<\/form>' \+ a36Form\(\) \+ '<div class="row"><button type="button" class="btn pri" data-act="save-set"' \+ \(isAdmin\(\) \? '' : ' disabled'\)/.test(K));
+    t('36協定の欄は今の設定から出す（締めた月分の控えから出さない）・保存は「設定を保存する」と同じボタン（管理者か、設定の保存を任された勤怠の管理者だけ・統合 0227）', /var a = K36\.fillAgreement\(rawCfg\(\)\);/.test(K) && /'<\/form>' \+ a36Form\(\) \+ '<div class="row"><button type="button" class="btn pri" data-act="save-set"' \+ \(canSet\(\) \? '' : ' disabled'\)/.test(K));
   }
   /* 6-2 締めの止め（A2＝C2・仮置き） */
   {
