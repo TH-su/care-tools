@@ -197,6 +197,14 @@ console.log('I 受入れ案内');
   t('箱は案件の札・氏名・紹介元を使わない', fn && !/candCard|\.name\b|\.kana\b|sourceDetail/.test(fn));
   t('箱は刷った回数を同じ部品で読み、読むだけで書かない', /SOAccept/.test(fn) && /printedSum/.test(fn) && /localStorage\.getItem/.test(fn) && !/localStorage\.(setItem|removeItem)/.test(fn));
   t('箱は「受入れ相談の案内」の中（印刷しない箱）', /<div class="cd af-accept" id="afAccept">[\s\S]*?<div id="afAcceptOut"[\s\S]*?<\/div>\s*<!--[^\n]*-->\s*<\/div>/.test(html));
+  const fl = (html.match(/function fld\(k, label, val, type, opts\) \{[\s\S]*?\n\}\n/) || [''])[0];
+  const fldFn = new Function('esc', fl + '\nreturn fld;')((x) => String(x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
+  const o1 = fldFn('source', '経路', '受入れ案内', 'select', ['電話', 'その他']);
+  t('選択肢に無い保存済みの経路は選んだ形で残る（保存で空にしない）', /<option selected>受入れ案内<\/option>/.test(o1) && (o1.match(/ selected/g) || []).length === 1, o1);
+  const o2 = fldFn('source', '経路', '電話', 'select', ['電話', 'その他']);
+  t('選択肢にある値はこれまでどおり（足す行なし）', (o2.match(/<option/g) || []).length === 3 && /<option selected>電話/.test(o2));
+  t('選択肢に無い値もエスケープする', /&lt;b&gt;/.test(fldFn('source', '経路', '<b>', 'select', ['電話'])));
+  t('戻った時・別のタブで刷った時に回数を描き直す', /addEventListener\('pageshow'[^\n]*renderAcceptStats_/.test(html) && /addEventListener\('storage'[^\n]*so_accept_printed[^\n]*renderAcceptStats_/.test(html));
   t('箱の例外で今までの集計を止めない', /try \{ renderAcceptStats_\(\); \} catch \(e\) \{ afNote_\(/.test(html));
 }
 

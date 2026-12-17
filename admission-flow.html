@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-qpChS55/U3O0TwPjsjrgmWne8KATsz+8aGa78O/iOTk='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:8971; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-W7iXua5kbPZWc/mCehr1d3gXFj1BRuh+8GGvIAdjLyQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:8971; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -4562,7 +4562,10 @@ function fld(k, label, val, type, opts) {
     return '<div class="fld"><label for="f-' + esc(k) + '">' + esc(label) + '</label><select id="f-' + esc(k) + '" data-k="' + esc(k) + '">' +
       ['<option value=""></option>'].concat((opts || []).map(function (o) {
         return '<option' + (String(val || '') === o ? ' selected' : '') + '>' + esc(o) + '</option>';
-      })).join('') + '</select></div>';
+      })).concat(
+        /* 選択肢に無い保存済みの値（ほかの版の画面が足した経路など）は、そのまま選んだ形で残す。無いと空が選ばれ、保存で黙って消える（反証レビュー 2026-12-17） */
+        (String(val || '') && (opts || []).indexOf(String(val)) < 0) ? ['<option selected>' + esc(String(val)) + '</option>'] : []
+      ).join('') + '</select></div>';
   }
   return '<div class="fld' + (type === 'textarea' ? ' wide' : '') + '"><label for="f-' + esc(k) + '">' + esc(label) + '</label>' +
     (type === 'textarea'
@@ -6083,6 +6086,9 @@ function renderAcceptStats_() {
     '<li>刷った回数は、この端末の全支援 週間俯瞰で受入れ案内の印刷の窓を出した回数です（ほかの端末の分は入りません）。</li></ul>';
   out.innerHTML = h;
 }
+/* 全支援 週間俯瞰で刷ってから「戻る」で戻った時（前のページの保存から戻る）と、別のタブで刷った時に、刷った回数を描き直す（読むだけ・反証レビュー 2026-12-17） */
+window.addEventListener('pageshow', function (e) { if (e && e.persisted) { try { renderAcceptStats_(); } catch (x) { afNote_('受入れ案内の数', x); } } });
+window.addEventListener('storage', function (e) { if (e && e.key === 'so_accept_printed') { try { renderAcceptStats_(); } catch (x) { afNote_('受入れ案内の数', x); } } });
 function renderKpi() {
   /* 新しい箱で例外が出ても、下の今までの集計は描く */
   try { renderAcceptStats_(); } catch (e) { afNote_('受入れ案内の数', e); }
