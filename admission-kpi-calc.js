@@ -32,7 +32,9 @@
     ['movedin', '入居']
   ];
   /* 経路の並び（画面の SOURCES と同じ順）。ここに無い経路は後ろへ、未記入は最後 */
-  var SOURCE_ORDER = ['ケアマネ紹介', '病院・連携室', '地域包括', '家族・本人', 'Web', '電話', 'その他'];
+  var SOURCE_ORDER = ['ケアマネ紹介', '病院・連携室', '地域包括', '家族・本人', 'Web', '電話', '受入れ案内', 'その他'];
+  /* 全支援 週間俯瞰の「受入れ案内」を渡した相手から来た問い合わせの経路（2026-12-17 本人指示・名前は仮置き） */
+  var ACCEPT_SOURCE = '受入れ案内';
   var NO_SOURCE = '（未記入）';
   var STUCK_DAYS = 7;
   var PRESETS = { m0: '今月', m1: '先月', m3: '直近3か月', m6: '直近6か月', fy: '今年度', custom: '期間を指定' };
@@ -218,8 +220,24 @@
     return out;
   }
 
+  /* 受入れ相談の案内の箱の数（2026-12-17 本人指示）: 経路が「受入れ案内」の案件だけを、今月・直近3か月で
+     問い合わせ→見学→申込→契約の数にする（数え方は summarize と同じ・氏名・紹介元は返さない）。
+     → { m0: { label, n:[4] }, m3: { label, n:[4] } }。today が読めない時は null */
+  function acceptFunnel(cands, today) {
+    var t = ymd(today);
+    if (!t) return null;
+    var list = (Array.isArray(cands) ? cands : []).filter(function (c) { return isObj(c) && !c.deleted && sourceKey(c) === ACCEPT_SOURCE; });
+    var out = {};
+    ['m0', 'm3'].forEach(function (p) {
+      var r = periodRange(p, t);
+      var s = summarize(list, { from: r.from, to: r.to, today: t });
+      out[p] = { label: r.label, from: r.from, to: r.to, n: s.total.n.slice(0, 4) };
+    });
+    return out;
+  }
+
   var api = {
-    FUNNEL: FUNNEL, STAGES7: STAGES7, SOURCE_ORDER: SOURCE_ORDER, NO_SOURCE: NO_SOURCE, STUCK_DAYS: STUCK_DAYS, PRESETS: PRESETS, isPreset: isPreset,
+    FUNNEL: FUNNEL, STAGES7: STAGES7, SOURCE_ORDER: SOURCE_ORDER, ACCEPT_SOURCE: ACCEPT_SOURCE, acceptFunnel: acceptFunnel, NO_SOURCE: NO_SOURCE, STUCK_DAYS: STUCK_DAYS, PRESETS: PRESETS, isPreset: isPreset,
     ymd: ymd, daysBetween: daysBetween, periodRange: periodRange, inquiryDate: inquiryDate, lastStageDate: lastStageDate,
     reachedIdx: reachedIdx, reachedDates: reachedDates, summarize: summarize, rate: rate, avg: avg, renderTables: renderTables, notes: notes, esc: esc
   };
