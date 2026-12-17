@@ -313,7 +313,7 @@ console.log('\n— 給与専用の暗証番号（統合 0110・2026-11-20 代表
   /* ★支給日の欄（既定27・全角と「日」を受ける・空の知らせ・2026-11-24）で 2026-11-24.1 に上げたので、期待の版を改めた */
   { const J = fs.readFileSync(path.join(__dirname, '..', '..', 'payroll.js'), 'utf8');
     t('手当の月の上限（0146）: 欄は回数・日数・時間の手当だけに出し、入れた時と前に値があった時だけ cap を送る（空の人に鍵を足さない）', /calc \|\| 'fixed'\) !== 'fixed'/.test(J) && /if \(cx != null\) row\.cap = cx; else if \('cap' in row\) row\.cap = null;/.test(J)); }
-  t('payroll.js の版を上げた（2026-11-26・手順の段階の入った版・勤怠からの受け渡しで 2026-11-26.1・同じ版の枝と重ならないよう 2026-11-26.2・開いた時の自動の計算で 2026-11-26.3・ファイルの欄を描き直しで作り直さない直しで 2026-11-27・保存の穴の直しで 2026-11-28・main と重ならないよう 2026-11-28.5・暗証番号を違えられた回数の帯（0144）で、開いている PR と重ならないよう 2026-11-28.7・職員の項目を選んで書き出すで 2026-11-28.8・賞与のまとめて入れるで 2026-11-28.9・手当の月の上限（0146）で 2026-11-28.10・前月比更新レポートの項目ごとの差で 2026-11-29・所得税徴収高計算書の納付書の欄で 2026-11-29.2・事業所の都道府県の欄で 2026-12-03・通勤手当の入力が空の時の確定の止めで 2026-12-04・確定の止めの後に数え直した結果を今の計算にする反証レビューの直しで 2026-12-04.2・控除の印「賃金から外す」で 2026-12-05・freee と比べる時の数え直し（whatIf）で 2026-12-05.2・勤怠の手当（kt_）で 2026-12-08・手当の反証レビューの直しで 2026-12-09・残業代の単価の基礎から早遅・日曜を外す既定で 2026-12-16・年末年始も外して 2026-12-17）', /payroll\.js\?v=2026-12-17"/.test(H));
+  t('payroll.js の版を上げた（2026-11-26・手順の段階の入った版・勤怠からの受け渡しで 2026-11-26.1・同じ版の枝と重ならないよう 2026-11-26.2・開いた時の自動の計算で 2026-11-26.3・ファイルの欄を描き直しで作り直さない直しで 2026-11-27・保存の穴の直しで 2026-11-28・main と重ならないよう 2026-11-28.5・暗証番号を違えられた回数の帯（0144）で、開いている PR と重ならないよう 2026-11-28.7・職員の項目を選んで書き出すで 2026-11-28.8・賞与のまとめて入れるで 2026-11-28.9・手当の月の上限（0146）で 2026-11-28.10・前月比更新レポートの項目ごとの差で 2026-11-29・所得税徴収高計算書の納付書の欄で 2026-11-29.2・事業所の都道府県の欄で 2026-12-03・通勤手当の入力が空の時の確定の止めで 2026-12-04・確定の止めの後に数え直した結果を今の計算にする反証レビューの直しで 2026-12-04.2・控除の印「賃金から外す」で 2026-12-05・freee と比べる時の数え直し（whatIf）で 2026-12-05.2・勤怠の手当（kt_）で 2026-12-08・手当の反証レビューの直しで 2026-12-09・給与の管理者の印（0226）で 2026-12-17・残業代の単価の基礎から早遅・日曜・年末年始を外す既定で 2026-12-17.1）', /payroll\.js\?v=2026-12-17\.1"/.test(H));
 }
 
 console.log('\n— 年末調整のタブ（2026-11-23・ROOT-yearend.md の C） —');
@@ -328,7 +328,7 @@ console.log('\n— 年末調整のタブ（2026-11-23・ROOT-yearend.md の C）
   t('新しい5つの部品を payroll.js より前に ?v= つきで読む', iF > 0 && iYR > iF && iY > iYR && iW > iY && iU > iW && iP > iU, [iF, iYR, iY, iW, iU, iP]);
   /* ★賞与の入った main を取り込み 2026-11-23.6 に上げたので、期待の版を改めた */
   /* ★賞与の「freee と比べる」と累計へ入れる（2026-11-23・0124）で 2026-11-23.9 に上げたので、期待の版を改めた */
-  t('payroll.js の版を上げた（2026-11-26・勤怠からの受け渡しで 2026-11-26.1・同じ版の枝と重ならないよう 2026-11-26.2・開いた時の自動の計算で 2026-11-26.3・ファイルの欄を描き直しで作り直さない直しで 2026-11-27・保存の穴の直しで 2026-11-28・main と重ならないよう 2026-11-28.5・暗証番号を違えられた回数の帯（0144）で、開いている PR と重ならないよう 2026-11-28.7・職員の項目を選んで書き出すで 2026-11-28.8・賞与のまとめて入れるで 2026-11-28.9・手当の月の上限（0146）で 2026-11-28.10・前月比更新レポートの項目ごとの差で 2026-11-29・所得税徴収高計算書の納付書の欄で 2026-11-29.2・事業所の都道府県の欄で 2026-12-03・通勤手当の入力が空の時の確定の止めで 2026-12-04・確定の止めの後に数え直した結果を今の計算にする反証レビューの直しで 2026-12-04.2・控除の印「賃金から外す」で 2026-12-05・freee と比べる時の数え直し（whatIf）で 2026-12-05.2・勤怠の手当（kt_）で 2026-12-08・手当の反証レビューの直しで 2026-12-09・残業代の単価の基礎から早遅・日曜を外す既定で 2026-12-16・年末年始も外して 2026-12-17）', /payroll\.js\?v=2026-12-17"/.test(H));
+  t('payroll.js の版を上げた（2026-11-26・勤怠からの受け渡しで 2026-11-26.1・同じ版の枝と重ならないよう 2026-11-26.2・開いた時の自動の計算で 2026-11-26.3・ファイルの欄を描き直しで作り直さない直しで 2026-11-27・保存の穴の直しで 2026-11-28・main と重ならないよう 2026-11-28.5・暗証番号を違えられた回数の帯（0144）で、開いている PR と重ならないよう 2026-11-28.7・職員の項目を選んで書き出すで 2026-11-28.8・賞与のまとめて入れるで 2026-11-28.9・手当の月の上限（0146）で 2026-11-28.10・前月比更新レポートの項目ごとの差で 2026-11-29・所得税徴収高計算書の納付書の欄で 2026-11-29.2・事業所の都道府県の欄で 2026-12-03・通勤手当の入力が空の時の確定の止めで 2026-12-04・確定の止めの後に数え直した結果を今の計算にする反証レビューの直しで 2026-12-04.2・控除の印「賃金から外す」で 2026-12-05・freee と比べる時の数え直し（whatIf）で 2026-12-05.2・勤怠の手当（kt_）で 2026-12-08・手当の反証レビューの直しで 2026-12-09・給与の管理者の印（0226）で 2026-12-17・残業代の単価の基礎から早遅・日曜・年末年始を外す既定で 2026-12-17.1）', /payroll\.js\?v=2026-12-17\.1"/.test(H));
   t('描く物は PayrollYearEndUI.html(ctx)・無ければ「計算の部品が読み込めていません」', /else if \(tab === 'yearend'\) h = YEU\(\) \? YEU\(\)\.html\(yeCtx\(\)\) : '<div class="band ng" role="alert">計算の部品が読み込めていません。/.test(J));
   t('出来事は ye- で始まる act だけ・金額を隠している間は渡さない', /else if \(\/\^ye-\/\.test\(a\) && YEU\(\) && view === 'app' && !masked\) YEU\(\)\.onClick\(yeCtx\(\), a, b\);/.test(J)
     && /YEU\(\)\.onChange\(yeCtx\(\), e\.target\)/.test(J));
@@ -893,6 +893,32 @@ console.log('\n— 勤怠の手当（2026-12-08・kt_ の定義・締めの控�
     t('verifyKintai: 控えの手当の額が1円違えば ng（その人の名前を1回だけ）', r2.state === 'ng' && r2.names.length === 1 && r2.names[0] === '見本 一', r2);
     t('verifyKintai: 手当のある控えなのに KintaiAllow が無ければ err（止める側）', r3.state === 'err', r3);
   }))));
+}
+
+console.log('\n— 給与の管理者の印（統合 0226・2026-12-17 本人指示）—');
+{
+  const vmA = (role, payAdmin) => { const c = { role, payAdmin }; vm.createContext(c);
+    vm.runInContext(fnBody(J, 'isAdmin', 'function isAcctAdmin') + fnBody(J, 'isAcctAdmin', 'function C()'), c);
+    return { a: vm.runInContext('isAdmin()', c), acct: vm.runInContext('isAcctAdmin()', c) }; };
+  t('isAdmin: アカウントの管理者は真・印のある事務所は真・印の無い事務所は偽・現場は印があっても偽',
+    vmA('admin', false).a && vmA('office', true).a && !vmA('office', false).a && !vmA('field', true).a);
+  t('isAcctAdmin: アカウントの管理者だけ（印のある事務所は偽）', vmA('admin', false).acct && !vmA('office', true).acct);
+  const c2 = { payAdmin: false }; vm.createContext(c2); vm.runInContext(fnBody(J, 'payAdminFrom', 'function pinStart'), c2);
+  const pa = (r) => { c2.r = r; vm.runInContext('payAdminFrom(r)', c2); return c2.payAdmin; };
+  t('印は鍵の状態の答えの admin が true の時だけ（文字の "true"・無い・null は偽）', pa({ admin: true }) === true && pa({ admin: 'true' }) === false && pa({}) === false && pa(null) === false);
+  t('起動の時と鍵の状態を読み直した時の両方で印を受け取る',
+    /payAdminFrom\(r\)/.test(fnBody(J, 'pinStart', 'function pinStatusThen')) && /payAdminFrom\(r\)/.test(fnBody(J, 'pinStatusThen', 'function showLock')));
+  t('読み直して印が無くなったら設定のタブから今月の給与へ戻す', /if \(tab === 'settings' && !isAdmin\(\)\) tab = 'run';/.test(fnBody(J, 'pinStatusThen', 'function showLock')));
+  t('印は端末に残さない（lsSet は payroll_tab だけ）', !/lsSet\([^)]*payAdmin/.test(J) && !/localStorage[^;]*payAdmin/.test(J));
+  t('操作の記録はアカウントの管理者だけに出し、読むのもアカウントの管理者だけ',
+    /return h \+ \(isAcctAdmin\(\) \? auditHtml\(\) : ''\);/.test(J) && /function audLoad\(btn\) \{\s*if \(!isAcctAdmin\(\)\) return;/.test(J));
+  t('給与の管理者にする・外すのボタンはアカウントの管理者だけ・0226 の前の DB（is_admin が無い）では出さない',
+    /isAcctAdmin\(\) && m\.isAdmin !== null \? ' <button type="button" class="btn" data-act="mem-adm"/.test(J) && /isAdmin: typeof m\.is_admin === 'boolean' \? m\.is_admin : null/.test(J));
+  t('印の保存は payroll_members_admin_put を呼び、アカウントの管理者でなければ呼ばない・関数の無い DB では準備中と出す',
+    /function memAdmPut\(email, onv, btn\) \{\s*if \(!isAcctAdmin\(\)\) return;/.test(J) && /rpc\('payroll_members_admin_put', \{ p_email: email, p_on: onv \}\)/.test(fnBody(J, 'memAdmPut', '/* ──')) && /noDb\(e\)/.test(fnBody(J, 'memAdmPut', '/* ──')));
+  t('freee の取り込みはアカウントの管理者だけ（出すのも送るのも）', /if \(isAcctAdmin\(\)\) h \+= importHtml\(\);/.test(J) && /if \(!importRows \|\| !isAcctAdmin\(\)\) return;/.test(J));
+  t('印のある人の暗証番号を消すボタンはアカウントの管理者だけに出す・断り admin_target は職員に分かる文', /pinOn && \(isAcctAdmin\(\) \|\| !m\.isAdmin\)/.test(J) && /admin_target: '[^']+'/.test(J));
+  t('印を付ける前に確かめの窓を出す', /a === 'mem-adm'[\s\S]{0,400}ask\(/.test(J));
 }
 
 Promise.all(pend).catch((e) => { fail++; console.log('  ✗ 動かして確かめる試験が止まった  → ' + e.message); }).then(() => {
