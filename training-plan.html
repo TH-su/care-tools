@@ -2,7 +2,7 @@
 <html lang="ja" data-ds="ops" data-su-theme="keep-hdr">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+fTgaoEsBnP79Pu1f5ZBFhmNRgkP9OFInwP4WtEMA6w=' 'sha256-CS9RFBskaqwmNfJM3jtSU1O8ErasKrW7F+24dpNPmP4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+fTgaoEsBnP79Pu1f5ZBFhmNRgkP9OFInwP4WtEMA6w=' 'sha256-I7H4jX20suAIqa0lB9/f/7gzeOi7USrNzQ5O3yzhVP8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -23,6 +23,7 @@
 <link rel="preload" as="script" href="training-plan-form.js?v=2026-09-24">
 <link rel="preload" as="script" href="tp-ai-diff-calc.js?v=2026-12-07">
 <link rel="preload" as="script" href="tp-kasan-calc.js?v=2026-12-16">
+<link rel="preload" as="script" href="tp-eval-calc.js?v=2026-12-17">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
@@ -385,6 +386,21 @@ body.mode-list #cmpBox{display:none}
 #fpPrev.empty{color:var(--c-ink3)}
 textarea#fpCur{background:var(--c-surface);resize:none;width:100%}
 .fp-foot{margin-top:var(--sp-4)}
+/* ── 3か月ごとの評価の下書き（2026-12-17）── 画面だけ（印刷では窓も入口も出さない） */
+#evalPop .box{max-width:960px}
+.ev-box{margin-top:var(--sp-3)}
+.ev-h{margin:var(--sp-4) 0 var(--sp-2);font-size:var(--fs-base)}
+.ev-h label{display:inline;font:inherit;color:inherit;margin:0}
+.ev-goal{display:grid;grid-template-columns:minmax(9em,auto) 1fr minmax(10em,auto);gap:var(--sp-2);align-items:center;
+  padding:var(--sp-2) 0;border-bottom:1px solid var(--c-border);line-height:var(--lh-base)}
+.ev-goal select{min-height:44px}
+.ev-goal .ev-gt{white-space:pre-wrap;word-break:break-word}
+.ev-notes{max-height:14em;overflow:auto;border:1px solid var(--c-border);border-radius:var(--r);padding:var(--sp-2)}
+.ev-notes p{margin:0 0 var(--sp-1);white-space:pre-wrap;word-break:break-word}
+.ev-text{width:100%;font-size:var(--fs-base)}
+.ev-foot{margin-top:var(--sp-3);border-top:1px solid var(--c-border);padding-top:var(--sp-2)}
+@media screen and (max-width:700px){.ev-goal{grid-template-columns:1fr}.ev-text{font-size:16px}}
+@media print{#evalPop,#evalDraftBox,.due-ev{display:none !important}}
 /* 1つのセルに3欄が入っている所（病名・発症日・直近の入院日）は、窓の中で欄ごとに縦に並べる */
 .fp-multi{margin-top:var(--sp-3);flex:1;min-height:0;overflow:auto;
   display:flex;flex-direction:column;gap:var(--sp-3)}
@@ -654,6 +670,11 @@ body.blocked .sui-band{display:none}
     <div class="stack" id="moveEvalBox" style="margin-top:var(--sp-3)" hidden>
       <button id="btnMoveEvalPrev" class="btn" type="button">このⅢを前の期の報告へ移す</button>
       <span class="muted">前の期の報告書欄（達成度・Ⅲ）がまだ空のため、この期のⅢを前の期へ移せます</span>
+    </div>
+    <!-- 3か月ごとの評価の下書き（評価の日が近い方・最新の期だけ・画面だけ・2026-12-17 本人指示） -->
+    <div class="stack ev-box" id="evalDraftBox" hidden>
+      <span id="evalDraftNote"></span>
+      <button id="btnEvalDraft" class="btn" type="button">評価の下書きを作る</button>
     </div>
   </div>
 
@@ -1096,6 +1117,35 @@ body.blocked .sui-band{display:none}
   </div>
 </div>
 
+<!-- 3か月ごとの評価の下書き（2026-12-17 本人指示）。記録は共通 DB の tp_eval_src から読み、メモリだけに置く。
+     見立ては空けて出し、担当が選んで「確定してⅢへ入れる」を押した時だけ、この期のⅢ（実施による変化）へ入れる。外部の AI へは送らない -->
+<div id="evalPop" class="modal" role="dialog" aria-modal="true" aria-labelledby="evTitle">
+  <div class="box">
+    <div class="fp-head">
+      <h2 id="evTitle">評価の下書き</h2>
+      <span class="muted" id="evSub"></span>
+    </div>
+    <div id="evState" aria-live="polite"></div>
+    <h3 class="ev-h">計画の目標と見立て</h3>
+    <p class="muted">見立ては空けてあります。記録を読んで、目標ごとに選んでください。</p>
+    <div id="evGoals"></div>
+    <h3 class="ev-h">この期間の機能訓練の記録</h3>
+    <div id="evRec"></div>
+    <h3 class="ev-h">本人の様子（連絡帳の「機能訓練のようす」）</h3>
+    <div id="evNotes" class="ev-notes" tabindex="0" role="note" aria-label="本人の様子の一覧"></div>
+    <h3 class="ev-h"><label for="evText">Ⅲ 実施による変化へ入れる文（直せます）</label></h3>
+    <textarea id="evText" class="ev-text" rows="4"></textarea>
+    <div class="stack"><span id="evCount" class="cnt"></span>
+      <button id="evRebuild" class="btn sm" type="button">見立てから文を組み直す</button></div>
+    <div id="evProblems" role="alert"></div>
+    <div class="fp-foot stack">
+      <button id="evConfirm" class="btn pri" type="button">確定してⅢへ入れる</button>
+      <button id="evClose" class="btn" type="button">閉じる</button>
+    </div>
+    <p class="muted ev-foot" id="evFoot"></p>
+  </div>
+</div>
+
 <div id="deviceBlock" role="alert">
   <p style="font-size:var(--fs-lg);font-weight:var(--fw-bold)">このアプリは事務所の端末専用です</p>
   <p class="muted" style="margin-top:var(--sp-3)">この端末は「現場用」に設定されています。<br>
@@ -1131,6 +1181,8 @@ body.blocked .sui-band{display:none}
 <script src="tp-ai-diff-calc.js?v=2026-12-07"></script>
 <!-- 加算の要件（月ごとの○×）の判定の純関数。要件の中身と出典は施設情報の trainingKasan から読む（2026-12-12 本人指示） -->
 <script src="tp-kasan-calc.js?v=2026-12-16"></script>
+<!-- 3か月ごとの評価の下書き（実施の記録と目標を並べ、見立ての欄を空けて出す）の純関数（2026-12-17 本人指示） -->
+<script src="tp-eval-calc.js?v=2026-12-17"></script>
 <script>
 /* ═══════════════════════════════════════════════════════════════
    TP_PURE_MODULE — 純関数だけの層（DOM・通信・localStorage に触れない）
@@ -3356,6 +3408,20 @@ function dueRowEl(it, showTr) {
   d.appendChild(el('span', null, TPKasan.DUE_KIND_TEXT[it.kind] + '：' + kzMd(it.by) + 'まで' + (it.kind === 'consent' && !it.now ? '（次の計画の分）' : '') +
     (it.noVisit ? '（今の期の居宅訪問日が入っていないか、作成日に合っていません）' : '')));
   if (showTr) d.appendChild(el('span', 'muted', '担当：' + (staffName(it.tr) || '未設定')));
+  /* 評価の日が近い方は、その方の計画書を開いて評価の下書きの窓を出す（2026-12-17 本人指示・画面だけ） */
+  if (it.kind === 'eval' && window.TPEval) {
+    var nr = TPEval.nearOf(it.by, todayYmd());
+    if (nr && nr.near) {
+      var eb = el('button', 'btn sm due-ev', '評価の下書き');
+      eb.type = 'button';
+      eb.setAttribute('data-id', it.masterId);
+      eb.setAttribute('aria-label', (it.name || '氏名不明') + 'さんの評価の下書きを作る');
+      eb.addEventListener('click', function () {
+        openResident(this.getAttribute('data-id'), 'scr-edit').then(function (ok) { if (ok) openEvalPop(); });
+      });
+      d.appendChild(eb);
+    }
+  }
   return d;
 }
 /* 一覧の上の担当の札: 操作している職員が担当の方と担当が分からない方のうち、期限まで14日以内・過ぎた方 */
@@ -3905,6 +3971,7 @@ function renderEdit() {
   renderStaffSelects();
   renderMeta();
   renderMoveEvalBox();
+  renderEvalDraftBox();
   renderSample();
   renderFields();
   renderCompare();
@@ -4249,6 +4316,208 @@ function moveEvalToPrev() {
     saveNow(true);
     toast('前の期（第' + prev.seq + '期）へ移しました' + (moved.length ? '（説明日も入れました）' : ''));
   }
+}
+
+/* ═══════════ 3か月ごとの評価の下書き（2026-12-17 本人指示）═══════════
+   評価の日が近い方（最新の期・評価の日まで TPEval.NEAR_DAYS 日以内か過ぎた方）について、その期の作成日から評価の日（今日の方が早ければ今日）までの
+   デイの機能訓練の実施の記録（回数・内容の決まった語）と本人の様子（連絡帳の「機能訓練のようす」）を、共通 DB の tp_eval_src から読み、
+   計画の目標と並べて、見立ての欄を空けた下書きを出す。担当が見立てを選び、文を直して「確定してⅢへ入れる」を押した時だけ、
+   この期のⅢ（実施による変化）へ入れて保存する（今ある保存の道）。
+   ★記録・様子・下書きはメモリだけ（端末に残さない・console に出さない）。氏名は窓の見出しにだけ textContent で出す。
+   ★外部の AI へは送らない（文は tp-eval-calc.js の決まった規則で組む）。様子の自由な文は窓に並べるだけで、Ⅲの文へは写さない。
+   ★別の方・別の期へ移った後に届いた答えは捨てる（EV_SEQ と tpHold_） */
+var EV = null, EV_SEQ = 0;
+var EV_MS = 15000;
+function evReady_() { return !!window.TPEval; }
+/* 最新の期の評価の日（一覧の情報の kp から TPKasan.duesOf・読めなければ ''） */
+function evEvalBy_(mid) {
+  if (!window.TPKasan || !IDX_OK || !IDX || !IDX.rows) return '';
+  var ir = IDX.rows[s_(mid)];
+  if (!ir || typeof ir !== 'object') return '';
+  var D = TPKasan.duesOf(ir.kp, s_(ir.nextDue));
+  return D ? s_(D.evalBy) : '';
+}
+function evLatest_(p) { return !!(p && DOC && DOC.plans && DOC.plans.length && DOC.plans[DOC.plans.length - 1] === p); }
+function renderEvalDraftBox() {
+  var box = $('evalDraftBox'), note = $('evalDraftNote');
+  box.hidden = true; note.textContent = '';
+  if (!evReady_() || isFieldDevice()) return;
+  var p = curPlan();
+  if (!evLatest_(p)) return;
+  var by = evEvalBy_(curMasterId), nr = by ? TPEval.nearOf(by, todayYmd()) : null;
+  if (!nr || !nr.near) return;
+  note.textContent = '3か月ごとの評価の日 ' + TPEval.md(by) + (nr.over ? '（過ぎています）' : (nr.days === 0 ? '（今日まで）' : '（あと' + nr.days + '日）')) + '：';
+  box.hidden = false;
+}
+/* 共通 DB の読む口。答えの形・断りを職員向けの言葉にする */
+function evRead_(mid, period) {
+  if (!tpHasLogin_()) return Promise.reject(new Error('EV_LOGIN'));
+  var go = tpAuthLoad_().then(function () {
+    if (!window.SUAuth || typeof window.SUAuth.client !== 'function') throw new Error('EV_NET');
+    return Promise.resolve(window.SUAuth.client().rpc('tp_eval_src', { p_mid: s_(mid), p_from: period.from, p_to: period.to }));
+  }).then(function (r) {
+    if (r && r.error) {
+      var c = s_(r.error.code);
+      if (c === '42501') throw new Error('EV_FORBIDDEN');
+      if (c === 'PGRST202' || c === '42883') throw new Error('EV_NOFN');
+      throw new Error('EV_NET');
+    }
+    var d = TPEval.normSrc(r && r.data, period);
+    if (!d) throw new Error('EV_SHAPE');
+    return d;
+  });
+  return withTimeout(go, EV_MS).catch(function (e) {
+    var m = s_(e && e.message);
+    throw new Error(/^EV_/.test(m) ? m : 'EV_NET');
+  });
+}
+var EV_ERR = {
+  EV_LOGIN: 'ログインしていません（事務所・管理者としてログインすると記録を読めます）',
+  EV_FORBIDDEN: 'このアカウントでは記録を読めません（事務所・管理者だけ）',
+  EV_NOFN: '共通のデータベースの準備がまだです',
+  EV_SHAPE: '記録の形が違います',
+  EV_NET: '通信できませんでした。少し待ってから開き直してください'
+};
+function openEvalPop() {
+  if (!evReady_()) { toast('評価の下書きの部品を読み込めていません（画面を読み込み直してください）'); return; }
+  var p = curPlan();
+  if (!evLatest_(p)) { toast('評価の下書きは最新の期で作ります'); return; }
+  if (batchBusy()) { toast('一括作成の実行中です。終わるまでお待ちください'); return; }
+  var by = evEvalBy_(curMasterId), today = todayYmd();
+  var period = TPEval.periodOf(p.planDate, by, today);
+  var seq = ++EV_SEQ;
+  EV = { seq: seq, hold: tpHold_(), plan: p, by: by, period: period, src: null, readOk: false, why: '',
+    goals: TPEval.goalsOf(p), touched: false, lastFocus: document.activeElement, loading: !!period };
+  $('evTitle').textContent = ($('edName').textContent || '（氏名不明）') + 'さんの評価の下書き';
+  $('evSub').textContent = '第' + s_(p.seq) + '期（作成日 ' + s_(p.planDate) + '）' + (by ? '・評価の日 ' + TPEval.md(by) : '');
+  $('evText').value = '';
+  renderEvalPop();
+  $('evalPop').classList.add('on');
+  $('evClose').focus();
+  if (!period) return;
+  evRead_(curMasterId, period).then(function (d) {
+    if (!EV || EV.seq !== seq || !tpSame_(EV.hold)) return;   /* 別の方・開き直した後の答えは捨てる */
+    EV.src = d; EV.readOk = true; EV.loading = false;
+    renderEvalPop();
+  }, function (e) {
+    if (!EV || EV.seq !== seq || !tpSame_(EV.hold)) return;
+    EV.loading = false; EV.why = EV_ERR[s_(e && e.message)] || EV_ERR.EV_NET;
+    renderEvalPop();
+  });
+}
+function evSum_() { return TPEval.summarize(EV && EV.readOk ? EV.src : null); }
+function evRebuild_() {
+  if (!EV) return;
+  $('evText').value = TPEval.textOf(EV.goals, evSum_(), EV.period, EV.readOk);
+  EV.touched = false;
+  evCount_();
+}
+function evCount_() {
+  var n = s_($('evText').value).length, c = $('evCount');
+  c.textContent = n + ' / ' + TPEval.TEXT_MAX + '字';
+  c.classList.toggle('over', n > TPEval.TEXT_MAX);
+  if (n > TPEval.TEXT_MAX) c.textContent = '⚠ ' + c.textContent + '（200字までにしてください）';
+}
+function renderEvalPop() {
+  if (!EV) return;
+  var st = $('evState'); clear(st);
+  if (!EV.period) banner(st, 'warn', 'この期の作成日が入っていないため、記録の期間を決められません。目標と見立てだけで下書きを作れます。');
+  else if (EV.loading) st.appendChild(el('p', 'muted', '記録を読み込んでいます…'));
+  else if (!EV.readOk) banner(st, 'warn', '記録を読めませんでした：' + EV.why + '。目標と見立てだけで下書きを作れます（記録の件数は数えていません）。');
+  else if (EV.src.bad) banner(st, 'info', '形の違う記録が ' + EV.src.bad + '件あったため、数えていません。');
+  /* 目標と見立て */
+  var gh = $('evGoals'); clear(gh);
+  if (!EV.goals.length) gh.appendChild(el('p', 'muted', 'この期の計画に目標が入っていません。先に目標を入れてください。'));
+  EV.goals.forEach(function (g, i) {
+    var row = el('div', 'ev-goal');
+    var lab = el('label', null, g.label);
+    lab.setAttribute('for', 'evLook' + i);
+    row.appendChild(lab);
+    row.appendChild(el('span', 'ev-gt', g.text));
+    var sel = document.createElement('select');
+    sel.id = 'evLook' + i;
+    [''].concat(TPEval.LOOKS).forEach(function (v) {
+      var o = el('option', null, v || '（見立てを選ぶ）'); o.value = v; sel.appendChild(o);
+    });
+    sel.value = g.look;
+    sel.addEventListener('change', function () {
+      if (!EV) return;
+      EV.goals[i].look = TPEval.LOOKS.indexOf(sel.value) >= 0 ? sel.value : '';
+      if (!EV.touched) evRebuild_();
+      $('evProblems').textContent = '';
+    });
+    row.appendChild(sel);
+    gh.appendChild(row);
+  });
+  /* 記録 */
+  var rh = $('evRec'); clear(rh);
+  var sum = evSum_();
+  if (EV.readOk) {
+    rh.appendChild(el('p', null, TPEval.countText(sum) + (sum.minutes ? '・実施した時間の合計 ' + sum.minutes + '分' : '')));
+    var tt = TPEval.termsText(sum, true);
+    rh.appendChild(el('p', null, '内容の決まった語：' + (tt || 'なし')));
+    var wt = TPEval.whyText(sum);
+    if (sum.cancelled) rh.appendChild(el('p', null, '中止の理由：' + (wt || '理由なし')));
+    rh.appendChild(el('p', null, 'デイの出欠：来た ' + sum.attIn + '日・休み ' + sum.attAbsent + '日'));
+    if (!sum.n) rh.appendChild(el('p', 'muted', 'この期間の実施の記録はありません（ケアログの「機能訓練」の画面で記録すると、ここに出ます）。'));
+  } else if (!EV.loading) rh.appendChild(el('p', 'muted', '（記録を読めていません）'));
+  var nh = $('evNotes'); clear(nh);
+  if (EV.readOk && EV.src.notes.length) {
+    EV.src.notes.forEach(function (n) { nh.appendChild(el('p', null, TPEval.md(n.d) + '　' + n.t)); });
+  } else nh.appendChild(el('p', 'muted', EV.readOk ? 'この期間の「機能訓練のようす」はありません。' : '（記録を読めていません）'));
+  if (!EV.touched) evRebuild_(); else evCount_();
+  $('evProblems').textContent = '';
+  $('evConfirm').disabled = !!EV.loading;
+  $('evFoot').textContent = EV.loading ? '下書きに使った記録：読み込み中' : TPEval.footOf(EV.period, sum, EV.readOk, EV.why);
+}
+function evDirty_() {
+  if (!EV) return false;
+  return EV.touched || EV.goals.some(function (g) { return !!g.look; });
+}
+function closeEvalPop(force) {
+  if (!EV) { $('evalPop').classList.remove('on'); return Promise.resolve(true); }
+  var mine = EV;
+  var ask = (!force && evDirty_()) ? SUDialog.confirm('選んだ見立てと直した文は、まだⅢへ入れていません。閉じると消えます。閉じますか？') : Promise.resolve(true);
+  return ask.then(function (ok) {
+    if (!ok || EV !== mine) return false;
+    var back = EV.lastFocus;
+    EV = null; EV_SEQ++;
+    $('evalPop').classList.remove('on');
+    clear($('evGoals')); clear($('evRec')); clear($('evNotes')); $('evText').value = ''; $('evFoot').textContent = '';
+    try { if (back && back.focus) back.focus(); } catch (e) { /* 戻せなくても閉じる */ }
+    return true;
+  });
+}
+function confirmEvalPop() {
+  if (!EV || EV.loading) return;
+  var mine = EV, text = s_($('evText').value).replace(/^[\s　]+|[\s　]+$/g, '');
+  var probs = TPEval.confirmProblems(EV.goals, text);
+  var ph = $('evProblems');
+  ph.textContent = probs.length ? '確定できません：' + probs.join('／') : '';
+  if (probs.length) return;
+  var p = EV.plan;
+  if (!tpSame_(EV.hold) || curPlan() !== p || !evLatest_(p)) { toast('開いている方・期が変わりました。下書きを開き直してください'); closeEvalPop(true); return; }
+  var cur = s_(p.changes).replace(/^[\s　]+|[\s　]+$/g, '');
+  var ask = (cur && cur !== text) ? SUDialog.confirm('この期のⅢ（実施による変化）には、もう文が入っています。下書きの文に置き換えますか？\n\n　いま：' + cur.slice(0, 80) + (cur.length > 80 ? '…' : '')) : Promise.resolve(true);
+  ask.then(function (ok) {
+    if (!ok || EV !== mine || !tpSame_(mine.hold) || curPlan() !== p) return;
+    p.changes = text;
+    markEvalConfirmedIfNeeded(p, 'changes');
+    markDirty();
+    closeEvalPop(true);
+    renderEdit();
+    saveNow(true);
+    toast('評価の文をⅢ（実施による変化）へ入れました。達成度と課題は、いつもどおり確かめてください');
+  });
+}
+function evTrapTab(e) {
+  if (!EV || e.key !== 'Tab') return;
+  var box = $('evalPop').querySelector('.box');
+  var f = box.querySelectorAll('button:not([disabled]):not([hidden]), textarea, select, [tabindex="0"]');
+  if (!f.length) return;
+  var first = f[0], last = f[f.length - 1];
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
 }
 
 /* ── 本人の様子（AIへの依頼のもと）── */
@@ -9918,6 +10187,12 @@ function bindUI() {
   }
   $('btnBatchStop').addEventListener('click', requestBatchStop);
   $('btnMoveEvalPrev').addEventListener('click', moveEvalToPrev);
+  $('btnEvalDraft').addEventListener('click', openEvalPop);
+  $('evClose').addEventListener('click', function () { closeEvalPop(false); });
+  $('evConfirm').addEventListener('click', confirmEvalPop);
+  $('evRebuild').addEventListener('click', function () { evRebuild_(); $('evProblems').textContent = ''; });
+  $('evText').addEventListener('input', function () { if (EV) { EV.touched = true; evCount_(); } });
+  $('evalPop').addEventListener('keydown', evTrapTab);
   $('editView').addEventListener('change', function () { lsSet(LS.view, this.value); applyEditView(this.value); });
   $('cmpSel').addEventListener('change', function () {
     lsSet(LS.cmpOffset, s_(this.value) || '1');
@@ -10077,6 +10352,7 @@ function bindUI() {
     closeSamplePop();
     closePickPop();
     closeFieldPop();
+    if (EV) closeEvalPop(false);
   });
 
   /* D54〜D56: 担当者をまとめて直す（数える → 確かめる → 直す） */
