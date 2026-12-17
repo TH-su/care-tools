@@ -2862,7 +2862,7 @@
   var KT_DEFS = [
     ['kt_night', '夜勤手当（回数）', KT_NIGHT], ['kt_hayaoso', '早遅手当', KT_NOBASE],
     ['kt_commute', '通勤手当（距離）', { income_tax: false, social_ins: true, labor_ins: true, overtime_base: false, attendance_base: false, fixed_wage: false, min_wage: false, prorate: false, includes_night_premium: false }],
-    ['kt_newyear', '年末年始手当', KT_TAX], ['kt_sunday', '日曜出勤手当', KT_NOBASE], ['kt_sunday_h', '日曜出勤 割増分', KT_NOBASE],
+    ['kt_newyear', '年末年始手当', KT_NOBASE], ['kt_sunday', '日曜出勤手当', KT_NOBASE], ['kt_sunday_h', '日曜出勤 割増分', KT_NOBASE],
     ['kt_dist', '移動距離手当', { income_tax: false, social_ins: false, labor_ins: false, overtime_base: false, attendance_base: false, fixed_wage: false, min_wage: false, prorate: false, includes_night_premium: false }]
   ];
   function isKtDef(a) { var C0 = window.PayrollCalc; return !!(C0 && typeof C0.ktCodeOf === 'function' && C0.ktCodeOf(a)); }
