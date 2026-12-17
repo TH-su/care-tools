@@ -885,9 +885,10 @@ console.log('勤怠の手当（kt_ の定義・締めの控えの額）');
   eq('有休が労働日数より多い形でもマイナスにしない', L(go({ workDays: 1, paidDays: 3, imported: true }), 'fcmd'), 0);
   const ln = go({ workDays: 21, paidDays: 1, imported: true }).lines.filter((l) => l.code === 'fcmd')[0];
   t('取り込みの月の根拠は「freee の労働日数から有休の日を除く」と書く', ln && ln.qty === 20 && /有休の日を除く/.test(ln.basis));
-  const dI = go({ workDays: 15, paidDays: 1, imported: true }, 'daily'), dP = go({ workDays: 15, paidDays: 1 }, 'daily');
-  eq('日給の取り込みの月: 基本給の日数も有休の日を除く（14日×9000）', L(dI, 'basic'), 126000);
-  eq('日給の打刻の月は今までどおり（15日×9000）', L(dP, 'basic'), 135000);
+  /* 日給の取り込みの月は、取り込みの形（paidOffDays 0）のまま基本給の日数を変えない＝有休の日も日給で払う（反証レビュー 2026-12-17: 除くと有休が払われなくなった） */
+  const dI = go({ workDays: 15, paidDays: 1, paidOffDays: 0, imported: true }, 'daily');
+  eq('日給の取り込みの月: 基本給は15日×9000（有休の日を含めて払う）', L(dI, 'basic'), 135000);
+  t('日給の取り込みの月: 有休の行は出ない＝二重に払わない・支給の合計は 基本給 135000＋通勤 14日×200＝2800', !dI.lines.some((l) => l.code === 'paid_leave') && dI.gross === 135000 + 2800, [dI.gross, dI.lines.map((l) => l.code)]);
 }
 
 /* 画面向けの口（2026-11-19 結びの段）。支給日の期待値は暦を手で確かめた値 */
