@@ -350,6 +350,7 @@
 !/kintai-holiday.js
 !/kintai-yearly.js
 !/kintai-views.js
+!/kintai-sched-hist.js
 !/kintai-shaho.js
 # 資格の失効の警告（2026-11-25・care-backend 統合 0134）。資格の記録は共通 DB の関数だけが読み書きし、端末に残さない
 !/kintai-cert-calc.js

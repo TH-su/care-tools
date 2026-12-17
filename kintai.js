@@ -52,6 +52,9 @@
   var monthCache = {}, setInit = null;
   /* 社保の知らせ: 給与の設定から取り出した物（加入済み・役員・月額の見込みだけ・画面の中だけ・10分で捨てる） */
   var shPay = null, shPayBusy = false, shPayGen = 0, SH_PAY_TTL = 600000;
+  /* シフトの読み込みで変わった予定（kintai-sched-hist.js・care-backend 統合 0229・本人指示 2026-12-17）: その月分の記録・この読み込みで取り込みを始めた時刻（端末の時計）。
+     どれも画面の中だけ（端末に残さない）。部品が無い・読む口がまだ無い・断られた・通信の失敗の時は帯もカードも出さない */
+  var SHH = window.KintaiSchedHist || null, shhSt = null, shhSince = null, shhNoDb = false;
   var $ = function (id) { return document.getElementById(id); };
 
   function note(where, e) { try { if (window.SUErrors && window.SUErrors.note) window.SUErrors.note('勤怠管理', e, 'kintai:' + where); } catch (_) {} }
@@ -289,11 +292,13 @@
       if (autoYm && autoYm === ym) { autoYm = null; if (C.jstDate(Date.now()) > per().to) { busy = false; my = -1; setYm(C.nextYm(ym)); return; } }
       if (withImport && !isLocked()) {
         sync('シフトを取り込んでいます…');
+        shhSince = { ym: ym, at: Date.now() };   /* 帯は、この時刻より後に残った変わりだけを数える（0229） */
         return importShift(my)['catch'](function (e) {
           if (my !== gen) return;
           note('シフトの取り込み', e);
           shiftInfo = { ok: false, why: 'シフトを取り込めませんでした: ' + msgOf(e) };
         }).then(function (done) {
+          if (my === gen && !done) shhSince = null;   /* 0229: 取り込めなかった回は帯を出さない（変わった日はカードにだけ出す） */
           if (my !== gen || !done) return;
           return rpc('kintai_month_get', { p_ym: ym }).then(okOr).then(function (d2) { if (my === gen) data = d2; });
         });
@@ -306,6 +311,7 @@
       editsCache = null;
       paint();
       loadExtras(true);   /* 段A1: 補助項目の日の行（月の読み込みの鎖の外・失敗しても月の画面は止めない） */
+      if (withImport || !shhSt || shhSt.ym !== ym) loadShh(my);   /* 0229: シフトの読み込みで変わった予定（鎖の外・失敗しても何も出さない） */
       /* 職員の並び（入職順）に職員マスタの入職日を使うので、まだ読んでいなければ裏で読む（読めない時は番号の順のまま） */
       if (!masterSt && !masterBusy) loadMaster();
     })['catch'](function (e) {
@@ -371,6 +377,8 @@
     if (shiftInfo && shiftInfo.ok && shiftInfo.missing && shiftInfo.missing.length) h += '<div class="band warn" role="status">' + esc(shiftInfo.missing.map(function (cm) { return (+cm.slice(5)) + '月'; }).join('・')) + 'のシフトがまだ無いため、その月の日の予定は取り込んでいません。</div>';
     if (shiftInfo && shiftInfo.ok && shiftInfo.skipped) h += '<div class="band" role="status">締めてある月分の日と、その前後の日（' + esc(String(shiftInfo.skipped)) + ' 件の予定）は、シフトを取り込んでも変えていません。直す時は予定の手直しを使ってください。</div>';
     if (shiftInfo && shiftInfo.ok && shiftInfo.warnings.length) h += '<div class="band warn" role="status">シフトの記号で気になる所が ' + shiftInfo.warnings.length + ' 件あります（「職員と番号」の下に一覧）。</div>';
+    var shn = shhNew();   /* 0229: この読み込みで変わった予定（画面だけ） */
+    if (shn) h += '<div class="band warn no-print" role="status">シフトを読み込み直したところ、' + esc(String(shn)) + ' 件の予定が変わりました。 <button type="button" class="btn sm" data-act="shh-go">変わった予定を見る</button></div>';
     return h;
   }
   function nowText() { return new Date().toLocaleString('ja-JP'); }
@@ -1427,6 +1435,7 @@
       '<div class="row"><button type="button" class="btn" data-act="csv-sum">月の集計（1人1行）</button><button type="button" class="btn" data-act="csv-day">日ごとの明細（1人1日1行）</button></div>' +
       '<p class="help">月の集計の列: ' + esc(C.SUMMARY_HEAD.concat(C.SUMMARY_EXTRA_HEAD).join('・')) + '・実働_（事業所ごと）。日ごとの明細の列: ' + esc(C.DAILY_HEAD.concat(C.DAILY_EXTRA_HEAD).join('・')) + '。前の版の列はそのままの順で、新しい列は後ろに足してあります。従業員コードの無い職員は出しません（出せなかった人は知らせます）。時間の書き方は「設定」で 8:30／8.50 を選べます。' +
       (lk ? '締めた月の「月の集計」は締めた時の控えから作ります（ファイル名に「締めた時の数字」と付きます）。日ごとの明細は今の数字です。' : '締める前の出力は下書きとして扱ってください（ファイル名に「締め前」と付きます）。') + '</p></div>';
+    h += shistHtml();   /* 0229: シフトの読み込みで変わった予定（画面だけ・読めない時は出さない） */
     h += '<div class="cd pr-edits-cd"><div class="ph" style="display:none"></div><h2 style="font-size:16px;margin:0 0 8px">直しの履歴</h2><div class="row no-print"><button type="button" class="btn sm" data-act="print-edits">直しの履歴を印刷</button></div><div id="g-edits">' + (editsCache ? editsHtml(editsCache) : '<button type="button" class="btn sm" data-act="edits">この月の直しの履歴を見る</button>') + '</div></div>';
     return h;
   }
@@ -3622,6 +3631,60 @@
     busy = true; var restore = pressBusy(btn, '保存しています…');
     rpc('kintai_settings_put', { p_config: outCfg, p_rev: (data.settings && data.settings.rev) || 0 }).then(okOr).then(function () { busy = false; sync('設定を保存しました'); toast('設定を保存しました'); return load(false); })['catch'](function (e) { busy = false; restore(); note('設定の保存', e); alert(msgOf(e)); });
   }
+  /* ── シフトの読み込みで変わった予定（kintai-sched-hist.js・care-backend 統合 0229・本人指示 2026-12-17）──
+   * 月の読み込み（取り込みの後）に読む口 kintai_sched_hist_get を読み、読み込みの回ごとにまとめてメモリに置く（端末に残さない）。
+   * 遅れて届いた答えは月の読み込みの世代（gen）と月分で捨てる。関数がまだ無い（流す前）・断られた・通信の失敗の時は何も出さない
+   * （関数が無い時はこの画面では二度と聞かない・知らせ（note）を出すのは思いがけない失敗の時だけ） */
+  function loadShh(my) {
+    if (!SHH || shhNoDb || !ym) return;
+    var atYm = ym;
+    rpc('kintai_sched_hist_get', { p_ym: atYm }).then(function (r) {
+      if (my !== gen || atYm !== ym) return;
+      if (!r || r.ok !== true || !Array.isArray(r.rows)) { shhSt = null; return; }
+      shhSt = { ym: atYm, groups: SHH.groups(r.rows), more: r.more === true };
+    })['catch'](function (e) {
+      if (my !== gen || atYm !== ym) return;
+      shhSt = null;
+      if (noDb(e)) { shhNoDb = true; return; }
+      if (!isNetErr(e) && !isDenied(e)) note('変わった予定の読み込み', e);
+    }).then(function () {
+      if (my !== gen || atYm !== ym || view !== 'app' || busy || printAll || !month) return;
+      if (tab === 'settings' && settingsDirty()) return;   /* 設定の入れている途中の値を消さない */
+      paint();
+    })['catch'](function (e) { note('変わった予定の描き直し', e); });
+  }
+  /* 帯の件数: この読み込みで取り込みを始めた時刻より後に残った変わり（初めての取り込みの回は数えない） */
+  function shhNew() {
+    if (!SHH || !shhSt || shhSt.ym !== ym || !shhSince || shhSince.ym !== ym) return 0;
+    return SHH.countSince(shhSt.groups, shhSince.at);
+  }
+  function shhName(sid) { var s = staffById(sid); return s ? dispName(s) : nameOf(sid); }
+  function shhTable(items) {
+    return '<div class="tw"><table><thead><tr><th>職員</th><th>日</th><th>前</th><th>後</th><th>メモ</th></tr></thead><tbody>' + items.map(function (r) {
+      return '<tr><td>' + esc(shhName(r.staff_id)) + '</td><td>' + esc(md(r.date)) + '（' + esc(wd(r.date)) + '）</td><td>' + esc(r.before) + '</td><td>' + esc(r.after) + '</td><td class="shh-m">' + esc(r.note) + '</td></tr>';
+    }).join('') + '</tbody></table></div>';
+  }
+  /* 締めと出力の「シフトの読み込みで変わった予定」のカード（読み込みの回ごとに新しい順・初めての取り込みの回は1行にまとめて開ける） */
+  function shistHtml() {
+    if (!SHH || !shhSt || shhSt.ym !== ym) return '';
+    var gs = shhSt.groups, h = '<div class="cd no-print" id="g-shist"><h2>シフトの読み込みで変わった予定</h2>';
+    h += '<p class="help">シフトを読み込み直した時に、前の予定と比べて変わった日です（職員・日ごと・新しい読み込みから）。前と同じ中身の読み込み直しは載りません。</p>';
+    if (!gs.length) return h + '<p class="help">この月分では、まだ予定の変わりはありません。</p></div>';
+    gs.forEach(function (g) {
+      var head = esc(SHH.atText(g.atMs)) + ' の読み込み（' + esc(SHH.byText(g.by)) + '・' + esc(String(g.items.length)) + ' 件' + (g.shortN ? '・短くなった日 ' + esc(String(g.shortN)) + ' 件' : '') + '）';
+      if (g.first) h += '<details><summary>' + head + '　初めての取り込み（開くと全部の日を出します）</summary>' + shhTable(g.items) + '</details>';
+      else h += '<p><b>' + head + '</b></p>' + shhTable(g.items);
+    });
+    if (shhSt.more) h += '<p class="help">記録が多いため、新しい 3000 件だけを出しています。</p>';
+    return h + '</div>';
+  }
+  /* 帯の「変わった予定を見る」: 締めと出力へ移ってカードを見せる（設定の保存していない変更で移らなかった時は何もしない） */
+  function shhGo() {
+    setTab('close');
+    if (tab !== 'close') return;
+    var el = $('g-shist');
+    if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start' });
+  }
   /* 印刷: 見出しの日時を入れ直してから印刷する。全員分・履歴だけの印刷は、印刷が終わったら（afterprint が来なくても）元の画面に戻す */
   function stampPrint() { var s = document.querySelectorAll('.ph-at'), t = nowText(); for (var i = 0; i < s.length; i++) s[i].textContent = t; }
   function doPrint() { stampPrint(); try { window.print(); } catch (e) { note('印刷', e); } }
@@ -4187,7 +4250,7 @@
   /* ── 操作 ── */
   /* v5 段5: 申請のタブに入る時は一覧を捨てて読み直す（読み込み中の古い答えは世代で捨てる・反証レビュー 2026-11-21）。タブの移りの本体の文は変えない */
   function setTab(t) { if (t === 'requests') reqReset(); if (TABS.indexOf(t) < 0) t = 'home'; if (!settingsLeaveOk()) return; tab = t; lsSet(LS_TAB, t); paint(); if (t === 'home' || t === 'day' || t === 'review') quietReload(); }
-  function setYm(v, keepAuto) { if (!C.isYm(v) || v === ym) return; if (!keepAuto) autoYm = null; ym = v; lsSet(LS_YM, v); $('g-ym').value = v; shiftInfo = null; editsCache = null; data = null; month = null; fiSt = null; fiSel = {}; paintPer(); load(true); }
+  function setYm(v, keepAuto) { if (!C.isYm(v) || v === ym) return; if (!keepAuto) autoYm = null; ym = v; lsSet(LS_YM, v); $('g-ym').value = v; shiftInfo = null; editsCache = null; shhSt = null; shhSince = null; data = null; month = null; fiSt = null; fiSel = {}; paintPer(); load(true); }
   /* 「今日」: 今日のカレンダー月へ移り、その月分の期間に今日が入っていなければ次の月分へ（読んだ後に autoYm と同じ形で決める）。
      ymFor は ±1日の移動向けなので使わない（2か月以上離れた月分から押しても今日の月分へ行く・反証レビューの指摘1） */
   function goToday() {
@@ -4213,6 +4276,7 @@
       if (t) { var td0 = b.getAttribute('data-date'); if (td0 && C.isDate(td0)) selDate = td0; if (b.getAttribute('data-rq') === 'pending') reqF = { status: 'pending', ym: '' }; setTab(t); return; }   /* v5 段5: 申請の箱・締めの画面からは承認待ち・すべての月分で開く */   /* ホームの「今日」の箱は今日の日ごとへ */
       var a = b.getAttribute('data-act');
       if (!a) return;
+      if (a === 'shh-go') { shhGo(); return; }   /* 0229: 帯の「変わった予定を見る」 */
       if (a === 'tdof') { var o0 = b.getAttribute('data-o') || ''; officeFilter = ['facility', 'visit', 'day'].indexOf(o0) >= 0 ? o0 : ''; paint(); return; }   /* ホームの今日の出勤状況の事業所（日ごとの絞り込みと同じ・2026-11-27） */
       if (a.indexOf('vw-') === 0) { if (typeof VW !== 'undefined' && VW) VW.act(a, b, vwCtx()); return; }   /* 年別・事業所別・休日（2026-11-25） */
       if (a.indexOf('ct-') === 0) { if ((typeof CT !== 'undefined' && CT)) CT.act(a, b, ctCtx()); return; }   /* 資格の期限（2026-11-25） */
