@@ -5,8 +5,9 @@
      2. 1日の前後の比べ: 予定の時間（終わり−始まり−休憩）が短くなった日は short（メモの文）・短くなった分を有休で埋めた日は covered・
         休みになった・無くなった・増えた・長くなった・有休の分
      3. 読み込みの回（at と by が同じ）ごとのまとめ・新しい回から・回の中は日と職員の順
-     4. いちばん古い回で、全部が「予定なし→あり」で20件を超える回は「初めての取り込み」（first）・20件ちょうどは違う・
-        1件でも前のある行が混ざれば違う・前の回がある（月の途中で職員を足した）回は違う・読みきれなかった（more）時は付けない
+     4. 全部が「予定なし→あり」で、どの行の暦の月にも前の記録が無い回（候補）が合わせて20件を超えると「初めての取り込み」（first）・
+        20件ちょうどは違う・1件でも前のある行が混ざれば違う・同じ暦の月に前の回がある（月の途中で職員を足した）回は違う・
+        読みきれなかった（more）時は付けない・締め日が15日の月分は1回の読み込みが暦の月ごとの2つの回に分かれても両方 first
      5. 帯の件数（見た印 seen より大きい id・初めての取り込みの回は数えない・自動の反映の回は数える）・「新」の札・最大の id
      6. 崩れた値（null・壊れた日付・知らない kind・配列でない before・読めない時刻）でも例外を出さない
      7. 画面の読み込み（kintai.html が kintai.js の前に読む・preload・公開の許可・kintai.js がこの部品を使う所）
@@ -58,7 +59,11 @@ t('有休が足りない（1時間）時は short（今の文）', c.mark === 's
 c = H.compareDay([W(D, '07:00', '16:00', 60), P(120)], [W(D, '07:00', '12:00', 0), P(240)], D);
 t('前にも有休がある時は増えた分（2時間）で比べる（足りないので short）', c.mark === 'short', c);
 c = H.compareDay([W(D, '07:00', '16:00', 60)], [P(480)], D);
-t('勤務 → 有休だけは off（休みになった）', c.mark === 'off' && !c.short, c);
+t('勤務 → 1日の有休（有休の分が前の予定の時間以上）は paidday（この日は有休になっています）', c.mark === 'paidday' && !c.short && c.note === 'この日は有休になっています', c);
+c = H.compareDay([W(D, '07:00', '16:00', 60)], [P(240)], D);
+t('勤務 → 有休だけでも有休の分が足りない日は off のまま（休みになりました）', c.mark === 'off' && !c.short && c.note === '休みになりました', c);
+c = H.compareDay([W(D, '07:00', '16:00', 60)], [{ seq: 0, kind: 'work', symbol: '休', start_at: null, end_at: null, break_min: 0, paid_min: 0 }], D);
+t('勤務 → 休み（時刻なし・有休なし）は off のまま', c.mark === 'off', c);
 c = H.compareDay([W(D, '07:00', '16:00', 60)], [], D);
 t('勤務 → 予定なしは gone', c.mark === 'gone' && c.after === '予定なし', c);
 c = H.compareDay([], [N(D)], D);
@@ -95,6 +100,30 @@ t('回の最大の id', gOff.maxId === 101 && g[2].maxId === 25);
   for (let i = 1; i <= 22; i++) rr.push(row(10 + i, A2, 'auto', 'sX09', '2026-11-' + String(i).padStart(2, '0'), [], [W('2026-11-' + String(i).padStart(2, '0'), '07:00', '16:00', 60)]));
   const gg = H.groups(rr);
   t('前の回がある回（月の途中で職員を足した）は first でない', gg[0].items.length === 22 && gg[0].first === false, gg.map((x) => [x.items.length, x.first]));
+}
+{
+  /* 締め日が15日の月分（11/16〜12/15）: 画面は暦の月ごとに入れ替えるので、1回の読み込みが 11/16〜30 の回と 12/1〜15 の回に分かれる（at が数秒違う） */
+  const T1 = '2026-11-20T01:00:00+00:00', T2 = '2026-11-20T01:00:02+00:00', T3 = '2026-11-25T01:00:00+00:00';
+  const rr = [];
+  let id = 1;
+  for (const sid of ['sX01', 'sX02']) {
+    for (let i = 16; i <= 30; i++) { const d = '2026-11-' + i; rr.push(row(id++, T1, 'auto', sid, d, [], [W(d, '07:00', '16:00', 60)])); }
+    for (let i = 1; i <= 15; i++) { const d = '2026-12-' + String(i).padStart(2, '0'); rr.push(row(id++, T2, 'auto', sid, d, [], [W(d, '07:00', '16:00', 60)])); }
+  }
+  let gg = H.groups(rr);
+  t('締め日15日: 2つの回（11月分の日と12月分の日）がどちらも first', gg.length === 2 && gg.every((x) => x.first === true), gg.map((x) => [x.at, x.items.length, x.first]));
+  t('締め日15日: 帯の件数は 0', H.countUnseen(gg, 0) === 0);
+  /* 1人だけの小さい施設（11月 15件・12月 15件）でも、合わせて20件を超えれば両方 first */
+  gg = H.groups(rr.filter((r) => r.staff_id === 'sX01'));
+  t('締め日15日・1人（15件＋15件）: 合わせて20件を超えるので両方 first', gg.every((x) => x.first === true) && H.countUnseen(gg, 0) === 0, gg.map((x) => [x.items.length, x.first]));
+  /* その後に12月分の1日を変えた回は、12月に前の記録があるので first でなく、帯に数える */
+  rr.push(row(500, T3, 'o@example.invalid', 'sX01', '2026-12-03', [W('2026-12-03', '07:00', '16:00', 60)], [W('2026-12-03', '07:00', '12:00', 0)]));
+  gg = H.groups(rr);
+  t('締め日15日: 後の変わりは first でなく帯に1件', gg[0].first === false && H.countUnseen(gg, 0) === 1, gg.map((x) => [x.items.length, x.first]));
+  /* 後の回で、前の記録の無い暦の月（1月）に新しい職員の行だけが入っても、前の回の暦の月（12月）が混ざれば first でない */
+  rr.push(row(501, T3, 'o@example.invalid', 'sX09', '2026-12-04', [], [W('2026-12-04', '07:00', '16:00', 60)]));
+  gg = H.groups(rr);
+  t('同じ暦の月に前の記録がある行が混ざる回は first でない', gg[0].first === false, gg.map((x) => [x.items.length, x.first]));
 }
 t('2件の回は first でない', gOff.first === false);
 rows = []; for (let i = 1; i <= 20; i++) rows.push(row(i, A1, 'auto', 'sX01', '2026-11-' + String(i).padStart(2, '0'), [], [W('2026-11-01', '07:00', '16:00', 60)]));
@@ -148,7 +177,7 @@ t('公開の許可（.gitignore の !/kintai-sched-hist.js）', /^!\/kintai-sche
 t('kintai.js は読む口 kintai_sched_hist_get を呼び、部品 window.KintaiSchedHist を使う', JS.indexOf("rpc('kintai_sched_hist_get'") > 0 && JS.indexOf('window.KintaiSchedHist') > 0);
 t('kintai.js は関数が無い時（noDb）に知らせ（note）を出さない', /if \(noDb\(e\)\) \{ shhNoDb = true;/.test(JS));
 t('kintai.js は開いている月分の見た印をサーバーへ送り（kintai_sched_hist_seen_put の p_ym）、端末の時計で比べない（shhSince・countSince を使わない）',
-  JS.indexOf("rpc('kintai_sched_hist_seen_put', { p_ym: st.ym, p_id: mx })") > 0 && JS.indexOf('shhSince') < 0 && JS.indexOf('countSince') < 0);
+  JS.indexOf("var sym = st.ym, prev = shhSent[sym];") > 0 && JS.indexOf("rpc('kintai_sched_hist_seen_put', { p_ym: sym, p_id: mx })") > 0 && JS.indexOf('shhSince') < 0 && JS.indexOf('countSince') < 0);
 t('kintai.js は月の読み込みのたびに読む（loadShh() を条件なしで呼ぶ）', /\n      loadShh\(\);/.test(JS));
 t('帯とカードは紙に出さない（no-print）', /<div class="band warn no-print" role="status">シフトを読み込み直したところ、/.test(JS) && /<div class="cd no-print" id="g-shist">/.test(JS));
 t('帯の文とボタン', JS.indexOf('件の予定が変わりました。') > 0 && JS.indexOf('>変わった予定を見る</button>') > 0);

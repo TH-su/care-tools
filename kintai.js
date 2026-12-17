@@ -56,6 +56,8 @@
      どれも画面の中だけ（端末に残さない）。部品が無い・読む口がまだ無い・断られた・通信の失敗の時は帯もカードも出さない。
      shhBusy は読んでいる月分（同じ月分の読み込みを二重に出さない）・shhAgain はその間にもう一度読みたくなった印 */
   var SHH = window.KintaiSchedHist || null, shhSt = null, shhNoDb = false, shhBusy = null, shhAgain = false;
+  /* この画面で送った見た印（月分 → id・メモリだけ）。送る前に出ていた読み込みの古い答えが小さい seen_id を返しても、帯を戻さない */
+  var shhSent = {};
   var $ = function (id) { return document.getElementById(id); };
 
   function note(where, e) { try { if (window.SUErrors && window.SUErrors.note) window.SUErrors.note('勤怠管理', e, 'kintai:' + where); } catch (_) {} }
@@ -3644,7 +3646,9 @@
       if (atYm !== ym) return;
       if (!r || r.ok !== true || !Array.isArray(r.rows)) { shhSt = null; return; }
       var more = r.more === true;
-      shhSt = { ym: atYm, groups: SHH.groups(r.rows, { more: more }), more: more, seen: typeof r.seen_id === 'number' && isFinite(r.seen_id) ? r.seen_id : null, tagSeen: null };
+      var seen = typeof r.seen_id === 'number' && isFinite(r.seen_id) ? r.seen_id : null;
+      if (seen != null && shhSent[atYm] != null && seen < shhSent[atYm]) seen = shhSent[atYm];   /* 送った印より古い答え */
+      shhSt = { ym: atYm, groups: SHH.groups(r.rows, { more: more }), more: more, seen: seen, tagSeen: null };
     })['catch'](function (e) {
       if (atYm !== ym) return;
       shhSt = null;
@@ -3693,7 +3697,9 @@
     return h + '</div>';
   }
   /* 帯の「変わった予定を見る」: 締めと出力へ移ってカードを見せ、見た印を進めて帯を消す（設定の保存していない変更で移らなかった時は何もしない）。
-     見た印は開いている月分の印としてサーバーへ送る（kintai_sched_hist_seen_put・月分ごと・戻さない＝ほかの月分のまだ見ていない変わりは消さない）。送れなかった時は画面は止めず、次に読み直した時に帯が戻る */
+     見た印は開いている月分の印としてサーバーへ送る（kintai_sched_hist_seen_put・月分ごと・戻さない＝ほかの月分のまだ見ていない変わりは消さない）。
+     送った印はメモリにも控え、読み直しの古い答えで帯が戻らないようにする。送れなかった（断られた・ok でない）時は控えを外し、
+     画面は止めず su-errors に残す（次に読み直した時に帯が戻る） */
   function shhGo() {
     setTab('close');
     if (tab !== 'close') return;
@@ -3701,8 +3707,14 @@
     if (st && mx > 0 && (st.seen == null || mx > st.seen)) {
       if (st.tagSeen == null) st.tagSeen = st.seen;
       st.seen = mx;
+      var sym = st.ym, prev = shhSent[sym];
+      if (prev == null || mx > prev) shhSent[sym] = mx;
       paint();
-      rpc('kintai_sched_hist_seen_put', { p_ym: st.ym, p_id: mx })['catch'](function (e) {
+      var undo = function () { if (shhSent[sym] === mx) { if (prev == null) delete shhSent[sym]; else shhSent[sym] = prev; } };
+      rpc('kintai_sched_hist_seen_put', { p_ym: sym, p_id: mx }).then(function (r) {
+        if (!r || r.ok !== true) { undo(); note('変わった予定の見た印', new Error('見た印を残せませんでした（' + String(r && r.error || '答えの形が違います').slice(0, 40) + '）')); }
+      })['catch'](function (e) {
+        undo();
         if (!noDb(e) && !isNetErr(e) && !isDenied(e)) note('変わった予定の見た印', e);
       });
     }

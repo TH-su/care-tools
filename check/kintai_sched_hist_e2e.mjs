@@ -5,9 +5,10 @@
  *   2. ［変わった予定を見る］で「締めと出力」のカードへ移り、開いている月分の見た印を送って帯を消す（「新」の札は読み直すまで残る・読み直すと見た印がサーバーから戻る）。
  *      見た印は月分ごと（1月分で見ても、id の小さい2月分の変わりは2月分で帯に出る）
  *   3. カード: 回ごと・新しい順・直しの履歴の前・短くなった日のメモ・有休で埋めた日のメモ・初めての取り込みは閉じた details・記号の < > は文字のまま・紙に出ない・幅390 で横はみ出し 0
- *   4. 月の途中で職員を足した回（前の記録がある）はまとめずに帯に数える
+ *   4. 月の途中で職員を足した回（前の記録がある）はまとめずに帯に数える・締め日が15日の月分で1回の読み込みが暦の月ごとの2つの回に分かれても両方まとめ、帯は出さない
  *   5. 同じ月分の読み直し（読み直す）でも読み直し、読んでいる間の読み直しで二重に出さない・入力の欄に触れている間は描き直さない
- *   6. 読む口が無い・断られた・崩れた答え・見た印を送れない時も画面は止まらない（エラー 0）
+ *   6. 読む口が無い・断られた・崩れた答え・見た印を送れない（通信の失敗・ok でない答え）時も画面は止まらない（エラー 0・ok でない答えは su-errors に残す）
+ *   7. 読み直しの答えを待つ間に［変わった予定を見る］を押しても、送る前の古い答えで帯が戻らない
  * を確かめ、check/out/kintai_sched_hist/ に絵を残す。★架空データだけ（見本の3名・example.invalid）。
  */
 import path from 'node:path';
@@ -42,6 +43,17 @@ function histRows() {
 function febRows() {
   return [{ id: 50, at: NEW, by: 'auto', staff_id: 'sK01', work_date: '2026-02-05', before: [W('2026-02-05', '07:00', '16:00', 60)], after: [W('2026-02-05', '07:00', '16:00', 60, '日')] }];
 }
+/* 締め日が15日の月分: 1回の読み込みが暦の月ごとに2つの回（12/16〜31 と 1/1〜15・時刻は2秒違い）に分かれる。2人分 */
+function splitRows() {
+  const rows = [];
+  let id = 1;
+  const T1 = '2026-01-02T01:00:00+00:00', T2 = '2026-01-02T01:00:02+00:00';
+  for (const sid of ['sK01', 'sK02']) {
+    for (let i = 16; i <= 31; i++) { const d = '2025-12-' + i; rows.push({ id: id++, at: T1, by: 'auto', staff_id: sid, work_date: d, before: [], after: [W(d, '07:00', '16:00', 60)] }); }
+    for (let i = 1; i <= 15; i++) { const d = day(i); rows.push({ id: id++, at: T2, by: 'auto', staff_id: sid, work_date: d, before: [], after: [W(d, '07:00', '16:00', 60)] }); }
+  }
+  return rows;
+}
 /* 月の途中で職員を足した回: 前の記録（1件）の後に、新しい職員の22日分が全部「予定なし→あり」 */
 function midAddRows() {
   const rows = [{ id: 1, at: OLD, by: 'auto', staff_id: 'sK01', work_date: day(1), before: [], after: [W(day(1), '07:00', '16:00', 60)] }];
@@ -69,13 +81,15 @@ async function open(browser, base, o) {
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     st.get++; st.inflight++; st.maxInflight = Math.max(st.maxInflight, st.inflight);
     try {
+      let q0 = {}; try { q0 = JSON.parse(route.request().postData() || '{}'); } catch (e) { q0 = {}; }
+      const seenAtAsk = st.seen[q0.p_ym] || 0;   /* 答えは聞かれた時点の見た印で作る（遅れて届く古い答えを真似る） */
       if (o.delay) await new Promise((r) => setTimeout(r, o.delay));
       if (o.mode === 'nodb') return await json(route, { code: 'PGRST202', message: 'not found', details: null, hint: null }, 404);
       if (o.mode === 'denied') return await json(route, { code: '42501', message: '勤怠の管理を許された事務所・管理者だけが使えます', details: null, hint: null }, 403);
       if (o.mode === 'bad') return await json(route, { ok: true, rows: [null, 1, { staff_id: 'sK01', work_date: 'x' }, { id: 'zz', staff_id: 'sK01', work_date: '2026-01-05', at: NEW, before: 'zz', after: [{ kind: 'zzz' }] }], more: 'x', seen_id: 'x' });
       let q = {}; try { q = JSON.parse(route.request().postData() || '{}'); } catch (e) { q = {}; }
-      const rows = q.p_ym === '2026-02' ? febRows() : q.p_ym !== YM ? [] : o.mode === 'midadd' ? midAddRows() : o.mode === 'firstonly' ? histRows().filter((r) => r.id < 100) : histRows();
-      return await json(route, { ok: true, rows, more: false, seen_id: st.seen[q.p_ym] || 0 });
+      const rows = q.p_ym === '2026-02' ? febRows() : q.p_ym !== YM ? [] : o.mode === 'midadd' ? midAddRows() : o.mode === 'split' ? splitRows() : o.mode === 'firstonly' ? histRows().filter((r) => r.id < 100) : histRows();
+      return await json(route, { ok: true, rows, more: false, seen_id: seenAtAsk });
     } finally { st.inflight--; }
   });
   await ctx.route('**/rest/v1/rpc/kintai_sched_hist_seen_put', (route) => {
@@ -83,6 +97,7 @@ async function open(browser, base, o) {
     let p = {}; try { p = JSON.parse(route.request().postData() || '{}'); } catch (e) { p = {}; }
     st.put.push(p.p_id); st.putYm.push(p.p_ym);
     if (o.putFail) return json(route, { code: 'XX000', message: 'boom', details: null, hint: null }, 500);
+    if (o.putNotOk) return json(route, { ok: false, error: 'noemail' });
     const cap = p.p_ym === '2026-02' ? 50 : p.p_ym === YM ? 110 : 0;   /* その月分の期間の記録の最大の id で切り詰める */
     st.seen[p.p_ym] = Math.max(st.seen[p.p_ym] || 0, Math.min(+p.p_id, cap));
     return json(route, { ok: true, seen_id: st.seen[p.p_ym] });
@@ -92,6 +107,8 @@ async function open(browser, base, o) {
   const errs = [];
   page.on('pageerror', (e) => errs.push(String(e)));
   page.on('dialog', (d) => d.accept());
+  st.warn = [];
+  page.on('console', (m) => { if (m.type() === 'warning' && /変わった予定の見た印/.test(m.text())) st.warn.push(m.text()); });
   await page.goto(base + '/kintai.html');
   return { ctx, page, errs, st };
 }
@@ -184,6 +201,36 @@ try {
     t('送れなかった時は、読み直すと帯が戻る', /4 件の予定が変わりました/.test(await bandText(page)));
     await ctx.close();
   }
+  {
+    const { ctx, page, errs, st } = await open(browser, server.url, { putNotOk: true });
+    await page.waitForSelector('[data-act="shh-go"]', { timeout: 20000 });
+    await page.click('[data-act="shh-go"]');
+    await page.waitForSelector('#g-shist');
+    await page.waitForTimeout(400);
+    t('見た印の口が ok でない答え（noemail）を返した時は、su-errors に残す', st.warn.length >= 1, st.warn);
+    const n0 = st.get;
+    await page.click('#g-reload');
+    await waitGets(page, st, n0 + 1);
+    t('ok でない答えの時も、読み直すと帯が戻る（画面のエラー 0）', /4 件の予定が変わりました/.test(await bandText(page)) && errs.length === 0, errs);
+    await ctx.close();
+  }
+
+  console.log('\n— 7. 読み直しの答えを待つ間に押す —');
+  {
+    const { ctx, page, errs, st } = await open(browser, server.url, { delay: 2000 });
+    await page.waitForSelector('[data-act="shh-go"]', { timeout: 20000 });
+    const n0 = st.get;
+    await page.click('#g-reload');
+    for (let i = 0; i < 30 && st.get < n0 + 1; i++) await page.waitForTimeout(50);
+    t('前提: 読み直しの答えはまだ来ていない（聞いた時の見た印は 0）', st.inflight === 1, st.inflight);
+    await page.click('[data-act="shh-go"]');
+    await page.waitForSelector('#g-shist');
+    for (let i = 0; i < 80 && st.inflight > 0; i++) await page.waitForTimeout(100);
+    await page.waitForTimeout(400);
+    t('押す前に出た読み直しの古い答え（seen_id 0）が届いても、帯は戻らない', st.put.length === 1 && (await bandText(page)) === '', { put: st.put, band: await bandText(page) });
+    t('画面のエラー 0（待つ間に押す）', errs.length === 0, errs);
+    await ctx.close();
+  }
 
   console.log('\n— 4. 月の途中で職員を足した回・初めての取り込みだけの月 —');
   {
@@ -195,6 +242,17 @@ try {
     await page.waitForSelector('#g-shist');
     t('カードではその回を開いたまま出す（details にしない）', (await page.locator('#g-shist details').count()) === 0, await page.locator('#g-shist details').count());
     t('画面のエラー 0（職員を足した回）', errs.length === 0, errs);
+    await ctx.close();
+  }
+  {
+    const { ctx, page, errs, st } = await open(browser, server.url, { mode: 'split' });
+    await page.waitForSelector('#g-main .cd', { timeout: 20000 });
+    await waitGets(page, st, 1);
+    t('締め日15日（期間が暦の月2つにまたがる）: 2つの回とも初めての取り込みとして帯を出さない', (await bandText(page)) === '', await bandText(page));
+    await page.click('.tabs button[data-tab="close"]');
+    await page.waitForSelector('#g-shist');
+    t('締め日15日: カードでは2つの回とも閉じた details（「新」の札なし）', (await page.locator('#g-shist details').count()) === 2 && (await page.locator('#g-shist .tag', { hasText: '新' }).count()) === 0);
+    t('画面のエラー 0（締め日15日）', errs.length === 0, errs);
     await ctx.close();
   }
   {

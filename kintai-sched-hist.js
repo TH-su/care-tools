@@ -6,9 +6,11 @@
  * ・時刻は日本時間（UTC＋9時間・夏時間なし）で読み、終わりがその日より後の日なら「翌」を付ける（端末の時刻帯に左右されない）。
  * ・予定の時間は（終わり−始まり−休憩）の合計（夜勤も同じ・有休の行は入れない）。前より短くなった日に short の印を付ける。
  *   ただし、有休の分が短くなった分以上に増えた日（7-16 → 7-12＋有休4時間）は、早退の分が有休になっているので covered にする（short にしない）。
- * ・読み込みの回は at（DB が付けた時刻の文字）と by（した人）が同じ行のまとまり。その月分でいちばん古い回で（それより前の記録が無い・
- *   読みきれなかった（more）時は除く）、全部が「予定なし→あり」で20件を超える回は「初めての取り込み」の印 first を付ける
- *   （画面が1行にまとめて開けるようにする。月の途中で職員を足した回は前の記録があるのでまとめない）。
+ *   勤務の日が有休だけの日になり、有休の分が前の予定の時間以上の日は paidday（「この日は有休になっています」）、足りない日は off のまま（仮置き）。
+ * ・読み込みの回は at（DB が付けた時刻の文字）と by（した人）が同じ行のまとまり。「初めての取り込み」の印 first は、
+ *   全部の行が「予定なし→あり」で、どの行の暦の月にもその回より前の記録が無い回（候補）に付ける。締め日が月末でない時は、
+ *   画面が暦の月ごとに入れ替えるので1回の読み込みが2つの回に分かれるが、どちらも候補になる。候補の行が合わせて20件を超える時だけ
+ *   first にする（読みきれなかった（more）時は付けない）。月の途中で職員を足した回は、同じ暦の月に前の記録があるのでまとめない。
  * ・帯の件数は、人ごとの見た印 seen_id（読む口が返す・どの端末でも同じ）より大きい id の行のうち、初めての取り込みの回でない行の数。
  * ・崩れた値（null・壊れた日付・知らない kind・配列でない before）でも例外を出さない（読めない所は「?」や「予定なし」にする）。
  * ・氏名・業務データを端末に残さない（このファイルは計算だけ。氏名は画面が職員の番号から付ける）。試験も架空の職員だけ。
@@ -97,6 +99,7 @@
   var NOTE = {
     short: '予定が短くなりました。早退・有休の分は有休や休暇を入れてください',
     covered: '早退の分は有休になっています',
+    paidday: 'この日は有休になっています',
     off: '休みになりました',
     gone: '予定が無くなりました',
     added: '予定が増えました',
@@ -110,7 +113,7 @@
     var b = minutes(before), a = minutes(after), mark;
     if (!b.rows && a.rows) mark = 'added';
     else if (b.rows && !a.rows) mark = 'gone';
-    else if (b.hasWork && !a.hasWork) mark = 'off';
+    else if (b.hasWork && !a.hasWork) mark = a.paid >= b.work ? 'paidday' : 'off';   /* 1日が有休で埋まっていれば paidday（仮置きの文） */
     else if (b.hasWork && a.work < b.work) mark = (a.paid - b.paid) >= (b.work - a.work) ? 'covered' : 'short';   /* 短くなった分を有休で埋めていれば covered（仮置きの文） */
     else if (a.work > b.work && b.hasWork) mark = 'longer';
     else if (a.paid !== b.paid) mark = 'paid';
@@ -138,7 +141,7 @@
   }
 
   /* 読み込みの回（at と by が同じ）ごとにまとめ、新しい回から並べる。回の中は日・職員の順。
-     opt.more が真（読む口が全部を返していない）の時は、いちばん古い回が本当に最初か分からないので first を付けない。
+     opt.more が真（読む口が全部を返していない）の時は、前の記録が無いか分からないので first を付けない。
      返す: [{ at, atMs, by, auto, items:[normRow], first, shortN, maxId }] */
   function groups(rows, opt) {
     var more = !!(opt && opt.more);
@@ -150,14 +153,22 @@
       if (!map[k]) { map[k] = { at: r.at, atMs: r.atMs, by: r.by, auto: r.by === 'auto' || /^auto(:|$)/.test(r.by), items: [] }; out.push(map[k]); }
       map[k].items.push(r);
     });
-    var oldest = Infinity;
-    out.forEach(function (g) { if (g.atMs < oldest) oldest = g.atMs; });
+    /* 暦の月（YYYY-MM）ごとの、いちばん古い記録の時刻 */
+    var monthFirst = {};
+    out.forEach(function (g) {
+      g.items.forEach(function (r) { var m = r.date.slice(0, 7); if (!(m in monthFirst) || g.atMs < monthFirst[m]) monthFirst[m] = g.atMs; });
+    });
+    var cand = [], candN = 0;
     out.forEach(function (g) {
       g.items.sort(function (p, q) { return p.date < q.date ? -1 : p.date > q.date ? 1 : p.staff_id < q.staff_id ? -1 : p.staff_id > q.staff_id ? 1 : 0; });
-      g.first = !more && g.atMs === oldest && g.items.length > FIRST_MIN && g.items.every(function (r) { return r.isNew; });
       g.shortN = g.items.filter(function (r) { return r.short; }).length;
       g.maxId = g.items.reduce(function (m, r) { return r.id > m ? r.id : m; }, 0);
+      g.first = false;
+      if (more || !g.items.length) return;
+      var ok = g.items.every(function (r) { return r.isNew && monthFirst[r.date.slice(0, 7)] === g.atMs; });
+      if (ok) { cand.push(g); candN += g.items.length; }
     });
+    if (candN > FIRST_MIN) cand.forEach(function (g) { g.first = true; });
     out.sort(function (p, q) { return q.atMs - p.atMs || (p.by < q.by ? -1 : p.by > q.by ? 1 : 0); });
     return out;
   }
