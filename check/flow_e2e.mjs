@@ -1016,7 +1016,9 @@ async function dialogOp(env, page, scr, op, { prep, go, effect, kept, steps = 1,
   await sleep(settle);
   const e2 = await effect();
   tn(scr, op, 'OK で先へ進む', e2 > e1);
-  tn(scr, op, '守りの時間の後に OK を2回押しても1回だけ（二重にならない・窓が残らない）', e2 === e1 + 1 && (await dlgOpenN(page)) === 0);
+  const dN = await dlgOpenN(page);
+  if (!(e2 === e1 + 1 && dN === 0)) console.log('    （落ちた時の中身: 先へ進んだ数 ' + (e2 - e1) + '・残った窓 ' + dN + '）');   // 時々だけ落ちる場面の原因を見るため（合否は変えない）
+  tn(scr, op, '守りの時間の後に OK を2回押しても1回だけ（二重にならない・窓が残らない）', e2 === e1 + 1 && dN === 0);
   if (!(await prep('c'))) { tn(scr, op, '確かめの前の状態を作れる（窓の外の2回押しの場面）', false); return; }
   const e3 = await effect(), s0 = await shownN(page);
   await ev(page, () => { window.__sudPoke = true; window.__sudPoked = false; });
