@@ -1222,7 +1222,7 @@
       if (my !== fiGen || y0 !== ym || !month) return;
       var FI = window.KintaiFreeeImport, p = FI.parseFreeeMonthCsv(r.text);
       var pr0 = per();
-      fiSt = { ym: ym, period: { from: pr0.from, to: pr0.to }, sha: r.sha, parsed: p, res: p.errors.length ? null : FI.toImport(p.rows, fiStaffList(), { period: pr0 }), none: {} };
+      fiSt = { ym: ym, period: { from: pr0.from, to: pr0.to }, sha: r.sha, parsed: p, res: p.errors.length ? null : FI.toImport(p.rows, fiStaffList(), { period: pr0 }), none: {}, add: {} };
       paint();
     })['catch'](function (e) { if (my !== fiGen) return; note('freee の取り込みの読み込み', e); toast('ファイルを読めませんでした。'); });
   }
@@ -1257,7 +1257,7 @@
     var p = fiSt.parsed, r = fiSt.res, h = '';
     if (p.errors.length) return '<div class="band ng" role="alert">このファイルは取り込めません。' + p.errors.map(esc).join('') + '</div>';
     if (r.periodError) return '<div class="band ng" role="alert">このファイルは取り込めません。' + esc(r.periodError) + '</div>';
-    var nOk = r.ok.length, nNone = Object.keys(fiSt.none).filter(function (k) { return fiSt.none[k]; }).length;
+    var nOk = r.ok.length, nNone = Object.keys(fiSt.none).filter(function (k) { return fiSt.none[k]; }).length, nAdd = fiAddList().length;
     var wBy = {}; r.warn.forEach(function (w) { (wBy[w.staff_id] = wBy[w.staff_id] || []).push(w.why); });
     var nameOfCode = {}; p.rows.forEach(function (x) { if (x.code && x.name) nameOfCode[x.code] = x.name; });
     h += '<div class="band" role="status">読んだ行 ' + p.rows.length + ' 件：取り込む ' + nOk + ' 人・取り込まない ' + r.refused.length + ' 件・勤怠の職員に無い番号 ' + r.unmatched.length + ' 件・freee に無い職員 ' + r.missingStaff.length + ' 人</div>';
@@ -1278,18 +1278,36 @@
         '取り込む' + ((wBy[o.staff_id] || []).length ? '<br><span class="tag rv">気になる所</span> ' + esc(wBy[o.staff_id].join('・')) : '') + again, (wBy[o.staff_id] || []).length ? 'fi-warn' : '');
     });
     r.refused.forEach(function (x) { var pr = x.staff_id ? fiRow(x.staff_id) : null; h += row(x.code, pr ? dispName(pr.staff) : (nameOfCode[x.code] || ''), null, blank, '<span class="tag ng">取り込まない</span> ' + esc(x.why), 'fi-ng'); });
-    r.unmatched.forEach(function (c) { h += row(c, nameOfCode[c] || '', null, blank, '<span class="tag ng">取り込まない</span> 勤怠の職員に、この従業員コードの人がいません（「職員と番号」の従業員コードを確かめてください）', 'fi-ng'); });
+    r.unmatched.forEach(function (c) {
+      /* 退職などで勤怠の職員にいない人（シフトから外れた人）は、氏名のある行だけ「勤怠の職員に足して取り込む」を選べる（本人指示 2026-12-17・文は仮置き） */
+      var canAdd = !!nameOfCode[c] && fiAddable(c), on = !!fiSt.add[c];
+      h += row(c, nameOfCode[c] || '', null, blank, '<span class="tag ng">取り込まない</span> 勤怠の職員に、この従業員コードの人がいません（「職員と番号」の従業員コードを確かめてください）' +
+        (canAdd ? '<br><label style="display:inline-flex;align-items:center;gap:6px;min-height:44px"><input type="checkbox" name="fi-add" value="' + esc(c) + '"' + (on ? ' checked' : '') + '> 退職した人などとして勤怠の職員に足し（打刻の画面には出しません）、freee の値で取り込む</label>' : ''), 'fi-ng');
+    });
     r.missingStaff.forEach(function (sid) {
       var pr = fiRow(sid), on = !!fiSt.none[sid];
       h += row(pr ? pr.staff.emp_code || '' : '', pr ? dispName(pr.staff) : sid, null, blank,
         'freee に無い職員です（この月分に予定があります）<br><label style="display:inline-flex;align-items:center;gap:6px;min-height:44px"><input type="checkbox" name="fi-none" value="' + esc(sid) + '"' + (on ? ' checked' : '') + '> この月は勤怠なし（0）として取り込む</label>', '');
     });
     h += '</tbody></table></div>';
-    if (!nOk && !nNone) return h + '<p class="help">取り込める人がいません。</p>';
+    if (!nOk && !nNone && !nAdd) return h + '<p class="help">取り込める人がいません。</p>';
     h += '<div class="row"><label>理由（直しの履歴に残ります） <input type="text" id="fi-reason" maxlength="200" style="min-width:16em" value="' + esc(fiSt.reason || '') + '"></label>' +
-      '<button type="button" class="btn pri" data-act="fi-go">' + esc((nOk + nNone) + ' 人を取り込む') + '</button><button type="button" class="btn" data-act="fi-clear">やめる</button></div>' +
+      '<button type="button" class="btn pri" data-act="fi-go">' + esc((nOk + nNone + nAdd) + ' 人を取り込む') + '</button><button type="button" class="btn" data-act="fi-clear">やめる</button></div>' +
       '<p class="help" id="fi-msg" role="alert"></p>';
     return h;
+  }
+  /* 勤怠の職員に足して取り込む人（✔︎を付けた従業員コード）: 足す職員の番号は fr＋コード（ほかの職員と重なる時は足さない） */
+  function fiAddId(c) { return 'fr' + String(c).replace(/[^A-Za-z0-9_-]/g, ''); }
+  function fiAddable(c) {
+    var id = fiAddId(c);
+    return /^[A-Za-z0-9_-]{3,40}$/.test(id) && !(month && month.people.some(function (p) { return p.staff.staff_id === id; }));
+  }
+  function fiAddList() {
+    if (!fiSt || !fiSt.res || !fiSt.parsed) return [];
+    return Object.keys(fiSt.add || {}).filter(function (c) { return fiSt.add[c] && fiSt.res.unmatched.indexOf(c) >= 0 && fiAddable(c); }).map(function (c) {
+      var r0 = fiSt.parsed.rows.filter(function (x) { return x.code === c && x.name; })[0];
+      return r0 ? { code: c, staff_id: fiAddId(c), name: String(r0.name).slice(0, 60) } : null;
+    }).filter(Boolean);
   }
   function fiGo(btn) {
     if (busy || !fiCan() || !fiSt || fiSt.ym !== ym || !fiSt.res) return;
@@ -1297,10 +1315,21 @@
     if (!reason) { if (msg) msg.textContent = '理由を書いてください。'; if ($('fi-reason')) $('fi-reason').focus(); return; }
     var FI = window.KintaiFreeeImport, rows = fiSt.res.ok.map(function (o) { return { staff_id: o.staff_id, vals: o.vals, src: FI.srcClean(o.src).src }; });
     Object.keys(fiSt.none).forEach(function (sid) { if (fiSt.none[sid] && fiSt.res.missingStaff.indexOf(sid) >= 0) rows.push({ staff_id: sid, vals: FI.zeroVals(), source: 'none' }); });
+    /* 足す人: 先に取り込める形かを確かめ（断られる行があれば何も書かない）、勤怠の職員に足してから一緒に取り込む */
+    var adds = fiAddList(), addRes = null;
+    if (adds.length) {
+      var codes = adds.map(function (a) { return a.code; });
+      addRes = FI.toImport(fiSt.parsed.rows.filter(function (x) { return codes.indexOf(x.code) >= 0; }), adds.map(function (a) { return { staff_id: a.staff_id, emp_code: a.code, schedDays: 0 }; }), { period: fiSt.period });
+      if (addRes.refused.length || addRes.ok.length !== adds.length) { if (msg) msg.textContent = '勤怠の職員に足す人の行が取り込めません（' + addRes.refused.map(function (x) { return x.code + '：' + x.why; }).join('・') + '）。'; return; }
+      addRes.ok.forEach(function (o) { rows.push({ staff_id: o.staff_id, vals: o.vals, src: FI.srcClean(o.src).src }); });
+    }
     if (!rows.length) return;
     busy = true; var restore = pressBusy(btn, '取り込んでいます…', $('g-fi')), y0 = ym;
-    rpc('kintai_month_import_put', { p_ym: y0, p_rows: rows, p_source: 'freee_csv', p_file_sha: fiSt.sha, p_reason: reason, p_period_from: fiSt.period.from, p_period_to: fiSt.period.to }).then(okOr).then(function (r) {
-      busy = false; fiSt = null; toast((r.count || 0) + ' 人を取り込みました');
+    (adds.length ? rpc('kintai_staff_sync', { p_rows: adds.map(function (a) { return { staff_id: a.staff_id, name: a.name, emp_code: a.code, active: false }; }) }).then(okOr) : Promise.resolve()).then(function () {
+      if (y0 !== ym) throw new Error('月分が変わったため取り込みませんでした。');
+      return rpc('kintai_month_import_put', { p_ym: y0, p_rows: rows, p_source: 'freee_csv', p_file_sha: fiSt.sha, p_reason: reason, p_period_from: fiSt.period.from, p_period_to: fiSt.period.to }).then(okOr);
+    }).then(function (r) {
+      busy = false; fiSt = null; toast((r.count || 0) + ' 人を取り込みました' + (adds.length ? '（勤怠の職員に ' + adds.length + ' 人を足しました）' : ''));
       if (y0 === ym) { dropMonthCaches(); return load(false); }
     })['catch'](function (e) { busy = false; restore(); note('freee の取り込み', e); var m = $('fi-msg'); if (m) m.textContent = fiMsg(e); else toast(fiMsg(e)); });
   }
@@ -4277,6 +4306,7 @@
       else if (id === 'g-rq-st' || id === 'g-rq-ym') { reqF = { status: $('g-rq-st').value, ym: $('g-rq-ym').value === 'cur' ? 'cur' : '' }; reqReset(); paint(); }   /* v5 段5: 絞り込みは画面の中だけ */
       else if (id === 'fi-file') fiRead(e.target);   /* 2026-11-23: freee の月の集計の CSV（メモリだけで読む） */
       else if (e.target && e.target.name === 'fi-none' && fiSt) { fiSt.none[e.target.value] = !!e.target.checked; paint(); }
+      else if (e.target && e.target.name === 'fi-add' && fiSt) { fiSt.add[e.target.value] = !!e.target.checked; paint(); }
       else if (e.target && e.target.name === 'fi-v') fiSel[e.target.value] = !!e.target.checked;
       else if (id === 'lv-a-kind') absKindShow();
       else if (id === 'ex-code') exKindShow();   /* 段A1: 補助項目の形に合う欄だけを出す */
