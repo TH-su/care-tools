@@ -969,6 +969,9 @@ const CENSUS = {
     [N, "b.innerHTML = `${t.n}<small>${t.short}</small>`"],
     [F, "tbl.innerHTML = ` <dt>主食</dt><dd class=\"empty\">—</dd> <dt>副食</dt><dd class=\"empty\">—</dd> <dt>オプション</dt><dd class=\"empty\">—</dd>`"],
     [E, "tbl.innerHTML = ` <dt>主食</dt><dd>${stapleStr}</dd> <dt>副食</dt><dd>${sideStr}</dd> <dt>オプション</dt><dd>${togStr}</dd>`"],
+    [F, "box.innerHTML = ''"],   /* 取り消した記録の窓（2026-12-17）: 読み込みの前に空にする */
+    [E, "box.innerHTML = r.rows.map(cxRowHtml_).join('')"],   /* 氏名・日付・体重・取り消した人・時刻・理由・番号は全部 escapeHtml（xss_weight_record_test の W14） */
+    [F, "$('#cxList').innerHTML = ''"],
     [F, "box.innerHTML = '<div class=\"dup-none\">重複している入居者・氏名の無い行・持ち主のいない記録・登録を見送った人はいません。</div>'"],
     [E, "box.innerHTML = html"],
     [F, "list.innerHTML = ''"],
