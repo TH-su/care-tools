@@ -21,7 +21,7 @@
   var TABS = ['run', 'slip', 'export', 'bonus', 'profile', 'yearend', 'settings'];   /* 'bonus' は賞与（2026-11-23 足した・統合 0121）・'yearend' は年末調整（2026-11-23・中身は payroll-yearend-ui.js） */
   var LS_TAB = 'payroll_tab';
   var IDLE_MS = 10 * 60 * 1000;
-  var gen = 0, view = 'boot', tab = 'run', ym = null, bs = null, role = null, loadErr = null;
+  var gen = 0, view = 'boot', tab = 'run', ym = null, bs = null, role = null, loadErr = null, payAdmin = false;   /* payAdmin: 給与の管理者の印（0226・payroll_pin_status の admin・メモリだけ） */
   var calc = null, adjEdits = {}, dirty = false, busy = false, masked = false, lastAct = Date.now();
   var openSid = null, slipSid = null, importRows = null, importErr = null, members = null, zcheck = null, notice = null, audit = null;
   var printList = null, dlgCtx = null, yePrint = null;
@@ -175,7 +175,11 @@
   function num(v) { var n = Number(v); return isFinite(n) ? n : 0; }
   function yen(n) { n = Math.round(num(n)); return (n < 0 ? '−' : '') + Math.abs(n).toLocaleString('ja-JP'); }
   function at(v) { if (!v) return ''; var t = Date.parse(v); if (isNaN(t)) return ''; var d = new Date(t + 9 * 3600000).toISOString(); return d.slice(0, 10).replace(/-/g, '/') + ' ' + d.slice(11, 16); }
-  function isAdmin() { return role === 'admin'; }
+  /* 管理者として操作できるか: アカウントが管理者か、給与の名簿の事務所で「給与の管理者」の印がある人（統合 0226・答えは payroll_pin_status の admin）。
+     印の人は給与の画面の中だけ管理者と同じ（設定・手当の定義・名簿・暗証番号を消す・確定の取り消し）。最後に決めるのはデータベース */
+  function isAdmin() { return role === 'admin' || (role === 'office' && payAdmin); }
+  /* アカウントが管理者の人だけ（freee の取り込み・操作の記録・給与の管理者の印を付ける・外す）（統合 0226 でもアカウントの管理者のまま） */
+  function isAcctAdmin() { return role === 'admin'; }
   function C() { return window.PayrollCalc && typeof window.PayrollCalc.computeItem === 'function' && window.PayrollRates ? window.PayrollCalc : null; }
   function calcVer() { var c = window.PayrollCalc; return String((c && (c.VERSION || c.CALC_VER)) || 'unknown').slice(0, 40); }
   function ratesVer() { var r = window.PayrollRates; return String((r && r.VERSION) || 'unknown').slice(0, 40); }
@@ -2271,7 +2275,7 @@
   }
   function profileHtml() {
     var h = '';
-    if (isAdmin()) h += importHtml();
+    if (isAcctAdmin()) h += importHtml();   /* freee の取り込みはアカウントの管理者だけ（p: の人を作れるため・統合 0226 でも変えない） */
     h += '<div class="cd"><h2>職員の給与設定</h2><p class="help">設定の変更は、月分の期間の初日から効きます（期間の途中の昇給などは、その月だけの調整で払います）。口座は下4桁だけを出します。</p>';
     /* 項目を選んで書き出す（2026-11-28・選んだ項目はこの画面の中だけ・端末に残さない） */
     if (bs.profiles.some(function (p) { return !p.none; })) h += '<div class="row"><button type="button" class="btn" data-act="empcsv">項目を選んで書き出す（CSV）</button></div>';
@@ -2726,7 +2730,7 @@
   }
   function importable(r) { return !!r.staff_id && ((r.data && Object.keys(r.patch).length > 0) || !!r.bank); }
   function importGo(btn) {
-    if (!importRows || !isAdmin()) return;
+    if (!importRows || !isAcctAdmin()) return;
     var p0 = period(); if (!p0) { say('月分の期間が分かりません。読み直してください。'); return; }
     var rows = importRows.filter(importable);
     if (!rows.length) return;
@@ -2781,11 +2785,13 @@
     h += '<div class="cd"><h2>給与の名簿（給与の画面を使える人）</h2><p class="help">管理者のほかに使える人のメールを入れます。名簿の人は事務所のアカウントで、二段階のログインを済ませている時だけ使えます（データベースが確かめます）。加えて「アプリの使える人」でその人に「給与」を許してください。</p>';
     if (members === null) h += '<button type="button" class="btn" data-act="mem-load">名簿を読む</button>';
     else {
-      h += members.length ? '<ul>' + members.map(function (m, i) { return '<li>' + esc(m.email) + (m.active === false || (m.role && m.role !== 'office') ? ' <span class="tag warn">⚠ 事務所の有効なアカウントではありません（使えません）</span>' : '') + ' <button type="button" class="btn ng" data-act="mem-del" data-i="' + esc(i) + '">外す</button>' + (pinOn ? ' <button type="button" class="btn" data-act="pin-reset" data-i="' + esc(i) + '">暗証番号を消す（忘れた人用）</button>' : '') + '</li>'; }).join('') + '</ul>' : '<p class="help">名簿に人はいません（管理者だけが使えます）。</p>';
+      h += members.length ? '<ul>' + members.map(function (m, i) { return '<li>' + esc(m.email) + (m.isAdmin ? ' <span class="tag">給与の管理者</span>' : '') + (m.active === false || (m.role && m.role !== 'office') ? ' <span class="tag warn">⚠ 事務所の有効なアカウントではありません（使えません）</span>' : '') + ' <button type="button" class="btn ng" data-act="mem-del" data-i="' + esc(i) + '">外す</button>' + (pinOn && (isAcctAdmin() || !m.isAdmin) ? ' <button type="button" class="btn" data-act="pin-reset" data-i="' + esc(i) + '">暗証番号を消す（忘れた人用）</button>' : '') +
+        (isAcctAdmin() && m.isAdmin !== null ? ' <button type="button" class="btn" data-act="mem-adm" data-i="' + esc(i) + '">' + (m.isAdmin ? '給与の管理者を外す' : '給与の管理者にする') + '</button>' : '') + '</li>'; }).join('') + '</ul>' : '<p class="help">名簿に人はいません（管理者だけが使えます）。</p>';
+      if (isAcctAdmin() && members.some(function (m) { return m.isAdmin !== null; })) h += '<p class="help">「給与の管理者」にした人は、給与の画面の中だけ管理者と同じ操作（この設定のタブ・手当の定義・名簿・暗証番号を消す・確定の取り消し）ができます。freee の取り込み・操作の記録を読む・給与の管理者にする・外す・管理者と給与の管理者の暗証番号を消すのは、アカウントの管理者だけです。</p>';
       h += '<div class="row"><label for="m-add">メール</label><input id="m-add" type="email" inputmode="email" autocomplete="off"><button type="button" class="btn" data-act="mem-add">名簿に足す</button></div>';
     }
     h += '</div>';
-    return h + auditHtml();
+    return h + (isAcctAdmin() ? auditHtml() : '');
   }
   function settingsGo(btn) {
     if (!isAdmin()) return;
@@ -2935,7 +2941,7 @@
     }).join('') + '</tbody></table></div><button type="button" class="btn" data-act="aud-load">読み直す</button></div>';
   }
   function audLoad(btn) {
-    if (!isAdmin()) return;
+    if (!isAcctAdmin()) return;
     var done = hold(btn, '読んでいます…'), to = new Date(Date.now() + 60000), from = new Date(to.getTime() - 30 * 86400000), my = gen;
     rpc('payroll_audit_get', { p_from: from.toISOString(), p_to: to.toISOString() }).then(okOr).then(function (r) {
       done(); if (my !== gen || view !== 'app') return;
@@ -2946,7 +2952,7 @@
 
   function memLoad() {
     rpc('payroll_members_get', {}).then(okOr).then(function (r) {
-      members = arr(r.members).filter(function (m) { return m && typeof m.email === 'string'; }).map(function (m) { return { email: m.email, role: m.role || null, active: m.active !== false }; });
+      members = arr(r.members).filter(function (m) { return m && typeof m.email === 'string'; }).map(function (m) { return { email: m.email, role: m.role || null, active: m.active !== false, isAdmin: typeof m.is_admin === 'boolean' ? m.is_admin : null }; });   /* isAdmin が null＝0226 の前の DB（印のボタンを出さない） */
       paint();
     })['catch'](function (e) { fail(e, '名簿の読み込み'); });
   }
@@ -2954,6 +2960,15 @@
   function memPut(email, onv, btn) {
     var done = hold(btn, '保存しています…');
     rpc('payroll_members_put', { p_email: email, p_on: onv }).then(okOr).then(function () { done(); toast('給与の名簿を保存しました。'); memLoad(); })['catch'](function (e) { done(); fail(e, '名簿の保存'); });
+  }
+
+  /* 給与の管理者の印を付ける・外す（統合 0226 の payroll_members_admin_put・アカウントの管理者だけ） */
+  function memAdmPut(email, onv, btn) {
+    if (!isAcctAdmin()) return;
+    var done = hold(btn, '保存しています…');
+    rpc('payroll_members_admin_put', { p_email: email, p_on: onv }).then(okOr).then(function () { done(); toast(onv ? '給与の管理者にしました。次に給与の画面を開いた時から効きます。' : '給与の管理者を外しました。'); memLoad(); })['catch'](function (e) {
+      done(); if (noDb(e)) { toast('この機能はまだ使えません（データベースの準備中）。'); return; } fail(e, '給与の管理者の保存');
+    });
   }
 
   /* ── 10分操作が無ければ金額を消す ── */
@@ -2998,6 +3013,7 @@
     wrong: '暗証番号が違います。',
     oldpin: '今の暗証番号が違います。',
     notset: '暗証番号がまだ決まっていません。',
+    admin_target: '管理者と給与の管理者の暗証番号は、アカウントの管理者だけが消せます。',   /* 0226・文は仮置き */
     nosession: 'ログインを確かめられませんでした。ログインの画面からログインし直してください。',
     reason: '理由を書いてください（200字まで）。',
     badshape: 'メールの形が違います。',
@@ -3011,9 +3027,13 @@
     return PIN_NG[e] || 'うまくいきませんでした（' + String(e || '') + '）。';
   }
   /* 起動の時: 状態を読み、開いていても一度鍵をかけてから鍵の画面を出す（読み込み直しのたびに番号を入れる） */
+  /* 給与の管理者の印（0226）は鍵の状態の答え（admin）で受け取る。真偽でない・無い時は印なし（0226 の前の DB では事務所の人は偽） */
+  function payAdminFrom(r) { payAdmin = !!(r && r.admin === true); }
   function pinStart() {
     return rpc('payroll_pin_status').then(function (r) {
       /* 開いたままのログインでも、開くたびに番号を入れる（鍵はこの画面だけにかけ、データベースの鍵はかけない＝ほかのタブを巻き込まない） */
+      /* 給与の管理者の印（0226）を受け取る。読み込み直す前に「設定」のタブを見ていた給与の管理者は、印が分かった今そのタブへ戻す（起動の時はまだ印が分からず今月の給与にしてある） */
+      payAdminFrom(r); if (isAdmin() && !fromKin && tab === 'run' && lsGet(LS_TAB) === 'settings') tab = 'settings';
       pinOn = true; pinSt = r; showLock(''); return null;
     }, function (e) {
       if (noDb(e)) { pinOn = false; view = 'app'; $('p-app').hidden = false; return load(false); }   /* 0110 の前の DB: 今までどおり */
@@ -3023,7 +3043,7 @@
   }
   function pinStatusThen(msg) {
     var my = pinGen;   /* 答えの前に開いた・別の鍵の画面に変わった時は捨てる */
-    return rpc('payroll_pin_status').then(function (r) { if (my !== pinGen) return null; pinSt = r; showLock(msg || ''); return null; }, function (e) {
+    return rpc('payroll_pin_status').then(function (r) { if (my !== pinGen) return null; pinSt = r; payAdminFrom(r); if (tab === 'settings' && !isAdmin()) tab = 'run'; showLock(msg || ''); return null; }, function (e) {
       if (my !== pinGen) return null;
       if (e && e.code === '42501') { showGate(isAal(e) ? 'mfa' : 'denied'); return null; }
       note('暗証番号の状態', e);
@@ -3054,7 +3074,7 @@
       h = '<h2>給与の暗証番号を入れてください</h2><p>' + (msg === 'idle' ? '10分のあいだ操作が無かったため、鍵をかけました。' : msg === 'manual' ? '鍵をかけました。' : msg === 'manual-other' ? 'ほかのタブで鍵をかけました。' : msg === 'expired' ? '鍵がかかっています。' : msg === 'account' ? 'ほかのタブでログインが変わったため、鍵をかけました。' : '') +
         '給与の画面を開くには、あなたの暗証番号を入れてください。</p>' + pinIn('p-pin', '暗証番号') +
         '<div class="row"><button type="button" class="btn pri" data-act="pin-open">開く</button></div>' +
-        (st.admin ? '<p class="help">番号を忘れた時は、ほかの管理者に「設定」のタブで消してもらってください（管理者が1人の時は、代表者の手順で消します）。</p>' :
+        (st.admin && isAcctAdmin() ? '<p class="help">番号を忘れた時は、ほかの管理者に「設定」のタブで消してもらってください（管理者が1人の時は、代表者の手順で消します）。</p>' :
           '<p class="help">番号を忘れた時は、管理者に「設定」のタブで暗証番号を消してもらってください。</p>');
       if (st.locked_until) msg = 'locked';
     }
@@ -3235,6 +3255,11 @@
       else if (a === 'pin-set') pinSetGo(b);
       else if (a === 'pin-open') pinOpenGo(b);
       else if (a === 'pin-lock') pinLockNow('manual');
+      else if (a === 'mem-adm') {
+        var m2 = members && members[+b.getAttribute('data-i')]; if (!m2 || m2.isAdmin === null) return;
+        var on2 = !m2.isAdmin;
+        ask(on2 ? m2.email + ' を「給与の管理者」にしますか？給与の設定・手当の定義・名簿・確定の取り消しなど、給与の画面の中で管理者と同じ操作ができるようになります。' : m2.email + ' の「給与の管理者」を外しますか？').then(function (ok) { if (ok) memAdmPut(m2.email, on2, b); });
+      }
       else if (a === 'pin-reset') { var m1 = members && members[+b.getAttribute('data-i')]; if (m1) pinReset(m1.email, b); }
       else if (/^ye-/.test(a) && YEU() && view === 'app' && !masked) YEU().onClick(yeCtx(), a, b);
       else if (a.indexOf('b-') === 0) bonusAct(a, b);   /* 賞与（2026-11-23） */
