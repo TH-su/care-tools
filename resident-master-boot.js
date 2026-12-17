@@ -13,6 +13,7 @@ function applyDeviceGuard(){
     if(typeof revPurge_==='function') revPurge_();   /* 収支の見通しの控え（入院の期間・足した予定・報酬マスタ）も捨てる（2026-11-07） */
     /* 帳票5種の控えも捨てる。fullMap は病名・処方・家族連絡先を持つ（要配慮情報） */
     bkRows=null; fullMap=null; fullBad=null; mdDict=null; mdMap=null;
+    if(typeof rcPurge_==='function') rcPurge_();   /* 記録の完成度の集計の写し（家族・定期薬を含む）と同意の記録も捨てる（2026-12-17） */
     /* 取得中の全件データも捨てる。世代を進めないと、切り替えた後に届いた応答で fullMap（処方を含む）が
        メモリに戻る。取得中の印も下ろす（下ろさないと、事務所PCへ戻した時に「取得中」のまま
        二度と取りに行かない）（2026-10-01） */
@@ -333,7 +334,7 @@ var BULK_GROUPS=[
     ['insuredNo','被保険者番号','text'],['insurer','保険者','text'],
     ['medicalInsurance','医療保険','select',['','後期高齢者','国保','社保','その他']],
     ['disabilityCert','障害者手帳','text'],['guardianship','成年後見','text'],
-    ['phone','電話（本人/居室）','text']]],
+    ['phone','電話（本人/居室）','text'],['disclosureDate','重要事項の説明の日','date']]],
   ['office','事業所',[
     ['careOffice','居宅介護支援事業所','text'],['careManager','介護支援専門員','text'],
     ['careOfficeTel','居宅TEL','text'],['careOfficeFax','居宅FAX','text'],

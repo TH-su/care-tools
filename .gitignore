@@ -673,3 +673,6 @@ mailer/.DS_Store
 !/su-fam-order-badge.js
 !/su-hvmed-badge.js
 !/.claude/rules/fam-contact.md
+# 入居者マスタの記録の完成度の決まりとメニューの札（2026-12-17 本人指示）
+!/rec-complete-calc.js
+!/su-rc-badge.js

@@ -135,6 +135,7 @@ function bkEnsure(force){
       bkLoading=false; paintShBars();
       if(curView==='cm'||curView==='lvl'||curView==='cert'||curView==='miss'||curView==='rev'||curView==='pho') renderRoster();
       admAfterBk_();   /* 入居日順タブは同じ控えから作る（2026-10-29） */
+      try{ rcAfterBk_(); }catch(e){}   /* 記録の完成度の札と表（2026-12-17）。同意を読み直してから描き直す */
       /* 取得中に保存が通った時は、いま届いた控えは保存前のもの。認定期限を表示中なら1回だけ取り直す
          （失敗しただけの時は seq が同じなので取り直さない＝失敗の繰り返しで往復が止まらなくならない） */
       if(seq!==bkStaleSeq_) certEnsureFresh_(); });
