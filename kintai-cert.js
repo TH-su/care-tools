@@ -173,7 +173,7 @@
         '<label for="ct-k-urgent">要対応</label><span><input type="number" id="ct-k-urgent" min="0" max="' + K.WARN_MAX + '" step="1" value="' + esc(kvOr('ct-k-urgent', ke ? ke.urgent : 30)) + '"> 日前から（切れた後も要対応）</span>' +
         '<label for="ct-k-years">期限の目安</label><span><input type="number" id="ct-k-years" min="0" max="' + K.YEARS_MAX + '" step="1" value="' + esc(kvOr('ct-k-years', ke ? ke.years : 0)) + '"> 年（取得日から。0＝目安なし。入力の手助けだけです）</span></div>' +
         '<div class="row"><button type="button" class="btn pri" data-act="ct-k-save">' + (ke ? '種類を保存する' : '種類を足す') + '</button>' + (ke ? '<button type="button" class="btn" data-act="ct-k-cancel">直すのをやめる</button>' : '') + '</div>';
-    } else h += '<p class="help">資格の種類を足す・直す・止めるのは管理者（2段階認証まで済んだ人）です。</p>';
+    } else h += '<p class="help">資格の種類を足す・直す・止めるのは管理者（2段階認証まで済んだ人）と、設定の保存を任された勤怠の管理者です。</p>';
     h += '<p class="help">期限の日はその日まで使えるものとして数えます（次の日から「期限切れ」）。止めた職員・止めた種類の資格は一覧には出しますが、知らせの数には入れません。更新した時は「直す」で期限を書き換えてください（同じ種類の資格は1人に1つです）。</p></div>';
     return h;
   }
