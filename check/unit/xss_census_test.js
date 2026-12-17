@@ -236,6 +236,9 @@ const CENSUS = {
     [E, "$('msBody').innerHTML = '<p style=\"font-size:0.84375rem\">以下の内容で入居者マスタに<b>新規登録</b>します。登録後の変更はマスタ側で行ってください。</p>' + '<table>' + rows.join('') + '</table>' + '<div class=\"fld\" style=\"max-width:16em\"><label for=\"msAdm\">入居日（予定）</label>' + dateCellHtml('msAdm', '', adm, '入居日（予定）') + '</div>' + '<p class=\"note warn\"><b>登録するとその方は週間計画・デイ利用表に「入居済」として出ます。</b>' + '入居者マスタには「入居前」という区別がないためです。入居日より前に登録する場合は、登録後に' + '<a href=\"care-schedule.html\">週間計画</a>でその方を開き「入居前」を押してください。</p>' + (undone.length ? '<p class=\"note warn\">未完了の連携タスクが ' + undone.length + ' 件あります（登録は可能です。未完了の一覧はマスタの「入居までの経過」欄に注記されます）。</p>' : '')"],
     [E, "box.innerHTML = renderPrintSheet(c)"],
     [F, "box.innerHTML = ''"],
+    [F, "out.innerHTML = '<p class=\"note err\">受入れ案内の数の部品を読み込めませんでした。画面を読み込み直してください。</p>'"],   /* 受入れ相談の案内の箱の数（2026-12-17）: 固定の断り */
+    [F, "out.innerHTML = ''"],
+    [E, "out.innerHTML = h"],   /* 受入れ相談の案内の箱の表: 経路「受入れ案内」の数・期間の表記・刷った回数だけで全部 esc を通す（氏名・紹介元は入れない） */
     [F, "out.innerHTML = '<p class=\"note err\">段階ごとの集計の部品を読み込めませんでした。画面を読み込み直してください（下の集計はそのまま使えます）。</p>'"],   /* 段階ごとの集計（経路別）の断りの文・2026-12-12 */
     [F, "out.innerHTML = '<p class=\"note warn\">始めの日と終わりの日を選んでください（始めの日は終わりの日と同じか前にします）。</p>'"],
     [E, "out.innerHTML = (sum.rows.length ? K.renderTables(sum) : '<p class=\"empty\" style=\"padding:8px 0\">この期間に問い合わせのあった案件はありません。</p>') + '<ul class=\"akp-notes\">' + K.notes(sum).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'"],   /* 経路の名前と数は admission-kpi-calc.js の renderTables が esc を通す・注記は esc・氏名は持たない */

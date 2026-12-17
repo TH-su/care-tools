@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-xEb0hmT2C7RU4X9tjGmlwmZPz0L4a93bWGbS0u764BM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:8971; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-W7iXua5kbPZWc/mCehr1d3gXFj1BRuh+8GGvIAdjLyQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:8971; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -19,7 +19,8 @@
 <link rel="preload" as="script" href="su-adm-full.js?v=2026-12-07">
 <link rel="preload" as="script" href="su-doc-live.js?v=2026-12-07.2">
 <link rel="preload" as="script" href="staff-master-calc.js?v=2026-12-06">
-<link rel="preload" as="script" href="admission-kpi-calc.js?v=2026-12-12">
+<link rel="preload" as="script" href="admission-kpi-calc.js?v=2026-12-17">
+<link rel="preload" as="script" href="so-accept-calc.js?v=2026-12-17.2">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-sb-link.js?v=2026-12-16.2">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
@@ -482,6 +483,10 @@ table.shgrid textarea.shin { resize: vertical; min-height: 3em; }
 .af-accept-tx { margin: 0 0 8px; font-size: 0.8125rem; color: var(--g8); line-height: 1.5; }
 .af-accept-go { display: inline-flex; align-items: center; text-decoration: none; }
 @media print { .af-accept { display: none !important; } }
+.af-accept-out { margin-top: 10px; }
+.af-accept-out .kpi-tbl { font-variant-numeric: tabular-nums; }
+.af-accept-out .kpi-tbl th[scope="row"] { text-align: left; white-space: nowrap; }
+.af-accept-out .akp-notes { margin: 6px 0 0; }
 /* 段階ごとの集計（経路別）の箱（2026-12-12 本人指示・集計の画面の中だけ） */
 .akp-tool { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 6px; }
 .akp-tool label { font-size: 0.8125rem; font-weight: 700; color: var(--g7); }
@@ -765,6 +770,7 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
       <h3>受入れ相談の案内</h3>
       <p class="af-accept-tx">居宅のケアマネや入居相談の方に渡す「受入れ相談がしやすい時間帯」の案内（A4縦1枚）を、全支援 週間俯瞰の直近4週の予定から作って印刷します。</p>
       <a class="btn sm af-accept-go" href="support-overview.html?print=accept">🖨️ 受入れ案内を開いて印刷</a>
+      <div id="afAcceptOut" class="af-accept-out"></div>   <!-- 経路「受入れ案内」の案件の数と、この端末で刷った回数（2026-12-17 本人指示・氏名・紹介元は出さない・文と位置は仮置き） -->
     </div>
     <!-- 段階ごとの集計（経路別・2026-12-12 本人指示）。氏名は出さない。期間の選び方は描き直す中身（akpOut）の外に置く（入力の途中で消さない） -->
     <div class="cd" id="akpBox">
@@ -991,7 +997,8 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
 <!-- 日付の和暦⇔西暦変換。職員マスタと同じものを使う（規則を2か所に書かない） -->
 <script src="staff-master-calc.js?v=2026-12-06" defer></script>
 <!-- 段階ごとの集計（経路別）の純関数と、集計の紙の見出し（施設名・印刷日）と施設情報を待つ門（2026-12-12） -->
-<script src="admission-kpi-calc.js?v=2026-12-12"></script>
+<script src="admission-kpi-calc.js?v=2026-12-17"></script>
+<script src="so-accept-calc.js?v=2026-12-17.2"></script>   <!-- 受入れ案内の刷った回数の読み方（printedSum・2026-12-17） -->
 <script src="su-print.js?v=2026-11-13"></script>
 <!-- 仕上げ番から届いた件数の帯と受け取りの窓（代表者の決定 2026-12-12）。住所の ?sb= の印を、端末の用途の止め・ゲートより前に読む。読み込めなくても画面は今までどおり -->
 <script src="su-sb-link.js?v=2026-12-16.2"></script>
@@ -1221,7 +1228,7 @@ function applyFacilityNames() {
 }
 function stageLabel(k) { var i = stageIdx(k); return i >= 0 ? STAGES[i][1] : (k === 'lost' ? '見送り' : String(k || '')); }
 
-var SOURCES = ['ケアマネ紹介', '病院・連携室', '地域包括', '家族・本人', 'Web', '電話', 'その他'];
+var SOURCES = ['ケアマネ紹介', '病院・連携室', '地域包括', '家族・本人', 'Web', '電話', '受入れ案内', 'その他'];   /* 受入れ案内＝全支援 週間俯瞰の受入れ案内を渡した相手（2026-12-17 本人指示・admission-kpi-calc.js の SOURCE_ORDER と同じ並び） */
 
 /* 連携先の区分。★内部事業所を独立させる（2026-08-29 指示）。
    入居後に関わる先（施設現場・訪問・通所・厨房）へ連絡漏れが起きないようにするため、
@@ -4555,7 +4562,10 @@ function fld(k, label, val, type, opts) {
     return '<div class="fld"><label for="f-' + esc(k) + '">' + esc(label) + '</label><select id="f-' + esc(k) + '" data-k="' + esc(k) + '">' +
       ['<option value=""></option>'].concat((opts || []).map(function (o) {
         return '<option' + (String(val || '') === o ? ' selected' : '') + '>' + esc(o) + '</option>';
-      })).join('') + '</select></div>';
+      })).concat(
+        /* 選択肢に無い保存済みの値（ほかの版の画面が足した経路など）は、そのまま選んだ形で残す。無いと空が選ばれ、保存で黙って消える（反証レビュー 2026-12-17） */
+        (String(val || '') && (opts || []).indexOf(String(val)) < 0) ? ['<option selected>' + esc(String(val)) + '</option>'] : []
+      ).join('') + '</select></div>';
   }
   return '<div class="fld' + (type === 'textarea' ? ' wide' : '') + '"><label for="f-' + esc(k) + '">' + esc(label) + '</label>' +
     (type === 'textarea'
@@ -6049,8 +6059,39 @@ function printKpi() {
   });
   $('akpPrint').addEventListener('click', printKpi);
 })();
+/* 受入れ相談の案内の箱の数（2026-12-17 本人指示・文と位置は仮置き）:
+   経路が「受入れ案内」の案件の今月・直近3か月の 問い合わせ→見学→申込→契約 の数（admission-kpi-calc.js の acceptFunnel）と、
+   この端末で全支援 週間俯瞰から受入れ案内の印刷の窓を出した回数（so_accept_printed・日付と回数だけ・so-accept-calc.js の printedSum）。
+   ★氏名・紹介元は出さない。端末に新しく残す物は無い（読むだけ） */
+function renderAcceptStats_() {
+  var out = $('afAcceptOut');
+  if (!out) return;
+  var K = window.AdmKpiCalc, A = window.SOAccept;
+  if (!K || !K.acceptFunnel) { out.innerHTML = '<p class="note err">受入れ案内の数の部品を読み込めませんでした。画面を読み込み直してください。</p>'; return; }
+  var t = todayYmd(), f = K.acceptFunnel(DB.candidates, t);
+  if (!f) { out.innerHTML = ''; return; }
+  var raw = null;
+  try { raw = localStorage.getItem((A && A.PRINTED_KEY) || 'so_accept_printed'); } catch (e) { raw = null; /* 捨ててよい: 回数を0として出す */ }
+  var heads = ['問い合わせ', '見学', '申込', '契約'];
+  var h = '<div class="akp-wrap"><table class="kpi-tbl akp-tbl"><caption>経路「受入れ案内」の案件（問い合わせの日が期間に入る案件）</caption><thead><tr><th scope="col">期間</th>' +
+    heads.map(function (x) { return '<th scope="col">' + esc(x) + '</th>'; }).join('') + '<th scope="col">この端末で刷った回数</th></tr></thead><tbody>';
+  [['m0', '今月'], ['m3', '直近3か月']].forEach(function (p) {
+    var r = f[p[0]], pc = (A && A.printedSum) ? A.printedSum(raw, r.from, r.to) : null;
+    h += '<tr><th scope="row" class="l">' + esc(p[1]) + '<span class="akp-r">' + esc(r.label) + '</span></th>' +
+      r.n.map(function (v) { return '<td>' + esc(v) + '</td>'; }).join('') +
+      '<td>' + (pc == null ? '—' : esc(pc) + '回') + '</td></tr>';
+  });
+  h += '</tbody></table></div><ul class="akp-notes">' +
+    '<li>案内を渡した相手から問い合わせが来た時は、編集画面の「経路」を「受入れ案内」にすると、ここと下の段階ごとの集計に数えます。</li>' +
+    '<li>刷った回数は、この端末の全支援 週間俯瞰で受入れ案内の印刷の窓を出した回数です（ほかの端末の分は入りません）。</li></ul>';
+  out.innerHTML = h;
+}
+/* 全支援 週間俯瞰で刷ってから「戻る」で戻った時（前のページの保存から戻る）と、別のタブで刷った時に、刷った回数を描き直す（読むだけ・反証レビュー 2026-12-17） */
+window.addEventListener('pageshow', function (e) { if (e && e.persisted) { try { renderAcceptStats_(); } catch (x) { afNote_('受入れ案内の数', x); } } });
+window.addEventListener('storage', function (e) { if (e && e.key === 'so_accept_printed') { try { renderAcceptStats_(); } catch (x) { afNote_('受入れ案内の数', x); } } });
 function renderKpi() {
   /* 新しい箱で例外が出ても、下の今までの集計は描く */
+  try { renderAcceptStats_(); } catch (e) { afNote_('受入れ案内の数', e); }
   try { renderKpiFunnel(); } catch (e) { afNote_('段階ごとの集計', e); }
   var cands = DB.candidates.filter(function (c) { return !c.deleted; });
   var months = [];
