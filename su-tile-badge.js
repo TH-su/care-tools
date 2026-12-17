@@ -12,6 +12,7 @@
  *   使い方: var b = SUTileBadge.make({ href, cls, due, roles, fieldOk, ready, rpc, text }); b.start(root) / b.apply(root)（付け直すだけ・通信しない）
  *     href: 札を付けるタイルの行き先 / cls: 札のクラス（古い札を外す時にも使う） / due: true なら .due も付ける（札の付け直しと今日やることの帯に拾われる）
  *     roles: 聞いてよい役割 / fieldOk: 現場の端末にも出す / ready(): 文を作る部品がそろっているか / rpc: 口の名前 / text(答え): 札の文（'' なら出さない）
+ *     read(): 口の代わりにこの端末の控えを返す（渡した時は rpc を呼ばない・2026-12-17）
  */
 (function () {
   'use strict';
@@ -53,7 +54,9 @@
         return A.check().then(function (st) {
           if (my !== gen || blocked()) return '';
           if (!(st && st.status === (A.STATUS && A.STATUS.OK) && roles.indexOf(st.role) >= 0)) return '';
-          return A.client().rpc(o.rpc).then(function (res) {
+          /* read を渡した札は口を呼ばず、この端末の控え（人数と日付だけ）を読む（入居者マスタの記録の完成度・2026-12-17）。役割の確かめは同じ */
+          var q = typeof o.read === 'function' ? Promise.resolve({ data: o.read() }) : A.client().rpc(o.rpc);
+          return q.then(function (res) {
             if (my !== gen || !res || res.error || blocked()) return '';
             return o.text(res.data);
           });

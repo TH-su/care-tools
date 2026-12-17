@@ -125,6 +125,10 @@ input,select,textarea{font-family:inherit; font-size: 0.9375rem}
 /* 利用者No の札（2026-12-07 本人指示）。画面だけ＝紙には出さない（原則2・印刷は1pxも変えない） */
 .tag.no{background:#fff; color:var(--g7); border:1px solid var(--g3,#bdbdbd)}
 @media print{.tag.no{display:none !important}}
+/* 記録の完成度の札（2026-12-17 本人指示・色は仮置き）。欠けのある方は赤の枠。画面だけ＝紙には出さない */
+.tag.rc{background:var(--ok-l); color:var(--ok); border:1px solid var(--ok)}
+.tag.rc.rc-low{background:var(--ng-l); color:var(--ng); border-color:var(--ng)}
+@media print{.tag.rc,.rc-sheet{display:none !important}}
 .tag.hosp{background:var(--warn-bg); color:var(--warn-tx); font-weight:700}
 /* 詳細画面「この方を各アプリで開く」のリンク。タップ領域は44px以上（HIG） */
 .rlink{display:inline-flex; align-items:center; gap:5px; min-height:44px; padding:6px 11px;
@@ -1568,6 +1572,12 @@ body.meal-on #sc-list{max-width:none}
 .misstbl button.mname{min-height:44px; padding:4px 0; border:0; background:none; color:var(--pri-d); font-weight:700;
   font-size:0.9375rem; cursor:pointer; text-align:start; text-decoration:underline}
 .misstbl .mlist{color:var(--ng)}
+/* 記録の完成度の表（2026-12-17）。未入力の一覧の上に置く。画面だけ */
+.rc-sheet{margin-bottom:16px}
+.misstbl .rcn{width:7em; text-align:end; font-variant-numeric:tabular-nums}
+.misstbl td.rc-bad{color:var(--ng); font-weight:700}
+.rctbl{margin-bottom:8px}
+.rc-note{margin:4px 0 8px; font-size:0.875rem; color:var(--g7)}
 #wisheet{display:none}
 #wisheet.wi-measure{display:block; position:fixed; left:-9999px; top:0; z-index:-1}
 .wis{width:190mm; height:276mm; display:flex; flex-direction:column; gap:.45em; background:#fff; color:#000;

@@ -339,7 +339,7 @@ function defaultTargetApps(){return APP_TARGETS.map(function(p){return p[0]})}
 // 保存時に許可するキー（ホワイトリスト）
 var ALLOWED_KEYS=['id','name','kana','room','gender','careLevel','active','updatedAt','targetApps',
   'birthDate','phone','careCertStart','careCertEnd','certDate','copayRate','welfare',
-  'insuredNo','insurer','medicalInsurance','disabilityCert','guardianship','careLevelHistory',
+  'insuredNo','insurer','medicalInsurance','disabilityCert','guardianship','disclosureDate','careLevelHistory',
   'admissionDate','dischargeDate','deathDate','height','weight','adl','dementia',
   'preAdmission','postDischarge','dischargeTo','family','consents',
   'careOffice','careManager','careOfficeTel','careOfficeFax',
@@ -1563,6 +1563,8 @@ function rcardHtml(r){
       /* 利用者No（2026-12-07 本人指示・位置は仮置き）。点検の紙やほかの画面が番号だけで示す方を、一覧で辿れるように。
          ★既存の札の並びは動かさず末尾に足す。画面だけ（紙には出さない・.tag.no は @media print で隠す） */
       (r.id!=null&&String(r.id)!==''?'<span class="tag no">No.'+esc(r.id)+'</span>':'')+
+      /* 記録の完成度（2026-12-17 本人指示・位置は仮置き）。番号の札の後ろ。画面だけ・現場の端末では出さない（rcTagHtml_ は resident-master-view.js） */
+      (typeof rcTagHtml_==='function'?rcTagHtml_(r):'')+
     '</div></div>';
 }
 /* 検索語が利用者Noの形（「122」「No122」「No.122」「№122」・全角数字も可）なら数字だけを返す。違えば ''。
@@ -1693,7 +1695,7 @@ function renderRoster(){
   }else if(curView==='md'){
     html=mdHtml();
   }else if(curView==='miss'){
-    html=missHtml();
+    html=(typeof rcBlockHtml_==='function'?rcBlockHtml_():'')+missHtml();   /* 記録の完成度の表を未入力の上に（2026-12-17 本人指示・位置は仮置き） */
   }else if(curView==='cert'){
     html=certHtml();
   }else{

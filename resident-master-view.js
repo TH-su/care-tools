@@ -218,6 +218,127 @@ function missHtml(){
     '<div class="sh-ft">調べる欄：生年月日・介護度・認定期間・キーパーソン・緊急連絡先・主治医・副食・居宅とケアマネ（自立の方は認定と居宅を除く）</div>'+
   '</div>';
 }
+/* ── 記録の完成度（2026-12-17 本人指示・札と表の文・位置・項目の中身は仮置き）──
+   在籍の方ごとに、決まった項目（認定期間・主治医・服薬の一覧・家族の連絡の順番・顔写真の同意・重要事項の説明の日）の埋まった割合を、
+   一覧の札（「記録 n%」）に出し、「📝 未入力」の上に項目ごとの欠けの数の表と、欠けのある方の一覧を出す。決まりは rec-complete-calc.js。
+   ★材料は帳票の控え（bkRows＝getBulk）と、顔写真の同意の記録（SUResPhoto.consentGet・事務所・管理者のログインだけ）。読めない項目は
+     「確かめられない」で欠けにも割合にも入れない。項目は施設情報の recordComplete で足し引きする（SUFacility.section）。
+   ★現場の端末では数えない・出さない。氏名は画面の中だけ。端末に残すのは、管理者のログインを確かめた時のメニューの札の人数と日付だけ（rm_rc_due）。
+   ★画面だけ（札も表も印刷しない）。読み直しは帳票の控えを取り直した時（bkEnsure の終わり）と同意を読み直した時だけ（1打鍵ごとには数え直さない） */
+var RC_MENU_KEY='rm_rc_due';
+var rcCs={map:null, gen:0, busy:false}, rcMemo={bk:null, ro:null, cs:null, it:'', sum:null, byId:null};
+function rcOn_(){ return getDeviceRole()!=='field'&&!!window.RecCompleteCalc; }
+function rcItems_(){
+  var sec=null;
+  try{ sec=(window.SUFacility&&typeof SUFacility.section==='function')?SUFacility.section('recordComplete'):null; }catch(e){ sec=null; /* 捨ててよい: 読めなければ既定の項目 */ }
+  return RecCompleteCalc.itemsOf(sec);
+}
+/* 在籍の方の集計（控え・名簿・同意・項目が同じなら前の答えを使う）。数えられない時は null */
+function rcSummary_(){
+  if(!rcOn_()||!bkRows) return null;
+  var items=rcItems_();
+  if(!items.length) return null;
+  var ik=JSON.stringify(items);
+  if(rcMemo.sum&&rcMemo.bk===bkRows&&rcMemo.ro===roster&&rcMemo.cs===rcCs.map&&rcMemo.it===ik) return rcMemo.sum;
+  var sum=RecCompleteCalc.summarize(items, shBase().map(bkOf), {consent:rcCs.map});
+  var by={}; sum.people.forEach(function(p){ by[String(p.r.id)]=p.res; });
+  rcMemo={bk:bkRows, ro:roster, cs:rcCs.map, it:ik, sum:sum, byId:by};
+  return sum;
+}
+/* 一覧の札。在籍の方で、判定できた項目がある時だけ */
+function rcTagHtml_(r){
+  try{
+    if(!r||r.active===false) return '';
+    var s=rcSummary_(); if(!s) return '';
+    var x=rcMemo.byId[String(r.id)]; if(!x||!x.total) return '';
+    var t=x.miss.length?('欠け：'+x.miss.join('・')):'決めた項目はすべて入っています';
+    if(x.unk.length) t+='（確かめられない：'+x.unk.join('・')+'）';
+    return '<span class="tag rc'+(x.miss.length?' rc-low':'')+'" title="'+esc(t)+'">記録 '+x.pct+'%</span>';
+  }catch(e){ return ''; }
+}
+/* 「📝 未入力」の上に置く表 */
+function rcBlockHtml_(){
+  var s=rcSummary_(); if(!s) return '';
+  var rows=s.perItem.map(function(p){
+    return '<tr><th scope="row">'+esc(p.label)+'</th><td class="rcn'+(p.miss?' rc-bad':'')+'">'+p.miss+'</td>'+
+      '<td class="rcn">'+(p.na||'')+'</td><td class="rcn">'+(p.unk||'')+'</td></tr>';
+  }).join('');
+  var lack=s.people.filter(function(p){ return p.res.miss.length; })
+    .sort(function(a,b){ return (a.res.pct-b.res.pct)||byKana(a.r,b.r); });
+  var list=lack.map(function(p){
+    return '<tr><td class="mroom">'+esc(p.r.room||'')+'</td>'+
+      '<td><button type="button" class="mname" data-miss-id="'+esc(p.r.id)+'">'+esc(p.r.name||'')+'</button></td>'+
+      '<td class="rcn">'+p.res.pct+'%（'+p.res.done+'/'+p.res.total+'）</td><td class="mlist">'+esc(p.res.miss.join('・'))+'</td></tr>';
+  }).join('');
+  var unkAny=s.perItem.some(function(p){ return p.unk; });
+  return '<div class="sh-sheet rc-sheet" id="rcSheet">'+
+    '<div class="sh-hd"><div class="st1">記録の完成度</div></div>'+
+    '<div class="miss-sum">在籍 <b>'+s.n+'</b>名のうち、欠けのある方 <b>'+s.lacking+'</b>名</div>'+
+    '<table class="misstbl rctbl"><thead><tr><th scope="col">項目</th><th scope="col" class="rcn">欠けの人数</th>'+
+      '<th scope="col" class="rcn">当たらない</th><th scope="col" class="rcn">確かめられない</th></tr></thead><tbody>'+rows+'</tbody></table>'+
+    (unkAny?'<p class="rc-note">「確かめられない」は、まだ読めていない項目です（顔写真の同意は事務所・管理者としてログインしている時だけ読めます）。割合にも欠けにも数えていません。</p>':'')+
+    (lack.length
+      ? '<table class="misstbl rclist"><thead><tr><th class="mroom" scope="col">居室</th><th scope="col">入居者（押すと詳細を開く）</th>'+
+        '<th scope="col" class="rcn">完成度</th><th scope="col">欠けている項目</th></tr></thead><tbody>'+list+'</tbody></table>'
+      : '<div class="empty">決めた項目に欠けのある方はいません</div>')+
+    '<div class="sh-ft">数える項目：'+esc(s.perItem.map(function(p){ return p.label; }).join('・'))+'（自立の方は認定期間を除く・項目は施設情報で足し引きできます）</div>'+
+  '</div>';
+}
+/* 顔写真の同意を読む（事務所・管理者のログインの時だけ答えが来る）。読めない時は「確かめられない」のまま */
+function rcConsentLoad_(){
+  if(!rcOn_()||!bkRows||rcCs.busy) return;
+  var P=window.SUResPhoto;
+  if(!P||typeof P.consentGet!=='function'||typeof mcHasLogin_!=='function'||!mcHasLogin_()) return;
+  var ids=shBase().map(function(r){ return r.id; });
+  if(!ids.length) return;
+  var gen=++rcCs.gen, dg=devGen;
+  rcCs.busy=true;
+  Promise.resolve().then(function(){ return P.consentGet(ids); }).then(function(x){
+    if(gen!==rcCs.gen||dg!==devGen||getDeviceRole()==='field') return;
+    if(!(x&&x.kind==='ok'&&x.map)){ rcCs.map=null; return; }
+    /* 問い合わせた方は全員に鍵を置く（記録の無い方は null＝欠け）。問い合わせなかった方（番号の形が合わない・後から名簿に入った方）は鍵が無い＝確かめられない */
+    var asked=(window.ResPhotoCalc&&typeof ResPhotoCalc.cleanIds==='function')?ResPhotoCalc.cleanIds(ids):ids, m={};
+    asked.forEach(function(id){ var c=x.map[id]; m[String(id)]=(c&&typeof c==='object')?c:null; });
+    rcCs.map=m;
+  }).catch(function(e){ rmNote_('記録の完成度', e); }).then(function(){
+    if(gen!==rcCs.gen) return;
+    rcCs.busy=false;
+    if(dg!==devGen||getDeviceRole()==='field') return;
+    rcRepaint_(); rcSaveDue_();
+  });
+}
+/* 一覧の札・表を描き直す（札の出る表示と未入力の時だけ。入力のある表は描き直さない） */
+function rcRepaint_(){
+  if(['std','fl2','fl4','kana','adm','miss'].indexOf(curView)>=0) renderRoster();
+}
+/* メニューの札の控え（人数と日付だけ）。管理者としてログインしていると確かめられた時だけ書く */
+function rcSaveDue_(){
+  try{
+    if(!rcOn_()||typeof mcHasLogin_!=='function'||!mcHasLogin_()) return;
+    if(window.SUFacility&&typeof SUFacility.ready==='function'&&!SUFacility.ready()) return;   /* 施設情報の項目を読めるまで数えない（既定の項目で数えた札を残さない） */
+    if(window.SUFacility&&typeof SUFacility.sectionKnown==='function'&&!SUFacility.sectionKnown('recordComplete')) return;   /* 前の版の部品が書いた施設情報の控え（この節を知らない）で数えた札も残さない */
+    var s=rcSummary_(); if(!s) return;
+    var d=RecCompleteCalc.dueRecord(s, todayISO()); if(!d) return;
+    var dg=devGen;
+    msAuthLoad_().then(function(){ return window.SUAuth.check(); }).then(function(st){
+      if(dg!==devGen||getDeviceRole()==='field') return;
+      if(!(st&&st.status===window.SUAuth.STATUS.OK&&st.role==='admin')) return;
+      localStorage.setItem(RC_MENU_KEY, JSON.stringify(d));
+    }).catch(function(){ /* 残せなくても画面は動く */ });
+  }catch(e){ /* 残せなくても画面は動く */ }
+}
+/* 端末の用途が変わった時（applyDeviceGuard）に、集計の写し（家族・定期薬を含む）と同意の記録を捨てる。世代も進め、読み込み中の答えを捨てる */
+function rcPurge_(){
+  rcCs.gen++; rcCs.map=null; rcCs.busy=false;
+  rcMemo={bk:null, ro:null, cs:null, it:'', sum:null, byId:null};
+}
+/* 帳票の控え（getBulk）が届いた後（bkEnsure の終わり） */
+function rcAfterBk_(){
+  if(!rcOn_()||!bkRows) return;
+  rcRepaint_();
+  if(rcCs.map) rcSaveDue_();
+  rcConsentLoad_();
+}
 /* ── 体重の減り（2026-10-17 第3弾）──
    体重管理アプリの記録（この端末の localStorage・読むだけ）から、最新と 1・3・6か月前を比べる。
    赤字の基準は低栄養の高リスクの目安（1か月5%・3か月7.5%・6か月10%以上の減少・2026-10-17 代表者の決定）。

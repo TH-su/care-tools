@@ -247,6 +247,14 @@ export function checkFacilityProfile(text, sampleText) {
     if (!sb) ng('equipSubsidies', '確かめる決まり（設備の予算案の補助金の候補の読み方）を読めませんでした。道具の不具合なので管理者に知らせてください');
     else sb.bad.forEach((b) => ng(b.where, b.why + '（崩れた候補は設備の予算案に当てはめません）'));
   }
+  /* 入居者マスタの記録の完成度で数える項目（2026-12-17 本人指示）。決まり（rec-complete-calc.js の checkSection）をそのまま使い、崩れがあれば止める
+     （画面は崩れた所を黙って飛ばすため・値は出さない） */
+  if ('recordComplete' in p) {
+    let rc = null;
+    try { rc = createRequire(import.meta.url)(path.join(ROOT, 'rec-complete-calc.js')).checkSection(p.recordComplete); } catch (e) { rc = null; }
+    if (!rc) ng('recordComplete', '確かめる決まり（記録の完成度の項目の読み方）を読めませんでした。道具の不具合なので管理者に知らせてください');
+    else rc.forEach((b) => ng(b.where, b.why));
+  }
   if ('visitingClinics' in p) {
     if (!Array.isArray(p.visitingClinics)) ng('visitingClinics', '一覧（[ ]）ではありません');
     else p.visitingClinics.forEach((c, i) => { if (!isObj(c) || !filled(c.name)) ng(`visitingClinics[${i}].name`, '文字が入っていません'); });
