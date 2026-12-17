@@ -62,6 +62,20 @@
     return { days: n, near: n <= NEAR_DAYS, over: n < 0 };
   }
 
+  /* 下書きに使う評価の日（2026-12-17 反証レビュー）: 一覧の情報の kp の最新の期が、開いている期（planDate）と同じ作成日の時だけ、
+     その期の次回の期限（kp の2つ目・手で上書きした次回期限 nextDue が早い時はそちら）を返す。
+     TPKasan.duesOf は居宅訪問日が無い期の評価の日を作成日にする（加算の×の印）が、それでは下書きの期間が1日になるので使わない。
+     作成日と違う期（新しい期を足したばかりで一覧がまだ前の期）・期限が作成日より後でない時は ''。planDate を渡さない時は作成日を比べない */
+  function evalDateOf(kp, nextDue, planDate) {
+    if (!Array.isArray(kp) || !kp.length) return '';
+    var q = kp[kp.length - 1];
+    if (!Array.isArray(q) || !isYmd(q[0])) return '';
+    if (planDate !== undefined && str(planDate) !== q[0]) return '';
+    var ev = isYmd(q[1]) ? q[1] : '';
+    if (isYmd(nextDue) && (!ev || str(nextDue) < ev)) ev = str(nextDue);
+    return (ev && ev > q[0]) ? ev : '';
+  }
+
   /* 下書きに使う記録の期間: その期の作成日から、評価の日と今日の早い方まで。
      200日を超える時は終わりから200日に縮める（clipped）。作れない時は null */
   function periodOf(planDate, evalBy, today) {
@@ -183,7 +197,7 @@
 
   /* 下書きに使った記録の期間と件数（窓のいちばん下に出す1行） */
   function footOf(period, sum, readOk, why) {
-    if (!period) return '下書きに使った記録：期間を決められません（この期の作成日が入っていません）';
+    if (!period) return '下書きに使った記録：期間を決められません（この期の作成日が入っていないか、今日より先です）';
     var p = ymdText(period.from) + '〜' + ymdText(period.to) + '（' + period.days + '日間' + (period.clipped ? '・終わりから200日に縮めています' : '') + '）';
     if (!readOk) return '下書きに使った記録：' + p + '・記録を読めませんでした（' + (why || '理由不明') + '）。件数は数えていません';
     return '下書きに使った記録：' + p + '・' + countText(sum) + '・機能訓練のようす ' + sum.notes + '件・出欠 来た' + sum.attIn + '日・休み' + sum.attAbsent + '日';
@@ -204,7 +218,7 @@
 
   var api = {
     TERMS: TERMS, RES_LABEL: RES_LABEL, WHY_LABEL: WHY_LABEL, LOOKS: LOOKS, GOALS: GOALS, TEXT_MAX: TEXT_MAX, SPAN_MAX: SPAN_MAX, NEAR_DAYS: NEAR_DAYS,
-    nearOf: nearOf, periodOf: periodOf, normSrc: normSrc, summarize: summarize, termsText: termsText, whyText: whyText, countText: countText,
+    nearOf: nearOf, evalDateOf: evalDateOf, periodOf: periodOf, normSrc: normSrc, summarize: summarize, termsText: termsText, whyText: whyText, countText: countText,
     goalsOf: goalsOf, textOf: textOf, footOf: footOf, confirmProblems: confirmProblems, md: md, ymdText: ymdText
   };
   if (typeof module === 'object' && module.exports) module.exports = api;

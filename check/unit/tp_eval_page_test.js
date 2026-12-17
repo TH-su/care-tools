@@ -78,7 +78,7 @@ function world(opts) {
     markEvalConfirmedIfNeeded: () => {},
     SUDialog: { confirm: (m) => { log.confirms.push(m); return Promise.resolve(o.yes !== false); } },
     IDX_OK: true,
-    IDX: { rows: { '201': { kp: [['2026-09-01', '2026-11-30', '2026-08-25', '2026-09-03', 1]], nextDue: '' } } },
+    IDX: { rows: { '201': { kp: o.kp || [['2026-09-01', '2026-11-30', '2026-08-25', '2026-09-03', 1]], nextDue: '' } } },
     DOC: { plans: [plan1, plan2] },
     curMasterId: '201'
   };
@@ -174,6 +174,32 @@ const DATA = { ok: true,
   t('開き直した後は前の答えを捨てる', w.ctx.__ev().readOk === false);
   rel[1]({ data: DATA, error: null }); await tick(); await tick();
   t('今の答えは受け取る', w.ctx.__ev().readOk === true);
+
+  console.log('\n— 6. 一覧の期と開いている期（2026-12-17 反証レビュー） —');
+  w = world({ data: DATA, kp: [['2026-09-01', '2026-11-30', '', '2026-09-03', 1]] });
+  w.ctx.renderEvalDraftBox();
+  t('居宅訪問日が無い期も、評価の日は作成日ではなく本来の期限（11/30）で見る', w.ids.evalDraftBox.hidden === false && /11\/30（あと5日）/.test(w.ids.evalDraftNote.textContent), w.ids.evalDraftNote.textContent);
+  w.ctx.openEvalPop(); await tick();
+  t('その期の下書きの期間は作成日〜今日（1日だけにならない）', JSON.stringify(w.log.rpc[0][1]) === JSON.stringify({ p_mid: '201', p_from: '2026-09-01', p_to: '2026-11-25' }), w.log.rpc);
+  w = world({ data: DATA, kp: [['2026-06-01', '2026-08-31', '2026-05-25', '2026-06-03', 1], ['2026-08-28', '2026-11-30', '2026-08-20', '2026-09-01', 1]] });
+  w.ctx.renderEvalDraftBox();
+  t('一覧の最新の期が開いている期（作成日 9/1）と違う時は入口を出さない（前の期の評価の日で作らない）', w.ids.evalDraftBox.hidden === true);
+  w.ctx.openEvalPop();
+  t('窓も開かず、読みに行かない', w.log.rpc.length === 0 && !w.ids.evalPop.cls.has('on') && /評価の日が一覧から読めません/.test(w.log.toast.join('')), w.log.toast);
+
+  /* 加算の画面の評価の行（dueRowEl）は区画の外なので、文で確かめる */
+  const dueRow = (src.match(/function dueRowEl[\s\S]*?\n}\n/) || [''])[0];
+  t('加算の画面の［評価の下書き］も本来の評価の日（evEvalBy_）で近いかを見る（居宅訪問日が無い期の作成日では見ない）',
+    /var eby = evEvalBy_\(it\.masterId\), nr = eby \? TPEval\.nearOf\(eby, todayYmd\(\)\) : null;/.test(dueRow) && !/TPEval\.nearOf\(it\.by/.test(dueRow) &&
+    /openResident\(this\.getAttribute\('data-id'\), 'scr-edit'\)\.then\(function \(ok\) \{ if \(ok\) openEvalPop\(\); \}\)/.test(dueRow), dueRow.length);
+
+  console.log('\n— 7. 確定の時の守り —');
+  w = world({ data: DATA });
+  w.ctx.openEvalPop(); await tick(); await tick(); await tick();
+  w.ids.evGoals.children.map((r) => find(r, (n) => n.tag === 'select')).forEach((s) => { s.value = '変わらない'; s.handlers.change(); });
+  w.ctx.DOC = { plans: w.ctx.DOC.plans.slice() };   /* 確定の前に別の方へ替わった */
+  w.ctx.confirmEvalPop(); await tick(); await tick();
+  t('確定の前に開いている方が替わったら、Ⅲに書かず保存もしない', w.plan2.changes === '' && w.log.saved === 0 && /期が変わりました/.test(w.log.toast.join('')), w.log.toast);
 
   console.log('\n' + (fail ? '✗' : '✓') + ' tp_eval_page_test: ' + pass + ' 合格 / ' + fail + ' 不合格');
   if (fail) process.exit(1);
