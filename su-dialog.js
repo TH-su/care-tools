@@ -113,16 +113,24 @@
 
     /* 窓を指・マウスで閉じた押下の続き（素早い二度押しの2回目）が、窓の消えた後ろの画面のボタンに当たらないようにする。
        窓を閉じると画面が描き直され（一覧が縮む・下に貼り付いたボタンが動く）、2回目の押下が「記録を保存」などに当たって
-       別の操作が1回多く動いていた（体重管理の記録の削除で 2026-12-17 実測）。指・マウスで閉じた時だけ、閉じてから少しの間（350ms）の押下と、
-       1秒以内の同じ押下の続き（e.detail が2以上）を画面へ通さない。開いている窓の中の押下は通す（窓の側に開いてすぐの守りがある）。
-       Enter・Space で閉じた時（e.detail が0）は何もしない */
-    var ghostUntil = 0, ghostSeqUntil = 0, ghostOn = false;
+       別の操作が1回多く動いていた（体重管理の記録の削除で 2026-12-17 実測）。指・マウスで閉じた時だけ、閉じてから1秒の間、
+       閉じた押下と同じ場所（上下左右 24px の内）への押下と、同じ押下の続き（e.detail が2以上）を画面へ通さない。
+       閉じた押下の場所が分からない時は、閉じてから 350ms の押下を通さない。ほかの場所への押下・開いている窓の中の押下
+       （窓の側に開いてすぐの守りがある）・Enter・Space で閉じた時（e.detail が0）は今までどおり */
+    var ghostUntil = 0, ghostSeqUntil = 0, ghostOn = false, ghostX = null, ghostY = null;
+    /* 時刻は押した時（e.timeStamp・performance.now と同じ物差し）で比べる。押した後の画面の処理（保存・描き直し）が遅い端末でも、
+       処理の終わった時刻で測って守りの時間を過ぎたことにしないため。無い時は今の時刻 */
+    function evT(e) { try { var t = e && e.timeStamp; if (typeof t === 'number' && t > 0 && t < 1e12) return t; } catch (err) { /* 何もしない */ } return nowMs(); }
+    function xyOf(e) { return (e && typeof e.clientX === 'number' && typeof e.clientY === 'number') ? { x: e.clientX, y: e.clientY } : null; }
     function ghostClick(e) {
       try {
         if (!e || !(e.detail > 0)) return;
-        var t = nowMs();
+        var t = evT(e);
         if (t >= ghostSeqUntil) return;
-        if (!(t < ghostUntil || e.detail >= 2)) return;
+        var p = xyOf(e), near;
+        if (ghostX != null && p) near = Math.abs(p.x - ghostX) <= 24 && Math.abs(p.y - ghostY) <= 24;
+        else near = t < ghostUntil;
+        if (!(near || e.detail >= 2)) return;
         var tg = e.target;
         if (tg && tg.closest && tg.closest('dialog.sud-dlg[open]')) return;
         e.stopImmediatePropagation();
@@ -132,9 +140,10 @@
     function armGhost(e) {
       try {
         if (!e || !(e.detail > 0)) return;
-        var t = nowMs();
+        var t = evT(e), p = xyOf(e);
         ghostUntil = t + 350;
         ghostSeqUntil = t + 1000;
+        ghostX = p ? p.x : null; ghostY = p ? p.y : null;
         if (!ghostOn) { window.addEventListener('click', ghostClick, true); window.addEventListener('dblclick', ghostClick, true); ghostOn = true; }
       } catch (err) { /* 何もしない */ }
     }

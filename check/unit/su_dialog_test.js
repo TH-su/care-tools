@@ -169,6 +169,19 @@ function partsOf(d){
     await new Promise((r) => setTimeout(r, 700));
     const g5 = E.winClick('click', { detail: 2, target: E.body });
     t('閉じてから1秒を過ぎた押下は通す', !g5.imm);
+    /* 閉じた押下の場所が分かる時（本物のブラウザ）: 同じ場所は1秒まで通さない・ほかの場所はすぐ通す */
+    const E3 = makeEnv(); E3.load();
+    let a3 = 'まだ'; E3.win.SUDialog.confirm('削除しますか？').then((v) => { a3 = v; });
+    await new Promise((r) => setTimeout(r, 400));
+    partsOf(E3.dialogs()[0]).ok.fire('click', { detail: 1, clientX: 100, clientY: 200 }); await tick();
+    const h1 = E3.winClick('click', { detail: 1, clientX: 300, clientY: 500, target: E3.body });
+    t('閉じた直後でも、ほかの場所への押下は通す', a3 === true && !h1.imm);
+    await new Promise((r) => setTimeout(r, 600));
+    const h2 = E3.winClick('click', { detail: 1, clientX: 110, clientY: 190, target: E3.body });
+    t('閉じた押下と同じ場所（24px の内）への押下は、遅い端末で間が空いても1秒まで通さない', h2.imm && h2.defaultPrevented);
+    await new Promise((r) => setTimeout(r, 500));
+    const h3 = E3.winClick('click', { detail: 1, clientX: 100, clientY: 200, target: E3.body });
+    t('閉じてから1秒を過ぎれば、同じ場所でも通す', !h3.imm);
     const E2 = makeEnv(); E2.load();
     let a2 = 'まだ'; E2.win.SUDialog.confirm('保存しますか？').then((v) => { a2 = v; });
     E2.dialogs()[0] && partsOf(E2.dialogs()[0]).ok.fire('click', { detail: 0 }); await tick();
