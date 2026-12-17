@@ -478,6 +478,10 @@ table.shgrid textarea.shin { resize: vertical; min-height: 3em; }
 .kpi-tbl th, .kpi-tbl td { border: 1px solid var(--g3); padding: 5px 7px; text-align: right; }
 .kpi-tbl th { background: var(--g1); text-align: center; }
 .kpi-tbl td.l { text-align: left; }
+/* 受入れ相談の案内へのリンク（2026-12-17 本人指示・集計の画面の中だけ・印刷しない） */
+.af-accept-tx { margin: 0 0 8px; font-size: 0.8125rem; color: var(--g8); line-height: 1.5; }
+.af-accept-go { display: inline-flex; align-items: center; text-decoration: none; }
+@media print { .af-accept { display: none !important; } }
 /* 段階ごとの集計（経路別）の箱（2026-12-12 本人指示・集計の画面の中だけ） */
 .akp-tool { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 6px; }
 .akp-tool label { font-size: 0.8125rem; font-weight: 700; color: var(--g7); }
@@ -756,6 +760,12 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
 
   <!-- ══ KPI ══ -->
   <section class="sc" id="sc-kpi" aria-label="ファネル集計">
+    <!-- 受入れ相談の案内（2026-12-17 本人指示・文と位置は仮置き）。全支援 週間俯瞰の4週の空きから作る A4 縦1枚の案内を同じタブで開く（開いた画面のガードは今のまま・氏名は出ない） -->
+    <div class="cd af-accept" id="afAccept">
+      <h3>受入れ相談の案内</h3>
+      <p class="af-accept-tx">居宅のケアマネや入居相談の方に渡す「受入れ相談がしやすい時間帯」の案内（A4縦1枚）を、全支援 週間俯瞰の直近4週の予定から作って印刷します。</p>
+      <a class="btn sm af-accept-go" href="support-overview.html?print=accept">🖨️ 受入れ案内を開いて印刷</a>
+    </div>
     <!-- 段階ごとの集計（経路別・2026-12-12 本人指示）。氏名は出さない。期間の選び方は描き直す中身（akpOut）の外に置く（入力の途中で消さない） -->
     <div class="cd" id="akpBox">
       <h3>段階ごとの集計（経路別）</h3>

@@ -5,6 +5,7 @@
  *   sheets  … prepare がページの中で、集計の答え（RAW・MASKS）を架空の値で組んで盤面を描く。印刷のダイアログは開かない
  *     board … いつもの「印刷」（A3 縦・直近8週を重ねた盤面）
  *     month … 「4週を1枚」（A3 横・直近4週を週ごと）。紙を組む関数（soMonthBuild_）を通し、印 data-so-print="month" を付けて撮る
+ *     accept … 「受入れ案内を印刷」（A4 縦1枚・2026-12-17）。紙を組む関数（soAcceptBuild_）を通し、印 data-so-print="accept" を付けて撮る
  *
  * ★架空データだけ（CLAUDE.md §2-1）。氏名は架空の見本の語。時刻は名前の番号・曜日・週から決め打ち（撮るたびに変わらない）。
  * ★週は撮影の固定時刻（lib.FIXED_TIME）から数える（画面の enumerateWeeks をそのまま使う）。今週は水曜までの実配置だけを入れる。
@@ -49,11 +50,16 @@ const prepare = async (a) => {
     if (!soMonthBuild_()) return false;
     document.documentElement.setAttribute('data-so-print', 'month');
   }
+  if (a && a.accept) {
+    if (!soAcceptBuild_()) return false;
+    document.documentElement.setAttribute('data-so-print', 'accept');
+  }
   if (window.SUPrint && SUPrint.fillHeads) SUPrint.fillHeads(document);
-  return !!document.querySelector(a && a.month ? '#soMonth .sm-card' : '#bCanvas .b-task');
+  return !!document.querySelector(a && a.accept ? '#soAccept .sa-tbl' : a && a.month ? '#soMonth .sm-card' : '#bCanvas .b-task');
 };
 
 export const sheets = [
   { key: 'board', arg: { month: false }, ready: '#bCanvas .b-task', prepare },
   { key: 'month', arg: { month: true }, ready: '#soMonth .sm-card', prepare },
+  { key: 'accept', arg: { accept: true }, ready: '#soAccept .sa-tbl', prepare },
 ];

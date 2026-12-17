@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-nJ/KQhKppm97LZgvCOlvQ1C2k9kHdO0z7CfucODagwU=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-VnEofQuwikGpVmlBlT5CztHxZahYMLF0TeR99nWC5Fc=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <!-- 検索エンジンにこのページと配下ツールを辿らせない。
@@ -116,7 +116,7 @@
 <style>
 /* care-tools 共通の CSS 変数体系（各アプリと同じ見た目に揃える）。
    このページは記録を持たない（氏名は現場の端末の「見守り」の帯（su-medwatch-band.js）にだけ、姓をメモリで出す・2026-12-15）。localStorage は読み取りのみ（端末用途 su_device_role・メニューの設定の控え su_menu_v1・
-   期限の件数の控え tp_menu_due・eql_menu_due・cm_menu_due・hv_menu_due・acc_menu_due・sup_menu_due・未送信の件数の控え unsent_menu_due・接続の確かめの控え cs_health_log と回し始めた時刻 cs_health_try（どちらも接続設定が書く）・毬の柄 su_menu_ball・よく使うの回数 su_menu_freq）。毬の柄だけは、毬を押した時に su-menu.js の SUMenu.setBall が書く。
+   期限の件数の控え tp_menu_due・eql_menu_due・cm_menu_due・hv_menu_due・acc_menu_due・sup_menu_due・未送信の件数の控え unsent_menu_due・受入れ案内の控え so_menu_due（全支援 週間俯瞰が書く）・接続の確かめの控え cs_health_log と回し始めた時刻 cs_health_try（どちらも接続設定が書く）・毬の柄 su_menu_ball・よく使うの回数 su_menu_freq）。毬の柄だけは、毬を押した時に su-menu.js の SUMenu.setBall が書く。
    よく使うの回数（ボタンの鍵と回数だけ・送らない・2026-12-08 本人指示）だけは、タイルを押した時に su-menu.js の SUMenu.bumpFreq が書く。 */
 /* 現場端末では事務所専用のタイルを出さない（押してもブロック画面になるだけの行き止まりを作らない）。
    ★data-office-only を付ける条件＝リンク先が su_device_role==='field' で起動をブロックするタイル。
@@ -547,7 +547,9 @@ main {
     {
      "href": "visit-overview.html",
      "go": "support-overview.html?view=visit",
-     "_why": "訪問 週間俯瞰は全支援 週間俯瞰の「訪問だけ」に統合した（2026-12-05）。鍵は前の URL のまま（設定の並び・非表示・毬の色を保つ）で、開く先だけ転送を通さず直接にする（本人指示 2026-12-06）",
+     "due": "so_menu_due",
+     "dueGo": "support-overview.html",
+     "_why": "訪問 週間俯瞰は全支援 週間俯瞰の「訪問だけ」に統合した（2026-12-05）。鍵は前の URL のまま（設定の並び・非表示・毬の色を保つ）で、開く先だけ転送を通さず直接にする（本人指示 2026-12-06）。due: 全支援 週間俯瞰が事務所の端末で集計できた時に数えた、受入れ案内の空き（◎と○）が前の4週より増えた曜日の数（so_menu_due・数と数えた日だけ）の札。管理者のログインの時だけ出す。dueGo: 札を押すと全支援 週間俯瞰を開く（2026-12-17 本人指示・文は仮置き）",
      "ic": "🗺️",
      "nm": "週間計画俯瞰",
      "note": "訪問の週間まとめ"
@@ -852,6 +854,14 @@ main {
       if (d.overdue > 0) cmp.push('期限切れ' + d.overdue);
       if (d.soon > 0) cmp.push('30日以内' + d.soon);
       return cmp.length ? cmp.join('・') + '（6か月の分だけ・' + when.slice(1) : '';
+    }
+    if (d.soacc != null) {
+      /* 受入れ案内（2026-12-17 本人指示・文は仮置き）: {"v":1,"at":…,"soacc":true,"n":n} は、全支援 週間俯瞰が数えた、受入れ相談がしやすい時間帯（◎と○）が
+         前の4週より増えた曜日の数（0〜7）。管理者のログインの時だけ出す。0・形が違う時・数えて7日より前の控えは出さない（週ごとの比べなので古い札を出し続けない） */
+      if (d.soacc !== true || role !== 'admin' || !dueNum(d.n) || d.n > 7) return '';
+      var sad = dueDay(String(d.at)), std = dueDay(String(today));
+      if (sad == null || std == null || std - sad > 7) return '';
+      return d.n > 0 ? '受入れ相談の空きが増えた曜日' + d.n + when : '';
     }
     if (d.unsent != null) {
       /* 未送信の一覧（2026-11-14 代表者の決定）: {"v":1,"at":…,"unsent":true,"n":n} は、一覧の画面が数えた送信待ちの件数 */

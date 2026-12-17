@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme="keep-hdr">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-B/mqDdiJLuR8Xkg0589zTRKTcLe4l3EucDrJdqf7aKU=' 'sha256-VB2NRwqDGUpe82CCpVfuaie+LSRpnANXHwmeZymueZI=' 'sha256-+SSEVGaC9xVrxiEeFDMF0Y19dW2NoAG+A09YMBd5ZSM=' 'sha256-jZkoe+sFuzvdoNQ/il/S9kQcj5vciEa0EfGMp2rlHWI=' 'sha256-RIiBsZ9t0lHPhrcsAQnVLvIBrji+7GWcKavlVHZImws='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-B/mqDdiJLuR8Xkg0589zTRKTcLe4l3EucDrJdqf7aKU=' 'sha256-VB2NRwqDGUpe82CCpVfuaie+LSRpnANXHwmeZymueZI=' 'sha256-+SSEVGaC9xVrxiEeFDMF0Y19dW2NoAG+A09YMBd5ZSM=' 'sha256-SVSCqzd2eGBNzcrwiPIF7S7KDJ+HWxSu4HwJu7Kbbto=' 'sha256-RIiBsZ9t0lHPhrcsAQnVLvIBrji+7GWcKavlVHZImws='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -14,6 +14,7 @@
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-15">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
+<link rel="preload" as="script" href="so-accept-calc.js?v=2026-12-17">
 <link rel="preload" as="script" href="visit-overview.js?v=2026-12-05">
 <link rel="preload" as="script" href="overview-compare.js?v=2026-12-09">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
@@ -337,6 +338,13 @@ body {
   :where(:root:not([data-ov-mode="visit"])) .hdr .ovsw-btn{padding:0 10px}
   :where(:root:not([data-ov-mode="visit"])) .hdr .hdr-sub,:where(:root:not([data-ov-mode="visit"])) .hdr .sync-state{white-space:normal;max-width:12em;line-height:1.25}
 }
+/* 「受入れ案内を印刷」を足して 1280〜1599px で見出しが2段に折れたため、その幅だけボタンの左右の余白と補足の字の幅をもう少し詰める（2026-12-17・文言とボタンの並びはそのまま・iPhone・iPad 縦・印刷は変えない） */
+@media screen and (min-width:1180px) and (max-width:1599px){
+  :where(:root:not([data-ov-mode="visit"])) .hdr{gap:6px}
+  :where(:root:not([data-ov-mode="visit"])) .hdr .hdr-btn{padding-left:7px;padding-right:7px}
+  :where(:root:not([data-ov-mode="visit"])) .hdr .ovsw-btn{padding:0 8px}
+  :where(:root:not([data-ov-mode="visit"])) .hdr .hdr-sub{white-space:normal;max-width:7.5em;line-height:1.25}
+}
 /* ===== 4週を1枚（A3横・2026-12-09・仮置き）=====
    ふだんは出さない。「4週を1枚」のボタンで印刷する時だけ（頭の印 data-so-print="month"）、重ねた盤面の代わりに直近4週を週ごとに2×2で刷る。
    いつもの「印刷」（A3縦）は変えない。紙だけで画面は変えない */
@@ -374,6 +382,39 @@ body {
   .so-month .sm-card.k-oth  { background: var(--c-oth);  border-color: var(--c-oth-b); }
   .so-month .sm-gap { position: absolute; left: 0.5mm; right: 0.5mm; border: 1px dashed #666; border-radius: 0.8mm; font-size: 6.5pt; color: #333; text-align: center; overflow: hidden; }
   .so-month .sm-card.sm-ovl { border: 2px solid #000; font-weight: 700; }   /* 重なり: 太枠と「重」の字（色だけに頼らない・2026-12-16） */
+}
+/* ===== 受入れ案内（A4縦1枚・2026-12-17 本人指示・仮置き）=====
+   ふだんは出さない。「受入れ案内を印刷」で印刷する時だけ（頭の印 data-so-print="accept"）、この紙だけを刷る（ほかの部品は全部隠す）。
+   いつもの「印刷」（A3縦）と「4週を1枚」（A3横）は変えない。紙だけで画面は変えない。印は ◎・○・— の文字で示し、色だけに頼らない */
+.so-accept { display: none; }
+@page soAccept { size: A4 portrait; margin: 14mm 14mm 12mm; }
+@media print {
+  :root[data-so-print="accept"] body { page: soAccept; }
+  :root[data-so-print="accept"] body > *:not(.so-accept) { display: none !important; }
+  :root[data-so-print="accept"] .so-accept { display: block; color: #000; font-size: 10.5pt; line-height: 1.5; }
+  .so-accept .sa-title { position: relative; padding: 0 0 2mm; border-bottom: 1.5px solid #000; margin-bottom: 3mm; }
+  .so-accept .sa-tt { display: block; max-width: 60%; font-size: 16pt; font-weight: 700; line-height: 1.3; }
+  .so-accept .sa-title .su-print-head { top: auto; bottom: 2mm; right: 0; max-width: 38%; font-size: 9pt; }
+  .so-accept .sa-lead { margin: 0 0 2mm; }
+  .so-accept .sa-key { margin: 0 0 4mm; font-size: 9.5pt; padding: 1.5mm 2.5mm; border: 1px solid #000; }
+  .so-accept .sa-zone { break-inside: avoid; margin-bottom: 5mm; }
+  .so-accept .sa-zn { font-size: 12.5pt; font-weight: 700; margin: 0 0 1.5mm; padding-left: 2mm; border-left: 3px solid #000; }
+  .so-accept .sa-tbl { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .so-accept .sa-tbl th, .so-accept .sa-tbl td { border: 1px solid #000; text-align: center; vertical-align: middle; padding: 1.2mm 0.5mm; }
+  .so-accept .sa-tbl thead th { background: #eee; font-size: 10.5pt; }
+  .so-accept .sa-tbl .sa-corner { width: 28mm; }
+  .so-accept .sa-tbl .sa-sat { color: #1a4fa0; }
+  .so-accept .sa-tbl .sa-sun { color: #b3261e; }
+  .so-accept .sa-band { text-align: left; padding-left: 2mm; background: #fafafa; }
+  .so-accept .sa-bl { display: block; font-weight: 700; font-size: 10.5pt; }
+  .so-accept .sa-br { display: block; font-size: 8.5pt; font-weight: 400; }
+  .so-accept .sa-tbl td { font-size: 15pt; height: 11mm; }
+  .so-accept .sa-tbl td.sa-m2 { font-weight: 700; background: #e6efe6; }
+  .so-accept .sa-tbl td.sa-out { color: #555; background: #f2f2f2; font-size: 11pt; }
+  .so-accept .sa-contact { display: flex; gap: 4mm; align-items: baseline; border: 1.5px solid #000; padding: 2mm 3mm; margin: 2mm 0 3mm; break-inside: avoid; }
+  .so-accept .sa-ch { flex: none; font-weight: 700; }
+  .so-accept .sa-cv { font-size: 11pt; }
+  .so-accept .sa-note { margin: 0; font-size: 8.5pt; }
 }
 </style>
 <!-- 左右比較の盤面（?view=compare）の見た目。統合の前の左右比較（overview-compare.html）の指定をそのまま写した。
@@ -554,6 +595,7 @@ body {
   <button class="hdr-btn" id="btnRefresh" aria-label="クラウドから最新の実配置を集計">更新</button>
   <button class="hdr-btn" id="btnPrint" aria-label="A3縦で印刷">印刷</button>
   <button class="hdr-btn" id="btnPrintMonth" aria-label="直近4週の盤面を週ごとにA3横1枚で印刷">4週を1枚</button>
+  <button class="hdr-btn" id="btnPrintAccept" aria-label="受入れ相談がしやすい時間帯の案内をA4縦1枚で印刷">受入れ案内を印刷</button>
   <span class="src-state" id="srcState" role="status" hidden></span>   <!-- 読み先の札は見出しの最後（出す時だけ下に1行・ボタンを動かさない） -->
 </header>
 <div id="copyBand" class="copy-band" role="status" aria-live="polite" hidden>⚠️ 共通のデータベースから読めず、Google の写しから表示しています。写しは古いことがあります。ログインし直すか、時間をおいて読み込み直してください。</div>
@@ -585,6 +627,7 @@ body {
   </div>
 </main>
 <section class="so-month" id="soMonth" aria-label="直近4週の盤面（印刷用）"></section>   <!-- 4週を1枚の紙（印刷の時だけ出す・2026-12-09） -->
+<section class="so-accept" id="soAccept" aria-label="受入れ相談の案内（印刷用）"></section>   <!-- 受入れ案内の紙（印刷の時だけ出す・2026-12-17） -->
 
 <div id="toast" role="status" aria-live="polite"></div>
 </template>
@@ -685,6 +728,7 @@ body {
 <script src="su-perf.js?v=2026-12-06.2"></script>
 <script src="su-facility.js?v=2026-12-15"></script>   <!-- 紙の見出しの施設名（2026-11-13） -->
 <script src="su-print.js?v=2026-11-13"></script>   <!-- 紙の見出しの施設名・印刷日と、印刷の前に施設情報を待つ門だけに使う（2026-11-13） -->
+<script src="so-accept-calc.js?v=2026-12-17"></script>   <!-- 受入れ案内の数え方（純関数・2026-12-17） -->
 <script>
 'use strict';
 
@@ -693,7 +737,7 @@ body {
    データ源: work-schedule.html と同じ wsday_<date>（GAS get/pull が返す生JSON）。
    ★このツールは一切書き込まない（put/rev前進/serviceDict書換なし・共有LSキーへ書込なし）。
    読むLSキー: su_sync_common / ws_settings（接続先の解決）・care_schedule_v2（入院/退去マスク）。
-   書くLSキー: swo_nweeks（本ツール専用の週数プリファレンスのみ・PIIなし）。
+   書くLSキー: swo_nweeks（本ツール専用の週数プリファレンスのみ・PIIなし）と、メニューの札の so_menu_due（受入れ案内の空きが増えた曜日の数と数えた日だけ・事務所の端末だけ・2026-12-17）。
    ============================================================================ */
 
 // ── 定数 ──
@@ -1289,6 +1333,7 @@ async function loadAll(N, masks, onProgress) {
   const coverage = { fac: [ {}, {}, {}, {}, {}, {}, {} ], ext: [ {}, {}, {}, {}, {}, {}, {} ] };
 
   let weeksFetched = 0, weeksError = 0;
+  const errWeeks = [];   // 読めなかった週の番号（受入れ案内が、直近4週・比べる5週に欠けがある時に刷らない・札を書かないために使う・2026-12-17）
 
   /* 週の読み取りは先に出しておく（2026-11-16・1週ずつ答えを待つと8週で8往復かかっていた）。
      1週目の答えで一括の読み取り（pull）が使えるか（getOnlyMode）が決まるので1週目だけ先に読み、その後は同時に WEEK_POOL 本まで。
@@ -1313,7 +1358,7 @@ async function loadAll(N, masks, onProgress) {
     const res = await pending[wi];
     if (wi === 0) { if (res && res.fresh === true) pool = weeks.length; for (let k = 0; k < pool; k++) startWeek(); masks = await masks; } else startWeek();
     if (res.gotResponse) weeksFetched++;
-    if (res.hadError) weeksError++;
+    if (res.hadError) { weeksError++; errWeeks.push(wi); }
     for (const dateKey of weeks[wi]) {
       const dow = careDow(dateKey);
       const day = res.data[dateKey];
@@ -1329,7 +1374,7 @@ async function loadAll(N, masks, onProgress) {
     await Promise.allSettled(pending.filter(Boolean));
     throw e;
   }
-  return { agg, observed, coverage, weeks: weeks, weeksFetched: weeksFetched, weeksError: weeksError, weeksTotal: weeks.length };
+  return { agg, observed, coverage, weeks: weeks, weeksFetched: weeksFetched, weeksError: weeksError, weeksTotal: weeks.length, errWeeks: errWeeks };
 }
 
 // 集約結果 → 描画モデル
@@ -1755,6 +1800,135 @@ function printMonth_() {
 window.addEventListener('afterprint', function () { document.documentElement.removeAttribute('data-so-print'); });
 window.addEventListener('pagehide', soMonthClear_);
 
+/* ── 受入れ案内（A4縦1枚・2026-12-17 本人指示・帯の区切りと言葉は仮置き）──
+   居宅のケアマネや入居相談の方に渡す「受入れ相談がしやすい時間帯」の案内。直近4週の盤面の空き（computeGaps＝支援が薄い時間帯）を、
+   施設の分（外部を除く）だけで、事業所ごと・曜日ごと・時間帯ごとに「4週のうち何週空いていたか」で数える（数え方は so-accept-calc.js）。
+   ★定員・職員の数から受け入れられるかは判断しない（データが無い）。「受入れ可能」「空床」とは書かない。
+   ★氏名・頭の1文字・居室・利用者の数は出さない。読むのは集計の時に読んだ分（RAW）だけで、通信しない。 */
+function soAcceptZones_() {
+  const zs = soZoneOrder_().filter(z => z === 'facility' || z === 'visit');
+  try { const F = window.SUFacility; if (F && F.has && !F.has('訪問')) return zs.filter(z => z !== 'visit'); } catch (e) { /* 捨ててよい: 両方を数える */ }
+  return zs;
+}
+/* domW: 時刻の範囲を決める週の数（紙は直近4週・札の比べは今と前の4週に同じ5週の範囲）。今週のまだ来ていない日は数えない（盤面が置かれていないと全部が空きに見えるため） */
+function soAcceptCount_(from, domW) {
+  if (!window.SOAccept || !RAW || !RAW.agg || !Array.isArray(RAW.weeks) || RAW.weeks.length < Math.max(from + 4, domW || 4)) return null;
+  const today = todayKey(), w0 = RAW.weeks[0] || [];
+  const future = new Set();
+  w0.forEach(function (k) { if (k > today) future.add(careDow(k)); });
+  return SOAccept.count(SOAccept.slim(RAW.agg.values()), RAW.observed, { from: from, W: 4, domFrom: 0, domW: domW || 4, skip: function (d, wi) { return wi === 0 && future.has(d); }, gaps: computeGaps, slot: SLOT, gapMin: GAP_MIN, zones: soAcceptZones_() });
+}
+/* 読めなかった週が 0〜n-1 の中にあるか */
+function soAcceptMissing_(n) { return !!(RAW && Array.isArray(RAW.errWeeks) && RAW.errWeeks.some(function (w) { return w < n; })); }
+function soAcceptBuild_() {
+  const host = $('soAccept');
+  const res = soAcceptCount_(0, 4);
+  if (!host || !res || !res.zones.length) return false;
+  const first = RAW.weeks[3][0], last = (RAW.weeks[0][6] > todayKey()) ? todayKey() : RAW.weeks[0][6];   // 今週のまだ来ていない日は数えないので、期間の終わりは今日
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  host.textContent = '';
+  const ttl = el('div', 'sa-title su-print-head-host');
+  ttl.appendChild(el('span', 'sa-tt', '受入れ相談がしやすい時間帯のご案内'));
+  const hd = el('span', 'su-print-head su-print-head-abs');
+  hd.setAttribute('data-su-print-head', 'name date');
+  ttl.appendChild(hd);
+  host.appendChild(ttl);
+  host.appendChild(el('p', 'sa-lead', '直近4週（' + soMd_(first) + '〜' + soMd_(last) + '）の支援の予定から、支援が比較的少なかった時間帯を曜日ごとにまとめました。新しくご利用・ご入居を考えている方のご相談の目安としてお使いください。お受けできるかどうかは、お問い合わせの時にお答えします。'));
+  host.appendChild(el('p', 'sa-key', '◎ … 4週のうち3週以上、支援が少なかった　○ … 4週のうち2週　空欄 … それ以外　— … その事業所の支援の時間外'));
+  for (const z of res.zones) {
+    const sec = el('section', 'sa-zone');
+    sec.appendChild(el('h2', 'sa-zn', soZoneName_(z.zone)));
+    const tb = el('table', 'sa-tbl');
+    const thead = el('thead'), hr = el('tr');
+    hr.appendChild(el('th', 'sa-corner', '時間帯'));
+    for (let d = 0; d < 7; d++) { const th = el('th', d === 5 ? 'sa-sat' : d === 6 ? 'sa-sun' : '', DAYS_JA[d]); th.setAttribute('scope', 'col'); hr.appendChild(th); }
+    thead.appendChild(hr); tb.appendChild(thead);
+    const tbody = el('tbody');
+    SOAccept.BANDS.forEach((b, bi) => {
+      const tr = el('tr');
+      const th = el('th', 'sa-band');
+      th.setAttribute('scope', 'row');
+      th.appendChild(el('span', 'sa-bl', b.label));
+      th.appendChild(el('span', 'sa-br', b.range));
+      tr.appendChild(th);
+      for (let d = 0; d < 7; d++) {
+        const c = z.cells[d][bi];
+        const td = el('td', c.out ? 'sa-out' : c.mark === '◎' ? 'sa-m2' : c.mark === '○' ? 'sa-m1' : '', c.out ? '—' : c.mark);
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    });
+    tb.appendChild(tbody);
+    sec.appendChild(tb);
+    host.appendChild(sec);
+  }
+  /* お問い合わせ先は施設情報の support（困った時の問い合わせ先）から。どれも無い時は欄ごと出さない */
+  let sp = null;
+  try { const F = window.SUFacility; sp = F && F.support ? F.support() : null; } catch (e) { sp = null; /* 捨ててよい: 欄を出さない */ }
+  const lines = [];
+  if (sp && sp.contactName) lines.push(sp.contactName);
+  if (sp && sp.contactTel) lines.push('電話 ' + sp.contactTel);
+  if (sp && sp.hours) lines.push('受付 ' + sp.hours);
+  if (lines.length) {
+    const ct = el('div', 'sa-contact');
+    ct.appendChild(el('span', 'sa-ch', 'お問い合わせ先'));
+    ct.appendChild(el('span', 'sa-cv', lines.join('　')));
+    host.appendChild(ct);
+  }
+  host.appendChild(el('p', 'sa-note', '※ 当施設の支援の予定（外部のサービスを除く）から数えた目安です。定員や職員の配置による受け入れの可否は含みません。時間帯は 朝6〜9時・日中9〜17時・夕17〜21時・夜21〜6時 で分けています。'));
+  return true;
+}
+function soAcceptClear_() { if (document.documentElement.getAttribute('data-so-print') === 'accept') document.documentElement.removeAttribute('data-so-print'); }
+let soAcceptTimer_ = 0;
+function printAccept_() {
+  if (!RAW || !MASKS) { toast('先に「更新」で集計してから印刷してください', true); return; }
+  if (busy) { toast('集計しています。終わってから印刷してください', true); return; }
+  /* 盤面が空か（空の表示の印）は見ない: 案内は表示（施設／外部）にかかわらず施設の分だけで作るため（外部の表示のまま外部の枠が0でも刷れる・反証レビュー 2026-12-17） */
+  if (lastFetchFailed || soMonthStale_()) { toast('最新の集計ができていないため印刷しません。「更新」で集計し直してください', true); return; }
+  if (soAcceptMissing_(4)) { toast('直近4週のうち読めなかった週があるため印刷しません。「更新」で集計し直してください', true); return; }
+  const go = function () {
+    if (!soAcceptBuild_()) { toast('直近4週に施設の支援の予定が無いため、受入れ案内を作れませんでした', true); return; }
+    clearTimeout(soMonthTimer_);   // 4週を1枚の時間の保険が、この紙の印を途中で外さないように
+    document.documentElement.setAttribute('data-so-print', 'accept');
+    /* afterprint が来ない端末の保険（4週を1枚と同じ考え） */
+    try { const mq = window.matchMedia && window.matchMedia('print'); if (mq && mq.addEventListener) { let seen = false; const off = function (e) { if (e.matches) { seen = true; return; } if (!seen) return; mq.removeEventListener('change', off); setTimeout(soAcceptClear_, 500); }; mq.addEventListener('change', off); } } catch (e) { /* 捨ててよい: 下の時間の保険が外す */ }
+    clearTimeout(soAcceptTimer_);
+    soAcceptTimer_ = setTimeout(soAcceptClear_, 120000);
+    window.print();
+  };
+  if (window.SUPrint && SUPrint.facGate) SUPrint.facGate(go, function (msg) { toast(msg, true); });
+  else go();
+}
+window.addEventListener('pagehide', soAcceptClear_);
+/* メニューの札（2026-12-17 本人指示・仮置き）: 事務所の端末で集計できた時だけ、今の4週と1つ前の4週（週1〜4）の印（◎と○）を曜日ごとに比べ、
+   増えた曜日の数と数えた日だけを so_menu_due に書く（5週以上読めた時・写しから読んでいない時だけ・現場の端末では数えない・書かない） */
+/* 数えられない時（写しから読んだ・取得の失敗・比べる5週に読めなかった週がある・5週に足りない・今の4週に枠が無い）は、前の控えを消す
+   （古い「増えた」の札を何週間も出し続けないため・反証レビュー 2026-12-17）。現場の端末では読みも書きも消しもしない */
+function soAcceptMenuDue_() {
+  try {
+    if (ovIsField_() || !window.SOAccept) return;
+    const key = SOAccept.MENU_DUE_KEY;
+    if (copyUsed_ || lastFetchFailed || soAcceptMissing_(5)) { localStorage.removeItem(key); return; }
+    const cur = soAcceptCount_(0, 5), prev = soAcceptCount_(1, 5);
+    if (!cur || !prev || !cur.zones.length) { localStorage.removeItem(key); return; }
+    const v = SOAccept.menuDue(SOAccept.grewDows(cur, prev), todayKey());
+    if (v) localStorage.setItem(key, v); else localStorage.removeItem(key);
+  } catch (e) { /* 捨ててよい: 札が出ないだけ */ }
+}
+/* 入居申込・調整から ?print=accept で開いた時は、最初の集計ができた後に1回だけ案内の印刷を出す（読み込み直しで出し直さないよう印は URL から外す） */
+let soAcceptAuto_ = false;
+try { soAcceptAuto_ = !document.documentElement.getAttribute('data-ov-mode') && new URLSearchParams(location.search).get('print') === 'accept'; } catch (e) { soAcceptAuto_ = false; }
+/* 印は、実際に印刷へ進めた時（集計中でない時）にだけ使い切る。積まれていた取り直しがすぐ始まって集計中なら、次の集計の後にもう一度試す（反証レビュー 2026-12-17） */
+function soAcceptAutoRun_() {
+  if (!soAcceptAuto_) return;
+  setTimeout(function () {
+    if (!soAcceptAuto_ || busy) return;
+    soAcceptAuto_ = false;
+    try { const u = new URL(location.href); u.searchParams.delete('print'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } catch (e) { /* 捨ててよい: 印が残っても出すのはこの1回だけ */ }
+    printAccept_();
+  }, 0);
+}
+
 // ── UI ──
 let toastTimer = null;
 function toast(msg, isNg) {
@@ -1907,6 +2081,8 @@ async function refresh() {
     setSyncState('集計OK（' + N + '週' + RAW_MISS + '・' + total + '枠）');
     if (raw.weeksError > 0) toast('一部の週を取得できませんでした（' + raw.weeksError + '/' + raw.weeksTotal + '週）。表示は取得できた週のみです', true);
     else if (total === 0) toast('対象期間に支援枠が見つかりませんでした');
+    soAcceptMenuDue_();                                    // メニューの札（受入れ案内の空きが増えた曜日の数・事務所の端末だけ・2026-12-17）
+    soAcceptAutoRun_();                                    // 入居申込・調整から開いた時の案内の印刷（1回だけ）
   } catch (e) {
     lastFetchFailed = true;                                // 例外時も保持中のRAWは古いまま
     setSyncState('取得失敗');
@@ -1937,6 +2113,7 @@ function init() {
   $('btnPrint').addEventListener('click', function () { document.documentElement.removeAttribute('data-so-print'); });   // 4週を1枚の印が残っていても、いつもの紙で刷る（印刷の前に外す）
   $('btnPrint').addEventListener('click', printNow);
   $('btnPrintMonth').addEventListener('click', printMonth_);
+  $('btnPrintAccept').addEventListener('click', printAccept_);   // 受入れ案内（A4縦1枚・2026-12-17）
   /* 施設情報が後から届いた時は、事業所の名前と並びで描き直す（集計し直さない・2026-12-09） */
   if (window.SUFacility && SUFacility.onReady) SUFacility.onReady(function () { if (RAW && MASKS) render(buildModel(RAW, MASKS, VIEW), RAW_N, VIEW); });
   $('nWeeks').addEventListener('change', () => {
