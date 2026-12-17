@@ -25,7 +25,8 @@
  *   W7 個別の数字（drawStats）・履歴（drawHist）   W8 アラート（renderAlerts）
  *   W9 重複の整理（wrRenderDupCheck）   W10 入居者の設定の一覧（renderCfg）・しきい値（renderThrEditor）・検知ルール（renderRuleDesc）
  *   W11 車椅子の変更履歴（renderMdChairLog）   W12 入居者マスタから来た時のバー（wrSetFromMasterBar）
- *   W13 HTML の代入の数（54か所）が増えたら落ちる＝足した所をこの表に足すまで通さない
+ *   W13 HTML の代入の数（57か所）が増えたら落ちる＝足した所をこの表に足すまで通さない
+ *   W14 取り消した記録の窓（cxRowHtml_・2026-12-17）
  * 実物の画面のソースから関数を切り出して動かす（写経しない）。WEIGHT_HTML で差し替えるのは、直す前の版・わざと壊した版で
  * 落ちるかの確認用。固定値の氏名・記録はすべて架空。
  */
@@ -96,7 +97,7 @@ console.log('— 体重管理：HTML の代入の数 —');
 {
   const n = (W.match(/\.innerHTML\s*\+?=(?!=)/g) || []).length;   /* += も数える（10/25 反証レビュー指摘3） */
   const other = (W.match(/insertAdjacentHTML|\.outerHTML\s*=|document\.write|srcdoc|createContextualFragment|parseFromString/g) || []).length;
-  t('W13 innerHTML への代入は点検した54か所のまま（増えたらこの試験の表に足してから通す）', n === 54, n);
+  t('W13 innerHTML への代入は点検した57か所のまま（増えたらこの試験の表に足してから通す・2026-12-17 取り消した記録の窓で3か所）', n === 57, n);
   t('W13 insertAdjacentHTML・outerHTML・document.write・srcdoc は0か所', other === 0, other);
 }
 
@@ -158,7 +159,8 @@ const code = [
       /* 描く関数（点検の対象） */
       'populateResidentSelect', 'openPrintSheet', 'renderList', 'renderGrid', 'wrCloseGridMenu', 'wrOpenGridMenu', 'renderBulkList',
       'updateBulkSummary', 'updateWeightHint', 'renderInputExistingList', 'renderInputMealDisplay', 'drawStats', 'drawHist',
-      'renderRuleDesc', 'renderAlerts', 'wrRenderDupCheck', 'renderCfg', 'renderThrEditor', 'renderMdChairLog', 'wrSetFromMasterBar'
+      'renderRuleDesc', 'renderAlerts', 'wrRenderDupCheck', 'renderCfg', 'renderThrEditor', 'renderMdChairLog', 'wrSetFromMasterBar',
+      'cxFmtAt_', 'cxHead_', 'cxRowHtml_'
      ].map((n) => grabFn(W, n))
 ].join('\n');
 vm.runInContext(code, box);
@@ -290,6 +292,16 @@ for (const normalize of [false, true]) {
   box.wrSetFromMasterBar('nontarget', BREAK);
   const fm2 = take('#fromMaster');
   t('W12 マスタから来た時のバー：氏名に入れても実行される形にならない' + tag, !unsafe(fm) && kept(fm) && !unsafe(fm2), fm + fm2);
+
+  /* W14 取り消した記録の窓（サーバーから来た取り消した人・理由・番号・記録の中身） */
+  if (typeof box.cxRowHtml_ === 'function') {
+    const cx = box.cxRowHtml_({ id: 'w1' + ATTR, deletedBy: EVIL, deletedAt: BREAK, reason: EVIL + ATTR,
+      data: { residentId: 'none', measuredOn: EVIL, yearMonth: BREAK, weight: 40 } });
+    t('W14 取り消した記録の窓：取り消した人・理由・日付・番号に入れても実行される形にならない' + tag,
+      cx.includes('cx-row') && !unsafe(cx) && kept(cx) && !/data-cx-restore="w1"/.test(cx), cx);
+  } else {
+    t('W14 取り消した記録の窓の組み立て（cxRowHtml_）を切り出せる' + tag, false, '');
+  }
 }
 
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');

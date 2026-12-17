@@ -288,12 +288,12 @@ const liveRpc = (name, args) => name === 'weight_get_all' ? { data: LIVE_ALL, er
 
   console.log('I 画面のつなぎ');
   {
-    t('I 部品を読み込む（写しの部品の直後）', /<script src="su-weight-shadow\.js\?v=2026-11-16"><\/script>\n<script src="su-weight-live\.js\?v=2026-11-16"><\/script>/.test(PAGE));
+    t('I 部品を読み込む（写しの部品の直後）', /<script src="su-weight-shadow\.js\?v=2026-11-16"><\/script>\n<script src="su-weight-live\.js\?v=2026-12-17"><\/script>/.test(PAGE));
     const getBody = PAGE.slice(PAGE.indexOf('async function apiGet(){'), PAGE.indexOf('async function apiGet(){') + 2400);
     const iLive = getBody.indexOf('SUWeightLive.getAll(apiPostGas_)'), iGas = getBody.indexOf('fetchTO(');
     t('I 読み込みは Google の前に切り替えを確かめる', iLive > 0 && iGas > iLive);
     const m = PAGE.match(/async function apiPost\(action, data\)\{([\s\S]*?)\n\}\nasync function apiPostGas_\(action, data\)\{/);
-    t('I apiPost は切り替えを確かめてから apiPostGas_', !!m && /SUWeightLive\.post\(action, \{ resident: wrResForSend_\(data\), record: data\.record, id: data\.id, thresholds: data\.thresholds \}, data, apiPostGas_, !apiUrl\)/.test(m[1])
+    t('I apiPost は切り替えを確かめてから apiPostGas_', !!m && /SUWeightLive\.post\(action, \{ resident: wrResForSend_\(data\), record: data\.record, id: data\.id, thresholds: data\.thresholds, reason: data\.reason \}, data, apiPostGas_, !apiUrl\)/.test(m[1])
       && /return apiPostGas_\(action, data\);/.test(m[1]));
     let old = '';
     try { old = cp.execSync('git show 62c7410:weight-record.html', { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (e) { old = ''; }
@@ -306,8 +306,9 @@ const liveRpc = (name, args) => name === 'weight_get_all' ? { data: LIVE_ALL, er
     }
     t('I 写しの部品は Supabase から読んだ中身を写さない', /if \(window\.SUWeightLive && window\.SUWeightLive\.readFromSupabase\(\)\) return;/.test(SHADOW));
     t('I 部品は console.log を使わない', !/console\.log/.test(LIVE));
-    // ログインしていない端末の帯（2026-10-28 本人指示・文言は一字も変えない）
-    t('I 帯の文言は指示どおり・最初は隠れている', PAGE.indexOf('<div class="wr-nologin" id="wrNoLogin" role="status" hidden>この端末はログインしていません。体重の保存先を切り替えた後は、ログインしていないと体重をサーバーへ送れません。メニューの『ログイン』からログインしてください。</div>') > 0);
+    // ログインしていない端末の帯（2026-10-28 本人指示）。2026-12-17 本人指示「ログインしていない端末では保存できないようにし（見るだけにする）」で
+    // 「送れません」から「見るだけ」へ文を改めた（文は仮置き・決まりは .claude/rules/weight-record.md）
+    t('I 帯の文言は見るだけを知らせる・最初は隠れている', PAGE.indexOf('<div class="wr-nologin" id="wrNoLogin" role="status" hidden>この端末はログインしていません。見るだけになっています（体重の保存・直す・取り消すはできません）。メニューの『ログイン』からログインしてください。</div>') > 0);
     t('I 帯は見出しのすぐ下', /<\/header>\n<div class="wr-nologin" id="wrNoLogin"/.test(PAGE));
     t('I 帯は印刷しない・hidden で必ず隠れる', /@media print\{\.wr-nologin\{display:none !important\}\}/.test(PAGE) && /\.wr-nologin\[hidden\]\{display:none\}/.test(PAGE));
     t('I ログインの控えが無ければ帯を出す', /if\(!has\)\{ wrWhoAcct_ = ''; wrNoLoginBand_\(true\); return; \}/.test(PAGE));
