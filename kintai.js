@@ -1195,7 +1195,10 @@
   function fiImported() { return month ? month.people.filter(function (p) { return p.sum && p.sum.imported; }) : []; }
   function fiStaffList() {
     return month.people.filter(function (p) { return !p.staff.missingStaff; }).map(function (p) {
-      return { staff_id: p.staff.staff_id, emp_code: p.staff.emp_code || '', schedDays: p.days.filter(function (d) { return d.schedWorkMin > 0; }).length };
+      /* 取り込み済みの人（勤怠なし（0）を除く）は「freee に無い職員」に出さない。1人分だけの CSV で足す時に、取り込み済みの全員が並び、
+         誤って✔︎すると freee の値を 0 で上書きするため（2026-12-17・仮置き）。CSV にその人の行があれば今までどおり取り込み直す */
+      var im = p.sum && p.sum.imported, done = !!(im && im.source !== 'none');
+      return { staff_id: p.staff.staff_id, emp_code: p.staff.emp_code || '', schedDays: done ? 0 : p.days.filter(function (d) { return d.schedWorkMin > 0; }).length };
     });
   }
   function fiDecode(buf) {

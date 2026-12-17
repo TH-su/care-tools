@@ -313,5 +313,21 @@ console.log('\n— 4. 給与との通し（受入条件1） —');
   t('取り込みが無くなった月を数え直すと、取り込んだ4人（勤怠なしの戊も）が控えと食い違う（給与は止まる側）', J(ng) === J(['sQ1', 'sQ2', 'sQ3', 'sQ5']), ng);
 }
 
+/* 取り込み済みの人は「freee に無い職員」に出さない（1人分だけの CSV で足す時に、0 で上書きできる✔︎を並べない・2026-12-17） */
+{
+  const K = fs.readFileSync(path.join(ROOT, 'kintai.js'), 'utf8');
+  const i = K.indexOf('function fiStaffList()'), j = K.indexOf('\n  }\n', i);
+  const src = K.slice(i, j + 4);
+  const month = { people: [
+    { staff: { staff_id: 'sA', emp_code: '0901' }, sum: { imported: { source: 'freee_api' } }, days: [{ schedWorkMin: 480 }] },
+    { staff: { staff_id: 'sB', emp_code: '' }, sum: {}, days: [{ schedWorkMin: 480 }, { schedWorkMin: 0 }] },
+    { staff: { staff_id: 'sC', emp_code: '' }, sum: { imported: { source: 'none' } }, days: [{ schedWorkMin: 480 }] }
+  ] };
+  const list = new Function('month', src + '; return fiStaffList();')(month);
+  const res = F.toImport([], list, {});
+  t('1人分の CSV: 取り込み済み（freee）の人は「freee に無い職員」に出さず、取り込みの無い人と勤怠なし（0）の人は出す',
+    J(res.missingStaff.slice().sort()) === J(['sB', 'sC']) && list.find((x) => x.staff_id === 'sB').schedDays === 1, [list, res.missingStaff]);
+}
+
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 process.exit(fail ? 1 : 0);
