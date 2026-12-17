@@ -176,7 +176,7 @@
         '<label for="vw-h-name">名前</label><span><input type="text" id="vw-h-name" value="' + ctx.esc(dv('vw-h-name')) + '" maxlength="' + H.NAME_MAX + '" placeholder="例: 年末年始の休み"> ' + H.NAME_MAX + '字まで</span>' +
         '<label for="vw-h-of">事業所</label><span><select id="vw-h-of"><option value="">全部</option>' + ['facility', 'visit', 'day'].map(function (o) { return '<option value="' + o + '"' + (dv('vw-h-of') === o ? ' selected' : '') + '>' + ctx.esc(ctx.officeName(o)) + '</option>'; }).join('') + '</select></span></div>' +
         '<div class="row"><button type="button" class="btn pri" data-act="vw-h-add">会社の休日を足す</button><button type="button" class="btn" data-act="vw-h-prune">去年までの止めた休日を外す</button></div>';
-    } else h += '<p class="help">会社の休日を足す・止めるのは管理者（2段階認証まで済んだ人）です。</p>';
+    } else h += '<p class="help">会社の休日を足す・止めるのは管理者（2段階認証まで済んだ人）と、設定の保存を任された勤怠の管理者です。</p>';
     h += '<p class="help">国の祝日は「国民の祝日に関する法律」の決まりで数えています（' + H.MIN_YEAR + '〜' + H.MAX_YEAR + '年・' + H.CONFIRMED_THROUGH + '年までは内閣府の一覧と同じであることを確かめてあります）。会社の休日は「止める」で外します（去年までの「この年だけ」で止めた休日は、件数が足りない時に一覧から外せます）。休日は、まだ勤怠の計算（残業・休日労働）には使っていません。</p></div></div>';
     return h;
   }
