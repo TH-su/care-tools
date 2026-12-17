@@ -2863,10 +2863,12 @@
   var KT_TAX = { income_tax: true, social_ins: true, labor_ins: true, overtime_base: true, attendance_base: false, fixed_wage: false, min_wage: false, prorate: false, includes_night_premium: false };
   /* 夜勤手当（回数）の既定は今の夜勤手当の定義にそろえて「深夜の割増を含む」・割増の基礎に入れない（反証レビュー 2026-12-09・ほかの扱いは KT_TAX のまま） */
   var KT_NIGHT = Object.assign({}, KT_TAX, { includes_night_premium: true, overtime_base: false });
+  /* 早遅手当・日曜出勤手当・日曜出勤 割増分は割増（残業代）の単価の基礎に入れない（freee の残業代の単価と同じ・社員は（基本給＋基礎に入る手当）÷月平均所定労働時間、パートは時給のまま・本人指示 2026-12-16） */
+  var KT_NOBASE = Object.assign({}, KT_TAX, { overtime_base: false });
   var KT_DEFS = [
-    ['kt_night', '夜勤手当（回数）', KT_NIGHT], ['kt_hayaoso', '早遅手当', KT_TAX],
+    ['kt_night', '夜勤手当（回数）', KT_NIGHT], ['kt_hayaoso', '早遅手当', KT_NOBASE],
     ['kt_commute', '通勤手当（距離）', { income_tax: false, social_ins: true, labor_ins: true, overtime_base: false, attendance_base: false, fixed_wage: false, min_wage: false, prorate: false, includes_night_premium: false }],
-    ['kt_newyear', '年末年始手当', KT_TAX], ['kt_sunday', '日曜出勤手当', KT_TAX], ['kt_sunday_h', '日曜出勤 割増分', KT_TAX],
+    ['kt_newyear', '年末年始手当', KT_NOBASE], ['kt_sunday', '日曜出勤手当', KT_NOBASE], ['kt_sunday_h', '日曜出勤 割増分', KT_NOBASE],
     ['kt_dist', '移動距離手当', { income_tax: false, social_ins: false, labor_ins: false, overtime_base: false, attendance_base: false, fixed_wage: false, min_wage: false, prorate: false, includes_night_premium: false }]
   ];
   function isKtDef(a) { var C0 = window.PayrollCalc; return !!(C0 && typeof C0.ktCodeOf === 'function' && C0.ktCodeOf(a)); }
