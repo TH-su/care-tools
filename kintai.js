@@ -1355,7 +1355,7 @@
       (lk ? '<p>締めた日時: ' + esc(new Date(data.month.locked_at).toLocaleString('ja-JP')) + '</p>' +
         (isAdmin() ? '<p class="no-print su-next"><span class="su-next-l">次は給与の画面で計算します:</span><a class="btn pri" href="' + esc(payHref(ym)) + '">💴 給与の画面でこの月分を計算する</a></p>' : '') + (afterLock ? '<div class="band warn">締めた後に足された打刻があります（印「締めた後の打刻」）。給与へ渡した後なら、来月の調整を検討してください。</div>' : '') +
         '<button type="button" class="btn ng" data-act="unlock"' + (isAdmin() ? '' : ' disabled') + '>締めを解除する（管理者）</button>' :
-        (review ? '<div class="band warn">要確認が ' + review + ' 件残っているため、まだ締められません。1件ずつ「認める／認めない」を決めてください（認めない時は理由を残します）。</div><div class="row no-print"><button type="button" class="btn pri" data-act="rvd-start">要確認を1件目から決める</button></div>' : '<div class="band ok">要確認はありません。</div>') +
+        (review ? '<div class="band warn">要確認が ' + review + ' 件残っているため、まだ締められません。' + (onlyMiss() ? '残りはすべて打刻の漏れ・打刻なしです。1件ずつ開いて「打刻・欠勤を直す」で打刻を足すか欠勤の印を付けてください（freee から取り込む月分で取り込みの無い人は、取り込みの時に「勤怠なし（0）」にすると残りません）。' : '1件ずつ「認める／認めない」を決めてください（認めない時は理由を残します）。') + '</div><div class="row no-print"><button type="button" class="btn pri" data-act="rvd-start">要確認を1件目から決める</button></div>' : '<div class="band ok">要確認はありません。</div>') +
         (stop ? '<div class="band warn" role="status">' + stop + '</div>' : '') +
         (!stop && !review && isAdmin() ? '<button type="button" class="btn pri no-print" data-act="lock-pay">この月を締めて、給与へ渡す</button> ' : '') +   /* 2026-11-26: 締めが成功した時だけ給与の画面へ移る（締めの流れは同じ lockMonth・紙に出さない） */
         /* 画面で塗りに見せるのは次に押す1つだけ: 要確認あり・止めあり・「給与へ渡す」を出す時は「この月を締める」に印 su-sub（画面だけ枠のボタン・紙と class の pri は今のまま） */
@@ -2588,6 +2588,8 @@
    * 認めない理由は日の行の early_ng・ot_ng と直しの履歴に残す（統合 0120）。決めると読み直して次の1件を開く */
   var DECIDE_REASONS = ['指示・申請が無い', '業務の必要が無い', '私用', 'その他'];   /* 早出・残業の両方に入るので、どちらにも合う言い方（反証レビュー 2026-11-21・文は仮置き） */
   var MISS = { missing_in: 1, missing_out: 1, no_punch: 1 };
+  /* 残っている要確認がすべて打刻の漏れ・打刻なしか（締めと出力の帯の文を分ける・この窓では決められないため・反証レビュー 2026-12-17・文は仮置き） */
+  function onlyMiss() { var l = month ? C.reviewList(month) : []; return l.length > 0 && l.every(function (r) { return r.marks.length > 0 && r.marks.every(function (f) { return MISS[f]; }); }); }
   function rvKey(r) { return r.staffId + '|' + r.date; }
   function openDecide(i, list) {
     if (!month || busy) return;

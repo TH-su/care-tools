@@ -287,6 +287,13 @@ openDecide(0); OUT.ctx = dlgCtx;`)(C, m, out);
   }
   t('決める窓: 「決めずに次へ」「打刻・欠勤を直す」の確かめの文は、選んでいない「認める／認めない」を言わない',
     K.indexOf("選んだ「認める／認めない」を保存せずに") < 0 && /この窓で選んだ・書いた内容を保存せずに、次の1件へ進みますか？/.test(K));
+  {
+    const om = fnSrc('onlyMiss');
+    const run = (l) => new Function('C', 'MISS', 'L', 'var month = {};' + om + '; return onlyMiss();')({ reviewList: () => l }, { missing_in: 1, missing_out: 1, no_punch: 1 }, l);
+    t('締めと出力の帯: 残りが全部打刻の漏れ・打刻なしの時だけ「打刻・欠勤を直す」の文に替える',
+      run([{ marks: ['no_punch'] }, { marks: ['missing_out'] }]) === true && run([{ marks: ['no_punch'] }, { marks: ['early'] }]) === false && run([]) === false &&
+      /onlyMiss\(\) \? '残りはすべて打刻の漏れ・打刻なしです。/.test(K));
+  }
   const se0 = fnSrc('saveEdit');
   /* 0220 法定外休日の勤務の印（代表者の決定 2026-12-15「印を作って freee と同じに」） */
   {
