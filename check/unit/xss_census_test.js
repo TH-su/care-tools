@@ -194,6 +194,8 @@ const CENSUS = {
   "su-patch-due-badge.js": [],
   "fam-contact-calc.js": [],   // 家族の連絡の順番の確かめと候補の純関数（2026-12-13）: 代入なし（文字と数を返すだけ）
   "su-fam-order-badge.js": [],   // メニューの連絡の順番の札（2026-12-13）: 代入なし（textContent だけ）
+  "rec-complete-calc.js": [],   // 記録の完成度の判定の純関数（2026-12-17）: 代入なし（文字と数を返すだけ）
+  "su-rc-badge.js": [],   // メニューの記録の欠けの札（2026-12-17）: 代入なし（su-tile-badge.js が textContent で出す）
   "su-hvmed-badge.js": [],   // メニューの受診の結果の薬の確定待ちの札（2026-12-14）: 代入なし（textContent だけ）
   "su-medwatch-badge.js": [],   // メニューの薬の見守りの「気になる」の札（2026-12-15）: 代入なし（textContent だけ）
   "su-tile-badge.js": [],   // メニューの4つの札の共通の作り（2026-12-16）: 代入なし（textContent だけ）

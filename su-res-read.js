@@ -63,6 +63,7 @@
       'height','adl','dementia',
       'careCertStart','careCertEnd','certDate','copayRate','welfare','insuredNo','insurer',
       'medicalInsurance','disabilityCert','guardianship','phone',
+      'disclosureDate',
       'careOffice','careManager','careOfficeTel','careOfficeFax',
       'welfareEquip','welfareEquipStaff','welfareEquipTel','serviceManager',
       'prevCareOffice','prevCareManager',
