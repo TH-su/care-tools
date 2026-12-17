@@ -470,9 +470,8 @@
         if (cs > b.start) { r.lateMin = Math.round((cs - b.start) / MIN); r.flags.push('late'); }
       }
       if (ce > b.end) {
-        /* 残業の終わりの時刻（ot_until）を決めた日は、打刻がその時刻を過ぎていても、全部認めた印があっても、その時刻で切る（2026-12-17 本人指示「設定した時間でカウントを切る」） */
-        if (otUntil != null) ce = Math.max(b.end, Math.min(U ? Math.ceil(ce / U) * U : ce, otUntil));   /* この時刻まで認める（予定の終わりより前にはしない・v2-4） */
-        else if (day && day.overtime_ok) { /* 残業を全部認めた日は打刻どおり */ if (U) ce = Math.ceil(ce / U) * U; }
+        if (day && day.overtime_ok) { /* 残業を全部認めた日は打刻どおり */ if (U) ce = Math.ceil(ce / U) * U; }
+        else if (otUntil != null) ce = Math.max(b.end, Math.min(U ? Math.ceil(ce / U) * U : ce, otUntil));   /* この時刻まで認める（予定の終わりより前にはしない・v2-4） */
         else {
           if ((ce - b.end) / MIN >= cfg.overtimeAlertMin) r.flags.push('overtime');
           ce = b.end;
@@ -581,7 +580,8 @@
     cut(cut(dhol || 0, 'li'), 'si');
     /* 日の法定外は、予定の外の時間（早出・残業＝li）から先に引き、足りない分だけ予定の中（si）から引く（2026-12-17 本人指示の突き合わせで判明）。
        後ろから種類を問わず引いていた時は、早出の日に早出の分が法定内残業に残り、予定の中の終わりの分が法定外になって、
-       月給の人は1時間の早出に法定内残業と時間外労働の両方が付いた（時給の人は基本給の時間が減る分で払う額は同じ） */
+       月給の人は1時間の早出に法定内残業と時間外労働の両方が付いた。時給の人は予定の中の時間が所定内に戻り、その分は時給で払う
+       （法定内残業の単価に足していた割増の基礎の手当の分だけ、直す前より少なくなる） */
     cut(cut(legal || 0, 'li'), 'si');
     return seq;
   }
