@@ -313,5 +313,46 @@ console.log('\n— 4. 給与との通し（受入条件1） —');
   t('取り込みが無くなった月を数え直すと、取り込んだ4人（勤怠なしの戊も）が控えと食い違う（給与は止まる側）', J(ng) === J(['sQ1', 'sQ2', 'sQ3', 'sQ5']), ng);
 }
 
+/* 取り込み済みの人は「freee に無い職員」に出さない（1人分だけの CSV で足す時に、0 で上書きできる✔︎を並べない・2026-12-17） */
+{
+  const K = fs.readFileSync(path.join(ROOT, 'kintai.js'), 'utf8');
+  const i = K.indexOf('function fiStaffList()'), j = K.indexOf('\n  }\n', i);
+  const src = K.slice(i, j + 4);
+  const month = { people: [
+    { staff: { staff_id: 'sA', emp_code: '0901' }, sum: { imported: { source: 'freee_api' } }, days: [{ schedWorkMin: 480 }] },
+    { staff: { staff_id: 'sB', emp_code: '' }, sum: {}, days: [{ schedWorkMin: 480 }, { schedWorkMin: 0 }] },
+    { staff: { staff_id: 'sC', emp_code: '' }, sum: { imported: { source: 'none' } }, days: [{ schedWorkMin: 480 }] }
+  ] };
+  const nd = (() => { const i2 = K.indexOf('function fiNoDone('); return K.slice(i2, K.indexOf('\n  }\n', i2) + 4); })();
+  const list = new Function('month', src + '; return fiStaffList();')(month);
+  const res = new Function('month', 'F', src + nd + '; return fiNoDone(F.toImport([], fiStaffList(), {}));')(month, F);
+  t('1人分の CSV: 取り込み済み（freee）の人は「freee に無い職員」に出さず、取り込みの無い人と勤怠なし（0）の人は出す・予定の日数はそのまま渡す',
+    J(res.missingStaff.slice().sort()) === J(['sB', 'sC']) && list.find((x) => x.staff_id === 'sB').schedDays === 1 && list.find((x) => x.staff_id === 'sA').schedDays === 1, [list, res.missingStaff]);
+}
+
+/* 退職などで勤怠の職員にいない人を、勤怠の職員に足して freee の値で取り込む（本人指示 2026-12-17） */
+{
+  const K = fs.readFileSync(path.join(ROOT, 'kintai.js'), 'utf8');
+  const fn = (name) => { const i = K.indexOf('function ' + name + '('); const j = K.indexOf('\n  }\n', i); return K.slice(i, j + 4); };
+  const one = (name) => { const i = K.indexOf('function ' + name + '('); return K.slice(i, K.indexOf('\n', i)); };
+  const csv = '従業員番号,氏名,労働日数,総勤務時間,所定内労働時間,所定外労働時間,法定内残業時間,法定休日労働時間,深夜労働時間,欠勤日数,遅刻早退時間,有休日数\nA901,架空 一郎,10,40:00,40:00,0:00,0:00,0:00,0:00,0,0:00,0\nA902,,5,20:00,20:00,0:00,0:00,0:00,0:00,0,0:00,0\n';
+  const parsed = F.parseFreeeMonthCsv(csv);
+  const res = F.toImport(parsed.rows, [{ staff_id: 'sX', emp_code: '0001', schedDays: 0 }], {});
+  const month = { people: [{ staff: { staff_id: 'fr0903' } }] };
+  const fiSt = { parsed: parsed, res: res, add: { '0901': true, '0902': true, '0903': true } };
+  const out = new Function('month', 'fiSt', one('fiAddId') + '\n' + one('fiNm') + '\n' + fn('fiSameNameNoCode') + fn('fiAddable') + fn('fiAddList') + '; return { list: fiAddList(), ok3: fiAddable("0903"), ok1: fiAddable("0901") };')(month, fiSt);
+  const month2 = { people: [{ staff: { staff_id: 's77', name: '架空\u3000一郎', emp_code: '' } }] };
+  const out2 = new Function('month', 'fiSt', one('fiAddId') + '\n' + one('fiNm') + '\n' + fn('fiSameNameNoCode') + fn('fiAddable') + fn('fiAddList') + '; return fiAddList();')(month2, fiSt);
+  t('従業員コードの無い職員に同じ氏名（空白の違いは同じ）の人がいる時は足さない（二重に足さない）', J(out2) === J([]), out2);
+  t('足す人: 氏名のある勤怠にいない番号だけ（氏名の無い行・番号の重なる人は足さない）・番号は fr＋コード',
+    J(out.list) === J([{ code: '0901', staff_id: 'fr0901', name: '架空 一郎' }]) && out.ok3 === false && out.ok1 === true, out);
+  const add = F.toImport(parsed.rows.filter((x) => x.code === '0901'), [{ staff_id: 'fr0901', emp_code: '0901', schedDays: 0 }], {});
+  t('足す人の行は、足した職員として取り込める形になる（freee の値のまま）', add.ok.length === 1 && add.ok[0].staff_id === 'fr0901' && add.ok[0].vals.workDays === 10 && add.ok[0].vals.workMin === 2400, add);
+  const go = fn('fiGo');
+  t('取り込みの順: 取り込める形を先に確かめ、勤怠の職員に足す（打刻の画面に出さない active:false）→ 月の集計を取り込む',
+    !/throw new Error\('月分が変わった/.test(go) && /p_file_sha: st0\.sha/.test(go) && go.indexOf('addRes.refused.length') > 0 && go.indexOf('addRes.refused.length') < go.indexOf("rpc('kintai_staff_sync'") && go.indexOf("rpc('kintai_staff_sync'") < go.indexOf("rpc('kintai_month_import_put'") && /active: false/.test(go));
+  t('✔︎の欄は「勤怠の職員に足し」の文で、変えると描き直す', /name="fi-add"/.test(K) && /e\.target\.name === 'fi-add' && fiSt && !busy\) \{ fiSt\.add\[e\.target\.value\] = !!e\.target\.checked; paint\(\); \}/.test(K));
+}
+
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 process.exit(fail ? 1 : 0);
