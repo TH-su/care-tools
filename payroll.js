@@ -309,6 +309,8 @@
       try { al = KA && typeof KA.readRow === 'function' ? KA.readRow(sum) : null; } catch (e) { note('勤怠の手当の控え', e); al = null; }
       if (al) a.allow = al; else { a.allow = null; a.allowBad = true; }
     }
+    /* freee の月の集計を取り込んだ人（勤怠なし（0）を除く）の印。freee の労働日数は有休の日を含むので、計算が「出勤日数×単価」の日数から有休の日を除く（2026-12-17 本人指示） */
+    if (sum.imported && typeof sum.imported === 'object' && sum.imported.source && sum.imported.source !== 'none') a.imported = true;
     if (locked === false) a.locked = false;
     return a;
   }
