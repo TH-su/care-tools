@@ -589,7 +589,7 @@ const ROWS = [
       t('知らせる相手が無い時は箱だけ（今の形・升も並びも出さない）', h1.indexOf('hcell') < 0 && h1.indexOf('hnt') < 0);
     }
     t('管理の口の名前（統合 0125）', ['kintai_notice_add', 'kintai_notices_list', 'kintai_notice_void'].every((n) => BLOCK.indexOf("rpc('" + n + "'") >= 0));
-    t('su-dialog.js（ほかの画面と同じ版）を kintai.js の前に読む', H.indexOf('<script src="su-dialog.js?v=2026-11-14.2"></script>') >= 0 && H.indexOf('su-dialog.js?v=') < H.indexOf('kintai.js?v=') && /su-dialog\.js\?v=2026-11-14\.2/.test(read('accounts.html')));
+    t('su-dialog.js（ほかの画面と同じ版）を kintai.js の前に読む', H.indexOf('<script src="su-dialog.js?v=2026-12-17"></script>') >= 0 && H.indexOf('su-dialog.js?v=') < H.indexOf('kintai.js?v=') && /su-dialog\.js\?v=2026-12-17/.test(read('accounts.html')));
     t('並びの見た目は画面だけ（.hnt・.hcell）・状態は文字で出す', /\.hnt\{/.test(H) && /\.hcell\{/.test(H) && /\.hnt \.nts\{/.test(H));
   }
   console.log('\n' + pass + ' 件合格 / ' + fail + ' 件不合格');
