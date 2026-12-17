@@ -138,7 +138,7 @@ async function makeEnv({ device = 'office', kvSeed, extraStorage = {}, seedOnce 
   const gas = (to, respond) => (route) => {
     const req = route.request();
     const b = gasBody(req);
-    st.req.push({ tag: st.tag, to, method: req.method(), action: b.action, id: b.id, section: b.section, key: b.key, keys: b.keys });
+    st.req.push({ tag: st.tag, to, method: req.method(), action: b.action, id: b.id, section: b.section, key: b.key, keys: b.keys, rid: b.record && b.record.id, mo: b.record && b.record.measuredOn, w: b.record && b.record.weight, t: Date.now() });
     if (req.method() === 'POST') st.ct.push({ tag: st.tag, to, ct: (req.headers()['content-type'] || '') + '' });
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(respond(b)) });
   };
@@ -1017,7 +1017,7 @@ async function dialogOp(env, page, scr, op, { prep, go, effect, kept, steps = 1,
   const e2 = await effect();
   tn(scr, op, 'OK で先へ進む', e2 > e1);
   const dN = await dlgOpenN(page);
-  if (!(e2 === e1 + 1 && dN === 0)) console.log('    （落ちた時の中身: 先へ進んだ数 ' + (e2 - e1) + '・残った窓 ' + dN + '）');   // 時々だけ落ちる場面の原因を見るため（合否は変えない）
+  if (!(e2 === e1 + 1 && dN === 0)) console.log('    （落ちた時の中身: 先へ進んだ数 ' + (e2 - e1) + '・残った窓 ' + dN + '・送った体重の保存の番号・日付・体重・時刻 ' + JSON.stringify(env.st.req.filter((r) => r.to === 'wt' && r.action === 'saveRecord').slice(-4).map((r) => [String(r.rid || '').slice(-4), r.mo, r.w, r.t % 100000])) + '）');   // 時々だけ落ちる場面の原因を見るため（合否は変えない）
   tn(scr, op, '守りの時間の後に OK を2回押しても1回だけ（二重にならない・窓が残らない）', e2 === e1 + 1 && dN === 0);
   if (!(await prep('c'))) { tn(scr, op, '確かめの前の状態を作れる（窓の外の2回押しの場面）', false); return; }
   const e3 = await effect(), s0 = await shownN(page);
