@@ -88,8 +88,8 @@ t('closest の無い所（文字の部品など）を押しても落ちない', 
 
 console.log('\n— 3. メニューの定義と札の付け方 —');
 const defLine = INDEX.match(/"dueGo":\s*"([^"]*)"/g) || [];
-/* 2026-12-15 本人指示で接続設定の札（直し方の窓）を足した。決まった2つだけで、ほかのタイルに広げない */
-t('★定義の dueGo は設備・修繕の記録（equip-log.html?view=due）と接続設定（connection-settings.html?view=fix）の2つだけ', defLine.length === 2 && defLine.some((x) => /"equip-log\.html\?view=due"/.test(x)) && defLine.some((x) => /"connection-settings\.html\?view=fix"/.test(x)), defLine);
+/* 2026-12-15 本人指示で接続設定の札（直し方の窓）を足した。2026-12-17 本人指示で週間計画俯瞰の受入れ案内の札（全支援 週間俯瞰を開く）を足した。決まった3つだけで、ほかのタイルに広げない */
+t('★定義の dueGo は設備・修繕の記録（equip-log.html?view=due）と接続設定（connection-settings.html?view=fix）と週間計画俯瞰（support-overview.html）の3つだけ', defLine.length === 3 && defLine.some((x) => /"support-overview\.html"/.test(x)) && defLine.some((x) => /"equip-log\.html\?view=due"/.test(x)) && defLine.some((x) => /"connection-settings\.html\?view=fix"/.test(x)), defLine);
 t('dueGo は札（due）があり、形の合う時だけ data-due-go に付ける', /if \(typeof t\.due === 'string' && typeof t\.dueGo === 'string' && \/\^\[a-z0-9-\]\+\\\.html\(\\\?\[a-z0-9=&-\]\+\)\?\$\/\.test\(t\.dueGo\)\) a\.setAttribute\('data-due-go', t\.dueGo\);/.test(INDEX));
 const legalDef = INDEX.match(/"legalGo":\s*"([^"]*)"/g) || [];
 t('★定義の legalGo は受診連絡（hospital-visit.html?view=table）と担当者会議の記録（care-meeting.html?view=late・2026-12-12）の2つだけ', legalDef.length === 2 && legalDef.some((x) => /"hospital-visit\.html\?view=table"/.test(x)) && legalDef.some((x) => /"care-meeting\.html\?view=late"/.test(x)), legalDef);
