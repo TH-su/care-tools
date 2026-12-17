@@ -43,10 +43,11 @@ async function main() {
     const answers = [];
     const ctx = { SUDialog: { prompt: async () => answers.shift() }, WR_CANCEL_REASON_MAX: 200 };
     vm.createContext(ctx);
-    vm.runInContext(cutFrom(src, 'async function wrAskCancelReason_('), ctx);
+    vm.runInContext('var _wrSaveQuietUntil = 0; var WR_SAVE_QUIET_MS = 700;\n' + cutFrom(src, 'async function wrAskCancelReason_('), ctx);
     const ask = (...a) => { answers.length = 0; answers.push(...a); return ctx.wrAskCancelReason_('見本 の記録を取り消します。'); };
     t('1a 理由を入れれば前後の空白を外して返す', await ask('  別の方の体重を入れた  ') === '別の方の体重を入れた');
     t('1b キャンセルは null（取り消さない）', await ask(null) === null);
+    t('1b2 理由の窓を閉じた後は「記録を保存」を0.7秒受けない（キャンセルでも）', ctx._wrSaveQuietUntil > Date.now() + 500);
     t('1c 空なら聞き直し、次に入れた理由を返す', await ask('   ', '2回入れた') === '2回入れた');
     t('1d 3回とも空なら null（取り消さない）', await ask('', ' ', '') === null);
     t('1e 200字を超える理由は聞き直す', await ask('あ'.repeat(201), '短い理由') === '短い理由');
@@ -134,6 +135,14 @@ async function main() {
       t('3j ' + k + ' の先頭で止める', at > 0 && /wrLoginDeny\(\)/.test(src.slice(at, at + 300)));
     }
     t('3k 帯の文は「見るだけ」と言う', /id="wrNoLogin"[^>]*>この端末はログインしていません。見るだけになっています/.test(src));
+    {
+      /* 窓を閉じた直後の押下が「記録を保存」へ抜けない（2026-12-17）。窓の部品は閉じてすぐ窓を外すので close の知らせは届かない＝窓ごとに直接守りを掛ける */
+      const ask = src.slice(src.indexOf('async function wrAskCancelReason_('), src.indexOf('async function wrAskCancelReason_(') + 600);
+      t('3n 「記録を保存」は保存の途中と窓が閉じた直後は受けない', /if\(_wrSaveBusy \|\| Date\.now\(\) < _wrSaveQuietUntil\) return;/.test(src) && /finally\{ _wrSaveBusy = false; \}/.test(src));
+      t('3o 測り直しの確かめ・取消の理由の窓を閉じた後と保存の終わりに守りを掛ける', /await wrRecheckConfirm\(\[wrRecheckDesc\(info\)\]\); _wrSaveQuietUntil = Date\.now\(\) \+ WR_SAVE_QUIET_MS;/.test(src)
+        && /await SUDialog\.prompt\(msg, ''\);\n\s*_wrSaveQuietUntil = Date\.now\(\) \+ WR_SAVE_QUIET_MS;/.test(ask)
+        && /await alertChairChange_\(\[chairAsk\]\);\n\s*_wrSaveQuietUntil = Date\.now\(\) \+ WR_SAVE_QUIET_MS;/.test(src));
+    }
     t('3l 見るだけの時は書き込みのボタンを淡色にする（画面だけ）', /body\.wr-view-only :is\(#inSave,#inEditDelete,\[data-iex-del\]/.test(src));
   }
 
