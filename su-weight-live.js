@@ -29,6 +29,13 @@
  *     ★写し返しを GAS がしている時だけにする（接続先の無い端末は Google へ写し返せないため。端末が写し返す間は今までどおり接続先を求める）。
  *     接続先の無い端末（noGas）が書く時は、書く前にもう一度その印を見て、'server' でなければデータベースへも書かずに断る
  *     （記録は画面の未送信に残る）。確かめに使った全件の読み込みは、直後の1回の読み込みにだけ使い回す（15秒まで）。端末には何も書かない。
+ *   ・統合 0228（2026-12-17 本人指示）: 記録の取消（delRecord）に理由（reason）を添えて送る（データベースが取消の印＝だれが・いつ・理由を残す）。
+ *     人が取り消した記録を保存するとデータベースは 'canceled' で断る（生き返らせない）。その時は code:'canceled' を付けて返し、
+ *     画面は送り直さない（送り直しても同じため）。断りは本番の健康の失敗に数えない（決まった動き）。
+ *     取り消した記録の一覧・戻す・完全に消す（canceledList・restore・purge）は管理者（2段階認証）だけ。だれが使えるかはデータベースが決める。
+ *     写しの期間・スイッチが切・ログインしていない時は使えない（Google へは流さない）。返すのは職員向けの文だけ（例外は外へ出さない）。
+ *     完全に消すのは、取消が Google へ写った後だけ（データベースが notmirrored で断る）。
+ *     全件の読み込みは、取り消した記録と完全に消した記録の番号の一覧（canceled）も返す。画面はその番号の記録を手元から外す。
  * 読み込めなくても体重管理は今までどおり動く（画面は window.SUWeightLive が無ければ Google）。例外は外へ出さない
  * （ネットの失敗だけは、今までの Google の通信と同じく画面の失敗の扱いへ渡す）。
  */
@@ -52,7 +59,15 @@
     server: 'サーバーで保存できませんでした（記録はこの端末に残っています）。しばらくしてから自動で送り直します',
     mirror: 'Google へまだ送れていない記録があります（記録はこの端末に残っています）。順番が入れ替わらないよう、それを送れてから続きを送ります',
     full: 'Google へまだ送れていない記録が多すぎるため、いったん止めました（記録はこの端末に残っています）。通信を確かめてください',
-    nogas: 'この端末には Google の接続先が入っていないため、今は体重をサーバーへ送れません（記録はこの端末に残っています）。事務所に連絡してください'
+    nogas: 'この端末には Google の接続先が入っていないため、今は体重をサーバーへ送れません（記録はこの端末に残っています）。事務所に連絡してください',
+    canceled: 'この記録は取り消されているため、保存できませんでした。戻す時は管理者に頼んでください',
+    adminOnly: '管理者（2段階認証）でログインしている時だけ使えます',
+    notLive: '体重がまだ新しい保存先に切り替わっていないため、使えません',
+    notReady: 'サーバーの準備がまだのため、使えません。事務所に連絡してください',
+    notcanceled: 'この記録は取り消されていないため、消しませんでした',
+    notmirrored: '取り消したことがまだ Google の控えに写っていないため、消しませんでした。しばらく後にもう一度押してください（何度押しても消せない時は、Google への写し返しが止まっていないかを確かめてください）',
+    notfound: 'この記録が見つかりませんでした。一覧を開き直してください',
+    noLogin: 'ログインしていないため使えません。メニューの『ログイン』からログインしてください'
   };
   var LOGIN_CODES = { PGRST301: 1, PGRST302: 1, '401': 1 };
 
@@ -240,8 +255,11 @@
         if (!d.ok) { lastFrom = ''; return { error: String(d.error || '') || MSG.denied }; }
         lastFrom = 'supabase';
         if (mirrorLoad().length) mirrorBy().then(function (by) { if (by === 'server') mirrorDrop(); else drainMirror(); });
-        return { ok: true, ver: 2, residents: fillKeys(d.residents), records: fillKeys(d.records),
-                 thresholds: isObj(d.thresholds) ? d.thresholds : null };
+        var out = { ok: true, ver: 2, residents: fillKeys(d.residents), records: fillKeys(d.records),
+                    thresholds: isObj(d.thresholds) ? d.thresholds : null };
+        /* 取り消した記録の番号（統合 0228）。画面がこの番号の記録を手元から外す。無い・形の違う時は鍵を付けない（何も外さない） */
+        if (Array.isArray(d.canceled)) out.canceled = d.canceled.filter(function (x) { return typeof x === 'string' && x.length > 0 && x.length <= 80; });
+        return out;
       });
     });
   }
@@ -273,6 +291,7 @@
           }
           if (r.error) { healthOfDb(r); return { ok: false, error: errMsg(r) }; }
           var d = r.data || {};
+          if (!d.ok && d.error === 'canceled') return { ok: false, error: MSG.canceled, code: 'canceled' };
           if (!d.ok) { health({ code: /^[a-z_]{1,40}$/.test(String(d.error || '')) ? String(d.error) : '' }); return { ok: false, error: MSG[d.error] || String(d.error || '') || MSG.denied }; }
           return mirrorBy().then(function (by) {
             // GAS が写し返している時は積まない（残りも外す）。それ以外は今までどおり積んで送る
@@ -334,7 +353,40 @@
     });
   } catch (e) { /* 何もしない */ }
 
+  /* 取り消した記録（統合 0228）: 管理者だけの3つの口。答えは {ok:true, …} か {ok:false, error:職員向けの文} */
+  function adminCall(name, args) {
+    try {
+      if (!hasSession()) return Promise.resolve({ ok: false, error: MSG.noLogin });
+      return ensureFlags().then(function () {
+        if (!switchOn()) return { data: { ok: false, error: 'shadow' } };   // スイッチが切の間は新しい保存先へ書かない
+        return rpc(name, args || {});
+      }).then(function (r) {
+        var code = errCode(r);
+        if (NO_FUNC[code]) return { ok: false, error: MSG.notReady };
+        if (r.error) return { ok: false, error: code === '42501' ? MSG.adminOnly : errMsg(r) };
+        var d = r.data;
+        if (!isObj(d)) return { ok: false, error: MSG.server };
+        if (d.ok) return d;
+        if (d.error === 'shadow') return { ok: false, error: MSG.notLive };
+        return { ok: false, error: MSG[d.error] || MSG.server };
+      }, function (e) { return { ok: false, error: (e && e.message === MSG.timeout) ? MSG.timeout : MSG.server }; });
+    } catch (e) { return Promise.resolve({ ok: false, error: MSG.server }); }
+  }
+  function canceledList() {
+    return adminCall('weight_canceled_list').then(function (d) {
+      if (!d.ok) return d;
+      var rows = Array.isArray(d.rows) ? d.rows.filter(function (x) { return isObj(x) && typeof x.id === 'string' && isObj(x.data); }) : [];
+      return { ok: true, rows: rows };
+    });
+  }
+  function idOk(id) { return typeof id === 'string' && id.length > 0 && id.length <= 80; }
+  function restore(id) { return idOk(id) ? adminCall('weight_restore', { p_id: id }) : Promise.resolve({ ok: false, error: MSG.notfound }); }
+  function purge(id) { return idOk(id) ? adminCall('weight_purge', { p_id: id }) : Promise.resolve({ ok: false, error: MSG.notfound }); }
+
   window.SUWeightLive = {
+    canceledList: canceledList,
+    restore: restore,
+    purge: purge,
     getAll: getAll,
     post: post,
     liveReady: liveReady,

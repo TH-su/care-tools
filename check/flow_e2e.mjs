@@ -127,7 +127,7 @@ async function makeEnv({ device = 'office', kvSeed, extraStorage = {}, seedOnce 
   await context.addInitScript(({ s, once }) => {
     try {
       if (once && localStorage.getItem('__flow_seeded') === '1') return;
-      for (const [k, v] of Object.entries(s)) localStorage.setItem(k, v);
+      for (const [k, v] of Object.entries(s)) { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); }   // null＝その鍵を置かない（ログインしていない端末など）
       localStorage.setItem('__flow_seeded', '1');
     } catch (e) { /* 端末の控えが使えない時は何もしない */ }
   }, { s: { ...F.storage(device), su_backend_flags: JSON.stringify(flags), tp_cfg: JSON.stringify({ url: TP_URL, token: 'check-flow' }), msk_cfg: JSON.stringify({ url: MSK_URL, token: 'check-flow' }), ...extraStorage }, once: seedOnce });
@@ -138,7 +138,7 @@ async function makeEnv({ device = 'office', kvSeed, extraStorage = {}, seedOnce 
   const gas = (to, respond) => (route) => {
     const req = route.request();
     const b = gasBody(req);
-    st.req.push({ tag: st.tag, to, method: req.method(), action: b.action, id: b.id, section: b.section, key: b.key, keys: b.keys });
+    st.req.push({ tag: st.tag, to, method: req.method(), action: b.action, id: b.id, section: b.section, key: b.key, keys: b.keys, rid: b.record && b.record.id, mo: b.record && b.record.measuredOn, w: b.record && b.record.weight, t: Date.now() });
     if (req.method() === 'POST') st.ct.push({ tag: st.tag, to, ct: (req.headers()['content-type'] || '') + '' });
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(respond(b)) });
   };
@@ -979,7 +979,8 @@ async function pressAt(page, sel, times = 1) {
    prep(場面) … 確かめが出る状態（直した・開いた）を作る。true で用意できた
    go(times) … 操作のボタンを押す／effect() … 先へ進んだ回数（送った保存の数など）／kept() … キャンセルの後に画面の状態が残っているか
    steps … 先へ進むまでに続けて出る確かめの数 */
-async function dialogOp(env, page, scr, op, { prep, go, effect, kept, steps = 1, settle = 900 }) {
+/* beforeOk: OK を押す前に窓へ入れる処理（理由を必ず入れる入力の窓用・既定は何もしない） */
+async function dialogOp(env, page, scr, op, { prep, go, effect, kept, steps = 1, settle = 900, beforeOk = async () => {} }) {
   const native0 = env.st.dialogs.length, err0 = env.st.errors.length;
   for (let at = 1; at <= steps; at++) {
     const ready = await prep('a' + at);
@@ -1004,6 +1005,7 @@ async function dialogOp(env, page, scr, op, { prep, go, effect, kept, steps = 1,
   await go(1);
   for (let k = 1; k <= steps; k++) {
     if (!(await waitDlg(page))) { tn(scr, op, 'OK の場面で' + k + 'つ目の窓が出る', false); return; }
+    await beforeOk();
     await pressDlg(page, 'ok', 2);
     if (k < steps) {
       await sleep(300);
@@ -1014,7 +1016,9 @@ async function dialogOp(env, page, scr, op, { prep, go, effect, kept, steps = 1,
   await sleep(settle);
   const e2 = await effect();
   tn(scr, op, 'OK で先へ進む', e2 > e1);
-  tn(scr, op, '守りの時間の後に OK を2回押しても1回だけ（二重にならない・窓が残らない）', e2 === e1 + 1 && (await dlgOpenN(page)) === 0);
+  const dN = await dlgOpenN(page);
+  if (!(e2 === e1 + 1 && dN === 0)) console.log('    （落ちた時の中身: 先へ進んだ数 ' + (e2 - e1) + '・残った窓 ' + dN + '・送った体重の保存の番号・日付・体重・時刻 ' + JSON.stringify(env.st.req.filter((r) => r.to === 'wt' && r.action === 'saveRecord').slice(-4).map((r) => [String(r.rid || '').slice(-4), r.mo, r.w, r.t % 100000])) + '）');   // 時々だけ落ちる場面の原因を見るため（合否は変えない）
+  tn(scr, op, '守りの時間の後に OK を2回押しても1回だけ（二重にならない・窓が残らない）', e2 === e1 + 1 && dN === 0);
   if (!(await prep('c'))) { tn(scr, op, '確かめの前の状態を作れる（窓の外の2回押しの場面）', false); return; }
   const e3 = await effect(), s0 = await shownN(page);
   await ev(page, () => { window.__sudPoke = true; window.__sudPoked = false; });
@@ -1028,6 +1032,7 @@ async function dialogOp(env, page, scr, op, { prep, go, effect, kept, steps = 1,
     shownC && (await dlgOpenN(page)) === 1 && (await shownN(page)) === s0 + 1 && (await effect()) === e3);
   for (let k = 1; k <= steps; k++) {
     if (k > 1 && !(await waitDlg(page))) { tn(scr, op, '窓の外の2回押しの場面で' + k + 'つ目の窓が出る', false); return; }
+    await beforeOk();
     await pressDlg(page, 'ok');
   }
   await waitFor(async () => (await effect()) > e3, 8000);
@@ -1142,6 +1147,7 @@ async function flow8weight() {
     await waitFor(() => reqOf(env, tag).some((r) => r.to === 'wt' && r.action === 'getAll') && page.evaluate(() => !document.body.classList.contains('wr-sync-busy')));
     await page.click('.tnav button[data-go="input"]', { timeout: 8000 });
     let k = 0;
+    const sv0 = cnt('saveRecord');
     await dialogOp(env, page, SCR, '記録の削除', {
       prep: async (sc) => {
         k = sc === 'c' ? 1 : 0;   // キャンセルと OK の場面は1件目、窓の外の2回押しの場面は2件目
@@ -1151,10 +1157,28 @@ async function flow8weight() {
       go: (times) => pressAt(page, `[data-iex-del="${old[k].id}"]`, times),
       effect: async () => cnt('delRecord'),
       kept: async () => !!(await ev(page, (id) => !!document.querySelector(`[data-iex-del="${id}"]`), old[k].id)),
+      /* 取消は理由を必ず入れる（2026-12-17 本人指示）。OK の前に架空の理由を入れる */
+      beforeOk: async () => { await page.fill('dialog.sud-dlg[open] input', '試験の取消').catch(() => {}); },
     });
     /* 消えた記録を数える（場面ごとに1件ずつ・キャンセルの場面では消さない） */
     const gone = old.filter((r) => !env.st.wt.records.some((x) => x.id === r.id)).length;
     tn(SCR, '記録の削除', 'サーバーから消えた記録は OK を押した2回分だけ', gone === 2);
+    /* 取消の窓の OK を2回押しても、2回目が閉じた窓の下の「記録を保存」に抜けて体重を保存しない（2026-12-17） */
+    await sleep(1200);
+    tn(SCR, '記録の削除', '取消の窓で OK を2回押しても、体重の保存を送らない（閉じた窓の下のボタンに抜けない）', cnt('saveRecord') === sv0, cnt('saveRecord') - sv0);
+    /* 理由を空のまま OK: 取り消さず聞き直し、キャンセルで閉じる（残った3件目で確かめる） */
+    {
+      const id = old[2].id, d0 = cnt('delRecord');
+      const ready = !!(await page.waitForSelector(`[data-iex-del="${id}"]`, { timeout: 10000 }).catch(() => null));
+      if (ready) await pressAt(page, `[data-iex-del="${id}"]`, 1);
+      let again = ready && (await waitDlg(page));
+      if (again) { await pressDlg(page, 'ok'); again = await waitDlg(page); }
+      const asked = again && (await dlgOpenN(page)) === 1 && cnt('delRecord') === d0;
+      if (again) await pressDlg(page, 'cancel');
+      await sleep(900);
+      tn(SCR, '記録の削除', '理由が空のまま OK では取り消さず聞き直し、キャンセルで何も送らない',
+        asked && cnt('delRecord') === d0 && (await dlgOpenN(page)) === 0 && env.st.wt.records.some((x) => x.id === id));
+    }
 
     /* 記録の保存: 前回 50.0kg の方に 60.0kg を入れて「記録を保存」→「測り直しても同じ値でしたか？」 */
     let d = 0;
@@ -1172,6 +1196,60 @@ async function flow8weight() {
       effect: async () => cnt('saveRecord'),
       kept: async () => !!(await ev(page, () => document.getElementById('inWeight').value === '60')),
     });
+    /* 確かめの窓の OK のすぐ後に、閉じた窓の下の「記録を保存」を押しても、戻った入力欄（今日の日付＋直前の体重）を確かめなしで保存しない（2026-12-17） */
+    {
+      const day = ymdJst(-(d++));
+      await page.fill('#inMonth', day.slice(0, 7));
+      await page.fill('#inDate', day);
+      await page.fill('#inWeight', '40');
+      const s0 = cnt('saveRecord');
+      await pressAt(page, '#inSave');
+      const shown = await waitDlg(page);
+      await sleep(900);   // 窓の守りの時間の後に OK を押す
+      await pressDlg(page, 'ok');
+      await pressAt(page, '#inSave');   // 窓が閉じた直後に保存のボタンを押す
+      await waitFor(async () => cnt('saveRecord') > s0, 8000);
+      await sleep(1200);
+      tn(SCR, '記録の保存（測り直しの確かめ）', '窓の OK のすぐ後に「記録を保存」を押しても、保存は確かめた1件だけ（戻った入力欄を確かめなしで保存しない）',
+        !!shown && cnt('saveRecord') === s0 + 1 && (await dlgOpenN(page)) === 0);
+    }
+    await page.close();
+  } finally {
+    endChecksQuiet(env, SCR);
+    await env.context.close();
+  }
+}
+
+/* 体重管理: ログインしていない端末は見るだけ（2026-12-17 本人指示）。保存・取消を押しても窓を出さず、何も送らず、記録も変えない */
+async function flow8weightNoLogin() {
+  const SCR = '体重管理';
+  const day = ymdJst(-70);
+  const old = [{ id: 'flow8n-r1', residentId: 'w1', yearMonth: day.slice(0, 7), measuredOn: day, weight: 50, mode: 'normal' }];
+  const seed = { residents: wtSeed().residents, records: old };
+  const env = await makeEnv({ wtSeed: seed, sudCount: true,
+    extraStorage: { wtmgr_v1: JSON.stringify(seed), wtmgr_api_url: WT_URL, wtmgr_api_token: 'check-flow', 'sb-jhbernqawjrzqwrmqrih-auth-token': null } });
+  const tag = 'weight-record.html';
+  const writes = () => reqOf(env, tag).filter((r) => r.to === 'wt' && /^(save|del)/.test(r.action || '')).length;
+  const op = 'ログインしていない端末';
+  try {
+    const page = await open(env, 'weight-record.html?masterId=' + ME.id);
+    await waitFor(() => reqOf(env, tag).some((r) => r.to === 'wt' && r.action === 'getAll') && page.evaluate(() => !document.body.classList.contains('wr-sync-busy')));
+    const band = await ev(page, () => { const b = document.getElementById('wrNoLogin'); return !!b && !b.hidden && document.body.classList.contains('wr-view-only'); });
+    tn(SCR, op, '「見るだけ」の帯を出し、書き込みのボタンを淡色にする', band);
+    await page.click('.tnav button[data-go="input"]', { timeout: 8000 });
+    const w0 = writes(), n0 = await ev(page, () => JSON.parse(localStorage.getItem('wtmgr_v1') || '{}').records.length);
+    await page.fill('#inWeight', '55').catch(() => {});
+    await pressAt(page, '#inSave', 1);
+    await sleep(900);
+    tn(SCR, op, '「記録を保存」を押しても送らず、記録を増やさない', writes() === w0 && (await dlgOpenN(page)) === 0
+      && (await ev(page, () => JSON.parse(localStorage.getItem('wtmgr_v1') || '{}').records.length)) === n0);
+    const hasDel = !!(await page.waitForSelector('[data-iex-del="flow8n-r1"]', { timeout: 10000 }).catch(() => null));
+    if (hasDel) await pressAt(page, '[data-iex-del="flow8n-r1"]', 1);
+    await sleep(900);
+    tn(SCR, op, '「取消」を押しても理由の窓を出さず、送らず、記録を残す', hasDel && writes() === w0 && (await dlgOpenN(page)) === 0
+      && !!(await ev(page, () => !!document.querySelector('[data-iex-del="flow8n-r1"]'))) && env.st.wt.records.some((x) => x.id === 'flow8n-r1'));
+    tn(SCR, op, '止めた理由（見るだけ）を知らせる（帯でなく押した時の知らせ）', /見るだけ/.test((await ev(page, () => (document.getElementById('toast') || {}).textContent || '')) || ''));
+    tn(SCR, op, '画面のエラーなし・ブラウザの窓なし', env.st.errors.length === 0 && env.st.dialogs.length === 0);
     await page.close();
   } finally {
     endChecksQuiet(env, SCR);
@@ -1358,7 +1436,7 @@ async function flow8training() {
 async function flow8() {
   console.log('\n— (8) 画面の中の窓: OK で先へ進み、キャンセルで何も変わらず、素早い二度押しで二重にならない —');
   /* 1つの画面で道具が止まっても、ほかの画面は続けて通す（落ちた時は画面の名前だけを出す） */
-  for (const [scr, fn] of [['入居者マスタ', flow8master], ['体重管理', flow8weight], ['職員マスタ', flow8staff], ['家族構成図', flow8geno], ['写しの見比べ', flow8shadow], ['計画書', flow8training]]) {
+  for (const [scr, fn] of [['入居者マスタ', flow8master], ['体重管理', flow8weight], ['体重管理', flow8weightNoLogin], ['職員マスタ', flow8staff], ['家族構成図', flow8geno], ['写しの見比べ', flow8shadow], ['計画書', flow8training]]) {
     try { await fn(); } catch (e) { tn(scr, '全体', '試験の道具が途中で止まらない', false); }
   }
 }
