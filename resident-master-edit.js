@@ -197,6 +197,8 @@ function openEdit(rec){
     fld('medicalInsurance','医療保険種別',r.medicalInsurance,'select',['','後期高齢者','国保','社保','その他'])+
     fld('disabilityCert','障害者手帳（種別・等級）',r.disabilityCert)+
     fld('guardianship','成年後見（類型・後見人）',r.guardianship)+
+    /* 重要事項の説明の日（2026-12-17 本人指示・位置は仮置き）。記録の完成度で数える。欄を描いている時は必ず送る（空にする時は ''） */
+    fld('disclosureDate','重要事項の説明の日',r.disclosureDate,'date')+
   '</div></div></div>';
 
   // 介護度の変更履歴（時系列・後編集可）

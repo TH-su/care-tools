@@ -287,6 +287,20 @@ const leaks = (lines) => lines.filter(l => SECRET_WORDS.some(w => l.includes(w))
     t('書いていなければ何も言わない', !hasSb(none));
   }
 
+  console.log('— H. 入居者マスタの記録の完成度の項目 recordComplete（2026-12-17 本人指示・読み方は rec-complete-calc.js の checkSection と同じ） —');
+  {
+    const withRc = (v) => { const p = good(); p.recordComplete = v; return check(JSON.stringify(p), SAMPLE_SRC); };
+    const hasRc = (r) => r.errors.some((e) => /recordComplete/.test(e));
+    const ok1 = withRc({ items: ['cert', 'meds', 'disclosure'], extra: [{ field: 'bloodType', label: '血液型' }] });
+    t('正しい塊では止めない', !hasRc(ok1), ok1.errors);
+    t('items だけ・extra だけでも止めない', !hasRc(withRc({ items: [] })) && !hasRc(withRc({ extra: [] })));
+    const bad = withRc({ items: ['cert', 'spaceship', 'cert'], extra: [{ field: 'name', label: '試験の丘の欄' }, { field: 'phone', label: '' }] });
+    t('知らない項目・重なり・使えない欄・名前の無い欄は止める・場所を出す', hasRc(bad) && ['items[1]', 'items[2]', 'extra[0].field', 'extra[1].label'].every((w) => bad.errors.some((e) => e.includes('recordComplete.' + w))), bad.errors);
+    t('崩れの知らせに名前（値）を出さない', !bad.errors.some((e) => e.includes('試験の丘') || e.includes('spaceship')), bad.errors);
+    t('塊でない・null・一覧でない items も止める', hasRc(withRc('x')) && hasRc(withRc(null)) && hasRc(withRc({ items: 'cert' })));
+    t('書いていなければ何も言わない', !hasRc(check(JSON.stringify(good()), SAMPLE_SRC)));
+  }
+
   console.log('— E. 公開の手順も同じ道具を呼ぶ —');
   const Y = read('.github/workflows/pages.yml');
   t('pages.yml は facility-secret-check.mjs を --github で呼び、別の判定を持たない', /node check\/facility-secret-check\.mjs --github facility-profile\.json/.test(Y) && !/json\.load\(open\('facility-profile\.json'/.test(Y));

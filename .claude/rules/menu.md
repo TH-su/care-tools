@@ -14,6 +14,7 @@ paths:
   - "su-perf.js"
   - "su-patch-due-badge.js"
   - "su-tile-badge.js"
+  - "su-rc-badge.js"
   - "patch-due-calc.js"
   - "check/patch_marks_e2e.mjs"
   - "training-plan*"
