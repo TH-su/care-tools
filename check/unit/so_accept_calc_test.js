@@ -232,7 +232,7 @@ function occ(weeks, s, e) { return weeks.map((w) => ({ w, s, e })); }
 // 7 画面の配線
 {
   const sup = ovView(ROOT, 'support'), vis = ovView(ROOT, 'visit'), cmp = ovView(ROOT, 'compare');
-  t('7a ボタンと紙の置き場は全支援の盤面だけ', /id="btnPrintAccept"[^>]*>受入れ案内を印刷</.test(sup) && sup.indexOf('id="soAccept"') >= 0 && vis.indexOf('btnPrintAccept') < 0 && cmp.indexOf('btnPrintAccept') < 0 && vis.indexOf('id="soAccept"') < 0);
+  t('7a ボタンと紙の置き場は全支援の盤面だけ', /id="btnPrintAccept"[^>]*>受入れ案内を印刷</.test(sup) && sup.indexOf('id="soAccept"') >= 0 && vis.indexOf('id="btnPrintAccept"') < 0 && cmp.indexOf('id="btnPrintAccept"') < 0 && vis.indexOf('id="soAccept"') < 0);
   t('7b 紙は A4 縦の名前付きの頁で、印 data-so-print="accept" の時だけ', /@page soAccept \{ size: A4 portrait;/.test(SO) && /:root\[data-so-print="accept"\] body \{ page: soAccept; \}/.test(SO) && /\.so-accept \{ display: none; \}/.test(SO));
   t('7c 受入れ案内を刷る時はほかの部品を全部隠す', /:root\[data-so-print="accept"\] body > \*:not\(\.so-accept\) \{ display: none !important; \}/.test(SO));
   t('7d いつもの印刷（A3 縦）と4週の紙（A3 横）は今のまま', /@page \{ size: A3 portrait; margin: 8mm; \}/.test(SO) && /@page soMonth \{ size: A3 landscape; margin: 8mm; \}/.test(SO));
@@ -254,6 +254,8 @@ function occ(weeks, s, e) { return weeks.map((w) => ({ w, s, e })); }
   t('7j 使い方の全支援俯瞰の節に案内の説明', sec.indexOf('受入れ案内を印刷') >= 0 && sec.indexOf('受入れ相談がしやすい時間帯のご案内') >= 0);
   const GI = fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8');
   t("7k 公開の許可の行", /^!\/so-accept-calc\.js$/m.test(GI));
+  const OC = fs.readFileSync(path.join(ROOT, 'overview-compare.js'), 'utf8');
+  t('7p 左右比較の枠の中の全支援の盤面では受入れ案内の印刷も閉じる', /getElementById\('btnPrintAccept'\); if \(pa\) pa\.style\.display = 'none';/.test(OC));
 }
 
 console.log('ok ' + ok + ' / ng ' + ng);

@@ -116,7 +116,7 @@ const FAC = {
   t('4g2 集計中・最新の集計に失敗した後・盤面が空の時・今日でない集計では刷らない', !!pm && /if \(busy\) \{ toast\(/.test(pm) && /if \(lastFetchFailed \|\| soMonthStale_\(\) \|\| \$\('boardEmpty'\)\.classList\.contains\('on'\)\) \{ toast\(/.test(pm)
     && SO.indexOf('RAW.day = todayKey();') > 0 && /RAW\.day !== todayKey\(\)/.test(cut(SO, 'function soMonthStale_(') || ''));
   t('4g4 印刷の見た目を一度見た後の false だけで外す・時間の保険は重ねない', !!pm && /if \(e\.matches\) \{ seen = true; return; \} if \(!seen\) return;/.test(pm) && pm.indexOf('clearTimeout(soMonthTimer_);') >= 0);
-  t('4g5 左右比較の部品の版を上げた（中身を変えたため）', (SO.match(/overview-compare\.js\?v=2026-12-09/g) || []).length === 2);
+  t('4g5 左右比較の部品の版を上げた（中身を変えたため）', (SO.match(/overview-compare\.js\?v=2026-12-17/g) || []).length === 2);
   t('4g3 afterprint が来ない端末の保険（印刷の見た目を抜けた時・時間・ページを離れる時）', !!pm && pm.indexOf("matchMedia('print')") >= 0 && /setTimeout\(soMonthClear_, \d+\)/.test(pm) && SO.indexOf("window.addEventListener('pagehide', soMonthClear_);") >= 0);
   t('4i いつもの紙の表題は変えない（事業所ごとの枠の数を足さない）', SO.indexOf("$('printTitleTx').textContent = '全支援 週間俯瞰（' + viewLabel + '・月〜日・複数週の標準パターン）';") >= 0 && (SO.match(/\$\('printTitleTx'\)\.textContent =/g) || []).length === 1);
   t('4h 施設情報を待ってから刷る（facGate）', !!pm && pm.indexOf('SUPrint.facGate(go') >= 0);
