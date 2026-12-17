@@ -727,5 +727,19 @@ console.log('\n— 人ごとの休憩（本人の希望で長く取る人・2026
   t('変形なしでも印の日は全部時間外', dayOf(v0, 'sT01', YM + '-25').legalOverMin === 480);
 }
 
+{ /* 早出の日の時間の区分（2026-12-17 本人指示の freee との突き合わせで判明）: 1日8時間を超えた分は予定の外の時間から先に時間外にする */
+  const d = YM + '-20';
+  const em = month(sched({ 20: '9-18' }).rows, [P('sT01', 'in', d, '8:00'), P('sT01', 'out', d, '18:00')], [{ staff_id: 'sT01', work_date: d, early_from: new Date(Date.parse(d + 'T08:00:00+09:00')).toISOString() }]);
+  const es = sumOf(em, 'sT01'), ed = dayOf(em, 'sT01', d);
+  t('1時間の早出は時間外60分だけで、法定内残業に重ねない（所定内は480分のまま）', ed.workMin === 540 && es.legalOverMin === 60 && es.legalInOverMin === 0 && es.schedInMin === 480 && es.schedInMin + es.legalInOverMin + es.legalOverMin + es.holidayMin === es.workMin, [ed.workMin, es.schedInMin, es.legalInOverMin, es.legalOverMin]);
+  /* 残業の終わりの時刻を決めた日は、全部認めた印があっても、打刻がその時刻を過ぎていても、その時刻で切る（2026-12-17 本人指示） */
+  const until = new Date(Date.parse(d + 'T19:00:00+09:00')).toISOString();
+  const om = month(sched({ 20: '9-18' }).rows, [P('sT01', 'in', d, '9:00'), P('sT01', 'out', d, '20:00')], [{ staff_id: 'sT01', work_date: d, overtime_ok: true, ot_until: until }]);
+  const ob = dayOf(om, 'sT01', d).blocks[0];
+  t('残業の終わりの時刻（19:00）を決めた日は、全部認めた印があっても 19:00 で切る（残業60分）', C.jstHM(ob.countEnd) === '19:00' && ob.overtimeMin === 60, [C.jstHM(ob.countEnd), ob.overtimeMin]);
+  const oa = month(sched({ 20: '9-18' }).rows, [P('sT01', 'in', d, '9:00'), P('sT01', 'out', d, '20:00')], [{ staff_id: 'sT01', work_date: d, overtime_ok: true }]);
+  t('時刻を決めずに全部認めた日は今までどおり打刻どおり（残業120分）', C.jstHM(dayOf(oa, 'sT01', d).blocks[0].countEnd) === '20:00' && dayOf(oa, 'sT01', d).blocks[0].overtimeMin === 120);
+}
+
 console.log(`\n${pass} 件合格 / ${fail} 件不合格`);
 process.exit(fail ? 1 : 0);
