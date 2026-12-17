@@ -3634,7 +3634,7 @@
    * 月の読み込みのたびに読む口 kintai_sched_hist_get を読み、読み込みの回ごとにまとめてメモリに置く（端末に残さない）。
    * 同じ月分を読んでいる間に読み込みが来たら、二重に出さず、答えが来た後にもう一度だけ読む。月分を変えた後に届いた答えは捨てる。
    * 関数がまだ無い（流す前）・断られた・通信の失敗の時は何も出さない（関数が無い時はこの画面では二度と聞かない・
-   * 知らせ（note）を出すのは思いがけない失敗の時だけ）。帯はサーバーの見た印（seen_id）より新しい記録を数える */
+   * 知らせ（note）を出すのは思いがけない失敗の時だけ）。帯はサーバーのその月分の見た印（seen_id）より新しい記録を数える */
   function loadShh() {
     if (!SHH || shhNoDb || !ym) return;
     if (shhBusy === ym) { shhAgain = true; return; }
@@ -3693,7 +3693,7 @@
     return h + '</div>';
   }
   /* 帯の「変わった予定を見る」: 締めと出力へ移ってカードを見せ、見た印を進めて帯を消す（設定の保存していない変更で移らなかった時は何もしない）。
-     見た印はサーバーへ送る（kintai_sched_hist_seen_put・戻さない）。送れなかった時は画面は止めず、次に読み直した時に帯が戻る */
+     見た印は開いている月分の印としてサーバーへ送る（kintai_sched_hist_seen_put・月分ごと・戻さない＝ほかの月分のまだ見ていない変わりは消さない）。送れなかった時は画面は止めず、次に読み直した時に帯が戻る */
   function shhGo() {
     setTab('close');
     if (tab !== 'close') return;
@@ -3702,7 +3702,7 @@
       if (st.tagSeen == null) st.tagSeen = st.seen;
       st.seen = mx;
       paint();
-      rpc('kintai_sched_hist_seen_put', { p_id: mx })['catch'](function (e) {
+      rpc('kintai_sched_hist_seen_put', { p_ym: st.ym, p_id: mx })['catch'](function (e) {
         if (!noDb(e) && !isNetErr(e) && !isDenied(e)) note('変わった予定の見た印', e);
       });
     }

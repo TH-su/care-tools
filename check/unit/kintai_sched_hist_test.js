@@ -147,8 +147,8 @@ t('preload にも同じ版がある', HTML.indexOf('<link rel="preload" as="scri
 t('公開の許可（.gitignore の !/kintai-sched-hist.js）', /^!\/kintai-sched-hist\.js$/m.test(fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8')));
 t('kintai.js は読む口 kintai_sched_hist_get を呼び、部品 window.KintaiSchedHist を使う', JS.indexOf("rpc('kintai_sched_hist_get'") > 0 && JS.indexOf('window.KintaiSchedHist') > 0);
 t('kintai.js は関数が無い時（noDb）に知らせ（note）を出さない', /if \(noDb\(e\)\) \{ shhNoDb = true;/.test(JS));
-t('kintai.js は見た印をサーバーへ送り（kintai_sched_hist_seen_put）、端末の時計で比べない（shhSince・countSince を使わない）',
-  JS.indexOf("rpc('kintai_sched_hist_seen_put'") > 0 && JS.indexOf('shhSince') < 0 && JS.indexOf('countSince') < 0);
+t('kintai.js は開いている月分の見た印をサーバーへ送り（kintai_sched_hist_seen_put の p_ym）、端末の時計で比べない（shhSince・countSince を使わない）',
+  JS.indexOf("rpc('kintai_sched_hist_seen_put', { p_ym: st.ym, p_id: mx })") > 0 && JS.indexOf('shhSince') < 0 && JS.indexOf('countSince') < 0);
 t('kintai.js は月の読み込みのたびに読む（loadShh() を条件なしで呼ぶ）', /\n      loadShh\(\);/.test(JS));
 t('帯とカードは紙に出さない（no-print）', /<div class="band warn no-print" role="status">シフトを読み込み直したところ、/.test(JS) && /<div class="cd no-print" id="g-shist">/.test(JS));
 t('帯の文とボタン', JS.indexOf('件の予定が変わりました。') > 0 && JS.indexOf('>変わった予定を見る</button>') > 0);

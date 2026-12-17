@@ -2,7 +2,8 @@
  *   node check/kintai_sched_hist_e2e.mjs（check/ で npm install 済みか NODE_PATH に playwright。run-all には入れない）
  * 偽のデータベース（check/fixtures/kintai.mjs ＋ 読む口 kintai_sched_hist_get・見た印の口 kintai_sched_hist_seen_put の偽物）で本物の Chromium を開き、
  *   1. 見た印（seen_id）より新しい記録を数えて帯を出す（初めての取り込みの回は数えない・自動の反映の回は数える・シフトを読めなかった回も同じ）
- *   2. ［変わった予定を見る］で「締めと出力」のカードへ移り、見た印を送って帯を消す（「新」の札は読み直すまで残る・読み直すと見た印がサーバーから戻る）
+ *   2. ［変わった予定を見る］で「締めと出力」のカードへ移り、開いている月分の見た印を送って帯を消す（「新」の札は読み直すまで残る・読み直すと見た印がサーバーから戻る）。
+ *      見た印は月分ごと（1月分で見ても、id の小さい2月分の変わりは2月分で帯に出る）
  *   3. カード: 回ごと・新しい順・直しの履歴の前・短くなった日のメモ・有休で埋めた日のメモ・初めての取り込みは閉じた details・記号の < > は文字のまま・紙に出ない・幅390 で横はみ出し 0
  *   4. 月の途中で職員を足した回（前の記録がある）はまとめずに帯に数える
  *   5. 同じ月分の読み直し（読み直す）でも読み直し、読んでいる間の読み直しで二重に出さない・入力の欄に触れている間は描き直さない
@@ -37,6 +38,10 @@ function histRows() {
   rows.push({ id: 110, at: NEW, by: 'auto', staff_id: 'sK02', work_date: '2026-01-20', before: [W('2026-01-20', '09:00', '18:00', 60, '日')], after: [W('2026-01-20', '09:00', '18:00', 60, '遅')] });
   return rows.reverse();
 }
+/* 2月分の記録: id は1月分の最大（110）より小さい自動の反映の1件（見た印が月分ごとでないと隠れる） */
+function febRows() {
+  return [{ id: 50, at: NEW, by: 'auto', staff_id: 'sK01', work_date: '2026-02-05', before: [W('2026-02-05', '07:00', '16:00', 60)], after: [W('2026-02-05', '07:00', '16:00', 60, '日')] }];
+}
 /* 月の途中で職員を足した回: 前の記録（1件）の後に、新しい職員の22日分が全部「予定なし→あり」 */
 function midAddRows() {
   const rows = [{ id: 1, at: OLD, by: 'auto', staff_id: 'sK01', work_date: day(1), before: [], after: [W(day(1), '07:00', '16:00', 60)] }];
@@ -57,7 +62,7 @@ async function open(browser, base, o) {
     } });
   }, YM);
   for (const r of FX.routes) await ctx.route(r.match, r.handle);
-  const st = { get: 0, put: [], inflight: 0, maxInflight: 0, seen: o.seen || 0 };
+  const st = { get: 0, put: [], putYm: [], inflight: 0, maxInflight: 0, seen: { '2026-01': o.seen || 0 } };   /* 見た印は月分ごと */
   const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
   const json = (route, v, s) => route.fulfill({ status: s || 200, contentType: 'application/json', headers: cors, body: JSON.stringify(v) });
   await ctx.route('**/rest/v1/rpc/kintai_sched_hist_get', async (route) => {
@@ -68,17 +73,19 @@ async function open(browser, base, o) {
       if (o.mode === 'nodb') return await json(route, { code: 'PGRST202', message: 'not found', details: null, hint: null }, 404);
       if (o.mode === 'denied') return await json(route, { code: '42501', message: '勤怠の管理を許された事務所・管理者だけが使えます', details: null, hint: null }, 403);
       if (o.mode === 'bad') return await json(route, { ok: true, rows: [null, 1, { staff_id: 'sK01', work_date: 'x' }, { id: 'zz', staff_id: 'sK01', work_date: '2026-01-05', at: NEW, before: 'zz', after: [{ kind: 'zzz' }] }], more: 'x', seen_id: 'x' });
-      const rows = o.mode === 'midadd' ? midAddRows() : o.mode === 'firstonly' ? histRows().filter((r) => r.id < 100) : histRows();
-      return await json(route, { ok: true, rows, more: false, seen_id: st.seen });
+      let q = {}; try { q = JSON.parse(route.request().postData() || '{}'); } catch (e) { q = {}; }
+      const rows = q.p_ym === '2026-02' ? febRows() : q.p_ym !== YM ? [] : o.mode === 'midadd' ? midAddRows() : o.mode === 'firstonly' ? histRows().filter((r) => r.id < 100) : histRows();
+      return await json(route, { ok: true, rows, more: false, seen_id: st.seen[q.p_ym] || 0 });
     } finally { st.inflight--; }
   });
   await ctx.route('**/rest/v1/rpc/kintai_sched_hist_seen_put', (route) => {
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     let p = {}; try { p = JSON.parse(route.request().postData() || '{}'); } catch (e) { p = {}; }
-    st.put.push(p.p_id);
+    st.put.push(p.p_id); st.putYm.push(p.p_ym);
     if (o.putFail) return json(route, { code: 'XX000', message: 'boom', details: null, hint: null }, 500);
-    st.seen = Math.max(st.seen, Math.min(+p.p_id, 110));
-    return json(route, { ok: true, seen_id: st.seen });
+    const cap = p.p_ym === '2026-02' ? 50 : p.p_ym === YM ? 110 : 0;   /* その月分の期間の記録の最大の id で切り詰める */
+    st.seen[p.p_ym] = Math.max(st.seen[p.p_ym] || 0, Math.min(+p.p_id, cap));
+    return json(route, { ok: true, seen_id: st.seen[p.p_ym] });
   });
   const page = await ctx.newPage();
   await page.clock.setFixedTime(FIXED_TIME);
@@ -106,7 +113,7 @@ try {
     await page.waitForSelector('#g-shist');
     t('締めと出力へ移った', (await page.getAttribute('.tabs button[data-tab="close"]', 'aria-selected')) === 'true');
     await page.waitForTimeout(300);
-    t('見た印は、その時の最大の id（110）で1回だけ送る', st.put.length === 1 && st.put[0] === 110, st.put);
+    t('見た印は、開いている月分（2026-01）の最大の id（110）で1回だけ送る', st.put.length === 1 && st.put[0] === 110 && st.putYm[0] === YM, { put: st.put, ym: st.putYm });
     t('押した後は帯が消える', (await bandText(page)) === '');
     const card = await page.textContent('#g-shist');
     t('カード: 3つの回（新しい順・自動の反映が先頭）', (card.match(/の読み込み（/g) || []).length === 3 && card.indexOf('シフトの自動の反映・1 件') < card.indexOf('office@example.invalid'), card.slice(0, 300));
@@ -127,6 +134,13 @@ try {
     await waitGets(page, st, n0 + 1);
     t('同じ月分の読み直し（読み直す）でも読み直す', st.get === n0 + 1, st.get - n0);
     t('読み直すと見た印がサーバーから戻り、帯も「新」の札も出ない', (await bandText(page)) === '' && (await page.locator('#g-shist .tag', { hasText: '新' }).count()) === 0);
+    await page.click('#g-next');
+    for (let i = 0; i < 60 && !(await bandText(page)); i++) await page.waitForTimeout(100);
+    t('別の月分（2月分・id 50 は1月分の見た印 110 より小さい）の変わりは、2月分の帯に出る（見た印は月分ごと）', /1 件の予定が変わりました/.test(await bandText(page)), await bandText(page));
+    await page.click('[data-act="shh-go"]');
+    await page.waitForTimeout(300);
+    t('2月分で押すと、2月分の印（id 50）を送る', st.put.length === 2 && st.put[1] === 50 && st.putYm[1] === '2026-02', { put: st.put, ym: st.putYm });
+    t('1月分の印は2月分の操作で変わらない', st.seen[YM] === 110 && st.seen['2026-02'] === 50, st.seen);
     t('画面のエラー 0', errs.length === 0, errs);
     await ctx.close();
   }
