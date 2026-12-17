@@ -871,6 +871,25 @@ console.log('勤怠の手当（kt_ の定義・締めの控えの額）');
   t('(m) 勤怠の早遅手当の行が無い月は出さない', !W(j4c, 'dup_allow'));
 }
 
+{ /* freee の月の集計を取り込んだ月分（att.imported）: freee の労働日数は有休の日を含むので、出勤日数×単価から1日まるごとの有休の日を除く（2026-12-17 本人指示）
+     期待値は freee の9月分の明細の形（労働日数21・有休1 → 通勤は20日分）を架空の額にしたもの */
+  const CM = { code: 'cmd', name: '通勤手当（日額）', sec: 'pay', calc: 'day', order: 1, attrs: { income_tax: false, overtime_base: false } };
+  const go = (att, pt) => run({ pay_type: pt || 'monthly', base: pt === 'daily' ? 9000 : 200000, day_hours: 8, allowances: [{ code: 'cmd', amount: 200 }], ins: {}, tax: { col: 'none' } }, att, { allowanceDefs: [CM] });
+  eq('取り込みの月: 労働日数21・有休1 → 20日×200＝4000', L(go({ workDays: 21, paidDays: 1, imported: true }), 'fcmd'), 4000);
+  eq('取り込みの月: 有休3 → 18日分', L(go({ workDays: 21, paidDays: 3, imported: true }), 'fcmd'), 3600);
+  eq('取り込みの月: 半日の有休（0.5）は働いた日なので除かない → 21日分', L(go({ workDays: 21, paidDays: 0.5, imported: true }), 'fcmd'), 4200);
+  eq('取り込みの月: 1.5日 → 1日だけ除く → 20日分', L(go({ workDays: 21, paidDays: 1.5, imported: true }), 'fcmd'), 4000);
+  eq('取り込みの月: 有休0 → 今までどおり21日分', L(go({ workDays: 21, paidDays: 0, imported: true }), 'fcmd'), 4200);
+  eq('打刻で締めた月（imported なし）は今までどおり出勤日数のまま 21日分', L(go({ workDays: 21, paidDays: 1 }), 'fcmd'), 4200);
+  eq('imported が true でない値（文字）は印と見ない', L(go({ workDays: 21, paidDays: 1, imported: 'true' }), 'fcmd'), 4200);
+  eq('有休が労働日数より多い形でもマイナスにしない', L(go({ workDays: 1, paidDays: 3, imported: true }), 'fcmd'), 0);
+  const ln = go({ workDays: 21, paidDays: 1, imported: true }).lines.filter((l) => l.code === 'fcmd')[0];
+  t('取り込みの月の根拠は「freee の労働日数から有休の日を除く」と書く', ln && ln.qty === 20 && /有休の日を除く/.test(ln.basis));
+  const dI = go({ workDays: 15, paidDays: 1, imported: true }, 'daily'), dP = go({ workDays: 15, paidDays: 1 }, 'daily');
+  eq('日給の取り込みの月: 基本給の日数も有休の日を除く（14日×9000）', L(dI, 'basic'), 126000);
+  eq('日給の打刻の月は今までどおり（15日×9000）', L(dP, 'basic'), 135000);
+}
+
 /* 画面向けの口（2026-11-19 結びの段）。支給日の期待値は暦を手で確かめた値 */
 {
   t('VERSION は計算の版と同じ', C.VERSION === C.CALC_VER && typeof C.VERSION === 'string' && C.VERSION.length > 0);

@@ -306,6 +306,9 @@ console.log('\n— 4. 給与との通し（受入条件1） —');
   });
   t('丙: att の夜勤の回数と記号の回数は予定から（夜勤手当・回数の手当の入力）', sv.sQ3.nightShiftCount === nNight && sv.sQ3.counts['夜'] === nNight, [sv.sQ3.nightShiftCount, sv.sQ3.counts]);
   t('丁（取り込みなし）: att は打刻どおり（総労働＝平日×8時間）', sv.sQ4.workMin === nWork('sQ4') * 480 && sv.sQ4.reviewCount === 0, sv.sQ4.workMin);
+  t('att の取り込みの印（2026-12-17）: freee から取り込んだ人だけ imported（出勤日数×単価の日数から有休の日を除く印）・勤怠なし（0）と打刻の人は付けない・照合（attSame）は変わらない',
+    sv.sQ1.imported === true && sv.sQ2.imported === true && sv.sQ3.imported === true && sv.sQ4.imported === undefined && sv.sQ5.imported === undefined && PT.attSame(sv.sQ1, Object.assign({}, sv.sQ1, { imported: undefined })),
+    ['sQ1', 'sQ2', 'sQ3', 'sQ4', 'sQ5'].map((k) => sv[k].imported));
   /* 取り込みを取り消した後（DB が month_import を返さない）は控えと食い違う＝給与の照合が止まる側 */
   const voided = JSON.parse(JSON.stringify(monthGet)); voided.staff.forEach((s) => { delete s.month_import; });
   const fr2 = C.computeMonth({ ym: YM, period: voided.period, staff: voided.staff, schedule: voided.schedule, punches: voided.punches, days: voided.days, leave_uses: voided.leave_uses, config: snapshot.config, absences: voided.absences, lockedAt: lockedAt, now: Date.now() });
