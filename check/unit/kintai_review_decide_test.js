@@ -270,6 +270,23 @@ openDecide(0);`)(C, m, out);
     const bIn = openWith(build({ sT01: { 6: '9-13' } }), [P('sT01', 'in', '2026-12-06', '8:58'), P('sT01', 'out', '2026-12-06', '13:02'), P('sT01', 'in', '2026-12-06', '17:00'), P('sT01', 'out', '2026-12-06', '19:00')]);
     t('決める窓: 予定のある日に予定の外の打刻（予定の無い勤務の塊）があるだけの日には、法定外休日の文を出さない', bIn.length > 0 && /ほかの要確認/.test(bIn) && !/nosched-hol/.test(bIn), bIn.slice(0, 300));
   }
+  /* 打刻なしだけの日（予定だけあって打刻が無い）は、この窓で決められないので理由の欄も理由のボタンも出さない（本人の指摘 2026-12-17） */
+  {
+    const odSrc = fnSrc('openDecide');
+    const m = month(build({ sT01: { 4: '7-16' } }), [], []), out = {};
+    new Function('C', 'M', 'OUT', `var month = M, data = { days: [] }, busy = false, dlgCtx = null; var MISS = { missing_in: 1, missing_out: 1, no_punch: 1 }, DECIDE_REASONS = ['その他'];
+      function isLocked() { return false; } function toast() {} function personOf(s) { return M.people.filter(function (p) { return p.staff.staff_id === s; })[0]; }
+      function esc(s) { return String(s); } function hm() { return ''; } function fm(m) { return String(m); }
+      function schedText() { return ''; } function countText() { return ''; } function flagTags() { return ''; } function rawPunches() { return ''; } function nameOf(s) { return s; } function md(d) { return d; } function wd() { return ''; }
+      function openDlg(t, b, lk) { OUT.body = b; OUT.noSave = lk; } function addFootBtn(l, a) { (OUT.foot = OUT.foot || []).push(a); } function formState() { return ''; }
+      ${odSrc}
+openDecide(0); OUT.ctx = dlgCtx;`)(C, m, out);
+    const b = out.body || '';
+    t('決める窓: 打刻なしだけの日は理由の欄・理由のボタンを出さず、「決めて次へ」を押せない・欠勤と「勤怠なし（0）」の道を案内する',
+      b.length > 0 && out.noSave === true && b.indexOf('id="e-reason"') < 0 && b.indexOf('data-act="reason"') < 0 && /id="e-msg"/.test(b) && /欠勤の印/.test(b) && /勤怠なし（0）/.test(b), b.slice(0, 400));
+  }
+  t('決める窓: 「決めずに次へ」「打刻・欠勤を直す」の確かめの文は、選んでいない「認める／認めない」を言わない',
+    K.indexOf("選んだ「認める／認めない」を保存せずに") < 0 && /この窓で選んだ・書いた内容を保存せずに、次の1件へ進みますか？/.test(K));
   const se0 = fnSrc('saveEdit');
   /* 0220 法定外休日の勤務の印（代表者の決定 2026-12-15「印を作って freee と同じに」） */
   {

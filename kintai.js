@@ -2633,10 +2633,15 @@
         '<p class="help">数え方を変える時は「打刻・欠勤を直す」で打刻を直してください。</p>') + '</fieldset>';
     }
     var canSave = eb.length > 0 || ob.length > 0 || canCk;
-    /* 理由の欄は見出しの下に1行で置く（iPhone の幅で欄が細くならないように） */
-    b += '<div class="row"><label for="e-reason">理由（認めない時は必ず・200字まで）</label></div><div class="row"><input type="text" id="e-reason" maxlength="200" style="flex:1;min-width:0;width:100%" placeholder="下のボタンで選ぶか、書いてください" autocomplete="off"></div>' +
+    /* 理由の欄は見出しの下に1行で置く（iPhone の幅で欄が細くならないように）。
+       この窓で決められる物（早出・残業・ほかの要確認の「認める」）がある時だけ出す。打刻の漏れ・打刻なしだけの日は決められないので、
+       欄も理由のボタンも出さない（書いても保存できず、「決めずに次へ」で選んでいない「認める／認めない」を確かめる文が出ていた・本人の指摘 2026-12-17） */
+    if (!canSave) b += '<p class="help">予定だけあって働いていない日は「打刻・欠勤を直す」で欠勤の印を付けます。freee から月の集計を取り込む月分で、取り込みの無い人（派遣など・freee にいない人）は、取り込みの時に「勤怠なし（0）」にすると、その人の要確認は残りません。</p>';
+    else if (eb.length || ob.length) b += '<div class="row"><label for="e-reason">理由（認めない時は必ず・200字まで）</label></div><div class="row"><input type="text" id="e-reason" maxlength="200" style="flex:1;min-width:0;width:100%" placeholder="下のボタンで選ぶか、書いてください" autocomplete="off"></div>' +
       '<div class="presets" role="group" aria-label="よく使う理由">' + DECIDE_REASONS.map(function (x) { return '<button type="button" class="btn sm" data-act="reason" data-r="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') + '</div>' +
-      '<p class="help">認めないと決めた時間は数えず、理由と一緒に CSV の日ごとの明細の「数えなかった時間」「数えなかった理由」に出ます。</p><p class="help" id="e-msg" role="alert"></p>';
+      '<p class="help">認めないと決めた時間は数えず、理由と一緒に CSV の日ごとの明細の「数えなかった時間」「数えなかった理由」に出ます。</p>';
+    else b += '<div class="row"><label for="e-reason">理由（任意・200字まで・直しの履歴に残ります）</label></div><div class="row"><input type="text" id="e-reason" maxlength="200" style="flex:1;min-width:0;width:100%" autocomplete="off"></div>';
+    b += '<p class="help" id="e-msg" role="alert"></p>';
     dlgCtx = { mode: 'rvd', sid: r.staffId, date: r.date, bi: r.blockIndex, rvIndex: i, list: list, rev: dn ? dn.rev : 0, dn: dn, early: eb.length > 0, ot: ob.length > 0, ck: canCk };
     openDlg(nameOf(r.staffId) + ' さん　' + md(r.date) + '（' + wd(r.date) + '）の要確認を決める', b, !canSave, '決めて次へ', 'rvd-save');
     addFootBtn('打刻・欠勤を直す', 'rvd-edit');
@@ -4170,8 +4175,8 @@
       else if (a === 'als-save') saveSettings(b, true);   /* 手当の設定を保存する（ほかの設定の欄も一緒に・2026-12-08） */
       else if (a === 'rvd-start') { if (dlgCtx && dlgCtx.mode === 'lock') closeDlg(); openDecide(0); }   /* 0120 */
       else if (a === 'rvd-save') saveDecide(b);
-      else if (a === 'rvd-skip') { var dk = dlgCtx; if (dk && dk.mode === 'rvd' && (!dirty() || confirm('選んだ「認める／認めない」を保存せずに、次の1件へ進みますか？'))) { closeDlg(); nextDecide(dk, true); } }
-      else if (a === 'rvd-edit') { var dc = dlgCtx; if (dc && dc.mode === 'rvd' && (!dirty() || confirm('選んだ「認める／認めない」を保存せずに、直す窓を開きますか？'))) { closeDlg(); openEdit(dc.sid, dc.date, dc.bi, dc.rvIndex); } }
+      else if (a === 'rvd-skip') { var dk = dlgCtx; if (dk && dk.mode === 'rvd' && (!dirty() || confirm('この窓で選んだ・書いた内容を保存せずに、次の1件へ進みますか？'))) { closeDlg(); nextDecide(dk, true); } }
+      else if (a === 'rvd-edit') { var dc = dlgCtx; if (dc && dc.mode === 'rvd' && (!dirty() || confirm('この窓で選んだ・書いた内容を保存せずに、直す窓を開きますか？'))) { closeDlg(); openEdit(dc.sid, dc.date, dc.bi, dc.rvIndex); } }
       else if (a === 'csv-snap' || a === 'csv-now') { closeDlg(); exFresh(function () { writeCsv('sum', a === 'csv-snap' ? 'snap' : 'now'); }); }   /* 段A1: 書き出す直前に補助項目を読み直す */
       else if (a === 'reason') {
         var r = b.getAttribute('data-r'), inp = $('e-reason');
