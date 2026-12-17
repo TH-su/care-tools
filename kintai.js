@@ -1198,7 +1198,7 @@
       /* 取り込み済みの人（勤怠なし（0）を除く）は「freee に無い職員」に出さない。1人分だけの CSV で足す時に、取り込み済みの全員が並び、
          誤って✔︎すると freee の値を 0 で上書きするため（2026-12-17・仮置き）。CSV にその人の行があれば今までどおり取り込み直す */
       var im = p.sum && p.sum.imported, done = !!(im && im.source !== 'none');
-      return { staff_id: p.staff.staff_id, emp_code: p.staff.emp_code || '', schedDays: done ? 0 : p.days.filter(function (d) { return d.schedWorkMin > 0; }).length };
+      return { staff_id: p.staff.staff_id, emp_code: p.staff.emp_code || '', schedDays: p.days.filter(function (d) { return d.schedWorkMin > 0; }).length, done: done };
     });
   }
   function fiDecode(buf) {
@@ -1222,7 +1222,7 @@
       if (my !== fiGen || y0 !== ym || !month) return;
       var FI = window.KintaiFreeeImport, p = FI.parseFreeeMonthCsv(r.text);
       var pr0 = per();
-      fiSt = { ym: ym, period: { from: pr0.from, to: pr0.to }, sha: r.sha, parsed: p, res: p.errors.length ? null : FI.toImport(p.rows, fiStaffList(), { period: pr0 }), none: {}, add: {} };
+      fiSt = { ym: ym, period: { from: pr0.from, to: pr0.to }, sha: r.sha, parsed: p, res: p.errors.length ? null : fiNoDone(FI.toImport(p.rows, fiStaffList(), { period: pr0 })), none: {}, add: {} };
       paint();
     })['catch'](function (e) { if (my !== fiGen) return; note('freee の取り込みの読み込み', e); toast('ファイルを読めませんでした。'); });
   }
@@ -1280,9 +1280,13 @@
     r.refused.forEach(function (x) { var pr = x.staff_id ? fiRow(x.staff_id) : null; h += row(x.code, pr ? dispName(pr.staff) : (nameOfCode[x.code] || ''), null, blank, '<span class="tag ng">取り込まない</span> ' + esc(x.why), 'fi-ng'); });
     r.unmatched.forEach(function (c) {
       /* 退職などで勤怠の職員にいない人（シフトから外れた人）は、氏名のある行だけ「勤怠の職員に足して取り込む」を選べる（本人指示 2026-12-17・文は仮置き） */
-      var canAdd = !!nameOfCode[c] && fiAddable(c), on = !!fiSt.add[c];
+      var same = !!nameOfCode[c] && fiSameNameNoCode(nameOfCode[c]), canAdd = !!nameOfCode[c] && fiAddable(c) && !same, on = !!fiSt.add[c];
+      var aw = canAdd ? window.KintaiFreeeImport.toImport(p.rows.filter(function (x) { return x.code === c; }), [{ staff_id: fiAddId(c), emp_code: c }], { period: fiSt.period }) : null;
       h += row(c, nameOfCode[c] || '', null, blank, '<span class="tag ng">取り込まない</span> 勤怠の職員に、この従業員コードの人がいません（「職員と番号」の従業員コードを確かめてください）' +
-        (canAdd ? '<br><label style="display:inline-flex;align-items:center;gap:6px;min-height:44px"><input type="checkbox" name="fi-add" value="' + esc(c) + '"' + (on ? ' checked' : '') + '> 退職した人などとして勤怠の職員に足し（打刻の画面には出しません）、freee の値で取り込む</label>' : ''), 'fi-ng');
+        (canAdd ? '<br><label style="display:inline-flex;align-items:center;gap:6px;min-height:44px"><input type="checkbox" name="fi-add" value="' + esc(c) + '"' + (on ? ' checked' : '') + '> 退職した人などとして勤怠の職員に足し（打刻の画面には出しません）、freee の値で取り込む</label>' +
+          (aw && aw.warn.length ? '<br><span class="tag rv">気になる所</span> ' + esc(aw.warn.map(function (w) { return w.why; }).join('・')) : '') +
+          (aw && aw.refused.length ? '<br><span class="tag ng">足せません</span> ' + esc(aw.refused.map(function (w) { return w.why; }).join('・')) : '') : '') +
+        (same ? '<br><span class="help">従業員コードの無い職員に同じ氏名の人がいます。新しく足さず、「職員と番号」でその人に従業員コードを入れてから読み直してください。</span>' : ''), 'fi-ng');
     });
     r.missingStaff.forEach(function (sid) {
       var pr = fiRow(sid), on = !!fiSt.none[sid];
@@ -1296,21 +1300,35 @@
       '<p class="help" id="fi-msg" role="alert"></p>';
     return h;
   }
+  /* 取り込み済みの人（fiStaffList の done）は「freee に無い職員」から外す（予定の日数はそのまま渡し、日数の違いの知らせは今までどおり出す・反証レビュー 2026-12-17） */
+  function fiNoDone(res) {
+    if (!res || !Array.isArray(res.missingStaff)) return res;
+    var done = {}; fiStaffList().forEach(function (x) { if (x.done) done[x.staff_id] = 1; });
+    res.missingStaff = res.missingStaff.filter(function (sid) { return !done[sid]; });
+    return res;
+  }
+  function fiNm(v) { v = String(v == null ? '' : v); try { v = v.normalize('NFKC'); } catch (_) {} return v.replace(/[\s\u3000]+/g, ''); }
+  /* 従業員コードの無い職員に同じ氏名の人がいる＝同じ人を二重に足すおそれ（「職員と番号」でコードを入れる方が正しい・反証レビュー 2026-12-17） */
+  function fiSameNameNoCode(name) {
+    var n = fiNm(name);
+    return !!n && !!month && month.people.some(function (p) { var st = p.staff; return !st.missingStaff && !st.emp_code && (fiNm(st.name) === n || fiNm(st.display_name) === n); });
+  }
   /* 勤怠の職員に足して取り込む人（✔︎を付けた従業員コード）: 足す職員の番号は fr＋コード（ほかの職員と重なる時は足さない） */
   function fiAddId(c) { return 'fr' + String(c).replace(/[^A-Za-z0-9_-]/g, ''); }
   function fiAddable(c) {
     var id = fiAddId(c);
-    return /^[A-Za-z0-9_-]{3,40}$/.test(id) && !(month && month.people.some(function (p) { return p.staff.staff_id === id; }));
+    return String(c).length <= 20 && /^[A-Za-z0-9_-]{3,40}$/.test(id) && !(month && month.people.some(function (p) { return p.staff.staff_id === id; }));
   }
   function fiAddList() {
     if (!fiSt || !fiSt.res || !fiSt.parsed) return [];
     return Object.keys(fiSt.add || {}).filter(function (c) { return fiSt.add[c] && fiSt.res.unmatched.indexOf(c) >= 0 && fiAddable(c); }).map(function (c) {
       var r0 = fiSt.parsed.rows.filter(function (x) { return x.code === c && x.name; })[0];
-      return r0 ? { code: c, staff_id: fiAddId(c), name: String(r0.name).slice(0, 60) } : null;
-    }).filter(Boolean);
+      return r0 && !fiSameNameNoCode(r0.name) ? { code: c, staff_id: fiAddId(c), name: String(r0.name).slice(0, 60) } : null;
+    }).filter(function (a, i, all) { return a && all.filter(function (b) { return b && b.staff_id === a.staff_id; }).length === 1; });
   }
   function fiGo(btn) {
     if (busy || !fiCan() || !fiSt || fiSt.ym !== ym || !fiSt.res) return;
+    var st0 = fiSt;   /* 待つ間に別のファイル・やめるに触れても、押した時の中身で取り込む（反証レビュー 2026-12-17） */
     var reason = ($('fi-reason') && $('fi-reason').value || '').trim(), msg = $('fi-msg');
     if (!reason) { if (msg) msg.textContent = '理由を書いてください。'; if ($('fi-reason')) $('fi-reason').focus(); return; }
     var FI = window.KintaiFreeeImport, rows = fiSt.res.ok.map(function (o) { return { staff_id: o.staff_id, vals: o.vals, src: FI.srcClean(o.src).src }; });
@@ -1325,13 +1343,18 @@
     }
     if (!rows.length) return;
     busy = true; var restore = pressBusy(btn, '取り込んでいます…', $('g-fi')), y0 = ym;
-    (adds.length ? rpc('kintai_staff_sync', { p_rows: adds.map(function (a) { return { staff_id: a.staff_id, name: a.name, emp_code: a.code, active: false }; }) }).then(okOr) : Promise.resolve()).then(function () {
-      if (y0 !== ym) throw new Error('月分が変わったため取り込みませんでした。');
-      return rpc('kintai_month_import_put', { p_ym: y0, p_rows: rows, p_source: 'freee_csv', p_file_sha: fiSt.sha, p_reason: reason, p_period_from: fiSt.period.from, p_period_to: fiSt.period.to }).then(okOr);
+    var added = false;
+    (adds.length ? rpc('kintai_staff_sync', { p_rows: adds.map(function (a) { return { staff_id: a.staff_id, name: a.name, emp_code: a.code, active: false }; }) }).then(okOr).then(function () { added = true; }) : Promise.resolve()).then(function () {
+      return rpc('kintai_month_import_put', { p_ym: y0, p_rows: rows, p_source: 'freee_csv', p_file_sha: st0.sha, p_reason: reason, p_period_from: st0.period.from, p_period_to: st0.period.to }).then(okOr);
     }).then(function (r) {
       busy = false; fiSt = null; toast((r.count || 0) + ' 人を取り込みました' + (adds.length ? '（勤怠の職員に ' + adds.length + ' 人を足しました）' : ''));
       if (y0 === ym) { dropMonthCaches(); return load(false); }
-    })['catch'](function (e) { busy = false; restore(); note('freee の取り込み', e); var m = $('fi-msg'); if (m) m.textContent = fiMsg(e); else toast(fiMsg(e)); });
+    })['catch'](function (e) {
+      busy = false; restore(); note('freee の取り込み', e);
+      var t0 = fiMsg(e) + (added ? '（勤怠の職員に ' + adds.length + ' 人を足しました。読み直してから、もう一度取り込んでください）' : '');
+      var m = $('fi-msg'); if (m) m.textContent = t0; else toast(t0);
+      if (added && y0 === ym) { dropMonthCaches(); load(false); }
+    });
   }
   function fiVoid(btn) {
     if (busy || !fiCan()) return;
@@ -4264,7 +4287,7 @@
       else if (a === 'import') { if (isLocked()) alert('締めた月は取り込めません。'); else if (settingsLeaveOk()) { dropMonthCaches(); load(true); } }
       else if (a === 'lock') lockMonth(b);
       else if (a === 'fi-go') fiGo(b);   /* 2026-11-23: freee の月の集計の取り込み */
-      else if (a === 'fi-clear') { fiSt = null; paint(); }
+      else if (a === 'fi-clear') { if (!busy) { fiSt = null; paint(); } }
       else if (a === 'fi-void') fiVoid(b);
       else if (a === 'unlock') unlockMonth(b);
       else if (a === 'csv-sum') exFresh(function () { download('sum'); });   /* 段A1: 書き出す直前に補助項目を読み直す（別の端末で入れた分を落とさない） */
@@ -4304,9 +4327,9 @@
       else if (id === 'g-only') { onlyReview = e.target.checked; paint(); }
       else if (id === 'g-office') { officeFilter = e.target.value; paint(); }
       else if (id === 'g-rq-st' || id === 'g-rq-ym') { reqF = { status: $('g-rq-st').value, ym: $('g-rq-ym').value === 'cur' ? 'cur' : '' }; reqReset(); paint(); }   /* v5 段5: 絞り込みは画面の中だけ */
-      else if (id === 'fi-file') fiRead(e.target);   /* 2026-11-23: freee の月の集計の CSV（メモリだけで読む） */
-      else if (e.target && e.target.name === 'fi-none' && fiSt) { fiSt.none[e.target.value] = !!e.target.checked; paint(); }
-      else if (e.target && e.target.name === 'fi-add' && fiSt) { fiSt.add[e.target.value] = !!e.target.checked; paint(); }
+      else if (id === 'fi-file') { if (!busy) fiRead(e.target); }   /* 2026-11-23: freee の月の集計の CSV（メモリだけで読む） */
+      else if (e.target && e.target.name === 'fi-none' && fiSt && !busy) { fiSt.none[e.target.value] = !!e.target.checked; paint(); }
+      else if (e.target && e.target.name === 'fi-add' && fiSt && !busy) { fiSt.add[e.target.value] = !!e.target.checked; paint(); }
       else if (e.target && e.target.name === 'fi-v') fiSel[e.target.value] = !!e.target.checked;
       else if (id === 'lv-a-kind') absKindShow();
       else if (id === 'ex-code') exKindShow();   /* 段A1: 補助項目の形に合う欄だけを出す */
