@@ -9,6 +9,7 @@
      G 氏名・ふりがな・電話・紹介元が表と注記に1つも出ない。危険な文字の経路名はエスケープする
      H 画面: 部品を読み、集計の画面に期間の選び方・印刷のボタン・紙の箱を置き、紙は施設名と印刷日の印を持ち、
        新しい箱に案件の札（氏名入り）を入れない。期間の控えは決まった値だけ
+     I 受入れ案内: 経路に「受入れ案内」があり段階ごとの集計に並ぶ・箱に今月と直近3か月の4段階の数と刷った回数・氏名と紹介元を出さない
    実行: node check/unit/admission_kpi_calc_test.js
    架空データのみ。 */
 'use strict';
@@ -170,6 +171,33 @@ console.log('H 画面');
   t('印刷は紙を出している間の二重押しで2回刷らない', /if \(box\.classList\.contains\('on'\)\) return;/.test(pf));
   t('新しい箱の例外で今までの集計を止めない', /try \{ renderKpiFunnel\(\); \} catch \(e\) \{ afNote_\(/.test(html));
   t('部品が読めない時は集計の箱に断りを出し、ほかの集計は今までどおり', /window\.AdmKpiCalc/.test(fn));
+}
+
+console.log('I 受入れ案内');
+{
+  const T = '2026-12-17';
+  const C = [
+    { id: 'a1', name: '架空 一郎', source: '受入れ案内', sourceDetail: '架空居宅', stage: 'contracted', stageDates: { inquiry: '2026-12-02', tour: '2026-12-05', applied: '2026-12-09', contracted: '2026-12-15' } },
+    { id: 'a2', name: '架空 二郎', source: '受入れ案内', stage: 'tour', stageDates: { inquiry: '2026-11-10', tour: '2026-11-20' } },
+    { id: 'a3', name: '架空 三郎', source: '受入れ案内', stage: 'inquiry', stageDates: { inquiry: '2026-09-30' } },
+    { id: 'a4', name: '架空 四郎', source: '受入れ案内', stage: 'applied', deleted: true, stageDates: { inquiry: '2026-12-01', applied: '2026-12-03' } },
+    { id: 'a5', name: '架空 五郎', source: 'Web', stage: 'inquiry', stageDates: { inquiry: '2026-12-03' } }
+  ];
+  const f = K.acceptFunnel(C, T);
+  t('今月は経路「受入れ案内」だけ・削除は数えない', JSON.stringify(f.m0.n) === '[1,1,1,1]', f.m0);
+  t('直近3か月（10月から）・9月の問い合わせは入らない', JSON.stringify(f.m3.n) === '[2,2,1,1]', f.m3);
+  t('日付が読めない時は null', K.acceptFunnel(C, 'x') === null);
+  t('答えに氏名・紹介元が入らない', !/架空|居宅/.test(JSON.stringify(f)));
+  const sum = K.summarize(C, { from: '2026-12-01', to: T, today: T });
+  t('段階ごとの集計に「受入れ案内」の行がそのまま並ぶ（電話の後・その他の前）', sum.rows.map((r) => r.key).join(',') === 'Web,受入れ案内', sum.rows.map((r) => r.key));
+  t('経路の並びは画面の選択肢と同じ', K.SOURCE_ORDER.indexOf('受入れ案内') === K.SOURCE_ORDER.indexOf('電話') + 1 && K.SOURCE_ORDER[K.SOURCE_ORDER.length - 1] === 'その他');
+  const src = (html.match(/var SOURCES = (\[[^\]]*\])/) || [])[1];
+  t('画面の経路の選択肢に「受入れ案内」があり、今までの値はそのまま', src && JSON.stringify(eval(src)) === JSON.stringify(K.SOURCE_ORDER));
+  const fn = (html.match(/function renderAcceptStats_\(\)[\s\S]*?\n\}\n/) || [''])[0];
+  t('箱は案件の札・氏名・紹介元を使わない', fn && !/candCard|\.name\b|\.kana\b|sourceDetail/.test(fn));
+  t('箱は刷った回数を同じ部品で読み、読むだけで書かない', /SOAccept/.test(fn) && /printedSum/.test(fn) && /localStorage\.getItem/.test(fn) && !/localStorage\.(setItem|removeItem)/.test(fn));
+  t('箱は「受入れ相談の案内」の中（印刷しない箱）', /<div class="cd af-accept" id="afAccept">[\s\S]*?<div id="afAcceptOut"[\s\S]*?<\/div>\s*<!--[^\n]*-->\s*<\/div>/.test(html));
+  t('箱の例外で今までの集計を止めない', /try \{ renderAcceptStats_\(\); \} catch \(e\) \{ afNote_\(/.test(html));
 }
 
 console.log(`\n${pass} 件合格 / ${fail} 件不合格`);

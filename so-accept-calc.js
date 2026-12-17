@@ -167,5 +167,41 @@
     return JSON.stringify({ v: 1, at: String(today), soacc: true, n: n });
   }
 
-  root.SOAccept = { BANDS: BANDS, bandOf: bandOf, slim: slim, count: count, marksByDow: marksByDow, grewDows: grewDows, menuDue: menuDue, MENU_DUE_KEY: 'so_menu_due' };
+  /* ── この端末で受入れ案内を刷った回数（2026-12-17 本人指示・仮置き）──
+     鍵 so_accept_printed に {"v":1,"d":{"YYYY-MM-DD":回数}} だけを置く（氏名・事業所・時刻は持たない）。
+     数えるのは印刷の窓を出した回数（実際に紙に出たかは端末から分からない）。200日より前の日は書く時に落とす。
+     書くのは全支援 週間俯瞰（printedBump）、読むのは入居申込・調整（printedSum）。読めない・崩れた控えは空として扱う。 */
+  var PRINTED_KEY = 'so_accept_printed';
+  var PRINTED_KEEP_DAYS = 200;
+  function isYmd(s) { return typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(Date.parse(s + 'T00:00:00Z')) && new Date(s + 'T00:00:00Z').toISOString().slice(0, 10) === s; }
+  function printedRead(raw) {
+    var out = {};
+    try {
+      var o = typeof raw === 'string' && raw ? JSON.parse(raw) : null;
+      if (!o || typeof o !== 'object' || o.v !== 1 || !o.d || typeof o.d !== 'object' || Array.isArray(o.d)) return out;
+      Object.keys(o.d).forEach(function (k) {
+        var n = o.d[k];
+        if (isYmd(k) && typeof n === 'number' && n > 0 && n <= 9999 && Math.floor(n) === n) out[k] = n;
+      });
+    } catch (e) { return {}; }
+    return out;
+  }
+  /* 今日の回数を1つ足した新しい中身（文字列）。today の形が違う時は null（書かない） */
+  function printedBump(raw, today) {
+    if (!isYmd(today)) return null;
+    var d = printedRead(raw), lim = new Date(Date.parse(today + 'T00:00:00Z') - PRINTED_KEEP_DAYS * 86400000).toISOString().slice(0, 10), keep = {};
+    Object.keys(d).sort().forEach(function (k) { if (k >= lim && k <= today) keep[k] = d[k]; });
+    keep[today] = Math.min(9999, (keep[today] || 0) + 1);
+    return JSON.stringify({ v: 1, d: keep });
+  }
+  /* from〜to（両端を含む・YYYY-MM-DD）の回数の合計。形が違う時は 0 */
+  function printedSum(raw, from, to) {
+    if (!isYmd(from) || !isYmd(to) || from > to) return 0;
+    var d = printedRead(raw), n = 0;
+    Object.keys(d).forEach(function (k) { if (k >= from && k <= to) n += d[k]; });
+    return n;
+  }
+
+  root.SOAccept = { BANDS: BANDS, bandOf: bandOf, slim: slim, count: count, marksByDow: marksByDow, grewDows: grewDows, menuDue: menuDue, MENU_DUE_KEY: 'so_menu_due',
+    PRINTED_KEY: PRINTED_KEY, printedRead: printedRead, printedBump: printedBump, printedSum: printedSum };
 })(typeof window !== 'undefined' ? window : this);
