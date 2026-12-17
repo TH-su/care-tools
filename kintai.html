@@ -11,7 +11,7 @@
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-kv.js?v=2026-12-17">
 <link rel="preload" as="script" href="shift-symbols.js?v=2026-12-01">
-<link rel="preload" as="script" href="kintai-calc.js?v=2026-12-15.2">
+<link rel="preload" as="script" href="kintai-calc.js?v=2026-12-17">
 <link rel="preload" as="script" href="kintai-leave.js?v=2026-11-20.4">
 <link rel="preload" as="script" href="kintai-ledger.js?v=2026-11-20.2">
 <link rel="preload" as="script" href="kintai-36.js?v=2026-11-20">
@@ -35,8 +35,9 @@
 <link rel="preload" as="script" href="kintai-timecard.js?v=2026-12-02">
 <link rel="preload" as="script" href="kintai-visit-calc.js?v=2026-12-10">
 <link rel="preload" as="script" href="kintai-visits.js?v=2026-12-10">
+<link rel="preload" as="script" href="kintai-sched-hist.js?v=2026-12-17">
 <link rel="preload" as="script" href="su-qr.js?v=2026-11-08">
-<link rel="preload" as="script" href="kintai.js?v=2026-12-17.1">
+<link rel="preload" as="script" href="kintai.js?v=2026-12-17.2">
 <link rel="preload" as="script" href="kintai-board-calc.js?v=2026-12-09">
 <link rel="preload" as="script" href="kintai-board.js?v=2026-11-25">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-06">
@@ -59,7 +60,7 @@
 <script src="su-print.js?v=2026-11-13"></script>
 <script src="su-kv.js?v=2026-12-17"></script>
 <script src="shift-symbols.js?v=2026-12-01"></script>
-<script src="kintai-calc.js?v=2026-12-15.2"></script>
+<script src="kintai-calc.js?v=2026-12-17"></script>
 <script src="kintai-leave.js?v=2026-11-20.4"></script>
 <script src="kintai-ledger.js?v=2026-11-20.2"></script>
 <script src="kintai-36.js?v=2026-11-20"></script>
@@ -115,6 +116,7 @@ table{border-collapse:collapse;width:100%;background:var(--card)}
 th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top;white-space:nowrap}
 th{background:var(--th);font-weight:600;position:sticky;top:0}
 td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+#g-shist>h2{font-size:16px;margin:0 0 8px}#g-shist td.shh-m{white-space:normal;min-width:14em}
 .grid td{padding:4px 5px;text-align:center;font-size:13px;min-width:46px}
 .grid td.nm,.grid th.nm{text-align:left;position:sticky;left:0;background:var(--card);z-index:1}
 /* 右端の合計（出勤・総労働・要確認）は横に送っても見えるよう固定する（列の並びは変えない＝固定するのは右から3つ） */
@@ -375,8 +377,9 @@ body:has(#g-gate:not([hidden])) .sui-band{display:none}
 <script src="kintai-timecard.js?v=2026-12-02"></script>
 <script src="kintai-visit-calc.js?v=2026-12-10"></script>
 <script src="kintai-visits.js?v=2026-12-10"></script>
+<script src="kintai-sched-hist.js?v=2026-12-17"></script>
 <script src="su-qr.js?v=2026-11-08"></script>
-<script src="kintai.js?v=2026-12-17.1"></script>
+<script src="kintai.js?v=2026-12-17.2"></script>
 <script src="kintai-board-calc.js?v=2026-12-09"></script>
 <script src="kintai-board.js?v=2026-11-25"></script>
 <script src="su-shell.js?v=2026-12-06"></script>
