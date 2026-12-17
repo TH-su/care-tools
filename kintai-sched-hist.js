@@ -5,8 +5,11 @@
  *   before・after は勤怠の予定の行（seq・kind（work／night／paid）・symbol・start_at・end_at・break_min・paid_min・office）の配列。
  * ・時刻は日本時間（UTC＋9時間・夏時間なし）で読み、終わりがその日より後の日なら「翌」を付ける（端末の時刻帯に左右されない）。
  * ・予定の時間は（終わり−始まり−休憩）の合計（夜勤も同じ・有休の行は入れない）。前より短くなった日に short の印を付ける。
- * ・読み込みの回は at（DB が付けた時刻の文字）と by（した人）が同じ行のまとまり。全部が「予定なし→あり」で20件を超える回は
- *   「初めての取り込み」の印 first を付ける（画面が1行にまとめて開けるようにする）。
+ *   ただし、有休の分が短くなった分以上に増えた日（7-16 → 7-12＋有休4時間）は、早退の分が有休になっているので covered にする（short にしない）。
+ * ・読み込みの回は at（DB が付けた時刻の文字）と by（した人）が同じ行のまとまり。その月分でいちばん古い回で（それより前の記録が無い・
+ *   読みきれなかった（more）時は除く）、全部が「予定なし→あり」で20件を超える回は「初めての取り込み」の印 first を付ける
+ *   （画面が1行にまとめて開けるようにする。月の途中で職員を足した回は前の記録があるのでまとめない）。
+ * ・帯の件数は、人ごとの見た印 seen_id（読む口が返す・どの端末でも同じ）より大きい id の行のうち、初めての取り込みの回でない行の数。
  * ・崩れた値（null・壊れた日付・知らない kind・配列でない before）でも例外を出さない（読めない所は「?」や「予定なし」にする）。
  * ・氏名・業務データを端末に残さない（このファイルは計算だけ。氏名は画面が職員の番号から付ける）。試験も架空の職員だけ。
  */
@@ -93,6 +96,7 @@
   /* 印の言い方（画面のメモの列に出す・short だけは本人の指示に沿った文・ほかは仮置き） */
   var NOTE = {
     short: '予定が短くなりました。早退・有休の分は有休や休暇を入れてください',
+    covered: '早退の分は有休になっています',
     off: '休みになりました',
     gone: '予定が無くなりました',
     added: '予定が増えました',
@@ -107,7 +111,7 @@
     if (!b.rows && a.rows) mark = 'added';
     else if (b.rows && !a.rows) mark = 'gone';
     else if (b.hasWork && !a.hasWork) mark = 'off';
-    else if (b.hasWork && a.work < b.work) mark = 'short';
+    else if (b.hasWork && a.work < b.work) mark = (a.paid - b.paid) >= (b.work - a.work) ? 'covered' : 'short';   /* 短くなった分を有休で埋めていれば covered（仮置きの文） */
     else if (a.work > b.work && b.hasWork) mark = 'longer';
     else if (a.paid !== b.paid) mark = 'paid';
     else mark = 'change';
@@ -119,21 +123,25 @@
   }
 
   /* 読む口の1行を確かめて、画面で使う形に（崩れた行は null） */
+  /* 記録の id（正の整数だけ・ほかは 0＝帯に数えない） */
+  function idOf(v) { var n = typeof v === 'number' ? v : (typeof v === 'string' && /^\d+$/.test(v) ? +v : NaN); return isFinite(n) && n > 0 && Math.floor(n) === n ? n : 0; }
   function normRow(x) {
     if (!isObj(x) || typeof x.staff_id !== 'string' || !x.staff_id || !isDate(x.work_date)) return null;
     var at = typeof x.at === 'string' ? x.at : '', t = ms(at);
     if (t == null) return null;
     var c = compareDay(x.before, x.after, x.work_date);
     return {
-      id: x.id, at: at, atMs: t, by: typeof x.by === 'string' ? x.by : '', staff_id: x.staff_id, date: x.work_date,
+      id: idOf(x.id), at: at, atMs: t, by: typeof x.by === 'string' ? x.by : '', staff_id: x.staff_id, date: x.work_date,
       before: c.before, after: c.after, mark: c.mark, note: c.note, short: c.short,
       isNew: !rowsOf(x.before).length && rowsOf(x.after).length > 0
     };
   }
 
   /* 読み込みの回（at と by が同じ）ごとにまとめ、新しい回から並べる。回の中は日・職員の順。
-     返す: [{ at, atMs, by, auto, items:[normRow], first, shortN }] */
-  function groups(rows) {
+     opt.more が真（読む口が全部を返していない）の時は、いちばん古い回が本当に最初か分からないので first を付けない。
+     返す: [{ at, atMs, by, auto, items:[normRow], first, shortN, maxId }] */
+  function groups(rows, opt) {
+    var more = !!(opt && opt.more);
     var map = {}, out = [];
     (Array.isArray(rows) ? rows : []).forEach(function (x) {
       var r = normRow(x);
@@ -142,21 +150,38 @@
       if (!map[k]) { map[k] = { at: r.at, atMs: r.atMs, by: r.by, auto: r.by === 'auto' || /^auto(:|$)/.test(r.by), items: [] }; out.push(map[k]); }
       map[k].items.push(r);
     });
+    var oldest = Infinity;
+    out.forEach(function (g) { if (g.atMs < oldest) oldest = g.atMs; });
     out.forEach(function (g) {
       g.items.sort(function (p, q) { return p.date < q.date ? -1 : p.date > q.date ? 1 : p.staff_id < q.staff_id ? -1 : p.staff_id > q.staff_id ? 1 : 0; });
-      g.first = g.items.length > FIRST_MIN && g.items.every(function (r) { return r.isNew; });
+      g.first = !more && g.atMs === oldest && g.items.length > FIRST_MIN && g.items.every(function (r) { return r.isNew; });
       g.shortN = g.items.filter(function (r) { return r.short; }).length;
+      g.maxId = g.items.reduce(function (m, r) { return r.id > m ? r.id : m; }, 0);
     });
     out.sort(function (p, q) { return q.atMs - p.atMs || (p.by < q.by ? -1 : p.by > q.by ? 1 : 0); });
     return out;
   }
 
-  /* 帯の件数: since（ms）より後の回の行の数。「初めての取り込み」の回は数えない（仮置き） */
-  function countSince(gs, since) {
-    if (typeof since !== 'number' || !isFinite(since)) return 0;
+  function seenOf(v) { return typeof v === 'number' && isFinite(v) && v >= 0 ? v : (typeof v === 'string' && /^\d+$/.test(v) ? +v : null); }
+  /* 帯の件数: 見た印 seen より大きい id の行の数。「初めての取り込み」の回は数えない（自動の反映の回も数える）。seen が読めない時は 0 */
+  function countUnseen(gs, seen) {
+    var s = seenOf(seen);
+    if (s == null) return 0;
     var n = 0;
-    (Array.isArray(gs) ? gs : []).forEach(function (g) { if (g && g.atMs > since && !g.first) n += g.items.length; });
+    (Array.isArray(gs) ? gs : []).forEach(function (g) {
+      if (!g || g.first || !Array.isArray(g.items)) return;
+      g.items.forEach(function (r) { if (r && r.id > s) n++; });
+    });
     return n;
+  }
+  /* その回にまだ見ていない行があるか（カードの「新」の札・初めての取り込みの回には付けない） */
+  function unseen(g, seen) {
+    var s = seenOf(seen);
+    return s != null && !!g && !g.first && g.maxId > s;
+  }
+  /* 読んだ記録の最大の id（見た印として送る値） */
+  function maxId(gs) {
+    return (Array.isArray(gs) ? gs : []).reduce(function (m, g) { return g && g.maxId > m ? g.maxId : m; }, 0);
   }
 
   /* 「2026/12/17 10:23」（日本時間） */
@@ -169,7 +194,7 @@
   function byText(by) { return !by || by === 'auto' || /^auto(:|$)/.test(by) ? 'シフトの自動の反映' : by; }
 
   var api = { rowText: rowText, dayText: dayText, minutes: minutes, compareDay: compareDay, normRow: normRow, groups: groups,
-    countSince: countSince, atText: atText, byText: byText, NOTE: NOTE, FIRST_MIN: FIRST_MIN };
+    countUnseen: countUnseen, unseen: unseen, maxId: maxId, atText: atText, byText: byText, NOTE: NOTE, FIRST_MIN: FIRST_MIN };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.KintaiSchedHist = api;
 })(typeof window !== 'undefined' ? window : this);
