@@ -8,6 +8,7 @@
  *   4. 夜の帯は日をまたぐ（21〜24時と0〜6時）・事業所の時間外の帯は「—」
  *   5. 前の4週より印が増えた曜日の数と、メニューの札の鍵（数と数えた日だけ）・メニューの札の文（管理者だけ）
  *   6. 紙に氏名・頭の1文字・居室・利用者の数が出ない（画面の紙を組む関数を偽物の文書で動かす）
+ *   8. この端末で刷った回数（so_accept_printed・日付と回数だけ・入居申込・調整が読む）
  *   7. 画面の配線: ボタンと紙は全支援の盤面だけ・A4 縦の名前付きの頁・いつもの印刷と4週の紙は変えない・?print=accept・入居申込・調整のリンク */
 'use strict';
 const fs = require('fs');
@@ -256,6 +257,30 @@ function occ(weeks, s, e) { return weeks.map((w) => ({ w, s, e })); }
   t("7k 公開の許可の行", /^!\/so-accept-calc\.js$/m.test(GI));
   const OC = fs.readFileSync(path.join(ROOT, 'overview-compare.js'), 'utf8');
   t('7p 左右比較の枠の中の全支援の盤面では受入れ案内の印刷も閉じる', /getElementById\('btnPrintAccept'\); if \(pa\) pa\.style\.display = 'none';/.test(OC));
+}
+
+console.log('8 この端末で刷った回数');
+{
+  t('8a 鍵の名前', A.PRINTED_KEY === 'so_accept_printed');
+  let v = A.printedBump(null, '2026-12-17');
+  t('8b 空から1回', v === '{"v":1,"d":{"2026-12-17":1}}', v);
+  v = A.printedBump(v, '2026-12-17');
+  t('8c 同じ日は足す', JSON.parse(v).d['2026-12-17'] === 2);
+  v = A.printedBump(v, '2027-01-03');
+  t('8d 合計は期間の両端を含む', A.printedSum(v, '2026-12-17', '2027-01-03') === 3 && A.printedSum(v, '2027-01-01', '2027-01-31') === 1 && A.printedSum(v, '2026-12-18', '2027-01-02') === 0);
+  const old = JSON.stringify({ v: 1, d: { '2026-01-01': 5, '2026-12-01': 2 } });
+  const pr = JSON.parse(A.printedBump(old, '2026-12-17')).d;
+  t('8e 200日より前の日は書く時に落とす', !('2026-01-01' in pr) && pr['2026-12-01'] === 2);
+  t('8f 崩れた控えは空として扱い、例外を出さない', A.printedSum('{', '2026-01-01', '2026-12-31') === 0 && A.printedSum('[1]', '2026-01-01', '2026-12-31') === 0
+    && A.printedSum(JSON.stringify({ v: 1, d: { '2026-02-30': 3, 'x': 1, '2026-12-01': -1, '2026-12-02': 1.5, '2026-12-03': '2' } }), '2026-01-01', '2026-12-31') === 0
+    && A.printedBump('{', '2026-12-17') === '{"v":1,"d":{"2026-12-17":1}}');
+  t('8g 日付の形が違えば書かない・数えない', A.printedBump(null, '2026/12/17') === null && A.printedSum(v, '2027-01-31', '2026-12-01') === 0);
+  t('8h 中身は日付と回数だけ（氏名・時刻なし）', /^\{"v":1,"d":\{("\d{4}-\d{2}-\d{2}":\d+,?)+\}\}$/.test(v), v);
+  const SO = fs.readFileSync(path.join(ROOT, 'support-overview.html'), 'utf8');
+  const fp = cut(SO, 'function soAcceptPrinted_()') || '';
+  t('8i 俯瞰は印刷の窓を出す直前に数え、現場の端末では数えない', /soAcceptPrinted_\(\);\n    window\.print\(\);/.test(SO) && /ovIsField_\(\)/.test(fp) && /catch \(e\)/.test(fp));
+  const AF = fs.readFileSync(path.join(ROOT, 'admission-flow.html'), 'utf8');
+  t('8j 入居申込・調整が同じ部品と同じ版を読む', /<script src="so-accept-calc\.js\?v=2026-12-17\.2"><\/script>/.test(AF) && /<script src="so-accept-calc\.js\?v=2026-12-17\.2"><\/script>/.test(SO));
 }
 
 console.log('ok ' + ok + ' / ng ' + ng);
