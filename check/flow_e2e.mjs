@@ -1147,6 +1147,7 @@ async function flow8weight() {
     await waitFor(() => reqOf(env, tag).some((r) => r.to === 'wt' && r.action === 'getAll') && page.evaluate(() => !document.body.classList.contains('wr-sync-busy')));
     await page.click('.tnav button[data-go="input"]', { timeout: 8000 });
     let k = 0;
+    const sv0 = cnt('saveRecord');
     await dialogOp(env, page, SCR, '記録の削除', {
       prep: async (sc) => {
         k = sc === 'c' ? 1 : 0;   // キャンセルと OK の場面は1件目、窓の外の2回押しの場面は2件目
@@ -1162,6 +1163,9 @@ async function flow8weight() {
     /* 消えた記録を数える（場面ごとに1件ずつ・キャンセルの場面では消さない） */
     const gone = old.filter((r) => !env.st.wt.records.some((x) => x.id === r.id)).length;
     tn(SCR, '記録の削除', 'サーバーから消えた記録は OK を押した2回分だけ', gone === 2);
+    /* 取消の窓の OK を2回押しても、2回目が閉じた窓の下の「記録を保存」に抜けて体重を保存しない（2026-12-17） */
+    await sleep(1200);
+    tn(SCR, '記録の削除', '取消の窓で OK を2回押しても、体重の保存を送らない（閉じた窓の下のボタンに抜けない）', cnt('saveRecord') === sv0, cnt('saveRecord') - sv0);
     /* 理由を空のまま OK: 取り消さず聞き直し、キャンセルで閉じる（残った3件目で確かめる） */
     {
       const id = old[2].id, d0 = cnt('delRecord');
@@ -1192,6 +1196,23 @@ async function flow8weight() {
       effect: async () => cnt('saveRecord'),
       kept: async () => !!(await ev(page, () => document.getElementById('inWeight').value === '60')),
     });
+    /* 確かめの窓の OK のすぐ後に、閉じた窓の下の「記録を保存」を押しても、戻った入力欄（今日の日付＋直前の体重）を確かめなしで保存しない（2026-12-17） */
+    {
+      const day = ymdJst(-(d++));
+      await page.fill('#inMonth', day.slice(0, 7));
+      await page.fill('#inDate', day);
+      await page.fill('#inWeight', '40');
+      const s0 = cnt('saveRecord');
+      await pressAt(page, '#inSave');
+      const shown = await waitDlg(page);
+      await sleep(900);   // 窓の守りの時間の後に OK を押す
+      await pressDlg(page, 'ok');
+      await pressAt(page, '#inSave');   // 窓が閉じた直後に保存のボタンを押す
+      await waitFor(async () => cnt('saveRecord') > s0, 8000);
+      await sleep(1200);
+      tn(SCR, '記録の保存（測り直しの確かめ）', '窓の OK のすぐ後に「記録を保存」を押しても、保存は確かめた1件だけ（戻った入力欄を確かめなしで保存しない）',
+        !!shown && cnt('saveRecord') === s0 + 1 && (await dlgOpenN(page)) === 0);
+    }
     await page.close();
   } finally {
     endChecksQuiet(env, SCR);

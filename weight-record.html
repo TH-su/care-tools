@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+a6M7AUchzQy68UCJfqAQyAw8RagRoLRqMJUjx7EXXo=' 'sha256-/xee9X631qv8LnKgWrL6XIRbivsrrpIDuVEQ1jILCCQ=' 'sha256-g5sBadEmpvTf2PVVGGbtOlRuwDn+SJCnuYBRz8kpSsk='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+a6M7AUchzQy68UCJfqAQyAw8RagRoLRqMJUjx7EXXo=' 'sha256-/xee9X631qv8LnKgWrL6XIRbivsrrpIDuVEQ1jILCCQ=' 'sha256-pcOxg4PsCxIIv3j7F12atUmsn9IgbrbJf7kl4+jm1Ro='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -6107,7 +6107,19 @@ function renderInputExistingList(){
   });
 }
 
+/* 確かめの窓の OK を2回たたくと、2回目が閉じた窓の真下の「記録を保存」に当たり、保存の後に戻った入力欄（今日の日付＋直前の体重）を
+   確かめなしで保存していた（2026-12-17）。窓が閉じた直後と保存の処理の途中は、このボタンの押下を受けない */
+let _wrSaveBusy = false, _wrSaveQuietUntil = 0;
+const WR_SAVE_QUIET_MS = 700;
+/* 取消の理由・車椅子の確かめなど、この画面のどの窓が閉じた直後も同じく受けない（close は泡立たないので捕まえる側で聞く） */
+document.addEventListener('close', e=>{ if(e.target && e.target.tagName === 'DIALOG') _wrSaveQuietUntil = Date.now() + WR_SAVE_QUIET_MS; }, true);
 $('#inSave').addEventListener('click', async ()=>{
+  if(_wrSaveBusy || Date.now() < _wrSaveQuietUntil) return;
+  _wrSaveBusy = true;
+  try{ await wrInSave_(); }
+  finally{ _wrSaveBusy = false; }
+});
+async function wrInSave_(){
   if(wrLoginDeny() || wrSyncDeny()) return;
   const rid = $('#inResident').value;
   const ym  = $('#inMonth').value;
@@ -6132,7 +6144,7 @@ $('#inSave').addEventListener('click', async ()=>{
   let recheckOk = false;
   {
     const info = wrRecheckInfo(rid, d, ym, Math.round(w*10)/10, editingRecordId);
-    if(info){ if(!(await wrRecheckConfirm([wrRecheckDesc(info)]))) return; recheckOk = true; }
+    if(info){ const okR = await wrRecheckConfirm([wrRecheckDesc(info)]); _wrSaveQuietUntil = Date.now() + WR_SAVE_QUIET_MS; if(!okR) return; recheckOk = true; }
   }
   const mode = inMode;
   // 第一優先：明示的な編集モード（編集ボタンから入った状態）
@@ -6238,7 +6250,8 @@ $('#inSave').addEventListener('click', async ()=>{
   if(typeof renderGrid === 'function' && document.querySelector('.scr[data-sc="grid"].on')) renderGrid();
   if(chairLogNew) await wcRecalcAsk_(rid, chairLogNew);
   await alertChairChange_([chairAsk]);
-});
+  _wrSaveQuietUntil = Date.now() + WR_SAVE_QUIET_MS;
+}
 
 /* 取消の理由を聞く（2026-12-17）。前後の空白を外して1〜200字。空なら聞き直す（3回まで）。キャンセルは null */
 const WR_CANCEL_REASON_MAX = 200;
