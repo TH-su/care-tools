@@ -189,6 +189,7 @@ const ROLES = ['care', 'nurse', 'office', 'admin'];
     t('表に日・時刻の形が入らない', !/\d{1,2}:\d{2}|\d{1,2}時|\d{4}-\d{2}-\d{2}/.test(box));
     t('作り直しても箱の外は変えない（2回作っても同じ）', M.renderCmp(H) === H && H.slice(0, H.indexOf('<div id="ops-cmp"')) === M.logLine(M.logLine(M.logLine(REAL, A), C), B).slice(0, H.indexOf('<div id="ops-cmp"')));
     t('2人分の1行は比べず断りに数を出す・箱の無い頁は null', /2人分以上が1行に入った 1行/.test(M.cmpHtml([A, '2027-01｜介護職｜最後まで：見た（2人）｜時間：10〜20分 2人｜分からなかった：0件'])) && M.renderCmp('<p>x</p>') === null);
+    t('形の違う行は比べず断りに数を出す（反証レビュー 2026-12-19）', /形の違う 1行/.test(M.cmpHtml([A, B, '2027-01｜介護職｜最後まで：見た｜時間：記録なし｜分からなかった：0件（メモ）'])) && (M.cmpHtml([A, B, 'x']).match(/<tr><th scope="row">/g) || []).length === 2);
     t('一覧の文字は頁の形（&amp; など）から戻して読む', M.logLinesOf(M.logLine(REAL, A)).join() === A);
   }
 

@@ -233,8 +233,8 @@ export function diffText(p0, p) {
 }
 /* 比べる表の HTML（箱 id="ops-cmp" の中身） */
 export function cmpHtml(lines) {
-  const by = {}; let multi = 0;
-  lines.forEach((l) => { const p = personOf(l); if (!p) return; if (p.multi) { multi++; return; } (by[p.r] = by[p.r] || []).push(p); });
+  const by = {}; let multi = 0, bad = 0;
+  lines.forEach((l) => { const p = personOf(l); if (!p) { bad++; return; } if (p.multi) { multi++; return; } (by[p.r] = by[p.r] || []).push(p); });
   const rows = [];
   ROLE_ORDER.forEach((r) => {
     const ps = by[r];
@@ -245,9 +245,10 @@ export function cmpHtml(lines) {
     });
   });
   const note = multi ? '\n      <p class="muted">2人分以上が1行に入った ' + multi + '行は、1人ずつに分けられないので比べていません。</p>' : '';
-  if (!rows.length) return '\n      <p class="muted">まだありません（同じ役割の1行が2つそろうと出ます）。</p>' + note + '\n    ';
+  const note2 = bad ? '\n      <p class="muted">形の違う ' + bad + '行（メモなどを足した行）は比べていません。</p>' : '';
+  if (!rows.length) return '\n      <p class="muted">まだありません（同じ役割の1行が2つそろうと出ます）。</p>' + note + note2 + '\n    ';
   return '\n      <table class="ops-cmp-t">\n        <thead><tr><th scope="col">役割・順</th><th scope="col">年月</th><th scope="col">最後まで</th><th scope="col">かかった時間</th><th scope="col">分からなかった</th><th scope="col">1人目からの増減</th></tr></thead>\n        <tbody>\n          ' +
-    rows.join('\n          ') + '\n        </tbody>\n      </table>' + note + '\n    ';
+    rows.join('\n          ') + '\n        </tbody>\n      </table>' + note + note2 + '\n    ';
 }
 /* 頁の比べる表を一覧から作り直す。箱が無い時は null */
 export function renderCmp(html) {
@@ -273,6 +274,7 @@ function main(argv) {
     console.error('一覧から1人目と2人目の比べる表を作り直しました');
     return 0;
   }
+  if (argv.includes('--compare') && !argv.includes('--log')) { console.error('--compare は1つだけで使うか、--line と --log と一緒に使ってください（表を作り直していません）'); return 2; }
   if (arg('line') !== undefined) {
     const p = HS.parseDayLine(arg('line'));
     if (!p) { console.error('1行の形が違います（写しの見比べの「終わった後の1行を作る」で作った1行をそのまま渡してください）'); return 2; }
