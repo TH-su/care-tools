@@ -42,7 +42,7 @@ function box(facName) {
     line(/var FAC_TOKEN_RE = [^\n]*/), tplBlock(), line(/var TODO_TARGETS = \{[\s\S]*?\n\};/),
     ...['newId', 'nowIso', 'isObj', 'asObj', 'asArr', 'asStr', 'stageIdx', 'isBlankVal', 'clearHash', 'parseClearMark', 'pickClearMark', 'reviveMark',
         'applyCleared', 'famLegacyKey_', 'famLegacyId_', 'famEnsureIds_', 'famStamp_', 'famSaveMerge_', 'famLive_', 'normalizeCand', 'normalizeDb',
-        'mergeById', 'mergeShallowPreferFilled', 'mergeAssess', 'mergeCand', 'mergeDb', 'facFill', 'stageTodo', 'todoTarget',
+        'mergeById', 'mergeShallowPreferFilled', 'mergeAssess', 'mergeCand', 'mergeDb', 'facFill', 'rcAdmit_', 'tplOn_', 'stageTodo', 'todoTarget',
         'todoFieldEmpty_', 'todoNeedIds'].map(cutF)].join('\n'), b);
   /* 施設情報を読めた後の件名（画面の applyFacilityNames と同じ差し込み） */
   b.fill = () => vm.runInContext('TEMPLATES.forEach(function (t) { t[1] = facFill(t[1]); });', b);
@@ -57,13 +57,15 @@ const task = (id, cat, title, extra) => Object.assign({ id: id, cat: cat, title:
 const PIN = ['apply', 'contract', 'cost', 'items', 'keyperson', 'cm-answer', 'cm-facesheet', 'cm-meeting', 'cm-handover',
   'hp-ref-ask', 'hp-ref-get', 'hp-summary', 'hp-conf', 'hp-doctor', 'rx-notebook', 'rx-handover', 'rx-mgmt',
   'gov-insurance', 'gov-address', 'gov-welfare', 'eq-bed', 'eq-deliver', 'fc-judge', 'fc-room', 'fc-care', 'fc-dayof',
-  'kt-diet', 'kt-start', 'hc-plan', 'hc-start', 'dc-adjust', 'dc-start'];
+  'kt-diet', 'kt-start', 'hc-plan', 'hc-start', 'dc-adjust', 'dc-start',
+  /* 2026-12-18 に足した記録の完成度の項目の6件（試験は admission_rc_task_test.js） */
+  'rc-cert', 'rc-doctor', 'rc-meds', 'rc-famorder', 'rc-photoconsent', 'rc-disclosure'];
 
 console.log('\n— 1. 番号の一覧 —');
 {
   const b = box();
   const ids = vm.runInContext('TEMPLATES.map(function (t) { return t[5]; })', b);
-  t('番号は決めた32件のまま（並び・値とも）', JSON.stringify(ids) === JSON.stringify(PIN), ids);
+  t('番号は決めた38件のまま（並び・値とも）', JSON.stringify(ids) === JSON.stringify(PIN), ids);
   t('番号は重ならない', new Set(ids).size === ids.length, '');
   t('番号の形は英小文字・数字・ハイフン', ids.every(x => b.TPL_ID_RE.test(x)), ids);
   const keys = vm.runInContext('Object.keys(TODO_TARGETS)', b);
