@@ -1548,7 +1548,7 @@
    * 欄は今の設定（rawCfg）から出す（締めた月分を開いている間の month.config は締めた時の控えなので、そのまま保存すると古い値に戻る）。
    * 特別休暇の種類は、今の行＋空の1行（足す時）。名前を空にした行は外す。保存は「設定を保存する」（管理者だけ）。
    * 欄は設定の欄（#g-set）の中に置く（保存していない変更の確かめ settingsState が同じ道で数える） */
-  var LV_SET_KEYS = ['roundUnitMin', 'otFloorMin', 'hourlyPaidLeave', 'dayHours', 'leaveTypes'];
+  var LV_SET_KEYS = ['roundUnitMin', 'otFloorMin', 'frameSched', 'hourlyPaidLeave', 'dayHours', 'leaveTypes'];
   function lvSetHtml() {
     var c = C.fillConfig(rawCfg()), lts = C.leaveTypesOf(c), extra = 1, i;
     var row = function (i, l) {
@@ -1563,6 +1563,7 @@
         '働いた人に不利な向きには丸めません（遅刻した出勤は単位で切り捨て・早退した退勤と、認めた残業の終わりは単位で切り上げ）。予定の無い勤務と、1日の働いた時間を短くする向きには丸めません</span>' +
       '<label for="l-otFloorMin">認めた残業の切り捨て</label><span><select id="l-otFloorMin">' + C.OT_FLOOR_UNITS.map(function (u) { return '<option value="' + u + '"' + ((c.otFloorMin || 0) === u ? ' selected' : '') + '>' + (u === 0 ? '切り捨てない' : u + '分単位で切り捨てる') + '</option>'; }).join('') + '</select> ' +
         '予定の終わりの後に認めた残業を、1日ごとにこの単位で切り捨てて数えます（freee 勤怠管理Plus と同じ数え方）。切り捨てた分は払いません。人ごとに変える時は「手当の単価と対象」の表の「残業の切り捨て」で選びます。丸めの単位と一緒に使うと、切り上げた後に切り捨てます</span>' +
+      '<label for="l-frameSched">変形の総枠</label><span><input type="checkbox" id="l-frameSched"' + (c.frameSched === true ? ' checked' : '') + '> 予定どおりの勤務は、期間の総枠（40時間×日数÷7）を超えても時間外に数えない（freee 勤怠管理Plus と同じ数え方）。1か月単位の変形労働時間制を使う時だけ効きます。総枠を超えた予定の分の割増は払わない数え方になります。予定を超えて働いた分は今までどおり数えます</span>' +
       '<label for="l-hourly">時間単位の有休</label><span><input type="checkbox" id="l-hourly"' + (c.hourlyPaidLeave ? ' checked' : '') + '> 使う（労使協定で決めた時だけ・1年に5日分まで・年5日の取得義務には数えません）</span>' +
       '<label for="l-dayHours">1日の所定の時間</label><span><input type="number" id="l-dayHours" min="1" max="24" step="1" value="' + esc(c.dayHours) + '" style="width:6em"> 時間（時間単位の有休の1日の換算・特別休暇の1日の時間。1時間に満たない端数は切り上げて入れます）</span>' +
       '<span>特別休暇の種類</span><span><span class="tw" style="display:block"><table><thead><tr><th>印（英数字）</th><th>名前</th><th>有給か</th></tr></thead><tbody id="lt-rows">' + rows.join('') + '</tbody></table></span>' +
@@ -1585,7 +1586,7 @@
   function readLvSet() {
     if (!$('l-roundUnitMin')) return null;
     var cur = rawCfg(), d = C.DEFAULTS, vals = {}, bad = [];
-    var ru = +$('l-roundUnitMin').value, of = $('l-otFloorMin') ? +$('l-otFloorMin').value : (C.fillConfig(cur).otFloorMin || 0), dh = $('l-dayHours').value, hp = !!$('l-hourly').checked;
+    var ru = +$('l-roundUnitMin').value, of = $('l-otFloorMin') ? +$('l-otFloorMin').value : (C.fillConfig(cur).otFloorMin || 0), dh = $('l-dayHours').value, hp = !!$('l-hourly').checked; var fsc = $('l-frameSched') ? !!$('l-frameSched').checked : rawCfg().frameSched === true;
     if (C.ROUND_UNITS.indexOf(ru) < 0) bad.push('丸めの単位');
     if (C.OT_FLOOR_UNITS.indexOf(of) < 0) bad.push('認めた残業の切り捨て');
     var dhn = +dh; if (dh === '' || !(dhn >= 1 && dhn <= 24) || Math.floor(dhn) !== dhn) bad.push('1日の所定の時間（1〜24 の整数）');
@@ -1601,7 +1602,7 @@
     if (lts.length > C.LEAVE_TYPES_MAX) bad.push('特別休暇の種類（' + C.LEAVE_TYPES_MAX + '種類まで）');
     if (bad.length) return { vals: null, bad: bad };
     var put = function (k, v, dflt) { if (k in cur || JSON.stringify(v) !== JSON.stringify(dflt)) vals[k] = v; };
-    put('roundUnitMin', ru, d.roundUnitMin); put('otFloorMin', of, 0); put('hourlyPaidLeave', hp, d.hourlyPaidLeave); put('dayHours', dhn, d.dayHours);
+    put('roundUnitMin', ru, d.roundUnitMin); put('otFloorMin', of, 0); put('frameSched', fsc, false); put('hourlyPaidLeave', hp, d.hourlyPaidLeave); put('dayHours', dhn, d.dayHours);
     put('leaveTypes', lts, C.LEAVE_TYPES_DEFAULT);
     return { vals: vals, bad: bad };
   }
