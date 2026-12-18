@@ -161,7 +161,11 @@ const goBtn = host => all(host, n => n.className === 'hsum-go')[0];
     const host = mount(W, ctxA());
     goBtn(host).click(); await tick(); await tick();
     W.pending[0]({ data: GOOD }); await tick(); await tick();
-    t('localStorage・sessionStorage に書かない', W.writes.length === 0, W.writes);
+    /* 2026-12-18 本人指示で、要約を出した回数などの数だけを月ごとに端末へ残すようにした（鍵 hosum_open_stats）。
+       それ以外の鍵・sessionStorage には書かないこと、残した中身が年-月と数だけであることを確かめる */
+    t('localStorage に書くのは月ごとの数の鍵だけ・sessionStorage に書かない', W.writes.every(k => k === 'hosum_open_stats'), W.writes);
+    const kept = W.box.localStorage.getItem('hosum_open_stats') || '';
+    t('残した中身は年-月と数だけ（氏名・記録・要約の文が無い）', /^\{"v":1,"m":\{("\d{4}-\d{2}":\{"s":\d+,"o":\d+,"ms":\d+,"md":\d+\},?)*\}\}$/.test(kept) && ['甲野', 'KT37', '朝食', '記入者丁'].every(w => kept.indexOf(w) < 0), kept);
     t('console に出さない', W.logs.length === 0);
   }
 

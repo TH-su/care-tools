@@ -17,6 +17,13 @@
  *     共通 DB を読めない時（15秒の時間切れを含む）は全部の種類を厳しくする（甘い側に倒さない）。厳しくする種類は AI への指示にも足す（HoSumCalc.buildRequest の opt）
  *   - 違うと返した時は（送れなくても）、出ている要約をその種類を厳しくしてもう一度確かめ、通らなければ要約を下げる
  *   - 管理者には、返事の回数（直近30日）を箱の中に1行で出す
+ *
+ * 元を必ず読む・元を開いた割合（2026-12-18 本人指示）:
+ *   - 元の記録に決まった語（転倒・発熱・受診・薬の変更など・HoSumCalc.mustRead）があれば、要約の上に「元を必ず読む」の印と、その記録へ移るボタンを出す
+ *   - 印の記録を全部開くまで、この要約は「未読」のまま（既読はメモリだけ・端末に残さない）
+ *   - 要約を出した回数・元を開いた回数（要約ごとに1回）・印のあった回数・そのうち既読になった回数を、端末の中で月ごとに数える
+ *     （鍵 hosum_open_stats・残すのは「年-月」と数だけ・氏名・番号・記録の日付・要約の文は残さない・どこへも送らない）
+ *   - 管理者（ログインの役割が admin）にだけ、この端末の月ごとの数を箱の中に出す
  */
 (function (root) {
   'use strict';
@@ -29,6 +36,9 @@
   var LOCAL = {};      // この画面で違うと返した種類（{氏名の正規化キー: {date:true, …}}・メモリだけ・端末に残さない）
   var FB_DAYS = 30;
   var RPC_MS = 15000;  // 返事の読み書きの時間切れ（返らない時に要約・ボタンが止まったままにならないように）
+  var ADMIN = null;    // ログインの役割が管理者か（null=まだ確かめていない）。数を出すかだけに使う
+  var ROLE_BUSY = false;
+  var STATS_OPEN = false; // 管理者の数の欄を開いているか（メモリだけ）
 
   function refresh() {
     if (!CUR || !EL || !EL.parentNode) return;
@@ -37,6 +47,16 @@
   }
 
   function role() { try { return root.localStorage.getItem('su_device_role'); } catch (e) { return null; } }
+  /* 月ごとの数に1つ足す（端末の中だけ・数だけ）。書けなくても止めない */
+  function bump(month, field) {
+    if (role() === 'field') return;
+    try {
+      var ls = root.localStorage;
+      var next = C.statsAdd(ls.getItem(C.STATS_KEY), month, field);
+      if (next) ls.setItem(C.STATS_KEY, next);
+    } catch (e) { note('元を開いた数', e); }
+  }
+  function statsRaw() { try { return root.localStorage.getItem(C.STATS_KEY); } catch (e) { return null; } }
   function note(where, e) { try { if (root.SUErrors && typeof root.SUErrors.note === 'function') root.SUErrors.note('AI要約（' + where + '）', e); } catch (x) { /* 記録できなくても止めない */ } }
 
   /* ログインの部品を読み込む（su-ho-read.js の loadAuth と同じ考え・この画面は最初から読まないため） */
@@ -91,6 +111,7 @@
     return loadAuth().then(function (A) {
       if (!A) { var e0 = new Error('noauth'); e0.code = 'network'; throw e0; }
       return Promise.resolve(A.check()).then(function (st) {
+        ADMIN = !!(st && st.status === A.STATUS.OK && st.role === 'admin');
         if (!st || st.status !== A.STATUS.OK || (st.role !== 'admin' && st.role !== 'office')) return { ok: false, error: 'login' };
         var tm = null;
         var timer = new Promise(function (ok) { tm = setTimeout(function () { ok({ timeout: true }); }, AI_MS); });
@@ -178,8 +199,10 @@
         else msg = (C.REASON_MSG[v.reason] || C.REASON_MSG.shape) + (v.strict ? (Array.isArray(fb.strict) ? STRICT_TAIL : STRICT_TAIL_ALL) : '');
       }
       ST = items ? { key: ctx.key, stamp: ctx.stamp, status: 'done', items: items, got: got, refs: built.refs, dict: built.dict,
-                     strict: set, srvOk: Array.isArray(fb.strict), line: fb.line, fb: null, picks: [] }
+                     strict: set, srvOk: Array.isArray(fb.strict), line: fb.line, fb: null, picks: [],
+                     must: C.mustRead(ctx.rows), mustOpen: [], opened: false, mustDone: false, month: C.monthOf(new Date()) }
                  : { key: ctx.key, stamp: ctx.stamp, status: 'ng', msg: msg };
+      if (items) { bump(ST.month, 's'); if (ST.must.length) bump(ST.month, 'ms'); }
       refresh();
     }, function (e) {
       if (my !== GEN || !sameCtx(ctx)) return;
@@ -241,6 +264,107 @@
     }
   }
 
+  /* 元の記録へ移る。移れた時だけ、要約ごとに1回「元を開いた」と数え、印の記録なら開いた印を付ける */
+  function openRow(ctx, row) {
+    var n = ctx.nodeOf ? ctx.nodeOf(row) : null;
+    if (!n) return false;
+    try { n.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { n.scrollIntoView(); }
+    n.classList.remove('hsum-hit'); void n.offsetWidth; n.classList.add('hsum-hit');
+    if (!n.hasAttribute('tabindex')) n.setAttribute('tabindex', '-1');
+    try { n.focus({ preventScroll: true }); } catch (e2) { /* 焦点を移せなくても止めない */ }
+    var cur = ST;
+    if (cur && cur.status === 'done' && sameCtx(ctx)) {
+      var ch = false;
+      if (!cur.opened) { cur.opened = true; bump(cur.month, 'o'); }
+      (cur.must || []).forEach(function (m, i) { if (m.row === row && !cur.mustOpen[i]) { cur.mustOpen[i] = true; ch = true; } });
+      if (ch && !cur.mustDone && cur.must.length && cur.must.every(function (m, i) { return !!cur.mustOpen[i]; })) {
+        cur.mustDone = true; bump(cur.month, 'md');
+      }
+      if (ch) refresh();
+    }
+    return true;
+  }
+  function mustLeft(cur) { var k = 0; (cur.must || []).forEach(function (m, i) { if (!cur.mustOpen[i]) k++; }); return k; }
+  /* 要約の上の「元を必ず読む」の印。色だけにせず、文字で「未読」「既読」を出す */
+  function mustBox(ctx) {
+    var cur = ST;
+    var f = root.document.createElement('div');
+    f.className = 'hsum-must';
+    var labels = [];
+    cur.must.forEach(function (m) { m.labels.forEach(function (l) { if (labels.indexOf(l) < 0) labels.push(l); }); });
+    var h = root.document.createElement('p');
+    h.className = 'hsum-must-h';
+    h.textContent = '⚠ 元を必ず読む（' + labels.join('・') + '）';
+    f.appendChild(h);
+    var left = mustLeft(cur);
+    var s = root.document.createElement('p');
+    s.className = 'hsum-must-st';
+    s.setAttribute('role', 'status');
+    s.textContent = left ? '未読: 次の記録は要約ではなく元の記録で読んでください。全部開くまで、この要約は既読になりません（あと ' + left + ' 件）。'
+      : '既読: 印の記録を全部開きました。';
+    f.appendChild(s);
+    var row = root.document.createElement('div');
+    row.className = 'hsum-must-list';
+    cur.must.forEach(function (m, i) {
+      var b = root.document.createElement('button');
+      b.type = 'button';
+      b.className = 'hsum-must-go';
+      var lab = (md(m.date) || '日付不明') + (m.time ? ' ' + m.time : '') + ' ' + m.labels.join('・');
+      b.textContent = (cur.mustOpen[i] ? '✓ 開いた ' : '開く ') + lab;
+      b.setAttribute('aria-label', lab + ' の元の記録を開く' + (cur.mustOpen[i] ? '（開いた）' : '（まだ開いていない）'));
+      b.addEventListener('click', function () { openRow(ctx, m.row); });
+      row.appendChild(b);
+    });
+    f.appendChild(row);
+    return f;
+  }
+  /* 管理者にだけ出す、この端末の月ごとの数 */
+  function statsBox() {
+    var rows = C.statsRows(statsRaw());
+    var d = root.document.createElement('details');
+    d.className = 'hsum-stats';
+    if (STATS_OPEN) d.setAttribute('open', '');                 // 描き直しても開いたまま（印のボタンを押すたびに閉じないように）
+    var sm = root.document.createElement('summary');
+    var mk = root.document.createElement('span');
+    mk.className = 'hsum-stats-mk';
+    mk.setAttribute('aria-hidden', 'true');
+    mk.textContent = STATS_OPEN ? '▾ ' : '▸ ';
+    sm.appendChild(mk);
+    sm.appendChild(root.document.createTextNode('管理者向け: 要約の後に元の記録を開いた割合（この端末の分・月ごと）'));
+    d.appendChild(sm);
+    d.addEventListener('toggle', function () { STATS_OPEN = !!d.open; mk.textContent = STATS_OPEN ? '▾ ' : '▸ '; });
+    if (!rows.length) {
+      var e = root.document.createElement('p');
+      e.className = 'muted hsum-note';
+      e.textContent = 'この端末では、まだ要約を出していません。';
+      d.appendChild(e);
+    } else {
+      var ul = root.document.createElement('ul');
+      ul.className = 'hsum-stats-list';
+      rows.forEach(function (r) { var li = root.document.createElement('li'); li.textContent = r.text; ul.appendChild(li); });
+      d.appendChild(ul);
+    }
+    var nt = root.document.createElement('p');
+    nt.className = 'muted hsum-note';
+    nt.textContent = '数はこの端末の中だけで数えています（氏名・記録は残していません・どこへも送っていません）。「元を開いた」は、要約の日時のボタンか「元を必ず読む」のボタンで元の記録へ移った回数です（要約ごとに1回）。'
+      + '作り直した要約・照合で下げた要約も1回と数え、ボタンを使わずに下の記録を読んだ分は数えないため、元を開いた割合と既読の回数は、実際より少なめに出ることがあります。';
+    d.appendChild(nt);
+    return d;
+  }
+  /* 箱を出すたびに、ログインの部品が既に読み込まれていれば役割を確かめ直す（部品を新しく読みには行かない・同時には1本だけ）。
+     別のタブでアカウントを替えた・2段階認証を済ませた時も、次に箱を出した時に合わせる。確かめられない時は出さない側に倒す */
+  function askRole() {
+    if (ROLE_BUSY || !root.SUAuth) return;
+    ROLE_BUSY = true;
+    var done = function (v) { ROLE_BUSY = false; var ch = ADMIN !== v; ADMIN = v; if (ch) refresh(); };
+    try {
+      var A = root.SUAuth;
+      Promise.resolve(A.check()).then(function (st) {
+        done(!!(st && A.STATUS && st.status === A.STATUS.OK && st.role === 'admin'));
+      }, function (e) { note('役割の確かめ', e); done(false); });
+    } catch (e) { note('役割の確かめ', e); done(false); }
+  }
+
   function md(d) { var p = String(d || '').split('-'); return p.length === 3 ? Number(p[1]) + '/' + Number(p[2]) : ''; }
 
   /* 箱を作る。ctx = { key, name, kana, alias, dup, rows, others, staff（記入者の名前の文字列だけ）, stamp, nodeOf(row) } */
@@ -250,6 +374,7 @@
     CUR = ctx;
     if (ST && (ST.key !== ctx.key || ST.stamp !== ctx.stamp)) ST = null;
     EL = build(ctx);
+    askRole();
     return EL;
   }
   /* 返事の欄。違う所がある時は、文ごとに種類を選ぶ欄を ul の各行へ足す */
@@ -348,6 +473,7 @@
       bd.setAttribute('role', 'alert');
       bd.textContent = ST.msg;
     } else {
+      if (ST.must && ST.must.length) bd.appendChild(mustBox(ctx));
       var ul = root.document.createElement('ul');
       ul.className = 'hsum-list';
       ST.items.forEach(function (it) {
@@ -360,14 +486,7 @@
           var lab = (md(r.date) || '日付不明') + (r.time ? ' ' + r.time : '');
           jb.textContent = lab;
           jb.setAttribute('aria-label', lab + ' の元の記録へ移る');
-          jb.addEventListener('click', function () {
-            var n = ctx.nodeOf ? ctx.nodeOf(r.row) : null;
-            if (!n) return;
-            try { n.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { n.scrollIntoView(); }
-            n.classList.remove('hsum-hit'); void n.offsetWidth; n.classList.add('hsum-hit');
-            if (!n.hasAttribute('tabindex')) n.setAttribute('tabindex', '-1');
-            try { n.focus({ preventScroll: true }); } catch (e2) { /* 焦点を移せなくても止めない */ }
-          });
+          jb.addEventListener('click', function () { openRow(ctx, r.row); });
           li.appendChild(root.document.createTextNode(' '));
           li.appendChild(jb);
         });
@@ -395,8 +514,9 @@
       }
     }
     w.appendChild(bd);
+    if (ADMIN) w.appendChild(statsBox());
     return w;
   }
 
-  root.HoSum = { panel: panel, _state: function () { return ST; }, _local: function () { return LOCAL; } };
+  root.HoSum = { panel: panel, _state: function () { return ST; }, _local: function () { return LOCAL; }, _admin: function () { return ADMIN; } };
 })(typeof window !== 'undefined' ? window : this);

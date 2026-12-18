@@ -12,8 +12,8 @@
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-17">
 <link rel="preload" as="script" href="su-resident-hop.js?v=2026-12-13">
 <link rel="preload" as="script" href="su-ho-read.js?v=2026-11-16">
-<link rel="preload" as="script" href="ho-sum-calc.js?v=2026-12-12">
-<link rel="preload" as="script" href="ho-sum.js?v=2026-12-12">
+<link rel="preload" as="script" href="ho-sum-calc.js?v=2026-12-18">
+<link rel="preload" as="script" href="ho-sum.js?v=2026-12-18">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
 <!-- /su-preload -->
@@ -384,6 +384,16 @@ button.btn:focus-visible, select:focus-visible, input:focus-visible { outline:2p
 .hsum .hsum-fb-btn { font:inherit; font-size:0.9375rem; padding:4px 14px; min-height:44px; border:1px solid var(--sum-bd); border-radius:6px; background:var(--surf); color:var(--pri-d); cursor:pointer; }
 .hsum .hsum-fb-btn:disabled { opacity:.6; cursor:default; }
 .hsum .hsum-pick { font:inherit; font-size:1rem; min-height:44px; margin:2px 0 0; border:1px solid var(--sum-bd); border-radius:6px; background:var(--surf); color:var(--pri-d); }
+/* 元を必ず読む・元を開いた割合（2026-12-18 本人指示）。画面だけ（.hsum は noprint の箱の中）。色だけにせず文字で「未読」「既読」を出す */
+.hsum .hsum-must { margin:2px 0 8px; padding:6px 10px; border:2px solid var(--pri-d); border-radius:6px; background:var(--surf); }
+.hsum .hsum-must-h { margin:0; font-weight:700; font-size:1rem; color:var(--pri-d); }
+.hsum .hsum-must-st { margin:4px 0 0; font-size:0.9375rem; }
+.hsum .hsum-must-list { display:flex; flex-wrap:wrap; gap:6px 8px; margin:6px 0 0; }
+.hsum .hsum-must-go { font:inherit; font-size:0.9375rem; padding:4px 12px; min-height:44px; border:1px solid var(--sum-bd); border-radius:6px; background:var(--surf); color:var(--pri-d); cursor:pointer; }
+.hsum-stats { margin:8px 0 0; font-size:0.9375rem; }
+.hsum-stats > summary { cursor:pointer; min-height:44px; box-sizing:border-box; padding:11px 0 4px; list-style:none; color:var(--g9); }
+.hsum-stats > summary::-webkit-details-marker { display:none; }
+.hsum-stats .hsum-stats-list { margin:2px 0 0; padding-left:1.2em; }
 @media screen { .ev.hsum-hit { outline:3px solid var(--pri-d); outline-offset:2px; } }   /* 紙には出さない（.daygrp.jumped と同じ考え） */
 
 .muted { color:var(--g6); font-size: 0.8125rem; }
@@ -900,8 +910,8 @@ mark { background:var(--mark-bg); color:inherit; padding:0 1px; border-radius:2p
 <!-- 出来事・バイタル・食事量を新しい保存先の写しから読む入口（2026-11-05 代表者の決定 案C・段1）。スイッチ moushi_read が切の間・読み込めない時は今までどおり Google から読む -->
 <script src="su-ho-read.js?v=2026-11-16"></script>
 <!-- AI要約（1人ずつ・氏名を伏せて送る・元の記録で確かめてから出す・2026-12-07 本人指示）。計算は ho-sum-calc.js・箱と通信は ho-sum.js -->
-<script src="ho-sum-calc.js?v=2026-12-12"></script>
-<script src="ho-sum.js?v=2026-12-12"></script>
+<script src="ho-sum-calc.js?v=2026-12-18"></script>
+<script src="ho-sum.js?v=2026-12-18"></script>
 <script>
 'use strict';
 /* ══════════════════════════════════════════════════════════════════
