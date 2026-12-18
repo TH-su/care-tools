@@ -682,3 +682,5 @@ mailer/.DS_Store
 # 入居者マスタの記録の完成度の決まりとメニューの札（2026-12-17 本人指示）
 !/rec-complete-calc.js
 !/su-rc-badge.js
+!/weight-watch-calc.js
+!/su-ww-badge.js

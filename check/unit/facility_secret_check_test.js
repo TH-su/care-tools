@@ -301,6 +301,19 @@ const leaks = (lines) => lines.filter(l => SECRET_WORDS.some(w => l.includes(w))
     t('書いていなければ何も言わない', !hasRc(check(JSON.stringify(good()), SAMPLE_SRC)));
   }
 
+  console.log('— I. 体重管理の見張りの目安 weightWatch（2026-12-18 本人指示・読み方は weight-watch-calc.js の checkSection と同じ） —');
+  {
+    const withWw = (v) => { const p = good(); p.weightWatch = v; return check(JSON.stringify(p), SAMPLE_SRC); };
+    const hasWw = (r) => r.errors.some((e) => /weightWatch/.test(e));
+    t('正しい塊では止めない', !hasWw(withWw({ loss1: 5, loss3: 7.5, loss6: 10, bmi: 18.5, mealDays: 14 })));
+    t('一部だけ・空の塊でも止めない', !hasWw(withWw({ bmi: 20 })) && !hasWw(withWw({})));
+    const bad = withWw({ loss1: 0, loss3: '7.5', bmi: 99, mealDays: 7.5, spaceship: 1 });
+    t('崩れた欄・知らない項目は止めて場所を出す', ['loss1', 'loss3', 'bmi', 'mealDays', 'spaceship'].every((w) => bad.errors.some((e) => e.includes('weightWatch.' + w))), bad.errors);
+    t('崩れの知らせに値を出さない', !bad.errors.some((e) => e.includes('99')), bad.errors);
+    t('塊でない・null・一覧も止める', hasWw(withWw('x')) && hasWw(withWw(null)) && hasWw(withWw([1])));
+    t('書いていなければ何も言わない', !hasWw(check(JSON.stringify(good()), SAMPLE_SRC)));
+  }
+
   console.log('— E. 公開の手順も同じ道具を呼ぶ —');
   const Y = read('.github/workflows/pages.yml');
   t('pages.yml は facility-secret-check.mjs を --github で呼び、別の判定を持たない', /node check\/facility-secret-check\.mjs --github facility-profile\.json/.test(Y) && !/json\.load\(open\('facility-profile\.json'/.test(Y));
