@@ -215,6 +215,8 @@
 !/care-schedule.html
 # 週間計画の単位・限度額の計算を画面の外で行う部品（2026-12-12・試験は check/unit/cs_units_calc_test.js）
 !/cs-units-calc.js
+!/cs-recon-calc.js
+!/cs-recon.js
 !/facesheet.html
 !/facesheet-list.js
 !/facesheet-detail.js
