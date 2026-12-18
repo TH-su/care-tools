@@ -1562,7 +1562,7 @@
       '<label for="l-roundUnitMin">丸めの単位</label><span><select id="l-roundUnitMin">' + C.ROUND_UNITS.map(function (u) { return '<option value="' + u + '"' + (c.roundUnitMin === u ? ' selected' : '') + '>' + (u === 1 ? '1分（丸めない）' : u + '分') + '</option>'; }).join('') + '</select> ' +
         '働いた人に不利な向きには丸めません（遅刻した出勤は単位で切り捨て・早退した退勤と、認めた残業の終わりは単位で切り上げ）。予定の無い勤務と、1日の働いた時間を短くする向きには丸めません</span>' +
       '<label for="l-otFloorMin">認めた残業の切り捨て</label><span><select id="l-otFloorMin">' + C.OT_FLOOR_UNITS.map(function (u) { return '<option value="' + u + '"' + ((c.otFloorMin || 0) === u ? ' selected' : '') + '>' + (u === 0 ? '切り捨てない' : u + '分単位で切り捨てる') + '</option>'; }).join('') + '</select> ' +
-        '予定の終わりの後に認めた残業を、1日ごとにこの単位で切り捨てて数えます（freee 勤怠管理Plus と同じ数え方）。切り捨てた分は払いません</span>' +
+        '予定の終わりの後に認めた残業を、1日ごとにこの単位で切り捨てて数えます（freee 勤怠管理Plus と同じ数え方）。切り捨てた分は払いません。人ごとに変える時は「手当の単価と対象」の表の「残業の切り捨て」で選びます。丸めの単位と一緒に使うと、切り上げた後に切り捨てます</span>' +
       '<label for="l-hourly">時間単位の有休</label><span><input type="checkbox" id="l-hourly"' + (c.hourlyPaidLeave ? ' checked' : '') + '> 使う（労使協定で決めた時だけ・1年に5日分まで・年5日の取得義務には数えません）</span>' +
       '<label for="l-dayHours">1日の所定の時間</label><span><input type="number" id="l-dayHours" min="1" max="24" step="1" value="' + esc(c.dayHours) + '" style="width:6em"> 時間（時間単位の有休の1日の換算・特別休暇の1日の時間。1時間に満たない端数は切り上げて入れます）</span>' +
       '<span>特別休暇の種類</span><span><span class="tw" style="display:block"><table><thead><tr><th>印（英数字）</th><th>名前</th><th>有給か</th></tr></thead><tbody id="lt-rows">' + rows.join('') + '</tbody></table></span>' +
@@ -2066,7 +2066,7 @@
    * 早遅手当を付けない日（入職直後の同行など）は補助項目の印 hayaoso_off（個人の月の日の行の「早遅手当」の✔︎で付け外し・手で入れる補助項目には出さない）。
    * タブ「手当」は締めていない月分は今の設定と補助項目で数え、締めた月分は締めた時の控え（snapshot の allow・allowCfg）をそのまま出す。
    * 締める時は補助項目を読み直して数え、控えに固める（読めない時は締めない）。画面の中だけで、端末に残さない */
-  var alMemo = null, alTouched = false, sbTouched = false;
+  var alMemo = null, alTouched = false, sbTouched = false, ofTouched = false;
   function alSyncTab() {
     if (!AL) return;
     var nav = document.querySelector('.tabs'); if (!nav) return;
@@ -2185,7 +2185,7 @@
   function alHmIn(n) { return ('0' + Math.floor(n / 60)).slice(-2) + ':' + ('0' + (n % 60)).slice(-2); }
   function alSetHtml() {
     if (!AL) return '';
-    alTouched = false; sbTouched = false;   /* 描き直したら触っていない状態から */
+    ofTouched = false; alTouched = false; sbTouched = false;   /* 描き直したら触っていない状態から */
     var raw = rawCfg(), c = AL.cleanConfig(raw), saved = Array.isArray(raw.allowItems), ex = exOn();   /* 補助項目の関数がまだ無い DB では、補助項目に触れる文を出さない（その欄はどこにも出さない決まり） */
     var h = '<div style="grid-column:1/-1;min-width:0" class="no-print" id="als-box"><h2 style="font-size:16px;margin:14px 0 8px">手当の単価と対象</h2>' +
       '<p class="help">打刻と予定から、手当を月分ごとに数えます（タブ「手当」）。早出・遅出は実際に働いた時刻で決めます。<br>夜勤手当＝働いた夜勤1回ごと（夜勤専従の人は数えない）。早遅手当＝夜勤でない勤務のうち、早出の境目以前に始まった勤務と遅出の境目以後に終わった勤務を、1日に早出1回・遅出1回まで（個人の月で「早遅手当」の✔︎を外した日は数えない）。<br>' +
@@ -2200,8 +2200,8 @@
       }).join('') + '</tbody></table></span>' +
       '<div class="row"><label>早出の境目 <input type="time" class="k5" id="als-early" step="60" value="' + alHmIn(c.early) + '"> 以前に始まる勤務</label>' +
       '<label>遅出の境目 <input type="time" class="k5" id="als-late" step="60" value="' + alHmIn(c.late) + '"> 以後に終わる勤務</label></div>';
-    var list = staffSorted().filter(function (s) { return s.active !== false; }), sb = C.cleanStaffBreak ? (C.cleanStaffBreak(raw.staffBreak) || {}) : {};
-    h += '<span class="tw" style="display:block"><table><thead><tr><th>職員</th><th>対象外</th><th>夜勤専従</th><th>早遅手当なし</th><th>休憩（分）<br><span class="help">本人の希望で長く取る人だけ・働いた時間に効く</span></th><th>日曜の数え方（既定はパート・臨時・アルバイトが時間、ほかは日数）</th><th>通勤の距離（km・1日の往復）</th>' + (ex ? '<th>移動距離の申請<br><span class="help">施設の外へ訪問する人だけ</span></th>' : '') + '</tr></thead><tbody>' +
+    var list = staffSorted().filter(function (s) { return s.active !== false; }), sb = C.cleanStaffBreak ? (C.cleanStaffBreak(raw.staffBreak) || {}) : {}, ofs = C.cleanOtFloorStaff ? (C.cleanOtFloorStaff(raw.otFloorStaff) || {}) : {};
+    h += '<span class="tw" style="display:block"><table><thead><tr><th>職員</th><th>対象外</th><th>夜勤専従</th><th>早遅手当なし</th><th>休憩（分）<br><span class="help">本人の希望で長く取る人だけ・働いた時間に効く</span></th><th>残業の切り捨て<br><span class="help">認めた残業・空は全体の設定</span></th><th>日曜の数え方（既定はパート・臨時・アルバイトが時間、ほかは日数）</th><th>通勤の距離（km・1日の往復）</th>' + (ex ? '<th>移動距離の申請<br><span class="help">施設の外へ訪問する人だけ</span></th>' : '') + '</tr></thead><tbody>' +
       list.map(function (s, i) {
         var o = c.staff[s.staff_id] || {}, nm = dispName(s);
         return '<tr><td>' + esc(nm) + '</td>' +
@@ -2209,10 +2209,11 @@
           '<td><label style="white-space:nowrap"><input type="checkbox" id="als-o-' + i + '"' + (o.nightOnly ? ' checked' : '') + '> 夜勤専従</label></td>' +
           '<td><label style="white-space:nowrap"><input type="checkbox" id="als-h-' + i + '"' + (o.noHayaoso ? ' checked' : '') + '> 早遅手当なし</label></td>' +
           '<td><input type="text" class="k5" id="als-b-' + i + '" inputmode="numeric" autocomplete="off" style="width:5em" value="' + esc(sb[s.staff_id] != null ? sb[s.staff_id] : '') + '" aria-label="' + esc(nm) + 'さんの休憩（分・本人の希望で長く取る時だけ）"> 分</td>' +
+          '<td><select class="k5" id="als-f-' + i + '" aria-label="' + esc(nm) + 'さんの認めた残業の切り捨て">' + [['', '全体の設定'], ['0', '切り捨てない'], ['15', '15分'], ['30', '30分']].map(function (x) { return '<option value="' + x[0] + '"' + ((ofs[s.staff_id] != null ? String(ofs[s.staff_id]) : '') === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></td>' +
           '<td><select class="k5" id="als-s-' + i + '" aria-label="' + esc(nm) + 'さんの日曜の数え方">' + AL_SUN.map(function (x) { return '<option value="' + x[0] + '"' + ((o.sunday || '') === x[0] ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join('') + '</select></td>' +
           '<td><input type="text" class="k5" id="als-k-' + i + '" inputmode="decimal" autocomplete="off" style="width:6em" value="' + esc(o.km != null ? o.km : '') + '" aria-label="' + esc(nm) + 'さんの通勤の距離（km・1日の往復）"> km</td>' +
           (ex ? '<td><label style="white-space:nowrap"><input type="checkbox" id="als-d-' + i + '"' + (o.distOk ? ' checked' : '') + ' aria-label="' + esc(nm) + 'さんが自分のスマホから移動距離を申請できる"> 申請できる</label></td>' : '') + '</tr>';
-      }).join('') + (list.length ? '' : '<tr><td colspan="' + (ex ? 8 : 7) + '" class="empty">勤怠の職員がいません</td></tr>') + '</tbody></table></span>' +
+      }).join('') + (list.length ? '' : '<tr><td colspan="' + (ex ? 9 : 8) + '" class="empty">勤怠の職員がいません</td></tr>') + '</tbody></table></span>' +
       '<div class="row"><button type="button" class="btn sm k5 pri" data-act="als-save"' + (canSet() ? '' : ' disabled') + '>手当の設定を保存する</button> <span class="help">上のほかの設定の欄も一緒に保存します（下の「設定を保存する」と同じ）。距離が空の人は、通勤手当を日数だけ数えます。</span></div></div>';
     return h;
   }
@@ -2265,12 +2266,26 @@
     }
     return { val: C.cleanStaffBreak(sbk), bad: bad };
   }
+  /* 人ごとの認めた残業の切り捨ての欄（als-f-）を読む。休憩と同じく手当の鍵は決めない（代表者の決定 2026-12-18）。返す: null か { val: {職員ID: 0|15|30}|null } */
+  function ofRead(force) {
+    if (!C.cleanOtFloorStaff || !$('als-box') || !(ofTouched || force)) return null;
+    var o = {}, k, o0 = C.cleanOtFloorStaff(rawCfg().otFloorStaff) || {};
+    for (k in o0) o[k] = o0[k];   /* 表に出ない人（休止中）の分も消さない */
+    for (var i = 0; $('als-n-' + i); i++) {
+      if (!$('als-f-' + i)) continue;
+      var sid = $('als-n-' + i).getAttribute('data-sid'), fv = $('als-f-' + i).value;
+      if (fv === '') delete o[sid]; else o[sid] = +fv;
+    }
+    return { val: C.cleanOtFloorStaff(o) };
+  }
   function alPutInto(outCfg, exs, force) {
+    var of = ofRead(force);
+    if (of) { if (of.val) outCfg.otFloorStaff = of.val; else delete outCfg.otFloorStaff; }
     var sb = sbRead(force);
     if (sb && sb.bad.length) return '人ごとの休憩を入れ直してください: ' + sb.bad.join('、');
     if (sb) { if (sb.val) outCfg.staffBreak = sb.val; else delete outCfg.staffBreak; }
     var al = readAlSet(force);
-    if (!al) return sb && JSON.stringify(outCfg).length > 7000 ? '設定に入る量を超えます。人ごとの休憩を入れた人が多すぎないか確かめてください。' : '';
+    if (!al) return (sb || of) && JSON.stringify(outCfg).length > 7000 ? '設定に入る量を超えます。人ごとの休憩を入れた人が多すぎないか確かめてください。' : '';
     if (al.bad.length) return '手当の欄を入れ直してください: ' + al.bad.join('、');
     for (var k in al.vals) outCfg[k] = al.vals[k];
     if (EX) {
@@ -4434,7 +4449,8 @@
     document.addEventListener('change', function (e) {
       var id = e.target && e.target.id;
       if (e.target && e.target.getAttribute && e.target.getAttribute('data-al-day') === '1') { alDayToggle(e.target); return; }   /* 個人の月の「早遅手当」の✔︎（2026-12-08） */
-      if (id && id.indexOf('als-b-') === 0) sbTouched = true;   /* 人ごとの休憩（手当の鍵は決めない） */
+      if (id && id.indexOf('als-f-') === 0) ofTouched = true;   /* 人ごとの残業の切り捨て（手当の鍵は決めない） */
+      else if (id && id.indexOf('als-b-') === 0) sbTouched = true;   /* 人ごとの休憩（手当の鍵は決めない） */
       else if (id && id.indexOf('als-') === 0) alTouched = true;   /* 設定の「手当の単価と対象」を触った */
       if (id && id.indexOf('vw-') === 0) { if (typeof VW !== 'undefined' && VW) VW.change(e, vwCtx()); return; }   /* 年別・事業所別・休日（2026-11-25） */
       if (id && id.indexOf('ct-') === 0) { if ((typeof CT !== 'undefined' && CT)) CT.change(e, ctCtx()); return; }   /* 資格の期限（2026-11-25） */
@@ -4471,7 +4487,8 @@
       if (id && id.indexOf('ct-') === 0 && (typeof CT !== 'undefined' && CT)) CT.keep(e);   /* 資格の書きかけを描き直しで消さない */
       if (id === 'fi-reason' && fiSt) fiSt.reason = e.target.value;   /* 描き直しで書いた理由を消さない（画面の中だけ） */
       if (id && id.indexOf('ex-s-') === 0) exTouched = true;   /* 段A1: 設定の「補助項目」の欄に書いた（反証レビュー 2026-11-25 M3） */
-      if (id && id.indexOf('als-b-') === 0) sbTouched = true;   /* 人ごとの休憩に書いた */
+      if (id && id.indexOf('als-f-') === 0) ofTouched = true;   /* 人ごとの残業の切り捨て（select の input でも手当の鍵を決めない） */
+      else if (id && id.indexOf('als-b-') === 0) sbTouched = true;   /* 人ごとの休憩に書いた */
       else if (id && id.indexOf('als-') === 0) alTouched = true;   /* 設定の「手当の単価と対象」に書いた */
       /* 0111: 予定の窓で始業・終業を変えたら、前の予定から入れた休憩は空に戻す（いつもの決まりで決め直す。手で入れた休憩は残す） */
       if ((id === 'sc-start' || id === 'sc-end') && dlgCtx && dlgCtx.mode === 'sched' && dlgCtx.preBr && $('sc-break') && $('sc-break').value === dlgCtx.preBr) { $('sc-break').value = ''; dlgCtx.preBr = ''; }

@@ -769,6 +769,17 @@ console.log('\n— 認めた残業の日ごとの切り捨て（otFloorMin・代
   t('30分: 予定の中の早退は変えない（17:10 退勤は早退50分）', dayOf(run('17:10', null, F), 'sT01', d).blocks[0].earlyLeaveMin === 50);
   t('15分: 18:44 は 18:30 まで（残業30分）', ot(run('18:44', { overtime_ok: true }, { otFloorMin: 15 })) === 30);
   t('丸めの単位15分と一緒: 18:44 は切り上げ 18:45 の後に30分で切り捨て 18:30（残業30分）', ot(run('18:44', { overtime_ok: true }, { otFloorMin: 30, roundUnitMin: 15 })) === 30);
+  /* 反証レビュー 2026-12-18: 切り捨てで拘束が6時間以下になっても休憩は引く（実働が増えない） */
+  const late = (inHm, outHm, cfg) => C.computeMonth({ ym: YM, staff: K_STAFF, schedule: s, punches: [P('sT01', 'in', d, inHm), P('sT01', 'out', d, outHm)],
+    days: [{ staff_id: 'sT01', work_date: d, overtime_ok: true }], absences: [], leave_uses: [], config: cfg || {}, now: NOW });
+  const wk = (m) => dayOf(m, 'sT01', d).workMin;
+  t('12:05〜18:10（認めた）: 切り捨てても休憩60分を引き、実働は切り捨てた10分だけ減る（305→295）', wk(late('12:05', '18:10')) === 305 && wk(late('12:05', '18:10', F)) === 295, [wk(late('12:05', '18:10')), wk(late('12:05', '18:10', F))]);
+  t('12:00〜18:20（認めた）: 切り捨てても実働は増えない（320→300）', wk(late('12:00', '18:20')) === 320 && wk(late('12:00', '18:20', F)) === 300, [wk(late('12:00', '18:20')), wk(late('12:00', '18:20', F))]);
+  /* 人ごとの切り捨て（otFloorStaff・全体の設定より先） */
+  t('fillConfig: 人ごとは 0・15・30 だけ残し、形の違う値は捨てる', JSON.stringify(C.fillConfig({ otFloorStaff: { sT01: 30, sT02: 0, sT03: 10, 'a b': 30 } }).otFloorStaff) === JSON.stringify({ sT01: 30, sT02: 0 }) && !('otFloorStaff' in C.fillConfig({ otFloorStaff: { x: 5 } })));
+  t('人ごと30分（全体は切り捨てない）: その人の 19:47 は 19:30 まで（残業90分）', ot(run('19:47', { overtime_ok: true }, { otFloorStaff: { sT01: 30 } })) === 90);
+  t('人ごと0（全体は30分）: その人は切り捨てない（19:47 で残業107分）', ot(run('19:47', { overtime_ok: true }, { otFloorMin: 30, otFloorStaff: { sT01: 0 } })) === 107);
+  t('人ごとにほかの人だけ（全体は30分）: この人は全体の30分（残業90分）', ot(run('19:47', { overtime_ok: true }, { otFloorMin: 30, otFloorStaff: { sT02: 0 } })) === 90);
 }
 
 console.log(`\n${pass} 件合格 / ${fail} 件不合格`);

@@ -88,6 +88,8 @@
     /* v5 段4: 丸めの単位・時間単位の有休・1日の所定の時間（整数の時間に切り上げる）。特別休暇の種類の一覧は、配列の時だけ確かめた行を写す（無い時は鍵を作らない） */
     if (ROUND_UNITS.indexOf(c.roundUnitMin) >= 0) out.roundUnitMin = c.roundUnitMin;
     if (c.otFloorMin === 15 || c.otFloorMin === 30) out.otFloorMin = c.otFloorMin;   /* 切り捨てる時だけ鍵を作る（0・無い時は作らない） */
+    var ofs = cleanOtFloorStaff(c.otFloorStaff);   /* 人ごとの切り捨て（全体の設定より先・0＝その人は切り捨てない） */
+    if (ofs) out.otFloorStaff = ofs;
     if (typeof c.hourlyPaidLeave === 'boolean') out.hourlyPaidLeave = c.hourlyPaidLeave;
     out.dayHours = Math.ceil(out.dayHours);
     var lt = cleanLeaveTypes(c.leaveTypes);
@@ -101,6 +103,17 @@
   }
   var STAFF_BREAK_MAX = 480, STAFF_BREAK_N = 100;
   /* 人ごとの休憩の確かめ: 職員ID（英数字・_・- の1〜40字）と 0〜480 の整数の分だけを残す（最大100人）。1人もいなければ null */
+  /* 人ごとの認めた残業の切り捨て { 職員ID: 0|15|30 }（freee では雇用区分ごとに違うため・代表者の決定 2026-12-18）。形の違う値は捨てる */
+  function cleanOtFloorStaff(v) {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+    var out = {}, n = 0;
+    for (var k in v) {
+      if (!Object.prototype.hasOwnProperty.call(v, k) || n >= STAFF_BREAK_N) continue;
+      if (!/^[A-Za-z0-9_-]{1,40}$/.test(k) || OT_FLOOR_UNITS.indexOf(v[k]) < 0) continue;
+      out[k] = v[k]; n++;
+    }
+    return n ? out : null;
+  }
   function cleanStaffBreak(v) {
     if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
     var out = {}, n = 0;
@@ -417,6 +430,7 @@
    * v2 で足した印（flags）: working・not_in_yet・checked・absent（どれも要確認ではない）
    * hov（v5 段4・省略可）: 振替休日で法定休日を動かした日 { 'YYYY-MM-DD': true（法定休日にする）| false（法定休日にしない） } */
   function countBlock(b, day, cfg, nowMs, hov) {
+    var ofCut = 0;   /* 認めた残業の切り捨てで外した分（休憩の判定だけに使う） */
     var r = { staff_id: b.staff_id, work_date: b.work_date, sched: b.start != null,
       schedStart: b.start, schedEnd: b.end, schedBreak: b.breakMin || 0, schedWork: b.schedWork || 0,
       symbol: b.symbol || '', office: b.office || null, officeShare: b.officeShare || {}, night: !!b.night,
@@ -481,9 +495,11 @@
           if ((ce - b.end) / MIN >= cfg.overtimeAlertMin) r.flags.push('overtime');
           ce = b.end;
         }
-        /* 認めた残業の日ごとの切り捨て（otFloorMin・既定は切り捨てない）: 予定の終わりからの長さを単位で切り捨てる */
-        var OF = cfg.otFloorMin > 0 ? cfg.otFloorMin * MIN : 0;
-        if (OF && ce > b.end) ce = b.end + Math.floor((ce - b.end) / OF) * OF;
+        /* 認めた残業の日ごとの切り捨て（人ごとの otFloorStaff が先・無ければ otFloorMin・既定は切り捨てない）: 予定の終わりからの長さを単位で切り捨てる。
+           切り捨てた分は休憩を引くかの判定（拘束の長さ）には入れる（切り捨てで休憩が引かれなくなり実働が増えないように・反証レビュー 2026-12-18） */
+        var ofm = cfg.otFloorStaff && Object.prototype.hasOwnProperty.call(cfg.otFloorStaff, b.staff_id) ? cfg.otFloorStaff[b.staff_id] : cfg.otFloorMin;
+        var OF = ofm > 0 ? ofm * MIN : 0;
+        if (OF && ce > b.end) { var ceOf = ce; ce = b.end + Math.floor((ce - b.end) / OF) * OF; ofCut = (ceOf - ce) / MIN; }
       } else if (ce < b.end && !r.working) {   /* 勤務中の途中の退勤は早退にしない */
         if (U) ce = Math.min(b.end, Math.ceil(ce / U) * U);
         if (ce < b.end) { r.earlyLeaveMin = Math.round((b.end - ce) / MIN); r.flags.push('early_leave'); }
@@ -516,7 +532,7 @@
       }
       Object.defineProperty(r, 'outMin', { value: Math.round(outM), enumerable: false, writable: true, configurable: true });
     }
-    var span = bound + gap, br;   /* span＝最初の出勤から最後の退勤まで（打刻した昼休みを含む） */
+    var span = bound + gap + ofCut, br;   /* span＝最初の出勤から最後の退勤まで（打刻した昼休みを含む） */
     /* 休憩は「6時間を超える時」だけ（労基法34条・ちょうど6時間は引かない・夜勤を途中で帰った日も同じ・指摘2・14）。
        昼休みを打刻した日は、打刻の間の時間がもう休憩なので、予定の休憩からその分を引く（二重に引かない・指摘1） */
     if (day && typeof day.break_min === 'number') br = Math.max(0, day.break_min - gap);
@@ -1310,7 +1326,7 @@
   }
 
   var api = {
-    DEFAULTS: DEFAULTS, ROUND_UNITS: ROUND_UNITS, OT_FLOOR_UNITS: OT_FLOOR_UNITS, ABS_KINDS: ABS_KINDS, LEAVE_TYPES_DEFAULT: LEAVE_TYPES_DEFAULT, LEAVE_TYPES_MAX: LEAVE_TYPES_MAX, cleanLeaveTypes: cleanLeaveTypes, cleanStaffBreak: cleanStaffBreak, leaveTypesOf: leaveTypesOf, FLAG_LABEL: FLAG_LABEL, REVIEW: REVIEW, DIV_OFFICE: DIV_OFFICE, OFFICE_DIV: OFFICE_DIV,
+    DEFAULTS: DEFAULTS, ROUND_UNITS: ROUND_UNITS, OT_FLOOR_UNITS: OT_FLOOR_UNITS, ABS_KINDS: ABS_KINDS, LEAVE_TYPES_DEFAULT: LEAVE_TYPES_DEFAULT, LEAVE_TYPES_MAX: LEAVE_TYPES_MAX, cleanLeaveTypes: cleanLeaveTypes, cleanStaffBreak: cleanStaffBreak, cleanOtFloorStaff: cleanOtFloorStaff, leaveTypesOf: leaveTypesOf, FLAG_LABEL: FLAG_LABEL, REVIEW: REVIEW, DIV_OFFICE: DIV_OFFICE, OFFICE_DIV: OFFICE_DIV,
     SUMMARY_HEAD: SUMMARY_HEAD, DAILY_HEAD: DAILY_HEAD, SUMMARY_EXTRA_HEAD: SUMMARY_EXTRA_HEAD, DAILY_EXTRA_HEAD: DAILY_EXTRA_HEAD,
     NOT_IN_GRACE_MIN: NOT_IN_GRACE_MIN, checkLegalHoliday: checkLegalHoliday, reviewList: reviewList, needsReview: needsReview,
     fillConfig: fillConfig, isYm: isYm, daysIn: daysIn, nextYm: nextYm, prevYm: prevYm, jstMs: jstMs, jstDate: jstDate, jstHM: jstHM,
