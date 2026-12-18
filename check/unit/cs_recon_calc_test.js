@@ -137,7 +137,10 @@ eq('4-13 照らした人数・同じ人数', [res.compared, res.same], [6, 1]);
 /* 回数が違う時は回数だけ（週間計画は見込みなので、休んだ日の内訳で加算の額がずれても加算の違いにしない・2026-12-18 反証レビューで改めた） */
 const csvB2 = [head(), basic(ym, '1000000002', '23'), line(ym, '1000000002', '15', '2248', 502, 3, 1506), line(ym, '1000000002', '15', '5051', 56, 3, 168), line(ym, '1000000002', '15', '5301', 40, 3, 120),
   line(ym, '1000000002', '15', '5611', -94, 3, -282), line(ym, '1000000002', '15', '6184', 120, 1, 120)].join('\n');
-eq('4-13b 回数が違えば加算の額のずれは数えない', C.reconcile({ ym: '2026-11', bill: C.parseCsv(csvB2), residents: [residents[1]], answers: answers }).people[0].kinds, ['count']);
+{ const g = C.reconcile({ ym: '2026-11', bill: C.parseCsv(csvB2), residents: [residents[1]], answers: answers }).people[0];
+  /* 予定に無い入浴介助加算が請求にある＝加算（確かめる文）。回数のずれで動く額は比べない */
+  eq('4-13b 回数の違いと、予定に無い加算', g.kinds, ['count', 'kasan']);
+  ok('4-13c 予定に無い加算は「決められない」の文', /週間計画では決められません/.test(g.kago)); }
 /* 加算: 請求に初回加算があり、予定に無い */
 const csvK = [head(), basic(ym, '1000000001', '22'), line(ym, '1000000001', '11', '2013', 371, 5, 1855), line(ym, '1000000001', '11', '4001', 200, 1, 200),
   line(ym, '1000000001', '11', '4114', 0, 1, -185), line(ym, '1000000001', '11', '6183', 170, 1, 170)].join('\n');
@@ -233,6 +236,51 @@ ok('4-18 被保険者番号の全角・空白を直して照らす', C.normIns('
   let th = null;
   try { C.reconcile({ ym: '2026-11', bill: { ok: true }, residents: [r1], answers: {} }); C.reconcile({ ym: '2026-11', bill: { ok: true, people: { k: null } }, residents: [r1], answers: {} }); } catch (e) { th = e; }
   ok('9-15 崩れた請求で例外を出さない', th === null);
+}
+
+/* ── 10. 2回目の反証レビュー（2026-12-18）の場面 ── */
+{
+  const R = (id, evs, extra) => Object.assign({ id: id, name: '見本 ' + id, insuredNo: '30000000' + id.slice(-2), events: evs }, extra || {});
+  const dEv = (id, d) => ({ id: id, serviceType: 'daycare', dayOfWeek: d });
+  const vEv = (id, d) => ({ id: id, serviceType: 'visit', category: '身体２', dayOfWeek: d });
+  const d4 = { units: 502, breakdown: [{ label: '通所介護', units: 502 }, { label: '加算あ', units: 45 }, { label: '加算い', units: 60 }, { label: '個別機能訓練加算', units: 56 }, { label: '入浴介助加算', units: 40 },
+    { label: '処遇改善加算', units: 30, outsideLimit: true }, { label: '同一建物減算', units: -94, hideInDisplay: true }] };
+  const one = (rows, r, a, opt) => C.reconcile(Object.assign({ ym: '2026-11', bill: C.parseCsv([head()].concat(rows).join('\n')), residents: [r], answers: { [r.id]: a } }, opt || {}));
+  const r1 = R('y01', [dEv('w', 2)]);   /* 水曜＝11月は4回 */
+  const a1 = ans('要介護3', { w: d4 });
+  const base = (n, u) => [basic(ym, '3000000001', '23'), line(ym, '3000000001', '15', '2248', u || 502, n, (u || 502) * n)];
+  const kas = (n, bath) => [line(ym, '3000000001', '15', '5010', 45, n, 45 * n), line(ym, '3000000001', '15', '5020', 60, n, 60 * n), line(ym, '3000000001', '15', '5051', 56, n, 56 * n)]
+    .concat(bath ? [line(ym, '3000000001', '15', '5301', 40, bath, 40 * bath)] : []).concat([line(ym, '3000000001', '15', '5611', -94, n, -94 * n), line(ym, '3000000001', '15', '6184', 200, 1, 200)]);
+  ok('10-1 加算が4つある方の入浴介助加算の付け忘れ（回数は同じ）＝加算', (g => g.people[0] && g.people[0].kinds.join() === 'kasan' && /^過誤申立に当たる見込み/.test(g.people[0].kago))(one(base(4).concat(kas(4, 0)), r1, a1)));
+  ok('10-2 1回休んだ月の入浴介助加算の付け忘れ＝回数と加算', (g => g.people[0] && g.people[0].kinds.join() === 'count,kasan' && /^過誤申立に当たる見込み/.test(g.people[0].kago))(one(base(3).concat(kas(3, 0)), r1, a1)));
+  ok('10-3 入浴を3回断った月は違いにしない', one(base(4).concat(kas(4, 1)), r1, a1).same === 1);
+  ok('10-4 1日だけ早退して時間区分が下がった＝確かめる文', (g => g.people[0] && /週間計画では決められません/.test(g.people[0].kago))(one([basic(ym, '3000000001', '23'), line(ym, '3000000001', '15', '2248', 502, 3, 1506), line(ym, '3000000001', '15', '2247', 479, 1, 479)].concat(kas(4, 4)), r1, a1)));
+  ok('10-5 通所の処遇改善が表に無い 61xx でも違いにしない', one(base(4).concat(kas(4, 4)).map(x => x.replace('"6184"', '"6110"')), r1, a1).same === 1);
+  /* 訪問の同一建物減算の率: 10%を12%で請求 */
+  const r2 = R('y02', [vEv('m', 0)]);   /* 月曜＝11月は5回 */
+  const a2 = ans('要介護2', { m: { units: 470, breakdown: [{ label: '身体２', units: 470 }, { label: '同一建物減算（-10%）', units: -47, hideInDisplay: true }, { label: '処遇改善加算', units: 50, outsideLimit: true }] } });
+  const vb = (g) => [basic(ym, '3000000002', '22'), line(ym, '3000000002', '11', '0211', 470, 5, 2350), line(ym, '3000000002', '11', '4114', 0, 1, g), line(ym, '3000000002', '11', '6269', 200, 1, 200)];
+  ok('10-6 訪問の減算 10% は同じ', one(vb(-235), r2, a2).same === 1);
+  ok('10-7 訪問の減算を 12% で請求＝減算', (g => g.people[0] && g.people[0].kinds.join() === 'gensan')(one(vb(-282), r2, a2)));
+  ok('10-8 訪問の処遇改善 62xx は処遇改善（回数に足さない）', one(vb(-235), r2, a2).same === 1);
+  /* 総合事業の日割り: 月の途中で入居 */
+  const r3 = R('y03', [{ id: 's', serviceType: 'visit', category: 'A2111', dayOfWeek: 0 }], { admissionDate: '2026-11-16' });
+  const a3 = ans('要支援2', { s: { units: 1176, breakdown: [{ label: '【A21】', units: 1176 }] } });
+  const sg = (u) => [basic(ym, '3000000003', '13'), line(ym, '3000000003', 'A2', '1111', 0, 1, u, '71R1')];
+  ok('10-9 月の途中の入居で日割りした請求は違いにしない', one(sg(585), r3, a3).same === 1);
+  ok('10-10 月の途中の入居なのに定額のまま＝日割り', (g => g.people[0] && g.people[0].kinds.join() === 'hiwari')(one(sg(1176), r3, a3)));
+  /* 受け口が1つの予定を数えられなかった方は比べられない */
+  const r4 = R('y04', [dEv('w', 2), dEv('f', 4)]);
+  ok('10-11 受け口が数えられなかった予定がある方は比べられない', (g => g.people.length === 0 && g.cannot === 1)(one(base(9).concat(kas(9, 9)).map(x => x.replace(/3000000001/g, '3000000004')), r4, ans('要介護3', { w: d4, f: { units: 0, breakdown: null } }))));
+  /* 同じファイルを2回選んでも回数を倍にしない */
+  const t = [head()].concat(base(4)).concat(kas(4, 4)).join('\n');
+  const mb = C.mergeBills([C.parseCsv(t), C.parseCsv(t)]);
+  ok('10-12 同じファイルを2回選んでも1回だけ数える', mb.dup === 1 && C.reconcile({ ym: '2026-11', bill: mb, residents: [r1], answers: { y01: a1 } }).same === 1);
+  /* 請求の本体の月は方のいちばん多い月（月遅れのファイルだけを足しても変わらない） */
+  const late = [head(), basic('202610', '3000000009', '22'), line('202610', '3000000009', '15', '2248', 502, 1, 502)].join('\n');
+  const mb2 = C.mergeBills([C.parseCsv([head()].concat(base(4)).concat([basic(ym, '3000000005', '22'), line(ym, '3000000005', '15', '2248', 502, 4, 2008)]).join('\n')), C.parseCsv(late)]);
+  eq('10-13 請求の本体の月', mb2.main, '2026-11');
+  ok('10-14 2名以下の月（月遅れのファイルだけ）は請求に無い方を出さない', (g => g.people.every(p => !p.missing))(C.reconcile({ ym: '2026-10', bill: C.parseCsv(late), residents: [r1], answers: { y01: a1 } })));
 }
 
 /* 過誤申立の1行 */

@@ -96,7 +96,7 @@
     var c = C();
     var box = el('div', 'cs-rc-res');
     var sv = (res.svcs || []).map(function (x) { return c.SVC_LABEL[x]; }).join('・');
-    if (sv) box.appendChild(el('p', 'cs-rc-note', '読んだ CSV：' + st.files + 'ファイル（' + sv + '）' + (res.ym !== latest() ? '・月遅れの分なので、請求に無い方は出しません' : '') + (st.bad ? '・読めなかったファイル ' + st.bad + '件' : '')));
+    if (sv) box.appendChild(el('p', 'cs-rc-note', '読んだ CSV：' + st.files + 'ファイル（' + sv + '）' + (res.ym !== latest() ? '・月遅れの分なので、請求に無い方は出しません' : '') + (st.bad ? '・読めなかったファイル ' + st.bad + '件' : '') + (st.bill && st.bill.dup ? '・2つのファイルに重なっていた分 ' + st.bill.dup + '件は1回だけ数えました' : '')));
     box.appendChild(el('p', '', ymText(res.ym) + '：照らした ' + res.compared + '名・同じ ' + res.same + '名・違いのある方 ' + res.people.length + '名'));
     box.appendChild(el('p', '', '違いの種類：' + kindsText(res.counts)));
     var extra = [];
@@ -118,7 +118,7 @@
       d.appendChild(el('p', 'cs-rc-kago', p.kago));
       box.appendChild(d);
     });
-    box.appendChild(el('p', 'cs-rc-note', '週間計画の側は今の予定に、その月の曜日の日数を掛けた見込みです。休み・入院・臨時の利用は入っていません。過誤申立に当たるかは見込みなので、取り下げの前に保険者へ確かめてください。'));
+    box.appendChild(el('p', 'cs-rc-note', '週間計画の側は今の予定に、その月の曜日の日数を掛けた見込みです。休み・入院・臨時の利用は入っていません。その月が終わった後に予約を使わずに予定・加算を直した方は、違いが出ることがあります。過誤申立に当たるかは見込みなので、取り下げの前に保険者へ確かめてください。'));
     return box;
   }
 
@@ -126,7 +126,8 @@
     try { return new TextDecoder('shift_jis', { fatal: true }).decode(buf); } catch (e) { /* Shift_JIS でなければ UTF-8 */ }
     try { return new TextDecoder('utf-8').decode(buf); } catch (e) { return ''; }
   }
-  function latest() { return st.bill && st.bill.months.length ? st.bill.months[st.bill.months.length - 1] : ''; }
+  /* 請求の本体の月（方のいちばん多い提供月）。ほかの月は月遅れの分 */
+  function latest() { return st.bill && typeof st.bill.main === 'string' && st.bill.main ? st.bill.main : (st.bill && st.bill.months.length ? st.bill.months[st.bill.months.length - 1] : ''); }
   function readOne(f) {
     return new Promise(function (ok) {
       var fr = new FileReader();
@@ -151,7 +152,7 @@
     }).catch(function (e) { if (g !== st.gen) return; note('請求の照合の読み込み', e); st.msg = 'ファイルを読めませんでした。もう一度選んでください。'; render(); });
   }
 
-  /* 入居者マスタの一覧から {番号: 被保険者番号} だけを作る（ほかの項目は捨てる） */
+  /* 入居者マスタの一覧から {番号: [被保険者番号, 入居日, 退去日]} だけを作る（ほかの項目は捨てる・入居日と退去日は総合事業の日割りを確かめるため） */
   function insuredMap() {
     var R = window.SUResRead;
     if (!R || typeof R.call !== 'function') return Promise.reject(new Error('res-read'));
@@ -160,7 +161,8 @@
         var rows = d && Array.isArray(d.rows) ? d.rows : null;
         if (!rows) throw new Error('shape');
         var m = Object.create(null);
-        rows.forEach(function (r) { if (r && r.id != null && r.insuredNo != null && r.insuredNo !== '') m[String(r.id)] = String(r.insuredNo); });
+        var day = function (v) { return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : ''; };
+        rows.forEach(function (r) { if (r && r.id != null && r.insuredNo != null && r.insuredNo !== '') m[String(r.id)] = [String(r.insuredNo), day(r.admissionDate), day(r.dischargeDate)]; });
         return m;
       });
   }
@@ -191,8 +193,10 @@
     if (g !== st.gen) return;
     if (why) { st.msg = csUWhyText_(why); render(); return; }
     if (simOn()) { st.msg = '試算・予約の編集を閉じてから照合してください。'; render(); return; }
-    var left = Math.max(3000, WAIT - (Date.now() - t0));
-    var list = (DB.residents || []).filter(function (r) { return r && r.id != null && r.id !== ''; });
+    var left = WAIT - (Date.now() - t0);
+    if (left < 500) { st.msg = '確かめが時間内に終わりませんでした。通信を確かめて、もう一度 CSV を選んでください。'; render(); return; }
+    /* 送る時の予定を写しておき、照らす時も同じ写しを使う（待つ間に別タブの取り込みで予定が変わってもずれない） */
+    var list = JSON.parse(JSON.stringify((DB.residents || []).filter(function (r) { return r && r.id != null && r.id !== ''; })));
     var body = { ym: ym, asOf: c.monthEnd(ym), rateMaster: DB.rateMaster, office: DB.office, baseUnitPrice: csProfileUnitPrice_(),
       residents: list.map(function (r) { return csUResBody_(r, {}); }) };
     /* 被保険者番号の対応は窓を閉じるまでメモリで使い回す（月を選び直すたびに入居者マスタを読み直さない） */
@@ -212,7 +216,8 @@
     var res = c.reconcile({ ym: ym, bill: st.bill, answers: answers, late: ym !== latest(),
       residents: list.map(function (r) {
         var mid = r.masterId != null && r.masterId !== '' ? String(r.masterId) : '';
-        return { id: String(r.id), name: r.name, insuredNo: mid ? (ins[mid] || '') : '', events: r.events, planFrom: r.planFrom,
+        var mi = mid && Array.isArray(ins[mid]) ? ins[mid] : ['', '', ''];
+        return { id: String(r.id), name: r.name, insuredNo: mi[0], admissionDate: mi[1], dischargeDate: mi[2], events: r.events, planFrom: r.planFrom,
           away: !!(r.movedOut || r.preAdmitted || r.hospitalized || r.targetSchedule === false) };
       }) });
     if (!res.ok) { st.msg = '照合できませんでした。'; render(); return; }
