@@ -255,14 +255,15 @@ ok('4-18 被保険者番号の全角・空白を直して照らす', C.normIns('
   ok('10-2 1回休んだ月の入浴介助加算の付け忘れ＝回数と加算', (g => g.people[0] && g.people[0].kinds.join() === 'count,kasan' && /^過誤申立に当たる見込み/.test(g.people[0].kago))(one(base(3).concat(kas(3, 0)), r1, a1)));
   ok('10-3 入浴を3回断った月は違いにしない', one(base(4).concat(kas(4, 1)), r1, a1).same === 1);
   ok('10-4 1日だけ早退して時間区分が下がった＝確かめる文', (g => g.people[0] && /週間計画では決められません/.test(g.people[0].kago))(one([basic(ym, '3000000001', '23'), line(ym, '3000000001', '15', '2248', 502, 3, 1506), line(ym, '3000000001', '15', '2247', 479, 1, 479)].concat(kas(4, 4)), r1, a1)));
-  ok('10-5 通所の処遇改善が表に無い 61xx でも違いにしない', one(base(4).concat(kas(4, 4)).map(x => x.replace('"6184"', '"6110"')), r1, a1).same === 1);
+  ok('10-5 表に無い 6xxx（体制強化など）は加算として読み、予定に無ければ確かめる文（処遇改善の付け忘れでもある）', (g => g.people[0] && g.people[0].kinds.join() === 'kasan' && !g.people[0].missing)(one(base(4).concat(kas(4, 4)).map(x => x.replace('"6184"', '"6110"')), r1, a1)));
   /* 訪問の同一建物減算の率: 10%を12%で請求 */
   const r2 = R('y02', [vEv('m', 0)]);   /* 月曜＝11月は5回 */
   const a2 = ans('要介護2', { m: { units: 470, breakdown: [{ label: '身体２', units: 470 }, { label: '同一建物減算（-10%）', units: -47, hideInDisplay: true }, { label: '処遇改善加算', units: 50, outsideLimit: true }] } });
-  const vb = (g) => [basic(ym, '3000000002', '22'), line(ym, '3000000002', '11', '0211', 470, 5, 2350), line(ym, '3000000002', '11', '4114', 0, 1, g), line(ym, '3000000002', '11', '6269', 200, 1, 200)];
+  const vb = (g) => [basic(ym, '3000000002', '22'), line(ym, '3000000002', '11', '0211', 470, 5, 2350), line(ym, '3000000002', '11', '4114', 0, 1, g), line(ym, '3000000002', '11', '6275', 200, 1, 200)];
   ok('10-6 訪問の減算 10% は同じ', one(vb(-235), r2, a2).same === 1);
   ok('10-7 訪問の減算を 12% で請求＝減算', (g => g.people[0] && g.people[0].kinds.join() === 'gensan')(one(vb(-282), r2, a2)));
-  ok('10-8 訪問の処遇改善 62xx は処遇改善（回数に足さない）', one(vb(-235), r2, a2).same === 1);
+  ok('10-8 訪問の処遇改善 6275 は処遇改善（回数に足さない）', one(vb(-235), r2, a2).same === 1);
+  ok('10-8b 訪問の表に無い 6xxx は回数に足さない', (g => g.people[0] && g.people[0].kinds.indexOf('count') < 0)(one(vb(-235).map(x => x.replace('"6275"', '"6101"')), r2, a2)));
   /* 総合事業の日割り: 月の途中で入居 */
   const r3 = R('y03', [{ id: 's', serviceType: 'visit', category: 'A2111', dayOfWeek: 0 }], { admissionDate: '2026-11-16' });
   const a3 = ans('要支援2', { s: { units: 1176, breakdown: [{ label: '【A21】', units: 1176 }] } });
@@ -281,6 +282,21 @@ ok('4-18 被保険者番号の全角・空白を直して照らす', C.normIns('
   const mb2 = C.mergeBills([C.parseCsv([head()].concat(base(4)).concat([basic(ym, '3000000005', '22'), line(ym, '3000000005', '15', '2248', 502, 4, 2008)]).join('\n')), C.parseCsv(late)]);
   eq('10-13 請求の本体の月', mb2.main, '2026-11');
   ok('10-14 2名以下の月（月遅れのファイルだけ）は請求に無い方を出さない', (g => g.people.every(p => !p.missing))(C.reconcile({ ym: '2026-10', bill: C.parseCsv(late), residents: [r1], answers: { y01: a1 } })));
+}
+
+/* ── 11. 同じ違いが多くの方に出た時は設定を確かめる文 ── */
+{
+  const rs = [], an = {}, rows = [];
+  for (let i = 1; i <= 4; i++) {
+    const id = 'z0' + i, ins = '400000000' + i;
+    rs.push({ id: id, name: '見本 ' + id, insuredNo: ins, events: [{ id: 'e' + i, serviceType: 'daycare', dayOfWeek: 2 }] });
+    an[id] = ans('要介護3', { ['e' + i]: { units: 502, breakdown: [{ label: '通所介護', units: 502 }, { label: '認知症加算', units: 60 }] } });
+    rows.push(basic(ym, ins, '23'), line(ym, ins, '15', '2248', 502, 4, 2008));
+  }
+  const g = C.reconcile({ ym: '2026-11', bill: C.parseCsv([head()].concat(rows).join('\n')), residents: rs, answers: an });
+  ok('11-1 全員に同じ加算の違い＝設定を確かめる', g.systemic.join() === 'kasan' && g.people.length === 4 && g.people.every(p => /^過誤申立の前に設定を確かめてください/.test(p.kago)));
+  ok('11-2 答えに hard を残さない', g.people.every(p => !('hard' in p)));
+  ok('11-3 1名だけの違いは設定の文にしない', (C.reconcile({ ym: '2026-11', bill: bill, residents: residents, answers: answers }).systemic || []).length === 0);
 }
 
 /* 過誤申立の1行 */

@@ -105,6 +105,10 @@
     if (res.noIns) extra.push('入居者マスタに被保険者番号が無い方 ' + res.noIns + '名');
     if (res.unknownCodes) extra.push('種類を分けられない請求の項目 ' + res.unknownCodes + '件');
     if (extra.length) box.appendChild(el('p', 'cs-rc-note', extra.join('・') + '（氏名は出しません）'));
+    if (res.systemic && res.systemic.length) {
+      var w = el('p', 'cs-rc-msg', '⚠ ' + res.systemic.map(function (k) { return c.KIND_LABEL[k]; }).join('・') + 'の違いが多くの方に出ています。一人ずつの誤りより、事業所情報・報酬マスタの設定の違いの見込みが高いので、先に設定を確かめてください。');
+      w.setAttribute('role', 'status'); box.appendChild(w);
+    }
     res.people.forEach(function (p) {
       var d = el('div', 'cs-rc-one');
       d.appendChild(el('p', 'cs-rc-name', p.name + '（' + p.kinds.map(function (k) { return c.KIND_LABEL[k]; }).join('・') + '）'));

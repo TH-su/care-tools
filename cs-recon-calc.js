@@ -13,10 +13,10 @@
  *   3. 予定の側は、受け口の答えの1コマごとの内訳（breakdown）に、その月のその曜日の日数を掛ける（週の単位 × 4.3 は使わない）
  *   4. 項目の符号の分け方（実際の請求の CSV にあった符号で確かめた・仮置き）:
  *        処遇改善 6183・6184・6107・6275 ／ 同一建物減算 4114・5611（と単位が負の行）／
- *        訪問: 4xxx は加算・そのほかは基本 ／ 通所: 1xxx・2xxx は基本・5xxx・6xxx は加算 ／ 総合事業: 1xxx は基本（月の定額）・4xxx は加算
+ *        訪問: 4xxx・61xx〜63xx は加算・そのほか（68xx など）は基本 ／ 通所: 1xxx・2xxx は基本・5xxx・6xxx は加算 ／ 総合事業: 1xxx は基本（月の定額）・4xxx・6xxx は加算
  *        どれにも当たらない符号は「分けられない」と数え、5つの種類には入れない
- *   5. 端数の違い（同一建物減算は月の合計に率を掛けるので、1コマごとに切り捨てた予定と少しずれる）は、
- *      その月の回数の数（最低2）までは違いにしない。処遇改善は付いているかどうかだけを比べる（仮置き）
+ *   5. 週間計画は見込み（実績ではない）なので額のずれだけで誤りとしない: 回数は回数で、加算は1回あたりの単位で種類ごとに
+ *      付いているかを、減算は率で、処遇改善は付いているかどうかだけを比べる（compareOne の頭書き・仮置き）
  *   6. 返すのは数と種類と過誤申立の1行だけ。被保険者番号は照らし合わせの鍵にだけ使い、答えには入れない
  */
 (function (root) {
@@ -61,13 +61,13 @@
 
   /* 項目の符号を種類に分ける: base・kasan・gensan・shogu・unknown */
   function codeKind(svc, code, total) {
-    if (SHOGU[code] || /^6[12]\d\d$/.test(code)) return 'shogu';   /* 処遇改善は 61xx・62xx（実際の請求の CSV で確かめた） */
+    if (SHOGU[code]) return 'shogu';
     if (DOKATSU[code] || total < 0) return 'gensan';
     if (!/^\d{4}$/.test(code)) return 'unknown';
     var d = code.charAt(0);
-    if (svc === 'visit') return d === '4' ? 'kasan' : 'base';
+    if (svc === 'visit') return (d === '4' || /^6[1-3]/.test(code)) ? 'kasan' : 'base';   /* 表に無い 61xx〜63xx（サービス提供体制強化など）は加算・68xx などは基本 */
     if (svc === 'day') return (d === '1' || d === '2') ? 'base' : ((d === '5' || d === '6') ? 'kasan' : 'unknown');
-    if (svc === 'sogo') return d === '1' ? 'base' : (d === '4' ? 'kasan' : 'unknown');
+    if (svc === 'sogo') return d === '1' ? 'base' : ((d === '4' || d === '6') ? 'kasan' : 'unknown');
     return 'unknown';
   }
   function emptySvc() { return { baseCount: 0, baseUnits: 0, kasan: 0, gensan: 0, shogu: 0, unknown: 0, codes: [] }; }
@@ -236,7 +236,8 @@
       if ((b.shogu > 0) !== (p.shogu > 0)) add(svc, 'kasan', b.shogu, p.shogu);
     });
     var ks = KINDS.filter(function (k) { return kinds[k]; });
-    return { kinds: ks, items: items, unknownCodes: unknown, soft: ks.length > 0 && ks.every(function (k) { return k === 'count' || !hard[k]; }) && !!kinds.kasan };
+    return { kinds: ks, items: items, unknownCodes: unknown, hard: KINDS.filter(function (k) { return hard[k]; }),
+      soft: ks.length > 0 && ks.every(function (k) { return k === 'count' || !hard[k]; }) && !!kinds.kasan };
   }
 
   /* 過誤申立に当たるかの1行（仮置き）。kinds: compareOne の種類。ym: 提供月。missing: 請求に無い方。soft: 違いが確かめるだけの加算と回数だけ */
@@ -357,14 +358,26 @@
       unknown += c.unknownCodes;
       if (!c.kinds.length) { same++; return; }
       c.kinds.forEach(function (k) { counts[k]++; });
-      out.push({ id: String(r.id), name: String(r.name || ''), kinds: c.kinds, items: c.items, missing: false, kago: kagoLine(c.kinds, ym, false, c.soft) });
+      out.push({ id: String(r.id), name: String(r.name || ''), kinds: c.kinds, items: c.items, missing: false, hard: c.hard, kago: kagoLine(c.kinds, ym, false, c.soft) });
     });
     var nomatch = 0;
     Object.keys(byIns).forEach(function (k) { if (!byIns[k].used) nomatch++; });
+    /* 同じ種類の違い（加算・減算）が比べた方の6割以上（3名以上）に出た時は、一人ずつの誤りより事業所情報・報酬マスタの設定か符号の表の違いの見込みが高い。
+       その種類だけの方は、申し立ての1行を「設定を確かめる」に替える（仮置き） */
+    var systemic = ['kasan', 'gensan'].filter(function (k) {
+      var n = out.filter(function (p) { return Array.isArray(p.hard) && p.hard.indexOf(k) >= 0; }).length;
+      return n >= 3 && n >= compared * 0.6;
+    });
+    out.forEach(function (p) {
+      var h = Array.isArray(p.hard) ? p.hard : [];
+      if (systemic.length && h.length && h.every(function (k) { return systemic.indexOf(k) >= 0; })) p.kago = SYSTEMIC_LINE;
+      delete p.hard;
+    });
     return { ok: true, ym: ym, people: out, counts: counts, compared: compared, same: same, nomatch: nomatch, cannot: cannot, noIns: noIns,
-      unknownCodes: unknown, asOf: last, svcs: KEYS_SVC.filter(function (s) { return only[s]; }) };
+      unknownCodes: unknown, asOf: last, systemic: systemic, svcs: KEYS_SVC.filter(function (s) { return only[s]; }) };
   }
   var KEYS_SVC = ['visit', 'day', 'sogo'];
+  var SYSTEMIC_LINE = '過誤申立の前に設定を確かめてください：多くの方に同じ違いが出ています。事業所情報・報酬マスタの加算・減算の設定か、請求の符号の読み方の違いの見込みです';
   /* 月の途中の入居（2日〜末日）・退去（1日〜末日の前日）か */
   function inMonth(d, first, last, isIn) { return typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && (isIn ? (d > first && d <= last) : (d >= first && d < last)); }
   function normIns(v) { var s = String(v == null ? '' : v).replace(/[\s\u3000-]/g, '').replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }); return /^[0-9A-Za-z]{1,10}$/.test(s) ? s : ''; }
