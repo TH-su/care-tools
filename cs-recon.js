@@ -9,14 +9,16 @@
  *   ・被保険者番号は入居者マスタの一覧（SUResRead の getBulk・新しい保存先だけ・Google へは流さない）から番号と被保険者番号だけを拾い、照らし合わせの鍵にだけ使う
  *   ・氏名は違いのある方だけ窓の中に出す。請求にあって週間計画に居ない方・比べられない方は数だけ
  *   ・端末に残すのは月・件数・種類だけ（localStorage の cs_recon_last・cs-recon-calc.js の summaryOf）
- *   ・画面だけで印刷しない（窓は .mk の中・印刷では隠れる）
+ *   ・画面だけで印刷しない（窓 #mk-recon は週間計画の @media print の隠す並びに入れてある）
+ *   ・請求の CSV は訪問・通所・総合事業・月遅れでファイルが分かれるので、まとめて選べる（cs-recon-calc.js の mergeBills）
  *   ・週間計画の大域の関数（csPlanModal_・csPlanEl_・csPlanBtn_・csUCan_・csUWhyText_・csUResBody_・csUInvoke_・csProfileUnitPrice_・
  *     suGetDeviceRole・showToast・csNote_）と DB・SIM_ON を使う。画面の後ろで読む
  */
 (function () {
   'use strict';
   var KEY = 'cs_recon_last';
-  var st = { gen: 0, bill: null, ym: '', busy: false, res: null, msg: '' };
+  var st = { gen: 0, bill: null, ym: '', res: null, msg: '', ins: null, files: 0, bad: 0 };
+  var WAIT = 15000;   /* 入居者マスタと受け口を待つ長さ（週間計画の CS_UNITS_WAIT_MS と同じ） */
   function C() { return window.CsReconCalc || null; }
   function el(tag, cls, text) { return csPlanEl_(tag, cls, text); }
   function note(where, e) { try { csNote_(where, e); } catch (x) { /* 記録できなくても止めない */ } }
@@ -43,7 +45,7 @@
   }
 
   function close() {
-    st.gen++; st.bill = null; st.res = null; st.ym = ''; st.busy = false; st.msg = '';
+    st.gen++; st.bill = null; st.res = null; st.ym = ''; st.msg = ''; st.ins = null; st.files = 0; st.bad = 0;
     var mk = document.getElementById('mk-recon'); if (mk) { mk.classList.remove('open'); var md = mk.querySelector('.md'); if (md) md.textContent = ''; }
   }
 
@@ -63,21 +65,21 @@
     hd.appendChild(h); hd.appendChild(x);
     md.appendChild(hd);
     var bd = el('div', 'cs-rc-bd');
-    bd.appendChild(el('p', '', '国保連へ出した請求の CSV（介護給付費の明細）を選ぶと、その月の週間計画の予定から数えた単位と、利用者ごと・サービスごとに突き合わせます。'));
+    bd.appendChild(el('p', '', '国保連へ出した請求の CSV（介護給付費の明細・訪問・通所・総合事業のファイルをまとめて選べます）を選ぶと、その月の週間計画の予定から数えた単位と、利用者ごと・サービスごとに突き合わせます。'));
     bd.appendChild(el('p', 'cs-rc-note', 'CSV はこの画面のメモリの中だけで読み、端末には残しません。違いのある方だけ氏名を出します。'));
     var last = lastSummary();
     if (last && !st.res) {
       bd.appendChild(el('p', 'cs-rc-note', '前回の照合（' + last.on + '）：' + ymText(last.ym) + '・照らした ' + last.compared + '名・違い ' + last.diff + '名（' + kindsText(last.kinds) + '）'));
     }
-    var lab = el('label', 'cs-rc-pick', '請求の CSV を選ぶ ');
-    var inp = el('input'); inp.type = 'file'; inp.accept = '.csv,text/csv'; inp.setAttribute('aria-label', '請求の CSV を選ぶ');
-    inp.addEventListener('change', function () { var f = inp.files && inp.files[0]; inp.value = ''; if (f) readFile(f); });
+    var lab = el('label', 'cs-rc-pick', '請求の CSV を選ぶ（複数可） ');
+    var inp = el('input'); inp.type = 'file'; inp.multiple = true; inp.accept = '.csv,text/csv'; inp.setAttribute('aria-label', '請求の CSV を選ぶ（複数可）');
+    inp.addEventListener('change', function () { var fs = inp.files ? Array.prototype.slice.call(inp.files) : []; inp.value = ''; if (fs.length) readFiles(fs); });
     lab.appendChild(inp);
     bd.appendChild(lab);
     if (st.bill && st.bill.months.length > 1) {
       var sl = el('label', '', '提供月 ');
       var sel = el('select'); sel.setAttribute('aria-label', '照らす提供月');
-      st.bill.months.forEach(function (m) { var o = el('option', '', ymText(m)); o.value = m; if (m === st.ym) o.selected = true; sel.appendChild(o); });
+      st.bill.months.forEach(function (m) { var o = el('option', '', ymText(m) + (m !== latest() ? '（月遅れの分）' : '')); o.value = m; if (m === st.ym) o.selected = true; sel.appendChild(o); });
       sel.addEventListener('change', function () { st.ym = sel.value; run(); });
       sl.appendChild(sel); bd.appendChild(sl);
     }
@@ -93,11 +95,14 @@
   function resultBox(res) {
     var c = C();
     var box = el('div', 'cs-rc-res');
+    var sv = (res.svcs || []).map(function (x) { return c.SVC_LABEL[x]; }).join('・');
+    if (sv) box.appendChild(el('p', 'cs-rc-note', '読んだ CSV：' + st.files + 'ファイル（' + sv + '）' + (res.ym !== latest() ? '・月遅れの分なので、請求に無い方は出しません' : '') + (st.bad ? '・読めなかったファイル ' + st.bad + '件' : '')));
     box.appendChild(el('p', '', ymText(res.ym) + '：照らした ' + res.compared + '名・同じ ' + res.same + '名・違いのある方 ' + res.people.length + '名'));
     box.appendChild(el('p', '', '違いの種類：' + kindsText(res.counts)));
     var extra = [];
     if (res.nomatch) extra.push('請求にあって週間計画で見つからない方 ' + res.nomatch + '名');
-    if (res.cannot) extra.push('この月の計画と比べられない方（月の途中から今の計画になった方など）' + res.cannot + '名');
+    if (res.cannot) extra.push('比べられない方（月の途中で計画・介護度が変わった・要支援の通所・退去や入院中・被保険者番号が重なるなど）' + res.cannot + '名');
+    if (res.noIns) extra.push('入居者マスタに被保険者番号が無い方 ' + res.noIns + '名');
     if (res.unknownCodes) extra.push('種類を分けられない請求の項目 ' + res.unknownCodes + '件');
     if (extra.length) box.appendChild(el('p', 'cs-rc-note', extra.join('・') + '（氏名は出しません）'));
     res.people.forEach(function (p) {
@@ -121,20 +126,29 @@
     try { return new TextDecoder('shift_jis', { fatal: true }).decode(buf); } catch (e) { /* Shift_JIS でなければ UTF-8 */ }
     try { return new TextDecoder('utf-8').decode(buf); } catch (e) { return ''; }
   }
-  function readFile(f) {
+  function latest() { return st.bill && st.bill.months.length ? st.bill.months[st.bill.months.length - 1] : ''; }
+  function readOne(f) {
+    return new Promise(function (ok) {
+      var fr = new FileReader();
+      fr.onload = function () { ok(decode(fr.result)); };
+      fr.onerror = function () { ok(null); };
+      fr.readAsArrayBuffer(f);
+    });
+  }
+  function readFiles(fs) {
     var g = ++st.gen;
     st.res = null; st.bill = null; st.msg = 'CSV を読んでいます…'; render();
-    var fr = new FileReader();
-    fr.onload = function () {
+    Promise.all(fs.slice(0, 20).map(readOne)).then(function (texts) {
       if (g !== st.gen) return;
       var c = C();
-      var b = c ? c.parseCsv(decode(fr.result)) : { ok: false };
+      var list = c ? texts.map(function (t) { return t == null ? null : c.parseCsv(t); }) : [];
+      var bad = list.filter(function (b) { return !b || !b.ok; }).length;
+      var b = c ? c.mergeBills(list) : { ok: false };
       if (!b.ok || !b.months.length) { st.msg = 'この CSV は請求の明細として読めませんでした。国保連へ出した請求の CSV（介護給付費の明細）を選んでください。'; render(); return; }
-      st.bill = b; st.ym = b.months[b.months.length - 1];
+      st.bill = b; st.files = list.length - bad; st.ym = latest();
+      st.bad = bad;
       run();
-    };
-    fr.onerror = function () { if (g !== st.gen) return; st.msg = 'ファイルを読めませんでした。もう一度選んでください。'; render(); };
-    fr.readAsArrayBuffer(f);
+    }).catch(function (e) { if (g !== st.gen) return; note('請求の照合の読み込み', e); st.msg = 'ファイルを読めませんでした。もう一度選んでください。'; render(); });
   }
 
   /* 入居者マスタの一覧から {番号: 被保険者番号} だけを作る（ほかの項目は捨てる） */
@@ -150,34 +164,57 @@
         return m;
       });
   }
+  /* 待つ長さを過ぎたら時間切れにする */
+  function within(p, ms) {
+    return new Promise(function (ok, ng) {
+      var t = setTimeout(function () { ng(new Error('timeout')); }, ms);
+      Promise.resolve(p).then(function (v) { clearTimeout(t); ok(v); }, function (e) { clearTimeout(t); ng(e); });
+    });
+  }
 
-  async function run() {
+  /* 照合を回す。どこで失敗しても「確かめています…」のまま止めない */
+  function run() {
+    var g = st.gen + 1;
+    return run_().catch(function (e) {
+      note('請求の照合', e);
+      if (g !== st.gen) return;
+      st.res = null; st.msg = '照合できませんでした。読み込み直して、もう一度 CSV を選んでください。'; render();
+    });
+  }
+  async function run_() {
     var c = C();
     if (!c || !st.bill || !st.ym) return;
-    var g = ++st.gen, ym = st.ym;
+    var g = ++st.gen, ym = st.ym, t0 = Date.now();
     st.res = null; st.msg = '確かめています…（ログイン・入居者マスタ・単位の受け口）'; render();
     var why = '';
-    try { why = await csUCan_(); } catch (e) { note('請求の照合の確かめ', e); why = 'error'; }
+    try { why = await within(csUCan_(), WAIT); } catch (e) { note('請求の照合の確かめ', e); why = 'error'; }
     if (g !== st.gen) return;
     if (why) { st.msg = csUWhyText_(why); render(); return; }
     if (simOn()) { st.msg = '試算・予約の編集を閉じてから照合してください。'; render(); return; }
-    var ins = null;
-    try { ins = await insuredMap(); } catch (e) { note('請求の照合の被保険者番号', e); ins = null; }
-    if (g !== st.gen) return;
-    if (!ins) { st.msg = '入居者マスタの被保険者番号を読めませんでした。入居者マスタを新しい保存先へ切り替えた後に、事務所・管理者としてログインして使えます。'; render(); return; }
+    var left = Math.max(3000, WAIT - (Date.now() - t0));
     var list = (DB.residents || []).filter(function (r) { return r && r.id != null && r.id !== ''; });
     var body = { ym: ym, asOf: c.monthEnd(ym), rateMaster: DB.rateMaster, office: DB.office, baseUnitPrice: csProfileUnitPrice_(),
       residents: list.map(function (r) { return csUResBody_(r, {}); }) };
-    var answers = null;
-    try { answers = await csUInvoke_(body); } catch (e) { note('請求の照合の単位', e); answers = null; }
+    /* 被保険者番号の対応は窓を閉じるまでメモリで使い回す（月を選び直すたびに入居者マスタを読み直さない） */
+    var insP = st.ins ? Promise.resolve(st.ins) : within(insuredMap(), left).then(function (m) { return { ok: m }; }, function (e) { note('請求の照合の被保険者番号', e); return { err: e && e.message === 'timeout' ? 'timeout' : 'read' }; });
+    var ansP = within(csUInvoke_(body), left).then(function (a) { return a; }, function (e) { note('請求の照合の単位', e); return null; });
+    var both = await Promise.all([insP, ansP]);
     if (g !== st.gen) return;
+    var got = both[0], answers = both[1];
+    if (!st.ins && got && got.ok) st.ins = got;
+    var ins = st.ins && st.ins.ok ? st.ins.ok : null;
+    if (!ins) {
+      st.msg = got && got.err === 'timeout' ? '入居者マスタの被保険者番号が時間内に届きませんでした。通信を確かめて、もう一度 CSV を選んでください。'
+        : '入居者マスタの被保険者番号を読めませんでした。入居者マスタを新しい保存先へ切り替えた後に、事務所・管理者としてログインして使えます。';
+      render(); return;
+    }
     if (!answers) { st.msg = '単位の受け口から答えがありませんでした。通信を確かめて、もう一度 CSV を選んでください。'; render(); return; }
-    var res = c.reconcile({ ym: ym, bill: st.bill, answers: answers,
+    var res = c.reconcile({ ym: ym, bill: st.bill, answers: answers, late: ym !== latest(),
       residents: list.map(function (r) {
         var mid = r.masterId != null && r.masterId !== '' ? String(r.masterId) : '';
-        return { id: String(r.id), name: r.name, insuredNo: mid ? (ins[mid] || '') : '', events: r.events, planFrom: r.planFrom };
+        return { id: String(r.id), name: r.name, insuredNo: mid ? (ins[mid] || '') : '', events: r.events, planFrom: r.planFrom,
+          away: !!(r.movedOut || r.preAdmitted || r.hospitalized || r.targetSchedule === false) };
       }) });
-    ins = null;
     if (!res.ok) { st.msg = '照合できませんでした。'; render(); return; }
     st.res = res; st.msg = '';
     saveSummary(res);
@@ -188,7 +225,7 @@
     if (field()) { showToast('請求の照合は、事務所の端末で使えます'); return; }
     if (simOn()) { showToast('試算・予約の編集を閉じてから照合してください'); return; }
     if (!C()) { showToast('照合の部品を読めませんでした。読み込み直してください'); return; }
-    st.gen++; st.bill = null; st.res = null; st.ym = ''; st.msg = '';
+    st.gen++; st.bill = null; st.res = null; st.ym = ''; st.msg = ''; st.ins = null; st.files = 0; st.bad = 0;
     render();
   }
 

@@ -29,7 +29,7 @@
   var SVC_LABEL = { visit: '訪問', day: '通所', sogo: '総合事業' };
   var LEVEL_OF = { '21': '要介護1', '22': '要介護2', '23': '要介護3', '24': '要介護4', '25': '要介護5',
     '12': '要支援1', '13': '要支援2', '06': '事業対象者' };
-  var SHOGU = { '6183': 1, '6184': 1, '6107': 1, '6275': 1 };
+  var SHOGU = { '6183': 1, '6184': 1, '6107': 1, '6275': 1 };   /* 処遇改善（実際の請求の CSV にあった符号・6xxx のほかの区分は名前の分かる符号を足す・仮置き） */
   var DOKATSU = { '4114': 1, '5611': 1 };
 
   function isObj(x) { return !!x && typeof x === 'object' && !Array.isArray(x); }
@@ -92,7 +92,7 @@
       if (!/^[0-9A-Za-z]{1,10}$/.test(ins)) return;
       var key = m + '|' + cell(r, 6) + '|' + ins;
       var p = people[key];
-      if (!p) p = people[key] = { ym: m, insuredNo: ins, level: '', svcs: {} };
+      if (!p) p = people[key] = { ym: m, insurer: cell(r, 6), insuredNo: ins, level: '', svcs: {} };
       var sub = cell(r, 3);
       if (sub === '01') {
         var lv = cell(r, 16);
@@ -127,85 +127,105 @@
   }
 
   /* 予定の側: 受け口の1人分の答え（answer）と予定（events）から、サービスごとの見込みを作る。
-     答え: {ok, levels:[名前], svcs:{visit|day|sogo: {baseCount, baseUnits, kasan, gensan, shogu, occ}}} */
+     答え: {ok, levels:[名前], unsure, svcs:{visit|day|sogo: {baseCount, baseUnits, kasan, gensan, shogu, occ, kasanMax, gensanMax}}}
+     unsure: 週間計画の予定から単位を決められない予定（要支援の通所＝算定対象外など）がある＝比べられない */
   function expectOf(ym, events, answer) {
     if (!isObj(answer) || answer.ok !== true || !isObj(answer.events)) return { ok: false };
-    var wd = weekdayCounts(ym), svcs = {}, sogoSeen = {};
+    var wd = weekdayCounts(ym), svcs = {}, sogoSeen = {}, unsure = false;
     (Array.isArray(events) ? events : []).forEach(function (ev) {
       if (!isObj(ev) || (typeof ev.id !== 'string' && typeof ev.id !== 'number')) return;
+      if (ev.serviceType !== 'visit' && ev.serviceType !== 'daycare') return;   /* 単位の付く種類は訪問と通所だけ */
       var a = answer.events[ev.id];
       if (!isObj(a) || !Array.isArray(a.breakdown) || !a.breakdown.length) return;
+      var rows = a.breakdown.filter(isObj);
+      if (rows.some(function (r) { return String(r.label || '') === '算定対象外'; })) { unsure = true; return; }
       var dow = Number(ev.dayOfWeek);
       var occ = (dow >= 0 && dow <= 6 && Math.floor(dow) === dow) ? wd[dow] : 0;
-      var rows = a.breakdown.filter(isObj);
       var first = rows[0] || {};
-      if (ev.serviceType !== 'visit' && ev.serviceType !== 'daycare') return;   /* 単位の付く種類は訪問と通所だけ */
-      var isSogo = ev.serviceType === 'visit' && rows.length === 1 && /^【A/.test(String(first.label || ''));
+      var isSogo = ev.serviceType === 'visit' && (/^【A/.test(String(first.label || '')) || /^A\d/.test(String(ev.category || '')));
       var svc = isSogo ? 'sogo' : (ev.serviceType === 'visit' ? 'visit' : 'day');
-      var s = svcs[svc] || (svcs[svc] = { baseCount: 0, baseUnits: 0, kasan: 0, gensan: 0, shogu: 0, occ: 0 });
+      var s = svcs[svc] || (svcs[svc] = { baseCount: 0, baseUnits: 0, kasan: 0, gensan: 0, shogu: 0, occ: 0, kasanMax: 0, gensanMax: 0 });
       if (isSogo) {
-        var lb = String(first.label || '');
-        if (sogoSeen[lb]) return;   /* 総合事業は月の定額（同じ区分は月に1回） */
-        sogoSeen[lb] = 1;
+        var lb0 = String(first.label || '');
+        if (sogoSeen[lb0]) return;   /* 総合事業は月の定額（同じ区分は月に1回） */
+        sogoSeen[lb0] = 1;
         s.baseCount += 1; s.baseUnits += Number(first.units) || 0; s.occ += 1;
         return;
       }
       if (!occ) return;
       s.occ += occ;
+      var k1 = 0, g1 = 0;
       rows.forEach(function (row, i) {
         var u = Number(row.units) || 0, lb = String(row.label || '');
         if (i === 0) { s.baseCount += occ; s.baseUnits += u * occ; }
-        else if (lb.indexOf('処遇改善') >= 0) s.shogu += u * occ;
-        else if (lb.indexOf('減算') >= 0 || u < 0) s.gensan += u * occ;
-        else if (lb === '算定対象外') return;
-        else s.kasan += u * occ;
+        else if (row.outsideLimit === true || lb.indexOf('処遇改善') >= 0) s.shogu += u * occ;
+        else if (lb.indexOf('減算') >= 0 || u < 0) { s.gensan += u * occ; g1 += Math.abs(u); }
+        else { s.kasan += u * occ; k1 += u; }
       });
+      if (k1 > s.kasanMax) s.kasanMax = k1;
+      if (g1 > s.gensanMax) s.gensanMax = g1;
     });
     var levels = Array.isArray(answer.levels) ? answer.levels.map(function (x) { return isObj(x) ? String(x.level || '') : ''; }).filter(Boolean) : [];
     if (!levels.length && typeof answer.level === 'string' && answer.level) levels = [answer.level];
-    return { ok: true, levels: levels, svcs: svcs };
+    return { ok: true, levels: levels, unsure: unsure, svcs: svcs };
   }
 
-  /* 1人分を比べる。bill: parseCsv の1人分（無ければ null＝請求に無い）。exp: expectOf の答え。
-     答え: {kinds:[種類], items:[{svc, kind, bill, plan}], unknownCodes} */
-  function compareOne(bill, exp) {
-    var kinds = {}, items = [], unknown = 0;
-    function add(svc, kind, b, p) { kinds[kind] = 1; items.push({ svc: svc, kind: kind, bill: b, plan: p }); }
+  /* 1人分を比べる。bill: 請求の1人分（無ければ null）。exp: expectOf の答え。only: 比べるサービスの種類（CSV に入っていた種類・無ければ全部）。
+     週間計画は見込み（実績ではない）なので、額のずれだけで請求の誤りとはしない:
+       ・回数が違う時は「回数」だけ。加算・減算は付いているかどうかだけを比べる（両方とも1回以上ある時）
+       ・回数が同じ時だけ額を比べ、1日分の加算・減算までのずれは許す（入浴を断った日・休んだ日の内訳の違い）
+       ・週間計画では付けられない加算（初回加算など実績で付く物）が請求にだけある時は、加算の違いとして出すが「確かめる」の文にする（soft）
+     答え: {kinds:[種類], items:[{svc, kind, bill, plan, soft}], unknownCodes, soft} */
+  function compareOne(bill, exp, only) {
+    var kinds = {}, items = [], unknown = 0, hard = {};
+    function add(svc, kind, b, p, soft) { kinds[kind] = 1; if (!soft) hard[kind] = 1; items.push({ svc: svc, kind: kind, bill: b, plan: p, soft: !!soft }); }
     var bs = bill && isObj(bill.svcs) ? bill.svcs : {};
     var ps = exp && isObj(exp.svcs) ? exp.svcs : {};
-    if (bill && bill.level && exp && exp.levels && exp.levels.length && exp.levels.indexOf(bill.level) < 0) {
-      add('', 'level', bill.level, exp.levels.join('→'));
+    var lv = bill && typeof bill.level === 'string' ? bill.level : '';
+    if (/^要(介護|支援)[1-5]$/.test(lv) && exp && Array.isArray(exp.levels) && exp.levels.length === 1 && exp.levels[0] !== lv) {
+      add('', 'level', lv, exp.levels[0]);
     }
     var names = {};
     Object.keys(bs).forEach(function (k) { names[k] = 1; });
     Object.keys(ps).forEach(function (k) { names[k] = 1; });
     Object.keys(names).sort().forEach(function (svc) {
-      var b = bs[svc] || emptySvc(), p = ps[svc] || { baseCount: 0, baseUnits: 0, kasan: 0, gensan: 0, shogu: 0, occ: 0 };
-      unknown += (b.codes || []).filter(function (c) { return c.kind === 'unknown'; }).length;
-      var tol = Math.max(2, p.occ || 0, b.baseCount || 0);
+      if (isObj(only) && !only[svc]) return;   /* この CSV に入っていない種類は比べない */
+      var b = isObj(bs[svc]) ? bs[svc] : emptySvc();
+      var p = isObj(ps[svc]) ? ps[svc] : { baseCount: 0, baseUnits: 0, kasan: 0, gensan: 0, shogu: 0, occ: 0, kasanMax: 0, gensanMax: 0 };
+      unknown += (Array.isArray(b.codes) ? b.codes : []).filter(function (c) { return isObj(c) && c.kind === 'unknown'; }).length;
+      var bc = b.baseCount | 0, pc = p.baseCount | 0;
       if (svc === 'sogo') {
-        if (b.baseCount && !p.baseCount || !b.baseCount && p.baseCount) add(svc, 'count', b.baseCount, p.baseCount);
-        else if (b.baseUnits !== p.baseUnits) add(svc, 'hiwari', b.baseUnits, p.baseUnits);
-      } else if (b.baseCount !== p.baseCount) add(svc, 'count', b.baseCount, p.baseCount);
-      else if (b.baseUnits !== p.baseUnits) {
-        /* 回数は同じで単位が違う: 通所は介護度で単位が変わる。介護度の違いが出ていれば介護度に、無ければ時間帯・区分の加算の違い */
-        add(svc, (kinds.level && svc === 'day') ? 'level' : 'kasan', b.baseUnits, p.baseUnits);
+        if (!!bc !== !!pc) add(svc, 'count', bc, pc);
+        else if (bc && b.baseUnits !== p.baseUnits) add(svc, 'hiwari', b.baseUnits, p.baseUnits);
+        /* 総合事業: 予定の側は処遇改善・初回加算を作らない。請求にだけある加算は確かめる文にする */
+        if (bc && pc && b.kasan > 0 && !(p.kasan > 0)) add(svc, 'kasan', b.kasan, p.kasan, true);
+        return;
       }
-      /* 回数が違う時は、1回あたりの加算・減算で比べる（回数の違いの分だけずれた加算・減算を別の違いに数えない）。
-         予定の側を請求の回数に直して比べ、表には直す前の予定の数を出す */
-      var sc = (svc !== 'sogo' && b.baseCount > 0 && p.baseCount > 0 && b.baseCount !== p.baseCount) ? b.baseCount / p.baseCount : 1;
-      var pk = Math.round(p.kasan * sc), pg = Math.round(p.gensan * sc);
-      if (b.kasan !== pk) add(svc, 'kasan', b.kasan, p.kasan);
-      /* 処遇改善は付いているかどうかだけを比べる（請求は減算の後の月の合計に率を掛け、週間計画は1コマごと・減算の前に掛けるので、
-         額は全員ずれる・仮置き） */
+      if (!bc || !pc) { if (bc !== pc) add(svc, 'count', bc, pc); return; }   /* 片方が0回は回数だけ */
+      var soft = svc === 'visit';   /* 訪問の加算（初回・緊急時など）は実績で付くことが多い */
+      if (bc !== pc) {
+        add(svc, 'count', bc, pc);
+        if ((b.kasan > 0) !== (p.kasan > 0)) add(svc, 'kasan', b.kasan, p.kasan, soft && b.kasan > 0);
+        if ((b.gensan < 0) !== (p.gensan < 0)) add(svc, 'gensan', b.gensan, p.gensan);
+        if ((b.shogu > 0) !== (p.shogu > 0)) add(svc, 'kasan', b.shogu, p.shogu);
+        return;
+      }
+      /* 回数は同じで基本の単位が違う: 介護度の違いが出ていれば介護度に（通所は介護度で単位が変わる）、無ければ時間・区分の違い */
+      if (b.baseUnits !== p.baseUnits) add(svc, (kinds.level && svc === 'day') ? 'level' : 'kasan', b.baseUnits, p.baseUnits);
+      var kt = Math.max(1, p.kasanMax || 0);
+      if ((b.kasan > 0) !== (p.kasan > 0)) add(svc, 'kasan', b.kasan, p.kasan, soft && b.kasan > 0 && !(p.kasan > 0));
+      else if (Math.abs(b.kasan - p.kasan) > kt) add(svc, 'kasan', b.kasan, p.kasan);
+      var gt = Math.max(2, p.gensanMax || 0, bc);
+      if ((b.gensan < 0) !== (p.gensan < 0) || Math.abs(b.gensan - p.gensan) > gt) add(svc, 'gensan', b.gensan, p.gensan);
+      /* 処遇改善は付いているかどうかだけ（請求は月の合計に率を掛けるので額は全員ずれる） */
       if ((b.shogu > 0) !== (p.shogu > 0)) add(svc, 'kasan', b.shogu, p.shogu);
-      if ((b.gensan === 0) !== (p.gensan === 0) || Math.abs(b.gensan - pg) > tol) add(svc, 'gensan', b.gensan, p.gensan);
     });
-    return { kinds: KINDS.filter(function (k) { return kinds[k]; }), items: items, unknownCodes: unknown };
+    var ks = KINDS.filter(function (k) { return kinds[k]; });
+    return { kinds: ks, items: items, unknownCodes: unknown, soft: ks.length > 0 && ks.every(function (k) { return k === 'count' || !hard[k]; }) && !!kinds.kasan };
   }
 
-  /* 過誤申立に当たるかの1行（仮置き）。kinds: compareOne の種類。ym: 提供月。missing: 請求に無い方 */
-  function kagoLine(kinds, ym, missing) {
+  /* 過誤申立に当たるかの1行（仮置き）。kinds: compareOne の種類。ym: 提供月。missing: 請求に無い方。soft: 違いが確かめるだけの加算と回数だけ */
+  function kagoLine(kinds, ym, missing, soft) {
     var ks = Array.isArray(kinds) ? kinds : [];
     var nx = '';
     if (isYm(ym)) { var y = +ym.slice(0, 4), m = +ym.slice(5, 7) + 1; if (m > 12) { m = 1; y++; } nx = m + '月'; }
@@ -213,6 +233,7 @@
     if (missing) return '過誤申立には当たらない見込み：請求に入っていません。実績があれば月遅れで請求します（取り下げは要りません）';
     if (!ks.length) return '';
     if (ks.indexOf('level') >= 0) return '過誤申立に当たる見込み：請求の介護度が入居者マスタの認定と違います。認定を確かめ、請求が誤りなら申し立てます' + when;
+    if (soft) return '過誤申立に当たるかは週間計画では決められません：初回加算など実績で付く加算が請求にあります。提供の記録と合っていれば申し立ては要りません';
     var bill = ks.filter(function (k) { return k !== 'count'; });
     if (bill.length) {
       return '過誤申立に当たる見込み：' + bill.map(function (k) { return KIND_LABEL[k]; }).join('・') +
@@ -221,61 +242,104 @@
     return '過誤申立には当たらない見込み：回数の違いは休み・入院・臨時の利用など実績の違いのことが多いです。提供の記録と請求の回数が合っていれば申し立ては要りません';
   }
 
+  /* 複数の CSV（訪問・通所・総合事業・月遅れはファイルが分かれる）を1つにまとめる。list: parseCsv の答えの並び */
+  function mergeBills(list) {
+    var months = Object.create(null), people = Object.create(null), svcsIn = Object.create(null), any = false;
+    (Array.isArray(list) ? list : []).forEach(function (b) {
+      if (!isObj(b) || b.ok !== true || !isObj(b.people)) return;
+      any = true;
+      (Array.isArray(b.months) ? b.months : []).forEach(function (m) { if (isYm(m)) months[m] = 1; });
+      Object.keys(b.people).forEach(function (k) {
+        var p = b.people[k];
+        if (!isObj(p) || !isYm(p.ym)) return;
+        var q = people[k] || (people[k] = { ym: p.ym, insurer: p.insurer || '', insuredNo: p.insuredNo, level: '', svcs: {} });
+        if (p.level && !q.level) q.level = p.level;
+        Object.keys(isObj(p.svcs) ? p.svcs : {}).forEach(function (s) {
+          var a = p.svcs[s]; if (!isObj(a)) return;
+          var t = q.svcs[s] || (q.svcs[s] = emptySvc());
+          ['baseCount', 'baseUnits', 'kasan', 'gensan', 'shogu', 'unknown'].forEach(function (f) { t[f] += Number(a[f]) || 0; });
+          t.codes = t.codes.concat(Array.isArray(a.codes) ? a.codes : []);
+          (svcsIn[p.ym] || (svcsIn[p.ym] = {}))[s] = 1;
+        });
+      });
+    });
+    if (!any) return { ok: false, error: 'notbilling' };
+    return { ok: true, months: Object.keys(months).sort(), people: people, svcsIn: svcsIn };
+  }
+
   /* 全体の照合。
-     in: {ym, bill: parseCsv の答え, residents:[{id, name, insuredNo, events, planFrom}], answers:{id: 受け口の1人分}}
-     答え: {ok, ym, people:[{id, name, kinds, items, kago, missing}], counts:{種類: 人数}, compared, nomatch, cannot, unknownCodes, same} */
+     in: {ym, bill: parseCsv か mergeBills の答え, late: 月遅れの月（請求に無い方を出さない）,
+          residents:[{id, name, insuredNo, events, planFrom, away}], answers:{id: 受け口の1人分}}
+       away: 退去・入居前・入院中・外部の方など、この月に請求が無くてよい方
+     答え: {ok, ym, people:[{id, name, kinds, items, kago, missing}], counts:{種類: 人数}, compared, nomatch, cannot, noIns, unknownCodes, same, svcs} */
   function reconcile(input) {
+    try { return reconcile_(input); } catch (e) { return { ok: false, error: 'internal' }; }
+  }
+  function reconcile_(input) {
     var q = isObj(input) ? input : {};
     var ym = q.ym;
     if (!isYm(ym)) return { ok: false, error: 'ym' };
-    var bill = isObj(q.bill) && q.bill.ok === true ? q.bill : null;
+    var bill = isObj(q.bill) && q.bill.ok === true && isObj(q.bill.people) ? q.bill : null;
     if (!bill) return { ok: false, error: 'bill' };
     var answers = isObj(q.answers) ? q.answers : {};
     var first = ym + '-01', last = monthEnd(ym);
-    var byIns = Object.create(null);
-    Object.keys(bill.people).forEach(function (k) { var p = bill.people[k]; if (p.ym === ym) byIns[normIns(p.insuredNo)] = { key: k, p: p, used: false }; });
-    var out = [], counts = {}, compared = 0, cannot = 0, same = 0, unknown = 0;
+    /* この月の CSV に入っていたサービスの種類（mergeBills の svcsIn・無ければ請求の行から集める） */
+    var only = isObj(bill.svcsIn) && isObj(bill.svcsIn[ym]) ? bill.svcsIn[ym] : null;
+    if (!only) { only = {}; Object.keys(bill.people).forEach(function (k) { var p = bill.people[k]; if (isObj(p) && p.ym === ym && isObj(p.svcs)) Object.keys(p.svcs).forEach(function (s) { only[s] = 1; }); }); }
+    /* 請求の側: 被保険者番号ごと。別の保険者の同じ番号があれば、その番号は照らさない */
+    var byIns = Object.create(null), clash = Object.create(null);
+    Object.keys(bill.people).forEach(function (k) {
+      var p = bill.people[k];
+      if (!isObj(p) || p.ym !== ym) return;
+      var n = normIns(p.insuredNo); if (!n) return;
+      if (byIns[n]) clash[n] = 1;
+      else byIns[n] = { p: p, used: false };
+    });
+    /* 週間計画の側: 同じ被保険者番号の方が2人以上いれば、全員照らさない（取り違えないため） */
+    var list = (Array.isArray(q.residents) ? q.residents : []).filter(function (r) { return isObj(r) && r.id != null; });
+    var seen = Object.create(null);
+    list.forEach(function (r) { var n = normIns(r.insuredNo); if (n) seen[n] = (seen[n] || 0) + 1; });
+    var out = [], counts = {}, compared = 0, cannot = 0, same = 0, unknown = 0, noIns = 0;
     KINDS.forEach(function (k) { counts[k] = 0; });
-    var dupIns = {};
-    (Array.isArray(q.residents) ? q.residents : []).forEach(function (r) {
-      if (!isObj(r) || r.id == null) return;
+    list.forEach(function (r) {
       var ins = normIns(r.insuredNo);
-      if (ins && dupIns[ins]) return;   /* 同じ被保険者番号の方が2人いれば、後の方は照らさない（取り違えないため） */
-      if (ins) dupIns[ins] = 1;
       var b = ins && byIns[ins] ? byIns[ins] : null;
       var ans = answers[String(r.id)];
+      var exp = isObj(ans) && ans.ok === true ? expectOf(ym, r.events, ans) : { ok: false };
+      var planned = exp.ok && Object.keys(exp.svcs).some(function (s) { return only[s] && exp.svcs[s].baseCount > 0; });
+      if (ins && (seen[ins] > 1 || clash[ins])) { if (b) b.used = true; if (b || planned) cannot++; return; }
+      if (!ins) { if (planned) noIns++; return; }
       var pf = typeof r.planFrom === 'string' ? r.planFrom : '';
-      if (pf && pf > first) {   /* 今の計画がこの月の途中から後に始まった方は、この月の計画と比べられない */
-        if (b) b.used = true;
-        if (b || (isObj(ans) && Number(ans.monthUnits) > 0)) cannot++;
-        return;
-      }
-      if (!isObj(ans) || ans.ok !== true) { if (b) { b.used = true; cannot++; } return; }
-      var exp = expectOf(ym, r.events, ans);
-      if (!exp.ok) { if (b) { b.used = true; cannot++; } return; }
-      var planned = Object.keys(exp.svcs).some(function (s) { return exp.svcs[s].baseCount > 0; });
+      var why = '';
+      if (pf && pf > first) why = 'plan';                       /* 今の計画がこの月の途中から後に始まった */
+      else if (!exp.ok) why = 'answer';
+      else if (exp.unsure) why = 'unsure';                      /* 要支援の通所など、予定から単位を決められない */
+      else if (exp.levels.length > 1) why = 'levels';           /* 月の途中で介護度が変わった（予定の内訳は月末の介護度だけ） */
+      if (why) { if (b) b.used = true; if (b || planned) cannot++; return; }
       if (!b) {
-        if (!planned || !ins) return;   /* 予定の無い方・被保険者番号の分からない方は照らさない */
+        if (!planned) return;
+        if (q.late || r.away) { cannot++; return; }   /* 月遅れの月・この月に請求が無くてよい方は、請求に無いことを違いにしない */
         compared++;
         counts.count++;
         out.push({ id: String(r.id), name: String(r.name || ''), kinds: ['count'], missing: true,
-          items: [{ svc: '', kind: 'count', bill: 0, plan: Object.keys(exp.svcs).reduce(function (t, s) { return t + exp.svcs[s].baseCount; }, 0) }],
+          items: [{ svc: '', kind: 'count', bill: 0, plan: Object.keys(exp.svcs).reduce(function (t, s) { return t + (only[s] ? exp.svcs[s].baseCount : 0); }, 0), soft: false }],
           kago: kagoLine(['count'], ym, true) });
         return;
       }
       b.used = true;
       compared++;
-      var c = compareOne(b.p, exp);
+      var c = compareOne(b.p, exp, only);
       unknown += c.unknownCodes;
       if (!c.kinds.length) { same++; return; }
       c.kinds.forEach(function (k) { counts[k]++; });
-      out.push({ id: String(r.id), name: String(r.name || ''), kinds: c.kinds, items: c.items, missing: false, kago: kagoLine(c.kinds, ym, false) });
+      out.push({ id: String(r.id), name: String(r.name || ''), kinds: c.kinds, items: c.items, missing: false, kago: kagoLine(c.kinds, ym, false, c.soft) });
     });
     var nomatch = 0;
     Object.keys(byIns).forEach(function (k) { if (!byIns[k].used) nomatch++; });
-    return { ok: true, ym: ym, people: out, counts: counts, compared: compared, same: same, nomatch: nomatch, cannot: cannot,
-      unknownCodes: unknown, asOf: last };
+    return { ok: true, ym: ym, people: out, counts: counts, compared: compared, same: same, nomatch: nomatch, cannot: cannot, noIns: noIns,
+      unknownCodes: unknown, asOf: last, svcs: KEYS_SVC.filter(function (s) { return only[s]; }) };
   }
+  var KEYS_SVC = ['visit', 'day', 'sogo'];
   function normIns(v) { var s = String(v == null ? '' : v).replace(/[\s\u3000-]/g, '').replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }); return /^[0-9A-Za-z]{1,10}$/.test(s) ? s : ''; }
 
   /* 端末に残す控え（月・件数・種類だけ。氏名・番号・単位は入れない） */
@@ -300,7 +364,7 @@
   }
 
   var api = { VERSION: VERSION, KINDS: KINDS, KIND_LABEL: KIND_LABEL, SVC_LABEL: SVC_LABEL, splitCsv: splitCsv, codeKind: codeKind,
-    parseCsv: parseCsv, weekdayCounts: weekdayCounts, monthEnd: monthEnd, expectOf: expectOf, compareOne: compareOne,
+    parseCsv: parseCsv, weekdayCounts: weekdayCounts, monthEnd: monthEnd, expectOf: expectOf, compareOne: compareOne, mergeBills: mergeBills,
     kagoLine: kagoLine, reconcile: reconcile, summaryOf: summaryOf, readSummary: readSummary, normIns: normIns };
   if (typeof module === 'object' && module && module.exports) module.exports = api;
   root.CsReconCalc = api;

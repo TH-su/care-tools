@@ -933,6 +933,8 @@ select.inp { cursor: pointer; }
   body.sim-mode .sim-tag { display: inline; }
   /* 計画の版（2026-11-27）の札・帯・窓は紙に出さない（A3 週間予定表・週ボードの紙を変えない） */
   .plan-tag, body.plan-mode .plan-tag, body.view-mode .plan-tag, .cs-plan-warn, .cs-plan-mode-note, .cs-plan-cur, #mk-plan, #mk-plan-form, #mk-meet-cand { display: none !important; }
+  /* 請求の照合の窓（2026-12-18）も紙に出さない（違いのある方の氏名を刷らない） */
+  #mk-recon { display: none !important; }
 }
 
 /* ── Responsive ── */
