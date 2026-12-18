@@ -2,16 +2,16 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-/JxHLAUeBXP3/BKDGiMfi6QTWf7Oc6ZimPETcfCJPrc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Iz2NtezoNaIV0SuOJ6XoN0JH1cX/XW6fmQi5hfjO8Y0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-app-gate.js?v=2026-12-18">
-<link rel="preload" as="script" href="su-facility.js?v=2026-12-17">
+<link rel="preload" as="script" href="su-facility.js?v=2026-12-18">
 <link rel="preload" as="script" href="su-res-read.js?v=2026-12-17">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-12-17">
-<link rel="preload" as="script" href="accident-report-calc.js?v=2026-12-18">
+<link rel="preload" as="script" href="accident-report-calc.js?v=2026-12-18.2">
 <link rel="preload" as="script" href="su-export.js?v=2026-12-13">
 <link rel="preload" as="script" href="accident-hy.js?v=2026-12-18">
 <link rel="preload" as="script" href="fam-contact-calc.js?v=2026-12-13.2">
@@ -31,11 +31,11 @@
 <script src="su-errors.js?v=2026-11-21"></script>
 <script src="su-perf.js?v=2026-12-06.2"></script>
 <script src="su-app-gate.js?v=2026-12-18"></script>
-<script src="su-facility.js?v=2026-12-17"></script>
+<script src="su-facility.js?v=2026-12-18"></script>
 <script src="su-res-read.js?v=2026-12-17"></script>
 <script src="su-print.js?v=2026-11-13"></script>
 <script src="su-dialog.js?v=2026-12-17"></script>
-<script src="accident-report-calc.js?v=2026-12-18"></script>
+<script src="accident-report-calc.js?v=2026-12-18.2"></script>
 <script src="su-export.js?v=2026-12-13"></script>
 <script src="accident-hy.js?v=2026-12-18"></script>
 <script src="fam-contact-calc.js?v=2026-12-13.2"></script>
@@ -315,6 +315,8 @@ body.sur-has-fab main{padding-bottom:96px}
 .due-sub{font-size:1rem; margin:16px 0 0; padding:12px 4px 0; border-top:1px solid var(--line)}
 .due-sub:first-child{margin-top:0; padding-top:0; border-top:0}
 .due-list .mt{grid-column:2; font-size:.9375rem; color:var(--ink); overflow-wrap:anywhere}
+.eff-m{margin:10px 4px 2px; font-size:.9375rem; font-weight:700; color:var(--ink)}
+.eff-note{font-size:.9375rem}
 /* ── 再発防止策の実施の記録（2026-12-07 本人指示・画面だけ。紙には出さない。型の名前は ms-） ── */
 .ms-box{margin:14px 0 0; padding:12px 0 0; border-top:1px solid var(--line)}
 .ms-box > h3{font-size:1rem; margin:0 0 4px}
@@ -347,7 +349,7 @@ body.sur-has-fab main{padding-bottom:96px}
 .ap-t .ap-gh{border-left:1.5px solid var(--line2)}
 .ap-t tbody td:nth-child(5){border-left:1.5px solid var(--line2)}
 .ap-sub{margin:-12px 0 20px; color:var(--ink2); font-size:.9375rem}
-.ap-m,.ap-city{max-width:640px; margin:0 0 8px}
+.ap-m,.ap-city,.ap-eff{max-width:640px; margin:0 0 8px}
 .ap-root .as-t .as-n{width:auto; min-width:4.6em}
 .ap-wrap{margin:0 0 20px}
 .ap-t{table-layout:fixed}
@@ -518,7 +520,7 @@ input[type=month]:focus{border-color:var(--ink)}
   #a-stats-print .ap-t thead th.ap-g{text-align:center}
   #a-stats-print .ap-t .ap-gh,#a-stats-print .ap-t tbody td:nth-child(5){border-left:1px solid #000}
   #a-stats-print .ap-sub{margin:-.4em 0 .6em; font-size:.9em}
-  #a-stats-print .ap-m,#a-stats-print .ap-city{width:60%}
+  #a-stats-print .ap-m,#a-stats-print .ap-city,#a-stats-print .ap-eff{width:60%}
 }
 </style>
 <link rel="stylesheet" href="su-theme.css?v=2026-12-04">
@@ -723,7 +725,7 @@ var over={};           // 紙で最小の大きさでも収まらず別紙へ回
 var pane='form', printOn=false, saving=false, loading=false;
 /* 提出の期限の見張りと月ごとの集計（2026-12-06）。読んだ行はメモリだけ（端末に残さない） */
 var sub='home';          // 'home'（入居者を選ぶ前）・'stats'（月ごとの集計・期間のまとめ＝statsMode）・'work'（報告を書く）
-var chainRows=[], chainState='loading', chainCapped=false, chains=[], watch=[], mwatch=[], dlInfo=null;
+var chainRows=[], chainState='loading', chainCapped=false, chains=[], watch=[], mwatch=[], meff=[], dlInfo=null;
 var chainRead='loading';   // 期限の材料の読み取りそのもの（'loading'・'ok'・'ng'）。chainState はこれと一覧から applyChains_ が決める
 var chainSeq=0, listSeq=0;  // 読み直しの番号（いちばん新しい読み直しの応答だけ使う）
 var chainPending=false;     // いちばん新しい期限の材料の読み取りがまだ返っていない間は真（0件の守りを当てない）
@@ -979,6 +981,8 @@ function takeChains_(){
   chains=chainState==='ok'?C.chainsOf(chainRows,t):[];
   watch=chainState==='ok'?C.watchList(chains,dlInfo,t):[];
   mwatch=chainState==='ok'?C.measureWatch(chains,t):[];
+  /* 策の効き目の「見直す」（2026-12-18・減らなかった策だけ・氏名と策の文はこの画面の一覧にだけ使う） */
+  meff=chainState==='ok'?C.measureEffect(chains,t,{cap:chainCapped?ACC_CAP:0}).filter(function(x){ return x.review; }):[];
 }
 /* メニューの札の控え（acc_menu_due）。読み込めた時だけ、提出の期限（施設情報に期限がある時だけ）と再発防止策の日付を書き（同じ値なら書かない）、
    書く物が何も無い時（施設情報に期限が無く、策の日付も無い）は消す（2026-12-07・策は施設情報の期限に関わらず数える）。
@@ -988,7 +992,7 @@ function saveMenuDue_(){
   var F=window.SUFacility;
   try{ if(!F||typeof F.ready!=='function'||!F.ready()) return; }catch(e){ note_('施設情報',e); return; }
   if(chainState!=='ok') return;
-  var v=C.menuDue(dlInfo?watch:[],today_(),chains,dlInfo); if(!v) return;
+  var v=C.menuDue(dlInfo?watch:[],today_(),chains,dlInfo,{cap:chainCapped?ACC_CAP:0}); if(!v) return;
   if(!dlInfo&&!C.menuDueHas(v)){ if(lsGet(C.MENU_DUE_KEY)!==null) lsDel(C.MENU_DUE_KEY); return; }
   if(lsGet(C.MENU_DUE_KEY)!==v) lsSet(C.MENU_DUE_KEY,v);
 }
@@ -1061,7 +1065,7 @@ function paintDue_(){
       '<p>'+esc('最終報告：'+(dlInfo.finalDays?'発生日の翌日から数えて'+dlInfo.finalDays+'日目まで'+(dlInfo.finalNote?'（'+dlInfo.finalNote+'）':''):'日数が施設情報に無いため、まだの件数だけ出します'))+'</p>'+
       '<p><a href="'+esc(dlInfo.sourceUrl)+'" target="_blank" rel="noopener noreferrer">出典</a>'+esc('（確かめた日 '+ck.y+'/'+ck.m+'/'+ck.d+'）')+'</p></div>';
   }
-  box.innerHTML=h+measuresHtml_();
+  box.innerHTML=h+measuresHtml_()+effectHtml_();
 }
 /* 再発防止策の期限切れ・見直しの時期（2026-12-07）。施設情報の期限に関わらず出す。押すとその事故のいちばん新しい報告（最終報告）を開く */
 function measuresHtml_(){
@@ -1076,6 +1080,29 @@ function measuresHtml_(){
       '<span class="mt">'+esc('策：'+(w.text||'（策の文なし）'))+'</span>'+
       '<span class="wl"><span class="due-d over">'+esc(lab)+'</span>'+(w.owner?'<span>'+esc('担当 '+w.owner)+'</span>':'')+'</span></button></li>';
   }).join('')+'</ul>';
+}
+
+/* 見直す策（事故防止委員会の議題の候補・2026-12-18 本人指示・文と位置は仮置き）。策を始めて3か月の同じ方の同じ種類の事故が、前の3か月より減らなかった策を
+   判定の月（3か月たった月）ごとに新しい順に出す。画面だけ（印刷・控え・集計には氏名と策の文を入れない）。押すとその事故のいちばん新しい報告を開く。
+   判定の日の後に「委員会で見直した日」（策の effOn・1か月後の見直しの欄とは別）を入れた策は消える */
+function effectHtml_(){
+  var h='<h3 class="due-sub">見直す策（事故防止委員会の議題の候補）</h3>';
+  if(chainState==='loading') return h+'<p class="due-none">読み込んでいます…</p>';
+  if(chainState!=='ok') return h+'<p class="due-ng">策の効き目を数えられませんでした。上の「読み直す」を押してください。</p>';
+  var note='<p class="due-none eff-note">策を始めた日（実施した日）から3か月の、同じ方の同じ種類の事故を、その前の3か月（策を決めた事故を含む）と比べ、減らなかった策を出します。委員会で見直したら、その事故の最終報告のその策に「委員会で見直した日」を入れてください。ヒヤリハットは入居者を記録しないため数えていません。'+(chainCapped?'報告書が多いため、古い分を読み切れていない策は出していません。':'')+'</p>';
+  if(!meff.length) return h+'<p class="due-none">見直す策はありません。</p>'+note;
+  var by={}, months=[];
+  meff.forEach(function(x){ var m=x.judgeOn.slice(0,7); if(!by[m]){ by[m]=[]; months.push(m); } by[m].push(x); });
+  return h+months.map(function(m){
+    return '<p class="eff-m">'+esc(C.ymText(m)+'に3か月たった策（'+by[m].length+'件）')+'</p><ul class="due-list">'+by[m].map(function(x){
+      var kinds=x.kinds.map(function(k){ var o=C.optOf('kind',k); return o?String(o.label).replace(/\n/g,''):''; }).filter(Boolean).join('・');
+      return '<li><button type="button" data-act="open-recent" data-rid="'+esc(x.resident_id)+'" data-aid="'+esc(x.latestId)+'">'+
+        '<span class="dt">'+esc(C.EFFECT_LABEL[x.state]||'')+'</span><span class="nm">'+esc(x.resident_name||'（名前なし）')+'</span>'+
+        '<span class="mt">'+esc('策：'+(x.text||'（策の文なし）'))+'</span>'+
+        '<span class="wl"><span class="due-d over">'+esc(kinds+'　前の3か月 '+x.before+'件 → 始めてから3か月 '+x.after+'件')+'</span>'+
+        '<span>'+esc('始めた日 '+dueMd_(x.start))+'</span>'+(x.owner?'<span>'+esc('担当 '+x.owner)+'</span>':'')+'</span></button></li>';
+    }).join('')+'</ul>';
+  }).join('')+note;
 }
 
 /* ═══════════ 月ごとの集計（委員会の資料・2026-12-06） ═══════════ */
@@ -1416,7 +1443,7 @@ function paintSentRec_(d){
 /* ═══════════ 再発防止策の実施の記録（2026-12-07・本人指示・画面だけ・紙には出さない） ═══════════
    最終報告の時だけ書く（メニューの札と集計に数えるのは、事故のいちばん新しい最終報告の策だけ）。入力欄は data-k を使わず data-m（策の番号）と data-mk（項目）で持つ。
    描き直すのは区分か策の数が変わった時だけ（打っている欄の焦点を動かさない） */
-var MS_LABEL={text:'策',owner:'担当',due:'期限',doneOn:'実施した日',reviewedOn:'見直した日',review:'見直しの結果'};
+var MS_LABEL={text:'策',owner:'担当',due:'期限',doneOn:'実施した日',reviewedOn:'見直した日',review:'見直しの結果',effOn:'委員会で見直した日（3か月の効き目）'};
 function msList_(){ if(!draft) return []; if(!Array.isArray(draft.data.measures)) draft.data.measures=[]; return draft.data.measures; }
 function msStateText_(m){
   var s=C.measureState(m,today_()), t=today_();
@@ -1446,7 +1473,8 @@ function paintMeasures_(){
         return '<li class="ms-i" data-mi="'+i+'"><div class="ms-hd"><b>策 '+(i+1)+'</b><span class="ms-st" data-mst="'+i+'" role="status"></span>'+
           '<button type="button" class="btn sm" data-act="m-del" data-mi="'+i+'">この策を消す</button></div>'+
           msField_(i,'text','area')+'<div class="g3">'+msField_(i,'owner','text')+msField_(i,'due','date')+msField_(i,'doneOn','date')+'</div>'+
-          '<div class="g2">'+msField_(i,'reviewedOn','date')+msField_(i,'review','text')+'</div></li>';
+          '<div class="g2">'+msField_(i,'reviewedOn','date')+msField_(i,'review','text')+'</div>'+
+          '<div class="g2">'+msField_(i,'effOn','date')+'<p class="ms-note">実施した日から3か月たって同じ方の同じ種類の事故が減らなかった策は「見直す策」に出ます。事故防止委員会で見直したら、この日を入れると一覧から外れます。</p></div></li>';
       }).join('')+'</ol>'+(ms.length<C.M_MAX?'<button type="button" class="btn ms-add" data-act="m-add">＋ 策を足す</button>':'<p class="ms-note">策は '+C.M_MAX+' までです。</p>');
     }
     box.innerHTML=h;
@@ -1661,7 +1689,7 @@ document.addEventListener('click',function(ev){
     var nt=$('m-text-'+(ml.length-1)); if(nt) try{ nt.focus(); }catch(_){} return; }
   if(a==='m-del'||a==='m-today'){
     if(!draft) return; var mi=Number(t.getAttribute('data-mi')), mls=msList_(); if(!(mi>=0&&mi<mls.length)) return;
-    if(a==='m-today'){ var mk=t.getAttribute('data-mk'); if(mk!=='doneOn'&&mk!=='reviewedOn') return; mls[mi][mk]=today_(); changed_(); return; }
+    if(a==='m-today'){ var mk=t.getAttribute('data-mk'); if(mk!=='doneOn'&&mk!=='reviewedOn'&&mk!=='effOn') return; mls[mi][mk]=today_(); changed_(); return; }
     var target=mls[mi], drop=function(){ var cl=msList_(), at=cl.indexOf(target); if(draft&&at>=0){ cl.splice(at,1); changed_(); } };
     var has=target&&Object.keys(MS_LABEL).some(function(k){ return String(target[k]||'').trim()!==''; });
     if(has) return confirm_('策 '+(mi+1)+' を消しますか？（保存を押すまでは、保存した報告は変わりません）').then(function(ok){ if(ok) drop(); });

@@ -106,7 +106,8 @@ const FLAGS_ROUTE = { match: '**/su-backend.json*', handle: (route) => route.ful
 
 /* routes を作る。opt.log に配列を渡すと、横取りした RPC の名前と本文を覚える（通しの試しで送った中身を確かめる） */
 export function routesFor(opt = {}) {
-  const db = seed();
+  /* opt.extra: 試験ごとに足す架空の報告（2026-12-18・策の効き目の通し試験が使う・ほかの試験の材料は変えない） */
+  const db = seed().concat(Array.isArray(opt.extra) ? opt.extra : []);
   const role = opt.role === 'field' ? 'field' : 'office';
   const hy = hySeed();
   const log = opt.log || null;
