@@ -9,6 +9,8 @@
      6. 編集画面に「重要事項の説明の日」（disclosureDate・日付）の欄・名簿の読み取りの写し（su-res-read.js）も disclosureDate を返す
      7. 施設情報の recordComplete を読む（SUFacility.section の塊の名前）
      8. メニュー: 札の部品を読み、管理者だけに出し、口は呼ばず控えを読む
+    10. 担当と月の記録（2026-12-18）: 今月の数（rc_month_put）は事務所・管理者と確かめた時だけ・組に氏名を入れない・同じ中身は1回だけ。
+        管理者の札の控えは担当ごとの数つき（v:1 の形のまま）。送っている間の次の数え直しは前の送信の後に送る。月ごとの表（rc_month_get）は前の月との差つき・口が無い時は出さない・現場の端末では呼ばない
    ★氏名・番号は全て架空。 */
 'use strict';
 const fs = require('fs');
@@ -61,7 +63,9 @@ function env(o) {
   ctx.localStorage = { getItem: (k) => store[k] == null ? null : store[k], setItem: (k, v) => { store[k] = String(v); } };
   ctx.window = ctx;
   ctx.SUFacility = { ready: () => true, section: (n) => (n === 'recordComplete' ? (o.sec || null) : null) };
+  ctx.rpcs = [];
   ctx.SUAuth = { STATUS: { OK: 'ok' }, check: () => Promise.resolve({ status: 'ok', role: o.role || 'admin' }) };
+  if (o.rpc) ctx.SUAuth.client = () => ({ rpc: (nm, args) => { ctx.rpcs.push([nm, args]); return Promise.resolve(o.rpc(nm, args)); } });
   ctx.SUResPhoto = { consentGet: (ids) => { ctx.csCalls = (ctx.csCalls || 0) + 1; ctx.csIds = ids; return Promise.resolve(o.csFail ? { kind: 'denied', map: {} } : { kind: 'ok', map: { 901: { agreed: true }, 902: { agreed: false }, 903: { agreed: true } } }); } };
   vm.createContext(ctx);
   vm.runInContext(read('rec-complete-calc.js'), ctx);
@@ -89,7 +93,7 @@ function env(o) {
 
   console.log('2. 未入力の上の表');
   const blk = e.rcBlockHtml_();
-  t('項目ごとの欠けの数（服薬の一覧 1・当たらない 自立の1名）', /<th scope="row">服薬の一覧<\/th><td class="rcn rc-bad">1<\/td>/.test(blk) && /<th scope="row">認定期間<\/th><td class="rcn">0<\/td><td class="rcn">1<\/td>/.test(blk), blk);
+  t('項目ごとの担当と欠けの数（服薬の一覧 看護職 1・当たらない 自立の1名）', /<th scope="row">服薬の一覧<\/th><td class="rcown">看護職<\/td><td class="rcn rc-bad">1<\/td>/.test(blk) && /<th scope="row">認定期間<\/th><td class="rcown">事務所<\/td><td class="rcn">0<\/td><td class="rcn">1<\/td>/.test(blk), blk);
   t('欠けのある方の一覧（氏名は esc を通す・押すと詳細）', /data-miss-id="902">&lt;b&gt;見本 乙&lt;\/b&gt;<\/button>/.test(blk) && !/<b>見本 乙/.test(blk) && /66%（2\/3）|66%（4\/6）/.test(blk), blk);
   t('在籍と欠けのある方の数', /在籍 <b>3<\/b>名のうち、欠けのある方 <b>1<\/b>名/.test(blk));
   t('未入力の表示で表を上に置く', /html=\(typeof rcBlockHtml_==='function'\?rcBlockHtml_\(\):''\)\+missHtml\(\);/.test(JS));
@@ -163,6 +167,51 @@ function env(o) {
   t('端末の用途が変わった時に集計の写しと同意の記録を捨てる（rcPurge_）', /rcPurge_\(\)/.test(guard) && /rcMemo=\{bk:null/.test(cutF(JS, 'rcPurge_')) && /rcCs\.gen\+\+/.test(cutF(JS, 'rcPurge_')));
   t('同意は問い合わせた方だけに鍵を置く（問い合わせなかった方は確かめられない）', /cleanIds\(ids\)/.test(cutF(JS, 'rcConsentLoad_')));
   t('前の版の施設情報の控え（節を知らない）では札の控えを書かない', /sectionKnown\('recordComplete'\)/.test(cutF(JS, 'rcSaveDue_')));
+
+  console.log('\n10. 担当と月の記録（2026-12-18）');
+  const ROLES = { office: { t: 2, f: 1 }, nurse: { t: 1, f: 0 }, admin: { t: 1, f: 0 } };
+  const MONTHS = { ok: true, ver: 1, ym: '2026-12', months: [
+    { ym: '2026-12', avg: 88.9, zero: 66.7, n: 3, roles: ROLES },
+    { ym: '2026-11', avg: 80, zero: 70, n: 3, roles: { office: { t: 0, f: 0 }, nurse: { t: 2, f: 2 }, admin: { t: 0, f: 0 } } }] };
+  const ok = (nm) => (nm === 'rc_month_put' ? { data: { ok: true, ym: '2026-12', roles: ROLES } } : nm === 'rc_month_get' ? { data: MONTHS } : { data: null });
+  const m1 = env({ rpc: ok }); m1.rcAfterBk_(); await tick(12);
+  const put = m1.rpcs.filter((c) => c[0] === 'rc_month_put');
+  t('管理者: 今月の数を1回送る', put.length === 1, m1.rpcs.map((c) => c[0]));
+  const a = put[0] && put[0][1];
+  t('送る組は番号・項目・担当・ok/miss だけ（氏名なし）', a && Array.isArray(a.p_pairs) && a.p_pairs.every((x) => Object.keys(x).join() === 'id,k,r,s') &&
+    !JSON.stringify(a).includes('見本') && a.p_pairs.some((x) => x.id === '902' && x.k === 'meds' && x.r === 'nurse' && x.s === 'miss'), a);
+  t('平均・欠け0の割合・人数を添える', a && a.p_avg === 88.9 && a.p_zero === 66.7 && a.p_n === 3, a);
+  t('管理者の札の控えは担当ごとの数つき（v:1 の形・氏名と番号なし）', m1.store.rm_rc_due === '{"v":1,"at":"2026-12-17","rc":true,"n":1,"ym":"2026-12","roles":{"office":[2,1],"nurse":[1,0],"admin":[1,0]}}', m1.store);
+  const blk2 = m1.rcBlockHtml_();
+  t('月ごとの表（今月の行・前の月との差・担当の埋めた/埋める）', /月ごとの記録/.test(blk2) && /2026年12月（今月）<\/th><td class="rcn">88\.9%<\/td><td class="rcn">\+8\.9<\/td><td class="rcn">66\.7%<\/td><td class="rcn">-3\.3<\/td><td class="rcn">1\/2<\/td><td class="rcn">0\/1<\/td><td class="rcn">0\/1<\/td>/.test(blk2) &&
+    /2026年11月<\/th><td class="rcn">80%<\/td><td class="rcn">—<\/td>/.test(blk2), blk2);
+  m1.rcSaveDue_(); await tick(12);
+  t('同じ中身は送り直さない', m1.rpcs.filter((c) => c[0] === 'rc_month_put').length === 1);
+  const mo = env({ role: 'office', rpc: ok }); mo.rcAfterBk_(); await tick(12);
+  t('事務所のアカウント: 今月の数は送るが札の控えは書かない', mo.rpcs.some((c) => c[0] === 'rc_month_put') && mo.store.rm_rc_due === undefined);
+  const mf = env({ field: true, rpc: ok }); mf.rcAfterBk_(); mf.rcSaveDue_(); await tick(12);
+  t('現場の端末: 送らない・読まない', mf.rpcs.length === 0);
+  const mu = env({ csFail: true, rpc: ok }); mu.rcAfterBk_(); await tick(12);
+  t('判定できない項目がある時は今月の数を送らない', !mu.rpcs.some((c) => c[0] === 'rc_month_put'));
+  const nofn = () => ({ error: { code: 'PGRST202' } });
+  const mn = env({ rpc: nofn }); mn.rcAfterBk_(); await tick(12);
+  t('口が無い時（統合 0232 の前）: 月の表を出さず、札の控えは前の形（v:1）', !/月ごとの記録/.test(mn.rcBlockHtml_()) && mn.store.rm_rc_due === '{"v":1,"at":"2026-12-17","rc":true,"n":1}', mn.store);
+  t('口が無いと分かったら呼び直さない', (mn.rcSaveDue_(), mn.rcMonthLoad_(), true) && mn.rpcs.length <= 2, mn.rpcs.map((c) => c[0]));
+  const mb = env({ rpc: (nm) => (nm === 'rc_month_get' ? { data: { ok: true, ym: '2026-12', months: [{ ym: '2026-12', avg: '<b>', zero: 1, n: 1, roles: ROLES }] } } : ok(nm)) });
+  mb.rcMonthLoad_(); await tick(8);
+  t('崩れた月の行は出さない', !/月ごとの記録/.test(mb.rcBlockHtml_()));
+  t('月ごとの表は印刷に出さない（表の箱 rc-sheet の中）', /rcMonthHtml_\(\)/.test(cutF(JS, 'rcBlockHtml_')));
+  /* 送っている間に次の数え直しが来たら、前の送信の後に送り、古い集計で控えを上書きしない（反証レビュー 2026-12-18） */
+  let rel = null; const order = [];
+  const slow = (nm, args) => (nm === 'rc_month_put' ? new Promise((r) => { order.push(args.p_n); const go = () => r({ data: { ok: true, ym: '2026-12', roles: args.p_n === 3 ? ROLES : { office: { t: 9, f: 9 }, nurse: { t: 0, f: 0 }, admin: { t: 0, f: 0 } } } }); if (!rel) rel = go; else go(); }) : ok(nm));
+  const mr = env({ rpc: slow }); mr.rcCs.map = { 901: { agreed: true }, 902: { agreed: false }, 903: { agreed: true } };
+  mr.rcSaveDue_(); await tick(6);
+  mr.bkRows = BK.slice(0, 2); mr.roster = mr.roster.filter((r) => r.id !== 903);   /* 2回目は1人減った集計 */
+  mr.rcSaveDue_(); await tick(6);
+  t('前の送信が返るまで次は送らない', order.length === 1, order);
+  rel(); await tick(20);
+  t('前の送信の後に新しい集計を送り、控えは新しい集計で終わる', order.join() === '3,2' && JSON.parse(mr.store.rm_rc_due).roles.office[0] === 9, { order, due: mr.store.rm_rc_due });
+  t('用途が変わったら月の記録も捨てる', /rcMon\.gen\+\+; rcMon\.rows=null/.test(cutF(JS, 'rcPurge_')));
 
   console.log('\n結果: ' + pass + ' 件合格 / ' + fail + ' 件失敗');
   process.exit(fail ? 1 : 0);

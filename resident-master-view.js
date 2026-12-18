@@ -227,6 +227,11 @@ function missHtml(){
    ★画面だけ（札も表も印刷しない）。読み直しは帳票の控えを取り直した時（bkEnsure の終わり）と同意を読み直した時だけ（1打鍵ごとには数え直さない） */
 var RC_MENU_KEY='rm_rc_due';
 var rcCs={map:null, gen:0, busy:false}, rcMemo={bk:null, ro:null, cs:null, it:'', sum:null, byId:null};
+/* 担当ごとの今月の数と月ごとの記録（2026-12-18 本人指示・表の文と位置・担当の既定は仮置き）。
+   ★共通 DB（統合 0232）の rc_month_put へ送るのは（方の番号・項目・担当・埋まっている／欠け）の組と平均・欠け0の割合・人数だけ（氏名は送らない）。
+     送るのは事務所の端末で事務所・管理者としてログインしていると確かめ、施設情報を読めて、在籍の全員を全部の項目で判定できた時だけ。同じ中身は1回だけ。
+   ★rc_month_get の答え（月・平均・割合・担当ごとの数だけ）はメモリだけ。口が無い時（統合 0232 の前）は月の表を出さない（今と同じ見た目）。 */
+var rcMon={rows:null, gen:0, busy:false, none:false, sig:'', putBusy:false, putP:null, lastRoles:null};
 function rcOn_(){ return getDeviceRole()!=='field'&&!!window.RecCompleteCalc; }
 function rcItems_(){
   var sec=null;
@@ -260,7 +265,7 @@ function rcTagHtml_(r){
 function rcBlockHtml_(){
   var s=rcSummary_(); if(!s) return '';
   var rows=s.perItem.map(function(p){
-    return '<tr><th scope="row">'+esc(p.label)+'</th><td class="rcn'+(p.miss?' rc-bad':'')+'">'+p.miss+'</td>'+
+    return '<tr><th scope="row">'+esc(p.label)+'</th><td class="rcown">'+esc(RecCompleteCalc.roleLabel(p.owner)||'')+'</td><td class="rcn'+(p.miss?' rc-bad':'')+'">'+p.miss+'</td>'+
       '<td class="rcn">'+(p.na||'')+'</td><td class="rcn">'+(p.unk||'')+'</td></tr>';
   }).join('');
   var lack=s.people.filter(function(p){ return p.res.miss.length; })
@@ -274,15 +279,78 @@ function rcBlockHtml_(){
   return '<div class="sh-sheet rc-sheet" id="rcSheet">'+
     '<div class="sh-hd"><div class="st1">記録の完成度</div></div>'+
     '<div class="miss-sum">在籍 <b>'+s.n+'</b>名のうち、欠けのある方 <b>'+s.lacking+'</b>名</div>'+
-    '<table class="misstbl rctbl"><thead><tr><th scope="col">項目</th><th scope="col" class="rcn">欠けの人数</th>'+
+    '<table class="misstbl rctbl"><thead><tr><th scope="col">項目</th><th scope="col" class="rcown">担当</th><th scope="col" class="rcn">欠けの人数</th>'+
       '<th scope="col" class="rcn">当たらない</th><th scope="col" class="rcn">確かめられない</th></tr></thead><tbody>'+rows+'</tbody></table>'+
     (unkAny?'<p class="rc-note">「確かめられない」は、まだ読めていない項目です（顔写真の同意は事務所・管理者としてログインしている時だけ読めます）。割合にも欠けにも数えていません。</p>':'')+
     (lack.length
       ? '<table class="misstbl rclist"><thead><tr><th class="mroom" scope="col">居室</th><th scope="col">入居者（押すと詳細を開く）</th>'+
         '<th scope="col" class="rcn">完成度</th><th scope="col">欠けている項目</th></tr></thead><tbody>'+list+'</tbody></table>'
       : '<div class="empty">決めた項目に欠けのある方はいません</div>')+
-    '<div class="sh-ft">数える項目：'+esc(s.perItem.map(function(p){ return p.label; }).join('・'))+'（自立の方は認定期間を除く・項目は施設情報で足し引きできます）</div>'+
+    rcMonthHtml_()+
+    '<div class="sh-ft">数える項目：'+esc(s.perItem.map(function(p){ return p.label; }).join('・'))+'（自立の方は認定期間を除く・項目と担当は施設情報で決められます）</div>'+
   '</div>';
+}
+/* 月ごとの表（新しい月が先）。今月の行は「埋めた/埋める」を担当ごとに・前の月との差を出す。読めていない・口が無い時は出さない */
+function rcMonthHtml_(){
+  var rows=rcMon.rows; if(!rows||!rows.length) return '';
+  var R=RecCompleteCalc.ROLES, D=RecCompleteCalc.diffText;
+  var head='<th scope="col">月</th><th scope="col" class="rcn">完成度の平均</th><th scope="col" class="rcn">前の月から</th>'+
+    '<th scope="col" class="rcn">欠けが0の方</th><th scope="col" class="rcn">前の月から</th>'+
+    R.map(function(r){ return '<th scope="col" class="rcn">'+esc(r[1])+'<br><span class="rc-sub">埋めた/埋める</span></th>'; }).join('');
+  var body=rows.map(function(m){
+    return '<tr'+(m.cur?' class="rc-cur"':'')+'><th scope="row">'+esc(m.label)+(m.cur?'（今月）':'')+'</th>'+
+      '<td class="rcn">'+esc(m.avg)+'%</td><td class="rcn">'+esc(D(m.dAvg))+'</td>'+
+      '<td class="rcn">'+esc(m.zero)+'%</td><td class="rcn">'+esc(D(m.dZero))+'</td>'+
+      R.map(function(r){ var v=m.roles[r[0]]; return '<td class="rcn">'+(v.t?esc(v.f)+'/'+esc(v.t):'—')+'</td>'; }).join('')+'</tr>';
+  }).join('');
+  return '<div class="rc-mh">月ごとの記録</div>'+
+    '<table class="misstbl rcmon"><thead><tr>'+head+'</tr></thead><tbody>'+body+'</tbody></table>'+
+    '<p class="rc-note">「前の月から」は前の月の値との差（％の差）です。前の月までは、その月の最後に数えた値です。「埋める」は今月に欠けていた項目（前の月から残った分を含む）、「埋めた」はそのうち今は入っている項目です。</p>';
+}
+function rcNoFn_(e){ var c=e&&e.code; return c==='PGRST202'||c==='42883'||c==='PGRST205'||c==='42P01'; }
+function rcRpc_(name,args){
+  return msAuthLoad_().then(function(){ return window.SUAuth.client().rpc(name,args||{}); }).then(function(r){
+    if(r&&r.error) throw r.error;
+    return r?r.data:null;
+  });
+}
+/* 月ごとの記録を読む（事務所・管理者のログインの時だけ・答えはメモリだけ） */
+function rcMonthLoad_(){
+  if(!rcOn_()||rcMon.none||rcMon.busy||typeof mcHasLogin_!=='function'||!mcHasLogin_()) return;
+  var gen=++rcMon.gen, dg=devGen;
+  rcMon.busy=true;
+  rcRpc_('rc_month_get',{p_n:13}).then(function(d){
+    if(gen!==rcMon.gen||dg!==devGen||getDeviceRole()==='field') return;
+    var v=RecCompleteCalc.monthView(d);
+    if(v){ rcMon.rows=v; rcRepaint_(); }
+  }).catch(function(e){
+    if(gen!==rcMon.gen) return;
+    if(rcNoFn_(e)){ rcMon.none=true; return; }   /* 口が無い（統合 0232 の前）＝月の表を出さない */
+    if(e&&e.code==='42501') return;               /* 事務所・管理者でない方には出さない */
+    rmNote_('記録の完成度（月の記録）', e);
+  }).then(function(){ if(gen===rcMon.gen) rcMon.busy=false; });
+}
+/* 今月の数を送る。答えの担当ごとの数（office・nurse・admin の t・f）を返す（送らなかった・送れなかった時は null） */
+function rcMonthPut_(s, st){
+  if(rcMon.none) return Promise.resolve(null);
+  /* 送っている間に次の数え直しが来たら、前の送信が終わってから送る（古い集計で後から上書きしない・反証レビュー 2026-12-18） */
+  if(rcMon.putBusy&&rcMon.putP) return rcMon.putP.then(function(){ return rcMonthPut_(s, st); });
+  var pairs=RecCompleteCalc.pairsOf(rcItems_(), s), stats=RecCompleteCalc.statsOf(s);
+  if(!pairs||!stats) return Promise.resolve(null);
+  var sig=todayISO()+'|'+JSON.stringify(pairs)+'|'+JSON.stringify(stats);
+  if(sig===rcMon.sig&&rcMon.lastRoles) return Promise.resolve(rcMon.lastRoles);   /* 同じ中身は送り直さない */
+  var gen=rcMon.gen, dg=devGen;
+  rcMon.putBusy=true;
+  return rcMon.putP=rcRpc_('rc_month_put',{p_pairs:pairs, p_avg:stats.avg, p_zero:stats.zero, p_n:stats.n}).then(function(d){
+    if(dg!==devGen||getDeviceRole()==='field') return null;
+    if(!(d&&d.ok===true&&d.roles)) { if(d&&d.error) rmNote_('記録の完成度（月の記録）', d.error); return null; }
+    rcMon.sig=sig; rcMon.lastRoles={roles:d.roles, ym:d.ym};
+    if(gen===rcMon.gen){ rcMon.rows=null; rcMonthLoad_(); }   /* 今月の行を読み直す */
+    return rcMon.lastRoles;
+  }).catch(function(e){
+    if(rcNoFn_(e)) rcMon.none=true; else if(!(e&&e.code==='42501')) rmNote_('記録の完成度（月の記録）', e);
+    return null;
+  }).then(function(x){ rcMon.putBusy=false; rcMon.putP=null; return x; });
 }
 /* 顔写真の同意を読む（事務所・管理者のログインの時だけ答えが来る）。読めない時は「確かめられない」のまま */
 function rcConsentLoad_(){
@@ -311,19 +379,25 @@ function rcConsentLoad_(){
 function rcRepaint_(){
   if(['std','fl2','fl4','kana','adm','miss'].indexOf(curView)>=0) renderRoster();
 }
-/* メニューの札の控え（人数と日付だけ）。管理者としてログインしていると確かめられた時だけ書く */
+/* メニューの札の控え（人数と日付と今月の担当ごとの数だけ）。管理者としてログインしていると確かめられた時だけ書く。
+   今月の数（rc_month_put）は事務所・管理者としてログインしていると確かめられた時に送る（2026-12-18） */
 function rcSaveDue_(){
   try{
     if(!rcOn_()||typeof mcHasLogin_!=='function'||!mcHasLogin_()) return;
     if(window.SUFacility&&typeof SUFacility.ready==='function'&&!SUFacility.ready()) return;   /* 施設情報の項目を読めるまで数えない（既定の項目で数えた札を残さない） */
     if(window.SUFacility&&typeof SUFacility.sectionKnown==='function'&&!SUFacility.sectionKnown('recordComplete')) return;   /* 前の版の部品が書いた施設情報の控え（この節を知らない）で数えた札も残さない */
     var s=rcSummary_(); if(!s) return;
-    var d=RecCompleteCalc.dueRecord(s, todayISO()); if(!d) return;
+    if(!RecCompleteCalc.dueRecord(s, todayISO())) return;   /* 全員を全部の項目で判定できた時だけ */
     var dg=devGen;
     msAuthLoad_().then(function(){ return window.SUAuth.check(); }).then(function(st){
       if(dg!==devGen||getDeviceRole()==='field') return;
-      if(!(st&&st.status===window.SUAuth.STATUS.OK&&st.role==='admin')) return;
-      localStorage.setItem(RC_MENU_KEY, JSON.stringify(d));
+      if(!(st&&st.status===window.SUAuth.STATUS.OK&&(st.role==='admin'||st.role==='office'))) return;
+      var admin=st.role==='admin';
+      return rcMonthPut_(s, st).then(function(x){
+        if(!admin||dg!==devGen||getDeviceRole()==='field') return;
+        var d=RecCompleteCalc.dueRecord(s, todayISO(), x&&x.roles, x&&x.ym); if(!d) return;
+        localStorage.setItem(RC_MENU_KEY, JSON.stringify(d));
+      });
     }).catch(function(){ /* 残せなくても画面は動く */ });
   }catch(e){ /* 残せなくても画面は動く */ }
 }
@@ -331,6 +405,7 @@ function rcSaveDue_(){
 function rcPurge_(){
   rcCs.gen++; rcCs.map=null; rcCs.busy=false;
   rcMemo={bk:null, ro:null, cs:null, it:'', sum:null, byId:null};
+  rcMon.gen++; rcMon.rows=null; rcMon.busy=false; rcMon.sig=''; rcMon.lastRoles=null;
 }
 /* 帳票の控え（getBulk）が届いた後（bkEnsure の終わり） */
 function rcAfterBk_(){
@@ -338,6 +413,7 @@ function rcAfterBk_(){
   rcRepaint_();
   if(rcCs.map) rcSaveDue_();
   rcConsentLoad_();
+  if(!rcMon.rows) rcMonthLoad_();
 }
 /* ── 体重の減り（2026-10-17 第3弾）──
    体重管理アプリの記録（この端末の localStorage・読むだけ）から、最新と 1・3・6か月前を比べる。
