@@ -51,6 +51,11 @@ main { max-width: 720px; margin: 0 auto; padding: 16px; }
 .cd p, .cd li { margin: 0 0 8px; }
 .cd ol, .cd ul { margin: 0; padding-left: 1.4em; }
 .muted { color: var(--g7); font-size: 0.9375rem; }
+.ops-cmp { overflow-x: auto; }
+.ops-cmp-t { border-collapse: collapse; min-width: 640px; font-size: 0.9375rem; }
+.ops-cmp-t th, .ops-cmp-t td { border: 1px solid var(--g3); padding: 6px 8px; text-align: left; vertical-align: top; }
+.ops-cmp-t thead th { background: var(--g0); }
+.ops-cmp-t th, .ops-cmp-t td:nth-child(-n+4) { white-space: nowrap; }
 .sup { margin: 0; }
 .sup dt { font-weight: 700; }
 .sup dd { margin: 0 0 8px; -webkit-user-select: text; user-select: text; }
@@ -481,10 +486,15 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
   <section class="cd" id="ops-box" aria-labelledby="h-ops">
     <h2 id="h-ops">使い方の頁の運用（最初の30分を通してもらう日）</h2>
     <p id="ops-first30">次に入る職員1人（タイミーで来る方も）に、入った日に「最初の30分で覚える5つ」を自分の役割で1から5まで、30分を目安に1人で通してもらいます。当日の朝、管理者が <a href="#h-login-screen">ログイン</a> の画面の <span class="key">最初の30分を通す日の紙を印刷</span> で、その役割の入口の QR だけを載せた紙を刷って渡します（招待の QR は10分で切れるので、紙には載せず管理者の画面で見せます）。紙を渡す前に、管理者が事務所PCの <a href="#h-shadow-check">写しの見比べ</a> の「使い方で探した回数」で <span class="key">始める前の数を控える</span> を押します。事務所の人は横で見たり教えたりせず、「分からない所では、その手順の <span class="key">ここで分からなかった</span> を押してください」とだけ伝えます。終わったら、その職員にログインしたままメニューを一度開いて10秒ほどそのままにしてもらい（押した数はメニューを開いて数秒たってから送られます）、管理者が <span class="key">終わった後の1行を作る</span> を押して、増えた数と手順を確かめます。確かめるのは、押された数（どの手順で何回）・かかった時間（10分ごとの目安）・最後まで見たかの3つです。記録に残るのは役割・手順の番号・端末の種類と回数・時間の目安だけで、通した職員の名前はどこにも書きません。押された数は毎月1日に前の月の分を集め、多い手順の上位3つの書き直しの下書きを作ります（押されなかった月は「0件」とだけ残します）。</p>
-    <p id="ops-line">結果は、できた1行を下の一覧に1行ずつ残します。形は「年月｜役割｜最後まで：見た｜時間：20〜30分｜分からなかった：3番・スマートフォン 2回」で、日・時刻・名前は書きません。「ここで分からなかった」が押された時は、その1行から押された手順の上位を書き直しの下書きへ回します（月の集計を待ちません）。</p>
+    <p id="ops-line">結果は、できた1行を下の一覧に1行ずつ残します。形は「年月｜役割｜最後まで：見た｜時間：20〜30分｜分からなかった：3番・スマートフォン 2回」で、日・時刻・名前は書きません。「ここで分からなかった」が押された時は、その1行から押された手順の上位を書き直しの下書きへ回します（月の集計を待ちません）。同じ役割の2人目の1行を足すと、下の「1人目と2人目の比べ」の表が一覧から作り直されます。</p>
     <ul id="ops-log" class="ops-log">
       <li class="muted">まだありません。</li>
     </ul>
+    <h3 id="h-ops-cmp">1人目と2人目の比べ（役割ごと）</h3>
+    <p class="muted" id="ops-cmp-note">上の一覧の1行から、同じ役割の1人目・2人目…の「最後まで見たか・かかった時間・分からなかった回数」と、1人目からの増減を並べます（書き直しの下書きを入れた後に、押された数とかかった時間が減ったかを見るため）。名前・日・時刻は書きません。同じ役割の人が同じ7日の間に「最初の30分」を開いて押すと、その人の押した数も入るので、通してもらう日は同じ役割の人に開かないよう伝えてください。</p>
+    <div id="ops-cmp" class="ops-cmp">
+      <p class="muted">まだありません（同じ役割の1行が2つそろうと出ます）。</p>
+    </div><!-- /ops-cmp -->
   </section>
 
   <!-- 画面ごとの使い方の目次（2026-11-13 代表者の指示・文は仮置き）。各画面の節へは help.html?sec=<画面> でも飛べる（help-sec.js） -->
