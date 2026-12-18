@@ -1,13 +1,14 @@
-/* cs-recon.js — 週間計画の「🧾 請求の照合」の窓（2026-12-18 新設・本人指示）
+/* cs-recon.js — 週間計画の「🧾 請求の照合」の窓（2026-12-18 新設・本人指示／2026-12-19 介護度だけに絞る・代表者の決定）
  *
- * 国保連へ出した請求の CSV を選ぶと、その提供月の受け口 cs-units の答え（週間計画の予定から数えた単位）と、利用者ごと・サービスごとに突き合わせる。
- * 決まり（照らし方・種類の分け方・過誤申立の1行）は cs-recon-calc.js の純関数だけに置く。この部品は読み込み・呼び出し・描き方だけ。
+ * 国保連へ出した請求の CSV を選ぶと、請求の介護度を、その提供月の受け口 cs-units の答えた介護度（入居者マスタの認定期間から決まる）と突き合わせる。
+ * 回数・加算・減算は確かめない（週間計画は実績ではないため）。
+ * 決まり（照らし方・過誤申立の1行）は cs-recon-calc.js の純関数だけに置く。この部品は読み込み・呼び出し・描き方だけ。
  *
  *   ・使えるのは、受け口 cs-units と同じ時だけ（新しい保存先の道・事務所の端末・事務所か管理者としてログイン＝週間計画の csUCan_）。
  *     試算・予約の編集・過去の計画を見る間は使わない（盤面が本物の予定でないため）
  *   ・CSV はメモリだけ（端末に残さない・送らない）。窓を閉じたら捨てる。受け口へ送るのは今までと同じ番号・介護度・福祉用具・負担割合と予定の7項目だけ
  *   ・被保険者番号は入居者マスタの一覧（SUResRead の getBulk・新しい保存先だけ・Google へは流さない）から番号と被保険者番号だけを拾い、照らし合わせの鍵にだけ使う
- *   ・氏名は違いのある方だけ窓の中に出す。請求にあって週間計画に居ない方・比べられない方は数だけ
+ *   ・氏名は介護度の違いのある方だけ窓の中に出す。請求にあって週間計画に居ない方・比べられない方は数だけ
  *   ・端末に残すのは月・件数・種類だけ（localStorage の cs_recon_last・cs-recon-calc.js の summaryOf）
  *   ・画面だけで印刷しない（窓 #mk-recon は週間計画の @media print の隠す並びに入れてある）
  *   ・請求の CSV は訪問・通所・総合事業・月遅れでファイルが分かれるので、まとめて選べる（cs-recon-calc.js の mergeBills）
@@ -39,11 +40,6 @@
       if (s) localStorage.setItem(KEY, JSON.stringify(s));
     } catch (e) { note('請求の照合の控え', e); }
   }
-  function kindsText(k) {
-    var c = C(); if (!c || !k) return '';
-    return c.KINDS.map(function (x) { return c.KIND_LABEL[x] + ' ' + (k[x] | 0) + '名'; }).join('・');
-  }
-
   function close() {
     st.gen++; st.bill = null; st.res = null; st.ym = ''; st.msg = ''; st.ins = null; st.files = 0; st.bad = 0;
     var mk = document.getElementById('mk-recon'); if (mk) { mk.classList.remove('open'); var md = mk.querySelector('.md'); if (md) md.textContent = ''; }
@@ -65,11 +61,11 @@
     hd.appendChild(h); hd.appendChild(x);
     md.appendChild(hd);
     var bd = el('div', 'cs-rc-bd');
-    bd.appendChild(el('p', '', '国保連へ出した請求の CSV（介護給付費の明細・訪問・通所・総合事業のファイルをまとめて選べます）を選ぶと、その月の週間計画の予定から数えた単位と、利用者ごと・サービスごとに突き合わせます。'));
-    bd.appendChild(el('p', 'cs-rc-note', 'CSV はこの画面のメモリの中だけで読み、端末には残しません。違いのある方だけ氏名を出します。'));
+    bd.appendChild(el('p', '', '国保連へ出した請求の CSV（介護給付費の明細・訪問・通所・総合事業のファイルをまとめて選べます）を選ぶと、請求の介護度が入居者マスタの認定と合っているかを確かめます。回数・加算・減算は確かめません（実績と照らす必要があるため）。'));
+    bd.appendChild(el('p', 'cs-rc-note', 'CSV はこの画面のメモリの中だけで読み、端末には残しません。介護度の違いのある方だけ氏名を出します。'));
     var last = lastSummary();
     if (last && !st.res) {
-      bd.appendChild(el('p', 'cs-rc-note', '前回の照合（' + last.on + '）：' + ymText(last.ym) + '・照らした ' + last.compared + '名・違い ' + last.diff + '名（' + kindsText(last.kinds) + '）'));
+      bd.appendChild(el('p', 'cs-rc-note', '前回の照合（' + last.on + '）：' + ymText(last.ym) + '・照らした ' + last.compared + '名・介護度の違い ' + last.diff + '名'));
     }
     var lab = el('label', 'cs-rc-pick', '請求の CSV を選ぶ（複数可） ');
     var inp = el('input'); inp.type = 'file'; inp.multiple = true; inp.accept = '.csv,text/csv'; inp.setAttribute('aria-label', '請求の CSV を選ぶ（複数可）');
@@ -93,36 +89,23 @@
   }
 
   function resultBox(res) {
-    var c = C();
     var box = el('div', 'cs-rc-res');
-    var sv = (res.svcs || []).map(function (x) { return c.SVC_LABEL[x]; }).join('・');
-    if (sv) box.appendChild(el('p', 'cs-rc-note', '読んだ CSV：' + st.files + 'ファイル（' + sv + '）' + (res.ym !== latest() ? '・月遅れの分なので、請求に無い方は出しません' : '') + (st.bad ? '・読めなかったファイル ' + st.bad + '件' : '') + (st.bill && st.bill.dup ? '・2つのファイルに重なっていた分 ' + st.bill.dup + '件は1回だけ数えました' : '')));
-    box.appendChild(el('p', '', ymText(res.ym) + '：照らした ' + res.compared + '名・同じ ' + res.same + '名・違いのある方 ' + res.people.length + '名'));
-    box.appendChild(el('p', '', '違いの種類：' + kindsText(res.counts)));
+    box.appendChild(el('p', 'cs-rc-note', '読んだ CSV：' + st.files + 'ファイル' + (st.bad ? '・読めなかったファイル ' + st.bad + '件' : '')));
+    box.appendChild(el('p', '', ymText(res.ym) + '：照らした ' + res.compared + '名・同じ ' + res.same + '名・介護度の違いのある方 ' + res.people.length + '名'));
     var extra = [];
     if (res.nomatch) extra.push('請求にあって週間計画で見つからない方 ' + res.nomatch + '名');
-    if (res.cannot) extra.push('比べられない方（月の途中で計画・介護度が変わった・要支援の通所・退去や入院中・被保険者番号が重なるなど）' + res.cannot + '名');
+    if (res.cannot) extra.push('比べられない方（月の途中で介護度が変わった・その月の認定の期間を確かめられない・単位の受け口が答えなかった・被保険者番号が重なる・ファイルごとに請求の介護度が違う・事業対象者など）' + res.cannot + '名');
     if (res.noIns) extra.push('入居者マスタに被保険者番号が無い方 ' + res.noIns + '名');
-    if (res.unknownCodes) extra.push('種類を分けられない請求の項目 ' + res.unknownCodes + '件');
     if (extra.length) box.appendChild(el('p', 'cs-rc-note', extra.join('・') + '（氏名は出しません）'));
-    if (res.systemic && res.systemic.length) {
-      var w = el('p', 'cs-rc-msg', '⚠ ' + res.systemic.map(function (k) { return c.KIND_LABEL[k]; }).join('・') + 'の違いが多くの方に出ています。一人ずつの誤りより、事業所情報・報酬マスタの設定の違いの見込みが高いので、先に設定を確かめてください。');
-      w.setAttribute('role', 'status'); box.appendChild(w);
-    }
     res.people.forEach(function (p) {
       var d = el('div', 'cs-rc-one');
-      d.appendChild(el('p', 'cs-rc-name', p.name + '（' + p.kinds.map(function (k) { return c.KIND_LABEL[k]; }).join('・') + '）'));
+      d.appendChild(el('p', 'cs-rc-name', p.name));
       var ul = el('ul');
-      p.items.forEach(function (it) {
-        var sv = it.svc ? c.SVC_LABEL[it.svc] + ' ' : '';
-        var unit = (it.kind === 'level' && !it.svc) ? '' : (it.kind === 'count' ? '回' : '単位');   /* 介護度の名前の行だけ単位を付けない */
-        ul.appendChild(el('li', '', sv + c.KIND_LABEL[it.kind] + '：請求 ' + it.bill + unit + ' ／ 週間計画 ' + it.plan + unit));
-      });
+      ul.appendChild(el('li', '', '介護度：請求 ' + p.billLevel + (p.mixed ? '（請求の中で食い違っています）' : '') + ' ／ 入居者マスタの認定 ' + p.certLevel));
       d.appendChild(ul);
       d.appendChild(el('p', 'cs-rc-kago', p.kago));
       box.appendChild(d);
     });
-    box.appendChild(el('p', 'cs-rc-note', '週間計画の側は今の予定に、その月の曜日の日数を掛けた見込みです。休み・入院・臨時の利用は入っていません。その月が終わった後に予約を使わずに予定・加算を直した方は、違いが出ることがあります。過誤申立に当たるかは見込みなので、取り下げの前に保険者へ確かめてください。'));
     return box;
   }
 
@@ -156,7 +139,7 @@
     }).catch(function (e) { if (g !== st.gen) return; note('請求の照合の読み込み', e); st.msg = 'ファイルを読めませんでした。もう一度選んでください。'; render(); });
   }
 
-  /* 入居者マスタの一覧から {番号: [被保険者番号, 入居日, 退去日]} だけを作る（ほかの項目は捨てる・入居日と退去日は総合事業の日割りを確かめるため） */
+  /* 入居者マスタの一覧から {番号: 被保険者番号} だけを作る（ほかの項目は捨てる） */
   function insuredMap() {
     var R = window.SUResRead;
     if (!R || typeof R.call !== 'function') return Promise.reject(new Error('res-read'));
@@ -165,8 +148,7 @@
         var rows = d && Array.isArray(d.rows) ? d.rows : null;
         if (!rows) throw new Error('shape');
         var m = Object.create(null);
-        var day = function (v) { return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : ''; };
-        rows.forEach(function (r) { if (r && r.id != null && r.insuredNo != null && r.insuredNo !== '') m[String(r.id)] = [String(r.insuredNo), day(r.admissionDate), day(r.dischargeDate)]; });
+        rows.forEach(function (r) { if (r && r.id != null && r.insuredNo != null && r.insuredNo !== '') m[String(r.id)] = String(r.insuredNo); });
         return m;
       });
   }
@@ -217,12 +199,10 @@
       render(); return;
     }
     if (!answers) { st.msg = '単位の受け口から答えがありませんでした。通信を確かめて、もう一度 CSV を選んでください。'; render(); return; }
-    var res = c.reconcile({ ym: ym, bill: st.bill, answers: answers, late: ym !== latest(),
+    var res = c.reconcile({ ym: ym, bill: st.bill, answers: answers,
       residents: list.map(function (r) {
         var mid = r.masterId != null && r.masterId !== '' ? String(r.masterId) : '';
-        var mi = mid && Array.isArray(ins[mid]) ? ins[mid] : ['', '', ''];
-        return { id: String(r.id), name: r.name, insuredNo: mi[0], admissionDate: mi[1], dischargeDate: mi[2], events: r.events, planFrom: r.planFrom,
-          away: !!(r.movedOut || r.preAdmitted || r.hospitalized || r.targetSchedule === false) };
+        return { id: String(r.id), name: r.name, insuredNo: mid && typeof ins[mid] === 'string' ? ins[mid] : '' };
       }) });
     if (!res.ok) { st.msg = '照合できませんでした。'; render(); return; }
     st.res = res; st.msg = '';

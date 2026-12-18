@@ -19,8 +19,8 @@
 <link rel="preload" as="script" href="su-roster.js?v=2026-11-17">
 <link rel="preload" as="script" href="care-plan-calc.js?v=2026-12-05">
 <link rel="preload" as="script" href="meeting-plan-calc.js?v=2026-12-08">
-<link rel="preload" as="script" href="cs-recon-calc.js?v=2026-12-18">
-<link rel="preload" as="script" href="cs-recon.js?v=2026-12-18">
+<link rel="preload" as="script" href="cs-recon-calc.js?v=2026-12-19">
+<link rel="preload" as="script" href="cs-recon.js?v=2026-12-19">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
 <!-- /su-preload -->
@@ -1106,8 +1106,8 @@ select.inp { cursor: pointer; }
     <!-- 取り消しの入口。Cmd/Ctrl+Z と同じ undo() を呼ぶだけ（一括取込の確認・空履歴のトースト・
          試算モードの履歴分離は undo() 側の既存実装がそのまま効く）。キーボードの無い iPad のための入口。 -->
     <!-- 計画の版（2026-11-27）: 予約の編集・過去の計画を見る間だけ出す。【先頭に足す】＝既存ボタンの位置が動かない -->
-    <!-- 請求の照合（2026-12-18）: 国保連へ出した請求の CSV と予定の単位を突き合わせる窓（cs-recon.js）。現場の端末では出さない。【先頭に足す】 -->
-    <button class="hdr-btn" id="btnRecon" hidden title="国保連へ出した請求の CSV と、週間計画の予定から数えた単位を突き合わせる">🧾 請求の照合</button>
+    <!-- 請求の照合（2026-12-18・2026-12-19 介護度だけに絞る）: 国保連へ出した請求の CSV の介護度を入居者マスタの認定と突き合わせる窓（cs-recon.js）。現場の端末では出さない。【先頭に足す】 -->
+    <button class="hdr-btn" id="btnRecon" hidden title="国保連へ出した請求の CSV の介護度が、入居者マスタの認定と合っているかを確かめる">🧾 請求の照合</button>
     <button class="hdr-btn applybtn" id="btnPlanSave" style="display:none" data-on-click="SIM.savePlan" title="この計画を予約として保存する（今の計画とワークスケジュールは変わりません）">💾 予約を保存</button>
     <button class="hdr-btn" id="btnPlanMeta" style="display:none" data-on-click="SIM.editPlanMeta" title="この計画の開始日・介護度・メモを変える">開始日・介護度</button>
     <button class="hdr-btn" id="btnPlanCopy" style="display:none" data-on-click="SIM.copyViewToPlan" title="この過去の計画をもとに、次の計画を作る">この計画をもとに次の計画を作る</button>
@@ -12344,8 +12344,8 @@ function csRunAction_(el, type, e) {
 <!-- 「この方の画面 ▾」の一覧（画面だけ・印刷しない） -->
 <div class="srh-pop" id="cs-hop-pop" role="group" aria-label="この方の画面" hidden></div>
 <!-- 本番の健康（2026-11-14・統合 0088）: 新しい保存先への保存の失敗を種類と理由だけ数えて送る。保存の動きには触れない・読めなくても動く -->
-<script src="cs-recon-calc.js?v=2026-12-18"></script>   <!-- 請求の照合の決まり（純関数・2026-12-18） -->
-<script src="cs-recon.js?v=2026-12-18"></script>   <!-- 請求の照合の窓（画面の後ろで読む・2026-12-18） -->
+<script src="cs-recon-calc.js?v=2026-12-19"></script>   <!-- 請求の照合の決まり（純関数・2026-12-18） -->
+<script src="cs-recon.js?v=2026-12-19"></script>   <!-- 請求の照合の窓（画面の後ろで読む・2026-12-18） -->
 <script src="su-health.js?v=2026-11-14"></script>
 <script src="su-report.js?v=2026-12-06.2" data-tool="週間計画"></script>
 </body>
