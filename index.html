@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-54GvFhqyYfTe/C/s7yUYDThhimsNRlPe/nU6mj9g98k=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-hOXs4ugGfSrn5OzXmADx0oBaDt9CurpIfHAaIFTulZQ=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <!-- 検索エンジンにこのページと配下ツールを辿らせない。
@@ -58,6 +58,8 @@
 <link rel="preload" as="script" href="su-fam-order-badge.js?v=2026-12-16">
 <link rel="preload" as="script" href="rec-complete-calc.js?v=2026-12-18">
 <link rel="preload" as="script" href="su-rc-badge.js?v=2026-12-17">
+<link rel="preload" as="script" href="weight-watch-calc.js?v=2026-12-18">
+<link rel="preload" as="script" href="su-ww-badge.js?v=2026-12-18">
 <link rel="preload" as="script" href="su-hvmed-badge.js?v=2026-12-16">
 <link rel="preload" as="script" href="med-watch-table.js?v=2026-12-16">
 <link rel="preload" as="script" href="med-watch-calc.js?v=2026-12-16">
@@ -67,7 +69,7 @@
 <link rel="preload" as="script" href="su-device-role.js?v=2026-11-08">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
-<link rel="preload" as="script" href="su-facility.js?v=2026-12-17">
+<link rel="preload" as="script" href="su-facility.js?v=2026-12-18">
 <link rel="preload" as="script" href="help-find-calc.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-help-send.js?v=2026-12-08">
 <!-- 画面が黙って壊れないようにする共通モジュール。このツールのスクリプトより前に置く
@@ -95,6 +97,8 @@
 <!-- 記録の完成度で欠けのある方の人数の札（管理者だけ・入居者マスタが数えて残した人数と日付だけを読む・2026-12-17 本人指示） -->
 <script src="rec-complete-calc.js?v=2026-12-18"></script>
 <script src="su-rc-badge.js?v=2026-12-17"></script>
+<script src="weight-watch-calc.js?v=2026-12-18"></script>
+<script src="su-ww-badge.js?v=2026-12-18"></script>
 <script src="su-hvmed-badge.js?v=2026-12-16"></script>
 <!-- 薬の見守り（2026-12-15 本人指示）: 見る点の表と純関数・現場の端末の「見守り」の帯（姓だけ・画面だけ）・入居者マスタのタイルの「気になる」の札（看護職・薬剤師・管理者だけ・数は共通 DB が決める） -->
 <script src="med-watch-table.js?v=2026-12-16"></script>
@@ -233,6 +237,8 @@ main {
 .tile .fodue { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
 /* 記録の完成度の札（su-rc-badge.js・2026-12-17）。連絡の順番の札と同じ見た目・.due でない */
 .tile .rcdue { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
+/* 体重の見張りの札（su-ww-badge.js・2026-12-18）。記録の完成度の札と同じ見た目・.due でない */
+.tile .wwdue { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
 /* 受診の結果の薬の確定待ちの札（su-hvmed-badge.js・2026-12-14）。連絡の順番の札と同じ作り・同じ見た目 */
 .tile .hvdue { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
 /* 薬の見守りで「気になる」の札（su-medwatch-badge.js・2026-12-15）。受診の薬の確定待ちの札と同じ作り・同じ見た目 */
@@ -374,7 +380,7 @@ main {
 @media screen {
   .hdr .sub { font-size: 0.9375rem; }
   .tile .nm, .tile .note, .tile .due, .tile .fodue, .tile .hvdue, .tile .mwdue, .tile .stale, .tile .hlbad { font-size: 0.9375rem; }
-  .tile .rcdue { font-size: 0.9375rem; }
+  .tile .rcdue, .tile .wwdue { font-size: 0.9375rem; }
   .sec .sup { font-size: 0.9375rem; }
   .foot, .foot a { font-size: 0.9375rem; }
   .role-band { font-size: 0.9375rem; }
@@ -405,7 +411,7 @@ main {
   .tile:focus-visible, .foot a:focus-visible, .hdr .ball:focus-visible { outline-color: var(--tc-focus); }
   /* 期限・古さの字は暗い地の上で読める淡い赤。法定・健康の札（白い字・--due-tx の地）は今のまま */
   .tile .due:not(.legal), .tile .fodue, .tile .hvdue, .tile .mwdue, .tile .stale { color: var(--tc-danger); }
-  .tile .rcdue { color: var(--tc-danger); }
+  .tile .rcdue, .tile .wwdue { color: var(--tc-danger); }
   .menu-broken { background: #33280F; color: #EBB765; }
   .role-band { --rb-bar: #586E7E; --rb-bg: var(--tc-surface); --rb-tx: var(--tc-ink2); }
   .today { background: var(--tc-surface); border-color: #586E7E; border-left-color: var(--tc-danger); }
@@ -1477,7 +1483,8 @@ main {
   function foApply() { try { if (window.SUFamOrderBadge) SUFamOrderBadge.apply(main); } catch (e) { /* 付けられなくても動く */ }
     try { if (window.SUHvMedBadge) SUHvMedBadge.apply(main); } catch (e) { /* 付けられなくても動く */ }
     try { if (window.SUMedWatchBadge) SUMedWatchBadge.apply(main); } catch (e) { /* 付けられなくても動く */ }
-    try { if (window.SURcBadge) SURcBadge.apply(main); } catch (e) { /* 付けられなくても動く */ } }
+    try { if (window.SURcBadge) SURcBadge.apply(main); } catch (e) { /* 付けられなくても動く */ }
+    try { if (window.SUWwBadge) SUWwBadge.apply(main); } catch (e) { /* 付けられなくても動く */ } }
   try { if (window.SUFamOrderBadge) SUFamOrderBadge.start(main); } catch (e) { /* 確かめられなくても動く */ }
   /* 受診の結果の薬の変更の候補のうち、渡してから3日以上確定されていない数の札（2026-12-14 本人指示・su-hvmed-badge.js）。決められる方（看護職・薬剤師・管理者）だけ・数は共通 DB が決める */
   try { if (window.SUHvMedBadge) SUHvMedBadge.start(main); } catch (e) { /* 確かめられなくても動く */ }
@@ -1485,6 +1492,8 @@ main {
   try { if (window.SUMedWatchBadge) SUMedWatchBadge.start(main); } catch (e) { /* 確かめられなくても動く */ }
   /* 記録の完成度で欠けのある方の人数の札（2026-12-17 本人指示・su-rc-badge.js）。管理者だけ・入居者マスタが管理者のログインで数えて残した人数と日付だけを読む */
   try { if (window.SURcBadge) SURcBadge.start(main); } catch (e) { /* 確かめられなくても動く */ }
+  /* 体重の見張り（減りの目安・BMI）に当たった方の人数の札（2026-12-18 本人指示・su-ww-badge.js）。事務所・管理者だけ・体重管理が数えて残した人数と日付だけを読む */
+  try { if (window.SUWwBadge) SUWwBadge.start(main); } catch (e) { /* 確かめられなくても動く */ }
   function fill() {
     if (!window.SUFacility || !SUFacility.ready || !SUFacility.ready()) return;
     var els = document.querySelectorAll('[data-fac-name]');
@@ -1647,7 +1656,7 @@ main {
 <script src="su-net.js?v=2026-11-12.2"></script>
 <script src="su-report.js?v=2026-12-06.2" data-tool="介護ツール メニュー"></script>
 <!-- 事業所の呼び名は施設情報（facility-profile.json）から差し込む。読めない時は一般名のまま -->
-<script src="su-facility.js?v=2026-12-17"></script>
+<script src="su-facility.js?v=2026-12-18"></script>
 <!-- 使い方の「困っていることから探す」で数えた回数（当たった／見つからなかった・言葉のまとまりの印だけ・打った文字は無い）を、
      ログインしている時に共通 DB へ送る（2026-12-06 本人指示・統合 0166）。ログインの部品を自分では読まない・読めなくてもメニューは動く -->
 <script src="help-find-calc.js?v=2026-12-08"></script>
