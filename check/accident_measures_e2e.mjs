@@ -7,6 +7,7 @@
  *   3. メニューの札の控え（acc_menu_due）に策の日付（mDue・mRev）だけが入る（策の文・担当・氏名は入らない）
  *   4. 月ごとの集計に「策の実施率」と「同じ方の同じ種類の再発」が出る
  *   5. 画面のエラー 0
+ *   6. 策の効き目（2026-12-18）: 一覧の画面の「見直す策（事故防止委員会の議題の候補）」・控えの mEff・期間のまとめの「策の効き目」
  * ★架空データだけ。check/out/accident_measures/ に絵を残す。 */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -97,6 +98,34 @@ try {
   console.log('\n— 5. 画面のエラー —');
   t('画面のエラー 0', errs.length === 0, errs);
   await ctx.close();
+
+  /* 6. 策の効き目（2026-12-18 本人指示）: 見本 太郎の誤薬（3/2）で決めた策（3/9・4/2 に始めた）の後、4/15 にもう一度誤薬 → 前1件・後1件で変わらない＝見直す策2つ */
+  console.log('\n— 6. 策の効き目・見直す策 —');
+  const EXTRA = { id: 'a0000000-0000-4000-8000-000000000009', tenant_id: 'kakuu-tenant', resident_id: 'K002', resident_name: '見本 太郎', occurred_on: '2026-04-15', report_kind: 'first', report_no: null,
+    submit_date: '2026-04-16', prev_id: null, rev: 1, created_at: '2026-04-16T10:00:00+09:00', updated_at: '2026-04-16T10:00:00+09:00', cancelled_at: null,
+    data: { name: '見本 太郎', occurDate: '2026-04-15', occurHour: '9', place: ['dining'], kind: ['med'], careLevel: '要支援2' } };
+  const ctx2 = await browser.newContext({ viewport: { width: 1400, height: 1000 }, locale: 'ja-JP', timezoneId: 'Asia/Tokyo' });
+  for (const rt of FX.routesFor({ extra: [EXTRA] })) await ctx2.route(rt.match, rt.handle);
+  await ctx2.addInitScript((st) => { for (const k of Object.keys(st)) localStorage.setItem(k, st[k]); }, FX.storage);
+  const p2 = await ctx2.newPage();
+  const errs2 = [];
+  p2.on('pageerror', (e) => errs2.push(String(e)));
+  await p2.goto(server.url + '/accident-report.html');
+  await p2.waitForFunction(() => typeof chainState !== 'undefined' && chainState === 'ok' && typeof dbState !== 'undefined' && dbState === 'ok', null, { timeout: 20000 });
+  const due2 = await p2.evaluate(() => document.getElementById('a-due').innerText);
+  t('一覧の画面に「見直す策（事故防止委員会の議題の候補）」と、判定の月ごとの見直す策（氏名・策の文・前後の件数）', /見直す策（事故防止委員会の議題の候補）/.test(due2) && /2026年6月に3か月たった策（1件）/.test(due2) && /2026年7月に3か月たった策（1件）/.test(due2)
+    && /夜の巡回を1回増やす/.test(due2) && /靴を替える/.test(due2) && /前の3か月 1件 → 始めてから3か月 1件/.test(due2) && /ヒヤリハットは入居者を記録しないため数えていません/.test(due2), due2);
+  const md2 = await p2.evaluate(() => localStorage.getItem('acc_menu_due'));
+  let mo2 = null; try { mo2 = JSON.parse(md2); } catch (e) { mo2 = null; }
+  t('控えの mEff は見直す策の判定の日だけ（氏名・策の文なし）', mo2 && JSON.stringify(mo2.mEff) === '["2026-06-09","2026-07-02"]' && !/見本|架空|K00/.test(md2), md2);
+  await p2.screenshot({ path: path.join(OUT, '6-effect-home.png'), fullPage: true });
+  await p2.click('[data-act="stats"]');
+  await p2.evaluate(() => { statsMode = 'period'; perFrom = '2026-06'; perTo = '2026-08'; paintStats_(); });
+  const st2 = await p2.evaluate(() => document.getElementById('a-stats-body').innerText);
+  t('期間のまとめに「策の効き目」（減った・変わらない・増えた）と要点の1行', /策の効き目 減った0・変わらない2・増えた0/.test(st2) && /策の効き目/.test(st2) && /変わらない\s+2\s+0\s+\+2/.test(st2), st2);
+  t('期間のまとめに氏名・策の文を出さない', !/見本 太郎|夜の巡回|靴を替える/.test(st2));
+  t('画面のエラー 0（策の効き目）', errs2.length === 0, errs2);
+  await ctx2.close();
 } finally {
   await browser.close();
   await server.close();

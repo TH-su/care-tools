@@ -15,7 +15,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '2026-12-13';
+  var VERSION = '2026-12-18';
 
   function str(v) { return v == null ? '' : String(v); }
   function trim(v) { return str(v).replace(/^[\s　]+|[\s　]+$/g, ''); }
@@ -1202,6 +1202,68 @@
     });
     return out;
   }
+  /* 日付を n か月ずらす（同じ日・その日が無い月は月末・reviewDueOf と同じ決まり）。読めなければ空 */
+  function addMonthsDay(iso, n) {
+    if (!isIso(iso) || typeof n !== 'number' || Math.floor(n) !== n) return '';
+    var ym = addMonths(iso.slice(0, 7), n);
+    if (!ym) return '';
+    var last = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate();
+    return ym + '-' + ('0' + Math.min(+iso.slice(8, 10), last)).slice(-2);
+  }
+  /* 再発防止策の効き目（2026-12-18・本人指示・数え方は仮置き）。策ごとに、始めた日（実施した日・今日以前）から3か月（後の期間＝始めた日〜3か月後の前日）の
+     「同じ方の同じ種類の事故」の件数を、すぐ前の3か月（前の期間＝3か月前の日〜始めた日の前日）と比べる。
+       同じ方 … 鎖の resident_id が同じ／同じ種類 … 事故の種別（その他・不明を除く＝sameKinds）が1つ以上重なる（recurSame と同じ見方・期間は365日でなく前後3か月）
+       策を決めた事故そのもの … 前の期間に1件として数える（日付が前の期間の外でも・策を決めた理由の事故のため）
+       比べ … 後 < 前＝減った（down）・後 = 前＝変わらない（same）・後 > 前＝増えた（up）
+       まだ（wait）… 後の期間がまだ終わっていない（今日が3か月後の日より前）。比べない
+       数えられない（na）… 方の番号が無い・策を決めた事故の種別がその他・不明・空だけ
+       読み切れていない（unread）… 報告書が上限に当たり（opts.cap）、読んだいちばん古い発生日が前の期間の始まり以後
+     ヒヤリハットは入居者の番号を持たないので数えない（同じ方のヒヤリは分からない）。
+     見直す（review）… 減らなかった策（same・up）で、判定の日（3か月後の日）以後・今日以前に見直した日が入っていないもの。
+     返す: 策ごとの { rootId, latestId, resident_id, resident_name, idx, text, owner, kinds, start, from, judgeOn, before, after, state, review }
+     （氏名・策の文・担当は画面の一覧にだけ使い、控え・集計・紙には入れない） */
+  var EFFECT_MONTHS = 3;
+  function measureEffect(chains, today, opts) {
+    if (!isIso(today)) return [];
+    var cs = (Array.isArray(chains) ? chains : []).filter(function (c) { return c && typeof c === 'object'; });
+    var cap = !!(opts && typeof opts.cap === 'number' && opts.cap > 0), oldest = '';
+    cs.forEach(function (c) { if (isIso(c.occurred_on) && (!oldest || c.occurred_on < oldest)) oldest = c.occurred_on; });
+    var out = [];
+    cs.forEach(function (c) {
+      if (!Array.isArray(c.measures) || !c.measures.length) return;
+      var my = sameKinds(c.latest && c.latest.kind);
+      c.measures.forEach(function (raw, i) {
+        var m = normMeasure(raw);
+        if (!(isIso(m.doneOn) && m.doneOn <= today)) return;
+        var start = m.doneOn, from = addMonthsDay(start, -EFFECT_MONTHS), judgeOn = addMonthsDay(start, EFFECT_MONTHS);
+        var o = { rootId: c.rootId, latestId: c.latest ? str(c.latest.id) : c.rootId, resident_id: c.resident_id, resident_name: c.resident_name,
+          idx: i, text: m.text, owner: m.owner, kinds: my.slice(), start: start, from: from, judgeOn: judgeOn, before: null, after: null, state: '', review: false };
+        if (!c.resident_id || !my.length || !from || !judgeOn) { o.state = 'na'; out.push(o); return; }
+        if (today < judgeOn) { o.state = 'wait'; out.push(o); return; }
+        if (cap && (!oldest || oldest >= from)) { o.state = 'unread'; out.push(o); return; }
+        var before = 1, after = 0;
+        cs.forEach(function (p) {
+          if (p === c || p.rootId === c.rootId || p.resident_id !== c.resident_id || !isIso(p.occurred_on)) return;
+          var pk = sameKinds(p.latest && p.latest.kind);
+          if (!my.some(function (k) { return pk.indexOf(k) >= 0; })) return;
+          if (p.occurred_on >= from && p.occurred_on < start) before++;
+          else if (p.occurred_on >= start && p.occurred_on < judgeOn) after++;
+        });
+        o.before = before; o.after = after;
+        o.state = after < before ? 'down' : (after === before ? 'same' : 'up');
+        var rv = m.reviewedOn;
+        o.review = o.state !== 'down' && !(isIso(rv) && rv >= judgeOn && rv <= today);
+        out.push(o);
+      });
+    });
+    out.sort(function (a, b) {
+      if (a.judgeOn !== b.judgeOn) return a.judgeOn < b.judgeOn ? 1 : -1;
+      if (a.rootId !== b.rootId) return a.rootId < b.rootId ? -1 : 1;
+      return a.idx - b.idx;
+    });
+    return out;
+  }
+  var EFFECT_LABEL = { down: '減った', same: '変わらない', up: '増えた', wait: 'まだ（3か月たっていない）', na: '数えられない', unread: '読み切れていない' };
   function daysText(days) {
     if (typeof days !== 'number' || !isFinite(days)) return '';
     if (days < 0) return (-days) + '日過ぎ';
@@ -1250,7 +1312,7 @@
     return o;
   }
   var MENU_DUE_KEY = 'acc_menu_due';
-  function menuDue(items, today, chains, dl) {
+  function menuDue(items, today, chains, dl, opts) {
     if (!isIso(today) || !Array.isArray(items)) return null;
     var due = [], open = 0;
     items.forEach(function (x) { if (!x) return; if (isIso(x.due)) due.push(x.due); else if (x.due == null) open++; });
@@ -1279,13 +1341,18 @@
       });
       md.sort(); mr.sort();
       o.mDue = md.slice(0, 500); o.mRev = mr.slice(0, 500);
+      /* 見直す策（2026-12-18）: 減らなかった策の判定の日（3か月後の日）だけ・早い順・500件まで。メニューは管理者にだけ「見直す策n」を出す。
+         上限に当たった時（opts.cap）は読み切れていない策を入れない＝少なめに数える */
+      var me = [];
+      measureEffect(chains, today, opts).forEach(function (x) { if (x.review) me.push(x.judgeOn); });
+      me.sort(); o.mEff = me.slice(0, 500);
     }
     return JSON.stringify(o);
   }
   /* 控えに書く物があるか（提出の期限・期限を数えられない件数・策の日付のどれか）。無ければ画面は控えを消す */
   function menuDueHas(v) {
     var o; try { o = JSON.parse(v); } catch (e) { return false; }
-    return !!(o && ((o.due && o.due.length) || o.open > 0 || (o.mDue && o.mDue.length) || (o.mRev && o.mRev.length)));
+    return !!(o && ((o.due && o.due.length) || o.open > 0 || (o.mDue && o.mDue.length) || (o.mRev && o.mRev.length) || (o.mEff && o.mEff.length)));
   }
 
   /* 月ごとの集計（委員会の資料）。鎖の latest の kind・place・careLevel・occurHour と鎖の発生日で数える（続報は1件にまとめる）。
@@ -1481,7 +1548,15 @@
       city[k].n++;
       if (city[k].late !== null) { var L = cityLate(c, dl, td); if (L && L.late) city[k].late++; }
     });
-    return { from: P.from, to: P.to, months: P.months, prevFrom: P.prevFrom, prevTo: P.prevTo, total: total, groups: G, measures: M, city: city,
+    /* 策の効き目（2026-12-18）: 判定の日（始めた日から3か月後の日）が期間の中にある策を、減った・変わらない・増えた で数える（まだ・数えられない・読み切れていないは数えない） */
+    var eff = td ? { cur: { down: 0, same: 0, up: 0, other: 0 }, prev: { down: 0, same: 0, up: 0, other: 0 } } : null;
+    if (eff) measureEffect(cs, td, opts).forEach(function (x) {
+      var k = colOf(x.judgeOn.slice(0, 7));
+      if (!k) return;
+      if (x.state === 'down' || x.state === 'same' || x.state === 'up') eff[k][x.state]++;
+      else if (x.state === 'unread' || x.state === 'na') eff[k].other++;
+    });
+    return { from: P.from, to: P.to, months: P.months, prevFrom: P.prevFrom, prevTo: P.prevTo, total: total, groups: G, measures: M, city: city, effect: eff,
       hy: hyState, unread: { acc: accUnread, hy: hyUnread }, hyFrom: hyFromD,
       notes: { noDate: noDate, cap: cap, partial: !!(tdYm && P.to >= tdYm), future: !!(tdYm && P.to > tdYm) } };
   }
@@ -1516,6 +1591,8 @@
     var mCap = ((st.notes || {}).cap || 0) > 0, mv = function (v) { return mCap ? null : v; };
     if (st.measures) pts.push('再発防止策の実施率 ' + (mv(st.measures.cur.rate) == null ? '—' : st.measures.cur.rate + '%') + '（前の期間 ' + (mv(st.measures.prev.rate) == null ? '—' : st.measures.prev.rate + '%') + '）');
     if (CY) pts.push('市への報告 ' + nTxt(cyN('cur')) + '・出し遅れ ' + nTxt(cyL('cur')));
+    var EF = st.effect;
+    if (EF) pts.push('策の効き目 減った' + (mCap ? '—' : EF.cur.down) + '・変わらない' + (mCap ? '—' : EF.cur.same) + '・増えた' + (mCap ? '—' : EF.cur.up));
     var h = '<div class="as-root ap-root">' +
       '<h2 class="as-title">' + esc('事故・ヒヤリハットのまとめ　' + periodText(st.from, st.to)) + '</h2>' +
       '<p class="as-period">' + esc('今の期間＝' + periodText(st.from, st.to) + '（' + st.months + 'か月）・前の期間＝' + periodText(st.prevFrom, st.prevTo) + '（同じ長さのすぐ前）') + '</p>' +
@@ -1547,11 +1624,18 @@
         '<tr><th scope="row" class="as-l">策の実施率</th>' + rt(mv(M.cur.rate)) + rt(mv(M.prev.rate)) + dd(mv(M.cur.rate), mv(M.prev.rate), 'ポイント') + '</tr>' +
         '</tbody></table>';
     }
+    if (EF) {
+      var eh = '<thead><tr><th scope="col" class="as-l">項目</th><th scope="col" class="as-n">今の期間</th><th scope="col" class="as-n">前の期間</th><th scope="col" class="as-n">増減</th></tr></thead>';
+      h += '<table class="as-t as-meas ap-eff"><caption class="as-cap">策の効き目<span class="as-multi">（3か月たった月で数える）</span></caption>' + eh + '<tbody>' +
+        [['down', '減った'], ['same', '変わらない'], ['up', '増えた']].map(function (r) { return '<tr><th scope="row" class="as-l">' + r[1] + '</th>' + trio(mv(EF.cur[r[0]]), mv(EF.prev[r[0]])) + '</tr>'; }).join('') +
+        '</tbody></table>';
+    }
     var N = st.notes || {};
     h += '<ul class="as-notes">' +
       '<li>事故の件数は続報・最終報告をまとめて1件と数え、値はいちばん新しい報告で数えます。ヒヤリは事務所が「確かめた」分だけを数えます。</li>' +
       '<li>複数選んだ項目はそれぞれに数えるため、合計が件数と合わないことがあります。「—」は数えていない欄です。</li>' +
       (CY ? '<li>' + esc(CY.cur.late === null ? '市への報告：施設情報に提出の期限が無いため、出し遅れは数えていません（「—」）。' : '市への報告の出し遅れ：第1報か最終報告を、期限（発生日の翌日から数えた日数・施設情報）より後に出した事故と、期限を過ぎてもまだ出していない事故（最終報告は施設情報に日数がある時だけ）。') + '</li>' : '') +
+      (EF ? '<li>' + esc('策の効き目：実施した日から3か月の間に、同じ方に同じ種類（その他・不明を除く事故の種別）の事故が何件あったかを、その前の3か月（策を決めた事故を含む）と比べます。ヒヤリハットは入居者を記録しないため数えていません。' + (!mCap && (EF.cur.other || EF.prev.other) ? '数えられない策（入居者・種別が分からない）：今の期間 ' + EF.cur.other + '件・前の期間 ' + EF.prev.other + '件。' : '')) + '</li>' : '') +
       (st.measures ? '<li>策の実施率：期限が期間の中にあり、期限を過ぎたか実施した策のうち、実施した日が入っている策の割合（期限がまだ来ていない策・期限の無い策は数えない）。増減はポイントの差です。</li>' : '') +
       (N.future ? '<li>終了月にまだ来ていない月を含みます。件数は今日までの分です。</li>' : (N.partial ? '<li>終了月は今月で、まだ途中です。件数は今日までの分です。</li>' : '')) +
       (N.noDate > 0 ? '<li>' + esc('発生日の無い報告書 ' + N.noDate + '件は数えていません。') + '</li>' : '') +
@@ -1900,7 +1984,7 @@
     IMPORT_KEYS: IMPORT_KEYS, parseOccur: parseOccur, parseImport: parseImport, importTimeReset: importTimeReset, importOverwrites: importOverwrites, applyImport: applyImport,
     DL_KEYS: DL_KEYS, BANDS: BANDS, MENU_DUE_KEY: MENU_DUE_KEY, VIEWS: VIEWS, deadlinesOf: deadlinesOf, addDays: addDays, daysBetween: daysBetween, isYm: isYm, addMonths: addMonths,
     chainsOf: chainsOf, watchList: watchList, daysText: daysText, menuDue: menuDue, menuDueHas: menuDueHas, monthStats: monthStats, statsHtml: statsHtml, ymText: ymText, pickView: pickView,
-    M_MAX: M_MAX, M_TEXT: M_TEXT, blankMeasure: blankMeasure, normMeasures: normMeasures, reviewDueOf: reviewDueOf, measureState: measureState, measureWatch: measureWatch,
+    M_MAX: M_MAX, M_TEXT: M_TEXT, blankMeasure: blankMeasure, normMeasures: normMeasures, reviewDueOf: reviewDueOf, measureState: measureState, measureWatch: measureWatch, EFFECT_MONTHS: EFFECT_MONTHS, EFFECT_LABEL: EFFECT_LABEL, addMonthsDay: addMonthsDay, measureEffect: measureEffect,
     HY_BACK: HY_BACK, HY_TEXT: HY_TEXT, HY_SPAN: HY_SPAN, hyText: hyText, blankHy: blankHy, checkHy: checkHy, hyPayload: hyPayload, normHy: normHy, hyRows: hyRows,
     hyLabels: hyLabels, hyHourText: hyHourText, hyFrom: hyFrom, hyStats: hyStats, hyStatsHtml: hyStatsHtml,
     PERIOD_MAX: PERIOD_MAX, periodOf: periodOf, periodStats: periodStats, periodHtml: periodHtml, periodText: periodText, diffText: diffText,

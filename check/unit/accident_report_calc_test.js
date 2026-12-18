@@ -810,7 +810,7 @@ say('17. 期間のまとめ（2026-12-09 本人指示・期間の単位・既定
   t('HTML: 題・期間・要点の1行（事故・ヒヤリ・策の実施率と前の期間）', /事故・ヒヤリハットのまとめ　2026年10月〜12月/.test(html) && /前の期間＝2026年7月〜9月（同じ長さのすぐ前）/.test(html)
     && /<span class="ap-pt">事故 3件（前の期間 3件・±0）<\/span><span class="ap-sep">／<\/span><span class="ap-pt">ヒヤリ 2件（前の期間 1件・\+1）<\/span><span class="ap-sep">／<\/span><span class="ap-pt">再発防止策の実施率 66\.7%（前の期間 50%）<\/span>/.test(html), html.slice(0, 500));
   t('HTML: 表は件数・事故の種別・時間帯・発生場所・再発防止策の実施（事故とヒヤリを今の期間・前の期間・増減で並べる）', ['>件数<', '>事故の種別<', '>時間帯<', '>発生場所<', '再発防止策の実施<'].every((x) => html.indexOf(x) >= 0)
-    && (html.match(/>今の期間</g) || []).length === 10   /* 2026-12-16: 市への報告の表（今の期間・前の期間・増減）を足して 9→10 */
+    && (html.match(/>今の期間</g) || []).length === 11   /* 2026-12-16: 市への報告の表（今の期間・前の期間・増減）を足して 9→10・2026-12-18: 策の効き目の表を足して 10→11 */
     && /<th scope="row" class="as-l">転倒<\/th><td class="as-n">1<\/td><td class="as-n">1<\/td><td class="as-n ap-d as-z">±0<\/td><td class="as-n">2<\/td><td class="as-n as-z">0<\/td><td class="as-n ap-d">\+2<\/td>/.test(html)
     && /策の実施率<\/th><td class="as-n">66\.7%<\/td><td class="as-n">50%<\/td><td class="as-n ap-d">\+16\.7ポイント<\/td>/.test(html));
   t('増減の字（+n・−n・±0・—）', C.diffText(-2) === '−2' && C.diffText(3) === '+3' && C.diffText(0) === '±0' && C.diffText(null) === '—');
@@ -1022,6 +1022,78 @@ group('19. 市へ出した記録と出し遅れ');
   const pcap = C.periodHtml(C.periodStats(C.chainsOf(pr.filter((r) => r.id === 'p3'), TD), '2026-10', '2026-12', { today: TD, dl: DL, cap: 5000 }));
   t('期間のまとめ: 読み切れていない期間は市への報告も「—」', /市への報告 —・出し遅れ —/.test(pcap));
   t('期間のまとめ: 氏名・番号・受付の控えは出さない', ph.indexOf('R9001') < 0 && JSON.stringify(ps.city).indexOf('R9001') < 0);
+}
+
+/* 20. 再発防止策の効き目（2026-12-18・本人指示）: 始めた日から3か月の同じ方の同じ種類の事故を前の3か月と比べる・見直す策・控えの mEff・期間のまとめ */
+group('20. 再発防止策の効き目');
+{
+  const TD = '2026-12-18';
+  const R = (id, o) => Object.assign({ id, resident_id: 'RA', resident_name: '架空乃 一郎', occurred_on: '2026-06-10', report_kind: 'first', report_no: null, submit_date: null, prev_id: null,
+    updated_at: '2026-06-10T00:00:00Z', cancelled_at: null, kind: ['fall'], place: ['room1'] }, o);
+  const M = (o) => Object.assign({ text: '架空の策', owner: '架空担当', due: '2026-07-01', doneOn: '', reviewedOn: '', review: '' }, o);
+  t('日付の月ずらし: 同じ日・無い日は月末・年をまたぐ', C.addMonthsDay('2026-01-31', 1) === '2026-02-28' && C.addMonthsDay('2024-11-30', 3) === '2025-02-28'
+    && C.addMonthsDay('2026-05-31', -3) === '2026-02-28' && C.addMonthsDay('2026-07-01', 3) === '2026-10-01' && C.addMonthsDay('x', 3) === '');
+  const rows = [
+    /* A: 6/10 の転倒で策（7/1 に始めた）。前の3か月＝4/1〜6/30（決めた事故＋5/1 の転倒＝2件）・後の3か月＝7/1〜9/30（7/1・9/30 の転倒＝2件）→ 変わらない */
+    R('a0', { occurred_on: '2026-05-01' }),
+    R('a1', {}), R('a1f', { prev_id: 'a1', report_kind: 'final', measures: [M({ doneOn: '2026-07-01' })] }),
+    R('a2', { occurred_on: '2026-07-01' }), R('a3', { occurred_on: '2026-09-30' }),
+    R('a4', { occurred_on: '2026-10-01' }),                                  /* 判定の日ちょうど＝後の3か月の外 */
+    R('a5', { occurred_on: '2026-08-01', kind: ['pica'] }),                   /* 別の種類は数えない */
+    R('a6', { occurred_on: '2026-08-02', kind: ['other'] }),                  /* その他は数えない */
+    R('a7', { occurred_on: '2026-08-03', cancelled_at: '2026-08-04T00:00:00Z' }),   /* 取り消した報告は数えない */
+    R('x1', { resident_id: 'RX', resident_name: '架空乃 他人', occurred_on: '2026-08-05' }),   /* 別の方は数えない */
+    /* B: 7/5 の転倒で策（7/10 に始めた）・その後は無し → 減った */
+    R('b1', { resident_id: 'RB', resident_name: '架空乃 二郎', occurred_on: '2026-07-05', report_kind: 'final', measures: [M({ doneOn: '2026-07-10' }), M({ text: '実施していない策', doneOn: '' })] }),
+    /* C: 11/1 に始めた → まだ */
+    R('c1', { resident_id: 'RC', resident_name: '架空乃 三郎', occurred_on: '2026-10-20', report_kind: 'final', measures: [M({ doneOn: '2026-11-01' })] }),
+    /* D: 6/15 に始めた・7/1 にもう1件 → 1 対 1 で変わらない。判定の日 9/15 の後に見直した日 10/1 → 見直さなくてよい */
+    R('d1', { resident_id: 'RD', resident_name: '架空乃 四郎', occurred_on: '2026-06-01', report_kind: 'final', measures: [M({ doneOn: '2026-06-15', reviewedOn: '2026-10-01' })] }),
+    R('d2', { resident_id: 'RD', resident_name: '架空乃 四郎', occurred_on: '2026-07-01' }),
+    /* E: 決めた事故の種別がその他だけ → 数えられない */
+    R('e1', { resident_id: 'RE', resident_name: '架空乃 五郎', occurred_on: '2026-06-01', kind: ['other'], report_kind: 'final', measures: [M({ doneOn: '2026-06-02' })] }),
+    /* F: 4/1 に始めた・前 1 件・後 2 件 → 増えた。見直した日 5/1 は判定の日 7/1 より前 → 見直す */
+    R('f1', { resident_id: 'RF', resident_name: '架空乃 六郎', occurred_on: '2026-03-20', kind: ['choke'], report_kind: 'final', measures: [M({ doneOn: '2026-04-01', reviewedOn: '2026-05-01' })] }),
+    R('f2', { resident_id: 'RF', resident_name: '架空乃 六郎', occurred_on: '2026-05-10', kind: ['choke', 'fall'] }),
+    R('f3', { resident_id: 'RF', resident_name: '架空乃 六郎', occurred_on: '2026-06-30', kind: ['choke'] })
+  ];
+  const ch = C.chainsOf(rows, TD);
+  const ef = C.measureEffect(ch, TD);
+  const of = (root) => ef.filter((x) => x.rootId === root);
+  const A = of('a1')[0], B = of('b1'), Cc = of('c1')[0], D = of('d1')[0], E = of('e1')[0], F = of('f1')[0];
+  t('A: 前2件（決めた事故を含む）・後2件（始めた日を含み判定の日を含まない・別の種類・その他・取り消し・別の方は数えない）→ 変わらない・見直す',
+    A && A.before === 2 && A.after === 2 && A.state === 'same' && A.review === true && A.start === '2026-07-01' && A.from === '2026-04-01' && A.judgeOn === '2026-10-01', A);
+  t('B: 後0件 → 減った・見直さない／実施していない策は数えない', B.length === 1 && B[0].state === 'down' && B[0].before === 1 && B[0].after === 0 && B[0].review === false, B);
+  t('C: 3か月たっていない策は「まだ」で比べない', Cc && Cc.state === 'wait' && Cc.before === null && Cc.review === false, Cc);
+  t('D: 判定の日の後に見直した日がある策は見直す一覧に入れない', D && D.state === 'same' && D.review === false, D);
+  t('E: 決めた事故の種別がその他だけの策は数えられない', E && E.state === 'na' && E.review === false, E);
+  t('F: 後が前より多い → 増えた・判定の日より前の見直しでは消えない', F && F.state === 'up' && F.before === 1 && F.after === 2 && F.review === true, F);
+  t('並び: 判定の日の新しい順', ef.map((x) => x.judgeOn).join() === ef.map((x) => x.judgeOn).slice().sort().reverse().join());
+  t('今日が無い・鎖が無い時は空', C.measureEffect(ch, '').length === 0 && C.measureEffect(null, TD).length === 0);
+  const capEf = C.measureEffect(C.chainsOf(rows.filter((r) => r.id !== 'f1' && r.id !== 'f2' && r.id !== 'f3' && r.id !== 'a0' && r.id !== 'e1' && r.id !== 'd1' && r.id !== 'd2'), TD), TD, { cap: 5000 });
+  t('上限に当たり、読んだいちばん古い発生日が前の期間の始まり以後なら「読み切れていない」', capEf.find((x) => x.rootId === 'a1').state === 'unread' && capEf.find((x) => x.rootId === 'a1').review === false);
+  t('方の番号が無い鎖は数えられない', C.measureEffect(C.chainsOf([R('n1', { resident_id: '', report_kind: 'final', measures: [M({ doneOn: '2026-06-15' })] })], TD), TD)[0].state === 'na');
+
+  /* メニューの控え mEff */
+  const s = C.menuDue([], TD, ch, null);
+  const md = JSON.parse(s);
+  t('控え: mEff は見直す策の判定の日だけ（早い順）', JSON.stringify(md.mEff) === JSON.stringify(['2026-07-01', '2026-10-01']), md.mEff);
+  t('控え: 氏名・番号・策の文・担当を入れない', s.indexOf('架空') < 0 && s.indexOf('RA') < 0 && s.indexOf('策') < 0);
+  t('控え: 見直す策だけでも書く物がある（menuDueHas）', C.menuDueHas(JSON.stringify({ v: 1, at: TD, acc: true, due: [], open: 0, mDue: [], mRev: [], mEff: ['2026-10-01'] }))
+    && !C.menuDueHas(JSON.stringify({ v: 1, at: TD, acc: true, due: [], open: 0, mDue: [], mRev: [], mEff: [] })));
+
+  /* 期間のまとめ（10〜12月・前の期間＝7〜9月）: 今＝A 変わらない（10/1）・B 減った（10/10）／前＝D 変わらない（9/15）・F 増えた（7/1）・E 数えられない（9/2） */
+  const ps = C.periodStats(ch, '2026-10', '2026-12', { today: TD });
+  t('期間のまとめ: 判定の月で 減った・変わらない・増えた を数える', ps.effect.cur.down === 1 && ps.effect.cur.same === 1 && ps.effect.cur.up === 0
+    && ps.effect.prev.down === 0 && ps.effect.prev.same === 1 && ps.effect.prev.up === 1 && ps.effect.prev.other === 1, ps.effect);
+  const ph = C.periodHtml(ps);
+  t('期間のまとめ: 要点の1行と「策の効き目」の表', /<span class="ap-pt">策の効き目 減った1・変わらない1・増えた0<\/span>/.test(ph)
+    && /ap-eff/.test(ph) && /減った<\/th><td class="as-n">1<\/td><td class="as-n as-z">0<\/td>/.test(ph) && /増えた<\/th><td class="as-n as-z">0<\/td><td class="as-n">1<\/td>/.test(ph)
+    && /ヒヤリハットは入居者を記録しないため数えていません/.test(ph));
+  t('期間のまとめ: 氏名・策の文・担当を出さない', ph.indexOf('架空') < 0 && ph.indexOf('RA') < 0);
+  const pcap = C.periodHtml(C.periodStats(ch, '2026-10', '2026-12', { today: TD, cap: 5000 }));
+  t('期間のまとめ: 上限に当たった時は策の効き目も「—」', /策の効き目 減った—・変わらない—・増えた—/.test(pcap));
+  t('期間のまとめ: 今日が無い時は策の効き目を出さない', C.periodStats(ch, '2026-10', '2026-12', {}).effect === null);
 }
 
 say('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');

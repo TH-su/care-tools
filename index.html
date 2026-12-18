@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-vFKlVAxORMnvMUVh0mOwqLmglV4VB8n1QiyWDTd7wgE=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-54GvFhqyYfTe/C/s7yUYDThhimsNRlPe/nU6mj9g98k=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <!-- 検索エンジンにこのページと配下ツールを辿らせない。
@@ -828,6 +828,8 @@ main {
      今日の日付で数え、「期限切れa・次はあとd日（今日なら「今日まで」）・期限を数えられないn（m/d時点）」と書く。形が1つでも違えば出さない
        再発防止策（2026-12-07 本人指示）: 任意の "mDue":[実施していない策の期限…（500件まで）]・"mRev":[実施済みで見直していない策の見直しの日…（500件まで）] は、
        今日より前の期限を「策の期限切れn」、今日以前の見直しの日を「策の見直しn」と足す（鍵の無い前の控えは今までどおり・形が違えば全部出さない）
+       見直す策（2026-12-18 本人指示）: 任意の "mEff":[始めて3か月の同じ方の同じ種類の事故が減らなかった策の判定の日…（500件まで）] は、
+       管理者にだけ「見直す策n（うち今月m）」と足す（形が違えば全部出さない）
        市への第1報（2026-12-13 本人指示）: 任意の "c1":[市への報告が要る事故の第1報の期限…（500件まで・due の内数）] は、dueLegal が管理者にだけ
        赤の札「市への第1報 期限切れa・あと2日以内b」にする（この札の文は変えない）
        市への最終報告（2026-12-16 本人指示）: 任意の "c2":[市への報告が要る事故で最終報告を出していない事故の最終報告の期限…（500件まで・due の内数ではない）] は、
@@ -930,6 +932,18 @@ main {
       if (mo1 < 0 || mr1 < 0) return '';
       if (mo1 > 0) acp.push('策の期限切れ' + mo1);
       if (mr1 > 0) acp.push('策の見直し' + mr1);
+      /* 見直す策（2026-12-18 本人指示・文は仮置き）: 任意の "mEff":[減らなかった策の判定の日…（500件まで）] は、管理者としてログインしている時だけ
+         今日以前の日の数を「見直す策n（うち今月m）」と足す（今月＝判定の日が今日の月・0 は出さない・鍵の無い前の控えは今までどおり・形が違えば全部出さない） */
+      if (d.mEff != null) {
+        if (!Array.isArray(d.mEff) || d.mEff.length > 500) return '';
+        var ef = 0, efm = 0, tym = String(today).slice(0, 7);
+        for (var ei = 0; ei < d.mEff.length; ei++) {
+          var en = typeof d.mEff[ei] === 'string' ? dueDay(d.mEff[ei]) : null;
+          if (en === null) return '';
+          if (en <= tdn) { ef++; if (d.mEff[ei].slice(0, 7) === tym) efm++; }
+        }
+        if (role === 'admin' && ef > 0) acp.push('見直す策' + ef + (efm > 0 ? '（うち今月' + efm + '）' : ''));
+      }
       return acp.length ? acp.join('・') + when : '';
     }
     if (d.eq != null) {
