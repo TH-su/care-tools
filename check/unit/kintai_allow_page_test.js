@@ -170,7 +170,7 @@ console.log('\n— 3. 締め —');
 
     console.log('\n— 5. 設定の保存 —');
     const put = (vals, exs, cur, ex, sb) => new Function('AL', 'EX', 'CUR', 'VALS', 'window', 'SB', `
-      function rawCfg() { return CUR; } function readAlSet() { return VALS; } function sbRead() { return SB || null; }
+      function rawCfg() { return CUR; } function readAlSet() { return VALS; } function sbRead() { return SB || null; } function ofRead() { return null; }
       ${fnSrc('alPutInto')}
       var out = JSON.parse(JSON.stringify(CUR)); var msg = alPutInto(out, ${exs ? 'JSON.parse(' + JSON.stringify(JSON.stringify(exs)) + ')' : 'null'}, false); return { msg: msg, out: out };`)(AL, ex === undefined ? EX : ex, cur, vals, { KintaiHoliday: H }, sb);
     const v0 = { vals: AL.toConfig(AL.cleanConfig({})), bad: [] };
