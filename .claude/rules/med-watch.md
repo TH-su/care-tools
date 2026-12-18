@@ -9,6 +9,9 @@ paths:
   - "hospital-visit*"
   - "check/unit/med_watch_*"
   - "check/unit/rm_medwatch_test.js"
+  - "med-trace-calc.js"
+  - "hv-trace.js"
+  - "check/unit/med_trace_*"
 ---
 # 薬の見守り の決まり（本人指示 2026-12-15・文と位置は仮置き）
 このファイルは、上の paths のファイルを Read・Edit・Write した時に読まれる。grep・sed だけで触る時は、触る前にこのファイルを読む。全画面に効く決まり（§1・§2・§4〜§10 と §3 の横断の項目）は CLAUDE.md にある。
@@ -22,3 +25,6 @@ paths:
 - 受診連絡の「注意の表」の窓の下側（注意の表の文と［表をすべて確かめた］の後ろ）に「見る点の表（薬の見守り）」の節を置き、表の全部（`MedWatch.tableRows`）・確かめた日と役割の1行（`MedWatch.reviewLine`・共通 DB の med_watch_review_get の今の版）・役割の選びと［見る点の表（薬の見守り）をすべて確かめた］（go の塗りでない白地に枠のボタン・片方の表を確かめて描き直しても、もう片方で選んだ役割は残す・can_decide の人だけ・確かめの窓の後に med_watch_review_put へ版と役割だけを送る）を出す。作りは注意の表と同じで、口がまだ無い時は節ごと出さない（今と同じ見た目・仮置き）。メニューの赤の札（hv_menu_due の tbl）には入れない。
 - この機能は外部の AI へ何も送らない（薬の行・氏名・見る点のどれも）。口がまだ無い（統合 0222 の前）時は、どの画面も今と同じ見た目のまま（帯・札・ボタン・節を出さない）で例外を外に出さない。
 - 試験は `check/unit/med_watch_calc_test.js`（表と純関数）・`check/unit/med_watch_band_test.js`（帯）・`check/unit/med_watch_badge_test.js`（札）・`check/unit/med_watch_sweep_test.js`（見る点を付ける）・`check/unit/rm_medwatch_test.js`（入居者マスタの窓）・`check/unit/med_watch_hv_test.js`（受診連絡の節）と care-backend の 0222 の試験。
+- 受診連絡の［服薬情報提供書］（`hv-trace.js`・純関数は `med-trace-calc.js`・本人指示 2026-12-19・文と位置と書類の体裁は仮置き）: 「気になる」が付いた定期薬の変更ごとに、主治医・かかりつけ薬局へ渡す服薬情報提供書（トレーシングレポート）の下書きを作る。下書きに入れるのは、変えた薬・変えた日・3日目と7日目の「気になる」の日付・作成日と、入居者マスタの医療の欄の病院・医師・薬局の名前（相手の名前の候補）だけ。見えた変化の決まった6語（見守りの6語と同じ）は1つも選ばずに出し（見守りの「見る点」は「見守りで見た点」として別に出す）、施設の見立て・提案は空にする。薬剤師か看護職が直し、記入者の職種を選んで PDF に書き出す（同梱の jsPDF・ファイル名に氏名を入れない・tracing-report_日付_相手）。氏名は書類と画面の中（メモリ）だけで、localStorage・sessionStorage・URL・共通 DB・console に出さない。外部の AI へは何も送らない。
+- 出した記録（共通 DB 統合 0233 の med_trace_put）へ送るのは、見守りの番号・相手の種類（主治医／かかりつけ薬局）・出した日・記入者の職種だけ。記録は足すだけで、取り消しは取り消しの行を足す（med_trace_void・書き換えない・消さない）。下書きを作る・記録・取り消しは hv_med_can_decide の方（管理者と「薬の見直し」を許した方）だけで、共通 DB が決める。一覧（med_trace_list・直近180日の「気になる」と、確かめていない「気になる」）は事務所・管理者が読め、開いた記録（res_open_log）に残る。
+- 月ごとの表（med_trace_month・12か月）は、「気になる」を変更ごとに1つと数えて最初に「気になる」が付いた月（日本時間）へ、情報提供は出した日の月へ数え、主治医・薬局の内訳と、「気になる」のうち情報提供を出した変更の割合を出す（数え方は仮置き）。口がまだ無い（0233 の前）・読めない時はボタンを出さない（今と同じ見た目）。窓を開いている間は住所に view=trace を残す。試験は `check/unit/med_trace_calc_test.js`（純関数と書類の配置）・`check/unit/med_trace_page_test.js`（窓と送る値）と care-backend の med_trace の SQL 試験。
