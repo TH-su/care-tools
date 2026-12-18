@@ -4,7 +4,7 @@
      1. 記録の項目のタスク（番号 rc-）は、施設情報の recordComplete の admission で入居の時に埋める項目だけ出す（既定は決まった6項目）
      2. 担当の名前（施設情報の owners・既定）を追加の窓に出し、起票したタスクのメモに残す
      3. 計算の部品が読めない時は記録の項目のタスクを出さない（ほかの標準タスクは今のまま）
-     4. 「まだ終わっていないこと」も同じ決まりで数える（入居の時に埋めない項目は求めない）
+     4. 「まだ終わっていないこと」も同じ決まりで数える（入居の時に埋めない項目・入居済の案件には求めない）
      5. 計算の部品を読み、公開する（版は入居者マスタ・メニューとそろえる）
    ★氏名は全て架空。 */
 'use strict';
@@ -61,6 +61,7 @@ console.log('— 2. まだ終わっていないこと —');
   t('契約より前の段階では求めない', rcIds(box().stageTodo(cand('decided')).missing).length === 0);
   const done = b.stageTodo(cand('contracted', [{ id: 't1', tplId: 'rc-famorder', cat: 'internal', title: '入居者マスタへ記録：家族の連絡の順番', st: 'todo' }]));
   t('起票済みで終わっていなければ「終わっていない」に出す', rcIds(done.missing).length === 0 && done.undone.length >= 1 && done.undone.some((x) => x.tplId === 'rc-famorder'));
+  t('入居済の案件（過去の案件を含む）には記録の項目を求めない（入居の後は入居者マスタで見る）', rcIds(box().stageTodo(cand('movedin')).missing).length === 0 && box().stageTodo(cand('movedin')).missing.length > 0);
   t('部品が読めない時は記録の項目を求めない', rcIds(box({ noCalc: true }).stageTodo(cand('contracted')).missing).length === 0);
 }
 

@@ -10,7 +10,7 @@
      7. 担当（2026-12-18）: 既定の担当・施設情報の owners・extra の owner・崩れた担当は既定。入居の時の項目（admission）
      8. 共通 DB へ送る組（pairsOf）は番号・項目・担当・ok/miss だけ（氏名を入れない）。判定できない方がいれば作らない
      9. 平均と欠け0の割合（statsOf）・月ごとの表（monthView）の前の月との差・崩れた行は飛ばす
-    10. 札の控え v:2 は担当ごとの数（今月）を持ち、札の文に「今月埋めた 事務所f/t」を足す。月が違えば足さない
+    10. 札の控えは v:1 の形のまま担当ごとの数（今月）を足し（前の版のメニューも読める）、札の文に「今月埋めた 事務所f/t」を足す。月が違えば足さない・0人でも今月の担当の数があれば出す
    ★氏名・番号は全て架空。 */
 'use strict';
 const path = require('path');
@@ -143,13 +143,21 @@ t('0人・崩れた控え・今日より後・30日より前は出さない', ['
   t('崩れた答えは null', C.monthView(null) === null && C.monthView({ ok: false }) === null && C.monthView({ ok: true }) === null);
   t('年をまたぐ前の月', C.prevYm('2027-01') === '2026-12' && C.prevYm('x') === '');
 }
-/* ── 10. 札の控え v:2 ── */
+/* ── 10. 札の控えの担当の数（v:1 の形のまま足す・反証レビュー 2026-12-18） ── */
 {
   const sum = { n: 3, judged: 3, lacking: 2, people: [] };
   const roles = { office: { t: 5, f: 2 }, nurse: { t: 3, f: 1 }, admin: { t: 0, f: 0 } };
   const d2 = C.dueRecord(sum, '2026-12-18', roles, '2026-12');
-  t('控え v:2 は数だけ', JSON.stringify(d2) === JSON.stringify({ v: 2, at: '2026-12-18', rc: true, n: 2, ym: '2026-12', roles: { office: [5, 2], nurse: [3, 1], admin: [0, 0] } }), d2);
-  t('担当の数が崩れていれば v:1', C.dueRecord(sum, '2026-12-18', { office: { t: 1, f: 2 } }, '2026-12').v === 1 && C.dueRecord(sum, '2026-12-18', null, '').v === 1);
+  t('控えは数と月だけ（v:1 の形に ym・roles を足す）', JSON.stringify(d2) === JSON.stringify({ v: 1, at: '2026-12-18', rc: true, n: 2, ym: '2026-12', roles: { office: [5, 2], nurse: [3, 1], admin: [0, 0] } }), d2);
+  t('担当の数が崩れていれば足さない（人数と日付だけ）', JSON.stringify(C.dueRecord(sum, '2026-12-18', { office: { t: 1, f: 2 } }, '2026-12')) === '{"v":1,"at":"2026-12-18","rc":true,"n":2}' && JSON.stringify(C.dueRecord(sum, '2026-12-18', null, '')) === '{"v":1,"at":"2026-12-18","rc":true,"n":2}');
+  const d0 = C.dueRecord({ n: 3, judged: 3, lacking: 0, people: [] }, '2026-12-18', roles, '2026-12');
+  t('全部埋め終えた0人の月も、今月の担当の数は出す', C.badgeText(d0, '2026-12-20') === '記録の欠け0人（12/18時点）・今月埋めた 事務所2/5・看護職1/3', C.badgeText(d0, '2026-12-20'));
+  t('0人で月が変わった・担当の数が無い時は出さない', C.badgeText(d0, '2027-01-02') === '' && C.badgeText({ v: 1, at: '2026-12-18', rc: true, n: 0 }, '2026-12-20') === '');
+  /* 公開の前から開いている前の版のメニュー（2026-12-17 の部品）も、新しい控えで人数の札を出せる */
+  let old = null;
+  try { const src = require('child_process').execSync('git show 8d06945:rec-complete-calc.js', { cwd: path.join(__dirname, '..', '..'), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); const m = { exports: {} }; new Function('module', 'exports', src)(m, m.exports); old = m.exports; } catch (e) { old = null; }
+  if (old) t('前の版の部品が新しい控えを読める', old.badgeText(JSON.stringify(d2), '2026-12-20') === '記録の欠け2人（12/18時点）', old.badgeText(JSON.stringify(d2), '2026-12-20'));
+  else console.log('  （前の版の部品を git から読めない環境なので、前の版との見比べは飛ばした）');
   t('札の文に今月の担当の数（埋める数のある担当だけ）', C.badgeText(d2, '2026-12-20') === '記録の欠け2人（12/18時点）・今月埋めた 事務所2/5・看護職1/3', C.badgeText(d2, '2026-12-20'));
   t('月が変わったら担当の数は出さない', C.badgeText(d2, '2027-01-02') === '記録の欠け2人（2026/12/18時点）');
   t('崩れた担当の数は人数だけ', C.badgeText(Object.assign({}, d2, { roles: { office: [1, 2] } }), '2026-12-20') === '記録の欠け2人（12/18時点）');

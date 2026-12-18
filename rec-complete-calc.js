@@ -304,43 +304,47 @@
   }
 
   /* メニューの札の控え（人数と日付と、今月の担当ごとの数だけ）。全員を全部の項目で判定できた時だけ作る（読めない項目・方があれば作らない＝少なく数えた札を出さない）。
-     roles（rc_month_put の答えの担当ごとの数）と ym がある時は v:2、無ければ v:1（前の形） */
+     roles（rc_month_put の答えの担当ごとの数）と ym がある時は、同じ v:1 の形に ym・roles を足す
+     （v を変えないのは、公開の前から開いている前の版のメニューも人数の札を読めるように・反証レビュー 2026-12-18） */
   function dueRecord(sum, today, roles, ym) {
     if (!sum || !ymdOk(today) || !sum.n || sum.judged !== sum.n) return null;
     var n = sum.lacking;
     if (typeof n !== 'number' || !isFinite(n) || n < 0 || n > 9999 || Math.floor(n) !== n) return null;
+    var d = { v: 1, at: today, rc: true, n: n };
     var ro = rolesOk(roles);
     if (ro && typeof ym === 'string' && YM_RE.test(ym)) {
-      var rr = {};
-      ROLES.forEach(function (r) { rr[r[0]] = [ro[r[0]].t, ro[r[0]].f]; });
-      return { v: 2, at: today, rc: true, n: n, ym: ym, roles: rr };
+      d.ym = ym; d.roles = {};
+      ROLES.forEach(function (r) { d.roles[r[0]] = [ro[r[0]].t, ro[r[0]].f]; });
     }
-    return { v: 1, at: today, rc: true, n: n };
+    return d;
   }
-  /* メニューの札の文。控えが崩れている・今日より後・30日より前・0人の時は ''（仮置き）。
-     v:2 で今日と同じ月の控えは、埋める数のある担当の「埋めた/埋める」を後ろに足す */
+  /* 控えの今月の担当の数の文（「今月埋めた 事務所2/5・看護職1/3」）。今日と同じ月で、埋める数のある担当だけ。崩れていれば '' */
+  function rolesText(d, today) {
+    if (!d.roles || typeof d.roles !== 'object' || d.ym !== today.slice(0, 7) || d.at.slice(0, 7) !== d.ym) return '';
+    var parts = [];
+    for (var i = 0; i < ROLES.length; i++) {
+      var v = d.roles[ROLES[i][0]];
+      if (!Array.isArray(v) || v.length !== 2 || !cnt(v[0]) || !cnt(v[1]) || v[1] > v[0]) return '';   /* 崩れた担当の数は出さない */
+      if (v[0] > 0) parts.push(ROLES[i][1] + v[1] + '/' + v[0]);
+    }
+    return parts.length ? '今月埋めた ' + parts.join('・') : '';
+  }
+  /* メニューの札の文。控えが崩れている・今日より後・30日より前は ''。0人で今月の担当の数も無い時も ''（仮置き）。
+     今日と同じ月の控えは、埋める数のある担当の「埋めた/埋める」を後ろに足す（全部埋め終えた0人の月も出す） */
   function badgeText(raw, today) {
     var d;
     try { d = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) { return ''; }
-    if (!d || typeof d !== 'object' || (d.v !== 1 && d.v !== 2) || d.rc !== true || !ymdOk(d.at) || !ymdOk(today)) return '';
+    if (!d || typeof d !== 'object' || d.v !== 1 || d.rc !== true || !ymdOk(d.at) || !ymdOk(today)) return '';
     var n = d.n;
-    if (typeof n !== 'number' || !isFinite(n) || n < 1 || n > 9999 || Math.floor(n) !== n) return '';
+    if (typeof n !== 'number' || !isFinite(n) || n < 0 || n > 9999 || Math.floor(n) !== n) return '';
     if (d.at > today) return '';
     var a = Date.UTC(+d.at.slice(0, 4), +d.at.slice(5, 7) - 1, +d.at.slice(8, 10));
     var t = Date.UTC(+today.slice(0, 4), +today.slice(5, 7) - 1, +today.slice(8, 10));
     if ((t - a) / 86400000 > 30) return '';
+    var rt = rolesText(d, today);
+    if (n < 1 && !rt) return '';
     var when = (d.at.slice(0, 4) !== today.slice(0, 4) ? d.at.slice(0, 4) + '/' : '') + (+d.at.slice(5, 7)) + '/' + (+d.at.slice(8, 10));
-    var txt = '記録の欠け' + n + '人（' + when + '時点）';
-    if (d.v === 2 && d.ym === today.slice(0, 7) && d.at.slice(0, 7) === d.ym && d.roles && typeof d.roles === 'object') {
-      var parts = [];
-      for (var i = 0; i < ROLES.length; i++) {
-        var v = d.roles[ROLES[i][0]];
-        if (!Array.isArray(v) || v.length !== 2 || !cnt(v[0]) || !cnt(v[1]) || v[1] > v[0]) return txt;   /* 崩れた担当の数は出さない（人数だけ） */
-        if (v[0] > 0) parts.push(ROLES[i][1] + v[1] + '/' + v[0]);
-      }
-      if (parts.length) txt += '・今月埋めた ' + parts.join('・');
-    }
-    return txt;
+    return '記録の欠け' + n + '人（' + when + '時点）' + (rt ? '・' + rt : '');
   }
 
   /* 入居申込・調整の標準タスクに出す項目（決まった項目で、入居の時に埋めるもの）。[{key,label,owner,ownerLabel}] */

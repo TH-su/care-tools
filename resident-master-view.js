@@ -231,7 +231,7 @@ var rcCs={map:null, gen:0, busy:false}, rcMemo={bk:null, ro:null, cs:null, it:''
    ★共通 DB（統合 0232）の rc_month_put へ送るのは（方の番号・項目・担当・埋まっている／欠け）の組と平均・欠け0の割合・人数だけ（氏名は送らない）。
      送るのは事務所の端末で事務所・管理者としてログインしていると確かめ、施設情報を読めて、在籍の全員を全部の項目で判定できた時だけ。同じ中身は1回だけ。
    ★rc_month_get の答え（月・平均・割合・担当ごとの数だけ）はメモリだけ。口が無い時（統合 0232 の前）は月の表を出さない（今と同じ見た目）。 */
-var rcMon={rows:null, gen:0, busy:false, none:false, sig:'', putBusy:false, lastRoles:null};
+var rcMon={rows:null, gen:0, busy:false, none:false, sig:'', putBusy:false, putP:null, lastRoles:null};
 function rcOn_(){ return getDeviceRole()!=='field'&&!!window.RecCompleteCalc; }
 function rcItems_(){
   var sec=null;
@@ -332,14 +332,16 @@ function rcMonthLoad_(){
 }
 /* 今月の数を送る。答えの担当ごとの数（office・nurse・admin の t・f）を返す（送らなかった・送れなかった時は null） */
 function rcMonthPut_(s, st){
-  if(rcMon.none||rcMon.putBusy) return Promise.resolve(null);
+  if(rcMon.none) return Promise.resolve(null);
+  /* 送っている間に次の数え直しが来たら、前の送信が終わってから送る（古い集計で後から上書きしない・反証レビュー 2026-12-18） */
+  if(rcMon.putBusy&&rcMon.putP) return rcMon.putP.then(function(){ return rcMonthPut_(s, st); });
   var pairs=RecCompleteCalc.pairsOf(rcItems_(), s), stats=RecCompleteCalc.statsOf(s);
   if(!pairs||!stats) return Promise.resolve(null);
   var sig=todayISO()+'|'+JSON.stringify(pairs)+'|'+JSON.stringify(stats);
   if(sig===rcMon.sig&&rcMon.lastRoles) return Promise.resolve(rcMon.lastRoles);   /* 同じ中身は送り直さない */
   var gen=rcMon.gen, dg=devGen;
   rcMon.putBusy=true;
-  return rcRpc_('rc_month_put',{p_pairs:pairs, p_avg:stats.avg, p_zero:stats.zero, p_n:stats.n}).then(function(d){
+  return rcMon.putP=rcRpc_('rc_month_put',{p_pairs:pairs, p_avg:stats.avg, p_zero:stats.zero, p_n:stats.n}).then(function(d){
     if(dg!==devGen||getDeviceRole()==='field') return null;
     if(!(d&&d.ok===true&&d.roles)) { if(d&&d.error) rmNote_('記録の完成度（月の記録）', d.error); return null; }
     rcMon.sig=sig; rcMon.lastRoles={roles:d.roles, ym:d.ym};
@@ -348,7 +350,7 @@ function rcMonthPut_(s, st){
   }).catch(function(e){
     if(rcNoFn_(e)) rcMon.none=true; else if(!(e&&e.code==='42501')) rmNote_('記録の完成度（月の記録）', e);
     return null;
-  }).then(function(x){ rcMon.putBusy=false; return x; });
+  }).then(function(x){ rcMon.putBusy=false; rcMon.putP=null; return x; });
 }
 /* 顔写真の同意を読む（事務所・管理者のログインの時だけ答えが来る）。読めない時は「確かめられない」のまま */
 function rcConsentLoad_(){
