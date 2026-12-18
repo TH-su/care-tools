@@ -19,6 +19,8 @@
 <link rel="preload" as="script" href="su-roster.js?v=2026-11-17">
 <link rel="preload" as="script" href="care-plan-calc.js?v=2026-12-05">
 <link rel="preload" as="script" href="meeting-plan-calc.js?v=2026-12-08">
+<link rel="preload" as="script" href="cs-recon-calc.js?v=2026-12-19">
+<link rel="preload" as="script" href="cs-recon.js?v=2026-12-19">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
 <!-- /su-preload -->
@@ -201,6 +203,21 @@ body.view-mode .cs-plan-mode-note { color: #3C4043; }
 .cs-pl-meta { font-size: 0.9375rem; color: var(--g7); margin-top: 4px; line-height: 1.5; }
 .cs-pl-note { font-size: 0.9375rem; color: var(--g8); margin-top: 4px; white-space: pre-wrap; word-break: break-word; }
 .cs-pl-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+/* 請求の照合（2026-12-18・cs-recon.js の窓・画面だけ） */
+#mk-recon .md { max-width: min(720px, 96vw); font-size: 1rem; }
+#btnRecon[hidden] { display: none !important; }
+.cs-rc-bd > p { margin: 0 0 10px; line-height: 1.6; }
+.cs-rc-note { color: var(--g7); font-size: 0.9375rem; }
+.cs-rc-pick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 44px; margin: 6px 0 12px; font-weight: 700; }
+.cs-rc-pick input { font-size: 1rem; min-height: 44px; }
+.cs-rc-bd select { font-size: 1rem; min-height: 44px; margin: 0 0 12px 8px; }
+.cs-rc-msg { font-weight: 700; color: #1F2A44; }
+.cs-rc-res { border-top: 1px solid var(--g3); padding-top: 10px; }
+.cs-rc-res > p { margin: 0 0 8px; line-height: 1.6; }
+.cs-rc-one { border: 1px solid var(--g3); border-left: 4px solid #e0a100; border-radius: 10px; padding: 10px 14px; margin-bottom: 10px; background: #fff; }
+.cs-rc-one ul { margin: 6px 0 6px 1.2em; line-height: 1.6; }
+.cs-rc-name { font-weight: 700; color: var(--g9); margin: 0; }
+.cs-rc-kago { margin: 0; font-weight: 700; color: #1F2A44; line-height: 1.6; }
 #mk-plan .btn, #mk-plan-form .btn, #mk-meet-cand .btn { min-height: 44px; font-size: 0.9375rem; }
 :is(#mk-plan, #mk-plan-form, #mk-meet-cand) .btn.btn-line { background: #fff; color: #1F2A44; border: 1px solid #1F2A44; }
 :is(#mk-plan, #mk-plan-form, #mk-meet-cand) .btn.btn-line:hover { background: #EEF0F5; }
@@ -916,6 +933,8 @@ select.inp { cursor: pointer; }
   body.sim-mode .sim-tag { display: inline; }
   /* 計画の版（2026-11-27）の札・帯・窓は紙に出さない（A3 週間予定表・週ボードの紙を変えない） */
   .plan-tag, body.plan-mode .plan-tag, body.view-mode .plan-tag, .cs-plan-warn, .cs-plan-mode-note, .cs-plan-cur, #mk-plan, #mk-plan-form, #mk-meet-cand { display: none !important; }
+  /* 請求の照合の窓（2026-12-18）も紙に出さない（違いのある方の氏名を刷らない） */
+  #mk-recon { display: none !important; }
 }
 
 /* ── Responsive ── */
@@ -1087,6 +1106,8 @@ select.inp { cursor: pointer; }
     <!-- 取り消しの入口。Cmd/Ctrl+Z と同じ undo() を呼ぶだけ（一括取込の確認・空履歴のトースト・
          試算モードの履歴分離は undo() 側の既存実装がそのまま効く）。キーボードの無い iPad のための入口。 -->
     <!-- 計画の版（2026-11-27）: 予約の編集・過去の計画を見る間だけ出す。【先頭に足す】＝既存ボタンの位置が動かない -->
+    <!-- 請求の照合（2026-12-18・2026-12-19 介護度だけに絞る）: 国保連へ出した請求の CSV の介護度を入居者マスタの認定と突き合わせる窓（cs-recon.js）。現場の端末では出さない。【先頭に足す】 -->
+    <button class="hdr-btn" id="btnRecon" hidden title="国保連へ出した請求の CSV の介護度が、入居者マスタの認定と合っているかを確かめる">🧾 請求の照合</button>
     <button class="hdr-btn applybtn" id="btnPlanSave" style="display:none" data-on-click="SIM.savePlan" title="この計画を予約として保存する（今の計画とワークスケジュールは変わりません）">💾 予約を保存</button>
     <button class="hdr-btn" id="btnPlanMeta" style="display:none" data-on-click="SIM.editPlanMeta" title="この計画の開始日・介護度・メモを変える">開始日・介護度</button>
     <button class="hdr-btn" id="btnPlanCopy" style="display:none" data-on-click="SIM.copyViewToPlan" title="この過去の計画をもとに、次の計画を作る">この計画をもとに次の計画を作る</button>
@@ -12323,6 +12344,8 @@ function csRunAction_(el, type, e) {
 <!-- 「この方の画面 ▾」の一覧（画面だけ・印刷しない） -->
 <div class="srh-pop" id="cs-hop-pop" role="group" aria-label="この方の画面" hidden></div>
 <!-- 本番の健康（2026-11-14・統合 0088）: 新しい保存先への保存の失敗を種類と理由だけ数えて送る。保存の動きには触れない・読めなくても動く -->
+<script src="cs-recon-calc.js?v=2026-12-19"></script>   <!-- 請求の照合の決まり（純関数・2026-12-18） -->
+<script src="cs-recon.js?v=2026-12-19"></script>   <!-- 請求の照合の窓（画面の後ろで読む・2026-12-18） -->
 <script src="su-health.js?v=2026-11-14"></script>
 <script src="su-report.js?v=2026-12-06.2" data-tool="週間計画"></script>
 </body>
