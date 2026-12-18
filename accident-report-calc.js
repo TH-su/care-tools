@@ -1364,7 +1364,7 @@
       return cols;
     }) : null;
     var hy = null;
-    if (opts && opts.hy) hy = opts.hy.state === 'ok' ? hyStats(cs, opts.hy, ym, prev, from, total) : { state: (opts.hy.state === 'none' || opts.hy.state === 'loading') ? opts.hy.state : 'ng' };
+    if (opts && opts.hy) hy = opts.hy.state === 'ok' ? hyStats(cs, opts.hy, ym, prev, from, total) : { state: (opts.hy.state === 'none' || opts.hy.state === 'loading' || opts.hy.state === 'field') ? opts.hy.state : 'ng' };
     return { ym: ym, prevYm: prev, fromYm: from, total: total, groups: G, measures: M, hy: hy, notes: { noDate: noDate, cap: cap } };
   }
   function ymText(ym) { return isYm(ym) ? (+ym.slice(0, 4)) + '年' + (+ym.slice(5, 7)) + '月' : ''; }
@@ -1456,7 +1456,7 @@
     var hyState = null, hyUnread = { cur: false, prev: false }, hyFromD = '';
     if (opts && opts.hy) {
       var hs = opts.hy.state;
-      hyState = hs === 'ok' ? 'ok' : ((hs === 'none' || hs === 'loading') ? hs : 'ng');
+      hyState = hs === 'ok' ? 'ok' : ((hs === 'none' || hs === 'loading' || hs === 'field') ? hs : 'ng');
       if (hyState === 'ok') {
         hyFromD = isIso(opts.hy.from) ? opts.hy.from : '';
         hyUnread = { cur: !!(hyFromD && hyFromD > P.from + '-01'), prev: !!(hyFromD && hyFromD > P.prevFrom + '-01') };
@@ -1520,7 +1520,7 @@
       '<h2 class="as-title">' + esc('事故・ヒヤリハットのまとめ　' + periodText(st.from, st.to)) + '</h2>' +
       '<p class="as-period">' + esc('今の期間＝' + periodText(st.from, st.to) + '（' + st.months + 'か月）・前の期間＝' + periodText(st.prevFrom, st.prevTo) + '（同じ長さのすぐ前）') + '</p>' +
       '<p class="ap-key">' + pts.map(function (x) { return '<span class="ap-pt">' + esc(x) + '</span>'; }).join('<span class="ap-sep">／</span>') + '</p>';
-    var hyNote = st.hy && !hyOk ? (st.hy === 'loading' ? 'ヒヤリハットを読み込んでいます…' : st.hy === 'none' ? 'ヒヤリハットはまだ使えません（データベースの準備待ち）。ヒヤリの欄は「—」です。' : 'ヒヤリハットを読めなかったため、ヒヤリの欄は「—」です。') : '';
+    var hyNote = st.hy && !hyOk ? (st.hy === 'loading' ? 'ヒヤリハットを読み込んでいます…' : st.hy === 'none' ? 'ヒヤリハットはまだ使えません（データベースの準備待ち）。ヒヤリの欄は「—」です。' : st.hy === 'field' ? 'ヒヤリハットは事務所・管理者のログインで数えます。ヒヤリの欄は「—」です。' : 'ヒヤリハットを読めなかったため、ヒヤリの欄は「—」です。') : '';
     h += '<div class="ap-wrap"><table class="as-t as-sum ap-t"><caption class="as-cap">件数</caption>' + head + '<tbody>' +
       '<tr><th scope="row" class="as-l">件数</th>' + trio(ac, ap) + trio(hc, hp) + '</tr>' +
       '</tbody></table></div>';
@@ -1663,7 +1663,7 @@
     var H = st && st.hy;
     if (!H) return '';
     var h = '<section class="as-hy"><h3 class="as-cap as-hyh">ヒヤリハット（事務所が確かめた分）</h3>';
-    if (H.state !== 'ok') return h + '<p class="as-none">' + esc(H.state === 'loading' ? 'ヒヤリハットを読み込んでいます…' : H.state === 'none' ? 'ヒヤリハットはまだ使えません（データベースの準備待ち）。比と重なりは出していません。' : 'ヒヤリハットを読めなかったため、比と重なりは出していません。') + '</p></section>';
+    if (H.state !== 'ok') return h + '<p class="as-none">' + esc(H.state === 'loading' ? 'ヒヤリハットを読み込んでいます…' : H.state === 'none' ? 'ヒヤリハットはまだ使えません（データベースの準備待ち）。比と重なりは出していません。' : H.state === 'field' ? 'ヒヤリハットは事務所・管理者のログインで数えます。比と重なりは出していません。' : 'ヒヤリハットを読めなかったため、比と重なりは出していません。') + '</p></section>';
     var n = function (v) { var x = Number(v) || 0; return '<td class="as-n' + (x ? '' : ' as-z') + '">' + esc(x) + '</td>'; };
     var rt = function (r) { return '<td class="as-n' + (r == null ? ' as-z' : '') + '">' + esc(r == null ? '—' : '1：' + r) + '</td>'; };
     var U = H.unread || {}, NA = '<td class="as-n as-z">—</td>';

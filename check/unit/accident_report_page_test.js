@@ -34,8 +34,10 @@ const CSS = H.slice(H.indexOf('<style>'), H.indexOf('</style>')).replace(/\/\*[\
 
 console.log('1. 起動の順');
 const boot = fn('boot_');
-const iField = boot.indexOf('isField()'), iGate = boot.indexOf("SUAppGate.run('accident-report'");
-t('端末の用途の止めの後にログインの役割を確かめる', iField > 0 && iGate > iField, { iField, iGate });
+/* 2026-12-18 本人指示「事務所と同じに全部」: 現場の端末でも ?view=hiyari が無ければ事故報告書を開く（端末の用途では止めない）。
+   ログインの役割（su-app-gate の accident-report）は今までどおり起動で確かめ、ヒヤリの画面の分かれ目はその前 */
+const iHy = boot.indexOf('hyView_()'), iGate = boot.indexOf("SUAppGate.run('accident-report'");
+t('現場の端末でも端末の用途では止めず、?view=hiyari の分かれ目の後にログインの役割を確かめる', iHy > 0 && iGate > iHy && boot.indexOf('isField()') < 0, { iHy, iGate });
 t('確かめの前（起動）では中身を読まない', !/rpc_\(|resRead_\(|loadHome_\(|lsGet\(/.test(boot));
 t('部品が無い時は開かない（案内だけ）', /if\(!window\.SUAppGate\)/.test(boot) && /読み込めませんでした/.test(boot));
 t('開ける時だけ続き（startApp_）を呼び、続きが中身を読む', /if\(!ok\)\{ view='gate'; return 'gate'; \}\s*return startApp_\(\);/.test(boot) && /loadHome_\(\)/.test(fn('startApp_')));
@@ -44,13 +46,19 @@ t('su-app-gate.js を画面のスクリプトより前に読む・版は全画�
   const other = (fs.readFileSync(path.join(ROOT, 'equip-log.html'), 'utf8').match(/su-app-gate\.js\?v=([^"]+)"/) || [])[1];
   return i > 0 && i < scriptStart && v && v === other;
 })());
-t('su-app-gate.js の一覧に事故報告書（既定は事務所・管理者だけ・現場は開けない）', /\{ key: 'accident-report', href: 'accident-report\.html', ic: '[^']+', nm: '事故報告書', def: \{ office: true, field: false \} \}/.test(GATE));
-/* 2026-12-08 本人指示: 現場の端末は止めの画面の代わりにヒヤリハットを書く画面だけを開く（事故報告書の部品は動かさない） */
+t('su-app-gate.js の一覧に事故報告書（既定は事務所も現場も開ける・2026-12-18 本人指示）', /\{ key: 'accident-report', href: 'accident-report\.html', ic: '[^']+', nm: '事故報告書', def: \{ office: true, field: true \} \}/.test(GATE));
+/* 2026-12-08 本人指示: ?view=hiyari はヒヤリハットを書く画面だけを開く（事故報告書の部品は動かさない）。現場の端末は 2026-12-18 から事故報告書も開く */
 { const hb = fn('bootHy_');
-t('現場の端末と ?view=hiyari はヒヤリハットの画面だけ（事故報告書の画面・一覧・名簿・期限の材料に進まない）', /if\(isField\(\)\|\|hyView_\(\)\) return bootHy_\(\);/.test(fn('boot_'))
+t('?view=hiyari はヒヤリハットの画面だけ（事故報告書の画面・一覧・名簿・期限の材料に進まない）', /if\(hyView_\(\)\) return bootHy_\(\);/.test(fn('boot_'))
   && fn('boot_').indexOf('bootHy_') < fn('boot_').indexOf('accident-report')
   && /SUAppGate\.run\('hiyari'/.test(hb) && /AccHy\.startField\(\)/.test(hb)
   && !/startApp_|loadHome_|acc_list|readChains_|loadChains_|resRead_|saveMenuDue_|acc_get|acc_save/.test(hb));
+t('現場の端末ではメニューの札の控え（acc_menu_due）を書かない（2026-12-18・CLAUDE.md §2-5）', /^\nfunction saveMenuDue_\(\)\{\n  if\(isField\(\)\) return;/.test(fn('saveMenuDue_')));
+t('現場のログイン（hy_list の can_check が偽）ではヒヤリの確かめの欄を隠し、集計のヒヤリの欄は理由つきの「—」（2026-12-18）', (function () {
+  const HY = fs.readFileSync(path.join(ROOT, 'accident-hy.js'), 'utf8'); const CALC = fs.readFileSync(path.join(ROOT, 'accident-report-calc.js'), 'utf8');
+  return /if \(d\.can_check !== true \|\| d\.all !== true\) \{ st\.office = \{ state: 'field'/.test(HY) && /sec\.hidden = O\.state === 'field'/.test(HY)
+    && (CALC.match(/事務所・管理者のログインで数えます/g) || []).length === 2;
+})());
 t('ヒヤリの画面では端末の用途が変わっても読み込み直さない（書きかけを捨てない）・事故報告書の画面では今までどおり', /ev\.key===DEVICE_KEY&&isField\(\)&&view!=='hy'&&view!=='hy-gate'/.test(JS)); }
 
 console.log('2. 取り違えの守り');
@@ -305,6 +313,17 @@ console.log('11. 市へ出した記録と出し遅れ（2026-12-16 本人指示�
   t('期限の材料は出した日（sentOn）を読み、方法・受付の控えは読まない', /sentOn:data->sentOn/.test(JS) && !/data->sentHow|data->sentNote/.test(JS));
   t('期間のまとめに施設情報の期限を渡す・メニューの控えに期限を渡す', /function statsOpts_\(\)\{ return \{[^}]*dl:dlInfo/.test(JS) && /C\.menuDue\(dlInfo\?watch:\[\],today_\(\),chains,dlInfo\)/.test(JS));
   t('期間のまとめの紙でも市への報告の表は再発防止策の表と同じ幅', /#a-stats-print \.ap-m,#a-stats-print \.ap-city\{width:60%\}/.test(CSS));
+}
+
+console.log('\n— 現場の端末では名簿のほかの入居者マスタを読まない（2026-12-18） —');
+{
+  const fn = (JS.match(/function resRead_\(body\)\{[\s\S]*?\n\}/) || [''])[0];
+  t('resRead_ は現場の端末で getRoster のほかを止める（SUResRead.call を呼ぶ前）', /if\(isField\(\)&&!\(body&&body\.action==='getRoster'\)\) return noGas\(\);/.test(fn) && fn.indexOf("isField()&&!(body") >= 0 && fn.indexOf("isField()&&!(body") < fn.indexOf('return resRead2_(') && /function resRead2_\(body,noGas\)\{[\s\S]*?window\.SUResRead\.call\(body,noGas/.test(JS));
+  t('現場の端末の断りは「現場の端末では入居者マスタを読みません。」', /isField\(\)\?'現場の端末では入居者マスタを読みません。'/.test(fn));
+  t('現場のアカウント（事務所の端末）でも getRoster のほかを読まない（役割を聞いてから）', /return roleOf_\(\)\.then\(function\(r\)\{ if\(r==='field'\) return noGas\(\);/.test(fn) && /'現場のアカウントでは入居者マスタを読みません。'/.test(fn));
+  t('家族の候補の箱も現場の端末・現場のアカウントでは読まない', /field:function\(\)\{ return fieldSide_\(\); \}/.test(JS) && /function fieldSide_\(\)\{ return isField\(\)\|\|acctRole_==='field'; \}/.test(JS));
+  t('権限の断りの文に役割を書かない', /'この操作をする権限がありません。管理者に確かめてください。'/.test(JS) && !/事務所・管理者のアカウントでログインしているか確かめてください。'/.test(JS));
+  t('用途が現場に変わった時、書きかけがあれば読み込み直さずに知らせる', /if\(view==='app'&&isDirty_\(\)\)\{[\s\S]{0,200}?setMsg\('a-dmsg','この端末の用途が「現場」に変わりました。/.test(JS));
 }
 
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');

@@ -117,7 +117,9 @@ t('札を出すのは個別機能訓練計画書と採用管理（2026-10-29）�
   withDue.length === 11 && withDue.some((x) => x.href === 'visit-overview.html' && x.due === 'so_menu_due') && withDue.some((x) => x.href === 'supplies.html' && x.due === 'sup_menu_due') && withDue.some((x) => x.href === 'connection-settings.html' && x.due === 'cs_health_log') && withDue.some((x) => x.href === 'accident-report.html' && x.due === 'acc_menu_due') && withDue.some((x) => x.href === 'equip-log.html' && x.due === 'eql_menu_due')
   && withDue.some((x) => x.href === 'hospital-visit.html' && x.due === 'hv_menu_due')
   && withDue.some((x) => x.href === 'unsent.html' && x.due === 'unsent_menu_due')
-  && withDue.some((x) => x.href === 'care-meeting.html' && x.due === 'cm_menu_due') && withDue.filter((x) => x.href !== 'resident-master.html' && x.href !== 'unsent.html' && x.href !== 'connection-settings.html' && x.href !== 'supplies.html' && x.href !== 'visit-overview.html').every((x) => x.officeOnly === true)
+  && withDue.some((x) => x.href === 'care-meeting.html' && x.due === 'cm_menu_due') && withDue.filter((x) => x.href !== 'resident-master.html' && x.href !== 'unsent.html' && x.href !== 'connection-settings.html' && x.href !== 'supplies.html' && x.href !== 'visit-overview.html' && x.href !== 'accident-report.html').every((x) => x.officeOnly === true)
+  /* 事故報告書は 2026-12-18 本人指示「事務所と同じに全部」で現場にも出す（札は今までどおり現場端末では読まない＝メニューの is-field の止め） */
+  && withDue.some((x) => x.href === 'accident-report.html' && !x.officeOnly)
   && withDue.some((x) => x.href === 'training-plan.html' && x.due === 'tp_menu_due')
   && withDue.some((x) => x.href === 'ats.html' && x.due === 'ats_menu_due' && x.adminOnly === true)
   && withDue.some((x) => x.href === 'resident-master.html' && x.due === 'rm_yjrev_due'), withDue);

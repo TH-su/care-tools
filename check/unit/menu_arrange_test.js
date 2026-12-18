@@ -144,7 +144,7 @@ t('8d 末尾から5枚目は担当者会議の記録（事務所専用・2026-10
   mtg.href === 'care-meeting.html' && mtg.nm === '担当者会議の記録' && mtg.officeOnly === true && !mtg.ext
   && equip.href === 'equip-log.html' && equip.nm === '設備・修繕の記録' && equip.officeOnly === true && !equip.ext
   && hv.href === 'hospital-visit.html' && hv.nm === '受診連絡' && hv.officeOnly === true && !hv.ext
-  && acc.href === 'accident-report.html' && acc.nm === '事故報告書' && acc.officeOnly === true && !acc.ext
+  && acc.href === 'accident-report.html' && acc.nm === '事故報告書' && !acc.officeOnly && !acc.adminOnly && !acc.ext
   && hy.href === 'accident-report.html?view=hiyari' && hy.nm === 'ヒヤリハット' && !hy.officeOnly && !hy.adminOnly && !hy.ext, [mtg, equip, hv, acc, hy]);
 t('8e 担当者会議の記録を足す前の並び（設備・修繕の記録もまだ無い）で保存した設定でも、入居者の区分の並びは既定のまま・フェイスシートの新しい行の印も残る（2026-10-25 審査の指摘）', (function () {
   const prev = {}; DEF.sections.forEach(s => { prev[s.id] = s.tiles.map(x => x.href).filter(h => h !== 'care-meeting.html' && h !== 'equip-log.html' && h !== 'hospital-visit.html' && h !== 'accident-report.html' && h !== 'accident-report.html?view=hiyari'); });
@@ -176,9 +176,9 @@ t('8e5 ヒヤリハットを足す前の並びで保存した設定でも、入�
   const got = out.sections.find(s => s.id === 'sec-resident').tiles;
   return got.map(x => x.href).join('|') === resTiles.map(x => x.href).join('|') && got.some(x => x.href === 'facesheet.html' && x.newrow === true);
 })());
-t('8f 現場の端末・現場のアカウントでもヒヤリハットは出て、事故報告書は出ない（2026-12-08）', (function () {
+t('8f 現場の端末・現場のアカウントでもヒヤリハットと事故報告書が出る（2026-12-08・事故報告書は 2026-12-18 本人指示「事務所と同じに全部」から）', (function () {
   const f = M.view(DEF, null, 'field'); const hs = []; f.sections.forEach(s => s.tiles.forEach(x => hs.push(x.href)));
-  return hs.indexOf('accident-report.html?view=hiyari') >= 0 && hs.indexOf('accident-report.html') < 0;
+  return hs.indexOf('accident-report.html?view=hiyari') >= 0 && hs.indexOf('accident-report.html') >= 0;
 })());
 t('8b ボタンの鍵（リンク先）はすべてデータベースの検査に通る形・重複なし', (function () {
   const all = []; DEF.sections.forEach(s => s.tiles.forEach(x => all.push(x.href)));

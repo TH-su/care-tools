@@ -737,5 +737,19 @@ console.log('\n— 人ごとの休憩（本人の希望で長く取る人・2026
   t('時刻を決めずに全部認めた日は今までどおり打刻どおり（残業120分）', C.jstHM(dayOf(oa, 'sT01', d).blocks[0].countEnd) === '20:00' && dayOf(oa, 'sT01', d).blocks[0].overtimeMin === 120);
 }
 
+console.log('\n— 日の窓の休憩あり・なし（案B・代表者の決定 2026-12-18）：早退の日の休憩と時間単位の有休 —');
+{
+  const d = '2026-12-09', s = sched({ 9: '早' }).rows;
+  const run = (outHm, br, hourly) => C.computeMonth({ ym: YM, staff: K_STAFF, schedule: s, punches: [P('sT01', 'in', d, '7:00'), P('sT01', 'out', d, outHm)],
+    days: br == null ? [] : [{ staff_id: 'sT01', work_date: d, break_min: br }], absences: hourly ? [{ id: 'a' + (++pid), staff_id: 'sT01', date: d, kind: 'hourly_paid', minutes: hourly }] : [],
+    leave_uses: [], config: { hourlyPaidLeave: true }, now: NOW });
+  const w = (m) => dayOf(m, 'sT01', d).workMin, pd = (m) => sumOf(m, 'sT01').hourlyPaidEffMin;
+  t('前提: 早の予定は 7:00〜16:00・休憩60分', dayOf(run('16:00'), 'sT01', d).blocks[0].schedBreak === 60);
+  t('自動: 13時に帰った日（ちょうど6時間）は休憩を引かない＝実働6時間・有休3時間のうち2時間だけ効く', w(run('13:00', null, 180)) === 360 && pd(run('13:00', null, 180)) === 120);
+  t('休憩あり（60）: 13時に帰った日は実働5時間・有休3時間が全部効く', w(run('13:00', 60, 180)) === 300 && pd(run('13:00', 60, 180)) === 180);
+  t('自動: 12時に帰った日（休憩の前）は実働5時間・有休3時間が全部効く', w(run('12:00', null, 180)) === 300 && pd(run('12:00', null, 180)) === 180);
+  t('休憩なし（0）: 14時に帰った日は休憩を引かない＝実働7時間', w(run('14:00', 0)) === 420 && w(run('14:00')) === 360);
+}
+
 console.log(`\n${pass} 件合格 / ${fail} 件不合格`);
 process.exit(fail ? 1 : 0);

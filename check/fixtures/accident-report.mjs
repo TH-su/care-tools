@@ -204,9 +204,9 @@ export function routesFor(opt = {}) {
       const missing = () => json({ code: 'PGRST202', message: 'check fixture: not served', details: null, hint: null }, 404);
       if (/\/rest\/v1\/rpc\/my_account/.test(u)) return json({ role, mfa: false });
       if (/\/rest\/v1\/allowed_accounts/.test(u)) return json({ role, label: '' });
-      if (/\/rest\/v1\/rpc\/app_access_mine/.test(u)) return json({ ok: true, role, rules: null, mine: null, updatedAt: null });
-      /* 現場のアカウントは事故報告書の表も関数も読めない（0141 の守りと同じ・届いたら試験で数える） */
-      if (role === 'field' && (/\/rest\/v1\/acc_reports\b/.test(u) || /\/rest\/v1\/rpc\/acc_/.test(u))) { if (log) log.push({ name: 'DENIED', body: u }); return json({ code: '42501', message: 'permission denied' }, 403); }
+      if (/\/rest\/v1\/rpc\/app_access_mine/.test(u)) return json({ ok: true, role, rules: opt.rules || null, mine: null, updatedAt: null });
+      /* 現場のアカウントは 0231（2026-12-18）から事故報告書の表も関数も読める。opt.fieldAccDenied の時だけ前の守り（0141）の形で断る（届いたら試験で数える） */
+      if (role === 'field' && opt.fieldAccDenied && (/\/rest\/v1\/acc_reports\b/.test(u) || /\/rest\/v1\/rpc\/acc_/.test(u))) { if (log) log.push({ name: 'DENIED', body: u }); return json({ code: '42501', message: 'permission denied' }, 403); }
       /* 期限の見張りと月ごとの集計の読み取り（表 acc_reports を直接・data は決まった鍵だけ（2026-12-07 に measures・2026-12-16 に sentOn を足した）・取り消した行も cancelled_at つき・offset と limit で頁に分ける） */
       if (/\/rest\/v1\/acc_reports\b/.test(u) && req.method() === 'GET') {
         if (log) log.push({ name: 'acc_reports', body: u.slice(u.indexOf('?')) });
