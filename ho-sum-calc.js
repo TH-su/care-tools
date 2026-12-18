@@ -611,7 +611,104 @@
     dup: '入居者マスタの名簿に同じお名前の方が2人以上いるため、この方の記録だけを取り出せません。AI へ送りませんでした。'
   };
 
+  /* ── 「元を必ず読む」の印と、要約の後に元を開いた割合（2026-12-18 本人指示） ──
+     印: 元の記録（AI の文ではない）に決まった語が1つでもあれば付ける。AI が要約から落としても印は出る。
+         語の表は仮置き（「転倒なし」のような打ち消しでも付ける＝読まずに済ませる側に倒さない）
+     割合: 端末の中で、月ごとに数だけを数える。残すのは「年-月」と回数だけ（氏名・番号・記録の日付・要約の文は残さない） */
+  var MUST_GROUPS = [
+    { label: '転倒', words: ['転倒', '転落', '尻もち', '尻餅', '転んで', '転んだ', '転び', 'ころん', 'こけて', 'こけた', '座り込', 'ずり落ち', '床に座'] },
+    { label: '発熱', words: ['発熱', '熱発', '微熱', '高熱', '熱あり', '熱が出', '熱がある', '熱感'],
+      /* 体温を数字だけで書いた時（KT38.2℃・体温38.5度・BT37.6）。37.5 以上を発熱とみなす（仮置き） */
+      fn: function (s) {
+        var re = /(KT|BT|体温|検温)[:：]?(\d{2}(?:\.\d)?)/gi, m;
+        while ((m = re.exec(s))) if (Number(m[2]) >= 37.5 && Number(m[2]) < 43) return true;
+        return false;
+      } },
+    { label: '受診', words: ['受診', '救急車', '救急要請', '救急搬送', '救急外来', '救急隊', '搬送', '入院', '通院', '往診', '病院へ', '病院に'] },
+    { label: '薬の変更', words: ['薬の変更', '薬変更', '処方変更', '減薬', '増薬', '誤薬', '与薬ミス', '服薬ミス', '新規処方', '新しい薬'],
+      /* 薬・処方の語（またはカタカナ3字以上の薬名らしい語）の後ろ6字までに、変わったことを表す語がある時。
+         同じ行の中だけで見る（改行をまたがない）。服薬・与薬・配薬（薬を渡す介助）は薬の語に数えない */
+      fn: function (s) {
+        var t = s.replace(/服薬|与薬|配薬|薬局/g, '□');
+        if (/(薬|剤|処方|内服|頓用|頓服)[^。、\n]{0,6}(変更|変わ|中止|中断|減量|増量|追加|開始|終了|切り替|切替|やめ|止め|出た|出る|なくな)/.test(t)) return true;
+        return /[ァ-ヶ]{2}[ァ-ヶー]+[^。、\n]{0,4}(減量|増量|中止|変更|追加)/.test(t);
+      } }
+  ];
+  /* 1つの記録の本文から、当たった区分の名前を返す（当たらなければ空の配列）。改行は残し、行の中の空白だけを消す */
+  function mustWords(body) {
+    var s = nfkc(body).replace(/\r\n?/g, '\n').replace(/[ \t　]/g, '');
+    var out = [];
+    MUST_GROUPS.forEach(function (g) {
+      for (var i = 0; i < g.words.length; i++) if (s.indexOf(g.words[i]) >= 0) { out.push(g.label); return; }
+      if (g.fn && g.fn(s)) out.push(g.label);
+    });
+    return out;
+  }
+  /* その方の行から、元を必ず読む記録を日時の順に返す → [{row, date, time, labels}] */
+  function mustRead(rows) {
+    var out = [];
+    (Array.isArray(rows) ? rows : []).forEach(function (r) {
+      if (!r) return;
+      var lb = mustWords(r.body);
+      if (lb.length) out.push({ row: r, date: okYmd(r.date) ? r.date : '', time: okHm(r.time) ? r.time : '', labels: lb });
+    });
+    out.sort(function (a, b) { var x = a.date + ' ' + a.time, y = b.date + ' ' + b.time; return x < y ? -1 : x > y ? 1 : 0; });
+    return out;
+  }
+
+  var STATS_KEY = 'hosum_open_stats';   // 端末に残す鍵（中身は {v:1, m:{'YYYY-MM':{s,o,ms,md}}} の数だけ）
+  var STATS_MONTHS = 24;                // 残す月の数（古い月から捨てる）
+  var STATS_FIELDS = ['s', 'o', 'ms', 'md'];   // s=要約を出した回数・o=そのうち元を開いた回数・ms=印のあった回数・md=そのうち印の記録を全部開いた（既読）回数
+  function monthOf(d) {
+    d = d instanceof Date ? d : new Date(d);
+    if (isNaN(d.getTime())) return '';
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2);
+  }
+  function okMonth(m) { return /^\d{4}-(0[1-9]|1[0-2])$/.test(String(m)); }
+  function okCount(n) { return typeof n === 'number' && isFinite(n) && n >= 0 && n <= 1e7 && Math.floor(n) === n; }
+  /* 端末の文字列を読み直す。形が崩れていれば空から（崩れた月だけ捨てる）。 */
+  function statsParse(raw) {
+    var o = null;
+    try { o = typeof raw === 'string' && raw ? JSON.parse(raw) : null; } catch (e) { o = null; }
+    var m = {};
+    if (o && typeof o === 'object' && o.v === 1 && o.m && typeof o.m === 'object' && !Array.isArray(o.m)) {
+      Object.keys(o.m).forEach(function (k) {
+        var c = o.m[k];
+        if (!okMonth(k) || !c || typeof c !== 'object') return;
+        var ok = true, row = {};
+        STATS_FIELDS.forEach(function (f) { var n = c[f] == null ? 0 : c[f]; if (!okCount(n)) ok = false; row[f] = n; });
+        if (ok && row.o <= row.s && row.ms <= row.s && row.md <= row.ms) m[k] = row;
+      });
+    }
+    return { v: 1, m: m };
+  }
+  /* 月に1つ足した文字列を返す。field は s・o・ms・md。月か種類が違えば null（書かない） */
+  function statsAdd(raw, month, field) {
+    if (!okMonth(month) || STATS_FIELDS.indexOf(field) < 0) return null;
+    var st = statsParse(raw);
+    var c = st.m[month] || (st.m[month] = { s: 0, o: 0, ms: 0, md: 0 });
+    c[field]++;
+    if (c.o > c.s || c.ms > c.s || c.md > c.ms) return null;   // 数の並びが崩れる足し方はしない
+    var ks = Object.keys(st.m).sort();
+    while (ks.length > STATS_MONTHS) delete st.m[ks.shift()];
+    return JSON.stringify(st);
+  }
+  /* 管理者に出す行（新しい月から）。→ [{month, label, shown, opened, pct, must, mustDone, text}] */
+  function statsRows(raw) {
+    var st = statsParse(raw);
+    return Object.keys(st.m).sort().reverse().map(function (k) {
+      var c = st.m[k], p = k.split('-');
+      var pct = c.s ? Math.round(c.o * 100 / c.s) : null;
+      var label = p[0] + '年' + Number(p[1]) + '月';
+      var text = label + ': 要約 ' + c.s + '回・元を開いた ' + c.o + '回（' + (pct == null ? '—' : pct + '%') + '）'
+        + (c.ms ? '・「元を必ず読む」の印 ' + c.ms + '回のうち既読 ' + c.md + '回' : '');
+      return { month: k, label: label, shown: c.s, opened: c.o, pct: pct, must: c.ms, mustDone: c.md, text: text };
+    });
+  }
+
   var api = {
+    MUST_GROUPS: MUST_GROUPS, mustWords: mustWords, mustRead: mustRead,
+    STATS_KEY: STATS_KEY, STATS_MONTHS: STATS_MONTHS, monthOf: monthOf, statsParse: statsParse, statsAdd: statsAdd, statsRows: statsRows,
     VERSION: VERSION, PURPOSE: PURPOSE, MODEL: MODEL, MAX_ROWS: MAX_ROWS, MAX_CHARS: MAX_CHARS, MAX_REFS: MAX_REFS, SELF: SELF, OTHER: OTHER, SOME: SOME,
     SYSTEM: SYSTEM, SCHEMA: SCHEMA, REASON_MSG: REASON_MSG, BUILD_MSG: BUILD_MSG,
     normName: normName, nameVariants: nameVariants, maskDict: maskDict, maskText: maskText,
