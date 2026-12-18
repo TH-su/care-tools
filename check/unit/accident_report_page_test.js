@@ -218,15 +218,20 @@ console.log('9. 提出の期限の見張りと月ごとの集計（2026-12-06）
   t('メニューの札: 期限が施設情報に無く、策の日付も無い時は acc_menu_due を消す（読めた後だけ）', /if\(!dlInfo&&!C\.menuDueHas\(v\)\)\{ if\(lsGet\(C\.MENU_DUE_KEY\)!==null\) lsDel\(C\.MENU_DUE_KEY\); return; \}/.test(sm)
     && sm.indexOf("if(chainState!=='ok') return;") < sm.indexOf('lsDel('));
   t('メニューの札: 読めた時だけ・同じ値なら書かない・施設情報が読めていない時は触らない・策の日付を足す', /if\(chainState!=='ok'\) return;/.test(sm) && /if\(lsGet\(C\.MENU_DUE_KEY\)!==v\) lsSet\(C\.MENU_DUE_KEY,v\);/.test(sm) && /F\.ready\(\)\) return;/.test(sm)
-    && /var v=C\.menuDue\(dlInfo\?watch:\[\],today_\(\),chains,dlInfo\)/.test(sm));
+    && /var v=C\.menuDue\(dlInfo\?watch:\[\],today_\(\),chains,dlInfo,\{cap:chainCapped\?ACC_CAP:0\}\)/.test(sm));
   /* 再発防止策の実施の記録（2026-12-07 本人指示） */
   const pm = fn('paintMeasures_');
   t('策の入力欄は data-k を使わない（様式の欄の流れに混ぜない）・紙には出さない', /data-m="'\+i\+'" data-mk="'\+k\+'"/.test(fn('msField_')) && !/data-k=/.test(fn('msField_')) && /@media print\{ \.ms-box\{display:none!important\} \}/.test(H));
   t('策は最終報告の時だけ書く・描き直すのは区分か数が変わった時だけ', /var fin=draft\.report_kind==='final'/.test(pm) && /if\(box\.getAttribute\('data-sig'\)!==sig\)/.test(pm) && /if\(a==='m-add'\)\{ if\(!draft\|\|draft\.report_kind!=='final'\) return;/.test(JS));
   t('策の値は esc を通さず value に入れる（innerHTML に策の文を入れない）', !/m\[k\]|m\.text/.test(pm.slice(0, pm.indexOf('box.innerHTML=h'))) && /el\.value!==v\) el\.value=v;/.test(pm));
   t('中身のある策を消す時は確かめる', /if\(has\) return confirm_\(/.test(JS));
-  t('一覧の画面に策の期限切れ・見直しの時期の行（押すと最終報告を開く・esc を通す）', /box\.innerHTML=h\+measuresHtml_\(\);/.test(fn('paintDue_')) && /data-act="open-recent" data-rid="'\+esc\(w\.resident_id\)\+'" data-aid="'\+esc\(w\.latestId\)\+'"/.test(fn('measuresHtml_'))
+  t('一覧の画面に策の期限切れ・見直しの時期の行（押すと最終報告を開く・esc を通す）', /box\.innerHTML=h\+measuresHtml_\(\)\+effectHtml_\(\);/.test(fn('paintDue_')) && /data-act="open-recent" data-rid="'\+esc\(w\.resident_id\)\+'" data-aid="'\+esc\(w\.latestId\)\+'"/.test(fn('measuresHtml_'))
     && /esc\('策：'\+/.test(fn('measuresHtml_')) && /mwatch=chainState==='ok'\?C\.measureWatch\(chains,t\):\[\];/.test(fn('takeChains_')));
+  t('策の効き目の見直す策（2026-12-18）: 減らなかった策だけを上限つきで数え、判定の月ごとに一覧（押すと最終報告を開く・esc を通す・ヒヤリは数えないと書く）',
+    /meff=chainState==='ok'\?C\.measureEffect\(chains,t,\{cap:chainCapped\?ACC_CAP:0\}\)\.filter\(function\(x\)\{ return x\.review; \}\):\[\];/.test(fn('takeChains_'))
+    && /data-act="open-recent" data-rid="'\+esc\(x\.resident_id\)\+'" data-aid="'\+esc\(x\.latestId\)\+'"/.test(fn('effectHtml_'))
+    && /事故防止委員会の議題の候補/.test(fn('effectHtml_')) && /ヒヤリハットは入居者を記録しないため数えていません/.test(fn('effectHtml_'))
+    && /esc\('策：'\+/.test(fn('effectHtml_')) && !/innerHTML=[^;]*x\.(text|owner|resident_name)[^;]*;/.test(fn('effectHtml_').replace(/esc\([^)]*\)/g, '')));
   t('策を数えられない時、上に「読み直す」が無い（施設情報なし・期限なし）なら策の欄にも「読み直す」を出す（反証レビュー 2026-12-07）', /\(facOk_\(\)&&dlInfo\)\?/.test(fn('measuresHtml_')) && /data-act="due-reload"/.test(fn('measuresHtml_')));
   t('保存の確かめに今日を渡す（今日より後の実施した日・見直した日を止める）', /C\.checkReport\(draft,today_\(\)\)/.test(H));
   t('狭い幅では策の行も1列に戻す', /\.due-list \.wl, \.due-list \.mt\{grid-column:1\}/.test(H));
@@ -311,8 +316,8 @@ console.log('11. 市へ出した記録と出し遅れ（2026-12-16 本人指示�
     && /draft\.data\.sentHow=C\.sentHowLabel\(t\.value\)\?t\.value:'';/.test(JS) && /if\(t\.id==='a-sent-note'\)\{ draft\.data\.sentNote=String\(t\.value\|\|''\)\.slice\(0,C\.SENT_NOTE_MAX\);/.test(JS)
     && /if\(a==='today-sent'\)\{ if\(!draft\) return; draft\.data\.sentOn=today_\(\); changed_\(\); return; \}/.test(JS));
   t('期限の材料は出した日（sentOn）を読み、方法・受付の控えは読まない', /sentOn:data->sentOn/.test(JS) && !/data->sentHow|data->sentNote/.test(JS));
-  t('期間のまとめに施設情報の期限を渡す・メニューの控えに期限を渡す', /function statsOpts_\(\)\{ return \{[^}]*dl:dlInfo/.test(JS) && /C\.menuDue\(dlInfo\?watch:\[\],today_\(\),chains,dlInfo\)/.test(JS));
-  t('期間のまとめの紙でも市への報告の表は再発防止策の表と同じ幅', /#a-stats-print \.ap-m,#a-stats-print \.ap-city\{width:60%\}/.test(CSS));
+  t('期間のまとめに施設情報の期限を渡す・メニューの控えに期限を渡す', /function statsOpts_\(\)\{ return \{[^}]*dl:dlInfo/.test(JS) && /C\.menuDue\(dlInfo\?watch:\[\],today_\(\),chains,dlInfo,\{cap:chainCapped\?ACC_CAP:0\}\)/.test(JS));
+  t('期間のまとめの紙でも市への報告の表は再発防止策の表と同じ幅', /#a-stats-print \.ap-m,#a-stats-print \.ap-city(,#a-stats-print \.ap-eff)?\{width:60%\}/.test(CSS));  /* 策の効き目の表も同じ幅にそろえた（2026-12-18） */
 }
 
 console.log('\n— 現場の端末では名簿のほかの入居者マスタを読まない（2026-12-18） —');

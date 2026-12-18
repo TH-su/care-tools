@@ -27,6 +27,7 @@
  *   W11 車椅子の変更履歴（renderMdChairLog）   W12 入居者マスタから来た時のバー（wrSetFromMasterBar）
  *   W13 HTML の代入の数（57か所）が増えたら落ちる＝足した所をこの表に足すまで通さない
  *   W14 取り消した記録の窓（cxRowHtml_・2026-12-17）
+ *   W15 体重の見張りの箱（wwRender_・2026-12-18）
  * 実物の画面のソースから関数を切り出して動かす（写経しない）。WEIGHT_HTML で差し替えるのは、直す前の版・わざと壊した版で
  * 落ちるかの確認用。固定値の氏名・記録はすべて架空。
  */
@@ -97,7 +98,7 @@ console.log('— 体重管理：HTML の代入の数 —');
 {
   const n = (W.match(/\.innerHTML\s*\+?=(?!=)/g) || []).length;   /* += も数える（10/25 反証レビュー指摘3） */
   const other = (W.match(/insertAdjacentHTML|\.outerHTML\s*=|document\.write|srcdoc|createContextualFragment|parseFromString/g) || []).length;
-  t('W13 innerHTML への代入は点検した57か所のまま（増えたらこの試験の表に足してから通す・2026-12-17 取り消した記録の窓で3か所）', n === 57, n);
+  t('W13 innerHTML への代入は点検した59か所のまま（増えたらこの試験の表に足してから通す・2026-12-17 取り消した記録の窓で3か所・2026-12-18 体重の見張りの箱で2か所＝W15）', n === 59, n);
   t('W13 insertAdjacentHTML・outerHTML・document.write・srcdoc は0か所', other === 0, other);
 }
 
@@ -133,8 +134,11 @@ const box = {
   toast() {}, saveUI() {}, goto() {}, openResident() {}, openIndivFor() {}, openGrid3y() {}, applyStickyTopOffset() {},
   wrDropMasterPending() {}, wrSyncDeny() { return false; }, wrFieldDeny() { return false; }, saveThr() {}, apiPush() {},
   updateAlertBadge() {}, wrPaintMissingCount() {}, loadRecordIntoForm() {}, deleteRecordById() {}, wrSetAck() {}, wrWho_() { return ''; },
-  _ensurePrintSheetStyle() {}, closePrintSheet() {}
+  _ensurePrintSheetStyle() {}, closePrintSheet() {},
+  /* 体重の見張り（W15）: 事務所の端末・部品あり */
+  wrIsField() { return false; }, WeightWatchCalc: require(path.join(ROOT, 'weight-watch-calc.js'))
 };
+box.window = { WeightWatchCalc: box.WeightWatchCalc };
 vm.createContext(box);
 const code = [
   /* 画面の状態（外から入れ替えるので var で置く） */
@@ -160,8 +164,10 @@ const code = [
       'populateResidentSelect', 'openPrintSheet', 'renderList', 'renderGrid', 'wrCloseGridMenu', 'wrOpenGridMenu', 'renderBulkList',
       'updateBulkSummary', 'updateWeightHint', 'renderInputExistingList', 'renderInputMealDisplay', 'drawStats', 'drawHist',
       'renderRuleDesc', 'renderAlerts', 'wrRenderDupCheck', 'renderCfg', 'renderThrEditor', 'renderMdChairLog', 'wrSetFromMasterBar',
-      'cxFmtAt_', 'cxHead_', 'cxRowHtml_'
-     ].map((n) => grabFn(W, n))
+      'cxFmtAt_', 'cxHead_', 'cxRowHtml_',
+      'wwOn_', 'wwTh_', 'wwOf_', 'wwHits_', 'wwPct_', 'wwMealCell_', 'wwRender_'
+     ].map((n) => grabFn(W, n)),
+  grabLine(W, /let wwMeal = \{[^\n]*\};/)
 ].join('\n');
 vm.runInContext(code, box);
 
@@ -301,6 +307,21 @@ for (const normalize of [false, true]) {
       cx.includes('cx-row') && !unsafe(cx) && kept(cx) && !/data-cx-restore="w1"/.test(cx), cx);
   } else {
     t('W14 取り消した記録の窓の組み立て（cxRowHtml_）を切り出せる' + tag, false, '');
+  }
+  /* W15 体重の見張りの箱（氏名・居室・記録の番号・読めなかった理由に悪い値を入れる） */
+  if (typeof box.wwRender_ === 'function') {
+    box.listMonth = '2026-10'; box.listSearch = '';
+    vm.runInContext('wwMeal = { gen: 1, st: "ng", key: "", by: null, why: ' + JSON.stringify(EVIL + BREAK) + ' };', box);
+    box.wwRender_(box.DB.residents, box.wwTh_());
+    const ww = take('#wwBox');
+    t('W15 体重の見張りの箱：氏名・居室・番号・読めなかった理由に入れても実行される形にならない' + tag,
+      ww.includes('ww-t') && !unsafe(ww) && kept(ww) && !/data-rid="r1"/.test(ww), ww);
+    vm.runInContext('wwMeal = { gen: 1, st: "ok", key: "", by: { ' + JSON.stringify(r1.id) + ': { state: "ok", low: ' + JSON.stringify(EVIL) + ', rec: ' + JSON.stringify(BREAK) + ' } }, why: "" };', box);
+    box.wwRender_(box.DB.residents, box.wwTh_());
+    const ww2 = take('#wwBox');
+    t('W15 摂取低下の日数に数でない値が来ても実行される形にならない（数にしてから出す）' + tag, !unsafe(ww2) && /<td>0日<span class="ww-sub">記録のある日 0日/.test(ww2), ww2);
+  } else {
+    t('W15 体重の見張りの箱（wwRender_）を切り出せる' + tag, false, '');
   }
 }
 
