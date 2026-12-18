@@ -13,7 +13,9 @@
  *     毎月1日・0件 を書く。公開の許可リストに道具と試験がある
  *     （2026-12-15 本人指示で、当日の紙・確かめる3つ・結果の1行の段と一覧を足したので「段は1つだけ」を「運用の段と1行の段の2つ・一覧1つ」に直した）
  *   F 通してもらう日（2026-12-15 本人指示）: かかった時間の区切り・前後の回数の差からの1行（名前・日・時刻なし）・1行から回数を読み戻す・
- *     運用の節の一覧へ足す（同じ1行は足さない・形の違う1行は足さない）・1行から書き直しの下書きを作る */
+ *     運用の節の一覧へ足す（同じ1行は足さない・形の違う1行は足さない）・1行から書き直しの下書きを作る
+ *   G 1人目と2人目の比べ（2026-12-19 本人指示）: 一覧の1行から役割ごとの表を作り直す・増減の文・2人分の1行は比べない・
+ *     同じ役割が1行だけなら「まだありません」・名前・日・時刻を入れない・一覧のほかの所は変えない */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -113,7 +115,10 @@ const ROLES = ['care', 'nurse', 'office', 'admin'];
   const a = REAL.indexOf('id="fs-box"'), o = REAL.indexOf('id="ops-box"'), toc = REAL.indexOf('aria-labelledby="h-screens"');
   t('最初の30分の節のすぐ後（画面ごとの使い方の目次より前）にある', a > 0 && o > a && toc > o);
   const box = REAL.slice(o, REAL.indexOf('</section>', o));
-  const paras = box.match(/<p[\s>]/g) || [];
+  /* 2026-12-19 本人指示で一覧の下に「1人目と2人目の比べ」（小見出し h-ops-cmp・説明1段・表の箱）を足したので、段はその小見出しより上で数える（比べる側は G で確かめる） */
+  const cmpAt = box.indexOf('<h3 id="h-ops-cmp"');
+  const paras = (cmpAt > 0 ? box.slice(0, cmpAt) : box).match(/<p[\s>]/g) || [];
+  t('比べる側は小見出し1つ・説明の段1つ・表の箱1つ（一覧の後）', cmpAt > box.indexOf('<ul id="ops-log"') && (box.match(/<h3 /g) || []).length === 1 && (box.slice(cmpAt).match(/<p class="muted" id="ops-cmp-note">/g) || []).length === 1 && (box.match(/<div id="ops-cmp"/g) || []).length === 1);
   t('見出しが1つ・段は運用の段と1行の段の2つ・結果の一覧が1つ', /<h2 id="h-ops">使い方の頁の運用（最初の30分を通してもらう日）<\/h2>/.test(box) && paras.length === 2 &&
     /<p id="ops-line">/.test(box) && (box.match(/<ul id="ops-log"/g) || []).length === 1);
   const P = (/<p id="ops-first30">([\s\S]*?)<\/p>/.exec(box) || [])[1] || '';
@@ -168,8 +173,27 @@ const ROLES = ['care', 'nurse', 'office', 'admin'];
     /通してもらった日の1行/.test(dl.md) && !/毎月1日に前の月の分を数えるので/.test(dl.md), dl && dl.md.slice(0, 300));
   t('「0件」の1行からは0件の下書き', (() => { const z = M.draftOf([], '2026-12', real); return z && /0件/.test(z.md); })());
 
+  console.log('\n— G. 1人目と2人目の比べ —');
+  {
+    const A = '2026-12｜介護職｜最後まで：見た｜時間：20〜30分｜分からなかった：2番・スマートフォン 1回、3番・スマートフォン 2回';
+    const B = '2027-01｜介護職｜最後まで：見た｜時間：10〜20分｜分からなかった：3番・スマートフォン 1回';
+    const C = '2027-01｜看護職｜最後まで：見ていない｜時間：記録なし｜分からなかった：0件';
+    t('本物の頁に比べる箱があり、はじめは「まだありません」', /<div id="ops-cmp"[^>]*>\s*<p class="muted">まだありません/.test(REAL) && REAL.indexOf('<!-- /ops-cmp -->') > REAL.indexOf('<ul id="ops-log"'));
+    t('1人目の1行を読む（回数・手順・時間の区切り）', (() => { const p = M.personOf(A); return p && !p.multi && p.total === 3 && p.steps[2] === 1 && p.steps[3] === 2 && p.time === '20〜30分' && p.done; })());
+    t('増減の文: 回数が減った・時間が短くなった', M.diffText(M.personOf(A), M.personOf(B)) === '分からなかった 3回→1回（2回減った）・時間 20〜30分→10〜20分（短くなった）');
+    t('増減の文: 増えた・長くなった・最後まで見なかった・時間を比べられない', M.diffText(M.personOf(B), M.personOf(A)) === '分からなかった 1回→3回（2回増えた）・時間 10〜20分→20〜30分（長くなった）' &&
+      M.diffText(M.personOf(A), M.personOf('2027-01｜介護職｜最後まで：見ていない｜時間：記録なし｜分からなかった：0件')) === '分からなかった 3回→0回（3回減った）・時間 20〜30分→記録なし（比べられない）・最後まで見ていない（1人目は見た）');
+    let H = M.renderCmp(M.logLine(M.logLine(M.logLine(REAL, A), C), B));
+    const box = H.slice(H.indexOf('<div id="ops-cmp"'), H.indexOf('<!-- /ops-cmp -->'));
+    t('表: 介護職の1人目・2人目だけ（看護職は1行なので出さない）', (box.match(/<tr><th scope="row">/g) || []).length === 2 && /介護職・1人目/.test(box) && /介護職・2人目/.test(box) && !/看護職/.test(box), box);
+    t('表に日・時刻の形が入らない', !/\d{1,2}:\d{2}|\d{1,2}時|\d{4}-\d{2}-\d{2}/.test(box));
+    t('作り直しても箱の外は変えない（2回作っても同じ）', M.renderCmp(H) === H && H.slice(0, H.indexOf('<div id="ops-cmp"')) === M.logLine(M.logLine(M.logLine(REAL, A), C), B).slice(0, H.indexOf('<div id="ops-cmp"')));
+    t('2人分の1行は比べず断りに数を出す・箱の無い頁は null', /2人分以上が1行に入った 1行/.test(M.cmpHtml([A, '2027-01｜介護職｜最後まで：見た（2人）｜時間：10〜20分 2人｜分からなかった：0件'])) && M.renderCmp('<p>x</p>') === null);
+    t('一覧の文字は頁の形（&amp; など）から戻して読む', M.logLinesOf(M.logLine(REAL, A)).join() === A);
+  }
+
   const GI = read('.gitignore');
-  t('道具と試験が公開の許可リストにある', /\n!\/check\/help-rewrite\.mjs\n/.test(GI) && /\n!\/check\/unit\n/.test(GI));
+  t('道具と試験が公開の許可リストにある', /\n!\/check\/help-rewrite\.mjs\n/.test(GI) && /\n!\/check\/unit\n/.test(GI) && /\n!\/check\/help_first30_demo_e2e\.mjs\n/.test(GI));
 
   console.log('\n結果: 成功 ' + ok + ' / 失敗 ' + ng);
   process.exit(ng ? 1 : 0);

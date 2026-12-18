@@ -10,6 +10,8 @@
  *   node check/help-rewrite.mjs --line "<1行>" [--log] [--check <md> | --apply <md>]   … 通してもらう日の1行（2026-12-15 本人指示）から、
  *        押された手順の回数を読み戻して同じ下書きを作る（--rows・--month の代わり・年月は1行の頭）。--log を付けると、その1行を help.html の
  *        運用の節の一覧（id="ops-log"）の末に足す（同じ1行が既にある時は足さない）。1行の形が違う時は終了コード 2（1行の作り方は help-start.js の dayLines・読み方は parseDayLine）。
+ *   node check/help-rewrite.mjs --compare   … 運用の節の一覧の1行から、役割ごとの1人目・2人目…の比べる表（id="ops-cmp"）を作り直す（2026-12-19 本人指示）。
+ *        --line … --log で1行を足した時も同じ表を作り直す。1行に2人分以上が入った行は比べない。
  *   <回数のJSON>: [{"kind":"hit","topic":"s30q-<役割>-<番号>-<端末>","n":回数}, …]（共通 DB の help_counts を印ごとに足したもの）。
  *     配列でない・読めない・その形でない行が1つでもある時は終了コード 2（「取得できず」。0件とは書かない＝読めなかった月・形の違う答えを0件と記録しない）。
  *     「0件」は空の配列の時だけ。
@@ -191,19 +193,94 @@ export function logLine(html, line) {
   return html.slice(0, a) + box.replace(/\s*$/, '') + '\n      ' + li + '\n    ' + html.slice(b);
 }
 
+/* ---- 1人目と2人目の比べ（2026-12-19 本人指示・表の形と文は仮置き） ----
+   運用の節の一覧（id="ops-log"）の1行を役割ごとに上から並べ、1人目・2人目…の「最後まで見たか・かかった時間・分からなかった回数と手順」と、
+   1人目からの増減を表にして、一覧のすぐ下の箱（id="ops-cmp"）に書く。読むのは一覧の1行だけ（名前・日・時刻は1行に無い）。
+   1行に2人分以上が入った行（見た（2人）・時間 2人）は1人ずつに分けられないので比べない（数だけ断りに出す）。 */
+const ROLE_ORDER = ['care', 'nurse', 'office', 'admin'];
+export function personOf(line) {
+  const t = String(line || '').trim();
+  const p = HS.parseDayLine(t);
+  if (!p) return null;
+  const f = t.split('｜');
+  const done = f[2].replace(/^最後まで：/, ''), time = f[3].replace(/^時間：/, '');
+  if (/人/.test(done) || /人/.test(time) || time.indexOf('・') >= 0) return { ym: p.ym, r: p.r, multi: true };
+  const ti = HS.TBUCKETS.map((b) => HS.TLABEL[b]).indexOf(time);
+  const steps = {};
+  p.rows.forEach((x) => { const s = HS.parseStuck(x.topic); if (s) steps[s.s] = (steps[s.s] || 0) + Number(x.n); });
+  const total = p.rows.reduce((a, x) => a + Number(x.n), 0);
+  return { ym: p.ym, r: p.r, multi: false, done: done === '見た', time: ti >= 0 ? time : '記録なし', ti, total, steps };
+}
+/* 一覧の1行（<li> の中）を上から取る */
+export function logLinesOf(html) {
+  const a = html.indexOf('<ul id="ops-log"');
+  if (a < 0) return [];
+  const b = html.indexOf('</ul>', a);
+  const out = [];
+  html.slice(a, b).replace(/<li>([^<]*)<\/li>/g, (m, x) => { out.push(decode(x)); return m; });
+  return out;
+}
+const stepsText = (st) => Object.keys(st).sort((a, b) => a - b).map((s) => s + '番 ' + st[s] + '回').join('、') || 'なし';
+/* 1人目からの増減の文 */
+export function diffText(p0, p) {
+  const out = [];
+  const d = p.total - p0.total;
+  out.push('分からなかった ' + p0.total + '回→' + p.total + '回（' + (d < 0 ? (-d) + '回減った' : d > 0 ? d + '回増えた' : '同じ') + '）');
+  if (p0.ti >= 0 && p.ti >= 0) out.push('時間 ' + p0.time + '→' + p.time + '（' + (p.ti < p0.ti ? '短くなった' : p.ti > p0.ti ? '長くなった' : '同じ区切り') + '）');
+  else out.push('時間 ' + p0.time + '→' + p.time + '（比べられない）');
+  if (p0.done !== p.done) out.push(p.done ? '最後まで見た（1人目は見ていない）' : '最後まで見ていない（1人目は見た）');
+  return out.join('・');
+}
+/* 比べる表の HTML（箱 id="ops-cmp" の中身） */
+export function cmpHtml(lines) {
+  const by = {}; let multi = 0;
+  lines.forEach((l) => { const p = personOf(l); if (!p) return; if (p.multi) { multi++; return; } (by[p.r] = by[p.r] || []).push(p); });
+  const rows = [];
+  ROLE_ORDER.forEach((r) => {
+    const ps = by[r];
+    if (!ps || ps.length < 2) return;
+    ps.forEach((p, i) => {
+      rows.push('<tr><th scope="row">' + esc(ROLE_LABEL[r]) + '・' + (i + 1) + '人目</th><td>' + esc(p.ym) + '</td><td>' + (p.done ? '見た' : '見ていない') + '</td><td>' + esc(p.time) +
+        '</td><td>' + p.total + '回（' + esc(stepsText(p.steps)) + '）</td><td>' + (i ? esc(diffText(ps[0], p)) : '（比べるもと）') + '</td></tr>');
+    });
+  });
+  const note = multi ? '\n      <p class="muted">2人分以上が1行に入った ' + multi + '行は、1人ずつに分けられないので比べていません。</p>' : '';
+  if (!rows.length) return '\n      <p class="muted">まだありません（同じ役割の1行が2つそろうと出ます）。</p>' + note + '\n    ';
+  return '\n      <table class="ops-cmp-t">\n        <thead><tr><th scope="col">役割・順</th><th scope="col">年月</th><th scope="col">最後まで</th><th scope="col">かかった時間</th><th scope="col">分からなかった</th><th scope="col">1人目からの増減</th></tr></thead>\n        <tbody>\n          ' +
+    rows.join('\n          ') + '\n        </tbody>\n      </table>' + note + '\n    ';
+}
+/* 頁の比べる表を一覧から作り直す。箱が無い時は null */
+export function renderCmp(html) {
+  const a = html.indexOf('<div id="ops-cmp"');
+  if (a < 0) return null;
+  const s = html.indexOf('>', a) + 1, e = html.indexOf('<!-- /ops-cmp -->', s);
+  if (e < 0) return null;
+  const c = html.lastIndexOf('</div>', e);
+  if (c < s) return null;
+  return html.slice(0, s) + cmpHtml(logLinesOf(html)) + html.slice(c);
+}
+
 function main(argv) {
   const arg = (n) => { const i = argv.indexOf('--' + n); return i >= 0 ? argv[i + 1] : undefined; };
   const HTML = path.join(ROOT, 'help.html');
   let html = fs.readFileSync(HTML, 'utf8');
   const steps = stepsOf(html);
   let rows, month, day = false;
+  if (argv.includes('--compare') && arg('line') === undefined) {
+    const next = renderCmp(html);
+    if (next === null) { console.error('運用の節の比べる表の箱（id="ops-cmp"）が見つかりません'); return 2; }
+    if (next !== html) fs.writeFileSync(HTML, next);
+    console.error('一覧から1人目と2人目の比べる表を作り直しました');
+    return 0;
+  }
   if (arg('line') !== undefined) {
     const p = HS.parseDayLine(arg('line'));
     if (!p) { console.error('1行の形が違います（写しの見比べの「終わった後の1行を作る」で作った1行をそのまま渡してください）'); return 2; }
     rows = p.rows; month = p.ym; day = true;
     if (argv.includes('--log') && logLine(html, arg('line')) === null) { console.error('運用の節の一覧（id="ops-log"）が見つかりません'); return 2; }
+    if (argv.includes('--log') && renderCmp(html) === null) { console.error('運用の節の比べる表の箱（id="ops-cmp"）が見つかりません'); return 2; }
   } else {
-    if (!arg('rows')) { console.error('使い方: --rows <JSON> --month YYYY-MM [--check <md> | --apply <md>]  または  --line "<1行>" [--log]'); return 2; }
+    if (!arg('rows')) { console.error('使い方: --rows <JSON> --month YYYY-MM [--check <md> | --apply <md>]  または  --line "<1行>" [--log]  または  --compare'); return 2; }
     month = arg('month') || '';
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) { console.error('--month は YYYY-MM で渡してください'); return 2; }
     try { rows = JSON.parse(fs.readFileSync(arg('rows'), 'utf8')); } catch (e) { rows = undefined; }
@@ -214,6 +291,7 @@ function main(argv) {
   const doLog = () => {
     if (!(day && argv.includes('--log'))) return;
     html = logLine(html, arg('line'));
+    html = renderCmp(html) || html;
     fs.writeFileSync(HTML, html);
     console.error('運用の節の一覧に1行を足しました');
   };
