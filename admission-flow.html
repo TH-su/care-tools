@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-W7iXua5kbPZWc/mCehr1d3gXFj1BRuh+8GGvIAdjLyQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:8971; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-LWDLgeKNrNZ3GP977ezDz0ZoPzA2FAczkLwVi0V9IUM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:8971; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -13,6 +13,7 @@
 <link rel="preload" as="script" href="su-login-band.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-app-gate.js?v=2026-12-18">
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-18">
+<link rel="preload" as="script" href="rec-complete-calc.js?v=2026-12-18">
 <link rel="preload" as="script" href="su-data.js?v=2026-12-07">
 <link rel="preload" as="script" href="su-data-gas.js?v=2026-10-29">
 <link rel="preload" as="script" href="su-data-supabase.js?v=2026-12-07">
@@ -989,6 +990,7 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
 <script src="su-login-band.js?v=2026-12-06.2"></script>
 <script src="su-app-gate.js?v=2026-12-18"></script>
 <script src="su-facility.js?v=2026-12-18"></script>
+<script src="rec-complete-calc.js?v=2026-12-18"></script>
 <script src="su-data.js?v=2026-12-07"></script>
 <script src="su-data-gas.js?v=2026-10-29"></script>
 <script src="su-data-supabase.js?v=2026-12-07"></script>
@@ -1303,8 +1305,28 @@ var TEMPLATES = [
   ['homecare', '訪問介護（{{訪問}}）の計画作成依頼', 'ask', true, 'decided', 'hc-plan'],
   ['homecare', '訪問の開始日・訪問時間の調整', 'meet', true, 'contracted', 'hc-start'],
   ['daycare', 'デイ（{{通所}}）の利用調整（該当時）', 'ask', false, 'decided', 'dc-adjust'],
-  ['daycare', 'デイの利用開始日・送迎の確認（該当時）', 'meet', false, 'contracted', 'dc-start']
+  ['daycare', 'デイの利用開始日・送迎の確認（該当時）', 'meet', false, 'contracted', 'dc-start'],
+  /* 入居者マスタの「記録の完成度」で入居の時に埋める項目（2026-12-18 本人指示・件名・分類・段階は仮置き）。
+     出すかどうかと担当は施設情報の recordComplete（admission・owners）を rec-complete-calc.js の admissionItems で読む（tplOn_）。番号の rc- の後ろは項目の名前を小文字にしたもの */
+  ['internal', '入居者マスタへ記録：認定期間', 'do', true, 'contracted', 'rc-cert'],
+  ['internal', '入居者マスタへ記録：主治医', 'do', true, 'contracted', 'rc-doctor'],
+  ['internal', '入居者マスタへ記録：服薬の一覧', 'do', true, 'contracted', 'rc-meds'],
+  ['internal', '入居者マスタへ記録：家族の連絡の順番', 'do', true, 'contracted', 'rc-famorder'],
+  ['internal', '入居者マスタへ記録：顔写真の同意', 'do', true, 'contracted', 'rc-photoconsent'],
+  ['internal', '入居者マスタへ記録：重要事項の説明の日', 'do', true, 'contracted', 'rc-disclosure']
 ];
+/* 記録の完成度の項目のタスク（rc-）を出すか・担当の名前。施設情報で入居の時に埋めない項目・部品が読めない時は出さない（ほかの標準タスクは常に出す） */
+function rcAdmit_() {
+  var out = {};
+  try {
+    var C = window.RecCompleteCalc, F = window.SUFacility;
+    if (!C || typeof C.admissionItems !== 'function') return out;
+    var sec = (F && typeof F.section === 'function') ? F.section('recordComplete') : null;
+    C.admissionItems(sec).forEach(function (it) { out['rc-' + it.key.toLowerCase()] = it.ownerLabel; });
+  } catch (e) { out = {}; /* 捨ててよい: 読めない時は記録の項目のタスクを出さない */ }
+  return out;
+}
+function tplOn_(tp, adm) { return tp[5].indexOf('rc-') !== 0 || Object.prototype.hasOwnProperty.call(adm, tp[5]); }
 /* 番号 → 標準タスクの行。番号の形は英小文字・数字・ハイフンだけ */
 var TPL_ID_RE = /^[a-z][a-z0-9-]{1,31}$/;
 var TPL_BY_ID = {};
@@ -2739,9 +2761,11 @@ function stageTodo(c) {
     var k = tplIdOf(t);
     if (k && (!have[k] || have[k].st === 'done')) have[k] = t;
   });
-  var missing = [], undone = [];
+  var missing = [], undone = [], adm = rcAdmit_();
   TEMPLATES.forEach(function (tp) {
     if (!tp[3]) return;                          /* 既定でチェックしないものは「必須」扱いしない */
+    if (!tplOn_(tp, adm)) return;                /* 入居の時に埋めない記録の項目は求めない（2026-12-18） */
+    if (tp[5].indexOf('rc-') === 0 && c.stage === 'movedin') return;   /* 入居済の案件（過去の案件を含む）には求めない＝入居の後は入居者マスタの記録の完成度で見る（反証レビュー 2026-12-18） */
     if (stageIdx(tp[4]) > cur) return;           /* まだ先の段階のものは求めない */
     var t = have[tp[5]];
     if (!t) missing.push(tp);
@@ -3849,9 +3873,9 @@ function openTplModal(c) {
   var have = {};
   (c.tasks || []).forEach(function (t) { var k = tplIdOf(t); if (k) have[k] = true; });   /* 件名でなく番号で「追加済み」を見る */
   var cur = stageIdx(c.stage);
-  var h = '';
+  var h = '', adm = rcAdmit_();
   CATS.forEach(function (cat) {
-    var items = TEMPLATES.filter(function (t) { return t[0] === cat[0]; });
+    var items = TEMPLATES.filter(function (t) { return t[0] === cat[0] && tplOn_(t, adm); });
     if (!items.length) return;
     h += '<div class="tkgrp">' + esc(cat[1]) + '</div>';
     items.forEach(function (t) {
@@ -3860,7 +3884,7 @@ function openTplModal(c) {
       h += '<label class="chk"><input type="checkbox" data-tpl="' + esc(t[5]) + '"' +
         (dup ? ' disabled' : ((t[3] && needNow) ? ' checked' : '')) + '>' +
         esc(t[1]) + '<span style="color:var(--g6);font-size:0.6875rem">（' + esc(dirLabel(t[2])) +
-        '・' + esc(stageLabel(t[4])) + 'まで' + (dup ? '・追加済み' : '') + '）</span></label>';
+        '・' + esc(stageLabel(t[4])) + 'まで' + (adm[t[5]] ? '・担当：' + esc(adm[t[5]]) : '') + (dup ? '・追加済み' : '') + '）</span></label>';
     });
   });
   $('tplBox').innerHTML =
@@ -3871,10 +3895,12 @@ $('tplAddBtn').addEventListener('click', function () {
   var c = findCand(curId); if (!c) return;
   var n = 0;
   pushUndoCand(c, '標準タスクの一括追加');
+  var adm = rcAdmit_();
   Array.prototype.forEach.call($('tplBox').querySelectorAll('input[data-tpl]:checked'), function (i) {
     var t = tplById(i.getAttribute('data-tpl'));
     if (!t) return;
-    c.tasks.push(afStamp_({ id: newId('t'), tplId: t[5], cat: t[0], title: t[1], dir: t[2], due: '', st: 'todo', doneAt: '', note: '', updatedAt: nowIso() }));
+    var note = adm[t[5]] ? '担当：' + adm[t[5]] + '（入居者マスタの記録の完成度）' : '';
+    c.tasks.push(afStamp_({ id: newId('t'), tplId: t[5], cat: t[0], title: t[1], dir: t[2], due: '', st: 'todo', doneAt: '', note: note, updatedAt: nowIso() }));
     n++;
   });
   if (n) { touch(c); renderView(c); } else { undoStack.pop(); }
