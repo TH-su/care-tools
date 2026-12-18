@@ -223,7 +223,8 @@
     return rpc('hy_list', { p_from: from, p_to: t, p_all: true }).then(function (d) {
       if (my !== st.ogen) return;
       if (!d || d.ok !== true) throw { message: 'ok:false' };
-      if (d.can_check !== true || d.all !== true) throw { message: 'not office' };
+      // 現場のログインで事故報告書を開いた時（0231・2026-12-18 から現場も開ける）は、確かめの一覧を出さない（確かめは事務所の仕事のまま）
+      if (d.can_check !== true || d.all !== true) { st.office = { state: 'field', rows: [], from: from }; return; }
       st.office = { state: 'ok', rows: C.hyRows(d.rows), from: from };
     }).catch(function (e) {
       if (my !== st.ogen) return;
@@ -236,6 +237,9 @@
   function paintOffice() {
     var box = $('a-hy-office'); if (!box) return;
     var O = st.office, h = '';
+    var sec = box.closest ? box.closest('section') : null;
+    if (sec) sec.hidden = O.state === 'field';
+    if (O.state === 'field') { box.textContent = ''; return; }
     if (O.state === 'loading') h = '<p class="empty">読み込んでいます…</p>';
     else if (O.state === 'none') h = '<p class="due-none">' + esc(O.msg || 'ヒヤリハットはまだ使えません（データベースの準備待ち）。') + '</p>';
     else if (O.state !== 'ok') h = '<div class="due-ngrow"><p class="due-ng">' + esc('ヒヤリハットを読めませんでした。' + (O.msg ? O.msg : '')) + '</p><button type="button" class="btn sm" data-hy-act="reload-office">読み直す</button></div>';

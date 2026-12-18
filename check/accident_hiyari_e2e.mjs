@@ -27,9 +27,9 @@ const t = (n, c, e) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fa
 /* 事故報告書・入居者の名簿・期限の材料に当たる要求（現場の画面では1つも出してはいけない） */
 const ACCISH = (x) => x.name === 'DENIED' || x.name === 'acc_reports' || /^acc_/.test(x.name) || /^res_/.test(x.name);
 
-async function open(browser, server, { role, device, url, log, at }) {
+async function open(browser, server, { role, device, url, log, at, rules, fieldAccDenied }) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 }, locale: 'ja-JP', timezoneId: 'Asia/Tokyo' });
-  for (const rt of FX.routesFor({ log, role })) await ctx.route(rt.match, rt.handle);
+  for (const rt of FX.routesFor({ log, role, rules, fieldAccDenied })) await ctx.route(rt.match, rt.handle);
   const st = Object.assign({}, FX.storage, { su_device_role: device });
   await ctx.addInitScript((s) => { for (const k of Object.keys(s)) localStorage.setItem(k, s[k]); }, st);
   const page = await ctx.newPage();
@@ -47,7 +47,8 @@ try {
   console.log('\n— 1. 現場の端末・現場のアカウント —');
   {
     const log = [];
-    const { ctx, page, errs } = await open(browser, server, { role: 'field', device: 'field', url: 'accident-report.html', log });
+    /* 2026-12-18 から現場の端末でも事故報告書を開くので、ヒヤリはメニューの「ヒヤリハット」の入口（?view=hiyari）から開く */
+    const { ctx, page, errs } = await open(browser, server, { role: 'field', device: 'field', url: 'accident-report.html?view=hiyari', log, fieldAccDenied: true });
     await page.waitForFunction(() => typeof view !== 'undefined' && view === 'hy' && document.querySelectorAll('#a-hy-mine .hy-item').length >= 1, null, { timeout: 20000 });
     const s1 = await page.evaluate(() => ({ title: document.title, h1: document.querySelector('.hdr h1').textContent, app: document.getElementById('a-app').hidden, hy: document.getElementById('a-hy').hidden,
       mine: document.getElementById('a-hy-mine').innerText, items: document.querySelectorAll('#a-hy-mine .hy-item').length, office: document.getElementById('a-hy-office').innerHTML }));
@@ -205,14 +206,32 @@ try {
     await ctx.close();
   }
 
-  console.log('\n— 7. 事務所の用途の端末で現場のアカウントが事故報告書を開いた時（ログインから戻った時など） —');
+  console.log('\n— 7. 管理者が「アプリの使える人」で現場を外した時に、現場のアカウントが事故報告書を開いた時（ログインから戻った時など） —');
   {
     const log = [];
-    const { ctx, page, errs } = await open(browser, server, { role: 'field', device: 'office', url: 'accident-report.html', log });
+    const { ctx, page, errs } = await open(browser, server, { role: 'field', device: 'office', url: 'accident-report.html', log, rules: { 'accident-report': { office: true, field: false } }, fieldAccDenied: true });
     await page.waitForFunction(() => /view=hiyari/.test(location.search) && typeof view !== 'undefined' && view === 'hy', null, { timeout: 20000 });
     t('断りの代わりにヒヤリを書く画面へ回す（事故報告書の表・関数は読まない）', await page.evaluate(() => document.getElementById('a-app').hidden && !document.getElementById('a-hy').hidden)
       && log.filter(ACCISH).length === 0, log.filter(ACCISH).map((x) => x.name));
     t('画面のエラー 0（回した後）', errs.length === 0, errs);
+    await ctx.close();
+  }
+
+  console.log('\n— 8. 現場の端末・現場のアカウントで事故報告書を開く（2026-12-18 本人指示「事務所と同じに全部」） —');
+  {
+    const log = [];
+    const { ctx, page, errs } = await open(browser, server, { role: 'field', device: 'field', url: 'accident-report.html', log });
+    await page.waitForFunction(() => typeof view !== 'undefined' && view === 'app' && !document.getElementById('a-app').hidden, null, { timeout: 20000 });
+    await page.waitForFunction(() => window.__accLoaded || document.querySelector('#a-recent li, #a-recent .row, #a-recent button') !== null, null, { timeout: 20000 }).catch(() => {});
+    await page.waitForTimeout(1500);
+    const s8 = await page.evaluate(() => ({ title: document.title, app: document.getElementById('a-app').hidden, hy: document.getElementById('a-hy').hidden,
+      hyo: (document.getElementById('a-hy-office').closest('section') || {}).hidden, due: localStorage.getItem('acc_menu_due') }));
+    t('事故報告書の画面が開く（ヒヤリの画面へ回さない）', s8.app === false && s8.hy === true && !/view=hiyari/.test(await page.evaluate(() => location.search)), s8);
+    t('事故報告書の一覧（acc_list）と期限の材料（表）を読みに行く', log.some((x) => x.name === 'acc_list') && log.some((x) => x.name === 'acc_reports'), log.map((x) => x.name));
+    t('現場のログインではヒヤリの確かめの欄を出さない（確かめは事務所の仕事のまま）', s8.hyo === true, s8);
+    t('現場の端末ではメニューの札の控え（acc_menu_due）を書かない', s8.due === null, s8.due);
+    t('画面のエラー 0（現場の端末で事故報告書）', errs.length === 0, errs);
+    await page.screenshot({ path: path.join(OUT, '8-field-accident.png'), fullPage: true });
     await ctx.close();
   }
 } finally {
