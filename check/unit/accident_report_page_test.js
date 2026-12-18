@@ -315,5 +315,16 @@ console.log('11. 市へ出した記録と出し遅れ（2026-12-16 本人指示�
   t('期間のまとめの紙でも市への報告の表は再発防止策の表と同じ幅', /#a-stats-print \.ap-m,#a-stats-print \.ap-city\{width:60%\}/.test(CSS));
 }
 
+console.log('\n— 現場の端末では名簿のほかの入居者マスタを読まない（2026-12-18） —');
+{
+  const fn = (JS.match(/function resRead_\(body\)\{[\s\S]*?\n\}/) || [''])[0];
+  t('resRead_ は現場の端末で getRoster のほかを止める（SUResRead.call を呼ぶ前）', /if\(isField\(\)&&!\(body&&body\.action==='getRoster'\)\) return noGas\(\);/.test(fn) && fn.indexOf("isField()&&!(body") >= 0 && fn.indexOf("isField()&&!(body") < fn.indexOf('return resRead2_(') && /function resRead2_\(body,noGas\)\{[\s\S]*?window\.SUResRead\.call\(body,noGas/.test(JS));
+  t('現場の端末の断りは「現場の端末では入居者マスタを読みません。」', /isField\(\)\?'現場の端末では入居者マスタを読みません。'/.test(fn));
+  t('現場のアカウント（事務所の端末）でも getRoster のほかを読まない（役割を聞いてから）', /return roleOf_\(\)\.then\(function\(r\)\{ if\(r==='field'\) return noGas\(\);/.test(fn) && /'現場のアカウントでは入居者マスタを読みません。'/.test(fn));
+  t('家族の候補の箱も現場の端末・現場のアカウントでは読まない', /field:function\(\)\{ return fieldSide_\(\); \}/.test(JS) && /function fieldSide_\(\)\{ return isField\(\)\|\|acctRole_==='field'; \}/.test(JS));
+  t('権限の断りの文に役割を書かない', /'この操作をする権限がありません。管理者に確かめてください。'/.test(JS) && !/事務所・管理者のアカウントでログインしているか確かめてください。'/.test(JS));
+  t('用途が現場に変わった時、書きかけがあれば読み込み直さずに知らせる', /if\(view==='app'&&isDirty_\(\)\)\{[\s\S]{0,200}?setMsg\('a-dmsg','この端末の用途が「現場」に変わりました。/.test(JS));
+}
+
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 if (fail) process.exitCode = 1;

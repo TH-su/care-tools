@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Y93MwoM0NXr8ECqFP5XhShig0UtnbITKJoJD7Pw1O1o='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-/JxHLAUeBXP3/BKDGiMfi6QTWf7Oc6ZimPETcfCJPrc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
@@ -818,7 +818,7 @@ function noDb_(e){ var c=e&&e.code; return c==='42P01'||c==='PGRST205'||c==='PGR
 function friendly_(e){
   var code=e&&e.code, m=String(e&&e.message||e||'');
   if(e&&e.accText) return e.accText;
-  if(code==='42501'||/permission denied|row-level security/i.test(m)) return 'この操作をする権限がありません。事務所・管理者のアカウントでログインしているか確かめてください。';
+  if(code==='42501'||/permission denied|row-level security/i.test(m)) return 'この操作をする権限がありません。管理者に確かめてください。';
   if(code==='23514') return '入れた文字が長すぎるか、値の形が違います。入れた値を確かめてください。';
   if(code==='22007'||code==='22008') return '日付の形が違います。日付を選び直してください。';
   if(noDb_(e)) return '共通のデータベースに事故報告書の仕組みがまだありません（データベースの更新が必要です）。管理者に知らせてください。';
@@ -831,9 +831,27 @@ function ngText_(where,d){ var c=d&&typeof d.error==='string'?d.error:''; note_(
 
 /* 入居者マスタの読み取り（SUResRead）。新しい保存先へ切り替えた後に、ログインした事務所・管理者が読む。
    Google の読み取りの道は使わない（この画面は Google の接続先を持たない）ので、Google へ回る時は断りの文にする */
+/* ログインの役割（'admin'・'office'・'field'・分からない時は ''）。強制でない確かめに相乗りし、1回だけ聞いてメモリに持つ
+   （2026-12-18 から現場のアカウントも事故報告書を開くので、入居者マスタの詳細・家族の欄を読むかを役割でも決める・反証レビュー） */
+var acctRole_='';
+function roleOf_(){
+  if(!roleOf_.p) roleOf_.p=Promise.resolve().then(function(){ return window.SUAuth&&typeof window.SUAuth.check==='function'?window.SUAuth.check():null; })
+    .then(function(st){ acctRole_=st&&st.role?String(st.role):''; return acctRole_; },function(e){ note_('ログインの役割',e); return ''; });
+  return roleOf_.p;
+}
+/* 現場の端末か現場のアカウントか（入居者マスタの詳細・家族の欄を読まない側） */
+function fieldSide_(){ return isField()||acctRole_==='field'; }
 function resRead_(body){
-  var noGas=function(){ var e=new Error('nogas'); e.accText='入居者マスタを読めませんでした。事務所・管理者のアカウントでログインしているか確かめてください（入居者マスタを新しい保存先へ切り替えた後に使えます）。'; return Promise.reject(e); };
+  /* 現場の端末・現場のアカウントは入居者マスタの詳細を読まない（CLAUDE.md §2-5・2026-12-18 から事故報告書は現場でも開く） */
+  var noGas=function(){ var e=new Error('nogas'); e.accText=isField()?'現場の端末では入居者マスタを読みません。':acctRole_==='field'?'現場のアカウントでは入居者マスタを読みません。':'入居者マスタを読めませんでした。事務所・管理者のアカウントでログインしているか確かめてください（入居者マスタを新しい保存先へ切り替えた後に使えます）。'; return Promise.reject(e); };
   if(!window.SUResRead) return noGas();
+  /* 現場の端末・現場のアカウントでは名簿（getRoster）のほかは読まない（入居者マスタの詳細・家族の欄。SUResRead.call は端末の用途で止めず、
+     現場のアカウントには一部の項目だけが返って「読めた」扱いになる＝保険者を施設の市で上書きしうるため、ここで止める） */
+  if(isField()&&!(body&&body.action==='getRoster')) return noGas();
+  if(!(body&&body.action==='getRoster')) return roleOf_().then(function(r){ if(r==='field') return noGas(); return resRead2_(body,noGas); });
+  return resRead2_(body,noGas);
+}
+function resRead2_(body,noGas){
   /* 切り替えスイッチ（su-backend.json）を、この画面を開いて最初の読み取りの前に1回だけ読む（ほかの画面を開いていない端末でも、
      スイッチの控えが無いまま Google の道と判定しないように） */
   if(!resRead_.flags) resRead_.flags=Promise.resolve().then(function(){ return typeof window.SUResRead.refreshFlags==='function'?window.SUResRead.refreshFlags():null; }).then(null,function(e){ note_('切り替えスイッチ',e); });
@@ -896,6 +914,7 @@ function boot_(){
 }
 function startApp_(){
   view='app';
+  roleOf_();
   definePrint_();
   $('a-gate').hidden=true; $('a-app').hidden=false;
   pane=C.pickPane(lsGet(LS_PANE));
@@ -1339,7 +1358,7 @@ function famcMount_(){
   window.FamContactPick.mount(box,{
     read:function(body){ return resRead_(body); },
     residentId:function(){ return draft&&cur&&String(draft.resident_id)===String(cur.id)?String(cur.id):''; },
-    field:function(){ return isField(); },
+    field:function(){ return fieldSide_(); },
     note:function(w,e){ note_(w,e); },
     pickLabel:'この方に報告した',
     onPick:function(c){ famPick_(c); }
@@ -1730,7 +1749,11 @@ document.addEventListener('keydown',function(ev){
 });
 window.addEventListener('resize',function(){ if(view==='app'&&draft){ paintPane_(); paperSoon_(); } });
 /* 別のタブで端末の用途が「現場」に変わったら、読み込み直して起動の止めに任せる（CLAUDE.md §2-5） */
-window.addEventListener('storage',function(ev){ if(ev.key===DEVICE_KEY&&isField()&&view!=='hy'&&view!=='hy-gate'){ try{ location.reload(); }catch(e){ note_('用途の切り替え',e); } } });
+/* 2026-12-18 から事故報告書は現場の端末でも開くので、書きかけがある時は読み込み直さず、読んだ入居者マスタの値だけを捨てて知らせる（家族の候補の箱は押すたびに用途を見て、遅れた答えも捨てる）
+   （iPhone では閉じる前の確かめが効かず、書きかけが黙って消えるため・反証レビュー） */
+window.addEventListener('storage',function(ev){ if(ev.key===DEVICE_KEY&&isField()&&view!=='hy'&&view!=='hy-gate'){
+  if(view==='app'&&isDirty_()){ if(master) master={missing:true,text:'現場の端末では入居者マスタを読みません。'}; setMsg('a-dmsg','この端末の用途が「現場」に変わりました。書きかけを保存してから、ページを読み込み直してください。'); return; }
+  try{ location.reload(); }catch(e){ note_('用途の切り替え',e); } } });
 window.addEventListener('beforeunload',function(ev){ if(isDirty_()||(window.AccHy&&(view==='hy')&&window.AccHy.dirty())){ ev.preventDefault(); ev.returnValue=''; } });
 
 /* ═══════════ 保存・取り消し ═══════════ */

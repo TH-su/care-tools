@@ -232,6 +232,36 @@ try {
     t('現場の端末ではメニューの札の控え（acc_menu_due）を書かない', s8.due === null, s8.due);
     t('画面のエラー 0（現場の端末で事故報告書）', errs.length === 0, errs);
     await page.screenshot({ path: path.join(OUT, '8-field-accident.png'), fullPage: true });
+    /* 入居者を選んで新しい報告を書き、保存する（入居者マスタの詳細は読まず、3 対象者は手で入れる） */
+    log.length = 0;
+    await page.click('#a-picks [data-act="pick"], [data-act="pick"]');
+    await page.waitForFunction(() => typeof draft !== 'undefined' && draft && !loading, null, { timeout: 15000 });
+    const s8b = await page.evaluate(() => ({ msg: document.getElementById('a-dmsg').textContent, missing: !!(master && master.missing) }));
+    t('現場の端末では入居者マスタを読まず、「3 対象者は手で入れて」と出す（止まらない）', s8b.missing && /現場の端末では入居者マスタを読みません。/.test(s8b.msg) && /手で入れてください/.test(s8b.msg), s8b);
+    t('入居者マスタ（res_get）・家族の連絡先を読みに行かない', !log.some((x) => /res_get|res_family|getSection/.test(x.name + ' ' + (typeof x.body === 'string' ? x.body : JSON.stringify(x.body || '')))), log.map((x) => x.name));
+    await page.evaluate(() => { draft.data.occurDate = draft.data.occurDate || '2026-12-17'; });
+    await page.click('#a-save');
+    await page.waitForFunction(() => !saving, null, { timeout: 15000 });
+    await page.waitForTimeout(800);
+    const s8c = await page.evaluate(() => ({ dirty: isDirty_(), msg: document.getElementById('a-msg').textContent + ' ' + document.getElementById('a-dmsg').textContent, id: draft && draft.id }));
+    t('現場の端末で事故報告書を保存できる（acc_save を呼び、保存した報告に番号が付く）', log.some((x) => x.name === 'acc_save') && !s8c.dirty && !!s8c.id, { s8c, log: log.map((x) => x.name) });
+    t('保存しても現場の端末にメニューの札の控え（acc_menu_due）を書かない', await page.evaluate(() => localStorage.getItem('acc_menu_due') === null));
+    t('画面のエラー 0（現場の端末で保存）', errs.length === 0, errs);
+    await ctx.close();
+  }
+
+  console.log('\n— 9. 事務所の用途の端末で、現場のアカウントが事故報告書を開いて入居者を選ぶ（反証レビュー 2026-12-18） —');
+  {
+    const log = [];
+    const { ctx, page, errs } = await open(browser, server, { role: 'field', device: 'office', url: 'accident-report.html', log });
+    await page.waitForFunction(() => typeof view !== 'undefined' && view === 'app' && !document.getElementById('a-app').hidden, null, { timeout: 20000 });
+    await page.waitForSelector('[data-act="pick"]', { timeout: 20000 });
+    log.length = 0;
+    await page.click('[data-act="pick"]');
+    await page.waitForFunction(() => typeof draft !== 'undefined' && draft && !loading, null, { timeout: 15000 });
+    const s9 = await page.evaluate(() => ({ msg: document.getElementById('a-dmsg').textContent, missing: !!(master && master.missing), field: fieldSide_() }));
+    t('現場のアカウントでは入居者マスタの詳細（res_get）を読まず、「手で入れて」と出す（保険者を施設の市で上書きしない）', s9.missing && s9.field && /現場のアカウントでは入居者マスタを読みません。/.test(s9.msg) && !log.some((x) => /res_get|res_family/.test(x.name)), { s9, log: log.map((x) => x.name) });
+    t('画面のエラー 0（事務所の端末の現場のアカウント）', errs.length === 0, errs);
     await ctx.close();
   }
 } finally {
