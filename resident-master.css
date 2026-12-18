@@ -1578,6 +1578,12 @@ body.meal-on #sc-list{max-width:none}
 .misstbl td.rc-bad{color:var(--ng); font-weight:700}
 .rctbl{margin-bottom:8px}
 .rc-note{margin:4px 0 8px; font-size:0.875rem; color:var(--g7)}
+.misstbl .rcown{width:6em; white-space:nowrap}
+.rc-mh{margin:14px 0 6px; font-weight:700}
+.misstbl.rcmon .rcn{width:auto; white-space:nowrap}
+.rcmon .rc-sub{font-size:0.75rem; font-weight:400; color:var(--g7)}
+.rcmon tr.rc-cur th,.rcmon tr.rc-cur td{background:var(--ok-l)}
+@media (max-width:700px){.rcmon{display:block; overflow-x:auto}.rcmon th{white-space:nowrap}.misstbl.rctbl .rcn,.misstbl.rctbl .rcown{width:auto}.misstbl.rctbl th[scope="row"]{min-width:6em}}
 #wisheet{display:none}
 #wisheet.wi-measure{display:block; position:fixed; left:-9999px; top:0; z-index:-1}
 .wis{width:190mm; height:276mm; display:flex; flex-direction:column; gap:.45em; background:#fff; color:#000;
