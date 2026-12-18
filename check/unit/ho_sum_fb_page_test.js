@@ -275,7 +275,8 @@ async function summarize(W, host, items) {
     btn(host, '違う所がある').click(); await tick();
     byCls(host, 'hsum-pick')[0].change('num'); await tick();
     btn(host, '送る').click(); await tick();
-    t('localStorage・sessionStorage に書かない', W.writes.length === 0, W.writes);
+    /* 2026-12-18 本人指示で、要約を出した回数などの数だけを月ごとに端末へ残す（鍵 hosum_open_stats・中身は ho_sum_open_test が確かめる）。返事はそれ以外に書かない */
+    t('localStorage に書くのは月ごとの数の鍵だけ・sessionStorage に書かない', W.writes.every(k => k === 'hosum_open_stats'), W.writes);
     t('console に出さない', W.logs.length === 0);
     const html = fs.readFileSync(path.join(ROOT, 'moushiokuri-viewer.html'), 'utf8');
     const css = (html.match(/\.hsum \.hsum-fb-btn \{[^}]*\}/) || [''])[0];
