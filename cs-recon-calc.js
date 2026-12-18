@@ -236,8 +236,10 @@
       if ((b.shogu > 0) !== (p.shogu > 0)) add(svc, 'kasan', b.shogu, p.shogu);
     });
     var ks = KINDS.filter(function (k) { return kinds[k]; });
+    /* 週間計画の加算・減算は事業所の設定を全員に付けた見込みで、方ごとの対象かどうか（個別機能訓練の計画・認知症・入浴の区分・同一建物・
+       サービスの開始日）を持たない。だから「当たる見込み」と言い切るのは介護度の違いだけにし、加算・減算・日割りは確かめる文にする（3回目の反証レビュー） */
     return { kinds: ks, items: items, unknownCodes: unknown, hard: KINDS.filter(function (k) { return hard[k]; }),
-      soft: ks.length > 0 && ks.every(function (k) { return k === 'count' || !hard[k]; }) && !!kinds.kasan };
+      soft: !kinds.level && ks.some(function (k) { return k !== 'count'; }) };
   }
 
   /* 過誤申立に当たるかの1行（仮置き）。kinds: compareOne の種類。ym: 提供月。missing: 請求に無い方。soft: 違いが確かめるだけの加算と回数だけ */
@@ -249,7 +251,8 @@
     if (missing) return '過誤申立には当たらない見込み：請求に入っていません。実績があれば月遅れで請求します（取り下げは要りません）';
     if (!ks.length) return '';
     if (ks.indexOf('level') >= 0) return '過誤申立に当たる見込み：請求の介護度が入居者マスタの認定と違います。認定を確かめ、請求が誤りなら申し立てます' + when;
-    if (soft) return '過誤申立に当たるかは週間計画では決められません：初回加算など実績で付く加算や、時間区分・サービス区分の違う日があります。提供の記録と合っていれば申し立ては要りません';
+    if (soft) return '過誤申立に当たるかは週間計画では決められません：' + ks.filter(function (k) { return k !== 'count'; }).map(function (k) { return KIND_LABEL[k]; }).join('・') +
+      'は方ごとの算定の条件（対象かどうか・区分・サービスの開始日）で変わります。提供の記録と届け出た体制で確かめ、請求が誤りの時だけ申し立てます';
     var bill = ks.filter(function (k) { return k !== 'count'; });
     if (bill.length) {
       return '過誤申立に当たる見込み：' + bill.map(function (k) { return KIND_LABEL[k]; }).join('・') +
@@ -270,6 +273,7 @@
         if (!isObj(p) || !isYm(p.ym)) return;
         var q = people[k] || (people[k] = { ym: p.ym, insurer: p.insurer || '', insuredNo: p.insuredNo, level: '', svcs: {} });
         if (p.level && !q.level) q.level = p.level;
+        else if (p.level && q.level && p.level !== q.level) q.levelClash = 1;   /* ファイルごとに介護度が違う */
         Object.keys(isObj(p.svcs) ? p.svcs : {}).forEach(function (s) {
           var a = p.svcs[s]; if (!isObj(a)) return;
           /* 同じ方・同じ月・同じサービスが別のファイルにもある（同じファイルを2回選んだ・出し直し）時は、先のファイルだけを使う */
@@ -320,6 +324,7 @@
       else byIns[n] = { p: p, used: false };
     });
     /* その月の請求が2名以下なら、月遅れ・出し直しの分とみなして請求に無い方を出さない（月遅れのファイルだけを選んだ時に全員を並べないため・仮置き） */
+    var bySvc = {};
     var few = Object.keys(byIns).length + Object.keys(clash).length < 3;
     /* 週間計画の側: 同じ被保険者番号の方が2人以上いれば、全員照らさない（取り違えないため） */
     var list = (Array.isArray(q.residents) ? q.residents : []).filter(function (r) { return isObj(r) && r.id != null; });
@@ -353,7 +358,9 @@
         return;
       }
       b.used = true;
+      if (b.p.levelClash) { cannot++; return; }   /* ファイルごとに請求の介護度が違う＝どれと比べるか決められない */
       compared++;
+      KEYS_SVC.forEach(function (s) { if (only[s] && isObj(exp.svcs[s]) && exp.svcs[s].baseCount > 0) bySvc[s] = (bySvc[s] || 0) + 1; });
       var c = compareOne(b.p, exp, only, { partial: inMonth(r.admissionDate, first, last, true) || inMonth(r.dischargeDate, first, last, false) });
       unknown += c.unknownCodes;
       if (!c.kinds.length) { same++; return; }
@@ -362,22 +369,20 @@
     });
     var nomatch = 0;
     Object.keys(byIns).forEach(function (k) { if (!byIns[k].used) nomatch++; });
-    /* 同じ種類の違い（加算・減算）が比べた方の6割以上（3名以上）に出た時は、一人ずつの誤りより事業所情報・報酬マスタの設定か符号の表の違いの見込みが高い。
-       その種類だけの方は、申し立ての1行を「設定を確かめる」に替える（仮置き） */
-    var systemic = ['kasan', 'gensan'].filter(function (k) {
-      var n = out.filter(function (p) { return Array.isArray(p.hard) && p.hard.indexOf(k) >= 0; }).length;
-      return n >= 3 && n >= compared * 0.6;
+    /* 同じサービスの同じ種類の違い（加算・減算・日割り）が、そのサービスを比べた方の6割以上（3名以上）に出た時は、
+       一人ずつの誤りより事業所情報・報酬マスタの設定の違いの見込みが高いので窓で知らせる。一人ずつの1行は替えない（本当の誤りを隠さない・仮置き） */
+    var systemic = [];
+    ['kasan', 'gensan', 'hiwari'].forEach(function (k) {
+      KEYS_SVC.forEach(function (sv) {
+        var n = out.filter(function (p) { return (p.items || []).some(function (it) { return it.kind === k && it.svc === sv; }); }).length;
+        if (n >= 3 && n >= (bySvc[sv] || 0) * 0.6 && systemic.indexOf(k) < 0) systemic.push(k);
+      });
     });
-    out.forEach(function (p) {
-      var h = Array.isArray(p.hard) ? p.hard : [];
-      if (systemic.length && h.length && h.every(function (k) { return systemic.indexOf(k) >= 0; })) p.kago = SYSTEMIC_LINE;
-      delete p.hard;
-    });
+    out.forEach(function (p) { delete p.hard; });
     return { ok: true, ym: ym, people: out, counts: counts, compared: compared, same: same, nomatch: nomatch, cannot: cannot, noIns: noIns,
       unknownCodes: unknown, asOf: last, systemic: systemic, svcs: KEYS_SVC.filter(function (s) { return only[s]; }) };
   }
   var KEYS_SVC = ['visit', 'day', 'sogo'];
-  var SYSTEMIC_LINE = '過誤申立の前に設定を確かめてください：多くの方に同じ違いが出ています。事業所情報・報酬マスタの加算・減算の設定か、請求の符号の読み方の違いの見込みです';
   /* 月の途中の入居（2日〜末日）・退去（1日〜末日の前日）か */
   function inMonth(d, first, last, isIn) { return typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && (isIn ? (d > first && d <= last) : (d >= first && d < last)); }
   function normIns(v) { var s = String(v == null ? '' : v).replace(/[\s\u3000-]/g, '').replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }); return /^[0-9A-Za-z]{1,10}$/.test(s) ? s : ''; }

@@ -182,7 +182,7 @@ ok('4-18 被保険者番号の全角・空白を直して照らす', C.normIns('
   ok('9-3 入浴を1回断っただけは違いにしない', g3.people.length === 0 && g3.same === 1);
   /* 9-3b 個別機能訓練加算が丸ごと無い: 加算（当たる見込み） */
   const g3b = one([basic(ym, '2000000002', '23'), line(ym, '2000000002', '15', '2248', 502, 9, 4518), line(ym, '2000000002', '15', '5301', 40, 5, 200), line(ym, '2000000002', '15', '5611', -94, 9, -846), line(ym, '2000000002', '15', '6184', 200, 1, 200)], r2, a2);
-  ok('9-3b 加算が丸ごと抜けたら加算・当たる見込み', g3b.people[0] && g3b.people[0].kinds.join() === 'kasan' && /^過誤申立に当たる見込み/.test(g3b.people[0].kago));
+  ok('9-3b 加算が丸ごと抜けたら加算・確かめる文（方ごとの対象かどうかは週間計画に無い）', g3b.people[0] && g3b.people[0].kinds.join() === 'kasan' && /^過誤申立に当たるかは週間計画では決められません/.test(g3b.people[0].kago));
   /* 9-4 同じ CSV に通所があるのに、この方の通所は0回: 回数だけ */
   const r4 = R('x04', [vEv('m', 0), dEv('w', 2)]);
   const a4 = ans('要介護2', { m: vA(371), w: dA(false) });
@@ -251,8 +251,8 @@ ok('4-18 被保険者番号の全角・空白を直して照らす', C.normIns('
   const base = (n, u) => [basic(ym, '3000000001', '23'), line(ym, '3000000001', '15', '2248', u || 502, n, (u || 502) * n)];
   const kas = (n, bath) => [line(ym, '3000000001', '15', '5010', 45, n, 45 * n), line(ym, '3000000001', '15', '5020', 60, n, 60 * n), line(ym, '3000000001', '15', '5051', 56, n, 56 * n)]
     .concat(bath ? [line(ym, '3000000001', '15', '5301', 40, bath, 40 * bath)] : []).concat([line(ym, '3000000001', '15', '5611', -94, n, -94 * n), line(ym, '3000000001', '15', '6184', 200, 1, 200)]);
-  ok('10-1 加算が4つある方の入浴介助加算の付け忘れ（回数は同じ）＝加算', (g => g.people[0] && g.people[0].kinds.join() === 'kasan' && /^過誤申立に当たる見込み/.test(g.people[0].kago))(one(base(4).concat(kas(4, 0)), r1, a1)));
-  ok('10-2 1回休んだ月の入浴介助加算の付け忘れ＝回数と加算', (g => g.people[0] && g.people[0].kinds.join() === 'count,kasan' && /^過誤申立に当たる見込み/.test(g.people[0].kago))(one(base(3).concat(kas(3, 0)), r1, a1)));
+  ok('10-1 加算が4つある方の入浴介助加算の付け忘れ（回数は同じ）＝加算', (g => g.people[0] && g.people[0].kinds.join() === 'kasan' && /^過誤申立に当たるかは週間計画では決められません/.test(g.people[0].kago))(one(base(4).concat(kas(4, 0)), r1, a1)));
+  ok('10-2 1回休んだ月の入浴介助加算の付け忘れ＝回数と加算', (g => g.people[0] && g.people[0].kinds.join() === 'count,kasan' && /^過誤申立に当たるかは週間計画では決められません/.test(g.people[0].kago))(one(base(3).concat(kas(3, 0)), r1, a1)));
   ok('10-3 入浴を3回断った月は違いにしない', one(base(4).concat(kas(4, 1)), r1, a1).same === 1);
   ok('10-4 1日だけ早退して時間区分が下がった＝確かめる文', (g => g.people[0] && /週間計画では決められません/.test(g.people[0].kago))(one([basic(ym, '3000000001', '23'), line(ym, '3000000001', '15', '2248', 502, 3, 1506), line(ym, '3000000001', '15', '2247', 479, 1, 479)].concat(kas(4, 4)), r1, a1)));
   ok('10-5 表に無い 6xxx（体制強化など）は加算として読み、予定に無ければ確かめる文（処遇改善の付け忘れでもある）', (g => g.people[0] && g.people[0].kinds.join() === 'kasan' && !g.people[0].missing)(one(base(4).concat(kas(4, 4)).map(x => x.replace('"6184"', '"6110"')), r1, a1)));
@@ -294,16 +294,31 @@ ok('4-18 被保険者番号の全角・空白を直して照らす', C.normIns('
     rows.push(basic(ym, ins, '23'), line(ym, ins, '15', '2248', 502, 4, 2008));
   }
   const g = C.reconcile({ ym: '2026-11', bill: C.parseCsv([head()].concat(rows).join('\n')), residents: rs, answers: an });
-  ok('11-1 全員に同じ加算の違い＝設定を確かめる', g.systemic.join() === 'kasan' && g.people.length === 4 && g.people.every(p => /^過誤申立の前に設定を確かめてください/.test(p.kago)));
+  ok('11-1 全員に同じ加算の違い＝窓で設定の違いを知らせ、一人ずつの1行は替えない', g.systemic.join() === 'kasan' && g.people.length === 4 && g.people.every(p => /^過誤申立に当たるかは週間計画では決められません/.test(p.kago)));
   ok('11-2 答えに hard を残さない', g.people.every(p => !('hard' in p)));
   ok('11-3 1名だけの違いは設定の文にしない', (C.reconcile({ ym: '2026-11', bill: bill, residents: residents, answers: answers }).systemic || []).length === 0);
+}
+
+
+/* ── 12. 3回目の反証レビュー（2026-12-19）の場面 ── */
+{
+  const lvA = [head(), basic(ym, '5000000001', '22'), line(ym, '5000000001', '11', '0211', 470, 5, 2350)].join('\n');
+  const lvB = [head(), basic(ym, '5000000001', '23'), line(ym, '5000000001', '15', '2248', 502, 4, 2008)].join('\n');
+  const mb = C.mergeBills([C.parseCsv(lvA), C.parseCsv(lvB)]);
+  const r = { id: 'q01', name: '見本 q01', insuredNo: '5000000001', events: [{ id: 'm', serviceType: 'visit', category: '身体２', dayOfWeek: 0 }, { id: 'w', serviceType: 'daycare', dayOfWeek: 2 }] };
+  const a = ans('要介護2', { m: { units: 470, breakdown: [{ label: '身体２', units: 470 }] }, w: { units: 502, breakdown: [{ label: '通所介護', units: 502 }] } });
+  const g = C.reconcile({ ym: '2026-11', bill: mb, residents: [r], answers: { q01: a } });
+  ok('12-1 ファイルごとに請求の介護度が違う方は比べられない（選ぶ順で答えを変えない）', g.people.length === 0 && g.cannot === 1);
+  const g2 = C.reconcile({ ym: '2026-11', bill: C.mergeBills([C.parseCsv(lvB), C.parseCsv(lvA)]), residents: [r], answers: { q01: a } });
+  ok('12-2 逆の順で選んでも同じ', g2.people.length === 0 && g2.cannot === 1);
+  ok('12-3 介護度の違いだけは当たる見込み', /^過誤申立に当たる見込み/.test(C.kagoLine(['level', 'kasan'], '2026-11', false, false)));
 }
 
 /* 過誤申立の1行 */
 ok('5-1 回数だけは当たらない見込み', /^過誤申立には当たらない見込み：回数/.test(by.B.kago));
 ok('5-2 介護度は当たる見込み・12月請求', /^過誤申立に当たる見込み：請求の介護度/.test(by.C.kago) && by.C.kago.indexOf('12月請求') >= 0);
-ok('5-3 減算は当たる見込み', /^過誤申立に当たる見込み：/.test(by.D.kago));
-ok('5-4 日割りは当たる見込み', /^過誤申立に当たる見込み：日割り/.test(by.E.kago));
+ok('5-3 減算は確かめる文', /^過誤申立に当たるかは週間計画では決められません：減算/.test(by.D.kago));
+ok('5-4 日割りは確かめる文', /^過誤申立に当たるかは週間計画では決められません：日割り/.test(by.E.kago));
 ok('5-5 請求に無いのは月遅れ（取り下げは要らない）', /月遅れ/.test(by.F.kago));
 ok('5-6 違いが無ければ空', C.kagoLine([], '2026-11', false) === '');
 ok('5-7 12月の提供は翌年1月請求', C.kagoLine(['kasan'], '2026-12', false).indexOf('1月請求') >= 0);
