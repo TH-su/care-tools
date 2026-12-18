@@ -317,7 +317,7 @@ console.log('11. 市へ出した記録と出し遅れ（2026-12-16 本人指示�
     && /if\(a==='today-sent'\)\{ if\(!draft\) return; draft\.data\.sentOn=today_\(\); changed_\(\); return; \}/.test(JS));
   t('期限の材料は出した日（sentOn）を読み、方法・受付の控えは読まない', /sentOn:data->sentOn/.test(JS) && !/data->sentHow|data->sentNote/.test(JS));
   t('期間のまとめに施設情報の期限を渡す・メニューの控えに期限を渡す', /function statsOpts_\(\)\{ return \{[^}]*dl:dlInfo/.test(JS) && /C\.menuDue\(dlInfo\?watch:\[\],today_\(\),chains,dlInfo,\{cap:chainCapped\?ACC_CAP:0\}\)/.test(JS));
-  t('期間のまとめの紙でも市への報告の表は再発防止策の表と同じ幅', /#a-stats-print \.ap-m,#a-stats-print \.ap-city\{width:60%\}/.test(CSS));
+  t('期間のまとめの紙でも市への報告の表は再発防止策の表と同じ幅', /#a-stats-print \.ap-m,#a-stats-print \.ap-city(,#a-stats-print \.ap-eff)?\{width:60%\}/.test(CSS));  /* 策の効き目の表も同じ幅にそろえた（2026-12-18） */
 }
 
 console.log('\n— 現場の端末では名簿のほかの入居者マスタを読まない（2026-12-18） —');

@@ -121,7 +121,7 @@
   /* officeNames: 保存した時の事業所の正式名（施設・訪問・通所の順・無い事業所は空）。施設情報が後で変わっても過去の紙が変わらない */
   /* sent: 「この報告を市へ出した」の印（真偽・既定は false・紙には出さない・期限の見張りの「出した」の判定にだけ使う・2026-12-06 仮置き） */
   /* measures: 最終報告で決めた再発防止策の実施の記録（2026-12-07・本人指示・仮置き）。様式の欄ではない（紙・別紙・控えの取り込み・未記入の数に出さない）。
-     1つの策＝{ text: 策（200字まで）, owner: 担当（40字まで）, due: 期限, doneOn: 実施した日, reviewedOn: 見直した日, review: 見直しの結果（200字まで） }
+     1つの策＝{ text: 策（200字まで）, owner: 担当（40字まで）, due: 期限, doneOn: 実施した日, reviewedOn: 見直した日, review: 見直しの結果（200字まで）, effOn: 効き目を委員会で見直した日（2026-12-18） }
      （日付は 'YYYY-MM-DD' か空）。20まで。見直しの日（実施した日の1か月後）は持たずに数える（reviewDueOf） */
   /* 市へ出した記録（2026-12-16・本人指示・方法の選択肢・字数は仮置き）: 印 sent が付いた報告ごとに、出した日（sentOn）・方法（sentHow）・
      受付の控え（sentNote＝受付番号や受けた担当の名前・60字まで）。様式の欄ではないので、紙・別紙・控えの取り込み・未記入の数には出さない。
@@ -132,7 +132,7 @@
   function sentHowLabel(id) { var l = ''; SENT_HOW.forEach(function (o) { if (o.id === id) l = o.label; }); return l; }
   var KEYS = TEXT.map(function (t) { return t[0]; }).concat(LIST_KEYS, SINGLE_KEYS, ['officeNames', 'sent', 'sentOn', 'sentHow', 'sentNote', 'measures']);
   var DATA_MAX = 60000;
-  var M_MAX = 20, M_TEXT = { text: 200, owner: 40, review: 200 }, M_DATES = ['due', 'doneOn', 'reviewedOn'], M_KEYS = ['text', 'owner', 'due', 'doneOn', 'reviewedOn', 'review'];
+  var M_MAX = 20, M_TEXT = { text: 200, owner: 40, review: 200 }, M_DATES = ['due', 'doneOn', 'reviewedOn', 'effOn'], M_KEYS = ['text', 'owner', 'due', 'doneOn', 'reviewedOn', 'review', 'effOn'];
 
   function optIds(group) { return OPTS[group].opts.map(function (o) { return o.id; }); }
   function optOf(group, id) { var o = null; OPTS[group].opts.forEach(function (x) { if (x.id === id) o = x; }); return o; }
@@ -308,7 +308,7 @@
     return d;
   }
   /* 策の並びを今の形にそろえる（前後の空白は削らない＝打っている途中の文と比べて「変更あり」にしない・全部の欄が空の策は持たない・20まで） */
-  function blankMeasure() { return { text: '', owner: '', due: '', doneOn: '', reviewedOn: '', review: '' }; }
+  function blankMeasure() { return { text: '', owner: '', due: '', doneOn: '', reviewedOn: '', review: '', effOn: '' }; }
   function normMeasure(m) {
     var o = blankMeasure();
     if (!m || typeof m !== 'object' || Array.isArray(m)) return o;
@@ -494,7 +494,7 @@
       if (!m || typeof m !== 'object') return;
       var no = '再発防止策の' + (i + 1) + 'つ目';
       Object.keys(M_TEXT).forEach(function (k) { if (str(m[k]).length > M_TEXT[k]) e.push(no + 'の' + ({ text: '策', owner: '担当', review: '見直しの結果' })[k] + 'は ' + M_TEXT[k] + ' 字までです。'); });
-      M_DATES.forEach(function (k) { if (trim(m[k]) && !isIso(m[k])) e.push(no + 'の' + ({ due: '期限', doneOn: '実施した日', reviewedOn: '見直した日' })[k] + 'の形が違います。日付を選び直してください。'); });
+      M_DATES.forEach(function (k) { if (trim(m[k]) && !isIso(m[k])) e.push(no + 'の' + ({ due: '期限', doneOn: '実施した日', reviewedOn: '見直した日', effOn: '委員会で見直した日' })[k] + 'の形が違います。日付を選び直してください。'); });
       var x = normMeasure(m);
       if (measureEmpty(x)) return;
       if (trim(x.text) === '') e.push(no + 'に、策の中身を書いてください（要らなければ「この策を消す」を押してください）。');
@@ -503,6 +503,10 @@
       /* まだ来ていない日を実施した日・見直した日に入れると、見張りと札から黙って外れる（反証レビュー 2026-12-07） */
       if (td && isIso(x.doneOn) && x.doneOn > td) e.push(no + 'の実施した日が、今日より後です。実施した後に入れてください。');
       if (td && isIso(x.reviewedOn) && x.reviewedOn > td) e.push(no + 'の見直した日が、今日より後です。見直した後に入れてください。');
+      /* 効き目を委員会で見直した日（1か月後の見直しの欄とは別に持つ・反証レビュー 2026-12-18） */
+      if (isIso(x.effOn) && !isIso(x.doneOn)) e.push(no + 'は、実施した日を入れてから委員会で見直した日を入れてください。');
+      if (isIso(x.effOn) && isIso(x.doneOn) && x.effOn < x.doneOn) e.push(no + 'の委員会で見直した日が、実施した日より前です。');
+      if (td && isIso(x.effOn) && x.effOn > td) e.push(no + 'の委員会で見直した日が、今日より後です。見直した後に入れてください。');
     });
     if (JSON.stringify(normData(d)).length > DATA_MAX) e.push('書いた量が多すぎて保存できません。長い欄を短くしてください。');
     return e;
@@ -1238,10 +1242,15 @@
         var start = m.doneOn, from = addMonthsDay(start, -EFFECT_MONTHS), judgeOn = addMonthsDay(start, EFFECT_MONTHS);
         var o = { rootId: c.rootId, latestId: c.latest ? str(c.latest.id) : c.rootId, resident_id: c.resident_id, resident_name: c.resident_name,
           idx: i, text: m.text, owner: m.owner, kinds: my.slice(), start: start, from: from, judgeOn: judgeOn, before: null, after: null, state: '', review: false };
-        if (!c.resident_id || !my.length || !from || !judgeOn) { o.state = 'na'; out.push(o); return; }
+        /* まだ3か月たっていない策は、数えられるかより先に「まだ」にする（期間のまとめの数えられない策に入れない・反証レビュー 2026-12-18） */
+        if (!from || !judgeOn) { o.state = 'na'; out.push(o); return; }
         if (today < judgeOn) { o.state = 'wait'; out.push(o); return; }
+        if (!c.resident_id || !my.length) { o.state = 'na'; out.push(o); return; }
         if (cap && (!oldest || oldest >= from)) { o.state = 'unread'; out.push(o); return; }
-        var before = 1, after = 0;
+        /* 策を決めた事故は、始めた日より前なら前の3か月に（日付が前の3か月の外でも）、始めた日以後で判定の日より前なら後の3か月に数える
+           （前から続けている策を新しい事故の最終報告に書いた時、効かなかった策を「減った」にしない・反証レビュー 2026-12-18） */
+        var oc = c.occurred_on, before = 0, after = 0;
+        if (!isIso(oc) || oc < start) before = 1; else if (oc < judgeOn) after = 1;
         cs.forEach(function (p) {
           if (p === c || p.rootId === c.rootId || p.resident_id !== c.resident_id || !isIso(p.occurred_on)) return;
           var pk = sameKinds(p.latest && p.latest.kind);
@@ -1251,7 +1260,7 @@
         });
         o.before = before; o.after = after;
         o.state = after < before ? 'down' : (after === before ? 'same' : 'up');
-        var rv = m.reviewedOn;
+        var rv = m.effOn;
         o.review = o.state !== 'down' && !(isIso(rv) && rv >= judgeOn && rv <= today);
         out.push(o);
       });

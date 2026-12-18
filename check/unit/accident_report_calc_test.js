@@ -596,7 +596,7 @@ say('15. 再発防止策の実施の記録・同じ種類の再発・策の実�
   t('measures は KEYS にあり、既定は空の並び', C.KEYS.indexOf('measures') >= 0 && Array.isArray(C.blankData().measures) && C.blankData().measures.length === 0);
   const nm = C.normData({ measures: [{ text: ' 手すりを付ける ', owner: '架空 担当', due: '2026-12-01', doneOn: 'x', extra: 1 }, { text: '' }, 'abc', null, { review: 'a'.repeat(300) }] }).measures;
   t('normData: 空の策・形の違う策は持たない・前後の空白は削らない・知らない項目は捨てる・日付でない値は空・字数を切る',
-    nm.length === 2 && nm[0].text === ' 手すりを付ける ' && nm[0].doneOn === '' && nm[0].extra === undefined && nm[1].review.length === 200 && Object.keys(nm[0]).sort().join() === 'doneOn,due,owner,review,reviewedOn,text', nm);
+    nm.length === 2 && nm[0].text === ' 手すりを付ける ' && nm[0].doneOn === '' && nm[0].extra === undefined && nm[1].review.length === 200 && Object.keys(nm[0]).sort().join() === 'doneOn,due,effOn,owner,review,reviewedOn,text', nm);
   t('normData: 20 まで', C.normData({ measures: Array.from({ length: 25 }, (_, i) => ({ text: 's' + i })) }).measures.length === C.M_MAX && C.M_MAX === 20);
   t('normData: 並びでなければ空', C.normData({ measures: 'x' }).measures.length === 0 && C.normData({ measures: { text: 'a' } }).measures.length === 0);
   const rep0 = C.blankReport({ id: 'R1', name: '架空' }, TD);
@@ -618,6 +618,11 @@ say('15. 再発防止策の実施の記録・同じ種類の再発・策の実�
   t('確かめ: 今日より後の実施した日・見直した日は止める（今日ちょうどは通す・今日を渡さない時は見ない）', chkT([{ text: 'a', doneOn: '2026-12-08' }]).some((x) => /実施した日が、今日より後/.test(x))
     && chkT([{ text: 'a', doneOn: '2026-11-01', reviewedOn: '2027-12-01' }]).some((x) => /見直した日が、今日より後/.test(x))
     && chkT([{ text: 'a', doneOn: TD, reviewedOn: TD }]).length === 0 && chk([{ text: 'a', doneOn: '2026-12-08' }]).length === 0);
+  t('確かめ: 委員会で見直した日（実施の前・実施より前・今日より後・形）', chkT([{ text: 'a', effOn: '2026-12-01' }]).some((x) => /実施した日を入れてから委員会で見直した日/.test(x))
+    && chkT([{ text: 'a', doneOn: '2026-12-05', effOn: '2026-12-01' }]).some((x) => /委員会で見直した日が、実施した日より前/.test(x))
+    && chkT([{ text: 'a', doneOn: '2026-11-01', effOn: '2027-12-01' }]).some((x) => /委員会で見直した日が、今日より後/.test(x))
+    && chkT([{ text: 'a', doneOn: '2026-11-01', effOn: '2026/12/01' }]).some((x) => /委員会で見直した日の形/.test(x))
+    && chkT([{ text: 'a', doneOn: '2026-11-01', effOn: TD }]).length === 0);
   t('確かめ: 最終報告でない区分では、見えない策の誤りで止めない', chkT([{ owner: 'a' }], 'nth').length === 0 && chkT([{ owner: 'a' }], 'first').length === 0 && chkT([{ owner: 'a' }], 'final').length === 1);
   t('状態: 今日より後の見直した日は見直していない扱い（見直しの時期から黙って外さない）', C.measureState({ text: 'a', doneOn: '2026-11-01', reviewedOn: '2027-12-01' }, TD).state === 'review');
   /* 見直しの日と状態 */
@@ -1030,7 +1035,7 @@ group('20. 再発防止策の効き目');
   const TD = '2026-12-18';
   const R = (id, o) => Object.assign({ id, resident_id: 'RA', resident_name: '架空乃 一郎', occurred_on: '2026-06-10', report_kind: 'first', report_no: null, submit_date: null, prev_id: null,
     updated_at: '2026-06-10T00:00:00Z', cancelled_at: null, kind: ['fall'], place: ['room1'] }, o);
-  const M = (o) => Object.assign({ text: '架空の策', owner: '架空担当', due: '2026-07-01', doneOn: '', reviewedOn: '', review: '' }, o);
+  const M = (o) => Object.assign({ text: '架空の策', owner: '架空担当', due: '2026-07-01', doneOn: '', reviewedOn: '', review: '', effOn: '' }, o);
   t('日付の月ずらし: 同じ日・無い日は月末・年をまたぐ', C.addMonthsDay('2026-01-31', 1) === '2026-02-28' && C.addMonthsDay('2024-11-30', 3) === '2025-02-28'
     && C.addMonthsDay('2026-05-31', -3) === '2026-02-28' && C.addMonthsDay('2026-07-01', 3) === '2026-10-01' && C.addMonthsDay('x', 3) === '');
   const rows = [
@@ -1047,8 +1052,8 @@ group('20. 再発防止策の効き目');
     R('b1', { resident_id: 'RB', resident_name: '架空乃 二郎', occurred_on: '2026-07-05', report_kind: 'final', measures: [M({ doneOn: '2026-07-10' }), M({ text: '実施していない策', doneOn: '' })] }),
     /* C: 11/1 に始めた → まだ */
     R('c1', { resident_id: 'RC', resident_name: '架空乃 三郎', occurred_on: '2026-10-20', report_kind: 'final', measures: [M({ doneOn: '2026-11-01' })] }),
-    /* D: 6/15 に始めた・7/1 にもう1件 → 1 対 1 で変わらない。判定の日 9/15 の後に見直した日 10/1 → 見直さなくてよい */
-    R('d1', { resident_id: 'RD', resident_name: '架空乃 四郎', occurred_on: '2026-06-01', report_kind: 'final', measures: [M({ doneOn: '2026-06-15', reviewedOn: '2026-10-01' })] }),
+    /* D: 6/15 に始めた・7/1 にもう1件 → 1 対 1 で変わらない。判定の日 9/15 の後に委員会で見直した日 10/1 → 見直さなくてよい */
+    R('d1', { resident_id: 'RD', resident_name: '架空乃 四郎', occurred_on: '2026-06-01', report_kind: 'final', measures: [M({ doneOn: '2026-06-15', effOn: '2026-10-01' })] }),
     R('d2', { resident_id: 'RD', resident_name: '架空乃 四郎', occurred_on: '2026-07-01' }),
     /* E: 決めた事故の種別がその他だけ → 数えられない */
     R('e1', { resident_id: 'RE', resident_name: '架空乃 五郎', occurred_on: '2026-06-01', kind: ['other'], report_kind: 'final', measures: [M({ doneOn: '2026-06-02' })] }),
@@ -1065,7 +1070,22 @@ group('20. 再発防止策の効き目');
     A && A.before === 2 && A.after === 2 && A.state === 'same' && A.review === true && A.start === '2026-07-01' && A.from === '2026-04-01' && A.judgeOn === '2026-10-01', A);
   t('B: 後0件 → 減った・見直さない／実施していない策は数えない', B.length === 1 && B[0].state === 'down' && B[0].before === 1 && B[0].after === 0 && B[0].review === false, B);
   t('C: 3か月たっていない策は「まだ」で比べない', Cc && Cc.state === 'wait' && Cc.before === null && Cc.review === false, Cc);
-  t('D: 判定の日の後に見直した日がある策は見直す一覧に入れない', D && D.state === 'same' && D.review === false, D);
+  t('D: 判定の日の後に委員会で見直した日がある策は見直す一覧に入れない', D && D.state === 'same' && D.review === false, D);
+  {
+    /* 反証レビュー 2026-12-18 の指摘2: 1か月後の見直しの「見直した日」が判定の日の後でも、委員会で見直した日が無ければ消えない */
+    const g = C.measureEffect(C.chainsOf([R('g1', { resident_id: 'RG', occurred_on: '2026-06-01', report_kind: 'final', measures: [M({ doneOn: '2026-06-15', reviewedOn: '2026-10-01' })] }),
+      R('g2', { resident_id: 'RG', occurred_on: '2026-07-01' })], TD), TD)[0];
+    t('1か月後の見直しの日だけでは見直す策から消えない（委員会で見直した日だけで消す）', g && g.state === 'same' && g.review === true, g);
+    /* 指摘1: 前から続けている策（実施した日が決めた事故の発生日より前）は、決めた事故を後の3か月に数える */
+    const h = C.measureEffect(C.chainsOf([R('h0', { resident_id: 'RH', occurred_on: '2026-06-01' }),
+      R('h1', { resident_id: 'RH', occurred_on: '2026-08-01', report_kind: 'final', measures: [M({ doneOn: '2026-07-01' })] })], TD), TD)[0];
+    t('実施した日より後に起きた決めた事故は後の3か月に数える（効かなかった策を減ったにしない）', h && h.before === 1 && h.after === 1 && h.state === 'same' && h.review === true, h);
+    const h2 = C.measureEffect(C.chainsOf([R('h3', { resident_id: 'RH', occurred_on: '2026-11-01', report_kind: 'final', measures: [M({ doneOn: '2026-07-01' })] })], TD), TD)[0];
+    t('判定の日より後に起きた決めた事故はどちらにも数えない', h2 && h2.before === 0 && h2.after === 0 && h2.state === 'same', h2);
+    /* 指摘3: 3か月たっていない策は、番号が無くても「まだ」（期間のまとめの数えられない策に入れない） */
+    const w = C.measureEffect(C.chainsOf([R('w1', { resident_id: '', occurred_on: '2026-12-01', report_kind: 'final', measures: [M({ doneOn: '2026-12-10' })] })], TD), TD)[0];
+    t('3か月たっていない策は番号が無くても「まだ」', w && w.state === 'wait', w);
+  }
   t('E: 決めた事故の種別がその他だけの策は数えられない', E && E.state === 'na' && E.review === false, E);
   t('F: 後が前より多い → 増えた・判定の日より前の見直しでは消えない', F && F.state === 'up' && F.before === 1 && F.after === 2 && F.review === true, F);
   t('並び: 判定の日の新しい順', ef.map((x) => x.judgeOn).join() === ef.map((x) => x.judgeOn).slice().sort().reverse().join());
