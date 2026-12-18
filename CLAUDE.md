@@ -52,6 +52,7 @@ GitHub Pages で公開している **公開リポジトリ** です。読み手�
    用途が「現場」へ変わった瞬間は**ページを読み込み直して起動時のガードに任せる**。
    遅れて届いた応答は「出した時の世代（devGen 等）と違えば捨てる」。
    同じ穴を1か所ずつ塞ぐのではなく、世代で一括して捨てる（過去に4回同じ穴が開いた）。
+   例外: 事故報告書は現場の端末でも事務所と同じに一覧・期限・集計を読み書きする（本人指示 2026-12-18「事務所と同じに全部」・端末の控え acc_menu_due は現場の端末では書かない・入居者マスタの詳細と家族の連絡先は今までどおり現場の端末では読まない）。
 6. **共通部品は「読み込むだけで効く・読み込めなくても動く・例外を外に出さない」。**
    `su-errors.js`・`su-perf.js`・`su-cfg-hint.js`・`su-net.js`・`su-*-shadow.js` はアプリの動き・保存・通信に一切触れない。
    `su-errors.js` は各画面の `<script>` より前に置く。
@@ -82,7 +83,7 @@ GitHub Pages で公開している **公開リポジトリ** です。読み手�
 | 採用管理 | `ats.html`（応募から入職までの記録・事務所PCで管理者＋2段階認証だけ。試験は `check/unit/ats_page_test.js`）・`ats-calc.js`（取り込み・段階の判定・職員マスタへ送る項目・登録できたかの判定・集計・メールから読んだ応募の知らせのまとめの純関数。試験は `check/unit/ats_calc_test.js`） |
 | 設備・修繕の記録 | `equip-log.html` + `equip-calc.js`（設備・備品と対応の記録・事務所PCで事務所・管理者だけ・記録と添付は共通 DB だけ）。部品と試験の一覧と決まりは `.claude/rules/equip-log.md` |
 | 受診連絡 | `hospital-visit.html` + `hospital-visit-calc.js`・`hv-med-*.js`・`rm-hvmed.js`（受診の手紙と結果・事務所PCで事務所・管理者だけ・入居者の名簿と医療の欄は端末に残さない・外部の AI へ送らない・保存先は共通 DB（統合 0137・0158）だけ）。部品と試験の一覧は `.claude/rules/hospital-visit.md` |
-| 事故報告書 | `accident-report.html` + `accident-report-calc.js`（行政へ出す事故報告書・事務所PCで事務所・管理者だけ・保存先は共通 DB（統合 0141）だけ・外部の AI へ送らない）・`accident-hy.js`（同じ画面のヒヤリハット・現場の端末からも書け、現場は自分が書いた分だけを見て事故報告書は読まない・保存先は共通 DB（統合 0187）だけ・本人指示 2026-12-08）。部品と試験の一覧は `.claude/rules/accident-report.md` |
+| 事故報告書 | `accident-report.html` + `accident-report-calc.js`（行政へ出す事故報告書・事務所PCでも現場の端末でも、事務所・管理者・現場のどのアカウントでも読み書きできる（本人指示 2026-12-18「事務所と同じに全部」・共通 DB 統合 0231）・保存先は共通 DB（統合 0141）だけ・外部の AI へ送らない）・`accident-hy.js`（同じ画面のヒヤリハット・現場の端末からも書け、ヒヤリの一覧は自分が書いた分だけ・確かめは事務所・管理者だけ・保存先は共通 DB（統合 0187）だけ・本人指示 2026-12-08）。部品と試験の一覧は `.claude/rules/accident-report.md` |
 | 薬の見守り | `med-watch-table.js`（見る点の表だけ・版）・`med-watch-calc.js`（振り分けと文・薬剤師の確かめの純関数・表を先に読む）・`su-medwatch-band.js`（メニューの現場の端末の「見守り」の帯・姓だけ）・`su-medwatch-badge.js`（入居者マスタのタイルの「気になる」の札）・`su-medwatch-sweep.js`（事務所の画面が見る点を付ける）・`rm-medwatch.js`（入居者マスタの「👀 薬の見守り」の窓）と受診連絡の「見る点の表」の節。保存先は共通 DB（統合 0222）だけ・外部の AI へは送らない。部品と試験の一覧と決まりは `.claude/rules/med-watch.md` |
 | 勤怠管理 | `kintai-clock.html`（打刻）・`kintai.html`（事務所PCの管理画面）・`kintai-self.html`（自分の勤怠）と `kintai-*.js` の部品。部品と試験の一覧は `.claude/rules/kintai.md`・保存先は共通 DB |
 | 給与 | `payroll.html` + `payroll*.js`（月の給与の計算・確定・明細・振込・賞与・事務所PCで管理者と給与の名簿の人だけ）。部品と試験の一覧は `.claude/rules/payroll.md`・保存先は共通 DB |

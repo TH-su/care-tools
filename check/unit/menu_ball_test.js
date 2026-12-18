@@ -331,10 +331,10 @@ console.log('\n— 4. メニューの数え方と切り替え（index.html）—
 }
 {
   const p = page({ field: true });
-  t('4h 現場端末: 事務所の端末より事務所専用の8本（設備・修繕の記録・受診連絡・事故報告書を含む）を数えない → 30本中19本', p.label() === L('藤の手毬', 19, 30), p.label());
+  t('4h 現場端末: 事務所の端末より事務所専用の7本（設備・修繕の記録・受診連絡を含む・事故報告書は 2026-12-18 から現場にも出す）を数えない → 30本中20本', p.label() === L('藤の手毬', 20, 30), p.label());
   p.html.classList.remove('is-field');
   p.fire('pageshow', { persisted: false });
-  t('4i 普通の表示（persisted=false）では数え直さない', p.label() === L('藤の手毬', 19, 30), p.label());
+  t('4i 普通の表示（persisted=false）では数え直さない', p.label() === L('藤の手毬', 20, 30), p.label());
   p.fire('pageshow', { persisted: true });
   t('4j 「戻る」で開き直した時（persisted=true）は数え直す（現場→事務所で28本）', p.label() === L('藤の手毬', 28, 30), p.label());
 }
@@ -354,7 +354,7 @@ console.log('\n— 4. メニューの数え方と切り替え（index.html）—
   const p = page({ store });
   t('4m 区分を移したボタン: 業務かどうかは既定の区分で決める（設定の区分へ移しても数える・接続設定を移しても数えない）→ 30本中28本', p.label() === L('藤の手毬', 28, 30), p.label());
   const f = page({ store, field: true });
-  t('4n 現場端末では、事務所専用の区分（設定）へ移したボタンは隠れるので数えない → 30本中18本', f.label() === L('藤の手毬', 18, 30), f.label());
+  t('4n 現場端末では、事務所専用の区分（設定）へ移したボタンは隠れるので数えない → 30本中19本', f.label() === L('藤の手毬', 19, 30), f.label());
 }
 {
   const d = JSON.parse(DEF_TEXT);
@@ -396,7 +396,7 @@ console.log('\n— 4. メニューの数え方と切り替え（index.html）—
 }
 {
   const p = page({ store: Object.assign({}, LOGIN) });
-  t('4v ログインの記録はあるが役割が分からない間: 事務所専用を出さない → 30本中19本', p.label() === L('藤の手毬', 19, 30), p.label());
+  t('4v ログインの記録はあるが役割が分からない間: 事務所専用を出さない → 30本中20本', p.label() === L('藤の手毬', 20, 30), p.label());
 }
 console.log('\n— 5. 毬の部品が無い・描けない時 —');
 {

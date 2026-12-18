@@ -31,8 +31,9 @@
     { key: 'equip-log', href: 'equip-log.html', ic: '🔧', nm: '設備・修繕の記録', def: { office: true, field: false } },
     /* 受診連絡（2026-11-27 本人指示）。病院あての手紙と受診の結果。処方・病状を扱うので事務所・管理者だけ（現場の端末も止める＝二重） */
     { key: 'hospital-visit', href: 'hospital-visit.html', ic: '🏥', nm: '受診連絡', def: { office: true, field: false } },
-    /* 事故報告書（2026-11-28 本人指示）。行政へ出す事故報告書。入居者の状態・事故の中身を扱うので事務所・管理者だけ（現場の端末も止める＝二重） */
-    { key: 'accident-report', href: 'accident-report.html', ic: '🚑', nm: '事故報告書', def: { office: true, field: false } },
+    /* 事故報告書（2026-11-28 本人指示）。行政へ出す事故報告書。2026-12-18 の本人指示「事務所と同じに全部」で現場も既定で開ける
+       （データベースの関数 acc_*（統合 0231）も現場を通す）。管理者は「アプリの使える人」で現場を外せる */
+    { key: 'accident-report', href: 'accident-report.html', ic: '🚑', nm: '事故報告書', def: { office: true, field: true } },
     /* ヒヤリハット（2026-12-08 本人指示）。事故報告書の画面の ?view=hiyari と現場の端末で開く「書く画面」。現場も既定で開ける
        （書けるのは短い様式だけ・見られるのは自分が書いた分だけ・事故報告書は読まない。データベースの関数 hy_*（統合 0187）が役割を確かめる） */
     { key: 'hiyari', href: 'accident-report.html?view=hiyari', ic: '⚠️', nm: 'ヒヤリハット', def: { office: true, field: true } },
