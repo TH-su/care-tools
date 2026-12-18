@@ -512,6 +512,28 @@ console.log('\n— 0101. 月を締め日で切る（期間・週の段・時間�
   const every = {}; for (let d = 1; d <= 31; d++) every[d] = '早';
   const fr4 = run('2026-12', { from: '2026-11-16', to: '2026-12-15' }, sch('2026-11', every).concat(sch('2026-12', every)), range('2026-11-16', 30), '7:00', '16:00');
   t('変形あり・予定どおり毎日8h（予定の週が40hを超える）: 日・週の段は0・総枠 10285分を超えた 14400−10285＝4115分が法定外', S(fr4).weekOverMin === 0 && S(fr4).frameOverMin === 4115 && S(fr4).legalOverMin === 4115 && S(fr4).schedInMin === 14400 - 4115, S(fr4));
+  const fr4s = run('2026-12', { from: '2026-11-16', to: '2026-12-15' }, sch('2026-11', every).concat(sch('2026-12', every)), range('2026-11-16', 30), '7:00', '16:00', [], { frameSched: true });
+  t('総枠を予定に合わせる（frameSched）: 予定どおり毎日8h は総枠の超過0・法定外0（代表者の決定 2026-12-19「freee に合わせる」）', S(fr4s).frameOverMin === 0 && S(fr4s).legalOverMin === 0 && S(fr4s).workMin === S(fr4).workMin, S(fr4s));
+  const fr3s = run('2026-12', { from: '2026-11-16', to: '2026-12-15' }, [], range('2026-11-16', 30), '9:00', '15:00', [], { frameSched: true });
+  t('frameSched: 予定の無い勤務は今までどおり（予定の合計が法定の総枠より少ない時は法定の総枠のまま）', S(fr3s).legalOverMin === S(fr3).legalOverMin && S(fr3s).frameOverMin === S(fr3).frameOverMin, [S(fr3s).legalOverMin, S(fr3).legalOverMin]);
+  {
+    /* 反証レビュー 2026-12-19: 平日23日の予定（早 7:00〜16:00）＝184時間。総枠は 40h×31÷7＝10628分 */
+    const wdC = {}, wdD = []; for (let d = 1; d <= 31; d++) { const w = new Date(Date.UTC(2026, 11, d)).getUTCDay(); if (w >= 1 && w <= 5) { wdC[d] = '早'; wdD.push('2026-12-' + String(d).padStart(2, '0')); } }
+    const rw = (dates, cfg) => S(run('2026-12', null, sch('2026-12', wdC), dates, '7:00', '16:00', [], cfg));
+    const a0 = rw(wdD, {}), a1 = rw(wdD, { frameSched: true });
+    t('frameSched: 平日23日×8h の予定どおりは 鍵なし 412分 → 鍵あり 0分', a0.legalOverMin === 412 && a1.legalOverMin === 0 && a1.frameOverMin === 0, [a0.legalOverMin, a1.legalOverMin]);
+    t('frameSched: 36協定の判定の値（legalOverRawMin）は法定の総枠で数えた 412分のまま', a1.legalOverRawMin === 412 && a0.legalOverRawMin === 412, [a0.legalOverRawMin, a1.legalOverRawMin]);
+    const c0 = rw(wdD.concat(['2026-12-12']), {}), c1 = rw(wdD.concat(['2026-12-12']), { frameSched: true });
+    t('frameSched: 予定どおり＋予定の無い土曜8h は、足した 480分が今までどおり法定外（予定を超えた分は漏れない）', c1.legalOverMin === 480 && c0.legalOverMin - a0.legalOverMin === 480, [c0.legalOverMin, c1.legalOverMin]);
+    const bD = wdD.filter((d) => d !== '2026-12-07').concat(['2026-12-12']);
+    const b0 = rw(bD, {}), b1 = rw(bD, { frameSched: true });
+    t('frameSched: 欠勤の日の予定は総枠に入れない（同じ週で予定外に振り替えた時は鍵なしと同じ法定外）', b1.legalOverMin === b0.legalOverMin && b1.legalInOverMin === b0.legalInOverMin && b0.legalOverMin > 0, [b0.legalOverMin, b1.legalOverMin]);
+    const hC = Object.assign({}, wdC, { 13: '早' }), hD = wdD.concat(['2026-12-13']);
+    const rh = (dates, cfg) => S(run('2026-12', null, sch('2026-12', hC), dates, '7:00', '16:00', [], Object.assign({ legal_holiday: 0 }, cfg)));
+    const h0 = rh(hD, {}), h1 = rh(hD.concat(['2026-12-19']), {}), g0 = rh(hD, { frameSched: true }), g1 = rh(hD.concat(['2026-12-19']), { frameSched: true });
+    t('frameSched: 法定休日の予定は総枠に入れない（予定の無い土曜8h を足すと、鍵ありでも 480分が法定外に増える）', h0.holidayMin > 0 && h1.legalOverMin - h0.legalOverMin === 480 && g1.legalOverMin - g0.legalOverMin === 480, [h0.holidayMin, h0.legalOverMin, h1.legalOverMin, g0.legalOverMin, g1.legalOverMin]);
+  }
+  t('fillConfig: frameSched は真偽の true の時だけ鍵を作る', C.fillConfig({ frameSched: true }).frameSched === true && !('frameSched' in C.fillConfig({ frameSched: 'true' })) && !('frameSched' in C.fillConfig({ frameSched: false })) && !('frameSched' in C.fillConfig({})), null);
   const fr2 = run('2026-12', { from: '2026-12-01', to: '2026-12-07' }, [], range('2026-12-01', 7), '8:00', '15:00');
   t('変形あり・7日の短い期間（切り替えの月）は総枠 2400分・週の段（12/1〜12/5 の5日は 1714分を超えた86分・12/6〜7 の2日は 685分を超えた35分）を除いた残りが総枠の超過（2399分＝0）', S(fr2).weekOverMin === 86 + 35 && S(fr2).frameOverMin === Math.max(0, 2520 - S(fr2).weekOverMin - 2400) && S(fr2).legalOverMin === S(fr2).weekOverMin + S(fr2).frameOverMin, S(fr2));
   const g0 = run('2026-12', null, sch('2026-12', { 6: '7-18' }), ['2026-12-06'], '7:00', '18:00', [], { variableMonth: false, legal_holiday: 0 });

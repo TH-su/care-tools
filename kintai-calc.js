@@ -79,6 +79,7 @@
     out.weekStartDow = Math.round(out.weekStartDow);
     if (typeof c.variableMonth === 'boolean') out.variableMonth = c.variableMonth;
     if (typeof c.monthRound30 === 'boolean') out.monthRound30 = c.monthRound30;
+    if (c.frameSched === true) out.frameSched = true;   /* 2026-12-19: 変形の総枠を、予定の実働の合計と法定の総枠の多い方にする（真偽の true の時だけ鍵を作る） */
     if (c.csvTime === 'hmm' || c.csvTime === 'dec') out.csvTime = c.csvTime;
     var lh = checkLegalHoliday(c.legal_holiday);
     if (lh.ok) out.legal_holiday = lh.value;
@@ -877,7 +878,7 @@
         noSchedWorkMin: 0, holidayWorkDays: 0,
         legalFrameMin: 0, weeks: {},   /* 2026-12-02: 見せるだけ（個人の月のタイムカード）。期間の法定の総枠と、週ごとの「週40時間を当てる前の法定内／当てて法定外になった分／その週の上限／前の月分の日の分」。数える値は変えない・締めの控えには入れない */
         paidNoSchedDays: 0, paidNoSchedMin: 0, paidOffDays: 0, holidayDaysMin: [] };   /* 反証レビュー（2026-11-21）: 予定の無い日の有休の日数と分（時給の有休を1日の所定時間で払う分）・働いていない日の有休の日数（日給の有休）・全部が法定休日の日ごとの実働（日給の休日の差） */   /* 給与の額の直し（代表者の決定 2026-11-20）: 予定の無い勤務の実働の分（月給の警告に使う）・法定休日に働いた日の数（日給の基本給の日数から除く） */   /* absentPartMin: 欠勤の印の日の休暇で埋まらない残り（半日ちょうどは absentDays に 0.5 日） */   /* 給与段4 の反証レビュー: 時間単位の有休の効く分・働いていない日の効く分・働いていない日の有給の特別休暇 */
-      var leadDays = [], liDay = 0, seqOf = {};
+      var leadDays = [], liDay = 0, seqOf = {}, schedDone = 0;
       /* freee の月の集計を取り込んだ人の「予定から数える鍵」（2026-11-23・下の importSum だけが使う。取り込みの無い人の数には効かない） */
       var schedCnt = {}, paidCnt = {}, schedNight = 0, schedWorkDays = 0;
       for (j = 0; j < dates.length; j++) {
@@ -980,7 +981,8 @@
         /* 日の法定内残業＝予定を超えた実働（早出・後ろの残業・予定の無い勤務。法定休日でない分）のうち、日の法定外（時刻の後ろ）に入らない分
            （週・総枠の超過は月の合計の後で引く） */
         seqOf[date] = daySeq(bl, dhol, legal);
-        liDay += seqLi(seqOf[date]);
+        var dLi = seqLi(seqOf[date]); liDay += dLi;
+        if (!holOut) schedDone += Math.max(0, Math.min(dsw, dw - dhol - legal - dLi));   /* frameSched 用: 予定の中で実際に働いた分（法定休日・日の法定外・予定を超えた分を除く） */
         if (dw > 0) sum.workDays++;
         /* 有休日数は 0.5 刻み: 有休分 ÷ その日の所定（働く予定もある日は 予定の実働＋有休分・無ければ 480）が 0.5 以下なら 0.5、超えれば 1（仮置き v2-6） */
         var pdays = 0;
@@ -1066,6 +1068,7 @@
                期間の端の7日に満たない週の40時間は 40時間×その週の期間の日数÷7（切り捨て・仮置き。40時間のままより法定外が多くなる＝多く払う側。
                端の週の扱いは社労士に確かめる・2026-11-19 反証レビューの指摘5）
            総枠: 期間の（実働−日−週の法定外−法定休日）が 40時間×期間の日数÷7（切り捨て）を超えた分 */
+      var frameCut = 0;
       var dailyLegal = sum.legalOverMin, weekLegal = 0, weekFromLi = 0, wi, wk, dd, dow, wkey;
       var weekOf = function (date) { var dw0 = new Date(jstMs(date, 12 * 60)).getUTCDay(); return addDays(date, -((dw0 - cfg.weekStartDow + 7) % 7)); };
       if (!cfg.variableMonth) {
@@ -1097,7 +1100,13 @@
         }
         weekFromLi = weekLegal;   /* 変形ありの週の超過は予定の週の実働を超えた所から出る＝法定内残業から引く */
         var frame = Math.floor(2400 * periodDays(per) / 7);
+        /* 2026-12-19 代表者の決定「freee に合わせる」: frameSched の時は、総枠を法定の総枠と「予定の中で実際に働いた分」の多い方にする
+           （予定どおりの勤務は総枠を超えても法定外にしない）。欠勤・有休の日の予定と法定休日の予定は入れない（予定を超えた勤務が漏れないように・反証レビュー 2026-12-19）。
+           36協定の判定には法定の総枠で数えた値を残す（frameCut＝この設定で法定外から外した分）。鍵の無い時は今までどおり */
+        var frameOverLaw = Math.max(0, sum.workMin - dailyLegal - weekLegal - sum.holidayMin - frame);
+        if (cfg.frameSched === true && schedDone > frame) frame = schedDone;
         sum.frameOverMin = Math.max(0, sum.workMin - dailyLegal - weekLegal - sum.holidayMin - frame);
+        frameCut = frameOverLaw - sum.frameOverMin;
       }
       sum.weekOverMin = weekLegal;
       sum.legalFrameMin = Math.floor(2400 * periodDays(per) / 7);   /* 見せるだけ: 期間の法定の総枠（40時間×日数÷7・分の端数は切り捨て）。変形を使わない時は参考の値 */
@@ -1105,7 +1114,7 @@
       for (var ko in sum.byOffice) sum.byOffice[ko] = Math.round(sum.byOffice[ko]);
       /* v5 段3: 月の30分丸めの前の法定外と休日労働（36協定の判定に使う・反証レビュー 2026-11-20 の指摘4）。後ろの上限（総労働−休日労働）も同じに当てる。
          丸めない時は legalOverMin と同じ値。休日労働は今も丸めないので holidayMin と同じ値 */
-      var legalRaw = Math.min(sum.legalOverMin, Math.max(0, sum.workMin - sum.holidayMin));
+      var legalRaw = Math.min(sum.legalOverMin + frameCut, Math.max(0, sum.workMin - sum.holidayMin));
       if (cfg.monthRound30) { sum.overtimeMin = round30(sum.overtimeMin); sum.legalOverMin = round30(sum.legalOverMin); sum.nightMin = round30(sum.nightMin); }
       /* 重ならない4つに分ける（0101・給与の契約 §2）: 法定休日 → 法定外 → 法定内残業 → 所定内。和は workMin。
          法定内残業＝日ごとの（予定を超えた実働のうち日の法定外でない分）の合計から、週・総枠の超過を引いた分（週・総枠の超過が予定の中の時間から出た分は所定内から減る）。
