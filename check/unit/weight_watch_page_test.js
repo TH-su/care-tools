@@ -92,7 +92,7 @@ const ORG = 'https://kakuu.example';
     if (o.devcfg) ctx.SUDevCfg = ctx.window.SUDevCfg;
     vm.createContext(ctx);
     const code = [
-      grabLine(W, /const WW_DUE_KEY = '[^']*';/), grabLine(W, /let wwMeal = \{[^\n]*\};/), grabLine(W, /let wwHand = null;/), grabLine(W, /let wwDueLast = '';/),
+      grabLine(W, /const WW_DUE_KEY = '[^']*';/), grabLine(W, /let wwMeal = \{[^\n]*\};/), grabLine(W, /let wwHands = \[\];/), (o.unsynced ? 'let wwSynced = false;' : 'let wwSynced = true;'), grabLine(W, /let wwDueLast = '';/),
       ...['wwOn_', 'wwTh_', 'wwOf_', 'wwActive_', 'wwHits_', 'wwSaveDue_', 'wwHandTo_', 'wwOnMsg_', 'wwMoushiCfg_', 'wwGasRead_', 'wwAfterList_'].map((n) => grabFn(W, n)),
       'function wwRender_(){ globalThis.__rendered = (globalThis.__rendered||0)+1; }', 'function wwMealEnsure_(){ globalThis.__meal = (globalThis.__meal||0)+1; }'
     ].join('\n');
@@ -157,13 +157,29 @@ const ORG = 'https://kakuu.example';
   t('A3 受診連絡も同じ形で開く', S.opened[1] && S.opened[1].u === 'hospital-visit.html?resident=901&from=weight', S.opened);
   t('A3 渡す中身・URL を端末に書かない', S.writes.length === 0, S.writes);
 
+  /* A4b 続けて2つ押しても、先に開いたタブの分を消さない（反証レビュー 2026-12-18 中1） */
+  const p2 = [];
+  const WA = { postMessage: (d) => p2.push(['A', d.kind]) }, WB = { postMessage: (d) => p2.push(['B', d.kind]) };
+  let nextWin = WA;
+  const M2 = mkW(Object.assign({}, base)); M2.ctx.window.open = () => nextWin;
+  M2.ctx.wwHandTo_('meeting', 'w1'); nextWin = WB; M2.ctx.wwHandTo_('letter', 'w1');
+  M2.ctx.wwOnMsg_({ origin: ORG, source: WB, data: { type: 'su-ww-ready' } });
+  M2.ctx.wwOnMsg_({ origin: ORG, source: WA, data: { type: 'su-ww-ready' } });
+  M2.ctx.wwOnMsg_({ origin: ORG, source: WA, data: { type: 'su-ww-ready' } });
+  t('A4 続けて開いた2つのタブの両方へ、それぞれ1回だけ渡す', JSON.stringify(p2) === JSON.stringify([['B', 'letter'], ['A', 'meeting']]), p2);
+  /* A2b 同期の前は控えを書かない（中5） */
+  const US = mkW(Object.assign({ unsynced: true }, base));
+  US.ctx.wwAfterList_(base.residents, false);
+  for (let i = 0; i < 5; i++) await settle();
+  t('A2 サーバーから読めた後でないと控えを書かない（手元の古い控えで今日の人数を書かない）', US.writes.length === 0);
+
   /* A5 */
   const N = mkW(Object.assign({ win: WIN }, base));
   N.ctx.wwHandTo_('meeting', 'w2');
   t('A5 入居者マスタと紐づいていない方は渡さず知らせる', N.opened.length === 0 && N.toasts.some((m) => /紐づいていない/.test(m)), N.toasts);
   const NW = mkW(Object.assign({ noWin: true }, base));
   NW.ctx.wwHandTo_('meeting', 'w1');
-  t('A5 新しいタブを開けない時は知らせ、渡す相手を残さない', NW.toasts.some((m) => /新しいタブを開けません/.test(m)) && vm.runInContext('wwHand', NW.ctx) === null, NW.toasts);
+  t('A5 新しいタブを開けない時は知らせ、渡す相手を残さない', NW.toasts.some((m) => /新しいタブを開けません/.test(m)) && vm.runInContext('wwHands.length', NW.ctx) === 0, NW.toasts);
 
   /* A6 */
   const G = mkW(Object.assign({ devcfg: { url: 'https://script.google.com/macros/s/kakuu/exec', token: 'tok-kakuu' } }, base));
@@ -180,11 +196,12 @@ const ORG = 'https://kakuu.example';
   console.log('— B. 受診連絡の受け取り —');
   const mkH = (o) => {
     o = o || {};
-    const posted = [], toasts = [], msgs = [];
+    const posted = [], toasts = [], msgs = [], waits = [];
     const ta = { value: o.body || '', selectionStart: 0, selectionEnd: 0, setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; }, dispatchEvent() {}, focus() {} };
     const opener = o.noOpener ? null : { postMessage: (d, org) => posted.push({ d, org }) };
     const ctx = {
       Promise, JSON, Object, Array, String, Number, Math, Date, RegExp, Error, URLSearchParams, Event: function () {},
+      setTimeout: (fn) => { waits.push(fn); return waits.length; }, clearTimeout: (n) => { if (n) waits[n - 1] = null; },
       location: { origin: ORG, search: o.search === undefined ? '?resident=901&from=weight' : o.search },
       window: { WeightWatchCalc: WW, opener, addEventListener() {} },
       WeightWatchCalc: WW, C: require(path.join(ROOT, 'hospital-visit-calc.js')),
@@ -196,11 +213,11 @@ const ORG = 'https://kakuu.example';
     vm.createContext(ctx);
     const code = [
       'var esc = C.esc;',
-      grabLine(H, /var hvWwIn=null, hvWwAskAt=0;/),
-      ...['hvWwAsk_', 'hvWwOnMsg_', 'hvWwHtml_', 'hvWwClick_', 'insertAt_'].map((n) => grabFn(H, n))
+      grabLine(H, /var hvWwIn=null, hvWwAskAt=0, hvWwWait=0;/), "var rtab='paper', LS_R='hv_rtab';", 'function lsSet(k, v){ globalThis.__ls = [k, v]; }',
+      ...['hvWwAsk_', 'hvWwWaitOff_', 'hvWwOnMsg_', 'hvWwHtml_', 'hvWwClick_', 'insertAt_'].map((n) => grabFn(H, n))
     ].join('\n');
     vm.runInContext(code, ctx);
-    return { ctx, posted, toasts, msgs, ta, opener };
+    return { ctx, posted, toasts, msgs, ta, opener, waits };
   };
   const BODY = WW.payload({ id: '901', ym: '2026-10', loss1: 6, loss3: 8, loss6: 9, bmi: 17.8, kg: 40, meal: { state: 'ok', low: 2, rec: 9 }, mealDays: 14, th: WW.thresholdsOf(null) });
   const A = mkH();
@@ -224,6 +241,14 @@ const ORG = 'https://kakuu.example';
   const BAD = mkH(); BAD.ctx.hvWwAsk_('901');
   BAD.ctx.hvWwOnMsg_({ origin: ORG, source: BAD.opener, data: { type: 'su-ww', kind: 'letter', body: { v: 1, id: '901', ym: '2026-10', name: '架空 一郎' } } });
   t('B2 形の違う候補（知らない項目）は受け取らない', BAD.ctx.hvWwIn === null);
+
+  /* B2b 読み込みの途中に届いた時も手紙のタブで出す（中2）・届かなければ知らせる */
+  const RT = mkH(); RT.ctx.draft = null; RT.ctx.hvWwAsk_('901');
+  RT.ctx.hvWwOnMsg_({ origin: ORG, source: RT.opener, data: { type: 'su-ww', kind: 'letter', body: BODY } });
+  t('B2 読み込みの途中に届いた時も、右のタブを手紙にしておく', vm.runInContext('rtab', RT.ctx) === 'letter' && RT.ctx.hvWwIn && RT.waits.filter(Boolean).length === 0);
+  const NOW = mkH(); NOW.ctx.hvWwAsk_('901');
+  NOW.waits.filter(Boolean).forEach((fn) => fn());
+  t('B1 15秒たっても届かない時は「届きませんでした」と知らせる', NOW.toasts.some((m) => /届きませんでした/.test(m)), NOW.toasts);
 
   /* B3 */
   const I = mkH({ body: '本人の本文\n2行目' }); I.ctx.hvWwAsk_('901');

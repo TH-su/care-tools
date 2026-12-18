@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Y+/vm/hEv8BQ2b6E4hgElDiW1vkiXRoQdozIrt4aksM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-i5E1TaQ7ZRMzetSKDzRg6rA/YrTnflpfEKY66J27JT0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
@@ -862,7 +862,7 @@ function famPick_(text){
    ・受け取った候補は WeightWatchCalc.payloadOf で確かめ直し、開いている方の番号と同じ時だけ、手紙の文（letterText）をこの画面で組んで手紙の本文の上に見せる
    ・人が［本文の終わりに入れる］を押した時だけ本文の終わりに足す（書いてある本文は消さない）。保存は今ある保存だけ
    ・候補はメモリだけ（端末・URL に残さない）。氏名は渡されない。外部の AI へは送らない */
-var hvWwIn=null, hvWwAskAt=0;   // hvWwIn: {id, text}
+var hvWwIn=null, hvWwAskAt=0, hvWwWait=0;   // hvWwIn: {id, text}
 function hvWwAsk_(id){
   if(hvWwAskAt||!cur||String(cur.id)!==String(id)||!window.WeightWatchCalc) return;
   var from=''; try{ from=new URLSearchParams(location.search).get('from')||''; }catch(e){ from=''; }
@@ -871,7 +871,9 @@ function hvWwAsk_(id){
   if(!op) return;
   hvWwAskAt=Date.now();
   try{ op.postMessage({type:'su-ww-ready'},location.origin); }catch(e){ note_('体重管理への受け取りの知らせ',e); }
+  hvWwWait=setTimeout(function(){ hvWwWait=0; if(hvWwAskAt>0&&!hvWwIn) toast('⚠ 体重管理から下書きが届きませんでした。体重管理の画面でもう一度押してください'); },15000);
 }
+function hvWwWaitOff_(){ if(hvWwWait){ clearTimeout(hvWwWait); hvWwWait=0; } }
 function hvWwOnMsg_(ev){
   if(!hvWwAskAt||hvWwAskAt<0||!ev||ev.origin!==location.origin) return;
   var op=null; try{ op=window.opener; }catch(e){ op=null; }
@@ -884,6 +886,8 @@ function hvWwOnMsg_(ev){
   var text=WeightWatchCalc.letterText(body); if(!text) return;
   hvWwIn={id:String(cur.id),text:text};
   if(draft){ readForm_(); setRtab_('letter'); }
+  else{ rtab='letter'; lsSet(LS_R,rtab); }   /* 読み込みの途中に届いた時も、開いた後に手紙のタブで出す */
+  hvWwWaitOff_();
   toast('体重管理から手紙の下書きが届きました（手紙の本文の上）');
 }
 window.addEventListener('message',hvWwOnMsg_);

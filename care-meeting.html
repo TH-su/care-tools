@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="su-csp-connect" content="local-minutes">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-2GS3eEnuiFlaMvglRBvZ5XZ/IXHvkKLN7ZARDRo8PyE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:47821; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-d6UvzgX0pDeMgYoRUBs0Iv05BzJYDUPrVvjgeD0kBTI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:47821; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -3454,7 +3454,7 @@ function attDel_(i){
    ・受け取った候補は WeightWatchCalc.payloadOf で確かめ直し、開いている方の番号と同じ時だけ、議題の1行（agendaLine）をこの画面で組んで見せる
    ・人が［招集の文の議題に足す］を押した時だけ、招集の文の議題の案に足す（同じ行は2回足さない）。記録・下書きには自分で書かない
    ・候補はメモリだけ（端末・URL に残さない）。氏名は渡されない。外部の AI へは送らない。現場の端末では出さない */
-var wwIn=null, wwAskAt=0;   // wwIn: {id, line}
+var wwIn=null, wwAskAt=0, wwWait=0;   // wwIn: {id, line}
 function wwFromWeight_(){ try{ return new URLSearchParams(location.search||'').get('from')==='weight'; }catch(e){ return false; } }
 function wwAsk_(){
   if(wwAskAt||!cur||isField()||!window.WeightWatchCalc||!wwFromWeight_()) return;
@@ -3463,6 +3463,7 @@ function wwAsk_(){
   if(!op) return;
   wwAskAt=Date.now();
   try{ op.postMessage({type:'su-ww-ready'},location.origin); }catch(e){ cmNote_('体重管理への受け取りの知らせ',e); }
+  wwWait=setTimeout(function(){ wwWait=0; if(wwAskAt>0&&!wwIn) toast('⚠ 体重管理から議題の候補が届きませんでした。体重管理の画面でもう一度押してください'); },15000);
 }
 function wwOnMsg_(ev){
   if(!wwAskAt||!ev||ev.origin!==location.origin) return;
@@ -3470,6 +3471,7 @@ function wwOnMsg_(ev){
   if(!op||ev.source!==op) return;
   var d=ev.data; if(!d||d.type!=='su-ww'||d.kind!=='meeting') return;
   var at=wwAskAt; wwAskAt=-1;   // 1回だけ受け取る
+  if(wwWait){ clearTimeout(wwWait); wwWait=0; }
   if(Date.now()-at>10*60000||!cur||isField()||!window.WeightWatchCalc) return;
   var body=WeightWatchCalc.payloadOf(d.body);
   if(!body||String(body.id)!==String(cur.id)){ toast('⚠ 体重管理から届いた候補が開いている方と合わないため、入れていません'); return; }

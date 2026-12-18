@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+a6M7AUchzQy68UCJfqAQyAw8RagRoLRqMJUjx7EXXo=' 'sha256-/xee9X631qv8LnKgWrL6XIRbivsrrpIDuVEQ1jILCCQ=' 'sha256-DQjm/EXomePXg/zrx4iHXAJQb/K91yIY/cflg1TU0WQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+a6M7AUchzQy68UCJfqAQyAw8RagRoLRqMJUjx7EXXo=' 'sha256-/xee9X631qv8LnKgWrL6XIRbivsrrpIDuVEQ1jILCCQ=' 'sha256-DLI3hkg35e8AlScEKpgkTTXMUp3pBdBqOPHgMkwZoeE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -2788,6 +2788,7 @@ async function _syncFromAPIImpl(showLoader){
     try{ if(typeof mergeCommonWeight === 'function') mergeCommonWeight(); }catch(e){ wrNote_('マスタの取り込み', e); }
     // 共有名簿が無い端末向けに、排泄記録GAS 経由の代理名簿も試す（10分スロットル・非同期）
     try{ if(typeof wrSyncProxyRoster === 'function') wrSyncProxyRoster(); }catch(e){ wrNote_('代理名簿', e); }
+    wwSynced = true;   /* 体重の見張りの札の控えは、サーバーから読めた後だけ書く */
     save();
     wrPushReconciled(recon.push);
     /* 統合で消した行が古い端末の部分送信で「氏名の無い行」として復活していたら、サーバーからも消す */
@@ -4113,7 +4114,7 @@ function applyWeightDeviceGuard(){
   var field = wrIsField();
   document.documentElement.classList.toggle('wr-field', field);
   if(field && document.querySelector('.scr[data-sc="cfg"].on')) goto('list');
-  if(field){ try{ wwMeal = { gen: wwMeal.gen + 1, st:'idle', key:'', by:null, why:'' }; wwHand = null; if(listFilter === 'watch') renderList(); }catch(e){ /* 起動の途中は一覧の描画に任せる */ } }   /* 体重の見張りの摂取の数と渡す相手を捨てる */
+  if(field){ try{ wwMeal = { gen: wwMeal.gen + 1, st:'idle', key:'', by:null, why:'' }; wwHands = []; if(listFilter === 'watch') renderList(); }catch(e){ /* 起動の途中は一覧の描画に任せる */ } }   /* 体重の見張りの摂取の数と渡す相手を捨てる */
   var nb = document.getElementById('wrNoApi');
   if(nb) nb.hidden = !(field && !wrSyncOn_());   /* 現場端末は接続先を直せないので、無い時は帯で知らせ続ける */
   var csl = document.getElementById('apiCsLink');
@@ -4772,7 +4773,7 @@ function renderList(){
   if(shown===0){
     body.innerHTML = `<tr><td colspan="6" class="empty">該当する入居者がいません</td></tr>`;
   }
-  $('#listCount').textContent = `${ymFmt(listMonth)} / 表示 ${shown} 名 / 登録 ${DB.residents.length} 名`;
+  $('#listCount').textContent = wwShow ? `${ymFmt(listMonth)} / 見張りは下の箱 / 登録 ${DB.residents.length} 名` : `${ymFmt(listMonth)} / 表示 ${shown} 名 / 登録 ${DB.residents.length} 名`;
   try{ wrPaintMissingCount(residents); }catch(e){ /* 件数の表示に失敗しても一覧は止めない */ }
   try{ wwAfterList_(residents, wwShow); }catch(e){ try{ if(window.SUErrors) SUErrors.note('体重の見張り', e, 'weight:ww'); }catch(_){ /* 記録できなくても一覧は止めない */ } }
 
@@ -4795,7 +4796,8 @@ function renderList(){
    ============================================================ */
 const WW_DUE_KEY = 'wr_watch_due';
 let wwMeal = { gen:0, st:'idle', key:'', by:null, why:'' };   // 摂取低下の日数（メモリだけ）
-let wwHand = null;      // 渡す相手のタブ {win, body, kind, at}（メモリだけ）
+let wwHands = [];       // 渡す相手のタブ {win, body, kind, at} の並び（窓ごと・メモリだけ・続けて押しても先のタブの分を消さない）
+let wwSynced = false;    // サーバーから読めた後だけメニューの札の控えを書く（手元の古い控えで「今日の人数」を書かない）
 let wwDueLast = '';     // このタブで最後に書いた控え（同じ物を書き直さない）
 function wwOn_(){ return !wrIsField() && !!window.WeightWatchCalc; }
 function wwTh_(){
@@ -4841,13 +4843,13 @@ function wwMealCell_(r){
 }
 function wwRender_(residents, th){
   const box = $('#wwBox'); if(!box) return;
-  let list = residents.filter(r => !isDischarged(r));
+  let list = residents.filter(r => r && !isDischarged(r) && isWeightTarget(r));   /* 札・摂取の数えと同じ対象の方だけ（対象外も表示の時も） */
   if(listSearch) list = list.filter(r => (r.name + ' ' + (r.room || '')).toLowerCase().includes(listSearch));
   const hits = wwHits_(list, listMonth, th);
   const days = Number(th.mealDays);
   let st = '';
   if(wwMeal.st === 'loading' || wwMeal.st === 'idle') st = '<p class="ww-st" role="status">申し送りの食事摂取の記録を読んでいます…</p>';
-  else if(wwMeal.st === 'nocfg') st = '<p class="ww-st" role="status">この端末には申し送りの接続先が無いため、摂取低下は「—」で出しています（申送ビューアを使っている事務所PCで開くと出ます）。</p>';
+  else if(wwMeal.st === 'nocfg') st = '<p class="ww-st" role="status">この端末には申し送りの接続先が無いため、摂取低下は「—」で出しています（申送ビューアを使っている事務所PCで開くと出ます）。<button type="button" class="bn bsm" data-ww-act="reload">もう一度読む</button></p>';
   else if(wwMeal.st === 'ng') st = '<p class="ww-st ng" role="alert">⚠ 申し送りの食事摂取の記録を読めませんでした（' + escapeHtml(wwMeal.why || '通信を確かめてください') + '）。<button type="button" class="bn bsm" data-ww-act="reload">もう一度読む</button></p>';
   let h = '<p class="ww-hd">体重の見張り（' + escapeHtml(ymFmt(listMonth)) + '・' + hits.length + '名）</p>'
     + '<p class="ww-note">目安：1か月' + escapeHtml(th.loss1) + '%・3か月' + escapeHtml(th.loss3) + '%・6か月' + escapeHtml(th.loss6) + '%の減り、BMI ' + escapeHtml(th.bmi) + ' 未満（どれか1つに当たった方・▼が当たった所）。その月の記録が無い方は前月の記録で見ています。'
@@ -4900,9 +4902,9 @@ function wwGasRead_(from, to){
 function wwMealEnsure_(th, force){
   const rg = WeightWatchCalc.mealRange(dNow(), th.mealDays); if(!rg) return;
   const key = rg.from + '|' + rg.to;
-  if(!force && wwMeal.key === key && wwMeal.st !== 'idle') return;
+  if(!force && wwMeal.key === key && (wwMeal.st === 'ok' || wwMeal.st === 'loading' || wwMeal.st === 'ng' || (wwMeal.st === 'nocfg' && Date.now() - (wwMeal.at || 0) < 60000))) return;   /* 接続先が無かった時は1分たてば読み直す（配った接続先が後から届くため） */
   const gen = wwMeal.gen + 1;
-  wwMeal = { gen: gen, st:'loading', key: key, by:null, why:'' };
+  wwMeal = { gen: gen, st:'loading', key: key, by:null, why:'', at: Date.now() };
   const people = wwActive_().map(r => ({ key: r.id, name: r.name }));
   const hasCfg = !!wwMoushiCfg_();
   const read = () => (window.SUHoRead && typeof SUHoRead.call === 'function')
@@ -4916,7 +4918,7 @@ function wwMealEnsure_(th, force){
   }).catch(e => {
     if(gen !== wwMeal.gen) return;
     const m = String(e && e.message || '');
-    if(m === 'NO_CFG' || (!hasCfg && !/abort/i.test(m))){ wwMeal.st = 'nocfg'; return; }   /* 接続先の無い端末で新しい保存先からも読めなかった時は、通信の失敗ではなく接続先が無いと出す */
+    if(m === 'NO_CFG' || (!hasCfg && !/abort/i.test(m))){ wwMeal.st = 'nocfg'; wwMeal.at = Date.now(); return; }   /* 接続先の無い端末で新しい保存先からも読めなかった時は、通信の失敗ではなく接続先が無いと出す */
     wwMeal.st = 'ng';
     wwMeal.why = /abort/i.test(m) ? '時間内に返事がありませんでした' : (m === 'GAS_BAD_RESPONSE' || m === 'API') ? '申し送りの受け口から思っていた形と違う返事が届きました' : '通信を確かめてください';
   }).then(() => {
@@ -4926,7 +4928,7 @@ function wwMealEnsure_(th, force){
 }
 /* メニューの札の控え（人数と日付だけ）。事務所の端末で事務所・管理者のログインを確かめた時だけ書く */
 function wwSaveDue_(th){
-  if(!wwOn_() || !wrHasSession_()) return;
+  if(!wwOn_() || !wwSynced || !wrHasSession_()) return;
   if(window.SUFacility && typeof SUFacility.ready === 'function' && !SUFacility.ready()) return;   /* 施設情報の目安を読めるまで数えない */
   if(window.SUFacility && typeof SUFacility.sectionKnown === 'function' && !SUFacility.sectionKnown('weightWatch')) return;   /* 前の版の部品の控え（この節を知らない）で数えない */
   const d = WeightWatchCalc.dueRecord(wwHits_(wwActive_(), ymNow(), th).length, dNow()); if(!d) return;
@@ -4951,17 +4953,21 @@ function wwHandTo_(kind, rid){
   let win = null;
   try{ win = window.open(url, '_blank'); }catch(e){ win = null; }
   if(!win){ toast('新しいタブを開けませんでした。ブラウザが新しいタブを止めていないか確かめてください', 'err'); return; }
-  wwHand = { win: win, body: body, kind: kind, at: Date.now() };
+  const now = Date.now();
+  wwHands = wwHands.filter(x => now - x.at <= 10 * 60000 && x.win !== win).slice(-9);   // 10分を過ぎた分を掃除し、10タブまで覚える
+  wwHands.push({ win: win, body: body, kind: kind, at: now });
   toast(kind === 'meeting' ? '担当者会議を開きました。そのタブで議題に足すかを選んでください' : '受診連絡を開きました。そのタブで手紙に入れるかを選んでください');
 }
 function wwOnMsg_(ev){
-  const h = wwHand;
-  if(!h || !ev || ev.origin !== location.origin || ev.source !== h.win) return;
+  if(!ev || ev.origin !== location.origin || !wwHands.length) return;
+  const i = wwHands.findIndex(x => x.win === ev.source);
+  if(i < 0) return;
   const d = ev.data;
   if(!d || d.type !== 'su-ww-ready') return;
-  if(Date.now() - h.at > 10 * 60000){ wwHand = null; return; }   // 10分を過ぎた求めには答えない
+  const h = wwHands[i];
+  wwHands.splice(i, 1);   // 1回だけ渡す
+  if(Date.now() - h.at > 10 * 60000) return;   // 10分を過ぎた求めには答えない
   try{ h.win.postMessage({ type:'su-ww', kind: h.kind, body: h.body }, location.origin); }catch(e){ /* 渡せなければ相手は何も入れない */ }
-  wwHand = null;   // 1回だけ渡す
 }
 window.addEventListener('message', wwOnMsg_);
 $('#wwBox').addEventListener('click', e => {

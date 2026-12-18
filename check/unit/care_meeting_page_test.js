@@ -2486,6 +2486,8 @@ async function opened(opt) {
     const F = await mk('?resident=901&from=weight', { role: 'field' });
     t('25-15 現場の端末では候補を出さない', F.ctx.wwHtml_() === '');
     t('25-16 候補を端末（localStorage・sessionStorage）に書かない', ![A, B, C2].some((x) => x.writes.some((w) => /su-ww|wwIn|体重|BMI/.test(String(w[2] || '') + String(w[3] || '')))));
+
+    t('25-17 知らせてから15秒たっても届かない時は「届きませんでした」と出し、届いたら止める（反証レビュー 2026-12-18）', /setTimeout\(function\(\)\{ wwWait=0; if\(wwAskAt>0&&!wwIn\) toast\('⚠ 体重管理から議題の候補が届きませんでした/.test(cutF(S, 'wwAsk_')) && /15000\)/.test(cutF(S, 'wwAsk_')) && /clearTimeout\(wwWait\)/.test(cutF(S, 'wwOnMsg_')));
   }
 
 
