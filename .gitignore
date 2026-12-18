@@ -316,6 +316,8 @@
 !/hv-med-alert.js
 !/rm-hvmed.js
 !/med-watch-calc.js
+!/med-trace-calc.js
+!/hv-trace.js
 !/med-watch-table.js
 !/su-medwatch-band.js
 !/su-medwatch-badge.js
