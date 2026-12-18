@@ -159,7 +159,7 @@
   /* ── 描く指示 ──
    * 返す: { w, h, pages:[ [op…] … ] }  op = {t:'text', x, y, s, b, al, text} | {t:'line', x1, y1, x2, y2, w} | {t:'rect', x, y, w, h, fill}
    * 節: 宛先と作った日 → 表題 → 入居者 → 1 報告の理由 → 2 変えた薬 → 3 見守りで気づいた変化 → 4 施設の見立て → 5 提案 → ご回答欄 → 書いた人
-   * 空の欄（様子・見立て・提案）は手で書ける罫を刷る。節の途中では改ページせず、収まらない節は次の紙へ送る
+   * 空の欄（様子・見立て・提案）は手で書ける罫を刷る。見出しは中身の2行と一緒に置き、長い欄は1行ずつ次の紙へ続ける（紙の下からはみ出さない）
    */
   function layout(doc, measure) {
     var d = doc || {}, pages = [], ops = null, y = 0;
@@ -179,13 +179,16 @@
     /* 本文の塊（中身が空なら罫を n 行） */
     function block(text, blankLines) {
       var lines = trim(text) ? wrap(text, CW - 28, SZ.body, measure) : null;
-      var n = lines ? lines.length : blankLines;
-      need(n * LH + 20);
-      if (lines) lines.forEach(function (ln) { T(ML + 14, y, SZ.body, ln); y += LH; });
-      else for (var i = 0; i < blankLines; i++) { L(ML + 14, y + 8, RIGHT - 14, y + 8, 1); y += LH + 2; }
+      if (lines) {
+        need(Math.min(lines.length, 2) * LH + 10);
+        lines.forEach(function (ln) { need(LH); T(ML + 14, y, SZ.body, ln); y += LH; });
+      } else {
+        need(blankLines * (LH + 2) + 10);
+        for (var i = 0; i < blankLines; i++) { L(ML + 14, y + 8, RIGHT - 14, y + 8, 1); y += LH + 2; }
+      }
       y += 10;
     }
-    function section(title, minBody) { need(50 + (minBody || LH * 2)); head(title); }
+    function section(title, minBody) { need(50 + Math.max(minBody || LH * 2, 3 * (LH + 2)) + 10); head(title); }
 
     page();
     /* 宛先（左）と作った日（右） */
@@ -193,13 +196,14 @@
     /* 書いた人と施設（右上・1枚に収めるため終わりから移した） */
     var foot = [trim(d.fac && d.fac.name), (trim(d.fac && d.fac.tel) ? 'TEL ' + trim(d.fac.tel) : ''), '記入者の職種：' + (BY.indexOf(d.by) >= 0 ? d.by : '　　') + '　氏名：']
       .filter(Boolean);
-    var fy = MT + 40;
-    foot.forEach(function (ln) { T(RIGHT, fy, SZ.small, ln, 'r'); fy += 34; });
-    var to = wrap(trim(d.toName) + (d.to === 'pharmacy' ? '　御中' : '　御侍史'), 640, SZ.head, measure, true);
+    var fy = MT + 40, footW = 0;
+    foot.forEach(function (ln) { T(RIGHT, fy, SZ.small, ln, 'r'); fy += 34; footW = Math.max(footW, measure(ln, SZ.small, false)); });
+    var toW = Math.max(360, Math.min(640, RIGHT - footW - 40 - ML));
+    var to = wrap(trim(d.toName) + (d.to === 'pharmacy' ? '　御中' : '　御侍史'), toW, SZ.head, measure, true);
     var ty = MT + 50;
     T(ML, ty - 40, SZ.small, '（' + (KINDS[d.to] || '') + '）');
     to.forEach(function (ln) { T(ML, ty, SZ.head, ln, 'l', true); ty += 40; });
-    L(ML, ty - 26, ML + 640, ty - 26, 2);
+    L(ML, ty - 26, ML + toW, ty - 26, 2);
     y = Math.max(ty, fy) + 40;
     T(W / 2, y, SZ.title, '服薬情報提供書（トレーシングレポート）', 'c', true);
     y += 64;
@@ -221,6 +225,7 @@
     T(ML + 14, y, SZ.body, wl); y += LH;
     if (Array.isArray(d.points) && d.points.length) { T(ML + 14, y, SZ.small, '（見守りで見た点：' + d.points.join('・') + '）'); y += LH; }
     y += 6;
+    need(LH + 3 * (LH + 2) + 10);              /* 様子の札は中身（罫3行か文の2行）と同じ紙に置く */
     T(ML + 14, y, SZ.small, '様子', 'l', true); y += LH;
     block(d.note, 3);
 

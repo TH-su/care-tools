@@ -146,6 +146,7 @@ function box(opt) {
   t('★送るのは見守りの番号・相手・日・職種だけ（氏名・文は送らない）', put && JSON.stringify(Object.keys(put.a).sort()) === JSON.stringify(['p_by', 'p_sent', 'p_to', 'p_watch']) &&
     put.a.p_watch === 11 && put.a.p_to === 'doctor' && put.a.p_sent === '2026-12-19' && put.a.p_by === '薬剤師' && !/見本/.test(JSON.stringify(put.a)));
   t('記録の前に確かめの窓', b.calls.some((c) => c.confirm && /主治医へ 2026-12-19 に出した記録/.test(c.confirm)));
+  t('PDF を書き出した後の記録の確かめは「下書きは閉じます」だけ', b.calls.some((c) => c.confirm && /この下書きは閉じます/.test(c.confirm) && !/まだ今の下書き/.test(c.confirm)));
   t('記録した後は一覧を読み直す', b.calls.filter((c) => c.n === 'med_trace_list').length === 2 && /tr-draft/.test(b.el('h-dlg-box').innerHTML));
 
   say('取り消し・断り');
@@ -174,6 +175,36 @@ function box(opt) {
   b.form.by = '看護職'; b.el('tr-sent').value = '2026-12-19';
   b.click('tr-put'); await flush();
   t('断られた時は職員に分かる文', /管理者と、「アプリの使える人」の「薬の見直し」/.test(b.msgs['tr-rmsg']));
+
+  say('下書きを黙って捨てない（反証レビュー 2026-12-19）');
+  b = box({ rpc: (n) => (n === 'med_trace_list' ? LIST(true) : n === 'med_trace_put' ? { ok: true, written: true } : MON) });
+  b.click('tr-open'); await flush(); b.click('tr-draft', '11'); await flush();
+  b.form.by = '看護職'; b.el('tr-sent').value = '2026-12-19';
+  b.click('tr-put'); await flush();
+  t('★PDF を書き出す前の記録は「まだ書き出していません・下書きは残りません」と確かめる', b.calls.some((c) => c.confirm && /まだ今の下書きを PDF に書き出していません/.test(c.confirm)));
+  b = box({ rpc: (n) => (n === 'med_trace_list' ? LIST(true) : MON), ok: false });
+  b.click('tr-open'); await flush(); b.click('tr-draft', '11'); await flush();
+  b.env.dlgDirty = true;
+  b.click('tr-back'); await flush();
+  t('★書きかけで「一覧へ戻る」は確かめ、断れば下書きのまま', b.calls.some((c) => c.confirm && /書いた下書きは残りません/.test(c.confirm)) && b.H._st.doc !== null && /tr-view/.test(b.el('h-dlg-box').innerHTML));
+  t('★書きかけの窓のまま再読み込み・タブを閉じる時は確かめる（beforeunload）', /beforeunload',function\(ev\)\{ if\(isDirty_\(\)\|\|\(dlgOpen==='trace'&&dlgDirty\)\)/.test(H));
+  /* 遅れて届いた一覧の答えは捨てる（閉じて開き直した後に、前の答えで描かない） */
+  let lateA;
+  b = box({ rpc: (n) => (n === 'med_trace_month' ? MON : null) });
+  let nList = 0;
+  b.env.rpc_ = (n, a) => {
+    b.calls.push({ n, a });
+    if (n !== 'med_trace_list') return Promise.resolve(MON);
+    nList++;
+    if (nList === 1) return new Promise((r) => { lateA = r; });
+    return Promise.resolve(LIST(true, [ROW({ id: 21, name: '新しい 答え' })]));
+  };
+  b.click('tr-open'); await flush();
+  b.env.dlgOpen = ''; b.H.closed();
+  b.click('tr-open'); await flush();
+  lateA(LIST(true, [ROW({ id: 99, name: '古い 答え' })])); await flush();
+  html = b.el('h-dlg-box').innerHTML;
+  t('★閉じて開き直した後に届いた前の一覧の答えは捨てる', /新しい 答え/.test(html) && !/古い 答え/.test(html));
 
   say('取り違え・閉じる');
   b = box({ rpc: (n) => (n === 'med_trace_list' ? LIST(true) : MON), med: (q) => ({ section: { id: 'mt-other', hospital: 'ほかの医院' } }) });

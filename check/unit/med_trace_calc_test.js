@@ -85,6 +85,26 @@ t('★長い文は次の紙へ続き、どのページも下の余白の上に�
 t('続きの紙に氏名とページ番号', long.pages[1].some((o) => /服薬情報提供書（続き）　見本 花子　様/.test(o.text)) && long.pages[1].some((o) => o.text === '2 / ' + long.pages.length));
 t('文の中の改行はそのまま行を分ける', T.wrap('あ\nい', 1000, 10, measure).length === 2 && T.wrap('', 100, 10, measure).length === 1);
 
+/* 反証レビュー（2026-12-19）: 改行の多い欄が紙の下からはみ出す・見出しだけが紙の下に残る */
+let over = 0, orphan = 0;
+for (let n = 1; n < 70; n++) for (const k of ['changes', 'note', 'view', 'proposal']) {
+  const lay2 = T.layout(Object.assign({}, D, { by: '薬剤師', words: ['眠気'], [k]: 'x\n'.repeat(n) }), measure);
+  for (const pg of lay2.pages) {
+    const c = pg.filter((o) => (o.t === 'text' && !/^\d+ \/ \d+$/.test(o.text)) || o.t === 'line');
+    const last = c[c.length - 1];
+    if (last && last.t === 'text' && /^\d\. |^様子$|^ご回答欄/.test(last.text)) orphan++;
+    if (Math.max(...c.map((o) => (o.t === 'text' ? o.y : o.y2))) > 1754 - 100) over++;
+  }
+}
+t('★改行の多い欄（1〜69行）も紙の下からはみ出さない', over === 0, over);
+t('★見出し・様子の札だけが紙の下に残らない', orphan === 0, orphan);
+const wide = T.layout(Object.assign({}, D, { by: '薬剤師', words: ['眠気'], toName: 'あ'.repeat(40), fac: { name: 'い'.repeat(28), tel: '000-0000-0000' } }), measure).pages[0];
+const toTexts = wide.filter((o) => o.t === 'text' && o.al === 'l' && o.y < 260 && o.s === 27);
+const footTexts = wide.filter((o) => o.t === 'text' && o.al === 'r' && o.y < 260 && o.y > 100);
+const leftEnd = Math.max(...toTexts.map((o) => o.x + measure(o.text, o.s)));
+const rightStart = Math.min(...footTexts.map((o) => o.x - measure(o.text, o.s)));
+t('★長い宛名と長い施設名が右上の欄と重ならない', toTexts.length > 0 && leftEnd < rightStart, { leftEnd, rightStart });
+
 say('月ごとの表');
 const MON = { ok: true, ver: 1, today: '2026-12-19', months: [{ ym: '2026-12', concern: 4, sent: 3, doctor: 2, pharmacy: 1, covered: 3 }, { ym: '2026-11', concern: 0, sent: 1, doctor: 1, pharmacy: 0, covered: 0 }] };
 const R = T.monthRows(MON);

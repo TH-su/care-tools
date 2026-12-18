@@ -17,7 +17,7 @@
   var JSPDF_SRC = 'jspdf-2.5.1.umd.js';
   var FONT = '"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","YuGothic","Meiryo",sans-serif';
   var DAYS = 180, MONTHS = 12;
-  var st = { probe: '', list: null, months: null, listSt: '', monSt: '', doc: null, item: null, seq: 0, busy: false, toTouched: false, med: null };
+  var st = { probe: '', list: null, months: null, listSt: '', monSt: '', doc: null, item: null, seq: 0, busy: false, toTouched: false, med: null, pdfOk: false };
   var jsPdfLoading = null;
 
   function M() { return window.MedTrace; }
@@ -164,6 +164,7 @@
     var L = st.list; if (!L || !L.canDecide) return;
     var it = null; L.rows.forEach(function (r) { if (String(r.id) === String(id)) it = r; });
     if (!it) return;
+    st.pdfOk = false;
     var fac = {};
     try { var o = window.SUFacility && window.SUFacility.office('施設'); fac = { name: (o && o.name) || (window.SUFacility ? window.SUFacility.officeName('施設') : ''), tel: (o && o.tel) || '' }; } catch (e) { note('施設情報', e); }
     st.item = it; st.med = null; st.sent = ''; st.toTouched = false;
@@ -245,6 +246,7 @@
     loadJsPdf().then(function () {
       if (st.doc !== my || !open()) return;
       download(pdfBlob(my), M().fileName(my));
+      st.pdfOk = true;                         /* 書き出した後に下書きの欄を直したら false に戻す（記録の確かめの文を変える） */
       g('setMsg')('tr-msg', 'PDF を書き出しました（ダウンロードのフォルダ）。渡したら、下の「出した記録を残す」を押してください。', true);
     }).catch(function (e) {
       note('PDF', e);
@@ -267,7 +269,9 @@
     if (C.BY.indexOf(d.by) < 0) { g('setMsg')('tr-rmsg', NG.badby); return; }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(st.sent || '')) { g('setMsg')('tr-rmsg', '出した日を入れてください。'); return; }
     var my = d, sent = st.sent;
-    g('confirm_')(C.KINDS[d.to] + 'へ ' + sent + ' に出した記録を残します（書いた人：' + d.by + '）。よろしいですか？').then(function (ok) {
+    g('confirm_')(C.KINDS[d.to] + 'へ ' + sent + ' に出した記録を残します（書いた人：' + d.by + '）。' +
+      (st.pdfOk ? '記録すると、この下書きは閉じます（端末にも残りません）。' : 'まだ今の下書きを PDF に書き出していません。記録すると、この下書きは閉じて残りません（先に「PDF を書き出す」を押してください）。') +
+      'よろしいですか？').then(function (ok) {
       if (!ok || st.doc !== my || !open()) return;
       st.busy = true; setBusy(true);
       return g('rpc_')('med_trace_put', { p_watch: my.watchId, p_to: my.to, p_sent: sent, p_by: my.by }).then(function (r) {
@@ -327,10 +331,12 @@
   document.addEventListener('change', function (ev) {
     var t = ev.target; if (!t || !open()) return;
     if (t.name === 'tr-to') onKind();
+    if (t.id !== 'tr-sent') st.pdfOk = false;
   });
   document.addEventListener('input', function (ev) {
     var t = ev.target; if (!t || !open()) return;
     if (t.id === 'tr-toName') st.toTouched = true;
+    if (t.id !== 'tr-sent') st.pdfOk = false;
   });
 
   window.HvTrace = { probe: probe, open: openDlg, closed: function () { ++st.seq; st.doc = null; st.item = null; st.list = null; url(false); },
