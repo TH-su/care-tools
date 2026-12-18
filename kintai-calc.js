@@ -42,6 +42,10 @@
   var NUM_KEYS = { breakThresholdH: [0, 24], breakH: [0, 8], nightBreakH: [0, 8], earlyAlertMin: [0, 600],
     overtimeAlertMin: [0, 600], overtimeMonthWarnH: [0, 200], weekStartDow: [0, 6], dayHours: [1, 24] };
   var ROUND_UNITS = [1, 5, 10, 15, 30];
+  /* 認めた残業の日ごとの切り捨ての単位（設定の鍵 otFloorMin・0＝切り捨てない＝既定。代表者の決定 2026-12-18「freee に合わせる」）。
+     予定の終わりの後に認めた残業（打刻どおり・この時刻まで）を、1日ごとにこの単位で切り捨てる（freee 勤怠管理Plus と同じ）。
+     切り捨てた分は払わない数え方になる（基発150号の「日ごとに切り捨てない」と違う・代表者が決めた）。鍵の無い時は今と1バイトも変えない */
+  var OT_FLOOR_UNITS = [0, 15, 30];
   /* v5 段4: 休暇の種類（DB の kintai_absences.kind）と、特別休暇の種類の初めの一覧（設定の leaveTypes が無い時・仮置き） */
   var ABS_KINDS = ['hourly_paid', 'special', 'comp', 'swap'];
   var LEAVE_TYPES_DEFAULT = [{ code: 'keicho', name: '慶弔', paid: true }, { code: 'summer', name: '夏季', paid: true }, { code: 'other', name: 'その他', paid: false }];
@@ -83,6 +87,7 @@
     if (c.agreement36 && typeof c.agreement36 === 'object' && !Array.isArray(c.agreement36)) { var a36 = {}; for (k in c.agreement36) a36[k] = c.agreement36[k]; out.agreement36 = a36; }
     /* v5 段4: 丸めの単位・時間単位の有休・1日の所定の時間（整数の時間に切り上げる）。特別休暇の種類の一覧は、配列の時だけ確かめた行を写す（無い時は鍵を作らない） */
     if (ROUND_UNITS.indexOf(c.roundUnitMin) >= 0) out.roundUnitMin = c.roundUnitMin;
+    if (c.otFloorMin === 15 || c.otFloorMin === 30) out.otFloorMin = c.otFloorMin;   /* 切り捨てる時だけ鍵を作る（0・無い時は作らない） */
     if (typeof c.hourlyPaidLeave === 'boolean') out.hourlyPaidLeave = c.hourlyPaidLeave;
     out.dayHours = Math.ceil(out.dayHours);
     var lt = cleanLeaveTypes(c.leaveTypes);
@@ -476,6 +481,9 @@
           if ((ce - b.end) / MIN >= cfg.overtimeAlertMin) r.flags.push('overtime');
           ce = b.end;
         }
+        /* 認めた残業の日ごとの切り捨て（otFloorMin・既定は切り捨てない）: 予定の終わりからの長さを単位で切り捨てる */
+        var OF = cfg.otFloorMin > 0 ? cfg.otFloorMin * MIN : 0;
+        if (OF && ce > b.end) ce = b.end + Math.floor((ce - b.end) / OF) * OF;
       } else if (ce < b.end && !r.working) {   /* 勤務中の途中の退勤は早退にしない */
         if (U) ce = Math.min(b.end, Math.ceil(ce / U) * U);
         if (ce < b.end) { r.earlyLeaveMin = Math.round((b.end - ce) / MIN); r.flags.push('early_leave'); }
@@ -1302,7 +1310,7 @@
   }
 
   var api = {
-    DEFAULTS: DEFAULTS, ROUND_UNITS: ROUND_UNITS, ABS_KINDS: ABS_KINDS, LEAVE_TYPES_DEFAULT: LEAVE_TYPES_DEFAULT, LEAVE_TYPES_MAX: LEAVE_TYPES_MAX, cleanLeaveTypes: cleanLeaveTypes, cleanStaffBreak: cleanStaffBreak, leaveTypesOf: leaveTypesOf, FLAG_LABEL: FLAG_LABEL, REVIEW: REVIEW, DIV_OFFICE: DIV_OFFICE, OFFICE_DIV: OFFICE_DIV,
+    DEFAULTS: DEFAULTS, ROUND_UNITS: ROUND_UNITS, OT_FLOOR_UNITS: OT_FLOOR_UNITS, ABS_KINDS: ABS_KINDS, LEAVE_TYPES_DEFAULT: LEAVE_TYPES_DEFAULT, LEAVE_TYPES_MAX: LEAVE_TYPES_MAX, cleanLeaveTypes: cleanLeaveTypes, cleanStaffBreak: cleanStaffBreak, leaveTypesOf: leaveTypesOf, FLAG_LABEL: FLAG_LABEL, REVIEW: REVIEW, DIV_OFFICE: DIV_OFFICE, OFFICE_DIV: OFFICE_DIV,
     SUMMARY_HEAD: SUMMARY_HEAD, DAILY_HEAD: DAILY_HEAD, SUMMARY_EXTRA_HEAD: SUMMARY_EXTRA_HEAD, DAILY_EXTRA_HEAD: DAILY_EXTRA_HEAD,
     NOT_IN_GRACE_MIN: NOT_IN_GRACE_MIN, checkLegalHoliday: checkLegalHoliday, reviewList: reviewList, needsReview: needsReview,
     fillConfig: fillConfig, isYm: isYm, daysIn: daysIn, nextYm: nextYm, prevYm: prevYm, jstMs: jstMs, jstDate: jstDate, jstHM: jstHM,

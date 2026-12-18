@@ -751,5 +751,25 @@ console.log('\n— 日の窓の休憩あり・なし（案B・代表者の決定
   t('休憩なし（0）: 14時に帰った日は休憩を引かない＝実働7時間', w(run('14:00', 0)) === 420 && w(run('14:00')) === 360);
 }
 
+console.log('\n— 認めた残業の日ごとの切り捨て（otFloorMin・代表者の決定 2026-12-18「freee に合わせる」）—');
+{
+  const d = YM + '-20', s = sched({ 20: '9-18' }).rows, iso = (hm) => new Date(Date.parse(d + 'T' + hm + ':00+09:00')).toISOString();
+  const run = (outHm, dayRow, cfg) => C.computeMonth({ ym: YM, staff: K_STAFF, schedule: s, punches: [P('sT01', 'in', d, '9:00'), P('sT01', 'out', d, outHm)],
+    days: dayRow ? [Object.assign({ staff_id: 'sT01', work_date: d }, dayRow)] : [], absences: [], leave_uses: [], config: cfg || {}, now: NOW });
+  const ot = (m) => dayOf(m, 'sT01', d).blocks[0].overtimeMin, ce = (m) => C.jstHM(dayOf(m, 'sT01', d).blocks[0].countEnd);
+  t('鍵の無い時・0 の時は今までどおり（18:12 は残業12分）', ot(run('18:12', { overtime_ok: true })) === 12 && JSON.stringify(sumOf(run('18:12', { overtime_ok: true }, { otFloorMin: 0 }), 'sT01')) === JSON.stringify(sumOf(run('18:12', { overtime_ok: true }), 'sT01')) && ce(run('18:12', { overtime_ok: true }, { otFloorMin: 0 })) === '18:12');
+  t('fillConfig: 15・30 だけ鍵を作り、ほか（0・10・文字）は作らない', C.fillConfig({ otFloorMin: 30 }).otFloorMin === 30 && C.fillConfig({ otFloorMin: 15 }).otFloorMin === 15 && !('otFloorMin' in C.fillConfig({ otFloorMin: 0 })) && !('otFloorMin' in C.fillConfig({ otFloorMin: 10 })) && !('otFloorMin' in C.fillConfig({ otFloorMin: '30' })));
+  const F = { otFloorMin: 30 };
+  t('30分: 打刻どおり認めた 18:12 は 18:00 まで（残業0）', ot(run('18:12', { overtime_ok: true }, F)) === 0 && ce(run('18:12', { overtime_ok: true }, F)) === '18:00');
+  t('30分: 打刻どおり認めた 19:47 は 19:30 まで（残業90分）', ot(run('19:47', { overtime_ok: true }, F)) === 90 && ce(run('19:47', { overtime_ok: true }, F)) === '19:30');
+  t('30分: 打刻どおり認めた 20:00 ちょうどは 20:00 のまま（残業120分）', ot(run('20:00', { overtime_ok: true }, F)) === 120);
+  t('30分: この時刻まで認める 19:20 は 19:00 まで（残業60分）', ot(run('19:40', { ot_until: iso('19:20') }, F)) === 60);
+  t('30分: 認めていない残業は今までどおり予定の終わりまで（残業0・要確認の印は残る）', ot(run('19:40', null, F)) === 0 && dayOf(run('19:40', null, F), 'sT01', d).blocks[0].flags.indexOf('overtime') >= 0);
+  t('30分: 切り捨てた分は「数えなかった時間」に入る（18:47 → 17分）', dayOf(run('18:47', { overtime_ok: true }, F), 'sT01', d).blocks[0].uncountedMin === 17);
+  t('30分: 予定の中の早退は変えない（17:10 退勤は早退50分）', dayOf(run('17:10', null, F), 'sT01', d).blocks[0].earlyLeaveMin === 50);
+  t('15分: 18:44 は 18:30 まで（残業30分）', ot(run('18:44', { overtime_ok: true }, { otFloorMin: 15 })) === 30);
+  t('丸めの単位15分と一緒: 18:44 は切り上げ 18:45 の後に30分で切り捨て 18:30（残業30分）', ot(run('18:44', { overtime_ok: true }, { otFloorMin: 30, roundUnitMin: 15 })) === 30);
+}
+
 console.log(`\n${pass} 件合格 / ${fail} 件不合格`);
 process.exit(fail ? 1 : 0);
