@@ -2515,7 +2515,20 @@
       '<label><input type="radio" name="e-om" value="until"' + (om === 'until' ? ' checked' : '') + '> この時刻まで認める</label><input type="time" id="e-ot-until" value="' + esc(out) + '" aria-label="残業を認める時刻（' + md(otDate) + '）"><span class="raw">（' + md(otDate) + '）</span></div>' +
       (dn && (dn.early_ng || dn.ot_ng) ? '<p class="help">認めなかった理由: ' + [dn.early_ng ? '早出「' + esc(dn.early_ng) + '」' : '', dn.ot_ng ? '残業「' + esc(dn.ot_ng) + '」' : ''].filter(Boolean).join('・') + '</p>' : '<p class="help">「認めない」を選んで保存すると、下の理由が認めなかった理由として残ります（CSV の日ごとの明細にも出ます）。</p>') +
       '</fieldset>';
+    /* 案B（代表者の決定 2026-12-18）: 休憩は今の自動（拘束が決まりの時間を超える時だけ予定の休憩を引く）のまま、
+       「休憩あり」「休憩なし」を選べるようにする。選ぶと下の休憩の分の欄（日の break_min・今の保存の形）を入れるだけで、計算と保存の形は変えない */
+    /* 休憩の決まりは計算と同じ月の設定（シフトアプリの休憩の決まりを重ねた month.config）から読む（反証レビュー 2026-12-18 指摘2）。
+       日の break_min は計算では1つの塊にしか当たらないので、塊が2つ以上の日は選ばせず欄で直してもらう（指摘1） */
+    var brCfg = (month && month.config) || C.fillConfig(rawCfg()), brOne = blocks.length <= 1;
+    var brOn = blocks.length && blocks[0].schedBreak > 0 ? blocks[0].schedBreak : Math.round(brCfg.breakH * 60);
+    var brV0 = dn && dn.break_min != null ? dn.break_min : null, brK = brV0 == null ? 'auto' : (brV0 > 0 ? 'on' : 'off');
+    dlgCtx.brOn = brOn;
     b += '<fieldset' + (lk ? ' disabled' : '') + '><legend>休憩・メモ（この日）</legend>' +
+      (brOne ? '<div class="row" role="radiogroup" aria-label="休憩"><b>休憩</b>' +
+      '<label><input type="radio" name="e-brk" value="auto"' + (brK === 'auto' ? ' checked' : '') + '> 自動（出勤から退勤までが ' + esc(String(brCfg.breakThresholdH)) + ' 時間を超える時だけ、予定の休憩を引く）</label>' +
+      '<label><input type="radio" name="e-brk" value="on"' + (brK === 'on' ? ' checked' : '') + '> 休憩あり（休憩を取った・' + esc(String(brOn)) + ' 分を引く。打刻した昼休みの分は差し引く）</label>' +
+      '<label><input type="radio" name="e-brk" value="off"' + (brK === 'off' ? ' checked' : '') + '> 休憩なし（休憩を取る前に帰った・引かない）</label></div>'
+        : '<p class="help">この日は勤務が2つに分かれているため、休憩あり・なしは選べません。休憩の欄に分を書いてください（最初の勤務だけに効きます）。</p>') +
       '<div class="row"><label>休憩 <input type="number" id="e-break" min="0" max="600" style="width:6em" value="' + (dn && dn.break_min != null ? dn.break_min : '') + '"> 分（空＝予定どおり）</label></div>' +
       '<div class="row"><label style="flex:1">メモ <input type="text" id="e-note" maxlength="400" style="flex:1;min-width:16em" value="' + esc(dn && dn.note || '') + '"></label></div></fieldset>';
     b += '<div class="row"><label style="flex:1">理由（必ず）<input type="text" id="e-reason" maxlength="200" style="flex:1;min-width:16em" placeholder="下のボタンで選ぶか、書いてください"' + (lk ? ' disabled' : '') + '></label></div>' +
@@ -4436,6 +4449,9 @@
       else if (id && id.indexOf('ex-s-') === 0) exTouched = true;   /* 段A1: 設定の「補助項目」の欄を触った */   /* v5 段4: 休暇の種類に合う欄だけを出す */
       else if (id === 'g-ym') { if (settingsLeaveOk()) setYm(e.target.value); else e.target.value = ym; }   /* v5 C4: 保存していない設定の変更を確かめる（やめたら月の欄を戻す） */
       else if (e.target && e.target.name === 'sc-op' && $('sc-times')) $('sc-times').disabled = e.target.value !== 'set';
+      else if (e.target && e.target.name === 'e-brk' && dlgCtx && dlgCtx.mode === 'edit' && $('e-break')) {   /* 休憩あり・なし（案B 2026-12-18）: 休憩の分の欄を入れるだけ */
+        var bk = e.target.value; $('e-break').value = bk === 'on' ? String(dlgCtx.brOn) : bk === 'off' ? '0' : '';
+      }
       else if ((id === 'sc-sid' || id === 'sc-from') && dlgCtx && dlgCtx.mode === 'sched') schedRefill();
       else if (e.target && e.target.name === 'fx-mode' && $('fx-week')) $('fx-week').disabled = e.target.value === 'none';
       else if (e.target && e.target.name === 'e-mark' && dlgCtx && dlgCtx.mode === 'edit' && e.target.value) {
@@ -4456,6 +4472,10 @@
       else if (id && id.indexOf('als-') === 0) alTouched = true;   /* 設定の「手当の単価と対象」に書いた */
       /* 0111: 予定の窓で始業・終業を変えたら、前の予定から入れた休憩は空に戻す（いつもの決まりで決め直す。手で入れた休憩は残す） */
       if ((id === 'sc-start' || id === 'sc-end') && dlgCtx && dlgCtx.mode === 'sched' && dlgCtx.preBr && $('sc-break') && $('sc-break').value === dlgCtx.preBr) { $('sc-break').value = ''; dlgCtx.preBr = ''; }
+      if (id === 'e-break' && dlgCtx && dlgCtx.mode === 'edit') {   /* 休憩の分を手で書いたら、休憩あり・なし・自動の印をそろえる（空＝自動・0＝なし・ほか＝あり） */
+        var bv = e.target.value, bq = document.querySelector('#g-dlg-b input[name="e-brk"][value="' + (bv === '' ? 'auto' : (+bv > 0 ? 'on' : 'off')) + '"]');
+        if (bq) bq.checked = true;
+      }
       if (id === 'e-early-from') r = document.querySelector('#g-dlg-b input[name="e-em"][value="from"]');
       else if (id === 'e-ot-until') r = document.querySelector('#g-dlg-b input[name="e-om"][value="until"]');
       if (r) r.checked = true;
