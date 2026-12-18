@@ -229,8 +229,8 @@ async function opened(opt) {
   {
     const head = HTML.slice(0, HTML.indexOf('</head>'));
     const srcs = [...head.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
-    t('head の部品は su-errors → su-devcfg → su-gas-auth → su-res-read → su-cfg-hint → su-perf → su-login-band → su-app-gate → su-facility → su-print → care-meeting-calc → meeting-plan-calc → su-resident-hop の順（su-cfg-hint は改善プロンプト第6弾の2・su-gas-auth と su-res-read は 2026-10-29・su-devcfg は統合 0080・meeting-plan-calc は 2026-12-08 週間計画へ渡す）', JSON.stringify(srcs) === JSON.stringify(
-      ['su-errors.js?v=2026-11-21', 'su-devcfg.js?v=2026-12-06.2', 'su-gas-auth.js?v=2026-11-17', 'su-res-read.js?v=2026-12-17', 'su-cfg-hint.js?v=2026-11-21.2', 'su-perf.js?v=2026-12-06.2', 'su-login-band.js?v=2026-12-06.2', 'su-app-gate.js?v=2026-12-18', 'su-facility.js?v=2026-12-17', 'su-print.js?v=2026-11-13', 'care-meeting-calc.js?v=2026-12-16', 'meeting-plan-calc.js?v=2026-12-08', 'su-resident-hop.js?v=2026-12-13']), srcs);
+    t('head の部品は su-errors → su-devcfg → su-gas-auth → su-res-read → su-cfg-hint → su-perf → su-login-band → su-app-gate → su-facility → su-print → care-meeting-calc → meeting-plan-calc → weight-watch-calc → su-resident-hop の順（su-cfg-hint は改善プロンプト第6弾の2・su-gas-auth と su-res-read は 2026-10-29・su-devcfg は統合 0080・meeting-plan-calc は 2026-12-08 週間計画へ渡す・weight-watch-calc は 2026-12-18 体重管理の見張りから受け取る）', JSON.stringify(srcs) === JSON.stringify(
+      ['su-errors.js?v=2026-11-21', 'su-devcfg.js?v=2026-12-06.2', 'su-gas-auth.js?v=2026-11-17', 'su-res-read.js?v=2026-12-17', 'su-cfg-hint.js?v=2026-11-21.2', 'su-perf.js?v=2026-12-06.2', 'su-login-band.js?v=2026-12-06.2', 'su-app-gate.js?v=2026-12-18', 'su-facility.js?v=2026-12-18', 'su-print.js?v=2026-11-13', 'care-meeting-calc.js?v=2026-12-16', 'meeting-plan-calc.js?v=2026-12-08', 'weight-watch-calc.js?v=2026-12-18', 'su-resident-hop.js?v=2026-12-13']), srcs);
     t('su-print.css を読み、su-errors.js より前にスクリプトが無い', /<link rel="stylesheet" href="su-print\.css\?v=2026-11-13">/.test(head) && head.indexOf('<script') === head.indexOf('<script src="su-errors.js'));
     t('CSP・拡大を禁止しない viewport・no-store・noindex・題', /data-su-csp/.test(head) && /<meta name="viewport" content="width=device-width,initial-scale=1">/.test(head) && !/user-scalable=no|maximum-scale=1[^.0-9]/.test(head) &&
       /Cache-Control" content="no-store"/.test(head) && /robots" content="noindex/.test(head) && /<title>担当者会議の記録<\/title>/.test(head));
@@ -977,10 +977,10 @@ async function opened(opt) {
 
     /* 全数: 代入の数と、固定文だけの代入が本当に固定文か */
     const assigns = S.split('\n').filter((l) => /\.innerHTML\s*=(?!=)/.test(l)).reduce((n, l) => n + (l.match(/\.innerHTML\s*=(?!=)/g) || []).length, 0);
-    t('innerHTML への代入は29か所（増えたら点検表に足す・25 は録音の枠 recPaint_・中身は esc を通す recZoneHtml_・26〜27 は期限内に開いた割合の一覧の紙 defineOtPrint_・中身は esc を通す otPrintHtml_＝22-12・後始末は空の固定文・28〜29 は前回決めて反映されていない変更の欄 paintCarry_・中身は esc を通す carryHtml_＝24・描けない時は空の固定文）', assigns === 29, assigns);
+    t('innerHTML への代入は31か所（増えたら点検表に足す・30〜31 は体重管理から届いた議題の候補の欄 paintWw_・中身は esc を通す wwHtml_＝25・描けない時は空の固定文・25 は録音の枠 recPaint_・中身は esc を通す recZoneHtml_・26〜27 は期限内に開いた割合の一覧の紙 defineOtPrint_・中身は esc を通す otPrintHtml_＝22-12・後始末は空の固定文・28〜29 は前回決めて反映されていない変更の欄 paintCarry_・中身は esc を通す carryHtml_＝24・描けない時は空の固定文）', assigns === 31, assigns);
     t('insertAdjacentHTML・outerHTML・document.write は使わない', !/insertAdjacentHTML|outerHTML|document\.write/.test(S));
     const fixed = [...S.matchAll(/\.innerHTML\s*=\s*('(?:[^'\\]|\\.)*')\s*;/g)].map((m) => m[1]);
-    t('固定文だけの代入は13か所で、文字列に値をつないでいない', fixed.length === 13 && fixed.every((x) => x.indexOf("'+") < 0), fixed.length);
+    t('固定文だけの代入は14か所で、文字列に値をつないでいない', fixed.length === 14 && fixed.every((x) => x.indexOf("'+") < 0), fixed.length);
 
     /* 名簿・入居者・記録・サーバーの文のすべてに入れる */
     const ROS = { v: 1, residents: [{ masterId: '901', name: EVIL, room: BREAK, active: true }, { masterId: '902', name: BREAK, room: ATTR, active: true }] };
@@ -2425,6 +2425,67 @@ async function opened(opt) {
     t('24-33 会議で決めたことを読めない時は、反映率の表の決めた数を「—」で出す（0 と見分ける）', NR.ctx.reflSt.carryOk === false && /会議で決めたことを読めない間は/.test(nrH) && !/<td>0<\/td><td>0<\/td><td>0<\/td><\/tr>/.test(nrH), nrH.slice(-900));
     t('24-34 反映率の表は11か月（材料は開催日が365日前までなので、欠ける月を出さない）', Array.isArray(A.ctx.reflSt.rate) && A.ctx.reflSt.rate.length === 11);
     t('24-35 並びの日付は「確かめる日」（人が確かめた日と読み違えない）', /確かめる日 /.test(DC.nx()) && !/確かめた日 /.test(DC.ctx.carryHtml_()));
+  }
+
+  group('25. 体重管理の見張りから届いた議題の候補（2026-12-18 本人指示）');
+  {
+    const WW = require(path.join(ROOT, 'weight-watch-calc.js'));
+    const posted = [];
+    const btn = (act, attrs) => ({ disabled: false, getAttribute: (k) => (k === 'data-act' ? act : (attrs || {})[k] || null) });
+    const click = (T, act, attrs) => T.ctx.onNextClick_({ target: { closest: () => btn(act, attrs) } });
+    const OPENER = { postMessage(d, o) { posted.push({ d, o }); } };
+    const ORG = 'https://kakuu.example';
+    const mk = async (search, o) => {
+      o = o || {};
+      const T = load({ roster: ROSTER, search, handler: gas(), role: o.role, window: { WeightWatchCalc: WW, opener: o.noOpener ? null : OPENER } });
+      T.ctx.WeightWatchCalc = WW; T.ctx.location.origin = ORG;
+      await T.ctx.openPerson_('901'); await settle();
+      return T;
+    };
+    const BODY = WW.payload({ id: '901', ym: '2026-12', loss1: 5.2, loss3: 8, loss6: null, bmi: 17.9, kg: 41.3, meal: { state: 'ok', low: 3, rec: 10 }, mealDays: 14, th: WW.thresholdsOf(null) });
+    posted.length = 0;
+    const A = await mk('?resident=901&from=weight');
+    t('25-1 体重管理から開いた時だけ、その方を開けた後に開いた元へ1回だけ「受け取れます」を知らせる（同じサイトへだけ）', posted.length === 1 && posted[0].d.type === 'su-ww-ready' && posted[0].o === ORG, posted);
+    await A.ctx.openPerson_('901'); await settle();
+    t('25-2 開き直しても2回は知らせない', posted.length === 1);
+    posted.length = 0;
+    await mk('?resident=901'); await mk('?resident=901&from=weight', { noOpener: true });
+    t('25-3 体重管理の印が無い・開いた元が無い時は知らせない', posted.length === 0, posted);
+    A.ctx.wwOnMsg_({ origin: 'https://other.example', source: OPENER, data: { type: 'su-ww', kind: 'meeting', body: BODY } });
+    A.ctx.wwOnMsg_({ origin: ORG, source: {}, data: { type: 'su-ww', kind: 'meeting', body: BODY } });
+    A.ctx.wwOnMsg_({ origin: ORG, source: OPENER, data: { type: 'su-ww', kind: 'letter', body: BODY } });
+    t('25-4 ほかのサイト・開いた元でない相手・手紙あての答えは受け取らない', A.ctx.wwIn === null);
+    A.ctx.wwOnMsg_({ origin: ORG, source: OPENER, data: { type: 'su-ww', kind: 'meeting', body: BODY } });
+    t('25-5 受け取った候補は確かめ直して、議題の1行をこの画面で組む（番号だけで氏名は持たない）', A.ctx.wwIn && A.ctx.wwIn.line === WW.agendaLine(BODY) && !/架空/.test(A.ctx.wwIn.line), A.ctx.wwIn);
+    A.ctx.wwOnMsg_({ origin: ORG, source: OPENER, data: { type: 'su-ww', kind: 'meeting', body: Object.assign({}, BODY, { bmi: 12 }) } });
+    t('25-6 2回目の答えは受け取らない（1回だけ）', A.ctx.wwIn.line === WW.agendaLine(BODY));
+    const h0 = A.ctx.wwHtml_();
+    t('25-7 招集の文を開いていない時は足すボタンを出さず、開き方を知らせる', /招集の文を作る/.test(h0) && !/data-act="ww-add"/.test(h0) && /data-act="ww-drop"/.test(h0), h0);
+    await click(A, 'inv-cand', { 'data-i': '0' });
+    if (A.ctx.inv) {
+      A.ctx.inv.agenda = '本人の1行';
+      await click(A, 'ww-add');
+      t('25-8 ［招集の文の議題に足す］は本人の文を残し、末尾に1行足す', A.ctx.inv.agenda === '本人の1行\n' + WW.agendaLine(BODY), A.ctx.inv.agenda);
+      await click(A, 'ww-add');
+      t('25-9 同じ行は2回足さない', A.ctx.inv.agenda.split('\n').length === 2 && A.cnt.toast.some((m) => /もう入っています/.test(m)));
+    } else t('25-8 招集の文を開けた（候補日がある）', false, 'inv が開かない');
+    await click(A, 'ww-drop');
+    t('25-10 ［足さずに閉じる］で候補を捨てる', A.ctx.wwIn === null && A.ctx.wwHtml_() === '');
+    posted.length = 0;
+    const B = await mk('?resident=901&from=weight');
+    B.ctx.wwOnMsg_({ origin: ORG, source: OPENER, data: { type: 'su-ww', kind: 'meeting', body: Object.assign({}, BODY, { id: '902' }) } });
+    t('25-11 開いている方と番号が違う候補は入れずに知らせる', B.ctx.wwIn === null && B.cnt.toast.some((m) => /合わない/.test(m)));
+    const C2 = await mk('?resident=901&from=weight');
+    C2.ctx.wwOnMsg_({ origin: ORG, source: OPENER, data: { type: 'su-ww', kind: 'meeting', body: { v: 1, id: '901', ym: '2026-12', name: '<img src=x onerror=alert(1)>', bmi: '<b>' } } });
+    t('25-12 形の違う候補（知らない項目・数でない値）は受け取らない', C2.ctx.wwIn === null);
+    C2.ctx.wwIn = { id: '901', line: '<img src=x onerror=alert(1)>"\'&' };
+    const hx = C2.ctx.wwHtml_();
+    t('25-13 候補の文に危険な文字が来ても実行される形にならない（esc を通す）', hx.indexOf('<img') < 0 && hx.indexOf('&lt;img') >= 0, hx);
+    await C2.ctx.openPerson_('902'); await settle();
+    t('25-14 ほかの方を開くと候補を捨てる', C2.ctx.wwIn === null);
+    const F = await mk('?resident=901&from=weight', { role: 'field' });
+    t('25-15 現場の端末では候補を出さない', F.ctx.wwHtml_() === '');
+    t('25-16 候補を端末（localStorage・sessionStorage）に書かない', ![A, B, C2].some((x) => x.writes.some((w) => /su-ww|wwIn|体重|BMI/.test(String(w[2] || '') + String(w[3] || '')))));
   }
 
 

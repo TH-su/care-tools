@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="su-csp-connect" content="local-minutes">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-gOUpD5sGr+IBdkjFes0worohDly4vwCo/oBY2Vkp7Yk='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:47821; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-2GS3eEnuiFlaMvglRBvZ5XZ/IXHvkKLN7ZARDRo8PyE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:47821; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -13,10 +13,11 @@
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-login-band.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-app-gate.js?v=2026-12-18">
-<link rel="preload" as="script" href="su-facility.js?v=2026-12-17">
+<link rel="preload" as="script" href="su-facility.js?v=2026-12-18">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="care-meeting-calc.js?v=2026-12-16">
 <link rel="preload" as="script" href="meeting-plan-calc.js?v=2026-12-08">
+<link rel="preload" as="script" href="weight-watch-calc.js?v=2026-12-18">
 <link rel="preload" as="script" href="su-resident-hop.js?v=2026-12-13">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
@@ -40,10 +41,12 @@
 <script src="su-perf.js?v=2026-12-06.2"></script>
 <script src="su-login-band.js?v=2026-12-06.2"></script>
 <script src="su-app-gate.js?v=2026-12-18"></script>
-<script src="su-facility.js?v=2026-12-17"></script>
+<script src="su-facility.js?v=2026-12-18"></script>
 <script src="su-print.js?v=2026-11-13"></script>
 <script src="care-meeting-calc.js?v=2026-12-16"></script>
 <script src="meeting-plan-calc.js?v=2026-12-08"></script>   <!-- 結論からサービスの変更を取り出す決まり（週間計画へ次の計画の候補として渡す・AI は呼ばない・2026-12-08） -->
+<!-- 体重管理の見張りから届く議題の候補を確かめ直して文を組む部品（2026-12-18 本人指示） -->
+<script src="weight-watch-calc.js?v=2026-12-18"></script>
 <script src="su-resident-hop.js?v=2026-12-13"></script>
 <style>
 /* サービス担当者会議の記録（2026-10-23 代表者の決定・段階2）。
@@ -2384,6 +2387,7 @@ function nextHtml_(){
     h+='</ul>';
   }
   h+='<div id="cm-carry">'+carryHtml_()+'</div>';
+  h+='<div id="cm-ww">'+wwHtml_()+'</div>';
   var cs=candsNow_(), hosp=cur&&(typeof cur.hospitalized==='boolean'?cur.hospitalized:CareMeetingCalc.hospitalState(cur.stateLog).inHospital);
   if(hosp) h+='<div class="nx-dp"><label class="fl" for="cm-dplan" style="margin:0">退院の予定日</label><input type="date" id="cm-dplan" value="'+esc(dplan)+'">'+
     '<span class="fhint">入院中です。予定日を入れると退院の日を候補日に出します（この画面の中だけで使い、残しません）</span></div>';
@@ -2674,7 +2678,7 @@ function invLeave_(){
 function onNextClick_(ev){
   var b=ev.target&&ev.target.closest?ev.target.closest('[data-act]'):null; if(!b||!cur) return;
   var a=b.getAttribute('data-act'), c0=cur;
-  if(b.disabled||carryClick_(a,b)) return;
+  if(b.disabled||carryClick_(a,b)||wwClick_(a,b)) return;
   var reopen=function(o){ return invLeave_().then(function(go){ if(go&&cur===c0) invOpen_(o); }); };
   if(a==='inv-cand'){
     var c=candsNow_().list[Number(b.getAttribute('data-i'))]; if(!c||!c.date) return;
@@ -2841,6 +2845,7 @@ function openPerson_(id){
   gen++; var g=gen, seq=++listSeq;
   openId=String(id); cur=null; personErr=''; meetings=[]; listState='loading'; listErr=''; ed=null; edNotice=''; writeStop=false; bulk=null; bulkNote=null;
   dplan=''; inv=null;
+  if(wwIn&&wwIn.id!==String(id)) wwIn=null;   // 体重管理から届いた候補はその方を開いている間だけ
   if(reflSt&&reflSt.st==='ok'){ reflSt.cMsg=''; reflSt.cErr=false; reflSt.cEdit=null; }   // 前の方の決めたことの知らせ・編集を持ち越さない（差分の審査 2026-12-16）
   roster=readRoster_();
   paintPerson_(); setSync('読み込み中…');
@@ -2857,6 +2862,7 @@ function openPerson_(id){
     if(seq===listSeq) applyList_(rs[1]);
     paintPerson_(); setSync(listState==='ok'?'':'一覧を読めません');
     restoreOpen_();
+    wwAsk_();
   });
 }
 /* 一覧を取り直す（書いた後・届いたか分からない時の確かめにも使う）。戻り値は一覧を読めたか */
@@ -3441,6 +3447,62 @@ function attDel_(i){
     e.rec.attendees.splice(i,1); e.touched=true; paintEditor_();
     return true;
   });
+}
+/* ═══════════ 体重管理の見張りから届いた議題の候補（2026-12-18 本人指示・文と位置は仮置き） ═══════════
+   体重管理の「見張り」の一覧で［担当者会議へ］を押すと、この画面が ?resident=<番号>&from=weight で新しいタブで開く。
+   ・その方を開けた後に1回だけ、開いた元（window.opener・同じサイト）へ「受け取れます」を知らせ、元が1回だけ候補（番号・月・減りの％・BMI・摂取低下の日数・目安）を渡す
+   ・受け取った候補は WeightWatchCalc.payloadOf で確かめ直し、開いている方の番号と同じ時だけ、議題の1行（agendaLine）をこの画面で組んで見せる
+   ・人が［招集の文の議題に足す］を押した時だけ、招集の文の議題の案に足す（同じ行は2回足さない）。記録・下書きには自分で書かない
+   ・候補はメモリだけ（端末・URL に残さない）。氏名は渡されない。外部の AI へは送らない。現場の端末では出さない */
+var wwIn=null, wwAskAt=0;   // wwIn: {id, line}
+function wwFromWeight_(){ try{ return new URLSearchParams(location.search||'').get('from')==='weight'; }catch(e){ return false; } }
+function wwAsk_(){
+  if(wwAskAt||!cur||isField()||!window.WeightWatchCalc||!wwFromWeight_()) return;
+  var p=readMasterIdParam_(); if(!p.id||String(p.id)!==String(cur.id)) return;
+  var op=null; try{ op=window.opener; }catch(e){ op=null; }
+  if(!op) return;
+  wwAskAt=Date.now();
+  try{ op.postMessage({type:'su-ww-ready'},location.origin); }catch(e){ cmNote_('体重管理への受け取りの知らせ',e); }
+}
+function wwOnMsg_(ev){
+  if(!wwAskAt||!ev||ev.origin!==location.origin) return;
+  var op=null; try{ op=window.opener; }catch(e){ op=null; }
+  if(!op||ev.source!==op) return;
+  var d=ev.data; if(!d||d.type!=='su-ww'||d.kind!=='meeting') return;
+  var at=wwAskAt; wwAskAt=-1;   // 1回だけ受け取る
+  if(Date.now()-at>10*60000||!cur||isField()||!window.WeightWatchCalc) return;
+  var body=WeightWatchCalc.payloadOf(d.body);
+  if(!body||String(body.id)!==String(cur.id)){ toast('⚠ 体重管理から届いた候補が開いている方と合わないため、入れていません'); return; }
+  var line=WeightWatchCalc.agendaLine(body); if(!line) return;
+  wwIn={id:String(cur.id),line:line};
+  paintWw_();
+  toast('体重管理から議題の候補が届きました（次回の担当者会議の候補日の欄）');
+}
+window.addEventListener('message',wwOnMsg_);
+function wwHtml_(){
+  if(!wwIn||!cur||wwIn.id!==String(cur.id)||isField()) return '';
+  var h='<div class="cr" role="group" aria-labelledby="cm-ww-h"><h3 id="cm-ww-h">体重管理から届いた議題の候補</h3>'+
+    '<p class="fhint">体重の見張り（減りの目安・BMI・食事の摂取）に当たったため、体重管理から届きました。足すかどうかを選んでください（自分では書きません）。</p>'+
+    '<p class="pv-pre">'+esc(wwIn.line)+'</p>';
+  if(inv) h+='<p><button type="button" class="btn" data-act="ww-add">招集の文の議題に足す</button> <button type="button" class="btn" data-act="ww-drop">足さずに閉じる</button></p>';
+  else h+='<p class="hint">候補日の「この日で招集の文を作る」を押して招集の文を開くと、議題に足せます。</p><p><button type="button" class="btn" data-act="ww-drop">足さずに閉じる</button></p>';
+  if(inv&&inv.fromMid) h+='<p class="hint">この招集の文は決まっている会議（下書き）から作っています。議題に足した行は下書きには入らないので、その下書きを開いて「検討した項目」に写してください。</p>';
+  return h+'</div>';
+}
+function paintWw_(){
+  var el=$('cm-ww'); if(!el){ paintNext_(); return; }
+  try{ el.innerHTML=wwHtml_(); }catch(e){ cmNote_('体重管理の候補の描画',e); el.innerHTML=''; }
+}
+function wwClick_(a){
+  if(a==='ww-drop'){ wwIn=null; paintWw_(); return true; }
+  if(a!=='ww-add') return false;
+  if(!inv||!wwIn||!cur||wwIn.id!==String(cur.id)) return true;
+  var base=String(inv.agenda||''), have=base.split(/\r?\n/);
+  if(have.indexOf(wwIn.line)>=0){ toast('議題にもう入っています'); return true; }
+  inv.agenda=base+(base&&!/\n$/.test(base)?'\n':'')+wwIn.line; inv.touched=true;
+  var ta=$('cm-inv-agenda'); if(ta) ta.value=inv.agenda;
+  paintInvPv_(); toast('議題の案に足しました');
+  return true;
 }
 /* ═══════════ 週間計画へ「次の計画の候補」を渡す（2026-12-08 本人指示） ═══════════
    確定した記録の「結論」から、決まった書き方の行（meeting-plan-calc.js）だけをサービスの変更として取り出し、

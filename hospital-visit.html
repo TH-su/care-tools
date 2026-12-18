@@ -2,16 +2,17 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-ZZRaBSFr6XS+bgnp/uyF8xYonBwnx70jr9hNjxSw8zY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Y+/vm/hEv8BQ2b6E4hgElDiW1vkiXRoQdozIrt4aksM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-app-gate.js?v=2026-12-18">
-<link rel="preload" as="script" href="su-facility.js?v=2026-12-17">
+<link rel="preload" as="script" href="su-facility.js?v=2026-12-18">
 <link rel="preload" as="script" href="su-res-read.js?v=2026-12-17">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-12-17">
 <link rel="preload" as="script" href="hospital-visit-calc.js?v=2026-12-13">
+<link rel="preload" as="script" href="weight-watch-calc.js?v=2026-12-18">
 <link rel="preload" as="script" href="hv-med-calc.js?v=2026-12-05">
 <link rel="preload" as="script" href="hv-med-alert.js?v=2026-12-12">
 <link rel="preload" as="script" href="med-watch-table.js?v=2026-12-16">
@@ -34,11 +35,13 @@
 <script src="su-errors.js?v=2026-11-21"></script>
 <script src="su-perf.js?v=2026-12-06.2"></script>
 <script src="su-app-gate.js?v=2026-12-18"></script>
-<script src="su-facility.js?v=2026-12-17"></script>
+<script src="su-facility.js?v=2026-12-18"></script>
 <script src="su-res-read.js?v=2026-12-17"></script>
 <script src="su-print.js?v=2026-11-13"></script>
 <script src="su-dialog.js?v=2026-12-17"></script>
 <script src="hospital-visit-calc.js?v=2026-12-13"></script>
+<!-- 体重管理の見張りから届く手紙の下書きを確かめ直して文を組む部品（2026-12-18 本人指示） -->
+<script src="weight-watch-calc.js?v=2026-12-18"></script>
 <script src="hv-med-calc.js?v=2026-12-05"></script>
 <!-- 注意の表（メニューの管理者の札の確かめた日・2026-12-09 本人指示／表の全体と「確かめた」の窓・2026-12-12 本人指示）。読めない時は控えに日付を書かないだけ・窓は「表を読めません」と出す -->
 <script src="hv-med-alert.js?v=2026-12-12"></script>
@@ -475,7 +478,7 @@ function openFromUrl_(){
   if(!/^[0-9A-Za-z_-]{1,32}$/.test(id)) return;
   var hit=false; roster.forEach(function(r){ if(r.id===id) hit=true; });
   if(!hit){ setMsg('h-msg','入居者マスタから渡された方が名簿に見つかりませんでした。下の一覧から選んでください。'); return; }
-  pickResident_(id);
+  Promise.resolve(pickResident_(id)).then(function(){ hvWwAsk_(id); },function(){});
 }
 /* 名簿と最近の受診（病院の台帳・設定も）を読む */
 function loadHome_(){
@@ -544,6 +547,7 @@ function pickResident_(id,openVid){
     if(!r) return;
     gen++; var my=gen;
     cur=r; medical=null; visits=[]; draft=null; base=null; prevId='';
+    if(hvWwIn&&hvWwIn.id!==String(r.id)) hvWwIn=null;   // 体重管理から届いた下書きはその方を開いている間だけ
     $('h-home').hidden=true; $('h-work').hidden=false; $('h-home-btn').hidden=false;
     paintWho_(); setMsg('h-msg',''); setMsg('h-dmsg','');
     $('lp-prev').innerHTML='<p class="ro empty">読み込んでいます…</p>'; $('lp-meds').innerHTML='<p class="ro empty">読み込んでいます…</p>';
@@ -798,6 +802,7 @@ function paintRight_(){
     '<div class="fi"><label for="f-dept">受診科</label><input type="text" id="f-dept" maxlength="40" value="'+esc(v.dept)+'"></div>'+
     '<div class="fi"><label for="f-doctor">医師名（宛名）</label><input type="text" id="f-doctor" maxlength="60" value="'+esc(v.doctor)+'"></div></div>'+
     '<div class="fi" style="margin-top:10px"><label for="f-letter_title">題（空なら「'+esc(settings.titleTail)+'」）</label><input type="text" id="f-letter_title" maxlength="40" value="'+esc(v.letter_title)+'"></div>'+
+    hvWwHtml_()+
     '<div class="fi" style="margin-top:10px"><label for="f-letter_body">本文（枠の中に刷る文）</label><textarea id="f-letter_body" rows="18" maxlength="8000">'+esc(v.letter_body)+'</textarea></div>'+
     '<div class="acts"><button type="button" class="btn orange sm" data-act="letter-start"'+(C.trim(v.letter_body)||(!medsOk_()&&!prevHasMeds_())?' disabled':'')+'>前回の薬で書き始める</button>'+
     '<span class="sub" style="color:var(--ink2);font-size:.9375rem;align-self:center">本文が空の時だけ使えます。左の「前回の受診」「服薬中の薬」からも差し込めます。</span></div>';
@@ -851,6 +856,58 @@ function famPick_(text){
 }
 
 /* ═══════════ 書く・差し込む ═══════════ */
+/* ═══════════ 体重管理の見張りから届いた手紙の下書き（2026-12-18 本人指示・文と位置は仮置き） ═══════════
+   体重管理の「見張り」の一覧で［受診連絡へ］を押すと、この画面が ?resident=<番号>&from=weight で新しいタブで開く。
+   ・その方を開けた後に1回だけ、開いた元（window.opener・同じサイト）へ「受け取れます」を知らせ、元が1回だけ候補（番号・月・減りの％・BMI・摂取低下の日数・目安）を渡す
+   ・受け取った候補は WeightWatchCalc.payloadOf で確かめ直し、開いている方の番号と同じ時だけ、手紙の文（letterText）をこの画面で組んで手紙の本文の上に見せる
+   ・人が［本文の終わりに入れる］を押した時だけ本文の終わりに足す（書いてある本文は消さない）。保存は今ある保存だけ
+   ・候補はメモリだけ（端末・URL に残さない）。氏名は渡されない。外部の AI へは送らない */
+var hvWwIn=null, hvWwAskAt=0;   // hvWwIn: {id, text}
+function hvWwAsk_(id){
+  if(hvWwAskAt||!cur||String(cur.id)!==String(id)||!window.WeightWatchCalc) return;
+  var from=''; try{ from=new URLSearchParams(location.search).get('from')||''; }catch(e){ from=''; }
+  if(from!=='weight') return;
+  var op=null; try{ op=window.opener; }catch(e){ op=null; }
+  if(!op) return;
+  hvWwAskAt=Date.now();
+  try{ op.postMessage({type:'su-ww-ready'},location.origin); }catch(e){ note_('体重管理への受け取りの知らせ',e); }
+}
+function hvWwOnMsg_(ev){
+  if(!hvWwAskAt||hvWwAskAt<0||!ev||ev.origin!==location.origin) return;
+  var op=null; try{ op=window.opener; }catch(e){ op=null; }
+  if(!op||ev.source!==op) return;
+  var d=ev.data; if(!d||d.type!=='su-ww'||d.kind!=='letter') return;
+  var at=hvWwAskAt; hvWwAskAt=-1;   // 1回だけ受け取る
+  if(Date.now()-at>10*60000||!cur||!window.WeightWatchCalc) return;
+  var body=WeightWatchCalc.payloadOf(d.body);
+  if(!body||String(body.id)!==String(cur.id)){ toast('⚠ 体重管理から届いた下書きが開いている方と合わないため、入れていません'); return; }
+  var text=WeightWatchCalc.letterText(body); if(!text) return;
+  hvWwIn={id:String(cur.id),text:text};
+  if(draft){ readForm_(); setRtab_('letter'); }
+  toast('体重管理から手紙の下書きが届きました（手紙の本文の上）');
+}
+window.addEventListener('message',hvWwOnMsg_);
+function hvWwHtml_(){
+  if(!hvWwIn||!cur||hvWwIn.id!==String(cur.id)) return '';
+  return '<div class="hvmed" role="group" aria-labelledby="h-ww-h">'+
+    '<h3 id="h-ww-h" style="margin-top:0">体重管理から届いた手紙の下書き</h3>'+
+    '<p class="ro" style="white-space:pre-wrap">'+esc(hvWwIn.text)+'</p>'+
+    '<div class="acts"><button type="button" class="btn sm" data-act="ww-ins">本文の終わりに入れる</button><button type="button" class="btn sm" data-act="ww-drop">入れずに閉じる</button></div>'+
+    '<p class="sub" style="color:var(--ink2);font-size:.9375rem">入れるまで本文は変わりません。入れた後は保存を押してください。</p></div>';
+}
+function hvWwClick_(a){
+  if(a==='ww-drop'){ hvWwIn=null; readForm_(); paintRight_(); paintState_(); return true; }
+  if(a!=='ww-ins') return false;
+  if(!hvWwIn||!cur||hvWwIn.id!==String(cur.id)||!draft) return true;
+  var ta=$('f-letter_body'); if(!ta) return true;
+  var cur0=String(ta.value||'');
+  if(cur0.indexOf(hvWwIn.text)>=0){ toast('本文にもう入っています'); return true; }
+  if(cur0.length+hvWwIn.text.length+2>8000){ setMsg('h-dmsg','本文が長すぎて入れられません（8000字まで）。本文を短くしてから入れてください。'); return true; }
+  try{ ta.setSelectionRange(cur0.length,cur0.length); }catch(e){}
+  insertAt_('f-letter_body',hvWwIn.text);
+  readForm_(); paintState_(); toast('本文の終わりに入れました。保存を押してください');
+  return true;
+}
 function insertAt_(id,text){
   var ta=$(id); if(!ta) return;
   var s=ta.selectionStart!=null?ta.selectionStart:ta.value.length, e=ta.selectionEnd!=null?ta.selectionEnd:s;
@@ -1276,6 +1333,7 @@ document.addEventListener('click',function(ev){
     return;
   }
   var a=t.getAttribute('data-act');
+  if(hvWwClick_(a)) return;
   if(a==='pick') return pickResident_(t.getAttribute('data-id'));
   if(a==='open-recent') return pickResident_(t.getAttribute('data-rid'),t.getAttribute('data-vid'));
   if(a==='home'){ var back=function(){ gen++; showHome_(); setMsg('h-msg',''); loadHome_(); }; if(isDirty_()) return confirm_('保存していない書きかけがあります。保存せずに一覧へ戻りますか？').then(function(ok){ if(ok) back(); }); return back(); }
