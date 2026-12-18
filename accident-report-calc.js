@@ -1250,7 +1250,9 @@
         /* 策を決めた事故は、始めた日より前なら前の3か月に（日付が前の3か月の外でも）、始めた日以後で判定の日より前なら後の3か月に数える
            （前から続けている策を新しい事故の最終報告に書いた時、効かなかった策を「減った」にしない・反証レビュー 2026-12-18） */
         var oc = c.occurred_on, before = 0, after = 0;
-        if (!isIso(oc) || oc < start) before = 1; else if (oc < judgeOn) after = 1;
+        /* 決めた事故が判定の日以後に起きた策（前からずっと続けている策）は、この3か月の比べに当たらないので数えられないにする（0件→0件を「変わらない」にしない・反証レビュー 2026-12-18） */
+        if (isIso(oc) && oc >= judgeOn) { o.state = 'na'; out.push(o); return; }
+        if (!isIso(oc) || oc < start) before = 1; else after = 1;
         cs.forEach(function (p) {
           if (p === c || p.rootId === c.rootId || p.resident_id !== c.resident_id || !isIso(p.occurred_on)) return;
           var pk = sameKinds(p.latest && p.latest.kind);

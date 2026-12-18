@@ -1081,7 +1081,9 @@ group('20. 再発防止策の効き目');
       R('h1', { resident_id: 'RH', occurred_on: '2026-08-01', report_kind: 'final', measures: [M({ doneOn: '2026-07-01' })] })], TD), TD)[0];
     t('実施した日より後に起きた決めた事故は後の3か月に数える（効かなかった策を減ったにしない）', h && h.before === 1 && h.after === 1 && h.state === 'same' && h.review === true, h);
     const h2 = C.measureEffect(C.chainsOf([R('h3', { resident_id: 'RH', occurred_on: '2026-11-01', report_kind: 'final', measures: [M({ doneOn: '2026-07-01' })] })], TD), TD)[0];
-    t('判定の日より後に起きた決めた事故はどちらにも数えない', h2 && h2.before === 0 && h2.after === 0 && h2.state === 'same', h2);
+    t('判定の日以後に起きた決めた事故の策は数えられない（0件→0件を見直す策に出さない）', h2 && h2.state === 'na' && h2.review === false, h2);
+    const h4 = C.measureEffect(C.chainsOf([R('h4', { resident_id: 'RH', occurred_on: '2026-10-01', report_kind: 'final', measures: [M({ doneOn: '2026-07-01' })] })], TD), TD)[0];
+    t('判定の日ちょうどに起きた決めた事故の策も数えられない', h4 && h4.state === 'na', h4);
     /* 指摘3: 3か月たっていない策は、番号が無くても「まだ」（期間のまとめの数えられない策に入れない） */
     const w = C.measureEffect(C.chainsOf([R('w1', { resident_id: '', occurred_on: '2026-12-01', report_kind: 'final', measures: [M({ doneOn: '2026-12-10' })] })], TD), TD)[0];
     t('3か月たっていない策は番号が無くても「まだ」', w && w.state === 'wait', w);
