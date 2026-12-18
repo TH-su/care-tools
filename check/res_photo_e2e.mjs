@@ -274,7 +274,25 @@ try {
     const all = [];
     for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); all.push([k, localStorage.getItem(k)]); }
     for (let i = 0; i < sessionStorage.length; i++) { const k = sessionStorage.key(i); all.push([k, sessionStorage.getItem(k)]); }
-    const idb = indexedDB.databases ? (await indexedDB.databases()).map((d) => d.name) : [];
+    /* 性能の記録の部品（su-perf.js）は読み込みの時間だけを自分の入れ物（su_perf）に残す。作り終えたかで有る無しが変わり、時々落ちていた（2026-12-18）。
+       名前だけで外さず、中身を全部読んで写真（data:image）が無いことを確かめた上で外す。ほかの入れ物は今までどおり1つも許さない */
+    const dumpDb = (name) => new Promise((res) => {
+      const rq = indexedDB.open(name);
+      rq.onerror = () => res(null);
+      rq.onsuccess = () => {
+        const db = rq.result, names = Array.from(db.objectStoreNames), out = [];
+        if (!names.length) { db.close(); res(''); return; }
+        const tx = db.transaction(names, 'readonly');
+        names.forEach((sn) => { const g = tx.objectStore(sn).getAll(); g.onsuccess = () => out.push(JSON.stringify(g.result)); });
+        tx.oncomplete = () => { db.close(); res(out.join('')); };
+        tx.onerror = () => { db.close(); res(null); };
+      };
+    });
+    const idb = [];
+    for (const d of (indexedDB.databases ? await indexedDB.databases() : [])) {
+      if (d.name === 'su_perf') { const body = await dumpDb('su_perf'); if (body !== null && !/data:image/.test(body)) continue; }
+      idb.push(d.name);
+    }
     return { mode: localStorage.getItem('rmaster_pho_mode'), jpeg: all.filter(([k, v]) => /data:image\/jpeg/.test(String(v))).map(([k]) => k), idb,
       pickKeys: all.filter(([k, v]) => /pho/.test(k)).map(([k, v]) => [k, v]) };
   });
@@ -549,6 +567,7 @@ try {
   await ad.p.keyboard.press('Escape');
   await ad.p.waitForFunction(() => !document.querySelector('.sud-dlg[open]'), null, { timeout: 5000 }).catch(() => {});
   t('13d. 確かめの窓のキャンセルでは何も消さない', store.calls.filter((c) => c.name === 'res_photo_del').length === delB && !!store.rows.R03);
+  const ixD = store.calls.filter((c) => c.name === 'res_photo_index').length;
   await ad.p.click('.pho-ret [data-ret="del"]');
   await okDialog(ad.p);
   await ad.p.waitForFunction(() => /2 枚を消しました/.test((document.querySelector('.pho-ret') || {}).textContent || ''), null, { timeout: 10000 }).catch(() => {});
@@ -560,6 +579,9 @@ try {
   t('13f. 一覧は紙に出ない', pr13 === 'none', pr13);
   if (shots) { await ad.p.screenshot({ path: path.join(shots, 'res-photo-retain.png'), fullPage: false }); }
   /* 名簿を取り直せない時は、前に読めた名簿があっても判定しない（何日も前の名簿で在籍の方を「名簿に居ない」と取り違えない・反証レビュー 2026-12-06） */
+  /* 消した後、画面は名簿を取り直してから目録を読み直す（rLoad）。その読み直しが届いてから数え始める（13g の数え始めの後に届くと、時々 13g に混ざって落ちていた・2026-12-18） */
+  for (let w = 0; w < 100 && store.calls.filter((c) => c.name === 'res_photo_index').length <= ixD; w++) await new Promise((r) => setTimeout(r, 100));
+  await ad.p.waitForFunction(() => { const b = document.querySelector('.pho-ret'); return b && !/読み込んでいます|確かめています/.test(b.textContent || '') && !!b.querySelector('[data-ret="again"]:not([disabled])'); }, null, { timeout: 10000 }).catch(() => {});
   gasFail.roster = true;
   const ixB = store.calls.filter((c) => c.name === 'res_photo_index').length;
   await ad.p.click('.pho-ret [data-ret="again"]');
