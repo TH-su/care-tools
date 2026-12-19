@@ -515,6 +515,20 @@ await scene_('6. 覆い・その他', async () => {
   t('住民税: 前の年度より古い月（2024-06）は外し、前の年度（2025-06）と今の年度（2026-11）は残す', !!pc && !('2024-06' in pc.args.p_data.resident_tax) && pc.args.p_data.resident_tax['2025-06'] === 6000 && pc.args.p_data.resident_tax['2026-11'] === 9000, pc && pc.args.p_data.resident_tax);
   t('給与設定の保存は DB の形の確かめを通った（新しい版が足された）', o4.routes.db.profiles.some((q) => q.staff_id === 's-02' && q.effective_from === '2026-10-16' && q.data.base === 1150));
   t('従業員番号を空のまま保存しても、鍵を足さない', !!pc && !('freee_emp_num' in pc.args.p_data));
+  t('遅刻・早退の控除を「全体の設定に従う」のまま保存しても、鍵を足さない（統合 0235）', !!pc && !('late_deduct' in pc.args.p_data));
+  /* 遅刻・早退の控除を人ごとに「する」にして保存し、「全体の設定に従う」に戻すと鍵を外す（統合 0235・代表者の決定 2026-12-19） */
+  for (const [val, want] of [['on', 'on'], ['', undefined]]) {
+    await o4.page.click('[data-act="prof"][data-sid="s-02"]');
+    await o4.page.selectOption('#f-late', val);
+    await o4.page.fill('#f-reason', '見本の遅刻早退の控除');
+    await o4.page.click('[data-act="prof-go"]');
+    await o4.page.waitForFunction(() => !document.getElementById('p-dlg').open, null, { timeout: 10000 });
+    await waitApp(o4.page);
+    const pl = o4.routes.calls.filter((c) => c.name === 'payroll_profile_put').pop();
+    t('遅刻・早退の控除「' + (val || '全体の設定に従う') + '」の保存は DB の形の確かめを通り、鍵は ' + (want || 'なし'), !!pl && pl.args.p_data.late_deduct === want && ('late_deduct' in pl.args.p_data) === (want !== undefined)
+      && o4.routes.db.profiles.some((q) => q.staff_id === 's-02' && q.data.late_deduct === want), pl && pl.args.p_data);
+  }
+  t('一覧の氏名に人ごとの印は、戻した後は出ない', !/遅刻早退の控除：/.test(await o4.page.textContent('#p-main')));
   /* freee に登録の無い人（契約社員）の従業員番号を「直す」で手で入れる（2026-11-23 検収の直し） */
   await o4.page.click('[data-act="prof"][data-sid="s-02"]');
   t('「直す」に従業員番号（freee の番号）の欄と、A9 で始まる番号は比べる対象から外す説明', (await o4.page.locator('#f-emp').count()) === 1 && /A9 で始まる番号（例 A901）/.test(await o4.page.textContent('#p-dlg')));

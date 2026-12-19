@@ -541,7 +541,10 @@
         pay('leave_unpaid', '特別休暇（無給）・代休の控除', ulD, qNum(hu), -ul, '時間単価' + qNum(hu) + '×1日の所定時間' + qNum(dhU) + '×日数', { fixed: false });
       }
       var lm = m('lateMin') + m('earlyLeaveMin');
-      if (S.late_deduct && lm > 0) {
+      /* 遅刻・早退の控除は職員ごとに決められる（職員の給与設定の late_deduct・統合 0235・代表者の決定 2026-12-19）:
+         'on' は引く・'off' は引かない・それ以外（鍵なし・ほかの値）は給与の設定の late_deduct のとおり。行・式・端数は変えない */
+      var lateOn = P.late_deduct === 'on' ? true : P.late_deduct === 'off' ? false : !!S.late_deduct;
+      if (lateOn && lm > 0) {
         var la = Math.min(capLeft, yen(qDiv(qMul(hu, intQ(lm)), Q(60)), S.round.deduct));
         pay('late', '遅刻早退控除', lm, qNum(hu), -la, '時間単価' + qNum(hu) + '×' + lm + '分÷60', { fixed: false });
       }
