@@ -385,6 +385,7 @@ const CENSUS = {
   "payroll-yearend.js": [],
   "payroll-withholding-slip.js": [],
   "payroll-yearend-ui.js": [],
+  "payroll-freee-archive.js": [],   /* 2026-12-19: 過去の明細（freee）のタブの文を作るだけ（入れるのは payroll.js の put・外からの値は esc を通す・探す欄は行の hidden だけを替える） */
   "kintai.html": [],
   "kintai-clock.html": [],
   "kintai-self.html": [],
