@@ -23,7 +23,7 @@
   var S = fresh();
   function fresh() {
     return { gen: (S && S.gen) || 0, vgen: (S && S.vgen) || 0, fseq: (S && S.fseq) || 0, months: null, mErr: null, mLoading: false, nodb: false, year: null, sel: null, rows: null, rErr: null, rLoading: false,
-      open: {}, q: '', person: null, imp: null };
+      open: {}, q: '', person: null, imp: null, rowsStale: false };
   }
   /* 文字の数は DB（char_length）と同じく1字ずつ数える（絵文字などの組の字を2つに数えない） */
   function clen(s) { return Array.from(s).length; }
@@ -247,7 +247,8 @@
   function call(ctx, name, args) { return Promise.resolve().then(function () { return ctx.rpc(name, args); }); }
 
   /* ── 捨てる（10分で隠す・鍵の画面・覆い）。遅れて届いた答えは gen で捨てる ── */
-  /* 送っている途中に捨てた（10分の無操作・鍵・覆い）印。明細は捨てるが、この印だけはメモリに残し、開け直した後に1回知らせる（端末に残さない） */
+  /* 送信が途中で止まった印（真偽だけ・氏名や件数は持たない）。送っている途中に捨てた時（10分の無操作・鍵・覆い）と、1束以上を送った後で止まった時に立て、
+     reset をまたいで残す。消すのは人が知らせを閉じた時（「わかった」・止まった知らせの「閉じる」）と次のファイルを選んだ時だけ（端末に残さない） */
   var cutMid = false;
   function reset() { if (S.imp && S.imp.sending) cutMid = true; var g = S.gen + 1, v = S.vgen + 1, f = S.fseq + 1; S = fresh(); S.gen = g; S.vgen = v; S.fseq = f; }
   /* 読み直す（取り込みの結果は残さない・送っている途中は読み直さない） */
@@ -395,13 +396,14 @@
     ctx.paint();
     function live2() { return my === S.gen && S.imp === im; }
     /* unsure: 答えが届かず、送った束が入ったか分からない（同じファイルを選び直すと確かめ直せる） */
-    function stop(msg, unsure, at) { im.sending = null; im.sendErr = { msg: msg, unsure: !!unsure, at: at || null, done: done, total: todo.length, got: got }; ctx.paint(); }
+    function stop(msg, unsure, at) { if (done > 0 || unsure) cutMid = true; im.sending = null; im.sendErr = { msg: msg, unsure: !!unsure, at: at || null, done: done, total: todo.length, got: got }; ctx.paint(); }
     function next() {
       if (!live2()) return null;
       if (i >= list.length) {
         im.sending = null; im.sent = { total: todo.length, got: got };
         loadMonths(ctx, true);   /* 読めるまで前の一覧を残す */
         if (S.sel && !S.person) pick(ctx, S.sel.kind, S.sel.pay_date, true);   /* 人で見ている時は閉じない */
+        else if (S.sel) S.rowsStale = true;   /* 人で見ている時は、回の一覧へ戻る時に読み直す */
         ctx.paint(); return null;
       }
       var c = list[i++];
@@ -481,7 +483,14 @@
     });
     return h + '</tbody></table></div></div>';
   }
-  function amt(ctx, v, unit) { return v === null || v === undefined ? '—' : ctx.esc((unit ? ctx.yen(v) : Number(v).toLocaleString('ja-JP', { maximumFractionDigits: 2 }))); }
+  /* 行の金額は、小数がある時は小数のまま出す（DB は小数のまま持つ・桁区切りつき・末尾の0は付けない）。整数は今までどおり円の書き方 */
+  function amt(ctx, v, unit) {
+    if (v === null || v === undefined) return '—';
+    var n = Number(v);
+    if (unit && Number.isInteger(n)) return ctx.esc(ctx.yen(n));
+    if (unit) return ctx.esc((n < 0 ? '−' : '') + Math.abs(n).toLocaleString('ja-JP', { maximumFractionDigits: 10 }));
+    return ctx.esc(n.toLocaleString('ja-JP', { maximumFractionDigits: 2 }));
+  }
   /* mode: 'yen'（項目・金額）／'att'（勤怠: 項目・数・時間）／'ot'（残業: 項目・時間・金額。freee の残業の行の amount は円＝仮置き） */
   function linesHtml(ctx, title, list, mode) {
     var esc = ctx.esc;
@@ -537,7 +546,7 @@
     var esc = ctx.esc, yen = ctx.yen, im = S.imp;
     var h = '<div class="cd"><h2>freee の明細のファイルを取り込む（アカウントの管理者だけ）</h2>' +
       '<p class="help">freee の明細を直したファイル（.json・5MB まで）を選びます。画面の中だけで読み、回ごとに「新しく入る・すでにある・中身が違う」を確かめてから「送る」を押すと、「新しく入る」の明細だけが入ります。すでにある明細は書き換えず、中身が違う明細は入れません。ファイルはどこにも保存しません。</p>' +
-      (cutMid ? '<div class="band warn" role="status">取り込みの途中で止まりました。同じファイルを選ぶと続きから確かめ直します。 <button type="button" class="btn" data-act="fz-cut-ok">わかった</button></div>' : '') +
+      (cutMid && !(im && (im.sendErr || im.sending)) ? '<div class="band warn" role="status">取り込みの途中で止まりました。同じファイルを選ぶと続きから確かめ直します。 <button type="button" class="btn" data-act="fz-cut-ok">わかった</button></div>' : '') +
       '<div class="row"><label for="fz-file">ファイル</label>' + fileSlot(ctx, 'fz-file') + '</div>';
     if (!im) return h + '</div>';
     if (im.reading) return h + '<p class="help" role="status">' + esc(im.name) + ' を読んでいます…</p></div>';
@@ -584,10 +593,10 @@
     else if (act === 'fz-open') { var id = +b.getAttribute('data-emp'); if (isEmpId(id)) { if (S.open[id]) delete S.open[id]; else S.open[id] = true; ctx.paint(); var nb = typeof document !== 'undefined' && document.querySelector('[data-act="fz-open"][data-emp="' + id + '"]'); if (nb) nb.focus(); } }
     else if (act === 'fz-person') person(ctx, +b.getAttribute('data-emp'));
     else if (act === 'fz-reperson') { if (S.person) person(ctx, S.person.emp_id); }
-    else if (act === 'fz-back') { S.vgen++; S.person = null; ctx.paint(); }
+    else if (act === 'fz-back') { S.vgen++; S.person = null; if (S.rowsStale && S.sel) { S.rowsStale = false; pick(ctx, S.sel.kind, S.sel.pay_date, !!S.rows); } ctx.paint(); }
     else if (act === 'fz-imp-go') send(ctx, b);
     else if (act === 'fz-cut-ok') { cutMid = false; ctx.paint(); }
-    else if (act === 'fz-imp-cancel') { if (!(S.imp && S.imp.sending)) { S.imp = null; ctx.paint(); } }
+    else if (act === 'fz-imp-cancel') { if (!(S.imp && S.imp.sending)) { if (S.imp && S.imp.sendErr) cutMid = false; S.imp = null; ctx.paint(); } }   /* 止まった知らせを人が閉じたら、途中で止まった印も消す */
     else return false;
     return true;
   }

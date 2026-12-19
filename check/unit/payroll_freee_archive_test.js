@@ -455,6 +455,83 @@ const pending = (async () => {
     t('狭い幅のカードの CSS は 899px 以下・.fz の中だけ・開くは44px', /@media screen and \(max-width:899px\)\{\n  \.fz \.split\{grid-template-columns:1fr\}/.test(H) && /\.fz-op \.btn\{min-height:44px/.test(H));
   }
 
+  console.log('\n— 13. 送信が途中で止まった事実を reset の後まで残す・行の小数・戻る時の読み直し（反証の2巡目） —');
+  {
+    /* 1束目は入り、2束目で止まる。mode: '42501'（権限で断られ、鍵の画面の確かめの後で reset）／'net'（通信の失敗の後、10分で reset） */
+    async function midStop(mode) {
+      A.reset();
+      const c = mkCtx({ fail: () => { setTimeout(() => A.reset(), 5); } });
+      A.html(c); await tick(); c.pend[0].res({ ok: true, months: [] }); await tick();
+      const rs = []; for (let i = 1; i <= 60; i++) rs.push(row('salary', '2025-01-24', i));
+      const tx = JSON.stringify({ v: 1, rows: rs });
+      A.onChange(c, { id: 'fz-file', files: [{ name: 'm.json', size: tx.length, text: () => Promise.resolve(tx) }], value: 'x' }); await tick(); await tick();
+      while (T.state().imp && T.state().imp.checking) { const q = c.pend[c.pend.length - 1]; q.res(ans(q, () => 'new')); await tick(); await tick(); }
+      A.onClick(c, 'fz-imp-go', {}); await tick(); await tick();
+      c.pend[c.pend.length - 1].res({ ok: true, n_new: 50, n_same: 0, n_diff: 0 }); await tick(); await tick();
+      const q = c.pend[c.pend.length - 1];
+      if (mode === '42501') q.rej({ code: '42501', message: 'permission denied' }); else q.rej(new Error('Failed to fetch'));
+      await tick(); await tick();
+      const stopped = !!(T.state().imp && T.state().imp.sendErr && !T.state().imp.sending);
+      const before = A.html(c);
+      if (mode !== '42501') A.reset();
+      await new Promise((r) => setTimeout(r, 20));
+      return { stopped, c, before };
+    }
+    let r = await midStop('42501');
+    t('（前提）権限で断られて止まった後、鍵の画面で捨てた', r.stopped && T.state().imp === null);
+    t('道1: 権限で断られて止まった後に捨てても、途中で止まった印は残る', T.cutMid() === true);
+    A.html(r.c); await tick(); r.c.pend[r.c.pend.length - 1].res({ ok: true, months: [] }); await tick();
+    t('道1: 開け直すと「取り込みの途中で止まりました」を出す', A.html(r.c).indexOf('取り込みの途中で止まりました。同じファイルを選ぶと続きから確かめ直します。') > 0);
+    r = await midStop('net');
+    t('道2: 通信の失敗で止まった知らせを読まないまま10分で捨てても、印は残る', r.stopped && T.state().imp === null && T.cutMid() === true);
+    A.html(r.c); await tick(); r.c.pend[r.c.pend.length - 1].res({ ok: true, months: [] }); await tick();
+    t('道2: 開け直すと知らせを出す', A.html(r.c).indexOf('取り込みの途中で止まりました') > 0);
+    A.reset();
+    t('「わかった」を押すまでは、何度捨てても残る', T.cutMid() === true);
+    A.onClick(r.c, 'fz-cut-ok', {});
+    t('「わかった」で消える', T.cutMid() === false);
+    r = await midStop('net');
+    t('止まった知らせ（途中で止めました）が出ている間は、もう1つの知らせを重ねない', r.before.indexOf('途中で止めました') > 0 && r.before.indexOf('取り込みの途中で止まりました') < 0);
+    A.reset(); const c2 = mkCtx(); A.html(c2); await tick(); c2.pend[0].res({ ok: true, months: [] }); await tick();
+    const tx = JSON.stringify({ v: 1, rows: [row('salary', '2025-01-24', 1)] });
+    A.onChange(c2, { id: 'fz-file', files: [{ name: 'n.json', size: tx.length, text: () => Promise.resolve(tx) }], value: 'x' }); await tick();
+    t('次のファイルを選ぶと消える', T.cutMid() === false);
+    t('印は真偽だけ（氏名・件数を持たない）', typeof T.cutMid() === 'boolean' && /var cutMid = false;/.test(SRC));
+  }
+  {
+    const c = mkCtx(); const s1 = T.normSlip(1, slip({ employer: [{ name: '労災保険料（会社）', amount: 1234.5 }, { name: '子ども・子育て拠出金', amount: 1200 }, { name: '雇用保険料（会社）', amount: -0.25 }] }));
+    A.reset(); A.html(c); await tick();
+    c.pend[0].res({ ok: true, months: [{ kind: 'salary', pay_date: '2025-01-24', n: 1, gross: 1, unfixed: 0 }] }); await tick();
+    A.onClick(c, 'fz-pick', { getAttribute: (k) => ({ 'data-kind': 'salary', 'data-pd': '2025-01-24' })[k] }); await tick();
+    c.pend[1].res({ ok: true, rows: [{ emp_id: 1, data: slip({ gross: 250000, employer: s1.employer }) }] }); await tick();
+    A.onClick(c, 'fz-open', { getAttribute: () => '1' });
+    const out = A.html(c);
+    t('行の金額に小数がある時は小数のまま（桁区切りつき・末尾の0なし）', out.indexOf('>1,234.5</td>') > 0 && out.indexOf('>1,200</td>') > 0 && out.indexOf('>−0.25</td>') > 0 && out.indexOf('1,235') < 0);
+    t('合計の欄は整数のまま', out.indexOf('250,000') > 0);
+  }
+  {
+    /* 送り終えた時に人で見ていたら、戻る時に回を読み直す */
+    A.reset(); const c = mkCtx(); A.html(c); await tick();
+    c.pend[0].res({ ok: true, months: [{ kind: 'salary', pay_date: '2025-01-24', n: 1, gross: 1, unfixed: 0 }] }); await tick();
+    A.onClick(c, 'fz-pick', { getAttribute: (k) => ({ 'data-kind': 'salary', 'data-pd': '2025-01-24' })[k] }); await tick();
+    c.pend[1].res({ ok: true, rows: [{ emp_id: 1, data: slip() }] }); await tick();
+    A.onClick(c, 'fz-person', { getAttribute: () => '1' }); await tick(); c.pend[2].res({ ok: true, rows: [] }); await tick();
+    const tx = JSON.stringify({ v: 1, rows: [row('salary', '2025-01-24', 5)] });
+    A.onChange(c, { id: 'fz-file', files: [{ name: 'f.json', size: tx.length, text: () => Promise.resolve(tx) }], value: 'x' }); await tick(); await tick();
+    let q = c.pend[c.pend.length - 1]; q.res(ans(q, () => 'new')); await tick(); await tick();
+    A.onClick(c, 'fz-imp-go', {}); await tick(); await tick();
+    c.pend[c.pend.length - 1].res({ ok: true, n_new: 1, n_same: 0, n_diff: 0 }); await tick(); await tick();
+    c.pend[c.pend.length - 1].res({ ok: true, months: [{ kind: 'salary', pay_date: '2025-01-24', n: 2, gross: 2, unfixed: 0 }] }); await tick();
+    const n0 = c.calls.length;
+    A.onClick(c, 'fz-back', {}); await tick();
+    t('送り終えた後に「← 回の一覧へ戻る」を押すと、回の明細を読み直す', c.calls.length === n0 + 1 && c.calls[n0].name === 'payroll_freee_slips_get' && T.state().rows && T.state().rows.length === 1);
+    c.pend[c.pend.length - 1].res({ ok: true, rows: [{ emp_id: 1, data: slip() }, { emp_id: 5, data: slip({ name: '見本 五', emp_num: 'X005' }) }] }); await tick();
+    t('読み直した回の表に新しく入った人が出る', T.state().rows.length === 2);
+    A.onClick(c, 'fz-person', { getAttribute: () => '1' }); await tick(); c.pend[c.pend.length - 1].res({ ok: true, rows: [] }); await tick();
+    const n1 = c.calls.length; A.onClick(c, 'fz-back', {}); await tick();
+    t('送っていない時の「戻る」は読み直さない', c.calls.length === n1);
+  }
+
   console.log('\n— 6. タブのホワイトリスト・端末に残さない —');
   t('TABS に freee（年末調整の後・設定の前）', /var TABS = \['run', 'slip', 'export', 'bonus', 'profile', 'yearend', 'freee', 'settings'\];/.test(J));
   t('読み戻しと切り替えは今までの決まりのまま（ホワイトリスト・設定は管理者だけ）', /tab = TABS\.indexOf\(t\) >= 0 && \(t !== 'settings' \|\| isAdmin\(\)\) \? t : 'run';/.test(J) && /if \(TABS\.indexOf\(t\) < 0 \|\| \(t === 'settings' && !isAdmin\(\)\)\) t = 'run';/.test(J));
