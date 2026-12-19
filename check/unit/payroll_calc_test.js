@@ -412,6 +412,22 @@ console.log('9. 欠勤・遅刻早退・日割り');
   eq('遅刻早退の控除をしない設定', L(it2, 'late'), undefined);
   const it3 = run({ pay_type: 'hourly', base: 1100, ins: {}, tax: { col: 'none' } }, { schedInMin: 600, absentDays: 2, lateMin: 30 });
   t('時給者は欠勤・遅刻の控除をしない', L(it3, 'absence') === undefined && L(it3, 'late') === undefined);
+  /* 職員ごとの遅刻・早退の控除（profile.late_deduct・統合 0235・代表者の決定 2026-12-19）: 'on' は引く・'off' は引かない・ほかは全体の設定のとおり。
+     期待値は上の it2 と同じ式（単価 200000÷172＝1162.79→1162 ×30分÷60＝581） */
+  const LP = (ld, sOn, more) => run(Object.assign({ pay_type: 'monthly', base: 200000, ins: {}, tax: { col: 'none' } }, ld === undefined ? {} : { late_deduct: ld }, more || {}), { lateMin: 30 }, { settings: { late_deduct: sOn } });
+  eq('人ごとの控除: 鍵なし・全体する → 引く', L(LP(undefined, true), 'late'), -581);
+  eq('人ごとの控除: 鍵なし・全体しない → 引かない', L(LP(undefined, false), 'late'), undefined);
+  eq('人ごとの控除: on は全体しないでも引く', L(LP('on', false), 'late'), -581);
+  eq('人ごとの控除: on・全体する → 引く', L(LP('on', true), 'late'), -581);
+  eq('人ごとの控除: off は全体するでも引かない', L(LP('off', true), 'late'), undefined);
+  eq('人ごとの控除: off・全体しない → 引かない', L(LP('off', false), 'late'), undefined);
+  t('人ごとの控除: 変な値（yes・true・null・大文字）は全体の設定のとおり',
+    L(LP('yes', false), 'late') === undefined && L(LP('yes', true), 'late') === -581 && L(LP(true, false), 'late') === undefined
+    && L(LP(null, true), 'late') === -581 && L(LP('ON', false), 'late') === undefined);
+  t('人ごとの控除: 時給・日給の人は on でも引かない', L(LP('on', true, { pay_type: 'hourly', base: 1100 }), 'late') === undefined && L(LP('on', true, { pay_type: 'daily', base: 9000, day_hours: 8 }), 'late') === undefined);
+  const lpOn = LP('on', false), lpAll = LP(undefined, true), lnOn = lpOn.lines.find((x) => x.code === 'late'), lnAll = lpAll.lines.find((x) => x.code === 'late');
+  t('人ごとの控除: 行の code・名前・根拠・数は全体でする時と同じ', JSON.stringify(lnOn) === JSON.stringify(lnAll), [lnOn, lnAll]);
+  t('人ごとの控除: 欠勤控除は人の印で変わらない（全体しないの欠勤控除は引かない）', L(run({ pay_type: 'monthly', base: 200000, late_deduct: 'on', ins: {}, tax: { col: 'none' } }, { schedInMin: 600, absentDays: 1 }, { settings: { absence_deduct: false } }), 'absence') === undefined);
   const it4 = run({ pay_type: 'monthly', base: 200000, day_hours: 7.5, ins: {}, tax: { col: 'none' } }, { absentDays: 2 });
   eq('欠勤: 1日の所定7.5h（1162×7.5×2＝17430）', L(it4, 'absence'), -17430);
   const it5 = run({ pay_type: 'monthly', base: 200000, ins: {}, tax: { col: 'none' } }, { absentDays: 40 });

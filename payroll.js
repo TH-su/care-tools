@@ -2303,7 +2303,9 @@
     h += '<div class="tw"><table><thead><tr><th>氏名</th><th>形態</th><th class="num">基本給・時給など</th><th>標準報酬（健保／厚年）</th><th>源泉</th><th>口座</th><th>抜け</th><th>操作</th></tr></thead><tbody>';
     bs.profiles.forEach(function (p) {
       var d = p.data, ins = obj(d.ins), tx = obj(d.tax), miss = missingOf(p);
-      h += '<tr><td class="nm">' + esc(p.name) + (d.exclude === true ? ' <span class="tag">計算から外す</span>' : '') + (p.none ? ' <span class="tag warn">給与の設定なし</span>' : '') + '</td><td>' + esc(PAY_TYPE[d.pay_type] || '—') + '</td><td class="num">' + esc(d.pay_type === 'board' ? yen(d.board_pay) : (d.base != null ? yen(d.base) : '—')) + '</td>' +
+      h += '<tr><td class="nm">' + esc(p.name) + (d.exclude === true ? ' <span class="tag">計算から外す</span>' : '') + (p.none ? ' <span class="tag warn">給与の設定なし</span>' : '') +
+        /* 遅刻・早退の控除の札は月給の人だけ（計算が月給だけに効くため・反証レビュー 2026-12-19） */
+        (d.pay_type !== 'monthly' ? '' : d.late_deduct === 'on' ? ' <span class="tag">遅刻早退の控除：する</span>' : d.late_deduct === 'off' ? ' <span class="tag">遅刻早退の控除：しない</span>' : '') + '</td><td>' + esc(PAY_TYPE[d.pay_type] || '—') + '</td><td class="num">' + esc(d.pay_type === 'board' ? yen(d.board_pay) : (d.base != null ? yen(d.base) : '—')) + '</td>' +
         '<td>' + esc((obj(ins.health).std ? yen(ins.health.std) : '—') + '／' + (obj(ins.pension).std ? yen(ins.pension.std) : '—')) + '</td><td>' + esc(tx.col === 'kou' ? '甲・扶養' + num(tx.dependents) : tx.col === 'otsu' ? '乙' : tx.col === 'none' ? 'なし' : '—') + ((tx.col === 'kou' || tx.col === 'otsu') && tx.dependents_checked !== true ? ' <span class="tag warn">⚠ 扶養が未確認</span>' : '') + (d.fixed_ot && typeof d.fixed_ot === 'object' && d.fixed_ot.checked !== true ? ' <span class="tag warn">⚠ 固定残業の時間が未確認</span>' : '') + '</td>' +
         '<td>' + esc(bankText(p.bank_last4) || '—') + '</td><td>' + (miss.length ? '<span class="tag ng">⚠ 抜け：' + esc(miss.join('・')) + '</span>' : '<span class="tag ok">✓ なし</span>') + '</td>' +
         '<td class="nm"><button type="button" class="btn" data-act="prof" data-sid="' + esc(p.staff_id) + '">直す</button> <button type="button" class="btn" data-act="bank" data-sid="' + esc(p.staff_id) + '">口座</button></td></tr>';
@@ -2369,11 +2371,15 @@
     var p = profOf(sid); if (!p) return;
     var d = p.data, ins = obj(d.ins), tx = obj(d.tax), cm = obj(d.commute), rt = obj(d.resident_tax), rc = obj(d.resident_city), p0 = period();
     var froms = p0 ? [p0.from, addDay(p0.to, 1)] : [];
+    var gLate = cfg().late_deduct !== false;   /* 全体の設定（設定のタブの「遅刻・早退の控除をする」・計算の fillSettings と同じ既定） */
     var h = '<p>' + esc(p.name) + ' さん（今の版: ' + esc(p.effective_from ? md(p.effective_from) + 'から' : 'まだありません') + '）</p>';
     h += '<fieldset><legend>いつから</legend><div class="kv">' + sel('f-from', '設定を変える日（期間の初日）', froms[0], froms.map(function (f, i) { return [f, jdate(f) + (i === 0 ? '（この月分から）' : '（次の月分から）')]; })) + '</div></fieldset>';
     h += '<fieldset><legend>給与</legend><div class="kv">' + sel('f-type', '給与形態', d.pay_type, [['', '（選ぶ）'], ['monthly', '月給'], ['hourly', '時給'], ['daily', '日給'], ['board', '役員報酬']]) +
       inp('f-base', '基本給・時給・日給（円）', d.base, NUMA) + inp('f-board', '役員報酬（円）', d.board_pay, NUMA) +
-      inp('f-amh', '月平均所定労働時間', d.avg_month_hours, ' inputmode="decimal"') + inp('f-amd', '月平均所定労働日数', d.avg_month_days, ' inputmode="decimal"') + inp('f-dh', '1日の所定時間（日給）', d.day_hours, ' inputmode="decimal"') + '</div>';
+      inp('f-amh', '月平均所定労働時間', d.avg_month_hours, ' inputmode="decimal"') + inp('f-amd', '月平均所定労働日数', d.avg_month_days, ' inputmode="decimal"') + inp('f-dh', '1日の所定時間（日給）', d.day_hours, ' inputmode="decimal"') +
+      /* 遅刻・早退の控除を人ごとに決める（統合 0235・代表者の決定 2026-12-19・欄の位置と文は仮置き）。窓は給与形態を変えても描き直さないので、欄はいつも出して月給だけに効くと添える */
+      sel('f-late', '遅刻・早退の控除', d.late_deduct === 'on' || d.late_deduct === 'off' ? d.late_deduct : '', [['', '全体の設定に従う（いまは ' + (gLate ? 'する' : 'しない') + '）'], ['on', 'する'], ['off', 'しない']]) + '</div>' +
+      '<p class="help">遅刻・早退の控除は月給の人だけに効きます（時給・日給・役員報酬の人からは引きません）。「全体の設定に従う」は、設定のタブの「遅刻・早退の控除をする」のとおりにします。</p>';
     var pays = bs.allowances.filter(function (a) { return a.sec === 'pay' && !a.hidden; }), deds = bs.allowances.filter(function (a) { return a.sec === 'deduct' && !a.hidden; });
     function amtOf(list, code) { var x = arr(list).filter(function (a) { return a && a.code === code; })[0]; return x ? x.amount : ''; }
     /* 勤怠の手当（kt_・2026-12-08）は額を勤怠の設定の単価で数えるので金額の欄を出さず、下の月の上限の欄だけを出す（欄の番号は pays の並びのまま） */
@@ -2428,6 +2434,9 @@
     if (!d.pay_type) { say('給与形態を選んでください。'); return; }
     d.base = n('f-base', '基本給'); d.board_pay = n('f-board', '役員報酬');
     d.avg_month_hours = n('f-amh', '月平均所定労働時間'); d.avg_month_days = n('f-amd', '月平均所定労働日数'); d.day_hours = n('f-dh', '1日の所定時間');
+    /* 遅刻・早退の控除（統合 0235）: 「する」「しない」を選んだ時だけ on・off を送り、「全体の設定に従う」は鍵ごと外す（DB は null を断る・0235 より前の DB は知らない鍵を断るので、触っていない人には足さない） */
+    var ldIn = v('f-late');
+    if (ldIn === 'on' || ldIn === 'off') d.late_deduct = ldIn; else delete d.late_deduct;
     var keepA = arr(d.allowances).filter(function (a) { return !c.pays.some(function (x) { return x.code === a.code; }); });
     c.pays.forEach(function (a, i) {
       /* 勤怠の手当（kt_・2026-12-08）: 上限を入れた時だけ { code, amount: 0, cap } を残す。空にした時は行を外す（上の keepA で外してある）。額は計算で使わない */

@@ -515,6 +515,25 @@ await scene_('6. 覆い・その他', async () => {
   t('住民税: 前の年度より古い月（2024-06）は外し、前の年度（2025-06）と今の年度（2026-11）は残す', !!pc && !('2024-06' in pc.args.p_data.resident_tax) && pc.args.p_data.resident_tax['2025-06'] === 6000 && pc.args.p_data.resident_tax['2026-11'] === 9000, pc && pc.args.p_data.resident_tax);
   t('給与設定の保存は DB の形の確かめを通った（新しい版が足された）', o4.routes.db.profiles.some((q) => q.staff_id === 's-02' && q.effective_from === '2026-10-16' && q.data.base === 1150));
   t('従業員番号を空のまま保存しても、鍵を足さない', !!pc && !('freee_emp_num' in pc.args.p_data));
+  t('遅刻・早退の控除を「全体の設定に従う」のまま保存しても、鍵を足さない（統合 0235）', !!pc && !('late_deduct' in pc.args.p_data));
+  /* 遅刻・早退の控除を人ごとに「する」にして保存し、「全体の設定に従う」に戻すと鍵を外す（統合 0235・代表者の決定 2026-12-19） */
+  const ldTag = async (sid) => o4.page.evaluate((id) => { const b = document.querySelector('[data-act="prof"][data-sid="' + id + '"]'); const tr = b && b.closest('tr'); return tr ? tr.textContent : null; }, sid);
+  for (const [sid, val, want] of [['s-02', 'on', 'on'], ['s-02', '', undefined], ['s-06', 'on', 'on'], ['s-06', '', undefined]]) {
+    await o4.page.click('[data-act="prof"][data-sid="' + sid + '"]');
+    await o4.page.selectOption('#f-late', val);
+    await o4.page.fill('#f-reason', '見本の遅刻早退の控除');
+    await o4.page.click('[data-act="prof-go"]');
+    await o4.page.waitForFunction(() => !document.getElementById('p-dlg').open, null, { timeout: 10000 });
+    await waitApp(o4.page);
+    const pl = o4.routes.calls.filter((c) => c.name === 'payroll_profile_put').pop();
+    t('遅刻・早退の控除「' + (val || '全体の設定に従う') + '」の保存（' + sid + '）は DB の形の確かめを通り、鍵は ' + (want || 'なし'), !!pl && pl.args.p_staff_id === sid && pl.args.p_data.late_deduct === want && ('late_deduct' in pl.args.p_data) === (want !== undefined)
+      && o4.routes.db.profiles.some((q) => q.staff_id === sid && q.data.late_deduct === want), pl && pl.args.p_data);
+    const row = await ldTag(sid);
+    /* 札は月給の人だけ（s-06 は月給・s-02 は時給・反証レビュー 2026-12-19） */
+    if (sid === 's-06' && want === 'on') t('月給の人を「する」で保存すると、一覧の氏名に札「遅刻早退の控除：する」が出る', /遅刻早退の控除：する/.test(row || ''), row);
+    else if (want === 'on') t('時給の人は「する」で保存しても、一覧に札を出さない', row != null && !/遅刻早退の控除：/.test(row), row);
+  }
+  t('一覧の氏名に人ごとの印は、戻した後は出ない', !/遅刻早退の控除：/.test(await o4.page.textContent('#p-main')));
   /* freee に登録の無い人（契約社員）の従業員番号を「直す」で手で入れる（2026-11-23 検収の直し） */
   await o4.page.click('[data-act="prof"][data-sid="s-02"]');
   t('「直す」に従業員番号（freee の番号）の欄と、A9 で始まる番号は比べる対象から外す説明', (await o4.page.locator('#f-emp').count()) === 1 && /A9 で始まる番号（例 A901）/.test(await o4.page.textContent('#p-dlg')));

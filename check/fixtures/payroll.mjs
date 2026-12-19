@@ -122,6 +122,7 @@ export function profileOk(d, sid) {
       }
     } else if (k === 'no_attendance' || k === 'exclude') { if (typeof v !== 'boolean') return false; }
     else if (k === 'freee_emp_num') { if (!(nul(v) || txtOk(v, 20) || yenOk(v, 0))) return false; }
+    else if (k === 'late_deduct') { if (!(v === 'on' || v === 'off')) return false; }   /* 統合 0235: 遅刻・早退の控除を人ごとに（文字の on・off だけ・null は断る） */
     else if (k === 'staff_id') { if (v !== sid) return false; }
     else if (k === 'name') { if (!txtOk(v, 60, 1)) return false; }
     else return false;
