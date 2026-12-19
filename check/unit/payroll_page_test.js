@@ -953,6 +953,15 @@ console.log('\n— 職員ごとの遅刻・早退の控除（統合 0235・代�
   t('保存: 前に値があって「全体の設定に従う」に戻したら鍵ごと外す（null は送らない・DB が断るため）', ok3 && ok5 && !/d\.late_deduct = null/.test(pg));
   t('保存: する→しないの切り替え', ok4);
   t('保存の場所は給与形態・所定時間の読み取りの後（理由・形の確かめの前）', pg.indexOf("var ldIn = v('f-late');") > pg.indexOf("d.day_hours = n('f-dh'") && pg.indexOf("var ldIn = v('f-late');") < pg.indexOf('if (bad.length)'));
+  /* 反証レビュー low（2026-12-19）: 札は月給の人だけ（計算が月給だけに効くため）。一覧の行の札の式を動かして確かめる */
+  {
+    const m = ph.match(/\(d\.pay_type !== 'monthly' \? '' : d\.late_deduct === 'on' \? [^\n]*?: ''\)/);
+    const tag = (d) => { try { return m ? new Function('d', 'return ' + m[0] + ';')(d) : null; } catch (e) { return null; } };
+    t('札は月給の人だけ: 月給の on・off は札・月給の鍵なしは出さない',
+      /遅刻早退の控除：する/.test(tag({ pay_type: 'monthly', late_deduct: 'on' }) || '') && /遅刻早退の控除：しない/.test(tag({ pay_type: 'monthly', late_deduct: 'off' }) || '') && tag({ pay_type: 'monthly' }) === '');
+    t('札は月給の人だけ: 時給・日給・役員報酬の人に鍵があっても札を出さない',
+      ['hourly', 'daily', 'board'].every((pt) => tag({ pay_type: pt, late_deduct: 'on' }) === '' && tag({ pay_type: pt, late_deduct: 'off' }) === ''));
+  }
   t('一覧の氏名に人ごとの印（遅刻早退の控除：する／しない）を出す・鍵の無い人には出さない', /d\.late_deduct === 'on' \? ' <span class="tag">遅刻早退の控除：する<\/span>' : d\.late_deduct === 'off' \? ' <span class="tag">遅刻早退の控除：しない<\/span>' : ''/.test(ph));
 }
 
