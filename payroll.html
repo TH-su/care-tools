@@ -24,7 +24,8 @@
 <link rel="preload" as="script" href="payroll-yearend-ui.js?v=2026-12-09">
 <link rel="preload" as="script" href="kintai-holiday.js?v=2026-11-25">
 <link rel="preload" as="script" href="payroll-list.js?v=2026-11-29.2">
-<link rel="preload" as="script" href="payroll.js?v=2026-12-19">
+<link rel="preload" as="script" href="payroll-freee-archive.js?v=2026-12-19">
+<link rel="preload" as="script" href="payroll.js?v=2026-12-19.2">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
@@ -148,6 +149,43 @@ dialog::backdrop{background:rgba(20,33,61,.35)}
   details.it > summary .num{min-width:0;display:flex;flex-direction:column;align-items:flex-end}
   details.it > summary .num::before{content:attr(data-l);font-size:15px;color:var(--muted);font-weight:400}
   details.it > summary .tag{grid-column:1 / -1;justify-self:start}}
+/* 過去の明細（freee）（2026-12-19）: このタブでは月分の並び・帯・前後の月分を隠す（読み直す・鍵をかけるは残す）。合計は差引支給を主にする。
+   899px 以下は表を1人（1回）ずつのカードに組み替える（横に流す箱にしない）。.fz の中と #p-app.fz-on だけに効く */
+#p-app.fz-on > .bar > .su-mnav,#p-app.fz-on > .bar > #p-period,#p-app.fz-on > .bar > .sul-months{display:none}
+/* 合計の上書き: su-office.css・office-dense.css の .sumbar より強くする（html:root #p-main と要素名） */
+html:root #p-main .fz div.fz-sum{align-items:flex-end}
+html:root #p-main .fz div.fz-sum > div{min-width:0;color:var(--muted);font-size:14px}
+html:root #p-main .fz div.fz-sum > div > b{font-size:16px;color:var(--ink)}
+html:root #p-main .fz div.fz-sum > div.fz-main > b{font-size:26px;color:var(--focus)}
+@media screen and (max-width:899px){
+  .fz .split{grid-template-columns:1fr}
+  html:root #p-main .fz .tw{overflow:visible}
+  html:root #p-main .fz table.fz-cards,html:root #p-main .fz table.fz-cards > tbody{display:block;border:0;background:none}
+  html:root #p-main .fz table.fz-cards > thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  html:root #p-main .fz table.fz-cards > tbody > tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:10px 12px;margin:0 0 8px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+  html:root #p-main .fz table.fz-cards > tbody > tr[hidden]{display:none}
+  html:root #p-main .fz table.fz-cards > tbody > tr > td{display:block;border:0;padding:0;text-align:left;white-space:normal;min-width:0;background:none}
+  html:root #p-main .fz table.fz-cards > tbody > tr > td[data-l]::before{content:attr(data-l) " ";color:var(--muted);font-size:14px;font-weight:400}
+  html:root #p-main .fz .fz-slips > tbody > tr > .fz-no{grid-column:1 / 3;grid-row:1;font-size:14px;color:var(--muted)}
+  html:root #p-main .fz .fz-slips > tbody > tr > .fz-nm{grid-column:1 / 3;grid-row:2}
+  html:root #p-main .fz .fz-slips > tbody > tr > .fz-nm .btn{white-space:normal;text-align:left;font-weight:700}
+  html:root #p-main .fz .fz-cards > tbody > tr > .fz-net{grid-column:3;grid-row:1 / 3;text-align:right;font-size:22px;font-weight:700;color:var(--focus)}
+  html:root #p-main .fz .fz-cards > tbody > tr > .fz-net::before{display:block;font-size:14px}
+  html:root #p-main .fz .fz-cards > tbody > tr > .fz-g::before,html:root #p-main .fz .fz-cards > tbody > tr > .fz-d::before{display:block}
+  html:root #p-main .fz .fz-cards > tbody > tr > .fz-g{grid-column:1;grid-row:3;font-size:14px}
+  html:root #p-main .fz .fz-cards > tbody > tr > .fz-d{grid-column:2;grid-row:3;font-size:14px}
+  html:root #p-main .fz .fz-slips > tbody > tr > .fz-op{grid-column:3;grid-row:3;text-align:right}
+  html:root #p-main .fz .fz-slips > tbody > tr > .fz-op .btn{min-height:44px;min-width:72px}
+  html:root #p-main .fz .fz-slips > tbody > tr.fz-det{display:block;margin-top:-6px}
+  html:root #p-main .fz .fz-slips > tbody > tr.fz-det > td{display:block}
+  html:root #p-main .fz .fz-per > tbody > tr > .fz-r{grid-column:1 / 3;grid-row:1;font-weight:700}
+  html:root #p-main .fz .fz-per > tbody > tr > .fz-pd{grid-column:1 / 3;grid-row:2;font-size:14px}
+  html:root #p-main .fz .fz-per > tbody > tr > .fz-g,html:root #p-main .fz .fz-per > tbody > tr > .fz-d{grid-row:3}
+  html:root #p-main .fz table.fz-dry > tbody > tr{display:block}
+  html:root #p-main .fz table.fz-dry > tbody > tr > td{display:flex;justify-content:space-between;gap:12px;padding:4px 0}
+  html:root #p-main .fz table.fz-dry > tbody > tr > td.fz-r{display:block;font-weight:700}
+  html:root #p-main .fz table.fz-dry > tbody > tr > td[data-l]::before{content:attr(data-l)}
+}
 /* 暗い表示（端末の設定に合わせる）。紙は白地のまま（screen だけ） */
 @media screen and (prefers-color-scheme: dark){
   :root,:root[data-su-theme]:not([data-ds="ops"]){--ink:#e8ecf3;--sub:#b8c2d0;--muted:#aab4c3;--line:#3a4556;--bg:#10151d;--card:#1a212c;--field:#141a23;--th:#222b38;--tag:#26303e;
@@ -207,6 +245,7 @@ dialog::backdrop{background:rgba(20,33,61,.35)}
     <button type="button" role="tab" data-tab="bonus">賞与</button>
     <button type="button" role="tab" data-tab="profile">職員の給与設定</button>
     <button type="button" role="tab" data-tab="yearend">年末調整</button>
+    <button type="button" role="tab" data-tab="freee">過去の明細（freee）</button>
     <button type="button" role="tab" data-tab="settings" hidden>設定</button>
   </nav>
   <main id="p-main" role="tabpanel"></main>
@@ -222,7 +261,8 @@ dialog::backdrop{background:rgba(20,33,61,.35)}
 <script src="payroll-yearend-ui.js?v=2026-12-09"></script>
 <script src="kintai-holiday.js?v=2026-11-25"></script>
 <script src="payroll-list.js?v=2026-11-29.2"></script>
-<script src="payroll.js?v=2026-12-19"></script>
+<script src="payroll-freee-archive.js?v=2026-12-19"></script>
+<script src="payroll.js?v=2026-12-19.2"></script>
 <script src="su-shell.js?v=2026-12-06"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>
 <script src="su-report.js?v=2026-12-06.2" data-tool="給与"></script>

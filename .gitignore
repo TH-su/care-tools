@@ -393,6 +393,8 @@
 !/payroll-yearend.js
 !/payroll-withholding-slip.js
 !/payroll-yearend-ui.js
+# 給与の画面の「過去の明細（freee）」のタブ（2026-12-19）。読むだけの見せ方と取り込みの形の確かめだけで、明細は画面のメモリにだけ持ち、ファイルに氏名・金額は含まない
+!/payroll-freee-archive.js
 # 給与の画面（2026-11-19 新設）。コードのみ公開。給与・口座は共通ログインのデータベースの関数でだけ読み書きし、端末には開いていたタブしか残さない。
 !/payroll.html
 !/payroll.js
