@@ -118,7 +118,7 @@ console.log('\n— 4. 捨てる・世代 —');
     t('payroll.js の ' + f + ' で過去の明細を捨てる（fzReset）', /fzReset\(\);/.test(fnBody(J, f, next)));
   });
   t('fzReset は部品の reset を呼ぶ', /function fzReset\(\) \{ try \{ if \(FZ\(\)\) FZ\(\)\.reset\(\); \}/.test(J));
-  t('「読み直す」は過去の明細のタブでは部品の reload だけ', /if \(tab === 'freee'\) \{ if \(FZ\(\)\) FZ\(\)\.reload\(fzCtx\(\)\); return; \}/.test(J));
+  t('「読み直す」は過去の明細のタブでは部品の reload だけ（金額を隠している間は読まない）', /if \(tab === 'freee'\) \{ if \(FZ\(\) && view === 'app' && !masked\) FZ\(\)\.reload\(fzCtx\(\)\); return; \}/.test(J));
   t('ファイルの change は fileStray の後で、タブとアカウントの管理者で守る', J.indexOf("id === 'fz-file'") > J.indexOf('if (fileStray(e.target)) return;') && /tab === 'freee' && \(id !== 'fz-file' \|\| isAcctAdmin\(\)\)/.test(J));
   t('描き分けは月の給与の読み込み（!bs）の枝より前・月の知らせの帯に巻き込まない', J.indexOf("else if (tab === 'freee') h = FZ()") < J.indexOf('else if (!bs) h = loadErr') && /if \(notice && tab !== 'freee'\) h \+= /.test(J));
   t('ファイルの欄の種類は引数（既定は CSV のまま）', /function fileSlot\(id, multiple, maxw, accept\)/.test(J) && /esc\(accept \|\| '\.csv,text\/csv'\)/.test(J) && /ctx\.fileSlot\(id, false, true, '\.json,application\/json'\)/.test(SRC));
@@ -177,7 +177,7 @@ const pending = (async () => {
   A.onClick(ctx, 'fz-open', { getAttribute: () => '7' });
   let out = A.html(ctx);
   t('氏名・番号・項目・備考の危ない文字は全部 esc を通す', out.indexOf('<img') < 0 && out.indexOf('<script>') < 0 && out.indexOf('"><b>') < 0 && out.indexOf('&lt;img src=x') > 0);
-  t('未確定の札と内訳の4つの区画', out.indexOf('freee で未確定') > 0 && ['支給', '控除', '勤怠', '会社負担'].every((s) => out.indexOf('>' + s + '</h3>') > 0));
+  t('未確定の札と内訳の5つの区画（残業は時間と金額（円））', out.indexOf('freee で未確定') > 0 && /<th class="num">時間<\/th><th class="num">金額（円）<\/th>/.test(out) && ['支給', '控除', '勤怠', '残業', '会社負担'].every((s) => out.indexOf('>' + s + '</h3>') > 0));
   t('開くボタンは aria-expanded を持つ', /data-act="fz-open" data-emp="7" aria-expanded="true"/.test(out));
   A.onClick(ctx, 'fz-person', { getAttribute: () => '7' }); await tick();
   ctx.pend[2].res({ ok: true, rows: [{ kind: 'salary', pay_date: '2025-01-24', name: X, emp_num: X, fixed: true, gross: 1, deduct: 0, net: 1 }] }); await tick();

@@ -435,13 +435,17 @@
     return h + '</tbody></table></div></div>';
   }
   function amt(ctx, v, unit) { return v === null || v === undefined ? '—' : ctx.esc((unit ? ctx.yen(v) : Number(v).toLocaleString('ja-JP', { maximumFractionDigits: 2 }))); }
-  function linesHtml(ctx, title, list, withTime) {
+  /* mode: 'yen'（項目・金額）／'att'（勤怠: 項目・数・時間）／'ot'（残業: 項目・時間・金額。freee の残業の行の amount は円＝仮置き） */
+  function linesHtml(ctx, title, list, mode) {
     var esc = ctx.esc;
     var h = '<div><h3 class="help">' + esc(title) + '</h3>';
     if (!list.length) return h + '<p class="help">なし</p></div>';
-    h += '<table><thead><tr><th>項目</th>' + (withTime ? '<th class="num">数</th><th class="num">時間</th>' : '<th class="num">金額（円）</th>') + '</tr></thead><tbody>';
+    var head = mode === 'att' ? '<th class="num">数</th><th class="num">時間</th>' : mode === 'ot' ? '<th class="num">時間</th><th class="num">金額（円）</th>' : '<th class="num">金額（円）</th>';
+    h += '<table><thead><tr><th>項目</th>' + head + '</tr></thead><tbody>';
     list.forEach(function (x) {
-      h += '<tr><td>' + esc(x.name) + '</td>' + (withTime ? '<td class="num">' + amt(ctx, x.amount) + '</td><td class="num">' + amt(ctx, x.time) + '</td>' : '<td class="num">' + amt(ctx, x.amount, true) + '</td>') + '</tr>';
+      var cells = mode === 'att' ? '<td class="num">' + amt(ctx, x.amount) + '</td><td class="num">' + amt(ctx, x.time) + '</td>'
+        : mode === 'ot' ? '<td class="num">' + amt(ctx, x.time) + '</td><td class="num">' + amt(ctx, x.amount, true) + '</td>' : '<td class="num">' + amt(ctx, x.amount, true) + '</td>';
+      h += '<tr><td>' + esc(x.name) + '</td>' + cells + '</tr>';
     });
     return h + '</tbody></table></div>';
   }
@@ -450,9 +454,9 @@
     var meta = [];
     if (r.start_date || r.closing_date) meta.push('期間 ' + (r.start_date ? jdate(r.start_date) : '') + '〜' + (r.closing_date ? jdate(r.closing_date) : ''));
     meta.push('課税の支給 ' + yen(r.taxable) + ' 円'); meta.push('振込 ' + yen(r.transfer) + ' 円');
-    var att = r.attendances.concat(r.overtime.map(function (x) { return { name: x.name, amount: x.amount, time: x.time }; }));
     var h = '<p class="help">' + esc(meta.join('・')) + '</p><div class="split">' + linesHtml(ctx, '支給', r.payments) + linesHtml(ctx, '控除', r.deductions) + '</div>' +
-      '<div class="split">' + linesHtml(ctx, '勤怠', att, true) + linesHtml(ctx, '会社負担', r.employer) + '</div>';
+      '<div class="split">' + linesHtml(ctx, '勤怠', r.attendances, 'att') + linesHtml(ctx, '残業', r.overtime, 'ot') + '</div>' +
+      '<div class="split">' + linesHtml(ctx, '会社負担', r.employer) + '</div>';
     if (r.remark) h += '<p class="help">備考: ' + esc(r.remark) + '</p>';
     return h;
   }

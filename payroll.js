@@ -3318,7 +3318,7 @@
     $('p-prev').addEventListener('click', function () { setYm(shiftYm(ym, -1)); });
     $('p-next').addEventListener('click', function () { setYm(shiftYm(ym, 1)); });
     $('p-reload').addEventListener('click', function () {
-      if (tab === 'freee') { if (FZ()) FZ().reload(fzCtx()); return; }   /* 過去の明細（freee）のタブはその明細だけ読み直す（2026-12-19） */
+      if (tab === 'freee') { if (FZ() && view === 'app' && !masked) FZ().reload(fzCtx()); return; }   /* 過去の明細（freee）のタブはその明細だけ読み直す（2026-12-19） */
       if (tab === 'bonus') { if (!bonusDirty()) { bonusLoad(false); return; } ask('保存していない賞与の入力を捨てて読み直しますか？').then(function (ok) { if (ok) bonusLoad(false); }); return; }   /* 賞与のタブは賞与だけ読み直す */
       if (!isDirty()) { load(false); return; } ask('保存していない計算・調整を捨てて読み直しますか？').then(function (ok) { if (ok) load(false); });
     });
