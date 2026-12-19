@@ -220,14 +220,14 @@ const pending = (async () => {
   t('「送る（新しく入る 109 件）」と中身が違う明細の一覧', out.indexOf('送る（新しく入る 109 件）') > 0 && out.indexOf('中身が違う明細（入れません・書き換えません）') > 0);
   A.onClick(ctx, 'fz-imp-go', {}); await tick(); await tick();
   let p = ctx.pend[ctx.pend.length - 1];
-  t('送るは p_dry:false で50件ずつ', p.args.p_dry === false && p.args.p_rows.length === 50);
+  t('送るは p_dry:false で50件ずつ・dry で「新しく入る」だった行だけ（すでにある・中身が違うは送らない）', p.args.p_dry === false && p.args.p_rows.length === 50 && p.args.p_rows.every((r) => r.emp_id > 11));
   p.res({ ok: true, dry: false, n_new: 39, n_same: 10, n_diff: 1, rows: [] }); await tick(); await tick();
   p = ctx.pend[ctx.pend.length - 1];
   p.rej(new Error('Failed to fetch')); await tick(); await tick();
   const se = T.state().imp.sendErr;
-  t('途中で失敗したら止めて、何件まで送ったかを出す', se && se.done === 50 && se.total === 120 && se.got['new'] === 39 && ctx.calls.filter((c) => c.name === 'payroll_freee_slips_put' && c.args.p_dry === false).length === 2, se);
+  t('途中で失敗したら止めて、何件まで送ったかを出す（送るのは新しく入る 109 件）', se && se.done === 50 && se.total === 109 && se.unsure === true && se.got['new'] === 39 && ctx.calls.filter((c) => c.name === 'payroll_freee_slips_put' && c.args.p_dry === false).length === 2, se);
   out = A.html(ctx);
-  t('止めた文: 送り終えた件数・残り・選び直せば続きから', out.indexOf('120 件のうち 50 件まで') > 0 && out.indexOf('残り 70 件') > 0 && out.indexOf('入っていない分から続けます') > 0);
+  t('答えが届かずに止めた文: 確かめられた件数と「送ったか確かめられなかった分があります。同じファイルを選ぶと確かめ直します」', out.indexOf('109 件のうち 50 件') > 0 && out.indexOf('送ったか確かめられなかった分があります。同じファイルを選ぶと確かめ直します') > 0);
   A.onClick(ctx, 'fz-imp-cancel', {});
   A.onChange(ctx, { id: 'fz-file', files: [{ name: 'a.json', size: text.length, text: () => Promise.resolve(text) }], value: 'x' }); await tick(); await tick();
   p = ctx.pend[ctx.pend.length - 1];
@@ -235,9 +235,225 @@ const pending = (async () => {
   t('notadmin は覆いにせず文で出す', T.state().imp.dryErr === '取り込みはアカウントの管理者だけができます。' && ctx.failed.length === 0);
   A.onChange(ctx, { id: 'fz-file', files: [{ name: 'big.json', size: 6 * 1024 * 1024, text: () => { throw new Error('読んではいけない'); } }], value: 'x' }); await tick();
   t('5MB を超えるファイルは読まずに断る（画面）', /5MB まで/.test(T.state().imp.err));
-  A.onChange(ctx, { id: 'fz-file', files: [{ name: 'a.json', size: text.length, text: () => Promise.resolve(text) }], value: 'x' }); await tick();
-  A.reset(); const nBefore = ctx.calls.length; await tick(); await tick();
-  t('読んでいる途中で reset したら、送らずに捨てる', T.state().imp === null && ctx.calls.length === nBefore);
+  { let rd; A.onChange(ctx, { id: 'fz-file', files: [{ name: 'a.json', size: text.length, text: () => new Promise((r) => { rd = r; }) }], value: 'x' }); await tick();
+    t('（前提）ファイルを読んでいる途中', T.state().imp && T.state().imp.reading === true && typeof rd === 'function');
+    A.reset(); const nBefore = ctx.calls.length; rd(text); await tick(); await tick();
+    t('読み終える前に reset したら、読み終えても送らずに捨てる', T.state().imp === null && ctx.calls.length === nBefore); }
+
+  console.log('\n— 8. 形の確かめは DB（統合 0234）と同じ（厳しすぎも緩すぎもしない） —');
+  {
+    const M = 9999999999;   /* DB（0102 の payroll_yen・0234 の行の確かめ）の数をそのまま書く */
+    t('上限の数は1つの定数（9999999999）', M === 9999999999 && (SRC.match(/9999999999/g) || []).length === 1);
+    const ok = (o) => T.rowErr(row('salary', '2025-01-24', 1, o)) === '';
+    t('emp_num が null でも通す', ok({ emp_num: null }));
+    t('emp_num が無くても通す', T.rowErr({ kind: 'salary', pay_date: '2025-01-24', emp_id: 1, data: (() => { const d = slip(); delete d.emp_num; return d; })() }) === '');
+    t('start_date・closing_date・pay_calc_type・remark が null でも通す', ok({ start_date: null, closing_date: null, pay_calc_type: null, remark: null }));
+    t('残業の code が整数でも null でも通す', ok({ overtime: [{ name: '残業', amount: 1, time: 1, code: 12 }] }) && ok({ overtime: [{ name: '残業', amount: 1, time: 1, code: null }] }) && ok({ overtime: [{ name: '残業', amount: 1, time: 1, code: -3 }] }));
+    t('残業の code が小数・真偽・大きすぎる整数なら断る', !ok({ overtime: [{ name: '残業', code: 1.5 }] }) && !ok({ overtime: [{ name: '残業', code: true }] }) && !ok({ overtime: [{ name: '残業', code: M + 1 }] }));
+    t('氏名が空なら断る（1字から）', !ok({ name: '' }) && ok({ name: 'あ' }) && ok({ name: 'あ'.repeat(60) }));
+    t('氏名の字数は1字ずつ数える（組の字を2つに数えない）', ok({ name: '𠮷'.repeat(60) }) && !ok({ name: '𠮷'.repeat(61) }));
+    t('円の欄の境目: 9999999999 は通し、その1つ上は断る（負も同じ）', ok({ gross: M }) && !ok({ gross: M + 1 }) && ok({ net: -M }) && !ok({ net: -M - 1 }) && ok({ taxable: M }) && !ok({ transfer: M + 1 }));
+    t('行の金額の境目: 9999999999 は通し、その1つ上は断る（小数は通す）', ok({ payments: [{ name: 'a', amount: M }] }) && !ok({ payments: [{ name: 'a', amount: M + 1 }] }) && ok({ payments: [{ name: 'a', amount: -M }] }) && !ok({ payments: [{ name: 'a', amount: -M - 1 }] }) && ok({ payments: [{ name: 'a', amount: 0.5 }] }));
+    t('行の時間の境目: 9999999999 は通し、その1つ上は断る', ok({ attendances: [{ name: 'a', amount: 1, time: M }] }) && !ok({ attendances: [{ name: 'a', amount: 1, time: M + 1 }] }));
+    t('行の名前は空でもよく（DB と同じ）、無ければ断る', ok({ payments: [{ name: '', amount: 1 }] }) && !ok({ payments: [{ amount: 1 }] }));
+    const s1 = T.normSlip(1, slip({ overtime: [{ name: '残業', amount: 1, time: 1, code: 12 }], emp_num: null }));
+    t('整数の code・null の番号は文字で持つ（描ける形）', s1.overtime[0].code === '12' && s1.emp_num === '');
+  }
+
+  console.log('\n— 9. 断りの at・送る行・並び —');
+  {
+    const a = T.atPos({ at: [0, 3, -1, 1.5, 'x', 99] }, (i) => (i < 50 ? 50 + i : -1));
+    t('at は「束の始まり＋at＋1」件目（形の違う値と束の外は捨てる）', JSON.stringify(a.list) === '[51,54]' && a.n === 2, a);
+    const many = T.atPos({ at: Array.from({ length: 30 }, (_, i) => i) }, (i) => i);
+    t('at は最初の20件まで出し、数は全部数える', many.list.length === 20 && many.list[19] === 20 && many.n === 30);
+    t('at が無い・配列でない答えは空', T.atPos({ error: 'toobig' }, (i) => i).list.length === 0 && T.atPos({ at: 'x' }, (i) => i).list.length === 0);
+    const rr = [row('salary', '2025-01-24', 1), row('salary', '2025-01-24', 2), row('salary', '2025-01-24', 3)];
+    const nr = T.newRows(rr, { 'salary|2025-01-24|1': 'same', 'salary|2025-01-24|2': 'new' });
+    t('送る行は dry で new の行だけ（答えの無い行も送らない）・ファイルの位置を持つ', nr.length === 1 && nr[0].row.emp_id === 2 && nr[0].at === 1);
+    const ord = T.normRows({ rows: [{ emp_id: 1, data: slip({ emp_num: 'A10' }) }, { emp_id: 2, data: slip({ emp_num: 'A2' }) }, { emp_id: 3, data: slip({ emp_num: '100' }) }, { emp_id: 4, data: slip({ emp_num: '9' }) }, { emp_id: 5, data: slip({ emp_num: null }) }] });
+    t('従業員番号は中の数を数として並べる（9 → 100・A2 → A10・番号なしは後ろ）', ord.map((r) => r.emp_num || '-').join(',') === '9,100,A2,A10,-', ord.map((r) => r.emp_num));
+  }
+
+  console.log('\n— 10. 取り込みの世代と守り（1つずつ外すと落ちる） —');
+  /* 取り込みを dry の手前まで進める */
+  async function startImport(n, stFn) {
+    A.reset(); const c = mkCtx(); A.html(c); await tick(); c.pend[0].res({ ok: true, months: [] }); await tick();
+    const rs = []; for (let i = 1; i <= n; i++) rs.push(row('salary', '2025-01-24', i));
+    const tx = JSON.stringify({ v: 1, rows: rs });
+    A.onChange(c, { id: 'fz-file', files: [{ name: 'f.json', size: tx.length, text: () => Promise.resolve(tx) }], value: 'x' }); await tick(); await tick();
+    if (stFn) { while (T.state().imp && T.state().imp.checking) { const q = c.pend[c.pend.length - 1]; q.res(ans(q, stFn)); await tick(); await tick(); } }
+    return c;
+  }
+  const puts = (c, dry) => c.calls.filter((x) => x.name === 'payroll_freee_slips_put' && x.args.p_dry === dry).length;
+  {
+    let c = await startImport(120);
+    A.reset(); let q = c.pend[c.pend.length - 1]; q.res(ans(q, () => 'new')); await tick(); await tick();
+    t('dry: 答えを待つ間に reset したら、次の束を送らない', puts(c, true) === 1 && T.state().imp === null);
+    c = await startImport(120);
+    const imOld = T.state().imp; T.state().imp = Object.assign({}, imOld);   /* 世代は同じで取り込みだけ別の物に替わった */
+    q = c.pend[c.pend.length - 1]; q.res(ans(q, () => 'new')); await tick(); await tick();
+    t('dry: 取り込みが別の物に替わったら、次の束を送らない', puts(c, true) === 1 && !T.state().imp.dry);
+    c = await startImport(120);
+    const first = c.pend[c.pend.length - 1];
+    const tx2 = JSON.stringify({ v: 1, rows: [row('bonus', '2025-07-10', 1)] });
+    let rd2; A.onChange(c, { id: 'fz-file', files: [{ name: 'second.json', size: tx2.length, text: () => new Promise((r) => { rd2 = r; }) }], value: 'x' }); await tick();
+    first.res(ans(first, () => 'new')); await tick(); await tick();
+    t('ファイルを続けて選ぶと、先のファイルの dry の答えで後のファイルを上書きしない', T.state().imp.name === 'second.json' && T.state().imp.reading === true && puts(c, true) === 1);
+    rd2(tx2); await tick(); await tick();
+    t('後のファイルが読み終わると、後のファイルだけを確かめる', T.state().imp.name === 'second.json' && T.state().imp.rows.length === 1 && c.calls[c.calls.length - 1].args.p_rows[0].kind === 'bonus');
+  }
+  {
+    A.reset(); const c = mkCtx(); A.html(c); await tick(); c.pend[0].res({ ok: true, months: [] }); await tick();
+    let r1, r2; const tx1 = JSON.stringify({ v: 1, rows: [row('salary', '2025-01-24', 1)] }), tx2 = JSON.stringify({ v: 1, rows: [row('bonus', '2025-07-10', 2)] });
+    A.onChange(c, { id: 'fz-file', files: [{ name: 'one.json', size: tx1.length, text: () => new Promise((r) => { r1 = r; }) }], value: 'x' }); await tick();
+    A.onChange(c, { id: 'fz-file', files: [{ name: 'two.json', size: tx2.length, text: () => new Promise((r) => { r2 = r; }) }], value: 'x' }); await tick();
+    r2(tx2); await tick(); await tick(); r1(tx1); await tick(); await tick();
+    t('ファイルを続けて選ぶと、先のファイルの読み終わりで後のファイルを上書きしない', T.state().imp.name === 'two.json' && puts(c, true) === 1 && c.calls[c.calls.length - 1].args.p_rows[0].emp_id === 2);
+  }
+  {
+    const st2 = (r) => (r.emp_id <= 10 ? 'same' : 'new');
+    let c = await startImport(120, st2);
+    A.onClick(c, 'fz-imp-go', {}); await tick(); await tick();
+    A.reset(); let q = c.pend[c.pend.length - 1]; q.res({ ok: true, n_new: 50, n_same: 0, n_diff: 0 }); await tick(); await tick();
+    t('送る: 答えを待つ間に reset したら、次の束を送らない', puts(c, false) === 1 && T.state().imp === null);
+    t('送っている途中に捨てたら、印だけ残す（明細は捨てる）', T.cutMid() === true && T.state().rows === null);
+    A.html(c); await tick(); c.pend[c.pend.length - 1].res({ ok: true, months: [] }); await tick();
+    let out = A.html(c);
+    t('開け直すと「取り込みの途中で止まりました。同じファイルを選ぶと続きから確かめ直します」を出す', out.indexOf('取り込みの途中で止まりました。同じファイルを選ぶと続きから確かめ直します。') > 0);
+    A.onClick(c, 'fz-cut-ok', {});
+    t('知らせは「わかった」で消え、もう出さない', T.cutMid() === false && A.html(c).indexOf('取り込みの途中で止まりました') < 0);
+    t('部品の印は端末に残さない（メモリの変数だけ）', /var cutMid = false;/.test(SRC) && !/localStorage|sessionStorage/.test(SRC));
+    c = await startImport(120, st2);
+    A.onClick(c, 'fz-imp-go', {}); await tick(); await tick();
+    const imNow = T.state().imp; T.state().imp = Object.assign({}, imNow, { sending: null });
+    q = c.pend[c.pend.length - 1]; q.res({ ok: true, n_new: 50, n_same: 0, n_diff: 0 }); await tick(); await tick();
+    t('送る: 取り込みが別の物に替わったら、次の束を送らない', puts(c, false) === 1);
+    c = await startImport(120, st2);
+    A.onClick(c, 'fz-imp-go', {}); await tick(); await tick();
+    q = c.pend[c.pend.length - 1];
+    t('送るのは new の 110 件だけ（すでにある 10 件は送らない）', T.state().imp.sending.total === 110 && q.args.p_rows[0].emp_id === 11);
+    q.res({ ok: true, n_new: 50, n_same: 0, n_diff: 0 }); await tick(); await tick();
+    q = c.pend[c.pend.length - 1];
+    q.res({ ok: false, error: 'badshape', at: [0, 2] }); await tick(); await tick();
+    const se2 = T.state().imp.sendErr;
+    t('送る束が badshape で断られたら、at をファイルの n 件目に直す（2束目の 0 と 2 → 61・63 件目）', se2 && se2.unsure === false && JSON.stringify(se2.at.list) === '[61,63]', se2);
+    out = A.html(c);
+    t('断られた文: 件数・残り・断られた行・選び直せば確かめ直す', out.indexOf('110 件のうち 50 件（新しく入った 50 件）。残り 60 件は送っていません。') > 0 && out.indexOf('ファイルの 61・63 件目') > 0 && out.indexOf('同じファイルを選ぶと確かめ直します') > 0);
+    c = await startImport(60);
+    q = c.pend[c.pend.length - 1]; q.res(ans(q, () => 'new')); await tick(); await tick();
+    q = c.pend[c.pend.length - 1]; q.res({ ok: false, error: 'dupkey', at: [1, 4] }); await tick();
+    out = A.html(c);
+    t('dry の2束目が dupkey で断られたら、ファイルの 52・55 件目と出す', JSON.stringify(T.state().imp.dryAt.list) === '[52,55]' && out.indexOf('ファイルの 52・55 件目') > 0);
+  }
+  {
+    /* 世代だけが変わった時（取り込みの物は同じまま）にも止まること。reset は取り込みも替えるので、世代の判定だけを確かめるため gen・fseq を直接進める */
+    let c = await startImport(120);
+    T.state().gen++; let q = c.pend[c.pend.length - 1]; q.res(ans(q, () => 'new')); await tick(); await tick();
+    t('dry: 世代が変わったら（取り込みが同じでも）次の束を送らない', puts(c, true) === 1 && !T.state().imp.dry);
+    c = await startImport(120);
+    T.state().fseq++; q = c.pend[c.pend.length - 1]; q.res(ans(q, () => 'new')); await tick(); await tick();
+    t('dry: 後からファイルが選ばれたら（取り込みが同じでも）次の束を送らない', puts(c, true) === 1 && !T.state().imp.dry);
+    c = await startImport(120, (r) => (r.emp_id <= 10 ? 'same' : 'new'));
+    A.onClick(c, 'fz-imp-go', {}); await tick(); await tick();
+    T.state().gen++; q = c.pend[c.pend.length - 1]; q.res({ ok: true, n_new: 50, n_same: 0, n_diff: 0 }); await tick(); await tick();
+    t('送る: 世代が変わったら（取り込みが同じでも）次の束を送らない', puts(c, false) === 1 && T.state().imp.sending && T.state().imp.sending.done === 0);
+    A.reset(); c = mkCtx(); A.html(c); await tick(); c.pend[0].res({ ok: true, months: [] }); await tick();
+    const tx = JSON.stringify({ v: 1, rows: [row('salary', '2025-01-24', 1)] });
+    let rd; A.onChange(c, { id: 'fz-file', files: [{ name: 'g.json', size: tx.length, text: () => new Promise((r) => { rd = r; }) }], value: 'x' }); await tick();
+    T.state().gen++; rd(tx); await tick(); await tick();
+    t('ファイルを読み終える前に世代が変わったら、読み終えても確かめない', puts(c, true) === 0 && T.state().imp.reading === true);
+  }
+  {
+    /* 送り終えた後の読み直し: 前の一覧と表を残し、人で見ているなら閉じない */
+    A.reset(); const c = mkCtx(); A.html(c); await tick();
+    c.pend[0].res({ ok: true, months: [{ kind: 'salary', pay_date: '2025-01-24', n: 1, gross: 1, unfixed: 0 }] }); await tick();
+    A.onClick(c, 'fz-pick', { getAttribute: (k) => ({ 'data-kind': 'salary', 'data-pd': '2025-01-24' })[k] }); await tick();
+    c.pend[1].res({ ok: true, rows: [{ emp_id: 1, data: slip() }] }); await tick();
+    A.onClick(c, 'fz-person', { getAttribute: () => '1' }); await tick();
+    c.pend[2].res({ ok: true, rows: [] }); await tick();
+    const tx = JSON.stringify({ v: 1, rows: [row('salary', '2025-02-25', 5)] });
+    A.onChange(c, { id: 'fz-file', files: [{ name: 'f.json', size: tx.length, text: () => Promise.resolve(tx) }], value: 'x' }); await tick(); await tick();
+    let q = c.pend[c.pend.length - 1]; q.res(ans(q, () => 'new')); await tick(); await tick();
+    A.onClick(c, 'fz-imp-go', {}); await tick(); await tick();
+    q = c.pend[c.pend.length - 1]; q.res({ ok: true, n_new: 1, n_same: 0, n_diff: 0 }); await tick(); await tick();
+    t('送り終えた後の読み直しの間も、前の月の一覧を残し、人で見ている画面を閉じない', T.state().months && T.state().months.length === 1 && T.state().person && T.state().person.emp_id === 1 && T.state().imp.sent);
+    t('人で見ている間は、回の明細を読み直さない（一覧だけ読む）', c.calls[c.calls.length - 1].name === 'payroll_freee_slips_months');
+    c.pend[c.pend.length - 1].res({ ok: false, error: 'x' }); await tick();
+    t('読み直しが失敗しても前の一覧のまま', T.state().months.length === 1 && !T.state().mErr);
+    A.onClick(c, 'fz-back', {});
+    A.onChange(c, { id: 'fz-file', files: [{ name: 'f.json', size: tx.length, text: () => Promise.resolve(tx) }], value: 'x' }); await tick(); await tick();
+    q = c.pend[c.pend.length - 1]; q.res(ans(q, () => 'new')); await tick(); await tick();
+    A.onClick(c, 'fz-imp-go', {}); await tick(); await tick();
+    q = c.pend[c.pend.length - 1]; q.res({ ok: true, n_new: 1, n_same: 0, n_diff: 0 }); await tick(); await tick();
+    t('回を見ている時は、表を残したまま回の明細を読み直す', T.state().rows && T.state().rows.length === 1 && !T.state().rLoading && c.calls.slice(-2).map((x) => x.name).sort().join() === 'payroll_freee_slips_get,payroll_freee_slips_months');
+  }
+
+  console.log('\n— 11. 画面（payroll.js）の守りを動かして確かめる —');
+  {
+    /* payroll.js の文をそのまま取り出し、変数を差し替えて動かす（守りを1つ外すと落ちる） */
+    const line = (key) => { const i = J.indexOf(key); if (i < 0) return ''; const e = J.indexOf('\n', i); return J.slice(i, e).replace(/\/\*[^]*?\*\/\s*$/, '').replace(/^else /, ''); };
+    const clickSrc = line("else if (/^fz-/.test(a))");
+    const changeSrc = line("else if (id === 'fz-year' || id === 'fz-file')");
+    const ctxSrc = fnBody(J, 'fzCtx', 'function yeCtx');
+    t('（前提）取り出せた', clickSrc.length > 40 && changeSrc.length > 40 && /function fzCtx/.test(ctxSrc), [clickSrc.slice(0, 60), changeSrc.slice(0, 60)]);
+    function runClick(env) {
+      let hit = 0; const E = Object.assign({ a: 'fz-pick', b: {}, view: 'app', masked: false, tab: 'freee' }, env);
+      new Function('a', 'b', 'FZ', 'view', 'masked', 'tab', 'fzCtx', clickSrc)(E.a, E.b, () => ({ onClick: () => { hit++; } }), E.view, E.masked, E.tab, () => ({}));
+      return hit;
+    }
+    t('fz- のクリック: 開いた画面・隠していない・過去の明細のタブの時だけ部品へ渡す', runClick({}) === 1);
+    t('fz- のクリック: 鍵・覆いの画面（view が app でない）では渡さない', runClick({ view: 'pin' }) === 0 && runClick({ view: 'gate' }) === 0);
+    t('fz- のクリック: 金額を隠している間は渡さない', runClick({ masked: true }) === 0);
+    t('fz- のクリック: ほかのタブでは渡さない', runClick({ tab: 'run' }) === 0 && runClick({ tab: 'settings' }) === 0);
+    function runChange(env) {
+      let hit = 0; const E = Object.assign({ id: 'fz-year', view: 'app', masked: false, tab: 'freee', admin: true }, env);
+      const tgt = { id: E.id, value: 'x' };
+      new Function('id', 'e', 'FZ', 'view', 'masked', 'tab', 'fzCtx', 'isAcctAdmin', changeSrc)(E.id, { target: tgt }, () => ({ onChange: () => { hit++; } }), E.view, E.masked, E.tab, () => ({}), () => E.admin);
+      return { hit, cleared: tgt.value === '' };
+    }
+    t('change: 開いた画面・隠していない・過去の明細のタブの時だけ部品へ渡す', runChange({}).hit === 1 && runChange({ id: 'fz-file' }).hit === 1);
+    t('change: 鍵・覆いの画面（view が app でない）では渡さない', runChange({ view: 'pin' }).hit === 0 && runChange({ id: 'fz-file', view: 'gate' }).hit === 0);
+    t('change: 金額を隠している間は渡さない', runChange({ masked: true }).hit === 0 && runChange({ id: 'fz-file', masked: true }).hit === 0);
+    t('change: ほかのタブでは渡さない', runChange({ tab: 'run' }).hit === 0);
+    t('change: ファイルはアカウントの管理者でなければ渡さず、欄を空にする', runChange({ id: 'fz-file', admin: false }).hit === 0 && runChange({ id: 'fz-file', admin: false }).cleared === true);
+    /* fzCtx の paint は freee のタブの時だけ描く（送っている途中にほかのタブへ移っても、そのタブの欄を描き直さない） */
+    const env = { tab: 'freee', view: 'app', masked: false, n: 0 };
+    const mk = new Function('E', 'with (E) { ' + ctxSrc + '; return fzCtx; }');
+    const E2 = new Proxy(env, { has: (o, k) => k in o || ['rpc', 'esc', 'yen', 'paint', 'toast', 'note', 'fail', 'isAcctAdmin', 'fileSlot'].indexOf(k) >= 0,
+      get: (o, k) => (k === 'paint' ? () => { o.n++; } : k in o ? o[k] : k === Symbol.unscopables ? undefined : () => {}) });
+    const fctx = mk(E2)();
+    fctx.paint(); const n1 = env.n;
+    env.tab = 'settings'; fctx.paint(); env.tab = 'run'; fctx.paint(); env.tab = 'bonus'; fctx.paint();
+    t('部品の描き直しは過去の明細のタブの時だけ（設定・今月の給与・賞与のタブでは描かない）', n1 === 1 && env.n === 1, env.n);
+    env.tab = 'freee'; t('部品の live は 開いた画面・隠していない・freee のタブ', fctx.live() === true && (env.masked = true, fctx.live() === false) && (env.masked = false, env.view = 'pin', fctx.live() === false));
+    t('送っている途中に離れる時は確かめる（前からの行はそのまま・別の行で足す）', /window\.addEventListener\('beforeunload', function \(e\) \{ if \(!leaving && \(isDirty\(\) \|\| bonusDirty\(\)\)\) \{ e\.preventDefault\(\); e\.returnValue = ''; \} \}\);/.test(J) && /if \(!leaving && FZ\(\) && FZ\(\)\.busy\(\)\) \{ e\.preventDefault\(\); e\.returnValue = ''; \}/.test(J));
+  }
+
+  console.log('\n— 12. 見せ方（狭い幅のカード・合計・未確定の文・賞与の札・空の文・—） —');
+  {
+    A.reset(); const c = mkCtx(); A.html(c); await tick();
+    c.pend[0].res({ ok: true, months: [{ kind: 'salary', pay_date: '2025-01-24', n: 1, gross: 1, unfixed: 1 }] }); await tick();
+    A.onClick(c, 'fz-pick', { getAttribute: (k) => ({ 'data-kind': 'salary', 'data-pd': '2025-01-24' })[k] }); await tick();
+    const d0 = slip({ fixed: false }); delete d0.taxable; delete d0.transfer;
+    c.pend[1].res({ ok: true, rows: [{ emp_id: 1, data: d0 }, { emp_id: 2, data: slip({ name: '見本 二', emp_num: 'X002' }) }] }); await tick();
+    A.onClick(c, 'fz-open', { getAttribute: () => '1' });
+    let out = A.html(c);
+    t('部品の外枠は .fz（CSS をこのタブだけに効かせる）', out.indexOf('<div class="fz">') === 0);
+    t('未確定の文は札を混ぜない「freee で確定前の明細が n 人分あります。実際に払った記録です。」', out.indexOf('<p class="help">freee で確定前の明細が 1 人分あります。実際に払った記録です。</p>') > 0);
+    t('合計は差引支給を主（.fz-main）', /<div class="fz-main">差引支給<b>/.test(out));
+    t('表は狭い幅でカードに組み替える印と、カードの見出しの data-l を持つ', /<table class="fz-cards fz-slips">/.test(out) && /class="num fz-net" data-l="差引支給"/.test(out) && /class="num fz-g" data-l="総支給"/.test(out) && /class="nm fz-op"/.test(out));
+    t('課税の支給・振込が無い明細は「—」（0 円と出さない）', out.indexOf('課税の支給 —・振込 —') > 0 && out.indexOf('課税の支給 0 円') < 0);
+    A.onClick(c, 'fz-person', { getAttribute: () => '2' }); await tick();
+    c.pend[2].res({ ok: true, rows: [{ kind: 'bonus', pay_date: '2025-07-10', name: '見本 二', emp_num: 'X002', fixed: true, gross: 1, deduct: 0, net: 1 }, { kind: 'salary', pay_date: '2025-01-24', name: '見本 二', emp_num: 'X002', fixed: true, gross: 1, deduct: 0, net: 1 }] }); await tick();
+    out = A.html(c);
+    t('人で見るの賞与の行に「賞与」の札（給与の行には付けない）', (out.match(/<span class="tag">賞与<\/span>/g) || []).length === 1 && /fz-per/.test(out));
+    A.reset(); const c2 = mkCtx(); A.html(c2); await tick(); c2.pend[0].res({ ok: true, months: [] }); await tick();
+    t('記録が無い時、アカウントの管理者には「下のファイルから取り込めます。」を添える', A.html(c2).indexOf('過去の明細はまだありません。下のファイルから取り込めます。') > 0);
+    A.reset(); const c3 = mkCtx({ isAcctAdmin: () => false }); A.html(c3); await tick(); c3.pend[0].res({ ok: true, months: [] }); await tick();
+    t('管理者でない人には添えない', A.html(c3).indexOf('下のファイルから') < 0);
+    t('このタブでは月分の並び・帯・前後の月分を隠し、読み直す・鍵をかけるは残す（CSS）', /#p-app\.fz-on > \.bar > \.su-mnav,#p-app\.fz-on > \.bar > #p-period,#p-app\.fz-on > \.bar > \.sul-months\{display:none\}/.test(H) && !/fz-on[^{]*su-mact/.test(H) && /\$\('p-app'\)\.classList\.toggle\('fz-on', tab === 'freee'\)/.test(J));
+    t('狭い幅のカードの CSS は 899px 以下・.fz の中だけ・開くは44px', /@media screen and \(max-width:899px\)\{\n  \.fz \.split\{grid-template-columns:1fr\}/.test(H) && /\.fz-op \.btn\{min-height:44px/.test(H));
+  }
 
   console.log('\n— 6. タブのホワイトリスト・端末に残さない —');
   t('TABS に freee（年末調整の後・設定の前）', /var TABS = \['run', 'slip', 'export', 'bonus', 'profile', 'yearend', 'freee', 'settings'\];/.test(J));

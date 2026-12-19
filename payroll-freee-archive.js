@@ -16,12 +16,17 @@
   var VERSION = 'freee-archive-2026-12-19';
   var MAX_FILE = 5 * 1024 * 1024, MAX_ROWS = 5000, CHUNK = 50, MAX_DATA = 16 * 1024;
   var LIST_MAX = 80, NAME_MAX = 60, EMPNUM_MAX = 20, ITEM_NAME_MAX = 40, CALC_MAX = 20, REMARK_MAX = 500;
+  /* 円の欄・行の amount と time・code の整数の大きさの上限（統合 0234 の payroll_yen と行の確かめと同じ・絶対値） */
+  var ABS_MAX = 9999999999;
+  var AT_SHOW = 20;   /* 断られた行の位置を出すのは最初の20件まで */
   var NODB = '過去の明細はまだ使えません（データベースの準備中）。';
   var S = fresh();
   function fresh() {
-    return { gen: (S && S.gen) || 0, vgen: (S && S.vgen) || 0, months: null, mErr: null, mLoading: false, nodb: false, year: null, sel: null, rows: null, rErr: null, rLoading: false,
+    return { gen: (S && S.gen) || 0, vgen: (S && S.vgen) || 0, fseq: (S && S.fseq) || 0, months: null, mErr: null, mLoading: false, nodb: false, year: null, sel: null, rows: null, rErr: null, rLoading: false,
       open: {}, q: '', person: null, imp: null };
   }
+  /* 文字の数は DB（char_length）と同じく1字ずつ数える（絵文字などの組の字を2つに数えない） */
+  function clen(s) { return Array.from(s).length; }
 
   /* ── 形の確かめ（受け取った値は信じない・原則10） ── */
   function arr(v) { return Array.isArray(v) ? v : []; }
@@ -35,6 +40,7 @@
   function isEmpId(v) { return typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 9007199254740991; }
   function str(v, max) { return typeof v === 'string' ? v.slice(0, max) : ''; }
   function numOrNull(v) { return typeof v === 'number' && isFinite(v) ? v : null; }
+  function yenOrNull(v) { return typeof v === 'number' && isFinite(v) ? Math.round(v) : null; }
 
   /* 月の一覧（payroll_freee_slips_months の months）。形の違う行は捨て、支給日の昇順にする */
   function normMonths(r) {
@@ -46,7 +52,7 @@
     return arr(v).slice(0, LIST_MAX).filter(function (x) { return x && typeof x === 'object'; }).map(function (x) {
       var o = { name: str(x.name, ITEM_NAME_MAX), amount: numOrNull(x.amount) };
       if (withTime) o.time = numOrNull(x.time);
-      if (withCode) o.code = typeof x.code === 'string' ? x.code.slice(0, ITEM_NAME_MAX) : '';
+      if (withCode) o.code = typeof x.code === 'string' ? x.code.slice(0, ITEM_NAME_MAX) : typeof x.code === 'number' && isFinite(x.code) ? String(x.code) : '';   /* code は文字か整数か null（0234）。数は文字に直して持つ */
       return o;
     });
   }
@@ -55,7 +61,7 @@
     d = obj(d);
     return { emp_id: emp_id, name: str(d.name, NAME_MAX), emp_num: str(d.emp_num, EMPNUM_MAX), fixed: d.fixed !== false,
       start_date: isDate(d.start_date) ? d.start_date : null, closing_date: isDate(d.closing_date) ? d.closing_date : null,
-      gross: int(d.gross), taxable: int(d.taxable), deduct: int(d.deduct), net: int(d.net), transfer: int(d.transfer),
+      gross: int(d.gross), taxable: yenOrNull(d.taxable), deduct: int(d.deduct), net: int(d.net), transfer: yenOrNull(d.transfer),   /* taxable・transfer は無い明細がある（賞与には振込額が無い）。無い時は null で「—」と出す */
       payments: lines(d.payments), deductions: lines(d.deductions), employer: lines(d.employer), attendances: lines(d.attendances, true), overtime: lines(d.overtime, true, true),
       remark: typeof d.remark === 'string' ? d.remark.slice(0, REMARK_MAX) : '' };
   }
@@ -65,10 +71,11 @@
     return arr(r && r.rows).filter(function (x) { if (!x || !isEmpId(x.emp_id) || seen[x.emp_id]) return false; seen[x.emp_id] = 1; return true; })
       .map(function (x) { return normSlip(x.emp_id, x.data); }).sort(byNum);
   }
+  /* 従業員番号の並びは、中の数を数として比べる（A2 → A10 の順・文字の順で A10 を A2 の前にしない） */
   function byNum(a, b) {
     var x = a.emp_num, y = b.emp_num;
     if (x && !y) return -1; if (!x && y) return 1;
-    if (x !== y) return x < y ? -1 : 1;
+    if (x !== y) { var c = String(x).localeCompare(String(y), 'ja', { numeric: true }); if (c) return c; return x < y ? -1 : 1; }
     return a.emp_id - b.emp_id;
   }
   /* 人で見る（payroll_freee_slips_person の rows）。支給日の昇順 */
@@ -118,18 +125,26 @@
     if (v && typeof v === 'object') return '{' + Object.keys(v).map(function (k) { return JSON.stringify(k) + ': ' + pgText(v[k]); }).join(', ') + '}';
     return JSON.stringify(v);
   }
+  /* 統合 0234 の payroll_freee_data_ok・payroll_freee_lines_ok と同じ決まり（DB より厳しくも緩くもしない）:
+     name 1〜60字・fixed 真偽・gross／deduct／net は円の整数（必須）・taxable／transfer は円の整数（ある時）・emp_num／pay_calc_type は20字までの文字か null・
+     start_date／closing_date は日付か null・remark は500字までの文字か null・行は80行まで・行の name は40字までの文字（必須）・amount と time は数か null（絶対値 ABS_MAX まで）・
+     overtime の code は40字までの文字か整数（絶対値 ABS_MAX まで）か null */
+  function yenOk(v) { return typeof v === 'number' && Number.isInteger(v) && Math.abs(v) <= ABS_MAX; }
+  function txtOk(v, max, min) { return typeof v === 'string' && clen(v) <= max && clen(v) >= (min || 0); }
+  function nullOr(v, ok) { return v === null || ok(v); }
+  function lineNumOk(v) { return v === null || (typeof v === 'number' && isFinite(v) && Math.abs(v) <= ABS_MAX); }
   function dataErr(d) {
     if (!d || typeof d !== 'object' || Array.isArray(d)) return '明細の中身がありません';
     var ks = Object.keys(d);
     for (var i = 0; i < ks.length; i++) if (DATA_KEYS.indexOf(ks[i]) < 0) return '知らない項目があります（' + ks[i].slice(0, 20) + '）';
     for (i = 0; i < NEED_KEYS.length; i++) if (!(NEED_KEYS[i] in d)) return '必要な項目がありません（' + NEED_KEYS[i] + '）';
-    if (typeof d.name !== 'string' || d.name.length > NAME_MAX) return '氏名の形が違います';
-    if ('emp_num' in d && !(typeof d.emp_num === 'string' && d.emp_num.length <= EMPNUM_MAX)) return '従業員番号の形が違います';
+    if (!txtOk(d.name, NAME_MAX, 1)) return '氏名の形が違います（1〜60字）';
+    if ('emp_num' in d && !nullOr(d.emp_num, function (v) { return txtOk(v, EMPNUM_MAX); })) return '従業員番号の形が違います';
     if (typeof d.fixed !== 'boolean') return '確定の印の形が違います';
-    if ('start_date' in d && !(d.start_date === null || isDate(d.start_date))) return '期間の初日の形が違います';
-    if ('closing_date' in d && !(d.closing_date === null || isDate(d.closing_date))) return '締め日の形が違います';
-    if ('pay_calc_type' in d && !(d.pay_calc_type === null || (typeof d.pay_calc_type === 'string' && d.pay_calc_type.length <= CALC_MAX))) return '給与の形態の形が違います';
-    for (i = 0; i < YEN_KEYS.length; i++) { var k = YEN_KEYS[i]; if (k in d && !(typeof d[k] === 'number' && Number.isInteger(d[k]) && Math.abs(d[k]) <= 9999999999)) return '金額の形が違います（' + k + '）'; }
+    if ('start_date' in d && !nullOr(d.start_date, isDate)) return '期間の初日の形が違います';
+    if ('closing_date' in d && !nullOr(d.closing_date, isDate)) return '締め日の形が違います';
+    if ('pay_calc_type' in d && !nullOr(d.pay_calc_type, function (v) { return txtOk(v, CALC_MAX); })) return '給与の形態の形が違います';
+    for (i = 0; i < YEN_KEYS.length; i++) { var k = YEN_KEYS[i]; if (k in d && !yenOk(d[k])) return '金額の形が違います（' + k + '）'; }
     for (var lk in LIST_KEYS) {
       if (!(lk in d)) continue;
       var l = d[lk];
@@ -139,13 +154,13 @@
         if (!x || typeof x !== 'object' || Array.isArray(x)) return '行の形が違います（' + lk + '）';
         var xk = Object.keys(x);
         for (var m = 0; m < xk.length; m++) if (LIST_KEYS[lk].indexOf(xk[m]) < 0) return '行に知らない項目があります（' + lk + '）';
-        if (typeof x.name !== 'string' || x.name.length > ITEM_NAME_MAX) return '行の名前の形が違います（' + lk + '）';
-        if ('amount' in x && !(x.amount === null || (typeof x.amount === 'number' && isFinite(x.amount)))) return '行の金額の形が違います（' + lk + '）';
-        if ('time' in x && !(x.time === null || (typeof x.time === 'number' && isFinite(x.time)))) return '行の時間の形が違います（' + lk + '）';
-        if ('code' in x && !(x.code === null || (typeof x.code === 'string' && x.code.length <= ITEM_NAME_MAX))) return '行の印の形が違います（' + lk + '）';
+        if (!txtOk(x.name, ITEM_NAME_MAX)) return '行の名前の形が違います（' + lk + '）';
+        if ('amount' in x && !lineNumOk(x.amount)) return '行の金額の形が違います（' + lk + '）';
+        if ('time' in x && !lineNumOk(x.time)) return '行の時間の形が違います（' + lk + '）';
+        if ('code' in x && !nullOr(x.code, function (v) { return txtOk(v, ITEM_NAME_MAX) || yenOk(v); })) return '行の印の形が違います（' + lk + '）';
       }
     }
-    if ('remark' in d && !(d.remark === null || (typeof d.remark === 'string' && d.remark.length <= REMARK_MAX))) return '備考の形が違います';
+    if ('remark' in d && !nullOr(d.remark, function (v) { return txtOk(v, REMARK_MAX); })) return '備考の形が違います';
     if (utf8Len(pgText(d)) > MAX_DATA) return '1件の明細が大きすぎます（16KB まで）';
     return '';
   }
@@ -216,13 +231,25 @@
     toobig: '送る量が大きすぎると断られました。'
   };
   function putMsg(r) { var e = r && r.error; return PUT_NG[e] || 'うまくいきませんでした（' + String(e || 'ng').slice(0, 20) + '）。'; }
+  /* 断りの at（badshape・dupkey）は送った束の中の 0 から数えた位置（0234）。fileIdx(束の中の位置) でファイルの中の位置（0 から）に直し、
+     「n 件目」（1 から）として最初の AT_SHOW 件まで返す。形の違う値は捨てる */
+  function atPos(r, fileIdx) {
+    var out = [];
+    arr(r && r.at).forEach(function (a) {
+      if (typeof a !== 'number' || !Number.isInteger(a) || a < 0) return;
+      var f = fileIdx(a); if (typeof f === 'number' && f >= 0) out.push(f + 1);
+    });
+    return { list: out.slice(0, AT_SHOW), n: out.length };
+  }
   /* 関数・表の無い DB: PostgREST の「関数が見つからない」（PGRST202）・Postgres の 42883、表の無い DB（42P01・PGRST205） */
   function noDb(e) { var c = e && e.code; return c === '42883' || c === 'PGRST202' || c === '42P01' || c === 'PGRST205'; }
   function isAuthErr(e) { return !!e && (e.code === '42501' || e.payroll === 'aal2' || /aal2|mfa/i.test(String(e.message || ''))); }
   function call(ctx, name, args) { return Promise.resolve().then(function () { return ctx.rpc(name, args); }); }
 
   /* ── 捨てる（10分で隠す・鍵の画面・覆い）。遅れて届いた答えは gen で捨てる ── */
-  function reset() { var g = S.gen + 1, v = S.vgen + 1; S = fresh(); S.gen = g; S.vgen = v; }
+  /* 送っている途中に捨てた（10分の無操作・鍵・覆い）印。明細は捨てるが、この印だけはメモリに残し、開け直した後に1回知らせる（端末に残さない） */
+  var cutMid = false;
+  function reset() { if (S.imp && S.imp.sending) cutMid = true; var g = S.gen + 1, v = S.vgen + 1, f = S.fseq + 1; S = fresh(); S.gen = g; S.vgen = v; S.fseq = f; }
   /* 読み直す（取り込みの結果は残さない・送っている途中は読み直さない） */
   function reload(ctx) {
     if (S.imp && S.imp.sending) return;
@@ -240,16 +267,18 @@
     if (ctx.note) ctx.note(where, e);
     return 'ng';
   }
-  function netMsg(e) { return /failed to fetch|network|load failed|timeout/i.test(String((e && e.message) || e || '')) ? '通信できませんでした。電波・Wi-Fi を確かめてから「読み直す」を押してください。' : '読めませんでした。少し待ってから「読み直す」を押してください。'; }
+  function isNet(e) { return /failed to fetch|network|load failed|timeout/i.test(String((e && e.message) || e || '')); }
+  function netMsg(e) { return isNet(e) ? '通信できませんでした。電波・Wi-Fi を確かめてから「読み直す」を押してください。' : '読めませんでした。少し待ってから「読み直す」を押してください。'; }
 
-  function loadMonths(ctx) {
+  /* 月の一覧を読む。keep の時（送り終えた後の読み直し）は、読めるまで前の一覧を残し、読めなくても前の一覧のまま */
+  function loadMonths(ctx, keep) {
     if (S.mLoading || S.nodb) return;
-    var my = S.gen; S.mLoading = true; S.mErr = null;
+    var my = S.gen; S.mLoading = true; if (!keep) S.mErr = null;
     call(ctx, 'payroll_freee_slips_months', {}).then(function (r) {
       if (my !== S.gen) return;
       S.mLoading = false;
-      if (!r || r.ok !== true) { S.months = null; S.mErr = '読めませんでした（' + String((r && r.error) || 'ng').slice(0, 20) + '）。「読み直す」を押してください。'; ctx.paint(); return; }
-      S.months = normMonths(r);
+      if (!r || r.ok !== true) { if (keep && S.months) return; S.months = null; S.mErr = '読めませんでした（' + String((r && r.error) || 'ng').slice(0, 20) + '）。「読み直す」を押してください。'; ctx.paint(); return; }
+      S.months = normMonths(r); S.mErr = null;
       var ys = yearsOf(S.months);
       if (!ys.length) S.year = null; else if (S.year === null || ys.indexOf(S.year) < 0) S.year = ys[0];
       ctx.paint();
@@ -257,26 +286,26 @@
       if (my !== S.gen) return;
       S.mLoading = false;
       var k = failTo(ctx, e, '過去の明細の一覧の読み込み');
-      if (k === 'ng') { S.mErr = netMsg(e); ctx.paint(); }
+      if (k === 'ng' && !(keep && S.months)) { S.mErr = netMsg(e); ctx.paint(); }
     });
   }
-  /* 回を選ぶ（その回の全員の明細を読む・監査の行が残る） */
-  function pick(ctx, kind, pd) {
+  /* 回を選ぶ（その回の全員の明細を読む・監査の行が残る）。keep の時は読めるまで今の表を残す（開いた内訳・探す文字もそのまま） */
+  function pick(ctx, kind, pd, keep) {
     if (!isKind(kind) || !isDate(pd)) return;
     var my = S.gen, v = ++S.vgen;
-    S.sel = { kind: kind, pay_date: pd }; S.rows = null; S.rErr = null; S.rLoading = true; S.open = {}; S.person = null;
-    ctx.paint();
+    S.sel = { kind: kind, pay_date: pd };
+    if (!keep) { S.rows = null; S.rErr = null; S.rLoading = true; S.open = {}; S.person = null; ctx.paint(); }
     call(ctx, 'payroll_freee_slips_get', { p_kind: kind, p_pay_date: pd }).then(function (r) {
       if (my !== S.gen || v !== S.vgen) return;
       S.rLoading = false;
-      if (!r || r.ok !== true) { S.rErr = '読めませんでした（' + String((r && r.error) || 'ng').slice(0, 20) + '）。'; ctx.paint(); return; }
+      if (!r || r.ok !== true) { if (keep && S.rows) return; S.rErr = '読めませんでした（' + String((r && r.error) || 'ng').slice(0, 20) + '）。'; ctx.paint(); return; }
       S.rows = normRows(r);
       ctx.paint();
     }, function (e) {
       if (my !== S.gen || v !== S.vgen) return;
       S.rLoading = false;
       var k = failTo(ctx, e, '過去の明細の回の読み込み');
-      if (k === 'ng') { S.rErr = netMsg(e); ctx.paint(); }
+      if (k === 'ng' && !(keep && S.rows)) { S.rErr = netMsg(e); ctx.paint(); }
     });
   }
   /* 人で見る（その人の全部の回の合計だけ・明細の行は読まない） */
@@ -303,40 +332,43 @@
   }
 
   /* ── 取り込み（アカウントの管理者だけ） ── */
+  /* ファイルを続けて選んだ時は、最後に選んだファイルだけを使う（先のファイルの読み終わり・確かめの答えは fseq で捨てる） */
   function onFile(ctx, f) {
     if (!f || !ctx.isAcctAdmin || !ctx.isAcctAdmin()) return;
     if (S.imp && S.imp.sending) return;
-    var name = String(f.name || '').slice(0, 80);
+    var name = String(f.name || '').slice(0, 80), seq = ++S.fseq;
+    cutMid = false;
     if (!sizeOk(f.size)) { S.imp = { name: name, err: 'ファイルが大きすぎます（5MB まで）。読まずに断りました。' }; ctx.paint(); return; }
     var my = S.gen;
-    S.imp = { name: name, reading: true }; ctx.paint();
+    S.imp = { name: name, reading: true, seq: seq }; ctx.paint();
     Promise.resolve().then(function () { return f.text(); }).then(function (text) {
-      if (my !== S.gen) return;
+      if (my !== S.gen || seq !== S.fseq) return;
       var p = parseFile(text);
       if (!p.ok) { S.imp = { name: name, err: p.err, bad: p.bad, badN: p.badN, dup: p.dup, dupN: p.dupN }; ctx.paint(); return; }
-      S.imp = { name: name, rows: p.rows, madeAt: p.madeAt, dry: null, checking: true, sent: null };
+      S.imp = { name: name, rows: p.rows, madeAt: p.madeAt, dry: null, stMap: null, checking: true, sent: null, seq: seq };
       ctx.paint();
       return dryRun(ctx, my);
     }, function (e) {
-      if (my !== S.gen) return;
+      if (my !== S.gen || seq !== S.fseq) return;
       if (ctx.note) ctx.note('過去の明細のファイルを読む', e);
       S.imp = { name: name, err: 'ファイルを読めませんでした。もう一度選んでください。' }; ctx.paint();
     });
   }
-  /* 書かずに確かめる（p_dry）。束ごとに送り、全部の答えがそろったら回ごとに数える */
+  /* 書かずに確かめる（p_dry）。束ごとに送り、全部の答えがそろったら回ごとに数える。断りの at はファイルの「n 件目」に直して出す */
   function dryRun(ctx, my) {
     var im = S.imp, list = chunks(im.rows), stMap = {}, i = 0;
+    function live2() { return my === S.gen && S.imp === im && im.seq === S.fseq; }
     function next() {
-      if (my !== S.gen || S.imp !== im) return null;
-      if (i >= list.length) { im.checking = false; im.dry = tally(im.rows, stMap); ctx.paint(); return null; }
-      var c = list[i++];
+      if (!live2()) return null;
+      if (i >= list.length) { im.checking = false; im.stMap = stMap; im.dry = tally(im.rows, stMap); ctx.paint(); return null; }
+      var off = i * CHUNK, c = list[i++];
       return call(ctx, 'payroll_freee_slips_put', { p_rows: c, p_dry: true }).then(function (r) {
-        if (my !== S.gen || S.imp !== im) return null;
-        if (!r || r.ok !== true) { im.checking = false; im.dryErr = putMsg(r); ctx.paint(); return null; }
+        if (!live2()) return null;
+        if (!r || r.ok !== true) { im.checking = false; im.dryErr = putMsg(r); im.dryAt = atPos(r, function (a) { return a < c.length ? off + a : -1; }); ctx.paint(); return null; }
         var m = stOf(r); for (var k in m) stMap[k] = m[k];
         return next();
       }, function (e) {
-        if (my !== S.gen || S.imp !== im) return null;
+        if (!live2()) return null;
         im.checking = false;
         var k = failTo(ctx, e, '過去の明細の確かめ');
         if (k === 'nodb') { S.imp = null; return null; }
@@ -346,49 +378,63 @@
     }
     return next();
   }
-  /* 送る（50件ずつ・足すだけ）。途中で断られたら止めて、何件まで送ったかを出す */
+  /* 送る行: 確かめ（dry）で「新しく入る」だった行だけ（すでにある・中身が違う・確かめられなかった行は送らない）。ファイルの中の位置も持つ */
+  function newRows(rows, stMap) {
+    var out = [];
+    arr(rows).forEach(function (r, i) { if (stMap && stMap[key(r.kind, r.pay_date, r.emp_id)] === 'new') out.push({ row: r, at: i }); });
+    return out;
+  }
+  /* 送る（50件ずつ・足すだけ）。途中で断られた・答えが届かなかったら止める */
   function send(ctx, btn) {
     var im = S.imp;
     if (!im || !im.rows || !im.dry || im.sending || im.sent || !ctx.isAcctAdmin || !ctx.isAcctAdmin()) return;
-    var my = S.gen, list = chunks(im.rows), i = 0, done = 0, got = { 'new': 0, same: 0, diff: 0 };
-    im.sending = { done: 0, total: im.rows.length }; im.sendErr = null;
+    var todo = newRows(im.rows, im.stMap);
+    if (!todo.length) return;
+    var my = S.gen, list = chunks(todo), i = 0, done = 0, got = { 'new': 0, same: 0, diff: 0 };
+    im.sending = { done: 0, total: todo.length }; im.sendErr = null;
     ctx.paint();
-    function stop(msg) { im.sending = null; im.sendErr = { msg: msg, done: done, total: im.rows.length, got: got }; ctx.paint(); }
+    function live2() { return my === S.gen && S.imp === im; }
+    /* unsure: 答えが届かず、送った束が入ったか分からない（同じファイルを選び直すと確かめ直せる） */
+    function stop(msg, unsure, at) { im.sending = null; im.sendErr = { msg: msg, unsure: !!unsure, at: at || null, done: done, total: todo.length, got: got }; ctx.paint(); }
     function next() {
-      if (my !== S.gen || S.imp !== im) return null;
+      if (!live2()) return null;
       if (i >= list.length) {
-        im.sending = null; im.sent = { total: im.rows.length, got: got };
-        S.months = null; S.mErr = null; loadMonths(ctx);
-        if (S.sel) pick(ctx, S.sel.kind, S.sel.pay_date);
+        im.sending = null; im.sent = { total: todo.length, got: got };
+        loadMonths(ctx, true);   /* 読めるまで前の一覧を残す */
+        if (S.sel && !S.person) pick(ctx, S.sel.kind, S.sel.pay_date, true);   /* 人で見ている時は閉じない */
         ctx.paint(); return null;
       }
       var c = list[i++];
-      return call(ctx, 'payroll_freee_slips_put', { p_rows: c, p_dry: false }).then(function (r) {
-        if (my !== S.gen || S.imp !== im) return null;
-        if (!r || r.ok !== true) { stop(putMsg(r)); return null; }
+      return call(ctx, 'payroll_freee_slips_put', { p_rows: c.map(function (x) { return x.row; }), p_dry: false }).then(function (r) {
+        if (!live2()) return null;
+        if (!r || r.ok !== true) { stop(putMsg(r), false, atPos(r, function (a) { return c[a] ? c[a].at : -1; })); return null; }
         got['new'] += Math.max(0, int(r.n_new)); got.same += Math.max(0, int(r.n_same)); got.diff += Math.max(0, int(r.n_diff));
-        done += c.length; im.sending = { done: done, total: im.rows.length }; ctx.paint();
+        done += c.length; im.sending = { done: done, total: todo.length }; ctx.paint();
         return next();
       }, function (e) {
-        if (my !== S.gen || S.imp !== im) return null;
+        if (!live2()) return null;
         var k = failTo(ctx, e, '過去の明細の取り込み');
         if (k === 'nodb') { S.imp = null; return null; }
-        stop(k === 'auth' ? 'ログインか権限を確かめられませんでした。' : /failed to fetch|network|load failed|timeout/i.test(String((e && e.message) || '')) ? '通信できませんでした。' : 'うまくいきませんでした。');
+        stop(k === 'auth' ? 'ログインか権限を確かめられませんでした' : isNet(e) ? '通信できませんでした' : 'うまくいきませんでした', true);
         return null;
       });
     }
     return next();
   }
 
-  /* ── 描く（値は全部 esc を通してから組む） ── */
+  /* ── 描く（値は全部 esc を通してから組む） ──
+     表は PC（900px 以上）では表のまま、899px 以下では1人（1回）ずつのカードに組み替える（payroll.html の .fz の CSS・横に流す箱にしない） */
   function html(ctx) {
+    return '<div class="fz">' + body(ctx) + '</div>';
+  }
+  function body(ctx) {
     var esc = ctx.esc;
     var h = '<div class="cd"><h2>過去の明細（freee）</h2><p class="help">freee 人事労務で払った明細の写しです（読むだけ）。この画面の計算・確定とは別の記録です。</p>';
     if (S.nodb) return h + '<div class="band warn" role="status">' + esc(NODB) + '</div></div>';
     if (!S.months && !S.mErr && !S.mLoading && live(ctx)) Promise.resolve().then(function () { if (!S.months && !S.mLoading && !S.mErr && live(ctx)) loadMonths(ctx); });
     if (S.mErr) return h + '<div class="band ng" role="alert">' + esc(S.mErr) + '</div><button type="button" class="btn" data-act="fz-reload">もう一度読む</button></div>' + importHtml(ctx);
     if (!S.months) return h + '<div aria-busy="true"><span class="skel w8"></span><span class="skel w6"></span><span class="skel w4"></span></div></div>';
-    if (!S.months.length) return h + '<p class="empty">過去の明細はまだありません。</p></div>' + importHtml(ctx);
+    if (!S.months.length) return h + '<p class="empty">' + esc('過去の明細はまだありません。' + (ctx.isAcctAdmin && ctx.isAcctAdmin() ? '下のファイルから取り込めます。' : '')) + '</p></div>' + importHtml(ctx);
     h += pickerHtml(ctx) + '</div>';
     h += S.person ? personHtml(ctx) : roundHtml(ctx);
     return h + importHtml(ctx);
@@ -404,9 +450,10 @@
     if (!S.sel) h += '<p class="help">見たい回を押してください（給与は支給した月・賞与は支給日）。</p>';
     return h;
   }
+  /* 回の合計: 差引支給を主（大きく・差し色）にし、人数・総支給・控除は小さく */
   function sumHtml(ctx, t) {
     var esc = ctx.esc, yen = ctx.yen;
-    return '<div class="sumbar"><div>人数<b>' + esc(t.n) + ' 人</b></div><div>総支給<b>' + esc(yen(t.gross)) + ' 円</b></div><div>控除<b>' + esc(yen(t.deduct)) + ' 円</b></div><div>差引支給<b>' + esc(yen(t.net)) + ' 円</b></div></div>';
+    return '<div class="sumbar fz-sum"><div>人数<b>' + esc(t.n) + ' 人</b></div><div>総支給<b>' + esc(yen(t.gross)) + ' 円</b></div><div>控除<b>' + esc(yen(t.deduct)) + ' 円</b></div><div class="fz-main">差引支給<b>' + esc(yen(t.net)) + ' 円</b></div></div>';
   }
   var UNFIXED = '<span class="tag warn">freee で未確定</span>';
   function roundHtml(ctx) {
@@ -419,18 +466,18 @@
     if (!rows.length) return h + '<p class="empty">この回の明細はありません。</p></div>';
     var t = totalsOf(rows), shown = filterRows(rows, S.q).length;
     h += sumHtml(ctx, t);
-    if (t.unfixed) h += '<p class="help">' + UNFIXED + ' の明細は freee で確定の操作をしていないだけで、実際に払った記録です（' + esc(t.unfixed) + ' 人）。</p>';
+    if (t.unfixed) h += '<p class="help">' + esc('freee で確定前の明細が ' + t.unfixed + ' 人分あります。実際に払った記録です。') + '</p>';
     h += '<div class="row"><label for="fz-q">探す</label><input type="search" id="fz-q" placeholder="氏名・従業員番号" autocomplete="off" value="' + esc(S.q) + '">' +
       '<span class="help" id="fz-cnt" aria-live="polite">' + esc(shown + ' / ' + rows.length + ' 人') + '</span></div>';
     h += '<p class="empty" id="fz-none"' + (shown ? ' hidden' : '') + '>該当する人はいません。</p>';
-    h += '<div class="tw"><table><thead><tr><th>従業員番号</th><th>氏名</th><th class="num">総支給（円）</th><th class="num">控除（円）</th><th class="num">差引支給（円）</th><th>内訳</th></tr></thead><tbody>';
+    h += '<div class="tw"><table class="fz-cards fz-slips"><thead><tr><th>従業員番号</th><th>氏名</th><th class="num">総支給（円）</th><th class="num">控除（円）</th><th class="num">差引支給（円）</th><th>内訳</th></tr></thead><tbody>';
     rows.forEach(function (r) {
       var hide = !hitQ(r, S.q), open = !!S.open[r.emp_id], hid = hide ? ' hidden' : '';
-      h += '<tr data-fz-row="' + esc(r.emp_id) + '"' + hid + '><td class="nm">' + esc(r.emp_num || '—') + '</td>' +
-        '<td class="nm"><button type="button" class="btn" data-act="fz-person" data-emp="' + esc(r.emp_id) + '" aria-label="' + esc((r.name || '名前なし') + ' を人で見る') + '">' + esc(r.name || '（名前なし）') + '</button>' + (r.fixed ? '' : ' ' + UNFIXED) + '</td>' +
-        '<td class="num">' + esc(yen(r.gross)) + '</td><td class="num">' + esc(yen(r.deduct)) + '</td><td class="num">' + esc(yen(r.net)) + '</td>' +
-        '<td class="nm"><button type="button" class="btn" data-act="fz-open" data-emp="' + esc(r.emp_id) + '" aria-expanded="' + (open ? 'true' : 'false') + '" aria-controls="fz-d-' + esc(r.emp_id) + '">' + (open ? '閉じる' : '開く') + '</button></td></tr>';
-      if (open) h += '<tr id="fz-d-' + esc(r.emp_id) + '" data-fz-det="' + esc(r.emp_id) + '"' + hid + '><td colspan="6">' + detailHtml(ctx, r) + '</td></tr>';
+      h += '<tr data-fz-row="' + esc(r.emp_id) + '"' + hid + '><td class="nm fz-no" data-l="番号">' + esc(r.emp_num || '—') + '</td>' +
+        '<td class="nm fz-nm"><button type="button" class="btn" data-act="fz-person" data-emp="' + esc(r.emp_id) + '" aria-label="' + esc((r.name || '名前なし') + ' を人で見る') + '">' + esc(r.name || '（名前なし）') + '</button>' + (r.fixed ? '' : ' ' + UNFIXED) + '</td>' +
+        '<td class="num fz-g" data-l="総支給">' + esc(yen(r.gross)) + '</td><td class="num fz-d" data-l="控除">' + esc(yen(r.deduct)) + '</td><td class="num fz-net" data-l="差引支給">' + esc(yen(r.net)) + '</td>' +
+        '<td class="nm fz-op"><button type="button" class="btn" data-act="fz-open" data-emp="' + esc(r.emp_id) + '" aria-expanded="' + (open ? 'true' : 'false') + '" aria-controls="fz-d-' + esc(r.emp_id) + '">' + (open ? '閉じる' : '開く') + '</button></td></tr>';
+      if (open) h += '<tr class="fz-det" id="fz-d-' + esc(r.emp_id) + '" data-fz-det="' + esc(r.emp_id) + '"' + hid + '><td colspan="6">' + detailHtml(ctx, r) + '</td></tr>';
     });
     return h + '</tbody></table></div></div>';
   }
@@ -453,7 +500,7 @@
     var esc = ctx.esc, yen = ctx.yen;
     var meta = [];
     if (r.start_date || r.closing_date) meta.push('期間 ' + (r.start_date ? jdate(r.start_date) : '') + '〜' + (r.closing_date ? jdate(r.closing_date) : ''));
-    meta.push('課税の支給 ' + yen(r.taxable) + ' 円'); meta.push('振込 ' + yen(r.transfer) + ' 円');
+    meta.push('課税の支給 ' + (r.taxable === null ? '—' : yen(r.taxable) + ' 円')); meta.push('振込 ' + (r.transfer === null ? '—' : yen(r.transfer) + ' 円'));
     var h = '<p class="help">' + esc(meta.join('・')) + '</p><div class="split">' + linesHtml(ctx, '支給', r.payments) + linesHtml(ctx, '控除', r.deductions) + '</div>' +
       '<div class="split">' + linesHtml(ctx, '勤怠', r.attendances, 'att') + linesHtml(ctx, '残業', r.overtime, 'ot') + '</div>' +
       '<div class="split">' + linesHtml(ctx, '会社負担', r.employer) + '</div>';
@@ -467,9 +514,10 @@
     if (p.err) return h + '<div class="band ng" role="alert">' + esc(p.err) + '</div><button type="button" class="btn" data-act="fz-reperson">もう一度読む</button></div>';
     var rows = arr(p.rows);
     if (!rows.length) return h + '<p class="empty">この人の明細はありません。</p></div>';
-    h += '<p class="help">' + esc(rows.length + ' 回分（支給日の順）') + '</p><div class="tw"><table><thead><tr><th>回</th><th>支給日</th><th class="num">総支給（円）</th><th class="num">控除（円）</th><th class="num">差引支給（円）</th></tr></thead><tbody>';
+    h += '<p class="help">' + esc(rows.length + ' 回分（支給日の順）') + '</p><div class="tw"><table class="fz-cards fz-per"><thead><tr><th>回</th><th>支給日</th><th class="num">総支給（円）</th><th class="num">控除（円）</th><th class="num">差引支給（円）</th></tr></thead><tbody>';
     rows.forEach(function (r) {
-      h += '<tr><td class="nm">' + esc(roundShort(r.kind, r.pay_date)) + (r.fixed ? '' : ' ' + UNFIXED) + '</td><td class="nm">' + esc(jdate(r.pay_date)) + '</td><td class="num">' + esc(yen(r.gross)) + '</td><td class="num">' + esc(yen(r.deduct)) + '</td><td class="num">' + esc(yen(r.net)) + '</td></tr>';
+      h += '<tr><td class="nm fz-r">' + (r.kind === 'bonus' ? '<span class="tag">賞与</span> ' : '') + esc(roundShort(r.kind, r.pay_date)) + (r.fixed ? '' : ' ' + UNFIXED) + '</td><td class="nm fz-pd" data-l="支給日">' + esc(jdate(r.pay_date)) + '</td>' +
+        '<td class="num fz-g" data-l="総支給">' + esc(yen(r.gross)) + '</td><td class="num fz-d" data-l="控除">' + esc(yen(r.deduct)) + '</td><td class="num fz-net" data-l="差引支給">' + esc(yen(r.net)) + '</td></tr>';
     });
     return h + '</tbody></table></div></div>';
   }
@@ -478,11 +526,18 @@
     return '<input type="file" id="' + ctx.esc(id) + '" accept=".json,application/json" style="max-width:100%">';
   }
   function kindText(k) { return k === 'bonus' ? '賞与' : '給与'; }
+  /* 断られた行の位置（ファイルの n 件目・最初の20件まで） */
+  function atHtml(ctx, a) {
+    if (!a || !arr(a.list).length) return '';
+    return '<p>' + ctx.esc('断られた行：ファイルの ' + a.list.join('・') + ' 件目' + (a.n > a.list.length ? '（ほか ' + (a.n - a.list.length) + ' 件）' : '')) + '</p>';
+  }
+  function noDot(s) { return String(s || '').replace(/。$/, ''); }
   function importHtml(ctx) {
     if (!ctx.isAcctAdmin || !ctx.isAcctAdmin()) return '';
     var esc = ctx.esc, yen = ctx.yen, im = S.imp;
     var h = '<div class="cd"><h2>freee の明細のファイルを取り込む（アカウントの管理者だけ）</h2>' +
-      '<p class="help">freee の明細を直したファイル（.json・5MB まで）を選びます。画面の中だけで読み、回ごとに「新しく入る・すでにある・中身が違う」を確かめてから「送る」を押すと入ります。すでにある明細は書き換えず、中身が違う明細は入れません。ファイルはどこにも保存しません。</p>' +
+      '<p class="help">freee の明細を直したファイル（.json・5MB まで）を選びます。画面の中だけで読み、回ごとに「新しく入る・すでにある・中身が違う」を確かめてから「送る」を押すと、「新しく入る」の明細だけが入ります。すでにある明細は書き換えず、中身が違う明細は入れません。ファイルはどこにも保存しません。</p>' +
+      (cutMid ? '<div class="band warn" role="status">取り込みの途中で止まりました。同じファイルを選ぶと続きから確かめ直します。 <button type="button" class="btn" data-act="fz-cut-ok">わかった</button></div>' : '') +
       '<div class="row"><label for="fz-file">ファイル</label>' + fileSlot(ctx, 'fz-file') + '</div>';
     if (!im) return h + '</div>';
     if (im.reading) return h + '<p class="help" role="status">' + esc(im.name) + ' を読んでいます…</p></div>';
@@ -494,12 +549,12 @@
     }
     h += '<p class="help">' + esc(im.name + '・' + im.rows.length + ' 件' + (im.madeAt ? '（作った日時 ' + im.madeAt + '）' : '')) + '</p>';
     if (im.checking) return h + '<p class="help" role="status">データベースにある明細と比べています…</p></div>';
-    if (im.dryErr) return h + '<div class="band ng" role="alert">' + esc('確かめられませんでした：' + im.dryErr) + '</div><button type="button" class="btn" data-act="fz-imp-cancel">やめる</button></div>';
+    if (im.dryErr) return h + '<div class="band ng" role="alert">' + esc('確かめられませんでした：' + im.dryErr) + atHtml(ctx, im.dryAt) + '</div><button type="button" class="btn" data-act="fz-imp-cancel">やめる</button></div>';
     var d = im.dry; if (!d) return h + '</div>';
-    h += '<div class="tw"><table><thead><tr><th>回</th><th class="num">件数</th><th class="num">総支給の合計（円）</th><th class="num">新しく入る</th><th class="num">すでにある</th><th class="num">中身が違う</th></tr></thead><tbody>';
+    h += '<div class="tw"><table class="fz-cards fz-dry"><thead><tr><th>回</th><th class="num">件数</th><th class="num">総支給の合計（円）</th><th class="num">新しく入る</th><th class="num">すでにある</th><th class="num">中身が違う</th></tr></thead><tbody>';
     d.rounds.forEach(function (g) {
-      h += '<tr><td class="nm">' + esc(roundShort(g.kind, g.pay_date)) + (g.unfixed ? ' <span class="tag warn">' + esc('freee で未確定 ' + g.unfixed) + '</span>' : '') + '</td><td class="num">' + esc(g.n) + '</td><td class="num">' + esc(yen(g.gross)) + '</td>' +
-        '<td class="num">' + esc(g.st['new']) + '</td><td class="num">' + esc(g.st.same) + '</td><td class="num">' + (g.st.diff ? '<b>' + esc(g.st.diff) + '</b>' : '0') + '</td></tr>';
+      h += '<tr><td class="nm fz-r">' + esc(roundShort(g.kind, g.pay_date)) + (g.unfixed ? ' <span class="tag warn">' + esc('freee で未確定 ' + g.unfixed) + '</span>' : '') + '</td><td class="num" data-l="件数">' + esc(g.n) + '</td><td class="num" data-l="総支給の合計（円）">' + esc(yen(g.gross)) + '</td>' +
+        '<td class="num" data-l="新しく入る">' + esc(g.st['new']) + '</td><td class="num" data-l="すでにある">' + esc(g.st.same) + '</td><td class="num" data-l="中身が違う">' + (g.st.diff ? '<b>' + esc(g.st.diff) + '</b>' : '0') + '</td></tr>';
     });
     h += '</tbody></table></div>';
     var t = d.total;
@@ -511,8 +566,10 @@
     }
     if (im.sendErr) {
       var se = im.sendErr;
-      h += '<div class="band ng" role="alert"><b>' + esc('途中で止めました：' + se.msg) + '</b><p>' + esc('送り終えたのは ' + se.total + ' 件のうち ' + se.done + ' 件まで（新しく入った ' + se.got['new'] + ' 件）。残り ' + (se.total - se.done) + ' 件は送っていません。') + '</p>もう一度同じファイルを選ぶと、入っていない分から続けます（入った分は二重に入りません）。</div>';
-      return h + '<button type="button" class="btn" data-act="fz-imp-cancel">閉じる</button></div>';
+      h += '<div class="band ng" role="alert"><b>' + esc('途中で止めました：' + noDot(se.msg) + '。') + '</b>';
+      if (se.unsure) h += '<p>' + esc('送ったと確かめられたのは ' + se.total + ' 件のうち ' + se.done + ' 件（新しく入った ' + se.got['new'] + ' 件）。') + '</p><p>送ったか確かめられなかった分があります。同じファイルを選ぶと確かめ直します（入った分は二重に入りません）。</p>';
+      else h += '<p>' + esc('送り終えたのは ' + se.total + ' 件のうち ' + se.done + ' 件（新しく入った ' + se.got['new'] + ' 件）。残り ' + (se.total - se.done) + ' 件は送っていません。') + '</p>' + atHtml(ctx, se.at) + '<p>同じファイルを選ぶと確かめ直します（入った分は二重に入りません）。</p>';
+      return h + '</div><button type="button" class="btn" data-act="fz-imp-cancel">閉じる</button></div>';
     }
     if (im.sending) return h + '<p class="help" role="status">' + esc('送っています… ' + im.sending.done + ' / ' + im.sending.total + ' 件') + '</p></div>';
     var can = t['new'] > 0;
@@ -529,6 +586,7 @@
     else if (act === 'fz-reperson') { if (S.person) person(ctx, S.person.emp_id); }
     else if (act === 'fz-back') { S.vgen++; S.person = null; ctx.paint(); }
     else if (act === 'fz-imp-go') send(ctx, b);
+    else if (act === 'fz-cut-ok') { cutMid = false; ctx.paint(); }
     else if (act === 'fz-imp-cancel') { if (!(S.imp && S.imp.sending)) { S.imp = null; ctx.paint(); } }
     else return false;
     return true;
@@ -558,7 +616,7 @@
   function busy() { return !!(S.imp && S.imp.sending); }
 
   var api = { VERSION: VERSION, html: html, onClick: onClick, onChange: onChange, onInput: onInput, reset: reset, reload: reload, busy: busy, NODB: NODB,
-    _test: { state: function () { return S; }, normMonths: normMonths, normRows: normRows, normSlip: normSlip, normPerson: normPerson, totalsOf: totalsOf, filterRows: filterRows, hitQ: hitQ,
+    _test: { state: function () { return S; }, cutMid: function () { return cutMid; }, atPos: atPos, newRows: newRows, byNum: byNum, ABS_MAX: ABS_MAX, normMonths: normMonths, normRows: normRows, normSlip: normSlip, normPerson: normPerson, totalsOf: totalsOf, filterRows: filterRows, hitQ: hitQ,
       yearsOf: yearsOf, roundsOfYear: roundsOfYear, roundTitle: roundTitle, parseFile: parseFile, sizeOk: sizeOk, rowErr: rowErr, dataErr: dataErr, chunks: chunks, groupRounds: groupRounds,
       stOf: stOf, tally: tally, noDb: noDb, pgText: pgText, utf8Len: utf8Len, CHUNK: CHUNK, MAX_FILE: MAX_FILE, MAX_ROWS: MAX_ROWS } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

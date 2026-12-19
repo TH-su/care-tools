@@ -922,6 +922,7 @@
       tb[i].setAttribute('aria-selected', t === tab ? 'true' : 'false');
       tb[i].tabIndex = t === tab ? 0 : -1;
     }
+    $('p-app').classList.toggle('fz-on', tab === 'freee');   /* 過去の明細のタブでは月分の並び・帯を隠す（payroll.html の CSS・月分と関係ないため） */
     $('p-period').textContent = bs ? periodText() : '';
     if (masked) { paintMasked(); return; }
     var h;
@@ -1120,7 +1121,8 @@
   function FZ() { var u = window.PayrollFreeeArchive; return u && typeof u.html === 'function' ? u : null; }
   function fzReset() { try { if (FZ()) FZ().reset(); } catch (e) { note('過去の明細を捨てる', e); } }
   function fzCtx() {
-    return { rpc: rpc, esc: esc, yen: yen, paint: paint, toast: toast, note: note, fail: fail, isAcctAdmin: isAcctAdmin, fileSlot: fileSlot,
+    /* 部品の描き直しは、過去の明細のタブを開いている時だけ（送っている途中にほかのタブへ移っても、そのタブの欄を描き直して消さない） */
+    return { rpc: rpc, esc: esc, yen: yen, paint: function () { if (tab === 'freee') paint(); }, toast: toast, note: note, fail: fail, isAcctAdmin: isAcctAdmin, fileSlot: fileSlot,
       live: function () { return view === 'app' && !masked && tab === 'freee'; } };
   }
   function yeCtx() {
@@ -3340,6 +3342,7 @@
     window.addEventListener('focus', idleCheck);
     setInterval(idleCheck, 15000);
     window.addEventListener('beforeunload', function (e) { if (!leaving && (isDirty() || bonusDirty())) { e.preventDefault(); e.returnValue = ''; } });
+    window.addEventListener('beforeunload', function (e) { if (!leaving && FZ() && FZ().busy()) { e.preventDefault(); e.returnValue = ''; } });   /* 過去の明細を送っている途中（2026-12-19） */
     /* 別のタブでログアウトした・別のアカウントでログインした時は、確かめの答えを待たずにすぐ鍵の画面（暗証番号の無い DB では金額を隠す）にする。
        門番（su-app-gate.js）は開けるアカウントに戻ると覆いを外すため、前の人の金額が番号なしで見えた（反証レビュー）。
        同じ人のログインの印の更新（期限の延長）では何もしない。ほかの人に替わった時は読み込み直す */
