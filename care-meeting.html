@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="su-csp-connect" content="local-minutes">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-d6UvzgX0pDeMgYoRUBs0Iv05BzJYDUPrVvjgeD0kBTI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:47821; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-rUVX+HzDVEVKWtTG3ocW34pRmEHrgIb4M5jd4mDNoh8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:47821; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -15,7 +15,7 @@
 <link rel="preload" as="script" href="su-app-gate.js?v=2026-12-18">
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-18">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
-<link rel="preload" as="script" href="care-meeting-calc.js?v=2026-12-16">
+<link rel="preload" as="script" href="care-meeting-calc.js?v=2026-12-20">
 <link rel="preload" as="script" href="meeting-plan-calc.js?v=2026-12-08">
 <link rel="preload" as="script" href="weight-watch-calc.js?v=2026-12-18">
 <link rel="preload" as="script" href="su-resident-hop.js?v=2026-12-13">
@@ -43,7 +43,7 @@
 <script src="su-app-gate.js?v=2026-12-18"></script>
 <script src="su-facility.js?v=2026-12-18"></script>
 <script src="su-print.js?v=2026-11-13"></script>
-<script src="care-meeting-calc.js?v=2026-12-16"></script>
+<script src="care-meeting-calc.js?v=2026-12-20"></script>
 <script src="meeting-plan-calc.js?v=2026-12-08"></script>   <!-- 結論からサービスの変更を取り出す決まり（週間計画へ次の計画の候補として渡す・AI は呼ばない・2026-12-08） -->
 <!-- 体重管理の見張りから届く議題の候補を確かめ直して文を組む部品（2026-12-18 本人指示） -->
 <script src="weight-watch-calc.js?v=2026-12-18"></script>
@@ -427,6 +427,35 @@ h3{font-size:1.0625rem; margin:14px 0 6px}
   body.su-print-invite #cm-print{display:none !important}
   body.su-print-invite #cm-inv-print{display:block}
 }
+/* 出席できない方への照会（2026-12-20 本人指示・画面の区画は招集の文の窓の中・紙は #cm-inq-print だけ・相手ごとに1枚・回答の欄は紙の下まで） */
+#cm-inq-print{display:none}
+.iq-box-w{border:1px solid var(--g3); border-radius:10px; padding:4px 12px 10px; margin:10px 0}
+.iq-box-w h4:focus{outline:none}
+.iq-who li{display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px}
+.iq-who label{flex:1 1 240px}
+.iq-who select{min-height:44px; padding:6px 10px; border:1px solid var(--g5); border-radius:8px; background:#fff; font-size:16px}
+.iq-pv{margin:8px 0 14px}
+.iq-pv .inv-pv{margin-bottom:0}
+.iq-ans{border:1px solid var(--g3); border-top:0; border-radius:0 0 8px 8px; padding:6px 12px; background:#fff}
+.iq-at{font-weight:700; margin:0 0 4px}
+.iq-ab p{margin:0; padding:4px 0; border-top:1px solid var(--g3)}
+.iq-rec{margin-top:10px}
+.iq-pick{flex-wrap:wrap}
+.iqe{margin:8px 0 4px; padding:4px 12px 8px; border:1px solid var(--g3); border-radius:10px}
+.iqe-l{list-style:none; margin:0 0 6px; padding:0}
+.iqe-l li{display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; padding:6px 0; border-bottom:1px solid var(--g3)}
+.iqe-l li span{flex:1 1 260px; min-width:0; overflow-wrap:anywhere}
+.iq{display:flex; flex-direction:column; min-height:262mm; break-after:page; page-break-after:always}
+.iq:last-child{break-after:auto; page-break-after:auto}
+.iq-a{flex:1 0 auto; display:flex; flex-direction:column; margin-top:.6em}
+.iq .iq-at{margin:0 0 .3em}
+.iq-a .iq-ab{flex:1 0 60mm; display:flex; flex-direction:column; border:1.5px solid #000; min-height:60mm}
+.iq-a .iq-ab p{border-top:0; border-bottom:1px solid #000; padding:.3em .6em}
+.iq-a .iq-sp{flex:1 0 auto}
+@media print{
+  body.su-print-inquiry #cm-print,body.su-print-inquiry #cm-inv-print,body.su-print-inquiry #cm-ot-print{display:none !important}
+  body.su-print-inquiry #cm-inq-print{display:block}
+}
 
 @media print{
   html,body{background:#fff !important}
@@ -487,6 +516,7 @@ body:has(#cm-gate:not([hidden])) .sui-band{display:none}
 <div id="cm-print"></div>
 <div id="cm-inv-print"></div>
 <div id="cm-ot-print"></div>
+<div id="cm-inq-print"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <dialog class="dlg" id="cm-dlg" aria-labelledby="cm-dlg-h"></dialog>
 
@@ -764,6 +794,7 @@ function diffRec_(base,rec){
 function isDirty_(e){
   if(!e||e.view) return false;
   if(String(e.paste||'').trim()!=='') return true;
+  if(inqInDirty_(e)) return true;   // 打ちかけの照会の回答（2026-12-20）
   if(e.mode==='new') return !!e.touched;
   return Object.keys(diffRec_(e.base,e.rec)).length>0;
 }
@@ -870,6 +901,7 @@ function pickerHtml_(rs,sum,state,err){
   var h='<h2 id="cm-pick-h">入居者を選ぶ</h2>';
   if(!list.length) return h+'<p class="hint">共有の名簿がまだありません。<a href="resident-master.html">入居者マスタ</a>を一度開いてから、この画面を開き直してください。</p>'+impHtml_()+impcHtml_();
   h+=lateHtml_();
+  h+=inqLateHtml_();   // 回答の期限を過ぎた照会（2026-12-20）
   h+=reflHtml_();   // サービスの変更の反映（2026-12-15）
   h+='<p class="hint">在籍している方の一覧です（最終開催日は確定した記録の日付）。</p>';
   if(state==='ok'&&certsState==='error') h+='<p class="hint" role="status">入居者マスタの認定期間を読めなかったため、次回の候補日は前回から6か月の分だけで出しています。</p>';
@@ -2180,7 +2212,7 @@ function editorHtml_(e,c){
   var r=e.rec, h='<h2 id="cm-ed-h" class="ed-h">'+esc(edTitle_(e))+'</h2>';
   h+=conflictHtml_(e);
   h+='<div id="cm-steps-w">'+stepsHtml_(e)+'</div>';
-  if(e.view) return h+viewHtml_(r)+actionsHtml_(e);
+  if(e.view) return h+viewHtml_(r)+inqEdHtml_(e)+actionsHtml_(e);
   h+='<fieldset class="ed-fs" id="cm-fs"'+(e.busy?' disabled':'')+'><legend class="sr">記録の欄</legend>';
   h+='<details class="paste" id="cm-paste-box"'+((e.mode==='new'&&!e.parse)||e.fileMsg?' open':'')+'><summary>議事録を貼り付けて、各欄へ振り分ける</summary>'+
     '<label class="fl" for="cm-paste">NotebookLM の議事録（「◆欄名：」の印つき）</label><textarea id="cm-paste" rows="6">\n'+esc(e.paste)+'</textarea>'+
@@ -2198,6 +2230,7 @@ function editorHtml_(e,c){
     inputHtml_('place','開催場所','text',r.place)+inputHtml_('timeText','開催時間','text',r.timeText,'例 14:00〜15:00')+inputHtml_('count','開催回数','num',r.count,'例 3');
   h+='</div>';
   h+=attHtml_(r.attendees,attCands_(e));
+  h+=inqEdHtml_(e);   // 照会の回答（2026-12-20）
   h+=textareaHtml_('items','検討した項目',r.items,false)+textareaHtml_('content','検討内容',r.content,true)+textareaHtml_('conclusion','結論',r.conclusion,false)+
     textareaHtml_('issues','残された課題',r.issues,false)+inputHtml_('nextText','次回の開催時期','text',r.nextText);
   h+='</fieldset>';
@@ -2232,9 +2265,13 @@ function printHtml_(c,rec,status){
   h+='</table>';
   /* 保存できる人数（20名）を超えた下書きを刷る時だけ、表に入らない分を下に続ける（紙から黙って落とさない） */
   if(att.length>AM) h+='<p class="pv-more">（出席者の続き）'+esc(att.slice(AM).map(function(a){return (a.role?a.role+'／':'')+a.name}).join('、'))+'</p>';
+  /* 照会の回答の行（【照会】）がある記録だけ、様式の「会議に出席できない場合の照会」の欄に分けて刷る（無い記録の紙は今のまま・2026-12-20） */
+  var iqs=CareMeetingCalc.inqSplit(rec.items);
+  if(iqs.list.length) h+='<table class="pv-t pv-inq"><colgroup><col style="width:12%"><col style="width:88%"></colgroup><tr><th>会議に出席できない場合の照会</th><td class="pv-pre">'+
+    esc(iqs.list.map(function(x){ return x.date?fmtDate_(x.date)+'　'+x.who+'　'+x.gist:x.gist; }).join('\n'))+'</td></tr></table>';
   h+='<table class="pv-t pv-body"><colgroup><col style="width:12%"><col style="width:88%"></colgroup>';
   [['items','検討した項目'],['content','検討内容'],['conclusion','結論'],['issues','残された課題']].forEach(function(f){
-    h+='<tr><th>'+esc(f[1])+'</th><td class="pv-pre">'+esc(rec[f[0]])+'</td></tr>';
+    h+='<tr><th>'+esc(f[1])+'</th><td class="pv-pre">'+esc(f[0]==='items'&&iqs.list.length?iqs.rest:rec[f[0]])+'</td></tr>';
   });
   h+='</table><table class="pv-t"><colgroup><col style="width:12%"><col style="width:88%"></colgroup><tr><th>次回の開催時期</th><td class="pv-pre">'+esc(rec.nextText)+'</td></tr></table></div>';
   return h;
@@ -2251,7 +2288,8 @@ function showFieldOnly_(){
   impcSt=null; impcOk=false; impcGen++;   // ほかの形の表から読んだ表・当て方・一覧も捨てる
   lateSt={st:'idle'}; lateGen++;          // 期限を過ぎた会議の材料・記録も捨てる
   reflSt={st:'idle'}; reflGen++;          // サービスの変更の反映の材料・記録・単位も捨てる
-  ['cm-who','cm-alerts','cm-next','cm-inv-print','cm-list','cm-detail','cm-prev','cm-pick'].forEach(function(id){ var el=$(id); if(el) el.innerHTML=''; });
+  inqSt={st:'idle'}; inqGen++; inqNames={}; inqPrinting=false;   // 出した照会の台帳・相手の名前の覚えも捨てる（照会の区画は inv、書きかけの回答は ed と一緒に捨てる・2026-12-20）
+  ['cm-who','cm-alerts','cm-next','cm-inv-print','cm-inq-print','cm-list','cm-detail','cm-prev','cm-pick'].forEach(function(id){ var el=$(id); if(el) el.innerHTML=''; });
   var nx=$('cm-next'); if(nx) nx.hidden=true;
   var g=$('cm-gate'); if(g) g.innerHTML='<p>担当者会議の記録は事務所PCだけで使えます</p>';
   showOnly_('cm-gate'); setSync('');
@@ -2387,6 +2425,7 @@ function nextHtml_(){
     h+='</ul>';
   }
   h+='<div id="cm-carry">'+carryHtml_()+'</div>';
+  h+='<div id="cm-inq">'+inqListHtml_()+'</div>';   // 出した照会（2026-12-20）
   h+='<div id="cm-ww">'+wwHtml_()+'</div>';
   var cs=candsNow_(), hosp=cur&&(typeof cur.hospitalized==='boolean'?cur.hospitalized:CareMeetingCalc.hospitalState(cur.stateLog).inHospital);
   if(hosp) h+='<div class="nx-dp"><label class="fl" for="cm-dplan" style="margin:0">退院の予定日</label><input type="date" id="cm-dplan" value="'+esc(dplan)+'">'+
@@ -2407,7 +2446,7 @@ function nextHtml_(){
 function paintNext_(){
   var el=$('cm-next'); if(!el) return;
   if(!cur||listState==='loading'||isField()){ el.hidden=true; el.innerHTML=''; return; }
-  carryAsk_();
+  carryAsk_(); inqAsk_();
   try{ el.innerHTML=nextHtml_(); el.hidden=false; }
   catch(e){ cmNote_('次回の候補日の描画',e); el.hidden=true; el.innerHTML=''; }
 }
@@ -2539,6 +2578,558 @@ function carryClick_(a,b){
   if(a==='carry-cancel'){ if(reflSt&&!reflSt.cBusy){ reflSt.cEdit=null; reflSt.cMsg=''; paintCarry_(); } return true; }
   return false;
 }
+/* ═══════════ 出席できない方への照会（2026-12-20 本人指示・文と位置は仮置き） ═══════════
+   ・招集の文の窓の「出席できない方へ照会の文を作る」で、選んだ相手ごとに照会の文（care-meeting-calc.js の inquiryText）を組み、
+     ［照会の文を印刷］（SUPrint の inquiry・A4 縦・相手ごとに1枚）か［PDF にする］（同梱の jsPDF・端末の中で作ってダウンロードするだけ）で出す
+   ・出した照会は共通 DB の台帳（cm_inq_put・番号・会議の日・相手の印・相手の種類・出した日・回答の期限・回答の日だけ）に残す。
+     口が無い・読めない・切り替える前・現場の端末の時は台帳の欄・札・記録のボタンを出さない（文の印刷と PDF は使える）
+   ・届いた回答は記録の「照会の回答」で「検討した項目」に【照会】の行として入れ、［下書きを保存］で残す。保存できた時だけ台帳に回答の日を残す
+   ・相手の名前・要点・照会の文は画面の中だけ（端末・URL・共通 DB の引数・console に入れない）。外部の AI へは送らない */
+var inqSt={st:'idle'}, inqGen=0, inqAskGen=-1, inqPrinting=false;   // inqSt: 台帳 {st, rows, person, pick, msg, err, busy}（メモリだけ）
+var inqNames={};      // 相手の印 → この画面で記録した相手の表示（メモリだけ・ほかの方へ移ると捨てる）
+var INQ_SVC=[['homeCare','訪問介護'],['homeBath','訪問入浴'],['shortStay','短期入所'],['homeNurse','訪問看護'],['dayCare','通所介護'],['dayRehab','通所リハ'],['homeRehab','訪問リハ'],['smallMulti','小規模多機能'],['groupHome','グループホーム'],['tokuyo','特養'],['roken','老健'],['svcOther','その他'],['welfareRent','福祉用具貸与']];   // resident-master-core.js の BF_SERVICES と同じ並び
+var INQ_PUT_MSG={badid:'利用者Noの形が違います',baddate:'会議の日の形が違います',badkey:'相手の形が違います',badkind:'相手の種類の形が違います',badstate:'記録の形が違います',badsent:'出した日の形が違うか、先の日付です',baddue:'回答の期限の形が違うか、出した日より前です',badans:'回答の日の形が違うか、先の日付です',nosent:'この照会は台帳にありません'};
+var INQ_JSPDF='jspdf-2.5.1.umd.js', inqJsPdfP=null;
+var INQ_FONT='"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","YuGothic","Meiryo",sans-serif';
+/* 入居者マスタの記録から、照会の相手の候補（名前だけ）。電話・FAX は持たない。主治医は医療機関と医師名を行の順に組にする */
+function inqCandsOf_(rec){
+  var out=[], lines=function(v){ return String(v==null?'':v).split(/\r?\n/).map(function(x){ return x.trim(); }).filter(Boolean); };
+  var hs=lines(rec&&rec.hospital), ds=lines(rec&&rec.doctor), n=Math.max(hs.length,ds.length);
+  for(var i=0;i<n&&i<5;i++) out.push({role:hs[i]||(hs.length===1?hs[0]:''),name:ds[i]||'',kind:'doctor',type:'主治医'});
+  var sv=rec&&rec.services&&typeof rec.services==='object'?rec.services:{};
+  INQ_SVC.forEach(function(p){ var s=sv[p[0]]; var nm=s&&s.on&&String(s.name||'').trim(); if(nm) out.push({role:nm.slice(0,80),name:'',kind:'office',type:p[1]}); });
+  var we=String(rec&&rec.welfareEquip||'').trim().split(/\r?\n/)[0]; if(we) out.push({role:we.slice(0,80),name:'',kind:'office',type:'福祉用具'});
+  return out.slice(0,30);
+}
+function inqWhoText_(w){ return (w.role?w.role:'')+(w.role&&w.name?'　':'')+(w.name||''); }
+function inqParse_(text){
+  var a=[];
+  String(text||'').split(/\r?\n/).forEach(function(l){
+    l=l.trim(); if(!l) return;
+    var m=/^(.+?)[\s　／\/]+(.+)$/.exec(l);
+    a.push(m?{role:m[1].trim(),name:m[2].trim()}:{role:'',name:l});   // 1語だけの行は氏名として読む（招集の文の invPeople_ と同じ・2026-12-20 反証レビュー）
+  });
+  return a;
+}
+/* 3-2 の相手の一覧（ご家族を除いた招集の文の候補・手で足した方・主治医・サービスの事業所・福祉用具）。同じ所属|氏名は重ねない */
+function inqCands_(){
+  var out=[], seen={}, C=CareMeetingCalc;
+  var push=function(w,type,kind){
+    var role=String(w.role||'').trim(), name=String(w.name||'').trim(), k=C.inqKey(role,name); if(!k||seen[k]) return;
+    seen[k]=1; out.push({role:role,name:name,key:k,type:type||'',kind:kind||C.inqKindGuess(role,name)});
+  };
+  var who=inv?inv.who:invWho_();
+  who.forEach(function(w){ if(/^(ご家族|ご?本人$)/.test(String(w.role||'').trim())) return; push(w,''); });   // ご家族とご本人は照会の相手にしない
+  if(inv) inqParse_(inv.extra).forEach(function(w){ push(w,''); });
+  ((cur&&cur.inqCands)||[]).forEach(function(w){ push(w,w.type,w.kind); });
+  return out.slice(0,40);
+}
+/* 選んだ相手（✔︎の候補と「ほかの相手」）。種類は選んだ値か見当 */
+function inqTargets_(){
+  if(!inv||!inv.inq) return [];
+  var q=inv.inq, out=[], seen={}, C=CareMeetingCalc;
+  var add=function(w){
+    var k=C.inqKey(w.role,w.name); if(!k||seen[k]) return; seen[k]=1;
+    var kind=C.inqKindLabel(q.kinds[k])?q.kinds[k]:(w.kind||C.inqKindGuess(w.role,w.name));
+    out.push({role:w.role,name:w.name,key:k,kind:kind});
+  };
+  inqCands_().forEach(function(w){ if(q.sel[w.key]) add(w); });
+  inqParse_(q.extra).forEach(add);
+  return out;
+}
+/* 照会の文の「出す日」: 区画の「出した日」（初めは今日・今日以前）。見本・紙・PDF・台帳で同じ日を使う（過去に出した照会を後から記録できる・2026-12-20 反証レビュー） */
+function inqSentOk_(q){ var v=String(q&&q.sent||''); return /^\d{4}-\d{2}-\d{2}$/.test(v)&&v<=CareMeetingCalc.todayJST(); }
+function inqDocs_(){
+  var q=inv&&inv.inq; if(!q||!cur) return [];
+  var C=CareMeetingCalc, today=inqSentOk_(q)?q.sent:C.todayJST();
+  return inqTargets_().map(function(t){
+    return {t:t,r:C.inquiryText({facility:facName_(),sender:inv.sender,resident:cur.name,to:{role:t.role,name:t.name,kind:t.kind},date:inv.date,timeText:inv.timeText,
+      place:inv.place,purpose:q.purpose,agenda:inv.agenda,ask:q.ask,due:q.due,issued:today})};
+  });
+}
+function inqOpen_(){
+  if(!inv) return;
+  if(!inv.inq){
+    var C=CareMeetingCalc;
+    inv.inq={open:true,sel:{},kinds:{},extra:'',due:C.inqDueDefault(inv.date,C.todayJST()),purpose:C.inqPurpose(inv.reason,inv.interval===true),ask:'',sent:C.todayJST(),busy:false,msg:'',err:false};
+  } else inv.inq.open=true;
+  paintNext_();
+  try{ var h=$('cm-inq-h3'); if(h) h.focus(); }catch(e){}
+}
+function inqBoxHtml_(){
+  var q=inv.inq;
+  if(!q||!q.open) return '<p><button type="button" class="btn" data-act="inq-open" aria-expanded="false">出席できない方へ照会の文を作る</button></p>';
+  var C=CareMeetingCalc, cs=inqCands_();
+  var h='<div class="iq-box-w" role="group" aria-labelledby="cm-inq-h3"><h4 class="fl" id="cm-inq-h3" tabindex="-1">出席できない方へ照会の文を作る</h4>'+
+    '<p class="fhint">ご出席が難しい事業所・主治医へ、書面でご意見を伺う文です。文はこの画面の中だけで作り、残しません。</p>'+
+    '<h5 class="fl" id="cm-inq-who-h">照会する相手</h5><ul class="inv-who iq-who" aria-labelledby="cm-inq-who-h">';
+  if(!cs.length) h+='<li class="fhint">入居者マスタ・前回までの記録に候補がありません。下の欄に書いてください。</li>';
+  cs.forEach(function(w,i){
+    var kd=C.inqKindLabel(q.kinds[w.key])?q.kinds[w.key]:w.kind, lb=(w.type?w.type+'：':'')+inqWhoText_(w);
+    h+='<li><label><input type="checkbox" data-inq-sel="'+esc(w.key)+'"'+(q.sel[w.key]?' checked':'')+'>'+esc(lb)+'</label>'+
+      '<select data-inq-kind="'+esc(w.key)+'" aria-label="'+esc(inqWhoText_(w)+'の種類')+'">'+C.INQ_KINDS.map(function(k){ return '<option value="'+k.code+'"'+(kd===k.code?' selected':'')+'>'+esc(k.label)+'</option>'; }).join('')+'</select></li>';
+  });
+  h+='</ul><div class="fi"><label for="cm-inq-extra">ほかの相手（1行に1人・「所属　氏名」）</label><textarea id="cm-inq-extra" rows="2">'+esc(q.extra)+'</textarea></div>'+
+    '<div class="fgrid">'+invFi_('cm-inq-due','回答の期限',q.due,10,'date')+
+      '<div class="fi"><label for="cm-inq-sent">出した日（照会の文の日付）</label><input id="cm-inq-sent" type="date" max="'+C.todayJST()+'" value="'+esc(q.sent)+'" autocomplete="off"></div></div>'+
+    invFi_('cm-inq-purpose','会議の目的',q.purpose,200)+
+    '<div class="fi"><label for="cm-inq-ask">特に伺いたいこと（任意）</label><textarea id="cm-inq-ask" rows="2" maxlength="500">'+esc(q.ask)+'</textarea></div>'+
+    '<p class="fhint">検討する項目は、上の「議題の案」をそのまま使います。</p>'+
+    '<div id="cm-inq-pv" aria-live="polite">'+inqPvHtml_()+'</div>'+
+    '<p><button type="button" class="btn" data-act="inq-close">照会の文を閉じる</button></p></div>';
+  return h;
+}
+/* 見本・ボタン・台帳への記録（入力のたびにここだけを描き直す） */
+function inqPvHtml_(){
+  var q=inv&&inv.inq; if(!q) return '';
+  var docs=inqDocs_(), ok=docs.filter(function(d){ return d.r.ok; }), h='';
+  if(q.msg) h+='<p class="msg'+(q.err?' ng':' ok')+'" role="'+(q.err?'alert':'status')+'">'+(q.err?'⚠ ':'')+esc(q.msg)+'</p>';
+  if(!docs.length) h+='<p class="msg ng" role="status">⚠ 照会する相手に✔︎を付けるか、ほかの相手を書いてください</p>';
+  var sentOk=inqSentOk_(q), dOk=/^\d{4}-\d{2}-\d{2}$/;
+  if(!sentOk) h+='<p class="msg ng" role="status">⚠ '+(String(q.sent||'')?'出した日に先の日付は入れられません':'出した日を入れてください')+'</p>';
+  if(dOk.test(String(q.due||''))&&dOk.test(String(inv.date||''))&&q.due>inv.date) h+='<p class="msg ng" role="status">⚠ 回答の期限が、会議の日より後です</p>';   // 止めずに知らせる
+  docs.forEach(function(d){
+    if(!d.r.ok){ h+='<p class="msg ng" role="status">⚠ '+esc(inqWhoText_(d.t)+'：'+(d.r.why||'照会の文を作れません'))+'</p>'; return; }
+    h+='<div class="iq-pv"><pre class="inv-pv" aria-label="'+esc(inqWhoText_(d.t)+'への照会の文の見本')+'">'+esc(d.r.lines.join('\n'))+'</pre>'+
+      '<div class="iq-ans"><p class="iq-at">'+esc(d.r.answer.title)+'</p><div class="iq-ab">'+d.r.answer.rows.map(function(x){ return '<p>'+esc(x)+'</p>'; }).join('')+'</div></div></div>';
+  });
+  var dis=q.busy||!ok.length||ok.length!==docs.length||!sentOk;
+  h+='<div class="inv-btns"><button type="button" class="btn pri" data-act="inq-print"'+(dis?' disabled':'')+'>照会の文を印刷</button>'+
+    '<button type="button" class="btn" data-act="inq-pdf"'+(dis?' disabled':'')+'>PDF にする</button></div>';
+  if(inqSt.st==='ok'){
+    h+='<div class="late-f iq-rec" role="group" aria-label="出した照会の記録"><span class="late-btns"><button type="button" class="btn" data-act="inq-put"'+(dis?' disabled':'')+'>出した照会として記録する</button></span>'+
+      '<span class="fhint">記録するのは、相手の種類・出した日（上の欄）・回答の期限だけです（相手の名前と文は残しません）。</span></div>';
+  } else if(inqSt.st==='loading') h+='<p class="hint" role="status">出した照会の台帳を読んでいます…</p>';
+  else h+='<p class="hint">出した照会の台帳は、この端末では使えません（照会の文の印刷と PDF は使えます）</p>';
+  return h;
+}
+function paintInqPv_(){ var el=$('cm-inq-pv'); if(el&&inv&&inv.inq&&inv.inq.open) el.innerHTML=inqPvHtml_(); }
+/* 印刷（相手ごとに1枚・回答の欄は紙の下まで） */
+function inqPrintHtml_(docs){
+  return docs.map(function(r){
+    return '<div class="iv iq">'+r.lines.map(function(l,i){
+      var c=i===r.issuedAt?'iv-r':i===r.titleAt?'iv-t':(l==='記'||l==='以上')?(l==='以上'?'iv-r':'iv-k'):'';
+      return '<p'+(c?' class="'+c+'"':'')+'>'+esc(l)+'</p>';
+    }).join('')+'<div class="iq-a"><p class="iq-at">'+esc(r.answer.title)+'</p><div class="iq-ab">'+r.answer.rows.map(function(x){ return '<p>'+esc(x)+'</p>'; }).join('')+'<div class="iq-sp"></div></div></div></div>';
+  }).join('');
+}
+function inqOkDocs_(){ var d=inqDocs_(); return d.length&&d.every(function(x){ return x.r.ok; })?d.map(function(x){ return x.r; }):null; }
+function defineInqPrint_(){
+  if(!window.SUPrint) return;
+  SUPrint.define('inquiry',{label:'担当者会議の照会の文',paper:'A4 portrait',margin:15,root:'#cm-inq-print',
+    /* ボタンから刷る時だけ準備する（Cmd/Ctrl+P は今までどおり要点の紙）。文の中に施設名と日付があるので見出しの印は付けない */
+    when:function(){ return inqPrinting&&!!inv&&!!inv.inq&&!!cur; },
+    pagesOf:function(){ var d=inqOkDocs_(); return d?d.length:1; },
+    before:function(){ var p=$('cm-inq-print'), d=inqOkDocs_(); if(p) p.innerHTML=d?inqPrintHtml_(d):''; },
+    after:function(){ inqPrinting=false; var p=$('cm-inq-print'); if(p) p.innerHTML=''; }});
+}
+function inqPrint_(){
+  var d=inqOkDocs_(); if(!d){ toast('照会の文を作れません（⚠ の所を直してください）'); return Promise.resolve(false); }
+  if(!window.SUPrint){ toast('印刷の部品（su-print.js）を読み込めていません。ページを読み込み直してください'); return Promise.resolve(false); }
+  var go=function(){ if(!inv||!inv.inq||!cur) return; inqPrinting=true; try{ SUPrint.print('inquiry'); }catch(e){ inqPrinting=false; cmNote_('照会の文の印刷',e); } };
+  if(!SUPrint.facGate){ go(); return Promise.resolve(true); }
+  return SUPrint.facGate(function(){ go(); }, function(msg){ toast(msg); });
+}
+/* PDF（端末の中で作ってダウンロードするだけ・どこにも送らない・blob の URL はすぐ戻す・描いた紙を残さない） */
+function inqLoadJsPdf_(){
+  if(window.jspdf&&window.jspdf.jsPDF) return Promise.resolve();
+  if(inqJsPdfP) return inqJsPdfP;
+  inqJsPdfP=new Promise(function(ok,ng){
+    var s=document.createElement('script'); s.src=INQ_JSPDF;
+    var fail=function(){ inqJsPdfP=null; try{ s.remove(); }catch(e){ cmNote_('PDF の部品',e); } ng(new Error('jspdf')); };
+    s.onload=function(){ if(window.jspdf&&window.jspdf.jsPDF) ok(); else fail(); };
+    s.onerror=fail;
+    document.head.appendChild(s);
+  });
+  return inqJsPdfP;
+}
+function inqPdfBlob_(docs){
+  var cv=document.createElement('canvas'), cx, lay, pdf;
+  try{
+    cx=cv.getContext('2d');
+    var font=function(s,b){ return (b?'bold ':'')+s+'px '+INQ_FONT; };
+    lay=CareMeetingCalc.inquiryLayout(docs,function(t,s,b){ cx.font=font(s,b); return cx.measureText(String(t)).width; });
+    cv.width=lay.w; cv.height=lay.h;
+    pdf=new window.jspdf.jsPDF({unit:'mm',format:'a4',orientation:'portrait',compress:true});
+    lay.pages.forEach(function(ops,k){
+      cx.setTransform(1,0,0,1,0,0); cx.fillStyle='#ffffff'; cx.fillRect(0,0,lay.w,lay.h);
+      ops.forEach(function(o){
+        if(o.t==='line'){ cx.strokeStyle='#1a1a1a'; cx.lineWidth=o.w; cx.beginPath(); cx.moveTo(o.x1,o.y1); cx.lineTo(o.x2,o.y2); cx.stroke(); }
+        else if(o.t==='rect'){ cx.fillStyle='#efeae4'; cx.fillRect(o.x,o.y,o.w,o.h); }
+        else if(o.t==='text'){ cx.fillStyle='#1a1a1a'; cx.font=font(o.s,o.b); cx.textAlign=o.al==='r'?'right':o.al==='c'?'center':'left'; cx.textBaseline='alphabetic'; cx.fillText(o.text,o.x,o.y); }
+      });
+      if(k>0) pdf.addPage('a4','portrait');
+      pdf.addImage(cv.toDataURL('image/png'),'PNG',0,0,210,297,undefined,'FAST');
+    });
+    return pdf.output('blob');
+  } finally { cv.width=1; cv.height=1; }
+}
+function inqPdf_(){
+  var q=inv&&inv.inq, d=inqOkDocs_(); if(!q||q.busy) return Promise.resolve(false);
+  if(!d){ toast('照会の文を作れません（⚠ の所を直してください）'); return Promise.resolve(false); }
+  var c0=cur, i0=inv, fname=CareMeetingCalc.inqFileName(inv.date);
+  var make=function(){
+    q.busy=true; q.msg='PDF を作っています…'; q.err=false; paintInqPv_();
+    return inqLoadJsPdf_().then(function(){
+      if(cur!==c0||inv!==i0||isField()) return false;
+      var dd=inqOkDocs_(); if(!dd) throw new Error('nodoc');
+      var b=inqPdfBlob_(dd), u=URL.createObjectURL(b), a=document.createElement('a');
+      a.href=u; a.download=fname; a.rel='noopener'; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(u); },4000);
+      q.msg='PDF を書き出しました（ダウンロードのフォルダ）'; q.err=false; return true;
+    })['catch'](function(e){
+      cmNote_('照会の文の PDF',e);
+      q.msg=e&&e.message==='jspdf'?'PDF を作る部品を読み込めませんでした。通信を確かめ、ページを読み込み直してからもう一度お試しください':'PDF を作れませんでした。ページを読み込み直してから、もう一度お試しください'; q.err=true; return false;
+    }).then(function(r){ q.busy=false; if(inv===i0) paintInqPv_(); return r; });
+  };
+  /* 文に施設名を載せるので、印刷と同じく施設情報を最大3秒待つ（su-print.js の facGate） */
+  if(window.SUPrint&&SUPrint.facGate) return new Promise(function(res){ SUPrint.facGate(function(){ res(make()); }, function(msg){ toast(msg); res(false); }); });
+  return make();
+}
+/* 台帳（cm_inq_list）。期限を過ぎた会議と同じ条件（入居者マスタを新しい保存先へ切り替えた後・事務所・管理者としてログインした事務所PC）だけ読む。
+   person: 方の画面から始めた読み込み（メニューの控えを書き直さない） */
+function inqLoad_(person){
+  var g=++inqGen, pp=!!person;
+  inqSt={st:'idle'};
+  if(isField()||!cmHasLogin_()||typeof Promise==='undefined') return Promise.resolve();
+  var R=window.SUResRead;
+  if(!R||typeof R.liveReady!=='function') return Promise.resolve();
+  inqSt={st:'loading',person:pp};
+  return Promise.resolve().then(function(){ return R.liveReady(); }).then(function(v){
+    if(g!==inqGen||isField()) return;
+    if(v!==true){ inqSt={st:'idle'}; inqPaint_(); return; }
+    return lateRpc_('cm_inq_list').then(function(d){
+      if(g!==inqGen||isField()) return;
+      if(d&&d.ok===false&&d.code==='shadow'){ inqSt={st:'idle'}; inqPaint_(); return; }
+      var rows=CareMeetingCalc.inqRows(d);
+      if(!rows) throw new Error(d&&d.code==='head'?'会議の記録の見出しが決まりと違います':'答えの形が違います');
+      inqSt={st:'ok',rows:rows,person:pp,pick:null,msg:'',err:false,busy:false};
+      if(!pp) saveMenuDue_();
+      inqPaint_();
+    });
+  })['catch'](function(e){
+    if(g!==inqGen||isField()) return;
+    /* 関数が無い時は台帳の欄・札・記録のボタンを出さない。一時的に読めない時は「出した照会」の欄に知らせと［もう一度読む］を出す
+       （cm_carry・反映の欄と同じ分け方・どちらもほかの機能は止めない・2026-12-20 反証レビュー） */
+    if(lateMissing_(e)) inqSt={st:'idle'};
+    else { cmNote_('出した照会の台帳の読み取り',e); inqSt={st:'error',msg:cmExMsg_(e),person:pp}; }
+    if(!pp) saveMenuDue_();
+    inqPaint_();
+  });
+}
+function inqPaint_(){ if(cmView==='pick') paintPicker_(); else if(cmView==='person'){ paintInq_(); paintInqPv_(); } }
+function inqAsk_(){
+  if(!cur||isField()||listState!=='ok'||inqAskGen===gen) return;
+  inqAskGen=gen;
+  if(inqSt.st==='ok'||inqSt.st==='loading') return;
+  inqLoad_(true);
+}
+/* メニューの控えに足す数（選ぶ画面で読んだ時だけ・読んでいる間は控えの前の数を引き継ぐ） */
+function inqMenu_(rs){
+  var s=inqSt;
+  if(s&&s.st==='ok'&&!s.person&&Array.isArray(rs)) return CareMeetingCalc.inqSummary(s.rows,rs,CareMeetingCalc.todayJST())||undefined;
+  if(!s||s.st!=='loading'||s.person) return undefined;
+  try{
+    var o=JSON.parse(localStorage.getItem(MENU_DUE_KEY)||'null');
+    if(o&&typeof o==='object'&&typeof o.inq==='number') return {n:o.inq};
+  }catch(e){ cmNote_('メニューの札の控えの読み取り',e); }
+  return undefined;
+}
+/* この画面で今分かる相手の名前（3-2 の候補・その方の記録の出席者・この画面で記録した相手） */
+function inqName_(key){
+  if(inqNames[key]) return inqNames[key];
+  var C=CareMeetingCalc, hit='';
+  inqCands_().some(function(w){ if(w.key===key){ hit=inqWhoText_(w); return true; } return false; });
+  if(hit) return hit;
+  C.attendeeCandidates(meetings,null,60).some(function(a){ if(C.inqKey(a.role,a.name)===key){ hit=inqWhoText_(a); return true; } return false; });
+  return hit;
+}
+function inqRk_(r){ return r.date+'|'+r.key; }
+/* 方の画面の「出した照会」の欄（#cm-inq・前回決めて反映されていない変更の欄の下） */
+function inqListHtml_(){
+  var s=inqSt; if(!cur||isField()||!s) return '';
+  if(s.st==='error') return '<p class="msg ng" role="alert">⚠ 出した照会の台帳を読めませんでした（'+esc(s.msg||'')+'）。<button type="button" class="btn sm" data-act="inq-reload">もう一度読む</button></p>';
+  if(s.st!=='ok') return '';
+  var C=CareMeetingCalc, today=C.todayJST(), list=C.inqOf(s.rows,cur.id,today);
+  if(!list.length&&!s.msg) return '';
+  var wait=list.filter(function(r){ return r.state==='sent'; }).length;
+  var h='<div class="cr iq-l" role="group" aria-labelledby="cm-inq-h"><h3 id="cm-inq-h">出した照会（'+list.length+' 件・回答待ち '+wait+' 件）</h3>';
+  if(s.msg) h+='<p class="msg'+(s.err?' ng':' ok')+'" role="'+(s.err?'alert':'status')+'">'+(s.err?'⚠ ':'')+esc(s.msg)+'</p>';
+  h+='<ul class="cr-l">';
+  list.forEach(function(r){
+    var rk=inqRk_(r), nm=inqName_(r.key), on=s.pick&&s.pick.rk===rk;
+    h+='<li class="cr-i"><div class="late-it"><span>会議の日 '+esc(fmtDate_(r.date))+'</span><span>'+esc(C.inqKindLabel(r.kind))+'</span>'+
+      '<span>'+esc(nm||'（相手の名前は、出した照会の文で確かめてください）')+'</span><span>出した日 '+esc(fmtDate_(r.sent))+'</span><span>期限 '+esc(fmtDate_(r.due))+'</span>'+
+      (r.over>0?'<span class="late-d">⚠ 期限を '+r.over+' 日過ぎています</span>':'')+
+      '<span class="late-rec">'+(r.state==='answered'?'回答あり '+esc(parseInt(r.ans.slice(5,7),10)+'/'+parseInt(r.ans.slice(8,10),10)):'回答待ち')+'</span>'+
+      (r.state==='sent'&&!on?'<button type="button" class="btn sm" data-act="inq-ans" data-rk="'+esc(rk)+'"'+(s.busy?' disabled':'')+'>回答を記録する</button>'+
+        '<button type="button" class="btn sm" data-act="inq-cancel" data-rk="'+esc(rk)+'"'+(s.busy?' disabled':'')+'>照会を取り消す</button>':'')+'</div>';
+    if(on) h+=inqPickHtml_(r);
+    h+='</li>';
+  });
+  return h+'</ul></div>';
+}
+/* ［回答を記録する］: 入れる先の記録を選ぶ */
+function inqPickHtml_(r){
+  var p=inqSt.pick, rk=inqRk_(r);
+  var ds=meetings.filter(function(m){ return m&&!m.deleted&&m.status==='draft'; }).sort(function(a,b){
+    var x=String(a.heldDate)===r.date?0:1, y=String(b.heldDate)===r.date?0:1;
+    return x!==y?x-y:(String(a.heldDate)<String(b.heldDate)?1:-1);
+  });
+  var sameDraft=ds.some(function(m){ return String(m.heldDate)===r.date; });
+  var sameFinal=meetings.some(function(m){ return m&&!m.deleted&&m.status!=='draft'&&String(m.heldDate)===r.date; });
+  var h='<div class="late-f iq-pick" role="group" aria-label="回答を入れる記録"><p class="fhint" style="flex:1 0 100%;margin:0">回答を入れる記録を選んでください。</p>';
+  if(sameFinal&&!sameDraft){
+    h+='<p class="msg ng" role="status" style="flex:1 0 100%">この日の記録は確定しています。「下書きに戻す」で戻してから、もう一度押してください</p>'+
+      '<label for="cm-inq-only">回答の日<input type="date" id="cm-inq-only" data-inq-only="1" max="'+CareMeetingCalc.todayJST()+'" value="'+esc(p.ans||'')+'"></label>'+
+      '<button type="button" class="btn" data-act="inq-only" data-rk="'+esc(rk)+'">回答の日だけ残す</button>';
+  }
+  ds.forEach(function(m){
+    h+='<button type="button" class="btn" data-act="inq-to" data-rk="'+esc(rk)+'" data-mid="'+esc(m.meetingId)+'">下書き '+esc(fmtDate_(m.heldDate)||'（開催日なし）')+'</button>';
+  });
+  h+='<button type="button" class="btn" data-act="inq-to" data-rk="'+esc(rk)+'" data-mid="">新しい記録を作る</button>'+
+    '<button type="button" class="btn" data-act="inq-pick-close">閉じる</button></div>';
+  return h;
+}
+function paintInq_(){
+  var el=$('cm-inq'); if(!el||!cur) return;
+  try{ el.innerHTML=inqListHtml_(); }catch(e){ cmNote_('出した照会の描画',e); el.innerHTML=''; }
+}
+function inqFind_(rk){ var s=inqSt; if(!s||s.st!=='ok'||!cur) return null; var out=null; CareMeetingCalc.inqOf(s.rows,cur.id,CareMeetingCalc.todayJST()).forEach(function(r){ if(inqRk_(r)===rk) out=r; }); return out; }
+/* 台帳へ1行ずつ送る（rows: [{date,key,kind,state,sent,due,ans}]）。断られたらそこで止め、送れた数を返す */
+function inqSendRows_(id,rows){
+  var done=0;
+  return rows.reduce(function(p,x){
+    return p.then(function(stop){
+      if(stop) return stop;
+      return lateRpc_('cm_inq_put',{p_id:String(id),p_date:x.date,p_key:x.key,p_kind:x.kind||'',p_state:x.state,p_sent:x.sent||'',p_due:x.due||'',p_ans:x.ans||''}).then(function(r){
+        if(!r||r.ok!==true) return {why:INQ_PUT_MSG[r&&r.code]||'残せませんでした'};
+        done++; return null;
+      });
+    });
+  },Promise.resolve(null)).then(function(stop){ return {done:done,stop:stop}; },function(e){ cmNote_('出した照会の記録',e); return {done:done,stop:{why:cmExMsg_(e)}}; });
+}
+/* ［出した照会として記録する］。送る前に台帳（読めていなければ読み直す）を見て、同じ会議の日・相手が回答ありの照会は送らない（回答待ちへ戻さない・2026-12-20 反証レビュー） */
+function inqPut_(){
+  var q=inv&&inv.inq; if(!q||q.busy||!cur) return Promise.resolve(false);
+  var C=CareMeetingCalc, today=C.todayJST(), ts=inqTargets_();
+  var fail=function(m){ q.msg=m; q.err=true; paintInqPv_(); return Promise.resolve(false); };
+  if(!ts.length) return fail('照会する相手を選んでください');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(String(inv.date||''))) return fail('会議の日付を入れてください');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(String(q.sent||''))) return fail('出した日を入れてください');
+  if(q.sent>today) return fail('出した日に先の日付は入れられません');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(String(q.due||''))||q.due<q.sent) return fail('回答の期限は、出した日以後の日付にしてください');
+  var c0=cur, i0=inv, id=cur.id, date=inv.date, sent=q.sent, due=q.due;
+  q.busy=true; q.msg='記録しています…'; q.err=false; paintInqPv_();
+  var pre=inqSt.st==='ok'?Promise.resolve():inqLoad_(true);
+  return pre.then(function(){
+    if(cur!==c0||isField()){ q.busy=false; return false; }
+    if(inqSt.st!=='ok'){ q.busy=false; q.msg='出した照会の台帳を読めませんでした。もう一度お試しください'; q.err=true; if(inv===i0) paintInqPv_(); return false; }
+    var ans={};
+    inqSt.rows.forEach(function(r){ if(String(r.id)===String(id)&&r.date===date&&r.state==='answered') ans[r.key]=1; });
+    var skip=ts.filter(function(t){ return ans[t.key]; }), send=ts.filter(function(t){ return !ans[t.key]; }), g=inqGen;
+    return inqSendRows_(id,send.map(function(t){ return {date:date,key:t.key,kind:t.kind,state:'sent',sent:sent,due:due}; })).then(function(res){
+      q.busy=false;   // 世代が変わって抜ける時も戻す（二度押しの守りは送っている間だけ）
+      if(cur!==c0||isField()) return false;
+      send.slice(0,res.done).forEach(function(t){ inqNames[t.key]=inqWhoText_(t); });
+      var m=res.stop?res.done+' 通を記録しました。残り '+(send.length-res.done)+' 通は記録できませんでした（'+res.stop.why+'）':(send.length?send.length+' 通を出した照会として記録しました':'');
+      if(skip.length) m=(m?m+'。':'')+'回答ありの '+skip.length+' 件は、回答待ちに戻さないため送っていません';
+      q.msg=m; q.err=!!res.stop;
+      if(inv===i0) paintInqPv_();
+      if(res.done&&g===inqGen) inqLoad_(true);
+      return !res.stop;
+    });
+  });
+}
+/* 取り消し・回答の日だけ（方の画面の欄から） */
+function inqRowPut_(r,state,ans,okMsg){
+  var s=inqSt; if(!s||s.st!=='ok'||s.busy||!cur) return Promise.resolve(false);
+  var c0=cur; s.busy=true; s.msg=''; paintInq_();
+  return inqSendRows_(cur.id,[{date:r.date,key:r.key,kind:'',state:state,sent:'',due:'',ans:ans}]).then(function(res){
+    s.busy=false;   // ほかの方へ移って抜ける時も戻す（2026-12-20 反証レビュー）
+    if(cur!==c0||isField()||inqSt!==s) return false;
+    if(res.stop){ s.msg=res.stop.why; s.err=true; paintInq_(); return false; }
+    s.pick=null; s.msg=okMsg; s.err=false; paintInq_();
+    var m=okMsg; inqLoad_(true).then(function(){ if(inqSt.st==='ok'&&cur===c0){ inqSt.msg=m; paintInq_(); } });
+    return true;
+  });
+}
+function inqCancel_(rk){
+  var r=inqFind_(rk); if(!r) return Promise.resolve(false);
+  var nm=inqName_(r.key)||CareMeetingCalc.inqKindLabel(r.kind);
+  return askConfirm_('この照会を取り消しますか？',[nm+'（会議の日 '+fmtDate_(r.date)+'）への照会を、出した照会の台帳から外します。'],'取り消す',true).then(function(go){
+    if(!go) return false;
+    return inqRowPut_(r,'','','照会を取り消しました');
+  });
+}
+function inqOnly_(rk){
+  var r=inqFind_(rk), p=inqSt.pick; if(!r||!p) return Promise.resolve(false);
+  var a=String(p.ans||''), today=CareMeetingCalc.todayJST();
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(a)){ inqSt.msg='回答の日を入れてください'; inqSt.err=true; paintInq_(); return Promise.resolve(false); }
+  if(a>today||a<r.sent){ inqSt.msg='回答の日は、出した日から今日までの日付にしてください'; inqSt.err=true; paintInq_(); return Promise.resolve(false); }
+  return inqRowPut_(r,'answered',a,'回答の日を残しました（記録には入れていません）');
+}
+/* 入れる先の記録を開き、「照会の回答」の入力に相手を入れておく。保存できたら回答ありにする印（ed.inqPend・台帳の行の id・date・key・kind・sent）を持つ。
+   同じ照会の印は重ねない（id・date・key で1つ）。打ちかけの照会の回答がある時は入れ替える前に確かめる（2026-12-20 反証レビュー） */
+function inqPendOf_(e,rk){ var hit=null; ((e&&e.inqPend)||[]).forEach(function(p){ if(p.date+'|'+p.key===rk) hit=p; }); return hit; }
+function inqTo_(rk,mid){
+  var r=inqFind_(rk); if(!r||!cur) return Promise.resolve(false);
+  var c0=cur, nm=inqName_(r.key);
+  var p=mid?openMeeting_(mid):openNew_('').then(function(ok){ if(ok&&ed&&ed.mode==='new'){ ed.rec.heldDate=r.date; ed.touched=true; } return ok; });
+  return p.then(function(ok){
+    if(!ok||!ed||ed.view||cur!==c0) return false;
+    var e=ed;
+    var ask=inqInDirty_(e)?askConfirm_('打ちかけの照会の回答があります',['入れかけの回答の日・相手・要点を、この照会の相手に入れ替えます。'],'入れ替える',false):Promise.resolve(true);
+    return ask.then(function(go){
+      if(!go||ed!==e||e.view||cur!==c0) return false;
+      var today=CareMeetingCalc.todayJST();
+      e.inqIn={date:today,who:nm,gist:''}; e.inqInBase={date:today,who:nm,gist:''}; e.inqMsg='';
+      e.inqPend=e.inqPend||[];
+      if(!inqPendOf_(e,inqRk_(r))) e.inqPend.push({id:String(cur.id),date:r.date,key:r.key,kind:r.kind,sent:r.sent,line:''});
+      e.inqSel=inqRk_(r);
+      if(inqSt.st==='ok'){ inqSt.pick=null; paintInq_(); }
+      paintEditor_(); scrollToEditor_();
+      try{ var f=$('cm-iqa-gist'); if(f) f.focus(); }catch(er){}
+      return true;
+    });
+  });
+}
+function inqClick_(a,b){
+  var rk=b.getAttribute('data-rk');
+  if(a==='inq-open'){ inqOpen_(); return true; }
+  if(a==='inq-reload'){ inqAskGen=gen; inqLoad_(true); paintInq_(); paintInqPv_(); return true; }
+  if(a==='inq-close'){ if(inv&&inv.inq){ inv.inq.open=false; paintNext_(); } return true; }
+  if(a==='inq-print'){ inqPrint_(); return true; }
+  if(a==='inq-pdf'){ inqPdf_(); return true; }
+  if(a==='inq-put'){ inqPut_(); return true; }
+  if(a==='inq-ans'){ if(inqSt.st==='ok'&&!inqSt.busy){ inqSt.pick={rk:rk,ans:CareMeetingCalc.todayJST()}; inqSt.msg=''; paintInq_(); } return true; }
+  if(a==='inq-pick-close'){ if(inqSt.st==='ok'){ inqSt.pick=null; paintInq_(); } return true; }
+  if(a==='inq-cancel'){ inqCancel_(rk); return true; }
+  if(a==='inq-only'){ inqOnly_(rk); return true; }
+  if(a==='inq-to'){ inqTo_(rk,String(b.getAttribute('data-mid')||'')); return true; }
+  return false;
+}
+var INQ_FIELDS={'cm-inq-extra':'extra','cm-inq-due':'due','cm-inq-purpose':'purpose','cm-inq-ask':'ask','cm-inq-sent':'sent'};
+/* 照会の区画の入力（書きかけとして inv.touched に数える）。扱った時は true */
+function inqInput_(t){
+  if(t.getAttribute&&t.getAttribute('data-inq-only')){ if(inqSt.pick) inqSt.pick.ans=String(t.value||''); return true; }
+  var q=inv&&inv.inq; if(!q) return false;
+  var k=INQ_FIELDS[t.id];
+  if(k){ q[k]=String(t.value||''); inv.touched=true; paintInqPv_(); return true; }
+  var s=t.getAttribute&&t.getAttribute('data-inq-sel');
+  if(s!=null){ q.sel[s]=!!t.checked; inv.touched=true; paintInqPv_(); return true; }
+  var kd=t.getAttribute&&t.getAttribute('data-inq-kind');
+  if(kd!=null){ if(CareMeetingCalc.inqKindLabel(t.value)) q.kinds[kd]=String(t.value); inv.touched=true; paintInqPv_(); return true; }
+  return false;
+}
+/* ── 記録の編集の「照会の回答」（「出席者」の後・「検討した項目」の前） ── */
+function inqEdListHtml_(e){
+  var list=CareMeetingCalc.inqSplit(e.rec.items).list;
+  if(!list.length) return '<p class="muted">（まだありません）</p>';
+  return '<ul class="iqe-l">'+list.map(function(x){
+    var t=x.date?fmtDate_(x.date)+'　'+x.who+'　'+x.gist:x.gist;
+    return '<li><span>'+esc(t)+'</span>'+(e.view?'':'<button type="button" class="btn sm" data-act="inq-rm" data-raw="'+esc(x.raw.trim())+'" aria-label="'+esc('照会の回答「'+(x.who||x.gist)+'」を外す')+'">外す</button>')+'</li>';
+  }).join('')+'</ul>';
+}
+/* 「検討した項目」を手で直した時に、照会の回答の一覧だけを描き直す（入力の場所を動かさない） */
+function paintInqEdList_(){ var el=$('cm-iqe-list'); if(el&&ed) el.innerHTML=inqEdListHtml_(ed); }
+function inqMd_(d){ return /^\d{4}-\d{2}-\d{2}$/.test(String(d||''))?parseInt(d.slice(5,7),10)+'/'+parseInt(d.slice(8,10),10):''; }
+function inqEdHtml_(e){
+  var C=CareMeetingCalc, list=C.inqSplit(e.rec.items).list, today=C.todayJST();
+  if(e.view&&!list.length) return '';
+  var h='<div class="iqe" role="group" aria-labelledby="cm-iqe-h"><h3 class="fl" id="cm-iqe-h">照会の回答</h3>';
+  if(!e.view) h+='<p class="fhint">入れた回答は「検討した項目」に【照会】の行として入り、紙では「会議に出席できない場合の照会」の欄に分けて刷ります。［下書きを保存］で残してください。</p>';
+  h+='<div id="cm-iqe-list">'+inqEdListHtml_(e)+'</div>';
+  if(e.view) return h+'</div>';
+  var x=e.inqIn||{date:today,who:'',gist:''}, pend=e.inqPend||[];
+  if(pend.length){
+    var sel=e.inqSel||'';
+    h+='<div class="fi"><label for="cm-iqa-sel">どの照会の回答か</label><select id="cm-iqa-sel" data-iqa="sel">'+pend.map(function(p){
+      var rk=p.date+'|'+p.key, lb=C.inqKindLabel(p.kind)+'・'+(inqName_(p.key)||'（相手の名前は照会の文で確かめてください）')+'・出した日 '+inqMd_(p.sent);
+      return '<option value="'+esc(rk)+'"'+(sel===rk?' selected':'')+'>'+esc(lb)+'</option>';
+    }).join('')+'<option value=""'+(sel===''?' selected':'')+'>出した照会の台帳に無い回答</option></select></div>';
+  }
+  h+='<div class="fgrid"><div class="fi"><label for="cm-iqa-date">回答の日</label><input id="cm-iqa-date" type="date" data-iqa="date" max="'+today+'" value="'+esc(x.date||'')+'"></div>'+
+    '<div class="fi"><label for="cm-iqa-who">相手（所属・氏名）</label><input id="cm-iqa-who" type="text" data-iqa="who" maxlength="80" autocomplete="off" value="'+esc(x.who||'')+'"></div></div>'+
+    '<div class="fi"><label for="cm-iqa-gist">要点（300字まで）</label><textarea id="cm-iqa-gist" data-iqa="gist" rows="2" maxlength="300">'+esc(x.gist||'')+'</textarea></div>'+
+    (e.inqMsg?'<p class="msg ng" role="alert">⚠ '+esc(e.inqMsg)+'</p>':'')+
+    '<p><button type="button" class="btn" data-act="inq-in">回答を入れる</button></p></div>';
+  return h;
+}
+/* 打ちかけの照会の回答（回答の日・相手・要点のどれかが、開いた時の値から変わっていて、まだ入れていない）。書きかけに数える（2026-12-20 反証レビュー） */
+function inqInDirty_(e){
+  var x=e&&e.inqIn; if(!x||e.view) return false;
+  var b=e.inqInBase||{date:CareMeetingCalc.todayJST(),who:'',gist:''};
+  return String(x.gist||'').trim()!==String(b.gist||'').trim()||String(x.who||'').trim()!==String(b.who||'').trim()||String(x.date||'')!==String(b.date||'');
+}
+function inqEdInput_(t){
+  var k=t.getAttribute&&t.getAttribute('data-iqa'); if(!k||!ed||ed.view) return false;
+  if(k==='sel'){ ed.inqSel=String(t.value||''); return true; }
+  if(!ed.inqIn){ var td=CareMeetingCalc.todayJST(); ed.inqIn={date:td,who:'',gist:''}; ed.inqInBase={date:td,who:'',gist:''}; }
+  if(k==='date'||k==='who'||k==='gist') ed.inqIn[k]=String(t.value||'');
+  return true;
+}
+/* ［回答を入れる］: 選んだ照会の印にだけ行を結び付ける（台帳に無い回答を選んだ時はどの印にも結び付けない）。回答の日は今日以前で、照会を出した日より前は断る */
+function inqIn_(){
+  var e=ed; if(!e||e.view||e.busy) return;
+  var C=CareMeetingCalc, today=C.todayJST(), x=e.inqIn||{date:today,who:'',gist:''};
+  var pd=(e.inqPend||[]).length?inqPendOf_(e,String(e.inqSel||'')):null;
+  var r=C.inqLine({date:x.date,who:x.who,gist:x.gist});
+  if(r.ok&&String(x.date)>today) r={ok:false,why:'回答の日に先の日付は入れられません'};
+  if(r.ok&&pd&&/^\d{4}-\d{2}-\d{2}$/.test(String(pd.sent||''))&&String(x.date)<pd.sent) r={ok:false,why:'回答の日が、照会を出した日（'+inqMd_(pd.sent)+'）より前です'};
+  if(!r.ok){ e.inqMsg=r.why; paintEditor_(); return; }
+  var a=C.inqAppend(e.rec.items,r.line,fieldMax_('items')||2000);
+  if(!a.ok){ e.inqMsg=a.why; paintEditor_(); return; }
+  if(!a.dup){ e.rec.items=a.items; e.touched=true; }
+  if(pd) pd.line=r.line;
+  e.inqIn={date:today,who:'',gist:''}; e.inqInBase={date:today,who:'',gist:''}; e.inqMsg=''; e.inqSel='';
+  if(a.dup) toast('同じ回答がもう入っています');
+  paintEditor_(); paintSteps_();
+}
+/* ［外す］は行の中身（raw）で外す。今の「検討した項目」に無い時は描き直して止める（手で直した後の押し違いを防ぐ） */
+function inqRm_(raw){
+  var e=ed; if(!e||e.view||e.busy) return;
+  raw=String(raw||'').trim();
+  var has=String(e.rec.items==null?'':e.rec.items).split(/\r?\n/).some(function(l){ return l.trim()===raw; });
+  if(!raw||!has){ paintEditor_(); return; }
+  e.rec.items=CareMeetingCalc.inqRemove(e.rec.items,raw); e.touched=true;
+  (e.inqPend||[]).forEach(function(p){ if(p.line&&p.line===raw) p.line=''; });
+  paintEditor_(); paintSteps_();
+}
+/* 保存できた後: 印（ed.inqPend）のうち、その回答の行が保存した items に入っているものだけ台帳を「回答あり」にする。
+   残せた印だけ外し、断られた印・送れなかった印は残して次の保存（変わった所なしの道も）で送り直す（2026-12-20 反証レビュー） */
+function inqAfterSave_(e,items){
+  var pend=(e&&e.inqPend)||[]; if(!pend.length) return;
+  var have=String(items==null?'':items).split(/\r?\n/).map(function(l){ return l.trim(); });
+  var go=pend.filter(function(p){ return p.line&&!p.sending&&have.indexOf(p.line)>=0; });
+  if(!go.length) return;
+  go.forEach(function(p){ p.sending=true; });
+  var C=CareMeetingCalc;
+  inqSendRows_(go[0].id,go.map(function(p){ return {date:p.date,key:p.key,kind:'',state:'answered',sent:'',due:'',ans:C.inqSplit(p.line).list[0].date}; })).then(function(res){
+    var okp=go.slice(0,res.done);
+    go.forEach(function(p){ p.sending=false; });
+    e.inqPend=(e.inqPend||[]).filter(function(p){ return okp.indexOf(p)<0; });
+    if(isField()) return;
+    if(res.stop) toast('記録には入りましたが、照会の台帳に回答の日を残せませんでした（'+res.stop.why+'）。もう一度［下書きを保存］を押すと送り直します');
+    else toast('照会の台帳に回答の日を残しました');
+    if(res.done) inqLoad_(true);
+  });
+}
+/* 入居者を選ぶ画面: 回答の期限を過ぎても届いていない照会（在籍の方・期限の当日は数えない）。0件・口が無い時は出さない */
+function inqLateHtml_(){
+  var s=inqSt; if(!s||s.st!=='ok'||isField()||!roster||!roster.ok) return '';
+  var C=CareMeetingCalc, sum=C.inqSummary(s.rows,roster.residents,C.todayJST());
+  if(!sum||!sum.n) return '';
+  var h='<details class="late" id="cm-inq-late"'+(lateOpen?' open':'')+'><summary><span class="late-badge">⚠ 回答の期限を過ぎた照会 '+sum.n+' 件</span></summary><div class="late-in">'+
+    '<p class="hint">出席できない方へ出した照会のうち、回答の期限を過ぎても回答の日を残していない照会です。回答が届いたら、その方を開いて「出した照会」の［回答を記録する］で残してください。</p><ul class="late-list">';
+  sum.list.forEach(function(r){
+    var nm=lateName_(r.id);
+    h+='<li class="late-p"><div class="late-it"><span><strong>'+esc(nm)+'</strong></span><span>会議の日 '+esc(fmtDate_(r.date))+'</span><span>'+esc(C.inqKindLabel(r.kind))+'</span>'+
+      '<span>期限 '+esc(fmtDate_(r.due))+'</span><span class="late-d">'+r.over+' 日過ぎています</span>'+
+      '<button type="button" class="btn sm" data-act="pick" data-id="'+esc(r.id)+'" aria-label="'+esc(nm+'さんを開く')+'">この方を開く</button></div></li>';
+  });
+  return h+'</ul></div></details>';
+}
 /* 出席をお願いする方の候補: ケアマネージャー（入居者マスタ）・ご家族（入居者マスタ・キーパーソンは初めから✔︎）・前回までの出席者（初めは外す） */
 function invWho_(){
   var out=[], seen={}, nm={};
@@ -2603,6 +3194,7 @@ function invHtml_(){
     h+='<li><label><input type="checkbox" data-inv-who="'+i+'"'+(w.on?' checked':'')+'>'+esc((w.role?w.role+'　':'')+(w.name?w.name+'様':''))+'</label></li>';
   });
   h+='</ul><div class="fi"><label for="cm-inv-extra">ほかに出席をお願いする方（1行に1人・「所属　氏名」）</label><textarea id="cm-inv-extra" rows="2">'+esc(inv.extra)+'</textarea></div>'+
+    '<div id="cm-inq-box">'+inqBoxHtml_()+'</div>'+
     '<div id="cm-inv-pv" aria-live="polite">'+invPvHtml_()+'</div><div class="inv-btns">'+
     '<button type="button" class="btn pri" data-act="inv-copy">コピー</button><button type="button" class="btn" data-act="inv-print">印刷</button>'+
     (inv.fromMid?'':'<button type="button" class="btn" data-act="inv-draft-new">この日で決めて下書きに残す</button>')+
@@ -2678,7 +3270,7 @@ function invLeave_(){
 function onNextClick_(ev){
   var b=ev.target&&ev.target.closest?ev.target.closest('[data-act]'):null; if(!b||!cur) return;
   var a=b.getAttribute('data-act'), c0=cur;
-  if(b.disabled||carryClick_(a,b)||wwClick_(a,b)) return;
+  if(b.disabled||carryClick_(a,b)||wwClick_(a,b)||inqClick_(a,b)) return;
   var reopen=function(o){ return invLeave_().then(function(go){ if(go&&cur===c0) invOpen_(o); }); };
   if(a==='inv-cand'){
     var c=candsNow_().list[Number(b.getAttribute('data-i'))]; if(!c||!c.date) return;
@@ -2694,13 +3286,14 @@ function onNextClick_(ev){
 }
 var INV_FIELDS={'cm-inv-date':'date','cm-inv-time':'timeText','cm-inv-place':'place','cm-inv-sender':'sender','cm-inv-agenda':'agenda','cm-inv-extra':'extra'};
 function onNextInput_(ev){
-  var t=ev.target; if(!t||!inv) return;
+  var t=ev.target; if(!t) return;
+  if(inqInput_(t)||!inv) return;
   var k=INV_FIELDS[t.id]; if(!k) return;
-  inv[k]=String(t.value||''); inv.touched=true; paintInvPv_();
+  inv[k]=String(t.value||''); inv.touched=true; paintInvPv_(); paintInqPv_();
 }
 function onNextChange_(ev){
   var t=ev.target; if(!t) return;
-  if(carryChange_(t)) return;
+  if(carryChange_(t)||inqInput_(t)) return;
   if(t.id==='cm-dplan'){
     var v=String(t.value||''); dplan=/^\d{4}-\d{2}-\d{2}$/.test(v)?v:'';
     var keep=inv; paintNext_(); inv=keep;
@@ -2708,7 +3301,7 @@ function onNextChange_(ev){
     return;
   }
   var i=t.getAttribute&&t.getAttribute('data-inv-who');
-  if(i!=null&&inv&&inv.who[Number(i)]){ inv.who[Number(i)].on=!!t.checked; inv.touched=true; paintInvPv_(); return; }
+  if(i!=null&&inv&&inv.who[Number(i)]){ inv.who[Number(i)].on=!!t.checked; inv.touched=true; paintInvPv_(); paintInqPv_(); return; }
   onNextInput_(ev);
 }
 function grow_(t){ try{ t.style.height='auto'; t.style.height=(t.scrollHeight+2)+'px'; }catch(e){} }
@@ -2830,7 +3423,9 @@ function pickResident_(rec,id){
     /* 招集の文の「出席をお願いする方」の候補だけ（2026-12-09）。ご家族は氏名・続柄・キーパーソンの印だけで、電話・住所は持たない */
     careOffice:String(rec.careOffice||''),careManager:String(rec.careManager||''),
     family:(Array.isArray(rec.family)?rec.family:[]).filter(function(f){return f&&String(f.name||'').trim()}).slice(0,10)
-      .map(function(f){return {name:String(f.name).trim(),relation:String(f.relation||'').trim(),kp:f.kp===true}})};
+      .map(function(f){return {name:String(f.name).trim(),relation:String(f.relation||'').trim(),kp:f.kp===true}}),
+    /* 出席できない方への照会の相手の候補（主治医・医療機関・サービスの事業所・福祉用具の名前だけ・2026-12-20）。電話・FAX は持たない */
+    inqCands:inqCandsOf_(rec)};
 }
 function applyList_(l){
   if(l.e){ meetings=[]; listState='error'; listErr='記録の一覧を読めませんでした（'+cmExMsg_(l.e)+'）'; return; }
@@ -2844,7 +3439,8 @@ function openPerson_(id){
   if(isField()){ showFieldOnly_(); return Promise.resolve(); }
   gen++; var g=gen, seq=++listSeq;
   openId=String(id); cur=null; personErr=''; meetings=[]; listState='loading'; listErr=''; ed=null; edNotice=''; writeStop=false; bulk=null; bulkNote=null;
-  dplan=''; inv=null;
+  dplan=''; inv=null; inqNames={};
+  if(inqSt&&inqSt.st==='ok'){ inqSt.pick=null; inqSt.msg=''; inqSt.err=false; }   // 前の方の照会の選び・知らせを持ち越さない
   if(wwIn&&wwIn.id!==String(id)) wwIn=null;   // 体重管理から届いた候補はその方を開いている間だけ
   if(reflSt&&reflSt.st==='ok'){ reflSt.cMsg=''; reflSt.cErr=false; reflSt.cEdit=null; }   // 前の方の決めたことの知らせ・編集を持ち越さない（差分の審査 2026-12-16）
   roster=readRoster_();
@@ -2887,20 +3483,21 @@ function showPicker_(){
   if(isField()){ showFieldOnly_(); return Promise.resolve(); }
   gen++; var g=gen;
   openId=''; cur=null; personErr=''; meetings=[]; ed=null; edNotice=''; writeStop=false; saveOpenMeeting_(null);
-  dplan=''; inv=null;
+  dplan=''; inv=null; inqNames={};
   roster=readRoster_(); summary=null; summaryState='loading'; summaryErr=''; certs=null; certsState='loading';
   paintPicker_(); setSync('');
   if(!impAdmin) impGate_();   // 過去の記録の取り込み（管理者だけ）。入居者マスタから来て「ほかの方を選ぶ」で戻った時も
   if(!impcOk) impcGate_();    // ほかの形の表からの取り込み（管理者だけ・接続先が無くても新しい保存先で使える時）
   lateLoad_();               // 期限を過ぎた会議と月ごとの割合（事務所・管理者・新しい保存先へ切り替えた後だけ）
   reflLoad_();               // サービスの変更の反映（同じ条件・2026-12-15）
+  inqLoad_();                // 出した照会の台帳（同じ条件・口が無い・読めない時は札を出さない・2026-12-20）
 
   if(!roster.ok){ certsState='idle'; return Promise.resolve(); }
   var rs0=roster, sm0=null, seq0=-1;   // この画面で読めた名簿と要約（方を開いた後に届いた認定期間でも札を書けるように・反証レビュー 2026-12-09）
   var pc=loadCerts_().then(function(m){
     if(isField()) return;
     if(g!==gen){
-      try{ if(m&&sm0&&seq0===menuDueSeq) writeMenuDue_(CareMeetingCalc.menuDueSummary(rs0.residents,sm0,CareMeetingCalc.todayJST(),m,lateMenu_(),reflMenu_())); }catch(e){ cmNote_('メニューの札の件数の保存',e); }
+      try{ if(m&&sm0&&seq0===menuDueSeq) writeMenuDue_(CareMeetingCalc.menuDueSummary(rs0.residents,sm0,CareMeetingCalc.todayJST(),m,lateMenu_(),reflMenu_(),inqMenu_(rs0.residents))); }catch(e){ cmNote_('メニューの札の件数の保存',e); }
       return;
     }
     certs=m; certsState=m?'ok':'error';
@@ -2926,7 +3523,7 @@ function saveMenuDue_(){
   try{
     if(isField()||summaryState!=='ok'||!summary||!roster||!roster.ok) return;
     /* 認定期間を読めた時だけ次回の候補日の数も足す（読めない時は今までどおり6か月の分だけ・2026-12-09） */
-    writeMenuDue_(CareMeetingCalc.menuDueSummary(roster.residents,summary,CareMeetingCalc.todayJST(),certsState==='ok'?certs:undefined,lateMenu_(),reflMenu_()));
+    writeMenuDue_(CareMeetingCalc.menuDueSummary(roster.residents,summary,CareMeetingCalc.todayJST(),certsState==='ok'?certs:undefined,lateMenu_(),reflMenu_(),inqMenu_(roster.residents)));
   }catch(e){ cmNote_('メニューの札の件数の保存',e); }
 }
 var menuDueSeq=0;   // 札の控えを書いた回数（遅れて届いた認定期間で、後から書いた新しい件数を上書きしないため）
@@ -2955,7 +3552,7 @@ function refreshMenuDue_(){
     try{
       if(!r.e&&classify_(r.d)==='ok'){
         var sm=(r.d.residents&&typeof r.d.residents==='object')?r.d.residents:{};
-        var sum=CareMeetingCalc.menuDueSummary(rs.residents,sm,CareMeetingCalc.todayJST(),cm||undefined,lateMenu_(),reflMenu_());
+        var sum=CareMeetingCalc.menuDueSummary(rs.residents,sm,CareMeetingCalc.todayJST(),cm||undefined,lateMenu_(),reflMenu_(),inqMenu_(rs.residents));
         if(sum){ writeMenuDue_(sum); return; }
       }
     }catch(e){ cmNote_('メニューの札の件数の数え直し',e); }
@@ -3019,7 +3616,8 @@ function cmSave_(){
   var sv=CareMeetingCalc.checkSave(sendRec_(ed.rec));
   if(sv.stop){ edMsg_('保存できません：'+sv.stop,'ng'); paintEditor_(); return Promise.resolve(false); }
   var body=saveBody_(ed,cur);
-  if(!body){ edMsg_(String(ed.paste||'').trim()?'変わった所はありません（貼り付け欄の文章は「振り分ける」を押すまで欄に入りません）':'変わった所はありません','ok'); paintEditor_(); return Promise.resolve(true); }
+  if(!body){ if(ed.mode==='edit'&&ed.base) inqAfterSave_(ed,ed.base.items);   // もう保存してある回答の行（もう一度押した時）
+    edMsg_(String(ed.paste||'').trim()?'変わった所はありません（貼り付け欄の文章は「振り分ける」を押すまで欄に入りません）':'変わった所はありません','ok'); paintEditor_(); return Promise.resolve(true); }
   return writeOp_('save',body,'');
 }
 /* 確定：checkFinal で止まる所を先に出す → 確かめ → 入力が保存より新しければ保存 → op:'setStatus' final */
@@ -3139,6 +3737,7 @@ function onResult_(what,e,body,flow,k,d){
     if(existing&&(Number(row.rev)||0)>1){ upsertRow_(row); toConflict_(e,row); paintEditor_(); paintList_(); paintPrev_(); loadList_(); return false; }
     adopt_(e,row,existing?e.rec:null);
     upsertRow_(row);
+    if(what==='save'||what==='final') inqAfterSave_(e,row.items);   // 照会の回答の行が保存された相手だけ、台帳を回答ありにする（2026-12-20）
     var left=existing&&isDirty_(e);
     edMsg_(left?'前に送った分が保存されていました。今の入力との違いは、もう一度「下書き保存」を押すと保存されます'
       :existing?'前に送った分が保存されていました'
@@ -3198,6 +3797,7 @@ function verdict_(what,e,body){
 function savedAfter_(what,e,row,flow){
   if(what==='save'&&e.mode==='new'&&(Number(row.rev)||0)>1){ toConflict_(e,row); return; }   // ほかの端末で手が入っていた
   adopt_(e,row,(what==='save'&&e.mode==='new')?e.rec:null);
+  if(what==='save'||what==='final') inqAfterSave_(e,row.items);
   edMsg_(what==='save'?(flow==='final'?'保存されていました（確定はまだです）。もう一度「確定」を押してください':'保存されていました')
     :what==='final'?'確定されていました':'下書きへ戻されていました','ok');
   if(what!=='save') refreshMenuDue_();
@@ -3241,17 +3841,28 @@ function reopenCurrent_(){
 /* ═══════════ 振り分け（CareMeetingCalc.parse） ═══════════ */
 function applyParse_(e,res){
   var f=res.fields||{}, prev=e.rec.sourceName;
+  var oldItems=e.rec.items, oldIq=CareMeetingCalc.inqSplit(oldItems).list.map(function(x){ return x.raw.trim(); }), iqKeep=0;
   CareMeetingCalc.FIELDS.forEach(function(fd){
     if(fd.key==='attendees'||!Object.prototype.hasOwnProperty.call(f,fd.key)) return;
     var v=String(f[fd.key]==null?'':f[fd.key]);
     e.rec[fd.key]=LINE_KEYS.indexOf(fd.key)>=0?oneLine_(v):v;   // 1行の欄は改行を空白1つに
   });
+  /* 「検討した項目」を置き換える時は、今ある照会の回答（【照会】の行）を順のまま末尾に引き継ぐ。上限を超える時は「検討した項目」だけ置き換えずに元のままにする（黙って捨てない・2026-12-20 反証レビュー） */
+  if(Object.prototype.hasOwnProperty.call(f,'items')&&oldIq.length){
+    var nv=String(e.rec.items==null?'':e.rec.items), have=nv.split(/\r?\n/).map(function(l){ return l.trim(); });
+    var add=oldIq.filter(function(l){ return have.indexOf(l)<0; });
+    if(add.length){
+      var joined=nv.replace(/\s+$/,'')+(nv.trim()?'\n':'')+add.join('\n'), mx=fieldMax_('items')||2000;
+      if(joined.length>mx){ e.rec.items=oldItems; iqKeep=mx; } else e.rec.items=joined;
+    }
+  }
   if(res.found.indexOf('attendees')>=0) e.rec.attendees=res.attendees.map(function(a){return{role:String(a.role||''),name:String(a.name||'')}});
   /* 貼った文章に「◆利用者名」が無い時は、前の名前と「確かめた」印を残さない（名前を空にし、帯を赤にする） */
   if(res.found.indexOf('sourceName')<0){ if(e.rec.nameChecked) e.nameNote=true; e.rec.sourceName=''; e.rec.nameChecked=false; }
   else if(e.rec.sourceName!==prev&&e.rec.nameChecked){ e.rec.nameChecked=false; e.nameNote=true; }
   e.touched=true;
   e.parse={warns:res.warns.slice(),unknown:res.unknown.slice(),preamble:res.preamble,missing:res.missing.slice()};
+  if(iqKeep) e.parse.warns.push('「検討した項目」は、入れてある照会の回答と合わせると'+iqKeep+'字を超えるため、置き換えずに元のままにしました。照会の回答の行を外してから、もう一度振り分けてください');
 }
 /* 振り分けの前に、入力済みの欄がどうなるかを数える。over＝貼った文章の内容に置き換わる欄、keep＝貼った文章に無いため前の内容のまま残る欄
    （残る欄は消さない。利用者名だけは、無ければ空にする＝前の名前を残さない） */
@@ -3370,10 +3981,12 @@ function setField_(k,v){
     ed.rec[k]=v;
   }
   ed.touched=true;
+  if(k==='items') paintInqEdList_();   // 「検討した項目」を手で直した時は、照会の回答の一覧を今の中身で描き直す（2026-12-20 反証レビュー）
 }
 function onEdInput_(ev){
   var t=ev.target; if(!ed||ed.view||!t||!t.getAttribute) return;
   if(t.id==='cm-paste'){ ed.paste=t.value; grow_(t); return; }
+  if(inqEdInput_(t)) return;
   var f=t.getAttribute('data-f');
   if(f&&f!=='nameChecked'){
     setField_(f,t.value);
@@ -3399,6 +4012,7 @@ function onEdInput_(ev){
 function onEdChange_(ev){
   var t=ev.target; if(!ed||ed.view||!t||!t.getAttribute) return;
   if(t.id==='cm-paste-file'){ var pf=t.files&&t.files[0]; t.value=''; pasteFile_(pf); return; }
+  if(inqEdInput_(t)) return;   // 照会の回答の「どの照会の回答か」の選び（change）
   var ak=t.getAttribute('data-apk'); if(ak!=null){ attPick_(String(ak),t.checked===true); return; }
   var gi=t.getAttribute('data-gi'); if(gi!=null){ guessPick_(parseInt(gi,10),t.checked===true); return; }
   var gk=t.getAttribute('data-gk'); if(gk!=null){ guessKey_(parseInt(gk,10),String(t.value)); return; }
@@ -3567,6 +4181,8 @@ function onEdClick_(ev){
   else if(a==='rec-make') recMake_();
   else if(a==='rec-clear'){ recDrop_(); recPaint_(); }
   else if(a==='goto') gotoField_(String(b.getAttribute('data-k')||''));
+  else if(a==='inq-in') inqIn_();
+  else if(a==='inq-rm') inqRm_(String(b.getAttribute('data-raw')||''));
 }
 function onListClick_(ev){
   var b=ev.target&&ev.target.closest?ev.target.closest('[data-act]'):null; if(!b) return;
@@ -3811,7 +4427,7 @@ function cmProbeLive_(){
 function startApp_(){
   var c=readCfg_(); CFG.url=c.url; CFG.token=c.token;
   if(typeof recBoot_==='function') recBoot_();
-  definePrint_(); defineInvPrint_(); defineOtPrint_();
+  definePrint_(); defineInvPrint_(); defineOtPrint_(); defineInqPrint_();
   bindEvents_();
   if(!CFG.url){
     if(isField()){ showGate_('nocfg'); return; }
