@@ -74,6 +74,14 @@ t('理由の「その他」は新しい窓の定型の文も消す・休止中�
   t('defBreak: 夜勤は 120 分・6時間を超える日勤は 60 分・6時間ちょうどは 0 分', f(1020, true) === 120 && f(540, false) === 60 && f(360, false) === 0, [f(1020, true), f(540, false), f(360, false)]);
 }
 
+{
+  /* 反証レビュー 2026-12-20: 人ごとの休憩を決めた人は、窓の休憩の初めの値と空で保存した時の休憩をその人の休憩にする（blocksOf と同じ条件） */
+  const sb = between('function staffBr(sid, span, night, br)', '\n  function okOrD(');
+  const g = new Function('C', 'month', sb + '\nreturn staffBr;')(C, { config: C.fillConfig({ staffBreak: { sT01: 120 } }) });
+  t('staffBr: 人ごとの休憩120分の人の 9:00〜18:00 は120分・6時間ちょうどは0分・夜勤と決めていない人はそのまま', g('sT01', 540, false, 60) === 120 && g('sT01', 360, false, 0) === 0 && g('sT01', 1020, true, 120) === 120 && g('sX', 540, false, 60) === 60, [g('sT01', 540, false, 60), g('sT01', 360, false, 0), g('sT01', 1020, true, 120), g('sX', 540, false, 60)]);
+  t('空で保存した時と窓の初めの値（勤務の予定1行・夜勤でない）に staffBr を当てる', /if \(br == null\) br = defBreak\(span, t1 <= t0\);\n\s*if \(brV === ''\) br = staffBr\(sid, span, t1 <= t0, br\);/.test(K) && /r\[0\]\.kind === 'work' \? staffBr\(sid, /.test(between('function schedPrefill(sid, date)', '\n  function schedNow(')));
+}
+
 console.log('\n— 3. 端末に残さない・保存していない入力 —');
 t('localStorage.setItem は今までどおり1か所（lsSet）だけ', (K.match(/localStorage\.setItem/g) || []).length === 1);
 t('新しい2つの窓は保存していない入力を確かめる', /var DIRTY_MODES = \{[^}]*sched: 1, fixed: 1 \}/.test(K));
@@ -92,6 +100,9 @@ t('古い DB（鍵が無い）でも動く（sched_edits・sched_fixed_days・fi
 console.log('\n— 5. 給与と計算は触っていない —');
 t('kintai.js は月の計算に DB の予定（data.schedule）をそのまま渡す（手直し・前提を画面で混ぜ直さない）', /C\.computeMonth\(\{[^}]*schedule: data\.schedule/.test(K) && !/data\.schedule\s*=|data\.schedule\.push\(/.test(K));
 t('payroll.js は kintai_month_get の予定をそのまま数え直す（手直し・前提は DB が入れる）', /schedule: arr\(d\.schedule\)/.test(read('payroll.js')));
+/* 2026-12-20: 予定の手直しで入れた休憩を人ごとの休憩より先にするため、月の計算の全部の呼び出しに手直しの行を渡す（給与の締めた勤怠の確かめも同じ＝渡し忘れると控えと食い違って給与が止まる） */
+t('kintai.js の月の計算の3か所（今の月分・年別・有給のさかのぼり）は sched_edits を schedEdits として渡す', (K.match(/C\.computeMonth\(\{[^}]*schedEdits: (data|d)\.sched_edits/g) || []).length === 3 && (K.match(/C\.computeMonth\(\{/g) || []).length === 3);
+t('payroll.js の締めた勤怠の確かめ（verifyKintai）は kintai_month_get の sched_edits を schedEdits として渡す', /K\.computeMonth\(\{[^}]*schedEdits: arr\(d\.sched_edits\)/.test(read('payroll.js')));
 
 console.log(`\n${pass} 件合格 / ${fail} 件不合格`);
 process.exit(fail ? 1 : 0);
