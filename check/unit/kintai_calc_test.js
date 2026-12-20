@@ -893,6 +893,16 @@ console.log('\n— 予定を使わず打刻どおりに数える人（設定の 
   t('freeStaff が空・無い時は結果が同じ', JSON.stringify(month(rb, both)) === JSON.stringify(month(rb, both, [], { freeStaff: {} })) && JSON.stringify(month(rb, both)) === JSON.stringify(month(rb, both, [], { freeStaff: { sT02: false } })));
   t('fillConfig は値が true の鍵だけ残し、無い時は鍵を作らない', JSON.stringify(C.fillConfig({ freeStaff: { sT01: true, sT02: 1, sT03: 'true', 'x y': true, sT04: false } }).freeStaff) === '{"sT01":true}' && !('freeStaff' in C.fillConfig({})) && !('freeStaff' in C.fillConfig({ freeStaff: { a: false } })) && !('freeStaff' in C.fillConfig({ freeStaff: [true] })));
   t('cleanFreeStaff を外から使える', typeof C.cleanFreeStaff === 'function' && C.cleanFreeStaff(null) === null);
+  /* 反証レビュー 2026-12-20: 夜勤の予定のある日は予定を残す（休憩・深夜・夜勤の回数・夜勤手当を変えない） */
+  const dN = YM + '-10', dN1 = YM + '-11';
+  const NR = [{ staff_id: 'sT02', work_date: dN, kind: 'night', start_at: new Date(at(dN, '17:00')).toISOString(), end_at: new Date(at(dN1, '9:00')).toISOString(), break_min: 120, office: 'visit', symbol: '夜' }];
+  const NP = [P('sT02', 'in', dN, '17:00'), P('sT02', 'out', dN1, '9:00')];
+  const nt0 = month(NR, NP), nt1 = month(NR, NP, [], FS);
+  t('夜勤 17:00〜翌9:00・休憩120分の日は、設定の有無でその人の結果が丸ごと同じ（実働840・夜勤1回）', pOf(nt0) === pOf(nt1) && sumOf(nt1, 'sT02').workMin === 840 && sumOf(nt1, 'sT02').nightShiftCount === 1, [sumOf(nt1, 'sT02').workMin, sumOf(nt1, 'sT02').nightShiftCount]);
+  /* 仕様として残す動き: 予定のある日に打刻が無くても、打刻なし・欠勤・まだ出勤していないに出ない */
+  const np0 = month(rows, []), np1 = month(rows, [], [], FS);
+  t('前提: 設定なしは予定 9-17 の日に打刻が無いと打刻なし1日・要確認1', sumOf(np0, 'sT02').noPunchDays === 1 && sumOf(np0, 'sT02').reviewCount === 1);
+  t('打刻どおりの人は予定 9-17 の日に打刻が無くても、打刻なし0・欠勤0・要確認0・その日の行も出ない', sumOf(np1, 'sT02').noPunchDays === 0 && sumOf(np1, 'sT02').absentDays === 0 && sumOf(np1, 'sT02').reviewCount === 0 && !dayOf(np1, 'sT02', d));
 }
 
 console.log(`\n${pass} 件合格 / ${fail} 件不合格`);

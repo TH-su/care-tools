@@ -187,6 +187,24 @@ console.log('\n— 3. 締め —');
     const pg = put(null, null, { foo: 1, freeStaff: { s01: true } }, undefined, null, { val: null });
     t('「打刻どおりに数える」を全部外した保存は freeStaff の鍵を外す', pg.msg === '' && JSON.stringify(pg.out) === '{"foo":1}', pg.out);
     t('「打刻どおりに数える」の欄（als-p-）は専用の触った印で、手当の印（als-）より先に分ける', /id="als-p-' \+ i \+ '"/.test(fnSrc('alSetHtml')) && /indexOf\('als-p-'\) === 0\) fsTouched = true;/.test(K) && /fsTouched \|\| force/.test(fnSrc('fsRead')) && !/freeStaff/.test(fnSrc('readAlSet')));
+    /* 反証レビュー 2026-12-20: 「打刻どおり」は時給の人だけ新しく入れられる（時給でない人は入っている時だけ外せる） */
+    {
+      const hs = fnSrc('fsHourly'), fr = fnSrc('fsRead');
+      const fh = new Function('AL', hs + '\nreturn fsHourly;')(AL);
+      t('時給の人の見分けは手当の日曜の数え方と同じ（パート・臨時・アルバイト・part・temp）', fh({ employment: 'パート' }) && fh({ employment: ' part ' }) && fh({ employment: 'アルバイト' }) && !fh({ employment: '正社員' }) && !fh({ employment: 'regular' }) && !fh({}) && !fh(null));
+      const runFs = (cur, rows) => {
+        const dom = {}; dom['als-box'] = {};
+        rows.forEach((r, i) => { dom['als-n-' + i] = { getAttribute: () => r.sid }; dom['als-p-' + i] = { checked: r.on }; });
+        const st = { h1: { staff_id: 'h1', employment: 'パート' }, m1: { staff_id: 'm1', employment: '正社員' }, m2: { staff_id: 'm2', employment: '正社員' } };
+        return new Function('C', 'AL', 'DOM', 'CUR', 'ST', `var fsTouched = true; function $(id) { return DOM[id] || null; } function rawCfg() { return CUR; } function staffById(s) { return ST[s] || null; }
+          ${hs} ${fr} return fsRead(false);`)(C, AL, dom, cur, st);
+      };
+      const r1 = runFs({}, [{ sid: 'h1', on: true }, { sid: 'm1', on: true }]);
+      t('時給でない人に新しく✔︎を入れても保存の鍵に入れない（時給の人だけ入る）', JSON.stringify(r1.val) === '{"h1":true}', r1.val);
+      const r2 = runFs({ freeStaff: { m1: true, m2: true } }, [{ sid: 'm1', on: true }, { sid: 'm2', on: false }]);
+      t('時給でない人も、入っている✔︎は残せて外せる', JSON.stringify(r2.val) === '{"m1":true}', r2.val);
+      t('時給でない人で✔︎が入っていない時は押せない（disabled）・説明の文', /\(!ok && !on \? ' disabled' : ''\)/.test(fnSrc('alSetHtml')) && /時給の人だけ。予定の日に打刻が無くても、打刻なし・欠勤・まだ出勤していないに出ません/.test(fnSrc('alSetHtml')));
+    }
     const pe = put(null, null, { foo: 1 }, undefined, { val: null, bad: ['x'] });
     t('休憩の欄に形の違う値がある時は保存しない', /人ごとの休憩を入れ直してください/.test(pe.msg));
     const p1 = put(v0, null, { foo: 1 });

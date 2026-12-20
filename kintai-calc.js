@@ -824,12 +824,13 @@
       if (!leaveBy[lk0]) { leaveBy[lk0] = u; leaveStaff[u.staff_id] = 1; }
     });
     /* 予定を使わず打刻どおりに数える人（cfg.freeStaff・2026-12-20 案C）: 有休・休暇の無い日の勤務の予定（work・night の行）を数えない（期間の前の6日分も同じ）。
-       その人のその日に有休（シフトの有休の行・手入力の有休・時間単位の有休）か休暇（absences の date の日）がある日は、予定を今までどおり使う（有休の分数を変えない）。
+       その人のその日に有休（シフトの有休の行・手入力の有休・時間単位の有休）か休暇（absences の date の日）がある日と、夜勤の予定（night の行）のある日は、
+       予定を今までどおり使う（有休の分数・夜勤の休憩・深夜・夜勤の回数と夜勤手当を変えない・反証レビュー 2026-12-20）。
        時間単位の有休を前の日の夜勤へ動かした後の日で決める。振替の働く日（link_date）は休暇の日に入れない（仮置き）。働いた日の記号ごとの回数にも、数えない予定の記号を入れない */
     var freeKeep = null;
     if (cfg.freeStaff) {
       freeKeep = {};
-      (opts.schedule || []).forEach(function (r) { if (r && r.kind === 'paid' && cfg.freeStaff[r.staff_id] === true) freeKeep[r.staff_id + '|' + r.work_date] = 1; });
+      (opts.schedule || []).forEach(function (r) { if (r && (r.kind === 'paid' || r.kind === 'night') && cfg.freeStaff[r.staff_id] === true) freeKeep[r.staff_id + '|' + r.work_date] = 1; });
       (Array.isArray(opts.leave_uses) ? opts.leave_uses : []).forEach(function (u) { if (u && !u.voided_at && typeof u.staff_id === 'string' && isDate(u.use_date) && (+u.days === 0.5 || +u.days === 1)) freeKeep[u.staff_id + '|' + u.use_date] = 1; });
       (Array.isArray(opts.absences) ? opts.absences : []).forEach(function (a) { if (a && !a.voided_at && typeof a.staff_id === 'string' && isDate(a.date) && ABS_KINDS.indexOf(a.kind) >= 0) freeKeep[a.staff_id + '|' + a.date] = 1; });
       for (var fk in absBy) freeKeep[fk] = 1;   /* 時間単位の有休を前の日の夜勤へ動かした日も入れる（期間の中だけ） */

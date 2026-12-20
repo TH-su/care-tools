@@ -2202,7 +2202,7 @@
       '<div class="row"><label>早出の境目 <input type="time" class="k5" id="als-early" step="60" value="' + alHmIn(c.early) + '"> 以前に始まる勤務</label>' +
       '<label>遅出の境目 <input type="time" class="k5" id="als-late" step="60" value="' + alHmIn(c.late) + '"> 以後に終わる勤務</label></div>';
     var list = staffSorted().filter(function (s) { return s.active !== false; }), sb = C.cleanStaffBreak ? (C.cleanStaffBreak(raw.staffBreak) || {}) : {}, ofs = C.cleanOtFloorStaff ? (C.cleanOtFloorStaff(raw.otFloorStaff) || {}) : {}, fst = C.cleanFreeStaff ? (C.cleanFreeStaff(raw.freeStaff) || {}) : null;
-    h += '<span class="tw" style="display:block"><table><thead><tr><th>職員</th><th>対象外</th><th>夜勤専従</th><th>早遅手当なし</th><th>休憩（分）<br><span class="help">本人の希望で長く取る人だけ・働いた時間に効く</span></th><th>残業の切り捨て<br><span class="help">認めた残業・空は全体の設定</span></th>' + (fst ? '<th>打刻どおり<br><span class="help">予定を使わない人だけ</span></th>' : '') + '<th>日曜の数え方（既定はパート・臨時・アルバイトが時間、ほかは日数）</th><th>通勤の距離（km・1日の往復）</th>' + (ex ? '<th>移動距離の申請<br><span class="help">施設の外へ訪問する人だけ</span></th>' : '') + '</tr></thead><tbody>' +
+    h += '<span class="tw" style="display:block"><table><thead><tr><th>職員</th><th>対象外</th><th>夜勤専従</th><th>早遅手当なし</th><th>休憩（分）<br><span class="help">本人の希望で長く取る人だけ・働いた時間に効く</span></th><th>残業の切り捨て<br><span class="help">認めた残業・空は全体の設定</span></th>' + (fst ? '<th>打刻どおり<br><span class="help">時給の人だけ。予定の日に打刻が無くても、打刻なし・欠勤・まだ出勤していないに出ません</span></th>' : '') + '<th>日曜の数え方（既定はパート・臨時・アルバイトが時間、ほかは日数）</th><th>通勤の距離（km・1日の往復）</th>' + (ex ? '<th>移動距離の申請<br><span class="help">施設の外へ訪問する人だけ</span></th>' : '') + '</tr></thead><tbody>' +
       list.map(function (s, i) {
         var o = c.staff[s.staff_id] || {}, nm = dispName(s);
         return '<tr><td>' + esc(nm) + '</td>' +
@@ -2211,7 +2211,11 @@
           '<td><label style="white-space:nowrap"><input type="checkbox" id="als-h-' + i + '"' + (o.noHayaoso ? ' checked' : '') + '> 早遅手当なし</label></td>' +
           '<td><input type="text" class="k5" id="als-b-' + i + '" inputmode="numeric" autocomplete="off" style="width:5em" value="' + esc(sb[s.staff_id] != null ? sb[s.staff_id] : '') + '" aria-label="' + esc(nm) + 'さんの休憩（分・本人の希望で長く取る時だけ）"> 分</td>' +
           '<td><select class="k5" id="als-f-' + i + '" aria-label="' + esc(nm) + 'さんの認めた残業の切り捨て">' + [['', '全体の設定'], ['0', '切り捨てない'], ['15', '15分'], ['30', '30分']].map(function (x) { return '<option value="' + x[0] + '"' + ((ofs[s.staff_id] != null ? String(ofs[s.staff_id]) : '') === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></td>' +
-          (fst ? '<td><label style="white-space:nowrap"><input type="checkbox" id="als-p-' + i + '"' + (fst[s.staff_id] === true ? ' checked' : '') + ' aria-label="' + esc(nm) + 'さんは予定を使わず、打刻どおりに数える"> 予定を使わず、打刻どおりに数える（訪問ごとに打刻する時給の人）</label></td>' : '') +
+          (fst ? (function () {
+            /* 時給の人だけ新しく入れられる（月給の人に入れると所定日数が有休の日だけになり、入社・退職の月の日割りが崩れる・反証レビュー 2026-12-20）。時給でない人は入っている時だけ外せる */
+            var on = fst[s.staff_id] === true, ok = fsHourly(s);
+            return '<td><label style="white-space:nowrap"><input type="checkbox" id="als-p-' + i + '"' + (on ? ' checked' : '') + (!ok && !on ? ' disabled' : '') + ' aria-label="' + esc(nm) + 'さんは予定を使わず、打刻どおりに数える"> 予定を使わず、打刻どおりに数える（訪問ごとに打刻する時給の人）' + (ok ? '' : on ? '（時給の人ではありません・外せます）' : '（時給の人だけ）') + '</label></td>';
+          })() : '') +
           '<td><select class="k5" id="als-s-' + i + '" aria-label="' + esc(nm) + 'さんの日曜の数え方">' + AL_SUN.map(function (x) { return '<option value="' + x[0] + '"' + ((o.sunday || '') === x[0] ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join('') + '</select></td>' +
           '<td><input type="text" class="k5" id="als-k-' + i + '" inputmode="decimal" autocomplete="off" style="width:6em" value="' + esc(o.km != null ? o.km : '') + '" aria-label="' + esc(nm) + 'さんの通勤の距離（km・1日の往復）"> km</td>' +
           (ex ? '<td><label style="white-space:nowrap"><input type="checkbox" id="als-d-' + i + '"' + (o.distOk ? ' checked' : '') + ' aria-label="' + esc(nm) + 'さんが自分のスマホから移動距離を申請できる"> 申請できる</label></td>' : '') + '</tr>';
@@ -2288,9 +2292,15 @@
     for (var i = 0; $('als-n-' + i); i++) {
       if (!$('als-p-' + i)) continue;
       var sid = $('als-n-' + i).getAttribute('data-sid');
-      if ($('als-p-' + i).checked) o[sid] = true; else delete o[sid];
+      if (!$('als-p-' + i).checked) delete o[sid];
+      else if (o0[sid] === true || fsHourly(staffById(sid))) o[sid] = true;   /* 時給でない人には新しく入れない（入っている人は外せるだけ） */
     }
     return { val: C.cleanFreeStaff(o) };
+  }
+  /* 時給の人か（手当の日曜の数え方と同じ見分け方: 雇用形態が kintai-allow.js の HOURLY_EMP のどれか） */
+  function fsHourly(s) {
+    var e = s && s.employment, L = (typeof AL !== 'undefined' && AL && AL.HOURLY_EMP) || [];
+    return typeof e === 'string' && L.indexOf(e.trim()) >= 0;
   }
   function alPutInto(outCfg, exs, force) {
     var of = ofRead(force);
@@ -2892,6 +2902,13 @@
     if (night) return Math.round((typeof cf.nightBreakH === 'number' ? cf.nightBreakH : 2) * 60);
     return span > cf.breakThresholdH * 60 ? Math.round(cf.breakH * 60) : 0;
   }
+  /* 人ごとの休憩（staffBreak）を決めた人の、夜勤でない勤務の休憩（計算の blocksOf の置き換えと同じ条件: 拘束が休憩を引く長さを超える時はその人の休憩・ほかは0）。
+     決めていない人・夜勤は br のまま（窓の初めの値と、空で保存した時に使う・時刻だけ直した保存で長い休憩が黙って外れないように・反証レビュー 2026-12-20） */
+  function staffBr(sid, span, night, br) {
+    var cf = (month && month.config) || C.fillConfig({});
+    if (night || !cf.staffBreak || !Object.prototype.hasOwnProperty.call(cf.staffBreak, sid)) return br;
+    return span > cf.breakThresholdH * 60 ? cf.staffBreak[sid] : 0;
+  }
   function okOrD(r) { if (r && r.ok === true) return r; var err = new Error((r && r.error) || 'ng'); err.kintai = (r && r.error) || 'ng'; err.date = r && r.date; throw err; }
   /* その日の予定の時刻（手直しがあればそれ・無ければ予定の勤務の最初の始業と最後の終業）を窓に入れる値に */
   function schedPrefill(sid, date) {
@@ -2900,7 +2917,7 @@
     var r = (data && data.schedule || []).filter(function (x) { return x.staff_id === sid && x.work_date === date && (x.kind === 'work' || x.kind === 'night') && x.start_at && x.end_at; })
       .sort(function (a, b) { return Date.parse(a.start_at) - Date.parse(b.start_at); });
     if (!r.length) return { start: '', end: '', br: null };
-    return { start: hm(r[0].start_at), end: hm(r[r.length - 1].end_at), br: r.length === 1 ? r[0].break_min : null };
+    return { start: hm(r[0].start_at), end: hm(r[r.length - 1].end_at), br: r.length === 1 ? (r[0].kind === 'work' ? staffBr(sid, (Date.parse(r[0].end_at) - Date.parse(r[0].start_at)) / 60000, false, r[0].break_min) : r[0].break_min) : null };
   }
   function schedNow(sid, date) {
     var se = schedEditOf(sid, date), rows = (data && data.schedule || []).filter(function (x) { return x.staff_id === sid && x.work_date === date; });
@@ -2951,7 +2968,7 @@
       '<div class="row"><label style="flex:1">理由（必ず）<input type="text" id="e-reason" maxlength="200" style="flex:1;min-width:16em" placeholder="下のボタンで選ぶか、書いてください"' + (lk ? ' disabled' : '') + '></label></div>' +
       (lk ? '' : '<div class="presets" role="group" aria-label="よく使う理由">' + SCHED_REASONS.map(function (r) { return '<button type="button" class="btn sm" data-act="reason" data-r="' + esc(r) + '">' + esc(r) + '</button>'; }).join('') + '</div>') +
       '<p class="help">勤怠で数える「予定」を直します。シフトを取り込み直しても、ここで直した日はそのまま残ります（印「手直し」）。「手直しを外す」とシフトの予定（シフトに無い日は前提の時間）に戻ります。' +
-      '日付を2日以上にすると、選んだ曜日の日にまとめて入れます（この月分の中・62日まで）。終業が始業より前の時は、翌日の終業（夜勤）として入れます。休憩を空にすると、シフトの取り込みと同じ決まり（日をまたぐ勤務は夜勤の休憩・ほかは6時間を超える時だけいつもの休憩）で入れます（始業・終業を変えると、今の予定から入れた休憩は空に戻ります）。人ごとの休憩（設定の「手当の単価と対象」）を決めた人も、ここで直した日はここの休憩で数えます（空にして保存した日もシフトの決まりの休憩になります）。締めた月分の日は断られます。打刻はここでは変わりません。</p>' +
+      '日付を2日以上にすると、選んだ曜日の日にまとめて入れます（この月分の中・62日まで）。終業が始業より前の時は、翌日の終業（夜勤）として入れます。休憩を空にすると、シフトの取り込みと同じ決まり（日をまたぐ勤務は夜勤の休憩・ほかは6時間を超える時だけいつもの休憩）で入れます（始業・終業を変えると、今の予定から入れた休憩は空に戻ります）。人ごとの休憩（設定の「手当の単価と対象」）を決めた人は、夜勤でない6時間を超える勤務の休憩の初めの値と、空にして保存した時の休憩がその人の休憩になります。ここで直した日はここの休憩で数えます。締めた月分の日は断られます。打刻はここでは変わりません。</p>' +
       '<p class="help" id="e-msg" role="alert"></p>';
     openDlg('出勤予定を直す・入れる（' + perLabel() + '）', b, lk, '保存する', 'sched-save');
     dlgCtx.init = formState();
@@ -2978,6 +2995,7 @@
       if (br != null && !(br >= 0 && br <= 600)) { msg.textContent = '休憩は 0〜600 分で入れてください。'; return; }
       var span = ((+t1.slice(0, 2) * 60 + +t1.slice(3)) - (+t0.slice(0, 2) * 60 + +t0.slice(3)) + 1440) % 1440;
       if (br == null) br = defBreak(span, t1 <= t0);
+      if (brV === '') br = staffBr(sid, span, t1 <= t0, br);   /* 人ごとの休憩を決めた人は、空で保存した時もその人の休憩 */
       if (br >= span) { msg.textContent = '休憩が勤務の長さ以上です。'; return; }
       dates.forEach(function (x) { var se = schedEditOf(sid, x); rows.push({ work_date: x, op: 'set', start_at: isoAt(x, t0), end_at: isoAt(t1 <= t0 ? C.addDays(x, 1) : x, t1), break_min: br, rev: se ? se.rev : 0 }); });
     } else if (op === 'off') {
