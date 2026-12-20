@@ -857,5 +857,43 @@ console.log('\n— 打刻が2組以上の日も、認めていない予定の外
   t('予定の無い勤務は打刻どおり（2組で 6:30〜9:03・10:41〜12:03 → 235分）', run([], H).workMin === 235, run([], H).workMin);
 }
 
+console.log('\n— 予定を使わず打刻どおりに数える人（設定の freeStaff・2026-12-20 案C）—');
+{
+  const FS = { freeStaff: { sT02: true } };
+  const d = YM + '-08', rows = sched({}, { 8: '9-17' }).rows;
+  const vis = [P('sT02', 'in', d, '8:30'), P('sT02', 'out', d, '10:00'), P('sT02', 'in', d, '10:30'), P('sT02', 'out', d, '12:00'), P('sT02', 'in', d, '13:00'), P('sT02', 'out', d, '16:30')];
+  const m0 = month(rows, vis), m1 = month(rows, vis, [], FS), s0 = sumOf(m0, 'sT02'), s1 = sumOf(m1, 'sT02');
+  t('前提: 予定 9-17 の日に打刻3組・設定なしは予定で切る（早出の印・早退）', s0.workMin < 390 && s0.earlyLeaveMin > 0 && s0.reviewCount > 0, [s0.workMin, s0.earlyLeaveMin, s0.reviewCount]);
+  t('予定 9-17 の日に打刻3組 → 打刻どおり 90＋90＋210＝390分・所定内＝実働・法定内残業0', s1.workMin === 390 && s1.schedInMin === 390 && s1.legalInOverMin === 0 && s1.legalOverMin === 0, [s1.workMin, s1.schedInMin, s1.legalInOverMin, s1.legalOverMin]);
+  t('遅刻・早退0・要確認0・予定の無い勤務の印なし', s1.lateMin === 0 && s1.earlyLeaveMin === 0 && s1.lateCount === 0 && s1.earlyLeaveCount === 0 && s1.reviewCount === 0 && dayOf(m1, 'sT02', d).flags.indexOf('no_schedule') < 0, [s1.lateMin, s1.earlyLeaveMin, s1.reviewCount, dayOf(m1, 'sT02', d).flags]);
+  t('予定を無視した日の塊は overtimeMin 0・予定の無い勤務の実働に足さない', dayOf(m1, 'sT02', d).blocks.every((b) => b.overtimeMin === 0 && !b.sched) && s1.noSchedWorkMin === 0 && s1.overtimeMin === 0);
+  t('打刻の組の出勤漏れ・退勤漏れの印は今までどおり', (() => { const m = month(rows, [P('sT02', 'in', d, '9:00')], [], FS); return dayOf(m, 'sT02', d).flags.indexOf('missing_out') >= 0 && sumOf(m, 'sT02').reviewCount === 1; })());
+  const dn = YM + '-12', ns = [P('sT02', 'in', dn, '9:00'), P('sT02', 'out', dn, '12:00')];
+  const n0 = month([], ns), n1 = month([], ns, [], FS);
+  t('予定の無い日の勤務: 設定なしは no_schedule・noSchedWorkMin 180', dayOf(n0, 'sT02', dn).flags.indexOf('no_schedule') >= 0 && sumOf(n0, 'sT02').noSchedWorkMin === 180 && sumOf(n0, 'sT02').legalInOverMin === 180);
+  t('予定の無い日の勤務: 打刻どおりの人は no_schedule なし・noSchedWorkMin 0・所定内180・要確認0', dayOf(n1, 'sT02', dn).flags.indexOf('no_schedule') < 0 && sumOf(n1, 'sT02').noSchedWorkMin === 0 && sumOf(n1, 'sT02').schedInMin === 180 && sumOf(n1, 'sT02').legalInOverMin === 0 && sumOf(n1, 'sT02').reviewCount === 0);
+  const lg = month(rows, [P('sT02', 'in', d, '7:00'), P('sT02', 'out', d, '19:00')], [], FS), sl = sumOf(lg, 'sT02');
+  t('1日8時間超は法定外: 7:00〜19:00（休憩60）＝660分 → 法定外180・所定内480・法定内残業0', sl.workMin === 660 && sl.legalOverMin === 180 && sl.schedInMin === 480 && sl.legalInOverMin === 0, [sl.workMin, sl.legalOverMin, sl.schedInMin, sl.legalInOverMin]);
+  /* 有休・休暇のある日は予定を今までどおり使う（その人の結果が丸ごと同じ） */
+  const pOf = (m) => JSON.stringify(m.people.find((x) => x.staff.staff_id === 'sT02'));
+  const runL = (cfg, extra) => C.computeMonth(Object.assign({ ym: YM, staff: K_STAFF, schedule: rows, punches: [], days: [], config: cfg, now: NOW }, extra));
+  const lu1 = { leave_uses: [{ id: 'lu1', staff_id: 'sT02', use_date: d, days: 1 }] };
+  t('手入力の有休1日の日は予定ありの時と同じ（paidMin・paidDays・所定日数）', pOf(runL({}, lu1)) === pOf(runL(FS, lu1)) && sumOf(runL(FS, lu1), 'sT02').paidMin === 420 && sumOf(runL(FS, lu1), 'sT02').paidDays === 1, sumOf(runL(FS, lu1), 'sT02').paidMin);
+  const hp = { absences: [{ id: 'ah1', staff_id: 'sT02', date: d, kind: 'hourly_paid', minutes: 120 }], punches: [P('sT02', 'in', d, '11:00'), P('sT02', 'out', d, '17:00')] };
+  t('時間単位の有休（2時間）と 11:00〜17:00 の打刻の日は予定ありの時と同じ（効く分＝予定の実働420−予定の中で働いた360＝60分）', pOf(runL({ hourlyPaidLeave: true }, hp)) === pOf(runL({ hourlyPaidLeave: true, freeStaff: { sT02: true } }, hp)) && sumOf(runL({ hourlyPaidLeave: true, freeStaff: { sT02: true } }, hp), 'sT02').hourlyPaidEffMin === 60);
+  const sp = sched({}, { 8: '有', 9: '9-17' }).rows;
+  const runS = (cfg) => C.computeMonth({ ym: YM, staff: K_STAFF, schedule: sp, punches: [P('sT02', 'in', YM + '-09', '9:00'), P('sT02', 'out', YM + '-09', '17:00')], days: [], config: cfg, now: NOW });
+  const sp0 = sumOf(runS({}), 'sT02'), sp1 = sumOf(runS(FS), 'sT02');
+  t('シフトの有休の行の日は同じ分数（paidMin・paidDays）・その日は予定を使う', sp0.paidMin === sp1.paidMin && sp0.paidDays === sp1.paidDays && sp1.paidMin > 0 && dayOf(runS(FS), 'sT02', YM + '-08').paidMin === dayOf(runS({}), 'sT02', YM + '-08').paidMin, [sp0.paidMin, sp1.paidMin]);
+  t('有休の無い隣の日（9-17 を予定どおり）は打刻どおり 480−60＝420分・所定日数は有休の日だけ', sp1.workMin === 420 && sp1.schedInMin === 420 && sp0.schedDays === 2 && sp1.schedDays === 1, [sp1.workMin, sp0.schedDays, sp1.schedDays]);
+  /* 打刻どおりの人でない人は変わらない */
+  const both = [P('sT01', 'in', d, '6:30'), P('sT01', 'out', d, '18:30')].concat(vis), rb = sched({ 8: '日1' }, { 8: '9-17' }).rows;
+  const b0 = month(rb, both), b1 = month(rb, both, [], FS);
+  t('freeStaff でない人（試験 甲）の結果は1バイトも変わらない', JSON.stringify(b0.people.find((x) => x.staff.staff_id === 'sT01')) === JSON.stringify(b1.people.find((x) => x.staff.staff_id === 'sT01')));
+  t('freeStaff が空・無い時は結果が同じ', JSON.stringify(month(rb, both)) === JSON.stringify(month(rb, both, [], { freeStaff: {} })) && JSON.stringify(month(rb, both)) === JSON.stringify(month(rb, both, [], { freeStaff: { sT02: false } })));
+  t('fillConfig は値が true の鍵だけ残し、無い時は鍵を作らない', JSON.stringify(C.fillConfig({ freeStaff: { sT01: true, sT02: 1, sT03: 'true', 'x y': true, sT04: false } }).freeStaff) === '{"sT01":true}' && !('freeStaff' in C.fillConfig({})) && !('freeStaff' in C.fillConfig({ freeStaff: { a: false } })) && !('freeStaff' in C.fillConfig({ freeStaff: [true] })));
+  t('cleanFreeStaff を外から使える', typeof C.cleanFreeStaff === 'function' && C.cleanFreeStaff(null) === null);
+}
+
 console.log(`\n${pass} 件合格 / ${fail} 件不合格`);
 process.exit(fail ? 1 : 0);

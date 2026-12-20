@@ -169,10 +169,10 @@ console.log('\n— 3. 締め —');
     }
 
     console.log('\n— 5. 設定の保存 —');
-    const put = (vals, exs, cur, ex, sb) => new Function('AL', 'EX', 'CUR', 'VALS', 'window', 'SB', `
-      function rawCfg() { return CUR; } function readAlSet() { return VALS; } function sbRead() { return SB || null; } function ofRead() { return null; }
+    const put = (vals, exs, cur, ex, sb, fs) => new Function('AL', 'EX', 'CUR', 'VALS', 'window', 'SB', 'FS', `
+      function rawCfg() { return CUR; } function readAlSet() { return VALS; } function sbRead() { return SB || null; } function ofRead() { return null; } function fsRead() { return FS || null; }
       ${fnSrc('alPutInto')}
-      var out = JSON.parse(JSON.stringify(CUR)); var msg = alPutInto(out, ${exs ? 'JSON.parse(' + JSON.stringify(JSON.stringify(exs)) + ')' : 'null'}, false); return { msg: msg, out: out };`)(AL, ex === undefined ? EX : ex, cur, vals, { KintaiHoliday: H }, sb);
+      var out = JSON.parse(JSON.stringify(CUR)); var msg = alPutInto(out, ${exs ? 'JSON.parse(' + JSON.stringify(JSON.stringify(exs)) + ')' : 'null'}, false); return { msg: msg, out: out };`)(AL, ex === undefined ? EX : ex, cur, vals, { KintaiHoliday: H }, sb, fs);
     const v0 = { vals: AL.toConfig(AL.cleanConfig({})), bad: [] };
     const p0 = put(null, null, { foo: 1 });
     t('触っていない時は何も足さない（今の設定のまま）', p0.msg === '' && JSON.stringify(p0.out) === '{"foo":1}');
@@ -182,6 +182,11 @@ console.log('\n— 3. 締め —');
     t('休憩の欄を全部空にした保存は staffBreak の鍵を外す', pc.msg === '' && JSON.stringify(pc.out) === '{"foo":1}', pc.out);
     const pd = put(null, null, { foo: 1, staffBreak: { s01: 120 } });
     t('休憩の欄を触らない保存は今の staffBreak を残す', JSON.stringify(pd.out) === '{"foo":1,"staffBreak":{"s01":120}}', pd.out);
+    const pf = put(null, null, { foo: 1 }, undefined, null, { val: { s01: true } });
+    t('「打刻どおりに数える」の欄だけを直した保存は freeStaff だけを足し、手当の鍵を決めない（2026-12-20）', pf.msg === '' && JSON.stringify(pf.out) === '{"foo":1,"freeStaff":{"s01":true}}', pf.out);
+    const pg = put(null, null, { foo: 1, freeStaff: { s01: true } }, undefined, null, { val: null });
+    t('「打刻どおりに数える」を全部外した保存は freeStaff の鍵を外す', pg.msg === '' && JSON.stringify(pg.out) === '{"foo":1}', pg.out);
+    t('「打刻どおりに数える」の欄（als-p-）は専用の触った印で、手当の印（als-）より先に分ける', /id="als-p-' \+ i \+ '"/.test(fnSrc('alSetHtml')) && /indexOf\('als-p-'\) === 0\) fsTouched = true;/.test(K) && /fsTouched \|\| force/.test(fnSrc('fsRead')) && !/freeStaff/.test(fnSrc('readAlSet')));
     const pe = put(null, null, { foo: 1 }, undefined, { val: null, bad: ['x'] });
     t('休憩の欄に形の違う値がある時は保存しない', /人ごとの休憩を入れ直してください/.test(pe.msg));
     const p1 = put(v0, null, { foo: 1 });
