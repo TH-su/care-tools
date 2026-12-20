@@ -73,6 +73,14 @@ const MEETING20 = Object.assign({}, MEETING, {
   issues: Array.from({ length: 3 }, (_, i) => '架空の残された課題' + (i + 1) + '（' + 'え'.repeat(40) + '）').join('\n'),
 });
 
+/* 出席できない方への照会の回答（【照会】の行）がある確定した架空の会議（2026-12-20 本人指示）。要点は上限の300字の長い1件と短い2件で、
+   紙の「会議に出席できない場合の照会」の欄に分けて刷り、A4 横1枚に収まることを撮って見る（上の2つの材料は変えない） */
+const MEETINGINQ = Object.assign({}, MEETING, {
+  meetingId: 'M-C01-3', heldDate: '2026-01-03', createdDate: '2026-01-04', count: '1回目',
+  items: '架空の検討項目1（日中の過ごし方）\n【照会】2026-01-02 架空医院　試験 甲：' + '架空の回答の要点（夜間の見守りを続け、むくみが増えたら受診してください）'.repeat(9).slice(0, 300) +
+    '\n架空の検討項目2（入浴の回数）\n【照会】2025-12-26 架空訪問看護　見本 乙：架空の回答の要点（入浴の前に血圧を測る）\n【照会】2025-12-25 見本福祉用具：架空の回答の要点（手すりの位置を確かめる）',
+});
+
 export const sheets = [
   { key: 'meeting', arg: { id: 'C01', mid: 'M-C01-1' }, ready: '#cm-print *',
     /* ページの中で動く。方を開き、確定した会議を開いて、印刷部品で紙を組む（印刷のダイアログは開かない） */
@@ -117,6 +125,40 @@ export const sheets = [
       window.SUPrint.print('invite');
       return document.body.classList.contains('su-printing');
     } },
+  /* 照会の回答の欄がある記録の紙（2026-12-20）。開く会議の番号だけが違う */
+  { key: 'meetinginq', arg: { id: 'C01', mid: 'M-C01-3' }, ready: '#cm-print .pv-inq',
+    prepare: async (a) => {
+      const wait = async (fn) => { for (let i = 0; i < 150; i++) { let v = null; try { v = fn(); } catch (e) { v = null; } if (v) return v; await new Promise((r) => setTimeout(r, 100)); } return null; };
+      if (!(await wait(() => typeof openPerson_ === 'function' && window.SUPrint))) return false;
+      await openPerson_(a.id);
+      if (!(await wait(() => typeof cur !== 'undefined' && cur && listState === 'ok'))) return false;
+      const ok = await openMeeting_(a.mid, true);
+      if (!ok) return false;
+      window.print = function () {};
+      window.SUPrint.print('meeting');
+      return document.body.classList.contains('su-printing');
+    } },
+  /* 出席できない方への照会の文（A4 縦・相手ごとに1枚・2026-12-20 本人指示）。候補日の1つ目で招集の文を開き、照会の相手を2つ書いて紙を組む */
+  { key: 'inquiry', arg: { id: 'C01' }, ready: '#cm-inq-print .iq',
+    prepare: async (a) => {
+      const wait = async (fn) => { for (let i = 0; i < 150; i++) { let v = null; try { v = fn(); } catch (e) { v = null; } if (v) return v; await new Promise((r) => setTimeout(r, 100)); } return null; };
+      if (!(await wait(() => typeof openPerson_ === 'function' && window.SUPrint))) return false;
+      await openPerson_(a.id);
+      if (!(await wait(() => typeof cur !== 'undefined' && cur && listState === 'ok'))) return false;
+      const c = candsNow_().list.filter((x) => x.date)[0];
+      if (!c) return false;
+      invOpen_({ date: c.date, reason: c.reason });
+      inv.timeText = '14:00〜14:40'; inv.sender = '見本 ケア一'; inv.place = '架空の施設 相談室';
+      inqOpen_();
+      inv.inq.extra = '架空医院　試験 甲\n架空訪問看護　見本 乙';
+      inv.inq.ask = '架空の伺いたいこと（夜間の様子）';
+      inv.inq.due = CareMeetingCalc.todayJST();   // 出す日（今日）より前の期限は断るので、紙の材料は今日を期限にする
+      if (!inqOkDocs_()) return false;
+      window.print = function () {};
+      inqPrinting = true;
+      window.SUPrint.print('inquiry');
+      return document.body.classList.contains('su-printing');
+    } },
 ];
 
 /* 画面が送る要求に返す応答。紙に要らない要求には「中身なし」を返す（失敗にはしない） */
@@ -128,7 +170,7 @@ export function respond(body) {
       careOffice: 'みほん居宅介護支援センターA', careManager: '見本 ケア一', family: [{ name: '架空 花子', relation: '長女', kp: true }] } };
   }
   if (a === 'meeting') {
-    if (body.op === 'list') return { ok: true, rows: String(body.id) === 'C01' ? [JSON.parse(JSON.stringify(MEETING)), JSON.parse(JSON.stringify(MEETING20))] : [] };
+    if (body.op === 'list') return { ok: true, rows: String(body.id) === 'C01' ? [JSON.parse(JSON.stringify(MEETING)), JSON.parse(JSON.stringify(MEETING20)), JSON.parse(JSON.stringify(MEETINGINQ))] : [] };
     if (body.op === 'summary') return { ok: true, residents: { C01: { lastHeld: MEETING.heldDate } } };
     return { ok: true };
   }

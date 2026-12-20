@@ -249,6 +249,17 @@ t('担当者会議: refl が 0・形が違う時は refl の分を出さない�
   && dueLegal(cm({ refl: 2, reflR: 0, at: '2026-10-25' }), TODAY, 'admin') === '', '');
 t('担当者会議: refl を足しても黒の札の文は変えない', dueText(cm({ refl: 2, reflR: 1 }), TODAY) === '期限切れ2・30日以内3（6か月の分だけ・10/24時点）', dueText(cm({ refl: 2, reflR: 1 }), TODAY));
 
+/* 担当者会議の出席できない方への照会（2026-12-20 本人指示）: 控えの inq（回答の期限を過ぎた照会の数）。管理者だけ赤の札の後ろに足す */
+t('担当者会議: inq は管理者にだけ「回答の届いていない照会n」を出し、late・refl と並べる', dueLegal(cm({ inq: 2 }), TODAY, 'admin') === '回答の届いていない照会2'
+  && dueLegal(cm({ late: 2, lateR: 0, refl: 1, reflR: 0, inq: 3 }), TODAY, 'admin') === '会議の期限を過ぎた2・反映されていない変更1・回答の届いていない照会3', dueLegal(cm({ late: 2, lateR: 0, refl: 1, reflR: 0, inq: 3 }), TODAY, 'admin'));
+t('担当者会議: inq は事務所・現場・ログインしていない時は出さない（late は事務所に今までどおり）', ['office', 'field', 'pending', '', null].every((r) => dueLegal(cm({ inq: 3 }), TODAY, r) === '')
+  && dueLegal(cm({ late: 2, lateR: 0, inq: 3 }), TODAY, 'office') === '会議の期限を過ぎた2', '');
+t('担当者会議: inq が 0・形が違う・数えた日が先の時は inq の分を出さない（late は残す）', dueLegal(cm({ inq: 0 }), TODAY, 'admin') === ''
+  && [{ inq: 1.5 }, { inq: '2' }, { inq: -1 }, { inq: null }].every((o) => dueLegal(cm(o), TODAY, 'admin') === '')
+  && dueLegal(cm({ late: 1, lateR: 0, inq: 'x' }), TODAY, 'admin') === '会議の期限を過ぎた1'
+  && dueLegal(cm({ inq: 2, at: '2026-10-25' }), TODAY, 'admin') === '', '');
+t('担当者会議: inq を足しても黒の札の文は変えない', dueText(cm({ inq: 2 }), TODAY) === '期限切れ2・30日以内3（6か月の分だけ・10/24時点）', dueText(cm({ inq: 2 }), TODAY));
+
 /* 事故報告書（2026-12-06 本人指示）: 提出の期限の日付と期限なしの件数だけ。メニューが今日の日付で数える */
 const acc = (o) => JSON.stringify(Object.assign({ v: 1, at: '2026-10-24', acc: true, due: ['2026-10-20', '2026-10-22', '2026-10-27', '2026-11-30'], open: 1 }, o));
 t('事故報告書: 「期限切れa・次はあとd日・期限を数えられないn（m/d時点）」', dueText(acc({}), TODAY) === '期限切れ2・次はあと3日・期限を数えられない1（10/24時点）', dueText(acc({}), TODAY));

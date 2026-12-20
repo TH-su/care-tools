@@ -230,7 +230,7 @@ async function opened(opt) {
     const head = HTML.slice(0, HTML.indexOf('</head>'));
     const srcs = [...head.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
     t('head の部品は su-errors → su-devcfg → su-gas-auth → su-res-read → su-cfg-hint → su-perf → su-login-band → su-app-gate → su-facility → su-print → care-meeting-calc → meeting-plan-calc → weight-watch-calc → su-resident-hop の順（su-cfg-hint は改善プロンプト第6弾の2・su-gas-auth と su-res-read は 2026-10-29・su-devcfg は統合 0080・meeting-plan-calc は 2026-12-08 週間計画へ渡す・weight-watch-calc は 2026-12-18 体重管理の見張りから受け取る）', JSON.stringify(srcs) === JSON.stringify(
-      ['su-errors.js?v=2026-11-21', 'su-devcfg.js?v=2026-12-06.2', 'su-gas-auth.js?v=2026-11-17', 'su-res-read.js?v=2026-12-17', 'su-cfg-hint.js?v=2026-11-21.2', 'su-perf.js?v=2026-12-06.2', 'su-login-band.js?v=2026-12-06.2', 'su-app-gate.js?v=2026-12-18', 'su-facility.js?v=2026-12-18', 'su-print.js?v=2026-11-13', 'care-meeting-calc.js?v=2026-12-16', 'meeting-plan-calc.js?v=2026-12-08', 'weight-watch-calc.js?v=2026-12-18', 'su-resident-hop.js?v=2026-12-13']), srcs);
+      ['su-errors.js?v=2026-11-21', 'su-devcfg.js?v=2026-12-06.2', 'su-gas-auth.js?v=2026-11-17', 'su-res-read.js?v=2026-12-17', 'su-cfg-hint.js?v=2026-11-21.2', 'su-perf.js?v=2026-12-06.2', 'su-login-band.js?v=2026-12-06.2', 'su-app-gate.js?v=2026-12-18', 'su-facility.js?v=2026-12-18', 'su-print.js?v=2026-11-13', 'care-meeting-calc.js?v=2026-12-20', 'meeting-plan-calc.js?v=2026-12-08', 'weight-watch-calc.js?v=2026-12-18', 'su-resident-hop.js?v=2026-12-13']), srcs);
     t('su-print.css を読み、su-errors.js より前にスクリプトが無い', /<link rel="stylesheet" href="su-print\.css\?v=2026-11-13">/.test(head) && head.indexOf('<script') === head.indexOf('<script src="su-errors.js'));
     t('CSP・拡大を禁止しない viewport・no-store・noindex・題', /data-su-csp/.test(head) && /<meta name="viewport" content="width=device-width,initial-scale=1">/.test(head) && !/user-scalable=no|maximum-scale=1[^.0-9]/.test(head) &&
       /Cache-Control" content="no-store"/.test(head) && /robots" content="noindex/.test(head) && /<title>担当者会議の記録<\/title>/.test(head));
@@ -977,10 +977,10 @@ async function opened(opt) {
 
     /* 全数: 代入の数と、固定文だけの代入が本当に固定文か */
     const assigns = S.split('\n').filter((l) => /\.innerHTML\s*=(?!=)/.test(l)).reduce((n, l) => n + (l.match(/\.innerHTML\s*=(?!=)/g) || []).length, 0);
-    t('innerHTML への代入は31か所（増えたら点検表に足す・30〜31 は体重管理から届いた議題の候補の欄 paintWw_・中身は esc を通す wwHtml_＝25・描けない時は空の固定文・25 は録音の枠 recPaint_・中身は esc を通す recZoneHtml_・26〜27 は期限内に開いた割合の一覧の紙 defineOtPrint_・中身は esc を通す otPrintHtml_＝22-12・後始末は空の固定文・28〜29 は前回決めて反映されていない変更の欄 paintCarry_・中身は esc を通す carryHtml_＝24・描けない時は空の固定文）', assigns === 31, assigns);
+    t('innerHTML への代入は37か所（増えたら点検表に足す・37 は照会の回答の一覧 paintInqEdList_・中身は esc を通す inqEdListHtml_＝27-13・32〜36 は出席できない方への照会＝26 の見本と記録の欄 paintInqPv_・中身は esc を通す inqPvHtml_、出した照会の欄 paintInq_・中身は esc を通す inqListHtml_・描けない時は空の固定文、照会の文の紙 defineInqPrint_・中身は esc を通す inqPrintHtml_・後始末は空の固定文・30〜31 は体重管理から届いた議題の候補の欄 paintWw_・中身は esc を通す wwHtml_＝25・描けない時は空の固定文・25 は録音の枠 recPaint_・中身は esc を通す recZoneHtml_・26〜27 は期限内に開いた割合の一覧の紙 defineOtPrint_・中身は esc を通す otPrintHtml_＝22-12・後始末は空の固定文・28〜29 は前回決めて反映されていない変更の欄 paintCarry_・中身は esc を通す carryHtml_＝24・描けない時は空の固定文）', assigns === 37, assigns);
     t('insertAdjacentHTML・outerHTML・document.write は使わない', !/insertAdjacentHTML|outerHTML|document\.write/.test(S));
     const fixed = [...S.matchAll(/\.innerHTML\s*=\s*('(?:[^'\\]|\\.)*')\s*;/g)].map((m) => m[1]);
-    t('固定文だけの代入は14か所で、文字列に値をつないでいない', fixed.length === 14 && fixed.every((x) => x.indexOf("'+") < 0), fixed.length);
+    t('固定文だけの代入は16か所で、文字列に値をつないでいない（15〜16 は照会の欄と紙の空の固定文・2026-12-20）', fixed.length === 16 && fixed.every((x) => x.indexOf("'+") < 0), fixed.length);
 
     /* 名簿・入居者・記録・サーバーの文のすべてに入れる */
     const ROS = { v: 1, residents: [{ masterId: '901', name: EVIL, room: BREAK, active: true }, { masterId: '902', name: BREAK, room: ATTR, active: true }] };
@@ -2128,7 +2128,7 @@ async function opened(opt) {
     t('21-1 期限を過ぎた方の数を赤い札で出し、氏名と根拠・過ぎた日数は画面の中だけに出す', /class="late-badge">⚠ 会議の期限を過ぎた方 1 名/.test(A.html()) && /架空 一郎/.test(A.html()) && /前回から6か月/.test(A.html()) && /日過ぎています/.test(A.html()), A.html().slice(0, 400));
     const m1 = A.menu();
     t('21-2 メニューの控えには人数だけを足す（氏名・番号・日付の一覧は残さない）', m1 && m1.late === 1 && m1.lateR === 0 && !/架空|901/.test(JSON.stringify(m1)), m1);
-    t('21-3 読むのは cm_due_list と cm_late_list だけ（書かない）', A.rpc.map((c) => c.fn).sort().join(',') === 'cm_due_list,cm_late_list');
+    t('21-3 読むのは cm_due_list と cm_late_list だけ（書かない・出した照会の台帳 cm_inq_list＝26 のほかに）', A.rpc.map((c) => c.fn).sort().join(',') === 'cm_due_list,cm_inq_list,cm_late_list');
     t('21-4 月ごとの期限内に開いた割合の表を出す（照会で代えたの列つき）', /期限内に開いた割合（月ごと/.test(A.html()) && /<th scope="col">照会で代えた<\/th>/.test(A.html()));
     /* 理由を記録する */
     A.ctx.lateEdit_('901', 'interval', A.ctx.lateSt.sum.list[0].items[0].date);
@@ -2197,7 +2197,7 @@ async function opened(opt) {
     t('22-7 居室は紙に出さない', !/777|居室/.test(P));
     pdef.after();
     t('22-8 刷り終えたら紙の中身を消す（端末に残さない）', T.el('cm-ot-print').innerHTML === '' && pdef.when() === false);
-    t('22-9 一覧のために新しく読まない・書かない（読むのは2つだけ）', rpc.slice().sort().join() === 'cm_due_list,cm_late_list');
+    t('22-9 一覧のために新しく読まない・書かない（読むのは2つだけ・選ぶ画面の出した照会の台帳 cm_inq_list＝26 のほかに）', rpc.slice().sort().join() === 'cm_due_list,cm_inq_list,cm_late_list');
     t('22-10 期間と一覧は端末に残さない', T.writes.every((w) => !/otMonths|ontime|cm-ot/.test(String(w[0] || '') + String(w[1] || ''))));
     T.ctx.lateChange_({ getAttribute: () => 'otMonths', value: '99' });
     t('22-11 決まった期間（6・12）のほかは6か月にする', /value="6" checked/.test(T.ctx.otCtlHtml_()) && !/value="12" checked/.test(T.ctx.otCtlHtml_()));
@@ -2247,7 +2247,7 @@ async function opened(opt) {
     t('23-1 反映されていない変更の数を札で出し、氏名と変更・理由は画面の中だけに出す', /⚠ 週間計画・実施に反映されていない変更 1 件/.test(A.html()) && /架空 一郎/.test(A.html()) && /中止した予定が週間計画に残っています/.test(A.html()), A.html().slice(0, 600));
     const m1 = A.menu();
     t('23-2 メニューの控えには数だけを足す（氏名・番号・変更の中身は残さない）', m1 && m1.refl === 1 && m1.reflR === 0 && !/架空|901|M901|生活/.test(JSON.stringify(m1)), m1);
-    t('23-3 読むのは cm_reflect_src と cm_reflect_list（期限を過ぎた会議の2つと、会議で決めたことの cm_carry_list＝24 のほかに書かない）', A.rpc.every((c) => /^cm_(reflect_src|reflect_list|due_list|late_list|carry_list)$/.test(c.fn)), A.rpc.map((c) => c.fn));
+    t('23-3 読むのは cm_reflect_src と cm_reflect_list（期限を過ぎた会議の2つと、会議で決めたことの cm_carry_list＝24・出した照会の台帳 cm_inq_list＝26 のほかに書かない）', A.rpc.every((c) => /^cm_(reflect_src|reflect_list|due_list|late_list|carry_list|inq_list)$/.test(c.fn)), A.rpc.map((c) => c.fn));
     const srcCall = A.rpc.find((c) => c.fn === 'cm_reflect_src');
     t('23-4 照らす会議の期間は今日から1年前まで', srcCall && srcCall.args.p_to === TODAY && srcCall.args.p_from === daysAgo(365), srcCall && srcCall.args);
     t('23-5 中止の変更だけの時は受け口 cs-units へ送らない（送る物が無い）', A.inv.length === 0, A.inv);
@@ -2344,7 +2344,7 @@ async function opened(opt) {
     const A = await mkCarry();
     const nx = A.nx();
     t('24-1 入居者マスタから直接開いても、反映されていない変更を次回の候補日の窓に並べる', /前回決めて反映されていない変更（1 件）/.test(nx) && /中止：訪問介護（生活２）/.test(nx) && /まだ決めていません/.test(nx), nx.slice(0, 900));
-    t('24-2 読むのは反映の材料・記録と会議で決めたことの一覧だけ（1回だけ読む）', A.rpc.filter((c) => c.fn === 'cm_reflect_src').length === 1 && A.rpc.every((c) => /^cm_(reflect_src|reflect_list|carry_list)$/.test(c.fn)), A.rpc.map((c) => c.fn));
+    t('24-2 読むのは反映の材料・記録と会議で決めたことの一覧だけ（1回だけ読む・出した照会の台帳 cm_inq_list＝26 のほかに）', A.rpc.filter((c) => c.fn === 'cm_reflect_src').length === 1 && A.rpc.every((c) => /^cm_(reflect_src|reflect_list|carry_list|inq_list)$/.test(c.fn)), A.rpc.map((c) => c.fn));
     t('24-3 招集の文を開く前は［議題に足す］を出さず、開き方を案内する', !/data-act="carry-add"/.test(nx) && /招集の文を作る」を開くと、議題に足せます/.test(nx));
     await click(A, 'inv-cand', { 'data-i': '0' });
     const it0 = A.ctx.carryList_()[0], rk = A.ctx.CareMeetingCalc.reflectRecKey(it0.id, it0.mid, it0.key);
@@ -2488,6 +2488,390 @@ async function opened(opt) {
     t('25-16 候補を端末（localStorage・sessionStorage）に書かない', ![A, B, C2].some((x) => x.writes.some((w) => /su-ww|wwIn|体重|BMI/.test(String(w[2] || '') + String(w[3] || '')))));
 
     t('25-17 知らせてから15秒たっても届かない時は「届きませんでした」と出し、届いたら止める（反証レビュー 2026-12-18）', /setTimeout\(function\(\)\{ wwWait=0; if\(wwAskAt>0&&!wwIn\) toast\('⚠ 体重管理から議題の候補が届きませんでした/.test(cutF(S, 'wwAsk_')) && /15000\)/.test(cutF(S, 'wwAsk_')) && /clearTimeout\(wwWait\)/.test(cutF(S, 'wwOnMsg_')));
+  }
+
+  group('26. 出席できない方への照会（照会の文・印刷・PDF・出した照会の台帳・照会の回答・紙の欄・2026-12-20 本人指示）');
+  {
+    const EVIL = '<img src=x onerror=alert(1)>';
+    const unsafe = (h) => /<img/i.test(h) || /<script/i.test(h) || /["']\s*on[a-z]+\s*=/i.test(h);
+    const DATE = daysAgo(-30), DUE0 = daysAgo(3);
+    const RX = { id: 901, name: '架空 一郎', room: '101', careLevel: '要介護2', careOffice: '架空居宅', careManager: '架空 担当', careCertStart: '2026-01-01', careCertEnd: '2099-12-31', hospitalized: false,
+      hospital: '架空医院\n見本クリニック', doctor: '試験 甲\n試験 乙', hospitalTel: '000-0000-0000', services: { homeCare: { on: true, name: '架空訪問介護' }, dayCare: { on: false, name: '見本デイ' } },
+      welfareEquip: '見本福祉用具', welfareEquipTel: '000-0000-0001', family: [{ name: '架空 家族', relation: '長女', kp: true }] };
+    const mkInq = async (o) => {
+      o = o || {};
+      const rpc = [];
+      let rows = (o.rows || []).slice();
+      const answer = (fn, args) => {
+        if (o.rpc) { const r = o.rpc(fn, args); if (r !== undefined) return r; }
+        if (fn === 'cm_inq_list') return { data: { ok: true, today: TODAY, rows: rows.slice() } };
+        if (fn === 'cm_inq_put') {
+          if (o.putNg && o.putNg(args)) return { data: { ok: false, error: 'baddue' } };
+          rows = rows.filter((r) => !(r.id === args.p_id && r.date === args.p_date && r.key === args.p_key));
+          if (args.p_state === 'sent') rows.push({ id: args.p_id, date: args.p_date, key: args.p_key, kind: args.p_kind, state: 'sent', sent: args.p_sent, due: args.p_due, ans: '', at: '' });
+          if (args.p_state === 'answered') rows.push({ id: args.p_id, date: args.p_date, key: args.p_key, kind: 'office', state: 'answered', sent: daysAgo(10), due: daysAgo(5), ans: args.p_ans, at: '' });
+          return { data: { ok: true, at: 'x' } };
+        }
+        if (fn === 'cm_due_list' || fn === 'cm_late_list') return { data: { ok: true, rows: [] } };
+        return { error: { code: 'PGRST202', message: 'x' } };
+      };
+      const SUAuth = { STATUS: { OK: 'ok' }, check: () => Promise.resolve({ status: 'ok', role: 'office' }),
+        client: () => ({ auth: { getSession: () => Promise.resolve({ data: { session: { access_token: 'at-kakuu' } } }) },
+          rpc: (fn, args) => { rpc.push({ fn, args }); return Promise.resolve(answer(fn, args)); },
+          functions: { invoke: () => Promise.resolve({ data: { ok: true, residents: {} } }) } }) };
+      const defs = {}, printed = [];
+      const rx = o.rx || RX;
+      const handler = (b) => (b.action === 'getResident' ? { record: JSON.parse(JSON.stringify(rx)) }
+        : gas({ list: () => ({ ok: true, rows: o.meetings || [] }), summary: () => ({ ok: true, residents: { 901: { lastHeld: daysAgo(30) } } }) })(b));
+      const T = load({ roster: ROSTER, role: o.device, handler, search: o.search || '',
+        window: { SUAuth, SUPrint: { define(n, s) { defs[n] = s; }, print(n) { printed.push(n); }, facGate(go) { go(); return Promise.resolve(true); } },
+          SUResRead: { liveReady: () => Promise.resolve(o.live === undefined ? true : o.live), call() { return Promise.reject(new Error('x')); }, write() {} } } });
+      T.ls.m.set('sb-kakuu-auth-token', '{}');
+      T.ctx.SUPrint = T.ctx.window.SUPrint;
+      if (o.pick) { await T.ctx.showPicker_(); for (let i = 0; i < 10; i++) await settle(); }
+      else { await T.ctx.openPerson_('901'); for (let i = 0; i < 10; i++) await settle(); }
+      return Object.assign(T, { rpc, defs, printed, rows: () => rows, nx: () => T.el('cm-next').innerHTML + T.el('cm-inq').innerHTML + T.el('cm-inq-pv').innerHTML,
+        menu: () => JSON.parse(T.ls.m.get('cm_menu_due') || 'null') });
+    };
+    const btn = (act, attrs) => ({ disabled: false, getAttribute: (k) => (k === 'data-act' ? act : (attrs || {})[k] || null) });
+    const click = (T, act, attrs) => T.ctx.onNextClick_({ target: { closest: () => btn(act, attrs) } });
+    const tgt = (o) => Object.assign({ id: '', value: '', checked: false, getAttribute: (k) => (o.attrs || {})[k] || null }, o);
+    const C = CALC;
+
+    /* 照会の区画を開く */
+    const A = await mkInq();
+    A.ctx.invOpen_({ date: DATE, reason: '認定の更新' });
+    let nx = A.el('cm-next').innerHTML;
+    t('26-1 招集の文の窓に、たたんだ「出席できない方へ照会の文を作る」のボタン（開くまで区画を出さない）', /data-act="inq-open" aria-expanded="false">出席できない方へ照会の文を作る/.test(nx) && !/cm-inq-pv/.test(nx), nx.slice(-1500));
+    t('26-1b 区画は「出席をお願いする方」の下・見本の上', nx.indexOf('cm-inv-who-h') < nx.indexOf('cm-inq-box') && nx.indexOf('cm-inq-box') < nx.indexOf('id="cm-inv-pv"'));
+    click(A, 'inq-open'); await settle();
+    nx = A.el('cm-next').innerHTML;
+    const cs = A.ctx.inqCands_();
+    t('26-2 相手の候補: ケアマネージャー・主治医（医療機関と医師名の組）・使っているサービスの事業所・福祉用具（ご家族は入れない）',
+      cs.some((w) => /ケアマネージャー/.test(w.role)) && cs.some((w) => w.role === '架空医院' && w.name === '試験 甲' && w.kind === 'doctor') && cs.some((w) => w.role === '見本クリニック' && w.name === '試験 乙')
+      && cs.some((w) => w.role === '架空訪問介護' && w.type === '訪問介護') && !cs.some((w) => w.role === '見本デイ') && cs.some((w) => w.role === '見本福祉用具' && w.type === '福祉用具')
+      && !cs.some((w) => /ご家族/.test(w.role) || w.name === '架空 家族'), cs);
+    t('26-2b 方の記録に電話・FAX を持たない（名前だけ）', !/000-0000/.test(JSON.stringify(A.ctx.cur)));
+    t('26-3 ✔︎は初めは外し、種類の選び（初めは見当）・回答の期限（会議の3日前）・会議の目的・特に伺いたいことの欄を出す',
+      !/data-inq-sel="[^"]+" checked/.test(nx) && /data-inq-kind=/.test(nx) && A.ctx.inv.inq.due === C.inqDueDefault(DATE, TODAY) && A.ctx.inv.inq.purpose === '要介護認定の更新に合わせて、ケアプランを見直すため'
+      && /id="cm-inq-due"/.test(nx) && /id="cm-inq-purpose"[^>]*maxlength="200"/.test(nx) && /id="cm-inq-ask" rows="2" maxlength="500"/.test(nx) && /検討する項目は、上の「議題の案」をそのまま使います/.test(nx));
+    t('26-3b 相手が無い時は ⚠ を出し、印刷・PDF・記録のボタンを押せない', /⚠ 照会する相手に✔︎を付けるか/.test(A.ctx.inqPvHtml_()) && /data-act="inq-print" disabled/.test(A.ctx.inqPvHtml_()));
+    const doc = cs.find((w) => w.role === '架空医院'), svc = cs.find((w) => w.role === '架空訪問介護');
+    A.ctx.onNextChange_({ target: tgt({ checked: true, attrs: { 'data-inq-sel': doc.key } }) });
+    A.ctx.onNextChange_({ target: tgt({ checked: true, attrs: { 'data-inq-sel': svc.key } }) });
+    A.ctx.onNextInput_({ target: tgt({ id: 'cm-inq-ask', value: '夜間の様子' }) });
+    const pv = A.ctx.inqPvHtml_();
+    t('26-4 選んだ相手ごとに照会の文（inquiryText）の見本と回答の欄を出す', (pv.match(/class="iq-pv"/g) || []).length === 2 && /架空医院　試験 甲先生/.test(pv) && /架空訪問介護　ご担当者様/.test(pv)
+      && /サービス担当者会議に係る照会（依頼）/.test(pv) && /特に伺いたいこと/.test(pv) && /回答の欄/.test(pv) && /架空 一郎様のサービス担当者会議/.test(pv), pv.slice(0, 600));
+    t('26-5 照会の区画の入力は書きかけに数える（閉じる・ほかへ移る前に確かめる）', A.ctx.inv.touched === true && A.ctx.invDirty_() === true);
+    /* 印刷 */
+    A.ctx.defineInqPrint_();
+    const sp = A.defs.inquiry;
+    t('26-6 印刷は SUPrint の inquiry（A4 縦・余白15・#cm-inq-print・ボタンから刷る時だけ）', sp && sp.paper === 'A4 portrait' && sp.margin === 15 && sp.root === '#cm-inq-print' && sp.when() === false && !sp.fit);
+    await A.ctx.inqPrint_(); await settle();
+    t('26-6b ［照会の文を印刷］で施設情報を待ってから刷る', A.printed[0] === 'inquiry' && sp.when() === true && /facGate/.test(cutF(S, 'inqPrint_')));
+    sp.before();
+    const pp = A.el('cm-inq-print').innerHTML;
+    t('26-7 紙は相手ごとに1枚（.iq）・回答の欄の枠・見出しの施設名と印刷日の印は付けない', (pp.match(/class="iv iq"/g) || []).length === 2 && /class="iq-ab"/.test(pp) && !/data-su-print-head/.test(pp) && sp.pagesOf() === 2, pp.slice(0, 300));
+    sp.after();
+    t('26-7b 刷り終えたら紙の中身を消す', A.el('cm-inq-print').innerHTML === '' && A.ctx.inqPrinting === false);
+    t('26-7c 紙の CSS: 照会の時だけ #cm-inq-print を出し、ほかの3つの紙を隠す（ほかの紙の時は出さない）',
+      /#cm-inq-print\{display:none\}/.test(HTML) && /body\.su-print-inquiry #cm-print,body\.su-print-inquiry #cm-inv-print,body\.su-print-inquiry #cm-ot-print\{display:none !important\}/.test(HTML)
+      && /body\.su-print-inquiry #cm-inq-print\{display:block\}/.test(HTML) && /<div id="cm-inq-print"><\/div>/.test(HTML));
+    /* PDF */
+    const pdfSrc = cutF(S, 'inqPdf_') + cutF(S, 'inqLoadJsPdf_') + cutF(S, 'inqPdfBlob_');
+    t('26-8 PDF は同梱の jsPDF を初めて使う時に読み、ファイル名は inqFileName（氏名を入れない）・blob の URL はすぐ戻す・描いた紙を残さない',
+      /INQ_JSPDF='jspdf-2\.5\.1\.umd\.js'/.test(S) && /inqFileName\(inv\.date\)/.test(pdfSrc) && /revokeObjectURL/.test(pdfSrc) && /cv\.width=1; cv\.height=1;/.test(pdfSrc) && /facGate/.test(pdfSrc)
+      && !/cur\.name/.test(pdfSrc) && /inquiryLayout/.test(pdfSrc));
+    /* 台帳へ記録 */
+    t('26-9 台帳を読めた時だけ［出した照会として記録する］を出し、出した日（今日以前・照会の文の日付）は区画の欄に出す', /data-act="inq-put"/.test(A.ctx.inqPvHtml_()) && /id="cm-inq-sent" type="date" max="/.test(A.ctx.inqBoxHtml_()));
+    const n0 = A.rpc.length;
+    await A.ctx.inqPut_(); for (let i = 0; i < 10; i++) await settle();
+    const puts = A.rpc.slice(n0).filter((c) => c.fn === 'cm_inq_put');
+    t('26-10 選んだ相手ごとに cm_inq_put（state sent）を順に送る', puts.length === 2 && puts.every((c) => c.args.p_state === 'sent' && c.args.p_id === '901' && c.args.p_date === DATE && c.args.p_sent === TODAY && c.args.p_due === A.ctx.inv.inq.due && c.args.p_ans === ''), puts.map((c) => c.args));
+    t('26-10b 送るのは番号・会議の日・相手の印・種類・出した日・期限・回答の日だけ（氏名・所属・文を送らない）',
+      puts.every((c) => JSON.stringify(Object.keys(c.args)) === JSON.stringify(['p_id', 'p_date', 'p_key', 'p_kind', 'p_state', 'p_sent', 'p_due', 'p_ans']) && /^[0-9a-f]{16}$/.test(c.args.p_key))
+      && !/架空|試験|見本|医院|訪問介護|照会/.test(JSON.stringify(A.rpc.map((c) => c.args || {}))), puts.map((c) => c.args));
+    t('26-10c 種類は選んだ値（医院は主治医・事業所は事業所）', puts.find((c) => c.args.p_key === doc.key).args.p_kind === 'doctor' && puts.find((c) => c.args.p_key === svc.key).args.p_kind === 'office');
+    t('26-10d 済んだら台帳を読み直し、「2 通を出した照会として記録しました」', A.rpc.slice(n0).some((c) => c.fn === 'cm_inq_list') && /2 通を出した照会として記録しました/.test(A.ctx.inv.inq.msg), A.ctx.inv.inq.msg);
+    const lh = A.el('cm-inq').innerHTML;
+    t('26-11 方の画面の「出した照会」の欄: 会議の日・種類・相手の名前（この画面で記録した相手）・出した日・期限・回答待ち・2つのボタン',
+      /出した照会（2 件・回答待ち 2 件）/.test(lh) && /架空医院　試験 甲/.test(lh) && /主治医/.test(lh) && /回答待ち/.test(lh) && /data-act="inq-ans"/.test(lh) && /data-act="inq-cancel"/.test(lh), lh.slice(0, 800));
+    /* 途中で断られたら止める */
+    const B = await mkInq({ putNg: (a) => a.p_kind === 'office' });
+    B.ctx.invOpen_({ date: DATE, reason: '' }); click(B, 'inq-open');
+    const bc = B.ctx.inqCands_();
+    ['架空医院', '架空訪問介護', '見本福祉用具'].forEach((r) => { const w = bc.find((x) => x.role === r); B.ctx.onNextChange_({ target: tgt({ checked: true, attrs: { 'data-inq-sel': w.key } }) }); });
+    await B.ctx.inqPut_(); for (let i = 0; i < 10; i++) await settle();
+    t('26-12 途中で断られたらそこで止め、何通残せたかを出す', B.rpc.filter((c) => c.fn === 'cm_inq_put').length === 2 && /1 通を記録しました。残り 2 通は記録できませんでした（回答の期限の形が違うか、出した日より前です）/.test(B.ctx.inv.inq.msg), B.ctx.inv.inq.msg);
+    /* 口が無い */
+    const M = await mkInq({ rpc: (fn) => (fn === 'cm_inq_list' ? { error: { code: 'PGRST202', message: 'x' } } : undefined), rows: [] });
+    M.ctx.invOpen_({ date: DATE, reason: '' }); click(M, 'inq-open');
+    t('26-13 台帳の口が無い時は記録のボタン・出した照会の欄を出さず「この端末では使えません」と出す（印刷と PDF は使える）',
+      !/data-act="inq-put"/.test(M.ctx.inqPvHtml_()) && /出した照会の台帳は、この端末では使えません（照会の文の印刷と PDF は使えます）/.test(M.ctx.inqPvHtml_()) && M.el('cm-inq').innerHTML === '' && M.ctx.inqSt.st === 'idle');
+    const Mp = await mkInq({ pick: true, rpc: (fn) => (fn === 'cm_inq_list' ? { error: { code: '42883', message: 'x' } } : undefined) });
+    t('26-13b 選ぶ画面でも口が無い時は札を出さず、メニューの控えに inq を足さない', !/回答の期限を過ぎた照会/.test(Mp.el('cm-pick').innerHTML) && Mp.menu() && !('inq' in Mp.menu()), Mp.menu());
+    const Ms = await mkInq({ live: false });
+    t('26-13c 新しい保存先へ切り替える前は台帳を読まない', !Ms.rpc.some((c) => c.fn === 'cm_inq_list'));
+    /* 選ぶ画面の札とメニューの控え */
+    const RW = (o) => Object.assign({ id: '901', date: daysAgo(20), key: 'aaaa1111bbbb2222', kind: 'doctor', state: 'sent', sent: daysAgo(30), due: daysAgo(10), ans: '', at: '' }, o);
+    const P = await mkInq({ pick: true, search: '?view=late', rows: [RW(), RW({ id: '903', key: 'cccc3333dddd4444' }), RW({ key: 'eeee5555ffff6666', due: TODAY }), RW({ id: '902', key: 'aaaa2222bbbb3333', state: 'answered', ans: daysAgo(1) })] });
+    const ph = P.el('cm-pick').innerHTML;
+    t('26-14 選ぶ画面: 回答の期限を過ぎた照会の赤い札（在籍の方だけ・期限の当日と回答ありは数えない）と一覧（氏名は名簿から・会議の日・種類・期限・過ぎた日数・この方を開く）',
+      /<span class="late-badge">⚠ 回答の期限を過ぎた照会 1 件<\/span>/.test(ph) && /架空 一郎/.test(ph) && /10 日過ぎています/.test(ph) && /data-act="pick" data-id="901"/.test(ph) && /主治医/.test(ph) && !/架空 三郎/.test(ph.slice(ph.indexOf('cm-inq-late'))), ph.slice(0, 900));
+    t('26-14b ?view=late で開いた時は欄も開く', /id="cm-inq-late" open/.test(ph));
+    const pm = P.menu();
+    t('26-15 メニューの控えに足すのは数（inq）だけ', pm && pm.inq === 1 && !/aaaa|901|架空|主治医/.test(JSON.stringify(pm)), pm);
+    const P0 = await mkInq({ pick: true, rows: [RW({ due: TODAY })] });
+    t('26-15b 0件の時は札を出さない（控えの inq は 0）', !/回答の期限を過ぎた照会/.test(P0.el('cm-pick').innerHTML) && P0.menu().inq === 0);
+    /* 方の画面で読んだ・書いた時はメニューの控えを書き直さない */
+    const w0 = A.writes.filter((w) => w[2] === 'cm_menu_due').length;
+    await A.ctx.inqLoad_(true); await settle(); await settle();
+    t('26-16 方の画面で台帳を読み直してもメニューの控えを書かない', A.writes.filter((w) => w[2] === 'cm_menu_due').length === w0);
+    /* 回答を記録する → 記録を選ぶ */
+    const D = await mkInq({ rows: [RW({ date: daysAgo(5), due: daysAgo(2) })], meetings: [row({ meetingId: 'M20261201100000' + '5001', status: 'final', heldDate: daysAgo(5) })] });
+    const drk = daysAgo(5) + '|aaaa1111bbbb2222';
+    click(D, 'inq-ans', { 'data-rk': drk }); await settle();
+    let dh = D.el('cm-inq').innerHTML;
+    t('26-17 確定した記録しか無い日は「この日の記録は確定しています…」と［回答の日だけ残す］を出し、［新しい記録を作る］も出す',
+      /この日の記録は確定しています。「下書きに戻す」で戻してから、もう一度押してください/.test(dh) && /data-act="inq-only"/.test(dh) && /新しい記録を作る/.test(dh) && /⚠ 期限を 2 日過ぎています/.test(dh)
+      && /（相手の名前は、出した照会の文で確かめてください）/.test(dh), dh.slice(0, 900));
+    D.ctx.onNextInput_({ target: tgt({ value: daysAgo(1), attrs: { 'data-inq-only': '1' } }) });
+    click(D, 'inq-only', { 'data-rk': drk }); for (let i = 0; i < 10; i++) await settle();
+    const dput = D.rpc.filter((c) => c.fn === 'cm_inq_put');
+    t('26-18 ［回答の日だけ残す］は記録に入れず cm_inq_put answered だけ（種類・出した日・期限は送らない）', dput.length === 1 && dput[0].args.p_state === 'answered' && dput[0].args.p_ans === daysAgo(1)
+      && dput[0].args.p_kind === '' && dput[0].args.p_sent === '' && dput[0].args.p_due === '' && D.sent().length === 0, dput.map((c) => c.args));
+    /* 取り消し */
+    const E = await mkInq({ rows: [RW()], answer: true });
+    click(E, 'inq-cancel', { 'data-rk': RW().date + '|aaaa1111bbbb2222' }); for (let i = 0; i < 10; i++) await settle();
+    const eput = E.rpc.filter((c) => c.fn === 'cm_inq_put');
+    t('26-19 ［照会を取り消す］は確かめてから state \'\' を送る', E.cnt.ask.some((a) => /照会を取り消しますか/.test(a.title)) && eput.length === 1 && eput[0].args.p_state === '' && eput[0].args.p_ans === '');
+    /* 新しい記録で回答を入れて保存 → 台帳を回答ありに */
+    const G = await mkInq({ rows: [RW({ key: doc.key, date: DATE })] });
+    G.ctx.inqNames[doc.key] = '架空医院　試験 甲';
+    click(G, 'inq-ans', { 'data-rk': DATE + '|' + doc.key }); await settle();
+    click(G, 'inq-to', { 'data-rk': DATE + '|' + doc.key, 'data-mid': '' }); for (let i = 0; i < 6; i++) await settle();
+    t('26-20 ［新しい記録を作る］は新しい記録を開いて開催日に会議の日を入れ、照会の回答の相手に名前を入れておく（保存できたら回答ありにする印）',
+      G.ctx.ed && G.ctx.ed.mode === 'new' && G.ctx.ed.rec.heldDate === DATE && G.ctx.ed.inqIn.who === '架空医院　試験 甲' && G.ctx.ed.inqPend.length === 1 && G.ctx.ed.inqPend[0].key === doc.key, G.ctx.ed && G.ctx.ed.inqIn);
+    const eh = G.ctx.editorHtml_(G.ctx.ed, G.ctx.cur);
+    t('26-21 編集の「照会の回答」は「出席者」の後・「検討した項目」の前・説明の1行・入力（回答の日・相手80字・要点300字）', eh.indexOf('cm-att') < eh.indexOf('id="cm-iqe-h"') && eh.indexOf('id="cm-iqe-h"') < eh.indexOf('cm-f-items')
+      && /入れた回答は「検討した項目」に【照会】の行として入り、紙では「会議に出席できない場合の照会」の欄に分けて刷ります。［下書きを保存］で残してください。/.test(eh)
+      && /id="cm-iqa-who" type="text" data-iqa="who" maxlength="80"/.test(eh) && /id="cm-iqa-gist" data-iqa="gist" rows="2" maxlength="300"/.test(eh) && !/data-f="inq|data-iqa="[a-z]+" data-f/.test(eh), eh.slice(eh.indexOf('cm-iqe-h') - 200, eh.indexOf('cm-iqe-h') + 900));
+    G.ctx.onEdInput_({ target: tgt({ id: 'cm-iqa-gist', value: '夜間の見守りを\n続けてください', attrs: { 'data-iqa': 'gist' } }) });
+    G.ctx.inqIn_();
+    const line = '【照会】' + TODAY + ' 架空医院　試験 甲：夜間の見守りを 続けてください';
+    t('26-22 ［回答を入れる］で「検討した項目」に【照会】の行を足し、書きかけにする', G.ctx.ed.rec.items.split('\n').indexOf(line) >= 0 && G.ctx.ed.touched === true && G.ctx.ed.inqPend[0].line === line, G.ctx.ed.rec.items);
+    G.ctx.ed.inqIn = { date: TODAY, who: '架空医院　試験 甲', gist: '夜間の見守りを 続けてください' }; G.ctx.inqIn_();
+    t('26-22b 同じ行は2回足さない', G.ctx.ed.rec.items.split('\n').filter((l) => l === line).length === 1 && G.cnt.toast.some((m) => /同じ回答がもう入っています/.test(m)));
+    G.ctx.ed.inqIn = { date: daysAgo(-1), who: 'x', gist: 'y' }; G.ctx.inqIn_();
+    t('26-22c 回答の日に先の日付は入れない（区画の中に断りを出す）', G.ctx.ed.inqMsg === '回答の日に先の日付は入れられません' && /⚠ 回答の日に先の日付は入れられません/.test(G.ctx.editorHtml_(G.ctx.ed, G.ctx.cur)));
+    G.ctx.ed.inqMsg = '';
+    Object.assign(G.ctx.ed.rec, { sourceName: '架空 一郎', place: '架空の会議室' });
+    const g0 = G.rpc.length;
+    await G.ctx.cmSave_(); for (let i = 0; i < 10; i++) await settle();
+    const gput = G.rpc.slice(g0).filter((c) => c.fn === 'cm_inq_put');
+    t('26-23 保存が成功したら、その回答の行が入った相手だけ cm_inq_put answered（回答の日）を送り、台帳を読み直す',
+      gput.length === 1 && gput[0].args.p_state === 'answered' && gput[0].args.p_key === doc.key && gput[0].args.p_ans === TODAY && gput[0].args.p_date === DATE
+      && G.rpc.slice(g0).some((c) => c.fn === 'cm_inq_list') && G.cnt.toast.some((m) => /照会の台帳に回答の日を残しました/.test(m)), G.rpc.slice(g0).map((c) => [c.fn, c.args]));
+    /* 送れない時 */
+    const H2 = await mkInq({ rows: [RW({ key: doc.key, date: DATE })], putNg: (a) => a.p_state === 'answered' });
+    click(H2, 'inq-ans', { 'data-rk': DATE + '|' + doc.key }); click(H2, 'inq-to', { 'data-rk': DATE + '|' + doc.key, 'data-mid': '' }); for (let i = 0; i < 6; i++) await settle();
+    H2.ctx.ed.inqIn = { date: TODAY, who: '架空医院', gist: '架空の要点' }; H2.ctx.inqIn_();
+    await H2.ctx.cmSave_(); for (let i = 0; i < 10; i++) await settle();
+    t('26-24 台帳に残せない時は「記録には入りましたが、照会の台帳に回答の日を残せませんでした…」', H2.cnt.toast.some((m) => m === '記録には入りましたが、照会の台帳に回答の日を残せませんでした（回答の期限の形が違うか、出した日より前です）。もう一度［下書きを保存］を押すと送り直します'), H2.cnt.toast);
+    /* 回答の行を外したら送らない */
+    const K = await mkInq({ rows: [RW({ key: doc.key, date: DATE })] });
+    click(K, 'inq-ans', { 'data-rk': DATE + '|' + doc.key }); click(K, 'inq-to', { 'data-rk': DATE + '|' + doc.key, 'data-mid': '' }); for (let i = 0; i < 6; i++) await settle();
+    K.ctx.ed.inqIn = { date: TODAY, who: '架空医院', gist: '架空の要点' }; K.ctx.inqIn_();
+    K.ctx.inqRm_(CALC.inqSplit(K.ctx.ed.rec.items).list[0].raw);
+    t('26-25 ［外す］でその行を外し、回答ありにする印も外す', !/【照会】/.test(K.ctx.ed.rec.items) && K.ctx.ed.inqPend[0].line === '');
+    K.ctx.ed.rec.items = '架空の項目'; await K.ctx.cmSave_(); for (let i = 0; i < 10; i++) await settle();
+    t('26-25b 回答の行が保存した記録に無い相手には送らない', !K.rpc.some((c) => c.fn === 'cm_inq_put'));
+    /* 紙 */
+    const rec0 = Object.assign(A.ctx.emptyRec_(''), { heldDate: '2026-04-01', items: '架空の項目1\n架空の項目2', attendees: [{ role: '介護支援専門員', name: '架空 担当' }] });
+    const h0 = A.ctx.printHtml_({ name: '架空 一郎' }, rec0, 'final');
+    const rec1 = Object.assign({}, rec0, { items: '架空の項目1\n【照会】2026-03-28 架空医院　試験 甲：架空の要点\n架空の項目2\n【照会】読めない行の文' });
+    const h1 = A.ctx.printHtml_({ name: '架空 一郎' }, rec1, 'final');
+    t('26-26 照会の行が無い記録の紙は「会議に出席できない場合の照会」の欄を出さない（今の紙のまま）', !/pv-inq|会議に出席できない場合の照会/.test(h0) && /<th>検討した項目<\/th><td class="pv-pre">架空の項目1\n架空の項目2<\/td>/.test(h0));
+    t('26-27 照会の行がある記録だけ、出席者の表のすぐ下・「検討した項目」の前に1行の表を足し、「検討した項目」には残りを出す',
+      /<table class="pv-t pv-inq">.*<th>会議に出席できない場合の照会<\/th><td class="pv-pre">2026年3月28日　架空医院　試験 甲　架空の要点\n読めない行の文<\/td>/.test(h1)
+      && h1.indexOf('pv-att') < h1.indexOf('pv-inq') && h1.indexOf('pv-inq') < h1.indexOf('pv-body') && /<th>検討した項目<\/th><td class="pv-pre">架空の項目1\n架空の項目2<\/td>/.test(h1), h1.slice(h1.indexOf('pv-inq') - 20, h1.indexOf('pv-inq') + 300));
+    t('26-27b 照会の行だけの記録は確定できない（「検討した項目」が空）', CALC.checkFinal(Object.assign({}, rec1, { items: '【照会】2026-03-28 架空医院：x' }), { today: TODAY, residentOk: true }).stop !== '' );
+    /* 現場の端末・移る時に捨てる */
+    A.ctx.showFieldOnly_();
+    t('26-28 現場へ変わったら照会の状態（台帳・相手の名前の覚え・招集の文と照会の区画・紙）を捨てる', A.ctx.inqSt.st === 'idle' && Object.keys(A.ctx.inqNames).length === 0 && A.ctx.inv === null && A.el('cm-inq-print').innerHTML === '' && A.ctx.inqPrinting === false);
+    const F = await mkInq({ device: 'field', rows: [RW()] });
+    t('26-28b 現場の端末では台帳を読まず、欄を出さない', !F.rpc.some((c) => c.fn === 'cm_inq_list') && F.ctx.inqListHtml_() === '' && F.ctx.inqLateHtml_() === '');
+    const N = await mkInq({ rows: [RW()] });
+    N.ctx.inqNames.zz = '架空医院'; N.ctx.invOpen_({ date: DATE }); click(N, 'inq-open');
+    await N.ctx.openPerson_('902'); await settle();
+    t('26-29 ほかの方を開くと照会の区画・相手の名前の覚えを捨てる', N.ctx.inv === null && Object.keys(N.ctx.inqNames).length === 0);
+    /* ご本人は相手にしない（前回までの出席者に「本人」「ご本人」がいても候補に出さない・仮置き） */
+    const Q = await mkInq({ meetings: [row({ meetingId: 'M20261201100000' + '7001', status: 'final', heldDate: daysAgo(200), attendees: [{ role: '本人', name: '架空 一郎' }, { role: 'ご本人', name: '架空 一郎' }, { role: '架空訪問看護', name: '見本 乙' }] })] });
+    Q.ctx.invOpen_({ date: DATE }); click(Q, 'inq-open');
+    const qc = Q.ctx.inqCands_();
+    t('26-2c 前回までの出席者の「本人」「ご本人」は照会の相手に出さない（ほかの出席者は出す）', !qc.some((w) => /本人/.test(w.role)) && qc.some((w) => w.role === '架空訪問看護' && w.name === '見本 乙'), qc);
+    /* その日の下書きへ入れる（今ある下書きを開く道） */
+    const DR = row({ meetingId: 'M20261201100000' + '6001', status: 'draft', heldDate: DATE, items: '架空の項目', attendees: [{ role: '介護支援専門員', name: '架空 担当' }] });
+    const L = await mkInq({ rows: [RW({ key: doc.key, date: DATE })], meetings: [DR] });
+    click(L, 'inq-ans', { 'data-rk': DATE + '|' + doc.key }); await settle();
+    const lh2 = L.el('cm-inq').innerHTML;
+    t('26-32 同じ日の下書きがある時は、その下書きを先に並べる', lh2.indexOf('data-mid="' + DR.meetingId + '"') >= 0 && lh2.indexOf('data-mid="' + DR.meetingId + '"') < lh2.indexOf('data-mid=""'), lh2.slice(0, 800));
+    click(L, 'inq-to', { 'data-rk': DATE + '|' + doc.key, 'data-mid': DR.meetingId }); for (let i = 0; i < 6; i++) await settle();
+    t('26-33 ［下書き …］はその下書きを開き、照会の回答の相手を入れておく', L.ctx.ed && L.ctx.ed.mode === 'edit' && L.ctx.ed.meetingId === DR.meetingId && L.ctx.ed.inqPend.length === 1, L.ctx.ed && L.ctx.ed.mode);
+    L.ctx.ed.inqIn = { date: TODAY, who: '架空医院　試験 甲', gist: '架空の要点' }; L.ctx.inqIn_();
+    const l0 = L.rpc.length;
+    await L.ctx.cmSave_(); for (let i = 0; i < 10; i++) await settle();
+    const lput = L.rpc.slice(l0).filter((c) => c.fn === 'cm_inq_put');
+    t('26-34 下書きを保存したら、その相手だけ回答ありにする（1回だけ）', lput.length === 1 && lput[0].args.p_state === 'answered' && lput[0].args.p_key === doc.key && L.sent().some((c) => c.body.op === 'save' && c.body.meetingId === DR.meetingId), lput.map((c) => c.args));
+    /* 端末・URL に残さない */
+    const all = [A, B, D, E, G, H2, K, P, N, Q, L];
+    t('26-30 照会の文・相手の名前・要点を localStorage・sessionStorage・URL に書かない',
+      !all.some((x) => x.writes.some((w) => w[2] !== 'cm_menu_due' && /照会|架空医院|試験 甲|要点|inq/.test(String(w[2] || '') + String(w[3] || '')))) && !all.some((x) => x.cnt.replace.some((u) => /照会|架空医院|inq/.test(String(u)))));
+    t('26-30b console を使わない・外部の AI の中継を呼ばない', !/console\./.test(S) && !/su-ai|aiproxy/.test(cutF(S, 'inqPdf_') + cutF(S, 'inqPut_') + cutF(S, 'inqDocs_')));
+    /* esc */
+    const X = await mkInq({ rx: Object.assign({}, RX, { hospital: EVIL, doctor: '"><script>x</script>', services: { homeCare: { on: true, name: EVIL } }, welfareEquip: '" onmouseover="x' }) });
+    X.ctx.invOpen_({ date: DATE, place: EVIL, agenda: EVIL }); click(X, 'inq-open');
+    X.ctx.inv.inq.extra = EVIL + '　' + EVIL; X.ctx.inv.inq.ask = EVIL; X.ctx.inv.inq.purpose = EVIL;
+    X.ctx.inqCands_().forEach((w) => { X.ctx.inv.inq.sel[w.key] = true; });
+    X.ctx.inqNames[X.ctx.inqCands_()[1].key] = EVIL;
+    const xh = X.ctx.inqBoxHtml_() + X.ctx.inqPvHtml_() + X.ctx.inqPrintHtml_(X.ctx.inqOkDocs_() || []);
+    const ex = Object.assign(X.ctx.emptyRec_(''), { items: '【照会】2026-03-28 ' + EVIL + '：' + EVIL });
+    const xe = X.ctx.inqEdHtml_({ view: false, rec: ex, inqIn: { date: TODAY, who: EVIL, gist: EVIL }, inqMsg: EVIL }) + X.ctx.inqEdHtml_({ view: true, rec: ex }) + X.ctx.printHtml_({ name: EVIL }, ex, 'final');
+    t('26-31 相手の名前・議題・要点に危険な文字が来ても実行される形にならない（esc を通す）', !unsafe(xh) && !unsafe(xe) && xh.indexOf('&lt;img') >= 0 && xe.indexOf('&lt;img') >= 0, unsafe(xh) ? xh.slice(0, 600) : xe.slice(0, 600));
+
+    /* ── 27. 反証レビュー・構造の検品の直し（2026-12-20）。各件を動きで確かめる ── */
+    const svcKey = svc.key, docKey = doc.key, rkOf = (d, k) => d + '|' + k;
+    const DR27 = row({ meetingId: 'M20261201100000' + '8001', status: 'draft', heldDate: DATE, items: '架空の項目', attendees: [{ role: '介護支援専門員', name: '架空 担当' }] });
+    const twoRows = () => [RW({ key: docKey, date: DATE, kind: 'doctor', sent: daysAgo(30) }), RW({ key: svcKey, date: DATE, kind: 'office', sent: daysAgo(20) })];
+    const selT = (v) => tgt({ id: 'cm-iqa-sel', value: v, attrs: { 'data-iqa': 'sel' } });
+    /* 1. 回答と照会の結び付け */
+    const S1 = await mkInq({ rows: twoRows(), meetings: [DR27] });
+    S1.ctx.inqNames[docKey] = '架空医院　試験 甲'; S1.ctx.inqNames[svcKey] = '架空訪問介護';
+    click(S1, 'inq-ans', { 'data-rk': rkOf(DATE, docKey) }); click(S1, 'inq-to', { 'data-rk': rkOf(DATE, docKey), 'data-mid': DR27.meetingId }); for (let i = 0; i < 6; i++) await settle();
+    t('27-1 ［回答を記録する］から開くと、その照会の印を台帳の行（id・date・key・kind・sent）つきで持ち、選んだ状態にする',
+      S1.ctx.ed.inqPend.length === 1 && S1.ctx.ed.inqPend[0].kind === 'doctor' && S1.ctx.ed.inqPend[0].sent === daysAgo(30) && S1.ctx.ed.inqSel === rkOf(DATE, docKey), S1.ctx.ed.inqPend);
+    click(S1, 'inq-ans', { 'data-rk': rkOf(DATE, svcKey) }); click(S1, 'inq-to', { 'data-rk': rkOf(DATE, svcKey), 'data-mid': DR27.meetingId }); for (let i = 0; i < 6; i++) await settle();
+    click(S1, 'inq-ans', { 'data-rk': rkOf(DATE, docKey) }); click(S1, 'inq-to', { 'data-rk': rkOf(DATE, docKey), 'data-mid': DR27.meetingId }); for (let i = 0; i < 6; i++) await settle();
+    t('27-2 同じ照会をもう一度押しても印を重ねない（id・date・key で1つ）', S1.ctx.ed.inqPend.length === 2 && S1.ctx.ed.inqSel === rkOf(DATE, docKey), S1.ctx.ed.inqPend.map((p) => p.key));
+    const eh27 = S1.ctx.editorHtml_(S1.ctx.ed, S1.ctx.cur);
+    t('27-3 印がある時は「どの照会の回答か」の選び（印ごとに種類・相手の名前・出した日、最後に「出した照会の台帳に無い回答」）を出す',
+      /<label for="cm-iqa-sel">どの照会の回答か<\/label><select id="cm-iqa-sel" data-iqa="sel">/.test(eh27) && (eh27.match(/<option /g) || []).length >= 3
+      && /主治医・架空医院　試験 甲・出した日 /.test(eh27) && /事業所・架空訪問介護・出した日 /.test(eh27) && /<option value="" ?>出した照会の台帳に無い回答<\/option><\/select>/.test(eh27), eh27.slice(eh27.indexOf('cm-iqa-sel') - 40, eh27.indexOf('cm-iqa-sel') + 700));
+    S1.ctx.onEdChange_({ target: selT(rkOf(DATE, svcKey)) });
+    S1.ctx.ed.inqIn = { date: TODAY, who: '架空訪問介護', gist: '架空の要点A' }; S1.ctx.inqIn_();
+    const lineA = '【照会】' + TODAY + ' 架空訪問介護：架空の要点A';
+    t('27-4 ［回答を入れる］は選んだ印にだけ行を結び付ける（ほかの印は空のまま）', S1.ctx.ed.inqPend.find((p) => p.key === svcKey).line === lineA && S1.ctx.ed.inqPend.find((p) => p.key === docKey).line === '', S1.ctx.ed.inqPend);
+    S1.ctx.onEdChange_({ target: selT('') });
+    S1.ctx.ed.inqIn = { date: TODAY, who: '見本の相手', gist: '架空の要点B' }; S1.ctx.inqIn_();
+    t('27-5 「出した照会の台帳に無い回答」を選んだ時は、行は入れるがどの印にも結び付けない', /見本の相手：架空の要点B/.test(S1.ctx.ed.rec.items) && S1.ctx.ed.inqPend.find((p) => p.key === docKey).line === '' && S1.ctx.ed.inqPend.find((p) => p.key === svcKey).line === lineA);
+    /* 2. 回答の日が出した日より前 */
+    S1.ctx.onEdChange_({ target: selT(rkOf(DATE, docKey)) });
+    const it0 = S1.ctx.ed.rec.items;
+    S1.ctx.ed.inqIn = { date: daysAgo(31), who: '架空医院', gist: '架空の要点C' }; S1.ctx.inqIn_();
+    const md30 = (d) => parseInt(d.slice(5, 7), 10) + '/' + parseInt(d.slice(8, 10), 10);
+    t('27-6 印を選んでいる時、回答の日が照会を出した日より前なら入れる前に断る', S1.ctx.ed.inqMsg === '回答の日が、照会を出した日（' + md30(daysAgo(30)) + '）より前です' && S1.ctx.ed.rec.items === it0, S1.ctx.ed.inqMsg);
+    S1.ctx.ed.inqMsg = '';
+    const s0 = S1.rpc.length;
+    await S1.ctx.cmSave_(); for (let i = 0; i < 10; i++) await settle();
+    const sp1 = S1.rpc.slice(s0).filter((c) => c.fn === 'cm_inq_put');
+    t('27-7 保存すると、行を結び付けた印（事業所）だけ回答ありにし、結び付けていない印（主治医）は送らない', sp1.length === 1 && sp1[0].args.p_key === svcKey && sp1[0].args.p_state === 'answered', sp1.map((c) => c.args));
+    /* 2・3. 断られた時の文・印を残して次の保存で送り直す */
+    let ng27 = true;
+    const S3 = await mkInq({ rows: twoRows(), meetings: [DR27], putNg: (a) => ng27 && a.p_state === 'answered' });
+    click(S3, 'inq-ans', { 'data-rk': rkOf(DATE, docKey) }); click(S3, 'inq-to', { 'data-rk': rkOf(DATE, docKey), 'data-mid': DR27.meetingId }); for (let i = 0; i < 6; i++) await settle();
+    S3.ctx.ed.inqIn = { date: TODAY, who: '架空医院', gist: '架空の要点D' }; S3.ctx.inqIn_();
+    await S3.ctx.cmSave_(); for (let i = 0; i < 10; i++) await settle();
+    t('27-8 台帳が断った時は断りの語ごとの文を出し、印を捨てずに残す', S3.cnt.toast.some((m) => m === '記録には入りましたが、照会の台帳に回答の日を残せませんでした（回答の期限の形が違うか、出した日より前です）。もう一度［下書きを保存］を押すと送り直します')
+      && S3.ctx.ed.inqPend.length === 1 && S3.ctx.ed.inqPend[0].line !== '' && S3.ctx.ed.inqPend[0].sending === false, [S3.cnt.toast, S3.ctx.ed.inqPend]);
+    ng27 = false;
+    const s3 = S3.rpc.length, sv3 = S3.sent().length;
+    await S3.ctx.cmSave_(); for (let i = 0; i < 10; i++) await settle();
+    const sp3 = S3.rpc.slice(s3).filter((c) => c.fn === 'cm_inq_put');
+    t('27-9 変わった所の無い保存でも、残った印を送り直し、残せたら印を外す', S3.sent().length === sv3 && sp3.length === 1 && sp3[0].args.p_state === 'answered' && sp3[0].args.p_key === docKey && S3.ctx.ed.inqPend.length === 0, [S3.sent().length - sv3, sp3.map((c) => c.args)]);
+    /* 4. 回答ありを回答待ちへ戻さない */
+    const S4 = await mkInq({ rows: [RW({ key: docKey, date: DATE, state: 'answered', ans: daysAgo(2) })] });
+    S4.ctx.invOpen_({ date: DATE, reason: '' }); click(S4, 'inq-open');
+    S4.ctx.inv.inq.sel[docKey] = true; S4.ctx.inv.inq.sel[svcKey] = true;
+    const s4 = S4.rpc.length;
+    await S4.ctx.inqPut_(); for (let i = 0; i < 10; i++) await settle();
+    const sp4 = S4.rpc.slice(s4).filter((c) => c.fn === 'cm_inq_put');
+    t('27-10 ［出した照会として記録する］は、同じ会議の日・相手が回答ありの照会を送らず、そう知らせる', sp4.length === 1 && sp4[0].args.p_key === svcKey && /回答ありの 1 件は、回答待ちに戻さないため送っていません/.test(S4.ctx.inv.inq.msg)
+      && S4.rows().some((r) => r.key === docKey && r.state === 'answered'), [sp4.map((c) => c.args.p_key), S4.ctx.inv.inq.msg]);
+    /* 5. 議事録の振り分けで【照会】の行を引き継ぐ */
+    const S5 = await mkInq({ meetings: [DR27] });
+    await S5.ctx.openMeeting_(DR27.meetingId); await settle();
+    const iqL = '【照会】' + daysAgo(3) + ' 架空医院　試験 甲：架空の要点E';
+    S5.ctx.ed.rec.items = '古い項目\n' + iqL;
+    const pr = (items) => ({ fields: { items }, found: ['items', 'sourceName'], attendees: [], warns: [], unknown: [], preamble: '', missing: [] });
+    S5.ctx.applyParse_(S5.ctx.ed, pr('新しい項目1\n新しい項目2'));
+    t('27-11 議事録の振り分けで「検討した項目」を置き換える時、今ある【照会】の行を末尾に引き継ぐ', S5.ctx.ed.rec.items === '新しい項目1\n新しい項目2\n' + iqL, S5.ctx.ed.rec.items);
+    S5.ctx.ed.rec.items = '古い項目\n' + iqL;
+    S5.ctx.applyParse_(S5.ctx.ed, pr('あ'.repeat(1990)));
+    t('27-12 引き継ぐと上限を超える時は「検討した項目」を元のままにし、知らせに出す（ほかの欄の振り分けは止めない）', S5.ctx.ed.rec.items === '古い項目\n' + iqL && S5.ctx.ed.parse.warns.some((w) => /照会の回答と合わせると2000字を超えるため、置き換えずに元のままにしました/.test(w)), S5.ctx.ed.parse.warns);
+    t('27-12b 印の無い議事録の見出しの振り分け（cmGuessApply_）も同じ applyParse_ を通る', /applyParse_\(e,res\)/.test(cutF(S, 'cmGuessApply_')));
+    /* 6. ［外す］は中身で・手で直した時の描き直し */
+    const iq1 = '【照会】' + daysAgo(3) + ' 架空医院：架空の要点F', iq2 = '【照会】' + daysAgo(2) + ' 架空訪問介護：架空の要点G';
+    S5.ctx.ed.rec.items = '項目\n' + iq1 + '\n' + iq2; S5.ctx.paintEditor_ && S5.ctx.paintEditor_();
+    S5.ctx.setField_('items', '項目\n' + iq2);
+    const ls6 = S5.el('cm-iqe-list').innerHTML;
+    t('27-13 「検討した項目」を手で直すと、照会の回答の一覧を今の中身で描き直す', /架空の要点G/.test(ls6) && !/架空の要点F/.test(ls6), ls6);
+    S5.ctx.inqRm_(iq1);
+    t('27-14 押した行が今の「検討した項目」に無い時は何も外さない（番号でずれて別の行を外さない）', S5.ctx.ed.rec.items === '項目\n' + iq2);
+    S5.ctx.inqRm_(iq2);
+    t('27-15 ［外す］は行の中身で外す', S5.ctx.ed.rec.items === '項目', S5.ctx.ed.rec.items);
+    /* 7. 送っている間にほかの方へ移っても busy が戻る */
+    let rel7; const hold7 = new Promise((r) => { rel7 = r; });
+    const S7 = await mkInq({ rows: [RW()], rpc: (fn) => (fn === 'cm_inq_put' ? hold7.then(() => ({ data: { ok: true } })) : undefined) });
+    const st7 = S7.ctx.inqSt;
+    const p7 = S7.ctx.inqRowPut_(S7.ctx.inqFind_(rkOf(RW().date, RW().key)), '', '', '照会を取り消しました');
+    t('27-16 送っている間は二度押しを止める', st7.busy === true && (await S7.ctx.inqRowPut_(S7.ctx.inqFind_(rkOf(RW().date, RW().key)), '', '', 'x')) === false);
+    await S7.ctx.openPerson_('902'); await settle();
+    rel7(); await p7; for (let i = 0; i < 6; i++) await settle();
+    t('27-17 送っている間にほかの方へ移っても、送り終えたら busy を戻す', st7.busy === false);
+    let rel7b; const hold7b = new Promise((r) => { rel7b = r; });
+    const S7b = await mkInq({ rpc: (fn) => (fn === 'cm_inq_put' ? hold7b.then(() => ({ data: { ok: true } })) : undefined) });
+    S7b.ctx.invOpen_({ date: DATE }); click(S7b, 'inq-open'); S7b.ctx.inv.inq.sel[docKey] = true;
+    const q7 = S7b.ctx.inv.inq, pp7 = S7b.ctx.inqPut_(); await settle();
+    await S7b.ctx.openPerson_('902'); await settle();
+    rel7b(); await pp7; for (let i = 0; i < 6; i++) await settle();
+    t('27-18 ［出した照会として記録する］の途中でほかの方へ移っても busy を戻す', q7.busy === false);
+    /* 8. 出す日は区画の「出した日」 */
+    const S8 = await mkInq();
+    S8.ctx.invOpen_({ date: DATE }); click(S8, 'inq-open'); S8.ctx.inv.inq.sel[docKey] = true;
+    S8.ctx.onNextInput_({ target: tgt({ id: 'cm-inq-sent', value: daysAgo(10) }) });
+    const d8 = S8.ctx.inqDocs_()[0].r;
+    t('27-19 照会の文の日付（出す日）は区画の「出した日」にそろえる（見本・紙・PDF は同じ文を使う）', d8.ok && d8.lines[d8.issuedAt] === S8.ctx.fmtDate_(daysAgo(10)) && S8.ctx.inqOkDocs_()[0].lines[d8.issuedAt] === S8.ctx.fmtDate_(daysAgo(10)), d8.lines.slice(0, 3));
+    const s8 = S8.rpc.length;
+    await S8.ctx.inqPut_(); for (let i = 0; i < 10; i++) await settle();
+    t('27-20 台帳にも同じ出した日を送る', S8.rpc.slice(s8).some((c) => c.fn === 'cm_inq_put' && c.args.p_sent === daysAgo(10)));
+    S8.ctx.onNextInput_({ target: tgt({ id: 'cm-inq-due', value: daysAgo(-40) }) });
+    const pv8 = S8.ctx.inqPvHtml_();
+    t('27-21 回答の期限が会議の日より後の時は止めずに「⚠ 回答の期限が、会議の日より後です」を出す', /⚠ 回答の期限が、会議の日より後です/.test(pv8) && !/data-act="inq-print" disabled/.test(pv8), pv8.slice(0, 500));
+    S8.ctx.onNextInput_({ target: tgt({ id: 'cm-inq-sent', value: daysAgo(-1) }) });
+    t('27-22 出した日に先の日付を入れた時は、知らせて印刷・PDF・記録を押せなくする', /⚠ 出した日に先の日付は入れられません/.test(S8.ctx.inqPvHtml_()) && /data-act="inq-print" disabled/.test(S8.ctx.inqPvHtml_()) && /data-act="inq-put" disabled/.test(S8.ctx.inqPvHtml_()));
+    /* 10. 打ちかけの照会の回答 */
+    const S10 = await mkInq({ rows: [RW({ key: docKey, date: DATE })], meetings: [DR27] });
+    await S10.ctx.openMeeting_(DR27.meetingId); await settle();
+    t('27-23 開いたばかり（打っていない）は書きかけに数えない', S10.ctx.isDirty_(S10.ctx.ed) === false);
+    S10.ctx.onEdInput_({ target: tgt({ id: 'cm-iqa-gist', value: '打ちかけ', attrs: { 'data-iqa': 'gist' } }) });
+    t('27-24 照会の回答を打ちかけると書きかけに数える（離れる前の確かめが効く）', S10.ctx.isDirty_(S10.ctx.ed) === true);
+    S10.ctx.askConfirm_ = function (title) { S10.cnt.ask.push({ title }); return Promise.resolve(false); };
+    click(S10, 'inq-ans', { 'data-rk': rkOf(DATE, docKey) }); click(S10, 'inq-to', { 'data-rk': rkOf(DATE, docKey), 'data-mid': DR27.meetingId }); for (let i = 0; i < 6; i++) await settle();
+    t('27-25 ［回答を記録する］で打ちかけを上書きする前に確かめ、やめたら打ちかけを残す', S10.cnt.ask.some((a) => a.title === '打ちかけの照会の回答があります') && S10.ctx.ed.inqIn.gist === '打ちかけ' && !(S10.ctx.ed.inqPend || []).length);
+    /* 11. 1語だけの行は氏名 */
+    const S11 = await mkInq();
+    S11.ctx.invOpen_({ date: DATE }); click(S11, 'inq-open'); S11.ctx.inv.inq.extra = '架空甲';
+    const tg11 = S11.ctx.inqTargets_();
+    t('27-26 「ほかの相手」の1語だけの行は、招集の文と同じく氏名として読む', tg11.length === 1 && tg11[0].role === '' && tg11[0].name === '架空甲' && /架空甲様/.test(S11.ctx.inqDocs_()[0].r.lines.join('\n')), [tg11, S11.ctx.inqDocs_()[0].r.lines.slice(0, 3)]);
+    /* 12. 一時的に読めない時 */
+    let down12 = true;
+    const S12 = await mkInq({ rows: [RW()], rpc: (fn) => (fn === 'cm_inq_list' && down12 ? { error: { code: '08006', message: 'x' } } : undefined) });
+    const h12 = S12.el('cm-inq').innerHTML;
+    t('27-27 台帳を一時的に読めなかった時は「出した照会の台帳を読めませんでした」と［もう一度読む］を出す（関数が無い時は 26-13 のとおり何も出さない）', S12.ctx.inqSt.st === 'error' && /出した照会の台帳を読めませんでした/.test(h12) && /data-act="inq-reload"/.test(h12), h12);
+    down12 = false;
+    click(S12, 'inq-reload'); for (let i = 0; i < 10; i++) await settle();
+    t('27-28 ［もう一度読む］で読み直し、読めたら出した照会を並べる', S12.ctx.inqSt.st === 'ok' && /出した照会（1 件/.test(S12.el('cm-inq').innerHTML));
   }
 
 
