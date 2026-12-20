@@ -2,7 +2,7 @@
  *
  * 1. 「期限の近い順」: 在籍の方の3つの証（認定＝入居者マスタの認定期間・負担割合証・医療保険証／資格確認書）を1行ずつ、
  *    切れ→30日→60日→それより先→未登録→対象外の順に並べる（区分は色だけでなく文字でも出す・決まりは res-ins-calc.js）。
- *    氏名を押すとその方の3つの証を直す欄と、証の写しの欄が開く。保存は証ごと（共通 DB 統合 0237 の res_ins_put）。
+ *    氏名を押すとその方の3つの証を直す欄と、証の写しの欄が開く。保存は証ごと（共通 DB 統合 0238 の res_ins_put）。
  *    認定の期限は読むだけ（正本は入居者マスタの認定期間）。負担割合の請求の正本は入居者マスタの負担割合で、自動では書き換えない。
  * 2. 「負担割合証の確かめ（◯年8月から）」: 在籍の全員の一覧（前の割合・今回の割合・確かめた日・状態）と、請求の担当へ知らせる1行（画面の中で組むだけ・
  *    ［写す］はクリップボードへ写すだけ）。6月・7月は窓を開いた時にこちらを先に出す。
@@ -13,7 +13,7 @@
  * ★保存できなかった時は「保存しました」と出さず、欄の値を残して理由を出す。ほかの人が先に直した（conflict）時はその証だけ読み直す
  *   （ほかの証の保存していない入力は残す）。保存していない入力がある時は、閉じる・別の方を開く・戻る・頁を離れる前に確かめる。
  * ★端末の用途が変わった時（devGen）と、遅れて届いた答えは捨てる。purge（resident-master-boot.js の applyDeviceGuard）は確かめなしで全部捨てる。
- * ★負担割合証の今選んでいる期の記録は「この期の記録を取り消す」で取り消せる（期を取り違えた時の道・統合 0237 の res_ins_del・口が無い時は出さない）。
+ * ★負担割合証の今選んでいる期の記録は「この期の記録を取り消す」で取り消せる（期を取り違えた時の道・統合 0238 の res_ins_del・口が無い時は出さない）。
  * ★7月の一覧は1行保存しても全件を読み直さず、その行と上の数・下の1行だけを描き直す（全件の読み直しは［読み直す］と conflict の時だけ）。
  * 入口のボタンと件数は rm-lazy.js が最初から持ち、この部品はボタンを押した時に rm-lazy.js が読む。窓を閉じた時はボタンを隠さず件数の文だけ直す。
  * 入居者マスタの画面の部品の名前（devGen・getDeviceRole・msAuthLoad_・navEnter・navLeave・toast・roster）を使う。試験は check/unit/rm_ins_test.js
@@ -133,10 +133,10 @@
       if (!noFn(e)) note('一覧', e);
     }).then(function () { if (st === S) { S.loading = false; paint(); } });
   }
-  /* 負担割合証の記録の取り消しの口（統合 0237 の res_ins_del）があるかを1回だけ確かめる。
+  /* 負担割合証の記録の取り消しの口（統合 0238 の res_ins_del）があるかを1回だけ確かめる。
      無い番号（0）を送り、口が無い（noFn）時はボタンを出さない。答えが届けば出す（仮置き）。 */
   function probeDel(S) {
-    if (!S || S.delOk !== undefined || S.delProbe) return;
+    if (!S || S.delOk !== undefined || S.delProbe || !live()) return;   // 現場の端末では聞かない
     var dg = dgNow(); S.delProbe = true;
     rpc('res_ins_del', { p_id: 0, p_rev: 0 }).then(function (d) {
       if (st !== S || dg !== dgNow()) return;
@@ -228,7 +228,7 @@
     var dg = dgNow(), my = gen;
     rpc('res_ins_put', argsOf(S, kind, f, rid)).then(function (d) {
       if (st !== S || dg !== dgNow() || !live()) return;
-      /* 直すものが無い保存は written:false（統合 0237）。保存はできているので「変わっていません」と出す */
+      /* 直すものが無い保存は written:false（統合 0238）。保存はできているので「変わっていません」と出す */
       if (d && d.ok === true && d.written === true) return done(true, '保存しました。', false, d);
       if (d && d.ok === true && d.written === false) return done(true, '前と同じ内容なので、変わっていません。', false, d);
       var c = d && typeof d.error === 'string' ? d.error : '';
@@ -268,15 +268,15 @@
       if (same) { S.fmsg[kind] = { err: true, text: text }; paint(); }   // 欄の値は残す
     });
   }
-  /* 負担割合証の今選んでいる期の記録を取り消す（期を取り違えて入れた時に直す道・統合 0237 の res_ins_del） */
+  /* 負担割合証の今選んでいる期の記録を取り消す（期を取り違えて入れた時に直す道・統合 0238 の res_ins_del） */
   function delFutan() {
-    var S = st; if (!S || !S.who || S.busy.futan || S.delOk !== true) return;
+    var S = st; if (!S || !S.who || S.busy.futan || S.delOk !== true || !live()) return;
     var rid = S.who, end = S.forms.futan && S.forms.futan.validTo, r = rowOf(S, rid, 'futan', end), dg = dgNow();
     if (!r) return;
     var y = C.ymd(end).y;
     S.busy.futan = true; paint();   // 確かめを聞く前に止める（2回押しで窓が2つ積まれない）
     confirmAsk((y - 1) + '年8月〜' + y + '年7月31日までの負担割合証の記録を取り消します。よろしいですか').then(function (ok) {
-      if (st !== S || S.who !== rid || dg !== dgNow()) return null;
+      if (st !== S || S.who !== rid || dg !== dgNow() || !live()) return null;   // 確かめている間に現場の端末へ変わったら送らない
       if (!ok) { S.busy.futan = false; paint(); return null; }
       S.fmsg.futan = { err: false, text: '取り消しています…' }; paint();
       return rpc('res_ins_del', { p_id: r.id, p_rev: r.rev }).then(function (d) {

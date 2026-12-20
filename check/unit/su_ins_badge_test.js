@@ -1,6 +1,6 @@
 /* メニューの「入居者マスタ」のタイルの、証の期限の札（su-ins-badge.js・本人依頼 2026-12-20）の試験（薬の見守りの札の試験と同じ型）
    実行: node check/unit/su_ins_badge_test.js
-   守ること: 事務所・管理者としてログインしている事務所の端末でだけ共通 DB（統合 0237 の res_ins_count）を聞き、数だけを受け取る。
+   守ること: 事務所・管理者としてログインしている事務所の端末でだけ共通 DB（統合 0238 の res_ins_count）を聞き、数だけを受け取る。
      氏名・番号は答えにも札にも無い。端末に残さない。
      .due を付けない（札の付け直し・今日やることの帯に拾われない）。読めない・断られた・形が違う・0件は出さない。
    ★データはすべて架空。出力に console を使わない。 */
@@ -87,7 +87,7 @@ function harness(o) {
   {
     const h = harness({ res: { error: { code: 'PGRST202' } } });
     h.ctx.SUInsBadge.start(h.root); await tick();
-    t('口がまだ無い（0237 の前）時は出さない', h.badge().length === 0);
+    t('口がまだ無い（0238 の前）時は出さない', h.badge().length === 0);
   }
   {
     const h = harness({ res: { data: { ok: true, over: 0, d30: 0, d60: 0 } } });

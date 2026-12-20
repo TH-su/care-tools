@@ -6,7 +6,7 @@
  *   SUDocLive.adm(本文, Google へ送る関数)   … GAS の応答と同じ形の物（入居申込・調整）
  *   SUDocLive.adm(本文, 関数, { liveOnly: true }) … 入居申込・調整は書類を新しい保存先だけで扱う（2026-12-07 本人指示）。新しい保存先を使えない時も Google へ送らず断る
  *   SUDocLive.res(本文, null, { liveOnly: true }) / SUDocLive.open('res', 番号, 書類の id)
- *     … 入居者の証の写し（種類 res・統合 0238・本人依頼 2026-12-20）。最初から新しい保存先だけ（スイッチ docs・写しの期間・Google への写し返しは無い）。
+ *     … 入居者の証の写し（種類 res・統合 0239・本人依頼 2026-12-20）。最初から新しい保存先だけ（スイッチ docs・写しの期間・Google への写し返しは無い）。
  *       本文は { action: filesGet・uploadFile・removeFile・downloadFile, owner: 入居者の番号, fid, name, mime, dataB64, kind, title }。
  *       doc_mode_get の答えに res が無い（口がまだ無い）時は { ok:false, notyet:true, error } を返す（画面は添付の欄だけ使えなくする）。
  *       置ける形は PDF・JPEG・PNG だけ。番号の形（SUDocLive.ownerOk）に合わない方は断る。Google へは送らない
@@ -129,7 +129,7 @@
       if (r && r.error && c === '42501') return 'denied';
       if (!r || r.error || !r.data || r.data.ok !== true) throw new Error('mode');
       modeCache = { stf: r.data.stf && r.data.stf.mode === 'live', adm: r.data.adm && r.data.adm.mode === 'live', tenant: String(r.data.tenant || ''),
-                    /* 入居者の証の写し（統合 0238）: 答えに res が無い＝口がまだ無い（resKnown が偽） */
+                    /* 入居者の証の写し（統合 0239）: 答えに res が無い＝口がまだ無い（resKnown が偽） */
                     res: !!(r.data.res && r.data.res.mode === 'live'), resKnown: Object.prototype.hasOwnProperty.call(r.data, 'res') };
       modeAt = Date.now();
       return modeCache;
@@ -167,7 +167,7 @@
   }
 
   /* 入居者の証の写し（res・2026-12-20）の道: スイッチを見ない（最初から新しい保存先だけ）。Google へ送らない（呼ぶ側が gas を断りにする）。
-   * 現場の端末・ログインしていない・使えないアカウントは断り、答えに res が無い（0238 の前）時は { notyet: true } */
+   * 現場の端末・ログインしていない・使えないアカウントは断り、答えに res が無い（0239 の前）時は { notyet: true } */
   function routeRes() {
     if (fieldDevice()) return Promise.resolve({ gas: true, why: '' });
     if (!hasLoginRecord()) { liveSeen.res = false; return Promise.resolve({ gas: true, why: 'login' }); }

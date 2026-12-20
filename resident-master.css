@@ -753,6 +753,8 @@ input,select,textarea{font-family:inherit; font-size: 0.9375rem}
   .ins-july .ins-j-dt{grid-area:dt; display:flex; align-items:center; gap:8px; flex-wrap:wrap}
   .ins-july .ins-j-st{grid-area:st; min-width:0}
   .ins-july .ins-j-sv{grid-area:sv; justify-self:end}
+  .ins-july .ins-r-chg{background:var(--warn-bg)}
+  .ins-july .ins-r-chg td{background:transparent}
   .ins-f input[type=file]{width:100%; box-sizing:border-box}
 }
 @media print{#mIns,#insOpen{display:none !important}}

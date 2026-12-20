@@ -3,7 +3,7 @@
  * 対象の窓（部品の名前・版はこの下の FILES の表だけに書く。版は受診連絡の画面など、同じ部品を読むほかの画面と同じにする）:
  *   hvmed   … 「🏥 受診の結果の薬」の窓（hv-med-calc.js → hv-med-alert.js → rm-hvmed.js）
  *   genofam … 「👪 家族構成図からの直しの候補」の窓（geno-fam-calc.js → rm-genofam.js）
- *   ins     … 「🪪 証の期限」の窓（res-ins-calc.js・su-doc-live.js → rm-ins.js・本人依頼 2026-12-20）。入口は共通 DB（統合 0237）の数だけの口
+ *   ins     … 「🪪 証の期限」の窓（res-ins-calc.js・su-doc-live.js → rm-ins.js・本人依頼 2026-12-20）。入口は共通 DB（統合 0238）の数だけの口
  *             res_ins_count を引数なしで聞き、口がある時は件数が0でも出す（窓は負担割合証の確かめの入口でもあるため）。口が無い時は静かに出さない。
  *             su-doc-live.js（証の写しの添付）は読めなくても窓を開く（期限の記録だけ使える）
  * 開いた時に読む前と同じ形で入口のボタンを出すため、入口（ボタン・反映待ちの件数・window.RmHvMed／window.RmGenoFam の gate・purge・

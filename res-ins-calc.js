@@ -8,7 +8,7 @@
  *   区分: over（0より前）・d30（0〜30）・d60（31〜60）・later（61〜）・none（期限が無い・読めない）。
  *   医療の行があり対象外でなく期限が空の方（マイナ保険証など）は nolimit（期限なし・数えない・並びは later と none の間）。
  *   介護保険の被保険者証を対象外にした方で認定期間が無い時は、認定の行を na（対象外）と出す（数え方は変えない）。
- * ★数え方（counts）は共通 DB（統合 0237 の res_ins_count）と同じ:
+ * ★数え方（counts）は共通 DB（統合 0238 の res_ins_count）と同じ:
  *   (a) 認定: careCertEnd が日付の形の時
  *   (b) 負担割合証: その方の負担割合証の行のうち期限がいちばん先の行が対象外（na）でなければ、その期限（行が無ければ数えない）
  *   (c) 医療: 行があり、対象外でなく、期限がある時
@@ -101,7 +101,7 @@
     return out;
   }
   function rowsOf(rows, rid, kind) { return rows.filter(function (r) { return r.rid === rid && r.kind === kind; }); }
-  /* 負担割合証の行を数える下限（統合 0237 の res_ins_list・res_ins_count と同じ）: 今日の年−3 年の7月31日より後の期限の行だけ。
+  /* 負担割合証の行を数える下限（統合 0238 の res_ins_list・res_ins_count と同じ）: 今日の年−3 年の7月31日より後の期限の行だけ。
      それより前の行しか無い方は未登録として数える */
   function futanFloor(today) { return isYmd(today) ? (Number(today.slice(0, 4)) - 3) + '-07-31' : ''; }
   function latestFutan(rows, rid, today) {

@@ -135,7 +135,7 @@ async function opened(o) {
   {
     const h = harness({ none: true });
     h.ctx.RmIns.gate(); await tick();
-    t('口が無い（PGRST202・0237 の前）時は入口を出さない（記録にも残さない）', h.els.insOpen.hidden === true && h.notes.length === 0);
+    t('口が無い（PGRST202・0238 の前）時は入口を出さない（記録にも残さない）', h.els.insOpen.hidden === true && h.notes.length === 0);
   }
   {
     const h = harness({ count: { ok: true, over: '1', d30: 0, d60: 0 } });
@@ -279,6 +279,12 @@ async function opened(o) {
     h.click({ attrs: { 'data-ins-who': 'R002' } }); await tick();
     h.holds.put({ data: { ok: true, written: true, id: 2, rev: 5 } }); await tick(60);
     t('B1 押した後に別の方を開いたら、届いた答えを今の方の欄の文に書かない', !/保存しました/.test(h.els.insBody.innerHTML) && /見本 花子/.test(h.els.insBody.innerHTML));
+    t('B1 前の方の答えが届いた後も、今の方の同じ証の欄は止まっていない', !/id="insKC"[^>]*disabled/.test(h.els.insBody.innerHTML) && !/data-ins-save="kaigo"[^>]*disabled/.test(h.els.insBody.innerHTML));
+    h.fire('change', { attrs: { 'data-ins-f': 'kaigo.checkedOn' }, value: '2026-12-17', type: 'date' });
+    h.click({ attrs: { 'data-ins-save': 'kaigo' } }); await tick();
+    const p2 = h.rpcs('res_ins_put')[1];
+    t('B1 今の方の同じ証は保存を押せば送れる（前の方の番号で送らない）', p2 && p2.args.p_resident === 'R002' && p2.args.p_checked === '2026-12-17', p2 && p2.args);
+    h.holds.put({ data: { ok: true, written: true, id: 2, rev: 6 } }); await tick(60);
   }
   {
     const h2 = await whoOpen({ put: () => ({ ok: true, written: true, id: 2, rev: 7 }) });
@@ -434,7 +440,7 @@ async function opened(o) {
     t('F5 件数の答えが届く前に端末の用途が変わったら、入口を出さない', h.els.insOpen.hidden === true && h.els.insOpen.textContent === '');
   }
 
-  say('■ 負担割合証の記録の取り消し（統合 0237 の res_ins_del）');
+  say('■ 負担割合証の記録の取り消し（統合 0238 の res_ins_del）');
   {
     const h = await whoOpen();
     await tick();
@@ -459,6 +465,32 @@ async function opened(o) {
     const h5 = await whoOpen();
     h5.click({ attrs: { 'data-ins-who': 'R002' } }); await tick();
     t('I 今選んでいる期の行が無い方には出さない', !/data-ins-fdel/.test(h5.els.insBody.innerHTML));
+    const hf = await whoOpen({ role: 'field' });
+    hf.click({ attrs: { 'data-ins-fdel': '1' } }); await tick(60);
+    t('I 現場の端末では取り消しの口を呼ばない（口の確かめも）', hf.rpcs('res_ins_del').length === 0);
+    /* 窓を開いたまま端末の用途が現場へ変わった時（devGen が進む前）も、窓の部品が自分で止める */
+    const hp = await opened();
+    hp.ctx.getDeviceRole = () => 'field';
+    hp.click({ attrs: { 'data-ins-who': 'R001' } }); await tick(60);
+    t('I 窓を開いたまま現場の端末へ変わったら、口の確かめを送らない', hp.rpcs('res_ins_del').length === 0);
+    const hq = await whoOpen();
+    await tick();
+    hq.ctx.getDeviceRole = () => 'field';
+    hq.click({ attrs: { 'data-ins-fdel': '1' } }); await tick(60);
+    t('I 窓を開いたまま現場の端末へ変わったら、取り消しの確かめも送りもしない', hq.confirms.length === 0 && hq.rpcs('res_ins_del').filter((c) => c.args.p_id !== 0).length === 0);
+    const hs = await whoOpen({ confirmHold: true });
+    await tick();
+    hs.click({ attrs: { 'data-ins-fdel': '1' } }); await tick();
+    hs.ctx.getDeviceRole = () => 'field';
+    hs.holds.confirm(true); await tick(60);
+    t('I 確かめている間に現場の端末へ変わったら送らない', hs.rpcs('res_ins_del').filter((c) => c.args.p_id !== 0).length === 0);
+    const hg = await whoOpen();
+    await tick();
+    const L = listOf(); L.rows = L.rows.filter((r) => !(r.rid === 'R001' && r.kind === 'futan'));
+    hg.setList(L);
+    hg.click({ attrs: { 'data-ins-fdel': '1' } }); await tick(60);
+    const HG = hg.els.insBody.innerHTML;
+    t('I 取り消した後は読み直した一覧から行が消え、ボタンも割合も出ない', /取り消しました。/.test(HG) && !/data-ins-fdel/.test(HG) && !/<option value="1" selected>1割/.test(HG) && !/value="2026-08-01"/.test(HG), HG.match(/insFR[\s\S]{0,200}/));
     const all = JSON.stringify(h.rpcs('res_ins_del'));
     t('I 取り消しの引数に氏名が出ない', !/架空|見本|onerror/.test(all));
   }

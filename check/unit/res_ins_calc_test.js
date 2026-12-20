@@ -72,7 +72,7 @@ const TODAY = '2026-12-20';
   t('負担割合証の行が無い方は未登録', it[3].futan.none === true && it[3].futan.bucket === 'none');
   t('認定の期限は頭10字の日付だけ', it[5].cert.end === '2027-02-19' && it[5].cert.bucket === 'later' && it[6].cert.end === '' && it[6].cert.bucket === 'none');
   t('行なし・空の答えでも止まらない', JSON.stringify(C.counts([], [], TODAY)) === '{"over":0,"d30":0,"d60":0}' && JSON.stringify(C.counts(null, null, TODAY)) === '{"over":0,"d30":0,"d60":0}');
-  /* 負担割合証の行の下限（統合 0237 と同じ・今日の年−3 年の7月31日より後だけ数える）の境目 */
+  /* 負担割合証の行の下限（統合 0238 と同じ・今日の年−3 年の7月31日より後だけ数える）の境目 */
   const ppl = [{ rid: 'R111', certEnd: '', copay: '1' }, { rid: 'R112', certEnd: '', copay: '1' }];
   const old = [row(1, 'R111', 'futan', { validTo: '2023-07-31', rate: 1 }), row(2, 'R112', 'futan', { validTo: '2024-07-31', rate: 1 })];
   const it2 = C.items(ppl, old, TODAY);
