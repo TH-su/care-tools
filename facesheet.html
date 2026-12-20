@@ -17,9 +17,10 @@
 <link rel="preload" as="script" href="su-resident-hop.js?v=2026-12-13">
 <link rel="preload" as="script" href="meds-effect-dict.js?v=2026-09-24">
 <link rel="preload" as="script" href="res-photo-calc.js?v=2026-12-06.2">
-<link rel="preload" as="script" href="facesheet-list.js?v=2026-12-12">
-<link rel="preload" as="script" href="facesheet-detail.js?v=2026-12-12">
-<link rel="preload" as="script" href="facesheet-print.js?v=2026-12-12">
+<link rel="preload" as="script" href="fs-aud-calc.js?v=2026-12-20">
+<link rel="preload" as="script" href="facesheet-list.js?v=2026-12-20">
+<link rel="preload" as="script" href="facesheet-detail.js?v=2026-12-20">
+<link rel="preload" as="script" href="facesheet-print.js?v=2026-12-20">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
@@ -381,6 +382,47 @@ button.rcard{display:flex; flex-direction:column; align-items:stretch; justify-c
      受け取った側は空欄と区別できず『デイを使っていない』と読む（2026-08-19） */
   .rhythm .du-note{color:var(--fs-sheet-ink)}
 }
+/* iPhone の幅（700px 以下の画面だけ・PC と紙は変えない）: 詳細の表が画面の幅を超えて切れないようにする（本人指示 2026-12-20）。
+   □つきの選択肢と和暦の注記は折り返し、ADL・既往歴の表は列の固定幅を外して字の途中でも折る */
+@media screen and (max-width:700px){
+  .bfck{display:inline-block; max-width:100%; white-space:normal; overflow-wrap:anywhere}
+  .bfck i{vertical-align:-1px; margin-right:4px}
+  .logline .d{min-width:0}
+  .logline .t{min-width:0; overflow-wrap:anywhere}
+  .bd-w{white-space:normal}
+  .bfadl th,.bfadl td,.bfdis th,.bfdis td{padding:2px 3px; overflow-wrap:anywhere}
+  .bfadl th.bfrow{width:auto; min-width:4.5em}
+  .bfadl td.bfc{width:2.2em}
+  .bfdis .bfno{width:1.6em}
+  .bfdis .bfonset{width:auto}
+}
+/* 文字を大きくした iPhone（表示 200% で画面の幅が 360px 以下に当たる）: 表の4段階の列を細くし、既往歴の表は字の途中でも折り、
+   経過の日付は1行目に置く（PC・700px 以下の 361px 以上・紙は変えない） */
+@media screen and (max-width:360px){
+  .bfadl th.bfrow{min-width:0}
+  .bfadl td.bfc{width:1.4em}
+  .bfadl th,.bfadl td,.bfdis th,.bfdis td{padding:1px 2px}
+  .bfdis th,.bfdis td{word-break:break-all}
+  /* 既往歴の表は1行に「番号・既往歴・発症時期・医療機関」の組が2つ並ぶ（左の列が 1..n・右の列が n+1..2n）。
+     列は4つにし、右の組のセルを左の組の後ろへ回して番号の順（1, 2, 3, …）に並べる。見出しは左の組の1段だけ */
+  .bfdis{display:block}
+  .bfdis thead tr,.bfdis tbody{display:grid; grid-template-columns:1.6em minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr)}
+  .bfdis thead{display:block}
+  .bfdis thead th:nth-child(n+5){display:none}
+  .bfdis tbody tr{display:contents}
+  .bfdis tbody td:nth-child(n+5){order:1}
+  .bfdis .bfmid{border-left:1px solid var(--g3)}
+  .bfdis .bfno,.bfdis .bfonset,.bfdis .bfhosp{width:auto}
+  /* ADL の表は1行目に「項目と4段階」、2行目に補足（□の選択肢など）を全幅で置く */
+  .bfadl,.bfadl thead,.bfadl tbody{display:block}
+  .bfadl tr{display:grid; grid-template-columns:minmax(0,1fr) repeat(4,1.5em)}
+  .bfadl td.bfc{width:auto}
+  .bfadl td.bfsub,.bfadl thead th:last-child{grid-column:1/-1}
+  .bfadl th.bfrow:has(+ td.bfsub){grid-column:1/-1}   /* 4段階の無い行（認知・行動など）は項目名も全幅 */
+  .bfadl td.bfsub span{margin-right:0 !important}
+  .logline{flex-wrap:wrap}
+  .logline .d{flex-basis:100%}
+}
 .rhythm{display:flex; flex-wrap:wrap; gap:4px 14px; font-size: 0.875rem}
 .rhythm span b{color:var(--pri-d)}
 /* デイ利用日が確かめられなかった時（2026-08-19）。空欄＝利用なし と必ず区別する。
@@ -448,6 +490,24 @@ button.geno-box{width:100%; margin:0; padding:0; font:inherit; color:inherit; li
 .btn-gray{background:var(--g2); color:var(--g7)}
 .btn:disabled{opacity:.5}
 .vname{font-size: 1.125rem; font-weight:700; margin-left:auto}
+/* 渡す相手（社内用・ケアマネ用・ご家族用）と渡した控え（本人指示 2026-12-20・画面だけ・印刷しない・事務所の端末だけ）。
+   選びは端末に残さない。どの欄を紙から外すかは fs-aud-calc.js の表だけが決める */
+.fs-aud-wrap{display:inline-flex; align-items:center; gap:6px}
+.fs-aud-wrap[hidden],.fs-aud-note[hidden],.fs-ho[hidden],.fs-ho [hidden]{display:none !important}
+.fs-aud-wrap label{font-size:0.875rem; font-weight:700; color:var(--g7)}
+.fs-aud-wrap select{min-height:44px; padding:6px 10px; border:1px solid var(--g3); border-radius:10px; background:var(--fs-surface); color:var(--g9); font-size:1rem}
+.fs-aud-note{margin:-4px 0 12px; padding:6px 10px; border-radius:8px; background:var(--warn-bg); color:var(--warn-tx); font-size:0.875rem}
+.fs-ho{display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin:0 0 12px; font-size:0.875rem; color:var(--g7)}
+.fs-ho-h{font-weight:700; color:var(--g9)}
+.fs-ho-list{display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px}
+.fs-ho-item{display:inline-flex; align-items:center; gap:6px}
+.fs-ho-msg{flex-basis:100%}
+.fs-ho-msg:empty{display:none}
+@media print{
+  .fs-aud-note,.fs-ho{display:none !important}
+  /* 版で欄の最後のセルを外した時、手前のセルの下の線が欄の境目と重ならないよう紙でだけ消す（印刷の間だけ付く・applyPrintHide は変えない） */
+  .fs-aud-lastvis{border-bottom:none !important}
+}
 
 /* ── ボトムナビ ── */
 .bnav{position:fixed; bottom:0; left:0; right:0; background:var(--fs-surface); border-top:1px solid var(--g2);
@@ -648,9 +708,19 @@ button.geno-box{width:100%; margin:0; padding:0; font:inherit; color:inherit; li
     <button class="btn btn-gray" id="backBtn">← 一覧</button>
     <button class="btn btn-sec" id="printBtn">🖨️ 印刷</button>
     <button class="btn btn-sec" id="printAllBtn" title="入居者マスタと同じ1枚ものの形で印刷します">🖨️ 全体を印刷</button>
+    <!-- 渡す相手（本人指示 2026-12-20・仮置き）。事務所の端末だけ（applyRoleBadge）・紙には出ない（.detail-actions）・選びは端末に残さない -->
+    <span class="fs-aud-wrap" id="fsAudWrap" hidden><label for="fsAud">渡す相手</label><select id="fsAud" autocomplete="off"><option value="staff" selected>社内用</option><option value="cm">ケアマネ用</option><option value="family">ご家族用</option></select></span>
     <!-- 開いている方のカードの位置で入居者マスタの写真つき一覧を開く（番号だけを渡す・氏名は渡さない）。事務所の端末だけ（applyRoleBadge）・紙には出ない（.detail-actions）・2026-12-06・仮置き -->
     <a class="pho-link" id="phoLinkView" href="resident-master.html?view=pho" target="_blank" rel="noopener" hidden>🖼️ この方を写真つき一覧で開く ↗</a>
     <span class="vname" id="vName"></span>
+  </div>
+  <!-- 選んだ版で紙から外す物の一言（社内用では出さない）と、渡した控え（共通 DB・ログインしている事務所の端末だけ・画面だけ） -->
+  <p class="fs-aud-note" id="fsAudNote" role="status" aria-live="polite" hidden></p>
+  <div class="fs-ho" id="fsHo" hidden>
+    <span class="fs-ho-h">渡した控え</span>
+    <span class="fs-ho-list" id="fsHoList"></span>
+    <button type="button" class="btn btn-sec" id="fsHoPut" hidden>今日渡したと記録</button>
+    <span class="fs-ho-msg" id="fsHoMsg" role="status" aria-live="polite"></span>
   </div>
   <div id="hlBand"></div>
   <div id="ftabs" class="ftabs"></div>
@@ -760,10 +830,12 @@ if(!window.SUDialog) window.SUDialog = {
 <script src="meds-effect-dict.js?v=2026-09-24"></script>
 <!-- 年齢の数え方を入居者マスタの写真つき一覧と同じ部品から読む（2026-12-07 本人指示）。読めなくても画面は今までの数え方で動く -->
 <script src="res-photo-calc.js?v=2026-12-06.2"></script>
+<!-- 渡す相手の版で紙から外す欄の表と、渡した控えの答えの確かめ（純関数・2026-12-20）。読めない時は渡す相手の選びを出さない -->
+<script src="fs-aud-calc.js?v=2026-12-20"></script>
 <!-- 画面のスクリプトは3つの部品（一覧・詳細・印刷）に分けた。並びと中身は分ける前の1本と同じ（2026-12-12 本人指示・試験は check/facesheet-page.cjs で1本に戻して読む） -->
-<script src="facesheet-list.js?v=2026-12-12"></script>
-<script src="facesheet-detail.js?v=2026-12-12"></script>
-<script src="facesheet-print.js?v=2026-12-12"></script>
+<script src="facesheet-list.js?v=2026-12-20"></script>
+<script src="facesheet-detail.js?v=2026-12-20"></script>
+<script src="facesheet-print.js?v=2026-12-20"></script>
 <script>
 /* ★2026-10-01: 本人確認の帯（.frombar・取り違え防止）は見出しの直下に貼り付く。見出しの高さを 48px の決め打ちにしていたため、
    見出しが2段になる iPhone では帯が見出しの下に隠れていた（修正前から一部隠れていた）。見出しの実際の高さを変数に写して追従させる。 */

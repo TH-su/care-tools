@@ -139,6 +139,7 @@
 !/check/overview_live_e2e.mjs
 !/check/overview_hosp_e2e.mjs
 !/check/res_photo_e2e.mjs
+!/check/facesheet_aud_e2e.mjs
 !/check/rm_lazy_e2e.mjs
 !/check/build-yakka-yj.py
 # 使い方の「見つからなかった言葉」を数える語の一覧を作る道具と、毎週の言い換えの候補を選ぶ道具（2026-12-08）
@@ -221,6 +222,7 @@
 !/facesheet-list.js
 !/facesheet-detail.js
 !/facesheet-print.js
+!/fs-aud-calc.js
 !/genogram.html
 !/resident-master.html
 !/resident-master.css

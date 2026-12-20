@@ -164,6 +164,31 @@ const prepareUnset = async (arg) => {
 };
 sheets.push({ key: 'unset', arg: { id: 'F01', all: false }, ready: 'body.fs-fac-unset-on #viewBox .fpanel .rhythm', prepare: prepareUnset });
 sheets.push({ key: 'unset-all', arg: { id: 'F02', all: true }, ready: 'body.fs-fac-unset-on.fs-all-on #viewBox .fpanel[data-panel="all"] .fam-biz', prepare: prepareUnset });
+/* 渡す相手が「ご家族用」の紙（本人指示 2026-12-20）。医療・服薬・既往の欄と、移行前の記載・精神疾患の既往・ADL の表の服薬管理の行、
+   サマリ・安全上の注意の帯の同じ内容を外し、紙の左上の余白に「ご家族用」と出す。1人分（F01）と全体を印刷（F02）の2枚。
+   撮影は印刷のダイアログを開かないので、beforeprint で付く印をここで fsAudOn_ を呼んで付ける（PDF を作る時の beforeprint でもう一度付け直す・何度呼んでも同じ紙）。
+   ケアマネ用の紙は中身が社内用と同じ（余白の印だけ・代表者の決定 2026-12-20）で、撮る絵は社内用の office・all と同じになるので足さない */
+const prepareFamily = async (arg) => {
+  if (typeof openResident !== 'function' || typeof fsAudOn_ !== 'function') return false;
+  openResident(arg.id);
+  for (let i = 0; i < 100; i++) {
+    const box = arg.all ? document.querySelector('#viewBox .fpanel[data-panel="all"]') : document.querySelector('#viewBox');
+    const ok = box && (!arg.all || box.querySelector('.fam-biz')) && Array.prototype.some.call(box.querySelectorAll('.rhythm'), (el) => /朝食/.test(el.textContent || ''));
+    if (ok) {
+      if (arg.all) document.body.classList.add('fs-all-on');
+      const s = document.getElementById('fsAud');
+      if (!s) return false;
+      s.value = 'family';
+      s.dispatchEvent(new Event('change'));
+      fsAudOn_();
+      return !!document.getElementById('fsAudPage');
+    }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return false;
+};
+sheets.push({ key: 'family', arg: { id: 'F01', all: false }, ready: '#fsAudPage', prepare: prepareFamily });
+sheets.push({ key: 'family-all', arg: { id: 'F02', all: true }, ready: 'head #fsAudPage', prepare: prepareFamily });
 
 /* 画面が送る要求（{action, token, ...}）に返す応答。紙に要らない要求には「中身なし」を返す（失敗にはしない） */
 export function respond(body) {

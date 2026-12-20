@@ -13,6 +13,7 @@ function fsPhoLinkFor_(id){
 function openResident(id){
   var seq=++openSeq;
   fsGenoMem_=null;   /* 前の方に届いた家族構成図の絵を捨てる（開き直したら取り直す・統合 0056） */
+  if(typeof fsAudForget_==='function') fsAudForget_();   /* 渡す相手は社内用へ戻し、前の方の渡した控えを捨てる（開き直したら1回読む・2026-12-20） */
   showScreen('view');
   saveOpenId(id);   /* 再読み込みでこの方の画面へ戻すための印（利用者Noのみ・sessionStorage） */
   fsPhoLinkFor_(id);   /* 詳細画面の写真つき一覧の入口を、この方の番号つきにする（2026-12-06） */
@@ -743,7 +744,8 @@ function renderHlBand(r){
      ★この帯は #viewBox の【外】にあるので、applyPrintHide を別途この帯にも掛けること
        （掛け忘れると、医療情報を伏せてもアレルギー・感染症・医療処置が紙に残る）。
      入院中だけは欄に属さない状態表示なので付けない＝伏せ指定では消えない。 */
-  if(!!r.hospitalized)hl.push('<span class="hlchip hl-warn">🏥 入院中</span>');
+  /* data-fs-aud-part は描いても何も効かない印。ご家族用の紙を刷る間だけ、この札を外す（fs-aud-calc.js・本人指示 2026-12-20） */
+  if(!!r.hospitalized)hl.push('<span class="hlchip hl-warn" data-fs-aud-part="hosp">🏥 入院中</span>');
   if(r.preferredName)hl.push('<span class="hlchip hl-info" data-nop-of="mind">🙂 呼称: '+esc(r.preferredName)+'</span>');
   if(r.allergy)hl.push('<span class="hlchip hl-danger" data-nop-of="medical">⚠ アレルギー: '+esc(r.allergy)+'</span>');
   if(r.infections)hl.push('<span class="hlchip hl-danger" data-nop-of="medical">⚠ 感染症: '+esc(r.infections)+'</span>');
