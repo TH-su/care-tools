@@ -391,11 +391,11 @@ function renderOfficeView(r){
   S.adl=sec('ADL・状態',
     '<div class="cell" style="border-right:none">'+
       bfTable('ADL','要支援者は必要事項のみ記入',
-        bfAdlRows(r,bf)+fsAudMark_(bfMedRow(bf,true),'adlMed')+bfMindRows(r,bf,true)+fsAudNightMark_(bfBpsdRows(bf,true))+bfOfficeOnly(bfNoteRow(bf,true)))+
+        bfAdlRows(r,bf)+fsAudMark_(bfMedRow(bf,true),'adlMed')+bfMindRows(r,bf,true)+fsAudNightNoteMark_(fsAudNightMark_(bfBpsdRows(bf,true)))+bfOfficeOnly(bfNoteRow(bf,true)))+
       bfOfficeOnly(bfConsentLine(bf))+'</div>'+
     '<div class="row-cells">'+cell('移乗',r.transfer)+cell('更衣・整容',r.dress)+cell('嚥下',r.swallow)+cell('水分',r.water)+'</div>'+
     '<div class="row-cells">'+cell('視力',r.vision)+cell('聴力',r.hearing)+
-      '<div class="cell" style="flex:2;border-right:none"><span class="lab">褥瘡</span><div class="fulltext">'+esc(r.pressureUlcer||'　')+'</div></div></div>'
+      '<div class="cell" data-fs-aud-part="bedsore" style="flex:2;border-right:none"><span class="lab">褥瘡</span><div class="fulltext">'+esc(r.pressureUlcer||'　')+'</div></div></div>'
   );
   S.meal=sec('食事',
     '<div class="row-cells">'+cell('主食',r.mealStaple)+cell('副食',r.mealSide)+cell('食形態',r.mealForm)+cell('とろみ',r.thickener)+cell('義歯',r.denture)+'</div>'+
@@ -404,7 +404,7 @@ function renderOfficeView(r){
   /* 認知・意思疎通。★2026-08-15: 表の行（コミュニケーション・認知症状等・短期記憶等・
      行動心理症状・夜間・備考・同意）はADLの大表へ移した（マスタと同じ所属）。ここは4項目と自由文だけ。 */
   S.mind=sec('認知・意思疎通',
-    '<div class="row-cells">'+cell('認知症の種類',r.dementiaType)+cell('HDS-R/MMSE',r.cogScore)+
+    '<div class="row-cells">'+fsAudMark_(cell('認知症の種類',r.dementiaType),'dementia')+fsAudMark_(cell('HDS-R/MMSE',r.cogScore),'dementia')+
       cell('呼ばれたい呼称',r.preferredName)+cell('意思疎通手段',r.commMethod)+'</div>'+
     full('対応のコツ・なだめ方',r.careHints)+
     '<div class="cell" data-fs-aud-part="psych" style="border-right:none;border-bottom:none"><span class="lab">精神疾患の既往／通院</span><div class="fulltext">'+esc(r.psychHistory||'　')+'</div></div>'
@@ -451,7 +451,7 @@ function renderOfficeView(r){
     '<div class="cell" style="border-right:none;border-bottom:none"><span class="lab">価値観・大切にしてきたこと・誇り</span><div class="fulltext">'+esc(r.values||'　')+'</div></div>'
   );
   S.wishes=sec('意向・人生会議（ACP）',
-    '<div class="row-cells">'+cell('DNAR',r.dnar)+'<div class="cell" style="flex:3;border-right:none"><span class="lab">主訴</span><div class="fulltext">'+esc(r.complaint||'　')+'</div></div></div>'+
+    '<div class="row-cells">'+fsAudMark_(cell('DNAR',r.dnar),'dnar')+'<div class="cell" style="flex:3;border-right:none"><span class="lab">主訴</span><div class="fulltext">'+esc(r.complaint||'　')+'</div></div></div>'+
     '<div class="row-cells">'+fcell('本人の意向',r.wishSelf)+full('家族の意向',r.wishFamily)+'</div>'+
     full('生活目標・ニーズ',r.goal)+
     full('看取り・終末期の意向（ACP）',r.acp)+
@@ -743,15 +743,30 @@ function fsAudMark_(html,part){ return String(html).replace(/^<(tr|div)\b/,'<$1 
    □の形（bfCk）が見つからない時は何もしない（印が無ければ伏せる物も無い） */
 var FS_AUD_NIGHT_RE=/(<span class="bfck(?: on)?" role="img" aria-label="睡眠薬使用有[^"]*">[\s\S]*?<\/span>)(<span style="font-size:0\.875rem;margin-right:14px">（[^<]*）<\/span>)?/;
 function fsAudNightMark_(html){ return String(html).replace(FS_AUD_NIGHT_RE,function(m){ return '<span data-fs-aud-part="nightMed">'+m+'</span>'; }); }
-/* 夜間の状態の行に、印の外へ「睡眠薬使用有」や睡眠薬の薬剤名が残っていないか（包む正規表現から一部が外れた時の漏れを見つける） */
-function fsAudNightLeak_(vb,rec){
+/* 夜間の状態の補足の自由文（bfNote(bf.night)・書いた方だけ）を素の span で包む。夜間の状態の行は bfBpsdRows の最後なので、
+   文字列の終わりの「（補足）</td></tr>」だけに当てる（行動・心理症状の補足は後ろに行が続くので当たらない）。bfNote は変えない */
+var FS_AUD_NNOTE_RE=/(<span style="margin-left:2px;font-size:0\.875rem">（[^<]*）<\/span>)(<\/td><\/tr>)$/;
+function fsAudNightNoteMark_(html){ return String(html).replace(FS_AUD_NNOTE_RE,function(m,a,b){ return '<span data-fs-aud-part="nightNote">'+a+'</span>'+b; }); }
+/* 印の外に残った文字（印の付いた要素の中の文字は数えない） */
+function fsAudOutText_(el){
+  var out='', it=document.createTreeWalker(el,NodeFilter.SHOW_TEXT,null), n;
+  while((n=it.nextNode())){ if(!(n.parentElement&&n.parentElement.closest('[data-fs-aud-part]'))) out+=n.nodeValue; }
+  return out;
+}
+/* 伏せる部品の文字が、印の外に残っていないか（包む正規表現から一部が外れた時・印を付け忘れた時の漏れを見つける）。
+   夜間の状態の行の「睡眠薬使用有」・睡眠薬の薬剤名・夜間の補足と、安全上の注意の帯の「入院中」を見る。parts は伏せる部品の一覧 */
+function fsAudNightLeak_(vb,rec,parts){
   var name=String((rec&&rec.nightSleepMed)||'').trim(), leak=false;
+  var nt=(parts.indexOf('nightNote')>=0&&rec&&rec.night&&typeof rec.night==='object')?bfStr(bfObj(rec.night).note):'';
+  var med=parts.indexOf('nightMed')>=0;
   Array.prototype.forEach.call(vb.querySelectorAll('[data-fs-aud-part="nightMed"]'),function(w){
     var td=w.closest('td'); if(!td) return;
-    var out='', it=document.createTreeWalker(td,NodeFilter.SHOW_TEXT,null), n;
-    while((n=it.nextNode())){ if(!(n.parentElement&&n.parentElement.closest('[data-fs-aud-part="nightMed"]'))) out+=n.nodeValue; }
-    if(out.indexOf('睡眠薬使用有')>=0||(name&&out.indexOf(name)>=0)) leak=true;
+    var out=fsAudOutText_(td);
+    if(med&&(out.indexOf('睡眠薬使用有')>=0||(name&&out.indexOf(name)>=0))) leak=true;
+    if(nt&&out.indexOf('（'+nt+'）')>=0) leak=true;
   });
+  var hb=$('hlBand');
+  if(parts.indexOf('hosp')>=0&&hb&&fsAudOutText_(hb).indexOf('入院中')>=0) leak=true;
   return leak;
 }
 function fsAudNotePaint_(){
@@ -811,10 +826,11 @@ function fsAudOn_(){
       pl.parts.forEach(function(p){
         var how=C.partHow(p);
         if(!how) throw new Error('partHow');
-        Array.prototype.forEach.call(vb.querySelectorAll('[data-fs-aud-part="'+p+'"]'),function(el){
+        /* 安全上の注意の帯（#hlBand）は #viewBox の外なので、両方の箱で探す（入院中の札） */
+        boxes.forEach(function(b){ Array.prototype.forEach.call(b.querySelectorAll('[data-fs-aud-part="'+p+'"]'),function(el){
           if(how==='frame') el.setAttribute('data-nop','1');
           else { el.setAttribute('data-nop-row','1'); fsAudTidy_(el); }
-        });
+        }); });
       });
       /* 必ず描かれる部品の印が、刷るパネルに1つも無い＝描き方が変わって印が外れた。伏せ損ねになるので止める */
       var allMode=document.body.classList.contains('fs-all-on');
@@ -823,7 +839,7 @@ function fsAudOn_(){
         var pn=vb.querySelector('.fpanel[data-panel="'+pk+'"]');
         if(!pn||!pn.querySelector('[data-fs-aud-part="'+p+'"]')) throw new Error('part:'+p);
       });
-      if(pl.parts.indexOf('nightMed')>=0&&fsAudNightLeak_(vb,curRec)) throw new Error('part:nightMed');
+      if(fsAudNightLeak_(vb,curRec,pl.parts)) throw new Error('part:leak');
       var tmp={printHide:{secs:Object.keys(printHideSet(curRec)).concat(pl.secs)}};
       boxes.forEach(function(b){ applyPrintHide(b,tmp); });
       /* 欄が全部外れた紙（ご家族用の「医療・服薬」）は、枠と下の余白だけが残らないよう紙ごと外す */

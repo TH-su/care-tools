@@ -24,18 +24,19 @@
     staff:  { secs: [], parts: [] },
     /* ケアマネ用は連絡先を伏せない＝中身は社内用と同じで、紙の余白に「ケアマネ用」と出すだけ（代表者の決定 2026-12-20） */
     cm:     { secs: [], parts: [] },
-    family: { secs: ['disease', 'medical', 'meds', 'pastMeds', 'medSupport'], parts: ['legacy', 'psych', 'adlMed', 'nightMed'] }
+    family: { secs: ['disease', 'medical', 'meds', 'pastMeds', 'medSupport'], parts: ['legacy', 'psych', 'adlMed', 'nightMed', 'nightNote', 'bedsore', 'dementia', 'dnar', 'hosp'] }
   };
   /* 部品の外し方（画面が使う）。row＝印の付いたセル・行に data-nop-row／frame＝欄の枠に data-nop。
-     画面が印（data-fs-aud-part）を付けているのはこの4つだけ（nightMed は夜間の状態の行の「睡眠薬使用有」の□と薬剤名だけ・行は残す）。部品を足す時は画面の描き方にも印を足す */
-  var PART_HOW = { psych: 'row', adlMed: 'row', nightMed: 'row', legacy: 'frame' };
+     画面が印（data-fs-aud-part）を付けているのはこの9つだけ（nightMed は夜間の状態の行の「睡眠薬使用有」の□と薬剤名だけ・nightNote は同じ行の補足の自由文だけ・行は残す。bedsore は ADL・状態の褥瘡のセル、dementia は認知・意思疎通の認知症の種類と HDS-R/MMSE の2つのセル、dnar は意向の DNAR のセル、hosp は安全上の注意の帯の「入院中」の札）。部品を足す時は画面の描き方にも印を足す */
+  var PART_HOW = { psych: 'row', adlMed: 'row', nightMed: 'row', nightNote: 'row', bedsore: 'row', dementia: 'row', dnar: 'row', hosp: 'row', legacy: 'frame' };
   /* 事務所の描き方で必ず描かれる部品と、その部品が載るカテゴリのパネル（data-panel）。印刷の時、その部品が載るはずのパネルを刷るのに
      印が0件なら、画面は伏せを付けられないとみなして中身を刷らない（fail-closed）。「全体を印刷」は全体のパネル（all）で見る。
-     legacy（移行前の記載）は書いてある方だけに描かれるので入れない */
-  var MUST_PANEL = { psych: 'mind', adlMed: 'adl', nightMed: 'adl' };
+     legacy（移行前の記載）・nightNote（夜間の補足）・hosp（入院中の札）は書いてある方・入院中の方だけに描かれるので入れない
+     （補足と入院中は、画面が印の外に文字が残っていないかを別に見る） */
+  var MUST_PANEL = { psych: 'mind', adlMed: 'adl', nightMed: 'adl', bedsore: 'adl', dementia: 'mind', dnar: 'wishes' };
   /* 画面の一言に出す名前 */
   var SEC_LABEL = { disease: '既往歴・サービス', medical: '医療情報', meds: '薬剤情報', pastMeds: '過去の臨時薬', medSupport: '医療支援経過' };
-  var PART_LABEL = { legacy: '移行前の記載', psych: '精神疾患の既往', adlMed: '服薬管理（ADL の表）', nightMed: '夜間の状態の睡眠薬' };
+  var PART_LABEL = { legacy: '移行前の記載', psych: '精神疾患の既往', adlMed: '服薬管理（ADL の表）', nightMed: '夜間の状態の睡眠薬', nightNote: '夜間の状態の補足', bedsore: '褥瘡', dementia: '認知症の種類・HDS-R/MMSE', dnar: 'DNAR', hosp: '入院中の札' };
   var DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
   function normKind(v) { return KINDS.indexOf(v) >= 0 ? v : 'staff'; }

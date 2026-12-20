@@ -22,7 +22,8 @@ t('A3 名前', C.label('staff') === '社内用' && C.label('cm') === 'ケアマ�
 
 console.log('B 伏せる対応表');
 t('B1 ご家族用の欄は医療・服薬・既往の5つ', eq(C.plan('family').secs, ['disease', 'medical', 'meds', 'pastMeds', 'medSupport']));
-t('B2 ご家族用の部品は移行前の記載・精神疾患の既往・服薬管理の行・夜間の状態の睡眠薬', eq(C.plan('family').parts, ['legacy', 'psych', 'adlMed', 'nightMed']));
+t('B2 ご家族用の部品は移行前の記載・精神疾患の既往・服薬管理の行・夜間の状態の睡眠薬・夜間の補足・褥瘡・認知症の種類と HDS-R/MMSE・DNAR・入院中の札（本人指示 2026-12-20）', eq(C.plan('family').parts, ['legacy', 'psych', 'adlMed', 'nightMed', 'nightNote', 'bedsore', 'dementia', 'dnar', 'hosp']));
+t('B2b 足した部品の外し方は row（セル・札・行の中の一部）', ['nightNote', 'bedsore', 'dementia', 'dnar', 'hosp'].every((p) => C.partHow(p) === 'row'));
 t('B3 ケアマネ用は何も伏せない（代表者の決定 2026-12-20）', eq(C.plan('cm'), { secs: [], parts: [] }));
 t('B4 社内用は何も伏せない', eq(C.plan('staff'), { secs: [], parts: [] }) && eq(C.plan('?'), { secs: [], parts: [] }));
 t('B5 部品の外し方は row・frame のどちらか・知らない部品は null',
@@ -41,14 +42,17 @@ t('B6 表の部品はすべて外し方を持つ', C.KINDS.every((k) => C.plan(k
 t('B8 必ず描かれる部品の載るパネル: 精神疾患の既往は認知・服薬管理と夜間の睡眠薬は ADL・全体を印刷は all・移行前の記載と知らない部品は null',
   C.needIn('psych', false) === 'mind' && C.needIn('adlMed', false) === 'adl' && C.needIn('nightMed', false) === 'adl' &&
   ['psych', 'adlMed', 'nightMed'].every((p) => C.needIn(p, true) === 'all') && C.needIn('legacy', false) === null && C.needIn('legacy', true) === null && C.needIn('x', true) === null);
-t('B9 ご家族用の行の部品は、すべて必ず描かれる部品として見張る', C.plan('family').parts.filter((p) => C.partHow(p) === 'row').every((p) => C.needIn(p, false)));
+/* 夜間の補足（書いた方だけ）と入院中の札（入院中の方だけ）は描かれない方がいるので必須にできない。この2つは画面が印の外の文字を見る（facesheet_aud_page_test の H9） */
+t('B9 ご家族用の行の部品は、書いた方・入院中の方だけに描かれる2つ（夜間の補足・入院中の札）を除いて、すべて必ず描かれる部品として見張る',
+  C.plan('family').parts.filter((p) => C.partHow(p) === 'row' && ['nightNote', 'hosp'].indexOf(p) < 0).every((p) => C.needIn(p, false)) && !C.needIn('nightNote', false) && !C.needIn('hosp', false));
+t('B10 足した必須の部品の載るパネル: 褥瘡は ADL・認知症の種類は認知・DNAR は意向', C.needIn('bedsore', false) === 'adl' && C.needIn('dementia', false) === 'mind' && C.needIn('dnar', false) === 'wishes' && C.needIn('dnar', true) === 'all');
 
 console.log('C 余白の印と一言');
 t('C1 余白の印: 社内用は空・ほかは名前', C.pageMark('staff') === '' && C.pageMark('cm') === 'ケアマネ用' && C.pageMark('family') === 'ご家族用' && C.pageMark('zz') === '');
 t('C2 社内用の一言は空', C.note('staff') === '' && C.note(null) === '');
 t('C3 ケアマネ用の一言', C.note('cm') === 'ケアマネ用の紙は、社内用と同じ内容です（紙の余白に「ケアマネ用」と出ます）。', C.note('cm'));
-t('C4 ご家族用の一言', C.note('family') === 'ご家族用の紙には、既往歴・サービス／医療情報／薬剤情報／過去の臨時薬／医療支援経過／移行前の記載／精神疾患の既往／服薬管理（ADL の表）／夜間の状態の睡眠薬と、サマリ・安全上の注意の帯の同じ内容を出しません。', C.note('family'));
-t('C5 一言にコードや英字を出さない', C.KINDS.every((k) => !/[A-Za-z_]/.test(C.note(k).replace(/ADL/g, ''))));
+t('C4 ご家族用の一言', C.note('family') === 'ご家族用の紙には、既往歴・サービス／医療情報／薬剤情報／過去の臨時薬／医療支援経過／移行前の記載／精神疾患の既往／服薬管理（ADL の表）／夜間の状態の睡眠薬／夜間の状態の補足／褥瘡／認知症の種類・HDS-R/MMSE／DNAR／入院中の札と、サマリ・安全上の注意の帯の同じ内容を出しません。', C.note('family'));
+t('C5 一言にコードや英字を出さない（画面の欄の名前の ADL・HDS-R/MMSE・DNAR は除く）', C.KINDS.every((k) => !/[A-Za-z_]/.test(C.note(k).replace(/ADL|HDS-R\/MMSE|DNAR/g, ''))));
 
 console.log('D 控えの答えと表示');
 const L = C.listRows({ ok: true, ver: 1, today: '2026-12-20', rows: [
@@ -78,7 +82,7 @@ t('E5 ok でない答え・形の崩れは fail', eq(C.rpcKind({ data: { ok: fal
 t('E6 ok は data をそのまま渡す', (() => { const d = { ok: true, rows: [] }; const r = C.rpcKind({ data: d }); return r.kind === 'ok' && r.data === d; })());
 
 console.log('F 渡した答えを変えない');
-{ const p = C.plan('family'); p.secs.push('wishes'); p.parts.length = 0; t('F1 plan を書き換えても表は変わらない', C.plan('family').secs.length === 5 && C.plan('family').parts.length === 4); }
+{ const p = C.plan('family'); p.secs.push('wishes'); p.parts.length = 0; t('F1 plan を書き換えても表は変わらない', C.plan('family').secs.length === 5 && C.plan('family').parts.length === 9); }
 
 console.log('G 部品の守り');
 {

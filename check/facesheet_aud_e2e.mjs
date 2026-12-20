@@ -37,7 +37,7 @@ const SB = 'https://jhbernqawjrzqwrmqrih.supabase.co';
 /* ── 架空の方（目印は実在しない語） ── */
 const KEEP = {   /* ご家族用でも残す */
   preferredName: 'ﾒｼﾞﾙｼ呼称', careHints: 'ﾒｼﾞﾙｼ対応', mealForm: 'ﾒｼﾞﾙｼ食形態', mealStaple: 'ﾒｼﾞﾙｼ主食', mealNote: 'ﾒｼﾞﾙｼ食備考',
-  dementiaType: 'ﾒｼﾞﾙｼ認知種類', commMethod: 'ﾒｼﾞﾙｼ意思疎通', personality: 'ﾒｼﾞﾙｼ性格', lifeHistory: 'ﾒｼﾞﾙｼ生活歴', values: 'ﾒｼﾞﾙｼ価値観',
+  commMethod: 'ﾒｼﾞﾙｼ意思疎通', personality: 'ﾒｼﾞﾙｼ性格', lifeHistory: 'ﾒｼﾞﾙｼ生活歴', values: 'ﾒｼﾞﾙｼ価値観',
   wishSelf: 'ﾒｼﾞﾙｼ本人意向', wishFamily: 'ﾒｼﾞﾙｼ家族意向', goal: 'ﾒｼﾞﾙｼ目標', transfer: 'ﾒｼﾞﾙｼ移乗', careOffice: 'ﾒｼﾞﾙｼ居宅',
   careManager: 'ﾒｼﾞﾙｼケアマネ', insurer: 'ﾒｼﾞﾙｼ保険者', preAdmission: 'ﾒｼﾞﾙｼ入居前',
 };
@@ -46,9 +46,11 @@ const HIDE = {   /* ご家族用で出さない（医療・服薬・既往） */
   allergy: 'ﾒｼﾞﾙｼアレルギー', infections: 'ﾒｼﾞﾙｼ感染症', medicalCare: 'ﾒｼﾞﾙｼ医療処置', vaccinations: 'ﾒｼﾞﾙｼ予防接種', disclosure: 'ﾒｼﾞﾙｼ告知',
   medsRegular: 'ﾒｼﾞﾙｼ定期薬', medsPrn: 'ﾒｼﾞﾙｼ頓服', formAdjust: 'ﾒｼﾞﾙｼ剤形', medRefusal: 'ﾒｼﾞﾙｼ服薬拒否', highRiskMeds: 'ﾒｼﾞﾙｼ注意薬',
   psychHistory: 'ﾒｼﾞﾙｼ精神既往',
+  /* 本人指示 2026-12-20 で足した伏せる物（認知症の種類は前は KEEP にあった＝本人指示で伏せる側へ移した） */
+  dementiaType: 'ﾒｼﾞﾙｼ認知種類', cogScore: 'ﾒｼﾞﾙｼ認知点', dnar: 'ﾒｼﾞﾙｼDNAR', pressureUlcer: 'ﾒｼﾞﾙｼ褥瘡',
 };
-const HIDE_EXTRA = ['ﾒｼﾞﾙｼ既往名', 'ﾒｼﾞﾙｼ既往病院', 'ﾒｼﾞﾙｼ臨時薬', 'ﾒｼﾞﾙｼ医療経過', 'ﾒｼﾞﾙｼ経過医', '服薬管理', 'ﾒｼﾞﾙｼ睡眠薬', '睡眠薬使用有'];
-const KEEP_EXTRA = ['ﾒｼﾞﾙｼ支援経過', 'ﾒｼﾞﾙｼ家族名', 'ﾒｼﾞﾙｼ家族住所', '000-0000-9001', '見本 目子', '夜間の状態', '良眠', '不眠'];
+const HIDE_EXTRA = ['ﾒｼﾞﾙｼ夜間補足', '入院中', '認知症の種類', 'HDS-R/MMSE', 'DNAR', '褥瘡', 'ﾒｼﾞﾙｼ既往名', 'ﾒｼﾞﾙｼ既往病院', 'ﾒｼﾞﾙｼ臨時薬', 'ﾒｼﾞﾙｼ医療経過', 'ﾒｼﾞﾙｼ経過医', '服薬管理', 'ﾒｼﾞﾙｼ睡眠薬', '睡眠薬使用有'];
+const KEEP_EXTRA = ['認知症自立度', 'ﾒｼﾞﾙｼ行動補足', 'ﾒｼﾞﾙｼACP', 'ﾒｼﾞﾙｼ支援経過', 'ﾒｼﾞﾙｼ家族名', 'ﾒｼﾞﾙｼ家族住所', '000-0000-9001', '見本 目子', '夜間の状態', '良眠', '不眠'];
 const LEGACY = 'ﾒｼﾞﾙｼ移行前';   /* 移行前の記載は今もどの紙にも出ない（画面だけ）。画面には出ることだけを見る */
 function person(id, name, extra) {
   return Object.assign({
@@ -62,7 +64,9 @@ function person(id, name, extra) {
     currentDiseases: LEGACY,
     medLevel: '一部介助', medExists: '有',
     /* 夜間の状態: 睡眠薬使用有と薬剤名（ご家族用で伏せる）と、ほかの項目（残す） */
-    night: { sleepMed: true, good: true }, nightSleepMed: 'ﾒｼﾞﾙｼ睡眠薬',
+    night: { sleepMed: true, good: true, note: 'ﾒｼﾞﾙｼ夜間補足' }, nightSleepMed: 'ﾒｼﾞﾙｼ睡眠薬',
+    /* 行動・心理症状の補足と ACP は残す（夜間の補足・DNAR と取り違えないかの対照） */
+    bpsd: { unrest: true, note: 'ﾒｼﾞﾙｼ行動補足' }, acp: 'ﾒｼﾞﾙｼACP', hospitalized: true,
     rhythm: { wake: '06:30', breakfast: '07:30', sleep: '21:00' },
     family: [{ name: 'ﾒｼﾞﾙｼ家族名', relation: '長女', phone: '000-0000-9001', address: 'ﾒｼﾞﾙｼ家族住所', kp: true, emergency: true }],
   }, KEEP, HIDE, extra || {});
@@ -264,7 +268,7 @@ try {
       for (const all of [false, true]) {
         const nm = all ? '「全体を印刷」' : '「印刷」';
         const got = {};
-        for (const k of ['staff', 'family']) {
+        for (const k of ['staff', 'cm', 'family']) {
           await p.evaluate((kk) => { const s = document.getElementById('fsAud'); s.value = kk; s.dispatchEvent(new Event('change')); }, k);
           if (all) await p.evaluate(() => document.body.classList.add('fs-all-on'));
           const f1 = path.join(pdfDir, k + (all ? '-all' : '') + '.pdf');
@@ -276,9 +280,11 @@ try {
         }
         const words = Object.values(HIDE).concat(HIDE_EXTRA).map(norm);
         const ctl = words.filter((w) => got.staff.indexOf(w) < 0);
+        const ctlCm = words.filter((w) => got.cm.indexOf(w) < 0);
         const leak = words.filter((w) => got.family.indexOf(w) >= 0);
-        const keep = ['ﾒｼﾞﾙｼ家族名', 'ﾒｼﾞﾙｼ食形態', '良眠'].filter((w) => got.family.indexOf(w) < 0);
+        const keep = ['ﾒｼﾞﾙｼ家族名', 'ﾒｼﾞﾙｼ食形態', '良眠', '認知症自立度', 'ﾒｼﾞﾙｼ行動補足', 'ﾒｼﾞﾙｼACP'].filter((w) => got.family.indexOf(w) < 0);
         t('1m. 本物の PDF ' + nm + ': 社内用には伏せる目印が全部ある（読めていることの対照）', !ctl.length, ctl);
+        t('1m. 本物の PDF ' + nm + ': ケアマネ用にも伏せる目印が全部ある', !ctlCm.length, ctlCm);
         t('1m. 本物の PDF ' + nm + ': ご家族用は伏せる目印（HIDE と HIDE_EXTRA）が0件で、残す目印はある', !leak.length && !keep.length, { leak, keep });
       }
       t('1n. PDF を作った後、DOM に版の印・余白の印が残っていない', await p.evaluate(() => !document.getElementById('fsAudPage') && !document.getElementById('fsAudBlock') && !document.querySelector('#viewBox .fs-aud-lastvis')));
@@ -288,7 +294,7 @@ try {
 
   /* 5: 別の方・一覧・読み込み直しで社内用へ戻る。端末に残らない */
   await p.evaluate(() => { const s = document.getElementById('fsAud'); s.value = 'family'; s.dispatchEvent(new Event('change')); });
-  t('5a. ご家族用を選ぶと画面に一言が出る', /ご家族用の紙には、既往歴・サービス／医療情報／薬剤情報／過去の臨時薬／医療支援経過／移行前の記載／精神疾患の既往／服薬管理（ADL の表）／夜間の状態の睡眠薬と、サマリ・安全上の注意の帯の同じ内容を出しません。/.test(await p.evaluate(() => document.getElementById('fsAudNote').textContent)));
+  t('5a. ご家族用を選ぶと画面に一言が出る', /ご家族用の紙には、既往歴・サービス／医療情報／薬剤情報／過去の臨時薬／医療支援経過／移行前の記載／精神疾患の既往／服薬管理（ADL の表）／夜間の状態の睡眠薬／夜間の状態の補足／褥瘡／認知症の種類・HDS-R\/MMSE／DNAR／入院中の札と、サマリ・安全上の注意の帯の同じ内容を出しません。/.test(await p.evaluate(() => document.getElementById('fsAudNote').textContent)));
   await p.evaluate(() => { const s = document.getElementById('fsAud'); s.value = 'cm'; s.dispatchEvent(new Event('change')); });
   t('5b. ケアマネ用の一言は「社内用と同じ内容」', (await p.evaluate(() => document.getElementById('fsAudNote').textContent)) === 'ケアマネ用の紙は、社内用と同じ内容です（紙の余白に「ケアマネ用」と出ます）。');
   await openRes(p, 'A02');
@@ -338,13 +344,13 @@ try {
     }
     await o.p.evaluate(() => { applyPrintHide = window.__origAPH; });
     /* 必ず描かれる部品の印が外れた時（描き方が変わった等）も断りの紙になる */
-    for (const part of ['nightMed', 'adlMed', 'psych']) {
+    for (const part of ['nightMed', 'adlMed', 'psych', 'bedsore', 'dementia', 'dnar']) {
       for (const btn of ['printBtn', 'printAllBtn']) {
         await openRes(o.p, 'A02');
         await openRes(o.p, 'A01');
         await o.p.evaluate((pp) => document.querySelectorAll('#viewBox [data-fs-aud-part="' + pp + '"]').forEach((el) => el.removeAttribute('data-fs-aud-part')), part);
         const f = await printVia(o.p, 'family', btn);
-        const leak = ['ﾒｼﾞﾙｼ睡眠薬', '睡眠薬使用有', '服薬管理', 'ﾒｼﾞﾙｼ精神既往', 'ﾒｼﾞﾙｼ生活歴'].filter((w) => f.during.text.indexOf(w) >= 0);
+        const leak = ['ﾒｼﾞﾙｼ睡眠薬', '睡眠薬使用有', '服薬管理', 'ﾒｼﾞﾙｼ精神既往', 'ﾒｼﾞﾙｼ生活歴', 'ﾒｼﾞﾙｼ褥瘡', 'ﾒｼﾞﾙｼ認知種類', 'ﾒｼﾞﾙｼDNAR', '入院中'].filter((w) => f.during.text.indexOf(w) >= 0);
         t('9h. 印（' + part + '）が外れていると ' + btn + ' は断りの紙になり、睡眠薬・服薬管理などの文字が紙に出ない', !!f.during.block && !f.during.vbShown && !leak.length && f.post.vb === f.pre.vb, { block: !!f.during.block, leak });
       }
     }
@@ -355,6 +361,19 @@ try {
       const moved = await o.p.evaluate(() => { let n = 0; document.querySelectorAll('#viewBox [data-fs-aud-part="nightMed"]').forEach((w) => { const d = w.lastElementChild; if (d && /ﾒｼﾞﾙｼ睡眠薬/.test(d.textContent)) { w.parentNode.insertBefore(d, w.nextSibling); n++; } }); return n; });
       const f = await printVia(o.p, 'family', btn);
       t('9i. 薬剤名だけが印の外に出ていると ' + btn + ' は断りの紙になる', moved > 0 && !!f.during.block && f.during.text.indexOf('ﾒｼﾞﾙｼ睡眠薬') < 0, { moved, block: !!f.during.block });
+    }
+    /* 書いた方・入院中の方だけに描かれる部品（夜間の補足・入院中の札）は、印が外れて文字が印の外に残ると止める */
+    for (const sc of [
+      { nm: '夜間の補足の印が外れた', fn: () => document.querySelectorAll('#viewBox [data-fs-aud-part="nightNote"]').forEach((el) => el.removeAttribute('data-fs-aud-part')), w: 'ﾒｼﾞﾙｼ夜間補足' },
+      { nm: '入院中の札の印が外れた', fn: () => document.querySelectorAll('#hlBand [data-fs-aud-part="hosp"]').forEach((el) => el.removeAttribute('data-fs-aud-part')), w: '入院中' },
+    ]) {
+      for (const btn of ['printBtn', 'printAllBtn']) {
+        await openRes(o.p, 'A02');
+        await openRes(o.p, 'A01');
+        await o.p.evaluate(sc.fn);
+        const f = await printVia(o.p, 'family', btn);
+        t('9k. ' + sc.nm + '時、' + btn + ' は断りの紙になり、その文字が紙に出ない', !!f.during.block && f.during.text.indexOf(sc.w) < 0 && f.post.hl === f.pre.hl && f.post.vb === f.pre.vb, { block: !!f.during.block });
+      }
     }
     await openRes(o.p, 'A02');
     await openRes(o.p, 'A01');

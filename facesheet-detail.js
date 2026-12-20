@@ -744,7 +744,8 @@ function renderHlBand(r){
      ★この帯は #viewBox の【外】にあるので、applyPrintHide を別途この帯にも掛けること
        （掛け忘れると、医療情報を伏せてもアレルギー・感染症・医療処置が紙に残る）。
      入院中だけは欄に属さない状態表示なので付けない＝伏せ指定では消えない。 */
-  if(!!r.hospitalized)hl.push('<span class="hlchip hl-warn">🏥 入院中</span>');
+  /* data-fs-aud-part は描いても何も効かない印。ご家族用の紙を刷る間だけ、この札を外す（fs-aud-calc.js・本人指示 2026-12-20） */
+  if(!!r.hospitalized)hl.push('<span class="hlchip hl-warn" data-fs-aud-part="hosp">🏥 入院中</span>');
   if(r.preferredName)hl.push('<span class="hlchip hl-info" data-nop-of="mind">🙂 呼称: '+esc(r.preferredName)+'</span>');
   if(r.allergy)hl.push('<span class="hlchip hl-danger" data-nop-of="medical">⚠ アレルギー: '+esc(r.allergy)+'</span>');
   if(r.infections)hl.push('<span class="hlchip hl-danger" data-nop-of="medical">⚠ 感染症: '+esc(r.infections)+'</span>');

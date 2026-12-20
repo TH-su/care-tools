@@ -108,7 +108,13 @@ console.log('H 伏せ損ねたまま刷らない（fail-closed）');
   t('H8 必ず描かれる部品の印が刷るパネルに0件なら止める（パネル名は fs-aud-calc.js の needIn・全体を印刷は all）',
     /var pk=C\.needIn\(p,allMode\); if\(!pk\) return;/.test(on) && /if\(!pn\|\|!pn\.querySelector\('\[data-fs-aud-part="'\+p\+'"\]'\)\) throw/.test(on) &&
     on.indexOf('C.needIn(') < on.indexOf('applyPrintHide(b,tmp)'));
-  t('H9 夜間の行に印の外の睡眠薬の文字が残っていたら止める', /if\(pl\.parts\.indexOf\('nightMed'\)>=0&&fsAudNightLeak_\(vb,curRec\)\) throw/.test(on));
+  {
+    const lk = grabFn(PRINT, 'fsAudNightLeak_');
+    t('H9 印の外に伏せる文字が残っていたら止める（夜間の睡眠薬・薬剤名・夜間の補足・安全上の注意の帯の入院中）',
+      /if\(fsAudNightLeak_\(vb,curRec,pl\.parts\)\) throw/.test(on) && on.indexOf('fsAudNightLeak_(') < on.indexOf('applyPrintHide(b,tmp)') &&
+      /out\.indexOf\('睡眠薬使用有'\)>=0/.test(lk) && /out\.indexOf\('（'\+nt\+'）'\)>=0/.test(lk) && /parts\.indexOf\('hosp'\)>=0&&hb&&fsAudOutText_\(hb\)\.indexOf\('入院中'\)>=0/.test(lk));
+  }
+  t('H11 部品の印は #viewBox と安全上の注意の帯（#hlBand）の両方で探して外す', /boxes\.forEach\(function\(b\)\{ Array\.prototype\.forEach\.call\(b\.querySelectorAll\('\[data-fs-aud-part="'\+p\+'"\]'\)/.test(on));
   t('H10 「渡したら」の一言は控えの箱が出ている時だけ', /if\(!failed\)\{ var ho=\$\('fsHo'\); if\(!ho\|\|ho\.hidden\) return; \}/.test(grabFn(PRINT, 'fsAudPrint_')));
 }
 
@@ -178,8 +184,28 @@ console.log('G 部品の印');
       try { vm.runInNewContext(['esc', 'bfStr', 'bfObj', 'bfCk', 'bfLevelCells', 'bfMedRow', 'fsAudMark_'].map((f) => grabFn(SRC, f)).join('\n') + '\n' + line(/var BF_LEVELS=[^\n]*;/) + '\nout = fsAudMark_(bfMedRow({}, true), "adlMed");', b2); } catch (e) { e2 = String(e && e.message); }
       t('G7c 記録が空の方でも服薬管理の行は描かれ、印が付く（必ず描かれる部品）', !e2 && /^<tr data-fs-aud-part="adlMed"><th class="bfrow">服薬管理<\/th>/.test(b2.out), e2 || b2.out.slice(0, 200));
     }
+    {
+      /* 夜間の補足（本物の bfNote）は印で包み、行動・心理症状の補足は包まない */
+      const b3 = { bf: { bpsd: { note: 'ﾎｿｸA' }, night: { good: true, note: 'ﾎｿｸB<i>' }, nightSleepMed: '' }, out: '' }; let e3 = null;
+      try { vm.runInNewContext(code.replace('out = fsAudNightMark_(bfBpsdRows(bf, true));', '') + '\n' + grabFn(SRC, 'fsAudNightNoteMark_') + '\n' + line(/var FS_AUD_NNOTE_RE=[^\n]*;/) +
+        '\nout = fsAudNightNoteMark_(fsAudNightMark_(bfBpsdRows(bf, true)));', b3); } catch (e) { e3 = String(e && e.message); }
+      const mm = b3.out.match(/<span data-fs-aud-part="nightNote">([\s\S]*?<\/span>)<\/span><\/td><\/tr>$/);
+      t('G9 夜間の補足は本物の bfNote の span だけを印で包む（行動・心理症状の補足と良眠は外に残る・esc 済み）',
+        !e3 && !!mm && mm[1].indexOf('ﾎｿｸB&lt;i&gt;') > 0 && (b3.out.match(/data-fs-aud-part="nightNote"/g) || []).length === 1 &&
+        b3.out.replace(mm[0], '').indexOf('ﾎｿｸA') > 0 && b3.out.replace(mm[0], '').indexOf('良眠') > 0, e3 || b3.out.slice(-400));
+      const b4 = { bf: { bpsd: { note: 'ﾎｿｸA' }, night: {}, nightSleepMed: '' }, out: '' };
+      try { vm.runInNewContext(code.replace('out = fsAudNightMark_(bfBpsdRows(bf, true));', '') + '\n' + grabFn(SRC, 'fsAudNightNoteMark_') + '\n' + line(/var FS_AUD_NNOTE_RE=[^\n]*;/) +
+        '\nout = fsAudNightNoteMark_(fsAudNightMark_(bfBpsdRows(bf, true)));', b4); } catch (e) { e3 = String(e && e.message); }
+      t('G9b 夜間の補足が無い方では印を付けない（行動・心理症状の補足を誤って包まない）', !e3 && !/nightNote/.test(b4.out), e3 || b4.out.slice(-300));
+    }
     t('G8 bfBpsdRows の本体には印を足していない', !/data-fs-aud-part/.test(grabFn(SRC, 'bfBpsdRows')));
   }
+  t('G10 事務所の描き方で、夜間の補足・褥瘡・認知症の種類と HDS-R/MMSE・DNAR に印を付ける（本人指示 2026-12-20）',
+    /fsAudNightNoteMark_\(fsAudNightMark_\(bfBpsdRows\(bf,true\)\)\)/.test(ov) && /<div class="cell" data-fs-aud-part="bedsore" style="flex:2;border-right:none"><span class="lab">褥瘡<\/span>/.test(ov) &&
+    /fsAudMark_\(cell\('認知症の種類',r\.dementiaType\),'dementia'\)\+fsAudMark_\(cell\('HDS-R\/MMSE',r\.cogScore\),'dementia'\)/.test(ov) &&
+    /fsAudMark_\(cell\('DNAR',r\.dnar\),'dnar'\)/.test(ov) && /cell\('認知症自立度',r\.dementia\)/.test(ov));
+  t('G11 安全上の注意の帯の入院中の札に印を付ける（ほかの札には付けない）', /hl\.push\('<span class="hlchip hl-warn" data-fs-aud-part="hosp">🏥 入院中<\/span>'\)/.test(grabFn(SRC, 'renderHlBand')) &&
+    (grabFn(SRC, 'renderHlBand').match(/data-fs-aud-part="/g) || []).length === 1);
   t('G4 家族情報・緊急連絡先には印を付けない（ケアマネ用は伏せない・代表者の決定 2026-12-20）', !/data-fs-aud-part="(fam|emg)/.test(SRC) && !/data-fs-aud-off/.test(SRC));
   t('G5 印を付ける部品は頭の要素の名前に属性を足すだけ', /replace\(\/\^<\(tr\|div\)\\b\/,'<\$1 data-fs-aud-part="'\+part\+'"'\)/.test(grabFn(PRINT, 'fsAudMark_')));
 }
