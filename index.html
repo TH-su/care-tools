@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-hOXs4ugGfSrn5OzXmADx0oBaDt9CurpIfHAaIFTulZQ=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-faRPmCabgRBzYdh1++68+dJ1SD/voG0w5gKT+XpbjpE=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <!-- 検索エンジンにこのページと配下ツールを辿らせない。
@@ -644,7 +644,7 @@ main {
      "officeOnly": true,
      "due": "cm_menu_due",
      "legalGo": "care-meeting.html?view=late",
-     "_why": "legalGo: 赤の札（会議の期限を過ぎた人数・2026-12-12 本人指示）を押すと、入居者を選ぶ画面の「期限を過ぎた会議」の欄を開く（タイルのほかの所と黒の札は今までどおり画面の先頭）。due: 次回の担当者会議の候補日（認定の更新と6か月）を過ぎた・30日以内の人数の札（2026-12-09 本人指示・認定期間を読めない時は前回から6か月の期限切れと30日以内の数）。前は前回から6か月の期限切れと30日以内の数の札（2026-11-13 代表者の決定・仮置き・担当者会議の記録が事務所PCで数えて端末に残すのは件数と日付だけ）。担当者会議の記録（2026-10-25 本人指示）。区分の末尾（デイの次）に足す。途中へ挿すと、管理者が「メニューの設定」を保存済みの時に su-menu.js が設定に無いボタンを末尾へ回して既定の並びとずれ、フェイスシートの newrow が外れてケアログ・デイの行割りも崩れるため（2026-10-25 審査の指摘）。officeOnly: 会議記録は要配慮の情報で、使えるのは事務所PCだけという代表者の決定（2026-10-23）のため現場端末では出さない（アプリ側も現場端末ではブロックする＝二重）"
+     "_why": "legalGo: 赤の札（会議の期限を過ぎた人数・2026-12-12 本人指示）を押すと、入居者を選ぶ画面の「期限を過ぎた会議」の欄を開く（タイルのほかの所と黒の札は今までどおり画面の先頭）。同じ赤の札に、管理者の時だけ回答の期限を過ぎた照会の数（控えの inq・2026-12-20 本人指示・文は仮置き）を足し、押した先の同じ欄の近くに照会の一覧を出す。due: 次回の担当者会議の候補日（認定の更新と6か月）を過ぎた・30日以内の人数の札（2026-12-09 本人指示・認定期間を読めない時は前回から6か月の期限切れと30日以内の数）。前は前回から6か月の期限切れと30日以内の数の札（2026-11-13 代表者の決定・仮置き・担当者会議の記録が事務所PCで数えて端末に残すのは件数と日付だけ）。担当者会議の記録（2026-10-25 本人指示）。区分の末尾（デイの次）に足す。途中へ挿すと、管理者が「メニューの設定」を保存済みの時に su-menu.js が設定に無いボタンを末尾へ回して既定の並びとずれ、フェイスシートの newrow が外れてケアログ・デイの行割りも崩れるため（2026-10-25 審査の指摘）。officeOnly: 会議記録は要配慮の情報で、使えるのは事務所PCだけという代表者の決定（2026-10-23）のため現場端末では出さない（アプリ側も現場端末ではブロックする＝二重）"
     },
     {
      "href": "equip-log.html",
@@ -1119,7 +1119,9 @@ main {
     /* 2026-12-15 本人指示（文と出す役割は仮置き）: 同じ控えの refl（週間計画・実施に反映されていないサービスの変更の数）・reflR（そのうち反映しなかった理由を
        残した数・refl の外数）は、管理者としてログインしている時だけ「反映されていない変更n」を同じ赤の札の後ろに足す（0 は出さない・形が違えば refl の分だけ出さない・
        鍵の無い前の控えは今までどおり）。押した先は同じ legalGo（担当者会議のページは ?view=late で反映の欄も開く） */
-    if (d && typeof d === 'object' && d.v === 1 && d.cm != null && (d.late != null || d.refl != null)) {
+    /* 2026-12-20 本人指示（文と出す役割は仮置き）: 同じ控えの inq（回答の期限を過ぎても回答の日を残していない照会の数）は、管理者としてログインしている時だけ
+       「回答の届いていない照会n」を同じ赤の札の後ろに足す（0・形が違う時は inq の分だけ出さない・鍵の無い前の控えは今までどおり・押した先は同じ legalGo） */
+    if (d && typeof d === 'object' && d.v === 1 && d.cm != null && (d.late != null || d.refl != null || d.inq != null)) {
       if (role !== 'admin' && role !== 'office') return '';   // 事務所・管理者としてログインしている時だけ（ログアウトした後の端末に残った控えでは出さない）
       if (d.cm !== true || !dueNum(d.overdue) || !dueNum(d.soon)) return '';
       var cmat = /^\d{4}-\d{2}-\d{2}$/.test(String(d.at || '')) ? dueDay(String(d.at)) : null, cmtd = dueDay(String(today || ''));
@@ -1127,6 +1129,7 @@ main {
       var cmParts = [];
       if (d.late != null && dueNum(d.late) && dueNum(d.lateR) && d.lateR <= d.late && d.late >= 1) cmParts.push('会議の期限を過ぎた' + d.late + (d.lateR > 0 ? '（理由の記録' + d.lateR + '）' : ''));
       if (role === 'admin' && d.refl != null && dueNum(d.refl) && dueNum(d.reflR) && d.refl >= 1) cmParts.push('反映されていない変更' + d.refl);
+      if (role === 'admin' && d.inq != null && dueNum(d.inq) && d.inq >= 1) cmParts.push('回答の届いていない照会' + d.inq);
       return cmParts.join('・');
     }
     /* 事故報告書の市への第1報（2026-12-13 本人指示・管理者の札・「過ぎそう」は今日から2日以内＝仮置き）: acc の控えの c1（市への報告が要る事故の
