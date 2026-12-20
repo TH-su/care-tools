@@ -137,8 +137,9 @@
   }
 
   /* 保存・取り消しが「確かめられませんでした」（時間切れ・通信の失敗）で終わった後の読み直しで、版（rev）を取り直す（3回目の検品）。
-     控え（S.pend＝証ごとの送った値・S.dpend＝取り消した期）はメモリだけ。別の方を開く・一覧へ戻る・窓を閉じる・purge・同じ証をもう一度送る時に捨てる。
-     確かめられなかった後に始めた読み直し（my が控えの after より後）が答えた時に1回だけ見て捨てる */
+     控え（S.pend＝証ごとの送った値・S.dpend＝取り消した期と送った時の欄の形）はメモリだけ。見るのは確かめられなかった後に始めた読み直し（my が控えの after より後）だけ。
+     S.pend は行が送った値と合った時・別の方を開く・一覧へ戻る・窓を閉じる・purge・同じ証をもう一度送る・取り消しを送る時に捨てる（合わない読み直しでは捨てない）。
+     S.dpend は次の読み直しで1回見て捨てる（照合の検品） */
   function sigOf(kind, x) {   // 証の値を比べる形（'' と null・割合の数と文字・対象外の時の割合をそろえる）
     var na = !!x.na, o = { checkedOn: x.checkedOn || '', na: na };
     if (kind === 'futan') { o.validTo = x.validTo || ''; o.rate = na ? null : C.rateOf(x.rate); }
@@ -150,19 +151,24 @@
     Object.keys(S.pend || {}).forEach(function (kind) {
       var p = S.pend[kind];
       if (!p || p.after >= my) return;   // 確かめられなくなる前に始めた読み直しの答えでは決めない
-      delete S.pend[kind];
-      if (p.rid !== S.who) return;
+      if (p.rid !== S.who) { delete S.pend[kind]; return; }
       var r = rowOf(S, p.rid, kind, p.f.validTo), fm = S.forms[kind];
-      if (!r || sigOf(kind, r) !== p.sig) return;   // 保存できていなかった（行が無い・送った値と違う）時は今のまま
+      if (!r || sigOf(kind, r) !== p.sig) return;   // 行が無い・送った値と違う時は今のまま（控えは残し、遅れて届いた保存を次の読み直しで見る）
+      delete S.pend[kind];
       if (!fm || (kind === 'futan' && fm.validTo !== p.f.validTo)) return;   // 負担割合証の期を変えていたら、その欄の版には触らない
-      if (sigOf(kind, fm) === p.sig) { S.dirty[kind] = false; S.fmsg[kind] = { err: false, text: '保存できていました。' }; }   // 欄は fillForms が行の値と版で作り直す
+      /* 保存が届いたかは分からない（もともと同じ値・ほかの人が同じ値を入れた時もある）ので、事実だけを出す（照合の検品） */
+      if (sigOf(kind, fm) === p.sig) { S.dirty[kind] = false; S.fmsg[kind] = { err: false, text: '入力と同じ内容で保存されています。' }; }   // 欄は fillForms が行の値と版で作り直す
       else fm.rev = r.rev;   // 入力がその後に変わっていれば、入力と「保存していない」の印は残して版だけ替える（次の保存が conflict にならない）
     });
     var dp = S.dpend;
     if (dp && dp.after < my) {
       S.dpend = null;
-      if (dp.rid === S.who && !rowOf(S, dp.rid, 'futan', dp.end) && S.forms.futan && S.forms.futan.validTo === dp.end) {
-        S.dirty.futan = false; S.fmsg.futan = { err: false, text: '取り消せていました。' };   // 欄は fillForms が読み直した値（行なし）で作り直す
+      var ff = S.forms.futan;
+      if (dp.rid === S.who && !rowOf(S, dp.rid, 'futan', dp.end) && ff && ff.validTo === dp.end) {
+        if (S.dirty.futan && sigOf('futan', ff) !== dp.fsig) {
+          /* 取り消しを送った後に入れ直した入力は残す。行は無くなったので、新しい行として保存できる版（null）にする（照合の検品） */
+          ff.rev = null; S.fmsg.futan = { err: false, text: '取り消せていました。保存していない入力は残しています。' };
+        } else { S.dirty.futan = false; S.fmsg.futan = { err: false, text: '取り消せていました。' }; }   // 欄は fillForms が読み直した値（行なし）で作り直す
       }
     }
   }
@@ -341,12 +347,15 @@
     var rid = S.who, end = S.forms.futan && S.forms.futan.validTo, r = rowOf(S, rid, 'futan', end), dg = dgNow();
     if (!r) return;
     var y = C.ymd(end).y;
-    S.busy.futan = true; S.dpend = null; paint();   // 確かめを聞く前に止める（2回押しで窓が2つ積まれない）
+    S.busy.futan = true; paint();   // 確かめを聞く前に止める（2回押しで窓が2つ積まれない）
     /* 負担割合証の欄に保存していない入力があれば、それも消えることを書き添える（反証 L2・構造 7） */
     confirmAsk((y - 1) + '年8月〜' + y + '年7月31日までの負担割合証の記録を取り消します。' + (S.dirty.futan ? '保存していない負担割合証の入力も消えます。' : '') + 'よろしいですか').then(function (ok) {
       if (st !== S || S.who !== rid || dg !== dgNow() || !live()) return null;   // 確かめている間に現場の端末へ変わったら送らない
       if (!ok) { S.busy.futan = false; paint(); return null; }
       S.fmsg.futan = { err: false, text: '取り消しています…' }; paint();
+      if (S.pend) delete S.pend.futan;   // 取り消しを送る時は、負担割合証の保存と取り消しの控えを両方捨ててから置き直す（照合の検品）
+      S.dpend = null;
+      var fsig = sigOf('futan', S.forms.futan);   // 送った時の欄の形（読み直しの時に入れ直したかを見る）
       return rpc('res_ins_del', { p_id: r.id, p_rev: r.rev }).then(function (d) {
         if (st !== S || dg !== dgNow() || !live()) return;
         var same = S.who === rid;
@@ -368,7 +377,7 @@
         var same = S.who === rid;
         if (same) S.busy.futan = false;
         if (noFn(e)) S.delOk = false;
-        else if (!(e && e.code === '42501')) { note('取り消し', e); if (same) S.dpend = { rid: rid, end: end, after: gen }; }   // 確かめられなかった: 次の読み直しで行が無ければ「取り消せていました」
+        else if (!(e && e.code === '42501')) { note('取り消し', e); if (same) S.dpend = { rid: rid, end: end, after: gen, fsig: fsig }; }   // 確かめられなかった: 次の読み直しで行が無ければ「取り消せていました」
         if (same) {
           S.fmsg.futan = { err: true, text: e && e.code === '42501' ? REFUSE.denied : noFn(e) ? 'まだ使えません（共通のデータベースの更新が要ります）。' : '取り消せたか確かめられませんでした。「読み直す」を押してから確かめてください。' };
           paint();
