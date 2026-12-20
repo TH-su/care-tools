@@ -434,6 +434,7 @@ const CENSUS = {
   ],
   "revenue-calc.js": [],
   "res-photo-calc.js": [],   // 顔写真の純関数（2026-12-02）: 代入なし
+  "fs-aud-calc.js": [],   // フェイスシートの渡す相手と渡した控えの純関数（2026-12-20）: 代入なし
   "su-res-photo.js": [],   // 顔写真の読み書きの部品（2026-12-02）: 代入なし（canvas と img の src だけ）
   "resident-photo.js": [   // 顔写真と写真つき一覧（2026-12-02）。写真は img の src へ形を確かめてから入れる（文字の連結で img を作らない）
     [E, "slot.innerHTML = h"],   /* 固定のボタンと、知らせの文（決まった文）を esc */

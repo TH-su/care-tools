@@ -348,7 +348,7 @@ function renderOfficeView(r){
      （血液型はアレルギー・感染症の行へ／かかりつけ薬局のFAX番号を追加／既往歴（自由記載）と
        副作用・禁忌を同じ行に）。 */
   S.disease=bfOfficeOnly(sec('既往歴・サービス',bfDiseaseServiceBody(bf)));
-  S.legacy=bfLegacySec(r);
+  S.legacy=fsAudMark_(bfLegacySec(r),'legacy');
   /* 医療機関が2件ぶん1つの欄に入っている方は、表示だけ行に分ける（2026-08-19 指示） */
   var mfH=mpSplit(r.hospital,r.doctor,r.hospitalTel,r.hospitalFax);
   var mfP=mpSplit(r.pharmacy,'',r.pharmacyTel,r.pharmacyFax);
@@ -391,7 +391,7 @@ function renderOfficeView(r){
   S.adl=sec('ADL・状態',
     '<div class="cell" style="border-right:none">'+
       bfTable('ADL','要支援者は必要事項のみ記入',
-        bfAdlRows(r,bf)+bfMedRow(bf,true)+bfMindRows(r,bf,true)+bfBpsdRows(bf,true)+bfOfficeOnly(bfNoteRow(bf,true)))+
+        bfAdlRows(r,bf)+fsAudMark_(bfMedRow(bf,true),'adlMed')+bfMindRows(r,bf,true)+fsAudNightMark_(bfBpsdRows(bf,true))+bfOfficeOnly(bfNoteRow(bf,true)))+
       bfOfficeOnly(bfConsentLine(bf))+'</div>'+
     '<div class="row-cells">'+cell('移乗',r.transfer)+cell('更衣・整容',r.dress)+cell('嚥下',r.swallow)+cell('水分',r.water)+'</div>'+
     '<div class="row-cells">'+cell('視力',r.vision)+cell('聴力',r.hearing)+
@@ -407,7 +407,7 @@ function renderOfficeView(r){
     '<div class="row-cells">'+cell('認知症の種類',r.dementiaType)+cell('HDS-R/MMSE',r.cogScore)+
       cell('呼ばれたい呼称',r.preferredName)+cell('意思疎通手段',r.commMethod)+'</div>'+
     full('対応のコツ・なだめ方',r.careHints)+
-    '<div class="cell" style="border-right:none;border-bottom:none"><span class="lab">精神疾患の既往／通院</span><div class="fulltext">'+esc(r.psychHistory||'　')+'</div></div>'
+    '<div class="cell" data-fs-aud-part="psych" style="border-right:none;border-bottom:none"><span class="lab">精神疾患の既往／通院</span><div class="fulltext">'+esc(r.psychHistory||'　')+'</div></div>'
   );
   var genoImg=getGenogram(r.id,r.name);
   var genoInner=genoImg?('<img class="geno-img" src="'+esc(genoImg)+'" alt="家族構成図">'):'<span class="geno-hint" style="text-align:center;color:var(--g6);font-size: 0.8125rem;padding:10px"><span class="geno-hint-ic" style="font-size: 2.5rem">🧬</span>ジェノグラムアプリで作成</span>';
@@ -522,6 +522,8 @@ function renderOfficeView(r){
     /* 枠は <button>。Enter・スペースはボタンの既定で click になる（前の div 用のキー操作は要らない） */
     gb.addEventListener('click',go);
   });
+  /* 渡した控えを読む（開いた方ごとに1回・事務所の画面だけ・本人指示 2026-12-20）。家族構成図の読みは最後のまま（試験 genogram_cloud_test の 6b） */
+  fsHoLoad_(r);
   /* ほかの端末で描いた家族構成図が新しければ、枠の中身だけ差し替える（統合 0056・事務所の画面だけ） */
   fsGenoCloud_(r);
 }
@@ -652,6 +654,7 @@ function showScreen(name){
   ['list','view'].forEach(function(s){var el=$('sc-'+s);if(el)el.classList.toggle('on',s===name)});
   Array.prototype.forEach.call(document.querySelectorAll('.bnav button'),function(b){b.classList.toggle('on',b.getAttribute('data-sc')===name)});
   if(name==='list'){window.scrollTo(0,0);saveOpenId(null)}   /* 一覧へ戻ったら復元の印を消す */
+  if(name==='list') fsAudForget_();   /* 渡す相手は社内用へ戻し、渡した控え（メモリだけ）を捨てる（2026-12-20） */
   /* ★詳細画面へ移ったら body.meal-on を外す（＝食形態一覧の用紙指定・印刷CSSを効かせない）。
      外さないと、食形態一覧を開いたまま個票を刷った時にA3で出てしまう。 */
   paintMealBar();
@@ -673,6 +676,8 @@ function applyRoleBadge(){
   var pa=$('printAllBtn'); if(pa) pa.style.display=f?'none':'';   /* 現場端末では印刷させない（従来と同じ） */
   var pl=$('phoLinkRow'); if(pl) pl.hidden=f;
   var pv=$('phoLinkView'); if(pv) pv.hidden=f;   /* 詳細画面の入口も同じ（2026-12-06） */   /* 写真つき一覧の入口は事務所の端末だけ（入居者マスタは事務所向け・現場では写真を出さない） */
+  var aw=$('fsAudWrap'); if(aw) aw.hidden=f||typeof fsAudCalc_!=='function'||!fsAudCalc_();   /* 渡す相手の選びも印刷と同じく事務所の端末だけ。部品が読めない時は出さない（選んでも伏せられないため・2026-12-20） */
+  if(f&&typeof fsAudForget_==='function') fsAudForget_();   /* 現場用へ変わったら社内用へ戻し、渡した控え（メモリだけ）も捨てる */
   if(f) saveOpenId(null);   /* 現場端末では開いていた方を覚えない */
   /* ★現場端末になったら、週間計画から取ったデイ利用の控え（全利用者の氏名を含む）も捨てる。
      localStorage には元から書いていないが、メモリに残すと再読み込みまで端末内に居続ける。
@@ -715,6 +720,283 @@ function fsPrintAll(){
   }catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.fsPrintAll.1', e); }
   setTimeout(off,60000);   /* 保険: afterprint が来ないブラウザでも必ず戻す */
   window.print();
+}
+
+/* ═══════════ 渡す相手（社内用・ケアマネ用・ご家族用）と渡した控え（本人指示 2026-12-20・伏せる範囲と文と位置は仮置き）═══════════
+   ・伏せる欄と部品の表は fs-aud-calc.js（FsAudCalc.MAP）の1か所だけ。ここは表に従って紙から外すだけ。
+     ケアマネ用は表が空＝中身は社内用と同じで、紙の余白に「ケアマネ用」と出すだけ（代表者の決定 2026-12-20）
+   ・入居者マスタと逐語同一の「印刷しない欄」（PRINT_SECS・printHideSet・applyPrintHide・data-nop 系の CSS）は1字も変えず、
+     印刷の間だけ（beforeprint → afterprint）、本人の printHide の欄と版の欄を合わせた仮の記録で applyPrintHide をそのまま呼ぶ。
+     罫線・空の入れ物・サマリと安全上の注意の帯の再掲（data-nop-of）の後始末はそちらが受け持つ
+   ・部品（data-fs-aud-part の印。描く時に renderOfficeView が付ける・効かない属性だけ）は、行は data-nop-row、欄の枠は data-nop で外す
+   ・印刷の前の付き方を控え、後で控えに無かった属性・クラス・印（.nop-tag）だけを外して元の DOM に戻す
+   ・社内用・詳細の画面が出ていない時・現場の端末・開いている方が無い時は何もしない（今の紙と1画素も変えない）
+   ・選びは端末に残さない（localStorage・sessionStorage・URL に置かない）。別の方を開いた時・一覧へ戻った時・現場用へ変わった時は社内用へ戻す
+   ・渡した控えは共通 DB（fs_handout_list・fs_handout_put・fs_handout_void）にだけ置き、番号・相手の種類・日付だけ。画面の控えはメモリだけ
+   ・外部の AI へは送らない */
+function fsAudCalc_(){ var C=window.FsAudCalc; return (C&&typeof C.plan==='function'&&typeof C.rpcKind==='function')?C:null; }
+function fsAudKind_(){ var s=$('fsAud'), C=fsAudCalc_(); return (s&&C)?C.normKind(s.value):'staff'; }
+/* 描いた HTML の頭の要素に部品の印を付ける（効かない属性だけ・空の時はそのまま） */
+function fsAudMark_(html,part){ return String(html).replace(/^<(tr|div)\b/,'<$1 data-fs-aud-part="'+part+'"'); }
+/* 夜間の状態の行の「睡眠薬使用有」の□と薬剤名（服薬の中身）だけを、素の span で包んで印を付ける（行のほかの項目は残す）。
+   bfBpsdRows は入居者マスタの描き方と同じ形のまま変えず、描いた文字列の側で包む。class・style を足さない＝画面と紙の見た目は変わらない。
+   □の形（bfCk）が見つからない時は何もしない（印が無ければ伏せる物も無い） */
+var FS_AUD_NIGHT_RE=/(<span class="bfck(?: on)?" role="img" aria-label="睡眠薬使用有[^"]*">[\s\S]*?<\/span>)(<span style="font-size:0\.875rem;margin-right:14px">（[^<]*）<\/span>)?/;
+function fsAudNightMark_(html){ return String(html).replace(FS_AUD_NIGHT_RE,function(m){ return '<span data-fs-aud-part="nightMed">'+m+'</span>'; }); }
+/* 夜間の状態の行に、印の外へ「睡眠薬使用有」や睡眠薬の薬剤名が残っていないか（包む正規表現から一部が外れた時の漏れを見つける） */
+function fsAudNightLeak_(vb,rec){
+  var name=String((rec&&rec.nightSleepMed)||'').trim(), leak=false;
+  Array.prototype.forEach.call(vb.querySelectorAll('[data-fs-aud-part="nightMed"]'),function(w){
+    var td=w.closest('td'); if(!td) return;
+    var out='', it=document.createTreeWalker(td,NodeFilter.SHOW_TEXT,null), n;
+    while((n=it.nextNode())){ if(!(n.parentElement&&n.parentElement.closest('[data-fs-aud-part="nightMed"]'))) out+=n.nodeValue; }
+    if(out.indexOf('睡眠薬使用有')>=0||(name&&out.indexOf(name)>=0)) leak=true;
+  });
+  return leak;
+}
+function fsAudNotePaint_(){
+  var n=$('fsAudNote'), C=fsAudCalc_();
+  if(n){ var t=C?C.note(fsAudKind_()):''; n.textContent=t; n.hidden=!t; }
+  fsHoPaint_();
+}
+function fsAudReset_(){ var s=$('fsAud'); if(s) s.value='staff'; fsAudNotePaint_(); }
+/* 別の方を開いた時・一覧へ戻った時・現場用へ変わった時: 社内用へ戻し、渡した控えも捨てる */
+function fsAudForget_(){ fsHoMem_=null; fsAudReset_(); }
+
+var fsAudState_=null, fsAudMqSeen_=false;
+function fsAudSnap_(b){
+  var q=function(s){ return Array.prototype.slice.call(b.querySelectorAll(s)); };
+  return {box:b, first:b.firstElementChild, nop:q('[data-nop]'), row:q('[data-nop-row]'), last:q('.nop-last'), firstc:q('.nop-first'), tags:q('.nop-tag')};
+}
+function fsAudRestore_(s){
+  var b=s.box;
+  if(!b||b.firstElementChild!==s.first) return;   /* 印刷の間に描き直された＝新しい DOM には版の印が無い */
+  var q=function(sel){ return Array.prototype.slice.call(b.querySelectorAll(sel)); };
+  q('[data-nop]').forEach(function(el){ if(s.nop.indexOf(el)<0) el.removeAttribute('data-nop'); });
+  q('[data-nop-row]').forEach(function(el){ if(s.row.indexOf(el)<0) el.removeAttribute('data-nop-row'); });
+  q('.nop-last').forEach(function(el){ if(s.last.indexOf(el)<0) el.classList.remove('nop-last'); });
+  q('.nop-first').forEach(function(el){ if(s.firstc.indexOf(el)<0) el.classList.remove('nop-first'); });
+  q('.nop-tag').forEach(function(el){ if(s.tags.indexOf(el)<0&&el.parentNode) el.parentNode.removeChild(el); });
+  q('.fs-aud-lastvis').forEach(function(el){ el.classList.remove('fs-aud-lastvis'); });
+}
+/* 欄の最後のセルを外した時、手前の見えているセルの下の線が欄の境目の線と重ならないよう、紙でだけ消す（自分のクラス・applyPrintHide は変えない） */
+function fsAudTidy_(el){
+  if(!el||!el.classList||!el.classList.contains('cell')||!el.parentElement) return;
+  var hid=function(c){ return c.hasAttribute('data-nop-row')||c.getAttribute('data-nop')==='1'||c.classList.contains('noprint-cell')||c.classList.contains('nop-tag'); };
+  for(var n=el.nextElementSibling;n;n=n.nextElementSibling){ if(!hid(n)) return; }
+  for(var p=el.previousElementSibling;p;p=p.previousElementSibling){
+    if(hid(p)) continue;
+    if(p.getAttribute('class')) p.classList.add('fs-aud-lastvis');
+    return;
+  }
+}
+function fsAudOn_(){
+  if(fsAudState_) fsAudOff_();   /* 前の回の印が残っていれば先に外す（控えに自分の印を入れない） */
+  fsAudLastFail_=false;
+  var C=fsAudCalc_(), raw=($('fsAud')||{}).value;
+  var v=$('sc-view'), vb=$('viewBox');
+  if(!v||!v.classList.contains('on')||isField()||!curRec||!vb||!vb.querySelector('.fpanel')) return;
+  /* 部品が読めないのに社内用以外が選ばれている＝何を伏せるか分からない。伏せ損ねたまま刷らない */
+  if(!C){ if(raw&&raw!=='staff') fsAudBlock_(null); return; }
+  var k=fsAudKind_(); if(k==='staff') return;
+  var pl=C.plan(k), st={kind:k, boxes:[], style:null, block:null};
+  fsAudState_=st;
+  if(pl.secs.length||pl.parts.length){
+    /* ★伏せる物がある版は、伏せを最後まで付けられなかった時に紙へ中身を1つも出さない（fail-closed・2026-12-20）。
+       途中まで付けた印は控えから元へ戻し、断りの1行だけを刷る */
+    try{
+      if(typeof applyPrintHide!=='function'||typeof printHideSet!=='function') throw new Error('applyPrintHide');
+      var boxes=[vb,$('hlBand')].filter(Boolean);
+      boxes.forEach(function(b){ st.boxes.push(fsAudSnap_(b)); });
+      pl.parts.forEach(function(p){
+        var how=C.partHow(p);
+        if(!how) throw new Error('partHow');
+        Array.prototype.forEach.call(vb.querySelectorAll('[data-fs-aud-part="'+p+'"]'),function(el){
+          if(how==='frame') el.setAttribute('data-nop','1');
+          else { el.setAttribute('data-nop-row','1'); fsAudTidy_(el); }
+        });
+      });
+      /* 必ず描かれる部品の印が、刷るパネルに1つも無い＝描き方が変わって印が外れた。伏せ損ねになるので止める */
+      var allMode=document.body.classList.contains('fs-all-on');
+      pl.parts.forEach(function(p){
+        var pk=C.needIn(p,allMode); if(!pk) return;
+        var pn=vb.querySelector('.fpanel[data-panel="'+pk+'"]');
+        if(!pn||!pn.querySelector('[data-fs-aud-part="'+p+'"]')) throw new Error('part:'+p);
+      });
+      if(pl.parts.indexOf('nightMed')>=0&&fsAudNightLeak_(vb,curRec)) throw new Error('part:nightMed');
+      var tmp={printHide:{secs:Object.keys(printHideSet(curRec)).concat(pl.secs)}};
+      boxes.forEach(function(b){ applyPrintHide(b,tmp); });
+      /* 欄が全部外れた紙（ご家族用の「医療・服薬」）は、枠と下の余白だけが残らないよう紙ごと外す */
+      Array.prototype.forEach.call(vb.querySelectorAll('.sheet'),function(sh){
+        var kids=sh.children;
+        if(kids.length&&Array.prototype.every.call(kids,function(c){ return c.getAttribute('data-nop')==='1'||c.classList.contains('sec-bflegacy'); })) sh.setAttribute('data-nop','1');
+      });
+    }catch(e){
+      st.boxes.forEach(function(sn){ try{ fsAudRestore_(sn); }catch(e2){ fsNoteAs_('印刷の準備','渡す相手の印を戻す',e2); } });
+      st.boxes=[];
+      fsNoteAs_('印刷の準備','渡す相手の版',e);
+      fsAudBlock_(st);
+      return;
+    }
+    /* 薬剤情報を外した紙では「効能欄なしで印刷されました」の知らせは要らない */
+    if(pl.secs.indexOf('meds')>=0&&typeof fsPrintWarnPending_!=='undefined') fsPrintWarnPending_=false;
+  }
+  var mark=C.pageMark(k);
+  if(mark){
+    var s=document.createElement('style'); s.id='fsAudPage';
+    /* 紙の上の余白の左上の箱（右上は「施設情報が未設定」の印が使う）。大きさ・色はその印と同じ */
+    s.textContent='@media print{@page{@top-left{content:"'+String(mark).replace(/["\\\n]/g,'')+'";font-size:7pt;color:#000;vertical-align:bottom;padding-bottom:1mm}}}';
+    document.head.appendChild(s); st.style=s;
+  }
+}
+/* 伏せを付けられなかった時の紙: 入居者の中身（#hlBand・#viewBox）を出さず、断りの1行だけを刷る（印刷の間だけ・fsAudOff_ で外す） */
+var FS_AUD_FAIL_MSG='ご家族用の紙を準備できませんでした。読み込み直して、もう一度印刷してください。';
+var fsAudLastFail_=false;
+function fsAudBlock_(st){
+  fsAudLastFail_=true;
+  if(!st){ st={kind:'?', boxes:[], style:null, block:null}; fsAudState_=st; }
+  var b=document.getElementById('fsAudBlock');
+  if(!b){
+    b=document.createElement('style'); b.id='fsAudBlock';
+    b.textContent='@media print{#hlBand,#viewBox{display:none !important}#sc-view::after{content:"'+FS_AUD_FAIL_MSG+'";display:block;margin:10mm 0;font-size:12pt;font-weight:700;color:#000}}';
+    document.head.appendChild(b);
+  }
+  st.block=b;
+}
+function fsAudOff_(){
+  var st=fsAudState_; fsAudState_=null;
+  if(st){
+    st.boxes.forEach(function(s){ try{ fsAudRestore_(s); }catch(e){ fsNoteAs_('印刷の準備','渡す相手の印を外す',e); } });
+    if(st.style&&st.style.parentNode) st.style.parentNode.removeChild(st.style);
+  }
+  ['fsAudPage','fsAudBlock'].forEach(function(id){ var x=document.getElementById(id); if(x&&x.parentNode) x.parentNode.removeChild(x); });
+  /* ボタンからでない印刷（Cmd+P）で紙を準備できなかった時は、ここで知らせる（ボタンからの時は fsAudPrint_ が知らせる） */
+  if(fsAudLastFail_&&!fsPrintViaBtn_){ fsAudLastFail_=false; try{ toast(FS_AUD_FAIL_MSG,10000); }catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.fsAudOff_.1', e); } }
+}
+/* fsAudOn_ の外で例外が出ても、伏せる版なら中身を刷らない（fail-closed） */
+window.addEventListener('beforeprint',function(){ try{ fsAudOn_(); }catch(e){ fsNoteAs_('印刷の準備','渡す相手の版',e); try{ var r=($('fsAud')||{}).value; if(r&&r!=='staff') fsAudBlock_(fsAudState_); }catch(e2){ fsAudBlock_(null); } } });
+window.addEventListener('afterprint',function(){ fsAudOff_(); });
+/* afterprint が来ない環境向け（印刷メディアを抜けたら外す）。「抜けた」と読むのは beforeprint の後に matches:true を一度見た後の false だけ
+   （fsFacUnsetMqSeen_ と同じ守り。beforeprint の中で style を足すと true より先に false が1回届き、そこで外すと伏せずに刷られる） */
+try{
+  if(window.matchMedia){
+    var _fsaudmq=window.matchMedia('print');
+    window.addEventListener('beforeprint',function(){ fsAudMqSeen_=!!_fsaudmq.matches; });
+    var _fsaudFn=function(ev){ if(ev.matches){ fsAudMqSeen_=true; return; } if(!fsAudMqSeen_) return; fsAudMqSeen_=false; fsAudOff_(); };
+    if(_fsaudmq.addEventListener)_fsaudmq.addEventListener('change',_fsaudFn); else if(_fsaudmq.addListener)_fsaudmq.addListener(_fsaudFn);
+  }
+}catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.fsAudMq.1', e); }
+/* ボタンから刷った後の一言（ケアマネ用・ご家族用の時だけ）。施設情報が未設定の知らせが出ている時は、その後に出す */
+var FS_AUD_AFTER_MSG='渡したら「渡した控え」に記録してください';
+function fsAudPrint_(fn){
+  var k=fsAudKind_();
+  fsAudLastFail_=false;
+  fn();
+  var failed=fsAudLastFail_; fsAudLastFail_=false;
+  if(k==='staff'&&!failed) return;
+  /* 「渡した控え」に記録してもらう一言は、控えの箱が出ている時だけ（ログインなし・関数なし・権限なしでは記録できないので出さない） */
+  if(!failed){ var ho=$('fsHo'); if(!ho||ho.hidden) return; }
+  var msg=failed?FS_AUD_FAIL_MSG:FS_AUD_AFTER_MSG;
+  var t=$('toast'), busy=!!(t&&t.classList.contains('on'));
+  var show=function(){ try{ toast(msg,failed?10000:6000); }catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.fsAudPrint_.1', e); } };
+  if(busy) setTimeout(show,FS_FAC_UNSET_MS); else show();
+}
+
+/* ── 渡した控え（共通 DB・番号と相手の種類と日付だけ・答えはメモリだけ）── */
+var fsHoMem_=null;   /* {id, state:'load'|'ok'|'err'|'off', rows, today, msg, busy} */
+function fsHoHasLogin_(){
+  try{ for(var i=0;i<localStorage.length;i++) if(/^sb-[a-z0-9]+-auth-token$/.test(localStorage.key(i)||'')) return true; }
+  catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.fsHoHasLogin_.1', e); }
+  return false;
+}
+function fsHoRpc_(name,args){
+  return Promise.resolve().then(fsAuthLoad_).then(function(){
+    var C=fsAudCalc_();
+    if(!C||!window.SUAuth||typeof window.SUAuth.client!=='function') return {kind:'line'};
+    return Promise.resolve(window.SUAuth.client().rpc(name,args)).then(function(r){ return C.rpcKind(r); });
+  }).catch(function(e){ fsNoteAs_('渡した控え', name, e); return {kind:'line'}; });
+}
+/* 出した時と同じ方・同じ用途・同じ控えのままか（遅れて届いた答えを捨てる） */
+function fsHoFresh_(m,os,dg){ return fsHoMem_===m&&os===openSeq&&dg===devGen&&!isField()&&duCurId_()===m.id; }
+function fsHoLoad_(r){
+  if(isField()||!fsAudCalc_()||!r||r.id==null||r.id==='') return;
+  var id=String(r.id);
+  if(fsHoMem_&&fsHoMem_.id===id){ fsHoPaint_(); return; }   /* 同じ方の描き直しでは読み直さない */
+  var m={id:id, state:'load', rows:[], today:null, msg:'', busy:false}; fsHoMem_=m;
+  if(!fsHoHasLogin_()){ m.state='off'; fsHoPaint_(); return; }   /* ログインしていない端末では呼ばない */
+  fsHoPaint_();
+  var os=openSeq, dg=devGen;
+  fsHoRpc_('fs_handout_list',{p_resident_id:id}).then(function(x){
+    if(!fsHoFresh_(m,os,dg)) return;
+    var C=fsAudCalc_();
+    if(x.kind==='ok'){ var L=C.listRows(x.data); m.rows=L.rows; m.today=L.today; m.state='ok'; }
+    else if(x.kind==='nofunc'||x.kind==='denied'||(x.kind==='fail'&&x.code==='badid')) m.state='off';
+    else { m.state='err'; if(x.kind==='fail') fsNoteAs_('渡した控え','fs_handout_list',x.code); }
+    fsHoPaint_();
+  });
+}
+function fsHoPaint_(){
+  var box=$('fsHo'); if(!box) return;
+  var C=fsAudCalc_(), m=fsHoMem_, v=$('sc-view');
+  var show=!!(C&&m&&m.state!=='off'&&!isField()&&v&&v.classList.contains('on')&&duCurId_()===m.id);
+  box.hidden=!show;
+  if(!show) return;
+  var list=$('fsHoList'), btn=$('fsHoPut'), msg=$('fsHoMsg');
+  list.textContent='';
+  if(m.state==='load') list.textContent='読み込み中…';
+  else if(m.state==='err') list.textContent='控えを読めませんでした';
+  else if(!m.rows.length) list.textContent='まだ記録はありません';
+  else m.rows.slice(0,5).forEach(function(row){
+    var t=C.lineText(row,m.today);
+    var it=document.createElement('span'); it.className='fs-ho-item';
+    var tx=document.createElement('span'); tx.textContent=t;
+    var b=document.createElement('button'); b.type='button'; b.className='btn btn-gray fs-ho-void'; b.textContent='取り消す';
+    b.setAttribute('aria-label',t+' の控えを取り消す'); b.disabled=!!m.busy;
+    b.addEventListener('click',function(){ fsHoVoid_(row); });
+    it.appendChild(tx); it.appendChild(b); list.appendChild(it);
+  });
+  btn.hidden=(m.state!=='ok');
+  btn.disabled=!!m.busy;
+  btn.textContent='「'+C.label(fsAudKind_())+'」を今日渡したと記録';
+  msg.textContent=m.msg||'';
+}
+function fsHoPut_(){
+  var m=fsHoMem_, C=fsAudCalc_();
+  if(!m||!C||m.state!=='ok'||m.busy||isField()) return;
+  var to=fsAudKind_(), os=openSeq, dg=devGen;
+  m.busy=true; m.msg='記録しています…'; fsHoPaint_();
+  fsHoRpc_('fs_handout_put',{p_resident_id:m.id, p_to:to}).then(function(x){
+    m.busy=false;
+    if(!fsHoFresh_(m,os,dg)) return;
+    var res=(x.kind==='ok')?C.putResult(x.data,to):null;
+    if(!res){
+      m.msg=(x.kind==='denied')?'記録できませんでした。事務所か管理者のアカウントでログインしてから押してください':'記録できませんでした。通信の状態を確かめて、もう一度押してください';
+      if(x.kind==='fail') fsNoteAs_('渡した控え','fs_handout_put',x.code);
+    }else{
+      if(!m.rows.some(function(w){ return w.id===res.row.id; })) m.rows.unshift(res.row);
+      if(!m.today) m.today=res.row.on;
+      m.msg=(res.state==='written')?('記録しました（'+C.lineText(res.row,m.today)+'）'):'今日の分は記録済みです';
+    }
+    fsHoPaint_();
+  });
+}
+function fsHoVoid_(row){
+  var m=fsHoMem_, C=fsAudCalc_();
+  if(!m||!C||m.busy||isField()) return;
+  var os=openSeq, dg=devGen;
+  Promise.resolve(window.SUDialog.confirm('「'+C.lineText(row,m.today)+'」の控えを取り消しますか？')).then(function(ok){
+    if(!ok||m.busy||!fsHoFresh_(m,os,dg)) return;
+    m.busy=true; m.msg='取り消しています…'; fsHoPaint_();
+    return fsHoRpc_('fs_handout_void',{p_id:Number(row.id)}).then(function(x){
+      m.busy=false;
+      if(!fsHoFresh_(m,os,dg)) return;
+      var r=(x.kind==='ok')?C.voidResult(x.data):((x.kind==='fail'&&x.code==='notfound')?'notfound':null);
+      if(r){ m.rows=m.rows.filter(function(w){ return w.id!==row.id; });
+        m.msg=(r==='notfound')?'この控えは見つかりませんでした（ほかの端末で取り消した後かもしれません）':'取り消しました'; }
+      else{ m.msg='取り消せませんでした。通信の状態を確かめて、もう一度押してください'; if(x.kind==='fail') fsNoteAs_('渡した控え','fs_handout_void',x.code); }
+      fsHoPaint_();
+    });
+  }).catch(function(e){ m.busy=false; fsNoteAs_('渡した控え','取り消し',e); fsHoPaint_(); });
 }
 
 /* ═══════════ 設定モーダル ═══════════ */
@@ -993,8 +1275,12 @@ document.addEventListener('DOMContentLoaded',function(){
   $('btnMaster').addEventListener('click',function(){window.open('resident-master.html','_blank')});
   $('backBtn').addEventListener('click',function(){curRec=null;showScreen('list')});
   /* ★薬効辞書（med_dict）が届くまで待ってから、従来どおりデイ利用日を待って刷る（2026-09-24 本人決定 Q2） */
-  $('printBtn').addEventListener('click',function(){fsFacGateA4_(function(){fsMdPrintGate_(function(){printWithDayUse(curRec,duCurId_,function(){fsPrintByBtn_(function(){window.print()})})})})});
-  $('printAllBtn').addEventListener('click',function(){fsFacGateA4_(function(){fsMdPrintGate_(function(){printWithDayUse(curRec,duCurId_,function(){fsPrintByBtn_(fsPrintAll)})})})});
+  $('printBtn').addEventListener('click',function(){fsFacGateA4_(function(){fsMdPrintGate_(function(){printWithDayUse(curRec,duCurId_,function(){fsAudPrint_(function(){fsPrintByBtn_(function(){window.print()})})})})})});
+  $('printAllBtn').addEventListener('click',function(){fsFacGateA4_(function(){fsMdPrintGate_(function(){printWithDayUse(curRec,duCurId_,function(){fsAudPrint_(function(){fsPrintByBtn_(fsPrintAll)})})})})});
+  /* 渡す相手の選び（端末に残さない）と、渡した控えの記録（2026-12-20） */
+  if($('fsAud')) $('fsAud').addEventListener('change',fsAudNotePaint_);
+  if($('fsHoPut')) $('fsHoPut').addEventListener('click',fsHoPut_);
+  fsAudReset_();   /* 読み込み直しでブラウザが前の選びを戻しても、社内用から始める */
   Array.prototype.forEach.call(document.querySelectorAll('.bnav button'),function(b){
     b.addEventListener('click',function(){var sc=this.getAttribute('data-sc');if(sc==='sync')openSync();else showScreen(sc)});
   });

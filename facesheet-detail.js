@@ -13,6 +13,7 @@ function fsPhoLinkFor_(id){
 function openResident(id){
   var seq=++openSeq;
   fsGenoMem_=null;   /* 前の方に届いた家族構成図の絵を捨てる（開き直したら取り直す・統合 0056） */
+  if(typeof fsAudForget_==='function') fsAudForget_();   /* 渡す相手は社内用へ戻し、前の方の渡した控えを捨てる（開き直したら1回読む・2026-12-20） */
   showScreen('view');
   saveOpenId(id);   /* 再読み込みでこの方の画面へ戻すための印（利用者Noのみ・sessionStorage） */
   fsPhoLinkFor_(id);   /* 詳細画面の写真つき一覧の入口を、この方の番号つきにする（2026-12-06） */
