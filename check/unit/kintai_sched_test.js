@@ -92,6 +92,9 @@ t('古い DB（鍵が無い）でも動く（sched_edits・sched_fixed_days・fi
 console.log('\n— 5. 給与と計算は触っていない —');
 t('kintai.js は月の計算に DB の予定（data.schedule）をそのまま渡す（手直し・前提を画面で混ぜ直さない）', /C\.computeMonth\(\{[^}]*schedule: data\.schedule/.test(K) && !/data\.schedule\s*=|data\.schedule\.push\(/.test(K));
 t('payroll.js は kintai_month_get の予定をそのまま数え直す（手直し・前提は DB が入れる）', /schedule: arr\(d\.schedule\)/.test(read('payroll.js')));
+/* 2026-12-20: 予定の手直しで入れた休憩を人ごとの休憩より先にするため、月の計算の全部の呼び出しに手直しの行を渡す（給与の締めた勤怠の確かめも同じ＝渡し忘れると控えと食い違って給与が止まる） */
+t('kintai.js の月の計算の3か所（今の月分・年別・有給のさかのぼり）は sched_edits を schedEdits として渡す', (K.match(/C\.computeMonth\(\{[^}]*schedEdits: (data|d)\.sched_edits/g) || []).length === 3 && (K.match(/C\.computeMonth\(\{/g) || []).length === 3);
+t('payroll.js の締めた勤怠の確かめ（verifyKintai）は kintai_month_get の sched_edits を schedEdits として渡す', /K\.computeMonth\(\{[^}]*schedEdits: arr\(d\.sched_edits\)/.test(read('payroll.js')));
 
 console.log(`\n${pass} 件合格 / ${fail} 件不合格`);
 process.exit(fail ? 1 : 0);

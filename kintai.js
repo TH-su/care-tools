@@ -342,7 +342,7 @@
     }
     /* 今の時刻を渡す（勤務中・まだ出勤していないの印が時刻で変わる・v2） */
     /* 職員の並びは「職員と番号」の表と同じ入職順（staffSorted・2026-11-20 代表者の指示）。日ごと・要確認・月の一覧・個人の月の選択肢はこの並びになる */
-    month = C.computeMonth({ ym: ym, period: data.period, staff: staffSorted(), schedule: data.schedule || [], punches: data.punches || [], days: data.days || [], leave_uses: data.leave_uses, config: cfg, absences: data.absences, lockedAt: data.month && data.month.locked_at, now: Date.now() });
+    month = C.computeMonth({ ym: ym, period: data.period, staff: staffSorted(), schedule: data.schedule || [], punches: data.punches || [], days: data.days || [], leave_uses: data.leave_uses, config: cfg, absences: data.absences, schedEdits: data.sched_edits, lockedAt: data.month && data.month.locked_at, now: Date.now() });
     month.k36 = k36Info(data);
     monthCache[ym] = month;
   }
@@ -442,7 +442,7 @@
   function vwMonth(y, d) {
     var cfg = monthCfg(d), br = vwBr() || {}, k;
     if (!(d.month && d.month.locked_at && d.month.snapshot && d.month.snapshot.config)) for (k in br) if (typeof br[k] === 'number') cfg[k] = br[k];
-    return C.computeMonth({ ym: y, period: d.period, staff: d.staff || [], schedule: d.schedule || [], punches: d.punches || [], days: d.days || [], leave_uses: d.leave_uses, absences: d.absences, config: cfg, lockedAt: d.month && d.month.locked_at, now: Date.now() });
+    return C.computeMonth({ ym: y, period: d.period, staff: d.staff || [], schedule: d.schedule || [], punches: d.punches || [], days: d.days || [], leave_uses: d.leave_uses, absences: d.absences, schedEdits: d.sched_edits, config: cfg, lockedAt: d.month && d.month.locked_at, now: Date.now() });
   }
   function vwCtx() {
     return { ym: ym, month: month, cfg: rawCfg, isNetErr: isNetErr, breaksKnown: function () { return !!vwBr(); }, isAdmin: canSet, esc: esc, fm: fm, officeName: officeName, dispName: dispName, printHead: printHead, note: note, msgOf: msgOf,
@@ -979,7 +979,7 @@
     return cfg;
   }
   function monthFor(y, d) {
-    var m = C.computeMonth({ ym: y, period: d.period, staff: d.staff || [], schedule: d.schedule || [], punches: d.punches || [], days: d.days || [], leave_uses: d.leave_uses, absences: d.absences, config: monthCfg(d), lockedAt: d.month && d.month.locked_at, now: Date.now() });
+    var m = C.computeMonth({ ym: y, period: d.period, staff: d.staff || [], schedule: d.schedule || [], punches: d.punches || [], days: d.days || [], leave_uses: d.leave_uses, absences: d.absences, schedEdits: d.sched_edits, config: monthCfg(d), lockedAt: d.month && d.month.locked_at, now: Date.now() });
     m.k36 = k36Info(d);   /* v5 段3: 締めたか・締めた時の控え（36協定の月の列に使う） */
     m.absences = Array.isArray(d.absences) ? d.absences : [];   /* v5 段4: 休暇の種類の行（有給の窓の一覧と、時間単位の有休の残りに使う） */
     return m;
@@ -2936,7 +2936,7 @@
       '<div class="row"><label style="flex:1">理由（必ず）<input type="text" id="e-reason" maxlength="200" style="flex:1;min-width:16em" placeholder="下のボタンで選ぶか、書いてください"' + (lk ? ' disabled' : '') + '></label></div>' +
       (lk ? '' : '<div class="presets" role="group" aria-label="よく使う理由">' + SCHED_REASONS.map(function (r) { return '<button type="button" class="btn sm" data-act="reason" data-r="' + esc(r) + '">' + esc(r) + '</button>'; }).join('') + '</div>') +
       '<p class="help">勤怠で数える「予定」を直します。シフトを取り込み直しても、ここで直した日はそのまま残ります（印「手直し」）。「手直しを外す」とシフトの予定（シフトに無い日は前提の時間）に戻ります。' +
-      '日付を2日以上にすると、選んだ曜日の日にまとめて入れます（この月分の中・62日まで）。終業が始業より前の時は、翌日の終業（夜勤）として入れます。休憩を空にすると、シフトの取り込みと同じ決まり（日をまたぐ勤務は夜勤の休憩・ほかは6時間を超える時だけいつもの休憩）で入れます（始業・終業を変えると、今の予定から入れた休憩は空に戻ります）。締めた月分の日は断られます。打刻はここでは変わりません。</p>' +
+      '日付を2日以上にすると、選んだ曜日の日にまとめて入れます（この月分の中・62日まで）。終業が始業より前の時は、翌日の終業（夜勤）として入れます。休憩を空にすると、シフトの取り込みと同じ決まり（日をまたぐ勤務は夜勤の休憩・ほかは6時間を超える時だけいつもの休憩）で入れます（始業・終業を変えると、今の予定から入れた休憩は空に戻ります）。人ごとの休憩（設定の「手当の単価と対象」）を決めた人も、ここで直した日はここの休憩で数えます（空にして保存した日もシフトの決まりの休憩になります）。締めた月分の日は断られます。打刻はここでは変わりません。</p>' +
       '<p class="help" id="e-msg" role="alert"></p>';
     openDlg('出勤予定を直す・入れる（' + perLabel() + '）', b, lk, '保存する', 'sched-save');
     dlgCtx.init = formState();

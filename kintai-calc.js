@@ -281,7 +281,8 @@
   }
 
   /* ── 2. 予定の行 → 勤務の塊（同じ人・同じ日で重なる・接する勤務を1つに） ── */
-  function blocksOf(schedRows, cfg) {
+  /* edited（省略可）: 予定の手直しで休憩を入れた日 { '職員ID|日付': true }（computeMonth の opts.schedEdits から作る） */
+  function blocksOf(schedRows, cfg, edited) {
     cfg = cfg || DEFAULTS;
     var by = {}, out = [], i, k;
     for (i = 0; i < schedRows.length; i++) {
@@ -316,7 +317,8 @@
       /* 2つ以上の行をまとめた塊は、まとめた拘束で休憩を決め直す（5h＋5h が休憩0のまま・6h＋6h が120分になるのを防ぐ・指摘8） */
       if (b.members.length > 1 && !b.night && (b.end - b.start) / MIN > cfg.breakThresholdH * 60) b.breakMin = Math.max(b.breakMin, Math.round(cfg.breakH * 60));
       /* 本人の希望で休憩を長く取る人（2026-12-09 本人指示）: 予定のある夜勤でない勤務の休憩をその分にする（所定もそれに合わせて短くなる・予定の無い勤務と夜勤は変えない） */
-      if (!b.night && cfg.staffBreak && Object.prototype.hasOwnProperty.call(cfg.staffBreak, b.staff_id)) b.breakMin = (b.end - b.start) / MIN > cfg.breakThresholdH * 60 ? cfg.staffBreak[b.staff_id] : 0;
+      /* 予定の手直しで休憩を入れた日（2026-12-20）は、手直しの休憩（予定の行の break_min）を先にし、人ごとの休憩に置き換えない */
+      if (!b.night && cfg.staffBreak && Object.prototype.hasOwnProperty.call(cfg.staffBreak, b.staff_id) && !(edited && edited[b.staff_id + '|' + b.work_date])) b.breakMin = (b.end - b.start) / MIN > cfg.breakThresholdH * 60 ? cfg.staffBreak[b.staff_id] : 0;
       b.schedWork = Math.max(0, Math.round((b.end - b.start) / MIN) - b.breakMin);
       b.office = b.members[0].office;
       b.officeShare = {};
@@ -508,11 +510,23 @@
     } else {
       r.flags.push('no_schedule');
     }
-    /* 数えた区間（最初の組の頭と最後の組の尻だけを丸める・間の組は打刻どおり） */
+    /* 認めた範囲（2026-12-20 代表者「残業・早出は指示がある時だけ」）: 打刻が2組以上の日も、どの組も [下限, 上限] の外を数えない。
+       下限＝早出を全部認めた日は無し／この時刻から認める時はその時刻と予定の開始の早い方／ほかは予定の開始。
+       上限＝最後の組の退勤が予定の終わりより後の時は、上で決めた数えた終わり（認めた残業・丸め・切り捨ての後）。ほかは
+       残業を全部認めた日は無し／この時刻まで認める時はその時刻と予定の終わりの遅い方／ほかは予定の終わり。
+       1組の日・全部の組が予定の中にある日は、今までと同じ区間になる */
+    var lo = -Infinity, hi = Infinity;
+    if (r.sched) {
+      lo = day && day.early_ok ? -Infinity : earlyFrom != null ? Math.min(earlyFrom, b.start) : b.start;
+      hi = last[1] > b.end ? ce : day && day.overtime_ok ? Infinity : otUntil != null ? Math.max(b.end, otUntil) : b.end;
+    }
+    /* 数えた区間（最初の組の頭と最後の組の尻だけを丸める・間の組は打刻どおり・認めた範囲の外は切る） */
     var segs = [];
     for (i = 0; i < full.length; i++) {
       var s = i === 0 ? cs : full[i][0], e = i === full.length - 1 ? ce : full[i][1];
       if (full.length === 1) { s = cs; e = ce; }
+      if (s < lo) s = lo;
+      if (e > hi) e = hi;
       if (e > s) segs.push([s, e]);
     }
     var bound = 0, night = 0, gap = 0, raw = 0, hol = 0;
@@ -766,6 +780,11 @@
       }
     });
     (opts.punches || []).forEach(function (p) { (punchBy[p.staff_id] = punchBy[p.staff_id] || []).push(p); });
+    /* 予定の手直し（data.sched_edits・統合 0111）のうち、休みでなく休憩の分が数の日（2026-12-20）。無い・空なら今までどおり */
+    var editBr = {};
+    (Array.isArray(opts.schedEdits) ? opts.schedEdits : []).forEach(function (e) {
+      if (e && e.off !== true && typeof e.staff_id === 'string' && typeof e.work_date === 'string' && typeof e.break_min === 'number' && isFinite(e.break_min)) editBr[e.staff_id + '|' + e.work_date] = true;
+    });
     /* 給与段4 の反証レビュー（2026-11-20・6）: 夜勤（日をまたぐ勤務）の早退に時間単位の有休を使った時、有休の日付に勤務の予定が無く、
        前の日に始まりその日に終わる予定がある時は、その前の日の勤務の日として数える（効く分・遅刻早退の差し引き）。前の日が期間の外なら動かさない */
     Object.keys(absBy).forEach(function (k0) {
@@ -801,7 +820,7 @@
     var all = staff.concat(extra);
     for (i = 0; i < all.length; i++) {
       var st = all[i];
-      var blocks = blocksOf(schedBy[st.staff_id] || [], cfg);
+      var blocks = blocksOf(schedBy[st.staff_id] || [], cfg, editBr);
       /* 塊の事業所は主区分（名簿の主事業所）の行があればそれ（開始の早い副区分の行にしない・指摘9） */
       for (j = 0; j < blocks.length; j++) if (st.office && blocks[j].officeShare[st.office] != null) blocks[j].office = st.office;
       for (j = 0; j < blocks.length; j++) blocks[j].pairs = [];
