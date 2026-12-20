@@ -340,6 +340,14 @@ const CENSUS = {
     [F, "if(p) p.innerHTML=''"],
     /* 2026-12-12: 期限内に開いた割合の一覧の紙（氏名・根拠・日付・理由の語は esc を通る・刷り終えたら空にする） */
     [E, "if(p) p.innerHTML=r?otPrintHtml_(r):''"],
+    [F, "if(p) p.innerHTML=''"],
+    /* 2026-12-20: 出席できない方への照会（照会の文の見本と記録の欄・出した照会の欄・照会の文の紙。相手の名前・会議の日・文は esc を通る・描けない時・刷り終えたら空にする） */
+    [E, "if(el&&inv&&inv.inq&&inv.inq.open) el.innerHTML=inqPvHtml_()"],
+    [E, "el.innerHTML=inqListHtml_()"],
+    [F, "el.innerHTML=''"],
+    [E, "if(p) p.innerHTML=d?inqPrintHtml_(d):''"],
+    /* 2026-12-20 反証レビュー: 照会の回答の一覧だけの描き直し（相手・要点は esc を通る） */
+    [E, "if(el&&ed) el.innerHTML=inqEdListHtml_(ed)"],
     [F, "if(p) p.innerHTML=''"]
   ],
   "equip-calc.js": [],
