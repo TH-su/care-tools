@@ -336,7 +336,7 @@
       var m = obj(d.month), snap = obj(m.snapshot);
       if (!m.locked_at) return { state: 'ng', names: [], unlocked: true };
       var month = K.computeMonth({ ym: ymx, period: d.period, staff: arr(d.staff), schedule: arr(d.schedule), punches: arr(d.punches), days: arr(d.days),
-        leave_uses: arr(d.leave_uses), config: obj(snap.config), absences: arr(d.absences), lockedAt: m.locked_at, now: Date.now() });   /* 勤怠 v5 段4: 休暇の種類（統合 0113）も渡す（渡さないと休暇を入れた月が控えと食い違って止まる） */
+        leave_uses: arr(d.leave_uses), config: obj(snap.config), absences: arr(d.absences), schedEdits: arr(d.sched_edits), lockedAt: m.locked_at, now: Date.now() });   /* 勤怠 v5 段4: 休暇の種類（統合 0113）も渡す（渡さないと休暇を入れた月が控えと食い違って止まる） */
       var fresh = {}, saved = {};
       arr(K.snapshotOf(month).rows).forEach(function (r) { if (r && typeof r.staff_id === 'string') fresh[r.staff_id] = attFromKintai(r); });
       arr(snap.rows).forEach(function (r) { if (r && typeof r.staff_id === 'string') saved[r.staff_id] = attFromKintai(r); });
