@@ -675,6 +675,90 @@ input,select,textarea{font-family:inherit; font-size: 0.9375rem}
 .mwk-ho .btn{justify-self:start; margin-left:0}
 .mwk-msg{margin:4px 0; color:#a50e0e; font-weight:700; font-size:.9375rem}
 @media print{#mMedWatch,#mwOpen{display:none !important}}
+/* 証の期限（本人依頼 2026-12-20・rm-ins.js）。画面だけ（窓とボタンは印刷しない）。色は今の変数と薬の見守りの窓（.mwk-）にそろえる */
+#mIns .box{max-width:1100px; width:96vw; max-height:92vh}
+.ins-tabs{display:flex; flex-wrap:wrap; gap:8px; margin:8px 0 10px}
+.ins-tab{min-height:44px; padding:6px 14px; border:1px solid var(--g3); border-radius:8px; background:#fff; color:var(--g9); font:inherit; font-size:.9375rem; font-weight:700}
+.ins-tab.on{background:var(--pri); border-color:var(--pri); color:#fff}
+.ins-tab:focus-visible,.ins-who:focus-visible{outline:2px solid var(--pri); outline-offset:2px}
+.ins-sub{margin:4px 0; color:var(--g7); font-size:.9375rem}
+.ins-sub strong{color:var(--g9)}
+.ins-tblw{overflow-x:auto; margin:6px 0}
+.ins-tbl{width:100%; border-collapse:collapse; font-size:.9375rem}
+.ins-tbl th,.ins-tbl td{border-bottom:1px solid var(--g3); padding:6px 8px; text-align:start; vertical-align:middle; overflow-wrap:anywhere}
+.ins-tbl th{background:var(--g1); color:var(--g7); font-weight:700; white-space:nowrap}
+.ins-tbl select,.ins-tbl input[type=date]{min-height:44px; font:inherit; font-size:.9375rem; padding:0 8px; border:1px solid var(--g3); border-radius:6px; background:#fff; max-width:100%}
+.ins-who{min-height:44px; padding:4px 0; border:none; background:none; color:var(--pri-d); font:inherit; font-weight:700; text-align:start; text-decoration:underline; cursor:pointer}
+.ins-tag{display:inline-block; padding:0 6px; border:1px solid var(--g7); border-radius:4px; font-weight:700; font-size:.875rem; white-space:nowrap}
+.ins-tag.ins-over{border-color:#a50e0e; color:#a50e0e; background:var(--ng-l)}
+.ins-tag.ins-d30{border-color:var(--warn-tx); color:#8a3a00; background:var(--warn-bg)}
+.ins-tag.ins-d60{border-color:#8a3a00; color:#8a3a00}
+.ins-tag.ins-none,.ins-tag.ins-na,.ins-tag.ins-nolimit{color:var(--g7)}
+.ins-nm{word-break:keep-all; overflow-wrap:normal}
+.ins-lbl{display:none}
+.ins-dirty[hidden]{display:none !important}
+.ins-act .btn-gray{min-height:44px}
+.ins-r-over td:first-child{box-shadow:inset 4px 0 0 #a50e0e}
+.ins-r-d30 td:first-child{box-shadow:inset 4px 0 0 var(--warn-tx)}
+.ins-r-chg td{background:var(--warn-bg)}
+.ins-warn{margin:4px 0; color:#8a3a00; font-weight:700; font-size:.9375rem}
+.ins-whohead{display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; justify-content:space-between; margin:4px 0 8px}
+.ins-whohead .btn{min-height:44px}
+.ins-h{font-size:1.0625rem; margin:0}
+.ins-room{margin-left:8px; font-weight:400; color:var(--g7); font-size:.9375rem}
+.ins-card{border:1px solid var(--g3); border-radius:8px; padding:8px 12px 10px; margin:0 0 10px}
+.ins-card h4{margin:2px 0 6px; font-size:1rem}
+.ins-grid{display:flex; flex-wrap:wrap; gap:8px 16px; align-items:flex-end}
+.ins-f{display:grid; gap:2px; font-size:.9375rem; color:var(--g9)}
+.ins-f>span{color:var(--g7); font-weight:700}
+.ins-f select,.ins-f input{min-height:44px; font:inherit; font-size:.9375rem; padding:0 8px; border:1px solid var(--g3); border-radius:6px; background:#fff; max-width:100%}
+.ins-f input[type=file]{padding:8px; min-height:44px}
+.ins-chk{display:flex; gap:8px; align-items:center; min-height:44px; font-size:.9375rem; cursor:pointer}
+.ins-chk input{width:20px; height:20px; flex:0 0 auto}
+.ins-act{display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; margin:10px 0 0}
+.ins-dirty{color:#8a3a00; font-weight:700; font-size:.9375rem}
+.ins-msg{margin:6px 0 0; color:var(--g9); font-weight:700; font-size:.9375rem}
+.ins-msg.err{color:#a50e0e}
+.ins-files{list-style:none; margin:0 0 8px; padding:0}
+.ins-files li{display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; justify-content:space-between; border-bottom:1px solid var(--g2); padding:4px 0}
+.ins-fname{font-weight:700}
+.ins-notice{display:grid; gap:4px; margin:12px 0 4px; font-weight:700; color:var(--g9)}
+.ins-notice textarea{width:100%; box-sizing:border-box; font:inherit; font-size:1rem; font-weight:400; padding:6px 8px}
+.ins-notice .btn{justify-self:start}
+.ins-sr{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
+@media (max-width:899px){
+  .ins-tbl select,.ins-tbl input[type=date],.ins-f select,.ins-f input,.ins-notice textarea{font-size:1rem}
+  /* 1行を縦のカードにする（表を横に送らない・検品 2026-12-20）。PC の表は変えない */
+  .ins-tblw{overflow-x:visible}
+  .ins-tbl,.ins-tbl tbody{display:block}
+  .ins-tbl thead{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
+  .ins-tbl td{border:0; padding:0}
+  .ins-lbl{display:inline; color:var(--g7); font-weight:700}
+  .ins-due tr{display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; padding:8px 8px 8px 12px; border-bottom:1px solid var(--g3)}
+  .ins-due .ins-c-nm{order:1; flex:1 1 auto; min-width:0}
+  .ins-due .ins-c-rm{order:2; flex:0 0 auto}
+  .ins-due .ins-c-left{order:3; flex:1 1 100%}
+  .ins-due .ins-c-end{order:4}
+  .ins-due .ins-c-kd{order:5}
+  .ins-due .ins-c-ck{order:6}
+  .ins-r-over td:first-child,.ins-r-d30 td:first-child{box-shadow:none}
+  .ins-due .ins-r-over{box-shadow:inset 4px 0 0 #a50e0e}
+  .ins-due .ins-r-d30{box-shadow:inset 4px 0 0 var(--warn-tx)}
+  .ins-july tr{display:grid; grid-template-columns:8.5em 1fr auto; grid-template-areas:"nm nm rm" "prev now now" "dt dt dt" "st st sv"; align-items:center; gap:6px 12px; padding:8px; border-bottom:1px solid var(--g3)}
+  .ins-july .ins-j-nm{grid-area:nm; font-weight:700}
+  .ins-july .ins-j-rm{grid-area:rm; justify-self:end}
+  .ins-july .ins-j-prev{grid-area:prev; min-width:0}
+  .ins-july .ins-j-prev .ins-room{display:inline-block; margin-left:0; font-size:.8125rem; white-space:nowrap}
+  .ins-july .ins-j-now{grid-area:now}
+  .ins-july .ins-j-now select{width:100%}
+  .ins-july .ins-j-dt{grid-area:dt; display:flex; align-items:center; gap:8px; flex-wrap:wrap}
+  .ins-july .ins-j-st{grid-area:st; min-width:0}
+  .ins-july .ins-j-sv{grid-area:sv; justify-self:end}
+  .ins-july .ins-r-chg{background:var(--warn-bg)}
+  .ins-july .ins-r-chg td{background:transparent}
+  .ins-f input[type=file]{width:100%; box-sizing:border-box}
+}
+@media print{#mIns,#insOpen{display:none !important}}
 /* 家族構成図からの直しの候補（rm-genofam.js・本人指示 2026-12-12） */
 .gfm-row{display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; justify-content:space-between; border:1px solid var(--g2); border-radius:8px; padding:8px 10px; margin:0 0 6px}
 .gfm-row .btn{min-height:44px}

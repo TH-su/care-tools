@@ -3,6 +3,9 @@
  * 対象の窓（部品の名前・版はこの下の FILES の表だけに書く。版は受診連絡の画面など、同じ部品を読むほかの画面と同じにする）:
  *   hvmed   … 「🏥 受診の結果の薬」の窓（hv-med-calc.js → hv-med-alert.js → rm-hvmed.js）
  *   genofam … 「👪 家族構成図からの直しの候補」の窓（geno-fam-calc.js → rm-genofam.js）
+ *   ins     … 「🪪 証の期限」の窓（res-ins-calc.js・su-doc-live.js → rm-ins.js・本人依頼 2026-12-20）。入口は共通 DB（統合 0238）の数だけの口
+ *             res_ins_count を引数なしで聞き、口がある時は件数が0でも出す（窓は負担割合証の確かめの入口でもあるため）。口が無い時は静かに出さない。
+ *             su-doc-live.js（証の写しの添付）は読めなくても窓を開く（期限の記録だけ使える）
  * 開いた時に読む前と同じ形で入口のボタンを出すため、入口（ボタン・反映待ちの件数・window.RmHvMed／window.RmGenoFam の gate・purge・
  * isOpen・close）はこの部品が最初から持つ。件数を聞く関数・出す条件（事務所PCで事務所・管理者としてログインしている時だけ・現場の端末では
  * 読まない・出さない・端末の用途が変わった時（devGen）は捨てる）は、窓の部品が持っていた入口と同じ。ボタンを押すと窓の部品を読み、
@@ -16,7 +19,9 @@
   var FILES = {
     hvmed: { deps: ['hv-med-calc.js?v=2026-12-05', 'hv-med-alert.js?v=2026-12-12'], main: 'rm-hvmed.js?v=2026-12-14',
       opt: ['hv-med-alert.js?v=2026-12-12'] },   // 知らせの印の部品は読めなくても窓を開く（前と同じ・印を出さないだけ）
-    genofam: { deps: ['geno-fam-calc.js?v=2026-12-13.2'], main: 'rm-genofam.js?v=2026-12-13.2', opt: [] }
+    genofam: { deps: ['geno-fam-calc.js?v=2026-12-13.2'], main: 'rm-genofam.js?v=2026-12-13.2', opt: [] },
+    ins: { deps: ['res-ins-calc.js?v=2026-12-20', 'su-doc-live.js?v=2026-12-20'], main: 'rm-ins.js?v=2026-12-20',
+      opt: ['su-doc-live.js?v=2026-12-20'] }   // 添付の部品は読めなくても窓を開く（写しの欄だけ使えない）
   };
   var LOAD_MS = 20000;   // 押した1回を待つ時間の上限（過ぎたら知らせる。差し込んだ部品はそのまま読み続け、押し直すと同じ読み込みを待つ）
   var files = {};        // 住所 → 読んでいる・読めた約束（読めなかった時だけ消す）
@@ -81,7 +86,19 @@
     }
     return n;
   }
-  /* 入口（ボタン・件数）。窓の部品にあった gate・paintBtn・hideBtn と同じ動き */
+  /* 証の期限の入口の文（res_ins_count の答え・メニューの札の res-ins-calc.js の badgeText と同じ数え方・0の区分は省く）。形が違えば null（出さない） */
+  function insLabel(d) {
+    if (!d || typeof d !== 'object' || d.ok !== true) return null;
+    var ks = [['over', '切れ'], ['d30', '30日'], ['d60', '60日']], parts = [];
+    for (var i = 0; i < ks.length; i++) {
+      var v = d[ks[i][0]];
+      if (typeof v !== 'number' || !isFinite(v) || v < 0 || Math.floor(v) !== v) return null;
+      if (v > 0) parts.push(ks[i][1] + v);
+    }
+    return '🪪 証の期限' + (parts.length ? '（' + parts.join('・') + '）' : '');
+  }
+  /* 入口（ボタン・件数）。窓の部品にあった gate・paintBtn・hideBtn と同じ動き。
+     cfg.label が関数の窓（証の期限）は、数だけの口を引数なしで聞き、答えの形が合えば件数が0でも出す */
   function front(cfg) {
     var countGen = 0, email = '', busy = null, want = 0;
     function modal() { return el(cfg.modal); }
@@ -99,14 +116,27 @@
       if (impl[cfg.key]) { try { impl[cfg.key].purge(); } catch (e) { note('捨てる', e); } }
       try { var m = modal(); if (m) m.classList.remove('on'); var b = el(cfg.body); if (b) b.innerHTML = ''; hideBtn(); } catch (e) { /* そのまま */ }
     }
-    function gate() {
-      hideBtn();
+    /* keep: 窓を閉じた後の読み直し（証の期限だけ）。ボタンを隠さず、読めた時だけ件数の文を直し、読めなければ前の文のまま */
+    function gate(keep) {
+      if (!keep) hideBtn();
       if (!live() || typeof mcHasLogin_ !== 'function' || !mcHasLogin_() || typeof Promise === 'undefined') { purge(); return; }
       var dg = devGen, my = ++countGen;
       msAuthLoad_().then(function () { return window.SUAuth.check(); }).then(function (s) {
         if (dg !== devGen || my !== countGen || !live()) return;
+        /* keep（窓を閉じた後の読み直し）で、通信などで確かめられなかった（error）時は捨てずに、入口のボタンと前の文のまま（構造 2）。
+           捨てるのは、ログインしていない・使えない・現場の役割・現場の端末と分かった時だけ */
+        if (keep && s && s.status === window.SUAuth.STATUS.ERROR) return;
         if (!(s && s.status === window.SUAuth.STATUS.OK && (s.role === 'admin' || s.role === 'office'))) { purge(); return; }
         email = String(s.email || '');
+        if (typeof cfg.label === 'function') {
+          return window.SUAuth.client().rpc(cfg.list).then(function (r) {
+            var d = r && !r.error ? r.data : null;
+            if (dg !== devGen || my !== countGen || !live()) return;
+            var t = cfg.label(d), b = el(cfg.btn);
+            if (t === null || !b) return;   // 口が無い・断られた・形が違う時は出さない（keep の時は前の文のまま）
+            b.textContent = t; b.hidden = false;
+          });
+        }
         return window.SUAuth.client().rpc(cfg.list, { p_resident: null }).then(function (r) {
           var d = r && !r.error ? r.data : null;
           if (dg !== devGen || my !== countGen || !live() || !d || d.ok !== true) return;
@@ -138,10 +168,14 @@
       var t = ev.target && ev.target.closest ? ev.target.closest('#' + cfg.btn) : null;
       if (t && t.id === cfg.btn) open();
     });
-    return { gate: gate, purge: purge, isOpen: isOpen, close: close, paintBtn: paintBtn, email: function () { return email; } };
+    var api = { gate: function () { gate(false); }, purge: purge, isOpen: isOpen, close: close, paintBtn: paintBtn, email: function () { return email; } };
+    if (typeof cfg.label === 'function') api.refresh = function () { gate(true); };
+    return api;
   }
 
-  window.RmLazy = { load: load, mount: mount, has: has, FILES: FILES, staleOf: staleOf };
+  /* loadFile: 窓を開いた後に、読めなくても開いた部品（証の期限の su-doc-live.js）をもう一度読みに行く口（rm-ins.js の写しの欄・構造 3） */
+  window.RmLazy = { load: load, mount: mount, has: has, loadFile: loadFile, FILES: FILES, staleOf: staleOf, insLabel: insLabel };
   window.RmHvMed = front({ key: 'hvmed', btn: 'hvmOpen', modal: 'mHvMed', body: 'hvmBody', list: 'hv_med_list', label: '🏥 受診の結果の薬', title: '受診の結果の薬', stale: true });
   window.RmGenoFam = front({ key: 'genofam', btn: 'gfmOpen', modal: 'mGenoFam', body: 'gfmBody', list: 'geno_fam_list', label: '👪 家族構成図からの直しの候補', title: '家族構成図からの直しの候補' });
+  window.RmIns = front({ key: 'ins', btn: 'insOpen', modal: 'mIns', body: 'insBody', list: 'res_ins_count', label: insLabel, title: '証の期限' });
 })();
