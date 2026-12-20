@@ -46,6 +46,9 @@
   }
   function iso(o) { return o ? pad4(o.y) + '-' + pad(o.m) + '-' + pad(o.d) : ''; }
   function isYmd(s) { return !!ymd(s); }
+  /* 画面で打つ日付の確かめ（確かめた日・期限）。読める日付のうち 1900〜2200年だけ通す（年を2桁で打った「0026-12-20」を保存させない・3回目の検品）。
+     読む側（共通 DB から来た日付・認定の終わり）は isYmd の広い読み方のまま */
+  function isInputYmd(s) { var o = ymd(s); return !!(o && o.y >= 1900 && o.y <= 2200); }
   function utc(o) { return utcOf(o.y, o.m - 1, o.d); }
   /* 期限 − 今日 の日数（負＝超過）。どちらかが読めなければ null */
   function days(end, today) {
@@ -127,6 +130,7 @@
      cert: 認定（careCertEnd・読むだけ）・kaigoRow: 介護保険の被保険者証の行（確かめた日・対象外）
      futan: 期限のいちばん先の行で数える・cur: 今の期（termEnd(今日)）の行・mismatch: 今の期の割合と入居者マスタの負担割合が違う
        （6/1〜7/31 は、次の期の行が対象外でなく割合が入居者マスタの負担割合と同じなら食い違いにしない＝請求の前にマスタを先に直した方）
+       early: その「先に直した方」の印（mismatch の代わりに知らせを出す）・curRate: その時の今の期の行の割合（early の時だけ）
      iryo: 行（種類・期限・確かめた日・対象外） */
   function items(people, rows, today) {
     var P = normPeople(people), R = normRows(rows), cur = termEnd(today);
@@ -141,7 +145,11 @@
       var fu = one(fl ? fl.validTo : '', today, !!(fl && !fl.na));
       fu.row = fl; fu.na = !!(fl && fl.na); fu.none = !fl;
       fu.cur = fc;
-      fu.mismatch = !!(fc && !fc.na && fc.rate && p.copay && String(fc.rate) !== p.copay) && !nextSame;
+      var base = !!(fc && !fc.na && fc.rate && p.copay && String(fc.rate) !== p.copay);
+      fu.mismatch = base && !nextSame;
+      /* ⚠ の代わりに出す知らせ: 入居者マスタの負担割合が次の期（8月から）の割合になっている（7月分までは今の期の割合・3回目の検品） */
+      fu.early = base && nextSame;
+      fu.curRate = base ? fc.rate : null;
       var ir = one(iryo ? iryo.validTo : '', today, !!(iryo && !iryo.na && iryo.validTo));
       ir.row = iryo; ir.na = !!(iryo && iryo.na); ir.none = !iryo;
       if (iryo && !iryo.na && !iryo.validTo) ir.bucket = 'nolimit';   // マイナ保険証など期限の無い証（数えない）
@@ -163,7 +171,8 @@
       out.push({ rid: it.rid, kind: 'cert', end: it.cert.end, days: it.cert.days,
         bucket: !it.cert.end && it.kaigo && it.kaigo.na ? 'na' : it.cert.bucket, checkedOn: it.kaigo ? it.kaigo.checkedOn : '' });
       out.push({ rid: it.rid, kind: 'futan', end: it.futan.end || (it.futan.row ? it.futan.row.validTo : ''), days: it.futan.days,
-        bucket: it.futan.na ? 'na' : it.futan.bucket, checkedOn: it.futan.row ? it.futan.row.checkedOn : '', mismatch: it.futan.mismatch });
+        bucket: it.futan.na ? 'na' : it.futan.bucket, checkedOn: it.futan.row ? it.futan.row.checkedOn : '', mismatch: it.futan.mismatch,
+        early: it.futan.early, curRate: it.futan.curRate });
       out.push({ rid: it.rid, kind: 'iryo', end: it.iryo.end || (it.iryo.row ? it.iryo.row.validTo : ''), days: it.iryo.days,
         bucket: it.iryo.na ? 'na' : it.iryo.bucket, checkedOn: it.iryo.row ? it.iryo.row.checkedOn : '', sub: it.iryo.row ? it.iryo.row.sub : '' });
     });
@@ -241,7 +250,7 @@
 
   var api = {
     KINDS: KINDS, SUBS: SUBS, KIND_LABEL: KIND_LABEL, CARD_LABEL: CARD_LABEL, SUB_LABEL: SUB_LABEL, BUCKET_LABEL: BUCKET_LABEL,
-    ymd: ymd, iso: iso, isYmd: isYmd, days: days, bucket: bucket, addDays: addDays, daysText: daysText,
+    ymd: ymd, iso: iso, isYmd: isYmd, isInputYmd: isInputYmd, days: days, bucket: bucket, addDays: addDays, daysText: daysText,
     termEnd: termEnd, listTermEnd: listTermEnd, futanFloor: futanFloor, termStart: termStart, prevTermEnd: prevTermEnd, rateOf: rateOf,
     normPeople: normPeople, normRows: normRows, items: items, counts: counts, lines: lines,
     julyList: julyList, julySummary: julySummary, wareki: wareki, noticeLine: noticeLine, badgeText: badgeText

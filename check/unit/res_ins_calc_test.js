@@ -212,5 +212,35 @@ say('■ 2回目の検品の直し（2026-12-20）');
   t('L1 共通 DB が受けた古い確かめた日の行を捨てない', nr.length === 1 && nr[0].checkedOn === '1899-01-01');
 }
 
+say('■ 3回目の検品の直し（2026-12-20）');
+{   /* N1: 画面で打つ日付は 1900〜2200年だけ通す（読む側は今の広い読み方のまま） */
+  t('N1 年を2桁で打った「0026-12-20」は画面の入力として通さない', C.isInputYmd('0026-12-20') === false);
+  t('N1 境目: 1900-01-01 と 2200-12-31 は通す・1899-12-31 と 2201-01-01 は通さない', C.isInputYmd('1900-01-01') === true && C.isInputYmd('2200-12-31') === true && C.isInputYmd('1899-12-31') === false && C.isInputYmd('2201-01-01') === false);
+  t('N1 形の違う値・存在しない日は通さない', C.isInputYmd('') === false && C.isInputYmd(null) === false && C.isInputYmd('2026-02-30') === false && C.isInputYmd('2026/12/20') === false);
+  t('N1 読む側は 0026 年も今までどおり読める（ymd・isYmd・normRows・normPeople）', C.isYmd('0026-12-20') && !!C.ymd('0026-12-20') &&
+    C.normRows([row(1, 'R901', 'kaigo', { checkedOn: '0026-12-20' })]).length === 1 && C.normPeople([{ rid: 'R901', certEnd: '0026-12-20', copay: '' }])[0].certEnd === '0026-12-20');
+}
+{   /* N4: 6/1〜7/31 にマスタを次の期の割合へ先に直した方は、⚠ の代わりに知らせの印（early）と今の期の割合を渡す */
+  const P = (copay) => [{ rid: 'R701', certEnd: '', copay }];
+  const R = (cur, next) => (cur ? [row(1, 'R701', 'futan', Object.assign({ validTo: '2027-07-31' }, cur))] : []).concat(next ? [row(2, 'R701', 'futan', Object.assign({ validTo: '2028-07-31' }, next))] : []);
+  const fu = (copay, cur, next, today) => C.items(P(copay), R(cur, next), today || '2027-07-20')[0].futan;
+  let f = fu('2', { rate: 1 }, { rate: 2 });
+  t('N4 7/20・今の期1割・次の期2割・マスタ2割 → early と今の期の割合1・⚠ なし', f.early === true && f.curRate === 1 && f.mismatch === false, f);
+  f = fu('1', { rate: 1 }, { rate: 2 });
+  t('N4 マスタが今の期と同じ（1割）なら early も ⚠ も出さない', f.early === false && f.mismatch === false && f.curRate === null);
+  f = fu('3', { rate: 1 }, { rate: 2 });
+  t('N4 どちらの期とも違う（3割）なら ⚠ で、early は出さない', f.early === false && f.mismatch === true);
+  f = fu('2', null, { rate: 2 });
+  t('N4 今の期の行が無い時は出さない', f.early === false && f.mismatch === false && f.curRate === null);
+  f = fu('2', { na: true }, { rate: 2 });
+  t('N4 今の期が対象外の時は出さない', f.early === false && f.mismatch === false);
+  f = fu('2', { rate: 1 }, { rate: 2 }, '2027-05-31');
+  t('N4 境目: 5/31 は early を出さず今までどおり ⚠', f.early === false && f.mismatch === true);
+  f = fu('2', { rate: 1 }, { rate: 2 }, '2027-06-01');
+  t('N4 境目: 6/1 から early', f.early === true && f.curRate === 1);
+  const L = C.lines(C.items(P('2'), R({ rate: 1 }, { rate: 2 }), '2027-07-20')).filter((x) => x.kind === 'futan')[0];
+  t('N4 一覧の行（lines）にも early と今の期の割合が渡る', L && L.early === true && L.curRate === 1 && L.mismatch === false, L);
+}
+
 say('\n合格 ' + pass + ' / 不合格 ' + fail);
 process.exit(fail ? 1 : 0);

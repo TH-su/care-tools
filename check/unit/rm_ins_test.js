@@ -664,6 +664,153 @@ async function opened(o) {
     t('構造5 捨てた下書きは保存していない入力に数えない', ev.prevented === 0);
   }
 
+  say('■ 3回目の検品の直し（2026-12-20）');
+  {   /* N1: 画面で打つ日付は 1900〜2200年だけ通す（確かめた日・期限・7月の一覧の1行） */
+    const h = await whoOpen2();
+    h.fire('change', { attrs: { 'data-ins-f': 'kaigo.checkedOn' }, value: '0026-12-20', type: 'date' });
+    h.click({ attrs: { 'data-ins-save': 'kaigo' } }); await tick();
+    t('N1 確かめた日に年を2桁で打った「0026-12-20」は送らず「確かめた日を正しく入れてください。」', h.rpcs('res_ins_put').length === 0 && /確かめた日を正しく入れてください。/.test(h.els.insBody.innerHTML));
+    h.fire('change', { attrs: { 'data-ins-f': 'iryo.validTo' }, value: '0026-12-20', type: 'date' });
+    h.click({ attrs: { 'data-ins-save': 'iryo' } }); await tick();
+    t('N1 医療の期限の「0026-12-20」は送らず「期限を正しく入れてください。」', h.rpcs('res_ins_put').length === 0 && /期限を正しく入れてください。/.test(h.els.insBody.innerHTML));
+    h.fire('change', { attrs: { 'data-ins-f': 'kaigo.checkedOn' }, value: '1900-01-01', type: 'date' });
+    h.click({ attrs: { 'data-ins-save': 'kaigo' } }); await tick();
+    const p = h.rpcs('res_ins_put')[0];
+    t('N1 境目の 1900-01-01 は送る', p && p.args.p_checked === '1900-01-01', p && p.args);
+    const hj = await opened({ today: '2027-07-05', list: listOf('2027-07-05') });
+    hj.fire('change', { attrs: { 'data-ins-jrate': 'R002' }, value: '2', type: 'select-one' });
+    hj.fire('change', { attrs: { 'data-ins-jdate': 'R002' }, value: '0026-12-20', type: 'date' });
+    hj.click({ attrs: { 'data-ins-jsave': 'R002' } }); await tick();
+    t('N1 7月の一覧の1行も「0026-12-20」は送らず「確かめた日を正しく入れてください。」', hj.rpcs('res_ins_put').length === 0 && /確かめた日を正しく入れてください。/.test(hj.stubs.insJRow_R002 ? hj.stubs.insJRow_R002.innerHTML : hj.els.insBody.innerHTML));
+  }
+  /* N2: 保存・取り消しが「確かめられませんでした」で終わった後の読み直しで版を取り直す */
+  const savedList = (checkedOn, rev) => { const L = listOf(); L.rows = L.rows.concat([{ id: 7, rid: 'R001', kind: 'kaigo', validTo: null, checkedOn, rate: null, sub: null, na: false, rev }]); return L; };
+  const revPut = (rev) => (a) => (a.p_rev === rev ? { ok: true, written: true, id: 7, rev: rev + 1 } : { ok: false, error: 'conflict', row: null });
+  async function timedOut() {
+    const o = { putHold: true };
+    const h = await whoOpen2(o);
+    h.fire('change', { attrs: { 'data-ins-f': 'kaigo.checkedOn' }, value: '2026-12-18', type: 'date' });
+    h.click({ attrs: { 'data-ins-save': 'kaigo' } }); await tick();
+    h.fireLong(); await tick(60);
+    o.putHold = false; o.put = revPut(5);
+    return h;
+  }
+  {
+    const h = await timedOut();
+    t('N2 前提: 時間切れで「保存できたか確かめられませんでした」', /保存できたか確かめられませんでした/.test(h.els.insBody.innerHTML));
+    h.setList(savedList('2026-12-18', 5));
+    h.click({ id: 'insReload' }); await tick(60);
+    let H = h.els.insBody.innerHTML;
+    t('N2 遅れて保存が通っていた: 読み直すと「保存できていました。」と出し、「保存していない入力があります」を外す', /保存できていました。/.test(H) && /id="insDirty_kaigo" hidden/.test(H) && /id="insKC" data-ins-f="kaigo.checkedOn" value="2026-12-18"/.test(H), H.slice(H.indexOf('insKC') - 10, H.indexOf('insKC') + 500));
+    const ev = { prevented: 0, preventDefault() { this.prevented++; } };
+    h.wl.beforeunload.forEach((f) => f(ev));
+    t('N2 保存できていた証は保存していない入力に数えない', ev.prevented === 0);
+    h.fire('change', { attrs: { 'data-ins-f': 'kaigo.checkedOn' }, value: '2026-12-19', type: 'date' });
+    h.click({ attrs: { 'data-ins-save': 'kaigo' } }); await tick(60);
+    const ps = h.rpcs('res_ins_put'); H = h.els.insBody.innerHTML;
+    t('N2 もう一度保存すると、読み直した行の版（5）で送り conflict にならず通る', ps.length === 2 && ps[1].args.p_rev === 5 && /保存しました。/.test(H) && !/ほかの人が先に直しました/.test(H), ps.map((x) => x.args.p_rev));
+  }
+  {
+    const h = await timedOut();
+    h.fire('change', { attrs: { 'data-ins-f': 'kaigo.checkedOn' }, value: '2026-12-17', type: 'date' });
+    h.setList(savedList('2026-12-18', 5));
+    h.click({ id: 'insReload' }); await tick(60);
+    let H = h.els.insBody.innerHTML;
+    t('N2 その後に入力を変えていた時は、入力と「保存していない入力があります」を残す（「保存できていました」と出さない）',
+      /id="insKC" data-ins-f="kaigo.checkedOn" value="2026-12-17"/.test(H) && /id="insDirty_kaigo">/.test(H) && !/保存できていました。/.test(H));
+    h.click({ attrs: { 'data-ins-save': 'kaigo' } }); await tick(60);
+    const ps = h.rpcs('res_ins_put'); H = h.els.insBody.innerHTML;
+    t('N2 入力を変えていた時も、版だけ替えて次の保存が conflict にならず通る（入れた値で送る）', ps.length === 2 && ps[1].args.p_rev === 5 && ps[1].args.p_checked === '2026-12-17' && /保存しました。/.test(H), ps.map((x) => x.args));
+  }
+  {
+    const h = await timedOut();
+    h.click({ id: 'insReload' }); await tick(60);
+    let H = h.els.insBody.innerHTML;
+    t('N2 保存できていなかった（行が無い）時は今のまま（入力・印・文を残し「保存できていました」と出さない）',
+      /value="2026-12-18"/.test(H) && /id="insDirty_kaigo">/.test(H) && !/保存できていました。/.test(H) && /保存できたか確かめられませんでした/.test(H));
+    const h2 = await timedOut();
+    h2.setList(savedList('2026-12-10', 5));
+    h2.click({ id: 'insReload' }); await tick(60);
+    H = h2.els.insBody.innerHTML;
+    t('N2 行が送った値と違う時も今のまま', /value="2026-12-18"/.test(H) && /id="insDirty_kaigo">/.test(H) && !/保存できていました。/.test(H));
+    const h3 = await timedOut();
+    h3.click({ attrs: { 'data-ins-who': 'R002' } }); await tick();
+    h3.click({ attrs: { 'data-ins-who': 'R001' } }); await tick();
+    h3.fire('change', { attrs: { 'data-ins-f': 'kaigo.checkedOn' }, value: '2026-12-18', type: 'date' });
+    h3.setList(savedList('2026-12-18', 5));
+    h3.click({ id: 'insReload' }); await tick(60);
+    const H3 = h3.els.insBody.innerHTML;
+    t('N2 別の方を開いたら控えを捨てる（前の方へ戻って同じ値を入れ直し、読み直しても「保存できていました」と出さず、入力の印を残す）',
+      !/保存できていました。/.test(H3) && /id="insDirty_kaigo">/.test(H3) && h3.confirms.length === 1, h3.confirms);
+    const h4 = await timedOut();
+    h4.click({ id: 'insBack' }); await tick();
+    h4.click({ attrs: { 'data-ins-who': 'R001' } }); await tick();
+    h4.fire('change', { attrs: { 'data-ins-f': 'kaigo.checkedOn' }, value: '2026-12-18', type: 'date' });
+    h4.setList(savedList('2026-12-18', 5));
+    h4.click({ id: 'insReload' }); await tick(60);
+    t('N2 一覧へ戻った時も控えを捨てる', !/保存できていました。/.test(h4.els.insBody.innerHTML) && /id="insDirty_kaigo">/.test(h4.els.insBody.innerHTML));
+  }
+  {
+    const o = { delHold: true };
+    const h = await whoOpen2(o);
+    await tick();
+    h.click({ attrs: { 'data-ins-fdel': '1' } }); await tick(60);
+    h.fireLong(); await tick(60);
+    t('N2 前提: 取り消しの時間切れで「取り消せたか確かめられませんでした」', /取り消せたか確かめられませんでした/.test(h.els.insBody.innerHTML));
+    const L = listOf(); L.rows = L.rows.filter((r) => !(r.rid === 'R001' && r.kind === 'futan'));
+    h.setList(L);
+    h.click({ id: 'insReload' }); await tick(60);
+    const H = h.els.insBody.innerHTML;
+    t('N2 遅れて取り消せていた: 読み直すと「取り消せていました。」と出し、欄は読み直した値（行なし）にする',
+      /取り消せていました。/.test(H) && !/data-ins-fdel/.test(H) && !/<option value="1" selected>1割/.test(H) && !/取り消せたか確かめられませんでした/.test(H), H.match(/insFR[\s\S]{0,200}/));
+    const h2 = await whoOpen2({ delHold: true });
+    await tick();
+    h2.click({ attrs: { 'data-ins-fdel': '1' } }); await tick(60);
+    h2.fireLong(); await tick(60);
+    h2.click({ id: 'insReload' }); await tick(60);
+    const H2 = h2.els.insBody.innerHTML;
+    t('N2 行が残っていれば今のまま（「取り消せていました」と出さない）', !/取り消せていました。/.test(H2) && /取り消せたか確かめられませんでした/.test(H2) && /data-ins-fdel="1"/.test(H2));
+  }
+  {   /* N3: 「期が替わったため…」は7月の一覧に一度描かれるまで消さない */
+    const h = await opened({ today: '2027-05-31', list: listOf('2027-05-31') });
+    h.click({ attrs: { 'data-ins-tab': 'july' } }); await tick();
+    h.fire('change', { attrs: { 'data-ins-jrate': 'R002' }, value: '2', type: 'select-one' });
+    h.click({ attrs: { 'data-ins-tab': 'due' } }); await tick();
+    h.click({ attrs: { 'data-ins-who': 'R001' } }); await tick();
+    h.setList(listOf('2027-06-01'));
+    h.click({ id: 'insReload' }); await tick(60);
+    h.fire('change', { attrs: { 'data-ins-f': 'kaigo.checkedOn' }, value: '2027-05-30', type: 'date' });
+    h.click({ attrs: { 'data-ins-save': 'kaigo' } }); await tick(60);
+    const l = h.rpcs('res_ins_list').length;
+    h.click({ attrs: { 'data-ins-tab': 'july' } }); await tick();
+    t('N3 1人分の欄を開いている間に期が替わり、保存の後の読み直しを挟んでも、7月の一覧を開いた時に「期が替わったため…」が出る',
+      l === 3 && /期が替わったため、保存していない入力を消しました。/.test(h.els.insBody.innerHTML), l);
+    h.click({ id: 'insReload' }); await tick(60);
+    t('N3 一度描いた後の次の読み直しで消す', !/期が替わったため/.test(h.els.insBody.innerHTML));
+  }
+  {   /* N4: 6/1〜7/31 にマスタを次の期の割合へ先に直した方は、⚠ の代わりに知らせの1行を出す */
+    const L = listOf('2027-07-20');
+    L.people = [{ rid: 'R001', certEnd: '', copay: '2' }];
+    L.rows = [{ id: 1, rid: 'R001', kind: 'futan', validTo: '2027-07-31', checkedOn: '2026-08-01', rate: 1, sub: null, na: false, rev: 3 },
+      { id: 3, rid: 'R001', kind: 'futan', validTo: '2028-07-31', checkedOn: '2027-07-10', rate: 2, sub: null, na: false, rev: 1 }];
+    const NOTE = '入居者マスタの負担割合は8月からの割合になっています（7月分までは1割）。';
+    const h = await opened({ today: '2027-07-20', list: L });
+    h.click({ attrs: { 'data-ins-tab': 'due' } }); await tick();
+    let H = h.els.insBody.innerHTML;
+    t('N4 期限の一覧の行: ⚠ の代わりに知らせの1行（落ち着いた色の .ins-msg）を出す', H.indexOf('<span class="ins-msg">' + NOTE + '</span>') > 0 && !/⚠ 入居者マスタの負担割合と違います/.test(H), H.slice(H.indexOf('ins-c-kd'), H.indexOf('ins-c-kd') + 300));
+    h.click({ attrs: { 'data-ins-who': 'R001' } }); await tick();
+    H = h.els.insBody.innerHTML;
+    t('N4 1人分の欄: ⚠ の代わりに知らせの1行を ⚠ と同じ場所に出す', H.indexOf('<p class="ins-msg" role="status">' + NOTE + '</p>') > 0 && !/⚠ 今の期の割合/.test(H) && H.indexOf(NOTE) < H.indexOf('id="insFT"'));
+    const L2 = JSON.parse(JSON.stringify(L)); L2.people[0].copay = '3';
+    const h2 = await opened({ today: '2027-07-20', list: L2 });
+    h2.click({ attrs: { 'data-ins-tab': 'due' } }); await tick();
+    t('N4 どちらの期とも違う方は今までどおり ⚠ で、知らせは出さない', /⚠ 入居者マスタの負担割合と違います/.test(h2.els.insBody.innerHTML) && h2.els.insBody.innerHTML.indexOf('8月からの割合') < 0);
+    const L3 = JSON.parse(JSON.stringify(L)); L3.rows = L3.rows.slice(1);
+    const h3 = await opened({ today: '2027-07-20', list: L3 });
+    h3.click({ attrs: { 'data-ins-tab': 'due' } }); await tick();
+    t('N4 今の期の行が無い方には出さない', h3.els.insBody.innerHTML.indexOf('8月からの割合') < 0);
+  }
+
   say('■ 置き方');
   {
     const SRC = read('rm-ins.js'), LZ = read('rm-lazy.js');
