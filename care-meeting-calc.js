@@ -20,7 +20,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '2026-12-16';
+  var VERSION = '2026-12-20';
   /* 様式の欄（並びは様式どおり）。max は1欄の上限の文字数（GAS の meeting.gs と同じ値）。optional は無くても知らせない欄 */
   var FIELDS = [
     { key: 'sourceName', label: '利用者名', max: 40 },
@@ -266,7 +266,7 @@
     else if (!ymdOk(ctx.today)) stop = '今日の日付が読めません（画面を開き直してください）';
     else if (String(rec.heldDate) > String(ctx.today)) stop = '開催日が今日より後です';
     else if (!att.length) stop = '出席者を1名以上入れてください';
-    else if (!String(rec.items || '').trim()) stop = '「検討した項目」が空です';
+    else if (!inqSplit(rec.items).rest.trim()) stop = '「検討した項目」が空です';   // 照会の回答の行（【照会】）だけの時は、紙の「検討した項目」が空になるので空と数える（2026-12-20）
     else if (!String(rec.content || '').trim()) stop = '「検討内容」が空です';
     else if (!String(rec.conclusion || '').trim()) stop = '「結論」が空です';
     else if (sv) stop = sv;
@@ -394,7 +394,9 @@
      late と lateR を足す（メニューの赤の札）。形が違う・渡さない時は足さない（前の控えと同じ） */
   /* 2026-12-15 本人指示: refl（reflectSummary の {n, reasoned}・反映されていないサービスの変更の数と理由を残した数）を渡した時は、
      refl と reflR を足す（メニューの担当者会議の札）。形が違う・渡さない時は足さない（前の控えと同じ） */
-  function menuDueSummary(residents, summary, today, certs, late, refl) {
+  /* 2026-12-20 本人指示: inq（inqSummary の {n}・回答の期限を過ぎても届いていない照会の数）を渡した時は inq を足す（メニューの管理者の札）。
+     形が違う・渡さない時は足さない（前の控えと同じ） */
+  function menuDueSummary(residents, summary, today, certs, late, refl, inq) {
     if (!ymdOk(today) || !Array.isArray(residents) || !summary || typeof summary !== 'object') return null;
     var overdue = 0, soon = 0, useC = !!(certs && typeof certs === 'object' && !Array.isArray(certs)), cOver = 0, cSoon = 0;
     residents.forEach(function (r) {
@@ -419,6 +421,7 @@
     if (useC) { o.cand = true; o.cOver = cOver; o.cSoon = cSoon; }
     if (late && typeof late === 'object' && cnt(late.n) && cnt(late.reasoned) && late.reasoned <= late.n) { o.late = late.n; o.lateR = late.reasoned; }
     if (refl && typeof refl === 'object' && cnt(refl.n) && cnt(refl.reasoned)) { o.refl = refl.n; o.reflR = refl.reasoned; }
+    if (inq && typeof inq === 'object' && cnt(inq.n)) o.inq = inq.n;
     return o;
   }
 
@@ -1172,7 +1175,7 @@
     if (!ymdOk(ctx.today)) add(need, '', '今日の日付が読めません（画面を開き直してください）');
     var att = Array.isArray(rec.attendees) ? rec.attendees.filter(function (a) { return a && String(a.name || '').trim(); }) : [];
     if (!att.length) add(need, 'attendees', '1名以上入れてください');
-    ['items', 'content', 'conclusion'].forEach(function (k) { if (!String(rec[k] || '').trim()) add(need, k, '空です'); });
+    ['items', 'content', 'conclusion'].forEach(function (k) { if (!(k === 'items' ? inqSplit(rec.items).rest : String(rec[k] || '')).trim()) add(need, k, '空です'); });   // items は照会の回答の行を除いて見る（checkFinal と同じ・2026-12-20）
     /* 保存の形の誤り（字数・日付の形・開催の理由・出席者の人数と字数） */
     FIELDS.forEach(function (f) {
       var v = rec[f.key];
@@ -1499,6 +1502,242 @@
     return keys.map(function (k) { var b = by[k]; if (b.total) b.rate = Math.floor(b.ok * 100 / b.total); return b; });
   }
 
+  /* ── 出席できない方への照会（2026-12-20 本人指示・文と位置は仮置き） ──
+     次回の担当者会議の候補日の窓から、出席できない事業所・主治医ごとに照会の文（会議の目的・検討する項目・回答の期限・回答の欄）を組む。
+     届いた回答は、記録の「検討した項目」に決まった印の行（【照会】YYYY-MM-DD 相手：要点）として入れ、紙ではその行だけを
+     「会議に出席できない場合の照会」の欄に分けて刷る（記録に欄を足さない）。
+     出した照会の台帳（共通 DB）に持つのは 利用者No・会議の日・相手の印（氏名から作る意味のない印）・相手の種類・出した日・回答の期限・回答の日 だけ。
+     ★氏名・要点・照会の文は台帳に送らない・端末と URL に残さない。外部の AI へは送らない（この部品は文字を組むだけ） */
+  var INQ_KINDS = [{ code: 'office', label: '事業所' }, { code: 'doctor', label: '主治医' }];
+  function inqKindLabel(code) { for (var i = 0; i < INQ_KINDS.length; i++) if (INQ_KINDS[i].code === code) return INQ_KINDS[i].label; return ''; }
+  var INQ_DOCTOR_RE = /医師|主治医|医院|クリニック|病院|診療所|(^|[^A-Za-z])D[rR](?![A-Za-z])/;   // Dr・DR は大文字の D で始まる語の時だけ（Andrew・children・Drive は事業所・2026-12-20 反証レビュー）
+  function inqKindGuess(role, name) { return INQ_DOCTOR_RE.test(nfkc(role) + '|' + nfkc(name)) ? 'doctor' : 'office'; }
+  /* 相手の印: attKey と同じ整え方の「所属|氏名」を、reflectKey と同じ fnv で 16 文字（0-9a-f）にする。所属も氏名も空なら '' */
+  function inqKey(role, name) {
+    var n = function (s) { return nfkc(s).replace(/\s+/g, ''); };
+    var r = n(role), m = n(name);
+    if (!r && !m) return '';
+    var s = r + '|' + m;
+    return fnv(s, 2166136261) + fnv(s, 3141592653);
+  }
+  var INQ_PURPOSE = {
+    '認定の更新': '要介護認定の更新に合わせて、ケアプランを見直すため',
+    '区分変更': '要介護度の変更に合わせて、ケアプランを見直すため',
+    '退院・退所': '退院に合わせて、ケアプランを見直すため',
+    '新規': 'ケアプランの原案について、ご意見を伺うため',
+    '状態の変化': '心身の状態の変化に合わせて、ケアプランを見直すため'
+  };
+  function inqPurpose(reason, interval) {
+    var k = String(reason == null ? '' : reason);
+    if (Object.prototype.hasOwnProperty.call(INQ_PURPOSE, k)) return INQ_PURPOSE[k];
+    if (interval === true) return '前回の会議から6か月になるのに合わせて、ケアプランを評価し見直すため';
+    return 'ケアプランについて、担当の皆様のご意見を伺うため';
+  }
+  /* 回答の期限の既定: 会議の3日前。それが今日より前なら今日。会議の日が今日より前・形が違う時は今日の7日後（today が日付でない時は ''） */
+  function inqDueDefault(meetDate, today) {
+    if (!ymdOk(String(today || ''))) return '';
+    if (!ymdOk(String(meetDate || '')) || String(meetDate) < String(today)) return addDays(today, 7);
+    var d = addDays(meetDate, -3);
+    return d < today ? today : d;
+  }
+  function inqLines_(s) { return String(s == null ? '' : s).split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean); }
+  function inqTo_(to) {
+    to = to || {};
+    var role = String(to.role == null ? '' : to.role).trim(), name = String(to.name == null ? '' : to.name).trim();
+    var kind = inqKindLabel(to.kind) ? to.kind : inqKindGuess(role, name);
+    return { role: role, name: name, kind: kind };
+  }
+  function inqAddress_(t) {
+    if (t.kind === 'doctor') return t.role && t.name ? t.role + '　' + t.name + '先生' : t.role ? t.role + '　主治医の先生' : t.name + '先生';
+    return t.role && t.name ? t.role + '　' + t.name + '様' : t.role ? t.role + '　ご担当者様' : t.name + '様';
+  }
+  var INQ_TITLE = 'サービス担当者会議に係る照会（依頼）';
+  var INQ_ANSWER = { title: '回答の欄', rows: ['回答日　　　　年　　　月　　　日', '所属（職種）・氏名', 'ご意見・サービスを行ううえで留意すること'] };
+  /* 照会の文（1通）。o = {facility, sender, resident, to:{role,name,kind}, date, timeText, place, purpose, agenda, ask, due, issued}
+     戻り値 {ok:true, title, titleAt, issuedAt, toAt, lines, answer} か {ok:false, why}。回答の欄は lines に入れず answer で返す（紙と PDF が罫線の枠を描く） */
+  function inquiryText(o) {
+    o = o || {};
+    var name = String(o.resident || '').trim();
+    if (!name) return { ok: false, why: '開いている方の氏名がありません' };
+    if (!ymdOk(String(o.date || ''))) return { ok: false, why: '日付を入れてください（YYYY-MM-DD）' };
+    var to = inqTo_(o.to);
+    if (!to.role && !to.name) return { ok: false, why: '照会する相手を選んでください' };
+    var due = String(o.due || ''), issued = String(o.issued || ''), hasIss = ymdOk(issued);
+    if (!ymdOk(due)) return { ok: false, why: '回答の期限を入れてください' };
+    if (hasIss && due < issued) return { ok: false, why: '回答の期限が、出す日より前です' };
+    var fac = String(o.facility || '').trim(), sender = String(o.sender || '').trim();
+    var time = String(o.timeText || '').trim(), place = String(o.place || '').trim(), purpose = String(o.purpose || '').trim();
+    var agenda = String(o.agenda || '').split(/\r?\n/).map(function (x) { return x.replace(/^[・\-\s]+/, '').trim(); }).filter(Boolean);
+    var ask = inqLines_(o.ask);
+    var L = [];
+    if (hasIss) L.push(jaDate(issued).replace(/（.）$/, ''));
+    var toAt = L.length;
+    L.push(inqAddress_(to), '');
+    if (fac) L.push(fac);
+    if (sender) L.push('担当　' + sender);
+    if (fac || sender) L.push('');
+    var at = L.length;
+    L.push(INQ_TITLE, '');
+    L.push('お世話になっております。');
+    L.push(name + '様のサービス担当者会議を、下記のとおり開きます。');
+    L.push('ご出席が難しいと伺っておりますので、書面でご意見をいただけますと幸いです。');
+    L.push('お忙しいところ恐れ入りますが、' + jaDate(due) + 'までに、下の回答の欄にご記入のうえお返しくださいますよう、どうぞ宜しくお願いいたします。');
+    L.push('', '記', '');
+    L.push('会議の日時　' + jaDate(o.date) + (time ? '　' + time : ''));
+    L.push('場所　' + (place || '（決まり次第お知らせします）'));
+    L.push('会議の目的　' + (purpose || inqPurpose('', false)));
+    L.push('検討する項目');
+    (agenda.length ? agenda : ['（決まり次第お知らせします）']).forEach(function (x) { L.push('　・' + x); });
+    if (ask.length) { L.push('特に伺いたいこと'); ask.forEach(function (x) { L.push('　' + x); }); }
+    L.push('回答の期限　' + jaDate(due));
+    L.push('', '以上');
+    return { ok: true, title: INQ_TITLE, titleAt: at, issuedAt: hasIss ? 0 : -1, toAt: toAt, lines: L,
+      answer: { title: INQ_ANSWER.title, rows: INQ_ANSWER.rows.slice() } };
+  }
+  /* PDF のファイル名（氏名・相手の名前を入れない） */
+  function inqFileName(date) {
+    var d = String(date || '');
+    return '担当者会議の照会_' + (ymdOk(d) ? d.replace(/-/g, '') : 'nodate') + '.pdf';
+  }
+  /* ── PDF に描く指示（A4 縦・150dpi・med-trace-calc.js の layout と同じ op の形）──
+     docs: inquiryText の答え（ok:true の物）の並び。1通ごとにページを改める。measure(text, size, bold) は外から渡す（端末の書体で測る）。
+     題は中央・太字、日付と「以上」は右寄せ、「記」は中央。回答の欄は題・3行と、紙の下までの枠（最低でも紙の高さの 1/4）。
+     長い議題で1枚に入らない時は次のページへ続ける（頭に「（続き）」）。戻り値 {w, h, pages:[[op…]]} */
+  var IQ = { W: 1240, H: 1754, ML: 130, MR: 130, MT: 100, MB: 100, title: 34, body: 23, small: 20, LH: 37 };
+  function iqWrap_(text, maxW, size, measure, bold) {
+    var out = [], cur = '', chars = Array.from ? Array.from(String(text)) : String(text).split('');
+    if (!chars.length) return [''];
+    for (var i = 0; i < chars.length; i++) {
+      var nx = cur + chars[i];
+      if (cur && measure(nx, size, !!bold) > maxW) { out.push(cur); cur = chars[i]; } else cur = nx;
+    }
+    out.push(cur);
+    return out;
+  }
+  function inquiryLayout(docs, measure) {
+    var W = IQ.W, H = IQ.H, ML = IQ.ML, RIGHT = W - IQ.MR, CW = RIGHT - ML, BOTTOM = H - IQ.MB, LH = IQ.LH;
+    var pages = [], ops = null, y = 0;
+    function T(x, yy, s, text, al, b) { ops.push({ t: 'text', x: x, y: yy, s: s, b: !!b, al: al || 'l', text: String(text) }); }
+    function L(x1, y1, x2, y2, w) { ops.push({ t: 'line', x1: x1, y1: y1, x2: x2, y2: y2, w: w || 1 }); }
+    function page(cont) {
+      ops = []; pages.push(ops); y = IQ.MT + LH;
+      if (cont) { T(ML, IQ.MT, IQ.small, INQ_TITLE + '（続き）'); L(ML, IQ.MT + 14, RIGHT, IQ.MT + 14, 1); y = IQ.MT + 70; }
+    }
+    function need(h) { if (y + h > BOTTOM) page(true); }
+    (Array.isArray(docs) ? docs : []).forEach(function (d) {
+      if (!d || d.ok !== true || !Array.isArray(d.lines)) return;
+      page(false);
+      d.lines.forEach(function (ln, i) {
+        ln = String(ln);
+        if (i === d.titleAt) { need(LH * 2); y += 14; T(W / 2, y, IQ.title, ln, 'c', true); y += LH + 14; return; }
+        if (ln === '') { y += Math.round(LH * 0.5); return; }
+        if (i === d.issuedAt || ln === '以上') { need(LH); T(RIGHT, y, IQ.body, ln, 'r'); y += LH; return; }
+        if (ln === '記') { need(LH); T(W / 2, y, IQ.body, ln, 'c'); y += LH; return; }
+        var m = /^(　・|　)/.exec(ln), pre = m ? m[1] : '', pw = pre ? measure(pre, IQ.body, false) : 0;
+        iqWrap_(ln.slice(pre.length), CW - pw, IQ.body, measure, false).forEach(function (part, k) {
+          need(LH);
+          T(ML + (k === 0 ? 0 : pw), y, IQ.body, k === 0 ? pre + part : part, 'l', i === d.toAt);
+          y += LH;
+        });
+      });
+      /* 回答の欄（紙の下まで・最低 H/4。入らなければ次のページへ） */
+      var a = d.answer && Array.isArray(d.answer.rows) ? d.answer : INQ_ANSWER;
+      y += Math.round(LH * 0.4);
+      if (BOTTOM - y < Math.ceil(H / 4)) page(true);
+      T(ML, y, IQ.body, a.title || INQ_ANSWER.title, 'l', true);
+      var top = y + 16, rowH = LH + 22, ry = top;
+      L(ML, top, RIGHT, top, 2); L(ML, BOTTOM, RIGHT, BOTTOM, 2); L(ML, top, ML, BOTTOM, 2); L(RIGHT, top, RIGHT, BOTTOM, 2);
+      a.rows.forEach(function (r, k) {
+        T(ML + 16, ry + LH, IQ.small + 2, String(r));
+        ry += rowH;
+        if (k < a.rows.length - 1) L(ML, ry, RIGHT, ry, 1);
+      });
+      y = BOTTOM;
+    });
+    return { w: W, h: H, pages: pages };
+  }
+  /* ── 記録の中の照会の回答の行 ── */
+  var INQ_MARK = '【照会】';
+  var INQ_WHO_MAX = 80, INQ_GIST_MAX = 300;
+  function inqLine(o) {
+    o = o || {};
+    var date = String(o.date || '');
+    if (!ymdOk(date)) return { ok: false, why: '回答の日を入れてください' };
+    var who = String(o.who == null ? '' : o.who).trim().replace(/[\r\n]+/g, ' ').replace(/：/g, ':');
+    if (!who) return { ok: false, why: '相手を入れてください' };
+    if (who.length > INQ_WHO_MAX) return { ok: false, why: '相手は80字までです' };
+    var gist = String(o.gist == null ? '' : o.gist).replace(/[\r\n]+/g, ' ').trim();
+    if (!gist) return { ok: false, why: '要点を入れてください' };
+    if (gist.length > INQ_GIST_MAX) return { ok: false, why: '要点は300字までです' };
+    return { ok: true, line: INQ_MARK + date + ' ' + who + '：' + gist };
+  }
+  var INQ_HEAD_RE = /^\s*【照会】/, INQ_LINE_RE = /^\s*【照会】(\d{4}-\d{2}-\d{2}) ([^：]+)：([\s\S]*)$/;
+  function inqSplit(items) {
+    var rest = [], list = [];
+    String(items == null ? '' : items).split(/\r?\n/).forEach(function (l) {
+      if (!INQ_HEAD_RE.test(l)) { rest.push(l); return; }
+      var m = INQ_LINE_RE.exec(l);
+      if (m && ymdOk(m[1]) && m[2].trim()) list.push({ date: m[1], who: m[2].trim(), gist: m[3].trim(), raw: l });
+      else list.push({ date: '', who: '', gist: l.replace(INQ_HEAD_RE, '').trim(), raw: l });
+    });
+    while (rest.length && !rest[0].trim()) rest.shift();
+    while (rest.length && !rest[rest.length - 1].trim()) rest.pop();
+    return { rest: rest.join('\n'), list: list };
+  }
+  var INQ_ITEMS_MAX = 2000;
+  function inqAppend(items, line, max) {
+    var base = String(items == null ? '' : items), ln = String(line == null ? '' : line), lim = max > 0 ? max : INQ_ITEMS_MAX;
+    var sp = function (s) { return s.replace(/\s+/g, ' ').trim(); }, key = sp(ln);
+    if (!key) return { ok: false, why: '入れる行がありません' };
+    if (base.split(/\r?\n/).some(function (l) { return sp(l) === key; })) return { ok: true, items: base, dup: true };
+    var next = base + (base && !/\n$/.test(base) ? '\n' : '') + ln;
+    if (next.length > lim) return { ok: false, why: '「検討した項目」が上限の文字数を超えるため、入れられません（今の文を短くしてください）' };
+    return { ok: true, items: next, dup: false };
+  }
+  function inqRemove(items, raw) {
+    var ls = String(items == null ? '' : items).split(/\r?\n/), i = ls.indexOf(String(raw));
+    if (i < 0) return String(items == null ? '' : items);
+    ls.splice(i, 1);
+    return ls.join('\n');
+  }
+  /* ── 出した照会の台帳（共通 DB の cm_inq_list の行） ── */
+  var INQ_ID_RE = /^[0-9A-Za-z_-]{1,40}$/, INQ_KEY_RE = /^[0-9a-z]{4,40}$/;
+  function inqRows(ans) {
+    if (!ans || typeof ans !== 'object' || ans.ok !== true || !Array.isArray(ans.rows)) return null;
+    var out = [];
+    ans.rows.forEach(function (r) {
+      if (!r || typeof r !== 'object' || (typeof r.id !== 'string' && typeof r.id !== 'number') || !INQ_ID_RE.test(String(r.id))) return;
+      if (!ymdOk(String(r.date || '')) || typeof r.key !== 'string' || !INQ_KEY_RE.test(r.key) || !inqKindLabel(r.kind)) return;
+      if ((r.state !== 'sent' && r.state !== 'answered') || !ymdOk(String(r.sent || '')) || !ymdOk(String(r.due || ''))) return;
+      var an = r.state === 'answered' ? String(r.ans || '') : '';
+      if (r.state === 'answered' && !ymdOk(an)) return;
+      out.push({ id: String(r.id), date: String(r.date), key: r.key, kind: r.kind, state: r.state, sent: String(r.sent), due: String(r.due), ans: an });
+    });
+    return out;
+  }
+  function inqOver_(r, today) { return r.state === 'sent' && r.due < today ? daysBetween(r.due, today) : 0; }
+  /* その方の行: 回答待ちを先・会議の日の新しい順。回答ありは会議の日が今日の90日前より新しい分だけ。各行に over（期限を過ぎた日数） */
+  function inqOf(rows, id, today) {
+    if (!Array.isArray(rows) || !ymdOk(String(today || ''))) return [];
+    var k = String(id == null ? '' : id), from = addDays(today, -90);
+    return rows.filter(function (r) { return r && r.id === k && (r.state === 'sent' || (r.state === 'answered' && r.date > from)); })
+      .map(function (r) { return { id: r.id, date: r.date, key: r.key, kind: r.kind, state: r.state, sent: r.sent, due: r.due, ans: r.ans, over: inqOver_(r, today) }; })
+      .sort(function (a, b) {
+        if (a.state !== b.state) return a.state === 'sent' ? -1 : 1;
+        return a.date !== b.date ? (a.date < b.date ? 1 : -1) : (a.due < b.due ? -1 : a.due > b.due ? 1 : 0);
+      });
+  }
+  /* 在籍の方（active!==false）の、回答待ちで期限が今日より前の通数（期限の当日は数えない）。list は過ぎた日数の多い順 */
+  function inqSummary(rows, residents, today) {
+    if (!Array.isArray(rows) || !ymdOk(String(today || ''))) return null;
+    var act = {};
+    (Array.isArray(residents) ? residents : []).forEach(function (r) { if (r && r.active !== false && r.masterId != null) act[String(r.masterId)] = true; });
+    var list = rows.filter(function (r) { return r && r.state === 'sent' && act[r.id] === true && r.due < today; })
+      .map(function (r) { return { id: r.id, date: r.date, key: r.key, kind: r.kind, sent: r.sent, due: r.due, over: inqOver_(r, today) }; })
+      .sort(function (a, b) { return b.over - a.over || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) || (a.date < b.date ? -1 : a.date > b.date ? 1 : 0); });
+    return { n: list.length, list: list };
+  }
+
   var api = { VERSION: VERSION, FIELDS: FIELDS, KINDS: KINDS, ATTENDEE_MAX: ATTENDEE_MAX, ATTENDEE_LEN: ATTENDEE_LEN, ATTENDEE_PRINT: ATTENDEE_PRINT, INPUT_MAX: INPUT_MAX,
     parse: parse, guess: guess, guessApply: guessApply, guessHead: guessHead, normDate: normDate, normTime: normTime, normCount: normCount, normKind: normKind, parseAttendees: parseAttendees,
     residentMatch: residentMatch, checkSave: checkSave, checkFinal: checkFinal, finalGaps: finalGaps, flowSteps: flowSteps, printAttRows: printAttRows, bulkRemoveTargets: bulkRemoveTargets, dueAlerts: dueAlerts, lastHeld: lastHeld, menuDueSummary: menuDueSummary, changeHist: changeHist, nextCandidates: nextCandidates, inviteText: inviteText, agendaDraft: agendaDraft, jaDate: jaDate,
@@ -1509,7 +1748,10 @@
     impTable: impTable, impDecode: impDecode, impGuessCols: impGuessCols, impDate: impDate, impRow: impRow, impPlan: impPlan, impKey: impKey,
     REFLECT_REASONS: REFLECT_REASONS, reflectReasonLabel: reflectReasonLabel, reflectRange: reflectRange, reflectKey: reflectKey, reflectRecKey: reflectRecKey, reflectRecMap: reflectRecMap,
     reflectItems: reflectItems, reflectUnitsReq: reflectUnitsReq, reflectUnitsOf: reflectUnitsOf, reflectSummary: reflectSummary,
-    CARRY_DECISIONS: CARRY_DECISIONS, carryDecisionLabel: carryDecisionLabel, carryRecMap: carryRecMap, carryItems: carryItems, carryAgendaLine: carryAgendaLine, reflectRate: reflectRate };
+    CARRY_DECISIONS: CARRY_DECISIONS, carryDecisionLabel: carryDecisionLabel, carryRecMap: carryRecMap, carryItems: carryItems, carryAgendaLine: carryAgendaLine, reflectRate: reflectRate,
+    INQ_KINDS: INQ_KINDS, INQ_MARK: INQ_MARK, inqKindLabel: inqKindLabel, inqKindGuess: inqKindGuess, inqKey: inqKey, inqPurpose: inqPurpose, inqDueDefault: inqDueDefault,
+    inquiryText: inquiryText, inqFileName: inqFileName, inquiryLayout: inquiryLayout, inqLine: inqLine, inqSplit: inqSplit, inqAppend: inqAppend, inqRemove: inqRemove,
+    inqRows: inqRows, inqOf: inqOf, inqSummary: inqSummary };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CareMeetingCalc = api;
 })(typeof window !== 'undefined' ? window : this);
