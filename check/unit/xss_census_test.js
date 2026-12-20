@@ -199,6 +199,8 @@ const CENSUS = {
   "weight-watch-calc.js": [],   // 体重の見張りの判定・渡す形・文の純関数（2026-12-18）: 代入なし（文字と数を返すだけ）
   "su-ww-badge.js": [],   // メニューの体重の見張りの札（2026-12-18）: 代入なし（su-tile-badge.js が textContent で出す）
   "su-hvmed-badge.js": [],   // メニューの受診の結果の薬の確定待ちの札（2026-12-14）: 代入なし（textContent だけ）
+  "su-ins-badge.js": [],   // メニューの証の期限の札（2026-12-20）: 代入なし（su-tile-badge.js が textContent で出す）
+  "res-ins-calc.js": [],   // 証の期限の日数・区分・負担割合証の確かめの一覧と1行の純関数（2026-12-20）: 画面に触らない
   "su-medwatch-badge.js": [],   // メニューの薬の見守りの「気になる」の札（2026-12-15）: 代入なし（textContent だけ）
   "su-tile-badge.js": [],   // メニューの4つの札の共通の作り（2026-12-16）: 代入なし（textContent だけ）
   "su-medwatch-band.js": [],    // メニューの見守りの帯（2026-12-15）: 代入なし（createElement と textContent だけ・姓・見る点・申し送りの候補の文も textContent）
@@ -486,6 +488,10 @@ const CENSUS = {
   "hv-trace.js": [   /* 受診連絡の服薬情報提供書の窓（2026-12-19）。氏名・居室・変えた薬・見る点・記録・月の表・下書きの欄の値は esc を通す */
     [E, "$('h-dlg-box').innerHTML = h"],
     [E, "$('h-dlg-box').innerHTML = editHtml()"]
+  ],
+  "rm-ins.js": [   /* 入居者マスタの証の期限の窓（2026-12-20）。氏名・居室・証の名前・日付・割合・写しの名前・知らせる1行は esc を通す */
+    [F, "if (b) b.innerHTML = ''"],
+    [E, "b.innerHTML = o"]
   ],
   "rm-medwatch.js": [   /* 入居者マスタの薬の見守りの窓（2026-12-15）。氏名・居室・変わった行・見る点・申し送りの候補の文は h（esc と同じ）を通す */
     [F, "if (b) b.innerHTML = ''"],

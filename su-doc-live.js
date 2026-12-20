@@ -5,6 +5,11 @@
  *   SUDocLive.staff(本文, Google へ送る関数) … fetch と同じ形（ok・status・text()）の答え（職員マスタ）
  *   SUDocLive.adm(本文, Google へ送る関数)   … GAS の応答と同じ形の物（入居申込・調整）
  *   SUDocLive.adm(本文, 関数, { liveOnly: true }) … 入居申込・調整は書類を新しい保存先だけで扱う（2026-12-07 本人指示）。新しい保存先を使えない時も Google へ送らず断る
+ *   SUDocLive.res(本文, null, { liveOnly: true }) / SUDocLive.open('res', 番号, 書類の id)
+ *     … 入居者の証の写し（種類 res・統合 0237・本人依頼 2026-12-20）。最初から新しい保存先だけ（スイッチ docs・写しの期間・Google への写し返しは無い）。
+ *       本文は { action: filesGet・uploadFile・removeFile・downloadFile, owner: 入居者の番号, fid, name, mime, dataB64, kind, title }。
+ *       doc_mode_get の答えに res が無い（口がまだ無い）時は { ok:false, notyet:true, error } を返す（画面は添付の欄だけ使えなくする）。
+ *       置ける形は PDF・JPEG・PNG だけ。番号の形（SUDocLive.ownerOk）に合わない方は断る。Google へは送らない
  *   SUDocLive.driveIds(種類) / SUDocLive.adopt(案件 id, 書類) / SUDocLive.leftOnDrive(目録, ids)
  *     … Google ドライブに残っている書類を管理者（2段階認証）が選んで新しい保存先へ移す（統合 0174）。移した書類はドライブの id のまま台帳に入る
  * ・スイッチ su-backend.json の supabase.docs が切・読めない・現場の端末・ログインしていない・書類の本文でない時は、Google へ送る関数をそのまま呼ぶ
@@ -36,7 +41,8 @@
   var MIMES = {
     stf: ['application/pdf', 'image/jpeg', 'image/png'],
     adm: ['application/pdf', 'image/jpeg', 'image/png', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-          'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']
+          'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+    res: ['application/pdf', 'image/jpeg', 'image/png']   // 入居者の証の写し（2026-12-20）
   };
   var OWNER_RE = /^[A-Za-z0-9_-]{1,64}$/;
   var TENANT_RE = /^[0-9a-f-]{36}$/;
@@ -104,7 +110,7 @@
   }
 
   /* ── 印（doc_mode_get）。1分は覚える。→ {stf, adm, tenant} / 'none'（0065 の前）/ 'denied'。届かない時は例外 ── */
-  var modeCache = null, modeAt = 0, liveSeen = { stf: false, adm: false };
+  var modeCache = null, modeAt = 0, liveSeen = { stf: false, adm: false, res: false };
   /* 新しい保存先への1回の通信に時計を付ける（返らない時に画面が「送信中」のまま止まらないように・画面の反証レビュー 指摘1）。時間切れは AbortError */
   function withTime(p, ms) {
     var tm = null;
@@ -122,7 +128,9 @@
       if (r && r.error && /PGRST202|42883/.test(c)) return 'none';
       if (r && r.error && c === '42501') return 'denied';
       if (!r || r.error || !r.data || r.data.ok !== true) throw new Error('mode');
-      modeCache = { stf: r.data.stf && r.data.stf.mode === 'live', adm: r.data.adm && r.data.adm.mode === 'live', tenant: String(r.data.tenant || '') };
+      modeCache = { stf: r.data.stf && r.data.stf.mode === 'live', adm: r.data.adm && r.data.adm.mode === 'live', tenant: String(r.data.tenant || ''),
+                    /* 入居者の証の写し（統合 0237）: 答えに res が無い＝口がまだ無い（resKnown が偽） */
+                    res: !!(r.data.res && r.data.res.mode === 'live'), resKnown: Object.prototype.hasOwnProperty.call(r.data, 'res') };
       modeAt = Date.now();
       return modeCache;
     });
@@ -133,6 +141,7 @@
    * スイッチが入なのにログインしていない・使えないアカウントの時は Google へ送り（Google は切り替えた後の出し入れを自分で断る）、その理由を覚えて断りの文に使う（指摘6）。
    * 確かめられない（届かない）時は、前に切り替えた後だと分かっていたなら Google の古い中身を返さずに失敗にする（指摘5）。分からなかったなら Google へ */
   function route(kind) {
+    if (kind === 'res') return routeRes();
     if (fieldDevice()) return Promise.resolve({ gas: true, why: '' });
     return refreshFlags().then(function () {
       /* unk: スイッチをまだ一度も読めていない（届かない・遅い）。新しい保存先だけの道では「取り直して」の文にする（反証レビュー 2026-12-07） */
@@ -155,6 +164,26 @@
       if (liveSeen[kind]) return { err: MSG.mode };
       return { gas: true, why: '', unk: true };
     });
+  }
+
+  /* 入居者の証の写し（res・2026-12-20）の道: スイッチを見ない（最初から新しい保存先だけ）。Google へ送らない（呼ぶ側が gas を断りにする）。
+   * 現場の端末・ログインしていない・使えないアカウントは断り、答えに res が無い（0237 の前）時は { notyet: true } */
+  function routeRes() {
+    if (fieldDevice()) return Promise.resolve({ gas: true, why: '' });
+    if (!hasLoginRecord()) { liveSeen.res = false; return Promise.resolve({ gas: true, why: 'login' }); }
+    return loadAuth().then(function (A) {
+      if (!A) throw new Error('auth');
+      return Promise.resolve(A.check()).then(function (st) {
+        if (!st || st.status !== A.STATUS.OK) { liveSeen.res = false; return { gas: true, why: st && st.status === 'signed_out' ? 'login' : 'denied' }; }
+        return modeOf(A).then(function (m) {
+          if (m === 'denied') { liveSeen.res = false; return { gas: true, why: 'denied' }; }
+          if (m === 'none' || !(m && typeof m === 'object' && m.resKnown === true)) { liveSeen.res = false; return { notyet: true }; }
+          var on = m.res === true && TENANT_RE.test(m.tenant);
+          liveSeen.res = on;
+          return on ? { A: A } : { gas: true, why: '' };
+        });
+      });
+    }).catch(function (e) { note('印', e); return { err: MSG.mode }; });
   }
 
   /* ── 新しい保存先の口 ── */
@@ -190,7 +219,9 @@
     only: '書類は新しい保存先だけで扱います。今は新しい保存先を使えないため、書類を扱えません。管理者へ連絡してください。',
     adminOnly: 'Google ドライブに残っている書類を移せるのは、2段階認証を済ませた管理者だけです。',
     notyet: 'この機能はまだ使えません（新しい保存先の準備が済んでいません）。管理者へ連絡してください。',
-    unk: '書類の保存先を確かめられませんでした。通信の状態を確かめ、⟳ で取り直してください。'
+    unk: '書類の保存先を確かめられませんでした。通信の状態を確かめ、⟳ で取り直してください。',
+    resNotYet: '証の写しは、準備ができてから付けられます。',
+    resOwner: 'この方は写しを付けられません（番号の形）。'
   };
   function why(code) { return MSG[String(code || '')] || MSG.put; }
 
@@ -486,10 +517,36 @@
     }).catch(function (e) { note('移す', e); return { ok: false, error: thrownMsg(e) === MSG.list ? MSG.put : thrownMsg(e) }; });
   }
 
+  /* ── 入居者の証の写し（res・2026-12-20）: filesGet・uploadFile・removeFile・downloadFile。Google へは送らない（2つ目の引数は使わない）── */
+  function res(p, unused, opts) {
+    var a = p && typeof p.action === 'string' ? p.action : '';
+    if (a !== 'filesGet' && a !== 'uploadFile' && a !== 'removeFile' && a !== 'downloadFile') return Promise.resolve({ ok: false, error: MSG.badrow });
+    var owner = String(p.owner == null ? '' : p.owner).trim();
+    if (!OWNER_RE.test(owner)) return Promise.resolve({ ok: false, badowner: true, error: MSG.resOwner });
+    var fid = String(p.fid == null ? '' : p.fid).trim();
+    try {
+      return route('res').then(function (rt) {
+        if (rt.err) { if (a === 'uploadFile' || a === 'removeFile') health('res', { network: true }); return { ok: false, error: rt.err }; }
+        if (rt.notyet) return { ok: false, notyet: true, error: MSG.resNotYet };
+        if (!rt.A) return refuseOf(rt);
+        var A = rt.A;
+        if (a === 'filesGet') {
+          return list(A, 'res', owner).then(function (files) { return { ok: true, files: files[owner] || [] }; },
+            function (e) { note('一覧', e); return { ok: false, error: e && e.refused ? e.refused : MSG.list }; });
+        }
+        if (a === 'uploadFile') return put(A, 'res', owner, p);
+        if (a === 'removeFile') return del(A, 'res', owner, fid);
+        return read(A, 'res', owner, fid);
+      }).catch(function (e) { note('証の写し', e); return { ok: false, error: a === 'filesGet' ? MSG.list : a === 'downloadFile' ? MSG.read : MSG.put }; });
+    } catch (e) { note('証の写し', e); return Promise.resolve({ ok: false, error: MSG.only }); }
+  }
+  function ownerOk(o) { return OWNER_RE.test(String(o == null ? '' : o)); }
+
   /* ── 職員マスタの「開く」: 切り替えた後だけ使う（liveNow が true の時）。→ {ok, blob} / {ok:false, error} ── */
   function open(kind, owner, fid) {
     return route(kind).then(function (rt) {
       if (rt.err) return { ok: false, error: rt.err };
+      if (rt.notyet) return { ok: false, notyet: true, error: MSG.resNotYet };   // 証の写し（res）の口がまだ無い
       if (!rt.A) return { ok: false, error: rt.why ? MSG[rt.why] : MSG.doc_not_live };
       return read(rt.A, kind, String(owner || ''), String(fid || ''));
     }).catch(function (e) { note('開く', e); return { ok: false, error: MSG.read }; });
@@ -498,9 +555,9 @@
   function liveNow(kind) { return !!liveSeen[kind]; }
 
   root.SUDocLive = {
-    staff: staff, adm: adm, open: open, liveNow: liveNow, refreshFlags: refreshFlags,
+    staff: staff, adm: adm, res: res, ownerOk: ownerOk, RES_MIMES: MIMES.res.slice(), open: open, liveNow: liveNow, refreshFlags: refreshFlags,
     driveIds: driveIds, adopt: adopt, leftOnDrive: leftOnDrive,
     _times: function (ms) { CALL_MS = ms; MODE_CALL_MS = ms; },   // 試験だけが使う（時計を短くする）
-    _reset: function () { forget(); ownFlags = null; flagsAt = 0; flagsP = null; keyOf = {}; liveSeen = { stf: false, adm: false }; }
+    _reset: function () { forget(); ownFlags = null; flagsAt = 0; flagsP = null; keyOf = {}; liveSeen = { stf: false, adm: false, res: false }; }
   };
 })(typeof window !== 'undefined' ? window : this);

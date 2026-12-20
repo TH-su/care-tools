@@ -49,6 +49,14 @@ paths:
   - "check/unit/res_full_test.js"
   - "check/unit/res_read_test.js"
   - "check/routine/monthly-yakujo-fix.md"
+  - "res-ins-calc.js"
+  - "rm-ins.js"
+  - "su-ins-badge.js"
+  - "check/unit/res_ins_calc_test.js"
+  - "check/unit/rm_ins_test.js"
+  - "check/unit/su_ins_badge_test.js"
+  - "su-doc-live.js"
+  - "check/unit/su_doc_live_test.js"
 ---
 # 入居者マスタ の決まり（CLAUDE.md §3 から移した・文は一字一句そのまま）
 
@@ -91,3 +99,16 @@ paths:
 
 - 入居者マスタの画面のスクリプト（2026-11-13 に HTML から移した1本のファイル）は、13の部品（`resident-master-core.js` 共通・名簿・一覧／`resident-master-sheets.js` 一覧の帳票／`resident-master-meds.js` 薬効辞書・用法の読み取り／`resident-master-medcand.js` 薬の変更候補／`resident-master-yakujo.js` 薬情の取り込み／`resident-master-yjphoto.js` 薬情・お薬シールの写真の帯／`resident-master-detail.js` 詳細の画面／`resident-master-yjreview.js` 薬情の反映記録と見直し／`resident-master-view.js` 詳細の描き方／`resident-master-edit.js` 編集・保存／`resident-master-revenue.js` 収支の見通し／`resident-master-a4.js` A4 様式とデイ利用日／`resident-master-boot.js` 端末の守り・接続設定・一括編集・起動）に、分ける前の1本と同じ並び・同じ中身で置き、部品を同時に読み始める指示（su-preload）に載せる。部品は同じ大域の名前を使い合う普通のスクリプトなので、並べる順を変えない・読み込み中（出来事の受け口の外）に後ろの部品の関数や変数を使う文を書かない。部品の中を直したら13とも同じ `?v=` にそろえ、CSP の指紋と先読みの指示を作り直す（CLAUDE.md §1・§5 の道具）。画面の文字を読む試験は `check/master-page.cjs` の readMaster（HTML）か masterJs（部品をつないだ1本）で読み、部品のファイルを1つだけ読んで確かめない。分け方の見張りは `check/unit/master_parts_test.js`。薬の変更候補の判定の区間（MC-JUDGE）は今までどおり HTML の中に残す。
 - 入居者マスタの開いた直後に要らない窓の部品（本人指示 2026-12-13・どの窓を後から読むかは仮置き）: 「🏥 受診の結果の薬」（`hv-med-calc.js` → `hv-med-alert.js` → `rm-hvmed.js`）と「👪 家族構成図からの直しの候補」（家族構成図の照らす決まりの部品 → `rm-genofam.js`）の部品は画面の札にも先読みの指示にも載せず、`rm-lazy.js`（画面の部品の最後 `resident-master-boot.js` の後に読む）の表（FILES）にだけ名前と版を書き、その窓のボタンを押した時に読む。入口（ボタン・反映待ちの件数・window.RmHvMed／window.RmGenoFam の gate・purge・isOpen・close・反映に添えるメール）は `rm-lazy.js` が最初から持ち、窓の部品は包みの中に閉じて `RmLazy.mount` で open・close・purge だけを渡す（大域の名前を足さない）。最初から読む部品は計算の窓口（HvMedCalc・HvMedAlert・GenoFamCalc）を直接使わない。押した時に「…を読み込んでいます…」と出し、読めなかった時は職員に分かる文で知らせ、もう一度押せば読めなかった部品だけを読み直す（20秒待っても読めない時は知らせるだけで、差し込んだ部品は外さずに読み続ける・同じ部品を2回動かさない）。知らせの印の部品（`hv-med-alert.js`）は読めなくても窓を開く（前と同じ・印を出さないだけ）。読んでいる間に端末の用途が変わった・別の窓を開いた・後から別の窓のボタンを押した時は開かない（もう一度押せば開く）・現場の端末では読まない。版は受診連絡の画面など同じ部品を読むほかの画面とそろえ、部品の中を直したら FILES の `?v=` も上げる。画面の見た目は `resident-master.css`（前の <style> を一字一句そのまま移した物・試験は `check/master-page.cjs` の withStyle で HTML に戻して読む）、ログインの部品（supabase-js・su-auth.js）は役割の確かめが差し込む物と同じ版で、接続先の部品より前に読む（開いた時の確かめを待たせないため）。試験は `check/unit/rm_lazy_test.js`・通しは `check/rm_lazy_e2e.mjs`。
+
+## 証の期限（本人依頼 2026-12-20・文と位置・区切りの日数・1行の文・6月から次の期にすることは仮置き）
+
+- 入居者マスタの「🪪 証の期限」（`rm-ins.js`・後から読む窓・入口と件数は `rm-lazy.js` の ins・決まりは `res-ins-calc.js`）は、在籍の方ごとに介護保険の被保険者証（確かめた日・対象外）・負担割合証（期＝8/1〜翌7/31・割合・確かめた日・対象外）・医療保険証／資格確認書（種類・期限・確かめた日・対象外）を持つ。保存先は共通 DB（統合 0236 の res_ins_cards・res_ins_list・res_ins_put・res_ins_count）だけで、GAS・入居者マスタの列には足さない。保存は証ごとで、断られた時は「保存しました」と出さず欄の値を残し、ほかの人が先に直した（conflict・row が null の時も）時はその証だけ読み直す。直すものが無い保存（written:false）は失敗にせず「前と同じ内容なので、変わっていません。」と出す。負担割合証を対象外で送る時は割合を null にする。答えの ver は見ない（無くても動く）。
+- 認定の期限は新しく持たず、入居者マスタの認定期間（careCertEnd）を読むだけ。負担割合の請求の正本は入居者マスタの負担割合（copayRate）で、この機能は自動では書き換えない（今の期の割合と違う方には ⚠ を出すだけ）。
+- 日数は満了日−今日（当日は期限内）で、期限切れ（0より前）・30日以内（0〜30）・60日以内（31〜60）に分ける。数えるのは、認定期間が日付の形の時・負担割合証の期限のいちばん先の行（今日の年−3 年の7月31日より後の行だけを見る・それより前の行しか無い方は未登録）が対象外でない時・医療の行が対象外でなく期限がある時（共通 DB の res_ins_count と同じ・試験で留める）。今日は共通 DB の答えの日（東京）を使う。
+- 負担割合証の確かめの一覧は今日＋61日の期（6/1 から次の期）を見て、在籍の全員の前の割合（前の期の行が無ければ入居者マスタの負担割合）・今回の割合・確かめた日を出し、6月・7月は窓を開いた時に先に出す。割合が変わった方を請求の担当へ知らせる1行（`ResInsCalc.noticeLine`）は画面の中で組むだけで、［写す］はクリップボードへ写すだけ（外へ送る決まりは CLAUDE.md の証の期限の行）。
+- 氏名は画面の中（DOM）だけ。共通 DB の表・口・札・端末（localStorage・sessionStorage）・URL・console には入居者の番号と数だけで、氏名を出さない。端末には何も残さない（窓の切り替えの状態も残さない）。
+- 事務所PCで事務所・管理者としてログインしている時だけ出す。現場の端末では読まない・出さない。端末の用途が変わった時は purge で窓の中身ごと捨てる。口が無い（0236 の前）時はボタンを出さない（今と同じ見た目）。画面だけで印刷しない。
+- 証の写しは添付の口の種類 res（`su-doc-live.js`・統合 0237）で付ける。最初から新しい保存先だけで、Google ドライブへは写し返さない。形は PDF・JPEG・PNG だけ・ファイル名は「証の種類_日付」に置き換えて送る（元のファイル名を共通 DB へ送らない）。口がまだ無い時は「証の写しは、準備ができてから付けられます。」と出して写しの欄だけ使えなくし、期限の記録は使える。
+- 保存していない入力がある時は、閉じる・別の方を開く・一覧へ戻る・戻る・頁を離れる前に確かめる。「戻る」は窓の部品が自分で受ける（画面の戻るの受け口 navTopModal には足していない・仮置き）。
+- メニューの「入居者マスタ」のタイルに「証 切れn・30日n・60日n」（`su-ins-badge.js`・su-tile-badge.js の作り・.insdue・.due を付けない・0の区分は省く・全部0・読めない・口が無い時は出さない）を出す。聞くのは事務所の端末で事務所・管理者としてログインしている時だけ。
+- 試験は `check/unit/res_ins_calc_test.js`（純関数）・`check/unit/rm_ins_test.js`（窓）・`check/unit/su_ins_badge_test.js`（札）・`check/unit/su_doc_live_test.js` の X（写しの道）と care-backend の 0236・0237 の試験。

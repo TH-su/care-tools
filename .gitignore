@@ -325,6 +325,9 @@
 !/rm-medwatch.js
 !/rm-genofam.js
 !/rm-lazy.js
+!/res-ins-calc.js
+!/rm-ins.js
+!/su-ins-badge.js
 !/geno-fam-calc.js
 !/geno-fam.js
 # 事故報告書の画面と純関数（2026-11-28 本人指示）。コードのみ公開。報告書は共通ログインのデータベース（事務所・管理者だけ）にあり、端末には残さない

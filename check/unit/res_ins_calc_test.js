@@ -1,0 +1,158 @@
+/* 入居者マスタの「証の期限」の決まり（res-ins-calc.js・本人依頼 2026-12-20）の試験
+   実行: node check/unit/res_ins_calc_test.js
+   守ること: 日付は YYYY-MM-DD だけを読む（存在しない日は読まない）・日数は満了日−今日（当日は期限内）・区分の境目は -1／0／30／31／60／61 日。
+     負担割合証の期は 8/1〜翌7/31・確かめの一覧は 6/1 から次の期。数え方は共通 DB の res_ins_count と同じ。
+     氏名を受け取るのは noticeLine だけで、ほかの関数の答えに氏名は入らない。
+   ★データはすべて架空（架空の番号・架空の氏名）。出力に console を使わない。 */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const ROOT = path.join(__dirname, '..', '..');
+const SRC = fs.readFileSync(path.join(ROOT, 'res-ins-calc.js'), 'utf8');
+let pass = 0, fail = 0;
+const say = (m) => process.stdout.write(m + '\n');
+function t(name, ok, info) { if (ok) { pass++; say('  ✓ ' + name); } else { fail++; say('  ✗ ' + name + (info !== undefined ? '\n      ' + JSON.stringify(info).slice(0, 500) : '')); } }
+
+const C = require(path.join(ROOT, 'res-ins-calc.js'));
+const row = (id, rid, kind, o) => Object.assign({ id, rid, kind, validTo: null, checkedOn: null, rate: null, sub: null, na: false, rev: 1 }, o || {});
+
+say('■ 日付と日数');
+t('YYYY-MM-DD だけを読む', !!C.ymd('2026-12-20') && C.ymd('2026/12/20') === null && C.ymd('2026-1-2') === null && C.ymd('') === null && C.ymd(null) === null && C.ymd(20261220) === null);
+t('存在しない日は読まない（2月30日・4月31日・13月）', C.ymd('2026-02-30') === null && C.ymd('2026-04-31') === null && C.ymd('2026-13-01') === null && C.ymd('2026-00-10') === null);
+t('うるう年: 2028-02-29 は読み、2027-02-29 は読まない', !!C.ymd('2028-02-29') && C.ymd('2027-02-29') === null && C.ymd('2100-02-29') === null && !!C.ymd('2000-02-29'));
+t('うるう年をまたぐ日数（2028-02-28 → 2028-03-01 は2日）', C.days('2028-03-01', '2028-02-28') === 2 && C.days('2027-03-01', '2027-02-28') === 1);
+t('満了日の当日は 0 日（期限内）', C.days('2026-12-20', '2026-12-20') === 0);
+t('どちらかが読めなければ null', C.days('2026-02-30', '2026-12-20') === null && C.days('2026-12-20', 'x') === null);
+t('入居者マスタの certExpiryClass と同じ数え方（UTC の日の差）', C.days('2027-01-01', '2026-12-31') === 1 && C.days('2026-03-29', '2026-03-28') === 1);
+{
+  const B = (n) => C.bucket(C.days(C.addDays('2026-12-20', n), '2026-12-20'));
+  t('境目: -1日＝切れ・0日＝30日・30日＝30日・31日＝60日・60日＝60日・61日＝それより先',
+    B(-1) === 'over' && B(0) === 'd30' && B(30) === 'd30' && B(31) === 'd60' && B(60) === 'd60' && B(61) === 'later', [-1, 0, 30, 31, 60, 61].map(B));
+  t('日数が無い時は none', C.bucket(null) === 'none' && C.bucket(NaN) === 'none');
+}
+t('あと何日の文', C.daysText(-3) === '3日超過' && C.daysText(0) === '今日まで' && C.daysText(5) === 'あと5日' && C.daysText(null) === '');
+
+say('■ 負担割合証の期');
+t('7/31 は今年の 7/31 の期・8/1 は翌年の 7/31 の期', C.termEnd('2026-07-31') === '2026-07-31' && C.termEnd('2026-08-01') === '2027-07-31');
+t('1月は今年の 7/31 の期', C.termEnd('2027-01-15') === '2027-07-31');
+t('確かめの一覧の期: 5/31 は今の期・6/1 から次の期', C.listTermEnd('2027-05-31') === '2027-07-31' && C.listTermEnd('2027-06-01') === '2028-07-31' && C.listTermEnd('2027-07-31') === '2028-07-31' && C.listTermEnd('2027-08-01') === '2028-07-31');
+t('期の始まり・前の期', C.termStart('2027-07-31') === '2026-08-01' && C.prevTermEnd('2027-07-31') === '2026-07-31');
+t('うるう年の 6/1 の前後でも 61 日で数える（2028-05-31 は今の期・2028-06-01 は次の期）', C.listTermEnd('2028-05-31') === '2028-07-31' && C.listTermEnd('2028-06-01') === '2029-07-31');
+
+say('■ 1人ごとの証と数（共通 DB の res_ins_count と同じ）');
+const TODAY = '2026-12-20';
+{
+  const people = [
+    { rid: 'R001', certEnd: '2026-12-19', copay: '1' },            // 認定 切れ（-1）
+    { rid: 'R002', certEnd: '2026-12-20', copay: '2' },            // 認定 30日（0）
+    { rid: 'R003', certEnd: '2027-01-19', copay: '1' },            // 30日（30）
+    { rid: 'R004', certEnd: '2027-01-20', copay: '' },             // 60日（31）
+    { rid: 'R005', certEnd: '2027-02-18', copay: '1' },            // 60日（60）
+    { rid: 'R006', certEnd: '2027-02-19T00:00:00', copay: '1' },   // 頭10字・61日＝数えない
+    { rid: 'R007', certEnd: '令和8年', copay: '1' },               // 日付でない
+    { rid: 'R008', certEnd: '', copay: '3' }
+  ];
+  const rows = [
+    row(1, 'R001', 'futan', { validTo: '2027-07-31', rate: 1, checkedOn: '2026-08-02' }),
+    row(2, 'R001', 'futan', { validTo: '2026-07-31', rate: 1, checkedOn: '2025-08-02' }),
+    row(3, 'R002', 'futan', { validTo: '2026-07-31', rate: 2 }),                      // いちばん先が切れ（-142日）
+    row(4, 'R003', 'futan', { validTo: '2027-07-31', na: true }),                     // いちばん先が対象外
+    row(5, 'R003', 'futan', { validTo: '2026-07-31', rate: 1 }),                      // 古い行は数えない
+    row(6, 'R004', 'iryo', { validTo: '2027-01-10', sub: 'shikaku' }),                // 30日（21）
+    row(7, 'R005', 'iryo', { validTo: '2026-12-01', na: true }),                      // 対象外＝数えない
+    row(8, 'R006', 'iryo', { validTo: null, sub: 'myna' }),                           // 期限なし＝数えない
+    row(9, 'R008', 'kaigo', { checkedOn: '2026-12-01', na: true }),                   // kaigo の na は認定を外さない
+    row(10, 'R009', 'futan', { validTo: '2026-07-31', rate: 1 })                       // 在籍でない方の行は数えない
+  ];
+  const c = C.counts(people, rows, TODAY);
+  t('数: 切れ2（認定1・負担1）・30日3（認定2・医療1）・60日2', c.over === 2 && c.d30 === 3 && c.d60 === 2, c);
+  const it = C.items(people, rows, TODAY);
+  t('負担割合証はいちばん先の行で数える（対象外なら古い行があっても数えない）', it[2].futan.na === true && it[2].futan.end === '' && it[1].futan.bucket === 'over');
+  t('負担割合証の行が無い方は未登録', it[3].futan.none === true && it[3].futan.bucket === 'none');
+  t('認定の期限は頭10字の日付だけ', it[5].cert.end === '2027-02-19' && it[5].cert.bucket === 'later' && it[6].cert.end === '' && it[6].cert.bucket === 'none');
+  t('行なし・空の答えでも止まらない', JSON.stringify(C.counts([], [], TODAY)) === '{"over":0,"d30":0,"d60":0}' && JSON.stringify(C.counts(null, null, TODAY)) === '{"over":0,"d30":0,"d60":0}');
+  /* 負担割合証の行の下限（統合 0236 と同じ・今日の年−3 年の7月31日より後だけ数える）の境目 */
+  const ppl = [{ rid: 'R111', certEnd: '', copay: '1' }, { rid: 'R112', certEnd: '', copay: '1' }];
+  const old = [row(1, 'R111', 'futan', { validTo: '2023-07-31', rate: 1 }), row(2, 'R112', 'futan', { validTo: '2024-07-31', rate: 1 })];
+  const it2 = C.items(ppl, old, TODAY);
+  t('下限: ' + C.futanFloor(TODAY) + ' ちょうどの行は数えず未登録・その次の期（2024-07-31）は期限切れに数える',
+    C.futanFloor(TODAY) === '2023-07-31' && it2[0].futan.none === true && it2[0].futan.bucket === 'none' && it2[1].futan.bucket === 'over' &&
+    JSON.stringify(C.counts(ppl, old, TODAY)) === '{"over":1,"d30":0,"d60":0}', it2.map((x) => x.futan));
+  t('答えに ver:1 が付いても・rows の欠けた値が null でも読める', C.normRows([row(3, 'R111', 'iryo', { validTo: null, checkedOn: null, rate: null, sub: null, ver: 1 })]).length === 1 && C.normPeople([{ rid: 'R111', certEnd: '', copay: '' }])[0].copay === '');
+  const bad = C.normRows([row(20, 'R001', 'futan', { validTo: '2027-06-30', rate: 1 }), row(21, 'R001', 'other'), { id: 'x', rid: 'R001', kind: 'iryo', rev: 1 },
+    row(22, 'R001', 'iryo', { validTo: '2027-02-30' }), row(23, 'R001', 'iryo', { validTo: '2027-03-01', sub: '<b>' })]);
+  t('形の違う行は捨てる（負担割合証で 7/31 でない・知らない種類・番号が数でない・存在しない日）・知らない sub は空', bad.length === 1 && bad[0].id === 23 && bad[0].sub === '', bad);
+  const L = C.lines(it);
+  const order = L.map((x) => x.bucket);
+  const rank = { over: 0, d30: 1, d60: 2, later: 3, none: 4, na: 5 };
+  t('期限の近い順: 切れ→30日→60日→それより先→未登録→対象外', order.every((b, i) => i === 0 || rank[order[i - 1]] <= rank[b]) && order[0] === 'over' && order[order.length - 1] === 'na', order);
+  t('同じ区分は日数の短い順（切れは超過の長い方が先）', L[0].rid === 'R002' && L[0].kind === 'futan' && L[1].rid === 'R001' && L[1].kind === 'cert', L.slice(0, 2));
+}
+
+say('■ 入居者マスタとの食い違い（今の期の割合と負担割合）');
+{
+  const people = [{ rid: 'R101', certEnd: '', copay: '1' }, { rid: 'R102', certEnd: '', copay: '2' }, { rid: 'R103', certEnd: '', copay: '' }];
+  const rows = [row(1, 'R101', 'futan', { validTo: '2027-07-31', rate: 2, checkedOn: '2026-07-20' }),
+    row(2, 'R102', 'futan', { validTo: '2027-07-31', rate: 2 }), row(3, 'R103', 'futan', { validTo: '2027-07-31', rate: 1 })];
+  const it = C.items(people, rows, '2026-08-01');
+  t('8/1 を過ぎて今の期の割合（2割）がマスタ（1割）と違う方だけ mismatch', it[0].futan.mismatch === true && it[1].futan.mismatch === false && it[2].futan.mismatch === false);
+  const it2 = C.items(people, rows, '2026-07-31');
+  t('7/31 はまだ前の期なので、次の期の行では食い違いにしない', it2[0].futan.mismatch === false);
+}
+
+say('■ 7月の確かめの一覧と請求の担当へ知らせる1行');
+{
+  const people = [{ rid: 'R201', certEnd: '', copay: '1' }, { rid: 'R202', certEnd: '', copay: '2' }, { rid: 'R203', certEnd: '', copay: '1' }, { rid: 'R204', certEnd: '', copay: '' }];
+  const rows = [
+    row(1, 'R201', 'futan', { validTo: '2028-07-31', rate: 2, checkedOn: '2027-07-05' }),   // 前の期（2027-07-31）の行が無い → マスタの1割と比べる
+    row(2, 'R202', 'futan', { validTo: '2027-07-31', rate: 2 }),
+    row(3, 'R202', 'futan', { validTo: '2028-07-31', rate: 1, checkedOn: '2027-07-06' }),
+    row(4, 'R203', 'futan', { validTo: '2028-07-31', rate: 1, checkedOn: '2027-07-07' }),
+    row(5, 'R204', 'futan', { validTo: '2028-07-31', na: true, checkedOn: '2027-07-07' })
+  ];
+  const today = '2027-07-10';
+  const L = C.julyList(people, rows, today);
+  t('一覧は在籍の全員分', L.length === 4 && L.map((x) => x.rid).join() === 'R201,R202,R203,R204');
+  t('前の期の行が無ければマスタの割合・あれば行の割合', L[0].prev === 1 && L[0].prevFrom === 'master' && L[1].prev === 2 && L[1].prevFrom === 'row');
+  t('変わった方: 1割→2割・2割→1割（同じ割合・対象外は変わっていない）', L[0].changed && L[1].changed && !L[2].changed && !L[3].changed);
+  t('確かめ済み: 確かめた日と割合（か対象外）がある', L.every((x) => x.done));
+  const names = { R201: '架空 一郎', R202: '見本 花子', R203: '試験 二郎' };
+  const line = C.noticeLine(L, (rid) => names[rid], C.termStart(C.listTermEnd(today)));
+  t('1行（変わった方あり）', line === '負担割合証の切り替え（令和9年8月1日から）：割合が変わった方 2名（架空 一郎 様 1割→2割、見本 花子 様 2割→1割）。8月分の請求の前に、入居者マスタの負担割合を直してください。', line);
+  const L2 = C.julyList(people, rows.filter((r) => r.id !== 1 && r.id !== 3), today);
+  const line2 = C.noticeLine(L2, (rid) => names[rid], '2026-08-01');
+  t('1行（変わった方なし・確かめていない方が残る）', line2 === '負担割合証の切り替え（令和8年8月1日から）：割合が変わった方はいません（確かめ済み 2名／全 4名）。まだ確かめていない方が 2名 います。', line2);
+  const L3 = C.julyList(people.slice(2), rows, today);
+  const line3 = C.noticeLine(L3, () => '', '2027-08-01');
+  t('1行（変わった方なし・全員確かめ済み）', line3 === '負担割合証の切り替え（令和9年8月1日から）：割合が変わった方はいません（確かめ済み 2名／全 2名）。', line3);
+  t('氏名を引けない方は「（氏名を読めない方）」', /（氏名を読めない方） 様 1割→2割/.test(C.noticeLine(L, () => { throw new Error('x'); }, '2027-08-01')));
+  const L4 = C.julyList(people, rows, '2027-05-31');
+  t('5/31 は今の期（2027-07-31）を見る（前の期 2026-07-31 の行が無いのでマスタの割合と比べる）', L4[1].row && L4[1].row.validTo === '2027-07-31' && L4[1].prev === 2 && L4[1].prevFrom === 'master' && L4[1].now === 2 && !L4[1].changed, L4[1]);
+  const sm = C.julySummary(L2);
+  t('確かめ済みの数と全員の数', sm.done === 2 && sm.all === 4 && sm.changed === 0);
+  t('令和元年と令和の前', C.wareki('2019-08-01') === '令和元年8月1日' && C.wareki('2019-04-30') === '2019年4月30日');
+}
+
+say('■ メニューの札の文');
+t('「証 切れ2・30日1・60日3」', C.badgeText({ ok: true, over: 2, d30: 1, d60: 3 }) === '証 切れ2・30日1・60日3');
+t('答えに ver:1 が付いても同じ', C.badgeText({ ok: true, ver: 1, over: 2, d30: 0, d60: 1 }) === '証 切れ2・60日1');
+t('0 の区分は省く', C.badgeText({ ok: true, over: 0, d30: 1, d60: 0 }) === '証 30日1');
+t('全部 0 は出さない', C.badgeText({ ok: true, over: 0, d30: 0, d60: 0 }) === '');
+t('形の崩れた答えは出さない', [null, {}, { ok: false, error: 'denied' }, { ok: true, over: '1', d30: 0, d60: 0 }, { ok: true, over: -1, d30: 0, d60: 0 }, { ok: true, over: 1.5, d30: 0, d60: 0 }, { ok: true, over: 1 }]
+  .every((d) => C.badgeText(d) === ''));
+
+say('■ 氏名を入れない');
+{
+  const people = [{ rid: 'R301', certEnd: '2026-12-25', copay: '1', name: '架空 一郎', kana: 'かくう' }];
+  const rows = [row(1, 'R301', 'futan', { validTo: '2027-07-31', rate: 2, name: '架空 一郎' }), row(2, 'R301', 'iryo', { validTo: '2027-01-01', note: '架空 一郎' })];
+  const outs = [C.items(people, rows, TODAY), C.lines(C.items(people, rows, TODAY)), C.counts(people, rows, TODAY), C.julyList(people, rows, '2027-07-01'), C.normPeople(people), C.normRows(rows)];
+  t('items・lines・counts・julyList・形の確かめの答えに氏名が出ない', outs.every((o) => !/架空|かくう/.test(JSON.stringify(o))));
+  const code = SRC.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  t('時計を読まない（new Date() を引数なしで使わない・Date.now を使わない）・console・端末を使わない', !/new Date\(\)/.test(code) && !/Date\.now/.test(code) && !/console\.|localStorage|sessionStorage/.test(code) && !/new Date\('/.test(code));
+  const ctx = { window: {} }; ctx.window = ctx; vm.createContext(ctx); vm.runInContext(SRC, ctx);
+  t('画面では window.ResInsCalc で読める', !!ctx.ResInsCalc && typeof ctx.ResInsCalc.counts === 'function');
+}
+
+say('\n合格 ' + pass + ' / 不合格 ' + fail);
+process.exit(fail ? 1 : 0);

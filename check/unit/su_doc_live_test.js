@@ -5,6 +5,7 @@
      L 一覧: 職員マスタは Google の一覧の各職員の書類の欄を台帳の中身に置き換える（台帳を読めない時は Google の一覧のまま）・入居申込・調整は台帳から目録を作る
      O 開く・消す: 置き場から読む（入居申込・調整は今の downloadFile と同じ形）・doc_del
      R Google が「切り替えた後」と断ったら、印を読み直して1回だけ道を選び直す
+     X 入居者の証の写し（res・2026-12-20）: スイッチを見ず新しい保存先だけ・Google へ送らない・答えに res が無い時は notyet・PDF/JPEG/PNG だけ・番号の形・stf/adm は変わらない
      F 部品の決まり: 端末に書かない・console を使わない・置き場の名前を画面へ返さない
    実行: node check/unit/su_doc_live_test.js */
 'use strict';
@@ -28,7 +29,9 @@ function world(o = {}) {
         st.modeCalls++;
         if (o.modeMissing) return { error: { code: 'PGRST202' } };
         const m = typeof o.modeSeq === 'function' ? o.modeSeq(st.modeCalls) : { stf: o.stf, adm: o.adm };
-        return { data: { ok: true, tenant: TEN, stf: { mode: m.stf }, adm: { mode: m.adm } } };
+        const data = { ok: true, tenant: TEN, stf: { mode: m.stf }, adm: { mode: m.adm } };
+        if (o.res !== undefined) data.res = { mode: o.res };   // 入居者の証の写し（統合 0237）の印。無い時は答えに res を入れない（0237 の前）
+        return { data };
       }
       if (fn === 'doc_put') {
         st.put = a;
@@ -216,6 +219,56 @@ const rd = async (res) => JSON.parse(await res.text());
     const d9 = await rd(await w9.D.staff(up(), w9.gasSend({})));
     t('T 置き場の中身が見出しと違う（mismatch）→ 選び直しを促す文', d9.ok === false && /選び直して/.test(d9.error), d9);
   }
+  console.log('X 入居者の証の写し（res）');
+  const resUp = (extra) => Object.assign({ action: 'uploadFile', owner: 'R0001', name: '介護保険の被保険者証_2026-12-20.pdf', mime: 'application/pdf', kind: 'kaigo', title: '介護保険の被保険者証', dataB64: b64('PDF-RES') }, extra || {});
+  {
+    const w = world({ res: 'live', flag: false });
+    const d = await w.D.res(resUp(), null, { liveOnly: true });
+    const u = w.st.uploads[0] || {};
+    t('X スイッチ docs が切でも、res は新しい保存先へ置く（置き場の名前は「事業者 id/res/番号/書類の id/指紋」）', d.ok === true && u.key && u.key.indexOf(TEN + '/res/R0001/') === 0 && w.st.put.p_kind === 'res' && w.st.put.p_owner === 'R0001' && !('key' in d.file), { d, u });
+    const l = await w.D.res({ action: 'filesGet', owner: 'R0001' }, null, { liveOnly: true });
+    t('X 一覧はその方の分だけ（置き場の名前は返さない）', l.ok === true && l.files.length === 1 && l.files[0].fid === d.file.fid && !('key' in l.files[0]), l);
+    const o = await w.D.open('res', 'R0001', d.file.fid);
+    t('X 開く: 置き場から読む', o.ok === true && !!o.blob && w.st.downloads.length === 1, o);
+    const dl = await w.D.res({ action: 'downloadFile', owner: 'R0001', fid: d.file.fid }, null, { liveOnly: true });
+    t('X downloadFile でも同じ物を読む', dl.ok === true && !!dl.blob);
+    const r = await w.D.res({ action: 'removeFile', owner: 'R0001', fid: d.file.fid }, null, { liveOnly: true });
+    t('X 消す: doc_del', r.ok === true && w.st.del && w.st.del.p_kind === 'res' && w.st.del.p_owner === 'R0001');
+    t('X Google へは一度も送らない', w.st.gas === 0);
+  }
+  {
+    const w = world();   // 答えに res が無い（0237 の前）
+    const d = await w.D.res({ action: 'filesGet', owner: 'R0001' }, null, { liveOnly: true });
+    const o = await w.D.open('res', 'R0001', 'dX');
+    t('X 答えに res が無い時は notyet と「準備ができてから」の文（置き場・台帳に触らない）', d.ok === false && d.notyet === true && /準備ができてから付けられます/.test(d.error) && o.notyet === true && !w.st.uploads.length && !w.st.rpcs.includes('doc_list'), d);
+    const w2 = world({ modeMissing: true });
+    const d2 = await w2.D.res(resUp(), null, { liveOnly: true });
+    t('X doc_mode_get が無い（0065 の前）時も notyet', d2.ok === false && d2.notyet === true && !w2.st.uploads.length);
+  }
+  for (const [label, opt, re] of [['現場の端末', { field: true, res: 'live' }, /新しい保存先だけ/], ['ログインの控えが無い', { login: false, res: 'live' }, /ログイン/], ['ログインを確かめられない', { status: 'signed_out', res: 'live' }, /ログイン/]]) {
+    const w = world(opt);
+    const d = await w.D.res(resUp(), null, { liveOnly: true });
+    t('X ' + label + ' → 断る（Google へ送らない・置かない）', d.ok === false && re.test(d.error) && w.st.gas === 0 && !w.st.uploads.length, d);
+  }
+  {
+    const w = world({ res: 'live' });
+    const d = await w.D.res(resUp({ mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), null, { liveOnly: true });
+    t('X Word は置かない（PDF・JPEG・PNG だけ）', d.ok === false && /形式/.test(d.error) && !w.st.uploads.length);
+    const m0 = w.st.modeCalls;
+    const d2 = await w.D.res(resUp({ owner: '甲/../x' }), null, { liveOnly: true });
+    t('X 番号の形が違う方は「この方は写しを付けられません（番号の形）」で、印も読まない', d2.ok === false && d2.badowner === true && /番号の形/.test(d2.error) && w.st.modeCalls === m0);
+    t('X 番号の形の判定を部品から出す（ownerOk）・置ける形の一覧（RES_MIMES）', w.D.ownerOk('R0001') && !w.D.ownerOk('a b') && !w.D.ownerOk('') && JSON.stringify(w.D.RES_MIMES) === '["application/pdf","image/jpeg","image/png"]');
+    const d3 = await w.D.res({ action: 'bulkSave', owner: 'R0001' }, null);
+    t('X 知らない操作は断る', d3.ok === false && w.st.modeCalls === m0);
+  }
+  {
+    const w = world({ res: 'live', stf: 'live' });
+    const d = await rd(await w.D.staff(up(), w.gasSend({ ok: false })));
+    const w2 = world({ res: 'live', stf: 'shadow' });
+    await w2.D.staff(up(), w2.gasSend({ ok: true }));
+    t('X res が答えにあっても、職員マスタの道は今までどおり（切り替えた後は新しい保存先・写しの期間は Google）', d.ok === true && w.st.put.p_kind === 'stf' && w2.st.gas === 1 && !w2.st.uploads.length);
+  }
+
   console.log('F 部品の決まり');
   {
     const w = world();
