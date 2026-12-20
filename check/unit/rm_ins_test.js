@@ -25,7 +25,7 @@ const listOf = (today, o) => Object.assign({ ok: true, ver: 1, today: today || '
 
 function harness(o) {
   o = o || {};
-  const calls = [], notes = [], store = {}, sstore = {}, urls = [], listeners = {}, wl = {}, confirms = [];
+  const calls = [], notes = [], store = {}, sstore = {}, urls = [], listeners = {}, wl = {}, confirms = [], bconfirms = [], longs = [];
   const cls = (init) => { const s = new Set(init || []); return { add: (c) => s.add(c), remove: (c) => s.delete(c), contains: (c) => s.has(c) }; };
   let bodyHtml = '', bodySets = 0, focused = '';
   const els = {
@@ -51,7 +51,8 @@ function harness(o) {
     FileReader: class { readAsDataURL(f) { setImmediate(() => { this.result = 'data:' + f.type + ';base64,QUJD'; this.onload && this.onload(); }); } },
     URL: { createObjectURL: () => 'blob:x', revokeObjectURL() {} },
     open: () => (o.win ? o.win() : null),
-    setTimeout: (f, ms) => (ms && ms >= 1000 ? 0 : setTimeout(f, 0)), clearTimeout() {},
+    setTimeout: (f, ms) => (ms && ms >= 1000 ? (longs.push(f), 0) : setTimeout(f, 0)), clearTimeout() {},   // 長い時計（時間切れ）は fireLong で鳴らす
+    confirm: (m) => { bconfirms.push(m); return o.bconfirm !== false; },   // ブラウザの確かめの窓（「戻る」の時だけ使う）
     document: {
       getElementById: getEl, head,
       createElement: () => ({}),
@@ -75,7 +76,7 @@ function harness(o) {
   if (o.login !== false) store['sb-abc-auth-token'] = '{}';
   if (o.role === 'field') store.su_device_role = 'field';
   ctx.SUAuth = {
-    STATUS: { OK: 'ok' },
+    STATUS: { OK: 'ok', ERROR: 'error' },
     check: () => Promise.resolve({ status: 'ok', role: o.acct || 'office', email: 'jimu@example.invalid' }),
     client: () => ({
       rpc: (n, a) => {
@@ -87,6 +88,7 @@ function harness(o) {
         if (n === 'res_ins_del') {
           if (o.noDel) return Promise.resolve({ error: { code: 'PGRST202' } });
           if (a && a.p_id === 0) return Promise.resolve({ data: { ok: false, error: 'notfound' } });
+          if (o.delHold) return hold('del');
           return Promise.resolve({ data: o.del ? o.del(a) : { ok: true, deleted: true } });
         }
         if (n === 'doc_mode_get') return Promise.resolve({ data: Object.assign({ ok: true, tenant: '00000000-0000-4000-8000-000000000001', stf: { mode: 'shadow' }, adm: { mode: 'live' } }, o.resLive ? { res: { mode: 'live' } } : {}) });
@@ -103,7 +105,8 @@ function harness(o) {
     tg.hasAttribute = (k) => k in tg.attrs; tg.getAttribute = (k) => (k in tg.attrs ? tg.attrs[k] : null); tg.closest = () => tg;
     (listeners[kind] || []).forEach((f) => f({ type: kind, target: tg, key: target && target.key }));
   };
-  return { ctx, calls, els, notes, store, sstore, urls, confirms, wl, fire, click: (tg) => fire('click', tg), setList: (l) => { listAns = l; }, rpcs: (n) => calls.filter((c) => c.rpc && (!n || c.rpc === n)),
+  const fireLong = () => { const fs = longs.splice(0); fs.forEach((f) => f()); };
+  return { ctx, calls, els, notes, store, sstore, urls, confirms, bconfirms, fireLong, wl, fire, click: (tg) => fire('click', tg), setList: (l) => { listAns = l; }, rpcs: (n) => calls.filter((c) => c.rpc && (!n || c.rpc === n)),
     stubs, holds, bodySets: () => bodySets, focused: () => focused, setNow: (ms) => { nowMs = ms; }, setListFail: (v) => { listFail = v; } };
 }
 async function opened(o) {
@@ -493,6 +496,172 @@ async function opened(o) {
     t('I 取り消した後は読み直した一覧から行が消え、ボタンも割合も出ない', /取り消しました。/.test(HG) && !/data-ins-fdel/.test(HG) && !/<option value="1" selected>1割/.test(HG) && !/value="2026-08-01"/.test(HG), HG.match(/insFR[\s\S]{0,200}/));
     const all = JSON.stringify(h.rpcs('res_ins_del'));
     t('I 取り消しの引数に氏名が出ない', !/架空|見本|onerror/.test(all));
+  }
+
+  say('■ 2回目の検品の直し（2026-12-20）');
+  async function whoOpen2(o) {
+    const h = await opened(o);
+    h.click({ attrs: { 'data-ins-who': 'R001' } }); await tick();
+    return h;
+  }
+  const jsel = (H, rid) => { const i = H.indexOf('data-ins-jrate="' + rid + '"'); return i < 0 ? '' : H.slice(i, H.indexOf('</select>', i)); };
+  {   /* M2: 「戻る」で閉じる時はブラウザの窓で聞く（画面の中の窓を使わない）・ボタンは今のまま */
+    const h = await whoOpen2({ bconfirm: false });
+    h.fire('change', { attrs: { 'data-ins-f': 'iryo.validTo' }, value: '2027-03-31', type: 'date' });
+    const n0 = h.calls.filter((c) => c.nav === 'enter').length;
+    const r = h.ctx.RmIns.close(true);
+    t('M2 戻る: 入力がある時はブラウザの窓（window.confirm）で聞き、画面の中の窓（SUDialog）は使わない', h.bconfirms.length === 1 && /閉じると消えます/.test(h.bconfirms[0]) && h.confirms.length === 0, [h.bconfirms, h.confirms]);
+    t('M2 戻る: やめたら開いたままで、その場で false を返し、戻るの段を積み直す', r === false && h.els.mIns.classList.contains('on') && h.calls.filter((c) => c.nav === 'enter').length === n0 + 1);
+    const h2 = await whoOpen2();
+    h2.fire('change', { attrs: { 'data-ins-f': 'iryo.validTo' }, value: '2027-03-31', type: 'date' });
+    h2.wl.popstate.forEach((f) => f({}));
+    t('M2 戻る（popstate）: 閉じてよいと答えたら閉じ、画面の中の窓は出さない', h2.bconfirms.length === 1 && h2.confirms.length === 0 && !h2.els.mIns.classList.contains('on'));
+    const h3 = await whoOpen2();
+    h3.fire('change', { attrs: { 'data-ins-f': 'iryo.validTo' }, value: '2027-03-31', type: 'date' });
+    h3.click({ id: 'insClose' }); await tick();
+    t('M2 ボタンで閉じる時は今のまま画面の中の窓（SUDialog）で聞く', h3.confirms.length === 1 && h3.bconfirms.length === 0 && !h3.els.mIns.classList.contains('on'));
+  }
+  {   /* T1: 保存していない入力がある時の確かめを、別の方を開く・一覧へ戻る・戻る・頁を離れるの4つの道で確かめる */
+    const h = await whoOpen2({ confirm: false, bconfirm: false });
+    h.fire('change', { attrs: { 'data-ins-f': 'kaigo.checkedOn' }, value: '2026-12-18', type: 'date' });
+    h.click({ attrs: { 'data-ins-who': 'R002' } }); await tick();
+    let H = h.els.insBody.innerHTML;
+    t('T1 別の方を開く: 確かめを出し、やめたら前の方の欄と入力のまま', h.confirms.length === 1 && /別の方を開くと消えます/.test(h.confirms[0]) && /架空 一郎/.test(H) && !/見本 花子/.test(H), h.confirms);
+    h.click({ id: 'insBack' }); await tick();
+    H = h.els.insBody.innerHTML;
+    t('T1 一覧へ戻る: 確かめを出し、やめたら欄と入力のまま', h.confirms.length === 2 && /一覧へ戻ると消えます/.test(h.confirms[1]) && /id="insBack"/.test(H) && !/data-ins-who=/.test(H));
+    const ev = { prevented: 0, preventDefault() { this.prevented++; } };
+    h.wl.beforeunload.forEach((f) => f(ev));
+    t('T1 頁を離れる（beforeunload）: 入力がある時はブラウザの確かめを出す', ev.prevented === 1 && ev.returnValue === '');
+    h.ctx.RmIns.close(true);
+    t('T1 戻る: 入力がある時は確かめる（やめたら開いたまま）', h.bconfirms.length === 1 && h.els.mIns.classList.contains('on'));
+    h.click({ attrs: { 'data-ins-save': 'kaigo' } }); await tick();
+    const pk = h.rpcs('res_ins_put')[0];
+    t('T1 3つの道でやめた後も、前の方の入力が残っている（保存すると前の方の番号と入れた日で送る）', pk && pk.args.p_resident === 'R001' && pk.args.p_checked === '2026-12-18', pk && pk.args);
+    const h2 = await whoOpen2();
+    const ev2 = { prevented: 0, preventDefault() { this.prevented++; } };
+    h2.wl.beforeunload.forEach((f) => f(ev2));
+    h2.click({ attrs: { 'data-ins-who': 'R002' } }); await tick();
+    t('T1 入力が無い時は、頁を離れる・別の方を開くで確かめない', ev2.prevented === 0 && h2.confirms.length === 0 && /見本 花子/.test(h2.els.insBody.innerHTML));
+    const h3 = await opened({ today: '2027-07-05', list: listOf('2027-07-05') });
+    h3.fire('change', { attrs: { 'data-ins-jrate': 'R002' }, value: '2', type: 'select-one' });
+    const ev3 = { prevented: 0, preventDefault() { this.prevented++; } };
+    h3.wl.beforeunload.forEach((f) => f(ev3));
+    t('T1 7月の一覧の保存していない行も、頁を離れる前に確かめる', ev3.prevented === 1);
+  }
+  {   /* T2: 取り消しの確かめの前に止める・L2: 保存していない負担割合証の入力も消えると書き添える */
+    const h = await whoOpen2({ confirmHold: true });
+    await tick();
+    h.click({ attrs: { 'data-ins-fdel': '1' } }); await tick();
+    t('T2 取り消し: 確かめを待つ間はボタンと負担割合証の欄を止める', /data-ins-fdel="1" disabled/.test(h.els.insBody.innerHTML) && /id="insFR"[^>]*disabled/.test(h.els.insBody.innerHTML));
+    h.click({ attrs: { 'data-ins-fdel': '1' } }); await tick();
+    t('T2 取り消し: 確かめを聞く前に止める（2回押しても確かめの窓は1つ）', h.confirms.length === 1, h.confirms.length);
+    t('L2 入力が無い時は「保存していない負担割合証の入力も消えます」を書かない', !/保存していない負担割合証の入力も消えます/.test(h.confirms[0]));
+    h.holds.confirm(false); await tick();
+    const h2 = await whoOpen2({ confirm: false });
+    await tick();
+    h2.fire('change', { attrs: { 'data-ins-f': 'futan.rate' }, value: '2', type: 'select-one' });
+    h2.click({ attrs: { 'data-ins-fdel': '1' } }); await tick();
+    t('L2 負担割合証の欄に保存していない入力がある時は、確かめの文に「保存していない負担割合証の入力も消えます。」を足す',
+      h2.confirms.length === 1 && /記録を取り消します。保存していない負担割合証の入力も消えます。よろしいですか/.test(h2.confirms[0]), h2.confirms);
+    const h3 = await whoOpen2({ confirm: false });
+    await tick();
+    h3.fire('change', { attrs: { 'data-ins-f': 'iryo.validTo' }, value: '2027-03-31', type: 'date' });
+    h3.click({ attrs: { 'data-ins-fdel': '1' } }); await tick();
+    t('L2 ほかの証（医療）の入力だけの時は書き添えない', h3.confirms.length === 1 && !/保存していない負担割合証の入力/.test(h3.confirms[0]));
+  }
+  {   /* T3: 写しを消す側も確かめの前に止める（2回押しで窓が2つ積まれない） */
+    const h = await whoOpen2({ resLive: true, confirmHold: true });
+    h.click({ attrs: { 'data-ins-ddel': 'dAAAAAAAAAAAA' } }); await tick();
+    t('T3 写しを消す: 確かめを待つ間は「消す」と「写しを付ける」を止める', /data-ins-ddel="dAAAAAAAAAAAA" disabled/.test(h.els.insBody.innerHTML) && /id="insDUp" disabled/.test(h.els.insBody.innerHTML));
+    h.click({ attrs: { 'data-ins-ddel': 'dAAAAAAAAAAAA' } }); await tick();
+    t('T3 写しを消す: 2回押しても確かめの窓は1つ', h.confirms.length === 1);
+    h.holds.confirm(false); await tick();
+  }
+  {   /* T4: 7月の一覧の conflict では、その行の下書きを捨てて読み直した値を出す */
+    const h = await opened({ today: '2027-07-05', list: listOf('2027-07-05'), put: () => ({ ok: false, error: 'conflict', row: null }) });
+    h.fire('change', { attrs: { 'data-ins-jrate': 'R002' }, value: '3', type: 'select-one' });
+    h.click({ attrs: { 'data-ins-jsave': 'R002' } }); await tick(60);
+    const H = h.els.insBody.innerHTML, sel = jsel(H, 'R002');
+    t('T4 7月の一覧の conflict: その行の下書きを捨て、読み直した値（未選択）を出し、理由を出す',
+      sel && !/value="3" selected/.test(sel) && /ほかの人が先に直しました。読み直します。/.test(H) && h.rpcs('res_ins_list').length === 2, sel.slice(0, 200));
+    const ev = { prevented: 0, preventDefault() { this.prevented++; } };
+    h.wl.beforeunload.forEach((f) => f(ev));
+    t('T4 捨てた下書きは保存していない入力に数えない', ev.prevented === 0);
+  }
+  {   /* L4: 通信が返らない時は20秒で打ち切る */
+    const h = await whoOpen2({ putHold: true });
+    h.fire('change', { attrs: { 'data-ins-f': 'kaigo.checkedOn' }, value: '2026-12-18', type: 'date' });
+    h.click({ attrs: { 'data-ins-save': 'kaigo' } }); await tick();
+    t('L4 保存: 答えを待つ間は欄を止める', /id="insKC"[^>]*disabled/.test(h.els.insBody.innerHTML));
+    h.fireLong(); await tick(60);
+    let H = h.els.insBody.innerHTML;
+    t('L4 保存: 時間切れは「保存できたか確かめられませんでした」へ流し、止めた欄を戻し、入力を残す',
+      /保存できたか確かめられませんでした/.test(H) && !/保存しました/.test(H) && !/id="insKC"[^>]*disabled/.test(H) && !/data-ins-save="kaigo"[^>]*disabled/.test(H) && /value="2026-12-18"/.test(H), H.slice(H.indexOf('insKC') - 10, H.indexOf('insKC') + 200));
+    const h2 = await whoOpen2({ delHold: true });
+    await tick();
+    h2.click({ attrs: { 'data-ins-fdel': '1' } }); await tick(60);
+    h2.fireLong(); await tick(60);
+    H = h2.els.insBody.innerHTML;
+    t('L4 取り消し: 時間切れは「取り消せたか確かめられませんでした」と出し、止めたボタンを戻す',
+      /取り消せたか確かめられませんでした/.test(H) && !/取り消しました。/.test(H) && !/data-ins-fdel="1" disabled/.test(H));
+    const h3 = await opened({ listHold: () => new Promise(() => {}) });
+    h3.fireLong(); await tick(60);
+    t('L4 一覧: 時間切れは「読めませんでした」と出す', /読めませんでした。「読み直す」を押してください/.test(h3.els.insBody.innerHTML));
+  }
+  {   /* 構造 2: 閉じた後の読み直しで、ログインを確かめられなかった（error）時は捨てない */
+    const h = await opened({ fromBtn: true });
+    h.ctx.SUAuth.check = () => Promise.resolve({ status: 'error', message: 'x' });
+    h.click({ id: 'insClose' }); await tick(60);
+    t('B4 閉じた後の確かめが error（通信で確かめられない）の時は、入口のボタンと前の文をそのまま残す',
+      h.els.insOpen.hidden === false && h.els.insOpen.textContent === '🪪 証の期限（切れ1・30日2）', [h.els.insOpen.hidden, h.els.insOpen.textContent]);
+    const h2 = await opened({ fromBtn: true });
+    h2.ctx.SUAuth.check = () => Promise.resolve({ status: 'signed_out' });
+    h2.click({ id: 'insClose' }); await tick(60);
+    t('B4 閉じた後の確かめが signed_out（ログインしていない）の時は捨ててボタンを隠す', h2.els.insOpen.hidden === true);
+    const h3 = await opened();
+    h3.ctx.SUAuth.check = () => Promise.resolve({ status: 'error' });
+    const c0 = h3.rpcs('res_ins_count').length;
+    h3.ctx.RmIns.gate(); await tick(60);
+    t('B4 起動・端末の守りの確かめ（gate）は今までどおり error なら捨てる（窓を閉じ、ボタンを隠し、数を聞かない）',
+      h3.els.insOpen.hidden === true && !h3.els.mIns.classList.contains('on') && h3.els.insBody.innerHTML === '' && h3.rpcs('res_ins_count').length === c0);
+  }
+  {   /* 構造 3: 窓を開いた時に添付の部品を読めなかったら、方を開いた時にもう一度読みに行く */
+    const fail = ['su-doc-live.js'];
+    const h = await whoOpen2({ fail });
+    await tick(60);
+    let H = h.els.insBody.innerHTML;
+    t('構造3 添付の部品が読めないままなら「画面を読み込み直すと使えます。」と出し、期限の欄は使える',
+      /証の写しの部品を読み込めませんでした。画面を読み込み直すと使えます。/.test(H) && /負担割合証を保存/.test(H) && !h.ctx.SUDocLive, H.slice(H.indexOf('証の写し（'), H.indexOf('証の写し（') + 300));
+    fail.length = 0;
+    h.click({ id: 'insBack' }); await tick();
+    h.click({ attrs: { 'data-ins-who': 'R002' } }); await tick(60);
+    H = h.els.insBody.innerHTML;
+    t('構造3 次に方を開いた時にもう一度読み、読めたら写しの欄を使う（口が無い時の文になる）',
+      !!h.ctx.SUDocLive && /証の写しは、準備ができてから付けられます。/.test(H) && !/証の写しの部品を読み込めませんでした/.test(H));
+  }
+  {   /* 構造 4: 一覧が 42501 で断られた時は、事務所・管理者だけの文を出し、記録に残さない */
+    const h = await opened({ listHold: () => Promise.resolve({ error: { code: '42501', message: 'permission denied' } }) });
+    t('構造4 一覧が 42501 で断られた時は「このアカウントでは読めません。事務所・管理者の…」と出し、su-errors に残さない',
+      /このアカウントでは読めません。事務所・管理者のアカウントでログインし直してください。/.test(h.els.insBody.innerHTML) && h.notes.length === 0, h.notes);
+    const h2 = await opened({ listHold: () => Promise.resolve({ error: { message: 'Failed to fetch' } }) });
+    t('構造4 通信の失敗は今までどおり記録に残す', h2.notes.length === 1);
+  }
+  {   /* 構造 5: 7月の一覧の下書きは作った時の期を持ち、読み直して期が替わったら捨てて知らせる */
+    const h = await opened({ today: '2027-05-31', list: listOf('2027-05-31') });
+    h.click({ attrs: { 'data-ins-tab': 'july' } }); await tick();
+    h.fire('change', { attrs: { 'data-ins-jrate': 'R002' }, value: '2', type: 'select-one' });
+    h.click({ id: 'insReload' }); await tick(60);
+    let H = h.els.insBody.innerHTML;
+    t('構造5 同じ期のまま読み直した時は、保存していない下書きを残す', /value="2" selected/.test(jsel(H, 'R002')) && !/期が替わったため/.test(H));
+    h.setList(listOf('2027-06-01'));
+    h.click({ id: 'insReload' }); await tick(60);
+    H = h.els.insBody.innerHTML;
+    t('構造5 読み直して期が替わったら、前の期の下書きを捨て「期が替わったため、保存していない入力を消しました。」と出す',
+      !/value="2" selected/.test(jsel(H, 'R002')) && /期が替わったため、保存していない入力を消しました。/.test(H) && /2027年8月1日から 2028年7月31日まで/.test(H), jsel(H, 'R002').slice(0, 200));
+    const ev = { prevented: 0, preventDefault() { this.prevented++; } };
+    h.wl.beforeunload.forEach((f) => f(ev));
+    t('構造5 捨てた下書きは保存していない入力に数えない', ev.prevented === 0);
   }
 
   say('■ 置き方');

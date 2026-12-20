@@ -30,19 +30,23 @@
   var CARD_LABEL = { kaigo: KIND_LABEL.kaigo, futan: KIND_LABEL.futan, iryo: KIND_LABEL.iryo };
 
   function pad(n) { return (n < 10 ? '0' : '') + n; }
-  /* YYYY-MM-DD だけを読む → {y, m, d}。存在しない日（2月30日など）・形の違う値は null */
+  function pad4(n) { var s = String(n); while (s.length < 4) s = '0' + s; return s; }
+  /* 年・月（0から）・日の UTC の時刻。Date.UTC は 0〜99年を 1900年代に読むので、年は setUTCFullYear で入れる */
+  function utcOf(y, m0, d) { var t = new Date(0); t.setUTCFullYear(y, m0, d); return t.getTime(); }
+  /* YYYY-MM-DD だけを読む → {y, m, d}。存在しない日（2月30日など）・形の違う値は null。
+     読める年は共通 DB の日付の読み方（統合 0200 の private.cs_lv_date＝頭10字が YYYY-MM-DD で、date に直せる日）と同じ 0001〜9999年（0000年は読まない） */
   function ymd(s) {
     var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typeof s === 'string' ? s : '');
     if (!m) return null;
     var y = +m[1], mo = +m[2], d = +m[3];
-    if (y < 1900 || y > 2200 || mo < 1 || mo > 12 || d < 1) return null;
-    var last = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+    if (y < 1 || mo < 1 || mo > 12 || d < 1) return null;
+    var last = new Date(utcOf(y, mo, 0)).getUTCDate();
     if (d > last) return null;
     return { y: y, m: mo, d: d };
   }
-  function iso(o) { return o ? o.y + '-' + pad(o.m) + '-' + pad(o.d) : ''; }
+  function iso(o) { return o ? pad4(o.y) + '-' + pad(o.m) + '-' + pad(o.d) : ''; }
   function isYmd(s) { return !!ymd(s); }
-  function utc(o) { return Date.UTC(o.y, o.m - 1, o.d); }
+  function utc(o) { return utcOf(o.y, o.m - 1, o.d); }
   /* 期限 − 今日 の日数（負＝超過）。どちらかが読めなければ null */
   function days(end, today) {
     var e = ymd(end), t = ymd(today);
@@ -60,19 +64,19 @@
     var t = ymd(today);
     if (!t) return '';
     var d = new Date(utc(t) + n * 86400000);
-    return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
+    return pad4(d.getUTCFullYear()) + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
   }
   /* 今日を含む負担割合証の期の終わり（8月以降なら翌年 7/31・7月までなら今年 7/31） */
   function termEnd(today) {
     var t = ymd(today);
     if (!t) return '';
-    return (t.m >= 8 ? t.y + 1 : t.y) + '-07-31';
+    return pad4(t.m >= 8 ? t.y + 1 : t.y) + '-07-31';
   }
   /* 確かめの一覧が見る期の終わり（今日＋61日の期＝6/1 から次の期に切り替わる） */
   function listTermEnd(today) { return termEnd(addDays(today, 61)); }
   /* 期の始まり（終わりの前の年の 8/1） */
-  function termStart(end) { var e = ymd(end); return e ? (e.y - 1) + '-08-01' : ''; }
-  function prevTermEnd(end) { var e = ymd(end); return e ? (e.y - 1) + '-07-31' : ''; }
+  function termStart(end) { var e = ymd(end); return e ? pad4(e.y - 1) + '-08-01' : ''; }
+  function prevTermEnd(end) { var e = ymd(end); return e ? pad4(e.y - 1) + '-07-31' : ''; }
 
   function rateOf(v) { var n = typeof v === 'string' && /^[123]$/.test(v) ? +v : v; return n === 1 || n === 2 || n === 3 ? n : null; }
 
@@ -103,7 +107,7 @@
   function rowsOf(rows, rid, kind) { return rows.filter(function (r) { return r.rid === rid && r.kind === kind; }); }
   /* 負担割合証の行を数える下限（統合 0238 の res_ins_list・res_ins_count と同じ）: 今日の年−3 年の7月31日より後の期限の行だけ。
      それより前の行しか無い方は未登録として数える */
-  function futanFloor(today) { return isYmd(today) ? (Number(today.slice(0, 4)) - 3) + '-07-31' : ''; }
+  function futanFloor(today) { return isYmd(today) ? pad4(Number(today.slice(0, 4)) - 3) + '-07-31' : ''; }
   function latestFutan(rows, rid, today) {
     var best = null, fl = futanFloor(today);
     rowsOf(rows, rid, 'futan').forEach(function (r) { if (r.validTo > fl && (!best || r.validTo > best.validTo)) best = r; });
@@ -122,6 +126,7 @@
   /* 1人ごとの3つの証。氏名は入れない（番号 rid だけ）。
      cert: 認定（careCertEnd・読むだけ）・kaigoRow: 介護保険の被保険者証の行（確かめた日・対象外）
      futan: 期限のいちばん先の行で数える・cur: 今の期（termEnd(今日)）の行・mismatch: 今の期の割合と入居者マスタの負担割合が違う
+       （6/1〜7/31 は、次の期の行が対象外でなく割合が入居者マスタの負担割合と同じなら食い違いにしない＝請求の前にマスタを先に直した方）
      iryo: 行（種類・期限・確かめた日・対象外） */
   function items(people, rows, today) {
     var P = normPeople(people), R = normRows(rows), cur = termEnd(today);
@@ -129,11 +134,14 @@
       var kaigo = rowsOf(R, p.rid, 'kaigo')[0] || null;
       var iryo = rowsOf(R, p.rid, 'iryo')[0] || null;
       var fl = latestFutan(R, p.rid, today), fc = futanAt(R, p.rid, cur);
+      /* 6/1〜7/31（確かめの一覧が次の期を見ている間）は、入居者マスタの負担割合を次の期の割合へ先に直した方を食い違いにしない（反証 M1） */
+      var lend = listTermEnd(today), fn = lend !== cur ? futanAt(R, p.rid, lend) : null;
+      var nextSame = !!(fn && !fn.na && fn.rate && p.copay && String(fn.rate) === p.copay);
       var cert = one(p.certEnd, today, !!p.certEnd);
       var fu = one(fl ? fl.validTo : '', today, !!(fl && !fl.na));
       fu.row = fl; fu.na = !!(fl && fl.na); fu.none = !fl;
       fu.cur = fc;
-      fu.mismatch = !!(fc && !fc.na && fc.rate && p.copay && String(fc.rate) !== p.copay);
+      fu.mismatch = !!(fc && !fc.na && fc.rate && p.copay && String(fc.rate) !== p.copay) && !nextSame;
       var ir = one(iryo ? iryo.validTo : '', today, !!(iryo && !iryo.na && iryo.validTo));
       ir.row = iryo; ir.na = !!(iryo && iryo.na); ir.none = !iryo;
       if (iryo && !iryo.na && !iryo.validTo) ir.bucket = 'nolimit';   // マイナ保険証など期限の無い証（数えない）

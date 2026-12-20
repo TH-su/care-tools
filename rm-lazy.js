@@ -123,6 +123,9 @@
       var dg = devGen, my = ++countGen;
       msAuthLoad_().then(function () { return window.SUAuth.check(); }).then(function (s) {
         if (dg !== devGen || my !== countGen || !live()) return;
+        /* keep（窓を閉じた後の読み直し）で、通信などで確かめられなかった（error）時は捨てずに、入口のボタンと前の文のまま（構造 2）。
+           捨てるのは、ログインしていない・使えない・現場の役割・現場の端末と分かった時だけ */
+        if (keep && s && s.status === window.SUAuth.STATUS.ERROR) return;
         if (!(s && s.status === window.SUAuth.STATUS.OK && (s.role === 'admin' || s.role === 'office'))) { purge(); return; }
         email = String(s.email || '');
         if (typeof cfg.label === 'function') {
@@ -170,7 +173,8 @@
     return api;
   }
 
-  window.RmLazy = { load: load, mount: mount, has: has, FILES: FILES, staleOf: staleOf, insLabel: insLabel };
+  /* loadFile: 窓を開いた後に、読めなくても開いた部品（証の期限の su-doc-live.js）をもう一度読みに行く口（rm-ins.js の写しの欄・構造 3） */
+  window.RmLazy = { load: load, mount: mount, has: has, loadFile: loadFile, FILES: FILES, staleOf: staleOf, insLabel: insLabel };
   window.RmHvMed = front({ key: 'hvmed', btn: 'hvmOpen', modal: 'mHvMed', body: 'hvmBody', list: 'hv_med_list', label: '🏥 受診の結果の薬', title: '受診の結果の薬', stale: true });
   window.RmGenoFam = front({ key: 'genofam', btn: 'gfmOpen', modal: 'mGenoFam', body: 'gfmBody', list: 'geno_fam_list', label: '👪 家族構成図からの直しの候補', title: '家族構成図からの直しの候補' });
   window.RmIns = front({ key: 'ins', btn: 'insOpen', modal: 'mIns', body: 'insBody', list: 'res_ins_count', label: insLabel, title: '証の期限' });

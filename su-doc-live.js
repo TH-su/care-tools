@@ -526,6 +526,7 @@
     var fid = String(p.fid == null ? '' : p.fid).trim();
     try {
       return route('res').then(function (rt) {
+        /* res は今は本番の健康に数えない（su-health.js の種類に doc_res が無く捨てる・共通 DB は doc_res を受ける形・数えるのは su-health.js の版を上げる時に足す） */
         if (rt.err) { if (a === 'uploadFile' || a === 'removeFile') health('res', { network: true }); return { ok: false, error: rt.err }; }
         if (rt.notyet) return { ok: false, notyet: true, error: MSG.resNotYet };
         if (!rt.A) return refuseOf(rt);

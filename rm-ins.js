@@ -32,8 +32,19 @@
   function h(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
   function live() { return typeof getDeviceRole === 'function' && getDeviceRole() !== 'field'; }
   function dgNow() { return typeof devGen !== 'undefined' ? devGen : 0; }
+  /* 1回の通信に時計を付ける（返らない時に「保存しています…」のまま止まらないように・su-doc-live.js の withTime と同じ形・反証 L4）。時間切れは AbortError */
+  var CALL_MS = 20000;
+  function withTime(p, ms) {
+    var tm = null;
+    var timer = new Promise(function (ok) { tm = setTimeout(function () { ok({ __timeout: true }); }, ms); });
+    return Promise.race([Promise.resolve(p), timer]).then(function (r) {
+      clearTimeout(tm);
+      if (r && r.__timeout) { var e = new Error('時間切れ'); e.name = 'AbortError'; throw e; }
+      return r;
+    }, function (e) { clearTimeout(tm); throw e; });
+  }
   function rpc(name, args) {
-    return msAuthLoad_().then(function () { return window.SUAuth.client().rpc(name, args || {}); }).then(function (r) {
+    return withTime(msAuthLoad_().then(function () { return window.SUAuth.client().rpc(name, args || {}); }), CALL_MS).then(function (r) {
       if (r && r.error) throw r.error;
       return r ? r.data : null;
     });
@@ -103,15 +114,23 @@
     try { if (window.RmIns && typeof window.RmIns.refresh === 'function') window.RmIns.refresh(); } catch (e) { note('件数', e); }
     return true;
   }
+  var CLOSE_ASK = '保存していない入力があります。閉じると消えます。閉じますか？';
   /* 閉じる。保存していない入力がある時は確かめる（やめたら開いたまま＝false） */
   function close(fromPop) {
     if (!isOpen()) return true;
     var S = st;
     if (!dirtyAny(S)) return shut(fromPop);
-    return confirmAsk('保存していない入力があります。閉じると消えます。閉じますか？').then(function (ok) {
+    /* 「戻る」から来た時は、ほかの窓（受診の結果の薬・薬の変更候補・編集画面）と同じくブラウザの窓で聞く。
+       画面の中の窓だと、窓が出ている間にもう一度「戻る」を押せて、確かめなしでページごと消える（反証 M2） */
+    if (fromPop) {
+      if (window.confirm(CLOSE_ASK)) return shut(true);
+      try { if (typeof navEnter === 'function') navEnter(); } catch (e) { /* そのまま */ }
+      return false;
+    }
+    return confirmAsk(CLOSE_ASK).then(function (ok) {
       if (st !== S) return true;
-      if (!ok) { if (fromPop) { try { if (typeof navEnter === 'function') navEnter(); } catch (e) { /* そのまま */ } } return false; }
-      return shut(fromPop);
+      if (!ok) return false;
+      return shut(false);
     });
   }
 
@@ -119,18 +138,26 @@
   function load() {
     var S = st, my = ++gen, dg = dgNow();
     if (!S) return;
-    S.loading = true; paint();
+    S.loading = true; S.jtop = null; paint();
     rpc('res_ins_list').then(function (d) {
       if (my !== gen || dg !== dgNow() || st !== S || !live()) return;
       if (!d || d.ok !== true || !C.isYmd(d.today) || !Array.isArray(d.people) || !Array.isArray(d.rows)) throw new Error('bad');
       S.today = d.today; S.people = C.normPeople(d.people); S.rows = C.normRows(d.rows); S.msg = ''; S.loadDay = tokyoDay();
       if (!S.tab) { var mo = C.ymd(d.today).m; S.tab = (mo === 6 || mo === 7) ? 'july' : 'due'; }
       if (S.who) fillForms(S, false);
-      Object.keys(S.july).forEach(function (rid) { if (S.july[rid] && !S.july[rid].dirty) delete S.july[rid]; });
+      /* 7月の一覧の下書きは、作った時の期（listTermEnd）を持つ。読み直して見る期が替わった下書きは捨てて知らせる（構造 5） */
+      var lend = C.listTermEnd(S.today), lost = false;
+      Object.keys(S.july).forEach(function (rid) {
+        var j = S.july[rid];
+        if (j && j.dirty && j.term !== lend) { lost = true; delete S.july[rid]; delete S.jmsg[rid]; return; }
+        if (j && !j.dirty) delete S.july[rid];
+      });
+      if (lost) S.jtop = { err: true, text: '期が替わったため、保存していない入力を消しました。' };
     }).catch(function (e) {
       if (my !== gen || dg !== dgNow() || st !== S) return;
-      S.msg = noFn(e) ? 'まだ使えません（共通のデータベースの更新が要ります）。管理者に知らせてください。' : '読めませんでした。「読み直す」を押してください。';
-      if (!noFn(e)) note('一覧', e);
+      var denied = e && e.code === '42501';   // 断られた（事務所・管理者でない）時は記録に残さない（構造 4）
+      S.msg = noFn(e) ? 'まだ使えません（共通のデータベースの更新が要ります）。管理者に知らせてください。' : denied ? DENIED_LIST : '読めませんでした。「読み直す」を押してください。';
+      if (!noFn(e) && !denied) note('一覧', e);
     }).then(function () { if (st === S) { S.loading = false; paint(); } });
   }
   /* 負担割合証の記録の取り消しの口（統合 0238 の res_ins_del）があるかを1回だけ確かめる。
@@ -208,6 +235,8 @@
     }
     return '';
   }
+  /* 一覧を読むのを断られた（42501）時の文（担当者会議の記録の readrole と同じ文・構造 4・仮置き） */
+  var DENIED_LIST = 'このアカウントでは読めません。事務所・管理者のアカウントでログインし直してください。';
   var REFUSE = {
     badkind: '保存できませんでした。画面を読み込み直してから、もう一度入れてください。',
     badrow: '入れた値の組み合わせが正しくありません。割合・期限・対象外を確かめてください。',
@@ -275,7 +304,8 @@
     if (!r) return;
     var y = C.ymd(end).y;
     S.busy.futan = true; paint();   // 確かめを聞く前に止める（2回押しで窓が2つ積まれない）
-    confirmAsk((y - 1) + '年8月〜' + y + '年7月31日までの負担割合証の記録を取り消します。よろしいですか').then(function (ok) {
+    /* 負担割合証の欄に保存していない入力があれば、それも消えることを書き添える（反証 L2・構造 7） */
+    confirmAsk((y - 1) + '年8月〜' + y + '年7月31日までの負担割合証の記録を取り消します。' + (S.dirty.futan ? '保存していない負担割合証の入力も消えます。' : '') + 'よろしいですか').then(function (ok) {
       if (st !== S || S.who !== rid || dg !== dgNow() || !live()) return null;   // 確かめている間に現場の端末へ変わったら送らない
       if (!ok) { S.busy.futan = false; paint(); return null; }
       S.fmsg.futan = { err: false, text: '取り消しています…' }; paint();
@@ -313,7 +343,7 @@
   function julyDraft(S, x) {
     var j = S.july[x.rid];
     if (j) return j;
-    return { rate: x.na ? 'na' : (x.now ? String(x.now) : ''), checkedOn: x.checkedOn || S.today, dirty: false };
+    return { rate: x.na ? 'na' : (x.now ? String(x.now) : ''), checkedOn: x.checkedOn || S.today, dirty: false, term: C.listTermEnd(S.today) };   // term: 作った時の期
   }
   /* 保存できた行を答えの版とその場の値で手元の行に入れる（全件は読み直さない） */
   function keepRow(S, rid, end, f, d) {
@@ -377,9 +407,22 @@
     var rid = S.who, dg = dgNow();
     var keep = S.docs && S.docs.rid === rid ? S.docs : null;
     S.docs = { rid: rid, loading: true, files: [], msg: '', off: false, busy: false, kind: keep ? keep.kind : 'kaigo', file: keep ? keep.file : null, fmsg: keep ? keep.fmsg : null };
+    var dd = S.docs;
     var L = D();
-    if (!L) { S.docs.loading = false; S.docs.off = true; S.docs.msg = '証の写しの部品を読み込めませんでした。期限の記録は使えます。'; paint(); return; }
-    if (typeof L.ownerOk === 'function' && !L.ownerOk(rid)) { S.docs.loading = false; S.docs.off = true; S.docs.msg = 'この方は写しを付けられません（番号の形）。'; paint(); return; }
+    if (L) return docsList(S, dd, rid, dg, L);
+    /* 添付の部品（su-doc-live.js）を窓を開いた時に読めなかった時は、方を開くたびにもう一度読みに行く（構造 3） */
+    var off = function () { if (st !== S || S.docs !== dd || dg !== dgNow()) return; dd.loading = false; dd.off = true; dd.msg = '証の写しの部品を読み込めませんでした。画面を読み込み直すと使えます。期限の記録は使えます。'; paint(); };
+    paint();
+    var R = window.RmLazy, src = R && R.FILES && R.FILES.ins && R.FILES.ins.opt && R.FILES.ins.opt[0];
+    if (!R || typeof R.loadFile !== 'function' || !src) return off();
+    R.loadFile(src).then(function () {
+      if (st !== S || S.docs !== dd || dg !== dgNow()) return;
+      var L2 = D();
+      if (L2) docsList(S, dd, rid, dg, L2); else off();
+    }, function (e) { note('写しの部品', e); off(); });
+  }
+  function docsList(S, dd, rid, dg, L) {
+    if (typeof L.ownerOk === 'function' && !L.ownerOk(rid)) { dd.loading = false; dd.off = true; dd.msg = 'この方は写しを付けられません（番号の形）。'; paint(); return; }
     paint();
     Promise.resolve(L.res({ action: 'filesGet', owner: rid }, null, { liveOnly: true })).then(function (r) {
       if (st !== S || !S.docs || S.docs.rid !== rid || dg !== dgNow()) return;
@@ -570,7 +613,7 @@
   }
   function julyHtml(S) {
     var L = julySorted(S);
-    var o = '<p class="ins-sub" id="insJSum">' + julySumHtml(S) + '</p>';
+    var o = msgHtml(S.jtop) + '<p class="ins-sub" id="insJSum">' + julySumHtml(S) + '</p>';
     o += '<div class="ins-tblw"><table class="ins-tbl ins-july"><thead><tr><th scope="col">氏名</th><th scope="col">居室</th><th scope="col">前の割合</th><th scope="col">今回の割合</th><th scope="col">確かめた日</th><th scope="col">状態</th><th scope="col"><span class="ins-sr">保存</span></th></tr></thead><tbody>';
     o += L.map(function (x, i) { return '<tr id="insJRow_' + h(x.rid) + '" class="ins-jr' + (x.changed ? ' ins-r-chg' : '') + '">' + julyCells(S, x, i) + '</tr>'; }).join('');
     o += '</tbody></table></div>';

@@ -744,10 +744,11 @@ input,select,textarea{font-family:inherit; font-size: 0.9375rem}
   .ins-r-over td:first-child,.ins-r-d30 td:first-child{box-shadow:none}
   .ins-due .ins-r-over{box-shadow:inset 4px 0 0 #a50e0e}
   .ins-due .ins-r-d30{box-shadow:inset 4px 0 0 var(--warn-tx)}
-  .ins-july tr{display:grid; grid-template-columns:auto 1fr; grid-template-areas:"nm rm" "prev now" "dt dt" "st sv"; align-items:center; gap:6px 12px; padding:8px; border-bottom:1px solid var(--g3)}
+  .ins-july tr{display:grid; grid-template-columns:8.5em 1fr auto; grid-template-areas:"nm nm rm" "prev now now" "dt dt dt" "st st sv"; align-items:center; gap:6px 12px; padding:8px; border-bottom:1px solid var(--g3)}
   .ins-july .ins-j-nm{grid-area:nm; font-weight:700}
   .ins-july .ins-j-rm{grid-area:rm; justify-self:end}
-  .ins-july .ins-j-prev{grid-area:prev; white-space:nowrap}
+  .ins-july .ins-j-prev{grid-area:prev; min-width:0}
+  .ins-july .ins-j-prev .ins-room{display:inline-block; margin-left:0; font-size:.8125rem; white-space:nowrap}
   .ins-july .ins-j-now{grid-area:now}
   .ins-july .ins-j-now select{width:100%}
   .ins-july .ins-j-dt{grid-area:dt; display:flex; align-items:center; gap:8px; flex-wrap:wrap}
