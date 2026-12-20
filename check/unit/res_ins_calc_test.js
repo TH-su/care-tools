@@ -72,7 +72,7 @@ const TODAY = '2026-12-20';
   t('負担割合証の行が無い方は未登録', it[3].futan.none === true && it[3].futan.bucket === 'none');
   t('認定の期限は頭10字の日付だけ', it[5].cert.end === '2027-02-19' && it[5].cert.bucket === 'later' && it[6].cert.end === '' && it[6].cert.bucket === 'none');
   t('行なし・空の答えでも止まらない', JSON.stringify(C.counts([], [], TODAY)) === '{"over":0,"d30":0,"d60":0}' && JSON.stringify(C.counts(null, null, TODAY)) === '{"over":0,"d30":0,"d60":0}');
-  /* 負担割合証の行の下限（統合 0236 と同じ・今日の年−3 年の7月31日より後だけ数える）の境目 */
+  /* 負担割合証の行の下限（統合 0237 と同じ・今日の年−3 年の7月31日より後だけ数える）の境目 */
   const ppl = [{ rid: 'R111', certEnd: '', copay: '1' }, { rid: 'R112', certEnd: '', copay: '1' }];
   const old = [row(1, 'R111', 'futan', { validTo: '2023-07-31', rate: 1 }), row(2, 'R112', 'futan', { validTo: '2024-07-31', rate: 1 })];
   const it2 = C.items(ppl, old, TODAY);
@@ -85,8 +85,9 @@ const TODAY = '2026-12-20';
   t('形の違う行は捨てる（負担割合証で 7/31 でない・知らない種類・番号が数でない・存在しない日）・知らない sub は空', bad.length === 1 && bad[0].id === 23 && bad[0].sub === '', bad);
   const L = C.lines(it);
   const order = L.map((x) => x.bucket);
-  const rank = { over: 0, d30: 1, d60: 2, later: 3, none: 4, na: 5 };
-  t('期限の近い順: 切れ→30日→60日→それより先→未登録→対象外', order.every((b, i) => i === 0 || rank[order[i - 1]] <= rank[b]) && order[0] === 'over' && order[order.length - 1] === 'na', order);
+  /* 2026-12-20 検品: 医療の「期限なし」（nolimit）を それより先 と 未登録 の間に足した（仕様の変更） */
+  const rank = { over: 0, d30: 1, d60: 2, later: 3, nolimit: 4, none: 5, na: 6 };
+  t('期限の近い順: 切れ→30日→60日→それより先→期限なし→未登録→対象外', order.every((b, i) => i === 0 || rank[order[i - 1]] <= rank[b]) && order[0] === 'over' && order[order.length - 1] === 'na', order);
   t('同じ区分は日数の短い順（切れは超過の長い方が先）', L[0].rid === 'R002' && L[0].kind === 'futan' && L[1].rid === 'R001' && L[1].kind === 'cert', L.slice(0, 2));
 }
 
@@ -141,6 +142,32 @@ t('0 の区分は省く', C.badgeText({ ok: true, over: 0, d30: 1, d60: 0 }) ===
 t('全部 0 は出さない', C.badgeText({ ok: true, over: 0, d30: 0, d60: 0 }) === '');
 t('形の崩れた答えは出さない', [null, {}, { ok: false, error: 'denied' }, { ok: true, over: '1', d30: 0, d60: 0 }, { ok: true, over: -1, d30: 0, d60: 0 }, { ok: true, over: 1.5, d30: 0, d60: 0 }, { ok: true, over: 1 }]
   .every((d) => C.badgeText(d) === ''));
+
+say('■ 期限なし・認定の対象外・証の名前（検品 2026-12-20）');
+{
+  const ppl = [{ rid: 'R401', certEnd: '', copay: '1' }, { rid: 'R402', certEnd: '', copay: '1' }, { rid: 'R403', certEnd: '2027-06-30', copay: '1' }];
+  const rs = [row(1, 'R401', 'iryo', { validTo: null, sub: 'myna' }), row(2, 'R402', 'kaigo', { na: true }), row(3, 'R403', 'iryo', { validTo: '2027-05-01' }),
+    row(4, 'R403', 'kaigo', { na: true })];
+  const it3 = C.items(ppl, rs, TODAY), L3 = C.lines(it3);
+  const by = (rid, k) => L3.filter((x) => x.rid === rid && x.kind === k)[0];
+  t('医療の行があり対象外でなく期限が空の方は「期限なし」（未登録ではない）', it3[0].iryo.bucket === 'nolimit' && by('R401', 'iryo').bucket === 'nolimit' && C.BUCKET_LABEL.nolimit === '期限なし');
+  t('期限なしは数えない', JSON.stringify(C.counts([ppl[0]], [rs[0]], TODAY)) === '{"over":0,"d30":0,"d60":0}');
+  const o = L3.map((x) => x.bucket), iL = o.indexOf('later'), iN = o.indexOf('nolimit'), iU = o.indexOf('none');
+  t('並びは それより先 → 期限なし → 未登録', iL >= 0 && iN > iL && iU > iN, o);
+  t('介護保険の被保険者証を対象外にした方で認定期間が無い時は、認定の行を「対象外」と出す', by('R402', 'cert').bucket === 'na');
+  t('認定期間がある方は対象外にしても期限で出す・数え方は変えない', by('R403', 'cert').bucket === 'later' && JSON.stringify(C.counts([ppl[1]], [rs[1]], TODAY)) === '{"over":0,"d30":0,"d60":0}');
+  t('証の名前は1か所（CARD_LABEL は KIND_LABEL の3つと同じ）', JSON.stringify(C.CARD_LABEL) === JSON.stringify({ kaigo: C.KIND_LABEL.kaigo, futan: C.KIND_LABEL.futan, iryo: C.KIND_LABEL.iryo }));
+  /* changed は prev が無ければ false・done は確かめた日と（割合か対象外）がそろった時だけ */
+  const jp = [{ rid: 'R501', certEnd: '', copay: '' }, { rid: 'R502', certEnd: '', copay: '1' }, { rid: 'R503', certEnd: '', copay: '1' }, { rid: 'R504', certEnd: '', copay: '1' }];
+  const jr = [row(11, 'R501', 'futan', { validTo: '2027-07-31', rate: 2, checkedOn: '2026-12-01' }),
+    row(12, 'R502', 'futan', { validTo: '2027-07-31', rate: 2, checkedOn: null }),
+    row(13, 'R503', 'futan', { validTo: '2027-07-31', rate: null, checkedOn: '2026-12-01' }),
+    row(14, 'R504', 'futan', { validTo: '2027-07-31', na: true, checkedOn: '2026-12-01' })];
+  const J = C.julyList(jp, jr, TODAY), jb = (rid) => J.filter((x) => x.rid === rid)[0];
+  t('changed: 前の割合が無ければ false', jb('R501').prev === null && jb('R501').changed === false && jb('R501').done === true);
+  t('done: 確かめた日が無ければ false（割合が変わっていても）', jb('R502').done === false && jb('R502').changed === true);
+  t('done: 割合も対象外も無ければ false・対象外なら true', jb('R503').done === false && jb('R504').done === true && jb('R504').na === true);
+}
 
 say('■ 氏名を入れない');
 {

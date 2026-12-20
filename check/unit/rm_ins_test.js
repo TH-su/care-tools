@@ -27,23 +27,36 @@ function harness(o) {
   o = o || {};
   const calls = [], notes = [], store = {}, sstore = {}, urls = [], listeners = {}, wl = {}, confirms = [];
   const cls = (init) => { const s = new Set(init || []); return { add: (c) => s.add(c), remove: (c) => s.delete(c), contains: (c) => s.has(c) }; };
+  let bodyHtml = '', bodySets = 0, focused = '';
   const els = {
-    insOpen: { id: 'insOpen', hidden: true, textContent: '', setAttribute() {}, removeAttribute() {} },
+    insOpen: { id: 'insOpen', hidden: true, textContent: '', setAttribute() {}, removeAttribute() {}, focus() { focused = 'insOpen'; } },
     mIns: { id: 'mIns', classList: cls(), contains: () => true },
-    mInsH: { focus() {} },
-    insBody: { innerHTML: '' },
+    mInsH: { focus() { focused = 'mInsH'; } },
+    insBody: { get innerHTML() { return bodyHtml; }, set innerHTML(v) { bodyHtml = v; bodySets++; } },
     'sc-list': { classList: cls(['on']) }
   };
+  /* 描き直さずに出し入れする印・7月の1行の置き場（本物の画面では innerHTML の中にある）。呼ばれた時に作って持つ */
+  const STUB = /^(insDirty_|insJD_|insJRow_|insJSum$|insNotice$)/;
+  const stubs = {};
+  const getEl = (id) => els[id] || (STUB.test(id) ? (stubs[id] = stubs[id] || { id, hidden: true, innerHTML: '', className: '', value: '' }) : null);
+  let nowMs = Date.parse('2026-12-20T03:00:00Z');
+  class FakeDate extends Date { static now() { return nowMs; } }
+  let listFail = false;
+  const holds = {};   // 名前 → 答えを止める（resolve を返す）
+  const hold = (n) => new Promise((r) => { holds[n] = r; });
   const head = { appendChild(s) { setImmediate(() => { const f = s.src.split('?')[0]; if (o.fail && o.fail.includes(f)) { s.onerror && s.onerror(); return; } try { vm.runInContext(read(f), ctx); s.onload && s.onload(); } catch (e) { calls.push({ loadErr: f, e: String(e) }); s.onerror && s.onerror(); } }); }, removeChild() {} };
   let listAns = o.list || listOf(o.today);
   const ctx = {
-    Promise, JSON, Object, Array, String, Number, Math, Date, isFinite, Error, Uint8Array, Blob, atob, btoa,
+    Promise, JSON, Object, Array, String, Number, Math, Date: FakeDate, isFinite, Error, Uint8Array, Blob, atob, btoa,
+    FileReader: class { readAsDataURL(f) { setImmediate(() => { this.result = 'data:' + f.type + ';base64,QUJD'; this.onload && this.onload(); }); } },
+    URL: { createObjectURL: () => 'blob:x', revokeObjectURL() {} },
+    open: () => (o.win ? o.win() : null),
     setTimeout: (f, ms) => (ms && ms >= 1000 ? 0 : setTimeout(f, 0)), clearTimeout() {},
     document: {
-      getElementById: (id) => els[id] || null, head,
+      getElementById: getEl, head,
       createElement: () => ({}),
       addEventListener: (k, f) => { (listeners[k] = listeners[k] || []).push(f); },
-      querySelector: () => null, activeElement: null, contains: () => true
+      querySelector: () => null, activeElement: o.fromBtn ? els.insOpen : null, contains: () => true
     },
     navigator: {},
     localStorage: { get length() { return Object.keys(store).length; }, key: (i) => Object.keys(store)[i], getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } },
@@ -56,7 +69,7 @@ function harness(o) {
     msAuthLoad_: () => Promise.resolve(),
     navEnter: () => calls.push({ nav: 'enter' }), navLeave: () => calls.push({ nav: 'leave' }), toast: (m) => calls.push({ toast: m }),
     SUErrors: { note: (a, b) => notes.push([a, String(b)]) },
-    SUDialog: { confirm: (m) => { confirms.push(m); return Promise.resolve(o.confirm !== false); }, busy: () => false }
+    SUDialog: { confirm: (m) => { confirms.push(m); return o.confirmHold ? hold('confirm') : Promise.resolve(o.confirm !== false); }, busy: () => false }
   };
   ctx.window = ctx;
   if (o.login !== false) store['sb-abc-auth-token'] = '{}';
@@ -68,9 +81,14 @@ function harness(o) {
       rpc: (n, a) => {
         calls.push({ rpc: n, args: a });
         if (o.none && (n === 'res_ins_count' || n === 'res_ins_list')) return Promise.resolve({ error: { code: 'PGRST202' } });
-        if (n === 'res_ins_count') return Promise.resolve({ data: o.count || { ok: true, ver: 1, over: 1, d30: 2, d60: 0 } });
-        if (n === 'res_ins_list') return o.listHold ? o.listHold() : Promise.resolve({ data: listAns });
-        if (n === 'res_ins_put') return Promise.resolve({ data: o.put ? o.put(a) : { ok: true, written: true, id: 9, rev: 2 } });
+        if (n === 'res_ins_count') return o.countHold ? hold('count') : Promise.resolve(o.countErr ? { error: { message: 'Failed to fetch' } } : { data: o.count || { ok: true, ver: 1, over: 1, d30: 2, d60: 0 } });
+        if (n === 'res_ins_list') return o.listHold ? o.listHold() : Promise.resolve(listFail ? { error: { message: 'Failed to fetch' } } : { data: listAns });
+        if (n === 'res_ins_put') return o.putHold ? hold('put') : Promise.resolve({ data: o.put ? o.put(a) : { ok: true, written: true, id: 9, rev: 2 } });
+        if (n === 'res_ins_del') {
+          if (o.noDel) return Promise.resolve({ error: { code: 'PGRST202' } });
+          if (a && a.p_id === 0) return Promise.resolve({ data: { ok: false, error: 'notfound' } });
+          return Promise.resolve({ data: o.del ? o.del(a) : { ok: true, deleted: true } });
+        }
         if (n === 'doc_mode_get') return Promise.resolve({ data: Object.assign({ ok: true, tenant: '00000000-0000-4000-8000-000000000001', stf: { mode: 'shadow' }, adm: { mode: 'live' } }, o.resLive ? { res: { mode: 'live' } } : {}) });
         if (n === 'doc_list') return Promise.resolve({ data: { ok: true, files: { R001: [{ fid: 'dAAAAAAAAAAAA', name: '負担割合証_2026-12-20.pdf', kind: 'futan', title: '負担割合証', size: 10, mime: 'application/pdf', addedAt: '2026-12-20T01:00:00Z', by: '', key: 'x' }] } } });
         return Promise.resolve({ data: { ok: true } });
@@ -85,7 +103,8 @@ function harness(o) {
     tg.hasAttribute = (k) => k in tg.attrs; tg.getAttribute = (k) => (k in tg.attrs ? tg.attrs[k] : null); tg.closest = () => tg;
     (listeners[kind] || []).forEach((f) => f({ type: kind, target: tg, key: target && target.key }));
   };
-  return { ctx, calls, els, notes, store, sstore, urls, confirms, wl, fire, click: (tg) => fire('click', tg), setList: (l) => { listAns = l; }, rpcs: (n) => calls.filter((c) => c.rpc && (!n || c.rpc === n)) };
+  return { ctx, calls, els, notes, store, sstore, urls, confirms, wl, fire, click: (tg) => fire('click', tg), setList: (l) => { listAns = l; }, rpcs: (n) => calls.filter((c) => c.rpc && (!n || c.rpc === n)),
+    stubs, holds, bodySets: () => bodySets, focused: () => focused, setNow: (ms) => { nowMs = ms; }, setListFail: (v) => { listFail = v; } };
 }
 async function opened(o) {
   const h = harness(o);
@@ -116,7 +135,7 @@ async function opened(o) {
   {
     const h = harness({ none: true });
     h.ctx.RmIns.gate(); await tick();
-    t('口が無い（PGRST202・0236 の前）時は入口を出さない（記録にも残さない）', h.els.insOpen.hidden === true && h.notes.length === 0);
+    t('口が無い（PGRST202・0237 の前）時は入口を出さない（記録にも残さない）', h.els.insOpen.hidden === true && h.notes.length === 0);
   }
   {
     const h = harness({ count: { ok: true, over: '1', d30: 0, d60: 0 } });
@@ -248,6 +267,200 @@ async function opened(o) {
     const all = JSON.stringify(h.calls.filter((c) => c.rpc)) + JSON.stringify(h.store) + JSON.stringify(h.sstore) + JSON.stringify(h.urls) + JSON.stringify(h.notes);
     t('★氏名が RPC の引数・localStorage・sessionStorage・URL・記録に出ない', !/架空|見本|onerror/.test(all), all.slice(0, 300));
     t('端末に何も書かない（ログインの控えだけ）', JSON.stringify(Object.keys(h.store)) === '["sb-abc-auth-token"]' && Object.keys(h.sstore).length === 0);
+  }
+
+  say('■ 検品の直し（2026-12-20）');
+  {   /* B1: 答えを待つ間はその証の欄も止める・押した時の方が変わったら欄の文と止めの印に書かない・答えの版を持つ */
+    const h = await whoOpen({ putHold: true });
+    h.fire('change', { attrs: { 'data-ins-f': 'kaigo.checkedOn' }, value: '2026-12-18', type: 'date' });
+    h.click({ attrs: { 'data-ins-save': 'kaigo' } }); await tick();
+    const H = h.els.insBody.innerHTML;
+    t('B1 保存の答えを待つ間は、その証の入力欄も止める（ほかの証は止めない）', /id="insKC" data-ins-f="kaigo.checkedOn" value="2026-12-18" max="[^"]+" disabled/.test(H) && /id="insKN" data-ins-f="kaigo\.na" disabled/.test(H) && !/id="insIC"[^>]*disabled/.test(H));
+    h.click({ attrs: { 'data-ins-who': 'R002' } }); await tick();
+    h.holds.put({ data: { ok: true, written: true, id: 2, rev: 5 } }); await tick(60);
+    t('B1 押した後に別の方を開いたら、届いた答えを今の方の欄の文に書かない', !/保存しました/.test(h.els.insBody.innerHTML) && /見本 花子/.test(h.els.insBody.innerHTML));
+  }
+  {
+    const h2 = await whoOpen({ put: () => ({ ok: true, written: true, id: 2, rev: 7 }) });
+    h2.setListFail(true);
+    h2.fire('change', { attrs: { 'data-ins-f': 'kaigo.checkedOn' }, value: '2026-12-18', type: 'date' });
+    h2.click({ attrs: { 'data-ins-save': 'kaigo' } }); await tick(60);
+    h2.fire('change', { attrs: { 'data-ins-f': 'kaigo.checkedOn' }, value: '2026-12-19', type: 'date' });
+    h2.click({ attrs: { 'data-ins-save': 'kaigo' } }); await tick(60);
+    const ps = h2.rpcs('res_ins_put');
+    t('B1 保存できたら答えの版を持つ（読み直せなくても次の保存は新しい版で送る）', ps.length === 2 && ps[0].args.p_rev === null && ps[1].args.p_rev === 7, ps.map((x) => x.args.p_rev));
+  }
+  {   /* B2: 本物のブラウザの順（input の後に change）でも印が出る・描き直さない・期の確かめは change の時だけ */
+    const h = await whoOpen();
+    const n0 = h.bodySets();
+    h.fire('input', { attrs: { 'data-ins-f': 'kaigo.checkedOn' }, value: '2026-12-18', type: 'date' });
+    h.fire('change', { attrs: { 'data-ins-f': 'kaigo.checkedOn' }, value: '2026-12-18', type: 'date' });
+    t('B2 input→change の順でも「保存していない入力があります」を出し、全体は描き直さない', h.stubs.insDirty_kaigo && h.stubs.insDirty_kaigo.hidden === false && h.bodySets() === n0);
+    h.fire('input', { attrs: { 'data-ins-f': 'futan.rate' }, value: '2', type: 'select-one' });
+    h.fire('change', { attrs: { 'data-ins-f': 'futan.rate' }, value: '2', type: 'select-one' });
+    h.fire('input', { attrs: { 'data-ins-f': 'futan.validTo' }, value: '2026-07-31', type: 'select-one' });
+    h.fire('change', { attrs: { 'data-ins-f': 'futan.validTo' }, value: '2026-07-31', type: 'select-one' });
+    await tick();
+    t('B2 負担割合証の期を変える確かめは change の時だけ（窓は1回）', h.confirms.length === 1 && /期を変えますか/.test(h.confirms[0]), h.confirms);
+    const H = h.els.insBody.innerHTML;
+    t('B5 負担割合証の期の選択肢に同じ期を2つ並べない', (H.match(/<option value="2027-07-31"/g) || []).length === 1, H.match(/<option value="20\d\d-07-31"/g));
+  }
+  {   /* B3: 7月の一覧は1行保存しても全件の読み直しと全体の描き直しをしない */
+    const h = await opened({ today: '2027-07-05', list: listOf('2027-07-05') });
+    h.fire('input', { attrs: { 'data-ins-jrate': 'R001' }, value: '3', type: 'select-one' });   // ほかの行の入力中の値
+    h.fire('input', { attrs: { 'data-ins-jrate': 'R002' }, value: '2', type: 'select-one' });
+    h.fire('change', { attrs: { 'data-ins-jrate': 'R002' }, value: '2', type: 'select-one' });
+    t('B2 7月の一覧も input→change の順で「保存していません」を出す', h.stubs.insJD_R002 && h.stubs.insJD_R002.hidden === false);
+    const n0 = h.bodySets(), l0 = h.rpcs('res_ins_list').length;
+    h.click({ attrs: { 'data-ins-jsave': 'R002' } }); await tick(60);
+    t('B3 1行保存しても全件を読み直さず、全体を描き直さない（ほかの行の入力を落とさない）', h.rpcs('res_ins_list').length === l0 && h.bodySets() === n0, [h.rpcs('res_ins_list').length, l0, h.bodySets(), n0]);
+    t('B3 保存した行・上の数・下の1行だけを描き直す', /確かめ済み/.test(h.stubs.insJRow_R002.innerHTML) && /保存しました/.test(h.stubs.insJRow_R002.innerHTML) && /確かめ済み 1／全 3/.test(h.stubs.insJSum.innerHTML) && /負担割合証の切り替え/.test(h.stubs.insNotice.value), h.stubs.insJSum.innerHTML);
+    h.fire('change', { attrs: { 'data-ins-jrate': 'R003' }, value: '1', type: 'select-one' });
+    h.click({ attrs: { 'data-ins-jsave': 'R003' } }); await tick(60);
+    const ps = h.rpcs('res_ins_put');
+    t('B3 手元の行に答えの版を入れる（同じ方の2回目は新しい版で送る）', ps.length === 2);
+    h.click({ attrs: { 'data-ins-jsave': 'R002' } }); await tick(60);
+    const p3 = h.rpcs('res_ins_put')[2];
+    t('B3 保存した行をもう一度保存すると、答えの版（rev）を添える', p3 && p3.args.p_rev === 2 && p3.args.p_rate === 2, p3 && p3.args);
+  }
+  {   /* B4: 閉じた時は入口のボタンを隠さず件数の文だけ直す・読めなければ前の文のまま・焦点は入口のボタン */
+    const h = await opened({ fromBtn: true });
+    h.ctx.SUAuth.client = ((c) => () => { const x = c(); const r = x.rpc; x.rpc = (n, a) => (n === 'res_ins_count' ? (h.calls.push({ rpc: n, args: a }), Promise.resolve({ data: { ok: true, ver: 1, over: 0, d30: 1, d60: 0 } })) : r(n, a)); return x; })(h.ctx.SUAuth.client);
+    h.click({ id: 'insClose' }); await tick(60);
+    t('B4 閉じると入口のボタンは出たまま、件数の文だけ直す・焦点は入口のボタン', h.els.insOpen.hidden === false && h.els.insOpen.textContent === '🪪 証の期限（30日1）' && h.focused() === 'insOpen', [h.els.insOpen.hidden, h.els.insOpen.textContent, h.focused()]);
+    const h2 = await opened({ fromBtn: true });
+    h2.ctx.SUAuth.client = ((c) => () => { const x = c(); const r = x.rpc; x.rpc = (n, a) => (n === 'res_ins_count' ? Promise.resolve({ error: { message: 'Failed to fetch' } }) : r(n, a)); return x; })(h2.ctx.SUAuth.client);
+    h2.click({ id: 'insClose' }); await tick(60);
+    t('B4 閉じた後に数が読めなかった時は、前の文のまま出しておく', h2.els.insOpen.hidden === false && h2.els.insOpen.textContent === '🪪 証の期限（切れ1・30日2）');
+    const h3 = harness();
+    h3.ctx.RmHvMed.gate(); await tick();
+    t('B4 ほかの窓（受診の結果の薬）の入口は今までどおり（refresh を持たない）', typeof h3.ctx.RmHvMed.refresh === 'undefined' && typeof h3.ctx.RmIns.refresh === 'function');
+  }
+  {   /* B6: 写しの「開く」の答えが届いた時に窓が閉じていたら開いたタブを閉じる・「消す」は確かめの前に止める */
+    let w = null, release;
+    const h = await whoOpen({ resLive: true, win: () => (w = { closed: false, close() { this.closed = true; }, location: {} }), confirmHold: true });
+    h.ctx.SUDocLive = Object.assign({}, h.ctx.SUDocLive, { open: () => new Promise((r) => { release = r; }) });
+    h.click({ attrs: { 'data-ins-dopen': 'dAAAAAAAAAAAA' } }); await tick();
+    h.ctx.RmIns.purge();
+    release({ ok: true, blob: {} }); await tick();
+    t('B6 開く: 答えが届いた時に窓を捨てていたら、開いたタブを閉じる（中身を出さない）', w && w.closed === true && !w.location.href);
+    const h2 = await whoOpen({ resLive: true, confirmHold: true });
+    h2.click({ attrs: { 'data-ins-ddel': 'dAAAAAAAAAAAA' } }); await tick();
+    h2.click({ attrs: { 'data-ins-ddel': 'dAAAAAAAAAAAA' } }); await tick();
+    t('B6 消す: 確かめを聞く前に止める（2回押しても確かめの窓は1つ）', h2.confirms.length === 1, h2.confirms.length);
+    h2.holds.confirm(false); await tick();
+    t('B6 消す: やめたら止めを外す', !/data-ins-ddel="dAAAAAAAAAAAA" disabled/.test(h2.els.insBody.innerHTML));
+  }
+  {   /* B7: 医療の期限の上限は「今日の年に11を足した同じ月日」・日付が変わっていたら保存の前に読み直す */
+    const L = listOf('2029-01-10');
+    const h = await whoOpen({ list: L, today: '2029-01-10' });
+    h.fire('change', { attrs: { 'data-ins-f': 'iryo.validTo' }, value: '2040-01-11', type: 'date' });
+    h.click({ attrs: { 'data-ins-save': 'iryo' } }); await tick();
+    t('B7 上限の次の日（2040-01-11）は送らない（前の作りの「今日＋4018日」なら通っていた）', h.rpcs('res_ins_put').length === 0 && /今日の11年後まで/.test(h.els.insBody.innerHTML));
+    h.fire('change', { attrs: { 'data-ins-f': 'iryo.validTo' }, value: '2040-01-10', type: 'date' });
+    h.click({ attrs: { 'data-ins-save': 'iryo' } }); await tick();
+    t('B7 上限の日（2040-01-10）は送る', h.rpcs('res_ins_put').length === 1 && h.rpcs('res_ins_put')[0].args.p_valid_to === '2040-01-10');
+    const h2 = await whoOpen();
+    const l0 = h2.rpcs('res_ins_list').length;
+    h2.setNow(Date.parse('2026-12-21T03:00:00Z'));
+    h2.fire('change', { attrs: { 'data-ins-f': 'iryo.validTo' }, value: '2027-03-31', type: 'date' });
+    h2.click({ attrs: { 'data-ins-save': 'iryo' } }); await tick(60);
+    const H = h2.els.insBody.innerHTML;
+    t('B7 窓を開いたまま日付が変わっていたら、保存の前に読み直す（送らない・入力は残す）', h2.rpcs('res_ins_put').length === 0 && h2.rpcs('res_ins_list').length === l0 + 1 && /日付が変わったので読み直しました/.test(H) && /value="2027-03-31"/.test(H));
+  }
+  {   /* C3: 札の文（入口の insLabel とメニューの badgeText）が食い違ったら落ちる */
+    const h = harness(), R = h.ctx.RmLazy.insLabel, B = require(path.join(ROOT, 'res-ins-calc.js')).badgeText;
+    const vals = [0, 1, 7, 12, -1, 1.5, '1', null, undefined], bad = [];
+    for (const a of vals) for (const b of vals) for (const c of vals) {
+      const d = { ok: true, over: a, d30: b, d60: c }, l = R(d), x = B(d);
+      const ok = l === null ? x === '' : (l === '🪪 証の期限' + (x ? '（' + x.replace(/^証 /, '') + '）' : '') && (x !== '' || (a === 0 && b === 0 && c === 0)));
+      if (!ok) bad.push([d, l, x]);
+    }
+    [null, {}, { ok: false, over: 1, d30: 0, d60: 0 }, { ok: true }].forEach((d) => { if (R(d) !== null || B(d) !== '') bad.push([d, R(d), B(d)]); });
+    t('C3 入口の文とメニューの札の文は、どの答えでも同じ数え方（' + vals.length ** 3 + '通りと崩れた答え）', bad.length === 0, bad.slice(0, 3));
+    const SRC = read('rm-ins.js');
+    t('C3 証の名前の表は calc の1か所から作る（rm-ins.js に名前を直書きしない）', /var CARD_KIND = C\.CARD_LABEL;/.test(SRC) && !/kaigo:\s*'介護保険の被保険者証'/.test(SRC));
+  }
+
+  say('■ 試験の空回りを埋める（2026-12-20）');
+  {   /* F1: 写しを付ける道。送るファイル名・題に元のファイル名（氏名入り）を出さない */
+    const h = await whoOpen({ resLive: true });
+    const sent = [];
+    const real = h.ctx.SUDocLive;
+    h.ctx.SUDocLive = Object.assign({}, real, { res: (b, u, op) => { sent.push(b); return b.action === 'uploadFile' ? Promise.resolve({ ok: true }) : real.res(b, u, op); } });
+    h.fire('change', { attrs: { 'data-ins-dkind': '1' }, value: 'futan', type: 'select-one' });
+    h.fire('change', { attrs: { 'data-ins-dfile': '1' }, files: [{ name: '架空一郎_負担割合証.pdf', type: 'application/pdf', size: 3 }], type: 'file' });
+    h.click({ id: 'insDUp' }); await tick(60);
+    const up = sent.filter((b) => b.action === 'uploadFile')[0];
+    t('F1 写しを付ける: 種類と日付の名前で送り、元のファイル名（氏名入り）を送らない', up && up.name === '負担割合証_2026-12-20.pdf' && up.title === '負担割合証' && up.kind === 'futan' && up.owner === 'R001' && !/架空/.test(JSON.stringify(up)), up && { name: up.name, title: up.title });
+    t('F1 付けたら「付けました」と出し、一覧を読み直す', /付けました。/.test(h.els.insBody.innerHTML));
+  }
+  {   /* F2: 写しの一覧の遅れた答え（別の方へ移った後・devGen が変わった後）を捨てる */
+    let rel = [];
+    const h = await opened({ resLive: true });
+    const real = h.ctx.SUDocLive;
+    h.ctx.SUDocLive = Object.assign({}, real, { res: (b) => (b.action === 'filesGet' ? new Promise((r) => rel.push([b.owner, r])) : real.res(b)) });
+    h.click({ attrs: { 'data-ins-who': 'R001' } }); await tick();
+    h.click({ id: 'insBack' }); await tick();
+    h.click({ attrs: { 'data-ins-who': 'R002' } }); await tick();
+    rel[0][1]({ ok: true, files: [{ fid: 'dOLDOLDOLDOLD', kind: 'kaigo', addedAt: '2026-12-01T00:00:00Z' }] }); await tick();
+    t('F2 別の方へ移った後に届いた前の方の写しの一覧は捨てる', rel[0][0] === 'R001' && !/dOLDOLDOLDOLD/.test(h.els.insBody.innerHTML));
+    h.ctx.devGen++;
+    rel[1][1]({ ok: true, files: [{ fid: 'dNEWNEWNEWNEW', kind: 'kaigo', addedAt: '2026-12-01T00:00:00Z' }] }); await tick();
+    t('F2 devGen が変わった後に届いた写しの一覧は捨てる', rel[1][0] === 'R002' && !/dNEWNEWNEWNEW/.test(h.els.insBody.innerHTML));
+    rel = [];
+  }
+  {   /* F3: 読んでいる最中の purge の後に答えが届いても何も描かない */
+    let release;
+    const h = await opened({ listHold: () => new Promise((r) => { release = () => r({ data: listOf() }); }) });
+    h.ctx.RmIns.purge();
+    const n0 = h.bodySets();
+    release(); await tick(60);
+    t('F3 読んでいる最中に purge した後に届いた一覧は描かない', h.els.insBody.innerHTML === '' && h.bodySets() === n0);
+  }
+  {   /* F4: 1人分の欄で対象外にした時は p_rate を null で送る */
+    const h = await whoOpen();
+    h.fire('change', { attrs: { 'data-ins-f': 'futan.rate' }, value: '2', type: 'select-one' });
+    h.fire('change', { attrs: { 'data-ins-f': 'futan.na' }, checked: true, type: 'checkbox' });
+    h.click({ attrs: { 'data-ins-save': 'futan' } }); await tick();
+    const p = h.rpcs('res_ins_put')[0];
+    t('F4 1人分の欄で対象外にした時は、割合を選んでいても p_rate を null で送る', p && p.args.p_na === true && p.args.p_rate === null, p && p.args);
+  }
+  {   /* F5: 入口の件数の答えは devGen が変わった後なら捨てる */
+    const h = harness({ countHold: true });
+    h.ctx.RmIns.gate(); await tick();
+    h.ctx.devGen++;
+    h.holds.count({ data: { ok: true, ver: 1, over: 2, d30: 0, d60: 0 } }); await tick();
+    t('F5 件数の答えが届く前に端末の用途が変わったら、入口を出さない', h.els.insOpen.hidden === true && h.els.insOpen.textContent === '');
+  }
+
+  say('■ 負担割合証の記録の取り消し（統合 0237 の res_ins_del）');
+  {
+    const h = await whoOpen();
+    await tick();
+    const H = h.els.insBody.innerHTML;
+    t('I 今選んでいる期の行がある時だけ「この期の記録を取り消す」を出す', /data-ins-fdel="1"[^>]*>この期の記録を取り消す/.test(H));
+    h.click({ attrs: { 'data-ins-fdel': '1' } }); await tick(60);
+    const d = h.rpcs('res_ins_del').filter((c) => c.args.p_id !== 0)[0];
+    t('I 押すと確かめの窓（期の文）を出し、番号と版だけを送り、読み直す', h.confirms.length === 1 && /2026年8月〜2027年7月31日までの負担割合証の記録を取り消します。よろしいですか/.test(h.confirms[0]) &&
+      d && JSON.stringify(Object.keys(d.args).sort()) === '["p_id","p_rev"]' && d.args.p_id === 1 && d.args.p_rev === 3 && /取り消しました。/.test(h.els.insBody.innerHTML) && h.rpcs('res_ins_list').length === 2);
+    const h0 = await whoOpen({ confirm: false });
+    h0.click({ attrs: { 'data-ins-fdel': '1' } }); await tick(60);
+    t('I 確かめでやめたら送らない', h0.rpcs('res_ins_del').filter((c) => c.args.p_id !== 0).length === 0 && !/data-ins-fdel="1" disabled/.test(h0.els.insBody.innerHTML));
+    const h2 = await whoOpen({ del: () => ({ ok: false, error: 'conflict', row: null }) });
+    h2.click({ attrs: { 'data-ins-fdel': '1' } }); await tick(60);
+    t('I conflict（row が null でも）: 「取り消しました」と出さず理由を出して読み直す', !/取り消しました。/.test(h2.els.insBody.innerHTML) && /ほかの人が先に直しました。読み直します。取り消してはいません。/.test(h2.els.insBody.innerHTML) && h2.rpcs('res_ins_list').length === 2);
+    const h3 = await whoOpen({ del: () => ({ ok: false, error: 'badkind' }) });
+    h3.click({ attrs: { 'data-ins-fdel': '1' } }); await tick(60);
+    t('I badkind: 「取り消しました」と出さず理由を出す', !/取り消しました。/.test(h3.els.insBody.innerHTML) && /取り消せませんでした/.test(h3.els.insBody.innerHTML));
+    const h4 = await whoOpen({ noDel: true });
+    await tick();
+    t('I 口が無い（PGRST202）時はボタンを出さず、ほかは今までどおり', !/data-ins-fdel/.test(h4.els.insBody.innerHTML) && /負担割合証を保存/.test(h4.els.insBody.innerHTML) && h4.notes.length === 0);
+    const h5 = await whoOpen();
+    h5.click({ attrs: { 'data-ins-who': 'R002' } }); await tick();
+    t('I 今選んでいる期の行が無い方には出さない', !/data-ins-fdel/.test(h5.els.insBody.innerHTML));
+    const all = JSON.stringify(h.rpcs('res_ins_del'));
+    t('I 取り消しの引数に氏名が出ない', !/架空|見本|onerror/.test(all));
   }
 
   say('■ 置き方');

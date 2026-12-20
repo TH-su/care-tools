@@ -491,6 +491,8 @@ const CENSUS = {
   ],
   "rm-ins.js": [   /* 入居者マスタの証の期限の窓（2026-12-20）。氏名・居室・証の名前・日付・割合・写しの名前・知らせる1行は esc を通す */
     [F, "if (b) b.innerHTML = ''"],
+    [E, "tr.innerHTML = julyCells(S, L[i], i)"],   // 7月の一覧の1行だけ（氏名・居室・割合・日付は h を通す・2026-12-20 検品）
+    [N, "sum.innerHTML = julySumHtml(S)"],          // 確かめ済みの数と期の年だけ
     [E, "b.innerHTML = o"]
   ],
   "rm-medwatch.js": [   /* 入居者マスタの薬の見守りの窓（2026-12-15）。氏名・居室・変わった行・見る点・申し送りの候補の文は h（esc と同じ）を通す */

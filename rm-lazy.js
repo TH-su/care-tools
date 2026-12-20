@@ -3,7 +3,7 @@
  * 対象の窓（部品の名前・版はこの下の FILES の表だけに書く。版は受診連絡の画面など、同じ部品を読むほかの画面と同じにする）:
  *   hvmed   … 「🏥 受診の結果の薬」の窓（hv-med-calc.js → hv-med-alert.js → rm-hvmed.js）
  *   genofam … 「👪 家族構成図からの直しの候補」の窓（geno-fam-calc.js → rm-genofam.js）
- *   ins     … 「🪪 証の期限」の窓（res-ins-calc.js・su-doc-live.js → rm-ins.js・本人依頼 2026-12-20）。入口は共通 DB（統合 0236）の数だけの口
+ *   ins     … 「🪪 証の期限」の窓（res-ins-calc.js・su-doc-live.js → rm-ins.js・本人依頼 2026-12-20）。入口は共通 DB（統合 0237）の数だけの口
  *             res_ins_count を引数なしで聞き、口がある時は件数が0でも出す（窓は負担割合証の確かめの入口でもあるため）。口が無い時は静かに出さない。
  *             su-doc-live.js（証の写しの添付）は読めなくても窓を開く（期限の記録だけ使える）
  * 開いた時に読む前と同じ形で入口のボタンを出すため、入口（ボタン・反映待ちの件数・window.RmHvMed／window.RmGenoFam の gate・purge・
@@ -116,8 +116,9 @@
       if (impl[cfg.key]) { try { impl[cfg.key].purge(); } catch (e) { note('捨てる', e); } }
       try { var m = modal(); if (m) m.classList.remove('on'); var b = el(cfg.body); if (b) b.innerHTML = ''; hideBtn(); } catch (e) { /* そのまま */ }
     }
-    function gate() {
-      hideBtn();
+    /* keep: 窓を閉じた後の読み直し（証の期限だけ）。ボタンを隠さず、読めた時だけ件数の文を直し、読めなければ前の文のまま */
+    function gate(keep) {
+      if (!keep) hideBtn();
       if (!live() || typeof mcHasLogin_ !== 'function' || !mcHasLogin_() || typeof Promise === 'undefined') { purge(); return; }
       var dg = devGen, my = ++countGen;
       msAuthLoad_().then(function () { return window.SUAuth.check(); }).then(function (s) {
@@ -129,7 +130,7 @@
             var d = r && !r.error ? r.data : null;
             if (dg !== devGen || my !== countGen || !live()) return;
             var t = cfg.label(d), b = el(cfg.btn);
-            if (t === null || !b) return;   // 口が無い・断られた・形が違う時は出さない
+            if (t === null || !b) return;   // 口が無い・断られた・形が違う時は出さない（keep の時は前の文のまま）
             b.textContent = t; b.hidden = false;
           });
         }
@@ -164,7 +165,9 @@
       var t = ev.target && ev.target.closest ? ev.target.closest('#' + cfg.btn) : null;
       if (t && t.id === cfg.btn) open();
     });
-    return { gate: gate, purge: purge, isOpen: isOpen, close: close, paintBtn: paintBtn, email: function () { return email; } };
+    var api = { gate: function () { gate(false); }, purge: purge, isOpen: isOpen, close: close, paintBtn: paintBtn, email: function () { return email; } };
+    if (typeof cfg.label === 'function') api.refresh = function () { gate(true); };
+    return api;
   }
 
   window.RmLazy = { load: load, mount: mount, has: has, FILES: FILES, staleOf: staleOf, insLabel: insLabel };

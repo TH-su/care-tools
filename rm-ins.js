@@ -2,7 +2,7 @@
  *
  * 1. 「期限の近い順」: 在籍の方の3つの証（認定＝入居者マスタの認定期間・負担割合証・医療保険証／資格確認書）を1行ずつ、
  *    切れ→30日→60日→それより先→未登録→対象外の順に並べる（区分は色だけでなく文字でも出す・決まりは res-ins-calc.js）。
- *    氏名を押すとその方の3つの証を直す欄と、証の写しの欄が開く。保存は証ごと（共通 DB 統合 0236 の res_ins_put）。
+ *    氏名を押すとその方の3つの証を直す欄と、証の写しの欄が開く。保存は証ごと（共通 DB 統合 0237 の res_ins_put）。
  *    認定の期限は読むだけ（正本は入居者マスタの認定期間）。負担割合の請求の正本は入居者マスタの負担割合で、自動では書き換えない。
  * 2. 「負担割合証の確かめ（◯年8月から）」: 在籍の全員の一覧（前の割合・今回の割合・確かめた日・状態）と、請求の担当へ知らせる1行（画面の中で組むだけ・
  *    ［写す］はクリップボードへ写すだけ）。6月・7月は窓を開いた時にこちらを先に出す。
@@ -13,7 +13,9 @@
  * ★保存できなかった時は「保存しました」と出さず、欄の値を残して理由を出す。ほかの人が先に直した（conflict）時はその証だけ読み直す
  *   （ほかの証の保存していない入力は残す）。保存していない入力がある時は、閉じる・別の方を開く・戻る・頁を離れる前に確かめる。
  * ★端末の用途が変わった時（devGen）と、遅れて届いた答えは捨てる。purge（resident-master-boot.js の applyDeviceGuard）は確かめなしで全部捨てる。
- * 入口のボタンと件数は rm-lazy.js が最初から持ち、この部品はボタンを押した時に rm-lazy.js が読む。
+ * ★負担割合証の今選んでいる期の記録は「この期の記録を取り消す」で取り消せる（期を取り違えた時の道・統合 0237 の res_ins_del・口が無い時は出さない）。
+ * ★7月の一覧は1行保存しても全件を読み直さず、その行と上の数・下の1行だけを描き直す（全件の読み直しは［読み直す］と conflict の時だけ）。
+ * 入口のボタンと件数は rm-lazy.js が最初から持ち、この部品はボタンを押した時に rm-lazy.js が読む。窓を閉じた時はボタンを隠さず件数の文だけ直す。
  * 入居者マスタの画面の部品の名前（devGen・getDeviceRole・msAuthLoad_・navEnter・navLeave・toast・roster）を使う。試験は check/unit/rm_ins_test.js
  */
 (function () {
@@ -23,7 +25,7 @@
   if (!C) return;
   var st = null, gen = 0, opener = null;
   var MAX_BYTES = 10 * 1024 * 1024;
-  var CARD_KIND = { kaigo: '介護保険の被保険者証', futan: '負担割合証', iryo: '医療保険証・資格確認書' };
+  var CARD_KIND = C.CARD_LABEL;   // 証の名前は res-ins-calc.js の1か所から（検品 2026-12-20）
   var EXT = { 'application/pdf': '.pdf', 'image/jpeg': '.jpg', 'image/png': '.png' };
 
   function el(id) { return document.getElementById(id); }
@@ -41,6 +43,15 @@
     try { if (window.SUErrors && typeof window.SUErrors.note === 'function') window.SUErrors.note('証の期限: ' + where, e && e.message || e); } catch (x) { /* 記録できなくても止めない */ }
   }
   function md(s) { var o = C.ymd(s); return o ? o.y + '/' + o.m + '/' + o.d : ''; }
+  /* 端末の時計の東京の日付（窓を開いたまま日付が変わったかを見るだけ・今日の値は共通 DB の答えを使う） */
+  function tokyoDay() { try { return new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10); } catch (e) { return ''; } }
+  function dayChanged(S) { var d = tokyoDay(); return !!(S.loadDay && d && d !== S.loadDay); }
+  /* 医療の期限の上限（共通 DB と同じ「今日の年に11を足した同じ月日」・2月29日は28日） */
+  function iryoMax(today) {
+    var t = C.ymd(today); if (!t) return '';
+    var y = t.y + 11, last = new Date(Date.UTC(y, t.m, 0)).getUTCDate();
+    return C.iso({ y: y, m: t.m, d: Math.min(t.d, last) });
+  }
   /* 名簿（メモリ）から氏名と居室を番号で引く。名簿に居ない方は番号だけ */
   function who(rid) {
     var list = typeof roster !== 'undefined' && Array.isArray(roster) ? roster : [];
@@ -50,7 +61,8 @@
     }
     return { name: '', room: '' };
   }
-  function nameHtml(rid) { var w = who(rid); return w.name ? h(w.name) : '（名簿に無い方・No.' + h(rid) + '）'; }
+  /* 氏名は姓と名の間でだけ折る（.ins-nm の keep-all） */
+  function nameHtml(rid) { var w = who(rid); return '<span class="ins-nm">' + (w.name ? h(w.name) : '（名簿に無い方・No.' + h(rid) + '）') + '</span>'; }
   function confirmAsk(msg) {
     try { if (window.SUDialog && typeof window.SUDialog.confirm === 'function') return Promise.resolve(window.SUDialog.confirm(msg)); } catch (e) { note('確かめの窓', e); }
     return Promise.resolve(window.confirm(msg));
@@ -65,7 +77,7 @@
     if (isOpen()) return;
     opener = document.activeElement;
     st = { loading: true, msg: '', today: '', people: [], rows: [], tab: '', who: '', forms: {}, dirty: {}, busy: {}, fmsg: {},
-      july: {}, jbusy: {}, jmsg: {}, docs: null };
+      july: {}, jbusy: {}, jmsg: {}, docs: null, loadDay: '', delOk: undefined };
     m.classList.add('on');
     try { if (typeof navEnter === 'function') navEnter(); } catch (e) { /* そのまま */ }
     try { el('mInsH').focus(); } catch (e) { /* そのまま */ }
@@ -83,8 +95,12 @@
     gen++; st = null; m.classList.remove('on');
     var b = el('insBody'); if (b) b.innerHTML = '';
     try { if (!fromPop && el('sc-list') && el('sc-list').classList.contains('on') && typeof navLeave === 'function') navLeave(); } catch (e) { /* そのまま */ }
-    try { if (opener && opener.focus && document.contains(opener)) opener.focus(); } catch (e) { /* そのまま */ }
-    try { if (window.RmIns && typeof window.RmIns.gate === 'function') window.RmIns.gate(); } catch (e) { note('件数', e); }   // 入口の件数を読み直す
+    try {
+      var fb = (opener && opener.focus && document.contains(opener)) ? opener : el('insOpen');
+      if (fb && fb.focus) fb.focus();
+    } catch (e) { /* そのまま */ }
+    /* 入口の件数を読み直す。ボタンは隠さず、読めた時だけ文を直す（読めなければ前の文のまま・検品 2026-12-20） */
+    try { if (window.RmIns && typeof window.RmIns.refresh === 'function') window.RmIns.refresh(); } catch (e) { note('件数', e); }
     return true;
   }
   /* 閉じる。保存していない入力がある時は確かめる（やめたら開いたまま＝false） */
@@ -107,7 +123,7 @@
     rpc('res_ins_list').then(function (d) {
       if (my !== gen || dg !== dgNow() || st !== S || !live()) return;
       if (!d || d.ok !== true || !C.isYmd(d.today) || !Array.isArray(d.people) || !Array.isArray(d.rows)) throw new Error('bad');
-      S.today = d.today; S.people = C.normPeople(d.people); S.rows = C.normRows(d.rows); S.msg = '';
+      S.today = d.today; S.people = C.normPeople(d.people); S.rows = C.normRows(d.rows); S.msg = ''; S.loadDay = tokyoDay();
       if (!S.tab) { var mo = C.ymd(d.today).m; S.tab = (mo === 6 || mo === 7) ? 'july' : 'due'; }
       if (S.who) fillForms(S, false);
       Object.keys(S.july).forEach(function (rid) { if (S.july[rid] && !S.july[rid].dirty) delete S.july[rid]; });
@@ -116,6 +132,20 @@
       S.msg = noFn(e) ? 'まだ使えません（共通のデータベースの更新が要ります）。管理者に知らせてください。' : '読めませんでした。「読み直す」を押してください。';
       if (!noFn(e)) note('一覧', e);
     }).then(function () { if (st === S) { S.loading = false; paint(); } });
+  }
+  /* 負担割合証の記録の取り消しの口（統合 0237 の res_ins_del）があるかを1回だけ確かめる。
+     無い番号（0）を送り、口が無い（noFn）時はボタンを出さない。答えが届けば出す（仮置き）。 */
+  function probeDel(S) {
+    if (!S || S.delOk !== undefined || S.delProbe) return;
+    var dg = dgNow(); S.delProbe = true;
+    rpc('res_ins_del', { p_id: 0, p_rev: 0 }).then(function (d) {
+      if (st !== S || dg !== dgNow()) return;
+      S.delOk = !!(d && typeof d === 'object'); if (S.who) paint();
+    }, function (e) {
+      if (st !== S || dg !== dgNow()) return;
+      S.delProbe = false;
+      if (noFn(e) || (e && e.code === '42501')) S.delOk = false;   // 一時の失敗は、次に方を開いた時に確かめ直す
+    });
   }
 
   /* ── 1人分の欄 ── */
@@ -149,7 +179,7 @@
     var go = function () {
       if (st !== S) return;
       S.who = rid; S.forms = {}; S.dirty = {}; S.fmsg = {}; S.busy = {}; S.docs = null;
-      fillForms(S, true); paint(); loadDocs();
+      fillForms(S, true); paint(); loadDocs(); probeDel(S);
       try { var x = el('insWhoH'); if (x) x.focus(); } catch (e) { /* そのまま */ }
     };
     if (S.who && (S.dirty.kaigo || S.dirty.futan || S.dirty.iryo || (S.docs && S.docs.file))) {
@@ -174,7 +204,7 @@
     if (kind === 'futan' && !f.na && !C.rateOf(f.rate)) return '負担の割合（1割・2割・3割）を選ぶか、「対象外」に✔を入れてください。';
     if (kind === 'iryo' && f.validTo) {
       if (!C.isYmd(f.validTo)) return '期限を正しく入れてください。';
-      if (f.validTo < '2000-01-01' || f.validTo > C.addDays(S.today, 4018)) return '期限は 2000年から、今日の11年後までの日を入れてください。';
+      if (f.validTo < '2000-01-01' || f.validTo > iryoMax(S.today)) return '期限は 2000年から、今日の11年後までの日を入れてください。';
     }
     return '';
   }
@@ -198,9 +228,9 @@
     var dg = dgNow(), my = gen;
     rpc('res_ins_put', argsOf(S, kind, f, rid)).then(function (d) {
       if (st !== S || dg !== dgNow() || !live()) return;
-      /* 直すものが無い保存は written:false（統合 0236）。保存はできているので「変わっていません」と出す */
-      if (d && d.ok === true && d.written === true) return done(true, '保存しました。', false);
-      if (d && d.ok === true && d.written === false) return done(true, '前と同じ内容なので、変わっていません。', false);
+      /* 直すものが無い保存は written:false（統合 0237）。保存はできているので「変わっていません」と出す */
+      if (d && d.ok === true && d.written === true) return done(true, '保存しました。', false, d);
+      if (d && d.ok === true && d.written === false) return done(true, '前と同じ内容なので、変わっていません。', false, d);
       var c = d && typeof d.error === 'string' ? d.error : '';
       if (c === 'conflict') return done(false, 'ほかの人が先に直しました。読み直します。', true);
       if (!REFUSE[c]) note('保存', { message: 'ok:false ' + c });
@@ -214,23 +244,68 @@
     });
     return my;
   }
+  var DAY_MSG = '日付が変わったので読み直しました。内容を確かめて、もう一度保存してください。';
   function saveCard(kind) {
     var S = st; if (!S || !S.who || S.busy[kind]) return;
     var f = S.forms[kind], rid = S.who;
+    if (dayChanged(S)) { S.fmsg[kind] = { err: true, text: DAY_MSG }; load(); return; }   // 入力は残る（fillForms は保存していない証を残す）
     var why = checkForm(S, kind, f);
     if (why) { S.fmsg[kind] = { err: true, text: why }; paint(); return; }
     S.busy[kind] = true; S.fmsg[kind] = { err: false, text: '保存しています…' }; paint();
-    put(S, kind, f, rid, function (ok, text, conflict) {
+    put(S, kind, f, rid, function (ok, text, conflict, d) {
       if (st !== S) return;
-      S.busy[kind] = false;
+      var same = S.who === rid;   // 押した時の方が今も開いている時だけ、欄の文と busy を書く
+      if (same) S.busy[kind] = false;
       if (ok || conflict) {
-        if (S.who === rid) { S.dirty[kind] = false; }   // 保存できた証と、先に直された証だけ読み直した値にする（ほかの証の入力は残す）
-        S.fmsg[kind] = { err: !ok, text: conflict ? text + '内容を確かめて、もう一度入れてください。' : text };
+        if (same) {
+          S.dirty[kind] = false;   // 保存できた証と、先に直された証だけ読み直した値にする（ほかの証の入力は残す）
+          if (ok && d && typeof d.rev === 'number' && S.forms[kind]) S.forms[kind].rev = d.rev;   // 読み直せなくても次の保存が新しい版で送れる
+          S.fmsg[kind] = { err: !ok, text: conflict ? text + '内容を確かめて、もう一度入れてください。' : text };
+        }
         load();
         return;
       }
-      S.fmsg[kind] = { err: true, text: text };   // 欄の値は残す
-      paint();
+      if (same) { S.fmsg[kind] = { err: true, text: text }; paint(); }   // 欄の値は残す
+    });
+  }
+  /* 負担割合証の今選んでいる期の記録を取り消す（期を取り違えて入れた時に直す道・統合 0237 の res_ins_del） */
+  function delFutan() {
+    var S = st; if (!S || !S.who || S.busy.futan || S.delOk !== true) return;
+    var rid = S.who, end = S.forms.futan && S.forms.futan.validTo, r = rowOf(S, rid, 'futan', end), dg = dgNow();
+    if (!r) return;
+    var y = C.ymd(end).y;
+    S.busy.futan = true; paint();   // 確かめを聞く前に止める（2回押しで窓が2つ積まれない）
+    confirmAsk((y - 1) + '年8月〜' + y + '年7月31日までの負担割合証の記録を取り消します。よろしいですか').then(function (ok) {
+      if (st !== S || S.who !== rid || dg !== dgNow()) return null;
+      if (!ok) { S.busy.futan = false; paint(); return null; }
+      S.fmsg.futan = { err: false, text: '取り消しています…' }; paint();
+      return rpc('res_ins_del', { p_id: r.id, p_rev: r.rev }).then(function (d) {
+        if (st !== S || dg !== dgNow() || !live()) return;
+        var same = S.who === rid;
+        if (same) S.busy.futan = false;
+        var c = d && typeof d.error === 'string' ? d.error : '';
+        if (d && d.ok === true && d.deleted === true) {
+          if (same) { S.dirty.futan = false; S.fmsg.futan = { err: false, text: '取り消しました。' }; }   // 期は今のまま、読み直した値で欄を作り直す
+          load(); return;
+        }
+        if (c === 'conflict' || c === 'notfound') {
+          if (same) { S.dirty.futan = false; S.fmsg.futan = { err: true, text: (c === 'conflict' ? 'ほかの人が先に直しました。' : 'この記録はもうありません。') + '読み直します。取り消してはいません。' }; }
+          load(); return;
+        }
+        if (!REFUSE[c]) note('取り消し', { message: 'ok:false ' + c });
+        var why = c === 'badkind' ? '取り消せませんでした。画面を読み込み直してから、もう一度押してください。' : c === 'denied' ? REFUSE.denied : '取り消せませんでした。もう一度押してください。';
+        if (same) { S.fmsg.futan = { err: true, text: why }; paint(); }
+      }, function (e) {
+        if (st !== S || dg !== dgNow()) return;
+        var same = S.who === rid;
+        if (same) S.busy.futan = false;
+        if (noFn(e)) S.delOk = false;
+        else if (!(e && e.code === '42501')) note('取り消し', e);
+        if (same) {
+          S.fmsg.futan = { err: true, text: e && e.code === '42501' ? REFUSE.denied : noFn(e) ? 'まだ使えません（共通のデータベースの更新が要ります）。' : '取り消せたか確かめられませんでした。「読み直す」を押してから確かめてください。' };
+          paint();
+        }
+      });
     });
   }
 
@@ -240,27 +315,43 @@
     if (j) return j;
     return { rate: x.na ? 'na' : (x.now ? String(x.now) : ''), checkedOn: x.checkedOn || S.today, dirty: false };
   }
+  /* 保存できた行を答えの版とその場の値で手元の行に入れる（全件は読み直さない） */
+  function keepRow(S, rid, end, f, d) {
+    var r = rowOf(S, rid, 'futan', end), rate = f.na ? null : C.rateOf(f.rate);
+    if (r) {
+      r.checkedOn = f.checkedOn || ''; r.rate = rate; r.na = !!f.na;
+      if (d && typeof d.rev === 'number') r.rev = d.rev;
+      return;
+    }
+    S.rows.push({ id: d && typeof d.id === 'number' ? d.id : -1, rid: rid, kind: 'futan', validTo: end, checkedOn: f.checkedOn || '', rate: rate, sub: '', na: !!f.na,
+      rev: d && typeof d.rev === 'number' ? d.rev : null });
+  }
   function saveJuly(rid) {
     var S = st; if (!S || S.jbusy[rid]) return;
     var end = C.listTermEnd(S.today);
     var x = C.julyList(S.people, S.rows, S.today).filter(function (y) { return y.rid === rid; })[0];
     if (!x) return;
     var j = julyDraft(S, x);
+    if (dayChanged(S)) { S.july[rid] = j; S.jmsg[rid] = { err: true, text: DAY_MSG }; load(); return; }   // 入力中の行は残る
     var f = { validTo: end, rate: j.rate === 'na' ? '' : j.rate, na: j.rate === 'na', checkedOn: j.checkedOn, rev: x.row ? x.row.rev : null };
     var why = !j.rate ? '今回の割合を選んでください（証が無い方は「対象外」）。' : (!j.checkedOn ? '確かめた日を入れてください。' : checkForm(S, 'futan', f));
-    if (why) { S.jmsg[rid] = { err: true, text: why }; paint(); return; }
-    S.july[rid] = j; S.jbusy[rid] = true; S.jmsg[rid] = { err: false, text: '保存しています…' }; paint();
-    put(S, 'futan', f, rid, function (ok, text, conflict) {
+    if (why) { S.jmsg[rid] = { err: true, text: why }; paintJulyRow(S, rid); return; }
+    S.july[rid] = j; S.jbusy[rid] = true; S.jmsg[rid] = { err: false, text: '保存しています…' }; paintJulyRow(S, rid);
+    put(S, 'futan', f, rid, function (ok, text, conflict, d) {
       if (st !== S) return;
       S.jbusy[rid] = false;
-      if (ok || conflict) {
+      if (conflict) {   // 全件を読み直すのは［読み直す］と conflict の時だけ
         delete S.july[rid];
-        S.jmsg[rid] = { err: !ok, text: conflict ? text + '内容を確かめて、もう一度入れてください。' : text };
+        S.jmsg[rid] = { err: true, text: text + '内容を確かめて、もう一度入れてください。' };
         load();
         return;
       }
-      S.jmsg[rid] = { err: true, text: text };
-      paint();
+      if (ok) {
+        keepRow(S, rid, end, f, d);
+        if (!S.july[rid] || S.july[rid] === j) delete S.july[rid];
+        S.jmsg[rid] = { err: false, text: text };
+      } else S.jmsg[rid] = { err: true, text: text };
+      paintJulyRow(S, rid);
     });
   }
   function noticeText(S) {
@@ -297,7 +388,7 @@
       else { S.docs.off = !!(r && (r.notyet || r.badowner)); S.docs.msg = String(r && r.error || '証の写しの一覧を読めませんでした。'); }
       paint();
     }, function (e) {
-      if (st !== S || !S.docs || S.docs.rid !== rid) return;
+      if (st !== S || !S.docs || S.docs.rid !== rid || dg !== dgNow()) return;
       note('写しの一覧', e); S.docs.loading = false; S.docs.msg = '証の写しの一覧を読めませんでした。'; paint();
     });
   }
@@ -334,26 +425,31 @@
   }
   function openDoc(fid) {
     var S = st, L = D(); if (!S || !S.docs || !L) return;
-    var rid = S.docs.rid, w = null;
+    var dd = S.docs, rid = dd.rid, dg = dgNow(), w = null;
+    var gone = function () { return st !== S || S.docs !== dd || dg !== dgNow() || !live(); };
+    var shutW = function () { try { if (w) w.close(); } catch (e) { /* そのまま */ } };
     try { w = window.open('', '_blank'); } catch (e) { w = null; }
     Promise.resolve(L.open('res', rid, fid)).then(function (r) {
+      if (gone()) { shutW(); return; }   // 押した後に窓を閉じた・別の方へ移った・端末の用途が変わった時は、開いたタブを閉じる
       if (!r || !r.ok || !r.blob) {
-        try { if (w) w.close(); } catch (e) { /* そのまま */ }
-        if (st === S && S.docs) { S.docs.fmsg = { err: true, text: String(r && r.error || '開けませんでした。もう一度押してください。') }; paint(); }
+        shutW();
+        dd.fmsg = { err: true, text: String(r && r.error || '開けませんでした。もう一度押してください。') }; paint();
         return;
       }
       var url = URL.createObjectURL(r.blob);
       if (w) w.location.href = url;
-      else if (st === S && S.docs) { S.docs.fmsg = { err: true, text: '新しいタブを開けませんでした。ブラウザのポップアップの許可を確かめてください。' }; paint(); }
+      else { dd.fmsg = { err: true, text: '新しいタブを開けませんでした。ブラウザのポップアップの許可を確かめてください。' }; paint(); }
       setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) { /* そのまま */ } }, 300000);
-    }, function (e) { note('写しを開く', e); try { if (w) w.close(); } catch (x) { /* そのまま */ } });
+    }, function (e) { note('写しを開く', e); shutW(); });
   }
   function removeDoc(fid) {
     var S = st, L = D(); if (!S || !S.docs || !L || S.docs.busy) return;
     var dd = S.docs, rid = dd.rid;
+    dd.busy = true; paint();   // 確かめを聞く前に止める（2回押しで確かめの窓が2つ積まれない）
     confirmAsk('この写しを消します。消した写しは画面から元に戻せません。消しますか？').then(function (ok) {
-      if (!ok || st !== S || S.docs !== dd) return null;
-      dd.busy = true; dd.fmsg = { err: false, text: '消しています…' }; paint();
+      if (st !== S || S.docs !== dd) return null;
+      if (!ok) { dd.busy = false; paint(); return null; }
+      dd.fmsg = { err: false, text: '消しています…' }; paint();
       return L.res({ action: 'removeFile', owner: rid, fid: fid }, null, { liveOnly: true });
     }).then(function (r) {
       if (r === null || r === undefined || st !== S || S.docs !== dd) return;
@@ -370,29 +466,32 @@
     if (x.kind === 'iryo') return C.KIND_LABEL.iryo + (x.sub ? '（' + C.SUB_LABEL[x.sub] + '）' : '');
     return C.KIND_LABEL[x.kind];
   }
+  /* 899px 以下は1行を縦のカードにする（resident-master.css）。.ins-lbl は狭い幅だけに出す項目の名前 */
+  function lbl(t) { return '<span class="ins-lbl">' + t + ' </span>'; }
   function dueHtml(S) {
     var L = C.lines(C.items(S.people, S.rows, S.today));
     var c = C.counts(S.people, S.rows, S.today);
     var o = '<p class="ins-sub">期限切れ ' + c.over + '・30日以内 ' + c.d30 + '・60日以内 ' + c.d60 + '（認定の期限は入居者マスタの認定期間）。氏名を押すと、その方の証を直せます。</p>';
-    o += '<div class="ins-tblw"><table class="ins-tbl"><thead><tr><th scope="col">氏名</th><th scope="col">居室</th><th scope="col">証</th><th scope="col">期限</th><th scope="col">あと／超過</th><th scope="col">確かめた日</th></tr></thead><tbody>';
+    o += '<div class="ins-tblw"><table class="ins-tbl ins-due"><thead><tr><th scope="col">氏名</th><th scope="col">居室</th><th scope="col">証</th><th scope="col">期限</th><th scope="col">あと／超過</th><th scope="col">確かめた日</th></tr></thead><tbody>';
     o += L.map(function (x) {
       var w = who(x.rid);
-      return '<tr class="ins-r ins-r-' + h(x.bucket) + '"><td><button type="button" class="ins-who" data-ins-who="' + h(x.rid) + '">' + nameHtml(x.rid) + '</button></td>' +
-        '<td>' + h(w.room) + '</td><td>' + h(lineKind(x)) + (x.mismatch ? '<br><span class="ins-warn">⚠ 入居者マスタの負担割合と違います</span>' : '') + '</td>' +
-        '<td>' + (x.end ? h(md(x.end)) : '—') + '</td><td>' + tag(x.bucket) + (x.days != null && x.bucket !== 'na' ? ' ' + h(C.daysText(x.days)) : '') + '</td>' +
-        '<td>' + (x.checkedOn ? h(md(x.checkedOn)) : '—') + '</td></tr>';
+      return '<tr class="ins-r ins-r-' + h(x.bucket) + '"><td class="ins-c-nm"><button type="button" class="ins-who" data-ins-who="' + h(x.rid) + '">' + nameHtml(x.rid) + '</button></td>' +
+        '<td class="ins-c-rm">' + (w.room ? lbl('居室') : '') + h(w.room) + '</td><td class="ins-c-kd">' + h(lineKind(x)) + (x.mismatch ? '<br><span class="ins-warn">⚠ 入居者マスタの負担割合と違います</span>' : '') + '</td>' +
+        '<td class="ins-c-end">' + lbl('期限') + (x.end ? h(md(x.end)) : '—') + '</td><td class="ins-c-left">' + tag(x.bucket) + (x.days != null && x.bucket !== 'na' ? ' ' + h(C.daysText(x.days)) : '') + '</td>' +
+        '<td class="ins-c-ck">' + lbl('確かめた日') + (x.checkedOn ? h(md(x.checkedOn)) : '—') + '</td></tr>';
     }).join('');
     return o + '</tbody></table></div>';
   }
-  function checkRow(id, label, f, k, extra) {
-    return '<label class="ins-f" for="' + id + '"><span>' + label + '</span><input type="date" id="' + id + '" data-ins-f="' + k + '" value="' + h(f[extra || 'checkedOn'] || '') + '" max="' + h(st.today) + '"></label>';
+  function dis(S, k) { return S.busy[k] ? ' disabled' : ''; }   // 保存の答えを待つ間は、その証の入力欄も止める
+  function checkRow(id, label, f, k, d) {
+    return '<label class="ins-f" for="' + id + '"><span>' + label + '</span><input type="date" id="' + id + '" data-ins-f="' + k + '" value="' + h(f.checkedOn || '') + '" max="' + h(st.today) + '"' + d + '></label>';
   }
-  function naRow(id, f, k) {
-    return '<label class="ins-chk" for="' + id + '"><input type="checkbox" id="' + id + '" data-ins-f="' + k + '.na"' + (f.na ? ' checked' : '') + '> 対象外（この証が無い方）</label>';
+  function naRow(id, f, k, d) {
+    return '<label class="ins-chk" for="' + id + '"><input type="checkbox" id="' + id + '" data-ins-f="' + k + '.na"' + (f.na ? ' checked' : '') + d + '> 対象外（この証が無い方）</label>';
   }
-  function saveBtn(S, k) {
-    return '<div class="ins-act"><button type="button" class="btn btn-pri" data-ins-save="' + k + '"' + (S.busy[k] ? ' disabled' : '') + '>' + h(CARD_KIND[k]) + 'を保存</button>' +
-      (S.dirty[k] ? '<span class="ins-dirty">保存していない入力があります</span>' : '') + '</div>' + msgHtml(S.fmsg[k]);
+  function saveBtn(S, k, extra) {
+    return '<div class="ins-act"><button type="button" class="btn btn-pri" data-ins-save="' + k + '"' + dis(S, k) + '>' + h(CARD_KIND[k]) + 'を保存</button>' + (extra || '') +
+      '<span class="ins-dirty" id="insDirty_' + k + '"' + (S.dirty[k] ? '' : ' hidden') + '>保存していない入力があります</span></div>' + msgHtml(S.fmsg[k]);
   }
   function whoHtml(S) {
     var rid = S.who, it = C.items(S.people, S.rows, S.today).filter(function (x) { return x.rid === rid; })[0];
@@ -400,29 +499,34 @@
     var o = '<div class="ins-whohead"><h3 id="insWhoH" tabindex="-1" class="ins-h">' + nameHtml(rid) + (w.room ? '<span class="ins-room">居室 ' + h(w.room) + '</span>' : '') + '</h3>' +
       '<button type="button" class="btn btn-gray" id="insBack">← 一覧へ戻る</button></div>';
     if (!it) return o + '<p class="ins-msg err" role="alert">この方は在籍の一覧にいません。「読み直す」を押してください。</p>';
+    if (!S.forms.futan) fillForms(S, false);
     var fk = S.forms.kaigo, ff = S.forms.futan, fi = S.forms.iryo;
+    var dk = dis(S, 'kaigo'), df = dis(S, 'futan'), di = dis(S, 'iryo');
     /* 介護保険の被保険者証（認定の期限は読むだけ） */
     o += '<section class="ins-card" aria-labelledby="insKH"><h4 id="insKH">介護保険の被保険者証</h4>' +
-      '<p class="ins-sub">認定の期限: ' + (it.cert.end ? h(md(it.cert.end)) + ' ' + tag(it.cert.bucket) + ' ' + h(C.daysText(it.cert.days)) : '未登録') +
+      '<p class="ins-sub">認定の期限: ' + (it.cert.end ? h(md(it.cert.end)) + ' ' + tag(it.cert.bucket) + ' ' + h(C.daysText(it.cert.days)) : (fk.na ? '対象外' : '未登録')) +
       '（入居者マスタの認定期間で直します）</p>' +
-      '<div class="ins-grid">' + checkRow('insKC', '確かめた日', fk, 'kaigo.checkedOn') + naRow('insKN', fk, 'kaigo') + '</div>' + saveBtn(S, 'kaigo') + '</section>';
-    /* 負担割合証（期を選ぶ・割合・確かめた日・対象外） */
-    var ends = [C.termEnd(S.today), C.listTermEnd(S.today)];
-    S.rows.forEach(function (r) { if (r.rid === rid && r.kind === 'futan' && ends.indexOf(r.validTo) < 0) ends.push(r.validTo); });
+      '<div class="ins-grid">' + checkRow('insKC', '確かめた日', fk, 'kaigo.checkedOn', dk) + naRow('insKN', fk, 'kaigo', dk) + '</div>' + saveBtn(S, 'kaigo') + '</section>';
+    /* 負担割合証（期を選ぶ・割合・確かめた日・対象外）。期の選択肢は重ねを外す */
+    var ends = [];
+    [C.termEnd(S.today), C.listTermEnd(S.today)].concat(S.rows.filter(function (r) { return r.rid === rid && r.kind === 'futan'; }).map(function (r) { return r.validTo; }))
+      .forEach(function (e) { if (e && ends.indexOf(e) < 0) ends.push(e); });
     ends.sort().reverse();
+    var has = !!rowOf(S, rid, 'futan', ff.validTo);
+    var delBtn = has && S.delOk === true ? '<button type="button" class="btn btn-gray" data-ins-fdel="1"' + df + '>この期の記録を取り消す</button>' : '';
     o += '<section class="ins-card" aria-labelledby="insFH"><h4 id="insFH">負担割合証</h4>' +
       (it.futan.mismatch ? '<p class="ins-warn" role="status">⚠ 今の期の割合（' + h(it.futan.cur.rate) + '割）が入居者マスタの負担割合（' + h(it.copay) + '割）と違います。入居者マスタの編集画面で直してください（自動では直しません）。</p>' : '') +
-      '<div class="ins-grid"><label class="ins-f" for="insFT"><span>期（いつまで）</span><select id="insFT" data-ins-f="futan.validTo">' +
+      '<div class="ins-grid"><label class="ins-f" for="insFT"><span>期（いつまで）</span><select id="insFT" data-ins-f="futan.validTo"' + df + '>' +
       ends.map(function (e) { var y = C.ymd(e).y; return '<option value="' + h(e) + '"' + (ff.validTo === e ? ' selected' : '') + '>' + (y - 1) + '年8月〜' + y + '年7月31日まで</option>'; }).join('') + '</select></label>' +
-      '<label class="ins-f" for="insFR"><span>負担の割合</span><select id="insFR" data-ins-f="futan.rate"><option value="">（選ぶ）</option>' +
+      '<label class="ins-f" for="insFR"><span>負担の割合</span><select id="insFR" data-ins-f="futan.rate"' + df + '><option value="">（選ぶ）</option>' +
       ['1', '2', '3'].map(function (v) { return '<option value="' + v + '"' + (ff.rate === v ? ' selected' : '') + '>' + v + '割</option>'; }).join('') + '</select></label>' +
-      checkRow('insFC', '確かめた日', ff, 'futan.checkedOn') + naRow('insFN', ff, 'futan') + '</div>' + saveBtn(S, 'futan') + '</section>';
+      checkRow('insFC', '確かめた日', ff, 'futan.checkedOn', df) + naRow('insFN', ff, 'futan', df) + '</div>' + saveBtn(S, 'futan', delBtn) + '</section>';
     /* 医療保険証・資格確認書 */
     o += '<section class="ins-card" aria-labelledby="insIH"><h4 id="insIH">医療保険証・資格確認書</h4><div class="ins-grid">' +
-      '<label class="ins-f" for="insIS"><span>種類</span><select id="insIS" data-ins-f="iryo.sub"><option value="">（選ぶ）</option>' +
+      '<label class="ins-f" for="insIS"><span>種類</span><select id="insIS" data-ins-f="iryo.sub"' + di + '><option value="">（選ぶ）</option>' +
       C.SUBS.map(function (v) { return '<option value="' + v + '"' + (fi.sub === v ? ' selected' : '') + '>' + h(C.SUB_LABEL[v]) + '</option>'; }).join('') + '</select></label>' +
-      '<label class="ins-f" for="insIV"><span>期限（無ければ空）</span><input type="date" id="insIV" data-ins-f="iryo.validTo" value="' + h(fi.validTo || '') + '"></label>' +
-      checkRow('insIC', '確かめた日', fi, 'iryo.checkedOn') + naRow('insIN', fi, 'iryo') + '</div>' + saveBtn(S, 'iryo') + '</section>';
+      '<label class="ins-f" for="insIV"><span>期限（無ければ空）</span><input type="date" id="insIV" data-ins-f="iryo.validTo" value="' + h(fi.validTo || '') + '"' + di + '></label>' +
+      checkRow('insIC', '確かめた日', fi, 'iryo.checkedOn', di) + naRow('insIN', fi, 'iryo', di) + '</div>' + saveBtn(S, 'iryo') + '</section>';
     o += docsHtml(S);
     return o;
   }
@@ -445,29 +549,47 @@
       (dd.file ? '<span class="ins-dirty">選んだファイルをまだ付けていません</span>' : '') + '</div>' + msgHtml(dd.fmsg);
     return o + '</section>';
   }
+  function julySorted(S) {
+    return C.julyList(S.people, S.rows, S.today).slice().sort(function (a, b) { var ra = who(a.rid).room, rb = who(b.rid).room; return ra < rb ? -1 : ra > rb ? 1 : a.rid < b.rid ? -1 : a.rid > b.rid ? 1 : 0; });
+  }
+  function julySumHtml(S) {
+    var sm = C.julySummary(C.julyList(S.people, S.rows, S.today)), y = C.ymd(C.listTermEnd(S.today)).y - 1;
+    return '<strong>確かめ済み ' + sm.done + '／全 ' + sm.all + '</strong>（' + y + '年8月1日から ' + (y + 1) + '年7月31日までの負担割合証）。届いた証を見て、今回の割合と確かめた日を入れて保存します。';
+  }
+  function julyCells(S, x, i) {
+    var j = julyDraft(S, x), w = who(x.rid), rid = h(x.rid), idr = 'insJR' + i, idc = 'insJC' + i, d = S.jbusy[x.rid] ? ' disabled' : '';
+    var state = x.done ? (x.na ? '確かめ済み（対象外）' : x.changed ? '⚠ 割合が変わった' : '確かめ済み') : 'まだ';
+    return '<td class="ins-j-nm">' + nameHtml(x.rid) + '</td><td class="ins-j-rm">' + (w.room ? lbl('居室') : '') + h(w.room) + '</td>' +
+      '<td class="ins-j-prev">' + lbl('前') + (x.prev ? h(x.prev) + '割' + (x.prevFrom === 'master' ? '<span class="ins-room">（入居者マスタ）</span>' : '') : '—') + '<span class="ins-lbl"> →</span></td>' +
+      '<td class="ins-j-now"><label class="ins-sr" for="' + idr + '">今回の割合</label><select id="' + idr + '" data-ins-jrate="' + rid + '"' + d + '><option value="">（選ぶ）</option>' +
+      ['1', '2', '3'].map(function (v) { return '<option value="' + v + '"' + (j.rate === v ? ' selected' : '') + '>' + v + '割</option>'; }).join('') +
+      '<option value="na"' + (j.rate === 'na' ? ' selected' : '') + '>対象外</option></select></td>' +
+      '<td class="ins-j-dt">' + lbl('確かめた日') + '<label class="ins-sr" for="' + idc + '">確かめた日</label><input type="date" id="' + idc + '" data-ins-jdate="' + rid + '" value="' + h(j.checkedOn) + '" max="' + h(S.today) + '"' + d + '></td>' +
+      '<td class="ins-j-st">' + h(state) + '<span class="ins-dirty" id="insJD_' + rid + '"' + (j.dirty ? '' : ' hidden') + '>保存していません</span>' + msgHtml(S.jmsg[x.rid]) + '</td>' +
+      '<td class="ins-j-sv"><button type="button" class="btn btn-pri" data-ins-jsave="' + rid + '"' + d + '>保存</button></td>';
+  }
   function julyHtml(S) {
-    var L = C.julyList(S.people, S.rows, S.today), sm = C.julySummary(L);
-    var end = C.listTermEnd(S.today), y = C.ymd(end).y - 1;
-    var o = '<p class="ins-sub"><strong>確かめ済み ' + sm.done + '／全 ' + sm.all + '</strong>（' + y + '年8月1日から ' + (y + 1) + '年7月31日までの負担割合証）。届いた証を見て、今回の割合と確かめた日を入れて保存します。</p>';
-    L = L.slice().sort(function (a, b) { var ra = who(a.rid).room, rb = who(b.rid).room; return ra < rb ? -1 : ra > rb ? 1 : a.rid < b.rid ? -1 : a.rid > b.rid ? 1 : 0; });
-    o += '<div class="ins-tblw"><table class="ins-tbl"><thead><tr><th scope="col">氏名</th><th scope="col">居室</th><th scope="col">前の割合</th><th scope="col">今回の割合</th><th scope="col">確かめた日</th><th scope="col">状態</th><th scope="col"><span class="ins-sr">保存</span></th></tr></thead><tbody>';
-    o += L.map(function (x, i) {
-      var j = julyDraft(S, x), w = who(x.rid), rid = h(x.rid), idr = 'insJR' + i, idc = 'insJC' + i;
-      var state = x.done ? (x.na ? '確かめ済み（対象外）' : x.changed ? '⚠ 割合が変わった' : '確かめ済み') : 'まだ';
-      return '<tr' + (x.changed ? ' class="ins-r-chg"' : '') + '><td>' + nameHtml(x.rid) + '</td><td>' + h(w.room) + '</td>' +
-        '<td>' + (x.prev ? h(x.prev) + '割' + (x.prevFrom === 'master' ? '<span class="ins-room">（入居者マスタ）</span>' : '') : '—') + '</td>' +
-        '<td><label class="ins-sr" for="' + idr + '">今回の割合</label><select id="' + idr + '" data-ins-jrate="' + rid + '"><option value="">（選ぶ）</option>' +
-        ['1', '2', '3'].map(function (v) { return '<option value="' + v + '"' + (j.rate === v ? ' selected' : '') + '>' + v + '割</option>'; }).join('') +
-        '<option value="na"' + (j.rate === 'na' ? ' selected' : '') + '>対象外</option></select></td>' +
-        '<td><label class="ins-sr" for="' + idc + '">確かめた日</label><input type="date" id="' + idc + '" data-ins-jdate="' + rid + '" value="' + h(j.checkedOn) + '" max="' + h(S.today) + '"></td>' +
-        '<td>' + h(state) + (j.dirty ? '<br><span class="ins-dirty">保存していません</span>' : '') + msgHtml(S.jmsg[x.rid]) + '</td>' +
-        '<td><button type="button" class="btn btn-pri" data-ins-jsave="' + rid + '"' + (S.jbusy[x.rid] ? ' disabled' : '') + '>保存</button></td></tr>';
-    }).join('');
+    var L = julySorted(S);
+    var o = '<p class="ins-sub" id="insJSum">' + julySumHtml(S) + '</p>';
+    o += '<div class="ins-tblw"><table class="ins-tbl ins-july"><thead><tr><th scope="col">氏名</th><th scope="col">居室</th><th scope="col">前の割合</th><th scope="col">今回の割合</th><th scope="col">確かめた日</th><th scope="col">状態</th><th scope="col"><span class="ins-sr">保存</span></th></tr></thead><tbody>';
+    o += L.map(function (x, i) { return '<tr id="insJRow_' + h(x.rid) + '" class="ins-jr' + (x.changed ? ' ins-r-chg' : '') + '">' + julyCells(S, x, i) + '</tr>'; }).join('');
     o += '</tbody></table></div>';
     o += '<div class="ins-notice"><label for="insNotice">請求の担当へ知らせる1行（写して渡してください）</label>' +
       '<textarea id="insNotice" readonly rows="4">' + h(noticeText(S)) + '</textarea>' +
       '<button type="button" class="btn btn-gray" id="insCopy">写す</button></div>';
     return o;
+  }
+  /* 7月の一覧の1行だけを描き直す（ほかの行の入力中の値・焦点を落とさない）。上の数と下の1行も直す。置き場が見つからなければ全体を描く */
+  function paintJulyRow(S, rid) {
+    if (st !== S) return;
+    var L = julySorted(S), i = -1;
+    for (var k = 0; k < L.length; k++) if (L[k].rid === rid) { i = k; break; }
+    var tr = el('insJRow_' + rid), sum = el('insJSum'), ta = el('insNotice');
+    if (S.tab !== 'july' || i < 0 || !tr || !sum || !ta) { paint(); return; }
+    tr.className = 'ins-jr' + (L[i].changed ? ' ins-r-chg' : '');
+    tr.innerHTML = julyCells(S, L[i], i);
+    sum.innerHTML = julySumHtml(S);
+    ta.value = noticeText(S);
   }
   function paint() {
     var b = el('insBody'); if (!b || !st) return;
@@ -505,9 +627,13 @@
     var m = el('mIns'); if (!m || !m.contains(t)) return;
     var S = st, a;
     if ((a = t.getAttribute('data-ins-f'))) {
-      var was = S.dirty[a.split('.')[0]];
+      if (a === 'futan.validTo' && ev.type !== 'change') return;   // 期の切り替え（と確かめ）は change の時だけ（窓を2回出さない）
+      var k0 = a.split('.')[0];
       setForm(a, t.type === 'checkbox' ? !!t.checked : String(t.value || ''));
-      if (ev.type === 'change' && !was && S.dirty[a.split('.')[0]]) paint();   // 「保存していない入力」の印を出す
+      /* 「保存していない入力があります」の印は、描き直さずに出し入れする（input の後に change が来ても、焦点を落とさない） */
+      var dm = el('insDirty_' + k0);
+      if (dm) dm.hidden = !S.dirty[k0];
+      else if (ev.type === 'change' && S.dirty[k0]) paint();
       return;
     }
     if ((a = t.getAttribute('data-ins-jrate')) || (a = t.getAttribute('data-ins-jdate'))) {
@@ -515,8 +641,10 @@
       if (!x) return;
       var j = S.july[a] = julyDraft(S, x);
       if (t.hasAttribute('data-ins-jrate')) j.rate = String(t.value || ''); else j.checkedOn = String(t.value || '');
-      var first = !j.dirty; j.dirty = true;
-      if (ev.type === 'change' && first) paint();
+      j.dirty = true;
+      var jm = el('insJD_' + a);   // 「保存していません」の印も描き直さずに出す
+      if (jm) jm.hidden = false;
+      else if (ev.type === 'change') paint();
       return;
     }
     if (t.hasAttribute('data-ins-dkind') && S.docs) { S.docs.kind = String(t.value || 'kaigo'); return; }
@@ -525,7 +653,7 @@
   document.addEventListener('input', onInput);
   document.addEventListener('change', onInput);
   document.addEventListener('click', function (ev) {
-    var t = ev.target && ev.target.closest ? ev.target.closest('#insClose,#insReload,#insBack,#insCopy,#insDUp,[data-ins-tab],[data-ins-who],[data-ins-save],[data-ins-jsave],[data-ins-dopen],[data-ins-ddel]') : null;
+    var t = ev.target && ev.target.closest ? ev.target.closest('#insClose,#insReload,#insBack,#insCopy,#insDUp,[data-ins-tab],[data-ins-who],[data-ins-save],[data-ins-fdel],[data-ins-jsave],[data-ins-dopen],[data-ins-ddel]') : null;
     if (!t || !st) return;
     if (t.id === 'insClose') return close(false);
     if (t.id === 'insReload') return load();
@@ -535,6 +663,7 @@
     if (t.hasAttribute('data-ins-tab')) { var v = t.getAttribute('data-ins-tab'); if (v === 'due' || v === 'july') { st.tab = v; paint(); } return; }
     if (t.hasAttribute('data-ins-who')) return openWho(t.getAttribute('data-ins-who'));
     if (t.hasAttribute('data-ins-save')) { var k = t.getAttribute('data-ins-save'); if (CARD_KIND[k]) saveCard(k); return; }
+    if (t.hasAttribute('data-ins-fdel')) return delFutan();
     if (t.hasAttribute('data-ins-jsave')) return saveJuly(t.getAttribute('data-ins-jsave'));
     if (t.hasAttribute('data-ins-dopen')) return openDoc(t.getAttribute('data-ins-dopen'));
     if (t.hasAttribute('data-ins-ddel')) return removeDoc(t.getAttribute('data-ins-ddel'));

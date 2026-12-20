@@ -6,7 +6,9 @@
  * ★今日は必ず引数で渡す（この部品は時計を読まない）。日付は YYYY-MM-DD だけを読む（new Date('YYYY-MM-DD') は使わない）。
  * ★日数の数え方は入居者マスタの certExpiryClass と同じ（満了日−今日・満了日の当日は期限内＝0日）。
  *   区分: over（0より前）・d30（0〜30）・d60（31〜60）・later（61〜）・none（期限が無い・読めない）。
- * ★数え方（counts）は共通 DB（統合 0236 の res_ins_count）と同じ:
+ *   医療の行があり対象外でなく期限が空の方（マイナ保険証など）は nolimit（期限なし・数えない・並びは later と none の間）。
+ *   介護保険の被保険者証を対象外にした方で認定期間が無い時は、認定の行を na（対象外）と出す（数え方は変えない）。
+ * ★数え方（counts）は共通 DB（統合 0237 の res_ins_count）と同じ:
  *   (a) 認定: careCertEnd が日付の形の時
  *   (b) 負担割合証: その方の負担割合証の行のうち期限がいちばん先の行が対象外（na）でなければ、その期限（行が無ければ数えない）
  *   (c) 医療: 行があり、対象外でなく、期限がある時
@@ -22,8 +24,10 @@
   var SUBS = ['hokensho', 'shikaku', 'myna'];
   var KIND_LABEL = { cert: '認定（介護保険の被保険者証）', kaigo: '介護保険の被保険者証', futan: '負担割合証', iryo: '医療保険証・資格確認書' };
   var SUB_LABEL = { hokensho: '保険証', shikaku: '資格確認書', myna: 'マイナ保険証' };
-  var BUCKET_LABEL = { over: '期限切れ', d30: '30日以内', d60: '60日以内', later: '', none: '未登録', na: '対象外' };
-  var ORDER = { over: 0, d30: 1, d60: 2, later: 3, none: 4, na: 5 };
+  var BUCKET_LABEL = { over: '期限切れ', d30: '30日以内', d60: '60日以内', later: '', nolimit: '期限なし', none: '未登録', na: '対象外' };
+  var ORDER = { over: 0, d30: 1, d60: 2, later: 3, nolimit: 4, none: 5, na: 6 };
+  /* 証ごとの名前（窓の欄・写しの種類・ファイル名に使う・この1か所だけ） */
+  var CARD_LABEL = { kaigo: KIND_LABEL.kaigo, futan: KIND_LABEL.futan, iryo: KIND_LABEL.iryo };
 
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   /* YYYY-MM-DD だけを読む → {y, m, d}。存在しない日（2月30日など）・形の違う値は null */
@@ -97,7 +101,7 @@
     return out;
   }
   function rowsOf(rows, rid, kind) { return rows.filter(function (r) { return r.rid === rid && r.kind === kind; }); }
-  /* 負担割合証の行を数える下限（統合 0236 の res_ins_list・res_ins_count と同じ）: 今日の年−3 年の7月31日より後の期限の行だけ。
+  /* 負担割合証の行を数える下限（統合 0237 の res_ins_list・res_ins_count と同じ）: 今日の年−3 年の7月31日より後の期限の行だけ。
      それより前の行しか無い方は未登録として数える */
   function futanFloor(today) { return isYmd(today) ? (Number(today.slice(0, 4)) - 3) + '-07-31' : ''; }
   function latestFutan(rows, rid, today) {
@@ -132,6 +136,7 @@
       fu.mismatch = !!(fc && !fc.na && fc.rate && p.copay && String(fc.rate) !== p.copay);
       var ir = one(iryo ? iryo.validTo : '', today, !!(iryo && !iryo.na && iryo.validTo));
       ir.row = iryo; ir.na = !!(iryo && iryo.na); ir.none = !iryo;
+      if (iryo && !iryo.na && !iryo.validTo) ir.bucket = 'nolimit';   // マイナ保険証など期限の無い証（数えない）
       return { rid: p.rid, copay: p.copay, cert: cert, kaigo: kaigo, futan: fu, iryo: ir };
     });
   }
@@ -143,11 +148,12 @@
     });
     return c;
   }
-  /* 期限の近い順の行（1人の証ごとに1行）。切れ→30日→60日→それより先→未登録→対象外。同じ区分は日数の短い順・番号の順 */
+  /* 期限の近い順の行（1人の証ごとに1行）。切れ→30日→60日→それより先→期限なし→未登録→対象外。同じ区分は日数の短い順・番号の順 */
   function lines(list) {
     var out = [];
     (Array.isArray(list) ? list : []).forEach(function (it) {
-      out.push({ rid: it.rid, kind: 'cert', end: it.cert.end, days: it.cert.days, bucket: it.cert.bucket, checkedOn: it.kaigo ? it.kaigo.checkedOn : '' });
+      out.push({ rid: it.rid, kind: 'cert', end: it.cert.end, days: it.cert.days,
+        bucket: !it.cert.end && it.kaigo && it.kaigo.na ? 'na' : it.cert.bucket, checkedOn: it.kaigo ? it.kaigo.checkedOn : '' });
       out.push({ rid: it.rid, kind: 'futan', end: it.futan.end || (it.futan.row ? it.futan.row.validTo : ''), days: it.futan.days,
         bucket: it.futan.na ? 'na' : it.futan.bucket, checkedOn: it.futan.row ? it.futan.row.checkedOn : '', mismatch: it.futan.mismatch });
       out.push({ rid: it.rid, kind: 'iryo', end: it.iryo.end || (it.iryo.row ? it.iryo.row.validTo : ''), days: it.iryo.days,
@@ -226,7 +232,7 @@
   }
 
   var api = {
-    KINDS: KINDS, SUBS: SUBS, KIND_LABEL: KIND_LABEL, SUB_LABEL: SUB_LABEL, BUCKET_LABEL: BUCKET_LABEL,
+    KINDS: KINDS, SUBS: SUBS, KIND_LABEL: KIND_LABEL, CARD_LABEL: CARD_LABEL, SUB_LABEL: SUB_LABEL, BUCKET_LABEL: BUCKET_LABEL,
     ymd: ymd, iso: iso, isYmd: isYmd, days: days, bucket: bucket, addDays: addDays, daysText: daysText,
     termEnd: termEnd, listTermEnd: listTermEnd, futanFloor: futanFloor, termStart: termStart, prevTermEnd: prevTermEnd, rateOf: rateOf,
     normPeople: normPeople, normRows: normRows, items: items, counts: counts, lines: lines,

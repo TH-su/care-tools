@@ -30,7 +30,7 @@ function world(o = {}) {
         if (o.modeMissing) return { error: { code: 'PGRST202' } };
         const m = typeof o.modeSeq === 'function' ? o.modeSeq(st.modeCalls) : { stf: o.stf, adm: o.adm };
         const data = { ok: true, tenant: TEN, stf: { mode: m.stf }, adm: { mode: m.adm } };
-        if (o.res !== undefined) data.res = { mode: o.res };   // 入居者の証の写し（統合 0237）の印。無い時は答えに res を入れない（0237 の前）
+        if (o.res !== undefined) data.res = { mode: o.res };   // 入居者の証の写し（統合 0238）の印。無い時は答えに res を入れない（0238 の前）
         return { data };
       }
       if (fn === 'doc_put') {
@@ -237,7 +237,7 @@ const rd = async (res) => JSON.parse(await res.text());
     t('X Google へは一度も送らない', w.st.gas === 0);
   }
   {
-    const w = world();   // 答えに res が無い（0237 の前）
+    const w = world();   // 答えに res が無い（0238 の前）
     const d = await w.D.res({ action: 'filesGet', owner: 'R0001' }, null, { liveOnly: true });
     const o = await w.D.open('res', 'R0001', 'dX');
     t('X 答えに res が無い時は notyet と「準備ができてから」の文（置き場・台帳に触らない）', d.ok === false && d.notyet === true && /準備ができてから付けられます/.test(d.error) && o.notyet === true && !w.st.uploads.length && !w.st.rpcs.includes('doc_list'), d);
