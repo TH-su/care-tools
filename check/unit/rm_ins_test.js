@@ -912,6 +912,32 @@ async function opened(o) {
     t('P7 送り直した後は前の控えで版を替えない（次の保存は前の版のまま送り、ほかの人の変更として確かめさせる）', ps.length === 3 && ps[2].args.p_rev === null, ps.map((x) => x.args.p_rev));
   }
 
+  say('■ 対象外と割合ありの間の変化も知らせる（本人指示 2026-12-20）');
+  {
+    const L = listOf('2027-07-05');
+    L.people = [{ rid: 'R001', certEnd: '', copay: '3' }, { rid: 'R002', certEnd: '', copay: '' }, { rid: 'R003', certEnd: '', copay: '2' }];
+    L.rows = [{ id: 1, rid: 'R001', kind: 'futan', validTo: '2027-07-31', checkedOn: '2026-08-01', rate: 2, sub: null, na: false, rev: 1 },
+      { id: 2, rid: 'R001', kind: 'futan', validTo: '2028-07-31', checkedOn: '2027-07-01', rate: null, sub: null, na: true, rev: 1 },   // (b) 2割→対象外
+      { id: 3, rid: 'R002', kind: 'futan', validTo: '2027-07-31', checkedOn: '2026-08-01', rate: null, sub: null, na: true, rev: 1 },   // (c) 対象外→1割
+      { id: 4, rid: 'R002', kind: 'futan', validTo: '2028-07-31', checkedOn: '2027-07-01', rate: 1, sub: null, na: false, rev: 1 }];
+    const h = await opened({ today: '2027-07-05', list: L });
+    const H = h.els.insBody.innerHTML;
+    const rowOf = (rid) => { const i = H.indexOf('<tr id="insJRow_' + rid + '"'); return i < 0 ? '' : H.slice(i, H.indexOf('</tr>', i)); };
+    const r1 = rowOf('R001'), r2 = rowOf('R002'), r3 = rowOf('R003');
+    t('V 前の期が対象外の方は、前の欄に「対象外」を出す（「—」にしない）', /<td class="ins-j-prev"><span class="ins-lbl">前 <\/span>対象外<span class="ins-lbl"> →<\/span><\/td>/.test(r2), r2.slice(0, 300));
+    t('V 2割→対象外・対象外→1割は、状態を「⚠ 割合が変わった」にし、行の色（ins-r-chg）を付ける',
+      /class="ins-jr ins-r-chg"/.test(r1) && /⚠ 割合が変わった/.test(r1) && !/確かめ済み（対象外）/.test(r1) && /class="ins-jr ins-r-chg"/.test(r2) && /⚠ 割合が変わった/.test(r2));
+    t('V 一覧の期の行がまだ無い方は色を付けず「まだ」', /class="ins-jr"/.test(r3) && !/ins-r-chg/.test(r3) && /<td class="ins-j-st">まだ/.test(r3));
+    t('V 知らせる1行に「2割→対象外」「対象外→1割」を載せる', /架空 一郎 様 2割→対象外、見本 花子 様 対象外→1割/.test(H) && /割合が変わった方 2名/.test(H), (H.match(/<textarea[^>]*>[^<]*/) || [])[0]);
+    /* 1行保存の後の描き直しも同じ判定（前が割合ありの方を対象外で保存） */
+    const h2 = await opened({ today: '2027-07-05', list: listOf('2027-07-05') });
+    h2.fire('change', { attrs: { 'data-ins-jrate': 'R002' }, value: 'na', type: 'select-one' });
+    h2.click({ attrs: { 'data-ins-jsave': 'R002' } }); await tick(60);
+    const st = h2.stubs.insJRow_R002;
+    t('V 1行保存の後の描き直し: 前2割（入居者マスタ）→対象外は「⚠ 割合が変わった」・行の色・知らせる1行に載る',
+      st && /ins-r-chg/.test(st.className) && /⚠ 割合が変わった/.test(st.innerHTML) && /見本 花子 様 2割→対象外/.test(h2.stubs.insNotice.value), st && [st.className, h2.stubs.insNotice.value]);
+  }
+
   say('■ 置き方');
   {
     const SRC = read('rm-ins.js'), LZ = read('rm-lazy.js');

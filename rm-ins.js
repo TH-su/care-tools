@@ -651,9 +651,9 @@
   }
   function julyCells(S, x, i) {
     var j = julyDraft(S, x), w = who(x.rid), rid = h(x.rid), idr = 'insJR' + i, idc = 'insJC' + i, d = S.jbusy[x.rid] ? ' disabled' : '';
-    var state = x.done ? (x.na ? '確かめ済み（対象外）' : x.changed ? '⚠ 割合が変わった' : '確かめ済み') : 'まだ';
+    var state = x.done ? (x.changed ? '⚠ 割合が変わった' : x.na ? '確かめ済み（対象外）' : '確かめ済み') : 'まだ';   // 対象外と割合ありの間の変化も「変わった」（本人指示 2026-12-20）
     return '<td class="ins-j-nm">' + nameHtml(x.rid) + '</td><td class="ins-j-rm">' + (w.room ? lbl('居室') : '') + h(w.room) + '</td>' +
-      '<td class="ins-j-prev">' + lbl('前') + (x.prev ? h(x.prev) + '割' + (x.prevFrom === 'master' ? '<span class="ins-room">（入居者マスタ）</span>' : '') : '—') + '<span class="ins-lbl"> →</span></td>' +
+      '<td class="ins-j-prev">' + lbl('前') + (x.prev ? h(x.prev) + '割' + (x.prevFrom === 'master' ? '<span class="ins-room">（入居者マスタ）</span>' : '') : x.prevNa ? h('対象外') : '—') + '<span class="ins-lbl"> →</span></td>' +
       '<td class="ins-j-now"><label class="ins-sr" for="' + idr + '">今回の割合</label><select id="' + idr + '" data-ins-jrate="' + rid + '"' + d + '><option value="">（選ぶ）</option>' +
       ['1', '2', '3'].map(function (v) { return '<option value="' + v + '"' + (j.rate === v ? ' selected' : '') + '>' + v + '割</option>'; }).join('') +
       '<option value="na"' + (j.rate === 'na' ? ' selected' : '') + '>対象外</option></select></td>' +

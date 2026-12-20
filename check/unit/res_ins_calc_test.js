@@ -116,7 +116,7 @@ say('■ 7月の確かめの一覧と請求の担当へ知らせる1行');
   const L = C.julyList(people, rows, today);
   t('一覧は在籍の全員分', L.length === 4 && L.map((x) => x.rid).join() === 'R201,R202,R203,R204');
   t('前の期の行が無ければマスタの割合・あれば行の割合', L[0].prev === 1 && L[0].prevFrom === 'master' && L[1].prev === 2 && L[1].prevFrom === 'row');
-  t('変わった方: 1割→2割・2割→1割（同じ割合・対象外は変わっていない）', L[0].changed && L[1].changed && !L[2].changed && !L[3].changed);
+  t('変わった方: 1割→2割・2割→1割（同じ割合・前の割合の無い方の対象外は変わっていない）', L[0].changed && L[1].changed && !L[2].changed && !L[3].changed);
   t('確かめ済み: 確かめた日と割合（か対象外）がある', L.every((x) => x.done));
   const names = { R201: '架空 一郎', R202: '見本 花子', R203: '試験 二郎' };
   const line = C.noticeLine(L, (rid) => names[rid], C.termStart(C.listTermEnd(today)));
@@ -240,6 +240,42 @@ say('■ 3回目の検品の直し（2026-12-20）');
   t('N4 境目: 6/1 から early', f.early === true && f.curRate === 1);
   const L = C.lines(C.items(P('2'), R({ rate: 1 }, { rate: 2 }), '2027-07-20')).filter((x) => x.kind === 'futan')[0];
   t('N4 一覧の行（lines）にも early と今の期の割合が渡る', L && L.early === true && L.curRate === 1 && L.mismatch === false, L);
+}
+
+say('■ 対象外と割合ありの間の変化（本人指示 2026-12-20）');
+{
+  const today = '2027-07-10';   // 一覧の期 2028-07-31・前の期 2027-07-31
+  const people = [
+    { rid: 'R601', certEnd: '', copay: '1' },   // (a) 1割→2割（前の期の行が無いのでマスタ）
+    { rid: 'R602', certEnd: '', copay: '3' },   // (b) 前の期の行 2割 → 対象外
+    { rid: 'R603', certEnd: '', copay: '2' },   // (b) 前の期の行が無くマスタ2割 → 対象外
+    { rid: 'R604', certEnd: '', copay: '' },    // (c) 前の期 対象外 → 1割
+    { rid: 'R605', certEnd: '', copay: '' },    // 前の情報が無い → 対象外（載せない）
+    { rid: 'R606', certEnd: '', copay: '2' },   // 対象外 → 対象外（載せない）
+    { rid: 'R607', certEnd: '', copay: '2' }    // 一覧の期の行がまだ無い（載せない）
+  ];
+  const rows = [
+    row(1, 'R601', 'futan', { validTo: '2028-07-31', rate: 2, checkedOn: '2027-07-05' }),
+    row(2, 'R602', 'futan', { validTo: '2027-07-31', rate: 2 }), row(3, 'R602', 'futan', { validTo: '2028-07-31', na: true, checkedOn: '2027-07-05' }),
+    row(4, 'R603', 'futan', { validTo: '2028-07-31', na: true, checkedOn: '2027-07-05' }),
+    row(5, 'R604', 'futan', { validTo: '2027-07-31', na: true }), row(6, 'R604', 'futan', { validTo: '2028-07-31', rate: 1, checkedOn: '2027-07-05' }),
+    row(7, 'R605', 'futan', { validTo: '2028-07-31', na: true, checkedOn: '2027-07-05' }),
+    row(8, 'R606', 'futan', { validTo: '2027-07-31', na: true }), row(9, 'R606', 'futan', { validTo: '2028-07-31', na: true, checkedOn: '2027-07-05' }),
+    row(10, 'R607', 'futan', { validTo: '2027-07-31', rate: 2 })
+  ];
+  const L = C.julyList(people, rows, today), by = (rid) => L.filter((x) => x.rid === rid)[0];
+  t('(a) 割合どうしの変化は今までどおり changed', by('R601').changed === true && by('R601').prevNa === false);
+  t('(b) 前の期の行に割合があり、一覧の期が対象外 → changed', by('R602').changed === true && by('R602').na === true && by('R602').prev === 2);
+  t('(b) 前の期の行が無くマスタに割合があり、一覧の期が対象外 → changed', by('R603').changed === true && by('R603').prevFrom === 'master');
+  t('(c) 前の期の行が対象外で、一覧の期に割合 → changed・prevNa', by('R604').changed === true && by('R604').prevNa === true && by('R604').prev === null && by('R604').now === 1);
+  t('前の情報が無い方は対象外でも changed にしない', by('R605').changed === false && by('R605').prevNa === false);
+  t('対象外→対象外は changed にしない', by('R606').changed === false && by('R606').prevNa === true);
+  t('一覧の期の行がまだ無い方は changed にしない', by('R607').changed === false);
+  t('julySummary の変わった数は (a)(b)(b)(c) の4', C.julySummary(L).changed === 4 && C.julySummary(L).all === 7 && C.julySummary(L).done === 6);
+  const names = { R601: '架空 一郎', R602: '見本 花子', R603: '試験 二郎', R604: '模擬 三郎' };
+  const line = C.noticeLine(L, (rid) => names[rid], C.termStart(C.listTermEnd(today)));
+  t('知らせる1行: 「1割→2割」「2割→対象外」「対象外→1割」（対象外は割を付けない）・ほかの文は今までどおり',
+    line === '負担割合証の切り替え（令和9年8月1日から）：割合が変わった方 4名（架空 一郎 様 1割→2割、見本 花子 様 2割→対象外、試験 二郎 様 2割→対象外、模擬 三郎 様 対象外→1割）。8月分の請求の前に、入居者マスタの負担割合を直してください。まだ確かめていない方が 1名 います。', line);
 }
 
 say('\n合格 ' + pass + ' / 不合格 ' + fail);

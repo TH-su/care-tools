@@ -194,15 +194,18 @@
   }
 
   /* 負担割合証の確かめの一覧（在籍の全員）。prev: 前の期の割合（前の期の行が無ければ入居者マスタの負担割合）・
-     now: 一覧の期の割合・na: 一覧の期は対象外・changed: prev と now が両方あり違う・done: 一覧の期を確かめた（確かめた日があり、割合か対象外） */
+     prevNa: 前の期の行があり対象外・now: 一覧の期の割合・na: 一覧の期は対象外・done: 一覧の期を確かめた（確かめた日があり、割合か対象外）・
+     changed: (a) prev と now が両方あり違う (b) prev があり一覧の期が対象外 (c) 前の期が対象外で now がある のどれか
+       （対象外と割合ありの間の変化も知らせる1行に載せる・本人指示 2026-12-20。前の情報が無い・対象外→対象外・一覧の期の行がまだ無い方は載せない） */
   function julyList(people, rows, today) {
     var P = normPeople(people), R = normRows(rows), end = listTermEnd(today), pend = prevTermEnd(end);
     return P.map(function (p) {
       var pr = futanAt(R, p.rid, pend), nw = futanAt(R, p.rid, end);
       var prev = pr ? (pr.na ? null : pr.rate) : rateOf(p.copay);
-      var now = nw && !nw.na ? nw.rate : null;
-      return { rid: p.rid, prev: prev, prevFrom: pr ? 'row' : (prev ? 'master' : ''), now: now, na: !!(nw && nw.na),
-        checkedOn: nw ? nw.checkedOn : '', row: nw, changed: !!(prev && now && prev !== now),
+      var now = nw && !nw.na ? nw.rate : null, prevNa = !!(pr && pr.na), nowNa = !!(nw && nw.na);
+      var changed = !!((prev && now && prev !== now) || (prev && nowNa) || (prevNa && now));
+      return { rid: p.rid, prev: prev, prevNa: prevNa, prevFrom: pr ? 'row' : (prev ? 'master' : ''), now: now, na: nowNa,
+        checkedOn: nw ? nw.checkedOn : '', row: nw, changed: changed,
         done: !!(nw && nw.checkedOn && (nw.na || nw.rate)) };
     });
   }
@@ -230,7 +233,7 @@
     var names = ch.map(function (x) {
       var nm = '';
       try { nm = typeof nameOf === 'function' ? String(nameOf(x.rid) || '') : ''; } catch (e) { nm = ''; }
-      return (nm || '（氏名を読めない方）') + ' 様 ' + x.prev + '割→' + x.now + '割';
+      return (nm || '（氏名を読めない方）') + ' 様 ' + (x.prevNa ? '対象外' : x.prev + '割') + '→' + (x.na ? '対象外' : x.now + '割');   // 対象外は「割」を付けない
     });
     var mo = (ymd(start) || { m: 8 }).m;
     return head + '割合が変わった方 ' + ch.length + '名（' + names.join('、') + '）。' + mo + '月分の請求の前に、入居者マスタの負担割合を直してください。' + tail;
