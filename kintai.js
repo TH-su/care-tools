@@ -671,6 +671,16 @@
     return '<section class="tdb no-print" aria-labelledby="tdb-h"><div class="tdb-hd"><h3 id="tdb-h">今日の出勤状況</h3>' + seg + '</div>' + (bd.total ? '<p class="tdb-help">行を押すと、その日の「日ごと」を開きます。</p>' : '') +
       (bd.total ? '<div class="tdr tdh" aria-hidden="true"><span class="tdn">氏名</span><span class="tdo">事業所</span><span class="tdp">予定</span><span class="tdi">出勤</span><span class="tdx">退勤</span><span class="tdt">状態</span></div><ul class="tdl">' + rows + '</ul>' : '<p class="tdb-none">なし</p>') + '</section>';
   }
+  /* ホームの「よく使う画面」のボタン（2026-12-21 本人指示・PC だけ・紙に出さない・選んだ画面と並びは仮置き）。
+     ホームの箱に出ている要確認・申請は並べない。名前は上のタブのボタンの字をそのまま使い、出ていないタブは出さない（押すと今のタブの切り替えと同じ道） */
+  var QUICK = ['day', 'list', 'person', 'shift', 'leave', 'allow', 'staff', 'close'];
+  function homeQuickHtml() {
+    var h = QUICK.map(function (k) {
+      var b = document.querySelector('#g-app > .tabs > button[data-tab="' + k + '"]'), n = b && !b.hidden && b.firstChild && b.firstChild.nodeType === 3 ? b.firstChild.nodeValue.trim() : '';
+      return n ? '<button type="button" data-tab="' + k + '">' + esc(n) + '</button>' : '';
+    }).join('');
+    return h ? '<nav class="sul-qk no-print" aria-label="よく使う画面">' + h + '</nav>' : '';
+  }
   function paintHome() {
     var h = '<div class="cd no-print">';
     if (!MON) return h + '<div class="band ng" role="alert">ホームの部品を読み込めませんでした。ページを読み込み直してください。</div></div>';
@@ -713,7 +723,7 @@
     var shb = shBoxHtml(); if (shb) out.push(shb);   /* 社保の知らせ（入れた時だけ） */
     var ctb = (typeof CT !== 'undefined' && CT) ? CT.homeBox(ctCtx(), boxHtml, waitBox) : ''; if (ctb) out.push(ctb);   /* 資格の期限（入れた時だけ） */
     return h + '<h2 style="font-size:16px;margin:0 0 4px">' + esc(perLabel()) + 'のようす</h2><p class="help">箱を押すと、その一覧の画面へ移ります。今日・要確認・勤務の決まりは30秒ごとに読み直します。勤務の決まり（休憩・勤務の間・続けて働いた日）は知らせだけで、数えた時間は変えません。</p>' +
-      homeFlowHtml() + '<div class="hgrid">' + out.join('') + '</div></div>';
+      homeQuickHtml() + homeFlowHtml() + '<div class="hgrid">' + out.join('') + '</div></div>';
   }
 
   /* 要確認の一覧（v2・C-2）: 月の要確認を日付順に1列 */
