@@ -2,14 +2,14 @@
  * （「['symbols','sync','print']」を、その部品より前に読み終えているはずの部品の名前の並びに置き換える）。
  * 画面のスクリプトは機能ごとの部品（記号・同期・印刷・勤務表）に分かれ、1本ずつ別に動く。前の部品が読めなかった・途中で止まったまま
  * 次の部品が動くと、保存・同期の守り（editlock・synccore）抜きで画面が動きうるので、前の部品が最後まで動いた印がそろわない時は
- * 画面の上に職員向けの1文を出し、ここで止める（保存・同期は始めない）。印は組み立ての印（build.sh の BUILD_ID・"fb993cb13fb4" を置き換える）で、
+ * 画面の上に職員向けの1文を出し、ここで止める（保存・同期は始めない）。印は組み立ての印（build.sh の BUILD_ID・"757d5ed82333" を置き換える）で、
  * 違う組み立ての部品（古い控えとの混ざり）もそろっていないとみなす。そろっていれば何もしない。
  * そろわない時は1回だけ自動で読み込み直す（下の説明）。 */
 (function () {
   var need = ['symbols','sync','print'];
   var have = window.ShiftAppParts || {};
   for (var i = 0; i < need.length; i++) {
-    if (have[need[i]] === 'fb993cb13fb4') continue;
+    if (have[need[i]] === '757d5ed82333') continue;
     var MSG = '画面の部品を読み込めませんでした。通信状況を確かめてから、ページを読み込み直してください。';
     try {
       if (!document.getElementById('shiftParseMissing') && !document.getElementById('shiftPartsMissing')) {
@@ -486,7 +486,9 @@
         for (var i = 0; i < p.parts.length; i++) { if (p.parts[i].kind === 'work') return true; }
         return false;
       };
-      var isVis = ctx.isVisible || function (st) { return st.active !== false; };
+      var isVis0 = ctx.isVisible || function (st) { return st.active !== false; };
+      /* 氏名が「派遣」だけの仮の行はデイの人数に数えない（2026-12-21 本人指示「実際に勤務する方は氏名を入れる。派遣と入っている人は数えない」） */
+      var isVis = function (st) { return !isPlaceholderStaff(st) && isVis0(st); };
       var counts = Agg.countDaycareByProfession(ctx.staff, ctx.sched.cells, ctx.sched.subCells, days, isNurse, isWork, isVis);
       var rows = [
         { key: 'care', helpKey: 'careHelp', label: '介護士数', cls: 'care' },
@@ -1225,6 +1227,28 @@
     if (tr) tr.classList.add('dragover');
   }
 
+  /* 氏名が「派遣」だけの仮の行（かっこ・空白は無視。「（派遣）」「派遣」）。実際に勤務する方は氏名で登録するので、この行はデイの人数・タイミーの数の計算に入れない（2026-12-21 本人指示） */
+  function isPlaceholderStaff(st) {
+    return String((st && st.name) || '').replace(/[\s\u3000（）()]/g, '') === '派遣';
+  }
+  /* デイ固定×非表示行を表示（2026-12-21 本人指示）: デイの区画が固定できる高さ（room）に入りきらない時、
+   * デイの職員の行を固定した中の縦に送れる箱へ入れる。その箱の高さと、日付の再掲・帯も一緒に止めるかを決める。
+   * 入力は表の中の長さ（px）: room＝止められる高さ・headH＝日付の再掲2行と帯・staffH＝職員の行の合計・sumH＝人数の3行・
+   * minRowH＝箱に最低限見せる高さ（職員の行1行分）。
+   * 戻り値: null＝箱を使わない（全部入る・箱に1行も入らない＝今までの止め方のまま）／{ heads: 再掲と帯も止めるか, boxH: 箱の高さ } */
+  function dayPinBoxPlan(p) {
+    if (!p) return null;
+    var room = +p.room, headH = +p.headH || 0, staffH = +p.staffH || 0, sumH = +p.sumH || 0, minRowH = +p.minRowH || 0;
+    if (!(room > 0) || !(staffH > 0) || !(minRowH > 0)) return null;
+    if (headH + staffH + sumH <= room) return null;               /* 全部入る＝今までどおり全部を止める */
+    var withHead = Math.floor(room - headH - sumH);
+    if (withHead >= minRowH) return { heads: true, boxH: Math.min(withHead, Math.ceil(staffH)) };
+    var noHead = Math.floor(room - sumH);
+    if (noHead >= minRowH) return { heads: false, boxH: Math.min(noHead, Math.ceil(staffH)) };
+    return null;                                                  /* 人数の3行と職員1行も入らない＝今までの止め方に任せる */
+  }
+  Grid.dayPinBoxPlan = dayPinBoxPlan;
+
   Grid.isPureOffValue = isPureOffValue;
   Grid.isNightShiftedOff = isNightShiftedOff;
   /* デイの人数の欄（daySummaryRows）と同じ「勤務か」「看護師か」の判定（タイミー介・看の自動の数が同じ数え方をするため・2026-12-10） */
@@ -1235,6 +1259,7 @@
     for (var i = 0; i < p.parts.length; i++) { if (p.parts[i].kind === 'work') return true; }
     return false;
   };
+  Grid.isPlaceholderStaff = isPlaceholderStaff;
   Grid.isDayNurse = function (st) {
     var q = (st && st.qualifications) || [];
     return q.indexOf('看護師') >= 0 || q.indexOf('准看護師') >= 0;
@@ -4912,6 +4937,7 @@
           }
           var copy = JSON.parse(JSON.stringify(draftSched));
           copy.meta = { confirmedFrom: draft.label, confirmedAt: new Date().toISOString(), confirmedDraftId: id };
+          if ((draftSched.meta && draftSched.meta.timeePastDone) || prevMeta.timeePastDone) copy.meta.timeePastDone = true;   /* 過ぎた日を合わせ済みの印は確定で消さない（2026-12-21） */
           if (prevMeta.staffSnap) {
             /* 予定が既にスナップショットを持つ(ロック経験済み)＝確定後も維持。ただし編集用タブで
              * 入力した新規職員(draft自身のstaffSnapにのみ居るid)を取り込み、確定後に行/時間/集計が
@@ -4995,7 +5021,10 @@
         this.results[st.id] = res;
       }
       this.counts = AG.countCats(roster, this.results, this.days);
-      this.metrics = AG.computeMetrics(roster, this.results, this.settings);
+      /* 上の指標の帯（常勤換算（様式1）・行政報告の割合）は、行政提出の表と同じに、氏名が「派遣」だけの仮の行を数えない（代表者の決定 2026-12-21・反証レビュー） */
+      var GP = window.ShiftGrid;
+      var metricRoster = (GP && GP.isPlaceholderStaff) ? roster.filter(function (s) { return !GP.isPlaceholderStaff(s); }) : roster;
+      this.metrics = AG.computeMetrics(metricRoster, this.results, this.settings);
       this.warnCount = warn;
     },
 
@@ -5012,7 +5041,12 @@
       };
       var rows = [{ division: st.mainDivision || '施設', cells: tMask(sched.cells[st.id] || {}, st.mainDivision || '施設', true), isMain: true }];
       var subs = sched.subCells[st.id] || {};
+      var mainDv = st.mainDivision || '施設';
+      var phRow = !!(window.ShiftGrid && window.ShiftGrid.isPlaceholderStaff && window.ShiftGrid.isPlaceholderStaff(st));
       for (var dv in subs) {
+        /* 氏名が「派遣」だけの仮の行: 主区分と同じ名前の応援の行は画面に出ない（主区分を変える前に入れた値が残った物）＝日数・時間に数えない。
+         * 画面では空なのに出勤日数・時間が出ていた（2026-12-21 本人指摘）。氏名のある方の同じ形の値は、実際の勤務のことがあるので今までどおり数える（反証レビュー） */
+        if (phRow && dv === mainDv) continue;
         rows.push({ division: dv, cells: tMask(subs[dv], dv, false), isMain: false });
       }
       var isNight = st.group === 'night' || (st.rules && st.rules.nightDedicated);
@@ -5333,6 +5367,7 @@
       if (!table) return;
       if (!document.body.classList.contains('fitscreen')) { table.style.transform = ''; return; }
       var wrap = document.getElementById('gridWrap');
+      this.undoDayPinBox_(table);   /* デイ固定の送れる箱（2026-12-21）に移した行を戻してから測る（箱のままだと表が低く測れ、縮み方が変わる） */
       table.style.transform = 'scale(1)';                 /* 実寸測定のため一旦リセット */
       var tableW = table.scrollWidth, tableH = table.scrollHeight;
       var rect = wrap.getBoundingClientRect();
@@ -5560,6 +5595,7 @@
         btn.title = note ? (TITLE + '（' + note + '）') : TITLE;
       }
       if (table) {
+        this.undoDayPinBox_(table);   /* 送れる箱（非表示行を表示の時だけ）に移した職員の行を元の場所へ戻す */
         var old = table.querySelectorAll('tr.dpin, td.dpinspan');
         for (var o = 0; o < old.length; o++) {
           old[o].classList.remove('dpin', 'dpinspan', 'dpin-cut');
@@ -5593,12 +5629,38 @@
       var room = wrap.clientHeight - headH - DAYPIN_MIN_TOP;
       /* 表が箱に収まっていて送れない時は、どの行も元の位置のまま見える＝全部に印を付けてよい（説明も出さない） */
       if (wrap.scrollHeight - wrap.clientHeight < 1) room = Infinity;
+      /* 非表示行を表示の時（2026-12-21 本人指示）: デイの区画が入りきらない時は、デイの職員の行を、固定した中の
+       * 縦に送れる箱へ移して全員を見られるようにする。移した後の行で、下の今までの数え方をもう一度通す
+       * （箱は高さの決まった1行になるので、今の止め方がそのまま使える）。非表示行を表示しない時は通らない＝今と同じ */
+      var boxed = false;
+      if (this.revealHidden === true && room !== Infinity && endB - rects[0].top > room) {
+        boxed = this.makeDayPinBox_(table, head, rows, rects, room);
+        if (boxed) {
+          rows = [];
+          for (var r2 = start; r2; r2 = r2.nextElementSibling) rows.push(r2);
+          rects = rows.map(function (tr) { var b = tr.getBoundingClientRect(); return { top: b.top / zr, bottom: b.bottom / zr }; });
+          endB = rects[rects.length - 1].bottom;
+          coveredTo = -1; canStart = [];
+          for (var i2 = 0; i2 < rows.length; i2++) {
+            canStart.push(i2 > coveredTo);
+            var cells2 = rows[i2].children;
+            for (var c2 = 0; c2 < cells2.length; c2++) {
+              var span2 = cells2[c2].rowSpan || 1;
+              if (span2 > 1) coveredTo = Math.max(coveredTo, i2 + span2 - 1);
+            }
+          }
+          if (wrap.scrollHeight - wrap.clientHeight < 1) room = Infinity;
+        }
+      }
       var k = -1;
       for (var j = 0; j < rows.length; j++) {
         if (canStart[j] && endB - rects[j].top <= room) { k = j; break; }
       }
       /* 人数の欄（デイの最後の行）すら入らない、または止める行が無い時は止めない */
-      if (k < 0 || !(room > 0)) { setBtn('画面の高さが足りないため固定していません。窓を大きくするか全画面にすると固定します'); return; }
+      if (k < 0 || !(room > 0)) {
+        if (boxed) this.undoDayPinBox_(table);
+        setBtn('画面の高さが足りないため固定していません。窓を大きくするか全画面にすると固定します'); return;
+      }
       for (var q = k; q < rows.length; q++) {
         rows[q].classList.add('dpin');
         if (q === k && k > 0) rows[q].classList.add('dpin-cut');
@@ -5613,7 +5675,91 @@
           }
         }
       }
+      if (boxed) {
+        this.syncDayPinBoxX_();
+        setBtn('デイの職員の行は、固定した中を上下に送ると全員を見られます');   /* 文は仮置き（2026-12-21） */
+        return;
+      }
       setBtn(k > 0 ? '画面の高さが足りないため、デイの下の ' + (rows.length - k) + ' 行だけを固定しています' : '');
+    },
+    /* デイ固定×非表示行を表示（2026-12-21 本人指示）: デイの職員の行（帯の次の行から人数の欄の手前まで）を、
+     * 同じ表の中の1行（tr.dpin-host）の中の縦に送れる箱（.dpin-box）へ移す。行は写さずに移す
+     * （表の操作は外の表に付けてあり、箱の中の出来事もそこへ届く＝クリック・なぞり・貼り付け・並べ替えはそのまま）。
+     * 箱の高さは Grid.dayPinBoxPlan が決める。日付の再掲と帯まで入らない時は、それらを止めずに箱と人数の欄だけを止める。
+     * 箱に職員1行も入らない時は何もしない（false）＝今までの止め方のまま。書くのは画面の DOM だけ＝保存・通信・印刷は変えない */
+    makeDayPinBox_: function (table, head, rows, rects, room) {
+      var hi = rows.indexOf(head);
+      if (hi < 0) return false;
+      var staffRows = [], sumRows = [], i;
+      for (i = hi + 1; i < rows.length; i++) {
+        if (rows[i].classList.contains('daysumrow')) break;
+        staffRows.push(rows[i]);
+      }
+      for (; i < rows.length; i++) sumRows.push(rows[i]);
+      if (!staffRows.length) return false;
+      var first = hi + 1, last = hi + staffRows.length;
+      var minRowH = Infinity;
+      for (i = first; i <= last; i++) minRowH = Math.min(minRowH, rects[i].bottom - rects[i].top);
+      var plan = Grid && Grid.dayPinBoxPlan ? Grid.dayPinBoxPlan({
+        room: room,
+        headH: rects[hi].bottom - rects[0].top,
+        staffH: rects[last].bottom - rects[first].top,
+        sumH: sumRows.length ? rects[rows.length - 1].bottom - rects[last].bottom : 0,
+        minRowH: minRowH
+      }) : null;
+      if (!plan) return false;
+      var colgroup = table.querySelector(':scope > colgroup');
+      var ncol = colgroup ? colgroup.children.length : 0;
+      if (!ncol) return false;
+      var host = document.createElement('tr');
+      host.className = 'dpin-host';
+      var td = document.createElement('td');
+      td.className = 'dpin-hostcell';
+      td.colSpan = ncol;
+      var box = document.createElement('div');
+      box.className = 'dpin-box';
+      box.style.height = plan.boxH + 'px';
+      var inner = document.createElement('table');
+      inner.className = 'dpin-inner';
+      inner.style.width = table.style.width;
+      inner.appendChild(colgroup.cloneNode(true));
+      var tb = document.createElement('tbody');
+      inner.appendChild(tb);
+      box.appendChild(inner);
+      td.appendChild(box);
+      host.appendChild(td);
+      staffRows[0].parentNode.insertBefore(host, staffRows[0]);
+      for (i = 0; i < staffRows.length; i++) {
+        staffRows[i].classList.add('dpin');   /* 固定した区画の中の行（区画をまたぐ選び方の守り pinHidesBetween が同じ区画と見る） */
+        tb.appendChild(staffRows[i]);
+      }
+      var self = this;
+      var top = this._dayPinBoxTop || 0;   /* 描き直し・測り直しの前に送っていた位置へ戻す（入力のたびに先頭へ戻さない） */
+      if (top > 0) box.scrollTop = top;
+      box.addEventListener('scroll', function () { self._dayPinBoxTop = box.scrollTop; }, { passive: true });
+      var wrap = document.getElementById('gridWrap');
+      if (wrap && !wrap._dpinXBound) {
+        wrap._dpinXBound = true;
+        wrap.addEventListener('scroll', function () { try { self.syncDayPinBoxX_(); } catch (e) {} }, { passive: true });
+      }
+      return true;
+    },
+    /* 箱は縦に送るため、氏名・区分の2列の横の止め（sticky）が箱に対して効き、表を横に送ると流れてしまう。
+     * 表の横の送り量だけ2列をずらして、外の行の氏名と同じ位置に止めて見せる */
+    syncDayPinBoxX_: function () {
+      var wrap = document.getElementById('gridWrap');
+      var box = wrap ? wrap.querySelector('.dpin-box') : null;
+      if (box) box.style.setProperty('--dpsl', (wrap.scrollLeft || 0) + 'px');
+    },
+    /* 箱に移した行を元の場所（箱の行の位置）へ戻し、箱の行を外す。箱が無ければ何もしない */
+    undoDayPinBox_: function (table) {
+      var host = table ? table.querySelector('tr.dpin-host') : null;
+      if (!host) return;
+      var box = host.querySelector('.dpin-box');
+      if (box) this._dayPinBoxTop = box.scrollTop;
+      var tb = host.querySelector('table.dpin-inner > tbody');
+      if (tb) { while (tb.firstElementChild) host.parentNode.insertBefore(tb.firstElementChild, host); }
+      host.parentNode.removeChild(host);
     },
 
     /* 職員が空のときに開始ガイドを表示（空白画面で運用が止まらないように） */
@@ -5989,11 +6135,18 @@
      * （計算は aggregate.js の timeeAutoCells・合計7・看護師2）。人が入れたタイミーの数も、その日のデイの職員を変えた時は計算の数に置き換わる。
      * 予定（plan）と下書きの層だけ（実績・行政提出用は書き換えない）。タイミー枠のマスを人が書いた入力・通所の定休日・記号（休など）のマスは触らない。
      * 先に全部の日を計算し、途中で失敗した時は1マスも書かない。保存は呼び出し元の saveSched がまとめて行う */
+    /* デイの人数に数える職員か: その月に見える職員で、氏名が「派遣」だけの仮の行でない（grid.js の isPlaceholderStaff・デイの人数の欄と同じ） */
+    timeeVis_: function () {
+      var self = this, G = window.ShiftGrid;
+      return function (s2) { return !(G && G.isPlaceholderStaff && G.isPlaceholderStaff(s2)) && self.isVisibleInMonth(s2, self.ym); };
+    },
     timeeAutoLayerOk_: function (layer) { return layer === 'plan' || String(layer || '').indexOf('draft:') === 0; },
     timeeTouchesDay_: function (c) {
       if (!c || !c.day) return false;
       var st = this.findMonthStaff_(c.sid);
       if (!st) return false;
+      var G = window.ShiftGrid;
+      if (G && G.isPlaceholderStaff && G.isPlaceholderStaff(st)) return false;   /* 数えない仮の行のマスを書いても、デイの人数は変わらない */
       return c.isMain ? st.mainDivision === '通所' : c.div === '通所';
     },
     applyTimeeAuto_: function (cells) {
@@ -6021,7 +6174,7 @@
       if (!A || !A.countDaycareByProfession || !G || !G.isDayWork) return null;
       try {
         return A.countDaycareByProfession(this.monthStaff() || [], sched.cells, sched.subCells, this.days, G.isDayNurse,
-          function (v) { return G.isDayWork(v, self.symbols); }, function (s2) { return self.isVisibleInMonth(s2, self.ym); });
+          function (v) { return G.isDayWork(v, self.symbols); }, this.timeeVis_());
       } catch (e) { return null; }
     },
     applyTimeeAutoChanged_: function (before) {
@@ -6042,7 +6195,7 @@
         var closed = (AA && AA.closedWeekdays) ? AA.closedWeekdays('通所') : [0];
         var staff = this.monthStaff() || [];
         var isWork = function (v) { return G.isDayWork(v, self.symbols); };
-        var isVis = function (s2) { return self.isVisibleInMonth(s2, self.ym); };
+        var isVis = this.timeeVis_();
         for (var k = 0; k < days.length; k++) {
           var d = days[k];
           if (closed.indexOf(new Date(this.year, this.month - 1, d).getDay()) >= 0) continue;
@@ -6089,8 +6242,12 @@
       if (!A || !A.timeeAutoCells || !G || !G.isDayWork) return;
       var now = new Date(), cy = now.getFullYear(), cm = now.getMonth() + 1, from;
       if (this.year > cy || (this.year === cy && this.month > cm)) from = 1;
+      /* 2026年12月だけは過ぎた日も合わせる（2026-12-21 本人指示「今回だけ直す」・月が替われば過ぎた月として動かなくなる） */
       else if (this.year === cy && this.month === cm) from = now.getDate();
       else return;
+      /* 過ぎた日を合わせるのは、その層で1回だけ（済んだ印を月のデータに残す。次に開いた時は今日から先だけ＝そのあと人が過ぎた日に入れた数を戻さない・反証レビュー） */
+      var pastOnce = this.ym === '2026-12' && this.year === cy && this.month === cm && !(this.sched && this.sched.meta && this.sched.meta.timeePastDone);
+      if (pastOnce) from = 1;
       var writes = [];
       try {
         var counts = this.timeeDayCounts_(this.sched);
@@ -6098,7 +6255,7 @@
         var closed = (AA && AA.closedWeekdays) ? AA.closedWeekdays('通所') : [0];
         var staff = this.monthStaff() || [];
         var isWork = function (v) { return G.isDayWork(v, self.symbols); };
-        var isVis = function (s2) { return self.isVisibleInMonth(s2, self.ym); };
+        var isVis = this.timeeVis_();
         for (var d = from; d <= this.days; d++) {
           if (closed.indexOf(new Date(this.year, this.month - 1, d).getDay()) >= 0) continue;
           var c = counts[d] || {};
@@ -6133,7 +6290,8 @@
         try { if (window.SUErrors && window.SUErrors.note) window.SUErrors.note('タイミーの自動の数', '開いた時の計算に失敗', 'syncTimeeAuto_'); } catch (e2) {}
         return;
       }
-      if (!writes.length) return 0;
+      if (pastOnce) { if (!this.sched.meta) this.sched.meta = {}; this.sched.meta.timeePastDone = true; }
+      if (!writes.length) { if (pastOnce) this.saveSched(this.layer, this.sched); return 0; }   /* 書く日が無くても、済んだ印だけは残す */
       try { this.capture('タイミーの数の自動調整'); } catch (e) {}   /* 「元に戻す」で戻せるように */
       for (var w = 0; w < writes.length; w++) this.putCell_(writes[w], writes[w].value);
       var days = writes.map(function (x) { return x.day + '日'; }).filter(function (x, k, a) { return a.indexOf(x) === k; });
@@ -8284,4 +8442,4 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = { App: App };
 })();
 /* この部品が最後まで動いた印（次の部品と画面の確かめが見る） */
-(window.ShiftAppParts = window.ShiftAppParts || {}).grid = 'fb993cb13fb4';
+(window.ShiftAppParts = window.ShiftAppParts || {}).grid = '757d5ed82333';

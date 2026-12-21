@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-hSMhm59aB9bPZRi9d4yGkprqRkU1FjOwiNrbSEvzGPM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-WSl2pK/96ZkXDjsjmbkAGWOASA5LH/Vek02rM8kBZ0M='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-12-17">
@@ -11,10 +11,10 @@
 <link rel="preload" as="script" href="su-kv.js?v=2026-12-17">
 <link rel="preload" as="script" href="su-kv-shadow.js?v=2026-11-16">
 <link rel="preload" as="script" href="shift-parse.js?v=91b26e64c815">
-<link rel="preload" as="script" href="shift-app-symbols.js?v=01a85407ae5d">
-<link rel="preload" as="script" href="shift-app-sync.js?v=bbce66fdb60b">
-<link rel="preload" as="script" href="shift-app-print.js?v=eaa1c44691a4">
-<link rel="preload" as="script" href="shift-app-grid.js?v=b484cf6bc8a0">
+<link rel="preload" as="script" href="shift-app-symbols.js?v=766aca3014f2">
+<link rel="preload" as="script" href="shift-app-sync.js?v=cd9af8cfa2d2">
+<link rel="preload" as="script" href="shift-app-print.js?v=1ed672ce28d9">
+<link rel="preload" as="script" href="shift-app-grid.js?v=7bd075bb2ae4">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
 <!-- /su-preload -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, user-scalable=yes">
@@ -322,6 +322,19 @@ body.fitscreen table.sheet .noprint { display: none; }   /* 俯瞰時は連絡�
     left: 0; right: 0; top: 0; height: 3px; background: var(--blue-d, #1a4a80); pointer-events: none; }
   /* 「非表示行を表示」の淡い行は透かし（opacity）だと下の行が透けるため、止めている間だけ白を重ねて淡く見せる */
   body.daypin:not(.fitscreen):not(.printsim) table.sheet > tbody > tr.dpin.hiddenrow > td { opacity: 1; color: #8a8a8a;
+    background-image: linear-gradient(rgba(255,255,255,.55), rgba(255,255,255,.55)) !important; }
+  /* デイ固定×非表示行を表示（2026-12-21 本人指示）: デイの区画が入りきらない時だけ、デイの職員の行を固定した中の
+   * 縦に送れる箱（.dpin-box）へ移す（applyDayPin が箱の行（dpin-host）を作った時だけ効く＝ほかの場面は1画素も変わらない）。
+   * 箱の中の表（table.dpin-inner）は外の表と同じ列の幅。マスの見た目は table.sheet の指定がそのまま当たる。
+   * 縦の送り棒が出る端末では、右端の列（連絡の欄）の右の端が棒の幅だけ隠れる（列の位置を外の表とそろえるため） */
+  body.daypin:not(.fitscreen):not(.printsim) table.sheet > tbody > tr.dpin-host > td.dpin-hostcell { padding: 0; border: 0; text-align: left; }
+  body.daypin:not(.fitscreen):not(.printsim) .dpin-box { overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; background: #fff; }
+  body.daypin:not(.fitscreen):not(.printsim) table.dpin-inner { border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+  /* 箱が氏名・区分の2列の横の止めの基準になるため、表の横の送り量（--dpsl・JS が入れる）だけずらして外の行とそろえる */
+  body.daypin:not(.fitscreen):not(.printsim) table.dpin-inner .sticky1,
+  body.daypin:not(.fitscreen):not(.printsim) table.dpin-inner .sticky2 { transform: translateX(var(--dpsl, 0px)); z-index: 16; }
+  /* 「非表示行を表示」の淡い行は、止めた行と同じく白を重ねて淡く見せる（透かしだと、ずらした氏名の下のマスが透ける） */
+  body.daypin:not(.fitscreen):not(.printsim) table.dpin-inner tr.hiddenrow > td { opacity: 1; color: #8a8a8a;
     background-image: linear-gradient(rgba(255,255,255,.55), rgba(255,255,255,.55)) !important; }
 }
 table.sheet { border-collapse: separate; border-spacing: 0; font-size: 0.75rem; table-layout: fixed; }
@@ -1036,10 +1049,10 @@ html.su-field #frdCSV { display: none !important; }
     <button id="frdCSV" class="act">CSVダウンロード（Shift-JIS）</button>
   </div>
 </dialog>
-<script src="shift-app-symbols.js?v=01a85407ae5d" defer></script>
-<script src="shift-app-sync.js?v=bbce66fdb60b" defer></script>
-<script src="shift-app-print.js?v=eaa1c44691a4" defer></script>
-<script src="shift-app-grid.js?v=b484cf6bc8a0" defer></script>
+<script src="shift-app-symbols.js?v=766aca3014f2" defer></script>
+<script src="shift-app-sync.js?v=cd9af8cfa2d2" defer></script>
+<script src="shift-app-print.js?v=1ed672ce28d9" defer></script>
+<script src="shift-app-grid.js?v=7bd075bb2ae4" defer></script>
 <script>
 /* シフト作成の部品がそろったかの確かめ（2026-12-07）。build.sh が4つの部品の <script src … defer> のすぐ後に、画面の中のスクリプトとして入れる。
  * 部品は defer で読む（ページを読み終えた後・DOMContentLoaded の前に、並べた順で動く）ので、確かめは DOMContentLoaded まで待つ
@@ -1052,7 +1065,7 @@ html.su-field #frdCSV { display: none !important; }
     var need = ['symbols', 'sync', 'print', 'grid'];
     var have = window.ShiftAppParts || {};
     for (var i = 0; i < need.length; i++) {
-      if (have[need[i]] === 'fb993cb13fb4') continue;
+      if (have[need[i]] === '757d5ed82333') continue;
       try {
         if (document.getElementById('shiftParseMissing') || document.getElementById('shiftPartsMissing')) return;
         var box = document.createElement('div');

@@ -2,14 +2,14 @@
  * （「['symbols','sync']」を、その部品より前に読み終えているはずの部品の名前の並びに置き換える）。
  * 画面のスクリプトは機能ごとの部品（記号・同期・印刷・勤務表）に分かれ、1本ずつ別に動く。前の部品が読めなかった・途中で止まったまま
  * 次の部品が動くと、保存・同期の守り（editlock・synccore）抜きで画面が動きうるので、前の部品が最後まで動いた印がそろわない時は
- * 画面の上に職員向けの1文を出し、ここで止める（保存・同期は始めない）。印は組み立ての印（build.sh の BUILD_ID・"fb993cb13fb4" を置き換える）で、
+ * 画面の上に職員向けの1文を出し、ここで止める（保存・同期は始めない）。印は組み立ての印（build.sh の BUILD_ID・"757d5ed82333" を置き換える）で、
  * 違う組み立ての部品（古い控えとの混ざり）もそろっていないとみなす。そろっていれば何もしない。
  * そろわない時は1回だけ自動で読み込み直す（下の説明）。 */
 (function () {
   var need = ['symbols','sync'];
   var have = window.ShiftAppParts || {};
   for (var i = 0; i < need.length; i++) {
-    if (have[need[i]] === 'fb993cb13fb4') continue;
+    if (have[need[i]] === '757d5ed82333') continue;
     var MSG = '画面の部品を読み込めませんでした。通信状況を確かめてから、ページを読み込み直してください。';
     try {
       if (!document.getElementById('shiftParseMissing') && !document.getElementById('shiftPartsMissing')) {
@@ -107,6 +107,13 @@
   var AG = window.ShiftAggregate;
   var Store = window.ShiftStore;
 
+  /* 氏名が「派遣」だけの仮の行（grid.js の isPlaceholderStaff）は、行政提出の表（様式1）と特定事業所加算の数に出さない・数えない
+   * （実在しない人の時間を行政へ出す書類に載せない・代表者の決定 2026-12-21「外す」） */
+  function isPlaceholder(st) {
+    var G = window.ShiftGrid;
+    return !!(G && G.isPlaceholderStaff && G.isPlaceholderStaff(st));
+  }
+
   var Official = {
     app: null,
     init: function (app) {
@@ -188,6 +195,7 @@
       for (var i = 0; i < roster.length; i++) {
         var st = roster[i];
         if (!app.isVisibleInMonth(st, m)) continue;
+        if (isPlaceholder(st)) continue;   /* 仮の行は割合の分母にも入れない */
         list.push(st);
         results[st.id] = app.computeFor(st, use.sched, days);
       }
@@ -309,11 +317,18 @@
       var offset = (firstDow - weekStart + 7) % 7;
       var rows = [];
       var resultsMap = {};
+      var phDays = 0;   /* 表に入れなかった仮の行（派遣）の、この区分の勤務の日数 */
       var staff = app.sortBy('officialOrder', app.monthRoster());  /* 月(plan)基準の名簿を officialOrder 順で（行政提出は予定/実績/行政のみ＝編集用タブ非考慮） */
       var symVals = [];
       for (var i = 0; i < staff.length; i++) {
         var st = staff[i];
         if (!app.isVisibleInMonth(st, app.ym)) continue;
+        if (isPlaceholder(st)) {
+          /* 仮の行は行にも、常勤換算・資格の割合（resultsMap を読む集計）にも出さない。この区分の勤務が入っていた日数だけ数えて、画面で知らせる（黙って外さない・反証レビュー） */
+          var phRes = app.computeFor(st, sched);
+          for (var pd = 1; pd <= days; pd++) { if (phRes.perDay[pd] && (phRes.perDay[pd].divMin[division] || 0) > 0) phDays++; }
+          continue;
+        }
         var res = app.computeFor(st, sched);
         resultsMap[st.id] = res;
         var divMinTotal = res.totals.divMin[division] || 0;
@@ -406,7 +421,7 @@
       for (var si = 0; si < rows.length; si++) if (rows[si].svcMgr) { svcCount++; if (rows[si].form === 'A' || rows[si].form === 'B') svcFull++; }
       return { rows: rows, days: days, division: division, layer: layer, cellMode: cellMode, period: period,
         kaifukuPct: kaifukuPct, kaifukuJitsumuPct: kaifukuJitsumuPct, std: std, warns: warns, snapDiff: snapDiff,
-        formSum: formSum, symTable: symTable, svcUsers: svcUsers, svcCount: svcCount, svcFull: svcFull };
+        formSum: formSum, symTable: symTable, svcUsers: svcUsers, svcCount: svcCount, svcFull: svcFull, phDays: phDays };
     },
 
     /* 前3か月（表示中の月の前の3か月）の 'YYYY-MM' */
@@ -529,6 +544,9 @@
       }
       if (data.snapDiff) {
         h += '<div class="muted noprint" style="margin-top:6px">この月は確定した時点の名簿で数えています。職員マスタの勤務形態・短時間勤務制度（' + data.snapDiff + '名）は、この月には入っていません（過去の月はマスタの変更に追従しません）。</div>';
+      }
+      if (data.phDays > 0) {
+        h += '<div class="muted noprint" style="margin-top:6px">氏名が「派遣」だけの行の勤務（' + data.phDays + '日分）は、この表に入れていません。実際に勤務した方は、氏名の行に入れてください。</div>';
       }
       h += '</div>';
       h += '<p class="muted">※「従業者の勤務体制及び勤務形態一覧表（様式1）」への転記用。割合は当該事業所区分の実働時間に占める資格保有者の実働時間。' +
@@ -660,4 +678,4 @@
   window.ShiftOfficial = Official;
 })();
 /* この部品が最後まで動いた印（次の部品と画面の確かめが見る） */
-(window.ShiftAppParts = window.ShiftAppParts || {}).print = 'fb993cb13fb4';
+(window.ShiftAppParts = window.ShiftAppParts || {}).print = '757d5ed82333';
