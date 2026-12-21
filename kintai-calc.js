@@ -936,6 +936,10 @@
         legalFrameMin: 0, weeks: {},   /* 2026-12-02: 見せるだけ（個人の月のタイムカード）。期間の法定の総枠と、週ごとの「週40時間を当てる前の法定内／当てて法定外になった分／その週の上限／前の月分の日の分」。数える値は変えない・締めの控えには入れない */
         paidNoSchedDays: 0, paidNoSchedMin: 0, paidOffDays: 0, holidayDaysMin: [] };   /* 反証レビュー（2026-11-21）: 予定の無い日の有休の日数と分（時給の有休を1日の所定時間で払う分）・働いていない日の有休の日数（日給の有休）・全部が法定休日の日ごとの実働（日給の休日の差） */   /* 給与の額の直し（代表者の決定 2026-11-20）: 予定の無い勤務の実働の分（月給の警告に使う）・法定休日に働いた日の数（日給の基本給の日数から除く） */   /* absentPartMin: 欠勤の印の日の休暇で埋まらない残り（半日ちょうどは absentDays に 0.5 日） */   /* 給与段4 の反証レビュー: 時間単位の有休の効く分・働いていない日の効く分・働いていない日の有給の特別休暇 */
       var leadDays = [], liDay = 0, seqOf = {}, schedDone = 0;
+      /* 手当と別に支給する残業の印（kintai_days.ot_sep・care-backend 統合 0240・代表者の決定 2026-12-21）: 印の日の時間外（法定外）の分を sepOverMin に数える。
+         sepDay＝日の法定外のうち予定の外（早出・残業・予定の無い勤務）から出た分（法定外休日の勤務の日は日の法定外の全部）、sepWeek＝変形なしの週40時間の超過がその日の予定の外に当たった分、
+         sepLi＝印の日に法定内残業の候補として残った分（変形ありの週・総枠の超過は日に割り付けないので、この分から先に法定外になったとみなす＝払い過ぎ側・仮置き）。印の無い月は 0 */
+      var sepDates = {}, sepDay = 0, sepWeek = 0, sepLi = 0;
       /* freee の月の集計を取り込んだ人の「予定から数える鍵」（2026-11-23・下の importSum だけが使う。取り込みの無い人の数には効かない） */
       var schedCnt = {}, paidCnt = {}, schedNight = 0, schedWorkDays = 0;
       for (j = 0; j < dates.length; j++) {
@@ -1039,6 +1043,11 @@
            （週・総枠の超過は月の合計の後で引く） */
         seqOf[date] = daySeq(bl, dhol, legal);
         var dLi = seqLi(seqOf[date]); liDay += dLi;
+        if (dnote && dnote.ot_sep === true && dw > 0) {
+          sepDates[date] = 1;
+          sepDay += holOut ? legal : Math.min(legal, seqLi(daySeq(bl, dhol, 0)));
+          sepLi += dLi;
+        }
         if (!holOut) schedDone += Math.max(0, Math.min(dsw, dw - dhol - legal - dLi));   /* frameSched 用: 予定の中で実際に働いた分（法定休日・日の法定外・予定を超えた分を除く） */
         if (dw > 0) sum.workDays++;
         /* 有休日数は 0.5 刻み: 有休分 ÷ その日の所定（働く予定もある日は 予定の実働＋有休分・無ければ 480）が 0.5 以下なら 0.5、超えれば 1（仮置き v2-6） */
@@ -1071,6 +1080,7 @@
         var dayRow = { date: date, blocks: bl, paidMin: paidMin, workMin: dw, schedWorkMin: dsw, legalOverMin: legal, flags: dflags, note: dnote || null,
           paidDays: pdays, holidayMin: dhol, uncountedMin: dunc, absent: absentDay, mark: (dnote && dnote.day_mark) || null };
         if (holOut) dayRow.holOut = true;   /* 法定外休日の勤務の印のある日だけ（無い日の形は今までどおり） */
+        if (sepDates[date]) dayRow.otSep = true;   /* 手当と別に支給する残業の印のある日だけ（0240・無い日の形は今までどおり） */
         if (absPart > 0) dayRow.absentPartMin = absPart;   /* 欠勤の印の日の、休暇で埋まらない残り（分・ある日だけ） */
         if (luDays && !shiftPaid) dayRow.leaveUse = { id: lu.id || null, days: luDays };   /* 手入力の有休を数えた日だけの印（無い日の形は今までどおり） */
         /* v5 段4: 休暇の種類。時間単位の有休は月の paidMin に足す（日の paidMin・paidDays・所定日数・打刻なしの日の判定は今のまま＝上で決めた値）。
@@ -1138,6 +1148,7 @@
              当たった所が法定内残業の候補なら法定内残業から、予定の中なら所定内から減る（週の予定が40時間を超える週・反証レビューの指摘2） */
           var inc = Math.max(0, after - 2400) - Math.max(0, before - 2400);
           var wr = sum.weeks[wkey] || (sum.weeks[wkey] = { inMin: 0, overMin: 0, capMin: 2400, leadMin: 0 });
+          if (!dd.lead && sepDates[dd.date] && inc > 0) sepWeek += tailLi(seqOf[dd.date] || [], inc);   /* 0240: 印の日に当たった週の超過のうち予定の外の分 */
           if (!dd.lead) { weekLegal += inc; weekFromLi += tailLi(seqOf[dd.date] || [], inc); wr.inMin += dd.workMin - dd.legalOverMin - dd.holidayMin; wr.overMin += inc; }
           else wr.leadMin += dd.workMin - dd.legalOverMin - dd.holidayMin;   /* 見せるだけ: 期間の初日をまたぐ週の、前の月分の日の法定内（週40時間の積み上げに入る） */
         }
@@ -1172,6 +1183,7 @@
       /* v5 段3: 月の30分丸めの前の法定外と休日労働（36協定の判定に使う・反証レビュー 2026-11-20 の指摘4）。後ろの上限（総労働−休日労働）も同じに当てる。
          丸めない時は legalOverMin と同じ値。休日労働は今も丸めないので holidayMin と同じ値 */
       var legalRaw = Math.min(sum.legalOverMin + frameCut, Math.max(0, sum.workMin - sum.holidayMin));
+      var legalPre = sum.legalOverMin;   /* 0240: 月の30分丸めの前の法定外（印の日の分が全部に当たる月の判定だけに使う） */
       if (cfg.monthRound30) { sum.overtimeMin = round30(sum.overtimeMin); sum.legalOverMin = round30(sum.legalOverMin); sum.nightMin = round30(sum.nightMin); }
       /* 重ならない4つに分ける（0101・給与の契約 §2）: 法定休日 → 法定外 → 法定内残業 → 所定内。和は workMin。
          法定内残業＝日ごとの（予定を超えた実働のうち日の法定外でない分）の合計から、週・総枠の超過を引いた分（週・総枠の超過が予定の中の時間から出た分は所定内から減る）。
@@ -1180,6 +1192,10 @@
       sum.legalInOverMin = Math.max(0, Math.min(liDay - weekFromLi - sum.frameOverMin, sum.overtimeMin, sum.workMin - sum.holidayMin - sum.legalOverMin));
       sum.schedInMin = sum.workMin - sum.holidayMin - sum.legalOverMin - sum.legalInOverMin;
       sum.over60Min = Math.max(0, sum.legalOverMin - 3600);
+      /* 0240: 手当と別に支給する残業の分。変形ありは週・総枠の超過を印の日の法定内残業の候補から先に当てる。月の30分丸め・人ごとの切り捨ての後の法定外を超えない */
+      var sepRaw = sepDay + (cfg.variableMonth ? Math.min(sepLi, weekLegal + sum.frameOverMin) : sepWeek);
+      /* 印の日の分が丸める前の法定外の全部に当たる月は、丸めで切り上がった分も別に支給する（含む分へ吸われないように・反証レビュー 2026-12-21）。印が一部の月は丸めた後の法定外で切るだけ */
+      sum.sepOverMin = legalPre > 0 && sepRaw >= legalPre ? sum.legalOverMin : Math.max(0, Math.min(sepRaw, sum.legalOverMin));
       sum.legalOverRawMin = legalRaw; sum.holidayRawMin = sum.holidayMin;
       if (sum.legalOverMin >= cfg.overtimeMonthWarnH * 60 && cfg.overtimeMonthWarnH > 0) sum.warnings.push('法定外の時間が月' + cfg.overtimeMonthWarnH + '時間以上です（36協定の確認）');
       if (st.missingStaff) sum.warnings.push('職員の名簿に無い番号の記録です（シフトから外れた職員）');
@@ -1383,7 +1399,8 @@
         hourlyPaidMin: s.hourlyPaidMin || 0, specialPaidMin: s.specialPaidMin || 0, specialPaidDays: s.specialPaidDays || 0, specialUnpaidDays: s.specialUnpaidDays || 0, compDays: s.compDays || 0,
         hourlyPaidEffMin: s.hourlyPaidEffMin || 0, hourlyPaidOffMin: s.hourlyPaidOffMin || 0, specialPaidOffDays: s.specialPaidOffDays || 0, absentPartMin: s.absentPartMin || 0,   /* v5 段4: 休暇の種類（hourlyPaidMin は paidMin の内数） */
         noSchedWorkMin: s.noSchedWorkMin || 0, holidayWorkDays: s.holidayWorkDays || 0,
-        paidNoSchedDays: s.paidNoSchedDays || 0, paidNoSchedMin: s.paidNoSchedMin || 0, paidOffDays: s.paidOffDays || 0, holidayDaysMin: (s.holidayDaysMin || []).slice() };   /* 反証レビュー（2026-11-21）: この版より前の控えには無い＝給与は今までどおりに払う */   /* 給与の額の直し（2026-11-20）: 予定の無い勤務の実働・法定休日に働いた日の数（この版より前の控えには無い＝給与は今までどおりに扱う） */
+        paidNoSchedDays: s.paidNoSchedDays || 0, paidNoSchedMin: s.paidNoSchedMin || 0, paidOffDays: s.paidOffDays || 0, holidayDaysMin: (s.holidayDaysMin || []).slice(),
+        sepOverMin: s.sepOverMin || 0 };   /* 0240: 手当と別に支給する残業（legalOverMin の内数・この版より前の控えには無い＝給与は 0 として読む） */   /* 反証レビュー（2026-11-21）: この版より前の控えには無い＝給与は今までどおりに払う */   /* 給与の額の直し（2026-11-20）: 予定の無い勤務の実働・法定休日に働いた日の数（この版より前の控えには無い＝給与は今までどおりに扱う） */
       /* 2026-11-23: freee の月の集計を取り込んだ人だけ、取り込みの印（どこから・どの行か）を足す（給与の attSame は数の鍵だけを比べる＝この鍵は比べない） */
       if (s.imported) row.imported = { source: s.imported.source, id: s.imported.id };
       rows.push(row);

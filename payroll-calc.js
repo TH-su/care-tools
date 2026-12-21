@@ -487,10 +487,13 @@
         var mins = m(x[1]), name = x[3], fx = '';
         /* 固定残業代: 含む分（covered_min）は時間外の分から先に引き、超えた分だけを「残業代」として払う。
            法定内残業・60時間超・深夜の上乗せは今のまま。固定残業の手当そのものは手当の行で満額 */
+        /* 手当と別に支給する残業（勤怠の sepOverMin・日の印 ot_sep・統合 0240・代表者の決定 2026-12-21）: 別の業務を頼んだ時・人員不足の時の残業は、
+           含む分から引かずに全部払う。払う分＝別に支給する分＋（残りの時間外−含む分 の 0 以上）。固定残業代の無い人は sepOverMin を読まない（今と同じ） */
         if (x[0] === 'out' && fixedOt) {
-          mins = Math.max(0, mins - fixedOt.covered);
+          var sepM = Math.min(m('sepOverMin'), mins);
+          mins = sepM + Math.max(0, mins - sepM - fixedOt.covered);
           name = '残業代';
-          fx = '（固定残業代に含む ' + fixedOt.covered + '分を引いた後）';
+          fx = '（固定残業代に含む ' + fixedOt.covered + '分を引いた後' + (sepM > 0 ? '・手当と別に支給する残業 ' + sepM + '分を含む' : '') + '）';
         }
         if (x[0] === 'night') {
           var need = mins ? yen(qDiv(qMul(qMul(unit, rateQ(R_.night)), intQ(mins)), Q(60)), S.round.premium) : 0;

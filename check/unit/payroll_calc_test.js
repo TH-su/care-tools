@@ -582,6 +582,38 @@ console.log('12b. 固定残業代（含む分を時間外から先に引く）')
   eq('固定残業代の無い人の行の名前は今のまま', (i.lines.find((l) => l.code === 'ot_out') || {}).name, '時間外労働');
 }
 
+console.log('12c. 手当と別に支給する残業（勤怠の sepOverMin・統合 0240・代表者の決定 2026-12-21）');
+{
+  const FOT = { code: 'fot', name: '裁量手当', sec: 'pay', calc: 'fixed', order: 3, attrs: { overtime_base: false } };
+  const P0 = { pay_type: 'monthly', base: 172000, allowances: [{ code: 'fot', amount: 30000 }], fixed_ot: { allowance_code: 'fot', covered_min: 330, checked: true }, ins: {}, tax: { col: 'none' } };
+  const go = (att) => run(Object.assign({}, P0), att, { allowanceDefs: [FOT] });
+  const Q = (r) => (r.lines.find((l) => l.code === 'ot_out') || {}).qty;
+  /* 単価 1000 円（172000÷172h）×1.25 */
+  eq('時間外400・sep 0 → 70分ぶん（今と同じ）', Q(go({ legalOverMin: 400, sepOverMin: 0 })), 70);
+  eq('時間外400・sep なし（古い控え）→ 70分ぶん', Q(go({ legalOverMin: 400 })), 70);
+  eq('時間外400・sep 100 → 100＋max(0, 300−330)＝100分ぶん', Q(go({ legalOverMin: 400, sepOverMin: 100 })), 100);
+  eq('時間外400・sep 100 の額＝1000×1.25×100÷60＝2083.33→2084', L(go({ legalOverMin: 400, sepOverMin: 100 }), 'ot_out'), 2084);
+  eq('時間外400・sep 400 → 400分ぶん', Q(go({ legalOverMin: 400, sepOverMin: 400 })), 400);
+  eq('時間外200・sep 50 → 50分ぶん', Q(go({ legalOverMin: 200, sepOverMin: 50 })), 50);
+  eq('sep が時間外より大きい入力（時間外200・sep 500）は時間外に切る → 200分ぶん', Q(go({ legalOverMin: 200, sepOverMin: 500 })), 200);
+  eq('時間外0・sep 100（形の崩れた入力）→ 残業代の行なし', Q(go({ legalOverMin: 0, sepOverMin: 100 })), undefined);
+  eq('sep が負・文字の入力は 0 として読む（時間外400 → 70分ぶん）', [Q(go({ legalOverMin: 400, sepOverMin: -50 })), Q(go({ legalOverMin: 400, sepOverMin: 'x' }))].join(','), '70,70');
+  const r = go({ legalOverMin: 400, sepOverMin: 100 }), ln = r.lines.find((l) => l.code === 'ot_out');
+  t('根拠に「手当と別に支給する残業 100分」を出す・行の名前は「残業代」', /手当と別に支給する残業 100分/.test(ln.basis) && /固定残業代に含む 330分を引いた後/.test(ln.basis) && ln.name === '残業代', ln.basis);
+  t('sep 0 の根拠は今のまま（別に支給の文を出さない）', !/手当と別に支給/.test(go({ legalOverMin: 400, sepOverMin: 0 }).lines.find((l) => l.code === 'ot_out').basis));
+  eq('固定残業の手当は満額のまま', L(r, 'ffot'), 30000);
+  /* 法定内残業・60時間超・深夜は今のまま */
+  const f0 = go({ legalOverMin: 3700, over60Min: 100, nightMin: 60, legalInOverMin: 60 }), f1 = go({ legalOverMin: 3700, over60Min: 100, nightMin: 60, legalInOverMin: 60, sepOverMin: 200 });
+  t('法定内残業・60時間超の上乗せ・深夜は sep で変わらない', L(f0, 'ot_in') === L(f1, 'ot_in') && L(f0, 'ot_over60') === L(f1, 'ot_over60') && L(f0, 'ot_night') === L(f1, 'ot_night'));
+  eq('60時間超の月で sep 200: 残業代は 200＋(3500−330)＝3370分ぶん', Q(f1), 3370);
+  /* 受入条件 b: 固定残業代の無い人は sepOverMin を入れても全項目が同じ */
+  const NP = [{ pay_type: 'monthly', base: 172000, ins: {}, tax: { col: 'none' } }, { pay_type: 'hourly', base: 1200, ins: {}, tax: { col: 'none' } }, { pay_type: 'daily', base: 9000, ins: {}, tax: { col: 'none' } }];
+  const AT = { workDays: 20, schedInMin: 9000, legalOverMin: 400, legalInOverMin: 30, nightMin: 60, over60Min: 0, holidayMin: 120, schedDays: 21 };
+  t('固定残業代の無い人（月給・時給・日給）は sepOverMin を入れても明細が全部同じ', NP.every((pp) => [0, 100, 400, 9999].every((sv) => JSON.stringify(run(pp, Object.assign({}, AT, { sepOverMin: sv }))) === JSON.stringify(run(pp, AT)))));
+  const PNA = Object.assign({}, P0, { allowances: [] });
+  t('固定残業の手当が設定に無い人（含む分を引かない人）も sepOverMin で変わらない', JSON.stringify(run(PNA, Object.assign({}, AT, { sepOverMin: 200 }), { allowanceDefs: [FOT] })) === JSON.stringify(run(PNA, AT, { allowanceDefs: [FOT] })));
+}
+
 console.log('14. 反証レビューの直し（2026-11-19）');
 { /* 1 割増の基礎: 種類を問わず overtime_base の手当を足す */
   const CNT = { code: 'c', name: '早出手当', sec: 'pay', calc: 'count', order: 1 };
