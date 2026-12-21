@@ -151,7 +151,9 @@
       var d = +s;
       return Math.round(d * 2) === d * 2 ? d : null;
     }
-    if (t === 'dayf' || t === 'hour') return /^\d+(\.\d+)?$/.test(s) ? +s : null;   /* 有休の合算の日数・有休の時間（2026-12-21）: 0 以上の数だけ（「時:分」は読まない） */
+    /* 有休の合算の日数・有休の時間（2026-12-21）: 0 以上の数。有休の時間は「2:00」のように分が 00 の「時:分」だけ時間として読み、分のある「1:30」は読まない（時間は整数だけ） */
+    if (t === 'hour' && hmM) return hmM[2] === '00' ? +hmM[1] : null;
+    if (t === 'dayf' || t === 'hour') return /^\d+(\.\d+)?$/.test(s) ? +s : null;
     if (hmM) return +hmM[1] * 60 + +hmM[2];
     return /^\d+(\.\d+)?$/.test(s) ? +s : null;
   }

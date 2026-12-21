@@ -4585,7 +4585,7 @@
       if (id && id.indexOf('vw-h-') === 0 && typeof VW !== 'undefined' && VW) VW.keep(e);   /* 会社の休日の書きかけを描き直しで消さない（審査 2026-11-25 M1） */
       if (id && id.indexOf('ct-') === 0 && (typeof CT !== 'undefined' && CT)) CT.keep(e);   /* 資格の書きかけを描き直しで消さない */
       if (id === 'fi-reason' && fiSt) fiSt.reason = e.target.value;   /* 描き直しで書いた理由を消さない（画面の中だけ） */
-      if (e.target && e.target.name === 'fi-sep' && fiSt && fiSt.sep) fiSt.sep[e.target.getAttribute('data-sid') || ''] = e.target.value;   /* 別に支給する残業（分）: 画面の中だけ・端末に残さない（統合 0241） */
+      if (e.target && e.target.name === 'fi-sep' && fiSt && fiSt.sep) fiSt.sep[e.target.getAttribute('data-sid') || ''] = e.target.validity && e.target.validity.badInput ? '?' : e.target.value;   /* 数でない入力（欄の値は空になる）は印 '?' で控え、取り込みを止める */   /* 別に支給する残業（分）: 画面の中だけ・端末に残さない（統合 0241） */
       if (id && id.indexOf('ex-s-') === 0) exTouched = true;   /* 段A1: 設定の「補助項目」の欄に書いた（反証レビュー 2026-11-25 M3） */
       if (id && id.indexOf('als-p-') === 0) fsTouched = true;   /* 人ごとの「打刻どおりに数える」 */
       else if (id && id.indexOf('als-f-') === 0) ofTouched = true;   /* 人ごとの残業の切り捨て（select の input でも手当の鍵を決めない） */

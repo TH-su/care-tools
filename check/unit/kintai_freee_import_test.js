@@ -388,14 +388,14 @@ console.log('\n— 5. 任意の鍵 sepOverMin（裁量手当とは別に支給�
   t('画面: 法定外のある「取り込む」行と、足して取り込む人の行に数の欄（aria-label つき・値は esc）を出し、取り込む時に vals の写しへ足す（0 は鍵を付けない）・範囲の外は止める',
     /name="fi-sep" data-sid="' \+ esc\(sid\) \+ '"/.test(K) && /aria-label="' \+ esc\(name\) \+ ' の、うち裁量手当とは別に支給する残業/.test(K) && /value="' \+ esc\(fiSepVal\(sid\)\) \+ '"/.test(K)
     && /fiSepHtml\(o\.staff_id, v\.legalOverMin/.test(K) && /fiSepHtml\(fiAddId\(c\), aw\.ok\[0\]\.vals\.legalOverMin/.test(K) && /if \(n > 0\) v\.sepOverMin = n;/.test(K) && /Object\.assign\(\{\}, o\.vals\)/.test(K) && /if \(sepBad\.length\)/.test(K)
-    && !/localStorage[^\n]*fi-sep|sessionStorage[^\n]*fiSt\.sep/.test(K));
+    && !/localStorage[^\n]*fi-sep|sessionStorage[^\n]*fiSt\.sep/.test(K) && /e\.target\.validity && e\.target\.validity\.badInput \? '\?' : e\.target\.value/.test(K));
   /* 画面の値の読み（fiSepNum）: 空は 0・0〜法定外の整数だけ・全角の数字も読む */
   const fn = (name) => { const i = K.indexOf('function ' + name + '('); const j = K.indexOf('\n  }\n', i); return K.slice(i, j + 4); };
   const one = (name) => { const i = K.indexOf('function ' + name + '('); return K.slice(i, K.indexOf('\n', i)); };
   const mkN = (sep, prev) => new Function('fiSt', 'fiRow', one('fiSepPrev') + '\n' + one('fiSepVal') + '\n' + fn('fiSepNum') + '; return fiSepNum;')({ sep }, () => prev ? { sum: { imported: { source: 'freee_csv' }, sepOverMin: prev } } : null);
   const N = (v, lo) => mkN({ a: v })('a', lo);
-  t('欄の読み: 空は 0・「120」は 120・全角「１２０」も 120・法定外を超える・小数・負・文字は null（止める）・法定外が 0 の人は 0',
-    N('', 600) === 0 && N('120', 600) === 120 && N('１２０', 600) === 120 && N('601', 600) === null && N('1.5', 600) === null && N('-1', 600) === null && N('abc', 600) === null && N('50', 0) === 0);
+  t('欄の読み: 数でない入力の印（?）は null・空は 0・「120」は 120・全角「１２０」も 120・法定外を超える・小数・負・文字は null（止める）・法定外が 0 の人は 0',
+    N('?', 600) === null && N('', 600) === 0 && N('120', 600) === 120 && N('１２０', 600) === 120 && N('601', 600) === null && N('1.5', 600) === null && N('-1', 600) === null && N('abc', 600) === null && N('50', 0) === 0);
   t('取り込み直し: 書いていない時は前の取り込みの値を初めの値にする（黙って消えない）・書いた値が勝つ', mkN({}, 240)('a', 600) === 240 && mkN({ a: '' }, 240)('a', 600) === 0 && mkN({}, 0)('a', 600) === 0);
   /* 時間単位の有休の取り込み（num_paid_holidays_and_hours） */
   const st = [{ staff_id: 'sH', emp_code: '9911', schedDays: 20 }];
@@ -411,9 +411,10 @@ console.log('\n— 5. 任意の鍵 sepOverMin（裁量手当とは別に支給�
   t('時間が 0 の人は今までどおり有休日数（半日きざみ）で、鍵を足さない・半日きざみでない有休日数は取り込まない',
     (() => { const r = H({ num_paid_holidays: 1.5, 'num_paid_holidays_and_hours.days': 1.5, 'num_paid_holidays_and_hours.hours': 0 }); return r.ok.length === 1 && r.ok[0].vals.paidDays === 1.5 && !('hourlyPaidMin' in r.ok[0].vals); })()
     && H({ num_paid_holidays: 1.25, 'num_paid_holidays_and_hours.hours': 0 }).refused.length === 1);
-  const pc = F.parseFreeeMonthCsv('従業員番号,労働日数,総勤務時間,所定内労働時間,所定外労働時間,法定内残業時間,法定休日労働時間,深夜労働時間,欠勤日数,遅刻早退時間,有休日数,有休時間,num_paid_holidays_and_hours.days\n9911,20,160:00,150:00,8:00,2:00,0:00,0:00,0,0:00,1.25,2,1\n9912,20,160:00,150:00,8:00,2:00,0:00,0:00,0,0:00,0,1:30,0\n');
-  t('CSV: 有休日数の合算（1.25）・有休時間（整数）・日の部分（API の名前の見出し）を読む・有休時間の「時:分」はその行の誤り',
-    !pc.rows[0].err && pc.rows[0].src.num_paid_holidays === 1.25 && pc.rows[0].src['num_paid_holidays_and_hours.hours'] === 2 && pc.rows[0].src['num_paid_holidays_and_hours.days'] === 1 && /有休時間「1:30」/.test(pc.rows[1].err || ''), pc.rows);
+  const pc = F.parseFreeeMonthCsv('従業員番号,労働日数,総勤務時間,所定内労働時間,所定外労働時間,法定内残業時間,法定休日労働時間,深夜労働時間,欠勤日数,遅刻早退時間,有休日数,有休時間,num_paid_holidays_and_hours.days\n9911,20,160:00,150:00,8:00,2:00,0:00,0:00,0,0:00,1.25,2,1\n9912,20,160:00,150:00,8:00,2:00,0:00,0:00,0,0:00,0,1:30,0\n9913,20,160:00,150:00,8:00,2:00,0:00,0:00,0,0:00,0,0:00,0\n9914,20,160:00,150:00,8:00,2:00,0:00,0:00,0,0:00,0.25,2:00,0\n');
+  t('CSV: 有休日数の合算（1.25）・有休時間（整数）・日の部分（API の名前の見出し）を読む・有休時間の「0:00」「2:00」は時間として読み、分のある「1:30」はその行の誤り',
+    !pc.rows[0].err && pc.rows[0].src.num_paid_holidays === 1.25 && pc.rows[0].src['num_paid_holidays_and_hours.hours'] === 2 && pc.rows[0].src['num_paid_holidays_and_hours.days'] === 1 && /有休時間「1:30」/.test(pc.rows[1].err || '')
+    && !pc.rows[2].err && pc.rows[2].src['num_paid_holidays_and_hours.hours'] === 0 && !pc.rows[3].err && pc.rows[3].src['num_paid_holidays_and_hours.hours'] === 2, pc.rows);
   const api = F.fromApiSummaries([{ num: '9911', summary: { work_days: 20, total_work_mins: 9600, total_normal_work_mins: 9000, total_overtime_except_normal_work_mins: 480, total_overtime_within_statutory_work_mins: 120, total_holiday_work_mins: 0, total_latenight_work_mins: 0, num_absences: 0, total_lateness_and_early_leaving_mins: 0, num_paid_holidays: 1.25, num_paid_holidays_and_hours: { days: 1, hours: 2 } } }]);
   t('API: 入れ子の日の部分と時間を読み、取り込める', api[0].src['num_paid_holidays_and_hours.days'] === 1 && F.toImport(api, st, {}).ok[0].vals.hourlyPaidMin === 120, api[0]);
 }

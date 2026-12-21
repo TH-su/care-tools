@@ -87,6 +87,14 @@ const ret = (days, snap) => { monthRes = { ok: true, period: { from: '2026-12-01
   const aH0 = attI(IV(690)), aH1 = attI(IV(690, null, 120));
   const iH0 = run(PN, aH0), iH1 = run(PN, aH1), payOf = (it) => JSON.stringify(it.lines.filter((l) => l.sec !== 'att'));
   t('月給: 取り込みの月分の時間単位の有休（120分）は額を変えない（総支給・差引・支給と控除の行が同じ）', aH1.hourlyPaidMin === 120 && iH0.gross === iH1.gross && iH0.net === iH1.net && payOf(iH0) === payOf(iH1), [aH1.hourlyPaidMin, iH0.gross, iH1.gross]);
+  /* 時給・日給は取り込みの月分の時間単位の有休を計算できないので止める（行を作らず警告だけ・黙って払わない） */
+  const PH = { pay_type: 'hourly', base: 1200, ins: {}, tax: { col: 'none' } }, PD = { pay_type: 'daily', base: 9000, ins: {}, tax: { col: 'none' } };
+  const stop = (it) => it.lines.length === 0 && it.gross === 0 && it.warnings.some((w) => w.code === 'imported_hourly_paid' && w.msg === 'freee から取り込んだ月分の時間単位の有休は、月給の人だけ計算できます');
+  t('時給・日給: 取り込みの月分で時間単位の有休がある人は計算を止める（行なし・警告「freee から取り込んだ月分の時間単位の有休は、月給の人だけ計算できます」）', stop(run(PH, aH1)) && stop(run(PD, aH1)));
+  t('時給・日給: 取り込みの月分でも時間単位の有休が無い人は今までどおり計算する', !stop(run(PH, aH0)) && run(PH, aH0).gross > 0 && !stop(run(PD, aH0)) && run(PD, aH0).gross > 0);
+  const aNI = Object.assign({}, aH1); delete aNI.imported;
+  t('時給: 取り込みでない月分の時間単位の有休（打刻から数えた分）は今までどおり計算する', !stop(run(PH, aNI)) && run(PH, aNI).gross > 0);
+  t('月給: 取り込みの月分の時間単位の有休でも止めない', !stop(run(PN, aH1)) && run(PN, aH1).gross === iH0.gross);
   console.log(`\n${pass} 件合格 / ${fail} 件不合格`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.log('  ✗ 例外 ' + (e && e.stack)); process.exit(1); });
