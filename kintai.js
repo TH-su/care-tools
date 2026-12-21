@@ -1150,7 +1150,8 @@
     /* v5 段4: 休暇の種類（控えに入れた鍵）。段4 より前の控えには無いので比べない（上の typeof の確かめ） */
     'hourlyPaidMin', 'specialPaidMin', 'specialPaidDays', 'specialUnpaidDays', 'compDays', 'hourlyPaidEffMin', 'hourlyPaidOffMin', 'specialPaidOffDays', 'absentPartMin',
     /* 給与の額の直し（2026-11-20）: 予定の無い勤務の実働・法定休日に働いた日の数（この版より前の控えには無いので比べない） */
-    'noSchedWorkMin', 'holidayWorkDays', 'paidNoSchedDays', 'paidNoSchedMin', 'paidOffDays'];   /* 反証レビュー（2026-11-21）の鍵も（日ごとの休日の実働 holidayDaysMin は数の並びなので比べない＝holidayMin・holidayWorkDays で見る） */
+    'noSchedWorkMin', 'holidayWorkDays', 'paidNoSchedDays', 'paidNoSchedMin', 'paidOffDays',
+    'sepOverMin'];   /* 0240: 手当と別に支給する残業（この版より前の控えには無いので比べない） */   /* 反証レビュー（2026-11-21）の鍵も（日ごとの休日の実働 holidayDaysMin は数の並びなので比べない＝holidayMin・holidayWorkDays で見る） */
   /* 記号ごとの回数を比べる（0 より大きい回数だけ・給与の画面の attSame と同じ見方） */
   function countsOf(c) { var o = {}; if (c && typeof c === 'object' && !Array.isArray(c)) for (var k in c) { var n = Number(c[k]); if (isFinite(n) && n > 0) o[k] = Math.round(n); } return o; }
   function sameCounts(a, b) {
@@ -1530,6 +1531,7 @@
     var bm = b.day_mark || null, am = a.day_mark || null;
     if (bm !== am) parts.push(am === 'checked' ? '確認済みにした' : am === 'absent' ? '欠勤にした' : (bm === 'absent' ? '欠勤の印を外した' : '確認済みの印を外した'));
     if ((b.hol_out === true) !== (a.hol_out === true)) parts.push(a.hol_out === true ? '法定外休日の勤務にした' : '法定外休日の勤務の印を外した');   /* 0220 */
+    if ((b.ot_sep === true) !== (a.ot_sep === true)) parts.push(a.ot_sep === true ? '残業を裁量手当とは別に支給する日にした' : '裁量手当とは別に支給する印を外した');   /* 0240 */
     return parts.join('・') || '変えた所なし';
   }
   function editsHtml(list) {
@@ -2519,7 +2521,8 @@
     var lastOut = ps.filter(function (x) { return !x.voided_at && x.kind === 'out' && counted[x.id]; }).slice(-1)[0];
     var pre = lk ? [] : prefillOf(blk);
     var rv = rvIndex != null && rvIndex !== '' ? C.reviewList(month) : null;
-    dlgCtx = { mode: 'edit', sid: sid, date: date, rev: dn ? dn.rev : 0, dn: dn, blk: blk, pre: pre, earlyDate: earlyDate, otDate: otDate, rv: rv ? { list: rv, i: +rvIndex } : null };
+    dlgCtx = { mode: 'edit', sid: sid, date: date, rev: dn ? dn.rev : 0, dn: dn, blk: blk, pre: pre, earlyDate: earlyDate, otDate: otDate, rv: rv ? { list: rv, i: +rvIndex } : null,
+      noSched: otSepNoSched(blocks) };   /* 0240: 予定の無い勤務のある日（承認を選ばなくても別に支給する✔︎を使える） */
     var b = '';
     if (lk) b += '<div class="band ok">この月は締めてあるため直せません。</div>';
     if (blocks.length) b += '<p>' + blocks.map(function (x) { return schedText(x) + ' → 数えた ' + (countText(x) || '（なし）') + '・実働 ' + fm(x.workMin) + ' ' + flagTags(x.flags, x.checked); }).join('<br>') + '</p>';
@@ -2557,6 +2560,7 @@
       '<label><input type="radio" name="e-om" value="ng"' + (om === 'ng' ? ' checked' : '') + '> 認めない（予定の終わりまで数える・理由を残す）</label>' +
       '<label><input type="radio" name="e-om" value="all"' + (om === 'all' ? ' checked' : '') + '> 全部認める（打刻どおり）</label>' +
       '<label><input type="radio" name="e-om" value="until"' + (om === 'until' ? ' checked' : '') + '> この時刻まで認める</label><input type="time" id="e-ot-until" value="' + esc(out) + '" aria-label="残業を認める時刻（' + md(otDate) + '）"><span class="raw">（' + md(otDate) + '）</span></div>' +
+      otSepHtml(dn, otSepCan(em, om, !!(dn && dn.hol_out === true), dlgCtx.noSched)) +
       (dn && (dn.early_ng || dn.ot_ng) ? '<p class="help">認めなかった理由: ' + [dn.early_ng ? '早出「' + esc(dn.early_ng) + '」' : '', dn.ot_ng ? '残業「' + esc(dn.ot_ng) + '」' : ''].filter(Boolean).join('・') + '</p>' : '<p class="help">「認めない」を選んで保存すると、下の理由が認めなかった理由として残ります（CSV の日ごとの明細にも出ます）。</p>') +
       '</fieldset>';
     /* 案B（代表者の決定 2026-12-18）: 休憩は今の自動（拘束が決まりの時間を超える時だけ予定の休憩を引く）のまま、
@@ -2623,6 +2627,26 @@
     return formState() !== dlgCtx.init;
   }
   function radioVal(name) { var e = document.querySelector('#g-dlg-b input[name="' + name + '"]:checked'); return e ? e.value : ''; }
+  /* 0240（代表者の決定 2026-12-21・文は仮置き）: 手当と別に支給する残業の✔︎。残業か早出を認める選択の時だけ使える
+     （直す窓では、予定の無い勤務の日と法定外休日の勤務の日も＝その日の実働が残業・時間外に数えられる日・仮置き）。給与の設定は読まないので全員に出す */
+  function otSepCan(em, om, holOut, noSched) { return em === 'all' || em === 'from' || em === 'ok' || om === 'all' || om === 'until' || om === 'ok' || !!holOut || !!noSched; }
+  /* 予定の無い勤務の塊（予定を使わず打刻どおりに数える人の塊 freeCount は除く＝集計で予定の無い勤務に数えないため・反証レビュー 2026-12-21） */
+  function otSepNoSched(blocks) { return (blocks || []).some(function (x) { return !x.sched && x.workMin > 0 && !x.freeCount; }); }
+  /* 決める窓: 選んだ答えのほか、日の行に残る承認（区切った時刻・認めないを選ばなかった全部の承認）も見る。
+     どれも無い時（早出も残業も認めない・予定の無い勤務や法定外休日の勤務の日でもない）だけ✔︎を外す（反証レビュー 2026-12-21） */
+  function otSepDecCan(em, om, dn, keep) {
+    dn = dn || {};
+    return em === 'ok' || om === 'ok' || !!dn.early_from || !!dn.ot_until || (em !== 'ng' && !!dn.early_ok) || (om !== 'ng' && !!dn.overtime_ok) || !!keep;
+  }
+  function otSepHtml(dn, can) {
+    return '<div class="row"><label><input type="checkbox" id="e-otsep"' + (dn && dn.ot_sep === true ? ' checked' : '') + (can ? '' : ' disabled') + '> この日の残業は、裁量手当（固定残業の手当）とは別に支給する</label></div>' +
+      '<p class="help">別の業務を頼んだ時・人員不足の時だけ✔︎を入れます。固定残業の手当の無い人は、入れても変わりません。</p>';
+  }
+  function otSepSync() {
+    var el = $('e-otsep'); if (!el || !dlgCtx) return;
+    if (dlgCtx.mode === 'edit') { var ho = $('e-holout'); el.disabled = !otSepCan(radioVal('e-em'), radioVal('e-om'), !!(ho && ho.checked), dlgCtx.noSched); }
+    else if (dlgCtx.mode === 'rvd') el.disabled = !otSepDecCan(radioVal('d-em'), radioVal('d-om'), dlgCtx.dn, dlgCtx.osKeep);
+  }
   function isoAt(date, t) { return date + 'T' + t + ':00+09:00'; }
   function saveEdit(btn, goNext) {
     if (!dlgCtx || dlgCtx.mode !== 'edit' || busy) return;
@@ -2666,6 +2690,9 @@
     if (mark !== (dn.day_mark || null)) { patch.day_mark = mark; changed = true; }
     var hoEl = $('e-holout'), ho = !!(hoEl && hoEl.checked);   /* 0220: 変えた時だけ送る */
     if (hoEl && ho !== (dn.hol_out === true)) { patch.hol_out = ho; changed = true; }
+    /* 0240: ✔︎を使える時（早出か残業を認める・予定の無い勤務・法定外休日の勤務の日）は✔︎のとおり、使えない時（早出も残業も認めない）だけ外す。変えた時だけ送る */
+    var osEl = $('e-otsep'), os = !!(osEl && osEl.checked && otSepCan(em, om, ho, ctx.noSched));
+    if (osEl && os !== (dn.ot_sep === true)) { patch.ot_sep = os; changed = true; }
     if (changed) ops.push({ f: 'kintai_day_put', a: { p_staff_id: ctx.sid, p_date: ctx.date, p_patch: patch, p_rev: ctx.rev, p_reason: reason } });
     if (!ops.length) { msg.textContent = '直す所がありません。'; return; }
     busy = true; msg.textContent = '保存しています…';
@@ -2747,6 +2774,8 @@
         '<div class="row" role="radiogroup" aria-label="残業">' + (ofx ? '' : '<label><input type="radio" name="d-om" value="ok"> 認める（打刻どおり数える）</label>') +
         '<label><input type="radio" name="d-om" value="ng"> 認めない（予定の終わりまで数える・理由を残す）</label></div></fieldset>';
     }
+    var osKeep = !!(dn && dn.hol_out === true) || otSepNoSched(d.blocks);
+    if (eb.length || ob.length) b += otSepHtml(dn, otSepDecCan('', '', dn, osKeep));   /* 0240: 認めるを選んだ時か、日の行に承認が残る時だけ使える */
     if (other.length) {
       /* 予定の無い日の勤務＝法定外休日の勤務の見込み（代表者の決定 2026-12-15「法定外休日はまず発生しないため、発生する場合はその旨確認できる状態とせよ」・文は仮置き）。
          その日の塊に予定のある塊が1つも無い時だけ出す（予定のある日に予定の外の打刻がある時は出さない・反証レビュー） */
@@ -2766,7 +2795,7 @@
       '<p class="help">認めないと決めた時間は数えず、理由と一緒に CSV の日ごとの明細の「数えなかった時間」「数えなかった理由」に出ます。</p>';
     else b += '<div class="row"><label for="e-reason">理由（任意・200字まで・直しの履歴に残ります）</label></div><div class="row"><input type="text" id="e-reason" maxlength="200" style="flex:1;min-width:0;width:100%" autocomplete="off"></div>';
     b += '<p class="help" id="e-msg" role="alert"></p>';
-    dlgCtx = { mode: 'rvd', sid: r.staffId, date: r.date, bi: r.blockIndex, rvIndex: i, list: list, rev: dn ? dn.rev : 0, dn: dn, early: eb.length > 0, ot: ob.length > 0, ck: canCk };
+    dlgCtx = { mode: 'rvd', sid: r.staffId, date: r.date, bi: r.blockIndex, rvIndex: i, list: list, rev: dn ? dn.rev : 0, dn: dn, early: eb.length > 0, ot: ob.length > 0, ck: canCk, osKeep: osKeep };
     openDlg(nameOf(r.staffId) + ' さん　' + md(r.date) + '（' + wd(r.date) + '）の要確認を決める', b, !canSave, '決めて次へ', 'rvd-save');
     addFootBtn('打刻・欠勤を直す', 'rvd-edit');
     if (i + 1 < list.length) addFootBtn('決めずに次へ', 'rvd-skip');
@@ -2791,6 +2820,9 @@
     if (om === 'ok') { patch.overtime_ok = true; if (dn.ot_ng) patch.ot_ng = null; }
     else if (om === 'ng') { if (dn.overtime_ok) patch.overtime_ok = false; patch.ot_ng = why; }
     if (ck === 'ok') patch.day_mark = 'checked';
+    /* 0240: ✔︎を使える時は✔︎のとおり（窓に✔︎が無ければ送らない）。使えない時は、認めないを選んだ時だけ外す（早出を認めてある日に残業だけ認めないでも外さない・反証レビュー 2026-12-21） */
+    var osEl = $('e-otsep'), osW = otSepDecCan(em, om, dn, ctx.osKeep) ? (osEl ? !!osEl.checked : null) : (em === 'ng' || om === 'ng' ? false : null);
+    if (osW != null && osW !== (dn.ot_sep === true)) patch.ot_sep = osW;
     busy = true; msg.textContent = '保存しています…';
     var restore = pressBusy(btn, '保存しています…', $('g-dlg-f'));
     rpc('kintai_day_put', { p_staff_id: ctx.sid, p_date: ctx.date, p_patch: patch, p_rev: ctx.rev, p_reason: why || '締めの前の確かめで認めた' }).then(okOr).then(function () {
@@ -4503,6 +4535,7 @@
       else if (id && id.indexOf('ex-s-') === 0) exTouched = true;   /* 段A1: 設定の「補助項目」の欄を触った */   /* v5 段4: 休暇の種類に合う欄だけを出す */
       else if (id === 'g-ym') { if (settingsLeaveOk()) setYm(e.target.value); else e.target.value = ym; }   /* v5 C4: 保存していない設定の変更を確かめる（やめたら月の欄を戻す） */
       else if (e.target && e.target.name === 'sc-op' && $('sc-times')) $('sc-times').disabled = e.target.value !== 'set';
+      else if (e.target && (e.target.name === 'e-em' || e.target.name === 'e-om' || e.target.name === 'd-em' || e.target.name === 'd-om' || id === 'e-holout') && dlgCtx) otSepSync();   /* 0240: 別に支給する✔︎を使えるか */
       else if (e.target && e.target.name === 'e-brk' && dlgCtx && dlgCtx.mode === 'edit' && $('e-break')) {   /* 休憩あり・なし（案B 2026-12-18）: 休憩の分の欄を入れるだけ */
         var bk = e.target.value; $('e-break').value = bk === 'on' ? String(dlgCtx.brOn) : bk === 'off' ? '0' : '';
       }

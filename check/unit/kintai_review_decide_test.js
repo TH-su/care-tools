@@ -171,6 +171,7 @@ console.log('\n— 5. 画面（kintai.js）—');
 {
   const K = fs.readFileSync(path.join(ROOT, 'kintai.js'), 'utf8');
   const between = (a, b) => { const i = K.indexOf(a), j = K.indexOf(b, i + 1); return i >= 0 && j > i ? K.slice(i, j) : ''; };
+  const KJline = (name) => { const i = K.indexOf('  function ' + name + '('); return i < 0 ? '' : K.slice(i, K.indexOf('\n', i) + 1); };   /* 1行の部品（0240） */
   const fnSrc = (name) => { const i = K.indexOf('  function ' + name + '('); if (i < 0) return ''; const j = K.indexOf('\n  }\n', i); return K.slice(i, j + 4); };
   const goFn = between('function lockGo(', 'function unlockMonth(');
   t('「締める」を押して読み直した後に要確認が残れば止める（締めの関数を呼ぶ前・読み直しの後）',
@@ -191,7 +192,7 @@ console.log('\n— 5. 画面（kintai.js）—');
   }
   /* 決める窓の保存を偽の部品で動かす */
   {
-    const src = fnSrc('saveDecide');
+    const src = fnSrc('saveDecide') + fnSrc('otSepDecCan');   /* 0240: 保存が呼ぶ✔︎の判定も本物を入れる */
     const run = (ctx, radios, why) => {
       const out = { sent: [], msg: '' };
       const fakeMsg = { set textContent(v) { out.msg = v; }, get textContent() { return out.msg; } };
@@ -233,7 +234,7 @@ console.log('\n— 5. 画面（kintai.js）—');
     const pun2 = [P('sT01', 'in', '2026-12-04', '6:20'), P('sT01', 'out', '2026-12-04', '9:00'), P('sT01', 'in', '2026-12-04', '16:20'), P('sT01', 'out', '2026-12-04', '21:00')];
     const dn = { staff_id: 'sT01', work_date: '2026-12-04', early_from: new Date(at('2026-12-04', '16:40')).toISOString(), rev: 2 };
     const m = month(S2, pun2, [dn]);
-    const src = fnSrc('openDecide');
+    const src = fnSrc('openDecide') + fnSrc('otSepHtml') + fnSrc('otSepDecCan') + KJline('otSepNoSched');   /* 0240: 窓が呼ぶ「別に支給する」✔︎の部品も本物を入れる */
     const out = {};
     new Function('C', 'M', 'DN', 'OUT', `var month = M, data = { days: [DN] }, busy = false, dlgCtx = null; var MISS = { missing_in: 1, missing_out: 1, no_punch: 1 }, DECIDE_REASONS = ['その他'];
       function isLocked() { return false; } function toast() {} function personOf(s) { return M.people.filter(function (p) { return p.staff.staff_id === s; })[0]; }
@@ -252,7 +253,7 @@ openDecide(0); OUT.ctx = dlgCtx;`)(C, m, dn, out);
   }
   /* 法定外休日の確かめの文（代表者の決定 2026-12-15）: 予定の無い日の勤務だけに出し、予定のある日に予定の外の打刻があるだけの日には出さない（反証レビュー） */
   {
-    const odSrc = fnSrc('openDecide');
+    const odSrc = fnSrc('openDecide') + fnSrc('otSepHtml') + fnSrc('otSepDecCan') + KJline('otSepNoSched');
     const openWith = (S, pun) => {
       const m = month(S, pun, []), out = {};
       new Function('C', 'M', 'OUT', `var month = M, data = { days: [] }, busy = false, dlgCtx = null; var MISS = { missing_in: 1, missing_out: 1, no_punch: 1 }, DECIDE_REASONS = ['その他'];
@@ -272,7 +273,7 @@ openDecide(0);`)(C, m, out);
   }
   /* 打刻なしだけの日（予定だけあって打刻が無い）は、この窓で決められないので理由の欄も理由のボタンも出さない（本人の指摘 2026-12-17） */
   {
-    const odSrc = fnSrc('openDecide');
+    const odSrc = fnSrc('openDecide') + fnSrc('otSepHtml') + fnSrc('otSepDecCan') + KJline('otSepNoSched');
     const m = month(build({ sT01: { 4: '7-16' } }), [], []), out = {};
     new Function('C', 'M', 'OUT', `var month = M, data = { days: [] }, busy = false, dlgCtx = null; var MISS = { missing_in: 1, missing_out: 1, no_punch: 1 }, DECIDE_REASONS = ['その他'];
       function isLocked() { return false; } function toast() {} function personOf(s) { return M.people.filter(function (p) { return p.staff.staff_id === s; })[0]; }
