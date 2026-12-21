@@ -19,7 +19,7 @@
   'use strict';
   var isNode = typeof require !== 'undefined' && typeof window === 'undefined';
   var Rates = isNode ? require('./payroll-rates.js') : root.PayrollRates;
-  var CALC_VER = 'payroll-calc-9';   /* 2026-12-21: 給与の設定に「入社・退職の月の数え方」（prorate_mode: 'hourly8'＝(月給＋毎月の定額の手当)÷月平均所定労働時間を切り上げた時給×働いた時間・残業も同じ時給・固定残業代の含む時間は日割り・入職日と退職日は職員マスタを先に・代表者の決定 2026-12-21「入職月の時給」）と「期間の途中の改定」（mid_change・改定日で期間を分けて数える）を足した（どちらも既定は切＝今までと同じ額）。 2026-12-17: freee の月の集計を取り込んだ月分の「出勤日数×単価」（通勤手当など）の日数から、freee の労働日数に入っている有休の日を除くようにした。 2026-12-09: 勤怠の手当の反証レビューの直し（手当の設定を保存しないで締めた月分・手当の無い控え・同じ名前の手当の知らせ）。 2026-12-08: 勤怠の手当（定義の code が kt_ で始まる回数の手当）を勤怠の締めの控えの額で払うようにした。 2026-12-05: 控除の定義の印「賃金から外す」（wage_out）を足した（選択制の掛金を支給のマイナスにする）。 2026-11-28: 回数・日数・時間の手当の月の上限（cap・統合 0146）を足した。 2026-11-23: 電算機特例に令和9年分の式を足した。 2026-11-21: 時給・日給の有休、日給の法定休日の差、乙欄、通勤手当の非課税限度を直した（確定した明細の指紋で前の版と区別する） */
+  var CALC_VER = 'payroll-calc-10';   /* 2026-12-21: 入社・退職の月（hourly8）の固定残業代に含む時間の日割りを、平日の数でなく出勤した日数（有休の日を含む）で数えるようにした（代表者の決定）。 2026-12-21: 給与の設定に「入社・退職の月の数え方」（prorate_mode: 'hourly8'＝(月給＋毎月の定額の手当)÷月平均所定労働時間を切り上げた時給×働いた時間・残業も同じ時給・固定残業代の含む時間は日割り・入職日と退職日は職員マスタを先に・代表者の決定 2026-12-21「入職月の時給」）と「期間の途中の改定」（mid_change・改定日で期間を分けて数える）を足した（どちらも既定は切＝今までと同じ額）。 2026-12-17: freee の月の集計を取り込んだ月分の「出勤日数×単価」（通勤手当など）の日数から、freee の労働日数に入っている有休の日を除くようにした。 2026-12-09: 勤怠の手当の反証レビューの直し（手当の設定を保存しないで締めた月分・手当の無い控え・同じ名前の手当の知らせ）。 2026-12-08: 勤怠の手当（定義の code が kt_ で始まる回数の手当）を勤怠の締めの控えの額で払うようにした。 2026-12-05: 控除の定義の印「賃金から外す」（wage_out）を足した（選択制の掛金を支給のマイナスにする）。 2026-11-28: 回数・日数・時間の手当の月の上限（cap・統合 0146）を足した。 2026-11-23: 電算機特例に令和9年分の式を足した。 2026-11-21: 時給・日給の有休、日給の法定休日の差、乙欄、通勤手当の非課税限度を直した（確定した明細の指紋で前の版と区別する） */
 
   var DEFAULTS = {
     si_month: 'next', tax_method: 'table', prefecture: '43', emp_ins_kind: 'general',
@@ -409,15 +409,22 @@
       if (S.prorate_mode === 'hourly8') {
         /* 入社・退職の月（代表者の決定 2026-12-21「入職月の時給」）: 時給＝(基本給＋裁量手当を含む毎月の定額の手当)÷月平均所定労働時間を円に切り上げ、
            基本給＝時給×働いた時間（所定内の実働＋有休＋有給の特別休暇）。定額の手当は時給に含めて払う（手当の行は 0）。残業の単価もこの時給。
-           固定残業代に含む時間は所定日数の比で日割りし、超えた分だけを払う。通勤手当は今のまま */
+           固定残業代に含む時間は「出勤した日数（有休・有給の特別休暇の日を含む）÷期間の平日の数」で日割りし、超えた分だけを払う（代表者の決定 2026-12-21）。通勤手当は今のまま */
         var fs8 = 0;
         (Array.isArray(P.allowances) ? P.allowances : []).forEach(function (a) { var d = a && defs[a.code]; if (d && d.sec === 'pay' && (d.calc || 'fixed') === 'fixed' && !a.kt) fs8 += Math.max(0, int(a.amount)); });
         var hu8 = roundQ(qDiv(intQ(base + fs8), avgH), 'ceil');
         /* freee から取り込んだ月分は有休の時間（paidMin）が無く日数だけなので、有休の日数×1日の所定時間で足す（反証レビュー 2026-12-21） */
         var hm8 = m('schedInMin') + m('specialPaidMin') + (A.imported === true ? (halfNum('paidDays') > 0 ? yen(qMul(qMul(needDayH(), Q(60)), mHalf('paidDays')), 'floor') : 0) : m('paidMin'));
-        var sf8 = sg ? sg.from : period.from, st8 = sg ? sg.to : period.to;
-        var dAll8 = weekdaysBetween(sf8, st8, S.holidays), dIn8 = f > t ? 0 : weekdaysBetween(f, t, S.holidays);
-        prorate = { mode: 'hourly8', from: f, to: t, unit: hu8, min: hm8, fsum: fs8, dIn: dIn8, dAll: dAll8 };
+        /* 日数は月全体の勤怠で数える（含む時間は改定日の区切りをまたいで頭から使うため、区切りごとの比にしない）。
+           freee の労働日数には有休の日が入っている。勤怠に出勤した日が無い時は、在籍の間の平日の数で数える。期間の平日の数を超えない */
+        var F8 = attFull || {}, half8 = function (k) { return Math.max(0, Math.round(fin(F8[k]) * 2)) / 2; };
+        var dAll8 = weekdaysBetween(period.from, period.to, S.holidays);
+        var dIn8 = Math.max(0, int(F8.workDays)) + (F8.imported === true ? 0 : half8(F8.paidOffDays != null ? 'paidOffDays' : 'paidDays') + half8('specialPaidOffDays'));
+        /* 時間単位の有休だけで休んだ日（基本給でこの時間も払う）は、1日の所定時間で割って半日きざみ（切り捨て）で足す（反証レビュー 2026-12-21） */
+        var hOff8 = F8.imported === true ? 0 : Math.max(0, int(F8.hourlyPaidOffMin));
+        if (hOff8 > 0) dIn8 += yen(qDiv(intQ(hOff8 * 2), qMul(needDayH(), Q(60))), 'floor') / 2;
+        if (!(int(F8.workDays) > 0)) dIn8 = weekdaysBetween(inEntry ? ENT : period.from, inRetire ? RET : period.to, S.holidays);
+        prorate = { mode: 'hourly8', from: f, to: t, unit: hu8, min: hm8, fsum: fs8, dIn: Math.min(dIn8, dAll8), dAll: dAll8 };
       } else {
         var days = sg && f > t ? 0 : (att && att.schedDays != null ? m('schedDays') : weekdaysBetween(f, t, S.holidays));
         prorate = { days: days, from: f, to: t };
@@ -583,8 +590,13 @@
       var hasAllow = fcode && defs[fcode] && pa.some(function (a) { return a && a.code === fcode; });
       if (!hasAllow) warn('fixed_ot_allowance', '固定残業代の手当が設定にありません（含む時間を引かずに数えました）');
       else {
-        if (prorate && prorate.mode === 'hourly8') cov = prorate.dAll > 0 ? Math.floor(cov * prorate.dIn / prorate.dAll) : 0;
-        fixedOt = { code: fcode, covered: cov };
+        var covTxt = '';
+        if (prorate && prorate.mode === 'hourly8') {
+          covTxt = '月' + cov + '分×出勤' + prorate.dIn + '日÷平日' + prorate.dAll + '日';
+          cov = prorate.dAll > 0 ? Math.floor(cov * prorate.dIn / prorate.dAll) : 0;
+          covTxt = sg ? '（月全体の ' + cov + '分＝' + covTxt + ' のうち）' : '（' + covTxt + '）';
+        }
+        fixedOt = { code: fcode, covered: cov, txt: covTxt };
       }
       /* 含む時間を確かめたか（checked が true でなければ知らせる・数え方は変えない・代表者の決定 2026-11-19・文は仮置き） */
       if (P.fixed_ot.checked !== true) warn('fixed_ot_unchecked', '固定残業代の含む時間を freee の画面か雇用契約書で確かめてください');
@@ -615,7 +627,7 @@
           otCovUsed += useM;
           mins = sepM + restM - useM;
           name = '残業代';
-          fx = '（固定残業代に含む ' + (sg ? useM : fixedOt.covered) + '分を引いた後' + (sepM > 0 ? '・手当と別に支給する残業 ' + sepM + '分を含む' : '') + '）';
+          fx = '（固定残業代に含む ' + (sg ? useM : fixedOt.covered) + '分' + fixedOt.txt + 'を引いた後' + (sepM > 0 ? '・手当と別に支給する残業 ' + sepM + '分を含む' : '') + '）';
         }
         if (x[0] === 'night') {
           var need = mins ? yen(qDiv(qMul(qMul(unit, rateQ(R_.night)), intQ(mins)), Q(60)), S.round.premium) : 0;

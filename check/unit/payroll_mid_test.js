@@ -81,13 +81,33 @@ console.log('3. 入職の月（代表者の決定 2026-12-21「入職月の時�
   const ia = run(pa, { schedInMin: 4800 }, { allowanceDefs: [DEF] }, H8);
   eq('資格手当の行は 0（時給に含めた）', L(ia, 'fq'), 0);
   eq('基本給 1313（210000÷160＝1312.5→切り上げ）×80時間', L(ia, 'basic'), 105040);
-  /* 裁量手当（固定残業代）: 時給に含め、残業の単価も同じ時給。含む時間は所定日数の比で日割りし、超えた分だけ払う。遅刻・早退は引かない */
+  /* 裁量手当（固定残業代）: 時給に含め、残業の単価も同じ時給。含む時間は出勤した日数の比で日割りし（出勤の日数が無い時は在籍の平日の数）、超えた分だけ払う。遅刻・早退は引かない */
   const DISC = { code: 'disc', name: '裁量手当', sec: 'pay', calc: 'fixed', order: 2, attrs: { overtime_base: false } };   /* ふつうの月は残業の単価に入れない（代表者の決定 2026-12-21） */
   const pd = MO(200000, { entry_date: '2026-12-01', allowances: [{ code: 'disc', amount: 30000 }], fixed_ot: { allowance_code: 'disc', covered_min: 600, checked: true } });
   const id = run(pd, { schedInMin: 4800, legalOverMin: 900, lateMin: 60 }, { allowanceDefs: [DISC] }, H8);
   eq('基本給 1438（230000÷160＝1437.5→切り上げ）×80時間', L(id, 'basic'), 115040);
   eq('残業代 1438×1.25×（900−含む時間600×11日÷22日＝300）分÷60', L(id, 'ot_out'), 17975);
   eq('裁量手当の行は 0', L(id, 'fdisc'), 0);
+  /* 出勤した日数で日割り（代表者の決定 2026-12-21）: 平日の数（11日）でなく、土日に出た日も数える */
+  const cov = (att, o) => run(Object.assign({}, pd, o || {}), Object.assign({ schedInMin: 4800, legalOverMin: 900 }, att), { allowanceDefs: [DISC] }, H8);
+  const ot = (min) => Math.ceil(1438 * 1.25 * min / 60);
+  const cv = cov({ workDays: 13 });
+  eq('出勤13日: 含む時間 600×13÷22＝354 → 残業代 546分', L(cv, 'ot_out'), ot(546));
+  t('根拠に日割りの式が出る', LB(cv, 'ot_out').indexOf('含む 354分（月600分×出勤13日÷平日22日）を引いた後') >= 0, LB(cv, 'ot_out'));
+  eq('働いていない有休の日も数える（出勤9日＋有休1.5日＋特別休暇0.5日＝11日）', L(cov({ workDays: 9, paidDays: 2, paidOffDays: 1.5, specialPaidOffDays: 0.5 }), 'ot_out'), ot(600));
+  eq('時間単位の有休だけで丸1日休んだ日も数える（出勤10日＋480分÷8時間＝11日）', L(cov({ workDays: 10, hourlyPaidOffMin: 480 }, { day_hours: 8 }), 'ot_out'), ot(600));
+  eq('時間単位の有休が半日に満たない時は数えない（出勤11日＋180分）', L(cov({ workDays: 11, hourlyPaidOffMin: 180 }, { day_hours: 8 }), 'ot_out'), ot(600));
+  const rt = cov({}, { entry_date: null, retire_date: '2026-11-30' });
+  t('退職の月で出勤の日数が無い時は、退職日までの平日（11日）で数える', LB(rt, 'ot_out').indexOf('含む 300分（月600分×出勤11日÷平日22日）') >= 0, LB(rt, 'ot_out'));
+  eq('古い控え（paidOffDays が無い）は有休の日数で数える', L(cov({ workDays: 9, paidDays: 2 }), 'ot_out'), ot(600));
+  eq('freee の取り込みの労働日数は有休の日を含むので足さない', L(cov({ imported: true, workDays: 11, paidDays: 2 }), 'ot_out'), ot(600));
+  eq('期間の平日の数を超えても、含む時間は月の分まで', L(cov({ workDays: 25 }), 'ot_out'), ot(300));
+  eq('別に支給する残業は含む時間から引かない', L(cov({ workDays: 11, sepOverMin: 700 }), 'ot_out'), ot(700));
+  /* 入職の月の途中で改定もある人: 含む時間は月全体の日数の比で1回だけ（区切りごとの比にしない） */
+  const sgs = [seg('2026-11-16', '2026-12-07', pd, { schedInMin: 2400, legalOverMin: 500, workDays: 5 }), seg('2026-12-08', '2026-12-15', pd, { schedInMin: 2400, legalOverMin: 400, workDays: 6 })];
+  const im = run(pd, { schedInMin: 4800, legalOverMin: 900, workDays: 11 }, { allowanceDefs: [DISC], segments: sgs }, Object.assign({}, H8, ON));
+  eq('区切りがある時も含む時間は 300 分だけ（200分＋400分を払う）', L(im, 'ot_out'), ot(200) + ot(400));
+  t('区切りの説明は、月全体の含む時間のうちいくら使ったかを書く', LB(im, 'ot_out').indexOf('含む 0分（月全体の 300分＝月600分×出勤11日÷平日22日 のうち）') >= 0, LB(im, 'ot_out'));
   t('入職の月は遅刻・早退を引かない（働いた時間で払っている）', L(id, 'late') === undefined, id.lines.map((l) => l.code));
   /* 同じ人の入職の月でない月（設定が入でも）は今までどおり（裁量手当は満額・含む時間は 600 分のまま） */
   const pn = MO(200000, { entry_date: '2025-04-01', allowances: [{ code: 'disc', amount: 30000 }], fixed_ot: { allowance_code: 'disc', covered_min: 600, checked: true } });
