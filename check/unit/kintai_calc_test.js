@@ -945,6 +945,24 @@ console.log('\n— 手当と別に支給する残業の印（kintai_days.ot_sep�
   const p7 = [P('sT01', 'in', YM + '-21', '8:00'), P('sT01', 'out', YM + '-21', '19:00')];
   const s7 = sumOf(month([], p7, [{ staff_id: 'sT01', work_date: YM + '-21', ot_sep: true }], NV), 'sT01');
   t('予定の無い日の勤務に印: 8時間を超えた 120分が sepOverMin', s7.sepOverMin === 120 && s7.legalOverMin === 120, [s7.sepOverMin, s7.legalOverMin, s7.workMin]);
+  /* (8) 月の30分丸め（反証レビュー 2026-12-21）: 時間外 100分が全部印の日 → 丸めた後の 120分を全部別に支給。印が一部の月は丸めた後の時間外で切るだけ */
+  const R30 = { variableMonth: false, monthRound30: true };
+  const r8 = sched({ 15: '9-18', 16: '9-18' }).rows;
+  const p8 = [P('sT01', 'in', YM + '-15', '9:00'), P('sT01', 'out', YM + '-15', '19:40')];
+  const s8 = sumOf(month(r8, p8, [{ staff_id: 'sT01', work_date: YM + '-15', overtime_ok: true, ot_sep: true }], R30), 'sT01');
+  t('丸めあり・時間外 100分が全部印の日 → 時間外 120分・sepOverMin 120（丸めで切り上がった分も別に支給）', s8.legalOverMin === 120 && s8.sepOverMin === 120, [s8.legalOverMin, s8.sepOverMin]);
+  const p8b = p8.concat([P('sT01', 'in', YM + '-16', '9:00'), P('sT01', 'out', YM + '-16', '19:00')]);
+  const d8b = [{ staff_id: 'sT01', work_date: YM + '-15', overtime_ok: true, ot_sep: true }, { staff_id: 'sT01', work_date: YM + '-16', overtime_ok: true }];
+  const s8b = sumOf(month(r8, p8b, d8b, R30), 'sT01');
+  t('丸めあり・印が一部（100分＋印なし60分＝160→180分）→ sepOverMin は印の日の 100分のまま', s8b.legalOverMin === 180 && s8b.sepOverMin === 100, [s8b.legalOverMin, s8b.sepOverMin]);
+  t('丸めなしの同じ月は sepOverMin 100（今までどおり）', sumOf(month(r8, p8, [{ staff_id: 'sT01', work_date: YM + '-15', overtime_ok: true, ot_sep: true }], NV), 'sT01').sepOverMin === 100);
+  /* (9) 予定を使わず打刻どおりに数える人（freeStaff）の塊: 集計では予定の無い勤務に数えない（sepOverMin 0）ので、直す窓・決める窓も「予定の無い勤務の日」として✔︎を使わせない（kintai.js の otSepNoSched・反証レビュー 2026-12-21） */
+  const KJ = fs.readFileSync(path.join(__dirname, '..', '..', 'kintai.js'), 'utf8');
+  const iNs = KJ.indexOf('  function otSepNoSched('), noSchedOf = iNs >= 0 ? new Function(KJ.slice(iNs, KJ.indexOf('\n', iNs)) + '\nreturn otSepNoSched;')() : null;
+  const d9 = YM + '-12', p9 = [P('sT02', 'in', d9, '8:00'), P('sT02', 'out', d9, '19:00')];
+  const m9f = month([], p9, [{ staff_id: 'sT02', work_date: d9, ot_sep: true }], { variableMonth: false, freeStaff: { sT02: true } }), m9 = month([], p9, [], NV);
+  t('打刻どおりに数える人の塊は予定の無い勤務に当たらない（✔︎を使わせない）・ふつうの人の予定の無い勤務は当たる', !!noSchedOf && noSchedOf(dayOf(m9f, 'sT02', d9).blocks) === false && noSchedOf(dayOf(m9, 'sT02', d9).blocks) === true);
+  t('打刻どおりに数える人の予定の無い日に印があっても sepOverMin は 0（集計に効かない＝窓で使わせない理由）', sumOf(m9f, 'sT02').sepOverMin === 0 && sumOf(m9f, 'sT02').legalOverMin > 0, [sumOf(m9f, 'sT02').sepOverMin, sumOf(m9f, 'sT02').legalOverMin]);
 }
 
 console.log(`\n${pass} 件合格 / ${fail} 件不合格`);

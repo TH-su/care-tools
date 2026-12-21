@@ -1183,6 +1183,7 @@
       /* v5 段3: 月の30分丸めの前の法定外と休日労働（36協定の判定に使う・反証レビュー 2026-11-20 の指摘4）。後ろの上限（総労働−休日労働）も同じに当てる。
          丸めない時は legalOverMin と同じ値。休日労働は今も丸めないので holidayMin と同じ値 */
       var legalRaw = Math.min(sum.legalOverMin + frameCut, Math.max(0, sum.workMin - sum.holidayMin));
+      var legalPre = sum.legalOverMin;   /* 0240: 月の30分丸めの前の法定外（印の日の分が全部に当たる月の判定だけに使う） */
       if (cfg.monthRound30) { sum.overtimeMin = round30(sum.overtimeMin); sum.legalOverMin = round30(sum.legalOverMin); sum.nightMin = round30(sum.nightMin); }
       /* 重ならない4つに分ける（0101・給与の契約 §2）: 法定休日 → 法定外 → 法定内残業 → 所定内。和は workMin。
          法定内残業＝日ごとの（予定を超えた実働のうち日の法定外でない分）の合計から、週・総枠の超過を引いた分（週・総枠の超過が予定の中の時間から出た分は所定内から減る）。
@@ -1193,7 +1194,8 @@
       sum.over60Min = Math.max(0, sum.legalOverMin - 3600);
       /* 0240: 手当と別に支給する残業の分。変形ありは週・総枠の超過を印の日の法定内残業の候補から先に当てる。月の30分丸め・人ごとの切り捨ての後の法定外を超えない */
       var sepRaw = sepDay + (cfg.variableMonth ? Math.min(sepLi, weekLegal + sum.frameOverMin) : sepWeek);
-      sum.sepOverMin = Math.max(0, Math.min(sepRaw, sum.legalOverMin));
+      /* 印の日の分が丸める前の法定外の全部に当たる月は、丸めで切り上がった分も別に支給する（含む分へ吸われないように・反証レビュー 2026-12-21）。印が一部の月は丸めた後の法定外で切るだけ */
+      sum.sepOverMin = legalPre > 0 && sepRaw >= legalPre ? sum.legalOverMin : Math.max(0, Math.min(sepRaw, sum.legalOverMin));
       sum.legalOverRawMin = legalRaw; sum.holidayRawMin = sum.holidayMin;
       if (sum.legalOverMin >= cfg.overtimeMonthWarnH * 60 && cfg.overtimeMonthWarnH > 0) sum.warnings.push('法定外の時間が月' + cfg.overtimeMonthWarnH + '時間以上です（36協定の確認）');
       if (st.missingStaff) sum.warnings.push('職員の名簿に無い番号の記録です（シフトから外れた職員）');
