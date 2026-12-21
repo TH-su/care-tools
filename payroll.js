@@ -778,16 +778,18 @@
   var BLOCK_WARN = { rate_missing: 1, emp_rate_missing: 1, tax_table_missing: 1, std_missing: 1 };
   /* 画面だけの止め（代表者の決定 2026-12-04）: 通勤手当（月の額）の手段か車の片道の距離が空の人は確定させない。
      DB の確定は止めない（下書きの明細に残るだけ）ので BLOCK_WARN（DB と同じ4つ）とは分けて持つ */
-  var UI_BLOCK_WARN = { commute_input_missing: 1, allow_unsaved: 1, allow_missing: 1 };   /* 勤怠の手当: 設定を保存しないまま締めた月分・手当の無い控え（配信より後に締めた月分）も画面だけで止める（反証レビュー 2026-12-09・文は仮置き） */
+  var UI_BLOCK_WARN = { commute_input_missing: 1, allow_unsaved: 1, allow_missing: 1, imported_hourly_paid: 1 };   /* imported_hourly_paid: freee から取り込んだ月分の時間単位の有休のある時給・日給の人（行の無い明細で確定させない・統合 0241・代表者の決定 2026-12-21・文は仮置き） */   /* 勤怠の手当: 設定を保存しないまま締めた月分・手当の無い控え（配信より後に締めた月分）も画面だけで止める（反証レビュー 2026-12-09・文は仮置き） */
   function isBlockWarn(w) { return !!(w && (BLOCK_WARN[w.code] || UI_BLOCK_WARN[w.code])); }
   function blockWarns(list) { var out = []; list.forEach(function (it) { arr(it.warnings).forEach(function (w) { if (isBlockWarn(w)) out.push(it.name + '：' + (w.msg || w.code)); }); }); return out; }
   /* 止めの文の出し分け: 率表などの止めがある時だけ今の文・通勤の止めがある時だけ通勤の文（文は仮置き 2026-12-04） */
-  function blockKinds(list) { var k = { db: false, cm: false, al: false }; arr(list).forEach(function (it) { arr(it.warnings).forEach(function (w) { if (w && BLOCK_WARN[w.code]) k.db = true; if (w && UI_BLOCK_WARN[w.code]) { if (w.code === 'commute_input_missing') k.cm = true; else k.al = true; } }); }); return k; }
+  function blockKinds(list) { var k = { db: false, cm: false, al: false, hp: false }; arr(list).forEach(function (it) { arr(it.warnings).forEach(function (w) { if (w && BLOCK_WARN[w.code]) k.db = true; if (w && UI_BLOCK_WARN[w.code]) { if (w.code === 'commute_input_missing') k.cm = true; else if (w.code === 'imported_hourly_paid') k.hp = true; else k.al = true; } }); }); return k; }
   var BLOCK_CM_TEXT = '通勤手当の手段か片道の距離が空の人は、職員の給与設定で入れてから計算し直してください。';
   var BLOCK_AL_TEXT = '勤怠の手当の控えに止める知らせがある月分は、勤怠管理で締め直してから計算し直してください。';   /* 文は仮置き（2026-12-09） */
+  var BLOCK_HP_TEXT = '時間単位の有休のある時給・日給の人は、freee から取り込んだ月分では計算できません。勤怠管理で取り込みを直してから計算し直してください。';   /* 統合 0241・文は仮置き（2026-12-21） */
   function blockSay(list, notice) {
-    var k = blockKinds(list), al = k.al ? BLOCK_AL_TEXT : '';
-    if (k.al && !k.cm && !k.db) return (notice ? '確定していません。確定できない警告（勤怠の手当の控え）が残っています。' : '確定できない警告（勤怠の手当の控え）が残っているので、確定できません。') + BLOCK_AL_TEXT;
+    var k = blockKinds(list), al = (k.al ? BLOCK_AL_TEXT : '') + (k.hp ? BLOCK_HP_TEXT : '');
+    var alName = k.al && k.hp ? '勤怠の手当の控え・時間単位の有休' : k.al ? '勤怠の手当の控え' : '時間単位の有休';   /* 時間単位の有休（統合 0241）も勤怠の手当と同じ出し分け・勤怠の手当だけの時の文は今のまま */
+    if ((k.al || k.hp) && !k.cm && !k.db) return (notice ? '確定していません。確定できない警告（' + alName + '）が残っています。' : '確定できない警告（' + alName + '）が残っているので、確定できません。') + al;
     if (k.cm && !k.db) return (notice ? '確定していません。確定できない警告（通勤手当の手段か片道の距離が空）が残っています。' : '確定できない警告（通勤手当の手段か片道の距離が空）が残っているので、確定できません。') + BLOCK_CM_TEXT + al;
     return (notice ? '確定していません。確定できない警告（率表・税額表・標準報酬が無い月）が残っています。設定を直してから計算し直してください。' : '確定できない警告（率表・税額表・標準報酬が無い月）が残っているので、確定できません。設定を直してから計算し直してください。') + (k.cm ? BLOCK_CM_TEXT : '') + al;
   }
@@ -800,7 +802,7 @@
     h += '<div class="kv"><span>人数</span><b>' + esc(t.n) + ' 人</b><span>総支給の合計</span><b>' + esc(yen(t.gross)) + ' 円</b><span>控除の合計</span><b>' + esc(yen(t.deduct)) + ' 円</b><span>差引の合計</span><b>' + esc(yen(t.net)) + ' 円</b><span>支給日</span><b>' + esc(jdate(payDate()) || '（未定）') + '</b></div>';
     var bk = blockKinds(list);
     if (blk.length) h += '<div class="band ng" role="alert"><b>確定できない警告（' + esc(blk.length) + ' 件）</b><ul>' + blk.map(function (w) { return '<li>⛔ ' + esc(w) + '</li>'; }).join('') +
-      '</ul>' + (bk.db ? '率表・税額表・標準報酬が足りないので、保険料や所得税を正しく数えられていません。管理者が設定（率表・職員の給与設定）を直してから、計算し直してください。' : '') + (bk.cm ? esc(BLOCK_CM_TEXT) : '') + (bk.al ? esc(BLOCK_AL_TEXT) : '') + '</div>';
+      '</ul>' + (bk.db ? '率表・税額表・標準報酬が足りないので、保険料や所得税を正しく数えられていません。管理者が設定（率表・職員の給与設定）を直してから、計算し直してください。' : '') + (bk.cm ? esc(BLOCK_CM_TEXT) : '') + (bk.al ? esc(BLOCK_AL_TEXT) : '') + (bk.hp ? esc(BLOCK_HP_TEXT) : '') + '</div>';
     h += '<h3>残っている警告（' + esc(warns.length) + ' 件）</h3>' + (warns.length ? '<ul>' + warns.map(function (w) { return '<li>⚠ ' + esc(w) + '</li>'; }).join('') + '</ul>' : '<p>ありません。</p>');
     h += '<h3>今月変わった設定と調整（' + esc(ch.length) + ' 件）</h3>' + (ch.length ? '<ul>' + ch.map(function (c) { return '<li>' + esc(c.name) + '：' + esc(c.what) + '</li>'; }).join('') + '</ul>' : '<p>ありません。</p>');
     if (warns.length && !blk.length) h += '<p><label><input type="checkbox" id="c-ack"> 警告を確かめました</label></p>';

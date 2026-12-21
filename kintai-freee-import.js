@@ -29,8 +29,12 @@
     { k: 'total_latenight_work_mins', t: 'min', role: 'warn', req: true, ja: ['深夜労働時間', '深夜勤務時間'] },
     { k: 'num_absences', t: 'day', role: 'warn', req: true, ja: ['欠勤日数'] },
     { k: 'total_lateness_and_early_leaving_mins', t: 'min', role: 'warn', req: true, ja: ['遅刻早退時間', '遅刻・早退時間'] },
-    { k: 'num_paid_holidays', t: 'day', role: 'map', req: true, ja: ['有休日数', '有給休暇取得日数', '有給取得日数', '有休取得日数'] },
-    { k: 'num_paid_holidays_and_hours.hours', t: 'num', role: 'refuse', ja: ['有休時間', '有給休暇取得時間', '有給取得時間', '有休取得時間', '有給休暇の取得時間', '時間単位有休', '時間単位年休', '時間有休'] },
+    /* 有休の日数は、時間単位の有休がある人だけ「日＋時間÷8」の合算（0.25・0.125 など）になるので、半日きざみでない数も読む（t 'dayf'）。
+       時間が 0 の人は今までどおり半日きざみだけを取り込む（valsWhy が paidDays を確かめる・2026-12-21 代表者の決定） */
+    { k: 'num_paid_holidays', t: 'dayf', role: 'map', req: true, ja: ['有休日数', '有給休暇取得日数', '有給取得日数', '有休取得日数'] },
+    /* 時間単位の有休の時間（2026-12-21 代表者の決定で refuse から外した）: 0 でない人は vals.hourlyPaidMin＝時間×60・paidDays は下の日の部分。
+       時間は整数だけ（「時:分」は読まない＝t 'hour'）。日の部分の欄が無い・合算と合わない時は取り込まない（toImport） */
+    { k: 'num_paid_holidays_and_hours.hours', t: 'hour', role: 'map', ja: ['有休時間', '有給休暇取得時間', '有給取得時間', '有休取得時間', '有給休暇の取得時間', '時間単位有休', '時間単位年休', '時間有休'] },
     { k: 'num_special_holidays_used', t: 'day', role: 'refuse', ja: ['特別休暇日数', '特別休暇の使用日数', '特別休暇取得日数', '特別休暇の取得日数', '特休日数', '特別休暇'] },
     { k: 'num_special_holidays_and_hours_used.days', t: 'day', role: 'refuse', ja: [] },
     { k: 'num_special_holidays_and_hours_used.hours', t: 'num', role: 'refuse', ja: ['特別休暇時間', '特別休暇取得時間', '特別休暇の取得時間'] },
@@ -46,7 +50,7 @@
     { k: 'multi_hourly_wages.count', t: 'num', role: 'refuse', ja: [] },
     /* 法定外の欄（excess_statutory）は freee の給与が使っていない（凍結した仕様）。有休の日数の入れ子・残りは数に使わない */
     { k: 'total_excess_statutory_work_mins', t: 'min', role: 'ignore', ja: ['法定外労働時間', '時間外労働時間'] },
-    { k: 'num_paid_holidays_and_hours.days', t: 'day', role: 'ignore', ja: [] },
+    { k: 'num_paid_holidays_and_hours.days', t: 'day', role: 'map', ja: [] },   /* 有休の日の部分（時間単位の有休がある人の paidDays・2026-12-21 に ignore から map へ） */
     { k: 'num_paid_holidays_left', t: 'day', role: 'ignore', ja: ['有給残日数', '有休残日数'] },
     { k: 'num_paid_holidays_and_hours_left.days', t: 'day', role: 'ignore', ja: [] },
     { k: 'num_paid_holidays_and_hours_left.hours', t: 'num', role: 'ignore', ja: [] }
@@ -75,6 +79,11 @@
 
   /* 勤怠の合計の鍵（DB の 0123 と同じ並び・同じ範囲） */
   var VAL_KEYS = ['workDays', 'workMin', 'schedInMin', 'legalInOverMin', 'legalOverMin', 'holidayMin', 'nightMin', 'over60Min', 'absentDays', 'lateMin', 'paidDays'];
+  /* 任意の鍵（無い時は 0 と同じ・2026-12-21 代表者の決定・DB の統合 0241 と kintai-calc.js の importOf と同じ決まり）:
+       sepOverMin    … 裁量手当（固定残業の手当）とは別に支給する残業の分。整数・0 以上・legalOverMin 以下（freee の値ではないので valsOf は作らない）
+       hourlyPaidMin … 時間単位の有休の分。整数・0 以上・分の上限まで
+     勤怠なし（source 'none'）はどちらも 0 だけ */
+  var VAL_OPT_KEYS = ['sepOverMin', 'hourlyPaidMin'];
   var DAY_KEYS = { workDays: 1, absentDays: 1, paidDays: 1 };
 
   function pad(n) { return n < 10 ? '0' + n : '' + n; }
@@ -142,6 +151,9 @@
       var d = +s;
       return Math.round(d * 2) === d * 2 ? d : null;
     }
+    /* 有休の合算の日数・有休の時間（2026-12-21）: 0 以上の数。有休の時間は「2:00」のように分が 00 の「時:分」だけ時間として読み、分のある「1:30」は読まない（時間は整数だけ） */
+    if (t === 'hour' && hmM) return hmM[2] === '00' ? +hmM[1] : null;
+    if (t === 'dayf' || t === 'hour') return /^\d+(\.\d+)?$/.test(s) ? +s : null;
     if (hmM) return +hmM[1] * 60 + +hmM[2];
     return /^\d+(\.\d+)?$/.test(s) ? +s : null;
   }
@@ -247,11 +259,15 @@
     var g = function (k) { var n = src[k]; return typeof n === 'number' && isFinite(n) ? n : 0; };
     var li = g('total_overtime_within_statutory_work_mins');
     var lo = g('total_overtime_except_normal_work_mins');
-    return {
+    var hpH = g('num_paid_holidays_and_hours.hours');
+    var v = {
       workDays: g('work_days'), workMin: g('total_work_mins'), schedInMin: g('total_normal_work_mins'),
       legalInOverMin: li, legalOverMin: lo, holidayMin: g('total_holiday_work_mins'), nightMin: g('total_latenight_work_mins'),
       over60Min: Math.max(0, lo - 3600), absentDays: g('num_absences'), lateMin: g('total_lateness_and_early_leaving_mins'), paidDays: g('num_paid_holidays')
     };
+    /* 時間単位の有休がある人（2026-12-21）: 有休の日数は日の部分・時間は分にして hourlyPaidMin。時間が 0 の人は鍵を付けない（今までと同じ形） */
+    if (hpH > 0) { v.paidDays = g('num_paid_holidays_and_hours.days'); v.hourlyPaidMin = Math.round(hpH * 60); }
+    return v;
   }
   /* vals の形の確かめ（kintai-calc.js の computeMonth・DB の 0123 と同じ決まり）。よければ null・だめなら理由 */
   function valsWhy(v) {
@@ -261,7 +277,16 @@
       if (typeof n !== 'number' || !isFinite(n) || n < 0) return '値の形が違います（' + k + '）';
       if (DAY_KEYS[k] ? (n > DAY_MAX || Math.round(n * 2) !== n * 2) : (n > MIN_MAX || Math.round(n) !== n)) return '値が範囲の外です（' + k + '）';
     }
-    for (var kk in v) if (VAL_KEYS.indexOf(kk) < 0) return '知らない鍵があります（' + kk + '）';
+    for (var kk in v) if (VAL_KEYS.indexOf(kk) < 0 && VAL_OPT_KEYS.indexOf(kk) < 0) return '知らない鍵があります（' + kk + '）';
+    /* 任意の鍵（2026-12-21）: ある時は整数・0 以上・分の上限まで。sepOverMin は法定外を超えない */
+    for (var oi = 0; oi < VAL_OPT_KEYS.length; oi++) {
+      var ok0 = VAL_OPT_KEYS[oi];
+      if (!(ok0 in v)) continue;
+      var on0 = v[ok0];
+      if (typeof on0 !== 'number' || !isFinite(on0) || on0 < 0) return '値の形が違います（' + ok0 + '）';
+      if (on0 > MIN_MAX || Math.round(on0) !== on0) return '値が範囲の外です（' + ok0 + '）';
+    }
+    if (v.sepOverMin > v.legalOverMin) return '裁量手当とは別に支給する残業（' + fmtMin(v.sepOverMin) + '）が法定外（' + fmtMin(v.legalOverMin) + '）を超えています';
     /* 勤務日数は整数だけ（給与の attFromKintai は勤務日数を整数に丸める＝半日の勤務日数は freee の値と同じに渡せない） */
     if (Math.round(v.workDays) !== v.workDays) return '勤務日数が整数ではありません（' + v.workDays + '日・給与へ同じ値で渡せないため）';
     if (v.schedInMin + v.legalInOverMin + v.legalOverMin + v.holidayMin !== v.workMin) return '所定内・法定内残業・法定外・法定休日の和（' + fmtMin(v.schedInMin + v.legalInOverMin + v.legalOverMin + v.holidayMin) + '）が総労働（' + fmtMin(v.workMin) + '）と合いません';
@@ -310,7 +335,18 @@
         if (f.role === 'refuse' && n !== 0) why.push(labelOf(k) + 'が 0 でないため（' + (f.t === 'min' ? fmtMin(n) : String(n)) + '）');
         if (f.role === 'warn' && n !== 0) warns.push(labelOf(k) + 'があります（' + (f.t === 'min' ? fmtMin(n) : String(n)) + '・給与の払い方は未検証です）');
       });
+      /* 時間単位の有休（2026-12-21 代表者の決定）: 時間は整数だけ・日の部分の欄が要る・日＋時間÷8 が有休の日数（合算）と合うこと（合わない時は推測で当てない） */
+      var hpH = src['num_paid_holidays_and_hours.hours'];
+      if (typeof hpH === 'number' && hpH > 0) {
+        var hpD = src['num_paid_holidays_and_hours.days'];
+        if (Math.round(hpH) !== hpH) why.push('有休の時間が整数ではありません（' + hpH + '）');
+        else if (typeof hpD !== 'number') why.push('有休の時間がありますが、有休の日数（日の部分）の欄がありません');
+        else if (typeof src.num_paid_holidays === 'number' && Math.abs(hpD + hpH / 8 - src.num_paid_holidays) > 1e-6) why.push('有休の日数（' + src.num_paid_holidays + '）が、日の部分（' + hpD + '）と時間（' + hpH + '時間÷8）の和と合いません');
+        else warns.push('時間単位の有休 ' + hpH + '時間（月給の人だけ払えます）');
+      }
       var vals = valsOf(src);
+      /* 有休の日数が半日きざみでない時は、内部の名前（paidDays）を出さずに職員に分かる文で断る（反証レビュー 2026-12-21・文は仮置き） */
+      if (!why.length && typeof vals.paidDays === 'number' && isFinite(vals.paidDays) && Math.round(vals.paidDays * 2) !== vals.paidDays * 2) why.push('有休日数（' + vals.paidDays + '）が半日きざみではありません（時間単位の有休の列が CSV に無い時など）');
       if (!why.length) { var vw = valsWhy(vals); if (vw) why.push(vw); }
       if (why.length) { res.refused.push({ code: code, staff_id: st.staff_id, why: why.join('・') }); return; }
       if (vals.holidayMin > 0) warns.push('法定休日に働いた日の数は freee の集計から分からないため 0 にします（日給の人は確かめてください）');

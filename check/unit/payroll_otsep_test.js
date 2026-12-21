@@ -64,6 +64,37 @@ const ret = (days, snap) => { monthRes = { ok: true, period: { from: '2026-12-01
   t('印の日の 120分は含む分（330分）から引かずに払う（残業代 120分・1000×1.25×120÷60＝2500）', aSep.sepOverMin === 120 && ln && ln.qty === 120 && ln.amount === 2500, [aSep.sepOverMin, ln]);
   const PN = { pay_type: 'monthly', base: 172000, ins: {}, tax: { col: 'none' } };
   t('固定残業代の無い人は印があっても明細が同じ', JSON.stringify(run(PN, aSep)) === JSON.stringify(run(PN, aNew)));
+
+  console.log('\n— 5. freee の月の集計を取り込んだ月分（統合 0241・代表者の決定 2026-12-21） —');
+  /* 取り込みの月分: 日の記録が無くても、取り込みの vals.sepOverMin が締めの控え → 給与の受け口 → 計算へ通る */
+  const PER0 = KC.periodOf ? KC.periodOf(YM) : { from: '2026-12-01', to: '2026-12-31' };
+  const IV = (lo, sep, hp) => { const v = { workDays: 20, workMin: 9600 + lo, schedInMin: 9600, legalInOverMin: 0, legalOverMin: lo, holidayMin: 0, nightMin: 0, over60Min: Math.max(0, lo - 3600), absentDays: 0, lateMin: 0, paidDays: 1 }; if (sep != null) v.sepOverMin = sep; if (hp != null) v.hourlyPaidMin = hp; return v; };
+  const mkI = (vals, days) => KC.computeMonth({ ym: YM, staff: [Object.assign({}, STAFF[0], { month_import: { id: 'mi-x', ym: YM, period: { from: PER0.from, to: PER0.to }, vals, source: 'freee_csv' } })], schedule: sch, punches: [], days: days || [], config: CFG, now: Date.parse('2027-01-10') });
+  const attI = (vals, days) => A.attFromKintai(KC.snapshotOf(mkI(vals, days)).rows[0]);
+  const qOf = (prof, att) => { const l = run(prof, att).lines.find((x) => x.code === 'ot_out'); return l ? l.qty : 0; };
+  const P330 = PF, P840 = Object.assign({}, PF, { fixed_ot: { allowance_code: 'fot', covered_min: 840, checked: true } });
+  const a1 = attI(IV(690, 690)), a2 = attI(IV(60, 60)), a3 = attI(IV(690)), a4 = attI(IV(60));
+  t('前提: 取り込みの月分の att に imported と取り込みの sepOverMin が入る（日の記録なし）', a1.imported === true && a1.sepOverMin === 690 && a2.sepOverMin === 60 && a3.sepOverMin === 0, [a1.imported, a1.sepOverMin, a2.sepOverMin, a3.sepOverMin]);
+  t('含む分 330・時間外 690・sep 690 → 払う時間外 690', qOf(P330, a1) === 690, qOf(P330, a1));
+  t('含む分 840・時間外 60・sep 60 → 払う時間外 60', qOf(P840, a2) === 60, qOf(P840, a2));
+  t('sep 0（鍵なし）は今までどおり: 含む分 330・時間外 690 → 360・含む分 840・時間外 60 → 0', qOf(P330, a3) === 360 && qOf(P840, a4) === 0, [qOf(P330, a3), qOf(P840, a4)]);
+  const aD = attI(IV(690, 100), days1);
+  t('取り込みの月分に日の印 ot_sep があっても sepOverMin は取り込みの値だけ（100）', aD.sepOverMin === 100, aD.sepOverMin);
+  monthRes = { ok: true, period: PER0, staff: [Object.assign({}, STAFF[0], { month_import: { id: 'mi-x', ym: YM, period: { from: PER0.from, to: PER0.to }, vals: IV(690, 690), source: 'freee_csv' } })], schedule: sch, punches: [], days: [], leave_uses: [], absences: [], sched_edits: [], month: { locked_at: '2027-01-05T09:00:00+09:00', snapshot: Object.assign({}, KC.snapshotOf(mkI(IV(690, 690))), { config: CFG }) } };
+  const vI = await A.verifyKintai(YM, boot);
+  t('取り込みの月分（sep つき）の締めた勤怠の確かめは ok（控えと数え直しが同じ）', vI.state === 'ok', vI);
+  /* 時間単位の有休（hourlyPaidMin）: 月給は額が変わらない */
+  const aH0 = attI(IV(690)), aH1 = attI(IV(690, null, 120));
+  const iH0 = run(PN, aH0), iH1 = run(PN, aH1), payOf = (it) => JSON.stringify(it.lines.filter((l) => l.sec !== 'att'));
+  t('月給: 取り込みの月分の時間単位の有休（120分）は額を変えない（総支給・差引・支給と控除の行が同じ）', aH1.hourlyPaidMin === 120 && iH0.gross === iH1.gross && iH0.net === iH1.net && payOf(iH0) === payOf(iH1), [aH1.hourlyPaidMin, iH0.gross, iH1.gross]);
+  /* 時給・日給は取り込みの月分の時間単位の有休を計算できないので止める（行を作らず警告だけ・黙って払わない） */
+  const PH = { pay_type: 'hourly', base: 1200, ins: {}, tax: { col: 'none' } }, PD = { pay_type: 'daily', base: 9000, ins: {}, tax: { col: 'none' } };
+  const stop = (it) => it.lines.length === 0 && it.gross === 0 && it.warnings.some((w) => w.code === 'imported_hourly_paid' && w.msg === 'freee から取り込んだ月分の時間単位の有休は、月給の人だけ計算できます');
+  t('時給・日給: 取り込みの月分で時間単位の有休がある人は計算を止める（行なし・警告「freee から取り込んだ月分の時間単位の有休は、月給の人だけ計算できます」）', stop(run(PH, aH1)) && stop(run(PD, aH1)));
+  t('時給・日給: 取り込みの月分でも時間単位の有休が無い人は今までどおり計算する', !stop(run(PH, aH0)) && run(PH, aH0).gross > 0 && !stop(run(PD, aH0)) && run(PD, aH0).gross > 0);
+  const aNI = Object.assign({}, aH1); delete aNI.imported;
+  t('時給: 取り込みでない月分の時間単位の有休（打刻から数えた分）は今までどおり計算する', !stop(run(PH, aNI)) && run(PH, aNI).gross > 0);
+  t('月給: 取り込みの月分の時間単位の有休でも止めない', !stop(run(PN, aH1)) && run(PN, aH1).gross === iH0.gross);
   console.log(`\n${pass} 件合格 / ${fail} 件不合格`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.log('  ✗ 例外 ' + (e && e.stack)); process.exit(1); });
