@@ -695,6 +695,7 @@
    * 返す: null（取り込みが無い・別の月分）／{ ok:true, mi }／{ ok:false }（形が違う） */
   var IMPORT_KEYS = ['workDays', 'workMin', 'schedInMin', 'legalInOverMin', 'legalOverMin', 'holidayMin', 'nightMin', 'over60Min', 'absentDays', 'lateMin', 'paidDays'];
   var IMPORT_DAY = { workDays: 1, absentDays: 1, paidDays: 1 }, IMPORT_SRC = ['freee_csv', 'freee_api', 'none'];
+  var IMPORT_OPT_KEYS = ['sepOverMin', 'hourlyPaidMin'];   /* 任意の鍵（2026-12-21・DB 統合 0241） */
   function importOf(st, ym, per) {
     var mi = st && st.month_import;
     if (mi == null) return null;
@@ -711,6 +712,16 @@
     if (v.schedInMin + v.legalInOverMin + v.legalOverMin + v.holidayMin !== v.workMin || v.over60Min !== Math.max(0, v.legalOverMin - 3600)) return { ok: false };
     if (Math.round(v.workDays) !== v.workDays) return { ok: false };   /* 勤務日数は整数だけ（給与が整数に丸めるため・DB の 0123 も同じ） */
     if (mi.source === 'none' && IMPORT_KEYS.some(function (k0) { return v[k0] !== 0; })) return { ok: false };
+    /* 任意の鍵（無い時は 0 と同じ・2026-12-21 代表者の決定・kintai-freee-import.js の valsWhy と DB の 0241 と同じ決まり）:
+       sepOverMin（裁量手当とは別に支給する残業・legalOverMin 以下）・hourlyPaidMin（時間単位の有休の分）。ある時は整数・0 以上・分の上限まで・勤怠なしは 0 だけ */
+    for (var oi = 0; oi < IMPORT_OPT_KEYS.length; oi++) {
+      var ok0 = IMPORT_OPT_KEYS[oi];
+      if (!(ok0 in v)) continue;
+      var on0 = v[ok0];
+      if (typeof on0 !== 'number' || !isFinite(on0) || on0 < 0 || on0 > 31 * 1440 || Math.round(on0) !== on0) return { ok: false };
+      if (mi.source === 'none' && on0 !== 0) return { ok: false };
+    }
+    if ((v.sepOverMin || 0) > v.legalOverMin) return { ok: false };
     return { ok: true, mi: mi };
   }
   /* 取り込んだ人の合計: 数え直した合計と同じ鍵のゼロのひな形から作る（打刻・休暇の記録・手入力の有休から数えた分を残さない＝freee の値に上乗せしない）。
@@ -726,6 +737,10 @@
     }
     for (var i = 0; i < IMPORT_KEYS.length; i++) z[IMPORT_KEYS[i]] = v[IMPORT_KEYS[i]];
     z.earlyLeaveMin = 0; z.reviewCount = 0;
+    /* 2026-12-21: 取り込みの任意の鍵。sepOverMin は取り込みの値だけ（日の印 ot_sep から数えた分は足さない）。
+       hourlyPaidMin は見せる・給与へ渡すだけで、paidMin など払いに効く鍵へは足さない（hourlyPaidEffMin・hourlyPaidOffMin は 0 のまま） */
+    z.sepOverMin = v.sepOverMin || 0;
+    z.hourlyPaidMin = v.hourlyPaidMin || 0;
     z.overtimeMin = v.legalInOverMin + v.legalOverMin;
     z.legalOverRawMin = v.legalOverMin; z.holidayRawMin = v.holidayMin;
     z.schedDays = sum0.schedDays;
