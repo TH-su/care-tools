@@ -19,7 +19,7 @@
   'use strict';
   var isNode = typeof require !== 'undefined' && typeof window === 'undefined';
   var Rates = isNode ? require('./payroll-rates.js') : root.PayrollRates;
-  var CALC_VER = 'payroll-calc-8';   /* 2026-12-17: freee の月の集計を取り込んだ月分の「出勤日数×単価」（通勤手当など）の日数から、freee の労働日数に入っている有休の日を除くようにした。 2026-12-09: 勤怠の手当の反証レビューの直し（手当の設定を保存しないで締めた月分・手当の無い控え・同じ名前の手当の知らせ）。 2026-12-08: 勤怠の手当（定義の code が kt_ で始まる回数の手当）を勤怠の締めの控えの額で払うようにした。 2026-12-05: 控除の定義の印「賃金から外す」（wage_out）を足した（選択制の掛金を支給のマイナスにする）。 2026-11-28: 回数・日数・時間の手当の月の上限（cap・統合 0146）を足した。 2026-11-23: 電算機特例に令和9年分の式を足した。 2026-11-21: 時給・日給の有休、日給の法定休日の差、乙欄、通勤手当の非課税限度を直した（確定した明細の指紋で前の版と区別する） */
+  var CALC_VER = 'payroll-calc-9';   /* 2026-12-21: 給与の設定に「入社・退職の月の数え方」（prorate_mode: 'hourly8'＝(月給＋毎月の定額の手当)÷月平均所定労働時間を切り上げた時給×働いた時間・残業も同じ時給・固定残業代の含む時間は日割り・入職日と退職日は職員マスタを先に・代表者の決定 2026-12-21「入職月の時給」）と「期間の途中の改定」（mid_change・改定日で期間を分けて数える）を足した（どちらも既定は切＝今までと同じ額）。 2026-12-17: freee の月の集計を取り込んだ月分の「出勤日数×単価」（通勤手当など）の日数から、freee の労働日数に入っている有休の日を除くようにした。 2026-12-09: 勤怠の手当の反証レビューの直し（手当の設定を保存しないで締めた月分・手当の無い控え・同じ名前の手当の知らせ）。 2026-12-08: 勤怠の手当（定義の code が kt_ で始まる回数の手当）を勤怠の締めの控えの額で払うようにした。 2026-12-05: 控除の定義の印「賃金から外す」（wage_out）を足した（選択制の掛金を支給のマイナスにする）。 2026-11-28: 回数・日数・時間の手当の月の上限（cap・統合 0146）を足した。 2026-11-23: 電算機特例に令和9年分の式を足した。 2026-11-21: 時給・日給の有休、日給の法定休日の差、乙欄、通勤手当の非課税限度を直した（確定した明細の指紋で前の版と区別する） */
 
   var DEFAULTS = {
     si_month: 'next', tax_method: 'table', prefecture: '43', emp_ins_kind: 'general',
@@ -121,6 +121,9 @@
     o.late_deduct = s.late_deduct !== false;
     o.night_premium = s.night_premium === 'pay' ? 'pay' : 'included';
     o.holidays = Array.isArray(s.holidays) ? s.holidays.filter(isDate) : [];
+    /* 2026-12-21（既定は切）: 期間の途中の改定を使うか・入社と退職の月の日割りの数え方 */
+    o.mid_change = s.mid_change === true;
+    o.prorate_mode = s.prorate_mode === 'hourly8' ? 'hourly8' : 'days';
     return o;
   }
 
@@ -247,6 +250,32 @@
   function taxComputerR8(A, dep) { return taxComputer(A, dep, 2026); }
 
   /* ── 5. 計算の本体 ── */
+  /* 改定日で分けた区切りの支給の行を、同じ区分・同じ code どうし1つにまとめる（明細の行の形は今のまま＝DB の確かめに合う）。
+     額・数量は足し、単価は最後の区切りの値、根拠は「区切り：その区切りの根拠＝額」を ／ でつなぐ（300字を超える時は短い形） */
+  function mdOf(d) { return (+d.slice(5, 7)) + '/' + (+d.slice(8, 10)); }
+  function mergeSegLines(out, segLines, SEG) {
+    var byKey = {}, list = [];
+    segLines.forEach(function (arr, i) {
+      arr.forEach(function (l) {
+        var k = l.sec + '\u0001' + l.code, ex = byKey[k];
+        if (!ex) { ex = byKey[k] = { line: { sec: l.sec, code: l.code, name: l.name, qty: l.qty, unit: l.unit, amount: 0, basis: '' }, parts: [] }; list.push(ex); ex.line.qty = null; ex.qtyOk = true; ex.qtySum = 0; }
+        ex.line.amount += l.amount;
+        if (typeof l.qty === 'number' && isFinite(l.qty)) ex.qtySum += l.qty; else ex.qtyOk = false;
+        if (l.unit != null) ex.line.unit = l.unit;
+        ex.parts.push({ rg: mdOf(SEG[i].from) + '〜' + mdOf(SEG[i].to), l: l });
+      });
+    });
+    list.forEach(function (ex) {
+      var L0 = ex.line;
+      L0.qty = ex.qtyOk ? Math.round(ex.qtySum * 100) / 100 : null;
+      /* 区切りごとの単価が見えるよう「時給×…」の頭に単価を入れる（2026-12-21・区切りの行だけ＝設定が切の月の明細は変わらない） */
+      var long = ex.parts.map(function (p) { var b = p.l.basis ? String(p.l.basis) : ''; if (p.l.unit != null && /^(時給|日給|月給)×/.test(b)) b = b.replace(/^(時給|日給|月給)×/, '$1' + p.l.unit + '円×'); return p.rg + '：' + (b ? b + '＝' : '') + p.l.amount + '円'; }).join(' ／ ');
+      if (long.length > 300) long = ex.parts.map(function (p) { return p.rg + '：' + (p.l.unit != null && p.l.qty != null ? '単価' + p.l.unit + '×' + p.l.qty + '＝' : '') + p.l.amount + '円'; }).join(' ／ ');
+      if (long.length > 300) long = ex.parts.map(function (p) { return p.rg + '：' + p.l.amount + '円'; }).join(' ／ ');
+      L0.basis = long.length > 300 ? long.slice(0, 299) + '…' : long;
+      out.push(L0);
+    });
+  }
   function computeItem(input) {
     badNum = 0;
     try { return computeItem_(input); } catch (e) {
@@ -264,7 +293,9 @@
     var ym = input.ym, period = input.period || {}, payDate = input.payDate;
     var lines = [], warnings = [];
     function warn(code, msg) { for (var i = 0; i < warnings.length; i++) if (warnings[i].code === code) return; warnings.push({ code: code, msg: msg }); }
-    function line(sec, code, name, qty, unit, amount, basis) { lines.push({ sec: sec, code: code, name: name, qty: qty, unit: unit, amount: amount, basis: basis || '' }); }
+    /* 改定日で期間を分けて数える時（mid_change・2026-12-21）は、期間ごとの支給の行を一度べつの入れ物（curLines）に集め、後で同じ行どうしを1つにまとめる。分けない時は lines のまま */
+    var curLines = lines;
+    function line(sec, code, name, qty, unit, amount, basis) { curLines.push({ sec: sec, code: code, name: name, qty: qty, unit: unit, amount: amount, basis: basis || '' }); }
     var item = {
       lines: lines, gross: 0, taxable: 0, si_total: 0, emp_ins_base: 0, tax_base: 0, deduct: 0, net: 0,
       buckets: { taxable: 0, nontax: 0, emp_ins_base: 0, labor_ins_base: 0, fixed_wage: 0, si_by_kind: { health: 0, care: 0, support: 0, pension: 0, emp: 0 } },
@@ -273,7 +304,14 @@
     };
     if (!isYm(ym) || !isDate(period.from) || !isDate(period.to) || !isDate(payDate)) { warn('badinput', '月分・期間・支給日の形が違います'); return item; }
     if (P.exclude) { warn('excluded', '計算から外す人です'); return item; }
-    if ((isDate(P.retire_date) && P.retire_date < period.from) || (isDate(P.entry_date) && P.entry_date > period.to)) {
+    /* 入社日・退職日（2026-12-21 依頼の要望1・仮置き）: 入社・退職の月を時給で数える設定（settings.prorate_mode が 'hourly8'）の時だけ、
+       画面が渡す職員マスタの入職日・退職日（input.master）を先に使い、無い時は給与の設定の日を使う。既定（'days'）は今までどおり給与の設定の日だけ */
+    var ENT = P.entry_date, RET = P.retire_date, MS = input.master && typeof input.master === 'object' ? input.master : null;
+    if (S.prorate_mode === 'hourly8' && MS) {
+      if (isDate(MS.entry_date)) { if (isDate(P.entry_date) && P.entry_date !== MS.entry_date) warn('entry_differs', '入社日が職員マスタ（' + MS.entry_date + '）と給与の設定（' + P.entry_date + '）で違います（職員マスタの日で数えました）'); ENT = MS.entry_date; }
+      if (isDate(MS.retire_date)) { if (isDate(P.retire_date) && P.retire_date !== MS.retire_date) warn('retire_differs', '退職日が職員マスタ（' + MS.retire_date + '）と給与の設定（' + P.retire_date + '）で違います（職員マスタの日で数えました）'); RET = MS.retire_date; }
+    }
+    if ((isDate(RET) && RET < period.from) || (isDate(ENT) && ENT > period.to)) {
       warn('out_of_period', '期間の外に退職・入社している人です（満額で数えています・計算から外すか確かめてください）');
     }
 
@@ -283,6 +321,55 @@
     (Array.isArray(input.allowanceDefs) ? input.allowanceDefs : []).forEach(function (d) { if (d && d.code) { defs[d.code] = d; order.push(d); } });
     order.sort(function (a, b) { return (Number(a.order) || 0) - (Number(b.order) || 0); });
 
+    /* ── 改定日で期間を分ける（2026-12-21 依頼の要望2・仮置き）──
+       input.segments = [{ from, to, profile, att }]: 期間を改定日で切った区切り（画面が作る・先頭は期間の初日の版・続けて隙間なく・最後は期間の末日）。
+       settings.mid_change が true で区切りが2つ以上の時だけ使う。区切りごとに支給の行をその区切りの版と勤怠で数え、同じ行は1つにまとめて根拠に区切りごとの内訳を書く。
+       控除（社会保険・税・住民税・定額の控除）は期間の初日の版のまま。月額の基本給・定額の手当・役員報酬・通勤手当は区切りの所定労働日数の比で按分する */
+    var SEG = null, segIn = Array.isArray(input.segments) ? input.segments : null;
+    if (segIn && segIn.length > 1) {
+      if (!S.mid_change) warn('mid_ignored', '期間の途中から効く給与の設定の版があります（途中の改定を使う設定が切なので、期間の初日の版で数えました）');
+      else {
+        var sgOk = segIn.length <= 12;
+        for (var si0 = 0; sgOk && si0 < segIn.length; si0++) {
+          var s0 = segIn[si0];
+          sgOk = !!(s0 && isDate(s0.from) && isDate(s0.to) && s0.from <= s0.to && s0.profile && typeof s0.profile === 'object' && !Array.isArray(s0.profile) &&
+            (s0.att == null || typeof s0.att === 'object') && (si0 === 0 ? s0.from === period.from : s0.from === addDays(segIn[si0 - 1].to, 1)));
+        }
+        if (!sgOk || segIn[segIn.length - 1].to !== period.to) { warn('seg_bad', '改定日で分けた期間の形が違います（計算していません）'); return item; }
+        SEG = segIn.map(function (s1, i1) {
+          var D = s1.att && s1.att.schedDays != null && isFinite(Number(s1.att.schedDays)) ? Math.max(0, Math.round(Number(s1.att.schedDays))) : weekdaysBetween(s1.from, s1.to, S.holidays);
+          return { idx: i1, first: i1 === 0, last: i1 === segIn.length - 1, from: s1.from, to: s1.to, profile: s1.profile, att: s1.att || null, D: D, estimated: !!(s1.att && s1.att.estimated === true) };
+        });
+        var Dtot0 = SEG.reduce(function (x, s2) { return x + s2.D; }, 0);
+        if (Dtot0 === 0) { SEG.forEach(function (s3) { s3.D = Math.round((Date.parse(s3.to) - Date.parse(s3.from)) / 86400000) + 1; }); }
+        var KEEP = ['ins', 'tax', 'resident_tax', 'deductions', 'birth_date', 'exclude', 'no_attendance'];
+        if (SEG.some(function (s4) { return KEEP.some(function (k4) { return JSON.stringify(s4.profile[k4] === undefined ? null : s4.profile[k4]) !== JSON.stringify(P[k4] === undefined ? null : P[k4]); }); })) {
+          warn('mid_deduct_next', '期間の途中の版で変えた社会保険・税・住民税・控除の設定は、この月分では使っていません（期間の初日の版で数えました）');
+        }
+        if (SEG.some(function (s5) { return s5.estimated; })) warn('seg_estimated', '改定日の前と後の時間・日数を日ごとに分けられなかったので（freee から取り込んだ月分・変形労働の総枠など）、予定（シフト）の所定日数の比で分けました（予定が無い時は暦の日数の比）。内訳を確かめてください');
+      }
+    }
+    var Dtot = SEG ? SEG.reduce(function (x, s6) { return x + s6.D; }, 0) : 0;
+    var curSeg = null, shareAcc = {}, otCovUsed = 0, ntUsed = 0, mwChecks = [], paAll = [];
+    /* 月額の按分: 区切りの所定労働日数の比。同じ鍵の額を前の区切りから積み上げて切り捨て、差を払う（額が変わらない人は合計が月額ちょうど）。分けない時は額のまま */
+    function share(key, amount) {
+      if (!curSeg) return amount;
+      var a0 = shareAcc[key] || (shareAcc[key] = { n: Q(0), paid: 0 });
+      a0.n = qAdd(a0.n, qMul(intQ(amount), intQ(curSeg.D)));
+      var tot = yen(qDiv(a0.n, intQ(Dtot)), 'floor'), v0 = tot - a0.paid;
+      a0.paid = tot; return v0;
+    }
+    var attFull = att;
+    /* 支給の集め（行ごとに属性を持つ） */
+    var pays = [];   /* {amount:int, tax:bool, labor:bool, fixed:bool, nontax:int} */
+    function pay(code, name, qty, unit, amount, basis, at) {
+      line('pay', code, name, qty, unit, amount, basis);
+      pays.push({ amount: amount, tax: at.tax !== false, labor: at.labor !== false, fixed: !!at.fixed, si: at.si !== false, nontax: at.nontax || 0 });
+    }
+    /* 支給の部（区切りごと・分けない時は1回）。false を返したら計算をやめる */
+    function payPart(P, att, sg) {
+    var type = P.pay_type, board = type === 'board';
+    if (['monthly', 'hourly', 'daily', 'board'].indexOf(type) < 0) { warn('pay_type', '給与形態が決まっていません'); return false; }
     var avgH = decQ(num(P.avg_month_hours, 1, 300, S.avg_month_hours_default));
     var avgD = decQ(num(P.avg_month_days, 1, 31, S.avg_month_days_default));
     var base = int(P.base);
@@ -297,9 +384,11 @@
       dayH.missing = true;
     }
     function needDayH() { if (dayH.missing) warn('day_hours_missing', '1日の所定時間が空です（' + qNum(dayH) + '時間として数えました）'); return dayH; }
-    if (!att && !P.no_attendance && !board) warn('no_att', '勤怠の集計がありません');
-    if (att && att.locked === false) warn('kintai_unlocked', '勤怠の月がまだ締まっていません');
-    if (att && Number(att.reviewCount) > 0) warn('review_left', '勤怠に要確認が残っています');
+    if (!sg || sg.first) {
+      if (!attFull && !P.no_attendance && !board) warn('no_att', '勤怠の集計がありません');
+      if (attFull && attFull.locked === false) warn('kintai_unlocked', '勤怠の月がまだ締まっていません');
+      if (attFull && Number(attFull.reviewCount) > 0) warn('review_left', '勤怠に要確認が残っています');
+    }
     var A = att || {};
     function m(k) { return Math.max(0, int(A[k])); }
     /* 勤怠 v5 段4: 休暇の種類の日数は半日きざみのまま（丸めると半日が1日になる）。有理数で返す */
@@ -308,35 +397,48 @@
     /* freee の月の集計を取り込んだ月分の時間単位の有休（勤怠の hourlyPaidMin・統合 0241・代表者の決定 2026-12-21）: 取り込みの月分は paidMin・hourlyPaidEffMin・hourlyPaidOffMin が 0 で、
        時給・日給の人は時間単位の有休を払う材料が無い。黙って払わないことの無いよう、給与形態の無い人と同じ「計算できない」形で止める（行を作らず警告だけ・文は仮置き）。
        月給の人は今の計算のまま（時間単位の有休で額は変わらない）。取り込みでない月分は今までどおり */
-    if (A.imported === true && m('hourlyPaidMin') > 0 && (type === 'hourly' || type === 'daily')) { warn('imported_hourly_paid', 'freee から取り込んだ月分の時間単位の有休は、月給の人だけ計算できます'); return item; }
-
-    /* 支給の集め（行ごとに属性を持つ） */
-    var pays = [];   /* {amount:int, tax:bool, labor:bool, fixed:bool, nontax:int} */
-    function pay(code, name, qty, unit, amount, basis, at) {
-      line('pay', code, name, qty, unit, amount, basis);
-      pays.push({ amount: amount, tax: at.tax !== false, labor: at.labor !== false, fixed: !!at.fixed, si: at.si !== false, nontax: at.nontax || 0 });
-    }
+    if (A.imported === true && m('hourlyPaidMin') > 0 && (type === 'hourly' || type === 'daily')) { warn('imported_hourly_paid', 'freee から取り込んだ月分の時間単位の有休は、月給の人だけ計算できます'); return false; }
 
     /* 日割り（入社・退社の月） */
     var prorate = null;
-    var inEntry = isDate(P.entry_date) && P.entry_date > period.from && P.entry_date <= period.to;
-    var inRetire = isDate(P.retire_date) && P.retire_date >= period.from && P.retire_date < period.to;
+    var inEntry = isDate(ENT) && ENT > period.from && ENT <= period.to;
+    var inRetire = isDate(RET) && RET >= period.from && RET < period.to;
     if ((inEntry || inRetire) && (type === 'monthly')) {
-      var f = inEntry ? P.entry_date : period.from, t = inRetire ? P.retire_date : period.to;
-      var days = att && att.schedDays != null ? m('schedDays') : weekdaysBetween(f, t, S.holidays);
-      prorate = { days: days, from: f, to: t };
+      var f = inEntry ? ENT : period.from, t = inRetire ? RET : period.to;
+      if (sg) { if (f < sg.from) f = sg.from; if (t > sg.to) t = sg.to; }
+      if (S.prorate_mode === 'hourly8') {
+        /* 入社・退職の月（代表者の決定 2026-12-21「入職月の時給」）: 時給＝(基本給＋裁量手当を含む毎月の定額の手当)÷月平均所定労働時間を円に切り上げ、
+           基本給＝時給×働いた時間（所定内の実働＋有休＋有給の特別休暇）。定額の手当は時給に含めて払う（手当の行は 0）。残業の単価もこの時給。
+           固定残業代に含む時間は所定日数の比で日割りし、超えた分だけを払う。通勤手当は今のまま */
+        var fs8 = 0;
+        (Array.isArray(P.allowances) ? P.allowances : []).forEach(function (a) { var d = a && defs[a.code]; if (d && d.sec === 'pay' && (d.calc || 'fixed') === 'fixed' && !a.kt) fs8 += Math.max(0, int(a.amount)); });
+        var hu8 = roundQ(qDiv(intQ(base + fs8), avgH), 'ceil');
+        /* freee から取り込んだ月分は有休の時間（paidMin）が無く日数だけなので、有休の日数×1日の所定時間で足す（反証レビュー 2026-12-21） */
+        var hm8 = m('schedInMin') + m('specialPaidMin') + (A.imported === true ? (halfNum('paidDays') > 0 ? yen(qMul(qMul(needDayH(), Q(60)), mHalf('paidDays')), 'floor') : 0) : m('paidMin'));
+        var sf8 = sg ? sg.from : period.from, st8 = sg ? sg.to : period.to;
+        var dAll8 = weekdaysBetween(sf8, st8, S.holidays), dIn8 = f > t ? 0 : weekdaysBetween(f, t, S.holidays);
+        prorate = { mode: 'hourly8', from: f, to: t, unit: hu8, min: hm8, fsum: fs8, dIn: dIn8, dAll: dAll8 };
+      } else {
+        var days = sg && f > t ? 0 : (att && att.schedDays != null ? m('schedDays') : weekdaysBetween(f, t, S.holidays));
+        prorate = { days: days, from: f, to: t };
+      }
     }
-    function prorated(amount) {
-      if (!prorate) return amount;
-      var v = yen(qDiv(qMul(intQ(amount), intQ(prorate.days)), avgD), S.round.prorate);
-      return Math.min(amount, v);
+    function prorated(amount, key) {
+      /* 入社・退職の月の時給（hourly8）の基本給は働いた時間で決まるので、月給で頭打ちにしない（手当を時給に含めるため月給を超えることがある） */
+      if (prorate && prorate.mode === 'hourly8' && key === 'basic') return yen(qDiv(qMul(prorate.unit, intQ(prorate.min)), Q(60)), S.round.prorate);
+      var full = share(key, amount);
+      if (!prorate) return full;
+      var v = prorate.mode === 'hourly8' ? (key === 'basic' ? yen(qDiv(qMul(prorate.unit, intQ(prorate.min)), Q(60)), S.round.prorate) : 0)
+        : yen(qDiv(qMul(intQ(amount), intQ(prorate.days)), avgD), S.round.prorate);
+      return Math.min(full, v);
     }
 
     /* 基本給 */
     var basePaid = 0;
     if (type === 'monthly') {
-      basePaid = prorated(base);
-      pay('basic', '基本給', prorate ? prorate.days : null, base, basePaid, prorate ? '日割り ' + base + '÷平均所定労働日数×' + prorate.days + '日' : '月給', { fixed: true });
+      basePaid = prorated(base, 'basic');
+      pay('basic', '基本給', prorate ? (prorate.mode === 'hourly8' ? prorate.min : prorate.days) : null, base, basePaid, prorate ? (prorate.mode === 'hourly8' ? '入職・退職の月 時給' + qNum(prorate.unit) + '（(月給' + base + (prorate.fsum ? '＋毎月の手当' + prorate.fsum : '') + ')÷月平均所定労働時間' + qNum(avgH) + '・切り上げ）×働いた時間（所定内＋有休）' + prorate.min + '分÷60' :
+        '日割り ' + base + '÷平均所定労働日数×' + prorate.days + '日') : (sg ? '月給' + base + '×所定' + sg.D + '日÷' + Dtot + '日' : '月給'), { fixed: true });
       /* 給与の額の直し（代表者の決定 2026-11-20）: 予定も前提も無い勤務は全部が法定内残業に入り、基本給も満額のまま。数え方は変えず、確かめを促す警告を出す（勤怠の「確認済み」では消えない） */
       if (m('noSchedWorkMin') > 0) warn('no_sched_monthly', '予定の無い勤務が' + m('noSchedWorkMin') + '分あり、全部を残業として数えています。勤怠の「職員と番号」で固定時間の前提を入れてください');
     } else if (type === 'hourly') {
@@ -386,23 +488,25 @@
       }
     }
     if (board || Number(P.board_pay) > 0) {
-      var bp = int(P.board_pay);
-      pay('board', '役員報酬', null, bp, bp, '役員報酬', { fixed: true, labor: false });
+      var bp = int(P.board_pay), bpv = share('board', bp);
+      pay('board', '役員報酬', null, bp, bpv, sg ? '役員報酬' + bp + '×所定' + sg.D + '日÷' + Dtot + '日' : '役員報酬', { fixed: true, labor: false });
     }
 
     /* 手当（定義の並び） */
     var pa = Array.isArray(P.allowances) ? P.allowances : [];
+    paAll = paAll.concat(pa);
     var otBaseAdds = [], attBaseFixed = 0, minWageFixed = 0, nightIncluded = 0, nightAllowCount = 0, ktMade = 0;
     /* 勤怠の手当（2026-12-08・仮置き）: code が 'kt_' ＋勤怠の手当の code で数え方が回数の定義は、勤怠の締めの控え（att.allow・kintai-allow.js の readRow の形）の額をそのまま払う。
        単価と額は勤怠の設定で決まり、払うかどうか（対象外・夜勤専従など）も勤怠の側で決める＝職員の給与設定に行が無くても払う。給与設定の行は月の上限（cap）だけを使い、額は使わない */
     var ktDefs = order.filter(function (def) { return ktCodeOf(def) && def.hidden !== true; });
-    var AL = att && att.allow && typeof att.allow === 'object' ? att.allow : null;
-    if (ktDefs.length && att && att.locked !== false) {
-      if (att.allowBad) warn('allow_bad', '勤怠の手当の控えの形が違います（勤怠の手当は払っていません）');
+    /* 勤怠の手当は月の額のまま最初の区切りで1回だけ払う（版で単価が変わらないため） */
+    var AL = (!sg || sg.first) && attFull && attFull.allow && typeof attFull.allow === 'object' ? attFull.allow : null;
+    if ((!sg || sg.first) && ktDefs.length && att && att.locked !== false) {
+      if (attFull.allowBad) warn('allow_bad', '勤怠の手当の控えの形が違います（勤怠の手当は払っていません）');
       else if (!AL) {
         /* 控えに手当が無い（反証レビュー 2026-12-09・文は仮置き）: この機能の配信（ALLOW_SINCE）より後に締めた月分は、手当を数えない画面で締めたので画面で止める（allow_missing は payroll.js の UI_BLOCK_WARN）。
            配信より前に締めた月分は今までどおり知らせだけ（allow_missing_old）。締めた日時（att.lockedAt）が分からない時は止める側 */
-        var lkt = att.lockedAt ? Date.parse(att.lockedAt) : NaN;
+        var lkt = attFull.lockedAt ? Date.parse(attFull.lockedAt) : NaN;
         if (isFinite(lkt) && lkt < ALLOW_SINCE) warn('allow_missing_old', 'この機能より前に締めた月分です。勤怠の手当は払っていません');
         else warn('allow_missing', '勤怠の手当が締めの控えにありません（手当を数えない画面で締めた月分です）。勤怠で締め直すと数えます。勤怠の手当は払っていません');
       }
@@ -418,13 +522,18 @@
         var ent = null; for (var e0 = 0; e0 < pa.length; e0++) if (pa[e0] && pa[e0].code === def.code) { ent = pa[e0]; break; }
         ktList = [{ code: def.code, cap: ent ? ent.cap : null, kt: kx }];
       }
-      var src0 = ktList || pa;
+      var src0 = ktList || pa, nth = 0;
       for (var i = 0; i < src0.length; i++) {
         var a = src0[i];
         if (!a || a.code !== def.code) continue;
+        nth++;
         var at = attrsOf(def), amt = a.kt ? (typeof a.kt.unit === 'number' && isFinite(a.kt.unit) ? a.kt.unit : null) : int(a.amount), calc = def.calc || 'fixed', qty = null, v, basis, capped = false;
-        if (calc === 'fixed') {
-          v = at.prorate ? prorated(amt) : amt; basis = at.prorate && prorate ? '日割り' : '定額';
+        if (calc === 'fixed' && prorate && prorate.mode === 'hourly8' && def.sec === 'pay') {
+          v = 0; basis = '入職・退職の月は時給に含めて基本給で払いました';
+          if (at.min_wage) minWageFixed += amt;
+        } else if (calc === 'fixed') {
+          v = at.prorate ? prorated(amt, 'f' + def.code + '#' + nth) : share('f' + def.code + '#' + nth, amt);
+          basis = at.prorate && prorate ? '日割り' : (sg ? '定額' + amt + '×所定' + sg.D + '日÷' + Dtot + '日' : '定額');
           if (at.attendance_base) attBaseFixed += v;
           if (at.min_wage) minWageFixed += amt;
         } else if (a.kt) {
@@ -437,6 +546,8 @@
         } else {
           if (calc === 'count') {
             var src = a.count_source;
+            /* 手入力の回数は月の回数なので、分けた時は最後の区切りの版の回数×単価だけを払う（仮置き） */
+            if (sg && !sg.last && !(src && src !== 'manual')) continue;
             qty = src && src !== 'manual' ? Math.max(0, Number((A.counts || {})[src]) || 0) : Math.max(0, Number(a.count) || 0);
             basis = '回数×単価';
           } else if (calc === 'night_shift') { qty = m('nightShiftCount'); basis = '夜勤回数×単価'; }
@@ -462,7 +573,7 @@
     });
 
     /* 手当の単価と対象を保存しないまま締めた月分（控えの allowCfg.unsaved・反証レビュー 2026-12-09・文は仮置き）: 勤怠の手当の行を1つ以上作った人だけ。画面で止める（payroll.js の UI_BLOCK_WARN） */
-    if (ktMade > 0 && att && att.allowUnsaved === true) warn('allow_unsaved', '勤怠の手当の単価と対象を保存しないまま締めた月分です。勤怠管理の設定の『手当の単価と対象』を保存してから締め直してください');
+    if (ktMade > 0 && attFull && attFull.allowUnsaved === true) warn('allow_unsaved', '勤怠の手当の単価と対象を保存しないまま締めた月分です。勤怠管理の設定の『手当の単価と対象』を保存してから締め直してください');
 
     /* 固定残業代（profile.fixed_ot: { allowance_code, covered_min, checked }・無ければ今の動き） */
     var fixedOt = null;
@@ -471,7 +582,10 @@
       var fcode = P.fixed_ot.allowance_code;
       var hasAllow = fcode && defs[fcode] && pa.some(function (a) { return a && a.code === fcode; });
       if (!hasAllow) warn('fixed_ot_allowance', '固定残業代の手当が設定にありません（含む時間を引かずに数えました）');
-      else fixedOt = { code: fcode, covered: cov };
+      else {
+        if (prorate && prorate.mode === 'hourly8') cov = prorate.dAll > 0 ? Math.floor(cov * prorate.dIn / prorate.dAll) : 0;
+        fixedOt = { code: fcode, covered: cov };
+      }
       /* 含む時間を確かめたか（checked が true でなければ知らせる・数え方は変えない・代表者の決定 2026-11-19・文は仮置き） */
       if (P.fixed_ot.checked !== true) warn('fixed_ot_unchecked', '固定残業代の含む時間を freee の画面か雇用契約書で確かめてください');
     }
@@ -480,7 +594,8 @@
     var R_ = S.ot_rates, unit = null;
     if (!board) {
       var addH = otBaseAdd(otBaseAdds, avgH);
-      if (type === 'monthly') unit = roundQ(qAdd(qDiv(intQ(base), avgH), addH), S.round.hour_unit);
+      if (type === 'monthly' && prorate && prorate.mode === 'hourly8') unit = prorate.unit;
+      else if (type === 'monthly') unit = roundQ(qAdd(qDiv(intQ(base), avgH), addH), S.round.hour_unit);
       else if (type === 'hourly') unit = roundQ(qAdd(intQ(base), addH), S.round.hourly_unit);
       else if (type === 'daily') unit = roundQ(qAdd(qDiv(intQ(base), needDayH()), addH), S.round.hourly_unit);
     }
@@ -495,9 +610,12 @@
            含む分から引かずに全部払う。払う分＝別に支給する分＋（残りの時間外−含む分 の 0 以上）。固定残業代の無い人は sepOverMin を読まない（今と同じ） */
         if (x[0] === 'out' && fixedOt) {
           var sepM = Math.min(m('sepOverMin'), mins);
-          mins = sepM + Math.max(0, mins - sepM - fixedOt.covered);
+          /* 含む分は期間の頭の区切りから順に使う（分けない時は今までと同じ数え: 別に支給する分＋max(0, 残り−含む分)） */
+          var restM = mins - sepM, useM = Math.min(restM, Math.max(0, fixedOt.covered - otCovUsed));
+          otCovUsed += useM;
+          mins = sepM + restM - useM;
           name = '残業代';
-          fx = '（固定残業代に含む ' + fixedOt.covered + '分を引いた後' + (sepM > 0 ? '・手当と別に支給する残業 ' + sepM + '分を含む' : '') + '）';
+          fx = '（固定残業代に含む ' + (sg ? useM : fixedOt.covered) + '分を引いた後' + (sepM > 0 ? '・手当と別に支給する残業 ' + sepM + '分を含む' : '') + '）';
         }
         if (x[0] === 'night') {
           var need = mins ? yen(qDiv(qMul(qMul(unit, rateQ(R_.night)), intQ(mins)), Q(60)), S.round.premium) : 0;
@@ -531,7 +649,9 @@
       /* 欠勤の日数（半日きざみ・欠勤の印の日に半日の休暇があると 0.5 日）×日額＋欠勤の分（欠勤の印の日の休暇で埋まらない残り）×時間単価（再確認の反証 2026-11-20・仮置き）。
          欠勤の分が無い月は今までと同じ式・同じ根拠の文 */
       var abD = halfNum('absentDays'), abP = m('absentPartMin');
-      if (S.absence_deduct && (abD > 0 || abP > 0)) {
+      /* 入社・退職の月を時給×働いた時間で数えた月は、働かなかった時間をもう払っていないので、欠勤・無給の休暇・遅刻早退の控除はしない */
+      var noAbs = !!(prorate && prorate.mode === 'hourly8');
+      if (S.absence_deduct && !noAbs && (abD > 0 || abP > 0)) {
         var dhA = needDayH();
         var abQ = qMul(qMul(hu, dhA), mHalf('absentDays'));
         if (abP > 0) abQ = qAdd(abQ, qDiv(qMul(hu, intQ(abP)), Q(60)));
@@ -541,7 +661,7 @@
       }
       /* 勤怠 v5 段4（仮置き）: 無給の特別休暇と代休は、欠勤と同じに日数で控除する（有給の特別休暇・時間単位の有休は控除しない。時間単位の有休の時間は勤怠の計算が遅刻・早退から除いてある） */
       var ulD = halfNum('specialUnpaidDays') + halfNum('compDays');
-      if (S.absence_deduct && ulD > 0) {
+      if (S.absence_deduct && !noAbs && ulD > 0) {
         var dhU = needDayH(), ulQ = qAdd(mHalf('specialUnpaidDays'), mHalf('compDays'));
         var ul = Math.min(capLeft, yen(qMul(qMul(hu, dhU), ulQ), S.round.deduct));
         capLeft -= ul;
@@ -550,7 +670,7 @@
       var lm = m('lateMin') + m('earlyLeaveMin');
       /* 遅刻・早退の控除は職員ごとに決められる（職員の給与設定の late_deduct・統合 0235・代表者の決定 2026-12-19）:
          'on' は引く・'off' は引かない・それ以外（鍵なし・ほかの値）は給与の設定の late_deduct のとおり。行・式・端数は変えない */
-      var lateOn = P.late_deduct === 'on' ? true : P.late_deduct === 'off' ? false : !!S.late_deduct;
+      var lateOn = noAbs ? false : P.late_deduct === 'on' ? true : P.late_deduct === 'off' ? false : !!S.late_deduct;
       if (lateOn && lm > 0) {
         var la = Math.min(capLeft, yen(qDiv(qMul(hu, intQ(lm)), Q(60)), S.round.deduct));
         pay('late', '遅刻早退控除', lm, qNum(hu), -la, '時間単価' + qNum(hu) + '×' + lm + '分÷60', { fixed: false });
@@ -558,7 +678,7 @@
     }
 
     /* 通勤（非課税は限度まで） */
-    var cm = P.commute && typeof P.commute === 'object' ? int(P.commute.monthly) : 0;
+    var cm0 = P.commute && typeof P.commute === 'object' ? int(P.commute.monthly) : 0, cm = cm0 > 0 ? share('commute', cm0) : 0;
     if (cm > 0) {
       var lim = R.commuteLimit ? R.commuteLimit(payDate, P.commute.means, P.commute.distance_km == null || P.commute.distance_km === '' ? NaN : Number(P.commute.distance_km), P.commute.parking_monthly) : null;
       var nt = cm;
@@ -572,8 +692,39 @@
         else warn('commute_limit_unknown', cmMeans === 'mixed' ? '併用の通勤手当は非課税限度を数えていません（全額を非課税として数えました・分け方を確かめてください）' :
           '通勤手当の非課税限度が率表にありません（全額を非課税として数えました）');
       }
-      else nt = Math.min(cm, lim);
-      pay('commute', '通勤手当', null, cm, cm, nt < cm ? '非課税 ' + nt + '円・課税 ' + (cm - nt) + '円' : '非課税', { fixed: true, nontax: nt, si: true });
+      else { nt = Math.min(cm, Math.max(0, lim - ntUsed)); ntUsed += nt; }
+      pay('commute', '通勤手当', null, cm0, cm, (sg ? '月額' + cm0 + '×所定' + sg.D + '日÷' + Dtot + '日・' : '') + (nt < cm ? '非課税 ' + nt + '円・課税 ' + (cm - nt) + '円' : '非課税'), { fixed: true, nontax: nt, si: true });
+    }
+    /* 最低賃金の判定は区切りごとの版で、警告の並びを今までと同じにするため最後に呼ぶ */
+    mwChecks.push(function () {
+      if (!board && unit !== null) {
+        var mw = R.minWage ? R.minWage(S.prefecture, sg ? sg.to : period.to) : null;
+        if (mw == null) warn('min_wage_unknown', '最低賃金が率表にありません（判定していません）');
+        else {
+          var eq;
+          if (type === 'monthly') eq = qDiv(intQ(base + minWageFixed), avgH);
+          else if (type === 'hourly') eq = qAdd(intQ(base), qDiv(intQ(minWageFixed), avgH));
+          else eq = qAdd(qDiv(intQ(base), needDayH()), qDiv(intQ(minWageFixed), avgH));
+          if (qCmp(eq, intQ(mw)) < 0) warn('min_wage', '時間あたり ' + qNum(eq) + '円が最低賃金 ' + mw + '円を下回っています');
+        }
+      }
+    });
+    return true;
+    }   /* payPart のおわり */
+
+    var A = att || {};
+    function m(k) { return Math.max(0, int(A[k])); }
+    function halfNum(k) { return Math.max(0, Math.round(fin(A[k]) * 2)) / 2; }
+    if (!SEG) { if (!payPart(P, att, null)) return item; }
+    else {
+      var segLines = [];
+      for (var sgi = 0; sgi < SEG.length; sgi++) {
+        curSeg = SEG[sgi]; curLines = segLines[sgi] = [];
+        if (!payPart(SEG[sgi].profile, SEG[sgi].att, SEG[sgi])) { curLines = lines; curSeg = null; return item; }
+      }
+      curLines = lines; curSeg = null;
+      mergeSegLines(lines, segLines, SEG);
+      if (SEG.some(function (s7) { return s7.profile.pay_type !== P.pay_type; })) warn('mid_paytype', '給与形態が期間の途中で変わっています（区切りごとの形態で数えました）');
     }
 
     /* 勤怠の手当と給与の設定の手当の二重の知らせ（止めない・2026-12-08・文は仮置き）。調整の行は見ない */
@@ -704,7 +855,7 @@
       });
     });
     /* 定義の無い code は黙って落とさず知らせる */
-    pa.concat(pd).forEach(function (x) {
+    paAll.concat(pd).forEach(function (x) {
       if (x && x.code && !defs[x.code]) warn('def_missing', '手当・控除の定義が無い項目があります（' + x.code + '）・計算に入れていません');
     });
     var siTotal = si.health + si.care + si.support + si.pension + si.emp + adjSi + fixedSi;
@@ -772,17 +923,7 @@
       var pg = Number(input.prevItem.gross);
       if (Math.abs(gross - pg) * 5 >= pg) warn('prev_change', '前月の総支給から20%以上変わっています');
     }
-    if (!board && unit !== null) {
-      var mw = R.minWage ? R.minWage(S.prefecture, period.to) : null;
-      if (mw == null) warn('min_wage_unknown', '最低賃金が率表にありません（判定していません）');
-      else {
-        var eq;
-        if (type === 'monthly') eq = qDiv(intQ(base + minWageFixed), avgH);
-        else if (type === 'hourly') eq = qAdd(intQ(base), qDiv(intQ(minWageFixed), avgH));
-        else eq = qAdd(qDiv(intQ(base), needDayH()), qDiv(intQ(minWageFixed), avgH));
-        if (qCmp(eq, intQ(mw)) < 0) warn('min_wage', '時間あたり ' + qNum(eq) + '円が最低賃金 ' + mw + '円を下回っています');
-      }
-    }
+    mwChecks.forEach(function (fn) { fn(); });
     if (badNum) warn('bad_number', '数でない値がありました（0として数えました）');
     return item;
   }
