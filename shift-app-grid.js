@@ -2,14 +2,14 @@
  * （「['symbols','sync','print']」を、その部品より前に読み終えているはずの部品の名前の並びに置き換える）。
  * 画面のスクリプトは機能ごとの部品（記号・同期・印刷・勤務表）に分かれ、1本ずつ別に動く。前の部品が読めなかった・途中で止まったまま
  * 次の部品が動くと、保存・同期の守り（editlock・synccore）抜きで画面が動きうるので、前の部品が最後まで動いた印がそろわない時は
- * 画面の上に職員向けの1文を出し、ここで止める（保存・同期は始めない）。印は組み立ての印（build.sh の BUILD_ID・"70e6ef46b8a3" を置き換える）で、
+ * 画面の上に職員向けの1文を出し、ここで止める（保存・同期は始めない）。印は組み立ての印（build.sh の BUILD_ID・"fb993cb13fb4" を置き換える）で、
  * 違う組み立ての部品（古い控えとの混ざり）もそろっていないとみなす。そろっていれば何もしない。
  * そろわない時は1回だけ自動で読み込み直す（下の説明）。 */
 (function () {
   var need = ['symbols','sync','print'];
   var have = window.ShiftAppParts || {};
   for (var i = 0; i < need.length; i++) {
-    if (have[need[i]] === '70e6ef46b8a3') continue;
+    if (have[need[i]] === 'fb993cb13fb4') continue;
     var MSG = '画面の部品を読み込めませんでした。通信状況を確かめてから、ページを読み込み直してください。';
     try {
       if (!document.getElementById('shiftParseMissing') && !document.getElementById('shiftPartsMissing')) {
@@ -6005,7 +6005,12 @@
       for (i = 0; i < cells.length; i++) {
         c = cells[i]; if (!c || !c.day) continue;
         st = this.findMonthStaff_(c.sid);
-        if (st && A.isTimeeStaff(st)) { manual[c.day] = true; continue; }
+        if (st && A.isTimeeStaff(st)) {
+          manual[c.day] = true;
+          /* 人がタイミーの数を入れた月は、この画面を開いている間、ほかの層（そのあと作った編集用のタブ）でも開いた時の調整を動かさない（反証レビュー 2026-12-21） */
+          try { if (!this._timeeManual) this._timeeManual = {}; this._timeeManual[this.ym] = true; } catch (e) {}
+          continue;
+        }
         if (this.timeeTouchesDay_(c) && !seen[c.day]) { seen[c.day] = true; days.push(c.day); }
       }
       this.applyTimeeAutoDays_(days.filter(function (d) { return !manual[d]; }));
@@ -6060,12 +6065,23 @@
      * タイミー介・タイミー看を計算の数まで減らして保存する。増やす向きの直しはしない（人が入れた数・まだ作っていない月・年末などの休みを増やさない）。
      * 編集モードで、この月をサーバから取れていて、ロックしていない・現場端末でない時だけ。同じ月・同じ層では開き直すまで2回目は動かない
      * （開いた後に人が入れた数を描き直しのたびに戻さない） */
+    /* 2026-12-21 本人指示「デイ看護師1名＋施設からヘルプの看護師がいる日は看護師2名＝タイミー看は不要。この考え方で表示」:
+     * (1) 合計が7以下の日でも、看護師（デイの看護師＋通所の行に入った施設・訪問の看護師）で足りている分のタイミー看は外し、
+     *     外した人数までを上限に、足りないタイミー介へ回す（その日のタイミーの合計は増やさない＝足りない日・休みの日を増やさない決まりはそのまま）。
+     * (2) 編集用のタブ（下書きの層）でも動かす。確定は編集用の中身で予定を丸ごと置き換えるので、予定だけ直しても次の確定で古い数に戻っていた
+     *     （本番の12月・1月で、予定と編集用の食い違う日が同じだったのを 2026-12-21 に実測）。確定前の自動の控え（draft:auto）は触らない。 */
+    timeeSyncLayerOk_: function (layer) {
+      if (layer === 'plan') return true;
+      layer = String(layer || '');
+      return layer.indexOf('draft:') === 0 && layer !== 'draft:auto';
+    },
     syncTimeeAuto_: function () {
-      if (this.view !== 'grid' || !Store.editMode || this.layer !== 'plan') return;
+      if (this.view !== 'grid' || !Store.editMode || !this.timeeSyncLayerOk_(this.layer)) return;
       if (!this.monthReady_(this.ym, this.layer)) return;
       var key = this.ym + '|' + this.layer;
       if (!this._timeeSynced) this._timeeSynced = {};
       if (this._timeeSynced[key]) return;
+      if (this._timeeManual && this._timeeManual[this.ym]) return;
       this._timeeSynced[key] = true;   /* この画面を開いている間、同じ月では2回目は動かない（ほかの月へ移って戻る・元に戻す・ロックを外した時も） */
       if (this.isLockedNow()) return;
       if (this.deviceRole && this.deviceRole() === 'field') return;
@@ -6086,18 +6102,32 @@
         for (var d = from; d <= this.days; d++) {
           if (closed.indexOf(new Date(this.year, this.month - 1, d).getDay()) >= 0) continue;
           var c = counts[d] || {};
-          var excess = ((c.care || 0) + (c.nurse || 0)) - A.DAY_TOTAL_NEED;
-          if (excess <= 0) continue;   /* 合計が7を超える日だけ */
+          var total = (c.care || 0) + (c.nurse || 0);   /* タイミーの数字を含むデイの合計 */
           var list = A.timeeAutoCells(staff, this.sched.cells, this.sched.subCells, d, G.isDayNurse, isWork, isVis);
-          list.sort(function (x, y) { return (x.kind === 'nurse' ? 0 : 1) - (y.kind === 'nurse' ? 0 : 1); });   /* 看護師を先に */
-          for (var i = 0; i < list.length && excess > 0; i++) {
-            var t = list[i], curN = A.timeeCount(t.cur), nv = parseInt(t.value, 10);
-            if (curN === null || !(nv < curN)) continue;   /* 減らす向きだけ */
-            nv = Math.max(nv, curN - excess);   /* 減らしても合計が7を割らない（看護師が足りない日に介護士を減らしすぎない・反証レビュー） */
-            if (nv >= curN) continue;
-            excess -= (curN - nv);
-            writes.push({ sid: t.sid, div: t.main ? null : t.division, day: d, isMain: t.main, value: String(nv) });
+          var nu = null, ca = null;
+          for (var i = 0; i < list.length; i++) { if (list[i].kind === 'nurse') nu = list[i]; else ca = list[i]; }
+          var curN = nu ? A.timeeCount(nu.cur) : null, curC = ca ? A.timeeCount(ca.cur) : null;   /* 空のマスは null＝触らない */
+          var newN = curN, newC = curC, freed = 0;
+          /* 看護師が足りている分のタイミー看を外す（合計が7以下の日でも・2026-12-21） */
+          if (curN !== null) {
+            var needN = parseInt(nu.value, 10);
+            if (curN > needN) {
+              freed = curN - needN;
+              /* 回す先のタイミー介が数字のマスでない日（枠が無い・空・休などの記号・勤務の記号）は、合計が7を超えた分までしか外さない
+               * ＝外したせいで合計が7を割らない（反証レビュー 2026-12-21） */
+              if (curC === null) freed = Math.min(freed, Math.max(0, total - A.DAY_TOTAL_NEED));
+              newN = curN - freed; total -= freed;
+            }
           }
+          if (curC !== null) {
+            var needC = parseInt(ca.value, 10);
+            /* 合計が7を超える分だけ減らす。減らしても合計が7を割らない（看護師が足りない日に介護士を減らしすぎない・反証レビュー） */
+            if (total > A.DAY_TOTAL_NEED && curC > needC) newC = Math.max(needC, curC - (total - A.DAY_TOTAL_NEED));
+            /* 外したタイミー看の人数までを上限に、足りない介護士へ回す（その日のタイミーの合計は増やさない） */
+            else if (total < A.DAY_TOTAL_NEED && freed > 0 && curC < needC) newC = Math.min(needC, curC + Math.min(freed, A.DAY_TOTAL_NEED - total));
+          }
+          if (nu && newN !== curN) writes.push({ sid: nu.sid, div: nu.main ? null : nu.division, day: d, isMain: nu.main, value: String(newN) });
+          if (ca && newC !== curC) writes.push({ sid: ca.sid, div: ca.main ? null : ca.division, day: d, isMain: ca.main, value: String(newC) });
         }
       } catch (e) {
         try { if (window.SUErrors && window.SUErrors.note) window.SUErrors.note('タイミーの自動の数', '開いた時の計算に失敗', 'syncTimeeAuto_'); } catch (e2) {}
@@ -6107,7 +6137,7 @@
       try { this.capture('タイミーの数の自動調整'); } catch (e) {}   /* 「元に戻す」で戻せるように */
       for (var w = 0; w < writes.length; w++) this.putCell_(writes[w], writes[w].value);
       var days = writes.map(function (x) { return x.day + '日'; }).filter(function (x, k, a) { return a.indexOf(x) === k; });
-      if (this.saveSched(this.layer, this.sched) === true) this.toast('合計が7人を超える日のタイミーの数を減らしました（' + days.join('・') + '）');
+      if (this.saveSched(this.layer, this.sched) === true) this.toast('タイミーの数を今の人員に合わせました（' + days.join('・') + '）');
       return writes.length;
     },
     pasteCells: function (changes) {
@@ -8254,4 +8284,4 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = { App: App };
 })();
 /* この部品が最後まで動いた印（次の部品と画面の確かめが見る） */
-(window.ShiftAppParts = window.ShiftAppParts || {}).grid = '70e6ef46b8a3';
+(window.ShiftAppParts = window.ShiftAppParts || {}).grid = 'fb993cb13fb4';
