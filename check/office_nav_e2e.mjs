@@ -36,12 +36,12 @@ const read = (page) => page.evaluate(() => {
   const nm = (b) => [...b.childNodes].filter((n) => n.nodeType === 3).map((n) => n.nodeValue).join('').trim();
   const mask = (b) => { const c = getComputedStyle(b, '::before'); return c.webkitMaskImage || c.maskImage; };
   const tabs = [...app.querySelectorAll(':scope > .tabs > button')].filter((b) => !b.hidden), nav = [...app.querySelectorAll(':scope > .sul-nav > button')];
-  return { tabs: tabs.map(nm), nav: nav.map((b) => b.getAttribute('aria-label')), same: tabs.every((b, i) => nav[i] && mask(b) === mask(nav[i])), masks: new Set(nav.map(mask)).size,
+  return { tabs: tabs.map(nm), nav: nav.map((b) => b.getAttribute('aria-label').replace(/（\d+件）$/, '')), cnt: [tabs, nav].map((l) => l.map((b) => { const s = b.querySelector('.tab-n, .sul-nn'); return s && !s.hidden && s.textContent.trim() !== '0' ? s.textContent.trim() : ''; }).join()), same: tabs.every((b, i) => nav[i] && mask(b) === mask(nav[i])), masks: new Set(nav.map(mask)).size,
     dot: nav.filter((b) => /circle cx='12' cy='12' r='3'\/%3E%3C\/svg/.test(mask(b))).map((b) => b.getAttribute('aria-label')), cur: nav.filter((b) => b.getAttribute('aria-current') === 'page').map((b) => b.getAttribute('aria-label')),
     small: nav.filter((b) => b.getBoundingClientRect().width < 32).length, over: document.documentElement.scrollWidth - innerWidth };
 });
 const shown = (page, sel) => page.evaluate((s) => [...document.querySelectorAll(s)].filter((x) => x.getClientRects().length).length, sel);
-const waitCur = (page, name) => page.waitForFunction((n) => { const c = document.querySelector('.sul-nav > button[aria-current="page"]'); return c && c.getAttribute('aria-label') === n; }, name, { timeout: 5000 });
+const waitCur = (page, name) => page.waitForFunction((n) => { const c = document.querySelector('.sul-nav > button[aria-current="page"]'); return c && c.getAttribute('aria-label').replace(/（\d+件）$/, '') === n; }, name, { timeout: 5000 });
 
 async function navCase(html, label) {
   const { ctx, page, errs } = await open(html);
@@ -51,9 +51,10 @@ async function navCase(html, label) {
   t(label + ': 列は出ているタブと同じ順・同じ名前', r.nav.length >= 7 && r.nav.join() === r.tabs.join(), r);
   t(label + ': 絵は左のメニューと同じで、全部ちがう絵・点の印のままの物は無い', r.same && r.masks === r.nav.length && !r.dot.length, { dot: r.dot, masks: r.masks, n: r.nav.length });
   t(label + ': 押す所は 32px 以上・横はみ出し 0', r.small === 0 && r.over <= 0, r);
+  t(label + ': 件数の札は左のメニューの札と同じ数', r.cnt[0] === r.cnt[1] && (html !== 'kintai.html' || /\d/.test(r.cnt[1])), r.cnt);
   const miss = [];
   for (const n of r.nav.slice().reverse()) {
-    await page.click('.sul-nav > button[aria-label="' + n + '"]');
+    await page.click('.sul-nav > button[aria-label^="' + n + '"]');
     try { await waitCur(page, n); } catch (e) { miss.push(n); }
     const sel = await page.evaluate(() => { const b = document.querySelector('.tabs > button[aria-selected="true"]'); return b ? [...b.childNodes].filter((x) => x.nodeType === 3).map((x) => x.nodeValue).join('').trim() : ''; });
     if (sel !== n) miss.push(n + '→' + sel);
@@ -62,6 +63,8 @@ async function navCase(html, label) {
   await page.hover('.sul-nav > button:last-child');
   t(label + ': マウスを乗せると名前が出る', await page.evaluate(() => getComputedStyle(document.querySelector('.sul-nav > button:last-child'), '::after').visibility) === 'visible');
   await page.screenshot({ path: path.join(OUT, html.replace('.html', '') + '_nav_pc.png') });
+  await page.focus('.sul-nav > button:last-child'); await page.keyboard.press('Escape');
+  t(label + ': 名前は Esc で消せる', await page.evaluate(() => getComputedStyle(document.querySelector('.sul-nav > button:last-child'), '::after').visibility) === 'hidden');
   await page.emulateMedia({ media: 'print' });
   t(label + ': 紙には出さない', await shown(page, '.sul-nav, .sul-qk') === 0);
   t(label + ': 画面のエラー 0', !errs.length, errs);
@@ -105,9 +108,12 @@ async function narrowCase() {
     await page.waitForTimeout(900);
     const n = await shown(page, '.sul-nav, .sul-qk'), over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     t('幅 ' + w + ': ' + (on ? '出す' : '出さない') + '・横はみ出し 0', (on ? n === 2 : n === 0) && over <= 0, { n, over });
+    if (on) t('幅 ' + w + ': アイコンの列は1段', await page.$$eval('.sul-nav > button', (bs) => new Set(bs.map((b) => b.getBoundingClientRect().top)).size) === 1);
     await page.screenshot({ path: path.join(OUT, 'kintai_home_' + w + '.png') });
     await ctx.close();
   }
+  const k = await open('kintai.html', { dark: true }); await k.page.waitForTimeout(900);
+  await k.page.screenshot({ path: path.join(OUT, 'kintai_home_dark.png') }); await k.ctx.close();
   const { ctx, page } = await open('payroll.html', { dark: true }); await page.waitForTimeout(900);
   await page.screenshot({ path: path.join(OUT, 'payroll_dark.png') }); await ctx.close();
 }

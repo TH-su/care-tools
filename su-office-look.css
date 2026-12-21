@@ -430,7 +430,9 @@
   html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) .sul-nav > button:focus-visible { outline: 3px solid var(--sul-accent); outline-offset: 1px; }
   /* 絵だけでは分からない時のための名前（マウスを乗せる・キーボードで移ると下に出る） */
   html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) .sul-nav > button::after { content: attr(aria-label); position: absolute; top: calc(100% + 4px); right: 0; z-index: 30; padding: 4px 10px; border-radius: 6px; background: var(--ink); color: var(--bg); font-size: 14px; font-weight: 600; line-height: 1.5; white-space: nowrap; visibility: hidden; pointer-events: none; }
-  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) .sul-nav > button:hover::after, html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) .sul-nav > button:focus-visible::after { visibility: visible; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) .sul-nav:not([data-sul-quiet]) > button:hover::after, html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) .sul-nav:not([data-sul-quiet]) > button:focus-visible::after { visibility: visible; }
+  /* 件数の札（要確認・申請・左のメニューの札と同じ色と数） */
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) .sul-nav .sul-nn { position: absolute; top: -2px; right: -5px; z-index: 1; min-width: 18px; padding: 0 4px; border-radius: 9px; background: var(--warn-bg); color: var(--warn); box-shadow: 0 0 0 1px var(--warn); font-size: 12px; font-weight: 700; line-height: 16px; text-align: center; font-variant-numeric: tabular-nums; pointer-events: none; }
 
   html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-main .sul-qk { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; margin: 10px 0 12px; }
   html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) #g-main .sul-qk > button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 68px; padding: 8px 4px; border: 1px solid var(--sul-btnline); border-radius: 10px; background: var(--card); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; line-height: 1.3; white-space: nowrap; cursor: pointer; }
@@ -445,6 +447,12 @@
 /* マウスで使う PC だけ、アイコンの列を小さく（指で触る端末は 44px のまま） */
 @media screen and (min-width: 900px) and (hover: hover) and (pointer: fine) {
   html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) .sul-nav > button { width: 32px; height: 32px; }
+}
+/* 幅の狭い PC（マウス）は、1段に収まるように詰める */
+@media screen and (min-width: 900px) and (max-width: 1099px) and (hover: hover) and (pointer: fine) {
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) :is(#g-app, #p-app) > .sul-nav { gap: 0; max-width: calc(100% - 280px); }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) .sul-nav > button { width: 28px; height: 30px; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) .sul-nav > button::before { width: 18px; height: 18px; }
 }
 
 /* 紙には足した部品を出さない（印刷の紙は今のまま） */

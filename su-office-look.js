@@ -61,6 +61,11 @@
         } catch (x) { note(x, 'nav'); }
       });
     }
+    /* 名前の吹き出しは Esc で消せる（次に乗せる・移ると、また出る） */
+    if (nav) {
+      nav.addEventListener('keydown', function (e) { if (e.key === 'Escape') nav.setAttribute('data-sul-quiet', '1'); });
+      ['mouseover', 'focusin'].forEach(function (k) { nav.addEventListener(k, function () { nav.removeAttribute('data-sul-quiet'); }); });
+    }
     function paintNav() {
       if (!nav) return;
       var all = visTabs(), key = (wide.matches ? 'w' : 'n') + all.map(function (b) { return b.getAttribute('data-tab') + ':' + tabName(b); }).join('|'), i, b, ic;
@@ -78,6 +83,14 @@
       }
       for (i = 0; i < all.length; i++) {
         b = nav.children[i]; if (!b) continue;
+        /* 件数の札（要確認・申請）は左のメニューの札と同じ数をそのまま出す。無い・0 の時は出さない */
+        var tn = all[i].querySelector('.tab-n'), cnt = tn && !tn.hidden ? tn.textContent.trim() : '', sp = b.querySelector('.sul-nn');
+        if (cnt === '0') cnt = '';
+        if ((sp ? sp.textContent : '') !== cnt) {
+          if (sp) b.removeChild(sp);
+          if (cnt) b.appendChild(el('span', 'sul-nn', cnt));
+          b.setAttribute('aria-label', tabName(all[i]) + (cnt ? '（' + cnt + '件）' : ''));
+        }
         if (all[i].getAttribute('aria-selected') === 'true') b.setAttribute('aria-current', 'page'); else if (b.hasAttribute('aria-current')) b.removeAttribute('aria-current');
       }
     }
