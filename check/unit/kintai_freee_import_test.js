@@ -411,6 +411,9 @@ console.log('\n— 5. 任意の鍵 sepOverMin（裁量手当とは別に支給�
   t('時間が 0 の人は今までどおり有休日数（半日きざみ）で、鍵を足さない・半日きざみでない有休日数は取り込まない',
     (() => { const r = H({ num_paid_holidays: 1.5, 'num_paid_holidays_and_hours.days': 1.5, 'num_paid_holidays_and_hours.hours': 0 }); return r.ok.length === 1 && r.ok[0].vals.paidDays === 1.5 && !('hourlyPaidMin' in r.ok[0].vals); })()
     && H({ num_paid_holidays: 1.25, 'num_paid_holidays_and_hours.hours': 0 }).refused.length === 1);
+  t('半日きざみでない有休日数の断りは職員に分かる文（内部の名前 paidDays を出さない・反証レビュー 2026-12-21・文は仮置き）',
+    (() => { const w = (H({ num_paid_holidays: 1.25, 'num_paid_holidays_and_hours.hours': 0 }).refused[0] || {}).why || ''; const w2 = (F.toImport([{ code: '9911', src: SRC({ num_paid_holidays: 1.25 }) }], st, {}).refused[0] || {}).why || '';
+      return w === '有休日数（1.25）が半日きざみではありません（時間単位の有休の列が CSV に無い時など）' && w2 === w && !/paidDays/.test(w + w2); })());
   const pc = F.parseFreeeMonthCsv('従業員番号,労働日数,総勤務時間,所定内労働時間,所定外労働時間,法定内残業時間,法定休日労働時間,深夜労働時間,欠勤日数,遅刻早退時間,有休日数,有休時間,num_paid_holidays_and_hours.days\n9911,20,160:00,150:00,8:00,2:00,0:00,0:00,0,0:00,1.25,2,1\n9912,20,160:00,150:00,8:00,2:00,0:00,0:00,0,0:00,0,1:30,0\n9913,20,160:00,150:00,8:00,2:00,0:00,0:00,0,0:00,0,0:00,0\n9914,20,160:00,150:00,8:00,2:00,0:00,0:00,0,0:00,0.25,2:00,0\n');
   t('CSV: 有休日数の合算（1.25）・有休時間（整数）・日の部分（API の名前の見出し）を読む・有休時間の「0:00」「2:00」は時間として読み、分のある「1:30」はその行の誤り',
     !pc.rows[0].err && pc.rows[0].src.num_paid_holidays === 1.25 && pc.rows[0].src['num_paid_holidays_and_hours.hours'] === 2 && pc.rows[0].src['num_paid_holidays_and_hours.days'] === 1 && /有休時間「1:30」/.test(pc.rows[1].err || '')

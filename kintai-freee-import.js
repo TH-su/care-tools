@@ -345,6 +345,8 @@
         else warns.push('時間単位の有休 ' + hpH + '時間（月給の人だけ払えます）');
       }
       var vals = valsOf(src);
+      /* 有休の日数が半日きざみでない時は、内部の名前（paidDays）を出さずに職員に分かる文で断る（反証レビュー 2026-12-21・文は仮置き） */
+      if (!why.length && typeof vals.paidDays === 'number' && isFinite(vals.paidDays) && Math.round(vals.paidDays * 2) !== vals.paidDays * 2) why.push('有休日数（' + vals.paidDays + '）が半日きざみではありません（時間単位の有休の列が CSV に無い時など）');
       if (!why.length) { var vw = valsWhy(vals); if (vw) why.push(vw); }
       if (why.length) { res.refused.push({ code: code, staff_id: st.staff_id, why: why.join('・') }); return; }
       if (vals.holidayMin > 0) warns.push('法定休日に働いた日の数は freee の集計から分からないため 0 にします（日給の人は確かめてください）');

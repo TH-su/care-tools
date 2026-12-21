@@ -778,7 +778,7 @@
   /* v5 段4: 月の休暇の種類の合計（どれも 0 の時は出さない＝今までの画面のまま） */
   function absSumTxt(s) {
     var parts = [];
-    if (s.hourlyPaidMin > 0) parts.push('時間単位の有休 ' + fm(s.hourlyPaidMin) + '（有休の時間に含む・日数には数えない）');
+    if (s.hourlyPaidMin > 0) parts.push(s.imported ? '時間単位の有休 ' + fm(s.hourlyPaidMin) + '（freee の集計の値）' : '時間単位の有休 ' + fm(s.hourlyPaidMin) + '（有休の時間に含む・日数には数えない）');   /* 取り込んだ月分は paidMin に足していないので文を分ける（反証レビュー 2026-12-21・文は仮置き） */
     if (s.specialPaidDays > 0) parts.push('特別休暇（有給） ' + s.specialPaidDays + ' 日・' + fm(s.specialPaidMin));
     if (s.specialUnpaidDays > 0) parts.push('特別休暇（無給） ' + s.specialUnpaidDays + ' 日');
     if (s.compDays > 0) parts.push('代休 ' + s.compDays + ' 日');
