@@ -116,7 +116,7 @@
       '<td class="num" rowspan="2">' + f(s.overtimeMin) + '</td><td class="num" rowspan="2">' + f(s.nightMin) + '</td><td class="num" rowspan="2">' + f(s.lateMin) + '</td><td class="num" rowspan="2">' + f(s.earlyLeaveMin) + '</td><td class="num" rowspan="2">' + f(all.breakMin) + '</td><td class="num ktc-tot" rowspan="2">' + fm(s.workMin) + '</td></tr>' +
       '<tr><th scope="row">法定休日</th>' + na + na + na + td(noLh ? '<span class="ktc-na">決めていない</span>' : f(s.holidayMin)) + '</tr></tbody></table>';
     var dayCols = [['出勤', s.workDays + ' 日'], ['休日出勤', (s.holidayWorkDays || 0) + ' 日'], ['遅刻', s.lateCount + ' 回'], ['早退', s.earlyLeaveCount + ' 回'], ['有休', s.paidDays + ' 日・' + fm(s.paidMin)]];
-    if (s.hourlyPaidMin > 0) dayCols.push(['時間単位の有休（有休の時間に含む）', fm(s.hourlyPaidMin)]);
+    if (s.hourlyPaidMin > 0) dayCols.push([s.imported ? '時間単位の有休（freee の集計の値）' : '時間単位の有休（有休の時間に含む）', fm(s.hourlyPaidMin)]);   /* 取り込んだ月分は paidMin に足していない（反証レビュー 2026-12-21・文は仮置き） */
     if (s.specialPaidDays > 0) dayCols.push(['特別休暇（有給）', s.specialPaidDays + ' 日・' + fm(s.specialPaidMin || 0)]);
     if (s.specialUnpaidDays > 0) dayCols.push(['特別休暇（無給）', s.specialUnpaidDays + ' 日']);
     if (s.compDays > 0) dayCols.push(['代休', s.compDays + ' 日']);

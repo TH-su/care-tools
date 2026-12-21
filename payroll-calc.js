@@ -305,6 +305,10 @@
     /* 勤怠 v5 段4: 休暇の種類の日数は半日きざみのまま（丸めると半日が1日になる）。有理数で返す */
     function mHalf(k) { return Q(Math.max(0, Math.round(fin(A[k]) * 2)), 2); }
     function halfNum(k) { return Math.max(0, Math.round(fin(A[k]) * 2)) / 2; }
+    /* freee の月の集計を取り込んだ月分の時間単位の有休（勤怠の hourlyPaidMin・統合 0241・代表者の決定 2026-12-21）: 取り込みの月分は paidMin・hourlyPaidEffMin・hourlyPaidOffMin が 0 で、
+       時給・日給の人は時間単位の有休を払う材料が無い。黙って払わないことの無いよう、給与形態の無い人と同じ「計算できない」形で止める（行を作らず警告だけ・文は仮置き）。
+       月給の人は今の計算のまま（時間単位の有休で額は変わらない）。取り込みでない月分は今までどおり */
+    if (A.imported === true && m('hourlyPaidMin') > 0 && (type === 'hourly' || type === 'daily')) { warn('imported_hourly_paid', 'freee から取り込んだ月分の時間単位の有休は、月給の人だけ計算できます'); return item; }
 
     /* 支給の集め（行ごとに属性を持つ） */
     var pays = [];   /* {amount:int, tax:bool, labor:bool, fixed:bool, nontax:int} */

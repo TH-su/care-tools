@@ -127,5 +127,13 @@ console.log('\n— 7. 計算の部品の見せるだけの値（sum.weeks・sum.
   t('締めの控えには新しい2項目を入れない（給与と比べる値は変わらない）', JSON.stringify(snap).indexOf('legalFrameMin') < 0 && JSON.stringify(snap).indexOf('"weeks"') < 0, Object.keys(row));
 }
 
+{ /* 時間単位の有休の文（反証レビュー 2026-12-21・文は仮置き）: 取り込んだ月分は paidMin に足していないので「freee の集計の値」、取り込みでない月分は今の文のまま */
+  const withHp = (imp) => TC.html(ctx({ p: Object.assign({}, p, { sum: Object.assign({}, p.sum, { hourlyPaidMin: 120 }, imp ? { imported: { source: 'freee_summary', id: null } } : {}) }) }));
+  const own = withHp(false), imp = withHp(true);
+  t('時間単位の有休: 取り込みでない月分は今の文「時間単位の有休（有休の時間に含む）」のまま', own.indexOf('時間単位の有休（有休の時間に含む）') >= 0 && own.indexOf('freee の集計の値') < 0);
+  t('時間単位の有休: 取り込んだ月分は「時間単位の有休（freee の集計の値）」で、有休の時間に含むとは書かない', imp.indexOf('時間単位の有休（freee の集計の値）') >= 0 && imp.indexOf('有休の時間に含む') < 0 && imp.indexOf('2:00') >= 0);
+  t('時間単位の有休が 0 の時はどちらの文も出さない（今の紙のまま）', out.indexOf('時間単位の有休') < 0);
+}
+
 console.log('\n結果: ' + pass + ' 合格 / ' + fail + ' 不合格');
 if (fail) process.exit(1);

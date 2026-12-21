@@ -788,7 +788,7 @@
   /* v5 段4: 月の休暇の種類の合計（どれも 0 の時は出さない＝今までの画面のまま） */
   function absSumTxt(s) {
     var parts = [];
-    if (s.hourlyPaidMin > 0) parts.push('時間単位の有休 ' + fm(s.hourlyPaidMin) + '（有休の時間に含む・日数には数えない）');
+    if (s.hourlyPaidMin > 0) parts.push(s.imported ? '時間単位の有休 ' + fm(s.hourlyPaidMin) + '（freee の集計の値）' : '時間単位の有休 ' + fm(s.hourlyPaidMin) + '（有休の時間に含む・日数には数えない）');   /* 取り込んだ月分は paidMin に足していないので文を分ける（反証レビュー 2026-12-21・文は仮置き） */
     if (s.specialPaidDays > 0) parts.push('特別休暇（有給） ' + s.specialPaidDays + ' 日・' + fm(s.specialPaidMin));
     if (s.specialUnpaidDays > 0) parts.push('特別休暇（無給） ' + s.specialUnpaidDays + ' 日');
     if (s.compDays > 0) parts.push('代休 ' + s.compDays + ' 日');
@@ -1242,11 +1242,30 @@
       if (my !== fiGen || y0 !== ym || !month) return;
       var FI = window.KintaiFreeeImport, p = FI.parseFreeeMonthCsv(r.text);
       var pr0 = per();
-      fiSt = { ym: ym, period: { from: pr0.from, to: pr0.to }, sha: r.sha, parsed: p, res: p.errors.length ? null : fiNoDone(FI.toImport(p.rows, fiStaffList(), { period: pr0 })), none: {}, add: {} };
+      fiSt = { ym: ym, period: { from: pr0.from, to: pr0.to }, sha: r.sha, parsed: p, res: p.errors.length ? null : fiNoDone(FI.toImport(p.rows, fiStaffList(), { period: pr0 })), none: {}, add: {}, sep: {} };
       paint();
     })['catch'](function (e) { if (my !== fiGen) return; note('freee の取り込みの読み込み', e); toast('ファイルを読めませんでした。'); });
   }
   function fiRow(sid) { return month.people.filter(function (p) { return p.staff.staff_id === sid; })[0] || null; }
+  /* 裁量手当（固定残業の手当）とは別に支給する残業（vals.sepOverMin・統合 0241・代表者の決定 2026-12-21「どちらの場合も支給できる状態とせよ」・文と位置は仮置き）:
+     法定外が 0 より大きい人だけに数の欄を出す。書いた値は fiSt.sep（画面の中だけ・端末に残さない）。初めの値は、その人がこの月分に取り込み済みなら前の取り込みの値
+     （取り込み直しで黙って消えないように・打刻の印から数えた分は入れない） */
+  function fiSepPrev(sid) { var pr = fiRow(sid), s = pr && pr.sum; return s && s.imported && s.imported.source !== 'none' && s.sepOverMin > 0 ? s.sepOverMin : 0; }
+  function fiSepVal(sid) { if (fiSt && fiSt.sep && Object.prototype.hasOwnProperty.call(fiSt.sep, sid)) return fiSt.sep[sid]; var pv = fiSepPrev(sid); return pv > 0 ? String(pv) : ''; }
+  function fiSepHtml(sid, lo, name) {
+    if (!(lo > 0)) { var pv = fiSepPrev(sid); return pv > 0 ? '<br><span class="help">前の取り込みの「裁量手当とは別に支給する残業」（' + fm(pv) + '）は、法定外が 0 のため 0 になります</span>' : ''; }
+    return '<br><label style="display:inline-flex;align-items:center;gap:6px;min-height:44px">うち、裁量手当とは別に支給する残業（分） <input type="number" name="fi-sep" data-sid="' + esc(sid) + '" min="0" max="' + esc(lo) + '" step="1" inputmode="numeric" style="width:6em;min-height:44px;font-size:16px" value="' + esc(fiSepVal(sid)) + '" aria-label="' + esc(name) + ' の、うち裁量手当とは別に支給する残業（分・0〜' + esc(lo) + '）"></label>';
+  }
+  /* 書いた値を読む: 空は 0。0〜法定外の整数でなければ null（取り込みを止める） */
+  function fiSepNum(sid, lo) {
+    var t = String(fiSepVal(sid) == null ? '' : fiSepVal(sid)).trim();
+    try { t = t.normalize('NFKC'); } catch (_) {}
+    if (!(lo > 0)) return 0;
+    if (t === '') return 0;
+    if (!/^\d+$/.test(t)) return null;
+    var n = +t;
+    return n <= lo ? n : null;
+  }
   function fiHtml() {
     var h = '<div class="cd no-print" id="g-fi"><h2 style="font-size:16px;margin:0 0 8px">freee の月の集計を取り込む</h2>' +
       '<p class="help">freee人事労務の勤怠の「月の集計」（CSV）を職員ごとに取り込み、その人のこの月分の合計（総労働・所定内・法定内残業・法定外・勤務日数など）を freee の値にします。打刻は作りません。取り込んだ人は要確認から外れ、普通の締めで締められます。予定から数える項目（所定日数・記号ごとの回数・夜勤の回数）は今の予定から数えます。使えるのは締めていない月分の管理者（二段階認証）だけです。ファイルは画面の中だけで読み、端末には残しません。</p>';
@@ -1295,7 +1314,7 @@
       var pr = fiRow(o.staff_id), v = o.vals, again = pr && pr.sum.imported ? '<br><span class="help">取り込み直します（前の取り込みは取り消しの印を付けて残します）</span>' : '';
       h += row(pr ? pr.staff.emp_code || o.emp_code : o.emp_code, pr ? dispName(pr.staff) : o.staff_id, null,
         '<td class="num">' + esc(v.workDays) + '</td><td class="num">' + fm(v.workMin) + '</td><td class="num">' + fm(v.schedInMin) + '</td><td class="num">' + fm(v.legalInOverMin) + '</td><td class="num">' + fm(v.legalOverMin) + '</td>',
-        '取り込む' + ((wBy[o.staff_id] || []).length ? '<br><span class="tag rv">気になる所</span> ' + esc(wBy[o.staff_id].join('・')) : '') + again, (wBy[o.staff_id] || []).length ? 'fi-warn' : '');
+        '取り込む' + ((wBy[o.staff_id] || []).length ? '<br><span class="tag rv">気になる所</span> ' + esc(wBy[o.staff_id].join('・')) : '') + again + fiSepHtml(o.staff_id, v.legalOverMin, pr ? dispName(pr.staff) : o.staff_id), (wBy[o.staff_id] || []).length ? 'fi-warn' : '');
     });
     r.refused.forEach(function (x) { var pr = x.staff_id ? fiRow(x.staff_id) : null; h += row(x.code, pr ? dispName(pr.staff) : (nameOfCode[x.code] || ''), null, blank, '<span class="tag ng">取り込まない</span> ' + esc(x.why), 'fi-ng'); });
     r.unmatched.forEach(function (c) {
@@ -1305,7 +1324,8 @@
       h += row(c, nameOfCode[c] || '', null, blank, '<span class="tag ng">取り込まない</span> 勤怠の職員に、この従業員コードの人がいません（「職員と番号」の従業員コードを確かめてください）' +
         (canAdd ? '<br><label style="display:inline-flex;align-items:center;gap:6px;min-height:44px"><input type="checkbox" name="fi-add" value="' + esc(c) + '"' + (on ? ' checked' : '') + '> 退職した人などとして勤怠の職員に足し（打刻の画面には出しません）、freee の値で取り込む</label>' +
           (aw && aw.warn.length ? '<br><span class="tag rv">気になる所</span> ' + esc(aw.warn.map(function (w) { return w.why; }).join('・')) : '') +
-          (aw && aw.refused.length ? '<br><span class="tag ng">足せません</span> ' + esc(aw.refused.map(function (w) { return w.why; }).join('・')) : '') : '') +
+          (aw && aw.refused.length ? '<br><span class="tag ng">足せません</span> ' + esc(aw.refused.map(function (w) { return w.why; }).join('・')) : '') +
+          (on && aw && aw.ok.length === 1 ? fiSepHtml(fiAddId(c), aw.ok[0].vals.legalOverMin, nameOfCode[c] || c) : '') : '') +
         (same ? '<br><span class="help">従業員コードの無い職員に同じ氏名の人がいます。新しく足さず、「職員と番号」でその人に従業員コードを入れてから読み直してください。</span>' : ''), 'fi-ng');
     });
     r.missingStaff.forEach(function (sid) {
@@ -1351,7 +1371,15 @@
     var st0 = fiSt;   /* 待つ間に別のファイル・やめるに触れても、押した時の中身で取り込む（反証レビュー 2026-12-17） */
     var reason = ($('fi-reason') && $('fi-reason').value || '').trim(), msg = $('fi-msg');
     if (!reason) { if (msg) msg.textContent = '理由を書いてください。'; if ($('fi-reason')) $('fi-reason').focus(); return; }
-    var FI = window.KintaiFreeeImport, rows = fiSt.res.ok.map(function (o) { return { staff_id: o.staff_id, vals: o.vals, src: FI.srcClean(o.src).src }; });
+    var FI = window.KintaiFreeeImport, sepBad = [];
+    /* 裁量手当とは別に支給する残業（統合 0241）: vals の写しに足す（0 の時は鍵を付けない＝今までと同じ形）。範囲の外・数でない時は取り込まない */
+    var withSep = function (o, name) {
+      var n = fiSepNum(o.staff_id, o.vals.legalOverMin), v = Object.assign({}, o.vals);
+      if (n == null) { sepBad.push(name + '（0〜' + o.vals.legalOverMin + '）'); return v; }
+      if (n > 0) v.sepOverMin = n;
+      return v;
+    };
+    var rows = fiSt.res.ok.map(function (o) { var pr = fiRow(o.staff_id); return { staff_id: o.staff_id, vals: withSep(o, pr ? dispName(pr.staff) : o.staff_id), src: FI.srcClean(o.src).src }; });
     Object.keys(fiSt.none).forEach(function (sid) { if (fiSt.none[sid] && fiSt.res.missingStaff.indexOf(sid) >= 0) rows.push({ staff_id: sid, vals: FI.zeroVals(), source: 'none' }); });
     /* 足す人: 先に取り込める形かを確かめ（断られる行があれば何も書かない）、勤怠の職員に足してから一緒に取り込む */
     var adds = fiAddList(), addRes = null;
@@ -1359,8 +1387,11 @@
       var codes = adds.map(function (a) { return a.code; });
       addRes = FI.toImport(fiSt.parsed.rows.filter(function (x) { return codes.indexOf(x.code) >= 0; }), adds.map(function (a) { return { staff_id: a.staff_id, emp_code: a.code, schedDays: 0 }; }), { period: fiSt.period });
       if (addRes.refused.length || addRes.ok.length !== adds.length) { if (msg) msg.textContent = '勤怠の職員に足す人の行が取り込めません（' + addRes.refused.map(function (x) { return x.code + '：' + x.why; }).join('・') + '）。'; return; }
-      addRes.ok.forEach(function (o) { rows.push({ staff_id: o.staff_id, vals: o.vals, src: FI.srcClean(o.src).src }); });
+      addRes.ok.forEach(function (o) { var a0 = adds.filter(function (a) { return a.staff_id === o.staff_id; })[0]; rows.push({ staff_id: o.staff_id, vals: withSep(o, a0 ? a0.name : o.staff_id), src: FI.srcClean(o.src).src }); });
     }
+    if (sepBad.length) { if (msg) msg.textContent = '「うち、裁量手当とは別に支給する残業（分）」は、0 からその人の法定外の分までの整数で入れてください（' + sepBad.join('・') + '）。'; return; }
+    var badV = rows.filter(function (x) { return x.source !== 'none' && FI.valsWhy(x.vals); });
+    if (badV.length) { if (msg) msg.textContent = '取り込む値の形が違います（' + FI.valsWhy(badV[0].vals) + '）。読み直してください。'; return; }
     if (!rows.length) return;
     busy = true; var restore = pressBusy(btn, '取り込んでいます…', $('g-fi')), y0 = ym;
     var added = false;
@@ -4564,6 +4595,7 @@
       if (id && id.indexOf('vw-h-') === 0 && typeof VW !== 'undefined' && VW) VW.keep(e);   /* 会社の休日の書きかけを描き直しで消さない（審査 2026-11-25 M1） */
       if (id && id.indexOf('ct-') === 0 && (typeof CT !== 'undefined' && CT)) CT.keep(e);   /* 資格の書きかけを描き直しで消さない */
       if (id === 'fi-reason' && fiSt) fiSt.reason = e.target.value;   /* 描き直しで書いた理由を消さない（画面の中だけ） */
+      if (e.target && e.target.name === 'fi-sep' && fiSt && fiSt.sep) fiSt.sep[e.target.getAttribute('data-sid') || ''] = e.target.validity && e.target.validity.badInput ? '?' : e.target.value;   /* 数でない入力（欄の値は空になる）は印 '?' で控え、取り込みを止める */   /* 別に支給する残業（分）: 画面の中だけ・端末に残さない（統合 0241） */
       if (id && id.indexOf('ex-s-') === 0) exTouched = true;   /* 段A1: 設定の「補助項目」の欄に書いた（反証レビュー 2026-11-25 M3） */
       if (id && id.indexOf('als-p-') === 0) fsTouched = true;   /* 人ごとの「打刻どおりに数える」 */
       else if (id && id.indexOf('als-f-') === 0) ofTouched = true;   /* 人ごとの残業の切り捨て（select の input でも手当の鍵を決めない） */

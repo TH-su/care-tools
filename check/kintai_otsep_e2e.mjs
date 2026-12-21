@@ -157,7 +157,16 @@ try {
     if (await page.evaluate(() => document.getElementById('g-dlg').open)) await page.click('[data-act="dlg-close"]').catch(() => null);
     await page.waitForFunction(() => !document.getElementById('g-dlg').open, null, { timeout: 15000 }).catch(() => null);
   };
+  /* 決めて保存すると、画面は読み直した後に次の1件の窓を自分で開く。その窓が目当ての日ならそのまま使う
+     （開くのを待たずに閉じようとすると、後から開いた窓が「1件目から決める」を覆って押せないことがあった・2026-12-21） */
+  let decided = false;
   const openDecideAt = async (d) => {
+    const md0 = d.slice(5).replace('-', '/');
+    if (decided) {
+      const got = await page.waitForFunction((x) => document.getElementById('g-dlg').open && document.getElementById('g-dlg-h').textContent.indexOf(x) >= 0, md0, { timeout: 15000 }).then(() => true, () => false);
+      if (got) return;
+    }
+    decided = true;
     await closeDlg();
     await page.waitForSelector('[data-act="rvd-start"]', { timeout: 15000 });
     await page.click('[data-act="rvd-start"]');
