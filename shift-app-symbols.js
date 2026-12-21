@@ -417,6 +417,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       st = staff[i];
       if (st.active === false || st.countInHeadcount === false) continue;
       if (/タイミー/.test(String(st.name || ''))) continue;   /* タイミー枠は人数の数字を人が入れる行＝自動作成で勤務・休みを入れない（aggregate.js の TIMEE_NAME_RE と同じ式・2026-12-04 本人指示の人数入力に合わせた仮置き） */
+      /* 氏名が「派遣」だけの仮の行（人を決める前の行）には勤務・休みを入れない（grid.js の isPlaceholderStaff と同じ判定・本人指示 2026-12-21） */
+      if (String(st.name || '').replace(/[\s\u3000（）()]/g, '') === '派遣') continue;
       if (typeof opts.isVisible === 'function' && !opts.isVisible(st)) continue;   /* 退職月より後の職員には勤務を入れない（2026-11-13） */
       active.push(st);
     }
@@ -1260,4 +1262,4 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   if (typeof window !== 'undefined') window.ShiftFreee = api;
 })();
 /* この部品が最後まで動いた印（次の部品と画面の確かめが見る） */
-(window.ShiftAppParts = window.ShiftAppParts || {}).symbols = '757d5ed82333';
+(window.ShiftAppParts = window.ShiftAppParts || {}).symbols = '22e8f4cce12a';
