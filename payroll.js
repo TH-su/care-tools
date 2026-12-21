@@ -256,7 +256,7 @@
     empty: '中身が空のため保存しませんでした。',
     noprofile: '給与の設定が無い職員が入っています。「職員の給与設定」で設定してから、計算し直してください。',
     nostaff: 'シフトの職員に見つからない人です。読み直してください。',
-    badfrom: '設定を変える日は、月分の期間の初日だけ選べます。',
+    badfrom: '設定を変える日は、月分の期間の初日だけ選べます（設定の「期間の途中の改定」を入れた時は期間の途中の日も選べます。確定・書き出し済みの月分の途中の日は選べません）。',
     notoffice: '給与の名簿に載せられるのは、同じ事業者の事務所のアカウントだけです（「使える人の管理」で役割を確かめてください）。',
     badrange: '期間の形が違います（400日まで）。',
     zengin_off: '振込データ（全銀形式）の書き出しは、管理者が「設定」で使うようにするまで使えません。',
@@ -360,7 +360,8 @@
         if (!ng && r && r.allow != null) ng = !(person[p.staff_id] && KA.sameAsSnapshot(r, person[p.staff_id], snap.allowCfg));
         if (ng) names.push(p.name || p.staff_id);   /* 1人は1回だけ（勤怠と手当の両方が違っても） */
       });
-      return { state: names.length ? 'ng' : 'ok', names: names };
+      /* 期間の途中の改定で勤怠を分ける時（prepExtra）に、読んだ記録と締めた時の設定をメモリのまま渡す（端末に残さない） */
+      return { state: names.length ? 'ng' : 'ok', names: names, raw: d, kcfg: obj(snap.config), lockedAt: m.locked_at };
     })['catch'](function (e) { note('勤怠の確かめ', e); return { state: 'err', names: [] }; });
   }
   function kintaiBlock() {
@@ -369,7 +370,88 @@
     if (!k || k.state === 'checking') return '締めた勤怠を確かめています。少し待ってから、もう一度押してください。';
     if (k.state === 'ng') return k.unlocked ? NG.notlocked : '締めた時の勤怠の控えと、今の勤怠の記録が合わない人がいます（' + k.names.join('、') + '）。勤怠管理で確かめて、締め直してから計算してください。';
     if (k.state === 'err') return '締めた勤怠を確かめられませんでした（通信か勤怠の部品）。読み直してください。直らない時は管理者に知らせてください。';
+    var xt = bs.xtra;
+    if (xt && xt.state === 'checking') return '期間の途中の改定・日割りの材料を読んでいます。少し待ってから、もう一度押してください。';
+    if (xt && xt.state === 'err') return '期間の途中の改定・日割りの材料（給与の設定の版・職員マスタの入職日と退職日）を読めませんでした。読み直してください。直らない時は管理者に知らせてください。';
     return null;
+  }
+  /* ── 期間の途中の改定・日割りの材料（2026-12-21 事務職員の要望・推奨案で仮置き）──
+     設定の mid_change が入の時: 期間の途中に始まる版（統合 0242 の payroll_profile_mid）を読み、その人の勤怠を改定日で区切りに分けて計算へ渡す（payroll-seg.js）。
+     設定の prorate_mode が 'hourly8' の時: 職員マスタの入職日・退職日（kintai_master_list と勤怠の職員の master_id）を計算へ渡す。
+     どちらも切なら何も読まない（今までと同じ）。読めない時は計算を止める（黙って初日の版・給与の設定の日で数えない）。読んだ物はメモリだけ（端末に残さない） */
+  function prepExtra(b, k) {
+    var c = obj(b.settings.config), mid = c.mid_change === true, h8 = c.prorate_mode === 'hourly8';
+    var x = b.xtra = { state: 'ok', segs: {}, master: {}, noSeg: {} };
+    /* 設定が切でも、期間の途中に始まる版がある月分（DB の指紋の profiles_mid）は、その人を止めて知らせる（黙って初日の版で払わない・反証レビュー 2026-12-21） */
+    var offMid = !mid && typeof obj(b.fingerprint).profiles_mid === 'string';
+    if (offMid && !h8) {
+      x.state = 'checking';
+      return rpc('payroll_profile_mid', { p_ym: ym }).then(function (r) {
+        r = obj(r); if (r.ok !== true) throw new Error('payroll_profile_mid: ' + (r.error || 'ng'));
+        arr(r.versions).forEach(function (v) { if (v && typeof v.staff_id === 'string') x.noSeg[v.staff_id] = 'off'; });
+        x.state = 'ok'; return x;
+      })['catch'](function (e) { note('途中の改定・日割りの材料', e); x.state = 'err'; return x; });
+    }
+    if (!mid && !h8) return Promise.resolve(x);
+    x.state = 'checking';
+    var PS = window.PayrollSeg, K = window.KintaiCalc;
+    if (mid && (!PS || typeof PS.bounds !== 'function')) { x.state = 'err'; return Promise.resolve(x); }
+    return Promise.all([
+      k && k.raw ? k.raw : rpc('kintai_month_get', { p_ym: ym }),
+      mid || offMid ? rpc('payroll_profile_mid', { p_ym: ym }) : null,
+      h8 ? rpc('kintai_master_list') : null
+    ]).then(function (rs) {
+      var d = obj(rs[0]);
+      if (h8) {
+        if (!rs[2] || rs[2].ok === false) throw new Error('kintai_master_list: ' + ((rs[2] && rs[2].error) || 'ng'));
+        var mm = {};
+        arr(rs[2].rows).forEach(function (r) { if (r && typeof r.master_id === 'string') mm[r.master_id] = r; });
+        arr(d.staff).forEach(function (st) {
+          if (!st || typeof st.staff_id !== 'string' || !st.master_id || !mm[st.master_id]) return;
+          var r = mm[st.master_id], o = {};
+          if (isYmd(r.hire_date)) o.entry_date = r.hire_date.slice(0, 10);
+          if (isYmd(r.retire_date)) o.retire_date = r.retire_date.slice(0, 10);
+          x.master[st.staff_id] = o;
+        });
+      }
+      if (offMid) {
+        var mo = obj(rs[1]); if (mo.ok !== true) throw new Error('payroll_profile_mid: ' + (mo.error || 'ng'));
+        arr(mo.versions).forEach(function (v) { if (v && typeof v.staff_id === 'string') x.noSeg[v.staff_id] = 'off'; });
+      }
+      if (mid) {
+        var mr = obj(rs[1]);
+        if (mr.ok !== true) throw new Error('payroll_profile_mid: ' + (mr.error || 'ng'));
+        var per = b.period, by = {}, tails = {};
+        arr(mr.versions).forEach(function (v) { if (v && typeof v.staff_id === 'string') (by[v.staff_id] = by[v.staff_id] || []).push({ effective_from: v.effective_from, data: obj(v.data), rev: num(v.rev) }); });
+        var tailAt = function (cut) {
+          if (!tails[cut]) tails[cut] = PS.tailRows(K, k.raw, ym, cut, per, k.kcfg, k.lockedAt);
+          return tails[cut];
+        };
+        b.profiles.forEach(function (p) {
+          if (p.none || p.data.exclude === true || !by[p.staff_id]) return;
+          var bd = PS.bounds(per, p.data, by[p.staff_id]);
+          if (!bd) { x.noSeg[p.staff_id] = 'many'; return; }
+          var n = bd.length, atts = bd.map(function () { return null; }), full = b.kintai.summary_by_staff[p.staff_id] || null;
+          if (p.data.no_attendance !== true && full) {
+            if (!k || k.state !== 'ok' || !k.raw || !K || typeof K.computeMonth !== 'function') { x.noSeg[p.staff_id] = 'unlocked'; return; }
+            var ts = bd.slice(1).map(function (sg) { var r = tailAt(sg.from)[p.staff_id]; return r ? attFromKintai(r) : {}; });
+            /* 予定の所定日数の比（期間の初日からの数えも作り、差で区切りごとの所定日数を出す）。予定が全く無い時は暦の日数の比（反証レビュー 2026-12-21） */
+            var ratioW = function () {
+              var r0 = tailAt(per.from)[p.staff_id], all = [r0 ? num(attFromKintai(r0).schedDays) : 0].concat(ts.map(function (t) { return num(t.schedDays); }));
+              var w = all.map(function (v, i) { return Math.max(0, v - (i + 1 < all.length ? all[i + 1] : 0)); });
+              if (!w.some(function (v) { return v > 0; })) w = bd.map(function (sg) { return Math.round((Date.parse(sg.to + 'T00:00:00Z') - Date.parse(sg.from + 'T00:00:00Z')) / 86400000) + 1; });
+              return w;
+            };
+            /* freee の取り込みの人は日ごとの記録が無いので比で分ける。日ごとの記録の人も、区切りの和が月と合わない時（変形労働の総枠など）は比で分ける */
+            atts = full.imported ? null : PS.split(full, ts, n);
+            if (!atts) atts = PS.splitByRatio(full, ratioW());
+          }
+          x.segs[p.staff_id] = bd.map(function (sg, i) { return { from: sg.from, to: sg.to, profile: sg.profile, att: atts[i] }; });
+        });
+      }
+      x.state = 'ok';
+      return x;
+    })['catch'](function (e) { note('途中の改定・日割りの材料', e); x.state = 'err'; return x; });
   }
   /* 締めた時の控え（snapshot）→ staff_id ごとの att。
      勤怠の手当（反証レビュー 2026-12-09）: 締めた日時（lockedAt・配信より前に締めた月分の見分け）と、控えの allowCfg.unsaved（手当の設定を保存しないまま締めた）を計算へ渡す */
@@ -608,9 +690,16 @@
   /* 1人分の計算の入力（computeAll と freee と比べる時の数え直し whatIf で同じ物を使う） */
   function inputOf(p, adjs) {
     var a = p.data.no_attendance === true ? null : (bs.kintai.summary_by_staff[p.staff_id] || null);
-    return { ym: ym, period: period(), payDate: payDate(), settings: cfg(), profile: p.data, allowanceDefs: bs.allowances,
+    var o = { ym: ym, period: period(), payDate: payDate(), settings: cfg(), profile: p.data, allowanceDefs: bs.allowances,
       att: a, adjustments: adjs, prevItem: prevOf(p.staff_id),
       profile_rev: p.rev, settings_rev: bs.settings.rev };
+    /* 期間の途中の改定の区切りと職員マスタの入職日・退職日（prepExtra が読んだ時だけ・2026-12-21） */
+    var xt = bs.xtra;
+    if (xt && xt.state === 'ok') {
+      if (xt.segs[p.staff_id]) o.segments = xt.segs[p.staff_id];
+      if (xt.master[p.staff_id]) o.master = xt.master[p.staff_id];
+    }
+    return o;
   }
   /* freee と比べる時だけ: 画面の明細に調整を足してメモリの中で数え直す（保存しない・確定した月と、今の設定で数えた額が画面の明細と違う時は null） */
   function whatIf(it, extra) {
@@ -635,6 +724,8 @@
       it = Object.assign({}, it, { staff_id: p.staff_id, name: p.name, adjustments: adjOf(p.staff_id), bank_last4: p.bank_last4, pay_date: isDate(pd) ? pd : null });
       if (!bs.kintai.locked) it.warnings = arr(it.warnings).concat([{ code: 'unlocked', msg: '勤怠が未締めです' }]);
       if (a && a.missing.length) it.warnings = arr(it.warnings).concat([{ code: 'att_old', msg: '締めた時の勤怠の控えに無い数字がありました（0として数えています・勤怠を締め直すと入ります）' }]);
+      var ns = bs.xtra && bs.xtra.noSeg[p.staff_id];
+      if (ns) it.warnings = arr(it.warnings).concat([{ code: 'mid_noseg', msg: ns === 'off' ? '期間の途中に始まる給与の設定（改定）がありますが、設定の「期間の途中の改定を使う」が切なので、期間の初日の版で数えました。設定を入にするか、改定の版を確かめてください' : ns === 'many' ? '期間の途中の改定が多すぎて分けられません（期間の初日の版で数えました）' : '勤怠が締まっていないので、期間の途中の改定で分けられません（期間の初日の版で数えました）' }]);
       out.push(it);
     });
     return out;
@@ -724,7 +815,8 @@
       if (!keepCalc) { calc = null; adjEdits = {}; dirty = false; autoCalcRef = null; }
       sync(''); paint();
       var b0 = bs;
-      return verifyKintai(ym, b0).then(function (k) { if (my === gen && bs === b0) { bs.kcheck = k; paint(); autoTry(); } return bs; });
+      b0.xtra = { state: 'checking', segs: {}, master: {}, noSeg: {} };
+      return verifyKintai(ym, b0).then(function (k) { return prepExtra(b0, k).then(function () { return k; }); }).then(function (k) { if (my === gen && bs === b0) { bs.kcheck = k; paint(); autoTry(); } return bs; });
     }, function (e) {
       if (my !== gen) return null;
       sync('');
@@ -778,7 +870,7 @@
   var BLOCK_WARN = { rate_missing: 1, emp_rate_missing: 1, tax_table_missing: 1, std_missing: 1 };
   /* 画面だけの止め（代表者の決定 2026-12-04）: 通勤手当（月の額）の手段か車の片道の距離が空の人は確定させない。
      DB の確定は止めない（下書きの明細に残るだけ）ので BLOCK_WARN（DB と同じ4つ）とは分けて持つ */
-  var UI_BLOCK_WARN = { commute_input_missing: 1, allow_unsaved: 1, allow_missing: 1, imported_hourly_paid: 1 };   /* imported_hourly_paid: freee から取り込んだ月分の時間単位の有休のある時給・日給の人（行の無い明細で確定させない・統合 0241・代表者の決定 2026-12-21・文は仮置き） */   /* 勤怠の手当: 設定を保存しないまま締めた月分・手当の無い控え（配信より後に締めた月分）も画面だけで止める（反証レビュー 2026-12-09・文は仮置き） */
+  var UI_BLOCK_WARN = { commute_input_missing: 1, allow_unsaved: 1, allow_missing: 1, imported_hourly_paid: 1, mid_noseg: 1, seg_bad: 1 };   /* mid_noseg・seg_bad: 期間の途中の改定で分けられなかった人・区切りの形が違う人（0円の明細）を確定させない（反証レビュー 2026-12-21） */   /* imported_hourly_paid: freee から取り込んだ月分の時間単位の有休のある時給・日給の人（行の無い明細で確定させない・統合 0241・代表者の決定 2026-12-21・文は仮置き） */   /* 勤怠の手当: 設定を保存しないまま締めた月分・手当の無い控え（配信より後に締めた月分）も画面だけで止める（反証レビュー 2026-12-09・文は仮置き） */
   function isBlockWarn(w) { return !!(w && (BLOCK_WARN[w.code] || UI_BLOCK_WARN[w.code])); }
   function blockWarns(list) { var out = []; list.forEach(function (it) { arr(it.warnings).forEach(function (w) { if (isBlockWarn(w)) out.push(it.name + '：' + (w.msg || w.code)); }); }); return out; }
   /* 止めの文の出し分け: 率表などの止めがある時だけ今の文・通勤の止めがある時だけ通勤の文（文は仮置き 2026-12-04） */
@@ -825,7 +917,7 @@
       if (my !== gen) { done(); return null; }
       if (r && r.ok === false) okOr(r);
       var fresh = normBoot(r), keep = bs;
-      return verifyKintai(ym, fresh).then(function (k) {
+      return verifyKintai(ym, fresh).then(function (k) { return prepExtra(fresh, k).then(function () { return k; }); }).then(function (k) {
       if (my !== gen) { done(); return null; }
       fresh.kcheck = k;
       bs = fresh;
@@ -2303,7 +2395,7 @@
   function profileHtml() {
     var h = '';
     if (isAcctAdmin()) h += importHtml();   /* freee の取り込みはアカウントの管理者だけ（p: の人を作れるため・統合 0226 でも変えない） */
-    h += '<div class="cd"><h2>職員の給与設定</h2><p class="help">設定の変更は、月分の期間の初日から効きます（期間の途中の昇給などは、その月だけの調整で払います）。口座は下4桁だけを出します。</p>';
+    h += '<div class="cd"><h2>職員の給与設定</h2><p class="help">' + (cfg().mid_change === true ? '設定の変更は、月分の期間の初日か、期間の途中の改定日から効きます（改定日の前日までを前の版、改定日からを新しい版で数えて1つの給与にします）。' : '設定の変更は、月分の期間の初日から効きます（期間の途中の昇給などは、その月だけの調整で払います）。') + '口座は下4桁だけを出します。</p>';
     /* 項目を選んで書き出す（2026-11-28・選んだ項目はこの画面の中だけ・端末に残さない） */
     if (bs.profiles.some(function (p) { return !p.none; })) h += '<div class="row"><button type="button" class="btn" data-act="empcsv">項目を選んで書き出す（CSV）</button></div>';
     if (!bs.profiles.length) return h + '<p class="empty">職員がいません。給与の名簿・シフトの職員を確かめてください。</p></div>';
@@ -2374,13 +2466,49 @@
   function chk(id, label, on) { return '<label><input type="checkbox" id="' + esc(id) + '"' + (on ? ' checked' : '') + '> ' + esc(label) + '</label>'; }
   function sel(id, label, val, opts) { return '<label for="' + esc(id) + '">' + esc(label) + '</label><select id="' + esc(id) + '">' + opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(val == null ? '' : val) === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>'; }
   var NUMA = ' inputmode="numeric"';
+  /* 改定の履歴（2026-12-21 事務職員の要望・推奨案で仮置き）: 窓を開く前に、その人の版を中身つきで読む（統合 0243 の payroll_profile_hist）。
+     読めない時（古い DB・通信）は今までの窓（期間の初日の版から・履歴は日付だけ）で開く。読んだ版はメモリだけ（窓の間） */
   function openProfile(sid) {
     var p = profOf(sid); if (!p) return;
-    var d = p.data, ins = obj(d.ins), tx = obj(d.tax), cm = obj(d.commute), rt = obj(d.resident_tax), rc = obj(d.resident_city), p0 = period();
+    var my = gen;
+    rpc('payroll_profile_hist', { p_staff_id: sid }).then(function (r) {
+      return r && r.ok === true ? arr(r.versions).filter(function (x) { return x && isDate(x.effective_from) && x.data && typeof x.data === 'object'; }) : null;
+    }, function (e) { if (!(e && e.code === '42501')) note('改定の履歴', e); return null; }).then(function (hv) {
+      if (my !== gen || masked || view !== 'app' || !profOf(sid)) return;
+      openProfileNow(sid, hv);
+    });
+  }
+  /* 版の要点（「時給1,100円」など）。金額は画面の中だけ */
+  function payBrief(dt) {
+    dt = obj(dt);
+    var t = { monthly: '月給', hourly: '時給', daily: '日給', board: '役員報酬' }[dt.pay_type] || '給与形態なし';
+    var v = dt.pay_type === 'board' ? dt.board_pay : dt.base;
+    var al = arr(dt.allowances).filter(function (a) { return a && a.code && a.amount != null && num(a.amount) > 0; }).map(function (a) {
+      var def = arr(bs && bs.allowances).filter(function (x) { return x.code === a.code; })[0];
+      return ((def && def.name) || a.code) + ' ' + yen(num(a.amount)) + '円';
+    });
+    return t + (v != null && v !== '' ? ' ' + yen(num(v)) + '円' : '') + (al.length ? '（' + al.join('・') + '）' : '');
+  }
+  function openProfileNow(sid, hv) {
+    var p = profOf(sid); if (!p) return;
+    var p0x = period(), midOn = cfg().mid_change === true, base = null;
+    /* 期間の途中の改定を使う時は、この月分の末日までに始まるいちばん新しい版から始める（途中の版を直す時にその版の中身が出る） */
+    if (hv && midOn && p0x) base = hv.filter(function (x) { return x.effective_from <= p0x.to; })[0] || null;
+    if (base && base.effective_from === p.effective_from) base = null;
+    var d = base ? obj(base.data) : p.data, ins = obj(d.ins), tx = obj(d.tax), cm = obj(d.commute), rt = obj(d.resident_tax), rc = obj(d.resident_city), p0 = period();
     var froms = p0 ? [p0.from, addDay(p0.to, 1)] : [];
     var gLate = cfg().late_deduct !== false;   /* 全体の設定（設定のタブの「遅刻・早退の控除をする」・計算の fillSettings と同じ既定） */
-    var h = '<p>' + esc(p.name) + ' さん（今の版: ' + esc(p.effective_from ? md(p.effective_from) + 'から' : 'まだありません') + '）</p>';
-    h += '<fieldset><legend>いつから</legend><div class="kv">' + sel('f-from', '設定を変える日（期間の初日）', froms[0], froms.map(function (f, i) { return [f, jdate(f) + (i === 0 ? '（この月分から）' : '（次の月分から）')]; })) + '</div></fieldset>';
+    var h = '<p>' + esc(p.name) + ' さん（今の版: ' + esc(p.effective_from ? md(p.effective_from) + 'から' : 'まだありません') + (base ? '・下の欄は ' + md(base.effective_from) + ' からの版' : '') + '）</p>';
+    h += '<fieldset><legend>いつから</legend><div class="kv">' + sel('f-from', '設定を変える日（期間の初日）', froms[0], froms.map(function (f, i) { return [f, jdate(f) + (i === 0 ? '（この月分から）' : '（次の月分から）')]; })) +
+      (midOn ? inp('f-fromd', '期間の途中の日から（改定日・使う時だけ）', '', ' type="date"') : '') + '</div>' +
+      (midOn ? '<p class="help">期間の途中の日を入れると、その日からの版になります（上の「設定を変える日」より先に使います）。その月分は、改定日の前日までを前の版、改定日からを新しい版で数えて1つの給与にします。先の日付も入れておけます。確定した月分の途中の日は選べません。</p>' : '') + '</fieldset>';
+    /* 改定の履歴（新しい順・「◯月◯日〜 時給◯円」） */
+    if (hv && hv.length) {
+      var today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+      h += '<fieldset><legend>改定の履歴（新しい順）</legend><ul class="help" style="margin:0;padding-left:1.2em">' + hv.map(function (x) {
+        return '<li>' + esc(jdate(x.effective_from).replace(/^\d{4}年/, x.effective_from.slice(0, 4) === today.slice(0, 4) ? '' : '$&')) + '〜 ' + esc(payBrief(x.data)) + (x.effective_from > today ? '（これから）' : '') + '</li>';
+      }).join('') + '</ul></fieldset>';
+    }
     h += '<fieldset><legend>給与</legend><div class="kv">' + sel('f-type', '給与形態', d.pay_type, [['', '（選ぶ）'], ['monthly', '月給'], ['hourly', '時給'], ['daily', '日給'], ['board', '役員報酬']]) +
       inp('f-base', '基本給・時給・日給（円）', d.base, NUMA) + inp('f-board', '役員報酬（円）', d.board_pay, NUMA) +
       inp('f-amh', '月平均所定労働時間', d.avg_month_hours, ' inputmode="decimal"') + inp('f-amd', '月平均所定労働日数', d.avg_month_days, ' inputmode="decimal"') + inp('f-dh', '1日の所定時間（日給）', d.day_hours, ' inputmode="decimal"') +
@@ -2421,7 +2549,7 @@
     h += '<div class="kv"><label for="f-reason">直す理由（必ず書く）</label><input id="f-reason" maxlength="200" autocomplete="off"></div>';
     var hist = p.versions;
     h += '<h3 style="font-size:16px">履歴（設定の版）</h3>' + (hist.length ? '<div class="tw"><table><thead><tr><th>いつから</th><th class="num">直した回数</th><th>最後に直した日時</th><th>直した人</th><th>理由</th></tr></thead><tbody>' + hist.map(function (x) { return '<tr><td>' + esc(jdate(x.effective_from)) + '</td><td class="num">' + esc(x.rev) + '</td><td>' + esc(at(x.updated_at)) + '</td><td>' + esc(x.updated_by || '') + '</td><td>' + esc(x.reason || '') + '</td></tr>'; }).join('') + '</tbody></table></div><p class="help">だれがいつ・なぜ直したかは、管理者が「設定」のタブの「操作の記録」で見られます。</p>' : '<p class="help">履歴はまだありません。</p>');
-    openDlg('職員の給与設定を直す', h, '<button type="button" class="btn" data-act="dlg-close">やめる</button><button type="button" class="btn pri" data-act="prof-go">保存する</button>', { mode: 'prof', sid: sid, pays: pays, deds: deds, months: fiscalMonths(), dirtyCheck: true });
+    openDlg('職員の給与設定を直す', h, '<button type="button" class="btn" data-act="dlg-close">やめる</button><button type="button" class="btn pri" data-act="prof-go">保存する</button>', { mode: 'prof', sid: sid, pays: pays, deds: deds, months: fiscalMonths(), dirtyCheck: true, base: base ? obj(base.data) : null, baseFrom: base ? base.effective_from : null, hist: hv || [] });
   }
   function v(id) { var e = $(id); return e ? String(e.value || '').trim() : ''; }
   /* freee に登録の無い人の従業員番号の頭（payroll-freee-slips.js の EXCLUDE_PREFIX・部品が無ければ 'A9'） */
@@ -2436,7 +2564,7 @@
     var bad = [];
     function n(id, label) { var x = nOr(id); if (x !== x) bad.push(label); return x; }
     /* 今の data を写してから上書きする（画面に無い項目・知らない項目を消さない） */
-    var d = JSON.parse(JSON.stringify(p.data));
+    var d = JSON.parse(JSON.stringify(c.base || p.data));   /* 途中の版から開いた時はその版の中身（2026-12-21） */
     d.pay_type = v('f-type');
     if (!d.pay_type) { say('給与形態を選んでください。'); return; }
     d.base = n('f-base', '基本給'); d.board_pay = n('f-board', '役員報酬');
@@ -2510,7 +2638,17 @@
     if (!go || dlgCtx !== c0) return;
     var done = hold(btn, '保存しています…');
     /* 同じ日付の版があれば今の版で上書き、無ければ新しい版（rev 0）で足す（統合 0102 の payroll_profile_put） */
-    var from = v('f-from'), same = p.versions.filter(function (x) { return x.effective_from === from; })[0];
+    var from = v('f-fromd') || v('f-from'), same = p.versions.filter(function (x) { return x.effective_from === from; })[0];
+    if (!isDate(from)) { done(); say('設定を変える日の形が違います。'); return; }
+    /* 窓に出ている版（途中の版から開いた時はその版）と違う版を、その中身で上書きしない・前の日へ写さない（反証レビュー 2026-12-21・文は仮置き） */
+    var shown = c0.baseFrom || p.effective_from;
+    var other = (same && from !== shown) || arr(c0.hist).some(function (x) { return x.effective_from === from && from !== shown; });
+    if (isDate(shown) && (from < shown || other)) {
+      done();
+      say(from < shown ? 'この窓の中身は ' + jdate(shown) + ' からの版です。それより前の日（' + jdate(from) + '）には保存できません。改定日に ' + jdate(shown) + ' 以降の日を入れてください。'
+        : jdate(from) + ' からの版はすでにあり、この窓には出ていません（窓の中身は ' + jdate(shown) + ' からの版です）。上書きしないよう保存しませんでした。');
+      return;
+    }
     rpc('payroll_profile_put', { p_staff_id: p.staff_id, p_effective_from: from, p_data: d, p_rev: same ? same.rev : 0, p_reason: reason }).then(okOr).then(function () {
       done(); closeDlg(); toast('給与の設定を保存しました。計算し直してください。' + (empEx ? '従業員番号が ' + EXC() + ' で始まるので、freee に登録の無い人として比べる対象から外します。' : '')); return load(false);
     })['catch'](function (e) { done(); fail(e, '給与の設定の保存'); });
@@ -2809,6 +2947,13 @@
       inp('s-ot-night', '深夜の上乗せ', ot.night, ' inputmode="decimal"') + inp('s-ot-hol', '法定休日（倍）', ot.holiday, ' inputmode="decimal"') +
       inp('s-amh', '月平均所定労働時間（既定）', c.avg_month_hours_default, ' inputmode="decimal"') + inp('s-amd', '月平均所定労働日数（既定）', c.avg_month_days_default, ' inputmode="decimal"') + '</div>' +
       '<div class="row">' + chk('s-abs', '欠勤控除をする', c.absence_deduct !== false) + chk('s-late', '遅刻・早退の控除をする', c.late_deduct !== false) + '</div></fieldset>';
+    /* 日割りと期間の途中の改定（2026-12-21 事務職員の要望・統合 0242・既定は切＝今までと同じ額・文と位置は仮置き） */
+    h += '<fieldset><legend>日割りと期間の途中の改定</legend><div class="kv">' +
+      sel('s-pro', '入社・退社の月の月給の日割り', c.prorate_mode === 'hourly8' ? 'hourly8' : 'days', [['days', '月給÷月平均所定労働日数×所定日数（今まで）'], ['hourly8', '時給（(月給＋毎月の手当)÷月平均所定労働時間・切り上げ）×働いた時間（入職日・退職日は職員マスタ）']]) + '</div>' +
+      '<div class="row">' + chk('s-mid', '期間の途中の改定を使う（時給・手当・月給を改定日から変える）', c.mid_change === true) + '</div>' +
+      '<p class="help">入社・退社の月だけ、(月給＋裁量手当を含む毎月の手当)÷月平均所定労働時間を円に切り上げた時給で、働いた時間（有休を含む）と残業を払います。裁量手当に含む残業の時間は日割りにし、超えた分だけを払います。' +
+      '「期間の途中の改定を使う」を入れると、職員の給与設定で期間の途中の日（改定日）から新しい版を作れます。その月分は、改定日の前日までを前の時給・手当、改定日からを新しい時給・手当で数えて1つの給与にし、明細の根拠に期間ごとの内訳を出します。月額の手当・月給は所定労働日数の比で分けます。社会保険・税・控除はその月分の初日の版で数えます。' +
+      '入れる前に、試算（計算だけして保存しない）で額を確かめてください。</p></fieldset>';
     h += '<fieldset><legend>端数</legend><div class="kv">' + sel('s-r-hu', '1時間あたりの賃金', rd.hour_unit || 'ceil', RND) + sel('s-r-pr', '割増賃金', rd.premium || 'ceil', RND) + sel('s-r-ra', '日割り', rd.prorate || 'floor', RND) +
       sel('s-r-du', '控除の1時間あたり', rd.deduct_unit || 'floor', RND) + sel('s-r-de', '控除の額', rd.deduct || 'floor', RND) + '</div></fieldset>';
     h += '<fieldset><legend>振込元・全銀</legend><div class="kv">' + inp('s-bf-cc', '委託者コード（10桁）', bf.consignor_code, NUMA) + inp('s-bf-ck', '委託者名（カナ）', bf.consignor_kana) +
@@ -2858,6 +3003,9 @@
     c.ot_rates = ot;
     setNum(c, 'avg_month_hours_default', n('s-amh', '月平均所定労働時間')); setNum(c, 'avg_month_days_default', n('s-amd', '月平均所定労働日数'));
     c.absence_deduct = on('s-abs'); c.late_deduct = on('s-late');
+    /* 切の時は鍵を外す（鍵の無い設定は今までと同じ・2026-12-21） */
+    if (on('s-mid')) c.mid_change = true; else delete c.mid_change;
+    if (v('s-pro') === 'hourly8') c.prorate_mode = 'hourly8'; else delete c.prorate_mode;
     c.round = Object.assign({}, obj(c.round), { hour_unit: v('s-r-hu'), premium: v('s-r-pr'), prorate: v('s-r-ra'), deduct_unit: v('s-r-du'), deduct: v('s-r-de') });
     var bf = Object.assign({}, obj(c.bank_from));
     [['consignor_code', 's-bf-cc', /^\d{10}$/, '委託者コード（10桁）'], ['bank_code', 's-bf-bk', /^\d{4}$/, '振込元の銀行コード（4桁）'], ['branch_code', 's-bf-br', /^\d{3}$/, '支店コード（3桁）'],

@@ -387,6 +387,7 @@ const CENSUS = {
   /* 勤務表の解析の部品（シフト作成・シフト分析が読む・2026-12-05）。画面に HTML を入れる所は無い */
   "shift-parse.js": [],
   "payroll-calc.js": [],
+  "payroll-seg.js": [],
   "payroll-rates.js": [],
   "payroll-tax-table.js": [],
   "payroll-export.js": [],
