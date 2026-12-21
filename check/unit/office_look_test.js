@@ -19,16 +19,29 @@ const body = CSS.replace(/\/\*[\s\S]*?\*\//g, '');
 const blocks = body.match(/@media[^{]*\{/g) || [];
 t('全部の塊が @media screen か @media print', blocks.length > 0 && blocks.every((b) => /^@media (screen|print)\b/.test(b)), blocks);
 const pr = (body.match(/@media print\s*\{([\s\S]*?)\}\s*\}/) || [])[1] || '';
-t('紙の塊は足した部品を隠すだけ', /^\s*\.sul-crumb, \.sul-months \{ display: none !important; \s*$/.test(pr) && (body.match(/@media print/g) || []).length === 1);
+t('紙の塊は足した部品を隠すだけ', /^\s*\.sul-crumb, \.sul-months, \.sul-nav, \.sul-qk \{ display: none !important; \s*$/.test(pr) && (body.match(/@media print/g) || []).length === 1);
 t('塊の外に決まりを書かない', body.replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '').trim() === '');
 t('他社の製品名を書かない', !/freee|フリー/i.test(CSS + JS));
 t('外の住所の絵を読まない（絵は data: だけ）', !/url\((?!["']?data:|var\()/.test(body));
 t('隠したタブ（社保・給与の設定）は左のメニューでも出さない', /\.tabs > button\[hidden\][^{]*\{ display: none !important; \}/.test(body));
 t('次に押す塗りの青は印 su-sub の付いたボタンに当てない', /\.btn\.pri:not\(\.su-sub\)/.test(body) && !/\.btn\.pri \{/.test(body));
 
+/* 画面を切り替える小さいアイコンの列と、ホームのよく使う画面のボタン（2026-12-21 本人指示） */
+{
+  const KJ = read('kintai.js'), LC = read('office-list.css');
+  const has = (k) => new RegExp('\\[data-tab="' + k + '"\\][^{]*\\{ --sul-ic').test(CSS + LC);
+  const keys = [...(KH + PH).matchAll(/(data-sul-key="past" )?role="tab" data-tab="([a-z]+)"/g)].filter((m) => !m[1]).map((m) => m[2]).concat(['list', 'shift', 'allow', 'visit', 'year', 'site', 'holiday', 'cert']);
+  t('どのタブにも絵がある（点の印のままの物は無い）', keys.length > 20 && keys.every(has) && /data-sul-key="past"/.test(PH) && /\[data-sul-key="past"\] \{ --sul-ic/.test(CSS), keys.filter((k) => !has(k)));
+  t('絵の決まりはホームのボタンにも同じ1組で効く', (CSS + LC).split('\n').filter((l) => /--sul-ic: url/.test(l)).every((l) => /:is\(\.tabs, \.sul-qk\) > button\[/.test(l)));
+  t('899px 以下では出さない', /@media screen and \(max-width: 899px\) \{\s*\.sul-nav, \.sul-qk \{ display: none !important; \}/.test(CSS));
+  t('アイコンの列に data-tab を付けない（本物のタブと取り違えない）', !/setAttribute\('data-tab'/.test(JS) && /setAttribute\('data-sul-go'/.test(JS));
+  const q = JSON.parse((KJ.match(/var QUICK = (\[[^\]]*\]);/) || ['', '[]'])[1].replace(/'/g, '"'));
+  t('ホームのボタンは実在するタブだけ・ホームの箱と重なる要確認と申請は入れない', q.length === 8 && q.every((k) => keys.includes(k)) && !q.includes('review') && !q.includes('requests'), q);
+}
+
 console.log('\n— 2. 読む画面と公開 —');
 for (const [n, h] of [['勤怠管理', KH], ['給与', PH]]) {
-  t(n + ': </head> の直前で CSS と JS（defer）を読む（その後に office-dense.css）', /<link rel="stylesheet" href="su-office-look\.css\?v=2026-11-28\.1">\n<script src="su-office-look\.js\?v=2026-11-27" defer><\/script>\n<link rel="stylesheet" href="office-dense\.css\?v=2026-12-02\.1">\n<\/head>/.test(h));   /* 2026-11-30: その後に office-dense.css（個人の月のタイムカードの並びと PC の詰め・su-office-look.css より後に読む） */
+  t(n + ': </head> の直前で CSS と JS（defer）を読む（その後に office-dense.css）', /<link rel="stylesheet" href="su-office-look\.css\?v=2026-12-21">\n<script src="su-office-look\.js\?v=2026-12-21" defer><\/script>\n<link rel="stylesheet" href="office-dense\.css\?v=2026-12-02\.1">\n<\/head>/.test(h));   /* 2026-11-30: その後に office-dense.css（個人の月のタイムカードの並びと PC の詰め・su-office-look.css より後に読む） */
 }
 const others = fs.readdirSync(ROOT).filter((f) => /\.html$/.test(f) && f !== 'kintai.html' && f !== 'payroll.html').filter((f) => /su-office-look/.test(read(f)));
 t('ほかの画面は読まない', others.length === 0, others);
