@@ -36,12 +36,12 @@ const read = (page) => page.evaluate(() => {
   const nm = (b) => [...b.childNodes].filter((n) => n.nodeType === 3).map((n) => n.nodeValue).join('').trim();
   const mask = (b) => { const c = getComputedStyle(b, '::before'); return c.webkitMaskImage || c.maskImage; };
   const tabs = [...app.querySelectorAll(':scope > .tabs > button')].filter((b) => !b.hidden), nav = [...app.querySelectorAll(':scope > .sul-nav > button')];
-  return { tabs: tabs.map(nm), nav: nav.map((b) => b.getAttribute('aria-label').replace(/（\d+件）$/, '')), cnt: [tabs, nav].map((l) => l.map((b) => { const s = b.querySelector('.tab-n, .sul-nn'); return s && !s.hidden && s.textContent.trim() !== '0' ? s.textContent.trim() : ''; }).join()), same: tabs.every((b, i) => nav[i] && mask(b) === mask(nav[i])), masks: new Set(nav.map(mask)).size,
+  return { tabs: tabs.map(nm), nav: nav.map((b) => b.getAttribute('aria-label').replace(/（[^（）]*\d+ ?[件人]）$/, '')), cnt: [tabs, nav].map((l) => l.map((b) => { const s = b.querySelector('.tab-n, .sul-nn'); return s && !s.hidden && s.textContent.trim() !== '0' ? s.textContent.trim() : ''; }).join()), same: tabs.every((b, i) => nav[i] && mask(b) === mask(nav[i])), masks: new Set(nav.map(mask)).size,
     dot: nav.filter((b) => /circle cx='12' cy='12' r='3'\/%3E%3C\/svg/.test(mask(b))).map((b) => b.getAttribute('aria-label')), cur: nav.filter((b) => b.getAttribute('aria-current') === 'page').map((b) => b.getAttribute('aria-label')),
     small: nav.filter((b) => b.getBoundingClientRect().width < 32).length, over: document.documentElement.scrollWidth - innerWidth };
 });
 const shown = (page, sel) => page.evaluate((s) => [...document.querySelectorAll(s)].filter((x) => x.getClientRects().length).length, sel);
-const waitCur = (page, name) => page.waitForFunction((n) => { const c = document.querySelector('.sul-nav > button[aria-current="page"]'); return c && c.getAttribute('aria-label').replace(/（\d+件）$/, '') === n; }, name, { timeout: 5000 });
+const waitCur = (page, name) => page.waitForFunction((n) => { const c = document.querySelector('.sul-nav > button[aria-current="page"]'); return c && c.getAttribute('aria-label').replace(/（[^（）]*\d+ ?[件人]）$/, '') === n; }, name, { timeout: 5000 });
 
 async function navCase(html, label) {
   const { ctx, page, errs } = await open(html);
@@ -60,6 +60,11 @@ async function navCase(html, label) {
     if (sel !== n) miss.push(n + '→' + sel);
   }
   t(label + ': どのアイコンも押すとその画面へ移り、印も移る', !miss.length, miss);
+  /* タブの名前が後から変わっても、焦点を置いたアイコンは残る（反証 2026-12-21） */
+  await page.focus('.sul-nav > button:last-child');
+  await page.evaluate(() => { const b = document.querySelector('.tabs > button[role="tab"]'); b.firstChild.nodeValue = b.firstChild.nodeValue.trim() + ' 1'; });
+  await page.waitForFunction(() => / 1$/.test(document.querySelector('.sul-nav > button').getAttribute('aria-label')), null, { timeout: 3000 });
+  t(label + ': タブの名前が変わると列の名前も追いつき、キーボードの焦点は残る', await page.evaluate(() => document.activeElement === document.querySelector('.sul-nav > button:last-child')));
   await page.hover('.sul-nav > button:last-child');
   t(label + ': マウスを乗せると名前が出る', await page.evaluate(() => getComputedStyle(document.querySelector('.sul-nav > button:last-child'), '::after').visibility) === 'visible');
   await page.screenshot({ path: path.join(OUT, html.replace('.html', '') + '_nav_pc.png') });

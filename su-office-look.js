@@ -57,7 +57,7 @@
         try {
           var b = e.target && e.target.closest ? e.target.closest('button') : null, k = b && nav.contains(b) ? b.getAttribute('data-sul-go') : '';
           var to = k && visTabs().filter(function (x) { return x.getAttribute('data-tab') === k; })[0];
-          if (to && to.getAttribute('aria-selected') !== 'true') to.click();
+          if (to) to.click();   /* 今の画面のアイコンも、本物のタブと同じく押すと読み直す */
         } catch (x) { note(x, 'nav'); }
       });
     }
@@ -68,17 +68,18 @@
     }
     function paintNav() {
       if (!nav) return;
-      var all = visTabs(), key = (wide.matches ? 'w' : 'n') + all.map(function (b) { return b.getAttribute('data-tab') + ':' + tabName(b); }).join('|'), i, b, ic;
+      var all = visTabs(), key = (wide.matches ? 'w' : 'n') + all.map(function (b) { return b.getAttribute('data-tab'); }).join('|'), i, b, ic;
       if (key !== navKey) {   /* 並びが変わった時だけ作り直す（押している途中・名前を出している途中のボタンを消さない） */
         navKey = key;
+        var on = document.activeElement, back = on && nav.contains(on) ? on.getAttribute('data-sul-go') : '';   /* 焦点のあったアイコン（作り直した後に戻す） */
         while (nav.firstChild) nav.removeChild(nav.firstChild);
         for (i = 0; i < all.length; i++) {
           b = el('button', ''); b.type = 'button';
           b.setAttribute('data-sul-go', all[i].getAttribute('data-tab'));
-          b.setAttribute('aria-label', tabName(all[i]));
           ic = window.getComputedStyle ? window.getComputedStyle(all[i]).getPropertyValue('--sul-ic') : '';
           if (ic) b.style.setProperty('--sul-ic', ic);
           nav.appendChild(b);
+          if (back && b.getAttribute('data-sul-go') === back) b.focus();
         }
       }
       for (i = 0; i < all.length; i++) {
@@ -89,8 +90,10 @@
         if ((sp ? sp.textContent : '') !== cnt) {
           if (sp) b.removeChild(sp);
           if (cnt) b.appendChild(el('span', 'sul-nn', cnt));
-          b.setAttribute('aria-label', tabName(all[i]) + (cnt ? '（' + cnt + '件）' : ''));
         }
+        /* 名前は件数が変わっても作り直さずに書き換える（キーボードの焦点を飛ばさない）。タブが読み上げの名前を持つ時（社保の「n 人」など）はそれを使う */
+        var nm = all[i].getAttribute('aria-label') || tabName(all[i]) + (cnt ? '（' + cnt + '件）' : '');
+        if (b.getAttribute('aria-label') !== nm) b.setAttribute('aria-label', nm);
         if (all[i].getAttribute('aria-selected') === 'true') b.setAttribute('aria-current', 'page'); else if (b.hasAttribute('aria-current')) b.removeAttribute('aria-current');
       }
     }

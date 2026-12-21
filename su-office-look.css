@@ -417,11 +417,12 @@
 
 /* ── 画面を切り替える小さいアイコンの列（パンくずの右・su-office-look.js が足す）と、ホームの「よく使う画面」のボタン（kintai.js の homeQuickHtml）。2026-12-21 本人指示
  *    絵は左のメニューと同じ1組（--sul-ic）。PC（900px 以上）だけ・899px 以下は出さない・紙に出さない（大きさと位置と並びは仮置き） ── */
-@media screen and (max-width: 899px) {
-  .sul-nav, .sul-qk { display: none !important; }
+/* 幅の条件なしで先に隠す（899px と 900px の間の端数の幅で、飾りの無いボタンが出ないように・反証 2026-12-21） */
+@media screen {
+  .sul-nav, .sul-qk { display: none; }
 }
 @media screen and (min-width: 900px) {
-  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) :is(#g-app, #p-app) > .sul-nav { grid-column: 2; grid-row: 1; justify-self: end; align-self: start; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px; max-width: calc(100% - 320px); margin: 2px 24px 0 0; }
+  html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) :is(#g-app, #p-app) > .sul-nav { grid-column: 2; grid-row: 1; justify-self: end; align-self: start; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px; max-width: calc(100% - 350px); margin: 2px 24px 0 0; }
   html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) .sul-nav > button { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--ink); cursor: pointer; }
   html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) .sul-nav > button::before { content: ""; width: 20px; height: 20px; background-color: var(--sul-icon); -webkit-mask: var(--sul-ic, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E")) center / contain no-repeat; mask: var(--sul-ic, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E")) center / contain no-repeat; }
   html:root[data-su-theme]:not([data-su-theme~="keep-hdr"]) .sul-nav > button:hover { background: var(--sul-hover); }

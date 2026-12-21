@@ -33,7 +33,7 @@ t('次に押す塗りの青は印 su-sub の付いたボタンに当てない', 
   const keys = [...(KH + PH).matchAll(/(data-sul-key="past" )?role="tab" data-tab="([a-z]+)"/g)].filter((m) => !m[1]).map((m) => m[2]).concat(['list', 'shift', 'allow', 'visit', 'year', 'site', 'holiday', 'cert']);
   t('どのタブにも絵がある（点の印のままの物は無い）', keys.length > 20 && keys.every(has) && /data-sul-key="past"/.test(PH) && /\[data-sul-key="past"\] \{ --sul-ic/.test(CSS), keys.filter((k) => !has(k)));
   t('絵の決まりはホームのボタンにも同じ1組で効く', (CSS + LC).split('\n').filter((l) => /--sul-ic: url/.test(l)).every((l) => /:is\(\.tabs, \.sul-qk\) > button\[/.test(l)));
-  t('899px 以下では出さない', /@media screen and \(max-width: 899px\) \{\s*\.sul-nav, \.sul-qk \{ display: none !important; \}/.test(CSS));
+  t('900px 以上で出す決まりの外（899px と 900px の間の端数の幅も）では出さない', /@media screen \{\s*\.sul-nav, \.sul-qk \{ display: none; \}/.test(CSS));
   t('アイコンの列に data-tab を付けない（本物のタブと取り違えない）', !/setAttribute\('data-tab'/.test(JS) && /setAttribute\('data-sul-go'/.test(JS));
   const q = JSON.parse((KJ.match(/var QUICK = (\[[^\]]*\]);/) || ['', '[]'])[1].replace(/'/g, '"'));
   t('ホームのボタンは実在するタブだけ・ホームの箱と重なる要確認と申請は入れない', q.length === 8 && q.every((k) => keys.includes(k)) && !q.includes('review') && !q.includes('requests'), q);
