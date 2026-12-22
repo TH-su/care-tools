@@ -62,6 +62,20 @@ console.log('2. 期間の途中の手当の改定（資格手当 10000円→1600
   eq('平日の比 11:11 で 5000＋8000', L(it2, 'fq'), 13000);
 }
 
+console.log('2b. 途中の改定の月に「その月だけの調整」の支給もある時は二重払いを知らせる（額は変えない）');
+{
+  const a = { schedInMin: 4800 }, b = { schedInMin: 4200 };
+  const segs = [seg('2026-11-16', '2026-11-30', HR(1000), a), seg('2026-12-01', '2026-12-15', HR(1100), b)];
+  const adjP = [{ kind: 'pay', name: '昇給の差額', amount: 7000, reason: '見本' }];
+  const w = run(HR(1000), { schedInMin: 9000 }, { segments: segs, adjustments: adjP }, ON);
+  t('調整の支給があると mid_adjust の知らせ', W(w, 'mid_adjust'), w.warnings);
+  eq('額は変えない（基本給 1000×80＋1100×70）', L(w, 'basic'), 157000);
+  const nw = run(HR(1000), { schedInMin: 9000 }, { segments: segs, adjustments: [{ kind: 'deduct', name: '立替', amount: 500 }] }, ON);
+  t('控除の調整だけなら知らせない', !W(nw, 'mid_adjust'));
+  const off = run(HR(1000), { schedInMin: 9000 }, { adjustments: adjP }, ON);
+  t('区切りの無い月は調整があっても知らせない', !W(off, 'mid_adjust'));
+}
+
 console.log('3. 入職の月（代表者の決定 2026-12-21「入職月の時給」: 時給＝(月給＋毎月の手当)÷月平均所定労働時間を切り上げ×働いた時間・職員マスタの入職日を先に）');
 {
   const p = MO(200000, { entry_date: '2026-11-20' });
