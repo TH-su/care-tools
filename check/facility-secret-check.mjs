@@ -261,7 +261,7 @@ export function checkFacilityProfile(text, sampleText) {
     let ww = null;
     try { ww = p.weightWatch === null ? ['weightWatch'] : createRequire(import.meta.url)(path.join(ROOT, 'weight-watch-calc.js')).checkSection(p.weightWatch); } catch (e) { ww = null; }
     if (!ww) ng('weightWatch', '確かめる決まり（体重の見張りの目安の読み方）を読めませんでした。道具の不具合なので管理者に知らせてください');
-    else ww.forEach((k) => ng(k === 'weightWatch' ? 'weightWatch' : 'weightWatch.' + k, k === 'weightWatch' ? '塊（{ }）ではありません' : '使えない値か、知らない項目です（減りは 0 より大きく 50 まで・BMI は 10〜30・mealDays は 7〜60 の整数。崩れた欄は既定の目安になります）'));
+    else ww.forEach((k) => ng(k === 'weightWatch' ? 'weightWatch' : 'weightWatch.' + k, k === 'weightWatch' ? '塊（{ }）ではありません' : '使えない値か、知らない項目です（減りは 0 より大きく 50 まで・BMI は 10〜30・mealDays は 7〜60 の整数・outcome は 0.5〜5。崩れた欄は既定の目安になります）'));
   }
   if ('visitingClinics' in p) {
     if (!Array.isArray(p.visitingClinics)) ng('visitingClinics', '一覧（[ ]）ではありません');

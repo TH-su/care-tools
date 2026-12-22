@@ -137,5 +137,74 @@ console.log('— 7. メニューの札 —');
   t('年をまたぐと年を付ける', W.badgeText(JSON.stringify(d), '2027-01-05') === '体重の見張り3人（2026/12/18時点）');
 }
 
+console.log('— 8. 手当てと経過（2026-12-22 本人指示） —');
+{
+  t('手当ての語は本人指示の6つ・この順', W.ACTS.map((a) => a.label).join('・') === '食形態の変更・栄養補助食品・間食・受診・主治医へ相談・様子を見る' &&
+    W.ACTS.map((a) => a.key).join(',') === 'mealform,supplement,snack,visit,doctor,watch');
+  t('経過の語', W.outcomeLabel('up') === '戻った' && W.outcomeLabel('same') === '変わらない' && W.outcomeLabel('down') === '減り続けている' && W.outcomeLabel('x') === '');
+  t('知らない語は空', W.actLabel('other') === '' && W.actLabel('snack') === '間食');
+  t('区切りの既定は2%・施設情報で直せ、崩れた値は既定に戻す', W.thresholdsOf(null).outcome === 2 && W.thresholdsOf({ outcome: 1 }).outcome === 1 &&
+    W.thresholdsOf({ outcome: 9 }).outcome === 2 && W.thresholdsOf({ outcome: 9 }).bad.join() === 'outcome' && W.checkSection({ outcome: 3 }).length === 0 && W.checkSection({ outcome: '3' }).join() === 'outcome');
+  const w = { '2026-06': 41, '2026-07': 40, '2026-08': 41, '2026-10': 38 };
+  const o = W.outcomeOf('2026-07-10', w, 2);
+  t('もとの体重は手当ての月・1か月後と3か月後の月の体重と比べる', o.base === 40 && o.baseYm === '2026-07' && o.a1.ym === '2026-08' && o.a1.kg === 41 && o.a1.pct === 2.5 && o.a3.ym === '2026-10' && o.a3.pct === -5, o);
+  t('3か月後の記録があればそれで決める（1か月後は戻った・3か月後は減り続けている）', o.a1.st === 'up' && o.a3.st === 'down' && o.st === 'down' && o.at === 3);
+  const o1 = W.outcomeOf('2026-07-10', { '2026-07': 40, '2026-08': 40.5 }, 2);
+  t('3か月後がまだなら1か月後で決める（区切りの中は変わらない）', o1.st === 'same' && o1.at === 1 && o1.a3 === null);
+  t('区切りちょうどは戻った・減り続けている', W.outcomeOf('2026-07-10', { '2026-07': 50, '2026-08': 51 }, 2).st === 'up' && W.outcomeOf('2026-07-10', { '2026-07': 50, '2026-08': 49 }, 2).st === 'down' &&
+    W.outcomeOf('2026-07-10', { '2026-07': 50, '2026-08': 49.1 }, 2).st === 'same');
+  t('1か月後も3か月後も無ければ「まだ」', W.outcomeOf('2026-07-10', { '2026-07': 40 }, 2).st === 'wait' && W.outcomeOf('2026-07-10', { '2026-07': 40 }, 2).at === 0);
+  t('手当ての月の記録が無ければ前月をもとにする・どちらも無ければ比べない', W.outcomeOf('2026-07-10', { '2026-06': 41, '2026-08': 40 }, 2).base === 41 &&
+    W.outcomeOf('2026-07-10', { '2026-06': 41, '2026-08': 40 }, 2).st === 'down' && W.outcomeOf('2026-07-10', { '2026-08': 40 }, 2).st === 'nobase');
+  t('年をまたぐ月・崩れた体重（0・文字）は記録なし', W.outcomeOf('2026-11-30', { '2026-11': 40, '2026-12': 0, '2027-02': 42 }, 2).a1 === null && W.outcomeOf('2026-11-30', { '2026-11': 40, '2027-02': 42 }, 2).a3.ym === '2027-02' &&
+    W.outcomeOf('2026-11-30', { '2026-11': '40' }, 2).st === 'nobase');
+  t('無い日付は null・区切りが崩れていれば既定', W.outcomeOf('2026-02-30', w, 2) === null && W.outcomeOf('2026-07-10', { '2026-07': 50, '2026-08': 49.1 }, 'x').st === 'same');
+  const rows = W.actRowsOf([{ id: '901', act: 'snack', date: '2026-07-10' }, { id: '901', act: 'snack', date: '2026-07-10' }, { id: '9 1', act: 'snack', date: '2026-07-10' },
+    { id: '901', act: 'x', date: '2026-07-10' }, { id: '901', act: 'visit', date: '2026-13-01' }, null, { id: 902, act: 'watch', date: '2026-07-01', name: '架空' }]);
+  t('読んだ行を確かめ直す（形の違う行は捨てる・同じ行は1つ・知らない項目は持たない）', JSON.stringify(rows) === '[{"id":"901","act":"snack","date":"2026-07-10"},{"id":"902","act":"watch","date":"2026-07-01"}]' && W.actRowsOf('x').length === 0, rows);
+  const acts = [{ act: 'snack', date: '2026-07-10' }, { act: 'supplement', date: '2026-07-10' }, { act: 'visit', date: '2026-09-01' }, { act: 'watch', date: '2026-12-31' }];
+  const g = W.actGroups(acts, '2026-10-20');
+  t('日ごとにまとめる（新しい日が先・語は決まった順・今日より後は入れない）', JSON.stringify(g) === '[{"date":"2026-09-01","acts":["visit"]},{"date":"2026-07-10","acts":["supplement","snack"]}]', g);
+  const stDown = W.personState([{ act: 'snack', date: '2026-07-10' }], w, 2, '2026-10-20');
+  t('その方の今の経過はいちばん新しい日の手当てで見る（減り続けている）', stDown.down === true && stDown.follow === true && stDown.date === '2026-07-10');
+  const stNew = W.personState(acts, w, 2, '2026-10-20');
+  t('新しい手当てを記録すると、その手当ての経過で見直す（1か月後の体重で決める）', stNew.date === '2026-09-01' && stNew.o.base === 41 && stNew.o.a1.kg === 38 && stNew.down === true);
+  const stKeep = W.personState([{ act: 'snack', date: '2026-07-10' }, { act: 'visit', date: '2026-10-15' }], w, 2, '2026-10-20');
+  t('新しい手当ての経過がまだ出ていない間は、前の手当ての「減り続けている」を残す（新しい手当ての日付を添える）', stKeep.down === true && stKeep.date === '2026-07-10' && stKeep.newer === '2026-10-15' && stDown.newer === null, stKeep);
+  const stOld = W.personState([{ act: 'watch', date: '2026-06-10' }, { act: 'snack', date: '2026-03-05' }], { '2026-03': 50, '2026-04': 48 }, 2, '2026-12-22');
+  t('新しい手当ての経過がもう出ない時（比べる記録が無い）は「待っています」の日付を付けない', stOld.down === true && stOld.date === '2026-03-05' && stOld.newer === null, stOld);
+  t('新しい手当ての後に戻れば、減り続けているから外れる', W.personState([{ act: 'snack', date: '2026-07-10' }, { act: 'visit', date: '2026-10-15' }], Object.assign({}, w, { '2026-11': 40 }), 2, '2026-11-20').down === false);
+  t('区切りちょうどの減りは画面に出す数（小数1桁）で決める（45→44.1 は 2.0% の減り＝減り続けている）', W.outcomeOf('2026-07-10', { '2026-07': 45, '2026-08': 44.1 }, 2).st === 'down' && W.outcomeOf('2026-07-10', { '2026-07': 45, '2026-08': 45.9 }, 2).st === 'up');
+  t('3か月後の月を過ぎても比べる記録が無ければ「記録がありません」（今日を渡した時だけ・その月の間は「まだ」）', W.outcomeOf('2026-07-10', { '2026-07': 45 }, 2, '2026-11-01').st === 'nodata' && W.outcomeOf('2026-07-10', { '2026-07': 45 }, 2, '2026-10-31').st === 'wait' && W.outcomeOf('2026-07-10', { '2026-07': 45 }, 2).st === 'wait' && W.outcomeLabel('nodata') !== '');
+  t('戻った方は3か月後の月まで経過を見て、その後は並べない', W.personState([{ act: 'snack', date: '2026-07-10' }], { '2026-07': 40, '2026-10': 42 }, 2, '2026-10-20').follow === true &&
+    W.personState([{ act: 'snack', date: '2026-07-10' }], { '2026-07': 40, '2026-10': 42 }, 2, '2026-11-01').follow === false);
+  t('減り続けているは12か月を過ぎたら上げない', W.personState([{ act: 'snack', date: '2026-07-10' }], w, 2, '2027-07-31').down === true && W.personState([{ act: 'snack', date: '2026-07-10' }], w, 2, '2027-08-01').down === false);
+  t('手当てが無ければ null', W.personState([], w, 2, '2026-10-20') === null && W.personState(null, w, 2, '2026-10-20') === null);
+  const ap = W.actPayload(stDown);
+  t('渡す物に付ける手当ては減り続けている時だけ（語・日付・何か月後・％）', JSON.stringify(ap) === '{"date":"2026-07-10","acts":["snack"],"at":3,"pct":-5}' && W.actPayload(W.personState([{ act: 'snack', date: '2026-07-10' }], { '2026-07': 40, '2026-10': 42 }, 2, '2026-10-20')) === null && W.actPayload(null) === null, ap);
+  const pl = W.payload({ id: '901', ym: '2026-10', loss1: 6, bmi: 17, kg: 38, act: ap });
+  t('渡す物は確かめ直しを通り、議題の1行に手当てと経過が入る', !!pl && pl.act.pct === -5 && W.agendaLine(pl) === '体重の見張り（2026年10月）：1か月で6.0%減・BMI 17.0・手当て（7/10 間食）から3か月後も5.0%減。手当ての見直しと受診の要否を話し合う', pl && W.agendaLine(pl));
+  t('手当ての無い候補の議題の1行は今までどおり', W.agendaLine(W.payload({ id: '901', ym: '2026-10', loss1: 6 })) === '体重の見張り（2026年10月）：1か月で6.0%減。食事の形・量と受診の要否を話し合う');
+  const bad = (x) => W.payloadOf(Object.assign({}, pl, { act: x }));
+  t('形の違う手当て（知らない語・重なり・無い日・増えた％・文）は受け取らない', bad({ date: '2026-07-10', acts: ['x'], at: 3, pct: -5 }) === null && bad({ date: '2026-07-10', acts: ['snack', 'snack'], at: 3, pct: -5 }) === null &&
+    bad({ date: '2026-02-30', acts: ['snack'], at: 3, pct: -5 }) === null && bad({ date: '2026-07-10', acts: ['snack'], at: 2, pct: -5 }) === null && bad({ date: '2026-07-10', acts: ['snack'], at: 3, pct: 5 }) === null &&
+    bad({ date: '2026-07-10', acts: [], at: 3, pct: -5 }) === null && bad('間食') === null);
+  t('受け取った手当てに知らない項目（氏名など）は残さない', Object.keys(W.payloadOf(Object.assign({}, pl, { act: Object.assign({ name: '架空' }, ap) })).act).sort().join() === 'acts,at,date,pct');
+  const mt = W.monthTable(['2026-07', '2026-06', 'x'], { '2026-07': 3, '2026-06': 'x' }, [
+    { acts: [{ act: 'snack', date: '2026-07-10' }, { act: 'watch', date: '2026-07-20' }], weights: w },
+    { acts: [{ act: 'visit', date: '2026-07-01' }], weights: { '2026-07': 40, '2026-10': 42 } },
+    { acts: [{ act: 'visit', date: '2026-07-01' }], weights: { '2026-07': 40, '2026-08': 40 } },
+    { acts: [{ act: 'visit', date: '2026-07-01' }], weights: {} }, { acts: [{ act: 'visit', date: '2026-06-01' }], weights: { '2026-06': 40 } }, null], 2, '2026-10-20');
+  t('月ごとの表: その月に手当てを記録した方を経過ごとに数える（1人は1つの月に1回・もとの体重が無い方は「まだ」）',
+    JSON.stringify(mt) === '[{"ym":"2026-07","hit":3,"acted":4,"up":1,"same":1,"down":1,"wait":1},{"ym":"2026-06","hit":0,"acted":1,"up":0,"same":0,"down":0,"wait":1}]', mt);
+  t('月ごとの表: 行の和は手当てを記録した人数と同じ', mt.every((r) => r.up + r.same + r.down + r.wait === r.acted));
+  const d2 = W.dueRecord(3, '2026-12-18', 1);
+  t('札の控えに減り続けている人数を足せる（人数だけ）', JSON.stringify(d2) === '{"v":1,"ww":true,"n":3,"at":"2026-12-18","d":1}' && W.dueRecord(3, '2026-12-18', -1) === null && W.dueRecord(3, '2026-12-18', 1.5) === null);
+  t('札の文に減り続けている人数が出る', W.badgeText(JSON.stringify(d2), '2026-12-20') === '体重の見張り3人・手当ての後も減り1人（12/18時点）' &&
+    W.badgeText(JSON.stringify(W.dueRecord(0, '2026-12-18', 2)), '2026-12-20') === '手当ての後も体重の減り2人（12/18時点）' &&
+    W.badgeText(JSON.stringify(W.dueRecord(3, '2026-12-18', 0)), '2026-12-20') === '体重の見張り3人（12/18時点）' && W.badgeText(JSON.stringify(W.dueRecord(0, '2026-12-18', 0)), '2026-12-20') === '');
+  t('控えの減り続けている人数が崩れていれば数えない', W.badgeText('{"v":1,"ww":true,"n":3,"at":"2026-12-18","d":"<b>"}', '2026-12-20') === '体重の見張り3人（12/18時点）' && W.badgeText('{"v":1,"ww":true,"n":0,"at":"2026-12-18","d":"9"}', '2026-12-20') === '');
+}
+
 console.log(`\n${pass} 件合格 / ${fail} 件不合格`);
 process.exit(fail ? 1 : 0);
