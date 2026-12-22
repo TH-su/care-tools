@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+a6M7AUchzQy68UCJfqAQyAw8RagRoLRqMJUjx7EXXo=' 'sha256-/xee9X631qv8LnKgWrL6XIRbivsrrpIDuVEQ1jILCCQ=' 'sha256-DLI3hkg35e8AlScEKpgkTTXMUp3pBdBqOPHgMkwZoeE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+a6M7AUchzQy68UCJfqAQyAw8RagRoLRqMJUjx7EXXo=' 'sha256-/xee9X631qv8LnKgWrL6XIRbivsrrpIDuVEQ1jILCCQ=' 'sha256-rfpiprUDpLWDnUonwxQBhT1Q39NkVoA3YPLv4xMXHcE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -14,7 +14,7 @@
 <link rel="preload" as="script" href="su-weight-shadow.js?v=2026-11-16">
 <link rel="preload" as="script" href="su-weight-live.js?v=2026-12-17">
 <link rel="preload" as="script" href="su-res-read.js?v=2026-12-17">
-<link rel="preload" as="script" href="weight-watch-calc.js?v=2026-12-18">
+<link rel="preload" as="script" href="weight-watch-calc.js?v=2026-12-22">
 <link rel="preload" as="script" href="su-ho-read.js?v=2026-11-16">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-resident-hop.js?v=2026-12-13">
@@ -89,7 +89,7 @@ try{ const t = (JSON.parse(localStorage.getItem('wtmgr_ui_v1') || '{}') || {}).t
 <script src="su-weight-live.js?v=2026-12-17"></script>
 <script src="su-res-read.js?v=2026-12-17"></script>
 <!-- 体重の見張り（2026-12-18 本人指示）: 判定と渡す文の純関数と、申し送りの食事摂取を読む部品（事務所の端末だけ・読めない時は摂取の欄を「—」にするだけ） -->
-<script src="weight-watch-calc.js?v=2026-12-18"></script>
+<script src="weight-watch-calc.js?v=2026-12-22"></script>
 <script src="su-ho-read.js?v=2026-11-16"></script>
 <script src="su-perf.js?v=2026-12-06.2"></script>
 <script src="su-resident-hop.js?v=2026-12-13"></script>
@@ -241,6 +241,26 @@ body.wr-view-only :is(#inSave,#inEditDelete,[data-iex-del],#bulkSave,.bk-save,#m
 .ww-t .ww-act{display:flex;flex-direction:column;gap:6px;min-width:150px}
 .ww-t .ww-act .bn{min-height:44px;font-size:0.9375rem}
 .ww-empty{padding:14px;text-align:center;color:var(--g7)}
+.ww-t td.ww-ac{text-align:start;min-width:230px}
+.ww-ac-g{margin:0 0 8px;padding:0 0 8px;border-bottom:1px dashed var(--g2)}
+.ww-ac-g b{font-weight:700}
+.ww-ac-o{display:inline-block;font-weight:700;border-radius:4px;padding:1px 6px;margin-top:2px}
+.ww-ac-o.up{background:#e8f5e9;color:#1b5e20}
+.ww-ac-o.same{background:var(--g1);color:var(--g9)}
+.ww-ac-o.down{background:#ffebee;color:#b71c1c}
+.ww-ac-o.wait{background:#fff8e1;color:#5d4037}
+.ww-ac-x{min-height:44px;margin-left:4px}
+.ww-ac-f{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+.ww-ac-f select,.ww-ac-f input{font-size:1rem;min-height:44px;padding:4px 8px;border:1px solid var(--g3,#bbb);border-radius:6px;background:#fff;color:var(--g9)}
+.ww-ac-f .bn,.ww-ac .bn{min-height:44px;font-size:0.9375rem}
+.ww-down{border:2px solid #b71c1c;border-radius:8px;background:#fff5f5;padding:10px 12px;margin:0 0 10px;line-height:1.6;font-size:0.9375rem;color:var(--g9)}
+.ww-down b{color:#b71c1c}
+.ww-down ul{margin:6px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+.ww-down li{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ww-down .bn{min-height:44px;font-size:0.9375rem}
+.ww-mon{margin-top:12px}
+.ww-mon .bn{min-height:44px;font-size:0.9375rem}
+.ww-mon .ww-t{margin-top:8px}
 /* 一覧：今月まだ測っていない人 */
 .fc button .fc-n{margin-left:4px;font-weight:700}
 .fc button.is-late{border-color:var(--warn-br);background:var(--warn-bg);color:var(--warn-tx)}
@@ -4793,8 +4813,18 @@ function renderList(){
      受け取った画面は確かめ直し、人が押した時だけ議題の案・手紙の本文へ入れる。外部の AI へは送らない
    ・メニューの札の控え wr_watch_due は、事務所の端末で事務所・管理者のログインを確かめた時だけ、今月（無ければ前月）の人数と日付だけを書く
    ・現場の端末では箱も絞り込みも出さず、読まない・書かない
+   ・手当てと経過（2026-12-22 本人指示・語は本人指示・経過の区切り・見る月・文と位置は仮置き）:
+     当たった方ごとに取った手当て（決まった6つの語と日付）を共通 DB（統合 0244 の ww_act_put）へ記録し、手当ての月の体重をもとに
+     1か月後・3か月後の体重の変化を並べて「戻った・変わらない・減り続けている」を出す（判定は weight-watch-calc.js の outcomeOf）。
+     送るのは入居者マスタの番号・語・日付だけ（氏名は送らない・画面の中だけ）。読んだ手当てはメモリだけで端末に残さない。
+     減り続けている方は箱の上に並べ、メニューの札（控えに人数だけ）と担当者会議の議題の候補（渡す物に語・日付・％を足す）に上げる。
+     月ごとの見張りの人数と、その月に記録した手当ての経過ごとの人数を表にする。口がまだ無い時は手当ての欄を「まだ使えません」で出す
    ============================================================ */
 const WW_DUE_KEY = 'wr_watch_due';
+let wwAct = { gen:0, st:'idle', rows:[], at:0, busy:false };   // 手当ての記録（共通 DB から読んだ {id, act, date}・メモリだけ）
+let wwActOpen = '';      // 手当てを記録する欄を開いている方（体重管理の番号）
+let wwActBusy = false;   // 記録・取消を送っている間
+let wwMonOpen = false;   // 月ごとの表を出しているか
 let wwMeal = { gen:0, st:'idle', key:'', by:null, why:'' };   // 摂取低下の日数（メモリだけ）
 let wwHands = [];       // 渡す相手のタブ {win, body, kind, at} の並び（窓ごと・メモリだけ・続けて押しても先のタブの分を消さない）
 let wwSynced = false;    // サーバーから読めた後だけメニューの札の控えを書く（手元の古い控えで「今日の人数」を書かない）
@@ -4823,8 +4853,150 @@ function wwHits_(list, ym, th){
 function wwAfterList_(residents, show){
   if(!wwOn_()){ const b = $('#wwBox'); if(b) b.innerHTML = ''; return; }
   const th = wwTh_();
+  wwActEnsure_(false);   /* 描く前に、手当ての記録の状態（読み込み中・ログインなし）を決める */
   if(show){ wwRender_(residents, th); wwMealEnsure_(th); }
   wwSaveDue_(th);
+}
+/* ── 手当てと経過 ── */
+/* 共通 DB の口を呼ぶ。答えは口の返した物（{ok:…}）。通信・権限の失敗は code つきの例外 */
+function wwActRpc_(fn, args){
+  const call = wrAuthLoad_().then(() => {
+    if(!window.SUAuth || typeof SUAuth.client !== 'function') throw new Error('load');
+    return SUAuth.client().rpc(fn, args || {});
+  }).then(r => {
+    if(r && r.error){ const e = new Error('rpc'); e.code = String(r.error.code || ''); throw e; }
+    return r ? r.data : null;
+  });
+  return Promise.race([call, new Promise((ok, ng) => setTimeout(() => { const e = new Error('timeout'); e.code = 'timeout'; ng(e); }, 20000))]);
+}
+/* 手当ての記録を読む（事務所の端末でログインの控えがある時だけ・5分は読み直さない）。読んだら見張りの箱と札の控えを描き直す */
+function wwActEnsure_(force){
+  if(!wwOn_()) return;
+  if(!wrHasSession_()){ wwAct = { gen: wwAct.gen + 1, st:'nologin', rows:[], at: Date.now(), busy:false }; return; }
+  if(wwAct.busy && !force) return;
+  if(!force && (wwAct.st === 'none' || ((wwAct.st === 'ok' || wwAct.st === 'denied' || wwAct.st === 'ng') && Date.now() - wwAct.at < 5 * 60000))) return;
+  const gen = wwAct.gen + 1;
+  /* 前に読めた記録がある間の読み直しは、欄をそのまま出して裏で読む（開いている欄・選びかけの値を消さない） */
+  wwAct = { gen: gen, st: wwAct.st === 'ok' ? 'ok' : 'loading', rows: wwAct.rows, at: Date.now(), busy: true };
+  wwActRpc_('ww_act_list').then(d => {
+    if(gen !== wwAct.gen || !wwOn_()) return;
+    if(!d || d.ok !== true || !Array.isArray(d.rows)) throw new Error('shape');
+    wwAct = { gen: gen, st:'ok', rows: WeightWatchCalc.actRowsOf(d.rows), at: Date.now(), busy:false };
+  }).catch(e => {
+    if(gen !== wwAct.gen) return;
+    const c = String(e && e.code || '');
+    wwAct = { gen: gen, st: (c === 'PGRST202' || c === '42883') ? 'none' : (c === '42501' ? 'denied' : 'ng'), rows:[], at: Date.now(), busy:false };
+  }).then(() => {
+    if(gen !== wwAct.gen || !wwOn_()) return;
+    try{ const th = wwTh_(); if(listFilter === 'watch') wwRender_(sortedResidents(), th); wwSaveDue_(th); }catch(e){ /* 描けなくても一覧は止めない */ }
+  });
+}
+/* その方の月ごとの体重（{ 'YYYY-MM': kg }・月の代表は一覧と同じ getRecordsOf） */
+function wwWeights_(r){
+  const o = {};
+  (getRecordsOf(r.id) || []).forEach(x => { if(x && wrYmOk(x.yearMonth) && wrWeightOk(x)) o[x.yearMonth] = x.weight; });
+  return o;
+}
+function wwActsOf_(r){
+  if(wwAct.st !== 'ok' || !wrHasMid(r)) return [];
+  const id = String(r.masterId);
+  return wwAct.rows.filter(x => x.id === id);
+}
+/* その方の今の経過（いちばん新しい日の手当て）。手当ての記録を読めていない・紐づいていない・手当てが無い時は null */
+function wwStateOf_(r, th){
+  const acts = wwActsOf_(r); if(!acts.length) return null;
+  return WeightWatchCalc.personState(acts, wwWeights_(r), th.outcome, dNow());
+}
+/* 手当ての後も減り続けている方（在籍・対象の方） */
+function wwDownList_(th){
+  if(wwAct.st !== 'ok') return [];
+  const out = [];
+  wwActive_().forEach(r => { const st = wwStateOf_(r, th); if(st && st.down) out.push({ r, st }); });
+  return out;
+}
+function wwSigned_(v){ return (v > 0 ? '+' : (v < 0 ? '−' : '±')) + Math.abs(v).toFixed(1) + '%'; }
+function wwAfterTxt_(k, a, m0){   /* その月がまだ終わっていない時は「記録待ち」、過ぎたのに無い時は「記録なし」 */
+  return k + 'か月後 ' + (a ? Number(a.kg).toFixed(1) + 'kg（' + wwSigned_(a.pct) + '）' : (m0 && WeightWatchCalc.ymAdd(m0, k) >= ymNow() ? '記録待ち' : '記録なし'));
+}
+/* 手当てと経過の欄（1人分） */
+function wwActCell_(r, th){
+  if(wwAct.st === 'loading' || wwAct.st === 'idle') return '<td class="ww-ac"><span class="ww-sub">読み込み中…</span></td>';
+  if(wwAct.st === 'none') return '<td class="ww-ac">—<span class="ww-sub">手当ての記録はまだ使えません（準備中です）</span></td>';
+  if(wwAct.st === 'nologin') return '<td class="ww-ac">—<span class="ww-sub">ログインすると手当てを記録できます</span></td>';
+  if(wwAct.st === 'denied') return '<td class="ww-ac">—<span class="ww-sub">事務所・管理者としてログインすると手当てを記録できます</span></td>';
+  if(wwAct.st !== 'ok') return '<td class="ww-ac">—<span class="ww-sub">手当ての記録を読めませんでした</span><button type="button" class="bn bsm" data-ww-act="actreload">もう一度読む</button></td>';
+  if(!wrHasMid(r)) return '<td class="ww-ac">—<span class="ww-sub">入居者マスタと紐づいていないため記録できません</span></td>';
+  const rid = escapeHtml(r.id), nm = escapeHtml(r.name || ''), today = dNow();
+  const weights = wwWeights_(r), stNow = WeightWatchCalc.personState(wwActsOf_(r), weights, th.outcome, today);
+  /* 新しい3日分と、今の経過のもとになっている日の手当て（古くても出す＝枠に上がる根拠を見せ、取り消せるように） */
+  const groups = WeightWatchCalc.actGroups(wwActsOf_(r), today).filter((g, i) => i < 3 || (stNow && g.date === stNow.date));
+  const MARK = { up:'▲ ', same:'＝ ', down:'▼ ', wait:'', nobase:'', nodata:'' };
+  const minDay = WeightWatchCalc.addDays(today, -800);   /* 一覧に出るのは800日前まで（共通 DB と同じ） */
+  let h = '<td class="ww-ac">';
+  groups.forEach(g => {
+    const o = WeightWatchCalc.outcomeOf(g.date, weights, th.outcome, today); if(!o) return;
+    h += '<div class="ww-ac-g"><b>' + escapeHtml(WeightWatchCalc.mdLabel(g.date)) + '</b>（' + escapeHtml(g.date.slice(0, 4)) + '年） '
+      + g.acts.map(k => escapeHtml(WeightWatchCalc.actLabel(k)) + '<button type="button" class="bn bsm ww-ac-x" data-ww-act="actvoid" data-rid="' + rid + '" data-ak="' + escapeHtml(k) + '" data-ad="' + escapeHtml(g.date) + '" aria-label="' + nm + 'さんの' + escapeHtml(g.date) + 'の手当て「' + escapeHtml(WeightWatchCalc.actLabel(k)) + '」を取り消す">取消</button>').join(' ');
+    if(o.st === 'nobase') h += '<span class="ww-sub">手当ての月と前月の体重の記録が無いため、比べられません</span>';
+    else h += '<span class="ww-sub">もと ' + escapeHtml(Number(o.base).toFixed(1)) + 'kg（' + escapeHtml(ymFmt(o.baseYm)) + '） → ' + escapeHtml(wwAfterTxt_(1, o.a1, o.m0)) + '・' + escapeHtml(wwAfterTxt_(3, o.a3, o.m0)) + '</span>'
+      + '<span class="ww-ac-o ' + (o.st === 'up' || o.st === 'same' || o.st === 'down' ? o.st : 'wait') + '">' + MARK[o.st] + escapeHtml(WeightWatchCalc.outcomeLabel(o.st)) + (o.at ? '（' + o.at + 'か月後）' : (o.st === 'nodata' ? '' : '（1か月後の体重の記録を待っています）')) + '</span>';
+    h += '</div>';
+  });
+  if(wwActOpen === r.id){
+    h += '<div class="ww-ac-f"><select id="wwActSel" data-rid="' + rid + '" aria-label="' + nm + 'さんに取った手当て">'
+      + WeightWatchCalc.ACTS.map(a => '<option value="' + escapeHtml(a.key) + '">' + escapeHtml(a.label) + '</option>').join('') + '</select>'
+      + '<input type="date" id="wwActDate" value="' + escapeHtml(today) + '" min="' + escapeHtml(minDay) + '" max="' + escapeHtml(today) + '" aria-label="手当てを取った日">'
+      + '<button type="button" class="bn bp bsm" data-ww-act="actsave" data-rid="' + rid + '"' + (wwActBusy ? ' disabled' : '') + '>記録する</button>'
+      + '<button type="button" class="bn bsm" data-ww-act="actclose">やめる</button></div>';
+  } else {
+    h += '<button type="button" class="bn bsm" data-ww-act="actopen" data-rid="' + rid + '" aria-label="' + nm + 'さんに取った手当てを記録する">手当てを記録</button>';
+  }
+  return h + '</td>';
+}
+/* 手当てを1つ記録する・取り消す（共通 DB へ番号・語・日付だけ）。書けた時だけ「記録しました」と出す */
+function wwActPut_(rid, act, date, isVoid){
+  if(!wwOn_()) return;
+  if(wwActBusy){ toast('前の記録を送っている途中です。少し待ってからもう一度押してください', 'err'); return; }
+  if(wrLoginDeny()) return;
+  const r = residentById(rid);
+  if(!r || !wrHasMid(r)){ toast('入居者マスタと紐づいていないため記録できません', 'err'); return; }
+  if(!WeightWatchCalc.actLabel(act)){ toast('手当てを選んでください', 'err'); return; }
+  if(!WeightWatchCalc.ymdOk(date) || date > dNow() || date < WeightWatchCalc.addDays(dNow(), -800)){ toast('日付を確かめてください（今日より後の日・800日より前の日は記録できません）', 'err'); return; }
+  wwActBusy = true;
+  wwActRpc_('ww_act_put', { p_id: String(r.masterId), p_act: act, p_date: date, p_void: !!isVoid }).then(d => {
+    if(!d || d.ok !== true){ const e = new Error('ng'); e.code = String(d && d.error || ''); throw e; }
+    wwActBusy = false; if(wwActOpen === rid) wwActOpen = '';   /* 送っている間に開いた別の方の欄は閉じない */
+    toast(isVoid ? '手当ての記録を取り消しました' : '手当てを記録しました');
+    wwActEnsure_(true);
+  }).catch(e => {
+    wwActBusy = false;
+    const c = String(e && e.code || '');
+    toast(c === 'baddate' ? '日付を確かめてください（今日より後の日・800日より前の日は記録できません）'
+      : c === 'badid' ? 'この方の入居者マスタの番号では記録できません。入居者マスタとの紐づけを確かめてください'
+      : c === '42501' ? '事務所・管理者としてログインしている時だけ記録できます'
+      : (c === 'PGRST202' || c === '42883') ? '手当ての記録はまだ使えません（準備中です）'
+      : (isVoid ? '取り消せませんでした' : '記録できませんでした') + '。通信を確かめて、もう一度お試しください', 'err');
+    try{ if(listFilter === 'watch') wwRender_(sortedResidents(), wwTh_()); }catch(_){ /* 描けなくても止めない */ }
+  });
+  try{ if(listFilter === 'watch') wwRender_(sortedResidents(), wwTh_()); }catch(_){ /* 描けなくても止めない */ }
+}
+/* 月ごとの表（直近12か月・今の在籍の方で数える） */
+function wwMonHtml_(th){
+  if(!wwMonOpen) return '<div class="ww-mon"><button type="button" class="bn bsm" data-ww-act="mon" aria-expanded="false">月ごとの見張りと手当ての経過の表を出す</button></div>';
+  const act = wwActive_(), months = [], hitN = {};
+  for(let k = 0; k < 12; k++) months.push(ymPrev(ymNow(), k));
+  months.forEach(ym => { hitN[ym] = wwHits_(act, ym, th).length; });
+  const people = act.map(r => ({ acts: wwActsOf_(r), weights: wwWeights_(r) })).filter(p => p.acts.length);
+  const rows = WeightWatchCalc.monthTable(months, hitN, people, th.outcome, dNow());
+  let h = '<div class="ww-mon"><button type="button" class="bn bsm" data-ww-act="mon" aria-expanded="true">月ごとの表を閉じる</button>'
+    + '<div class="ww-w"><table class="ww-t"><caption class="ww-note">月ごとの見張りの人数と、その月に記録した手当ての経過（直近12か月・今の在籍の方で数えています。経過は手当ての3か月後、無ければ1か月後の体重で見ています）</caption>'
+    + '<thead><tr><th scope="col">月</th><th scope="col">見張りの人数</th><th scope="col">手当てを記録した方</th><th scope="col">戻った</th><th scope="col">変わらない</th><th scope="col">減り続けている</th><th scope="col">まだ分からない</th></tr></thead><tbody>';
+  rows.forEach(x => {
+    h += '<tr><th scope="row">' + escapeHtml(ymFmt(x.ym)) + '</th><td>' + x.hit + '人</td>'
+      + (wwAct.st === 'ok' ? '<td>' + x.acted + '人</td><td>' + x.up + '人</td><td>' + x.same + '人</td><td' + (x.down ? ' class="ww-hit"' : '') + '>' + (x.down ? '▼ ' : '') + x.down + '人</td><td>' + x.wait + '人</td>'
+        : '<td>—</td><td>—</td><td>—</td><td>—</td><td>—</td>') + '</tr>';
+  });
+  return h + '</tbody></table></div></div>';
 }
 function wwPct_(v, hit, note){
   if(v === null || v === undefined) return '<td>—</td>';
@@ -4846,6 +5018,16 @@ function wwRender_(residents, th){
   let list = residents.filter(r => r && !isDischarged(r) && isWeightTarget(r));   /* 札・摂取の数えと同じ対象の方だけ（対象外も表示の時も） */
   if(listSearch) list = list.filter(r => (r.name + ' ' + (r.room || '')).toLowerCase().includes(listSearch));
   const hits = wwHits_(list, listMonth, th);
+  /* 目安からは外れたが、手当ての経過を見ている方（手当ての月から3か月後まで・減り続けている間）も同じ表に並べる */
+  /* 経過と減り続けているは今日が基準なので、今月を見ている時だけ並べる（過去の月の表に今の経過を混ぜない）。
+     その月と前月の体重が無い方も並べる（数の欄は「—」・手当ての記録と取消ができるように） */
+  const hitIds = new Set(hits.map(x => x.r.id)), follow = [], nowView = listMonth === ymNow();
+  if(wwAct.st === 'ok' && nowView) list.forEach(r => {
+    if(hitIds.has(r.id)) return;
+    const st = wwStateOf_(r, th); if(!st || !st.follow) return;
+    follow.push({ r, w: wwOf_(r, listMonth), hits: [], follow: true, down: st.down });
+  });
+  const downs = nowView ? wwDownList_(th) : [];
   const days = Number(th.mealDays);
   let st = '';
   if(wwMeal.st === 'loading' || wwMeal.st === 'idle') st = '<p class="ww-st" role="status">申し送りの食事摂取の記録を読んでいます…</p>';
@@ -4854,27 +5036,47 @@ function wwRender_(residents, th){
   let h = '<p class="ww-hd">体重の見張り（' + escapeHtml(ymFmt(listMonth)) + '・' + hits.length + '名）</p>'
     + '<p class="ww-note">目安：1か月' + escapeHtml(th.loss1) + '%・3か月' + escapeHtml(th.loss3) + '%・6か月' + escapeHtml(th.loss6) + '%の減り、BMI ' + escapeHtml(th.bmi) + ' 未満（どれか1つに当たった方・▼が当たった所）。その月の記録が無い方は前月の記録で見ています。'
     + '摂取低下は申送ビューアの食事摂取の記録で、直近' + days + '日のうち1日に2食以上が主食と副食を合わせて半分以下だった日の数です。</p>' + st;
-  if(!hits.length){
+  if(downs.length){
+    h += '<div class="ww-down" role="status"><b>▼ 手当ての後も体重が減り続けている方（' + downs.length + '名）</b>：看護職が確かめ、担当者会議の議題の候補に上げてください。新しい手当ての後の体重で「戻った・変わらない」になると、ここから外れます。<ul>'
+      + downs.map(x => { const nm2 = escapeHtml(x.r.name || ''), last = x.st.o.a3 || x.st.o.a1;
+          return '<li><span><b>' + nm2 + '</b>さん（' + escapeHtml(WeightWatchCalc.mdLabel(x.st.date)) + ' ' + x.st.acts.map(k => escapeHtml(WeightWatchCalc.actLabel(k))).join('、') + ' → ' + x.st.o.at + 'か月後 ' + escapeHtml(wwSigned_(last.pct)) + (x.st.newer ? '・' + escapeHtml(WeightWatchCalc.mdLabel(x.st.newer)) + 'の手当ての経過を待っています' : '') + '）</span>'
+            + '<button type="button" class="bn bsm" data-ww-act="meeting" data-rid="' + escapeHtml(x.r.id) + '" aria-label="' + nm2 + 'さんを担当者会議の議題の候補に渡す">担当者会議の議題へ</button></li>'; }).join('')
+      + '</ul></div>';
+  }
+  if(!hits.length && !follow.length){
     h += '<p class="ww-empty">目安に当たった方はいません。</p>';
   } else {
     h += '<div class="ww-w"><table class="ww-t"><thead><tr><th scope="col">入居者</th><th scope="col">1か月</th><th scope="col">3か月</th><th scope="col">6か月</th><th scope="col">BMI</th>'
-      + '<th scope="col">摂取低下<span class="ww-sub">直近' + days + '日</span></th><th scope="col">渡す</th></tr></thead><tbody>';
-    hits.forEach(x => {
+      + '<th scope="col">摂取低下<span class="ww-sub">直近' + days + '日</span></th><th scope="col">手当てと経過</th><th scope="col">渡す</th></tr></thead><tbody>';
+    hits.concat(follow).forEach(x => {
       const r = x.r, w = x.w, hs = x.hits, has = wrHasMid(r), nm = escapeHtml(r.name || ''), rid = escapeHtml(r.id);
       const dis = has ? '' : ' disabled';
-      h += '<tr><td class="ww-nm"><b>' + nm + '</b><span class="ww-sub">' + (r.room ? '室 ' + escapeHtml(r.room) + ' · ' : '') + escapeHtml(Number(w.kg).toFixed(1)) + 'kg（' + escapeHtml(ymFmt(w.ym)) + (w.prior ? '・前月の記録' : '') + '）</span></td>'
+      if(!w){   /* 経過を見ている方で、この月と前月の体重が無い */
+        h += '<tr><td class="ww-nm"><b>' + nm + '</b><span class="ww-sub">' + (r.room ? '室 ' + escapeHtml(r.room) + ' · ' : '') + 'この月と前月の体重の記録がありません</span><span class="ww-sub">手当ての経過を見ています</span></td>'
+          + '<td>—</td><td>—</td><td>—</td><td>—</td>' + wwMealCell_(r) + wwActCell_(r, th)
+          + '<td><div class="ww-act">' + (x.down ? '<button type="button" class="bn bsm" data-ww-act="meeting" data-rid="' + rid + '" aria-label="' + nm + 'さんを担当者会議の議題の候補に渡す">担当者会議の議題へ</button>' : '') + '</div></td></tr>';
+        return;
+      }
+      h += '<tr><td class="ww-nm"><b>' + nm + '</b><span class="ww-sub">' + (r.room ? '室 ' + escapeHtml(r.room) + ' · ' : '') + escapeHtml(Number(w.kg).toFixed(1)) + 'kg（' + escapeHtml(ymFmt(w.ym)) + (w.prior ? '・前月の記録' : '') + '）</span>' + (x.follow ? '<span class="ww-sub">今は目安から外れています（手当ての経過を見ています）</span>' : '') + '</td>'
         + wwPct_(w.loss1, hs.indexOf('loss1') >= 0, '')
         + wwPct_(w.loss3, hs.indexOf('loss3') >= 0, wrCmpNote(w.a.prev3, 3, w.ym))
         + wwPct_(w.loss6, hs.indexOf('loss6') >= 0, wrCmpNote(w.a.prev6, 6, w.ym))
         + (w.bmi == null ? '<td>—<span class="ww-sub">身長が無い</span></td>' : '<td' + (hs.indexOf('bmi') >= 0 ? ' class="ww-hit"' : '') + '>' + (hs.indexOf('bmi') >= 0 ? '▼ ' : '') + escapeHtml(Number(w.bmi).toFixed(1)) + '</td>')
         + wwMealCell_(r)
-        + '<td><div class="ww-act"><button type="button" class="bn bsm" data-ww-act="meeting" data-rid="' + rid + '"' + dis + ' aria-label="' + nm + 'さんの見張りを担当者会議の議題の候補に渡す">担当者会議の議題へ</button>'
+        + wwActCell_(r, th)
+        + (x.follow   /* 目安から外れた方は、減り続けている時の議題だけ（手紙の文は目安に当たった方の文なので出さない） */
+          ? '<td><div class="ww-act">' + (x.down ? '<button type="button" class="bn bsm" data-ww-act="meeting" data-rid="' + rid + '" aria-label="' + nm + 'さんを担当者会議の議題の候補に渡す">担当者会議の議題へ</button>' : '') + '</div></td></tr>'
+          : '<td><div class="ww-act"><button type="button" class="bn bsm" data-ww-act="meeting" data-rid="' + rid + '"' + dis + ' aria-label="' + nm + 'さんの見張りを担当者会議の議題の候補に渡す">担当者会議の議題へ</button>'
         + '<button type="button" class="bn bsm" data-ww-act="letter" data-rid="' + rid + '"' + dis + ' aria-label="' + nm + 'さんの見張りを受診連絡の手紙の下書きに渡す">受診連絡の手紙へ</button>'
-        + (has ? '' : '<span class="ww-sub">入居者マスタと紐づいていないため渡せません</span>') + '</div></td></tr>';
+        + (has ? '' : '<span class="ww-sub">入居者マスタと紐づいていないため渡せません</span>') + '</div></td></tr>');
     });
     h += '</tbody></table></div>';
   }
+  h += wwMonHtml_(th);
+  /* 手当ての欄を開いたまま描き直しても、選びかけの語と日付を失わない */
+  const sel0 = $('#wwActSel'), dt0 = $('#wwActDate'), keep = (sel0 && dt0) ? { rid: sel0.getAttribute('data-rid'), a: sel0.value, d: dt0.value } : null;
   box.innerHTML = h;
+  if(keep){ const sel1 = $('#wwActSel'), dt1 = $('#wwActDate'); if(sel1 && dt1 && sel1.getAttribute('data-rid') === keep.rid){ sel1.value = keep.a; dt1.value = keep.d; } }   /* 同じ方の欄の時だけ戻す */
 }
 /* 申し送りの接続先（配った値が先・無ければ申送ビューアがこの端末に入れた値）。読むだけ */
 function wwMoushiCfg_(){
@@ -4931,7 +5133,8 @@ function wwSaveDue_(th){
   if(!wwOn_() || !wwSynced || !wrHasSession_()) return;
   if(window.SUFacility && typeof SUFacility.ready === 'function' && !SUFacility.ready()) return;   /* 施設情報の目安を読めるまで数えない */
   if(window.SUFacility && typeof SUFacility.sectionKnown === 'function' && !SUFacility.sectionKnown('weightWatch')) return;   /* 前の版の部品の控え（この節を知らない）で数えない */
-  const d = WeightWatchCalc.dueRecord(wwHits_(wwActive_(), ymNow(), th).length, dNow()); if(!d) return;
+  if(wwAct.busy || wwAct.st === 'idle' || wwAct.st === 'loading' || wwAct.st === 'ng' || wwAct.st === 'denied') return;   /* 手当ての記録を読んでいる間・読めなかった時は書き換えない（減り続けている人数を札から落とさない） */
+  const d = WeightWatchCalc.dueRecord(wwHits_(wwActive_(), ymNow(), th).length, dNow(), wwAct.st === 'ok' ? wwDownList_(th).length : undefined); if(!d) return;   /* 手当ての後も減り続けている方の人数は、手当ての記録を読めた時だけ足す */
   const raw = JSON.stringify(d); if(raw === wwDueLast) return;
   wrAuthLoad_().then(() => (window.SUAuth ? SUAuth.check() : null)).then(st => {
     if(!wwOn_()) return;
@@ -4944,10 +5147,15 @@ function wwHandTo_(kind, rid){
   if(!wwOn_()) return;
   const r = residentById(rid);
   if(!r || !wrHasMid(r)){ toast('入居者マスタと紐づいていないため渡せません', 'err'); return; }
-  const th = wwTh_(), w = wwOf_(r, listMonth); if(!w){ toast('判定できる記録がありません', 'err'); return; }
+  const th = wwTh_(), act = (listMonth === ymNow()) ? WeightWatchCalc.actPayload(wwStateOf_(r, th)) : null;
+  const w = wwOf_(r, listMonth) || (act && kind === 'meeting' ? { ym: ymNow(), loss1: null, loss3: null, loss6: null, bmi: null, kg: null } : null);   /* 減り続けている方は、この月の体重が無くても議題へ渡せる */
+  if(!w){ toast('判定できる記録がありません', 'err'); return; }
+  const hit = WeightWatchCalc.judge(w, th).hit;
+  if(kind === 'letter' && !hit){ toast('今は目安に当たっていないため、手紙の下書きは渡せません', 'err'); return; }
   const m = (wwMeal.st === 'ok' && wwMeal.by) ? wwMeal.by[r.id] : null;
   const body = WeightWatchCalc.payload({ id: String(r.masterId), ym: w.ym, loss1: w.loss1, loss3: w.loss3, loss6: w.loss6, bmi: w.bmi, kg: w.kg,
-    meal: m, mealDays: (m && m.state === 'ok') ? th.mealDays : null, th: th });
+    meal: m, mealDays: (m && m.state === 'ok') ? th.mealDays : null, th: hit ? th : null,   /* 目安の文は当たった方だけ */
+    act: act });   /* 手当ての後も減り続けている時だけ、語・日付・％を足す（氏名・文は渡さない） */
   if(!body){ toast('渡せる形にできませんでした', 'err'); return; }
   const url = (kind === 'meeting' ? 'care-meeting.html' : 'hospital-visit.html') + '?resident=' + encodeURIComponent(body.id) + '&from=weight';
   let win = null;
@@ -4975,6 +5183,19 @@ $('#wwBox').addEventListener('click', e => {
   const a = b.getAttribute('data-ww-act');
   if(a === 'reload'){ wwMealEnsure_(wwTh_(), true); renderList(); }
   else if(a === 'meeting' || a === 'letter') wwHandTo_(a, b.getAttribute('data-rid'));
+  else if(a === 'actreload'){ wwActEnsure_(true); renderList(); }
+  else if(a === 'mon'){ wwMonOpen = !wwMonOpen; renderList(); }
+  else if(a === 'actopen'){ if(wrLoginDeny()) return; wwActOpen = b.getAttribute('data-rid') || ''; renderList(); }
+  else if(a === 'actclose'){ wwActOpen = ''; renderList(); }
+  else if(a === 'actsave'){
+    const sel = $('#wwActSel'), dt = $('#wwActDate');
+    wwActPut_(b.getAttribute('data-rid'), sel ? sel.value : '', dt ? dt.value : '', false);
+  }
+  else if(a === 'actvoid'){
+    const rid = b.getAttribute('data-rid'), k = b.getAttribute('data-ak'), d = b.getAttribute('data-ad');
+    if(wrLoginDeny()) return;
+    SUDialog.confirm('この手当ての記録（' + d + ' ' + WeightWatchCalc.actLabel(k) + '）を取り消しますか？\n\n取り消したことは記録に残ります。').then(ok => { if(ok) wwActPut_(rid, k, d, true); });
+  }
 });
 
 

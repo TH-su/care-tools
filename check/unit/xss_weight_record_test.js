@@ -165,9 +165,10 @@ const code = [
       'updateBulkSummary', 'updateWeightHint', 'renderInputExistingList', 'renderInputMealDisplay', 'drawStats', 'drawHist',
       'renderRuleDesc', 'renderAlerts', 'wrRenderDupCheck', 'renderCfg', 'renderThrEditor', 'renderMdChairLog', 'wrSetFromMasterBar',
       'cxFmtAt_', 'cxHead_', 'cxRowHtml_',
-      'wwOn_', 'wwTh_', 'wwOf_', 'wwHits_', 'wwPct_', 'wwMealCell_', 'wwRender_'
+      'wwOn_', 'wwTh_', 'wwOf_', 'wwHits_', 'wwPct_', 'wwMealCell_', 'wwRender_',
+      'wwActive_', 'wwWeights_', 'wwActsOf_', 'wwStateOf_', 'wwDownList_', 'wwSigned_', 'wwAfterTxt_', 'wwActCell_', 'wwMonHtml_'
      ].map((n) => grabFn(W, n)),
-  grabLine(W, /let wwMeal = \{[^\n]*\};/)
+  grabLine(W, /let wwMeal = \{[^\n]*\};/), grabLine(W, /let wwAct = \{[^\n]*\};/), grabLine(W, /let wwActOpen = '';/), grabLine(W, /let wwActBusy = false;/), grabLine(W, /let wwMonOpen = false;/)
 ].join('\n');
 vm.runInContext(code, box);
 
@@ -320,6 +321,16 @@ for (const normalize of [false, true]) {
     box.wwRender_(box.DB.residents, box.wwTh_());
     const ww2 = take('#wwBox');
     t('W15 摂取低下の日数に数でない値が来ても実行される形にならない（数にしてから出す）' + tag, !unsafe(ww2) && /<td>0日<span class="ww-sub">記録のある日 0日/.test(ww2), ww2);
+    /* 手当てと経過（2026-12-22）: 手当ての記録を読めた形にし、記録の欄と月ごとの表を開いて、氏名・番号・共通 DB から来た行に悪い値を入れる */
+    const mids = box.DB.residents.map((r) => String(r && r.masterId != null ? r.masterId : ''));
+    const evilRows = [{ id: EVIL, act: 'snack', date: '2026-07-10' }, { id: 'x1', act: EVIL, date: '2026-07-10' }, { id: 'x1', act: 'snack', date: EVIL + ATTR }]
+      .concat(mids.map((m) => ({ id: m, act: 'snack', date: '2026-07-10' })));
+    box.__evilRows = evilRows;
+    vm.runInContext('wwAct = { gen: 1, st: "ok", rows: WeightWatchCalc.actRowsOf(__evilRows), at: 0 }; wwActOpen = ' + JSON.stringify(r1.id) + '; wwMonOpen = true;', box);
+    box.wwRender_(box.DB.residents, box.wwTh_());
+    const ww3 = take('#wwBox');
+    t('W15 手当てと経過の欄・月ごとの表：氏名・番号・共通 DB から来た行に入れても実行される形にならない' + tag, ww3.includes('ww-ac') && ww3.includes('ww-mon') && !unsafe(ww3), ww3);
+    vm.runInContext('wwAct = { gen: 1, st: "idle", rows: [], at: 0 }; wwActOpen = ""; wwMonOpen = false;', box);
   } else {
     t('W15 体重の見張りの箱（wwRender_）を切り出せる' + tag, false, '');
   }

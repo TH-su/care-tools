@@ -7,6 +7,9 @@
  *     A4 受け取れますの知らせには、開いた相手・同じサイトだけに1回だけ答える
  *     A5 入居者マスタと紐づいていない方は渡さない
  *     A6 申し送りの読み取りは GAS と同じ形（text/plain・redirect follow・POST）で送る
+ *     A7 手当ての記録（2026-12-22 本人指示）: 共通 DB へ送るのは番号・語・日付だけ・書けた時だけ「記録しました」・見るだけの端末・現場の端末では送らない
+ *     A8 経過の欄と減り続けている方の箱・月ごとの表は esc を通り、控えに氏名を書かない・口が無い時は「まだ使えません」
+ *     A9 減り続けている方の議題の候補に語・日付・％を足す（氏名は渡さない）
  *   B 受診連絡（hospital-visit.html）
  *     B1 体重管理から開いた時だけ、開いた元へ1回だけ知らせる
  *     B2 同じサイト・開いた元・手紙あて・開いている方の番号の答えだけを受け取り、文はこの画面で組み直す
@@ -60,9 +63,9 @@ const ORG = 'https://kakuu.example';
   console.log('— A. 体重管理の見張り（送る側） —');
   const mkW = (o) => {
     o = o || {};
-    const store = new Map(), writes = [], opened = [], toasts = [], fetches = [];
+    const store = new Map(), writes = [], opened = [], toasts = [], fetches = [], rpcs = [];
     const els = {};
-    const $ = (s) => (els[s] = els[s] || { innerHTML: '', hidden: false, style: {} });
+    const $ = (s) => (els[s] = els[s] || { innerHTML: '', hidden: false, style: {}, getAttribute() { return null; } });
     const ctx = {
       Promise, JSON, Object, Array, String, Number, Math, Date, RegExp, Error, isFinite, encodeURIComponent,
       setTimeout() { return 0; }, clearTimeout() {},
@@ -72,10 +75,17 @@ const ORG = 'https://kakuu.example';
       fetch: (u, opt) => { fetches.push({ u, opt }); return Promise.resolve({ text: () => Promise.resolve(JSON.stringify({ meals: [] })) }); },
       wrIsField: () => o.field === true, wrHasSession_: () => o.session !== false,
       wrAuthLoad_: () => Promise.resolve(),
-      SUAuth: { STATUS: { OK: 'ok' }, check: () => Promise.resolve({ status: 'ok', role: o.role || 'office' }) },
-      WeightWatchCalc: WW,
-      listMonth: '2026-10', listFilter: 'watch', listSearch: '',
-      dNow: () => '2026-10-20', ymNow: () => '2026-10', ymPrev: (ym, k) => { const d = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7) - 1 - k, 1)); return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2); },
+      SUAuth: { STATUS: { OK: 'ok' }, check: () => Promise.resolve({ status: 'ok', role: o.role || 'office' }),
+        client: () => ({ rpc: (fn, args) => { rpcs.push({ fn, args }); return Promise.resolve(o.rpc ? o.rpc(fn, args) : { error: { code: 'PGRST202' } }); } }) },
+      WeightWatchCalc: WW, Set, Map,
+      wrLoginDeny: () => { if (o.viewOnly) { toasts.push('見るだけ'); return true; } return false; },
+      wrYmOk: (ym) => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(ym)),
+      getRecordsOf: (rid) => Object.keys(o.recs || {}).filter((k) => k.indexOf(rid + '|') === 0).map((k) => Object.assign({ yearMonth: k.split('|')[1] }, o.recs[k])),
+      sortedResidents: () => o.residents || [], renderList: () => {},
+      escapeHtml: (x) => String(x == null ? '' : x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]),
+      ymFmt: (ym) => ym.slice(0, 4) + '年' + (+ym.slice(5, 7)) + '月', wrCmpNote: () => '',
+      listMonth: o.listMonth || '2026-10', listFilter: 'watch', listSearch: '',
+      dNow: () => o.today || '2026-10-20', ymNow: () => (o.today || '2026-10-20').slice(0, 7), ymPrev: (ym, k) => { const d = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7) - 1 - k, 1)); return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2); },
       isDischarged: (r) => !!r.dischargedOn, isWeightTarget: () => true,
       wrWeightOk: (r) => !!r && typeof r.weight === 'number',
       wrHasMid: (r) => !!(r && r.masterId),
@@ -93,11 +103,13 @@ const ORG = 'https://kakuu.example';
     vm.createContext(ctx);
     const code = [
       grabLine(W, /const WW_DUE_KEY = '[^']*';/), grabLine(W, /let wwMeal = \{[^\n]*\};/), grabLine(W, /let wwHands = \[\];/), (o.unsynced ? 'let wwSynced = false;' : 'let wwSynced = true;'), grabLine(W, /let wwDueLast = '';/),
-      ...['wwOn_', 'wwTh_', 'wwOf_', 'wwActive_', 'wwHits_', 'wwSaveDue_', 'wwHandTo_', 'wwOnMsg_', 'wwMoushiCfg_', 'wwGasRead_', 'wwAfterList_'].map((n) => grabFn(W, n)),
-      'function wwRender_(){ globalThis.__rendered = (globalThis.__rendered||0)+1; }', 'function wwMealEnsure_(){ globalThis.__meal = (globalThis.__meal||0)+1; }'
+      grabLine(W, /let wwAct = \{[^\n]*\};/), grabLine(W, /let wwActOpen = '';/), grabLine(W, /let wwActBusy = false;/), grabLine(W, /let wwMonOpen = false;/),
+      ...['wwOn_', 'wwTh_', 'wwOf_', 'wwActive_', 'wwHits_', 'wwSaveDue_', 'wwHandTo_', 'wwOnMsg_', 'wwMoushiCfg_', 'wwGasRead_', 'wwAfterList_',
+        'wwActRpc_', 'wwActEnsure_', 'wwWeights_', 'wwActsOf_', 'wwStateOf_', 'wwDownList_', 'wwSigned_', 'wwAfterTxt_', 'wwActCell_', 'wwActPut_', 'wwMonHtml_', 'wwPct_', 'wwMealCell_'].map((n) => grabFn(W, n)),
+      (o.realRender ? grabFn(W, 'wwRender_') : 'function wwRender_(){ globalThis.__rendered = (globalThis.__rendered||0)+1; }'), 'function wwMealEnsure_(){ globalThis.__meal = (globalThis.__meal||0)+1; }'
     ].join('\n');
     vm.runInContext(code, ctx);
-    return { ctx, store, writes, opened, toasts, fetches, els };
+    return { ctx, store, writes, opened, toasts, fetches, els, rpcs };
   };
   const R1 = { id: 'w1', masterId: '901', name: '架空 一郎', room: '101', heightCm: 150 };
   const R2 = { id: 'w2', name: '架空 二郎', room: '102', heightCm: 150 };
@@ -191,6 +203,111 @@ const ORG = 'https://kakuu.example';
   let ncErr = '';
   await NC.ctx.wwGasRead_('2026-10-07', '2026-10-20').catch((e) => { ncErr = e.message; });
   t('A6 接続先が無い端末では送らない', ncErr === 'NO_CFG' && NC.fetches.length === 0);
+
+  /* A7〜A9 手当てと経過（2026-12-22 本人指示） */
+  console.log('— A7〜A9. 手当ての記録と経過 —');
+  const XSS = '<img src=x onerror=alert(1)>';
+  const P1 = { id: 'w1', masterId: '901', name: '架空 一郎' + XSS, room: '101', heightCm: 150 };
+  const P3 = { id: 'w3', masterId: '903', name: '架空 三郎', room: '103', heightCm: 170 };
+  const actBase = {
+    today: '2026-10-20', residents: [P1, R2, P3], realRender: true,
+    recs: { 'w1|2026-10': { weight: 38 }, 'w1|2026-09': { weight: 39 }, 'w1|2026-08': { weight: 40 }, 'w1|2026-07': { weight: 41 },
+      'w2|2026-10': { weight: 40 }, 'w3|2026-10': { weight: 62 }, 'w3|2026-07': { weight: 60 } },
+    an: { 'w1|2026-10': { pct1: -6, pct3: -8, pct6: -9 }, 'w2|2026-10': { pct1: -6, pct3: null, pct6: null }, 'w3|2026-10': { pct1: 0, pct3: 0, pct6: 0 } }
+  };
+  let dbRows = [{ id: '901', act: 'supplement', date: '2026-07-10' }, { id: '901', act: 'snack', date: '2026-07-10' }, { id: '903', act: 'mealform', date: '2026-07-05' }, { id: '999', act: 'watch', date: '2026-07-05' }, { id: '901', act: 'zzz', date: '2026-07-10' }];
+  const okRpc = (fn, args) => {
+    if (fn === 'ww_act_list') return { data: { ok: true, rows: dbRows } };
+    if (fn === 'ww_act_put') { if (args.p_void) dbRows = dbRows.filter((x) => !(x.id === args.p_id && x.act === args.p_act && x.date === args.p_date)); else dbRows = dbRows.concat([{ id: args.p_id, act: args.p_act, date: args.p_date }]); return { data: { ok: true } }; }
+    return { error: { code: 'PGRST202' } };
+  };
+  const AC = mkW(Object.assign({ rpc: okRpc }, actBase));
+  AC.ctx.wwAfterList_(actBase.residents, true);
+  for (let i = 0; i < 8; i++) await settle();
+  const boxH = AC.els['#wwBox'].innerHTML;
+  t('A8 手当ての記録を読むと、経過の欄に語・日付・1か月後と3か月後の体重の変化・「減り続けている」が出る',
+    /7\/10/.test(boxH) && /栄養補助食品/.test(boxH) && /間食/.test(boxH) && /1か月後 40\.0kg（−2\.4%）/.test(boxH) && /3か月後 38\.0kg（−7\.3%）/.test(boxH) && /▼ 減り続けている（3か月後）/.test(boxH), boxH.slice(0, 900));
+  t('A8 減り続けている方は箱の上に並び、担当者会議の議題へのボタンが付く', /class="ww-down"/.test(boxH) && /減り続けている方（1名）/.test(boxH) && /ww-down[\s\S]*data-ww-act="meeting" data-rid="w1"/.test(boxH));
+  t('A8 目安から外れた方も、手当ての経過を見ている間は同じ表に出て「戻った」が出る（3か月後の月まで）', /架空 三郎/.test(boxH) && /今は目安から外れています/.test(boxH) && /▲ 戻った（3か月後）/.test(boxH));
+  t('A8 氏名は esc を通る（そのままのタグを出さない）', boxH.indexOf(XSS) < 0 && boxH.indexOf('&lt;img src=x') >= 0);
+  t('A8 入居者マスタと紐づいていない方は記録できないと出す', /入居者マスタと紐づいていないため記録できません/.test(boxH));
+  t('A8 知らない語・名簿に無い番号の行は出さない', !/zzz/.test(boxH) && !/999/.test(boxH));
+  const dueA = AC.store.has('wr_watch_due') ? JSON.parse(AC.store.get('wr_watch_due')) : null;
+  t('A8 控えは人数と日付と減り続けている人数だけ（氏名・番号・語を書かない）', dueA && dueA.n === 2 && dueA.d === 1 && Object.keys(dueA).sort().join(',') === 'at,d,n,v,ww' && !/架空|901|supplement/.test(AC.store.get('wr_watch_due')), dueA);
+  t('A8 手当ての記録は端末に書かない（書くのは札の控えだけ）', AC.writes.every((w) => w[0] === 'wr_watch_due'), AC.writes.map((w) => w[0]));
+  vm.runInContext('wwMonOpen = true; wwRender_(sortedResidents(), wwTh_());', AC.ctx);
+  const monH = AC.els['#wwBox'].innerHTML;
+  t('A8 月ごとの表に見張りの人数と、その月に記録した手当ての経過ごとの人数が出る（7月＝手当て2人・戻った1人・減り続けている1人）',
+    /<th scope="row">2026年7月<\/th><td>0人<\/td><td>2人<\/td><td>1人<\/td><td>0人<\/td><td class="ww-hit">▼ 1人<\/td><td>0人<\/td>/.test(monH) && /<th scope="row">2026年10月<\/th><td>2人<\/td><td>0人<\/td>/.test(monH) && (monH.match(/<th scope="row">/g) || []).length === 12, monH.slice(-1500));
+  t('A8 月ごとの表に氏名を出さない', !/架空/.test(monH.slice(monH.indexOf('class="ww-mon"'))));
+
+  t('A8 目安から外れた方の行には受診連絡の手紙へのボタンを出さず、減り続けていなければ議題へのボタンも出さない', !/data-ww-act="letter" data-rid="w3"/.test(boxH) && !/data-ww-act="meeting" data-rid="w3"/.test(boxH) && /data-ww-act="letter" data-rid="w1"/.test(boxH));
+  const LD = mkW(Object.assign({ rpc: () => new Promise(() => {}) }, actBase));
+  LD.ctx.wwAfterList_(actBase.residents, true); for (let i = 0; i < 8; i++) await settle();
+  t('A8 手当ての記録を読んでいる間は札の控えを書き換えない（減り続けている人数を落とさない）', !LD.store.has('wr_watch_due') && /読み込み中/.test(LD.els['#wwBox'].innerHTML));
+  const PASTV = mkW(Object.assign({ rpc: okRpc, listMonth: '2026-09' }, actBase));
+  PASTV.ctx.wwAfterList_(actBase.residents, true); for (let i = 0; i < 8; i++) await settle();
+  t('A8 過去の月を見ている時は、今の経過の枠と目安から外れた方の行を混ぜない', !/class="ww-down"/.test(PASTV.els['#wwBox'].innerHTML) && !/今は目安から外れています/.test(PASTV.els['#wwBox'].innerHTML));
+  let rowsOld = [{ id: '901', act: 'snack', date: '2026-07-10' }, { id: '901', act: 'watch', date: '2026-10-12' }, { id: '901', act: 'watch', date: '2026-10-14' }, { id: '901', act: 'watch', date: '2026-10-16' }];
+  const OLD = mkW(Object.assign({ rpc: (fn) => fn === 'ww_act_list' ? { data: { ok: true, rows: rowsOld } } : { error: { code: 'PGRST202' } } }, actBase));
+  OLD.ctx.wwAfterList_(actBase.residents, true); for (let i = 0; i < 8; i++) await settle();
+  t('A8 新しい手当てが3日分より多くても、減り続けているのもとになった日の手当てを欄に出し、取り消せる', /class="ww-down"/.test(OLD.els['#wwBox'].innerHTML) && /data-ww-act="actvoid"[^>]*data-ad="2026-07-10"/.test(OLD.els['#wwBox'].innerHTML), OLD.els['#wwBox'].innerHTML.slice(0, 200));
+  /* A9 渡す */
+  const postedA = [], WINA = { postMessage: (d) => postedA.push(d) };
+  AC.ctx.window.open = () => WINA;
+  AC.ctx.wwHandTo_('meeting', 'w1');
+  AC.ctx.wwOnMsg_({ origin: ORG, source: WINA, data: { type: 'su-ww-ready' } });
+  const bodyA = postedA[0] && postedA[0].body;
+  t('A9 減り続けている方の候補に手当ての語・日付・何か月後・％が付き、受け取る側の確かめを通る', bodyA && bodyA.act && bodyA.act.date === '2026-07-10' && bodyA.act.acts.join(',') === 'supplement,snack' && bodyA.act.at === 3 && bodyA.act.pct === -7.3 && !!WW.payloadOf(bodyA), bodyA);
+  t('A9 議題の1行に手当てと経過が入り、氏名は入らない', /手当て（7\/10 栄養補助食品、間食）から3か月後も7\.3%減/.test(WW.agendaLine(bodyA)) && !/架空/.test(JSON.stringify(bodyA) + WW.agendaLine(bodyA)), WW.agendaLine(bodyA));
+  AC.ctx.wwHandTo_('meeting', 'w3');
+  AC.ctx.wwOnMsg_({ origin: ORG, source: WINA, data: { type: 'su-ww-ready' } });
+  t('A9 戻った方の候補には手当てを付けない', postedA[1] && postedA[1].body && postedA[1].body.act === null, postedA[1]);
+
+  /* A7 記録 */
+  AC.rpcs.length = 0; AC.toasts.length = 0;
+  AC.ctx.wwActPut_('w1', 'visit', '2026-10-19', false);
+  for (let i = 0; i < 8; i++) await settle();
+  const put = AC.rpcs.find((x) => x.fn === 'ww_act_put');
+  t('A7 共通 DB へ送るのは番号・語・日付・取消の印だけ（氏名・居室・体重を送らない）', put && JSON.stringify(Object.keys(put.args).sort()) === '["p_act","p_date","p_id","p_void"]' && put.args.p_id === '901' && put.args.p_act === 'visit' && put.args.p_date === '2026-10-19' && put.args.p_void === false && !/架空|101/.test(JSON.stringify(put.args)), put);
+  t('A7 書けた時に「記録しました」と出し、読み直す', AC.toasts.some((m) => /手当てを記録しました/.test(m)) && AC.rpcs.filter((x) => x.fn === 'ww_act_list').length === 1 && /10\/19/.test(AC.els['#wwBox'].innerHTML), AC.toasts);
+  t('A7 新しい手当てを記録しただけでは、減り続けている方から外れない（新しい手当ての経過を待っていると出す）', /class="ww-down"/.test(AC.els['#wwBox'].innerHTML) && /10\/19の手当ての経過を待っています/.test(AC.els['#wwBox'].innerHTML));
+  AC.rpcs.length = 0; AC.toasts.length = 0;
+  AC.ctx.wwActPut_('w1', 'visit', '2026-10-19', true);
+  for (let i = 0; i < 8; i++) await settle();
+  t('A7 取り消しは取消の印を付けて送り、一覧から消える', AC.rpcs[0] && AC.rpcs[0].args.p_void === true && AC.toasts.some((m) => /取り消しました/.test(m)) && !/10\/19/.test(AC.els['#wwBox'].innerHTML) && /class="ww-down"/.test(AC.els['#wwBox'].innerHTML));
+  AC.rpcs.length = 0; AC.toasts.length = 0;
+  AC.ctx.wwActPut_('w1', 'other', '2026-10-19', false); AC.ctx.wwActPut_('w1', 'visit', '2026-10-21', false); AC.ctx.wwActPut_('w1', 'visit', '2026-02-30', false); AC.ctx.wwActPut_('w2', 'visit', '2026-10-19', false);
+  for (let i = 0; i < 4; i++) await settle();
+  t('A7 決まった語でない・今日より後の日・無い日・紐づいていない方は送らない', AC.rpcs.length === 0 && AC.toasts.length === 4, AC.toasts);
+  const NG = mkW(Object.assign({ rpc: (fn) => (fn === 'ww_act_list' ? { data: { ok: true, rows: [] } } : { error: { code: '57014' } }) }, actBase));
+  NG.ctx.wwAfterList_(actBase.residents, true); for (let i = 0; i < 8; i++) await settle();
+  NG.ctx.wwActPut_('w1', 'visit', '2026-10-19', false); for (let i = 0; i < 8; i++) await settle();
+  t('A7 書けなかった時は「記録しました」と出さず、知らせる', !NG.toasts.some((m) => /記録しました/.test(m)) && NG.toasts.some((m) => /記録できませんでした/.test(m)), NG.toasts);
+  const BD = mkW(Object.assign({ rpc: (fn) => (fn === 'ww_act_list' ? { data: { ok: true, rows: [] } } : { data: { ok: false, error: 'baddate' } }) }, actBase));
+  BD.ctx.wwAfterList_(actBase.residents, true); for (let i = 0; i < 8; i++) await settle();
+  BD.ctx.wwActPut_('w1', 'visit', '2026-10-19', false); for (let i = 0; i < 8; i++) await settle();
+  t('A7 口が断った時（日付）も「記録しました」と出さない', !BD.toasts.some((m) => /記録しました/.test(m)) && BD.toasts.some((m) => /日付を確かめてください/.test(m)), BD.toasts);
+  const VO = mkW(Object.assign({ rpc: okRpc, viewOnly: true }, actBase));
+  VO.ctx.wwAfterList_(actBase.residents, true); for (let i = 0; i < 8; i++) await settle();
+  VO.rpcs.length = 0; VO.ctx.wwActPut_('w1', 'visit', '2026-10-19', false); for (let i = 0; i < 4; i++) await settle();
+  t('A7 見るだけの端末（ログインしていない）では送らない', VO.rpcs.length === 0 && VO.toasts.indexOf('見るだけ') >= 0);
+  const FD = mkW(Object.assign({ rpc: okRpc, field: true }, actBase));
+  FD.ctx.wwAfterList_(actBase.residents, true); for (let i = 0; i < 8; i++) await settle();
+  FD.ctx.wwActPut_('w1', 'visit', '2026-10-19', false); for (let i = 0; i < 4; i++) await settle();
+  t('A7 現場の端末では手当てを読まない・送らない・箱を出さない', FD.rpcs.length === 0 && FD.els['#wwBox'].innerHTML === '' && FD.writes.length === 0, FD.rpcs);
+  const NSs = mkW(Object.assign({ rpc: okRpc, session: false }, actBase));
+  NSs.ctx.wwAfterList_(actBase.residents, true); for (let i = 0; i < 8; i++) await settle();
+  t('A7 ログインの控えが無い端末では手当てを読みに行かず、「ログインすると記録できます」と出す', NSs.rpcs.length === 0 && /ログインすると手当てを記録できます/.test(NSs.els['#wwBox'].innerHTML));
+  const NOF = mkW(Object.assign({}, actBase));
+  NOF.ctx.wwAfterList_(actBase.residents, true); for (let i = 0; i < 8; i++) await settle();
+  const noH = NOF.els['#wwBox'].innerHTML;
+  t('A8 口がまだ無い時は「まだ使えません」と出し、見張りの一覧・渡すボタン・控え（減り続けている人数なし）は今までどおり', /手当ての記録はまだ使えません/.test(noH) && /data-ww-act="meeting"/.test(noH) && !/class="ww-down"/.test(noH) && Object.keys(JSON.parse(NOF.store.get('wr_watch_due'))).sort().join(',') === 'at,n,v,ww', noH.slice(0, 300));
+  const DN = mkW(Object.assign({ rpc: () => ({ error: { code: '42501' } }) }, actBase));
+  DN.ctx.wwAfterList_(actBase.residents, true); for (let i = 0; i < 8; i++) await settle();
+  t('A8 権限で断られた時は「事務所・管理者としてログインすると」と出す', /事務所・管理者としてログインすると手当てを記録できます/.test(DN.els['#wwBox'].innerHTML));
+  t('A7 押す所の属性に印刷の印（data-k）を使わない', !/data-ww-act="actvoid"[^>]*\sdata-k=/.test(boxH) && /data-ak="supplement"/.test(boxH));
+  t('A7 取消・記録の入口は見るだけの守り（wrLoginDeny）を通る', /function wwActPut_\(rid, act, date, isVoid\)\{\s*if\(!wwOn_\(\)\) return;\s*if\(wwActBusy\)\{[^}]*return; \}\s*if\(wrLoginDeny\(\)\) return;/.test(W));
 
   /* ═══════════ B 受診連絡 ═══════════ */
   console.log('— B. 受診連絡の受け取り —');
