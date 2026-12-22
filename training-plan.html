@@ -2,7 +2,7 @@
 <html lang="ja" data-ds="ops" data-su-theme="keep-hdr">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+fTgaoEsBnP79Pu1f5ZBFhmNRgkP9OFInwP4WtEMA6w=' 'sha256-WGSx+uBNPJBewLOx/9qZtN/JaKwp2hedPPETXvrpHMw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+fTgaoEsBnP79Pu1f5ZBFhmNRgkP9OFInwP4WtEMA6w=' 'sha256-Fx1TvuX9nPLKdkvuJLcOWMcuK66xFwV4IKR0zBPjNJA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -171,15 +171,22 @@ textarea{resize:vertical;min-height:5.5rem}
 #scr-list{padding-bottom:64px}   /* 右下の「不具合を報告」ボタン（共通部品）に最後の行が隠れないように */
 #listBox .lrow{cursor:pointer}
 #listBox .lrow:hover{background:var(--c-surface2)}
-.lrow{display:grid;grid-template-columns:minmax(8rem,1.6fr) 5.5rem 5rem 7rem 8rem 7rem 6rem 8rem auto;
-  gap:var(--sp-2);align-items:center;padding:var(--sp-2) var(--sp-2);
+.lrow{display:grid;grid-template-columns:minmax(4.6rem,1.5fr) 5.4rem 3.8rem 5.4rem 6.4rem minmax(6.2rem,1fr) 3rem 3.6rem minmax(3.4rem,.8fr) 3.4rem;
+  gap:var(--sp-1);align-items:center;padding:var(--sp-2) var(--sp-2);
   border-bottom:1px solid var(--c-border);font-size:var(--fs-xs)}
 .lrow.head{font-weight:var(--fw-bold);color:var(--c-ink2);background:var(--c-surface2);
   border-radius:var(--r-sm) var(--r-sm) 0 0;font-size:var(--fs-2xs)}
 .lrow .nm{font-size:var(--fs-sm);font-weight:var(--fw-bold)}
+/* 見出しの行（氏名・入居日…）は、縦に送っても画面の見出しのすぐ下に残す（本人指示 2026-12-22・高さは JS が測る） */
+.lrow.head{position:sticky;top:var(--tp-hdr-h,56px);z-index:5;box-shadow:0 1px 0 var(--c-border)}
+.lrow .lr-num{white-space:nowrap}
+/* 「抜け・ずれ」: 表の並びでは短い方を見せ、くわしい名前は読み上げにだけ出す。820px以下の縦の並びではくわしい名前を見せる */
+.lrow .lr-full{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media (max-width:820px){
   .lrow{grid-template-columns:1fr auto;grid-auto-rows:min-content;row-gap:var(--sp-1)}
   .lrow.head{display:none}
+  .lrow .lr-short{display:none}
+  .lrow .lr-full{position:static;width:auto;height:auto;overflow:visible;clip:auto;white-space:normal}
   .lrow>*{grid-column:1}
   .lrow .nm,.lrow .act{grid-column:2/3;justify-self:end}
   .lrow .nm{grid-column:1;justify-self:start}
@@ -548,7 +555,7 @@ body.blocked .sui-band{display:none}
   <div class="cd" style="padding:var(--sp-2)">
     <div class="lrow head" aria-hidden="true">
       <div>氏名</div><div>入居日</div><div>要介護度</div><div>次回期限</div><div>期限まで</div>
-      <div>状態</div><div>未作成</div><div>抜け・ずれ</div><div></div>
+      <div>状態</div><div>作成済</div><div>未作成</div><div>抜け・ずれ</div><div></div>
     </div>
     <div id="listBox"></div>
   </div>
@@ -3650,10 +3657,26 @@ function renderBanners() {
   if (pend) banner(host, 'warn', '一覧の情報が ' + pend + '件、最新になっていません。設定の「データの管理」にある「一覧を作り直す」で直せます。');
   renderBatchAllSummary(host);   /* 中7: 一括AI作成（全員分）の結果は描き直しても残す */
 }
+/* 一覧の行の数を足す（作成済・未作成の合計） */
+function listTotal(rows, key) {
+  var n = 0;
+  for (var i = 0; i < rows.length; i++) n += Number(rows[i][key]) || 0;
+  return n;
+}
+/* 一覧の見出しの行を、上に張り付く画面の見出しのすぐ下に残すための高さ（幅で変わるので測る） */
+var TP_HEAD_RO = null;
+function tpHeadTop() {
+  var hd = document.querySelector('.hdr');
+  if (!hd) return;
+  document.documentElement.style.setProperty('--tp-hdr-h', Math.round(hd.getBoundingClientRect().height) + 'px');
+  /* 札の文字などで見出しの高さだけが後から変わった時も合わせ直す（使えない端末では描く時・幅が変わった時だけ） */
+  if (!TP_HEAD_RO && typeof ResizeObserver === 'function') { TP_HEAD_RO = new ResizeObserver(function () { tpHeadTop(); }); TP_HEAD_RO.observe(hd); }
+}
 function renderList() {
   renderBanners();
   renderIndexChip();
   saveMenuDue();
+  tpHeadTop();
   try { renderDueBand(); } catch (e) { tpNote_('tp-dueband', e); }
   var box = $('listBox');
   clear(box);
@@ -3661,7 +3684,8 @@ function renderList() {
   var c = TP.alertCounts(rows);
   $('listSummary').textContent = '対象 ' + rows.length + '名（超過 ' + c.overdue + '・要注意 ' + c.warn +
     '・計画なし ' + c.none + '・期限内 ' + c.ok + (c.ended ? '・終了 ' + c.ended : '') + '）' +
-    (IDX_OK ? '' : '  ※一覧の情報を読めていないため、期限は表示できていません') +
+    (IDX_OK ? '　計画の記録：作成済 ' + listTotal(rows, 'count') + '期・未作成 ' + listTotal(rows, 'missingCount') + '期'
+      : '  ※一覧の情報を読めていないため、期限は表示できていません') +
     (ADM_MSG ? '  ※' + ADM_MSG : '');
   if (!rows.length) {
     var empty = el('p', 'muted', ROSTER.length
@@ -3699,6 +3723,11 @@ function renderList() {
       stc.appendChild(db2);
     }
     tr.appendChild(stc);
+    /* これまでに作って残っている期の数（過去の記録の数・本人指示 2026-12-22） */
+    var cc = el('div', 'lr-num', IDX_OK ? (row.count + '期') : '—');
+    cc.setAttribute('data-label', '作成済');
+    cc.setAttribute('title', 'これまでに作って残っている計画の期の数');
+    tr.appendChild(cc);
     /* 3か月ごとの期のうち、計画が残っていない期の数（開かなくても分かるように出す） */
     var mc = el('div');
     mc.setAttribute('data-label', '未作成');
@@ -3711,10 +3740,19 @@ function renderList() {
     }
     tr.appendChild(mc);
     /* 欠落（原本の無い期）と、前回作成日が直前の期と食い違う期を同じ欄に出す */
-    var notes = [];
-    if (row.gapCount) notes.push('原本の抜け' + row.gapCount + '件');
-    if (row.prevMismatch) notes.push('前回作成日のずれ' + row.prevMismatch + '件');
-    tr.appendChild(cell('抜け・ずれ', notes.length ? notes.join('　') : 'なし'));
+    /* 幅を詰めるため短く出し、くわしい名前は押さえた時の説明と読み上げに出す */
+    var notes = [], full = [];
+    if (row.gapCount) { notes.push('抜け' + row.gapCount); full.push('原本の抜け' + row.gapCount + '件'); }
+    if (row.prevMismatch) { notes.push('ずれ' + row.prevMismatch); full.push('前回作成日のずれ' + row.prevMismatch + '件'); }
+    var nc = cell('抜け・ずれ', notes.length ? '' : 'なし');
+    if (full.length) {
+      var ns = el('span', 'lr-short', notes.join('・'));
+      ns.setAttribute('aria-hidden', 'true');
+      nc.appendChild(ns);
+      nc.appendChild(el('span', 'lr-full', full.join('　')));
+      nc.setAttribute('title', full.join('　'));
+    }
+    tr.appendChild(nc);
     var act = el('div', 'act');
     var b = el('button', 'btn sm', '開く');
     b.type = 'button';
@@ -3769,6 +3807,7 @@ function showScreen(id, opts) {
   if (id === 'scr-print' && !(opts && opts.skipBuild)) buildPreview();
   if (id === 'scr-settings') renderSettings();
   if (id === 'scr-kasan') renderKasan();
+  tpHeadTop();   /* 戻るボタンの出し入れで見出しの高さが変わる */
   window.scrollTo(0, 0);
 }
 
@@ -10573,6 +10612,7 @@ function bindUI() {
     if (n && n.parentNode) n.parentNode.removeChild(n);
   });
   window.addEventListener('resize', function () {
+    tpHeadTop();
     clearTimeout(window.__tpRz);
     window.__tpRz = setTimeout(function () {
       if ($('scr-print').classList.contains('on')) applyZoom();
