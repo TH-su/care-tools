@@ -21,6 +21,8 @@
 <link rel="preload" as="script" href="facesheet-list.js?v=2026-12-20">
 <link rel="preload" as="script" href="facesheet-detail.js?v=2026-12-20">
 <link rel="preload" as="script" href="facesheet-print.js?v=2026-12-20">
+<link rel="preload" as="script" href="fs-emg-calc.js?v=2026-12-21">
+<link rel="preload" as="script" href="fs-emg.js?v=2026-12-21">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
@@ -640,6 +642,8 @@ button.geno-box{width:100%; margin:0; padding:0; font:inherit; color:inherit; li
 <!-- 見た目の共通の型（画面だけ・印刷は変えない・代表者の決定 2026-11-02） -->
 <link rel="stylesheet" href="su-theme.css?v=2026-12-04">
 <link rel="stylesheet" href="su-resident-hop.css?v=2026-11-02">
+<!-- 病院・救急隊用の紙（A4 1枚・画面には出さない）と、現場の端末の一覧の「🚑 病院・救急隊用」のボタン（2026-12-21 本人指示） -->
+<link rel="stylesheet" href="fs-emg.css?v=2026-12-21">
 </head>
 <body>
 
@@ -709,7 +713,7 @@ button.geno-box{width:100%; margin:0; padding:0; font:inherit; color:inherit; li
     <button class="btn btn-sec" id="printBtn">🖨️ 印刷</button>
     <button class="btn btn-sec" id="printAllBtn" title="入居者マスタと同じ1枚ものの形で印刷します">🖨️ 全体を印刷</button>
     <!-- 渡す相手（本人指示 2026-12-20・仮置き）。事務所の端末だけ（applyRoleBadge）・紙には出ない（.detail-actions）・選びは端末に残さない -->
-    <span class="fs-aud-wrap" id="fsAudWrap" hidden><label for="fsAud">渡す相手</label><select id="fsAud" autocomplete="off"><option value="staff" selected>社内用</option><option value="cm">ケアマネ用</option><option value="family">ご家族用</option></select></span>
+    <span class="fs-aud-wrap" id="fsAudWrap" hidden><label for="fsAud">渡す相手</label><select id="fsAud" autocomplete="off"><option value="staff" selected>社内用</option><option value="cm">ケアマネ用</option><option value="family">ご家族用</option><option value="emg">病院・救急隊用</option></select></span>
     <!-- 開いている方のカードの位置で入居者マスタの写真つき一覧を開く（番号だけを渡す・氏名は渡さない）。事務所の端末だけ（applyRoleBadge）・紙には出ない（.detail-actions）・2026-12-06・仮置き -->
     <a class="pho-link" id="phoLinkView" href="resident-master.html?view=pho" target="_blank" rel="noopener" hidden>🖼️ この方を写真つき一覧で開く ↗</a>
     <span class="vname" id="vName"></span>
@@ -836,6 +840,9 @@ if(!window.SUDialog) window.SUDialog = {
 <script src="facesheet-list.js?v=2026-12-20"></script>
 <script src="facesheet-detail.js?v=2026-12-20"></script>
 <script src="facesheet-print.js?v=2026-12-20"></script>
+<!-- 病院・救急隊用（2026-12-21 本人指示）: 純関数と画面の部品。3つの部品の後に読む・読めなくても今までの画面は動く。読んだ中身は紙とメモリだけ（端末・URL に残さない） -->
+<script src="fs-emg-calc.js?v=2026-12-21"></script>
+<script src="fs-emg.js?v=2026-12-21"></script>
 <script>
 /* ★2026-10-01: 本人確認の帯（.frombar・取り違え防止）は見出しの直下に貼り付く。見出しの高さを 48px の決め打ちにしていたため、
    見出しが2段になる iPhone では帯が見出しの下に隠れていた（修正前から一部隠れていた）。見出しの実際の高さを変数に写して追従させる。 */
