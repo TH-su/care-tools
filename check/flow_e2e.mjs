@@ -1407,6 +1407,10 @@ async function flow8training() {
   const closePop = async (page) => {
     if (await ev(page, () => document.getElementById('samplePop').classList.contains('on'))) await page.click('#spLater').catch(() => {});
   };
+  /* 「この日付で計画を追加」は作業の流れの 1 の段にある（2026-12-22）。期を作ると 2 の段へ移るので、押す前に 1 の段を出す */
+  const step1 = async (page) => {
+    if (await ev(page, () => document.getElementById('scr-edit').getAttribute('data-tps-cur') !== '1')) await page.click('#tpsBar .tps-step[data-n="1"]').catch(() => {});
+  };
   try {
     const page = await open(env, 'training-plan.html?masterId=' + ME.id);
     const opened = await waitFor(() => page.evaluate(() => { const s = document.getElementById('scr-edit'); return s && s.classList.contains('on') && document.getElementById('btnAddAt') ? true : null; }));
@@ -1420,6 +1424,7 @@ async function flow8training() {
           await sleep(300);
           await closePop(page);
         }
+        await step1(page);
         return (await plans(page)) >= 1 && (await dlgOpenN(page)) === 0;
       },
       go: (k) => pressAt(page, '#btnAddAt', k),

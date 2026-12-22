@@ -2,7 +2,7 @@
 <html lang="ja" data-ds="ops" data-su-theme="keep-hdr">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+fTgaoEsBnP79Pu1f5ZBFhmNRgkP9OFInwP4WtEMA6w=' 'sha256-zjVLni9o3GK8ZQiLCn3xoDP2tEZBBmdoB789OgcY9Gc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+fTgaoEsBnP79Pu1f5ZBFhmNRgkP9OFInwP4WtEMA6w=' 'sha256-WGSx+uBNPJBewLOx/9qZtN/JaKwp2hedPPETXvrpHMw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -24,6 +24,7 @@
 <link rel="preload" as="script" href="tp-ai-diff-calc.js?v=2026-12-07">
 <link rel="preload" as="script" href="tp-kasan-calc.js?v=2026-12-16">
 <link rel="preload" as="script" href="tp-eval-calc.js?v=2026-12-17">
+<link rel="preload" as="script" href="tp-step-calc.js?v=2026-12-22">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
@@ -323,6 +324,30 @@ body.view-cur .fprev{display:none}
 
 /* ── 期のタイムライン（作成済＝✓／未作成＝✕。色だけでなく記号と文言でも表す）── */
 .tl{display:flex;flex-direction:column;gap:var(--sp-1);margin-top:var(--sp-2)}
+/* 作業の流れ（1段ずつ出す・画面だけ・印刷しない・2026-12-22 本人指示）。名前は tps- だけで書く */
+#scr-edit[data-tps-cur="1"] [data-tps]:not([data-tps="1"]),#scr-edit[data-tps-cur="2"] [data-tps]:not([data-tps="2"]),
+#scr-edit[data-tps-cur="3"] [data-tps]:not([data-tps="3"]),#scr-edit[data-tps-cur="4"] [data-tps]:not([data-tps="4"]),
+#scr-edit[data-tps-cur="5"] [data-tps]:not([data-tps="5"]){display:none !important}
+#tpsPropCard[hidden]{display:none !important}
+#tpsShared{padding:0 var(--sp-1)}
+.tps-top{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:baseline}
+.tps-top strong{font-size:var(--fs-sm)}
+.tps-steps{list-style:none;margin:var(--sp-2) 0 0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--tap-gap)}
+.tps-step{width:100%;height:100%;min-height:var(--tap-min);display:flex;gap:var(--sp-2);align-items:flex-start;text-align:left;
+  padding:var(--sp-2);border:1px solid var(--c-line);border-radius:var(--r);background:var(--c-surface);color:var(--c-ink);font:inherit;cursor:pointer}
+.tps-step .tps-mk{flex:none;min-width:1.6em;height:1.6em;border-radius:999px;border:1px solid currentColor;display:inline-flex;align-items:center;justify-content:center;font-weight:var(--fw-bold)}
+.tps-step.tps-done .tps-mk{background:var(--c-ink);color:var(--c-surface);border-color:var(--c-ink)}
+.tps-step[aria-current="step"]{box-shadow:inset 0 0 0 2px var(--c-primary);font-weight:var(--fw-bold)}
+.tps-step .tps-tag{display:block;font-size:var(--fs-2xs);font-weight:var(--fw-bold)}
+.tps-next{margin-top:var(--sp-2);display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center}
+.tps-nav{display:flex;flex-wrap:wrap;gap:var(--tap-gap);align-items:center;justify-content:space-between}
+.tps-cur{display:none;margin-top:var(--sp-2);font-weight:var(--fw-bold)}
+@media (max-width:899px){
+  .tps-steps{gap:4px}
+  .tps-step{justify-content:center;align-items:center;padding:var(--sp-1)}
+  .tps-step .tps-tx{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .tps-cur{display:block}
+}
 .tl-row{display:flex;flex-wrap:wrap;gap:var(--tap-gap);align-items:center;
   border:1px solid var(--c-border);border-radius:var(--r-md);background:var(--c-surface);
   padding:var(--sp-1) var(--sp-2);font-size:var(--fs-xs);min-height:var(--tap-min)}
@@ -538,14 +563,35 @@ body.blocked .sui-band{display:none}
     <p class="muted" id="edSub"></p>
     <!-- 「この方の画面：」同じ方の別の画面へ同じタブで移る（su-resident-hop.js・代表者の決定 2026-11-02 案A・画面だけ） -->
     <div id="tpHop"></div>
-    <div class="stack" style="margin-top:var(--sp-2)">
+  </div>
+  <!-- 作業の流れ（5つの段を1段ずつ出す・画面だけ・2026-12-22 本人指示）。段の判定は tp-step-calc.js -->
+  <div id="tpsBar" class="cd tps-bar"></div>
+  <!-- どの段でも出す知らせ: AI の進み具合・失敗・確かめること・「元に戻す」と、評価の入口（隠れた段に出て見えなくならないように） -->
+  <div id="tpsShared">
+    <div class="stack" id="moveEvalBox" style="margin-bottom:var(--sp-3)" hidden>
+      <button id="btnMoveEvalPrev" class="btn" type="button">このⅢを前の期の報告へ移す</button>
+      <span class="muted">前の期の報告書欄（達成度・Ⅲ）がまだ空のため、この期のⅢを前の期へ移せます</span>
+    </div>
+    <!-- 3か月ごとの評価の下書き（評価の日が近い方・最新の期だけ・画面だけ・2026-12-17 本人指示） -->
+    <div class="stack ev-box" id="evalDraftBox" hidden>
+      <span id="evalDraftNote"></span>
+      <button id="btnEvalDraft" class="btn" type="button">評価の下書きを作る</button>
+    </div>
+    <div class="stack" id="tpsUndoBox">
+      <button id="btnAiUndo" class="btn" type="button" hidden>元に戻す（AIを入れる前の内容に戻す）</button>
+    </div>
+    <p class="muted" id="genState" style="margin-top:var(--sp-2)"></p>
+    <div id="aiErr"></div>
+    <div id="aiNotes"></div>
+  </div>
+  <div class="cd" data-tps="1">
+    <div class="stack">
       <div>
         <label for="planSel">計画（期）</label>
         <select id="planSel"></select>
       </div>
       <!-- D33: 作成日は期の選択のすぐ横（欄は1つのまま・二重に置かない）。新しい期の日付と取り違えないよう名前を分ける -->
       <div><label for="fPlanDate">選んでいる期の作成日（変更できます）</label><input type="date" id="fPlanDate"></div>
-      <button id="btnPullMaster" class="btn" type="button">マスタから基本情報を取り込む</button>
     </div>
     <!-- D47〜D50: 未作成の期をまとめてAIで作る（1人分＝いま開いている方・凍結仕様） -->
     <div class="stack" style="margin-top:var(--sp-2)">
@@ -563,13 +609,13 @@ body.blocked .sui-band{display:none}
     <div id="planTimeline" class="tl"></div>
   </div>
   <!-- D30/D32: 取り消した期（trash）。利用者を開いている間は0件でも出す（2026-09-04 指示） -->
-  <div class="cd" id="trashCard" hidden>
+  <div class="cd" id="trashCard" data-tps="1" hidden>
     <h3>取り消した期（<span id="trashCount">0</span>件）</h3>
     <p class="muted" id="trashHint">「元に戻す」でいつでも戻せます。「完全に削除」は元に戻せません</p>
     <div id="trashList" class="tl"></div>
   </div>
   <!-- 通知を止める（退去・機能訓練中止・作成不要）2026-10-15 本人指示。利用者を開いている間だけ出す -->
-  <div class="cd" id="stopCard" hidden>
+  <div class="cd" id="stopCard" data-tps="1" hidden>
     <h3>通知を止める（退去・機能訓練中止・作成不要）</h3>
     <p id="stopNow" role="status" aria-live="polite"></p>
     <div class="stack" style="margin-top:var(--sp-2)">
@@ -592,9 +638,12 @@ body.blocked .sui-band{display:none}
   <!-- 名簿の氏名と計画書に写した氏名が食い違った時だけ出る直しバー（本人確認バーの直下） -->
   <div id="nameFixBar"></div>
 
-  <div class="cd">
+  <div class="cd" data-tps="2">
     <h3>この期の基本事項</h3>
-    <p class="muted">作成日は上の「計画（期）」のところで直せます</p>
+    <p class="muted">作成日は 1 の「計画（期）」のところで直せます</p>
+    <div class="stack" style="margin-bottom:var(--sp-2)">
+      <button id="btnPullMaster" class="btn" type="button">マスタから基本情報を取り込む</button>
+    </div>
     <div class="grid2">
       <div><label for="fPrevDate">前回作成日</label><input type="date" id="fPrevDate"></div>
       <div><label for="fFirstDate">初回作成日</label><input type="date" id="fFirstDate"></div>
@@ -603,10 +652,6 @@ body.blocked .sui-band{display:none}
       <div><label for="fNextDue">次回期限（自動計算・上書き可）</label><input type="date" id="fNextDue"></div>
       <div><label for="fVisitDate">居宅訪問日（任意）</label><input type="date" id="fVisitDate"></div>
       <div><label for="fCmReport">ケアマネ報告日（任意）</label><input type="date" id="fCmReport"></div>
-      <div><label for="fExplainedDate">説明日</label><input type="date" id="fExplainedDate"></div>
-      <div><label for="fExplainer">説明者</label><select id="fExplainer"></select></div>
-      <div><label for="fSignOn">利用者・家族 署名受領日</label><input type="date" id="fSignOn"></div>
-      <div><label for="fSignBy">署名者（続柄など）</label><input type="text" id="fSignBy" autocomplete="off"></div>
       <div><label for="fPlanner">計画作成者</label><select id="fPlanner"></select></div>
       <div><label for="fPlannerJob">職種</label><input type="text" id="fPlannerJob" autocomplete="off"></div>
       <div><label for="fProgPlanner">プログラム作成者</label><select id="fProgPlanner"></select></div>
@@ -654,31 +699,9 @@ body.blocked .sui-band{display:none}
       </div>
     </div>
     <p class="muted">病名・発症日・直近の入院日は、カレンダーから選ぶか文字で直接入れられます。「不明」「令和7年3月頃」のような書き方もそのまま入ります。</p>
-    <div class="stack" style="margin-top:var(--sp-3)">
-      <div>
-        <label for="fStatus">状態</label>
-        <select id="fStatus">
-          <option value="none">未作成</option>
-          <option value="draft_ai">AI生成</option>
-          <option value="reviewed">確認・修正済</option>
-          <option value="printed">印刷済</option>
-          <option value="signed">家族署名受領済</option>
-        </select>
-      </div>
-      <p class="muted" id="statusHint"></p>
-    </div>
-    <div class="stack" id="moveEvalBox" style="margin-top:var(--sp-3)" hidden>
-      <button id="btnMoveEvalPrev" class="btn" type="button">このⅢを前の期の報告へ移す</button>
-      <span class="muted">前の期の報告書欄（達成度・Ⅲ）がまだ空のため、この期のⅢを前の期へ移せます</span>
-    </div>
-    <!-- 3か月ごとの評価の下書き（評価の日が近い方・最新の期だけ・画面だけ・2026-12-17 本人指示） -->
-    <div class="stack ev-box" id="evalDraftBox" hidden>
-      <span id="evalDraftNote"></span>
-      <button id="btnEvalDraft" class="btn" type="button">評価の下書きを作る</button>
-    </div>
   </div>
 
-  <div class="cd">
+  <div class="cd" data-tps="3">
     <h3>本人の様子（AIへの依頼に使う。事実だけを選ぶ）</h3>
     <div class="grid2">
       <div><label for="sAchShort">短期目標の達成度</label>
@@ -713,15 +736,15 @@ body.blocked .sui-band{display:none}
       <button id="btnGenEval" class="btn" type="button">Ⅲを埋める（依頼）</button>
       <button id="btnGenNext" class="btn" type="button">次期を生成（依頼）</button>
       <button id="btnAiRegen" class="btn" type="button">再提案</button>
-      <button id="btnAiUndo" class="btn" type="button" hidden>元に戻す（AIを入れる前の内容に戻す）</button>
     </div>
-    <p class="muted" id="genState" style="margin-top:var(--sp-2)"></p>
-    <div id="aiErr"></div>
-    <div id="aiNotes"></div>
+  </div>
+
+  <!-- AIの案（採る／採らない・確定）は 4 の段の頭に出す。案が無い時は箱ごと出さない -->
+  <div class="cd" id="tpsPropCard" data-tps="4" hidden>
     <div id="aiProposal" aria-live="polite"></div>
   </div>
 
-  <div class="cd">
+  <div class="cd" data-tps="4">
     <div class="stack">
       <div>
         <label for="editView">表示</label>
@@ -737,7 +760,7 @@ body.blocked .sui-band{display:none}
   </div>
 
   <!-- 様式比較：左＝過去の期（読み取り専用）／右＝今回（様式の中で直接編集） -->
-  <div class="cd" id="cmpBox">
+  <div class="cd" id="cmpBox" data-tps="4">
     <div class="stack">
       <div>
         <label for="cmpSel">左に出す期</label>
@@ -771,7 +794,38 @@ body.blocked .sui-band{display:none}
     </div>
   </div>
 
-  <div id="fieldsBox"></div>
+  <div id="fieldsBox" data-tps="4"></div>
+
+  <div class="cd" data-tps="5">
+    <h3>説明と署名の記録</h3>
+    <p class="muted">保存してから下の「印刷プレビューへ」で印刷し、説明した日と署名を受け取った日を入れます</p>
+    <div class="grid2">
+      <div><label for="fExplainedDate">説明日</label><input type="date" id="fExplainedDate"></div>
+      <div><label for="fExplainer">説明者</label><select id="fExplainer"></select></div>
+      <div><label for="fSignOn">利用者・家族 署名受領日</label><input type="date" id="fSignOn"></div>
+      <div><label for="fSignBy">署名者（続柄など）</label><input type="text" id="fSignBy" autocomplete="off"></div>
+    </div>
+    <div class="stack" style="margin-top:var(--sp-3)">
+      <div>
+        <label for="fStatus">状態</label>
+        <select id="fStatus">
+          <option value="none">未作成</option>
+          <option value="draft_ai">AI生成</option>
+          <option value="reviewed">確認・修正済</option>
+          <option value="printed">印刷済</option>
+          <option value="signed">家族署名受領済</option>
+        </select>
+      </div>
+      <p class="muted" id="statusHint"></p>
+    </div>
+  </div>
+
+  <!-- 段の行き来（画面だけ）。保存はどの段からでも押せるよう、下の箱は全部の段で出す -->
+  <div class="cd tps-nav">
+    <button id="tpsPrev" class="btn" type="button">← 戻る</button>
+    <span id="tpsPos" class="muted" aria-live="polite"></span>
+    <button id="tpsNext" class="btn" type="button">次へ →</button>
+  </div>
 
   <div class="cd">
     <div class="stack">
@@ -1183,6 +1237,7 @@ body.blocked .sui-band{display:none}
 <script src="tp-kasan-calc.js?v=2026-12-16"></script>
 <!-- 3か月ごとの評価の下書き（実施の記録と目標を並べ、見立ての欄を空けて出す）の純関数（2026-12-17 本人指示） -->
 <script src="tp-eval-calc.js?v=2026-12-17"></script>
+<script src="tp-step-calc.js?v=2026-12-22"></script>
 <script>
 /* ═══════════════════════════════════════════════════════════════
    TP_PURE_MODULE — 純関数だけの層（DOM・通信・localStorage に触れない）
@@ -3889,6 +3944,7 @@ function openResident(masterId, wantScr, opts) {
       setUrlMasterId(id);
       setSync('同期OK', 'ok');
       renderEdit();
+      tpsAuto(1, { stay: true });   /* 開いた時は、最新の期の次にする段から（全部済みなら 1＝次の期を作る） */
       showScreen(SCREENS.indexOf(s_(wantScr)) >= 0 ? s_(wantScr) : 'scr-edit');
       /* ★ここで索引を書かない。読むだけの経路から書くと、開いただけの端末が索引を上書きし合う。
          索引を直すのは「計画の保存に成功した後」「起動時の自己修復」「索引を再構築」の3つだけ。 */
@@ -3980,6 +4036,7 @@ function renderEdit() {
   if (fpOpen()) renderFieldPop();   /* 開いている「大きく開いて直す」窓も取り直す（AIで調整の後など） */
   updateSaveState();
   scheduleProbe();
+  tpsRender();
 }
 /* 名簿の氏名と、計画書に写してある氏名が食い違った時の直し方を画面に出す。
    ★自動では揃えない（不一致なら書かない＝M-034 の既定は変えない）。人が確かめて押した時だけ直す。 */
@@ -4251,7 +4308,7 @@ function onStatusChange() {
   if (v === 'signed' && !p.explained.date) {
     toast('説明日が空です。先に説明日を入れてから「家族署名受領済」にしてください');
     $('fStatus').value = p.status;
-    $('fExplainedDate').focus();
+    tpsReveal($('fExplainedDate')); $('fExplainedDate').focus();
     return;
   }
   /* 印刷済・署名済へ進める時、未確定のAIの案があれば先に確かめる（やめたら選び直しを元に戻す） */
@@ -4599,7 +4656,7 @@ function requestGeneration(mode) {
   var sm = sampleOf(p);
   if (!sm.trend) {
     toast('「傾向（改善・維持・低下）」は必ず選んでください');
-    $('sTrend').focus();
+    tpsReveal($('sTrend')); $('sTrend').focus();
     return;
   }
   if (mode === 'next' && DOC.plans.length > 1 && curPlanIdx !== DOC.plans.length - 1) {
@@ -4966,6 +5023,7 @@ function mountSheet(host, out) {
 function markDirty() {
   dirty = true;
   updateSaveState();
+  try { tpsRender(); } catch (e) { tpNote_('流れの帯', e); }   /* 帯の描き直しだけ（保存は止めない） */
   clearTimeout(saveTimer);
   saveTimer = setTimeout(function () { saveNow(false); }, 1500);
 }
@@ -5505,6 +5563,7 @@ function addPlanAt(date, opts) {
     keepPlanIdx(p.planId);
     markDirty();
     renderEdit();
+    if (opts.silent !== true) tpsGo(2);   /* 作った期の基本事項から始める */
     toast('第' + p.seq + '期の計画を作りました（作成日 ' + d + '）' +
       (followed ? '。後の期の「前回作成日」もこの期に合わせました' : ''));
     if (opts.silent !== true) openSamplePop(next ? 'backfill' : 'next', { fresh: true });
@@ -7625,6 +7684,7 @@ function showAiError(msg, retry) {
 /* 「元に戻す」は編集画面のAI操作の行に置いた固定ボタン（#btnAiUndo）を出し入れする（D29・1か所にまとめる） */
 function renderAiNotes(p) {
   renderAiProposal(p);   /* AIの案（前回との違い）の窓も同じ時に描き直す（2026-12-07） */
+  tpsPropSync();
   var host = $('aiNotes');
   clear(host);
   var undoBtn = $('btnAiUndo');
@@ -7718,7 +7778,7 @@ function aiRun(mode, opts) {
   }
   if (aiBusy) { toast('いまAIに問い合わせています。少しお待ちください'); return; }
   var sm = sampleOf(p);
-  if (!sm.trend) { toast('「傾向（改善・維持・低下）」は必ず選んでください'); $('sTrend').focus(); return; }
+  if (!sm.trend) { toast('「傾向（改善・維持・低下）」は必ず選んでください'); tpsReveal($('sTrend')); $('sTrend').focus(); return; }
   /* AIの返事は案（前回との違い）にするだけで欄には書かない（2026-12-07）。印刷済・署名済は止め、未確定の案があれば置き換えてよいかを聞く */
   var ow = aiProposalReplaceOk(p, opts);
   if (ow && typeof ow.then === 'function') {
@@ -7986,6 +8046,7 @@ function storeAiProposal(p, base, out, mode, model, quiet) {
   markDirty();
   if (!quiet) {
     renderEdit();
+    tpsGo(4);   /* 案を選ぶ段を出す（違いが無い時の「閉じる」もここ） */
     toast(prop.items.length
       ? ('AIの案ができました（前回と違う所 ' + prop.items.length + '件）。1件ずつ「採る」「採らない」を選んで「確定する」を押してください')
       : 'AIの案ができましたが、前回と違う所はありませんでした（欄は何も変えていません）');
@@ -9977,6 +10038,106 @@ function switchPlan(idx) {
   curPlanIdx = i;
   clearAiError();
   renderEdit();
+  if (TPS_CUR !== 1) tpsAuto(4);   /* 1（期の一覧）で選び直している間は動かさない。ほかの段では、選んだ期の次にする段を出す */
+}
+/* ═══════════ 作業の流れ（5つの段を1段ずつ出す・2026-12-22 本人指示）═══════════
+   段の判定（済み・次にする段・次にすることの1行）は tp-step-calc.js。ここは出し分けと行き来だけで、
+   保存・印刷・状態の守りには触らない。段を移っても欄の値は消えない（隠すだけ）。端末には何も残さない。 */
+var TPS_CUR = 1, TPS_KEY = '';
+function tpsInput() {
+  var p = curPlan();
+  if (!p) return { hasPlan: false };
+  var pr = p.aiProposal, n = (pr && Object.prototype.toString.call(pr.items) === '[object Array]') ? pr.items.length : 0;
+  /* 案はこの期に置いてある物だけを数える（次の期の案に入っている報告書欄の分は、次の期の側で選ぶ） */
+  return { hasPlan: true, status: p.status, pending: !!pr, pendingCount: n, planner: p.planner,
+    periodFrom: p.period && p.period.from, periodTo: p.period && p.period.to,
+    explainedDate: p.explained && p.explained.date, signOn: p.signature && p.signature.receivedOn };
+}
+/* 案の箱は、案が描かれている時だけ出す（案を描く所から呼ぶ） */
+function tpsPropSync() {
+  var c = $('tpsPropCard'), h = $('aiProposal');
+  if (c && h) c.hidden = !h.firstChild;
+}
+function tpsRender() {
+  var host = $('tpsBar');
+  if (!host || typeof TPStep !== 'object' || !TPStep) return;
+  var st = TPStep.stateOf(tpsInput()), p = curPlan(), i;
+  tpsPropSync();
+  /* 中身が変わった時だけ描き直す（入力のたびに帯を作り直さない＝押している所・読み上げを邪魔しない） */
+  var key = [TPS_CUR, st.done.join(''), st.next, st.msg, p ? p.seq + ' ' + s_(p.planDate) : ''].join('|');
+  if (key === TPS_KEY && host.firstChild) return;
+  TPS_KEY = key;
+  clear(host);
+  var top = el('div', 'tps-top');
+  top.appendChild(el('strong', null, '作業の流れ'));
+  top.appendChild(el('span', 'muted', p ? ('第' + p.seq + '期　' + s_(p.planDate)) : '（期がまだありません）'));
+  host.appendChild(top);
+  var ol = el('ol', 'tps-steps');
+  for (i = 1; i <= 5; i++) {
+    var li = el('li'), b = el('button', 'tps-step' + (st.done[i - 1] ? ' tps-done' : ''));
+    b.type = 'button';
+    b.setAttribute('data-n', String(i));
+    if (i === TPS_CUR) b.setAttribute('aria-current', 'step');
+    b.appendChild(el('span', 'tps-mk', st.done[i - 1] ? '✓' : String(i)));
+    var tx = el('span', 'tps-tx');
+    var tag = (i === TPS_CUR) ? 'いまの段' : (st.done[i - 1] ? '済み' : (i === st.next ? '次にする段' : ''));
+    if (tag) tx.appendChild(el('span', 'tps-tag', tag));
+    tx.appendChild(document.createTextNode((st.done[i - 1] ? i + '　' : '') + TPStep.NAMES[i - 1]));
+    b.appendChild(tx);
+    b.addEventListener('click', function () { tpsGo(this.getAttribute('data-n')); });
+    li.appendChild(b);
+    ol.appendChild(li);
+  }
+  host.appendChild(ol);
+  host.appendChild(el('p', 'tps-cur', 'いまの段：' + TPS_CUR + '　' + TPStep.NAMES[TPS_CUR - 1]));
+  var nx = el('div', 'tps-next');
+  nx.setAttribute('role', 'status');
+  nx.appendChild(el('strong', null, '次にすること：'));
+  nx.appendChild(el('span', null, st.msg));
+  var want = st.next || 1;
+  if (want !== TPS_CUR) {
+    var g = el('button', 'btn sm', want + ' の段を開く');
+    g.type = 'button';
+    g.setAttribute('data-n', String(want));
+    g.addEventListener('click', function () { tpsGo(this.getAttribute('data-n')); });
+    nx.appendChild(g);
+  }
+  host.appendChild(nx);
+  $('tpsPrev').disabled = (TPS_CUR <= 1);
+  $('tpsNext').disabled = (TPS_CUR >= 5);
+  $('tpsPos').textContent = TPS_CUR + ' / 5　' + TPStep.NAMES[TPS_CUR - 1];
+}
+/* 段を移る。opts.stay = true の時は画面の位置を動かさない（開いた直後・欄へ移る時） */
+function tpsGo(n, opts) {
+  if (typeof TPStep !== 'object' || !TPStep) return;
+  var bar = $('tpsBar'), ae = document.activeElement;
+  var inBar = !!(ae && bar && (bar.contains(ae) || ae === $('tpsPrev') || ae === $('tpsNext')));
+  TPS_CUR = TPStep.clampStep(n);
+  $('scr-edit').setAttribute('data-tps-cur', String(TPS_CUR));
+  tpsRender();
+  /* 隠れている間は様式の幅を測れないので、出した時に合わせ直す */
+  if (TPS_CUR === 4 && editMode() === 'sheet') { try { fitCmp(); } catch (e) { tpNote_('流れの帯（幅合わせ）', e); } scheduleCmpFit(); }
+  if (!$('scr-edit').classList.contains('on')) return;
+  /* 帯のボタンで移った時は、押していた所が消えるので、いまの段のボタンへ戻す */
+  if (inBar) {
+    var cur = bar.querySelector('.tps-step[aria-current="step"]');
+    if (cur) { try { cur.focus({ preventScroll: true }); } catch (e1) { cur.focus(); } }
+  }
+  if (!(opts && opts.stay)) {
+    /* 上に張り付く見出しの高さは幅で変わるので、測ってその下へ出す */
+    var hd = document.querySelector('.hdr'), hh = hd ? hd.getBoundingClientRect().height : 0;
+    window.scrollTo(0, Math.max(0, bar.getBoundingClientRect().top + window.pageYOffset - hh - 8));
+  }
+}
+/* 期を開いた・選び直した時の初めの段。全部済みの期は fallback の段 */
+function tpsAuto(fallback, opts) {
+  if (typeof TPStep !== 'object' || !TPStep) return;
+  tpsGo(TPStep.openStep(tpsInput(), fallback), opts);
+}
+/* 欄へ移る前に、その欄のある段を出す（隠れた欄には移れないため） */
+function tpsReveal(node) {
+  var c = node && node.closest ? node.closest('[data-tps]') : null;
+  if (c) tpsGo(c.getAttribute('data-tps'), { stay: true });
 }
 /* 起動時に1回だけ ping して、サーバーの守り一覧を控える（失敗しても止めない＝分からないまま進む） */
 function loadServerGuards() {
@@ -10159,6 +10320,8 @@ function bindUI() {
     tpThen_(addPlanAt(d), function (p) { if (p) { addAtTouched = false; refreshAddAtDate(); } });   /* 作れた時だけ今日に戻す（失敗時は入力を残す） */
   });
   $('btnPullMaster').addEventListener('click', pullMaster);
+  $('tpsPrev').addEventListener('click', function () { tpsGo(TPS_CUR - 1); });
+  $('tpsNext').addEventListener('click', function () { tpsGo(TPS_CUR + 1); });
   /* D47〜D50: 未作成の期をまとめてAIで作る（1人分＝いま開いている方） */
   $('btnBatchAi').addEventListener('click', function () {
     if (!DOC) { toast('計画書をまだ読み込めていません。一覧から利用者を開いてください'); return; }
@@ -10321,7 +10484,7 @@ function bindUI() {
   $('btnMarkExplained').addEventListener('click', function () {
     if (!curPlan()) { toast('計画がありません'); return; }
     showScreen('scr-edit');
-    $('fExplainedDate').focus();
+    tpsReveal($('fExplainedDate')); $('fExplainedDate').focus();
     toast('説明した日を入れてください（説明・同意・交付の証跡になります）');
   });
   $('btnMarkSigned').addEventListener('click', function () {
@@ -10334,7 +10497,7 @@ function bindUI() {
   function markSigned(p) {
     if (!p.explained.date) {
       showScreen('scr-edit');
-      $('fExplainedDate').focus();
+      tpsReveal($('fExplainedDate')); $('fExplainedDate').focus();
       toast('先に説明日を入れてください（説明日が無いと「家族署名受領済」にはできません）');
       return;
     }
@@ -10342,7 +10505,7 @@ function bindUI() {
     setStatus('signed');
     showScreen('scr-edit');
     renderMeta();
-    $('fSignBy').focus();
+    tpsReveal($('fSignBy')); $('fSignBy').focus();
     toast('署名を受け取った方（続柄など）を入れてください');
   }
 
