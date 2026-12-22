@@ -202,6 +202,7 @@ const CENSUS = {
   "su-ins-badge.js": [],   // メニューの証の期限の札（2026-12-20）: 代入なし（su-tile-badge.js が textContent で出す）
   "res-ins-calc.js": [],   // 証の期限の日数・区分・負担割合証の確かめの一覧と1行の純関数（2026-12-20）: 画面に触らない
   "su-medwatch-badge.js": [],   // メニューの薬の見守りの「気になる」の札（2026-12-15）: 代入なし（textContent だけ）
+  "su-fsemg-badge.js": [],   // メニューの救急の紙の項目なしの札（2026-12-21）: 代入なし（textContent だけ）
   "su-tile-badge.js": [],   // メニューの4つの札の共通の作り（2026-12-16）: 代入なし（textContent だけ）
   "su-medwatch-band.js": [],    // メニューの見守りの帯（2026-12-15）: 代入なし（createElement と textContent だけ・姓・見る点・申し送りの候補の文も textContent）
   "su-medwatch-sweep.js": [],   // 見る点を付ける処理（2026-12-15）: 画面に触らない
@@ -446,6 +447,8 @@ const CENSUS = {
   "revenue-calc.js": [],
   "res-photo-calc.js": [],   // 顔写真の純関数（2026-12-02）: 代入なし
   "fs-aud-calc.js": [],   // フェイスシートの渡す相手と渡した控えの純関数（2026-12-20）: 代入なし
+  "fs-emg-calc.js": [],   // フェイスシートの病院・救急隊用の紙の純関数（2026-12-21）: 代入なし
+  "fs-emg.js": [],   // 病院・救急隊用の紙を組む部品（2026-12-21）: 代入なし（createElement と textContent だけ）
   "su-res-photo.js": [],   // 顔写真の読み書きの部品（2026-12-02）: 代入なし（canvas と img の src だけ）
   "resident-photo.js": [   // 顔写真と写真つき一覧（2026-12-02）。写真は img の src へ形を確かめてから入れる（文字の連結で img を作らない）
     [E, "slot.innerHTML = h"],   /* 固定のボタンと、知らせの文（決まった文）を esc */

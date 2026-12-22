@@ -162,6 +162,10 @@ jobs:
         if: success() || failure()
         run: node check/facesheet_aud_e2e.mjs --shots check/out/flow
 
+      - name: フェイスシートの「病院・救急隊用」の紙（現場の端末から2押し・A4 1枚・端末に残さない）を通す（check/facesheet_emg_e2e.mjs・2026-12-21 本人指示）
+        if: success() || failure()
+        run: node check/facesheet_emg_e2e.mjs --shots check/out/flow
+
       - name: 画面の写し（架空データ）を成果物として残す
         if: failure()
         uses: actions/upload-artifact@v7
