@@ -2667,7 +2667,7 @@ if (!window.SUDialog) window.SUDialog = {
     b.disabled = true; say('送っています…');
     try {
       var r = await SUAuth.client().functions.invoke('su-ai', { body: { purpose: 'training_plan',
-        body: { model: 'claude-sonnet-5', max_tokens: 16, messages: [{ role: 'user', content: '「はい」とだけ答えてください' }] } } });
+        body: { model: 'claude-sonnet-5-6', max_tokens: 16, messages: [{ role: 'user', content: '「はい」とだけ答えてください' }] } } });
       var o = await aiProbeText(r, Math.round((Date.now() - t0) / 1000));
       say(o.t, o.k);
     } catch (e) {

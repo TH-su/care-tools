@@ -40,7 +40,7 @@ console.log('1. 1人の行だけで作る');
   const s = JSON.stringify(r.body);
   t('ほかの方の記録の目印の語は送る文に出ない', s.indexOf('ゼータ') < 0 && s.indexOf('嘔吐') < 0);
   t('呼び出しは messages 1本だけ', r.body.messages.length === 1);
-  t('許可されたモデルと用途', r.body.model === 'claude-sonnet-5' && C.PURPOSE === 'ho_summary');
+  t('許可されたモデルと用途', r.body.model === 'claude-sonnet-5-6' && C.PURPOSE === 'ho_summary');
 }
 
 console.log('2. 氏名を伏せる・送らない物');
@@ -111,6 +111,10 @@ console.log('5. 大きさ・答えの読み取り');
   t('su-ai の答えから items を読む', JSON.stringify(C.parseReply({ ok: true, status: 200, data: { content: [{ type: 'text', text: '{"items":[{"text":"a","refs":[1]}]}' }] } })) === '[{"text":"a","refs":[1]}]');
   t('JSON でない答えは読まない', C.parseReply({ ok: true, status: 200, data: { content: [{ type: 'text', text: 'こんにちは' }] } }) === null);
   t('断りの答えは読まない', C.parseReply({ ok: false, error: 'ai_limit' }) === null);
+  ['refusal', 'schema_enforcement_failed', 'max_tokens'].forEach(function (sr) {
+    t('途中で終わった答え（' + sr + '）は、JSON として読めても読まない', C.parseReply({ ok: true, status: 200, data: { stop_reason: sr, content: [{ type: 'text', text: '{"items":[{"text":"a","refs":[1]}]}' }] } }) === null);
+  });
+  t('考えた跡の塊が先にあっても本文を読む', JSON.stringify(C.parseReply({ ok: true, status: 200, data: { stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: '{"items":[]}' }] } })) === '[]');
   t('理由ごとの職員向けの文がある', ['shape', 'ref', 'name', 'date', 'time', 'num', 'word'].every((k) => typeof C.REASON_MSG[k] === 'string'));
 }
 

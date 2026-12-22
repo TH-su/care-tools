@@ -29,7 +29,7 @@ function cutF(src, name) {
   throw new Error('終わりが見つかりません: ' + name);
 }
 
-const BODY = { model: 'claude-sonnet-5', max_tokens: 100, messages: [{ role: 'user', content: '見本薬A\n見本薬B' }] };
+const BODY = { model: 'claude-sonnet-5-6', max_tokens: 100, messages: [{ role: 'user', content: '見本薬A\n見本薬B' }] };
 const OKDATA = { ok: true, status: 200, data: { content: [{ type: 'text', text: '[]' }] } };
 
 function box(o) {

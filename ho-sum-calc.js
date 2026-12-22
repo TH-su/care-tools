@@ -22,7 +22,7 @@
 
   var VERSION = '2026-12-07';
   var PURPOSE = 'ho_summary';            // AI の中継（su-ai）の用途の札（care-backend の ai.ts・ai_reserve と同じ）
-  var MODEL = 'claude-sonnet-5';         // su-ai の許可の一覧にあるモデル
+  var MODEL = 'claude-sonnet-5-6';        // su-ai の許可の一覧にあるモデル
   var MAX_TOKENS = 4000;
   var MAX_ROWS = 300;                    // 1回に送る記録の上限（超える時は期間を短くしてもらう）
   var MAX_CHARS = 60000;                 // 送る文の上限（su-ai の 200KB より十分小さく）
@@ -319,6 +319,9 @@
   /* su-ai の答え（{ok:true, status, data}）から items を取り出す。形が違えば null */
   function parseReply(res) {
     if (!res || res.ok !== true || !res.data || typeof res.data !== 'object') return null;
+    /* 断り・出力の形に合わないまま終わった・上限で切れた答えは、中身を読まずに捨てる（2026-12-22） */
+    var sr = String(res.data.stop_reason == null ? '' : res.data.stop_reason);
+    if (sr === 'refusal' || sr === 'schema_enforcement_failed' || sr === 'max_tokens') return null;
     var c = res.data.content;
     if (!Array.isArray(c)) return null;
     var txt = '';
