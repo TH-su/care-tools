@@ -635,6 +635,11 @@ async function errOf(p) { try { await p; return 'OK'; } catch (e) { return s_(e 
       /if \(pl && tpdPendingOf_\(pl\)\) row\.appendChild\(el\('span', 'tpd-tag', 'AIの案（未確定）'\)\);/.test(cut('renderTimeline')) && /\.tpd-tag\{/.test(src));
   }
 
+  console.log('\n【12b】期の一覧は新しい期を上に並べる（本人指示 2026-12-22）');
+  {
+    t('期の一覧は終わり（新しい期）から描く', /for \(i = tl\.length - 1; i >= 0; i--\) \{\s*var it = tl\[i\];/.test(cut('renderTimeline')) && !/for \(i = 0; i < tl\.length; i\+\+\)/.test(cut('renderTimeline')));
+  }
+
   console.log('\n【13】元に戻す・前の期・一括の「前回」・古い道を外した');
   {
     const { box, p, base } = runEnv();
