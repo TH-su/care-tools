@@ -457,7 +457,7 @@ const pending = (async () => {
 
   console.log('\n— 13. 送信が途中で止まった事実を reset の後まで残す・行の小数・戻る時の読み直し（反証の2巡目） —');
   {
-    /* 1束目は入り、2束目で止まる。mode: '42501'（権限で断られ、鍵の画面の確かめの後で reset）／'net'（通信の失敗の後、10分で reset） */
+    /* 1束目は入り、2束目で止まる。mode: '42501'（権限で断られ、鍵の画面の確かめの後で reset）／'net'（通信の失敗の後、15分で reset） */
     async function midStop(mode) {
       A.reset();
       const c = mkCtx({ fail: () => { setTimeout(() => A.reset(), 5); } });
@@ -483,7 +483,7 @@ const pending = (async () => {
     A.html(r.c); await tick(); r.c.pend[r.c.pend.length - 1].res({ ok: true, months: [] }); await tick();
     t('道1: 開け直すと「取り込みの途中で止まりました」を出す', A.html(r.c).indexOf('取り込みの途中で止まりました。同じファイルを選ぶと続きから確かめ直します。') > 0);
     r = await midStop('net');
-    t('道2: 通信の失敗で止まった知らせを読まないまま10分で捨てても、印は残る', r.stopped && T.state().imp === null && T.cutMid() === true);
+    t('道2: 通信の失敗で止まった知らせを読まないまま15分で捨てても、印は残る', r.stopped && T.state().imp === null && T.cutMid() === true);
     A.html(r.c); await tick(); r.c.pend[r.c.pend.length - 1].res({ ok: true, months: [] }); await tick();
     t('道2: 開け直すと知らせを出す', A.html(r.c).indexOf('取り込みの途中で止まりました') > 0);
     A.reset();
@@ -539,7 +539,7 @@ const pending = (async () => {
   t('画面のタブのボタンの並びは TABS と同じ', tabs.join() === 'run,slip,export,bonus,profile,yearend,freee,settings', tabs);
   t('部品は端末に何も残さない・console に出さない', !/localStorage|sessionStorage|indexedDB|document\.cookie|console\./.test(SRC));
   t('部品は通信を自分で作らない（ctx.rpc だけ）', !/fetch\(|XMLHttpRequest|SUAuth/.test(SRC));
-  t('payroll.html は部品を payroll.js より前に読み、先読みにも同じ版で置く', H.indexOf('<script src="payroll-freee-archive.js?v=2026-12-19"></script>') > 0 && H.indexOf('<script src="payroll-freee-archive.js?v=') < H.indexOf('<script src="payroll.js?v=') && /<link rel="preload" as="script" href="payroll-freee-archive\.js\?v=2026-12-19">/.test(H));
+  t('payroll.html は部品を payroll.js より前に読み、先読みにも同じ版で置く', H.indexOf('<script src="payroll-freee-archive.js?v=2026-12-22"></script>') > 0 && H.indexOf('<script src="payroll-freee-archive.js?v=') < H.indexOf('<script src="payroll.js?v=') && /<link rel="preload" as="script" href="payroll-freee-archive\.js\?v=2026-12-22">/.test(H));
 })().catch((e) => { fail++; console.log('  ✗ 動かして確かめる試験が止まった  → ' + (e && e.stack || e)); });
 
 pending.then(() => {
