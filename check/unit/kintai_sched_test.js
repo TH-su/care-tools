@@ -104,7 +104,7 @@ t('payroll.js は kintai_month_get の予定をそのまま数え直す（手直
 t('kintai.js の月の計算の3か所（今の月分・年別・有給のさかのぼり）は sched_edits を schedEdits として渡す', (K.match(/C\.computeMonth\(\{[^}]*schedEdits: (data|d)\.sched_edits/g) || []).length === 3 && (K.match(/C\.computeMonth\(\{/g) || []).length === 3);
 t('payroll.js の締めた勤怠の確かめ（verifyKintai）は kintai_month_get の sched_edits を schedEdits として渡す', /K\.computeMonth\(\{[^}]*schedEdits: arr\(d\.sched_edits\)/.test(read('payroll.js')));
 
-console.log('\n— 6. 国の祝日は休み（統合 0246・代表者の決定 2026-12-22） —');
+console.log('\n— 6. 国の祝日と年末年始は休み（統合 0246・0247・代表者の決定 2026-12-22） —');
 {
   const WD = ['日', '月', '火', '水', '木', '金', '土'], WD_ORDER = [1, 2, 3, 4, 5, 6, 0];
   const weekTxt = new Function('WD', 'WD_ORDER', between('  function weekTxt(w) {', '\n  function ymdSl(') + '\nreturn weekTxt;')(WD, WD_ORDER);
@@ -121,7 +121,7 @@ console.log('\n— 6. 国の祝日は休み（統合 0246・代表者の決定 2
     const $ = (id) => els[id] || null;
     return new Function('$', 'WD', 'WD_ORDER', 'defBreak', fw + '\nreturn fixedWeek;')($, WD, WD_ORDER, () => 60)({ textContent: '' });
   }
-  t('窓で「国の祝日は休み」に✔︎ → 週の形に hol {off:true}', JSON.stringify(run(true, true).hol) === '{"off":true}' && Object.keys(run(true, true)).length === 8);
+  t('窓で「国の祝日と年末年始は休み」に✔︎ → 週の形に hol {off:true}', JSON.stringify(run(true, true).hol) === '{"off":true}' && Object.keys(run(true, true)).length === 8);
   t('✔︎なし・欄が無い時は hol を入れない（曜日の7つだけ）', !('hol' in run(false, true)) && !('hol' in run(false, false)) && Object.keys(run(false, true)).length === 7);
   const of2 = between('function openFixed(sid)', '\n  function fixedWeek(');
   t('窓の✔︎は今の版の印を引き継ぐ（既定は外す）', /id="fx-hol"' \+ \(wk\.hol && wk\.hol\.off === true \? ' checked' : ''\)/.test(of2) && !/hol/.test(between('var FX_DEFAULT = ', ';\n')));
