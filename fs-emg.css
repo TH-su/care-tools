@@ -1,0 +1,67 @@
+/* fs-emg.css — フェイスシートの「病院・救急隊用」の紙（A4 1枚）と、現場の端末の一覧の札のボタン（本人指示 2026-12-21・見た目は仮置き）
+   ・紙の箱（#fsEmgPaper）は画面には出さない。<html class="fs-emg-on"> の間の印刷でだけ、紙の箱だけを出す（ほかの画面の物は出さない）
+   ・クラスの印が無い時の印刷（今までの帳票）には1つも効かない
+   ・文字の大きさは --fe-fs（部品 fs-emg.js が A4 1枚に収まるまで下げる）。zoom・transform:scale は使わない
+   ・名前は部品の接頭辞（fe-・fsemg-）と箱の id だけで書く */
+#fsEmgPaper{display:none}
+/* 高さを測る間だけ、紙と同じ幅（A4 の余白 10mm の内側 190mm）で画面の外に置く */
+html.fs-emg-measure #fsEmgPaper{display:block; position:absolute; left:-10000px; top:0; width:190mm; visibility:hidden}
+#fsEmgPaper .fe-probe{height:272mm; width:1px}   /* 紙の中身の高さ 277mm から 5mm の余裕を引いた目安 */
+
+#fsEmgPaper{--fe-fs:10.5pt; font-size:var(--fe-fs); line-height:1.35; color:#000; background:#fff;
+  font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic","Noto Sans JP","Noto Sans CJK JP",Meiryo,sans-serif}
+#fsEmgPaper .fe-sheet{width:100%}
+#fsEmgPaper .fe-head{border-bottom:2px solid #000; padding-bottom:.25em; margin-bottom:.35em}
+#fsEmgPaper .fe-stamp{font-size:.85em; text-align:right}
+#fsEmgPaper .fe-name{margin:0; font-size:1.9em; font-weight:700; line-height:1.2}
+#fsEmgPaper .fe-kana{display:block; font-size:.45em; font-weight:400}
+#fsEmgPaper .fe-bits{font-size:1em; margin-top:.15em}
+#fsEmgPaper .fe-top{display:grid; grid-template-columns:auto 1fr auto 1.4fr; gap:.2em .6em; align-items:baseline;
+  border:2px solid #000; padding:.3em .5em; margin-bottom:.4em}
+#fsEmgPaper .fe-top-k{font-weight:700; font-size:1.05em}
+#fsEmgPaper .fe-top-v{font-weight:700; font-size:1.1em; white-space:pre-wrap; overflow-wrap:anywhere}
+#fsEmgPaper .fe-cols{display:grid; grid-template-columns:1fr 1fr; gap:.5em; align-items:start}
+#fsEmgPaper .fe-col{min-width:0}
+#fsEmgPaper .fe-sec{border:1px solid #000; margin-bottom:.4em; padding:0 .45em .3em; break-inside:avoid}
+#fsEmgPaper .fe-h{margin:0 -.45em .25em; padding:.12em .45em; font-size:1em; font-weight:700; background:#ddd; border-bottom:1px solid #000;
+  -webkit-print-color-adjust:exact; print-color-adjust:exact}
+#fsEmgPaper .fe-h3{margin:.2em 0 .05em; font-size:.9em; font-weight:700}
+#fsEmgPaper .fe-list{margin:0; padding-left:1.6em}
+#fsEmgPaper .fe-list li{overflow-wrap:anywhere}
+#fsEmgPaper .fe-p{margin:.1em 0}
+#fsEmgPaper .fe-kv{display:grid; grid-template-columns:7.2em 1fr; gap:.4em; padding:.08em 0}
+#fsEmgPaper .fe-k{font-weight:700; font-size:.9em}
+#fsEmgPaper .fe-v{white-space:pre-wrap; overflow-wrap:anywhere}
+#fsEmgPaper .fe-none{font-weight:400; color:#000; font-style:normal}
+#fsEmgPaper .fe-none::before{content:"― "}
+#fsEmgPaper .fe-tbl{width:100%; border-collapse:collapse; font-size:.9em}
+#fsEmgPaper .fe-tbl th,#fsEmgPaper .fe-tbl td{border:1px solid #000; padding:.08em .35em; text-align:left; vertical-align:top; overflow-wrap:anywhere}
+#fsEmgPaper .fe-tbl th{font-weight:700; background:#eee; -webkit-print-color-adjust:exact; print-color-adjust:exact}
+#fsEmgPaper .fe-tbl .fe-d{white-space:nowrap; width:3.2em}
+#fsEmgPaper .fe-famrow{display:flex; flex-wrap:wrap; gap:.1em .6em; align-items:baseline; padding:.12em 0; border-bottom:1px dotted #000}
+#fsEmgPaper .fe-famrow:last-child{border-bottom:0}
+#fsEmgPaper .fe-fam-h{font-weight:700}
+#fsEmgPaper .fe-fam-p{font-size:1.25em; font-weight:700; letter-spacing:.03em}
+#fsEmgPaper .fe-fam-t{font-size:.9em}
+#fsEmgPaper .fe-foot{font-size:.82em; margin-top:.1em}
+#fsEmgPaper .fe-miss{font-weight:700}
+
+@media print{
+  html.fs-emg-on body>*:not(#fsEmgPaper){display:none !important}
+  html.fs-emg-on #fsEmgPaper{display:block !important; position:static; width:auto; visibility:visible}
+  html.fs-emg-on,html.fs-emg-on body{background:#fff !important; margin:0 !important; padding:0 !important}
+}
+
+/* 現場の端末の一覧: 札とボタンを1つのますに縦に並べる（札の中身は変えない） */
+@media screen{
+  .fsemg-cell{display:flex; flex-direction:column; gap:4px; min-width:0}
+  .fsemg-cell>.rcard{flex:1 1 auto}
+  .fsemg-btn{min-height:44px; padding:6px 10px; border:1px solid #8a1f11; border-radius:9px; background:#fff; color:#8a1f11;
+    font-size:1rem; font-weight:700; cursor:pointer; text-align:center}
+  .fsemg-btn:hover{background:#fdecea}
+  .fsemg-btn:focus-visible{outline:3px solid #1a4fa0; outline-offset:2px}
+}
+@media print{ .fsemg-btn{display:none !important} }
+/* 直近7日の表: 食事と目印の列の幅を決める（測定の多い日でも食事が折れないように） */
+#fsEmgPaper .fe-tbl th:nth-child(3),#fsEmgPaper .fe-tbl td:nth-child(3){width:15em; white-space:nowrap}
+#fsEmgPaper .fe-tbl th:nth-child(4),#fsEmgPaper .fe-tbl td:nth-child(4){width:9em}

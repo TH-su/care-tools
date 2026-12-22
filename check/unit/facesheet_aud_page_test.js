@@ -40,7 +40,7 @@ console.log('A 置き場所');
   t('A1 「全体を印刷」の後ろ・操作の段（.detail-actions）の中に select', iAll >= 0 && iSel > iAll);
   t('A2 label が select を指す・文言は「渡す相手」', /<label for="fsAud">渡す相手<\/label><select id="fsAud"/.test(acts));
   const opts = (acts.match(/<option value="([a-z]+)"( selected)?>([^<]*)<\/option>/g) || []);
-  t('A3 選択肢は3つ（社内用が既定・ケアマネ用・ご家族用）', opts.length === 3 && /value="staff" selected>社内用/.test(opts[0]) && /value="cm">ケアマネ用/.test(opts[1]) && /value="family">ご家族用/.test(opts[2]), opts);
+  t('A3 選択肢は4つ（社内用が既定・ケアマネ用・ご家族用・病院・救急隊用＝2026-12-21 本人指示で足した・紙は別の部品 fs-emg.js が作る）', opts.length === 4 && /value="staff" selected>社内用/.test(opts[0]) && /value="cm">ケアマネ用/.test(opts[1]) && /value="family">ご家族用/.test(opts[2]) && /value="emg">病院・救急隊用/.test(opts[3]), opts);
   t('A4 選びの箱は初め hidden（事務所の端末だけで出す）', /<span class="fs-aud-wrap" id="fsAudWrap" hidden>/.test(acts));
   t('A5 一言は role=status・aria-live・初め hidden', /<p class="fs-aud-note" id="fsAudNote" role="status" aria-live="polite" hidden><\/p>/.test(RAW));
   t('A6 控えの行は初め hidden・記録のボタンは読み上げの名前を持つ', /<div class="fs-ho" id="fsHo" hidden>/.test(RAW) && /<button type="button" class="btn btn-sec" id="fsHoPut" hidden>[^<]+<\/button>/.test(RAW));
