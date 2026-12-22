@@ -216,6 +216,7 @@ const CENSUS = {
   "help-start.js": [],   // 最初の30分で覚える5つ（2026-12-09）: 代入なし（textContent・hidden・属性だけ）
   "login-invite.js": [],   // 招待の案内の紙（2026-12-05）: 代入なし（textContent と replaceChildren だけ）
   "tp-kasan-calc.js": [],   // 加算の要件の判定（2026-12-12）: 代入なし（純関数・画面に触らない）
+  "tp-step-calc.js": [],   // 作業の流れの段の判定（2026-12-22）: 代入なし（純関数・画面に触らない）
   "tp-eval-calc.js": [],   // 3か月ごとの評価の下書き（2026-12-17）: 代入なし（純関数・画面に触らない）
   "enroll.html": [],
   "unsent.html": [],

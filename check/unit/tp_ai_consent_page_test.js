@@ -314,7 +314,7 @@ async function errOf(p) { try { await p; return 'OK'; } catch (e) { return s_(e 
       curPlan: () => box.DOC.plans[box.curPlanIdx],
       aiReady: () => true, sampleOf: () => ({ trend: '維持', achievement: {}, tags: [] }), aiModel: () => 'm1',
       clearAiError() {}, setAiBusy(on) { box.aiBusy = !!on; }, setAdjustBusy() {}, requestGeneration() {},
-      showAiError: (m) => st.errs.push(m), toast: (m) => st.toasts.push(m), markDirty: () => { st.dirty++; }, renderEdit: () => { st.edits++; },
+      showAiError: (m) => st.errs.push(m), toast: (m) => st.toasts.push(m), markDirty: () => { st.dirty++; }, renderEdit: () => { st.edits++; }, tpsGo: (n) => { st.steps = (st.steps || []).concat([n]); },
       $: () => ({ focus() {}, disabled: false, textContent: '' }),
       tpHold_: () => 1, tpSame_: () => true,
       nowIso: () => '2026-12-07T05:00:00.000Z', currentStaffName: () => '職員甲',
