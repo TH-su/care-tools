@@ -31,15 +31,19 @@ t('合計を一覧の上の行に出す（読めていない時は出さない�
   const listTotal = new Function(fn('listTotal') + '; return listTotal;')();
   t('合計は数だけを足す（数でない値は 0）', listTotal([{ count: 3, missingCount: 1 }, { count: '2' }, { count: 'x' }, {}], 'count') === 5 && listTotal([], 'count') === 0);
 }
-t('抜け・ずれは短く出し、くわしい名前は説明と読み上げに出す', /notes\.push\('抜け' \+ row\.gapCount\)/.test(RL) && /full\.push\('原本の抜け'/.test(RL) && /full\.push\('前回作成日のずれ'/.test(RL) && /setAttribute\('title', full\.join/.test(RL) && /setAttribute\('aria-label', full\.join/.test(RL));
+t('抜け・ずれは短く出し、くわしい名前は説明と読み上げに出す', /notes\.push\('抜け' \+ row\.gapCount\)/.test(RL) && /full\.push\('原本の抜け'/.test(RL) && /full\.push\('前回作成日のずれ'/.test(RL) && /setAttribute\('title', full\.join/.test(RL) && /el\('span', 'lr-full', full\.join/.test(RL) && /ns\.setAttribute\('aria-hidden', 'true'\)/.test(RL) && !/aria-label', full/.test(RL));
+t('くわしい名前は表の並びでは読み上げにだけ出し、820px以下では見せる', /\.lrow \.lr-full\{position:absolute;width:1px;height:1px/.test(HTML) && /\.lrow \.lr-short\{display:none\}\s*\.lrow \.lr-full\{position:static/.test(HTML));
 t('値は文字として入れる（innerHTML を使わない）', !/innerHTML/.test(RL));
 
 console.log('3. 横に送らずに入る幅');
 {
   const g = (HTML.match(/\.lrow\{display:grid;grid-template-columns:([^;]+);\s*gap:var\(--sp-1\)/) || [])[1] || '';
   const parts = g.match(/minmax\([^)]*\)|[\d.]+rem|auto/g) || [];
+  t('★列の幅に auto を使わない（見出しの行と中身の行で列の位置がずれるため）', parts.length > 0 && parts.indexOf('auto') < 0, parts);
+  const stMin = parseFloat(((parts[5] || '').match(/minmax\(([\d.]+)rem/) || [])[1]);
+  t('状態の列は「AI下書き 12期」の札が入る幅（6.2rem 以上）', stMin >= 6.2, stMin);
   t('列の幅の指定は10個', parts.length === 10, parts);
-  /* いちばん狭い時の幅（rem）: minmax は下限・auto は「開く」のボタン（約3.5rem）・すき間 4px×9・行の左右 8px×2・箱と画面の余白 約40px */
+  /* いちばん狭い時の幅（rem）: minmax は下限・すき間 4px×9・行の左右 8px×2・箱と画面の余白 約40px */
   const min = parts.reduce((a, x) => a + (x === 'auto' ? 3.5 : parseFloat((x.match(/minmax\(([\d.]+)rem/) || x.match(/([\d.]+)rem/))[1])), 0);
   const px = min * 16 + 4 * 9 + 16 + 40;
   t('★幅821pxで全部の列が入る見積もり（' + Math.round(px) + 'px）', px <= 821, px);

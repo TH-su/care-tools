@@ -2,7 +2,7 @@
 <html lang="ja" data-ds="ops" data-su-theme="keep-hdr">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+fTgaoEsBnP79Pu1f5ZBFhmNRgkP9OFInwP4WtEMA6w=' 'sha256-5zjUbBmS16Qrd4f6jZfFPFSyVY+/N6PbkzgfRJMkpMY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+fTgaoEsBnP79Pu1f5ZBFhmNRgkP9OFInwP4WtEMA6w=' 'sha256-Fx1TvuX9nPLKdkvuJLcOWMcuK66xFwV4IKR0zBPjNJA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -171,7 +171,7 @@ textarea{resize:vertical;min-height:5.5rem}
 #scr-list{padding-bottom:64px}   /* 右下の「不具合を報告」ボタン（共通部品）に最後の行が隠れないように */
 #listBox .lrow{cursor:pointer}
 #listBox .lrow:hover{background:var(--c-surface2)}
-.lrow{display:grid;grid-template-columns:minmax(5rem,1.5fr) 5.4rem 3.8rem 5.4rem 6.4rem minmax(5rem,1fr) 3.4rem 3.8rem minmax(3.6rem,.8fr) auto;
+.lrow{display:grid;grid-template-columns:minmax(4.6rem,1.5fr) 5.4rem 3.8rem 5.4rem 6.4rem minmax(6.2rem,1fr) 3rem 3.6rem minmax(3.4rem,.8fr) 3.4rem;
   gap:var(--sp-1);align-items:center;padding:var(--sp-2) var(--sp-2);
   border-bottom:1px solid var(--c-border);font-size:var(--fs-xs)}
 .lrow.head{font-weight:var(--fw-bold);color:var(--c-ink2);background:var(--c-surface2);
@@ -180,9 +180,13 @@ textarea{resize:vertical;min-height:5.5rem}
 /* 見出しの行（氏名・入居日…）は、縦に送っても画面の見出しのすぐ下に残す（本人指示 2026-12-22・高さは JS が測る） */
 .lrow.head{position:sticky;top:var(--tp-hdr-h,56px);z-index:5;box-shadow:0 1px 0 var(--c-border)}
 .lrow .lr-num{white-space:nowrap}
+/* 「抜け・ずれ」: 表の並びでは短い方を見せ、くわしい名前は読み上げにだけ出す。820px以下の縦の並びではくわしい名前を見せる */
+.lrow .lr-full{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media (max-width:820px){
   .lrow{grid-template-columns:1fr auto;grid-auto-rows:min-content;row-gap:var(--sp-1)}
   .lrow.head{display:none}
+  .lrow .lr-short{display:none}
+  .lrow .lr-full{position:static;width:auto;height:auto;overflow:visible;clip:auto;white-space:normal}
   .lrow>*{grid-column:1}
   .lrow .nm,.lrow .act{grid-column:2/3;justify-self:end}
   .lrow .nm{grid-column:1;justify-self:start}
@@ -3660,9 +3664,13 @@ function listTotal(rows, key) {
   return n;
 }
 /* 一覧の見出しの行を、上に張り付く画面の見出しのすぐ下に残すための高さ（幅で変わるので測る） */
+var TP_HEAD_RO = null;
 function tpHeadTop() {
   var hd = document.querySelector('.hdr');
-  if (hd) document.documentElement.style.setProperty('--tp-hdr-h', Math.round(hd.getBoundingClientRect().height) + 'px');
+  if (!hd) return;
+  document.documentElement.style.setProperty('--tp-hdr-h', Math.round(hd.getBoundingClientRect().height) + 'px');
+  /* 札の文字などで見出しの高さだけが後から変わった時も合わせ直す（使えない端末では描く時・幅が変わった時だけ） */
+  if (!TP_HEAD_RO && typeof ResizeObserver === 'function') { TP_HEAD_RO = new ResizeObserver(function () { tpHeadTop(); }); TP_HEAD_RO.observe(hd); }
 }
 function renderList() {
   renderBanners();
@@ -3736,8 +3744,14 @@ function renderList() {
     var notes = [], full = [];
     if (row.gapCount) { notes.push('抜け' + row.gapCount); full.push('原本の抜け' + row.gapCount + '件'); }
     if (row.prevMismatch) { notes.push('ずれ' + row.prevMismatch); full.push('前回作成日のずれ' + row.prevMismatch + '件'); }
-    var nc = cell('抜け・ずれ', notes.length ? notes.join('・') : 'なし');
-    if (full.length) { nc.setAttribute('title', full.join('　')); nc.setAttribute('aria-label', full.join('　')); }
+    var nc = cell('抜け・ずれ', notes.length ? '' : 'なし');
+    if (full.length) {
+      var ns = el('span', 'lr-short', notes.join('・'));
+      ns.setAttribute('aria-hidden', 'true');
+      nc.appendChild(ns);
+      nc.appendChild(el('span', 'lr-full', full.join('　')));
+      nc.setAttribute('title', full.join('　'));
+    }
     tr.appendChild(nc);
     var act = el('div', 'act');
     var b = el('button', 'btn sm', '開く');
