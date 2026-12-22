@@ -104,13 +104,13 @@ t('payroll.js は kintai_month_get の予定をそのまま数え直す（手直
 t('kintai.js の月の計算の3か所（今の月分・年別・有給のさかのぼり）は sched_edits を schedEdits として渡す', (K.match(/C\.computeMonth\(\{[^}]*schedEdits: (data|d)\.sched_edits/g) || []).length === 3 && (K.match(/C\.computeMonth\(\{/g) || []).length === 3);
 t('payroll.js の締めた勤怠の確かめ（verifyKintai）は kintai_month_get の sched_edits を schedEdits として渡す', /K\.computeMonth\(\{[^}]*schedEdits: arr\(d\.sched_edits\)/.test(read('payroll.js')));
 
-console.log('\n— 6. 国の祝日は休み（統合 0246・代表者の決定 2026-12-22） —');
+console.log('\n— 6. 国の祝日と年末年始は休み（統合 0246・0247・代表者の決定 2026-12-22） —');
 {
   const WD = ['日', '月', '火', '水', '木', '金', '土'], WD_ORDER = [1, 2, 3, 4, 5, 6, 0];
   const weekTxt = new Function('WD', 'WD_ORDER', between('  function weekTxt(w) {', '\n  function ymdSl(') + '\nreturn weekTxt;')(WD, WD_ORDER);
   const base = { '0': { off: true }, '1': { start: '08:30', end: '17:30', break_min: 60 }, '2': { off: true }, '3': { off: true }, '4': { off: true }, '5': { off: true }, '6': { off: true } };
   t('印の無い週の文は今までどおり（祝日の語を足さない）', weekTxt(base).indexOf('祝日') < 0 && /^月 08:30〜17:30（休憩60分）・火 休み/.test(weekTxt(base)));
-  t('印のある週の文の終わりに「・祝日 休み」', /・日 休み・祝日 休み$/.test(weekTxt(Object.assign({ hol: { off: true } }, base))));
+  t('印のある週の文の終わりに「・祝日と年末年始 休み」（0247）', /・日 休み・祝日と年末年始 休み$/.test(weekTxt(Object.assign({ hol: { off: true } }, base))));
   t('印の形が違えば足さない', weekTxt(Object.assign({ hol: true }, base)).indexOf('祝日') < 0);
   /* fixedWeek を偽の入力欄で動かす */
   const fw = between('  function fixedWeek(msg) {', '\n  function saveFixed(');
@@ -121,7 +121,7 @@ console.log('\n— 6. 国の祝日は休み（統合 0246・代表者の決定 2
     const $ = (id) => els[id] || null;
     return new Function('$', 'WD', 'WD_ORDER', 'defBreak', fw + '\nreturn fixedWeek;')($, WD, WD_ORDER, () => 60)({ textContent: '' });
   }
-  t('窓で「国の祝日は休み」に✔︎ → 週の形に hol {off:true}', JSON.stringify(run(true, true).hol) === '{"off":true}' && Object.keys(run(true, true)).length === 8);
+  t('窓で「国の祝日と年末年始は休み」に✔︎ → 週の形に hol {off:true}', JSON.stringify(run(true, true).hol) === '{"off":true}' && Object.keys(run(true, true)).length === 8);
   t('✔︎なし・欄が無い時は hol を入れない（曜日の7つだけ）', !('hol' in run(false, true)) && !('hol' in run(false, false)) && Object.keys(run(false, true)).length === 7);
   const of2 = between('function openFixed(sid)', '\n  function fixedWeek(');
   t('窓の✔︎は今の版の印を引き継ぐ（既定は外す）', /id="fx-hol"' \+ \(wk\.hol && wk\.hol\.off === true \? ' checked' : ''\)/.test(of2) && !/hol/.test(between('var FX_DEFAULT = ', ';\n')));
