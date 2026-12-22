@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="su-csp-connect" content="local-minutes">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-rUVX+HzDVEVKWtTG3ocW34pRmEHrgIb4M5jd4mDNoh8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:47821; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-EyWYRKlfn5pmP24JS/Ji8zzNAH6UdtsJkjFBVjBcbPU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:47821; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -17,7 +17,7 @@
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="care-meeting-calc.js?v=2026-12-20">
 <link rel="preload" as="script" href="meeting-plan-calc.js?v=2026-12-08">
-<link rel="preload" as="script" href="weight-watch-calc.js?v=2026-12-18">
+<link rel="preload" as="script" href="weight-watch-calc.js?v=2026-12-22">
 <link rel="preload" as="script" href="su-resident-hop.js?v=2026-12-13">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
@@ -46,7 +46,7 @@
 <script src="care-meeting-calc.js?v=2026-12-20"></script>
 <script src="meeting-plan-calc.js?v=2026-12-08"></script>   <!-- 結論からサービスの変更を取り出す決まり（週間計画へ次の計画の候補として渡す・AI は呼ばない・2026-12-08） -->
 <!-- 体重管理の見張りから届く議題の候補を確かめ直して文を組む部品（2026-12-18 本人指示） -->
-<script src="weight-watch-calc.js?v=2026-12-18"></script>
+<script src="weight-watch-calc.js?v=2026-12-22"></script>
 <script src="su-resident-hop.js?v=2026-12-13"></script>
 <style>
 /* サービス担当者会議の記録（2026-10-23 代表者の決定・段階2）。
@@ -4068,7 +4068,7 @@ function attDel_(i){
    ・受け取った候補は WeightWatchCalc.payloadOf で確かめ直し、開いている方の番号と同じ時だけ、議題の1行（agendaLine）をこの画面で組んで見せる
    ・人が［招集の文の議題に足す］を押した時だけ、招集の文の議題の案に足す（同じ行は2回足さない）。記録・下書きには自分で書かない
    ・候補はメモリだけ（端末・URL に残さない）。氏名は渡されない。外部の AI へは送らない。現場の端末では出さない */
-var wwIn=null, wwAskAt=0, wwWait=0;   // wwIn: {id, line}
+var wwIn=null, wwAskAt=0, wwWait=0;   // wwIn: {id, line, act}
 function wwFromWeight_(){ try{ return new URLSearchParams(location.search||'').get('from')==='weight'; }catch(e){ return false; } }
 function wwAsk_(){
   if(wwAskAt||!cur||isField()||!window.WeightWatchCalc||!wwFromWeight_()) return;
@@ -4090,7 +4090,7 @@ function wwOnMsg_(ev){
   var body=WeightWatchCalc.payloadOf(d.body);
   if(!body||String(body.id)!==String(cur.id)){ toast('⚠ 体重管理から届いた候補が開いている方と合わないため、入れていません'); return; }
   var line=WeightWatchCalc.agendaLine(body); if(!line) return;
-  wwIn={id:String(cur.id),line:line};
+  wwIn={id:String(cur.id),line:line,act:!!body.act};
   paintWw_();
   toast('体重管理から議題の候補が届きました（次回の担当者会議の候補日の欄）');
 }
@@ -4098,7 +4098,7 @@ window.addEventListener('message',wwOnMsg_);
 function wwHtml_(){
   if(!wwIn||!cur||wwIn.id!==String(cur.id)||isField()) return '';
   var h='<div class="cr" role="group" aria-labelledby="cm-ww-h"><h3 id="cm-ww-h">体重管理から届いた議題の候補</h3>'+
-    '<p class="fhint">体重の見張り（減りの目安・BMI・食事の摂取）に当たったため、体重管理から届きました。足すかどうかを選んでください（自分では書きません）。</p>'+
+    '<p class="fhint">'+(wwIn.act?'体重の見張りで、手当ての後も体重が減り続けているため、体重管理から届きました。':'体重の見張り（減りの目安・BMI・食事の摂取）に当たったため、体重管理から届きました。')+'足すかどうかを選んでください（自分では書きません）。</p>'+
     '<p class="pv-pre">'+esc(wwIn.line)+'</p>';
   if(inv) h+='<p><button type="button" class="btn" data-act="ww-add">招集の文の議題に足す</button> <button type="button" class="btn" data-act="ww-drop">足さずに閉じる</button></p>';
   else h+='<p class="hint">候補日の「この日で招集の文を作る」を押して招集の文を開くと、議題に足せます。</p><p><button type="button" class="btn" data-act="ww-drop">足さずに閉じる</button></p>';
