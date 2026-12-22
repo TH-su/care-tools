@@ -3,7 +3,7 @@
  * ・見せ方だけを受け持つ。計算・保存・確定・書き出しの動きは payroll.js のまま（ここのボタンは payroll.js の今ある操作（data-act・data-tab）を押すだけ）。
  * ・この部品が読み込めない時は、payroll.js は今の一覧のまま描く（window.PayrollList が無ければ何もしない）。
  * ・絞り込み・探す文字・件数・ページ・合計金額の開け閉めは、この画面のメモリだけに持つ（端末に残さない・月分を変えたら戻す）。
- * ・金額・氏名は描くだけで、端末に残さない・console に出さない。10分で金額を捨てるのは payroll.js の覆い（masked）がこの一覧ごと隠す。
+ * ・金額・氏名は描くだけで、端末に残さない・console に出さない。15分で金額を捨てるのは payroll.js の覆い（masked）がこの一覧ごと隠す。
  * ★純関数（filterRows・pageOf・dueDate・shiftDue・holidayFn・specialDue・salaryTax・bonusSums・honzei・diffText・taxSums・lineDiffs・ytdDiffs・pickPrevYtd）は check/unit/office_list_test.js で確かめる。
  * ・所得税徴収高計算書（2026-11-29）: 納付書の欄（俸給、給料等・賞与・年末調整の不足と超過・本税）と、休日をずらした納期限を出すだけ（書き出し・コピーは無い）。
  *   賞与の回は payroll.js がカードを開いた時に1回読み、合計（人員・課税の支給・税額・支払日）だけをメモリに持つ（c.taxBonus）。

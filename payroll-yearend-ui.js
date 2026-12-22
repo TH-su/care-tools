@@ -5,7 +5,7 @@
  * ・計算は PayrollYearEnd.computeYearEnd、源泉徴収票は PayrollWithholdingSlip、freee の明細は PayrollFreeeSlips（どれも純関数）。無い時は止める
  * ・データベースの口は統合 0122（payroll_ytd_get・payroll_ytd_put・payroll_yearend_put・payroll_yearend_finalize・payroll_yearend_unfinalize・payroll_yearend_check）
  * ・個人情報: 申告・累計・取り込んだ CSV はこのファイルのメモリの中だけ。端末に残さない・console に出さない・ファイルを保存しない。
- *   10分で金額を隠す・鍵の画面・覆いの時は payroll.js が reset() を呼び、ここで持つ物を全部捨てる
+ *   15分で金額を隠す・鍵の画面・覆いの時は payroll.js が reset() を呼び、ここで持つ物を全部捨てる
  * ・年は端末に残さない（既定は表示中の月分の年・仮置き。端末に残してよいのは開いていたタブだけ＝CLAUDE.md の給与の決まり）
  * ・申告は紙で集め、事務所（給与を扱える人）がこの画面で入れる（本人の画面は作らない・代表者の決定 2026-11-23）。
  *   入れる欄は紙の順（扶養控除等申告書 → 基礎控除・配偶者控除等申告書 → 保険料控除申告書 → 住宅借入金等特別控除申告書 → 前職の源泉徴収票）。
@@ -41,7 +41,7 @@
   function on(id) { var e = el(id); return !!(e && e.checked); }
   function settleOf(year, y) { return isYm(y && y.settle_ym) ? y.settle_ym : year + '-12'; }
 
-  /* 捨てる（10分で隠す・鍵の画面・覆い・別の年）。遅れて届いた答えは gen で捨てる */
+  /* 捨てる（15分で隠す・鍵の画面・覆い・別の年）。遅れて届いた答えは gen で捨てる */
   function reset() { S.gen++; S.data = null; S.loading = null; S.imp = null; S.impErr = null; S.cmp = null; S.cmpErr = null; S.cmpAll = false; S.pick = {}; S.dlg = null; S.chk = null; S.chkLoading = null; S.busy = false; }
 
   function profiles(ctx) { return arr(ctx.bs && ctx.bs.profiles); }

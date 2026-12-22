@@ -8,7 +8,7 @@
  *   3. 保存の時に stale と言われると、読み直して計算し直す（自動で確定しない）
  *   4. 給与明細の全員分の印刷（1人1ページ・PDF のページ数＝人数）
  *   5. 振込と書き出し（全銀のスイッチの入・切・総額の照合・ダウンロード）
- *   6. 覆い（42501・aal1）・端末に残すのはタブだけ・10分で金額を消す
+ *   6. 覆い（42501・aal1）・端末に残すのはタブだけ・15分で金額を消す
  *   7. 画面のエラー（pageerror・console.error）0
  * を確かめる。--shots を付けると PC・iPhone 幅・暗い表示・印刷の絵を残す。外へは通信しない（Supabase は全部横取り）。
  * ★架空データだけ。本物の給与・口座は使わない。
@@ -475,7 +475,7 @@ await scene_('5. 振込と書き出し', async () => {
   await o2.ctx.close();
 });
 
-/* ── 6. 覆い・設定・iPhone・暗い表示・10分 ── */
+/* ── 6. 覆い・設定・iPhone・暗い表示・15分 ── */
 console.log('\n— 6. 覆い・その他 —');
 await scene_('6. 覆い・その他', async () => {
   const o = await open({ tab: 'run', deny: true });
@@ -678,17 +678,17 @@ await scene_('6. 覆い・その他', async () => {
   await o4.page.waitForFunction(() => /手当・控除の定義/.test((document.querySelector('#p-main .cd:last-child') || {}).textContent || ''), null, { timeout: 10000 });
   t('操作の記録を設定のタブの下の節に出す（何を・いつ・だれが）', /操作の記録/.test(await o4.page.textContent('#p-main')) && /給与の設定/.test(await o4.page.textContent('#p-main .cd:last-child')));
   await shot(o4.page, 'payroll.settings-full.pc');
-  /* 口座を全部消す（統合 0102 は accounts=[] と理由で消す）: 確かめの窓が出ている間に10分たったら金額を隠し、後から OK を押しても消さない */
+  /* 口座を全部消す（統合 0102 は accounts=[] と理由で消す）: 確かめの窓が出ている間に15分たったら金額を隠し、後から OK を押しても消さない */
   await o4.page.click('[data-tab="profile"]');
   await o4.page.click('[data-act="bank"][data-sid="s-02"]');
   await o4.page.fill('#b-reason', '見本の退職');
   await o4.page.click('[data-act="bank-go"]');
   await o4.page.waitForSelector('dialog.sud-dlg[open]');
   t('口座を全部消す時は画面の中の窓で確かめる', /口座を全部消して「口座なし（振込しない）」にしますか/.test(await o4.page.textContent('dialog.sud-dlg[open] .sud-msg')));
-  /* 10分操作が無い（時計を進める代わりに最後の操作の時刻を戻す）。窓が出ていても隠す処理が動く */
-  await o4.page.evaluate(() => { const ev = new Event('visibilitychange'); Date.now = ((n) => () => n + 11 * 60 * 1000)(Date.now()); document.dispatchEvent(ev); });
+  /* 15分操作が無い（時計を進める代わりに最後の操作の時刻を戻す）。窓が出ていても隠す処理が動く */
+  await o4.page.evaluate(() => { const ev = new Event('visibilitychange'); Date.now = ((n) => () => n + 16 * 60 * 1000)(Date.now()); document.dispatchEvent(ev); });
   await o4.page.waitForSelector('text=金額を隠しました');
-  t('10分操作が無ければ金額を画面から消す（確かめの窓が出ていても・数字が残らない）', !/\d{2,3},\d{3}/.test(await o4.page.textContent('#p-main')) && !/\d,\d{3}/.test(await o4.page.textContent('#p-print')));
+  t('15分操作が無ければ金額を画面から消す（確かめの窓が出ていても・数字が残らない）', !/\d{2,3},\d{3}/.test(await o4.page.textContent('#p-main')) && !/\d,\d{3}/.test(await o4.page.textContent('#p-print')));
   await sud(o4.page);
   t('隠した後に確かめの窓の OK を押しても口座は消さない', !o4.routes.calls.some((c) => c.name === 'payroll_bank_put' && c.args.p_staff_id === 's-02') && !!o4.routes.db.bank['s-02']);
   await shot(o4.page, 'payroll.masked.pc', false);
@@ -1286,10 +1286,10 @@ await scene_('7. 賞与のタブ', async () => {
   t('取り消した下書きの明細の見本は「下書き（確定前）」・今の口座（＊＊＊9999）で出す', /下書き（確定前）/.test(slipD) && /＊＊＊9999/.test(slipD) && !/＊＊＊2222/.test(slipD), slipD.slice(0, 200));
   t('賞与: 画面のエラー 0', o.errors.length === 0, o.errors);
   t('賞与: console.log に何も出さない・外への通信 0', o.logs.length === 0 && o.outside.length === 0, [o.logs, o.outside]);
-  /* 10分で金額を隠す */
-  await p.evaluate(() => { const ev = new Event('visibilitychange'); Date.now = ((n) => () => n + 11 * 60 * 1000)(Date.now()); document.dispatchEvent(ev); });
+  /* 15分で金額を隠す */
+  await p.evaluate(() => { const ev = new Event('visibilitychange'); Date.now = ((n) => () => n + 16 * 60 * 1000)(Date.now()); document.dispatchEvent(ev); });
   await p.waitForSelector('text=金額を隠しました', { timeout: 20000 });
-  t('10分操作が無ければ賞与の金額も画面から消す', !/300,000/.test(await p.textContent('#p-main')));
+  t('15分操作が無ければ賞与の金額も画面から消す', !/300,000/.test(await p.textContent('#p-main')));
   await o.ctx.close();
 
   /* 前月の給与が無い DB（11月分の給与がまだ無い）: 止めの警告で確定できず、「前月の給与なし」を選ぶと確定できる。年末調整の記録が無い DB では黙って飛ばす */
@@ -1664,8 +1664,8 @@ await scene_('勤怠管理から締めた勤怠を受け取る（?from=kintai）
     await sl.page.click('.tabs [data-tab="slip"]'); await sl.page.click('.tabs [data-tab="run"]');
     t('(g) もう一度切り替えても計算し直さない（帯は1回目のまま・トーストなし）', PLAIN.test((await band(sl.page)).text) && !/人分を計算しました/.test(await toastTxt(sl.page)));
     await sl.ctx.close();
-    /* (j) 10分の覆い: 自動で計算した後に覆い→表示し直しても計算し直さない／明細のタブで覆い→表示し直し→今月の給与へで1回 */
-    const mk = async (pg) => { await pg.evaluate(() => { const ev = new Event('visibilitychange'); Date.now = ((n) => () => n + 11 * 60 * 1000)(Date.now()); document.dispatchEvent(ev); }); await pg.waitForSelector('text=金額を隠しました'); };
+    /* (j) 15分の覆い: 自動で計算した後に覆い→表示し直しても計算し直さない／明細のタブで覆い→表示し直し→今月の給与へで1回 */
+    const mk = async (pg) => { await pg.evaluate(() => { const ev = new Event('visibilitychange'); Date.now = ((n) => () => n + 16 * 60 * 1000)(Date.now()); document.dispatchEvent(ev); }); await pg.waitForSelector('text=金額を隠しました'); };
     const um = async (pg) => { await pg.evaluate(() => { Date.now = (() => { const f = Date.now; return () => f(); })(); }); await pg.click('[data-act="unmask"]'); await pg.waitForFunction(() => !/金額を隠しました/.test(document.getElementById('p-main').textContent), null, { timeout: 10000 }); await waitRun(pg); await pg.waitForTimeout(400); };
     const j1 = await open({ tab: 'run', start: 'none' });
     await waitRun(j1.page); await j1.page.waitForSelector('#p-main .kin-band', { timeout: 10000 });
