@@ -775,6 +775,9 @@
       else if (x.kind === 'deduct_si') { adjDeduct.push({ code: 'adj:' + i, name: nm, amount: v, si: true, basis: x.reason || '' }); adjSi += v; }
       else if (x.kind === 'tax_adjust') adjTax += v;
     });
+    /* 期間の途中の改定で分けた月に「その月だけの調整」の支給もある時は、昇給分を二重に払っていないかを知らせる（額は変えない・止めない・2026-12-22・文は仮置き） */
+    if (SEG && adj.some(function (x) { return x && (x.kind === 'pay' || x.kind === 'pay_nontax' || x.kind === 'pay_commute') && int(x.amount) > 0; }))
+      warn('mid_adjust', 'この月は期間の途中の改定で時給・手当を分けて数えています。「その月だけの調整」でも昇給分を払っていないか確かめてください（二重払いになります）');
 
     /* 控除の定義で「賃金から外す」（wage_out）の印があるもの（選択制の確定拠出年金の掛金など）は、控除でなく支給のマイナスの行にする。
        総支給・課税の支給・社会保険と労働保険の賃金から外れ、社会保険料等には入れない（年末調整・源泉徴収票の収入にも入らない）。
