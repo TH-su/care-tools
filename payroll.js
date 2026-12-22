@@ -6,21 +6,21 @@
  * ・確定は「押した時に読み直して数え直し、窓の数字と同じ時だけ確定」（review 9 の案3）。DB が指紋を照合して stale と言えば、
  *   自動で読み直して計算し直すが、確定し直しはしない（人がもう一度確かめる）
  * ・端末に残すのは開いていたタブだけ（payroll_tab・原則11）。月分・金額・氏名・口座は残さない。console に出さない
- * ・10分操作が無ければ金額を画面から消す（隠すのではなく描いた物を捨てる）。窓と紙の用意も捨てる
+ * ・15分操作が無ければ金額を画面から消す（隠すのではなく描いた物を捨てる）。窓と紙の用意も捨てる
  * ・口座の全桁は全銀のボタンを押した時だけ payroll_bank_export で受け取り、ファイルを作ったらすぐ捨てる
  * ・遅れて届いた応答は世代（gen）で捨てる
  * ・データベースの口の形は care-backend の統合 0102（payroll_*）が正。指紋は bootstrap が返す値に率と計算の版（rates_ver・calc_ver）を足すだけで、
  *   画面で作らない。明細は {staff_id, item, adjustments} の形で送る（item に氏名・口座を入れない）
  * ・勤怠は締めた時の控え（kintai_months.snapshot の rows）を attFromKintai で計算の入力（契約 §2 の att）にする
  * ・全銀の書き出しは給与の設定 zengin_enabled が true の時だけ出す（既定は使わない・管理者が「設定」で変える・DB も payroll_bank_export で同じ印を見て zengin_off で断る）
- * ・止めて知らせる窓は画面の中の窓（su-dialog.js の SUDialog）。窓が出ている間も10分で金額を隠し、隠した後の答えは「やめる」にする
+ * ・止めて知らせる窓は画面の中の窓（su-dialog.js の SUDialog）。窓が出ている間も15分で金額を隠し、隠した後の答えは「やめる」にする
  * ・勤怠は締めの控えをそのまま正にせず、kintai_month_get の生の行を kintai-calc.js の computeMonth で数え直して控えと比べる（食い違えば止める）
  */
 (function () {
   'use strict';
   var TABS = ['run', 'slip', 'export', 'bonus', 'profile', 'yearend', 'freee', 'settings'];   /* 'bonus' は賞与（2026-11-23 足した・統合 0121）・'yearend' は年末調整（2026-11-23・中身は payroll-yearend-ui.js）・'freee' は過去の明細（freee）（2026-12-19・中身は payroll-freee-archive.js・読むだけ） */
   var LS_TAB = 'payroll_tab';
-  var IDLE_MS = 10 * 60 * 1000;
+  var IDLE_MS = 15 * 60 * 1000;
   var gen = 0, view = 'boot', tab = 'run', ym = null, bs = null, role = null, loadErr = null, payAdmin = false;   /* payAdmin: 給与の管理者の印（0226・payroll_pin_status の admin・メモリだけ） */
   var calc = null, adjEdits = {}, dirty = false, busy = false, masked = false, lastAct = Date.now();
   var openSid = null, slipSid = null, importRows = null, importErr = null, members = null, zcheck = null, notice = null, audit = null;
@@ -205,7 +205,7 @@
   }
   function periodText() { var p = period(); return p && isDate(p.from) && isDate(p.to) ? ymText(ym) + '（' + md(p.from) + '〜' + md(p.to) + '）' : ymText(ym); }
 
-  /* 止めて知らせる窓は画面の中の窓（su-dialog.js）。ブラウザの窓と違って画面の動きを止めないので、窓が出ている間も10分で金額を隠す処理が動く。
+  /* 止めて知らせる窓は画面の中の窓（su-dialog.js）。ブラウザの窓と違って画面の動きを止めないので、窓が出ている間も15分で金額を隠す処理が動く。
      答えが来た時に金額を隠していた・覆いに変わっていた時は「やめる」として扱う（maskGen） */
   var maskGen = 0;
   function say(msg) { try { return window.SUDialog ? window.SUDialog.alert(msg) : Promise.resolve(window.alert(msg)); } catch (e) { note('知らせの窓', e); return Promise.resolve(); } }
@@ -3158,7 +3158,7 @@
     });
   }
 
-  /* ── 10分操作が無ければ金額を消す ── */
+  /* ── 15分操作が無ければ金額を消す ── */
   function mask() {
     if (masked || view !== 'app') return;
     masked = true; maskGen++; closeDlg(); importRows = null; printList = null; audit = null; put($('p-print'), '');
@@ -3168,7 +3168,7 @@
     paint();
   }
   function paintMasked() {
-    put($('p-main'), '<div class="cd masked" role="status"><h2>金額を隠しました</h2><p>10分のあいだ操作が無かったため、給与の金額を画面から消しました（席を離れた時の覗き見を防ぐため）。保存していない計算は残っています。</p><button type="button" class="btn pri" data-act="unmask">金額を表示する</button></div>');
+    put($('p-main'), '<div class="cd masked" role="status"><h2>金額を隠しました</h2><p>15分のあいだ操作が無かったため、給与の金額を画面から消しました（席を離れた時の覗き見を防ぐため）。保存していない計算は残っています。</p><button type="button" class="btn pri" data-act="unmask">金額を表示する</button></div>');
   }
   function unmask(btn) {
     var done = hold(btn, '確かめています…');
@@ -3184,7 +3184,7 @@
   function idleCheck() { if (view === 'app' && !masked && Date.now() - lastAct > IDLE_MS) { if (pinOn) pinLockNow('idle'); else mask(); } }
 
   /* ── 給与専用の暗証番号（統合 0110・2026-11-20 代表者の指示）──
-     開いた時・10分さわらない時・「鍵をかける」で鍵の画面を出し、番号が合った時だけ中身を読む。鍵の行の期限はデータベースが決め（10分）、
+     開いた時・15分さわらない時・「鍵をかける」で鍵の画面を出し、番号が合った時だけ中身を読む。鍵の行の期限はデータベースが決め（15分・統合 0248）、
      画面はさわった時に1分ごとに延ばす。番号は画面の入力欄にだけあり、端末にも記録にも残さない。
      データベースに暗証番号の関数がまだ無い時（0110 の前）は、今までどおり開く（pinOn=false） */
   var pinOn = false, pinSt = null, pinMsg = '', lastTouch = 0, pinGen = 0, PIN_RE = /^[0-9]{4,6}$/;
@@ -3258,7 +3258,7 @@
         pinIn('p-pin1', '暗証番号（4〜6桁）') + pinIn('p-pin2', 'もう一度') +
         '<div class="row"><button type="button" class="btn pri" data-act="pin-set">決めて開く</button></div>';
     } else {
-      h = '<h2>給与の暗証番号を入れてください</h2><p>' + (msg === 'idle' ? '10分のあいだ操作が無かったため、鍵をかけました。' : msg === 'manual' ? '鍵をかけました。' : msg === 'manual-other' ? 'ほかのタブで鍵をかけました。' : msg === 'expired' ? '鍵がかかっています。' : msg === 'account' ? 'ほかのタブでログインが変わったため、鍵をかけました。' : '') +
+      h = '<h2>給与の暗証番号を入れてください</h2><p>' + (msg === 'idle' ? '15分のあいだ操作が無かったため、鍵をかけました。' : msg === 'manual' ? '鍵をかけました。' : msg === 'manual-other' ? 'ほかのタブで鍵をかけました。' : msg === 'expired' ? '鍵がかかっています。' : msg === 'account' ? 'ほかのタブでログインが変わったため、鍵をかけました。' : '') +
         '給与の画面を開くには、あなたの暗証番号を入れてください。</p>' + pinIn('p-pin', '暗証番号') +
         '<div class="row"><button type="button" class="btn pri" data-act="pin-open">開く</button></div>' +
         (st.admin && isAcctAdmin() ? '<p class="help">番号を忘れた時は、ほかの管理者に「設定」のタブで消してもらってください（管理者が1人の時は、代表者の手順で消します）。</p>' :
@@ -3323,11 +3323,11 @@
       }, function (e) { done(); fail(e, '暗証番号を消す'); });
     });
   }
-  /* 鍵をかける（ボタン・10分さわらない時）。保存していない計算は残す */
+  /* 鍵をかける（ボタン・15分さわらない時）。保存していない計算は残す */
   function pinLockNow(why) {
     if (!pinOn || view !== 'app') return;
     var w = why || 'manual';
-    /* 「鍵をかける」はデータベースの鍵もかけ、同じブラウザのほかのタブにも知らせる。10分さわらない・ほかのタブの知らせは、この画面だけ鍵の画面にする */
+    /* 「鍵をかける」はデータベースの鍵もかけ、同じブラウザのほかのタブにも知らせる。15分さわらない・ほかのタブの知らせは、この画面だけ鍵の画面にする */
     if (w === 'manual') {
       rpc('payroll_pin_lock').then(function () { return null; }, function (e) { note('鍵をかける', e); });
       try { if (pinCh) pinCh.postMessage('lock'); } catch (_) {}
