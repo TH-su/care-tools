@@ -2,7 +2,7 @@
 <html lang="ja" data-ds="ops" data-su-theme="keep-hdr">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+fTgaoEsBnP79Pu1f5ZBFhmNRgkP9OFInwP4WtEMA6w=' 'sha256-N6LD6WNUqiCesYDmf2GVeIuspbzY9QuWIizv/TyymqI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+fTgaoEsBnP79Pu1f5ZBFhmNRgkP9OFInwP4WtEMA6w=' 'sha256-18SOuX5/wHo55TeKOdCM9HAGHwJPENtpREkkt9IaKIw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -876,8 +876,8 @@ body.blocked .sui-band{display:none}
     <div class="grid2" style="margin-top:var(--sp-3)">
       <div><label for="aiModel">モデル</label>
         <select id="aiModel">
-          <option value="claude-opus-5">claude-opus-5（既定）</option>
-          <option value="claude-sonnet-5">claude-sonnet-5（軽い・安い）</option>
+          <option value="claude-opus-5-6">claude-opus-5-6（既定）</option>
+          <option value="claude-sonnet-5-6">claude-sonnet-5-6（軽い・安い）</option>
         </select></div>
     </div>
     <div class="stack" style="margin-top:var(--sp-2)">
@@ -7065,10 +7065,13 @@ var AI_SYSTEM = [
   '                   排泄・入浴・食事など）に即した語へ言い換え・具体化して返す。新しい事実を足さない。目標欄（short/longGoal…）は',
   '                   接頭辞「（機能）」「（活動）」「（参加）」と「〜できる」「〜を続けられる」の形を保つ'
 ].join('\n');
-var AI_MODELS = ['claude-opus-5', 'claude-sonnet-5'];
+var AI_MODELS = ['claude-opus-5-6', 'claude-sonnet-5-6'];   /* 2026-12-22: opus-5・sonnet-5 から上げた（中継の許可の一覧と同じ名前） */
+/* 端末に残っている前のモデル名は、同じ段の新しいモデルとして読む（軽い方を選んでいた端末を、高い方へ変えないため） */
+var AI_MODEL_OLD = { 'claude-opus-5': 'claude-opus-5-6', 'claude-sonnet-5': 'claude-sonnet-5-6' };
 /* `fallbacks`（応答拒否時の自動代替・ベータ）に対応しているモデルだけに付ける。
-   sonnet-5 に付けると API が 400「does not support the `fallbacks` parameter」で拒否する（2026-09-03 実測） */
-var AI_FALLBACK_MODELS = ['claude-opus-5'];
+   対応していないモデルに付けると API が 400「does not support the `fallbacks` parameter」で拒否する（sonnet-5 で 2026-09-03 実測）。
+   その時は aiCall が外して1回だけ送り直す */
+var AI_FALLBACK_MODELS = ['claude-opus-5-6', 'claude-sonnet-5-6'];
 var AI_VER = 'tp-rewrite-v7d';   /* 2026-12-07: 変えた欄ごとの理由（規則10・reasons）を足し、案を前回との違いで出す版（前は v6m＝氏名の伏せ字の規則9） */
 var AI_BACKFILL_LINE = 'この期は前回と次期の間の期。次期の評価と矛盾しない範囲で書く。';
 /* 【計画書欄】次の期（plan）に入る欄。達成度・Ⅲ（changes/issues）は含まない（EVAL_KEYS 側・D20） */
@@ -7103,7 +7106,10 @@ function aiDropLocalKey() {
   try { localStorage.removeItem('tp_ai_key'); } catch (e) { /* 消せなくても使わない（読む処理が無い） */ }
 }
 aiDropLocalKey();
-function aiModel() { return lsGet(LS.aiModel, AI_MODELS, AI_MODELS[0]); }
+function aiModel() {
+  var v = lsGet(LS.aiModel, AI_MODELS.concat(['claude-opus-5', 'claude-sonnet-5']), AI_MODELS[0]);
+  return Object.prototype.hasOwnProperty.call(AI_MODEL_OLD, v) ? AI_MODEL_OLD[v] : v;
+}
 function aiEnabled() { return lsGet(LS.aiOn, ['1', '0'], '1') === '1'; }
 /* AIを使える端末＝「この端末でAI生成を使う」がオンで、計画書の専用GASに繋がっていて、
    サーバーにキーが無い・古い版だと分かっていない端末（分からない間は使える扱い＝押せばサーバーが答える）。
@@ -7414,6 +7420,8 @@ function aiFetch(body) {
 function aiParse(j) {
   if (!j || typeof j !== 'object') throw new Error('AI_BAD_JSON');
   if (s_(j.stop_reason) === 'refusal') throw new Error('AI_REFUSAL');
+  /* 出力の形に合わないまま終わった・上限で切れた答えは、中身を読まずに捨てる（切れた JSON がたまたま読めても使わない・2026-12-22） */
+  if (s_(j.stop_reason) === 'schema_enforcement_failed' || s_(j.stop_reason) === 'max_tokens') throw new Error('AI_BAD_JSON');
   var c = (Object.prototype.toString.call(j.content) === '[object Array]') ? j.content : [];
   var txt = '', i;
   for (i = 0; i < c.length; i++) {
@@ -8240,8 +8248,8 @@ function autoRewordProposal(p, base, model) {
    退去された方は【退去日までの抜けだけ】を作り、名簿に無い方・退去日の分からない利用終了の方は作らない
    （提供実績の無い期間の計画書を作らないため。batchAiLimitFor）。全部が下書き（draft_ai）のまま残り、
    目印を3つ入れる：①状態はdraft_aiのまま（finalizeAiWriteの既定） ②origin.source ③generation.sample.note。
-   モデルは端末の設定に関係なく claude-sonnet-5 固定（D50）。 */
-var BATCH_AI_MODEL = 'claude-sonnet-5';
+   モデルは端末の設定に関係なく claude-sonnet-5-6 固定（D50）。 */
+var BATCH_AI_MODEL = 'claude-sonnet-5-6';
 /* D49（2026-09-04 変更）: 上限なし＝未作成の期はすべて作る。連鎖が長い方はAIがAIの上に重ねるため、
    下書きの確認がより重要になる（要約と「AI下書き」バッジで分かるようにしてある） */
 var BATCH_AI = { running: false };     /* 1人分（編集画面）の実行中フラグ */

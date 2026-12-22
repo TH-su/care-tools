@@ -79,7 +79,7 @@ function box(o) {
 }
 
 const DOC = { plans: [{ id: 'p1', memo: '架空' }], trash: [] };
-const AIB = { model: 'claude-sonnet-5', max_tokens: 10, messages: [{ role: 'user', content: 'x' }] };
+const AIB = { model: 'claude-sonnet-5-6', max_tokens: 10, messages: [{ role: 'user', content: 'x' }] };
 /* 置き換え前の本文（kvGet・kvRaw に渡していた payload ＋ su-data-gas.js の post() が最後に足す token） */
 const EXP = {
   get: '{"action":"get","key":"training_plan:index","token":"tok-tp"}',
@@ -301,7 +301,7 @@ function sameShape(p) { return p && p.url === TP_URL && p.method === 'POST' && p
       && /\(\/\^ai_\[a-z0-9\]\{1,20\}\$\/\.test\(s_\(e && e\.code\)\) \? '（受け口の状態 '/.test(H));
     const S = read('shadow-check.html'), J = read('shadow-check.js');
     t('写しの見比べ: 「AI の中継を確かめる」は最初は隠し・管理者だけ・確かめてから決まった短い依頼を su-ai へ1回', /id="b-tp-ai" hidden>AI の中継を確かめる</.test(S)
-      && /async function runTpAi\(\)[\s\S]{0,400}me\.role === 'admin'[\s\S]{0,300}confirm\(/.test(J) && /functions\.invoke\('su-ai', \{ body: \{ purpose: 'training_plan',\s*body: \{ model: 'claude-sonnet-5', max_tokens: 16, messages: \[\{ role: 'user', content: '「はい」とだけ答えてください' \}\] \} \} \}\)/.test(J)
+      && /async function runTpAi\(\)[\s\S]{0,400}me\.role === 'admin'[\s\S]{0,300}confirm\(/.test(J) && /functions\.invoke\('su-ai', \{ body: \{ purpose: 'training_plan',\s*body: \{ model: 'claude-sonnet-5-6', max_tokens: 16, messages: \[\{ role: 'user', content: '「はい」とだけ答えてください' \}\] \} \} \}\)/.test(J)
       && /\$\('b-tp-ai'\)\.addEventListener\('click'/.test(J));
   }
 
