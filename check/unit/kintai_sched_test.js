@@ -110,7 +110,7 @@ console.log('\n— 6. 国の祝日は休み（統合 0246・代表者の決定 2
   const weekTxt = new Function('WD', 'WD_ORDER', between('  function weekTxt(w) {', '\n  function ymdSl(') + '\nreturn weekTxt;')(WD, WD_ORDER);
   const base = { '0': { off: true }, '1': { start: '08:30', end: '17:30', break_min: 60 }, '2': { off: true }, '3': { off: true }, '4': { off: true }, '5': { off: true }, '6': { off: true } };
   t('印の無い週の文は今までどおり（祝日の語を足さない）', weekTxt(base).indexOf('祝日') < 0 && /^月 08:30〜17:30（休憩60分）・火 休み/.test(weekTxt(base)));
-  t('印のある週の文の終わりに「・祝日 休み」', /・日 休み・祝日 休み$/.test(weekTxt(Object.assign({ hol: { off: true } }, base))));
+  t('印のある週の文の終わりに「・祝日と年末年始 休み」（0247）', /・日 休み・祝日と年末年始 休み$/.test(weekTxt(Object.assign({ hol: { off: true } }, base))));
   t('印の形が違えば足さない', weekTxt(Object.assign({ hol: true }, base)).indexOf('祝日') < 0);
   /* fixedWeek を偽の入力欄で動かす */
   const fw = between('  function fixedWeek(msg) {', '\n  function saveFixed(');
