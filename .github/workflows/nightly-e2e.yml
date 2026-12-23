@@ -1,0 +1,64 @@
+# 夜だけの通し試験（自動）— PR ごとの回（flow-check.yml）に書いていない通し試験を、毎晩まとめて回す（2026-12-24 新設・本人指示「毎晩回すようにする」）
+#
+# ・回す試験は check/nightly-e2e.mjs がフォルダ（check/*_e2e.mjs）から選ぶ。新しい通し試験を flow-check.yml に書かなければ、その日の夜から自動でここで回る
+# ・PR では、通し試験・その材料（check/lib.mjs・check/fixtures）・この道具を直した時だけ回す（足した試験が GitHub の上でも通ることを、取り込む前に確かめるため）。画面だけの PR では回さない
+# ・flow-check.yml と分けてあるのは、写しの見比べの「切り替える前の確かめ」が flow-check.yml の夜の回の結果を丸ごと見るため（su-cutover-gate.js）。
+#   ここの試験が1本落ちただけで、正本の切り替えのボタンが押せなくならないようにする
+# ・通信は試験が横取りして偽物が答える。外へは出ない。データはすべて架空
+# ・失敗の知らせは、実行の記録の赤い×と GitHub からの失敗のメールだけ（Issue は作らない）。落ちた時の夜の直し方は check/routine/nightly-fix.md
+name: 夜だけの通し試験
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'check/*_e2e.mjs'
+      - 'check/nightly-e2e.mjs'
+      - 'check/lib.mjs'
+      - 'check/fixtures/**'
+      - 'check/ci-install.sh'
+      - '.github/workflows/nightly-e2e.yml'
+  schedule:
+    # 毎晩 日本時間 3:17（UTC 18:17）。0分・30分は混み合うので避ける
+    - cron: '17 18 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-e2e-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  nightly:
+    name: 夜だけの通し試験
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - name: リポジトリを取り出す
+        uses: actions/checkout@v7
+
+      - name: Node を用意する
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: ブラウザの道具を入れる
+        run: bash check/ci-install.sh browser
+
+      - name: 日本語の字形と、PDF の文字を読む道具を入れる
+        run: bash check/ci-install.sh apt fonts-noto-cjk poppler-utils
+
+      - name: PR ごとの回で回していない通し試験を全部回す（check/nightly-e2e.mjs・落ちた試験の名前と手元で回す命令はこの段に出る）
+        timeout-minutes: 45   # 仕事の上限より先に止め、「失敗」として残す（仕事の上限で止まると「取り消し」になり、成果物も残らない）
+        run: exec node check/nightly-e2e.mjs   # exec: 時間の上限の合図は bash にだけ届くので、道具が bash に成り代わって受け取る（受け取れないと、途中だった試験の名前が残らない）
+
+      - name: 試験の出力（架空データ）を成果物として残す
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-e2e
+          path: check/out/nightly/
+          retention-days: 14
+          if-no-files-found: ignore
