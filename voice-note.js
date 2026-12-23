@@ -6,7 +6,7 @@
   'use strict';
   function $(id) { return document.getElementById(id); }
   var C = window.VoiceCalc, V = window.SUVoice;
-  var st = { mode: 'idle', rec: null, stream: null, parts: [], t0: 0, tick: null, clip: null, lastId: '', gen: 0, off: false, me: '', why: '', lock: null };
+  var st = { mode: 'idle', rec: null, stream: null, parts: [], t0: 0, tick: null, clip: null, lastId: '', gen: 0, off: false, me: '', why: '', lock: null, ear: null, dev: '', devName: '' };
   var list = null, timer = null;
 
   function note(where, e) { try { if (window.SUErrors && SUErrors.note) SUErrors.note('話して残す: ' + where, e); } catch (x) { /* 記録できなくても止めない */ } }
@@ -19,12 +19,65 @@
     $('v-start').hidden = m !== 'idle' && m !== 'toss'; $('v-ask').hidden = m !== 'ask'; $('v-start').disabled = st.off || m === 'toss';
     $('v-rec').hidden = m !== 'rec'; $('v-wait').hidden = m !== 'send'; $('v-left').hidden = m !== 'left';
     $('v-undo').hidden = !(m === 'idle' && st.lastId);
+    $('v-how').hidden = m === 'rec'; $('v-dev').hidden = !(m === 'idle' && st.dev); $('v-dev-t').textContent = '次も「' + st.devName + '」で録ります。';
   }
   function free() {
     if (st.tick) { clearInterval(st.tick); st.tick = null; }
     if (st.stream) { st.stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) { /* 止まっていればよい */ } }); st.stream = null; }
     if (st.lock) { try { st.lock.release().catch(function () { /* もう外れていればよい */ }); } catch (e) { /* もう外れていればよい */ } st.lock = null; }
-    st.rec = null;
+    if (st.ear) { try { st.ear.ctx.close().catch(function () { /* もう閉じていればよい */ }); } catch (e) { /* もう閉じていればよい */ } st.ear = null; }
+    st.rec = null; $('v-quiet').hidden = true;
+  }
+  /* マイクに音が来ているかを、録音の間だけ見る（音の大きさだけ・中身は見ない・残さない・2026-12-24）。
+     マイクの選び違いや消音だと、録音は「無音のまま」進み、文字にする時まで気づけなかった。
+     音の仕組みが動かない・途中で止まった時は、測れた時間（secs）が実際の時間に追いつかない。その時は無音と言わず、棒も出さず、今までどおり送る */
+  var QUIET = 0.001, QUIET_SECS = 3, LAG = 1.5;   // 静かな部屋の音（約0.004）より小さい＝マイクから何も来ていない
+  function ear() {                     // 押した操作の中で作る（iPhone は、後から作ると動かないことがある）
+    try {
+      var c = new (window.AudioContext || window.webkitAudioContext)();
+      if (c.state !== 'running') c.resume().catch(function () { /* 動かなければ測らない */ });
+      return { ctx: c, node: null, buf: null, top: 0, secs: 0, last: 0, t0: 0 };
+    } catch (e) { return null; }
+  }
+  function hear(s) {
+    var e = st.ear; if (!e) return;
+    try {
+      var n = e.ctx.createAnalyser(), z = e.ctx.createGain(); n.fftSize = 16384; z.gain.value = 0;
+      e.ctx.createMediaStreamSource(s).connect(n); n.connect(z); z.connect(e.ctx.destination);   // 音量0で出口までつなぐ（つながないと測らないブラウザがある）
+      e.buf = new Uint8Array(n.fftSize); if (n.getFloatTimeDomainData) e.buf = new Float32Array(n.fftSize);
+      e.node = n; e.last = e.ctx.currentTime; e.t0 = performance.now();
+    } catch (x) { note('音の大きさ', x); e.node = null; }
+  }
+  function level() {
+    var e = st.ear, pk = 0, i, f;
+    if (e && e.node && e.ctx.state === 'running') {
+      f = e.buf instanceof Float32Array;
+      if (f) e.node.getFloatTimeDomainData(e.buf); else e.node.getByteTimeDomainData(e.buf);
+      for (i = 0; i < e.buf.length; i++) pk = Math.max(pk, Math.abs(f ? e.buf[i] : (e.buf[i] - 128) / 128));
+      e.secs += e.ctx.currentTime - e.last; e.last = e.ctx.currentTime; if (pk > e.top) e.top = pk;
+      $('v-lv').style.width = Math.round(100 * Math.min(1, Math.max(0, 1 + Math.log(pk || 1e-6) / Math.LN10 / 2.5))) + '%';
+    }
+    $('v-meter').style.visibility = measured() ? 'visible' : 'hidden';
+    var q = silent(QUIET_SECS), box = $('v-quiet');
+    if (!q) box.hidden = true;
+    else if (box.hidden) { box.hidden = false; mics(); if (box.scrollIntoView) box.scrollIntoView({ block: 'nearest' }); }
+  }
+  /* 始めから今まで、とぎれずに測れているか */
+  function measured() { var e = st.ear; return !!(e && e.node && e.ctx.state === 'running' && e.secs > 0 && (performance.now() - e.t0) / 1000 - e.secs < LAG); }
+  function silent(min) { return measured() && st.ear.secs >= min && st.ear.top < QUIET; }
+  /* ほかのマイクを並べる。押すと、今の無音の録音（まだどこにも送っていない）を捨てて、そのマイクで録り直す */
+  function mics() {
+    var box = $('v-mics'), my = st.gen, tr = st.stream && st.stream.getAudioTracks()[0], cur = tr && tr.getSettings ? tr.getSettings() : {}, def = !cur.deviceId || cur.deviceId === 'default' || cur.deviceId === 'communications', nm = (tr && tr.label) || '';
+    box.textContent = ''; $('v-mics-t').hidden = true;
+    if (!navigator.mediaDevices.enumerateDevices) return;
+    navigator.mediaDevices.enumerateDevices().then(function (a) {
+      if (my !== st.gen) return;
+      a.filter(function (d) { return d.kind === 'audioinput' && d.label && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications' && d.deviceId !== cur.deviceId && !(def && nm.slice(-d.label.length) === d.label); }).slice(0, 4).forEach(function (d) {
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'su-vn-btn'; b.textContent = d.label;
+        b.onclick = function () { if (st.mode !== 'rec') return; st.gen++; try { st.rec.stop(); } catch (e) { /* 止まっていればよい */ } free(); st.parts = []; st.mode = 'idle'; st.dev = d.deviceId; st.devName = d.label; start(); };
+        box.appendChild(b); $('v-mics-t').hidden = false;
+      });
+    }).catch(function (e) { note('マイクの一覧', e); });
   }
   /* 録音中だけ、画面が自動で消えないようにする（対応している端末だけ・できなくても録音は続ける） */
   function awake(my) {
@@ -43,11 +96,12 @@
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof window.MediaRecorder !== 'function') { say('この端末では録音できません。新しい端末かブラウザで開いてください。', true); return; }
     var mime = C.pickMime(function (m) { return MediaRecorder.isTypeSupported(m); });
     if (!mime) { say('この端末では録音できません。新しい端末かブラウザで開いてください。', true); return; }
-    st.mode = 'ask'; st.lastId = ''; st.why = ''; st.me = V.me(); say('マイクを使う許可を聞かれたら「許可」を押してください。'); paint();
+    st.mode = 'ask'; st.lastId = ''; st.why = ''; st.me = V.me(); st.ear = ear(); say('マイクを使う許可を聞かれたら「許可」を押してください。'); paint();
     var my = ++st.gen;
-    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } }).then(function (s) {
+    navigator.mediaDevices.getUserMedia({ audio: Object.assign({ echoCancellation: true, noiseSuppression: true, channelCount: 1 }, st.dev ? { deviceId: { exact: st.dev } } : {}) }).then(function (s) {
       if (my !== st.gen || document.hidden) { if (my === st.gen) quit('画面が隠れたため、録音を始めませんでした。もう一度「話し始める」を押してください。'); s.getTracks().forEach(function (t) { t.stop(); }); return; }
-      st.stream = s; st.parts = [];
+      st.stream = s; st.parts = []; hear(s);
+      var tr = s.getAudioTracks()[0]; $('v-mic').textContent = tr && tr.label ? '使っているマイク：' + tr.label : ''; $('v-lv').style.width = '0';
       var r = new MediaRecorder(s, { mimeType: mime, audioBitsPerSecond: 32000 }), at = Date.now(), t0 = performance.now();
       st.rec = r;
       r.ondataavailable = function (e) { if (my === st.gen && e.data && e.data.size) st.parts.push(e.data); };
@@ -58,20 +112,25 @@
       var show = function () {
         var sec = (performance.now() - t0) / 1000;
         $('v-clock').textContent = C.clock(sec) + ' ／ ' + C.clock(C.MAX_SECS);
+        level();
         if (sec >= C.MAX_SECS) finish('full');
       };
       show(); st.tick = setInterval(show, 250);
-    }).catch(function (e) { if (my !== st.gen) return; free(); st.mode = 'idle'; paint(); if (!e || (e.name !== 'NotAllowedError' && e.name !== 'NotFoundError')) note('マイク', e); say(micNg(e), true); });
+    }).catch(function (e) { if (my !== st.gen) return; var picked = st.dev && e && (e.name === 'OverconstrainedError' || e.name === 'NotFoundError'); free(); st.mode = 'idle'; if (picked) st.dev = ''; paint();
+      if (picked) { say('選んだマイクが見つかりません。もう一度「話し始める」を押すと、いつものマイクで録ります。', true); return; }
+      if (!e || (e.name !== 'NotAllowedError' && e.name !== 'NotFoundError')) note('マイク', e); say(micNg(e), true); });
   }
   /* 許可を待っている間にやめる */
   function quit(t) { st.gen++; free(); st.mode = 'idle'; paint(); say(t, !!t); if (!document.hidden) $('v-start').focus(); }
   /* why: send＝話し終わった／full＝長さいっぱい／hide＝画面が隠れた（送らずに人に聞く） */
   function finish(why) { if (st.mode !== 'rec' || !st.rec || st.rec.state === 'inactive') return; st.why = why; if (st.tick) { clearInterval(st.tick); st.tick = null; } st.rec.stop(); }
+  var NOVOICE = 'マイクに声が入っていなかったようです。「この録音を消す」を押し、マイクを確かめて話し直してください。録音中に「声の大きさ」の棒が動いていた時は「この録音を送る」を押してください。';
   function stopped(mime, at, sec) {
-    var parts = st.parts, why = st.why || 'mic'; st.parts = []; st.why = ''; free();
+    var parts = st.parts, why = st.why || 'mic', q = silent(.8); st.parts = []; st.why = ''; free();
     if (sec < 1) { st.mode = 'idle'; paint(); say('短すぎて録音できませんでした。もう一度「話し始める」を押してください。', true); return; }
     st.clip = { req: newKey(), blob: new Blob(parts, { type: C.baseMime(mime) }), mime: C.baseMime(mime), at: new Date(at).toISOString(), secs: Math.min(300, Math.max(1, Math.round(sec))), sent: false, me: st.me };
-    if (why === 'hide' || why === 'mic') { st.mode = 'left'; paint(); say((why === 'hide' ? '画面が隠れたため' : 'マイクが止まったため') + '、録音を止めました。ここまでの分を送るか、消すかを選んでください。', true); return; }
+    if (why === 'hide' || why === 'mic') { st.mode = 'left'; paint(); say((why === 'hide' ? '画面が隠れたため' : 'マイクが止まったため') + '、録音を止めました。' + (q ? NOVOICE : 'ここまでの分を送るか、消すかを選んでください。'), true); return; }
+    if (q) { st.mode = 'left'; paint(); say('まだ送っていません。' + NOVOICE, true); return; }
     send(why === 'full' ? '3分たったので、ここまでを送ります。続きはもう一度話してください。' : '');
   }
   function newKey() { var a = new Uint8Array(16); window.crypto.getRandomValues(a); return 'vn-' + Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }
@@ -131,7 +190,7 @@
     $('v-days').textContent = '録音は当社の非公開の置き場へ送り、事務所の Mac の中だけで文字にします（外部の AI へは送りません）。文字にした後、'
       + (p.audioDays ? p.audioDays + '日で録音を消します' : '1時間以内に録音を消します') + '。確定していない下書きは' + p.draftDays + '日で消えます。';
     $('v-start').onclick = start; $('v-end').onclick = function () { finish('send'); }; $('v-stop').onclick = toss;
-    $('v-again').onclick = function () { send(''); }; $('v-toss').onclick = toss; $('v-undo-b').onclick = undo;
+    $('v-again').onclick = function () { send(''); }; $('v-toss').onclick = toss; $('v-undo-b').onclick = undo; $('v-dev-b').onclick = function () { st.dev = ''; paint(); $('v-start').focus(); };
     list = V.list($('v-list'), { onEmpty: function () { $('v-start').focus(); }, onUser: function () { st.lastId = ''; paint(); if (st.mode === 'left') say(OTHER, true); } });
     $('v-ask-b').onclick = function () { quit(''); };
     document.addEventListener('visibilitychange', function () { if (document.hidden) { if (st.mode === 'ask') quit('画面が隠れたため、録音を始めませんでした。もう一度「話し始める」を押してください。'); else finish('hide'); } else look(); });

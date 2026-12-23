@@ -11,7 +11,7 @@
 <link rel="preload" as="script" href="su-dialog.js?v=2026-12-17">
 <link rel="preload" as="script" href="su-voice-calc.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-voice.js?v=2026-12-23">
-<link rel="preload" as="script" href="voice-note.js?v=2026-12-23">
+<link rel="preload" as="script" href="voice-note.js?v=2026-12-24">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
@@ -50,6 +50,13 @@ main{max-width:760px; margin:0 auto; padding:14px 16px 80px}
 #v-app .v-big{display:block; width:100%; min-height:88px; font-size:1.375rem}
 .v-clock{margin:0 0 10px; text-align:center; font-size:2rem; font-weight:700; font-variant-numeric:tabular-nums}
 .v-dot{display:inline-block; width:.7em; height:.7em; margin-right:.4em; border-radius:50%; background:#8f0c0c}
+.v-meter{display:flex; align-items:center; gap:10px; margin:0 0 6px; font-size:.9375rem; color:var(--ink2)}
+.v-meter div{flex:1; height:14px; border:1px solid #6b7587; border-radius:7px; overflow:hidden; background:var(--surf)}
+.v-meter i{display:block; height:100%; width:0; background:#2f6b4f}
+.v-mic{margin:0 0 12px; font-size:.9375rem; color:var(--ink2)}
+.v-mic:empty{display:none}
+#v-quiet{margin:12px 0 0}
+@media (max-width:480px){.v-clock{font-size:1.5rem; margin:0 0 6px}}
 .v-row{display:flex; flex-wrap:wrap; gap:10px; margin-top:10px}
 .v-say{margin:10px 0 0; font-weight:700}
 .v-say:empty{display:none}
@@ -73,17 +80,26 @@ main{max-width:760px; margin:0 auto; padding:14px 16px 80px}
   <div id="v-app" hidden>
     <section class="panel" aria-labelledby="v-h1">
       <h2 id="v-h1">申し送りを話す</h2>
-      <ul>
+      <ul id="v-how">
         <li>はじめに「〇〇さん」とお名前を言ってから話してください。別の方の話に移る時も、お名前から話します。</li>
         <li>周りの方の声が入らない所で話してください。ほかの入居者やご家族の声が入った時は、消して話し直してください。</li>
         <li>確定するまで申し送りには入りません。下に届いた文を見比べて、1件ずつ確定してください。</li>
       </ul>
       <button type="button" class="su-vn-btn su-vn-main v-big" id="v-start">話し始める</button>
+      <div id="v-dev" hidden><p class="v-days" id="v-dev-t"></p><div class="v-row"><button type="button" class="su-vn-btn" id="v-dev-b">いつものマイクに戻す</button></div></div>
       <div class="v-row" id="v-ask" hidden><button type="button" class="su-vn-btn" id="v-ask-b">やめる</button></div>
       <div id="v-rec" hidden>
         <p class="v-clock"><span class="v-dot" aria-hidden="true"></span>録音中 <span id="v-clock" role="timer">0:00</span></p>
+        <div class="v-meter" id="v-meter" aria-hidden="true"><span>声の大きさ</span><div><i id="v-lv"></i></div></div>
+        <p class="v-mic" id="v-mic"></p>
         <button type="button" class="su-vn-btn su-vn-main v-big" id="v-end">話し終わった（送る）</button>
         <div class="v-row"><button type="button" class="su-vn-btn" id="v-stop">やめる（録音を消す）</button></div>
+        <div class="su-vn-ask" id="v-quiet" role="alert" hidden>
+          <p><strong>マイクに声がまだ届いていません。</strong></p>
+          <p>話しても「声の大きさ」の棒が動かない時は、文字になりません。マイクの消音（ミュート）を外し、端末の設定で、このブラウザにマイクの使用を許可しているかを確かめてください。</p>
+          <p id="v-mics-t" hidden>ほかのマイクがあります。押すと、そのマイクで録り直します。</p>
+          <div class="v-row" id="v-mics"></div>
+        </div>
       </div>
       <p class="v-say" id="v-wait" hidden>送っています…（この画面のまま待ってください）</p>
       <div class="v-row" id="v-left" hidden>
@@ -102,7 +118,7 @@ main{max-width:760px; margin:0 auto; padding:14px 16px 80px}
   </div>
 </main>
 
-<script src="voice-note.js?v=2026-12-23"></script>
+<script src="voice-note.js?v=2026-12-24"></script>
 <!-- 見出しの「使い方」と役割の札・インターネットにつながっていない時の帯（画面だけ・通信と保存には触れない） -->
 <script src="su-shell.js?v=2026-12-23"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>

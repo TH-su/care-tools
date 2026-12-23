@@ -154,6 +154,51 @@ try {
     t('やり直しのボタンは、声の無い録音には出ない', (await b.evaluateAll((x) => x.map((n) => n.offsetParent !== null).join())) === 'true,false'); st.list = EMPTY; await b.first().click();
     await page.waitForFunction(() => /もう一度、文字にする順番に入れました/.test(document.getElementById('v-list').textContent)); t('もう一度文字にする → 録音の番号だけを送る', JSON.stringify(calls(st, 'vn_retry').map((x) => x.body)) === '[{"p_clip":"f1"}]'); await ctx.close();
   }
+  console.log('\n— 3c. マイクから音が来ない（2026-12-24） —');
+  {
+    /* 1つ目のマイクは無音・ほかを選ぶと音の来る偽のマイク */
+    const mute = () => { const g = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); window.__asked = []; navigator.mediaDevices.getUserMedia = (o) => { window.__asked.push(o.audio.deviceId || null); return o.audio.deviceId ? g(o) : Promise.resolve(new AudioContext().createMediaStreamDestination().stream); }; };
+    const st = { role: 'field', list: EMPTY, answers: { vn_send: { ok: true, id: 'q1' } } };
+    const { ctx, page, errs } = await open(br, srv, 'voice-note.html', st, { init: mute, vp: { width: 390, height: 664 } }); await page.waitForSelector('#v-start:visible', { timeout: 20000 });
+    await page.click('#v-start'); await page.waitForSelector('#v-end:visible'); await page.waitForTimeout(1300); t('始めてすぐは、無音と言わない', !(await page.isVisible('#v-quiet')));
+    await page.waitForSelector('#v-quiet:visible', { timeout: 6000 }); await page.waitForSelector('#v-mics button');
+    t('3秒たっても無音なら、その場で知らせ、ほかのマイクを並べる', /マイクに声がまだ届いていません/.test(await page.innerText('#v-quiet')) && await page.locator('#v-mics button').count() >= 1);
+    t('知らせも「話し終わった」も iPhone の1画面（390×664）に見える', await page.evaluate(() => { const q = document.querySelector('#v-quiet strong').getBoundingClientRect(), e = document.getElementById('v-end').getBoundingClientRect(); return q.top >= 0 && q.bottom <= innerHeight && e.top >= 0 && e.bottom <= innerHeight; }));
+    t('横にはみ出さない・押す所は44px以上', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('#v-rec button')].every((e) => e.getBoundingClientRect().height >= 44)));
+    await page.screenshot({ path: path.join(OUT, '3c-quiet.png'), fullPage: true });
+    await page.click('#v-end'); await page.waitForSelector('#v-toss:visible');
+    t('最後まで無音なら、勝手に送らず理由を出す', !calls(st, 'vn_send').length && /まだ送っていません。.*棒が動いていた時は「この録音を送る」/.test(await say(page))); await page.click('#v-toss');
+    await page.click('#v-start'); await page.waitForSelector('#v-mics button', { timeout: 9000 }); await page.locator('#v-mics button').first().click(); await page.waitForFunction(() => window.__asked.length === 3 && !document.getElementById('v-rec').hidden);
+    t('別のマイクを押すと録り直し、名前が出る', !!(await page.evaluate(() => window.__asked[2] && window.__asked[2].exact)) && /使っているマイク：./.test(await page.innerText('#v-mic')) && /0:0[01]/.test(await page.innerText('#v-clock')));
+    await page.waitForTimeout(4000); t('音が来れば知らせは出ず、棒が動く', !(await page.isVisible('#v-quiet')) && await page.evaluate(() => new Promise((ok) => { let m = 0, n = 0; const i = setInterval(() => { m = Math.max(m, parseFloat(document.getElementById('v-lv').style.width)); if (++n > 20) { clearInterval(i); ok(m > 20); } }, 100); })));
+    await page.screenshot({ path: path.join(OUT, '3c-ok.png'), fullPage: true });
+    await page.click('#v-end'); await page.waitForFunction(() => /送りました/.test(document.getElementById('v-say').textContent)); t('音のある録音は1回で送る', calls(st, 'vn_send').length === 1);
+    t('選んだマイクは次も使い、いつものマイクに戻せる', /次も「Fake/.test(await page.innerText('#v-dev'))); await page.click('#v-dev-b'); await page.click('#v-start'); await page.waitForSelector('#v-end:visible'); await page.waitForTimeout(2000);
+    t('戻すと、いつものマイクで録る', await page.evaluate(() => window.__asked[3] === null)); await hide(page, true); await page.waitForSelector('#v-toss:visible');
+    t('画面が隠れて止まった無音の録音も、無音だったと伝える', /画面が隠れたため.*声が入っていなかったようです/.test(await say(page))); await page.click('#v-toss'); await hide(page, false);
+    await page.click('#v-start'); await page.waitForSelector('#v-end:visible'); await page.waitForTimeout(1700); await page.click('#v-end'); await page.waitForSelector('#v-toss:visible'); t('3秒より短い無音の録音も、勝手に送らない', calls(st, 'vn_send').length === 1); await page.click('#v-toss');
+    t('マイクの名前・番号を端末に残さない', !/deviceId|Fake/.test(await kept(page))); t('エラー・CSP の断りなし', errs.length === 0, errs); await ctx.close();
+    {
+      /* 始めは無音で知らせが出て、その後に音の仕組みだけが止まった（iPhone で起こり得る）。話した録音を「無音」と言わない */
+      const hold = () => { const A = window.AudioContext; window.__ears = []; window.AudioContext = class extends A { constructor(o) { super(o); window.__ears.push(this); } }; navigator.mediaDevices.getUserMedia = () => Promise.resolve(new A().createMediaStreamDestination().stream); };
+      const s4 = { role: 'field', list: EMPTY, answers: { vn_send: { ok: true, id: 'q4' } } }, p4 = await open(br, srv, 'voice-note.html', s4, { init: hold }); await p4.page.waitForSelector('#v-start:visible', { timeout: 20000 });
+      await p4.page.click('#v-start'); await p4.page.waitForSelector('#v-quiet:visible', { timeout: 9000 }); await p4.page.evaluate(() => window.__ears[0].suspend()); await p4.page.waitForSelector('#v-quiet', { state: 'hidden', timeout: 4000 });
+      t('測りが途中で止まったら、知らせと棒を引っ込める', await p4.page.evaluate(() => getComputedStyle(document.getElementById('v-meter')).visibility === 'hidden')); await p4.page.waitForTimeout(1600);
+      await p4.page.evaluate(() => window.__ears[0].resume()); await p4.page.waitForTimeout(700); await p4.page.click('#v-end'); await p4.page.waitForFunction(() => /送りました/.test(document.getElementById('v-say').textContent));
+      t('測りがとぎれた録音は、無音と決めつけずに送る', calls(s4, 'vn_send').length === 1); await p4.ctx.close();
+      /* 選んだマイクが抜けた・同じ部品につながった別のマイク */
+      const pull = () => { const g = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); let n = 0; navigator.mediaDevices.getUserMedia = (o) => { n++; return !o.audio.deviceId ? Promise.resolve(new AudioContext().createMediaStreamDestination().stream) : Promise.reject(new DOMException('x', 'OverconstrainedError')); }; navigator.mediaDevices.enumerateDevices = () => Promise.resolve([{ kind: 'audioinput', label: '見本のマイク1', deviceId: 'a1', groupId: 'g' }, { kind: 'audioinput', label: '見本のマイク2', deviceId: 'a2', groupId: 'g' }]); };
+      const s5 = { role: 'field', list: EMPTY }, p5 = await open(br, srv, 'voice-note.html', s5, { init: pull }); await p5.page.waitForSelector('#v-start:visible', { timeout: 20000 });
+      await p5.page.click('#v-start'); await p5.page.waitForSelector('#v-mics button', { timeout: 9000 }); t('同じ部品につながったマイクも並ぶ', await p5.page.locator('#v-mics button').count() === 2);
+      await p5.page.locator('#v-mics button').first().click(); await p5.page.waitForFunction(() => /選んだマイクが見つかりません/.test(document.getElementById('v-msg').textContent)); t('抜けたマイクは忘れて、いつものマイクに戻す', !(await p5.page.isVisible('#v-dev'))); await p5.ctx.close();
+    }
+    /* 測れない端末（音の仕組みが無い・動かない）では、今までどおり送る */
+    for (const [n, f] of [['無い', () => { delete window.AudioContext; delete window.webkitAudioContext; }], ['動かない', () => { AudioContext.prototype.resume = () => Promise.reject(new Error('x')); Object.defineProperty(BaseAudioContext.prototype, 'state', { get: () => 'suspended' }); }]]) {
+      const s2 = { role: 'field', list: EMPTY, answers: { vn_send: { ok: true, id: 'q2' } } }; const p2 = await open(br, srv, 'voice-note.html', s2, { init: f }); await p2.page.waitForSelector('#v-start:visible', { timeout: 20000 });
+      await p2.page.click('#v-start'); await p2.page.waitForSelector('#v-end:visible'); await p2.page.waitForTimeout(3800); const q = await p2.page.isVisible('#v-quiet') || await p2.page.evaluate(() => getComputedStyle(document.getElementById('v-meter')).visibility !== 'hidden');
+      await p2.page.click('#v-end'); await p2.page.waitForFunction(() => /送りました/.test(document.getElementById('v-say').textContent)); t('音の仕組みが' + n + '端末では、無音と言わず棒も出さずに送る', !q && calls(s2, 'vn_send').length === 1); await p2.ctx.close();
+    }
+  }
   console.log('\n— 4. 事務所の申送ビューアの帯 —');
   {
     const L = FX.listOf(now()), st = { role: 'office', list: L, answers: { vn_stats: { ok: true, confirmed: 8, asis: 5, bodyFixed: 2, whoFixed: 2, chars: 200, charsFixed: 7, rejected: 1, expired: 0, failedClips: 0 } } };
