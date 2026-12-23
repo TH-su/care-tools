@@ -314,6 +314,17 @@ const leaks = (lines) => lines.filter(l => SECRET_WORDS.some(w => l.includes(w))
     t('書いていなければ何も言わない', !hasWw(check(JSON.stringify(good()), SAMPLE_SRC)));
   }
 
+  console.log('— J. 話して残すの保管の日数 voiceNote（2026-12-23 本人指示・読み方は su-voice-calc.js の checkSection と同じ） —');
+  {
+    const withVn = (v) => { const p = good(); p.voiceNote = v; return check(JSON.stringify(p), SAMPLE_SRC); };
+    const hasVn = (r) => r.errors.some((e) => /voiceNote/.test(e));
+    t('正しい塊・一部だけでは止めない', !hasVn(withVn({ audioDays: 0, draftDays: 60 })) && !hasVn(withVn({ audioDays: 3 })));
+    const bad = withVn({ audioDays: 31, draftDays: '14', spaceship: 1 });
+    t('崩れた欄・知らない項目は止めて場所を出す・値は出さない', ['audioDays', 'draftDays', 'spaceship'].every((w) => bad.errors.some((e) => e.includes('voiceNote.' + w))) && !bad.errors.some((e) => e.includes('31')), bad.errors);
+    t('塊でない・null・一覧も止める', hasVn(withVn('x')) && hasVn(withVn(null)) && hasVn(withVn([1])));
+    t('書いていなければ何も言わない', !hasVn(check(JSON.stringify(good()), SAMPLE_SRC)));
+  }
+
   console.log('— E. 公開の手順も同じ道具を呼ぶ —');
   const Y = read('.github/workflows/pages.yml');
   t('pages.yml は facility-secret-check.mjs を --github で呼び、別の判定を持たない', /node check\/facility-secret-check\.mjs --github facility-profile\.json/.test(Y) && !/json\.load\(open\('facility-profile\.json'/.test(Y));
