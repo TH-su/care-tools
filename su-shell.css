@@ -19,6 +19,8 @@
 @media screen and (max-width: 699px) {
   .hdr.su-shell-hdr.su-shell-on { flex-wrap: wrap; row-gap: 4px; }
   .hdr.su-shell-hdr.su-shell-on .su-shell-role { order: 9; margin: 0 0 0 auto; }
+  /* 題の幅を先に取る（取らないと、札が上の段に割り込み、題が1文字ずつ縦に折れた・2026-12-23） */
+  .hdr.su-shell-hdr.su-shell-on h1 { flex-basis: auto; }
 }
 /* 文字を大きくした iPhone（200% で幅 195px 前後）では「‹ 戻る」「← メニュー」と題が1段に入らないので、題を2段目に置く（横にはみ出さない） */
 @media screen and (max-width: 299px) {

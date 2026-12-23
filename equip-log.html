@@ -2,9 +2,9 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tHt7P+Xb7F/KnhdOs5aFthioOjE5kUp6gZRrtNWpcsI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-GSDY1WwmSkUtOdN3UCFPjNEXE5tUqaoILufSCv7I/zc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
-<link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
+<link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-app-gate.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-23">
@@ -23,7 +23,7 @@
 <meta name="referrer" content="no-referrer">
 <title>設備・修繕の記録</title>
 <!-- 画面が黙って壊れないようにする共通部品（いちばん先に読む）→ 速さの記録 → ログインの役割の確かめ → 施設情報 → 設備・修繕の計算 -->
-<script src="su-errors.js?v=2026-11-21"></script>
+<script src="su-errors.js?v=2026-12-23"></script>
 <script src="su-perf.js?v=2026-12-06.2"></script>
 <script src="su-app-gate.js?v=2026-12-23"></script>
 <script src="su-facility.js?v=2026-12-23"></script>
@@ -351,9 +351,10 @@ body:has(#e-gate:not([hidden])) .sui-band{display:none}
 /* iPhone（700px 以下）: いまの状況は大事な4つだけを2列で短く・探す欄は横いっぱい */
 @media screen and (max-width:700px){
   .kpis{grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px}
-  .kpi{flex-direction:row; align-items:center; justify-content:space-between; gap:6px; padding:4px 10px}
-  .kpi .kn{font-size:1.125rem}
+  .kpi{flex-direction:row; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0 6px; padding:4px 10px}
+  .kpi .kn{font-size:1.125rem; white-space:nowrap}   /* 金額が「47,30／0円」と折れていた（2026-12-23） */
   .kpi[data-k="active"],.kpi[data-k="fycount"]{display:none}
+  .kpi[data-k="cost"]{grid-column:1 / -1}   /* 金額は桁が増えても折れないよう1段使う */
   .topbar .tools{flex-wrap:wrap}
   .topbar .tools .q{flex:1 1 100%}
 }
@@ -410,7 +411,7 @@ body:has(#e-gate:not([hidden])) .sui-band{display:none}
 <!-- 見た目の共通の型（画面だけ・印刷は変えない・代表者の決定 2026-11-02） -->
 <link rel="stylesheet" href="su-theme.css?v=2026-12-04">
 <!-- 見出しの右のログイン中の役割の札の見た目（画面だけ・印刷しない・2026-11-12） -->
-<link rel="stylesheet" href="su-shell.css?v=2026-11-13">
+<link rel="stylesheet" href="su-shell.css?v=2026-12-23">
 <link rel="stylesheet" href="su-print.css?v=2026-11-13">
 </head>
 <body>
@@ -832,7 +833,7 @@ function paintKpi_(){
   k.textContent='';
   [card(o.overdue?'over':'','sched','期限切れの予定',o.overdue,'件'),card(o.soon?'soon':'','sched','30日以内の予定',o.soon,'件'),
     card(o.repairing?'soon':'','assets','修理中の設備',o.repairing,'台'),card('','assets','使っている設備',o.active,'台','active'),
-    card('','cost',o.fy+'年度の費用',Number(o.fyAmount).toLocaleString('ja-JP'),'円'),card('','events',o.fy+'年度の記録',o.fyCount,'件','fycount')].forEach(function(b){ k.appendChild(b); });
+    card('','cost',o.fy+'年度の費用',Number(o.fyAmount).toLocaleString('ja-JP'),'円','cost'),card('','events',o.fy+'年度の記録',o.fyCount,'件','fycount')].forEach(function(b){ k.appendChild(b); });
 }
 function ctx_(){ return {vendors:data.vendors,fields:data.fields,assets:data.assets,events:data.events}; }
 function hasQuery_(){ return EquipCalc.queryTerms(query).length>0; }

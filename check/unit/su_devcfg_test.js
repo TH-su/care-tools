@@ -198,7 +198,7 @@ const items = (o) => () => ({ data: { ok: true, role: 'office', items: o, ver: '
     /* 入居者マスタだけは、間にログインの部品（supabase-js と su-auth.js・どちらも配った値を読まない）を置く。開いた時の役割の確かめが必ず使うため最初から読む（2026-12-13）。
        ほかの画面の部品より先に su-devcfg.js を読むことは変えない */
     const LOGIN = p === 'resident-master.html' ? '<!-- ログインの部品は[^\\n]*-->\\n<script src="supabase-js-2\\.112\\.4\\.js"></script>\\n<script src="su-auth\\.js\\?v=2026-11-21"></script>\\n' : '';
-    t(p + ' は su-errors.js の直後で su-devcfg.js を読む', new RegExp('<script src="su-errors\\.js\\?v=2026-11-21"></script>\\n' + LOGIN + '<script src="su-devcfg\\.js\\?v=2026-12-06\\.2"></script>').test(h));
+    t(p + ' は su-errors.js の直後で su-devcfg.js を読む', new RegExp('<script src="su-errors\\.js\\?v=2026-12-23"></script>\\n' + LOGIN + '<script src="su-devcfg\\.js\\?v=2026-12-06\\.2"></script>').test(h));
   }
   const fnBody = (h, head) => { const i = h.indexOf(head); return i < 0 ? '' : h.slice(i, i + 600); };
   const firstGet = (body, key) => { const i = body.indexOf("SUDevCfg.get('" + key + "')"), j = body.indexOf('localStorage'); return i >= 0 && (j < 0 || i < j); };

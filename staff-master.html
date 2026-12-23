@@ -5,7 +5,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
-<link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
+<link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-12-17">
 <link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
 <link rel="preload" as="script" href="su-stf.js?v=2026-12-06">
@@ -806,6 +806,15 @@ dialog.fdlg::backdrop{background:var(--c-ink);opacity:.45}
 @media (max-width:767px){
   #bulkBtn{display:none}
 }
+/* iPhone（2026-12-23）: 見出しのタブの列が 23px・検索の欄が 37px まで縮み、委員会などのタブに気づけず検索も打てなかった。
+   タブを2段目に下ろし、検索の欄は1行使う。固定バーの位置は見出しの高さ（--hdr-h）に合わせる */
+@media screen and (max-width:600px){
+  :root{--hdr-h:104px}
+  .hdr{flex-wrap:wrap;align-content:center;gap:var(--sp-1) var(--sp-3)}
+  .hdr .tabs{order:9;flex:0 0 100%}
+  .hdr h1{flex:1 1 auto}
+  .row>.fld.grow:has(#q){flex:1 0 100%}
+}
 @media (max-width:600px){
   .form{grid-template-columns:1fr}
   .form>*{grid-column:1 / -1}
@@ -1584,7 +1593,7 @@ body.cmt-print{page:cmt}
 
 <!-- 画面が黙って壊れないようにする共通モジュール。このツールのスクリプトより前に置く
      （起動時の例外も拾うため）。記録と通知だけを行い、既存の動作は変えない。 -->
-<script src="su-errors.js?v=2026-11-21"></script>
+<script src="su-errors.js?v=2026-12-23"></script>
 <!-- 止めて知らせる窓（alert・confirm）の代わりに画面の中の窓を出す共通部品（2026-11-12 代表者の決定）。画面のスクリプトより前に置く -->
 <script src="su-dialog.js?v=2026-12-17"></script>
 <script src="su-gas-auth.js?v=2026-11-17"></script>

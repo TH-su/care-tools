@@ -11,7 +11,7 @@ const ctx = { asStr: (v) => v == null ? '' : String(v), String, Array };
 vm.createContext(ctx); vm.runInContext(SRC.slice(i, j), ctx);
 const run = (fam, a) => { const r = { family: fam }; if (!fam) delete r.family; ctx.addKeyPerson_(r, a); return r.family; };
 const f = (o) => Object.assign({ name: '', relation: '', role: '', address: '', phone: '', emergency: false }, o);
-{ const r = run([f({ name: '架空　花子', phone: '090-0000-0001' }), f({ name: '架空 次郎' })], { kpName: '架空花子', kpRelation: '長女', kpTel: '090-9999-9999', kpAddress: '架空町1' });
+{ const r = run([f({ name: '架空　花子', phone: '090-0000-0001' }), f({ name: '架空 次郎' })], { kpName: '架空花子', kpRelation: '長女', kpTel: '090-0000-9999', kpAddress: '架空町1' });
   t('同じ氏名（空白の違いは同じ）の行に印を付け、空いた所だけ補う', r.length === 2 && r[0].kp === true && r[0].relation === '長女' && r[0].phone === '090-0000-0001' && r[0].address === '架空町1' && !r[1].kp, r); }
 { const r = run([f({ phone: '０９０−００００−０００１' })], { kpName: '架空 花子', kpTel: '090-0000-0001' }); t('電話だけの行は同じ方とみて氏名を入れる', r.length === 1 && r[0].name === '架空 花子' && r[0].kp === true, r); }
 { const r = run([f({ name: '架空 次郎', phone: '090-0000-0001' })], { kpName: '架空 花子', kpTel: '090-0000-0001' }); t('電話が同じでも氏名が違えば別の行にする', r.length === 2 && r[1].name === '架空 花子' && !r[0].kp, r); }
