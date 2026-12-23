@@ -205,13 +205,14 @@
   function mgrState(ev, list) {
     var S = st, ask = S && S.mgrAsk && S.mgrAsk.go && S.mgrAsk.id === ev.id ? S.mgrAsk : null;
     if (!S) return Promise.resolve(null);
+    var shown = S.mgr;   // 描き直すと別の物に替わる。前の行に遅れて届いた答えを「出ていた」と数えない
     if (ask) S.mgrAsk = null;
     if (K.isOpen(ev, 'care_level', list.today)) return Promise.resolve({ now: '新しい介護度がまだ決まっていません', block: '先に「' + K.TARGETS.care_level.label + '」を決めてください' });
     return (ask ? Promise.resolve(S.rec[ev.rid]) : mgrRec(S, ev)).then(function (r) {
       if (!r) return { now: '読めませんでした', block: 'この方の記録を読めません。一覧を更新してください' };
       var x = K.careTurn(r, ev.day), lv = (x.prev || '？') + ' → ' + (x.next || '？'), out = { rec: true };
       if (ask && ask.lv !== lv) return { now: lv, block: '前後の介護度が、まだ出ていなかったか、出した物と変わっていました。行を見直して、もう一度押してください。' };
-      S.mgr[ev.id] = lv;
+      shown[ev.id] = lv;
       if (x.cross) {
         out.now = lv + '・入居者マスタの担当は「' + (String(r.careOffice || '').trim() || '空') + '」';
         out.want = '担当を、' + x.from + 'から' + x.to + 'へ引き継ぐ。市区町村への届け出と契約は、同じ事業所が続けて受け持つ時も、出し直しが要るかを確かめる。担当が変わったら編集画面の欄も直す（前の担当は「前の居宅」の欄へ）';

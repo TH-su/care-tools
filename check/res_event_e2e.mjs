@@ -58,7 +58,8 @@ function world() {
   return w;
 }
 const srv = await startServer(repoDir);
-const browser = await chromium.launch();
+/* 外向きの道は、つながらない中継へ向けて閉じる（すり替えをすり抜けた通信も、本番へは届かない） */
+const browser = await chromium.launch({ proxy: { server: 'http://127.0.0.1:9', bypass: '127.0.0.1,localhost' } });
 
 async function open(w, file, o = {}) {
   const role = o.role === undefined ? 'office' : o.role, live = !!o.live;
@@ -401,7 +402,7 @@ const scenes = {
     await press(4, 'billing', 'done'); await p.waitForTimeout(800);
     t('担当の決め直し: ほかの端末で確定した方は読み直し、前の介護度が無い方は担当が決まっているかを出す', /前の介護度は入っていません（今度は要介護1）/.test(await at(4, 'care_mgr').innerText()) && /初めての認定の方・事業対象者/.test(await at(4, 'care_mgr').innerText()), await at(4, 'care_mgr').innerText());
     /* 入居者マスタの読み取りが一覧より遅い時: 前後を見せないまま記録しない */
-    const m0 = marks(st); w.slow = 1500; await p.click('#evReload'); await vis(at(4, 'care_mgr')); await at(4, 'care_mgr').locator('[data-act="done"]').click(); await p.waitForTimeout(5000);
+    const m0 = marks(st); w.slow = 1500; await p.click('#evReload'); await p.waitForTimeout(700); await p.click('#evReload', { timeout: 3000 }).catch(() => 0); await vis(at(4, 'care_mgr')); await at(4, 'care_mgr').locator('[data-act="done"]').click(); await p.waitForTimeout(5000);
     t('担当の決め直し: 行に前後が出る前に押した［確定］は記録しない', marks(st) === m0 && /まだ出ていなかったか/.test(await msg()) && /要介護1/.test(await at(4, 'care_mgr').innerText()), [marks(st), await msg()]);
     w.slow = 0; await add(5, '1005').catch(() => 0); w.slow = 1500; set('1005', '要介護1', { careCertStart: D, careCertEnd: '2027-12-31', careLevelHistory: [{ value: '要支援1', certStart: '2026-01-01', certEnd: '2026-12-31' }] }); w.marks[5] = { care_level: { s: 'done', who: '職員乙', at: '2026-12-23T00:10:00Z' } };
     await press(5, 'billing', 'done'); await p.waitForTimeout(3000);
