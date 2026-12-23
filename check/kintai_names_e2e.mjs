@@ -133,9 +133,10 @@ try {
       t('A 先に聞いた古い答えが後から届いても、切り替えた印は戻らない', await page.locator('[data-act="m-vis"][data-sid="sK01"]').textContent() === '打刻画面に出す');
       await row(page, '見本 一郎').getByRole('button', { name: '出す', exact: true }).click();
       await page.waitForFunction(() => /一郎 さんを「出す」にしました/.test(document.querySelector('.kn-msg').textContent));
-      await page.locator('#kn-dlg').getByRole('button', { name: '閉じる' }).click();
-      t('A 閉じると、下の「職員と番号」の表が読み直しなしで変わっている・窓の名前は消える',
-        await page.locator('[data-act="m-vis"][data-sid="sK02"]').textContent() === '打刻画面に出す' && await page.locator('#kn-dlg li').count() === 0);
+      const left = await page.evaluate(() => { document.querySelector('#kn-dlg .dlg-f button').click(); return document.querySelectorAll('#kn-dlg li').length; });
+      t('A 「閉じる」を押したその場で、窓の名前は消える', left === 0 && !(await page.isVisible('#kn-dlg')), left);
+      const lab = await page.locator('[data-act="m-vis"][data-sid="sK02"]').textContent();
+      t('A 閉じると、下の「職員と番号」の表が読み直しなしで変わっている', lab === '打刻画面に出す', lab);
       const ls = await page.evaluate(() => JSON.stringify(Object.assign({}, localStorage)) + JSON.stringify(Object.assign({}, sessionStorage)));
       t('D 端末に名前を残さない', !/見本 (一郎|二美|三太|職員)/.test(ls), (ls.match(/.{40}見本 (一郎|二美|三太|職員).{10}/) || [])[0]);
       t('A 画面のエラー 0・確かめの窓 0', errs.length === 0, errs);

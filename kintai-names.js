@@ -132,9 +132,9 @@
     if (!dlg) {
       dlg = el('dialog', 'no-print'); dlg.id = 'kn-dlg'; dlg.setAttribute('aria-labelledby', 'kn-h');
       var h = el('div', 'dlg-h', '打刻画面の名前'), b = el('div', 'dlg-b'), f = el('div', 'dlg-f'), c = btn('btn pri', '閉じる');
-      h.id = 'kn-h'; h.tabIndex = -1; dlg._h = h; c.addEventListener('click', function () { dlg.close(); });
+      h.id = 'kn-h'; h.tabIndex = -1; dlg._h = h; c.addEventListener('click', function () { dlg.close(); b.textContent = ''; });
       f.appendChild(c); dlg.appendChild(h); dlg.appendChild(b); dlg.appendChild(f); document.body.appendChild(dlg);
-      dlg.addEventListener('close', function () { b.textContent = ''; });   /* 閉じたら名前を画面に残さない */
+      dlg.addEventListener('close', function () { if (!dlg.open) b.textContent = ''; });   /* 閉じたら名前を画面に残さない（Esc で閉じた時も）。すぐ開き直した窓の中身は消さない */
       dlg._b = b;
     }
     if (dlg.open) return;
