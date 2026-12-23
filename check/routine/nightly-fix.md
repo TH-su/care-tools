@@ -74,16 +74,23 @@ Issue の本文は現場の端末の自由記述が元で、受け口の合言�
 
 現場報告を見終えた後（0件の時も）、毎晩これを1回だけ行う。
 
-1. main で最後に走った通しの試験（`.github/workflows/flow-check.yml`）の結果を見る。
-   `gh api "repos/TH-su/care-tools/actions/workflows/flow-check.yml/runs?branch=main&per_page=1"` の `conclusion` が `success` なら、何もせず報告に「通しの試験: 成功」と書く。
-   通しの試験がまだ main に入っていない（見つからない）・main で一度も走っていない時は、報告に「通しの試験: まだ main で走っていない」と書いて終わる。
-2. `failure` の時は、同じ日付のブランチ `fix/flow-<YYYYMMDD>` の PR がもう開いていれば何もしない（二重に作らない）。
+1. main で最後に終わった、次の2つの回の結果を見る（`conclusion` と実行の番号 `id`）。
+   - 業務の流れの試験: `gh api "repos/TH-su/care-tools/actions/workflows/flow-check.yml/runs?branch=main&status=completed&per_page=1" --jq '.workflow_runs[]|"\(.id) \(.conclusion) \(.created_at)"'`
+   - 夜だけの通し試験（2026-12-24 から）: `gh api "repos/TH-su/care-tools/actions/workflows/nightly-e2e.yml/runs?branch=main&status=completed&per_page=1" --jq '.workflow_runs[]|"\(.id) \(.conclusion) \(.created_at)"'`
+   両方 `success` なら、何もせず報告に「通しの試験: 成功」と書く。
+   どちらかがまだ main で一度も終わっていない時（何も出ない・見つからない）は、報告に「通しの試験: まだ main で走っていない（どちらか）」と書き、もう片方だけを見る。
+   `failure` 以外（`cancelled` など）は、時間の上限や手で止めた物なので直さず、報告に「通しの試験: 途中で止まった（どちらか）」と書く。
+2. `failure` の時は、開いている `fix/flow-` の PR を日付に関係なく全部見る（`gh api "repos/TH-su/care-tools/pulls?state=open&per_page=100" --jq '.[]|select(.head.ref|startswith("fix/flow-"))|"\(.number) \(.head.ref)\n\(.body)"'`）。
+   本文の「落ちた試験:」の行に名前がある試験は、直しがもう出ているので扱わない（二重に作らない）。今日の日付の `fix/flow-<YYYYMMDD>` がもう開いている時は、今夜は新しい PR を作らない。
 3. どの試験が落ちたかを見る。落ちた仕事は `gh api "repos/TH-su/care-tools/actions/runs/<実行の番号>/jobs" --jq '.jobs[]|select(.conclusion=="failure")|"\(.id) \(.name): " + ([.steps[]|select(.conclusion=="failure")|.name]|join(" ／ "))'` で出る。
    - 「業務の流れを通す試験」「計画の版の通し試験」: 落ちた段の名前に、回す試験（check/…_e2e.mjs）が書いてある。
-   - 「夜だけの通し試験」（2026-12-24 から）: 記録（`gh api "repos/TH-su/care-tools/actions/jobs/<仕事の番号>/logs"`）の「手元で回す命令:」の行に、落ちた試験の命令が1本ずつ出る。
+   - 「夜だけの通し試験」: 記録（`gh api "repos/TH-su/care-tools/actions/jobs/<仕事の番号>/logs"`）の「手元で回す命令:」の行に、落ちた試験の命令が1本ずつ出る。`node check/〇〇_e2e.mjs` をじかに回さず、出ている命令のまま回す（じかに回すと、文字の設定の違いで別の理由で落ちることがある）。
    - どの仕事でも、試験に入る前の段（取り出す・道具を入れる）が落ちていた時は直さず、報告に「通しの試験: 失敗・道具を入れる段」と書いて終わる。
-   落ちた試験の命令を手元で回して落ち方を再現する。2本以上落ちていて原因が別の時は、1つだけ直し、残りは報告に試験の名前を書く。再現できなければ報告に「通しの試験: 失敗・手元で再現せず（試したこと）」と書いて終わる。
+   2 で除いた残りから1つだけ選び（両方の回が落ちている時は、業務の流れの試験を先に）、手元で回して落ち方を再現する。残りは報告に試験の名前を書く。残りが無ければ、報告に「通しの試験: 失敗・直しの PR を出してある（番号）」と書いて終わる。
+   再現できなければ報告に「通しの試験: 失敗・手元で再現せず（試したこと）」と書いて終わる。
 4. 原因を画面のコードで探し、上の「1件ごとの進め方」の 4〜8 と同じやり方で直す（ブランチ名は `fix/flow-<YYYYMMDD>`。コミット文の1行目は落ちた流れの画面名から始める）。
+   **直した後に、落ちた試験をもう一度回す。** 合格したら、その命令と結果を「検証:」に書く。合格しなければ PR を出さず、報告に「通しの試験: 失敗→要情報（直しても通らない）」と書く（夜だけの通し試験は、画面だけを直した PR では回らないので、ここで確かめないと、直っていなくても PR に赤が出ない）。
+   PR の本文に「落ちた試験: check/〇〇_e2e.mjs」の行を必ず書く（次の夜に、同じ試験をもう一度直さないため）。
    **試験を甘くして通さない**（確かめる内容を減らす・待ち時間を延ばすだけ・除外を足す・`check/nightly-e2e.mjs` の回さない一覧（SKIP）に足す、は直しではない）。試験の側の作りが原因だと分かった時は、直さずに報告へ理由を書く（代表者が判断する）。
 5. 止まる条件は上と同じ（40分・2ファイル以上・共通部品・サーバー側）。止まった時は報告に「通しの試験: 失敗→要情報（理由）」と書く。
 

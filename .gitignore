@@ -36,6 +36,8 @@
 !/.github/workflows/unit-tests.yml
 # 業務の流れを通す試験（2026-11-02・PR ごとと毎晩。check/flow_e2e.mjs）
 !/.github/workflows/flow-check.yml
+# 夜だけの通し試験（2026-12-24・毎晩。check/nightly-e2e.mjs）
+!/.github/workflows/nightly-e2e.yml
 # 画面ごとの商用の点を毎晩出す（2026-11-12・知らせであって門ではない。check/score.mjs）
 !/.github/workflows/score.yml
 # 画面の指摘の Issue に配置図の絵を付ける（2026-10-04・提案3）
