@@ -120,14 +120,30 @@
   }
   /* シフト表の表の大きさ（指2本で縮める・広げる、トラックパッドのピンチ、ボタン）。画面だけ・メモリだけで端末に残さない・紙は変えない（2026-12-16 本人指示）。
      使える端末（CSS の zoom が効く）の時だけ出す。効かない端末では今のまま（ボタンを出さず、指2本の動きも横取りしない）。 */
-  var ZMIN = 0.4, ZFLOOR = 0.1, ZMAX = 2, zoom = 1, zSup = null;
-  /* 縮める下限: 月全体が枠の幅に収まる大きさまで（iPhone の幅では 40% でも表が画面の4倍あった・2026-12-16 本人指示）。ただし 10% より小さくはしない */
+  var ZMIN = 0.4, ZFLOOR = 0.05, ZMAX = 2, zoom = 1, zSup = null;
+  /* 縮める下限: 月全体が枠の幅に収まる大きさまで（iPhone の幅では 40% でも表が画面の4倍あった・2026-12-16 本人指示）。
+     iPhone の幅では 7〜9% まで要る（10% で止めると表が枠からはみ出した・2026-12-23 本人指示）。5% より小さくはしない */
+  var zc = null; /* 測った結果の控え（同じ表・同じ枠の幅の間だけ使う。指を動かすたびに表を組み直さない） */
   function zFit(sw) {
+    var t = sw && sw.querySelector ? sw.querySelector('table.kl-shift') : null, bw = t ? sw.offsetWidth : 0;
+    if (!t || !(bw > 0)) return NaN;
+    if (zc && zc.t === t && zc.bw === bw) return zc.f;
+    /* 表の幅は倍率にきれいに比例しない（字の幅の丸め）ので、100% の幅から見当を付け、実際に縮めて枠に収まるまで 1% ずつ下げる。今の大きさからは計算しない（押すたびに変わるため） */
+    var z0 = t.style.zoom, sl = sw.scrollLeft, st = sw.scrollTop, n = NaN;
     try {
-      var t = sw && sw.querySelector ? sw.querySelector('table.kl-shift') : null; if (!t) return NaN;
-      var w = t.getBoundingClientRect().width / zoom, cw = sw.clientWidth;
-      return w > 0 && cw > 0 ? Math.floor(cw / w * 100) / 100 : NaN;
-    } catch (_) { return NaN; }
+      t.style.zoom = '1';
+      var w = t.getBoundingClientRect().width;
+      if (w > 0) {
+        n = Math.max(ZFLOOR * 100, Math.min(ZMAX * 100, Math.floor(bw / w * 100)));
+        for (t.style.zoom = String(n / 100); n > ZFLOOR * 100 && sw.scrollWidth > sw.clientWidth; t.style.zoom = String(n / 100)) n--;
+      }
+    } catch (_) { n = NaN; }
+    t.style.zoom = z0;
+    if (sw.scrollLeft !== sl) sw.scrollLeft = sl;
+    if (sw.scrollTop !== st) sw.scrollTop = st;
+    if (!isFinite(n)) return NaN;
+    zc = { t: t, bw: bw, f: n / 100 };
+    return zc.f;
   }
   function zMin(sw) { var f = zFit(sw); return isFinite(f) ? Math.max(ZFLOOR, Math.min(ZMIN, f)) : ZMIN; }
   function zoomOk() {
