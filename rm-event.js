@@ -1,4 +1,4 @@
-/* rm-event.js — 入居者マスタ：「📅 出来事を入れる」の窓（入院・退院・外泊・外泊からの帰り・退去・ご逝去・2026-12-23 本人指示・文と位置は仮置き）
+/* rm-event.js — 入居者マスタ：「📅 出来事を入れる」の窓（入院・退院・外泊・外泊からの帰り・退去・ご逝去・区分変更の結果・2026-12-23 本人指示・文と位置は仮置き）
  *
  * 1. 「入れる」: どなたの・種類・日・戻る予定の日（入院・外泊だけ）を入れて［入れる］を押すと、共通 DB（統合 0249 の res_event_add）に1件残る。
  *    ★入れただけでは、この画面も含めてどの画面の値も変わらない（入院の印も変わらない）。関係する画面に「出来事から届いた変更」の帯が出る。
@@ -76,7 +76,7 @@
       return r && typeof r === 'object' && String(r.id) === String(rid) && String(r.name || '').trim() ? r : null;
     });
   }
-  function goneLocal(rec) {
+  function recLocal(rec) {
     var row = normRosterRow(rec), l = rosterList(), i;
     for (i = 0; i < l.length; i++) if (l[i] && String(l[i].id) === String(row.id)) {
       if (!('hospitalized' in row) && 'hospitalized' in l[i]) row.hospitalized = l[i].hospitalized;
@@ -101,17 +101,18 @@
         want: K.wantText(ev, 'master') + '（' + (ev.kind === 'death' ? '退去日・ご逝去日とも ' : '') + K.md(ev.day) + (diff.length ? '。今入っている' + diff.join('・') + 'は、この日に変わります' : '') + '）' };
     });
   }
-  function goneApply(ev) {
+  /* 記録の一部だけを変えて、編集画面の［保存］と同じ口で書く。o: set(rec, 読んだ記録)・same(記録)＝望みの形か・label */
+  function recApply(ev, o) {
     var S = st, dg = dgNow(), at = '', ng = function (m) { if (S) delete S.rec[ev.rid]; return { ok: false, msg: m }; };
     function alive() { return st === S && dg === dgNow() && live(); }
-    function done(rec) { if (S) S.rec[ev.rid] = rec; if (dg === dgNow() && live()) goneLocal(rec); return { ok: true }; }
+    function done(rec) { if (S) S.rec[ev.rid] = rec; if (dg === dgNow() && live()) recLocal(rec); return { ok: true }; }
     return readRec(ev.rid).then(function (r) {
       if (!alive()) return ng('');
       if (!r) return ng('この方の記録を読めませんでした。何も変えていません。もう一度押してください。');
       /* 更新時刻が読めない記録は、ほかの端末の保存を消したか確かめられないので、ここからは書かない */
-      if (!isFinite(Date.parse(r.updatedAt))) return ng('この方の記録は更新時刻が読めないため、ここからは変えられません。編集画面で在籍状態と日付を入れて保存してください。');
-      var base = String(r.updatedAt), rec = JSON.parse(JSON.stringify(r)), f = goneFields(ev);
-      Object.keys(f).forEach(function (k) { rec[k] = f[k]; });
+      if (!isFinite(Date.parse(r.updatedAt))) return ng('この方の記録は更新時刻が読めないため、ここからは変えられません。編集画面で' + o.what + 'を入れて保存してください。');
+      var base = String(r.updatedAt), rec = JSON.parse(JSON.stringify(r)), no = o.set(rec, r);
+      if (no) return ng(no);
       /* 入院の3項目と定期薬の変更履歴は送らない（編集画面の保存と同じ。サーバーが保存の時点の値を残す） */
       ['hospitalized', 'hospitalizedAt', 'stateLog', 'medsHistory'].forEach(function (k) { delete rec[k]; });
       at = new Date().toISOString(); rec.updatedAt = at; rec.updatedBy = rmWho_(); rec.updatedByAt = at;
@@ -121,28 +122,89 @@
         if (tk) body.accessToken = tk;
         return apiPost(body).then(function (d) {
           var s = d && d.record || d;
-          if (!s || String(s.id) !== String(ev.rid) || !goneSame(s, ev)) throw new Error('更新できませんでした');
+          if (!s || String(s.id) !== String(ev.rid) || !o.same(s)) throw new Error('更新できませんでした');
           return done(s);
         }).then(null, function (e) {
           var m = String(e && e.message || e);
           if (m.indexOf('conflict') >= 0) return ng('ほかの端末がこの方を先に保存していました。何も変えていません。もう一度押すと、新しい中身を読み直して変えます。');
           if (m.indexOf('refused:') >= 0) return ng('保存が止められました（何も変えていません）。' + m.slice(m.indexOf('refused:') + 8).trim());
-          note('退去', e);
+          note(o.label, e);
           /* 失敗と出ても書けていることがあるので、取り直して現物で決める（編集画面の保存と同じ考え方） */
           return readRec(ev.rid).then(function (g) {
-            if (g && goneSame(g, ev) && Date.parse(g.updatedAt) >= Date.parse(at) - 999) return done(g);
+            if (g && o.same(g) && Date.parse(g.updatedAt) >= Date.parse(at) - 999) return done(g);
             return ng(g && saveStampSame_(g.updatedAt, base) ? '変えられませんでした（前のままです）。通信を確かめて、もう一度押してください。' : '変えられたか確かめられませんでした。一覧を更新して確かめてから、もう一度押してください。');
           }, function () { return ng('変えられたか確かめられませんでした。一覧を更新して確かめてから、もう一度押してください。'); });
         });
       });
     });
   }
+  function goneApply(ev) {
+    var f = goneFields(ev);
+    return recApply(ev, { label: '退去', what: '在籍状態と日付', set: function (rec) { Object.keys(f).forEach(function (k) { rec[k] = f[k]; }); }, same: function (r) { return goneSame(r, ev); } });
+  }
+
+  /* ── 区分変更の結果（今ある saveResident の口）── 新しい介護度・認定期間の終了・認定日は、確定の前にこの窓で入れる（メモリだけ） */
+  function careText(r) { return (r.careLevel || '介護度は空') + '・認定期間 ' + (r.careCertStart || '？') + '〜' + (r.careCertEnd || '？'); }
+  function careState(ev) {
+    var S = st;
+    return (S && S.rec[ev.rid] ? Promise.resolve(S.rec[ev.rid]) : readRec(ev.rid)).then(function (r) {
+      if (!r) return { now: '読めませんでした', block: 'この方の記録を読めません。一覧を更新してください' };
+      var p = S && S.care[ev.id], v = K.careCheck(r, ev.day, p), d;
+      if (st === S && S) S.rec[ev.rid] = r;
+      v.now = careText(r);
+      if (v.same) v.sameText = '（この日からの期間は、もう入っています。被保険者証と同じか確かめてください。違う時は編集画面で直します。［確定］で確かめた記録だけ残ります）';
+      if (p && p.box) {
+        p.box.hidden = !!(v.same || (v.block && !p.level));
+        if (!v.same && !v.block && !p.touched && (d = K.careDraft(r, ev.day))) { p.level = d.level; p.end = d.end; p.cert = d.cert; p.show(); }
+      }
+      return v;
+    });
+  }
+  function careApply(ev) {
+    var S = st, c = K.careForm(S && S.care[ev.id], ev.day, K.todayJst());
+    if (!c.ok) return Promise.resolve({ ok: false, msg: 'まだ変えていません。' + c.msg + '。' });
+    var v = c.v;
+    return recApply(ev, {
+      label: '区分変更', what: '介護度と認定期間',
+      set: function (rec, r) {
+        var x = K.careCheck(r, ev.day, { level: v.level });
+        if (x.block || x.same) return x.block ? x.block + '。' : 'ほかの端末で、この日からの介護度がもう入りました。一覧を読み直してください。';
+        var before = clhOf_(r), hist = Array.isArray(r.careLevelHistory) ? JSON.parse(JSON.stringify(r.careLevelHistory)) : [];
+        rec.careLevel = v.level; rec.careCertStart = v.start; rec.careCertEnd = v.end; rec.certDate = v.cert;
+        /* 前の分を履歴に1件残す（編集画面の保存 clhEntryFor_ と同じ形・同じ中身が先頭にあれば足さない） */
+        if (!clhEmpty_(before) && !(hist.length && clhSame_(hist[0], before))) {
+          hist.unshift({ value: before.value, certStart: before.certStart, certEnd: before.certEnd, certDate: before.certDate, changedAt: K.todayJst(), changedBy: rmWho_(),
+            note: before.value !== v.level ? '区分変更（自動記録）' : '更新認定（自動記録）' });
+        }
+        rec.careLevelHistory = hist;
+      },
+      same: function (g) { var a = clhOf_(g); return a.value === v.level && a.certStart === v.start && a.certEnd === v.end && a.certDate === v.cert; }
+    });
+  }
+  /* 新しい介護度を入れる欄。描き直しても入れた値が消えないよう、出来事ごとに同じ箱を使い回す */
+  function careBox(S, ev) {
+    if (S.care[ev.id]) return S.care[ev.id].box;
+    var p = S.care[ev.id] = { level: '', end: '', cert: '', touched: false }, b = p.box = el('div', 'rev-form'), id = b.setAttribute('data-before', '1') || 'evCare' + ev.id + '-';
+    var lv = el('select'); lv.id = id + 'lv'; lv.appendChild(new Option('選んでください', '')); K.LEVELS.forEach(function (x) { lv.appendChild(new Option(x, x)); });
+    var en = el('input'), ce = el('input'); en.type = ce.type = 'date'; en.id = id + 'end'; ce.id = id + 'cert'; en.min = K.addDays(ev.day, 1); ce.min = ev.day; ce.max = K.todayJst();
+    [[lv, 'level'], [en, 'end'], [ce, 'cert']].forEach(function (x) { x[0].addEventListener('change', function () { p[x[1]] = x[0].value; p.touched = true; }); });
+    p.show = function () { lv.value = p.level; en.value = p.end; ce.value = p.cert; };
+    b.appendChild(field('新しい介護度', lv)); b.appendChild(field('認定期間の終了の日（開始は ' + K.md(ev.day) + '）', en)); b.appendChild(field('認定日（分からなければ空のまま）', ce));
+    return b;
+  }
+
+  /* 退去・区分変更の確定の直前に、その方の記録を読み直して控える（メモリだけ） */
+  function freshRec(ev) {
+    var dg = dgNow(), S = st;
+    return readRec(ev.rid).then(function (r) { if (!r || st !== S || !S || dg !== dgNow() || !live()) return false; S.rec[ev.rid] = r; return true; });
+  }
   var adapters = {
+    care_level: { fresh: freshRec, state: careState, apply: careApply },
     master: {
       /* 押した時に、その方の今の印を保存先から取り直す（手元の名簿は1分ほど古いことがある） */
       fresh: function (ev) {
         var dg = dgNow(), S = st;
-        if (gone(ev)) return readRec(ev.rid).then(function (r) { if (!r || st !== S || !S || dg !== dgNow() || !live()) return false; S.rec[ev.rid] = r; return true; });
+        if (gone(ev)) return freshRec(ev);
         return apiGet({ action: 'getResident', id: ev.rid }, 25000).then(function (d) {
           var r = d && d.record, p = person(ev.rid);
           if (!r || dg !== dgNow() || !live()) return false;
@@ -169,7 +231,7 @@
     var m = $e('mEvent'); if (!m) return;
     opener = document.activeElement;
     var today = K.todayJst();
-    st = { tab: 'add', list: null, admin: false, loading: true, busy: false, msg: '', ng: false, fam: {}, rec: {}, dirty: false, back: {},
+    st = { tab: 'add', list: null, admin: false, loading: true, busy: false, msg: '', ng: false, fam: {}, rec: {}, care: {}, dirty: false, back: {},
       f: { id: rid == null ? '' : String(rid), kind: '', day: today, back: '', key: newKey() } };
     if (rid != null) { var r = person(rid); if (r) st.f.kind = r.hospitalized ? 'out' : 'in'; }
     m.classList.add('on');
@@ -189,13 +251,18 @@
     return true;
   }
   var CLOSE_ASK = 'まだ入れていない出来事があります。閉じると入力が消えます。閉じますか？';
+  /* 入れたまま確定していない介護度・認定期間があるか */
+  function careLeft(S) {
+    return !!S.list && S.list.rows.some(function (ev) { var p = S.care[ev.id]; return !!p && p.touched && !!(p.level || p.end || p.cert) && ev.targets.indexOf('care_level') >= 0 && K.isOpen(ev, 'care_level', S.list.today); });
+  }
   function close(fromPop) {
     if (!isOpen()) return true;
     var S = st;
     if (S && S.busy) return false;   // 送っている間は閉じない（どの画面まで変わったかを見失わないように）
-    if (!S || !S.dirty) return shut(fromPop);
-    if (fromPop) return window.confirm(CLOSE_ASK) ? shut(true) : false;
-    return ask(CLOSE_ASK).then(function (ok) { return st !== S ? true : (ok ? shut(false) : false); });
+    var lost = S && careLeft(S), q = lost && !S.dirty ? 'まだ確定していない介護度・認定期間があります。閉じると入力が消えます。閉じますか？' : CLOSE_ASK;
+    if (!S || !(S.dirty || lost)) return shut(fromPop);
+    if (fromPop) return window.confirm(q) ? shut(true) : false;
+    return ask(q).then(function (ok) { return st !== S ? true : (ok ? shut(false) : false); });
   }
 
   function fetchList() { return rpc('res_event_list').then(function (d) { return K.normList(d); }); }
@@ -267,12 +334,25 @@
   function act(evId, target, what) {
     var S = st, ev = null; if (!S || S.busy) return;
     (S.list ? S.list.rows : []).forEach(function (r) { if (r.id === evId) ev = r; });
+    if (ev && target === 'care_level' && what === 'done') { careAct(S, ev); return; }
     if (!ev || target !== 'master' || what !== 'done' || !gone(ev)) { actGo(evId, target, what); return; }
     var no = ['visit', 'accident'].filter(function (t) { return ev.targets.indexOf(t) >= 0 && K.isOpen(ev, t, S.list.today); }).map(function (t) { return K.TARGETS[t].label; });
     ask(E.whoText(who, ev.rid) + ' を「退去」にします（' + K.KINDS[ev.kind].label + 'の日 ' + K.md(ev.day) + '）。\n食事・薬の見守り・貼り薬の一覧から外れ、週間計画でも確定すると、デイ利用表・ワークスケジュールからも外れます。'
       + (ev.day === S.list.today ? '\n\n今日のワークスケジュールからも、この方の支援の札（実施の印やメモを入れた札も）が消えます。今日の支援が残っている時は、終わってから押してください。' : '')
       + (no.length ? '\n\nまだ決めていない画面があります: ' + no.join('・') + '\n退去にした後は、そこで新しく書き始められません。書く物がある時は、先に書いてください。' : '')
       + '\n\n退去にしますか？').then(function (ok) { if (ok && st === S) actGo(evId, target, what); });
+  }
+  /* 介護度を変える前に1回確かめる。もう入っている時は、記録だけなのでそのまま進む */
+  function careAct(S, ev) {
+    var r = S.rec[ev.rid], p = S.care[ev.id], x = r ? K.careCheck(r, ev.day, p) : {};
+    if (x.same) { actGo(ev.id, 'care_level', 'done'); return; }
+    var c = K.careForm(p, ev.day, S.list.today);
+    if (!c.ok) { S.msg = 'まだ変えていません。' + c.msg + '。'; S.ng = true; paint(); return; }
+    p.touched = true;   // 確かめの窓に出した値のまま保存する（履歴から入れ直さない）
+    ask(E.whoText(who, ev.rid) + ' の介護度を変えます。\n\n今: ' + (r ? careText(r) : '—') + '\n新: ' + c.v.level + '・認定期間 ' + c.v.start + '〜' + c.v.end + (c.v.cert ? '・認定日 ' + c.v.cert : '')
+      + (r && r.careLevel === c.v.level ? '\n\n介護度は前と同じです。期間だけが変わります。' : '')
+      + (r && r.careCertEnd > c.v.end ? '\n\n⚠ 新しい期間は、前の期間（' + r.careCertEnd + 'まで）より先に終わります。終わる前に次の認定を入れないと、週間計画は前の介護度で数えます。' : '')
+      + '\n\n週間計画の単位と限度額は、この日にさかのぼって新しい介護度で数え直されます。前の分は「介護度の変更履歴」に残ります。\n\nこの内容で保存しますか？').then(function (ok) { if (ok && st === S) actGo(ev.id, 'care_level', 'done'); });
   }
   function actGo(evId, target, what) {
     var S = st; if (!S || S.busy) return;
@@ -330,7 +410,7 @@
     var kd = f.kind ? K.KINDS[f.kind] : null;
     var d = el('input'); d.type = 'date'; d.id = 'evDay'; d.value = f.day; d.min = K.addDays(S.list.today, -60); d.max = kd && kd.past ? S.list.today : K.addDays(S.list.today, 60);
     d.addEventListener('change', function () { f.day = d.value; S.dirty = true; f.key = newKey(); });
-    form.appendChild(field((kd ? kd.label : '出来事') + 'の日', d));
+    form.appendChild(field(K.dayLabel(f.kind), d));
     if (kd && kd.back) {
       var b = el('input'); b.type = 'date'; b.id = 'evBack'; b.value = f.back;
       b.addEventListener('change', function () { f.back = b.value; S.dirty = true; f.key = newKey(); });
@@ -342,6 +422,7 @@
     if (cf) p.appendChild(el('p', 'rev-bad', '⚠ ' + cf));
     else if (r && kd && !K.isGone(f.kind) && K.targetsOf(f.kind).indexOf('master') >= 0 && !!r.hospitalized === (kd.place === 'away')) p.appendChild(el('p', 'rev-note', r.hospitalized ? 'この方には、もう入院の印が付いています。' : 'この方には、入院の印が付いていません。'));
     if (kd && kd.place === 'away' && K.targetsOf(f.kind).indexOf('master') < 0) p.appendChild(el('p', 'rev-note', '外泊では入院の印を付けません。週間計画の予定・ワークスケジュールの表示・厨房の人数は変わらないので、各担当へ伝えて［確定］を押します。'));
+    if (kd && K.isCare(f.kind)) p.appendChild(el('p', 'rev-note', '日は、新しい被保険者証の「認定の有効期間」の始まりの日です（ふつうは申請した日）。新しい介護度は、次の画面の「入居者マスタ」で入れます。変更が認められず前の認定のままの時は、入れなくて構いません。「自立」（非該当）になった時は、編集画面で直してください。退去した方の分は、編集画面で直してください。'));
     if (kd && kd.place === 'gone') p.appendChild(el('p', 'rev-note', '入居者マスタの［確定］で「退去」になり、続けて週間計画でも［確定］すると、デイ利用表・ワークスケジュールなどから外れます。週間計画の予定と、これまでの記録は消えません。今日の支援が残っている時は、終わってから確定してください（今日のワークスケジュールの札も消えます）。'
       + (r && r.hospitalized ? '入院の印は付いたままで構いません。' : '')));
     if (kd) {
@@ -368,7 +449,7 @@
   }
   function paneHere(p, S, items) {
     if (!items.length) { p.appendChild(el('p', 'rev-note', 'この画面で確定する変更はありません。ほかの画面の分は「画面ごとの状況」で見られます。')); return; }
-    E.drawItems(p, { items: items, list: S.list, who: who, adapters: adapters, busy: S.busy, onAct: act, links: true, extra: function (it) { return it.target === 'family' ? famBox(S, it.ev) : null; } });
+    E.drawItems(p, { items: items, list: S.list, who: who, adapters: adapters, busy: S.busy, onAct: act, links: true, extra: function (it) { return it.target === 'family' ? famBox(S, it.ev) : it.target === 'care_level' ? careBox(S, it.ev) : null; } });
   }
   var S_TEXT = { open: 'まだ', wait: 'その日になったら', done: '確定', skip: '見送り', sup: '不要（後の出来事で）' };
   function paneBoard(p, S, rows) {
@@ -381,7 +462,7 @@
       h.appendChild(el('span', 'rev-note', '入れた人 ' + ev.who + '　' + K.stamp(ev.at))); c.appendChild(h);
       var pr = person(ev.rid), mk = ev.marks.master, want = K.KINDS[ev.kind].place === 'away';
       if (pr && mk && mk.s === 'done' && !ev.sup && gone(ev)) { if (pr.active !== false) c.appendChild(el('p', 'rev-bad', '⚠ この端末の名簿では、在籍になっています。一覧を更新しても同じなら、確定した後に在籍へ戻されています。')); }
-      else if (pr && mk && mk.s === 'done' && !ev.sup && !!pr.hospitalized !== want) c.appendChild(el('p', 'rev-bad', '⚠ 確定した後に入院の印が変わっています（今は' + (pr.hospitalized ? '付いています' : '付いていません') + '）。'));
+      else if (pr && mk && mk.s === 'done' && !ev.sup && K.KINDS[ev.kind].place && !!pr.hospitalized !== want) c.appendChild(el('p', 'rev-bad', '⚠ 確定した後に入院の印が変わっています（今は' + (pr.hospitalized ? '付いています' : '付いていません') + '）。'));
       var w = el('div', 'rev-tblw'), t = el('table', 'rev-tbl'), tb = el('tbody'), hr = el('tr');
       ['画面', '状態', '決めた人・時刻', ''].forEach(function (x) { var th = el('th', '', x); th.scope = 'col'; hr.appendChild(th); });
       var thd = el('thead'); thd.appendChild(hr); t.appendChild(thd);

@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-7e+FtzHKipIHDH5MMeJflbdnpqNvE+G7C3iN6+IqstM=' 'sha256-rSzbkDaxZJXNGSqT+cimcSIOkenKOZO2+Xp8w0dcGe8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-7e+FtzHKipIHDH5MMeJflbdnpqNvE+G7C3iN6+IqstM=' 'sha256-OULc8NCNgJ7NDx2g8GHu1ntyKIJHum/CHdxdZ3QzqUs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -19,8 +19,8 @@
 <link rel="preload" as="script" href="su-roster.js?v=2026-11-17">
 <link rel="preload" as="script" href="care-plan-calc.js?v=2026-12-05">
 <link rel="preload" as="script" href="meeting-plan-calc.js?v=2026-12-08">
-<link rel="preload" as="script" href="res-event-calc.js?v=2026-12-23.3">
-<link rel="preload" as="script" href="su-res-event.js?v=2026-12-23.3">
+<link rel="preload" as="script" href="res-event-calc.js?v=2026-12-23.4">
+<link rel="preload" as="script" href="su-res-event.js?v=2026-12-23.4">
 <link rel="preload" as="script" href="cs-recon-calc.js?v=2026-12-19">
 <link rel="preload" as="script" href="cs-recon.js?v=2026-12-19">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
@@ -1084,7 +1084,7 @@ select.inp { cursor: pointer; }
 <link rel="stylesheet" href="su-theme.css?v=2026-12-04">
 <link rel="stylesheet" href="su-resident-hop.css?v=2026-11-02">
 <link rel="stylesheet" href="su-print.css?v=2026-11-13">   <!-- 紙の見出しの施設名（.su-print-head・印刷だけ・2026-11-13） -->
-<link rel="stylesheet" href="su-res-event.css?v=2026-12-23.2">
+<link rel="stylesheet" href="su-res-event.css?v=2026-12-23.4">
 </head>
 <body>
 
@@ -12436,8 +12436,8 @@ function csRunAction_(el, type, e) {
 <div class="srh-pop" id="cs-hop-pop" role="group" aria-label="この方の画面" hidden></div>
 <!-- 本番の健康（2026-11-14・統合 0088）: 新しい保存先への保存の失敗を種類と理由だけ数えて送る。保存の動きには触れない・読めなくても動く -->
 <!-- 出来事から届いた変更（2026-12-23 本人指示・共通 DB 統合 0249）。入居者マスタで入れた入院・退院の変更の候補を帯で出す。事務所の端末だけ・画面だけ（印刷しない） -->
-<script src="res-event-calc.js?v=2026-12-23.3"></script>
-<script src="su-res-event.js?v=2026-12-23.3"></script>
+<script src="res-event-calc.js?v=2026-12-23.4"></script>
+<script src="su-res-event.js?v=2026-12-23.4"></script>
 <script>
 (function () {
   if (!window.SUResEvent) return;
@@ -12465,7 +12465,19 @@ function csRunAction_(el, type, e) {
   var csEvBand = SUResEvent.mount({
     page: 'care-schedule', after: document.querySelector('header.hdr'), dock: true, auth: csAuthLoad_,
     who: function (rid) { var f = csEvFind_(rid); return f.r ? { name: f.r.name, room: f.r.room } : null; },
-    adapters: { care_schedule: {
+    adapters: { cs_level: {
+      /* 区分変更の結果: 介護度は入居者マスタを正として名簿から届く。ここでは何も変えず、単位と限度額を見比べた記録だけを残す（数えるのは今までどおり受け口 cs-units） */
+      state: function (ev) {
+        var f = csEvFind_(ev.rid), lv;
+        if (SIM_ON) return { now: '—', block: '試算・予約の編集を閉じてから確定してください' };
+        if (f.block) return { now: '—', block: f.block };
+        if (!f.r) return { now: '週間計画に登録がありません', want: '変える物はありません', same: true };
+        lv = '今の介護度は「' + (f.r.careLevel || '空') + '」です';
+        if (!ev.marks.care_level) return { now: lv, block: '先に入居者マスタの窓で「介護度・認定期間」を確定してください' };
+        return { now: lv + '（名簿が届くまでは前の介護度のことがあります）', rec: true };
+      },
+      apply: function () { return Promise.resolve({ ok: false, msg: '' }); }
+    }, care_schedule: {
       state: function (ev) {
         var want = ev.kind === 'in', f = csEvFind_(ev.rid);
         if (SIM_ON) return { now: '—', block: '試算・予約の編集を閉じてから確定してください' };

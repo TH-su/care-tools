@@ -31,7 +31,7 @@ const RID = '1001', NAME = F.masterRecords()[0].name;
 /* 共通 DB の出来事の表の偽物（0249 と同じ答えの形）。世界（world）ごとに1つ */
 function world() {
   const w = { evs: [], marks: {}, seq: 0, master: F.createMaster(), kv: F.createKv({}), care: F.careDb(), reqs: [], patch: [], calls: [] };
-  w.sup = (e) => w.evs.some((z) => z !== e && !z.void && z.rid === e.rid && (z.day > e.day || (z.day === e.day && z.id > e.id)));
+  w.sup = (e) => e.kind !== 'care_change' && w.evs.some((z) => z !== e && !z.void && z.kind !== 'care_change' && z.rid === e.rid && (z.day > e.day || (z.day === e.day && z.id > e.id)));
   w.open = (e) => e.targets.filter((x) => !(w.marks[e.id] || {})[x] && !w.sup(e));
   w.answer = (n, a) => {
     if (n === 'res_event_add') {
@@ -256,6 +256,64 @@ const scenes = {
       const n0 = w.reqs.length, k = w.patch.length; await q.p.locator('.sue-row [data-act="done"]').first().click(); await q.p.waitForTimeout(1200);
       t('退去・ご逝去: ' + f + ' は記録だけ', marks(q.st) === x + ':done' && w.reqs.length === n0 && w.patch.length === k && !q.st.errors.length, [marks(q.st), q.st.errors, await band(q.p).innerText()]); await q.ctx.close();
     }
+  },
+  async level() {
+    const w = world(), D = jst(-20), rec0 = w.master.recs.get(RID);
+    Object.assign(rec0, { careLevel: '要介護2', careCertStart: '2026-01-01', careCertEnd: '2028-12-31', certDate: '2025-12-20', careLevelHistory: [{ value: '要介護1', certStart: '2024-01-01', certEnd: '2025-12-31', note: '手' }], zzUnknown: { a: [1] }, hospitalized: true });
+    const before = JSON.parse(JSON.stringify(rec0));
+    const { p, st, ctx } = await open(w, 'resident-master.html');
+    const bodies = []; p.on('request', (r) => { if (r.url().startsWith(F.MASTER_URL)) { const b = JSON.parse(r.postData() || '{}'); if (b.action === 'saveResident') bodies.push(b); } });
+    await vis(p.locator('#evOpen')); await p.click('#evOpen'); await vis(p.locator('#evWho'));
+    await p.selectOption('#evWho', RID); await p.check('#evKind-care_change'); await p.fill('#evDay', D); await p.locator('#evDay').blur(); await shot(p, '30-区分変更を入れる');
+    t('区分変更: 日の欄の名前が変わる・入院の印の文は出ない', /新しい認定期間の開始の日/.test(await p.locator('#evPane').innerText()) && !/入院の印/.test(await p.locator('#evPane').innerText()));
+    await p.click('#evAdd'); const row = p.locator('.sue-row[data-target="care_level"]'); await vis(row); await p.waitForTimeout(500);
+    t('区分変更: 入れただけでは何も保存しない・共通 DB へ介護度と氏名を送らない', !bodies.length && !/要介護|架空/.test(JSON.stringify(st.rpc)), st.rpc.slice(-2));
+    t('区分変更: 今の介護度と、入れる欄が3つ出る', /要介護2/.test(await row.locator('.sue-now').innerText()) && await row.locator('.rev-form select:visible, .rev-form input:visible').count() === 3); await shot(p, '31-区分変更の確定する分');
+    await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(200);
+    t('区分変更: iPhone の幅で窓が横にはみ出さない', await p.evaluate(() => { const x = document.querySelector('#mEvent .box'); return x.scrollWidth <= x.clientWidth + 1; })); await shot(p, '32-区分変更のiPhone');
+    await p.setViewportSize({ width: 1280, height: 900 });
+    await row.locator('[data-act="done"]').click(); await p.waitForTimeout(200);
+    t('区分変更: 介護度を選ばずに確定すると止まる', /新しい介護度を選んで/.test(await p.locator('.rev-msg').first().textContent()) && !bodies.length && !marks(st));
+    await row.locator('select').selectOption('要介護3'); await row.locator('input').nth(0).fill('2027-12-31'); await row.locator('input').nth(1).fill(jst(-1));
+    const dlg = p.locator('dialog[open]').filter({ hasText: 'この内容で保存しますか' }).first();
+    await row.locator('[data-act="done"]').click(); const own = await vis(dlg, 3000);
+    t('区分変更: 確かめの窓に今と新しい介護度が並ぶ', own && /今: 要介護2[^]*新: 要介護3/.test(await dlg.innerText())); await shot(p, '33-区分変更の確かめ');
+    await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+    t('区分変更: やめると何も変わらず、入れた値は残る', !bodies.length && await row.locator('select').inputValue() === '要介護3');
+    const yes = async () => { const m0 = await p.locator('.rev-msg').first().textContent(); await row.locator('[data-act="done"]').click(); await vis(dlg, 5000); await p.waitForTimeout(450); await p.click('dialog[open] .sud-btn.pri'); await p.waitForFunction((x) => { const m = document.querySelector('.rev-msg'); return m && m.textContent && m.textContent !== x && !/変更しています/.test(m.textContent); }, m0, { timeout: 30000 }).catch(() => 0); return p.locator('.rev-msg').first().textContent(); };
+    await p.click('#evClose'); const cq = p.locator('dialog[open]').filter({ hasText: 'まだ確定していない介護度' }).first(); const asked = await vis(cq, 3000); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+    t('区分変更: 入れた値を残したまま閉じようとすると確かめる', asked && await p.locator('#mEvent.on').count() === 1);
+    w.conflictOnce = true; let m = await yes(); await p.waitForTimeout(300);
+    t('区分変更: ほかの端末の保存とぶつかったら、何も変えず入れた値を残す', /先に保存/.test(m) && w.master.get(RID).careLevel === '要介護2' && !marks(st) && await row.locator('select').inputValue() === '要介護3', m);
+    m = await yes(); const a = w.master.get(RID), h = a.careLevelHistory;
+    t('区分変更: 介護度・認定期間・認定日が変わり、記録が残る', a.careLevel === '要介護3' && a.careCertStart === D && a.careCertEnd === '2027-12-31' && a.certDate === jst(-1) && marks(st) === 'care_level:done', [m, a.careLevel, a.careCertStart]);
+    t('区分変更: 前の分が履歴の先頭に1件だけ足され、前からの履歴は残る', h.length === 2 && h[0].value === '要介護2' && h[0].certStart === '2026-01-01' && h[0].certEnd === '2028-12-31' && h[0].note === '区分変更（自動記録）' && h[1].note === '手', h);
+    const skip = ['careLevel', 'careCertStart', 'careCertEnd', 'certDate', 'careLevelHistory', 'updatedAt', 'updatedBy', 'updatedByAt'], lost = Object.keys(before).filter((k) => !skip.includes(k) && JSON.stringify(before[k]) !== JSON.stringify(a[k]));
+    t('区分変更: ほかの項目は1つも変わらない・在籍のまま', !lost.length && a.active !== false, lost);
+    t('区分変更: 共有名簿の介護度も変わる', await p.evaluate((id) => JSON.parse(localStorage.getItem('su_residents_common')).residents.find((x) => String(x.masterId) === id).careLevel, RID) === '要介護3');
+    await p.click('#evTab-board'); await vis(p.locator('.rev-card')); await shot(p, '34-区分変更の状況');
+    t('区分変更: 入院中の方でも、入院の印の警告は出ない', !/⚠/.test(await p.locator('#evPane').innerText()));
+    /* もう編集画面で入れてある方は、入れる欄を出さず記録だけ */
+    const r2 = w.master.recs.get('1002'); Object.assign(r2, { careLevel: '要介護4', careCertStart: D, careCertEnd: '2027-12-31' }); const n0 = bodies.length;
+    await p.click('#evTab-add'); await p.selectOption('#evWho', '1002'); await p.check('#evKind-care_change'); await p.fill('#evDay', D); await p.locator('#evDay').blur(); await p.click('#evAdd');
+    const row2 = p.locator('.sue-row[data-ev="2"][data-target="care_level"]'); await vis(row2); await p.waitForTimeout(600);
+    t('区分変更: もう入っている方には入れる欄を出さない', await row2.locator('.rev-form select:visible').count() === 0 && /被保険者証と同じか/.test(await row2.innerText()));
+    await row2.locator('[data-act="done"]').click(); await p.waitForTimeout(1200);
+    t('区分変更: その［確定］は記録だけ', bodies.length === n0 && marks(st) === 'care_level:done,care_level:done' && w.master.get('1002').careLevel === '要介護4', marks(st));
+    /* 窓に出した値と、保存する値が同じ: 履歴から埋まった欄のまま押し、窓の間にほかの端末が履歴を直した時 */
+    const r3 = w.master.recs.get('1003'); Object.assign(r3, { careLevel: '要介護2', careCertStart: '2026-01-01', careCertEnd: '2027-06-30', careLevelHistory: [{ value: '要介護3', certStart: D, certEnd: '2027-12-31' }] });
+    await p.click('#evTab-add'); await p.selectOption('#evWho', '1003'); await p.check('#evKind-care_change'); await p.fill('#evDay', D); await p.locator('#evDay').blur(); await p.click('#evAdd');
+    const row3 = p.locator('.sue-row[data-ev="3"][data-target="care_level"]'); await vis(row3); await p.waitForTimeout(600);
+    t('区分変更: 履歴に先に入れた期間が、欄の最初の値になる', await row3.locator('select').inputValue() === '要介護3');
+    await row3.locator('[data-act="done"]').click(); await vis(dlg, 3000); r3.careLevelHistory[0].value = '要介護5'; await p.waitForTimeout(450); await p.click('dialog[open] .sud-btn.pri'); await p.waitForTimeout(1800);
+    t('区分変更: 確かめの窓に出した介護度のまま保存する', w.master.get('1003').careLevel === '要介護3', w.master.get('1003').careLevel);
+    t('区分変更: 画面のエラー 0', !st.errors.length, st.errors); await ctx.close();
+    /* 週間計画: 入居者マスタを決めるまで押せない・押しても予定と介護度を変えない */
+    w.marks[2] = {}; const c = await open(w, 'care-schedule.html', { live: true }); await vis(band(c.p)); await c.p.waitForTimeout(1500); await c.p.click('.sue-tgl');
+    t('区分変更: 入居者マスタがまだの方は、週間計画の［確定］を押せない', await c.p.locator('.sue-row[data-ev="2"] [data-act="done"]').isDisabled());
+    const snap = () => c.p.evaluate((id) => { const r = DB.residents.find((x) => String(x.masterId) === id); return JSON.stringify([r.events, r.careLevel, r.hospitalized]); }, RID);
+    const s0 = await snap(), p0 = w.puts || 0; await shot(c.p, '35-区分変更の週間計画'); await c.p.locator('.sue-row[data-ev="1"] [data-act="done"]').click(); await c.p.waitForTimeout(1500);
+    t('区分変更: 週間計画の確定は記録だけ（予定・介護度・保存・入院の印に触れない）', marks(c.st) === 'cs_level:done' && await snap() === s0 && (w.puts || 0) === p0 && !w.calls.includes('setState') && !c.st.errors.length, [marks(c.st), c.st.errors, w.puts]); await c.ctx.close();
   },
   async care() {
     const w = world(); seedIn(w); w.care.residents[1].events = [];

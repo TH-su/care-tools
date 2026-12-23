@@ -11,11 +11,11 @@ const mk = (o) => Object.assign({ id: 1, rid: '1001', kind: 'in', day: T, back: 
 const list = (...r) => K.normList({ ok: true, ver: 1, today: T, rows: r });
 
 /* 表 */
-t('1a 今使える種類', K.kindsOn().join() === 'in,out,stay_out,stay_back,leave,death');
+t('1a 今使える種類', K.kindsOn().join() === 'in,out,stay_out,stay_back,leave,death,care_change');
 t('1i 外泊は入院の印・週間計画・体重に届けない（週間計画の確定は入院以外を退院として扱う）', ['stay_out', 'stay_back'].every((k) => K.targetsOf(k).join() === 'work_schedule,daycare,meal,patch,medwatch,family'));
 t('1b 依頼の届け先が入院に全部ある', ['care_schedule', 'work_schedule', 'daycare', 'meal', 'patch', 'medwatch', 'weight', 'family', 'visit', 'accident'].every((x) => K.targetsOf('in').includes(x)));
 t('1c 表の届け先は全部名前があり、共通 DB が受け取れる形（英小文字と _）', Object.keys(K.KINDS).every((k) => K.KINDS[k].to.every((x) => K.TARGETS[x[0]] && /^[a-z_]{2,20}$/.test(x[0]) && x[1])));
-t('1d 使えない種類は届け先なし・知らない種類も空', K.targetsOf('care_change').length === 0 && K.targetsOf('constructor').length === 0);
+t('1d 知らない種類は届け先なし', K.targetsOf('zzz').length === 0 && K.targetsOf('constructor').length === 0);
 t('1e 通所の無い施設ではデイ利用表へ届けない', !K.targetsOf('in', { noDaycare: true }).includes('daycare') && K.targetsOf('in').includes('daycare'));
 t('1f 画面が自分の今の値を出さない届け先には「今」の文がある', K.kindsOn().every((k) => K.KINDS[k].to.every((x) => K.TARGETS[x[0]].self || (x[2] && x[2].now))));
 /* 帯を置いた画面と表の page が合う（届いたのに出る所が無い、を作らない） */
@@ -31,9 +31,26 @@ const f = (o) => K.buildAdd(Object.assign({ id: '1001', kind: 'in', day: T, back
 t('2a 入院', f({}).ok && f({}).p.p_back === null && f({}).p.p_targets.length === 11);
 t('2b 戻る予定の日', f({ back: '2026-12-30' }).p.p_back === '2026-12-30' && !f({ back: '2026-12-22' }).ok && !f({ back: '2026-02-30' }).ok);
 t('2c 退院は戻る予定の日を送らない', f({ kind: 'out', back: '2026-12-30' }).p.p_back === null);
-t('2d 形の違う入力は断る', !f({ id: '' }).ok && !f({ id: '<b>' }).ok && !f({ kind: 'care_change' }).ok && !f({ kind: '' }).ok && !f({ day: '' }).ok && !f({ day: '2026-10-01' }).ok && !f({ day: '2027-03-01' }).ok);
+t('2d 形の違う入力は断る', !f({ id: '' }).ok && !f({ id: '<b>' }).ok && !f({ kind: 'zzz' }).ok && !f({ kind: '' }).ok && !f({ day: '' }).ok && !f({ day: '2026-10-01' }).ok && !f({ day: '2027-03-01' }).ok);
 
 t('2e 外泊も戻る予定の日を送る・帰りは送らない', f({ kind: 'stay_out', back: '2026-12-26' }).p.p_back === '2026-12-26' && f({ kind: 'stay_back', back: '2026-12-26' }).p.p_back === null && /^外泊からの帰りの日/.test(f({ kind: 'stay_back', day: '' }).msg));
+
+/* 区分変更の結果 */
+const cc = (o) => f(Object.assign({ kind: 'care_change' }, o)), CA = (r, d, p) => K.careCheck(r, d, p);
+t('11a 届け先・通所の無い施設では計画書を外す', K.targetsOf('care_change').join() === 'care_level,cs_level,billing,meeting,training,ins,family' && !K.targetsOf('care_change', { noDaycare: true }).includes('training'));
+t('11b 先の日は断る・60日より前は編集画面へ案内・日の欄の名前', cc({}).ok && !cc({ day: '2026-12-24' }).ok && /編集画面/.test(cc({ day: '2026-10-01' }).msg) && /^新しい認定期間の開始の日/.test(cc({ day: '' }).msg) && K.dayLabel('in') === '入院の日');
+t('11c 1行の文', K.evText({ kind: 'care_change', day: '2026-12-01', back: '' }) === '📋 12/1（火）からの区分変更の結果');
+const cE = mk({ kind: 'care_change', day: '2026-12-01', targets: K.targetsOf('care_change') });
+t('11d 入院・外泊・退去と重なってもよい（どちらを先に入れても）', K.conflict(list(mk({})), { id: '1001', kind: 'care_change', day: T }, true) === '' && ['in', 'out', 'stay_out', 'leave', 'death'].every((k) => K.conflict(list(cE), { id: '1001', kind: k, day: '2026-12-20' }, false) === ''));
+t('11e 体重の対象・戻った日の数え方に入らない', Object.keys(K.weightOff(list(cE))).length === 0 && K.homeAfter(list(mk({ day: '2026-11-20' }), Object.assign({}, cE, { id: 2 })), mk({ day: '2026-11-20' })) === '');
+const cf = (o) => K.careForm(Object.assign({ level: '要介護3', end: '2027-11-30', cert: '' }, o), '2026-12-01', T);
+t('11f 入れる物の確かめ', cf({}).ok && cf({ cert: '2026-12-20' }).v.cert === '2026-12-20' && !cf({ level: '' }).ok && !cf({ level: '自立' }).ok && !cf({ end: '' }).ok && !cf({ end: '2026-12-01' }).ok && !cf({ end: '2036-12-01' }).ok && !cf({ cert: '2026-11-30' }).ok && !cf({ cert: '2026-12-24' }).ok);
+const cr = { careLevel: '要介護2', careCertStart: '2026-04-01', careCertEnd: '2027-03-31' };
+t('11g 今の期間より後の日だけ入れられる・同じ日で同じ介護度なら記録だけ・違えば止める', !CA(cr, '2026-12-01').block && !CA(cr, '2026-12-01').same && !!CA(cr, '2026-03-01').block && CA(cr, '2026-04-01').same === true && CA(cr, '2026-04-01', { level: '要介護2' }).same === true && !!CA(cr, '2026-04-01', { level: '要介護3' }).block);
+t('11h 初めての認定は入れられる・日付の形でない物と、前の期間の片方が空の方は止める', !CA({}, T).block && !CA({}, T).same && !!CA({ careCertStart: '令和8年' }, T).block && /開始/.test(CA(Object.assign({}, cr, { careCertStart: '' }), T).block) && /終了/.test(CA(Object.assign({}, cr, { careCertEnd: '' }), T).block) && CA({ careLevel: '要介護1', careCertStart: '2026/12/23', careCertEnd: '2027/12/31' }, T).same === true);
+t('11j 同じ日・同じ介護度でも、終了・認定日が違えば「入っている」と言わない', !!CA(cr, '2026-04-01', { level: '要介護2', end: '2028-03-31' }).block && !!CA(cr, '2026-04-01', { level: '要介護2', cert: '2026-04-10' }).block);
+t('11k 前の版の画面が「退院」と取り違えないよう、入院の印の届け先の名前を使わない', !K.targetsOf('care_change').some((x) => K.targetsOf('out').includes(x) && K.TARGETS[x].self));
+t('11i 履歴に先に入れた期間を最初の値にする', K.careDraft({ careLevelHistory: [null, { value: '要介護4', certStart: '2026-12-01', certEnd: '2027-05-31' }] }, '2026-12-01').level === '要介護4' && K.careDraft({}, T) === null);
 
 /* 一覧の形 */
 t('3a 版・日付・形の違う答えは使わない', [null, {}, { ok: true, ver: 2, today: T, rows: [] }, { ok: true, ver: 1, today: 'x', rows: [] }, { ok: true, ver: 1, today: T }].every((x) => K.normList(x) === null));

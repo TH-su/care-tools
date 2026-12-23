@@ -3,13 +3,16 @@
  * 入居者マスタの「📅 出来事を入れる」の窓（rm-event.js）で出来事を入れると、下の表（KINDS の to）にある届け先の画面に
  * 「出来事から届いた変更 n件」の帯（su-res-event.js）が出る。各担当が今の値と候補を見比べて［確定］か［見送り］を押す。
  *
- * ★届け先の表はこのファイルの1か所だけ。今使えるのは入院・退院・外泊・外泊からの帰り・退去・ご逝去。残りの種類（区分変更の結果）は、KINDS の on を true にし、
+ * ★届け先の表はこのファイルの1か所だけ。今使えるのは入院・退院・外泊・外泊からの帰り・退去・ご逝去・区分変更の結果。種類を足す時は、KINDS に on:true で1つ足し、
  *   to に届け先と文を足し、画面の値を変える届け先はその画面の確定の処理（adapters）に種類を足せば使える。
  * ★外泊は入院の印を付けない（週間計画の予定・ワークスケジュールの薄い表示・厨房の人数・体重の対象は変わらない）。値が変わるのはデイ利用表の休みだけで、
  *   ほかは「伝えた・確かめた」の記録。貼り薬は家でも貼るので「やめた」を付けない（本人指示 2026-12-23・届け先と文は仮置き）。
  * ★退去・ご逝去（本人指示 2026-12-23・届け先と文は仮置き）: 値が変わるのは入居者マスタの在籍状態と日付（編集画面と同じ保存の口）。週間計画の確定は、名簿から付いた退去の扱いを
  *   今ある保存の口でほかの画面へ届けるだけ（届くまでは、その端末の中だけにある）。ワークスケジュール・デイ利用表は、それで今までどおり外れるので記録だけ。体重管理も名簿から自動で外れ、人がすることが無いので届けない。
  *   退去にすると受診連絡・事故報告書でその方を名簿から選べなくなる（新しく書き始められない）ため、その2つは先に決められる（early）ようにし、入居者マスタの確定の前に知らせる。
+ * ★区分変更の結果（本人指示 2026-12-23・届け先と文は仮置き）: 日は新しい認定期間の開始の日（申請した日にさかのぼる）。値が変わるのは入居者マスタの介護度・認定期間・認定日だけで、
+ *   前の分は編集画面の保存と同じ形で「介護度の変更履歴」に残す。新しい介護度は確定の時に入居者マスタの窓で入れ、共通 DB の出来事には残さない。居場所の出来事ではないので、
+ *   入院・外泊・退去と重なってよい（共通 DB も「不要」にしない）。
  * ★自動では何も書き換えない。ここは表と計算だけで、通信・画面・端末の控えに触れない。
  * ★請求にかかわる単位はここでも画面でも計算しない（週間計画が今までどおり共通 DB の受け口 cs-units に聞く）。
  * ★共通 DB（統合 0249）の答えは番号・種類・日付・届け先の名前・誰がいつ決めたかだけで、氏名は持たない（氏名は画面の名簿から引く）。
@@ -28,6 +31,14 @@
     meal:          { page: 'resident-master', label: '食事' },
     patch:         { page: 'patch-calendar', label: '貼り薬カレンダー', link: 'patch-calendar.html', self: true },
     medwatch:      { page: 'resident-master', label: '薬の見守り' },
+    /* 介護度の2つは、入院の印の届け先（master・care_schedule）と名前を分ける。前の版の画面を開いたままの端末は、入院でない種類を「退院」として扱うため、
+       同じ名前だと入院の印を外してしまう（知らない名前は前の版が捨てる） */
+    care_level:    { page: 'resident-master', label: '入居者マスタ（介護度・認定期間）', self: true },
+    cs_level:      { page: 'care-schedule', label: '週間計画', link: 'care-schedule.html', self: true },
+    billing:       { page: 'resident-master', label: '請求' },
+    meeting:       { page: 'resident-master', label: '担当者会議', link: 'care-meeting.html', q: 'resident' },
+    training:      { page: 'resident-master', label: '個別機能訓練計画書', link: 'training-plan.html' },
+    ins:           { page: 'resident-master', label: '証の期限' },
     weight:        { page: 'weight-record', label: '体重管理', link: 'weight-record.html', self: true },
     family:        { page: 'resident-master', label: 'ご家族への連絡' },
     visit:         { page: 'hospital-visit', label: '受診連絡', link: 'hospital-visit.html', q: 'resident' },
@@ -101,8 +112,15 @@
       ['care_schedule', '退去の扱いを、デイ利用表・ワークスケジュール・厨房の人数へ届ける（週間計画の予定は消さない）'],
       ['work_schedule', 'この後の支援が出ていないことを確かめる', { now: '入居者マスタで退去にし、週間計画で確定すると、今日とこの後の支援が出なくなります' }]
     ] },
-    /* ── ここから下は名前だけ（まだ使えない）。on を true にし、to を足すと窓に出る ── */
-    care_change: { label: '区分変更の結果', icon: '📋', on: false, place: '', to: [] }
+    care_change: { label: '区分変更の結果', icon: '📋', on: true, place: '', past: true, dayLabel: '新しい認定期間の開始の日', to: [
+      ['care_level', '新しい介護度と認定期間を入れる（前の分は履歴に残る）'],
+      ['cs_level', '新しい介護度で、単位と限度額を見比べる（予定は変えない）'],
+      ['billing', '開始の日からの分の請求を確かめる（もう請求した月があれば、直しが要るかを決める）', { now: '新しい介護度は、開始の日にさかのぼって効きます' }],
+      ['meeting', '担当者会議を開き、ケアプランを見直す', { now: '介護度の変更は、担当者会議の時期の1つです' }],
+      ['training', '計画書の介護度・目標・加算を見直す', { now: '個別機能訓練計画書の無い方は「見送り」を押します' }],
+      ['ins', '新しい被保険者証の写しを受け取り、期限を確かめる', { now: '入居者マスタの「🪪 証の期限」で見られます' }],
+      ['family', '新しい介護度と、負担額・使えるサービスの変わる所をご家族へ伝える', { now: '連絡の順番は下のボタンで見られます' }]
+    ] }
   };
   var MARKS = { done: '確定', skip: '見送り' };
   var DAYS_JA = ['日', '月', '火', '水', '木', '金', '土'];
@@ -131,22 +149,25 @@
     if (k) k.to.forEach(function (x) { if (x[0] === target) hit = x; });
     return hit;
   }
-  /* その種類の届け先の名前。opt.noDaycare（通所の事業所の無い施設）ならデイ利用表を外す */
+  /* その種類の届け先の名前。opt.noDaycare（通所の事業所の無い施設）ならデイ利用表・個別機能訓練計画書を外す */
   function targetsOf(kind, opt) {
     var k = own(KINDS, kind) ? KINDS[kind] : null;
     if (!k || !k.on) return [];
-    return k.to.map(function (x) { return x[0]; }).filter(function (t) { return own(TARGETS, t) && !(t === 'daycare' && opt && opt.noDaycare); });
+    return k.to.map(function (x) { return x[0]; }).filter(function (t) { return own(TARGETS, t) && !((t === 'daycare' || t === 'training') && opt && opt.noDaycare); });
   }
 
+  function isCare(kind) { return kind === 'care_change'; }
+  /* 日の欄の名前 */
+  function dayLabel(kind) { var k = own(KINDS, String(kind)) ? KINDS[kind] : null; return k ? k.dayLabel || k.label + 'の日' : '出来事の日'; }
   /* 窓の入力を確かめ、共通 DB へ送る形にする。{ ok:true, p } か { ok:false, msg } */
   function buildAdd(f, today, opt) {
     f = f || {};
     if (!/^[0-9A-Za-z_-]{1,32}$/.test(String(f.id == null ? '' : f.id))) return { ok: false, msg: 'どなたの出来事かを選んでください' };
     var k = own(KINDS, String(f.kind)) ? KINDS[f.kind] : null;
     if (!k || !k.on) return { ok: false, msg: '出来事の種類を選んでください' };
-    if (!isDate(f.day)) return { ok: false, msg: k.label + 'の日を入れてください' };
-    if (f.day < addDays(today, -60) || f.day > addDays(today, 60)) return { ok: false, msg: k.label + 'の日は、今日の60日前から60日先までで入れてください' };
-    if (k.past && f.day > today) return { ok: false, msg: k.label + 'の日は、今日までの日で入れてください' };
+    if (!isDate(f.day)) return { ok: false, msg: dayLabel(f.kind) + 'を入れてください' };
+    if (f.day < addDays(today, -60) || f.day > addDays(today, 60)) return { ok: false, msg: dayLabel(f.kind) + 'は、今日の60日前から' + (k.past ? '今日' : '60日先') + 'までで入れてください' + (isCare(f.kind) ? '。それより前の日は、編集画面の介護度と認定期間で直してください' : '') };
+    if (k.past && f.day > today) return { ok: false, msg: dayLabel(f.kind) + 'は、今日までの日で入れてください' };
     var back = String(f.back == null ? '' : f.back);
     if (back && k.back) {
       if (!isDate(back)) return { ok: false, msg: '戻る予定の日の形が違います' };
@@ -206,7 +227,7 @@
   function orderIn(kind, target) { var k = KINDS[kind], n = 99; k.to.forEach(function (x, i) { if (x[0] === target) n = i; }); return n; }
 
   /* 出来事の1行の文（氏名は入れない） */
-  function evText(ev) { return KINDS[ev.kind].icon + ' ' + md(ev.day) + ' ' + KINDS[ev.kind].label + (ev.back ? '（戻る予定 ' + md(ev.back) + '）' : ''); }
+  function evText(ev) { return KINDS[ev.kind].icon + ' ' + md(ev.day) + (isCare(ev.kind) ? 'からの' : ' ') + KINDS[ev.kind].label + (ev.back ? '（戻る予定 ' + md(ev.back) + '）' : ''); }
   /* 届け先の名前（種類によって変わる物だけ表の label） */
   function labelOf(kind, target) { var x = rowOf(kind, target); return x && x[2] && x[2].label || TARGETS[target].label; }
   function isGone(kind) { return own(KINDS, String(kind)) && KINDS[kind].place === 'gone'; }
@@ -253,8 +274,9 @@
      共通 DB は、同じ方の後の出来事が起きると、前の出来事のまだの分を「不要」にする。外泊には入院の印・週間計画・体重の届け先が無いので、
      入院・退院のまだの分を外泊が消すと、入院の印の付け外しが抜ける。入れる前に、先に決めてもらう。hosp＝今、入院の印が付いているか */
   function conflict(list, f, hosp) {
-    if (!list || !f || !f.id || !isDate(f.day) || !own(KINDS, String(f.kind))) return '';
-    var mine = list.rows.filter(function (x) { return x.rid === String(f.id); }), hit = null, BD = '「画面ごとの状況」';
+    if (!list || !f || !f.id || !isDate(f.day) || !own(KINDS, String(f.kind)) || !KINDS[f.kind].place) return '';
+    /* 居場所の出来事だけを見る（区分変更の結果は、何と重なってもよい） */
+    var mine = list.rows.filter(function (x) { return x.rid === String(f.id) && !!KINDS[x.kind].place; }), hit = null, BD = '「画面ごとの状況」';
     function left(x) { return x.targets.some(function (t) { return isOpen(x, t, list.today); }); }
     function find(fn) { hit = null; mine.forEach(function (x) { if (!hit && fn(x)) hit = x; }); return hit; }
     /* 退去・ご逝去: 後の日付の出来事が残っていると、その日に退去のまだの分が「不要」になる */
@@ -281,6 +303,38 @@
         return '外泊の戻る予定の日（' + md(hit.back) + '）より後です。先に' + BD + 'で、戻る予定の日を変えてください。';
     }
     return '';
+  }
+
+  /* ── 区分変更の結果（入居者マスタの確定で入れる物）── */
+  var LEVELS = ['要支援1', '要支援2', '要介護1', '要介護2', '要介護3', '要介護4', '要介護5'];
+  function dt(v) { return String(v == null ? '' : v).trim().slice(0, 10).replace(/\//g, '-'); }
+  /* 入れた介護度・認定期間の終了・認定日を確かめる。{ ok, v } か { ok:false, msg } */
+  function careForm(p, day, today) {
+    p = p || {};
+    if (LEVELS.indexOf(p.level) < 0) return { ok: false, msg: '新しい介護度を選んでください' };
+    if (!isDate(p.end)) return { ok: false, msg: '認定期間の終了の日を入れてください（新しい被保険者証に書いてあります）' };
+    if (p.end <= day || p.end > addDays(day, 1500)) return { ok: false, msg: '認定期間の終了の日が合いません。開始は ' + md(day) + ' です。新しい被保険者証を見て入れてください' };
+    if (p.cert && (!isDate(p.cert) || p.cert < day || p.cert > today)) return { ok: false, msg: '認定日は、開始の日から今日までの日で入れてください（分からなければ空のまま）' };
+    return { ok: true, v: { level: p.level, start: day, end: p.end, cert: p.cert || '' } };
+  }
+  /* 今の記録（r）に、この日からの区分変更を入れてよいか。
+     same＝もうこの日からの期間が入っている・block＝ここからは入れられない理由 */
+  function careCheck(r, day, p) {
+    var st = String(r.careCertStart == null ? '' : r.careCertStart).trim(), s = dt(st), lv = String(r.careLevel || '').trim();
+    if (st && !isDate(s)) return { block: '今の認定期間の開始が日付の形ではないため、ここからは変えられません。編集画面で直してください' };
+    if (lv && (!s || !isDate(dt(r.careCertEnd)))) return { block: '今の認定期間の' + (s ? '終了' : '開始') + 'が入っていないため、前の月の介護度が分からなくなります。先に編集画面で入れてください' };
+    if (s && s > day) return { block: '今の認定期間（' + md(s) + 'から）より前の日です。編集画面の「介護度の変更履歴」に入れてください' };
+    if (s === day && lv) {
+      var diff = p && ((p.level && p.level !== lv) || (p.end && p.end !== dt(r.careCertEnd)) || (p.cert && p.cert !== dt(r.certDate)));
+      return diff ? { block: 'この日からの期間は、もう「' + lv + '・' + dt(r.careCertEnd) + 'まで」が入っていて、入れた内容と違います。被保険者証と見比べて、違う時は編集画面で直してください' } : { same: true };
+    }
+    return {};
+  }
+  /* 履歴にだけ先に入れてある、この日からの期間（無ければ null）。窓の最初の値に使う */
+  function careDraft(r, day) {
+    var hit = null;
+    (Array.isArray(r.careLevelHistory) ? r.careLevelHistory : []).forEach(function (h) { if (!hit && h && dt(h.certStart) === day && LEVELS.indexOf(String(h.value || '').trim()) >= 0) hit = h; });
+    return hit ? { level: String(hit.value).trim(), end: isDate(dt(hit.certEnd)) ? dt(hit.certEnd) : '', cert: isDate(dt(hit.certDate)) ? dt(hit.certDate) : '' } : null;
   }
 
   /* その日が、この「戻った」出来事より後の、別の「離れた」出来事（次の外泊・次の入院）の間に入るか。
@@ -330,7 +384,7 @@
 
   var api = { TARGETS: TARGETS, KINDS: KINDS, MARKS: MARKS, isDate: isDate, addDays: addDays, todayJst: todayJst, md: md, stamp: stamp,
     kindsOn: kindsOn, targetsOf: targetsOf, buildAdd: buildAdd, normList: normList, stateOf: stateOf, isOpen: isOpen, pageItems: pageItems,
-    evText: evText, labelOf: labelOf, isGone: isGone, wantText: wantText, nowText: nowText, linkOf: linkOf, board: board, homeAfter: homeAfter, endOf: endOf, conflict: conflict, awayOn: awayOn, weightOff: weightOff, dueCount: dueCount, badgeText: badgeText, errText: errText };
+    evText: evText, labelOf: labelOf, isGone: isGone, isCare: isCare, dayLabel: dayLabel, LEVELS: LEVELS, careForm: careForm, careCheck: careCheck, careDraft: careDraft, wantText: wantText, nowText: nowText, linkOf: linkOf, board: board, homeAfter: homeAfter, endOf: endOf, conflict: conflict, awayOn: awayOn, weightOff: weightOff, dueCount: dueCount, badgeText: badgeText, errText: errText };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ResEventCalc = api;
 })(typeof window !== 'undefined' ? window : this);
