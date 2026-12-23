@@ -37,7 +37,7 @@
   .rev-form { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: flex-end; margin: 6px 0 10px; }
   .rev-f { display: grid; gap: 4px; font-weight: 700; min-width: 0; }
   .rev-f input, .rev-f select { box-sizing: border-box; min-height: 44px; max-width: 100%; padding: 0 10px; border: 1px solid #5b6478; border-radius: 6px; background: #fff; color: #1f2a44; font: inherit; font-size: 1rem; }
-  .rev-kinds { display: flex; gap: 8px; border: 0; margin: 0; padding: 0; }
+  .rev-kinds { display: flex; flex-wrap: wrap; min-width: 0; gap: 8px; border: 0; margin: 0; padding: 0; }
   .rev-kinds legend { padding: 0; font-weight: 700; margin-bottom: 4px; }
   .rev-kind { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; box-sizing: border-box; padding: 6px 16px; border: 1px solid #5b6478; border-radius: 8px; background: #fff; font-weight: 700; cursor: pointer; }
   .rev-kind input { width: 20px; height: 20px; min-height: 0; margin: 0; }

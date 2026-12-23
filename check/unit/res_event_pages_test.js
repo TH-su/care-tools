@@ -34,6 +34,7 @@ function world(o) {
   w.ad = P.daycare(w.host, () => NOW);
   return w;
 }
+const cur2 = (w, d) => (w.res.dcrDay.find((x) => x.d === d) || {}).k;
 const absents = (w) => w.reqs.filter((r) => r.status === 'approved' && r.kind === 'absent').map((r) => r.d).sort().join();
 
 (async () => {
@@ -96,6 +97,35 @@ const absents = (w) => w.reqs.filter((r) => r.status === 'approved' && r.kind ==
   s = world({ nextPlans: [{ from: TODAY, events: [] }] }).ad.state(ev({}));
   t('6g 全部が予約の計画の日なら「候補のとおり」と言わない', !s.same && /予約の計画/.test(s.now), s);
 
+  /* 外泊（2026-12-23） */
+  const so = (o) => ev(Object.assign({ id: 5, kind: 'stay_out', back: '2027-01-01' }, o)), sb = (o) => ev(Object.assign({ id: 6, kind: 'stay_back', day: '2026-12-28' }, o));
+  w = world(); r = await w.ad.apply(so());
+  t('7a 外泊は出る日から戻る日の前の日まで休み・理由は外泊', r.ok && absents(w) === '2026-12-24,2026-12-28,2026-12-31' && w.reqs.every((q) => q.note === P.NOTE_STAY), [r, absents(w)]);
+  s = await w.ad.state(sb()); r = await w.ad.apply(sb());
+  t('7b 早く帰ったら、残りの休みだけ戻す', /12\/28.*12\/31.*外泊の休み/.test(s.now) && !/12\/24/.test(s.now) && r.ok && w.res.dcrDay.filter((x) => x.k === 'time').length === 2 && w.reqs.filter((q) => q.kind === 'time').every((q) => q.note === P.NOTE_BACK), [s, r]);
+  w = world(); s = w.ad.state(so({ back: '2027-01-12' })); r = await w.ad.apply(so({ back: '2027-01-12' }));
+  t('7c 14日先より後に通所の日が残る外泊は、入れられる分だけ休みにして「確定」にしない', /1\/7.*まだ入れられません.*12\/24/.test(s.want) && !r.ok && /4日分を休みにしました.*1\/7/.test(r.msg) && absents(w).split(',').length === 4, [s.want, r]);
+  s = w.ad.state(so({ back: '2027-01-12' })); t('7d 残りだけになったら、押せない理由と押せる日を出す', !s.same && /1\/7/.test(s.block), s);
+  s = world().ad.state(so({ back: '' })); t('7e 戻る日が空なら入れるよう出す', /戻る予定の日が分かったら/.test(s.want), s);
+  s = world().ad.state(so({ day: '2027-01-20', back: '2027-01-25' })); t('7f まだ14日より先の外泊を「変える物なし」と言わない', !s.same && /1\/21/.test(s.block), s);
+  t('7g 14日より先でも、通所の日が無ければ変える物なし・日帰りも同じ', world().ad.state(so({ day: '2027-01-22', back: '2027-01-25' })).same === true && world().ad.state(so({ day: '2026-12-24', back: '2026-12-24' })).same === true);
+  /* 退院の後に、次の外泊をもう確定してある */
+  w = world(); await w.ad.apply(ev({ day: '2026-12-20', back: '2026-12-29' })); await w.ad.apply(so({ day: '2026-12-31', back: '2027-01-02' }));
+  const o3 = ev({ id: 2, kind: 'out', day: '2026-12-26' }), l3 = { today: TODAY, rows: [o3, so({ day: '2026-12-31', back: '2027-01-02' })] };
+  r = await w.ad.apply(o3, l3);
+  t('7h 退院で、次の外泊の休みは戻さない', r.ok && cur2(w, '2026-12-28') === 'time' && cur2(w, '2026-12-31') === 'absent', w.res.dcrDay);
+  /* 外泊中に入院 → 退院で、外泊の分の休みも戻る */
+  w = world(); await w.ad.apply(so()); r = await w.ad.apply(o3, { today: TODAY, rows: [so(), ev({ id: 7, day: '2026-12-25' }), o3] });
+  t('7i 外泊の途中で入院した方は、退院で外泊の休みも戻る', cur2(w, '2026-12-28') === 'time' && cur2(w, '2026-12-31') === 'time' && cur2(w, '2026-12-24') === 'absent', w.res.dcrDay);
+
+  w = world(); await w.ad.apply(ev({ day: '2026-12-10' })); s = await w.ad.state(sb()); await w.ad.apply(sb());
+  t('7j 帰りの確定は、入院の休みを戻さない', s.same === true && absents(w).split(',').length === 4, s);
+  w = world(); await w.ad.apply(so({ day: '2026-12-31', back: '2027-01-02' })); s = await w.ad.state(sb({ day: '2026-12-26' }), { today: TODAY, rows: [sb({ day: '2026-12-26' }), so({ day: '2026-12-31', back: '2027-01-02' })] });
+  t('7k 残した次の外泊の分を日付で出す', s.same && /12\/31.*残します/.test(s.now), s);
+  s = world({ nextPlans: [{ from: '2027-01-07', events: [] }] }).ad.state(so({ back: '2027-01-20' }));
+  t('7l 14日より先が予約の計画なら、待っても入らないと出す', /予約の計画/.test(s.want) && !/もう一度/.test(s.want), s);
+  s = world({ routed: false }).ad.state(so({ back: '2027-01-20' })); t('7m 切り替え前は「もう一度確定」と出さない', !!s.block && !/もう一度/.test(s.want + s.block), s);
+
   /* 貼り薬 */
   function pt(row, o) {
     const x = { calls: [], after: 0 }; o = o || {};
@@ -115,6 +145,10 @@ const absents = (w) => w.reqs.filter((r) => r.status === 'approved' && r.kind ==
   t('5e 今日貼った方は押す前に理由を出し、何も書かない（12）', !!s.block && !r.ok && !q.calls.length && /12\/24/.test(r.msg), [s, r]);
   q = pt({ today: 'stop', stopDay: '2026-12-22' }); t('5f もう止めてあれば書かない', (await q.ad.apply(ev({}))).ok && !q.calls.length);
   q = pt({}); t('5g 退院は何も送らない', (await q.ad.apply(ev({ kind: 'out' }))).ok && q.calls.length === 0);
+  q = pt({}); s = await q.ad.state(ev({ kind: 'stay_out' })); const s5 = await q.ad.state(ev({ kind: 'stay_back' }));
+  t('5i 外泊・帰りは「やめた」を付けない（記録だけ）', (await q.ad.apply(ev({ kind: 'stay_out' }))).ok && (await q.ad.apply(ev({ kind: 'stay_back' }))).ok && !q.calls.length && !s.same && /貼った日をご家族に/.test(s5.want), [s, s5]);
+  t('5j 貼り薬の無い方の外泊は変える物なし', (await pt(null).ad.state(ev({ kind: 'stay_out' }))).same === true);
+  for (const x of [{ today: 'stop', stopDay: '2026-12-22' }, { tracked: false }, { today: 'notyet' }]) t('5k 数えていない方に「数えます」と出さない', /数えていません/.test((await pt(x).ad.state(ev({ kind: 'stay_out' }))).now));
   t('5h 断られたら失敗にする', await pt({}, { bad: true }).ad.apply(ev({})).then(() => false, () => true));
   console.log('出来事の確定（デイ利用表・貼り薬）: 合格 ' + ok + ' / 不合格 ' + ng);
   process.exit(ng ? 1 : 0);

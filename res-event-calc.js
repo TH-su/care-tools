@@ -3,8 +3,10 @@
  * 入居者マスタの「📅 出来事を入れる」の窓（rm-event.js）で出来事を入れると、下の表（KINDS の to）にある届け先の画面に
  * 「出来事から届いた変更 n件」の帯（su-res-event.js）が出る。各担当が今の値と候補を見比べて［確定］か［見送り］を押す。
  *
- * ★届け先の表はこのファイルの1か所だけ。ほかの種類（外泊・外泊から帰り・退去・ご逝去・区分変更の結果）は、KINDS の on を true にし、
- *   to に届け先と文を足し、画面の値を変える届け先はその画面の確定の処理（adapters）に種類を足せば使える（今は入院と退院だけ）。
+ * ★届け先の表はこのファイルの1か所だけ。今使えるのは入院・退院・外泊・外泊からの帰り。ほかの種類（退去・ご逝去・区分変更の結果）は、KINDS の on を true にし、
+ *   to に届け先と文を足し、画面の値を変える届け先はその画面の確定の処理（adapters）に種類を足せば使える。
+ * ★外泊は入院の印を付けない（週間計画の予定・ワークスケジュールの薄い表示・厨房の人数・体重の対象は変わらない）。値が変わるのはデイ利用表の休みだけで、
+ *   ほかは「伝えた・確かめた」の記録。貼り薬は家でも貼るので「やめた」を付けない（本人指示 2026-12-23・届け先と文は仮置き）。
  * ★自動では何も書き換えない。ここは表と計算だけで、通信・画面・端末の控えに触れない。
  * ★請求にかかわる単位はここでも画面でも計算しない（週間計画が今までどおり共通 DB の受け口 cs-units に聞く）。
  * ★共通 DB（統合 0249）の答えは番号・種類・日付・届け先の名前・誰がいつ決めたかだけで、氏名は持たない（氏名は画面の名簿から引く）。
@@ -57,9 +59,23 @@
       ['family', '順番どおりにご家族へ連絡する', { early: true, now: '連絡の順番は下のボタンで見られます' }],
       ['visit', '退院の時の薬・次の受診を受診連絡に入れる', { now: '受診連絡に続けて書けます' }]
     ] },
+    stay_out: { label: '外泊', icon: '🧳', on: true, place: 'away', back: true, to: [
+      ['work_schedule', '外泊の間は支援に入らないことを、各担当へ伝える', { early: true, now: '外泊では薄い表示になりません（予定は出たままです）' }],
+      ['daycare', '通所の日を休みにする（利用表・週間名簿の紙は変わらないので、デイへも伝える）', { early: true }],
+      ['meal', '止める食事（いつから・いつまで）を厨房へ伝える', { early: true, now: '外泊を入れても、厨房の人数は変わりません' }],
+      ['patch', '持って行く貼り薬と、貼る日をご家族へ伝える', { early: true }],
+      ['medwatch', '持って行く薬を渡し、飲む時刻と見てほしい様子をご家族へ伝える', { early: true, now: '外泊でも、見守りの帯は出たままです' }],
+      ['family', '迎えと帰りの時刻・外泊中の連絡先をご家族と確かめる', { early: true, now: '連絡の順番は下のボタンで見られます' }]
+    ] },
+    stay_back: { label: '外泊からの帰り', icon: '🏡', on: true, place: 'home', to: [
+      ['work_schedule', '支援を始めることを、各担当へ伝える', { early: true, now: '予定は外泊の前のままです' }],
+      ['daycare', '外泊で入れた休みを元に戻す', { early: true }],
+      ['meal', '食事を始めることを厨房へ伝える', { early: true, now: '帰りを入れても、厨房の人数は変わりません' }],
+      ['patch', '外泊の間に貼った日に「貼った」を付ける'],
+      ['medwatch', '残った薬を受け取り、飲めたかと体調を確かめる', { now: '見守りの帯は、外泊の前のまま続いています' }],
+      ['family', '外泊中の様子（食事・体調・転倒など）をご家族に聞く', { now: '連絡の順番は下のボタンで見られます' }]
+    ] },
     /* ── ここから下は名前だけ（まだ使えない）。on を true にし、to を足すと窓に出る ── */
-    stay_out:    { label: '外泊', icon: '🧳', on: false, place: 'away', back: true, to: [] },
-    stay_back:   { label: '外泊から帰り', icon: '🏠', on: false, place: 'home', to: [] },
     leave:       { label: '退去', icon: '🚪', on: false, place: 'gone', to: [] },
     death:       { label: 'ご逝去', icon: '🕊️', on: false, place: 'gone', to: [] },
     care_change: { label: '区分変更の結果', icon: '📋', on: false, place: '', to: [] }
@@ -187,24 +203,65 @@
     return rows.filter(function (r) { return r.left > 0; }).concat(rows.filter(function (r) { return r.left === 0; }));
   }
 
-  /* 同じ方の、この出来事より後の「戻った」出来事のうち、いちばん早い日（無ければ空）。先の日付の退院も数える */
+  /* 同じ方の、この出来事より後の「戻った」出来事のうち、いちばん早い日（無ければ空）。先の日付の退院も数える。入院の終わりは退院だけ（外泊からの帰りでは終わらない） */
   function homeAfter(list, ev) {
     var out = '';
     (list && list.rows || []).forEach(function (x) {
-      if (x.rid !== ev.rid || x.id === ev.id || KINDS[x.kind].place !== 'home') return;
+      if (x.rid !== ev.rid || x.id === ev.id || KINDS[x.kind].place !== 'home' || (ev.kind === 'in' && x.kind !== 'out')) return;
       if (x.day < ev.day || (x.day === ev.day && x.id < ev.id)) return;
       if (!out || x.day < out) out = x.day;
     });
     return out;
   }
 
-  /* 体重を量る対象から外す方（番号 → true）。その方のいちばん後の出来事が「居場所を離れた」出来事で、その体重を確定した時だけ（前の入院の確定を次の入院に効かせない）。
+  /* 離れている間の終わりの日（その日は含めない・分からなければ空）。入院は、退院と戻る予定の早い方。外泊は、帰り（退院）が入っていればその日、無ければ戻る予定 */
+  function endOf(list, ev) {
+    var h = homeAfter(list, ev);
+    if (ev.kind === 'stay_out') return h || ev.back;
+    return ev.back && (!h || ev.back < h) ? ev.back : h;
+  }
+  function isStay(k) { return k === 'stay_out' || k === 'stay_back'; }
+  /* 入れてはいけない重なり（無ければ空・あれば職員向けの文）。
+     共通 DB は、同じ方の後の出来事が起きると、前の出来事のまだの分を「不要」にする。外泊には入院の印・週間計画・体重の届け先が無いので、
+     入院・退院のまだの分を外泊が消すと、入院の印の付け外しが抜ける。入れる前に、先に決めてもらう。hosp＝今、入院の印が付いているか */
+  function conflict(list, f, hosp) {
+    if (!list || !f || !f.id || !isDate(f.day) || !own(KINDS, String(f.kind))) return '';
+    var mine = list.rows.filter(function (x) { return x.rid === String(f.id); }), hit = null, BD = '「画面ごとの状況」';
+    function find(fn) { hit = null; mine.forEach(function (x) { if (!hit && fn(x)) hit = x; }); return hit; }
+    if (isStay(f.kind)) {
+      if (hosp) return 'この方には入院の印が付いているので、' + KINDS[f.kind].label + 'は入れられません。退院した方は、先に「退院」を入れて確定してください。';
+      if (find(function (x) { return !isStay(x.kind) && x.day <= f.day && x.targets.some(function (t) { return isOpen(x, t, list.today); }); }))
+        return 'この方の ' + md(hit.day) + ' の' + KINDS[hit.kind].label + 'に、まだ決めていない変更があります。' + BD + 'で先に全部「確定」か「見送り」にしてから、' + KINDS[f.kind].label + 'を入れてください。';
+    } else if (find(function (x) { return isStay(x.kind) && x.day > f.day; }))
+      return 'この方には、後の日付（' + md(hit.day) + '）の' + KINDS[hit.kind].label + 'が入っています。' + BD + 'で先に取り消してから、' + KINDS[f.kind].label + 'を入れてください。';
+    if (f.kind === 'stay_back') {
+      /* 前の外泊から帰った日に、次の外泊がもう入っている（同じ日は後に入れた方が後の扱いになるため、順番が逆になる） */
+      if (find(function (x) { return x.kind === 'stay_out' && x.day === f.day && x.back !== f.day && mine.some(function (y) { return y.kind === 'stay_out' && y.day < f.day && homeAfter(list, y) === ''; }); }))
+        return '同じ日に、次の外泊が入っています。' + BD + 'で次の外泊を取り消し、帰りを先に入れてから、次の外泊を入れ直してください。';
+      if (f.day > list.today && find(function (x) { return x.kind === 'stay_out' && x.day <= f.day && x.back && x.back < f.day && x.back >= list.today && homeAfter(list, x) === ''; }))
+        return '外泊の戻る予定の日（' + md(hit.back) + '）より後です。先に' + BD + 'で、戻る予定の日を変えてください。';
+    }
+    return '';
+  }
+
+  /* その日が、この「戻った」出来事より後の、別の「離れた」出来事（次の外泊・次の入院）の間に入るか。
+     入るなら、その日の休みは次の出来事の分なので戻さない（戻る日が決まっていなければ、その日から先は全部） */
+  function awayOn(list, ev, d) {
+    return (list && list.rows || []).some(function (x) {
+      if (x.rid !== ev.rid || x.id === ev.id || KINDS[x.kind].place !== 'away' || x.day > d) return false;
+      if (x.day < ev.day || (x.day === ev.day && x.id < ev.id)) return false;
+      var e = endOf(list, x);
+      return !e || d < e;
+    });
+  }
+
+  /* 体重を量る対象から外す方（番号 → true）。体重に届く種類（入院・退院）のうち、その方のいちばん後の出来事が「居場所を離れた」出来事で、その体重を確定した時だけ（前の入院の確定を次の入院に効かせない）。
      見送り・まだ・取り消しは数えない＝人が確定した方だけ */
   function weightOff(list) {
     var last = {}, out = {};
     if (!list) return out;
     list.rows.forEach(function (ev) {
-      if (!KINDS[ev.kind].place || ev.day > list.today) return;
+      if (!rowOf(ev.kind, 'weight') || ev.day > list.today) return;
       var o = own(last, ev.rid) ? last[ev.rid] : null;
       if (!o || ev.day > o.day || (ev.day === o.day && ev.id > o.id)) last[ev.rid] = ev;
     });
@@ -234,7 +291,7 @@
 
   var api = { TARGETS: TARGETS, KINDS: KINDS, MARKS: MARKS, isDate: isDate, addDays: addDays, todayJst: todayJst, md: md, stamp: stamp,
     kindsOn: kindsOn, targetsOf: targetsOf, buildAdd: buildAdd, normList: normList, stateOf: stateOf, isOpen: isOpen, pageItems: pageItems,
-    evText: evText, wantText: wantText, nowText: nowText, linkOf: linkOf, board: board, homeAfter: homeAfter, weightOff: weightOff, dueCount: dueCount, badgeText: badgeText, errText: errText };
+    evText: evText, wantText: wantText, nowText: nowText, linkOf: linkOf, board: board, homeAfter: homeAfter, endOf: endOf, conflict: conflict, awayOn: awayOn, weightOff: weightOff, dueCount: dueCount, badgeText: badgeText, errText: errText };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ResEventCalc = api;
 })(typeof window !== 'undefined' ? window : this);
