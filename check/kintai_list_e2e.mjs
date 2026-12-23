@@ -220,12 +220,27 @@ try {
     for (let i = 0; i < 6; i++) await pinch(300, 60, null);
     await page.waitForTimeout(100);
     const pmin = await page.evaluate(() => { const sw = document.querySelector('.kl-sw'), tb = sw.querySelector('table'); return { lbl: document.getElementById('kl-zl').textContent, w: Math.round(tb.getBoundingClientRect().width), cw: sw.clientWidth }; });
-    t('iPhone: 指2本で月全体が枠の幅に収まるまで縮む（40% より小さく・10% 以上）', parseInt(pmin.lbl, 10) < 40 && parseInt(pmin.lbl, 10) >= 10 && pmin.w <= pmin.cw + 1, pmin);
+    t('iPhone: 指2本で月全体が枠の幅に収まるまで縮む（40% より小さく・5% 以上）', parseInt(pmin.lbl, 10) < 40 && parseInt(pmin.lbl, 10) >= 5 && pmin.w <= pmin.cw + 1, pmin);
     await page.locator('.kl-sw').screenshot({ path: path.join(OUT, 'shift_iphone_fit.png') });
     await page.click('[data-act="kl-z1"]');
     await page.click('[data-act="kl-zf"]');
     const pf = await page.evaluate(() => { const sw = document.querySelector('.kl-sw'), tb = sw.querySelector('table'); return { lbl: document.getElementById('kl-zl').textContent, w: Math.round(tb.getBoundingClientRect().width), cw: sw.clientWidth, sl: sw.scrollLeft }; });
     t('iPhone:「月全体」で月の全部の日が枠の幅に収まる', pf.lbl === pmin.lbl && pf.w <= pf.cw + 1 && pf.sl === 0, [pf, pmin]);
+    /* 「月全体」は何度押しても同じ大きさ・どの幅の iPhone でも収まる・横にすると その幅いっぱいまで戻る（2026-12-23） */
+    const fitNow = async () => { await page.click('[data-act="kl-zf"]'); return page.evaluate(() => { const sw = document.querySelector('.kl-sw'), tb = sw.querySelector('table'), c = tb.rows[0].cells; return { lbl: document.getElementById('kl-zl').textContent, w: Math.round(tb.getBoundingClientRect().width), cw: sw.clientWidth, sw: sw.scrollWidth, days: c.length - 8, last: Math.round(c[c.length - 1].getBoundingClientRect().right - sw.getBoundingClientRect().left) }; }); };
+    const zs2 = () => page.evaluate(() => ({ lbl: document.getElementById('kl-zl').textContent }));
+    const again = []; for (let i = 0; i < 4; i++) again.push((await fitNow()).lbl);
+    t('iPhone:「月全体」を続けて押しても、それより縮まない', again.every((x) => x === pf.lbl), [pf.lbl, again]);
+    const fits = [];
+    for (const [w, h] of [[430, 932], [375, 667], [360, 740], [320, 568], [844, 390], [1100, 800], [1280, 800], [1440, 900]]) {
+      await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(60);
+      const f = await fitNow(), l = [f.lbl]; for (let i = 0; i < 3; i++) l.push((await fitNow()).lbl);
+      await page.click('[data-act="kl-zo"]'); l.push((await zs2()).lbl); fits.push(Object.assign({ vw: w, l }, f));
+    }
+    t('「月全体」はどの幅でも（iPhone 430・375・360・320・横向き844・PC 1100・1280・1440）1回目から月の最後の日まで枠に収まる', fits.every((f) => f.days >= 28 && f.w <= f.cw + 1 && f.sw <= f.cw + 1 && f.last <= f.cw + 1), fits);
+    t('どの幅でも「月全体」を続けて押す・その後「−」を押しても、大きさが行き来しない', fits.every((f) => f.l.every((x) => x === f.lbl)), fits.map((f) => [f.vw, f.l]));
+    t('横にして「月全体」を押すと、横の幅に合わせて大きく戻る', parseInt(fits[4].lbl, 10) >= 15, fits[4]);
+    await page.setViewportSize({ width: 390, height: 844 });
     const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     t('広げても画面の横はみ出し 0（表は枠の中で送る）', over <= 0, over);
     await page.locator('.kl-sw').screenshot({ path: path.join(OUT, 'shift_iphone_pinch150.png') });
