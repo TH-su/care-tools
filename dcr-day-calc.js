@@ -175,6 +175,17 @@
              mine: x.mine === true, superseded: x.superseded === true, reflected: x.reflected === true ? true : (x.reflected === false ? false : null) };
   }
 
+  /* ケアログ（デイの記録アプリ）でその日に休みの記録がある方の番号（共通 DB の daycare_rest_list の答え・氏名も理由も無い）。
+     旗が切（on が true でない）・形が崩れている時は null（何も出さない）。答えは { 番号: true } */
+  function restMap(res) {
+    if (!res || res.ok !== true || res.on !== true || !Array.isArray(res.rows)) return null;
+    var out = {};
+    res.rows.forEach(function (x) { if (typeof x === 'string' && x !== '') out[x] = true; });
+    return out;
+  }
+  /* その方に「ケアログで休み」を出すか（dayView の1行）。もう承認済みの休みの方には出さない＝同じことを2回言わない */
+  function restShown(p, map) { return !!(map && p && p.id && map[p.id] === true && !(p.chg && p.chg.k === 'absent')); }
+
   /* 共通 DB の断りを職員向けの文に */
   function errText(code) {
     switch (code) {
@@ -200,7 +211,8 @@
   var api = { KINDS: KINDS, KIND_LABEL: KIND_LABEL, STATUS_LABEL: STATUS_LABEL, AHEAD: AHEAD, NOTE_MAX: NOTE_MAX,
               todayJst: todayJst, isDate: isDate, addDays: addDays, dowOf: dowOf, dateLabel: dateLabel, dateChoices: dateChoices,
               normTime: normTime, baseOf: baseOf, changeOf: changeOf, dayView: dayView, candidates: candidates,
-              buildRequest: buildRequest, planSwitchBy: planSwitchBy, changeText: changeText, atText: atText, normRow: normRow, errText: errText };
+              buildRequest: buildRequest, planSwitchBy: planSwitchBy, changeText: changeText, atText: atText, normRow: normRow, errText: errText,
+              restMap: restMap, restShown: restShown };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.DcrDayCalc = api;
 })(typeof window !== 'undefined' ? window : this);

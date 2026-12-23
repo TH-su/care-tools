@@ -16,8 +16,8 @@
 <link rel="preload" as="script" href="su-data.js?v=2026-12-07">
 <link rel="preload" as="script" href="su-data-gas.js?v=2026-10-29">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
-<link rel="preload" as="script" href="dcr-day-calc.js?v=2026-12-07">
-<link rel="preload" as="script" href="dcr-day.js?v=2026-12-23.1">
+<link rel="preload" as="script" href="dcr-day-calc.js?v=2026-12-23">
+<link rel="preload" as="script" href="dcr-day.js?v=2026-12-23.3">
 <link rel="preload" as="script" href="care-plan-calc.js?v=2026-12-05">
 <link rel="preload" as="script" href="dcr-tr-calc.js?v=2026-12-08">
 <link rel="preload" as="script" href="dcr-tr.js?v=2026-12-08">
@@ -34,7 +34,7 @@
 <!-- 実在入居者の氏名を表示する読み取り専用ビュー: キャッシュ残留を防ぐ -->
 <meta http-equiv="Cache-Control" content="no-store">
 <title>通所 利用表</title>
-<link rel="stylesheet" href="dcr-day.css?v=2026-12-07">
+<link rel="stylesheet" href="dcr-day.css?v=2026-12-23">
 <link rel="stylesheet" href="dcr-tr.css?v=2026-12-08">
 <style>
 /* 通所（デイ）— 週間計画(care_schedule_v2)を参照し、現場のExcel帳票5種をタブで表示する。
@@ -3921,8 +3921,8 @@ function init() {
 init();
 </script>
 <!-- 当日の変更の申し出と承認（2026-12-07 本人指示・共通 DB 統合 0180）。純関数 → 画面の部品の順 -->
-<script src="dcr-day-calc.js?v=2026-12-07"></script>
-<script src="dcr-day.js?v=2026-12-23.1"></script>
+<script src="dcr-day-calc.js?v=2026-12-23"></script>
+<script src="dcr-day.js?v=2026-12-23.3"></script>
 <!-- 送迎表（2026-12-08 本人指示・共通 DB 統合 0189）。週間計画の予定の版の部品 → 純関数 → 画面の部品の順。読み込んだら保存していたタブへ戻す -->
 <script src="care-plan-calc.js?v=2026-12-05"></script>
 <script src="dcr-tr-calc.js?v=2026-12-08"></script>

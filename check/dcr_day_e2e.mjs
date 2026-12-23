@@ -13,6 +13,8 @@
  *   7. 検品の指摘（2026-12-07）: 時間切れの後の押し直しは同じ印（二重にならない）・入力中は裏の描き直しで入れかけを消さない・
  *      現場の端末では事務所のアカウントでも承認のボタンを出さない・ほかの端末で承認された分は一覧を読んだ時に週間計画を取り直す・
  *      置き換わった承認に「載っていません」を出さない
+ *   8. ケアログで休み（2026-12-23）: ケアログで今日〔休み〕にした方を「この日の通所」に出す。読むだけで、人数・週間計画・申し出は変えない。
+ *      承認済みの休みの方・今日でない日には出さない。旗が切・口がまだ無い・断られた時は何も出さず、無い口を繰り返し呼ばない
  * ★通信は全部横取りする（外へは出ない）。データは check/fixtures/flow.mjs の架空の入居者だけ。
  */
 import path from 'node:path';
@@ -59,7 +61,7 @@ const FLAGS_ON = { supabase: { ...F.FLAGS_OFF.supabase, care_schedule_v2: true, 
 const NAMES = F.masterRecords().map((r) => r.name);
 const shared = { reqs: [] };   // 共通 DB の申し出の表の偽物（端末をまたいで同じ）
 
-async function run({ device = 'office', role = 'office', flags = FLAGS_ON, kv = null, failAdd = 0 }) {
+async function run({ device = 'office', role = 'office', flags = FLAGS_ON, kv = null, failAdd = 0, rest = null }) {
   const st = { failAdd, sb: [], gas: [], ext: [], errors: [], kv: kv || { rev: 3, data: F.careDb() }, puts: [], adds: [], decides: [], kvGets: 0 };
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: 'Asia/Tokyo', locale: 'ja-JP' });
   const s = F.storage(device);
@@ -79,7 +81,7 @@ async function run({ device = 'office', role = 'office', flags = FLAGS_ON, kv = 
     }
     if (u.startsWith('https://script.google.com/')) { st.gas.push(u.slice(0, 80)); return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":false,"error":"test"}' }); }
     if (u.startsWith(F.SB + '/')) {
-      const m = /\/rest\/v1\/rpc\/(kv_get|kv_put|kv_head|res_mode_get|res_roster|dcr_day_req_add|dcr_day_req_list|dcr_day_req_decide|dcr_day_req_withdraw)$/.exec(new URL(u).pathname);
+      const m = /\/rest\/v1\/rpc\/(kv_get|kv_put|kv_head|res_mode_get|res_roster|dcr_day_req_add|dcr_day_req_list|dcr_day_req_decide|dcr_day_req_withdraw|daycare_rest_list)$/.exec(new URL(u).pathname);
       if (!m || req.method() === 'OPTIONS') return base(route);
       let b = {}; try { b = JSON.parse(req.postData() || '{}'); } catch (e) { b = {}; }
       st.sb.push(req.method() + ' /rest/v1/rpc/' + m[1]);
@@ -129,6 +131,13 @@ async function run({ device = 'office', role = 'office', flags = FLAGS_ON, kv = 
         }
       }
       else if (m[1] === 'dcr_day_req_withdraw') out = { ok: true };
+      else if (m[1] === 'daycare_rest_list') {
+        /* 既定は、口がまだ無い共通 DB（ケアログの移行 0076 の前） */
+        const a = rest || { status: 404, body: { code: 'PGRST202', message: 'test' } };
+        st.restAsk = (st.restAsk || []).concat([b]);
+        if (a.status !== 200) return route.fulfill({ status: a.status, contentType: 'application/json', headers: cors, body: JSON.stringify(a.body) });
+        out = a.body;
+      }
       else if (m[1] === 'res_mode_get') out = { mode: 'live', stateRev: 1 };
       else out = { ok: true, rows: [] };
       return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(out) });
@@ -316,6 +325,67 @@ let kvShared = null;
   }, [DAY]) === 3);
   t('数え方: 画面の例外 0', E.st.errors.length === 0, E.st.errors);
   await E.context.close();
+}
+
+/* 10: ケアログで休み（2026-12-23・読むだけ） */
+{
+  const TODAY = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+  const dow = (new Date(TODAY + 'T00:00:00Z').getUTCDay() + 6) % 7;
+  const mk = () => {
+    const db = F.careDb(), rs = db.residents;
+    rs.forEach((r) => { r.hospitalized = false; r.dcrDay = []; });
+    rs.slice(0, 4).forEach((r, i) => { r.events = [Object.assign({}, rs[2].events[0], { id: 'rx' + i, serviceType: 'daycare', dayOfWeek: dow, startTime: '09:30', endTime: '15:30' })]; });
+    rs.slice(4).forEach((r) => { r.events = (r.events || []).filter((e) => e.serviceType !== 'daycare'); });
+    rs[1].dcrDay = [{ d: TODAY, k: 'absent', rq: 'q1' }];
+    rs[2].dcrDay = [{ d: TODAY, k: 'time', s: '13:00', e: '15:30', rq: 'q2' }];
+    return db;
+  };
+  const ids = F.careDb().residents.map((r) => String(r.id));
+  const list = { status: 200, body: { ok: true, on: true, rows: [ids[0], ids[1], ids[2]] } };
+  const open = async (o) => {
+    const E = await run({ kv: { rev: 3, data: mk() }, ...o });
+    await waitFor(async () => (await boxText(E.page)).includes('来る方'));
+    await waitFor(() => (E.st.restAsk || []).length > 0, 5000);
+    await E.page.waitForTimeout(500);
+    return E;
+  };
+  const marks = (E) => E.page.evaluate(() => [...document.querySelectorAll('#dcrDayBox .dd-tbl tbody tr')].filter((r) => r.querySelector('.dd-rest')).map((r) => r.querySelector('.dd-nm').textContent));
+  {
+    const E = await open({ device: 'office', role: 'office', rest: list });
+    const names = await marks(E), tx = await boxText(E.page), rs = mk().residents;
+    t('ケアログで休み: 休みの記録のある方に出す（時間の変更の方にも・承認済みの休みの方には出さない）', names.slice().sort().join() === [rs[0].name, rs[2].name].sort().join(), names);
+    t('ケアログで休み: 人数は変えず、内数と実際に来る人数を添える', /来る方 3名（うち 2名はケアログで休みのため、来るのは 1名）/.test(tx) && tx.includes('週間計画は変わっていません'), tx);
+    t('ケアログで休み: 送るのは今日の日付だけ', E.st.restAsk.every((b) => JSON.stringify(b) === JSON.stringify({ p_day: TODAY })), E.st.restAsk);
+    t('ケアログで休み: 週間計画も申し出も書かない', E.st.puts.length === 0 && E.st.adds.length === 0 && E.st.decides.length === 0, E.st.sb);
+    if (shots) await E.page.screenshot({ path: path.join(shots, 'dcr-day-rest.png'), fullPage: true });
+    const wk = new Date(TODAY + 'T00:00:00Z'); wk.setUTCDate(wk.getUTCDate() + 7);
+    await E.page.selectOption('#ddDay', wk.toISOString().slice(0, 10));
+    t('ケアログで休み: 今日でない日には出さない', (await marks(E)).length === 0 && !(await boxText(E.page)).includes('ケアログで休み'));
+    t('ケアログで休み: 画面の例外 0', E.st.errors.length === 0, E.st.errors);
+    await E.context.close();
+  }
+  for (const c of [
+    { label: '口がまだ無い', rest: null, once: true },
+    { label: '断られた', rest: { status: 403, body: { code: '42501', message: 'test' } }, again: true },   // ログインの切れ目で断られた後、開いたまま使い続けても読めるように
+    { label: '旗が切', rest: { status: 200, body: { ok: true, on: false, rows: [] } } },
+  ]) {
+    const E = await open({ device: 'field', role: 'field', rest: c.rest });
+    const asked = E.st.restAsk.length;
+    await E.page.locator('#dcrDayBox button', { hasText: '一覧を読み直す' }).click();
+    await E.page.waitForTimeout(700);
+    const tx = await boxText(E.page);
+    t('ケアログで休み（' + c.label + '）: 何も出さず、申し出の窓はそのまま使える', !/ケアログ/.test(tx) && tx.includes('変更を申し出る') && /来る方 3名/.test(tx), tx);
+    if (c.once) t('ケアログで休み（' + c.label + '）: 読み直しても、もう聞かない', E.st.restAsk.length === 1, E.st.restAsk.length);
+    if (c.again) t('ケアログで休み（' + c.label + '）: 読み直した時は、また聞く', asked >= 1 && E.st.restAsk.length === asked + 1, [asked, E.st.restAsk.length]);
+    t('ケアログで休み（' + c.label + '）: 画面の例外 0', E.st.errors.length === 0, E.st.errors);
+    await E.context.close();
+  }
+  {
+    const E = await open({ device: 'office', role: 'office', rest: { status: 500, body: { message: 'test' } } });
+    const tx = await boxText(E.page);
+    t('ケアログで休み（読めない）: 読めなかったと出し、申し出は止めない', tx.includes('ケアログの休みは読めませんでした') && tx.includes('変更を申し出る'), tx);
+    await E.context.close();
+  }
 }
 
 /* 4: ログインしていない端末・切り替える前の端末 */
