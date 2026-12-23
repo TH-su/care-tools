@@ -37,7 +37,7 @@ t('2e 外泊も戻る予定の日を送る・帰りは送らない', f({ kind: '
 
 /* 区分変更の結果 */
 const cc = (o) => f(Object.assign({ kind: 'care_change' }, o)), CA = (r, d, p) => K.careCheck(r, d, p);
-t('11a 届け先・通所の無い施設では計画書を外す', K.targetsOf('care_change').join() === 'care_level,cs_level,billing,meeting,training,ins,family' && !K.targetsOf('care_change', { noDaycare: true }).includes('training'));
+t('11a 届け先・通所の無い施設では計画書を外す', K.targetsOf('care_change').join() === 'care_level,cs_level,billing,care_mgr,meeting,training,ins,family' && !K.targetsOf('care_change', { noDaycare: true }).includes('training'));
 t('11b 先の日は断る・60日より前は編集画面へ案内・日の欄の名前', cc({}).ok && !cc({ day: '2026-12-24' }).ok && /編集画面/.test(cc({ day: '2026-10-01' }).msg) && /^新しい認定期間の開始の日/.test(cc({ day: '' }).msg) && K.dayLabel('in') === '入院の日');
 t('11c 1行の文', K.evText({ kind: 'care_change', day: '2026-12-01', back: '' }) === '📋 12/1（火）からの区分変更の結果');
 const cE = mk({ kind: 'care_change', day: '2026-12-01', targets: K.targetsOf('care_change') });
@@ -50,6 +50,19 @@ t('11g 今の期間より後の日だけ入れられる・同じ日で同じ介�
 t('11h 初めての認定は入れられる・日付の形でない物と、前の期間の片方が空の方は止める', !CA({}, T).block && !CA({}, T).same && !!CA({ careCertStart: '令和8年' }, T).block && /開始/.test(CA(Object.assign({}, cr, { careCertStart: '' }), T).block) && /終了/.test(CA(Object.assign({}, cr, { careCertEnd: '' }), T).block) && CA({ careLevel: '要介護1', careCertStart: '2026/12/23', careCertEnd: '2027/12/31' }, T).same === true);
 t('11j 同じ日・同じ介護度でも、終了・認定日が違えば「入っている」と言わない', !!CA(cr, '2026-04-01', { level: '要介護2', end: '2028-03-31' }).block && !!CA(cr, '2026-04-01', { level: '要介護2', cert: '2026-04-10' }).block);
 t('11k 前の版の画面が「退院」と取り違えないよう、入院の印の届け先の名前を使わない', !K.targetsOf('care_change').some((x) => K.targetsOf('out').includes(x) && K.TARGETS[x].self));
+t('11l 担当は、要介護と要支援をまたぐ時だけ変わる・分からない時は決めない', (() => { const g = K.careMgr; const a = g('要支援2', '要介護1'), b = g('要介護1', '要支援1'), c = g('要介護2', '要介護3'), d = g('要支援1', '要支援2');
+  return a.cross && a.from === '地域包括支援センター' && a.to === '居宅介護支援事業所' && b.cross && b.from === a.to && b.to === a.from && c.known && !c.cross && d.known && !d.cross && ['', null, '自立', '未申請'].every((x) => !g(x, '要介護1').known && !g(x, '要介護1').cross && !g('要介護1', x).known); })());
+t('11m 記録から前後の介護度を取り出す（履歴の並びに頼らない・後の期間は見ない）', (() => {
+  const H = [{ value: '要介護1', certStart: '2024-01-01' }, null, { value: '要支援2', certStart: '2026/01/01' }, { value: '', certStart: '2026-05-01' }, { value: '要支援1', certStart: '令和8年' }];
+  const a = K.careTurn({ careLevel: '要介護1', careCertStart: '2026-12-01', careLevelHistory: H }, '2026-12-01');
+  const b = K.careTurn({ careLevel: '要介護4', careCertStart: '2027-06-01', careLevelHistory: H.concat({ value: '要介護1', certStart: '2026-12-01' }) }, '2026-12-01');
+  const c = K.careTurn({ careLevel: '要支援2', careCertStart: '2026-01-01' }, '2026-12-01');
+  return a.prev === '要支援2' && a.next === '要介護1' && a.cross && b.prev === '要支援2' && b.next === '要介護1' && b.cross && c.prev === '要支援2' && !c.known && !K.careTurn(null, T).known && !K.careTurn({ careLevelHistory: 'x' }, T).known; })());
+t('11n 前の期間より新しい側にある開始の読めない期間・同じ開始の期間に、担当の種類が違う物があれば決めつけない', (() => {
+  const N = { value: '', careLevel: '要介護1', careCertStart: '2026-12-01' }, o = (h) => K.careTurn(Object.assign({}, N, { careLevelHistory: h }), '2026-12-01');
+  const a = o([{ value: '要支援2', certStart: '' }, { value: '要介護1', certStart: '2024-01-01' }]), b = o([{ value: '要支援2', certStart: '2026/4/1' }, { value: '要介護1', certStart: '2024-01-01' }]);
+  const c = o([{ value: '要介護2', certStart: '2026-01-01' }, { value: '要支援2', certStart: '2026-01-01' }]), d = o([{ value: '要介護2', certStart: '2026-01-01' }, { value: '要支援2', certStart: '2025-01-01' }, { value: '要介護1', certStart: '' }]), e = o([]), g = o([{ value: '要支援2', certStart: '2026-01-01' }, { value: '要介護1', certStart: '' }]);
+  return g.cross && g.prev === '要支援2' && [a, b, c].every((x) => !x.known && x.vague && !x.first) && d.known && !d.cross && e.first && !e.known && e.next === '要介護1'; })());
 t('11i 履歴に先に入れた期間を最初の値にする', K.careDraft({ careLevelHistory: [null, { value: '要介護4', certStart: '2026-12-01', certEnd: '2027-05-31' }] }, '2026-12-01').level === '要介護4' && K.careDraft({}, T) === null);
 
 /* 一覧の形 */
