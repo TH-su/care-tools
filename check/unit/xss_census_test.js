@@ -374,6 +374,7 @@ const CENSUS = {
   "kintai-yearly.js": [],   /* 2026-11-25: 年別・事業所別の集計の純関数（DOM に触れない） */
   "kintai-views.js": [],
   "kintai-list.js": [],
+  "kintai-names.js": [],   /* 2026-12-23: 打刻画面の名前。表示は textContent と createElement だけ（代入0か所） */
   "kintai-timecard.js": [],   /* 2026-11-30: 個人の月のタイムカードの文を作るだけ（innerHTML へ入れるのは kintai.js の paint・日付・メモ・事業所名・祝日の名前は ctx.esc を通し、数は月の集計の値だけ） */   /* 2026-11-28: 勤怠一覧・シフト表の文を作るだけ（innerHTML へ入れるのは kintai.js の paint・外からの値は esc を通す） */
   "payroll-list.js": [],   /* 2026-11-28: 給与明細一覧・賞与の表の上の段の文を作るだけ（入れるのは payroll.js の put・外からの値は esc を通す） */   /* 2026-11-25: 年別・事業所別・休日のタブの文を作るだけ（innerHTML へ入れるのは kintai.js の paint） */
   "kintai-allow.js": [],   /* 2026-12-08: 手当の自動の数えの純関数（DOM に触れない） */

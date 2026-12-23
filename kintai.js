@@ -133,9 +133,12 @@
   function mk(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 
   /* ── データベースの窓口 ── */
+  var namesLog = [];   /* 「打刻画面の名前」で切り替わった人（順に）。先に読みに行った月の材料が後から届いても、切り替える前の印へ戻さない */
   function rpc(name, args) {
+    var from = namesLog.length;
     return Promise.resolve().then(function () { return window.SUAuth.client().rpc(name, args || {}); }).then(function (r) {
       if (r && r.error) throw r.error;
+      if (name === 'kintai_month_get' && r && r.data) namesLog.slice(from).forEach(function (n) { (r.data.staff || []).forEach(function (s) { if (s.staff_id === n.sid) s.clock_visible = n.on; }); });
       return r ? r.data : null;
     });
   }
@@ -325,7 +328,16 @@
       busy = false; data = null; month = null; sync(''); $('g-main').removeAttribute('aria-busy');
       var bandMsg = denied ? 'このアカウントには勤怠管理を使う許可がありません（「勤怠の管理者」に載っていない、アカウントが止まっている など）。使う必要がある時は、管理者に確かめてもらってください（管理者は勤怠管理の「設定」タブの「勤怠の管理者」で追加できます）。' : msgOf(e);
       $('g-main').innerHTML = '<div class="band ng" role="alert">' + esc(bandMsg) + '</div>';
+      /* 勤怠の名簿に無い事務所の人も「打刻画面の名前」だけは使える（統合 0252・読めなければ上の帯のまま・2026-12-23） */
+      if (denied && typeof window !== 'undefined' && window.KintaiNames) window.KintaiNames.only($('g-main'), { officeName: officeName });
     });
+  }
+  /* 「打刻画面の名前」の窓で切り替わった1人を、読み直さずに手元の職員の行へ写す（描き直すのは「職員と番号」を出している時だけ） */
+  function namesChanged(sid, on) {
+    ((data && data.staff) || []).forEach(function (s) { if (s.staff_id === sid) s.clock_visible = on; });
+    editsCache = null;
+    namesLog.push({ sid: sid, on: on });
+    if (tab === 'staff' && !busy) paint();
   }
   function recompute() {
     if (!data) { month = null; return; }
@@ -4673,6 +4685,7 @@
     });
     $('g-prev').addEventListener('click', function () { if (settingsLeaveOk()) setYm(C.prevYm(ym)); });
     $('g-next').addEventListener('click', function () { if (settingsLeaveOk()) setYm(C.nextYm(ym)); });
+    if (window.KintaiNames) { $('g-names').hidden = false; $('g-names').addEventListener('click', function () { window.KintaiNames.open({ manage: true, officeName: officeName, onChange: namesChanged }); }); }   /* 打刻画面の名前（kintai-names.js・2026-12-23） */
     $('g-import').addEventListener('click', function () { if (isLocked()) alert('締めた月は取り込めません。'); else if (settingsLeaveOk()) { dropMonthCaches(); load(true); } });
     /* v5 段5: 上の「読み直す」は申請の一覧と数も捨てて読み直す（反証レビュー 2026-11-21）。月を読み直す受けより先に足し、読み込みの最初の描き直しで新しく読むようにする */
     $('g-reload').addEventListener('click', function () { reqReset(); reqSumReset(); if (typeof VW !== 'undefined' && VW) VW.drop(); if ((typeof CT !== 'undefined' && CT)) CT.drop(); if ((typeof STF !== 'undefined' && STF)) STF.drop(); if (typeof VS !== 'undefined' && VS) VS.drop(); });

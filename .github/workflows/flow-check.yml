@@ -149,6 +149,10 @@ jobs:
         if: success() || failure()
         run: node check/kintai_clock_e2e.mjs --shots check/out/flow
 
+      - name: 打刻画面の名前（出す・出さないの切り替え・名簿に無い事務所・打刻の画面への反映）を通す（check/kintai_names_e2e.mjs・2026-12-23 本人指示）
+        if: success() || failure()
+        run: node check/kintai_names_e2e.mjs
+
       - name: 自分の勤怠（職員本人のスマホ）の登録・勤怠・有給・申請・給与明細を通す（check/kintai_self_e2e.mjs・2026-12-07 から PR ごとに回す）
         if: success() || failure()
         run: node check/kintai_self_e2e.mjs
