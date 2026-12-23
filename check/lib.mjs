@@ -29,6 +29,10 @@ export function loadPlaywright() {
  *     止めた通信は標準エラーに「本番へ出かけた通信を止めました」と出す（GAS は住所を伏せて「…」だけ・Supabase は関数名まで・本文は出さない）。
  *   2 名前の引き当て … ページを閉じる・読み込み直す最中（pagehide の sendBeacon・keepalive の fetch）の要求と WebSocket は横取りを通らないため、
  *     ブラウザの起動の引数 --host-resolver-rules で同じ相手の名前を「無い」にする（横取りした偽物の答えは名前を引かないので今までどおり）。
+ *     通信が中継（環境変数 HTTPS_PROXY）を通る所では、名前を中継の側で引くため、この止めだけでは要求が中継まで出ていた（2026-12-23 に実測）。
+ *     そこで起動の引数 --proxy-server=direct:// を足し、試験のブラウザは環境の中継を使わない（中継の無い所での動きは変わらない）。
+ *     --no-proxy-server は、軽い版のブラウザ（headless shell）に効かないので使わない（2026-12-23 に実測）。
+ *     自分で中継を渡した試験（proxy・--proxy-server など）には足さない。
  * 本物へ出す必要のある道具だけ、環境変数 SU_CHECK_LIVE_NET=1 で外せる。 */
 const LIVE_RE = /^https:\/\/([a-z0-9-]+\.supabase\.co|script\.google\.com|script\.googleusercontent\.com)\//i;
 const LIVE_DNS = 'MAP *.supabase.co ~NOTFOUND, MAP script.google.com ~NOTFOUND, MAP script.googleusercontent.com ~NOTFOUND';
@@ -58,15 +62,16 @@ function guardBrowser(b) {
   b.newPage = (...a) => np(...a).then((p) => guardContext(p.context()).then(() => p));
   return b;
 }
-/* 起動の引数に名前の引き当ての止めを足す（呼んだ側が同じ引数を渡していれば、その後ろに足す） */
+/* 起動の引数に、名前の引き当ての止め（呼んだ側が同じ引数を渡していれば、その後ろに足す）と、環境の中継を使わない印を足す */
 function withDns(opts) {
   const o = Object.assign({}, opts || {});
   const args = Array.isArray(o.args) ? o.args.slice() : [];
   const i = args.findIndex((a) => String(a).startsWith('--host-resolver-rules='));
   if (i >= 0) args[i] = args[i] + ', ' + LIVE_DNS;
   else args.push('--host-resolver-rules=' + LIVE_DNS);
+  if (!o.proxy && !args.some((a) => /^--(proxy-server|proxy-pac-url|proxy-auto-detect)/.test(String(a)))) args.push('--proxy-server=direct://');
   o.args = args;
-  __liveLaunchArgs.push(...args.filter((a) => String(a).startsWith('--host-resolver-rules=')));
+  __liveLaunchArgs.push(...args.filter((a) => /^--(host-resolver-rules|proxy-server)=/.test(String(a))));
   return o;
 }
 function guardLiveNet(pw) {
@@ -79,6 +84,11 @@ function guardLiveNet(pw) {
       const lp = bt.launchPersistentContext.bind(bt);
       bt.launchPersistentContext = (dir, opts) => lp(dir, withDns(opts)).then(guardContext);
     }
+  }
+  /* 止めは chromium だけに置いているので、ほかのブラウザでは開かせない */
+  for (const k of ['firefox', 'webkit']) {
+    const o = pw[k];
+    if (o) o.launch = o.launchPersistentContext = () => Promise.reject(new Error('試験のブラウザは chromium だけを使ってください（本番への通信の止めが ' + k + ' には無いため）'));
   }
   pw.__suLiveGuard = true;
   return pw;
