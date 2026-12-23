@@ -132,7 +132,8 @@ console.log('\n— 5. 画面・転載・取り消し —');
     /v\.push\('ご家族' \+ famLive_\(c\.family\)\.length/.test(SRC) &&
     /famLive_\(c\.family\)\.map\(function \(f\) \{\s*return esc\(f\.name/.test(SRC) &&
     /rec\.family = famLive_\(c\.family\)\.map/.test(SRC) &&
-    /row\('ご家族', famLive_\(c\.family\)\.map/.test(SRC), '');
+    /* 登録の確かめの窓は、実際に送る転載（famLive_ を通った preview.family）をそのまま並べる（2026-12-23） */
+    /row\('ご家族', preview\.family\.map/.test(SRC), '');
   t('編集画面は消した行を出さない（配列の位置はそのまま）', /r\.family\.forEach\(function \(f, i\) \{\s*\/\*[^*]*\*\/\s*if \(f && f\.deleted\) return;/.test(SRC), '');
   t('新しく足す行は newId(\'f\') の番号を持つ', /editing\.family\.push\(\{ id: newId\('f'\)/.test(SRC), '');
   t('保存済みの行の ✕ は墓標にする', /if \(saved\) \{ fr\.deleted = true; fr\.deletedAt = nowIso\(\); \}/.test(SRC), '');

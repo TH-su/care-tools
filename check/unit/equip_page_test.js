@@ -749,7 +749,7 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
     t('一覧: 基準日を押すとその記録を開く（行の中の主な入口）', /<button type="button" class="lk" data-act="event-edit" data-id="e1">2026-05-03<\/button>/.test(ev));
     t('一覧: 4つの日付は入っている日だけを1行で短く出す（基準日と同じ年は 月/日）', /<span class="dts"><span>故障 5\/1<\/span><span>対応 5\/3<\/span><\/span>/.test(ev) && !/依頼 /.test(ev));
     const k = L.els['e-kpi'];
-    t('いまの状況: 札を出し、押すとそのタブへ（期限切れ→予定・費用→費用）', !k.hidden && /data-tab="sched"><span class="kl">期限切れの予定<\/span>/.test(k.innerHTML) && /data-tab="cost"><span class="kl">2026年度の費用<\/span><span class="kn">11,000<span class="ku">円<\/span>/.test(k.innerHTML), k.innerHTML.slice(0, 300));
+    t('いまの状況: 札を出し、押すとそのタブへ（期限切れ→予定・費用→費用）', !k.hidden && /data-tab="sched"><span class="kl">期限切れの予定<\/span>/.test(k.innerHTML) && /data-tab="cost" data-k="cost"><span class="kl">2026年度の費用<\/span><span class="kn">11,000<span class="ku">円<\/span>/.test(k.innerHTML), k.innerHTML.slice(0, 300));
     t('タブの数: 設備 1・対応の記録 1・業者 1', L.els['tc-assets'].textContent === '1' && L.els['tc-events'].textContent === '1' && L.els['tc-vendors'].textContent === '1');
     L.ctx.openEvent_(null, 'room:101', 'a1');
     let dlg = L.els['e-dlg'].innerHTML;
@@ -805,7 +805,7 @@ const allPanels = (L) => { const out = []; for (const tb of CALC.TABS) { L.ctx.t
   group('12. 読み込む部品の並び・CSP・作法');
   {
     const srcs = [...HTML.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
-    t('su-errors.js が最初の script', srcs[0] === 'su-errors.js?v=2026-11-21', srcs);
+    t('su-errors.js が最初の script', srcs[0] === 'su-errors.js?v=2026-12-23', srcs);
     t('su-app-gate.js・su-facility.js・equip-calc.js を読む', srcs.includes('su-app-gate.js?v=2026-12-23') && srcs.includes('su-facility.js?v=2026-12-23') && srcs.some((s) => /^equip-calc\.js\?v=/.test(s)), srcs);
     t('su-report.js（data-tool="設備・修繕の記録"）が </body> の直前', /<script src="su-report\.js\?v=2026-12-06\.2" data-tool="設備・修繕の記録"><\/script>\n<\/body>/.test(HTML));
     t('<html lang="ja" data-su-theme> と su-theme.css', /<html lang="ja" data-su-theme>/.test(HTML) && /<link rel="stylesheet" href="su-theme\.css\?v=/.test(HTML));

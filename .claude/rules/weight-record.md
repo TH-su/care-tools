@@ -9,6 +9,7 @@ paths:
   - "check/fail-inject/fixtures/weight-record.mjs"
   - "weight-watch-calc.js"
   - "su-ww-badge.js"
+  - "check/unit/day_rollover_test.js"
 ---
 # 体重管理 の決まり（CLAUDE.md §3 から移した・文は一字一句そのまま）
 
@@ -46,3 +47,8 @@ paths:
 - 月ごとの表（直近12か月・今の在籍の方）は、月ごとの見張りの人数と、その月に手当てを記録した方の経過ごとの人数（戻った・変わらない・減り続けている・まだ分からない）を出す（monthTable・氏名は出さない・押した時だけ数える）。
 - 口がまだ無い時は手当ての欄を「まだ使えません」で出し、見張りの一覧・渡すボタン・札は今までどおり。現場の端末では読まない・出さない・書かない。
 - 試験は `check/unit/weight_watch_calc_test.js` の 8・`check/unit/weight_watch_page_test.js` の A7〜A9（共通 DB の側は care-backend の `supabase/tests/99_…_ww_act_test.sql`）。
+
+## 対象月と測定日（2026-12-23・文は仮置き）
+- 入力の対象月は、その日のうちに開き直した時だけ前に選んだ月を戻す（saveUI の inMonthOn）。日が変わったら今月にする。開いたまま月が変わったら、「前の今月」を見ていた一覧・集計だけ今の今月へ送り、人が選んだほかの月は動かさない。
+- 測定日の月と対象月が違う時は、1人ずつの保存の前に確かめる（wrYmConfirm_）。月末に測って翌月分にする運用があるので黙って直さない。
+- 入居者マスタの「体重の変化」も体重管理と同じ暦の月（最新の記録の対象月から1・3・6か月前の月の、その月で最後の記録）で比べ、その月に記録が無ければ行を出さない。試験は `check/unit/day_rollover_test.js`。

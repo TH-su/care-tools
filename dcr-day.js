@@ -37,6 +37,15 @@
   function toast(msg, ng) { var h = H(); try { if (h && h.toast) h.toast(msg, ng); } catch (e) { note('当日の変更の知らせ', e); } }
   function db() { var h = H(); try { return h && h.db ? h.db() : null; } catch (e) { return null; } }
   function residents() { var d = db(); return (d && Array.isArray(d.residents)) ? d.residents : []; }
+  /* 入院中の方（入居者マスタの入院の印を重ねた名簿から・送迎表と同じ読み方）。読めない時は空＝誰も外さない */
+  function hospIds() {
+    var h = H(), out = {};
+    try {
+      var d = h && typeof h.dbView === 'function' ? h.dbView() : null;
+      (d && Array.isArray(d.residents) ? d.residents : []).forEach(function (r) { if (r && r.hospitalized && r.id != null) out[String(r.id)] = true; });
+    } catch (e) { note('当日の変更の入院の印', e); }
+    return out;
+  }
   function hasDb() { var d = db(); return !!(d && Array.isArray(d.residents)); }
   function isField() { var h = H(); try { return !!(h && h.isField && h.isField()); } catch (e) { return false; } }
   /* 決めるボタンを出すか: 共通 DB が決められる人と答え、この端末が現場の端末でない時だけ（現場の端末は見るだけの決まり・CLAUDE.md §2-5） */
@@ -214,23 +223,35 @@
     var sec = el('section', 'dd-sec');
     sec.appendChild(el('h2', 'dd-h', 'この日の通所（承認した変更を反映）'));
     if (!hasDb()) { sec.appendChild(el('p', 'dd-empty', '週間計画を読み込んでいます…（出ない時は画面の［更新］を押してください）')); box.appendChild(sec); return; }
-    var v = C.dayView(residents(), st.day);
+    /* 数え方は送迎表と同じ（その日までに予約の計画へ切り替わる方はその計画の曜日で出す・入院中の方は人数に入れない・2026-12-23） */
+    var T = window.DcrTrCalc, list = residents(), hosp = hospIds();
+    if (T && typeof T.onDay === 'function') list = list.map(function (r) { return r && typeof r === 'object' ? T.onDay(r, st.day) : r; });
+    /* 送迎表（DcrTrCalc.riders）と同じ方を外す: 非表示の方・同じ番号が2人いる方 */
+    var seen = {}, dup = {};
+    list = list.filter(function (r) { return r && typeof r === 'object' && r.id != null && r.id !== '' && !r.dcrHidden; });
+    list.forEach(function (r) { var k = String(r.id); if (seen[k]) dup[k] = true; seen[k] = true; });
+    list = list.filter(function (r) { return !dup[String(r.id)]; });
+    var nDup = Object.keys(dup).length;
+    if (nDup) sec.appendChild(el('p', 'dd-sum', '週間計画で同じ番号の方が' + nDup + '組いるため外しています（週間計画で確かめてください）'));
+    var v = C.dayView(list, st.day), nHosp = 0;
     if (!v.length) { sec.appendChild(el('p', 'dd-empty', 'この日の通所の予定はありません')); box.appendChild(sec); return; }
     var tb = el('table', 'dd-tbl'); tb.setAttribute('aria-label', 'この日の通所');
     var hr = el('tr'); ['氏名', '週間計画の予定', 'この日の変更', 'この日'].forEach(function (x) { var th = el('th', null, x); th.scope = 'col'; hr.appendChild(th); });
     var th0 = el('thead'); th0.appendChild(hr); tb.appendChild(th0);
     var body = el('tbody'); var nIn = 0;
     v.forEach(function (p) {
+      var inHosp = !!(p.eff && p.id && hosp[p.id]);   /* 休みの方は休みとして出す（送迎表と同じ順） */
+      if (inHosp) nHosp++;
       var tr = el('tr', p.chg ? 'dd-chg' : null);
       tr.appendChild(el('td', 'dd-nm', p.name));
       tr.appendChild(el('td', null, p.base ? (p.base.s + '〜' + p.base.e + (p.base.b ? '（入浴）' : '')) : '―'));
       tr.appendChild(el('td', null, p.chg ? '◆ ' + C.changeText(p.chg.k, p.chg.s, p.chg.e, p.chg.b) : ''));
-      tr.appendChild(el('td', p.eff ? null : 'dd-off', p.eff ? (p.eff.s + '〜' + p.eff.e + (p.eff.b ? '（入浴）' : '')) : '来ない'));
-      if (p.eff) nIn++;
+      tr.appendChild(el('td', p.eff && !inHosp ? null : 'dd-off', inHosp ? '入院中' : p.eff ? (p.eff.s + '〜' + p.eff.e + (p.eff.b ? '（入浴）' : '')) : '来ない'));
+      if (p.eff && !inHosp) nIn++;
       body.appendChild(tr);
     });
     tb.appendChild(body); sec.appendChild(tb);
-    sec.appendChild(el('p', 'dd-sum', '来る方 ' + nIn + '名（◆＝承認した当日の変更・週間計画の曜日の予定と帳票の5つのタブは変わりません）'));
+    sec.appendChild(el('p', 'dd-sum', '来る方 ' + nIn + '名' + (nHosp ? '（入院中の ' + nHosp + '名は外しています）' : '') + '（◆＝承認した当日の変更・週間計画の曜日の予定と帳票の5つのタブは変わりません）'));
     box.appendChild(sec);
   }
 

@@ -55,7 +55,7 @@ console.log('3 現場の端末');
 const f = field.targets('facesheet.html', '12', '見本 一郎', true).map((x) => x.href.split('?')[0]);
 for (const off of ['resident-master.html', 'care-schedule.html', 'moushiokuri-viewer.html', 'training-plan.html', 'care-meeting.html']) t('3a 現場では ' + off + ' を出さない', f.indexOf(off) < 0, f);
 t('3b 現場では家族構成図を出さない（番号だけで渡すようにした後も今までどおり）', f.indexOf('genogram.html') < 0, f);
-t('3c 現場でも出す画面（体重管理・排便ケア記録）は出る', ['weight-record.html', '../haiben-record/haiben-record.html'].every((x) => f.indexOf(x) >= 0), f);
+t('3c 現場でも出す画面（体重管理・排泄ケア記録）は出る', ['weight-record.html', '../haiben-record/haiben-record.html'].every((x) => f.indexOf(x) >= 0), f);
 const fh = field.html('facesheet.html', '12', '見本 一郎');
 t('3e html() の帯（事務所）にも氏名を URL に載せない', h.indexOf(encodeURIComponent('見本')) < 0 && !/name=/.test(h), h);
 t('3d html() は端末の用途を読んで現場の決まりを当てる', fh && !/resident-master|care-schedule|moushiokuri|training-plan|care-meeting|genogram/.test(fh), fh);

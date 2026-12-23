@@ -76,6 +76,8 @@
   .sticky-acts .muted { font-size: 0.875rem; margin: 0; }
   .sticky-acts .acts { margin-top: 8px; gap: 8px; flex-wrap: nowrap; }
   .sticky-acts .btn { min-height: 44px; padding: 6px 10px; font-size: 0.9375rem; flex: 1; }
+  /* 「不具合を報告」の丸が「既定に戻す」を隠していた（2026-12-23）。下の保存の欄の上へずらす */
+  body .sur-fab { bottom: 176px !important; }   /* 部品が後から読む su-report.css に負けるため !important */
 }
 /* 今日やることの札の押された割合（2026-12-12 本人指示・画面だけ） */
 .ms-td-h { margin: 12px 0 4px; font-size: 1rem; font-weight: 700; }

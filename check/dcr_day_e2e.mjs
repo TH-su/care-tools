@@ -295,6 +295,29 @@ let kvShared = null;
   shared.reqs.splice(n0);
 }
 
+/* 9: 数え方は送迎表と同じ（2026-12-23）: 入院中の方は人数に入れない・その日までに予約の計画へ切り替わる方はその計画の曜日で数える */
+{
+  const db = F.careDb(), rs = db.residents;
+  rs.forEach((r) => { r.hospitalized = false; });
+  rs[0].hospitalized = true;                                                          // 月曜に予定があるが入院中
+  rs[1].nextPlans = [{ id: 'np1', from: DAY, events: rs[1].events.filter((e) => e.dayOfWeek !== 0) }];   // その日から月曜の通所をやめる
+  rs[4].nextPlans = [{ id: 'np1', from: DAY, events: [Object.assign({}, rs[2].events[0], { id: 'n5' })] }]; // その日から月曜の通所を足す
+  const E = await run({ device: 'office', role: 'office', kv: { rev: 3, data: db } });
+  await waitFor(async () => (await boxText(E.page)).includes('変更を申し出る'));
+  await E.page.selectOption('#ddDay', DAY);
+  const tx = await waitFor(async () => { const x = await boxText(E.page); return x.includes('来る方') ? x : null; });
+  const names = await E.page.evaluate(() => [...document.querySelectorAll('#dcrDayBox .dd-nm')].map((x) => x.textContent));
+  t('数え方: 切り替わる方はその日の計画の曜日で出す（やめた方は出ず・足した方は出る）', !names.includes(rs[1].name) && names.includes(rs[4].name), names);
+  t('数え方: 入院中の方は「入院中」と出し、来る方の人数に入れない', !!tx && /来る方 3名（入院中の 1名は外しています）/.test(tx) && tx.includes('入院中'), tx);
+  t('数え方: 送迎表と同じ方になる', await E.page.evaluate(([d]) => {
+    const v = window.DcrDayHost.dbView().residents, hosp = {}, people = {};
+    v.forEach((r) => { if (r.hospitalized) hosp[String(r.id)] = true; people[String(r.id)] = { pick: true, drop: true }; });
+    return window.DcrTrCalc.riders(v, d, { hosp, people }).pick.length;
+  }, [DAY]) === 3);
+  t('数え方: 画面の例外 0', E.st.errors.length === 0, E.st.errors);
+  await E.context.close();
+}
+
 /* 4: ログインしていない端末・切り替える前の端末 */
 for (const c of [
   { label: 'ログインしていない', role: null, flags: FLAGS_ON, want: 'ログインすると当日の変更を申し出られます' },

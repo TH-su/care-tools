@@ -23,7 +23,7 @@
     { href: 'care-schedule.html', ic: '📅', nm: '週間計画', q: 'masterId', office: true },
     { href: 'weight-record.html', ic: '⚖️', nm: '体重管理', q: 'masterId' },
     { href: 'moushiokuri-viewer.html', ic: '📝', nm: '申送ビューア', q: 'masterId', office: true },   // 現場の端末では起動時に止まる画面
-    { href: '../haiben-record/haiben-record.html', ic: '🚽', nm: '排便ケア記録', q: 'masterId' },
+    { href: '../haiben-record/haiben-record.html', ic: '🚽', nm: '排泄ケア記録', q: 'masterId' },
     { href: 'training-plan.html', ic: '🏃', nm: '計画書', q: 'masterId', office: true, kind: '通所' },   // kind: その事業所が施設に無い時は出さない（2026-12-13）
     { href: 'care-meeting.html', ic: '🤝', nm: '担当者会議', q: 'resident', office: true }
   ];

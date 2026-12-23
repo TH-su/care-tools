@@ -28,7 +28,7 @@ t('桁そろえは画面の中の表だけ（有給休暇管理簿 #k-ledger の
 t('どの決まりも :root[data-su-theme] から書く（画面の <style> より強く・型の画面だけ）', body.split('}').map((x) => x.split('{')[0].trim()).filter((s) => s && !/^@media/.test(s)).every((s) => s.split(',').every((p) => /^(@media[^]*\{\s*)?:root\[data-su-theme\]/.test(p.trim()))));
 
 console.log('\n— 2. 読む画面と公開 —');
-t('勤怠管理と給与が su-shell.css の次に読む（2026-11-26 の上積みで版を 2026-11-26.1、同じ版の枝と重ならないよう 2026-11-26.2・検品の残りで 2026-11-26.3・一覧の2行目で 2026-11-27 に上げた・両画面で同じ版）', /su-shell\.css\?v=2026-11-13">\n<link rel="stylesheet" href="su-office\.css\?v=2026-11-27">/.test(KH) && /su-shell\.css\?v=2026-11-13">\n<link rel="stylesheet" href="su-office\.css\?v=2026-11-27">/.test(PH));
+t('勤怠管理と給与が su-shell.css の次に読む（2026-11-26 の上積みで版を 2026-11-26.1、同じ版の枝と重ならないよう 2026-11-26.2・検品の残りで 2026-11-26.3・一覧の2行目で 2026-11-27 に上げた・両画面で同じ版）', /su-shell\.css\?v=2026-12-23">\n<link rel="stylesheet" href="su-office\.css\?v=2026-11-27">/.test(KH) && /su-shell\.css\?v=2026-12-23">\n<link rel="stylesheet" href="su-office\.css\?v=2026-11-27">/.test(PH));
 const others = fs.readdirSync(ROOT).filter((f) => /\.html$/.test(f) && f !== 'kintai.html' && f !== 'payroll.html').filter((f) => /su-office\.css/.test(read(f)));
 t('ほかの画面は読まない', others.length === 0, others);
 t('公開の許可リストに載っている', /^!\/su-office\.css$/m.test(read('.gitignore')));

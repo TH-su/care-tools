@@ -64,6 +64,25 @@ export const sheets = [
   { key: 'mf', view: 'mf', print: 'mf', ready: '#mfSheet .mf-page' },                  // 食形態一覧（配布用・A4縦）
   { key: 'pho', view: 'pho', print: 'pho', ready: '#phoSheet[data-ph="done"] .pho-card img' },   // 写真つき一覧（A4縦・2026-12-02）。写真を読み終えた印が付いてから撮る
 ];
+/* 1名分の「🖨️ 1枚にまとめて印刷」（A4縦・2026-12-23 追加）。体重に測定日が付き、欄が折り返さないことを紙で見る。
+   体重の控えは、ほかの帳票に影響しないよう、この帳票を撮る時だけ端末へ置く。測定日は撮影の固定時刻（2026-01-14）と同じ年・前の年の2通り。
+   印刷のダイアログは開かない（window.print を空にして、画面と同じ道（a4PrintNow）で紙を組む） */
+const a4Prepare = async (arg) => {
+  if (typeof openResident !== 'function' || typeof a4PrintNow !== 'function') return false;
+  localStorage.setItem('wtmgr_v1', JSON.stringify({
+    residents: [{ id: 'w1', masterId: arg.id, name: '' }],
+    records: [{ id: 'k1', residentId: 'w1', yearMonth: arg.on.slice(0, 7), measuredOn: arg.on, weight: arg.kg, recordedAt: arg.on + 'T01:00:00.000Z' }],
+  }));
+  window.print = function () {};
+  openResident(arg.id);
+  for (let i = 0; i < 100; i++) {
+    if (typeof curResident !== 'undefined' && curResident && String(curResident.id) === arg.id) { a4PrintNow(); return document.body.classList.contains('a4-on'); }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return false;
+};
+sheets.push({ key: 'a4', arg: { id: 'R01', on: '2026-01-05', kg: 52.4 }, ready: '#a4sheet .a4s', prepare: a4Prepare });
+sheets.push({ key: 'a4prev', arg: { id: 'R04', on: '2025-12-03', kg: 148.6 }, ready: '#a4sheet .a4s', prepare: a4Prepare });
 
 const SEI = [['架空', 'カクウ'], ['見本', 'ミホン'], ['試験', 'シケン'], ['仮名', 'カメイ']];
 const MEI = [['一郎', 'イチロウ'], ['花子', 'ハナコ'], ['二郎', 'ジロウ'], ['春子', 'ハルコ']];

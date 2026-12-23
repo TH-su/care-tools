@@ -418,10 +418,19 @@ function rcAfterBk_(){
 /* ── 体重の減り（2026-10-17 第3弾）──
    体重管理アプリの記録（この端末の localStorage・読むだけ）から、最新と 1・3・6か月前を比べる。
    赤字の基準は低栄養の高リスクの目安（1か月5%・3か月7.5%・6か月10%以上の減少・2026-10-17 代表者の決定）。
+   ★比べ方は体重管理の画面（analyze）と同じ暦の月：最新の記録の対象月から 1・3・6か月前の月の、その月で最後の記録。
+     その月に記録が無ければ、その行は出さない（前は「1か月前の日かそれより前で一番新しい記録」で古さの上限が無く、
+     量る日が1日早いだけで2か月前と比べて「1か月で」と出し、低栄養の印を誤って付けていた・2026-12-23）
    ★名寄せは一覧の最新体重（buildWeightIndex）と同じ順序：masterId の一致 → マスタで1人だけの氏名の一致 */
 var WT_LOSS_RULE=[[1,5],[3,7.5],[6,10]];
 var _wtHistRaw=null,_wtHistDb=null;
 function wtRecDate_(rec){ var s=String(rec.measuredOn||(rec.yearMonth?rec.yearMonth+'-01':'')); return certYmd_(s.slice(0,10)); }
+/* 記録の対象月（YYYY-MM）。無い・崩れている時は測定日の月 */
+function wtRecYm_(rec){
+  var s=String(rec.yearMonth||''); if(/^\d{4}-(0[1-9]|1[0-2])$/.test(s)) return s;
+  var d=wtRecDate_(rec); return d?d.y+'-'+('0'+d.m).slice(-2):'';
+}
+function wtYmBack_(ym, n){ var k=Number(ym.slice(0,4))*12+Number(ym.slice(5,7))-1-n; return Math.floor(k/12)+'-'+('0'+(k%12+1)).slice(-2); }
 function weightTrendOf(masterId, name){
   var raw=null;
   try{ raw=localStorage.getItem(WTMGR_KEY); }catch(e){ return null; }
@@ -444,13 +453,10 @@ function weightTrendOf(masterId, name){
   }).sort(function(a,b){ return wtRecKey(a)<wtRecKey(b)?-1:wtRecKey(a)>wtRecKey(b)?1:0; });
   if(!recs.length) return null;
   var last=recs[recs.length-1], ld=wtRecDate_(last), lw=Number(last.weight);
-  var out={weight:lw, on:ld, diffs:[], high:false};
+  var out={weight:lw, on:ld, diffs:[], high:false}, lym=wtRecYm_(last);
   WT_LOSS_RULE.forEach(function(rule){
-    var t=new Date(ld.y, ld.m-1-rule[0], ld.d), past=null;
-    recs.forEach(function(rec){
-      var d=wtRecDate_(rec); if(!d) return;
-      if(new Date(d.y,d.m-1,d.d)<=t) past=rec;   /* その日より前で一番新しい記録 */
-    });
+    var ym=wtYmBack_(lym, rule[0]), past=null;
+    recs.forEach(function(rec){ if(wtRecYm_(rec)===ym) past=rec; });   /* recs は古い順＝その月で最後の記録が残る */
     if(!past) return;
     var pw=Number(past.weight), kg=Math.round((lw-pw)*10)/10, pct=Math.round((pw-lw)/pw*1000)/10;
     var hi=pct>=rule[1];
@@ -467,7 +473,7 @@ function glanceWeight_(r){
     lines.push(d.months+'か月で '+(d.kg>0?'+':(d.kg<0?'−':'±'))+Math.abs(d.kg).toFixed(1)+'kg'+
       (d.pct>0?'（−'+d.pct.toFixed(1)+'%）':'')+(d.high?'　⚠ 低栄養の目安を超える減り':''));
   });
-  if(!t.diffs.length) lines.push('比べる前の記録がありません');
+  if(!t.diffs.length) lines.push('比べる記録（1・3・6か月前の月）がありません');
   return glanceItem_('体重の変化', '<span class="gv'+(t.high?' warn':'')+'">'+esc(lines.join('\n'))+'</span>');
 }
 /* ── その方らしさの紙（A4縦1枚・2026-10-17 第3弾・管理者指示）──

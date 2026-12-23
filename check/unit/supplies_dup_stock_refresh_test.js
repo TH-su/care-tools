@@ -87,7 +87,7 @@ function makeCtx(opts){
     readPending: () => opts.pending || [],
     syncResidentNo: () => {}, askRepriceAfterIn: () => {},
     rejectText: () => '登録できませんでした',
-    moveFingerprint: () => 'fp', errText: () => 'x', errHint: () => '',
+    moveFingerprint: () => 'fp', moveOf_: () => 'of', errText: () => 'x', errHint: () => '',
     $: el, els,
     window: { SUErrors: { note: (kind, e, where) => notes.push({ kind, where }) } },
     Promise, Array, Object, JSON, String, Number
