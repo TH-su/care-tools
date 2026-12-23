@@ -922,6 +922,10 @@ const CENSUS = {
   "su-health-calc.js": [],   /* 判定の純関数・画面に入れない（2026-11-14） */
   "su-health.js": [],        /* 保存の失敗を数えて送るだけ・画面に入れない（2026-11-14） */
   "su-help-send.js": [],     /* 使い方で探した回数を送るだけ・画面に入れない（2026-12-06） */
+  "su-voice-calc.js": [],   /* 話して残すの純関数（2026-12-23） */
+  "su-voice.js": [],        /* 話して残すの下書きの帯と一覧（文字は textContent・value で入れる・2026-12-23） */
+  "voice-note.html": [],
+  "voice-note.js": [],      /* 話して残すの画面（文字は textContent で入れる・2026-12-23） */
   "su-sb-link.js": [],      /* 仕上げ番から届いた件数の帯（文字は textContent で入れる・2026-12-12） */
   "su-silent.js": [],        /* 空だった catch の回数を数えて送るだけ・画面に入れない（2026-12-05） */
   "su-health-badge.js": [],  /* 札の文は数と時間を textContent で入れる（2026-11-14） */
