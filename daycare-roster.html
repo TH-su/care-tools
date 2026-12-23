@@ -2,9 +2,9 @@
 <html lang="ja" data-su-theme="keep-font">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-kmTe8r7858mGaaWe+oz4CXeSdn+fgZ0gkE5W6m4XFnc=' 'sha256-FiTUszjm8AlOEMK+PHrz3r0C5jSITX7PlXsZtRB4mM8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-lb96ubM8K8BPz9wlb6UFHtNBUP27K13/4NT0r6MwfB0=' 'sha256-FiTUszjm8AlOEMK+PHrz3r0C5jSITX7PlXsZtRB4mM8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
-<link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
+<link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
 <link rel="preload" as="script" href="su-cfg-hint.js?v=2026-11-21.2">
@@ -17,7 +17,7 @@
 <link rel="preload" as="script" href="su-data-gas.js?v=2026-10-29">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="dcr-day-calc.js?v=2026-12-07">
-<link rel="preload" as="script" href="dcr-day.js?v=2026-12-07">
+<link rel="preload" as="script" href="dcr-day.js?v=2026-12-23.1">
 <link rel="preload" as="script" href="care-plan-calc.js?v=2026-12-05">
 <link rel="preload" as="script" href="dcr-tr-calc.js?v=2026-12-08">
 <link rel="preload" as="script" href="dcr-tr.js?v=2026-12-08">
@@ -789,7 +789,7 @@ table.wk tr.wk-total td.wk-sum { border-top: 2px solid var(--g9); padding-top: 7
        データ層の契約を変えた日にこの値を更新する。 -->
 <!-- 画面が黙って壊れないようにする共通モジュール。このツールのスクリプトより前に置く
      （起動時の例外も拾うため）。記録と通知だけを行い、既存の動作は変えない。 -->
-<script src="su-errors.js?v=2026-11-21"></script>
+<script src="su-errors.js?v=2026-12-23"></script>
 <script src="su-devcfg.js?v=2026-12-06.2"></script>
 <script src="su-gas-auth.js?v=2026-11-17"></script>
 <script src="su-cfg-hint.js?v=2026-11-21.2"></script>
@@ -3864,6 +3864,7 @@ function init() {
   /* 当日の変更のタブ（dcr-day.js）へ渡す入口（2026-12-07）。部品は週間計画の中身・ログイン・切り替えの状態をここから読むだけで、塊の保存には関わらない */
   window.DcrDayHost = {
     db: function () { return DB; },
+    dbView: function () { return DB ? dcrOverlayMaster(DB) : null; },   // 入居者マスタの入院の印を重ねた名簿（数えるだけ）
     refresh: function () { refresh(true); },
     /* 週間計画を取り直し、読めたら true（出来事の［確定］の直前・2026-12-23）。ほかの読み込みの途中なら終わるのを待つ */
     reload: function () {
@@ -3921,7 +3922,7 @@ init();
 </script>
 <!-- 当日の変更の申し出と承認（2026-12-07 本人指示・共通 DB 統合 0180）。純関数 → 画面の部品の順 -->
 <script src="dcr-day-calc.js?v=2026-12-07"></script>
-<script src="dcr-day.js?v=2026-12-07"></script>
+<script src="dcr-day.js?v=2026-12-23.1"></script>
 <!-- 送迎表（2026-12-08 本人指示・共通 DB 統合 0189）。週間計画の予定の版の部品 → 純関数 → 画面の部品の順。読み込んだら保存していたタブへ戻す -->
 <script src="care-plan-calc.js?v=2026-12-05"></script>
 <script src="dcr-tr-calc.js?v=2026-12-08"></script>

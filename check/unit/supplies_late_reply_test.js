@@ -38,7 +38,7 @@ function t(label, cond, detail) {
 const settle = () => new Promise((r) => setImmediate(r));
 function deferred() { let res, rej; const p = new Promise((a, b) => { res = a; rej = b; }); return { p, res, rej }; }
 
-const PARTS = ['txt', 'newMoveId', 'moveFingerprint', 'submitMove', 'sendMoves', 'readPending', 'writePending', 'addPending',
+const PARTS = ['txt', 'newMoveId', 'moveFingerprint', 'moveOf_', 'submitMove', 'sendMoves', 'readPending', 'writePending', 'addPending',
   'dropPending', 'loadDetailPrices', 'loadDetailMoves'].map(grabFn);
 const ITEMS = { it_a: { id: 'it_a', name: '見本品A' }, it_b: { id: 'it_b', name: '見本品B' } };
 
@@ -73,7 +73,7 @@ function makeSandbox() {
     willGoNegative: () => false, showMoveErr: noop,
     setState: (id, kind, title, body) => { const b = els[id]; if (!b) return; b.className = 'state' + (kind ? ' ' + kind : ''); b.kids = [title, body]; b.hidden = !kind && !title && !body; },
     mergeStock: noop, refreshStockAfterDup: () => Promise.resolve(false), reportMoveResults: noop, renderList: noop, renderStock: noop,
-    syncResidentNo: noop, renderPreview: noop, askRepriceAfterIn: noop,
+    syncResidentNo: noop, renderPreview: noop, askRepriceAfterIn: noop,  rollMoveDate_: noop, autoDay_: '2026-11-01',
     renderPriceHistory: (it) => drawn.push(['prices', it.id]), renderDetailMoves: (it, mv) => drawn.push(['moves', it.id, mv.length]),
     errText: () => '応答がないため中断しました', errHint: () => '',
     apiPost: (action, body) => { const d = deferred(); calls.push({ action, body: JSON.parse(JSON.stringify(body)), d }); return d.p; }

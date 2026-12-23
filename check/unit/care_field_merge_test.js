@@ -407,7 +407,8 @@ group('csAbsorbForeignWrite_（自分の保存で相手の書き込みを消さ�
   const SAVE = grabFn('saveDB');
   eq('saveDB が取り込みを通す', /csAbsorbForeignWrite_\(\)/.test(SAVE), true);
   eq('取り込みは localStorage へ書く前',
-     SAVE.indexOf('csAbsorbForeignWrite_') < SAVE.indexOf('localStorage.setItem'), true);
+     SAVE.indexOf('csAbsorbForeignWrite_') < SAVE.indexOf('csStoreBody_(json)') && SAVE.indexOf('csStoreBody_(json)') > 0 &&
+     /localStorage\.setItem/.test(grabFn('csStoreBody_')) && !/localStorage\.setItem/.test(SAVE), true);
 }
 
 /* ═══ 4-2. 取り込みは「予定だけ」（レビュー H-1/H-2/H-3/M-1/M-3）═══ */

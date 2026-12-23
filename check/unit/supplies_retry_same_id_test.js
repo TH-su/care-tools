@@ -59,12 +59,14 @@ function group(name){ process.stdout.write('\n■ ' + name + '\n'); }
 const PARTS = [grabFn('txt'), grabFn('newMoveId'), grabFn('submitMove'), grabFn('sendMoves'),
   grabFn('readPending'), grabFn('writePending'), grabFn('addPending'), grabFn('dropPending'),
   grabFn('flushPending'), grabFn('loadList'), grabFn('loadDetailMoves'),
-  ...(src.indexOf('\nfunction moveFingerprint(') >= 0 ? [grabFn('moveFingerprint')] : [])];
+  ...['moveFingerprint', 'moveOf_'].filter((n) => src.indexOf('\nfunction ' + n + '(') >= 0).map(grabFn)];
 
 /* 架空の入力欄（値と disabled・focus だけ持つ） */
 function makeEl(v){ return { value: v, disabled: false, hidden: false, textContent: '', focus(){} }; }
 const ITEM = { id: 'it_mihon_a', name: '見本品A' };
 
+/* 本物の日付送り（rollMoveDate_）を使う時だけ day を渡す */
+const ROLL = src.slice(src.indexOf("var autoDay_ = '';"), src.indexOf('function submitMove() {'));
 function makeSandbox(){
   const els = {
     mvItem: makeEl(ITEM.id), mvDate: makeEl('2026-10-01'), mvNote: makeEl(''),
@@ -104,7 +106,7 @@ function makeSandbox(){
     willGoNegative: () => false, showMoveErr(){}, setState(){},
     mergeStock(){}, refreshStockAfterDup(){ return Promise.resolve(false); },   /* 登録済みの時の在庫の取り直しは supplies_dup_stock_refresh_test.js で確かめる */
     reportMoveResults(){}, renderList(){}, renderStock(){}, syncResidentNo(){},
-    renderPreview(){}, askRepriceAfterIn(){},
+    renderPreview(){}, askRepriceAfterIn(){}, rollMoveDate_(){},
     errText: () => '応答がないため中断しました', errHint: () => '',
     apiPost: (action, body) => {
       if(action === 'list') return Promise.resolve({ ok: true, items: [ITEM], stock: {} });
@@ -117,6 +119,7 @@ function makeSandbox(){
   sb.__type = 'in';
   vm.createContext(sb);
   vm.runInContext(PARTS.join('\n'), sb);
+  sb.useRealRoll = () => { const d = { v: '2026-11-01' }, spl = sb.SPL; els.mvDate.setAttribute = noop; els.recentTo = { value: '' }; sb.SPL = () => Object.assign(spl(), { today: () => d.v }); vm.runInContext(ROLL, sb); sb.rollMoveDate_(); return (x) => { d.v = x; }; };
   const settle = () => new Promise((r) => setImmediate(r));
   return {
     sb, els, sent,
@@ -157,6 +160,18 @@ const noId = (s) => Object.assign({}, s.body.moves[0], { id: '' });
     await h.press();
     t('2回続けて失敗しても、3回目まで同じ番号', h.sent.length === 3 && idOf(h.sent[0]) === idOf(h.sent[1]) && idOf(h.sent[1]) === idOf(h.sent[2]),
       h.sent.map(idOf));
+  }
+
+  {
+    const h = makeSandbox(); const setDay = h.sb.useRealRoll();
+    h.els.mvDate.value = '2026-11-01'; h.failNext(); await h.press();
+    setDay('2026-11-02'); await h.press();
+    t('★失敗の後に日付が変わってから押し直しても、同じ番号・同じ日付で送る', h.sent.length === 2 && idOf(h.sent[0]) === idOf(h.sent[1]) && h.sent[1].body.moves[0].date === '2026-11-01', h.sent.map((s) => s.body.moves[0]));
+    h.els.mvQty.value = '40'; await h.press();
+    { const h2 = makeSandbox(); const set2 = h2.sb.useRealRoll();
+      h2.els.mvDate.value = '2026-11-01'; h2.failNext(); await h2.press(); set2('2026-11-02'); h2.sb.__type = 'out'; h2.els.mvResident.value = '__none__'; await h2.press();
+      t('★控えが残っていても、別の記録は今日の日付で送る', h2.sent.length === 2 && h2.sent[1].body.moves[0].date === '2026-11-02' && h2.sent[1].body.moves[0].type === 'out', h2.sent.map((s) => s.body.moves[0])); }
+    t('通った後は今日の日付で新しい番号', h.sent.length === 3 && h.sent[2].body.moves[0].date === '2026-11-02' && idOf(h.sent[2]) !== idOf(h.sent[1]), h.sent.map((s) => s.body.moves[0]));
   }
 
   /* ═══ 2. 中身が違えば新しい番号 ═══ */

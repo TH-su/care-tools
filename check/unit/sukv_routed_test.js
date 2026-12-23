@@ -721,7 +721,7 @@ function makeKv(o) {
         SIM_ON: !!o.sim, CS_LIVE_ROLES: ['field'], CS_NO_TARGET_MSG: '同期先が入っていません。',
         localStorage: { getItem: x => (ls.has(x) ? ls.get(x) : null), setItem: (x, v) => ls.set(x, String(v)), removeItem: x => ls.delete(x) },
         suGetDeviceRole: () => o.device || 'office',
-        csNote_() {}, csRenderNoConnHint_: () => calls.push('hint'),
+        csNote_() {}, csFirstPullDone_() {}, csRenderNoConnHint_: () => calls.push('hint'),
         csApplyMasterIdParam: (r) => calls.push('master:' + r), csFinishMasterIdPending_: (p) => calls.push('pending:' + p),
         fetch: (...a) => { fetches.push(a); return Promise.reject(new Error('no')); },
         csFetchTimeout_: (...a) => { fetches.push(a); return Promise.reject(new Error('no')); },

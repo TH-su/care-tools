@@ -192,7 +192,7 @@ function makeBox(opts) {
     grabDecl('DATA'), grabDecl('SHOW_AI_SUMMARY'), grabDecl('VM'),
     'var VM_LOADING = false, VM_ERR = "";',
     grabFn('lsGet'), grabFn('lsSet'), grabFn('ymd'), grabFn('addDays'), grabFn('fmtDate'),
-    grabFn('okYmd'), grabFn('normName'), grabFn('hhmm'), grabFn('loadCfg'),
+    grabFn('okYmd'), grabFn('normName'), grabFn('hhmm'), grabFn('hhmmOn'), grabFn('loadCfg'),
     /* 期間まわり（本体） */
     grabDecl('VM_MAX_DAYS'), grabDecl('RG_DAYS_OPTS'), grabDecl('RG_DEF_DAYS'),
     grabDecl('RG_TABS'), grabDecl('RG_BASE_SCREENS'), grabDecl('RANGE'), grabDecl('RG_STALE_MSG'),

@@ -111,7 +111,7 @@ function wrWorld(store, recovered) {
     LS_KEY: 'wtmgr_v1', LS_BAK: 'wtmgr_v1_bak', LS_BAK2: 'wtmgr_v1_bak2', LS_LAST_SAVE: 'wtmgr_last_save_at',
     wrNote_: () => {}, toast: () => {}, DB: { residents: [{ id: 1, name: '架空 一郎' }], records: [{ v: 'n' }] }, _wrBootRecovered: !!recovered };
   vm.createContext(ctx);
-  vm.runInContext('let _lastSaveOk=true, _lastSaveAt=null;\n' + cut(WR, 'function _readDbFromKey(') + '\n' + cut(WR, 'function save(') + '\nthis.save=save;', ctx);
+  vm.runInContext('let _lastSaveOk=true, _lastSaveAt=null, _pqReady=false;\n' + cut(WR, 'function wrIsQuota_(') + '\n' + cut(WR, 'function wrSetMakingRoom_(') + '\n' + cut(WR, 'function _readDbFromKey(') + '\n' + cut(WR, 'function save(') + '\nthis.save=save;', ctx);
   return ctx;
 }
 const w1 = JSON.stringify({ residents: [{ id: 1, name: '架空 一郎' }], records: [{ v: 'a'.repeat(60) }] });

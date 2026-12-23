@@ -2,9 +2,9 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-uuCvAcoa5McO2uFlD3FL2KBEIa04XiStgg5wgTge0MY=' 'sha256-vCyfIWHufVsqdLmZHbab1RPzRMyKuPc+Gl1h/q6jATM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-7e+FtzHKipIHDH5MMeJflbdnpqNvE+G7C3iN6+IqstM=' 'sha256-vCyfIWHufVsqdLmZHbab1RPzRMyKuPc+Gl1h/q6jATM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
-<link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
+<link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
 <link rel="preload" as="script" href="su-res-read.js?v=2026-12-17">
@@ -13,7 +13,7 @@
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-cfg-hint.js?v=2026-11-21.2">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
-<link rel="preload" as="script" href="su-resident-hop.js?v=2026-12-13">
+<link rel="preload" as="script" href="su-resident-hop.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-kv-shadow.js?v=2026-11-16">
 <link rel="preload" as="script" href="su-kv.js?v=2026-12-17">
 <link rel="preload" as="script" href="su-roster.js?v=2026-11-17">
@@ -361,6 +361,7 @@ body.board-locked .resize-handle { display: none; }
   gap: 16px; color: var(--g6);
 }
 .no-resident p { font-size: 0.9375rem; }
+.no-resident [hidden] { display: none; }
 .no-resident .add-first-btn {
   background: var(--pri2); color: #fff; border: none; border-radius: 8px;
   padding: 11px 24px; font-size: 0.875rem; font-weight: 600; cursor: pointer;
@@ -947,6 +948,18 @@ select.inp { cursor: pointer; }
   .col-header, .grid-body { min-width: 420px; }
   .event-block { font-size: 0.625rem; }
 }
+/* iPhone・iPad 縦（2026-12-23・仮置き）: 見出しのボタンの列が 14px まで縮み、「💾 保存」「印刷」などが1つも見えなかった。
+   iPhone はボタンの列を2段目に下ろし、iPad 縦は列を送っても「💾 保存」だけは右端に残す。
+   集計の段のボタンは全部が右端に貼り付いて重なっていたので、並べて横に送れる形に戻す（「この方の画面」だけ右端のまま）。画面だけ・PC と紙は変えない */
+@media screen and (max-width: 899px) {
+  .hdr-btns .savebtn:not([disabled]) { position: sticky; right: 0; z-index: 1; }
+  .sum-edit-btn:not(#cs-hop-btn) { position: static; margin-left: 0; box-shadow: none; }
+}
+@media screen and (max-width: 700px) {
+  :root { --hdr-h: var(--hdr-m, 104px); }   /* --hdr-m＝画面が測った見出しの高さ（幅320・文字を大きくした時に3段になり、上が切れていた） */
+  .hdr { height: auto; min-height: 104px; padding-top: 4px; padding-bottom: 4px; flex-wrap: wrap; align-content: center; gap: 4px 10px; }
+  .hdr-btns { flex: 0 0 100%; }
+}
 
 
 /* ══ A3週間予定表（ご家族・関係者へ渡す様式の再現・2026-09-01 本人指示）══════════════
@@ -1198,8 +1211,9 @@ select.inp { cursor: pointer; }
 </div>
 
 <div class="no-resident" id="no-resident" style="display:none">
-  <p>利用者が登録されていません</p>
-  <button class="add-first-btn" data-on-click="openResidentModal">利用者を追加する</button>
+  <p id="no-resident-msg">利用者が登録されていません</p>
+  <button class="add-first-btn" id="no-resident-add" data-on-click="openResidentModal">利用者を追加する</button>
+  <button class="add-first-btn" id="no-resident-retry" data-on-click="csRetryPull_" hidden>もう一度読み込む</button>
 </div>
 
 <div class="cal-wrap" id="cal-wrap">
@@ -1880,7 +1894,7 @@ select.inp { cursor: pointer; }
 <div class="toast" id="toast"></div>
 
 <!-- 共通のエラー捕捉（2026-09-24 から週間計画も使う）。本体の <script> より前に置く＝起動時の例外も拾う -->
-<script src="su-errors.js?v=2026-11-21"></script>
+<script src="su-errors.js?v=2026-12-23"></script>
 <script src="su-devcfg.js?v=2026-12-06.2"></script>
 <script src="su-gas-auth.js?v=2026-11-17"></script>
 <script src="su-res-read.js?v=2026-12-17"></script>
@@ -1903,7 +1917,7 @@ if(!window.SUDialog) window.SUDialog = {
 <script src="su-print.js?v=2026-11-13"></script>   <!-- A3 週間予定表の見出しの施設名と、印刷の前に施設情報を待つ門だけに使う（2026-11-13） -->
 <script src="su-cfg-hint.js?v=2026-11-21.2"></script>
 <script src="su-perf.js?v=2026-12-06.2"></script>
-<script src="su-resident-hop.js?v=2026-12-13"></script>
+<script src="su-resident-hop.js?v=2026-12-23"></script>
 <!-- 同期データの写し（統合 0005・写しの期間）。supabase-js と su-auth.js は写す時にだけ読み込む -->
 <script src="su-kv-shadow.js?v=2026-11-16"></script>
 <!-- 同期データの保存先の切り替え（統合 0005）。スイッチは su-backend.json -->
@@ -4403,7 +4417,11 @@ function csRestoreResidentsIfLost() {
   if (SIM_ON) return false;   /* 試算中は端末バックアップからの復元をしない（試算盤面が突然戻る） */
   try {
     if (!csLooksLikeSampleOnly(DB.residents)) return false;   // 正データがあるなら何もしない
-    const bk = JSON.parse(localStorage.getItem(CS_RESIDENT_BACKUP_KEY) || 'null');
+    let bk = JSON.parse(localStorage.getItem(CS_RESIDENT_BACKUP_KEY) || 'null');
+    if (!bk) {   /* 満杯で1世代の控えを空けた端末は、最新の世代（同じ中身）から戻す（2026-12-23） */
+      const g_ = csReadGens_(), last_ = g_[g_.length - 1];
+      if (last_ && last_.json) bk = { residents: JSON.parse(last_.json) };
+    }
     if (bk && !csLooksLikeSampleOnly(bk.residents) && csRealResidentCount(bk.residents) > 0) {
       const before_ = DB.residents;
       DB.residents = bk.residents;
@@ -4577,6 +4595,36 @@ function loadDB() {
 function migrateClearNotes_() {
   return false;
 }
+/* 端末が満杯で本体を書けない時は、この画面の控えを空けて書き直す（2026-12-23）。
+   以前は控え（世代の控え 最大約2.4MB と、その最新と同じ中身の1世代の控え）が場所を取ったまま、本体の保存だけが断られ、
+   入れた予定が端末にも保存先にも残らなかった。空ける順は
+     ①1世代の控え（最新の世代と同じ中身・世代の控えがある時だけ） → ②世代の控えを今の剪定と同じ順で1つずつ（最新の1件は捨てない）
+   それでも書けなければ、控えを元へ戻してから例外を出す（呼ぶ側が今までどおり断りを出す） */
+function csIsQuota_(e) { return !!e && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22 || e.code === 1014); }
+function csStoreBody_(json) {
+  let err;
+  try { localStorage.setItem(LS_KEY, json); return; }
+  catch (e) { if (!csIsQuota_(e)) throw e; err = e; }
+  const one = localStorage.getItem(CS_RESIDENT_BACKUP_KEY), all = localStorage.getItem(CS_GENS_KEY);
+  let gens = csReadGens_();
+  if (one !== null && gens.length) {
+    localStorage.removeItem(CS_RESIDENT_BACKUP_KEY);
+    try { localStorage.setItem(LS_KEY, json); return; } catch (e) { if (!csIsQuota_(e)) err = e; }
+  }
+  while (gens.length > 1) {
+    let v = csGenVictimIndex_(gens, true, CS_GENS_DAYS);
+    if (v < 0) v = csGenVictimIndex_(gens, false, CS_GENS_DAYS);
+    if (v < 0) v = csGenVictimIndex_(gens, false, 1);
+    if (v < 0) v = 0;
+    gens = gens.slice(0, v).concat(gens.slice(v + 1));
+    try { localStorage.setItem(CS_GENS_KEY, JSON.stringify(gens)); localStorage.setItem(LS_KEY, json); return; } catch (e) { err = e; }
+  }
+  try {
+    if (all !== null) localStorage.setItem(CS_GENS_KEY, all);
+    if (one !== null) localStorage.setItem(CS_RESIDENT_BACKUP_KEY, one);
+  } catch (e) { csNote_('控えを元へ戻す', e); }
+  throw err;
+}
 function saveDB() {
   /* 試算中は本物のキーへ一切書かない。呼び出し元は「保存できた」前提で描画を続けるので true を返し、
      代わりに試算専用キーへ退避する（再読み込みで試算の続きから戻れるようにするため）。 */
@@ -4592,7 +4640,7 @@ function saveDB() {
     if (DB && typeof DB === 'object' && Object.prototype.hasOwnProperty.call(DB, 'csAppVer')) delete DB.csAppVer;   /* 端末の控えに版の印を書かない（反証 F1） */
     const json = JSON.stringify(DB);
     try { csStampWriter_(); } catch(e){ csNote_('書き手の印', e); }   // 書く直前に版を名乗る（相手の誤警告を防ぐ・失敗しても保存は止めない）
-    localStorage.setItem(LS_KEY, json);
+    csStoreBody_(json);
     // 書込検証：実際に保存されたか確認（クォータ超過などを即検知）
     const verify = localStorage.getItem(LS_KEY);
     /* ★自分が書いた内容の指紋を残す。これが無いと「他タブに書き換えられた」を判定できない。 */
@@ -5177,6 +5225,7 @@ const SYNC = {
       /* 応答の間に画面の中の窓が出ていたら、答えの後の処理を先に済ませてから取り込む（ブラウザの窓の時と同じ順番・2026-11-12・仮置き） */
       if (typeof SUDialog !== 'undefined' && SUDialog.busy()) await SUDialog.idle();
       if (!j.ok) throw new Error(this.friendlyErr(j.error));
+      this._pulledOnce = true;
       if (!j.data) { this.log('ℹ️ クラウドにデータがありません'); this.updateStatusUI('同期'); this._busy = false; return true; }
       this.adopt(j.data, j.rev);
       this.log(`✅ 取得完了（${DB.residents.length}名）`);
@@ -5185,6 +5234,8 @@ const SYNC = {
       return true;
     } catch(e) {
       this.log('❌ 取得失敗: ' + this.friendlyErr(e && e.message));
+      this._pullFailed = true;
+      if (!DB.residents.length) csEmptyNote_();   // 空の画面だけ「まだ読めていない」に替える（見出しの赤は今までどおりすぐには出さない）
       /* 1回の失敗では赤表示にしない（一過性の404/停止はクラスタ状に来る）。
          失敗2回以上＋直近成功から30秒超で初めて「エラー」へ倒す＝ NetPolicy と同じヒステリシス。
          ただし接続先の無効が確認pingで裏取りできた時は一時不良ではない＝ヒステリシスを通さず即「エラー」
@@ -5909,7 +5960,7 @@ function saveLocalOnly() {
     if (DB && typeof DB === 'object' && Object.prototype.hasOwnProperty.call(DB, 'csAppVer')) delete DB.csAppVer;   /* 端末の控えに版の印を書かない（反証 F1） */
     const json = JSON.stringify(DB);
     try { csStampWriter_(); } catch(e){ csNote_('書き手の印', e); }   /* saveDB と同じ＝どちらの経路で書いても版を名乗る */
-    localStorage.setItem(LS_KEY, json);
+    csStoreBody_(json);
     csRememberLocalFp_(json);   /* saveDB と同じ＝どちらの経路で書いても指紋がずれない */
     try { csEditBaseline_(); } catch(e){ csNote_('直した人の基準', e); }   /* 取得・取り込みは人の編集ではない＝印を付けず基準だけ */
   } catch(e){ csNote_('本体の保存', e); }
@@ -6769,7 +6820,7 @@ function csApplyMasterIdParam(isRetry) {
   populateResidentSelect();
   if (isRetry) csRenderOrDefer_();   // 取り込みの後は、裏のタブなら見えた時に描く
   else renderAll();
-  showToast('入居者マスタから「' + (hit.name || '') + '」を開きました');
+  showToast('「' + (hit.name || '') + '」を開きました');
 }
 /* 起動の取得が終わった後に1回だけ呼ぶ。取得で名簿を読めた（pulled===true）のに居ない時だけ「登録されていません」。
    読めなかった時は名簿が古い・空のままなので、居ないとは言わずに開けなかったことだけを知らせる。 */
@@ -7193,11 +7244,37 @@ document.addEventListener('click', e => {
   if (p && !p.hidden && !p.contains(e.target) && !(b && b.contains(e.target))) csCloseHop();
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') csCloseHop(); });
+/* 控えの無い端末で読み込みに失敗した時に「利用者が登録されていません［利用者を追加する］」と出て、
+   データが無いと思って足してしまうおそれがあった（2026-12-23・文は仮置き）。1度も読めていない間は、読めていないことを出す */
+var csFirstPull_ = '';   /* 起動の取得: '' まだ・'done' 終わった（成功でも失敗でも） */
+function csPullPending_() {
+  return csFirstPull_ !== 'done' && !SIM_ON && suGetDeviceRole() !== 'field' && SYNC.hasTarget();
+}
+function csFirstPullDone_() { csFirstPull_ = 'done'; if (!DB.residents.length) csEmptyNote_(); }
+function csEmptyNote_() {
+  const msg = $('#no-resident-msg'), add = $('#no-resident-add'), retry = $('#no-resident-retry');
+  if (!msg || !add || !retry) return;
+  const st = SYNC._pulledOnce ? 'none' : SYNC._pullFailed ? 'fail' : csPullPending_() ? 'wait' : 'none';
+  msg.textContent = st === 'fail'
+    ? '利用者の一覧をまだ読み込めていません。通信を確かめて、もう一度読み込んでください。'
+    : st === 'wait' ? '利用者の一覧を読み込んでいます…' : '利用者が登録されていません';
+  add.hidden = st !== 'none';
+  retry.hidden = st !== 'fail';
+}
+async function csRetryPull_() {
+  const b = $('#no-resident-retry');
+  if (!b || b.disabled) return;
+  b.disabled = true; b.textContent = '読み込んでいます…';
+  try { await SYNC.pull(); } catch (e) { csNote_('読み直し', e); }
+  b.disabled = false; b.textContent = 'もう一度読み込む';
+  renderAll();
+}
 function renderAll() {
   csHopSync();
   const res = currentResident();
   const noRes = $('#no-resident'), calWrap = $('#cal-wrap'), fab = $('#fab');
   if (!DB.residents.length) {
+    csEmptyNote_();
     noRes.style.display = 'flex'; calWrap.style.display = 'none'; fab.style.display = 'none'; return;
   }
   noRes.style.display = 'none'; calWrap.style.display = 'flex';
@@ -11883,6 +11960,13 @@ renderAll();
 try { csApplyMasterIdParam(); } catch (e) {}
 try { csMeetInit_(); } catch (e) { csNote_('担当者会議の候補の受け取り', e); }   /* URL の印は上で消えているが、読んだ値は起動の時に控えてある（2026-12-08） */
 initScrollSync();
+/* 狭い画面の見出しは、入っている物と文字の大きさで段の数が変わる。測った高さを --hdr-m に入れ、盤面をその下から始める（700px 以下の画面だけが使う・2026-12-23） */
+try {
+  const hd = document.querySelector('.hdr');
+  if (hd && typeof ResizeObserver === 'function') new ResizeObserver(() => {
+    const h = Math.round(hd.getBoundingClientRect().height); if (h > 0) document.documentElement.style.setProperty('--hdr-m', h + 'px');
+  }).observe(hd);
+} catch (e) { csNote_('見出しの高さ', e); }
 try { if (window.SUPerf) SUPerf.ready(); } catch (e) {}
 requestAnimationFrame(() => {
   const gs = $('#grid-scroll');
@@ -11908,7 +11992,7 @@ if (SYNC.hasTarget() && suGetDeviceRole() !== 'field') {
       try { SYNC.startPolling(); } catch (e3) {}
       try { csPlanSwitchTick_(); } catch (e6) { csNote_('計画の切替', e6); }   /* 切替日を過ぎた予約（2026-11-27） */
     };
-    SYNC.startupPull().then(afterPull, afterPull);   // 成否に関わらず採用後にクリア（未送信編集があれば無条件採用しない＝BE-01根治）
+    SYNC.startupPull().then(afterPull, afterPull).then(csFirstPullDone_, csFirstPullDone_);   // 成否に関わらず採用後にクリア（未送信編集があれば無条件採用しない＝BE-01根治）
   }, 0);   /* 起動の処理（下の見張りの登録まで）を終えたすぐ後に取りに行く。決まった時間は待たない
              （2026-11-01: 300ms 待っていた分だけ、新しい端末で名簿が出るのが遅れていた。取得の通信そのものは起動の処理と重ならない） */
 } else {
@@ -11938,7 +12022,7 @@ function csProbeLive_() {
         try { SYNC.startPolling(); } catch (e3) {}
         try { csPlanSwitchTick_(); } catch (e6) { csNote_('計画の切替', e6); }   /* 切替日を過ぎた予約（2026-11-27） */
       };
-      SYNC.startupPull().then(afterPull, afterPull);
+      SYNC.startupPull().then(afterPull, afterPull).then(csFirstPullDone_, csFirstPullDone_);
       return true;
     }, function () { return false; });
   } catch (e) { return Promise.resolve(false); }
@@ -12290,6 +12374,7 @@ const CS_ACTIONS = {
   'openResidentListModal': (a) => openResidentListModal(...a),
   'csToggleHop': (a) => csToggleHop(...a),
   'openResidentModal': (a) => openResidentModal(...a),
+  'csRetryPull_': (a) => csRetryPull_(...a),
   'openRestoreModal': (a) => openRestoreModal(...a),
   'openSyncModal': (a) => openSyncModal(...a),
   'persistSyncInputs': (a) => persistSyncInputs(...a),
