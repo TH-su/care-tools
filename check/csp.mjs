@@ -25,7 +25,7 @@ export const PAGES = [
   'admission-flow.html', 'ats.html', 'care-meeting.html', 'care-schedule.html', 'connection-settings.html', 'daycare-roster.html', 'equip-log.html', 'hospital-visit.html', 'accident-report.html', 'facesheet.html',
   'genogram.html', 'index.html', 'kintai-clock.html', 'kintai.html', 'moushiokuri-viewer.html', 'overview-compare.html', 'patch-calendar.html', 'payroll.html',
   'resident-master.html', 'staff-master.html', 'supplies.html', 'support-overview.html', 'training-plan.html',
-  'visit-overview.html', 'weight-record.html',
+  'visit-overview.html', 'voice-note.html', 'weight-record.html',
 ];
 export const DEPLOY_BUILT = ['work-schedule.html', 'shift-app.html', 'shift-analyzer.html'];
 
@@ -54,6 +54,9 @@ export function inlineScripts(html) {
 export function hashOf(body) { return "'sha256-" + crypto.createHash('sha256').update(body, 'utf8').digest('base64') + "'"; }
 /* 画面が自分で作った blob の URL（メモリの PDF など）を枠に出す画面だけ、frame-src に blob: を足す（2026-10-29・採用管理の書類を左に出す）。
    印は <meta name="su-csp-frame" content="blob">。印の無い画面の CSP は変わらない */
+/* 共通 DB から受け取った録音（メモリの中の blob）を画面で聞く画面だけ、media-src を足す（2026-12-23・話して残す・申送ビューア）。
+   印は <meta name="su-csp-media" content="blob">。印の無い画面の CSP は変わらない */
+export const MEDIA_BLOB_RE = /<meta name="su-csp-media" content="blob">/;
 export const FRAME_BLOB_RE = /<meta name="su-csp-frame" content="blob">/;
 /* この Mac の中の道具（127.0.0.1 だけで受け、当社の画面からの依頼だけを通す）へつなぐ画面だけ、connect-src にその住所を足す。
    印は <meta name="su-csp-connect" content="<値>">。値と住所の組はこの表1つに持つ（試験 csp_test もこの表から期待を作る）。
@@ -85,6 +88,7 @@ export function policy(html) {
     "font-src 'self' data:",
     "connect-src 'self' https://script.google.com https://script.googleusercontent.com " + SUPABASE + ' ' + SUPABASE.replace('https://', 'wss://') + (local ? ' ' + local : ''),
     "frame-src 'self'" + (frameBlob ? ' blob:' : ''),
+    ...(MEDIA_BLOB_RE.test(html) ? ["media-src 'self' blob:"] : []),
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",

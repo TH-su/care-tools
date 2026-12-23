@@ -263,6 +263,14 @@ export function checkFacilityProfile(text, sampleText) {
     if (!ww) ng('weightWatch', '確かめる決まり（体重の見張りの目安の読み方）を読めませんでした。道具の不具合なので管理者に知らせてください');
     else ww.forEach((k) => ng(k === 'weightWatch' ? 'weightWatch' : 'weightWatch.' + k, k === 'weightWatch' ? '塊（{ }）ではありません' : '使えない値か、知らない項目です（減りは 0 より大きく 50 まで・BMI は 10〜30・mealDays は 7〜60 の整数・outcome は 0.5〜5。崩れた欄は既定の目安になります）'));
   }
+  /* 「話して残す」の録音と下書きの保管の日数（2026-12-23 本人指示）。決まり（su-voice-calc.js の checkSection）をそのまま使い、崩れた欄は止める
+     （画面は崩れた欄だけ既定の日数に戻すため・値は出さない） */
+  if ('voiceNote' in p) {
+    let vn = null;
+    try { vn = p.voiceNote === null ? ['voiceNote'] : createRequire(import.meta.url)(path.join(ROOT, 'su-voice-calc.js')).checkSection(p.voiceNote); } catch (e) { vn = null; }
+    if (!vn) ng('voiceNote', '確かめる決まり（話して残すの保管の日数の読み方）を読めませんでした。道具の不具合なので管理者に知らせてください');
+    else vn.forEach((k) => ng(k === 'voiceNote' ? 'voiceNote' : 'voiceNote.' + k, k === 'voiceNote' ? '塊（{ }）ではありません' : '使えない値か、知らない項目です（audioDays は 0〜30・draftDays は 1〜60 の整数。崩れた欄は既定の日数になります）'));
+  }
   if ('visitingClinics' in p) {
     if (!Array.isArray(p.visitingClinics)) ng('visitingClinics', '一覧（[ ]）ではありません');
     else p.visitingClinics.forEach((c, i) => { if (!isObj(c) || !filled(c.name)) ng(`visitingClinics[${i}].name`, '文字が入っていません'); });
