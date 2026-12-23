@@ -19,7 +19,7 @@
   'use strict';
   var isNode = typeof require !== 'undefined' && typeof window === 'undefined';
   var Rates = isNode ? require('./payroll-rates.js') : root.PayrollRates;
-  var CALC_VER = 'payroll-calc-10';   /* 2026-12-21: 入社・退職の月（hourly8）の固定残業代に含む時間の日割りを、平日の数でなく出勤した日数（有休の日を含む）で数えるようにした（代表者の決定）。 2026-12-21: 給与の設定に「入社・退職の月の数え方」（prorate_mode: 'hourly8'＝(月給＋毎月の定額の手当)÷月平均所定労働時間を切り上げた時給×働いた時間・残業も同じ時給・固定残業代の含む時間は日割り・入職日と退職日は職員マスタを先に・代表者の決定 2026-12-21「入職月の時給」）と「期間の途中の改定」（mid_change・改定日で期間を分けて数える）を足した（どちらも既定は切＝今までと同じ額）。 2026-12-17: freee の月の集計を取り込んだ月分の「出勤日数×単価」（通勤手当など）の日数から、freee の労働日数に入っている有休の日を除くようにした。 2026-12-09: 勤怠の手当の反証レビューの直し（手当の設定を保存しないで締めた月分・手当の無い控え・同じ名前の手当の知らせ）。 2026-12-08: 勤怠の手当（定義の code が kt_ で始まる回数の手当）を勤怠の締めの控えの額で払うようにした。 2026-12-05: 控除の定義の印「賃金から外す」（wage_out）を足した（選択制の掛金を支給のマイナスにする）。 2026-11-28: 回数・日数・時間の手当の月の上限（cap・統合 0146）を足した。 2026-11-23: 電算機特例に令和9年分の式を足した。 2026-11-21: 時給・日給の有休、日給の法定休日の差、乙欄、通勤手当の非課税限度を直した（確定した明細の指紋で前の版と区別する） */
+  var CALC_VER = 'payroll-calc-11';   /* 2026-12-22: 勤怠の手当にオンコール手当（kt_oncall・回数×単価・freee から取り込んだ月分でも払う）を足した（本人指示）。 2026-12-21: 入社・退職の月（hourly8）の固定残業代に含む時間の日割りを、平日の数でなく出勤した日数（有休の日を含む）で数えるようにした（代表者の決定）。 2026-12-21: 給与の設定に「入社・退職の月の数え方」（prorate_mode: 'hourly8'＝(月給＋毎月の定額の手当)÷月平均所定労働時間を切り上げた時給×働いた時間・残業も同じ時給・固定残業代の含む時間は日割り・入職日と退職日は職員マスタを先に・代表者の決定 2026-12-21「入職月の時給」）と「期間の途中の改定」（mid_change・改定日で期間を分けて数える）を足した（どちらも既定は切＝今までと同じ額）。 2026-12-17: freee の月の集計を取り込んだ月分の「出勤日数×単価」（通勤手当など）の日数から、freee の労働日数に入っている有休の日を除くようにした。 2026-12-09: 勤怠の手当の反証レビューの直し（手当の設定を保存しないで締めた月分・手当の無い控え・同じ名前の手当の知らせ）。 2026-12-08: 勤怠の手当（定義の code が kt_ で始まる回数の手当）を勤怠の締めの控えの額で払うようにした。 2026-12-05: 控除の定義の印「賃金から外す」（wage_out）を足した（選択制の掛金を支給のマイナスにする）。 2026-11-28: 回数・日数・時間の手当の月の上限（cap・統合 0146）を足した。 2026-11-23: 電算機特例に令和9年分の式を足した。 2026-11-21: 時給・日給の有休、日給の法定休日の差、乙欄、通勤手当の非課税限度を直した（確定した明細の指紋で前の版と区別する） */
 
   var DEFAULTS = {
     si_month: 'next', tax_method: 'table', prefecture: '43', emp_ins_kind: 'general',
@@ -140,8 +140,8 @@
     };
   }
 
-  /* 勤怠の手当の定義（code が 'kt_' ＋勤怠の手当の code・数え方が回数）なら勤怠の手当の code を返す（2026-12-08・kintai-allow.js の ITEMS と同じ7つ） */
-  var KT_CODES = ['night', 'hayaoso', 'commute', 'newyear', 'sunday', 'sunday_h', 'dist'];
+  /* 勤怠の手当の定義（code が 'kt_' ＋勤怠の手当の code・数え方が回数）なら勤怠の手当の code を返す（2026-12-08・kintai-allow.js の ITEMS と同じ8つ） */
+  var KT_CODES = ['night', 'hayaoso', 'commute', 'newyear', 'sunday', 'sunday_h', 'dist', 'oncall'];
   /* 勤怠の手当を締めの控えに固める画面の配信の時刻（これより前に締めた月分に手当が無いのは正しい・2026-12-09） */
   var ALLOW_SINCE = Date.parse('2026-12-09T00:00:00+09:00');
   function ktCodeOf(def) {
@@ -517,14 +517,20 @@
         if (isFinite(lkt) && lkt < ALLOW_SINCE) warn('allow_missing_old', 'この機能より前に締めた月分です。勤怠の手当は払っていません');
         else warn('allow_missing', '勤怠の手当が締めの控えにありません（手当を数えない画面で締めた月分です）。勤怠で締め直すと数えます。勤怠の手当は払っていません');
       }
-      else if (AL.imported) warn('allow_imported', 'freee から月の集計を取り込んだ月分のため、勤怠の手当は数えていません');
+      else if (AL.imported) warn('allow_imported', AL.items && AL.items.oncall ? 'freee から月の集計を取り込んだ月分のため、勤怠の手当はオンコール手当だけを数えています' : 'freee から月の集計を取り込んだ月分のため、勤怠の手当は数えていません');
     }
+    if ((!sg || sg.first) && int(input.oncallNoAtt) > 0) warn('oncall_noatt', '「勤怠を使わない」人のため、勤怠で入れたオンコール手当（' + int(input.oncallNoAtt) + '円）は払っていません。払う時は「その月だけの調整」に入れてください');
+    /* 勤怠でオンコールの回数を入れたのに、給与に払うための定義が無い・隠してある（黙って払わないのを防ぐ・画面で止める・文は仮置き 2026-12-22） */
+    if (AL && att && att.locked !== false && AL.items && AL.items.oncall && int(AL.items.oncall.amt) > 0 && !ktDefs.some(function (d) { return ktCodeOf(d) === 'oncall'; }))
+      warn('oncall_def_missing', 'オンコール手当（' + int(AL.items.oncall.amt) + '円）を払うための手当の定義がありません。設定の「手当・控除の定義」で「オンコール手当の定義を作る」を管理者が押してください（隠してある時は「隠す」を外します）');
+    if (AL && att && att.locked !== false && int(AL.oncall) > 0 && !(AL.items && AL.items.oncall))
+      warn('oncall_unpaid', '勤怠にオンコールの回数（' + int(AL.oncall) + '回）がありますが、手当の対象外の人か、オンコール手当を使わない設定のため払っていません。払う時は勤怠管理の設定を直して締め直してください');
     order.forEach(function (def) {
       if (def.sec && def.sec !== 'pay') return;
       var ktc = ktCodeOf(def), ktList = null;
       if (ktc) {
         /* 勤怠の手当は1つの定義に1行だけ（給与設定に同じ code が2行あっても2回払わない） */
-        var kx = def.hidden !== true && AL && !AL.imported && AL.items && typeof AL.items === 'object' ? AL.items[ktc] : null;
+        var kx = def.hidden !== true && AL && (!AL.imported || ktc === 'oncall') && AL.items && typeof AL.items === 'object' ? AL.items[ktc] : null;   /* 取り込んだ月分は手で入れたオンコール手当だけ */
         if (!kx || !(int(kx.amt) > 0)) return;   /* 項目が無い・0円（通勤の距離が未設定の人など）は行を作らない（仮置き） */
         var ent = null; for (var e0 = 0; e0 < pa.length; e0++) if (pa[e0] && pa[e0].code === def.code) { ent = pa[e0]; break; }
         ktList = [{ code: def.code, cap: ent ? ent.cap : null, kt: kx }];

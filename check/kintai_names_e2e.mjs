@@ -38,6 +38,12 @@ async function open(browser, base, o) {
     if (o.role && name === 'my_account') return json({ role: o.role, mfa: false });
     if (o.role && /\/rest\/v1\/allowed_accounts/.test(u)) return json({ role: o.role, label: '' });
     if (o.role && name === 'app_access_mine') return json({ ok: true, role: o.role, rules: null, mine: null, updatedAt: null });
+    if (name === 'kintai_month_get' && !o.denied) {   /* 本物と同じく、聞かれた時の印を返す。slowMonth の時は、その答えを遅らせて届ける */
+      const d = FX.monthOf(p.p_ym); d.staff.forEach((x) => { const y = db.list.find((z) => z.id === x.staff_id); if (y) x.clock_visible = y.visible; });
+      const body = JSON.parse(JSON.stringify(d));
+      if (db.slowMonth) { db.slowMonth = false; return new Promise((q) => { db.release = q; }).then(() => json(body)); }
+      return json(body);
+    }
     if (name === 'kintai_clock_names_get') return o.noFn ? json({ code: 'PGRST202', message: 'none', details: null, hint: null }, 404) : json({ ok: true, staff: db.list });
     if (name === 'kintai_clock_names_put') {
       if (db.failNext) { db.failNext = false; return json({ code: 'XX000', message: 'boom', details: null, hint: null }, 500); }
@@ -115,6 +121,18 @@ try {
       t('A 絞り込み中に「出す」へ戻しても、その行はすぐ消えない', await page.locator('.kn-list li:visible').count() === 2);
       await row(page, '見本 二美').getByRole('button', { name: '出さない' }).click();
       await page.waitForFunction(() => /「出さない」にしました/.test(document.querySelector('.kn-msg').textContent));
+      await page.click('.kn-bar button:nth-child(1)');
+      db.slowMonth = true;   /* 切り替える前に聞いた答えが、切り替えた後に届く */
+      await page.evaluate(() => document.getElementById('g-reload').click());
+      for (let i = 0; i < 100 && !db.release; i++) await page.waitForTimeout(30);
+      await row(page, '見本 一郎').getByRole('button', { name: '出さない' }).click();
+      await page.waitForFunction(() => /一郎 さんを「出さない」にしました/.test(document.querySelector('.kn-msg').textContent));
+      db.release();
+      await page.waitForFunction(() => { const b = document.querySelector('[data-act="m-vis"][data-sid="sK01"]'); return /読み込みました/.test(document.body.textContent) && b; });
+      await page.waitForTimeout(300);
+      t('A 先に聞いた古い答えが後から届いても、切り替えた印は戻らない', await page.locator('[data-act="m-vis"][data-sid="sK01"]').textContent() === '打刻画面に出す');
+      await row(page, '見本 一郎').getByRole('button', { name: '出す', exact: true }).click();
+      await page.waitForFunction(() => /一郎 さんを「出す」にしました/.test(document.querySelector('.kn-msg').textContent));
       await page.locator('#kn-dlg').getByRole('button', { name: '閉じる' }).click();
       t('A 閉じると、下の「職員と番号」の表が読み直しなしで変わっている・窓の名前は消える',
         await page.locator('[data-act="m-vis"][data-sid="sK02"]').textContent() === '打刻画面に出す' && await page.locator('#kn-dlg li').count() === 0);

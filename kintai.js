@@ -133,9 +133,12 @@
   function mk(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 
   /* ── データベースの窓口 ── */
+  var namesLog = [];   /* 「打刻画面の名前」で切り替わった人（順に）。先に読みに行った月の材料が後から届いても、切り替える前の印へ戻さない */
   function rpc(name, args) {
+    var from = namesLog.length;
     return Promise.resolve().then(function () { return window.SUAuth.client().rpc(name, args || {}); }).then(function (r) {
       if (r && r.error) throw r.error;
+      if (name === 'kintai_month_get' && r && r.data) namesLog.slice(from).forEach(function (n) { (r.data.staff || []).forEach(function (s) { if (s.staff_id === n.sid) s.clock_visible = n.on; }); });
       return r ? r.data : null;
     });
   }
@@ -333,7 +336,7 @@
   function namesChanged(sid, on) {
     ((data && data.staff) || []).forEach(function (s) { if (s.staff_id === sid) s.clock_visible = on; });
     editsCache = null;
-    if (!busy) gen++;   /* 走っている裏の読み直しの古い答えで、変えた印を戻さない */
+    namesLog.push({ sid: sid, on: on });
     if (tab === 'staff' && !busy) paint();
   }
   function recompute() {
@@ -1980,7 +1983,8 @@
   function saveExtra(btn) {
     var ctx = dlgCtx;
     if (!ctx || ctx.mode !== 'extra' || busy) return;
-    var msg = $('e-msg'), date = ctx.edit ? ctx.date : $('ex-date').value, code = ctx.edit ? ctx.code : $('ex-code').value, it = exItem(code);
+    var msg = $('e-msg'), date = ctx.edit ? ctx.date : $('ex-date').value, code = ctx.edit || ctx.pick ? ctx.code : $('ex-code').value, it = exItem(code), sid = ctx.pick ? $('oc-sid').value : ctx.sid;
+    if (!sid) { msg.textContent = '職員を選んでください。'; return; }
     if (!C.isDate(date) || !inPer(date)) { msg.textContent = 'この月分（' + perLabel() + '）の日を選んでください。'; return; }
     if (!it || !it.active) { msg.textContent = '項目を選んでください。'; return; }
     var pv;
@@ -1992,15 +1996,23 @@
       msg.textContent = EX_WHY[pv.why] || (it.kind === 'time' ? '時間は1分〜24時間で入れてください（分は 0〜59）。' : pv.why === 'decimals' ? (it.kind === 'count' ? '回数は整数で入れてください。' : '小数は ' + it.decimals + ' 桁までです（設定の「補助項目」で決めた桁）。') : '0〜99999.99 の数で入れてください。');
       return;
     }
+    if (AL && code === AL.ONCALL_CODE && (pv.qty < 1 || pv.qty > AL.ONCALL_DAY_MAX)) { msg.textContent = 'オンコールの回数は1日 1〜' + AL.ONCALL_DAY_MAX + ' 回で入れてください（金額ではなく回数です）。'; return; }
+    if (AL && code === AL.ONCALL_CODE) { var oSt = AL.cleanConfig(rawCfg()).staff[sid]; if (oSt && oSt.none) { msg.textContent = nameOf(sid) + ' さんは手当の「対象外」のため、入れても払われません。設定のタブの「手当の単価と対象」で「対象外」を外してから入れてください。'; return; } }
+    /* 一覧から新しく入れる時、同じ人・同じ日にもうあれば上書きしない（回数は「直す」で変える） */
+    var dupTx = nameOf(sid) + ' さんの ' + md(date) + ' はもう入っています。回数を変える時は一覧の「直す」を押してください。';
+    if (ctx.pick && exRowsOf(sid, date).some(function (r) { return r.code === code; })) { msg.textContent = dupTx; return; }
     var nt = String($('ex-note').value || '').trim();
     if (nt.length > 200) { msg.textContent = 'メモは200字までです。'; return; }
     busy = true; msg.textContent = '保存しています…';
     var restore = pressBusy(btn, '保存しています…', $('g-dlg-f'));
-    rpc('kintai_extra_put', { p_staff: ctx.sid, p_date: date, p_code: code, p_qty: pv.qty, p_minutes: pv.minutes, p_note: nt || null }).then(okOr).then(function () {
+    /* 送る直前にも読み直して確かめる（ほかの端末で先に入れた回数を黙って置き換えない・反証レビュー 2026-12-23） */
+    (ctx.pick ? rpc('kintai_extras_get', { p_ym: ym }).then(okOr).then(function (d) {
+      if ((d.rows || []).some(function (r) { return r.staff_id === sid && r.date === date && r.code === code && !r.voided_at; })) { loadExtras(); return Promise.reject({ kintai: 'dup', dupTx: dupTx }); }
+    }) : Promise.resolve()).then(function () { return rpc('kintai_extra_put', { p_staff: sid, p_date: date, p_code: code, p_qty: pv.qty, p_minutes: pv.minutes, p_note: nt || null }); }).then(okOr).then(function () {
       busy = false; closeDlg(); editsCache = null;
-      toast('補助項目を保存しました（' + nameOf(ctx.sid) + ' さん ' + md(date) + ' ' + EX.label(it, it.kind === 'time' ? pv.minutes : pv.qty) + '）');
+      toast('補助項目を保存しました（' + nameOf(sid) + ' さん ' + md(date) + ' ' + EX.label(it, it.kind === 'time' ? pv.minutes : pv.qty) + '）');
       return loadExtras();
-    })['catch'](function (e) { busy = false; restore(); if (!isNetErr(e) && !(e && e.kintai)) note('補助項目を入れる', e); if ($('g-dlg').open && $('e-msg') === msg) msg.textContent = exMsg(e); else toast(exMsg(e)); });
+    })['catch'](function (e) { busy = false; restore(); if (!isNetErr(e) && !(e && e.kintai)) note('補助項目を入れる', e); if (e && e.dupTx) { msg.textContent = e.dupTx; return; } if ($('g-dlg').open && $('e-msg') === msg) msg.textContent = exMsg(e); else toast(exMsg(e)); });
   }
   function openExtraVoid(id) {
     if (!exReady() || isLocked()) return;
@@ -2146,7 +2158,7 @@
   function alQty(code, q) {
     if (code === 'sunday_h') return AL.hmText(Math.round(q));
     if (code === 'dist') return String(Math.round(q * 100) / 100) + 'km';
-    return String(q) + (code === 'night' || code === 'hayaoso' ? '回' : '日');
+    return String(q) + (code === 'night' || code === 'hayaoso' || code === 'oncall' ? '回' : '日');
   }
   function yen(n) { return Number(n || 0).toLocaleString('ja-JP') + '円'; }
   /* 表と CSV の材料: { mode:'live'|'snap'|'old', cfg, act:[使う手当], list:[{ p, a }] }（a は items・total・notes・imported） */
@@ -2166,7 +2178,9 @@
       cfg = res ? res.cfg : AL.cleanConfig(rawCfg());
       if (res) by = res.people;
     }
-    var act = cfg.items.filter(function (x) { return x.active; }), list = [];
+    /* 締めた控えに無い手当（後から足したオンコール手当など）は、その月分の表と CSV に列を出さない */
+    var inSnap = sn && Array.isArray(sn.allowCfg.allowItems) ? sn.allowCfg.allowItems : null;
+    var act = cfg.items.filter(function (x) { return x.active && (!inSnap || inSnap.some(function (y) { return y && y.code === x.code; })); }), list = [];
     month.people.forEach(function (p) {
       var a = by[p.staff.staff_id]; if (!a) return;
       if (!p.days.length && p.staff.active === false && !(a.total > 0)) return;   /* 休止中で記録の無い人は出さない（全員分の印刷と同じ） */
@@ -2179,24 +2193,61 @@
     var T = alTable(), h = printHead('手当') + '<div class="cd"><h2 style="font-size:16px;margin:0 0 8px">手当　' + esc(perLabel()) + '</h2>';
     if (T.mode === 'snap') h += '<div class="band ok" role="status">この月分は締めてあります。下は締めた時の控えに固めた手当の額です（給与はこの額を使います）。単価や対象を後から変えても、この月分は変わりません。</div>';
     else if (T.mode === 'old') h += '<div class="band warn" role="status">この月分は、手当を数える仕組みを入れる前に締めたため、締めた時の控えに手当がありません。下は今の設定で数えた参考の額です。</div>';
-    if (T.list.some(function (e) { return e.a && e.a.ref; })) h += '<div class="band warn" role="status">freee から月の集計を取り込んだ職員は、残っている打刻から数えた参考の額を「（参考）」で出しています。給与には渡さず、合計と CSV にも入れません。</div>';
+    if (T.list.some(function (e) { return e.a && e.a.ref; })) h += '<div class="band warn" role="status">freee から月の集計を取り込んだ職員は、残っている打刻から数えた参考の額を「（参考）」で出しています。給与には渡さず、合計と CSV にも入れません（手で入れたオンコール手当だけは給与へ渡します）。</div>';
     if (T.mode !== 'snap' && exOn() && !exReady()) h += '<div class="band warn" role="status">補助項目を読めないため、早遅手当なしの日と移動距離はまだ数えていません</div>' + (exSt && exSt.err ? '<div class="row no-print"><button type="button" class="btn sm k5" data-act="ex-reload">読み直す</button></div>' : '');
     h += '<p class="help">打刻と予定から数えた、この月分の手当です。単価と対象は設定のタブの「手当の単価と対象」で決めます（管理者だけ）。早遅手当を付けない日（入職直後の同行など）は、個人の月の日の行の「早遅手当」の✔︎を外します。移動距離は補助項目「移動距離」の月の合計です。締めると、この額と、数えた元（早遅手当なしの日・移動距離・設定）を締めた時の控えに固めて給与へ渡します。</p>' +
-      '<div class="row no-print"><button type="button" class="btn sm k5" data-act="al-csv">CSV（手当）</button></div>';
+      '<div class="row no-print"><button type="button" class="btn sm k5" data-act="al-csv">CSV（手当）</button></div>' + ocHtml();
     if (!T.act.length) return h + '<p class="empty">使う手当がありません（設定のタブの「手当の単価と対象」で「使う」にします）。</p></div>';
     var sums = {}, all = 0, refN = 0;
     var body = T.list.map(function (e) {
-      var a = e.a, cells = T.act.map(function (it) {
+      var a = e.a, pay = AL.paidOf(a), cells = T.act.map(function (it) {
         var x = a.items[it.code]; if (!x) return '<td class="num"></td>';
-        if (!a.ref) sums[it.code] = (sums[it.code] || 0) + x.amt;
-        return '<td class="num">' + esc(alQty(it.code, x.qty)) + '<br>' + (a.ref ? '<span class="raw">（参考）' + esc(yen(x.amt)) + '</span>' : '<b>' + esc(yen(x.amt)) + '</b>') + '</td>';
+        var ref = a.ref && !pay.items[it.code];   /* 取り込んだ人もオンコール手当は参考ではなく払う額 */
+        if (!ref) sums[it.code] = (sums[it.code] || 0) + x.amt;
+        return '<td class="num">' + esc(alQty(it.code, x.qty)) + '<br>' + (ref ? '<span class="raw">（参考）' + esc(yen(x.amt)) + '</span>' : '<b>' + esc(yen(x.amt)) + '</b>') + '</td>';
       }).join('');
-      if (a.ref) refN++; else all += a.total || 0;
-      return '<tr><td>' + esc(dispName(e.p.staff)) + '</td>' + cells + '<td class="num">' + (a.ref ? '<span class="raw">（参考）' + esc(yen(a.total)) + '</span>' : '<b>' + esc(yen(a.total)) + '</b>') + '</td><td class="raw" style="white-space:normal">' + esc((a.notes || []).join('・')) + '</td></tr>';
+      if (a.ref) refN++;
+      all += pay.total;
+      return '<tr><td>' + esc(dispName(e.p.staff)) + '</td>' + cells + '<td class="num">' + (a.ref ? (pay.total ? '<b>' + esc(yen(pay.total)) + '</b><br>' : '') + '<span class="raw">（参考）' + esc(yen(a.total - pay.total)) + '</span>' : '<b>' + esc(yen(a.total)) + '</b>') + '</td><td class="raw" style="white-space:normal">' + esc((a.notes || []).join('・')) + '</td></tr>';
     }).join('');
     return h + '<div class="tw"><table><thead><tr><th>職員</th>' + T.act.map(function (it) { return '<th class="num">' + esc(it.name) + '</th>'; }).join('') + '<th class="num">合計</th><th>知らせ</th></tr></thead><tbody>' +
       (body || '<tr><td colspan="' + (T.act.length + 3) + '" class="empty">この月分の職員がいません</td></tr>') + '</tbody>' +
-      (body ? '<tfoot><tr><th>合計' + (refN ? '<br><span class="raw">（参考の' + refN + '人を除く）</span>' : '') + '</th>' + T.act.map(function (it) { return '<td class="num"><b>' + esc(yen(sums[it.code] || 0)) + '</b></td>'; }).join('') + '<td class="num"><b>' + esc(yen(all)) + '</b></td><td></td></tr></tfoot>' : '') + '</table></div></div>';
+      (body ? '<tfoot><tr><th>合計' + (refN ? '<br><span class="raw">（参考の' + refN + '人の参考の額を除く）</span>' : '') + '</th>' + T.act.map(function (it) { return '<td class="num"><b>' + esc(yen(sums[it.code] || 0)) + '</b></td>'; }).join('') + '<td class="num"><b>' + esc(yen(all)) + '</b></td><td></td></tr></tfoot>' : '') + '</table></div></div>';
+  }
+  /* タブ「手当」の「オンコール」の欄（2026-12-22 本人指示・文と位置は仮置き・画面だけ）: 対応した日と回数を職員ごとに入れ、この月分の一覧から直す・取り消す。
+     保存は補助項目（code oncall）と同じ道。単価は設定の「手当の単価と対象」 */
+  function ocItem() { return exActive().filter(function (x) { return x.code === AL.ONCALL_CODE && x.kind === 'count'; })[0] || null; }
+  function ocHtml() {
+    if (!exOn()) return '';
+    var sn = alSnap(), it = AL.cleanConfig(sn ? sn.allowCfg : rawCfg()).items.filter(function (x) { return x.code === AL.ONCALL_CODE; })[0];
+    if (!it.active) return '';
+    var h = '<div class="no-print" id="g-oncall" style="margin-bottom:16px"><h3 style="font-size:15px;margin:12px 0 6px">オンコール</h3>', rs = exReady() ? exSt.rows.filter(function (r) { return r.code === AL.ONCALL_CODE; }) : [];
+    if (!exReady()) return rs.length || !isLocked() ? h + '<p class="help">補助項目を読み込むと出ます。</p></div>' : '';
+    var lk = isLocked(), ok = !!ocItem();
+    if (lk) h += '<p class="help">締めた月分のため、入れることも取り消すこともできません。</p>';
+    else if (!ok) h += '<div class="band warn" role="status">オンコール手当をまだ使い始めていません。' + (canSet() ? '' : '管理者に頼んでください。') + '設定のタブの「手当の単価と対象」で、オンコール手当の単価を確かめて「手当の設定を保存する」を押すと、ここで回数を入れられます。</div>' + (canSet() ? '<div class="row"><button type="button" class="btn sm k5" data-act="oc-set">設定のタブを開く</button></div>' : '');
+    else h += '<div class="row"><button type="button" class="btn sm k5 pri" data-act="oc-open">オンコールを入れる</button> <span class="help">1回 ' + esc(yen(it.rate)) + '。対応した日ごとに入れると、回数×単価が締めた時に給与へ渡ります（freee から取り込んだ月分も同じ）。</span></div>';
+    if (rs.length) {
+      rs.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.staff_id < b.staff_id ? -1 : 1; });
+      h += '<div class="tw"><table><thead><tr><th>日</th><th>職員</th><th class="num">回数</th><th>メモ</th><th></th></tr></thead><tbody>' + rs.map(function (r) {
+        return '<tr><td>' + esc(md(r.date)) + '（' + wd(r.date) + '）</td><td>' + esc(nameOf(r.staff_id)) + '</td><td class="num">' + esc(r.qty) + '回</td><td style="white-space:normal">' + esc(r.note || '') + '</td><td>' +
+          (lk ? '' : (ok ? '<button type="button" class="btn sm k5" data-act="ex-open" data-sid="' + esc(r.staff_id) + '" data-date="' + esc(r.date) + '" data-code="' + esc(r.code) + '">直す</button>' : '') + '<button type="button" class="btn sm k5 ng" data-act="ex-void" data-id="' + esc(r.id) + '">取り消す</button>') + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+    } else if (ok || lk) h += '<p class="empty">この月分のオンコールはまだありません</p>';
+    return h + '</div>';
+  }
+  function openOncall() {
+    if (!AL || !exCanInput() || !ocItem()) return;
+    var pp = per(), td = C.jstDate ? C.jstDate(Date.now()) : '', has = {};
+    ((month && month.people) || []).forEach(function (p) { if (p.days.length) has[p.staff.staff_id] = 1; });
+    var list = staffSorted().filter(function (s) { return s.active !== false || has[s.staff_id]; });   /* 月の途中で辞めた人も、記録のある月分は選べる */
+    openDlg('オンコールを入れる', '<p>' + esc(perLabel()) + '</p><div class="row"><label>職員 <select class="k5" id="oc-sid"><option value="">選んでください</option>' + list.map(function (s) { return '<option value="' + esc(s.staff_id) + '">' + esc(dispName(s)) + '</option>'; }).join('') + '</select></label>' +
+      '<label>対応した日 <input type="date" class="k5" id="ex-date" min="' + esc(pp.from) + '" max="' + esc(pp.to) + '" value="' + esc(td && inPer(td) ? td : '') + '"></label>' +
+      '<label>回数 <input type="text" class="k5" id="ex-qty" inputmode="numeric" autocomplete="off" style="width:5em" value="1"> 回</label></div>' +
+      '<div class="row"><label style="flex:1">メモ（なくてよい）<input type="text" class="k5" id="ex-note" maxlength="200" style="flex:1;min-width:14em"></label></div>' +
+      '<p class="help" id="e-msg" role="alert"></p>', false, '保存する', 'ex-save');
+    dlgCtx = { mode: 'extra', pick: true, sid: '', edit: false, date: null, code: AL.ONCALL_CODE };
+    dlgCtx.init = formState();
   }
   /* CSV（手当）: 従業員コード・名前・使う手当ごとの数と額・合計。従業員コードの無い人は出さずに知らせる（給与向けの CSV と同じ）。UTF-8（BOM 付き） */
   function alCsv() {
@@ -2211,7 +2262,7 @@
       head.push('合計（円）');
       var lines = [head.map(cell).join(',')];
       T.list.forEach(function (e) {
-        var st = e.p.staff, a = e.a.ref ? { items: {}, total: 0 } : e.a;   /* 参考の額（取り込んだ月分）は書き出さない＝今までどおり0 */
+        var st = e.p.staff, a = AL.paidOf(e.a);   /* 参考の額（取り込んだ月分）は書き出さない＝0（手で入れたオンコール手当だけ出す） */
         if (!st.emp_code) { if (a.total > 0 || Object.keys(a.items).length) noCode.push(dispName(st)); return; }
         var row = [String(st.emp_code), dispName(st)];
         T.act.forEach(function (it) {
@@ -2243,7 +2294,7 @@
     var h = '<div style="grid-column:1/-1;min-width:0" class="no-print" id="als-box"><h2 style="font-size:16px;margin:14px 0 8px">手当の単価と対象</h2>' +
       '<p class="help">打刻と予定から、手当を月分ごとに数えます（タブ「手当」）。早出・遅出は実際に働いた時刻で決めます。<br>夜勤手当＝働いた夜勤1回ごと（夜勤専従の人は数えない）。早遅手当＝夜勤でない勤務のうち、早出の境目以前に始まった勤務と遅出の境目以後に終わった勤務を、1日に早出1回・遅出1回まで（個人の月で「早遅手当」の✔︎を外した日は数えない）。<br>' +
       '通勤手当＝実際に働いた日数×1日の往復の距離×1kmの単価（有給だけの日' + (ex ? 'と、補助項目「健診通勤手当なし」の日' : '') + 'は数えない・距離の無い人は日数だけ）。<br>年末年始出勤＝12/31〜1/3 に働いた日。日曜出勤＝日曜に働いた日（日曜の数え方が「日数」の人）。日曜出勤（時間）＝日曜に働いた時間（「時間」の人・予定の無い勤務は freee と同じく出勤を30分単位で切り上げ・退勤を30分単位で切り捨て、6時間を超える時だけ休憩1時間を引く・円未満は月の合計で切り上げ）。<br>' + (ex ? '移動距離＝補助項目「移動距離」の月の合計 km（円未満は切り上げ）。本人のスマホから移動距離を申請できるのは、下の表の「移動距離の申請」に✔︎を付けた人だけです。' : '') + '日付は勤務の日（夜勤は入りの日）で数えます。' +
-      '<br>早遅手当なしの人は、早遅手当だけを数えません。freee から月の集計を取り込んだ人は給与へ渡す額に数えず、タブ「手当」に打刻から数えた参考の額だけを出します。締めると、その月分の額は締めた時の控えに固まり、後から単価を変えても変わりません。</p>' +
+      '<br>早遅手当なしの人は、早遅手当だけを数えません。freee から月の集計を取り込んだ人は給与へ渡す額に数えず（オンコール手当を除く）、タブ「手当」に打刻から数えた参考の額だけを出します。締めると、その月分の額は締めた時の控えに固まり、後から単価を変えても変わりません。</p>' +
       (saved ? '' : '<p class="help"><b>まだ保存していません。下は初めの案です。「手当の設定を保存する」を押すと決まり、個人の月で「早遅手当」の✔︎を外せるようになります' + (ex ? '（補助項目に「早遅手当なし」の印が足されます）' : '') + '。</b></p>') +
       '<span class="tw" style="display:block"><table><thead><tr><th>手当</th><th>単価（円）</th><th>使う</th></tr></thead><tbody>' +
       c.items.map(function (x) {
@@ -2251,6 +2302,7 @@
         return '<tr><td>' + esc(x.name) + '</td><td><input type="number" class="k5" id="als-r-' + esc(x.code) + '" min="0" max="' + AL.RATE_MAX + '" step="1" inputmode="numeric" style="width:7em" value="' + esc(x.rate) + '" aria-label="' + esc(x.name) + 'の単価（' + esc(d.per) + 'あたりの円）"> 円／' + esc(d.per) + '</td>' +
           '<td><label style="white-space:nowrap"><input type="checkbox" id="als-a-' + esc(x.code) + '"' + (x.active ? ' checked' : '') + '> 使う</label></td></tr>';
       }).join('') + '</tbody></table></span>' +
+      '<p class="help">オンコール手当＝タブ「手当」の「オンコール」で入れた回数×単価です（初めの案は1回 2,000円・交通費込み）。freee から月の集計を取り込んだ人にも払います。単価を変えると、まだ締めていない月分の全部の回数に新しい単価を使い、締めた月分は変わりません。</p>' +
       '<div class="row"><label>早出の境目 <input type="time" class="k5" id="als-early" step="60" value="' + alHmIn(c.early) + '"> 以前に始まる勤務</label>' +
       '<label>遅出の境目 <input type="time" class="k5" id="als-late" step="60" value="' + alHmIn(c.late) + '"> 以後に終わる勤務</label></div>';
     var list = staffSorted().filter(function (s) { return s.active !== false; }), sb = C.cleanStaffBreak ? (C.cleanStaffBreak(raw.staffBreak) || {}) : {}, ofs = C.cleanOtFloorStaff ? (C.cleanOtFloorStaff(raw.otFloorStaff) || {}) : {}, fst = C.cleanFreeStaff ? (C.cleanFreeStaff(raw.freeStaff) || {}) : null;
@@ -2371,6 +2423,12 @@
       if (list) {
         if (list.length > EX.MAX_ITEMS) return '補助項目が' + EX.MAX_ITEMS + '個あるため、「早遅手当なし」の印を足せません。管理者に知らせてください。';
         outCfg.extraItems = list;
+      }
+      /* オンコール手当を使う時は、回数を入れる補助項目「オンコール」も同じ保存で足す（2026-12-22） */
+      var oc = al.vals.allowItems.some(function (x) { return x.code === AL.ONCALL_CODE && x.active; }) ? AL.withOncallItem(list || (exs ? exs.items : rawCfg().extraItems), EX.EXTRA_ITEMS_DEFAULT) : null;
+      if (oc) {
+        if (oc.length > EX.MAX_ITEMS) return '補助項目が' + EX.MAX_ITEMS + '個あるため、「オンコール」を足せません。オンコール手当の「使う」を外すか、管理者に知らせてください。';
+        outCfg.extraItems = oc;
       }
     }
     var H = window.KintaiHoliday, big = H && H.fitsConfig ? !H.fitsConfig(outCfg) : JSON.stringify(outCfg).length > 7000;
@@ -4528,6 +4586,8 @@
       else if (a === 'lt-add') ltAddRow();
       else if (a === 'ex-add-row') exAddRow();   /* 段A1: 補助項目 */
       else if (a === 'ex-open') openExtra(b.getAttribute('data-sid'), b.getAttribute('data-date'), b.getAttribute('data-code'));
+      else if (a === 'oc-open') openOncall();   /* オンコール（2026-12-22） */
+      else if (a === 'oc-set') { setTab('settings'); var ocB = $('als-r-oncall'); if (ocB) { ocB.scrollIntoView({ block: 'center' }); ocB.focus(); } }
       else if (a === 'ex-save') saveExtra(b);
       else if (a === 'ex-void') openExtraVoid(b.getAttribute('data-id'));
       else if (a === 'ex-void-go') voidExtra(b);
