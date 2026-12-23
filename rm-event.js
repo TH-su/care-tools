@@ -193,6 +193,38 @@
     return b;
   }
 
+  /* 担当の引き継ぎ（記録だけ）。要介護と要支援をまたぐ時だけ、どこからどこへ引き継ぐかを出す。
+     S.mgr＝今の行に出してある前後の介護度・S.mgrAsk＝［確定］を押した時に出ていた物（読み直した物と違えば、見せる前に記録しない） */
+  function mgrRec(S, ev) {
+    var r = S.rec[ev.rid];
+    if (r && K.careTurn(r, ev.day).next) return Promise.resolve(r);
+    /* 控えが無い・控えに新しい介護度が無い（ほかの端末で確定した）時は、1回だけ読む。描き直しても同じ読み取りを待つ（古い控えのまま描かない） */
+    if (!S.mgrRe[ev.id]) S.mgrRe[ev.id] = readRec(ev.rid).then(function (n) { if (n && st === S) S.rec[ev.rid] = n; return n; }, function (e) { delete S.mgrRe[ev.id]; throw e; });
+    return S.mgrRe[ev.id].then(function (n) { return S.rec[ev.rid] || n; });
+  }
+  function mgrState(ev, list) {
+    var S = st, ask = S && S.mgrAsk && S.mgrAsk.go && S.mgrAsk.id === ev.id ? S.mgrAsk : null;
+    if (!S) return Promise.resolve(null);
+    var shown = S.mgr;   // 描き直すと別の物に替わる。前の行に遅れて届いた答えを「出ていた」と数えない
+    if (ask) S.mgrAsk = null;
+    if (K.isOpen(ev, 'care_level', list.today)) return Promise.resolve({ now: '新しい介護度がまだ決まっていません', block: '先に「' + K.TARGETS.care_level.label + '」を決めてください' });
+    return (ask ? Promise.resolve(S.rec[ev.rid]) : mgrRec(S, ev)).then(function (r) {
+      if (!r) return { now: '読めませんでした', block: 'この方の記録を読めません。一覧を更新してください' };
+      var x = K.careTurn(r, ev.day), lv = (x.prev || '？') + ' → ' + (x.next || '？'), out = { rec: true };
+      if (ask && ask.lv !== lv) return { now: lv, block: '前後の介護度が、まだ出ていなかったか、出した物と変わっていました。行を見直して、もう一度押してください。' };
+      shown[ev.id] = lv;
+      if (x.cross) {
+        out.now = lv + '・入居者マスタの担当は「' + (String(r.careOffice || '').trim() || '空') + '」';
+        out.want = '担当を、' + x.from + 'から' + x.to + 'へ引き継ぐ。市区町村への届け出と契約は、同じ事業所が続けて受け持つ時も、出し直しが要るかを確かめる。担当が変わったら編集画面の欄も直す（前の担当は「前の居宅」の欄へ）';
+      } else if (x.known) {
+        out.now = lv + '（担当の事業所の種類は変わりません）'; out.want = '引き継ぎは、ふつうは要りません。「見送り」を押します';
+      } else if (x.next && x.first) {
+        out.now = '前の介護度は入っていません（今度は' + x.next + '）'; out.want = '初めての認定の方・事業対象者だった方は、担当の事業所と、市区町村への届け出・契約を確かめる';
+      } else out.now = '前か新しい介護度が、入居者マスタで分かりません。' + K.nowText(ev, 'care_mgr');
+      return out;
+    });
+  }
+
   /* 退去・区分変更の確定の直前に、その方の記録を読み直して控える（メモリだけ） */
   function freshRec(ev) {
     var dg = dgNow(), S = st;
@@ -200,6 +232,7 @@
   }
   var adapters = {
     care_level: { fresh: freshRec, state: careState, apply: careApply },
+    care_mgr: { fresh: function (ev) { return freshRec(ev).then(function (f) { if (f === true && st && st.mgrAsk) st.mgrAsk.go = true; return f; }); }, state: mgrState },
     master: {
       /* 押した時に、その方の今の印を保存先から取り直す（手元の名簿は1分ほど古いことがある） */
       fresh: function (ev) {
@@ -231,7 +264,7 @@
     var m = $e('mEvent'); if (!m) return;
     opener = document.activeElement;
     var today = K.todayJst();
-    st = { tab: 'add', list: null, admin: false, loading: true, busy: false, msg: '', ng: false, fam: {}, rec: {}, care: {}, dirty: false, back: {},
+    st = { tab: 'add', list: null, admin: false, loading: true, busy: false, msg: '', ng: false, fam: {}, rec: {}, care: {}, mgr: {}, mgrRe: {}, mgrAsk: null, dirty: false, back: {},
       f: { id: rid == null ? '' : String(rid), kind: '', day: today, back: '', key: newKey() } };
     if (rid != null) { var r = person(rid); if (r) st.f.kind = r.hospitalized ? 'out' : 'in'; }
     m.classList.add('on');
@@ -269,7 +302,7 @@
   function load(keep) {
     var S = st, my = ++gen, dg = dgNow();
     if (!S) return Promise.resolve();
-    S.loading = true; if (!keep) { S.rec = {}; S.msg = ''; paint(); }
+    S.loading = true; if (!keep) { S.rec = {}; S.mgrRe = {}; S.msg = ''; paint(); }
     return E.check(function () { return msAuthLoad_(); }).then(function (c) {
       if (my !== gen || dg !== dgNow()) return null;
       if (c.st !== 'ok') { S.loading = false; S.list = null; S.err = c.st === 'ng' ? 'ログインを確かめられませんでした。通信を確かめて［読み直す］を押してください。' : '事務所・管理者としてログインすると使えます。'; paint(); return null; }
@@ -288,19 +321,19 @@
     });
   }
 
-  /* 1つの口を呼んで、答えの文を出して読み直す。okMsg は成功の文 */
-  function run(name, args, okMsg, after) {
+  /* 1つの口を呼んで、答えの文を出して読み直す。okMsg は成功の文・ngMsg は失敗の文を変える時だけ */
+  function run(name, args, okMsg, after, ngMsg) {
     var S = st; if (!S || S.busy) return;
     var dg = dgNow(); S.busy = true; S.msg = '送っています…'; S.ng = false; gen++; paint();
     rpc(name, args).then(function (d) {
       if (st !== S || dg !== dgNow()) return;
       S.busy = false;
-      if (d && d.ok === true) { S.msg = okMsg; S.ng = false; if (after) after(d); } else { S.msg = K.errText(d); S.ng = true; }
+      if (d && d.ok === true) { S.msg = okMsg; S.ng = false; if (after) after(d); } else { S.msg = ngMsg || K.errText(d); S.ng = true; }
       paint(); load(true);
     }, function (e) {
       if (st !== S || dg !== dgNow()) return;
       note(name, e); S.busy = false; S.ng = true;
-      S.msg = '送れたか確かめられませんでした。通信を確かめて、もう一度押してください（同じ出来事は二重に入りません）。';
+      S.msg = ngMsg || '送れたか確かめられませんでした。通信を確かめて、もう一度押してください（同じ出来事は二重に入りません）。';
       paint(); load(true);
     });
   }
@@ -342,24 +375,51 @@
       + (no.length ? '\n\nまだ決めていない画面があります: ' + no.join('・') + '\n退去にした後は、そこで新しく書き始められません。書く物がある時は、先に書いてください。' : '')
       + '\n\n退去にしますか？').then(function (ok) { if (ok && st === S) actGo(evId, target, what); });
   }
+  function mgrText(g) { return g.prev + 'から' + g.next + 'へ変わるので、担当の事業所が、ふつうは' + g.from + 'から' + g.to + 'に変わります。'; }
   /* 介護度を変える前に1回確かめる。もう入っている時は、記録だけなのでそのまま進む */
   function careAct(S, ev) {
-    var r = S.rec[ev.rid], p = S.care[ev.id], x = r ? K.careCheck(r, ev.day, p) : {};
-    if (x.same) { actGo(ev.id, 'care_level', 'done'); return; }
+    var r = S.rec[ev.rid], p = S.care[ev.id];
+    if (!r) { S.msg = 'まだ変えていません。この方の記録を読んでいます。少し待ってから、もう一度押してください。'; S.ng = true; paint(); return; }
+    if (K.careCheck(r, ev.day, p).same) { actGo(ev.id, 'care_level', 'done', { ev: ev }); return; }
     var c = K.careForm(p, ev.day, S.list.today);
     if (!c.ok) { S.msg = 'まだ変えていません。' + c.msg + '。'; S.ng = true; paint(); return; }
     p.touched = true;   // 確かめの窓に出した値のまま保存する（履歴から入れ直さない）
-    ask(E.whoText(who, ev.rid) + ' の介護度を変えます。\n\n今: ' + (r ? careText(r) : '—') + '\n新: ' + c.v.level + '・認定期間 ' + c.v.start + '〜' + c.v.end + (c.v.cert ? '・認定日 ' + c.v.cert : '')
-      + (r && r.careLevel === c.v.level ? '\n\n介護度は前と同じです。期間だけが変わります。' : '')
-      + (r && r.careCertEnd > c.v.end ? '\n\n⚠ 新しい期間は、前の期間（' + r.careCertEnd + 'まで）より先に終わります。終わる前に次の認定を入れないと、週間計画は前の介護度で数えます。' : '')
-      + '\n\n週間計画の単位と限度額は、この日にさかのぼって新しい介護度で数え直されます。前の分は「介護度の変更履歴」に残ります。\n\nこの内容で保存しますか？').then(function (ok) { if (ok && st === S) actGo(ev.id, 'care_level', 'done'); });
+    var g = K.careMgr(r.careLevel, c.v.level), has = ev.targets.indexOf('care_mgr') >= 0, off = has && K.isOpen(ev, 'care_mgr', S.list.today) && g.known && !g.cross;
+    ask(E.whoText(who, ev.rid) + ' の介護度を変えます。\n\n今: ' + careText(r) + '\n新: ' + c.v.level + '・認定期間 ' + c.v.start + '〜' + c.v.end + (c.v.cert ? '・認定日 ' + c.v.cert : '')
+      + (r.careLevel === c.v.level ? '\n\n介護度は前と同じです。期間だけが変わります。' : '')
+      + (r.careCertEnd > c.v.end ? '\n\n⚠ 新しい期間は、前の期間（' + r.careCertEnd + 'まで）より先に終わります。終わる前に次の認定を入れないと、週間計画に「認定の期間の外の日」の知らせが出て、この新しい介護度のまま数えます。' : '')
+      + (g.cross ? '\n\n⚠ ' + mgrText(g) + (has ? 'この後、「' + K.TARGETS.care_mgr.label + '」の行で確かめてください。' : '引き継ぎと、市区町村への届け出・契約を確かめてください。') : '')
+      + (off ? '\n\n担当の事業所の種類は変わらないので、「' + K.TARGETS.care_mgr.label + '」は一緒に「見送り」にします。' : '')
+      + '\n\n週間計画の単位と限度額は、この日にさかのぼって新しい介護度で数え直されます。前の分は「介護度の変更履歴」に残ります。\n\nこの内容で保存しますか？').then(function (ok) { if (ok && st === S) actGo(ev.id, 'care_level', 'done', { ev: ev, off: off }); });
   }
-  function actGo(evId, target, what) {
+  /* 介護度を確定した後に、「担当」の行をどうするか。m: { ev, off＝確かめの窓で「一緒に見送り」と知らせた }。
+     書いた後の記録で、またぐかをもう一度見る（窓の間に、ほかの端末が介護度を変えていることがある） */
+  function mgrAfter(S, m, r) {
+    var t = 'care_mgr', ev = m.ev, g = S.rec[ev.rid] ? K.careTurn(S.rec[ev.rid], ev.day) : {}, now = null, nm = '「' + K.TARGETS[t].label + '」';
+    (r.list ? r.list.rows : []).forEach(function (x) { if (x.id === ev.id) now = x; });
+    now = now || ev;
+    if (now.targets.indexOf(t) < 0 || !live()) return Promise.resolve(r);
+    if (!K.isOpen(now, t, S.list.today)) {
+      if (g.cross && now.marks[t].s === 'skip') { r.msg += '⚠ ' + mgrText(g) + nm + 'はもう「見送り」になっています。「画面ごとの状況」で記録を取り消して、決め直してください。'; r.warn = true; }
+      return Promise.resolve(r);
+    }
+    if (!m.off) return Promise.resolve(r);
+    var left = nm + 'は「見送り」にできていません。下の行で決めてください。';
+    if (!g.known || g.cross) { r.msg += (g.cross ? '⚠ ' + mgrText(g) : '') + left; r.warn = !!g.cross; return Promise.resolve(r); }
+    return rpc('res_event_mark', { p_event: ev.id, p_target: t, p_state: 'skip' }).then(function (d) {
+      r.msg += d && d.ok === true ? nm + 'は「見送り」にしました。' : left; return r;
+    }, function (e) { note('担当の見送り', e); r.msg += left; return r; });
+  }
+  function actGo(evId, target, what, mgr) {
     var S = st; if (!S || S.busy) return;
+    if (target === 'care_mgr') S.mgrAsk = { id: evId, lv: S.mgr[evId] || '' };
     var dg = dgNow(); S.busy = true; S.msg = '変更しています…'; S.ng = false; gen++; paint();
     E.decide({ rpc: rpc, adapters: adapters, reload: fetchList, alive: function () { return st === S && dg === dgNow() && live(); } }, evId, target, what).then(function (r) {
-      if (st !== S || dg !== dgNow()) return;
-      S.busy = false; S.msg = r.msg; S.ng = !r.ok; if (r.list) S.list = r.list;
+      if (st !== S || dg !== dgNow()) return null;
+      return mgr && r.ok ? mgrAfter(S, mgr, r) : r;
+    }).then(function (r) {
+      if (!r || st !== S || dg !== dgNow()) return;
+      S.busy = false; S.msg = r.msg; S.ng = !r.ok || !!r.warn; if (r.list) S.list = r.list;
       paint(); load(true);
     });
   }
@@ -371,7 +431,7 @@
     var S = st, body = $e('evBody'); if (!S || !body) return;
     if (!live()) { body.textContent = ''; return; }
     var a = document.activeElement, fid = a && body.contains(a) ? a.id : '', sc = body.parentNode ? body.parentNode.scrollTop : 0;
-    body.textContent = '';
+    body.textContent = ''; S.mgr = {};
     var here = S.list ? K.pageItems(S.list, 'resident-master') : [], bd = S.list ? K.board(S.list) : [];
     var left = bd.filter(function (r) { return r.left > 0; }).length;
     var tabs = el('div', 'rev-tabs'); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', '出来事の窓の切り替え');
@@ -472,7 +532,14 @@
         tr.appendChild(el('td', '', x.mark ? x.mark.who + '　' + K.stamp(x.mark.at) : ''));
         var o = el('td');
         if (x.mark) {
-          var u = btn('sue-btn', '記録を取り消す', function () { run('res_event_mark', { p_event: ev.id, p_target: x.target, p_state: 'undo' }, x.label + 'の記録を取り消しました。画面で変えた値は戻っていません。'); }, S.busy);
+          var u = btn('sue-btn', '記録を取り消す', function () {
+            var said = x.label + 'の記録を取り消しました。画面で変えた値は戻っていません。', mg = x.target === 'care_level' && ev.marks.care_mgr && ev.marks.care_mgr.s === 'skip';
+            /* 介護度を決め直すと、またぐかも変わることがあるので、担当の見送りも一緒に「まだ」へ戻す */
+            run('res_event_mark', { p_event: ev.id, p_target: x.target, p_state: 'undo' }, said, x.target === 'care_level' ? function () {
+              delete S.care[ev.id];   // 前に入れた値を残すと、決め直しの時に「入れた内容と違う」で止まる
+              if (mg) run('res_event_mark', { p_event: ev.id, p_target: 'care_mgr', p_state: 'undo' }, said + '「' + K.TARGETS.care_mgr.label + '」の見送りも取り消したので、介護度を決めた後にもう一度決めてください。', null, said + '「' + K.TARGETS.care_mgr.label + '」の見送りは残っています。その行も取り消してください。');
+            } : null);
+          }, S.busy);
           u.setAttribute('aria-label', x.label + 'の記録を取り消す：' + name); o.appendChild(u);
         } else if (x.state === 'open' || x.state === 'wait') {
           var href = K.linkOf(x.target, ev.rid);

@@ -36,6 +36,7 @@
     care_level:    { page: 'resident-master', label: '入居者マスタ（介護度・認定期間）', self: true },
     cs_level:      { page: 'care-schedule', label: '週間計画', link: 'care-schedule.html', self: true },
     billing:       { page: 'resident-master', label: '請求' },
+    care_mgr:      { page: 'resident-master', label: '担当（居宅・地域包括）' },
     meeting:       { page: 'resident-master', label: '担当者会議', link: 'care-meeting.html', q: 'resident' },
     training:      { page: 'resident-master', label: '個別機能訓練計画書', link: 'training-plan.html' },
     ins:           { page: 'resident-master', label: '証の期限' },
@@ -116,6 +117,7 @@
       ['care_level', '新しい介護度と認定期間を入れる（前の分は履歴に残る）'],
       ['cs_level', '新しい介護度で、単位と限度額を見比べる（予定は変えない）'],
       ['billing', '開始の日からの分の請求を確かめる（もう請求した月があれば、直しが要るかを決める）', { now: '新しい介護度は、開始の日にさかのぼって効きます' }],
+      ['care_mgr', '要介護と要支援をまたぐ時は、担当の事業所（居宅介護支援事業所・地域包括支援センター）の引き継ぎを確かめる', { now: 'ふつうは、要支援は地域包括支援センター、要介護は居宅介護支援事業所が受け持ちます' }],
       ['meeting', '担当者会議を開き、ケアプランを見直す', { now: '介護度の変更は、担当者会議の時期の1つです' }],
       ['training', '計画書の介護度・目標・加算を見直す', { now: '個別機能訓練計画書の無い方は「見送り」を押します' }],
       ['ins', '新しい被保険者証の写しを受け取り、期限を確かめる', { now: '入居者マスタの「🪪 証の期限」で見られます' }],
@@ -337,6 +339,32 @@
     return hit ? { level: String(hit.value).trim(), end: isDate(dt(hit.certEnd)) ? dt(hit.certEnd) : '', cert: isDate(dt(hit.certDate)) ? dt(hit.certDate) : '' } : null;
   }
 
+  /* ふつうの担当の事業所の種類。要支援は地域包括支援センター・要介護は居宅介護支援事業所（それ以外・空は分からない。指定を受けた居宅が要支援を受け持つこともあるので、画面では言い切らない） */
+  function mgrOf(lv) { lv = String(lv == null ? '' : lv).trim(); return LEVELS.indexOf(lv) < 0 ? '' : lv.indexOf('要支援') === 0 ? '地域包括支援センター' : '居宅介護支援事業所'; }
+  /* 介護度が prev から next に変わる時の担当。known＝どちらも分かる・cross＝要介護と要支援をまたぐ */
+  function careMgr(prev, next) {
+    var a = mgrOf(prev), b = mgrOf(next);
+    return { known: !!(a && b), cross: !!(a && b) && a !== b, prev: String(prev || '').trim(), next: String(next || '').trim(), from: a, to: b };
+  }
+  /* 記録から、この日からの介護度と、その前の介護度を取り出す（分からなければ空）。前＝開始がこの日より前の期間のうち、いちばん新しい物。
+     同じ開始の期間か、前の期間より新しい側（上）にある開始の読めない期間に、担当の種類が違う物があれば、前は「分からない」にする（vague）。first＝前の期間が1つも無い */
+  function careTurn(r, day) {
+    r = r || {};
+    var next = '', at = '', bad = [], old = [], prev, vague, out, top;
+    [{ value: r.careLevel, certStart: r.careCertStart }].concat(Array.isArray(r.careLevelHistory) ? r.careLevelHistory : []).forEach(function (h, i) {
+      var s = h ? dt(h.certStart) : '', v = h ? String(h.value == null ? '' : h.value).trim() : '';
+      if (!v) return;
+      if (!isDate(s)) bad.push([i, v]);
+      else if (s === day) next = next || v;
+      else if (s < day) { old.push([s, v, i]); if (s > at) at = s; }
+    });
+    old = old.filter(function (x) { return x[0] === at; });
+    prev = old.length ? old[0][1] : ''; top = old.length ? old[0][2] : Infinity;
+    vague = old.concat(bad.filter(function (x) { return x[0] < top; })).some(function (x) { return mgrOf(x[1]) !== mgrOf(prev); });
+    out = careMgr(vague ? '' : prev, next); out.vague = vague; out.first = !vague && !prev;
+    return out;
+  }
+
   /* その日が、この「戻った」出来事より後の、別の「離れた」出来事（次の外泊・次の入院）の間に入るか。
      入るなら、その日の休みは次の出来事の分なので戻さない（戻る日が決まっていなければ、その日から先は全部） */
   function awayOn(list, ev, d) {
@@ -384,7 +412,7 @@
 
   var api = { TARGETS: TARGETS, KINDS: KINDS, MARKS: MARKS, isDate: isDate, addDays: addDays, todayJst: todayJst, md: md, stamp: stamp,
     kindsOn: kindsOn, targetsOf: targetsOf, buildAdd: buildAdd, normList: normList, stateOf: stateOf, isOpen: isOpen, pageItems: pageItems,
-    evText: evText, labelOf: labelOf, isGone: isGone, isCare: isCare, dayLabel: dayLabel, LEVELS: LEVELS, careForm: careForm, careCheck: careCheck, careDraft: careDraft, wantText: wantText, nowText: nowText, linkOf: linkOf, board: board, homeAfter: homeAfter, endOf: endOf, conflict: conflict, awayOn: awayOn, weightOff: weightOff, dueCount: dueCount, badgeText: badgeText, errText: errText };
+    evText: evText, labelOf: labelOf, isGone: isGone, isCare: isCare, dayLabel: dayLabel, LEVELS: LEVELS, careForm: careForm, careCheck: careCheck, careDraft: careDraft, careMgr: careMgr, careTurn: careTurn, wantText: wantText, nowText: nowText, linkOf: linkOf, board: board, homeAfter: homeAfter, endOf: endOf, conflict: conflict, awayOn: awayOn, weightOff: weightOff, dueCount: dueCount, badgeText: badgeText, errText: errText };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ResEventCalc = api;
 })(typeof window !== 'undefined' ? window : this);
