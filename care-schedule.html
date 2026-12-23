@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-7e+FtzHKipIHDH5MMeJflbdnpqNvE+G7C3iN6+IqstM=' 'sha256-vCyfIWHufVsqdLmZHbab1RPzRMyKuPc+Gl1h/q6jATM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-7e+FtzHKipIHDH5MMeJflbdnpqNvE+G7C3iN6+IqstM=' 'sha256-rSzbkDaxZJXNGSqT+cimcSIOkenKOZO2+Xp8w0dcGe8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -19,8 +19,8 @@
 <link rel="preload" as="script" href="su-roster.js?v=2026-11-17">
 <link rel="preload" as="script" href="care-plan-calc.js?v=2026-12-05">
 <link rel="preload" as="script" href="meeting-plan-calc.js?v=2026-12-08">
-<link rel="preload" as="script" href="res-event-calc.js?v=2026-12-23.2">
-<link rel="preload" as="script" href="su-res-event.js?v=2026-12-23">
+<link rel="preload" as="script" href="res-event-calc.js?v=2026-12-23.3">
+<link rel="preload" as="script" href="su-res-event.js?v=2026-12-23.3">
 <link rel="preload" as="script" href="cs-recon-calc.js?v=2026-12-19">
 <link rel="preload" as="script" href="cs-recon.js?v=2026-12-19">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
@@ -12436,8 +12436,8 @@ function csRunAction_(el, type, e) {
 <div class="srh-pop" id="cs-hop-pop" role="group" aria-label="この方の画面" hidden></div>
 <!-- 本番の健康（2026-11-14・統合 0088）: 新しい保存先への保存の失敗を種類と理由だけ数えて送る。保存の動きには触れない・読めなくても動く -->
 <!-- 出来事から届いた変更（2026-12-23 本人指示・共通 DB 統合 0249）。入居者マスタで入れた入院・退院の変更の候補を帯で出す。事務所の端末だけ・画面だけ（印刷しない） -->
-<script src="res-event-calc.js?v=2026-12-23.2"></script>
-<script src="su-res-event.js?v=2026-12-23"></script>
+<script src="res-event-calc.js?v=2026-12-23.3"></script>
+<script src="su-res-event.js?v=2026-12-23.3"></script>
 <script>
 (function () {
   if (!window.SUResEvent) return;
@@ -12449,7 +12449,20 @@ function csRunAction_(el, type, e) {
     var h = l.filter(function (r) { return r && r.masterId != null && String(r.masterId) === rid; });
     return h.length > 1 ? { block: '同じ方が2人います。利用者の一覧で直してから押してください' } : { r: h[0] || null };
   }
-  SUResEvent.mount({
+  /* 退去の印を今ある保存の口で送る。送れて、送った後も印が残っている時だけ ok（競合の統合の後は、もう一度押して確かめる） */
+  function csEvSendGone_(ev) {
+    var ng = { ok: false, msg: '退去の扱いを、ほかの画面へ送れたか確かめられません。通信を確かめて、もう一度［確定］を押してください。' };
+    if (!saveDB()) return Promise.resolve({ ok: false, msg: '週間計画に保存できませんでした。「💾 保存」の表示を確かめて、もう一度押してください。' });
+    if (!SYNC.hasTarget()) return Promise.resolve({ ok: true });
+    if (SYNC._pushTimer) { clearTimeout(SYNC._pushTimer); SYNC._pushTimer = null; }
+    return Promise.race([Promise.resolve(SYNC.push()), new Promise(function (r) { setTimeout(function () { r('late'); }, 25000); })]).then(function (sent) {
+      var g = csEvFind_(ev.rid);
+      if (sent === true && !SYNC._dirty && g.r && g.r.movedOut) return { ok: true };
+      if (SYNC._dirty) SYNC.scheduleAutoPush();
+      return ng;
+    }, function (e) { csNote_('退去の扱いの送信', e); SYNC.scheduleAutoPush(); return ng; });
+  }
+  var csEvBand = SUResEvent.mount({
     page: 'care-schedule', after: document.querySelector('header.hdr'), dock: true, auth: csAuthLoad_,
     who: function (rid) { var f = csEvFind_(rid); return f.r ? { name: f.r.name, room: f.r.room } : null; },
     adapters: { care_schedule: {
@@ -12458,13 +12471,18 @@ function csRunAction_(el, type, e) {
         if (SIM_ON) return { now: '—', block: '試算・予約の編集を閉じてから確定してください' };
         if (f.block) return { now: '—', block: f.block };
         if (!f.r) return { now: '週間計画に登録がありません', want: '変える物はありません', same: true };
+        /* 退去・ご逝去: 入居者マスタの在籍を正として、名簿を読んだ時に退去の印が付く（mergeCommonSchedule）。その印は次に保存するまで
+           この端末の中だけなので、確定で今ある保存（saveDB と送信）を1回通して、デイ利用表・厨房の人数へ届ける */
+        if (ResEventCalc.isGone(ev.kind)) return f.r.movedOut ? { now: 'この端末では退去の扱いになっています（予定は残っています）' }
+          : { now: 'まだ在籍の扱いです', block: '先に入居者マスタの窓で「在籍・退去日」（ご逝去日）を確定してください。次に名簿を読んだ時に、週間計画も退去の扱いになります' };
         var same = !!f.r.hospitalized === want && !csEvPushNg[ev.rid];
         if (!same && !csGetMasterCfg()) return { now: f.r.hospitalized ? '入院中になっています' : '予定どおりです', block: '先に入居者マスタの窓で「入院の印」を確定してください。次に名簿を読んだ時に、週間計画も同じになります' };
         return { now: f.r.hospitalized ? '入院中になっています（予定は止まっています）' : '予定どおりです（入院中になっていません）', same: same, want: ResEventCalc.wantText(ev, 'care_schedule') + '。入居者マスタの入院の印も同じになります' };
       },
       apply: function (ev) {
         var want = ev.kind === 'in', f = csEvFind_(ev.rid);
-        if (SIM_ON || !f.r) return Promise.resolve({ ok: false, msg: '今は変えられません。画面を読み込み直してください。' });
+        if (!SIM_ON && f.r && f.r.movedOut && ResEventCalc.isGone(ev.kind)) return csEvSendGone_(ev);
+        if (SIM_ON || !f.r || ResEventCalc.isGone(ev.kind)) return Promise.resolve({ ok: false, msg: '今は変えられません。画面を読み込み直してください。' });
         csPushLast_ = null;
         if (!!f.r.hospitalized !== want) {
           var saved = toggleHospitalized(f.r.id), g = csEvFind_(ev.rid);
@@ -12480,6 +12498,13 @@ function csRunAction_(el, type, e) {
       }
     } }
   });
+  /* 名簿から在籍・入院が届いて中身が変わったら、帯の「今」も描き直す（取り込みの引数・答え・動きは変えない） */
+  var csEvMerge0 = window.mergeCommonSchedule;
+  if (typeof csEvMerge0 === 'function') window.mergeCommonSchedule = function () {
+    var c = csEvMerge0.apply(this, arguments);
+    if (c) setTimeout(function () { csEvBand.repaint(); }, 0);
+    return c;
+  };
 })();
 </script>
 <script src="cs-recon-calc.js?v=2026-12-19"></script>   <!-- 請求の照合の決まり（純関数・2026-12-18） -->

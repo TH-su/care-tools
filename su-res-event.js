@@ -87,8 +87,10 @@
     });
   }
 
-  function whoText(who, rid) {
+  function whoText(who, rid, ev) {
     var w = null; try { w = who ? who(rid) : null; } catch (e) { note('名簿', e); }
+    /* 退去にした後は、画面の名簿（在籍の方だけ）から外れる（先の日付の退去では、まだ在籍のことがある） */
+    if ((!w || !w.name) && ev && C().isGone(ev.kind)) return '（この画面の名簿にいない方・No.' + rid + '。氏名は入居者マスタで見られます）';
     if (!w || !w.name) return '（名簿で見つかりません・No.' + rid + '）';
     return (w.room ? w.room + '　' : '') + w.name;
   }
@@ -131,7 +133,7 @@
         /* 画面の値を変えた後は、端末の用途が変わっていても記録まで済ませる（変えたのに記録が無い、を作らない） */
         if (!changed && !o.alive()) return gone;
         return o.rpc('res_event_mark', { p_event: evId, p_target: target, p_state: what }).then(function (d) {
-          if (d && d.ok === true) return { ok: true, msg: K.TARGETS[target].label + 'を「' + K.MARKS[what] + '」にしました。', list: cur };
+          if (d && d.ok === true) return { ok: true, msg: K.labelOf(ev.kind, target) + 'を「' + K.MARKS[what] + '」にしました。', list: cur };
           return stop((changed ? '画面の変更は済みましたが、記録は残せていません。' : '') + K.errText(d));
         }, function (e) {
           note('記録', e);
@@ -154,9 +156,9 @@
       var ev = it.ev, t = it.target, wait = it.state === 'wait';
       var li = el('li', 'sue-row'); li.setAttribute('data-ev', String(ev.id)); li.setAttribute('data-target', t);
       var hd = el('div', 'sue-hd');
-      hd.appendChild(el('b', 'sue-who', whoText(o.who, ev.rid)));
+      hd.appendChild(el('b', 'sue-who', whoText(o.who, ev.rid, ev)));
       hd.appendChild(el('span', 'sue-ev', K.evText(ev)));
-      hd.appendChild(el('span', 'sue-tg', K.TARGETS[t].label));
+      hd.appendChild(el('span', 'sue-tg', K.labelOf(ev.kind, t)));
       li.appendChild(hd);
       var cmp = el('div', 'sue-cmp');
       var a = el('p', 'sue-now'); a.appendChild(el('span', 'sue-k', '今')); var av = el('span', 'sue-v', '…'); a.appendChild(av);
@@ -164,7 +166,7 @@
       cmp.appendChild(a); cmp.appendChild(b); li.appendChild(cmp);
       var ft = el('div', 'sue-ft');
       var ok = el('button', 'sue-btn sue-ok', '確定'), no = el('button', 'sue-btn', '見送り');
-      var nm = whoText(o.who, ev.rid) + ' ' + K.KINDS[ev.kind].label + ' ' + K.TARGETS[t].label;
+      var nm = whoText(o.who, ev.rid, ev) + ' ' + K.KINDS[ev.kind].label + ' ' + K.labelOf(ev.kind, t);
       [[ok, 'done', '確定'], [no, 'skip', '見送り']].forEach(function (x) {
         x[0].type = 'button'; x[0].disabled = !!o.busy || (x[1] === 'done' && wait);
         x[0].setAttribute('aria-label', x[2] + '：' + nm); x[0].setAttribute('data-act', x[1]);

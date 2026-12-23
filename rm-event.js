@@ -1,9 +1,10 @@
-/* rm-event.js — 入居者マスタ：「📅 出来事を入れる」の窓（入院・退院・外泊・外泊からの帰り・2026-12-23 本人指示・文と位置は仮置き）
+/* rm-event.js — 入居者マスタ：「📅 出来事を入れる」の窓（入院・退院・外泊・外泊からの帰り・退去・ご逝去・2026-12-23 本人指示・文と位置は仮置き）
  *
  * 1. 「入れる」: どなたの・種類・日・戻る予定の日（入院・外泊だけ）を入れて［入れる］を押すと、共通 DB（統合 0249 の res_event_add）に1件残る。
  *    ★入れただけでは、この画面も含めてどの画面の値も変わらない（入院の印も変わらない）。関係する画面に「出来事から届いた変更」の帯が出る。
  * 2. 「この画面で確定する分」: 入居者マスタの届け先（入院の印・ワークスケジュールと食事と見守りの確かめ・ご家族への連絡）を1つずつ［確定］／［見送り］する。
  *    入院の印の確定は、今ある setState の道（🏥 ボタンと同じ保存の口）で付ける・外す。ご家族への連絡は、連絡の順番の箱（fam-contact-pick.js）を開ける。
+ *    退去・ご逝去の確定は、編集画面の［保存］と同じ口（saveResident・更新時刻の照合つき）で、在籍状態と退去日・ご逝去日だけを変える（直前に読み直した記録のほかの項目はそのまま送り返す）。
  * 3. 「画面ごとの状況」: 出来事ごとに、どの画面がまだ確定していないか・誰がいつ決めたか。記録の取り消し・戻る予定の日の変更・出来事の取り消しもここ。
  *    ★記録や出来事を取り消しても、画面で確定した変更（入院の印・デイの休みなど）は戻らない（文で出す）。
  * ★届け先の表と文は res-event-calc.js、確定の順番（読み直す→今の値→保存の口→記録）は su-res-event.js の decide。
@@ -11,7 +12,7 @@
  *   外部の AI へ送らない。現場の端末では読まない・出さない。印刷しない。
  * ★端末の用途が変わった時（devGen）と、遅れて届いた答えは捨てる。purge（resident-master-boot.js の applyDeviceGuard）は確かめなしで全部捨てる。
  * 入口のボタンと件数は rm-lazy.js が最初から持ち、この部品はボタンを押した時に rm-lazy.js が読む。
- * 入居者マスタの画面の部品の名前（devGen・getDeviceRole・msAuthLoad_・apiPost・apiGet・roster・curResident・saveRosterCache・writeCommonRoster・
+ * 入居者マスタの画面の部品の名前（devGen・getDeviceRole・msAuthLoad_・apiPost・apiGet・rmAccessToken_・rmWho_・saveStampSame_・normRosterRow・bkMarkStale_・roster・curResident・saveRosterCache・writeCommonRoster・
  * renderView・renderRoster・navEnter・navLeave・toast）を使う。試験は check/res_event_e2e.mjs
  */
 (function () {
@@ -63,11 +64,85 @@
       });
     };
   }
+  /* ── 退去・ご逝去（今ある saveResident の口）── */
+  function gone(ev) { return K.isGone(ev.kind); }
+  /* 変える項目だけ。ご逝去は、名簿・ワークスケジュール・体重管理が見る「退去日」も同じ日にする（仮置き） */
+  function goneFields(ev) { return ev.kind === 'death' ? { active: false, dischargeDate: ev.day, deathDate: ev.day } : { active: false, dischargeDate: ev.day }; }
+  function dateOf(v) { return String(v == null ? '' : v).slice(0, 10).replace(/\//g, '-'); }
+  function goneSame(r, ev) { var f = goneFields(ev); return r.active === false && dateOf(r.dischargeDate) === f.dischargeDate && (!f.deathDate || dateOf(r.deathDate) === f.deathDate); }
+  function readRec(rid) {
+    return apiGet({ action: 'getResident', id: rid }, 25000).then(function (d) {
+      var r = d && d.record;
+      return r && typeof r === 'object' && String(r.id) === String(rid) && String(r.name || '').trim() ? r : null;
+    });
+  }
+  function goneLocal(rec) {
+    var row = normRosterRow(rec), l = rosterList(), i;
+    for (i = 0; i < l.length; i++) if (l[i] && String(l[i].id) === String(row.id)) {
+      if (!('hospitalized' in row) && 'hospitalized' in l[i]) row.hospitalized = l[i].hospitalized;
+      l[i] = row; break;
+    }
+    saveRosterCache(); writeCommonRoster(); bkMarkStale_();
+    if (typeof curResident !== 'undefined' && curResident && String(curResident.id) === String(rec.id)) { curResident = rec; renderView(rec); }
+    renderRoster();
+  }
+  function goneState(ev) {
+    var S = st;
+    return (S && S.rec[ev.rid] ? Promise.resolve(S.rec[ev.rid]) : readRec(ev.rid)).then(function (r) {
+      if (!r) return { now: '読めませんでした', block: 'この方の記録を読めません。一覧を更新してください' };
+      if (st === S && S) S.rec[ev.rid] = r;
+      var dd = dateOf(r.dischargeDate), de = dateOf(r.deathDate), diff = [];
+      /* 日付の形でない値（移行で入った「未定」など）は、そのまま出す */
+      function show(v, raw) { return K.md(v) || String(raw == null ? '' : raw).slice(0, 20); }
+      if (dd && dd !== ev.day) diff.push('退去日 ' + show(dd, r.dischargeDate));
+      if (ev.kind === 'death' && de && de !== ev.day) diff.push('ご逝去日 ' + show(de, r.deathDate));
+      return { now: (r.active === false ? '退去になっています' : '在籍です') + (dd ? '・退去日 ' + show(dd, r.dischargeDate) : '・退去日は空です') + (ev.kind === 'death' ? (de ? '・ご逝去日 ' + show(de, r.deathDate) : '・ご逝去日は空です') : ''),
+        same: goneSame(r, ev),
+        want: K.wantText(ev, 'master') + '（' + (ev.kind === 'death' ? '退去日・ご逝去日とも ' : '') + K.md(ev.day) + (diff.length ? '。今入っている' + diff.join('・') + 'は、この日に変わります' : '') + '）' };
+    });
+  }
+  function goneApply(ev) {
+    var S = st, dg = dgNow(), at = '', ng = function (m) { if (S) delete S.rec[ev.rid]; return { ok: false, msg: m }; };
+    function alive() { return st === S && dg === dgNow() && live(); }
+    function done(rec) { if (S) S.rec[ev.rid] = rec; if (dg === dgNow() && live()) goneLocal(rec); return { ok: true }; }
+    return readRec(ev.rid).then(function (r) {
+      if (!alive()) return ng('');
+      if (!r) return ng('この方の記録を読めませんでした。何も変えていません。もう一度押してください。');
+      /* 更新時刻が読めない記録は、ほかの端末の保存を消したか確かめられないので、ここからは書かない */
+      if (!isFinite(Date.parse(r.updatedAt))) return ng('この方の記録は更新時刻が読めないため、ここからは変えられません。編集画面で在籍状態と日付を入れて保存してください。');
+      var base = String(r.updatedAt), rec = JSON.parse(JSON.stringify(r)), f = goneFields(ev);
+      Object.keys(f).forEach(function (k) { rec[k] = f[k]; });
+      /* 入院の3項目と定期薬の変更履歴は送らない（編集画面の保存と同じ。サーバーが保存の時点の値を残す） */
+      ['hospitalized', 'hospitalizedAt', 'stateLog', 'medsHistory'].forEach(function (k) { delete rec[k]; });
+      at = new Date().toISOString(); rec.updatedAt = at; rec.updatedBy = rmWho_(); rec.updatedByAt = at;
+      var body = { action: 'saveResident', record: rec, baseUpdatedAt: base };
+      return rmAccessToken_().then(function (tk) {
+        if (!alive()) return ng('');
+        if (tk) body.accessToken = tk;
+        return apiPost(body).then(function (d) {
+          var s = d && d.record || d;
+          if (!s || String(s.id) !== String(ev.rid) || !goneSame(s, ev)) throw new Error('更新できませんでした');
+          return done(s);
+        }).then(null, function (e) {
+          var m = String(e && e.message || e);
+          if (m.indexOf('conflict') >= 0) return ng('ほかの端末がこの方を先に保存していました。何も変えていません。もう一度押すと、新しい中身を読み直して変えます。');
+          if (m.indexOf('refused:') >= 0) return ng('保存が止められました（何も変えていません）。' + m.slice(m.indexOf('refused:') + 8).trim());
+          note('退去', e);
+          /* 失敗と出ても書けていることがあるので、取り直して現物で決める（編集画面の保存と同じ考え方） */
+          return readRec(ev.rid).then(function (g) {
+            if (g && goneSame(g, ev) && Date.parse(g.updatedAt) >= Date.parse(at) - 999) return done(g);
+            return ng(g && saveStampSame_(g.updatedAt, base) ? '変えられませんでした（前のままです）。通信を確かめて、もう一度押してください。' : '変えられたか確かめられませんでした。一覧を更新して確かめてから、もう一度押してください。');
+          }, function () { return ng('変えられたか確かめられませんでした。一覧を更新して確かめてから、もう一度押してください。'); });
+        });
+      });
+    });
+  }
   var adapters = {
     master: {
       /* 押した時に、その方の今の印を保存先から取り直す（手元の名簿は1分ほど古いことがある） */
       fresh: function (ev) {
-        var dg = dgNow();
+        var dg = dgNow(), S = st;
+        if (gone(ev)) return readRec(ev.rid).then(function (r) { if (!r || st !== S || !S || dg !== dgNow() || !live()) return false; S.rec[ev.rid] = r; return true; });
         return apiGet({ action: 'getResident', id: ev.rid }, 25000).then(function (d) {
           var r = d && d.record, p = person(ev.rid);
           if (!r || dg !== dgNow() || !live()) return false;
@@ -76,12 +151,13 @@
         });
       },
       state: function (ev) {
+        if (gone(ev)) return goneState(ev);
         var r = person(ev.rid), want = K.KINDS[ev.kind].place === 'away';
         if (!r) return { now: '名簿に見つかりません', block: '名簿に見つからない方です。一覧を更新してください' };
         return { now: r.hospitalized ? '入院の印が付いています' : '入院の印は付いていません', same: !!r.hospitalized === want,
           want: want && !r.hospitalized && ev.day !== K.todayJst() ? K.wantText(ev, 'master') + '（印の日時は、確定した時になります）' : '' };
       },
-      apply: function (ev) { return hospApply(K.KINDS[ev.kind].place === 'away')(ev); }
+      apply: function (ev) { return gone(ev) ? goneApply(ev) : hospApply(K.KINDS[ev.kind].place === 'away')(ev); }
     }
   };
 
@@ -93,7 +169,7 @@
     var m = $e('mEvent'); if (!m) return;
     opener = document.activeElement;
     var today = K.todayJst();
-    st = { tab: 'add', list: null, admin: false, loading: true, busy: false, msg: '', ng: false, fam: {}, dirty: false, back: {},
+    st = { tab: 'add', list: null, admin: false, loading: true, busy: false, msg: '', ng: false, fam: {}, rec: {}, dirty: false, back: {},
       f: { id: rid == null ? '' : String(rid), kind: '', day: today, back: '', key: newKey() } };
     if (rid != null) { var r = person(rid); if (r) st.f.kind = r.hospitalized ? 'out' : 'in'; }
     m.classList.add('on');
@@ -126,7 +202,7 @@
   function load(keep) {
     var S = st, my = ++gen, dg = dgNow();
     if (!S) return Promise.resolve();
-    S.loading = true; if (!keep) { S.msg = ''; paint(); }
+    S.loading = true; if (!keep) { S.rec = {}; S.msg = ''; paint(); }
     return E.check(function () { return msAuthLoad_(); }).then(function (c) {
       if (my !== gen || dg !== dgNow()) return null;
       if (c.st !== 'ok') { S.loading = false; S.list = null; S.err = c.st === 'ng' ? 'ログインを確かめられませんでした。通信を確かめて［読み直す］を押してください。' : '事務所・管理者としてログインすると使えます。'; paint(); return null; }
@@ -187,7 +263,18 @@
       S.f = { id: '', kind: '', day: S.list ? S.list.today : K.todayJst(), back: '', key: newKey() };
     });
   }
+  /* 退去にする前に1回確かめる。退去にした後は新しく書き始められない画面（受診連絡・事故報告書）がまだなら、それも出す */
   function act(evId, target, what) {
+    var S = st, ev = null; if (!S || S.busy) return;
+    (S.list ? S.list.rows : []).forEach(function (r) { if (r.id === evId) ev = r; });
+    if (!ev || target !== 'master' || what !== 'done' || !gone(ev)) { actGo(evId, target, what); return; }
+    var no = ['visit', 'accident'].filter(function (t) { return ev.targets.indexOf(t) >= 0 && K.isOpen(ev, t, S.list.today); }).map(function (t) { return K.TARGETS[t].label; });
+    ask(E.whoText(who, ev.rid) + ' を「退去」にします（' + K.KINDS[ev.kind].label + 'の日 ' + K.md(ev.day) + '）。\n食事・薬の見守り・貼り薬の一覧から外れ、週間計画でも確定すると、デイ利用表・ワークスケジュールからも外れます。'
+      + (ev.day === S.list.today ? '\n\n今日のワークスケジュールからも、この方の支援の札（実施の印やメモを入れた札も）が消えます。今日の支援が残っている時は、終わってから押してください。' : '')
+      + (no.length ? '\n\nまだ決めていない画面があります: ' + no.join('・') + '\n退去にした後は、そこで新しく書き始められません。書く物がある時は、先に書いてください。' : '')
+      + '\n\n退去にしますか？').then(function (ok) { if (ok && st === S) actGo(evId, target, what); });
+  }
+  function actGo(evId, target, what) {
     var S = st; if (!S || S.busy) return;
     var dg = dgNow(); S.busy = true; S.msg = '変更しています…'; S.ng = false; gen++; paint();
     E.decide({ rpc: rpc, adapters: adapters, reload: fetchList, alive: function () { return st === S && dg === dgNow() && live(); } }, evId, target, what).then(function (r) {
@@ -236,12 +323,12 @@
     var fs = el('fieldset', 'rev-kinds'); fs.appendChild(el('legend', '', '種類'));
     K.kindsOn().forEach(function (k) {
       var l = el('label', 'rev-kind'), i = el('input'); i.type = 'radio'; i.name = 'evKind'; i.id = 'evKind-' + k; i.value = k; i.checked = f.kind === k;
-      i.addEventListener('change', function () { f.kind = k; S.dirty = true; f.key = newKey(); paint(); });
+      i.addEventListener('change', function () { f.kind = k; S.msg = ''; S.ng = false; S.dirty = true; f.key = newKey(); paint(); });
       l.appendChild(i); l.appendChild(el('span', '', K.KINDS[k].icon + ' ' + K.KINDS[k].label)); fs.appendChild(l);
     });
     form.appendChild(fs);
     var kd = f.kind ? K.KINDS[f.kind] : null;
-    var d = el('input'); d.type = 'date'; d.id = 'evDay'; d.value = f.day; d.min = K.addDays(S.list.today, -60); d.max = K.addDays(S.list.today, 60);
+    var d = el('input'); d.type = 'date'; d.id = 'evDay'; d.value = f.day; d.min = K.addDays(S.list.today, -60); d.max = kd && kd.past ? S.list.today : K.addDays(S.list.today, 60);
     d.addEventListener('change', function () { f.day = d.value; S.dirty = true; f.key = newKey(); });
     form.appendChild(field((kd ? kd.label : '出来事') + 'の日', d));
     if (kd && kd.back) {
@@ -253,12 +340,14 @@
     var r = f.id ? person(f.id) : null;
     var cf = r && kd ? K.conflict(S.list, f, r.hospitalized === true) : '';
     if (cf) p.appendChild(el('p', 'rev-bad', '⚠ ' + cf));
-    else if (r && kd && K.targetsOf(f.kind).indexOf('master') >= 0 && !!r.hospitalized === (kd.place === 'away')) p.appendChild(el('p', 'rev-note', r.hospitalized ? 'この方には、もう入院の印が付いています。' : 'この方には、入院の印が付いていません。'));
+    else if (r && kd && !K.isGone(f.kind) && K.targetsOf(f.kind).indexOf('master') >= 0 && !!r.hospitalized === (kd.place === 'away')) p.appendChild(el('p', 'rev-note', r.hospitalized ? 'この方には、もう入院の印が付いています。' : 'この方には、入院の印が付いていません。'));
     if (kd && kd.place === 'away' && K.targetsOf(f.kind).indexOf('master') < 0) p.appendChild(el('p', 'rev-note', '外泊では入院の印を付けません。週間計画の予定・ワークスケジュールの表示・厨房の人数は変わらないので、各担当へ伝えて［確定］を押します。'));
+    if (kd && kd.place === 'gone') p.appendChild(el('p', 'rev-note', '入居者マスタの［確定］で「退去」になり、続けて週間計画でも［確定］すると、デイ利用表・ワークスケジュールなどから外れます。週間計画の予定と、これまでの記録は消えません。今日の支援が残っている時は、終わってから確定してください（今日のワークスケジュールの札も消えます）。'
+      + (r && r.hospitalized ? '入院の印は付いたままで構いません。' : '')));
     if (kd) {
       p.appendChild(el('p', 'rev-note', '入れると、次の画面に「変更の候補」が届きます。入れただけでは何も変わりません。'));
       var ul = el('ul', 'rev-to');
-      K.targetsOf(f.kind, { noDaycare: noDaycare() }).forEach(function (t) { ul.appendChild(el('li', '', K.TARGETS[t].label + '：' + K.wantText({ kind: f.kind }, t))); });
+      K.targetsOf(f.kind, { noDaycare: noDaycare() }).forEach(function (t) { ul.appendChild(el('li', '', K.labelOf(f.kind, t) + '：' + K.wantText({ kind: f.kind }, t))); });
       p.appendChild(ul);
     }
     var go = btn('sue-btn sue-ok', '入れる', add, S.busy || !kd || !f.id); go.id = 'evAdd'; p.appendChild(go);
@@ -291,7 +380,8 @@
       h.appendChild(el('b', '', r.left ? 'まだ確定していない画面 ' + r.left : '全部決まりました'));
       h.appendChild(el('span', 'rev-note', '入れた人 ' + ev.who + '　' + K.stamp(ev.at))); c.appendChild(h);
       var pr = person(ev.rid), mk = ev.marks.master, want = K.KINDS[ev.kind].place === 'away';
-      if (pr && mk && mk.s === 'done' && !ev.sup && !!pr.hospitalized !== want) c.appendChild(el('p', 'rev-bad', '⚠ 確定した後に入院の印が変わっています（今は' + (pr.hospitalized ? '付いています' : '付いていません') + '）。'));
+      if (pr && mk && mk.s === 'done' && !ev.sup && gone(ev)) { if (pr.active !== false) c.appendChild(el('p', 'rev-bad', '⚠ この端末の名簿では、在籍になっています。一覧を更新しても同じなら、確定した後に在籍へ戻されています。')); }
+      else if (pr && mk && mk.s === 'done' && !ev.sup && !!pr.hospitalized !== want) c.appendChild(el('p', 'rev-bad', '⚠ 確定した後に入院の印が変わっています（今は' + (pr.hospitalized ? '付いています' : '付いていません') + '）。'));
       var w = el('div', 'rev-tblw'), t = el('table', 'rev-tbl'), tb = el('tbody'), hr = el('tr');
       ['画面', '状態', '決めた人・時刻', ''].forEach(function (x) { var th = el('th', '', x); th.scope = 'col'; hr.appendChild(th); });
       var thd = el('thead'); thd.appendChild(hr); t.appendChild(thd);
@@ -328,8 +418,8 @@
       }
       ac.appendChild(btn('sue-btn', 'この出来事を取り消す', function () {
         var done = r.cells.filter(function (x) { return x.state === 'done'; }).map(function (x) { return x.label; });
-        ask('この出来事（' + K.evText(ev) + '）を取り消しますか？' + (done.length ? '\nもう確定した画面（' + done.join('・') + '）の変更は戻りません。それぞれの画面で直してください。' : '')
-            + (K.KINDS[ev.kind].place && ev.targets.indexOf('daycare') >= 0 ? '\nデイ利用表の「当日の変更」で、休みの日が合っているかも確かめてください。' : '')).then(function (ok) {
+        ask('この出来事（' + K.evText(ev) + '）を取り消しますか？' + (done.length ? '\nもう確定した画面（' + done.join('・') + '）の変更は戻りません。' + (gone(ev) && done.indexOf(K.labelOf(ev.kind, 'master')) >= 0 ? '在籍に戻す時は、この方の編集画面で在籍状態と日付を直してください。' : 'それぞれの画面で直してください。') : '')
+            + (K.KINDS[ev.kind].place && !gone(ev) && ev.targets.indexOf('daycare') >= 0 ? '\nデイ利用表の「当日の変更」で、休みの日が合っているかも確かめてください。' : '')).then(function (ok) {
           if (ok && st === S) run('res_event_void', { p_event: ev.id }, '出来事を取り消しました。');
         });
       }, S.busy));
