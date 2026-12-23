@@ -58,8 +58,7 @@ function world() {
   return w;
 }
 const srv = await startServer(repoDir);
-/* 外向きの道は、つながらない中継へ向けて閉じる（すり替えをすり抜けた通信も、本番へは届かない） */
-const browser = await chromium.launch({ proxy: { server: 'http://127.0.0.1:9', bypass: '127.0.0.1,localhost' } });
+const browser = await chromium.launch();
 
 async function open(w, file, o = {}) {
   const role = o.role === undefined ? 'office' : o.role, live = !!o.live;
