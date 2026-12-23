@@ -643,17 +643,49 @@
       refreshState();
     });
   })();
+  /* 表の「写す」（2026-12-23 本人指示）。画面に出している表の中身（役割・タイルの名前・数・割合）と数えた日の数だけをクリップボードへ写す。
+     送らない・端末に残さない。写せない端末では同じ文を欄に出して選ぶ */
+  var tdText = '';
+  function tdDays(m, today) {
+    var d = {};
+    Object.keys(m).forEach(function (k) { Object.keys(m[k]).forEach(function (x) { if (x <= today) d[x] = 1; }); });
+    return Object.keys(d).length;
+  }
+  function copyTdStats() {
+    if (!tdText) return;
+    var text = tdText, out = $('tdlow-out'), said = $('tdlow-said');
+    function hand() {
+      if (text !== tdText) return;
+      out.value = text; out.hidden = false; out.focus(); out.select();
+      said.textContent = '自動で写せませんでした。下の文字を選んで「コピー」を押してください。';
+    }
+    said.textContent = '';
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(text).then(function () {
+          if (text !== tdText) return;
+          out.hidden = true; said.textContent = '写しました。貼り付けて渡せます。';
+        }, hand);
+        return;
+      }
+    } catch (e) { /* 下の欄で選ぶ */ }
+    hand();
+  }
+  if ($('tdlow-copy')) $('tdlow-copy').addEventListener('click', copyTdStats); // 前の版の画面にはボタンが無い
   /* この端末で数えた30日分の押された割合を、役割ごとに札（タイルの名前）で並べる。氏名・札の文は持っていないので出ない。
      並びは割合の低い順（出た回数が少なく決めない札は後ろ）。読むだけで書かない */
   function drawTdStats() {
     var box = $('tdlow-stats');
+    var cp = $('tdlow-copy');
+    tdText = '';
+    if (cp) { cp.hidden = true; $('tdlow-out').hidden = true; $('tdlow-said').textContent = ''; }
     if (!box || !window.SUMenu || typeof SUMenu.readToday !== 'function') return;
     try {
       var names = {};
       if (def && Array.isArray(def.sections)) def.sections.forEach(function (s) {
         (s && Array.isArray(s.tiles) ? s.tiles : []).forEach(function (t) { if (t && typeof t.due === 'string' && !names[t.due]) names[t.due] = String(t.nm || '').replace(/\{\{[^}]*\}\}/g, '').trim(); });
       });
-      var today = SUMenu.dayStr(new Date()), f = SUMenu.readToday(today), frag = document.createDocumentFragment(), any = false;
+      var today = SUMenu.dayStr(new Date()), f = SUMenu.readToday(today), frag = document.createDocumentFragment(), any = false, lines = [];
       ROLES.forEach(function (r) {
         var rates = SUMenu.todayRates(f.r[r[0]], today), keys = Object.keys(rates);
         if (!keys.length) return;
@@ -664,6 +696,7 @@
           return ((x.rate === null ? 2 : x.rate) - (y.rate === null ? 2 : y.rate)) || (names[a] || a).localeCompare(names[b] || b, 'ja');
         });
         frag.appendChild(el('h3', 'ms-td-h', r[1]));
+        lines.push('', '【' + r[1] + '】数えた日 ' + tdDays(f.r[r[0]], today) + '日', ['札', '出た', '押された', '押された割合'].join('\t'));
         var tb = el('table', 'ms-td'), hr = el('tr');
         ['札', '出た', '押された', '押された割合'].forEach(function (h) { var th = el('th', null, h); th.setAttribute('scope', 'col'); hr.appendChild(th); });
         var th0 = el('thead'); th0.appendChild(hr); tb.appendChild(th0);
@@ -673,6 +706,7 @@
           var pc = x.rate === null ? '—' : (Math.round(x.rate * 1000) / 10) + '%';
           if (x.shown < SUMenu.TODAY_MIN) pc += '（' + SUMenu.TODAY_MIN + '回未満・決めない）';
           else if (x.low) pc += '（ほかにまとめる対象）';
+          lines.push([names[k] || k, x.shown, x.click, pc].join('\t'));
           tr.appendChild(el('td', null, names[k] || k));
           tr.appendChild(el('td', 'num', String(x.shown)));
           tr.appendChild(el('td', 'num', String(x.click)));
@@ -683,6 +717,10 @@
       });
       if (!any) frag.appendChild(el('p', 'muted', 'この端末では、まだ30日の間に今日やることの札が出ていません。'));
       box.replaceChildren(frag);
+      if (any && cp) {
+        tdText = ['今日やることの押された割合（この端末の30日分・' + today + ' 時点）'].concat(lines).join('\n');
+        cp.hidden = false;
+      }
     } catch (e) {
       try { if (window.SUErrors && SUErrors.note) SUErrors.note('メニューの設定', e, 'menu-settings.js'); } catch (e2) { /* 表なしで選べる */ }
     }

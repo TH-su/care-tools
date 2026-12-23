@@ -92,5 +92,11 @@ t('管理者の画面は30日分を役割ごとに並べる', /todayRates\(f\.r\
 t('保存の時に予約の鍵を持ち回る', /if \(model\.hide\[r\[0\]\]\[SUMenu\.TODAY_LOW\]\) list\.push\(SUMenu\.TODAY_LOW\);/.test(MS));
 t('管理者の画面に役割ごとの選ぶ欄がある', ['admin', 'office', 'field'].every((r) => MSH.includes('name="tdlow" value="' + r + '"')));
 
+/* 6 表の「写す」（2026-12-23 本人指示） */
+const cps = MS.slice(MS.indexOf('var tdText'), MS.indexOf('function drawTdStats()'));
+t('「写す」はクリップボードだけ（送らない・端末に残さない）', /clipboard\.writeText\(text\)/.test(cps) && !/fetch|rpc\(|XMLHttpRequest|sendBeacon|localStorage|sessionStorage|setItem|innerHTML/.test(cps));
+t('「写す」は初めは隠れていて、表に数がある時だけ出す', /id="tdlow-copy"[^>]* hidden>写す<\/button>/.test(MSH) && /if \(any && cp\) \{[\s\S]{0,160}cp\.hidden = false;/.test(tds));
+t('ボタンの無い前の版の画面でも止まらない', /if \(\$\('tdlow-copy'\)\) \$\('tdlow-copy'\)\.addEventListener/.test(cps));
+
 console.log(`\nmenu_today_stat_test: ${pass} 合格 / ${fail} 不合格`);
 process.exit(fail ? 1 : 0);
