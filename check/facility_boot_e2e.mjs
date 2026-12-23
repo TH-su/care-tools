@@ -127,6 +127,17 @@ async function makeEnv(browser, srv, { seeded, floorNos, daycare, dcIdx }) {
         '/rest/v1/rpc/med_watch_count': { ok: true, ver: 1, today: TODAY, concern: 0 },
         '/rest/v1/rpc/med_watch_list': { ok: true, ver: 1, today: TODAY, rows: [], can_decide: true },
         '/rest/v1/rpc/med_watch_review_get': { ok: true, can_decide: true, latest: null, other: null },
+        /* 2026-12-16〜23 に足された口（記録の完成度・設定の任された人・服薬情報提供書・証の期限・手当ての記録・救急の紙・出来事・話して残す）。
+           空の答え（形は共通 DB の移行 統合 0227・0232・0233・0238・0244・0245・0249・0250 と画面が読む形・2026-12-23。今の main で (B) が11件落ちていた） */
+        '/rest/v1/rpc/rc_month_get': { ok: true, ver: 1, ym: TODAY.slice(0, 7), months: [] },
+        '/rest/v1/rpc/kintai_set_can': { ok: true, can: false },
+        '/rest/v1/rpc/med_trace_month': { ok: true, ver: 1, today: TODAY, months: [] },
+        '/rest/v1/rpc/res_ins_count': { ok: true, ver: 1, over: 0, d30: 0, d60: 0 },
+        '/rest/v1/rpc/ww_act_list': { ok: true, rows: [] },
+        '/rest/v1/rpc/fs_emg_miss_count': { ok: true, ver: 1, today: TODAY, n: 0, total: 0 },
+        '/rest/v1/rpc/res_event_list': { ok: true, ver: 1, today: TODAY, rows: [] },
+        '/rest/v1/rpc/res_event_due': { ok: true, n: 0, by: {} },
+        '/rest/v1/rpc/vn_list': { ok: true, waiting: 0, oldest: null, failed: [], items: [], people: [] },
         '/rest/v1/acc_reports': [],
         '/rest/v1/master_residents': [],
       };

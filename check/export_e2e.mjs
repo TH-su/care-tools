@@ -198,11 +198,14 @@ try {
     t('パスフレーズはどこにも送らない（データベース・GAS への送信の本文に無い）', state.posts.length > 0 && state.posts.every((b) => !b.includes(PASS)), state.posts.length);
     t('同期データは 2000 行ずつ3回に分けて読んだ', ['kv_entries@0', 'kv_entries@2000', 'kv_entries@4000'].every((x) => state.pages.includes(x)) && state.pages.filter((x) => x.startsWith('kv_entries')).length === 3, state.pages);
     /* 書き出しの呼び出しだけで順を見る。端末登録の節（d090530 で足した accounts-enroll.js）は画面を開いた時に
-       device_enroll_* を呼ぶので、それ以外の呼び出しが混ざっていないことも確かめる */
+       device_enroll_* を、2段階認証のやり直し（accounts-mfa.js）は mfa_reset_state を、変更の記録（accounts-history.js）は account_history を読む。
+       それ以外の呼び出しが混ざっていないことと、その読み取りが書き出しを始めた後に混ざらないことも確かめる */
+    const onOpen = (c) => c.startsWith('device_enroll_') || c === 'mfa_reset_state' || c === 'account_history';
+    const began = state.calls.indexOf('export_begin');
     const exCalls = state.calls.filter((c) => c.startsWith('export_'));
-    t('呼んだ順: 始める → 表ごと → 終える（ほかは画面を開いた時の端末登録の一覧だけ）',
+    t('呼んだ順: 始める → 表ごと → 終える（ほかは画面を開いた時の読み取りだけ・始めた後は書き出しだけ）',
       exCalls[0] === 'export_begin' && exCalls[exCalls.length - 1] === 'export_finish' &&
-      state.calls.every((c) => c.startsWith('export_') || c.startsWith('device_enroll_')), state.calls);
+      state.calls.every((c, i) => c.startsWith('export_') || (i < began && onOpen(c))), state.calls);
     t('終わりの記録: 受け取った件数が数えた件数と同じ・GAS の分・ファイル名',
       JSON.stringify(state.finish.p_got) === JSON.stringify(state.run.db_counts) && state.finish.p_file === dl.suggestedFilename() &&
       state.finish.p_gas['体重管理'].ok === true && state.finish.p_gas['体重管理'].count === 2 && state.finish.p_gas['ジェノグラム（家族構成図）'].ok === false, state.finish);
