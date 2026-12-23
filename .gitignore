@@ -114,6 +114,7 @@
 !/check/kintai_extras_e2e.mjs
 !/check/kintai_views_e2e.mjs
 !/check/kintai_list_e2e.mjs
+!/check/kintai_names_e2e.mjs
 !/check/office_nav_e2e.mjs
 !/check/kintai_sched_hist_e2e.mjs
 !/check/build-holidays-fixture.mjs
@@ -428,6 +429,7 @@
 !/payroll-list.js
 !/office-list.css
 !/kintai-list.js
+!/kintai-names.js
 !/kintai-timecard.js
 !/office-dense.css
 # 収支の見通し（入居者マスタの「💴 収支の見通し」）の計算の純関数（2026-11-07 本人指示）。規則だけで、入居者の氏名・金額は含まない

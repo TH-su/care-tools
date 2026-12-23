@@ -24,7 +24,7 @@
 <link rel="preload" as="script" href="kintai-holiday.js?v=2026-11-25">
 <link rel="preload" as="script" href="kintai-yearly.js?v=2026-11-25">
 <link rel="preload" as="script" href="kintai-views.js?v=2026-12-17">
-<link rel="preload" as="script" href="kintai-shaho.js?v=2026-11-25">
+<link rel="preload" as="script" href="kintai-shaho.js?v=2026-12-23">
 <link rel="preload" as="script" href="kintai-cert-calc.js?v=2026-11-25">
 <link rel="preload" as="script" href="kintai-cert.js?v=2026-12-17">
 <link rel="preload" as="script" href="kintai-staffing-calc.js?v=2026-11-28">
@@ -36,8 +36,9 @@
 <link rel="preload" as="script" href="kintai-visit-calc.js?v=2026-12-10">
 <link rel="preload" as="script" href="kintai-visits.js?v=2026-12-10">
 <link rel="preload" as="script" href="kintai-sched-hist.js?v=2026-12-17">
+<link rel="preload" as="script" href="kintai-names.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-qr.js?v=2026-11-08">
-<link rel="preload" as="script" href="kintai.js?v=2026-12-22.1">
+<link rel="preload" as="script" href="kintai.js?v=2026-12-23">
 <link rel="preload" as="script" href="kintai-board-calc.js?v=2026-12-09">
 <link rel="preload" as="script" href="kintai-board.js?v=2026-11-25">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-23">
@@ -73,7 +74,7 @@
 <script src="kintai-holiday.js?v=2026-11-25"></script>
 <script src="kintai-yearly.js?v=2026-11-25"></script>
 <script src="kintai-views.js?v=2026-12-17"></script>
-<script src="kintai-shaho.js?v=2026-11-25"></script>
+<script src="kintai-shaho.js?v=2026-12-23"></script>
 <script src="kintai-cert-calc.js?v=2026-11-25"></script>
 <script src="kintai-cert.js?v=2026-12-17"></script>
 <script src="kintai-staffing-calc.js?v=2026-11-28"></script>
@@ -146,6 +147,30 @@ dialog::backdrop{background:rgba(20,33,61,.35)}
 fieldset{border:1px solid var(--line);border-radius:10px;margin:10px 0;padding:8px 12px}
 legend{font-weight:600;padding:0 6px}
 .help{color:var(--muted);font-size:13px;margin:4px 0}
+/* 打刻画面の名前（kintai-names.js・2026-12-23 本人指示・見た目は仮置き） */
+.kn-lead{margin:0 0 4px}
+.kn-bar{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.kn-msg{display:block;position:sticky;top:0;z-index:1;background:var(--card);min-height:24px;margin:4px 0 0;padding:4px 0;font-weight:700;color:var(--ok)}
+.kn-msg.ng{color:var(--ng)}
+.kn-list{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.kn-list li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 4px;border-bottom:1px solid var(--line)}
+.kn-list li[hidden]{display:none}
+.kn-list li.busy{opacity:.6}
+.kn-nm{min-width:0;overflow-wrap:anywhere;font-size:16px}
+.kn-nm .raw{display:block;font-size:13px}
+.kn-list li.off .kn-nm b{color:var(--muted);font-weight:400}
+.kn-sw{flex:0 0 auto;display:inline-flex;border:1px solid var(--focus);border-radius:10px;overflow:hidden}
+.kn-sw button{min-height:44px;min-width:72px;padding:0 10px;border:0;background:var(--card);color:var(--ink);font:inherit;font-size:15px;cursor:pointer}
+.kn-sw button[aria-pressed="true"]{background:var(--focus);color:var(--pri-tx);font-weight:700}
+.kn-sw button:focus-visible{outline:3px solid var(--ink);outline-offset:-5px}
+.kn-sw button[aria-pressed="true"]:focus-visible{outline-color:var(--pri-tx)}
+.kn-err{display:block;color:var(--ng);font-size:14px;font-weight:700}
+.kn-err[hidden]{display:none}
+#kn-h:focus{outline:0}
+.kn-only{max-width:720px}
+.kn-only h2{font-size:18px;margin:0 0 8px}
+/* 名簿に無い事務所の人: 一覧だけにする（左のメニュー・アイコンの列・月分の行は使えないので隠す。su-office-look.css の並びより強くする） */
+html.kn-only-on #g-app > :not(#g-main),html.kn-only-on .sui-band,html.kn-only-on #g-to-pay{display:none!important}
 .kv{display:grid;grid-template-columns:max-content 1fr;gap:6px 12px;align-items:center}
 /* 日ごとのまとめの札（押すとその人だけに絞る） */
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
@@ -350,6 +375,7 @@ body:has(#g-gate:not([hidden])) .sui-band{display:none}
     </div>
     <span id="g-period" class="raw"></span>
     <div class="su-mact">
+      <button type="button" class="btn sm" id="g-names" hidden>打刻画面の名前</button>
       <button type="button" class="btn sm" id="g-import">シフトを取り込み直す</button>
       <button type="button" class="btn sm" id="g-reload">読み直す</button>
     </div>
@@ -378,8 +404,9 @@ body:has(#g-gate:not([hidden])) .sui-band{display:none}
 <script src="kintai-visit-calc.js?v=2026-12-10"></script>
 <script src="kintai-visits.js?v=2026-12-10"></script>
 <script src="kintai-sched-hist.js?v=2026-12-17"></script>
+<script src="kintai-names.js?v=2026-12-23"></script>
 <script src="su-qr.js?v=2026-11-08"></script>
-<script src="kintai.js?v=2026-12-22.1"></script>
+<script src="kintai.js?v=2026-12-23"></script>
 <script src="kintai-board-calc.js?v=2026-12-09"></script>
 <script src="kintai-board.js?v=2026-11-25"></script>
 <script src="su-shell.js?v=2026-12-23"></script>
