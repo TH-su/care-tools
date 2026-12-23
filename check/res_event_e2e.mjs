@@ -277,7 +277,8 @@ const scenes = {
     await row.locator('select').selectOption('要介護3'); await row.locator('input').nth(0).fill('2027-12-31'); await row.locator('input').nth(1).fill(jst(-1));
     const dlg = p.locator('dialog[open]').filter({ hasText: 'この内容で保存しますか' }).first();
     await row.locator('[data-act="done"]').click(); const own = await vis(dlg, 3000);
-    t('区分変更: 確かめの窓に今と新しい介護度が並ぶ', own && /今: 要介護2[^]*新: 要介護3/.test(await dlg.innerText())); await shot(p, '33-区分変更の確かめ');
+    t('区分変更: 確かめの窓に今と新しい介護度が並ぶ', own && /今: 要介護2[^]*新: 要介護3/.test(await dlg.innerText()));
+    t('区分変更: 前の期間より先に終わる時の注意が、受け口の数え方（統合 0253・期間の外は今の介護度で数えて知らせる）と同じ', /前の期間（2028-12-31まで）より先に終わります。[^\n]*「認定の期間の外の日」の知らせが出て、この新しい介護度のまま数えます/.test(await dlg.innerText()) && !/前の介護度で数え/.test(await dlg.innerText())); await shot(p, '33-区分変更の確かめ');
     await p.keyboard.press('Escape'); await p.waitForTimeout(300);
     t('区分変更: やめると何も変わらず、入れた値は残る', !bodies.length && await row.locator('select').inputValue() === '要介護3');
     const yes = async () => { const m0 = await p.locator('.rev-msg').first().textContent(); await row.locator('[data-act="done"]').click(); await vis(dlg, 5000); await p.waitForTimeout(450); await p.click('dialog[open] .sud-btn.pri'); await p.waitForFunction((x) => { const m = document.querySelector('.rev-msg'); return m && m.textContent && m.textContent !== x && !/変更しています/.test(m.textContent); }, m0, { timeout: 30000 }).catch(() => 0); return p.locator('.rev-msg').first().textContent(); };

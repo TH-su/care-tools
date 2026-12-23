@@ -351,7 +351,7 @@
     p.touched = true;   // 確かめの窓に出した値のまま保存する（履歴から入れ直さない）
     ask(E.whoText(who, ev.rid) + ' の介護度を変えます。\n\n今: ' + (r ? careText(r) : '—') + '\n新: ' + c.v.level + '・認定期間 ' + c.v.start + '〜' + c.v.end + (c.v.cert ? '・認定日 ' + c.v.cert : '')
       + (r && r.careLevel === c.v.level ? '\n\n介護度は前と同じです。期間だけが変わります。' : '')
-      + (r && r.careCertEnd > c.v.end ? '\n\n⚠ 新しい期間は、前の期間（' + r.careCertEnd + 'まで）より先に終わります。終わる前に次の認定を入れないと、週間計画は前の介護度で数えます。' : '')
+      + (r && r.careCertEnd > c.v.end ? '\n\n⚠ 新しい期間は、前の期間（' + r.careCertEnd + 'まで）より先に終わります。終わる前に次の認定を入れないと、週間計画に「認定の期間の外の日」の知らせが出て、この新しい介護度のまま数えます。' : '')
       + '\n\n週間計画の単位と限度額は、この日にさかのぼって新しい介護度で数え直されます。前の分は「介護度の変更履歴」に残ります。\n\nこの内容で保存しますか？').then(function (ok) { if (ok && st === S) actGo(ev.id, 'care_level', 'done'); });
   }
   function actGo(evId, target, what) {
