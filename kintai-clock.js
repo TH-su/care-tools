@@ -7,6 +7,10 @@
  * ・v3（2026-11-19・ROOT-v3-clock-flow.md）: 最初の画面（待受）は特大の「出勤」「退勤」→ 氏名を選ぶ → パスコード（＝打刻の番号）→ 完了。
  *   照合は kintai_clock_check（選んだ人と番号が合うか）。合えば v2 と同じ逆押しの確かめ・送信・控え・完了画面を通る。
  *   名簿（kintai_clock_roster）が読めない時は、待受のボタンから v2 の番号の流れ（番号→名前→出勤/退勤）へ。番号の流れはそのまま残す
+ * ・氏名の並び（2026-12-23 本人指示）: いつもは入職順（左から右・上から下）。「五十音順」を押すと、あ行・か行…に分けて出す。
+ *   待受へ戻るたびに入職順に戻す（共有のタブレットなので、次の人に前の人の選び方を残さない・端末にも残さない）。
+ *   順番は名簿（統合 0251 の hire_order・kana_order・kana_row）が数字で返す（番号・入職日・ふりがなは受け取らない）。
+ *   順番の無い名簿（0251 の前）は今までの名前順で出し、並びのボタンを出さない
  * ・時刻はデータベースの時計（端末の時計を信じない）。通信できない時は端末に控え、つながったら端末の時刻の印つきで送る
  * ・端末に残すのは「番号・出勤か退勤か・控えの番号・端末の時刻」だけ（名前・名簿は残さない＝CLAUDE.md §2-5）。
  *   ほかに残すのは、氏名の画面で選んだ事業所（UI の状態・kintai_clock_office）だけ。名簿・選んだ人・パスコードはメモリだけ
@@ -26,6 +30,9 @@
   var roster = null, rosterTry = 0, rosterP = null, pickKind = null, pickSt = null, passFails = 0, paintAt = 0;
   var OFFICES = [['all', '全部'], ['facility', '施設'], ['visit', '訪問介護'], ['day', '通所介護']];
   var office = 'all';
+  /* 氏名の並び。hire＝入職順（いつも）・kana＝五十音順（メモリだけ・待受へ戻ると入職順）。ordered＝名簿に順番が付いている */
+  var SORTS = [['hire', '入職順'], ['kana', '五十音順']], ROWS = ['あ行', 'か行', 'さ行', 'た行', 'な行', 'は行', 'ま行', 'や行', 'ら行', 'わ行'];
+  var sortBy = 'hire', ordered = false;
   var $ = function (id) { return document.getElementById(id); };
 
   function note(where, e) { try { if (window.SUErrors && window.SUErrors.note) window.SUErrors.note('出勤・退勤の打刻', e, 'clock:' + where); } catch (_) {} }
@@ -154,7 +161,7 @@
   function armIdle() { clearTimeout(idleT); if (view !== 'home') idleT = setTimeout(reset, IDLE_MS); }
   function reset() {
     if (view === 'sending') return;   /* 送信中は戻さない（打刻を落とさない・反証レビュー指摘1） */
-    gen++; clearTimeout(doneT); clearTimeout(idleT); code = ''; who = null; busyPunch = false; pickKind = null; pickSt = null; passFails = 0;
+    gen++; clearTimeout(doneT); clearTimeout(idleT); code = ''; who = null; busyPunch = false; pickKind = null; pickSt = null; passFails = 0; sortBy = 'hire';
     paintHome('');
     if (Date.now() - rosterTry >= ROSTER_STALE_MS) loadRoster();   /* 待受へ戻った時、最後に読みに行ってから1分以上なら名簿を読み直す */
   }
@@ -230,15 +237,20 @@
   }
 
   /* ── v3: 名簿（画面を開いた時・5分ごと・待受へ戻った時に読む。読めない時は前に読めた名簿をそのまま使う） ── */
+  function rank(v) { return typeof v === 'number' && v > 0 && v % 1 === 0 ? v : 0; }   /* 順番は 1 以上の整数だけ（ほかは 0＝無い） */
   function loadRoster() {
     if (rosterP) return rosterP;
     rosterTry = Date.now();
     rosterP = withTimeout(rpc('kintai_clock_roster', {}), ROSTER_TIMEOUT_MS).then(function (r) {
       if (!r || r.ok !== true || !Array.isArray(r.staff)) return;
       var list = r.staff.filter(function (s) { return s && typeof s.id === 'string' && s.id && typeof s.name === 'string' && s.name; })
-        .map(function (s) { return { id: s.id, name: s.name, office: isOffice(s.office) && s.office !== 'all' ? s.office : null }; });
-      list.sort(function (a, b) { return a.name.localeCompare(b.name, 'ja'); });
-      roster = list;
+        .map(function (s) {
+          return { id: s.id, name: s.name, office: isOffice(s.office) && s.office !== 'all' ? s.office : null,
+            hire: rank(s.hire_order), kana: rank(s.kana_order), row: s.kana_row === 0 || (rank(s.kana_row) && s.kana_row < ROWS.length) ? s.kana_row : -1 };
+        });
+      var has = list.length > 0 && list.every(function (s) { return s.hire && s.kana; });
+      list.sort(function (a, b) { return (has ? a.hire - b.hire : 0) || a.name.localeCompare(b.name, 'ja'); });
+      roster = list; ordered = has;
     })['catch'](function (e) {
       /* 関数がまだ無い（0100 の前）・通信できない は、番号の流れで打刻できるので記録しない */
       var c = e && e.code;
@@ -248,18 +260,28 @@
   }
 
   /* ── v3: 氏名を選ぶ ── */
+  function nmBtn(s) { return '<button type="button" class="nm" data-sid="' + esc(s.id) + '">' + esc(s.name) + '</button>'; }
+  /* 五十音順: 行ごとに見出しを付けて分ける（いない行は出さない・ふりがなの分からない人は最後の「その他」） */
+  function kanaHtml(list) {
+    var by = list.slice().sort(function (a, b) { return a.kana - b.kana; });
+    return '<div class="kana" role="group" aria-labelledby="k-pkq">' + ROWS.concat(['その他']).map(function (label, i) {
+      var row = i < ROWS.length ? i : -1, g = by.filter(function (s) { return s.row === row; });
+      return g.length ? '<div class="kr" role="group" aria-labelledby="k-kr' + i + '"><p class="kr-h" id="k-kr' + i + '">' + label + '</p><div class="names">' + g.map(nmBtn).join('') + '</div></div>' : '';
+    }).join('') + '</div>';
+  }
   function paintPick() {
     view = 'pick'; mark(); panelTone('');
     var label = pickKind === 'in' ? '出勤' : '退勤';
     var list = (roster || []).filter(function (s) { return office === 'all' || s.office === office; });
     $('k-panel').innerHTML = '<div class="pk-top"><p class="pk-q ' + (pickKind === 'in' ? 'q-in' : 'q-out') + '" id="k-pkq">' + esc(label + 'する人を選んでください') + '</p>' +
       '<button type="button" class="pk-no" data-k="home">やめる</button></div>' +
-      '<div class="offs" role="group" aria-label="事業所">' + OFFICES.map(function (o) {
+      (ordered ? '<div class="pk-bar">' : '') + '<div class="offs" role="group" aria-label="事業所">' + OFFICES.map(function (o) {
         return '<button type="button" class="off' + (o[0] === office ? ' on' : '') + '" data-o="' + o[0] + '" aria-pressed="' + (o[0] === office ? 'true' : 'false') + '">' + o[1] + '</button>';
       }).join('') + '</div>' +
-      (list.length ? '<div class="names" role="group" aria-labelledby="k-pkq">' + list.map(function (s) {
-        return '<button type="button" class="nm" data-sid="' + esc(s.id) + '">' + esc(s.name) + '</button>';
-      }).join('') + '</div>' : '<p class="state">この事業所の人は名簿にいません。「全部」を押してください。</p>');
+      (ordered ? '<div class="srt" role="group" aria-label="名前の並び">' + SORTS.map(function (o) {
+        return '<button type="button" class="so' + (o[0] === sortBy ? ' on' : '') + '" data-s="' + o[0] + '" aria-pressed="' + (o[0] === sortBy ? 'true' : 'false') + '">' + o[1] + '</button>';
+      }).join('') + '</div></div>' : '') +
+      (list.length ? (ordered && sortBy === 'kana' ? kanaHtml(list) : '<div class="names" role="group" aria-labelledby="k-pkq">' + list.map(nmBtn).join('') + '</div>') : '<p class="state">この事業所の人は名簿にいません。「全部」を押してください。</p>');
     say(label + 'する人を選んでください');
     armIdle();
   }
@@ -607,6 +629,14 @@
         return;
       }
       if (o) { if (view === 'pick' && isOffice(o)) { office = o; saveOffice(o); paintPick(); } return; }
+      var so = b.getAttribute('data-s');
+      if (so) {
+        if (view === 'pick' && !tooSoon() && (so === 'hire' || so === 'kana')) {
+          sortBy = so; paintPick(); say(so === 'kana' ? '五十音順に並べました' : '入職順に並べました');
+          try { $('k-panel').querySelector('[data-s="' + so + '"]').focus(); } catch (_) {}   /* 描き直しで焦点を失わない */
+        }
+        return;
+      }
       if (sid) { if (view === 'pick' && !tooSoon()) pickStaff(sid); return; }
       var k = b.getAttribute('data-k');
       if (!k) return;
