@@ -23,6 +23,7 @@
     'care-meeting': 'h-care-meeting',
     'hospital-visit': 'h-hospital-visit',
     'accident-report': 'h-accident-report',
+    'voice-note': 'h-voice-note',
     'equip-log': 'h-equip-log',
     'supplies': 'h-supplies',
     'care-schedule': 'h-care-schedule',

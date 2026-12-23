@@ -135,50 +135,57 @@ t('7e ログインの記録が無い端末では控えを使わない（ログ�
 
 console.log('8 ケアログのボタン');
 const resTiles = DEF.sections.find(s => s.id === 'sec-resident').tiles;
-const care = resTiles.slice(-6)[0], day = DEF.sections.find(s => s.id === 'sec-daycare').tiles.slice(-1)[0], mtg = resTiles.slice(-5)[0], equip = resTiles.slice(-4)[0], hv = resTiles.slice(-3)[0], acc = resTiles.slice(-2)[0], hy = resTiles.slice(-1)[0];
-t('8a 入居者の区分の末尾から6枚目にケアログ（別サイト・事務所専用ではない。デイは 2026-10-26 にデイの区分へ移した）',
+const care = resTiles.slice(-7)[0], day = DEF.sections.find(s => s.id === 'sec-daycare').tiles.slice(-1)[0], mtg = resTiles.slice(-6)[0], equip = resTiles.slice(-5)[0], hv = resTiles.slice(-4)[0], acc = resTiles.slice(-3)[0], hy = resTiles.slice(-2)[0], vn = resTiles.slice(-1)[0];
+t('8a 入居者の区分の末尾から7枚目にケアログ（別サイト・事務所専用ではない。デイは 2026-10-26 にデイの区分へ移した）',
   care.href === 'https://th-su.github.io/care-log/' && care.nm === 'ケアログ' && care.ext === true && !care.officeOnly, care);
 t('8c デイの区分の末尾はデイ（ケアログのデイの画面・名前の事業所名は施設情報から・別サイト・事務所専用ではない）',
   day.href === 'https://th-su.github.io/care-log/#/record/daycare' && day.nm === 'デイ {{通所}}' && day.ext === true && !day.officeOnly, day);
-t('8d 末尾から5枚目は担当者会議の記録（事務所専用・2026-10-25）、4枚目は設備・修繕の記録（事務所専用・2026-11-03）、3枚目は受診連絡（事務所専用・2026-11-27）、2枚目は事故報告書（事務所専用・2026-11-28）、末尾はヒヤリハット（現場も使う・事務所専用でない・2026-12-08）',
+t('8d 末尾から6枚目は担当者会議の記録（事務所専用・2026-10-25）、5枚目は設備・修繕の記録（事務所専用・2026-11-03）、4枚目は受診連絡（事務所専用・2026-11-27）、3枚目は事故報告書（事務所専用・2026-11-28）、2枚目はヒヤリハット（現場も使う・事務所専用でない・2026-12-08）、末尾は話して残す（現場も使う・2026-12-23）',
   mtg.href === 'care-meeting.html' && mtg.nm === '担当者会議の記録' && mtg.officeOnly === true && !mtg.ext
   && equip.href === 'equip-log.html' && equip.nm === '設備・修繕の記録' && equip.officeOnly === true && !equip.ext
   && hv.href === 'hospital-visit.html' && hv.nm === '受診連絡' && hv.officeOnly === true && !hv.ext
   && acc.href === 'accident-report.html' && acc.nm === '事故報告書' && !acc.officeOnly && !acc.adminOnly && !acc.ext
-  && hy.href === 'accident-report.html?view=hiyari' && hy.nm === 'ヒヤリハット' && !hy.officeOnly && !hy.adminOnly && !hy.ext, [mtg, equip, hv, acc, hy]);
+  && hy.href === 'accident-report.html?view=hiyari' && hy.nm === 'ヒヤリハット' && !hy.officeOnly && !hy.adminOnly && !hy.ext
+  && vn.href === 'voice-note.html' && vn.nm === '話して残す' && !vn.officeOnly && !vn.adminOnly && !vn.ext, [mtg, equip, hv, acc, hy, vn]);
 t('8e 担当者会議の記録を足す前の並び（設備・修繕の記録もまだ無い）で保存した設定でも、入居者の区分の並びは既定のまま・フェイスシートの新しい行の印も残る（2026-10-25 審査の指摘）', (function () {
-  const prev = {}; DEF.sections.forEach(s => { prev[s.id] = s.tiles.map(x => x.href).filter(h => h !== 'care-meeting.html' && h !== 'equip-log.html' && h !== 'hospital-visit.html' && h !== 'accident-report.html' && h !== 'accident-report.html?view=hiyari'); });
+  const prev = {}; DEF.sections.forEach(s => { prev[s.id] = s.tiles.map(x => x.href).filter(h => h !== 'care-meeting.html' && h !== 'equip-log.html' && h !== 'hospital-visit.html' && h !== 'accident-report.html' && h !== 'accident-report.html?view=hiyari' && h !== 'voice-note.html'); });
   const out = M.arrange(DEF, { ver: 1, order: prev, secs: DEF.sections.map(s => s.id) }, 'office');
   const got = out.sections.find(s => s.id === 'sec-resident').tiles;
   return got.map(x => x.href).join('|') === resTiles.map(x => x.href).join('|') && got.some(x => x.href === 'facesheet.html' && x.newrow === true);
 })());
 t('8e2 設備・修繕の記録を足す前の並びで保存した設定でも、入居者の区分の並びは既定のまま・フェイスシートの新しい行の印も残る（2026-11-03・8e と同じ形）', (function () {
-  const prev = {}; DEF.sections.forEach(s => { prev[s.id] = s.tiles.map(x => x.href).filter(h => h !== 'equip-log.html' && h !== 'hospital-visit.html' && h !== 'accident-report.html' && h !== 'accident-report.html?view=hiyari'); });
+  const prev = {}; DEF.sections.forEach(s => { prev[s.id] = s.tiles.map(x => x.href).filter(h => h !== 'equip-log.html' && h !== 'hospital-visit.html' && h !== 'accident-report.html' && h !== 'accident-report.html?view=hiyari' && h !== 'voice-note.html'); });
   const out = M.arrange(DEF, { ver: 1, order: prev, secs: DEF.sections.map(s => s.id) }, 'office');
   const got = out.sections.find(s => s.id === 'sec-resident').tiles;
   return got.map(x => x.href).join('|') === resTiles.map(x => x.href).join('|') && got.some(x => x.href === 'facesheet.html' && x.newrow === true);
 })());
 t('8e3 受診連絡を足す前の並びで保存した設定でも、入居者の区分の並びは既定のまま・フェイスシートの新しい行の印も残る（2026-11-27・8e と同じ形）', (function () {
-  const prev = {}; DEF.sections.forEach(s => { prev[s.id] = s.tiles.map(x => x.href).filter(h => h !== 'hospital-visit.html' && h !== 'accident-report.html' && h !== 'accident-report.html?view=hiyari'); });
+  const prev = {}; DEF.sections.forEach(s => { prev[s.id] = s.tiles.map(x => x.href).filter(h => h !== 'hospital-visit.html' && h !== 'accident-report.html' && h !== 'accident-report.html?view=hiyari' && h !== 'voice-note.html'); });
   const out = M.arrange(DEF, { ver: 1, order: prev, secs: DEF.sections.map(s => s.id) }, 'office');
   const got = out.sections.find(s => s.id === 'sec-resident').tiles;
   return got.map(x => x.href).join('|') === resTiles.map(x => x.href).join('|') && got.some(x => x.href === 'facesheet.html' && x.newrow === true);
 })());
 t('8e4 事故報告書を足す前の並びで保存した設定でも、入居者の区分の並びは既定のまま・フェイスシートの新しい行の印も残る（2026-11-28・8e と同じ形）', (function () {
-  const prev = {}; DEF.sections.forEach(s => { prev[s.id] = s.tiles.map(x => x.href).filter(h => h !== 'accident-report.html' && h !== 'accident-report.html?view=hiyari'); });
+  const prev = {}; DEF.sections.forEach(s => { prev[s.id] = s.tiles.map(x => x.href).filter(h => h !== 'accident-report.html' && h !== 'accident-report.html?view=hiyari' && h !== 'voice-note.html'); });
   const out = M.arrange(DEF, { ver: 1, order: prev, secs: DEF.sections.map(s => s.id) }, 'office');
   const got = out.sections.find(s => s.id === 'sec-resident').tiles;
   return got.map(x => x.href).join('|') === resTiles.map(x => x.href).join('|') && got.some(x => x.href === 'facesheet.html' && x.newrow === true);
 })());
 t('8e5 ヒヤリハットを足す前の並びで保存した設定でも、入居者の区分の並びは既定のまま・フェイスシートの新しい行の印も残る（2026-12-08・8e と同じ形）', (function () {
-  const prev = {}; DEF.sections.forEach(s => { prev[s.id] = s.tiles.map(x => x.href).filter(h => h !== 'accident-report.html?view=hiyari'); });
+  const prev = {}; DEF.sections.forEach(s => { prev[s.id] = s.tiles.map(x => x.href).filter(h => h !== 'accident-report.html?view=hiyari' && h !== 'voice-note.html'); });
   const out = M.arrange(DEF, { ver: 1, order: prev, secs: DEF.sections.map(s => s.id) }, 'office');
   const got = out.sections.find(s => s.id === 'sec-resident').tiles;
   return got.map(x => x.href).join('|') === resTiles.map(x => x.href).join('|') && got.some(x => x.href === 'facesheet.html' && x.newrow === true);
 })());
-t('8f 現場の端末・現場のアカウントでもヒヤリハットと事故報告書が出る（2026-12-08・事故報告書は 2026-12-18 本人指示「事務所と同じに全部」から）', (function () {
+t('8e6 話して残すを足す前の並びで保存した設定でも、入居者の区分の並びは既定のまま・フェイスシートの新しい行の印も残る（2026-12-23・8e と同じ形）', (function () {
+  const prev = {}; DEF.sections.forEach(s => { prev[s.id] = s.tiles.map(x => x.href).filter(h => h !== 'voice-note.html'); });
+  const out = M.arrange(DEF, { ver: 1, order: prev, secs: DEF.sections.map(s => s.id) }, 'office');
+  const got = out.sections.find(s => s.id === 'sec-resident').tiles;
+  return got.map(x => x.href).join('|') === resTiles.map(x => x.href).join('|') && got.some(x => x.href === 'facesheet.html' && x.newrow === true);
+})());
+t('8f 現場の端末・現場のアカウントでもヒヤリハットと事故報告書と話して残すが出る（2026-12-08・事故報告書は 2026-12-18 本人指示「事務所と同じに全部」から）', (function () {
   const f = M.view(DEF, null, 'field'); const hs = []; f.sections.forEach(s => s.tiles.forEach(x => hs.push(x.href)));
-  return hs.indexOf('accident-report.html?view=hiyari') >= 0 && hs.indexOf('accident-report.html') >= 0;
+  return hs.indexOf('accident-report.html?view=hiyari') >= 0 && hs.indexOf('accident-report.html') >= 0 && hs.indexOf('voice-note.html') >= 0;
 })());
 t('8b ボタンの鍵（リンク先）はすべてデータベースの検査に通る形・重複なし', (function () {
   const all = []; DEF.sections.forEach(s => s.tiles.forEach(x => all.push(x.href)));

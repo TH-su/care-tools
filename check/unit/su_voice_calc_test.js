@@ -1,0 +1,74 @@
+/* 「話して残す」の純関数（su-voice-calc.js）と、画面の決まりの試験（2026-12-23 本人指示）。
+   守りたいこと:
+     1 日数は施設情報で決まり、崩れた欄だけ既定（録音7日・下書き14日）。0日は 0 のまま（既定に戻さない）
+     2 話した時刻から、申し送りの日と勤務帯の既定が決まる（日本時間・夜中は前の日の夜勤）
+     3 「誰」が決まっていない時は空（選ばないと確定できない）。候補が先
+     4 直した字の数・直した率の数え方
+     5 外部の AI へ送らない・端末に残さない・まとめて確定を作らない（部品のコードの見張り）
+   実行: node check/unit/su_voice_calc_test.js ／架空データのみ */
+'use strict';
+const fs = require('fs'), path = require('path');
+const ROOT = path.join(__dirname, '..', '..');
+const C = require(path.join(ROOT, 'su-voice-calc.js'));
+const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+let pass = 0, fail = 0;
+function t(n, c, e) { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (e !== undefined ? '  → ' + JSON.stringify(e) : '')); } }
+const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+console.log('— 1. 保管の日数 —');
+t('書いていない時は録音7日・下書き14日', eq(C.policyOf(null), { audioDays: 7, draftDays: 14 }));
+t('0日（文字にしたらすぐ消す）はそのまま', C.policyOf({ audioDays: 0, draftDays: 30 }).audioDays === 0 && C.policyOf({ audioDays: 0, draftDays: 30 }).draftDays === 30);
+t('崩れた欄だけ既定に戻す', eq(C.policyOf({ audioDays: '3', draftDays: 20 }), { audioDays: 7, draftDays: 20 }) && eq(C.policyOf({ audioDays: 31, draftDays: 0 }), { audioDays: 7, draftDays: 14 }));
+t('公開の前の確かめは、崩れた欄・知らない欄・塊でない物を止める', eq(C.checkSection({ audioDays: 31, x: 1 }), ['audioDays', 'x']) && eq(C.checkSection([1]), ['voiceNote']) && eq(C.checkSection({ audioDays: 3, draftDays: 7 }), []) && eq(C.checkSection(null), []));
+
+console.log('— 2. 日と勤務帯 —');
+const S = (iso) => { const s = C.slot(iso); return [s.date, s.shift, s.after16, s.time]; };
+t('13:20 は日勤', eq(S('2026-03-10T13:20:00+09:00'), ['2026-03-10', 'day', false, '13:20']));
+t('16:00 は日勤の16時以降・17:59 も', eq(S('2026-03-10T16:00:00+09:00'), ['2026-03-10', 'day', true, '16:00']) && S('2026-03-10T17:59:00+09:00')[2] === true);
+t('18:00 と 23:59 はその日の夜勤', eq(S('2026-03-10T18:00:00+09:00').slice(0, 3), ['2026-03-10', 'night', false]) && S('2026-03-10T23:59:00+09:00')[0] === '2026-03-10');
+t('0:10 と 7:59 は前の日の夜勤（月をまたぐ）', eq(S('2026-03-01T00:10:00+09:00').slice(0, 2), ['2026-02-28', 'night']) && S('2026-03-01T07:59:00+09:00')[0] === '2026-02-28');
+t('選べる日は話した日と前の日だけ', eq(C.slot('2026-03-01T00:10:00+09:00').days, ['2026-03-01', '2026-02-28']));
+t('読めない時刻は null・日の書き方', C.slot('x') === null && C.dayText('2026-03-10') === '3月10日（火）');
+
+console.log('— 3. 誰 —');
+const P = [{ id: 1, name: '青空', room: '101' }, { id: 5, name: '見本', room: '105' }, { id: 6, name: '見本', room: '' }];
+let w = C.whoOptions({ resident: null, cands: [6, 5] }, P);
+t('決まっていない時は空・候補が先', w.value === '' && eq(w.first.map((p) => p.id), [6, 5]) && eq(w.rest.map((p) => p.id), [1]));
+w = C.whoOptions({ resident: 1, cands: [] }, P);
+t('決まっている時はその方', w.value === '1' && w.first.length === 1);
+t('名簿に居ない番号は空に戻す', C.whoOptions({ resident: 99, cands: [98] }, P).value === '' && C.whoOptions({ resident: 99, cands: [98] }, P).first.length === 0);
+{
+  const T = [{ id: 1, name: '見本', room: '101' }, { id: 2, name: '見本', room: '101' }, { id: 3, name: '見本', room: '102' }], x = C.whoOptions({ resident: 1, cands: [] }, T), y = C.whoOptions({ resident: 3, cands: [] }, T);
+  t('出す文字が同じ方は見分けられないので、初めから入れず選べなくする', x.value === '' && x.blocked && x.twins[1] && x.twins[2] && !x.twins[3] && y.value === '3' && !y.blocked);
+}
+t('同じ姓は居室で見分ける', C.personText(P[1]) === '見本（105）' && C.personText(P[2]) === '見本');
+
+console.log('— 4. 直した字・直した率 —');
+t('字の数', C.dist('', '') === 0 && C.dist('昼食は善良です', '昼食は全量です') === 2 && C.dist('あ', '') === 1 && C.dist('かきくけこ', 'かくけここ') === 2 && C.dist('同じ', '同じ') === 0);
+const st = { confirmed: 8, asis: 5, bodyFixed: 2, whoFixed: 2, chars: 200, charsFixed: 7, rejected: 1, expired: 0, failedClips: 1 };
+t('直した率は確定した件数で割る', eq([C.rates(st).fixed, C.rates(st).fixedPct, C.rates(st).charPct], [3, 37.5, 3.5]));
+t('1件も無い時は率を出さない', C.rates({ confirmed: 0 }) === null && /まだ/.test(C.ratesText({ confirmed: 0 })) && C.rates(null) === null);
+t('文に件数と率', /確定 8件のうち、直した 3件（37.5％）/.test(C.ratesText(st)), C.ratesText(st));
+
+console.log('— 5. 答えの形 —');
+t('形の違う答えは null・崩れた行は捨てる', C.normList({ ok: true }) === null && C.normList(null) === null
+  && C.normList({ ok: true, waiting: 1, items: [{ id: 1, rev: 1, body: 'x', resident: '1' }, { id: 2 }, null], people: [{ id: 1 }], failed: [{}] }).items.length === 1);
+t('録音の形は共通 DB が受ける3つだけ', C.pickMime((m) => m === 'audio/mp4') === 'audio/mp4' && C.pickMime(() => false) === '' && C.pickMime(() => { throw new Error('x'); }) === ''
+  && C.baseMime('audio/webm;codecs=opus') === 'audio/webm');
+
+console.log('— 6. 決まりの見張り —');
+const SRC = { 'su-voice.js': read('su-voice.js'), 'voice-note.js': read('voice-note.js'), 'su-voice-calc.js': read('su-voice-calc.js') };
+for (const f of Object.keys(SRC)) {
+  const s = SRC[f].replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+  t(f + ': 外部の AI・ほかの送り先を呼ばない', !/su-ai|openai|anthropic|claude|functions\/v1|fetch\(|XMLHttpRequest|sendBeacon|script\.google/.test(s));
+  t(f + ': 端末に書かない（localStorage・sessionStorage・IndexedDB・URL）', !/setItem|sessionStorage|indexedDB|caches\.|pushState|replaceState/.test(s));
+  t(f + ': innerHTML・console を使わない', !/innerHTML|insertAdjacentHTML|document\.write|console\./.test(s));
+}
+const names = (SRC['su-voice.js'] + SRC['voice-note.js']).match(/'vn_[a-z]+'/g);
+t('呼ぶ関数は vn_ の8つだけ', eq([...new Set(names)].sort(), ["'vn_audio'", "'vn_confirm'", "'vn_drop'", "'vn_list'", "'vn_reject'", "'vn_retry'", "'vn_send'", "'vn_stats'"]));
+t('確定を呼ぶのは1か所（1件ずつの確定のボタン）', (SRC['su-voice.js'].match(/vn_confirm/g) || []).length === 1 && !/vn_confirm/.test(SRC['voice-note.js']));
+t('申送ビューアは現場の端末で帯を出さない', /SUVoice && !applyDeviceGuard\(\)\) SUVoice\.band/.test(read('moushiokuri-viewer.html')));
+t('CSP: 録音を聞く2画面だけ media-src に blob:', ['voice-note.html', 'moushiokuri-viewer.html'].every((f) => /media-src 'self' blob:/.test(read(f)))
+  && fs.readdirSync(ROOT).filter((f) => /\.html$/.test(f) && /media-src/.test(read(f))).length === 2);
+console.log('\n' + pass + ' passed, ' + fail + ' failed');
+process.exit(fail ? 1 : 0);
