@@ -811,7 +811,7 @@ var APP_LINKS=[
   {href:'daycare-roster.html',                    ic:'🍵', name:'{{通所}}利用表', desc:'通所の利用予定と帳票', office:'通所'},
   {href:'facesheet.html',                         ic:'📄', name:'フェイスシート', desc:'入居者の基本情報を1枚に'},
   {href:'weight-record.html',                     ic:'⚖️', name:'体重管理',       desc:'体重の記録と推移'},
-  {href:'../haiben-record/haiben-record.html',    ic:'🚽', name:'排便ケア記録',   desc:'排泄の記録'},
+  {href:'../haiben-record/haiben-record.html',    ic:'🚽', name:'排泄ケア記録',   desc:'排泄の記録'},
   {href:'genogram.html',                          ic:'🌳', name:'ジェノグラム',   desc:'家系図の作成'},
   {href:'moushiokuri-viewer.html',                ic:'📝', name:'申送ビューア',   desc:'申し送り・バイタル・食事量'},
   {href:'training-plan.html',                     ic:'🏃', name:'機能訓練計画書', desc:'{{通所}} 個別機能訓練計画書', office:'通所'}
@@ -1549,7 +1549,8 @@ function rcardHtml(r){
   /* ★既存の居室・介護度・退去タグの並びは動かさない（現場の見慣れた順序を壊さない）。
      生年月日・身長・体重はその後ろに足し、値が無い項目はタグごと出さない。 */
   var w=weightIdx[String(r.id)];
-  return '<div class="rcard" data-id="'+esc(r.id)+'">'+
+  /* tabindex・role … キーボードと読み上げでも開けるように（2026-12-23）。Enter・Space は下の押す処理と同じ所で受ける */
+  return '<div class="rcard" data-id="'+esc(r.id)+'" tabindex="0" role="button">'+
     '<div class="nm">'+esc(r.name)+'</div>'+
     (r.kana?'<div class="kn">'+esc(r.kana)+'</div>':'')+
     '<div class="meta">'+
@@ -1704,6 +1705,11 @@ function renderRoster(){
   box.innerHTML=html;
   Array.prototype.forEach.call(box.querySelectorAll('.rcard'),function(el){
     el.addEventListener('click',function(){openResident(this.getAttribute('data-id'))});
+    el.addEventListener('keydown',function(e){
+      if(e.target!==this||(e.key!=='Enter'&&e.key!==' ')||e.isComposing) return;
+      e.preventDefault();openResident(this.getAttribute('data-id'));
+      var vb=$('viewBox'); if(vb){vb.tabIndex=-1;vb.style.outline='none';vb.focus({preventScroll:true});}   /* 開いた先へ移す（位置が画面の先頭に戻っていた） */
+    });
   });
   if(curView==='bday') fitBdaySheet();
   try{ certBadgePaint_(); }catch(e){}   /* 名簿が変わったら数え直す（2026-10-16 第2弾） */

@@ -128,7 +128,12 @@
     }).then(function () { return root.SUAuth || null; });
   }
 
-  function named(name, msg) { var e = new Error(String(msg || '-')); e.name = name; return e; }
+  /* src＝元の失敗。データベースの符号・番号だけを引き継ぐ（文は引き継がない）。記録の手がかりに原因の区分が残る（2026-12-23・TH-su/care-tools-reports#17） */
+  function named(name, msg, src) {
+    var e = new Error(String(msg || '-')); e.name = name;
+    if (src && typeof src === 'object') { if (src.code != null) e.code = src.code; if (src.status != null) e.status = src.status; }
+    return e;
+  }
   function note(reason, err) {
     if (noted[reason]) return;
     noted[reason] = true;
@@ -184,7 +189,7 @@
           if (r && r.error) {
             if (String(r.error.code || '') === '42501') return null;
             if (/fetch|network|load failed/i.test(String(r.error.message || ''))) throw named('NetworkError', 'rpc');   // supabase-js は通信の失敗を中身で返す
-            throw named('DataError', String(r.error.code || 'db'));
+            throw named('DataError', String(r.error.code || 'db'), r.error);
           }
           if (isField()) return null;   // 読んでいる間に用途が現場へ変わった（届いた写しは使わない）
           var d = r && r.data;
@@ -222,7 +227,7 @@
         if (done) return;
         done = true; clearTimeout(timer);
         var n = errName(e);
-        if (n !== 'NetworkError') note(action + (strict ? '.cl.' : '.') + n, named(n, e && e.message));   // 通信の失敗は記録しない（apiErrMsg と同じ）
+        if (n !== 'NetworkError') note(action + (strict ? '.cl.' : '.') + n, named(n, e && e.message, e));   // 通信の失敗は記録しない（apiErrMsg と同じ）
         ok(strict ? FAIL : null);
       });
     }).then(function (d) {
@@ -301,7 +306,7 @@
         });
       }).then(function (v) { return v === true; }, function (e) {
         var n = errName(e);
-        if (n !== 'NetworkError') note('live.' + n, named(n, e && e.message));
+        if (n !== 'NetworkError') note('live.' + n, named(n, e && e.message, e));
         return false;
       });
       return Promise.race([probe, late]).then(function (v) { clearTimeout(tm); return v === true; }).then(null, function () { return false; });

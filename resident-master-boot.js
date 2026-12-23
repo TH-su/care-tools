@@ -1185,7 +1185,8 @@ function init(){
   });
   if($('mfDate')) $('mfDate').addEventListener('change',function(){
     var v=String(this.value||'');
-    mfDate=/^\d{4}-\d{2}-\d{2}$/.test(v)?v:todayISO();   /* 空・不正は今日へ戻す */
+    mfDateTouched=/^\d{4}-\d{2}-\d{2}$/.test(v);
+    mfDate=mfDateTouched?v:todayISO();   /* 空・不正は今日へ戻す */
     if(curView==='mf') renderRoster();
   });
   /* 入力・チェックの変更を拾う（行は描き直されるので親で受ける） */

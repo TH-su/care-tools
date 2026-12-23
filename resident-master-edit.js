@@ -120,6 +120,28 @@ function fld(k,label,val,type,opts){
   if(t==='date'&&val&&!isISODate(val))t='text';
   return'<div class="fld"><label>'+esc(label)+'</label><input data-k="'+k+'" type="'+t+'" value="'+v+'"></div>';
 }
+/* 編集画面の見出しの文字と入力欄を結び付ける（2026-12-23）。文字を押しても欄に入らず、読み上げで欄の名前が出なかった。
+   欄は行の追加・描き直しで何度も作り直されるので、箱（editBox）の中が変わるたびに、まだ結び付いていない分だけを結ぶ。
+   欄の値・data-k・保存の形には触れない。1つの見出しに入力が2つ以上ある箱は、結び先が決まらないので何もしない */
+var fldLblSeq_=0;
+function fldLabels_(root){
+  Array.prototype.forEach.call(root.querySelectorAll('.fld>label:not([for])'),function(lb){
+    if(lb.querySelector('input,select,textarea')) return;
+    var cs=lb.parentNode.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]),select,textarea');
+    if(cs.length!==1) return;
+    var c=cs[0];
+    if(!c.id) c.id='rm-f-'+(++fldLblSeq_);
+    lb.htmlFor=c.id;
+  });
+}
+(function(){
+  try{
+    var box=document.getElementById('editBox');
+    if(!box||typeof MutationObserver!=='function') return;
+    fldLabels_(box);
+    new MutationObserver(function(){ fldLabels_(box); }).observe(box,{childList:true,subtree:true});
+  }catch(e){ try{ if(window.SUErrors&&typeof window.SUErrors.note==='function') window.SUErrors.note('見出しと欄の結び付け', String((e&&e.name)||'Error').slice(0,40), 'master:edit.labels'); }catch(_){ /* 捨ててよい: 記録できなくても編集の動きは変えない */ } }
+})();
 /* 2行入力の欄（.lines）を中身の行数に合わせる。入力中も追随させる。
    ★44px を下回らせない（タップ領域）。★高さを一度 auto に戻してから測る
      （前回の高さが残っていると縮まない）。 */

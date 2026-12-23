@@ -578,7 +578,9 @@ function cmGroups_(rows){
    ★読み取り専用。マスタを1バイトも書かない。データは食形態一覧と同じ mealRows（getMealList）を使い、
      未保存の変更（mealDirty）は使わない＝紙に載るのは保存済みの内容だけ。 */
 var MF_CATS=[['jo','常食'],['hito','1口大'],['kizami','刻み'],['mix','ミキサー']];
-var mfDate=todayISO();
+var mfDate=todayISO(), mfDateTouched=false;
+/* 更新日を人が直していない間は、描く時と印刷の直前にその時点の今日へ入れ直す（開いたまま日をまたいでも前日の日付で配らない・2026-12-23） */
+function mfDateFresh_(){ if(!mfDateTouched) mfDate=todayISO(); }
 function mfViewActive_(){ return shViewActive_('mf'); }
 function mfCat_(side){
   var s=String(side==null?'':side).replace(/[\s　]+/g,'')
@@ -598,6 +600,7 @@ function mfWareki_(iso){
   return (reiwa?('R'+(y-2018)):String(y))+'.'+m+'.'+d;
 }
 function mfHtml(){
+  mfDateFresh_();
   if(!mealRows){
     return '<div class="sh-sheet" id="mfSheet">'+((mealLoading||!mealMsg)
       ? '<div class="loading">'+esc(mealMsg||'読み込み中…')+'</div>'
@@ -1238,6 +1241,7 @@ function rmPrint_(kind){
     if(window.RMPhoto) RMPhoto.printGate(function(){ if(shViewActive_('pho')) SUPrint.openDialog(kind); });
     return;
   }
+  if(kind==='mf'){ var mfWas=mfDate; mfDateFresh_(); if(mfDate!==mfWas) renderRoster(); }   /* 日をまたいだ時だけ、更新日を今日にして描き直してから開く */
   SUPrint.openDialog(kind);
 }
 /* ═══════════ 家族情報一覧・病歴薬一覧（2026-09-04 指示）═══════════

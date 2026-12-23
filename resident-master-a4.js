@@ -607,7 +607,7 @@ function renderA4(r){
              3枚を揃えるかは未裁定（2026-08-17 時点）。揃える時は2ファイル各1行の追加で済む。
            ★a4Days は残す。消すと復活時に同じ不具合（常に空欄）を作り直すことになる */
         a4Cell('BMI',bmi,'0.6','ctr')+a4Cell('身長',r.height?r.height+' cm':'','0.8','ctr')+
-        a4Cell('体重',wkg,'0.9','ctr')+
+        a4Cell('体重',wkg+(w&&w.val&&w.note?'（'+w.note+'）':''),'0.9','ctr')+
         a4Cell('生活自立度',r.bedriddenRank,'0.9','ctr')+a4Cell('認知症自立度',bfNormRank(r.dementia),'1','ctr')+
       '</div>'+
       '<div class="a4-row" style="flex:1;min-height:0"><div class="a4-c" style="flex:0 0 58px"><span class="a4-h">入居前状況</span></div>'+
