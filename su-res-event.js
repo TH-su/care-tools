@@ -120,7 +120,7 @@
         }).then(function (v) {
           if (!o.alive()) return { __stop: gone };
           if (v && v.block) return { __stop: stop(v.block) };
-          if (v && v.same) return null;
+          if (v && (v.same || v.rec)) return null;   // rec＝この画面では値を変えず、確かめた記録だけ
           return Promise.resolve(ad.apply(ev, list)).then(function (r) {
             if (!r || r.ok !== true) return { __stop: stop(r && r.msg || '変更できませんでした。もう一度押してください。') };
             changed = true;
@@ -179,7 +179,7 @@
       if (wait) ft.appendChild(el('span', 'sue-wait', K.md(ev.day) + 'になったら確定できます'));
       li.appendChild(ft);
       var ex = null; try { ex = o.extra ? o.extra(it) : null; } catch (e) { note('行の足し', e); }
-      if (ex) li.appendChild(ex);
+      if (ex && ex.getAttribute('data-before')) li.insertBefore(ex, ft); else if (ex) li.appendChild(ex);   // 先に入れてから押す欄は、ボタンの上に置く
       ul.appendChild(li);
       /* 今の値は画面の名簿・予定から（通信が要る届け先は後から入る） */
       var ad = o.adapters && o.adapters[t];
@@ -187,7 +187,7 @@
       jobs.push(Promise.resolve().then(function () { return ad.state(ev, o.list); }).then(function (v) {
         av.textContent = v && v.now || '—';
         if (v && v.want) bv.textContent = v.want;
-        if (v && v.same) { li.className += ' sue-same'; bv.textContent += '（もう候補のとおりです。［確定］で確かめた記録だけ残ります）'; }
+        if (v && v.same) { li.className += ' sue-same'; bv.textContent += v.sameText || '（もう候補のとおりです。［確定］で確かめた記録だけ残ります）'; }
         if (v && v.block) { ok.disabled = true; ft.appendChild(el('span', 'sue-wait', v.block)); }
       }, function (e) { note('今の値', e); av.textContent = '読めませんでした'; }));
     });

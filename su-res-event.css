@@ -34,6 +34,7 @@
   .rev-tab { min-height: 44px; padding: 6px 14px; border: 1px solid #5b6478; border-radius: 8px; background: #fff; color: #1f2a44; font: inherit; font-weight: 700; cursor: pointer; }
   .rev-tab[aria-selected="true"] { background: #1f2a44; border-color: #1f2a44; color: #fff; }
   .rev-tab:focus-visible, .rev-form input:focus-visible, .rev-form select:focus-visible { outline: 3px solid #0b57d0; outline-offset: 2px; }
+  .rev-form[hidden] { display: none; }
   .rev-form { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: flex-end; margin: 6px 0 10px; }
   .rev-f { display: grid; gap: 4px; font-weight: 700; min-width: 0; }
   .rev-f input, .rev-f select { box-sizing: border-box; min-height: 44px; max-width: 100%; padding: 0 10px; border: 1px solid #5b6478; border-radius: 6px; background: #fff; color: #1f2a44; font: inherit; font-size: 1rem; }
