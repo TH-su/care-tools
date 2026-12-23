@@ -28,6 +28,10 @@
     refetched: {},        // 承認済みで手元の週間計画に無かった申し出の id → 取り直しを頼んだ回数と時刻（30秒あけて3回まで）
     later: false,         // 入力中で描き直しを後に回した
     pollTm: null,
+    rest: null,           // ケアログで今日休みの記録がある方（C.restMap の形・番号だけ）。null＝出さない。端末に残さない
+    restBusy: false,      // 聞いている間（一覧の読み込みが重なっても、重ねて聞かない）
+    restOff: false,       // 口がまだ無い時は、読み込み直すまで聞かない（断られた時は次に読む時にまた聞く＝ログインの切れ目で止まったままにしない）
+    restErr: false,       // 読めなかった（通信など）
     shownOnce: false
   };
 
@@ -103,6 +107,7 @@
     var gen = ++st.gen, from = today(), to = C.addDays(from, C.AHEAD);
     st.loading = true; st.loadErr = '';
     render();
+    loadRest();
     return rpc('dcr_day_req_list', { p_from: from, p_to: to }).then(function (res) {
       if (gen !== st.gen) return;
       if (!res || res.ok !== true || !Array.isArray(res.rows)) { st.all = null; st.loadErr = C.errText(res && res.error); return; }
@@ -115,6 +120,22 @@
       note('当日の変更の一覧', e);
       st.all = null; st.loadErr = callErr(e);
     }).then(function () { if (gen === st.gen) { st.loading = false; pick(); render(); } });
+  }
+  /* ケアログで押した今日の休みを読む（読むだけ・週間計画も申し出も変えない・2026-12-23）。一覧とは別に読み、読めなくても申し出は止めない */
+  function loadRest() {
+    if (st.restOff || st.restBusy || !gate().ok) return;
+    var d = today();
+    st.restBusy = true;
+    rpc('daycare_rest_list', { p_day: d }).then(function (res) {
+      var m = C.restMap(res);
+      st.rest = m ? { day: d, map: m } : null; st.restErr = false;
+    }, function (e) {
+      var code = (e && e.code) ? String(e.code) : '';
+      st.rest = null;
+      if (code === 'PGRST202' || code === '42883') { st.restOff = true; st.restErr = false; }   // 口がまだ無い（何も出さない）
+      else if (code === '42501') st.restErr = false;   // 断られた（何も出さず、次に読む時にまた聞く）
+      else { st.restErr = true; note('ケアログの休み', e); }
+    }).then(function () { st.restBusy = false; render(); });
   }
   function pick() { st.rows = st.all ? st.all.filter(function (x) { return x.d === st.day; }) : null; }
 
@@ -238,7 +259,8 @@
     var tb = el('table', 'dd-tbl'); tb.setAttribute('aria-label', 'この日の通所');
     var hr = el('tr'); ['氏名', '週間計画の予定', 'この日の変更', 'この日'].forEach(function (x) { var th = el('th', null, x); th.scope = 'col'; hr.appendChild(th); });
     var th0 = el('thead'); th0.appendChild(hr); tb.appendChild(th0);
-    var body = el('tbody'); var nIn = 0;
+    var body = el('tbody'); var nIn = 0, nRest = 0;
+    var rest = st.rest && st.rest.day === st.day ? st.rest.map : null;   // 今日の分だけ（ほかの日を見ている時は出さない）
     v.forEach(function (p) {
       var inHosp = !!(p.eff && p.id && hosp[p.id]);   /* 休みの方は休みとして出す（送迎表と同じ順） */
       if (inHosp) nHosp++;
@@ -246,12 +268,22 @@
       tr.appendChild(el('td', 'dd-nm', p.name));
       tr.appendChild(el('td', null, p.base ? (p.base.s + '〜' + p.base.e + (p.base.b ? '（入浴）' : '')) : '―'));
       tr.appendChild(el('td', null, p.chg ? '◆ ' + C.changeText(p.chg.k, p.chg.s, p.chg.e, p.chg.b) : ''));
-      tr.appendChild(el('td', p.eff && !inHosp ? null : 'dd-off', inHosp ? '入院中' : p.eff ? (p.eff.s + '〜' + p.eff.e + (p.eff.b ? '（入浴）' : '')) : '来ない'));
+      var here = p.eff && !inHosp, tEff = p.eff ? (p.eff.s + '〜' + p.eff.e + (p.eff.b ? '（入浴）' : '')) : '';
+      var td = el('td', here ? null : 'dd-off', inHosp ? '入院中' : p.eff ? tEff : '来ない');
+      if (here && C.restShown(p, rest)) {   /* ケアログで休み: 休みを先に出し、週間計画の時刻は「予定」と添える（読むだけ） */
+        nRest++;
+        td.textContent = '';
+        td.appendChild(el('span', 'dd-rest', 'ケアログで休み'));
+        td.appendChild(el('span', 'dd-plan', '予定 ' + tEff));
+      }
+      tr.appendChild(td);
       if (p.eff && !inHosp) nIn++;
       body.appendChild(tr);
     });
     tb.appendChild(body); sec.appendChild(tb);
-    sec.appendChild(el('p', 'dd-sum', '来る方 ' + nIn + '名' + (nHosp ? '（入院中の ' + nHosp + '名は外しています）' : '') + '（◆＝承認した当日の変更・週間計画の曜日の予定と帳票の5つのタブは変わりません）'));
+    sec.appendChild(el('p', 'dd-sum', '来る方 ' + nIn + '名' + (nHosp ? '（入院中の ' + nHosp + '名は外しています）' : '') + (nRest ? '（うち ' + nRest + '名はケアログで休みのため、来るのは ' + (nIn - nRest) + '名）' : '') + '（◆＝承認した当日の変更・週間計画の曜日の予定と帳票の5つのタブは変わりません）'));
+    if (nRest) sec.appendChild(el('p', 'dd-sum', '「ケアログで休み」は、ケアログの今日の画面で休みになっている方です。週間計画は変わっていません。変える時は、下の「変更を申し出る」から休みを送ってください'));
+    if (st.restErr && st.day === today()) sec.appendChild(el('p', 'dd-sum', 'ケアログの休みは読めませんでした。［一覧を読み直す］で読み直せます'));
     box.appendChild(sec);
   }
 
