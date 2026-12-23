@@ -197,7 +197,7 @@ const H = read('kintai.html'), K = read('kintai.js');
 t('kintai.html は kintai-extras.js を kintai-calc.js の後・kintai.js の前に読む（?v= の日付つき）', /<script src="kintai-extras\.js\?v=\d{4}-\d{2}-\d{2}(\.\d+)?"><\/script>/.test(H) && H.indexOf('kintai-extras.js?v=') > H.indexOf('kintai-calc.js?v=') && H.indexOf('kintai-extras.js?v=') < H.indexOf('kintai.js?v='));
 t('.gitignore で公開する（!/kintai-extras.js）', /^!\/kintai-extras\.js$/m.test(read('.gitignore')));
 t('呼ぶ関数と引数: kintai_extras_get(p_ym)', /rpc\('kintai_extras_get', \{ p_ym: atYm \}\)/.test(K));
-t('呼ぶ関数と引数: kintai_extra_put の6つ（p_staff・p_date・p_code・p_qty・p_minutes・p_note）', /rpc\('kintai_extra_put', \{ p_staff: ctx\.sid, p_date: date, p_code: code, p_qty: pv\.qty, p_minutes: pv\.minutes, p_note: nt \|\| null \}\)/.test(K));
+t('呼ぶ関数と引数: kintai_extra_put の6つ（p_staff・p_date・p_code・p_qty・p_minutes・p_note）', /rpc\('kintai_extra_put', \{ p_staff: sid, p_date: date, p_code: code, p_qty: pv\.qty, p_minutes: pv\.minutes, p_note: nt \|\| null \}\)/.test(K));
 t('呼ぶ関数と引数: kintai_extra_void(p_id, p_reason)・理由が要る', /rpc\('kintai_extra_void', \{ p_id: ctx\.id, p_reason: reason \}\)/.test(K) && /var msg = \$\('e-msg'\), reason = needReason\(msg\); if \(!reason\) return;/.test(K));
 const loadEx = K.slice(K.indexOf('function loadExtras(retry)'), K.indexOf('function exVal('));
 t('関数が無い（noDb）時は exNoDb にして聞き直さず・報告にも回さない', /if \(noDb\(e\)\) \{ exNoDb = true; exSt = null; return; \}/.test(loadEx) && loadEx.indexOf('exNoDb = true') < loadEx.indexOf("note('補助項目の読み込み'"));

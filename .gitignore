@@ -57,6 +57,8 @@
 !/check/lib.mjs
 # ワークスケジュールの空だった catch を記録つきにした前後の通しの比べと、足した1文の取り除き（2026-12-05）
 !/check/ws_catch_note_e2e.mjs
+# オンコール手当の通しの試験（2026-12-22・架空データだけ・check/kintai_oncall_e2e.mjs）
+!/check/kintai_oncall_e2e.mjs
 !/check/ws-catch-note-strip.cjs
 !/check/load-latency.mjs
 !/check/snap.mjs
