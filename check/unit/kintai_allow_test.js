@@ -45,20 +45,20 @@ const work = (sid, d, a, b, d2) => [P(sid, 'in', d, a), P(sid, 'out', d2 || d, b
 
 console.log('\n— 1. 設定の掃除 —');
 const c0 = A.cleanConfig({});
-t('7つの手当と既定の単価（夜勤5000・早遅300・通勤10・年末年始2000・日曜300・日曜時間40・移動距離10）',
-  JSON.stringify(c0.items.map((x) => [x.code, x.rate, x.active])) === JSON.stringify([['night', 5000, true], ['hayaoso', 300, true], ['commute', 10, true], ['newyear', 2000, true], ['sunday', 300, true], ['sunday_h', 40, true], ['dist', 10, true]]), c0.items);
+t('8つの手当と既定の単価（夜勤5000・早遅300・通勤10・年末年始2000・日曜300・日曜時間40・移動距離10・オンコール2000）',
+  JSON.stringify(c0.items.map((x) => [x.code, x.rate, x.active])) === JSON.stringify([['night', 5000, true], ['hayaoso', 300, true], ['commute', 10, true], ['newyear', 2000, true], ['sunday', 300, true], ['sunday_h', 40, true], ['dist', 10, true], ['oncall', 2000, true]]), c0.items);
 t('境目の既定は 7:00 と 21:00', c0.early === 420 && c0.late === 1260);
 const c1 = A.cleanConfig({ allowItems: [{ code: 'night', rate: 6000 }, { code: 'hayaoso', rate: -1 }, { code: 'zzz', rate: 1 }, { code: 'dist', rate: 1.5 }, { code: 'sunday', active: false }, { code: 'night', rate: 1 }],
   allowEarly: '6:30', allowLate: '25:00', allowStaff: { sA01: { none: true, km: 12.5 }, sA02: { sunday: 'off', km: 12.55, nightOnly: 'yes' }, 'bad id!': { none: true }, sA03: {} } });
 t('単価を変えられる・負の数と小数は既定・知らない code は捨てる・同じ code は先勝ち',
-  c1.items[0].rate === 6000 && c1.items[1].rate === 300 && c1.items[6].rate === 10 && c1.items.length === 7, c1.items);
+  c1.items[0].rate === 6000 && c1.items[1].rate === 300 && c1.items[6].rate === 10 && c1.items.length === 8, c1.items);
 t('止めた項目は active=false', c1.items[4].active === false);
 t('境目: 6:30 は使い、25:00 は既定に戻す', c1.early === 390 && c1.late === 1260);
 t('人ごと: 対象外と距離・日曜の数え方は残し、距離の小数2桁と真偽でない印・形の違う番号・空の設定は捨てる',
   JSON.stringify(c1.staff) === JSON.stringify({ sA01: { none: true, km: 12.5 }, sA02: { sunday: 'off' } }), c1.staff);
 const back = A.toConfig(c1);
 t('書き戻しの形を読み直しても同じ', JSON.stringify(A.cleanConfig(back)) === JSON.stringify(c1), back);
-t('壊れた設定（文字・配列）でも既定で動く', A.cleanConfig('x').items.length === 7 && A.cleanConfig({ allowItems: 'x', allowStaff: [] }).items[0].rate === 5000);
+t('壊れた設定（文字・配列）でも既定で動く', A.cleanConfig('x').items.length === 8 && A.cleanConfig({ allowItems: 'x', allowStaff: [] }).items[0].rate === 5000);
 
 console.log('\n— 2. 早遅手当・夜勤手当・通勤 —');
 /* 12/1（火）早番・12/2 遅番・12/3 日勤1・12/4 早番（打刻なし＝働いていない）・12/7 夜勤入り（(21→8)）・12/9 早番 */
@@ -194,6 +194,22 @@ const resRef = A.monthAllow(mImp, {}, [], { refImported: true });
 const snRef = A.stamp(C.snapshotOf(m), resRef), rowRef = snRef.rows.find((r) => r.staff_id === 'sA01');
 t('参考の額は締めの控えに固めない（imported・額0・給与へ渡さない）', rowRef.allow.imported === true && rowRef.allow.total === 0 && Object.keys(rowRef.allow.items).length === 0 && resRef.people.sA01.ref === true);
 t('締める道（opt なしの monthAllow）は取り込んだ人を数えず、控えも0', (() => { const r0 = A.monthAllow(mImp, {}, []); const s0 = A.stamp(C.snapshotOf(m), r0).rows.find((r) => r.staff_id === 'sA01'); return !r0.people.sA01.ref && r0.people.sA01.total === 0 && s0.allow.total === 0; })());
+/* オンコール手当（2026-12-22 本人指示） */
+const OCR = [{ staff_id: 'sA01', code: 'oncall', date: '2026-12-01', qty: 1 }, { staff_id: 'sA01', code: 'oncall', date: '2026-12-05', qty: 2 }, { staff_id: 'sA01', code: 'oncall', date: '2026-12-06', qty: 5, voided_at: 'x' }, { staff_id: 'sA01', code: 'oncall', date: '2027-02-01', qty: 9 }];
+const oN = A.monthAllow(m, {}, OCR).people.sA01;
+t('オンコール: 日ごとの回数の合計×単価（3回×2000＝6000）・取り消した行と期間の外は数えない・ほかの手当は変わらない', oN.items.oncall.qty === 3 && oN.items.oncall.amt === 6000 && oN.total === A.monthAllow(m, {}, []).people.sA01.total + 6000, oN.items);
+t('オンコール: 単価を変えると新しい単価で数える', A.monthAllow(m, { allowItems: [{ code: 'oncall', rate: 3000 }] }, OCR).people.sA01.items.oncall.amt === 9000);
+const oS = A.stamp(C.snapshotOf(m), A.monthAllow(m, {}, OCR)), oRow = oS.rows.find((r) => r.staff_id === 'sA01');
+t('オンコール: 控えに固めた額は、控えの設定で数え直すと同じ・回数か額が違えば食い違い', oRow.allow.oncall === 3 && A.sameAsSnapshot(oRow, m.people.find((x) => x.staff.staff_id === 'sA01'), oS.allowCfg) && !A.sameAsSnapshot(Object.assign({}, oRow, { allow: Object.assign({}, oRow.allow, { oncall: 2 }) }), m.people.find((x) => x.staff.staff_id === 'sA01'), oS.allowCfg));
+const oI = A.monthAllow(mImp, {}, OCR).people.sA01, oRef = A.monthAllow(mImp, {}, OCR, { refImported: true });
+t('オンコール: freee から取り込んだ人にも数え、ほかの手当は数えない', oI.imported === true && Object.keys(oI.items).join() === 'oncall' && oI.total === 6000, oI);
+const oSR = A.stamp(C.snapshotOf(m), oRef).rows.find((r) => r.staff_id === 'sA01');
+t('オンコール: 参考の表からは oncall だけを払う分にし（paidOf）、控えにも oncall だけを固める', A.paidOf(oRef.people.sA01).total === 6000 && oRef.people.sA01.total > 6000 && Object.keys(oSR.allow.items).join() === 'oncall' && oSR.allow.total === 6000 && A.sameAsSnapshot(oSR, pImp, oS.allowCfg), oSR.allow);
+const oX = A.monthAllow(m, { allowStaff: { sA01: { none: true } } }, OCR).people.sA01, oY = A.monthAllow(m, { allowItems: [{ code: 'oncall', active: false }] }, OCR).people.sA01;
+t('オンコール: 給与へ渡す読み方（readRow）に回数が入る', A.readRow(oRow).oncall === 3);
+t('オンコール: 対象外の人・使わない設定では払わず、回数があることを知らせる', !oX.items.oncall && oX.notes.some((x) => /3回/.test(x)) && !oY.items.oncall && oY.notes.some((x) => /3回/.test(x)), [oX.notes, oY.notes]);
+t('オンコール: 回数の無い人の控えには鍵を足さない（今までの控えと同じ形）', !('oncall' in rowRef.allow));
+t('補助項目「オンコール」を足す・使える形なら null・止めてあれば名前を残して戻す', A.withOncallItem([{ code: 'dist' }]).length === 2 && A.withOncallItem([A.ONCALL_ITEM]) === null && (() => { const w = A.withOncallItem([{ code: 'oncall', name: '待機', kind: 'count', active: false }]); return w.length === 1 && w[0].active === true && w[0].name === '待機'; })());
 t('控えの確かめ（sameAsSnapshot）は参考を数えず合う', A.sameAsSnapshot(rowRef, pImp, snRef.allowCfg) === true);
 
 console.log('\n— 10. 日曜出勤（時間）を freee に合わせる（2026-12-09 本人指示）—');

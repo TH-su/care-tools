@@ -1,7 +1,7 @@
 /* kintai-allow.js — 勤怠の「手当の自動の数え」の純関数（2026-12-08 新設・本人指示「カスタム項目で手当を付与」）
  *
  * ・DOM に触れない・通信しない。勤怠の計算（kintai-calc.js）の数え方は変えない（computeMonth の日の行と塊を読むだけ）
- * ・手当は7つ（code は固定）。単価・使うかは設定（kintai_settings.config）の鍵 allowItems、早出・遅出の境目は allowEarly・allowLate、
+ * ・手当は8つ（code は固定）。単価・使うかは設定（kintai_settings.config）の鍵 allowItems、早出・遅出の境目は allowEarly・allowLate、
  *   人ごとの扱い（対象外・夜勤専従・早遅手当なし・日曜の数え方・通勤の距離）は allowStaff に置く（管理者だけが設定のタブで直す）
  *   早遅手当なし（noHayaoso・2026-12-09 代表者「推奨どおり」）の人は早遅手当だけを数えない（freee で早遅手当を払っていなかった人）
  *     night     夜勤手当        1回 × 単価   … 働いた夜勤の塊（kintai-calc の nightShiftCount と同じ数え方）。夜勤専従・対象外の人は数えない
@@ -13,6 +13,8 @@
  *     sunday    日曜出勤        1日 × 単価   … 日曜日に働いた日（日曜の数え方が「日数」の人＝既定は社員）
  *     sunday_h  日曜出勤（時間） 時間 × 単価 … 日曜日の勤務の分（予定の無い勤務は30分単位に丸める・sundayMinOf）（日曜の数え方が「時間」の人＝既定はパート・臨時）。円未満は月の合計で切り上げ
  *     dist      移動距離        km × 単価    … 補助項目 dist（移動距離・km）の月の合計。円未満は切り上げ
+ *     oncall    オンコール手当  1回 × 単価   … 補助項目 oncall（オンコールに対応した回数・手で入れる）の月の合計（本人指示 2026-12-22・1回 2000円・交通費込み）。
+ *                                               打刻から数えないので、freee から月の集計を取り込んだ人にも給与へ渡す（freee の集計にオンコールは入っていない）。対象外の人は数えず知らせる
  *   日付は勤務の日（塊の work_date＝夜勤は入りの日）で数える（土曜入りの夜勤は日曜に数えない・12/30 入りは年末年始に入らない＝仮置き）。
  *   早出・遅出は数えた時刻（実際に働いた区間）で決め、1日に早出1回・遅出1回まで。夜勤の塊（遅番に続く夜勤入りも1つの夜勤）は数えない。
  *   通勤は補助項目「健診通勤手当なし」の日を数えない。日曜の数え方の既定は雇用形態（パート・臨時・アルバイト＝時間、ほか＝日数）。
@@ -33,12 +35,16 @@
     { code: 'newyear', name: '年末年始出勤', unit: '日', rate: 2000, per: '1日' },
     { code: 'sunday', name: '日曜出勤', unit: '日', rate: 300, per: '1日' },
     { code: 'sunday_h', name: '日曜出勤（時間）', unit: '分', rate: 40, per: '1時間' },
-    { code: 'dist', name: '移動距離', unit: 'km', rate: 10, per: '1km' }
+    { code: 'dist', name: '移動距離', unit: 'km', rate: 10, per: '1km' },
+    { code: 'oncall', name: 'オンコール手当', unit: '回', rate: 2000, per: '1回' }
   ];
   var CODES = ITEMS.map(function (x) { return x.code; });
   var OFF_CODE = 'hayaoso_off', DIST_CODE = 'dist', NOCOMMUTE_CODE = 'checkup_nocommute';   /* 健診通勤手当なし（補助項目の初期の一覧にある）の日は通勤に数えない */
   /* 早遅手当なしの印を入れる補助項目（設定 extraItems に足す・DB 統合 0127 が code を確かめるため） */
   var OFF_ITEM = { code: OFF_CODE, name: '早遅手当なし', kind: 'count', unit: '', decimals: 0, active: true };
+  /* オンコールに対応した回数を日ごとに入れる補助項目（2026-12-22 本人指示・名前は仮置き）。1日の回数の上限 ONCALL_DAY_MAX は画面の打ち間違いの止め（仮置き） */
+  var ONCALL_CODE = 'oncall', ONCALL_DAY_MAX = 10;
+  var ONCALL_ITEM = { code: ONCALL_CODE, name: 'オンコール', kind: 'count', unit: '', decimals: 0, active: true };
   var RATE_MAX = 100000, KM_MAX = 999.9, STAFF_MAX = 300;
   var EARLY_DEF = 7 * 60, LATE_DEF = 21 * 60;
   var NEWYEAR = ['12-31', '01-01', '01-02', '01-03'];
@@ -130,7 +136,7 @@
 
   /* 1人分を数える。person は computeMonth の people[i]（staff・days・sum）。inputs は { offDates:[日付], distKm:数 }（締めた控えから数え直す時もこの形）。
      返す: { imported, items:{ code:{ qty, unit, amt } }（数が0の項目は持たない）, total, offDates, distKm, notes:[], days:{ 日付:{ hayaoso, sunday, newyear, sundayMin, off } } } */
-  var REF_NOTE = 'freee から月の集計を取り込んだ月分です。打刻から数えた参考の額で、給与には渡しません';
+  var REF_NOTE = 'freee から月の集計を取り込んだ月分です。打刻から数えた参考の額で、給与には渡しません（オンコール手当を除く）';
   function personAllow(person, cfgRaw, inputs, opt) {
     var cfg = isObj(cfgRaw) && Array.isArray(cfgRaw.items) && isObj(cfgRaw.staff) && typeof cfgRaw.early === 'number' ? cfgRaw : cleanConfig(cfgRaw);
     var staff = (person && person.staff) || {}, sid = staff.staff_id, s = (sid && own(cfg.staff, sid)) ? cfg.staff[sid] : {};
@@ -138,12 +144,25 @@
     var nocom = dict(); (inputs && Array.isArray(inputs.noCommuteDates) ? inputs.noCommuteDates : []).forEach(function (d) { if (isDate(d)) nocom[d] = 1; });
     var distKm = inputs && typeof inputs.distKm === 'number' && isFinite(inputs.distKm) && inputs.distKm > 0 ? Math.round(inputs.distKm * 100) / 100 : 0;
     var out = { imported: false, items: {}, total: 0, offDates: Object.keys(off).sort(), noCommuteDates: Object.keys(nocom).sort(), distKm: distKm, sundayMode: null, notes: [], days: {} };
+    /* オンコール手当: 手で入れた回数 × 単価。取り込んだ人にも数える（oncall は 0 の時は持たない＝前の控えと同じ形） */
+    var ocN = inputs && isInt(inputs.oncall) && inputs.oncall > 0 ? inputs.oncall : 0, ocIt = null;
+    cfg.items.forEach(function (x) { if (x.code === ONCALL_CODE) ocIt = x; });
+    if (ocN) out.oncall = ocN;
+    function putOncall() {
+      if (!ocN || !ocIt) return;
+      if (!ocIt.active) { out.notes.push('オンコールの回数（' + ocN + '回）がありますが、オンコール手当を使わない設定のため払いません'); return; }
+      out.items[ONCALL_CODE] = { qty: ocN, unit: ocIt.rate, amt: ocN * ocIt.rate }; out.total += ocN * ocIt.rate;
+    }
     if (person && person.sum && person.sum.imported) {
       out.imported = true;
-      if (!(opt && opt.refImported)) { out.notes.push('freee から月の集計を取り込んだ人は、手当を自動で数えません'); return out; }
+      if (!(opt && opt.refImported)) {
+        out.notes.push('freee から月の集計を取り込んだ人は、手当を自動で数えません');
+        if (s.none) { if (ocN) out.notes.push('オンコールの回数（' + ocN + '回）がありますが、手当の対象外の人のため払いません'); } else putOncall();
+        return out;
+      }
       out.ref = true; out.notes.push(REF_NOTE);   /* 参考: 取り込んだ月分も、残っている打刻から数えて表に出す（給与へは渡さない） */
     }
-    if (s.none) { out.notes.push('手当の対象外の人です'); return out; }
+    if (s.none) { out.notes.push('手当の対象外の人です'); if (ocN) out.notes.push('オンコールの回数（' + ocN + '回）がありますが、手当の対象外の人のため払いません'); return out; }
     var act = dict(), rate = dict();
     cfg.items.forEach(function (x) { act[x.code] = x.active; rate[x.code] = x.rate; });
     /* 日曜の数え方は締めた時の値を使う（控えから数え直す時は inputs.sundayMode・締めた後に雇用形態が変わっても止めない） */
@@ -190,17 +209,19 @@
     put('sunday', q.sunday, rate.sunday, q.sunday * rate.sunday);
     put('sunday_h', q.sunday_h, rate.sunday_h, Math.ceil(q.sunday_h * rate.sunday_h / 60));
     put('dist', distKm, rate.dist, Math.ceil(Math.round(distKm * rate.dist * 100) / 100));
+    putOncall();
     if (s.nightOnly) out.notes.push('夜勤専従の人なので、夜勤手当は数えません');
     if (s.noHayaoso) out.notes.push('早遅手当なしの人なので、早遅手当は数えません');
     return out;
   }
-  /* 補助項目の行（kintai_extras_get の rows）から人ごとの入力を作る: { sid:{ offDates, distKm } }。取り消した行・形の違う行は数えない */
+  /* 補助項目の行（kintai_extras_get の rows）から人ごとの入力を作る: { sid:{ offDates, distKm, oncall } }。取り消した行・形の違う行は数えない */
   function inputsFromExtras(rows, period) {
     var by = dict();
     (Array.isArray(rows) ? rows : []).forEach(function (r) {
       if (!r || r.voided_at || typeof r.staff_id !== 'string' || !isDate(r.date)) return;
       if (period && (r.date < period.from || r.date > period.to)) return;
-      var o = by[r.staff_id] || (by[r.staff_id] = { offDates: [], noCommuteDates: [], distKm: 0 }), n = Number(r.qty);
+      var o = by[r.staff_id] || (by[r.staff_id] = { offDates: [], noCommuteDates: [], distKm: 0, oncall: 0 }), n = Number(r.qty);
+      if (r.code === ONCALL_CODE && isInt(n) && n > 0) o.oncall += n;
       if (r.code === OFF_CODE && isFinite(n) && n > 0 && o.offDates.indexOf(r.date) < 0) o.offDates.push(r.date);
       if (r.code === NOCOMMUTE_CODE && isFinite(n) && n > 0 && o.noCommuteDates.indexOf(r.date) < 0) o.noCommuteDates.push(r.date);
       if (r.code === DIST_CODE && isFinite(n) && n > 0) o.distKm = Math.round((o.distKm + n) * 100) / 100;
@@ -217,6 +238,14 @@
     });
     return { cfg: cfg, people: people };
   }
+  /* 給与へ渡す分だけ（取り込んだ人の参考の額 ref は、手で入れたオンコール手当だけを渡す）。返す: { items, total } */
+  function paidOf(a) {
+    if (!a) return { items: {}, total: 0 };
+    if (!a.ref) return { items: a.items, total: a.total || 0 };
+    var x = own(a.items, ONCALL_CODE) ? a.items[ONCALL_CODE] : null, items = {};
+    if (x) items[ONCALL_CODE] = x;
+    return { items: items, total: x ? x.amt : 0 };
+  }
   /* 締めの控えに固める: snapshot（kintai-calc の snapshotOf の結果）の rows に allow を足し、上に allowCfg を足す（元の鍵は変えない） */
   function stamp(snapshot, res) {
     if (!snapshot || !Array.isArray(snapshot.rows) || !res) return snapshot;
@@ -224,8 +253,9 @@
     snapshot.allowCfg.sunRule = SUN_RULE;   /* 日曜の時間の数え方の版（無い控えは前の決まり＝実働のまま） */
     snapshot.rows.forEach(function (r) {
       var a = r && res.people[r.staff_id]; if (!a) return;
-      if (a.ref) a = { imported: true, items: {}, total: 0, offDates: a.offDates, noCommuteDates: a.noCommuteDates, distKm: a.distKm, sundayMode: a.sundayMode };   /* 参考の額は控えに固めない（給与へ渡さない） */
+      if (a.ref) { var pd = paidOf(a); a = { imported: true, items: pd.items, total: pd.total, offDates: a.offDates, noCommuteDates: a.noCommuteDates, distKm: a.distKm, sundayMode: a.sundayMode, oncall: a.oncall }; }   /* 参考の額は控えに固めない（給与へ渡さない） */
       r.allow = { imported: a.imported, items: a.items, total: a.total, offDates: a.offDates, noCommuteDates: a.noCommuteDates, distKm: a.distKm, sundayMode: a.sundayMode };
+      if (a.oncall) r.allow.oncall = a.oncall;   /* 数え直して比べるための回数（無い人は鍵を作らない） */
     });
     return snapshot;
   }
@@ -240,12 +270,14 @@
       items[k] = { qty: x.qty, unit: typeof x.unit === 'number' ? x.unit : null, amt: x.amt };
       total += x.amt;
     }
-    return { imported: a.imported === true, items: items, total: total };
+    var out = { imported: a.imported === true, items: items, total: total };
+    if (isInt(a.oncall) && a.oncall > 0) out.oncall = a.oncall;   /* 入れた回数（払わない人の知らせに給与が使う） */
+    return out;
   }
   /* 控えの行と、数え直した人（computeMonth の people[i]）を比べる。控えの入力（早遅手当なしの日・移動距離）と設定で数え直す。返す: true＝同じ */
   function sameAsSnapshot(row, person, snapCfg) {
     var a = row && row.allow; if (!isObj(a)) return true;   /* この版より前の控え（手当なし）は比べない */
-    var re = personAllow(person, cleanConfig(snapCfg), { offDates: a.offDates, noCommuteDates: a.noCommuteDates, distKm: a.distKm, sundayMode: a.sundayMode, sunRuleOld: !(snapCfg && snapCfg.sunRule === SUN_RULE) });
+    var re = personAllow(person, cleanConfig(snapCfg), { offDates: a.offDates, noCommuteDates: a.noCommuteDates, distKm: a.distKm, oncall: a.oncall, sundayMode: a.sundayMode, sunRuleOld: !(snapCfg && snapCfg.sunRule === SUN_RULE) });
     var x = readRow(row); if (!x) return false;
     if (x.imported !== re.imported) return false;
     var ka = Object.keys(x.items).sort(), kb = Object.keys(re.items).sort();
@@ -266,7 +298,20 @@
     return list;
   }
 
-  var api = { sundayMinOf: sundayMinOf, REF_NOTE: REF_NOTE, ITEMS: ITEMS, CODES: CODES, OFF_CODE: OFF_CODE, NOCOMMUTE_CODE: NOCOMMUTE_CODE, HOURLY_EMP: HOURLY_EMP, OFF_ITEM: OFF_ITEM, DIST_CODE: DIST_CODE, EARLY_DEF: EARLY_DEF, LATE_DEF: LATE_DEF,
+  /* 補助項目の定義に「オンコール」を足した形。既に使える形であれば null（名前は直してあれば残す） */
+  function withOncallItem(extraItems, defaults) {
+    var list = Array.isArray(extraItems) ? extraItems.slice() : (Array.isArray(defaults) ? defaults.slice() : []);
+    for (var i = 0; i < list.length; i++) {
+      if (!list[i] || list[i].code !== ONCALL_CODE) continue;
+      if (list[i].active !== false && list[i].kind === 'count') return null;
+      list[i] = Object.assign({}, ONCALL_ITEM, list[i].name ? { name: list[i].name } : {});
+      return list;
+    }
+    list.push(Object.assign({}, ONCALL_ITEM));
+    return list;
+  }
+
+  var api = { ONCALL_CODE: ONCALL_CODE, ONCALL_DAY_MAX: ONCALL_DAY_MAX, ONCALL_ITEM: ONCALL_ITEM, withOncallItem: withOncallItem, paidOf: paidOf, sundayMinOf: sundayMinOf, REF_NOTE: REF_NOTE, ITEMS: ITEMS, CODES: CODES, OFF_CODE: OFF_CODE, NOCOMMUTE_CODE: NOCOMMUTE_CODE, HOURLY_EMP: HOURLY_EMP, OFF_ITEM: OFF_ITEM, DIST_CODE: DIST_CODE, EARLY_DEF: EARLY_DEF, LATE_DEF: LATE_DEF,
     SUNDAY_MODES: SUNDAY_MODES, RATE_MAX: RATE_MAX, KM_MAX: KM_MAX,
     cleanConfig: cleanConfig, toConfig: toConfig, itemOf: itemOf, sundayMode: sundayMode, hayaosoOf: hayaosoOf, hm: hm, hmText: hmText,
     personAllow: personAllow, inputsFromExtras: inputsFromExtras, monthAllow: monthAllow, stamp: stamp, readRow: readRow, sameAsSnapshot: sameAsSnapshot, withOffItem: withOffItem };
