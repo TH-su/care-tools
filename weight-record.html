@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+a6M7AUchzQy68UCJfqAQyAw8RagRoLRqMJUjx7EXXo=' 'sha256-/xee9X631qv8LnKgWrL6XIRbivsrrpIDuVEQ1jILCCQ=' 'sha256-rfpiprUDpLWDnUonwxQBhT1Q39NkVoA3YPLv4xMXHcE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+a6M7AUchzQy68UCJfqAQyAw8RagRoLRqMJUjx7EXXo=' 'sha256-/xee9X631qv8LnKgWrL6XIRbivsrrpIDuVEQ1jILCCQ=' 'sha256-F4zR8sAS/KWZ+jjTFgQlxjcA8TgzYaxFJ0JdO1fP2hA=' 'sha256-EvvBRoGzxFuBm9VX+Yj0TajHNmcsaFIn2GbbRwP0kHw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -18,6 +18,8 @@
 <link rel="preload" as="script" href="su-ho-read.js?v=2026-11-16">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-resident-hop.js?v=2026-12-13">
+<link rel="preload" as="script" href="res-event-calc.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-res-event.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
@@ -980,6 +982,7 @@ input[type="text"],input[type="number"],input[type="month"],input[type="date"],i
 <link rel="stylesheet" href="su-theme.css?v=2026-12-04">
 <link rel="stylesheet" href="su-resident-hop.css?v=2026-11-02">
 <link rel="stylesheet" href="su-print.css?v=2026-11-13">   <!-- 紙の見出しの施設名（.su-print-head・印刷だけ・2026-11-13） -->
+<link rel="stylesheet" href="su-res-event.css?v=2026-12-23">
 </head>
 <body>
 
@@ -3374,7 +3377,12 @@ var SU_DEVICE_KEY = 'su_device_role';
 var wrShowNonTargets = false;
 function suNormName(s){ return String(s==null?'':s).replace(/\s+/g,'').trim(); }
 /* 体重記録の対象者か（targetWeight===false のみ対象外。未設定/true は対象＝no-op安全） */
-function isWeightTarget(r){ return !r || r.targetWeight !== false; }
+function isWeightTarget(r){ return !r || (r.targetWeight !== false && !(typeof wrEventOff_ === 'function' && wrEventOff_(r))); }
+/* 出来事（入院）の「体重」を事務所が確定した方（2026-12-23 本人指示・番号 → true・メモリだけ・su-res-event.js が読んだ時に入れる）。
+   入院の印が付いている間だけ外す＝印が外れれば、退院の確定を待たずに量る対象へ戻る（量り漏れを作らない側に倒す）。
+   現場の端末・読めない時は空＝今までどおり全員が対象 */
+var wrEvOffIds_ = {};
+function wrEventOff_(r){ return !!r && r.hospitalized === true && r.masterId != null && wrEvOffIds_[String(r.masterId)] === true; }
 /* 共有名簿の身長（cm・文字列）を数値へ。
    マスタ側は自由入力のため "150.5" / "150.5cm" の両方がありうる → 最初の数値を採る。
    入力欄と同じ 80〜220cm の範囲外・数値なし（"不明" 等）は採用しない＝
@@ -9697,6 +9705,7 @@ function wrSetFromMasterBar(state,name,mid){
   /* 入居者マスタからも、ほかの画面の「この方の画面：」からも来るので、来た元の名前は書かない（代表者の決定 2026-11-02 案A） */
   const msg = state==='ok'       ? `<b>${escapeHtml(name||'')}</b>さんを開いています`
             : state==='nontarget'? `<b>${escapeHtml(name||'')}</b>さんは体重管理の対象外です（一覧を表示しています）`
+            : state==='evoff'    ? `<b>${escapeHtml(name||'')}</b>さんは入院中のため、量る対象から外しています（「対象外も表示」を入れると前の記録を見られます）`
             :                      `この方を開こうとしましたが、<b>この方は体重管理に登録されていません</b>（一覧を表示しています）`;
   /* 同じ方の別の画面へ移るボタン（su-resident-hop.js・同じタブで移る）。その方を開けた時だけ並べる */
   const hop=(state==='ok'&&typeof SUResHop==='object'&&SUResHop)?SUResHop.html('weight-record.html',mid,name):'';
@@ -9712,7 +9721,7 @@ function wrApplyMasterIdParam(isRetry){
   const r=(DB.residents||[]).find(x=>x.masterId!=null&&String(x.masterId)===String(mid));
   if(!r){ wrMasterPending=mid; goto('list'); wrSetFromMasterBar('fail'); return; }   // 名簿待ちの可能性を残す
   wrMasterPending=null;
-  if(!isWeightTarget(r)){ goto('list'); wrSetFromMasterBar('nontarget', r.name); return; }
+  if(!isWeightTarget(r)){ goto('list'); wrSetFromMasterBar(r.targetWeight !== false ? 'evoff' : 'nontarget', r.name); return; }
   openIndivFor(r.id);
   /* ★選択が本当にその方になったかを確認する。対象外・退去などで選択肢に無いと
      前回の別人や一覧先頭へフォールバックし、バーだけが正しく見えてしまう。 */
@@ -9749,6 +9758,36 @@ setTimeout(applyStickyTopOffset, 200);
 $('#mdResident').addEventListener('click', e=>{
   if(e.target.id==='mdResident') $('#mdResident').classList.remove('on');
 });
+</script>
+<!-- 出来事から届いた変更（2026-12-23 本人指示・共通 DB 統合 0249）。入居者マスタで入れた入院・退院の変更の候補を帯で出す。事務所の端末だけ・画面だけ（印刷しない） -->
+<script src="res-event-calc.js?v=2026-12-23"></script>
+<script src="su-res-event.js?v=2026-12-23"></script>
+<script>
+(function () {
+  if (!window.SUResEvent) return;
+  /* 体重管理の確定は記録だけ。確定した方を、入院の印が付いている間、一覧・未入力の数・測定用紙・見張りの対象から外す（体重の記録は変えない） */
+  function find(rid) { var h = null; ((DB && DB.residents) || []).forEach(function (r) { if (r && r.masterId != null && String(r.masterId) === rid) h = r; }); return h; }
+  SUResEvent.mount({
+    page: 'weight-record', after: document.querySelector('.topbar'), auth: wrAuthLoad_,
+    who: function (rid) { var r = find(rid); return r ? { name: r.name, room: r.room } : null; },
+    adapters: { weight: {
+      state: function (ev) {
+        var r = find(ev.rid);
+        if (!r) return { now: '体重管理に登録がありません', want: '変える物はありません', same: true };
+        if (r.targetWeight === false) return { now: 'もともと量る対象ではありません', want: '変える物はありません', same: true };
+        if (ev.kind === 'in') return { now: wrEventOff_(r) ? '量る対象から外れています' : '量る対象に入っています', want: '一覧・未入力の数・測定用紙から外す' + (r.hospitalized ? '（退院で戻ります）' : '（入院の印が付いてから外れます）') };
+        return { now: wrEventOff_(r) ? '量る対象から外れています' : '量る対象に入っています', want: '量る対象に戻す（退院後の体重を早めに量る）', same: !wrEventOff_(r) };
+      },
+      apply: function () { return Promise.resolve({ ok: true }); }
+    } },
+    onList: function (list) {
+      var ids = list ? ResEventCalc.weightOff(list) : {};
+      if (JSON.stringify(Object.keys(ids).sort()) === JSON.stringify(Object.keys(wrEvOffIds_).sort())) return;
+      wrEvOffIds_ = ids;
+      renderList();
+    }
+  });
+})();
 </script>
 <!-- 見出しの下の初回の案内の帯（2026-11-02 本人の決定）。×で閉じた端末では出さない。画面の動き・保存・印刷には触れない -->
 <script src="su-intro.js?v=2026-12-06"></script>

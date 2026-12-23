@@ -199,6 +199,11 @@ const CENSUS = {
   "weight-watch-calc.js": [],   // 体重の見張りの判定・渡す形・文の純関数（2026-12-18）: 代入なし（文字と数を返すだけ）
   "su-ww-badge.js": [],   // メニューの体重の見張りの札（2026-12-18）: 代入なし（su-tile-badge.js が textContent で出す）
   "su-hvmed-badge.js": [],   // メニューの受診の結果の薬の確定待ちの札（2026-12-14）: 代入なし（textContent だけ）
+  "su-event-badge.js": [],   // メニューの出来事の未確定の札（2026-12-23）: 代入なし（su-tile-badge.js が textContent で出す）
+  "res-event-calc.js": [],   // 出来事の届け先の表・文・数え方の純関数（2026-12-23）: 画面に触らない
+  "res-event-pages.js": [],  // 出来事の［確定］でデイ利用表・貼り薬カレンダーの口を呼ぶ処理（2026-12-23）: 画面に触らない
+  "su-res-event.js": [],     // 出来事から届いた変更の帯（2026-12-23）: 代入なし（createElement と textContent だけ）
+  "rm-event.js": [],         // 入居者マスタの出来事の窓（2026-12-23）: 代入なし（createElement・Option・textContent だけ）
   "su-ins-badge.js": [],   // メニューの証の期限の札（2026-12-20）: 代入なし（su-tile-badge.js が textContent で出す）
   "res-ins-calc.js": [],   // 証の期限の日数・区分・負担割合証の確かめの一覧と1行の純関数（2026-12-20）: 画面に触らない
   "su-medwatch-badge.js": [],   // メニューの薬の見守りの「気になる」の札（2026-12-15）: 代入なし（textContent だけ）

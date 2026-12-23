@@ -30,6 +30,7 @@ function applyDeviceGuard(){
     if(typeof RmHvMed!=='undefined'&&RmHvMed) RmHvMed.purge();   /* 受診の結果の薬（候補と定期薬を持つ）も捨てる（2026-12-05） */
     if(typeof RmGenoFam!=='undefined'&&RmGenoFam) RmGenoFam.purge();   /* 家族構成図からの直しの候補（候補と家族の欄を持つ）も捨てる（2026-12-12） */
     if(typeof RmMedWatch!=='undefined'&&RmMedWatch) RmMedWatch.purge();   /* 薬の見守り（氏名と変わった薬の行を持つ）も捨てる（2026-12-15） */
+    if(typeof RmEvent!=='undefined'&&RmEvent) RmEvent.purge();   /* 出来事の窓（氏名と出来事を持つ）も捨てる（2026-12-23） */
     if(typeof RmIns!=='undefined'&&RmIns) RmIns.purge();   /* 証の期限（氏名と証の期限・割合を持つ）も捨てる（2026-12-20） */
     /* 取得中の印も下ろす。応答側は世代（devGen）で捨てるので、ここで下ろさないと
        事務所PCへ戻した時に「取得中」のまま二度と取りに行かない（fullLoading と同じ）（2026-10-01）。
@@ -102,6 +103,7 @@ function loadData(){
   if(typeof RmHvMed!=='undefined'&&RmHvMed) RmHvMed.gate();   // 受診の結果の薬（rm-hvmed.js・事務所・管理者だけ・現場端末では出さない）（2026-12-05）
   if(typeof RmGenoFam!=='undefined'&&RmGenoFam) RmGenoFam.gate();   // 家族構成図からの直しの候補（rm-genofam.js・事務所・管理者だけ・現場端末では出さない）（2026-12-12）
   if(typeof RmMedWatch!=='undefined'&&RmMedWatch) RmMedWatch.gate();   // 薬の見守り（rm-medwatch.js・見る点を付けてボタンを出す・事務所・管理者だけ・現場端末では出さない）（2026-12-15）
+  if(typeof RmEvent!=='undefined'&&RmEvent) RmEvent.gate();   // 出来事を入れる（rm-event.js・入口と件数は rm-lazy.js・事務所・管理者だけ・現場端末では出さない）（2026-12-23）
   if(typeof RmIns!=='undefined'&&RmIns) RmIns.gate();   // 証の期限（rm-ins.js・入口と件数は rm-lazy.js・事務所・管理者だけ・現場端末では出さない）（2026-12-20）
 }
 

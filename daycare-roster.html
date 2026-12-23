@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme="keep-font">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-aONa27ND5lrO1CXNC4AR395VZZtk+t/OEvZnWX3CIEU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-kmTe8r7858mGaaWe+oz4CXeSdn+fgZ0gkE5W6m4XFnc=' 'sha256-FiTUszjm8AlOEMK+PHrz3r0C5jSITX7PlXsZtRB4mM8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -21,6 +21,9 @@
 <link rel="preload" as="script" href="care-plan-calc.js?v=2026-12-05">
 <link rel="preload" as="script" href="dcr-tr-calc.js?v=2026-12-08">
 <link rel="preload" as="script" href="dcr-tr.js?v=2026-12-08">
+<link rel="preload" as="script" href="res-event-calc.js?v=2026-12-23">
+<link rel="preload" as="script" href="res-event-pages.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-res-event.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
@@ -649,6 +652,7 @@ table.wk tr.wk-total td.wk-sum { border-top: 2px solid var(--g9); padding-top: 7
 <link rel="stylesheet" href="su-print.css?v=2026-11-13">
 <!-- 見た目の共通の型（画面だけ・印刷は変えない・代表者の決定 2026-11-02） -->
 <link rel="stylesheet" href="su-theme.css?v=2026-12-04">
+<link rel="stylesheet" href="su-res-event.css?v=2026-12-23">
 </head>
 <body>
 
@@ -3861,6 +3865,14 @@ function init() {
   window.DcrDayHost = {
     db: function () { return DB; },
     refresh: function () { refresh(true); },
+    /* 週間計画を取り直し、読めたら true（出来事の［確定］の直前・2026-12-23）。ほかの読み込みの途中なら終わるのを待つ */
+    reload: function () {
+      var t0 = Date.now(), n = 0;
+      return (function go() {
+        if (busy && ++n < 40) return new Promise(function (r) { setTimeout(r, 500); }).then(go);
+        return refresh(true).then(function () { return dcrFreshAt_ >= t0; });
+      })();
+    },
     toast: toast,
     routed: dcrLmRouted_,
     auth: function () { return dcrAuthSt_; },
@@ -3914,6 +3926,21 @@ init();
 <script src="care-plan-calc.js?v=2026-12-05"></script>
 <script src="dcr-tr-calc.js?v=2026-12-08"></script>
 <script src="dcr-tr.js?v=2026-12-08"></script>
+<!-- 出来事から届いた変更（2026-12-23 本人指示・共通 DB 統合 0249）。入居者マスタで入れた入院・退院の変更の候補を帯で出す。事務所の端末だけ・画面だけ（印刷しない） -->
+<script src="res-event-calc.js?v=2026-12-23"></script>
+<script src="res-event-pages.js?v=2026-12-23"></script>
+<script src="su-res-event.js?v=2026-12-23"></script>
+<script>
+(function () {
+  if (!window.SUResEvent || !window.ResEventPages || !window.DcrDayHost || !window.DcrDayCalc) return;
+  /* デイ利用表の確定は、「当日の変更」の今ある申し出と承認の口で、通所の日を休みにする・戻す（res-event-pages.js） */
+  SUResEvent.mount({
+    page: 'daycare-roster', after: document.querySelector('header.hdr'), auth: dcrAuthLoad_,
+    who: function (rid) { var h = null; ((DB && DB.residents) || []).forEach(function (r) { if (r && r.masterId != null && String(r.masterId) === rid) h = r; }); return h ? { name: h.name, room: h.room } : null; },
+    adapters: { daycare: ResEventPages.daycare(window.DcrDayHost) }
+  });
+})();
+</script>
 <!-- 見出しの下の初回の案内の帯（2026-11-02 本人の決定）。×で閉じた端末では出さない。画面の動き・保存・印刷には触れない -->
 <script src="su-intro.js?v=2026-12-06"></script>
 <!-- インターネットにつながっていない時の帯（2026-11-12 商用化の見直し・画面だけ・通信と保存には触れない） -->
