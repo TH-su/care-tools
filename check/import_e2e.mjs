@@ -1,26 +1,37 @@
 /* check/import_e2e.mjs — 全データの書き出しを、手元の使い捨ての試験用 DB に「戻す」試験（2026-10-26 新設・本人指示／代表者の決定）
  *
- *   node check/import_e2e.mjs [--backend <care-backend のパス>] [--upto 0024]   （既定 ../care-backend・移行は全部）
+ *   node check/import_e2e.mjs [--backend <care-backend のパス>] [--carelog <care-log のパス>] [--upto 0024]
+ *   （既定は ../care-backend・移行は全部。care-log は ../care-log か ../th-su/care-log があれば使う）
  *   --upto は、その番号までの移行だけを流す（0025 の前の古い export_begin() でも回ることを確かめる時）
  *
  * 本番の「戻す」機能は作らない（代表者の決定）。この道具は、書き出しの中身で本当に戻せるかを試験の中だけで確かめる。
+ * ★2026-12-24（本人指示「戻しの試験を広げる」）: 今ある全部の表で確かめる。架空の行は、表ごとに手で書かず、表の形から自動で作る
+ *   （import-seed.mjs）。表を足した時は、この試験に何も足さなくても、その表も戻せるかを確かめる。
  *   1. 素の PostgreSQL（initdb・pg_ctl・psql。PGBIN か /opt/homebrew/bin か PATH）で使い捨ての DB を立てる。
- *      care-backend の supabase/tests/run.sh と同じ土台: 00_supabase_stub.sql → fixtures/care-log → migrations を順に流す。
+ *      care-backend の supabase/tests/run.sh と同じ土台・同じ順: 00_supabase_stub.sql → 真似（vault）→ fixtures/care-log → migrations →
+ *      真似（cron・realtime）→ fixtures/care-log-late →（あれば）care-log のその後の移行。戻し先の DB は、同じ形の写し（template）で作る
  *      ★データの置き場は一時フォルダに作り、終わったら（失敗・Ctrl-C でも）止めて消す。TCP のポートは開けない（ソケットだけ・番号は空きを選ぶ）
- *   2. 架空の事業者 A に、tenant_id を持つ全部の表へ架空の行を入れる（各表 1〜数行・kv_entries は 4,500 行で分けて読むことも通す）
+ *      ★手元の表が本番と同じか（足りない表が無いか）を、care-backend の本番の形の控え（supabase/checks/schema-pin.json）と照らす。本番にはつながない
+ *   2. 架空の事業者 A に、書き出しに入る全部の表へ架空の行を入れる（kv_entries は 4,500 行以上・大きな行の表で、分けて読むことも通す）。
+ *      ほかの事業者 C にも同じだけ入れる（書き出しに混ざらないことを確かめるため）
  *   3. A の管理者（2段階認証まで＝aal2 の JWT の claims）として export_begin → export_page を全部 →
  *      画面と同じ組み立て（accounts-export.js の _buildFiles・su-export.js の zip を vm で読む）で ZIP →
  *      su-export-crypt.js で暗号化 → 復号（元の ZIP と1バイトも違わないこと）→ ZIP を開いて db/*.json と manifest.json を読む
- *   4. 別の空の DB（同じ移行を流し、事業者 B を tenants に1行だけ足す）へ、superuser として db/*.json の行を入れる
+ *   4. 別の空の DB（事業者 B を tenants に1行だけ足す）へ、superuser として db/*.json の行を入れる
  *      ・tenant_id は B に替える。列は JSON にある列だけ。identity の列は OVERRIDING SYSTEM VALUE。外部キーの順に入れる
- *      ・戻す時は表の利用者のトリガ（操作の記録・控え・更新者の印）を止める（pg_restore と同じ考え。外部キーの確かめは止めない）
+ *      ・戻す時は表の利用者のトリガ（操作の記録・控え・更新者の印）を止める（pg_restore と同じ考え。外部キーの確かめは止めない）。
+ *        確かめを後回しにする外部キーのある表は、トリガを動かし直す前に set constraints all immediate で確かめを済ませる（済ませないと止まる）
+ *      ・書き出さない列（export_hidden＝合言葉・鍵の類）が NOT NULL の表は、その列だけ新しい値を入れて戻す（名前を結果に出す）
  *      ・同じ DB の中で戻すと、identity の番号（記録の表など）が A の行とぶつかるため、戻し先は別の DB にした
+ *      ・行を入れた後、番号の続き（sequence）を戻した行の最大に合わせる（合わせないと、次の1行が前の番号とぶつかる）
  *   5. 表ごとに、B の件数と manifest の件数が一致することを確かめる。
  *      さらに B の各表の行を ZIP の db/<表>.json の行と、キーの列（private.export_keycols。無ければ全列）で突き合わせ、
  *      tenant_id・書き出さない列を除いた全列の値が一致することを確かめる（jsonb・text[]・改行・引用符・先頭が = の値を含む）。
- *      突き合わせが空振りしていないことを、戻し先の値をわざと変えて見つけられるかでも確かめる
+ *      元の DB の A の行と、戻し先の B の行も直接比べる（書き出す時に値が欠けると、ZIP と戻し先の両方が同じように欠けて見つからないため）。
+ *      突き合わせが空振りしていないことを、全部の表の全部の列の値を1つずつわざと変えて見つけられるかでも確かめる
  *      入れられなかった表・列は「名前と理由（SQLSTATE）」だけを出す。値は出さない。
- *      書き出さない列（export_hidden＝合言葉・鍵の類）が NOT NULL で戻せない表は「戻せない列」として出す（失敗には数えない）
+ *   6. 戻した先の DB で、同じ管理者がもう一度書き出しを始められ、件数が同じになることを確かめる（ログインの許可・権限の決まりごと使える）
+ *   7. 書き出しに入らない表・箱（スキーマ）は、理由つきの一覧（OUT_TABLES・OUT_SCHEMAS）にある物だけ。無い物が増えたら落ちて知らせる
  * export_begin の形: 0025 があれば export_begin(true, null)、0024 までなら古い export_begin()。どちらで回したかを出す。
  * 外への通信はしない。データはすべて架空（実名・実在の値は使わない）。
  * ★SUPABASE_DB_URL（Supabase CLI のローカル DB）での実行は、戻し先の別の DB を作れないため、この版では扱わない。
@@ -31,9 +42,10 @@ import net from 'node:net';
 import path from 'node:path';
 import vm from 'node:vm';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from './lib.mjs';
 import { loadCrypt } from './export-decrypt.mjs';
+import { seedAll } from './import-seed.mjs';
 
 const repoDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = parseArgs(process.argv.slice(2));
@@ -75,16 +87,29 @@ if (!BIN) { console.log('PostgreSQL（initdb・pg_ctl・psql）が見つかり�
 const UPTO = args.upto && args.upto !== 'true' ? String(args.upto) : '';
 if (UPTO && !/^\d{4}$/.test(UPTO)) { console.log('--upto は4桁の番号で指定してください（例 0024）'); process.exit(2); }
 const MIGS = fs.readdirSync(path.join(SB, 'migrations')).filter((f) => /^\d{4}_.*\.sql$/.test(f) && (!UPTO || f.slice(0, 4) <= UPTO)).sort();
-const CARELOG = fs.readdirSync(path.join(SB, 'tests', 'fixtures', 'care-log')).filter((f) => f.endsWith('.sql')).sort();
 const lastMig = MIGS[MIGS.length - 1] || '';
+const FIX = path.join(SB, 'tests', 'fixtures');
+const sqlIn = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.sql')).sort().map((f) => path.join(dir, f)) : []);
+const CARELOG = sqlIn(path.join(FIX, 'care-log'));
+/* 全部の移行を流す時だけ、土台の後のケアログの移行も流す（--upto の古い形では、まだ土台に合わない） */
+const LATE = UPTO ? [] : sqlIn(path.join(FIX, 'care-log-late'));
+const carelogDir = args.carelog && args.carelog !== 'true' ? path.resolve(String(args.carelog))
+  : ['care-log', 'th-su/care-log'].map((d) => path.join(repoDir, '..', d)).find((d) => fs.existsSync(path.join(d, 'supabase', 'migrations'))) || '';
+const lateLast = LATE.length ? path.basename(LATE[LATE.length - 1]).slice(0, 4) : '';
+/* care-backend にまだ写していない、その後のケアログの移行（care-log の写しがある時だけ） */
+const AFTER = LATE.length && carelogDir ? sqlIn(path.join(carelogDir, 'supabase', 'migrations')).filter((f) => /^\d{4}_/.test(path.basename(f)) && path.basename(f).slice(0, 4) > lateLast) : [];
 
 /* データの置き場（ソケットの名前の長さの上限 約104字のため、Mac は短い /tmp の下に作る） */
 const base = process.platform === 'darwin' ? '/tmp' : os.tmpdir();
 const WORK = fs.mkdtempSync(path.join(base, 'su-import-e2e-'));
 const DATA = path.join(WORK, 'db');
+/* PostgreSQL は root では起動できない。root で回した時（クラウドの環境）は、run.sh と同じく postgres の利用者で起動する */
+const ROOT = typeof process.getuid === 'function' && process.getuid() === 0;
+if (ROOT) spawnSync('chown', ['postgres', WORK]);
+const server = (tool, a, o) => (ROOT ? spawnSync('runuser', ['-u', 'postgres', '--', path.join(BIN, tool), ...a], o) : spawnSync(path.join(BIN, tool), a, o));
 let started = false;
 function cleanup() {
-  if (started) { spawnSync(path.join(BIN, 'pg_ctl'), ['-D', DATA, '-m', 'immediate', 'stop'], { stdio: 'ignore', env: PGENV }); started = false; }
+  if (started) { server('pg_ctl', ['-D', DATA, '-m', 'immediate', 'stop'], { stdio: 'ignore', env: PGENV }); started = false; }
   try { fs.rmSync(WORK, { recursive: true, force: true }); } catch (e) { /* 消せなかった時は下で知らせる */ }
 }
 process.on('SIGINT', () => { cleanup(); process.exit(130); });
@@ -123,6 +148,7 @@ function dollar(s) {
 /* ── 架空のデータ ── */
 const A = '00000000-0000-4000-8000-0000000000a1';
 const B = '00000000-0000-4000-8000-0000000000b2';
+const C = '00000000-0000-4000-8000-0000000000c3';
 const ADMIN = 'a-admin@example.com';
 const SUB = '00000000-0000-4000-8000-00000000a0a0';
 const CLAIMS = JSON.stringify({
@@ -130,10 +156,11 @@ const CLAIMS = JSON.stringify({
   amr: [{ method: 'oauth', timestamp: 1 }, { method: 'totp', timestamp: 2 }],
   app_metadata: { provider: 'google' }
 });
+/* 手で書くのは、管理者・分けて読むための行・崩れやすい値の行だけ。ほかの全部の表・全部の列は import-seed.mjs が表の形から作る */
 const SEED = `
 -- run.sh と同じく、0017 の古い版の画面の書き込みの拒否は外す（この試験は日データに版の印を付けない）
 update private.app_settings set value = '0' where key = 'ws_min_app_ver';
-insert into public.tenants (id, name) values ('${A}', '試験用 戻す元の事業者');
+insert into public.tenants (id, name) values ('${A}', '試験用 戻す元の事業者'), ('${C}', '試験用 ほかの事業者');
 insert into public.allowed_accounts (email, tenant_id, role, label, is_active) values
   ('${ADMIN}', '${A}', 'admin', '架空の管理者', true),
   ('a-office@example.com', '${A}', 'office', '架空の事務所', true),
@@ -148,27 +175,24 @@ insert into public.kv_entries (tenant_id, key, data) values
 insert into public.master_residents (tenant_id, source_id, name, kana, room, active, target_apps, discharge_date) values
   ('${A}', 'X001', '試験 花子', 'しけん はなこ', '101', true,  array['a','b,c'], '2026-01-02'),
   ('${A}', 'X002', '=1+1',      '',             '',    false, '{}',           null);
-insert into public.staff_names (tenant_id, source_id, name) values ('${A}', 'S1', '架空 職員'), ('${A}', 'S2', '架空 職員二');
-insert into public.shift_leases (tenant_id, device_id, holder_name, token, epoch) values ('${A}', 'dev1', '架空 職員', 'FAKE-LEASE-TOKEN', 3);
-insert into public.audit_log (tenant_id, actor_email, action, entity, entity_ids, fields) values
-  ('${A}', '${ADMIN}', 'update', 'kv_entries', array['care_schedule_v2'], array['data']);
-insert into public.kv_history (tenant_id, key, rev, data) values ('${A}', 'care_schedule_v2', 1, '{"events":[{"t":"09:30"}]}'), ('${A}', 'care_schedule_v2', 2, '{"x":2.25}');
-insert into public.kv_families (tenant_id, family, mode) values ('${A}', 'care', 'live');
-insert into public.master_residents_care (tenant_id, source_id, visit_day, hospital) values ('${A}', 'X001', '火', '架空病院');
-insert into public.master_sync_runs (tenant_id, source_count) values ('${A}', 2);
-insert into public.weight_residents (tenant_id, id, data) values ('${A}', 'r1', '{"id":"r1","h":150.5}');
-insert into public.weight_records (tenant_id, id, data) values ('${A}', 'w1', '{"id":"w1","kg":50.5}'), ('${A}', 'w2', '{"id":"w2","kg":49}');
-insert into public.weight_thresholds (tenant_id, data) values ('${A}', '{"warn":2}');
-insert into public.weight_sync_runs (tenant_id) values ('${A}');
-insert into public.shift_settings (tenant_id, lock_required) values ('${A}', true);
-insert into public.row_revisions (tenant_id, table_name, row_key, op, old_row) values ('${A}', 'master_residents', 'X001', 'update', '{"name":"旧"}');
-insert into public.reports (tenant_id, reporter, reporter_role, kind, body) values ('${A}', gen_random_uuid(), 'office', 'manual', '架空の報告');
-insert into public.patch_settings (tenant_id, resident_id, start_on, site_no, prev_no, set_by, set_at)
-  values ('${A}', 'X001', '2026-09-01', 2, 1, '架空', '2026-09-01T00:00:00Z');
-insert into public.patch_history (tenant_id, resident_id, start_on, site_no, prev_no, set_by, set_at, received_at, updated_at)
-  values ('${A}', 'X001', '2026-08-01', 1, 0, '架空', '2026-08-01T00:00:00Z', now(), now());
-insert into public.menu_settings (tenant_id, config) values ('${A}', '{"ver":1}');
 `;
+
+/* 1回で返す量の上限（0083・約 2MB）で分けて読む所を通す行（1行 約 72 万バイト × 5） */
+const SEED_BIG = `insert into public.kv_history (tenant_id, key, rev, data)
+  select '${A}', 'care_schedule_v2', i, jsonb_build_object('n', i, '長い文', repeat('架空', 120000)) from generate_series(1, 5) i;`;
+/* 専用の関数で中の形まで確かめる列の見本（表の形だけからは作れない物だけを書く） */
+const HINTS = {
+  'geno_fam_proposals.items': [[{ before: { name: '架空 花子', relation: '長女' },
+    after: { name: '架空 花子', relation: '長女', phone: '000-0000-0000', kp: true, contactOrder: '1', contactTime: '夜', contactMethod: '電話' } }]]
+};
+/* 書き出しに入らない物と理由。ここに無い表・箱が増えたら、この試験が落ちて知らせる（書き出しに入れるか、理由を書いて足すかを決める） */
+const OUT_TABLES = [[/^payroll_/, '給与（書き出しに入れない決まり・控えは毎晩別に取る）']];
+const OUT_SCHEMAS = {
+  private: '設定・合言葉の類・回数の控え（書き出しの説明書きに「入っていない」と書いてある）',
+  mode_mark: '切り替えの印',
+  kitchen: '厨房アプリ（控えは毎晩別に取る）', kitchen_private: '厨房アプリ（控えは毎晩別に取る）',
+  voice: '話して残すの録音と下書き（決めた日数で消す・控えに残さない決まり）'
+};
 
 /* ── 画面と同じ ZIP の組み立て（su-export.js・accounts-export.js を vm で読む）── */
 function loadBuilder() {
@@ -199,21 +223,46 @@ function unzip(buf) {
   return out;
 }
 
-const TEN_TABLES_SQL = `select c.table_name from information_schema.columns c join information_schema.tables t using (table_schema, table_name)
- where c.table_schema = 'public' and c.column_name = 'tenant_id' and t.table_type = 'BASE TABLE' order by 1;`;
+/* 書き出しに入る表だけ（給与のように、tenant_id があっても書き出さない表は除く） */
+const TEN_TABLES_SQL = `select t.table_name from information_schema.tables t
+ where t.table_schema = 'public' and t.table_type = 'BASE TABLE' and private.export_scope(t.table_name::text) = 'tenant' order by 1;`;
+
+/* キーを並べ替えた JSON の文字（jsonb の並びの違いで食い違いにしない） */
+const canon = (v) => Array.isArray(v) ? '[' + v.map(canon).join(',') + ']' :
+  (v && typeof v === 'object') ? '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}' : JSON.stringify(v);
+/* 1つの表の行どうしを、キーの列（無ければ全列）で合わせて全列を比べる。値は返さない（件数と列の名前だけ） */
+function diffRows(zRows, bRows, keys, drop) {
+  const strip = (r) => { const o = {}; Object.keys(r).forEach((k) => { if (!drop.includes(k)) o[k] = r[k]; }); return o; };
+  const keyOf = (r) => (keys ? canon(keys.map((k) => r[k])) : canon(r));
+  const bm = new Map();
+  for (const r of bRows.map(strip)) { const k = keyOf(r); (bm.get(k) || bm.set(k, []).get(k)).push(r); }
+  let missing = 0, diff = 0, compared = 0; const cols = new Set();
+  for (const r of zRows.map(strip)) {
+    const list = bm.get(keyOf(r));
+    if (!list || !list.length) { missing++; continue; }
+    const b2 = list.shift(); let rowDiff = false;
+    for (const c of new Set([...Object.keys(r), ...Object.keys(b2)])) if (canon(r[c]) !== canon(b2[c])) { cols.add(c); rowDiff = true; }
+    if (rowDiff) diff++;
+    compared++;
+  }
+  const extra = [...bm.values()].reduce((s, l) => s + l.length, 0);
+  return { ok: !missing && !extra && !diff, compared, text: [missing ? 'B に無い行 ' + missing : '', extra ? 'ZIP に無い行 ' + extra : '',
+    diff ? '値が違う行 ' + diff + '・列 ' + [...cols].join('・') : ''].filter(Boolean).join('／') };
+}
 
 let dbLabel = '';
-const report = { restored: [], notRestored: [], unrestorableCols: [], skipped: [], emptyCols: [] };
+const report = { restored: [], notRestored: [], remade: [], skipped: [], emptyCols: [] };
 try {
   console.log('土台: 素の PostgreSQL（' + BIN + '）＋ Supabase の真似（00_supabase_stub.sql）');
   console.log('care-backend: ' + backend + '（移行 ' + MIGS.length + ' 本・最後は ' + lastMig + '）');
-  const init = spawnSync(path.join(BIN, 'initdb'), ['-D', DATA, '-U', 'postgres', '--auth=trust', '-E', 'UTF8', '--locale=C.UTF-8'], { encoding: 'utf8', env: PGENV });
+  if (LATE.length) console.log('ケアログの移行: 写し ' + (CARELOG.length + LATE.length) + ' 本（' + lateLast + ' まで）' + (AFTER.length ? '＋ care-log の続き ' + AFTER.length + ' 本（' + path.basename(AFTER[AFTER.length - 1]).slice(0, 4) + ' まで）' : ''));
+  const init = server('initdb', ['-D', DATA, '-U', 'postgres', '--auth=trust', '-E', 'UTF8', '--locale=C.UTF-8'], { encoding: 'utf8', env: PGENV });
   if (init.status !== 0) {
-    const init2 = spawnSync(path.join(BIN, 'initdb'), ['-D', DATA, '-U', 'postgres', '--auth=trust', '-E', 'UTF8', '--no-locale'], { encoding: 'utf8', env: PGENV });
+    const init2 = server('initdb', ['-D', DATA, '-U', 'postgres', '--auth=trust', '-E', 'UTF8', '--no-locale'], { encoding: 'utf8', env: PGENV });
     if (init2.status !== 0) throw new Error('initdb に失敗しました');
   }
   PORT = await freePort();
-  const st = spawnSync(path.join(BIN, 'pg_ctl'), ['-D', DATA, '-o', `-p ${PORT} -k ${WORK} -c listen_addresses=''`, '-l', path.join(WORK, 'log'), '-w', 'start'], { encoding: 'utf8', env: PGENV });
+  const st = server('pg_ctl', ['-D', DATA, '-o', `-p ${PORT} -k ${WORK} -c listen_addresses=''`, '-l', path.join(WORK, 'log'), '-w', 'start'], { encoding: 'utf8', env: PGENV, stdio: ['ignore', 'ignore', 'ignore'] });
   if (st.status !== 0) {
     let why = '';
     try { why = (/(FATAL|LOG):\s+(.*)/.exec(fs.readFileSync(path.join(WORK, 'log'), 'utf8').split('\n').filter((l) => /FATAL/.test(l)).pop() || '') || [])[2] || ''; } catch (e) { /* 記録が無い */ }
@@ -221,42 +270,75 @@ try {
   }
   started = true;
 
-  /* 同じ移行を2つの DB に流す（postgres＝書き出す元・restore＝戻し先）。役割はクラスタで1つなので、2つ目は stub の create role を飛ばす */
-  psql('postgres', 'create database restore;');
-  for (const db of ['postgres', 'restore']) {
-    psqlFile(db, path.join(SB, 'tests', '00_supabase_stub.sql'), db === 'restore' ? (s) => s.replace(/^create role .*$/gm, '') : null);
-    for (const f of CARELOG) psqlFile(db, path.join(SB, 'tests', 'fixtures', 'care-log', f));
-    for (const f of MIGS) psqlFile(db, path.join(SB, 'migrations', f));
+  /* 移行を流す（run.sh と同じ順）。戻し先は、行を入れる前の DB の写し（役割はクラスタで1つなので、2回流すと役割を作る移行が重なる） */
+  const has = (name) => psql('postgres', `select to_regclass(${q(name)}) is not null;`).trim() === 't';
+  const noCron = (s) => s.replace(/^create extension if not exists pg_cron with schema pg_catalog;$/gm, '');
+  const stub = (f) => { if (fs.existsSync(path.join(FIX, f))) psqlFile('postgres', path.join(FIX, f)); };
+  psqlFile('postgres', path.join(SB, 'tests', '00_supabase_stub.sql'));
+  if (!has('vault.secrets')) stub('vault_stub.sql');
+  for (const f of CARELOG) psqlFile('postgres', f);
+  for (const f of MIGS) psqlFile('postgres', path.join(SB, 'migrations', f));
+  if (LATE.length) {
+    stub('cron_stub.sql');
+    if (!has('realtime.messages')) stub('realtime_stub.sql');
+    for (const f of LATE) psqlFile('postgres', f, noCron);
+    stub('carelog_member_only_initplan.sql'); stub('carelog_role_checks_initplan.sql');
+    for (const f of AFTER) psqlFile('postgres', f, noCron);
   }
+  psql('template1', 'create database restore template postgres;');
   const nargs = psql('postgres', "select string_agg(pronargs::text, ',') from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'export_begin';").trim();
   const v25 = nargs === '2';
   dbLabel = v25 ? '0025（export_begin(p_encrypted, p_plain_reason)）で回した' : (nargs === '0' ? '0024 まで（古い export_begin()）で回した' : '');
   if (!dbLabel) throw new Error('export_begin の形が分かりません（引数の数 ' + nargs + '）');
   console.log('DB の版: ' + dbLabel + '（移行の最後 ' + lastMig + '）');
 
-  console.log('\n— 1. 架空の事業者 A に、tenant_id を持つ全部の表へ行を入れる —');
+  if (!UPTO) {
+    console.log('\n— 0. 手元の表が本番と同じか（care-backend の本番の形の控え）—');
+    const pinFile = path.join(SB, 'checks', 'schema-pin.json');
+    const pinTool = path.join(backend, 'tools', 'schema-pin.mjs');
+    if (!fs.existsSync(pinFile) || !fs.existsSync(pinTool)) t('本番の形の控え（schema-pin.json）がある', false, 'care-backend を最新にしてください');
+    else {
+      const pin = JSON.parse(fs.readFileSync(pinFile, 'utf8')).objs;
+      const here = JSON.parse(psql('postgres', "set search_path = '';\n" + (await import(pathToFileURL(pinTool).href)).prodSql()).trim()).objs;
+      const tbl = (o) => Object.keys(o).filter((k) => o[k] && o[k].k === 'r' && /^public\./.test(k));
+      const lack = tbl(pin).filter((k) => !here[k]), cols = tbl(pin).filter((k) => here[k] && here[k].col !== pin[k].col), more = tbl(here).filter((k) => !pin[k]);
+      t('本番の public の表 ' + tbl(pin).length + ' が、手元に全部ある', tbl(pin).length > 0 && lack.length === 0, lack.join('、'));
+      console.log('    列の形が本番の控えと違う表: ' + (cols.length ? cols.join('、') + '（まだ本番に流していない移行か、手元に写しの無い移行の分）' : 'なし'));
+      console.log('    手元にだけある表（まだ本番に流していない移行の分）: ' + (more.length ? more.join('、') : 'なし'));
+    }
+  }
+
+  console.log('\n— 1. 架空の事業者 A に、書き出しに入る全部の表へ行を入れる —');
   psql('postgres', SEED);
   const tenTables = psql('postgres', TEN_TABLES_SQL).trim().split('\n').filter(Boolean);
-  const cnt = JSON.parse(psql('postgres', 'select jsonb_object_agg(x.t, x.n) from (' + tenTables.map((n) =>
-    `select ${q(n)} as t, (select count(*) from public.${'"' + n + '"'} where tenant_id = '${A}') as n`).join(' union all ') + ') x;').trim());
-  const empty = tenTables.filter((n) => n !== 'export_runs' && !(cnt[n] > 0));
-  t('tenant_id を持つ ' + tenTables.length + ' 表すべてに A の架空の行がある（export_runs は書き出しが自分で書く）', empty.length === 0,
-    '架空の行を用意していない表: ' + empty.join('、'));
-  t('kv_entries は 4,500 行（2000 行ずつ3回に分けて読む）', cnt.kv_entries === 4500, cnt.kv_entries);
+  const cap2mb = MIGS.some((f) => f.slice(0, 4) === '0083');
+  const seeded = seedAll({ sql: (s) => psql('postgres', s), dollar, tenants: [A, C], only: tenTables, hints: HINTS });
+  if (cap2mb) psql('postgres', SEED_BIG);
+  t('書き出しに入る ' + tenTables.length + ' 表すべてに、架空の行を作って入れた（A と、ほかの事業者 C）', seeded.tables === tenTables.length && seeded.failed.length === 0, seeded.failed.join('、'));
+  t('値を作れない列が無い（新しい書き方の決まりが増えたら import-seed.mjs の候補を足す）', seeded.noValue.length === 0, seeded.noValue.join('、'));
+  t('どの行でも空のままの列が無い（' + seeded.cols + ' 列すべてで値の戻りを確かめられる）', seeded.blank.length === 0, seeded.blank.join('、'));
+  const countOf = (db, tenant) => JSON.parse(psql(db, 'select jsonb_object_agg(x.t, x.n) from (' + tenTables.map((n) =>
+    `select ${q(n)} as t, (select count(*) from public."${n}" where tenant_id = '${tenant}') as n`).join(' union all ') + ') x;').trim());
+  const cnt = countOf('postgres', A), cntC = countOf('postgres', C);
+  const empty = tenTables.filter((n) => !(cnt[n] > 0) || !(cntC[n] > 0));
+  t('数え直しても、' + tenTables.length + ' 表すべてに A と C の行がある', empty.length === 0, empty.join('、'));
+  t('kv_entries は手で入れた 4,500 行＋作った行（2000 行ずつ3回に分けて読む）', cnt.kv_entries === 4500 + seeded.rows.kv_entries && cnt.kv_entries < 6000, cnt.kv_entries);
 
   console.log('\n— 2. A の管理者（aal2）として書き出す —');
-  const asAdmin = (sql) => psql('postgres', `select set_config('request.jwt.claims', ${q(CLAIMS)}, false);\nset role authenticated;\n` + sql).trim().split('\n').pop();
-  const b = JSON.parse(asAdmin(v25 ? 'select public.export_begin(true, null)::text;' : 'select public.export_begin()::text;'));
+  const asAdmin = (db, sql) => psql(db, `select set_config('request.jwt.claims', ${q(CLAIMS)}, false);\nset role authenticated;\n` + sql).trim().split('\n').pop();
+  const begin = v25 ? 'select public.export_begin(true, null)::text;' : 'select public.export_begin()::text;';
+  const b = JSON.parse(asAdmin('postgres', begin));
   t('export_begin が書き出しの番号と表の一覧を返す', b && b.run_id && Array.isArray(b.tables) && b.tables.length > 0 && b.tenant_id === A, b && Object.keys(b));
   if (v25) {
     const rec = psql('postgres', `select encrypted::text || '|' || coalesce(plain_reason, '(null)') from public.export_runs where id = ${Number(b.run_id)};`).trim();
     t('記録: 暗号化する（encrypted = true・理由は null）', rec === 'true|(null)', rec);
   }
-  const data = {}, pagesOf = {};
+  const data = {}, pagesOf = {}; let biggest = 0;
   for (const tb of b.tables) {
     const rows = []; let after = null; let n = 0;
     for (;;) {
-      const r = JSON.parse(asAdmin(`select public.export_page(${Number(b.run_id)}, ${q(tb.name)}, ${after == null ? 'null' : q(JSON.stringify(after)) + '::jsonb'}, 2000)::text;`));
+      const r = JSON.parse(asAdmin('postgres', `select public.export_page(${Number(b.run_id)}, ${q(tb.name)}, ${after == null ? 'null' : q(JSON.stringify(after)) + '::jsonb'}, 2000)::text;`));
+      if (r.rows.length > 1) biggest = Math.max(biggest, Buffer.byteLength(JSON.stringify(r.rows)));
       for (const x of r.rows) rows.push(x);
       n++;
       after = r.next;
@@ -266,9 +348,33 @@ try {
     data[tb.name] = rows; pagesOf[tb.name] = n;
   }
   t('kv_entries は 3 回に分けて読んだ', pagesOf.kv_entries === 3, pagesOf.kv_entries);
+  if (cap2mb) t('大きな行の表（kv_history）は、行の数ではなく量の上限（約 2MB）で分けて読んだ', pagesOf.kv_history >= 2 && biggest <= 2100000, pagesOf.kv_history + ' 回・1回の最大 ' + biggest);
   const shared = b.tables.filter((x) => x.scope === 'shared').map((x) => x.name);
   t('表ごとの件数: export_page で受け取った数 = export_begin が数えた数', b.tables.every((x) => data[x.name].length === x.count),
     b.tables.filter((x) => data[x.name].length !== x.count).map((x) => x.name));
+  const wrong = b.tables.filter((x) => x.scope === 'tenant' && (!data[x.name].length || data[x.name].some((r) => r.tenant_id !== A))).map((x) => x.name);
+  t('書き出した行は全部 A の行で、ほかの事業者 C の行が混ざらない（' + tenTables.length + ' 表）', wrong.length === 0 && tenTables.every((n) => data[n]), wrong.join('、'));
+
+  if (!UPTO) {
+    console.log('\n— 2b. 書き出しに入らない表・箱 —');
+    const inside = new Set(b.tables.map((x) => x.name));
+    const rest = psql('restore', `select t.table_name || '|' || exists (select 1 from information_schema.columns c where c.table_schema = 'public' and c.table_name = t.table_name and c.column_name = 'tenant_id')
+      from information_schema.tables t where t.table_schema = 'public' and t.table_type = 'BASE TABLE' order by 1;`).trim().split('\n').map((l) => l.split('|')).filter(([n]) => !inside.has(n));
+    const unknown = [];
+    for (const [n, ten] of rest) {
+      const why = OUT_TABLES.find(([re]) => re.test(n));
+      /* 事業者の印が無く、移行を流しただけで行が入っている表＝移行が入れる辞書（戻し先でも移行で入る） */
+      const dict = !why && ten === 'false' && psql('restore', `select exists (select 1 from public."${n}");`).trim() === 't';
+      if (!why && !dict) unknown.push(n);
+      else if (dict) console.log('    ' + n + ' … 移行が入れる辞書（書き出さなくても、移行を流せば入る）');
+    }
+    for (const [re, why] of OUT_TABLES) console.log('    ' + rest.filter(([n]) => re.test(n)).length + ' 表（' + String(re) + '）… ' + why);
+    t('書き出しに入らない public の表は、理由の分かっている物だけ', unknown.length === 0, unknown.join('、'));
+    const sch = psql('restore', `select n.nspname || '|' || count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind = 'r' and n.nspname !~ '^pg_'
+      and n.nspname not in ('public', 'information_schema', 'auth', 'cron', 'realtime', 'vault', 'storage', 'extensions') group by n.nspname order by 1;`).trim().split('\n').filter(Boolean).map((l) => l.split('|'));
+    sch.forEach(([n, c]) => console.log('    箱 ' + n + '（' + c + ' 表）… ' + (OUT_SCHEMAS[n] || '理由の書いていない箱')));
+    t('書き出しに入らない箱（スキーマ）は、理由の分かっている物だけ', sch.every(([n]) => OUT_SCHEMAS[n]), sch.filter(([n]) => !OUT_SCHEMAS[n]).map(([n]) => n).join('、'));
+  }
 
   console.log('\n— 3. 画面と同じ形の ZIP → 暗号化 → 復号 → 開く —');
   const W = loadBuilder();
@@ -314,12 +420,11 @@ try {
     const d = man.db.find((x) => x.table === name);
     const rows = json[name] || [];
     if (d.scope === 'self') { report.skipped.push(name + '（事業者の表。戻し先の B の1行をそのまま使う）'); continue; }
-    if (d.scope === 'shared') { report.skipped.push(name + '（ケアログの表。テナントの印が無いため事業者を替えて戻せない）'); continue; }
+    if (d.scope === 'shared') { report.skipped.push(name + '（事業者の印の無い表。事業者を替えて戻せない）'); continue; }
     const info = colInfo[name] || [];
     const hidden = (d.hidden || []);
     const reqHidden = info.filter((c) => c.required && hidden.includes(c.name)).map((c) => c.name);
     hidden.filter((c) => !reqHidden.includes(c)).forEach((c) => report.emptyCols.push(name + '.' + c));
-    if (reqHidden.length) report.unrestorableCols.push(name + '.' + reqHidden.join('・') + '（書き出さない列で、NOT NULL・既定値なし）');
     if (!rows.length) { report.restored.push(name); continue; }
     const present = new Set();
     rows.forEach((r) => Object.keys(r).forEach((k) => present.add(k)));
@@ -329,14 +434,18 @@ try {
     if (unknown.length) report.notRestored.push(name + ': 戻し先に無い列 ' + unknown.join('・'));
     const ident = info.some((c) => c.identity && cols.includes(c.name));
     const body = JSON.stringify(rows.map((r) => (Object.prototype.hasOwnProperty.call(r, 'tenant_id') ? Object.assign({}, r, { tenant_id: B }) : r)));
-    const cl = cols.map((c) => '"' + c.replace(/"/g, '""') + '"').join(', ');
+    const id = (c) => '"' + c.replace(/"/g, '""') + '"';
+    const cl = cols.map(id).join(', ');
+    /* 書き出さない列で、空にできない物（切り替えの作業中の札など）は、行ごとに新しい値を入れる */
+    const mk = reqHidden.map((c) => ', ' + id(c)).join(''), mv = reqHidden.map(() => ", 'remade-' || gen_random_uuid()").join('');
     const r = psql('restore', `begin;
 alter table public."${name}" disable trigger user;
-insert into public."${name}" (${cl}) ${ident ? 'overriding system value ' : ''}select ${cl} from jsonb_populate_recordset(null::public."${name}", ${dollar(body)}::jsonb);
+insert into public."${name}" (${cl}${mk}) ${ident ? 'overriding system value ' : ''}select ${cl}${mv} from jsonb_populate_recordset(null::public."${name}", ${dollar(body)}::jsonb);
+set constraints all immediate;
 alter table public."${name}" enable trigger user;
 commit;`, { allowFail: true });
-    if (r.error) report.notRestored.push(name + ': 入れられなかった（SQLSTATE ' + r.error + (r.error === '23502' && reqHidden.length ? '＝書き出さない必須の列 ' + reqHidden.join('・') : '') + '）');
-    else report.restored.push(name);
+    if (r.error) report.notRestored.push(name + ': 入れられなかった（SQLSTATE ' + r.error + '）');
+    else { report.restored.push(name); reqHidden.forEach((c) => report.remade.push(name + '.' + c)); }
   }
 
   console.log('\n— 5. 表ごとの件数（目録 = 戻し先の B）—');
@@ -345,15 +454,10 @@ commit;`, { allowFail: true });
     const w = d.scope === 'self' ? `id = '${B}'` : (d.scope === 'tenant' ? `tenant_id = '${B}'` : 'true');
     return `select ${q(n)} as t, (select count(*) from public."${n}" where ${w}) as n`;
   }).join(' union all ') + ') x;').trim());
-  const bad = [];
-  for (const d of man.db) {
-    const ok = bcnt[d.table] === d.count;
-    if (!ok && d.scope !== 'shared') bad.push(d.table);
-    console.log('    ' + (ok ? '一致  ' : '不一致') + ' ' + d.table.padEnd(24) + ' 目録 ' + String(d.count).padStart(5) + ' / 戻し先 ' + String(bcnt[d.table]).padStart(5));
-  }
-  /* 「戻せない列」がある表も除かない（件数も残りの列の値も確かめる） */
+  const bad = man.db.filter((d) => d.scope !== 'shared' && bcnt[d.table] !== d.count);
+  bad.forEach((d) => console.log('    不一致 ' + d.table.padEnd(28) + ' 目録 ' + d.count + ' / 戻し先 ' + bcnt[d.table]));
   t('入れられなかった表・列が無い', report.notRestored.length === 0, report.notRestored.join('、'));
-  t('表ごとの件数が目録と一致する（' + man.db.length + ' 表）', bad.length === 0, bad.join('、'));
+  t('表ごとの件数が目録と一致する（' + man.db.length + ' 表）', bad.length === 0, bad.map((d) => d.table).join('、'));
   console.log('    合計: 目録 ' + man.db.reduce((s, d) => s + d.count, 0) + ' 行 / 戻し先 ' + man.db.reduce((s, d) => s + (bcnt[d.table] || 0), 0) + ' 行');
 
   console.log('\n— 6. 値の突き合わせ（キーの列で行を合わせ、tenant_id・書き出さない列を除いた全列を比べる）—');
@@ -363,67 +467,86 @@ commit;`, { allowFail: true });
     /"data":\{/.test(zj('kv_entries')) && /\\n/.test(zj('kv_entries')) && /\\"a\\"/.test(zj('kv_entries')) &&
     (json.master_residents || []).some((r) => Array.isArray(r.target_apps) && r.target_apps.includes('b,c')) &&
     (json.master_residents || []).some((r) => r.name === '=1+1') && (json.allowed_accounts || []).some((r) => /^=/.test(r.label || '')), '');
-  /* キーを並べ替えた JSON の文字（jsonb の並びの違いで食い違いにしない） */
-  const canon = (v) => Array.isArray(v) ? '[' + v.map(canon).join(',') + ']' :
-    (v && typeof v === 'object') ? '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}' : JSON.stringify(v);
-  function compareAll() {
-  const valBad = [];
-  let compared = 0;
-  for (const d of man.db) {
-    if (d.scope !== 'tenant') continue;   // tenants（self）は戻し先の B の行そのもの・ケアログ（shared）は戻さない
-    const drop = ['tenant_id'].concat(d.hidden || []);
-    const strip = (r) => { const o = {}; Object.keys(r).forEach((k) => { if (!drop.includes(k)) o[k] = r[k]; }); return o; };
-    let keys = JSON.parse(psql('restore', `select coalesce(to_jsonb(private.export_keycols(${q(d.table)})), 'null'::jsonb)::text;`).trim());
-    keys = Array.isArray(keys) ? keys.filter((k) => k !== 'tenant_id') : null;
-    if (keys && !keys.length) keys = null;   // キーが tenant_id だけの表（事業者ごとに1行）は全列で合わせる
-    const arr = 'array[' + drop.map(q).join(',') + ']::text[]';
-    const bRows = JSON.parse(psql('restore', `select coalesce(jsonb_agg(to_jsonb(t) - ${arr}), '[]'::jsonb)::text from public."${d.table}" t where tenant_id = '${B}';`).trim());
-    const zRows = (json[d.table] || []).map(strip);
-    const keyOf = (r) => keys ? canon(keys.map((k) => r[k])) : canon(r);
-    const bm = new Map();
-    for (const r of bRows) { const k = keyOf(r); (bm.get(k) || bm.set(k, []).get(k)).push(r); }
-    let missing = 0, diffRows = 0;
-    const diffCols = new Set();
-    for (const r of zRows) {
-      const list = bm.get(keyOf(r));
-      if (!list || !list.length) { missing++; continue; }
-      const b2 = list.shift();
-      let rowDiff = false;
-      for (const c of new Set([...Object.keys(r), ...Object.keys(b2)])) {
-        if (canon(r[c]) !== canon(b2[c])) { diffCols.add(c); rowDiff = true; }
-      }
-      if (rowDiff) diffRows++;
-      compared++;
+  const mine = man.db.filter((d) => d.scope === 'tenant');   // tenants（self）は戻し先の B の行そのもの・事業者の印の無い表（shared）は戻さない
+  const keysOf = JSON.parse(psql('restore', 'select jsonb_object_agg(x.t, x.k) from (' + mine.map((d) => `select ${q(d.table)} as t, to_jsonb(private.export_keycols(${q(d.table)})) as k`).join(' union all ') + ') x;').trim());
+  for (const n of Object.keys(keysOf)) {
+    const k = (keysOf[n] || []).filter((c) => c !== 'tenant_id');
+    keysOf[n] = k.length ? k : null;   // キーが tenant_id だけの表（事業者ごとに1行）・キーの無い表は全列で合わせる
+  }
+  const dropOf = (d) => ['tenant_id'].concat(d.hidden || []);
+  const readRows = (db, tenant) => JSON.parse(psql(db, 'select jsonb_object_agg(x.t, x.r) from (' + mine.map((d) =>
+    `select ${q(d.table)} as t, (select coalesce(jsonb_agg(to_jsonb(t)), '[]'::jsonb) from public."${d.table}" t where tenant_id = '${tenant}') as r`).join(' union all ') + ') x;').trim());
+  const readB = () => readRows('restore', B);
+  function compareAll(rowsB) {
+    const valBad = []; let compared = 0;
+    for (const d of mine) {
+      const r = diffRows(json[d.table] || [], rowsB[d.table], keysOf[d.table], dropOf(d));
+      compared += r.compared;
+      if (!r.ok) valBad.push(d.table + '（' + r.text + '）');   // 値は出さない。表・列の名前と件数だけ
     }
-    const extra = [...bm.values()].reduce((s2, l) => s2 + l.length, 0);
-    if (missing || extra || diffRows) {
-      /* 値は出さない。表・列の名前と件数だけ */
-      valBad.push(d.table + '（' + [missing ? 'B に無い行 ' + missing : '', extra ? 'ZIP に無い行 ' + extra : '',
-        diffRows ? '値が違う行 ' + diffRows + '・列 ' + [...diffCols].join('・') : ''].filter(Boolean).join('／') + '）');
+    return { valBad, compared };
+  }
+  const rowsB = readB();
+  const cmp = compareAll(rowsB);
+  t('戻し先 B の行の値が、ZIP の db/<表>.json の行と全列一致する（' + mine.length + ' 表・' + cmp.compared + ' 行・キーの列で突き合わせ）', cmp.valBad.length === 0, cmp.valBad.join('、'));
+  /* 元の DB と、戻した DB を直接比べる（ZIP と戻し先だけを比べると、書き出す時に値が欠けても、両方が同じように欠けて見つからない）。
+     指紋は DB の中で作る（JS の数の読み方を通さない）。違う時だけ、行を読んで列の名前を出す */
+  const marks = (db, tenant) => JSON.parse(psql(db, 'select jsonb_object_agg(x.t, x.h) from (' + mine.map((d) =>
+    `select ${q(d.table)} as t, (select md5(coalesce(string_agg(j, ',' order by j collate "C"), '')) from (select (to_jsonb(t) - array[${dropOf(d).map(q).join(',')}]::text[])::text as j from public."${d.table}" t where tenant_id = '${tenant}') y) as h`).join(' union all ') + ') x;').trim());
+  const hA = marks('postgres', A), hB = marks('restore', B);
+  const lost = mine.map((d) => d.table).filter((n) => hA[n] !== hB[n]);
+  const rowsA = lost.length ? readRows('postgres', A) : {};
+  t('元の DB の A の行と、戻し先の B の行が、全部の表の全列で同じ（指紋・' + mine.length + ' 表）', mine.length > 0 && lost.length === 0,
+    lost.map((n) => n + '（' + (diffRows(rowsA[n], rowsB[n], keysOf[n], dropOf(mine.find((d) => d.table === n))).text || '細かい値の違い') + '）').join('、'));
+  /* 突き合わせが空振りしていないことの確かめ (1): 全部の表の全部の列で、値を1つだけ変えて見つけられるか（読んだ行の写しで・DB は変えない） */
+  const blind = []; let flips = 0;
+  for (const d of mine) {
+    const drop = dropOf(d), rows = (rowsB[d.table] || []).slice(0, 50);   // 多い表は先頭の50行だけで見る
+    const pick = new Set(rows.map((r) => canon((keysOf[d.table] || Object.keys(r).filter((c) => !drop.includes(c))).map((k) => r[k]))));
+    const zs = (json[d.table] || []).filter((r) => pick.has(canon((keysOf[d.table] || Object.keys(r).filter((c) => !drop.includes(c))).map((k) => r[k]))));
+    for (const c of (colInfo[d.table] || []).map((x) => x.name).filter((x) => !drop.includes(x))) {
+      const at = rows.findIndex((r) => r[c] !== null && r[c] !== undefined);
+      if (at < 0) { blind.push(d.table + '.' + c + '（値が無い）'); continue; }
+      const broken = rows.slice(); broken[at] = Object.assign({}, rows[at], { [c]: typeof rows[at][c] === 'string' ? rows[at][c] + 'x' : null });
+      flips++;
+      if (diffRows(zs, broken, keysOf[d.table], drop).ok) blind.push(d.table + '.' + c);
     }
   }
-  return { valBad, compared };
-  }
-  const cmp = compareAll();
-  t('戻し先 B の行の値が、ZIP の db/<表>.json の行と全列一致する（' + cmp.compared + ' 行・キーの列で突き合わせ）', cmp.valBad.length === 0, cmp.valBad.join('、'));
-  /* 突き合わせが空振りしていないことの確かめ: 戻し先の1行の1列・配列の1つを、わざと変えて見つけられるか */
+  t('全部の表の全部の列（' + flips + ' か所）で、値を1つだけ変えると見つける', blind.length === 0 && flips > 0, blind.join('、'));
+  /* 確かめ (2): 戻し先の DB の1行の1列・配列の1つを、わざと変えて見つけられるか */
   psql('restore', `alter table public.master_residents disable trigger user;
 update public.master_residents set kana = kana || 'x', target_apps = array['a'] where tenant_id = '${B}' and source_id = 'X001';
 alter table public.master_residents enable trigger user;`);
-  const cmp2 = compareAll();
-  t('わざと変えた値（master_residents の2列）を、表と列の名前で見つける', cmp2.valBad.length === 1 && /^master_residents（値が違う行 1・列 /.test(cmp2.valBad[0]) &&
+  const cmp2 = compareAll(readB());
+  t('DB の値をわざと変えた時（master_residents の2列）も、表と列の名前で見つける', cmp2.valBad.length === 1 && /^master_residents（値が違う行 1・列 /.test(cmp2.valBad[0]) &&
     /kana/.test(cmp2.valBad[0]) && /target_apps/.test(cmp2.valBad[0]), cmp2.valBad.join('、'));
   t('戻し先の B には A の tenant_id の行が1行も無い（別の DB に戻すため参考）', JSON.parse(psql('restore', 'select coalesce(sum(n), 0) from (' + tenTables.map((n) =>
     `select count(*) n from public."${n}" where tenant_id = '${A}'`).join(' union all ') + ') x;').trim()) === 0, '');
 
+  console.log('\n— 7. 戻した DB を使えるか —');
+  /* 番号の続き: 戻した行は元の番号を持つが、番号を出す仕組み（sequence）は初めのまま。合わせないと、次の1行が前の番号とぶつかる */
+  const seqs = JSON.parse(psql('restore', `select coalesce(jsonb_agg(jsonb_build_object('t', c.table_name, 'c', c.column_name, 's', pg_get_serial_sequence(format('public.%I', c.table_name), c.column_name))), '[]')
+     from information_schema.columns c join information_schema.tables b using (table_schema, table_name)
+    where c.table_schema = 'public' and b.table_type = 'BASE TABLE' and pg_get_serial_sequence(format('public.%I', c.table_name), c.column_name) is not null;`).trim()).filter((x) => names.includes(x.t));
+  const behind = () => psql('restore', seqs.map((x) => `select ${q(x.t)} from (select max("${x.c}") m from public."${x.t}") a, ${x.s} s where a.m >= s.last_value + (case when s.is_called then 1 else 0 end);`).join('\n')).trim().split('\n').filter(Boolean);
+  const before = behind();
+  psql('restore', seqs.map((x) => `select setval(${q(x.s)}, (select coalesce(max("${x.c}"), 1) from public."${x.t}"));`).join('\n'));
+  t('番号の続きを合わせると、次の番号が戻した行とぶつかる表が無い（合わせる前は ' + before.length + ' 表がぶつかる）', seqs.length > 0 && before.length > 0 && behind().length === 0, behind().join('、'));
+  const b2 = JSON.parse(asAdmin('restore', begin));
+  const off = (b2.tables || []).filter((x) => x.scope === 'tenant' && x.count !== (b.tables.find((y) => y.name === x.name) || {}).count + (x.name === 'export_runs' ? 1 : 0)).map((x) => x.name);
+  t('戻した DB で、同じ管理者がもう一度書き出しを始められ、件数が同じ（増えるのはこの書き出しの記録の1行だけ）', b2.tenant_id === B && b2.tables.length === b.tables.length && off.length === 0, off.join('、'));
+
   console.log('\n結果:');
   console.log('  DB の版: ' + dbLabel);
   console.log('  戻せた表: ' + report.restored.length + ' 表');
+  console.log('  本当に戻す時も要る手順: 番号の続きを合わせる（' + before.length + ' 表）・後回しの外部キーを確かめてからトリガを動かす・下の3行の列を入れ直す');
   console.log('  戻していない表: ' + (report.skipped.length ? report.skipped.join('、') : 'なし'));
   console.log('  入れられなかった表・列: ' + (report.notRestored.length ? report.notRestored.join('、') : 'なし'));
-  console.log('  戻せない列: ' + (report.unrestorableCols.length ? report.unrestorableCols.join('、') : 'なし'));
-  console.log('  空で戻った列（書き出さない合言葉・鍵の類。NOT NULL ではないので行は戻る）: ' + (report.emptyCols.length ? report.emptyCols.join('、') : 'なし'));
-  if (shared.length) console.log('  ケアログの表（書き出しに入った・戻さない）: ' + shared.join('、'));
+  console.log('  新しい値を入れて戻した列（書き出さない列で、空にできない物）: ' + (report.remade.length ? report.remade.join('、') : 'なし'));
+  console.log('  空で戻った列（書き出さない合言葉・鍵の類。空にできる列なので行は戻る）: ' + (report.emptyCols.length ? report.emptyCols.join('、') : 'なし'));
+  const vault = Object.keys(colInfo).filter((n) => names.includes(n)).flatMap((n) => colInfo[n].filter((c) => /_secret_id$/.test(c.name)).map((c) => n + '.' + c.name));
+  console.log('  中身を入れ直す列（金庫の行の番号だけが戻る。合言葉そのものは書き出しに無い）: ' + (vault.length ? vault.join('、') : 'なし'));
+  if (shared.length) console.log('  事業者の印の無い表（書き出しに入った・戻さない）: ' + shared.join('、'));
 } catch (e) {
   t('例外なし', false, String(e && e.message || e));
 } finally {
