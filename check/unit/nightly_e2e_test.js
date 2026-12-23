@@ -44,8 +44,9 @@ function t(n, c, e) { if (c) { pass++; console.log('  ✓ ' + n); } else { fail+
 
   console.log('\n— C. 毎晩の仕事 —');
   t('毎晩と、手で回す時に動く', /\n  schedule:\n(?:\s+#.*\n)*\s+- cron: '\d+ \d+ \* \* \*'/.test(NIGHT) && /\n  workflow_dispatch:/.test(NIGHT));
-  t('PR では、通し試験かこの道具を直した時だけ動く', /\n  pull_request:\n    branches: \[main\]\n    paths:\n      - 'check\/\*_e2e\.mjs'\n      - 'check\/nightly-e2e\.mjs'\n/.test(NIGHT));
-  t('道具を引数なしで呼ぶ（絞らない）・休まない・失敗を無視しない', /\n        run: node check\/nightly-e2e\.mjs\n/.test(NIGHT) && !/continue-on-error|\|\| *true|if: *(?:false|\$\{\{ *false)/.test(NIGHT));
+  t('PR では、通し試験・その材料・この道具を直した時だけ動く', /\n  pull_request:\n    branches: \[main\]\n    paths:\n      - 'check\/\*_e2e\.mjs'\n/.test(NIGHT)
+    && ['check/nightly-e2e.mjs', 'check/lib.mjs', 'check/fixtures/**'].every((p) => NIGHT.includes("\n      - '" + p + "'\n")));
+  t('道具を引数なしで（絞らない）、止める合図が届く形（exec）で呼ぶ・休まない・失敗を無視しない', /\n        run: exec node check\/nightly-e2e\.mjs(?: +#.*)?\n/.test(NIGHT) && !/continue-on-error|\|\| *true|if: *(?:false|\$\{\{ *false)/.test(NIGHT));
   const min = [...NIGHT.matchAll(/timeout-minutes: (\d+)/g)].map((m) => Number(m[1]));
   t('段の時間の上限が、仕事の上限より先に来る（「取り消し」でなく「失敗」として残す）', min.length === 2 && min[1] < min[0], min);
   t('写しの見比べの「切り替える前の確かめ」が見る flow-check.yml に、夜だけの試験を入れない', !/nightly-e2e/.test(YML)
