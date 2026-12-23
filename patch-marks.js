@@ -373,5 +373,7 @@
   window.addEventListener('storage', function (e) {
     if (!e || e.key === null || e.key === 'su_device_role' || e.key === ROSTER_KEY || /^sb-[a-z0-9]+-auth-token$/.test(String(e.key))) { roster = null; if (!busy && !printing) refresh(); }
   });
-  window.PatchMarks = { refresh: refresh, _plan: function () { return cur && D.plan(cur, roster || [], isField()); } };
+  /* 出来事から届いた変更の帯（su-res-event.js）が氏名を引く口（メモリの名簿だけ・2026-12-23） */
+  function whoOf(id) { var h = null; (roster || []).forEach(function (r) { if (r.id === String(id)) h = r; }); return h ? { name: h.name, room: h.room } : null; }
+  window.PatchMarks = { refresh: refresh, who: whoOf, _plan: function () { return cur && D.plan(cur, roster || [], isField()); } };
 })();

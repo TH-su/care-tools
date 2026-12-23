@@ -110,6 +110,10 @@ jobs:
         if: success() || failure()
         run: node check/rm_lazy_e2e.mjs
 
+      - name: 出来事を入れる窓と、各画面の「出来事から届いた変更」の帯・確定・見送りを通す（check/res_event_e2e.mjs・2026-12-23）
+        if: success() || failure()
+        run: node check/res_event_e2e.mjs --shots check/out/flow
+
       - name: 接続先の無い端末のデイ利用表と、合言葉の欄・端末の用途の守りを通す（check/daycare_live_e2e.mjs・2026-11-08）
         if: success() || failure()
         run: node check/daycare_live_e2e.mjs --shots check/out/flow

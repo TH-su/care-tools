@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-RRxYf7BLL7+epKIcAymuuqru4szFKOAMB3fYkzLL00w='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-uuCvAcoa5McO2uFlD3FL2KBEIa04XiStgg5wgTge0MY=' 'sha256-vCyfIWHufVsqdLmZHbab1RPzRMyKuPc+Gl1h/q6jATM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -19,6 +19,8 @@
 <link rel="preload" as="script" href="su-roster.js?v=2026-11-17">
 <link rel="preload" as="script" href="care-plan-calc.js?v=2026-12-05">
 <link rel="preload" as="script" href="meeting-plan-calc.js?v=2026-12-08">
+<link rel="preload" as="script" href="res-event-calc.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-res-event.js?v=2026-12-23">
 <link rel="preload" as="script" href="cs-recon-calc.js?v=2026-12-19">
 <link rel="preload" as="script" href="cs-recon.js?v=2026-12-19">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
@@ -1069,6 +1071,7 @@ select.inp { cursor: pointer; }
 <link rel="stylesheet" href="su-theme.css?v=2026-12-04">
 <link rel="stylesheet" href="su-resident-hop.css?v=2026-11-02">
 <link rel="stylesheet" href="su-print.css?v=2026-11-13">   <!-- 紙の見出しの施設名（.su-print-head・印刷だけ・2026-11-13） -->
+<link rel="stylesheet" href="su-res-event.css?v=2026-12-23">
 </head>
 <body>
 
@@ -6422,6 +6425,7 @@ function csGetMasterCfg(){
   }catch(e){ return null; }
 }
 /* 戻り値: 送信を開始したら true（cfg 無し・masterId 無しは false＝ローカルのみ） */
+var csPushLast_ = null;   // いちばん後の送信の結果（true／false の約束）。出来事から届いた変更の［確定］が待つ（2026-12-23）
 function csPushMasterState(masterId, hospitalized){
   if (SIM_ON) return false;   /* 入居者マスタへの外部送信は取り消せない。試算中は絶対に送らない */
   var cfg = csGetMasterCfg();
@@ -6436,9 +6440,10 @@ function csPushMasterState(masterId, hospitalized){
       body: JSON.stringify(msBody),
       redirect: 'follow'
     }).then(function(r){ return r.json(); }); };
-    (window.SUResRead ? window.SUResRead.write(msBody, msSend, { screen: 'care-schedule', parse: 'json' }) : msSend()).then(function(j){
-      if (!j || j.ok !== true) showToast('入院状態をマスタへ反映できませんでした（次のマスタ同期で戻ります）');
-    }).catch(function(){ showToast('入院状態をマスタへ反映できませんでした（次のマスタ同期で戻ります）'); });
+    csPushLast_ = (window.SUResRead ? window.SUResRead.write(msBody, msSend, { screen: 'care-schedule', parse: 'json' }) : msSend()).then(function(j){
+      if (!j || j.ok !== true) { showToast('入院状態をマスタへ反映できませんでした（次のマスタ同期で戻ります）'); return false; }
+      return true;
+    }).catch(function(){ showToast('入院状態をマスタへ反映できませんでした（次のマスタ同期で戻ります）'); return false; });
   }catch(e){ return false; }
   return true;
 }
@@ -7073,6 +7078,7 @@ function toggleHospitalized(id) {
     ? `「${res.name}」を入院中にしました（ワークスケジュールでは極薄表示になります）${csWarn}`
     : `「${res.name}」を退院にしました${csWarn}`);
   if (ok) csReassertResidentFlag_(id, 'hospitalized', val, val ? '入院' : '退院');
+  return ok;   // 出来事から届いた変更の［確定］が、保存できたかを見る（2026-12-23）
 }
 let csPreGen_ = 0;   /* 入居前トグルの世代番号（連続タップで、先に飛んだpushの完了処理が後の操作を巻き戻さないため） */
 /* 「入居前」トグル（2026-08-03 追加）。
@@ -12344,6 +12350,53 @@ function csRunAction_(el, type, e) {
 <!-- 「この方の画面 ▾」の一覧（画面だけ・印刷しない） -->
 <div class="srh-pop" id="cs-hop-pop" role="group" aria-label="この方の画面" hidden></div>
 <!-- 本番の健康（2026-11-14・統合 0088）: 新しい保存先への保存の失敗を種類と理由だけ数えて送る。保存の動きには触れない・読めなくても動く -->
+<!-- 出来事から届いた変更（2026-12-23 本人指示・共通 DB 統合 0249）。入居者マスタで入れた入院・退院の変更の候補を帯で出す。事務所の端末だけ・画面だけ（印刷しない） -->
+<script src="res-event-calc.js?v=2026-12-23"></script>
+<script src="su-res-event.js?v=2026-12-23"></script>
+<script>
+(function () {
+  if (!window.SUResEvent) return;
+  /* 週間計画の確定は、今ある「入院中」の切り替え（toggleHospitalized）を1回呼ぶだけ。予定・単位には触れない（単位は今までどおり受け口 cs-units に聞く） */
+  var csEvPushNg = {};   // 入居者マスタへ送れたか分からない方（番号・メモリだけ）
+  function csEvFind_(rid) {
+    var l = DB && Array.isArray(DB.residents) ? DB.residents : [];
+    if (!l.length) return { block: '週間計画を読み込んでいます。少し待ってから開き直してください' };
+    var h = l.filter(function (r) { return r && r.masterId != null && String(r.masterId) === rid; });
+    return h.length > 1 ? { block: '同じ方が2人います。利用者の一覧で直してから押してください' } : { r: h[0] || null };
+  }
+  SUResEvent.mount({
+    page: 'care-schedule', after: document.querySelector('header.hdr'), dock: true, auth: csAuthLoad_,
+    who: function (rid) { var f = csEvFind_(rid); return f.r ? { name: f.r.name, room: f.r.room } : null; },
+    adapters: { care_schedule: {
+      state: function (ev) {
+        var want = ev.kind === 'in', f = csEvFind_(ev.rid);
+        if (SIM_ON) return { now: '—', block: '試算・予約の編集を閉じてから確定してください' };
+        if (f.block) return { now: '—', block: f.block };
+        if (!f.r) return { now: '週間計画に登録がありません', want: '変える物はありません', same: true };
+        var same = !!f.r.hospitalized === want && !csEvPushNg[ev.rid];
+        if (!same && !csGetMasterCfg()) return { now: f.r.hospitalized ? '入院中になっています' : '予定どおりです', block: '先に入居者マスタの窓で「入院の印」を確定してください。次に名簿を読んだ時に、週間計画も同じになります' };
+        return { now: f.r.hospitalized ? '入院中になっています（予定は止まっています）' : '予定どおりです（入院中になっていません）', same: same, want: ResEventCalc.wantText(ev, 'care_schedule') + '。入居者マスタの入院の印も同じになります' };
+      },
+      apply: function (ev) {
+        var want = ev.kind === 'in', f = csEvFind_(ev.rid);
+        if (SIM_ON || !f.r) return Promise.resolve({ ok: false, msg: '今は変えられません。画面を読み込み直してください。' });
+        csPushLast_ = null;
+        if (!!f.r.hospitalized !== want) {
+          var saved = toggleHospitalized(f.r.id), g = csEvFind_(ev.rid);
+          if (!saved || !g.r || !!g.r.hospitalized !== want) return Promise.resolve({ ok: false, msg: '週間計画に保存できませんでした。「💾 保存」の表示を確かめて、もう一度押してください。' });
+        } else csPushMasterState(f.r.masterId, want);   // 前に押した時、入居者マスタへ送れなかった分だけを送り直す
+        /* 入居者マスタへ届かないと、次に名簿を読んだ時に元へ戻る。届いたことを確かめてから記録する */
+        csEvPushNg[ev.rid] = true;
+        return Promise.race([Promise.resolve(csPushLast_), new Promise(function (r) { setTimeout(function () { r(false); }, 20000); })]).then(function (sent) {
+          if (sent !== true) return { ok: false, msg: '週間計画は変えましたが、入居者マスタへ送れたか確かめられません。このままだと元に戻ることがあります。もう一度［確定］を押してください。' };
+          delete csEvPushNg[ev.rid];
+          return { ok: true };
+        });
+      }
+    } }
+  });
+})();
+</script>
 <script src="cs-recon-calc.js?v=2026-12-19"></script>   <!-- 請求の照合の決まり（純関数・2026-12-18） -->
 <script src="cs-recon.js?v=2026-12-19"></script>   <!-- 請求の照合の窓（画面の後ろで読む・2026-12-18） -->
 <script src="su-health.js?v=2026-11-14"></script>

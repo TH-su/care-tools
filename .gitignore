@@ -144,6 +144,7 @@
 !/check/facesheet_aud_e2e.mjs
 !/check/facesheet_emg_e2e.mjs
 !/check/rm_lazy_e2e.mjs
+!/check/res_event_e2e.mjs
 !/check/build-yakka-yj.py
 # 使い方の「見つからなかった言葉」を数える語の一覧を作る道具と、毎週の言い換えの候補を選ぶ道具（2026-12-08）
 !/check/build-help-vocab.mjs
@@ -337,6 +338,13 @@
 !/res-ins-calc.js
 !/rm-ins.js
 !/su-ins-badge.js
+# 出来事から届いた変更（2026-12-23 本人指示・届け先の表・帯・入居者マスタの窓・画面の確定・メニューの札）
+!/res-event-calc.js
+!/res-event-pages.js
+!/su-res-event.js
+!/su-res-event.css
+!/su-event-badge.js
+!/rm-event.js
 !/geno-fam-calc.js
 !/geno-fam.js
 # 事故報告書の画面と純関数（2026-11-28 本人指示）。コードのみ公開。報告書は共通ログインのデータベース（事務所・管理者だけ）にあり、端末には残さない
@@ -698,6 +706,7 @@ mailer/.DS_Store
 !/su-fam-order-badge.js
 !/su-hvmed-badge.js
 !/.claude/rules/fam-contact.md
+!/.claude/rules/res-event.md
 # 入居者マスタの記録の完成度の決まりとメニューの札（2026-12-17 本人指示）
 !/rec-complete-calc.js
 !/su-rc-badge.js

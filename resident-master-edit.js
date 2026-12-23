@@ -2045,6 +2045,8 @@ function navTopModal(){
   if(typeof RmGenoFam!=='undefined'&&RmGenoFam&&RmGenoFam.isOpen())return function(){return RmGenoFam.close(true)};
   /* 薬の見守り（2026-12-15）。読むだけの一覧なので、いつでも閉じる */
   if(typeof RmMedWatch!=='undefined'&&RmMedWatch&&RmMedWatch.isOpen())return function(){return RmMedWatch.close(true)};
+  /* 出来事を入れる（2026-12-23）。送っている間は閉じない（false＝開いたまま） */
+  if(typeof RmEvent!=='undefined'&&RmEvent&&RmEvent.isOpen())return function(){return RmEvent.close(true)};
   if($('mBulk')&&$('mBulk').classList.contains('on'))return function(){var p=closeBulk(true);if(p&&typeof p.then==='function')return p.then(function(){return !$('mBulk').classList.contains('on')});return !$('mBulk').classList.contains('on')};
   if($('mSync')&&$('mSync').classList.contains('on'))return function(){closeSync();return true};
   if($('mApps')&&$('mApps').classList.contains('on'))return function(){closeApps();return true};
