@@ -12,6 +12,8 @@
  *   E. 検品の直し（2026-11-27）: 名前の行が1字だけ折れない・氏名の札が名前の途中で折れない・番号で打刻のボタン 280×48 以上・「やめる」はほかのボタンと 16px 以上・完了の画面の字 15px 以上と差 4.5:1 以上（iPad 横・iPhone・暗い表示）
  *   D. 覆い（ログインしていない時の SUAppGate の覆い）は全画面を覆い、下の画面を押せない。打刻の画面と勤怠管理の画面で、
  *      覆いの絵が直す前の決まり（.sug）と同じ（覆いの見え方が変わっていない）
+ *   G. 氏名の並び（2026-12-23 本人指示）: いつもは入職順（左から右・上から下）。「五十音順」で あ行・か行…に分ける（いない行は出さない・ふりがな無しは「その他」）。
+ *      事業所の絞り込みは両方で効く・待受へ戻ると入職順・端末に残さない・順番の無い名簿では今までの名前順でボタンを出さない・36人が 1210×710・1194×700 で両方の並びとも送らずに入る
  * --old-css: 直す前の覆いの決まり（裸の .sug）を出して回す。A が落ちることを確かめる時だけ使う。
  * ★架空データだけ（職員の名前は「見本 …」・本物の Supabase へは出ない）。
  */
@@ -35,6 +37,9 @@ const STAFF = [['s1', '見本 一郎', 'facility'], ['s2', '見本 二美', 'fac
 /* 31人の架空の名簿（「見本 …」の形・名の長さは1〜3字。1210×710・1194×700 の iPad 横で、氏名を選ぶ画面に送らずに入る決まり 83699af を確かめる） */
 const GIVEN = ['甲', '甲一', '甲四己', '乙', '乙二', '乙五庚', '丙', '丙三', '丙六辛', '丁', '丁四', '丁七壬', '戊', '戊五', '戊八癸', '己', '己六', '己九甲', '庚', '庚七', '庚十乙', '辛', '辛八', '辛一丙', '壬九', '癸十', '甲二', '乙三', '壬二丁', '癸三戊', '甲四庚'];   /* 記号の漢字だけで作った架空の名（十干＋数の漢字・1〜3字）。実在の名前に当たらないように */
 const STAFF31 = GIVEN.map((g, i) => ['m' + (i + 1), '見本 ' + g, ['facility', 'visit', 'day'][i % 3]]);
+/* 36人の架空の名簿（順番つき）。入職順は配列と逆向き・五十音の行の人数は あ9 か4 さ4 た6 な4 は4 ま3 ら1 その他1（や・わ は無し） */
+const ROW_N = [9, 4, 4, 6, 4, 4, 3, 0, 1, 0], ROW_OF = ROW_N.flatMap((n, i) => Array(n).fill(i)).concat([null]);
+const STAFF36 = GIVEN.concat(['甲五', '乙六', '丙七', '丁八', '戊九']).map((g, i) => ['m' + (i + 1), '見本 ' + g, ['facility', 'visit', 'day'][i % 3], 36 - i, i + 1, ROW_OF[i]]);
 const CODES = { '1234': 's1', '2345': 's2', '5678': 's5' };   /* s2 は今日 08:58 に出勤済み（勤務中） */
 const RECENT = [['in', '見本 二美', '08:58'], ['in', '見本 三太', '08:51'], ['out', '見本 四子', '08:30']];
 /* 直した覆いの決まり（:where(#su-app-gate).sug）を、直す前の形（裸の .sug）へ戻したもの。覆いの絵の見比べと --old-css に使う */
@@ -61,7 +66,7 @@ async function open(vp, o = {}) {
     let p = {}; try { p = JSON.parse(req.postData() || '{}'); } catch (e) { p = {}; }
     const json = (v) => route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(v) });
     const who = (sid) => { const s = STAFF.find((x) => x[0] === sid); return { name: s[1], state: sid === 's2' ? 'in' : null, last_at: sid === 's2' ? at('08:58') : null }; };
-    if (name === 'roster') return json({ ok: true, staff: (o.roster || STAFF).map(([id, nm, off]) => ({ id, name: nm, office: off })) });
+    if (name === 'roster') return json({ ok: true, staff: (o.roster || STAFF).map(([id, nm, off, hire, kana, row]) => Object.assign({ id, name: nm, office: off }, hire === undefined ? {} : { hire_order: hire, kana_order: kana, kana_row: row })) });
     if (name === 'check') { st.checks.push(p); return json(CODES[p.p_code] === p.p_staff_id ? { ok: true, staff: who(p.p_staff_id) } : { ok: false, error: 'notfound' }); }
     if (name === 'lookup') return json(CODES[p.p_code] ? { ok: true, staff: who(CODES[p.p_code]) } : { ok: false, error: 'notfound' });
     if (name === 'punch') {
@@ -255,6 +260,64 @@ try {
     const bad = ls.map((l, i) => ({ l, full: txt[i] })).filter((x) => x.l.length > 2 || (x.l.length > 1 && x.l.join(' ') !== x.full.replace(/\s+/g, ' ').trim()));
     t('F ' + vp.width + '×' + vp.height + ': 名（1〜3字）は途中で折れない（2行までで、折れるのは姓と名の間の空白だけ）', bad.length === 0, bad.slice(0, 5));
     await shot(o.page, 'clock-pick31-' + vp.width);
+    await o.ctx.close();
+  }
+
+  console.log('\n— G. 氏名の並び（入職順・五十音順） —');
+  /* 目で読む順（上の段から・同じ段は左から）に並べた札の id */
+  const seen = (page) => page.evaluate(() => Array.from(document.querySelectorAll('#k-panel .nm')).map((e) => { const r = e.getBoundingClientRect(); return { id: e.dataset.sid, x: Math.round(r.left), y: Math.round(r.top) }; }).sort((a, b) => (Math.abs(a.y - b.y) > 3 ? a.y - b.y : a.x - b.x)).map((e) => e.id));
+  const groups = (page) => page.evaluate(() => Array.from(document.querySelectorAll('#k-panel .kr')).map((g) => ({ h: document.getElementById(g.getAttribute('aria-labelledby')).textContent, ids: Array.from(g.querySelectorAll('.nm')).map((e) => e.dataset.sid) })));
+  const box = (page) => page.evaluate(() => { const q = (s) => Array.from(document.querySelectorAll('#k-panel ' + s)).map((e) => e.getBoundingClientRect()), nm = q('.nm'), so = q('.so'), top = q('.off').concat(so, q('.pk-no'));
+    return { n: nm.length, last: Math.round(Math.max(...nm.map((r) => r.bottom))), vh: innerHeight, over: document.documentElement.scrollWidth - innerWidth, minH: Math.round(Math.min(...nm.concat(top).map((r) => r.height))), right: Math.round(Math.max(...nm.concat(top).map((r) => r.right))), vw: innerWidth,
+      cut: Array.from(document.querySelectorAll('#k-panel .nm,#k-panel .so,#k-panel .kr-h')).filter((e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1).length }; });
+  const on = (page) => page.evaluate(() => Array.from(document.querySelectorAll('#k-panel .so')).map((b) => b.textContent + ':' + b.getAttribute('aria-pressed')).join(' '));
+  const byHire = (l) => l.slice().sort((a, b) => a[3] - b[3]).map((x) => x[0]);
+  await Promise.all([[1210, 710], [1194, 700], [1024, 768], [820, 1180], [390, 844], [1194, 700, 1]].map(async ([width, height, dark]) => {
+    const vn = width + '×' + height + (dark ? '（暗い表示）' : '');
+    const o = await open({ width, height }, { roster: STAFF36, dark });
+    await tap(o.page, '[data-g="in"]'); await o.page.waitForSelector('#k-panel .srt');
+    let b = await box(o.page), ids = await seen(o.page);
+    t('G ' + vn + ': 開いた時は入職順（左から右・上から下）で、「入職順」が選ばれている', JSON.stringify(ids) === JSON.stringify(byHire(STAFF36)) && await on(o.page) === '入職順:true 五十音順:false', ids);
+    const ok = (x) => x.n === 36 && x.over <= 0 && x.right <= x.vw && x.minH >= 44 && x.cut === 0 && (width < 1100 || x.last <= x.vh);
+    t('G ' + vn + ': 入職順: 横はみ出し・文字切れ 0・押す所 44px 以上' + (width >= 1100 ? '・36人が送らずに1画面' : ''), ok(b), b);
+    await shot(o.page, 'clock-hire-' + width + (dark ? 'd' : ''));
+    await tap(o.page, '#k-panel [data-s="kana"]');
+    const g = await groups(o.page); b = await box(o.page);
+    t('G ' + vn + ': 五十音順は行ごとに分かれ、行の中も五十音順（いない行は出さない・最後は「その他」）', g.map((x) => x.h + x.ids.length).join(' ') === 'あ行9 か行4 さ行4 た行6 な行4 は行4 ま行3 ら行1 その他1' && g.flatMap((x) => x.ids).join() === STAFF36.map((x) => x[0]).join() && await on(o.page) === '入職順:false 五十音順:true', g);
+    t('G ' + vn + ': 五十音順: 横はみ出し・文字切れ 0・押す所 44px 以上' + (width >= 1100 ? '・36人が送らずに1画面' : ''), ok(b), b);
+    t('G ' + vn + ': 切り替えた後も、押したボタンに焦点が残る', await o.page.evaluate(() => document.activeElement && document.activeElement.dataset.s) === 'kana');
+    await shot(o.page, 'clock-kana-' + width + (dark ? 'd' : ''));
+    await tap(o.page, '#k-panel [data-o="visit"]');
+    const gv = await groups(o.page), want = STAFF36.filter((x) => x[2] === 'visit');
+    t('G ' + vn + ': 五十音順のまま事業所で絞れる', gv.flatMap((x) => x.ids).join() === want.map((x) => x[0]).join() && gv.every((x) => x.ids.length > 0), gv);
+    await tap(o.page, '#k-panel [data-s="hire"]');
+    t('G ' + vn + ': 絞ったまま入職順へ戻せる', (await seen(o.page)).join() === byHire(want).join());
+    await tap(o.page, '#k-panel [data-s="kana"]'); await tap(o.page, '#k-panel [data-k="home"]'); await tap(o.page, '[data-g="out"]'); await o.page.waitForSelector('#k-panel .srt');
+    t('G ' + vn + ': 待受へ戻って開き直すと入職順', await on(o.page) === '入職順:true 五十音順:false' && !(await o.page.$('#k-panel .kr')));
+    t('G ' + vn + ': 並びの選び方・名簿を端末に残さない・画面の例外 0', await o.page.evaluate(() => !/hire|kana|五十音|見本/.test(JSON.stringify(localStorage) + JSON.stringify(sessionStorage))) && o.errors.length === 0, o.errors);
+    await o.ctx.close();
+  }));
+  {
+    /* 五十音順で選んだ人が、そのまま打刻まで進む */
+    const o = await open({ width: 1194, height: 700 }, { roster: STAFF.map((x, i) => x.concat([5 - i, i + 1, i])) });
+    await tap(o.page, '[data-g="in"]'); await tap(o.page, '#k-panel [data-s="kana"]'); await tap(o.page, '#k-panel [data-sid="s1"]');
+    await keys(o.page, '1234'); await tap(o.page, '#k-panel [data-k="ok"]'); await o.page.waitForTimeout(800);
+    t('G: 五十音順で選んだ人の出勤が、その人の職員ID で記録される', o.st.checks.length === 1 && o.st.checks[0].p_staff_id === 's1' && o.st.punches.length === 1 && o.st.punches[0].p_kind === 'in', o.st);
+    await o.ctx.close();
+  }
+  for (const [width, height] of [[1210, 710], [1194, 700]]) {
+    /* 人が増えても、いちばん新しい人（入職順の最後）が画面の下に隠れない（反証レビュー 2026-12-23） */
+    const o = await open({ width, height }, { roster: STAFF36.concat(['癸甲', '癸乙', '癸丙', '癸丁', '癸戊', '癸己庚'].map((g, i) => ['n' + i, '見本 ' + g, 'day', 37 + i, 37 + i, 9])) });
+    await tap(o.page, '[data-g="in"]'); await o.page.waitForSelector('#k-panel .srt');
+    const b = await box(o.page);
+    t('G ' + width + '×' + height + ': 42人でも入職順は送らずに1画面に入る', b.n === 42 && b.last <= b.vh && b.cut === 0 && b.over <= 0, b);
+    await o.ctx.close();
+  }
+  for (const [vn, roster] of [['順番の無い名簿（0251 の前）', STAFF36.map((x) => x.slice(0, 3))], ['1人だけ順番が崩れた名簿', STAFF36.map((x, i) => (i === 3 ? [x[0], x[1], x[2], 'x', null, 'z'] : x))]]) {
+    const o = await open({ width: 1194, height: 700 }, { roster });
+    await tap(o.page, '[data-g="in"]'); await o.page.waitForSelector('#k-panel .nm');
+    const names = await o.page.evaluate(() => Array.from(document.querySelectorAll('#k-panel .nm')).map((e) => e.textContent));
+    t('G ' + vn + ': 今までの名前順で全員を出し、並びのボタンを出さない', names.length === 36 && names.join() === names.slice().sort((a, b) => a.localeCompare(b, 'ja')).join() && !(await o.page.$('#k-panel .srt')) && o.errors.length === 0, names);
     await o.ctx.close();
   }
 

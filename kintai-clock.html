@@ -8,7 +8,7 @@
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-app-gate.js?v=2026-12-23">
 <link rel="preload" as="script" href="kintai-calc.js?v=2026-12-21.2">
-<link rel="preload" as="script" href="kintai-clock.js?v=2026-11-28">
+<link rel="preload" as="script" href="kintai-clock.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
@@ -212,6 +212,42 @@ main[data-v="pass"] #k-panel .back{margin-top:24px;color:var(--sub);border-style
   main[data-v="home"] #k-panel .h-code{width:100%;min-width:0;min-height:64px;margin:0;padding:6px 20px;font-size:22px;font-weight:700;line-height:1.3;word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance;border:2px solid var(--sub);border-radius:16px;background:var(--card);color:var(--ink);touch-action:manipulation}
   main[data-v="home"] #k-panel .h-code:active{background:var(--press)}
 }
+/* 氏名の並びの切り替えと、五十音の行ごとの区切り（本人指示 2026-12-23・色と位置は仮置き）。いつもは入職順。
+   五十音順は、行の見出し（あ行・か行…）の帯の右に、その行の人だけを並べる */
+.pk-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 12px;margin-bottom:14px}
+.pk-bar .offs{margin:0}
+.srt{display:inline-flex;border:2px solid var(--focus);border-radius:12px;overflow:hidden}
+#k-panel .so{min-height:48px;padding:0 16px;font-size:18px;font-weight:700;border:0;border-radius:0;background:var(--card);color:var(--focus);font-family:inherit;white-space:nowrap;cursor:pointer;touch-action:manipulation}
+#k-panel .so.on{background:var(--focus);color:#fff}
+#k-panel .so:focus-visible{outline-offset:-5px}
+#k-panel .so.on:focus-visible{outline-color:#fff}
+.kr{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card);margin-bottom:10px}
+.kr-h{margin:0;padding:6px 12px;font-size:20px;font-weight:800;line-height:1.3;background:var(--in-bg);color:var(--ink)}
+.kr .names{padding:8px;gap:8px}
+@media screen and (min-width:700px){   /* iPad 縦から: 行の見出しは左の帯 */
+  .kr{display:grid;grid-template-columns:56px minmax(0,1fr)}
+  .kr .names{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+  .kr-h{padding:0;display:flex;align-items:center;justify-content:center;text-align:center}
+}
+@media screen and (min-width:900px){   /* iPad 横・PC: 1段目に問いとやめる・2段目に事業所と並び。五十音順は2段組（左の段を上から下へ読んでから右の段） */
+  main[data-v="pick"] #k-panel .pk-bar{grid-column:1 / -1;grid-row:2;margin:6px 0 0}
+  main[data-v="pick"] #k-panel .pk-bar ~ .names,main[data-v="pick"] #k-panel .pk-bar ~ .state{grid-row:3}
+  main[data-v="pick"] #k-panel .so{min-height:44px}
+  main[data-v="pick"] #k-panel .kana{grid-column:1 / -1;grid-row:3;margin-top:6px;columns:2;column-gap:8px}
+  .kr{grid-template-columns:40px minmax(0,1fr);margin-bottom:4px;border-radius:12px;break-inside:avoid}
+  .kr-h{font-size:17px;line-height:1.2}
+  main[data-v="pick"] #k-panel .kr .names{grid-column:2;grid-row:1;grid-template-columns:repeat(3,minmax(0,1fr));margin:0;padding:3px;gap:4px}
+  main[data-v="pick"] #k-panel .kr .nm{min-height:44px;padding:0 2px;font-size:18px;line-height:1.15}
+}
+@media screen and (min-width:1100px){   /* 1194×700・1210×710 で送らずに入る（入職順は7列で42人まで・五十音順は36人） */
+  main[data-v="pick"] #k-panel .pk-bar ~ .names{grid-template-columns:repeat(7,minmax(0,1fr))}
+  main[data-v="pick"] #k-panel .kr .names{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+#k-panel .kr .nm:focus-visible{outline-offset:-3px}   /* 行の箱の端で焦点の枠が欠けない */
+@media screen and (prefers-color-scheme: dark){
+  .srt{border-color:#8fb0ff}
+  #k-panel .so.on{background:#2f4f9e}
+}
 </style>
 </head>
 <body>
@@ -240,7 +276,7 @@ main[data-v="pass"] #k-panel .back{margin-top:24px;color:var(--sub);border-style
   </div>
   <p class="sr" id="k-sr" role="status" aria-live="assertive"></p>
 </main>
-<script src="kintai-clock.js?v=2026-11-28"></script>
+<script src="kintai-clock.js?v=2026-12-23"></script>
 <script src="su-shell.js?v=2026-12-23"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>
 <script src="su-report.js?v=2026-12-06.2" data-tool="出勤・退勤の打刻"></script>
