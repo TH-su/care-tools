@@ -1,6 +1,6 @@
-/* rm-event.js — 入居者マスタ：「📅 出来事を入れる」の窓（入院・退院・2026-12-23 本人指示・文と位置は仮置き）
+/* rm-event.js — 入居者マスタ：「📅 出来事を入れる」の窓（入院・退院・外泊・外泊からの帰り・2026-12-23 本人指示・文と位置は仮置き）
  *
- * 1. 「入れる」: どなたの・種類・日・戻る予定の日（入院だけ）を入れて［入れる］を押すと、共通 DB（統合 0249 の res_event_add）に1件残る。
+ * 1. 「入れる」: どなたの・種類・日・戻る予定の日（入院・外泊だけ）を入れて［入れる］を押すと、共通 DB（統合 0249 の res_event_add）に1件残る。
  *    ★入れただけでは、この画面も含めてどの画面の値も変わらない（入院の印も変わらない）。関係する画面に「出来事から届いた変更」の帯が出る。
  * 2. 「この画面で確定する分」: 入居者マスタの届け先（入院の印・ワークスケジュールと食事と見守りの確かめ・ご家族への連絡）を1つずつ［確定］／［見送り］する。
  *    入院の印の確定は、今ある setState の道（🏥 ボタンと同じ保存の口）で付ける・外す。ご家族への連絡は、連絡の順番の箱（fam-contact-pick.js）を開ける。
@@ -165,7 +165,23 @@
     var S = st; if (!S || S.busy) return;
     var b = K.buildAdd(S.f, S.list ? S.list.today : K.todayJst(), { noDaycare: noDaycare() });
     if (!b.ok) { S.msg = b.msg; S.ng = true; paint(); return; }
-    var kind = S.f.kind;
+    var kind = S.f.kind, f = S.f, dg = dgNow();
+    /* ほかの端末で入れた分とも重ならないよう、一覧を読み直して確かめてから入れる */
+    S.busy = true; S.msg = '確かめています…'; S.ng = false; gen++; paint();
+    fetchList().then(function (l) {
+      if (st !== S || dg !== dgNow()) return;
+      S.busy = false;
+      if (!l) throw new Error('shape');
+      S.list = l;
+      var r = person(f.id), c = K.conflict(l, f, !!(r && r.hospitalized));
+      if (c) { S.msg = 'まだ入れていません。' + c; S.ng = true; paint(); return; }
+      send(S, b, kind);
+    }).then(null, function (e) {
+      if (st !== S || dg !== dgNow()) return;
+      note('入れる前', e); S.busy = false; S.msg = 'まだ入れていません。通信を確かめて、もう一度［入れる］を押してください。'; S.ng = true; paint();
+    });
+  }
+  function send(S, b, kind) {
     run('res_event_add', b.p, K.KINDS[kind].label + 'を入れました。まだどの画面も変えていません。下の変更を1つずつ確かめて［確定］を押してください。', function () {
       S.dirty = false; S.tab = 'here';
       S.f = { id: '', kind: '', day: S.list ? S.list.today : K.todayJst(), back: '', key: newKey() };
@@ -235,7 +251,10 @@
     }
     p.appendChild(form);
     var r = f.id ? person(f.id) : null;
-    if (r && kd && !!r.hospitalized === (kd.place === 'away')) p.appendChild(el('p', 'rev-note', r.hospitalized ? 'この方には、もう入院の印が付いています。' : 'この方には、入院の印が付いていません。'));
+    var cf = r && kd ? K.conflict(S.list, f, r.hospitalized === true) : '';
+    if (cf) p.appendChild(el('p', 'rev-bad', '⚠ ' + cf));
+    else if (r && kd && K.targetsOf(f.kind).indexOf('master') >= 0 && !!r.hospitalized === (kd.place === 'away')) p.appendChild(el('p', 'rev-note', r.hospitalized ? 'この方には、もう入院の印が付いています。' : 'この方には、入院の印が付いていません。'));
+    if (kd && kd.place === 'away' && K.targetsOf(f.kind).indexOf('master') < 0) p.appendChild(el('p', 'rev-note', '外泊では入院の印を付けません。週間計画の予定・ワークスケジュールの表示・厨房の人数は変わらないので、各担当へ伝えて［確定］を押します。'));
     if (kd) {
       p.appendChild(el('p', 'rev-note', '入れると、次の画面に「変更の候補」が届きます。入れただけでは何も変わりません。'));
       var ul = el('ul', 'rev-to');
@@ -297,11 +316,20 @@
         var bi = el('input'); bi.type = 'date'; bi.id = 'evBk-' + ev.id; bi.min = ev.day; bi.value = Object.prototype.hasOwnProperty.call(S.back, ev.id) ? S.back[ev.id] : ev.back;
         bi.addEventListener('change', function () { S.back[ev.id] = bi.value; });
         ac.appendChild(field('戻る予定の日', bi));
-        ac.appendChild(btn('sue-btn', '日を変える', function () { run('res_event_back', { p_event: ev.id, p_back: bi.value || null }, '戻る予定の日を変えました。デイ利用表をもう確定している時は、デイの休みも確かめてください。', function () { delete S.back[ev.id]; }); }, S.busy));
+        ac.appendChild(btn('sue-btn', '日を変える', function () {
+          var h = K.homeAfter(S.list, ev), dcDone = ev.marks.daycare && ev.marks.daycare.s === 'done';
+          if (h && (bi.value || '') !== h) { S.msg = K.md(h) + ' に戻る出来事（退院・外泊からの帰り）がもう入っています。戻る日を変える時は、そちらを先に取り消してください。'; S.ng = true; paint(); return; }
+          run('res_event_back', { p_event: ev.id, p_back: bi.value || null }, '戻る予定の日を変えました。', function (d) {
+            delete S.back[ev.id];
+            /* デイの休みは前の日付で入れてあるので、記録だけ「まだ」に戻して、帯にもう一度出す（デイの休みそのものは変えない） */
+            if (dcDone && !d.unchanged) run('res_event_mark', { p_event: ev.id, p_target: 'daycare', p_state: 'undo' }, '戻る予定の日を変えました。デイ利用表の帯にもう一度出したので、そこで［確定］を押すと足りない休みが入ります。早く戻る時の余った休みは、戻った時の［確定］で元に戻ります。');
+          });
+        }, S.busy));
       }
       ac.appendChild(btn('sue-btn', 'この出来事を取り消す', function () {
         var done = r.cells.filter(function (x) { return x.state === 'done'; }).map(function (x) { return x.label; });
-        ask('この出来事（' + K.evText(ev) + '）を取り消しますか？' + (done.length ? '\nもう確定した画面（' + done.join('・') + '）の変更は戻りません。それぞれの画面で直してください。' : '')).then(function (ok) {
+        ask('この出来事（' + K.evText(ev) + '）を取り消しますか？' + (done.length ? '\nもう確定した画面（' + done.join('・') + '）の変更は戻りません。それぞれの画面で直してください。' : '')
+            + (K.KINDS[ev.kind].place && ev.targets.indexOf('daycare') >= 0 ? '\nデイ利用表の「当日の変更」で、休みの日が合っているかも確かめてください。' : '')).then(function (ok) {
           if (ok && st === S) run('res_event_void', { p_event: ev.id }, '出来事を取り消しました。');
         });
       }, S.busy));

@@ -154,6 +154,45 @@ const scenes = {
     t('入居者マスタ: 用途が現場に変わると窓を捨てる', await p.waitForFunction(() => { const b = document.getElementById('evBody'); return !b || !b.textContent; }, null, { timeout: 15000 }).then(() => true, () => false));
     t('入居者マスタ: 画面のエラー 0', st.errors.length === 0, st.errors); await ctx.close();
   },
+  /* 外泊と帰り（2026-12-23）: 入院の印・週間計画・貼り薬は1つも変わらず、デイの休みだけが入って戻る */
+  async stay() {
+    const w = world(), { p, st, ctx } = await open(w, 'resident-master.html');
+    await vis(p.locator('#evOpen')); await p.click('#evOpen'); await vis(p.locator('#evWho'));
+    await p.selectOption('#evWho', RID); await p.check('#evKind-stay_out'); await p.fill('#evBack', jst(9)); await p.locator('#evBack').blur();
+    const pane = await p.locator('#evPane').innerText();
+    t('外泊: 入院の印を付けないことが出て、届け先に入院の印・週間計画・体重が無い', /入院の印を付けません/.test(pane) && !/入院の印）：|週間計画：|体重管理：/.test(pane), pane);
+    await shot(p, '11-外泊を入れる');
+    await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(200);
+    t('外泊: iPhone の幅で窓が横にはみ出さない', await p.evaluate(() => { const x = document.querySelector('#mEvent .box'); return x.scrollWidth <= x.clientWidth + 1; }));
+    await p.setViewportSize({ width: 1280, height: 900 });
+    await p.click('#evAdd'); await vis(p.locator('.sue-row[data-target="meal"]')); await shot(p, '12-外泊の確定する分');
+    for (const x of ['work_schedule', 'meal', 'medwatch', 'family']) await press(p, x, 'done');
+    t('外泊: 4つとも記録だけで、入院の印は変わらない', marks(st) === 'work_schedule:done,meal:done,medwatch:done,family:done' && !w.calls.includes('setState') && !w.master.get(RID).hospitalized, marks(st));
+    t('外泊: 送る中身に氏名が無い・画面のエラー 0', !JSON.stringify(st.rpc).includes(NAME) && !st.errors.length, st.errors); await ctx.close();
+    const c = await open(w, 'care-schedule.html', { live: true }); await c.p.waitForTimeout(3500);
+    t('外泊: 週間計画には帯が出ず、入院中にもならない', await band(c.p).isHidden() && await c.p.evaluate((id) => !DB.residents.find((r) => String(r.masterId) === id).hospitalized, RID) && !w.care.residents[0].hospitalized && w.care.residents[0].events.length === 3); await c.ctx.close();
+    const e0 = world(), z = await open(e0, 'care-schedule.html', { live: true }); await z.p.waitForTimeout(3500);
+    t('外泊: 週間計画を開いた時の保存の回数は、出来事が無い時と同じ', (e0.puts || 0) === (w.puts || 0), [e0.puts, w.puts]); await z.ctx.close();
+    const d = await open(w, 'daycare-roster.html', { live: true }); await vis(band(d.p)); await d.p.click('.sue-tgl');
+    await d.p.waitForFunction(() => /通所の予定があります/.test(document.querySelector('.sue-now').textContent), null, { timeout: 15000 }).catch(() => 0); await shot(d.p, '13-外泊のデイ');
+    const m = await press(d.p, 'daycare', 'done');
+    t('外泊: デイの確定で、戻る日の前の日までの通所の日が休みになる', w.reqs.length >= 2 && w.reqs.every((r) => r.kind === 'absent' && r.status === 'approved' && r.d < jst(9) && r.note === '外泊（出来事から）') && marks(d.st) === 'daycare:done', [m, w.reqs]); await d.ctx.close();
+    const q = await open(w, 'patch-calendar.html'); await vis(band(q.p)); await q.p.click('.sue-tgl'); await press(q.p, 'patch', 'done');
+    t('外泊: 貼り薬は「やめた」を付けず、記録だけ', w.patch.length === 0 && marks(q.st) === 'patch:done'); await q.ctx.close();
+    /* 戻る予定を延ばすと、デイの分だけもう一度出る。入院の印が付いている方には外泊を入れられない */
+    const g = await open(w, 'resident-master.html'); await vis(g.p.locator('#evOpen')); await g.p.click('#evOpen'); await vis(g.p.locator('#evWho')); await g.p.click('#evTab-board');
+    await g.p.fill('#evBk-1', jst(12)); await g.p.locator('#evBk-1').blur(); await g.p.click('text=日を変える'); await g.p.waitForFunction(() => /もう一度出した/.test(document.querySelector('.rev-msg').textContent), null, { timeout: 15000 }).catch(() => 0);
+    t('外泊: 戻る予定を延ばすと、デイの記録だけ「まだ」に戻る', w.evs[0].back === jst(12) && marks(g.st) === 'daycare:undo', [w.evs[0].back, marks(g.st)]);
+    await g.p.click('#evTab-add'); await g.p.evaluate((id) => { roster.find((r) => String(r.id) === id).hospitalized = true; }, '1002');
+    const n0 = w.evs.length; await g.p.selectOption('#evWho', '1002'); await g.p.check('#evKind-stay_out'); await g.p.click('#evAdd'); await g.p.waitForFunction(() => /まだ入れていません/.test(document.querySelector('.rev-msg').textContent), null, { timeout: 15000 }).catch(() => 0);
+    t('外泊: 入院の印が付いている方には入れられず、理由が出る', w.evs.length === n0 && /入院の印が付いている/.test(await g.p.locator('.rev-msg').first().textContent())); await shot(g.p, '14-入れられない'); await g.ctx.close();
+    w.answer('res_event_add', { p_id: RID, p_kind: 'stay_back', p_day: jst(), p_back: null, p_key: 'sb', p_targets: ['daycare'] });
+    const b = await open(w, 'daycare-roster.html', { live: true }); await vis(band(b.p)); await b.p.click('.sue-tgl');
+    await b.p.waitForFunction(() => /外泊の休みのまま/.test(document.querySelector('.sue-now').textContent), null, { timeout: 15000 }).catch(() => 0);
+    const m2 = await press(b.p, 'daycare', 'done');
+    t('外泊: 帰りの確定で、いつもの時刻に戻る', w.care.residents[0].dcrDay.every((x) => x.k === 'time' && x.s === '09:30') && marks(b.st) === 'daycare:done', [m2, w.care.residents[0].dcrDay]);
+    t('外泊: デイの画面のエラー 0', !d.st.errors.length && !b.st.errors.length); await b.ctx.close();
+  },
   async care() {
     const w = world(); seedIn(w); w.care.residents[1].events = [];
     const { p, st, ctx } = await open(w, 'care-schedule.html', { live: true });
