@@ -105,7 +105,7 @@
     });
   }
 
-  /* freee から取り込んだ人（日ごとの記録が無い）: 予定の所定日数の比 w（区切りごと）で分ける。日の鍵は半日きざみ、ほかは分の整数。最後の区切りが端数を持つ */
+  /* freee から取り込んだ人（日ごとの記録が無い）: 予定の所定日数の比 w（区切りごと）で分ける。日の鍵は月の値が半日の時だけ半日きざみ（整数の日は1日きざみ）、ほかは分の整数。最後の区切りが端数を持つ */
   function splitByRatio(full, w) {
     full = obj(full);
     var n = w.length, tot = w.reduce(function (x, y) { return x + Math.max(0, fin(y)); }, 0);
@@ -116,7 +116,8 @@
       var v = full[key];
       if (FIRST_ONLY[key]) { segs[0][key] = v; return; }
       if (typeof v === 'number') {
-        var unit = isHalfKey(key) ? 2 : 1, all = Math.round(fin(v) * unit), acc = 0, given = 0;
+        /* 日の鍵は、月の値が半日きざみの時だけ半日で分ける（整数の日を半日ずつに分けると、計算が出勤日数を区切りごとに丸めて通勤手当が1日分多くなる・2026-12-23） */
+        var unit = isHalfKey(key) && Math.round(fin(v) * 2) % 2 !== 0 ? 2 : 1, all = Math.round(fin(v) * unit), acc = 0, given = 0;
         for (i = 0; i < n; i++) {
           acc += Math.max(0, fin(w[i]));
           var upto = i === n - 1 ? all : Math.floor(all * acc / tot);
