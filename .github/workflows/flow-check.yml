@@ -3,6 +3,7 @@
 # ・本物の Chromium で画面を順に開き、ボタン操作で業務の流れを通す（入居者マスタ→各画面・行き来の帯・週間計画→ワークスケジュール・俯瞰・現場の端末の守り）
 # ・通信は全部横取りして偽物が答える（GAS・Supabase・su-backend.json）。外へは出ない。データはすべて架空（check/fixtures/flow.mjs）
 # ・毎晩の回は、画面を変えていない日でも、日付・曜日で変わる動き（今日の盤面・曜日の列）を確かめるため
+# ・PR ごとの回に書いていない通し試験は、夜の回だけの仕事「夜だけの通し試験」が全部まとめて回す（check/nightly-e2e.mjs・2026-12-24）
 # ・失敗の知らせは、実行の記録の赤い×と GitHub からの失敗のメールだけ（Issue は作らない）
 name: 業務の流れの試験
 
@@ -12,7 +13,7 @@ on:
   schedule:
     # 毎晩 日本時間 2:47（UTC 17:47）。0分・30分は混み合うので避ける
     - cron: '47 17 * * *'
-  workflow_dispatch:
+  workflow_dispatch:   # 手で回す時も、夜の回と同じ3つの仕事を全部回す
 
 permissions:
   contents: read
@@ -183,6 +184,40 @@ jobs:
         with:
           name: flow-shots
           path: check/out/flow/
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # PR ごとの回に書いていない通し試験を、夜にまとめて回す（2026-12-24 本人指示）。回す試験は check/nightly-e2e.mjs がフォルダから選ぶので、
+  # 新しい通し試験を上の仕事に書かなければ、その日の夜から自動でここで回る。PR ごとには回さない（待ち時間を増やさないため）
+  nightly:
+    name: 夜だけの通し試験
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - name: リポジトリを取り出す
+        uses: actions/checkout@v7
+
+      - name: Node を用意する
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: ブラウザの道具を入れる
+        run: bash check/ci-install.sh browser
+
+      - name: 日本語の字形と、PDF の文字を読む道具を入れる
+        run: bash check/ci-install.sh apt fonts-noto-cjk poppler-utils
+
+      - name: PR ごとの回で回していない通し試験を全部回す（check/nightly-e2e.mjs・落ちた試験の名前と手元で回す命令はこの段の終わりに出る）
+        run: node check/nightly-e2e.mjs
+
+      - name: 試験の出力（架空データ）を成果物として残す
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-e2e
+          path: check/out/nightly/
           retention-days: 14
           if-no-files-found: ignore
 

@@ -55,6 +55,8 @@
 # care-backend の受け口 cs-units が写す cs-units-calc.js の sha256（見張りは check/unit/cs_units_vendor_test.js・2026-12-12）
 !/check/cs-units.json
 !/check/lib.mjs
+# PR ごとの回で回していない通し試験を夜にまとめて回す（2026-12-24・見張りは check/unit/nightly_e2e_test.js）
+!/check/nightly-e2e.mjs
 # ワークスケジュールの空だった catch を記録つきにした前後の通しの比べと、足した1文の取り除き（2026-12-05）
 !/check/ws_catch_note_e2e.mjs
 # オンコール手当の通しの試験（2026-12-22・架空データだけ・check/kintai_oncall_e2e.mjs）
