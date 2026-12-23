@@ -366,7 +366,7 @@ let kvShared = null;
   }
   for (const c of [
     { label: '口がまだ無い', rest: null, once: true },
-    { label: '断られた', rest: { status: 403, body: { code: '42501', message: 'test' } }, once: true },
+    { label: '断られた', rest: { status: 403, body: { code: '42501', message: 'test' } }, again: true },   // ログインの切れ目で断られた後、開いたまま使い続けても読めるように
     { label: '旗が切', rest: { status: 200, body: { ok: true, on: false, rows: [] } } },
   ]) {
     const E = await open({ device: 'field', role: 'field', rest: c.rest });
@@ -375,6 +375,7 @@ let kvShared = null;
     const tx = await boxText(E.page);
     t('ケアログで休み（' + c.label + '）: 何も出さず、申し出の窓はそのまま使える', !/ケアログ/.test(tx) && tx.includes('変更を申し出る') && /来る方 3名/.test(tx), tx);
     if (c.once) t('ケアログで休み（' + c.label + '）: 読み直しても、もう聞かない', E.st.restAsk.length === 1, E.st.restAsk.length);
+    if (c.again) t('ケアログで休み（' + c.label + '）: 読み直した時は、また聞く', E.st.restAsk.length === 2, E.st.restAsk.length);
     t('ケアログで休み（' + c.label + '）: 画面の例外 0', E.st.errors.length === 0, E.st.errors);
     await E.context.close();
   }

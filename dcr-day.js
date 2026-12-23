@@ -30,7 +30,7 @@
     pollTm: null,
     rest: null,           // ケアログで今日休みの記録がある方（C.restMap の形・番号だけ）。null＝出さない。端末に残さない
     restBusy: false,      // 聞いている間（一覧の読み込みが重なっても、重ねて聞かない）
-    restOff: false,       // 口が無い・断られた端末では、読み込み直すまで聞かない
+    restOff: false,       // 口がまだ無い時は、読み込み直すまで聞かない（断られた時は次に読む時にまた聞く＝ログインの切れ目で止まったままにしない）
     restErr: false,       // 読めなかった（通信など）
     shownOnce: false
   };
@@ -132,7 +132,8 @@
     }, function (e) {
       var code = (e && e.code) ? String(e.code) : '';
       st.rest = null;
-      if (code === 'PGRST202' || code === '42883' || code === '42501') { st.restOff = true; st.restErr = false; }   // 口がまだ無い・使えない人（何も出さない）
+      if (code === 'PGRST202' || code === '42883') { st.restOff = true; st.restErr = false; }   // 口がまだ無い（何も出さない）
+      else if (code === '42501') st.restErr = false;   // 断られた（何も出さず、次に読む時にまた聞く）
       else { st.restErr = true; note('ケアログの休み', e); }
     }).then(function () { st.restBusy = false; render(); });
   }
@@ -281,7 +282,7 @@
     });
     tb.appendChild(body); sec.appendChild(tb);
     sec.appendChild(el('p', 'dd-sum', '来る方 ' + nIn + '名' + (nHosp ? '（入院中の ' + nHosp + '名は外しています）' : '') + (nRest ? '（うち ' + nRest + '名はケアログで休みのため、来るのは ' + (nIn - nRest) + '名）' : '') + '（◆＝承認した当日の変更・週間計画の曜日の予定と帳票の5つのタブは変わりません）'));
-    if (nRest) sec.appendChild(el('p', 'dd-sum', '「ケアログで休み」は、ケアログの今日の画面で〔休み〕にした方です。週間計画は変わっていません。変える時は、下の「変更を申し出る」から休みを送ってください'));
+    if (nRest) sec.appendChild(el('p', 'dd-sum', '「ケアログで休み」は、ケアログの今日の画面で休みになっている方です。週間計画は変わっていません。変える時は、下の「変更を申し出る」から休みを送ってください'));
     if (st.restErr && st.day === today()) sec.appendChild(el('p', 'dd-sum', 'ケアログの休みは読めませんでした。［一覧を読み直す］で読み直せます'));
     box.appendChild(sec);
   }
