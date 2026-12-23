@@ -3,10 +3,13 @@
  * 入居者マスタの「📅 出来事を入れる」の窓（rm-event.js）で出来事を入れると、下の表（KINDS の to）にある届け先の画面に
  * 「出来事から届いた変更 n件」の帯（su-res-event.js）が出る。各担当が今の値と候補を見比べて［確定］か［見送り］を押す。
  *
- * ★届け先の表はこのファイルの1か所だけ。今使えるのは入院・退院・外泊・外泊からの帰り。ほかの種類（退去・ご逝去・区分変更の結果）は、KINDS の on を true にし、
+ * ★届け先の表はこのファイルの1か所だけ。今使えるのは入院・退院・外泊・外泊からの帰り・退去・ご逝去。残りの種類（区分変更の結果）は、KINDS の on を true にし、
  *   to に届け先と文を足し、画面の値を変える届け先はその画面の確定の処理（adapters）に種類を足せば使える。
  * ★外泊は入院の印を付けない（週間計画の予定・ワークスケジュールの薄い表示・厨房の人数・体重の対象は変わらない）。値が変わるのはデイ利用表の休みだけで、
  *   ほかは「伝えた・確かめた」の記録。貼り薬は家でも貼るので「やめた」を付けない（本人指示 2026-12-23・届け先と文は仮置き）。
+ * ★退去・ご逝去（本人指示 2026-12-23・届け先と文は仮置き）: 値が変わるのは入居者マスタの在籍状態と日付（編集画面と同じ保存の口）。週間計画の確定は、名簿から付いた退去の扱いを
+ *   今ある保存の口でほかの画面へ届けるだけ（届くまでは、その端末の中だけにある）。ワークスケジュール・デイ利用表は、それで今までどおり外れるので記録だけ。体重管理も名簿から自動で外れ、人がすることが無いので届けない。
+ *   退去にすると受診連絡・事故報告書でその方を名簿から選べなくなる（新しく書き始められない）ため、その2つは先に決められる（early）ようにし、入居者マスタの確定の前に知らせる。
  * ★自動では何も書き換えない。ここは表と計算だけで、通信・画面・端末の控えに触れない。
  * ★請求にかかわる単位はここでも画面でも計算しない（週間計画が今までどおり共通 DB の受け口 cs-units に聞く）。
  * ★共通 DB（統合 0249）の答えは番号・種類・日付・届け先の名前・誰がいつ決めたかだけで、氏名は持たない（氏名は画面の名簿から引く）。
@@ -32,7 +35,8 @@
   };
 
   /* 出来事の種類。place: 居場所が変わる出来事か（入った＝away・戻った＝home・もう居ない＝gone）
-     to の [届け先, 候補の文, { early: その日より前に確定できる, now: 今の状態の文（確かめだけの届け先） }] */
+     past: 先の日付では入れられない
+     to の [届け先, 候補の文, { early: その日より前に確定できる, now: 今の状態の文（確かめだけの届け先）, label: 届け先の名前をその種類だけ変える }] */
   var KINDS = {
     'in': { label: '入院', icon: '🏥', on: true, place: 'away', back: true, to: [
       ['master', '入院の印を付ける'],
@@ -75,9 +79,29 @@
       ['medwatch', '残った薬を受け取り、飲めたかと体調を確かめる', { now: '見守りの帯は、外泊の前のまま続いています' }],
       ['family', '外泊中の様子（食事・体調・転倒など）をご家族に聞く', { now: '連絡の順番は下のボタンで見られます' }]
     ] },
+    leave: { label: '退去', icon: '🚪', on: true, place: 'gone', to: [
+      ['family', '退去の日時・荷物・預かり物・精算の進め方を、ご家族と確かめる', { early: true, now: '連絡の順番は下のボタンで見られます' }],
+      ['meal', '最後の食事（いつの何食まで）を厨房へ伝える', { early: true, now: '入居者マスタで退去にすると、食事の一覧から外れます' }],
+      ['daycare', '通所の最後の日を、デイと送迎へ伝える', { early: true }],
+      ['patch', '残った貼り薬と、次に貼る日を、ご家族・退去先へ伝える', { early: true }],
+      ['medwatch', '残った薬とお薬手帳を渡し、飲み方をご家族・退去先へ伝える', { early: true, now: '入居者マスタで退去にすると、見守りの帯には出ません' }],
+      ['visit', '退去先・次のかかりつけへ渡す手紙・薬の情報が要るかを確かめる', { early: true, now: '退去にした後は、受診連絡で新しく書き始められません。要る時は先に書きます' }],
+      ['master', '在籍状態を「退去」にして、退去日を入れる', { label: '入居者マスタ（在籍・退去日）' }],
+      ['care_schedule', '退去の扱いを、デイ利用表・ワークスケジュール・厨房の人数へ届ける（週間計画の予定は消さない）'],
+      ['work_schedule', '退去の後の支援が出ていないことを確かめる', { now: '入居者マスタで退去にし、週間計画で確定すると、今日とこの後の支援が出なくなります' }]
+    ] },
+    death: { label: 'ご逝去', icon: '🕊️', on: true, place: 'gone', past: true, to: [
+      ['family', 'ご家族へ連絡し、これからの段取り（お迎え・荷物・精算）を確かめる', { now: '連絡の順番は下のボタンで見られます' }],
+      ['meal', '食事を止めることを厨房へ伝える', { now: '入居者マスタで退去にすると、食事の一覧から外れます' }],
+      ['daycare', 'お休みではなく利用の終わりであることを、デイと送迎へ伝える'],
+      ['patch', '残った貼り薬の扱いを、ご家族・薬局と確かめる（医療用麻薬は薬局へ返す）'],
+      ['medwatch', '残った薬の扱いを、ご家族・薬局と確かめる（医療用麻薬は薬局へ返す）', { now: '入居者マスタで退去にすると、見守りの帯には出ません' }],
+      ['accident', '転倒・誤嚥などの事故が関わる時は、事故報告書を書く', { now: '事故が関わらなければ「見送り」を押します。退去にした後は、新しく書き始められません' }],
+      ['master', '在籍状態を「退去」にして、ご逝去日を入れる', { label: '入居者マスタ（在籍・ご逝去日）' }],
+      ['care_schedule', '退去の扱いを、デイ利用表・ワークスケジュール・厨房の人数へ届ける（週間計画の予定は消さない）'],
+      ['work_schedule', 'この後の支援が出ていないことを確かめる', { now: '入居者マスタで退去にし、週間計画で確定すると、今日とこの後の支援が出なくなります' }]
+    ] },
     /* ── ここから下は名前だけ（まだ使えない）。on を true にし、to を足すと窓に出る ── */
-    leave:       { label: '退去', icon: '🚪', on: false, place: 'gone', to: [] },
-    death:       { label: 'ご逝去', icon: '🕊️', on: false, place: 'gone', to: [] },
     care_change: { label: '区分変更の結果', icon: '📋', on: false, place: '', to: [] }
   };
   var MARKS = { done: '確定', skip: '見送り' };
@@ -122,6 +146,7 @@
     if (!k || !k.on) return { ok: false, msg: '出来事の種類を選んでください' };
     if (!isDate(f.day)) return { ok: false, msg: k.label + 'の日を入れてください' };
     if (f.day < addDays(today, -60) || f.day > addDays(today, 60)) return { ok: false, msg: k.label + 'の日は、今日の60日前から60日先までで入れてください' };
+    if (k.past && f.day > today) return { ok: false, msg: k.label + 'の日は、今日までの日で入れてください' };
     var back = String(f.back == null ? '' : f.back);
     if (back && k.back) {
       if (!isDate(back)) return { ok: false, msg: '戻る予定の日の形が違います' };
@@ -182,6 +207,9 @@
 
   /* 出来事の1行の文（氏名は入れない） */
   function evText(ev) { return KINDS[ev.kind].icon + ' ' + md(ev.day) + ' ' + KINDS[ev.kind].label + (ev.back ? '（戻る予定 ' + md(ev.back) + '）' : ''); }
+  /* 届け先の名前（種類によって変わる物だけ表の label） */
+  function labelOf(kind, target) { var x = rowOf(kind, target); return x && x[2] && x[2].label || TARGETS[target].label; }
+  function isGone(kind) { return own(KINDS, String(kind)) && KINDS[kind].place === 'gone'; }
   function wantText(ev, target) { var x = rowOf(ev.kind, target); return x ? x[1] : ''; }
   function nowText(ev, target) { var x = rowOf(ev.kind, target); return x && x[2] && x[2].now || ''; }
   /* 開く画面の住所。番号だけを添える（氏名は入れない）。無ければ空 */
@@ -196,7 +224,7 @@
     if (!list) return [];
     var rows = list.rows.map(function (ev) {
       var cells = ev.targets.slice().sort(function (a, b) { return orderIn(ev.kind, a) - orderIn(ev.kind, b); }).map(function (t) {
-        return { target: t, label: TARGETS[t].label, state: stateOf(ev, t, list.today), mark: own(ev.marks, t) ? ev.marks[t] : null };
+        return { target: t, label: labelOf(ev.kind, t), state: stateOf(ev, t, list.today), mark: own(ev.marks, t) ? ev.marks[t] : null };
       });
       return { ev: ev, cells: cells, left: cells.filter(function (c) { return c.state === 'open' || c.state === 'wait'; }).length };
     });
@@ -227,10 +255,21 @@
   function conflict(list, f, hosp) {
     if (!list || !f || !f.id || !isDate(f.day) || !own(KINDS, String(f.kind))) return '';
     var mine = list.rows.filter(function (x) { return x.rid === String(f.id); }), hit = null, BD = '「画面ごとの状況」';
+    function left(x) { return x.targets.some(function (t) { return isOpen(x, t, list.today); }); }
     function find(fn) { hit = null; mine.forEach(function (x) { if (!hit && fn(x)) hit = x; }); return hit; }
+    /* 退去・ご逝去: 後の日付の出来事が残っていると、その日に退去のまだの分が「不要」になる */
+    if (isGone(f.kind)) {
+      if (find(function (x) { return isGone(x.kind) && x.day <= f.day && left(x); }))
+        return 'この方の ' + md(hit.day) + ' の' + KINDS[hit.kind].label + 'に、まだ決めていない変更があります。' + BD + 'で先に決めるか、入れ間違いなら取り消してください。';
+      if (find(function (x) { return !!KINDS[x.kind].place && x.day > f.day; }))
+        return 'この方には、後の日付（' + md(hit.day) + '）の' + KINDS[hit.kind].label + 'が入っています。' + BD + 'で先に取り消してから、' + KINDS[f.kind].label + 'を入れてください。';
+      return '';
+    }
+    if (find(function (x) { return isGone(x.kind) && x.day <= f.day && left(x); }))
+      return 'この方の ' + md(hit.day) + ' の' + KINDS[hit.kind].label + 'に、まだ決めていない変更があります。' + BD + 'で先に全部「確定」か「見送り」にするか、入れ間違いなら取り消してから、' + KINDS[f.kind].label + 'を入れてください。';
     if (isStay(f.kind)) {
       if (hosp) return 'この方には入院の印が付いているので、' + KINDS[f.kind].label + 'は入れられません。退院した方は、先に「退院」を入れて確定してください。';
-      if (find(function (x) { return !isStay(x.kind) && x.day <= f.day && x.targets.some(function (t) { return isOpen(x, t, list.today); }); }))
+      if (find(function (x) { return !isStay(x.kind) && x.day <= f.day && left(x); }))
         return 'この方の ' + md(hit.day) + ' の' + KINDS[hit.kind].label + 'に、まだ決めていない変更があります。' + BD + 'で先に全部「確定」か「見送り」にしてから、' + KINDS[f.kind].label + 'を入れてください。';
     } else if (find(function (x) { return isStay(x.kind) && x.day > f.day; }))
       return 'この方には、後の日付（' + md(hit.day) + '）の' + KINDS[hit.kind].label + 'が入っています。' + BD + 'で先に取り消してから、' + KINDS[f.kind].label + 'を入れてください。';
@@ -291,7 +330,7 @@
 
   var api = { TARGETS: TARGETS, KINDS: KINDS, MARKS: MARKS, isDate: isDate, addDays: addDays, todayJst: todayJst, md: md, stamp: stamp,
     kindsOn: kindsOn, targetsOf: targetsOf, buildAdd: buildAdd, normList: normList, stateOf: stateOf, isOpen: isOpen, pageItems: pageItems,
-    evText: evText, wantText: wantText, nowText: nowText, linkOf: linkOf, board: board, homeAfter: homeAfter, endOf: endOf, conflict: conflict, awayOn: awayOn, weightOff: weightOff, dueCount: dueCount, badgeText: badgeText, errText: errText };
+    evText: evText, labelOf: labelOf, isGone: isGone, wantText: wantText, nowText: nowText, linkOf: linkOf, board: board, homeAfter: homeAfter, endOf: endOf, conflict: conflict, awayOn: awayOn, weightOff: weightOff, dueCount: dueCount, badgeText: badgeText, errText: errText };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ResEventCalc = api;
 })(typeof window !== 'undefined' ? window : this);

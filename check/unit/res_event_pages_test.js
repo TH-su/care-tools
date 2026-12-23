@@ -149,6 +149,16 @@ const absents = (w) => w.reqs.filter((r) => r.status === 'approved' && r.kind ==
   t('5i 外泊・帰りは「やめた」を付けない（記録だけ）', (await q.ad.apply(ev({ kind: 'stay_out' }))).ok && (await q.ad.apply(ev({ kind: 'stay_back' }))).ok && !q.calls.length && !s.same && /貼った日をご家族に/.test(s5.want), [s, s5]);
   t('5j 貼り薬の無い方の外泊は変える物なし', (await pt(null).ad.state(ev({ kind: 'stay_out' }))).same === true);
   for (const x of [{ today: 'stop', stopDay: '2026-12-22' }, { tracked: false }, { today: 'notyet' }]) t('5k 数えていない方に「数えます」と出さない', /数えていません/.test((await pt(x).ad.state(ev({ kind: 'stay_out' }))).now));
+  for (const kind of ['leave', 'death']) {
+    q = pt({}); s = await q.ad.state(ev({ kind }));
+    t('5l ' + kind + ': 貼り薬に「やめた」を付けない・退去にした方は変える物なし', (await q.ad.apply(ev({ kind }))).ok && !q.calls.length && /退去にすると/.test(s.now) && /もう退去/.test((await pt(null).ad.state(ev({ kind }))).now));
+    w = world(); const n0 = JSON.stringify(w.res.dcrDay); s = await w.ad.state(ev({ kind })); r = await w.ad.apply(ev({ kind }));
+    t('7n ' + kind + ': デイの休みを入れない・戻さない', r.ok && JSON.stringify(w.res.dcrDay) === n0 && /通所の一覧/.test(s.now) && !s.block, s);
+  }
+  for (const kind of ['leave', 'death']) {
+    w = world(); w.res.events = []; w.res.dcrDay = []; s = w.ad.state(ev({ kind }));
+    t('7o ' + kind + ': 通所の無い方は、デイへ伝える物が無いと出す', s.same === true && /通所の予定はありません/.test(s.now), s);
+  }
   t('5h 断られたら失敗にする', await pt({}, { bad: true }).ad.apply(ev({})).then(() => false, () => true));
   console.log('出来事の確定（デイ利用表・貼り薬）: 合格 ' + ok + ' / 不合格 ' + ng);
   process.exit(ng ? 1 : 0);

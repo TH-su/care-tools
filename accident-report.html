@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-hQMji+nzK6YNr8GI/fJ0toZqSumCKr8XDQuLpVE7Dtg='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Gpr13zexw1o+Bv2cdpxc359ipQlvHUtKhLAEudUJUKM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
@@ -16,8 +16,8 @@
 <link rel="preload" as="script" href="accident-hy.js?v=2026-12-18">
 <link rel="preload" as="script" href="fam-contact-calc.js?v=2026-12-13.2">
 <link rel="preload" as="script" href="fam-contact-pick.js?v=2026-12-13">
-<link rel="preload" as="script" href="res-event-calc.js?v=2026-12-23.2">
-<link rel="preload" as="script" href="su-res-event.js?v=2026-12-23">
+<link rel="preload" as="script" href="res-event-calc.js?v=2026-12-23.3">
+<link rel="preload" as="script" href="su-res-event.js?v=2026-12-23.3">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
@@ -43,8 +43,8 @@
 <script src="fam-contact-calc.js?v=2026-12-13.2"></script>
 <script src="fam-contact-pick.js?v=2026-12-13"></script>
 <!-- 出来事から届いた変更（2026-12-23 本人指示・共通 DB 統合 0249）。入居者マスタで入れた入院・退院の変更の候補を帯で出す。事務所の端末だけ・画面だけ（印刷しない） -->
-<script src="res-event-calc.js?v=2026-12-23.2"></script>
-<script src="su-res-event.js?v=2026-12-23"></script>
+<script src="res-event-calc.js?v=2026-12-23.3"></script>
+<script src="su-res-event.js?v=2026-12-23.3"></script>
 <style>
 /* 事故報告書（2026-11-28 本人指示）。画面は「つむぐケアの型」（su-theme.css の藍と生成り）でライト固定。
    文字は 17px・押せる所は 44px 以上・フォーカスは 3px の枠。塗りのボタンは「保存する」の1つだけ。
@@ -922,11 +922,11 @@ function boot_(){
   });
 }
 /* 出来事の帯を1回だけ付ける */
-var resEvOn_=false;
+var resEvOn_=false, resEvBand_=null;
 function resEventMount_(){
   if(resEvOn_||!window.SUResEvent) return; resEvOn_=true;
   /* 出来事から届いた変更（2026-12-23）。役割の確かめ（SUAppGate）を通った後にだけ読む。この画面の確定は「確かめた」の記録だけ（書きかけ・記録は変えない）。氏名は画面の名簿（メモリ）から番号で引く */
-  SUResEvent.mount({ page: 'accident-report', after: document.querySelector('header.hdr'), jump: true,
+  resEvBand_=SUResEvent.mount({ page: 'accident-report', after: document.querySelector('header.hdr'), jump: true,
     who: function (rid) { var h = null; (roster || []).forEach(function (r) { if (r && String(r.id) === rid) h = r; }); return h ? { name: h.name, room: h.room } : null; } });
 }
 function startApp_(){
@@ -972,6 +972,7 @@ function loadHome_(){
     roster=(d&&Array.isArray(d.roster)?d.roster:[]).filter(function(r){ return r&&r.active!==false; })
       .map(function(r){ return {id:String(r.id),name:String(r.name||''),kana:String(r.kana||''),room:String(r.room||''),active:true}; });
     rosterOk=true;
+    try{ if(resEvBand_) resEvBand_.repaint(); }catch(e){ note_('出来事の変更',e); }   /* 名簿が届いたら氏名を出し直す */
   });
   /* 期限の見張り・集計の材料は一覧・名簿を待たずに別に走らせる（届いたら applyChains_ が描き直す）。読めなくても一覧と保存は止めない（dbState は変えない）。
      断りは期限の欄と集計の画面にだけ出す */

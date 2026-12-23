@@ -9,6 +9,7 @@
  *   5. 帯は印刷に出ない・画面のエラー 0
  *   6. 退院を入れると、入院のまだの分は不要になる・退院の確定で元へ戻る
  *   7. メニューの札は管理者だけ
+ *   8. 退去・ご逝去は、確かめの窓の後に、編集画面と同じ口（saveResident・更新時刻の照合つき）で在籍と日付だけを変え、ほかの項目を1つも落とさない
  * ★通信は全部横取りする（外へは出ない）。データは check/fixtures/flow.mjs の架空の入居者だけ。
  */
 import path from 'node:path';
@@ -49,6 +50,7 @@ function world() {
     if (n === 'dcr_day_req_decide') { const r = w.reqs.find((x) => x.id === a.p_id); w.reqs.forEach((z) => { if (z !== r && z.d === r.d && z.res === r.res) z.superseded = true; }); r.status = 'approved'; const p = w.care.residents.find((x) => x.id === r.res); p.dcrDay = [{ d: r.d, k: r.kind, s: r.s, e: r.e, rq: r.id }].concat((p.dcrDay || []).filter((x) => x.d !== r.d)); w.rev = (w.rev || 3) + 1; return { ok: true, rev: w.rev }; }
     if (n === 'kv_get') return { ok: true, rev: w.rev || 3, data: w.care, updatedAt: '' };
     if (n === 'kv_head') return { revs: { care_schedule_v2: w.rev || 3 } };
+    if (n === 'kv_put' && w.putFail) return { ok: false, error: 'test' };
     if (n === 'kv_put') { w.care = typeof a.p_data === 'string' ? JSON.parse(a.p_data) : a.p_data; w.rev = (w.rev || 3) + 1; w.puts = (w.puts || 0) + 1; return { ok: true, rev: w.rev }; }
     return undefined;
   };
@@ -78,6 +80,7 @@ async function open(w, file, o = {}) {
     let b = {}; try { b = JSON.parse(req.postData() || '{}'); } catch (e) { b = {}; }
     if (u.startsWith(F.MASTER_URL)) {
       w.calls.push(b.action);
+      if (b.action === 'saveResident' && w.conflictOnce) { w.conflictOnce = false; const r = w.master.recs.get(String(b.record.id)); r.updatedAt = new Date(Date.now() - 5000).toISOString(); }
       let out = w.master.respond(b);
       if (b.action === 'setState' && w.pushFail) out = { ok: false, error: 'test' };
       else if (b.action === 'setState') out = { ok: true, hospitalized: !!b.hospitalized, hospitalizedAt: b.hospitalized ? jst() : '' };
@@ -192,6 +195,67 @@ const scenes = {
     const m2 = await press(b.p, 'daycare', 'done');
     t('外泊: 帰りの確定で、いつもの時刻に戻る', w.care.residents[0].dcrDay.every((x) => x.k === 'time' && x.s === '09:30') && marks(b.st) === 'daycare:done', [m2, w.care.residents[0].dcrDay]);
     t('外泊: デイの画面のエラー 0', !d.st.errors.length && !b.st.errors.length); await b.ctx.close();
+  },
+  /* 退去・ご逝去（2026-12-23） */
+  async gone() {
+    const w = world(), rec0 = w.master.recs.get(RID); rec0.zzUnknown = { a: [1] }; rec0.medsHistory = [{ at: 'x' }]; rec0.hospitalized = true;
+    const before = JSON.parse(JSON.stringify(rec0));
+    const { p, st, ctx } = await open(w, 'resident-master.html');
+    const bodies = []; p.on('request', (r) => { if (r.url().startsWith(F.MASTER_URL)) { const b = JSON.parse(r.postData() || '{}'); if (b.action === 'saveResident') bodies.push(b); } });
+    await vis(p.locator('#evOpen')); await p.click('#evOpen'); await vis(p.locator('#evWho'));
+    await p.selectOption('#evWho', RID); await p.check('#evKind-death'); await p.fill('#evDay', jst(1)); await p.locator('#evDay').blur(); await p.click('#evAdd');
+    t('ご逝去: 先の日付では入れられない', /今日までの日/.test(await p.locator('.rev-msg').first().textContent()) && !w.evs.length);
+    await p.check('#evKind-leave'); await p.fill('#evDay', jst()); await p.locator('#evDay').blur(); await shot(p, '15-退去を入れる');
+    await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(200);
+    t('退去: iPhone の幅で窓が横にはみ出さない', await p.evaluate(() => { const x = document.querySelector('#mEvent .box'); return x.scrollWidth <= x.clientWidth + 1; }));
+    await p.setViewportSize({ width: 1280, height: 900 });
+    await p.click('#evAdd'); await vis(p.locator('.sue-row[data-target="master"]'));
+    t('退去: 入れただけでは在籍のまま・保存しない', w.master.get(RID).active !== false && !bodies.length);
+    await p.waitForFunction(() => /在籍です/.test(document.querySelector('.sue-row[data-target="master"] .sue-now').textContent), null, { timeout: 15000 }).catch(() => 0); await shot(p, '16-退去の確定する分');
+    /* 確かめの窓: やめると何も変わらない */
+    await p.click('.sue-row[data-target="master"] [data-act="done"]');
+    const dlg = p.locator('dialog[open],[role="alertdialog"],[role="dialog"]').filter({ hasText: '退去にしますか' }).first();
+    const own = await vis(dlg, 3000);
+    t('退去: 確かめの窓に、まだの受診連絡が出る', own && /まだ決めていない画面があります: 受診連絡\n/.test(await dlg.innerText()), own); await shot(p, '17-確かめ');
+    await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+    t('退去: やめると何も変わらない', !bodies.length && w.master.get(RID).active !== false && !marks(st) && await p.locator('#mEvent.on').count() === 1);
+    /* 読んでから書くまでの間に、ほかの端末が保存した時 */
+    const yes = async () => { const m0 = await p.locator('.rev-msg').first().textContent(); await p.click('.sue-row[data-target="master"] [data-act="done"]'); await vis(dlg, 5000); await p.waitForTimeout(450); /* 開いてすぐの押下は受けない守り（su-dialog.js） */ await p.click('dialog[open] .sud-btn.pri'); await p.waitForFunction((x) => { const m = document.querySelector('.rev-msg'); return m && m.textContent && m.textContent !== x && !/変更しています/.test(m.textContent); }, m0, { timeout: 15000 }); return p.locator('.rev-msg').first().textContent(); };
+    w.conflictOnce = true; let m = await yes();
+    t('退去: ほかの端末の保存とぶつかったら、何も変えず記録しない', /先に保存/.test(m) && w.master.get(RID).active !== false && !marks(st), m);
+    m = await yes(); const after = w.master.get(RID), b = bodies[bodies.length - 1];
+    t('退去: 在籍と退去日が変わり、記録が残る', after.active === false && after.dischargeDate === jst() && !after.deathDate && marks(st) === 'master:done', [m, after.active, after.dischargeDate]);
+    const skip = ['active', 'dischargeDate', 'updatedAt', 'updatedBy', 'updatedByAt', 'medsHistory'], lost = Object.keys(before).filter((k) => !skip.includes(k) && JSON.stringify(before[k]) !== JSON.stringify(after[k]));
+    t('退去: ほかの項目は1つも変わらない・落ちない', !lost.length && after.hospitalized === true, lost);
+    t('退去: 送る中身に入院の3項目と変更履歴が無く、更新時刻を添える', b.baseUpdatedAt && ['hospitalized', 'hospitalizedAt', 'stateLog', 'medsHistory'].every((k) => !(k in b.record)));
+    t('退去: 入院の印の口は呼ばない・共通 DB へ氏名を送らない', !w.calls.includes('setState') && !JSON.stringify(st.rpc).includes(NAME));
+    t('退去: 共有名簿も退去になる', await p.evaluate((id) => { const r = JSON.parse(localStorage.getItem('su_residents_common')).residents.find((x) => String(x.masterId) === id); return r && r.active === false && !!r.dischargeDate; }, RID));
+    await p.click('#evTab-board'); await vis(p.locator('.rev-card')); await shot(p, '18-退去の状況');
+    t('退去: 状況に氏名が出て、「在籍に戻っています」は出ない', (await p.locator('.rev-card').first().innerText()).includes(NAME) && !/在籍に戻って/.test(await p.locator('#evPane').innerText()));
+    await p.click('#evTab-add'); t('退去: 退去にした方は「入れる」に出ない', await p.locator(`#evWho option[value="${RID}"]`).count() === 0);
+    /* ご逝去: 退去日も同じ日 */
+    await p.selectOption('#evWho', '1002'); await p.check('#evKind-death'); await p.click('#evAdd'); await vis(p.locator('.sue-row[data-target="master"]').first()); await p.waitForTimeout(500);
+    await shot(p, '19-ご逝去の確定する分'); const d0 = bodies.length; await yes();
+    t('ご逝去: ご逝去日と退去日が入り、在籍が退去になる', bodies.length === d0 + 1 && w.master.get('1002').active === false && w.master.get('1002').deathDate === jst() && w.master.get('1002').dischargeDate === jst(), w.master.get('1002').deathDate);
+    t('退去・ご逝去: 画面のエラー 0', !st.errors.length, st.errors); await ctx.close();
+    /* 週間計画: 名簿を読んで退去の扱いになってから確定できる・予定は消えない */
+    const c = await open(w, 'care-schedule.html', { live: true }); await vis(band(c.p)); await c.p.waitForTimeout(1500); await c.p.click('.sue-tgl');
+    t('退去: 名簿がまだ在籍の間は、週間計画の［確定］を押せず理由が出る', await c.p.locator('.sue-row[data-ev="1"] [data-act="done"]').isDisabled() && /先に入居者マスタ/.test(await band(c.p).innerText()));
+    await c.p.evaluate((id) => mergeCommonSchedule({ residents: [{ masterId: id, name: '', active: false }] }), RID);
+    t('退去: 名簿から退去が届くと、帯が描き直されて［確定］を押せる', await c.p.waitForFunction(() => { const b = document.querySelector('.sue-row[data-ev="1"] [data-act="done"]'); return b && !b.disabled; }, null, { timeout: 5000 }).then(() => true, () => false));
+    const ne = await c.p.evaluate((id) => DB.residents.find((r) => String(r.masterId) === id).events.length, RID);
+    const r1 = c.p.locator('.sue-row[data-ev="1"]'); await c.p.waitForTimeout(500); await shot(c.p, '20-退去の週間計画'); const p0 = w.puts || 0; w.putFail = true;
+    const say = async () => { await r1.locator('[data-act="done"]').click(); await c.p.waitForFunction(() => { const m = document.querySelector('.sue-msg'); return !m || (m.textContent && !/変更しています/.test(m.textContent)); }, null, { timeout: 30000 }); return c.p.locator('.sue-msg').first().textContent().catch(() => ''); };
+    const g1 = await say(); t('退去: 週間計画を送れなければ「確定」にしない', /確かめられません/.test(g1) && !marks(c.st), g1);
+    w.putFail = false; await c.p.waitForTimeout(300); const g2 = await say();
+    t('退去: 週間計画の確定で、退去の扱いが共通の保存先（デイ・厨房が見る所）へ届く', (w.puts || 0) > p0 && w.care.residents.find((r) => String(r.masterId) === RID).movedOut === true, [g2, w.puts]);
+    t('退去: 週間計画の予定は消えず、記録が残る', marks(c.st) === 'care_schedule:done' && ne === 3 && await c.p.evaluate((id) => DB.residents.find((r) => String(r.masterId) === id).events.length, RID) === 3 && !w.calls.includes('setState'), [marks(c.st), ne]); await c.ctx.close();
+    /* 受診連絡・貼り薬・デイ・事故報告書: 記録だけ */
+    for (const [f, x, live] of [['hospital-visit.html', 'visit'], ['patch-calendar.html', 'patch'], ['daycare-roster.html', 'daycare', true], ['accident-report.html', 'accident']]) {
+      const q = await open(w, f, { live: !!live }); await vis(band(q.p)); await q.p.click('.sue-tgl'); await q.p.waitForTimeout(400); await shot(q.p, '21-' + x);
+      const n0 = w.reqs.length, k = w.patch.length; await q.p.locator('.sue-row [data-act="done"]').first().click(); await q.p.waitForTimeout(1200);
+      t('退去・ご逝去: ' + f + ' は記録だけ', marks(q.st) === x + ':done' && w.reqs.length === n0 && w.patch.length === k && !q.st.errors.length, [marks(q.st), q.st.errors, await band(q.p).innerText()]); await q.ctx.close();
+    }
   },
   async care() {
     const w = world(); seedIn(w); w.care.residents[1].events = [];

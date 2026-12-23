@@ -9,11 +9,13 @@
  *     外泊: 入院と同じ形で休みにする（理由は NOTE_STAY）。入院の印が付かず15日目から先を止める物が無いので、14日先より後に外泊中の通所の日が残る時は、
  *           入れられる分だけ休みにして「確定」にはしない（日が近づいたらもう一度押す）
  *     外泊からの帰り: 退院と同じ形で、外泊で入れた休みだけを戻す（退院は入院・外泊の両方を戻す）。もう入っている次の外泊・入院の間の休みは残す
+ *     退去・ご逝去: 値は変えない（入居者マスタで退去にし、週間計画で確定すると、週間計画の印でデイの一覧から外れる）。伝えた記録だけ
  *   ResEventPages.patch(rpc) … 貼り薬カレンダー。rpc(名前, 引数) は答えの data を返す約束
  *     入院: 入院の日（7日より前なら7日前）に「貼り薬をやめた」印（統合 0205・0212 の patch_mark_put の stop）を付ける＝次に貼った日の前まで数えない。
  *           先に今の印を読み、「貼った」印の日には書かない（最後に貼った日の次の日から止める）
  *     退院: 値は変えない（貼り始めた日に「貼った」を付けると数え始める）
  *     外泊・帰り: 値は変えない（家でも貼るので「やめた」を付けない）。確かめた記録だけ
+ *     退去・ご逝去: 値は変えない（退去にした方は共通 DB が数えない）。伝えた・確かめた記録だけ
  * ★途中で失敗したら ok:false を返し、記録しない。もう一度押すと残りの日だけ続ける。
  * ★氏名は扱わない（番号・日付・決まった理由の文だけ）。端末に残さない。試験は check/unit/res_event_pages_test.js
  */
@@ -103,10 +105,23 @@
       var ok = false; try { ok = !!host.routed(); } catch (e) { ok = false; }
       return ok ? '' : '当日の変更は、週間計画が新しい保存先へ切り替わってから使えます。それまでは「見送り」にして、今までどおり休みにしてください';
     }
+    /* 通所の予定（曜日の予定・14日先までの追加の利用・予約の計画）があるか。退去・ご逝去の文を分けるため */
+    function usesDay(r) {
+      if (Array.isArray(r.nextPlans) && r.nextPlans.length) return true;
+      for (var i = 0, d = today(); i <= D.AHEAD; i++, d = D.addDays(d, 1)) {
+        var c = D.changeOf(r, d);
+        if (D.baseOf(r, D.dowOf(d)) || (c && c.k === 'extra')) return true;
+      }
+      return false;
+    }
     function state(ev, list) {
       var f = find(ev.rid);
       if (f.block) return { now: '—', block: f.block };
       if (!f.r) return { now: '週間計画に登録がありません', want: '変える物はありません', same: true };
+      if (K().isGone(ev.kind)) {
+        if (!usesDay(f.r)) return { now: '通所の予定はありません', want: '変える物はありません', same: true };
+        return { now: f.r.movedOut ? '退去の扱いになっていて、通所の一覧には出ません' : '通所の一覧に出る方です。入居者マスタで退去にし、週間計画で確定すると外れます' };
+      }
       var uo = usable();
       if (away(ev)) {
         var a = absentDays(f.r, ev, list), hand = a.skip.concat(a.extra).sort();
@@ -153,6 +168,7 @@
       });
     }
     function apply(ev, list) {
+      if (K().isGone(ev.kind)) return Promise.resolve({ ok: true });
       var f = find(ev.rid);
       if (f.block || !f.r) return Promise.resolve({ ok: false, msg: f.block || '週間計画に登録がありません' });
       var r = f.r, aw = away(ev), kind = aw ? 'absent' : 'time', note = NOTES[ev.kind], did = 0, stuck = [], later = '';
@@ -204,6 +220,7 @@
           return ev.kind === 'stay_out' ? { now: '貼り薬の予定がある方です。外泊の間も、貼った印の無い日を数えます' }
             : { now: '外泊の間の、印の無い日も数えています', want: '貼った日をご家族に聞いて、その日に「貼った」を付ける（7日前まで付けられます）' };
         });
+        if (K().isGone(ev.kind)) return plan(ev).then(function (p) { return { now: p.none ? '貼り薬の予定がない方か、もう退去にした方です' : '貼り薬の予定がある方です。入居者マスタで退去にすると、この画面から外れます' }; });
         if (ev.kind !== 'in') return { now: '入院で止めた方は、貼った印を数えていません', want: '貼り始めた日に「貼った」を付ける（付けた日から数え始めます）' };
         return plan(ev).then(function (p) {
           if (p.none) return { now: '貼り薬の予定がない方です', want: '変える物はありません', same: true };
