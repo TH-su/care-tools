@@ -30,7 +30,7 @@
   function diffText(d) { if (d == null || !isFinite(d)) return ''; d = Math.round(d); return d === 0 ? '±0' : (d > 0 ? '+' : '-') + Math.abs(d).toLocaleString('ja-JP'); }
   /* 明細の行の項目ごとの差（前月比更新レポート・2026-11-29）: 同じ区分（sec）・同じ code の行どうしで比べ、片方にしか無い行は 0 と比べる。
      支給・控除は金額（amount）、勤怠は数量（qty）。同じ code の行が2つ以上ある時は足してから比べる。名前は今月の行、無ければ前月の行。
-     調整の行（code が adj: か adj_nontax: と並びの番号）は月ごとに番号が振り直されるので、調整の種類（adj・adj_nontax）と名前で組む（違う調整どうしを1行で比べない）。
+     調整の行（code が adj:・adj_nontax:・adj_commute: と並びの番号）は月ごとに番号が振り直されるので、調整の種類（adj・adj_nontax・adj_commute）と名前で組む（違う調整どうしを1行で比べない）。
      返すのは変わった行だけ: { secs: [{ sec, label, rows: [{ sec, code, name, prev, cur, d }] }], n: 変わった行の数 } */
   var DIFF_SECS = [['pay', '支給'], ['deduct', '控除'], ['att', '勤怠']];
   function lineDiffs(prevLines, curLines) {
@@ -39,7 +39,7 @@
       var m = {}, ord = [];
       function add(l, side) {
         if (!l || typeof l !== 'object' || l.sec !== s[0]) return;
-        var nm = String(l.name == null ? '' : l.name), cd = l.code == null ? '' : String(l.code), am = /^(adj(?:_nontax)?):/.exec(cd), key = cd !== '' && !am ? 'c:' + cd : 'n:' + (am ? am[1] + ':' : '') + nm;
+        var nm = String(l.name == null ? '' : l.name), cd = l.code == null ? '' : String(l.code), am = /^(adj(?:_nontax|_commute)?):/.exec(cd), key = cd !== '' && !am ? 'c:' + cd : 'n:' + (am ? am[1] + ':' : '') + nm;
         var o = m[key];
         if (!o) { o = m[key] = { sec: s[0], code: String(l.code == null ? '' : l.code), name: '', pname: '', prev: 0, cur: 0 }; ord.push(key); }
         var v = num(s[0] === 'att' ? l.qty : l.amount);

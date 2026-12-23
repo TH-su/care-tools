@@ -143,7 +143,9 @@ export function settingsOk(c) {
     else if (k === 'avg_month_days_default') { if (!numOk(v, 1, 31)) return false; }
     else if (k === 'ot_rates') { if (!isObj(v)) return false; for (const [k2, v2] of Object.entries(v)) if (!['in', 'out', 'over60', 'night', 'holiday'].includes(k2) || !numOk(v2, 0, 3)) return false; }
     else if (k === 'round') { if (!isObj(v)) return false; for (const [k2, v2] of Object.entries(v)) if (!/^[a-z_]{1,20}$/.test(k2) || !['ceil', 'floor', 'round', 'none'].includes(v2)) return false; }
-    else if (k === 'absence_deduct' || k === 'late_deduct') { if (typeof v !== 'boolean') return false; }
+    else if (k === 'absence_deduct' || k === 'late_deduct' || k === 'mid_change') { if (typeof v !== 'boolean') return false; }
+    else if (k === 'prorate_mode') { if (!['days', 'hourly8'].includes(v)) return false; }   /* 0242 */
+    else if (k === 'mid_fixed') { if (!['days', 'half'].includes(v)) return false; }   /* 0254 */
     else if (k === 'holidays') { if (!Array.isArray(v) || v.length > 500 || !v.every(dateOk)) return false; }
     else if (k === 'bank_from') {
       if (!isObj(v)) return false;
@@ -230,9 +232,13 @@ export function itemErr(x) {
   }
   if (x.adjustments != null) {
     if (!Array.isArray(x.adjustments) || x.adjustments.length > 50) return 'badshape';
+    /* pay_commute・ot_split（残業の分け方: 金額 0・分の整数だけ・1人1件まで）は統合 0254 と同じ確かめ */
+    const SPL = ['flat', 'after', 'flat_after', 'work_after'];
+    if (x.adjustments.filter((e) => isObj(e) && e.kind === 'ot_split').length > 1) return 'badshape';
     for (const e of x.adjustments) {
-      if (!isObj(e) || !['pay', 'pay_nontax', 'deduct', 'deduct_si', 'tax_adjust'].includes(e.kind) || !txtOk(e.name, 40, 1) || !yenOk(e.amount) || !txtOk(e.reason, 200, 1)
-        || Object.keys(e).some((z) => !['kind', 'name', 'amount', 'reason'].includes(z))) return 'badshape';
+      if (isObj(e) && e.kind === 'ot_split' && (e.amount !== 0 || SPL.some((z) => z in e && !(yenOk(e[z], 0) && e[z] <= 60000)))) return 'badshape';
+      if (!isObj(e) || !['pay', 'pay_nontax', 'pay_commute', 'deduct', 'deduct_si', 'tax_adjust', 'ot_split'].includes(e.kind) || !txtOk(e.name, 40, 1) || !yenOk(e.amount) || !txtOk(e.reason, 200, 1)
+        || Object.keys(e).some((z) => !['kind', 'name', 'amount', 'reason'].includes(z) && !(e.kind === 'ot_split' && SPL.includes(z)))) return 'badshape';
     }
   }
   if (it.gross !== sp || it.deduct !== sd || it.net !== it.gross - it.deduct) return 'badsum';

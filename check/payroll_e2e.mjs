@@ -219,9 +219,9 @@ await scene_('1. 計算 → 下書き保存 → 確定', async () => {
   t('確定すると確定済みになり、計算するのボタンが消える', run(o).status === 'confirmed' && (await p.locator('[data-act="compute"]').count()) === 0);
   const sv = o.routes.calls.filter((c) => c.name === 'payroll_run_save').pop();
   /* ★2026-11-21（反証レビュー 5）: 計算の版の印を payroll-calc-2・率表の版を rates-2026-11-21 に上げたので期待を改めた
-     ★2026-11-23: 令和9年分の電算機特例と熊本の最低賃金を足して payroll-calc-3・rates-2026-11-23 に上げたので期待を改めた。★2026-11-28: 手当の月の上限で payroll-calc-4 に上げた。★2026-12-05: 控除の wage_out で payroll-calc-5 に上げた。★2026-12-08: 勤怠の手当で payroll-calc-6 に上げた。★2026-12-09: 勤怠の手当の反証レビューの直しで payroll-calc-7 に上げた。★2026-12-21: 日割りと期間の途中の改定で payroll-calc-10、2026-12-22 に payroll-calc-11 に上げた */
+     ★2026-11-23: 令和9年分の電算機特例と熊本の最低賃金を足して payroll-calc-3・rates-2026-11-23 に上げたので期待を改めた。★2026-11-28: 手当の月の上限で payroll-calc-4 に上げた。★2026-12-05: 控除の wage_out で payroll-calc-5 に上げた。★2026-12-08: 勤怠の手当で payroll-calc-6 に上げた。★2026-12-09: 勤怠の手当の反証レビューの直しで payroll-calc-7 に上げた。★2026-12-21: 日割りと期間の途中の改定で payroll-calc-10、2026-12-22 に payroll-calc-11、2026-12-23 に payroll-calc-12 に上げた */
   t('下書き保存は {staff_id, item, adjustments} の形（item に氏名・口座を入れない）・指紋は bootstrap の値＋率と計算の版', !!sv && sv.args.p_items.every((x) => Object.keys(x).sort().join() === 'adjustments,item,staff_id' && !('name' in x.item) && !('bank_last4' in x.item) && /^\d{4}-\d{2}-\d{2}$/.test(x.item.pay_date))
-    && sv.args.p_fingerprint.rates_ver === 'rates-2026-11-23' && sv.args.p_fingerprint.calc_ver === 'payroll-calc-11' && 'kintai_locked_at' in sv.args.p_fingerprint && 'allowances' in sv.args.p_fingerprint, sv && Object.keys(sv.args.p_fingerprint));
+    && sv.args.p_fingerprint.rates_ver === 'rates-2026-11-23' && sv.args.p_fingerprint.calc_ver === 'payroll-calc-12' && 'kintai_locked_at' in sv.args.p_fingerprint && 'allowances' in sv.args.p_fingerprint, sv && Object.keys(sv.args.p_fingerprint));
   t('支給日は 2026-11-27（金曜・手で確かめた値）を明細に写し、指紋にも入れた', !!sv && sv.args.p_items.every((x) => x.item.pay_date === '2026-11-27') && sv.args.p_fingerprint.pay_date === '2026-11-27');
   t('確定を押した時にもう一度読み直し、締めた勤怠も数え直した（bootstrap → kintai_month_get → 確定）', (() => { const n = o.routes.calls.map((c) => c.name); const i = n.lastIndexOf('payroll_run_confirm'); return i > 1 && n[i - 1] === 'kintai_month_get' && n[i - 2] === 'payroll_bootstrap'; })());
   t('端末に残したのは payroll_tab だけ（月分・金額・氏名なし・施設情報の共通の控えは除いて数える）', await p.evaluate(() => { const ks = []; for (let i = 0; i < localStorage.length; i++) ks.push(localStorage.key(i)); return ks.filter((k) => /payroll/.test(k)).join() === 'payroll_tab' && !ks.filter((k) => k !== 'su_facility_json_v1').some((k) => /見本 [一二三四五六七八九十]|見本銀行|\d{1,3},\d{3}/.test(localStorage.getItem(k) || '')); }));
@@ -1965,6 +1965,14 @@ await scene_('月途中の入退職の日割りと期間の途中の改定（設
   t('設定のタブに「日割りと期間の途中の改定」の区画（日割りの数え方・期間の途中の改定）があり、入の値が出る',
     /日割りと期間の途中の改定/.test(await p.textContent('#p-main')) && await p.inputValue('#s-pro') === 'hourly8' && await p.isChecked('#s-mid'));
   await shot(p, 'payroll.mid.settings');
+  /* 月額の分け方を「半分ずつ」にして保存できる（2026-12-23・統合 0254） */
+  t('設定に「改定の月の、月給・月額の手当の分け方」があり、鍵の無い設定は「所定労働日数の比」で開く', await p.inputValue('#s-midf') === 'days');
+  await p.selectOption('#s-midf', 'half');
+  await p.click('[data-act="set-go"]');
+  await p.waitForFunction(() => { const e = document.querySelector('#s-midf'); return e && e.value === 'half'; }, null, { timeout: 10000 });
+  await settle(p);
+  const sp = o.routes.calls.filter((c) => c.name === 'payroll_settings_put').pop();
+  t('「半分ずつ」は設定の鍵 mid_fixed＝half で保存し、日割りと改定の2つの鍵は今までどおり', !!sp && sp.args.p_config.mid_fixed === 'half' && sp.args.p_config.mid_change === true && sp.args.p_config.prorate_mode === 'hourly8' && o.routes.db.settings.config.mid_fixed === 'half', sp && sp.args.p_config);
   t('画面のエラー 0', o.errors.length === 0, o.errors);
   await o.ctx.close();
   /* 設定が切（既定）の時は途中の版を読まず、窓に日付の欄を出さない */
@@ -1993,6 +2001,74 @@ await scene_('月途中の入退職の日割りと期間の途中の改定（設
   t('設定が切でも途中の版がある月分は、途中の版を読んだ（その人を見分けるため）', q.routes.calls.some((c) => c.name === 'payroll_profile_mid'));
   t('設定が切で途中の版がある時も画面のエラー 0', q.errors.length === 0, q.errors);
   await q.ctx.close();
+});
+
+/* 残業の分け方（1.0倍で数える時間・改定日の後の時間）と、雇用保険に数える交通費の調整（本人指示 2026-12-23・統合 0254） */
+await scene_('残業の分け方と、雇用保険に数える交通費の調整', async () => {
+  const o = await open({ tab: 'run', start: 'none', seed: (db) => {
+    Object.assign(db.settings.config, { mid_change: true, mid_fixed: 'half' });
+    const s2 = db.profiles.find((q) => q.staff_id === 's-02');
+    db.profiles.push({ staff_id: 's-02', effective_from: '2026-11-01', rev: 1, data: Object.assign(JSON.parse(JSON.stringify(s2.data)), { base: 1300 }) });
+  } });
+  const p = o.page, card = (s) => 'details.it[data-sid="' + s + '"]';
+  await waitApp(p);
+  await p.waitForFunction(() => !/確かめています/.test(document.getElementById('p-main').textContent), null, { timeout: 15000 }).catch(() => {});
+  await settle(p);
+  await p.click('[data-act="compute"]');
+  await p.waitForSelector(card('s-01'));
+  await p.click(card('s-01') + ' > summary');
+  await p.waitForSelector(card('s-01') + ' [data-act="split"]');
+  await p.click(card('s-10') + ' > summary').catch(() => {});
+  t('役員には「残業の分け方」のボタンを出さない', await p.evaluate(() => { const b = [...document.querySelectorAll('details.it')].filter((d) => /役員/.test(d.querySelector('summary').textContent)); return b.length > 0 && b.every((d) => !d.querySelector('[data-act="split"]')); }));
+  t('調整の隣に「残業の分け方を入れる」のボタンが出る', (await p.textContent(card('s-01') + ' [data-act="split"]')).trim() === '残業の分け方を入れる');
+  await p.click(card('s-01') + ' [data-act="split"]');
+  await p.waitForSelector('#p-dlg[open] #os-flat');
+  t('改定の無い人の窓は、1.0倍で数える残業と理由の2つの欄だけ', (await p.locator('#p-dlg #os-after').count()) === 0 && (await p.locator('#p-dlg #os-reason').count()) === 1);
+  await shot(p, 'payroll.split.dlg', false);
+  await p.click('[data-act="split-go"]');
+  t('時間が空だと入れない', /時間を1つ以上入れてください/.test(await sud(p)) && await p.evaluate(() => document.getElementById('p-dlg').open));
+  await p.fill('#os-flat', 'abc'); await p.click('[data-act="split-go"]');
+  t('読めない時間は知らせて止め、その欄に印を付ける', /16・1\.5・1:30/.test(await sud(p)) && await p.getAttribute('#os-flat', 'aria-invalid') === 'true');
+  await p.fill('#os-flat', '1:30'); await p.click('[data-act="split-go"]');
+  t('理由が無いと入れない', /理由を書いてください/.test(await sud(p)));
+  await p.fill('#os-reason', '見本の理由'); await p.click('[data-act="split-go"]');
+  await p.waitForFunction((s) => /残業の分け方：1\.0倍で数える残業 1時間30分/.test((document.querySelector(s) || {}).textContent || ''), card('s-01'), { timeout: 10000 });
+  t('入れると計算し直し、時間で一覧に出る（金額の 0 円は出さない）・ボタンは「直す」に変わる', !/残業の分け方[^（]*0 円/.test(await p.textContent(card('s-01'))) && (await p.textContent(card('s-01') + ' [data-act="split"]')).trim() === '残業の分け方を直す');
+  await p.click(card('s-01') + ' [data-act="split"]');
+  await p.waitForSelector('#p-dlg[open] #os-flat');
+  t('直す時は前に入れた時間と理由が入って開く', await p.inputValue('#os-flat') === '1:30' && await p.inputValue('#os-reason') === '見本の理由');
+  await p.fill('#os-flat', '0'); await p.click('[data-act="split-go"]');
+  await p.waitForFunction((s) => /1\.0倍で数える残業 0時間/.test((document.querySelector(s) || {}).textContent || ''), card('s-01'), { timeout: 10000 });
+  t('直しは置き換えで、2件にならない', (await p.locator(card('s-01') + ' [data-act="adj-del"]').count()) === 1);
+  /* 交通費の調整: 雇用保険料が増え、課税対象は変わらない */
+  const yen_ = async (nm) => p.evaluate(([s, n]) => { const r = [...document.querySelectorAll(s + ' tbody tr')].find((tr) => (tr.children[0] || {}).textContent.trim() === n); return r ? Number(r.children[2].textContent.replace(/[^\d-]/g, '')) : null; }, [card('s-01'), nm]);
+  const e0 = await yen_('雇用保険料');
+  await p.click(card('s-01') + ' [data-act="adj"]');
+  await p.selectOption('#a-kind', 'pay_commute'); await p.fill('#a-name', '交通費'); await p.fill('#a-amt', '10000'); await p.fill('#a-reason', '見本の理由');
+  await p.click('[data-act="adj-go"]');
+  await p.waitForFunction((s) => /：交通費 10,000 円/.test((document.querySelector(s) || {}).textContent || ''), card('s-01'), { timeout: 10000 });
+  const e1 = await yen_('雇用保険料');
+  t('交通費の調整 10,000円で雇用保険料が 50円増える（率 5/1000）', e0 !== null && e1 - e0 === 50, { e0, e1 });
+  /* 期間の途中の改定がある人 */
+  await p.click(card('s-02') + ' > summary');
+  await p.waitForSelector(card('s-02') + ' [data-act="split"]');
+  await p.click(card('s-02') + ' [data-act="split"]');
+  await p.waitForSelector('#p-dlg[open] #os-after');
+  t('改定のある時給の人の窓には、改定日（11/1）からの残業・そのうち1.0倍・所定内の欄も出る', /改定日 11\/1 からの残業/.test(await p.textContent('#p-dlg')) && (await p.locator('#p-dlg #os-fafter').count()) === 1 && (await p.locator('#p-dlg #os-wafter').count()) === 1);
+  await shot(p, 'payroll.split.dlg-mid', false);
+  await p.fill('#os-after', '1'); await p.fill('#os-fafter', '2'); await p.fill('#os-reason', '見本の理由'); await p.click('[data-act="split-go"]');
+  t('1.0倍の時間が改定日からの残業より長い時は入れない', /より長くできません/.test(await sud(p)));
+  await p.fill('#os-fafter', ''); await p.click('[data-act="split-go"]');
+  await p.waitForFunction((s) => /改定日の後の残業 1時間/.test((document.querySelector(s) || {}).textContent || ''), card('s-02'), { timeout: 10000 });
+  await shot(p, 'payroll.split.run');
+  await p.click('[data-act="save"]');
+  await p.waitForFunction(() => { const b = document.querySelector('[data-act="confirm"]'); return b && !b.disabled; }, null, { timeout: 10000 });
+  const sv = o.routes.calls.filter((c) => c.name === 'payroll_run_save').pop(), a1 = sv.args.p_items.find((x) => x.staff_id === 's-01').adjustments, a2 = sv.args.p_items.find((x) => x.staff_id === 's-02').adjustments;
+  t('下書き保存に、分け方は金額 0・分の整数で、交通費は種類 pay_commute で入る', a1.length === 2 && a1[0].kind === 'ot_split' && a1[0].amount === 0 && a1[0].flat === 0 && a1[1].kind === 'pay_commute' && a1[1].amount === 10000 && a2[0].after === 60 && !('flat' in a2[0]) && a2[0].name === '残業の分け方（改定日 11/1）' && a1[0].name === '残業の分け方', { a1, a2 });
+  await p.click('[data-act="confirm"]');
+  t('確定の窓の「今月変わった設定と調整」にも時間で出る', /残業の分け方 改定日の後の残業 1時間/.test(await p.textContent('#p-dlg')));
+  t('画面のエラー 0', o.errors.length === 0, o.errors);
+  await o.ctx.close();
 });
 
 await browser.close();
