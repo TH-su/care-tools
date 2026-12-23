@@ -7,6 +7,7 @@
  *     1 帯に出た札を、役割ごとに1回だけ数える（組み直しで重ねない）・押すと押された回数が1つ増える・外への通信が出ない
  *     2 管理者が「ほか」にまとめると選んだ役割では、30日に10回以上出て10%未満の札が帯の最後の「ほか」の1行に移る
  *     3 選んでいない時はまとめない・ログインしていない端末では数えない
+ *     4 メニューの設定の表の「写す」が、表と同じ中身だけをクリップボードへ写す・写せない端末では欄に出して選ぶ・数が無い時は出ない（2026-12-23）
  * データはすべて架空。外への通信はしない（Supabase は全部横取り）。
  */
 import path from 'node:path';
@@ -92,6 +93,45 @@ console.log('\n— 2・3. 「ほか」へのまとめ —');
   const s = await stat(o.page);
   t('ログインしていない端末では数えない', s === null, s);
   await o.context.close();
+}
+console.log('\n— 4. 表の「写す」 —');
+{
+  const st = { v: 1, r: { admin: { unsent_menu_due: { [today]: [30, 0] }, hv_menu_due: { [today]: [30, 9], '2099-01-01': [1, 0] } }, office: { hv_menu_due: { [today]: [4, 1] } }, field: {} } };
+  const openMs = async (o) => {
+    const x = await open({ stat: o.stat });
+    await x.page.addInitScript((ok) => {
+      window.__cp = [];
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: (s) => { if (!ok) return Promise.reject(new Error('x')); window.__cp.push(s); return Promise.resolve(); } } });
+    }, o.ok);
+    if (o.width) await x.page.setViewportSize({ width: o.width, height: 844 });
+    if (!o.stat) await x.page.evaluate(() => localStorage.removeItem('su_menu_today')); // open がメニューを開いた時に数えた分を消す
+    await x.page.goto(srv.url + '/menu-settings.html', { waitUntil: 'load' });
+    await x.page.waitForSelector('#v-admin:not([hidden])');
+    x.state.external.length = 0;
+    x.keys = await x.page.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()));
+    return x;
+  };
+  const see = (p) => p.evaluate(() => ({ cp: window.__cp, said: document.getElementById('tdlow-said').textContent, out: document.getElementById('tdlow-out').hidden ? null : document.getElementById('tdlow-out').value,
+    sel: getSelection().toString(), h: document.getElementById('tdlow-copy').getBoundingClientRect().height, over: document.documentElement.scrollWidth - innerWidth,
+    cells: Array.from(document.querySelectorAll('#tdlow-stats tr')).map((r) => Array.from(r.children).map((c) => c.textContent).join('\t')) }));
+  let x = await openMs({ stat: st, ok: true });
+  await x.page.click('#tdlow-copy'); await x.page.waitForTimeout(100);
+  let v = await see(x.page);
+  const L = (v.cp[0] || '').split('\n');
+  t('1回だけ写し、知らせを出す', v.cp.length === 1 && v.said === '写しました。貼り付けて渡せます。' && v.out === null, v);
+  t('写した中身は表の行と同じ・役割と数えた日の数が付く（時計のずれで残った先の日は数えない）', L.filter((s) => s.includes('\t')).join('\n') === v.cells.join('\n') && L.includes('【管理者】数えた日 1日') && L.includes('【事務所】数えた日 1日') && L[0] === '今日やることの押された割合（この端末の30日分・' + today + ' 時点）', { L, cells: v.cells });
+  t('外へ送らない・端末に残さない・保存の状態も変えない', x.state.external.length === 0 && (await x.page.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()))) === x.keys && await x.page.isDisabled('#b-save'), x.state.external);
+  if (process.env.SHOT) await x.page.locator('#tdlow-card').screenshot({ path: process.env.SHOT });
+  await x.context.close();
+  x = await openMs({ stat: st, ok: false, width: 390 });
+  await x.page.click('#tdlow-copy'); await x.page.waitForTimeout(100);
+  v = await see(x.page);
+  t('写せない端末では同じ文を欄に出して選ぶ', !!v.out && v.sel === v.out && /自動で写せませんでした/.test(v.said), v);
+  t('iPhone の幅で高さ44px以上・横はみ出し0', v.h >= 44 && v.over <= 0, v);
+  await x.context.close();
+  x = await openMs({ stat: null, ok: true });
+  t('数が無い時は「写す」を出さない', await x.page.isHidden('#tdlow-copy'));
+  await x.context.close();
 }
 await browser.close();
 await srv.close();
