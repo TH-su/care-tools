@@ -130,6 +130,9 @@ async function makeEnv(browser, srv, { seeded, floorNos, daycare, dcIdx }) {
         /* 2026-12-16〜23 に足された口（記録の完成度・設定の任された人・服薬情報提供書・証の期限・手当ての記録・救急の紙・出来事・話して残す）。
            空の答え（形は共通 DB の移行 統合 0227・0232・0233・0238・0244・0245・0249・0250 と画面が読む形・2026-12-23。今の main で (B) が11件落ちていた） */
         '/rest/v1/rpc/rc_month_get': { ok: true, ver: 1, ym: TODAY.slice(0, 7), months: [] },
+        '/rest/v1/rpc/rc_month_put': { ok: true, ym: TODAY.slice(0, 7), roles: { office: { t: 0, f: 0 }, nurse: { t: 0, f: 0 }, admin: { t: 0, f: 0 } } },
+        /* 顔写真の同意。名簿より帳票の控えが後に届いた時だけ呼ばれる（順番しだいで落ちないように・反証レビュー） */
+        '/rest/v1/rpc/res_photo_consent_get': { ok: true, rows: [] },
         '/rest/v1/rpc/kintai_set_can': { ok: true, can: false },
         '/rest/v1/rpc/med_trace_month': { ok: true, ver: 1, today: TODAY, months: [] },
         '/rest/v1/rpc/res_ins_count': { ok: true, ver: 1, over: 0, d30: 0, d60: 0 },

@@ -85,6 +85,11 @@ function guardLiveNet(pw) {
       bt.launchPersistentContext = (dir, opts) => lp(dir, withDns(opts)).then(guardContext);
     }
   }
+  /* 止めは chromium だけに置いているので、ほかのブラウザでは開かせない */
+  for (const k of ['firefox', 'webkit']) {
+    const o = pw[k];
+    if (o) o.launch = o.launchPersistentContext = () => Promise.reject(new Error('試験のブラウザは chromium だけを使ってください（本番への通信の止めが ' + k + ' には無いため）'));
+  }
   pw.__suLiveGuard = true;
   return pw;
 }
