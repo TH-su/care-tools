@@ -866,7 +866,7 @@
   function changedList() {
     var p0 = period(), out = [];
     bs.profiles.forEach(function (p) { if (p0 && p.effective_from === p0.from) out.push({ name: p.name, what: '給与の設定（' + md(p.effective_from) + 'から）' }); });
-    items().forEach(function (it) { arr(it.adjustments).forEach(function (a) { out.push({ name: it.name, what: 'その月だけ：' + (a.name || '') + ' ' + yen(a.amount) + '円（' + (a.reason || '') + '）' }); }); });
+    items().forEach(function (it) { arr(it.adjustments).forEach(function (a) { out.push({ name: it.name, what: 'その月だけ：' + (a.kind === 'ot_split' ? '残業の分け方 ' + osText(a) : (a.name || '') + ' ' + yen(a.amount) + '円') + '（' + (a.reason || '') + '）' }); }); });
     return out;
   }
   /* 確定できない警告（2026-11-21）: 率表・税額表・標準報酬が無い月は保険料・所得税を0円などで数えているので確定させない（最低賃金の未設定のような毎月の警告とは分ける） */
@@ -967,8 +967,69 @@
   }
 
   /* ── その月だけの調整 ── */
-  var ADJ = [['pay', '支給（課税）'], ['pay_nontax', '支給（非課税）'], ['deduct', '控除'], ['deduct_si', '社会保険料として扱う控除'], ['tax_adjust', '所得税の精算']];
+  var ADJ = [['pay', '支給（課税）'], ['pay_nontax', '支給（非課税）'], ['pay_commute', '支給（非課税・雇用保険に数える＝交通費）'], ['deduct', '控除'], ['deduct_si', '社会保険料として扱う控除'], ['tax_adjust', '所得税の精算']];
   function adjName(k) { for (var i = 0; i < ADJ.length; i++) if (ADJ[i][0] === k) return ADJ[i][1]; return k; }
+  /* 残業の分け方（その月だけ・調整の kind 'ot_split'・統合 0254・本人指示 2026-12-23・文と位置は仮置き）: 1.0倍で数える残業の時間と、期間の途中の改定の月の「改定日の後」の時間。
+     金額は持たず（0）、計算の部品（payroll-calc.js）が時間の分け方だけに使う */
+  function osFmt(n) { n = Math.max(0, Math.round(num(n))); var h = Math.floor(n / 60), r = n % 60; return (h || !r ? h + '時間' : '') + (r ? r + '分' : ''); }
+  /* 時間の欄: 16・1.5・1:30・1時間30分・90分 を読む。空は null・読めなければ NaN */
+  function osMin(raw) {
+    var s = han(String(raw == null ? '' : raw)).replace(/[\s,，]/g, '').replace(/：/g, ':'), r;
+    if (!s) return null;
+    if ((r = /^(\d{1,3}):([0-5]\d)$/.exec(s))) return +r[1] * 60 + +r[2];
+    if ((r = /^(\d{1,3}(?:\.\d{1,2})?)(?:時間)?$/.exec(s))) { var v = Math.round(+r[1] * 60 * 100) / 100; return v === Math.round(v) ? v : NaN; }
+    if ((r = /^(?:(\d{1,3})時間)?(\d{1,4})分$/.exec(s))) return (+r[1] || 0) * 60 + +r[2];
+    return NaN;
+  }
+  function osRate() { var r = obj(cfg().ot_rates)['in']; return typeof r === 'number' && isFinite(r) ? r : 1; }
+  function osTimes() { var r = osRate(); return (r === Math.round(r) ? r + '.0' : String(r)) + '倍'; }
+  function osText(x) {
+    var o = [];
+    if (x.flat != null) o.push(osTimes() + 'で数える残業 ' + osFmt(x.flat));
+    if (x.after != null) o.push('改定日の後の残業 ' + osFmt(x.after));
+    if (x.flat_after != null) o.push('改定日の後の' + osTimes() + 'の残業 ' + osFmt(x.flat_after));
+    if (x.work_after != null) o.push('改定日の後の所定内 ' + osFmt(x.work_after));
+    return o.length ? o.join('・') : '分けない';
+  }
+  function adjText(x) { return x.kind === 'ot_split' ? '残業の分け方：' + osText(x) : adjName(x.kind) + '：' + x.name + ' ' + yen(x.amount) + ' 円'; }
+  function osOf(sid) { return adjOf(sid).filter(function (x) { return x && x.kind === 'ot_split'; })[0] || null; }
+  function osSeg(sid) { var s = bs && bs.xtra && bs.xtra.state === 'ok' ? bs.xtra.segs[sid] : null; return s && s.length === 2 ? s : null; }
+  function openSplit(sid) {
+    if (frozen()) return;
+    var p = profOf(sid); if (!p) return;
+    /* 改定の材料を読んでいる間・読めない時は開かない（改定日の欄が出ず、入れてあった時間を落とすため・反証レビュー 2026-12-23） */
+    var kb = kintaiBlock(); if (kb) { say(kb); return; }
+    var a = obj(obj(bs.kintai.summary_by_staff)[sid]), x = osOf(sid) || {}, sg = osSeg(sid), hr = p.data.pay_type === 'hourly', day = sg ? md(sg[1].from) : '', segMany = !sg && bs.xtra && arr(obj(bs.xtra.segs)[sid]).length > 2;
+    function f(id, label, v) { return '<label for="' + id + '">' + esc(label) + '</label><input id="' + id + '" autocomplete="off" placeholder="例 16・1.5・1:30" value="' + esc(v == null ? '' : v % 60 ? Math.floor(v / 60) + ':' + ('0' + v % 60).slice(-2) : String(v / 60)) + '">'; }
+    var h = '<p>' + esc(p.name) + ' さんの ' + esc(ymText(ym)) + ' だけの、残業の数え方を入れます（翌月には持ち越しません・勤怠の時間は変わりません）。</p>' +
+      '<p class="help">この月の時間外 ' + esc(osFmt(a.legalOverMin)) + '・有休 ' + esc(num(a.paidDays)) + '日・時間単位の有休 ' + esc(osFmt(a.hourlyPaidMin)) + '</p>' +
+      '<div class="kv">' + f('os-flat', osTimes() + 'で数える残業（時間' + (sg ? '・改定日 ' + day + ' の前の分' : '') + '）', x.flat) +
+      (sg ? f('os-after', '改定日 ' + day + ' からの残業（時間）', x.after) + f('os-fafter', 'そのうち' + osTimes() + 'で数える残業（時間）', x.flat_after) + (hr ? f('os-wafter', '改定日 ' + day + ' からの所定内の勤務（時間）', x.work_after) : '') : '') +
+      '<label for="os-reason">理由（必ず書く）</label><input id="os-reason" maxlength="200" autocomplete="off" value="' + esc(x.reason || '') + '"></div>' +
+      '<p class="help">' + esc(osTimes()) + 'で数えられるのは、有休を使った分や、シフトの調整で多く出た分など、法定の時間の中に収まる残業だけです。入れた分は「法定内残業」の行で払い、残りを時間外の倍率で払います。無い月は 0 と入れると、有休の知らせが消えます。' +
+      (sg ? '改定日からの残業は、新しい時給・手当の単価で払います。空のままなら予定の日数の比で分けます。' : segMany ? 'この月は改定が2回以上あるので、' + osTimes() + 'の分は前の区切りから順に当てます。' : '') + '</p>';
+    openDlg('残業の分け方', h, '<button type="button" class="btn" data-act="dlg-close">やめる</button><button type="button" class="btn pri" data-act="split-go">入れて計算し直す</button>', { mode: 'split', sid: sid, dirtyCheck: true });
+  }
+  function splitGo() {
+    var sid = dlgCtx && dlgCtx.sid; if (!sid || frozen()) return;
+    var kb = kintaiBlock(); if (kb) { say(kb); return; }
+    var sg = osSeg(sid), keep = !!(bs.xtra && obj(bs.xtra.noSeg)[sid]), old = osOf(sid) || {};
+    var o = { kind: 'ot_split', name: '残業の分け方' + (sg ? '（改定日 ' + md(sg[1].from) + '）' : ''), amount: 0, reason: $('os-reason').value.trim() }, n = 0, bad = null;
+    [['os-flat', 'flat'], ['os-after', 'after'], ['os-fafter', 'flat_after'], ['os-wafter', 'work_after']].forEach(function (k) {
+      var el = $(k[0]); if (!el) { if (keep && old[k[1]] != null) { o[k[1]] = old[k[1]]; n++; } return; }   /* 改定日で分けられていない間（締めていない月分など）は、欄の出ない時間を前の値のまま残す。改定が無くなった月は落とす */
+      el.removeAttribute('aria-invalid');
+      var v = osMin(el.value);
+      if (v === null) return;
+      if (v !== v || v > 60000) { el.setAttribute('aria-invalid', 'true'); bad = bad || el; return; }
+      o[k[1]] = v; n++;
+    });
+    if (bad) { try { bad.focus(); } catch (_) {} say('時間は 16・1.5・1:30 のように書いてください。'); return; }
+    if (!n) { say('時間を1つ以上入れてください（' + osTimes() + 'で数える残業が無い月は 0・分け方をやめる時は、窓を閉じて一覧の「外す」）。'); return; }
+    if (o.flat_after > 0 && !(o.after >= o.flat_after)) { say('「そのうち' + osTimes() + 'で数える残業」は、改定日からの残業より長くできません。'); return; }
+    if (!o.reason) { say(NG.reason); return; }
+    var list = adjOf(sid).filter(function (x) { return !x || x.kind !== 'ot_split'; }); list.push(o);
+    adjEdits[sid] = list; openSid = sid; closeDlg(); doCompute();
+  }
   function openAdj(sid) {
     if (frozen()) return;
     var p = profOf(sid); if (!p) return;
@@ -976,7 +1037,8 @@
       '<div class="kv"><label for="a-kind">種類</label><select id="a-kind">' + ADJ.map(function (a) { return '<option value="' + esc(a[0]) + '">' + esc(a[1]) + '</option>'; }).join('') + '</select>' +
       '<label for="a-name">名前</label><input id="a-name" maxlength="40" autocomplete="off">' +
       '<label for="a-amt">金額（円・マイナスも可）</label><input id="a-amt" inputmode="numeric" autocomplete="off">' +
-      '<label for="a-reason">理由（必ず書く）</label><input id="a-reason" maxlength="200" autocomplete="off"></div>';
+      '<label for="a-reason">理由（必ず書く）</label><input id="a-reason" maxlength="200" autocomplete="off"></div>' +
+      '<p class="help">交通費・通勤手当の差は「支給（非課税・雇用保険に数える＝交通費）」を選びます（雇用保険料の計算に入ります）。立て替えたお金の精算は「支給（非課税）」です。</p>';
     openDlg('その月だけの調整を足す', h, '<button type="button" class="btn" data-act="dlg-close">やめる</button><button type="button" class="btn pri" data-act="adj-go">足して計算し直す</button>', { mode: 'adj', sid: sid, dirtyCheck: true });
   }
   function adjGo() {
@@ -1142,8 +1204,8 @@
     h += '<div class="split"><div class="tw">' + linesTable(bySec(it, 'pay'), '支給') + '</div><div class="tw">' + linesTable(bySec(it, 'deduct'), '控除') + '</div></div>';
     h += '<div class="tw">' + linesTable(bySec(it, 'att'), '勤怠の根拠') + '</div>';
     h += '<h3 style="font-size:16px">その月だけの調整</h3>';
-    h += a.length ? '<ul>' + a.map(function (x, i) { return '<li>' + esc(adjName(x.kind)) + '：' + esc(x.name) + ' ' + esc(yen(x.amount)) + ' 円（理由: ' + esc(x.reason) + '）' + (frozen() ? '' : ' <button type="button" class="btn" data-act="adj-del" data-sid="' + esc(it.staff_id) + '" data-i="' + esc(i) + '">外す</button>') + '</li>'; }).join('') + '</ul>' : '<p class="help">ありません。</p>';
-    if (!frozen()) h += '<button type="button" class="btn" data-act="adj" data-sid="' + esc(it.staff_id) + '">＋ その月だけの調整を足す</button>';
+    h += a.length ? '<ul>' + a.map(function (x, i) { return '<li>' + esc(adjText(x)) + '（理由: ' + esc(x.reason) + '）' + (frozen() ? '' : ' <button type="button" class="btn" data-act="adj-del" data-sid="' + esc(it.staff_id) + '" data-i="' + esc(i) + '">外す</button>') + '</li>'; }).join('') + '</ul>' : '<p class="help">ありません。</p>';
+    if (!frozen()) h += '<button type="button" class="btn" data-act="adj" data-sid="' + esc(it.staff_id) + '">＋ その月だけの調整を足す</button>' + (obj((profOf(it.staff_id) || {}).data).pay_type !== 'board' ? ' <button type="button" class="btn" data-act="split" data-sid="' + esc(it.staff_id) + '">' + (a.some(function (x) { return x.kind === 'ot_split'; }) ? '残業の分け方を直す' : '残業の分け方を入れる') + '</button>' : '');
     return h + '</div>';
   }
 
@@ -2956,8 +3018,9 @@
     h += '<fieldset><legend>日割りと期間の途中の改定</legend><div class="kv">' +
       sel('s-pro', '入社・退社の月の月給の日割り', c.prorate_mode === 'hourly8' ? 'hourly8' : 'days', [['days', '月給÷月平均所定労働日数×所定日数（今まで）'], ['hourly8', '時給（(月給＋毎月の手当)÷月平均所定労働時間・切り上げ）×働いた時間（入職日・退職日は職員マスタ）']]) + '</div>' +
       '<div class="row">' + chk('s-mid', '期間の途中の改定を使う（時給・手当・月給を改定日から変える）', c.mid_change === true) + '</div>' +
-      '<p class="help">入社・退社の月だけ、(月給＋裁量手当を含む毎月の手当)÷月平均所定労働時間を円に切り上げた時給で、働いた時間（有休を含む）と残業を払います。裁量手当に含む残業の時間は日割りにし、超えた分だけを払います。' +
-      '「期間の途中の改定を使う」を入れると、職員の給与設定で期間の途中の日（改定日）から新しい版を作れます。その月分は、改定日の前日までを前の時給・手当、改定日からを新しい時給・手当で数えて1つの給与にし、明細の根拠に期間ごとの内訳を出します。月額の手当・月給は所定労働日数の比で分けます。社会保険・税・控除はその月分の初日の版で数えます。' +
+      '<div class="kv">' + sel('s-midf', '改定の月の、月給・月額の手当の分け方', c.mid_fixed === 'half' ? 'half' : 'days', [['days', '所定労働日数の比（今まで）'], ['half', '半分ずつ（改定が1回の月・入社と退職の月を除く・昇給1,000円なら500円）']]) + '</div>' +
+      '<p class="help">入社・退社の月だけ、(月給＋裁量手当を含む毎月の手当)÷月平均所定労働時間を円に切り上げた時給で、働いた時間（有休を含む）を払います。残業の単価は、裁量手当（固定残業の手当）を外した額÷月平均所定労働時間（切り上げ）です。裁量手当に含む残業の時間は日割りにし、超えた分だけを払います。' +
+      '「期間の途中の改定を使う」を入れると、職員の給与設定で期間の途中の日（改定日）から新しい版を作れます。その月分は、改定日の前日までを前の時給・手当、改定日からを新しい時給・手当で数えて1つの給与にし、明細の根拠に期間ごとの内訳を出します。月額の手当・月給は、上で選んだ分け方（所定労働日数の比か、半分ずつ）で分けます。社会保険・税・控除はその月分の初日の版で数えます。' +
       '入れる前に、試算（計算だけして保存しない）で額を確かめてください。</p></fieldset>';
     h += '<fieldset><legend>端数</legend><div class="kv">' + sel('s-r-hu', '1時間あたりの賃金', rd.hour_unit || 'ceil', RND) + sel('s-r-pr', '割増賃金', rd.premium || 'ceil', RND) + sel('s-r-ra', '日割り', rd.prorate || 'floor', RND) +
       sel('s-r-du', '控除の1時間あたり', rd.deduct_unit || 'floor', RND) + sel('s-r-de', '控除の額', rd.deduct || 'floor', RND) + '</div></fieldset>';
@@ -3011,6 +3074,7 @@
     /* 切の時は鍵を外す（鍵の無い設定は今までと同じ・2026-12-21） */
     if (on('s-mid')) c.mid_change = true; else delete c.mid_change;
     if (v('s-pro') === 'hourly8') c.prorate_mode = 'hourly8'; else delete c.prorate_mode;
+    if (v('s-midf') === 'half') c.mid_fixed = 'half'; else delete c.mid_fixed;   /* 半分ずつの時だけ鍵を持つ（2026-12-23） */
     c.round = Object.assign({}, obj(c.round), { hour_unit: v('s-r-hu'), premium: v('s-r-pr'), prorate: v('s-r-ra'), deduct_unit: v('s-r-du'), deduct: v('s-r-de') });
     var bf = Object.assign({}, obj(c.bank_from));
     [['consignor_code', 's-bf-cc', /^\d{10}$/, '委託者コード（10桁）'], ['bank_code', 's-bf-bk', /^\d{4}$/, '振込元の銀行コード（4桁）'], ['branch_code', 's-bf-br', /^\d{3}$/, '支店コード（3桁）'],
@@ -3417,6 +3481,8 @@
       else if (a === 'unconfirm-go') unconfirmGo(b);
       else if (a === 'adj') openAdj(sid);
       else if (a === 'adj-go') adjGo();
+      else if (a === 'split') openSplit(sid);
+      else if (a === 'split-go') splitGo();
       else if (a === 'adj-del') adjDel(sid, +b.getAttribute('data-i'));
       else if (a === 'print-one') doPrint(items().filter(function (it) { return it.staff_id === slipSid; }));
       else if (a === 'print-all') doPrint(items().slice());
@@ -3556,6 +3622,6 @@
   var go = function () { try { boot(); } catch (e) { note('起動', e); } };
   if (window.SUFacility && typeof window.SUFacility.onReady === 'function') window.SUFacility.onReady(go); else go();
   /* 試験だけが読む（画面の動きには使わない） */
-  window.__payrollTest = { attSame: attSame, normBoot: normBoot, figures: figures, totals: totals, parseCsv: parseCsv, decode: decode, importCols: importCols, buildImport: buildImport, missingOf: missingOf, attFromKintai: attFromKintai, verifyKintai: verifyKintai, KT_DEFS: KT_DEFS, isBlockWarn: isBlockWarn, toSave: toSave, qtyText: qtyText, TABS: TABS, IDLE_MS: IDLE_MS,
+  window.__payrollTest = { osMin: osMin, osFmt: osFmt, osText: osText, adjText: adjText, attSame: attSame, normBoot: normBoot, figures: figures, totals: totals, parseCsv: parseCsv, decode: decode, importCols: importCols, buildImport: buildImport, missingOf: missingOf, attFromKintai: attFromKintai, verifyKintai: verifyKintai, KT_DEFS: KT_DEFS, isBlockWarn: isBlockWarn, toSave: toSave, qtyText: qtyText, TABS: TABS, IDLE_MS: IDLE_MS,
     flowSteps: flowSteps, bonusNorm: bonusNorm, bonusYtd: bonusYtd, bonusPrevOf: bonusPrevOf, bonusToSave: bonusToSave, bonusBlocks: bonusBlocks, bonusShoyoCsv: bonusShoyoCsv, bonusNoDb: bonusNoDb, bonusBlankMsg: bonusBlankMsg, bonusNoProfile: bonusNoProfile, bonusBlankTargets: bonusBlankTargets };
 })();

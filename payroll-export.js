@@ -154,13 +154,15 @@
   function csvJoin(rows) { return rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n') + '\r\n'; }
   function hm(min) { min = Math.max(0, Math.round(Number(min) || 0)); var m = min % 60; return Math.floor(min / 60) + ':' + (m < 10 ? '0' : '') + m; }
   function attOf(item, code) { var l = (item.lines || []).filter(function (x) { return x.sec === 'att' && x.code === code; })[0]; return l ? l.qty : 0; }
+  /* 調整の行は番号が人ごとに違うので、名前で1列にまとめる（交通費の調整 adj_commute も・2026-12-23） */
+  function adjKey(l) { return l.code.indexOf('adj:') === 0 ? 'adj:' + l.name : l.code.indexOf('adj_commute:') === 0 ? 'adj_commute:' + l.name : l.code; }
   /* 区分 sec の行の名前を、出てきた順で集める（同じ code は1列） */
   function columns(rows, sec) {
     var cols = [], seen = {};
     rows.forEach(function (r) {
       (r.item.lines || []).forEach(function (l) {
         if (l.sec !== sec) return;
-        var key = l.code.indexOf('adj:') === 0 ? 'adj:' + l.name : l.code;
+        var key = adjKey(l);
         if (!seen[key]) { seen[key] = 1; cols.push({ key: key, name: l.name }); }
       });
     });
@@ -170,7 +172,7 @@
     var o = {};
     (item.lines || []).forEach(function (l) {
       if (l.sec !== sec) return;
-      var key = l.code.indexOf('adj:') === 0 ? 'adj:' + l.name : l.code;
+      var key = adjKey(l);
       o[key] = (o[key] || 0) + l.amount;
     });
     return o;
@@ -223,7 +225,7 @@
       var it = r.item;
       (it.lines || []).forEach(function (l) {
         if (l.sec === 'pay') {
-          if (l.code === 'commute') s.commute += l.amount;
+          if (l.code === 'commute' || l.code.indexOf('adj_commute:') === 0) s.commute += l.amount;   /* 交通費の調整も通勤手当と同じ科目 */
           else if (l.code.indexOf('adj_nontax:') === 0) s.nontax += l.amount;   /* 非課税の精算は給与・役員報酬に入れない */
           else if (r.board || l.code === 'board') s.board += l.amount;
           else s.salary += l.amount;
