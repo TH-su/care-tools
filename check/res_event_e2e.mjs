@@ -40,6 +40,7 @@ function world() {
     }
     if (n === 'res_event_list') return { ok: true, ver: 1, today: jst(), rows: w.evs.filter((e) => !e.void).map((e) => ({ id: e.id, rid: e.rid, kind: e.kind, day: e.day, back: e.back, targets: e.targets, sup: w.sup(e), at: '2026-12-23T00:05:00Z', who: '職員甲', marks: w.marks[e.id] || {} })) };
     if (n === 'res_event_due') { const by = {}; let c = 0; w.evs.filter((e) => !e.void).forEach((e) => w.open(e).forEach((x) => { c++; by[x] = (by[x] || 0) + 1; })); return { ok: true, n: c, by }; }
+    if (n === 'res_event_mark' && w.mgrFail && a.p_target === 'care_mgr') return { ok: false, error: 'test' };
     if (n === 'res_event_mark') { const m = (w.marks[a.p_event] = w.marks[a.p_event] || {}); if (a.p_state === 'undo') delete m[a.p_target]; else m[a.p_target] = { s: a.p_state, who: '職員甲', at: '2026-12-23T00:10:00Z' }; return { ok: true, at: '2026-12-23T00:10:00Z', who: '職員甲' }; }
     if (n === 'res_event_back') { w.evs.find((e) => e.id === a.p_event).back = a.p_back; return { ok: true }; }
     if (n === 'res_event_void') { w.evs.find((e) => e.id === a.p_event).void = true; return { ok: true }; }
@@ -71,7 +72,7 @@ async function open(w, file, o = {}) {
   await ctx.addInitScript((x) => { if (localStorage.getItem('__s')) return; for (const [k, v] of Object.entries(x)) localStorage.setItem(k, v); localStorage.setItem('__s', '1'); }, s);
   const st = { sb: [], rpc: [], errors: [] }, base = F.supabase(st, role || 'office');
   const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
-  await ctx.route('**/*', (route) => {
+  await ctx.route('**/*', async (route) => {
     const req = route.request(), u = req.url();
     if (u.startsWith(srv.url + '/')) {
       if (/\/su-backend\.json(\?|$)/.test(u)) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(flags) });
@@ -80,6 +81,7 @@ async function open(w, file, o = {}) {
     let b = {}; try { b = JSON.parse(req.postData() || '{}'); } catch (e) { b = {}; }
     if (u.startsWith(F.MASTER_URL)) {
       w.calls.push(b.action);
+      if (w.slow && !/^(save|set)/.test(b.action || '')) await new Promise((x) => setTimeout(x, w.slow));   // 入居者マスタの読み取りが一覧より遅い時
       if (b.action === 'saveResident' && w.conflictOnce) { w.conflictOnce = false; const r = w.master.recs.get(String(b.record.id)); r.updatedAt = new Date(Date.now() - 5000).toISOString(); }
       let out = w.master.respond(b);
       if (b.action === 'setState' && w.pushFail) out = { ok: false, error: 'test' };
@@ -278,7 +280,8 @@ const scenes = {
     const dlg = p.locator('dialog[open]').filter({ hasText: 'この内容で保存しますか' }).first();
     await row.locator('[data-act="done"]').click(); const own = await vis(dlg, 3000);
     t('区分変更: 確かめの窓に今と新しい介護度が並ぶ', own && /今: 要介護2[^]*新: 要介護3/.test(await dlg.innerText()));
-    t('区分変更: 前の期間より先に終わる時の注意が、受け口の数え方（統合 0253・期間の外は今の介護度で数えて知らせる）と同じ', /前の期間（2028-12-31まで）より先に終わります。[^\n]*「認定の期間の外の日」の知らせが出て、この新しい介護度のまま数えます/.test(await dlg.innerText()) && !/前の介護度で数え/.test(await dlg.innerText())); await shot(p, '33-区分変更の確かめ');
+    t('区分変更: 前の期間より先に終わる時の注意が、受け口の数え方（統合 0253・期間の外は今の介護度で数えて知らせる）と同じ', /前の期間（2028-12-31まで）より先に終わります。[^\n]*「認定の期間の外の日」の知らせが出て、この新しい介護度のまま数えます/.test(await dlg.innerText()) && !/前の介護度で数え/.test(await dlg.innerText()));
+    t('区分変更: 要介護どうしなら、担当は一緒に見送りにすると窓に出る', /担当の事業所の種類は変わらないので、「担当（居宅・地域包括）」は一緒に「見送り」にします/.test(await dlg.innerText()) && !/引き継ぎを確かめてください/.test(await dlg.innerText())); await shot(p, '33-区分変更の確かめ');
     await p.keyboard.press('Escape'); await p.waitForTimeout(300);
     t('区分変更: やめると何も変わらず、入れた値は残る', !bodies.length && await row.locator('select').inputValue() === '要介護3');
     const yes = async () => { const m0 = await p.locator('.rev-msg').first().textContent(); await row.locator('[data-act="done"]').click(); await vis(dlg, 5000); await p.waitForTimeout(450); await p.click('dialog[open] .sud-btn.pri'); await p.waitForFunction((x) => { const m = document.querySelector('.rev-msg'); return m && m.textContent && m.textContent !== x && !/変更しています/.test(m.textContent); }, m0, { timeout: 30000 }).catch(() => 0); return p.locator('.rev-msg').first().textContent(); };
@@ -287,7 +290,7 @@ const scenes = {
     w.conflictOnce = true; let m = await yes(); await p.waitForTimeout(300);
     t('区分変更: ほかの端末の保存とぶつかったら、何も変えず入れた値を残す', /先に保存/.test(m) && w.master.get(RID).careLevel === '要介護2' && !marks(st) && await row.locator('select').inputValue() === '要介護3', m);
     m = await yes(); const a = w.master.get(RID), h = a.careLevelHistory;
-    t('区分変更: 介護度・認定期間・認定日が変わり、記録が残る', a.careLevel === '要介護3' && a.careCertStart === D && a.careCertEnd === '2027-12-31' && a.certDate === jst(-1) && marks(st) === 'care_level:done', [m, a.careLevel, a.careCertStart]);
+    t('区分変更: 介護度・認定期間・認定日が変わり、記録が残る', a.careLevel === '要介護3' && a.careCertStart === D && a.careCertEnd === '2027-12-31' && a.certDate === jst(-1) && marks(st) === 'care_level:done,care_mgr:skip', [m, a.careLevel, a.careCertStart]);
     t('区分変更: 前の分が履歴の先頭に1件だけ足され、前からの履歴は残る', h.length === 2 && h[0].value === '要介護2' && h[0].certStart === '2026-01-01' && h[0].certEnd === '2028-12-31' && h[0].note === '区分変更（自動記録）' && h[1].note === '手', h);
     const skip = ['careLevel', 'careCertStart', 'careCertEnd', 'certDate', 'careLevelHistory', 'updatedAt', 'updatedBy', 'updatedByAt'], lost = Object.keys(before).filter((k) => !skip.includes(k) && JSON.stringify(before[k]) !== JSON.stringify(a[k]));
     t('区分変更: ほかの項目は1つも変わらない・在籍のまま', !lost.length && a.active !== false, lost);
@@ -300,7 +303,7 @@ const scenes = {
     const row2 = p.locator('.sue-row[data-ev="2"][data-target="care_level"]'); await vis(row2); await p.waitForTimeout(600);
     t('区分変更: もう入っている方には入れる欄を出さない', await row2.locator('.rev-form select:visible').count() === 0 && /被保険者証と同じか/.test(await row2.innerText()));
     await row2.locator('[data-act="done"]').click(); await p.waitForTimeout(1200);
-    t('区分変更: その［確定］は記録だけ', bodies.length === n0 && marks(st) === 'care_level:done,care_level:done' && w.master.get('1002').careLevel === '要介護4', marks(st));
+    t('区分変更: その［確定］は記録だけ', bodies.length === n0 && marks(st) === 'care_level:done,care_mgr:skip,care_level:done' && w.master.get('1002').careLevel === '要介護4', marks(st));
     /* 窓に出した値と、保存する値が同じ: 履歴から埋まった欄のまま押し、窓の間にほかの端末が履歴を直した時 */
     const r3 = w.master.recs.get('1003'); Object.assign(r3, { careLevel: '要介護2', careCertStart: '2026-01-01', careCertEnd: '2027-06-30', careLevelHistory: [{ value: '要介護3', certStart: D, certEnd: '2027-12-31' }] });
     await p.click('#evTab-add'); await p.selectOption('#evWho', '1003'); await p.check('#evKind-care_change'); await p.fill('#evDay', D); await p.locator('#evDay').blur(); await p.click('#evAdd');
@@ -315,6 +318,95 @@ const scenes = {
     const snap = () => c.p.evaluate((id) => { const r = DB.residents.find((x) => String(x.masterId) === id); return JSON.stringify([r.events, r.careLevel, r.hospitalized]); }, RID);
     const s0 = await snap(), p0 = w.puts || 0; await shot(c.p, '35-区分変更の週間計画'); await c.p.locator('.sue-row[data-ev="1"] [data-act="done"]').click(); await c.p.waitForTimeout(1500);
     t('区分変更: 週間計画の確定は記録だけ（予定・介護度・保存・入院の印に触れない）', marks(c.st) === 'cs_level:done' && await snap() === s0 && (w.puts || 0) === p0 && !w.calls.includes('setState') && !c.st.errors.length, [marks(c.st), c.st.errors, w.puts]); await c.ctx.close();
+  },
+  /* 区分変更で、要介護と要支援をまたぐ時の担当の引き継ぎ */
+  async mgr() {
+    const w = world(), D = jst(-20), set = (id, lv) => Object.assign(w.master.recs.get(id), { careLevel: lv, careCertStart: '2026-01-01', careCertEnd: '2026-12-31', careLevelHistory: [], careOffice: '架空包括' });
+    set(RID, '要支援2'); set('1002', '要介護2'); set('1003', '要介護2'); set('1004', '要介護1');
+    const { p, st, ctx } = await open(w, 'resident-master.html');
+    const saves = []; p.on('request', (r) => { if (r.url().startsWith(F.MASTER_URL)) { const b = JSON.parse(r.postData() || '{}'); if (b.action === 'saveResident') saves.push(b); } });
+    await vis(p.locator('#evOpen')); await p.click('#evOpen'); await vis(p.locator('#evWho'));
+    const dlg = p.locator('dialog[open]').filter({ hasText: 'この内容で保存しますか' }).first(), msg = () => p.locator('.rev-msg').first().textContent();
+    const at = (n, x) => p.locator('.sue-row[data-ev="' + n + '"][data-target="' + x + '"]');
+    const add = async (n, id, lv) => {
+      if (n > 1) await p.click('#evTab-add'); await p.selectOption('#evWho', id); await p.check('#evKind-care_change'); await p.fill('#evDay', D); await p.locator('#evDay').blur();
+      if (n === 1) t('担当: 入れる前の一覧に、担当の行が出る', /担当（居宅・地域包括）：要介護と要支援をまたぐ時は/.test(await p.locator('.rev-to').innerText()));
+      await p.click('#evAdd'); await vis(at(n, 'care_level')); await p.waitForTimeout(600);
+      if (n === 1) t('担当: 介護度を決めるまで［確定］を押せない', await at(1, 'care_mgr').locator('[data-act="done"]').isDisabled() && /先に「入居者マスタ/.test(await at(1, 'care_mgr').innerText()));
+      await at(n, 'care_level').locator('select').selectOption(lv); await at(n, 'care_level').locator('input').nth(0).fill('2027-12-31');
+      await at(n, 'care_level').locator('[data-act="done"]').click(); await vis(dlg, 3000);
+    };
+    const yes = async () => { await p.waitForTimeout(450); await p.click('dialog[open] .sud-btn.pri'); await p.waitForTimeout(2200); };
+    await add(1, RID, '要介護1');
+    t('担当: またぐ時は、確かめの窓にどこからどこへ変わるかが出る', /要支援2から要介護1へ変わるので、担当の事業所が、ふつうは地域包括支援センターから居宅介護支援事業所に変わります/.test(await dlg.innerText()) && !/一緒に「見送り」/.test(await dlg.innerText())); await shot(p, '36-担当の確かめ');
+    await yes(); const row = at(1, 'care_mgr');
+    t('担当: またぐ時は見送りにせず、行に前後の介護度と今の担当が出る', marks(st) === 'care_level:done' && /要支援2 → 要介護1・入居者マスタの担当は「架空包括」/.test(await row.locator('.sue-now').innerText()) && /地域包括支援センターから居宅介護支援事業所へ引き継ぐ[^]*同じ事業所が続けて受け持つ時も/.test(await row.locator('.sue-want').innerText()), [marks(st), await row.innerText()]); await shot(p, '37-担当の引き継ぎ');
+    await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(200);
+    t('担当: iPhone の幅で窓が横にはみ出さない', await p.evaluate(() => { const x = document.querySelector('#mEvent .box'); return x.scrollWidth <= x.clientWidth + 1; })); await p.setViewportSize({ width: 1280, height: 900 });
+    const n0 = saves.length; await row.locator('[data-act="done"]').click(); await p.waitForTimeout(1500);
+    t('担当: ［確定］は記録だけ（入居者マスタを書かない）', marks(st) === 'care_level:done,care_mgr:done' && saves.length === n0 && w.master.get(RID).careOffice === '架空包括' && await row.count() === 0, marks(st));
+    /* 窓の間に、ほかの端末が前の介護度を要支援に直した */
+    await add(2, '1002', '要介護3'); const said = /一緒に「見送り」/.test(await dlg.innerText()); w.master.recs.get('1002').careLevel = '要支援1'; await yes();
+    t('担当: 窓の間にまたぐ形に変わったら、見送りにせず行を残す', said && marks(st) === 'care_level:done,care_mgr:done,care_level:done' && /⚠ 要支援1から要介護3へ変わる/.test(await msg()) && /要支援1 → 要介護3/.test(await at(2, 'care_mgr').locator('.sue-now').innerText()), marks(st));
+    /* 見送りの記録だけ失敗 */
+    w.mgrFail = true; await add(3, '1003', '要介護4'); await yes(); w.mgrFail = false;
+    t('担当: 見送りの記録だけ失敗しても、介護度は入り、行が残って自分で見送れる', w.master.get('1003').careLevel === '要介護4' && /「確定」にしました/.test(await msg()) && /見送り」にできていません/.test(await msg()) && /種類は変わりません/.test(await at(3, 'care_mgr').innerText()), await msg());
+    await at(3, 'care_mgr').locator('[data-act="skip"]').click(); await p.waitForTimeout(1500);
+    t('担当: 残った行を見送れる', marks(st).endsWith('care_mgr:skip') && await at(3, 'care_mgr').count() === 0, marks(st));
+    /* 介護度を見送った方は、入居者マスタから前後が分からないので決めつけない */
+    await p.click('#evTab-add'); await p.selectOption('#evWho', '1004'); await p.check('#evKind-care_change'); await p.fill('#evDay', D); await p.locator('#evDay').blur(); await p.click('#evAdd'); await vis(at(4, 'care_level')); await p.waitForTimeout(500);
+    await at(4, 'care_level').locator('[data-act="skip"]').click(); await p.waitForTimeout(1500);
+    t('担当: 介護度を見送った方は、またぐかを決めつけず人に任せる', /分かりません/.test(await at(4, 'care_mgr').locator('.sue-now').innerText()) && !await at(4, 'care_mgr').locator('[data-act="done"]').isDisabled(), await at(4, 'care_mgr').innerText());
+    t('担当: 共通 DB へ介護度・事業所の名前を送らない・画面のエラー 0', !/要介護|要支援|架空/.test(JSON.stringify(st.rpc)) && !st.errors.length, st.errors); await ctx.close();
+  },
+  /* 担当の決め直し: 取り消し・先に見送った・編集画面で入れた・ほかの端末で決めた */
+  async mgr2() {
+    const w = world(), D = jst(-20), set = (id, lv, o) => Object.assign(w.master.recs.get(id), { careLevel: lv, careCertStart: '2026-01-01', careCertEnd: '2026-12-31', careLevelHistory: [], careOffice: '架空包括' }, o || {});
+    set(RID, '要介護2'); set('1002', '要支援2'); set('1003', '要介護1', { careCertStart: D, careCertEnd: '2027-12-31', careLevelHistory: [{ value: '要支援1', certStart: '2026-01-01', certEnd: '2026-12-31' }] }); set('1004', '');
+    const { p, st, ctx } = await open(w, 'resident-master.html');
+    await vis(p.locator('#evOpen')); await p.click('#evOpen'); await vis(p.locator('#evWho'));
+    const dlg = p.locator('dialog[open]').filter({ hasText: 'この内容で保存しますか' }).first(), msg = () => p.locator('.rev-msg').first().textContent(), last = () => (marks(st).split(',').pop());
+    const at = (n, x) => p.locator('.sue-row[data-ev="' + n + '"][data-target="' + x + '"]');
+    const add = async (n, id) => { await p.click('#evTab-add'); await p.selectOption('#evWho', id); await p.check('#evKind-care_change'); await p.fill('#evDay', D); await p.locator('#evDay').blur(); await p.click('#evAdd'); await vis(at(n, 'care_level')); await p.waitForTimeout(600); };
+    const fill = async (n, lv) => { await at(n, 'care_level').locator('select').selectOption(lv); await at(n, 'care_level').locator('input').nth(0).fill('2027-12-31'); await at(n, 'care_level').locator('[data-act="done"]').click(); await vis(dlg, 3000); };
+    const yes = async () => { await p.waitForTimeout(450); await p.click('dialog[open] .sud-btn.pri'); await p.waitForTimeout(2000); };
+    const press = async (n, x, a) => { await at(n, x).locator('[data-act="' + a + '"]').click(); await p.waitForTimeout(1500); };
+    /* 入れ間違いを取り消して、またぐ介護度に決め直す */
+    await add(1, RID); await fill(1, '要介護3'); await yes();
+    t('担当の決め直し: またがない時は、見送りにしたと知らせる', last() === 'care_mgr:skip' && /「担当（居宅・地域包括）」は「見送り」にしました/.test(await msg()), await msg());
+    await p.click('#evTab-board'); await p.locator('.rev-card[data-ev="1"] tr[data-target="care_level"] button').click(); await p.waitForTimeout(2500);
+    t('担当の決め直し: 介護度の記録を取り消すと、担当の見送りも「まだ」に戻り、そう知らせる', marks(st).endsWith('care_level:undo,care_mgr:undo') && /見送りも取り消した/.test(await msg()), [marks(st), await msg()]);
+    set(RID, '要介護2'); await p.click('#evReload'); await p.waitForTimeout(1200); await p.click('#evTab-here'); await p.waitForTimeout(500); await fill(1, '要支援2');
+    t('担当の決め直し: 決め直した時に、またぐ知らせが出る', /要介護2から要支援2へ変わる[^]*居宅介護支援事業所から地域包括支援センターに変わります/.test(await dlg.innerText())); await yes();
+    t('担当の決め直し: 担当の行が残る', await at(1, 'care_mgr').count() === 1 && /要介護2 → 要支援2/.test(await at(1, 'care_mgr').innerText()));
+    /* 介護度を決める前に担当を見送っていた */
+    await add(2, '1002'); await press(2, 'care_mgr', 'skip'); await fill(2, '要介護1');
+    t('担当の決め直し: 先に見送っていても、またぐ時は窓に出る', /要支援2から要介護1へ変わる/.test(await dlg.innerText())); await yes();
+    t('担当の決め直し: 先に見送っていた時は、決め直すよう知らせる', /もう「見送り」になっています/.test(await msg()) && await p.locator('.rev-msg.rev-ng').count() === 1, await msg()); await shot(p, '38-担当の決め直し');
+    /* 前の期間より古い所に、開始の空いた行がある方（窓と行の文が食い違わない） */
+    await p.click('#evTab-board'); await p.locator('.rev-card[data-ev="2"] tr[data-target="care_level"] button').click(); await p.waitForTimeout(2500);
+    set('1002', '要支援2', { careLevelHistory: [{ value: '要介護1', certStart: '', certEnd: '' }] }); await p.click('#evTab-here'); await p.waitForTimeout(300); await p.click('#evReload'); await p.waitForTimeout(1200);
+    t('担当の決め直し: 取り消した後は、前に入れた値が残らない', await at(2, 'care_level').locator('select').inputValue() === '' && !await at(2, 'care_level').locator('[data-act="done"]').isDisabled());
+    await fill(2, '要介護1'); await yes();
+    t('担当の決め直し: 古い所に開始の空いた行があっても、行に前後が出る', /要支援2 → 要介護1・/.test(await at(2, 'care_mgr').innerText()), await at(2, 'care_mgr').innerText());
+    /* 編集画面で先に入れてあった方（窓は出ない） */
+    await add(3, '1003'); await press(3, 'care_level', 'done');
+    t('担当の決め直し: 編集画面で入れてあった方も、またぐ時は行に出る', last() === 'care_level:done' && /要支援1 → 要介護1/.test(await at(3, 'care_mgr').innerText()));
+    /* 窓を開いている間に、ほかの端末が介護度を直した */
+    w.master.recs.get('1003').careLevel = '要支援2'; const n = marks(st); await press(3, 'care_mgr', 'done');
+    t('担当の決め直し: 出した物と変わっていたら記録せず、行を直して見せる', marks(st) === n && /出した物と変わって/.test(await msg()) && /要支援1 → 要支援2/.test(await at(3, 'care_mgr').innerText()), [marks(st), await msg(), await at(3, 'care_mgr').innerText()]);
+    await press(3, 'care_mgr', 'done'); t('担当の決め直し: 見直した後は記録できる', marks(st) === n + ',care_mgr:done', marks(st));
+    /* 介護度が空の方・ほかの端末で確定した時 */
+    await add(4, '1004'); set('1004', '要介護1', { careCertStart: D, careCertEnd: '2027-12-31' }); w.marks[4] = { care_level: { s: 'done', who: '職員乙', at: '2026-12-23T00:10:00Z' } };
+    await press(4, 'billing', 'done'); await p.waitForTimeout(800);
+    t('担当の決め直し: ほかの端末で確定した方は読み直し、前の介護度が無い方は担当が決まっているかを出す', /前の介護度は入っていません（今度は要介護1）/.test(await at(4, 'care_mgr').innerText()) && /初めての認定の方・事業対象者/.test(await at(4, 'care_mgr').innerText()), await at(4, 'care_mgr').innerText());
+    /* 入居者マスタの読み取りが一覧より遅い時: 前後を見せないまま記録しない */
+    const m0 = marks(st); w.slow = 1500; await p.click('#evReload'); await vis(at(4, 'care_mgr')); await at(4, 'care_mgr').locator('[data-act="done"]').click(); await p.waitForTimeout(5000);
+    t('担当の決め直し: 行に前後が出る前に押した［確定］は記録しない', marks(st) === m0 && /まだ出ていなかったか/.test(await msg()) && /要介護1/.test(await at(4, 'care_mgr').innerText()), [marks(st), await msg()]);
+    w.slow = 0; await add(5, '1005').catch(() => 0); w.slow = 1500; set('1005', '要介護1', { careCertStart: D, careCertEnd: '2027-12-31', careLevelHistory: [{ value: '要支援1', certStart: '2026-01-01', certEnd: '2026-12-31' }] }); w.marks[5] = { care_level: { s: 'done', who: '職員乙', at: '2026-12-23T00:10:00Z' } };
+    await press(5, 'billing', 'done'); await p.waitForTimeout(3000);
+    t('担当の決め直し: 読み取りが遅くても、読めたら行に前後が出る', /要支援1 → 要介護1/.test(await at(5, 'care_mgr').innerText()), await at(5, 'care_mgr').innerText()); w.slow = 0;
+    t('担当の決め直し: 共通 DB へ介護度を送らない・画面のエラー 0', !/要介護|要支援|架空/.test(JSON.stringify(st.rpc)) && !st.errors.length, st.errors); await ctx.close();
   },
   async care() {
     const w = world(); seedIn(w); w.care.residents[1].events = [];
