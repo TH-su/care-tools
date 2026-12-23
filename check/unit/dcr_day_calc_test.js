@@ -103,6 +103,13 @@ t('G4 一覧の行の「置き換わった」印を読む', C.normRow({ id: 'q',
   && C.normRow({ id: 'q', d: T, kind: 'absent', status: 'approved' }).superseded === false);
 t('G5 予約の切り替えの断りも日本語', /予約の計画/.test(C.errText('planswitch')) && !/[A-Za-z]{3,}/.test(C.errText('planswitch')));
 
+// H ケアログで休み（2026-12-23・共通 DB の daycare_rest_list の答え・読むだけ）
+t('H1 旗が入の答えだけ、番号の対応にする（文字でない・空は捨てる）', JSON.stringify(C.restMap({ ok: true, on: true, rows: ['r1', '', 5, null, 'r2'] })) === JSON.stringify({ r1: true, r2: true }));
+t('H2 旗が切・断り・形の崩れは null（何も出さない）', [null, undefined, {}, { ok: false, on: true, rows: [] }, { ok: true, on: false, rows: ['r1'] }, { ok: true, rows: ['r1'] }, { ok: true, on: true, rows: 'r1' }].every(x => C.restMap(x) === null));
+const RM = C.restMap({ ok: true, on: true, rows: ['r1', 'r2', 'r3'] });
+t('H3 承認済みの休みの方には出さない・時間の変更と追加の方には出す', C.restShown({ id: 'r1', chg: null }, RM) && C.restShown({ id: 'r2', chg: { k: 'time' } }, RM)
+  && !C.restShown({ id: 'r3', chg: { k: 'absent' } }, RM) && !C.restShown({ id: 'r9', chg: null }, RM) && !C.restShown({ id: '', chg: null }, RM) && !C.restShown({ id: 'r1', chg: null }, null));
+
 // F 昼食薬の服薬の記録は足さない
 t('F1 種類は休み・追加・時間の変更の3つだけ', C.KINDS.join() === 'absent,extra,time');
 t('F2 部品に服薬の記録の語が無い', !/服薬の記録|lunchMed|与薬/.test(require('fs').readFileSync(path.join(__dirname, '..', '..', 'dcr-day-calc.js'), 'utf8').replace(/★昼食薬の服薬の記録は[^\n]*/g, '')));
