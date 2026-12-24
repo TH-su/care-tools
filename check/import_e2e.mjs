@@ -293,9 +293,10 @@ try {
   console.log('care-backend: ' + backend + '（移行 ' + MIGS.length + ' 本・最後は ' + lastMig + '）');
   /* 手元の写しがいつの物か。care-backend が古いと、本番の形の控えも一緒に古いので、古いことは下の 0 では落ちない */
   for (const [n, dir] of [['care-backend', backend], ['care-log', carelogDir]]) {
-    const git = (...a) => { const o = dir ? spawnSync('git', ['-C', dir, ...a], { encoding: 'utf8' }) : { status: 1 }; return o.status === 0 ? o.stdout.trim() : ''; };
-    const at = git('log', '-1', '--format=%cd', '--date=format-local:%Y-%m-%d %H:%M'), behind = Number(git('rev-list', '--count', 'HEAD..origin/main') || 0);
-    console.log('  ' + n + ' の写し: ' + (at ? 'いちばん新しいコミットは ' + at : dir ? 'コミットの日時が分かりません' : 'ありません') + (behind ? ' ★main より ' + behind + ' 件古い写しです。最新にしてから回してください' : ''));
+    const git = (...a) => { const o = dir ? spawnSync('git', ['-C', dir, ...a], { encoding: 'utf8', env: { ...process.env, TZ: 'Asia/Tokyo' } }) : { status: 1 }; return o.status === 0 ? o.stdout.trim() : ''; };
+    const at = git('log', '-1', '--format=%cd', '--date=format-local:%Y-%m-%d %H:%M'), behind = git('rev-list', '--count', 'HEAD..origin/main');
+    console.log('  ' + n + ' の写し: ' + (!dir ? 'ありません' : !at ? 'コミットの日時が分かりません' : 'いちばん新しいコミットは ' + at + '（日本時間）'
+      + (behind === '' ? '・main と比べられません（新しいかは上の日時で見る）' : Number(behind) ? ' ★main より ' + behind + ' 件古い写しです。最新にしてから回してください' : '・最後に取り直した時の main と同じか新しい')));
   }
   if (LATE.length) console.log('ケアログの移行: 写し ' + (CARELOG.length + LATE.length) + ' 本（' + lateLast + ' まで）' + (AFTER.length ? '＋ care-log の続き ' + AFTER.length + ' 本（' + path.basename(AFTER[AFTER.length - 1]).slice(0, 4) + ' まで）' : ''));
   const init = server('initdb', ['-D', DATA, '-U', 'postgres', '--auth=trust', '-E', 'UTF8', '--locale=C.UTF-8'], { encoding: 'utf8', env: PGENV });
@@ -677,12 +678,13 @@ select jsonb_object_agg(f, a) from ans;`).trim().split('\n').pop();
   const readJ = (v) => { try { return JSON.parse(String(v).split(A).join('<事業者>').split(B).join('<事業者>')); } catch (e) { return String(v); } };
   const isObj = (v) => v !== null && typeof v === 'object';
   const moved = (a, a2, at = '') => (isObj(a) && isObj(a2) ? [...new Set([...Object.keys(a), ...Object.keys(a2)])].flatMap((k) => moved(a[k], a2[k], at + '/' + (Array.isArray(a) ? '*' : k))) : a === a2 ? [] : [at]);
+  /*   （並びだけが動いた口では、何も外さない。時刻が1行だけ動いた口では、ほかの行の同じ項目も外れる＝今はそういう口は無い） */
   const plainOf = (v, skip, at = '') => {
     if (skip.includes(at)) return '"<動く値>"';
     if (Array.isArray(v)) return '[' + v.map((x) => plainOf(x, skip, at + '/*')).sort().join() + ']';
     return isObj(v) ? '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + plainOf(v[k], skip, at + '/' + k)).join() + '}' : JSON.stringify(v === undefined ? null : v);
   };
-  const diffAns = (x, y) => ['anon', 'admin'].flatMap((w) => Object.keys(x[w]).filter((f) => { const m = moved(readJ(ansA[w][f]), readJ(ansA2[w][f])); return plainOf(readJ(x[w][f]), m) !== plainOf(readJ(y[w][f]), m); })
+  const diffAns = (x, y) => ['anon', 'admin'].flatMap((w) => Object.keys(x[w]).filter((f) => { const a1 = readJ(ansA[w][f]), a2 = readJ(ansA2[w][f]), m = plainOf(a1, []) === plainOf(a2, []) ? [] : moved(a1, a2); return plainOf(readJ(x[w][f]), m) !== plainOf(readJ(y[w][f]), m); })
     .map((f) => f + (w === 'anon' ? '（ログインしていない人）' : '')));
   if (markKinds.length) {
     const stale = diffAns(ansA, readAll('restore'));
@@ -708,12 +710,14 @@ select jsonb_build_object(
     const l = asks.map((x) => x.f).filter((f) => hit.has('public.' + f));
     return l.length ? '。戻すまで答えが元と違いうる、引数の無い口: ' + l.join('・') : '';
   };
-  const box = (re) => (n) => re.test(n);
-  if (!UPTO) report.todo.push(
-    '設定の箱（private）: 毎晩の控えから戻す。控えが無ければ、設定（機能のスイッチなど）を入れ直し、端末を登録し直す（QR で登録した現場の端末は、端末の登録を戻すまで使えない）' + readers(box(/^private\./)),
-    '給与: 給与の毎晩の控えから戻す（暗証番号は控えに無いので、決め直す）' + readers((n) => /^public\./.test(n) && OUT_TABLES.some(([re]) => re.test(n.slice(7)))),
-    '厨房: 厨房の毎晩の控えから戻す' + readers(box(/^kitchen(_private)?\./)),
-    '話して残す: 控えに残さない決まりなので、録音と下書きは戻らない' + readers(box(/^voice\./)));
+  const pay = (n) => /^public\./.test(n) && OUT_TABLES.some(([re]) => re.test(n.slice(7)));
+  for (const [isOut, what] of [
+    [(n) => /^private\./.test(n), '設定の箱（private）: 毎晩の控えから戻す。控えが無ければ、設定（機能のスイッチなど）を入れ直す。端末の登録はログインの番号に結び付いているので、ログインの表（auth・控えに入らない）も新しくなった時は、控えから戻しても使えない＝QR で登録した現場の端末を全部登録し直し、ほかの人はログインし直す'],
+    [pay, '給与: 給与の毎晩の控えから戻す（暗証番号は控えに無いので、決め直す）'],
+    [(n) => /^kitchen(_private)?\./.test(n), '厨房: 厨房の毎晩の控えから戻す'],
+    [(n) => /^voice\./.test(n), '話して残す: 控えに残さない決まりなので、録音と下書きは戻らない']
+  ]) if (pv.t.some(isOut)) report.todo.push(what + readers(isOut));   // その箱がまだ無い版（--upto）では出さない
+  report.todo.push('添付書類のファイル（置き場 Storage）: 書き出しには台帳の行だけが入り、ファイルは入らない。ファイルの控えから戻す（控えに入っている置き場は care-backend の「毎晩のバックアップ」の手順書で確かめる）');
   const b2 = JSON.parse(asAdmin('restore', begin));
   const off = (b2.tables || []).filter((x) => x.scope === 'tenant' && x.count !== (b.tables.find((y) => y.name === x.name) || {}).count + (x.name === 'export_runs' ? 1 : 0)).map((x) => x.name);
   t('戻した DB で、同じ管理者がもう一度書き出しを始められ、件数が同じ（増えるのはこの書き出しの記録の1行だけ）', b2.tenant_id === B && b2.tables.length === b.tables.length && off.length === 0, off.join('、'));
