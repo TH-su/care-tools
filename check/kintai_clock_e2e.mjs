@@ -73,6 +73,7 @@ async function open(vp, o = {}) {
       /* 0255 の後のデータベースの答えのまね: 照合・記録は「選んだ人の番号か」・番号だけは当てはまる人が1人の時だけ */
       const hit = Object.keys(BD).filter((k) => BD[k][0] === p.p_code);
       if (name === 'check') { st.checks.push(p); return json(hit.includes(p.p_staff_id) ? { ok: true, staff: who(p.p_staff_id) } : { ok: false, error: 'notfound' }); }
+      if (name === 'lookup' && st.down) return route.abort('internetdisconnected');
       if (name === 'lookup') return json(hit.length === 1 ? { ok: true, staff: who(hit[0]) } : { ok: false, error: hit.length ? 'many' : 'notfound' });
       if (name === 'punch') {
         st.punches.push(p);
@@ -93,6 +94,13 @@ async function open(vp, o = {}) {
     }
     if (name === 'recent') return json({ ok: true, items: RECENT.map(([k, n, tm]) => ({ kind: k, name: n, at: at(tm) })) });
     return json({ ok: false, error: 'format' });
+  });
+  if (o.kinds) await ctx.route(/\/rest\/v1\/rpc\/kintai_pass_kinds_get$/, async (route) => {
+    const h = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: h });
+    const [code, body, ms] = o.kinds(st.kinds = (st.kinds || 0) + 1);
+    if (ms) await new Promise((r) => setTimeout(r, ms));
+    return route.fulfill({ status: code, contentType: 'application/json', headers: h, body: JSON.stringify(body) })['catch'](() => {});
   });
   const page = await ctx.newPage();
   const errors = [];
@@ -349,7 +357,10 @@ try {
     t('H ' + vn + ': 名前を選ぶと「誕生日の4桁（4月5日なら 0405）を入れてください」と出る・横はみ出し 0・文字切れ 0' + (width > 1100 ? '・決定まで1画面に入る' : ''), /誕生日の4桁（4月5日なら 0405）を入れてください/.test(await panel(pg)) && f.over <= 0 && !f.cut && (width < 1100 || f.okBottom <= f.vh), f);
     await shot(pg, 'clock-bd-pass-' + width);
     await keys(pg, '0001'); await tap(pg, '#k-panel [data-k="ok"]'); f = await fit(pg);
-    t('H ' + vn + ': 今までの番号（0001）では打刻できず、誕生日の4桁を入れるよう案内する', o.st.punches.length === 0 && /パスコードが違います。誕生日の4桁（4月5日なら 0405）を入れてください（あと 2 回）/.test(await panel(pg)) && f.over <= 0 && (width < 1100 || f.okBottom <= f.vh), f);
+    t('H ' + vn + ': 今までの番号（0001）は送らずに、その場で「誕生日の4桁に変わりました」と出す', o.st.punches.length === 0 && o.st.checks.length === 0 && /パスコードは誕生日の4桁に変わりました。今までの番号は使えません。/.test(await panel(pg)) && f.over <= 0 && (width < 1100 || f.okBottom <= f.vh), f);
+    await shot(pg, 'clock-bd-old-' + width);
+    await keys(pg, '0406'); await tap(pg, '#k-panel [data-k="ok"]'); f = await fit(pg);
+    t('H ' + vn + ': 違う誕生日では打刻できず、入れ直すよう案内する', o.st.punches.length === 0 && o.st.checks.length === 1 && /パスコードが違います。誕生日の4桁（4月5日なら 0405）を入れてください（あと 2 回）/.test(await panel(pg)) && f.over <= 0 && (width < 1100 || f.okBottom <= f.vh), f);
     await shot(pg, 'clock-bd-ng-' + width);
     await keys(pg, '0405'); await tap(pg, '#k-panel [data-k="ok"]'); await pg.waitForTimeout(600);
     t('H ' + vn + ': 同じ誕生日の人がいても、選んだ人（s1）の打刻として記録される', o.st.punches.length === 1 && o.st.punches[0].p_staff_id === 's1' && /見本 一郎/.test(await panel(pg)) && !/見本 二美/.test(await panel(pg)), o.st.punches);
@@ -383,10 +394,15 @@ try {
     o.st.offline = false;
     await pg.reload(); await pg.waitForSelector('#k-body:not([hidden])'); await pg.waitForTimeout(1500);
     const s = await pg.evaluate(() => ({ q: JSON.parse(localStorage.getItem('kintai_clock_queue') || '[]'), f: JSON.parse(localStorage.getItem('kintai_clock_failed') || '[]') }));
-    t('H: 今までの番号のまま控えた打刻は、ほかの人の打刻にならず「送れなかった打刻」へ移り、番号を残さない', s.q.length === 0 && s.f.length === 1 && s.f[0].sid === 's4' && !('code' in s.f[0]), s);
+    t('H: 今までの番号のまま控えた打刻は、ほかの人の打刻にならず「送れなかった打刻」へ移り、番号を残さない', s.q.length === 0 && s.f.length === 1 && s.f[0].sid === 's4' && s.f[0].code === '0000', s);
     await pg.click('#k-foot button'); await pg.waitForTimeout(500);
-    t('H: 送れなかった打刻の一覧に、選んだ名前・種類・時刻・理由が出て、番号は出ない', /選んだ名前 見本 四子/.test(await panel(pg)) && /パスコードが選んだ名前と合わない/.test(await panel(pg)) && !/0001|1130/.test(await panel(pg)), await panel(pg));
+    t('H: 送れなかった打刻の一覧に、選んだ名前・種類・時刻・理由が出て、番号は出ない', /選んだ名前 見本 四子/.test(await panel(pg)) && /パスコードが選んだ名前と合わない/.test(await panel(pg)) && !/0000|0001|1130/.test(await panel(pg)), await panel(pg));
     await shot(pg, 'clock-bd-fail');
+    await tap(pg, '#k-panel [data-k="back"]'); o.st.down = true;
+    if (await pg.$('#k-panel [data-k="home"]')) await tap(pg, '#k-panel [data-k="home"]');
+    await tap(pg, '#k-panel [data-k="bycode"]'); await keys(pg, '0405'); await tap(pg, '#k-panel [data-k="ok"]'); await pg.waitForTimeout(500);
+    t('H: 番号だけの打刻で通信が切れた時は、同じ誕生日の人がいると記録されないことと、名前を選ぶ道を知らせる', /通信できません。/.test(await panel(pg)) && /同じ誕生日の人がほかにいる時は記録されません。名前が出る人は、最初の画面へ戻って名前を選んでください。/.test(await panel(pg)) && await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 0, await panel(pg));
+    await shot(pg, 'clock-bd-offcode');
     await o.ctx.close();
   }
   {
@@ -399,6 +415,55 @@ try {
     await shot(pg, 'kintai-staff-bd');
     await o.ctx.close();
   }
+
+  /* 「職員と番号」の番号の欄の出し方（種類の答えごと）。架空の3人は職員No の番号（0001〜0003） */
+  const kd = (...x) => [200, { ok: true, staff: x.map(([bd, many], i) => ({ id: 'sK0' + (i + 1), bd, many })) }];
+  const toStaff = async (o) => {
+    const pg = o.page;
+    await pg.waitForSelector('[data-tab="staff"]', { timeout: 15000 }); await pg.waitForFunction(() => /読み込みました/.test(document.body.textContent), null, { timeout: 15000 });
+    await pg.evaluate(() => { window.__pr = 0; window.print = () => { window.__pr++; }; document.querySelector('[data-tab="staff"]').click(); });
+  };
+  const cells = (pg) => pg.evaluate(() => ({ td: Array.from(document.querySelectorAll('.kl-pin tbody tr')).map((x) => x.children[2].textContent), help: Array.from(document.querySelectorAll('#g-main .help')).map((x) => x.textContent).join(' '), band: Array.from(document.querySelectorAll('#g-main .band')).map((x) => x.textContent).join(' '), pr: window.__pr }));
+  const pr = (pg) => pg.evaluate(() => document.querySelector('[data-act="print"]').click());
+  await Promise.all([
+    async () => {
+      const o = await open({ width: 1440, height: 900 }, { page: 'kintai.html', kinds: () => kd([true, false], [false, false], [true, true]) }), pg = o.page;
+      await toStaff(o); await pg.waitForFunction(() => /誕生日の4桁/.test((document.querySelector('.kl-pin tbody') || {}).textContent || ''));
+      const c = await cells(pg);
+      t('H: 誕生日の無い人だけ今までの番号と理由を出す', c.td[0] === '誕生日の4桁' && c.td[1] === '0002職員マスタに誕生日なし' && c.td[2] === '誕生日の4桁同じ番号の人あり' && !/タブレットではこの番号を入れて/.test(c.help), c);
+      await pr(pg); t('H: 読み終えていれば番号の表を印刷できる', (await cells(pg)).pr === 1);
+      const dlg = async (sid) => { await pg.evaluate((s) => document.querySelector('[data-act="m-vis"][data-sid="' + s + '"]').click(), sid); await pg.waitForTimeout(200); const x = await pg.evaluate(() => document.getElementById('g-dlg').textContent); await pg.evaluate(() => document.getElementById('g-dlg').close()); return x; };
+      const has = await pg.evaluate(() => !!document.querySelector('[data-act="m-vis"]'));
+      const a = has ? await dlg('sK01') : '', b = has ? await dlg('sK03') : '';
+      t('H: 「打刻画面に出さない」の窓: 同じ番号の人がいる人にだけ「打刻できなくなります」と出し、「今までどおり使えます」とは出さない', /番号で打刻する時は今までどおり使えます/.test(a) && !/打刻できなくなります/.test(a) && /打刻できなくなります/.test(b) && !/今までどおり使えます/.test(b), { a, b });
+      await o.ctx.close();
+    },
+    async () => {
+      const o = await open({ width: 1440, height: 900 }, { page: 'kintai.html', kinds: (n) => (n === 1 ? [500, { message: 'x' }] : kd([true, false], [true, false], [true, false])) }), pg = o.page;
+      await toStaff(o); await pg.waitForFunction(() => /読めませんでした。もう一度読む/.test(document.getElementById('g-main').textContent));
+      const c = await cells(pg); await pr(pg); const c2 = await cells(pg);
+      t('H: 種類を読めない時は、番号を出さずに「もう一度読む」を出し、番号の表を刷らない・読みに行くのは1回', c.td.every((x) => x === '確かめられません') && c2.pr === 0 && o.st.kinds === 1, { c, k: o.st.kinds });
+      await shot(pg, 'kintai-staff-err');
+      await pg.evaluate(() => document.querySelector('#g-main .band [data-act="m-reload"]').click()); await pg.waitForFunction(() => /誕生日の4桁/.test((document.querySelector('.kl-pin tbody') || {}).textContent || ''));
+      t('H: 「もう一度読む」で読み直せる', (await cells(pg)).td.every((x) => x === '誕生日の4桁') && o.st.kinds === 2, o.st.kinds);
+      await o.ctx.close();
+    },
+    ...[['口がまだ無い時（0255 の前）', () => [404, { code: 'PGRST202', message: 'x' }]], ['誕生日の人が1人もいない時（戻した後）', () => kd([false, false], [false, false], [false, false])]].map(([nm, kinds]) => async () => {
+      const o = await open({ width: 1440, height: 900 }, { page: 'kintai.html', kinds }), pg = o.page;
+      await toStaff(o); await pg.waitForFunction(() => /0001/.test((document.querySelector('.kl-pin tbody') || {}).textContent || ''));
+      const c = await cells(pg); await pr(pg);
+      t('H: ' + nm + 'は、今までどおり番号と今までの説明を出し、印刷できる', c.td.join() === '0001,0002,0003' && !/誕生日/.test(c.help) && /タブレットではこの番号を入れて打刻します/.test(c.help) && (await cells(pg)).pr === 1, c);
+      await o.ctx.close();
+    }),
+    async () => {
+      const o = await open({ width: 1440, height: 900 }, { page: 'kintai.html', kinds: () => kd([true, false], [true, false], [true, false]).concat([2500]) }), pg = o.page;
+      await toStaff(o); await pg.waitForFunction(() => /確かめています/.test((document.querySelector('.kl-pin tbody') || {}).textContent || ''));
+      await pr(pg); const c = await cells(pg);
+      await pg.waitForFunction(() => /誕生日の4桁/.test((document.querySelector('.kl-pin tbody') || {}).textContent || '')); await pr(pg);
+      t('H: 種類が届く前は番号の表を刷らず、届いたら刷れる', c.pr === 0 && (await cells(pg)).pr === 1, c);
+      await o.ctx.close();
+    },
+  ].map((f) => f()));
 
   console.log('\n— D. 覆い（ログインしていない時） —');
   for (const pg of ['kintai-clock.html', 'kintai.html']) {

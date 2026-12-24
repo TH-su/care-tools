@@ -885,7 +885,8 @@
       if (my !== passGen) return;
       var by = {};
       (Array.isArray(r.staff) ? r.staff : []).forEach(function (x) { if (x && typeof x.id === 'string') by['k' + x.id] = { bd: x.bd === true, many: x.many === true }; });
-      passSt = { by: by };
+      /* 誕生日の人が1人もいない時は、0255 の前（または戻した後）と同じく今までの番号だけの表にする */
+      passSt = Object.keys(by).some(function (k) { return by[k].bd; }) ? { by: by } : { none: true };
     })['catch'](function (e) {
       if (my !== passGen) return;
       if (!noDb(e)) note('打刻の番号の種類の読み込み', e);
@@ -897,6 +898,8 @@
     });
   }
   function passOf(s) { return passSt && passSt.by && s ? passSt.by['k' + s.staff_id] || null : null; }
+  /* 「番号を振り直す」が効く人だけ（誕生日の人・職員No の番号の人には効かない。種類が分からない間は出さない） */
+  function canRecode(s) { var k = passOf(s); return !fixedCode(s) && !!passSt && (!!passSt.none || !!(k && !k.bd)); }
   /* 表と印刷に出す番号。誕生日の人は「誕生日の4桁」とだけ出す（値は出さない） */
   function passCell(s) {
     if (passSt && passSt.none) return '<b>' + esc(s.code) + '</b>';
@@ -912,7 +915,7 @@
     var rows = list.map(function (s) {
       return '<tr><td>' + esc(dispName(s)) + (s.display_name ? '<br><span class="raw">シフトの名前：' + esc(s.name) + '</span>' : '') + '</td><td>' + esc(officeName(s.office)) + '</td><td class="num">' + passCell(s) + '</td><td>' + esc(s.emp_code || '') + (s.emp_code ? '' : '<span class="tag rv">従業員コードなし</span>') + '</td><td>' + (s.active === false ? '<span class="tag">休止中</span>' : '') + '</td>' +
         staffMasterCells(s) +
-        '<td class="no-print">' + (fixedCode(s) || (passOf(s) || {}).bd ? '' : '<button type="button" class="btn sm" data-act="recode" data-sid="' + esc(s.staff_id) + '">番号を振り直す</button>') + '<button type="button" class="btn sm" data-act="dname" data-sid="' + esc(s.staff_id) + '">表示名を変える</button><button type="button" class="btn sm" data-act="fx-open" data-sid="' + esc(s.staff_id) + '">前提の時間</button>' + staffMasterBtns(s) + selfBtns(s) + '</td></tr>';
+        '<td class="no-print">' + (canRecode(s) ? '<button type="button" class="btn sm" data-act="recode" data-sid="' + esc(s.staff_id) + '">番号を振り直す</button>' : '') + '<button type="button" class="btn sm" data-act="dname" data-sid="' + esc(s.staff_id) + '">表示名を変える</button><button type="button" class="btn sm" data-act="fx-open" data-sid="' + esc(s.staff_id) + '">前提の時間</button>' + staffMasterBtns(s) + selfBtns(s) + '</td></tr>';
     }).join('');
     var w = shiftInfo && shiftInfo.ok && shiftInfo.warnings.length ? '<div class="cd"><h2 style="font-size:16px;margin:0 0 8px">シフトの記号で気になる所</h2><div class="tw"><table><thead><tr><th>職員</th><th>日</th><th>内容</th></tr></thead><tbody>' +
       shiftInfo.warnings.map(function (x) { var s = (data.staff || []).filter(function (y) { return y.staff_id === x.staff_id; })[0]; return '<tr><td>' + esc(s ? dispName(s) : x.staff_id) + '</td><td>' + esc(x.date) + '</td><td>' + esc(x.msg) + '</td></tr>'; }).join('') + '</tbody></table></div></div>' : '';
@@ -921,8 +924,9 @@
       printable.map(function (s) { return '<tr><td>' + passCell(s) + '</td><td>' + esc(dispName(s)) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
       masterHtml() +
       '<div class="cd no-print"><div class="row"><button type="button" class="btn sm" data-act="import">シフトから職員と予定を取り込む</button><button type="button" class="btn sm" data-act="print">番号の表を印刷（番号と名前だけ・休止中の人は出しません）</button></div>' +
-      '<p class="help">' + (passSt && passSt.none ? '打刻の番号は、' : '打刻の番号は、誕生日の月日4桁（4月5日なら 0405）です。職員マスタの誕生日から自動で決まり、職員マスタを直すとすぐ変わります。職員マスタに誕生日が無い人・結んでいない人だけ、この表に出ている今までの番号を使います。同じ番号の人がほかにいる人は、タブレットで名前を選んで打刻します（番号だけの打刻は使えません）。今までの番号は、') +
-      '職員マスタと結んだ人は職員マスタの職員No の頭に 0 を付けた番号（職員No 001 なら 0001）です。結んでいない人・職員No の無い人には自動で番号を振ります。タブレットではこの番号を入れて打刻します。番号は本人にだけ伝えてください。従業員コードはシフトアプリの職員の設定（freee の従業員コード）から取り込み、頭の A を抜いた4桁（A001 なら 0001）にして給与への出力に使います。この表は従業員コードの順です。シフトアプリで退職・休職・非表示にした人は「休止中」になり、タブレットで番号を入れても見つかりません。</p>' +
+      '<p class="help">' + (passSt && passSt.none ? '打刻の番号は、' : '打刻の番号は、誕生日の月日4桁（4月5日なら 0405）です。職員マスタの誕生日から自動で決まり、職員マスタを直すとすぐ変わります。「同じ番号の人あり」の人は、タブレットで名前を選んで打刻します（番号だけの打刻は使えません）。職員マスタに誕生日が無い人・結んでいない人だけは、この表に出ている今までの番号で打刻します。今までの番号は、') +
+      '職員マスタと結んだ人は職員マスタの職員No の頭に 0 を付けた番号（職員No 001 なら 0001）です。結んでいない人・職員No の無い人には自動で番号を振ります。' + (passSt && passSt.none ? 'タブレットではこの番号を入れて打刻します。' : '') + '番号は本人にだけ伝えてください。従業員コードはシフトアプリの職員の設定（freee の従業員コード）から取り込み、頭の A を抜いた4桁（A001 なら 0001）にして給与への出力に使います。この表は従業員コードの順です。シフトアプリで退職・休職・非表示にした人は「休止中」になり、タブレットで番号を入れても見つかりません。</p>' +
+      (passSt && passSt.err ? '<div class="band warn" role="status">打刻の番号が誕生日か今までの番号かを読めませんでした。<button type="button" class="btn sm" data-act="m-reload">もう一度読む</button></div>' : '') +
       '<div class="tw"><table class="kl-pin"><thead><tr><th>氏名</th><th>主事業所</th><th class="num">打刻の番号</th><th>従業員コード</th><th>状態</th><th>元</th><th>職員マスタ</th><th>打刻画面</th><th class="no-print"></th></tr></thead><tbody>' + (rows || '<tr><td colspan="9" class="empty">まだ職員がいません。シフトから取り込んでください。</td></tr>') + '</tbody></table></div></div>' + (w ? '<div class="no-print">' + w + '</div>' : '');
   }
 
@@ -3383,8 +3387,9 @@
     var s = staffById(sid); if (!s) return;
     var show = s.clock_visible === false;
     dlgCtx = { mode: 'clockvis', sid: sid, to: show };
-    openDlg(dispName(s) + ' さんを打刻画面に' + (show ? '出す' : '出さない'), '<p>' + (show ? '打刻画面の名簿に名前を出します（休止中の人は出ません）。' : '打刻画面の名簿に名前を出さなくなります。番号で打刻する時は今までどおり使えます。') + '</p>' +
-      (!show && (passOf(s) || {}).many ? '<div class="band warn" role="status">同じ番号の人がほかにいるため、名前を出さないと、この人はタブレットで打刻できなくなります。</div>' : '') + reasonRow(''), false, show ? '出す' : '出さない', 'm-vis-go');
+    var many = !show && !!(passOf(s) || {}).many;   /* 同じ番号の人がほかにいる人は、名前を出さないと番号でも打刻できない（0255） */
+    openDlg(dispName(s) + ' さんを打刻画面に' + (show ? '出す' : '出さない'), '<p>' + (show ? '打刻画面の名簿に名前を出します（休止中の人は出ません）。' : '打刻画面の名簿に名前を出さなくなります。' + (many ? '' : '番号で打刻する時は今までどおり使えます。')) + '</p>' +
+      (many ? '<div class="band warn" role="status">同じ番号の人がほかにいるため、名前を出さないと、この人はタブレットで打刻できなくなります。</div>' : '') + reasonRow(''), false, show ? '出す' : '出さない', 'm-vis-go');
     dlgCtx.init = formState();
   }
   function saveClockVis(btn) {
@@ -4646,7 +4651,11 @@
       else if (a === 'mgr-del-go') saveMgr(b, false);
       else if (a === 'mgr-set-open') openMgrSet(b.getAttribute('data-email'), b.getAttribute('data-on') === '1');
       else if (a === 'mgr-set-go') saveMgrSet(b);
-      else if (a === 'print') doPrint();
+      else if (a === 'print') {
+        /* 番号の種類が届く前・読めない時に「確かめています…」のまま刷らない（0255） */
+        if (tab === 'staff' && !(passSt && !passSt.err)) toast(passSt ? '打刻の番号を読めていないため印刷しません。「もう一度読む」を押してください。' : '打刻の番号を読んでいます。少し待ってから、もう一度押してください。');
+        else doPrint();
+      }
       else if (a === 'print-all') printAllPeople();
       else if (a === 'print-edits') printEdits();
       else if (a === 'dayf') { var f = b.getAttribute('data-f') || null; dayFilter = dayFilter === f ? null : f; paint(); }

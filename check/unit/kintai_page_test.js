@@ -44,9 +44,9 @@ console.log('\n— 3. 打刻の控え —');
 const m = /var my = \+\+gen, item = (\{[^}]*\})/.exec(KC);
 /* ★総点検（2026-11-20）: 名前で選んで照合できなかった時だけ sid（選んだ人の staff_id）を足す形にしたので題を改めた（氏名は入れない） */
 t('控えの形は code・kind・id・at（名前で選んで照合できなかった時だけ sid を足す・氏名は入れない）', !!m && JSON.stringify(m[1].match(/(\w+):/g)) === JSON.stringify(['code:', 'kind:', 'id:', 'at:']) && /item\.sid = who\.sid;/.test(KC) && !/item\.name\s*=/.test(KC), m && m[1]);
-t('控えを読む時も形を確かめる（壊れた控えを送らない・番号の無い控えは職員ID がある時だけ）', /function okItem\(x\) \{ return x && \(KintaiCalc\.isCode\(x\.code\) \|\| \(x\.code == null && isSid\(x\.sid\)\)\)/.test(KC));
+t('控えを読む時も形を確かめる（壊れた控えを送らない）', /function okItem\(x\) \{ return x && KintaiCalc\.isCode\(x\.code\)/.test(KC));
 /* ★総点検（2026-11-20）: 名前で選んだ控えの照合のため、送れなかった控えにも選んだ人の staff_id（sid）を足す形にした。名前を足さない点は変えない */
-t('送れなかった控えに足すのは理由だけ・名前で選んだ時は staff_id を残して番号（誕生日の4桁）を残さない（名前を足さない・0255）', /var fi = \{ kind: it\.kind, id: it\.id, at: it\.at, why: why \};\s*if \(it\.sid\) fi\.sid = it\.sid; else fi\.code = it\.code;[^\n]*\s*var f = readList\(F_KEY\); f\.push\(fi\);/.test(KC) && !/fi\.name|item\.name|label:/.test(KC.slice(KC.indexOf('function flush('), KC.indexOf('function bind('))));
+t('送れなかった控えに足すのは理由だけ・名前で選んだ時は staff_id を残して番号（誕生日の4桁）を 0000 に替える（名前を足さない・0255）', /var fi = \{ code: it\.sid \? NO_CODE : it\.code, kind: it\.kind, id: it\.id, at: it\.at, why: why \};[^\n]*\s*if \(it\.sid\) fi\.sid = it\.sid;\s*var f = readList\(F_KEY\); f\.push\(fi\);/.test(KC) && !/fi\.name|item\.name|label:/.test(KC.slice(KC.indexOf('function flush('), KC.indexOf('function bind('))));
 t('localStorage に書くのは控えの2つの鍵と、選んだ事業所（UI の状態）だけ（書く所はちょうど2か所）', (KC.match(/localStorage\.setItem\(/g) || []).length === 2 && /localStorage\.setItem\(key, JSON\.stringify\(list\)\)/.test(KC) &&
   /Q_KEY = 'kintai_clock_queue', F_KEY = 'kintai_clock_failed', O_KEY = 'kintai_clock_office'/.test(KC) &&
   /function saveOffice\(v\) \{ if \(!isOffice\(v\)\) return; try \{ localStorage\.setItem\(O_KEY, v\); \} catch \(_\) \{\} \}/.test(KC));
@@ -142,7 +142,7 @@ t('通信できない時は番号の流れと同じく控える（名前は確�
   const runFlush = (queue, checkOk, busy, noFn) => {
     const store = { kintai_clock_queue: JSON.stringify(queue), kintai_clock_failed: '[]' }, calls = [];
     const f = new Function('STORE', 'CALLS', 'CHECK_OK', 'BUSY', 'NOFN', `
-      var Q_KEY = 'kintai_clock_queue', F_KEY = 'kintai_clock_failed', PUNCH_TIMEOUT_MS = 12000, flushing = false, inflight = {};
+      var Q_KEY = 'kintai_clock_queue', F_KEY = 'kintai_clock_failed', PUNCH_TIMEOUT_MS = 12000, NO_CODE = '0000', flushing = false, inflight = {};
       var navigator = { onLine: true };
       function readList(k) { return JSON.parse(STORE[k] || '[]'); }
       function writeList(k, l) { STORE[k] = JSON.stringify(l); return true; }
@@ -161,10 +161,10 @@ t('通信できない時は番号の流れと同じく控える（名前は確�
   const it1 = { code: '0007', kind: 'in', id: 'c1', at: 1, sid: 'sA' }, it2 = { code: '0003', kind: 'out', id: 'c2', at: 2 };
   pendClock.push(runFlush([it1, it2], false, false).then((r) => t('名前で選んだ控えは選んだ人も一緒に送り、番号が合わない時は番号を残さず「送れなかった打刻」へ（番号の流れの控えは番号だけで送る）',
     r.calls.length === 2 && r.calls[0][0] === 'kintai_clock_punch' && r.calls[0][1] === 'sA' && r.calls[1][0] === 'kintai_clock_punch' && r.calls[1][1] === null && r.calls[1][2] === '0003' &&
-    r.q.length === 0 && r.f.length === 1 && r.f[0].sid === 'sA' && r.f[0].why === 'パスコードが選んだ名前と合わない' && !('name' in r.f[0]) && !('code' in r.f[0]), r)));
+    r.q.length === 0 && r.f.length === 1 && r.f[0].sid === 'sA' && r.f[0].why === 'パスコードが選んだ名前と合わない' && !('name' in r.f[0]) && r.f[0].code === '0000', r)));
   pendClock.push(runFlush([it1], true, false).then((r) => t('合う時は1回で記録する（送信待ちから消える）', r.calls.map((c) => c[0]).join() === 'kintai_clock_punch' && r.q.length === 0 && r.f.length === 0, r)));
   pendClock.push(runFlush([it1], true, false, true).then((r) => t('選んだ人つきの口がまだ無い時（0255 の前）は、照合してから番号で送る', r.calls.map((c) => c[0] + ':' + c[1]).join() === 'kintai_clock_punch:sA,kintai_clock_check:sA,kintai_clock_punch:null' && r.q.length === 0 && r.f.length === 0, r)));
-  pendClock.push(runFlush([it1], false, false, true).then((r) => t('その口が無くて照合も合わない時は、番号だけで送らない', r.calls.length === 2 && r.calls[1][0] === 'kintai_clock_check' && r.f.length === 1 && !('code' in r.f[0]), r)));
+  pendClock.push(runFlush([it1], false, false, true).then((r) => t('その口が無くて照合も合わない時は、番号だけで送らない', r.calls.length === 2 && r.calls[1][0] === 'kintai_clock_check' && r.f.length === 1 && r.f[0].code === '0000', r)));
   {
     /* 返事が毎回打ち切られる控えは、3回で10分休む（打ち切られてもサーバーは失敗を数えるため・反証レビュー 2026-11-20・休んだ後にまた送るのは 2026-12-24。10分後の再開は kintai_clock_queue_test.js） */
     const store = { kintai_clock_queue: JSON.stringify([it1]), kintai_clock_failed: '[]' }, calls = [];
@@ -523,7 +523,15 @@ console.log('\n— 14. 打刻の番号と従業員コードの順・日ごとの
   t('数字の長さが違っても数の順（0009 の後に 0010・100 の後に 1000）', run([{ staff_id: 'm', emp_code: '1000' }, { staff_id: 'n', emp_code: '0010' }, { staff_id: 'o', emp_code: '0009' }]).order === 'o,n,m');
   t('職員マスタと結んで 0 で始まる番号の人・誕生日の4桁の人は「番号を振り直す」を出さない（結んでいない人・乱数の番号の人は出す）',
     r.fixed({ master_id: 'S1', code: '0001' }) === true && r.fixed({ master_id: null, code: '0001' }) === false && r.fixed({ master_id: 'S1', code: '4100' }) === false && r.fixed(null) === false
-    && /\(fixedCode\(s\) \|\| \(passOf\(s\) \|\| \{\}\)\.bd \? '' : '<button type="button" class="btn sm" data-act="recode"/.test(K));
+    && /\(canRecode\(s\) \? '<button type="button" class="btn sm" data-act="recode"/.test(K));
+  {
+    const src = between('function passOf(', '/* 表と印刷に出す番号'), fc = K.slice(K.indexOf('function fixedCode('), K.indexOf('\n', K.indexOf('function fixedCode(')));
+    const can = (passSt, s) => new Function('passSt', 's', fc + '\n' + src + '\nreturn canRecode(s);')(passSt, s);
+    const un = { staff_id: 'u', master_id: null, code: '4100' };
+    t('「番号を振り直す」は、今までの番号の人だけ（種類を読んでいる間・読めない時・誕生日の人には出さない・0255 の前は今までどおり）',
+      can({ none: true }, un) === true && can({ by: { ku: { bd: false, many: false } } }, un) === true && can({ by: { ku: { bd: true, many: false } } }, un) === false
+      && can(null, un) === false && can({ err: true }, un) === false && can({ by: {} }, un) === false && can({ none: true }, { staff_id: 'x', master_id: 'M', code: '0001' }) === false);
+  }
   t('直しの記録の名前に「打刻の番号を職員No に合わせた」（DB の code_fixed）', /code_fixed: '打刻の番号を職員No に合わせた'/.test(K));
   t('説明文に「職員No の頭に 0」と「頭の A を抜いた4桁」と「従業員コードの順」', /職員マスタの職員No の頭に 0 を付けた番号（職員No 001 なら 0001）/.test(K) && /頭の A を抜いた4桁（A001 なら 0001）/.test(K) && /この表は従業員コードの順です。/.test(K));
   const q = between('var quietBusy = 0, quietSeq = 0;', '\n  function showField(');
