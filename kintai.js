@@ -320,6 +320,7 @@
       loadShh();   /* 0229: シフトの読み込みで変わった予定（読み直すたび・鎖の外・失敗しても何も出さない） */
       /* 職員の並び（入職順）に職員マスタの入職日を使うので、まだ読んでいなければ裏で読む（読めない時は番号の順のまま） */
       if (!masterSt && !masterBusy) loadMaster();
+      leaveMore();
     })['catch'](function (e) {
       if (my !== gen) return;
       /* 事務所のアカウントが勤怠の DB 関数に断られた時（「勤怠の管理者」に載っていない・アカウントが止まっている等）は、
@@ -566,10 +567,15 @@
     var lk = !!(d && d.month && d.month.locked_at), snap = lk ? d.month.snapshot : null;
     return { locked: lk, rows: snap && Array.isArray(snap.rows) ? snap.rows : null, snapCfg: snap && snap.config && typeof snap.config === 'object' ? snap.config : null };
   }
+  /* 有給の読み込みの月分のうち、入職日か24か月前までの分。それより古い月分は有給の残りを数えるためだけに読むので、36協定・社会保険・締めていない月の知らせには渡さない（2026-12-24） */
+  function nearMonths() {
+    if (!leaveSt || leaveSt.err || !Array.isArray(leaveSt.months)) return [];
+    return leaveSt.floor ? leaveSt.months.filter(function (m) { return m && m.ym >= leaveSt.floor; }) : leaveSt.months;
+  }
   /* 読んだ月分（有給の読み込みの月分と、この画面で開いた月分。開いている月分は今の計算） */
   function monthsBy() {
     var by = {}, k;
-    (leaveSt && !leaveSt.err && Array.isArray(leaveSt.months) ? leaveSt.months : []).forEach(function (m) { if (m && m.ym) by[m.ym] = m; });
+    nearMonths().forEach(function (m) { if (m && m.ym) by[m.ym] = m; });
     for (k in monthCache) by[k] = monthCache[k];
     if (month) by[ym] = month;
     return by;
@@ -601,9 +607,9 @@
     if (!K36 || !month || !leaveSt || leaveSt.err || !Array.isArray(leaveSt.months)) return null;
     var by = monthsBy(), cur = by[ymx];
     if (!cur) return null;
-    /* 読み込みが止まった所（予定も有休も無い月分が3つ続いた先・入職日の下限・24か月前）より前の月は、記録0の月として渡す（仮置き）。
+    /* 読み込みが止まった所（予定も有休も無い月分が3つ続いた先・入職日の下限・24か月前。有給の残りのためだけに読んだ古い月分は数えない）より前の月は、記録0の月として渡す（仮置き）。
        見ている月分が読んだ範囲の中にある時だけ（それより古い月分を見ている時は、読んでいない月を0にしない） */
-    var lds = leaveSt.months.map(function (m) { return m && m.ym; }).filter(C.isYm).sort(), oldest = lds.length ? lds[0] : null, zeroBelow = !!oldest && ymx >= oldest;
+    var lds = nearMonths().map(function (m) { return m && m.ym; }).filter(C.isYm).sort(), oldest = lds.length ? lds[0] : null, zeroBelow = !!oldest && ymx >= oldest;
     var cfg = rawCfg(), td = today(), out = {}, per0 = cur.period || C.periodOf(ymx, null);
     var partial = !(cur.k36 && cur.k36.locked) && td >= per0.from && td <= per0.to;
     var opts = partial ? { elapsedDays: C.periodDays({ from: per0.from, to: td }), periodDays: C.periodDays(per0) } : {};
@@ -995,6 +1001,7 @@
       /* 描き直すのは職員の並びを出すタブだけ（締め・設定のタブでは入力中の値を描き直しで消さない・審査役の指摘 2026-11-20） */
       if (!busy && data && !(masterSt && masterSt.err)) recompute();
       if (view === 'app' && !busy && REORDER_TABS[tab]) paint();
+      leaveMore();
     });
     return masterP;
   }
@@ -1034,7 +1041,7 @@
   }
 
   /* 有給の記録: kintai_leave_get（設定・付与・手で入れた使用）と、シフトの有休の日（月分ごとに kintai_month_get を読んで computeMonth で数える）。
-     シフトの日は「来月分・今月分・前の月分」から前へ、予定も手入力の使用も無い月分に当たるまで（最大24か月分）読む（仮置き: DB に通しで読む口が無いため） */
+     シフトの日は「来月分・今月分・前の月分」から前へ、有給を数え始める月まで読む（予定も手入力の使用も無い月分が3つ続いたら止める・仮置き: DB に通しで読む口が無いため） */
   function monthCfg(d) {
     var cfg = {}, k, sc = (d.settings && d.settings.config) || {}, snap = d.month && d.month.locked_at && d.month.snapshot && d.month.snapshot.config;
     var src = snap || sc; for (k in src) cfg[k] = src[k];
@@ -1046,7 +1053,7 @@
     m.absences = Array.isArray(d.absences) ? d.absences : [];   /* v5 段4: 休暇の種類の行（有給の窓の一覧と、時間単位の有休の残りに使う） */
     return m;
   }
-  /* さかのぼる下限の月: 職員のいちばん早い入職日の月（入職日が分からない人がいれば24か月前）。24か月より前へは行かない */
+  /* 必ずさかのぼる下限の月: 職員のいちばん早い入職日の月（入職日が分からない人がいれば24か月前）。24か月より前へは行かない */
   function leaveFloorYm(lg) {
     var cur = todayYm(), floor = cur, i, prof = {};
     for (i = 0; i < 24; i++) floor = C.prevYm(floor);
@@ -1056,14 +1063,39 @@
     var h0 = hires.sort()[0].slice(0, 7);
     return h0 > floor ? h0 : floor;
   }
-  function loadLeaveMonths(my, lg) {
-    var cur = todayYm(), out = [], floor = leaveFloorYm(lg);
+  /* 有給の残りのためにさかのぼる月: 勤怠の職員（シフト表の有休残に出る休止の人も）の「使用を数え始める日」（KintaiLeave.countFrom＝移行日か、入職日・手入力の付与日の早い方）のうち、いちばん早い月。
+     下限（floor）より後なら下限のまま。古い有休が1日でも欠けると、後の有休が期限の切れた付与に付け替わって残りが増えるため、24か月では止めない（2026-12-24） */
+  function leaveFromYm(lg, floor) {
+    var prof = {}, by = {}, from = floor;
+    (Array.isArray(lg && lg.profiles) ? lg.profiles : []).forEach(function (p) { if (p && p.staff_id) prof[p.staff_id] = p; });
+    (Array.isArray(lg && lg.grants) ? lg.grants : []).forEach(function (g) { if (g && g.staff_id && !g.voided_at) (by[g.staff_id] = by[g.staff_id] || []).push(g); });
+    (data && data.staff || []).forEach(function (s) {
+      var m = masterOf(s), d0 = L.countFrom(m && m.hire_date, prof[s.staff_id], by[s.staff_id]);
+      if (d0 && d0.slice(0, 7) < from) from = d0.slice(0, 7);
+    });
+    return from;
+  }
+  /* 有給を読んだ後に、職員マスタが読めた・入職日が直った・職員の一覧が読めたなどで数え始める月が早くなった時は、足りない月分を読み直す（読み直すまで残りが多く出るため・反証レビュー 2026-12-24） */
+  function leaveMore() {
+    if (!L || !data || !leaveSt || leaveSt.err || leaveBusy) return;
+    var lg = { profiles: Object.keys(leaveSt.profiles).map(function (k) { return leaveSt.profiles[k]; }), grants: leaveSt.grants };
+    if (leaveFromYm(lg, leaveSt.from) < leaveSt.from) loadLeave(false);
+  }
+  /* その月分に、前提の予定（人ごとの週の形から作った行・有休は無い）のほかの記録があるか */
+  function leaveMonthHas(d) {
+    var fx = {};
+    (d.sched_fixed_days || []).forEach(function (r) { fx[r.staff_id + '|' + r.work_date] = 1; });
+    return !!((d.leave_uses || []).length || (d.absences || []).length || (d.schedule || []).some(function (r) { return !fx[r.staff_id + '|' + r.work_date]; }));
+  }
+  function loadLeaveMonths(my, floor, from) {
+    var cur = todayYm(), out = [];
     var get = function (y) { return rpc('kintai_month_get', { p_ym: y }).then(okOr); };
-    /* 今月分と前の月分は必ず読み、その後は下限の月まで（最大24か月分）。予定も手入力の使用も無い月分が3つ続いたら止める（仮置き）。
+    /* 今月分と前の月分は必ず読み、その後は有給を数え始める月（from）まで。予定も手入力の使用も無い月分が3つ続いたら止める（仮置き）。
+       下限（floor＝24か月前か入職日）より古い月分では、前提の予定だけの月分も空と数える（前提は昔の日付から効いていることがあり、記録の無い月を何年分も読まないため・仮置き）。
        速さのため、来月分と前へさかのぼる月分を同時に読む（2026-11-20 総点検）。一度に読む数は「あと何か月分の空で止まるか」（3−続いた空の数）までにするので、
        読む月分・止まる所・結果は1本ずつ順に読んだ時とまったく同じ（空が3つ続く所の先は読まない）。止める決まり（上の2つ）は前と同じ順で当てる */
     var ys = [], y0 = cur, n0;
-    for (n0 = 0; n0 <= 24; n0++) { ys.push(y0); var p0 = C.prevYm(y0); if (n0 >= 24 || p0 < floor) break; y0 = p0; }
+    for (n0 = 0; n0 < 600; n0++) { ys.push(y0); var p0 = C.prevYm(y0); if (p0 < from) break; y0 = p0; }   /* 600（50年分）は、入職日が壊れていても回り続けないための止め */
     var nextP = get(C.nextYm(cur)).then(function (d) { return monthFor(C.nextYm(cur), d); });
     var past = [], stop = false, emptyRun = 0;
     var batch = function (i) {
@@ -1074,8 +1106,9 @@
         for (var k = 0; k < ds.length && !stop; k++) {
           var n = i + k, d = ds[k];
           past.push(monthFor(part[k], d));
-          emptyRun = !(d.schedule || []).length && !(d.leave_uses || []).length ? emptyRun + 1 : 0;
-          if (!(n < 24 && n + 1 < ys.length && (n < 1 || emptyRun < 3))) stop = true;
+          var empty = part[k] < floor ? !leaveMonthHas(d) : !(d.schedule || []).length && !(d.leave_uses || []).length;
+          emptyRun = empty ? emptyRun + 1 : 0;
+          if (!(n + 1 < ys.length && (n < 1 || emptyRun < 3))) stop = true;
         }
         return batch(i + part.length);
       });
@@ -1083,12 +1116,17 @@
     return Promise.all([nextP, batch(0)]).then(function (r) { out.push(r[0]); past.forEach(function (m) { out.push(m); }); return out; });
   }
   function loadLeave(force) {
-    var my = ++leaveGen, keep = leaveSt && !leaveSt.err && !force ? leaveSt.months : null;
+    var my = ++leaveGen, keep = leaveSt && !leaveSt.err && !force ? leaveSt.months : null, kept = keep ? { floor: leaveSt.floor, from: leaveSt.from } : null;
     leaveBusy = true;
     var mp = masterSt && !masterSt.err ? Promise.resolve() : loadMaster();
     return rpc('kintai_leave_get', {}).then(okOr).then(function (lg) {
-      /* さかのぼる下限に入職日を使うので、職員マスタを読み終えてから月分を読む */
-      return (keep ? Promise.resolve(keep) : mp.then(function () { return loadLeaveMonths(my, lg); })).then(function (months) { return { lg: lg, months: months }; });
+      /* さかのぼる月に入職日を使うので、職員マスタを読み終えてから月分を読む */
+      return mp.then(function () {
+        var floor = leaveFloorYm(lg), from = leaveFromYm(lg, floor);
+        /* 前に読んだ月分を使うのは、数え始める月まで読んである時だけ（移行日・入職日・付与を直して早くなったら読み直す） */
+        if (keep && from >= kept.from) return { lg: lg, months: keep, floor: kept.floor, from: kept.from };
+        return loadLeaveMonths(my, floor, from).then(function (months) { return { lg: lg, months: months, floor: floor < todayYm() ? floor : todayYm(), from: from }; });
+      });
     }).then(function (x) {
       if (my !== leaveGen) return;
       var prof = {};
@@ -1096,7 +1134,7 @@
       var manual = Array.isArray(x.lg.uses) ? x.lg.uses : [];
       /* v5 段4: 時間単位の有休は、さかのぼって読んだ月分の休暇の種類の行から作り、使用に足す（1日＝設定の1日の所定の時間） */
       var dh0 = lvCfg().dayHours, abs = absOfMonths(x.months), hourly = L.hourlyUses ? L.hourlyUses(abs, function (sid0) { return L.dayMinOf ? L.dayMinOf(prof[sid0], dh0) : dh0 * 60; }) : [];   /* 1日の時間は人ごと（反証レビュー） */
-      leaveSt = { profiles: prof, grants: Array.isArray(x.lg.grants) ? x.lg.grants : [], adjusts: Array.isArray(x.lg.adjusts) ? x.lg.adjusts : null, sigs: x.lg.sigs || {}, manual: manual, uses: L.usesFromMonth(x.months, manual).concat(hourly), months: x.months, absences: abs };
+      leaveSt = { profiles: prof, grants: Array.isArray(x.lg.grants) ? x.lg.grants : [], adjusts: Array.isArray(x.lg.adjusts) ? x.lg.adjusts : null, sigs: x.lg.sigs || {}, manual: manual, uses: L.usesFromMonth(x.months, manual).concat(hourly), months: x.months, floor: x.floor, from: x.from, absences: abs };
       if (x.months !== keep) monthCache = {};   /* v5（反証レビュー）: さかのぼりの月分を新しく読んだ時は、前に開いた月分の控えを捨てる（古い計算を上に重ねない） */
     })['catch'](function (e) {
       if (my !== leaveGen) return;
@@ -1109,6 +1147,7 @@
       if (view === 'app' && (tab === 'leave' || tab === 'home' || tab === 'grid' || tab === 'list' || tab === 'shift' || tab === 'person' || tab === 'shaho') && !busy && !printAll) paint();   /* 社保の知らせも同じ月分を使う */
       /* v5 C3: 開き直した窓に、保存していない入力（今の保存で使った欄を除く）を戻す（読み直しで黙って消さない） */
       if (dlgCtx && dlgCtx.mode === 'leave' && $('g-dlg').open) { var kp = 'keep' in dlgCtx ? dlgCtx.keep : keepOf(dlgCtx, ''); openLeave(dlgCtx.sid, dlgCtx.seq); if (kp) dlgPut(kp); absKindShow(); if (kp && kp[ADJ_OPEN]) adjShow(kp[ADJ_OPEN], !('lv-j-days' in kp), true); }   /* v5 段4: 戻した休暇の種類に合う欄を出す */
+      leaveMore();
     });
   }
   /* v5 段4: 読んだ月分の休暇の種類の行（同じ行は1つ・取り消していない行だけ＝月の読み出しが返す行） */
@@ -3553,7 +3592,8 @@
     var cfgL = lvCfg(), dh = staffDayMin(sid) / 60, lts = C.leaveTypesOf(cfgL), td = today();   /* 1日の時間は人ごと（反証レビュー） */
     var kinds = (cfgL.hourlyPaidLeave ? [['hourly_paid', '時間単位の有休']] : []).concat([['special', '特別休暇'], ['comp', '代休'], ['swap', '振替休日']]);
     var hrs = []; for (var hh = 1; hh <= dh; hh++) hrs.push('<option value="' + hh + '">' + hh + '時間</option>');
-    var list = (leaveSt.absences || []).filter(function (a) { return a && a.staff_id === sid; }).sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+    /* 24か月より古い月分は残りを数えるためだけに読むので、並べるのは残りから引く時間単位の有休だけ（2026-12-24） */
+    var list = (leaveSt.absences || []).filter(function (a) { return a && a.staff_id === sid && (a.kind === 'hourly_paid' || !leaveSt.floor || a.date.slice(0, 7) >= leaveSt.floor); }).sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
     var rows = list.map(function (a) {
       var what = a.kind === 'hourly_paid' ? (a.minutes / 60) + '時間' : a.kind === 'special' ? '「' + ltName(a.type_code) + '」' + (a.paid ? '有給' : '無給') + '・' + (a.minutes != null ? '半日' : '1日')
         : a.kind === 'comp' ? (a.minutes != null ? '半日' : '1日') + '・休日に働いた日 ' + ymdJa(a.link_date) : '働く日 ' + ymdJa(a.link_date);

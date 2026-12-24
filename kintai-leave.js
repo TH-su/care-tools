@@ -264,6 +264,16 @@
     var ds = (grants || []).filter(function (g) { return g && !g.voided_at && g.kind === 'opening' && isDate(g.grant_date); }).map(function (g) { return g.grant_date; }).sort();
     return ds.length ? { date: addDays(ds[ds.length - 1], 1), missing: true } : { date: null, missing: false };
   }
+  /* 使用を数え始める日: 移行日（数える移行日・openingOf）があればその日、無ければ入職日といちばん早い手入力の付与日の早い方。どちらも無ければ null。
+     古い付与から順に減らすので、この日から今日までの使用が1日でも欠けると、後の使用が期限の切れた付与に付け替わって残りが増える（2026-12-24）。
+     「期限の残る付与の1つ前」まででは足りない（その年の使用が、読んでいない前の年に使い切った付与に付け替わる） */
+  function countFrom(masterHire, profile, grants) {
+    var op = openingOf(profile, grants).date;
+    if (op) return op;
+    var ds = (grants || []).filter(function (g) { return g && !g.voided_at && isDate(g.grant_date); }).map(function (g) { return g.grant_date; }), h = hireOf(masterHire, profile);
+    if (h) ds.push(h);
+    return ds.sort()[0] || null;
+  }
   /* 1人分のまとめ（画面の1行と開いた窓に使う）。uses はその人の合成済みの使用（usesFromMonth の結果をその人で絞ったもの）・adjusts はその人の残りの直し（0257） */
   function summary(o) {
     var asOf = o.asOf, profile0 = o.profile || {}, op = openingOf(profile0, o.grants), profile = profile0, k;
@@ -348,7 +358,7 @@
 
   var api = {
     NORMAL: NORMAL, PROP: PROP, isDate: isDate, addDays: addDays, addMonths: addMonths, diffDays: diffDays, expiresOf: expiresOf,
-    hireOf: hireOf, openingOf: openingOf, periodEnd: periodEnd, autoGrants: autoGrants, nextGrant: nextGrant, lotsOf: lotsOf, balance: balance, obligation5: obligation5,
+    hireOf: hireOf, openingOf: openingOf, countFrom: countFrom, periodEnd: periodEnd, autoGrants: autoGrants, nextGrant: nextGrant, lotsOf: lotsOf, balance: balance, obligation5: obligation5,
     usesFromMonth: usesFromMonth, summary: summary, needsWeekly: needsWeekly, hourlyUses: hourlyUses, hourlyYear: hourlyYear, daysHm: daysHm, dayMinOf: dayMinOf, lotKey: lotKey, baseUses: baseUses, adjustDays: adjustDays, splitDays: splitDays, fine: fine
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

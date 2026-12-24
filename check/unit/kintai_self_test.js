@@ -138,6 +138,17 @@ t('表示: 残り・付与ごとの残りと期限（2年後の前日）・入�
   const withAdj = S.leaveOf(Object.assign({}, lv, { adjusts: [{ id: 'a1', grant_kind: l0.kind, grant_id: l0.id, grant_date: l0.grant_date, days: -0.5, adj_date: '2022-06-01' }] }), C, L, '2022-06-01');
   t('残りの直し（adjusts）が本人の残りに当たる・返さない古い受け口では今までどおり', withAdj.balance.remain === sm.balance.remain - 0.5, [withAdj.balance.remain, sm.balance.remain]);
 }
+{
+  /* 2026-12-24（care-backend 統合 0258）: 受け口は24か月分に加えて、それより前の本人の有休の日と、その日を含む月分だけを足して返す */
+  const paid = (ym, n) => Array.from({ length: n }, (_, i) => ({ staff_id: SID, work_date: ym + '-' + String(i + 3).padStart(2, '0'), seq: 0, office: null, start_at: null, end_at: null, break_min: 0, kind: 'paid', symbol: '有', paid_min: 480 }));
+  const mo = (ym) => ({ ym, from: ym + '-01', to: ym + '-' + new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5), 0)).getUTCDate(), locked: false, config: {} });
+  const near = []; for (let y = '2027-08'; y <= '2029-09'; y = C.nextYm(y)) near.push(mo(y));
+  const gr = (d, n) => ({ id: d, staff_id: SID, grant_date: d, days: n, kind: 'manual', created_at: d + 'T00:00:00Z', voided_at: null });
+  const base = { ok: true, staff_id: SID, hire_date: null, profile: null, grants: [gr('2027-04-01', 10), gr('2028-04-01', 11)], uses: [], adjusts: [], absences: [], months: near, schedule: paid('2028-09', 5) };
+  const full = S.leaveOf(Object.assign({}, base, { months: [mo('2027-05')].concat(near), schedule: paid('2027-05', 10).concat(base.schedule) }), C, L, '2029-08-01');
+  t('24か月より古いシフトの有休も本人の残りに数える（付与 2027/4 10日・2028/4 11日、有休 2027/5 10日・2028/9 5日 → 2029/8/1 の残りは 6 日）', full.balance.remain === 6 && full.balance.over === 0, full.balance);
+  t('古い月分を返さない前の受け口では今までどおり（画面だけ先に出しても数字は変わらない）', S.leaveOf(base, C, L, '2029-08-01').balance.remain === 11);
+}
 t('職員の番号が無い答えは数えない', S.leaveOf({ ok: true }, C, L, '2022-06-01') === null);
 
 group('4. 申請');

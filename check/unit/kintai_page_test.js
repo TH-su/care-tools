@@ -110,7 +110,7 @@ t('印刷の時だけの見出し（.ph は画面で出さない）', /\.ph\{dis
 /* ★freee の月の集計の取り込み（2026-11-23・統合 0123）で kintai.js・kintai-calc.js を ?v=2026-11-23.1 に上げたので期待の版を改めた */
 /* ★v6（2026-11-24・打刻漏れの知らせと休暇の申請）で kintai.js だけを ?v=2026-11-24 に上げたので期待の版を改めた（kintai-calc.js は変えていない・23.1 のまま） */
 /* ★段A1（2026-11-25・日ごとの補助項目）で kintai.js を ?v=2026-11-25 に上げたので期待の版を改めた（この行と下の 311 行あたりの1つ） */
-t('kintai.js・kintai-calc.js の読み込みは ?v=2026-11-2…（kintai.js は 2026-11-25 に上げた・社保の知らせで .3・資格の期限で .5（#679 が .4）・社保の説明文の esc で .6・給与との行き来で .7・見た目の仕上げで 2026-11-26・今日の出勤状況で 2026-11-27.3・保存の穴の直しで 2026-11-28・予定の手直しの休憩と打刻の2組以上の日で 2026-12-20・手当と別に支給する残業の印で 2026-12-21・freee の取り込みの別に支給する残業と時間単位の有休で 2026-12-21.2・取り込みの時間単位の有休の文で 2026-12-21.3・ホームのよく使う画面のボタンで .4）', /kintai\.js\?v=2026-12-24\.3/.test(H) && /kintai-calc\.js\?v=2026-12-21\.2/.test(H) && /kintai-calc\.js\?v=2026-12-21/.test(HC));
+t('kintai.js・kintai-calc.js の読み込みは ?v=2026-11-2…（kintai.js は 2026-11-25 に上げた・社保の知らせで .3・資格の期限で .5（#679 が .4）・社保の説明文の esc で .6・給与との行き来で .7・見た目の仕上げで 2026-11-26・今日の出勤状況で 2026-11-27.3・保存の穴の直しで 2026-11-28・予定の手直しの休憩と打刻の2組以上の日で 2026-12-20・手当と別に支給する残業の印で 2026-12-21・freee の取り込みの別に支給する残業と時間単位の有休で 2026-12-21.2・取り込みの時間単位の有休の文で 2026-12-21.3・ホームのよく使う画面のボタンで .4）', /kintai\.js\?v=2026-12-24\.4/.test(H) && /kintai-calc\.js\?v=2026-12-21\.2/.test(H) && /kintai-calc\.js\?v=2026-12-21/.test(HC));
 
 console.log('\n— 8. 打刻画面の v3（出勤を押す → 氏名 → パスコード） —');
 const pendClock = [];
@@ -318,7 +318,7 @@ t('反証レビューの指摘1:「今日」は今日のカレンダー月へ移
 /* ★freee の月の集計の取り込み（2026-11-23・統合 0123）で kintai.js・kintai-calc.js を ?v=2026-11-23.1 に上げたので期待の版を改めた */
 /* ★v6（2026-11-24）で kintai.js を ?v=2026-11-24 に上げたので期待の版を改めた（kintai-calc.js は 2026-11-23.1 のまま・給与の画面と同じ版） */
 /* ★年別・事業所別・休日のタブ（2026-11-25）で kintai.js を ?v=2026-11-25.1、段B（統合 0130）で .2、社保の知らせで .3、資格の期限で .5（#679 が .4） に上げた */
-t('kintai.js・kintai-calc.js の読み込みは ?v=2026-11-28.2（今日の出勤状況で 2026-11-27.3・保存の穴の直しで 2026-11-28・勤怠一覧で .1・今日の人員配置で .2・シフト表の升から予定を直すで .3・個人の月のタイムカードの並びで 2026-11-30・労働基準時間と週の適用前・適用後で 2026-12-02・移動距離の申請の許可で 2026-12-09.4・要確認を決める窓の理由の欄で 2026-12-17.1・シフトの読み込みで変わった予定で 2026-12-17.2）・2026-12-01（両画面と給与の画面でそろえる・締めて給与へ渡すで 2026-11-23.1・夜勤の有給の記号で 2026-12-01・労働基準時間と週の適用前・適用後で 2026-12-02・予定の手直しの休憩と打刻の2組以上の日で 2026-12-20・手当と別に支給する残業の印で 2026-12-21・freee の取り込みの別に支給する残業と時間単位の有休で 2026-12-21.2・取り込みの時間単位の有休の文で 2026-12-21.3・ホームのよく使う画面のボタンで .4）', /kintai\.js\?v=2026-12-24\.3"/.test(H) && /kintai-calc\.js\?v=2026-12-21\.2"/.test(H) && /kintai-calc\.js\?v=2026-12-21\.2"/.test(HC) && /kintai-calc\.js\?v=2026-12-21\.2"/.test(read('payroll.html')));
+t('kintai.js・kintai-calc.js の読み込みは ?v=2026-11-28.2（今日の出勤状況で 2026-11-27.3・保存の穴の直しで 2026-11-28・勤怠一覧で .1・今日の人員配置で .2・シフト表の升から予定を直すで .3・個人の月のタイムカードの並びで 2026-11-30・労働基準時間と週の適用前・適用後で 2026-12-02・移動距離の申請の許可で 2026-12-09.4・要確認を決める窓の理由の欄で 2026-12-17.1・シフトの読み込みで変わった予定で 2026-12-17.2）・2026-12-01（両画面と給与の画面でそろえる・締めて給与へ渡すで 2026-11-23.1・夜勤の有給の記号で 2026-12-01・労働基準時間と週の適用前・適用後で 2026-12-02・予定の手直しの休憩と打刻の2組以上の日で 2026-12-20・手当と別に支給する残業の印で 2026-12-21・freee の取り込みの別に支給する残業と時間単位の有休で 2026-12-21.2・取り込みの時間単位の有休の文で 2026-12-21.3・ホームのよく使う画面のボタンで .4）', /kintai\.js\?v=2026-12-24\.4"/.test(H) && /kintai-calc\.js\?v=2026-12-21\.2"/.test(H) && /kintai-calc\.js\?v=2026-12-21\.2"/.test(HC) && /kintai-calc\.js\?v=2026-12-21\.2"/.test(read('payroll.html')));
 
 const await_pending = [];   /* 動かして確かめる試験（Promise）を最後に待つ */
 console.log('\n— 12. v4 職員マスタ・勤務時間の手入力・有給（2026-11-20・凍結した仕様書 ROOT-v4-master-leave.md） —');
@@ -339,7 +339,7 @@ console.log('\n— 12. v4 職員マスタ・勤務時間の手入力・有給（
   /* ★再確認の反証の直し（2026-11-20）: kintai-calc.js を 2026-11-20.7 に上げたので、その期待の版を改めた */
   /* ★反証レビュー（2026-11-21）: kintai-calc.js を 2026-11-21.2 に上げたので、その期待の版を改めた */
   /* ★予定の手直しの休憩と打刻の2組以上の日の直し（2026-12-20）: kintai-calc.js を 2026-12-20 に上げたので、その期待の版を改めた（並びの確かめは同じ） */
-  t('kintai-leave.js は kintai-calc.js の後・kintai.js の前に読む（?v=2026-12-24・反証レビューの直しで上げた）', H.indexOf('<script src="kintai-calc.js?v=2026-12-21.2"></script>') >= 0 && H.indexOf('<script src="kintai-leave.js?v=2026-12-24"></script>') > H.indexOf('kintai-calc.js?v=') && H.indexOf('kintai-leave.js?v=') < H.indexOf('kintai.js?v='));
+  t('kintai-leave.js は kintai-calc.js の後・kintai.js の前に読む（?v=2026-12-24.2）', H.indexOf('<script src="kintai-calc.js?v=2026-12-21.2"></script>') >= 0 && H.indexOf('<script src="kintai-leave.js?v=2026-12-24.2"></script>') > H.indexOf('kintai-calc.js?v=') && H.indexOf('kintai-leave.js?v=') < H.indexOf('kintai.js?v='));
   /* iPhone の幅（640px 以下）だけの見た目の直し（2026-11-20）: 窓の欄の見出しを縦1字にしない・枠（fieldset）を窓の外へ広げない・突き合わせの表は1人ずつの並び */
   {
     const mq = (H.match(/@media \(max-width:640px\)\{[\s\S]*?\n\s*table\.mt td\.empty\{display:block\}\}/) || [''])[0];
@@ -370,7 +370,8 @@ console.log('\n— 12. v4 職員マスタ・勤務時間の手入力・有給（
   t('取り消しと設定の保存は理由が要る（needR を通る）', /'lv-use-void'\) \{\s*if \(!needR\(\)\) return;/.test(leaveActFn) && /'lv-grant-void'\) \{\s*if \(!needR\(\)\) return;/.test(leaveActFn) && /if \(!needR\(\)\) return;\s*call = \['kintai_leave_profile_put'/.test(leaveActFn));
   /* ★反証レビュー（2026-11-20）: 空の月分1つで止まっていたのを、入職日（分からなければ24か月前）まで・空が3つ続いたら止める形に直したので期待を改めた
      ★総点検（2026-11-20）: 速さのため同時に読む形にしたので、本文の形の確かめを新しい形にした（読む月分の並びは下の動きの試験が今までと同じ期待のまま確かめる） */
-  t('シフトの有休の日は月分ごとに kintai_month_get を読み、KintaiLeave.usesFromMonth で手入力と合わせる（下限は入職日か24か月前・最大24か月分・空の月分が3つ続いたら止める）', /rpc\('kintai_month_get', \{ p_ym: y \}\)/.test(leaveMonthsFn) && /if \(!\(n < 24 && n \+ 1 < ys\.length && \(n < 1 \|\| emptyRun < 3\)\)\) stop = true;/.test(leaveMonthsFn) && /ys\.slice\(i, i \+ \(3 - emptyRun\)\)/.test(leaveMonthsFn) && /L\.usesFromMonth\(x\.months, manual\)/.test(loadLeaveFn) && /mp\.then\(function \(\) \{ return loadLeaveMonths\(my, lg\); \}\)/.test(loadLeaveFn));
+  /* 2026-12-24: 24か月の上限を外したので、本文の形の確かめと下の期待（入職 2019/4 の人は24か月で止まる）を改めた */
+  t('シフトの有休の日は月分ごとに kintai_month_get を読み、KintaiLeave.usesFromMonth で手入力と合わせる（さかのぼるのは有給を数え始める月まで・空の月分が3つ続いたら止める）', /rpc\('kintai_month_get', \{ p_ym: y \}\)/.test(leaveMonthsFn) && /if \(!\(n \+ 1 < ys\.length && \(n < 1 \|\| emptyRun < 3\)\)\) stop = true;/.test(leaveMonthsFn) && /ys\.slice\(i, i \+ \(3 - emptyRun\)\)/.test(leaveMonthsFn) && /L\.usesFromMonth\(x\.months, manual\)/.test(loadLeaveFn) && /return mp\.then\(function \(\) \{\s*var floor = leaveFloorYm\(lg\), from = leaveFromYm\(lg, floor\);/.test(loadLeaveFn) && /if \(keep && from >= kept\.from\) return/.test(loadLeaveFn) && /return loadLeaveMonths\(my, floor, from\)/.test(loadLeaveFn));
   t('反証レビュー: 移行の残りを足す時に移行日が空なら、移行日（既定は今日）も設定に入れる（付与の後に profile_put）', /if \(call\[1\]\.p_kind === 'opening' && !\(ctx\.prof && ctx\.prof\.opening_date\)\)/.test(leaveActFn) && /then2 = \['kintai_leave_profile_put', \{ p_staff_id: ctx\.sid, p_patch: \{ opening_date: od \}, p_rev: ctx\.rev,/.test(leaveActFn) && /rpc\(call\[0\], call\[1\]\)\.then\(okOr\)\.then\(function \(\) \{ firstOk = true; return then2 \? rpc\(then2\[0\], then2\[1\]\)\.then\(okOr\)\.then\(function \(v\) \{ secondOk = true; return v; \}\) : null; \}\)/.test(leaveActFn) && /if \(firstOk && \(!then2 \|\| secondOk\)\) \{/.test(leaveActFn) && /if \(firstOk && then2 && !secondOk\) \{/.test(leaveActFn) && /id="lv-g-open" value="' \+ esc\(td\) \+ '"/.test(K));
   /* 保存の穴の直し（2026-11-28）: 付与を保存した後に移行日の設定で断られた・通信が切れた時は、窓を閉じて有給を読み直し「付与は保存しました（移行日は入っていません）」と出す（同じ値の窓を残してもう一度押すと付与が二重に入るため）。
      leaveAct の送る所から終わりまでを切り出し、偽の rpc で動かす */
@@ -421,26 +422,88 @@ ${tail}
   t('反証レビュー: 打刻（実働）がある日に手入力の有休を足す時は確かめる（止めはしない）', /var wm = workedMin\(ctx\.sid, ud\);\s*if \(wm > 0 && !confirm\([^;]*この日を有休にしますか？'\)\) return;/.test(leaveActFn));
   /* 下限の月と止め方を、画面の関数をそのまま取り出して偽の月分で動かす */
   {
-    const floorFn = between('function leaveFloorYm(', 'function loadLeaveMonths(');
-    const sim = (hires, emptyFrom) => {
-      const asked = [];
-      const f = new Function('C', 'L', 'NOW', 'HIRES', 'EMPTY', 'ASKED', `
-        var leaveGen = 1, data = { staff: HIRES.map(function (h, i) { return { staff_id: 's' + i, active: true, master_id: h ? 'M' + i : null }; }) };
-        function masterOf(s) { var i = +s.staff_id.slice(1); return HIRES[i] ? { hire_date: HIRES[i] } : null; }
-        function todayYm() { return NOW; }
+    const Cx = require(path.join(ROOT, 'kintai-calc.js')), Lx = require(path.join(ROOT, 'kintai-leave.js'));
+    const fns = between('function leaveFloorYm(', 'function loadLeave(');   /* leaveFloorYm・leaveFromYm・leaveMonthHas・loadLeaveMonths */
+    /* o: { now, hires, lg, active, month(ym) → kintai_month_get の答え, monthFor }。返す: { asked 読んだ月分, max 同時に読んだ数, months, floor, from } */
+    const run = (o) => {
+      const st = { asked: [], live: 0, max: 0 };
+      const f = new Function('C', 'L', 'O', 'ST', `
+        var leaveGen = 1, data = { staff: O.hires.map(function (h, i) { return { staff_id: 's' + i, active: !(O.off && O.off[i]), master_id: h ? 'M' + i : null }; }) };
+        function masterOf(s) { var i = +s.staff_id.slice(1); return O.hires[i] ? { hire_date: O.hires[i] } : null; }
+        function todayYm() { return O.now; }
         function okOr(r) { return r; }
-        function monthFor() { return {}; }
-        function rpc(n, a) { ASKED.push(a.p_ym); return Promise.resolve({ ok: true, schedule: a.p_ym < EMPTY ? [] : [{}], leave_uses: [] }); }
-        ${floorFn}
-        ${leaveMonthsFn}
-        return loadLeaveMonths(1, { profiles: [] });`);
-      return f(require(path.join(ROOT, 'kintai-calc.js')), require(path.join(ROOT, 'kintai-leave.js')), '2026-11', hires, emptyFrom, asked).then(() => asked);
+        function monthFor(y, d) { return O.monthFor ? O.monthFor(y, d) : {}; }
+        function rpc(n, a) { ST.asked.push(a.p_ym); ST.live++; ST.max = Math.max(ST.max, ST.live); return new Promise(function (r) { setTimeout(function () { ST.live--; r(O.month(a.p_ym)); }, 0); }); }
+        ${fns}
+        var lg = O.lg || { profiles: [] }, floor = leaveFloorYm(lg), from = leaveFromYm(lg, floor);
+        return loadLeaveMonths(1, floor, from).then(function (ms) { return { months: ms, floor: floor, from: from }; });`);
+      return f(Cx, Lx, o, st).then((r) => Object.assign(r, st));
     };
+    const sim = (hires, emptyFrom, more) => run(Object.assign({ now: '2026-11', hires, month: (y) => ({ ok: true, schedule: y < emptyFrom ? [] : [{ staff_id: 's0', work_date: y + '-02' }], leave_uses: [] }) }, more || {}));
+    const last = (r) => r.asked[r.asked.length - 1];
     const pend = [
-      sim(['2019-04-01'], '2026-10').then((a) => t('空の月分が3つ続いたら止める（9月分から空 → 9・8・7月分まで読んで止める）', a.join() === '2026-12,2026-11,2026-10,2026-09,2026-08,2026-07', a)),
-      sim(['2026-09-15'], '0000-00').then((a) => t('入職日の月より前は読まない（入職 2026/9 → 9月分まで）', a.join() === '2026-12,2026-11,2026-10,2026-09', a)),
-      sim(['2019-04-01', null], '0000-00').then((a) => t('入職日が分からない人がいれば24か月前の月分まで（来月分＋今月分＋前の24か月分＝26件・最後は 2024/11）', a.length === 26 && a[a.length - 1] === '2024-11', [a.length, a[a.length - 1]]))
+      sim(['2019-04-01'], '2026-10').then((r) => t('空の月分が3つ続いたら止める（9月分から空 → 9・8・7月分まで読んで止める）', r.asked.join() === '2026-12,2026-11,2026-10,2026-09,2026-08,2026-07', r.asked)),
+      sim(['2026-09-15'], '0000-00').then((r) => t('入職日の月より前は読まない（入職 2026/9 → 9月分まで）', r.asked.join() === '2026-12,2026-11,2026-10,2026-09', r.asked)),
+      sim([null], '0000-00').then((r) => t('入職日も付与も分からない人だけなら24か月前の月分まで（来月分＋今月分＋前の24か月分＝26件・最後は 2024/11）', r.asked.length === 26 && last(r) === '2024-11', [r.asked.length, last(r)])),
+      /* 2026-12-24: 有給の残りが、24か月より古い有休で増えて見えないようにした分 */
+      sim(['2019-04-01', null], '0000-00').then((r) => t('移行日の無い人は、24か月で止めずに入職日の月分まで読む（入職 2019/4・同時に読むのは3本＋来月分まで）', last(r) === '2019-04' && r.asked.length === 93 && r.floor === '2024-11' && r.max <= 4, [r.asked.length, last(r), r.floor, r.max])),
+      sim(['2019-04-01'], '0000-00', { lg: { profiles: [{ staff_id: 's0', opening_date: '2024-03-16' }] } }).then((r) => t('移行日がある人は移行日の月分まで（入職日までは読まない）', last(r) === '2024-03', last(r))),
+      sim(['2019-04-01'], '0000-00', { lg: { profiles: [{ staff_id: 's0', opening_date: '2026-03-16' }] } }).then((r) => t('移行日が24か月以内なら、読む月分は今までどおり24か月前まで', last(r) === '2024-11' && r.asked.length === 26, [r.asked.length, last(r)])),
+      sim(['2026-09-15', '2019-04-01'], '0000-00', { off: [false, true] }).then((r) => t('休止の人もシフト表に有休残が出るので、その人を数え始める月まで読む（下限は今までどおり）', last(r) === '2019-04' && r.floor === '2026-09', [last(r), r.floor])),
+      sim(['2026-09-15', '2023-04-01'], '0000-00', { off: [false, true], lg: { profiles: [], grants: [{ staff_id: 's1', grant_date: '2023-10-01', days: 10, kind: 'manual' }] } }).then((r) => t('休止でも付与の記録があって一覧に出る人の分は、数え始める月まで読む', last(r) === '2023-04' && r.floor === '2026-09', [last(r), r.floor])),
+      run({ now: '2026-11', hires: ['2010-04-01'], month: (y) => ({ ok: true, schedule: [{ staff_id: 's0', work_date: y + '-02' }], leave_uses: [], sched_fixed_days: y < '2024-06' ? [{ staff_id: 's0', work_date: y + '-02' }] : [] }) })
+        .then((r) => t('24か月より古い月分では、前提の予定だけの月分も空と数えて3つ続いたら止める（2024/6 より前は前提だけ → 2024/3 まで）', last(r) === '2024-03', last(r))),
+      run({ now: '2026-11', hires: ['2010-04-01'], month: (y) => ({ ok: true, schedule: y < '2024-11' ? [] : [{ staff_id: 's0', work_date: y + '-02' }], leave_uses: [], absences: y === '2024-08' ? [{ id: 'a' }] : [] }) })
+        .then((r) => t('24か月より古い月分では、休暇の行だけの月分は空と数えない（2024/8 に休暇 → 2024/5 まで）', last(r) === '2024-05', last(r)))
     ];
+    /* loadLeave を続けて動かす: 使い回す・足りない月分だけ読み直す・職員マスタが後から読めた時 */
+    {
+      const seq = async () => {
+        const st = { asked: [], painted: 0 };
+        const app = new Function('C', 'L', 'ST', `
+          var data = { staff: [{ staff_id: 's0', active: true }] }, masterSt = { err: 'x' }, masterBusy = false, leaveSt = null, leaveBusy = false, leaveGen = 0, monthCache = {}, dlgCtx = null, view = '', tab = '', busy = false, printAll = false, hire = null, prof = [];
+          function masterOf() { return masterSt.err ? null : { hire_date: hire }; }
+          function todayYm() { return '2029-08'; }  function okOr(r) { return r; }  function note(a, e) { throw e; }  function noDb() { return false; }  function msgOf(e) { return String(e); }
+          function loadMaster() { return Promise.resolve(); }  function lvCfg() { return { dayHours: 8 }; }  function paint() {}  function $() { return { open: false }; }
+          function monthFor(y, d) { return { ym: y, people: [], absences: d.absences }; }
+          function rpc(n, a) { if (n === 'kintai_leave_get') return Promise.resolve({ ok: true, profiles: prof, grants: [], uses: [], adjusts: [] }); ST.asked.push(a.p_ym); return Promise.resolve({ ok: true, schedule: [{ staff_id: 's0', work_date: a.p_ym + '-02' }], absences: [] }); }
+          ${fns}
+          ${between('function nearMonths(', 'function monthsBy(')}
+          ${between('function loadLeave(', 'function lvCfg(')}
+          return { load: loadLeave, more: leaveMore, setMaster: function (h) { hire = h; masterSt = {}; }, setProf: function (p) { prof = p; }, st: function () { return leaveSt; }, near: nearMonths, busy: function () { return leaveBusy; } };`)(Cx, Lx, st);
+        const wait = async () => { do { await new Promise((r) => setTimeout(r, 5)); } while (app.busy()); };
+        const lap = async (f) => { st.asked.length = 0; f(); await wait(); return { n: st.asked.length, min: st.asked.slice().sort()[0], from: app.st().from, floor: app.st().floor, all: app.st().months.length, near: app.near().length }; };
+        return [await lap(() => app.load(false)), await lap(() => app.load(false)), await lap(() => { app.setMaster('2026-10-01'); app.more(); }), await lap(() => app.more()), await lap(() => { app.setProf([{ staff_id: 's0', hire_date: '2026-05-01' }]); app.load(false); })];
+      };
+      await_pending.push(seq().then(([a, b, c, d, e]) => {
+        t('有給の読み込み: 職員マスタが読めない間は24か月前まで・続けて読む時は月分を使い回す', a.n === 26 && a.from === '2027-08' && b.n === 0, [a, b]);
+        t('有給の読み込み: 後から職員マスタが読めて入職日が分かったら、数え始める月まで読み直す（読み終えていれば読み直さない）', c.min === '2026-10' && c.from === '2026-10' && d.n === 0, [c, d]);
+        t('有給の読み込み: 設定の入職日を早く直したら、その月まで読み直す', e.min === '2026-05', e);
+        t('有給の読み込み: 古い月分を読んでも、ほかの判定に渡す月分は今までの下限から後だけ（26件）', c.floor === '2027-08' && c.all === 36 && c.near === 26, c);
+      }));
+      t('職員マスタ・月の読み込み・有給の読み込みを終えた時に、足りない月分を確かめる（leaveMore）', (K.match(/\n\s+leaveMore\(\);/g) || []).length === 3);
+      t('有給の窓の休暇の一覧に、下限より古い特別休暇・代休・振替を並べない', /a\.kind === 'hourly_paid' \|\| !leaveSt\.floor \|\| a\.date\.slice\(0, 7\) >= leaveSt\.floor/.test(K));
+    }
+    {
+      const near = new Function('leaveSt', between('function nearMonths(', 'function monthsBy(') + '\nreturn nearMonths().map(function (m) { return m.ym; }).join();');
+      const ms = ['2026-12', '2026-11', '2024-11', '2024-10', '2020-04'].map((ym) => ({ ym }));
+      t('24か月より古い月分は、36協定・社会保険・締めていない月の知らせに渡さない（今までと同じ月分だけで判定する）', near({ months: ms, floor: '2024-11' }) === '2026-12,2026-11,2024-11' && near({ err: 'x' }) === '' && near(null) === '' &&
+        /nearMonths\(\)\.forEach\(function \(m\) \{ if \(m && m\.ym\) by\[m\.ym\] = m; \}\);/.test(K) && /var lds = nearMonths\(\)\.map\(/.test(K));
+    }
+    /* 残りの日数まで通しで: シフトの有休の日 → 月分の読み込み → computeMonth → usesFromMonth → 残り */
+    const left = (now, asOf, grants, paid) => run({ now, hires: [null], lg: { profiles: [], grants },
+      month: (y) => ({ ok: true, period: Cx.periodOf(y, null), leave_uses: [], schedule: [{ staff_id: 's0', work_date: y + '-28', seq: 0, office: 'day', kind: 'work', start_at: y + '-28T00:00:00Z', end_at: y + '-28T09:00:00Z', break_min: 60, paid_min: 0 }]
+        .concat(paid.filter((d) => d.slice(0, 7) === y).map((d) => ({ staff_id: 's0', work_date: d, seq: 0, office: null, kind: 'paid', symbol: '有', start_at: null, end_at: null, break_min: 0, paid_min: 480 }))) }),
+      monthFor: (y, d) => Cx.computeMonth({ ym: y, period: d.period, staff: [{ staff_id: 's0', office: 'day', active: true }], schedule: d.schedule, punches: [], days: [], leave_uses: [], config: {}, now: Date.UTC(2000, 0, 1) }) })
+      .then((r) => { const uses = Lx.usesFromMonth(r.months, []); return { r, uses, sm: Lx.summary({ profile: null, grants, uses, asOf }) }; });
+    const g = (d, n) => ({ id: d, staff_id: 's0', grant_date: d, days: n, kind: 'manual' }), ds = (ym, n) => Array.from({ length: n }, (_, i) => ym + '-' + String(i + 3).padStart(2, '0'));
+    pend.push(
+      left('2029-08', '2029-08-01', [g('2027-04-01', 10), g('2028-04-01', 11)], ds('2027-05', 10).concat(ds('2028-09', 5))).then(({ r, uses, sm }) =>
+        t('シフトの有休が24か月より古くなっても残りが増えない（付与 2027/4 10日・2028/4 11日、有休 2027/5 10日・2028/9 5日 → 2029/8/1 の残りは 6 日）', sm.balance.remain === 6 && uses.length === 15 && r.floor === '2027-08' && sm.balance.over === 0, [sm.balance.remain, uses.length, r.floor])),
+      left('2030-10', '2030-10-01', [g('2027-04-01', 10), g('2028-04-01', 11), g('2029-04-01', 12), g('2030-04-01', 14)], ds('2027-05', 10).concat(ds('2028-05', 11), ds('2029-05', 12))).then(({ sm }) =>
+        t('毎年その年の分を使い切る人も、本当の残り（最後の付与の 14 日）になる（期限の残る付与の1つ前まで読むだけでは 24 日と出る）', sm.balance.remain === 14, sm.balance.remain)),
+      left('2029-08', '2029-08-01', [g('2027-10-01', 10), g('2028-10-01', 11)], ds('2028-09', 5)).then(({ sm }) =>
+        t('24か月より古い有休が無い人の残りは今までと同じ（10日＋11日−5日＝16日）', sm.balance.remain === 16, sm.balance.remain)));
     await_pending.push(...pend);
   }
   t('勤務時間を手で入れる窓: 職員は全員（data.staff）から・日付はこの月分の中・理由は必ず', /staffSorted\(\)/.test(openWorkFn) && /min="' \+ ds\[0\] \+ '" max="' \+ ds\[ds\.length - 1\] \+ '"/.test(openWorkFn) && /if \(!reason\) \{ msg\.textContent = '理由を書いてください/.test(workFn) && /!inPer\(d\)/.test(workFn));

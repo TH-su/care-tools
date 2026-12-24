@@ -231,5 +231,14 @@ console.log('\n— 9. 残りの直し（統合 0257・2026-12-24）—');
     [[9.875, 480], [8.275, 480], [0.142857, 420], [3.333333, 360], [1.619048, 420]].every(([v, m]) => { const p = L.splitDays(v, m); return L.adjustDays(v, p.days, p.hours, m) === null; }));
 }
 
+/* 使用を数え始める日（2026-12-24・24か月より古い有休が欠けて残りが増えないように、画面がここまで月分を読む） */
+{
+  const gr = (d, kind, v) => ({ grant_date: d, days: 10, kind, voided_at: v || null });
+  t('数え始める日: 移行日があればその日（入職日・付与日より先に決める）', L.countFrom('2019-04-01', { opening_date: '2026-12-16' }, [gr('2026-04-01', 'opening')]) === '2026-12-16');
+  t('数え始める日: 移行日が空でも移行の残りがあれば、残りの計算と同じ「みなした移行日」', L.countFrom('2019-04-01', {}, [gr('2026-04-01', 'opening')]) === '2026-04-02' && L.summary({ hireDate: '2019-04-01', profile: {}, grants: [gr('2026-04-01', 'opening')], asOf: '2026-09-01' }).opening === '2026-04-02');
+  t('数え始める日: 無ければ入職日（設定の上書きが先）と手入力の付与日の早い方・取り消した付与は見ない', L.countFrom('2019-04-01', { hire_date: '2020-05-01' }, [gr('2021-04-01', 'manual')]) === '2020-05-01' && L.countFrom('2021-05-01', null, [gr('2021-04-01', 'manual'), gr('2018-04-01', 'manual', 'x')]) === '2021-04-01' && L.countFrom(null, null, [gr('2021-04-01', 'manual')]) === '2021-04-01');
+  t('数え始める日: 入職日も付与も分からなければ null', L.countFrom(null, null, []) === null && L.countFrom('', {}, null) === null);
+}
+
 console.log(`\n${pass} 件合格 / ${fail} 件不合格`);
 process.exit(fail ? 1 : 0);

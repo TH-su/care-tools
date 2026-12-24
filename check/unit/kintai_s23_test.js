@@ -255,7 +255,7 @@ console.log('\n— 6. 画面（kintai.js の関数を取り出して動かす）
 
   /* 6-4b 36協定の月の列: 使い始めたばかりの施設（記録は今月分だけ）で、全員に「確かめられません」を出さない */
   {
-    const src = ['rawCfg', 'k36Info', 'monthsBy', 'hireOfStaff', 'row36', 'a36Map'].map(fnSrc).join('\n');
+    const src = ['rawCfg', 'k36Info', 'nearMonths', 'monthsBy', 'hireOfStaff', 'row36', 'a36Map'].map(fnSrc).join('\n');
     const L2 = require(path.join(ROOT, 'kintai-leave.js'));
     const mkm = (ym, withRec) => {
       const nd = C.daysIn(ym), cells = {};
@@ -320,7 +320,7 @@ console.log('\n— 6. 画面（kintai.js の関数を取り出して動かす）
 
   /* 6-9 反証レビュー（2026-11-20）: 前に開いた月分の控え（monthCache）を古いまま重ねない */
   {
-    const src = ['dropMonthCaches', 'monthsBy'].map(fnSrc).join('\n');
+    const src = ['dropMonthCaches', 'nearMonths', 'monthsBy'].map(fnSrc).join('\n');
     const f = new Function(`var monthCache = {}, leaveSt = null, leaveBusy = true, leaveGen = 5, month = null, ym = '2026-11';
       ${src}
       var out = {};

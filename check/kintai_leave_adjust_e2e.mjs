@@ -7,6 +7,7 @@
  *   5. 直しの取り消し  6. ほかの保存をしても、書きかけの直しが残る  7. 直しの表が無いデータベースでは欄を出さない  8. iPhone 幅で押す所 44px 以上・横はみ出し0・例外0
  *   9. 送る直前に読み直し、開いてから使用・取り消しがあれば送らずに今の残りを見せる  10. 直した後に足した今日の有休が、直した後の残りから引かれる  11. 書きかけを黙って消さない
  *   12. 確かめの間に窓を閉じて開き直しても、捨てた直しを送らない・開いた別の人の書きかけを消さない
+ *   13. 24か月より古いシフトの有休も数え、残りが増えて見えない
  * 通信は全部偽物・★架空データだけ。
  */
 import path from 'node:path';
@@ -37,6 +38,14 @@ try {
         const json = (v) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' }, body: JSON.stringify(v) });
         if (req.method() === 'OPTIONS') return r.handle(route);
         if (name) st.calls.push([name, p]);
+        if (name === 'kintai_leave_get' && st.old) return json({ ok: true, profiles: [{ staff_id: SID, skip_grants: ['2025-12-01'], rev: 1 }], uses: [], adjusts: [], sigs: {},
+          grants: [['2023-09-01', 10], ['2024-09-01', 11]].map(([d, n], i) => ({ id: '00000000-0000-4000-8000-0000000a010' + i, staff_id: SID, grant_date: d, days: n, kind: 'manual', note: '', voided_at: null })) });
+        if (name === 'kintai_month_get' && st.old) {
+          const mo = FX.monthOf(p.p_ym), n = { '2023-10': 10, '2025-02': 5 }[p.p_ym] || 0;
+          mo.schedule = mo.schedule.filter((r) => r.staff_id !== SID).concat(Array.from({ length: n }, (_, i) => ({ staff_id: SID, work_date: p.p_ym + '-' + String(i + 3).padStart(2, '0'), seq: 1, office: 'day', start_at: null, end_at: null, break_min: 0, kind: 'paid', symbol: '有', paid_min: 480 })));
+          mo.schedule.push({ staff_id: 'sK02', work_date: p.p_ym + '-20', seq: 9, office: 'day', start_at: p.p_ym + '-20T00:00:00Z', end_at: p.p_ym + '-20T09:00:00Z', break_min: 60, kind: 'work', symbol: '日', paid_min: 0 });   /* 記録の無い月分にしない */
+          return json(mo);
+        }
         if (name === 'kintai_leave_get') return json(Object.assign({ ok: true, profiles: [{ staff_id: SID, opening_date: GD, skip_grants: ['2025-12-01'], rev: 1 }], grants: [{ id: GID, staff_id: SID, grant_date: GD, days: 8.4, kind: 'opening', note: '', voided_at: null }], uses: st.uses }, st.hasTable ? { adjusts: st.adjusts, sigs: { [SID]: sig() } } : {}));
         if (name === 'kintai_leave_adjust_add') {
           if (st.race) { st.race = false; st.adjusts.push(row(Object.assign({}, p, { p_days: -1, p_reason: 'ほかの人の直し' }))); }
@@ -150,6 +159,13 @@ try {
   st.hasTable = false;
   const old = await open({ width: 1280, height: 900 });
   t('直しの表が無いデータベースでは欄もボタンも出さず、窓は今までどおり開く', !(await old.page.$('[data-act="lv-adj-open"]')) && !(await old.page.$('#lv-j-box')) && !!(await old.page.$('[data-act="lv-grant-add"]')) && !old.errs.length, old.errs);
+  await old.ctx.close();
+
+  /* 24か月より古いシフトの有休（2026-12-24）: 付与 2023/9 10日・2024/9 11日、有休 2023年10月 10日・2025年2月 5日 → 2026/1/14 の残りは 6 日 */
+  st.old = true; st.calls = [];
+  const far = await open({ width: 1280, height: 900 }), txt = await far.page.textContent('#g-dlg-b'), yms = sent('kintai_month_get').map((c) => c[1].p_ym).sort();
+  t('シフトの有休が24か月より古くても残りは 6 日・付与の無い使用にもしない・いちばん早い入職日の月（2019/4）まで読む', /残り6 日/.test(txt) && !/付与の無い使用/.test(txt) && yms[0] === '2019-04' && !far.errs.length, [yms[0], txt.slice(0, 200), far.errs]);
+  await far.ctx.close();
 } finally { await browser.close(); await server.close(); }
 console.log('\n' + pass + ' 件合格 / ' + fail + ' 件不合格');
 process.exit(fail ? 1 : 0);
