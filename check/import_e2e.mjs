@@ -3,6 +3,7 @@
  *   node check/import_e2e.mjs [--backend <care-backend のパス>] [--carelog <care-log のパス>] [--upto 0024]
  *   （既定は ../care-backend・移行は全部。care-log は ../care-log か ../th-su/care-log があれば使う。無いと、本番にある列を確かめられないので不合格にする）
  *   --upto は、その番号までの移行だけを流す（0025 の前の古い export_begin() でも回ることを確かめる時）
+ *   --seed は、架空の行の乱数の種を変える（部品を直した時に、たまたま通っているだけでないかを確かめる時）
  *
  * 本番の「戻す」機能は作らない（代表者の決定）。この道具は、書き出しの中身で本当に戻せるかを試験の中だけで確かめる。
  * ★2026-12-24（本人指示「戻しの試験を広げる」）: 今ある全部の表で確かめる。架空の行は、表ごとに手で書かず、表の形から自動で作る
@@ -185,7 +186,9 @@ const SEED_BIG = `insert into public.kv_history (tenant_id, key, rev, data)
 /* 専用の関数で中の形まで確かめる列の見本（表の形だけからは作れない物だけを書く） */
 const HINTS = {
   'geno_fam_proposals.items': [[{ before: { name: '架空 花子', relation: '長女' },
-    after: { name: '架空 花子', relation: '長女', phone: '000-0000-0000', kp: true, contactOrder: '1', contactTime: '夜', contactMethod: '電話' } }]]
+    after: { name: '架空 花子', relation: '長女', phone: '000-0000-0000', kp: true, contactOrder: '1', contactTime: '夜', contactMethod: '電話' } }],
+    /* 前の版（連絡の順番などが無かった頃）の形 */
+    [{ before: { name: '架空 花子', relation: '長女' }, after: { name: '架空 花子', relation: '長女', phone: '000-0000-0000', kp: true } }]]
 };
 /* 書き出しに入らない物と理由。ここに無い表・箱・列が増えたら、この試験が落ちて知らせる（書き出しに入れるか、理由を書いて足すかを決める） */
 const OUT_TABLES = [[/^payroll_/, '給与（書き出しに入れない決まり・控えは毎晩別に取る）']];
@@ -311,12 +314,19 @@ try {
   const platTables = () => psql('postgres', `select n.nspname || '.' || c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind in ('r', 'p') and n.nspname in (${PLATFORM.map(q).join(', ')}) order by 1;`).trim().split('\n').filter(Boolean);
   const platKnown = new Set();
   const byStub = (fn) => { const b = new Set(platTables()); fn(); platTables().forEach((x) => b.has(x) || platKnown.add(x)); };
-  /* 本番の形の控え（schema-pin.json）と、手元の形。終わりの数本の移行は、流す前の形も控える（まだ本番に流していない分の違いを見分けるため） */
+  /* 本番の形の控え（schema-pin.json）と、手元の形。終わりの30本の移行は、流す前の「列の形」も控える（まだ本番に流していない分の違いを見分けるため）。
+     列の形の指紋の作り方は schema-pin.mjs と同じ文（違ってきたら、下の 0 で落ちて知らせる） */
   const pinFile = path.join(SB, 'checks', 'schema-pin.json'), pinTool = path.join(backend, 'tools', 'schema-pin.mjs');
   const pinSql = !UPTO && fs.existsSync(pinFile) && fs.existsSync(pinTool) ? (await import(pathToFileURL(pinTool).href)).prodSql() : '';
   const shape = () => JSON.parse(psql('postgres', "set search_path = '';\n" + pinSql).trim()).objs;
-  const shapesBefore = [];
-  const runAll = (files, tf) => files.forEach((f, i) => { if (pinSql && i >= files.length - 4) shapesBefore.push(shape()); psqlFile('postgres', f, tf); });
+  const COLS = `set search_path = '';
+select jsonb_object_agg('public.' || c.relname, (select md5(coalesce(string_agg(t.attname || '|' || pg_catalog.format_type(t.atttypid, t.atttypmod) || '|' || t.attnotnull::text || '|'
+        || coalesce((select pg_catalog.pg_get_expr(d.adbin, d.adrelid) from pg_catalog.pg_attrdef d where d.adrelid = t.attrelid and d.adnum = t.attnum), ''), '#' order by t.attname), ''))
+      from pg_catalog.pg_attribute t where t.attrelid = c.oid and t.attnum > 0 and not t.attisdropped))
+  from pg_catalog.pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r';`;
+  const colsNow = () => JSON.parse(psql('postgres', COLS).trim() || '{}') || {};
+  const colsBefore = [];
+  const runAll = (files, tf) => files.forEach((f, i) => { if (pinSql && i >= files.length - 30) colsBefore.push(colsNow()); psqlFile('postgres', f, tf); });
   byStub(() => psqlFile('postgres', path.join(SB, 'tests', '00_supabase_stub.sql')));
   if (!has('vault.secrets')) byStub(() => stub('vault_stub.sql'));
   for (const f of CARELOG) psqlFile('postgres', f);
@@ -339,15 +349,19 @@ try {
     console.log('\n— 0. 手元の表が本番と同じか（care-backend の本番の形の控え）—');
     if (!pinSql) t('本番の形の控え（schema-pin.json）がある', false, 'care-backend を最新にしてください');
     else {
-      const pin = JSON.parse(fs.readFileSync(pinFile, 'utf8')).objs;
+      const pinDoc = JSON.parse(fs.readFileSync(pinFile, 'utf8')), pin = pinDoc.objs;
+      const days = Math.floor((Date.now() - Date.parse(pinDoc.at)) / 86400000);
+      console.log('    本番の形の控えを取った時: ' + new Date(Date.parse(pinDoc.at) + 9 * 3600000).toISOString().slice(0, 16).replace('T', ' ') + '（日本時間）' + (days > 3 ? ' ★' + days + ' 日前です。care-backend を最新にしてから回してください（控えも一緒に古いので、古いことはこの試験では落ちません）' : ''));
       const here = shape();
       const tbl = (o) => Object.keys(o).filter((k) => o[k] && o[k].k === 'r' && /^public\./.test(k));
       const lack = tbl(pin).filter((k) => !here[k]), cols = tbl(pin).filter((k) => here[k] && here[k].col !== pin[k].col), more = tbl(here).filter((k) => !pin[k]);
       t('本番の public の表 ' + tbl(pin).length + ' が、手元に全部ある', tbl(pin).length > 0 && lack.length === 0, lack.join('、'));
       /* 終わりの数本の移行を流す前の形が本番と同じなら、まだ本番に流していない分。どの形とも違えば、手元に無い移行がある（＝その列を確かめていない） */
-      const ahead = cols.filter((k) => shapesBefore.some((o) => o[k] && o[k].col === pin[k].col)), odd = cols.filter((k) => !ahead.includes(k));
+      const own = colsNow();
+      t('列の形の指紋の作り方が、本番の形の控えと同じ（違う時は、この試験の COLS を schema-pin.mjs に合わせる）', tbl(here).every((k) => own[k] === here[k].col), '');
+      const ahead = cols.filter((k) => colsBefore.some((o) => o[k] === pin[k].col)), odd = cols.filter((k) => !ahead.includes(k));
       t('本番の表の列が、手元に全部ある（列の名前・型・必須・初めの値）', odd.length === 0,
-        odd.join('、') + '（手元に無い移行がある。' + (AFTER.length || !LATE.length ? 'care-backend・care-log を最新にしてください' : 'ケアログの写しが無いため。care-log を取り出し、--carelog で渡してください') + '）');
+        odd.join('、') + '（手元に無い移行があるか、まだ本番に流していない移行が30本より多くたまっている。' + (AFTER.length || !LATE.length ? 'care-backend・care-log を最新にしてください' : 'ケアログの写しが無いため。care-log を取り出し、--carelog で渡してください') + '）');
       console.log('    まだ本番に流していない移行で列が変わる表: ' + (ahead.length ? ahead.join('、') : 'なし'));
       console.log('    手元にだけある表（まだ本番に流していない移行の分）: ' + (more.length ? more.join('、') : 'なし'));
     }
@@ -357,7 +371,7 @@ try {
   psql('postgres', SEED);
   const tenTables = psql('postgres', TEN_TABLES_SQL).trim().split('\n').filter(Boolean);
   const cap2mb = MIGS.some((f) => f.slice(0, 4) === '0083');
-  const seeded = seedAll({ sql: (s) => psql('postgres', s), dollar, tenants: [A, C], only: tenTables, hints: HINTS });
+  const seeded = seedAll({ sql: (s) => psql('postgres', s), dollar, tenants: [A, C], only: tenTables, hints: HINTS, seed: Number(args.seed) || undefined });
   if (cap2mb) psql('postgres', SEED_BIG);
   /* 切り替えの印の写し（mode_mark）のある版では、A を「切り替えた後」にしておく（切り替える前のままだと、戻し忘れても答えが同じになる） */
   const markKinds = has('mode_mark.flag') ? psql('postgres', 'select distinct kind from mode_mark.flag order by 1;').trim().split('\n').filter(Boolean) : [];
@@ -367,7 +381,7 @@ try {
   t('作った行を、重なり以外の理由で捨てていない（重なりで入らなかった行 ' + seeded.dup + '）', seeded.dropped.length === 0, seeded.dropped.join('、'));
   t('値を作れない列が無い（新しい書き方の決まりが増えたら import-seed.mjs の候補を足す）', seeded.noValue.length === 0, seeded.noValue.join('、'));
   t('どの行でも空のままの列が無い（' + seeded.cols + ' 列すべてで値の戻りを確かめられる）', seeded.blank.length === 0, seeded.blank.join('、'));
-  console.log('    空の値の戻りも確かめる列: ' + (seeded.nullable - seeded.neverNull.length) + ' / 空にできる列 ' + seeded.nullable + '（残りは、事業者ごとに1行だけの表の列。値がある時の戻りだけを確かめる）');
+  console.log('    空の値の戻りも確かめる列: ' + (seeded.nullable - seeded.neverNull.length) + ' / 空にできる列 ' + seeded.nullable + '（残りは、ほとんどが事業者ごとに1行だけの表の列。値がある時の戻りだけを確かめる）');
   const countOf = (db, tenant) => JSON.parse(psql(db, 'select jsonb_object_agg(x.t, x.n) from (' + tenTables.map((n) =>
     `select ${q(n)} as t, (select count(*) from public."${n}" where tenant_id = '${tenant}') as n`).join(' union all ') + ') x;').trim());
   const cnt = countOf('postgres', A), cntC = countOf('postgres', C);
@@ -497,7 +511,7 @@ select jsonb_build_object('n', count(*), 'calls', sum(calls), 'ng', coalesce(jso
   psql('restore', `insert into public.tenants (id, name) values ('${B}', '試験用 戻し先の事業者');`);
   /* 列の情報（戻し先の DB）: identity・生成列・NOT NULL で既定値なし */
   const colInfo = JSON.parse(psql('restore', `select coalesce(jsonb_object_agg(table_name, cols), '{}') from (
-     select c.table_name, jsonb_agg(jsonb_build_object('name', c.column_name, 'identity', c.is_identity = 'YES', 'generated', c.is_generated = 'ALWAYS',
+     select c.table_name, jsonb_agg(jsonb_build_object('name', c.column_name, 'identity', c.is_identity = 'YES', 'generated', c.is_generated = 'ALWAYS', 'empty', c.is_nullable = 'YES',
               'required', c.is_nullable = 'NO' and c.column_default is null and c.is_identity = 'NO' and c.is_generated = 'NEVER')) cols
        from information_schema.columns c where c.table_schema = 'public' group by c.table_name) x;`).trim());
   /* 外部キーの順（参照される表を先に） */
@@ -634,7 +648,8 @@ alter table public.master_residents enable trigger user;`);
   t('番号の続きを合わせると、次の番号が戻した行とぶつかる表が無い（合わせる前は ' + before.length + ' 表がぶつかる）', seqs.length > 0 && before.length > 0 && behind().length === 0, behind().join('、'));
   report.steps.push('番号の続き（sequence）を、戻した行の最大に合わせる（合わせる前は ' + before.length + ' 表で、次の1行が前の番号とぶつかる）');
   /* 切り替えの印の写しは、印の表のトリガが作る別の箱にあり、書き出しに入らない。トリガを止めて戻すので、作り直さないと「まだ切り替え前」と答える */
-  /* 引数の無い読むだけの口を全部呼び、元と戻し先の答えを比べる（書き出しに入らない所から答えを作っている口があれば、ここで見つかる） */
+  /* 引数の無い読むだけの口を全部呼び、元と戻し先の答えを比べる。
+     設定の箱（private）は、元も戻し先も移行が入れた行だけなので、ここでは違いが出ない。private を読む口は、下で名前を出す */
   const asks = JSON.parse(psql('restore', `select coalesce(jsonb_agg(jsonb_build_object('f', p.proname, 'anon', has_function_privilege('anon', p.oid, 'execute')) order by p.proname), '[]')
      from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.provolatile in ('s', 'i') and p.pronargs = p.pronargdefaults
       and p.prorettype not in ('trigger'::regtype, 'event_trigger'::regtype) and has_function_privilege('authenticated', p.oid, 'execute');`).trim());
@@ -656,19 +671,37 @@ select jsonb_object_agg(f, a) from ans;`).trim().split('\n').pop();
   const anonAsks = asks.filter((x) => x.anon);
   const readAll = (db) => ({ anon: anonAsks.length ? answers(db, 'anon', anonAsks) : {}, admin: asks.length ? answers(db, 'admin', asks) : {} });
   const ansA = readAll('postgres'), ansA2 = readAll('postgres');
-  /* 今の時刻を返す口は、同じ DB に2回聞いても答えが違う。そういう口だけ、時刻の文字を外して比べる */
-  const plainOf = (v, moves) => { const s = String(v).split(A).join('<事業者>').split(B).join('<事業者>'); return moves ? s.replace(/\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d[0-9.:+Z-]*/g, '<時刻>') : s; };
-  const diffAns = (x, y) => ['anon', 'admin'].flatMap((w) => Object.keys(x[w]).filter((f) => { const m = ansA[w][f] !== ansA2[w][f]; return plainOf(x[w][f], m) !== plainOf(y[w][f], m); })
+  /* 今の時刻を返す口は、同じ DB に2回聞いても答えが違う。その動いた項目（now・time など）だけを外して比べる（ほかの時刻の違いは隠さない）。
+     並びは、並べ替えの値が同じ行だと入れた順で変わるので、中身の文字で並べ直してから比べる */
+  const readJ = (v) => { try { return JSON.parse(String(v).split(A).join('<事業者>').split(B).join('<事業者>')); } catch (e) { return String(v); } };
+  const isObj = (v) => v !== null && typeof v === 'object';
+  const moved = (a, a2, at = '') => (isObj(a) && isObj(a2) ? [...new Set([...Object.keys(a), ...Object.keys(a2)])].flatMap((k) => moved(a[k], a2[k], at + '/' + k)) : a === a2 ? [] : [at]);
+  const plainOf = (v, skip, at = '') => {
+    if (skip.includes(at)) return '"<動く値>"';
+    if (Array.isArray(v)) return '[' + v.map((x, i) => plainOf(x, skip, at + '/' + i)).sort().join() + ']';
+    return isObj(v) ? '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + plainOf(v[k], skip, at + '/' + k)).join() + '}' : JSON.stringify(v === undefined ? null : v);
+  };
+  const diffAns = (x, y) => ['anon', 'admin'].flatMap((w) => Object.keys(x[w]).filter((f) => { const m = moved(readJ(ansA[w][f]), readJ(ansA2[w][f])); return plainOf(readJ(x[w][f]), m) !== plainOf(readJ(y[w][f]), m); })
     .map((f) => f + (w === 'anon' ? '（ログインしていない人）' : '')));
   if (markKinds.length) {
     const stale = diffAns(ansA, readAll('restore'));
     t('切り替えの印は、行を戻しただけでは元と違う答えになる（この確かめが空振りしていない）', stale.length > 0, '');
     psql('restore', MARKS);
-    report.steps.push('切り替えの印の写しを作り直す（作り直す前は、' + stale.join('・') + ' が「切り替え前」と答える）: ' + MARKS);
+    const still = diffAns(ansA, readAll('restore'));
+    report.steps.push('切り替えの印の写しを作り直す（作り直す前は、' + stale.filter((f) => !still.includes(f)).join('・') + ' が「切り替え前」と答える）: ' + MARKS);
   }
   const ansBad = diffAns(ansA, readAll('restore'));
   const answered = Object.values(ansA.admin).filter((v) => !/^断られた/.test(v)).length;
   t('引数の無い読むだけの口の答えが、元と戻し先で同じ（' + asks.length + ' 個・うち答えが返る物 ' + answered + '・ログインしていない人 ' + anonAsks.length + '）', ansBad.length === 0 && answered > 0, ansBad.join('、'));
+  /* 設定の箱（private）は書き出しに無い。その表を読む関数（呼び先も含む）を本文からたどり、戻した後に設定を入れ直すまで答えが変わりうる口の名前を出す */
+  const pv = JSON.parse(psql('restore', `select jsonb_build_object(
+    't', (select coalesce(jsonb_agg(relname), '[]') from pg_class where relnamespace = 'private'::regnamespace and relkind in ('r', 'p')),
+    'f', (select jsonb_agg(jsonb_build_object('n', n.nspname || '.' || p.proname, 's', p.prosrc)) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'private')));`).trim());
+  const refs = (s) => [...s.matchAll(/\b(?:private|public)\.[a-z_0-9]+/g)].map((m) => m[0]);
+  const touched = new Set(pv.t.map((x) => 'private.' + x));
+  for (let n = -1; n !== touched.size;) { n = touched.size; pv.f.forEach((f) => { if (!touched.has(f.n) && refs(f.s).some((r) => touched.has(r))) touched.add(f.n); }); }
+  const lean = asks.map((x) => x.f).filter((f) => touched.has('public.' + f));
+  report.steps.push('設定の箱（private・' + pv.t.length + ' 表）は書き出しに無い。毎晩の控えから戻すか、設定（機能のスイッチなど）を入れ直し、端末を登録し直す。それまで答えが元と違いうる口（引数の無い物）: ' + (lean.length ? lean.join('・') : 'なし'));
   const b2 = JSON.parse(asAdmin('restore', begin));
   const off = (b2.tables || []).filter((x) => x.scope === 'tenant' && x.count !== (b.tables.find((y) => y.name === x.name) || {}).count + (x.name === 'export_runs' ? 1 : 0)).map((x) => x.name);
   t('戻した DB で、同じ管理者がもう一度書き出しを始められ、件数が同じ（増えるのはこの書き出しの記録の1行だけ）', b2.tenant_id === B && b2.tables.length === b.tables.length && off.length === 0, off.join('、'));
@@ -686,6 +719,8 @@ select jsonb_object_agg(f, a) from ans;`).trim().split('\n').pop();
   console.log('  中身を入れ直す列（金庫の行の番号だけが戻る。合言葉そのものは書き出しに無い）: ' + (vault.length ? vault.join('、') : 'なし'));
   const plain = JSON.parse(psql('restore', "select coalesce(jsonb_agg(table_name || '.' || column_name order by table_name), '[]') from information_schema.columns where table_schema = 'public' and data_type = 'json';").trim());
   console.log('  元と少し違う形で戻る物（意味は同じ）: 中身の項目の並び' + (plain.length ? '（文字のまま置いてある列 ' + plain.join('、') + '）' : '') + '・JSON の null だけが入った欄は空になる');
+  const loose = order.filter((n) => (colInfo[n] || []).some((c) => c.name === 'tenant_id' && c.empty));
+  console.log('  書き出しに入らない行: 事業者の印（tenant_id）が空の行（印を空にできる表 ' + (loose.length ? loose.join('、') : 'なし') + '）');
   if (shared.length) console.log('  事業者の印の無い表（書き出しに入った・戻さない）: ' + shared.join('、'));
 } catch (e) {
   t('例外なし', false, String(e && e.message || e));

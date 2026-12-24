@@ -24,6 +24,13 @@ export function makeRnd(seed) {
   };
 }
 
+/* 乱数の種を、表ごとに名前から作る（1本続きの乱数だと、どこかの表に列を足しただけで、関係の無い表の行まで変わり、たまたま落ちることがある） */
+export function seedOf(name, seed) {
+  let h = seed >>> 0;
+  for (const ch of name) h = Math.imul(h ^ ch.codePointAt(0), 16777619) >>> 0;
+  return h;
+}
+
 /* ── 決まりの文から、値の候補を取り出す ── */
 const unq = (s) => s.replace(/''/g, "'");
 /* 'ことば' を全部（正規表現・LIKE の文も入る。合わない物は後で DB が落とす） */
@@ -263,11 +270,11 @@ export function seedAll({ sql, dollar, tenants, only = null, hints = {}, seed = 
   const tables = parentsFirst(JSON.parse(sql(CATALOG).trim()).filter((t) => !only || only.includes(t.name)));
   const report = { tables: tables.length, noValue: [], failed: [], dropped: [], dup: 0, rows: {} };
   for (const [ti, tenant] of tenants.entries()) {
-    const rnd = makeRnd(seed + ti * 7919);
     /* 1・2. 列ごとの候補を作り、1列だけの決まりで落とす */
     const ask = [];
     for (const t of tables) {
-      t.pool = {};
+      t.pool = {}; t.rnd = makeRnd(seedOf(t.name, seed + ti * 7919));
+      const rnd = t.rnd;
       const fkCols = new Set(t.fks.flatMap((f) => f.cols));
       for (const c of t.cols) {
         if (c.name === 'tenant_id' || c.identity || c.generated || c.serial) continue;
@@ -291,7 +298,7 @@ export function seedAll({ sql, dollar, tenants, only = null, hints = {}, seed = 
         const p = t.pool[c.name];
         if (!p) continue;
         if (!p.length) { if (c.notnull && !ti && !report.noValue.includes(t.name + '.' + c.name)) report.noValue.push(t.name + '.' + c.name); continue; }
-        row[c.name] = nulls(c) ? null : p[(n < 3 ? n : Math.floor(rnd() * p.length)) % p.length];
+        row[c.name] = nulls(c) ? null : p[(n < 3 ? n : Math.floor(t.rnd() * p.length)) % p.length];
       }
       return row;
     };
@@ -304,8 +311,8 @@ export function seedAll({ sql, dollar, tenants, only = null, hints = {}, seed = 
       t.mc = mc;
       const tries = [];
       /* 3つに1つは、空にできる列を多めに空にする（空の値の戻りも確かめるため） */
-      for (let n = 0; n < 900; n++) tries.push(draft(t, n, (c) => !keep(c) && (mc.has(c.name) ? rnd() < (n % 3) * 0.35 : n % 3 === 2)));
-      work.push({ t: t.name, e: t.multi, r: tries, p: Object.fromEntries([...mc].filter((c) => t.pool[c]).map((c) => [c, t.pool[c]])) });
+      for (let n = 0; n < 900; n++) tries.push(draft(t, n, (c) => !keep(c) && (mc.has(c.name) ? t.rnd() < (n % 3) * 0.35 : n % 3 === 2)));
+      work.push({ t: t.name, e: t.multi, r: tries, p: t.pool });   // 埋めるのは全部の列（決まりに出ない列も、空にした下書きだけが残ると空のままになるため）
     }
     const pass = work.length ? JSON.parse(sql(`select jsonb_object_agg(a ->> 't', (select coalesce(jsonb_agg(o - 1 order by o), '[]') from jsonb_array_elements(a -> 'r') with ordinality u(v, o)
       where su_seed.ok(a ->> 't', v, a ->> 'e'))) from jsonb_array_elements(${js(work)}) a;`).trim()) : {};

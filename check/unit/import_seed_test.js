@@ -2,7 +2,7 @@
    （2026-12-24 新設・本人指示「戻しの試験を広げる」）。データベースは使わない（通しは手元で node check/import_e2e.mjs）。
      A 正規表現の決まりに合う文字を作れる・読めない書き方は作らずに null
      B 決まりの文から、語・数・形を取り出せる（「この形でない」は候補にしない）
-     C 列ごとの候補（決まりの語が先・知らない型は null・種が同じなら同じ値）
+     C 列ごとの候補（決まりの語が先・知らない型は null・種が同じなら同じ値・種は表ごと）
      D 親の表を先に並べる（自分を指す表・輪になった表でも止まらない）
      E 部品に表の名前を書かない・戻しの試験がこの部品を使っている
    実行: node check/unit/import_seed_test.js */
@@ -42,6 +42,9 @@ function t(n, c, e) { if (c) { pass++; console.log('  ✓ ' + n); } else { fail+
   t('知らない型は null（黙って飛ばさず、試験で名前が出る）', pool('tsvector') === null && pool('point') === null);
   t('候補に重なりが無い', ['text', 'integer', 'jsonb'].every((x) => { const p = pool(x, ["(k = 'a'::text)"]).map((v) => JSON.stringify(v)); return new Set(p).size === p.length; }));
   t('種が同じなら同じ値（回すたびに変わらない）', JSON.stringify(pool('uuid', [], 5)) === JSON.stringify(pool('uuid', [], 5)) && JSON.stringify(pool('uuid', [], 5)) !== JSON.stringify(pool('uuid', [], 6)));
+
+  t('乱数の種は表の名前ごと（ある表に列を足しても、ほかの表の行は変わらない）', S.seedOf('a_table', 7) === S.seedOf('a_table', 7) && new Set(['a_table', 'b_table', 'ab_table'].flatMap((n) => [7, 8].map((x) => S.seedOf(n, x)))).size === 6
+    && /t\.rnd = makeRnd\(seedOf\(t\.name, /.test(fs.readFileSync(path.join(ROOT, 'check/import-seed.mjs'), 'utf8')));
 
   console.log('\n— D. 親の表を先にする —');
   const T = (name, ...refs) => ({ name, fks: refs.map((r) => ({ ref: 'public.' + r })) });
