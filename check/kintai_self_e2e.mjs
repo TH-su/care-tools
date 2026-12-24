@@ -131,7 +131,7 @@ try {
   t('表示名が出る（「さん」を重ねない）', (await page.textContent('#who')) === '表示 架空 さんの勤怠', await page.textContent('#who'));
   t('タブの印が無い時はメニューで開く（画面の名前「メニュー」・何も読まない）', (await vis(page, '#p-menu')) && (await page.textContent('#scr')) === 'メニュー' && !st.bodies.some((b) => b.op === 'month'));
   const mb = await page.evaluate(() => Array.from(document.querySelectorAll('#p-menu .tab:not([hidden])')).map((b) => { const r = b.getBoundingClientRect(); return Math.round(r.height) + 'x' + Math.round(r.width); }));
-  t('メニューは全幅のボタン4つ（高さ 52px 以上・許可の無い人に支援の時間は隠れている）', mb.length === 4 && mb.every((x) => +x.split('x')[0] >= 52 && +x.split('x')[1] >= 300), mb);
+  t('メニューは全幅のボタン5つ（高さ 52px 以上・許可の無い人に支援の時間は隠れている）', mb.length === 5 && mb.every((x) => +x.split('x')[0] >= 52 && +x.split('x')[1] >= 300), mb);
   await shot(page, 'menu');
   await goTab(page, 'days');
 
@@ -574,6 +574,48 @@ try {
     await page.waitForFunction(() => /まだ使えません/.test(document.getElementById('slip-box').textContent), null, { timeout: 10000 }).catch(() => {});
     t('N. 古い受け口では「給与明細はまだ使えません」', /給与明細はまだ使えません/.test(await page.textContent('#slip-box')));
     t('N. 古い受け口: 画面のエラーなし', errors.length === 0, errors);
+    await context.close();
+  }
+  {
+    say('— O. 打刻のパスコード（統合 0256・2026-12-24）: 数字か英字の4〜6文字を本人が決める・はじめの物へ戻す・古い受け口は「まだ使えません」 —');
+    const stP = fake(), baseP = stP.handle; let own = null;
+    stP.handle = (b) => {
+      if (b.key === KEY && b.open === OPEN && b.op === 'pass_get') return { ok: true, kind: own ? 'own' : 'birthday' };
+      if (b.key === KEY && b.open === OPEN && b.op === 'pass_set') { if (b.pass === '1357') return { ok: false, error: 'samepin' }; own = b.pass; return { ok: true }; }
+      return baseP(b);
+    };
+    ({ context, page, errors } = await openPage(stP, '/kintai-self.html'));
+    await page.evaluate((k) => { localStorage.setItem('kintai_self_key', k); localStorage.setItem('kintai_self_tab', 'menu'); }, KEY);
+    await page.reload();
+    await page.fill('#in-pin', '1357'); await page.click('#b-pin');
+    await page.waitForSelector('#t-pass', { timeout: 10000 }); await shot(page, 'pass-menu');
+    await goTab(page, 'pass');
+    await page.waitForFunction(() => /はじめのパスコード/.test(document.getElementById('pass-now').textContent), null, { timeout: 10000 });
+    t('O. 今の種類が出る・「戻す」は出ない', /誕生日の月日4桁/.test(await page.textContent('#pass-now')) && await page.isHidden('#b-pass-back'));
+    await shot(page, 'pass');
+    const sets = () => stP.bodies.filter((b) => b.op === 'pass_set');
+    const put = async (a, b) => { await page.fill('#in-pass1', a); await page.fill('#in-pass2', b); await page.click('#b-pass'); await page.waitForTimeout(150); return page.textContent('#pass-msg'); };
+    const m1 = await put('123', '123'), m2 = await put('12-4', '12-4'), m3 = await put('ab12', 'ab13');
+    t('O. 3文字・記号・2回が違う時は送らずに知らせる', /4〜6文字/.test(m1) && /4〜6文字/.test(m2) && /2つのパスコードが違います/.test(m3) && sets().length === 0, [m1, m2, m3]);
+    t('O. 暗証番号と同じ物は断りの文', /暗証番号と同じ物は使えません/.test(await put('1357', '1357')));
+    await put('Ab12cD', 'Ab12cD');
+    await page.waitForFunction(() => /自分で決めた/.test(document.getElementById('pass-now').textContent), null, { timeout: 10000 });
+    t('O. 英字まじりの6文字に変えられる・送るのは key・open・pass だけ・欄は空に戻る', JSON.stringify(sets().pop()) === JSON.stringify({ op: 'pass_set', key: KEY, open: OPEN, pass: 'Ab12cD' }) && /変えました/.test(await page.textContent('#pass-now')) && (await page.inputValue('#in-pass1')) === '' && (await page.inputValue('#in-pass2')) === '');
+    await shot(page, 'pass-done');
+    t('O. 横にはみ出さない（390px）・端末に残すのは鍵とタブの印だけ', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth) && await page.evaluate(() => Object.keys(localStorage).sort().join() === 'kintai_self_key,kintai_self_tab' && !/Ab12cD/.test(JSON.stringify(localStorage))));
+    page.once('dialog', (d) => d.accept()); await page.click('#b-pass-back');
+    await page.waitForFunction(() => /戻しました/.test(document.getElementById('pass-now').textContent), null, { timeout: 10000 });
+    t('O. 「はじめのパスコードに戻す」は確かめてから null を送る', sets().pop().pass === null && own === null);
+    await page.fill('#in-pass1', 'zz99'); await page.click('#b-close');
+    t('O. 閉じると入れかけの文字を捨てる・画面のエラーなし', (await page.inputValue('#in-pass1')) === '' && (await page.textContent('#pass-now')) === '' && errors.length === 0, errors);
+    await context.close();
+    const stQ = fake();
+    ({ context, page, errors } = await openPage(stQ, '/kintai-self.html'));
+    await page.evaluate((k) => { localStorage.setItem('kintai_self_key', k); localStorage.setItem('kintai_self_tab', 'pass'); }, KEY);
+    await page.reload();
+    await page.fill('#in-pin', '1357'); await page.click('#b-pin');
+    await page.waitForFunction(() => /まだ使えません/.test(document.getElementById('pass-msg').textContent), null, { timeout: 10000 }).catch(() => {});
+    t('O. 古い受け口では「まだ使えません」', /まだ使えません/.test(await page.textContent('#pass-msg')) && errors.length === 0, errors);
     await context.close();
   }
 } finally {
