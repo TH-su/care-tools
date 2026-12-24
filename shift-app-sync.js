@@ -2,14 +2,14 @@
  * （「['symbols']」を、その部品より前に読み終えているはずの部品の名前の並びに置き換える）。
  * 画面のスクリプトは機能ごとの部品（記号・同期・印刷・勤務表）に分かれ、1本ずつ別に動く。前の部品が読めなかった・途中で止まったまま
  * 次の部品が動くと、保存・同期の守り（editlock・synccore）抜きで画面が動きうるので、前の部品が最後まで動いた印がそろわない時は
- * 画面の上に職員向けの1文を出し、ここで止める（保存・同期は始めない）。印は組み立ての印（build.sh の BUILD_ID・"d8ccb6ff5ffa" を置き換える）で、
+ * 画面の上に職員向けの1文を出し、ここで止める（保存・同期は始めない）。印は組み立ての印（build.sh の BUILD_ID・"ba50d5087f83" を置き換える）で、
  * 違う組み立ての部品（古い控えとの混ざり）もそろっていないとみなす。そろっていれば何もしない。
  * そろわない時は1回だけ自動で読み込み直す（下の説明）。 */
 (function () {
   var need = ['symbols'];
   var have = window.ShiftAppParts || {};
   for (var i = 0; i < need.length; i++) {
-    if (have[need[i]] === 'd8ccb6ff5ffa') continue;
+    if (have[need[i]] === 'ba50d5087f83') continue;
     var MSG = '画面の部品を読み込めませんでした。通信状況を確かめてから、ページを読み込み直してください。';
     try {
       if (!document.getElementById('shiftParseMissing') && !document.getElementById('shiftPartsMissing')) {
@@ -813,6 +813,145 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.ShiftMonthPkg = api;
 })();
+/* ===== src/logic/directedits.js ===== */
+/* directedits.js — 確定した後に確定版（予定）で直した分を、編集用へ引き継ぐための見比べ（純関数・2026-12-24 本人指示）
+ *
+ * なぜ要るか: 確定すると画面は確定版へ移るので、その後の直しは確定版に入る。編集用は確定した時のまま残るため、
+ *   編集用を開くと「確定した時点」に戻って見え、そのまま確定すると確定版の直しが消えていた（シフトが30分前に戻る）。
+ *
+ * 持つ物（どちらも勤務表の中＝勤務表と同時に保存・同期される）:
+ *   予定.meta.directEdits   = { v:1, base:{ マス: 確定した時の値 } }        … 確定の後に確定版で直したマスだけ
+ *     part:true は「途中から記録した」（この仕組みが入る前の直しが抜けている）。sum は保存した時の中身の指紋で、合わない時も途中からとみなす
+ *     （記録を付けない前の版の画面が、記録を残したまま中身だけを変えた）
+ *   編集用.meta.directSeen  = { at: 予定の confirmedAt, v:{ マス: 引き継いだ・見比べ済みの確定版の値 } }
+ * マスの鍵は、勤務（c）・区分の行（s）・連絡事項（n）・色（k）・太字（b）・日ごとの必要数（d）・月の必要数（m）を道でつなぐ（区切りはタブ）。 */
+(function () {
+  'use strict';
+  var PARTS = [['c', 'cells', 2], ['s', 'subCells', 3], ['n', 'notes', 1], ['k', 'colors', 1], ['b', 'bold', 1], ['d', 'dailyNeeds', 2], ['m', 'monthNeeds', 1]];
+  var SEP = '\t';
+  /* 一度に消すマスがこれより多い時は、引き継がずに確定の時に選んでもらう（確定版をまとめて消した後に、編集用まで空にしない） */
+  var MAX_BLANK = 20;
+
+  function has(o, k) { return !!o && Object.prototype.hasOwnProperty.call(o, k); }
+  function blank(v) { return v === undefined || v === null || v === '' || v === false; }
+  function same(a, b) { return (blank(a) && blank(b)) || JSON.stringify(a) === JSON.stringify(b); }
+
+  /* 勤務表の中身 → { マス: 値 }（空のマスは入れない） */
+  function flat(sched) {
+    var out = {};
+    function walk(o, depth, path) {
+      for (var k in (o || {})) {
+        if (!has(o, k)) continue;
+        if (depth > 1) walk(o[k], depth - 1, path + SEP + k);
+        else if (!blank(o[k])) out[path + SEP + k] = o[k];
+      }
+    }
+    PARTS.forEach(function (p) { walk(sched && sched[p[1]], p[2], p[0]); });
+    return out;
+  }
+  function part_(key) { for (var i = 0; i < PARTS.length; i++) if (PARTS[i][0] === key.charAt(0)) return PARTS[i]; return null; }
+  function setAt(sched, key, value) {
+    var path = key.split(SEP), p = part_(key), o, i;
+    if (!p) return;
+    o = sched[p[1]] || (sched[p[1]] = {});
+    for (i = 1; i < path.length - 1; i++) o = o[path[i]] || (o[path[i]] = {});
+    if (blank(value)) delete o[path[path.length - 1]]; else o[path[path.length - 1]] = value;
+  }
+  function at(plan) { return String((plan && plan.meta && plan.meta.confirmedAt) || ''); }
+  /* 中身の指紋（32ビット・並び順に左右されない） */
+  function sumOf(f) {
+    var h = 0x811c9dc5, s = Object.keys(f).sort().map(function (k) { return k + SEP + JSON.stringify(f[k]); }).join('\n');
+    for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = (h + (h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24)) >>> 0; }
+    return h.toString(36);
+  }
+  function recOf(plan) {
+    var r = plan && plan.meta && plan.meta.directEdits;
+    if (!r || r.v !== 1 || !r.base) return null;
+    return r.part || r.sum === sumOf(flat(plan)) ? r : { v: 1, base: r.base, part: true };
+  }
+  function keysOf(a, b) { var o = {}, k; for (k in a) o[k] = 1; for (k in b) o[k] = 1; return Object.keys(o); }
+
+  /* 予定を保存する時の記録。prev＝保存済みの予定、next＝これから保存する予定（next.meta に書く）。
+   * 記録は必ず保存済みの版の記録から作る（「元に戻す」で古い記録が渡っても取りこぼさない）。確定の時刻が違う時＝確定・確定前へ戻した時は、渡された物のまま。
+   * auto＝開いた時の自動の調整（人の直しではない）: マスは足さずに指紋だけ付け直す。記録の無い月には作らない */
+  function record(prev, next, auto) {
+    if (!next) return;
+    if (!prev || at(prev) !== at(next)) {
+      var r = next.meta && next.meta.directEdits;
+      if (r && r.v === 1 && !r.sum) r.sum = sumOf(flat(next));
+      return;
+    }
+    var p = flat(prev), n = flat(next), old = recOf(prev), base = {}, k;
+    if (auto && !old) return;
+    if (old) for (k in old.base) if (has(old.base, k)) base[k] = old.base[k];
+    keysOf(p, n).forEach(function (key) {
+      if (auto || same(p[key], n[key])) return;
+      if (!has(base, key)) base[key] = blank(p[key]) ? '' : p[key];
+    });
+    for (k in base) if (has(base, k) && same(base[k], n[k])) delete base[k];   /* 確定した時の値に戻ったマス */
+    var rec = { v: 1, base: base, sum: sumOf(n) };
+    if (old ? old.part : at(prev)) rec.part = true;
+    if (!next.meta) next.meta = {};
+    next.meta.directEdits = rec;
+  }
+
+  /* 記録が無い（途中からの）月の元の値を、保存の履歴から作る。draftAt＝確定した時に効いていた編集用（＝確定した中身）。
+   * 使う側は、ここから見つかったマスを自動では入れず、どちらを残すかを人に選んでもらう */
+  function fromHistory(plan, draftAt) {
+    var d = flat(draftAt), base = {};
+    keysOf(flat(plan), d).forEach(function (k) { base[k] = blank(d[k]) ? '' : d[k]; });
+    return { v: 1, base: base };
+  }
+
+  /* その編集用が、今の確定版と結び付いているか（その編集用を確定した・その確定版から作った） */
+  function linked(plan, draft, draftId) {
+    if (!plan || !draft || draftId === 'auto') return false;
+    var s = draft.meta && draft.meta.directSeen;
+    return (!!at(plan) && plan.meta.confirmedDraftId === draftId) || !!(s && s.at === at(plan));
+  }
+  /* 編集用へまだ入っていない、確定版の直し。null＝結び付いていない。
+   *   take … 編集用では触っていないマス＝確定版の値を入れてよい／clash … 編集用でも別の値にしたマス＝人が選ぶ／seen … もう同じ値 */
+  function pending(plan, draft, draftId, rec) {
+    if (!linked(plan, draft, draftId)) return null;
+    rec = rec || recOf(plan);
+    if (!rec) return null;
+    var p = flat(plan), d = flat(draft), s = draft.meta && draft.meta.directSeen, seen = s && s.at === at(plan) && s.v ? s.v : {};
+    var out = { take: [], clash: [], seen: [] }, blanks = [];
+    keysOf(rec.base, seen).forEach(function (k) {
+      var was = has(seen, k) ? seen[k] : rec.base[k];
+      if (same(p[k], was)) return;                 /* 前に見てから、確定版は変わっていない */
+      if (same(d[k], p[k])) out.seen.push(k);
+      else if (same(d[k], was)) (blank(p[k]) ? blanks : out.take).push(k);
+      else out.clash.push(k);
+    });
+    if (blanks.length > MAX_BLANK) out.clash = out.clash.concat(blanks); else out.take = out.take.concat(blanks);
+    return out;
+  }
+  /* 確定すると編集用の内容に置き換わる、確定版の直しのうち、まだ選んでもらっていないマス（確定の確かめに並べる）。
+   * known … 確定版で直したマスが全部分かっている（記録がそろっている）。分からない時は、違うマスを全部返す */
+  function lost(plan, draft, draftId, known) {
+    if (!at(plan) || draftId === 'auto') return [];
+    var p = flat(plan), d = flat(draft), s = draft.meta && draft.meta.directSeen, seen = s && s.at === at(plan) && s.v ? s.v : {}, r = recOf(plan);
+    return (known && r ? Object.keys(r.base) : keysOf(p, d)).filter(function (k) { return !same(p[k], d[k]) && !(has(seen, k) && same(seen[k], p[k])); });
+  }
+  /* keys のマスを「確定版の今の値を見た」にする。put なら値も編集用へ入れる */
+  function settle(plan, draft, keys, put) {
+    var p = flat(plan), s;
+    if (!draft.meta) draft.meta = {};
+    s = draft.meta.directSeen;
+    if (!s || s.at !== at(plan) || !s.v) s = draft.meta.directSeen = { at: at(plan), v: {} };
+    keys.forEach(function (k) {
+      s.v[k] = blank(p[k]) ? '' : p[k];
+      if (put) setAt(draft, k, p[k]);
+    });
+  }
+  /* 確定版の写しから編集用を作った時: 今までの直しは全部入っている */
+  function seeAll(plan, draft) { var r = recOf(plan); settle(plan, draft, r ? Object.keys(r.base) : [], false); }
+
+  var api = { flat: flat, record: record, fromHistory: fromHistory, pending: pending, linked: linked, lost: lost, settle: settle, seeAll: seeAll, recOf: recOf, at: at, MAX_BLANK: MAX_BLANK };
+  if (typeof window !== 'undefined') window.ShiftDirect = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})();
 /* ===== src/ui/store.js ===== */
 /* store.js — localStorageキャッシュ + GAS同期エンジン
  * 旧Safari互換: ?. / ?? / replaceAll / structuredClone は使用しない */
@@ -1519,6 +1658,17 @@
       if (!this.serverSeen) this.serverSeen = {};
       this.serverSeen[String(key)] = true;
       if (this._serverUnseen) delete this._serverUnseen[String(key)];
+    },
+    /* 編集権を取った時: 版を確かめ直したキー（keys）のほかは「確かめ済み」を外す（2026-12-24 本人指示「シフトが巻き戻る」）。
+     * 閲覧の間に一度読んだだけの編集用・ほかの月は、その後にほかの端末が保存していても古いまま編集できていた。外したキーは開いた時に取り直す。
+     * この端末でだけ作った・まだ1度も送っていないキー（版が無い）はサーバーに無いので残す。未送信でも、サーバーに版がある物は外す
+     * （残すと、読めていないのに帯も出ず、古いまま直せて、つながった時に消える） */
+    keepSeenOnly_: function (keys) {
+      var keep = {}, i, k, old = this.serverSeen || {}, dirty = (this.meta && this.meta.dirty) || {}, revs = (this.meta && this.meta.revs) || {};
+      for (i = 0; i < keys.length; i++) if (this.hasServerSeen(keys[i])) keep[keys[i]] = true;
+      for (k in old) if (old[k] === true && dirty[k] && !(revs[k] > 0)) keep[k] = true;
+      this.serverSeen = keep;
+      this.serverSeenAll = false;
     },
     /* pull が成功した時だけ印を立てる（pullAll からのみ呼ぶ）。
      * keyed pull＝要求したキーは応答に無くても「サーバに存在しない」と確認できた＝true。
@@ -2906,4 +3056,4 @@
   }
 })();
 /* この部品が最後まで動いた印（次の部品と画面の確かめが見る） */
-(window.ShiftAppParts = window.ShiftAppParts || {}).sync = 'd8ccb6ff5ffa';
+(window.ShiftAppParts = window.ShiftAppParts || {}).sync = 'ba50d5087f83';
