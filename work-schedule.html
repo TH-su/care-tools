@@ -2,16 +2,16 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-JM7ovUr7gKgTNIp+54bAS9l48be/0FfGEiS+JlYAnp8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-93EYKE8ZKVLEsmMrzSSVXejGQ4ik6l56hESPSNHdego='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-10-27">
-<link rel="preload" as="script" href="su-dialog.js?v=2026-11-14.2">
+<link rel="preload" as="script" href="su-dialog.js?v=2026-12-17">
 <link rel="preload" as="script" href="su-perf.js?v=2026-10-27">
 <link rel="preload" as="script" href="su-silent.js?v=2026-12-05">
 <link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
 <link rel="preload" as="script" href="su-kv.js?v=2026-12-17">
 <link rel="preload" as="script" href="su-roster.js?v=2026-11-17">
-<link rel="preload" as="script" href="su-res-read.js?v=2026-12-14">
+<link rel="preload" as="script" href="su-res-read.js?v=2026-12-17">
 <link rel="preload" as="script" href="su-kv-shadow.js?v=2026-11-16">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
@@ -807,14 +807,14 @@ body.su-print-staff24 #rp-print, body.su-print-staff24range #rp-print { display:
 #mStaff24 .rp-range-list .ng { color: var(--ng); font-weight: 700; }
 </style>
 <script src="su-errors.js?v=2026-10-27"></script>
-<script src="su-dialog.js?v=2026-11-14.2"></script>
+<script src="su-dialog.js?v=2026-12-17"></script>
 <script src="su-perf.js?v=2026-10-27"></script>
 <script src="su-silent.js?v=2026-12-05"></script>
 <script src="su-gas-auth.js?v=2026-11-17"></script>
 <!-- 同期データの保存先の切り替え（統合 0005）。スイッチは su-backend.json -->
 <script src="su-kv.js?v=2026-12-17"></script>
 <script src="su-roster.js?v=2026-11-17"></script>
-<script src="su-res-read.js?v=2026-12-14"></script>
+<script src="su-res-read.js?v=2026-12-17"></script>
 <script src="su-kv-shadow.js?v=2026-11-16"></script>
 <link rel="stylesheet" href="su-print.css?v=2026-11-13">
 <script src="su-print.js?v=2026-11-13"></script>
@@ -831,7 +831,7 @@ body.su-print-staff24 #rp-print, body.su-print-staff24range #rp-print { display:
   <button class="hdr-btn wk" id="btnPrevWeek" title="先週(-7日)">先週</button>
   <button class="hdr-btn wk" id="btnToday" title="今日へ">今日</button>
   <button class="hdr-btn wk" id="btnNextWeek" title="来週(+7日)">来週</button>
-  <label class="hdr-lock" id="lockLabel" title="この日の盤面を自動更新から保護（シフト反映・週間計画同期・自動配置を停止／手動編集は可能）"><input type="checkbox" id="chkLock">🔒ロック</label>
+  <label class="hdr-lock" id="lockLabel" title="この日の盤面を自動更新から保護（シフト反映・週間計画同期・自動配置を停止／手動編集は可能）。週間計画にあって札が無い支援だけは、未配置トレイに入ります"><input type="checkbox" id="chkLock">🔒ロック</label>
   <span class="hdr-title">ワークスケジュール</span>
   <!-- 表示中の控えの案（2026-10-20）。本番の時は出さない。見出しの中なので印刷には出ない（印刷の見出しには「（案：名前）」が出る）。
        中の「控えの案」は読み上げの名前の控え（2026-11-13・hig-audit の空のボタン）。出ている間は paintAltBadge_ が「案：名前（本番ではありません）」に書き換え、出ない間は .off で隠れる -->
@@ -2722,15 +2722,17 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
 
   /* 不正・退化フレームの除去（純粋・冪等）。入力配列は変更せず新配列を返す（要素は同一参照）。
    * - end<=start の破損枠は kind を問わず除去
-   * - kind!=='care' で (end-start)<20 の極小枠（施設業務/自由枠/休憩）は除去
-   * 支援(care)は短時間訪問(身体０１=19分等)があるため長さ下限を課さない。 */
+   * - 自動で敷いた枠（施設業務/自由枠/休憩）の (end-start)<20 の切れ端は除去
+   * 支援(care)は短時間訪問(身体０１=19分等)があるため長さ下限を課さない。
+   * 人が作った札・手で直した札（facManual）・中身を書いた札も、長さにかかわらず残す（2026-12-24）。以前は支援以外をすべて捨てていたため、
+   * 手で作った19分の札が、ほかの PC でその日を開いた時に黙って消え、消えた盤面が送られていた（12/23 の2回） */
   function sanitizeTasks(tasks) {
     if (!tasks) return [];
     var out = [];
     for (var i = 0; i < tasks.length; i++) {
       var t = tasks[i];
       if (!(t.end > t.start)) continue;
-      if (t.kind !== 'care' && (t.end - t.start) < FLEX_MIN_MIN) continue;
+      if (t.kind !== 'care' && (t.end - t.start) < FLEX_MIN_MIN && t.src === 'facwork' && !t.facManual && !fillerHasContent_(t)) continue;
       out.push(t);
     }
     return out;
@@ -2857,6 +2859,112 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     if (careTimeMoved_(t)) return true;
     return careHasChecks_(t);
   }
+  /* ── 一度ロックした日に札が無い支援（2026-12-24 本人指示「入居した方がワースケに出ない」・足し方は仮置き）──
+   * 一度ロックした日は週間計画の自動の反映を止めている（2026-10-16）。そのため、ロックした後に週間計画へ入れた方の支援が、その日の盤面に
+   * 1枚も入らず、印（週間計画 未反映 n）が出るだけだった。配置を動かさずに済む分＝未配置に足すことだけは、自動でする。 */
+  /* 足す札の id。日付・氏名・予定だけから決まる＝2台の PC が同時に足しても同じ札になる。'tw_' で始まる（ほかの札は 't_' など） */
+  function lateCareId(date, name, key) {
+    return 'tw' + stableId('late|' + date + '|' + normName_(name) + '|' + key).slice(1);
+  }
+  function isLateCare(t) { return !!t && t.kind === 'care' && String(t.id).indexOf('tw_') === 0; }
+  /* 足した札だと分かるように添える文（列へ置いた後・手で未配置へ戻した後は出さない） */
+  function lateCareNote(t) { return isLateCare(t) && !t.parkedByHand ? '（週間計画から追加）' : ''; }
+  /* 未配置のまま、まだ誰も触っていない支援か（手で・休みや重なりで未配置へ移した札＝parked は、触った札） */
+  function trayPristine_(t) {
+    return !!t && t.kind === 'care' && (t.staffId === null || t.staffId === undefined) && !t.parked && !careHumanTouched_(t);
+  }
+  /* 統合で、触っていない未配置の札と、人が触った札が向き合っているか（触った方を採る）。祖先に無い札は「触ったか」で、
+   * 祖先でも触っていない未配置だった札は「列へ置いたか」だけで見る（印だけ・内容だけの違いは、今までどおり両方を合わせる） */
+  function touchedWins_(at, lt, st) {
+    var lp = trayPristine_(lt), sp = trayPristine_(st);
+    if (lp === sp) return false;
+    if (!at) return true;
+    var other = lp ? st : lt;
+    return trayPristine_(at) && other.staffId !== null && other.staffId !== undefined;
+  }
+  /* 「この日だけ消した」印のある予定の札のうち、足したまま誰も触っていない物を除いた一覧。照合の前に外すと、印が効いている予定は作られない
+   * （2台が同時に足した直後に片方が「消去」すると、もう片方のまだ送っていない札が統合で残る） */
+  function withoutErasedLate(tasks, skips) {
+    return tasks.filter(function (t) {
+      return !isLateCare(t) || !trayPristine_(t) || !(skips || []).some(function (s) {
+        return skipRefMatches_(typeof s === 'string' ? s : s && s.ref, { id: (t.weeklyRef || {}).evId, resName: t.residentName, start: t.start });
+      });
+    });
+  }
+  function careResidentCount_(tasks) {
+    var seen = {}, n = 0, i, k;
+    for (i = 0; i < tasks.length; i++) {
+      if (tasks[i].kind !== 'care') continue;
+      k = '.' + normName_(tasks[i].residentName);
+      if (!seen[k]) { seen[k] = 1; n++; }
+    }
+    return n;
+  }
+  /* 週間計画の支援 t の分を、人が手で作ってあるか: 同じ予定の札を別の種類に変えた枠、または時間の重なる、その方の名前を書いた枠・
+   * 週間計画とつながっていない支援 */
+  function madeByHand_(tasks, t) {
+    var nm = normName_(t.residentName), i, o, ref;
+    for (i = 0; i < tasks.length; i++) {
+      o = tasks[i]; ref = o.weeklyRef;
+      if (ref && ref.evId && ref.evId === t.weeklyRef.evId) return true;
+      if (o.kind === 'care' ? (ref || normName_(o.residentName) !== nm) : normName_(o.label).indexOf(nm) < 0) continue;
+      if (overlap(o.start, o.end, t.start, t.end)) return true;
+    }
+    return false;
+  }
+  /* before＝今の盤面の札／after＝盤面の写しの上で週間計画と照合した結果の札。自動で入れてよい違いだけを取り出す（入力は書き換えない）。
+   *  ・足す: 照合で増えた未配置の支援。ただし、次の時は足さず、今までどおり印で知らせる
+   *      同じ支援の札が盤面にある（氏名を直しただけ・手で作ってある）／人が手で作った分がある（madeByHand_）／同じ方の札が照合でなくなる
+   *      （予定の入れ替え）／skip(氏名)＝入院・入居前・退去の方／盤面にいる方より足す方の人数が多い（空の日・作り始めた日に全員分を入れない）
+   *  ・直す・外す: 前に足した札（isLateCare）のうち、未配置のまま誰も触っていない物。古い時刻のまま列へ置かれないよう、週間計画に合わせ続ける。
+   *      予定がなくなった時と、同じ支援の札がほかにある時（開き直すと重複の畳みで今ある札の方が消えうる）は外す
+   *  ・それ以外の違い（置いた札の時刻・消えた予定・入れ替え）は入れない＝今までどおり印で知らせ、人が反映を選ぶ
+   * 同じ盤面と週間計画からは、どの PC でも同じ結果になり、1〜2回で落ち着く（足して外すを繰り返さない）。
+   * 返り値 { tasks: 入れた後の札, added: [足した札], fixed: 直した数, gone: 外した数 }。違いが無ければ null */
+  function missingCarePlan(before, after, date, skip) {
+    var ids = indexById_(before), made = indexById_(after), madeIdent = careIdentSet_(after);
+    var rest = [], out = [], fresh = [], freshAt = {}, freshId, added = [], leaving = {}, fixed = 0, gone = 0, i, t, m, here, id, n;
+    for (i = 0; i < before.length; i++) {
+      t = before[i];
+      if (isLateCare(t) && trayPristine_(t)) continue;
+      rest.push(t);
+      if (t.kind === 'care' && !made['.' + t.id] && !careIdentHit_(madeIdent, t)) leaving['.' + normName_(t.residentName)] = 1;
+    }
+    for (i = 0; i < after.length; i++) {   /* 照合で新しくできた未配置の支援 */
+      if (after[i].kind !== 'care' || after[i].staffId !== null || ids['.' + after[i].id]) continue;
+      t = cloneTask_(after[i]);
+      t.id = lateCareId(date, t.residentName, t.weeklyRef.evId || t.start);
+      fresh.push(t);
+      freshAt['.' + careKeyStart_(t)] = 1;
+    }
+    freshId = indexById_(fresh);
+    here = careIdentSet_(rest);
+    for (i = 0; i < before.length; i++) {
+      t = before[i];
+      if (isLateCare(t) && trayPristine_(t)) {
+        /* 同じ方の行が2つある等で、照合が今の札の代わりに同じ時刻の別の札を作った時は、今の札のまま（入れ替えを繰り返さない） */
+        m = made['.' + t.id] || freshId['.' + t.id] || (freshAt['.' + careKeyStart_(t)] ? t : null);
+        if (!m || careIdentHit_(here, m)) { gone++; continue; }
+        if (m.staffId === null && taskSig(m) !== taskSig(t)) { t = m; fixed++; }
+      }
+      out.push(t);
+    }
+    here = careIdentSet_(out);
+    for (i = 0; i < fresh.length; i++) {
+      t = fresh[i];
+      if (careIdentHit_(here, t) || leaving['.' + normName_(t.residentName)] || skip(t.residentName) || madeByHand_(rest, t)) continue;
+      for (id = t.id, n = 1; ids['.' + t.id]; n++) t.id = id + '~' + n;
+      added.push(t);
+    }
+    if (careResidentCount_(added) > careResidentCount_(before)) added = [];
+    if (!added.length && !fixed && !gone) return null;
+    return { tasks: out.concat(added), added: added, fixed: fixed, gone: gone };
+  }
+  /* 取り消しの控えの札へ、自動で足した札を入れる（store.js）。同じ札・同じ支援がもうある控えには入れない */
+  function withLateCare(tasks, added) {
+    var ids = indexById_(tasks), here = careIdentSet_(tasks);
+    return tasks.concat(added.filter(function (t) { return !ids['.' + t.id] && !careIdentHit_(here, t); }));
+  }
   /* 同一支援の判定キー（null を返した札は畳まない＝素通り）。
    * ①開始時刻キー: 従来どおり (氏名, 開始)。weeklyRef の有無に関わらず効く。
    * ②予定キー: weeklyRef.evId 単独（氏名を含めない）。週間計画の1予定から生まれた札は、時刻がずれても
@@ -2913,6 +3021,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         sc = (t.weeklyRef && t.weeklyRef.evId ? 16 : 0) + (t.weeklyRef ? 8 : 0) +
              (careTimeMoved_(t) ? 4 : 0) + (careHumanTouched_(t) ? 2 : 0) +
              (t.staffId !== null && t.staffId !== undefined ? 1 : 0);
+        /* 自動で足したまま誰も触っていない札は、いつも譲る（2026-12-24）。予定の番号があるので、同じ時刻に人が手で作った札に勝っていた */
+        if (isLateCare(t) && trayPristine_(t)) sc = -1;
         if (sc > bs || (sc === bs && String(t.id) < String(tasks[g[bi]].id))) { bs = sc; bi = k; }
       }
       /* 残す札が未設定のプロパティを、捨て札(重複)から片方向OR-merge で移譲するパッチを構築。
@@ -4090,6 +4200,9 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       seen[id] = 1;
       at = aT[id];
       st = sT[id];
+      /* 片方の PC が先に列へ置いた札を、まだ誰も触っていない未配置の方で戻さない（2026-12-24）。未配置へ足す札（missingCarePlan）は
+       * 2台が同じ id で足すので、祖先に無いのに両方にある。決まりどおり端末（ロック中ならサーバー）を採ると、置いた札が未配置へ戻る */
+      if (st && (hasAnc || !serverWins) && touchedWins_(at, lt, st)) { merged.push(trayPristine_(lt) ? st : lt); continue; }
       if (serverWins && !at && st) {
         /* 確定の版・土台なし: 端末が変えたかどうか分からないので盤面はサーバー。印は端末とサーバーで違う所だけ端末から（指摘3） */
         merged.push(mergeMarks_(st, st, lt, st));
@@ -5146,6 +5259,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     dedupCareSlots: dedupCareSlots,
     careDupCount: careDupCount,
     careHumanTouched: careHumanTouched_,
+    lateCareId: lateCareId,
+    isLateCare: isLateCare,
+    lateCareNote: lateCareNote,
+    missingCarePlan: missingCarePlan, withLateCare: withLateCare, withoutErasedLate: withoutErasedLate,
     careRelinkPlan: careRelinkPlan,
     planHasResidentDay: planHasResidentDay,
     careContentSig: careContentSig_,
@@ -7807,7 +7924,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    * 改修前は捨てていた断片＝組む相手の数が足りないため、stabilizeFillerIds_ では通常の組み合わせが済んでから、
    * 消えた枠を使い回して組ませる（2026-10-10 反証レビュー: 縮めて作った断片が正時をまたぐと2台で id が割れていた） */
   var looseIds_ = {};
-  /* 残す断片の最短の長さ（分）。model.js の FLEX_MIN_MIN（sanitizeTasks が支援以外の枠を捨てる長さ）と同じ値 */
+  /* 残す断片の最短の長さ（分）。model.js の FLEX_MIN_MIN（sanitizeTasks が、自動で敷いた中身の無い枠を捨てる長さ）と同じ値 */
   var KEEP_PIECE_MIN_ = 20;
   function expandSurvivingFacwork_(tasks, vacates, staffArr, columns) {
     if (!vacates || !vacates.length) return tasks;
@@ -7924,7 +8041,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
             if (rt_.start >= loK && rt_.end <= hiK) continue;   /* [loK,hiK] の内側だけの候補＝従来どおり作り直す */
             /* [loK,hiK] と重ならない候補（例: 正時の中で勤務時間の外にある枠）は、区間が変わらない＝元の枠を id ごとそのまま残す */
             if (!(rt_.start < hiK && loK < rt_.end)) { kept.push(rt_); anyKept = true; continue; }
-            /* [loK,hiK] の外の部分を残す。ただし 20分未満の断片は落とす（読み込み時の sanitizeTasks が捨てる長さ＝
+            /* [loK,hiK] の外の部分を残す。ただし 20分未満の断片は落とす（読み込み時の sanitizeTasks が、自動で敷いた枠を捨てる長さ＝
              * model.js FLEX_MIN_MIN と同じ基準。残すと操作した端末だけに短い枠が出て、読み込み直すと消える）。
              * 残す断片は元の id を引き継がない（2026-10-10 反証レビュー: 元の id のまま形を変えると、別の端末がその枠を
              * 同時に動かしていた時に統合で「双方変更＝こちら勝ち」となり相手の移動が消えていた）。元の枠は消えた扱い＝
@@ -8694,6 +8811,18 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       }
       return true;
     }
+    /* 自動で未配置へ足した札（SET_TASKS の added）は、取り消し・やり直しで戻す先の盤面にも入れておく（2026-12-24・反証レビュー）。
+     * 入れないと、足す前の操作を取り消した時に足した札まで消えて送られ、ほかの PC が列へ置いた分も消える。並び（配列）が同じだった控えは、
+     * 入れた後も同じ並びにする（今の盤面と同じ並びだった控えは、足した後の盤面の並び）＝ロックの切り替えだけの1手の見分け（lockOnlyStep_）を保つ */
+    function addToHistory_(was, now, added) {
+      var from = [was], to = [now];
+      function put(s) {
+        var i = from.indexOf(s.tasks);
+        if (i < 0) { i = from.push(s.tasks) - 1; to.push(M.withLateCare(s.tasks, added)); }
+        return { meta: s.meta, staff: s.staff, columns: s.columns, tasks: to[i] };
+      }
+      past = past.map(put); future = future.map(put);
+    }
     function notify() {
       for (var i = 0; i < subs.length; i++) {
         try { subs[i](day); } catch (e) { /* 購読者の例外は伝播させない */ if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.notify.1', e); }
@@ -8753,6 +8882,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         else if (autoDepth > 0 || (action && action.nohist)) {
           /* 自動処理(reconcile/シフト反映/自動配置/マスタseed等)の変更は履歴に積まない。
            * day置換とnotifyは通常どおり＝画面/保存は反映される。 */
+          if (action.added) addToHistory_(day.tasks, next.tasks, action.added);
         }
         else {
           past.push(day);
@@ -13903,6 +14033,63 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
               ? '案のため、週間計画の変更を自動では反映していません（' + n + '件）。クリックで今すぐ案へ反映できます'
               : '一度ロックした日のため、週間計画の変更を自動では反映していません（' + n + '件）。クリックで今すぐ反映できます'));
   }
+  /* ── 一度ロックした日に札が無い支援を、未配置トレイに足す（2026-12-24 本人指示「新規入居者が、ワースケには25日以降しか表示されない」・足し方は仮置き）──
+   * 盤面の写しの上で同期の本体を試しに走らせ、自動で入れてよい違い（M.missingCarePlan）だけを盤面へ入れる。今ある札の列・時刻・中身は変えない。
+   * ロック中の日もロックの印はそのまま＝送る時に断られない。足すのは、盤面と週間計画がサーバーと同じ版だと確かめた直後だけ（addMissingOnHead_）＝
+   * 古い控えの上に足して、ほかの PC の変更と合わせる時に置いた札を戻さない。 */
+  var missMemo_ = { day: null, names: null, plan: null };   /* 前に数えた盤面と名前の組（同じ間は数え直さない） */
+  function missingCare_() {
+    var d0 = store.get(), date = ui.currentDate;
+    if (!d0 || !d0.meta || !onceLockedMeta_(d0) || ui.altId || date < todayKey() || !careInitDone) return null;
+    if (versionHold_ || fieldMarksOnly_(date)) return null;   /* 古い版かどうかの確かめ中と、現場（印だけを書く）は盤面を変えない */
+    var names = careNameSets_();   /* 週間計画が変わると別の物になる */
+    if (missMemo_.day === d0 && missMemo_.names === names) return missMemo_.plan;
+    var copy = JSON.parse(JSON.stringify(d0)), real = store, out = null;
+    copy.meta.locked = true;   /* 写しは凍結扱い（countWeeklyPending_ と同じ） */
+    copy.tasks = M.withoutErasedLate(copy.tasks, copy.meta.skipRefs);
+    var sc = S.createStore(copy);
+    weeklyDry_ = true; store = sc;
+    try { reconcileWeeklyCore_(); out = sc.get(); }
+    catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.missingCare_.1', e); }
+    finally { store = real; weeklyDry_ = false; }
+    missMemo_ = { day: d0, names: names, plan: out && M.missingCarePlan(d0.tasks, out.tasks, date, function (n) {
+      return !!(names.hosp[n] || names.pre[n] || names.moved[n]);
+    }) };
+    return missMemo_.plan;
+  }
+  function addMissingCare_() {
+    var p = missingCare_();
+    if (!p || printing_() || wsDialogBusy_()) return 0;
+    store.auto(function () { store.dispatch({ type: 'SET_TASKS', tasks: p.tasks, added: p.added }); });
+    try { countWeeklyPending_(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.addMissingCare_.1', e); }
+    if (p.added.length) {
+      var who = [], i;
+      for (i = 0; i < p.added.length; i++) if (who.indexOf(p.added[i].residentName) < 0) who.push(p.added[i].residentName);
+      toast('週間計画にあるのに、この日の盤面に札が無かった支援 ' + p.added.length + '件（' + who.slice(0, 3).join('様・') + '様' +
+        (who.length > 3 ? ' ほか' + (who.length - 3) + '名' : '') + '）を、未配置トレイに入れました。担当の列へ置いてください', false, 10000);
+    } else toast('週間計画から未配置トレイへ入れた支援を、今の週間計画と盤面に合わせ直しました（' + (p.fixed + p.gone) + '件）', false, 6000);
+    return p.added.length;
+  }
+  /* 版の答え（r）が、手元の週間計画・表示中の日の盤面と同じ時だけ足す。週間計画に送っていない直しがある間・比べる基準がまだ無い間は、
+   * 版の番号が同じでも中身がほかの PC と違う＝こちらが足し、ほかの PC が外すのを繰り返すので待つ */
+  function addMissingOnHead_(r, dk) {
+    var d = store.get(), cs;
+    if (dk !== dayKey(ui.currentDate) || !d || !d.meta || (d.meta.rev || 0) !== r[dk] || (loadRevs().care || 0) !== r[CARE_KEY]) return 0;
+    cs = careSyncState_();
+    return cs.pending || !cs.known ? 0 : addMissingCare_();
+  }
+  /* 日の盤面を取った直後に札の無い支援があれば、次の15秒ごとの確認を待たずに版を確かめる。同じ日は15秒に1回まで＝確かめると取り直しになり、
+   * その終わりにまたここへ来るので、取り込めない間（端末の容量不足など）に待ち時間なしで繰り返さない */
+  var missAsk_ = { date: '', at: 0 };
+  function askMissingCare_(date) {
+    var need = false;
+    /* 調べる途中で失敗しても、呼び手（日の取り込み）の後の処理は止めない */
+    try { need = (ui.currentDate === date && !ui.altId) && !!missingCare_(); } catch (e0) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.askMissingCare_.2', e0); }
+    if (!need) return;
+    if (missAsk_.date === date && Date.now() - missAsk_.at < 15000) return;
+    missAsk_ = { date: date, at: Date.now() };
+    setTimeout(function () { try { pollTick_(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.askMissingCare_.1', e); } }, 0);
+  }
   /* 週間計画(care_schedule_v2)変更時に盤面を確実に再同期する（storage/可視復帰トリガから呼ぶ）。
    * デバウンスで連続更新をまとめ、reconcileWeekly→renderAll を実行（不規則な反映漏れの根治）。 */
   var careReconcileTimer = null;
@@ -14614,7 +14801,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       ll_.className = 'hdr-lock' + (locked_ ? ' on' : (autoL_ ? ' auto' : ''));
       ll_.title = autoL_
         ? '過ぎた日のため自動で保護中（週間計画の変更・シフト反映・自動配置は止まります）。手動編集はできます。設定でOFFにできます。'
-        : 'この日の盤面を自動更新から保護（シフト反映・週間計画同期・自動配置を停止／手動編集は可能）';
+        : 'この日の盤面を自動更新から保護（シフト反映・週間計画同期・自動配置を停止／手動編集は可能）。週間計画にあって札が無い支援だけは、未配置トレイに入ります';
     }
   }
 
@@ -14636,7 +14823,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       c.innerHTML = '<span class="c-name"></span><br><span class="c-sub"></span>';
       c.querySelector('.c-name').textContent = name + (svc ? ' ' + svc.short : '');
       c.querySelector('.c-sub').textContent =
-        M.fmtRange(t.start, t.end, TS.minToTime) + (t.contents.length ? ' ' + t.contents.join('・') : '');
+        M.fmtRange(t.start, t.end, TS.minToTime) + (t.contents.length ? ' ' + t.contents.join('・') : '') + M.lateCareNote(t);
       wrap.appendChild(c);
     }
     $('trayCount').textContent = String(n);
@@ -15613,7 +15800,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           : (t.label || (t.kind === 'break' ? '休憩' : (t.kind === 'free' ? '自由枠' : (t.kind === 'admin' ? '事務' : '施設業務'))));
         d.innerHTML = '<span class="am"></span><span class="as"></span>';
         d.querySelector('.am').textContent = name;
-        d.querySelector('.as').textContent = M.fmtRange(t.start, t.end, TS.minToTime);
+        d.querySelector('.as').textContent = M.fmtRange(t.start, t.end, TS.minToTime) + M.lateCareNote(t);
         d.addEventListener('click', function () { openEditor(t.id); });
         un.appendChild(d);
       })(alerts.unassigned[i]);
@@ -19094,6 +19281,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         delete weeklyAfterPull_[date];
         if ((ui.currentDate === date && !ui.altId) && careInitDone) { try { reconcileWeekly(); renderAll(); } catch (eWa) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.pullDayNow.1', eWa); } }
       }
+      if (typeof askMissingCare_ === 'function') askMissingCare_(date);
       fin();
     });
   }
@@ -19338,6 +19526,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       if (revNeedsPull_(r[CARE_KEY], revs.care) ||
           revNeedsPull_(r[MASTER_KEY], revs.master) ||
           revNeedsPull_(r[dk], dayRev)) { pullAll(false); return; }   /* 盤面側に差＝従来経路で取り込む */
+      try { if (typeof addMissingOnHead_ === 'function') addMissingOnHead_(r, dk); } catch (eMh) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.pollTick_.5', eMh); }   /* 盤面も週間計画もサーバーと同じ版＝札の無い支援を足してよい時（2026-12-24） */
       if (shiftLsHold_ && shiftLsHold_.ym !== ymNow) shiftLsHold_ = null;   /* 別月へ移ったら保持は無効 */
       var pr = r[pk];
       if (settings.shiftAuto && shiftCache.ym === ymNow) {
@@ -21350,6 +21539,33 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     }
     return parts.join('・');
   }
+  /* 週間計画から来た支援を消す時の「この日だけ消した」印（墓標）を足した skipRefs。tasks に週間計画の支援が無ければ null。
+   * 1枚ずつの「本日のみ削除」と、選んだ枠の「消去」の両方が使う（2026-12-24・消去は印を残さず、次の照合で支援が戻っていた）。
+   * 署名付き墓標: 現在の週間計画イベントの (開始/終了/内容) を署名として記録する。
+   * 週間計画側でこの予定の時刻/内容が後日変更されると署名不一致→isSkipped が非skip判定に倒れ
+   * ADDで復活する（削除の自癒＝根治）。イベント取得不能時は署名なし＝従来どおり恒久墓標。
+   * 後方互換の二重書き: 署名付きobjectに加え旧形式stringも記録する。P3クライアントは isSkipped の
+   * object優先(同一refにobject有ならstring無視)で自癒するが、旧クライアント(object不読)は string を
+   * indexOf で拾って skip でき、削除済み予定の盤面再表示（stale配信混在時に恒久化しうる）を防ぐ。 */
+  function skipRefsFor_(tasks) {
+    var skips = null, care = null, i, t, entry, cev, cs, ce;
+    for (i = 0; i < tasks.length; i++) {
+      t = tasks[i];
+      if (t.kind !== 'care' || !t.weeklyRef) continue;
+      if (!skips) skips = (store.get().meta.skipRefs || []).slice();
+      var ref = t.weeklyRef.evId || (t.residentName + '|' + t.weeklyRef.start);
+      entry = { ref: ref, at: (typeof Date !== 'undefined' ? Date.now() : 0) };
+      cev = null;
+      try { care = care || loadCareDb(); cev = findCareEventByRef_(care, t.weeklyRef, ui.currentDate); } catch (eSig) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.skipRefsFor_.1', eSig); }
+      if (cev) {
+        cs = TS.timeToMin(cev.startTime); ce = TS.timeToMin(cev.endTime);
+        if (cs !== null && ce !== null) entry.sig = { s: cs, e: ce, d: cev.detail || '' };
+      }
+      if (skips.indexOf(ref) < 0) skips.push(ref);
+      skips.push(entry);
+    }
+    return skips;
+  }
   function deleteSelected(ok_) {
     if (!ui.selectedIds.length) { toast('ブロックを選択してください'); return; }
     var all = store.get().tasks, ids = [], tasks = [], i;
@@ -21358,11 +21574,11 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       if (t) { ids.push(t.id); tasks.push(t); }   /* 盤面に無くなった選択は数えない */
     }
     if (!ids.length) { ui.selectedIds = []; applySelectionClasses_(); toast('ブロックを選択してください'); return; }
-    var n = ids.length;
+    var n = ids.length, skips = skipRefsFor_(tasks);
     /* 確かめは画面の中の窓（OK の後にもう一度呼び、選んだ枠を取り直してから消す・代表者の決定 2026-11-13） */
-    if (ok_ !== WS_OK_) { var v0_ = wsView_(); wsConfirm_(selBreakdown_(tasks) + 'を消去しますか？', function () { if (wsView_() === v0_) deleteSelected(WS_OK_); }); return; }
+    if (ok_ !== WS_OK_) { var v0_ = wsView_(); wsConfirm_(selBreakdown_(tasks) + 'を消去しますか？' + (skips ? '\n（支援はこの日だけ消えます。週間計画には残ります）' : ''), function () { if (wsView_() === v0_) deleteSelected(WS_OK_); }); return; }
     ui.selectedIds = [];
-    store.dispatch({ type: 'DELETE_TASKS', ids: ids });   /* 1操作＝Ctrl+Z 1回で全部戻る */
+    store.dispatch({ type: 'DELETE_TASKS', ids: ids, metaPatch: skips ? { skipRefs: skips } : undefined });   /* 1操作＝Ctrl+Z 1回で全部戻る */
     toast(n + '件を消去しました');
   }
   /* deleteキー用: 支援枠(kind==='care')は保護し、それ以外（施設業務/休憩/事務/自由枠）のみ削除（要件3）。
@@ -21842,26 +22058,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         t = M.findTask(store.get().tasks, eid_);
         isWeekly = t && t.kind === 'care' && t.weeklyRef;
         if (isWeekly) {
-          var day = store.get();
-          var skips = (day.meta.skipRefs || []).slice();
-          var ref = t.weeklyRef.evId || (t.residentName + '|' + t.weeklyRef.start);
-          /* 署名付き墓標: 現在の週間計画イベントの (開始/終了/内容) を署名として記録する。
-           * 週間計画側でこの予定の時刻/内容が後日変更されると署名不一致→isSkipped が非skip判定に倒れ
-           * ADDで復活する（削除の自癒＝根治）。イベント取得不能時は署名なし＝従来どおり恒久墓標。 */
-          var entry = { ref: ref, at: (typeof Date !== 'undefined' ? Date.now() : 0) };
-          var cev = null;
-          try { cev = findCareEventByRef_(loadCareDb(), t.weeklyRef, ui.currentDate); } catch (eSig) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.wire.6', eSig); }
-          if (cev) {
-            var cs = TS.timeToMin(cev.startTime), ce = TS.timeToMin(cev.endTime);
-            if (cs !== null && ce !== null) entry.sig = { s: cs, e: ce, d: cev.detail || '' };
-          }
-          /* 後方互換の二重書き: 署名付きobjectに加え旧形式stringも記録する。P3クライアントは isSkipped の
-           * object優先(同一refにobject有ならstring無視)で自癒するが、旧クライアント(object不読)は string を
-           * indexOf で拾って skip でき、削除済み予定の盤面再表示（stale配信混在時に恒久化しうる）を防ぐ。 */
-          if (skips.indexOf(ref) < 0) skips.push(ref);
-          skips.push(entry);
           /* 墓標の記録と削除を1操作に（2026-10-07）＝Ctrl+Z 1回で支援も墓標も戻る */
-          store.dispatch({ type: 'DELETE_TASKS', ids: [ui.editingId], metaPatch: { skipRefs: skips } });
+          store.dispatch({ type: 'DELETE_TASKS', ids: [ui.editingId], metaPatch: { skipRefs: skipRefsFor_([t]) } });
         } else {
           store.dispatch({ type: 'DELETE_TASK', id: ui.editingId });
         }
@@ -22913,8 +23111,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    *   ・WS_APP_VER … 送る盤面に付ける「アプリの版」の印。Supabase の kv_put がこれより古い（または無い）盤面の書き込みを断る
    *   ・眠りから覚めた（時計が5分以上飛んだ）／10分以上隠れていたタブが戻った時は、公開中の版を確かめ終えるまで送受信を止める
    *   ・使っていない時（3分操作なし）は30分ごとに確かめ、新しい版があれば読み込み直す（日付は URL に残る＝同じ画面に戻る） */
-  var WS_BUILD = '20261217071740';
-  var WS_APP_VER = 2026112701;   /* 2026-11-27 週間計画の予約した次の計画（nextPlans）で先の日の盤面を作るようにした。前の版の画面が先の日の盤面を現行の予定で作り直し、
+  var WS_BUILD = '20261224120100';
+  var WS_APP_VER = 2026122401;   /* 2026-12-24 手で作った20分未満の札を読み込みで捨てないようにした。前の版の画面が、開いただけでその札を捨てて送り返さないよう上げた
+                                  * （サーバーの下限は上げていない。古い画面は自動の読み込み直しで入れ替わる）
+                                  * （2026112701: 2026-11-27 週間計画の予約した次の計画（nextPlans）で先の日の盤面を作るようにした。前の版の画面が先の日の盤面を現行の予定で作り直し、
                                   * 予約の予定の札を消して送らないよう上げた（サーバーの下限は配信の後でチーフが決める）
                                   * （2026102701: 2026-10-27 まだ届いていないロックを「外した」に変えて送り、版の進んでいない古い未送信を退避して捨てる前の版の画面が、仕上げたロックの盤面を前の版で上書きしないよう上げた（代表者承認 A・B）
                                   * （2026101706: 2026-10-23 トレイへ入った理由の印（parkedByHand・absentMoved・routineTray）を知らない前の版の画面が、手で戻した札・休みで移した札を印なしで残し、
