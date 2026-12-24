@@ -704,19 +704,19 @@ select jsonb_build_object(
     'f', (select jsonb_agg(jsonb_build_object('n', n.nspname || '.' || p.proname, 's', case when p.prosrc = '' then pg_get_functiondef(p.oid) else p.prosrc end))
             from pg_proc p join pg_namespace n on n.oid = p.pronamespace where p.prokind in ('f', 'p') and n.nspname in ('public', 'private', 'voice', 'kitchen', 'kitchen_private')));`).trim());
   const refs = (s) => [...s.matchAll(/\b[a-z_]+\.[a-z_0-9]+/g)].map((m) => m[0]);
-  const readers = (isOut) => {
+  const readers = (isOut, head = '戻すまで答えが元と違いうる') => {
     const hit = new Set(pv.t.filter(isOut));
     for (let n = -1; n !== hit.size;) { n = hit.size; pv.f.forEach((f) => { if (!hit.has(f.n) && !/^private\.my_/.test(f.n) && refs(f.s).some((r) => hit.has(r))) hit.add(f.n); }); }
     const l = asks.map((x) => x.f).filter((f) => hit.has('public.' + f));
-    return l.length ? '。戻すまで答えが元と違いうる、引数の無い口: ' + l.join('・') : '';
+    return l.length ? '。' + head + '、引数の無い口: ' + l.join('・') : '';
   };
   const pay = (n) => /^public\./.test(n) && OUT_TABLES.some(([re]) => re.test(n.slice(7)));
-  for (const [isOut, what] of [
-    [(n) => /^private\./.test(n), '設定の箱（private）: 毎晩の控えから戻す。控えが無ければ、設定（機能のスイッチなど）を入れ直す。端末の登録はログインの番号に結び付いているので、ログインの表（auth・控えに入らない）も新しくなった時は、控えから戻しても使えない＝QR で登録した現場の端末を全部登録し直し、ほかの人はログインし直す'],
+  for (const [isOut, what, head] of [
+    [(n) => /^private\./.test(n), '設定の箱（private）: 毎晩の控えから戻す。控えが無ければ、設定（機能のスイッチなど）を入れ直す。端末の登録はログインの番号に結び付いているので、ログインの表（auth・控えに入らない）も新しくなった時は、控えから戻しても使えない＝QR で登録した現場の端末を全部登録し直し、ほかの人はログインし直す（管理者は2段階認証も登録し直す・パスワードの人はアカウントを作り直す）'],
     [pay, '給与: 給与の毎晩の控えから戻す（暗証番号は控えに無いので、決め直す）'],
     [(n) => /^kitchen(_private)?\./.test(n), '厨房: 厨房の毎晩の控えから戻す'],
-    [(n) => /^voice\./.test(n), '話して残す: 控えに残さない決まりなので、録音と下書きは戻らない']
-  ]) if (pv.t.some(isOut)) report.todo.push(what + readers(isOut));   // その箱がまだ無い版（--upto）では出さない
+    [(n) => /^voice\./.test(n), '話して残す: 控えに残さない決まりなので、録音と下書きは戻らない', '答えが元と違ったままになる']
+  ]) if (pv.t.some(isOut)) report.todo.push(what + readers(isOut, head));   // その箱がまだ無い版（--upto）では出さない
   report.todo.push('添付書類のファイル（置き場 Storage）: 書き出しには台帳の行だけが入り、ファイルは入らない。ファイルの控えから戻す（控えに入っている置き場は care-backend の「毎晩のバックアップ」の手順書で確かめる）');
   const b2 = JSON.parse(asAdmin('restore', begin));
   const off = (b2.tables || []).filter((x) => x.scope === 'tenant' && x.count !== (b.tables.find((y) => y.name === x.name) || {}).count + (x.name === 'export_runs' ? 1 : 0)).map((x) => x.name);
