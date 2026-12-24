@@ -517,6 +517,7 @@
 !/check/accident_period_e2e.mjs
 !/check/accident_city_e2e.mjs
 !/check/genogram_fam_e2e.mjs
+!/check/ws_late_care_e2e.mjs
 !/help-img/
 /help-img/*
 !/help-img/*.webp
