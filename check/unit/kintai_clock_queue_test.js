@@ -2,10 +2,11 @@
    実行: node check/unit/kintai_clock_queue_test.js（環境変数 KC_JS で別の版を当てられる）
    守りたいこと:
      1. 名前が分かった打刻は、送る前に端末の控え（kintai_clock_queue）に書く（送っている間に読み込み直す・タブを閉じても消えない）
-     2. 控えに入るのは 番号・出勤か退勤か・控えの番号・端末の時刻 だけ（名前は入れない）
+     2. 控えに入るのは 番号・出勤か退勤か・控えの番号・端末の時刻 と、名前を選んだ打刻の職員ID だけ（名前は入れない）
      3. 記録できた（ok）・断られた（notfound など）時は控えから消す。通信が切れた・止め（busy）の時は控えに1件だけ残す（二重に控えない）
      4. 送っている間は裏の送り直し（flush）がその控えを送らない（「控えから」の印で先に送らない）。送り直す時は同じ控えの番号（client_id）
      5. 送っている間（sending）も「保存していない入力がある」に数える（門番の dirty）
+     6. 名前を選んだ打刻は選んだ人（職員ID）も送る・送れなかった控えに番号（誕生日の4桁）を残さない（統合 0255・2026-12-24）
    やり方: kintai-clock.js 全体を偽の画面（document・localStorage・SUAuth・SUAppGate）の vm で動かし、
           最後の boot() の前に中の関数を取り出す口を1つだけ足す（中身は1字も変えない）。計算の部品は本物の kintai-calc.js。
    ★番号・名前は架空（1234・架空 一郎）。出力に console.log 以外を使わない。 */
@@ -23,7 +24,7 @@ async function settle(n) { for (let i = 0; i < (n || 20); i++) await tick(); }
 
 const TAIL = '\n  boot();\n})();';
 if (SRC.lastIndexOf(TAIL) < 0) throw new Error('kintai-clock.js の終わりの形が見つかりません');
-const HOOK = '\n  globalThis.__clk = { punch: punch, flush: flush, set: function (o) { who = o.who; view = o.view; busyPunch = false; }, view: function () { return view; } };';
+const HOOK = '\n  globalThis.__clk = { punch: punch, flush: flush, set: function (o) { who = o.who; view = o.view; busyPunch = false; }, view: function () { return view; }, check: check, scrub: scrubFailed, pick: function (st, k, c) { pickSt = st; pickKind = k; code = c; view = "pass"; } };';
 const CODE = SRC.slice(0, SRC.lastIndexOf(TAIL)) + HOOK + SRC.slice(SRC.lastIndexOf(TAIL));
 
 function fakeEl(id) {
@@ -34,6 +35,9 @@ function fakeEl(id) {
     querySelector() { return fakeEl('q'); }, querySelectorAll() { return []; }, focus() {}, addEventListener() {} };
   return e;
 }
+/* 時計は進められる（10分休む控えの再開を待たずに確かめる）。ふだんは本物と同じ */
+let SKEW = 0;
+class FakeDate extends Date { constructor(...a) { if (a.length) super(...a); else super(Date.now() + SKEW); } static now() { return Date.now() + SKEW; } }
 /* rpc の答えは手で決める（送っている最中を作るため、打刻の答えは pending のまま止めておける） */
 function load() {
   const store = new Map(), els = {}, calls = [];
@@ -42,7 +46,7 @@ function load() {
   const answers = {};   /* name → 関数（args）→ Promise */
   const client = { rpc(name, args) { calls.push({ name, args }); const f = answers[name]; return f ? f(args) : Promise.resolve({ data: { ok: true, staff: [], items: [] }, error: null }); } };
   const ctx = {
-    Promise, JSON, Object, Array, String, Number, Math, Date, RegExp, Error, Uint8Array, isNaN, parseInt,
+    Promise, JSON, Object, Array, String, Number, Math, Date: FakeDate, RegExp, Error, Uint8Array, isNaN, parseInt,
     setTimeout(fn, ms) { return 0; }, clearTimeout() {}, setInterval() { return 0; },
     crypto: require('crypto').webcrypto,
     localStorage: ls,
@@ -138,6 +142,103 @@ const asData = (v) => ({ data: v, error: null });
     d.ok(asData({ ok: true, at: new Date().toISOString(), name: '架空 一郎', kind: 'in' }));
     await settle();
     t('画面が移った後に届いた ok でも控えから消す（同じ打刻を後で送り直さない）', L.q().length === 0, L.q());
+  }
+
+  console.log('\n— 3. 名前を選んだ打刻（統合 0255・パスコードは誕生日の4桁） —');
+  const NM = Object.assign({}, WHO, { code: '0405', flow: 'name', sid: 'sA' });
+  const F = (L) => JSON.parse(L.store.get('kintai_clock_failed') || '[]');
+  const names = (L) => L.calls.filter((c) => /punch|check/.test(c.name)).map((c) => c.name.replace('kintai_clock_', '') + ':' + (c.args.p_staff_id || '-'));
+  const noFn = (a) => Promise.resolve(a.p_staff_id ? { data: null, error: Object.assign(new Error('no function'), { code: 'PGRST202' }) } : asData({ ok: true, at: new Date().toISOString(), name: '架空 一郎', kind: a.p_kind }));
+  {
+    const L = load(), d = deferred();
+    L.answers.kintai_clock_punch = () => d.p;
+    L.C.set({ who: Object.assign({}, NM), view: 'who' });
+    L.C.punch('in', true); await settle();
+    t('送っている間の控えに選んだ人の職員ID が入り、名前は入らない', L.q().length === 1 && L.q()[0].sid === 'sA' && !JSON.stringify(L.q()).includes('架空'), L.q());
+    t('打刻は選んだ人（p_staff_id）と番号を1回で送る（先に照合を呼ばない）', names(L).join() === 'punch:sA', names(L));
+    d.ok(asData({ ok: true, at: new Date().toISOString(), name: '架空 一郎', kind: 'in' })); await settle();
+    t('記録できたら控えから消え、番号は端末のどこにも残らない', L.q().length === 0 && ![...L.store.values()].join().includes('0405'), [...L.store.values()]);
+  }
+  {
+    const L = load();
+    L.answers.kintai_clock_punch = noFn;
+    L.answers.kintai_clock_check = () => Promise.resolve(asData({ ok: true, staff: { name: '架空 一郎' } }));
+    L.C.set({ who: Object.assign({}, NM), view: 'who' });
+    L.C.punch('in', true); await settle();
+    t('選んだ人つきの口がまだ無い時（0255 の前・戻した後）は、照合してから今までの形で送る', names(L).join() === 'punch:sA,check:sA,punch:-' && L.C.view() === 'done' && L.q().length === 0, names(L));
+  }
+  {
+    const L = load();
+    L.answers.kintai_clock_punch = noFn;
+    L.answers.kintai_clock_check = () => Promise.resolve(asData({ ok: false, error: 'notfound' }));
+    L.C.set({ who: Object.assign({}, NM), view: 'who' });
+    L.C.punch('in', true); await settle();
+    t('その口が無く照合も合わない時は、番号だけで送らない（同じ番号のほかの人の打刻にしない）', names(L).join() === 'punch:sA,check:sA' && L.C.view() !== 'done' && L.q().length === 0, names(L));
+  }
+  {
+    const L = load();
+    L.answers.kintai_clock_punch = () => Promise.reject(new Error('Failed to fetch'));
+    L.C.set({ who: Object.assign({}, NM), view: 'who' });
+    L.C.punch('out', true); await settle();
+    const it = L.q()[0];
+    L.answers.kintai_clock_punch = () => Promise.resolve(asData({ ok: false, error: 'mismatch' }));
+    await L.C.flush(); await settle();
+    const f = F(L);
+    t('通信が戻った後の送り直しで番号が合わない時は「送れなかった打刻」へ移し、番号（誕生日の4桁）を 0000 に替える', L.q().length === 0 && f.length === 1 && f[0].sid === 'sA' && f[0].id === it.id && f[0].why === 'パスコードが選んだ名前と合わない' && f[0].code === '0000' && ![...L.store.values()].join().includes('0405'), f);
+  }
+  {
+    const L = load();
+    L.answers.kintai_clock_punch = () => Promise.reject(new Error('Failed to fetch'));
+    L.C.set({ who: Object.assign({}, WHO), view: 'who' });
+    L.C.punch('in', true); await settle();
+    L.answers.kintai_clock_punch = () => Promise.resolve(asData({ ok: false, error: 'many' }));
+    await L.C.flush(); await settle();
+    const f = F(L);
+    t('番号だけの控えが同じ番号の人2人以上に当たった時は、理由を付けて「送れなかった打刻」へ（番号の流れの控えは番号を残す＝誰の分か分かるように）', f.length === 1 && f[0].why === '同じ番号の人が2人以上いる' && f[0].code === '1234' && !f[0].sid, f);
+  }
+  {
+    const L = load();
+    L.answers.kintai_clock_punch = () => Promise.reject(new Error('timeout'));
+    L.C.set({ who: Object.assign({}, NM), view: 'who' });
+    L.C.punch('in', true); await settle();
+    const n = () => L.calls.filter((c) => c.name === 'kintai_clock_punch').length, n0 = n();
+    for (let i = 0; i < 6; i++) { await L.C.flush(); await settle(); }
+    t('送り直しが打ち切られ続けると3回で休む（止めを呼び込まない・控えは残す）', n() - n0 === 3 && L.q().length === 1, n() - n0);
+    SKEW = 10 * 60000 + 1000;
+    L.answers.kintai_clock_punch = (a) => Promise.resolve(asData({ ok: true, at: new Date().toISOString(), name: '架空 一郎', kind: a.p_kind }));
+    await L.C.flush(); await settle();
+    t('10分たつとまた送り、届いたら控えから消える（画面を開いたままでも残り続けない）', n() - n0 === 4 && L.q().length === 0, [n() - n0, L.q()]);
+    SKEW = 0;
+  }
+
+  {
+    const L = load();
+    L.answers.kintai_clock_punch = (a) => Promise.resolve({ data: null, error: Object.assign(new Error('x'), { code: a.p_staff_id ? '42883' : 'zz' }) });
+    L.answers.kintai_clock_check = () => Promise.resolve(asData({ ok: true, staff: { name: '架空 一郎' } }));
+    L.C.set({ who: Object.assign({}, NM), view: 'who' }); L.C.punch('in', true); await settle();
+    t('口を消した直後の答え（42883）の時も、照合してから今までの形で送る', names(L).join() === 'punch:sA,check:sA,punch:-', names(L));
+    const M = load();
+    M.answers.kintai_clock_punch = () => Promise.resolve({ data: null, error: Object.assign(new Error('権限がありません'), { code: '42501' }) });
+    M.C.set({ who: Object.assign({}, NM), view: 'who' }); M.C.punch('in', true); await settle();
+    t('ほかの失敗（権限 42501）の時は、番号だけの形へ落ちない', names(M).join() === 'punch:sA', names(M));
+  }
+  {
+    const L = load(), st = { id: 'sA', name: '架空 一郎', bd: true };
+    L.C.pick(st, 'in', '0007'); L.C.check(); await settle();
+    t('誕生日の人が今までの番号（0007）を入れた時は、送らず・控えず、その場で「誕生日の4桁に変わりました」と出す（違えた時の止めに届かせない）', names(L).length === 0 && L.q().length === 0 && L.C.view() === 'pass' && /誕生日の4桁に変わりました/.test(L.els['k-panel'].innerHTML), names(L));
+    for (const c of ['1301', '0432', '0400', '12345', '000000']) { L.C.pick(st, 'in', c); L.C.check(); await settle(); }
+    t('月日の形でない番号（1301・0432・0400・5〜6桁）も送らない', names(L).length === 0, names(L));
+    L.C.pick(st, 'in', '0229'); L.C.check(); await settle();
+    t('2月29日（0229）は送る', names(L).join() === 'check:sA', names(L));
+    L.C.pick({ id: 'sB', name: '架空 二美', bd: false }, 'in', '0007'); L.C.check(); await settle();
+    L.C.pick({ id: 'sC', name: '架空 三太', bd: null }, 'in', '0007'); L.C.check(); await settle();
+    t('誕生日の無い人・種類の分からない名簿（0255 の前）では、今までの番号をそのまま送る', names(L).join() === 'check:sA,check:sB,check:sC', names(L));
+  }
+  {
+    const L = load();
+    L.store.set('kintai_clock_failed', JSON.stringify([{ code: '0405', kind: 'in', id: 'a', at: 1, why: 'x', sid: 'sA' }, { code: '1234', kind: 'out', id: 'b', at: 2, why: 'y' }]));
+    L.C.scrub();
+    t('前の版の画面が「選んだ人と番号」を一緒に残した分は、起動した時に番号だけ 0000 に替える（番号だけの分は残す・件数は減らさない）', F(L).map((x) => x.id + x.code).join() === 'a0000,b1234', F(L));
   }
 
   console.log(`\n${pass} 件合格 / ${fail} 件不合格`);
