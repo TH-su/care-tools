@@ -169,5 +169,67 @@ console.log('\n— 8. 端末の時刻帯で日がずれない —');
   t('夏時間の切り替わりの日も1日ずつ', JSON.parse(outs[1])[2] === '2026-03-09' && JSON.parse(outs[1])[3] === '2026-10-31' && JSON.parse(outs[1])[4] === 31);
 }
 
+console.log('\n— 9. 残りの直し（統合 0257・2026-12-24）—');
+{
+  const G = [{ id: 'g1', grant_date: '2025-04-01', days: 10, kind: 'opening' }, { id: 'g2', grant_date: '2026-04-01', days: 11, kind: 'opening' }];
+  const uses = [{ use_date: '2026-05-01', days: 3 }, { use_date: '2026-06-01', days: 9 }];
+  const A = (id, gid, gd, days, at, o) => Object.assign({ id, grant_kind: gid ? 'opening' : 'auto', grant_id: gid, grant_date: gd, days, adj_date: at, created_at: at + 'T01:00:00Z' }, o);
+  const run = (adjusts, asOf, u) => L.balance(G, u || uses, asOf || '2026-07-10', { adjusts });
+  const base = run([]);
+  t('直しが無い時は今までと同じ（古い 0・新しい 9）', base.remain === 9 && base.lots.map((l) => l.remain).join() === '0,9' && base.adjMiss.length === 0 && base.adjShort === 0, base);
+  const up = run([A('a1', 'g1', '2025-04-01', 2, '2026-07-01')]);
+  t('使い切った古い付与を2日増やすと、その付与に2日残る（前の使用を付け替えない）', up.lots.map((l) => l.remain).join() === '2,9' && up.lots[0].adj === 2 && up.lots[0].days === 10, up.lots);
+  const after = run([A('a1', 'g1', '2025-04-01', 2, '2026-07-01')], '2026-07-10', uses.concat([{ use_date: '2026-07-05', days: 1 }]));
+  t('直した後の使用は、期限の近い付与の増えた分から減る', after.lots.map((l) => l.remain).join() === '1,9', after.lots);
+  t('直した日より前の時点では当てない', run([A('a1', 'g1', '2025-04-01', 2, '2026-07-01')], '2026-06-30').remain === 9);
+  t('直した当日の使用は、直しの前に引く', run([A('a1', 'g2', '2026-04-01', -4, '2026-06-01')]).lots[1].remain === 5);
+  const dn = run([A('a1', 'g2', '2026-04-01', -9.5, '2026-07-01')]);
+  t('残りより多く減らす直しは 0 で止め、引けなかった 0.5 日を出す', dn.remain === 0 && dn.adjShort === 0.5, dn);
+  t('取り消した直し・日数の無い直しは数えない', run([A('a1', 'g2', '2026-04-01', 5, '2026-07-01', { voided_at: 'x' }), A('a2', 'g2', '2026-04-01', 0, '2026-07-01')]).remain === 9);
+  const ms = run([A('a1', null, '2026-04-01', 5, '2026-07-01'), A('a2', 'g9', '2026-04-01', 5, '2026-07-01')]);
+  t('当たる付与が無い直しは数えず、印を出す（自動と移行の残りを取り違えない）', ms.remain === 9 && ms.adjMiss.join() === 'a1,a2', ms);
+  const s = L.summary({ hireDate: '2019-04-01', profile: {}, grants: [], uses: [], adjusts: [A('a1', null, '2026-10-01', -11, '2026-10-05')], asOf: '2026-11-20' });
+  t('自動の付与の残りも直せる・付与した日数と年5日の取得義務は変わらない', s.balance.lots.find((l) => l.grant_date === '2026-10-01').remain === s.balance.lots.find((l) => l.grant_date === '2026-10-01').days - 11 && s.obligation.state === 'yellow' && s.obligation.grant_date === '2026-10-01', s);
+  const f = L.balance([{ id: 'g', grant_date: '2026-04-01', days: 8.4, kind: 'opening' }], [{ use_date: '2026-05-01', days: 0.5 }], '2026-07-01');
+  t('0.1日きざみの残りを半日に丸めない（8.4 − 0.5 ＝ 7.9）', f.remain === 7.9 && f.lots[0].days === 8.4, f);
+  /* 反証レビュー 2026-12-24: 直した後に記録された、直した日以前の使用は、直した後の残りから引く（base_uses＝直した時に数えていた使用） */
+  const one = [{ id: 'g', grant_date: '2026-04-01', days: 2, kind: 'opening' }], u0 = [{ use_date: '2026-05-01', days: 1 }, { use_date: '2026-06-01', days: 1 }], T = '2026-07-01';
+  const B = (id, days, us, o) => Object.assign({ id, grant_kind: 'opening', grant_id: 'g', grant_date: '2026-04-01', days, adj_date: T, created_at: T + 'T0' + id.slice(1) + ':00:00Z', base_uses: L.baseUses(us, '2026-04-01', T) }, o);
+  const u1 = u0.concat([{ use_date: T, days: 1 }]), late = L.balance(one, u1, T, { adjusts: [B('b1', 2, u0)] });
+  t('0日から2日へ直した後に、今日の有休を1日足すと残り1日（付与の無い使用にしない）', late.remain === 1 && late.over === 0 && late.used === 3, late);
+  t('直した時にもう数えていた今日の有休は、二重に引かない', L.balance(one, u1, T, { adjusts: [B('b1', 2, u1)] }).remain === 2);
+  const cut = L.balance([{ id: 'g', grant_date: '2026-04-01', days: 3, kind: 'opening' }], u1, T, { adjusts: [B('b1', -0.5, u0)] });
+  t('1日から0.5日へ直した後に1日足すと、残り0・付与の無い使用0.5日（引けない直しとは言わない）', cut.remain === 0 && cut.over === 0.5 && cut.adjShort === 0, cut);
+  const twice = L.balance(one, u0.concat([{ use_date: '2026-05-01', days: 0.5 }, { use_date: '2026-06-20', days: 1 }]), T, { adjusts: [B('b1', 2, u0), B('b2', 3, u0.concat([{ use_date: '2026-05-01', days: 0.5 }]))] });
+  t('同じ日に2回直し、その間と後に使用を足した時も、記録した順に引く（2 − 0.5 ＋ 3 − 1 ＝ 3.5）', twice.remain === 3.5 && twice.over === 0, twice);
+  const two = [{ id: 'g', grant_date: '2025-04-01', days: 10, kind: 'opening' }, { id: 'h', grant_date: '2026-04-01', days: 10, kind: 'opening' }], v0 = [{ use_date: '2025-06-10', days: 6 }, { use_date: '2026-06-10', days: 3 }];
+  const sw = L.balance(two, v0.concat([{ use_date: '2026-03-15', days: 1 }]), T, { adjusts: [{ id: 'c', grant_kind: 'opening', grant_id: 'g', grant_date: '2025-04-01', days: -1, adj_date: T, base_uses: L.baseUses(v0, '2025-04-01', T) }] });
+  t('古い付与を0日へ直した後に、新しい付与より前の使用を足したら、後の使用を新しい付与へ回して引く（残り 9・付与の無い使用 0）', sw.remain === 9 && sw.over === 0 && sw.lots.map((l) => l.remain).join() === '0,9' && !('log' in sw.lots[0]), sw);
+  /* 乱数: 使用を足す・残りを直すを記録した順に行い、直した直後は入れた残りどおり・足した使用の分だけ減ることを確かめる */
+  let seed = 7, bad = null; const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+  for (let k = 0; k < 1500 && !bad; k++) {
+    const gs = [{ id: 'g', grant_date: '2025-08-01', days: 10, kind: 'opening' }, { id: 'h', grant_date: '2026-04-01', days: 11, kind: 'opening' }], us = [], ad = [], dm = [360, 420, 480][rnd(3)];
+    let day = 1;
+    for (let j = 0; j < 9 && !bad; j++) {
+      day = Math.min(28, day + rnd(5)); const now = '2026-07-' + String(day).padStart(2, '0'), b0 = L.balance(gs, us, now, { adjusts: ad });
+      if (rnd(3)) {
+        const n = [0.5, 1, 60 / dm, 120 / dm][rnd(4)]; us.push({ use_date: '2026-0' + (4 + rnd(3)) + '-1' + rnd(10), days: n });
+        const b1 = L.balance(gs, us, now, { adjusts: ad }), want = Math.max(0, b0.remain - n);
+        if (Math.abs(b1.remain - want) > 2e-3) bad = { k, j, us, ad, b0: b0.remain, b1: b1.remain, want };
+      } else {
+        const l = b0.lots[rnd(2)], to = rnd(13) + rnd(6) * 60 / dm, dx = L.fine(to - l.remain); if (!dx) continue;
+        ad.push({ id: 'a' + j, grant_kind: 'opening', grant_id: l.id, grant_date: l.grant_date, days: dx, adj_date: now, created_at: '2026-07-01T00:00:0' + j + 'Z', base_uses: L.baseUses(us, l.grant_date, now) });
+        const b1 = L.balance(gs, us, now, { adjusts: ad }), m = b1.lots.find((x) => x.id === l.id);
+        if (Math.abs(m.remain - to) > 2e-3 || Math.abs(b1.remain - (b0.remain + dx)) > 2e-3) bad = { k, j, us, ad, to, got: m.remain };
+      }
+    }
+  }
+  t('乱数 1500 組: 直した直後は入れた残りどおり・後から足した使用の分だけ減る', !bad, bad);
+  t('直した後の残り → 増減（日と時間・人ごとの1日の時間）', L.adjustDays(9, 7, 3, 360) === -1.5 && L.adjustDays(0, 0, 1, 420) === 0.142857 && L.adjustDays(8.4, '10', '', 480) === 1.6);
+  t('差が無い・負の数・1日以上の時間・文字は null', [L.adjustDays(9, 9, 0, 480), L.adjustDays(9, -1, 0, 480), L.adjustDays(9, 1, 8, 480), L.adjustDays(9, 'x', 0, 480), L.adjustDays(9, 1, 1, 0)].every((v) => v === null));
+  t('残りを日と時間の欄に分け、そのまま送ると差が無い', JSON.stringify([L.splitDays(9, 480), L.splitDays(8.4, 480), L.splitDays(9.875, 480), L.splitDays(0.142857, 420)]) === '[{"days":9,"hours":0},{"days":8.4,"hours":0},{"days":9,"hours":7},{"days":0,"hours":1}]' &&
+    [[9.875, 480], [8.275, 480], [0.142857, 420], [3.333333, 360], [1.619048, 420]].every(([v, m]) => { const p = L.splitDays(v, m); return L.adjustDays(v, p.days, p.hours, m) === null; }));
+}
+
 console.log(`\n${pass} 件合格 / ${fail} 件不合格`);
 process.exit(fail ? 1 : 0);

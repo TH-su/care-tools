@@ -132,6 +132,12 @@ t('管理画面の数え方と同じ結果', JSON.stringify(sm.balance) === JSON
 const v = S.leaveView(sm);
 t('表示: 残り・付与ごとの残りと期限（2年後の前日）・入職日が分からない注意',
   v.remain === 8 && v.lots.length === 1 && v.lots[0].expires === '2024年3月31日' && v.lots[0].remain === 8 && v.hireUnknown === true, v);
+{
+  /* 統合 0257（2026-12-24）: 残りの直しは管理画面と同じ数え方で本人の残りにも当たる */
+  const l0 = sm.balance.lots.find((l) => l.state === 'valid' && l.remain > 0);
+  const withAdj = S.leaveOf(Object.assign({}, lv, { adjusts: [{ id: 'a1', grant_kind: l0.kind, grant_id: l0.id, grant_date: l0.grant_date, days: -0.5, adj_date: '2022-06-01' }] }), C, L, '2022-06-01');
+  t('残りの直し（adjusts）が本人の残りに当たる・返さない古い受け口では今までどおり', withAdj.balance.remain === sm.balance.remain - 0.5, [withAdj.balance.remain, sm.balance.remain]);
+}
 t('職員の番号が無い答えは数えない', S.leaveOf({ ok: true }, C, L, '2022-06-01') === null);
 
 group('4. 申請');

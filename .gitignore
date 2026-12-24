@@ -63,6 +63,8 @@
 !/check/ws_catch_note_e2e.mjs
 # オンコール手当の通しの試験（2026-12-22・架空データだけ・check/kintai_oncall_e2e.mjs）
 !/check/kintai_oncall_e2e.mjs
+# 有給の残りの直しの通しの試験（2026-12-24・架空データだけ・check/kintai_leave_adjust_e2e.mjs）
+!/check/kintai_leave_adjust_e2e.mjs
 !/check/ws-catch-note-strip.cjs
 !/check/load-latency.mjs
 !/check/snap.mjs

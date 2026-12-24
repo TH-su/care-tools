@@ -12,6 +12,8 @@
  * ・時間単位の有休（v5 段4・2026-11-20）: 休暇の種類の行（kintai_absences の kind 'hourly_paid'）を、1日＝所定の時間（分）で日数に直して残りから引く（src 'hourly'）。
  *   時間単位の使用がある時だけ、残りの数えを半日きざみでなく細かい端数で数える（無い時は今の道を1字も変えない）。年5日の取得義務には数えない（労基則24条の6・時間単位は除く）。
  *   年の上限（5日分）は付与日（基準日）からの1年ごとに数える（hourlyYear・画面が足す前に確かめる・仮置き）
+ * ・残りの直し（統合 0257・2026-12-24 代表者の指示）: 付与の記録は書き換えず、「どの付与の残りを何日増やす・減らすか」を直した日から数える（直した日までの使用を引いた後に当てる）。
+ *   当たる付与が無い直しは数えず adjMiss に、残りより多く減らす直しは残り 0 で止めて adjShort に出す。付与した日数・年5日の取得義務は変えない
  * ・氏名・日数などの業務データを端末に残さない（このファイルは計算だけ）。試験も架空の職員だけ
  */
 (function (root) {
@@ -52,7 +54,7 @@
   function expiresOf(grantDate) { return periodEnd(grantDate, 24); }
   function num(v) { return v == null || v === '' ? null : (isFinite(+v) ? +v : null); }
   function half(v) { return Math.round(v * 2) / 2; }
-  /* 時間単位の使用がある時の数え（日数の小数の誤差だけを落とす・半日には丸めない） */
+  /* 残りの数え（日数の小数の誤差だけを落とす）。2026-12-24 から残りはいつもこちらで数える（半日きざみに丸めると、8.4日のような移行の残りが 8.5日に化けるため。半日きざみの値だけの人の数字は同じ） */
   function fine(v) { return Math.round(v * 1e6) / 1e6; }
 
   /* 入職日: 有給の設定の上書き（profile.hire_date）があればそちら、無ければ職員マスタの入職日 */
@@ -117,39 +119,94 @@
   }
   /* 残り（L4）: asOf までの使用を、使用の日に使える付与（付与日〜期限）の古い方から減らす。
      返す: { remain 今使える残り, lots[{…, used, remain, state:'valid'|'expired'|'future'}], soon 期限のいちばん近い残り {days, expires} か null,
-             used asOf までに使った日数, planned asOf より後の使用, over 使える付与が無かった使用の日数 } */
+             used asOf までに使った日数, planned asOf より後の使用, over 使える付与が無かった使用の日数,
+             adjMiss 当たる付与が無くて数えていない直しの id, adjShort 残りが足りず引けなかった直しの日数 }
+     opts.adjusts: 残りの直し（0257）。lots の adj に、その付与へ当てた増減の合計が入る（remain ＝ days ＋ adj − used） */
+  function lotKey(kind, date, id) { return kind + '|' + date + '|' + (id || ''); }
+  function cleanAdjusts(adjusts) {
+    return (Array.isArray(adjusts) ? adjusts : []).filter(function (a) { return a && !a.voided_at && isDate(a.grant_date) && isDate(a.adj_date) && num(a.days); })
+      .slice().sort(function (a, b) { return a.adj_date < b.adj_date ? -1 : a.adj_date > b.adj_date ? 1 : (String(a.created_at || '') < String(b.created_at || '') ? -1 : 1); });
+  }
+  /* 直した時に数えていた使用（{ 日付: 日数 }）。直しの行に控え、後から記録された使用（ここに無い分）は、日付が前でも直しの後に引く */
+  function baseUses(uses, from, to) {
+    var o = {};
+    cleanUses(uses).forEach(function (u) { if (u.use_date >= from && u.use_date <= to) o[u.use_date] = fine((o[u.use_date] || 0) + u.days); });
+    return o;
+  }
   function balance(grants, uses, asOf, opts) {
     var open = opts && isDate(opts.openingDate) ? opts.openingDate : null;
     var lots = (grants || []).filter(function (g) { return g && !g.voided_at && (g.status == null || g.status === 'ok') && isDate(g.grant_date) && num(g.days) > 0; })
-      .map(function (g) { return { grant_date: g.grant_date, days: +g.days, kind: g.kind || 'manual', expires: g.expires || expiresOf(g.grant_date), id: g.id || null, note: g.note || '', used: 0 }; });
+      .map(function (g) { return { grant_date: g.grant_date, days: +g.days, kind: g.kind || 'manual', expires: g.expires || expiresOf(g.grant_date), id: g.id || null, note: g.note || '', used: 0, adj: 0, log: [] }; });
     lots.sort(function (a, b) { return a.grant_date < b.grant_date ? -1 : a.grant_date > b.grant_date ? 1 : (a.expires < b.expires ? -1 : a.expires > b.expires ? 1 : (KIND_ORDER[a.kind] || 0) - (KIND_ORDER[b.kind] || 0)); });
-    var us = cleanUses(uses), used = 0, planned = 0, over = 0;
-    /* v5 段4: 時間単位の使用がある時だけ細かい端数で数える（無い時は今までどおり半日きざみ＝half） */
-    var R = us.some(function (u) { return u.src === 'hourly'; }) ? fine : half;
-    us.forEach(function (u) {
+    var used = 0, planned = 0, over = 0, queue = [], done = {}, late0 = false, TINY = 5e-4;   /* TINY: 1分より小さい端数（時間を日数に直した時の丸めの積み重ね）は 0 とみなす */
+    var R = fine, adjs = cleanAdjusts(opts && opts.adjusts), adjMiss = [], adjShort = 0;
+    cleanUses(uses).forEach(function (u) {
       /* L6: 移行の残り（opening）は移行日の時点の残りなので、移行日より前の使用はもう引いてある＝数えない（二重に減らさない） */
       if (open && u.use_date < open) return;
       if (u.use_date > asOf) { planned += u.days; return; }
-      used += u.days;
-      var need = u.days;
+      used += u.days; queue.push({ date: u.use_date, days: u.days });
+    });
+    var takeUse = function (date, days) {
+      var need = days;
       for (var i = 0; i < lots.length && need > 0; i++) {
         var l = lots[i];
-        if (l.grant_date > u.use_date || u.use_date > l.expires) continue;
-        var take = Math.min(need, l.days - l.used);
-        if (take > 0) { l.used = R(l.used + take); need = R(need - take); }
+        if (l.grant_date > date || date > l.expires) continue;
+        var have = R(l.days + l.adj - l.used), take = Math.min(need, have);
+        if (!(take > 0)) continue;
+        if (have - take < TINY) take = have;
+        l.used = R(l.used + take); l.log.push({ date: date, days: take }); need = R(need - take);
+        if (need < TINY) need = 0;
       }
+      /* 直しの後に、前の日付の使用が後から記録されて引ききれない時だけ、後の日付の使用を新しい付与へ回して空ける（直しが無い人の数え方は変えない） */
+      if (need > 0 && late0) lots.forEach(function (l) {
+        if (l.grant_date > date || date > l.expires) return;
+        l.log.forEach(function (g) {
+          lots.forEach(function (m) {
+            if (m === l || !(need > 0) || m.grant_date > g.date || g.date > m.expires) return;
+            var mv = Math.min(need, g.days, R(m.days + m.adj - m.used));
+            if (!(mv >= TINY)) return;
+            m.used = R(m.used + mv); m.log.push({ date: g.date, days: mv }); g.days = R(g.days - mv);
+            l.log.push({ date: date, days: mv }); need = R(need - mv); if (need < TINY) need = 0;
+          });
+        });
+      });
       if (need > 0) over = R(over + need);
+    };
+    /* limit の日までの使用を引く。known（直した時に数えていた使用）がある時は、そこに無い分を後に回す（from＝直した付与の日より前の使用は回さない） */
+    var runUses = function (limit, known, from) {
+      var rest = [];
+      queue.forEach(function (u) {
+        if (u.date > limit) { rest.push(u); return; }
+        var now = known && u.date >= from ? Math.min(u.days, Math.max(0, R((num(known[u.date]) || 0) - (done[u.date] || 0)))) : u.days, late = R(u.days - now);
+        if (late < TINY) { now = u.days; late = 0; }
+        if (now > 0) { takeUse(u.date, now); done[u.date] = R((done[u.date] || 0) + now); }
+        if (late > 0) rest.push({ date: u.date, days: late });
+      });
+      queue = rest;
+    };
+    /* 直しは「直した日までの、その時に数えていた使用を引いた後」に当てる（古い付与を増やしても、前の使用が付け替わらない） */
+    adjs.forEach(function (a) {
+      if (a.adj_date > asOf) return;
+      var key = lotKey(a.grant_kind, a.grant_date, a.grant_id), hit = null;
+      for (var j = 0; j < lots.length && !hit; j++) if (lotKey(lots[j].kind, lots[j].grant_date, lots[j].id) === key) hit = lots[j];
+      if (!hit) { adjMiss.push(a.id || null); return; }
+      runUses(a.adj_date, a.base_uses && typeof a.base_uses === 'object' ? a.base_uses : null, a.grant_date);
+      late0 = true; hit.adj = R(hit.adj + num(a.days));
+      var lack = R(hit.used - hit.days - hit.adj);
+      if (lack > 0) { hit.adj = R(hit.adj + lack); if (lack >= TINY) adjShort = R(adjShort + lack); }
     });
+    runUses(asOf, null, null);
     var remain = 0, soon = null;
     lots.forEach(function (l) {
-      l.remain = R(l.days - l.used);
+      l.remain = R(l.days + l.adj - l.used);
+      delete l.log;
       l.state = l.grant_date > asOf ? 'future' : (asOf > l.expires ? 'expired' : 'valid');
       if (l.state !== 'valid') return;
       remain = R(remain + l.remain);
       if (l.remain > 0 && (!soon || l.expires < soon.expires)) soon = { days: l.remain, expires: l.expires };
       else if (l.remain > 0 && soon && l.expires === soon.expires) soon.days = R(soon.days + l.remain);
     });
-    return { asOf: asOf, remain: remain, lots: lots, soon: soon, used: R(used), planned: R(planned), over: over };
+    return { asOf: asOf, remain: remain, lots: lots, soon: soon, used: R(used), planned: R(planned), over: over, adjMiss: adjMiss, adjShort: adjShort };
   }
   /* 年5日の取得義務（L7）: 10日以上を付与した日（移行の残りは除く）のうち asOf までで最も新しい日から1年の間の使用。
      state: 'ok' 5日に届いた／'red' 届かず期限まで60日以内（または期間が終わった）／'yellow' 届いていない／'none' 対象の付与が無い */
@@ -207,14 +264,14 @@
     var ds = (grants || []).filter(function (g) { return g && !g.voided_at && g.kind === 'opening' && isDate(g.grant_date); }).map(function (g) { return g.grant_date; }).sort();
     return ds.length ? { date: addDays(ds[ds.length - 1], 1), missing: true } : { date: null, missing: false };
   }
-  /* 1人分のまとめ（画面の1行と開いた窓に使う）。uses はその人の合成済みの使用（usesFromMonth の結果をその人で絞ったもの） */
+  /* 1人分のまとめ（画面の1行と開いた窓に使う）。uses はその人の合成済みの使用（usesFromMonth の結果をその人で絞ったもの）・adjusts はその人の残りの直し（0257） */
   function summary(o) {
     var asOf = o.asOf, profile0 = o.profile || {}, op = openingOf(profile0, o.grants), profile = profile0, k;
     if (op.missing) { profile = {}; for (k in profile0) profile[k] = profile0[k]; profile.opening_date = op.date; }
     var hire = hireOf(o.hireDate, profile);
     var auto = hire ? autoGrants(hire, profile, asOf) : [];
     var lots = lotsOf(auto, o.grants, null);
-    var bal = balance(lots, o.uses, asOf, { openingDate: op.date });
+    var bal = balance(lots, o.uses, asOf, { openingDate: op.date, adjusts: o.adjusts });
     /* 年5日の基準日は、移行日より前の自動の付与も使う（残りには数えないが、付与した日は本当にあった。付与しない日は除く・仮置き）。
        移行日より前の使用は記録に無いので、その時は beforeOpening の印を付ける */
     var obLots = lots.concat(auto.filter(function (g) { return g.status === 'opening'; }).map(function (g) { return { grant_date: g.grant_date, days: g.days, kind: 'auto', expires: g.expires }; }));
@@ -267,6 +324,21 @@
     var h = Math.floor(m / 60), r = m % 60;
     return (neg ? '-' : '') + d + ' 日 ' + h + ' 時間' + (r ? ' ' + r + ' 分' : '');
   }
+  /* 残りの直しの増減（0257）: 直した後の残り（日・時間）と今の残りの差。時間は1日の時間で日数に直す。差が無い・形が違う時は null */
+  function adjustDays(remain, days, hours, dayMin) {
+    var d = num(days == null || days === '' ? 0 : days), h = num(hours == null || hours === '' ? 0 : hours), r = num(remain), dm = num(dayMin);
+    if (d == null || h == null || r == null || d < 0 || h < 0 || !(dm > 0) || h * 60 >= dm) return null;
+    var x = fine(d + h * 60 / dm - r);
+    return Math.abs(x) * dm < 0.5 ? null : x;   /* 30秒より小さい差は、欄の時間を小数2けたに丸めた分なので差が無いとみなす */
+  }
+  /* 残りを「日」と「時間」の欄に分ける（0.1日きざみの値は日の欄だけ・それ以外は時間に直す。時間は小数2けたまで） */
+  function splitDays(v, dayMin) {
+    var n = num(v) || 0, dm = num(dayMin) || 480;
+    if (Math.abs(n * 10 - Math.round(n * 10)) < 1e-6) return { days: Math.round(n * 10) / 10, hours: 0 };
+    var d = Math.floor(n), h = Math.round((n - d) * dm / 60 * 100) / 100;
+    if (h * 60 >= dm) { d++; h = 0; }
+    return { days: d, hours: h };
+  }
   /* L2 の注意: 雇用形態がパート・臨時なのに週の所定日数が入っていない */
   function needsWeekly(employmentType, profile) {
     var t = String(employmentType || '').toLowerCase();
@@ -277,7 +349,7 @@
   var api = {
     NORMAL: NORMAL, PROP: PROP, isDate: isDate, addDays: addDays, addMonths: addMonths, diffDays: diffDays, expiresOf: expiresOf,
     hireOf: hireOf, openingOf: openingOf, periodEnd: periodEnd, autoGrants: autoGrants, nextGrant: nextGrant, lotsOf: lotsOf, balance: balance, obligation5: obligation5,
-    usesFromMonth: usesFromMonth, summary: summary, needsWeekly: needsWeekly, hourlyUses: hourlyUses, hourlyYear: hourlyYear, daysHm: daysHm, dayMinOf: dayMinOf
+    usesFromMonth: usesFromMonth, summary: summary, needsWeekly: needsWeekly, hourlyUses: hourlyUses, hourlyYear: hourlyYear, daysHm: daysHm, dayMinOf: dayMinOf, lotKey: lotKey, baseUses: baseUses, adjustDays: adjustDays, splitDays: splitDays, fine: fine
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.KintaiLeave = api;

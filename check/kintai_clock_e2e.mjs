@@ -42,7 +42,7 @@ const ROW_N = [9, 4, 4, 6, 4, 4, 3, 0, 1, 0], ROW_OF = ROW_N.flatMap((n, i) => A
 const STAFF36 = GIVEN.concat(['甲五', '乙六', '丙七', '丁八', '戊九']).map((g, i) => ['m' + (i + 1), '見本 ' + g, ['facility', 'visit', 'day'][i % 3], 36 - i, i + 1, ROW_OF[i]]);
 const CODES = { '1234': 's1', '2345': 's2', '5678': 's5' };   /* s2 は今日 08:58 に出勤済み（勤務中） */
 /* 誕生日の4桁（統合 0255）の場面の架空の番号: 一郎と二美は同じ誕生日（0405）・三太は職員マスタに誕生日が無く今までの番号（0103）・四子は 1130 */
-const BD = { s1: ['0405', true], s2: ['0405', true], s3: ['0103', false], s4: ['1130', true] };
+const BD = { s1: ['0405', true], s2: ['0405', true], s3: ['0103', false], s4: ['1130', true], s5: ['ab12cd', false] };
 const RECENT = [['in', '見本 二美', '08:58'], ['in', '見本 三太', '08:51'], ['out', '見本 四子', '08:30']];
 /* 直した覆いの決まり（:where(#su-app-gate).sug）を、直す前の形（裸の .sug）へ戻したもの。覆いの絵の見比べと --old-css に使う */
 const CSS_NEW = fs.readFileSync(path.join(ROOT, 'su-app-gate.css'), 'utf8');
@@ -71,7 +71,7 @@ async function open(vp, o = {}) {
     if (name === 'roster') return json({ ok: true, staff: (o.roster || STAFF).map(([id, nm, off, hire, kana, row]) => Object.assign({ id, name: nm, office: off }, hire === undefined ? {} : { hire_order: hire, kana_order: kana, kana_row: row }, o.bd && BD[id] ? { bd: BD[id][1] } : {})) });
     if (o.bd) {
       /* 0255 の後のデータベースの答えのまね: 照合・記録は「選んだ人の番号か」・番号だけは当てはまる人が1人の時だけ */
-      const hit = Object.keys(BD).filter((k) => BD[k][0] === p.p_code);
+      const hit = Object.keys(BD).filter((k) => BD[k][0] === String(p.p_code).toLowerCase());
       if (name === 'check') { st.checks.push(p); return json(hit.includes(p.p_staff_id) ? { ok: true, staff: who(p.p_staff_id) } : { ok: false, error: 'notfound' }); }
       if (name === 'lookup' && st.down) return route.abort('internetdisconnected');
       if (name === 'lookup') return json(hit.length === 1 ? { ok: true, staff: who(hit[0]) } : { ok: false, error: hit.length ? 'many' : 'notfound' });
@@ -345,7 +345,7 @@ try {
     await o.ctx.close();
   }
 
-  console.log('\n— H. パスコードは誕生日の4桁（統合 0255） —');
+  console.log('\n— H. パスコード（はじめは誕生日の4桁・本人が決めた英数字・統合 0255・0256） —');
   const panel = (page) => page.evaluate(() => { const p = document.getElementById('k-panel'); return p.textContent.replace(/\s+/g, ' '); });
   /* 案内の文が枠に収まっているか・決定のボタンまで画面に入るか（送らずに押せるか） */
   const fit = (page) => page.evaluate(() => { const p = document.getElementById('k-panel'), ok = p.querySelector('.k-ok').getBoundingClientRect(), l = document.getElementById('k-lbl'), r = l.getBoundingClientRect();
@@ -354,27 +354,36 @@ try {
     const vn = width + '×' + height, o = await open({ width, height }, { bd: true }), pg = o.page;
     await tap(pg, '[data-g="in"]'); await tap(pg, '#k-panel [data-sid="s1"]');
     let f = await fit(pg);
-    t('H ' + vn + ': 名前を選ぶと「誕生日の4桁（4月5日なら 0405）を入れてください」と出る・横はみ出し 0・文字切れ 0' + (width > 1100 ? '・決定まで1画面に入る' : ''), /誕生日の4桁（4月5日なら 0405）を入れてください/.test(await panel(pg)) && f.over <= 0 && !f.cut && (width < 1100 || f.okBottom <= f.vh), f);
-    await shot(pg, 'clock-bd-pass-' + width);
-    await keys(pg, '0001'); await tap(pg, '#k-panel [data-k="ok"]'); f = await fit(pg);
-    t('H ' + vn + ': 今までの番号（0001）は送らずに、その場で「誕生日の4桁に変わりました」と出す', o.st.punches.length === 0 && o.st.checks.length === 0 && /パスコードは誕生日の4桁に変わりました。今までの番号は使えません。/.test(await panel(pg)) && f.over <= 0 && (width < 1100 || f.okBottom <= f.vh), f);
-    await shot(pg, 'clock-bd-old-' + width);
+    const noBd = async () => !/誕生日|0405/.test(await panel(pg));
+    t('H ' + vn + ': 名前を選ぶと「パスコードを入れてください」「4〜6桁の番号」と出て、誕生日の案内は出ない・横はみ出し 0・文字切れ 0' + (width > 1100 ? '・決定まで1画面に入る' : ''), /パスコードを入れてください/.test(await panel(pg)) && /4〜6桁の番号/.test(await panel(pg)) && await noBd() && f.over <= 0 && !f.cut && (width < 1100 || f.okBottom <= f.vh), f);
+    await shot(pg, 'clock-pass-' + width);
+    await tap(pg, '#k-panel [data-k="abc"]'); f = await fit(pg);
+    const ab = await pg.evaluate(() => { const b = Array.from(document.querySelectorAll('#k-panel .keys button')).map((x) => x.getBoundingClientRect()); return { n: b.length, w: Math.floor(Math.min(...b.map((x) => x.width))), h: Math.floor(Math.min(...b.map((x) => x.height))) }; });
+    t('H ' + vn + ': 「英字も入れる」で数字と A〜Z が並ぶ（38個・44px 以上・はみ出し 0' + (width > 1100 ? '・1画面に入る' : '') + '）', ab.n === 38 && ab.w >= 44 && ab.h >= 44 && f.over <= 0 && (width < 1100 || f.okBottom <= f.vh), { ab, f });
+    await shot(pg, 'clock-abc-' + width);
+    await tap(pg, '#k-panel [data-k="abc"]');
     await keys(pg, '0406'); await tap(pg, '#k-panel [data-k="ok"]'); f = await fit(pg);
-    t('H ' + vn + ': 違う誕生日では打刻できず、入れ直すよう案内する', o.st.punches.length === 0 && o.st.checks.length === 1 && /パスコードが違います。誕生日の4桁（4月5日なら 0405）を入れてください（あと 2 回）/.test(await panel(pg)) && f.over <= 0 && (width < 1100 || f.okBottom <= f.vh), f);
-    await shot(pg, 'clock-bd-ng-' + width);
+    t('H ' + vn + ': 違うパスコードでは打刻できず、入れ直すよう案内する（誕生日とは言わない）', o.st.punches.length === 0 && o.st.checks.length === 1 && /パスコードが違います。もう一度入れてください（あと 2 回）/.test(await panel(pg)) && await noBd() && f.over <= 0 && (width < 1100 || f.okBottom <= f.vh), f);
+    await shot(pg, 'clock-ng-' + width);
     await keys(pg, '0405'); await tap(pg, '#k-panel [data-k="ok"]'); await pg.waitForTimeout(600);
     t('H ' + vn + ': 同じ誕生日の人がいても、選んだ人（s1）の打刻として記録される', o.st.punches.length === 1 && o.st.punches[0].p_staff_id === 's1' && /見本 一郎/.test(await panel(pg)) && !/見本 二美/.test(await panel(pg)), o.st.punches);
-    t('H ' + vn + ': 記録の後、端末に番号（誕生日の4桁）が残らない・画面の例外 0', await pg.evaluate(() => !/0405/.test(JSON.stringify(localStorage) + JSON.stringify(sessionStorage))) && o.errors.length === 0, o.errors);
+    t('H ' + vn + ': 記録の後、端末にパスコードが残らない・画面の例外 0', await pg.evaluate(() => !/0405/.test(JSON.stringify(localStorage) + JSON.stringify(sessionStorage))) && o.errors.length === 0, o.errors);
     await o.ctx.close();
   }));
   {
     const o = await open({ width: 1194, height: 700 }, { bd: true }), pg = o.page;
-    await tap(pg, '[data-g="out"]'); await tap(pg, '#k-panel [data-sid="s3"]');
-    t('H: 職員マスタに誕生日が無い人には「パスコード（今までの番号）を入れてください」と出る', /パスコード（今までの番号）を入れてください/.test(await panel(pg)));
+    await tap(pg, '[data-g="out"]'); await tap(pg, '#k-panel [data-sid="s5"]'); await tap(pg, '#k-panel [data-k="abc"]');
+    await keys(pg, 'AB12CD'); const dots = await pg.textContent('#k-code');
+    await tap(pg, '#k-panel [data-k="ok"]'); await pg.waitForTimeout(600);
+    t('H: 本人が決めた英字まじりの6文字で打刻できる・画面には●だけ・端末に残らない', dots === '●●●●●●' && o.st.punches.length === 1 && o.st.punches[0].p_staff_id === 's5' && o.st.punches[0].p_code === 'AB12CD' && await pg.evaluate(() => !/AB12CD/i.test(JSON.stringify(localStorage))), { dots, p: o.st.punches });
+    o.st.punches.length = 0; await tap(pg, '#k-panel'); await pg.waitForSelector('main[data-v="home"]');
+    await tap(pg, '[data-g="in"]'); await tap(pg, '#k-panel [data-sid="s1"]');
+    t('H: 次の人の画面では、英字のボタンは閉じている', await pg.evaluate(() => document.querySelectorAll('#k-panel .keys button').length) === 12);
+    await pg.keyboard.type('ab1'); t('H: キーボードの英字も入る', await pg.textContent('#k-code') === '●●●');
     await tap(pg, '#k-panel [data-k="home"]');
     await tap(pg, '#k-panel [data-k="bycode"]');
     let f = await fit(pg);
-    t('H: 番号だけの打刻の画面にも誕生日の案内が出る・決定まで1画面に入る', /誕生日の4桁（4月5日なら 0405）を入れてください/.test(await panel(pg)) && f.okBottom <= f.vh && f.over <= 0, f);
+    t('H: 番号だけの打刻の画面にも誕生日の案内が出ない・決定まで1画面に入る', /打刻の番号を入れてください/.test(await panel(pg)) && /4〜6桁の番号/.test(await panel(pg)) && !/誕生日|0405/.test(await panel(pg)) && f.okBottom <= f.vh && f.over <= 0, f);
     await keys(pg, '0405'); await tap(pg, '#k-panel [data-k="ok"]'); await pg.waitForTimeout(500); f = await fit(pg);
     t('H: 番号だけの打刻で同じ誕生日の人が2人いる時は、名前を選ぶよう案内して記録しない', o.st.punches.length === 0 && /同じ番号の人が2人以上います。最初の画面へ戻り、名前を選んで打刻してください/.test(await panel(pg)) && f.over <= 0, f);
     await shot(pg, 'clock-bd-many');
@@ -401,7 +410,7 @@ try {
     await tap(pg, '#k-panel [data-k="back"]'); o.st.down = true;
     if (await pg.$('#k-panel [data-k="home"]')) await tap(pg, '#k-panel [data-k="home"]');
     await tap(pg, '#k-panel [data-k="bycode"]'); await keys(pg, '0405'); await tap(pg, '#k-panel [data-k="ok"]'); await pg.waitForTimeout(500);
-    t('H: 番号だけの打刻で通信が切れた時は、同じ誕生日の人がいると記録されないことと、名前を選ぶ道を知らせる', /通信できません。/.test(await panel(pg)) && /同じ誕生日の人がほかにいる時は記録されません。名前が出る人は、最初の画面へ戻って名前を選んでください。/.test(await panel(pg)) && await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 0, await panel(pg));
+    t('H: 番号だけの打刻で通信が切れた時は、同じ番号の人がいると記録されないことと、名前を選ぶ道を知らせる（入れた番号は出さない）', /通信できません。/.test(await panel(pg)) && !/0405/.test(await panel(pg)) && /同じ番号の人がほかにいる時は記録されません。名前が出る人は、最初の画面へ戻って名前を選んでください。/.test(await panel(pg)) && await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 0, await panel(pg));
     await shot(pg, 'clock-bd-offcode');
     await o.ctx.close();
   }
@@ -417,7 +426,7 @@ try {
   }
 
   /* 「職員と番号」の番号の欄の出し方（種類の答えごと）。架空の3人は職員No の番号（0001〜0003） */
-  const kd = (...x) => [200, { ok: true, staff: x.map(([bd, many], i) => ({ id: 'sK0' + (i + 1), bd, many })) }];
+  const kd = (...x) => [200, { ok: true, staff: x.map(([bd, many, own], i) => ({ id: 'sK0' + (i + 1), bd, many, own: !!own })) }];
   const toStaff = async (o) => {
     const pg = o.page;
     await pg.waitForSelector('[data-tab="staff"]', { timeout: 15000 }); await pg.waitForFunction(() => /読み込みました/.test(document.body.textContent), null, { timeout: 15000 });
@@ -435,7 +444,24 @@ try {
       const dlg = async (sid) => { await pg.evaluate((s) => document.querySelector('[data-act="m-vis"][data-sid="' + s + '"]').click(), sid); await pg.waitForTimeout(200); const x = await pg.evaluate(() => document.getElementById('g-dlg').textContent); await pg.evaluate(() => document.getElementById('g-dlg').close()); return x; };
       const has = await pg.evaluate(() => !!document.querySelector('[data-act="m-vis"]'));
       const a = has ? await dlg('sK01') : '', b = has ? await dlg('sK03') : '';
-      t('H: 「打刻画面に出さない」の窓: 同じ番号の人がいる人にだけ「打刻できなくなります」と出し、「今までどおり使えます」とは出さない', /番号で打刻する時は今までどおり使えます/.test(a) && !/打刻できなくなります/.test(a) && /打刻できなくなります/.test(b) && !/今までどおり使えます/.test(b), { a, b });
+      t('H: 「打刻画面に出さない」の窓: 同じ番号の人がいる人にだけ「打刻できなくなります」と出し、「今までどおり使えます」とは出さない', /番号で打刻する時は使えます/.test(a) && !/打刻できなくなります/.test(a) && /打刻できなくなります/.test(b) && !/番号で打刻する時は使えます/.test(b), { a, b });
+      await o.ctx.close();
+    },
+    async () => {
+      /* 0256: 本人が決めた人は値を出さず、理由つきではじめの物へ戻せる */
+      const o = await open({ width: 1440, height: 900 }, { page: 'kintai.html', kinds: () => kd([false, false, true], [true, false], [false, false]) }), pg = o.page, sent = [];
+      await o.ctx.route(/\/rest\/v1\/rpc\/kintai_pass_reset$/, (route) => { const h = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
+        if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: h });
+        sent.push(JSON.parse(route.request().postData())); return route.fulfill({ status: 200, contentType: 'application/json', headers: h, body: '{"ok":true}' }); });
+      await toStaff(o); await pg.waitForFunction(() => /本人が決めた/.test((document.querySelector('.kl-pin tbody') || {}).textContent || ''));
+      const c = await cells(pg);
+      t('H: 本人が決めた人は「本人が決めたパスコード」とだけ出し、今までの番号を出さない・「はじめのパスコードに戻す」はその人だけ', c.td[0] === '本人が決めたパスコード' && c.td[1] === '誕生日の4桁' && await pg.evaluate(() => Array.from(document.querySelectorAll('[data-act="pass-back"]')).map((x) => x.getAttribute('data-sid')).join()) === 'sK01', c);
+      await shot(pg, 'kintai-staff-own');
+      await pg.click('[data-act="pass-back"]'); await pg.waitForSelector('#g-dlg[open]'); await shot(pg, 'kintai-pass-back');
+      await pg.click('#g-dlg [data-act="pass-back-go"]'); await pg.waitForTimeout(200); const n0 = sent.length;
+      await pg.evaluate(() => { const x = document.querySelector('#g-dlg textarea, #g-dlg input[type="text"], #g-dlg #e-reason'); x.value = '見本の理由'; x.dispatchEvent(new Event('input', { bubbles: true })); });
+      await pg.click('#g-dlg [data-act="pass-back-go"]'); await pg.waitForTimeout(800);
+      t('H: 理由が無い間は送らず、理由つきで1回だけ送って窓を閉じる', n0 === 0 && sent.length === 1 && sent[0].p_staff_id === 'sK01' && sent[0].p_reason === '見本の理由' && !(await pg.$('#g-dlg[open]')) && o.errors.length === 0, { n0, sent, e: o.errors });
       await o.ctx.close();
     },
     async () => {

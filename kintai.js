@@ -163,6 +163,7 @@
     review: '要確認が残っているため締められません（前の版の画面から締めようとした時など）。読み直して、要確認を1件ずつ「認める／認めない」で決めてから締めてください。',   /* 0120 */
     payrolllocked: 'この月分の給与が確定（または書き出し済み）のため、締めを解除できません。先に給与の画面で確定を取り消してください。' };   /* v5 1-2（文は仮置き） */
   /* 有給の窓では、打刻向けの言い方の断り（badkind・badvalue）を有給の言葉に替える */
+  var ADJ_CONFLICT = '開いてから有給の記録が変わったため、まだ保存していません。今の残りを読み直したので、確かめてからもう一度押してください。';   /* 残りの直し（0257・文は仮置き） */
   var NG_LEAVE = { badkind: '付与の種類が違います（移行の残りか、手で足すかを選んでください）。', badvalue: '入れた値を受け付けられませんでした（日数・週の所定日数・時間・メモの長さを確かめてください）。',
     locked: 'その日は締めた月分に入っているため、足すことも取り消すこともできません。直す時は管理者が締めを解除してください。',
     dup: 'その日の有休の使用はもう入っています（同じ人・同じ日は1つまで）。または、その日の時間単位の有休・有給の特別休暇と合わせると1日の時間を超えます。直す時は、今の使用か休みを取り消してから足してください。' };   /* 反証レビュー（2026-11-20）: DB が重ねでも dup で断るので文を足した（仮置き） */
@@ -884,9 +885,9 @@
     return rpc('kintai_pass_kinds_get', {}).then(okOr).then(function (r) {
       if (my !== passGen) return;
       var by = {};
-      (Array.isArray(r.staff) ? r.staff : []).forEach(function (x) { if (x && typeof x.id === 'string') by['k' + x.id] = { bd: x.bd === true, many: x.many === true }; });
+      (Array.isArray(r.staff) ? r.staff : []).forEach(function (x) { if (x && typeof x.id === 'string') by['k' + x.id] = { bd: x.bd === true, own: x.own === true, many: x.many === true }; });
       /* 誕生日の人が1人もいない時は、0255 の前（または戻した後）と同じく今までの番号だけの表にする */
-      passSt = Object.keys(by).some(function (k) { return by[k].bd; }) ? { by: by } : { none: true };
+      passSt = Object.keys(by).some(function (k) { return by[k].bd || by[k].own; }) ? { by: by } : { none: true };
     })['catch'](function (e) {
       if (my !== passGen) return;
       if (!noDb(e)) note('打刻の番号の種類の読み込み', e);
@@ -898,14 +899,15 @@
     });
   }
   function passOf(s) { return passSt && passSt.by && s ? passSt.by['k' + s.staff_id] || null : null; }
-  /* 「番号を振り直す」が効く人だけ（誕生日の人・職員No の番号の人には効かない。種類が分からない間は出さない） */
-  function canRecode(s) { var k = passOf(s); return !fixedCode(s) && !!passSt && (!!passSt.none || !!(k && !k.bd)); }
+  /* 「番号を振り直す」が効く人だけ（本人が決めた人・誕生日の人・職員No の番号の人には効かない。種類が分からない間は出さない） */
+  function canRecode(s) { var k = passOf(s); return !fixedCode(s) && !!passSt && (!!passSt.none || !!(k && !k.bd && !k.own)); }
   /* 表と印刷に出す番号。誕生日の人は「誕生日の4桁」とだけ出す（値は出さない） */
   function passCell(s) {
     if (passSt && passSt.none) return '<b>' + esc(s.code) + '</b>';
     if (!passSt) return '<span class="raw">確かめています…</span>';
     var k = passOf(s);
     if (!k) return '<span class="tag rv">確かめられません</span>';
+    if (k.own) return '<b>本人が決めたパスコード</b>';   /* 統合 0256: 指紋だけを持つので、値は事務所にも分からない */
     return (k.bd ? '<b>誕生日の4桁</b>' : '<b>' + esc(s.code) + '</b><span class="tag rv">' + (s.master_id ? '職員マスタに誕生日なし' : '職員マスタと結んでいない') + '</span>') +
       (k.many ? '<span class="tag">同じ番号の人あり</span>' : '');
   }
@@ -915,7 +917,7 @@
     var rows = list.map(function (s) {
       return '<tr><td>' + esc(dispName(s)) + (s.display_name ? '<br><span class="raw">シフトの名前：' + esc(s.name) + '</span>' : '') + '</td><td>' + esc(officeName(s.office)) + '</td><td class="num">' + passCell(s) + '</td><td>' + esc(s.emp_code || '') + (s.emp_code ? '' : '<span class="tag rv">従業員コードなし</span>') + '</td><td>' + (s.active === false ? '<span class="tag">休止中</span>' : '') + '</td>' +
         staffMasterCells(s) +
-        '<td class="no-print">' + (canRecode(s) ? '<button type="button" class="btn sm" data-act="recode" data-sid="' + esc(s.staff_id) + '">番号を振り直す</button>' : '') + '<button type="button" class="btn sm" data-act="dname" data-sid="' + esc(s.staff_id) + '">表示名を変える</button><button type="button" class="btn sm" data-act="fx-open" data-sid="' + esc(s.staff_id) + '">前提の時間</button>' + staffMasterBtns(s) + selfBtns(s) + '</td></tr>';
+        '<td class="no-print">' + (canRecode(s) ? '<button type="button" class="btn sm" data-act="recode" data-sid="' + esc(s.staff_id) + '">番号を振り直す</button>' : '') + ((passOf(s) || {}).own ? '<button type="button" class="btn sm" data-act="pass-back" data-sid="' + esc(s.staff_id) + '">はじめのパスコードに戻す</button>' : '') + '<button type="button" class="btn sm" data-act="dname" data-sid="' + esc(s.staff_id) + '">表示名を変える</button><button type="button" class="btn sm" data-act="fx-open" data-sid="' + esc(s.staff_id) + '">前提の時間</button>' + staffMasterBtns(s) + selfBtns(s) + '</td></tr>';
     }).join('');
     var w = shiftInfo && shiftInfo.ok && shiftInfo.warnings.length ? '<div class="cd"><h2 style="font-size:16px;margin:0 0 8px">シフトの記号で気になる所</h2><div class="tw"><table><thead><tr><th>職員</th><th>日</th><th>内容</th></tr></thead><tbody>' +
       shiftInfo.warnings.map(function (x) { var s = (data.staff || []).filter(function (y) { return y.staff_id === x.staff_id; })[0]; return '<tr><td>' + esc(s ? dispName(s) : x.staff_id) + '</td><td>' + esc(x.date) + '</td><td>' + esc(x.msg) + '</td></tr>'; }).join('') + '</tbody></table></div></div>' : '';
@@ -924,7 +926,7 @@
       printable.map(function (s) { return '<tr><td>' + passCell(s) + '</td><td>' + esc(dispName(s)) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
       masterHtml() +
       '<div class="cd no-print"><div class="row"><button type="button" class="btn sm" data-act="import">シフトから職員と予定を取り込む</button><button type="button" class="btn sm" data-act="print">番号の表を印刷（番号と名前だけ・休止中の人は出しません）</button></div>' +
-      '<p class="help">' + (passSt && passSt.none ? '打刻の番号は、' : '打刻の番号は、誕生日の月日4桁（4月5日なら 0405）です。職員マスタの誕生日から自動で決まり、職員マスタを直すとすぐ変わります。「同じ番号の人あり」の人は、タブレットで名前を選んで打刻します（番号だけの打刻は使えません）。職員マスタに誕生日が無い人・結んでいない人だけは、この表に出ている今までの番号で打刻します。今までの番号は、') +
+      '<p class="help">' + (passSt && passSt.none ? '打刻の番号は、' : 'はじめの打刻の番号（パスコード）は、誕生日の月日4桁（4月5日なら 0405）です。職員マスタの誕生日から自動で決まり、職員マスタを直すとすぐ変わります。本人が「自分の勤怠」で英数字4〜6文字に変えると「本人が決めたパスコード」と出ます（中身は事務所にも分かりません。忘れた時は「はじめのパスコードに戻す」を押します）。「同じ番号の人あり」の人は、タブレットで名前を選んで打刻します（番号だけの打刻は使えません）。職員マスタに誕生日が無い人・結んでいない人だけは、この表に出ている今までの番号で打刻します。今までの番号は、') +
       '職員マスタと結んだ人は職員マスタの職員No の頭に 0 を付けた番号（職員No 001 なら 0001）です。結んでいない人・職員No の無い人には自動で番号を振ります。' + (passSt && passSt.none ? 'タブレットではこの番号を入れて打刻します。' : '') + '番号は本人にだけ伝えてください。従業員コードはシフトアプリの職員の設定（freee の従業員コード）から取り込み、頭の A を抜いた4桁（A001 なら 0001）にして給与への出力に使います。この表は従業員コードの順です。シフトアプリで退職・休職・非表示にした人は「休止中」になり、タブレットで番号を入れても見つかりません。</p>' +
       (passSt && passSt.err ? '<div class="band warn" role="status">打刻の番号が誕生日か今までの番号かを読めませんでした。<button type="button" class="btn sm" data-act="m-reload">もう一度読む</button></div>' : '') +
       '<div class="tw"><table class="kl-pin"><thead><tr><th>氏名</th><th>主事業所</th><th class="num">打刻の番号</th><th>従業員コード</th><th>状態</th><th>元</th><th>職員マスタ</th><th>打刻画面</th><th class="no-print"></th></tr></thead><tbody>' + (rows || '<tr><td colspan="9" class="empty">まだ職員がいません。シフトから取り込んでください。</td></tr>') + '</tbody></table></div></div>' + (w ? '<div class="no-print">' + w + '</div>' : '');
@@ -1094,7 +1096,7 @@
       var manual = Array.isArray(x.lg.uses) ? x.lg.uses : [];
       /* v5 段4: 時間単位の有休は、さかのぼって読んだ月分の休暇の種類の行から作り、使用に足す（1日＝設定の1日の所定の時間） */
       var dh0 = lvCfg().dayHours, abs = absOfMonths(x.months), hourly = L.hourlyUses ? L.hourlyUses(abs, function (sid0) { return L.dayMinOf ? L.dayMinOf(prof[sid0], dh0) : dh0 * 60; }) : [];   /* 1日の時間は人ごと（反証レビュー） */
-      leaveSt = { profiles: prof, grants: Array.isArray(x.lg.grants) ? x.lg.grants : [], manual: manual, uses: L.usesFromMonth(x.months, manual).concat(hourly), months: x.months, absences: abs };
+      leaveSt = { profiles: prof, grants: Array.isArray(x.lg.grants) ? x.lg.grants : [], adjusts: Array.isArray(x.lg.adjusts) ? x.lg.adjusts : null, sigs: x.lg.sigs || {}, manual: manual, uses: L.usesFromMonth(x.months, manual).concat(hourly), months: x.months, absences: abs };
       if (x.months !== keep) monthCache = {};   /* v5（反証レビュー）: さかのぼりの月分を新しく読んだ時は、前に開いた月分の控えを捨てる（古い計算を上に重ねない） */
     })['catch'](function (e) {
       if (my !== leaveGen) return;
@@ -1106,7 +1108,7 @@
       /* v5 段2・3: ホーム・月の一覧・個人の月も、有給と36協定の箱・印をこの読み込みから出す */
       if (view === 'app' && (tab === 'leave' || tab === 'home' || tab === 'grid' || tab === 'list' || tab === 'shift' || tab === 'person' || tab === 'shaho') && !busy && !printAll) paint();   /* 社保の知らせも同じ月分を使う */
       /* v5 C3: 開き直した窓に、保存していない入力（今の保存で使った欄を除く）を戻す（読み直しで黙って消さない） */
-      if (dlgCtx && dlgCtx.mode === 'leave' && $('g-dlg').open) { var kp = dlgCtx.keep || null; openLeave(dlgCtx.sid); if (kp) dlgPut(kp); absKindShow(); }   /* v5 段4: 戻した休暇の種類に合う欄を出す */
+      if (dlgCtx && dlgCtx.mode === 'leave' && $('g-dlg').open) { var kp = 'keep' in dlgCtx ? dlgCtx.keep : keepOf(dlgCtx, ''); openLeave(dlgCtx.sid, dlgCtx.seq); if (kp) dlgPut(kp); absKindShow(); if (kp && kp[ADJ_OPEN]) adjShow(kp[ADJ_OPEN], !('lv-j-days' in kp), true); }   /* v5 段4: 戻した休暇の種類に合う欄を出す */
     });
   }
   /* v5 段4: 読んだ月分の休暇の種類の行（同じ行は1つ・取り消していない行だけ＝月の読み出しが返す行） */
@@ -1169,7 +1171,8 @@
     var prof = leaveSt.profiles[s.staff_id] || null, m = masterOf(s);
     var grants = leaveSt.grants.filter(function (g) { return g && g.staff_id === s.staff_id; });
     var uses = leaveSt.uses.filter(function (u) { return u.staff_id === s.staff_id; });
-    return { s: s, m: m, prof: prof, grants: grants, uses: uses, sm: L.summary({ hireDate: m && m.hire_date, profile: prof, grants: grants, uses: uses, asOf: today() }), needWeekly: L.needsWeekly(m && m.employment_type, prof) };
+    var adjusts = (leaveSt.adjusts || []).filter(function (a) { return a && a.staff_id === s.staff_id; });   /* 残りの直し（0257） */
+    return { s: s, m: m, prof: prof, grants: grants, uses: uses, adjusts: adjusts, sm: L.summary({ hireDate: m && m.hire_date, profile: prof, grants: grants, uses: uses, adjusts: adjusts, asOf: today() }), needWeekly: L.needsWeekly(m && m.employment_type, prof) };
   }
   function obTag(ob) {
     if (ob.state === 'none') return '<span class="raw">対象外</span>';
@@ -1190,7 +1193,7 @@
       if (sm.proportional) wk += '<span class="tag">比例付与</span>';
       if (sm.openingMissing) hire += '<span class="tag rv">移行日が未設定</span>';
       var nx = sm.next ? esc(ymdJa(sm.next.grant_date)) + '　' + esc(String(sm.next.days)) + ' 日' + (sm.next.status === 'skip' ? '<span class="tag">付与しない</span>' : '') : '<span class="raw">—</span>';
-      var rem = '<b>' + esc(dTxt(b.remain, s.staff_id)) + '</b>' + (b.over ? '<span class="tag ng">付与の無い使用 ' + esc(dTxt(b.over, s.staff_id)) + '</span>' : '') + (b.planned ? '<span class="raw">（この先の予定 ' + esc(dTxt(b.planned, s.staff_id)) + '）</span>' : '');
+      var rem = '<b>' + esc(dTxt(b.remain, s.staff_id)) + '</b>' + (b.over ? '<span class="tag ng">付与の無い使用 ' + esc(dTxt(b.over, s.staff_id)) + '</span>' : '') + (b.adjMiss.length || b.adjShort ? '<span class="tag rv">残りの直しを確かめてください</span>' : '') + (b.planned ? '<span class="raw">（この先の予定 ' + esc(dTxt(b.planned, s.staff_id)) + '）</span>' : '');
       var soon = b.soon ? esc(dTxt(b.soon.days, s.staff_id)) + '（' + esc(ymdJa(b.soon.expires)) + ' まで）' : '<span class="raw">—</span>';
       var ob = sm.obligation;
       return '<tr><td>' + esc(dispName(s)) + '</td><td>' + hire + '</td><td>' + wk + '</td><td>' + nx + '</td><td class="num">' + rem + '</td><td>' + soon + '</td><td class="num">' + (ob.state === 'none' ? '<span class="raw">—</span>' : esc(String(ob.used)) + ' 日') + '</td><td>' + obTag(ob) + '</td>' +
@@ -1534,8 +1537,9 @@
   }
   /* 直しの履歴（kintai_edits）の action の言い方。DB の勤怠の移行（0098〜0112）が書く action は全部ここに置く（内部の名前のまま出さない・v5 1-3・試験 kintai_edits_label_test） */
   var ACT_LABEL = { notice_add: '打刻漏れを本人に知らせた', notice_void: '打刻漏れの知らせを取り消した', sched_set: '予定を直した', sched_off: '予定を休みにした', sched_clear: '予定の手直しを外した', fixed_put: '前提の時間を入れた', fixed_void: '前提の時間を取り消した', display_name: '表示名を変えた', punch_add: '打刻を足した', punch_void: '打刻を取り消した', extra_put: '補助項目を入れた', extra_void: '補助項目を取り消した', day_put: '承認・休憩・メモ・印', code_reset: '番号を振り直した', code_fixed: '打刻の番号を職員No に合わせた', month_lock: '月を締めた', month_unlock: '締めを解除した', settings_put: '設定を変えた', schedule_put: 'シフトを取り込んだ', staff_sync: 'シフトから職員を取り込んだ',
-    master_import: '職員マスタと突き合わせた', master_add: '職員マスタから職員を足した', staff_link: '職員マスタとの結び付けを直した', clock_visible: '打刻画面に出す・出さないを変えた',
+    master_import: '職員マスタと突き合わせた', master_add: '職員マスタから職員を足した', staff_link: '職員マスタとの結び付けを直した', clock_visible: '打刻画面に出す・出さないを変えた', pass_reset: '打刻のパスコードをはじめの物に戻した',
     leave_profile: '有給の設定を変えた', leave_grant_add: '有給の付与を足した', leave_grant_void: '有給の付与を取り消した', leave_use_add: '有休の使用を足した', leave_use_void: '有休の使用を取り消した',
+    leave_adjust_add: '有給の残りを直した', leave_adjust_void: '有給の残りの直しを取り消した',
     managers_add: '勤怠の管理者に足した', managers_remove: '勤怠の管理者から外した',
     managers_set_on: '設定の保存を任せた', managers_set_off: '設定の保存を任せるのをやめた',   /* 統合 0227 */
     absence_add: '休暇を入れた', absence_void: '休暇を取り消した',   /* v5 段4（統合 0113） */
@@ -1552,6 +1556,8 @@
     return k;
   }
   function nOf(v) { var n = +v; return isFinite(n) ? n : null; }
+  /* 残りの直しの増減（履歴用・日数のまま小数2けたまで。人ごとの1日の時間は履歴では分からないため、時間に直さない） */
+  function adjDaysJa(v) { var n = nOf(v) || 0; return (n < 0 ? '−' : '＋') + String(Math.round(Math.abs(n) * 100) / 100) + '日'; }
   function daysJa(v) { var n = nOf(v); return n == null ? '' : n === 0.5 ? '半日' : String(n) + '日'; }
   function lenOf(v) { return Array.isArray(v) ? v.length : (nOf(v) || 0); }
   /* 空の値（null・undefined・''・[]・{}・'{}'）は全部「無し」とみなす（初めての設定の保存は前の値が null・後は既定の [] や null になるため・反証レビュー 2026-11-20） */
@@ -1599,6 +1605,8 @@
     if (e.action === 'leave_profile') return profTxt(b, a);
     if (e.action === 'leave_grant_add') return a.days != null ? '有給の付与 ' + daysJa(a.days) + 'を足した（付与日 ' + ymdSl(a.grant_date) + (a.kind === 'opening' || a.kind === 'manual' ? '・' + KIND_JA[a.kind] : '') + '）' : ACT_LABEL.leave_grant_add;
     if (e.action === 'leave_grant_void') return b.days != null ? '有給の付与 ' + daysJa(b.days) + '（付与日 ' + ymdSl(b.grant_date) + '）を取り消した' : ACT_LABEL.leave_grant_void;
+    if (e.action === 'leave_adjust_add') return a.days != null ? '有給の残りを ' + adjDaysJa(a.days) + ' 直した（付与日 ' + ymdSl(a.grant_date) + '）' : ACT_LABEL.leave_adjust_add;
+    if (e.action === 'leave_adjust_void') return b.days != null ? '有給の残りの直し ' + adjDaysJa(b.days) + '（付与日 ' + ymdSl(b.grant_date) + '）を取り消した' : ACT_LABEL.leave_adjust_void;
     if (e.action === 'leave_use_add') return a.days != null ? '有休の使用 ' + daysJa(a.days) + 'を足した' : ACT_LABEL.leave_use_add;
     if (e.action === 'leave_use_void') return b.days != null ? '有休の使用 ' + daysJa(b.days) + 'を取り消した' : ACT_LABEL.leave_use_void;
     if (e.action === 'managers_add') return ACT_LABEL.managers_add + (a.email ? '（' + a.email + '）' : '');
@@ -2770,6 +2778,7 @@
   function closeDlg() { wipeEnroll(); dlgCtx = null; try { $('g-dlg').close(); } catch (_) { $('g-dlg').removeAttribute('open'); } }
   function dirty() {
     if (!dlgCtx || !DIRTY_MODES[dlgCtx.mode] || dlgCtx.init == null) return false;
+    if (dlgCtx.mode === 'leave') { var lk = keepOf(dlgCtx, '') || {}; for (var k in lk) if (k !== ADJ_OPEN) return true; return false; }   /* 有給の窓は欄ごとに比べる（残りを直す欄に自動で入れた値は、直しに数えない） */
     return formState() !== dlgCtx.init;
   }
   function radioVal(name) { var e = document.querySelector('#g-dlg-b input[name="' + name + '"]:checked'); return e ? e.value : ''; }
@@ -3388,9 +3397,24 @@
     var show = s.clock_visible === false;
     dlgCtx = { mode: 'clockvis', sid: sid, to: show };
     var many = !show && !!(passOf(s) || {}).many;   /* 同じ番号の人がほかにいる人は、名前を出さないと番号でも打刻できない（0255） */
-    openDlg(dispName(s) + ' さんを打刻画面に' + (show ? '出す' : '出さない'), '<p>' + (show ? '打刻画面の名簿に名前を出します（休止中の人は出ません）。' : '打刻画面の名簿に名前を出さなくなります。' + (many ? '' : '番号で打刻する時は今までどおり使えます。')) + '</p>' +
+    openDlg(dispName(s) + ' さんを打刻画面に' + (show ? '出す' : '出さない'), '<p>' + (show ? '打刻画面の名簿に名前を出します（休止中の人は出ません）。' : '打刻画面の名簿に名前を出さなくなります。' + (many ? '' : '番号で打刻する時は使えます（ほかの人が同じパスコードに決めた時は、番号だけでは打刻できません）。')) + '</p>' +
       (many ? '<div class="band warn" role="status">同じ番号の人がほかにいるため、名前を出さないと、この人はタブレットで打刻できなくなります。</div>' : '') + reasonRow(''), false, show ? '出す' : '出さない', 'm-vis-go');
     dlgCtx.init = formState();
+  }
+  /* 本人が決めたパスコードを忘れた時に、はじめのパスコード（誕生日の4桁か今までの番号）へ戻す（統合 0256・理由つき・直しの履歴に残る） */
+  function openPassBack(sid) {
+    var s = staffById(sid); if (!s) return;
+    dlgCtx = { mode: 'passback', sid: sid };
+    openDlg(dispName(s) + ' さんの打刻のパスコードを戻す', '<p>本人が決めたパスコードは使えなくなり、はじめのパスコード（誕生日の月日4桁。職員マスタに誕生日が無い人は今までの番号）で打刻します。本人は「自分の勤怠」でもう一度決められます。</p>' + reasonRow(''), false, '戻す', 'pass-back-go');
+    dlgCtx.init = formState();
+  }
+  function savePassBack(btn) {
+    if (!dlgCtx || dlgCtx.mode !== 'passback' || busy) return;
+    var ctx = dlgCtx, msg = $('e-msg'), reason = needReason(msg); if (!reason) return;
+    busy = true; var restore = pressBusy(btn, '保存しています…', $('g-dlg-f'));
+    rpc('kintai_pass_reset', { p_staff_id: ctx.sid, p_reason: reason }).then(okOr).then(function () {
+      busy = false; closeDlg(); toast('戻しました（' + nameOf(ctx.sid) + ' さん）'); return load(false);
+    })['catch'](function (e) { busy = false; restore(); note('打刻のパスコードを戻す', e); if ($('g-dlg').open) msg.textContent = msgOf(e); else toast(msgOf(e)); });
   }
   function saveClockVis(btn) {
     if (!dlgCtx || dlgCtx.mode !== 'clockvis' || busy) return;
@@ -3425,10 +3449,13 @@
   /* ── v4: 有給の窓（1人分の付与・使用・設定。足す・取り消すは1つずつ保存し、保存したら記録を読み直して窓を描き直す） ── */
   var KIND_JA = { auto: '自動', opening: '移行の残り', manual: '手で足した' };
   var ST_JA = { ok: '数える', skip: '付与しない', opening: '移行日より前（数えない）' };
-  function openLeave(sid) {
+  /* 残りの直しの増減の文（＋1.5日・＋2.1日・−3 時間）。0.1日きざみの値は日のまま、ほかは人ごとの1日の時間で時間に直す */
+  function adjTxt(v, sid) { var n = Math.abs(+v), d1 = Math.abs(n * 10 - Math.round(n * 10)) < 1e-6; return (+v < 0 ? '−' : '＋') + (d1 ? Math.round(n * 10) / 10 + '日' : nTxt(n, sid).replace(/^0日 /, '')); }
+  var leaveSeq = 0;   /* 有給の窓を人が開くたびに進む番号（読み直しの描き直しでは進めない）。閉じて開き直した窓へ、前の窓の保存を続けないため */
+  function openLeave(sid, seq) {
     var s = staffById(sid); if (!s || !leaveSt || leaveSt.err) return;
     var x = leaveOf(s), sm = x.sm, bal = sm.balance, p = x.prof || {}, td = today();
-    var lotKey = function (l) { return l.kind + '|' + l.grant_date + '|' + (l.id || ''); }, lotBy = {};
+    var lotKey = function (l) { return L.lotKey(l.kind, l.grant_date, l.id); }, lotBy = {}, canAdj = !!leaveSt.adjusts;   /* 直しの表が無い（0257 の前の）DB では出さない */
     bal.lots.forEach(function (l) { lotBy[lotKey(l)] = l; });
     var gl = sm.auto.map(function (g) { return { g: g, auto: true, date: g.grant_date }; }).concat(x.grants.map(function (g) { return { g: g, auto: false, date: g.grant_date }; }));
     gl.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
@@ -3438,8 +3465,15 @@
       var st = it.auto ? ST_JA[g.status] : (v ? '取り消し: ' + (g.void_reason || '') : '数える');
       if (lot) st = lot.state === 'expired' ? '期限切れ' : lot.state === 'future' ? 'これから' : '使える';
       return '<tr><td class="' + (v ? 'void' : '') + '">' + esc(ymdJa(g.grant_date)) + '</td><td class="num ' + (v ? 'void' : '') + '">' + esc(String(+g.days)) + '</td><td>' + esc(KIND_JA[kind]) + (it.auto && g.proportional ? '（比例）' : '') + '</td><td>' + esc(ymdJa(L.expiresOf(g.grant_date))) + '</td>' +
-        '<td class="num">' + (lot ? esc(nTxt(lot.used, sid)) : '') + '</td><td class="num">' + (lot ? esc(nTxt(lot.remain, sid)) : '') + '</td><td>' + esc(st) + (!it.auto && g.note ? '<span class="raw">・' + esc(g.note) + '</span>' : '') + '</td>' +
+        '<td class="num">' + (lot ? esc(nTxt(lot.used, sid)) : '') + '</td><td class="num">' + (lot ? esc(nTxt(lot.remain, sid)) + (lot.adj ? '<br><span class="raw">直し ' + esc(adjTxt(lot.adj, sid)) + '</span>' : '') + (canAdj && lot.state === 'valid' ? '<br><button type="button" class="btn sm" data-act="lv-adj-open" data-key="' + esc(lotKey(lot)) + '">残りを直す</button>' : '') : '') + '</td><td>' + esc(st) + (!it.auto && g.note ? '<span class="raw">・' + esc(g.note) + '</span>' : '') + '</td>' +
         '<td>' + (!it.auto && !v ? '<button type="button" class="btn sm ng" data-act="lv-grant-void" data-id="' + esc(g.id) + '">取り消す</button>' : '') + '</td></tr>';
+    }).join('');
+    /* 残りの直しの一覧（0257・新しい順・取り消した行も出す） */
+    var arows = x.adjusts.slice().sort(function (a, b) { return String(a.created_at || '') < String(b.created_at || '') ? 1 : -1; }).map(function (a) {
+      var v = !!a.voided_at, miss = !v && bal.adjMiss.indexOf(a.id) >= 0, c = v ? 'void' : '';
+      return '<tr><td class="' + c + '">' + esc(ymdJa(a.adj_date)) + '</td><td class="' + c + '">' + esc(ymdJa(a.grant_date)) + ' の付与</td><td class="num ' + c + '">' + esc(adjTxt(a.days, sid)) + '</td>' +
+        '<td>' + esc(a.reason || '') + (v ? '<span class="raw">取り消し: ' + esc(a.void_reason || '') + '</span>' : '') + (miss ? '<span class="tag rv">当たる付与が無いため数えていません（入職日・移行日の変更か、付与の取り消しのため）</span>' : '') + '</td>' +
+        '<td>' + (v ? '' : '<button type="button" class="btn sm ng" data-act="lv-adj-void" data-id="' + esc(a.id) + '">取り消す</button>') + '</td></tr>';
     }).join('');
     var voidU = leaveSt.manual.filter(function (u) { return u && u.staff_id === sid && u.voided_at; }).map(function (u) { return { use_date: u.use_date, days: +u.days, src: 'manual', id: u.id, note: u.note || '', voided: true, why: u.void_reason || '' }; });
     /* 時間単位の有休（v5 段4）は下の「休暇」の一覧に出す（取り消しもそこで） */
@@ -3450,7 +3484,7 @@
         '<td>' + esc(u.note || '') + (v ? '<span class="raw">取り消し: ' + esc(u.why) + '</span>' : '') + '</td><td>' + (u.src === 'manual' && !v ? '<button type="button" class="btn sm ng" data-act="lv-use-void" data-id="' + esc(u.id) + '" data-date="' + esc(u.use_date) + '">取り消す</button>' : '') + '</td></tr>';
     }).join('');
     var ob = sm.obligation;
-    dlgCtx = { mode: 'leave', sid: sid, rev: x.prof ? x.prof.rev || 0 : 0, prof: p };
+    dlgCtx = { mode: 'leave', sid: sid, seq: seq || ++leaveSeq, rev: x.prof ? x.prof.rev || 0 : 0, prof: p };
     var b = '<div class="kv"><span>入職日</span><b>' + (sm.hire ? esc(ymdJa(sm.hire)) : '分かりません') + (x.m && x.m.hire_date ? '<span class="raw">（職員マスタ ' + esc(ymdJa(x.m.hire_date)) + '）</span>' : '') + '</b>' +
       '<span>残り</span><b>' + esc(dTxt(bal.remain, sid)) + (bal.soon ? '（期限の近い分 ' + esc(dTxt(bal.soon.days, sid)) + '・' + esc(ymdJa(bal.soon.expires)) + ' まで）' : '') + (bal.over ? '<span class="tag ng">付与の無い使用 ' + esc(dTxt(bal.over, sid)) + '</span>' : '') + '</b>' +
       '<span>次の付与</span><b>' + (sm.next ? esc(ymdJa(sm.next.grant_date)) + '　' + esc(String(sm.next.days)) + ' 日' : '—') + '</b>' +
@@ -3459,7 +3493,13 @@
       (sm.openingMissing ? '<div class="band warn" style="margin-top:8px">移行日が未設定です。移行の残りがあるので、今はその最も遅い付与日の翌日（' + esc(ymdJa(sm.opening)) + '）を移行日とみなして数えています（設定しないと、自動の付与と重なって残りが多く出ることがあります）。下の設定の「移行日」に、残りを数えた日を入れてください。</div>' : '') +
       (x.needWeekly ? '<div class="band warn" style="margin-top:8px">雇用形態がパート・臨時ですが、週の所定日数が入っていません。下の設定に入れると比例付与で数えます（入れないと通常の付与で数えます）。</div>' : '') +
       '<fieldset><legend>付与</legend><div class="tw"><table><thead><tr><th>付与日</th><th class="num">日数</th><th>種類</th><th>期限（この日まで）</th><th class="num">使った</th><th class="num">残り</th><th>状態</th><th></th></tr></thead><tbody>' + (grows || '<tr><td colspan="8" class="empty">付与はまだありません</td></tr>') + '</tbody></table></div>' +
-      '<div class="row"><label>付与日 <input type="date" id="lv-g-date"></label><label>日数 <input type="number" id="lv-g-days" min="0.5" max="40" step="0.5" style="width:6em"></label>' +
+      (canAdj ? '<p class="help">残りの数が違う時は、その付与の「残りを直す」を押し、直した後の残りを入れます。直した日から数え、付与と使用の記録・締めた月分の勤怠と給与は変わりません。</p>' +
+        '<div id="lv-j-box" hidden><input type="hidden" id="lv-j-key"><div class="band"><b id="lv-j-head"></b><div class="row"><label>直した後の残り <input type="number" id="lv-j-days" min="0" max="60" step="0.1" style="width:6em"> 日</label>' +
+        '<label><input type="number" id="lv-j-hours" min="0" step="any" style="width:6em" aria-label="直した後の残りの時間"> 時間（1日＝' + esc(String(staffDayMin(sid) / 60)) + '時間）</label></div>' +
+        '<div class="row"><label style="flex:1">直す理由（必ず） <input type="text" id="lv-j-reason" maxlength="200" style="flex:1;min-width:14em"></label><button type="button" class="btn sm pri" data-act="lv-adj-add">この残りに直す</button><button type="button" class="btn sm" data-act="lv-adj-close">やめる</button></div></div></div>' +
+        (bal.adjShort ? '<div class="band warn">直しのうち ' + esc(nTxt(bal.adjShort, sid)) + (bal.adjShort * 2 === Math.round(bal.adjShort * 2) ? '日' : '') + 'は、付与の日数が減ったため引けていません（残りは 0 で止めています）。直しを取り消すか、残りを直してください。</div>' : '') +
+        (arows ? '<div class="tw"><table><thead><tr><th>残りを直した日</th><th>どの付与</th><th class="num">増減</th><th>理由</th><th></th></tr></thead><tbody>' + arows + '</tbody></table></div>' : '') : '') +
+      '<div class="row"><label>付与日 <input type="date" id="lv-g-date"></label><label>日数 <input type="number" id="lv-g-days" min="0.5" max="40" step="0.1" style="width:6em"></label>' +
       '<label>種類 <select id="lv-g-kind"><option value="opening">移行の残り</option><option value="manual">手で足す</option></select></label><label>メモ <input type="text" id="lv-g-note" maxlength="200"></label>' +
       (p.opening_date ? '' : '<label>移行日 <input type="date" id="lv-g-open" value="' + esc(td) + '"></label>') + '<button type="button" class="btn sm" data-act="lv-grant-add">付与を足す</button></div>' +
       (p.opening_date ? '' : '<p class="help">移行の残りを足す時は、移行日（残りを数えた日・既定は今日）も一緒に設定に入れます。移行日より前の自動の付与と使用は数えません。</p>') +
@@ -3479,6 +3519,33 @@
     openDlg(dispName(s) + ' さんの有給', b, true);
     absKindShow();
     dlgCtx.init = formState(); dlgCtx.initMap = dlgMap();
+  }
+  /* 残りを直す欄（0257）を、選んだ付与で開く。fill は今の残りを欄に入れるか（読み直しで開き直した時は、書いていた値を残す） */
+  function lvLotOf(sid, key) {
+    var s = staffById(sid), lots = s ? leaveOf(s).sm.balance.lots : [];
+    return lots.filter(function (l) { return l.state === 'valid' && L.lotKey(l.kind, l.grant_date, l.id) === key; })[0] || null;
+  }
+  function adjShow(key, fill, quiet) {
+    var box = $('lv-j-box'), lot = box && dlgCtx && key ? lvLotOf(dlgCtx.sid, key) : null; if (!box) return;
+    var im = dlgCtx.initMap || {}, ids = ['lv-j-days', 'lv-j-hours', 'lv-j-reason'];
+    if (!lot) { box.hidden = true; $('lv-j-key').value = im['lv-j-key'] = ''; ids.forEach(function (i) { $(i).value = im[i] = ''; }); return; }
+    /* 書きかけの直しを黙って消さない: 同じ付与なら欄へ戻るだけ・別の付与なら確かめる */
+    if (fill && !quiet && !box.hidden && ids.some(function (i) { return $(i).value !== im[i]; })) {
+      if ($('lv-j-key').value === key) { $('lv-j-days').focus(); return; }
+      if (!confirm('書きかけの「残りを直す」があります。消して、別の付与を直しますか？')) return;
+      $('lv-j-reason').value = '';
+    }
+    var sid = dlgCtx.sid;
+    $('lv-j-key').value = im['lv-j-key'] = key;
+    $('lv-j-head').textContent = ymdJa(lot.grant_date) + ' の付与（' + KIND_JA[lot.kind] + '）　今の残り ' + dTxt(lot.remain, sid);
+    dlgCtx.adjShown = lot.remain;
+    if (fill) {
+      var sp = L.splitDays(lot.remain, staffDayMin(sid));
+      $('lv-j-days').value = im['lv-j-days'] = String(sp.days); $('lv-j-hours').value = im['lv-j-hours'] = sp.hours ? String(sp.hours) : '';
+      dlgCtx.adj0 = $('lv-j-days').value + '|' + $('lv-j-hours').value;
+    }
+    box.hidden = false;
+    if (fill && !quiet) $('lv-j-days').focus();
   }
   /* v5 段4: 有給の窓の「休暇」（時間単位の有休・特別休暇・代休・振替休日）を入れる欄と、読んだ月分の一覧（取り消しは理由が必ず）。
      種類に合わない欄は隠す（data-ak に使う種類を並べる・absKindShow）。時間単位の有休は設定で使うにした時だけ選べる */
@@ -3531,10 +3598,16 @@
   }
   /* 保存に使った欄（戻さない）。ほかの欄で、開いた時から変えた所だけを残す */
   var LV_USED = { 'lv-use-add': /^lv-u-/, 'lv-use-void': /^lv-reason$/, 'lv-grant-add': /^(lv-g-|lv-reason$)/, 'lv-grant-void': /^lv-reason$/, 'lv-prof-save': /^(lv-p-|skip:|lv-reason$)/,
-    'lv-abs-add': /^lv-a-/, 'lv-abs-void': /^lv-reason$/ };   /* v5 段4: 休暇の欄 */
+    'lv-abs-add': /^lv-a-/, 'lv-abs-void': /^lv-reason$/,
+    'lv-adj-add': /^lv-j-/, 'lv-adj-void': /^lv-reason$/ };   /* v5 段4: 休暇の欄・残りの直し（0257） */
+  var ADJ_OPEN = 'adj:open';   /* 残りを直す欄を開いていた付与（欄の値とは別に控える） */
   function keepOf(ctx, act) {
     var now = dlgMap(), init = ctx.initMap || {}, out = {}, used = LV_USED[act], n = 0;
-    for (var k in now) if (now[k] !== init[k] && !(used && used.test(k))) { out[k] = now[k]; n++; }
+    for (var k in now) if (k !== 'lv-j-key' && now[k] !== init[k] && !(used && used.test(k))) { out[k] = now[k]; n++; }
+    if (now['lv-j-key'] && !(used && used.test('lv-j-key'))) {
+      out[ADJ_OPEN] = now['lv-j-key']; n++;
+      if ('lv-j-days' in out || 'lv-j-hours' in out) { out['lv-j-days'] = now['lv-j-days']; out['lv-j-hours'] = now['lv-j-hours']; }   /* 日と時間は組で残す。書いていなければ残さず、数え直した今の残りを入れ直す */
+    }
     return n ? out : null;
   }
   /* その日の実働（分）。開いている月分と、有給のために読んだ月分の計算から探す（無ければ 0） */
@@ -3549,6 +3622,46 @@
     return w;
   }
   function numOrNull(v) { return v === '' || v == null ? null : +v; }
+  /* 保存の後の読み直しだけが失敗した時は、押せないままの窓を残さず閉じて知らせる */
+  function leaveReread(sid) {
+    if (!leaveSt || !leaveSt.err || !dlgCtx || dlgCtx.mode !== 'leave') return;
+    closeDlg(); toast('保存しました（' + nameOf(sid) + ' さんの有給）。表示を読み直せなかったので、画面を読み込み直してください');
+  }
+  /* 残りを直す（0257）: 送る直前に、シフトの有休も含めて読み直し、今の残りが出していた値と違えば送らずに見せ直す（古い残りとの差を足さない） */
+  function adjSave(ctx, btn, o) {
+    var here = function () { return $('g-dlg').open && dlgCtx && dlgCtx.mode === 'leave' && dlgCtx.seq === ctx.seq; };
+    var restore = function () {}, hold = function (b, txt) {
+      var els = Array.prototype.slice.call(document.querySelectorAll('#g-dlg-b input,#g-dlg-b select')).filter(function (e) { return !e.disabled; }), r0 = pressBusy(b, txt, $('g-dlg-b'));
+      els.forEach(function (e) { e.disabled = true; });
+      $('e-msg').textContent = txt;
+      restore = function () { r0(); els.forEach(function (e) { e.disabled = false; }); };
+    };
+    var stop = function (m) { busy = false; restore(); if (here()) $('e-msg').textContent = m; else toast(m); if (view === 'app' && tab === 'leave') paint(); };
+    busy = true; hold(btn, '今の残りを確かめています…');
+    ctx.keep = keepOf(ctx, '');
+    loadLeave(true).then(function () {
+      restore = function () {};
+      if (!here()) { stop('窓を閉じたため、残りは直していません'); return null; }
+      if (!leaveSt || leaveSt.err || !leaveSt.adjusts) { restore = function () {}; closeDlg(); stop('有給の記録を読み直せなかったため、残りは直していません。画面を読み込み直してください'); return null; }
+      var lot = lvLotOf(ctx.sid, o.key), dm = staffDayMin(ctx.sid);
+      if (!lot || Math.abs(lot.remain - o.shown) * dm >= 0.5) { stop(ADJ_CONFLICT); return null; }
+      var n = L.adjustDays(lot.remain, o.days, o.hours, dm);
+      if (n == null) { stop('残りが変わっていません。'); return null; }
+      var cx = dlgCtx, b2 = document.querySelector('#g-dlg-b [data-act="lv-adj-add"]');
+      hold(b2, '保存しています…');
+      return rpc('kintai_leave_adjust_add', { p_staff_id: ctx.sid, p_grant_kind: lot.kind, p_grant_id: lot.id, p_grant_date: lot.grant_date, p_days: n,
+        p_uses: L.baseUses(leaveOf(staffById(ctx.sid)).uses, lot.grant_date, today()), p_seen: String(leaveSt.sigs[ctx.sid] || ''), p_reason: o.reason }).then(okOr).then(function () {
+        cx.keep = keepOf(cx, 'lv-adj-add');
+        busy = false; toast('保存しました（' + nameOf(ctx.sid) + ' さんの有給）');
+        return loadLeave(false).then(function () { leaveReread(ctx.sid); });
+      }, function (e) {
+        note('有給の保存', e);
+        if (!(e && e.kintai === 'conflict')) { stop(leaveMsg(e)); return null; }
+        cx.keep = keepOf(cx, '');
+        return loadLeave(true).then(function () { restore = function () {}; stop(ADJ_CONFLICT); });
+      });
+    })['catch'](function (e) { note('有給の残りの直し', e); stop('表示を読み直せませんでした。画面を読み込み直して、残りを確かめてください'); });
+  }
   function leaveAct(act, btn) {
     if (!dlgCtx || dlgCtx.mode !== 'leave' || busy) return;
     var ctx = dlgCtx, msg = $('e-msg'), reason = ($('lv-reason').value || '').trim(), call = null, at = null, at2 = null, then2 = null, isAbs = false, warnAfter = '';
@@ -3570,7 +3683,7 @@
     } else if (act === 'lv-grant-add') {
       var gd = $('lv-g-date').value, gn = +$('lv-g-days').value;
       if (!L.isDate(gd)) { msg.textContent = '付与日を入れてください。'; return; }
-      if (!(gn >= 0.5 && gn <= 40) || gn * 2 !== Math.round(gn * 2)) { msg.textContent = '日数は 0.5〜40 日（0.5 日きざみ）で入れてください。'; return; }
+      if (!(gn >= 0.5 && gn <= 40) || Math.abs(gn * 10 - Math.round(gn * 10)) > 1e-6) { msg.textContent = '日数は 0.5〜40 日（0.1 日きざみ）で入れてください。0.5 日より少ない残りは、0.5 日で足してから「残りを直す」で直してください。'; return; }
       call = ['kintai_leave_grant_add', { p_staff_id: ctx.sid, p_grant_date: gd, p_days: gn, p_kind: $('lv-g-kind').value === 'manual' ? 'manual' : 'opening', p_note: ($('lv-g-note').value || '').trim() }];
       /* 移行の残りを足す時に移行日が空なら、移行日も入れる（付与を先に保存し、続けて設定へ。設定で断られても計算は移行の残りの付与日からみなす） */
       if (call[1].p_kind === 'opening' && !(ctx.prof && ctx.prof.opening_date)) {
@@ -3579,6 +3692,21 @@
         if (od < gd) { msg.textContent = '移行日は、移行の残りの付与日より後の日にしてください。'; return; }
         then2 = ['kintai_leave_profile_put', { p_staff_id: ctx.sid, p_patch: { opening_date: od }, p_rev: ctx.rev, p_reason: reason || '移行の残りを入れたため、移行日も入れた' }];
       }
+    } else if (act === 'lv-adj-add') {
+      /* 残りを直す（0257）: 入れるのは直した後の残り。送るのは今の残りとの差（増減）と、画面が読んだ有給の記録の印（変わっていれば DB が conflict で断る） */
+      var jl = lvLotOf(ctx.sid, $('lv-j-key').value), jd = $('lv-j-days').value, jh = $('lv-j-hours').value, jm = staffDayMin(ctx.sid), jr = ($('lv-j-reason').value || '').trim();
+      if (!jl) { msg.textContent = 'どの付与の残りを直すかを、付与の一覧の「残りを直す」で選んでください。'; return; }
+      if (jd === '' && jh === '') { msg.textContent = '直した後の残りを入れてください。'; return; }
+      if (!(+jd >= 0 && +jd <= 60) || Math.abs(+jd * 10 - Math.round(+jd * 10)) > 1e-6) { msg.textContent = '残りの日数は 0〜60 日（0.1 日きざみ）で入れてください。'; return; }
+      if (!(+jh >= 0 && +jh * 60 < jm)) { msg.textContent = '残りの時間は 0 以上、1日の時間（' + (jm / 60) + '時間）より短く入れてください。'; return; }
+      var jn = jd + '|' + jh === ctx.adj0 ? null : L.adjustDays(jl.remain, jd, jh, jm);
+      if (jn == null) { msg.textContent = '残りが変わっていません。'; return; }
+      if (!jr) { msg.textContent = '直す理由を書いてください。'; $('lv-j-reason').focus(); return; }
+      adjSave(ctx, btn, { key: $('lv-j-key').value, shown: ctx.adjShown, days: jd, hours: jh, reason: jr });
+      return;
+    } else if (act === 'lv-adj-void') {
+      if (!needR()) return;
+      call = ['kintai_leave_adjust_void', { p_id: btn.getAttribute('data-id'), p_reason: reason }];
     } else if (act === 'lv-grant-void') {
       if (!needR()) return;
       call = ['kintai_leave_grant_void', { p_id: btn.getAttribute('data-id'), p_reason: reason }];
@@ -3653,6 +3781,7 @@
       var p2 = isAbs ? refreshAbsMonths([at, at2]).then(function () { return loadLeave(false); }) : loadLeave(false);
       if ((at && inPer(at)) || (at2 && inPer(at2))) p2 = p2.then(function () { return load(false); });   /* 手入力の有休・休暇はこの月分の計算にも入る（L8・v5 段4） */
       /* 開き直した窓にも注意を残す（知らせは消えるため） */
+      p2 = p2.then(function () { leaveReread(ctx.sid); });
       if (warnAfter) p2 = p2.then(function () { if ($('g-dlg').open && dlgCtx && dlgCtx.mode === 'leave' && $('e-msg')) $('e-msg').textContent = warnAfter; });
       return p2;
     })['catch'](function (e) {
@@ -4016,16 +4145,16 @@
     var G = window.KintaiLedger, td = today();
     var takenTxt = function (u) { return ymdJa(u.date) + (u.hourly ? '（' + (u.minutes / 60) + '時間）' : u.days === 0.5 ? '（半日）' : ''); };
     var people = ledgerStaff().map(function (s) {
-      var x = leaveOf(s), sm = x.sm, led = G.ledgerOf({ lots: sm.lots, uses: x.uses, asOf: td, openingDate: sm.opening });
+      var x = leaveOf(s), sm = x.sm, led = G.ledgerOf({ lots: sm.lots, uses: x.uses, asOf: td, openingDate: sm.opening, adjusts: x.adjusts });
       var rows = led.rows.map(function (r) {
         var hourTxt = r.takenHourMin ? fm(r.takenHourMin) : '';
         return '<tr><td>' + esc(ymdJa(r.base)) + (r.kind === 'opening' ? '<br>（移行の残り）' : '') + '</td><td class="num">' + esc(nTxt(r.days, s.staff_id)) + '</td><td>' + esc(ymdJa(r.base)) + '〜' + esc(ymdJa(r.until)) + '</td>' +
           '<td class="lg-dates">' + (r.taken.length ? esc(r.taken.map(takenTxt).join('、')) : '—') + (r.planned.length ? '<br>予定: ' + esc(r.planned.map(takenTxt).join('、')) : '') + '</td>' +
-          '<td class="num">' + esc(nTxt(r.takenDays, s.staff_id)) + '</td><td class="num">' + esc(hourTxt) + '</td><td class="num">' + esc(nTxt(r.remain, s.staff_id)) + '</td></tr>';
+          '<td class="num">' + esc(nTxt(r.takenDays, s.staff_id)) + '</td><td class="num">' + esc(hourTxt) + '</td><td class="num">' + esc(nTxt(r.remain, s.staff_id)) + (r.adj ? '<br>（直し ' + esc(adjTxt(r.adj, s.staff_id)) + '）' : '') + '</td></tr>';
       }).join('');
       return '<section class="lg-p"><h3 class="lg-n">' + esc(dispName(s)) + ' さん</h3><p class="lg-m">入職日 ' + esc(sm.hire ? ymdJa(sm.hire) : '分かりません') + (sm.opening ? '・移行日 ' + esc(ymdJa(sm.opening)) + '（この日より前の取得は記録にありません）' : '') + '・今の残り ' + esc(dTxt(sm.balance.remain, s.staff_id)) + '</p>' +
         '<table class="lg-t"><thead><tr><th>基準日</th><th class="num">付与日数</th><th>期間</th><th>取得した日（時季）</th><th class="num">取得日数</th><th class="num">時間単位</th><th class="num">残り</th></tr></thead><tbody>' +
-        (rows || '<tr><td colspan="7">付与はまだありません</td></tr>') + '</tbody></table></section>';
+        (rows || '<tr><td colspan="7">付与はまだありません</td></tr>') + '</tbody></table>' + (led.adjAfter ? '<p class="lg-m">最後の期間の後に、残りを直しています（直し ' + esc(adjTxt(led.adjAfter, s.staff_id)) + '）。今の残りは上の「今の残り」です。</p>' : '') + '</section>';
     }).join('');
     return '<div class="lg"><div class="lg-h su-print-head-host"><span class="lg-title">年次有給休暇管理簿</span><span class="su-print-head su-print-head-abs" data-su-print-head="name date"></span></div>' +
       '<p class="lg-c">' + esc(ymdJa(td)) + ' 時点。残りは期間の終わり（今の年は今日）の時点・取得日数は1日と半日の合計（時間単位は別の列）。</p>' + (people || '<p>職員がいません。</p>') + '</div>';
@@ -4621,7 +4750,9 @@
       else if (a === 'lv-reload') { leaveSt = null; loadLeave(true); paint(); }
       else if (a === 'sh-pay') { shPay = null; shPayLoad(true); paint(); }
       else if (a === 'sh-ex') shExempt(b.getAttribute('data-sid'), b.getAttribute('data-on') === '1', b);
-      else if (a === 'lv-use-add' || a === 'lv-use-void' || a === 'lv-grant-add' || a === 'lv-grant-void' || a === 'lv-prof-save' || a === 'lv-abs-add' || a === 'lv-abs-void') leaveAct(a, b);
+      else if (a === 'lv-use-add' || a === 'lv-use-void' || a === 'lv-grant-add' || a === 'lv-grant-void' || a === 'lv-prof-save' || a === 'lv-abs-add' || a === 'lv-abs-void' || a === 'lv-adj-add' || a === 'lv-adj-void') leaveAct(a, b);
+      else if (a === 'lv-adj-open') { if (!busy) adjShow(b.getAttribute('data-key'), true); }
+      else if (a === 'lv-adj-close') { if (!busy) adjShow('', false); }
       else if (a === 'lv-ledger') printLedger();
       else if (a === 'lt-add') ltAddRow();
       else if (a === 'ex-add-row') exAddRow();   /* 段A1: 補助項目 */
@@ -4634,6 +4765,8 @@
       else if (a === 'ex-reload') { exSt = null; paint(); loadExtras(true); }
       else if (a === 'ex-adopt') { exTouched = true; saveSettings(b); }   /* 段A1: 案のままで補助項目を使い始める（反証レビュー 2026-11-25 M3） */
       else if (a === 'recode') recode(b.getAttribute('data-sid'), b);
+      else if (a === 'pass-back') openPassBack(b.getAttribute('data-sid'));
+      else if (a === 'pass-back-go') savePassBack(b);
       else if (a === 'import') { if (isLocked()) alert('締めた月は取り込めません。'); else if (settingsLeaveOk()) { dropMonthCaches(); load(true); } }
       else if (a === 'lock') lockMonth(b);
       else if (a === 'fi-go') fiGo(b);   /* 2026-11-23: freee の月の集計の取り込み */
