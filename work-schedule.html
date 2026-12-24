@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-93EYKE8ZKVLEsmMrzSSVXejGQ4ik6l56hESPSNHdego='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-gTRMXwmeFZje+0fwe9AvjiVJHVnJsVr2wI9El4w0hhI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-10-27">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-12-17">
@@ -890,7 +890,7 @@ body.su-print-staff24 #rp-print, body.su-print-staff24range #rp-print { display:
     <button class="tray-btn" id="btnSelDel" title="選択した枠を消去（Delete）">🗑 消去</button>
     <button class="tray-btn" id="btnSelGroup" title="選択した枠（2件以上）をグループ化して固定。以後グループ内の1枠をドラッグすると全体が同時移動します">🔗 グループ化固定</button>
     <button class="tray-btn" id="btnSelUngroup" title="選択した枠のグループ化を解除（個別移動に戻す）">✂ グループ化解除</button>
-    <button class="tray-btn" id="btnRoutineFix" title="この日の起床（7:00〜8:40）と就寝（18:00〜21:00）のグループを並びとして固定します。翌日を開くと、翌日の起床・就寝がこの日と同じ並び・同じ置き場所（グループの外の枠・トレイを含む）に組み替わります（ロック中の日・実施やチェックのある並びは除く）。まだ並べていない先の日にも、この並びが入ります">📌 並びを固定</button>
+    <button class="tray-btn" id="btnRoutineFix" title="この日の起床（7:00〜9:00・生活援助を除く）と就寝（18:00〜21:00）の支援を、職員の列ごとの並びとして固定します。続けて翌日を開き、同じ並びと夜勤の列を写します（ロック中の日は写しません。職員の列が足りない分は、出勤者のいない列にまとめて置きます）。まだ並べていない先の日には、グループにした並びが入ります">📌 並びを固定</button>
     <button class="tray-btn" id="btnAlts" title="この日の控えの案（1日に5つまで）。休みが出そうな日に、出勤の組み合わせごとの盤面を前もって作れます" hidden>📑 案</button>
     <button class="tray-btn" id="btnAbsent" title="職員をこの日休みにします（支援は未配置へ・列は残して「休」）。置ける職員の候補も出します">🛌 休みにする</button>
     <button class="tray-btn" id="btnCopyNext" title="この日の支援を翌週の同曜日へコピー（上書き）">📅 翌週へコピー</button>
@@ -3453,6 +3453,15 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   function namedFacility_(t) {
     return !!t && t.kind === 'facility' && String(t.label || '').trim() !== '' && t.label !== '施設業務';
   }
+  /* 中身の無い自動の枠（2026-12-24）: 自動で敷いた施設業務・休憩・自由枠のうち、名前・内容・メモ・コメント・実施・チェック・色・仮の印・組・
+   * 時間外へ仮に外した印のどれも無い物。その人の空いた時間を埋めるだけの枠なので、その人の勤務が夜勤に変わる・列がなくなる時は運ばずに捨てる
+   * （勤務する人の列には敷き直される）。人が時刻を動かした印（facManual）があっても、中身が無ければ同じに扱う */
+  function isPlainFiller(t) {
+    if (!t || t.src !== 'facwork' || t.groupId || t.tentative || t.bgColor || t.textColor || t.keptOnAbsent || (t.oohHold && t.oohHold.length) || fillerHasContent_(t)) return false;
+    if (t.kind === 'facility') return !namedFacility_(t);
+    if (t.kind === 'break') return /^(休憩(時間)?)?$/.test(String(t.label || '').trim());
+    return t.kind === 'free';
+  }
   /* 自動充填枠（結合可能な施設業務/自由枠/休憩）＝負けたら残余へクリップし、残余ゼロなら削除してよい枠。
    * 中身を書き込んだ自由枠は除く（namedFree_）＝重なっても消さず、縮めるかトレイへ退避する。
    * 以前は自動で敷いた自由枠に名前を書いた枠も「消してよい枠」で、グループの移動で施設業務の切れ端と重なると
@@ -4172,6 +4181,60 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     for (k in keys) if (ch(L, k) && ch(S, k) && L[k] !== S[k]) return true;
     return false;
   }
+  /* 並びの固定が足した「出勤者のいない列」（spare）が、採らなかった方の版にだけあり、札が付いている時は、採った並びにも足す（2026-12-24 反証レビュー:
+   * ほかの PC で勤務の反映が重なると、列が消えて、まとまりごと未配置へ落ちていた）。足した時だけ { staff, columns } を返す（列の名前は呼び手が付け直す） */
+  function keepSpare_(staff, columns, other, tasks) {
+    var has = {}, need = [];
+    (staff || []).forEach(function (x) { has['.' + x.id] = 1; });
+    /* 人の名前を入れた後の列も残す。採った並びに同じ人がいる時は足さない（札はその人の列へ付け直してある） */
+    function known(x) { return !!x.name && (staff || []).some(function (y) { return normName_(y.name) === normName_(x.name); }); }
+    ((other && other.staff) || []).forEach(function (x) {
+      if (x && x.spare && !known(x) && !has['.' + x.id] && tasks.some(function (t) { return t && t.staffId === x.id; })) need.push(x);
+    });
+    if (!need.length || !Array.isArray(columns)) return null;
+    var cols = JSON.parse(JSON.stringify(columns)), st = JSON.parse(JSON.stringify(staff.concat(need))), at = cols.length, i, colOf = {};
+    for (i = 0; i < cols.length; i++) if (cols[i].zone === 'visit') at = i + 1;
+    need.forEach(function (x, n) { cols.splice(at + n, 0, { col: 0, zone: 'visit', label: '', staffIds: [x.id], division: null }); });
+    cols.forEach(function (c, n) { c.col = n; c.staffIds.forEach(function (id) { colOf['.' + id] = n; }); });
+    st.forEach(function (x) { if (colOf['.' + x.id] !== undefined) x.col = colOf['.' + x.id]; });
+    return { staff: st, columns: cols };
+  }
+  /* 端末の版で、札の列の番号だけが変わり、受け持つ人は土台と同じか（勤務表で人が増減し、列の番号がずれただけ＝誰も動かしていない） */
+  function seatKey_(x) { return x && normName_(x.name) ? [normName_(x.name), x.zone || '', x.nightRole || ''].join('|') : ''; }
+  function seatOf_(list, id) {
+    for (var i = 0; i < (list || []).length; i++) if (list[i] && list[i].id === id) return seatKey_(list[i]);
+    return '';
+  }
+  function sameSeat_(at, lt, aStaff, lStaff) {
+    if (!at || !lt || !at.staffId || !lt.staffId || at.staffId === lt.staffId) return false;
+    var c = {}, k, p = seatOf_(aStaff, at.staffId);
+    for (k in lt) if (Object.prototype.hasOwnProperty.call(lt, k)) c[k] = lt[k];
+    c.staffId = at.staffId;
+    return !!p && p === seatOf_(lStaff, lt.staffId) && boardSig_(at) === boardSig_(c);
+  }
+  /* サーバーの移した先（sStaff の id）を、端末の並び lStaff の上で決められるか。未配置・並びの固定が足した列（専用の番号）・名前のある列だけ。
+   * 人が「＋列」で足した名前の無い列は連番なので、同じ番号が端末の並びでは別の人を指す。同じ人の列が2つある時も決められない */
+  function seatKnown_(id, sStaff, lStaff) {
+    if (id === null || id === undefined || isSpare_(sStaff, id)) return true;
+    var p = seatOf_(sStaff, id);
+    return !!p && lStaff.filter(function (x) { return seatKey_(x) === p && !/_b\d+$/.test(String(x.id)); }).length < 2;
+  }
+  function isSpare_(list, id) { return list.some(function (x) { return x && x.id === id && x.spare; }); }
+  /* sameSeat_ でサーバーの場所を採った札（ids）を、端末の並び（staff）の同じ人の列へ付け直す。同じ番号が2つの版で別の人を指すので、番号のままでは
+   * 別の人の列に付く。その人が端末の並びにいない札は未配置へ。並びの固定が足した列は番号のまま（列ごと残す＝keepSpare_・名前を入れた後は remapTasksToPair_ が見る）。
+   * ここへ来るのは、この PC で列の番号がずれただけの札に限る。ほかの札まで人の名前で読むと、列の担当者を替えた・新しく来た人へ移した、という
+   * 普段の操作が消える（2026-12-25 反証レビュー4回目・tests/merge-daily-ops.test.js） */
+  function followSeat_(tasks, ids, staff, sStaff) {
+    return tasks.map(function (t) {
+      var p = t && ids['.' + t.id] ? seatOf_(sStaff, t.staffId) : '', to, o, k;
+      if (!p || isSpare_(sStaff, t.staffId)) return t;
+      to = staff.filter(function (x) { return seatKey_(x) === p && !/_b\d+$/.test(String(x.id)); });
+      o = {};
+      for (k in t) if (Object.prototype.hasOwnProperty.call(t, k)) o[k] = t[k];
+      o.staffId = to.length ? to[0].id : null;
+      return o;
+    });
+  }
   /* opts.serverWinsBoard（2026-10-13・サーバーの版がロック中＝確定の時）: 端末とサーバーの両方が同じ札の盤面（列・時刻など）を
    * 変えていたらサーバーを採る（印は今までどおり欄ごと）。職員の並び（staff+columns）も両方が変えていたらサーバーを採る */
   function rebaseDay(ancestor, local, server, opts) {
@@ -4191,7 +4254,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     var hasAnc = !!(ancestor && ancestor.tasks);
     var sIdentFold = hasAnc ? careIdentSet_(inAncestor_(s.tasks, aT)) : sIdent;
     var lIdentFold = hasAnc ? careIdentSet_(inAncestor_(l.tasks, aT)) : lIdent;
-    var merged = [], seen = {}, i, id, lt, st, at;
+    var merged = [], seen = {}, seatFromS = {}, i, id, lt, st, at;
+    /* サーバーの版が、土台の後に「並びを固定」を写した版か。列の番号のずれを読み替えるのはこの時だけ＝ふだんの同期は今までの混ぜ方のまま
+     * （2026-12-25 反証レビュー5回目: ふだんの同期にも使うと、この PC の人が置いた札が外れる・時間外の人に付くことがあった） */
+    var lineCopied = !!(s.meta && s.meta.routineNextAt && s.meta.routineNextAt !== (a.meta || {}).routineNextAt);
     for (i = 0; i < (l.tasks || []).length; i++) {
       lt = l.tasks[i];
       if (!lt) continue;
@@ -4213,6 +4279,9 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         /* ローカル変更×サーバーにもある → 盤面は札単位（ローカルが変えていればローカル）・印は欄ごと（2026-10-11）。
          * 印しか違わない時もここに来る＝2台が同じ札に別々の印を付けても両方残る */
         var lBoard = boardSig_(at) !== boardSig_(lt), sBoard = boardSig_(at) !== boardSig_(st);
+        /* 列の番号がずれただけの札は、端末が動かした物に数えない＝ほかの PC が移した先を採る（2026-12-24 反証レビュー: 勤務で1人増えた PC に
+         * 並びの固定が届くと、古い並びが勝ち、列のまとまりが割れていた） */
+        if (lineCopied && lBoard && sBoard && sameSeat_(at, lt, a.staff, l.staff) && seatKnown_(st.staffId, s.staff || [], l.staff || [])) { lBoard = false; seatFromS[id] = 1; }
         merged.push(mergeMarks_(lBoard && !(serverWins && sBoard) ? lt : st, at, lt, st));
       }
       else if (!at || taskSig(at) !== taskSig(lt)) merged.push(lt);     /* ローカル新規（またはサーバーに無いローカル変更）→ ローカル採用 */
@@ -4261,7 +4330,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     var un = unionRefs_(lm.skipRefs, sm.skipRefs);
     if (un.length) meta.skipRefs = un;
     /* rehome等の id 発散を氏名で採用ペアへ再マップしてから修復（非care枠の無言破棄を防止） */
+    if (useLocalPair) merged = followSeat_(merged, seatFromS, staff, s.staff || []);
     var remapped = remapTasksToPair_(merged, staff, useLocalPair ? (s.staff || []) : (l.staff || []));
+    var sp = keepSpare_(staff, columns, useLocalPair ? s : l, remapped);
+    if (sp) { staff = sp.staff; columns = sp.columns; }
     /* ロック日(＝確定した実績)は repairBoard_ の再配置(列不在ケアをトレイへ/非care破棄)を掛けない＝散らさない。
      * remapTasksToPair_(氏名でstaffIdを採用ペアへ再マップ・配置は保全)は維持。通常日は従来どおり修復する。 */
     /* ★重複の収束（2026-09-21）: 統合は id をキーにするため、同じ支援が2端末で別々に作られると（id が違う＝
@@ -4285,8 +4357,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       deduped = dedupCareSlots(deduped.concat(lcare));
       wipeKept = careCount_(deduped);
     }
-    if (meta.locked === true) return { meta: meta, staff: staff, columns: columns, tasks: deduped, dupRemoved: dupRemoved, wipeKept: wipeKept };
-    return { meta: meta, staff: staff, columns: columns, tasks: repairBoard_(deduped, staff, a.tasks || []), dupRemoved: dupRemoved, wipeKept: wipeKept };
+    if (meta.locked === true) return { meta: meta, staff: staff, columns: columns, tasks: deduped, dupRemoved: dupRemoved, wipeKept: wipeKept, spareKept: !!sp };
+    return { meta: meta, staff: staff, columns: columns, tasks: repairBoard_(deduped, staff, a.tasks || []), dupRemoved: dupRemoved, wipeKept: wipeKept, spareKept: !!sp };
   }
 
   /* 退去/入院/入居前マスクの適用方針（純関数・2026-08-05 追加）。
@@ -4390,7 +4462,9 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    *   3回目（同日）: 押した日の列が「押した日に無かった札」だけでふさがっていれば、その札を外して入れる（支援は未配置へ・
    *   枠は空いた列かトレイへ）。外せない札でふさがっている並びは、ほかの並びの列を取らずに空いた列へ（玉突きにしない）。
    *   同じ名前・開始の枠は終わりも同じ物を先に使い、長さ違いしか無ければ押した日の長さにそろえる。
-   *   入れられない並びが1組でもあれば、その日は何も変えない（failed を返す・中途半端に組み替えない） */
+   *   入れられる列の無い並びは、割らずに出勤者のいない列へまとめて置く（left に数を返す・2026-12-24 本人指示。それまでは1組でも入らないと、
+   *   その日の全部の並びをやめていた）。写す単位は押した日の列ごとのライン（opts.lines・collectLines_）で、前の版の登録だけ並び（グループ）で写す。
+   *   曜日で開始の違う方は、同じ時間帯・30分以内の札が1枚だけならそれを使う */
   var ROUTINE_BANDS = { am: [420, 520], pm: [1080, 1260] };
   var ROUTINE_MAX_SPAN = 240;   /* 1つの並びの長さの上限（分）。これより長いグループは並びとみなさない */
   var AUTO_GROUP_PREFIX = 'gr_';
@@ -4402,6 +4476,15 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       if (Object.prototype.hasOwnProperty.call(ROUTINE_BANDS, b) && start >= ROUTINE_BANDS[b][0] && start < ROUTINE_BANDS[b][1]) return b;
     }
     return null;
+  }
+  /* 「並びを固定」で翌日へ写すライン（押した日の1人の勤務枠に付いている、起床・就寝の支援のまとまり・2026-12-24 本人指示）の時間帯。
+   * 朝は 7:00〜9:00 に始まる支援のうち生活援助（赤い札）でない物、夜は 18:00〜21:00 に始まる支援の全部。
+   * 翌日より先の日に当てはめる並び（chains・グループだけ・8:40 まで）は今までどおりで、この時間帯は使わない */
+  var LINE_AM_END = 540;
+  function lineBand(t) {
+    if (!t || t.kind !== 'care' || typeof t.start !== 'number') return null;
+    if (t.start >= ROUTINE_BANDS.am[0] && t.start < LINE_AM_END) return (SVC[t.svcCode] && SVC[t.svcCode].cls === 'life') ? null : 'am';
+    return t.start >= ROUTINE_BANDS.pm[0] && t.start <= ROUTINE_BANDS.pm[1] ? 'pm' : null;
   }
   function staffColMap_(staff, columns) {
     var map = {}, c, m;
@@ -4425,7 +4508,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   }
   /* 登録: 盤面のグループのうち、全員が同じ列にいて、全部の枠が起床／就寝の時間帯（終わりの時刻ちょうどまで）に始まり、
    * 支援を1件以上含む2件以上を並びにする。純関数。
-   * 返値 { chains:[{id, band, zone, items:[支援 {ev, rid, s, e} ／ 枠 {k, s, e, label, memo…}]}], skipped: 登録しなかったグループ数 } */
+   * 返値 { chains:[{id, band, zone, items:[支援 {ev, rid, s, e} ／ 枠 {k, s, e, label, memo…}]}], skipped: 登録しなかったグループ数,
+   *   lines: 翌日へ写すライン（collectLines_）, singles: 並びの外の枠, comments: コメント, inChain: 並びに入れた札の id } */
   function collectRoutines(day) {
     var tasks = (day && day.tasks) || [], cmap = staffColMap_(day && day.staff, day && day.columns);
     var groups = {}, order = [], i, t, staffById = {};
@@ -4447,13 +4531,14 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       if (!groups['.' + t.groupId]) { groups['.' + t.groupId] = []; order.push('.' + t.groupId); }
       groups['.' + t.groupId].push(t);
     }
-    var chains = [], skipped = 0, partial = 0, inChain = {};
+    var chains = [], skipped = 0, inChain = {}, lone = {};
     for (i = 0; i < order.length; i++) {
       var g = groups[order[i]].slice().sort(function (a, b) { return (a.start - b.start) || (String(a.id) < String(b.id) ? -1 : 1); });
       /* 列にいる札で並びを作る（2026-10-23 本人報告「並びを固定が正しく反映されない」: グループの1枚が重なりで未配置へ退避した日に押すと、
        * 列の無い札があるため並びとみなさず、その就寝の並びが登録から黙って落ちていた）。列にいる札が2枚以上なら、その札だけで並びにする */
       var gPlaced = g.filter(function (x) { return x.staffId !== null && x.staffId !== undefined; });
-      if (gPlaced.length >= 2 && gPlaced.length < g.length) { g = gPlaced; partial++; }   /* 一部の札だけで並びにした組（知らせる） */
+      if (gPlaced.length === 1) lone['.' + gPlaced[0].id] = 1;   /* 列に1枚だけの組は割れようがない＝並びの外の枠として控える（2026-12-24） */
+      if (gPlaced.length >= 2 && gPlaced.length < g.length) g = gPlaced;
       var band = routineBand(g[0].start), k, nCare = 0, ok = g.length >= 2, inBand = false;
       for (k = 0; k < g.length; k++) {
         if (g[k].kind === 'care' && routineBand(g[k].start) !== null) inBand = true;
@@ -4463,7 +4548,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         if (g[k].kind !== 'care' && g[k].kind !== 'free' && g[k].kind !== 'facility') ok = false;   /* 休憩はその日の勤務に合わせて置くので並びに入れない */
       }
       if (band === null || !nCare || g[g.length - 1].end - g[0].start > ROUTINE_MAX_SPAN) ok = false;
-      if (!ok) { if (inBand) skipped++; continue; }
+      if (!ok) { if (inBand && gPlaced.length && g.length >= 2) skipped++; continue; }   /* 1枚だけ残った前のグループ・全部が未配置の組は数えない */
       var cm = cmap['.' + g[0].staffId] || { zone: '', col: 9999, idx: 9999 };
       for (k = 0; k < g.length; k++) inChain['.' + g[k].id] = 1;
       var cw = staffById['.' + g[0].staffId] || {};
@@ -4478,7 +4563,9 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     var hasAbsent_ = ((day && day.staff) || []).some(function (s) { return s && s.absent; });
     for (i = 0; i < tasks.length; i++) {
       var x0 = tasks[i];
-      if (!x0 || inChain['.' + x0.id] || x0.groupId) continue;
+      /* 本人が手でトレイへ戻した札は、前のグループの番号が残っていても控える（トレイの札に組は無い・2026-12-24 実データ: 4人のうち3人だけ翌日の列に残った） */
+      var hand0 = x0 && x0.kind === 'care' && !x0.staffId && x0.parkedByHand;
+      if (!x0 || inChain['.' + x0.id] || (x0.groupId && !lone['.' + x0.id] && !hand0)) continue;
       if (hasAbsent_ && x0.kind === 'care' && (x0.staffId === null || x0.staffId === undefined)) continue;   /* 並びにならなかった人のグループは1件ずつ動かさない（割れるため） */
       /* 時間帯（終わりの時刻ちょうどに始まる枠まで＝並びと同じ）に始まる枠。夜勤の列の枠は扱わない */
       var bOk = false;
@@ -4500,7 +4587,44 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     chains.sort(function (a, b) { return (a.band === b.band ? 0 : (a.band === 'am' ? -1 : 1)) || (a.items[0].s - b.items[0].s) || (a.idx - b.idx); });
     var nb = { am: 0, pm: 0 };
     for (i = 0; i < chains.length; i++) { chains[i].id = chains[i].band + (++nb[chains[i].band]); delete chains[i].idx; }
-    return { chains: chains, singles: singles, skipped: skipped, partial: partial, comments: collectRoutineComments_(tasks) };
+    return { chains: chains, singles: singles, skipped: skipped, comments: collectRoutineComments_(tasks), inChain: inChain, lines: collectLines_(tasks, cmap, staffById, ordOf, chains) };
+  }
+  /* 翌日へ写すライン: 日勤の列は、勤務枠×時間帯ごとに1本（グループにしていない支援・2つの列に分かれたグループ・休憩を含むグループも、
+   * その列にある分をそのまま1本にする・支援1枚でも1本・名前の無い列も同じ）。支援と同じグループの自由枠・施設業務（人が置いた物）も一緒に控える。
+   * 夜勤の列は夜勤の写し（linefit.js の nightLines）の受け持ちで、グループにした並びだけを今までどおり1本にする。
+   * 札の g はライン内のグループの番号（1〜・無ければグループにしていない） */
+  function collectLines_(tasks, cmap, staffById, ordOf, chains) {
+    var by = {}, lines = [], nb = { am: 0, pm: 0 };
+    tasks.forEach(function (t) {
+      var b = lineBand(t), cm = (t && t.staffId && cmap['.' + t.staffId]) || null;
+      if (!b || !cm || cm.zone === 'night') return;
+      var k = b + '|' + t.staffId;
+      if (!by[k]) { by[k] = { band: b, slot: t.staffId, zone: cm.zone, idx: cm.idx, cards: [] }; lines.push(by[k]); }
+      by[k].cards.push(t);
+    });
+    lines.forEach(function (l) {
+      var gs = {}, n = 0, so = staffById['.' + l.slot] || {};
+      l.cards.forEach(function (t) { if (t.groupId) gs['.' + t.groupId] = 0; });
+      tasks.forEach(function (t) {
+        if (t.staffId === l.slot && t.groupId && gs['.' + t.groupId] !== undefined && (t.kind === 'free' || t.kind === 'facility') && !(t.src === 'facwork' && !t.facManual) &&
+            t.start >= ROUTINE_BANDS[l.band][0] && t.start <= (l.band === 'am' ? LINE_AM_END : ROUTINE_BANDS.pm[1])) l.cards.push(t);
+      });
+      l.cards.sort(function (a, b) { return (a.start - b.start) || (String(a.id) < String(b.id) ? -1 : 1); });
+      l.ws = so.workStart; l.we = so.workEnd; l.ord = ordOf['.' + l.slot];
+      l.items = l.cards.map(function (t) {
+        var it = routineItem_(t);
+        if (t.groupId) it.g = gs['.' + t.groupId] = gs['.' + t.groupId] || ++n;
+        return it;
+      });
+      delete l.cards;
+    });
+    chains.forEach(function (c) {
+      if (c.zone !== 'night') return;
+      lines.push({ band: c.band, zone: c.zone, idx: 9999, ws: c.ws, we: c.we, ord: c.ord, items: c.items.map(function (x) { var o = JSON.parse(JSON.stringify(x)); o.g = 1; return o; }) });
+    });
+    lines.sort(function (a, b) { return (a.band === b.band ? 0 : (a.band === 'am' ? -1 : 1)) || (a.idx - b.idx) || (a.items[0].s - b.items[0].s); });
+    lines.forEach(function (l) { l.id = l.band + (++nb[l.band]); delete l.idx; });
+    return lines;
   }
   /* 翌日へ反映でコメントも写す（2026-12-09 本人指示「コメントの内容と表示も支援と同じく翌日に反映」）。
    * 起床・就寝の時間帯（並びの外の枠と同じ・終わりの時刻ちょうどまで）に始まる支援と、名前のある自由枠・施設業務のコメントを、
@@ -4568,11 +4692,31 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    * opts.today = 'YYYY-MM-DD'（その日を含めて過去の日には当てはめない）。
    * 返値 null＝何もしない（盤面も印も変えない）。それ以外 { tasks, done, placed, trayed, kept, made }＝tasks を盤面へ入れ、
    * meta.routineDone を done（当てはめた・人の手が入っていて触らなかった並びの番号）にする */
+  var SHIFTED_MIN = 30;   /* 押した日と開始の違う札・枠を「同じ物」とみなす幅（分・夜勤の列の写し linefit.js も使う） */
+  /* 出勤者のいない列（2026-12-24 本人指示「職員列が少なくとも、溢れた支援は出勤者がいない欄に一旦配置する」）を1つ選ぶ: 前に足した列が空いていればその列、
+   * 無ければ addColumn で1列足す。使うのは「人が足した列」の印（manual）がある名前の無い訪問の列だけ＝勤務表の反映で別の人の列にならない。
+   * 自由枠の人の予約の列・施設の空き列は使わない。busyOf(列の枠の番号) はその列のふさがり [[開始, 終わり], …]（使わない列は null）。返値 { id, staff, columns } */
+  /* 空き列の番号に付ける短い印。置くまとまりから決める＝2台が同じまとまりを置けば同じ番号、違うまとまりなら違う番号になり、統合で混ざらない */
+  function spareKey_(key) {
+    var h = 5381, i, s = String(key);
+    for (i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+    return h.toString(36);
+  }
+  function spareColumn(staff, columns, span, busyOf, addColumn, key) {
+    for (var q = 0; q < staff.length; q++) {
+      var st = staff[q], l = st && !st.name && st.manual && st.zone === 'visit' ? busyOf(st.id) : null;
+      if (l && !l.some(function (o) { return span.some(function (sp) { return sp.start < o[1] && o[0] < sp.end; }); })) return { id: st.id, staff: staff, columns: columns };
+    }
+    var r = addColumn(columns, staff, spareKey_(key));
+    return { id: r.addedIds[0], staff: r.staff, columns: r.columns };
+  }
   function applyRoutines(day, routines, opts) {
-    var chains = routines && Array.isArray(routines.chains) ? routines.chains : null;
-    if (!chains || !chains.length || !day || !day.meta || !Array.isArray(day.tasks)) return null;
-    if (day.meta.locked === true) return null;
     var replace = !!(opts && opts.replace);
+    /* 翌日へ反映は、押した日の列ごとのライン（next.lines）で写す。前の版の画面が登録した分には無いので、その時だけ並び（グループ）で写す */
+    var byLine = replace && Array.isArray(opts.lines), regd = routines && Array.isArray(routines.chains) ? routines.chains : null;
+    var chains = byLine ? opts.lines : regd;
+    if (!regd || (!byLine && !chains.length) || !day || !day.meta || !Array.isArray(day.tasks)) return null;
+    if (day.meta.locked === true) return null;
     var doneIds = Array.isArray(day.meta.routineDone) ? day.meta.routineDone.slice() : [], doneSet = {}, i0;
     for (i0 = 0; i0 < doneIds.length; i0++) doneSet['.' + doneIds[i0]] = 1;
     var today = (opts && opts.today) || '';
@@ -4583,6 +4727,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       if (staff[i].name) ready = true;
     }
     if (!ready) return null;   /* 勤務がまだ入っていない日は、入るまで待つ（印を付けない） */
+    var staffNow = staff, colsNow = day.columns || [], over = 0;   /* 出勤者のいない列を足した時は、足した後の物 */
     /* 自動の施設業務のうち、作り直してよい（＝空きとみなしてよい）もの。施設業務窓（訪問職員の勤務の中の施設の時間）から
      * 作った枠は、窓そのものが施設の時間なので空きとみなさない（訪問の並びを施設の時間に入れない） */
     function freeFac(t) {
@@ -4591,7 +4736,50 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       return !(so && so.facWork && so.facWork.length);
     }
     var tasks = day.tasks.map(function (t) { var c = {}; for (var key in t) if (Object.prototype.hasOwnProperty.call(t, key)) c[key] = t[key]; return c; });
-    var byEv = {}, byRidS = {}, byFrame = {}, byAutoFrame = {}, byLabel = {}, ids = {}, used = {}, gsize = {};
+    var byEv = {}, byRidS = {}, byRid = {}, byFrame = {}, byAutoFrame = {}, byLabel = {}, ids = {}, used = {}, gsize = {}, exact = {};
+    /* 押した日の支援に当たる札: 予定の番号 → 同じ方の同じ開始。翌日へ反映では、どちらにも当たらない時だけ、同じ方の同じ時間帯・30分以内の札が
+     * 1枚だけならそれを使う（曜日で開始の違う方・2026-12-24）。ほかの控えにぴったり当たる札（exact）は取らない */
+    function careOf(it) { return (it.ev && byEv['.' + it.ev]) || (it.rid && byRidS['.' + it.rid + '|' + it.s]) || null; }
+    function pickCare(it, line) {
+      var x = careOf(it), l, q, hit = null;
+      if (x && !(line && !lineBand(x))) return used['.' + x.id] ? null : x;   /* ラインでは、翌日に生活援助・昼の支援へ変わっている札は使わない（動かさない） */
+      for (q = 0; q < pairs.length; q++) if (pairs[q].it === it) return used['.' + pairs[q].x.id] ? null : pairs[q].x;
+      if (line) return null;
+      l = (replace && it.rid && byRid['.' + it.rid]) || [];
+      for (q = 0; q < l.length; q++) {
+        if (used['.' + l[q].id] || exact['.' + l[q].id] || Math.abs(l[q].start - it.s) > SHIFTED_MIN) continue;
+        if (routineBand(l[q].start) !== routineBand(it.s)) continue;
+        if (hit) return null;
+        hit = l[q];
+      }
+      return hit;
+    }
+    /* ラインで、翌日の開始が違う方の札を先に組む: 同じ方の同じ時間帯の控えと札が同じ数なら開始の順に1対1（1日に2回の方が2回ともずれた日も組む）、
+     * そう組めなければ近い組から。どちらも30分以内だけ（2026-12-24 反証レビュー: 候補が2枚あると、どちらも写さずに残っていた） */
+    var pairs = [];
+    function pairShifted(list) {
+      var g = {}, k2;
+      list.forEach(function (it) {
+        var x = it && !it.k && it.rid ? careOf(it) : null, b = it && !it.k && it.rid ? (it.s < LINE_AM_END ? 'am' : 'pm') : '';
+        if (!b || (x && lineBand(x))) return;
+        (g['.' + it.rid + '|' + b] = g['.' + it.rid + '|' + b] || { rid: it.rid, b: b, its: [] }).its.push(it);
+      });
+      for (k2 in g) if (Object.prototype.hasOwnProperty.call(g, k2)) {
+        var o = g[k2], xs = (byRid['.' + o.rid] || []).filter(function (x) { return !exact['.' + x.id] && lineBand(x) === o.b; }).sort(function (a, b) { return a.start - b.start; });
+        o.its.sort(function (a, b) { return a.s - b.s; });
+        var gap = function (it, x) { return Math.abs(x.start - it.s); }, cand = [], doneIt = [];
+        var same = xs.length === o.its.length && xs.every(function (x, n) { return gap(o.its[n], x) <= SHIFTED_MIN; });
+        o.its.forEach(function (it, n) { xs.forEach(function (x, q) { if (same ? q === n : gap(it, x) <= SHIFTED_MIN) cand.push({ it: it, x: x }); }); });
+        cand.sort(function (a, b) { return gap(a.it, a.x) - gap(b.it, b.x); }).forEach(function (p) {
+          if (exact['.' + p.x.id] || doneIt.indexOf(p.it) >= 0) return;
+          exact['.' + p.x.id] = 1; doneIt.push(p.it); pairs.push(p);
+        });
+      }
+    }
+    function fixed_(x) { return !!(x.done || careHasChecks_(x) || (x.oohHold && x.oohHold.length)); }
+    function markExact(list) {
+      (list || []).forEach(function (it) { var x = it && !it.k && careOf(it); if (x) exact['.' + x.id] = 1; });
+    }
     /* 同じ種類・名前・開始の枠が複数ある時は、まだ使っていない物を順に使う（並びと並びの外に同じ枠がある日・反証レビュー） */
     function pickFrame(it, ok) {
       var l = byFrame['.' + it.k + '|' + (it.label || '') + '|' + it.s] || [], q;
@@ -4604,16 +4792,18 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         var l2 = byLabel['.' + it.k + '|' + it.label] || [], bestF = null;
         for (q = 0; q < l2.length; q++) {
           var d0 = Math.abs(l2[q].start - it.s);
-          if (used['.' + l2[q].id] || d0 > 30 || (ok && !ok(l2[q]))) continue;
+          if (used['.' + l2[q].id] || d0 > SHIFTED_MIN || (ok && !ok(l2[q]))) continue;
           if (!bestF || d0 < Math.abs(bestF.start - it.s)) bestF = l2[q];
         }
         return bestF;
       }
       return null;
     }
-    /* 翌日へ反映: 使う枠の開始が同じで終わりだけ違う時は、押した日の長さにそろえる（1時間に伸びた枠を押した日の長さへ） */
+    /* 翌日へ反映: 使う枠の開始が同じで終わりだけ違う時は、押した日の長さにそろえる（1時間に伸びた枠を押した日の長さへ）。
+     * そろえるのは列へ置く時だけ＝置けなかった並び・枠は、翌日の長さのまま（2026-12-24 反証レビュー: 先にそろえたため、入らない並びの枠だけが伸びて次の札を未配置へ押し出した） */
+    function endFor(x, it) { return replace && x.start === it.s && typeof it.e === 'number' && it.e > x.start ? it.e : x.end; }
     function fitEnd(x, it) {
-      if (!replace || !x || x.start !== it.s || x.end === it.e || typeof it.e !== 'number' || it.e <= x.start) return;
+      if (!x || x.end === endFor(x, it)) return;
       x.end = it.e;
       if (x.src === 'facwork' && !x.facManual) x.facManual = true;
     }
@@ -4624,6 +4814,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       if (t.kind === 'care') {
         if (t.weeklyRef && t.weeklyRef.evId && !byEv['.' + t.weeklyRef.evId]) byEv['.' + t.weeklyRef.evId] = t;
         if (t.residentId && !byRidS['.' + t.residentId + '|' + t.start]) byRidS['.' + t.residentId + '|' + t.start] = t;
+        if (t.residentId) (byRid['.' + t.residentId] = byRid['.' + t.residentId] || []).push(t);
       } else if ((t.kind === 'free' || t.kind === 'facility') && !(t.src === 'facwork' && !t.facManual)) {   /* 自動の枠（施設業務・自由枠職員の自由枠）は使わない */
         var fk = '.' + t.kind + '|' + (t.label || '') + '|' + t.start;
         (byFrame[fk] = byFrame[fk] || []).push(t);
@@ -4636,17 +4827,32 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         if (!byAutoFrame[ak]) byAutoFrame[ak] = t;
       }
     }
-    var matched = false, todo = [], kept = 0, newDone = [];
+    var matched = false, todo = [], kept = 0, newDone = [], alone = [];
+    if (replace) {
+      for (i = 0; i < chains.length; i++) markExact(chains[i] && chains[i].items);
+      markExact(opts.singles);
+      (opts.night || []).forEach(function (n) { markExact(n.items); });
+      if (byLine) pairShifted(chains.reduce(function (a, c) { return a.concat((c && c.items) || []); }, []));
+    }
     for (i = 0; i < chains.length; i++) {
-      var ch = chains[i], care = [], frameItems = [];
+      var ch = chains[i], care = [], frameItems = [], near = [], from = {};
       if (!ch || !Array.isArray(ch.items) || !ch.id || (!replace && doneSet['.' + ch.id])) continue;
       for (k = 0; k < ch.items.length; k++) {
         var it = ch.items[k] || {}, hit = null;
         if (it.k) { frameItems.push({ item: it, idx: k }); continue; }
-        if (it.ev) hit = byEv['.' + it.ev] || null;
-        if (!hit && it.rid) hit = byRidS['.' + it.rid + '|' + it.s] || null;
-        if (hit && !used['.' + hit.id]) { used['.' + hit.id] = 1; care.push(hit); }
+        hit = pickCare(it, byLine && ch.zone !== 'night');
+        if (!hit) continue;
+        used['.' + hit.id] = 1; care.push(hit); from['.' + hit.id] = it;
+        if (replace && hit.start !== it.s) near.push(hit);
       }
+      /* 開始の違う札が並びのほかの札・枠と重なるなら、その札だけ並びに入れない（1枚のために並び全部をやめない） */
+      if (near.length && !byLine) care = care.filter(function (x) {
+        if (near.indexOf(x) < 0) return true;
+        var bad = care.some(function (o) { return o !== x && x.start < o.end && o.start < x.end; }) ||
+                  frameItems.some(function (f) { return x.start < f.item.e && f.item.s < x.end; });
+        if (bad) delete used['.' + x.id];
+        return !bad;
+      });
       /* トレイに戻した印（parked）の支援: 並びの支援が全部トレイにある時だけ（＝前に列が無くてまとめてトレイへ残した並び）
        * もう一度入れる対象にする。一部だけトレイにあるのは人が戻したもの＝その支援は外す。
        * ただし重なりで自動に退避した支援（bumped 付き）は人が戻したものではないので入れる（2026-10-15 実データ:
@@ -4655,11 +4861,27 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       /* 「並びごとトレイに残した並び」は、手で戻した札・休みで移した札を含まない時だけ（2026-10-23 反証レビュー: 全部を手で戻した・休みの人の並びを、当てはめが別の職員へ入れていた） */
       for (k = 0; k < care.length; k++) if (!(care[k].parked && (care[k].staffId === null || care[k].staffId === undefined) && !care[k].parkedByHand && !care[k].absentMoved)) allParked = false;
       /* 外すのは本人が手で戻した札と休みで移した札だけ（2026-10-23: 並びの固定が自動でトレイへ送った札まで「本人が戻した」とみなし、押し直しても戻らなかった） */
-      /* 並びごとトレイに残した札（routineTray）の一部を人が列へ置いた並びは、残りもトレイのまま＝並びを動かさない（2026-10-23 反証レビュー） */
-      if (!allParked) care = care.filter(function (x) { return !(x.parked && (x.parkedByHand || x.absentMoved || x.routineTray)) || x.bumped; });
-      if (!care.length || care.length + frameItems.length < 2) continue;
+      /* 並びごとトレイに残した札（routineTray）の一部を人が列へ置いた並びは、残りもトレイのまま＝並びを動かさない（2026-10-23 反証レビュー）。
+       * ラインでは、自動でトレイに残した札（routineTray）も入れる＝列の足りない日に、組にしていない1枚だけが列にあると残り全部が未配置のままだった（2026-12-24） */
+      if (!allParked) care = care.filter(function (x) { return !(x.parked && (x.parkedByHand || x.absentMoved || (x.routineTray && !byLine))) || x.bumped; });
+      if (!care.length || care.length + frameItems.length < 2) {
+        /* 翌日に1枚しか無い並び: 並びにはしないが、押した日と同じ勤務の列へは置く（2026-12-24） */
+        if (byLine && care.length) { /* 支援1枚のラインも1本として写す */ }
+        else if (replace && care.length) {
+          matched = true;
+          var ai = from['.' + care[0].id];
+          delete used['.' + care[0].id];
+          alone.push({ ev: ai.ev, rid: ai.rid, s: ai.s, e: ai.e, slot: '*', zone: ch.zone, ws: ch.ws, we: ch.we, ord: ch.ord });   /* slot '*' は「枠の番号では探さない」 */
+          continue;
+        } else continue;
+      }
       matched = true;
       var touched = false;
+      /* 翌日へ反映: 実施の印・勤務時間外の赤い札は、その札だけ今の場所に残し、残りを写す（1枚のために列ごとやめない・2026-12-24） */
+      if (byLine) {
+        care = care.filter(function (x) { var no = fixed_(x); if (no) kept++; return !no; });
+        if (!care.length) continue;
+      }
       for (k = 0; k < care.length; k++) {
         if (replace ? (care[k].done || careHasChecks_(care[k])) : routineTouched_(care[k])) touched = true;
         /* 勤務時間外へ仮に外した札（赤い札・oohHold）がある並びは、人が手で調整中＝組み替えない（2026-10-22 反証レビュー指摘: 時間外の時刻のまま並びに入れて
@@ -4678,26 +4900,42 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           for (var cc = 0; cc < care.length; cc++) if (x.start < care[cc].end && care[cc].start < x.end) return false;
           return true;
         } : function (x) { return x.staffId === null || x.staffId === undefined || holders['.' + x.staffId] || !!(x.oohHold && x.oohHold.length); });   /* 勤務時間外へ仮に外した枠は列を問わず拾う（拾えば人の手が入った並び） */
+        if (fh && byLine && fixed_(fh)) { used['.' + fh.id] = 1; continue; }
         if (fh) { used['.' + fh.id] = 1; if (fh.done || (!replace && fh.groupId) || (fh.oohHold && fh.oohHold.length)) touched = true; }
         frames.push({ item: fi, idx: frameItems[k].idx, task: fh });
       }
       if (touched) { kept++; newDone.push(ch.id); continue; }
-      for (k = 0; k < frames.length; k++) fitEnd(frames[k].task, frames[k].item);
-      todo.push({ ch: ch, care: care, frames: frames, wasParked: allParked });
+      todo.push({ ch: ch, care: care, frames: frames, from: from });
     }
-    if (!matched) return null;   /* 週間計画の支援がまだ盤面に無い＝印を付けずに後で当てはめる */
+    if (!matched && chains.length) return null;   /* 週間計画の支援がまだ盤面に無い＝印を付けずに後で当てはめる */
     var before = {};
     for (i = 0; i < tasks.length; i++) before['.' + tasks[i].id] = [tasks[i].staffId, tasks[i].groupId, !!tasks[i].parked, tasks[i].start, tasks[i].end, !!tasks[i].routineTray].join('|');
+    /* ラインの札どうしが翌日の時刻で重なる時（曜日で長さや開始が違う方）は、後の1枚だけを外す（1枚のために列ごとやめない）。
+     * 残す順: 押した日と同じ開始の支援 → 自由枠・施設業務 → 開始の違う支援。外した札は翌日の今の場所のまま。
+     * 未配置だった札は呼び手が置き直す（loose） */
+    var loose = {};
+    if (byLine) todo.forEach(function (td) {
+      var got = [];
+      function take(x, st, en) {
+        for (var q = 0; q < got.length; q++) if (st < got[q][1] && got[q][0] < en) { if (x) { delete used['.' + x.id]; if (x.kind === 'care' && !x.staffId) loose[x.id] = true; } return false; }
+        got.push([st, en]); return true;
+      }
+      function same(x) { return td.from['.' + x.id].s === x.start; }
+      var a = td.care.filter(function (x) { return same(x) && take(x, x.start, x.end); });
+      td.frames = td.frames.filter(function (f) { return take(f.task, f.task ? f.task.start : f.item.s, f.task ? endFor(f.task, f.item) : f.item.e); });
+      td.care = a.concat(td.care.filter(function (x) { return !same(x) && take(x, x.start, x.end); }));
+    });
     /* 並びの全部の枠の時間（支援＋自由枠・施設業務）。列が収まるかはこれで判定する */
     for (i = 0; i < todo.length; i++) {
       var span = [];
       for (k = 0; k < todo[i].care.length; k++) span.push(todo[i].care[k]);
-      for (k = 0; k < todo[i].frames.length; k++) span.push(todo[i].frames[k].task || { start: todo[i].frames[k].item.s, end: todo[i].frames[k].item.e });
+      for (k = 0; k < todo[i].frames.length; k++) { var sf = todo[i].frames[k]; span.push(sf.task ? { start: sf.task.start, end: endFor(sf.task, sf.item) } : { start: sf.item.s, end: sf.item.e }); }
       todo[i].span = span;
     }
     /* 並びの札どうしが重なる並び（週間計画で曜日により長さが違う等）は組み替えない＝人の手が入った並びと同じに残す（2026-10-23:
      * 1つの列へ入れた後の重なりの整理で並びの札が未配置へ退避していた） */
     todo = todo.filter(function (td) {
+      if (byLine) return true;   /* 下で、重なる札だけを外してある */
       var sp = td.span.slice().sort(function (a, b) { return a.start - b.start; });
       for (var q = 1; q < sp.length; q++) if (sp[q].start < sp[q - 1].end) { kept++; newDone.push(td.ch.id); return false; }
       return true;
@@ -4710,22 +4948,24 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         for (k = 0; k < todo[i].frames.length; k++) if (todo[i].frames[k].task && todo[i].frames[k].task.groupId) oldGroups['.' + todo[i].frames[k].task.groupId] = 1;
       }
     }
-    var singles = replace && opts && Array.isArray(opts.singles) ? opts.singles : [], movedSingles = 0, plan = [], refillPre = {};
+    var singles = replace && opts && Array.isArray(opts.singles) ? opts.singles.concat(alone) : alone, movedSingles = 0, plan = [], refillPre = {};
     /* 1. 動かす枠を決めて、いったん列から外す（入れ替わりで互いの場所が空くように）。
      *    並びの列を探す前に外す＝並びの外の枠が翌日の列をふさいで、並びが入らない・左右が逆になるのを防ぐ（反証レビュー） */
     for (i = 0; i < singles.length; i++) {
       var sg = singles[i] || {}, tk = null;
+      if (byLine && !sg.k && sg.slot) continue;   /* 列にいた支援はラインが受け持つ。生活援助など、固定しない支援は翌日の場所のまま */
       if (sg.k) {
         tk = pickFrame(sg, null);
         var af = byAutoFrame['.' + sg.k + '|' + (sg.label || '') + '|' + sg.s];
         if (!tk && af && !used['.' + af.id]) tk = af;
       }
       else {
-        if (sg.ev) tk = byEv['.' + sg.ev] || null;
-        if (!tk && sg.rid) tk = byRidS['.' + sg.rid + '|' + sg.s] || null;
+        tk = pickCare(sg);   /* 並びに使った札は返さない */
       }
-      if (tk && used['.' + tk.id]) continue;   /* 並びに使った札は動かさない */
+      if (tk && used['.' + tk.id]) continue;
       if (tk && (tk.done || careHasChecks_(tk))) continue;
+      /* 翌日に本人が手でトレイへ戻した札・休みで移した札と、勤務時間外へ仮に外した赤い札は動かさない（並びの札と同じ決まり・2026-12-24 反証レビュー） */
+      if (tk && (((tk.parkedByHand || tk.absentMoved) && !tk.bumped) || (tk.oohHold && tk.oohHold.length))) continue;
       /* 並びにならなかった人のグループ（2件以上）の一員は動かさない（割らない）。1件だけのグループは
        * 古い写しの名残でまとまりが無いので動かす（2026-10-15 実データ: トレイへ退避した支援が1件だけのグループに入っていた） */
       if (tk && tk.groupId && !oldGroups['.' + tk.groupId] && !isAutoGroupId(tk.groupId) &&
@@ -4733,7 +4973,6 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       if (!tk && !sg.k) continue;              /* 支援は作らない（週間計画が作る） */
       if (!tk && !sg.slot) continue;
       if (tk) used['.' + tk.id] = 1;
-      if (tk && sg.k) fitEnd(tk, sg);
       var orig = tk ? (tk.staffId === undefined ? null : tk.staffId) : null;
       if (tk && orig) { refillPre['.' + orig] = 1; tk.staffId = null; }
       plan.push({ sg: sg, tk: tk, orig: orig, idx: i });
@@ -4744,7 +4983,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       for (k = 0; k < movers.length; k++) {
         var mt = movers[k];
         prevAll['.' + mt.id] = mt.staffId === undefined ? null : mt.staffId;
-        if (mt.staffId !== null && mt.staffId !== undefined) { if (mt.kind === 'care') prev['.' + mt.id] = mt.staffId; refill['.' + mt.staffId] = 1; }
+        if (mt.staffId !== null && mt.staffId !== undefined) { if (mt.kind === 'care') prev['.' + mt.id] = mt.staffId; if (!replace) refill['.' + mt.staffId] = 1; }
         mt.staffId = null;
       }
     }
@@ -4783,6 +5022,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       if (t.done || careHasChecks_(t)) return false;
       if (t.kind === 'free' || t.kind === 'facility') { if (t.src === 'facwork' && !t.facManual) return false; }
       else if (t.kind !== 'care') return false;
+      else if (byLine && !soft && !lineBand(t)) return false;   /* 生活援助・昼の支援は、外さなければ入らないラインがある時だけ外す（2026-12-24） */
       var g = t.groupId;
       if (g && !isAutoGroupId(g) && !oldGroups['.' + g] && (gsize['.' + g] || 0) >= 2) return false;
       return true;
@@ -4795,7 +5035,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     function softBlock(st, span, entries) {
       if (!st || !st.name || st.absent || typeof st.workStart !== 'number' || typeof st.workEnd !== 'number') return null;
       var ev = [], a, b;
-      for (a = 0; a < span.length; a++) if (!(st.workStart <= span[a].start && span[a].end <= st.workEnd)) return null;
+      for (a = 0; a < span.length; a++) if (!(st.workStart <= span[a].start && span[a].end <= st.workEnd) || facNight(st, span[a])) return null;
       for (b = 0; b < entries.length; b++) {
         var ob = entries[b], hit = false;
         for (a = 0; a < span.length && !hit; a++) if (span[a].start < ob[1] && ob[0] < span[a].end) hit = true;
@@ -4817,11 +5057,17 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       }
       return o.staffId;
     }
-    function occOf(list) {
+    /* 自動で敷いた休憩（決まった時刻の休憩の人を除く）は、ラインを入れる時は空きとみなす。重なった休憩は外し、呼び手が空いた時間へ敷き直す
+     * （2026-12-24 構造の検品: 夜の人の休憩が 18〜19時にあると、全員出勤していても就寝のラインが出勤者のいない列へ出ていた） */
+    function freeBreak(t) {
+      var so = byLine && t.kind === 'break' && !t.facManual && isPlainFiller(t) ? byId['.' + t.staffId] : null;
+      return !!so && so.zone !== 'night' && !(so.flags && so.flags.fixedBreak);
+    }
+    function occOf(list, keepBreak) {
       var m = {};
       for (var a = 0; a < list.length; a++) {
         var o = list[a];
-        if (o.staffId === null || o.staffId === undefined || freeFac(o)) continue;
+        if (o.staffId === null || o.staffId === undefined || freeFac(o) || (!keepBreak && freeBreak(o))) continue;
         var es = effSid_(o);
         (m['.' + es] = m['.' + es] || []).push([o.start, o.end, o]);
       }
@@ -4833,7 +5079,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       }
       return m;
     }
-    var occ = occOf(tasks), tops = {};
+    var occ = occOf(tasks), tops = {}, soft = false;   /* soft: 外してよい札は「ふさがっていない」とみなす */
     if (replace) {
       /* 並びごとに、押した日と同じ勤務・同じ順番の列をふさいでいる「押した日に無かった札」だけを先に外す */
       for (i = 0; i < todo.length; i++) {
@@ -4845,14 +5091,17 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       }
     }
     var cmap = staffColMap_(staff, day.columns);
+    /* 2:00 以降の支援は、夜勤では訪問の列だけに置く（日を開くたびに importers の normalizeNightCareDivision が寄せるので、施設の夜勤の列へ入れると
+     * 開き直した後に別の人の時間外へ移る・linefit.js の facNight_ と同じ決まり・2026-12-24 反証レビュー） */
+    function facNight(st, x) { return st.zone === 'night' && st.division !== '訪問' && x.kind === 'care' && x.start >= 120; }
     /* home: 並びの支援が今そろって入っている職員（その列のままなら施設業務窓の判定をしない＝人がそこへ置いていた並びを引き抜かない・2026-10-23 反証レビュー） */
     function fits(st, span, home) {
       if (!st || !st.name || st.absent || !(typeof st.workStart === 'number') || !(typeof st.workEnd === 'number')) return false;
       var list = occ['.' + st.id] || [], a, b;
       var fw = (home && st.id === home) ? [] : (Array.isArray(st.facWork) ? st.facWork : []);
       for (a = 0; a < span.length; a++) {
-        if (!(st.workStart <= span[a].start && span[a].end <= st.workEnd)) return false;
-        for (b = 0; b < list.length; b++) if (span[a].start < list[b][1] && list[b][0] < span[a].end) return false;
+        if (!(st.workStart <= span[a].start && span[a].end <= st.workEnd) || facNight(st, span[a])) return false;
+        for (b = 0; b < list.length; b++) if (span[a].start < list[b][1] && list[b][0] < span[a].end && !(soft && softT(list[b][2]))) return false;
         /* 施設業務窓（訪問の勤務の中の施設の時間）へは、別の列から並びを移さない（2026-10-23: 窓の札がまだ無い時に入っていた） */
         for (b = 0; b < fw.length; b++) if (fw[b] && span[a].start < fw[b].end && fw[b].start < span[a].end) return false;
       }
@@ -4872,11 +5121,13 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         var rl = roleColsOrd(todo[i].ch.zone, todo[i].ch.ws, todo[i].ch.we, todo[i].ch.ord);
         for (k = 0; k < rl.length; k++) if (!seen['.' + rl[k]]) { seen['.' + rl[k]] = 1; cand.push(rl[k]); }
       }
+      /* ラインは、押した日の列の種類と訪問の列だけへ入れる: 訪問の人が足りない日に、施設の職員・夜勤明けの人の列へ自動で割り当てない（2026-12-24 本人指示「溢れた支援は出勤者がいない欄に」） */
+      if (byLine) pk = pk.filter(function (x) { var z0 = (cmap[x] || {}).zone; return z0 === 'visit' || z0 === todo[i].ch.zone; });
       for (k = 0; k < pk.length; k++) if (!seen[pk[k]]) { seen[pk[k]] = 1; cand.push(pk[k].slice(1)); }
       var zones = [], zc = todo[i].ch.zone;
       if (zc) zones.push(zc);
       if (zones.indexOf('visit') < 0) zones.push('visit');
-      if (zones.indexOf('facility') < 0) zones.push('facility');
+      if (!byLine && zones.indexOf('facility') < 0) zones.push('facility');
       for (var z = 0; z < zones.length; z++) {
         for (var c = 0; c < cols.length; c++) {
           if (cols[c].zone !== zones[z]) continue;
@@ -4904,7 +5155,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       }
       return h;
     });
-    var assign = [], best = null, bestN = -1, nodes = 0, NODE_LIMIT = 20000;
+    var assign = [], best = null, bestN = -1, nodes = 0, NODE_LIMIT = 20000, lineIn = {};
     function addOcc(sid, span) { var l = occ['.' + sid] = occ['.' + sid] || []; for (var a = 0; a < span.length; a++) l.push([span[a].start, span[a].end]); }
     function dropOcc(sid, span) { occ['.' + sid].length -= span.length; }
     function search(at, n) {
@@ -4923,38 +5174,109 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       assign[at] = null;
       search(at + 1, n);
     }
-    search(0, 0);
-    if (replace && bestN < todo.length) {
-      /* 中途半端に組み替えない。コメントは並びと別の書き込みなので、組み替えない日でも写す（元の盤面の写しへ・2026-12-09） */
-      var fr = { failed: todo.length - Math.max(bestN, 0) };
-      if (opts && opts.comments) {
-        var ft = day.tasks.map(function (t) { var c = {}; for (var key in t) if (Object.prototype.hasOwnProperty.call(t, key)) c[key] = t[key]; return c; });
-        var fn = carryRoutineComments_(ft, opts.comments);
-        if (fn) { fr.tasks = ft; fr.comments = fn; }
+    /* ラインの割り当て（朝と夜は別々に）: 1つの列には1本だけなので、入る本数の最大を先に数え、それを減らさない範囲で、左のラインから好ましい列を順に決める
+     * （search と同じ答えを、数え上げずに出す。search は列の足りない日に打ち切りまで数え、朝のラインを見直さずに空き列へ出すことがあった） */
+    function assignLines(idx, first) {   /* first: 何も外さずに入る列の一覧（外す段だけ）。その列を先に当てる＝外さなくても入るラインのために、生活援助を外さない */
+      var opt = idx.map(function (x, n) {
+        var l = cands[x].filter(function (sid) { return fits(byId['.' + sid], todo[x].span, homes[x]); }), free = first ? first[n] : [];
+        return free.concat(l.filter(function (sid) { return free.indexOf(sid) < 0; }));
+      }), taken = {}, res = [], a, c;
+      function most(from) {   /* from 本目から後ろの、入る本数の最大（使った列を除く） */
+        var own = {}, n = 0;
+        function tryIt(u, seen) {
+          for (var q = 0; q < opt[u].length; q++) {
+            var sid = '.' + opt[u][q];
+            if (taken[sid] || seen[sid]) continue;
+            seen[sid] = 1;
+            if (own[sid] === undefined || tryIt(own[sid], seen)) { own[sid] = u; return true; }
+          }
+          return false;
+        }
+        for (var u0 = from; u0 < opt.length; u0++) if (tryIt(u0, {})) n++;
+        return n;
       }
-      return fr;
+      var need = most(0), all0 = need;
+      for (a = 0; a < opt.length; a++) {
+        res[a] = null;
+        for (c = 0; c < opt[a].length && res[a] === null; c++) {
+          var sk = '.' + opt[a][c];
+          if (taken[sk]) continue;
+          taken[sk] = 1;
+          if (1 + most(a + 1) === need) { res[a] = opt[a][c]; need--; } else delete taken[sk];
+        }
+      }
+      return { n: all0, res: res, opt: opt };
+    }
+    if (byLine) {
+      best = todo.map(function () { return null; });
+      ['am', 'pm'].forEach(function (b) {
+        var idx = [], got, more;
+        todo.forEach(function (td, x) { if (td.ch.band === b) idx.push(x); });
+        soft = false; got = assignLines(idx);
+        /* 入らないラインがある時は、固定しない支援も外せば入る所まで探す（外した札は、空いている列か未配置へ）。それで多く入る時だけ採る */
+        if (got.n < idx.length) { soft = true; more = assignLines(idx, got.opt); if (more.n > got.n) got = more; }
+        idx.forEach(function (x, n) { best[x] = got.res[n]; if (best[x]) lineIn[b + '|' + best[x]] = true; });
+      });
+      soft = true;
+    } else {
+      search(0, 0);
+      if (replace && bestN < todo.length) {   /* 前の版の登録（並び）: 押した日に無かった札を外せば入る所まで探す */
+        soft = true; nodes = 0;
+        search(0, 0);
+      }
+    }
+    function homeCards(td) {   /* 並びの札・枠と、翌日の元の列 */
+      return td.care.concat(td.frames.map(function (f) { return f.task; })).filter(function (x) { return x && prevAll['.' + x.id]; })
+        .map(function (x) { return { t: x, sid: prevAll['.' + x.id] }; });
     }
     if (replace) {
-      for (i = 0; i < todo.length; i++) oldGroups['.' + AUTO_GROUP_PREFIX + todo[i].ch.id] = 1;   /* これから付ける番号の古い自動グループ */
+      for (i = 0; i < todo.length; i++) {
+        var tdA = todo[i], sidA = best && best[i];
+        (tdA.ch.items || []).forEach(function (it) { oldGroups['.' + gidOf(tdA, it)] = 1; });   /* これから付ける番号の古い自動グループ */
+        if (sidA) evictOn(sidA, (occ['.' + sidA] || []).map(function (o) { return o[2]; }).filter(function (x) {
+          return x && x.staffId && softT(x) && tdA.span.some(function (sp) { return sp.start < x.end && x.start < sp.end; });
+        }));
+      }
       for (i = 0; i < tasks.length; i++) {
         var gq = tasks[i].groupId;
         if (gq && oldGroups['.' + gq]) tasks[i].groupId = null;
       }
     }
-    var placed = 0, trayed = 0, made = 0, add = [];
+    /* 札に付けるグループの番号。並び（グループ）は1つ、ラインは押した日のグループごと（グループにしていない札には付けない） */
+    function gidOf(td, it) { return AUTO_GROUP_PREFIX + td.ch.id + (byLine && it.g > 1 ? '_' + it.g : ''); }
+    function gidFor(td, it) {
+      if (!byLine) return gidOf(td, it);
+      var n = 0;
+      td.care.forEach(function (x) { if (it.g && td.from['.' + x.id].g === it.g) n++; });
+      td.frames.forEach(function (f) { if (it.g && f.item.g === it.g) n++; });
+      return n >= 2 ? gidOf(td, it) : null;
+    }
+    /* 列の足りないライン: 出勤者のいない列へ */
+    function spareCol(td) {
+      var r = spareColumn(staffNow, colsNow, td.span, function (id) { return lineIn[td.ch.band + '|' + id] ? null : (occ['.' + id] || []); }, opts.addColumn, [td.ch.band, (td.ch.items[0] || {}).rid, (td.ch.items[0] || {}).s].join('|'));
+      staffNow = r.staff; colsNow = r.columns;
+      staffNow.forEach(function (st) { byId['.' + st.id] = byId['.' + st.id] || st; });
+      lineIn[td.ch.band + '|' + r.id] = true;
+      over++;
+      return r.id;
+    }
+    var placed = 0, trayed = 0, made = 0, add = [], lineTo = {};
     for (i = 0; i < todo.length; i++) {
-      var td = todo[i], tid = best ? best[i] : null, gid = AUTO_GROUP_PREFIX + td.ch.id;
+      var td = todo[i], tid = best ? best[i] : null, spare = replace && !tid;
+      if (spare) tid = spareCol(td);
       if (tid) {
+        if (td.ch.slot) lineTo[td.ch.band + '|' + td.ch.slot] = tid;
         for (k = 0; k < td.care.length; k++) {
-          td.care[k].staffId = tid; td.care[k].groupId = gid;
+          td.care[k].staffId = tid; td.care[k].groupId = gidFor(td, td.from['.' + td.care[k].id]);
           if (td.care[k].parked) delete td.care[k].parked;
           delete td.care[k].parkedByHand; delete td.care[k].absentMoved; delete td.care[k].routineTray;   /* 列へ入れたらトレイにいた理由の印も外す（2026-10-23） */
           if (td.care[k].bumped) delete td.care[k].bumped;   /* 列に入った札に退避の印を残さない（store の配置と同じ） */
         }
         newDone.push(td.ch.id);
+        if (replace) homeCards(td).forEach(function (h) { refill['.' + h.sid] = 1; });
         for (k = 0; k < td.frames.length; k++) {
-          var fr = td.frames[k];
-          if (fr.task) { fr.task.staffId = tid; fr.task.groupId = gid; continue; }
+          var fr = td.frames[k], gid = gidFor(td, fr.item);
+          if (fr.task) { fitEnd(fr.task, fr.item); fr.task.staffId = tid; fr.task.groupId = gid; continue; }
           var nid = 'rt_' + td.ch.id + '_' + fr.idx, n2 = 2;
           while (ids['.' + nid]) nid = 'rt_' + td.ch.id + '_' + fr.idx + '~' + (n2++);
           ids['.' + nid] = 1; used['.' + nid] = 1;
@@ -4968,7 +5290,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         }
         addOcc(tid, td.span);
         refill['.' + tid] = 1;
-        placed++;
+        if (!spare) placed++;
       } else {
         if (homes[i]) {
           /* 並びの支援がすでにそろって1つの列に入っていた並びは、トレイへ送らず元の列のまま残す（2026-10-23 反証レビュー: 列にあった並びを
@@ -4988,24 +5310,27 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
      * 押した日にトレイだった支援はトレイ（parked）へ。列だった枠は、同じ番号の列があって勤務と空きが合う時だけ動かす・
      * 無い自由枠・施設業務は作る。合わない時はそのまま（無理に置かない） */
     /* 2. 外した後の空きで置く: 押した日にトレイ→トレイ。列→同じ勤務の列 → 同じ番号の列 → 元の列 → トレイ */
-    var occ2 = occOf(tasks.concat(add));
+    var occ2 = occOf(tasks.concat(add), true);
     function fits2(st, sp) {
       if (!st || !st.name || st.absent || typeof st.workStart !== 'number' || typeof st.workEnd !== 'number') return false;
-      if (!(st.workStart <= sp.start && sp.end <= st.workEnd)) return false;
+      if (!(st.workStart <= sp.start && sp.end <= st.workEnd) || facNight(st, sp)) return false;
       var l2 = occ2['.' + st.id] || [];
       for (var b2 = 0; b2 < l2.length; b2++) if (sp.start < l2[b2][1] && l2[b2][0] < sp.end) return false;
       return true;
     }
     for (i = 0; i < plan.length; i++) {
-      var pl = plan[i], sg2 = pl.sg, tk2 = pl.tk, span2 = tk2 ? { start: tk2.start, end: tk2.end } : { start: sg2.s, end: sg2.e };
+      var pl = plan[i], sg2 = pl.sg, tk2 = pl.tk, span2 = tk2 ? { kind: tk2.kind, start: tk2.start, end: sg2.k ? endFor(tk2, sg2) : tk2.end } : { start: sg2.s, end: sg2.e };
       var dest = null;
+      /* 同じ列の支援（ライン）が移った先へ、自由枠・施設業務も付いて行く。出勤者のいない列へは付いて行かない（勤務の無い列には fits2 が置かない＝支援だけを置く） */
+      var lt = sg2.slot ? lineTo[(sg2.s <= LINE_AM_END ? 'am|' : 'pm|') + sg2.slot] : null;
       if (sg2.slot) {
-        var cs = typeof sg2.ws === 'number' ? roleColsOrd(sg2.zone, sg2.ws, sg2.we, sg2.ord) : [];
-        if (cs.indexOf(sg2.slot) < 0) cs.push(sg2.slot);
+        var cs = lt ? [lt] : typeof sg2.ws === 'number' ? roleColsOrd(sg2.zone, sg2.ws, sg2.we, sg2.ord) : [];
+        if (!lt && cs.indexOf(sg2.slot) < 0) cs.push(sg2.slot);
         /* 押した日と同じ勤務・同じ順番の列が「押した日に無かった札」だけでふさがっていれば、その札を外して置く */
-        var tp2 = roleTop(sg2.zone, sg2.ws, sg2.we, sg2.ord);
+        var tp2 = lt || roleTop(sg2.zone, sg2.ws, sg2.we, sg2.ord);
         if (tp2 && !fits2(byId['.' + tp2], span2)) {
           var evs = softBlock(byId['.' + tp2], [span2], occ2['.' + tp2] || []);
+          if (byLine && evs && evs.some(function (x) { return x.kind === 'care'; })) evs = null;   /* 枠のために支援を外さない（翌日の生活援助など） */
           if (evs && evs.length) {
             evictOn(tp2, evs);
             occ2['.' + tp2] = (occ2['.' + tp2] || []).filter(function (en) { return !en[2] || evs.indexOf(en[2]) < 0; });
@@ -5016,9 +5341,9 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       /* 元の列へ戻す時は勤務時間を問わない（元々そこにあった枠＝重ならなければそのまま残す） */
       if (!dest && tk2 && pl.orig && !(sg2.slot === null && tk2.kind === 'care')) {
         var lo2 = occ2['.' + pl.orig] || [], hitO = false;
-        for (k = 0; k < lo2.length; k++) if (span2.start < lo2[k][1] && lo2[k][0] < span2.end) hitO = true;
-        if (!hitO) dest = pl.orig;
-      }
+        for (k = 0; k < lo2.length; k++) if (tk2.start < lo2[k][1] && lo2[k][0] < tk2.end) hitO = true;
+        if (!hitO) { dest = pl.orig; span2 = { start: tk2.start, end: tk2.end }; }
+      } else if (dest && tk2 && sg2.k) fitEnd(tk2, sg2);
       if (!tk2) {   /* 無い自由枠・施設業務: 入る列がある時だけ作る */
         if (!dest) continue;
         var sid0 = 'rs_' + pl.idx, sn = 2;
@@ -5054,7 +5379,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     for (i = 0; i < displaced.length; i++) {
       var dt = displaced[i].t;
       if (dt.staffId) continue;
-      if (fits2(byId['.' + displaced[i].from], { start: dt.start, end: dt.end })) {   /* 結局その列を使わなかった＝元へ戻す */
+      if (fits2(byId['.' + displaced[i].from], dt)) {   /* 結局その列を使わなかった＝元へ戻す */
         dt.staffId = displaced[i].from; (occ2['.' + dt.staffId] = occ2['.' + dt.staffId] || []).push([dt.start, dt.end]); continue;
       }
       nDisplaced++;
@@ -5068,8 +5393,18 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       }
       if (dd) { dt.staffId = dd; (occ2['.' + dd] = occ2['.' + dd] || []).push([dt.start, dt.end]); refill['.' + dd] = 1; }
     }
+    /* 解いた前のグループのうち、どの札も動かなかったものは組のまま残す（入れられる列の無かった並びなど。tasks と day.tasks は同じ並び順） */
+    var still = {};
+    for (i = 0; i < tasks.length; i++) {
+      var g0 = day.tasks[i].groupId;
+      if (g0 && oldGroups['.' + g0] && (tasks[i].groupId || (tasks[i].staffId || null) !== (day.tasks[i].staffId || null))) still['.' + g0] = false;
+      else if (g0 && oldGroups['.' + g0] && still['.' + g0] === undefined) still['.' + g0] = true;
+    }
+    for (i = 0; i < tasks.length; i++) if (day.tasks[i].groupId && still['.' + day.tasks[i].groupId]) tasks[i].groupId = day.tasks[i].groupId;
     /* 並びを入れた列・抜けた列の自動の施設業務は作り直す（盤面の仕上げ fillFacilityWork が空いた時間へ敷き直す）。
-     * 人が動かした施設業務が残る列は、並びと重なる枠だけ外す（敷き直しが走らないため・抜けた時間は空いたまま） */
+     * 人が動かした施設業務が残る列は、並びと重なる枠だけ外す（敷き直しが走らないため・抜けた時間は空いたまま）。
+     * 夜勤の列も自動では敷き直さないので、重なる枠だけ外す（2026-12-24: 全部外して空白にしていた）。
+     * 翌日へ反映では、呼び手が refill の列を敷き直すので、日勤の列は全部外す */
     var all = tasks.concat(add), busy = {};
     for (i = 0; i < all.length; i++) if (all[i].staffId && !freeFac(all[i])) (busy['.' + all[i].staffId] = busy['.' + all[i].staffId] || []).push(all[i]);
     var keepFac = {};
@@ -5077,11 +5412,14 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       var f = all[i];
       if (f.staffId && refill['.' + f.staffId] && f.src === 'facwork' && f.kind !== 'break' && !freeFac(f)) keepFac['.' + f.staffId] = 1;
     }
-    var out = [];
+    var out = [], lostBreak = {};
     for (i = 0; i < all.length; i++) {
       var qq = all[i];
+      if (qq.staffId && freeBreak(qq) && (busy['.' + qq.staffId] || []).some(function (o) { return o !== qq && o.start < qq.end && qq.start < o.end; })) {
+        lostBreak[qq.staffId] = true; refill['.' + qq.staffId] = 1; continue;
+      }
       if (qq.staffId && refill['.' + qq.staffId] && freeFac(qq)) {
-        if (!keepFac['.' + qq.staffId]) continue;
+        if (byId['.' + qq.staffId].zone !== 'night' && (replace || !keepFac['.' + qq.staffId])) continue;
         var bl = busy['.' + qq.staffId] || [], hitC = false;
         for (k = 0; k < bl.length; k++) if (qq.start < bl[k].end && bl[k].start < qq.end) hitC = true;
         if (hitC) continue;
@@ -5098,9 +5436,11 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     }
     if (!changed) return null;
     var doneOut = doneIds.slice();
-    for (i = 0; i < newDone.length; i++) if (!doneSet['.' + newDone[i]]) doneOut.push(newDone[i]);
-    if (replace) for (i = 0; i < chains.length; i++) if (chains[i] && chains[i].id && doneOut.indexOf(chains[i].id) < 0) doneOut.push(chains[i].id);
-    return { tasks: out, done: doneOut, placed: placed, trayed: trayed, kept: kept, made: made, singles: movedSingles, displaced: nDisplaced, comments: nCmt };
+    for (i = 0; i < newDone.length && !byLine; i++) if (!doneSet['.' + newDone[i]]) doneOut.push(newDone[i]);
+    if (replace) for (i = 0; i < regd.length; i++) if (regd[i] && regd[i].id && doneOut.indexOf(regd[i].id) < 0) doneOut.push(regd[i].id);
+    var lay = {};
+    for (var rf in refill) if (Object.prototype.hasOwnProperty.call(refill, rf)) lay[rf.slice(1)] = true;
+    return { tasks: out, done: doneOut, placed: placed, trayed: trayed, kept: kept, left: over, staff: staffNow, columns: colsNow, made: made, singles: movedSingles, displaced: nDisplaced, loose: loose, lostBreak: lostBreak, comments: nCmt, refill: lay, used: used };
   }
 
   /* ── その日に効く週間計画の予定（2026-11-27）──
@@ -5231,6 +5571,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     captureOrigin: captureOrigin,
     isChanged: isChanged,
     careOutOfHours: careOutOfHours,
+    isPlainFiller: isPlainFiller,
     oohHoldRanges: oohHoldRanges,
     careFitStaff: careFitStaff,
     absentNameKey: absentNameKey,
@@ -5277,7 +5618,9 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     isAutoGroupId: isAutoGroupId,
     routineBand: routineBand,
     collectRoutines: collectRoutines,
-    applyRoutines: applyRoutines,
+    lineBand: lineBand,
+    spareColumn: spareColumn,
+    applyRoutines: applyRoutines, SHIFTED_MIN: SHIFTED_MIN,
     countNamedStaff: countNamedStaff_,
     skipMatch: skipMatch_,
     skipRefMatches: skipRefMatches_,
@@ -5993,7 +6336,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     isDaycareStaff: isDaycareStaff,
     flagsForName: flagsForName,
     applyFlagsFromRoster: applyFlagsFromRoster,
-    rangeCat: rangeCat,   /* 勤務開始/終了(分)→ 'early'|'mid'|'late'。翌週コピーの役割ベース再配置で流用 */
+    rangeCat: rangeCat,   /* 勤務開始/終了(分)→ 'early'|'mid'|'late' */
     DEFAULT_SYMBOLS: DEFAULT_SYMBOLS
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -6709,17 +7052,46 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
 
   /* 【安全網・要件1】参照先(staffId)が staff に存在しないタスクを未配置トレイ(staffId=null)へ退避する。
    * board.render は staffId が解決できない枠を無言スキップする＝支援枠が"消える"。これを物理的に防ぐ最終防御:
-   * 列再編(merge/trim/付替)で孤児化した枠は必ずトレイに出して可視化する。tasks を破壊的に更新し退避件数を返す。 */
-  function rescueOrphanTasks(staff, tasks) {
+   * 列再編(merge/trim/付替)で孤児化した枠は必ずトレイに出して可視化する。tasks を破壊的に更新し退避件数を返す。
+   * ただし中身の無い自動の枠（M.isPlainFiller）は未配置に出さず外す（2026-12-24 本人指示「不要な枠が勝手に増える・1つずつ消している」:
+   * その列の人の空いた時間を埋めていただけの枠なので、列がなくなれば要らない）。外した件数は返値に数えない。
+   * keepAll: 過去の日（記録）では外さず、今までどおり全部を未配置へ出す */
+  function rescueOrphanTasks(staff, tasks, keepAll) {
     if (!tasks || !tasks.length) return 0;
     var valid = {}, i, n = 0;
     if (staff) for (i = 0; i < staff.length; i++) valid[staff[i].id] = true;
-    for (i = 0; i < tasks.length; i++) {
+    for (i = tasks.length - 1; i >= 0; i--) {
       var t = tasks[i];
       if (t.staffId !== null && t.staffId !== undefined && !valid[t.staffId]) {
+        if (!keepAll && M.isPlainFiller(t)) { tasks.splice(i, 1); continue; }
         t.staffId = null;   /* 未配置トレイへ＝画面に必ず見える(消失しない) */
         n++;
       }
+    }
+    return n;
+  }
+
+  /* 前の版の画面が残した余分な枠の片づけ（2026-12-24 本人指示「夜勤列の下部に細くなった枠が多数勝手に増えている」）。
+   * 呼ぶのは一度もロックしていない今日以降の日だけ（呼び手が確かめる）。tasks を破壊的に更新し、直した件数を返す。冪等。
+   * (1) 未配置に溜まった中身の無い自動の枠を外す。人が未配置へ戻した物・休みや重なりで移した物（印のある物）は残す
+   * (2) 夜勤の列の、昼（9:00〜21:00）にまるごと入り、その人の勤務に少しも掛からない札:
+   *     中身の無い自動の枠は外す。支援は、盤面を作った時からその列にある物（人が動かしていない＝origin の列と同じ）だけ未配置へ戻し、
+   *     自動配置に任せる。名前や中身のある枠・手で作った枠・実施の印やチェックのある支援・勤務時間の分からない列は触らない */
+  function clearStrayFillers(staff, tasks) {
+    if (!staff || !tasks || !tasks.length) return 0;
+    var by = {}, i, n = 0;
+    for (i = 0; i < staff.length; i++) by[staff[i].id] = staff[i];
+    for (i = tasks.length - 1; i >= 0; i--) {
+      var t = tasks[i];
+      if (t.staffId === null || t.staffId === undefined) {
+        if (!t.parked && !t.parkedByHand && !t.absentMoved && !t.bumped && M.isPlainFiller(t)) { tasks.splice(i, 1); n++; }
+        continue;
+      }
+      var s = by[t.staffId];
+      if (!s || s.zone !== 'night' || !(t.start >= 540 && t.end <= 1260)) continue;
+      if (typeof s.workStart !== 'number' || typeof s.workEnd !== 'number' || (t.start < s.workEnd && s.workStart < t.end)) continue;
+      if (M.isPlainFiller(t)) { tasks.splice(i, 1); n++; continue; }
+      if (t.kind === 'care' && !M.careKeepOnAbsent(t) && !t.groupId && !(t.oohHold && t.oohHold.length) && t.origin && t.origin.staffId === t.staffId) { t.staffId = null; delete t.parked; n++; }
     }
     return n;
   }
@@ -7076,6 +7448,11 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       var slotNo = e.slot || 1;
       var sid;
       if (e.zone === 'facility') sid = 'slot_fac_' + slotNo;
+      else if (e.zone === 'night' && e.start >= 540 && e.end <= 1260) {
+        /* 支援マスタに「夜勤の列」で入っている昼（9:00〜21:00）の支援は、夜勤の列に入れない（2026-12-24 本人指示: 新しい日を開いた時、
+         * 夜勤の列の下に細い枠になって出ていた）。未配置で作り、職員の名前が入った後の自動配置で空いている列へ入れる */
+        sid = null;
+      }
       else if (e.zone === 'night') {
         /* 夜勤支援: 深夜2:00以降(start>=120)は夜訪問(右・訪問介護員)、それ以前は夜施設。役割は時刻で明/入判定 */
         var nrole = (e.start <= 540) ? 'ake' : 'iri';
@@ -7219,11 +7596,13 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       }
       if (nCand_ === 1) lockedPartialHit[only_] = true;       /* 一意の時だけ同一人物とみなす */
     }
+    /* 並びの固定が足した「出勤者のいない列」は、手動の列も作り直す再取込（force）でも人を入れない＝勤務時間の合わない人の列に、あふれた支援のまとまりが付くのを防ぐ（2026-12-24） */
+    function isSpare_(st) { return !!(st.spare && !st.name); }
     /* 非保護スロットを空に戻す */
     for (i = 0; i < staff.length; i++) {
       var s = staff[i];
       if (String(s.id).indexOf('slot_') !== 0) continue;
-      if (s.manual && !force) continue;
+      if (s.manual && (!force || isSpare_(s))) continue;
       s.name = ''; s.fromShift = false; s.manual = false; s.facWork = null; s.otherOffice = null; delete s.absent;   /* 休みの印は人に付く＝空に戻す席には残さない（2026-10-20） */   /* 別事業所ラベルはスロット属性＝空に戻す時に前占有者の値も消す(残留防止・再導出はapp.js側) */
       resetSlotWindow_(s);
     }
@@ -7264,7 +7643,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
             if (st.nightRole !== role) continue;
             if (division && st.division !== division) continue;
           }
-          if (st.manual && !force) continue;
+          if (st.manual && (!force || isSpare_(st))) continue;
           out.push(st);
         }
       }
@@ -7576,13 +7955,14 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    * ・占有者不変の通常日は張替0件(no-op / dst===base skip・old空 skip)＝回帰ゼロの担保。
    * ・同姓同名(pre/post いずれか複数)・本人が今日不在は据置＝従来どおり(新占有者で埋まった列はその配下に残り、
    *   空列化した時のみ trim→rescue/autoPlace が回収。不在時に別占有者配下へ残るのは既存挙動で本修正は不変)。
-   * ・自動 facwork(kind!=='care' && src==='facwork' && !facManual)は占有者基準で再生成されるため対象外
-   *   (app.js isAutoFill_/keepAnchored_ と同一境界)。
+   * ・中身の無い自動 facwork(kind!=='care' && src==='facwork' && !facManual で、メモ・内容・コメント等が無い)は対象外。
+   *   列だけが替わった人の分は linefit.js の followFills が運び、ほかは占有者基準で敷き直す。
    * ・分割ブロック(_bN)の task は base slot へ正規化して張り替える(post に旧 _bN は存在しないため孤児化回避)。
    * 破壊的に tasks[].staffId を更新し、張替件数を返す。純粋関数(node:test対象・旧Safari互換)。 */
+  function isNightSlot_(id) { return String(id).indexOf('slot_night') === 0; }
   function followEligible_(t) {
     if (!t || t.staffId === null || t.staffId === undefined) return false;
-    if (t.kind !== 'care' && t.src === 'facwork' && !t.facManual) return false;   /* 自動施設業務/休憩/自由枠は除外(再生成) */
+    if (t.kind !== 'care' && t.src === 'facwork' && !t.facManual && M.isPlainFiller(t)) return false;   /* 中身の無い自動施設業務/休憩/自由枠は除外(再生成)。メモ・内容・コメントのある枠は人に付いて行く（2026-12-24） */
     return true;
   }
   function remapTasksToOccupant_(preStaff, postStaff, tasks) {
@@ -7647,12 +8027,17 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       var old = preSlotName[base];
       /* 旧占有者が分かり、一意に新しい主slotへ移った時だけ主slotを替える（不明・同姓同名・不在は据置＝従来どおり） */
       if (old && !(preNameCount[old] > 1) && postNameCount[old] === 1 && postNameSlot[old] !== base) dstBase = postNameSlot[old];
+      /* 夜勤の列が関わる移動（日勤⇔夜勤・明け⇔入り）では、支援以外の枠も新しい勤務時間に入らなければ付いて行かない（2026-12-24 本人指示
+       * 「夜勤列の下部に細くなった枠が勝手に増えている」: 遅番から夜勤入りに変わった人の昼の施設業務・休憩・自由枠が、夜勤入りの列へまるごと移っていた）。
+       * 中身の無い自動の枠は捨て、名前や中身のある枠・手で作った枠は未配置へ出す（受け持つ人がいなくなったことに気づける）。日勤どうしの移動では今までどおり付いて行く */
+      var nightMove = dstBase !== base && (isNightSlot_(base) || isNightSlot_(dstBase));
+      if (nightMove && M.isPlainFiller(t) && !fitsDst_(t, dstBase)) { tasks.splice(i, 1); i--; moved++; continue; }
       /* 担当者が別の列へ移り、その列の勤務時間に入らない支援は付いて行かず未配置へ出す（2026-12-01: 遅番から夜勤入りに変わった人の
        * 昼の支援が、夜勤入りの列へまるごと移って赤い「時間外」になっていた）。元の列に残すと、そこへ詰めて入った人の支援と重なって
        * 正しい方が退避されたり、空いた列に担当のいないまま残ったりする（反証レビュー）。未配置の支援は、この後の自動配置
        * （placeOrphanCare_）が勤務時間の合う空いた職員へ置き直し、置けなければ未配置に見えて残る。parked は付けない＝自動配置の対象。
-       * 支援以外（手で置いた休憩・施設業務）は今までどおり付いて行く。勤務時間の分からない列へも今までどおり付いて行く */
-      if (dstBase !== base && t.kind === 'care' && !fitsDst_(t, dstBase)) {
+       * 勤務時間の分からない列へは今までどおり付いて行く */
+      if (dstBase !== base && (t.kind === 'care' || nightMove) && !fitsDst_(t, dstBase)) {
         t.staffId = null;
         delete t.parked;
         moved++;
@@ -7664,88 +8049,6 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       t.staffId = dst; moved++;
     }
     return moved;
-  }
-
-  /* シフト役割ベースの「列→列」写像。前週スロットと翌週スロットを (zone, role, rank) で対応付け、
-   * 前週の早番列の支援を翌週の早番担当列へ…と役割一致で張り替えるための単射写像を返す（翌週コピー用）。
-   *  - roleOf(staffEntry) → 'early'|'mid'|'late'（呼び出し側が SH.rangeCat(workStart,workEnd) を渡す）。
-   *  - 対象は zone∈{facility,visit} の主スロット(_bN除外)・氏名ありのみ。予約列(flags.reservedSlot=①/⑫)と
-   *    night は対象外＝現行の専用ハンドリングに委ねる。
-   *  - (zone,role) ごとに workStart 昇順で rank を付与し、同一 (zone,role,rank) の前週slot→翌週slotを対応。
-   *    rank は一意なので写像は【単射】＝1つの翌週列は最大1つの前週列ぶんだけ受ける＝役割集約による
-   *    同一職員の時間重複(R2)を構造的に防ぐ。翌週にその (zone,role) が前週より少なければ余りは写像なし。
-   *  - 構成が前週と同一なら rank→同一slot となり全て no-op ＝ remap 空 ＝ 現行「列維持」と一致（回帰なし）。
-   * 返値 { remap:{前週slotId:翌週slotId}, targets:{翌週slotId:true} }（remap は同一slotの no-op を含まない）。 */
-  function buildRoleSlotRemap(srcStaff, nextStaff, roleOf) {
-    var out = { remap: {}, targets: {} };
-    if (!srcStaff || !nextStaff || typeof roleOf !== 'function') return out;
-    function rankMap(staff) {
-      var entries = [], i, s;
-      for (i = 0; i < staff.length; i++) {
-        s = staff[i];
-        if (!s || String(s.id).indexOf('slot_') !== 0) continue;
-        if (String(s.id) !== baseSlotId_(s.id)) continue;              /* 分割ブロック(_bN)は主slotに委ねる */
-        if (s.zone !== 'facility' && s.zone !== 'visit') continue;     /* 夜勤は対象外 */
-        if (s.flags && s.flags.reservedSlot) continue;                 /* 予約列(①/⑫)は対象外 */
-        if (!s.name) continue;                                         /* 氏名なし列は役割不定＝対象外 */
-        if (typeof s.workStart !== 'number') continue;
-        entries.push(s);
-      }
-      entries.sort(function (a, b) {
-        return (a.workStart - b.workStart) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);   /* 安定・決定的 */
-      });
-      var buckets = {}, k, key;
-      for (k = 0; k < entries.length; k++) {
-        key = entries[k].zone + '|' + roleOf(entries[k]);
-        (buckets[key] || (buckets[key] = [])).push(entries[k].id);
-      }
-      return buckets;
-    }
-    var srcB = rankMap(srcStaff), dstB = rankMap(nextStaff);
-    var key, srcList, dstList, r, srcId, dstId;
-    for (key in srcB) {
-      if (!Object.prototype.hasOwnProperty.call(srcB, key)) continue;
-      srcList = srcB[key];
-      dstList = dstB[key] || [];
-      for (r = 0; r < srcList.length && r < dstList.length; r++) {
-        srcId = srcList[r]; dstId = dstList[r];
-        if (srcId === dstId) continue;                 /* no-op（構成同一＝現行の列維持と一致） */
-        out.remap[srcId] = dstId;
-        out.targets[dstId] = true;
-      }
-    }
-    return out;
-  }
-
-  /* 最終R2自己検査（翌週コピーの安全ネット）: 役割再配置した care が、確定済みの枠と同一 staffId・時間重複
-   * するなら staffId=null（未配置トレイ）へ落とす。破壊的に tasks を更新し落とした件数を返す。
-   *  - movedIds[taskId]=true が「役割再配置で動かした care」。**この関数が落とすのは movedIds の枠だけ**。
-   *    movedIds を省略（{}）すると pass2 対象がゼロ＝何も落とさない（安全既定・誤用しても既存配置を壊さない）。
-   *  - pass1 で「役割再配置していない care（グループ枠・既存配置）」を全て確定＝既存状態をそのまま保存する
-   *    （既存に重複があっても旧コピーと同じく残す＝無関係な列を勝手に動かさない・グループを分断しない）。
-   *  - pass2 で役割再配置した care のみ、確定済みと重なるならトレイへ（＝フィーチャーが導入し得る R2 だけを精密に解消）。
-   * データは消さず staffId=null にするだけ＝kindCountDiff_ の件数保存を満たす。 */
-  function dropOverlapCare(tasks, movedIds) {
-    if (!tasks || !tasks.length) return 0;
-    var moved = movedIds || {};
-    var byStaff = {}, dropped = 0, i, t, arr, j, hit;
-    /* pass1: 役割再配置していない care を全確定（グループ枠・既存配置を保存＝旧挙動どおり） */
-    for (i = 0; i < tasks.length; i++) {
-      t = tasks[i];
-      if (!t || t.kind !== 'care' || !t.staffId || moved[t.id]) continue;
-      (byStaff[t.staffId] || (byStaff[t.staffId] = [])).push({ s: t.start, e: t.end });
-    }
-    /* pass2: 役割再配置した care のみ、確定済みと重なればトレイへ（重ならなければ共存＝過剰退避しない） */
-    for (i = 0; i < tasks.length; i++) {
-      t = tasks[i];
-      if (!t || t.kind !== 'care' || !t.staffId || !moved[t.id]) continue;
-      arr = byStaff[t.staffId] || (byStaff[t.staffId] = []);
-      hit = false;
-      for (j = 0; j < arr.length; j++) if (t.start < arr[j].e && arr[j].s < t.end) { hit = true; break; }
-      if (hit) { t.staffId = null; dropped++; }
-      else arr.push({ s: t.start, e: t.end });
-    }
-    return dropped;
   }
 
   var api = {
@@ -7771,6 +8074,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     RESERVED_EXCLUSIVE_SLOTS: RESERVED_EXCLUSIVE_SLOTS,
     mergeStrayNightCols: mergeStrayNightCols,
     rescueOrphanTasks: rescueOrphanTasks,
+    clearStrayFillers: clearStrayFillers,
     splitDetail: splitDetail,
     DEFAULT_COLS: DEFAULT_COLS,
     buildColumns: buildColumns,
@@ -7778,12 +8082,513 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     addEmptyColumn: addEmptyColumn,
     weeklyToTasks: weeklyToTasks,
     suggestAssignments: suggestAssignments,
-    remapTasksToOccupant: remapTasksToOccupant_,
-    buildRoleSlotRemap: buildRoleSlotRemap,
-    dropOverlapCare: dropOverlapCare
+    remapTasksToOccupant: remapTasksToOccupant_
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.WSImport = api;
+})();
+/* ===== src/logic/linefit.js ===== */
+/* linefit.js — 列のまとまり（ライン）を、勤務時間の合う職員の列へ移す（純関数・2026-12-24 本人指示「各職員の枠に正しく収まるように」）
+ *
+ * なぜ要るか: 札は「枠の番号」（slot_visit_5 など）で列に付いている。番号は出勤者を始業の早い順に詰めて付けるため、週ごとに早番や
+ * 短い勤務の人数が違うと、同じ番号の列が別の勤務時間の人になる。番号のまま写すと、遅番の札が 7〜9時の人の列に入り、早出・遅出の
+ * ラインが崩れる。
+ *
+ * やり方（ライン＝1つの勤務枠に付いている、中身のある札のまとまり。分割勤務は _bN ごとに別のライン）:
+ *  1. 元のラインと先の勤務枠を1対1で組む。訪問は訪問・施設は施設・夜勤は明けと入りごと（訪問の夜勤と施設の夜勤は日によって入れ替わるので、
+ *     同じ方を先に選び、いなければもう一方と組む）。勤務時間に入る札の数（支援は枠の2倍に数える）の
+ *     合計が最大になる組み方を選び、同じなら勤務時間と決まり（自由枠・固定の休憩・外部支援・施設業務の時間帯）の近い方、それも同じなら
+ *     並び順を保つ方。人の名前では選ばない（同じラインを毎日違う人が受け持つため）
+ *  2. 受け持つ人のいないラインは、丸ごと入る人が1人いればその人へ。いなければ割らずに、名前の無い列へまとめて残す（2026-07-11 本人選択
+ *     「元の位置（列）を維持」）。自由枠の人・外部支援の人のラインは、ほかの人へ移さない
+ *  3. 組んだ先の勤務時間に入らない札は、組（groupId）ごと → 1枚ずつ、の順に空いている人へ移す。それでも入らない札は未配置（印は付けない
+ *     ＝勤務の合う人が後から入れば自動配置される）。元から時間外に置いてあった札は、勤務が同じ人の列へそのまま
+ *  4. 中身の無い自動の枠（施設業務・休憩・自由枠）は、勤務時間も決まりも同じ人の列へ移る時だけそのまま運ぶ。違う時は運ばず、
+ *     敷き直す勤務枠（refill）として返す。敷くのは呼び手。夜勤の列は自動で敷かないので、勤務時間に入る分を運ぶ
+ *
+ * 使う所: 翌週へコピー（fitLines）・勤務表が変わった日の自動の枠（followFills・changedUnits・dropStale）・並びの固定の夜勤の列（nightLines・applyNight）。
+ * 入力は書き換えない。fitLines が返すのは札ごとの行き先だけ（札を作るのは呼び手）。旧Safari互換のため ?. / ?? / アロー関数は使わない。 */
+(function () {
+  'use strict';
+
+  var M = (typeof module !== 'undefined' && module.exports) ? require('./model.js') : window.WSModel;
+  var IM = (typeof module !== 'undefined' && module.exports) ? require('./importers.js') : window.WSImport;
+
+  var LONG_SHIFT = 360;     /* この長さ以上の勤務には休憩1時間を置く（app.js の fillFacilityWork と同じ値。試験 linefit.test.js が照らす） */
+  var FREE_BREAK = [720, 780];   /* 自由枠の人の休憩 12〜13時（app.js の fillFreeWorkFrames と同じ値） */
+  var BREAK_EDGE = 120;     /* 勤務の違う人へは、始業・終業からこの分数より離れた休憩だけを運ぶ（端に寄った休憩は置き直す） */
+  var MIN_FRAME = 20;       /* 自動の枠のいちばん短い長さ（app.js の MIN_FACWORK と同じ値） */
+
+  function has_(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+
+  function copy_(o) { var c = {}, k; for (k in o) if (has_(o, k)) c[k] = o[k]; return c; }
+  function asAuto_(t) { var c = copy_(t); if (t.kind === 'break') c.src = 'facwork'; return c; }   /* 手で置いた休憩も、自動の休憩と同じに見る（休憩はその人の物） */
+
+  /* 運ばずに敷き直せる枠: 中身の無い自動の枠と、手で置いた中身の無い休憩（休憩はその人の物）。写す時に消える印（実施・仮・休みで残した印）は見ない */
+  function isFill(t) {
+    if (!t) return false;
+    var c = asAuto_(t);
+    c.done = false; c.checks = {}; c.tentative = false; c.keptOnAbsent = false; c.oohHold = null;
+    return M.isPlainFiller(c);
+  }
+
+  /* 盤面の並び順に、勤務枠を1つずつ（自由枠・固定の休憩などの決まりは日勤の列だけに効く） */
+  function unitsOf_(day) {
+    var byId = {}, seen = {}, out = [];
+    function push(s) {
+      if (!s || has_(seen, s.id)) return;
+      seen[s.id] = true;
+      var night = s.zone === 'night', f = (!night && s.flags) || {}, fb = f.fixedBreak, brk = null, seat = '';
+      var win = (s.name && typeof s.workStart === 'number' && s.workEnd > s.workStart) ? [s.workStart, s.workEnd] : null;
+      if (fb && typeof fb.start === 'number' && fb.end > fb.start) brk = [fb.start, fb.end];
+      else if (f.freeWork) brk = FREE_BREAK;
+      if (s.zone === 'visit') {   /* 決まった列に置く人。名前の無い予約の列は、その列の番号で見る */
+        if (s.name) seat = f.reservedSlot || '';
+        else if (IM.RESERVED_EXCLUSIVE_SLOTS.indexOf(IM.baseSlotId(s.id)) >= 0) seat = IM.baseSlotId(s.id);
+      }
+      out.push({ id: s.id, name: s.name || '', win: win, night: night, kind: [s.zone, s.nightRole || '', night ? s.division || '' : ''].join('|'), zone: s.zone, division: s.division || '', role: s.nightRole || '',
+                 seat: seat, outside: !!f.facworkExclude, free: !!f.freeWork, brk: brk, rested: !!brk || !win || win[1] - win[0] < LONG_SHIFT,
+                 rules: JSON.stringify([!!f.freeWork, !!f.facworkExclude, brk, ((!night && s.facWork) || []).map(function (w) { return [w.start, w.end]; })]),
+                 items: [], fill: [], rank: 0 });
+    }
+    day.staff.forEach(function (s) { byId[s.id] = s; });
+    day.columns.forEach(function (c) { c.staffIds.forEach(function (id) { push(byId[id]); }); });
+    day.staff.forEach(push);
+    return out;
+  }
+  function setRank_(units) {   /* 区分ごとの左からの順番。名前も札も無い列は数えない。決まった列の人は別に数える（出勤と休みで、ほかの人の順番がずれないように） */
+    var n = {};
+    units.forEach(function (u) { var k = u.kind + '|' + u.seat; if (u.win || u.items.length) u.rank = n[k] = (n[k] || 0) + 1; });
+  }
+
+  function inHours_(t, v) { return !!v.win && t.start >= v.win[0] && t.end <= v.win[1]; }
+  /* 2:00 以降の夜勤の支援は、訪問の夜勤の列に置く決まり（日を開くたびに importers の normalizeNightCareDivision が寄せる） */
+  function facNight_(t, v) { return v.night && v.division !== '訪問' && t.kind === 'care' && t.start >= 120; }
+  function fits_(t, v) { return inHours_(t, v) && !facNight_(t, v) && !(v.brk && t.start < v.brk[1] && v.brk[0] < t.end); }
+  function sameWork_(u, v) { return !!(u.win && v.win && u.win[0] === v.win[0] && u.win[1] === v.win[1] && u.rules === v.rules); }
+  function near_(u, v) {   /* 勤務時間の重なり ÷ 合わせた長さ（0〜1） */
+    if (!u.win || !v.win) return 0;
+    var ov = Math.min(u.win[1], v.win[1]) - Math.max(u.win[0], v.win[0]);
+    return ov > 0 ? ov / (Math.max(u.win[1], v.win[1]) - Math.min(u.win[0], v.win[0])) : 0;
+  }
+  /* 休憩がその人の勤務に合うか: 決まった休憩のある人はその時刻・ほかは長い勤務の始業と終業から離れた時刻 */
+  function midBreak_(t, v) {
+    if (!inHours_(t, v)) return false;
+    if (v.brk) return t.start === v.brk[0] && t.end === v.brk[1];
+    return v.win[1] - v.win[0] >= LONG_SHIFT && t.start - v.win[0] >= BREAK_EDGE && v.win[1] - t.end >= BREAK_EDGE;
+  }
+  /* 組んだ時に、その札を先の列へそのまま置くか。決まった列の人のラインは休憩に掛かっても付いて行き、外部支援の人の札は時間外でも付いて行く。
+   * 勤務が同じなら、人が勤務時間外へ動かした札（oohHold の印）もそのまま */
+  function keeps_(t, v, same) {
+    if (v.outside) return true;
+    if (facNight_(t, v)) return false;
+    if (same || v.seat) return inHours_(t, v) || (same && !!(t.oohHold && t.oohHold.length));
+    return fits_(t, v);
+  }
+  /* 組の良さ。桁で優先順位を分ける: 入る札の数 → 勤務の近さ → 並び順。0 は「組まない」 */
+  function weight_(u, v, tasks) {
+    /* 夜勤は、訪問の枠の日と施設の枠の日があるので、区分が違っても組む（明けと入りは勤務時間が重ならないので混ざらない） */
+    if ((u.kind !== v.kind && !(u.night && v.night)) || u.seat !== v.seat) return 0;
+    var same = sameWork_(u, v), n = 0;
+    u.items.forEach(function (i) { if (keeps_(tasks[i], v, same)) n += tasks[i].kind === 'care' ? 2 : 1; });
+    /* 1枚も入らない人とは組まない。夜勤だけは、運ぶ枠があれば組む（自動で枠を敷かない列なので、組まないと列が空白のまま残る） */
+    if (u.items.length && !n && !same && !(u.night && u.fill.length)) return 0;
+    var w = n * 1e9 + Math.round((near_(u, v) + (same ? 0.5 : 0) + (u.night && u.kind === v.kind ? 2 : 0)) * 1000) * 1e4 - (u.rank - v.rank) * (u.rank - v.rank);
+    return w > 0 ? w : 0;
+  }
+
+  /* 重みの合計が最大になる1対1の組（ハンガリー法）。w[i][j] は 0 以上、0 は「組まない」。返値は行ごとの列の番号（組まない行は -1） */
+  function maxMatch(w) {
+    var n = w.length, m = n, i, j;
+    for (i = 0; i < n; i++) if (w[i].length > m) m = w[i].length;
+    var U = [], V = [], P = [], way = [], out = [];
+    for (j = 0; j <= m; j++) { V[j] = 0; P[j] = 0; way[j] = 0; }
+    for (i = 0; i <= n; i++) { U[i] = 0; if (i) out.push(-1); }
+    for (i = 1; i <= n; i++) {
+      P[0] = i;
+      var j0 = 0, minv = [], used = [];
+      for (j = 0; j <= m; j++) { minv[j] = Infinity; used[j] = false; }
+      do {
+        used[j0] = true;
+        var i0 = P[j0], delta = Infinity, j1 = 0;
+        for (j = 1; j <= m; j++) {
+          if (used[j]) continue;
+          var cur = -(w[i0 - 1][j - 1] || 0) - U[i0] - V[j];
+          if (cur < minv[j]) { minv[j] = cur; way[j] = j0; }
+          if (minv[j] < delta) { delta = minv[j]; j1 = j; }
+        }
+        for (j = 0; j <= m; j++) {
+          if (used[j]) { U[P[j]] += delta; V[j] -= delta; } else minv[j] -= delta;
+        }
+        j0 = j1;
+      } while (P[j0] !== 0);
+      do { var j2 = way[j0]; P[j0] = P[j2]; j0 = j2; } while (j0);
+    }
+    for (j = 1; j <= m; j++) if (P[j] && (w[P[j] - 1][j - 1] || 0) > 0) out[P[j] - 1] = j - 1;
+    return out;
+  }
+
+  /* src: 元の盤面 {staff, columns, tasks}／dst: 先の日の出勤者 {staff, columns}
+   * 返値 { at: [札ごと {staffId, drop, hold, start, end}], refill: {敷き直す勤務枠の id: true}, pairs: [{from, to, same}] }
+   *   staffId=null は未配置、drop=true は運ばない（中身の無い自動の枠だけ）、hold=true は未配置のまま自動で置かない（外部支援の人の札）。start・end が元と違うのは、縮めた夜勤の枠だけ */
+  function fitLines(src, dst) {
+    var tasks = src.tasks, lines = unitsOf_(src), all = unitsOf_(dst);
+    var people = all.filter(function (v) { return !!v.win; }), empty = all.filter(function (v) { return !v.name; });
+    var lineOf = {}, fill = [], at = [], occ = {}, refill = {}, homes = {}, pairs = [], pend = [], lone = [], loose = [], rest = [];
+    lines.forEach(function (u) { lineOf[u.id] = u; });
+    tasks.forEach(function (t, i) {
+      var u = has_(lineOf, t.staffId) ? lineOf[t.staffId] : null;
+      at.push({ staffId: null, drop: false, hold: false, start: t.start, end: t.end });
+      fill.push(isFill(t));
+      if (u) (fill[i] ? u.fill : u.items).push(i);
+      else if (fill[i]) at[i].drop = !(t.parked && t.parkedByHand);   /* 未配置に残っていた中身の無い自動の枠は写さない（人が未配置へ出した枠は写す） */
+      else if (t.kind === 'care' && !(t.parked && (t.parkedByHand || t.routineTray))) loose.push(i);   /* 手で戻した札・並びの固定が残した札は未配置のまま */
+    });
+    setRank_(lines); setRank_(people);
+    people.forEach(function (v) { occ[v.id] = []; if (!v.night) refill[v.id] = true; });
+    function byStart(a, b) { return tasks[a].start - tasks[b].start || a - b; }
+
+    function put(i, v) { at[i].staffId = v.id; occ[v.id].push([at[i].start, at[i].end, i]); if (tasks[i].kind === 'break') v.rested = true; }
+    function lift(i) { var id = at[i].staffId; occ[id] = occ[id].filter(function (o) { return o[2] !== i; }); at[i].staffId = null; return id; }
+    /* 列の札が変わった時: 先に置いた中身の無い自動の枠を外す（日勤は敷き直す・夜勤は札と重なる分だけ。休憩は残す） */
+    function relay(id, night, list) {
+      tasks.forEach(function (t, i) {
+        if (at[i].staffId !== id || !fill[i] || t.kind === 'break') return;
+        if (!night || list.some(function (x) { return at[i].start < tasks[x].end && tasks[x].start < at[i].end; })) { at[i].staffId = null; at[i].drop = true; }
+      });
+      if (!night) refill[id] = true;
+    }
+
+    /* 1. 1対1に組んで移す */
+    maxMatch(lines.map(function (u) { return people.map(function (v) { return weight_(u, v, tasks); }); })).forEach(function (j, n) {
+      var u = lines[n], v = j >= 0 ? people[j] : null, same = !!v && sameWork_(u, v);
+      if (!v) { u.fill.forEach(function (i) { at[i].drop = true; }); if (u.items.length) lone.push(u); return; }
+      pairs.push({ from: u.id, to: v.id, same: same });
+      var none = u.night && !u.items.some(function (i) { return keeps_(tasks[i], v, same); });
+      u.items.forEach(function (i) {
+        var ok = keeps_(tasks[i], v, same), stay = !ok && same && !v.night;
+        if (ok || stay) put(i, v);
+        /* stay: 勤務が同じ人の列に元から時間外で置いてある札＝入る人がほかにいる時だけ動かす。
+         * lone: 訪問の夜勤のラインを施設の夜勤の人が受け持つ日の、2:00 以降の支援（と、枠のためだけに組んだ夜勤の札）＝名前の無い夜勤の列に残す */
+        if (!ok) pend.push({ u: u, i: i, stay: stay, lone: u.kind !== v.kind || none });
+      });
+      /* 枠までそのまま運ぶのは、勤務が同じで、自動の枠が敷いてあり（休みにした人の列などは敷いていない）、時間外の枠が混じっていない列だけ */
+      var intact = same && u.items.concat(u.fill).some(laid) && u.fill.every(function (i) { return inHours_(tasks[i], v); });
+      u.fill.forEach(function (i) {
+        var t = tasks[i], a = at[i];
+        if (v.night) {   /* 夜勤の列は自動で敷かない＝勤務時間に合わせて縮めて運ぶ */
+          var s = Math.max(t.start, v.win[0]), e = Math.min(t.end, v.win[1]);
+          if (e - s < Math.min(MIN_FRAME, t.end - t.start)) { a.drop = true; return; }
+          a.start = s; a.end = e;
+          if (t.kind === 'break') put(i, v); else a.staffId = v.id;
+        } else if (t.kind === 'break') {
+          if (same ? inHours_(t, v) : midBreak_(t, v)) put(i, v); else a.drop = true;
+        } else if (intact) a.staffId = v.id;   /* 施設業務・自由枠はふさがりに数えない（札が来たら敷き直す） */
+        else a.drop = true;
+      });
+      if (intact) delete refill[v.id];
+    });
+    function laid(i) { var t = tasks[i]; return t.src === 'facwork' && t.kind !== 'break' && !t.keptOnAbsent; }   /* 敷き終えた列かどうかの見方は fillFacilityWork と同じ */
+
+    /* 空いている人を探す。順番: 同じ区分 → 日勤のほかの区分 → 夜勤（夜勤のラインは夜勤の中 → 訪問 → 施設）→ 決まった列の人は後ろ
+     * → 同じラインの札が移った人 → （2枚以上なら）勤務の近い人 → 並びの近い人 */
+    function free(v, list) {
+      function hit(a, b) { return occ[v.id].some(function (o) { return a < o[1] && o[0] < b; }); }
+      if (v.outside || !list.every(function (i) { return fits_(tasks[i], v) && !hit(tasks[i].start, tasks[i].end); })) return false;
+      return v.night || v.rested || !room(v, []) || room(v, list);   /* 休憩1時間の場所を残す（もともと残っていない人は問わない） */
+    }
+    function room(v, list) {
+      var cur = v.win[0], ok = false;
+      occ[v.id].concat(list.map(function (i) { return [tasks[i].start, tasks[i].end]; })).sort(function (a, b) { return a[0] - b[0]; })
+        .concat([[v.win[1], v.win[1]]]).forEach(function (o) { if (o[0] - cur >= 60) ok = true; if (o[1] > cur) cur = o[1]; });
+      return ok;
+    }
+    function find(u, list) {
+      var best = null, bk = null;
+      people.forEach(function (v) {
+        if (!free(v, list)) return;
+        var z = u.night ? (v.night ? (u.division === v.division ? 0 : 1) : v.zone === 'visit' ? 2 : 3) : v.night ? 2 : v.zone === u.zone ? 0 : 1;
+        var k = [z, v.seat ? 1 : 0, homes[u.id + '|' + v.id] ? 0 : 1, list.length > 1 ? -near_(u, v) : 0, Math.abs(v.rank - u.rank), v.rank], q = 0;
+        while (bk && q < k.length && k[q] === bk[q]) q++;
+        if (!bk || (q < k.length && k[q] < bk[q])) { best = v; bk = k; }
+      });
+      return best;
+    }
+    function land(u, list, v) {
+      list.forEach(function (i) { put(i, v); });
+      homes[u.id + '|' + v.id] = true;
+      relay(v.id, v.night, list);
+    }
+
+    /* 2. 受け持つ人のいないライン（札の多い順）: 丸ごと入る人へ。いなければ割らずに残す（下の4） */
+    lone.sort(function (a, b) { return b.items.length - a.items.length || a.rank - b.rank; });
+    lone.forEach(function (u) {
+      var v = u.outside || u.free ? null : find(u, u.items);   /* 外部支援の人・自由枠の人の札は、ほかの職員へ移さない */
+      if (v) land(u, u.items, v); else rest = rest.concat(u.items.map(function (i) { return { u: u, i: i }; }));
+    });
+    /* 3. 組んだ先に入らない札を、組ごと（多い順）→ 1枚ずつ（早い順） */
+    var seen = {}, groups = [];
+    pend.forEach(function (p) {
+      var g = tasks[p.i].groupId, k = p.u.id + '|' + g;
+      if (!g || p.stay || has_(seen, k)) return;
+      seen[k] = true;
+      groups.push({ u: p.u, list: p.u.items.filter(function (i) { return tasks[i].groupId === g; }).sort(byStart) });
+    });
+    groups.sort(function (a, b) { return b.list.length - a.list.length || byStart(a.list[0], b.list[0]); });
+    groups.forEach(function (b) {
+      if (b.list.length < 2) return;
+      /* 一部だけ組んだ先に入っている組は、丸ごと入る人がほかにいれば組ごと移す（いなければ入った分はそのまま） */
+      var held = b.list.filter(function (i) { return at[i].staffId !== null; }), from = held.length ? at[held[0]].staffId : null;
+      held.forEach(lift);
+      var v = find(b.u, b.list);
+      if (v) land(b.u, b.list, v); else held.forEach(function (i) { at[i].staffId = from; occ[from].push([at[i].start, at[i].end, i]); });
+    });
+    pend.filter(function (p) { return p.stay || at[p.i].staffId === null; }).sort(function (a, b) { return byStart(a.i, b.i); }).forEach(function (p) {
+      var v = find(p.u, [p.i]);
+      if (v) { if (p.stay) relay(lift(p.i), false, []); land(p.u, [p.i], v); } else if (p.lone) rest.push(p);
+    });
+
+    /* 4. 受け持つ人のいないラインの残り: 支援か、名前を書いた自由枠があれば、名前の無い列へまとめて残す。元の列と同じ番号の列を先に使う
+     *    （分割勤務は主の枠の列。朝と夕方のラインが同じ列に戻る） */
+    var stays = {}, order = [], taken = {};
+    rest.forEach(function (p) {
+      var b = IM.baseSlotId(p.u.id);
+      if (!has_(stays, b)) { stays[b] = { kind: p.u.kind, list: [], real: false, hole: null }; order.push(b); }
+      stays[b].list.push(p.i);
+      if (tasks[p.i].kind === 'care' || tasks[p.i].kind === 'free') stays[b].real = true;
+    });
+    order = order.filter(function (b) { return stays[b].real; });
+    [true, false].forEach(function (own) {
+      order.forEach(function (b) {
+        if (stays[b].hole) return;
+        stays[b].hole = empty.filter(function (c) { return !taken[c.id] && c.kind === stays[b].kind && (own ? c.id === b : !c.seat); })[0] || null;
+        if (stays[b].hole) taken[stays[b].hole.id] = true;
+      });
+    });
+    rest.forEach(function (p) { at[p.i].hold = p.u.outside; });
+    order.forEach(function (b) { if (stays[b].hole) stays[b].list.forEach(function (i) { at[i].staffId = stays[b].hole.id; }); });
+
+    /* 5. 元から未配置だった支援（印なし）を空いている人へ。探す順番は自動配置（placeOrphanCare_）と同じで、決まった列の人は後ろ */
+    loose.sort(byStart).forEach(function (i) {
+      var night = tasks[i].end <= 540 || tasks[i].start >= 1260;
+      var u = { id: '未配置' + i, night: night, zone: night ? 'night' : 'visit', division: '訪問', win: null, rank: 0 }, v = find(u, [i]);
+      if (v) land(u, [i], v);
+    });
+    return { at: at, refill: refill, pairs: pairs };
+  }
+
+  /* ---- 同じ日の勤務表が変わった時（翌週へコピーではなく、列の人の入れ替わり・勤務時間の変更） ---- */
+  /* 人も勤務も変わらず、列だけが替わった日勤の勤務枠 {前の id: 今の id}（出勤者が増減すると、ほかの人の列の番号がずれる）。同じ名前が2つある人は見分けられないので入れない */
+  function movedUnits_(old, now) {
+    function byWho(units) {
+      var m = {};
+      units.forEach(function (u) {
+        if (!u.name || u.night) return;
+        var k = u.name + '|' + String(u.id).slice(IM.baseSlotId(u.id).length);   /* 分割勤務は勤務枠（_bN）ごと */
+        m[k] = has_(m, k) ? null : u;
+      });
+      return m;
+    }
+    var a = byWho(old), b = byWho(now), out = {}, k;
+    for (k in a) if (has_(a, k) && a[k] && has_(b, k) && b[k] && a[k].id !== b[k].id && sameWork_(a[k], b[k])) out[a[k].id] = b[k].id;
+    return out;
+  }
+  /* 前（staff の一覧）と比べて、受け持つ人か勤務が変わった日勤の勤務枠 {id: true}。人がいなくなった枠も入る。列だけが替わった人の枠は入れない（followFills が運ぶ） */
+  function changedUnits(before, day) {
+    var old = {}, out = {}, prev = unitsOf_({ staff: before, columns: [] }), now = unitsOf_(day), moved = movedUnits_(prev, now), came = {}, k;
+    prev.forEach(function (u) { old[u.id] = u; });
+    for (k in moved) if (has_(moved, k)) came[moved[k]] = true;
+    now.forEach(function (v) {
+      var u = has_(old, v.id) ? old[v.id] : null;
+      if (!v.night && !has_(came, v.id) && (!u || u.name !== v.name || (v.win && !sameWork_(u, v)))) out[v.id] = true;
+    });
+    return out;
+  }
+  /* 列だけが替わった人の、中身の無い自動の枠を、その人の今の列へ運ぶ（2026-12-24 反証レビュー: 運ばずに敷き直したため、本人が動かした休憩・空けた所が
+   * ほかの人の出勤の変更だけで元に戻っていた）。運ばれた列に残っていた前の人の自動の枠は外す。札の一覧（コピー）を渡し、変えた物を返す */
+  function followFills(before, after, tasks) {
+    var moved = movedUnits_(unitsOf_({ staff: before, columns: [] }), unitsOf_({ staff: after, columns: [] })), came = {}, k;
+    for (k in moved) if (has_(moved, k)) came[moved[k]] = true;
+    return tasks.filter(function (t) {
+      if (!t.staffId || t.facManual || !M.isPlainFiller(t)) return true;   /* facManual（人が動かした枠）は、支援と同じに remapTasksToOccupant が運ぶ */
+      if (has_(moved, t.staffId)) { t.staffId = moved[t.staffId]; return true; }
+      return !has_(came, t.staffId);
+    });
+  }
+  /* その列の、今の勤務に合わない中身の無い自動の枠を外した札の一覧。勤務時間に入る枠は残す（人が動かした枠も変えない）。
+   * 自由枠と施設業務の取り違え（自由枠の人の施設業務・ほかの人の空の自由枠）・勤務に合わない休憩・人のいない列の枠も外す。
+   * 支援や名前のある枠と重なる枠も外す（重なりを残したまま敷き直すと、後の重なりの整理で名前のある枠の方が消えることがある・2026-12-24 反証レビュー） */
+  function dropStale(day, ids) {
+    var by = {}, real = day.tasks.filter(function (t) { return t.staffId && has_(ids, t.staffId) && !M.isPlainFiller(t); });
+    unitsOf_(day).forEach(function (v) { by[v.id] = v; });
+    return day.tasks.filter(function (t) {
+      if (!t.staffId || !has_(ids, t.staffId) || !M.isPlainFiller(t)) return true;
+      var v = by[t.staffId];
+      if (v.outside || real.some(function (o) { return o.staffId === t.staffId && o.start < t.end && t.start < o.end; })) return false;
+      if (t.kind === 'break') return midBreak_(t, v);
+      return fits_(t, v) && (t.kind === 'free') === v.free;
+    });
+  }
+
+  /* ---- 並びの固定で、夜勤の列を翌日へ写す（2026-12-24 本人指示「夜勤職員のラインも、翌日へ同じように」） ----
+   * 夜勤の列には自動で枠を敷かないので、写さないと支援のほかは空白のまま残る。押した日の夜勤の列を控え（nightLines）、翌日の夜勤の人へ、
+   * 翌週へコピーと同じ決め方（fitLines）で組んで写す（applyNight）。夜勤の人が使う枠の番号（訪問・施設・3人目）は日によって入れ替わる。
+   *  ・支援の札は作らない。押した日に夜勤の列にいた方の翌日の支援を、その列へ動かす
+   *  ・中身の無い枠と休憩は、押した日の物に入れ替える（控えに枠の無い列は入れ替えない）
+   *  ・翌日の夜勤の列に前からある、名前や中身のある枠・実施の印のある札・組になっている支援・翌日だけの支援は動かさず、写す枠の方を縮める
+   *  ・作る札の番号は控えの列と、枠の種類・時刻・名前から決まる＝2台が同時に写しても同じ盤面になり、押し直して枠が変わっても別の札に同じ番号が付かない */
+  var NIGHT_KEYS = ['label', 'memo', 'hideTime', 'bgColor', 'textColor', 'contents', 'tags', 'comment'];
+  function idOf_(a, it) {   /* 名前は番号に字のまま入れず、数にして入れる */
+    var h = 0, l = it.label || '', q;
+    for (q = 0; q < l.length; q++) h = (h * 31 + l.charCodeAt(q)) % 1000000007;
+    return 'rn_' + a + '_' + it.k + '_' + it.s + '_' + it.e + '_' + h.toString(36);
+  }
+
+  /* skip: 起床・就寝の並びに入っている札 {'.id': 1}。勤務時間に入る札だけを控える（昼の枠が夜勤の列に残っている日がある） */
+  function nightLines(day, skip) {
+    var by = {};
+    day.staff.forEach(function (s) { by[s.id] = s; });
+    return unitsOf_(day).filter(function (u) { return u.night && u.win && !by[u.id].absent; }).map(function (u) {
+      var items = day.tasks.filter(function (t) {
+        return t.staffId === u.id && inHours_(t, u) && !(skip && skip['.' + t.id]) && (t.kind !== 'care' || t.residentId);
+      }).map(function (t) {
+        var it = { s: t.start, e: t.end };
+        if (t.kind === 'care') it.rid = t.residentId;
+        else { it.k = t.kind; if (t.src === 'facwork') it.auto = 1; if (t.facManual) it.hand = 1; }
+        (it.k ? NIGHT_KEYS : ['comment']).forEach(function (k) { if (t[k] && t[k].length !== 0) it[k] = JSON.parse(JSON.stringify(t[k])); });
+        return it;
+      });
+      return { id: u.id, role: u.role, div: u.division, ws: u.win[0], we: u.win[1], items: items };
+    });
+  }
+
+  /* night: 押した日の控え（nightLines）／placed: 起床・就寝の並びと並びの外の枠で使った札 {'.id': 1}（動かさない）
+   * 返値 { tasks, refill: {支援が抜けた日勤の勤務枠}, skipped: 入る場所の無かった名前つきの枠の数 }。変わる所が無ければ null */
+  function applyNight(day, night, placed) {
+    var by = {}, size = {}, claimed = {}, used = {}, framed = {}, refill = {}, list = [], skipped = 0;
+    var src = { staff: [], columns: [{ staffIds: [] }], tasks: [] };
+    var tasks = day.tasks.map(copy_), care = tasks.filter(function (t) { return t.kind === 'care'; });
+    var staff = day.staff.filter(function (s) { return s.zone === 'night'; }).map(function (s) { var c = copy_(s); if (s.absent) c.name = ''; by[s.id] = c; return c; });
+    tasks.forEach(function (t) { if (t.groupId) size[t.groupId] = (size[t.groupId] || 0) + 1; });
+
+    /* 1. 翌日の支援を探す: 同じ方の同じ開始の札 → 無ければ、同じ方の30分以内の札が1枚だけの時にそれ */
+    function same(it) { return care.filter(function (t) { return t.residentId === it.rid && t.start === it.s; })[0]; }
+    function movable(t) {
+      var byHand = t.parked && !t.bumped && (t.parkedByHand || t.absentMoved || t.routineTray);
+      return !has_(used, t.id) && !(placed && placed['.' + t.id]) && !byHand && !(t.groupId && size[t.groupId] > 1) && !M.careKeepOnAbsent(t) && !(t.oohHold && t.oohHold.length);
+    }
+    function pick(it) {
+      var x = same(it), l;
+      if (x) return movable(x) ? x : null;
+      l = care.filter(function (t) { return t.residentId === it.rid && !has_(claimed, t.id) && movable(t) && Math.abs(t.start - it.s) <= M.SHIFTED_MIN; });
+      return l.length === 1 ? l[0] : null;
+    }
+    night.forEach(function (n) { n.items.forEach(function (it) { var x = it.k ? null : same(it); if (x) claimed[x.id] = true; }); });
+
+    /* 2. 押した日の夜勤の列を、翌日の夜勤の人と組む */
+    night.forEach(function (n, a) {
+      src.staff.push({ id: n.id, name: '夜勤', zone: 'night', nightRole: n.role, division: n.div, workStart: n.ws, workEnd: n.we });
+      src.columns[0].staffIds.push(n.id);
+      n.items.forEach(function (it) {
+        var x = { it: it, card: null, task: null }, p;
+        if (it.k) {
+          p = { id: idOf_(a, it), kind: it.k, start: it.s, end: it.e, src: it.auto ? 'facwork' : 'manual', facManual: !!it.hand };
+          NIGHT_KEYS.forEach(function (k) { if (it[k] !== undefined) p[k] = JSON.parse(JSON.stringify(it[k])); });
+          x.task = M.newTask(p);
+        } else {
+          x.card = pick(it);
+          if (!x.card) return;
+          used[x.card.id] = true;
+          x.task = { kind: 'care', start: x.card.start, end: x.card.end };
+        }
+        x.task.staffId = n.id;
+        src.tasks.push(x.task); list.push(x);
+      });
+    });
+    var fit = fitLines(src, { staff: staff, columns: day.columns.filter(function (c) { return c.zone === 'night'; }) }).at;
+    list.forEach(function (x, i) {
+      x.to = fit[i].staffId && by[fit[i].staffId].name ? fit[i].staffId : null;   /* 人のいない夜勤の列へは写さない */
+      x.s = fit[i].start; x.e = fit[i].end;
+      if (x.it.k && x.to) framed[x.to] = true;
+    });
+
+    /* 3. 入れ替える枠を外してから、支援を動かす（動かす札はいったん全部外す＝互いの場所が空くように） */
+    var old = [];
+    tasks = tasks.filter(function (t) {
+      if (!t.staffId || !has_(framed, t.staffId) || !M.isPlainFiller(asAuto_(t))) return true;
+      old.push(t);
+      return false;
+    });
+    function taken(id) {
+      return tasks.filter(function (t) { return t.staffId === id; }).map(function (t) { return [t.start, t.end]; }).concat(M.oohHoldRanges(tasks, id));
+    }
+    function clear(id, a, b) { return !taken(id).some(function (o) { return a < o[1] && o[0] < b; }); }
+    var go = list.filter(function (x) { x.from = x.card ? x.card.staffId : null; return x.card && x.to && x.to !== x.from; });
+    go.forEach(function (x) { x.card.staffId = null; });
+    go.forEach(function (x) {
+      var c = x.card;
+      if (!clear(x.to, c.start, c.end)) return;
+      c.staffId = x.to; c.groupId = null;
+      delete c.parked; delete c.parkedByHand; delete c.absentMoved; delete c.routineTray; delete c.bumped;
+      if (x.from && !has_(by, x.from)) refill[x.from] = true;
+    });
+    go.forEach(function (x) { if (!x.card.staffId && x.from && clear(x.from, x.card.start, x.card.end)) x.card.staffId = x.from; });
+    list.forEach(function (x) { if (x.card && x.it.comment && !x.card.comment) x.card.comment = JSON.parse(JSON.stringify(x.it.comment)); });
+
+    /* 4. 枠を写す。名前や中身のある枠は、翌日の夜勤の列に同じ名前の枠が30分以内にあればそれを使う */
+    var kept = {};
+    list.forEach(function (x) {
+      if (!x.it.k || isFill(x.task)) return;
+      var t = x.task;
+      var l = tasks.filter(function (o) {
+        return has_(by, o.staffId) && !has_(kept, o.id) && o.kind === t.kind && o.label === t.label && Math.abs(o.start - t.start) <= M.SHIFTED_MIN;
+      }).sort(function (a, b) {
+        return (a.staffId === x.to ? 0 : 1) - (b.staffId === x.to ? 0 : 1) || Math.abs(a.start - t.start) - Math.abs(b.start - t.start);
+      });
+      if (!l.length) return;
+      kept[l[0].id] = true; x.done = true;
+      if (x.to && l[0].staffId !== x.to && !M.careKeepOnAbsent(l[0]) && l[0].start >= by[x.to].workStart && l[0].end <= by[x.to].workEnd && clear(x.to, l[0].start, l[0].end)) l[0].staffId = x.to;
+    });
+    var ids = {};
+    tasks.forEach(function (t) { ids[t.id] = true; });
+    list.forEach(function (x) {
+      if (!x.it.k || x.done) return;
+      var fill = isFill(x.task), cuts = x.to ? pieces(x.s, x.e, taken(x.to)) : [];
+      if (!fill) {   /* 名前や中身のある枠は切り分けず、いちばん長い所に1枚だけ */
+        cuts = cuts.sort(function (a, b) { return (b[1] - b[0]) - (a[1] - a[0]) || a[0] - b[0]; }).slice(0, 1);
+        if (!cuts.length) skipped++;
+      }
+      cuts.forEach(function (c, n) {
+        var was = old.filter(function (o) { return !o.reused && o.staffId === x.to && o.kind === x.task.kind && o.label === x.task.label && o.start === c[0] && o.end === c[1]; })[0];
+        if (fill && was) { was.reused = true; tasks.push(was); ids[was.id] = true; return; }   /* 前と同じ枠はそのまま（番号を変えない） */
+        var t = copy_(x.task), id = t.id + (n ? '~' + (n + 1) : ''), m = n + 2;
+        while (has_(ids, id)) id = t.id + '~' + (m++);
+        ids[id] = true;
+        t.id = id; t.staffId = x.to; t.start = c[0]; t.end = c[1];
+        tasks.push(t);
+      });
+    });
+    old.forEach(function (o) { delete o.reused; });
+    function sig(t) { return [t.staffId, t.start, t.end, t.groupId || '', !!t.parked, !!t.comment].join('|'); }
+    var before = {};
+    day.tasks.forEach(function (t) { before[t.id] = sig(t); });
+    if (tasks.length === day.tasks.length && tasks.every(function (t) { return before[t.id] === sig(t); })) return null;
+    return { tasks: tasks, refill: refill, skipped: skipped };
+  }
+  /* [a,b) からふさがり occ を除いた残り。ふさがりの終わりは20分きざみへ繰り上げ、20分（元がそれより短ければその長さ）に満たない所は捨てる */
+  function pieces(a, b, occ) {
+    var out = [], cur = a, min = Math.min(MIN_FRAME, b - a);
+    occ.concat([[b, b]]).sort(function (x, y) { return x[0] - y[0]; }).forEach(function (o) {
+      if (o[1] < a || o[0] > b) return;
+      if (Math.min(o[0], b) - cur >= min) out.push([cur, Math.min(o[0], b)]);
+      cur = Math.max(cur, Math.ceil(o[1] / 20) * 20);
+    });
+    return out;
+  }
+
+  var api = { fitLines: fitLines, changedUnits: changedUnits, followFills: followFills, dropStale: dropStale, maxMatch: maxMatch, isFill: isFill, nightLines: nightLines, applyNight: applyNight, LONG_SHIFT: LONG_SHIFT, FREE_BREAK: FREE_BREAK, MIN_FRAME: MIN_FRAME };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (typeof window !== 'undefined') window.WSLineFit = api;
 })();
 /* ===== src/logic/store.js ===== */
 /* store.js — 状態管理（リデューサ純粋関数 + undo/redo）
@@ -8376,14 +9181,15 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         if (want) o.absent = true;
         return o;
       }) };
-      /* 職員入替時、消えた職員のタスクはトレイへ戻す */
+      /* 職員入替時、消えた職員のタスクはトレイへ戻す。中身の無い自動の枠（施設業務・休憩・自由枠）は戻さずに外す
+       * （2026-12-24 本人指示: 出勤者が減るたびに未配置へ溜まり、1つずつ消していた。勤務する人の列には敷き直される） */
       var ids = {};
       for (var i = 0; i < action.staff.length; i++) ids[action.staff[i].id] = true;
       var tasks = [];
       for (var j = 0; j < day.tasks.length; j++) {
         var t = day.tasks[j];
         if (t.staffId !== null && !ids[t.staffId]) {
-          tasks.push(patchTask([t], t.id, { staffId: null })[0]);
+          if (!M.isPlainFiller(t)) tasks.push(patchTask([t], t.id, { staffId: null })[0]);
         } else tasks.push(t);
       }
       return { meta: day.meta, staff: action.staff, columns: action.columns, tasks: tasks };
@@ -11764,7 +12570,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   'use strict';
 
   var TS = window.WSTime, M = window.WSModel, IM = window.WSImport,
-      S = window.WSStore, B = window.WSBoard, SH = window.WSShift;
+      S = window.WSStore, B = window.WSBoard, SH = window.WSShift, LF = window.WSLineFit;
 
   function $(id) { return document.getElementById(id); }
 
@@ -12293,12 +13099,13 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           try { SH.applyFlagsFromRoster(p.staff, getRosterStaff_()); } catch (eFl) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.loadDayData.2', eFl); }
           try { IM.reassertReservedSlots(p.staff, p.columns, p.tasks, resolveReservedFlags_); } catch (eRs) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.loadDayData.3', eRs); }
           try { recordReserveDiag_(p.staff, 'load', date); } catch (eD) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.loadDayData.4', eD); }
-          IM.rescueOrphanTasks(p.staff, p.tasks);   /* 安全網: 参照先を失った支援枠を未配置トレイへ(消失防止・要件1) */
+          IM.rescueOrphanTasks(p.staff, p.tasks, String(p.meta.date) < todayKey());   /* 安全網: 参照先を失った支援枠を未配置トレイへ(消失防止・要件1) */
           /* 重畳解消（2026-09-10）: 上の整形(夜勤寄せ・予約席再主張)は同一列の時間重複を再生成し得るため、読込の出口で
            * 不変条件(同一職員の枠は重ならない)を通す。非当日の送信 pushDayFor_ もこの出力を使う＝サーバーへ重畳版を送らない。
            * 過去日の自動保護(autoLockPast_)中はデータを組み替えない（本人裁定: ロック日はデータ不変・表示で警告） */
           if (!autoLockPast_(p)) {
             try {
+              if (clearStray_(p) > 0) overlapRepairs_++;   /* 前の版の画面が残した余分な枠（夜勤の列の昼の枠・未配置に溜まった中身の無い自動の枠）を片づける（2026-12-24） */
               var ovlL_ = M.normalizeOverlap(null, p.tasks, p.staff);
               if (ovlL_.changed) { p.tasks = ovlL_.tasks; overlapRepairs_++; }
             } catch (eOvL) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.loadDayData.5', eOvL); }
@@ -15242,6 +16049,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     var before0 = beforeTask ? { start: beforeTask.start, end: beforeTask.end } : null;
     /* 自動充填の施設業務/休憩を手動編集したら facManual を付与＝以後の自動再構成から保護 */
     if (beforeTask && beforeTask.src === 'facwork') patch.facManual = true;
+    if (beforeTask && kind !== 'care' && !staffId) { patch.parked = true; patch.parkedByHand = true; }   /* 担当を外して未配置へ出した枠（手で戻した印と同じ） */
     var ootReason_ = null;   /* 勤務時間外の枠を保存した時の非ブロッキング告知用（D&D側は確認ダイアログ・編集は保存優先＋トースト） */
     if (ui.editingId) {
       /* 配置先の検証（編集中タスク自身は除外するため先にパッチ適用した仮状態で） */
@@ -18911,12 +19719,35 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   /* 列固定の自己修復（クラウド採用経路用）: loadDayData を通らない盤面(サーバー版/マージ結果)にも
    * flags復元→予約スロット再主張を適用してから INIT_DAY する。saveBase_/daySig 計算後に呼ぶ＝
    * 祖先はサーバー実体のまま・再主張分は通常の差分としてpushされクラウドにも伝播する。 */
+  /* 自動の処理が未配置へ出した支援（ids）の置き直し（2026-12-24）。まず本当に空いている人へ、無ければ中身の無い自動の施設業務・自由枠の所へ入れる
+   * （重なった枠は、後の重なりの整理がその支援をよけて切り分ける）。日勤の列は自動の枠で埋まっているのがふつうで、空きだけを探すと入る所が無い。
+   * 休憩・名前や中身のある枠の所へは入れない。置いた数を返す */
+  function replaceCare_(staff, columns, tasks, ids) {
+    function off() { return tasks.filter(function (t) { return t.kind === 'care' && !t.staffId && !t.parked && ids['.' + t.id]; }); }
+    var n = off().length;
+    if (n) placeOrphanCare_(staff, columns, tasks.filter(function (t) { return t.staffId; }).concat(off()));
+    if (n && off().length) placeOrphanCare_(staff, columns, tasks.filter(function (t) { return t.staffId && (t.kind === 'break' || !M.isPlainFiller(t)); }).concat(off()));
+    return n - off().length;
+  }
+  function placedCare_(tasks) {
+    var ids = {};
+    tasks.forEach(function (t) { if (t.kind === 'care' && t.staffId) ids['.' + t.id] = true; });
+    return ids;
+  }
+  /* 余分な枠の片づけと、夜勤の列から戻した昼の支援の置き直し。片づけた数を返す */
+  function clearStray_(d) {
+    var was = placedCare_(d.tasks), n = IM.clearStrayFillers(d.staff, d.tasks);
+    if (n) replaceCare_(d.staff, d.columns, d.tasks, was);
+    return n;
+  }
   function reassertBoardFixes_(day) {
     if (!day || !day.staff || !day.columns) return;
     if (onceLockedMeta_(day)) return;   /* ロック日・一度ロックした日は列固定の自己修復も凍結（保存配置を保持・2026-10-16） */
     try { IM.restoreNightFromDaySlots(day.staff, day.columns, day.tasks, day.meta && day.meta.shiftStamp); } catch (eRn) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reassertBoardFixes_.1', eRn); }   /* 日勤の列へ入った夜勤の札を戻す（2026-12-01） */
     try { SH.applyFlagsFromRoster(day.staff, getRosterStaff_()); } catch (eFl) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reassertBoardFixes_.2', eFl); }
     try { IM.reassertReservedSlots(day.staff, day.columns, day.tasks, resolveReservedFlags_); } catch (eRs) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reassertBoardFixes_.3', eRs); }
+    /* 前の版の画面が残した余分な枠の片づけ（2026-12-24）。端末の控えを開く道（loadDayData）と同じ物を、サーバーの版を採る道でも通す */
+    try { if (!autoLockPast_(day)) clearStray_(day); } catch (eSf) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reassertBoardFixes_.5', eSf); }
     try { recordReserveDiag_(day.staff, 'cloud', day.meta && day.meta.date); } catch (eD) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reassertBoardFixes_.4', eD); }
   }
   /* 古い未送信の判定（2026-10-17）: 印を付けてから STALE_DIRTY_MS を過ぎていて、かつ祖先（最後に同期した版）から
@@ -19065,6 +19896,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       srvLk_.meta.locked = true;
       var mergedLk_ = M.rebaseDay(loadBase_(date), localDay, srvLk_);
       try { if (mergedLk_.dupRemoved > 0) dupCleaned_ += mergedLk_.dupRemoved; } catch (eML) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.adoptServerDay_.2', eML); }
+      if (mergedLk_.spareKept) IM.relabel(mergedLk_.columns);
+      delete mergedLk_.spareKept;
       try { delete mergedLk_.dupRemoved; } catch (eML2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.adoptServerDay_.3', eML2); }
       reportWipeGuard_(mergedLk_, date);
       mergedLk_.meta = mergedLk_.meta || {};
@@ -19146,6 +19979,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
        * 前日の調整中に開いていた端末が古い位置を送り直し、最後に動かした支援を戻した（10/14 13:29）。片方だけの変更・印・全体コメントは今までどおり */
       merged = M.rebaseDay(anc, localDay, serverDay, { serverWinsBoard: serverDay.meta.locked === true });
       try { if (merged.dupRemoved > 0) dupCleaned_ += merged.dupRemoved; } catch (eMD) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.adoptServerDay_.5', eMD); }
+      if (merged.spareKept) IM.relabel(merged.columns);   /* 残した空き列の分、列の名前（丸数字）を付け直す */
+      delete merged.spareKept;
       try { delete merged.dupRemoved; } catch (eMD2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.adoptServerDay_.6', eMD2); }   /* 保存・送信物には残さない */
       /* 列の番号は同じでも人が違う札を、元の版の職員の列へ付け直す（2026-10-13・M.reKeyByOccupant） */
       try { M.reKeyByOccupant(merged, localDay, serverDay); } catch (eRk) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.adoptServerDay_.7', eRk); }
@@ -19415,7 +20250,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     for (i = 0; i < day.columns.length; i++) { co = {}; for (k in day.columns[i]) if (Object.prototype.hasOwnProperty.call(day.columns[i], k)) co[k] = day.columns[i][k]; co.staffIds = (day.columns[i].staffIds || []).slice(); cols.push(co); }
     var n = 0;
     try { if (!onceLockedMeta_(day)) n = IM.restoreNightFromDaySlots(staff, cols, tasks, day.meta && day.meta.shiftStamp); } catch (eRn) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reassertOnStore_.1', eRn); }   /* 日勤の列へ入った夜勤の札を戻す（2026-12-01） */
-    try { n += IM.reassertReservedSlots(staff, cols, tasks, resolveReservedFlags_); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reassertOnStore_.2', e); }
+    try {
+      n += IM.reassertReservedSlots(staff, cols, tasks, resolveReservedFlags_);
+      if (!autoHeld_()) n += clearStray_({ staff: staff, columns: cols, tasks: tasks });   /* 前の版の画面が残した余分な枠の片づけ（2026-12-24・手で押した反映では一度ロックした日でも通す） */
+    } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reassertOnStore_.2', e); }
     if (n > 0) {
       store.dispatch({ type: 'SET_STAFF', staff: staff, columns: cols });
       store.dispatch({ type: 'SET_TASKS', tasks: tasks });
@@ -19558,6 +20396,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    *   head で変更の有無だけを確かめ、変わっていなければ本体pullを行わずキャッシュを返す
    *   （＝無変更時は従来より軽く、変更時はポーリング間隔で必ず拾う）。
    *   head 非対応の旧GAS・通信失敗時は従来の時間ベースTTLへ自動フォールバック＝挙動は現行と同じ。 */
+  /* cb(data, info): data が無い時の info.noPlan は「その月の勤務表がまだ無い」（取れなかった時は付かない）。
+   * info.stale は「サーバーから取れず、端末に残っていた前の勤務表を返した」（2026-12-24） */
   function fetchShiftData(ym, fresh, cb) {
     var cached = (shiftCache.ym === ym && !!shiftCache.plan);
     function serveCache() { cb({ staff: shiftCache.staff, symbols: shiftCache.symbols, plan: shiftCache.plan }); }
@@ -19595,7 +20435,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   function fetchShiftBody_(ym, cb) {
     if (syncOn()) {
       gas({ action: 'pull', keys: [cloudStaffKey(), cloudSymbolsKey(), cloudPlanKey(ym)] }, function (j) {
-        var data = null, planRev = null, staffRev0 = null, symRev0 = null;
+        var data = null, planRev = null, staffRev0 = null, symRev0 = null, stale = false;
         if (j && j.entries) {
           var e = j.entries;
           var st = e[cloudStaffKey()] && e[cloudStaffKey()].data;
@@ -19633,22 +20473,22 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
             /* planは「クラウド未登録(rev 0)」と確定した時だけ基準を合わせる。rev>=1なのにdataが
              * 取れなかった場合は取得漏れなので基準を進めず、次tickで取り直させる（安全側）。 */
             if (planRev === 0) shiftCache.rev = 0;
-            cb({ staff: shiftCache.staff, symbols: shiftCache.symbols, plan: shiftCache.plan });
+            cb({ staff: shiftCache.staff, symbols: shiftCache.symbols, plan: shiftCache.plan }, { stale: planRev !== 0 });
             return;
           }
-          data = readShiftLocal(ym);
+          data = readShiftLocal(ym); stale = !!data;
         }
         if (data) {
           shiftCache = { ym: ym, staff: data.staff, symbols: data.symbols, plan: data.plan,
                          at: Date.now(), rev: planRev, staffRev: staffRev0, symRev: symRev0 };
           rememberRoster_(data.staff);
         }
-        cb(data);
+        cb(data, { noPlan: !data && planRev === 0, stale: stale });
       });
     } else {
       var loc = readShiftLocal(ym);
       if (loc) { shiftCache = { ym: ym, staff: loc.staff, symbols: loc.symbols, plan: loc.plan, at: Date.now(), rev: null }; rememberRoster_(loc.staff); }
-      cb(loc);
+      cb(loc, { noPlan: !loc });
     }
   }
 
@@ -19738,6 +20578,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           slot.otherOffice = (slot.name && otherMap[slot.name]) ? otherMap[slot.name] : null;
         }
       } catch (eOO) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.shiftBody_.4', eOO); }
+      var freed_ = {};   /* 担当の人の勤務が変わって列から外れた支援 */
       store.auto(function () {   /* シフト自動反映の全dispatch(SET_STAFF/META＋自動充填)を履歴非汚染に */
         /* ★占有者すり替わり対策: fillSlots で列の占有者(氏名)が workStart 順に並べ替わった際、
          * ケア/手動枠を「元の担当者(氏名)」の新スロットへ張り替える(人物追従)。SET_STAFF 前に確定させ、
@@ -19746,13 +20587,17 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           var _tc = [], _ti, _tk;
           for (_ti = 0; _ti < day.tasks.length; _ti++) { var _c = {}; for (_tk in day.tasks[_ti]) { if (Object.prototype.hasOwnProperty.call(day.tasks[_ti], _tk)) _c[_tk] = day.tasks[_ti][_tk]; } _tc.push(_c); }
           var _moved = IM.remapTasksToOccupant(day.staff, res.staff, _tc);
-          if (_moved > 0) store.dispatch({ type: 'SET_TASKS', tasks: _tc });
+          _tc.forEach(function (t) { if (t.kind === 'care' && !t.staffId) freed_['.' + t.id] = true; });
+          day.tasks.forEach(function (t) { if (!t.staffId) delete freed_['.' + t.id]; });
+          var _tf = LF.followFills(day.staff, res.staff, _tc), _same = _tf.length === day.tasks.length && _tf.every(function (t, i) { return t.staffId === day.tasks[i].staffId; });
+          if (_moved > 0 || !_same) store.dispatch({ type: 'SET_TASKS', tasks: _tf });
         } catch (eRm) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.shiftBody_.5', eRm); }
         store.dispatch({ type: 'SET_STAFF', staff: res.staff, columns: res.columns });
         store.dispatch({ type: 'SET_META', patch: { shiftStamp: stamp } });
         try { finalizeBoard(); } catch (eF) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.shiftBody_.6', eF); }   /* 空き列詰め＋施設業務/休憩の自動充填(ケア自動配置含む) */
         try { rescueOrphansInStore_(); } catch (eR) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.shiftBody_.7', eR); }   /* 安全網: 孤児化した支援枠を未配置トレイへ(消失防止・要件1) */
-        try { autoPlaceCareInStore_(); } catch (eAP2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.shiftBody_.8', eAP2); }  /* 退避した夜勤訪問ケア等を新出勤者の列へ即再配置(要件2) */
+        try { autoPlaceCareInStore_(freed_); } catch (eAP2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.shiftBody_.8', eAP2); }  /* 退避した夜勤訪問ケア等を新出勤者の列へ即再配置(要件2) */
+        try { relayChanged_(day.staff); } catch (eRc) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.shiftBody_.10', eRc); }   /* 勤務の変わった列の自動の枠を敷き直す（2026-12-24） */
       });
       var msg;
       if (res.filled === 0) {
@@ -19780,6 +20625,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           if (exN_) msg += '／設定により ' + exN_ + '名は反映していません（頭数外）';
         } catch (eEx) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.shiftBody_.9', eEx); }
       }
+      /* 勤務が入りかけの日に写した時: 後から人が増えても、出勤者のいない列のまとまりは自動では移さない。入れ直し方を知らせる */
+      if (date > todayKey() && M.countNamedStaff(res.staff) > M.countNamedStaff(day.staff) && res.staff.some(function (s) { return s.spare && !s.name && day.tasks.some(function (t) { return t.staffId === s.id; }); })) {
+        toast('出勤者のいない列に、支援のまとまりが残っています。担当の列へ移すか、前の日でもう一度「📌 並びを固定」を押すと、増えた職員の列へ入れ直します', true, 12000);
+      }
       if (unreadMsg_ && (opts.report || opts.toast)) msg += '／' + unreadMsg_;
       if (opts.report || opts.toast) { $('imResult').textContent = msg; toast(msg); }
       else setSyncState('シフト反映 ' + res.filled + '名');
@@ -19791,13 +20640,13 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    * 素の put は生の action:'put' でこれらを迂回するため、ここには置かない。 */
 
   /* コピー前後で kind 別件数を突き合わせる。一致すれば '' を、欠落があれば内訳文字列を返す。
-   * 「翌週へコピーしたのに一部の枠だけ消える」類の無言喪失を、保存前に検知するための安全網。 */
+   * 「翌週へコピーしたのに一部の枠だけ消える」類の無言喪失を、保存前に検知するための安全網。中身の無い自動の枠は敷き直すので両方とも数えない。 */
   function kindCountDiff_(before, after) {
     /* kind 未設定の旧データは newTask が 'care' へ正規化する。集計側も同じ既定値に揃えないと
      * 「? 1→0」で正常なコピーを恒久的に中止してしまう。 */
     var ca = {}, cb = {}, i, k, out = [];
-    for (i = 0; i < (before || []).length; i++) { k = (before[i] && before[i].kind) || 'care'; cb[k] = (cb[k] || 0) + 1; }
-    for (i = 0; i < (after || []).length; i++) { k = (after[i] && after[i].kind) || 'care'; ca[k] = (ca[k] || 0) + 1; }
+    for (i = 0; i < (before || []).length; i++) { k = (before[i] && before[i].kind) || 'care'; if (!LF.isFill(before[i])) cb[k] = (cb[k] || 0) + 1; }
+    for (i = 0; i < (after || []).length; i++) { k = (after[i] && after[i].kind) || 'care'; if (!LF.isFill(after[i])) ca[k] = (ca[k] || 0) + 1; }
     for (k in cb) {
       if (!Object.prototype.hasOwnProperty.call(cb, k)) continue;
       if ((ca[k] || 0) !== cb[k]) out.push(k + ' ' + cb[k] + '→' + (ca[k] || 0));
@@ -19805,10 +20654,21 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     return out.length ? out.join(' / ') : '';
   }
 
-  /* 当日の「支援(care)」を翌週の同曜日へコピー（上書き）。
-   * - 翌週の出勤シフトでスロットを埋め、各支援を元のスロット(列)が出勤者ありなら同列へ、無ければ未配置へ。
-   * - 列(スロットID)が日付をまたいで安定しているため、前週の並び順がそのまま維持される。
-   * - 翌週の既存「支援」は破棄して差し替え。施設業務/休憩/自由枠は翌週オープン時に自動再生成。 */
+  /* その日のサーバーの新しい版をこの端末の控えへ取り込んでから cb(取れたか)。送信中で取れない時は、少し待って left 回まで試す */
+  function freshDay_(date, left, cb) {
+    if (!syncOn()) { cb(true); return; }
+    delete dayPullOk_[date];
+    pullDayNow(date, false, false, function () {
+      if (!dayPullOk_[date] && dayPushBusy_ && left > 0) freshDay_(date, left - 1, cb);
+      else cb(!!dayPullOk_[date]);
+    });
+  }
+
+  /* 当日の盤面を翌週の同曜日へコピー（上書き）。
+   * - 列のまとまり（ライン）ごとに、翌週の出勤者のうち勤務時間の合う人の列へ移す（対応の決め方は src/logic/linefit.js・2026-12-24 本人指示）。
+   *   それまでは枠の番号のまま写していたため、早番や短い勤務の人数が週で違うと、番号がずれて早出・遅出のラインが崩れていた
+   * - 中身の無い自動の枠（施設業務・休憩）は、勤務の違う人へは写さず、翌週の勤務に合わせて敷き直す
+   * - shiftStamp を設定してオープン時のシフト自動反映・施設業務充填の二重化を抑止する */
   function copyCareToNextWeek(ok_) {
     if (fieldBlock_()) return;   /* 現場の端末では翌週の盤面を作らない（2026-10-11） */
     if (ui.altId) { toast('案を表示中は翌週へコピーできません（本番に戻してから押してください）', true); return; }   /* 案の盤面を翌週の本番へ入れない（2026-10-20） */
@@ -19825,13 +20685,17 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     var ndNoteCount = (preNd && preNd.meta && preNd.meta.notes) ? preNd.meta.notes.length : 0;
     var msg = '翌週 ' + dateLabel(nd) + ' へ、出勤職員以外のすべての設定（支援 ' + careCount +
         '件＋施設業務・休憩・自由枠・グループ化・配色＋コメント ' + noteCount +
-        '件）をコピーします。\n翌週の既存の内容は上書きされます。';
+        '件）をコピーします。\n支援と名前のある枠は、翌週の勤務時間に合う職員の列へ入れます。\n翌週の既存の内容は上書きされます。';
     if (ndNoteCount) msg += '\n※翌週にある既存のコメント ' + ndNoteCount + '件も置き換わります。';
     /* 確かめは画面の中の窓（OK の後にもう一度呼び、案・日付・件数を取り直してから写す・代表者の決定 2026-11-13） */
     if (ok_ !== WS_OK_) { var v0_ = wsView_(); wsConfirm_(msg + '\nよろしいですか？', function () { if (wsView_() === v0_) copyCareToNextWeek(WS_OK_); }); return; }
     var ym = shiftMonth(nd);
     toast('翌週のシフトを取得中…');
-    fetchShiftData(ym, true, function (data) {
+    /* 翌週の日の新しい版を先に取り込む（2026-12-24）。この端末の古い控えの上に写すと、保存の時に版が食い違って統合になり、
+     * 翌週に前からあった札が、写した札に混ざって残っていた */
+    freshDay_(nd, 3, function (fresh) {
+    if (!fresh) { toast('翌週 ' + dateLabel(nd) + ' の今の内容を確かめられなかったため、コピーを中止しました。少し待ってから、もう一度押してください', true); return; }
+    fetchShiftData(ym, true, function (data, info) {
       /* fetch(GAS往復)中にポーリングpullの採用(INIT_DAY)が走ると store の day は差し替わり、
        * クリック時に捕捉した src は「捨てられた古い盤面」を指す＝画面に出ているコメントがコピーされない。
        * 日付が変わっていなければ store を取り直して最新盤面・最新コメントを使う（stale参照の根絶）。 */
@@ -19840,83 +20704,41 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       if (ui.altId) { toast('案を開いたためコピーを中止しました（本番に戻してから押してください）', true); return; }
       src = store.get();
       if (!src.tasks.length) { toast('コピー元の内容が変わったためコピーを中止しました', true); return; }   /* 空盤面で翌週を潰さない */
+      /* 勤務表を取れなかった時（端末に残っていた前の勤務表しか無い時も）は写さない（今週の職員名のまま写り、あとの反映で札が人に付いて動いてずれる）。まだ作られていない月は、担当を空けて写す */
+      var hasPlan = !!(data && data.plan && data.staff);
+      if ((!hasPlan && !(info && info.noPlan)) || (info && info.stale)) { toast('翌週のシフトを取得できなかったため、コピーを中止しました。通信を確かめて、もう一度押してください', true); return; }
       /* 翌週スロット構成: 当日のスロット構造を土台に、翌週の出勤者を流し込む（force上書き） */
-      var res = null, stamp = '';
-      if (data && data.plan && data.staff) {
-        var att = SH.extractAttendance(nd, data.staff, data.symbols || [], data.plan, shiftPickOpts_());
-        try { SH.enrichReservedFlags(att, resolveReservedFlags_); } catch (eEnr2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.copyCareToNextWeek.1', eEnr2); }   /* 翌週コピーも①予約を前倒し(反映主経路と整合) */
-        res = IM.fillSlots(src.staff, src.columns, att, { force: true });
-        if (res) { try { stamp = SH.attendanceStamp(att); } catch (eSt) { stamp = ''; } }
-      }
-      var staffOut, colsOut, present = {};
-      if (res) {
-        staffOut = res.staff; colsOut = res.columns;
-        for (var s = 0; s < staffOut.length; s++) if (staffOut[s].name) present[staffOut[s].id] = true;
-      } else {
-        /* シフト未取得 or 非スロット日: 当日の staff/columns をそのまま土台に（出勤者は不明＝全て未配置へ） */
-        staffOut = src.staff; colsOut = src.columns;
-      }
+      var att = hasPlan ? SH.extractAttendance(nd, data.staff, data.symbols || [], data.plan, shiftPickOpts_()) : [], stamp = '';
+      try { SH.enrichReservedFlags(att, resolveReservedFlags_); } catch (eEnr2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.copyCareToNextWeek.1', eEnr2); }   /* 翌週コピーも①予約を前倒し(反映主経路と整合) */
+      var res = IM.fillSlots(src.staff, src.columns, att, { force: true });
+      if (res && hasPlan) { try { stamp = SH.attendanceStamp(att); } catch (eSt) { stamp = ''; } }
+      /* 札の行き先。スロット型でない古い日（res が null）は、当日の職員・列・札の位置をそのまま写す */
+      var staffOut = res ? res.staff : src.staff, colsOut = res ? res.columns : src.columns, fit = null, present = {}, known = {};
+      if (res) fit = LF.fitLines(src, { staff: staffOut, columns: colsOut });
+      staffOut.forEach(function (s0) { known[s0.id] = true; if (s0.name) present[s0.id] = true; });
       /* 出勤職員以外の【全タスク】を漏れなく複製（支援care＋施設業務facility＋休憩break＋自由枠free＋事務admin。
-       * groupId/bgColor/textColor/hideTime/comment/contents/label/svcCode 等の全プロパティ保持）。
-       * 出勤職員(staffId)は翌週の出勤者に従う＝present判定・不在は未配置トレイへ。id再生成で重複回避。 */
-      /* 動的最右(reservedSlot='slot_visit_last'=外部支援専任職員)は週により slot id が変わる。
-       * 当週の該当slotを指すタスクは、翌週の該当slot id へ張り替えてから present 判定する
-       * （張り替えないと当週slotが翌週で別職員/空になり、ケアが別列誤配置/トレイ落ちする）。 */
-      var lastFrom_ = null, lastTo_ = null, ls_;
-      for (ls_ = 0; ls_ < src.staff.length; ls_++) if (src.staff[ls_].flags && src.staff[ls_].flags.reservedSlot === 'slot_visit_last') { lastFrom_ = src.staff[ls_].id; break; }
-      for (ls_ = 0; ls_ < staffOut.length; ls_++) if (staffOut[ls_].name && staffOut[ls_].flags && staffOut[ls_].flags.reservedSlot === 'slot_visit_last') { lastTo_ = staffOut[ls_].id; break; }
-      var remapLast_ = (lastFrom_ && lastTo_ && IM.baseSlotId(lastFrom_) !== IM.baseSlotId(lastTo_)) ? IM.baseSlotId(lastFrom_) : null;
-      /* 位置維持: 翌週の staffOut に存在する slot id 集合（fillSlots は非出勤スロットも name='' で保持するため、
-       * 元の staffId はほぼ必ず在る）。手で置いた枠はこの列に固定し、autoPlace の再散布を受けないようにする。 */
-      var staffOutIds_ = {}, so_;
-      for (so_ = 0; so_ < staffOut.length; so_++) if (staffOut[so_] && staffOut[so_].id) staffOutIds_[staffOut[so_].id] = true;
-      /* 【シフト役割連動の自動再配置】前週の早番/日勤/遅番の支援を、翌週の同役割担当者の列へ張り替える。
-       * 役割は勤務開始/終了時刻から SH.rangeCat で導出（シフト同期経路に非干渉）。写像は (zone,role,rank) の
-       * 単射＝1つの翌週列は最大1前週列ぶんだけ受ける＝役割集約による同一職員の時間重複(R2)を構造的に防ぐ。
-       * 訪問/施設のみ・予約列/夜勤/グループは対象外（現行の列維持ハンドリングに委ねる）。役割が引けない/
-       * 該当役割の担当が翌週不在/構成が前週と同一なら写像は空＝現行の列維持へ自動フォールバック（回帰なし）。 */
-      var roleRemap = { remap: {}, targets: {} };
-      try {
-        roleRemap = IM.buildRoleSlotRemap(src.staff, staffOut, function (st) { return SH.rangeCat(st.workStart, st.workEnd); });
-      } catch (eRR) { roleRemap = { remap: {}, targets: {} }; }
-      var tasks = [], placed = 0, tray = 0, keptBlank = 0, reassigned = 0, conflicts = 0, roleMovedIds = {};
+       * groupId/bgColor/textColor/hideTime/comment/contents/label/svcCode 等の全プロパティ保持）。id再生成で重複回避。
+       * 写さないのは、翌週の勤務に合わせて敷き直す中身の無い自動の枠だけ */
+      var tasks = [], placed = 0, tray = 0, keptBlank = 0, conflicts = 0;
       for (var t = 0; t < src.tasks.length; t++) {
-        var srcT = src.tasks[t], props = {}, k;
+        var srcT = src.tasks[t], to_ = fit ? fit.at[t] : { staffId: known[srcT.staffId] ? srcT.staffId : null, start: srcT.start, end: srcT.end }, props = {}, k;
+        if (to_.drop) continue;
         for (k in srcT) if (Object.prototype.hasOwnProperty.call(srcT, k)) props[k] = srcT[k];
         delete props.id;
         props.done = false; props.tentative = false; props.checks = {};
         props.contents = (srcT.contents || []).slice();
-        var sid_ = srcT.staffId;
-        if (sid_ && remapLast_ && IM.baseSlotId(sid_) === remapLast_) sid_ = IM.baseSlotId(lastTo_) + String(sid_).slice(remapLast_.length);   /* 外部支援専任職員等の動的最右slotを翌週slotへ */
-        /* block id(_bN) で staffOut に無い場合はベースslot(_bN除去)へ張替＝親列へ寄せる（fillSlots が自動blockを破棄するため） */
-        if (sid_ && !staffOutIds_[sid_] && staffOutIds_[IM.baseSlotId(sid_)]) sid_ = IM.baseSlotId(sid_);
-        /* シフト役割連動: 支援(care)・非グループのみ、役割一致の翌週列へ張り替える（予約列/夜勤/グループは写像対象外＝現行維持）。
-         * 重なり(R2)はループ後の dropOverlapCare が「役割再配置した枠のみ」精密に解消する（既存・グループは保存）。 */
-        var roleMoved_ = false;
-        if (srcT.kind === 'care' && !srcT.groupId && sid_) {
-          var rbase_ = IM.baseSlotId(sid_);
-          if (roleRemap.remap[rbase_]) {
-            sid_ = roleRemap.remap[rbase_] + String(sid_).slice(rbase_.length);   /* → 役割一致の翌週列(present) */
-            roleMoved_ = true;
-          }
-        }
-        /* 利用者が手で置いた/動かした枠＝位置(列)を維持する対象。純自動の施設業務/休憩(src='facwork'かつ非facManual)は
-         * 翌週 fillFacilityWork が再生成するので位置維持しない。 */
-        var keepAnchored_ = (srcT.kind === 'care') || (srcT.src !== 'facwork') || !!srcT.facManual;
-        if (sid_ && present[sid_]) { props.staffId = sid_; placed++; }                       /* 翌週も担当あり→その列へ */
-        else if (srcT.groupId && sid_ && staffOutIds_[sid_]) { props.staffId = sid_; placed++; }  /* グループ枠は元列維持＝分割防止 */
-        else if (keepAnchored_ && sid_ && staffOutIds_[sid_]) { props.staffId = sid_; keptBlank++; }  /* 位置維持: 担当空欄でも元の列に残す（散らばり防止） */
-        else { props.staffId = null; tray++; }                                              /* 純自動枠 or スロット消滅→未配置トレイ */
+        props.staffId = to_.staffId; props.start = to_.start; props.end = to_.end;
         var nt = M.newTask(props);
         /* 翌週へは、手で戻した札（parkedByHand）と並びごとトレイに残した札（routineTray）だけトレイの印を写す。印の無い parked・重なりの退避 bumped は写さない
          * （2026-10-23 本人報告「起床介助が入っている日と入っていない日がある」: 印ごと7日後へ写していたため、自動配置が置き直さず、毎週同じ曜日に起床・就寝の支援が
          * トレイに残った）。newTask は新しい印を落とすので付け直す */
         if (srcT.kind === 'care' && !nt.staffId && srcT.parked && srcT.parkedByHand) { nt.parked = true; nt.parkedByHand = true; }
         else if (srcT.kind === 'care' && !nt.staffId && srcT.parked && srcT.routineTray) { nt.parked = true; nt.routineTray = true; }
+        else if (LF.isFill(srcT) && !nt.staffId && srcT.parked && srcT.parkedByHand) { nt.parked = true; nt.parkedByHand = true; }   /* 人が未配置へ出した枠。印が無いと、開いた時に溜まった枠として片づけられる */
         else if (nt.parked) delete nt.parked;
+        if (srcT.kind === 'care' && !nt.staffId && to_.hold) { nt.parked = true; nt.absentMoved = true; }   /* 外部支援の人が休みの日の札: 休みで移した札と同じに、自動で別の人へ入れない */
         if (nt.bumped) delete nt.bumped;
         nt.origin = M.captureOrigin(nt);
-        if (roleMoved_ && nt.staffId) roleMovedIds[nt.id] = true;   /* 役割再配置で配置できた枠（トースト集計用・タスクには残さない） */
         /* ⚠️ M.newTask は「固定スキーマ」のコンストラクタで、スキーマ外のキーを黙って落とす。
          * props に全キーを積んでも weeklyRef 等は消えるため、必要なものはここで明示的に付け直すこと。
          * （facManual は 2026-07-10 に newTask 本体へ取り込み済み＝ここでの再付与は不要） */
@@ -19930,24 +20752,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         }
         tasks.push(nt);
       }
-      /* 最終R2自己検査（安全ネット）: 役割再配置した care（roleMovedIds）が確定済みの枠と時間重複するなら
-       * トレイへ落とす＝フィーチャーが導入し得るR2だけを精密に解消。既存配置・グループ・無関係列は保存する。
-       * ★役割再配置が実際に起きた時（roleRemap 非空）のみ適用する。写像が空＝構成が前週と同一/シフト未取得＝
-       *   現行の列維持と完全一致にするため（既存の重複を勝手に動かさない＝回帰なし）。 */
-      var hasRemap_ = false, hk_;
-      for (hk_ in roleRemap.remap) { if (Object.prototype.hasOwnProperty.call(roleRemap.remap, hk_)) { hasRemap_ = true; break; } }
-      conflicts = hasRemap_ ? IM.dropOverlapCare(tasks, roleMovedIds) : 0;
-      /* 配置内訳を最終タスクから再集計（R2自己検査でトレイへ落ちた分・役割再配置の実配置数を正しく反映）。 */
-      placed = 0; keptBlank = 0; tray = 0; reassigned = 0;
-      for (var ti_ = 0; ti_ < tasks.length; ti_++) {
-        var fsid_ = tasks[ti_].staffId;
-        if (!fsid_) tray++;
-        else if (present[fsid_]) placed++;
-        else keptBlank++;
-        if (fsid_ && roleMovedIds[tasks[ti_].id]) reassigned++;
-      }
       /* 翌週 day を構築。shiftStamp を設定＝オープン時のシフト自動反映/施設業務充填の二重化を抑止
-       * （出勤者は staffOut に反映済み・施設業務はコピー済みのため）。 */
+       * （出勤者は staffOut に反映済み・施設業務は下で敷き直し済みのため）。 */
       var existing = loadDayData(nd) || S.emptyDay(nd);
       /* コピー先(翌週)がロック日＝確定した実績なら上書きしない。未ロック版で上書きするとロックが落ち、
        * サーバ防波堤に弾かれてコピーが黙って消える/凍結が解除されて散らばりが伝播するため、ここで中止する。 */
@@ -19957,7 +20763,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       }
       /* コメントを翌週へ運ぶ: コピー元の全コメント(印刷コメント＋調整コメント)を id 再採番して複製する
        * (2026-07-09: 調整コメントも引き継ぐ仕様)。翌週の既存ノートは tasks/staff/columns と同じ全上書き仕様で置換。
-       * 他のコピー対象/不変条件(slot_visit_last張替・weeklyRef引継・rev・shiftStamp)は無改変。 */
+       * 他のコピー対象/不変条件(weeklyRef引継・rev・shiftStamp)は無改変。 */
       var notesOut = M.cloneNotesForWeekCopy_((src.meta && src.meta.notes) || [], M.genId);
       var day = { meta: { date: nd, rev: (existing.meta && existing.meta.rev) || 0,
                           updatedAt: new Date().toISOString(), template: '',
@@ -19972,12 +20778,14 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         day.meta.locked = false;
         if (existing.meta.lockedAt) day.meta.lockedAt = existing.meta.lockedAt;
       }
-      /* コピーした日は人が並べた日の写し＝起床・就寝の並びを当てはめない（コピーは今のまま・決定 6A・2026-10-15） */
+      /* コピーした日は人が並べた日の写し＝起床・就寝の並びを当てはめない（コピーは今のまま・決定 6A・2026-10-15）。
+       * 前の日の「並びを固定」の反映先になっている日も同じ（後から押したコピーが勝つ） */
       try {
         var Rc_ = routinesNow_();
         if (Rc_) day.meta.routineDone = Rc_.chains.map(function (c) { return c.id; });
+        if (Rc_ && Rc_.next && Rc_.next.date === nd) day.meta.routineNextAt = Rc_.next.savedAt;
       } catch (eRc) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.copyCareToNextWeek.2', eRc); }
-      /* コピーの自己検証: コピー元と生成後で kind 別の件数が一致することを機械的に確かめる。
+      /* コピーの自己検証: コピー元と生成後で kind 別の件数が一致することを機械的に確かめる（敷き直す中身の無い自動の枠は数えない）。
        * 未配置トレイ落ち(staffId=null)も件数に含まれるため誤検知しない。newTask のスキーマ漏れ等で
        * 枠が黙って落ちる回帰を、翌週を開く前にここで捕まえて中止する。 */
       var missing_ = kindCountDiff_(src.tasks, tasks);
@@ -19987,23 +20795,29 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       }
       /* 保存に失敗したまま翌週へ移動すると、seed/reconcile/シフト反映が盤面だけ再構成するため
        * 「コピーできたように見えてコメント・グループ化・配色だけ消える」。失敗時は必ず中止する。 */
-      /* 重畳解消（2026-09-10）: 役割再配置以外の張替(最右slot・_bN→base)や施設業務のコピーで同一列に重なりが残り得る。
+      /* 重畳解消（2026-09-10）: 元の列で重なっていた枠が残り得る。
        * 件数検証の後・保存の前に不変条件を通す（退避分は開いた先の未配置トレイと「重なり」バッジで気付ける）。 */
       try {
-        /* 分割勤務の列（2026-10-08）: 前週の夕方の勤務枠(_bN)から主slotへ寄せた枠が、翌週の主slot（朝の勤務枠）の時間外なら、
-         * 同じ列の時間の合う勤務枠へ付け替えてから重なりを解消する（コピー先は INIT_DAY を通らないため、ここで掛ける） */
+        /* 分割勤務の列（2026-10-08）: 主slot（朝の勤務枠）の時間外の枠を、同じ列の時間の合う勤務枠へ付け替えてから
+         * 重なりを解消する（コピー先は INIT_DAY を通らないため、ここで掛ける） */
         var rhC_ = M.rehomeInColumn(tasks, staffOut, colsOut), preRh_ = null;
-        if (rhC_ !== tasks) { preRh_ = tasks; tasks = rhC_; day.tasks = tasks; }
+        if (rhC_ !== tasks) { preRh_ = tasks; tasks = rhC_; }
         /* 付け替えが起きたら付け替え前を「既に置かれていた枠」の基準にする＝付け替えた側を新参にし、
          * 夕方の勤務枠に元からある支援（グループ）を優先する（store の enforce_ と同じ扱い・反証レビュー指摘） */
         var ovlC_ = M.normalizeOverlap(preRh_, tasks, staffOut);
-        if (ovlC_.changed) { tasks = ovlC_.tasks; day.tasks = tasks; conflicts += ovlC_.bumped.length + ovlC_.clipped + ovlC_.removed; }
+        if (ovlC_.changed) { tasks = ovlC_.tasks; conflicts += ovlC_.bumped.length + ovlC_.clipped + ovlC_.removed; }
         /* 重複の収束（2026-09-21）: コピー先は lsSetDay_ で直接書くため INIT_DAY を通らない。
          * ここで畳んでおかないと、コピー元に重複があると翌週へそのまま運ばれる。 */
         var dupC_ = tasks.length;
         tasks = M.dedupCareSlots(tasks);
-        if (tasks.length !== dupC_) { day.tasks = tasks; conflicts += (dupC_ - tasks.length); }
+        conflicts += (dupC_ - tasks.length);
       } catch (eOvC) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.copyCareToNextWeek.3', eOvC); }
+      for (var ti_ = 0; ti_ < tasks.length; ti_++) {
+        if (LF.isFill(tasks[ti_])) continue;
+        if (!tasks[ti_].staffId) tray++; else if (present[tasks[ti_].staffId]) placed++; else keptBlank++;
+      }
+      day.tasks = tasks;
+      if (fit) day.tasks = layFrames_(day, fit.refill);   /* 勤務の違う人へ移った列へ、翌週の勤務時間に合わせて施設業務・休憩を敷く */
       try { ensureBase_(nd); } catch (eEb) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.copyCareToNextWeek.4', eEb); }   /* 上書き前の保存版から祖先を作る（書込み後は編集入りになる） */
       if (!lsSetDay_(nd, day)) {
         toast('翌週への保存に失敗したためコピーを中止しました（端末の空き容量をご確認ください）', true);
@@ -20011,14 +20825,15 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       }
       markDayDirtyByUser_(nd);     /* 未送信としてマーク＝switchDate後の pull で3-wayマージ保護・確実に push。
                                     取り直し待ちの日なら先に解除する＝コピーが次の取り直しで消えない */
-      /* 配置=翌週も担当あり／担当未定=元の列に残したが翌週その列は担当空欄（手動割当を促す）／未配置=トレイ。 */
+      /* 配置=翌週も担当あり／担当未定=受け持つ人がいないため名前の無い列に残した（手動割当を促す）／未配置=トレイ。中身の無い自動の枠は数えない */
       var copyMsg_ = '翌週 ' + dateLabel(nd) + ' へコピーしました（配置 ' + placed +
-                     (reassigned ? '（うち役割再配置 ' + reassigned + '）' : '') +
                      (keptBlank ? '／担当未定 ' + keptBlank : '') + '／未配置 ' + tray +
                      (conflicts ? '／重複回避 ' + conflicts : '') + '）。開いて確認します。';
-      if (keptBlank) copyMsg_ += ' ※担当未定の枠は翌週の担当者を割り当ててください。';
+      if (!att.length) copyMsg_ += ' ※翌週のシフトがまだ無いため、担当者は入っていません。シフトができてから、もう一度コピーしてください。';
+      else if (keptBlank) copyMsg_ += ' ※担当未定の枠は翌週の担当者を割り当ててください。';
       toast(copyMsg_);
       switchDate(nd);              /* コピー先を開いて即時反映 */
+    });
     });
   }
 
@@ -20116,7 +20931,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       for (var k in s) if (Object.prototype.hasOwnProperty.call(s, k)) ns[k] = s[k];
       ns.name = name;
       if (ws !== null && we !== null && we > ws) { ns.workStart = ws; ns.workEnd = we; }
-      ns.manual = name ? true : false;              /* 空にしたら保護解除 */
+      ns.manual = (name || ns.spare) ? true : false;   /* 空にしたら保護解除（並びの固定が足した「出勤者のいない列」は空のまま守る） */
       ns.fromShift = false;
       for (var z = 0; z < staff.length; z++) if (staff[z].id === ns.id) staff[z] = ns;
       changed = true;
@@ -20335,7 +21150,9 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       }
     }
   }
-  function fillFacilityWork(day) {
+  /* only: {勤務枠の id: true}。渡すと、その列だけを、自動の枠が残っていても空いている所へ敷く（翌週へコピー・勤務の変わった列の敷き直し・2026-12-24）。
+   * 自由枠・固定の休憩・施設業務の時間帯の処理も同じで、only を渡した時は盤面（store）に書かず札を返す */
+  function fillFacilityWork(day, only) {
     var add = [], byStaff = {}, i, t;
     for (i = 0; i < day.tasks.length; i++) {
       t = day.tasks[i];
@@ -20347,6 +21164,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     for (i = 0; i < day.staff.length; i++) {
       var st = day.staff[i];
       if (!st.name || st.zone === 'night' || st.absent) continue;   /* 休みにした職員は埋めない（2026-10-20） */
+      if (only && !only[st.id]) continue;
       if (facworkExcluded_(st)) continue;                  /* 外部支援専任(facworkExclude)=施設業務充填の対象外 */
       var ws = st.workStart, we = st.workEnd;
       if (!(we > ws)) continue;
@@ -20363,7 +21181,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       }
       /* 既に自動充填済み(=手動編集を尊重)はスキップ。ただし施設業務窓を持つ職員は
        * 16-21等が既にfacworkでも残りの訪問時間帯(12-16)を充填するため対象に含める。 */
-      if (hasFacwork && !isFacWorkStaff) continue;
+      if (hasFacwork && !isFacWorkStaff && !only) continue;
       if (!hasBreak && (we - ws) >= 360) {                 /* 6時間以上の勤務に休憩1時間を中央付近の空きへ */
         var bslot = pickBreakSlot_(occ, ws, we);
         if (bslot) {
@@ -20390,7 +21208,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   function isFreeWork_(st) {
     return !!(st && st.flags && st.flags.freeWork);
   }
-  function fillFreeWorkFrames(day) {
+  function fillFreeWorkFrames(day, only) {
     var byStaff = {}, i;
     for (i = 0; i < day.tasks.length; i++) {
       var t0 = day.tasks[i];
@@ -20403,17 +21221,19 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     for (i = 0; i < day.staff.length; i++) {
       var st = day.staff[i];
       if (!st.name || st.zone === 'night' || st.absent || !isFreeWork_(st)) continue;
+      if (only && !only[st.id]) continue;
       var ws = st.workStart, we = st.workEnd;
       if (!(we > ws)) continue;
       var tasks = byStaff[st.id] || [];
-      var occ = [], hasFrame = false, k;
+      var occ = [], hasFrame = false, hasBreak = false, k;
       for (k = 0; k < tasks.length; k++) {
         occ.push([tasks[k].start, tasks[k].end]);
+        if (tasks[k].kind === 'break') hasBreak = true;
         if (tasks[k].src === 'facwork' && !tasks[k].keptOnAbsent) hasFrame = true;   /* 既に休憩/自由枠あり＝再生成しない（休みで残した実施済みの札は数えない・2026-10-22） */
       }
-      if (hasFrame) continue;                              /* 冪等＋手動編集の尊重 */
+      if (hasFrame && !only) continue;                     /* 冪等＋手動編集の尊重 */
       /* 12:00-13:00 の休憩（勤務時間内かつ空きのときのみ） */
-      if (720 >= ws && 780 <= we && !overlapsOcc_(occ, 720, 780)) {
+      if (!(only && hasBreak) && 720 >= ws && 780 <= we && !overlapsOcc_(occ, 720, 780)) {
         add.push(M.newTask({ kind: 'break', src: 'facwork', label: '休憩', start: 720, end: 780, staffId: st.id }));
         occ.push([720, 780]);
       }
@@ -20426,6 +21246,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         }
       }
     }
+    if (only) return add;
     if (add.length) store.dispatch({ type: 'ADD_TASKS', tasks: add });
   }
   function overlapsOcc_(occ, s, e) {
@@ -20444,7 +21265,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     }
     return null;
   }
-  function fillFixedBreaks(day) {
+  function fillFixedBreaks(day, only) {
     var byStaff = {}, i;
     for (i = 0; i < day.tasks.length; i++) {
       var t0 = day.tasks[i];
@@ -20457,7 +21278,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       var st = day.staff[i];
       if (!st.name || st.zone === 'night' || st.absent) continue;
       var cfg = fixedBreakFor_(st);
-      if (!cfg) continue;
+      if (!cfg || (only && !only[st.id])) continue;
       var ws = st.workStart, we = st.workEnd;
       if (!(we > ws)) continue;
       var tasks = byStaff[st.id] || [];
@@ -20471,6 +21292,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         add.push(M.newTask({ kind: 'break', src: 'facwork', label: cfg.label, start: cfg.start, end: cfg.end, staffId: st.id }));
       }
     }
+    if (only) return add;
     if (add.length) store.dispatch({ type: 'ADD_TASKS', tasks: add });
   }
 
@@ -20480,13 +21302,14 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    * 入れ子(インデント)表示はせず、他の施設職員のセルと同じ通常の施設業務枠として描画する。
    * 冪等: facWork由来の src='facwork' を作り直す（手動移動した facManual は保護）。
    * fillFacilityWork より前に実行＝当該時間帯は占有として扱われ二重充填されない。 */
-  function rebuildFacWindowTasks() {
-    var day = store.get();
+  function rebuildFacWindowTasks(day0, only) {
+    var day = day0 || store.get();
     var i;
     /* facWork を持つスロットIDの集合（このスロットの自動 facwork は作り直し対象） */
     var fwStaff = {};
     for (i = 0; i < day.staff.length; i++) {
       var s0 = day.staff[i];
+      if (only && !only[s0.id]) continue;
       if (s0.name && !s0.absent && s0.facWork && s0.facWork.length) fwStaff[s0.id] = s0;   /* 休みにした職員の施設業務窓は敷き直さない（2026-10-22 反証レビュー指摘） */
     }
     var tasks = [], changed = false;
@@ -20518,7 +21341,27 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         }
       }
     }
+    if (only) return tasks;
     if (changed) store.dispatch({ type: 'SET_TASKS', tasks: tasks });
+  }
+
+  /* only の列だけ、仕上げ（finalizeBoard）と同じ順番で自動の枠を敷いた札の一覧を返す（渡した盤面も store も書き換えない） */
+  function layFrames_(day, only) {
+    var d = { meta: day.meta, staff: day.staff, columns: day.columns, tasks: rebuildFacWindowTasks(day, only) };
+    d.tasks = d.tasks.concat(fillFreeWorkFrames(d, only));
+    d.tasks = d.tasks.concat(fillFixedBreaks(d, only));
+    return d.tasks.concat(fillFacilityWork(d, only));
+  }
+
+  /* 勤務表が変わった日: 受け持つ人か勤務が変わった列だけ、合わなくなった中身の無い自動の枠を外し、空いた所へ敷き直す（2026-12-24）。
+   * 一度敷いた列は敷き直さない決まり（fillFacilityWork）のため、列の人が替わる・勤務時間が変わると、前の人の時刻の枠が時間外に残り、
+   * 新しい勤務時間は空いたままだった。変わっていない列は1枚も動かさない */
+  function relayChanged_(before) {
+    var day = store.get(), ids = LF.changedUnits(before, day), any = false, k;
+    for (k in ids) if (Object.prototype.hasOwnProperty.call(ids, k)) any = true;
+    if (!any) return;
+    var kept = LF.dropStale(day, ids), laid = layFrames_({ meta: day.meta, staff: day.staff, columns: day.columns, tasks: kept }, ids);
+    if (kept.length !== day.tasks.length || laid.length !== kept.length) store.dispatch({ type: 'SET_TASKS', tasks: laid });
   }
 
   /* 【安全網・要件1】現在の盤面で参照先(staffId)を失った支援枠を未配置トレイへ退避＝枠の無言消失を防ぐ。
@@ -20532,8 +21375,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       var c = {}; for (k in day.tasks[i]) c[k] = day.tasks[i][k]; clone.push(c);
     }
     var n = IM.rescueOrphanTasks(day.staff, clone);
+    if (n > 0 || clone.length !== day.tasks.length) store.dispatch({ type: 'SET_TASKS', tasks: clone });   /* 中身の無い自動の枠は外れる（件数には入らない） */
     if (n > 0) {
-      store.dispatch({ type: 'SET_TASKS', tasks: clone });
       toast(n + '件の支援枠を未配置トレイへ退避しました（担当列が見つからないため・消失防止）', true);
     }
     });
@@ -20543,7 +21386,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    * placeOrphanCare_ は従来マイグレーション(migrateDay)1回限りだったため、初期化済み盤面では夜勤訪問ケアが
    * トレイに残り夜訪問列に出なかった(=消失バグの真因)。reconcileWeekly後・finalizeBoard・孤児退避後に毎回呼び、
    * 夜勤は夜訪問を優先に再配置＝「夜勤訪問ケアが必ず夜訪問列に出る」を保証。冪等(フィットするnullケアのみ・既配置は不変)。 */
-  function autoPlaceCareInStore_() {
+  function autoPlaceCareInStore_(ids) {   /* ids: 今回の反映で列から外れた支援（自動の枠の所へも入れる・replaceCare_） */
     store.auto(function () {
     var day = store.get();
     if (!day || !day.tasks || !day.tasks.length || !day.columns || !day.columns.length) return;
@@ -20551,7 +21394,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     for (i = 0; i < day.tasks.length; i++) {
       var c = {}; for (k in day.tasks[i]) c[k] = day.tasks[i][k]; clone.push(c);
     }
-    var placed = placeOrphanCare_(day.staff, day.columns, clone);
+    var placed = placeOrphanCare_(day.staff, day.columns, clone) + (ids ? replaceCare_(day.staff, day.columns, clone, ids) : 0);
     if (placed > 0) store.dispatch({ type: 'SET_TASKS', tasks: clone });
     });
   }
@@ -20580,54 +21423,173 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    * 明日以降・ロックなし・まだ当てはめていない日にだけ1度（判定と中身は M.applyRoutines・純関数）。 */
   function routinesNow_() {
     var m = loadMaster();
-    return (m && m.routines && Array.isArray(m.routines.chains) && m.routines.chains.length) ? m.routines : null;
+    var R = m && m.routines;
+    /* グループが1つも無い日に固定した分は、並び（chains）が空で、翌日へ写すライン（next.lines）だけを持つ */
+    return (R && Array.isArray(R.chains) && (R.chains.length || R.next && Array.isArray(R.next.lines) && R.next.lines.length)) ? R : null;
   }
+  /* 「並びを固定」を押した PC だけが持つ印（端末には残さない）。一度ロックした日は自動では組み替えない決まり（2026-10-16）なので、
+   * 本人が押したこの1回だけ、並びと夜勤の列に限って翌日へ写す（2026-12-24 本人指示「毎回安定して反映」） */
+  var routineHand_ = null;   /* { date: 翌日, R: 押した時の並び, msg: 固定した時の知らせ, rev: 押した時の翌日の版 } */
+  function routineHandFor_(date) { return (routineHand_ && routineHand_.date === date && !ui.altId) ? routineHand_ : null; }
+  /* 表示中の日に当てはめる並び。押して開いた翌日は、押した時の並び（登録は1つだけなので、ほかの PC が続けて別の日を固定しても、押した分を写す） */
+  function routinesHere_() { var h = routineHandFor_(ui.currentDate); return h ? h.R : routinesNow_(); }
   /* 当てはめてよい時だけ true: 現場の端末・現場のアカウント（盤面を送れない）・ロック中・過去の日・
    * サーバーの盤面をまだ取れていない日（同期中のみ）では組み替えない */
+  /* 押した後に、ほかの PC が翌日を変えた（翌日を取れないまま時間がたって開いた時など）。一度ロックした日では、その盤面を組み替えない */
+  function routineHandLate_(h, day) { return autoHeld_() && ((day.meta && day.meta.rev) || 0) > h.rev; }
   function routineAllowed_() {
-    if (fieldMarksOnly_(ui.currentDate) || autoHeld_()) return false;   /* 一度ロックした日も当てはめない（2026-10-16） */
+    /* 一度ロックした日も当てはめない（2026-10-16）。ロック中でなければ、本人が前の日で押した1回だけは通す（2026-12-24） */
+    var h = routineHandFor_(ui.currentDate);
+    if (fieldMarksOnly_(ui.currentDate) || autoHeld_() && (dayLocked_() || !h || routineHandLate_(h, store.get()))) return false;
     if (syncOn() && !dayPullOk_[ui.currentDate]) return false;
     return true;
   }
+  /* 翌日へ写せる状態か: 明日以降で、職員の勤務と支援が入っている（入る前は印を付けずに待つ） */
+  function routineReady_(day) {
+    return ui.currentDate > todayKey() && M.countNamedStaff(day.staff) > 0 && day.tasks.some(function (t) { return t.kind === 'care'; });
+  }
   /* 押した日の翌日へ反映（2026-10-15 代表者の決定「翌日だけ・置き換える・自由枠は作らない」）。
-   * 登録に next {date, savedAt} があり、表示中の日がその日で、まだその登録で組み替えていない（meta.routineNextAt）時 */
+   * 登録に next {date, savedAt} があり、表示中の日がその日で、まだその登録（か、それより後の登録）で組み替えていない（meta.routineNextAt）時。
+   * 大小で比べる＝押した後に、ほかの PC が後から固定した並びが入った日を、前の並びへ戻さない（前の版が付けた失敗の印「…|failed」も、当てはめ済みとして読む） */
   function routineNextDue_(R, day) {
-    return !!(R && R.next && R.next.date === ui.currentDate && day && day.meta && day.meta.routineNextAt !== R.next.savedAt &&
-              day.meta.routineNextAt !== R.next.savedAt + ROUTINE_FAILED_MARK);
+    return !!(R && R.next && R.next.date === ui.currentDate && day && day.meta && !(day.meta.routineNextAt >= R.next.savedAt));
   }
   function routineDue_() {
     if (!routineAllowed_()) return false;
-    var R = routinesNow_(), day = store.get();
+    var R = routinesHere_(), day = store.get();
     if (!R) return false;
-    if (routineNextDue_(R, day)) return !!M.applyRoutines(day, R, { today: todayKey(), replace: true, singles: R.next.singles, comments: R.next.comments });
-    return !!M.applyRoutines(day, R, { today: todayKey() });
+    if (routineNextDue_(R, day)) return routineReady_(day);
+    return !autoHeld_() && !!M.applyRoutines(day, R, { today: todayKey() });
+  }
+  /* 押した日の並び（起床・就寝）と夜勤の列を、翌日の盤面へ1回だけ写す。写した印（routineNextAt）を付け、結果を知らせる */
+  function routineNextStep_(R) {
+    var day0 = store.get(), N = R.next, k;
+    if (!routineReady_(day0)) return;
+    var r = M.applyRoutines(day0, R, { today: todayKey(), replace: true, lines: N.lines, singles: N.singles, comments: N.comments, night: N.night,
+                                       addColumn: addSpare_ }) ||
+            { tasks: day0.tasks, staff: day0.staff, columns: day0.columns, done: R.chains.map(function (c) { return c.id; }), placed: 0, left: 0, kept: 0, comments: 0, refill: {}, used: {}, lostBreak: {} };
+    var day1 = { meta: day0.meta, staff: r.staff, columns: r.columns, tasks: day0.tasks };   /* 出勤者のいない列を足した後の列 */
+    var n = LF.applyNight({ staff: day1.staff, columns: day1.columns, tasks: r.tasks }, N.night || [], r.used);
+    if (n) for (k in n.refill) if (Object.prototype.hasOwnProperty.call(n.refill, k)) r.refill[k] = true;
+    var s = settleRoutine_(day1, n ? n.tasks : r.tasks, r.refill, r.loose, r.lostBreak);
+    var tidy = dropSpare_(s.staff, s.columns, s.tasks) || s;
+    if (tidy.staff !== day0.staff) store.dispatch({ type: 'SET_STAFF', staff: tidy.staff, columns: tidy.columns });
+    if (tidy.tasks !== day0.tasks) store.dispatch({ type: 'SET_TASKS', tasks: tidy.tasks });
+    store.dispatch({ type: 'SET_META', patch: { routineDone: r.done, routineNextAt: N.savedAt } });
+    routineNoticed_[N.date + '|' + N.savedAt] = 1;
+    var did = [], h = routineHandFor_(N.date), rest = '';
+    if (r.placed) did.push('起床・就寝 ' + r.placed + '列');
+    if (n) did.push('夜勤の列');
+    if (r.comments) did.push('コメント ' + r.comments + '件');
+    if (r.left) rest += '。' + r.left + '列は、受け持てる職員の列が足りないため、出勤者のいない列にまとめて置いています';
+    if (s.spare) rest += '。支援 ' + s.spare + '件は、時間の空いている職員がいないため、出勤者のいない列に置いています';
+    if (r.left || s.spare) rest += '。担当の列へ移してください';
+    if (r.kept) rest += '。実施の印・時間外の赤い札のある ' + r.kept + '件は、動かしていません';
+    if (n && n.skipped) rest += '。夜勤の枠 ' + n.skipped + '枚は、入る場所が無いため写していません';
+    if (s.noBreak) rest += '。' + s.noBreak + '人の休憩は、空いている1時間が無いため入っていません';
+    if (s.stray) rest += '。支援 ' + s.stray + '件は、空いている列が無いため未配置に出ています';
+    if (!did.length && !rest && !h) return;   /* 前から同じ並びの日は、本人が押した時だけ知らせる */
+    var said = (h ? h.msg + '。' : '') + (did.length ? '前の日の並びに組み替えました（' + did.join('・') + '）' : 'この日は、前の日と同じ並びです') + rest;
+    /* 人の手が要る時は、押した PC では閉じるまで残る窓で知らせる（2026-12-24 本人指摘「一瞬しか表示されないため確認しづらかった」） */
+    if (h && rest) wsAlert_(said.split('。').join('。\n')); else toast(said, !!rest, rest ? 12000 : ROUTINE_TOAST_MS);
+  }
+  /* 出勤者のいない列を1つ足す。spare は「並びの固定が足した列」の印＝札が無くなったら片づけてよい（人が「＋列」で足した列は残す） */
+  function addSpare_(cols, staff, key) {
+    var r = IM.addEmptyColumn(cols, staff, 'visit');
+    /* 番号は専用の名前（置くまとまりから決めた印つき）にする: 連番のままだと、同じ時にほかの PC の勤務の反映が足した人の列と同じ番号になり、
+     * 統合の後、まとまりがその人の列に付く。2台が違うまとまりを同じ番号の列に置いた時も混ざる */
+    var id0 = r.addedIds[0], id = 'slot_visit_sp' + key;
+    while (r.staff.some(function (s) { return s.id === id; })) id += 'x';
+    r.addedIds[0] = id;
+    r.staff.forEach(function (s) { if (s.id === id0) { s.id = id; s.slot = 0; s.spare = true; } });
+    r.columns.forEach(function (c) { c.staffIds = c.staffIds.map(function (x) { return x === id0 ? id : x; }); });
+    return r;
+  }
+  /* 札が無くなった「並びの固定が足した列」を片づける。中身の無い自動の枠は、札を移した跡に入る物なので数えず、列と一緒に外す。
+   * 返値 { staff, columns, tasks }。片づける列が無ければ null */
+  function dropSpare_(staff, cols, tasks) {
+    var used = {}, gone = {}, any = false;
+    tasks.forEach(function (t) { if (!M.isPlainFiller(t)) used[t.staffId] = true; });
+    staff.forEach(function (s) { if (s.spare && !s.name && !used[s.id]) { gone[s.id] = true; any = true; } });
+    if (!any) return null;
+    var c = cols.filter(function (x) { return !x.staffIds.every(function (id) { return gone[id]; }); }).map(function (x) {
+      return { col: x.col, zone: x.zone, label: x.label, staffIds: x.staffIds.slice(), division: x.division || null };
+    }), at = {};
+    IM.relabel(c);
+    c.forEach(function (x) { x.staffIds.forEach(function (id) { at[id] = x.col; }); });
+    return { columns: c, tasks: tasks.some(function (t) { return gone[t.staffId]; }) ? tasks.filter(function (t) { return !gone[t.staffId]; }) : tasks, staff: staff.filter(function (s) { return !gone[s.id]; }).map(function (s) {
+      var o = {}, k; for (k in s) if (Object.prototype.hasOwnProperty.call(s, k)) o[k] = s[k];
+      if (at[o.id] !== undefined) o.col = at[o.id];
+      return o;
+    }) };
+  }
+  /* 日を開いた時・定期の取り込みの後: 札が無くなった「並びの固定が足した列」を片づける（一度ロックした日でも、この列だけは）。ロック中・過去の日・現場の端末では何もしない */
+  function tidySpare_() {
+    if (dayLocked_() || ui.currentDate < todayKey() || fieldMarksOnly_(ui.currentDate) || (syncOn() && !dayPullOk_[ui.currentDate])) return;
+    var d = store.get(), r = dropSpare_(d.staff, d.columns, d.tasks);
+    if (!r) return;
+    if (r.tasks !== d.tasks) store.dispatch({ type: 'SET_TASKS', tasks: r.tasks });
+    store.dispatch({ type: 'SET_STAFF', staff: r.staff, columns: r.columns });
+  }
+  /* 写した後の片づけ。仕上げ（finalizeBoard）を通さない「一度ロックした日」でも、写したために動いた所だけはこれで片づく:
+   * ・列から外れた支援（翌日だけの支援など）と、ラインに入らなかった未配置の支援（loose）を、空いている人の列へ置く。中身の無い自動の枠の所は空きに数える（重なった枠は、盤面の重なりの整理がその支援をよけて切り分ける）
+   * ・札が抜けた・入った列の自動の枠を敷き直す。前から空けてあった所（20分以上）は空けたまま・休憩は、ラインのために外した人（lostBreak）だけ空いている1時間へ置き直し、ほかは足さない・まだ敷いていない列は仕上げに任せる
+   * ・置ける人のいない起床・就寝の支援（固定する支援と同じ範囲）は、出勤者のいない列へ置く（2026-12-24 本人指示）。生活援助などは未配置に残す
+   * 返値 { tasks, staff, columns, spare: 出勤者のいない列へ置いた支援の数, stray: 未配置に残った支援の数 } */
+  function settleRoutine_(day0, tasks, refill, loose, lostBreak) {
+    var was = {}, by = {}, put = {}, only = {}, gone = {}, hold = [], out = tasks, stray = 0, any = false, spare = 0, staff = day0.staff, cols = day0.columns;
+    day0.staff.forEach(function (st) { by[st.id] = st; });
+    day0.tasks.forEach(function (t) { was[t.id] = t.staffId; });
+    function key(t) { return [t.staffId, t.kind, t.label, t.start, t.end].join('|'); }
+    function bare(t) { return !!by[t.staffId] && by[t.staffId].zone !== 'night' && t.kind !== 'break' && !t.facManual && M.isPlainFiller(t); }
+    var off = tasks.filter(function (t) { return t.kind === 'care' && !t.staffId && (loose && loose[t.id] || !t.parked && was[t.id]); }).map(function (t) {
+      var c = {}, k; for (k in t) if (Object.prototype.hasOwnProperty.call(t, k)) c[k] = t[k];
+      if (loose && loose[c.id]) { delete c.parked; delete c.bumped; delete c.routineTray; }
+      put[c.id] = c;
+      return c;
+    });
+    if (off.length) {
+      placeOrphanCare_(day0.staff, day0.columns, tasks.filter(function (t) { return t.staffId && !bare(t); }).concat(off));
+      out = tasks.map(function (t) { return put[t.id] || t; });
+      off.forEach(function (c) {
+        if (c.staffId) return;
+        if (!M.lineBand(c)) { stray++; return; }
+        var r = M.spareColumn(staff, cols, [c], function (id) { return out.filter(function (t) { return t.staffId === id; }).map(function (t) { return [t.start, t.end]; }); }, addSpare_, [c.residentId, c.start].join('|'));
+        staff = r.staff; cols = r.columns; c.staffId = r.id; spare++;
+      });
+    }
+    /* ラインのために外した休憩は、その人の空いている1時間（人が空けてある時間も使う）へ先に置き直す。無ければ人数を返して知らせる */
+    var noBreak = 0;
+    day0.staff.forEach(function (st) {
+      if (!lostBreak[st.id]) return;
+      var b = pickBreakSlot_(out.filter(function (t) { return t.staffId === st.id && !bare(t); }).map(function (t) { return [t.start, t.end]; }).concat(M.oohHoldRanges(out, st.id)), st.workStart, st.workEnd);
+      if (b) out = out.concat([M.newTask({ kind: 'break', src: 'facwork', label: '休憩', start: b[0], end: b[1], staffId: st.id })]);
+      else noBreak++;
+    });
+    day0.tasks.forEach(function (t) {
+      if (refill[t.staffId] && by[t.staffId] && by[t.staffId].zone !== 'night' && t.src === 'facwork' && t.kind !== 'break' && !t.keptOnAbsent) { only[t.staffId] = true; any = true; }
+    });
+    if (!any) return { tasks: out, staff: staff, columns: cols, spare: spare, stray: stray, noBreak: noBreak };
+    day0.tasks.forEach(function (t) { if (only[t.staffId] && bare(t)) gone[key(t)] = t; });
+    day0.staff.forEach(function (st) {
+      if (!only[st.id]) return;
+      var occ = day0.tasks.filter(function (t) { return t.staffId === st.id; }).map(function (t) { return [t.start, t.end]; }).concat(M.oohHoldRanges(day0.tasks, st.id));
+      hold.push({ id: '_hold_' + st.id, kind: 'break', src: 'hold', staffId: st.id, start: st.workStart, end: st.workStart });
+      freeRanges_(occ, st.workStart, st.workEnd).forEach(function (g) {
+        if (g[1] - g[0] >= MIN_FACWORK) hold.push({ id: '_hold_' + st.id + '_' + g[0], kind: 'care', src: 'hold', staffId: st.id, start: g[0], end: g[1] });
+      });
+    });
+    out = layFrames_({ meta: day0.meta, staff: day0.staff, columns: day0.columns, tasks: out.filter(function (t) { return !(only[t.staffId] && bare(t)); }).concat(hold) }, only)
+      .filter(function (t) { return t.src !== 'hold'; })
+      .map(function (t) { return (t.src === 'facwork' && gone[key(t)] && bare(t)) ? gone[key(t)] : t; });   /* 前と同じ所の枠は、前の札のまま */
+    return { tasks: out, staff: staff, columns: cols, spare: spare, stray: stray, noBreak: noBreak };
   }
   function routineStep_() {
     if (!routineAllowed_()) return;
-    var R = routinesNow_();
+    var R = routinesHere_();
     if (!R) return;
-    var day0 = store.get();
-    if (routineNextDue_(R, day0)) {
-      var rn = M.applyRoutines(day0, R, { today: todayKey(), replace: true, singles: R.next.singles, comments: R.next.comments });
-      if (rn && rn.failed) {
-        /* 並びは組み替えないが、押した日のコメントは写す（2026-12-09 本人指示） */
-        if (rn.tasks) store.dispatch({ type: 'SET_TASKS', tasks: rn.tasks });
-        /* 入れられない並びがある＝この日は変えない。印を付けて、開くたびに同じ知らせを出さない */
-        /* 組み替えなかった印は済んだ印と分ける（ほかの PC で「組み替え済み」と出さない） */
-        store.dispatch({ type: 'SET_META', patch: { routineNextAt: R.next.savedAt + ROUTINE_FAILED_MARK } });
-        routineNoticed_[ui.currentDate + '|' + R.next.savedAt] = 1;
-        toast('前の日の並びのうち ' + rn.failed + '組は入れられる列が無いため、この日の並びは組み替えませんでした' + (rn.comments ? '（コメント ' + rn.comments + '件は写しました）' : ''), true, ROUTINE_TOAST_MS);
-        return;
-      }
-      if (rn) {
-        store.dispatch({ type: 'SET_TASKS', tasks: rn.tasks });
-        store.dispatch({ type: 'SET_META', patch: { routineDone: rn.done, routineNextAt: R.next.savedAt } });
-        routineNoticed_[ui.currentDate + '|' + R.next.savedAt] = 1;
-        if (rn.placed) toast('前の日に固定した起床・就寝の並びに組み替えました（' + rn.placed + '組' + (rn.comments ? '・コメント ' + rn.comments + '件' : '') + '）', false, ROUTINE_TOAST_MS);
-        else if (rn.comments) toast('前の日の起床・就寝のコメントを写しました（' + rn.comments + '件）', false, ROUTINE_TOAST_MS);
-        return;
-      }
-    }
+    if (routineNextDue_(R, store.get())) { routineNextStep_(R); return; }
+    if (autoHeld_()) return;
     var r = M.applyRoutines(store.get(), R, { today: todayKey() });
     if (!r) return;
     store.dispatch({ type: 'SET_TASKS', tasks: r.tasks });
@@ -20638,17 +21600,61 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    * 取る前の端末の控えで当てはめない＝古い控えで並べた盤面が、別の PC で人が並べた盤面を上書きしないように */
   function routineAfterPull_(date) {
     if (date !== ui.currentDate || ui.altId) return;   /* 案には並びを当てはめない（2026-10-20） */
-    try { if (routineDue_()) finalizeBoard(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.routineAfterPull_.1', e); }
+    /* 一度ロックした日は仕上げ（列の詰め・自動配置・敷き直し）を通さず、並びと夜勤の列だけを写す */
+    try { if (routineDue_()) { if (autoHeld_()) store.auto(routineStep_); else finalizeBoard(); } } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.routineAfterPull_.1', e); }
     /* 並びの固定・翌週へコピーがトレイへ送った起床・就寝の支援を、開いた時に自動配置へ戻す（2026-10-23 本人選択・反証レビュー:
      * 翌週へコピーした日は並びの済みの印と勤務表の印があるため仕上げ（finalizeBoard）が呼ばれず、戻す処理が走らなかった） */
     try { store.auto(function () { if (releaseRoutineTray_()) autoPlaceCareInStore_(); }); } catch (eRl) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.routineAfterPull_.2', eRl); }
+    try { store.auto(tidySpare_); } catch (eTs) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.routineAfterPull_.5', eTs); }
     try { routineNotice_(date); } catch (e2) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.routineAfterPull_.3', e2); }
+    try { routineHandCheck_(date); } catch (e3) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.routineAfterPull_.4', e3); }
+  }
+  /* 本人が「並びを固定」を押して開いた翌日: 写し終えたら印を捨て、写せていなければ理由を知らせる（黙って写らないままにしない） */
+  function routineHandCheck_(date) {
+    var h = routineHandFor_(date), d = store.get();
+    if (!h) return;
+    if (d.meta.routineNextAt === h.R.savedAt) { routineHand_ = null; return; }
+    if (dayLocked_()) { routineLocked_(date); return; }
+    if (syncOn() && !dayPullOk_[date]) return;   /* 取り込めしだい、もう一度ここを通る */
+    routineHand_ = null;   /* 理由を知らせたら印を捨てる（後から人が並べた盤面を、忘れた頃に組み替えない） */
+    var again = '前の日でもう一度「📌 並びを固定」を押してください', why;
+    if (date <= todayKey()) why = 'この日は今日までの日になったため、並びは写していません';
+    else if (d.meta.routineNextAt > h.R.savedAt) why = 'この日には、後から固定した並びが入っているため、写していません';
+    else if (routineHandLate_(h, d)) why = '押した後に、ほかの PC でこの日が変わったため、並びは写していません。写す時は、' + again;
+    else if (!routineReady_(d)) why = 'この日は職員の勤務か支援がまだ入っていないため、並びは写していません。' + (autoHeld_() ? '入った後に、' + again : '入ると、自動で写します');
+    else why = 'この日へは写せませんでした。' + again;
+    toast(h.msg + '。' + why, true, ROUTINE_TOAST_MS);
+  }
+  function routineLocked_(date) {
+    var h = routineHandFor_(date);
+    routineHand_ = null;
+    toast((h ? h.msg + '。' : '') + '翌日 ' + dateLabel(date) + ' はロックされているため、写していません。🔒を外してから、前の日でもう一度「📌 並びを固定」を押してください', true, ROUTINE_TOAST_MS);
+  }
+  /* 固定した並びを写しに、翌日を開く（2026-12-24 本人指示「毎回安定してコピー・反映」。翌週へコピーと同じ形）。
+   * それまでは、本人が翌日を開いた時に当てはめていたため、開く前に日付が変わった・別の日でもう一度押した・翌日が一度ロックした日だった時に、
+   * 何も知らせずに写らなかった（本番の直近24回のうち12回） */
+  function routineGoNext_(R, msg) {
+    var v0 = wsView_(), nd = R.next ? R.next.date : null;
+    if (!nd) { toast(msg + '。翌日 ' + dateLabel(shiftDate(R.from, 1)) + ' は今日までの日のため、盤面は変えていません', false, ROUTINE_TOAST_MS); return; }
+    function hold() { var d1 = loadDayData(nd); routineHand_ = { date: nd, R: R, msg: msg, rev: (d1 && d1.meta && d1.meta.rev) || 0 }; }
+    hold();
+    toast(msg + '。翌日を開いて写します…');
+    freshDay_(nd, 3, function (fresh) {
+      if (!fresh) { toast(msg + '。翌日 ' + dateLabel(nd) + ' の今の内容を確かめられないため、まだ写していません。通信を確かめてから、翌日を開いてください', true, ROUTINE_TOAST_MS); return; }
+      if (routineHand_ && routineHand_.R === R) hold();   /* 今取った版から数える */
+      if (wsView_() !== v0) {   /* 待つ間に本人がほかの日へ移った */
+        if (ui.currentDate === nd && !ui.altId) routineAfterPull_(nd); else toast(msg + '。翌日 ' + dateLabel(nd) + ' を開くと写します', false, ROUTINE_TOAST_MS);
+        return;
+      }
+      var d = loadDayData(nd);
+      if (d && d.meta && d.meta.locked) { routineLocked_(nd); return; }
+      switchDate(nd);
+    });
   }
   /* 翌日へ反映が済んだ日を開いた時の知らせ（2026-10-15 本人の指摘「組み替えましたと出ない」）。
    * 組み替えは最初に開いた1台だけが行い（印 routineNextAt）、ほかの PC・後から開いた時は何も出なかった。
    * 済んでいる日を開いたら、どの PC でも1回だけ「組み替え済み」と出す（同じ登録・同じ日には繰り返さない） */
   var ROUTINE_TOAST_MS = 8000;
-  var ROUTINE_FAILED_MARK = '|failed';
   var routineNoticed_ = {};
   function routineNotice_(date) {
     if (fieldMarksOnly_(date)) return;
@@ -20665,11 +21671,16 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     /* 案の盤面の並びを支援マスタへ登録しない＝本番の翌日へ反映しない（2026-10-22 反証レビュー指摘・翌週へコピーと同じ扱い） */
     if (ui.altId) { toast('案を表示中は並びを固定できません（本番に戻してから押してください）', true); return; }
     var res = M.collectRoutines(store.get());
-    if (!res.chains.length) { toast('この日に、起床（7:00〜8:40）・就寝（18:00〜21:00）のグループがありません', true); return; }
+    var nextD = shiftDate(ui.currentDate, 1), toNext = nextD > todayKey();
+    if (!res.chains.length && !(toNext && res.lines.length)) {
+      toast(toNext ? 'この日に、起床（7:00〜9:00）・就寝（18:00〜21:00）の支援が、職員の列にありません'
+                   : 'この日に、起床（7:00〜8:40）・就寝（18:00〜21:00）のグループがありません', true);
+      return;
+    }
     var R = { v: 1, savedAt: new Date().toISOString(), from: ui.currentDate, chains: res.chains };
-    /* 押した日の翌日へも反映する（翌日が明日以降の時だけ・その日を開いた時に1度組み替える） */
-    var nextD = shiftDate(ui.currentDate, 1);
-    if (nextD > todayKey()) R.next = { date: nextD, savedAt: R.savedAt, singles: res.singles || [], comments: res.comments || [] };   /* 並びの外の枠の列・トレイも写す。起床・就寝の札のコメントも写す（2026-12-09 本人指示） */
+    /* 押した日の翌日へも反映する（翌日が明日以降の時だけ・1度だけ組み替える。登録した後に翌日を開く＝routineGoNext_） */
+    if (toNext) R.next = { date: nextD, savedAt: R.savedAt, lines: res.lines, singles: res.singles || [], comments: res.comments || [],   /* 並びの外の枠の列・トレイも写す。起床・就寝の札のコメントも写す（2026-12-09 本人指示） */
+                                        night: LF.nightLines(store.get(), res.inChain) };   /* 夜勤の列も写す（2026-12-24 本人指示） */
     /* 押し間違いで登録が入れ替わらないよう、固定した並びがある時は確かめる（2026-10-15 本人指示・文言どおり） */
     var cur = routinesNow_();
     if (cur && ok_ !== WS_OK_) {
@@ -20677,16 +21688,21 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       var fromTxt = fp.length === 3 ? (parseInt(fp[1], 10) + '/' + parseInt(fp[2], 10)) : '';
       /* 確かめは画面の中の窓（OK の後にもう一度呼び、盤面の並びを取り直してから固定する・代表者の決定 2026-11-13） */
       var v0_ = wsView_();
-      wsConfirm_('今の並びで固定し直しますか？ これまでの並び（' + (fromTxt ? fromTxt + '・' : '') + cur.chains.length + '組）と入れ替わります', function () {
+      wsConfirm_('今の並びで固定し直しますか？ これまでの並び（' + (fromTxt ? fromTxt + '・' : '') + (cur.next && cur.next.lines || cur.chains).length + '組）と入れ替わります' +
+                 (R.next ? '\n続けて翌日 ' + dateLabel(nextD) + ' を開き、起床・就寝の並びと夜勤の列を、この日と同じに組み替えます。' : ''), function () {
         if (wsView_() === v0_) registerRoutines_(WS_OK_);
       });
       return;
     }
-    var okMsg = '起床（7:00〜8:40）と就寝（18:00〜21:00）の並びを固定しました（' + res.chains.length + '組）';
-    /* 並びにできなかったグループも知らせる（2026-10-23: 落ちた組が黙って登録から外れていた） */
-    if (res.skipped) okMsg += '。起床・就寝の時間帯のグループ ' + res.skipped + '組は並びにできませんでした（札が2つの列に分かれている・休憩を含む・4時間を超える など）';
-    if (res.partial) okMsg += '。' + res.partial + '組は、未配置の札を除いて並びにしました';
+    var okMsg = toNext ? '起床（7:00〜9:00）と就寝（18:00〜21:00）の並びを固定しました（' + res.lines.length + '列）'
+                       : '起床（7:00〜8:40）と就寝（18:00〜21:00）の並びを固定しました（' + res.chains.length + '組）';
+    /* グループが1つも無い日に押した時は、翌日より先の日に当てはめる並び（グループ）を、前に固定した物のまま残す（黙って空にしない） */
+    function keepChains(base) {
+      var old = base && base.routines && base.routines.chains;
+      if (!res.chains.length && Array.isArray(old)) R.chains = old;
+    }
     function keepLocal(base, rev, route0) {
+      if (base.routines !== R) keepChains(base);
       base.routines = R;
       IM.stripMasterDaycare_(base);
       var raw = JSON.stringify(base);
@@ -20701,7 +21717,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       var lm = loadMaster();
       if (!lm) { toast('支援マスタが無いため、並びを固定できません', true); return; }
       if (!keepLocal(lm, null)) { toast('保存に失敗しました（容量不足の可能性）', true); return; }
-      toast(okMsg);
+      routineGoNext_(R, okMsg);
       return;
     }
     /* 送れていない支援マスタの変更がある間は押させない（サーバーの版に足して保存すると、その変更が端末から消えるため） */
@@ -20713,13 +21729,14 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         if (!j || !j.ok) { toast('通信できないため、並びを固定できませんでした。もう一度押してください', true); return; }
         var base = (j.data && j.data.weekdays) ? j.data : null;
         if (!base) { toast('支援マスタがサーバーに無いため、並びを固定できません', true); return; }
+        keepChains(base);
         base.routines = R;
         IM.stripMasterDaycare_(base);
         var route0 = (typeof kvRoute_ === 'function') ? kvRoute_(MASTER_KEY) : null;   /* 要求を出す前の道（起動の軽い道の印・2026-10-28） */
         gas({ action: 'put', key: MASTER_KEY, rev: j.rev || 0, data: base }, function (p) {
           if (p && p.ok) {
             if (!keepLocal(base, p.rev, route0)) { toast('送信はできましたが、この端末への保存に失敗しました（容量不足の可能性）', true); return; }
-            toast(okMsg);
+            routineGoNext_(R, okMsg);
             return;
           }
           if (p && p.conflict && left > 0) { attempt(left - 1); return; }
@@ -20758,6 +21775,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     try { applyRosterFlagsToBoard_(); } catch (eRF) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.finalizeBoard.1', eRF); }   /* 全進入路(手動貼付/旧データ)の day.staff へ roster から特例フラグを再付与＝特例の発火漏れ防止 */
     try { reassertOnStore_('finalize'); } catch (eRs) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.finalizeBoard.2', eRs); }   /* ★穴B根治: flags復元後に予約オーナー(自由枠①等)を所定列へ戻す（trim前に実行＝swapで空いた列も下のtrimで詰まる） */
     try {
+      tidySpare_();
       var trimmed = trimEmptyCols(store.get());
       if (trimmed) store.dispatch({ type: 'SET_STAFF', staff: trimmed.staff, columns: trimmed.columns });
     } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.finalizeBoard.3', e); }
@@ -21627,6 +22645,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       props.checks = {};
       props.groupId = null;                  /* 複製は独立枠＝原本のグループ化固定に巻き込まない */
       var dup = M.newTask(props);
+      if (dup.kind !== 'care') { dup.parked = true; dup.parkedByHand = true; }   /* 人が未配置へ出した枠: 溜まった自動の枠の片づけで消さない */
       dup.origin = M.captureOrigin(dup);
       store.dispatch({ type: 'ADD_TASK', task: dup });
       made.push(dup.id);
@@ -23111,9 +24130,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    *   ・WS_APP_VER … 送る盤面に付ける「アプリの版」の印。Supabase の kv_put がこれより古い（または無い）盤面の書き込みを断る
    *   ・眠りから覚めた（時計が5分以上飛んだ）／10分以上隠れていたタブが戻った時は、公開中の版を確かめ終えるまで送受信を止める
    *   ・使っていない時（3分操作なし）は30分ごとに確かめ、新しい版があれば読み込み直す（日付は URL に残る＝同じ画面に戻る） */
-  var WS_BUILD = '20261224120100';
-  var WS_APP_VER = 2026122401;   /* 2026-12-24 手で作った20分未満の札を読み込みで捨てないようにした。前の版の画面が、開いただけでその札を捨てて送り返さないよう上げた
-                                  * （サーバーの下限は上げていない。古い画面は自動の読み込み直しで入れ替わる）
+  var WS_BUILD = '20261225021644';
+  var WS_APP_VER = 2026122403;   /* 2026-12-24 翌日へ写した夜勤の枠・片づけた中身の無い枠を、前の版の画面が開いた時に元へ戻して送らないよう上げた（サーバーの下限は上げていない）
+                                  * （2026122401: 2026-12-24 手で作った20分未満の札を読み込みで捨てないようにした。前の版の画面が、開いただけでその札を捨てて送り返さないよう上げた
+                                  * （サーバーの下限は上げていない。古い画面は自動の読み込み直しで入れ替わる））
                                   * （2026112701: 2026-11-27 週間計画の予約した次の計画（nextPlans）で先の日の盤面を作るようにした。前の版の画面が先の日の盤面を現行の予定で作り直し、
                                   * 予約の予定の札を消して送らないよう上げた（サーバーの下限は配信の後でチーフが決める）
                                   * （2026102701: 2026-10-27 まだ届いていないロックを「外した」に変えて送り、版の進んでいない古い未送信を退避して捨てる前の版の画面が、仕上げたロックの盤面を前の版で上書きしないよう上げた（代表者承認 A・B）
