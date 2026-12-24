@@ -298,7 +298,7 @@ console.log('\n— 6. 画面（kintai.js の関数を取り出して動かす）
     const k2 = run(init, now, 'lv-prof-save');
     t('設定を保存した時: 設定の欄と理由は戻さない（保存した値で開き直す）・ほかの入力は戻す', !('lv-p-hire' in k2) && !('skip:2026-04-01' in k2) && !('lv-reason' in k2) && k2['lv-u-date'] === '2026-12-01', k2);
     t('何も変えていなければ戻さない', run(init, init, 'lv-use-add') === null);
-    t('読み直しで窓を開き直した後に戻す（loadLeave の終わり）・保存の前に控える（leaveAct）', /var kp = dlgCtx\.keep \|\| null; openLeave\(dlgCtx\.sid\); if \(kp\) dlgPut\(kp\);/.test(K) && /ctx\.keep = keepOf\(ctx, act\);\s*busy = true; msg\.textContent = '保存しています…';/.test(K) && /dlgCtx\.init = formState\(\); dlgCtx\.initMap = dlgMap\(\);/.test(K));
+    t('読み直しで窓を開き直した後に戻す（loadLeave の終わり）・保存の前に控える（leaveAct）', /var kp = 'keep' in dlgCtx \? dlgCtx\.keep : keepOf\(dlgCtx, ''\); openLeave\(dlgCtx\.sid, dlgCtx\.seq\); if \(kp\) dlgPut\(kp\);/.test(K) && /ctx\.keep = keepOf\(ctx, act\);\s*busy = true; msg\.textContent = '保存しています…';/.test(K) && /dlgCtx\.init = formState\(\); dlgCtx\.initMap = dlgMap\(\);/.test(K));
   }
   /* 6-7 設定タブ（C4）: タブ・月の切り替え・読み直し・取り込み・閉じる時に、保存していない設定の変更を確かめる（窓の dirty とは別） */
   {
@@ -306,7 +306,7 @@ console.log('\n— 6. 画面（kintai.js の関数を取り出して動かす）
       /\$\('g-prev'\)\.addEventListener\('click', function \(\) \{ if \(settingsLeaveOk\(\)\) setYm\(C\.prevYm\(ym\)\); \}\);/.test(K) && /\$\('g-next'\)\.addEventListener\('click', function \(\) \{ if \(settingsLeaveOk\(\)\) setYm\(C\.nextYm\(ym\)\); \}\);/.test(K) &&
       /else if \(id === 'g-ym'\) \{ if \(settingsLeaveOk\(\)\) setYm\(e\.target\.value\); else e\.target\.value = ym; \}/.test(K) && /\$\('g-reload'\)\.addEventListener\('click', function \(\) \{ if \(settingsLeaveOk\(\)\) \{ dropMonthCaches\(\); load\(false\); \} \}\);/.test(K) &&
       (K.match(/else if \(settingsLeaveOk\(\)\) \{ dropMonthCaches\(\); load\(true\); \}/g) || []).length === 2 && /if \(dirty\(\) \|\| settingsDirty\(\)\) \{ e\.preventDefault\(\);/.test(K) && /SUAppGate\.run\('kintai', \{ dirty: function \(\) \{ return dirty\(\) \|\| settingsDirty\(\); \} \}\)/.test(K));
-    t('窓の確かめ（dirty）は今までどおり窓だけを見る（設定タブを混ぜない）', /function dirty\(\) \{\s*if \(!dlgCtx \|\| !DIRTY_MODES\[dlgCtx\.mode\] \|\| dlgCtx\.init == null\) return false;\s*return formState\(\) !== dlgCtx\.init;\s*\}/.test(K));
+    t('窓の確かめ（dirty）は今までどおり窓だけを見る（設定タブを混ぜない）', /function dirty\(\) \{\s*if \(!dlgCtx \|\| !DIRTY_MODES\[dlgCtx\.mode\] \|\| dlgCtx\.init == null\) return false;\s*if \(dlgCtx\.mode === 'leave'\) \{ var lk = keepOf\(dlgCtx, ''\) \|\| \{\}; for \(var k in lk\) if \(k !== ADJ_OPEN\) return true; return false; \}[^\n]*\n\s*return formState\(\) !== dlgCtx\.init;\s*\}/.test(K) && /function dlgMap\(\) \{\s*var o = \{\}, els = document\.querySelectorAll\('#g-dlg-b input,#g-dlg-b select'\)/.test(K));   /* 有給の窓だけ欄ごとの比べ（2026-12-24・0257）。どちらも見るのは窓の中だけ */
     const stSrc = fnSrc('settingsState');
     t('設定の入力の控えは、設定と36協定の欄だけ（勤怠の管理者の欄は数えない）・描いた時に控える', /'#g-set input,#g-set select,#g-a36 input,#g-a36 select'/.test(stSrc) && !/g-mgr/.test(stSrc) && /setInit = tab === 'settings' && \$\('g-set'\) \? settingsState\(\) : null;/.test(K));
     const els = [{ type: 'number', value: '30' }, { type: 'checkbox', checked: true }];

@@ -45,6 +45,19 @@ console.log('\n— 4. 移行の残り —');
   t('残りは有給タブと同じ', g.rows[g.rows.length - 1].remain === sm.balance.remain, [g.rows.map((r) => r.remain), sm.balance.remain]);
 }
 
+console.log('\n— 4b. 残りの直し（統合 0257・2026-12-24）—');
+{
+  const asOf = '2026-11-20', grants = [{ id: 'g1', grant_date: '2025-04-01', days: 4.4, kind: 'opening' }, { id: 'g2', grant_date: '2026-04-01', days: 11, kind: 'opening' }], uses = [U('2026-06-01', 1)];
+  const adjusts = [{ id: 'a1', grant_kind: 'opening', grant_id: 'g1', grant_date: '2025-04-01', days: 2, adj_date: '2026-02-01' }, { id: 'a2', grant_kind: 'opening', grant_id: 'g2', grant_date: '2026-04-01', days: -1.5, adj_date: '2026-07-01' }];
+  const sm = L.summary({ hireDate: null, profile: { opening_date: '2026-01-01' }, grants, uses, adjusts, asOf });
+  const g = G.ledgerOf({ lots: sm.lots, uses, asOf, openingDate: '2026-01-01', adjusts });
+  t('直しは直した期間の行に出し、付与日数は変えない（4.4日を丸めない）', g.rows.map((r) => r.days + ':' + r.adj + ':' + r.remain).join() === '4.4:2:6.4,11:-1.5:14.9', g.rows);
+  t('残りは有給タブと同じ', g.rows[1].remain === sm.balance.remain, [g.rows[1].remain, sm.balance.remain]);
+  const one = [{ id: 'g1', grant_date: '2025-04-01', days: 8, kind: 'opening' }], lateA = G.ledgerOf({ lots: one, uses: [], asOf, adjusts: [{ id: 'a', grant_kind: 'opening', grant_id: 'g1', grant_date: '2025-04-01', days: 3, adj_date: asOf }] });
+  t('最後の期間が終わった後の直しは adjAfter に返す（行の残りはその期間の終わりのまま）', lateA.rows[0].remain === 8 && lateA.rows[0].adj === 0 && lateA.adjAfter === 3 && g.adjAfter === 0, lateA);
+  t('直しが無い人の adj は 0', G.ledgerOf({ lots: sm.lots, uses, asOf, openingDate: '2026-01-01' }).rows.every((r) => r.adj === 0));
+}
+
 console.log('\n— 5. 壊れた入力 —');
 {
   t('今日が無い・付与が無い時は空', G.ledgerOf({ lots: [], uses: [], asOf: '2026-11-20' }).rows.length === 0 && G.ledgerOf({}).rows.length === 0 && G.ledgerOf(null).rows.length === 0);

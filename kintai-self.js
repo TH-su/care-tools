@@ -429,7 +429,7 @@
     box.appendChild(el('p', 'big', dTxt(v.remain)));
     /* 時間単位の有休を使う施設で、受け口がまだ休暇の行（absences）を返さない間だけ（反証レビュー 2026-11-21・v6 で返す後は残りから引いてあるので出さない） */
     if (S.hourlyNoteOn(leaveData)) box.appendChild(el('p', 'msg warn', S.HOURLY_NOTE));   /* 大きく出ている残りが時間単位で使った分だけ多く見える知らせなので、黄の箱に戻す（審査役の指摘 2026-11-27） */
-    if (v.soon) box.appendChild(el('p', 'msg warn', 'いちばん早く消える残り: ' + v.soon.days + ' 日（' + v.soon.expires + ' まで）'));
+    if (v.soon) box.appendChild(el('p', 'msg warn', 'いちばん早く消える残り: ' + dTxt(v.soon.days) + '（' + v.soon.expires + ' まで）'));
     if (v.ob5) box.appendChild(el('p', v.ob5Warn ? 'help em' : 'muted', v.ob5));
     if (v.lots.length) {
       box.appendChild(el('h2', 'sh', '付与ごとの残りと期限'));
