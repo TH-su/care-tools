@@ -101,6 +101,8 @@
 !/check/serve.mjs
 !/check/export_e2e.mjs
 !/check/import_e2e.mjs
+# 戻しの試験で、今ある全部の表へ架空の行を作る部品（2026-12-24・試験は check/unit/import_seed_test.js）
+!/check/import-seed.mjs
 !/check/export-decrypt.mjs
 !/check/menu_sync_stale_e2e.mjs
 !/check/care_schedule_masterid_e2e.mjs
