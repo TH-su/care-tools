@@ -156,12 +156,18 @@ try {
   t('A・B とも未送信が残らない', /同期済み/.test(await synced(A)) && /同期済み/.test(await synced(B)), { A: await synced(A), B: await synced(B) });
 
   /* 未配置トレイの札（開始 hhmm）を担当の列へ引いて置き、サーバーに届いた札を返す。勤務の中は自動の施設業務で埋まり、同じ方を同じ時刻へは
-     置けない（どちらも画面が断る）ので、画面に見えている列の空いている所を広い順に試す */
+     置けない（どちらも画面が断る）ので、画面に見えている列の空いている所を広い順に試す。
+     同じ方のほかの札（トレイの札も）と開始が近い所は避ける。同じ時刻に当たると、同じ支援の重なりとして1枚に畳まれ、確かめたい事と関係なく落ちる
+     （空きの場所は曜日で変わる・2026-12-25 の金曜に当たった） */
   async function place(page, hhmm) {
     const chip = () => page.evaluate(([w, at]) => { const c = Array.from(document.querySelectorAll('#trayItems .chip')).find((x) => x.innerText.includes(w) && x.innerText.includes(at)); if (!c) return null; c.scrollIntoView({ block: 'center', inline: 'center' }); const r = c.getBoundingClientRect(); return { id: c.getAttribute('data-id'), x: r.left + Math.min(40, r.width / 2), y: r.top + r.height / 2 }; }, [WHO, hhmm]);
     let from = await chip(), id = from && from.id;
     for (let k = 0; from && k < 12; k++) {
-      const to = await page.evaluate((n) => {
+      const at = dayOf(KEY).tasks.map((x) => [x.id, x.start]), avoid = cards(KEY, WHO).filter((x) => x.id !== id).map((x) => x.start);
+      const to = await page.evaluate(([n, at, avoid]) => {
+        /* 盤面の札2枚の位置から、縦の位置を時刻（分）に読み替える */
+        const pts = at.map(([i, m]) => { const e = document.querySelector('#board .b-task[data-id="' + i + '"]'); return e && { m, y: e.getBoundingClientRect().top }; }).filter(Boolean).sort((p, q) => p.m - q.m);
+        const a = pts[0], z = pts[pts.length - 1], near = (y) => { const m = a.m + (y - a.y) * (z.m - a.m) / (z.y - a.y); return avoid.some((v) => Math.abs(v - m) < 40); };
         const busy = Array.from(document.querySelectorAll('#board .b-task')).map((e) => e.getBoundingClientRect()), out = [];
         for (const l of document.querySelectorAll('#board .b-lane')) {
           const r = l.getBoundingClientRect(), x = r.left + r.width / 2, end = Math.min(r.bottom, innerHeight - 20);
@@ -169,12 +175,12 @@ try {
           let y = Math.max(r.top, 130);
           for (const b of busy.filter((q) => q.left < x && q.right > x).sort((p, q) => p.top - q.top).concat([{ top: end, bottom: end }])) {
             const to = Math.min(b.top, end);
-            if (to - y >= 40) out.push({ x, y: (y + to) / 2, h: to - y });
+            if (to - y >= 40 && !near((y + to) / 2)) out.push({ x, y: (y + to) / 2, h: to - y });
             y = Math.max(y, b.bottom);
           }
         }
         return out.sort((p, q) => q.h - p.h)[n] || null;
-      }, k);
+      }, [k, at, avoid]);
       if (!to) return null;
       await page.mouse.move(from.x, from.y); await page.mouse.down();
       await page.mouse.move(from.x + 12, from.y + 12, { steps: 3 }); await page.mouse.move(to.x, to.y, { steps: 12 });
