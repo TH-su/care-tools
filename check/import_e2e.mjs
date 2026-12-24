@@ -271,7 +271,7 @@ function diffRows(zRows, bRows, keys, drop) {
 }
 
 let dbLabel = '';
-const report = { restored: [], notRestored: [], remade: [], skipped: [], emptyCols: [], steps: [] };
+const report = { restored: [], notRestored: [], remade: [], skipped: [], emptyCols: [], steps: [], todo: [] };
 
 /* CSV を行と欄に分ける（引用符の中の改行・カンマ・2つ重ねの引用符を読む） */
 function readCsv(text) {
@@ -291,6 +291,12 @@ function readCsv(text) {
 try {
   console.log('土台: 素の PostgreSQL（' + BIN + '）＋ Supabase の真似（00_supabase_stub.sql）');
   console.log('care-backend: ' + backend + '（移行 ' + MIGS.length + ' 本・最後は ' + lastMig + '）');
+  /* 手元の写しがいつの物か。care-backend が古いと、本番の形の控えも一緒に古いので、古いことは下の 0 では落ちない */
+  for (const [n, dir] of [['care-backend', backend], ['care-log', carelogDir]]) {
+    const git = (...a) => { const o = dir ? spawnSync('git', ['-C', dir, ...a], { encoding: 'utf8' }) : { status: 1 }; return o.status === 0 ? o.stdout.trim() : ''; };
+    const at = git('log', '-1', '--format=%cd', '--date=format-local:%Y-%m-%d %H:%M'), behind = Number(git('rev-list', '--count', 'HEAD..origin/main') || 0);
+    console.log('  ' + n + ' の写し: ' + (at ? 'いちばん新しいコミットは ' + at : dir ? 'コミットの日時が分かりません' : 'ありません') + (behind ? ' ★main より ' + behind + ' 件古い写しです。最新にしてから回してください' : ''));
+  }
   if (LATE.length) console.log('ケアログの移行: 写し ' + (CARELOG.length + LATE.length) + ' 本（' + lateLast + ' まで）' + (AFTER.length ? '＋ care-log の続き ' + AFTER.length + ' 本（' + path.basename(AFTER[AFTER.length - 1]).slice(0, 4) + ' まで）' : ''));
   const init = server('initdb', ['-D', DATA, '-U', 'postgres', '--auth=trust', '-E', 'UTF8', '--locale=C.UTF-8'], { encoding: 'utf8', env: PGENV });
   if (init.status !== 0) {
@@ -315,16 +321,13 @@ try {
   const platKnown = new Set();
   const byStub = (fn) => { const b = new Set(platTables()); fn(); platTables().forEach((x) => b.has(x) || platKnown.add(x)); };
   /* 本番の形の控え（schema-pin.json）と、手元の形。終わりの30本の移行は、流す前の「列の形」も控える（まだ本番に流していない分の違いを見分けるため）。
-     列の形の指紋の作り方は schema-pin.mjs と同じ文（違ってきたら、下の 0 で落ちて知らせる） */
+     列の形の指紋の作り方は、schema-pin.mjs の文から取り出して使う（取り出せない形に変わったら、下の 0 で落ちて知らせる） */
   const pinFile = path.join(SB, 'checks', 'schema-pin.json'), pinTool = path.join(backend, 'tools', 'schema-pin.mjs');
   const pinSql = !UPTO && fs.existsSync(pinFile) && fs.existsSync(pinTool) ? (await import(pathToFileURL(pinTool).href)).prodSql() : '';
   const shape = () => JSON.parse(psql('postgres', "set search_path = '';\n" + pinSql).trim()).objs;
-  const COLS = `set search_path = '';
-select jsonb_object_agg('public.' || c.relname, (select md5(coalesce(string_agg(t.attname || '|' || pg_catalog.format_type(t.atttypid, t.atttypmod) || '|' || t.attnotnull::text || '|'
-        || coalesce((select pg_catalog.pg_get_expr(d.adbin, d.adrelid) from pg_catalog.pg_attrdef d where d.adrelid = t.attrelid and d.adnum = t.attnum), ''), '#' order by t.attname), ''))
-      from pg_catalog.pg_attribute t where t.attrelid = c.oid and t.attnum > 0 and not t.attisdropped))
-  from pg_catalog.pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r';`;
-  const colsNow = () => JSON.parse(psql('postgres', COLS).trim() || '{}') || {};
+  const colExpr = (/'col', (\(select md5\([\s\S]*?\)),\s*'trg',/.exec(pinSql) || [])[1] || '';
+  const COLS = "set search_path = '';\nselect jsonb_object_agg('public.' || c.relname, " + colExpr + ") from pg_catalog.pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r';";
+  const colsNow = () => (!colExpr ? {} : JSON.parse(psql('postgres', COLS).trim() || '{}') || {});
   const colsBefore = [];
   const runAll = (files, tf) => files.forEach((f, i) => { if (pinSql && i >= files.length - 30) colsBefore.push(colsNow()); psqlFile('postgres', f, tf); });
   byStub(() => psqlFile('postgres', path.join(SB, 'tests', '00_supabase_stub.sql')));
@@ -349,16 +352,14 @@ select jsonb_object_agg('public.' || c.relname, (select md5(coalesce(string_agg(
     console.log('\n— 0. 手元の表が本番と同じか（care-backend の本番の形の控え）—');
     if (!pinSql) t('本番の形の控え（schema-pin.json）がある', false, 'care-backend を最新にしてください');
     else {
-      const pinDoc = JSON.parse(fs.readFileSync(pinFile, 'utf8')), pin = pinDoc.objs;
-      const days = Math.floor((Date.now() - Date.parse(pinDoc.at)) / 86400000);
-      console.log('    本番の形の控えを取った時: ' + new Date(Date.parse(pinDoc.at) + 9 * 3600000).toISOString().slice(0, 16).replace('T', ' ') + '（日本時間）' + (days > 3 ? ' ★' + days + ' 日前です。care-backend を最新にしてから回してください（控えも一緒に古いので、古いことはこの試験では落ちません）' : ''));
+      const pin = JSON.parse(fs.readFileSync(pinFile, 'utf8')).objs;
       const here = shape();
       const tbl = (o) => Object.keys(o).filter((k) => o[k] && o[k].k === 'r' && /^public\./.test(k));
       const lack = tbl(pin).filter((k) => !here[k]), cols = tbl(pin).filter((k) => here[k] && here[k].col !== pin[k].col), more = tbl(here).filter((k) => !pin[k]);
       t('本番の public の表 ' + tbl(pin).length + ' が、手元に全部ある', tbl(pin).length > 0 && lack.length === 0, lack.join('、'));
-      /* 終わりの数本の移行を流す前の形が本番と同じなら、まだ本番に流していない分。どの形とも違えば、手元に無い移行がある（＝その列を確かめていない） */
+      /* 終わりの30本の移行のどれかを流す前の形が本番と同じなら、まだ本番に流していない分。どの形とも違えば、手元に無い移行がある（＝その列を確かめていない） */
       const own = colsNow();
-      t('列の形の指紋の作り方が、本番の形の控えと同じ（違う時は、この試験の COLS を schema-pin.mjs に合わせる）', tbl(here).every((k) => own[k] === here[k].col), '');
+      t('列の形の指紋の作り方が、本番の形の控えと同じ（違う時は、schema-pin.mjs の文の形が変わった。取り出し方 colExpr を直す）', tbl(here).every((k) => own[k] === here[k].col), '');
       const ahead = cols.filter((k) => colsBefore.some((o) => o[k] === pin[k].col)), odd = cols.filter((k) => !ahead.includes(k));
       t('本番の表の列が、手元に全部ある（列の名前・型・必須・初めの値）', odd.length === 0,
         odd.join('、') + '（手元に無い移行があるか、まだ本番に流していない移行が30本より多くたまっている。' + (AFTER.length || !LATE.length ? 'care-backend・care-log を最新にしてください' : 'ケアログの写しが無いため。care-log を取り出し、--carelog で渡してください') + '）');
@@ -649,7 +650,7 @@ alter table public.master_residents enable trigger user;`);
   report.steps.push('番号の続き（sequence）を、戻した行の最大に合わせる（合わせる前は ' + before.length + ' 表で、次の1行が前の番号とぶつかる）');
   /* 切り替えの印の写しは、印の表のトリガが作る別の箱にあり、書き出しに入らない。トリガを止めて戻すので、作り直さないと「まだ切り替え前」と答える */
   /* 引数の無い読むだけの口を全部呼び、元と戻し先の答えを比べる。
-     設定の箱（private）は、元も戻し先も移行が入れた行だけなので、ここでは違いが出ない。private を読む口は、下で名前を出す */
+     書き出しに入らない表・箱は、元も戻し先も移行が入れた行だけなので、ここでは違いが出ない。そこを読む口は、下で名前を出す */
   const asks = JSON.parse(psql('restore', `select coalesce(jsonb_agg(jsonb_build_object('f', p.proname, 'anon', has_function_privilege('anon', p.oid, 'execute')) order by p.proname), '[]')
      from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.provolatile in ('s', 'i') and p.pronargs = p.pronargdefaults
       and p.prorettype not in ('trigger'::regtype, 'event_trigger'::regtype) and has_function_privilege('authenticated', p.oid, 'execute');`).trim());
@@ -675,10 +676,10 @@ select jsonb_object_agg(f, a) from ans;`).trim().split('\n').pop();
      並びは、並べ替えの値が同じ行だと入れた順で変わるので、中身の文字で並べ直してから比べる */
   const readJ = (v) => { try { return JSON.parse(String(v).split(A).join('<事業者>').split(B).join('<事業者>')); } catch (e) { return String(v); } };
   const isObj = (v) => v !== null && typeof v === 'object';
-  const moved = (a, a2, at = '') => (isObj(a) && isObj(a2) ? [...new Set([...Object.keys(a), ...Object.keys(a2)])].flatMap((k) => moved(a[k], a2[k], at + '/' + k)) : a === a2 ? [] : [at]);
+  const moved = (a, a2, at = '') => (isObj(a) && isObj(a2) ? [...new Set([...Object.keys(a), ...Object.keys(a2)])].flatMap((k) => moved(a[k], a2[k], at + '/' + (Array.isArray(a) ? '*' : k))) : a === a2 ? [] : [at]);
   const plainOf = (v, skip, at = '') => {
     if (skip.includes(at)) return '"<動く値>"';
-    if (Array.isArray(v)) return '[' + v.map((x, i) => plainOf(x, skip, at + '/' + i)).sort().join() + ']';
+    if (Array.isArray(v)) return '[' + v.map((x) => plainOf(x, skip, at + '/*')).sort().join() + ']';
     return isObj(v) ? '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + plainOf(v[k], skip, at + '/' + k)).join() + '}' : JSON.stringify(v === undefined ? null : v);
   };
   const diffAns = (x, y) => ['anon', 'admin'].flatMap((w) => Object.keys(x[w]).filter((f) => { const m = moved(readJ(ansA[w][f]), readJ(ansA2[w][f])); return plainOf(readJ(x[w][f]), m) !== plainOf(readJ(y[w][f]), m); })
@@ -693,15 +694,26 @@ select jsonb_object_agg(f, a) from ans;`).trim().split('\n').pop();
   const ansBad = diffAns(ansA, readAll('restore'));
   const answered = Object.values(ansA.admin).filter((v) => !/^断られた/.test(v)).length;
   t('引数の無い読むだけの口の答えが、元と戻し先で同じ（' + asks.length + ' 個・うち答えが返る物 ' + answered + '・ログインしていない人 ' + anonAsks.length + '）', ansBad.length === 0 && answered > 0, ansBad.join('、'));
-  /* 設定の箱（private）は書き出しに無い。その表を読む関数（呼び先も含む）を本文からたどり、戻した後に設定を入れ直すまで答えが変わりうる口の名前を出す */
-  const pv = JSON.parse(psql('restore', `select jsonb_build_object(
-    't', (select coalesce(jsonb_agg(relname), '[]') from pg_class where relnamespace = 'private'::regnamespace and relkind in ('r', 'p')),
-    'f', (select jsonb_agg(jsonb_build_object('n', n.nspname || '.' || p.proname, 's', p.prosrc)) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'private')));`).trim());
-  const refs = (s) => [...s.matchAll(/\b(?:private|public)\.[a-z_0-9]+/g)].map((m) => m[0]);
-  const touched = new Set(pv.t.map((x) => 'private.' + x));
-  for (let n = -1; n !== touched.size;) { n = touched.size; pv.f.forEach((f) => { if (!touched.has(f.n) && refs(f.s).some((r) => touched.has(r))) touched.add(f.n); }); }
-  const lean = asks.map((x) => x.f).filter((f) => touched.has('public.' + f));
-  report.steps.push('設定の箱（private・' + pv.t.length + ' 表）は書き出しに無い。毎晩の控えから戻すか、設定（機能のスイッチなど）を入れ直し、端末を登録し直す。それまで答えが元と違いうる口（引数の無い物）: ' + (lean.length ? lean.join('・') : 'なし'));
+  /* 書き出しに入らない表・箱を読む関数（呼び先も含む）を本文からたどり、そこを戻すまで答えが変わりうる口の名前を出す（本文から分かる分だけ。その場で組み立てる SQL は分からない）。
+     ログインの役割を調べる関数（private.my_…）は端末の登録も見る。ほとんど全部の口が呼ぶので、たどらずに、手順の文に書く */
+  const pv = JSON.parse(psql('restore', `set search_path = '';
+select jsonb_build_object(
+    't', (select coalesce(jsonb_agg(n.nspname || '.' || c.relname), '[]') from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind in ('r', 'p')),
+    'f', (select jsonb_agg(jsonb_build_object('n', n.nspname || '.' || p.proname, 's', case when p.prosrc = '' then pg_get_functiondef(p.oid) else p.prosrc end))
+            from pg_proc p join pg_namespace n on n.oid = p.pronamespace where p.prokind in ('f', 'p') and n.nspname in ('public', 'private', 'voice', 'kitchen', 'kitchen_private')));`).trim());
+  const refs = (s) => [...s.matchAll(/\b[a-z_]+\.[a-z_0-9]+/g)].map((m) => m[0]);
+  const readers = (isOut) => {
+    const hit = new Set(pv.t.filter(isOut));
+    for (let n = -1; n !== hit.size;) { n = hit.size; pv.f.forEach((f) => { if (!hit.has(f.n) && !/^private\.my_/.test(f.n) && refs(f.s).some((r) => hit.has(r))) hit.add(f.n); }); }
+    const l = asks.map((x) => x.f).filter((f) => hit.has('public.' + f));
+    return l.length ? '。戻すまで答えが元と違いうる、引数の無い口: ' + l.join('・') : '';
+  };
+  const box = (re) => (n) => re.test(n);
+  if (!UPTO) report.todo.push(
+    '設定の箱（private）: 毎晩の控えから戻す。控えが無ければ、設定（機能のスイッチなど）を入れ直し、端末を登録し直す（QR で登録した現場の端末は、端末の登録を戻すまで使えない）' + readers(box(/^private\./)),
+    '給与: 給与の毎晩の控えから戻す（暗証番号は控えに無いので、決め直す）' + readers((n) => /^public\./.test(n) && OUT_TABLES.some(([re]) => re.test(n.slice(7)))),
+    '厨房: 厨房の毎晩の控えから戻す' + readers(box(/^kitchen(_private)?\./)),
+    '話して残す: 控えに残さない決まりなので、録音と下書きは戻らない' + readers(box(/^voice\./)));
   const b2 = JSON.parse(asAdmin('restore', begin));
   const off = (b2.tables || []).filter((x) => x.scope === 'tenant' && x.count !== (b.tables.find((y) => y.name === x.name) || {}).count + (x.name === 'export_runs' ? 1 : 0)).map((x) => x.name);
   t('戻した DB で、同じ管理者がもう一度書き出しを始められ、件数が同じ（増えるのはこの書き出しの記録の1行だけ）', b2.tenant_id === B && b2.tables.length === b.tables.length && off.length === 0, off.join('、'));
@@ -709,8 +721,11 @@ select jsonb_object_agg(f, a) from ans;`).trim().split('\n').pop();
   console.log('\n結果:');
   console.log('  DB の版: ' + dbLabel);
   console.log('  戻せた表: ' + report.restored.length + ' 表');
+  const list = (a) => a.forEach((x, k) => console.log('    ' + (k + 1) + '. ' + x));
   console.log('  本当に戻す時も要る手順（この試験の中でした事）:');
-  ['表の利用者のトリガを止めて行を入れ、後回しの外部キーを確かめてから（set constraints all immediate）動かし直す'].concat(report.steps, ['下の「新しい値」「空」「中身を入れ直す」の列を入れ直す']).forEach((s, i) => console.log('    ' + (i + 1) + '. ' + s));
+  list(['表の利用者のトリガを止めて行を入れ、後回しの外部キーを確かめてから（set constraints all immediate）動かし直す'].concat(report.steps));
+  console.log('  書き出しに無いので、別に戻す物（この試験ではしていない）:');
+  list(report.todo.concat(['下の「新しい値」「空」「中身を入れ直す」の列を入れ直す']));
   console.log('  戻していない表: ' + (report.skipped.length ? report.skipped.join('、') : 'なし'));
   console.log('  入れられなかった表・列: ' + (report.notRestored.length ? report.notRestored.join('、') : 'なし'));
   console.log('  新しい値を入れて戻した列（書き出さない列で、空にできない物）: ' + (report.remade.length ? report.remade.join('、') : 'なし'));
