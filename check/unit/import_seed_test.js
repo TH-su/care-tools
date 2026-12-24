@@ -52,8 +52,8 @@ function t(n, c, e) { if (c) { pass++; console.log('  ✓ ' + n); } else { fail+
   const src = fs.readFileSync(path.join(ROOT, 'check/import-seed.mjs'), 'utf8'), e2e = fs.readFileSync(path.join(ROOT, 'check/import_e2e.mjs'), 'utf8');
   t('部品に表の名前を書いていない（表が増えても直さずに追いつくため）', !/(?:into|from|table|update)\s+public\.[a-z]/.test(src) && !/public\.[a-z]+_[a-z]+/.test(src), (src.match(/public\.[a-z_]+/g) || []));
   t('戻しの試験が、書き出しに入る全部の表をこの部品へ渡している', /only: tenTables/.test(e2e) && /private\.export_scope\(t\.table_name::text\) = 'tenant'/.test(e2e));
-  t('戻しの試験は、作れない列・入らない表・空のままの列・理由の無い表と箱があれば落ちる',
-    ['seeded.failed.length === 0', 'seeded.noValue.length === 0', 'seeded.blank.length === 0', 'unknown.length === 0', 'sch.every(([n]) => OUT_SCHEMAS[n])'].every((x) => e2e.includes(x)));
+  t('戻しの試験は、作れない列・入らない表・空のままの列・理由の無い表と箱と列・手元に無い本番の列・元と違う答えがあれば落ちる',
+    ['seeded.failed.length === 0', 'seeded.noValue.length === 0', 'seeded.blank.length === 0', 'seeded.dropped.length === 0', 'unknown.length === 0', 'oddBox.length === 0', 'oddPlat.length === 0', 'hiddenCols.every(outCol)', 'odd.length === 0', 'ansBad.length === 0'].every((x) => e2e.includes(x)));
   t('元の DB と戻した DB を直接比べている', /marks\('postgres', A\), hB = marks\('restore', B\)/.test(e2e));
   const gi = fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8').split('\n');
   t('公開の許可の行がある', gi.includes('!/check/import-seed.mjs'));

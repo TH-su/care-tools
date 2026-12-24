@@ -137,7 +137,7 @@ export function basePool(col, defs, rnd) {
   else if (t === 'smallint') v = ints(32767);
   else if (t === 'integer') v = ints(2147483647);
   else if (t === 'bigint') v = nums.length ? ints(Number.MAX_SAFE_INTEGER) : [1790000000123, 7, 3, 1, 0];
-  else if (t === 'numeric' || t === 'double precision' || t === 'real') v = uniq([36.5, 1.25, 2, 50.5].concat(nums, nums.map((n) => n + 0.5), nums.map((n) => n - 0.5), [0]));
+  else if (t === 'numeric' || t === 'double precision' || t === 'real') v = uniq([36.1234567, 1.25, 2, 36.5, 50.5].concat(nums, nums.map((n) => n + 0.5), nums.map((n) => n - 0.5), [0]));
   else if (t === 'date') v = strs.filter((s) => /^\d{4}-\d\d-\d\d$/.test(s)).concat(['2026-10-01', '2026-10-15', '2026-10-31', '2027-07-31', '2028-02-29', '2027-01-01']);
   else if (/^timestamp/.test(t)) v = ['2026-10-01T09:30:12.345678+09:00', '2026-10-01T17:15:00.000001+09:00', '2026-10-01T12:00:00+09:00', '2026-10-15T23:59:59.999999+09:00'];
   else if (/^time /.test(t) || t === 'time') v = ['09:30:00', '17:15:30', '10:00:00', '12:45:00.5'];
@@ -180,9 +180,9 @@ begin
   return r;
 end $f$;
 -- 行を入れる。つながりの列は親の表に入っている値に替える。重なりで入らない時は、値をずらして8回まで試す（p_vary ＝ 2列以上の決まりに出てこない列の候補）。
--- 入らなかった行は飛ばし、最後の理由（SQLSTATE）を返す
+-- 入らなかった行は飛ばし、重なり（23505）で入らなかった行の数 dup と、それ以外の理由 bad（SQLSTATE）を返す
 create function su_seed.put(p_tbl text, p_rows jsonb, p_fks jsonb, p_vary jsonb, p_tenant uuid) returns jsonb language plpgsql as $f$
-declare src jsonb; r jsonb; f jsonb; p jsonb; c text; k int; a int; i int := 0; n int := 0; v_err text; v_last text; v_cols text; m bigint; v_w text;
+declare src jsonb; r jsonb; f jsonb; p jsonb; c text; k int; a int; i int := 0; n int := 0; v_dup int := 0; v_bad text[] := '{}'; v_err text; v_last text; v_cols text; m bigint; v_w text;
 begin
   execute format('alter table public.%I disable trigger user', p_tbl);
   for src in select x from jsonb_array_elements(p_rows) x loop
@@ -216,9 +216,10 @@ begin
       end;
       exit when v_err is null or v_err <> '23505';
     end loop;
+    if v_err = '23505' then v_dup := v_dup + 1; elsif v_err is not null and not v_err = any (v_bad) then v_bad := v_bad || v_err; end if;
   end loop;
   execute format('alter table public.%I enable trigger user', p_tbl);
-  return jsonb_build_object('n', n, 'err', v_last);
+  return jsonb_build_object('n', n, 'err', v_last, 'dup', v_dup, 'bad', v_bad);
 end $f$;
 `;
 
@@ -260,7 +261,7 @@ export function seedAll({ sql, dollar, tenants, only = null, hints = {}, seed = 
   const js = (v) => dollar(JSON.stringify(v)) + '::jsonb';
   sql(KIT);
   const tables = parentsFirst(JSON.parse(sql(CATALOG).trim()).filter((t) => !only || only.includes(t.name)));
-  const report = { tables: tables.length, noValue: [], failed: [], rows: {} };
+  const report = { tables: tables.length, noValue: [], failed: [], dropped: [], dup: 0, rows: {} };
   for (const [ti, tenant] of tenants.entries()) {
     const rnd = makeRnd(seed + ti * 7919);
     /* 1・2. 列ごとの候補を作り、1列だけの決まりで落とす */
@@ -302,7 +303,8 @@ export function seedAll({ sql, dollar, tenants, only = null, hints = {}, seed = 
       const mc = new Set(t.checks.filter((k) => k.cols.length > 1).flatMap((k) => k.cols));
       t.mc = mc;
       const tries = [];
-      for (let n = 0; n < 900; n++) tries.push(draft(t, n, (c) => !keep(c) && mc.has(c.name) && rnd() < (n % 3) * 0.35));
+      /* 3つに1つは、空にできる列を多めに空にする（空の値の戻りも確かめるため） */
+      for (let n = 0; n < 900; n++) tries.push(draft(t, n, (c) => !keep(c) && (mc.has(c.name) ? rnd() < (n % 3) * 0.35 : n % 3 === 2)));
       work.push({ t: t.name, e: t.multi, r: tries, p: Object.fromEntries([...mc].filter((c) => t.pool[c]).map((c) => [c, t.pool[c]])) });
     }
     const pass = work.length ? JSON.parse(sql(`select jsonb_object_agg(a ->> 't', (select coalesce(jsonb_agg(o - 1 order by o), '[]') from jsonb_array_elements(a -> 'r') with ordinality u(v, o)
@@ -312,6 +314,8 @@ export function seedAll({ sql, dollar, tenants, only = null, hints = {}, seed = 
       const t = by.get(w.t), sig = (r) => [...t.mc].map((c) => (r[c] == null ? '' : typeof r[c] === 'string' && /^[a-z_]{2,20}$/.test(r[c]) ? r[c] : '1')).join('|');
       const ok = pass[w.t].map((i) => w.r[i]), seen = new Set();
       const first = ok.filter((r) => !seen.has(sig(r)) && seen.add(sig(r)));
+      const nulls = (r) => Object.values(r).filter((v) => v === null).length;
+      t.bare = ok.length ? ok.reduce((a, b) => (nulls(b) > nulls(a) ? b : a)) : null;   // 空の列がいちばん多い行（埋めずにそのまま1行入れる）
       w.r = first.concat(ok.filter((r) => !first.includes(r))).slice(0, 24);
     }
     const good = work.length ? JSON.parse(sql(`select jsonb_object_agg(a ->> 't', (select coalesce(jsonb_agg(su_seed.fill(a ->> 't', v, a -> 'p', a ->> 'e') order by o), '[]')
@@ -329,6 +333,7 @@ export function seedAll({ sql, dollar, tenants, only = null, hints = {}, seed = 
         if (!best || (!news(best) && rows.length >= 3)) break;
         rows.push(best); Object.keys(best).forEach((k) => { if (best[k] !== null) have.add(k); });
       }
+      if (t.bare) rows.push(t.bare);
       t.rows = rows;
     }
     /* 自分の表の前の行を指す列は、空の行を先に入れてから指す */
@@ -342,6 +347,8 @@ export function seedAll({ sql, dollar, tenants, only = null, hints = {}, seed = 
     for (const l of put) {
       const m = /^(\S+) (\{.*\})$/.exec(l), o = JSON.parse(m[2]);
       if (!ti) report.rows[m[1]] = o.n;
+      report.dup += o.dup;
+      if (o.bad.length) report.dropped.push(m[1] + '（' + o.bad.join('・') + '）');
       if (!o.n) report.failed.push(m[1] + '（' + (ti ? 'ほかの事業者・' : '') + '入らない・SQLSTATE ' + o.err + '）');
     }
   }
@@ -350,6 +357,11 @@ export function seedAll({ sql, dollar, tenants, only = null, hints = {}, seed = 
   const blank = JSON.parse(sql(`select coalesce(jsonb_agg(z), '[]') from (${tables.map((t) => `select ${dollar(t.name + '.')} || k as z from (select to_jsonb(r) j from public."${t.name}" r where tenant_id = '${tenants[0]}') q, jsonb_object_keys(j) k
      group by k having bool_and(jsonb_typeof(j -> k) = 'null')`).join(' union all ')}) y;`).trim());
   report.blank = blank;
+  /* 空にできるのに、空の行が1つも無い列（空の値の戻りは確かめていない）を数える */
+  const nn = new Set(tables.flatMap((t) => t.cols.filter((c) => c.notnull || c.generated).map((c) => t.name + '.' + c.name)));
+  report.neverNull = JSON.parse(sql(`select coalesce(jsonb_agg(z), '[]') from (${tables.map((t) => `select ${dollar(t.name + '.')} || k as z from (select to_jsonb(r) j from public."${t.name}" r where tenant_id = '${tenants[0]}') q, jsonb_object_keys(j) k
+     group by k having bool_and(jsonb_typeof(j -> k) <> 'null')`).join(' union all ')}) y;`).trim()).filter((x) => !nn.has(x));
+  report.nullable = tables.reduce((s, t) => s + t.cols.filter((c) => !c.notnull && !c.generated).length, 0);
   report.cols = tables.reduce((s, t) => s + t.cols.length, 0);
   return report;
 }
