@@ -141,12 +141,29 @@ console.log('5. 雇用保険料の端数と、交通費の調整');
   t('どちらも課税の支給は同じ・総支給も同じ', nt.taxable === cm.taxable && nt.gross === cm.gross && cm.taxable === 200000, [nt.taxable, cm.taxable]);
 }
 
-console.log('6. 目安の知らせ（freee から取り込んだ月で、時間単位の有休と残業がある人）');
+console.log('6. 目安の知らせ（時間単位の有休と残業がある人・取り込みの月にも打刻の月にも出す）');
 {
   const a = { imported: true, legalOverMin: 600, hourlyPaidMin: 60, schedInMin: 9600 };
   t('分け方が無ければ知らせる', W(run(MO(208000), a), 'ot_flat_hint'));
   t('分け方があれば（0 でも）知らせない', !W(run(MO(208000), a, { adjustments: OS({ flat: 0 }) }), 'ot_flat_hint'));
-  t('残業が無い・時間単位の有休が無い・打刻の月は知らせない', !W(run(MO(208000), Object.assign({}, a, { legalOverMin: 0 })), 'ot_flat_hint') && !W(run(MO(208000), Object.assign({}, a, { hourlyPaidMin: 0 })), 'ot_flat_hint') && !W(run(MO(208000), Object.assign({}, a, { imported: false })), 'ot_flat_hint'));
+  t('残業が無い・時間単位の有休が無い月は知らせない', !W(run(MO(208000), Object.assign({}, a, { legalOverMin: 0 })), 'ot_flat_hint') && !W(run(MO(208000), Object.assign({}, a, { hourlyPaidMin: 0 })), 'ot_flat_hint'));
+  /* 代表者の決定 2026-12-24: 打刻で数えた月にも出す・1日や半日の有休では出さない（それまでの「打刻の月は知らせない」を改めた） */
+  const pu = Object.assign({}, a); delete pu.imported;
+  const msg = (r) => (r.warnings.filter((w) => w.code === 'ot_flat_hint')[0] || {}).msg || '';
+  t('打刻の月（取り込みの印が無い・false）にも知らせる', W(run(MO(208000), pu), 'ot_flat_hint') && W(run(MO(208000), Object.assign({}, a, { imported: false })), 'ot_flat_hint'));
+  t('打刻の月も、分け方があれば（0 でも）知らせない', !W(run(MO(208000), pu, { adjustments: OS({ flat: 0 }) }), 'ot_flat_hint'));
+  t('1日・半日の有休だけでは知らせない（取り込みの月も打刻の月も）', [pu, a].every((x) => [0.5, 1, 11].every((d) => !W(run(MO(208000), Object.assign({}, x, { hourlyPaidMin: 0, paidDays: d, paidMin: d * 480 })), 'ot_flat_hint'))));
+  t('時間外が無く法定内残業だけの月は知らせない', !W(run(MO(208000), Object.assign({}, pu, { legalOverMin: 0, legalInOverMin: 60 })), 'ot_flat_hint'));
+  t('知らせの文は取り込みの月と打刻の月で同じ', msg(run(MO(208000), pu)) === msg(run(MO(208000), a)) && /時間単位の有休が60分.*残業の分け方/.test(msg(run(MO(208000), pu))), msg(run(MO(208000), pu)));
+  /* 人の種類（反証レビュー 2026-12-24: 一部の人だけ外しても通る穴をふさぐ） */
+  t('打刻の月は時給・日給の人にも知らせる', W(run(HR(1300), pu), 'ot_flat_hint') && W(run(HR(10400, { pay_type: 'daily' }), pu), 'ot_flat_hint'));
+  const FX = [{ code: 'fx', name: '裁量手当', sec: 'pay', calc: 'fixed', order: 1, attrs: { overtime_base: false } }], fx = (m) => MO(208000, { allowances: [{ code: 'fx', amount: 10000 }], fixed_ot: { allowance_code: 'fx', covered_min: m, checked: true } });
+  t('固定残業代に全部含まれて払う残業が無い人には知らせず、超えて払う人には知らせる', !W(run(fx(600), pu, { allowanceDefs: FX }), 'ot_flat_hint') && W(run(fx(300), pu, { allowanceDefs: FX }), 'ot_flat_hint'));
+  t('役員には知らせない', !W(run({ pay_type: 'board', board_pay: 300000, allowances: [], ins: NOINS }, pu), 'ot_flat_hint'));
+  const sg = run(HR(1000), pu, { segments: [seg('2026-11-16', '2026-12-10', HR(1000), { imported: undefined, legalOverMin: 300, hourlyPaidMin: 60, schedInMin: 8000 }), seg('2026-12-11', '2026-12-15', HR(1100), { legalOverMin: 300, schedInMin: 1600 })] }, ON);
+  t('期間の途中の改定で分けた月にも1回だけ知らせる', sg.warnings.filter((w) => w.code === 'ot_flat_hint').length === 1, sg.warnings);
+  { const x = run(MO(208000), pu), y = run(MO(208000), pu, { adjustments: OS({ flat: 0 }) });
+    t('知らせが出ても額は変わらない（0 と入れた時と同じ）', x.gross === y.gross && x.net === y.net && L(x, 'ot_out') === L(y, 'ot_out') && L(x, 'ot_out') > 0, [x.gross, y.gross]); }
 }
 
 console.log('7. 反証レビュー（2026-12-23）の場面');
