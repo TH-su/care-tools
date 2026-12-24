@@ -211,7 +211,8 @@
       uses = uses.concat(L.hourlyUses(abs, dayMinOfLeave(lv, C, L)));
     }
     var grants = Array.isArray(lv.grants) ? lv.grants : [];
-    return L.summary({ hireDate: lv.hire_date || null, profile: lv.profile || null, grants: grants, uses: uses, asOf: today });
+    return L.summary({ hireDate: lv.hire_date || null, profile: lv.profile || null, grants: grants, uses: uses, asOf: today,
+      adjusts: (Array.isArray(lv.adjusts) ? lv.adjusts : []) });   /* 残りの直し（統合 0257）。返さない古い受け口では今までどおり */
   }
   /* 有給の答えのいちばん新しい月分の設定（無ければ {}）。時間単位の有休・特別休暇の種類・1日の時間はこれで決める（管理画面は今の設定で決める・受け口の月分の設定は今の設定） */
   function leaveCfgOf(lv) {
