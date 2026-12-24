@@ -242,7 +242,7 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
           <div class="fs-grid">
             <div class="fs-txt">
               <p class="fs-h" tabindex="-1"><span class="fs-n">2</span>出勤・退勤を打刻する</p>
-              <p>メニューの <span class="key">出勤・退勤の打刻</span> を開き、<span class="key">出勤</span> か <span class="key">退勤</span> を押し、名前を選んでパスコードを入れ <span class="key">決定</span> を押します。名前が出ない時は <span class="key">名前が出ない時は 番号で打刻</span> から打刻します。</p>
+              <p>メニューの <span class="key">出勤・退勤の打刻</span> を開き、<span class="key">出勤</span> か <span class="key">退勤</span> を押し、名前を選んでパスコード（誕生日の4桁）を入れ <span class="key">決定</span> を押します。名前が出ない時は <span class="key">名前が出ない時は 番号で打刻</span> から打刻します。</p>
               <p class="fs-more"><a href="#h-kintai-clock">出勤・退勤の打刻の使い方を見る</a></p>
             </div>
             <figure class="fs-fig fs-fig-m"><img src="help-img/first-kintai-clock.webp" width="390" height="740" loading="lazy" decoding="async" alt="出勤・退勤の打刻の画面の例（架空のデータ）"><figcaption>画面の例（架空のデータ）</figcaption></figure>
@@ -305,7 +305,7 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
           <div class="fs-grid">
             <div class="fs-txt">
               <p class="fs-h" tabindex="-1"><span class="fs-n">2</span>出勤・退勤を打刻する</p>
-              <p>メニューの <span class="key">出勤・退勤の打刻</span> を開き、<span class="key">出勤</span> か <span class="key">退勤</span> を押し、名前を選んでパスコードを入れ <span class="key">決定</span> を押します。名前が出ない時は <span class="key">名前が出ない時は 番号で打刻</span> から打刻します。</p>
+              <p>メニューの <span class="key">出勤・退勤の打刻</span> を開き、<span class="key">出勤</span> か <span class="key">退勤</span> を押し、名前を選んでパスコード（誕生日の4桁）を入れ <span class="key">決定</span> を押します。名前が出ない時は <span class="key">名前が出ない時は 番号で打刻</span> から打刻します。</p>
               <p class="fs-more"><a href="#h-kintai-clock">出勤・退勤の打刻の使い方を見る</a></p>
             </div>
             <figure class="fs-fig fs-fig-m"><img src="help-img/first-kintai-clock.webp" width="390" height="740" loading="lazy" decoding="async" alt="出勤・退勤の打刻の画面の例（架空のデータ）"><figcaption>画面の例（架空のデータ）</figcaption></figure>
@@ -1925,23 +1925,23 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
       <p class="hs-lead">職員がタブレットで出勤・退勤を記録する画面です。</p>
       <p class="hs-h">できること</p>
       <ul class="hs-can">
-        <li><span class="key">出勤</span> か <span class="key">退勤</span> を押し、名前を選んでパスコードを入れ <span class="key">決定</span> を押します。</li>
+        <li><span class="key">出勤</span> か <span class="key">退勤</span> を押し、名前を選んでパスコード（誕生日の4桁・4月5日なら 0405）を入れ <span class="key">決定</span> を押します。</li>
         <li>名前が出ない時は <span class="key">名前が出ない時は 番号で打刻</span> から番号で打刻します。</li>
         <li>通信できない時は端末に控え、つながったら自動で送ります。</li>
       </ul>
       <p class="hs-h">よくある困りごと</p>
       <dl class="hs-faq">
         <dt>「パスコードが違います」と出た</dt>
-        <dd>選んだ名前とパスコードが合っていません。3回違うと最初の画面に戻るので、名前から選び直してください。</dd>
+        <dd>選んだ名前とパスコードが合っていません。パスコードは誕生日の月日4桁です（4月5日なら 0405）。職員マスタに誕生日が入っていない人だけ、今までの番号を使います。3回違うと最初の画面に戻るので、名前から選び直してください。</dd>
         <dt>「送れなかった打刻」が出た</dt>
-        <dd>控えの時刻が古すぎるか、番号が見つからなかった打刻です。押すと番号と時刻が出るので、事務所が勤怠管理で打刻を足してから「消す」を押します。</dd>
+        <dd>控えの時刻が古すぎるか、パスコードが合わなかった打刻です。押すと選んだ名前（番号で打刻した時は番号）と時刻が出るので、事務所が勤怠管理で打刻を足してから「消す」を押します。</dd>
         <dt>番号を忘れた・番号を他の人に知られた</dt>
-        <dd>事務所PCの <span class="key">職員と番号</span> で番号を確かめるか、<span class="key">番号を振り直す</span> で新しい番号にします。</dd>
+        <dd>番号は誕生日の月日4桁です。誕生日で通らない時は、事務所PCの勤怠管理の <span class="key">職員と番号</span> で、その人の番号が誕生日か今までの番号かを確かめます。誕生日が違っていれば職員マスタで直すと、すぐ変わります。</dd>
       </dl>
       <details class="hs-more">
         <summary>くわしい使い方・ほかの困りごと</summary>
         <ul>
-          <li><span class="key">出勤・退勤の打刻</span>（タブレット）: 大きな <span class="key">出勤</span> か <span class="key">退勤</span> を押し、自分の名前を選び、パスコード（自分の打刻の番号）を入れて <span class="key">決定</span> を押します。色の付いた画面（出勤は青・退勤は赤）に名前と時刻が出たら完了です。画面の右（縦向きでは下）の <span class="key">今日の打刻</span> に、今日の打刻が新しい順に出ます。時刻はデータベースの時計で記録します。</li>
+          <li><span class="key">出勤・退勤の打刻</span>（タブレット）: 大きな <span class="key">出勤</span> か <span class="key">退勤</span> を押し、自分の名前を選び、パスコード（誕生日の月日4桁。4月5日なら 0405）を入れて <span class="key">決定</span> を押します。色の付いた画面（出勤は青・退勤は赤）に名前と時刻が出たら完了です。画面の右（縦向きでは下）の <span class="key">今日の打刻</span> に、今日の打刻が新しい順に出ます。時刻はデータベースの時計で記録します。</li>
           <li>名前は入職順（左から右・上から下）に並びます。<span class="key">五十音順</span> を押すと、あ行・か行…に分かれて出ます。最初の画面へ戻ると入職順に戻ります。</li>
           <li>名前が出ない時は、最初の画面の <span class="key">名前が出ない時は 番号で打刻</span> を押し、番号を入れて <span class="key">決定</span>、名前を確かめて <span class="key">出勤</span> か <span class="key">退勤</span> を押します。名前を出す人は、事務所が勤怠管理の <span class="key">打刻画面の名前</span> で決めます。</li>
           <li>通信できない時は、タブレットに番号と時刻を控え、つながったら自動で送ります（画面の隅に「送信待ち」の件数が出ます）。</li>
@@ -1949,6 +1949,8 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
         <dl class="sup">
           <dt>「番号の間違いが続いたため、少しの間 番号の確かめを止めています。」と出た</dt>
           <dd>打刻はタブレットに控えてあり、あとで自動で送ります。同じ打刻をもう一度入れないでください（2回になります）。</dd>
+          <dt>「同じ番号の人が2人以上います」と出た</dt>
+          <dd>誕生日が同じ人がいます。最初の画面へ戻り、<span class="key">出勤</span> か <span class="key">退勤</span> を押して名前を選んで打刻してください。</dd>
           <dt>「パスコードの間違いが続いたため、少しの間 確かめを止めています。」と出た</dt>
           <dd>のぞき見で当てられないよう少しの間止まります。しばらく待ってから、もう一度お願いします。</dd>
         </dl>
