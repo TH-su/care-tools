@@ -51,7 +51,7 @@ const sv = read('kintai-self-visit.js'), sj = read('kintai-self.js'), sh = read(
 t('本人の画面: HTML の代入・console・端末への保存を使わない', !/innerHTML|insertAdjacentHTML|outerHTML/.test(sv) && !/console\./.test(sv) && !/localStorage|sessionStorage/.test(sv));
 t('本人の画面: 4つの書く op を送る', /send\('visit_start'/.test(sv) && /send\('visit_end'/.test(sv) && /send\('visit_add'/.test(sv) && /send\('visit_void'/.test(sv));
 t('本人の画面: メニューのボタンは初めは隠し、許可（on）の時だけ出す', /id="t-visit"[^>]*hidden/.test(sh) && /r\.on === true/.test(sv));
-t('本人の画面: 閉じる時に捨てる・開いた時に始める・タブに visit', /KintaiSelfVisit\.reset\(\)/.test(sj) && /KintaiSelfVisit\.start\(/.test(sj) && /'slip', 'visit'\]/.test(sj));
+t('本人の画面: 閉じる時に捨てる・開いた時に始める・タブに visit', /KintaiSelfVisit\.reset\(\)/.test(sj) && /KintaiSelfVisit\.start\(/.test(sj) && /'slip', 'visit'(, 'pass')?\]/.test(sj));
 t('本人の画面: 部品を読み込む（計算 → 画面の順）', sh.indexOf('kintai-visit-calc.js?v=') > 0 && sh.indexOf('kintai-visit-calc.js?v=') < sh.indexOf('kintai-self-visit.js?v='));
 t('事務所の画面: 部品がある時だけタブ・vs- の操作をつなぐ・印刷しない', /var VS = window\.KintaiVisits \|\| null;/.test(kj) && /if \(VS\) TABS\.push\('visit'\)/.test(kj) && /a\.indexOf\('vs-'\) === 0/.test(kj) && /no-print vs-office/.test(kv));
 t('事務所の画面: 外の値は esc を通す・端末に残さない', !/localStorage|sessionStorage/.test(kv) && !/console\./.test(kv) && /esc\(p\.name\)/.test(kv) && /esc\(r\.void_reason\)/.test(kv));

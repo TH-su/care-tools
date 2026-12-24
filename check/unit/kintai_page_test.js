@@ -44,7 +44,7 @@ console.log('\n— 3. 打刻の控え —');
 const m = /var my = \+\+gen, item = (\{[^}]*\})/.exec(KC);
 /* ★総点検（2026-11-20）: 名前で選んで照合できなかった時だけ sid（選んだ人の staff_id）を足す形にしたので題を改めた（氏名は入れない） */
 t('控えの形は code・kind・id・at（名前で選んで照合できなかった時だけ sid を足す・氏名は入れない）', !!m && JSON.stringify(m[1].match(/(\w+):/g)) === JSON.stringify(['code:', 'kind:', 'id:', 'at:']) && /item\.sid = who\.sid;/.test(KC) && !/item\.name\s*=/.test(KC), m && m[1]);
-t('控えを読む時も形を確かめる（壊れた控えを送らない）', /function okItem\(x\) \{ return x && KintaiCalc\.isCode\(x\.code\)/.test(KC));
+t('控えを読む時も形を確かめる（壊れた控えを送らない）', /function okItem\(x\) \{ return x && isPass\(x\.code\)/.test(KC) && KC.includes('return typeof v === \'string\' && /^[0-9A-Za-z]{4,6}$/.test(v);'));
 /* ★総点検（2026-11-20）: 名前で選んだ控えの照合のため、送れなかった控えにも選んだ人の staff_id（sid）を足す形にした。名前を足さない点は変えない */
 t('送れなかった控えに足すのは理由だけ・名前で選んだ時は staff_id を残して番号（誕生日の4桁）を 0000 に替える（名前を足さない・0255）', /var fi = \{ code: it\.sid \? NO_CODE : it\.code, kind: it\.kind, id: it\.id, at: it\.at, why: why \};[^\n]*\s*if \(it\.sid\) fi\.sid = it\.sid;\s*var f = readList\(F_KEY\); f\.push\(fi\);/.test(KC) && !/fi\.name|item\.name|label:/.test(KC.slice(KC.indexOf('function flush('), KC.indexOf('function bind('))));
 t('localStorage に書くのは控えの2つの鍵と、選んだ事業所（UI の状態）だけ（書く所はちょうど2か所）', (KC.match(/localStorage\.setItem\(/g) || []).length === 2 && /localStorage\.setItem\(key, JSON\.stringify\(list\)\)/.test(KC) &&
@@ -110,7 +110,7 @@ t('印刷の時だけの見出し（.ph は画面で出さない）', /\.ph\{dis
 /* ★freee の月の集計の取り込み（2026-11-23・統合 0123）で kintai.js・kintai-calc.js を ?v=2026-11-23.1 に上げたので期待の版を改めた */
 /* ★v6（2026-11-24・打刻漏れの知らせと休暇の申請）で kintai.js だけを ?v=2026-11-24 に上げたので期待の版を改めた（kintai-calc.js は変えていない・23.1 のまま） */
 /* ★段A1（2026-11-25・日ごとの補助項目）で kintai.js を ?v=2026-11-25 に上げたので期待の版を改めた（この行と下の 311 行あたりの1つ） */
-t('kintai.js・kintai-calc.js の読み込みは ?v=2026-11-2…（kintai.js は 2026-11-25 に上げた・社保の知らせで .3・資格の期限で .5（#679 が .4）・社保の説明文の esc で .6・給与との行き来で .7・見た目の仕上げで 2026-11-26・今日の出勤状況で 2026-11-27.3・保存の穴の直しで 2026-11-28・予定の手直しの休憩と打刻の2組以上の日で 2026-12-20・手当と別に支給する残業の印で 2026-12-21・freee の取り込みの別に支給する残業と時間単位の有休で 2026-12-21.2・取り込みの時間単位の有休の文で 2026-12-21.3・ホームのよく使う画面のボタンで .4）', /kintai\.js\?v=2026-12-24/.test(H) && /kintai-calc\.js\?v=2026-12-21\.2/.test(H) && /kintai-calc\.js\?v=2026-12-21/.test(HC));
+t('kintai.js・kintai-calc.js の読み込みは ?v=2026-11-2…（kintai.js は 2026-11-25 に上げた・社保の知らせで .3・資格の期限で .5（#679 が .4）・社保の説明文の esc で .6・給与との行き来で .7・見た目の仕上げで 2026-11-26・今日の出勤状況で 2026-11-27.3・保存の穴の直しで 2026-11-28・予定の手直しの休憩と打刻の2組以上の日で 2026-12-20・手当と別に支給する残業の印で 2026-12-21・freee の取り込みの別に支給する残業と時間単位の有休で 2026-12-21.2・取り込みの時間単位の有休の文で 2026-12-21.3・ホームのよく使う画面のボタンで .4）', /kintai\.js\?v=2026-12-24\.2/.test(H) && /kintai-calc\.js\?v=2026-12-21\.2/.test(H) && /kintai-calc\.js\?v=2026-12-21/.test(HC));
 
 console.log('\n— 8. 打刻画面の v3（出勤を押す → 氏名 → パスコード） —');
 const pendClock = [];
@@ -127,8 +127,8 @@ t('名簿が使えない時は「名簿を読めません。番号で打刻し�
 t('名簿・選んだ人・パスコードは localStorage に書かない（名簿の関数・照合の関数の中に localStorage が無い）', !/localStorage/.test(rosterFn + pickFn + passFn + checkFn + fn('pickStaff', 'paintPass')));
 t('氏名の並びは入職順・五十音順の2つだけ・待受へ戻ると入職順（端末に残さない）', /SORTS = \[\['hire', '入職順'\], \['kana', '五十音順'\]\]/.test(KC) && /passFails = 0; sortBy = 'hire';/.test(resetFn) && /so === 'hire' \|\| so === 'kana'/.test(KC) && !/localStorage/.test(fn('kanaHtml', 'paintPick')));
 t('氏名ボタンは id（esc を通す）で引き、名簿に無い id は選べない', /data-sid="' \+ esc\(s\.id\) \+ '">' \+ esc\(s\.name\)/.test(fn('nmBtn', 'kanaHtml')) && /list\.map\(nmBtn\)/.test(pickFn) && /g\.map\(nmBtn\)/.test(fn('kanaHtml', 'paintPick')) && /if \(!st\) \{ paintPick\(\); return; \}/.test(KC));
-t('パスコードは●で隠す（数字を画面に出さない）', /\(code \? code\.replace\(\/\.\/g, '●'\) : codeHint\(\)\)/.test(passFn));
-t('パスコードの案内は、誕生日の人（名簿の bd）には「誕生日の4桁」・そうでない人には今までの番号・bd の無い名簿では今までの文（0255）', /function passLbl\(\) \{ return pickSt\.bd === true \? BD_EX \+ 'を入れてください' : pickSt\.bd === false \? 'パスコード（今までの番号）を入れてください' : 'パスコードを入れてください'; \}/.test(KC) && /bd: s\.bd === true \? true : s\.bd === false \? false : null/.test(rosterFn));
+t('パスコードは●で隠す（数字を画面に出さない）', /\(code \? code\.replace\(\/\.\/g, '●'\) : CODE_HINT\)/.test(passFn));
+t('打刻の画面は誕生日の案内を出さず、欄はいつも「4〜6桁の番号」・案内は「パスコードを入れてください」（本人指示 2026-12-24・0256）', /var CODE_HINT = '4〜6桁の番号'/.test(KC) && !/誕生日|0405|4桁の番号/.test(KC.replace(/\/\*[\s\S]*?\*\//g, '')) && /id="k-lbl">パスコードを入れてください</.test(KC) && !/\bbd\b/.test(rosterFn));
 t('照合は kintai_clock_check(p_staff_id, p_code)・合えば v2 と同じ逆押しの確かめ → punch', /rpc\('kintai_clock_check', \{ p_staff_id: st\.id, p_code: c \}\)/.test(checkFn) && /who = whoOf\(c, r\.staff\); who\.flow = 'name';/.test(checkFn) && /if \(needAsk\(kind\)\) paintAsk\(kind\); else punch\(kind\);/.test(checkFn));
 t('パスコード違いは3回まで画面に残り、その後は待受へ', /passFails\+\+; code = '';/.test(checkFn) && /if \(passFails >= PASS_TRIES\) \{ homeWith\(/.test(checkFn) && /パスコードが違います。/.test(checkFn));
 t('照合の止め（busy）は控えずに待受へ「しばらくしてから」', /if \(r && r\.error === 'busy'\) \{ homeWith\('[^']*しばらくしてから[^']*'\); return; \}/.test(checkFn) && !/enqueue|punch\(kind\);[^}]*busy/.test(checkFn.slice(checkFn.indexOf("r.error === 'busy'"), checkFn.indexOf("r.error === 'busy'") + 160)));
@@ -184,9 +184,9 @@ t('通信できない時は番号の流れと同じく控える（名前は確�
   pendClock.push(runFlush([it1], false, true).then((r) => t('止め（busy）の時は送信待ちに残す', r.calls.length === 1 && r.q.length === 1 && r.f.length === 0, r)));
 }
 t('控えの送信も打ち切りつき（12秒）', /return withTimeout\(sendPunch\(it, true\), PUNCH_TIMEOUT_MS\)/.test(KC));
-t('送れなかった打刻の一覧は、名前で選んだ控えのパスコードを出さず選んだ名前を出す', /var who1 = x\.sid \? \(st \? '選んだ名前 ' \+ esc\(st\.name\) : '名前で選んだ打刻（今の名簿にいない人・職員ID ' \+ esc\(x\.sid\) \+ '）'\) : '番号 ' \+ esc\(x\.code\);/.test(KC));
+t('送れなかった打刻の一覧は、名前で選んだ控えのパスコードを出さず選んだ名前を出す', /var who1 = x\.sid \? \(st \? '選んだ名前 ' \+ esc\(st\.name\) : '名前で選んだ打刻（今の名簿にいない人・職員ID ' \+ esc\(x\.sid\) \+ '）'\) : '番号 ' \+ esc\(maskCode\(x\.code\)\);/.test(KC));
 t('今日の打刻は、今日でない打刻に日付を添える', /var day = jstDayNo\(ms0\) === jstDayNo\(Date\.now\(\)\) \? '' :/.test(KC));
-t('名前の流れの控えの完了画面にパスコードを出さず、名前を出す（照合が合った後に送れなかった時も）', /sub: \(byName \? '' : '番号 ' \+ item\.code \+ '・'\)/.test(punchFn) && /shown = who\.label \|\| who\.name;/.test(punchFn));
+t('名前の流れの控えの完了画面にパスコードを出さず、名前を出す（照合が合った後に送れなかった時も）', /sub: \(byName \? '' : '番号 ' \+ maskCode\(item\.code\) \+ '・'\)/.test(punchFn) && /shown = who\.label \|\| who\.name;/.test(punchFn));
 t('名前の流れの「やめる」と送れなかった時は待受へ', /if \(who\.flow === 'name'\) reset\(\); else paintWho\(false\);/.test(KC) && /if \(byName\) homeWith\(m\); else paintCode\(/.test(punchFn));
 t('画面が入れ替わった直後の重ね押しを無視する（待受・氏名・パスコード）', /function tooSoon\(\) \{ return Date\.now\(\) - paintAt < TAP_GUARD_MS; \}/.test(KC) && /if \(g\) \{\s*if \(tooSoon\(\)\) return;/.test(KC) && /if \(view === 'pick' && !tooSoon\(\)\) pickStaff\(sid\)/.test(KC) && /if \(view === 'pass' && tooSoon\(\)\) return;/.test(KC));
 t('30秒触らなければ待受へ（待受では何もしない）', /function armIdle\(\) \{ clearTimeout\(idleT\); if \(view !== 'home'\) idleT = setTimeout\(reset, IDLE_MS\); \}/.test(KC));
@@ -195,10 +195,10 @@ t('寸法: 待受の出勤/退勤は高さ 120px 以上・文字 48px 以上、�
   /#k-panel \.nm\{min-height:(\d+)px;padding:[^;]+;font-size:(\d+)px/.test(HC) && +RegExp.$1 >= 72 && +RegExp.$2 >= 24);
 t('幅 899px 以下でもテンキー 72px・出勤/退勤と はい/やめる 120px・下のボタン 56px（#k-panel つきで su-theme の 44px より強く）', /#k-panel \.keys button\{min-height:72px\}/.test(HC) && /#k-panel \.acts button\{min-height:120px\}/.test(HC) && /#k-panel \.back\{min-height:56px\}/.test(HC));
 const pressFn = fn('press', 'updCode'), updFn = fn('updCode', 'lookup');
-t('数字・消すを押した時はテンキーを描き直さない（●の欄と決定だけ・textContent で書く。速い連打を落とさない）', /code \+= k;\s*updCode\(\);\s*\}/.test(pressFn) && !/paint(Pass|Code)\(\)/.test(pressFn) && /box\.textContent = /.test(updFn) && /ok\.disabled = !KintaiCalc\.isCode\(code\)/.test(updFn) && !/innerHTML/.test(updFn));
+t('数字・消すを押した時はテンキーを描き直さない（●の欄と決定だけ・textContent で書く。速い連打を落とさない）', /code \+= k;\s*updCode\(\);\s*\}/.test(pressFn) && !/paint(Pass|Code)\(\)/.test(pressFn.replace(/k === 'abc'\)[\s\S]*?return;/, '')) && /box\.textContent = /.test(updFn) && /ok\.disabled = !isPass\(code\)/.test(updFn) && !/innerHTML/.test(updFn));
 t('重ね押しの守りは画面が入れ替わった時だけ（同じ画面の中では paintAt を進めない）', /function mark\(\) \{ if \(\$\('k-main'\)\.getAttribute\('data-v'\) !== view\) paintAt = Date\.now\(\);/.test(KC));
 /* ★総点検（2026-11-20）: 名前で選んだ控えの照合を足したので ?v= を 2026-11-20 に上げた（CLAUDE.md の決まり）。期待をその版に改めた */
-t('kintai-clock.js の読み込みは ?v=2026-12-24（パスコードを誕生日の4桁にして上げた）', /<script src="kintai-clock\.js\?v=2026-12-24"><\/script>/.test(HC));
+t('kintai-clock.js の読み込みは ?v=2026-12-24.2（パスコードを英数字4〜6文字にして上げた）', /<script src="kintai-clock\.js\?v=2026-12-24\.2"><\/script>/.test(HC));
 
 console.log('\n— 9. 打刻画面の v3.1（画面の並び・今日の打刻） —');
 const recentFn = fn('loadRecent', 'paintRecent'), paintRecentFn = fn('paintRecent', 'paintFoot');
@@ -318,7 +318,7 @@ t('反証レビューの指摘1:「今日」は今日のカレンダー月へ移
 /* ★freee の月の集計の取り込み（2026-11-23・統合 0123）で kintai.js・kintai-calc.js を ?v=2026-11-23.1 に上げたので期待の版を改めた */
 /* ★v6（2026-11-24）で kintai.js を ?v=2026-11-24 に上げたので期待の版を改めた（kintai-calc.js は 2026-11-23.1 のまま・給与の画面と同じ版） */
 /* ★年別・事業所別・休日のタブ（2026-11-25）で kintai.js を ?v=2026-11-25.1、段B（統合 0130）で .2、社保の知らせで .3、資格の期限で .5（#679 が .4） に上げた */
-t('kintai.js・kintai-calc.js の読み込みは ?v=2026-11-28.2（今日の出勤状況で 2026-11-27.3・保存の穴の直しで 2026-11-28・勤怠一覧で .1・今日の人員配置で .2・シフト表の升から予定を直すで .3・個人の月のタイムカードの並びで 2026-11-30・労働基準時間と週の適用前・適用後で 2026-12-02・移動距離の申請の許可で 2026-12-09.4・要確認を決める窓の理由の欄で 2026-12-17.1・シフトの読み込みで変わった予定で 2026-12-17.2）・2026-12-01（両画面と給与の画面でそろえる・締めて給与へ渡すで 2026-11-23.1・夜勤の有給の記号で 2026-12-01・労働基準時間と週の適用前・適用後で 2026-12-02・予定の手直しの休憩と打刻の2組以上の日で 2026-12-20・手当と別に支給する残業の印で 2026-12-21・freee の取り込みの別に支給する残業と時間単位の有休で 2026-12-21.2・取り込みの時間単位の有休の文で 2026-12-21.3・ホームのよく使う画面のボタンで .4）', /kintai\.js\?v=2026-12-24"/.test(H) && /kintai-calc\.js\?v=2026-12-21\.2"/.test(H) && /kintai-calc\.js\?v=2026-12-21\.2"/.test(HC) && /kintai-calc\.js\?v=2026-12-21\.2"/.test(read('payroll.html')));
+t('kintai.js・kintai-calc.js の読み込みは ?v=2026-11-28.2（今日の出勤状況で 2026-11-27.3・保存の穴の直しで 2026-11-28・勤怠一覧で .1・今日の人員配置で .2・シフト表の升から予定を直すで .3・個人の月のタイムカードの並びで 2026-11-30・労働基準時間と週の適用前・適用後で 2026-12-02・移動距離の申請の許可で 2026-12-09.4・要確認を決める窓の理由の欄で 2026-12-17.1・シフトの読み込みで変わった予定で 2026-12-17.2）・2026-12-01（両画面と給与の画面でそろえる・締めて給与へ渡すで 2026-11-23.1・夜勤の有給の記号で 2026-12-01・労働基準時間と週の適用前・適用後で 2026-12-02・予定の手直しの休憩と打刻の2組以上の日で 2026-12-20・手当と別に支給する残業の印で 2026-12-21・freee の取り込みの別に支給する残業と時間単位の有休で 2026-12-21.2・取り込みの時間単位の有休の文で 2026-12-21.3・ホームのよく使う画面のボタンで .4）', /kintai\.js\?v=2026-12-24\.2"/.test(H) && /kintai-calc\.js\?v=2026-12-21\.2"/.test(H) && /kintai-calc\.js\?v=2026-12-21\.2"/.test(HC) && /kintai-calc\.js\?v=2026-12-21\.2"/.test(read('payroll.html')));
 
 const await_pending = [];   /* 動かして確かめる試験（Promise）を最後に待つ */
 console.log('\n— 12. v4 職員マスタ・勤務時間の手入力・有給（2026-11-20・凍結した仕様書 ROOT-v4-master-leave.md） —');

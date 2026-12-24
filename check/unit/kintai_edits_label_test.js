@@ -32,6 +32,7 @@ const DB_ACTIONS = ['code_reset', 'punch_add', 'punch_void', 'day_put',         
   'managers_add', 'managers_remove',                                                                        // 0112
   'absence_add', 'absence_void',                                                                            // 0113（v5 段4 で足した・2026-11-20）
   'month_import', 'month_import_void',                                                                      // 0123（freee の月の集計の取り込みで足した・2026-11-23）
+  'pass_reset',                                                                                              // 0256（本人が決めた打刻のパスコードを戻す・2026-12-24）
   'notice_add', 'notice_void'];                                                                             // 0125（v6 の打刻漏れの知らせで足す・契約 ROOT-v6「2」・2026-11-24）
 
 /* kintai.js から直しの履歴の言い方の部分と、それが使う補助を切り出して動かす（画面の DOM には触れない部分だけ） */

@@ -13,11 +13,11 @@
   var ENDPOINT = 'https://jhbernqawjrzqwrmqrih.supabase.co/functions/v1/kintai-self';
   var PUBLISHABLE = 'sb_publishable_D8mWQenb7E8q7q6On45HaQ_GKxAE_zI';   // su-auth.js と同じ公開用の鍵（これだけでは何も読めない）
   var KEY_LS = 'kintai_self_key', TAB_LS = 'kintai_self_tab';
-  var TABS = ['days', 'leave', 'req', 'slip', 'visit'];   /* 'visit' は支援の時間（kintai-self-visit.js・統合 0193・2026-12-10・許可のある人だけボタンが出る） */   /* 'slip' は給与明細（kintai-self-slip.js・統合 0145・2026-11-28） */
+  var TABS = ['days', 'leave', 'req', 'slip', 'visit', 'pass'];   /* 'pass' は打刻のパスコード（統合 0256・2026-12-24） */   /* 'visit' は支援の時間（kintai-self-visit.js・統合 0193・2026-12-10・許可のある人だけボタンが出る） */   /* 'slip' は給与明細（kintai-self-slip.js・統合 0145・2026-11-28） */
   /* 2026-12-09 本人指示（freee勤怠管理Plus の従業員画面（スマホ）の型）: 開くとメニュー（全幅の青いボタンの縦並び）→ 各画面 →「メニューへ」。
      4つの画面（TABS）とメニューを合わせた並び。端末に残すタブの印もこの中の値だけ（それ以外はメニュー） */
   var PANES = ['menu'].concat(TABS);
-  var TITLE = { menu: 'メニュー', days: 'タイムカード', leave: '休暇残数', req: '申請種別選択', slip: '給与明細', visit: '支援の時間' };
+  var TITLE = { menu: 'メニュー', days: 'タイムカード', leave: '休暇残数', req: '申請種別選択', slip: '給与明細', visit: '支援の時間', pass: '打刻のパスコード' };
   var RQ_TITLE = { punch: '打刻申請', overtime: '時間外勤務申請', leave: '休暇申請', month: '勤怠確認', xr: '補助項目申請', list: '申請確認' };
   var S = window.KintaiSelfCalc, C = window.KintaiCalc, L = window.KintaiLeave;
   var $ = function (id) { return document.getElementById(id); };
@@ -86,7 +86,7 @@
     $('nt-box').hidden = true; $('rq-lv-remain').textContent = '';
     $('who').textContent = '';
     $('f-req').reset(); kindChanged(); msg('rq-msg', ''); msg('app-msg', '');
-    $('in-pin').value = '';
+    $('in-pin').value = ''; clearPass();
     if (window.KintaiSelfBoard) window.KintaiSelfBoard.reset();
     if (window.KintaiSelfSlip) window.KintaiSelfSlip.reset();
     if (window.KintaiSelfVisit) window.KintaiSelfVisit.reset();   /* 支援の時間の中身も捨てる（2026-12-10） */   /* 給与明細の中身も捨てる（2026-11-28） */   /* 段B（統合 0130）: お知らせと補助項目の申請の中身も捨てる */
@@ -189,7 +189,44 @@
   $('b-forget').addEventListener('click', forget);
   $('b-forget-pin').addEventListener('click', forget);
 
-  // ── 画面の切り替え（メニュー・タイムカード・休暇残数・各種申請・給与明細）──
+  // ── 打刻のパスコード（統合 0256・2026-12-24 本人指示。入れた文字は送るまでの間だけ・値は受け口からも返らない）──
+  var passBusy = false;
+  function clearPass() { $('f-pass').reset(); msg('pass-msg', ''); $('pass-now').textContent = ''; $('b-pass-back').hidden = true; }
+  async function loadPass(done) {
+    var my = gen;
+    $('pass-now').textContent = done || '読み込んでいます…';
+    var r = await call('pass_get', { key: key, open: open });
+    if (my !== gen || tab !== 'pass') return;
+    if (r.ok !== true) { if (!handleAuth(r)) { if (!done) $('pass-now').textContent = ''; msg('pass-msg', S.errorText(r.error, 'pass'), 'ng'); } return; }
+    $('pass-now').textContent = (done || '') + S.passKindText(r.kind);
+    $('b-pass-back').hidden = r.kind !== 'own';
+  }
+  async function savePass(v) {
+    if (passBusy || !open) return;
+    var my = gen; passBusy = true; $('b-pass').disabled = true; $('b-pass-back').disabled = true;
+    msg('pass-msg', '送っています…', 'warn');
+    var r = await call('pass_set', { key: key, open: open, pass: v });
+    passBusy = false; $('b-pass').disabled = false; $('b-pass-back').disabled = false;
+    if (my !== gen) return;
+    if (r.ok !== true) {
+      if (handleAuth(r)) return;
+      msg('pass-msg', r.error === 'net' ? '通信が途中で切れました。変わったかどうか分からないので、もう一度送ってください。' : S.errorText(r.error, 'pass'), 'ng'); return;
+    }
+    if (tab !== 'pass') return;
+    clearPass();
+    loadPass(v === null ? '戻しました。' : '変えました。次の打刻から、新しいパスコードを入れてください。');
+  }
+  $('f-pass').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var a = $('in-pass1').value, why = S.passProblem(a, $('in-pass2').value);
+    if (why) { msg('pass-msg', why, 'ng'); return; }
+    savePass(a);
+  });
+  $('b-pass-back').addEventListener('click', function () {
+    if (window.confirm('打刻のパスコードを、はじめのパスコードに戻しますか？')) savePass(null);
+  });
+
+  // ── 画面の切り替え（メニュー・タイムカード・休暇残数・各種申請・給与明細・打刻のパスコード）──
   function setTab(t) {
     if (PANES.indexOf(t) < 0) t = 'menu';
     tab = t; lsSet(TAB_LS, t);
@@ -199,11 +236,12 @@
       if (x === t) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
       $('p-' + x).hidden = x !== t;
     });
-    msg('app-msg', '');
+    msg('app-msg', ''); clearPass();   /* 入れかけのパスコードは、画面を移ったら捨てる */
     scr(TITLE[t]);
     try { window.scrollTo(0, 0); } catch (e) { /* 古い端末はそのまま */ }
     if (t === 'menu') return;   /* メニューは何も読まない */
     if (t === 'days') loadDays(viewYm);
+    else if (t === 'pass') loadPass();
     else if (t === 'leave') loadLeave();
     else if (t === 'slip') { if (window.KintaiSelfSlip) window.KintaiSelfSlip.load(); }
     else if (t === 'visit') { if (window.KintaiSelfVisit) window.KintaiSelfVisit.load(); else setTab('menu'); }

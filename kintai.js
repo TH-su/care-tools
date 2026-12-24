@@ -884,9 +884,9 @@
     return rpc('kintai_pass_kinds_get', {}).then(okOr).then(function (r) {
       if (my !== passGen) return;
       var by = {};
-      (Array.isArray(r.staff) ? r.staff : []).forEach(function (x) { if (x && typeof x.id === 'string') by['k' + x.id] = { bd: x.bd === true, many: x.many === true }; });
+      (Array.isArray(r.staff) ? r.staff : []).forEach(function (x) { if (x && typeof x.id === 'string') by['k' + x.id] = { bd: x.bd === true, own: x.own === true, many: x.many === true }; });
       /* 誕生日の人が1人もいない時は、0255 の前（または戻した後）と同じく今までの番号だけの表にする */
-      passSt = Object.keys(by).some(function (k) { return by[k].bd; }) ? { by: by } : { none: true };
+      passSt = Object.keys(by).some(function (k) { return by[k].bd || by[k].own; }) ? { by: by } : { none: true };
     })['catch'](function (e) {
       if (my !== passGen) return;
       if (!noDb(e)) note('打刻の番号の種類の読み込み', e);
@@ -898,14 +898,15 @@
     });
   }
   function passOf(s) { return passSt && passSt.by && s ? passSt.by['k' + s.staff_id] || null : null; }
-  /* 「番号を振り直す」が効く人だけ（誕生日の人・職員No の番号の人には効かない。種類が分からない間は出さない） */
-  function canRecode(s) { var k = passOf(s); return !fixedCode(s) && !!passSt && (!!passSt.none || !!(k && !k.bd)); }
+  /* 「番号を振り直す」が効く人だけ（本人が決めた人・誕生日の人・職員No の番号の人には効かない。種類が分からない間は出さない） */
+  function canRecode(s) { var k = passOf(s); return !fixedCode(s) && !!passSt && (!!passSt.none || !!(k && !k.bd && !k.own)); }
   /* 表と印刷に出す番号。誕生日の人は「誕生日の4桁」とだけ出す（値は出さない） */
   function passCell(s) {
     if (passSt && passSt.none) return '<b>' + esc(s.code) + '</b>';
     if (!passSt) return '<span class="raw">確かめています…</span>';
     var k = passOf(s);
     if (!k) return '<span class="tag rv">確かめられません</span>';
+    if (k.own) return '<b>本人が決めたパスコード</b>';   /* 統合 0256: 指紋だけを持つので、値は事務所にも分からない */
     return (k.bd ? '<b>誕生日の4桁</b>' : '<b>' + esc(s.code) + '</b><span class="tag rv">' + (s.master_id ? '職員マスタに誕生日なし' : '職員マスタと結んでいない') + '</span>') +
       (k.many ? '<span class="tag">同じ番号の人あり</span>' : '');
   }
@@ -915,7 +916,7 @@
     var rows = list.map(function (s) {
       return '<tr><td>' + esc(dispName(s)) + (s.display_name ? '<br><span class="raw">シフトの名前：' + esc(s.name) + '</span>' : '') + '</td><td>' + esc(officeName(s.office)) + '</td><td class="num">' + passCell(s) + '</td><td>' + esc(s.emp_code || '') + (s.emp_code ? '' : '<span class="tag rv">従業員コードなし</span>') + '</td><td>' + (s.active === false ? '<span class="tag">休止中</span>' : '') + '</td>' +
         staffMasterCells(s) +
-        '<td class="no-print">' + (canRecode(s) ? '<button type="button" class="btn sm" data-act="recode" data-sid="' + esc(s.staff_id) + '">番号を振り直す</button>' : '') + '<button type="button" class="btn sm" data-act="dname" data-sid="' + esc(s.staff_id) + '">表示名を変える</button><button type="button" class="btn sm" data-act="fx-open" data-sid="' + esc(s.staff_id) + '">前提の時間</button>' + staffMasterBtns(s) + selfBtns(s) + '</td></tr>';
+        '<td class="no-print">' + (canRecode(s) ? '<button type="button" class="btn sm" data-act="recode" data-sid="' + esc(s.staff_id) + '">番号を振り直す</button>' : '') + ((passOf(s) || {}).own ? '<button type="button" class="btn sm" data-act="pass-back" data-sid="' + esc(s.staff_id) + '">はじめのパスコードに戻す</button>' : '') + '<button type="button" class="btn sm" data-act="dname" data-sid="' + esc(s.staff_id) + '">表示名を変える</button><button type="button" class="btn sm" data-act="fx-open" data-sid="' + esc(s.staff_id) + '">前提の時間</button>' + staffMasterBtns(s) + selfBtns(s) + '</td></tr>';
     }).join('');
     var w = shiftInfo && shiftInfo.ok && shiftInfo.warnings.length ? '<div class="cd"><h2 style="font-size:16px;margin:0 0 8px">シフトの記号で気になる所</h2><div class="tw"><table><thead><tr><th>職員</th><th>日</th><th>内容</th></tr></thead><tbody>' +
       shiftInfo.warnings.map(function (x) { var s = (data.staff || []).filter(function (y) { return y.staff_id === x.staff_id; })[0]; return '<tr><td>' + esc(s ? dispName(s) : x.staff_id) + '</td><td>' + esc(x.date) + '</td><td>' + esc(x.msg) + '</td></tr>'; }).join('') + '</tbody></table></div></div>' : '';
@@ -924,7 +925,7 @@
       printable.map(function (s) { return '<tr><td>' + passCell(s) + '</td><td>' + esc(dispName(s)) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
       masterHtml() +
       '<div class="cd no-print"><div class="row"><button type="button" class="btn sm" data-act="import">シフトから職員と予定を取り込む</button><button type="button" class="btn sm" data-act="print">番号の表を印刷（番号と名前だけ・休止中の人は出しません）</button></div>' +
-      '<p class="help">' + (passSt && passSt.none ? '打刻の番号は、' : '打刻の番号は、誕生日の月日4桁（4月5日なら 0405）です。職員マスタの誕生日から自動で決まり、職員マスタを直すとすぐ変わります。「同じ番号の人あり」の人は、タブレットで名前を選んで打刻します（番号だけの打刻は使えません）。職員マスタに誕生日が無い人・結んでいない人だけは、この表に出ている今までの番号で打刻します。今までの番号は、') +
+      '<p class="help">' + (passSt && passSt.none ? '打刻の番号は、' : 'はじめの打刻の番号（パスコード）は、誕生日の月日4桁（4月5日なら 0405）です。職員マスタの誕生日から自動で決まり、職員マスタを直すとすぐ変わります。本人が「自分の勤怠」で英数字4〜6文字に変えると「本人が決めたパスコード」と出ます（中身は事務所にも分かりません。忘れた時は「はじめのパスコードに戻す」を押します）。「同じ番号の人あり」の人は、タブレットで名前を選んで打刻します（番号だけの打刻は使えません）。職員マスタに誕生日が無い人・結んでいない人だけは、この表に出ている今までの番号で打刻します。今までの番号は、') +
       '職員マスタと結んだ人は職員マスタの職員No の頭に 0 を付けた番号（職員No 001 なら 0001）です。結んでいない人・職員No の無い人には自動で番号を振ります。' + (passSt && passSt.none ? 'タブレットではこの番号を入れて打刻します。' : '') + '番号は本人にだけ伝えてください。従業員コードはシフトアプリの職員の設定（freee の従業員コード）から取り込み、頭の A を抜いた4桁（A001 なら 0001）にして給与への出力に使います。この表は従業員コードの順です。シフトアプリで退職・休職・非表示にした人は「休止中」になり、タブレットで番号を入れても見つかりません。</p>' +
       (passSt && passSt.err ? '<div class="band warn" role="status">打刻の番号が誕生日か今までの番号かを読めませんでした。<button type="button" class="btn sm" data-act="m-reload">もう一度読む</button></div>' : '') +
       '<div class="tw"><table class="kl-pin"><thead><tr><th>氏名</th><th>主事業所</th><th class="num">打刻の番号</th><th>従業員コード</th><th>状態</th><th>元</th><th>職員マスタ</th><th>打刻画面</th><th class="no-print"></th></tr></thead><tbody>' + (rows || '<tr><td colspan="9" class="empty">まだ職員がいません。シフトから取り込んでください。</td></tr>') + '</tbody></table></div></div>' + (w ? '<div class="no-print">' + w + '</div>' : '');
@@ -1534,7 +1535,7 @@
   }
   /* 直しの履歴（kintai_edits）の action の言い方。DB の勤怠の移行（0098〜0112）が書く action は全部ここに置く（内部の名前のまま出さない・v5 1-3・試験 kintai_edits_label_test） */
   var ACT_LABEL = { notice_add: '打刻漏れを本人に知らせた', notice_void: '打刻漏れの知らせを取り消した', sched_set: '予定を直した', sched_off: '予定を休みにした', sched_clear: '予定の手直しを外した', fixed_put: '前提の時間を入れた', fixed_void: '前提の時間を取り消した', display_name: '表示名を変えた', punch_add: '打刻を足した', punch_void: '打刻を取り消した', extra_put: '補助項目を入れた', extra_void: '補助項目を取り消した', day_put: '承認・休憩・メモ・印', code_reset: '番号を振り直した', code_fixed: '打刻の番号を職員No に合わせた', month_lock: '月を締めた', month_unlock: '締めを解除した', settings_put: '設定を変えた', schedule_put: 'シフトを取り込んだ', staff_sync: 'シフトから職員を取り込んだ',
-    master_import: '職員マスタと突き合わせた', master_add: '職員マスタから職員を足した', staff_link: '職員マスタとの結び付けを直した', clock_visible: '打刻画面に出す・出さないを変えた',
+    master_import: '職員マスタと突き合わせた', master_add: '職員マスタから職員を足した', staff_link: '職員マスタとの結び付けを直した', clock_visible: '打刻画面に出す・出さないを変えた', pass_reset: '打刻のパスコードをはじめの物に戻した',
     leave_profile: '有給の設定を変えた', leave_grant_add: '有給の付与を足した', leave_grant_void: '有給の付与を取り消した', leave_use_add: '有休の使用を足した', leave_use_void: '有休の使用を取り消した',
     managers_add: '勤怠の管理者に足した', managers_remove: '勤怠の管理者から外した',
     managers_set_on: '設定の保存を任せた', managers_set_off: '設定の保存を任せるのをやめた',   /* 統合 0227 */
@@ -3388,9 +3389,24 @@
     var show = s.clock_visible === false;
     dlgCtx = { mode: 'clockvis', sid: sid, to: show };
     var many = !show && !!(passOf(s) || {}).many;   /* 同じ番号の人がほかにいる人は、名前を出さないと番号でも打刻できない（0255） */
-    openDlg(dispName(s) + ' さんを打刻画面に' + (show ? '出す' : '出さない'), '<p>' + (show ? '打刻画面の名簿に名前を出します（休止中の人は出ません）。' : '打刻画面の名簿に名前を出さなくなります。' + (many ? '' : '番号で打刻する時は今までどおり使えます。')) + '</p>' +
+    openDlg(dispName(s) + ' さんを打刻画面に' + (show ? '出す' : '出さない'), '<p>' + (show ? '打刻画面の名簿に名前を出します（休止中の人は出ません）。' : '打刻画面の名簿に名前を出さなくなります。' + (many ? '' : '番号で打刻する時は使えます（ほかの人が同じパスコードに決めた時は、番号だけでは打刻できません）。')) + '</p>' +
       (many ? '<div class="band warn" role="status">同じ番号の人がほかにいるため、名前を出さないと、この人はタブレットで打刻できなくなります。</div>' : '') + reasonRow(''), false, show ? '出す' : '出さない', 'm-vis-go');
     dlgCtx.init = formState();
+  }
+  /* 本人が決めたパスコードを忘れた時に、はじめのパスコード（誕生日の4桁か今までの番号）へ戻す（統合 0256・理由つき・直しの履歴に残る） */
+  function openPassBack(sid) {
+    var s = staffById(sid); if (!s) return;
+    dlgCtx = { mode: 'passback', sid: sid };
+    openDlg(dispName(s) + ' さんの打刻のパスコードを戻す', '<p>本人が決めたパスコードは使えなくなり、はじめのパスコード（誕生日の月日4桁。職員マスタに誕生日が無い人は今までの番号）で打刻します。本人は「自分の勤怠」でもう一度決められます。</p>' + reasonRow(''), false, '戻す', 'pass-back-go');
+    dlgCtx.init = formState();
+  }
+  function savePassBack(btn) {
+    if (!dlgCtx || dlgCtx.mode !== 'passback' || busy) return;
+    var ctx = dlgCtx, msg = $('e-msg'), reason = needReason(msg); if (!reason) return;
+    busy = true; var restore = pressBusy(btn, '保存しています…', $('g-dlg-f'));
+    rpc('kintai_pass_reset', { p_staff_id: ctx.sid, p_reason: reason }).then(okOr).then(function () {
+      busy = false; closeDlg(); toast('戻しました（' + nameOf(ctx.sid) + ' さん）'); return load(false);
+    })['catch'](function (e) { busy = false; restore(); note('打刻のパスコードを戻す', e); if ($('g-dlg').open) msg.textContent = msgOf(e); else toast(msgOf(e)); });
   }
   function saveClockVis(btn) {
     if (!dlgCtx || dlgCtx.mode !== 'clockvis' || busy) return;
@@ -4634,6 +4650,8 @@
       else if (a === 'ex-reload') { exSt = null; paint(); loadExtras(true); }
       else if (a === 'ex-adopt') { exTouched = true; saveSettings(b); }   /* 段A1: 案のままで補助項目を使い始める（反証レビュー 2026-11-25 M3） */
       else if (a === 'recode') recode(b.getAttribute('data-sid'), b);
+      else if (a === 'pass-back') openPassBack(b.getAttribute('data-sid'));
+      else if (a === 'pass-back-go') savePassBack(b);
       else if (a === 'import') { if (isLocked()) alert('締めた月は取り込めません。'); else if (settingsLeaveOk()) { dropMonthCaches(); load(true); } }
       else if (a === 'lock') lockMonth(b);
       else if (a === 'fi-go') fiGo(b);   /* 2026-11-23: freee の月の集計の取り込み */
