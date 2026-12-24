@@ -865,7 +865,8 @@
       if (cmLim != null && cmAdj > 0 && cmNt + cmAdj > cmLim) warn('commute_adj_over', '交通費の調整 ' + cmAdj + '円を全部非課税で数えています。通勤手当の非課税 ' + cmNt + '円と合わせると、非課税の限度 ' + cmLim + '円を超えます。通勤の分なら、超えた分は「支給（課税）」で入れてください');
     }
     if (OS && !board && !SEG && (OS.after != null || OS.flat_after > 0 || OS.work_after != null)) warn('ot_split_noseg', '残業の分け方の「改定日の後」の時間は、期間の途中の改定が無い月なので使っていません');
-    if (!OS && attFull && attFull.imported === true && int(attFull.hourlyPaidMin) > 0 && lines.some(function (l) { return l.sec === 'pay' && l.code === 'ot_out'; }))
+    /* 取り込みの月にも打刻で数えた月にも出す（代表者の決定 2026-12-24・それまでは取り込みの月だけ）。1日・半日の有休では出さない（1.0倍が要る月の目印にならず、空振りだけが増えるため） */
+    if (!OS && attFull && int(attFull.hourlyPaidMin) > 0 && lines.some(function (l) { return l.sec === 'pay' && l.code === 'ot_out'; }))
       warn('ot_flat_hint', '時間単位の有休が' + int(attFull.hourlyPaidMin) + '分あり、残業もあります。1.0倍で数える残業がある時は「残業の分け方」に入れてください');
     /* 期間の途中の改定で分けた月に「その月だけの調整」の支給もある時は、昇給分を二重に払っていないかを知らせる（額は変えない・止めない・2026-12-22・文は仮置き） */
     if (SEG && adj.some(function (x) { return x && (x.kind === 'pay' || x.kind === 'pay_nontax' || x.kind === 'pay_commute') && int(x.amount) > 0; }))
