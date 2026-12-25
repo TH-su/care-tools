@@ -35,6 +35,7 @@
   function defsOf(b) { var o = {}; arr(b && b.allowances).forEach(function (a) { if (a && a.code) o[a.code] = obj(a.def); }); return o; }
   /* 印の既定は給与の計算（payroll-calc.js の attrsOf）と同じ: fixed_wage は印が無ければ定額（calc が無い・fixed）の手当だけ真・social_ins は既定で真 */
   function attrs(def) { var a = obj(def && def.attrs), fx = !def || !def.calc || def.calc === 'fixed'; return { fixed_wage: typeof a.fixed_wage === 'boolean' ? a.fixed_wage : fx, social_ins: typeof a.social_ins === 'boolean' ? a.social_ins : true }; }
+  function wageOut(def) { return !!def && def.sec === 'deduct' && obj(def.attrs).wage_out === true; }
   function isPayDef(def) { return (def.sec || 'pay') === 'pay' && attrs(def).social_ins; }
   function isFixedDef(def) { return isPayDef(def) && attrs(def).fixed_wage; }
   function sigOf(b, sid, defs) {
@@ -52,6 +53,10 @@
         if (c === 'basic' && u !== null) put('basic', baseLabel, rateBase ? 'rate' : 'amount', u);
         else if (c === 'board' && u !== null) put('board', '役員報酬', 'amount', u);
         else if (c === 'commute' && u !== null) put('commute', '通勤手当', 'amount', u);
+        /* 勤怠で数える手当（kt_）は、その月に0回なら行が出ない。「ある・なし」は変更と見ず、両方の月に単価がある時だけ比べる（payroll-getsuhen.js の ktDiff と同じ・2026-12-26） */
+        else if (/^fkt_/.test(c)) { if (defs[c.slice(1)] && isPayDef(defs[c.slice(1)]) && u !== null) { put(c, defs[c.slice(1)].name || l.name || c.slice(1), 'rate', u); items[c].kt = true; } }
+        /* 「賃金から外す」印の控除（選択制の掛金など）は、給与の計算が支給のマイナスの行（d:）にしている＝固定的賃金の一部（2026-12-26） */
+        else if (/^d:/.test(c) && wageOut(defs[c.slice(2)])) put(c, defs[c.slice(2)].name || l.name || c.slice(2), 'amount', int(l.amount));
         else if (/^f/.test(c) && defs[c.slice(1)] && isPayDef(defs[c.slice(1)]) && u !== null) {
           var df = defs[c.slice(1)], fx = isFixedDef(df);
           /* 固定的賃金の手当は額（回数の手当は単価）・固定的賃金でない手当は「あるか」と単価（定額の手当の額は月ごとに変わるので比べない） */
@@ -68,12 +73,13 @@
       if (!items.board && num(d.board_pay) !== null && int(d.board_pay) > 0) put('board', '役員報酬', 'amount', int(d.board_pay));
       if (!items.commute && d.commute && num(obj(d.commute).monthly) !== null && int(obj(d.commute).monthly) > 0) put('commute', '通勤手当', 'amount', int(obj(d.commute).monthly));
       arr(d.allowances).forEach(function (a) {
-        if (!a || !a.code || items['f' + a.code] || items['n' + a.code]) return;
+        if (!a || !a.code || /^kt_/.test(a.code) || items['f' + a.code] || items['n' + a.code]) return;
         var df = defs[a.code]; if (!df || !isPayDef(df)) return;
         if (isFixedDef(df)) put('f' + a.code, df.name || a.code, (df.calc || 'fixed') === 'fixed' ? 'amount' : 'rate', int(a.amount));
         else put('n' + a.code, df.name || a.code, 'nf', (df.calc || 'fixed') === 'fixed' ? 1 : int(a.amount), (df.calc || 'fixed') === 'fixed' ? 'あり' : '円');
       });
     }
+    if (prof && !conf) arr(d.deductions).forEach(function (a) { if (a && a.code && !items['d:' + a.code] && wageOut(defs[a.code]) && int(a.amount)) put('d:' + a.code, defs[a.code].name || a.code, 'amount', -int(a.amount)); });
     var hs = obj(obj(d.ins).health), ps = obj(obj(d.ins).pension);
     return { ym: b.ym, has: !!prof, type: type, items: items, src: src, conf: conf,
       std: { health: int(hs.std), pension: ps.on === true ? int(ps.std) : null, on: hs.on === true, pOn: ps.on === true } };
@@ -90,7 +96,7 @@
     Object.keys(keys).sort().forEach(function (k) {
       var x = a.items[k], y = b.items[k], vx = x ? x.v : 0, vy = y ? y.v : 0;
       if (vx === vy) return;
-      if (k === 'day_hours' && (!x || !y)) return;
+      if ((k === 'day_hours' || (y || x).kt) && (!x || !y)) return;
       var kind = (y || x).kind;
       out.changed = true;
       out.list.push({ label: (y || x).label, from: x ? vx : null, to: y ? vy : null, unit: kind === 'nf' && (y || x).unit === 'あり' ? '' : (y || x).unit });

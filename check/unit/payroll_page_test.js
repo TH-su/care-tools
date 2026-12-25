@@ -344,7 +344,7 @@ console.log('\n— 年末調整のタブ（2026-11-23・ROOT-yearend.md の C）
   const U = read('payroll-yearend-ui.js');
   /* 画面の登録（payroll.js はタブの登録と呼び口だけ） */
   /* ★賞与のタブと一緒になったので7つの並び（年末調整は職員の給与設定の次・設定の前） */
-  t('左のメニューの「定時決定」に絵を付ける（画面だけ・ほかのタブと同じ --sul-ic・2026-11-28）', /html:root\[data-su-theme\] \.tabs > button\[data-tab="santei"\]\{--sul-ic:url\("data:image\/svg\+xml,/.test(H));
+  t('左のメニューの「定時決定」に絵を付ける（画面だけ・ほかのタブと同じ --sul-ic・2026-11-28）', /html:root\[data-su-theme\] :is\(\.tabs, \.sul-qk\) > button\[data-sul-key="santei"\]\{--sul-ic:url\("data:image\/svg\+xml,/.test(H));
   t('TABS に yearend（設定の前・ホワイトリストのまま・過去の明細（freee）を年末調整と設定の間に足した 2026-12-19）', /var TABS = \['run', 'slip', 'export', 'bonus', 'profile', 'yearend', 'santei', 'freee', 'forms', 'settings'\];/.test(J));
   /* ★賞与のタブと一緒になったので7つ */
   t('画面のタブは10（定時決定を足した 2026-12-26・帳票を足した 2026-12-25）・「年末調整」は data-tab="yearend"（設定は初めは隠す・過去の明細（freee）を足した 2026-12-19）', (H.match(/role="tab" data-tab="/g) || []).length === 10 && /<button type="button" role="tab" data-tab="yearend">年末調整<\/button>/.test(H) && /data-tab="settings" hidden>設定</.test(H));

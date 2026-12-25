@@ -257,5 +257,29 @@ boots = [
 r = one(Z.judge({ boots: boots }), 'a')[0];
 eq('健保に入っていない人も月の欄は3つ（表の列をずらさない）', [r.status, r.months.length], ['no', 3]);
 
+console.log('勤怠で数える手当（kt_）と、賃金から外す控除（2026-12-26）');
+defs.push({ code: 'kt_sunday', def: { name: '日曜出勤手当（勤怠）', sec: 'pay', calc: 'count', attrs: {} } });
+defs.push({ code: 'kt_commute', def: { name: '通勤手当（勤怠）', sec: 'pay', calc: 'count', attrs: { fixed_wage: true } } });
+defs.push({ code: 'k401', def: { name: '選択制の掛金', sec: 'deduct', attrs: { wage_out: true } } });
+boots = [
+  boot('2027-03', 'confirmed', [['a', item([['basic', 220000]])]], [P0]),
+  boot('2027-04', 'confirmed', [['a', item([['basic', 220000], ['fkt_sunday', 6000, 3000]])]], [P0]),
+  boot('2027-05', 'confirmed', [['a', item([['basic', 220000]])]], [P0]),
+  boot('2027-06', 'draft', [['a', item([['basic', 220000]])]], [P0])
+];
+eq('日曜に出た月と出ない月の「ある・なし」では、変わった人に出さない', one(Z.judge({ boots: boots }), 'a').length, 0);
+boots[1] = boot('2027-04', 'confirmed', [['a', item([['basic', 220000], ['fkt_commute', 8000, 400]])]], [P0]);
+boots[2] = boot('2027-05', 'confirmed', [['a', item([['basic', 220000], ['fkt_commute', 10000, 500]])]], [P0]);
+r = one(Z.judge({ boots: boots }), 'a');
+eq('両方の月に単価があって変わった時だけ出す', r.map((x) => [x.changeYm, x.dir, x.changes[0].from, x.changes[0].to]), [['2027-05', 'up', 400, 500]]);
+const D0 = prof('a', { base: 220000, deductions: [{ code: 'k401', amount: 5000 }] }), D1 = prof('a', { base: 220000, deductions: [{ code: 'k401', amount: 20000 }] });
+boots = [
+  boot('2027-03', 'confirmed', [['a', item([['basic', 220000], ['d:k401', -5000, null]])]], [D0]),
+  boot('2027-04', 'confirmed', [['a', item([['basic', 220000], ['d:k401', -20000, null]])]], [D1]),
+  boot('2027-05', 'draft', [['a', item([['basic', 220000], ['d:k401', -20000, null]])]], [D1])
+];
+r = one(Z.judge({ boots: boots }), 'a');
+eq('選択制の掛金を増やすと「下がった」と読む（下書きの月は設定から読み、同じ額なら変わらない）', r.map((x) => [x.changeYm, x.dir]), [['2027-04', 'down']]);
+
 console.log('\n' + pass + ' 件合格・' + fail + ' 件不合格');
 process.exit(fail ? 1 : 0);
