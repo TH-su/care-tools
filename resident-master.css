@@ -1782,6 +1782,27 @@ body.meal-on #sc-list{max-width:none}
   .rev-lb select,.rev-lb input,.rev-prem input,.rev-prem select{font-size:16px}
   .rev-svg .ax,.rev-svg .lbl{font-size:16px}
 }
+/* 出来事の窓の見た目（su-res-event.css・後から読む）も .rev-tbl・.rev-note・.rev-form の名前を使い、収支の見通しの表の列がずれ、
+   iPhone の幅では表が縦に崩れていた。収支の見通しの中だけ、元の表の形に戻す（2026-12-25） */
+#revRoot .rev-tbl{display:table}
+#revRoot .rev-tbl thead{display:table-header-group}
+#revRoot .rev-tbl tbody{display:table-row-group}
+#revRoot .rev-tbl tr{display:table-row}
+#revRoot .rev-tbl td:empty{display:table-cell}
+#revRoot .rev-tbl th,#revRoot .rev-tbl td{padding:8px 10px; border-top:1px solid var(--g2); text-align:right}
+#revRoot .rev-tbl th[scope=row],#revRoot .rev-tbl thead th:first-child,#revRoot .rev-tbl td.why,#revRoot .rev-tbl .tx{text-align:start}
+#revRoot .rev-note{color:var(--g7)}
+/* 空室と案件（2026-12-25 本人指示・管理者だけ） */
+.rev-vac{margin:0 0 20px; padding:0 0 12px; border-bottom:2px solid var(--g2)}
+.rev-vac h2{font-size:1.125rem; margin:0}
+.rev-vac>.rev-note{margin:2px 0 10px}
+.rev-vac h3{font-size:1rem; margin:14px 0 6px}
+.vac-two{display:grid; grid-template-columns:minmax(0,2fr) minmax(0,3fr); gap:0 16px}
+.vac-fold{margin-top:10px}
+.vac-fold .rev-tw{margin:0 0 6px}
+.vac-fold ul{line-height:1.7}
+.vac-link{display:inline-flex; align-items:center; text-decoration:none}
+@media (max-width:899px){ .vac-two{grid-template-columns:minmax(0,1fr)} }
 @media print{ .rev{display:none!important} }
 /* 見出しの「← メニュー」（ホーム画面から開いた iPhone でもメニューへ戻れるように・画面だけ・印刷しない・2026-11-12） */
 .su-menu-back{display:inline-flex;align-items:center;flex:0 0 auto;white-space:nowrap;text-decoration:none}

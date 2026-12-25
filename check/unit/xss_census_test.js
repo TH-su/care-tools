@@ -464,6 +464,10 @@ const CENSUS = {
     [E, "$('k-panel').innerHTML = '<div class=\"done\" role=\"alert\">' + (o.name ? '<p class=\"d-name\">' + esc(o.name) + '</p>' : '') + '<p class=\"d-kind\">' + esc(o.big) + '</p>' + (o.time ? '<p class=\"d-time\">' + esc(o.time) + '</p>' : '') + '<p class=\"d-sub\">' + esc(o.sub) + '</p>' + (o.small ? '<p class=\"d-small\">' + esc(o.small) + '</p>' : '') + '<p class=\"d-tap\">画面を押すと、すぐ次の人へ</p>' + '<div class=\"d-bar\" aria-hidden=\"true\"><i></i></div></div>'"]
   ],
   "revenue-calc.js": [],
+  "vacancy-calc.js": [],   // 空室と案件の計算の純関数（2026-12-25）: 画面に触らない
+  "rm-vacancy.js": [
+    [E, "box.innerHTML = h"],   // 空室と案件の節（2026-12-25）: 名前・居室・段階・介護度・日付・文は全部 esc、金額は数だけ（RevenueCalc.yen）を esc
+  ],
   "res-photo-calc.js": [],   // 顔写真の純関数（2026-12-02）: 代入なし
   "fs-aud-calc.js": [],   // フェイスシートの渡す相手と渡した控えの純関数（2026-12-20）: 代入なし
   "fs-emg-calc.js": [],   // フェイスシートの病院・救急隊用の紙の純関数（2026-12-21）: 代入なし

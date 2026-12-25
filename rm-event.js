@@ -281,6 +281,7 @@
     try { var fb = opener && opener.focus && document.contains(opener) ? opener : $e('evOpen'); if (fb && fb.focus) fb.focus(); } catch (e) { /* そのまま */ }
     opener = null;
     try { if (window.RmEvent && typeof window.RmEvent.refresh === 'function') window.RmEvent.refresh(); } catch (e) { note('件数', e); }
+    try { if (window.RmVacancy) window.RmVacancy.refresh(); } catch (e) { note('空室と案件', e); }   // 管理者の「空室と案件」の見通しを、入れた出来事で更新する
     return true;
   }
   var CLOSE_ASK = 'まだ入れていない出来事があります。閉じると入力が消えます。閉じますか？';

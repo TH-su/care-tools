@@ -6,6 +6,7 @@
    ★現場端末では取りに行かない・出さない。
    ★管理者（2段階認証まで済ませたログイン）だけ。事務所のアカウントにはボタンも中身も出さず、計算のための読み取りもしない（代表者の決定 2026-12-25）。
      直リンク（?view=rev）・前に開いていた表示の控え（rmaster_view）からも開けない。隠すのは集計した金額の画面で、もとの記録の権限は変えていない。
+   ★上の「空室と案件」の節（本人指示 2026-12-25）は rm-vacancy.js と vacancy-calc.js。ここは置き場（#revVac）と、読む・捨てるの合図だけを持つ。
    ★入院の期間は入居者マスタの入院/復帰の記録（stateLog）から作る。stateLog は getBulk に無いので、対象の方の分を getResident で1人ずつ読む（同時3本）。 */
 var REV_UI_KEY='rmaster_rev_ui', REV_FEES_KEY='rmaster_rev_fees';
 var REV_DEFAULT_LIMITS={'要支援1':5032,'要支援2':10531,'要介護1':16765,'要介護2':19705,'要介護3':27048,'要介護4':30938,'要介護5':36217};   /* 週間計画の報酬マスタの既定と同じ（読めなかった時だけ使い、画面に出す） */
@@ -20,7 +21,7 @@ function revGate_(again, fresh){
   function set(s){
     var was=revSt_; revSt_=s;
     var b=$('viewTabs').querySelector('.vtab[data-v="rev"]'); if(b) b.hidden=!revOk_();
-    if(revOk_()){ if(curView==='rev'&&was!=='ok'){ revEnsure(false); revRedraw_(); } return; }
+    if(revOk_()){ if(curView==='rev'&&was!=='ok'){ revEnsure(false); revRedraw_(); } else if(window.RmVacancy) window.RmVacancy.back(); return; }
     if(was==='ok'||s==='no') revPurge_();
     if(curView!=='rev') return;
     if(s==='no') setView('std'); else revRedraw_();
@@ -42,7 +43,8 @@ function a4OnDayData_(data){
   csRateMaster_=(data.rateMaster&&typeof data.rateMaster==='object')?data.rateMaster:null;
   try{ csShare_=revBuildShare_(data); }catch(eS){ csShare_=null; }
 }
-var REV={ force:false, ptrDown:false, mainPending:false, form:{}, st:null, stTried:{}, stLoading:false, stDone:0, stTotal:0, stBad:0, stGen:0, plan:[], planSeq:0, sel:'', csMsg:'', csAsked:false, bound:false,
+var REV={ force:false, ptrDown:false, mainPending:false, form:{}, st:null, stTried:{}, stRedo:{},   /* stRedo: 名簿の入院の印と違うので読み直す方（届くまで前の記録を残す） */
+           stLoading:false, stDone:0, stTotal:0, stBad:0, stGen:0, plan:[], planSeq:0, sel:'', csMsg:'', csAsked:false, bound:false,
           params:{deduct:2000, cutoff:5, lag:2}, ui:{months:12, basis:'cash', openHosp:'eom', startBack:5, split:false} };
 var REV_START_BACKS=[0,3,5,11];   /* 表示の始まり: 今月・3か月前・半年前（5か月前＝11月なら6月）・1年前（11か月前）。既定は半年前（2026-11-07 本人指示） */
 (function(){
@@ -132,8 +134,9 @@ function revLoadStates_(){
   if(REV.stLoading) return;
   if(!roster||!roster.length) return;
   if(!REV.st) REV.st={};
-  var ids=revScope_().map(function(r){ return String(r.id); }).filter(function(id){ return !REV.st[id]&&!REV.stTried[id]; });
+  var ids=revScope_().map(function(r){ return String(r.id); }).filter(function(id){ return REV.stRedo[id]||(!REV.st[id]&&!REV.stTried[id]); });
   if(!ids.length) return;
+  REV.stRedo={};
   var gen=++REV.stGen, dg=devGen, i=0;
   REV.stLoading=true; REV.stDone=0; REV.stTotal=ids.length;
   function next(){
@@ -165,7 +168,14 @@ function revLoadStates_(){
 function revApiGet_(params){
   return window.SUResRead ? window.SUResRead.call(params, function(){ return apiGetGas_(params,30000); }, {screen:'resident-master-rev'}) : apiGetGas_(params,30000);
 }
-function revPurge_(){ csShare_=null; REV.form={}; REV.st=null; REV.stTried={}; REV.stBad=0; REV.stGen++; REV.stLoading=false; REV.plan=[]; REV.sel=''; REV.csAsked=false; csRateMaster_=null; }
+/* 「空室と案件」の節（rm-vacancy.js・本人指示 2026-12-25）。管理者の門（revOk_）を通った後にだけ部品を読む＝事務所・現場では部品も案件も読まない */
+function revVac_(force){
+  if(!revOk_()||!window.RmLazy) return;
+  if(window.RmVacancy){ window.RmVacancy.show(!!force); return; }
+  RmLazy.loadFile('rm-vacancy.js?v=2026-12-25').then(function(){ if(revOk_()&&curView==='rev'&&window.RmVacancy) window.RmVacancy.show(!!force); })
+    .catch(function(){ var b=$('revVac'); if(b&&revOk_()) b.textContent='空室と案件の部品を読めませんでした。電波・Wi-Fi を確かめてから「最新に取り直す」を押してください'; });
+}
+function revPurge_(){ if(window.RmVacancy) window.RmVacancy.purge(); REV.stRedo={}; csShare_=null; REV.form={}; REV.st=null; REV.stTried={}; REV.stBad=0; REV.stGen++; REV.stLoading=false; REV.plan=[]; REV.sel=''; REV.csAsked=false; csRateMaster_=null; }
 function revPaintStatus_(){
   var el=$('revStatus'); if(!el) return;
   el.textContent=revStatusText_();
@@ -276,7 +286,7 @@ function revHtml(mainOnly){
   if(sp) h+='<p class="rev-note">訪問と通所の分け方：その方の週間計画の予定の単位（週間計画が数えた加算込みの単位。無い予定は基本単位）の割合で、介護報酬の見込みを按分しています。週間計画に予定の無い方・結べない方・使う予定の分からない入居予定の方は「分けられない分」です。'+(csShare_?'':'<b>いまは週間計画を読めていないため、全員が「分けられない分」です。</b>')+'</p>';
   h+=revDetail_(ms.filter(function(M){ return M.ym===REV.sel; })[0], b);
   if(mainOnly) return {main:h, o:o};
-  return '<div class="rev" id="revRoot">'+hd+'<div id="revMain">'+h+'</div>'+revPlanHtml_()+revPremiseHtml_(o)+'</div>';
+  return '<div class="rev" id="revRoot">'+hd+'<section id="revVac" class="rev-vac" aria-label="空室と案件"></section><div id="revMain">'+h+'</div>'+revPlanHtml_()+revPremiseHtml_(o)+'</div>';
 }
 /* 数字の部分（大きな数字・グラフ・表・内訳・知らせ）だけを差し替える。入力欄はそのまま。
    ★マウスを押している間（押した部品が消えると1回目のクリックが効かない）は、離した後に差し替える */
@@ -295,6 +305,7 @@ function revRedrawMain_(){
   var fp=$('revFpu'); if(fp) fp.textContent=String(r.o.L.feePerUnit);
   var ll=$('revLimLine'); if(ll) ll.innerHTML=revLimLineText_(r.o.L);
   if(keep){ var el=$('revMain').querySelector(keep); if(el) el.focus(); }
+  revVac_(false);
 }
 /* 描き直した後に同じ部品へ戻るための目印（属性だけ・中身の値は使わない） */
 function revFocusKey_(el){
@@ -456,7 +467,7 @@ function revBind_(){
   function pick(e){ var t=e.target; while(t&&t!==box){ if(t.getAttribute&&t.getAttribute('data-rev')) return t; t=t.parentNode; } return null; }
   box.addEventListener('click',async function(e){
     if(curView!=='rev') return; var t=pick(e); if(!t) return; var a=t.getAttribute('data-rev');
-    if(a==='reload'){ revEnsure(true); revRedraw_(); }
+    if(a==='reload'){ revEnsure(true); revRedraw_(); revVac_(true); }
     else if(a==='basis'){ REV.ui.basis=t.getAttribute('data-val')==='accrual'?'accrual':'cash'; revSaveUi_(); revRedrawMain_(); }
     else if(a==='sel'){ REV.sel=t.getAttribute('data-ym')||''; revRedrawMain_(); var d=$('revDetH'); if(d&&d.scrollIntoView) d.scrollIntoView({block:'nearest'}); }
     else if(a==='addplan') revAddPlan_();

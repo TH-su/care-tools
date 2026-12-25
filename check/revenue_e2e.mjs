@@ -10,6 +10,7 @@
  *   5. 入居者マスタ・週間計画へ書く要求を1本も送らない。端末に残すのは表示の選びと料金表だけ（氏名を残さない）
  *   6. 現場端末では出さない（週間計画も入院の記録も読まない）
  *   0・9. 管理者だけに出す（事務所のアカウント・直リンク・前の表示の控えでは出さない・読まない。代表者の決定 2026-12-25）
+ *   10. 「空室と案件」の節（2026-12-25 本人指示）: 空室・入院・案件・止まっている案件が金額で並ぶ／出来事で空室が変わる／読むだけで残さない／管理者でない人は部品も案件も読まない
  *   7. 印刷に出ない（@media print で消える）・横にはみ出さない（PC と iPhone の幅）
  * ★架空データだけ（CLAUDE.md §2-1）。通信は全部横取りし、外へは出ない。
  */
@@ -42,6 +43,15 @@ const sample = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'facility-pro
 const NOW = new Date('2026-11-07T10:00:00+09:00');
 const RM_DC = { '要介護1': 370, '要介護2': 423, '要介護3': 479, '要介護4': 533, '要介護5': 588 };
 
+/* 入居調整の案件（架空）と、出来事の一覧の1行（架空） */
+const CASES = [
+  { id: 'c1', name: '架空案件 いろは', phone: '000-9999-0001', stage: 'inquiry', stageDates: { inquiry: '2026-10-20' }, careLevel: '', desiredDate: '' },
+  { id: 'c2', name: '架空案件 にほへ', stage: 'applied', stageDates: { inquiry: '2026-10-01', applied: '2026-10-28' }, careLevel: '要介護3', desiredDate: '2026-12-10', room: '103' },
+  { id: 'c3', name: '架空案件 <b>とち</b>', stage: 'decided', stageDates: { decided: '2026-11-05' }, careLevel: '要介護1', desiredDate: '2026-11-25' },
+  { id: 'c4', name: '架空案件 りぬる', stage: 'lost', stageDates: { lost: '2026-10-05' }, careLevel: '要介護2' },
+];
+const evRow = (id, rid, kind, day) => ({ id, rid, kind, day, back: null, targets: ['master'], sup: false, marks: {} });
+
 const srv = await startServer(process.cwd(), 0);
 const browser = await chromium.launch();
 /* 収支の見通しは管理者（2段階認証まで済ませたログイン）だけ（代表者の決定 2026-12-25）。ログインの確かめの答えをこの試験の中で差し替える。
@@ -53,7 +63,7 @@ async function open(role, width, o) {
   o = o || {};
   const who = Object.assign({}, o.who || ADMIN);
   const ctx = await browser.newContext({ viewport: { width: width || 1280, height: 900 }, locale: 'ja-JP', timezoneId: 'Asia/Tokyo' });
-  const sent = [];
+  const sent = [], vac = { cases: [], events: 0, rows: [], fail: false };
   let roster = null;
   await ctx.route(fx.match, (route) => {
     let body = {};
@@ -61,6 +71,8 @@ async function open(role, width, o) {
     sent.push(body.action === 'medCand' ? 'medCand:' + body.op + (body.countOnly === true ? ':count' : '') : body.action);   /* 薬の変更候補は op で読み書きを分ける（管理者で開くと数えに行く） */
     let res = fx.respond(body);
     /* 1人目（架空）に入院の記録を持たせる: 9/11 入院 → 9/21 戻る（10日）。2人目は今入院中（10/30〜） */
+    /* 3人目（103）は 10/20 に退去した方にする（空室と案件の節を確かめる時だけ） */
+    if (o.vac && res) for (const x of (res.roster || res.rows || [])) if (x.id === 'R03') { x.active = false; x.dischargeDate = '2026-10-20'; }
     if (body.action === 'getRoster' && res && res.roster) roster = res.roster;
     if (body.action === 'getResident' && res && res.record && roster) {
       if (String(body.id) === String(roster[0].id)) res.record.stateLog = [
@@ -86,6 +98,14 @@ async function open(role, width, o) {
     const v = /my_account/.test(u) ? { role: who.role, mfa: who.mfa } : (/allowed_accounts/.test(u) ? { role: who.row, label: '' } : { ok: true, role: who.role, rules: null, mine: null, updatedAt: null });
     return route.fulfill({ status: 200, contentType: 'application/json', headers: h, body: JSON.stringify(v) });
   });
+  await ctx.route((u) => u.pathname.endsWith('/functions/v1/adm-write') || u.pathname.endsWith('/rpc/res_event_list'), (route) => {
+    const h = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: h });
+    const ev = route.request().url().includes('res_event_list');
+    if (ev) vac.events++; else vac.cases.push(JSON.parse(route.request().postData() || '{}'));
+    const v = ev ? { ok: true, ver: 1, today: '2026-11-07', rows: vac.rows } : (vac.fail ? { ok: false, error: '架空の断り', code: 'role' } : { ok: true, rev: 1, data: { candidates: CASES } });
+    return route.fulfill({ status: 200, contentType: 'application/json', headers: h, body: JSON.stringify(v) });
+  });
   if (!who.mfa && who.row === 'admin') await ctx.route(/\/auth\/v1\/user/, (route) => {   /* 6桁の前の管理者: 登録済みの認証アプリの一覧（架空・まだ登録なし） */
     const h = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: h });
@@ -95,10 +115,12 @@ async function open(role, width, o) {
   await ctx.addInitScript((s) => { for (const k of Object.keys(s)) localStorage.setItem(k, s[k]); }, st);
   const p = await ctx.newPage();
   await p.clock.setFixedTime(NOW);
-  const errs = [];
+  const errs = [], logs = [], files = [];
+  p.on('console', (m) => logs.push(m.text()));
+  p.on('request', (q) => { if (/(rm-vacancy|vacancy-calc|admission-kpi-calc)\.js/.test(q.url())) files.push(q.url()); });
   p.on('pageerror', (e) => errs.push(String(e && e.message)));
   await p.goto(srv.url + '/resident-master.html' + (o.q || ''), { waitUntil: 'load' });
-  return { ctx, p, sent, errs, who };
+  return { ctx, p, sent, errs, who, vac, logs, files };
 }
 
 try {
@@ -108,25 +130,25 @@ try {
   await p.waitForSelector(T_REV, { state: 'visible', timeout: 20000 });
   t('0. 管理者には「💴 収支の見通し（管理者機能）」のボタンが出る', (await p.textContent(T_REV)).trim() === '💴 収支の見通し（管理者機能）');
   await p.click(T_REV);
-  await p.waitForSelector('#revRoot .rev-tbl tbody tr', { timeout: 20000 });
+  await p.waitForSelector('#revMain .rev-tbl tbody tr', { timeout: 20000 });
   await p.waitForFunction(() => window.REV && REV.st && !REV.stLoading && window.bkRows && window.csRateMaster_, null, { timeout: 30000 });
   await p.waitForTimeout(300);
-  t('1. グラフ・月ごとの表（半年前の5か月＋今月から先12か月＝17か月）・内訳が出る', await p.$('#revRoot svg.rev-svg') && (await p.$$('#revRoot .rev-tbl:not(.det) tbody tr')).length === 17 && await p.$('#revRoot .rev-tbl.det tbody tr'));
-  const warn = await p.$eval('#revRoot', (el) => (el.querySelector('.rev-warn') || {}).textContent || '');
+  t('1. グラフ・月ごとの表（半年前の5か月＋今月から先12か月＝17か月）・内訳が出る', await p.$('#revRoot svg.rev-svg') && (await p.$$('#revMain .rev-tbl:not(.det) tbody tr')).length === 17 && await p.$('#revMain .rev-tbl.det tbody tr'));
+  const warn = await p.$eval('#revMain', (el) => (el.querySelector('.rev-warn') || {}).textContent || '');
   t('1b. 料金表（施設情報）と週間計画の限度額が使えている（知らせの帯に料金表・限度額の文が無い）', !/利用料の表が入っていません|全国の既定/.test(warn), warn);
-  const prem = await p.$eval('#revRoot .rev-prem', (el) => el.textContent);
+  const prem = await p.$eval('#revRoot > .rev-prem', (el) => el.textContent);
   t('1c. 計算の前提の欄も「週間計画の報酬マスタ」になる（読み終えた後に古い文が残らない）', /週間計画の報酬マスタ/.test(prem) && !/全国の既定/.test(prem));
   const chk = await p.evaluate(() => {
     const o = revCompute_(), M = o.months.find((x) => x.ym === '2026-11');
-    const firstRow = document.querySelector('#revRoot .rev-tbl:not(.det) tbody tr[data-ym="2026-11"] td.tot').textContent;
-    const det = [...document.querySelectorAll('#revRoot .rev-tbl.det tbody tr td.tot')].reduce((s, td) => s + Number(td.textContent.replace(/[^\d]/g, '')), 0);
+    const firstRow = document.querySelector('#revMain .rev-tbl:not(.det) tbody tr[data-ym="2026-11"] td.tot').textContent;
+    const det = [...document.querySelectorAll('#revMain .rev-tbl.det tbody tr td.tot')].reduce((s, td) => s + Number(td.textContent.replace(/[^\d]/g, '')), 0);
     return { total: M.total, shown: Number(firstRow.replace(/[^\d]/g, '')), det, src: o.F.src, fromSch: o.L.fromSchedule };
   });
   t('2. 表の今月の合計＝計算部品の値＝内訳の合計', chk.total > 0 && chk.total === chk.shown && chk.total === chk.det && chk.src === 'facility' && chk.fromSch, chk);
 
   /* 8. 表示の始まり・折れ線・訪問と通所（2026-11-07 本人指示） */
-  const st8 = await p.evaluate(() => ({ first: document.querySelector('#revRoot .rev-tbl:not(.det) tbody tr').getAttribute('data-ym'),
-    sel: (document.querySelector('#revRoot .rev-tbl:not(.det) tbody tr.on') || {}).getAttribute && document.querySelector('#revRoot .rev-tbl:not(.det) tbody tr.on').getAttribute('data-ym'),
+  const st8 = await p.evaluate(() => ({ first: document.querySelector('#revMain .rev-tbl:not(.det) tbody tr').getAttribute('data-ym'),
+    sel: (document.querySelector('#revMain .rev-tbl:not(.det) tbody tr.on') || {}).getAttribute && document.querySelector('#revMain .rev-tbl:not(.det) tbody tr.on').getAttribute('data-ym'),
     pts: (document.querySelector('#revRoot polyline.fline') || { getAttribute: () => '' }).getAttribute('points').trim().split(/\s+/).length,
     dots: document.querySelectorAll('#revRoot circle.fdot').length, now: !!document.querySelector('#revRoot line.now') }));
   t('8. 既定の表示の始まりは半年前（11月なら6月）・選んでいる月は今月', st8.first === '2026-06' && st8.sel === '2026-11', st8);
@@ -136,12 +158,12 @@ try {
   t('8c. 折れ線の高さの並びが施設の利用料の大小と同じ向き', fac.every((v, i) => i === 0 || Math.sign(fac[i - 1] - v) === Math.sign(lineY[i] - lineY[i - 1]) || fac[i - 1] === v), { fac, lineY });
   await p.focus('#revRoot input[data-rev="split"]');
   await p.check('#revRoot input[data-rev="split"]');
-  await p.waitForSelector('#revRoot .rev-tbl:not(.det) thead th:nth-child(4)');
+  await p.waitForSelector('#revMain .rev-tbl:not(.det) thead th:nth-child(4)');
   const sp = await p.evaluate(() => {
     const o = revCompute_(), M = o.months.find((x) => x.ym === '2026-11');
     const id0 = String(roster[0].id), id1 = String(roster[1].id), id2 = String(roster[2].id);
     const r0 = M.rows.find((r) => r.key === id0), r1 = M.rows.find((r) => r.key === id1), r2 = M.rows.find((r) => r.key === id2);
-    const heads = [...document.querySelectorAll('#revRoot .rev-tbl:not(.det) thead th')].map((th) => th.textContent);
+    const heads = [...document.querySelectorAll('#revMain .rev-tbl:not(.det) thead th')].map((th) => th.textContent);
     return { sum: M.careVisit + M.careDay + M.careOther === M.care, s0: r0 && r0.visitShare, s1: r1 && r1.visitShare, s2: r2 ? r2.visitShare : 'x', heads, legend: !!document.querySelector('#revRoot .rev-leg .sw.d'), ui: JSON.parse(localStorage.getItem('rmaster_rev_ui')).split };
   });
   const lv0 = await p.evaluate(() => RevenueCalc.normLevel(roster[0].careLevel));
@@ -151,7 +173,7 @@ try {
   if (shots) { fs.mkdirSync(shots, { recursive: true }); await p.screenshot({ path: path.join(shots, 'rev-split.png'), fullPage: true }); }
   await p.focus('#revRoot select[data-rev="startBack"]');
   await p.selectOption('#revRoot select[data-rev="startBack"]', '0');
-  await p.waitForFunction(() => document.querySelector('#revRoot .rev-tbl:not(.det) tbody tr').getAttribute('data-ym') === '2026-11');
+  await p.waitForFunction(() => document.querySelector('#revMain .rev-tbl:not(.det) tbody tr').getAttribute('data-ym') === '2026-11');
   t('8f. 表示の始まりを「今月から」に変えられ、端末に残る', JSON.parse(await p.evaluate(() => localStorage.getItem('rmaster_rev_ui'))).startBack === 0);
   await p.selectOption('#revRoot select[data-rev="startBack"]', '5');
   await p.uncheck('#revRoot input[data-rev="split"]');
@@ -165,7 +187,7 @@ try {
   t('3. 入院の記録（9/11〜9/20）で11月の入金が10日分減る', hosp.absent === 10 && hosp.lost > 0 && hosp.monthLost >= hosp.lost, hosp);
   t('3b. 今入院中で戻る日が分からない方は「今月末に戻る」とみなす（11月分＝1月の入金で入院は11月の30日のうち10/30〜の分）', hosp.r2abs === 30, hosp);
   await p.click('#revRoot tr[data-ym="2026-11"]');
-  const why = await p.$eval('#revRoot .rev-tbl.det', (el) => el.textContent);
+  const why = await p.$eval('#revMain .rev-tbl.det', (el) => el.textContent);
   t('3c. 11月の内訳の理由に「入院 10日」が出る', /入院 10日/.test(why));
 
   /* 4. 入居予定を足す（12/10・要介護3） */
@@ -189,13 +211,13 @@ try {
   t('5b. 端末に氏名を残していない（収支の見通しの鍵にも名簿の氏名が入っていない）', !names.some((n) => (ls.ui || '').includes(n) || (ls.fees || '').includes(n)));
   await p.focus('#revRoot select[data-rev="months"]');   /* 実機では選んだ時にフォーカスが残る（反証レビュー指摘1） */
   await p.selectOption('#revRoot select[data-rev="months"]', '6');
-  await p.waitForFunction(() => document.querySelectorAll('#revRoot .rev-tbl:not(.det) tbody tr').length === 11);
+  await p.waitForFunction(() => document.querySelectorAll('#revMain .rev-tbl:not(.det) tbody tr').length === 11);
   /* 前提の数字を入力中（フォーカスあり）に Enter で確定しても描き直す（反証レビュー指摘1） */
   const bLost = await p.evaluate(() => revCompute_().months[0].care);
   await p.fill('#revRoot input[data-k="deduct"]', '3000');
   await p.press('#revRoot input[data-k="deduct"]', 'Enter');
   await p.waitForTimeout(200);
-  const shownNow = await p.$eval('#revRoot .rev-tbl:not(.det) tbody tr td.tot', (td) => Number(td.textContent.replace(/[^\d]/g, '')));
+  const shownNow = await p.$eval('#revMain .rev-tbl:not(.det) tbody tr td.tot', (td) => Number(td.textContent.replace(/[^\d]/g, '')));
   const calcNow = await p.evaluate(() => revCompute_().months[0].total);
   t('5d. 差し引く単位を入力して確定すると、すぐ表が変わる（入力中の守りに止められない）', shownNow === calcNow && (await p.evaluate(() => revCompute_().months[0].care)) < bLost, { shownNow, calcNow });
   await p.fill('#revRoot input[data-k="deduct"]', '2000');
@@ -226,9 +248,11 @@ try {
   await p.emulateMedia({ media: 'screen' });
   const ov = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   t('7b. PC の幅で横にはみ出さない', ov <= 0, ov);
+  const col = await p.evaluate(() => { const T = document.querySelector('#revMain .rev-tbl:not(.det)'), x = (r) => [...r.children].map((c) => Math.round(c.getBoundingClientRect().right)); return { h: x(T.tHead.rows[0]), b: x(T.tBodies[0].rows[0]), al: getComputedStyle(T.tBodies[0].rows[0].cells[2]).textAlign }; });
+  t('7b2. 表の見出しと数字の列がそろう（出来事の窓の見た目が掛からない）', JSON.stringify(col.h) === JSON.stringify(col.b) && col.al === 'right', col);
   t('7c. 画面の例外0件', errs.length === 0, errs);
   await p.reload({ waitUntil: 'load' });
-  await p.waitForSelector('#revRoot .rev-tbl tbody tr', { timeout: 20000 });
+  await p.waitForSelector('#revMain .rev-tbl tbody tr', { timeout: 20000 });
   t('7d. 読み込み直しても収支の見通しのまま（原則11）', await p.$eval('.vtab[data-v="rev"]', (b) => b.getAttribute('aria-selected')) === 'true');
   await ctx.close();
 
@@ -238,7 +262,7 @@ try {
     await o2.p.waitForFunction(() => window.roster && roster.length > 0, null, { timeout: 20000 });
     await o2.p.waitForSelector(T_REV, { state: 'visible', timeout: 20000 });
     await o2.p.evaluate(() => setView('rev'));
-    await o2.p.waitForSelector('#revRoot .rev-tbl tbody tr', { timeout: 20000 });
+    await o2.p.waitForSelector('#revMain .rev-tbl tbody tr', { timeout: 20000 });
     await o2.p.waitForTimeout(800);
     const ov2 = await o2.p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     t('7e. iPhone の幅（390px）で横にはみ出さない（表は枠の中で横に送る）', ov2 <= 0, ov2);
@@ -246,6 +270,78 @@ try {
     t('7f. iPhone の幅で押す所は高さ44px以上', small.length === 0, small);
     if (shots) await o2.p.screenshot({ path: path.join(shots, 'rev-iphone.png'), fullPage: true });
     await o2.ctx.close();
+  }
+
+  /* 10. 空室と案件（管理者だけ） */
+  {
+    const q = await open('office', 1280, { q: '?view=rev', vac: true }), { p: v, vac } = q;
+    await v.waitForFunction(() => {
+      const e = document.querySelector('#revVac');
+      return e && e.querySelector('.vac-two') && !e.textContent.includes('読み込み中') && REV.st && !REV.stLoading && window.csRateMaster_;
+    }, null, { timeout: 30000 });
+    await v.waitForTimeout(400);
+    const txt = () => v.$eval('#revVac', (e) => e.innerText);
+    const has = (re) => v.waitForFunction((s) => new RegExp(s).test(document.querySelector('#revVac').innerText), re.source, { timeout: 10000 }).then(() => true, () => false);
+    const T1 = await v.$$eval('#revVac .rev-tile', (l) => l.map((e) => e.innerText.replace(/\s+/g, ' ')));
+    t('10. 今の空室・1室1日の額・入院中の減り・止まっている案件の4つが出る', T1.length === 4 && /今の空室 1 ?室/.test(T1[0]) && /入院中 1名/.test(T1[2]) && /止まっている案件 2 ?件/.test(T1[3]), T1);
+    const exp = await v.evaluate(() => {
+      const o = revCompute_(), M = o.months.find((x) => x.ym === '2026-11'), Y = RevenueCalc.yen;
+      const care = (lv) => Math.max(0, o.L.limits[lv] - 2000) * o.L.feePerUnit;
+      const full = M.rows.filter((r) => r.stay === r.md && o.F.fees[r.level] != null);
+      return { day: Y(full.reduce((s, r) => s + r.facilityAccrual + care(r.level), 0) / full.length / 30), hz: Y(care(roster[1].careLevel) / 30),
+        week3: Y((care('要介護3') + o.F.fees['要介護3']) / 30 * 7), m3: Y(care('要介護3') + o.F.fees['要介護3']), m1: Y(care('要介護1') + o.F.fees['要介護1']) };
+    });
+    t('10b. 1室1日の額・入院中の1日の減りが、収支の見通しの計算から出した額と同じ', T1[1].includes(exp.day) && T1[2].includes(exp.hz), { T1, exp });
+    const s1 = await txt();
+    t('10c. 段階ごとに件数と月の合計が並ぶ（確度は掛けない・見送りは出ない）', s1.includes(exp.m3 + '円') && s1.includes(exp.m1 + '円') && /確度は掛けていません/.test(s1) && !/りぬる/.test(s1));
+    t('10d. 止まっている案件に「1週間早く決まると」と、予定の居室の空いた日数が並ぶ', s1.includes('約 ' + exp.week3 + '円') && /103（空いて18日）/.test(s1) && /（平均で）/.test(s1), s1);
+    t('10e. 見込みの数字で請求には使わないと明記し、案件の名前の記号は文字のまま出る', /見込みの数字です。請求には使いません。/.test(s1) && (await v.$$('#revVac td b, #revVac th b')).length === 0);
+    t('10f. 台帳は読み取り1回だけで、開いた画面の名前を添える', vac.cases.length === 1 && vac.cases[0].action === 'get' && vac.cases[0].screen === 'resident-master-rev' && vac.events === 1, vac);
+    if (shots) { fs.mkdirSync(shots, { recursive: true }); await v.locator('#revVac').screenshot({ path: path.join(shots, 'vac-pc.png') }); }
+    await v.click('#vacSum-cases');
+    await v.evaluate(() => { renderRoster(); });
+    await v.waitForTimeout(300);
+    t('10g. 描き直しても、開いた「案件ごとの見込み」が閉じず、台帳も読み直さない', await v.$eval('[data-vac="cases"]', (d) => d.open) && vac.cases.length === 1 && vac.events === 1);
+    const s2 = await v.$eval('[data-vac="cases"]', (d) => d.innerText);
+    t('10g2. 案件ごとの見込みに、入居の予定日と介護度が未定の印が出る', /2026\/12\/10/.test(s2) && /介護度が未定/.test(s2), s2);
+    /* 退去の出来事が入った日に見通しが変わる（出来事の窓を閉じた時の合図） */
+    vac.rows = [evRow(1, 'R04', 'leave', '2026-11-06'), evRow(2, 'R01', 'leave', '2026-11-20')];
+    await v.evaluate(() => { RmVacancy.refresh(); });
+    const up = await has(/今の空室\s*2\s*室/), s3 = await txt();
+    t('10h. 退去の出来事を入れると、確定の前でも空室が2室になり、先の退去が「これからの空室」に出る', up && /出来事・確定前/.test(s3) && /11\/21から 3室/.test(s3), s3.slice(-1500));
+    vac.rows = [];
+    await v.evaluate(() => { RmVacancy.refresh(); });
+    t('10h2. 出来事を取り消すと1室へ戻る', await has(/今の空室\s*1\s*室/));
+    /* 開いたまま朝になった時・押している間に届いた時・名簿が空の時 */
+    await v.evaluate(() => { REV.ptrDown = true; window.revToday_ = () => '2026-11-08'; RmVacancy.show(false); });
+    const held = /103\s*18日/.test(await txt());
+    await v.evaluate(() => { window.dispatchEvent(new PointerEvent('pointerup')); });
+    t('10h3. 日が変わると空いた日数が進み、案件を読み直す（押している間は待ち、離すと出る）', held && await has(/103\s*19日/) && vac.cases.length === 2, vac.cases.length);
+    await v.evaluate(() => { window.__r = roster; roster = []; RmVacancy.show(false); });
+    t('10h4. 名簿が読めていない時は、全室空室と言わない', await has(/名簿をまだ読めていません/) && !/今の空室/.test(await txt()));
+    await v.evaluate(() => { roster = window.__r; RmVacancy.show(false); });
+    vac.fail = true;
+    await v.click('[data-rev="reload"]');
+    t('10i. 台帳を読めない時は知らせ、前に読めた案件で出していると書く', await has(/案件を読めませんでした（前に読めた時の案件/));
+    vac.fail = false;
+    const left = await v.evaluate(() => JSON.stringify(Object.assign({}, localStorage)) + JSON.stringify(Object.assign({}, sessionStorage)) + location.href);
+    t('10j. 端末・住所・console に案件の名前と電話が残らない', !/架空案件|000-9999/.test(left) && !q.logs.some((x) => /架空案件|000-9999/.test(x)));
+    t('10k. 電話などの使わない項目を画面に出さず、Google の台帳を読まない', !(await v.content()).includes('000-9999') && !q.sent.some((a) => /admission/.test(a || '')));
+    t('10l. 横にはみ出さない・画面の例外0件', (await v.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)) <= 0 && q.errs.length === 0, q.errs);
+    Object.assign(q.who, OFFICE);
+    await v.evaluate(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'sb-check-auth-token' })); });
+    await v.waitForFunction(() => revSt_ === 'no', null, { timeout: 10000 });
+    t('10m. 事務所のアカウントへ替わると、案件も金額も画面から消える', !(await v.content()).includes('架空案件') && !(await seen(v, '#revVac')));
+    await q.ctx.close();
+    const m = await open('office', 390, { q: '?view=rev', vac: true });
+    await m.p.waitForSelector('#revVac .vac-two .rev-tbl', { timeout: 30000 });
+    await m.p.waitForTimeout(800);
+    const mo = await m.p.evaluate(() => ({ over: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      small: [...document.querySelectorAll('#revVac summary, #revVac a')].filter((e) => e.offsetParent && e.getBoundingClientRect().height < 44).length }));
+    t('10n. iPhone の幅で横にはみ出さず、押す所は44px以上', mo.over <= 0 && mo.small === 0, mo);
+    t('10o. iPhone の幅でも表の形のまま（見出しが出て、枠の中で横に送る）', await m.p.$eval('#revVac .rev-tbl', (T) => getComputedStyle(T.rows[1]).display === 'table-row' && getComputedStyle(T.tHead).display !== 'none'));
+    if (shots) await m.p.locator('#revVac').screenshot({ path: path.join(shots, 'vac-iphone.png') });
+    await m.ctx.close();
   }
 
   /* 6. 現場端末 */
@@ -256,6 +352,7 @@ try {
     await o3.p.waitForTimeout(1500);
     const csRead = o3.sent.filter((a) => /^cs:|getResident|getBulk/.test(a || ''));
     t('6. 現場端末では週間計画・入院の記録・入居日を読まない', csRead.length === 0, csRead);
+    t('6b. 現場端末では空室と案件の部品・案件・出来事を読まない', o3.vac.cases.length === 0 && o3.vac.events === 0 && o3.files.length === 0, o3.files);
     await o3.ctx.close();
   }
 
@@ -273,6 +370,7 @@ try {
     r.key = await q.p.evaluate(() => document.activeElement.getAttribute('data-v') + '/' + curView);
     r.read = q.sent.filter((a) => a === 'getResident' || /^cs:/.test(a || '')).length;
     t('9. ' + name + '：ボタンも中身も出ない・入院の記録と週間計画を読まない・矢印キーは次のタブへ', !r.btn && r.view !== 'rev' && !r.num && !r.forced && r.read === 0 && !/rev/.test(r.key) && r.key.split('/')[0] === r.key.split('/')[1] && q.errs.length === 0, { r, e: q.errs });
+    t('9. ' + name + '：空室と案件の部品・案件・出来事の一覧を読まない', q.vac.cases.length === 0 && q.vac.events === 0 && q.files.length === 0 && !(await seen(q.p, '#revVac')), { f: q.files, v: q.vac });
     await q.ctx.close();
   };
   await Promise.all([
