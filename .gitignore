@@ -95,6 +95,8 @@
 !/check/menu_freq_e2e.mjs
 !/check/menu_today_stat_e2e.mjs
 !/check/menu_tile_alert_e2e.mjs
+# アプリ切替の浮かぶメニューの通し試験（2026-12-26・架空データ・外へ通信しない）
+!/check/appnav_e2e.mjs
 # 予約を使わない端末で、計画の版の改修の前（git の HEAD）と後の保存データ・送信の中身が同じことを確かめる通し試験（架空データ）
 !/check/care_plan_nochange_e2e.mjs
 # 古い版の週間計画のタブと新しい版のタブが同じ端末にある時に、切り替えた後の計画へ前の計画が混ざらないことを確かめる通し試験（架空データ）
@@ -479,6 +481,9 @@
 !/su-dialog.css
 !/su-shell.js
 !/su-shell.css
+# 右上に浮かぶアプリ切替の丸と一覧の窓（2026-12-26 本人指示）
+!/su-appnav.js
+!/su-appnav.css
 # 事務所の管理画面（勤怠管理・給与）の見た目の仕上げ（2026-11-26・画面だけ・印刷は変えない）
 !/su-office.css
 # 「不具合を報告」と画面の指摘の見た目（2026-10-27）。CSP で直書きの style を禁じる画面でも効くように外の CSS にした
