@@ -210,6 +210,7 @@ const CENSUS = {
   "su-fsemg-badge.js": [],   // メニューの救急の紙の項目なしの札（2026-12-21）: 代入なし（textContent だけ）
   "su-six-calc.js": [],   // メニューの今日の数字の計算（2026-12-25）: 代入なし（純関数だけ）
   "su-six.js": [],   // メニューの今日の数字（2026-12-25）: 代入なし（textContent だけ）
+  "su-tile-alert.js": [],   // メニューの注意の札を赤い星と小窓にまとめる部品（2026-12-25）: 代入なし（textContent だけ）
   "su-tile-badge.js": [],   // メニューの4つの札の共通の作り（2026-12-16）: 代入なし（textContent だけ）
   "su-medwatch-band.js": [],    // メニューの見守りの帯（2026-12-15）: 代入なし（createElement と textContent だけ・姓・見る点・申し送りの候補の文も textContent）
   "su-medwatch-sweep.js": [],   // 見る点を付ける処理（2026-12-15）: 画面に触らない

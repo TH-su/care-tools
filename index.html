@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-A9Ja4aqJ5hX9yngLRxreygyuLa8zZC5i5KUjMhShLLk=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-LUkDN9zrXTAhTfg/H9kSCjH+ovi8Lks0Lq7R4jiC7U8=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <!-- 検索エンジンにこのページと配下ツールを辿らせない。
@@ -73,6 +73,7 @@
 <link rel="preload" as="script" href="su-ins-badge.js?v=2026-12-20">
 <link rel="preload" as="script" href="res-event-calc.js?v=2026-12-23.5">
 <link rel="preload" as="script" href="su-event-badge.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-tile-alert.js?v=2026-12-25">
 <link rel="preload" as="script" href="su-cs-health-auto.js?v=2026-12-13">
 <link rel="preload" as="script" href="su-device-role.js?v=2026-11-08">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
@@ -123,6 +124,8 @@
 <script src="su-ins-badge.js?v=2026-12-20"></script>
 <script src="res-event-calc.js?v=2026-12-23.5"></script>
 <script src="su-event-badge.js?v=2026-12-23"></script>
+<!-- ボタンの中の注意の札を、赤い星の印と小窓にまとめる（2026-12-25 本人指示）。読めない時は今までどおり札の文がボタンの中に出る -->
+<script src="su-tile-alert.js?v=2026-12-25"></script>
 <!-- 接続設定の「接続を確かめる」を、事務所の端末でその日最初にメニューを開いた時に1回だけ、接続設定を隠したフレームで開いて回す（2026-12-13 本人指示）。
      この部品は通信せず端末にも書かない（確かめと控え cs_health_log は接続設定の画面が行う）。読めなくてもメニューは動く -->
 <script src="su-cs-health-auto.js?v=2026-12-13"></script>
@@ -438,6 +441,30 @@ main {
   .foot a { color: var(--tc-navy); }
   .foot a:focus-visible { outline-color: var(--tc-navy); }
   html body .sur-fab { background: var(--tc-navy); color: #fff; }   /* 字の色も書く: su-report.css が届かない時の素のボタンでも藍の地に白い字で読める */
+}
+/* ── 注意の札は赤い星の印と小窓（2026-12-25 本人指示・su-tile-alert.js） ──
+   札の文は、部品が印（data-alert）を付けたボタンの中でだけ見えなくし（読み上げには残す）、ボタンの大きさを札の無い時と同じにする。
+   星はボタンの右上の角に重ね、場所を取らない。画面だけ（紙は今までどおり札の文を刷る） */
+.ta-star { display: none; }
+@media print { .ta-pop { display: none !important; } }
+@media screen {
+  .tile { position: relative; }
+  .tile[data-alert] > :not(.ic):not(.nm):not(.note):not(.ta-star) { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .ta-star { position: absolute; top: -17px; right: -12px; width: 44px; height: 44px; display: flex; align-items: center; justify-content: flex-end; }   /* 右のはみ出しは main の余白 14px の中に収める（横に動かないように） */
+  .ta-star svg { display: block; width: 30px; height: 30px; margin-right: 2px; }
+  .ta-star path { fill: #D50000; stroke: #fff; stroke-width: 1.6; stroke-linejoin: round; paint-order: stroke; }
+  .ta-pop { position: fixed; z-index: 60; box-sizing: border-box; width: max-content; min-width: 240px; max-width: min(380px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: auto;
+    padding: 10px 14px 12px; background: var(--tc-surface, #fff); color: var(--tc-navy); border: 2px solid #D50000; border-radius: 12px; box-shadow: 0 6px 24px rgba(31,42,68,.24); }
+  .ta-pop[hidden] { display: none; }
+  .ta-pop:focus { outline: none; }
+  .ta-pop.ta-thru { pointer-events: none; }
+  .ta-pop .ta-h { margin: 0 0 4px; font-size: 1rem; font-weight: 700; }
+  .ta-pop ul { list-style: none; margin: 0; padding: 0; }
+  .ta-pop li + li { border-top: 1px solid var(--tc-line); }
+  .ta-pop .ta-i { display: block; padding: 8px 0; font-size: 0.9375rem; font-weight: 700; line-height: 1.5; color: var(--tc-danger, var(--due-tx)); }
+  .ta-pop a.ta-i { min-height: 44px; box-sizing: border-box; text-decoration: underline; text-underline-offset: 2px; }
+  .ta-pop a.ta-i:focus-visible { outline: 3px solid var(--tc-focus, var(--tc-navy)); outline-offset: 2px; }
+  .ta-pop .ta-i.ta-red { margin: 6px 0; padding: 8px 10px; color: #fff; background: var(--due-tx); border-radius: 6px; }
 }
 /* 印刷は暗い表示の端末でも明るい紙の色にする（color-scheme を light dark にしたので、色を書いていないリンク等が淡くならないように） */
 @media print { :root { color-scheme: light; } }
@@ -1463,7 +1490,7 @@ main {
       if (more) band.removeChild(more);
       var low = band.querySelector('.td-low');
       if (low) band.removeChild(low);
-      if (pick.rest > 0) band.appendChild(el('p', 'td-more', 'ほか' + pick.rest + '件はメニューの札で確かめてください'));
+      if (pick.rest > 0) band.appendChild(el('p', 'td-more', 'ほか' + pick.rest + '件はメニューの赤い星で確かめてください'));
       if (sp.low.length) band.appendChild(el('p', 'td-low', 'ほか（押されることの少ない札）：' + sp.low.map(function (x) { return x.nm; }).join('・')));
       band.hidden = !pick.list.length && !sp.low.length;
     } catch (e) { /* 出せなくてもメニューは動く */ }
@@ -1568,6 +1595,8 @@ main {
   try { if (window.SUInsBadge) SUInsBadge.start(main); } catch (e) { /* 確かめられなくても動く */ }
   /* 出来事（入院・退院など）のまだ確定していない数の札（本人指示 2026-12-23・su-event-badge.js）。管理者だけ・数だけ */
   try { if (window.SUEventBadge) SUEventBadge.start(main); } catch (e) { /* 確かめられなくても動く */ }
+  /* ボタンの中の注意の札を、赤い星の印と小窓にまとめる（2026-12-25 本人指示・su-tile-alert.js）。札が付く・外れるたびに自分で合わせる */
+  try { if (window.SUTileAlert) SUTileAlert.start(main); } catch (e) { /* 動かなくても札の文がボタンの中に出る */ }
   function fill() {
     if (!window.SUFacility || !SUFacility.ready || !SUFacility.ready()) return;
     var els = document.querySelectorAll('[data-fac-name]');

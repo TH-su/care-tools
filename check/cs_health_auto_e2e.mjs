@@ -154,7 +154,9 @@ try {
     t('開き直しても札は出たまま', /^接続の食い違い3系統/.test(await badge(page) || ''), await badge(page));
 
     console.log('\n— 6. 札を押すと直し方の窓（2026-12-15）—');
-    await page.click('a.tile[href="connection-settings.html"] .due');
+    /* 札の文はボタンにカーソルを合わせた時の小窓に出る（2026-12-25・su-tile-alert.js） */
+    await page.hover('a.tile[href="connection-settings.html"]');
+    await page.click('#tileAlertPop a.ta-i');
     await page.waitForURL(/connection-settings\.html\?view=fix$/, { timeout: 15000 });
     await page.waitForSelector('#csFixDlg[open]', { timeout: 15000 });
     const fx = await page.evaluate(() => ({
