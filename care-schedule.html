@@ -13,7 +13,7 @@
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-cfg-hint.js?v=2026-11-21.2">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
-<link rel="preload" as="script" href="su-resident-hop.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-resident-hop.js?v=2026-12-25">
 <link rel="preload" as="script" href="su-kv-shadow.js?v=2026-11-16">
 <link rel="preload" as="script" href="su-kv.js?v=2026-12-17">
 <link rel="preload" as="script" href="su-roster.js?v=2026-11-17">
@@ -951,8 +951,11 @@ select.inp { cursor: pointer; }
 /* iPhone・iPad 縦（2026-12-23・仮置き）: 見出しのボタンの列が 14px まで縮み、「💾 保存」「印刷」などが1つも見えなかった。
    iPhone はボタンの列を2段目に下ろし、iPad 縦は列を送っても「💾 保存」だけは右端に残す。
    集計の段のボタンは全部が右端に貼り付いて重なっていたので、並べて横に送れる形に戻す（「この方の画面」だけ右端のまま）。画面だけ・PC と紙は変えない */
-@media screen and (max-width: 899px) {
+/* 保存のボタンは、どの幅でもボタンの列の右端に残す（2026-12-25 本人の指示。幅1280 で列があふれ、右端の「💾 保存」が切れていた）。画面だけ */
+@media screen {
   .hdr-btns .savebtn:not([disabled]) { position: sticky; right: 0; z-index: 1; }
+}
+@media screen and (max-width: 899px) {
   .sum-edit-btn:not(#cs-hop-btn) { position: static; margin-left: 0; box-shadow: none; }
 }
 @media screen and (max-width: 700px) {
@@ -1917,7 +1920,7 @@ if(!window.SUDialog) window.SUDialog = {
 <script src="su-print.js?v=2026-11-13"></script>   <!-- A3 週間予定表の見出しの施設名と、印刷の前に施設情報を待つ門だけに使う（2026-11-13） -->
 <script src="su-cfg-hint.js?v=2026-11-21.2"></script>
 <script src="su-perf.js?v=2026-12-06.2"></script>
-<script src="su-resident-hop.js?v=2026-12-23"></script>
+<script src="su-resident-hop.js?v=2026-12-25"></script>
 <!-- 同期データの写し（統合 0005・写しの期間）。supabase-js と su-auth.js は写す時にだけ読み込む -->
 <script src="su-kv-shadow.js?v=2026-11-16"></script>
 <!-- 同期データの保存先の切り替え（統合 0005）。スイッチは su-backend.json -->
