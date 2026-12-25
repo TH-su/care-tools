@@ -136,6 +136,7 @@
 !/check/office_nav_e2e.mjs
 !/check/kintai_sched_hist_e2e.mjs
 !/check/kintai_shift_leak_e2e.mjs
+!/check/kintai_steady_e2e.mjs
 !/check/build-holidays-fixture.mjs
 !/check/kintai_board_e2e.mjs
 !/check/kintai_shaho_e2e.mjs

@@ -185,6 +185,7 @@ try {
   {
     const { ctx, page, errs } = await open(browser, server.url, 'shift', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     await page.waitForSelector('#g-main table.kl-shift tbody tr', { timeout: 20000 });
+    await page.waitForFunction(() => /読み込みました/.test(document.getElementById('g-sync').textContent), null, { timeout: 20000 });   /* 表は先に出て、取り込みの後にもう一度描き直す（2026-12-26） */
     const pinch = (from, to, want) => page.evaluate(([a, b]) => {
       const sw = document.querySelector('.kl-sw'), r = sw.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + Math.min(r.height / 2, 150), tg = sw.querySelector('tbody td');
       const mk = (d) => [new Touch({ identifier: 1, target: tg, clientX: cx - d / 2, clientY: cy }), new Touch({ identifier: 2, target: tg, clientX: cx + d / 2, clientY: cy })];
