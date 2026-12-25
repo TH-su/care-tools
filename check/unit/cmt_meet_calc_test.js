@@ -26,6 +26,9 @@ const nb = C.normBody({ discuss: 'x'.repeat(9000), evil: 1, attendees: [{ id: 'S
 t('中身をそろえる: 知らない項目を落とす・長さを切る・出席者は id・名前・役だけ', nb.discuss.length === 8000 && !('evil' in nb) && nb.attendees.length === 1 && Object.keys(nb.attendees[0]).sort().join() === 'id,name,role' && nb.months === 6, nb);
 t('確かめ: 先の日付の「開催」は断る・出席者なしは断る', /今日まで/.test(C.checkMeet({ status: 'held', date: '2027-01-01', today: T, body: { attendees: [{ id: 'S1', name: '甲' }], discuss: 'a' } })) && /出席者/.test(C.checkMeet({ status: 'held', date: T, today: T, body: { discuss: 'a' } })) && C.checkMeet({ status: 'held', date: T, today: T, body: { attendees: [{ id: 'S1', name: '甲' }], discuss: 'a' } }) === '' && C.checkMeet({ status: 'plan', date: '2027-01-01', today: T, body: {} }) === '');
 t('番号: 記録は英小文字と数字の14字・設定は委員会ごとに決まった番号', /^[a-z0-9]{14}$/.test(C.newId()) && C.newId() !== C.newId() && C.cfgId('abuse') === 'cfg0abuse' && /^[a-z0-9]{8,24}$/.test(C.cfgId('bcp')));
+t('まとめて作る記録の番号: 係と期間の始まりで決まる（2台が同時に作っても同じ番号）・口の形に合う', C.skipId('abuse', '2024-04-01') === 'sk20240401abuse' && C.skipId('abuse', '2024-04-01') !== C.skipId('abuse', '2024-10-01') && /^[a-z0-9]{8,24}$/.test(C.skipId('Very_Long_Committee_Code_Name_X', '2024-04-01')));
+const dup = C.periods('2025-04', 6, T, [{ id: 'a', status: 'skip', date: '2025-09-30' }, { id: 'b', status: 'skip', date: '2025-09-30' }]);
+t('同じ期間の未開催の記録が2件あっても、どちらもその期間に束ねる', dup[0].skips.length === 2 && dup[0].state === 'skip');
 /* 割り振り */
 const rows = [
   { id: 'S1', name: '見本 甲', position: '管理者', jobTitle: '介護職員', c: [{ code: 'abuse', role: 'chair' }] },

@@ -5,7 +5,7 @@
  * ・試験: check/unit/cmt_meet_calc_test.js（架空の職員だけ） */
 (function (root) {
   'use strict';
-  var VERSION = '2026-12-25';
+  var VERSION = '2026-12-26';
 
   function txt(v) { return (v === null || v === undefined) ? '' : String(v); }
   function esc(s) { return txt(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -72,11 +72,11 @@
     var from = startYm + '-01', guard = 0;
     while (from <= today && guard++ < 400) {
       var to = addDays(addMonths(from, months), -1);
-      var p = { from: from, to: to, label: jpYm(from) + '〜' + jpYm(to), held: [], skip: null, state: 'none' };
+      var p = { from: from, to: to, label: jpYm(from) + '〜' + jpYm(to), held: [], skip: null, skips: [], state: 'none' };
       (meets || []).forEach(function (m) {
         if (!m || !isDate(m.date) || m.date < from || m.date > to) return;
         if (m.status === 'held') p.held.push(m);
-        else if (m.status === 'skip' && !p.skip) p.skip = m;
+        else if (m.status === 'skip') { p.skips.push(m); if (!p.skip) p.skip = m; }
       });
       p.state = p.held.length ? 'held' : (to >= today ? 'cur' : (p.skip ? 'skip' : 'none'));
       out.push(p);
@@ -218,6 +218,11 @@
     try { buf = new Uint8Array(14); (root.crypto || require('crypto').webcrypto).getRandomValues(buf); } catch (e) { buf = null; }
     for (i = 0; i < 14; i++) s += abc.charAt((buf ? buf[i] : Math.floor(Math.random() * 256)) % 36);
     return s;
+  }
+  /* 「まとめて作る」の未開催の記録の番号。係と期間の始まりで決まるので、2台の端末が同時に作っても2件目は版の食い違いで書かれない */
+  function skipId(code, from) {
+    var c = txt(code).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14);
+    return 'sk' + txt(from).replace(/[^0-9]/g, '').slice(0, 8) + c;
   }
   function cfgId(code) { var s = 'cfg0' + txt(code).toLowerCase().replace(/[^a-z0-9]/g, ''); while (s.length < 8) s += '0'; return s.slice(0, 24); }
 
@@ -367,7 +372,7 @@
     VERSION: VERSION, CYCLE: CYCLE, CYCLE_MAX: CYCLE_MAX, START_DEF: START_DEF, STATUS_LABEL: STATUS_LABEL, MEMBER_MIN: MEMBER_MIN,
     isDate: isDate, isYm: isYm, addMonths: addMonths, addDays: addDays, jp: jp, jpYm: jpYm,
     parseStart: parseStart, cycleOf: cycleOf, startOf: startOf, periods: periods, nextDue: nextDue, dueText: dueText, missed: missed,
-    agenda: agenda, agendaText: agendaText, normBody: normBody, checkMeet: checkMeet, newId: newId, cfgId: cfgId,
+    agenda: agenda, agendaText: agendaText, normBody: normBody, checkMeet: checkMeet, newId: newId, cfgId: cfgId, skipId: skipId,
     assign: assign, sheet: sheet, listSheet: listSheet, attText: attText
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

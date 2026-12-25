@@ -99,6 +99,14 @@ t('開催の記録の一覧の紙: 期間ごとに出る', p2.n === 1 && p2.page
 t('印刷の後に紙が空・印が外れる', p1.left === 'false' && p2.left === 'false', [p1.left, p2.left]);
 
 /* 5. 開催していない期間の記録をまとめて作る（開催した事にはしない） */
+/* ほかの端末が同じ期間の記録を先に作っていた形（この画面の一覧にはまだ無い） */
+DB.set('sk20240401bcp', { id: 'sk20240401bcp', code: 'bcp', status: 'skip', date: '2025-03-31', body: { from: '2024-04-01', to: '2025-03-31', reason: '先に書いた理由' }, rev: 1, at: '2026-12-25T09:00:00+09:00', void: false });
+/* 周期の選びかけは、会議の箱を描き直しても残る */
+await page.selectOption('#cmtmMonths', '4');
+await page.evaluate(() => { CmtMeet.renderSum(); CmtMeet.renderOrg(); });
+t('周期の選びかけが描き直しで戻らない', await page.evaluate(() => document.getElementById('cmtmMonths').value) === '4');
+await page.selectOption('#cmtmMonths', '6');
+await page.fill('#cmtAlias', '打ちかけの通称');
 const before = [...DB.values()].filter((r) => r.status === 'held').length;
 await page.click('#cmtSkipAllBtn');
 await page.waitForTimeout(500);
@@ -107,6 +115,10 @@ try { await page.waitForFunction(() => /開催していない期間の記録を 
 const skips = [...DB.values()].filter((r) => r.status === 'skip');
 t('まとめて作るのは「開催していない」という記録だけ（開催した記録は増えない・期間が入る・中身は空）',
   skips.length >= 5 && [...DB.values()].filter((r) => r.status === 'held').length === before && skips.every((r) => r.body.from && r.body.to && !r.body.discuss && !r.body.attendees), [skips.length, skips[0]]);
+t('ほかの端末が先に作っていた期間は二重に作らない（先の記録の理由が残る）', /二重に作っていません/.test(await page.textContent('#cmtState')) && [...DB.values()].filter((r) => r.code === 'bcp' && r.status === 'skip' && r.body.from === '2024-04-01').length === 1 && DB.get('sk20240401bcp').body.reason === '先に書いた理由', [await page.textContent('#cmtState')]);
+await page.waitForFunction(() => /記録の無い開催していない期間 0件/.test(document.querySelector('#cmtMeetSum p') ? document.querySelector('#cmtMeetSum p').textContent : ''));
+t('会議の記録を保存しても、構成図の欄の打ちかけが消えない', await page.inputValue('#cmtAlias') === '打ちかけの通称');
+await page.fill('#cmtAlias', await page.evaluate(() => cmtAliasSaved));
 t('まとめて作った後は、記録なしの期間が0件', /記録の無い開催していない期間 0件/.test(await page.textContent('#cmtMeetSum p')));
 const p3 = await paper(() => page.click('#cmtMeet tr.cmtm-skip td.act button:nth-of-type(2)'), 'skip');
 t('未開催の記録の紙: 「この期間は開催していません」と出る', p3.pages === 1 && /開催していない期間の記録/.test(p3.text) && /この期間は開催していません/.test(p3.text), p3);
