@@ -352,6 +352,11 @@ try {
     t('10d. 止まっている案件に「1週間早く決まると」と、予定の居室の空いた日数が並ぶ', s1.includes('約 ' + exp.week3 + '円') && /103（空いて18日）/.test(s1) && /（平均で）/.test(s1), s1);
     t('10e. 見込みの数字で請求には使わないと明記し、案件の名前の記号は文字のまま出る', /見込みの数字です。請求には使いません。/.test(s1) && (await v.$$('#revVac td b, #revVac th b')).length === 0);
     t('10f. 台帳は読み取り1回だけで、開いた画面の名前を添える', vac.cases.length === 1 && vac.cases[0].action === 'get' && vac.cases[0].screen === 'resident-master-rev' && vac.events === 1, vac);
+    const tops = [];
+    for (const w of [1440, 1280, 1024, 900]) { await v.setViewportSize({ width: w, height: 900 }); tops.push([w].concat(await v.$$eval('#revVac .vac-two thead', (l) => l.map((x) => Math.round(x.getBoundingClientRect().top * 10) / 10)))); }
+    await v.setViewportSize({ width: 1280, height: 900 });
+    t('10f2. 「空いている部屋」と「止まっている案件」の表の見出しの行が、どの幅でも同じ高さにそろう', tops.every((x) => x.length === 3 && Math.abs(x[1] - x[2]) < 1), tops);
+    if (shots) { await v.evaluate(() => { const b = document.querySelector('[data-sc="sync"]'); if (b) b.parentNode.style.visibility = 'hidden'; }); }   /* 画面の下に付いた帯が表に重なって写らないように */
     if (shots) { fs.mkdirSync(shots, { recursive: true }); await v.locator('#revVac').screenshot({ path: path.join(shots, 'vac-pc.png') }); }
     await v.click('#vacSum-cases');
     await v.evaluate(() => { renderRoster(); });

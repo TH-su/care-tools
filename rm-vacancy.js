@@ -171,8 +171,8 @@
     h += '<div class="vac-two"><div><h3>空いている部屋</h3>';
     if (!o.rooms) h += p('数えられません。');
     else if (!E.length) h += p('今、空いている部屋はありません。');
-    else h += table('空いた日数は、最後の退去日の翌日から今日まで（施設の中で移って空いた部屋は、長めに出ます）', ['居室', '空いた日数', '最後の退去日', '次の入居'],
-      E.map(function (e) { return [e.room, e.days == null ? '記録なし' : e.days + '日' + (e.undated ? '以内' : ''), e.left ? dayY(e.left) : '—', e.next ? day(e.next) : '—']; }));
+    else h += table('最後の退去日の翌日から数えた日数', ['居室', '空いた日数', '最後の退去日', '次の入居'],
+      E.map(function (e) { return [e.room, e.days == null ? '記録なし' : e.days + '日' + (e.undated ? '以内' : ''), e.left ? dayY(e.left) : '—', e.next ? day(e.next) : '—']; })) + p('施設の中で移って空いた部屋は、空いた日数が長めに出ます。');   /* 表の説明は1行に収める（右の表と見出しの行の高さをそろえる・本人指示 2026-12-26） */
     h += '</div><div><h3>止まっている案件</h3>';
     if (noCase) h += p(loading);
     else if (!nStuck) h += p('止まっている案件はありません。');
