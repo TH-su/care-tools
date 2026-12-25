@@ -64,6 +64,8 @@ async function open(role, width, o) {
   const who = Object.assign({}, o.who || ADMIN);
   const ctx = await browser.newContext({ viewport: { width: width || 1280, height: 900 }, locale: 'ja-JP', timezoneId: 'Asia/Tokyo' });
   const sent = [], vac = { cases: [], events: 0, rows: [], fail: false };
+  /* 入院中に止まる額の登録（統合 0261）の偽物。o.stop: 初めの行・'none' は口が無い時 */
+  const stopDb = { row: o.stop || { rev: 0, meal: null, utility: null, base: null }, gets: 0, puts: [], fail: false };
   let roster = null;
   await ctx.route(fx.match, (route) => {
     let body = {};
@@ -106,6 +108,18 @@ async function open(role, width, o) {
     const v = ev ? { ok: true, ver: 1, today: '2026-11-07', rows: vac.rows } : (vac.fail ? { ok: false, error: '架空の断り', code: 'role' } : { ok: true, rev: 1, data: { candidates: CASES } });
     return route.fulfill({ status: 200, contentType: 'application/json', headers: h, body: JSON.stringify(v) });
   });
+  await ctx.route(/\/rest\/v1\/rpc\/rev_absent_stop_(get|put)/, (route) => {
+    const h = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' }, q = route.request();
+    if (q.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: h });
+    const out = (v, st) => route.fulfill({ status: st || 200, contentType: 'application/json', headers: h, body: JSON.stringify(v) });
+    if (stopDb.row === 'none') { stopDb.gets++; return out({ code: 'PGRST202', message: 'none' }, 404); }
+    if (/_get/.test(q.url())) { stopDb.gets++; return out(Object.assign({ ok: true, ver: 1 }, stopDb.row)); }
+    const b = JSON.parse(q.postData() || '{}'); stopDb.puts.push(b);
+    if (stopDb.fail) return route.abort();
+    if (b.p_rev !== stopDb.row.rev) return out(Object.assign({ ok: false, error: 'conflict' }, stopDb.row));
+    stopDb.row = { rev: b.p_rev + 1, meal: b.p_meal, utility: b.p_utility, base: null };
+    return out({ ok: true, written: true, rev: stopDb.row.rev });
+  });
   if (!who.mfa && who.row === 'admin') await ctx.route(/\/auth\/v1\/user/, (route) => {   /* 6桁の前の管理者: 登録済みの認証アプリの一覧（架空・まだ登録なし） */
     const h = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: h });
@@ -120,12 +134,12 @@ async function open(role, width, o) {
   p.on('request', (q) => { if (/(rm-vacancy|vacancy-calc|admission-kpi-calc)\.js/.test(q.url())) files.push(q.url()); });
   p.on('pageerror', (e) => errs.push(String(e && e.message)));
   await p.goto(srv.url + '/resident-master.html' + (o.q || ''), { waitUntil: 'load' });
-  return { ctx, p, sent, errs, who, vac, logs, files };
+  return { ctx, p, sent, errs, who, vac, logs, files, stopDb };
 }
 
 try {
   /* ── 事務所PC ── */
-  const { ctx, p, sent, errs } = await open('office', 1280);
+  const { ctx, p, sent, errs, stopDb } = await open('office', 1280);
   await p.waitForFunction(() => window.roster && roster.length > 0, null, { timeout: 20000 });
   await p.waitForSelector(T_REV, { state: 'visible', timeout: 20000 });
   t('0. 管理者には「💴 収支の見通し（管理者機能）」のボタンが出る', (await p.textContent(T_REV)).trim() === '💴 収支の見通し（管理者機能）');
@@ -196,17 +210,23 @@ try {
   t('3d. 9月の入院10日分の食費・光熱費（18,000円）が利用した月で減り、受け取りは10月に差し引く（施設情報の額を使う）', stop.f - stop.sep === 18000 && stop.sepCash === stop.f && stop.f - stop.octCash === 18000 && /介護報酬と食費・光熱費/.test(stop.tile) && !/入院中に止まる/.test(stop.warn), stop);
   await p.click('#revRoot tr[data-ym="2026-10"]');
   t('3e. 10月の内訳の理由に、前の月の入院で差し引いた額が出る', /前の月の入院 10日で食費・光熱費 −18,000円/.test(await p.$eval('#revMain .rev-tbl.det', (el) => el.textContent)));
-  await p.fill('#revRoot input[data-rev="stop"][data-k="meal"]', '30000');
-  await p.press('#revRoot input[data-rev="stop"][data-k="meal"]', 'Enter');
-  await p.waitForTimeout(200);
-  const st2 = await p.evaluate(() => ({ v: revStop_(), ls: localStorage.getItem('rmaster_rev_stop'), src: document.getElementById('revStopSrc').textContent, btn: document.getElementById('revFeeReset').hidden }));
-  t('3f. 画面で食費を直すと、すぐ数え直して金額だけを端末に残す・戻すボタンが出る', st2.v.stop.total === 39000 && st2.ls === '{"meal":30000,"utility":9000}' && /この端末/.test(st2.src) && !st2.btn, st2);
-  await p.fill('#revRoot input[data-rev="stop"][data-k="meal"]', '');
-  await p.press('#revRoot input[data-rev="stop"][data-k="meal"]', 'Enter');
-  await p.fill('#revRoot input[data-rev="stop"][data-k="utility"]', '');
-  await p.press('#revRoot input[data-rev="stop"][data-k="utility"]', 'Enter');
-  t('3f2. 両方を空にすると施設情報の額に戻り、欄にもその額が出る', await p.$$eval('#revRoot input[data-rev="stop"]', (l) => l.map((e) => e.value).join()) === '45000,9000');
-  await p.evaluate(() => { localStorage.removeItem('rmaster_rev_stop'); SUFacility.__s = SUFacility.section; SUFacility.section = (n) => (n === 'residenceFees' ? { monthly: SUFacility.__s(n).monthly } : SUFacility.__s(n)); revRedraw_(); });
+  /* 直すと共通 DB に登録され、全部の端末に効く。端末には残さない（本人指示 2026-12-25「私の手作業が極限まで減るよう」） */
+  const IN = (k) => '#revRoot input[data-rev="stop"][data-k="' + k + '"]';
+  const put = async (k, v) => { await p.fill(IN(k), v); await p.press(IN(k), 'Enter'); await p.waitForTimeout(300); };
+  const st0 = () => p.evaluate(() => ({ total: (revStop_().stop || {}).total, src: document.getElementById('revStopSrc').textContent, ls: Object.keys(localStorage).filter((k) => /rev_stop/.test(k)).length, vals: [...document.querySelectorAll('#revRoot input[data-rev="stop"]')].map((e) => e.value).join() }));
+  await put('meal', '30000');
+  const st2 = await st0();
+  t('3f. 画面で食費を直すと共通 DB に登録され、すぐ数え直す・端末には残さない', st2.total === 39000 && st2.ls === 0 && /全部の端末/.test(st2.src) && JSON.stringify(stopDb.puts) === '[{"p_meal":30000,"p_utility":9000,"p_rev":0}]', { st2, puts: stopDb.puts });
+  stopDb.fail = true; await put('meal', '31000'); stopDb.fail = false;
+  const st3 = await st0();
+  t('3f2. 登録できない時は元の額に戻り、計算も変えない', st3.total === 39000 && st3.vals === '30000,9000', st3);
+  stopDb.row = { rev: 5, meal: 41000, utility: 9500, base: null }; await put('meal', '32000');
+  const st4 = await st0();
+  t('3f3. ほかの端末が先に直していた時は上書きせず、今の額を出す', stopDb.row.meal === 41000 && st4.vals === '41000,9500' && st4.total === 50500, st4);
+  await put('meal', ''); await put('utility', '');
+  const st5 = await st0();
+  t('3f4. 両方を空にすると施設情報の額に戻り、欄にもその額が出る', st5.vals === '45000,9000' && /施設情報/.test(st5.src) && stopDb.row.meal === null && stopDb.row.utility === null, { st5, row: stopDb.row });
+  await p.evaluate(() => { SUFacility.__s = SUFacility.section; SUFacility.section = (n) => (n === 'residenceFees' ? { monthly: SUFacility.__s(n).monthly } : SUFacility.__s(n)); revRedraw_(); });
   t('3g. 額がどこにも無い時は、入院で減る分が少ないと知らせる', /入院中に止まる食費・光熱費の額が入っていない/.test(await p.$eval('#revMain .rev-warn', (e) => e.textContent)) && /介護報酬だけ/.test(await p.$$eval('#revMain .rev-tile', (l) => l[3].textContent)));
   await p.evaluate(() => { SUFacility.section = SUFacility.__s; revRedraw_(); });
 
@@ -378,13 +398,23 @@ try {
 
   /* 6. 現場端末 */
   {
+    const fee1 = sample.residenceFees.monthly['要介護1'];
+    for (const [nm, row, src, warn] of [['登録済みの額を、手で入れずに使う', { rev: 1, meal: 40000, utility: 8000, base: fee1 }, /登録済みの額/, null],
+      ['登録の元の料金表と今の利用料の表が違う時は知らせる', { rev: 1, meal: 40000, utility: 8000, base: fee1 + 5000 }, /登録済みの額/, /税の扱いか料金の改定を確かめて/],
+      ['口が無い時（統合 0261 の前）は施設情報の額で動き、画面からは直せない', 'none', /施設情報の額・画面から登録する準備がまだ/, null]]) {
+      const q = await open('office', 1280, { q: '?view=rev', stop: row });
+      await q.p.waitForFunction((re) => { const e = document.getElementById('revStopSrc'); return e && new RegExp(re).test(e.textContent); }, src.source, { timeout: 15000 });
+      const r = await q.p.evaluate(() => ({ total: revStop_().stop.total, w: (document.querySelector('#revMain .rev-warn') || {}).textContent || '', ro: document.querySelector('#revRoot input[data-rev="stop"]').readOnly, val: document.querySelector('#revRoot input[data-rev="stop"]').value }));
+      t('16. ' + nm, r.total === (row === 'none' ? 54000 : 48000) && r.val === (row === 'none' ? '45000' : '40000') && r.ro === (row === 'none') && (warn ? warn.test(r.w) : !/入院中に止まる/.test(r.w)) && q.stopDb.gets === 1 && q.stopDb.puts.length === 0, { r, gets: q.stopDb.gets });
+      await q.ctx.close();
+    }
     const o3 = await open('field', 1280);
     await o3.p.waitForTimeout(1500);
     await o3.p.evaluate(() => { try { setView('rev'); } catch (e) { /* 止めの画面 */ } });
     await o3.p.waitForTimeout(1500);
     const csRead = o3.sent.filter((a) => /^cs:|getResident|getBulk/.test(a || ''));
     t('6. 現場端末では週間計画・入院の記録・入居日を読まない', csRead.length === 0, csRead);
-    t('6b. 現場端末では空室と案件の部品・案件・出来事を読まない', o3.vac.cases.length === 0 && o3.vac.events === 0 && o3.files.length === 0, o3.files);
+    t('6b. 現場端末では空室と案件の部品・案件・出来事を読まない', o3.vac.cases.length === 0 && o3.vac.events === 0 && o3.files.length === 0 && o3.stopDb.gets === 0, o3.files);
     await o3.ctx.close();
   }
 
@@ -402,7 +432,7 @@ try {
     r.key = await q.p.evaluate(() => document.activeElement.getAttribute('data-v') + '/' + curView);
     r.read = q.sent.filter((a) => a === 'getResident' || /^cs:/.test(a || '')).length;
     t('9. ' + name + '：ボタンも中身も出ない・入院の記録と週間計画を読まない・矢印キーは次のタブへ', !r.btn && r.view !== 'rev' && !r.num && !r.forced && r.read === 0 && !/rev/.test(r.key) && r.key.split('/')[0] === r.key.split('/')[1] && q.errs.length === 0, { r, e: q.errs });
-    t('9. ' + name + '：空室と案件の部品・案件・出来事の一覧を読まない', q.vac.cases.length === 0 && q.vac.events === 0 && q.files.length === 0 && !(await seen(q.p, '#revVac')), { f: q.files, v: q.vac });
+    t('9. ' + name + '：空室と案件の部品・案件・出来事の一覧を読まない', q.vac.cases.length === 0 && q.vac.events === 0 && q.files.length === 0 && q.stopDb.gets === 0 && !(await seen(q.p, '#revVac')), { f: q.files, v: q.vac });
     await q.ctx.close();
   };
   await Promise.all([
