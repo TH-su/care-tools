@@ -4,9 +4,36 @@
    ★読むだけ。入居者マスタ・週間計画には1バイトも書かない。
    ★端末に残すのは表示の選び（期間・入金/発生）と施設の利用料の表（金額だけ）だけ。氏名・介護度・入院の記録・見通しに足した予定は残さない（メモリだけ）。
    ★現場端末では取りに行かない・出さない。
+   ★管理者（2段階認証まで済ませたログイン）だけ。事務所のアカウントにはボタンも中身も出さず、計算のための読み取りもしない（代表者の決定 2026-12-25）。
+     直リンク（?view=rev）・前に開いていた表示の控え（rmaster_view）からも開けない。隠すのは集計した金額の画面で、もとの記録の権限は変えていない。
    ★入院の期間は入居者マスタの入院/復帰の記録（stateLog）から作る。stateLog は getBulk に無いので、対象の方の分を getResident で1人ずつ読む（同時3本）。 */
 var REV_UI_KEY='rmaster_rev_ui', REV_FEES_KEY='rmaster_rev_fees';
 var REV_DEFAULT_LIMITS={'要支援1':5032,'要支援2':10531,'要介護1':16765,'要介護2':19705,'要介護3':27048,'要介護4':30938,'要介護5':36217};   /* 週間計画の報酬マスタの既定と同じ（読めなかった時だけ使い、画面に出す） */
+/* ── 管理者かの確かめ（薬情の取り込みの入口 yjGate_ と同じ作法）──
+   revSt_: wait＝確かめ中／ok＝管理者／no＝管理者でない／err＝確かめられなかった。ok の時だけ読む・計算する・出す。
+   again: 開いた後の確かめ直し（画面に戻った時・別のタブでログインが変わった時）。答えが届くまで今の表示のまま、
+   通信の失敗では変えない。管理者でなくなったと分かったら、中身を捨てて標準の一覧へ戻す */
+var revSt_='wait', revGateGen_=0;
+function revOk_(){ return revSt_==='ok'&&getDeviceRole()!=='field'; }
+function revGate_(again, fresh){
+  var gen=++revGateGen_, dg=devGen;
+  function set(s){
+    var was=revSt_; revSt_=s;
+    var b=$('viewTabs').querySelector('.vtab[data-v="rev"]'); if(b) b.hidden=!revOk_();
+    if(revOk_()){ if(curView==='rev'&&was!=='ok'){ revEnsure(false); revRedraw_(); } return; }
+    if(was==='ok'||s==='no') revPurge_();
+    if(curView!=='rev') return;
+    if(s==='no') setView('std'); else revRedraw_();
+  }
+  if(getDeviceRole()==='field'||typeof Promise==='undefined'||!mcHasLogin_()){ set('no'); return; }
+  if(!again&&revSt_!=='ok') set('wait');
+  msAuthLoad_().then(function(){ return window.SUAuth.check(fresh?{fresh:true}:undefined); }).then(function(st){
+    if(gen!==revGateGen_||dg!==devGen) return;
+    /* 期限切れの更新が通信で失敗した時は「ログインしていない」と返る。端末にログインの印が残っていれば確かめられなかった扱い（su-app-gate.js と同じ） */
+    if(!st||st.status===window.SUAuth.STATUS.ERROR||(st.status===window.SUAuth.STATUS.SIGNED_OUT&&mcHasLogin_())){ if(revSt_!=='ok') set('err'); return; }
+    set(st.status===window.SUAuth.STATUS.OK&&st.role==='admin'?'ok':'no');
+  }).catch(function(){ if(gen===revGateGen_&&dg===devGen&&revSt_!=='ok') set('err'); });
+}
 var csRateMaster_=null;   /* 週間計画の報酬マスタ（a4EnsureDayMap が読んだ時に一緒に持つ・メモリだけ） */
 var csShare_=null;        /* 週間計画の予定から数えた訪問の割合 {byMid, byName}（同じ応答から作る・氏名は突き合わせにだけ使う・メモリだけ） */
 /* 収支の見通しが使う報酬マスタ（限度額・1単位の円）も同じ応答から持つ（2回取らない・メモリだけ・2026-11-07）。
@@ -87,12 +114,12 @@ function revShareOf_(r){
 }
 function revStart_(){ return RevenueCalc.addMonths(revToday_().slice(0,7), -REV.ui.startBack); }
 function revEnsure(force){
-  if(getDeviceRole()==='field') return;
+  if(!revOk_()) return;
   if(!window.RevenueCalc) return;
   bkEnsure(!!force);
   if(force||!REV.csAsked){
     REV.csAsked=true;
-    if(force){ a4DayMap=null; a4DayFailAt=0; }
+    if(force||!csRateMaster_){ a4DayMap=null; a4DayFailAt=0; }   /* 報酬マスタを捨てた後（revPurge_）は、デイ利用日の控えが新しくても読み直す（控えからは報酬マスタが戻らないため） */
     a4EnsureDayMap().then(function(msg){ REV.csMsg=msg||''; if(curView==='rev') renderRoster(); });
   }
   if(force){ REV.st=null; REV.stTried={}; REV.stBad=0; REV.stGen++; REV.stLoading=false; }
@@ -184,6 +211,7 @@ function revCompute_(){
 /* ── 描く ── */
 function revHtml(mainOnly){
   if(getDeviceRole()==='field'){ revPurge_(); if(mainOnly) return null; return '<div class="empty">現場端末では収支の見通しを表示しません</div>'; }
+  if(!revOk_()){ if(mainOnly) return null; return '<div class="empty">'+(revSt_==='err'?'管理者のログインを確かめられませんでした。電波・Wi-Fi を確かめてから、ページを読み込み直してください':'管理者のログインを確かめています…')+'</div>'; }
   if(!window.RevenueCalc){ if(mainOnly) return null; return '<div class="empty">収支の計算の部品（revenue-calc.js）を読み込めませんでした。ページを読み込み直してください</div>'; }
   revBind_();
   revLoadStates_();   /* まだ読んでいない方だけ（読み終えていれば何もしない） */
@@ -194,7 +222,8 @@ function revHtml(mainOnly){
   var vv=function(M){ return b==='cash'?M.careVisit:M.careVisitAccrual; }, dv=function(M){ return b==='cash'?M.careDay:M.careDayAccrual; }, ov=function(M){ return b==='cash'?M.careOther:M.careOtherAccrual; };
   if(!REV.sel||!ms.some(function(M){ return M.ym===REV.sel; })){ var cy=revToday_().slice(0,7); REV.sel=ms.some(function(M){ return M.ym===cy; })?cy:ms[0].ym; }
   var h='<div class="rev-hd"><h2>💴 収支の見通し</h2><span class="rev-st" id="revStatus" role="status" aria-live="polite">'+esc(revStatusText_())+'</span>'+
-     '<button type="button" class="rev-btn" data-rev="reload">🔄 最新に取り直す</button></div>';
+     '<button type="button" class="rev-btn" data-rev="reload">🔄 最新に取り直す</button></div>'+
+     '<p class="rev-note">入退居や入院の影響をすぐ見るための見込みです。実際の入金に合わせた補正はしていないので、経営の判断には実際の入金と合わせた数字を使ってください。</p>';
   var hd=h; h='';
   /* 知らせる帯（前提が欠けている時） */
   var warn=[];

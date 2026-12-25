@@ -99,6 +99,7 @@ function loadData(){
   if(rmOn_())refreshRoster();else setSync('未接続');
   srevStart(); // stateRev 追い読み開始（URL未設定中は tick が無動作・二重呼びは内部ガード）
   mcStart();   // 薬の変更候補（管理者だけ・現場端末では何もしない）（2026-10-06）
+  revGate_();  // 収支の見通し（管理者だけ・現場端末では出さない）（代表者の決定 2026-12-25）
   yjGate_();   // 薬情の取り込みの入口（管理者だけ・現場端末では出さない）（2026-10-22）
   if(typeof RmHvMed!=='undefined'&&RmHvMed) RmHvMed.gate();   // 受診の結果の薬（rm-hvmed.js・事務所・管理者だけ・現場端末では出さない）（2026-12-05）
   if(typeof RmGenoFam!=='undefined'&&RmGenoFam) RmGenoFam.gate();   // 家族構成図からの直しの候補（rm-genofam.js・事務所・管理者だけ・現場端末では出さない）（2026-12-12）
@@ -1100,7 +1101,8 @@ function init(){
       var d=(e.key==='ArrowRight'||e.key==='ArrowDown')?1:(e.key==='ArrowLeft'||e.key==='ArrowUp')?-1:0;
       if(!d)return;
       e.preventDefault();
-      var n=vtabs[(i+d+vtabs.length)%vtabs.length];
+      var k=i; do{ k=(k+d+vtabs.length)%vtabs.length; }while(vtabs[k].hidden&&k!==i);   /* 隠しているタブ（管理者だけの収支の見通し）は飛ばす（2026-12-25） */
+      var n=vtabs[k];
       n.focus(); setView(n.getAttribute('data-v'));
     });
   });
@@ -1410,3 +1412,6 @@ document.addEventListener('DOMContentLoaded',init);
 document.addEventListener('DOMContentLoaded',function(){ try{ rmResolveWho_(); }catch(e){} });
 window.addEventListener('storage',function(e){ if(e.key===null || /^sb-[a-z0-9]+-auth-token$/.test(e.key||'')){ try{ rmResolveWho_(); }catch(e2){} } });
 document.addEventListener('visibilitychange',function(){ if(!document.hidden){ try{ rmResolveWho_(); }catch(e){} } });
+/* 収支の見通し（管理者だけ）も、開いた後にログインが変わったら確かめ直す。入口の確かめ（rmGate_）を通る前は何もしない（2026-12-25） */
+window.addEventListener('storage',function(e){ if(rmGateOk_&&(e.key===null||/^sb-[a-z0-9]+-auth-token$/.test(e.key||''))){ try{ revGate_(true,true); }catch(e2){ rmNote_('収支の見通しの確かめ直し', e2); } } });
+document.addEventListener('visibilitychange',function(){ if(rmGateOk_&&!document.hidden){ try{ revGate_(true); }catch(e){ rmNote_('収支の見通しの確かめ直し', e); } } });

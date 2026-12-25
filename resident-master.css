@@ -55,6 +55,7 @@ input,select,textarea{font-family:inherit; font-size: 0.9375rem}
 .view-tabs{display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; border-bottom:2px solid var(--g2)}
 .vtab{min-height:44px; padding:8px 14px; border:none; border-bottom:3px solid transparent; margin-bottom:-2px;
       background:none; font-size: 0.875rem; font-weight:700; color:var(--g6); cursor:pointer}
+.vtab[hidden]{display:none !important}   /* 管理者だけの収支の見通し（2026-12-25） */
 .vtab.on{color:var(--pri); border-bottom-color:var(--pri)}
 .vtab:hover{color:var(--pri)}
 .vtab:focus-visible{outline:2px solid var(--pri); outline-offset:-2px; border-radius:6px}
