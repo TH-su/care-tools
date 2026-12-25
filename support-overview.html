@@ -17,6 +17,8 @@
 <link rel="preload" as="script" href="so-accept-calc.js?v=2026-12-17.2">
 <link rel="preload" as="script" href="visit-overview.js?v=2026-12-05">
 <link rel="preload" as="script" href="overview-compare.js?v=2026-12-17">
+<link rel="preload" as="script" href="visit-recon-calc.js?v=2026-12-26">
+<link rel="preload" as="script" href="visit-recon.js?v=2026-12-26">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
@@ -561,6 +563,7 @@ body {
 <script>(function () { if (document.documentElement.getAttribute('data-ov-mode') !== 'compare') return; document.getElementById('ovCss').media = 'not all'; document.getElementById('ovCmpCss').media = 'all'; })();</script>
 <!-- 見た目の共通の型（画面だけ・印刷は変えない・代表者の決定 2026-11-02） -->
 <link rel="stylesheet" href="su-theme.css?v=2026-12-25">
+<link rel="stylesheet" href="visit-recon.css?v=2026-12-26">   <!-- 実績と照合の窓（画面だけ・2026-12-26） -->
 <link rel="stylesheet" href="su-print.css?v=2026-11-13">   <!-- 紙の見出しの施設名・印刷日（.su-print-head・印刷だけ・2026-11-13） -->
 </head>
 <body>
@@ -599,6 +602,7 @@ body {
   <button class="hdr-btn" id="btnPrint" aria-label="A3縦で印刷">印刷</button>
   <button class="hdr-btn" id="btnPrintMonth" aria-label="直近4週の盤面を週ごとにA3横1枚で印刷">4週を1枚</button>
   <button class="hdr-btn" id="btnPrintAccept" aria-label="受入れ相談がしやすい時間帯の案内をA4縦1枚で印刷">受入れ案内を印刷</button>
+  <button class="hdr-btn" id="btnRecon" aria-label="ワイズマンの実績の一覧とワークスケジュールの予定を比べる" hidden>実績と照合</button>   <!-- 事務所の端末だけ（visit-recon.js が出す・2026-12-26） -->
   <span class="src-state" id="srcState" role="status" hidden></span>   <!-- 読み先の札は見出しの最後（出す時だけ下に1行・ボタンを動かさない） -->
 </header>
 <div id="copyBand" class="copy-band" role="status" aria-live="polite" hidden>⚠️ 共通のデータベースから読めず、Google の写しから表示しています。写しは古いことがあります。ログインし直すか、時間をおいて読み込み直してください。</div>
@@ -2393,6 +2397,9 @@ if (!document.documentElement.hasAttribute('data-ov-mode')) init();   // 全支�
 <script src="visit-overview.js?v=2026-12-05"></script>
 <!-- 左右比較の盤面（?view=compare）の処理（左右の連動と幅700px以下のタブ）。ほかの盤面では何もしない -->
 <script src="overview-compare.js?v=2026-12-17"></script>
+<!-- 実績と照合の窓（ワイズマンの実績の一覧とワークスケジュールの予定・事務所の端末だけ・2026-12-26） -->
+<script src="visit-recon-calc.js?v=2026-12-26"></script>
+<script src="visit-recon.js?v=2026-12-26"></script>
 <!-- 見出しの下の初回の案内の帯（2026-11-02 本人の決定）。×で閉じた端末では出さない。画面の動き・保存・印刷には触れない -->
 <script src="su-intro.js?v=2026-12-06"></script>
 <!-- インターネットにつながっていない時の帯（2026-11-12 商用化の見直し・画面だけ・通信と保存には触れない） -->
