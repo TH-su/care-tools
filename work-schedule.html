@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-gTRMXwmeFZje+0fwe9AvjiVJHVnJsVr2wI9El4w0hhI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-RxUsaCCXf5k1D8I1JvZpu9gS8daLbQ33oOLISyQmC8A='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-10-27">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-12-17">
@@ -805,6 +805,20 @@ body.su-print-staff24 #rp-print, body.su-print-staff24range #rp-print { display:
 #mStaff24 .rp-range-list li:last-child { border-bottom: 0; }
 #mStaff24 .rp-range-list .rp-go { min-height: 44px; min-width: 44px; font-size: 1rem; }
 #mStaff24 .rp-range-list .ng { color: var(--ng); font-weight: 700; }
+
+/* 幅900px以上の画面では、上のボタンの字を2行に割らず1行に収める（2026-12-25・寸法は仮置き）。
+   iPhone・iPad 縦と印刷は変えない。指で使う端末（iPad 横）は高さ44px */
+@media screen and (min-width:900px){
+  .tray-head{gap:4px;flex-wrap:wrap}
+  .tray-head > span:first-child{white-space:nowrap}
+  .tray-head .tray-btn{white-space:nowrap;padding-left:5px;padding-right:5px;letter-spacing:-.02em}
+}
+@media screen and (min-width:900px) and (pointer:fine){
+  .tray-head .tray-btn{min-height:32px}
+}
+@media screen and (min-width:900px) and (pointer:coarse){
+  .tray-head .tray-btn{min-height:44px}
+}
 </style>
 <script src="su-errors.js?v=2026-10-27"></script>
 <script src="su-dialog.js?v=2026-12-17"></script>
@@ -24130,7 +24144,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    *   ・WS_APP_VER … 送る盤面に付ける「アプリの版」の印。Supabase の kv_put がこれより古い（または無い）盤面の書き込みを断る
    *   ・眠りから覚めた（時計が5分以上飛んだ）／10分以上隠れていたタブが戻った時は、公開中の版を確かめ終えるまで送受信を止める
    *   ・使っていない時（3分操作なし）は30分ごとに確かめ、新しい版があれば読み込み直す（日付は URL に残る＝同じ画面に戻る） */
-  var WS_BUILD = '20261225021644';
+  var WS_BUILD = '20261225204607';
   var WS_APP_VER = 2026122403;   /* 2026-12-24 翌日へ写した夜勤の枠・片づけた中身の無い枠を、前の版の画面が開いた時に元へ戻して送らないよう上げた（サーバーの下限は上げていない）
                                   * （2026122401: 2026-12-24 手で作った20分未満の札を読み込みで捨てないようにした。前の版の画面が、開いただけでその札を捨てて送り返さないよう上げた
                                   * （サーバーの下限は上げていない。古い画面は自動の読み込み直しで入れ替わる））
