@@ -1,0 +1,112 @@
+/* check/kintai_shift_leak_e2e.mjs — 勤怠管理の「シフトの反映漏れの見張り」と「打刻の自動の読み直し」（代表者の指示 2026-12-25）の通し試験と撮影
+ *   node check/kintai_shift_leak_e2e.mjs（check/ で npm install 済みか NODE_PATH に playwright。run-all には入れない）
+ * 偽のデータベース（check/fixtures/kintai.mjs ＋ シフトの読み口・月の変わりの印の偽物）で本物の Chromium を開き、
+ *   1. シフトと勤怠が合っていれば帯を出さない
+ *   2. 勤怠に入っていない予定・職員の一覧に居ない人に残ったマスを、帯と「職員と番号」の下の一覧で知らせる
+ *   3. 打刻どおりに数える人（freeStaff）のシフトの時刻が、日ごと・シフト表・個人の月に出る
+ *   4. 月の一覧・個人の月を開いたままでも、打刻が入ると読み直しなしで出る（表の横の位置は動かない）。印が同じ間は月を読まない
+ *   5. 画面のエラー 0
+ * を確かめ、check/out/kintai_shift_leak/ に絵を残す。★架空データだけ。
+ */
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadPlaywright, startServer, ensureDir, FIXED_TIME } from './lib.mjs';
+import * as FX from './fixtures/kintai.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.join(HERE, '..');
+const OUT = ensureDir(path.join(HERE, 'out', 'kintai_shift_leak'));
+const { chromium } = loadPlaywright();
+let pass = 0, fail = 0;
+const t = (n, c, e) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (e !== undefined ? '  → ' + JSON.stringify(e).slice(0, 500) : '')); } };
+const YM = '2026-01', DAY = '2026-01-13';
+const SHIFT_STAFF = [{ id: 'sK01', name: '見本 一郎', mainDivision: '施設' }, { id: 'sK02', name: '見本 二美', mainDivision: '訪問' }, { id: 'sK03', name: '見本 三太', mainDivision: '通所' }];
+
+/* 勤怠の予定からシフトの勤務表を作る（はじめは必ず合う） */
+function world() {
+  const m = FX.monthOf(YM), cells = {};
+  m.schedule.forEach((r) => { (cells[r.staff_id] = cells[r.staff_id] || {})[+r.work_date.slice(8)] = r.kind === 'paid' ? '有' : '9-18'; });
+  return { month: m, cells, rev: 'r1', gets: 0 };
+}
+async function open(browser, base, w, tab, vp) {
+  const ctx = await browser.newContext({ viewport: vp || { width: 1280, height: 900 }, locale: 'ja-JP', timezoneId: 'Asia/Tokyo' });
+  await ctx.addInitScript((s) => { for (const k in s) if (localStorage.getItem(k) == null) localStorage.setItem(k, s[k]); }, Object.assign({}, FX.storage, { kintai_tab: tab, kintai_ym: YM }));
+  for (const r of FX.routes) await ctx.route(r.match, r.handle);
+  await ctx.route(/\/rest\/v1\/rpc\/(shift_pull|kintai_month_get|kintai_month_rev)/, (route) => {
+    const req = route.request(), cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    const json = (v) => route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(v) });
+    if (/shift_pull/.test(req.url())) return json({ ok: true, entries: { staff: { data: SHIFT_STAFF, rev: 1 }, symbols: { data: [], rev: 1 }, settings: { data: {}, rev: 1 }, ['sched:' + YM + ':plan']: { data: { cells: w.cells, subCells: {}, meta: { locked: true } }, rev: 1 } } });
+    if (/month_rev/.test(req.url())) return json(w.rev);
+    const p = JSON.parse(req.postData() || '{}');
+    if (p.p_ym !== YM) return json(FX.monthOf(p.p_ym));
+    w.gets++; return json(w.month);
+  });
+  const page = await ctx.newPage();
+  await page.clock.setFixedTime(FIXED_TIME);
+  const errs = [];
+  page.on('pageerror', (e) => errs.push(String(e)));
+  await page.goto(base + '/kintai.html');
+  await page.waitForFunction(() => /読み込みました/.test(document.body.textContent), null, { timeout: 20000 });
+  return { ctx, page, errs };
+}
+const poke = (page) => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));   /* 30秒の時計の代わり（同じ quietReload を呼ぶ） */
+
+const server = await startServer(ROOT);
+const browser = await chromium.launch();
+try {
+  console.log('\n— 1・2. 反映漏れの見張り —');
+  {
+    const w = world(), { ctx, page, errs } = await open(browser, server.url, w, 'home');
+    t('シフトと勤怠が合っていれば帯を出さない', !/勤怠に入っていない予定/.test(await page.textContent('#g-main')), (await page.textContent('#g-main')).slice(0, 300));
+    await ctx.close();
+    w.cells.sK99 = { 5: '9-15', 6: '休' };   /* 職員の一覧に居ない人 */
+    w.month.schedule = w.month.schedule.filter((r) => !(r.staff_id === 'sK02' && r.work_date === DAY));
+    const b = await open(browser, server.url, w, 'home');
+    const band = await b.page.$$eval('#g-main .band.warn', (x) => x.map((y) => y.textContent).join('\n'));
+    t('帯に人数・名前・日数', /入っていない予定が 2 人分/.test(band) && /見本 二美（1日）/.test(band), band);
+    await b.page.click('[data-tab="staff"]');
+    await b.page.waitForSelector('text=シフトから反映していない予定');
+    t('「職員と番号」の下に日とわけ', /01\/13/.test(await b.page.textContent('#g-main')) && /一覧に居ないため/.test(await b.page.textContent('#g-main')));
+    await b.page.screenshot({ path: path.join(OUT, 'leak_staff.png'), fullPage: true });
+    t('画面のエラー 0', errs.concat(b.errs).length === 0, errs.concat(b.errs));
+    await b.ctx.close();
+  }
+  console.log('\n— 3. 打刻どおりに数える人 —');
+  {
+    const w = world(); w.month.settings.config.freeStaff = { sK02: true };
+    const { ctx, page, errs } = await open(browser, server.url, w, 'day');
+    await page.selectOption('#g-date', DAY);
+    const row = async () => page.$$eval('#g-main tbody tr', (r) => (r.map((x) => x.textContent).find((x) => /二美/.test(x)) || ''));
+    t('日ごと: 打刻が無くてもシフトの時刻が出る', /9:00〜18:00（シフト・打刻どおりに数える）/.test(await row()), await row());
+    await page.screenshot({ path: path.join(OUT, 'free_day.png') });
+    await page.click('[data-tab="shift"]');
+    const cell = await page.textContent('button.kl-sb[data-sid="sK02"][data-date="' + DAY + '"]');
+    t('シフト表: 時刻が出る', /9:00-18:00/.test(cell), cell);
+    await page.click('#g-main button.kl-nm[data-sid="sK02"]');
+    await page.waitForSelector('#g-staff');
+    t('個人の月: 時刻が出て「予定なし」と出ない', /シフト・打刻どおりに数える/.test(await page.textContent('#g-main .ktc-day')) && !/予定なし/.test(await page.textContent('#g-main .ktc-day')));
+    await page.screenshot({ path: path.join(OUT, 'free_person.png') });
+    t('画面のエラー 0', errs.length === 0, errs);
+    await ctx.close();
+  }
+  console.log('\n— 4. 打刻の自動の読み直し —');
+  for (const tab of ['grid', 'person']) {
+    const w = world(), { ctx, page, errs } = await open(browser, server.url, w, tab, { width: 900, height: 800 });
+    await poke(page); await page.waitForTimeout(400);
+    const g0 = w.gets; await poke(page); await page.waitForTimeout(400);
+    t(tab + ': 印が同じ間は月を読まない', w.gets === g0, [g0, w.gets]);
+    await page.evaluate(() => { const e = document.querySelector('#g-main .tw'); if (e) e.scrollLeft = 120; });
+    const left = await page.evaluate(() => document.querySelector('#g-main .tw').scrollLeft), before = await page.textContent('#g-main');
+    w.month.punches = [{ id: 1, staff_id: 'sK01', at: DAY + 'T00:01:00+00:00', kind: 'in', source: 'tablet' }, { id: 2, staff_id: 'sK01', at: DAY + 'T09:00:00+00:00', kind: 'out', source: 'tablet' }];
+    w.rev = 'r2';
+    await poke(page);
+    const ok = await page.waitForFunction((b) => document.querySelector('#g-main').textContent !== b, before, { timeout: 5000 }).then(() => true, () => false);
+    t(tab + ': 開いたままで打刻が出る', ok && /7:59/.test(await page.textContent('#g-main')));
+    t(tab + ': 表の横の位置は動かない', (await page.evaluate(() => document.querySelector('#g-main .tw').scrollLeft)) === left, left);
+    t(tab + ': 画面のエラー 0', errs.length === 0, errs);
+    await ctx.close();
+  }
+} finally { await browser.close(); server.close && server.close(); }
+console.log(`\n合計 ${pass + fail} / 失敗 ${fail}`);
+process.exit(fail ? 1 : 0);

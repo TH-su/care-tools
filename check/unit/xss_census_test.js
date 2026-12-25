@@ -367,6 +367,7 @@ const CENSUS = {
   "kintai-monitor.js": [], /* v5（2026-11-20）: 管理者のホームの箱の純関数（DOM に触れない） */
   "kintai-staffing-calc.js": [],   /* 2026-11-28: 今日の人員配置の純関数（決まりの確かめ・数え方。DOM に触れない） */
   "kintai-staffing.js": [],        /* 2026-11-28: 今日の人員配置と設定の決まりの欄。HTML の文を返すだけで代入しない（代入は kintai.js の m.innerHTML の1か所・外からの値は esc） */
+  "kintai-shift-check.js": [],   /* 2026-12-25: シフトと勤怠の予定の突き合わせの純関数（DOM に触れない） */
   "kintai-today.js": [],   /* 2026-11-27: ホームの今日の出勤状況（1人1行）の純関数（DOM に触れない） */
   "kintai-sched-hist.js": [],   /* 2026-12-17: シフトの読み込みで変わった予定の純関数（DOM に触れない・文字を返すだけ。代入は kintai.js の m.innerHTML の1か所・外からの値は esc） */
   "kintai-rules.js": [],

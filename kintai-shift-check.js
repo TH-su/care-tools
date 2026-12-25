@@ -1,0 +1,74 @@
+/* kintai-shift-check.js — シフト作成の予定が勤怠に漏れなく入ったかを、読み込みのたびに突き合わせる純関数（2026-12-25 新設・代表者の指示「確実に漏れがないことを確認」）
+ * ════════════════════════════════════════════════════════════════
+ * ・知らせだけ。予定・打刻・数えた時間・給与は変えない
+ * ・DOM・通信・console・時計を持たない。予定の作り方は kintai-calc.js（buildSchedule・staffVisible）を呼ぶだけで、ここに持たない
+ * ・試験は check/unit/kintai_shift_check_test.js
+ * ・氏名・番号などの個人情報をこのファイルに書かない
+ */
+(function (root) {
+  'use strict';
+  var C = (typeof require !== 'undefined' && typeof window === 'undefined') ? require('./kintai-calc.js') : root.KintaiCalc;
+
+  function ms(v) { return v ? Date.parse(v) : 0; }   /* DB と画面で時刻の書き方（Z・+00:00）が違うので、値で比べる */
+  function keyOf(r) { return [r.staff_id, r.work_date, r.kind, ms(r.start_at), ms(r.end_at)].join('|'); }
+  function dayKey(r) { return r.staff_id + '|' + r.work_date; }
+
+  /* opts: {
+   *   months:   [{ ym, plan, nextPlan, rows }]（rows は取り込みで作った予定の行）
+   *   staff:    シフトの職員の一覧・symbols・settings（シフトの設定）
+   *   schedule: 取り込んだ後に勤怠から読んだ予定の行（kintai_month_get の schedule）
+   *   edits:    予定の手直し（kintai_month_get の sched_edits）。手直しのある日はシフトと違ってよいので比べない
+   *   known:    勤怠の職員 [{ staff_id, name, active }]
+   *   period:   { from, to }（この月分の日だけを見る）
+   * }
+   * 返す: [{ staff_id, name, why, dates:[…], alert }]（1人・理由ごとに1行）
+   *   missing … シフトにあるのに、同じ時刻の予定が勤怠に無い
+   *   gone    … シフトの職員の一覧に居ない人に、勤務のマスが残っている（職員の削除など）
+   *   hidden  … 休職・非表示・退職の月の後の人に、勤務のマスが残っている（反映しないのが決まり）
+   *   alert は帯で知らせるか（missing と、勤怠で休止にしていない gone だけ） */
+  function leaks(opts) {
+    var o = opts || {}, p = o.period || {}, out = [], by = {}, have = {}, edited = {}, known = {}, inList = {};
+    (o.schedule || []).forEach(function (r) { have[keyOf(r)] = 1; });
+    (o.edits || []).forEach(function (e) { if (e && !e.voided_at) edited[dayKey(e)] = 1; });
+    (o.known || []).forEach(function (s) { known[s.staff_id] = s; });
+    (o.staff || []).forEach(function (s) { if (s && typeof s.id === 'string') inList[s.id] = s; });
+    function inPer(d) { return (!p.from || d >= p.from) && (!p.to || d <= p.to); }
+    function add(sid, why, date, alert) {
+      var k = sid + '|' + why, st = inList[sid], kn = known[sid];
+      if (!by[k]) { by[k] = { staff_id: sid, name: String((kn && kn.name) || (st && st.name) || sid), why: why, dates: [], alert: alert }; out.push(by[k]); }
+      if (by[k].dates.indexOf(date) < 0) by[k].dates.push(date);
+    }
+    (o.months || []).forEach(function (m) {
+      (m.rows || []).forEach(function (r) {
+        if (inPer(r.work_date) && !edited[dayKey(r)] && !have[keyOf(r)]) add(r.staff_id, 'missing', r.work_date, true);
+      });
+      /* 取り込みで飛ばした人のマス: 仮に在籍として同じ読み方で予定にし、勤務・有休が残っている人だけを拾う */
+      var ids = {}, plan = m.plan || {}, k;
+      for (k in plan.cells || {}) ids[k] = 1;
+      for (k in plan.subCells || {}) ids[k] = 1;
+      var ghost = Object.keys(ids).filter(function (id) { return !C.staffVisible(inList[id], m.ym); }).map(function (id) {
+        var st = inList[id];
+        return { id: id, name: String((st && st.name) || (known[id] && known[id].name) || id), mainDivision: st && st.mainDivision };
+      });
+      if (!ghost.length) return;
+      C.buildSchedule({ ym: m.ym, plan: plan, nextPlan: m.nextPlan || {}, staff: ghost, symbols: o.symbols || [], settings: o.settings || {} }).rows.forEach(function (r) {
+        if (!inPer(r.work_date)) return;
+        var kn = known[r.staff_id];
+        if (inList[r.staff_id]) add(r.staff_id, 'hidden', r.work_date, false);
+        else add(r.staff_id, 'gone', r.work_date, !(kn && kn.active === false));
+      });
+    });
+    out.forEach(function (x) { x.dates.sort(); });
+    return out;
+  }
+
+  var WHY = {
+    missing: 'シフトにある予定が勤怠に入っていません。「シフトを取り込み直す」を押しても残る時は、締めてある月分の日か、不具合です',
+    gone: 'シフトの職員の一覧に居ないため反映していません。勤務する人なら、シフト作成で職員を登録し直してください。勤務しない人なら、このままで構いません',
+    hidden: 'シフトで休職・非表示・退職の月の後になっているため反映していません。勤務する人なら、シフト作成の職員の設定を直してください'
+  };
+
+  var api = { leaks: leaks, WHY: WHY };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (typeof window !== 'undefined') window.KintaiShiftCheck = api;
+})(typeof window !== 'undefined' ? window : this);

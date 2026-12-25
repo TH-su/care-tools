@@ -132,6 +132,7 @@
 !/check/kintai_names_e2e.mjs
 !/check/office_nav_e2e.mjs
 !/check/kintai_sched_hist_e2e.mjs
+!/check/kintai_shift_leak_e2e.mjs
 !/check/build-holidays-fixture.mjs
 !/check/kintai_board_e2e.mjs
 !/check/kintai_shaho_e2e.mjs
@@ -390,6 +391,8 @@
 !/kintai-monitor.js
 # ホームの今日の出勤状況（予定・勤務の1つごとに1行）の純関数（2026-11-27）。計算だけで、職員の氏名・時間は含まない
 !/kintai-today.js
+# シフトの予定が勤怠に漏れなく入ったかの突き合わせの純関数（2026-12-25）。計算だけで、職員の氏名・時間は含まない
+!/kintai-shift-check.js
 !/kintai-staffing-calc.js
 !/kintai-staffing.js
 !/kintai-rules.js
