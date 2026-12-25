@@ -1,0 +1,90 @@
+# 公開後の画面の確かめ（自動）— 公開が終わるたびに、公開サイトの本物の画面を開いて確かめる（2026-12-26 新設・本人指示）
+#
+# ・確かめるのは打刻・自分の勤怠・勤怠管理・給与の4つ。中身は check/live-check.mjs の冒頭
+# ・画面と部品は公開サイトの本物・データベースの答えは架空データの偽物。本番のデータは読まない・書かない・打刻もしない
+# ・「公開」が動いても配っていない時（後の版があるので見送った時）は確かめない
+# ・確かめている間に次の版が公開された時は、そちらの回が確かめるので、古い回は取りやめる
+# ・失敗しても公開は取り消さない（公開の手順 pages.yml には触らない）。知らせは、実行の記録の赤い×と GitHub からの失敗のメールだけ（Issue は作らない）
+name: 公開後の画面の確かめ
+
+on:
+  workflow_run:
+    workflows: ["公開"]
+    types: [completed]
+  # この道具を直した時: 手元の画面と、今の公開サイトの両方で動くことを、取り込む前に確かめる
+  pull_request:
+    branches: [main]
+    paths:
+      - 'check/live-check.mjs'
+      - '.github/workflows/live-check.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  judge:
+    name: 本当に配ったかを見る
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      go: ${{ steps.see.outputs.go }}
+    steps:
+      - name: 「公開」の実行の中の「配る」の段が動いたかを見る
+        id: see
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          n=1
+          if [ -n "$RUN" ]; then
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/jobs" --jq '[.jobs[].steps[] | select(.name == "配る" and .conclusion != "skipped")] | length')
+          fi
+          if [ "$n" -gt 0 ]; then echo "go=1" >> "$GITHUB_OUTPUT"; else
+            echo "go=0" >> "$GITHUB_OUTPUT"
+            echo "この回の「公開」は配っていないので、確かめません（後の版の公開の時に確かめます）" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  live:
+    name: 本番の画面を開いて確かめる
+    needs: judge
+    if: needs.judge.outputs.go == '1'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    concurrency:
+      group: live-check-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'site' }}
+      cancel-in-progress: true
+    steps:
+      - name: リポジトリを取り出す（公開した版）
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Node を用意する
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: ブラウザの道具を入れる
+        run: bash check/ci-install.sh browser
+
+      - name: 日本語の字形を入れる
+        run: bash check/ci-install.sh apt fonts-noto-cjk
+
+      - name: 手元の画面で道具を確かめる（この道具の PR の時だけ）
+        if: github.event_name == 'pull_request'
+        run: node check/live-check.mjs --local
+
+      - name: 公開サイトの画面を開いて確かめる（この道具の PR の時は、中身の違いを知らせるだけにする）
+        run: node check/live-check.mjs ${{ github.event_name == 'pull_request' && '--same warn' || '' }}
+
+      - name: 画面の写し（架空データ）を成果物として残す
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: live-check-shots
+          path: check/out/live/
+          retention-days: 14
+          if-no-files-found: ignore
