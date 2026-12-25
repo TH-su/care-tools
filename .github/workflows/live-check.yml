@@ -11,12 +11,20 @@ on:
   workflow_run:
     workflows: ["公開"]
     types: [completed]
-  # この道具を直した時: 手元の画面と、今の公開サイトの両方で動くことを、取り込む前に確かめる
+  # この道具・4つの画面・共通部品・架空の答えを直した時: 手元の画面で通ることを、取り込む前に確かめる（公開してから初めて落ちないように）
+  # 今の公開サイトも開く。公開中の画面がその PR より前の物の時は、そちらの失敗は知らせるだけ
   pull_request:
     branches: [main]
     paths:
       - 'check/live-check.mjs'
       - '.github/workflows/live-check.yml'
+      - 'kintai*'
+      - 'payroll*'
+      - 'su-*'
+      - 'check/fixtures/kintai.mjs'
+      - 'check/fixtures/payroll.mjs'
+      - 'check/lib.mjs'
+      - 'check/ci-install.sh'
   workflow_dispatch:
 
 permissions:
@@ -73,11 +81,11 @@ jobs:
       - name: 日本語の字形を入れる
         run: bash check/ci-install.sh apt fonts-noto-cjk
 
-      - name: 手元の画面で道具を確かめる（この道具の PR の時だけ）
+      - name: 手元の画面で道具を確かめる（PR の時だけ）
         if: github.event_name == 'pull_request'
         run: node check/live-check.mjs --local
 
-      - name: 公開サイトの画面を開いて確かめる（この道具の PR の時は、中身の違いを知らせるだけにする）
+      - name: 公開サイトの画面を開いて確かめる（PR の時は、中身の違いを知らせるだけにする）
         run: node check/live-check.mjs ${{ github.event_name == 'pull_request' && '--same warn' || '' }}
 
       - name: 画面の写し（架空データ）を成果物として残す

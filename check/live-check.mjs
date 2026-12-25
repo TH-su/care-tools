@@ -19,6 +19,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { loadPlaywright, startServer, parseArgs, ensureDir } from './lib.mjs';
 import * as KF from './fixtures/kintai.mjs';
@@ -26,8 +27,9 @@ import * as PF from './fixtures/payroll.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = parseArgs(process.argv.slice(2));
-const srv = args.local ? await startServer(ROOT) : null;
-const BASE = String(srv ? srv.url : args.base || 'https://th-su.github.io/care-tools').replace(/\/+$/, '');
+/* 手元でも、公開サイトと同じくフォルダの下の住所（/care-tools/）で配る（頭からの住所で書いた部品の間違いに気づけるように） */
+const srv = args.local ? await startServer(path.dirname(ROOT)) : null;
+const BASE = String(srv ? srv.url + '/' + encodeURIComponent(path.basename(ROOT)) : args.base || 'https://th-su.github.io/care-tools').replace(/\/+$/, '');
 const WARN = args.same === 'warn';
 const WAIT = Number(args.wait || 720);
 const SHOTS = ensureDir(path.resolve(String(args.shots || path.join(ROOT, 'check/out/live'))));
@@ -35,7 +37,7 @@ const PAGES = ['kintai-clock.html', 'kintai-self.html', 'kintai.html', 'payroll.
 const SB = KF.URL, PROFILE = 'facility-profile.json';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-let pass = 0, fail = 0;
+let pass = 0, fail = 0, differs = false;   /* differs: 公開中の中身がこの版と違う */
 /* 場面は同時に回すので、行の頭に画面の名前を付ける */
 const tester = (where) => (n, c, e) => { if (c) pass++; else fail++; console.log((c ? '  ✓ ' : '  ✗ ') + where + ': ' + n + (!c && e !== undefined ? '  → ' + JSON.stringify(e).slice(0, 600) : '')); };
 
@@ -60,11 +62,13 @@ async function waitPublished() {
     console.log('  … 公開した版がまだ行き渡っていません（' + bad.length + ' 件）。15秒後にもう一度見ます');
     await sleep(15000);
   }
+  if (bad.length) differs = true;
   if (bad.length && WARN) console.log('  ⚠ 公開中の中身がこの版と違います（知らせるだけ）: ' + bad.join('、'));
   else t('4つの画面と部品 ' + list.length + ' 件が、公開した版と1バイトも違わない', !bad.length, bad);
+  if (srv) return;   /* 本番の施設情報はリポジトリに無い */
   const p = await get(PROFILE);
-  let ok = false; try { const v = JSON.parse(String(p.body)); ok = p.status === 200 && !!v && typeof v === 'object' && !Array.isArray(v); } catch (e) { ok = false; }
-  t('施設情報が読める（中身は出さない）', ok, p.status);
+  let ok = false; try { const v = JSON.parse(String(p.body)); ok = p.status === 200 && !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length > 0 && !p.body.equals(repoFile('facility-profile.sample.json')); } catch (e) { ok = false; }
+  t('施設情報が読め、見本のままでない（中身は出さない）', ok, p.status);
 }
 
 /* ── 画面を開く ── */
@@ -87,7 +91,8 @@ async function open(name, file, o) {
   if (o.time) { await page.clock.install({ time: o.time }); await page.clock.resume(); }
   page.on('pageerror', (e) => errors.push(String((e && e.message) || e)));
   page.on('console', (m) => { if (m.type() === 'error' && !/^Failed to load resource/.test(m.text())) errors.push('console: ' + m.text()); });   /* CSP の止めはここに来る。読めない部品は下で数える */
-  page.on('requestfailed', (r) => { const why = (r.failure() || {}).errorText; if (r.url().startsWith(BASE + '/') && why !== 'net::ERR_ABORTED') bad404.push(r.url().slice(BASE.length) + ' ' + why); });
+  page.on('requestfailed', (r) => { const why = (r.failure() || {}).errorText; const u = new URL(r.url()), under = r.url().startsWith(BASE + '/');
+    if (u.origin === new URL(BASE).origin && (!under || why !== 'net::ERR_ABORTED')) bad404.push(u.pathname + ' ' + (under ? why : '公開のフォルダの外の住所')); });
   page.on('response', (r) => {
     if (!r.url().startsWith(BASE + '/')) return;
     const rel = decodeURIComponent(new URL(r.url()).href.slice(BASE.length + 1).split(/[?#]/)[0]);
@@ -158,7 +163,7 @@ const selfRoute = (seen) => ({ match: SB + '/functions/v1/kintai-self', handle: 
 
 /* この道具を作った時（2026-12-26）に見つけた、前からある崩れ。画面を直したらここから外す（新しい崩れを通すために足さない）:
    勤怠管理の設定のタブは、iPhone の幅で休暇の種類の表が 19px はみ出す（設定は事務所の PC で使う） */
-const KNOWN_WIDE = ['勤怠管理（iPhone） settings'];
+const KNOWN_WIDE = { '勤怠管理（iPhone） settings': 24 };   /* 許す幅（px）。これより広がったら不合格 */
 /* 出ているタブを1つずつ開く。どのタブも中身が出て、読めない・エラーの知らせが無い */
 async function walkTabs(s, main, sync) {
   const tabs = await s.page.evaluate(() => Array.from(document.querySelectorAll('nav.tabs [data-tab]')).filter((b) => !b.hidden).map((b) => b.dataset.tab));
@@ -170,7 +175,7 @@ async function walkTabs(s, main, sync) {
       return b.getAttribute('aria-selected') === 'true' && !e.querySelector('.skel') && e.textContent.trim().length > 20 && !/中|…/.test(document.querySelector(y).textContent);
     }, [k, main, sync], { timeout: 15000 }).then(() => true, () => false);
     const band = await s.page.evaluate((m) => Array.from(document.querySelectorAll(m + ' .band.ng')).map((e) => e.textContent.trim()).filter((x) => /読めません|読み込めません|エラー|つながりません/.test(x)).join(' / '), main);
-    const over = await overBy(s.page), known = KNOWN_WIDE.includes(s.name + ' ' + k);
+    const over = await overBy(s.page), known = over <= (KNOWN_WIDE[s.name + ' ' + k] || 0);
     if (over > 0 && known) console.log('  ⚠ ' + s.name + ': 「' + k + '」のタブが横に ' + over + 'px はみ出す（分かっている崩れ・知らせるだけ）'); else if (over > 0) wide.push(k + ' ' + over + 'px');
     if (!ok || band) { ng.push(k + (band ? '（' + band.slice(0, 80) + '）' : '（開かない）')); await s.shot('タブ_' + k); }
   }
@@ -184,7 +189,7 @@ console.log('— ' + BASE + ' —');
 await waitPublished();
 const gate = (app) => async (s) => {
   await s.page.waitForSelector('#su-app-gate', { timeout: 20000 });
-  s.t('覆いが出て、中身を出さない', await s.page.evaluate((a) => { const e = document.querySelector(a), g = document.getElementById('su-app-gate').getBoundingClientRect(); return (!e || e.hidden || getComputedStyle(e).display === 'none') && g.width >= innerWidth && g.height >= innerHeight; }, app));
+  s.t('覆いが出て、中身を出さない', await s.page.evaluate((a) => { const e = document.querySelector(a), g = document.getElementById('su-app-gate').getBoundingClientRect(); return !!e && (e.hidden || getComputedStyle(e).display === 'none') && g.width >= innerWidth && g.height >= innerHeight; }, app));
 };
 const punch = async (s, sent) => {
   const p = s.page;
@@ -236,6 +241,7 @@ const jobs = [
 /* 3場面ずつ同時に回す */
 await Promise.all([0, 1, 2].map(async () => { while (jobs.length) await jobs.shift()(); }));
 const diff = [...checked].filter(([, ok]) => !ok).map(([f]) => f);
+if (diff.length) differs = true;
 if (diff.length && WARN) console.log('  ⚠ 画面が読んだ物に、この版と違う物があります（知らせるだけ）: ' + diff.join('、'));
 else tester('公開中の中身')('画面が実際に読んだファイル ' + checked.size + ' 件（後から読む部品を含む）も、公開した版と同じ', checked.size > PAGES.length && !diff.length, diff);
 
@@ -243,4 +249,12 @@ await browser.close(); if (srv) await srv.close();
 const line = '合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗';
 console.log('\n────────── ' + line + ' ──────────');
 if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, (fail ? '❌ ' : '✅ ') + '本番の画面（打刻・自分の勤怠・勤怠管理・給与）: ' + line + '（' + BASE + '）\n\nデータベースの答えは架空データの偽物。本番のデータベースとのつながりと実際のログインは確かめていない。\n');
+if (fail && WARN && differs) { console.log('⚠ 公開中の画面はこの版より前の物なので、上の失敗は知らせるだけにします（合否は手元の画面の段で決めます）'); process.exit(0); }
+/* 確かめている間に次の版が配られると、2つの版が混ざって落ちることがある。2分待って最初から1回だけやり直す
+   （次の版の公開なら、その間にそちらの回が始まり、この回は取りやめになる）。やり直しでも落ちた時だけ不合格。1回目の失敗は上に残る */
+if (fail && !srv && !WARN && !args.again) {
+  console.log('\n⚠ 1回目は失敗がありました。2分待って、最初から1回だけやり直します');
+  await sleep(120000);
+  process.exit(spawnSync(process.execPath, [fileURLToPath(import.meta.url), ...process.argv.slice(2), '--again'], { stdio: 'inherit' }).status === 0 ? 0 : 1);
+}
 process.exit(fail ? 1 : 0);

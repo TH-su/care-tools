@@ -15,12 +15,13 @@ const step = (/select\(\.name == "([^"]+)"/.exec(WF) || [])[1];
 t('配ったかを見る段の名前が pages.yml にある', !!step && PUB.includes('      - name: ' + step + '\n'), step);
 t('公開した版を取り出して比べる', WF.includes('ref: ${{ github.event.workflow_run.head_sha || github.sha }}'));
 t('失敗を無視しない', !/continue-on-error|\|\| *true/.test(WF));
-t('中身の違いを知らせるだけにするのは、道具の PR の時だけ', /run: node check\/live-check\.mjs \$\{\{ github\.event_name == 'pull_request' && '--same warn' \|\| '' \}\}/.test(WF));
+t('中身の違いを知らせるだけにするのは、PR の時だけ', /run: node check\/live-check\.mjs \$\{\{ github\.event_name == 'pull_request' && '--same warn' \|\| '' \}\}/.test(WF));
 t('読むだけの権限で動く', /\npermissions:\n  contents: read\n  actions: read\n\n/.test(WF) && !/: write/.test(WF));
 const pages = ['kintai-clock.html', 'kintai-self.html', 'kintai.html', 'payroll.html'];
 t('打刻・自分の勤怠・勤怠管理・給与を開く', pages.every((p) => TOOL.includes("'" + p + "'") && fs.existsSync(path.join(ROOT, p))));
+t('4つの画面と部品・架空の答えを直した PR でも、取り込む前に手元の画面で回る', ['kintai*', 'payroll*', 'su-*', 'check/fixtures/kintai.mjs', 'check/fixtures/payroll.mjs', 'check/lib.mjs'].every((p) => WF.includes("\n      - '" + p + "'\n")) && WF.includes('run: node check/live-check.mjs --local\n'));
 t('公開サイトのほかへの通信を止める', TOOL.includes("r.request().url().startsWith(BASE + '/') ? r.continue() : r.abort()") && !TOOL.includes('SU_CHECK_LIVE_NET'));
-t('分かっている横のはみ出しは決めた1つだけ（新しい崩れを通すために足さない）', TOOL.includes("const KNOWN_WIDE = ['勤怠管理（iPhone） settings'];"));
+t('分かっている横のはみ出しは決めた1つだけ（新しい崩れを通すために足さない）', TOOL.includes("const KNOWN_WIDE = { '勤怠管理（iPhone） settings': 24 };"));
 
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 process.exit(fail ? 1 : 0);
