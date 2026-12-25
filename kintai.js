@@ -5080,6 +5080,7 @@
     $('g-prev').addEventListener('click', function () { if (settingsLeaveOk()) setYm(C.prevYm(ym)); });
     $('g-next').addEventListener('click', function () { if (settingsLeaveOk()) setYm(C.nextYm(ym)); });
     if (window.KintaiNames) { $('g-names').hidden = false; $('g-names').addEventListener('click', function () { window.KintaiNames.open({ manage: true, officeName: officeName, onChange: namesChanged }); }); }   /* 打刻画面の名前（kintai-names.js・2026-12-23） */
+    if (window.KintaiRejects) window.KintaiRejects.start($('g-rejects'), { onAdded: function () { monthCache = {}; quietReload(); } });   /* 記録されていない打刻の知らせ（kintai-rejects.js・2026-12-26） */
     $('g-import').addEventListener('click', function () { if (isLocked()) alert('締めた月は取り込めません。'); else if (settingsLeaveOk()) { dropMonthCaches(); load(true); } });
     /* v5 段5: 上の「読み直す」は申請の一覧と数も捨てて読み直す（反証レビュー 2026-11-21）。月を読み直す受けより先に足し、読み込みの最初の描き直しで新しく読むようにする */
     $('g-reload').addEventListener('click', function () { reqReset(); reqSumReset(); if (typeof VW !== 'undefined' && VW) VW.drop(); if ((typeof CT !== 'undefined' && CT)) CT.drop(); if ((typeof STF !== 'undefined' && STF)) STF.drop(); if (typeof VS !== 'undefined' && VS) VS.drop(); });

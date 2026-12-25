@@ -205,6 +205,7 @@ const CENSUS = {
   "su-res-event.js": [],     // 出来事から届いた変更の帯（2026-12-23）: 代入なし（createElement と textContent だけ）
   "rm-event.js": [],         // 入居者マスタの出来事の窓（2026-12-23）: 代入なし（createElement・Option・textContent だけ）
   "su-ins-badge.js": [],   // メニューの証の期限の札（2026-12-20）: 代入なし（su-tile-badge.js が textContent で出す）
+  "res-svc-calc.js": [],   // 自費サービスの月の額と入力の読み取りの純関数（2026-12-26）: 画面に触らない
   "res-ins-calc.js": [],   // 証の期限の日数・区分・負担割合証の確かめの一覧と1行の純関数（2026-12-20）: 画面に触らない
   "su-medwatch-badge.js": [],   // メニューの薬の見守りの「気になる」の札（2026-12-15）: 代入なし（textContent だけ）
   "su-fsemg-badge.js": [],   // メニューの救急の紙の項目なしの札（2026-12-21）: 代入なし（textContent だけ）
@@ -379,7 +380,9 @@ const CENSUS = {
   "kintai-views.js": [],
   "kintai-list.js": [],
   "kintai-names.js": [],   /* 2026-12-23: 打刻画面の名前。表示は textContent と createElement だけ（代入0か所） */
+  "kintai-rejects.js": [],   /* 2026-12-26: 記録されていない打刻の知らせ。表示は textContent と createElement だけ（代入0か所） */
   "kintai-timecard.js": [],   /* 2026-11-30: 個人の月のタイムカードの文を作るだけ（innerHTML へ入れるのは kintai.js の paint・日付・メモ・事業所名・祝日の名前は ctx.esc を通し、数は月の集計の値だけ） */   /* 2026-11-28: 勤怠一覧・シフト表の文を作るだけ（innerHTML へ入れるのは kintai.js の paint・外からの値は esc を通す） */
+  "payroll-getsuhen.js": [],   /* 2026-12-26: 社会保険の等級の見直しの札の文を作るだけ（入れるのは payroll.js の put・氏名・手当の名前・金額は esc を通す） */
   "payroll-list.js": [],   /* 2026-11-28: 給与明細一覧・賞与の表の上の段の文を作るだけ（入れるのは payroll.js の put・外からの値は esc を通す） */   /* 2026-11-25: 年別・事業所別・休日のタブの文を作るだけ（innerHTML へ入れるのは kintai.js の paint） */
   "kintai-allow.js": [],   /* 2026-12-08: 手当の自動の数えの純関数（DOM に触れない） */
   "kintai-extras.js": [],   /* 段A1（2026-11-25）: 日ごとの補助項目の純関数（掃除・合計・表示・CSV の末尾の列。DOM に触れない） */   /* v5（2026-11-20）: 勤怠の決まりの見張り（休憩不足・勤務の間・連続勤務）の純関数（DOM に触れない・総点検） */
@@ -462,7 +465,7 @@ const CENSUS = {
     [E, "$('k-panel').innerHTML = '<p class=\"who\"><span class=\"' + (pickKind === 'in' ? 'q-in' : 'q-out') + '\">' + label + '</span> ' + esc(pickSt.name) + ' さん</p>' + '<p class=\"lbl\" id=\"k-lbl\">パスコードを入れてください</p>' + (msg || '') + '<div class=\"code' + (code ? '' : ' ph') + '\" id=\"k-code\" aria-labelledby=\"k-lbl\">' + (code ? code.replace(/./g, '●') : CODE_HINT) + '</div>' + abcHtml() + keysHtml() + '<button type=\"button\" class=\"back\" data-k=\"home\">やめる</button>'"],   /* v3: パスコード。選んだ人の名前は esc を通る。msg は esc 済みの知らせ、表示は●だけ。案内（passLbl・codeHint）は画面の中の固定の文だけ（2026-12-24） */
     [F, "$('k-panel').innerHTML = '<p class=\"lbl\">記録しています…</p>'"],
     [N, "$('k-foot').innerHTML = h"],
-    [E, "$('k-panel').innerHTML = '<p class=\"lbl\">送れなかった打刻</p><p class=\"msg warn\">事務所の管理画面で、この人・時刻の打刻を足してください。足したら「消す」を押します。</p>' + '<table class=\"qlist\"><tbody>' + f.map(function (x) { var d = new Date(x.at + 9 * 3600000); /* 名前で選んだ控え（sid あり）は、●で隠して入れたパスコードを出さず、選んだ名前（名簿から引く・控えには名前を入れない）を出す */ var st = x.sid ? (roster || []).filter(function (s) { return s.id === x.sid; })[0] : null; var who1 = x.sid ? (st ? '選んだ名前 ' + esc(st.name) : '名前で選んだ打刻（今の名簿にいない人・職員ID ' + esc(x.sid) + '）') : '番号 ' + esc(maskCode(x.code)); /* 名簿に居ない人（休止など）は誰の分か分かるように職員ID を出す（番号は出さない） */ return '<tr><td>' + who1 + '</td><td>' + (x.kind === 'in' ? '出勤' : '退勤') + '</td><td>' + (d.getUTCMonth() + 1) + '/' + d.getUTCDate() + ' ' + hm(x.at) + '</td><td>' + esc(x.why || '') + '</td></tr>'; }).join('') + '</tbody></table>' + '<button type=\"button\" class=\"back\" data-k=\"clearfail\">事務所へ伝えたので消す</button><button type=\"button\" class=\"back\" data-k=\"back\">戻る</button>'"],  /* 総点検 2026-11-20: 選んだ名前（名簿の値）は esc・番号・職員ID も esc を通る */
+    [E, "$('k-panel').innerHTML = '<p class=\"lbl\">送れなかった打刻</p><p class=\"msg warn\">事務所の勤怠管理にも同じ知らせが出ます。事務所で打刻を足したら「消す」を押します。</p>' + '<table class=\"qlist\"><tbody>' + f.map(function (x) { var d = new Date(x.at + 9 * 3600000); /* 名前で選んだ控え（sid あり）は、●で隠して入れたパスコードを出さず、選んだ名前（名簿から引く・控えには名前を入れない）を出す */ var st = x.sid ? (roster || []).filter(function (s) { return s.id === x.sid; })[0] : null; var who1 = x.sid ? (st ? '選んだ名前 ' + esc(st.name) : '名前で選んだ打刻（今の名簿にいない人・職員ID ' + esc(x.sid) + '）') : '番号 ' + esc(maskCode(x.code)); /* 名簿に居ない人（休止など）は誰の分か分かるように職員ID を出す（番号は出さない） */ return '<tr><td>' + who1 + '</td><td>' + (x.kind === 'in' ? '出勤' : '退勤') + '</td><td>' + (d.getUTCMonth() + 1) + '/' + d.getUTCDate() + ' ' + hm(x.at) + '</td><td>' + esc(x.why || '') + '</td></tr>'; }).join('') + '</tbody></table>' + '<button type=\"button\" class=\"back\" data-k=\"clearfail\">事務所へ伝えたので消す</button><button type=\"button\" class=\"back\" data-k=\"back\">戻る</button>'"],  /* 総点検 2026-11-20: 選んだ名前（名簿の値）は esc・番号・職員ID も esc を通る */
     [E, "$('k-panel').innerHTML = (offline ? '<p class=\"msg warn\" role=\"alert\">' + esc(offMsg) + '</p>' : '<p class=\"who\">' + esc(who.name) + ' さん</p><p class=\"' + stCls + '\">' + esc(stTxt || 'どちらかを押してください') + '</p>') + '<div class=\"acts\"><button type=\"button\" class=\"b-in' + (sug === 'in' ? ' sug' : '') + '\" data-p=\"in\">出勤</button>' + '<button type=\"button\" class=\"b-out' + (sug === 'out' ? ' sug' : '') + '\" data-p=\"out\">退勤</button></div>' + '<button type=\"button\" class=\"back\" data-k=\"back\">番号を入れ直す</button>'"],
     [E, "$('k-panel').innerHTML = '<p class=\"who\">' + esc(who.name) + ' さん</p><p class=\"msg warn ask\" role=\"alert\">' + esc(q) + '</p>' + '<div class=\"acts\"><button type=\"button\" class=\"' + (kind === 'in' ? 'b-in' : 'b-out') + '\" data-p=\"' + kind + '\" data-sure=\"1\">はい</button>' + '<button type=\"button\" class=\"b-no\" data-k=\"no\">やめる</button></div>'"],
     [E, "$('k-panel').innerHTML = '<div class=\"done\" role=\"alert\">' + (o.name ? '<p class=\"d-name\">' + esc(o.name) + '</p>' : '') + '<p class=\"d-kind\">' + esc(o.big) + '</p>' + (o.time ? '<p class=\"d-time\">' + esc(o.time) + '</p>' : '') + '<p class=\"d-sub\">' + esc(o.sub) + '</p>' + (o.small ? '<p class=\"d-small\">' + esc(o.small) + '</p>' : '') + '<p class=\"d-tap\">画面を押すと、すぐ次の人へ</p>' + '<div class=\"d-bar\" aria-hidden=\"true\"><i></i></div></div>'"]
@@ -530,6 +533,12 @@ const CENSUS = {
     [E, "tr.innerHTML = julyCells(S, L[i], i)"],   // 7月の一覧の1行だけ（氏名・居室・割合・日付は h を通す・2026-12-20 検品）
     [N, "sum.innerHTML = julySumHtml(S)"],          // 確かめ済みの数と期の年だけ
     [E, "b.innerHTML = o"]
+  ],
+  "rm-svc.js": [   /* 入居者マスタの自費サービスの窓（2026-12-26）。氏名・居室・番号・打った文字・額・断りの文は h（esc と同じ）を通す */
+    [F, "if (b) b.innerHTML = ''"],
+    [E, "if (st === S && b) b.innerHTML = ratesHtml(S)"],   // 単価の行と入力（打った文字・額は h を通す）
+    [E, "b.innerHTML = o"],
+    [E, "if (s) s.innerHTML = x"]               // 1行の知らせ（文は h を通す・名前は入れない）
   ],
   "rm-medwatch.js": [   /* 入居者マスタの薬の見守りの窓（2026-12-15）。氏名・居室・変わった行・見る点・申し送りの候補の文は h（esc と同じ）を通す */
     [F, "if (b) b.innerHTML = ''"],

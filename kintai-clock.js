@@ -18,10 +18,14 @@
  * ・5分触らなければ画面を消す（2026-12-25 本人指示）: 待受を真っ黒の覆いにし、「画面を消さない」（Wake Lock）を放す。放すと iPad の「自動ロック」が効き、本体の画面も消える
  *   （ウェブの画面から本体の画面を直接消すことはできない）。どこかを押すと待受へ戻る（その1回は打刻のボタンに当てない）。本体が点いて画面が戻った時は、押さなくても待受を出す。
  *   送信待ちの打刻がある間は、覆いだけ出して本体は眠らせない（眠ると送り直しが止まるため）。送り終えたら放す
+ * ・打刻を捨てない（2026-12-25 本人指示「データが確実に残る状態に」）: 送る時・確かめる時の失敗は、通信のほか、サーバーの不調・ログイン切れ・番号の止めでも必ず端末に控えて送り直す。
+ *   控えは1件ずつ送り、1件が失敗しても次を送る。後で断られた控え（パスコード違い・古すぎるなど）は、データベースにも残り（統合 0263）、事務所の勤怠管理に知らせが出る
+ * ・新しい版が公開されたら、待受で1分以上だれも触らず、送信待ちが無い時に自分で読み込み直す。起動の時に通信できず開けなかった時も、自分で試し直す
  * ・時刻はデータベースの時計（端末の時計を信じない）。通信できない時は端末に控え、つながったら端末の時刻の印つきで送る
  * ・端末に残すのは「番号・出勤か退勤か・控えの番号・端末の時刻」と、名前を選んだ打刻の「選んだ人の職員ID」だけ（名前・名簿は残さない＝CLAUDE.md §2-5・§3）。
  *   番号（パスコード）を残すのは送るまで。送れなかった打刻へ移す時、職員ID のある控えの番号は 0000 に替える（番号だけで打刻した控えは、誰の分か分かるように番号を残す）
  *   ほかに残すのは、氏名の画面で選んだ事業所（UI の状態・kintai_clock_office）だけ。名簿・選んだ人・パスコードはメモリだけ
+ *   端末の印（su_device_key・メニューと同じ作り方の、ただの乱数）は、無ければここで作る（どの端末の打刻か・番号の間違いの上限を端末ごとに数えるため）
  * ・現場の端末でも開く（打刻のための画面）。ログインの役割は su-app-gate.js で確かめる（APPS の kintai-clock）
  * ・データベースが現場に許すのは kintai_clock_lookup（番号→名前）・kintai_clock_roster（名簿）・kintai_clock_check（氏名と番号の照合）・
  *   kintai_clock_punch（打刻）の4つだけ
@@ -113,7 +117,8 @@
   }
 
   /* ── 5分触らなければ画面を消す（待受の時だけ。ほかの画面は30秒で待受へ戻るので、待受になってから消す） ── */
-  function armRest(ms) { clearTimeout(restT); restT = setTimeout(rest, ms || REST_MS); }
+  var touchAt = 0;   /* 最後に触った・画面が戻った時刻（新しい版への読み込み直しを、だれも触っていない時だけにする） */
+  function armRest(ms) { if (!ms) touchAt = Date.now(); clearTimeout(restT); restT = setTimeout(rest, ms || REST_MS); }
   function rest() {
     if (resting) return;
     if (view !== 'home' || document.querySelector('dialog[open]')) { armRest(5000); return; }   /* 送信中・完了などの途中や、不具合の報告の窓が開いている間は、終わるのを待って消す */
@@ -136,6 +141,14 @@
     if (Date.now() - rosterTry >= ROSTER_STALE_MS) loadRoster();
   }
 
+  /* 端末の印。メニューを通らずにこの画面だけを開く端末では作られないので、無ければ同じ作り方（乱数16バイト）で作る。作れない時は無しで動く */
+  function ensureDeviceKey() {
+    try {
+      if (deviceKey()) return;
+      var b = new Uint8Array(16); crypto.getRandomValues(b);
+      localStorage.setItem('su_device_key', Array.prototype.map.call(b, function (x) { return (x + 256).toString(16).slice(1); }).join(''));
+    } catch (_) {}
+  }
   function deviceKey() { try { var k = localStorage.getItem('su_device_key'); return /^[0-9a-f]{8,64}$/.test(k || '') ? k : null; } catch (_) { return null; } }
 
   /* ── 端末の控え（読み書きの失敗でも画面は動かす・壊れた控えは捨てずに読み飛ばす） ── */
@@ -209,12 +222,9 @@
     var m = String((e && e.message) || e || '');
     return !navigator.onLine || /failed to fetch|network|load failed|timeout|fetch/i.test(m);
   }
-  function friendly(e) {
-    var c = e && e.code;
-    if (c === '42501') return 'このアカウントでは打刻できません。事務所に知らせてください。';
-    if (c === 'PGRST202' || c === '42P01' || c === 'PGRST205') return '共通のデータベースに打刻の仕組みがまだありません。事務所に知らせてください。';
-    return 'うまくいきませんでした。もう一度押してください。';
-  }
+  /* 控える訳: net＝通信・deny＝このログインでは記録できない（ログイン切れも）・err＝サーバーの不調など。どれでも打刻は控える */
+  function whyOf(e) { return e && e.code === '42501' ? 'deny' : isNet(e) ? 'net' : 'err'; }
+  var LATER = { net: 'つながったら自動で送ります。', busy: '止めが解けたら自動で送ります。', err: 'サーバーの調子が戻ったら自動で送ります。', deny: 'この端末のログインでは今は送れません。事務所に知らせてください（打刻は残っています）。' };
 
   /* ── 時計（端末の時計・表示だけ） ── */
   var WD = ['日', '月', '火', '水', '木', '金', '土'];
@@ -386,13 +396,15 @@
   /* 照合: 選んだ人と番号が合えば、v2 と同じ形の who を作って、逆押しの確かめ → 送信 へ */
   function check() {
     var my = ++gen, c = code, kind = pickKind, st = pickSt, t0 = Date.now();
+    /* 確かめられない時は控える（照合は送る時にデータベースが選んだ人と番号で行う）。名前は選んだ名前を出すだけ。時刻は「決定」を押した時（照合の途中で本体が眠っても、点いた時刻にしない） */
+    var hold = function (why) { who = { code: c, name: null, label: st.name, sid: st.id, state: null, why: why, flow: 'name', at: t0 }; view = 'who'; punch(kind); };
     view = 'wait'; mark(); panelTone('');
     $('k-panel').innerHTML = '<p class="lbl">確かめています…</p>';
     /* 照合も打ち切る（返事が来ない時は通信の失敗として、下の catch で控える・審査の指摘2） */
     withTimeout(rpc('kintai_clock_check', { p_staff_id: st.id, p_code: c }), PUNCH_TIMEOUT_MS).then(function (r) {
       if (my !== gen) return;
-      /* 止め（busy）の時は控えない（選んだ人と番号が合うか確かめられないため） */
-      if (r && r.error === 'busy') { homeWith('パスコードの間違いが続いたため、少しの間 確かめを止めています。しばらくしてから、もう一度お願いします。'); return; }
+      /* 止め（busy）の時も控える。合うかは送る時にデータベースが確かめ、合わなければ事務所の画面に知らせが出る（統合 0263・2026-12-25。前は控えずに断っていて、打刻が残らなかった） */
+      if (r && r.error === 'busy') { hold('busy'); return; }
       if (r && r.ok === true && r.staff && typeof r.staff.name === 'string') {
         who = whoOf(c, r.staff); who.flow = 'name'; who.sid = st.id;
         view = 'who';
@@ -405,10 +417,9 @@
       paintPass('<p class="msg ng" role="alert">' + esc(m) + '</p>'); say(m);
     })['catch'](function (e) {
       if (my !== gen) return;
-      /* 通信できない時は番号の流れと同じく控える（照合は送る時にサーバーが選んだ人と番号で行う）。名前は選んだ名前を出すだけ */
-      if (isNet(e)) { who = { code: c, name: null, label: st.name, sid: st.id, state: null, why: 'net', flow: 'name', at: t0 }; view = 'who'; punch(kind); return; }   /* 時刻は「決定」を押した時（照合の途中で本体が眠っても、点いた時刻にしない） */
-      note('氏名と番号の確かめ', e);
-      homeWith(friendly(e));
+      var w = whyOf(e);
+      if (w !== 'net') note('氏名と番号の確かめ', e);
+      hold(w);
     });
   }
   /* lookup・check の返り値（staff）から画面の状態を作る（v2 の lookup と同じ決め方） */
@@ -458,7 +469,7 @@
     var my = ++gen, c = code;
     view = 'wait'; mark();
     $('k-panel').innerHTML = '<p class="lbl">確かめています…</p>';
-    rpc('kintai_clock_lookup', { p_code: c }).then(function (r) {
+    withTimeout(rpc('kintai_clock_lookup', { p_code: c }), PUNCH_TIMEOUT_MS).then(function (r) {
       if (my !== gen) return;
       /* 番号の止め（busy）の時も打刻は控えて、止めが解けたら送る（名前は出せない＝通信できない時と同じ画面） */
       if (r && r.error === 'busy') { who = { code: c, name: null, state: null, why: 'busy' }; paintWho(true); return; }
@@ -470,9 +481,9 @@
       paintWho(false);
     })['catch'](function (e) {
       if (my !== gen) return;
-      if (isNet(e)) { who = { code: c, name: null, state: null, why: 'net' }; paintWho(true); return; }
-      note('番号の確かめ', e);
-      code = ''; paintCode('<p class="msg ng" role="alert">' + esc(friendly(e)) + '</p>');
+      var w = whyOf(e);
+      if (w !== 'net') note('番号の確かめ', e);
+      who = { code: c, name: null, state: null, why: w }; paintWho(true);
     });
   }
 
@@ -492,7 +503,9 @@
     }
     var offMsg = who.why === 'busy'
       ? '番号の間違いが続いたため、少しの間 番号の確かめを止めています。打刻を端末に控え、あとで自動で送ります。'
-      : '通信できません。打刻を端末に控え、つながったら送ります。';
+      : who.why === 'net' ? '通信できません。打刻を端末に控え、つながったら送ります。'
+      : who.why === 'deny' ? 'この端末のログインでは番号を確かめられません。事務所に知らせてください。打刻は端末に控えます。'
+      : 'サーバーの調子が悪く、番号を確かめられません。打刻を端末に控え、あとで自動で送ります。';
     offMsg += '同じ番号の人がほかにいる時は記録されません。名前が出る人は、最初の画面へ戻って名前を選んでください。';
     $('k-panel').innerHTML =
       (offline ? '<p class="msg warn" role="alert">' + esc(offMsg) + '</p>' :
@@ -500,7 +513,7 @@
       '<div class="acts"><button type="button" class="b-in' + (sug === 'in' ? ' sug' : '') + '" data-p="in">出勤</button>' +
       '<button type="button" class="b-out' + (sug === 'out' ? ' sug' : '') + '" data-p="out">退勤</button></div>' +
       '<button type="button" class="back" data-k="back">番号を入れ直す</button>';
-    say(offline ? (who.why === 'busy' ? '少しの間 番号の確かめを止めています。' : '通信できません。') + '出勤か退勤を押すと控えます' : who.name + 'さん。' + (stTxt ? stTxt + '。' : '') + '出勤か退勤を押してください');
+    say(offline ? (who.why === 'busy' ? '少しの間 番号の確かめを止めています。' : who.why === 'net' ? '通信できません。' : '番号を確かめられません。') + '出勤か退勤を押すと控えます' : who.name + 'さん。' + (stTxt ? stTxt + '。' : '') + '出勤か退勤を押してください');
     armIdle();
     try { $('k-panel').querySelector(sug === 'in' ? '.b-in' : '.b-out').focus(); } catch (_) {}
   }
@@ -536,16 +549,17 @@
       var okQ = enqueue(item);   /* 控えは画面の世代に関わらず必ず書く（client_id で二重にはならない） */
       if (view === 'sending') view = 'who';
       if (my !== gen) return;
+      var later = LATER[because || why] || LATER.net;
       if (!okQ) { showDone({ tone: 'ng', big: '控えられませんでした', sub: 'この端末に控えを残せませんでした。事務所に知らせてください。' }); return; }
       /* 名前の流れで照合ができなかった時（名前は確かめていない）: 名前を確定のように出さず、小さく「選んだ名前」と添えるだけ（審査の指摘1）。
          控えには選んだ人の staff_id（sid）を足し、送る時にその人と番号が合うかをデータベースが確かめる（合わなければ記録せずに「送れなかった打刻」へ・総点検 2026-11-20） */
       if (byName && !name) {
         showDone({ tone: 'save', kind: kind, big: label + 'を控えました（端末の時刻 ' + hm(item.at) + '）',
-          sub: '名前とパスコードは、通信が戻ってから確かめます。合わない時は記録されないので、事務所へ伝えてください。', small: shown ? '選んだ名前: ' + shown : '' });
+          sub: ((because || why) === 'deny' ? LATER.deny : (because || why) === 'net' ? '名前とパスコードは、通信が戻ってから確かめます。' : '名前とパスコードは、あとで確かめます。') + '合わない時は記録されず、事務所の画面に知らせが出ます。', small: shown ? '選んだ名前: ' + shown : '' });
         return;
       }
       /* 名前の流れはパスコードを画面に出さない（●で隠して入れたため）。照合が合った後に送れなかった時は、確かめた名前を出す */
-      showDone({ tone: 'save', kind: kind, name: byName && shown ? shown + ' さん' : '', big: label + 'を控えました', time: hm(item.at), sub: (byName ? '' : '番号 ' + maskCode(item.code) + '・') + '端末の時刻。' + ((because || why) === 'busy' ? '止めが解けたら自動で送ります。' : 'つながったら自動で送ります。') });
+      showDone({ tone: 'save', kind: kind, name: byName && shown ? shown + ' さん' : '', big: label + 'を控えました', time: hm(item.at), sub: (byName ? '' : '番号 ' + maskCode(item.code) + '・') + '端末の時刻。' + later });
     };
     if (!name) { save(); return; }
     /* 名前が分かった打刻も、送る前に端末に控える（送っている間に読み込み直す・タブを閉じても消えないように。届いた後に消す。
@@ -567,12 +581,10 @@
       var er = r && r.error;
       back(er === 'notfound' ? 'その番号は見つかりませんでした。' : er === 'many' ? MANY_MSG : er === 'mismatch' ? 'パスコードが違います。もう一度、名前から選んでください。' : 'うまくいきませんでした。もう一度押してください。');
     })['catch'](function (e) {
-      if (isNet(e)) { settle(true); save(); return; }
-      settle(false);
-      if (view === 'sending') view = 'who';
-      if (my !== gen) return;
-      note('打刻', e);
-      back(friendly(e));
+      /* どんな失敗でも控えに残して送り直す（サーバーの不調・ログイン切れで打刻を捨てない・2026-12-25）。記録された後に返事だけ届かなかった時も、同じ控えの番号なので1件のまま */
+      var w = whyOf(e);
+      if (w !== 'net') note('打刻', e);
+      settle(true); save(w);
     });
   }
 
@@ -620,9 +632,11 @@
   }
 
   /* ── 控えの件数と、送れなかった控え ── */
+  var LATE_MS = 60 * 60000;
   function paintFoot() {
     var q = readList(Q_KEY).filter(function (x) { return !inflight[x.id]; }).length, f = readList(F_KEY).length, h = '';   /* 今送っている最中の打刻は数えない */
-    if (q) h += '<span class="chip" role="status">送信待ちの打刻 ' + q + ' 件（つながったら送ります）</span>';
+    var late = readList(Q_KEY).some(function (x) { return Date.now() - x.at >= LATE_MS; });   /* 長く送れていない控えは、色を替えて事務所へ知らせてもらう */
+    if (q) h += '<span class="chip' + (late ? ' ng' : '') + '" role="status">送信待ちの打刻 ' + q + ' 件' + (late ? '（1時間以上 送れていません。事務所へ知らせてください）' : '（自動で送ります）') + '</span>';
     if (f) h += '<button type="button" class="chip ng" data-k="failed"' + (busyView() ? ' disabled aria-disabled="true"' : '') + '>送れなかった打刻 ' + f + ' 件（事務所へ）</button>';
     $('k-foot').innerHTML = h;
   }
@@ -632,7 +646,7 @@
     panelTone('');
     var f = readList(F_KEY);
     shownFail = f.map(function (x) { return x.id; });   /* 「消す」で消すのは、ここに出した控えだけ（出した後に増えた分は残す） */
-    $('k-panel').innerHTML = '<p class="lbl">送れなかった打刻</p><p class="msg warn">事務所の管理画面で、この人・時刻の打刻を足してください。足したら「消す」を押します。</p>' +
+    $('k-panel').innerHTML = '<p class="lbl">送れなかった打刻</p><p class="msg warn">事務所の勤怠管理にも同じ知らせが出ます。事務所で打刻を足したら「消す」を押します。</p>' +
       '<table class="qlist"><tbody>' + f.map(function (x) {
         var d = new Date(x.at + 9 * 3600000);
         /* 名前で選んだ控え（sid あり）は、●で隠して入れたパスコードを出さず、選んだ名前（名簿から引く・控えには名前を入れない）を出す */
@@ -658,7 +672,7 @@
     var q = readList(Q_KEY);
     if (!q.length) return Promise.resolve();
     flushing = true;
-    var i = 0, sent = 0;
+    var i = 0, sent = 0, bad = 0, SKIP = {};
     var step = function () {
       if (i >= q.length) return null;
       var it = q[i];
@@ -668,8 +682,12 @@
          （番号だけで送ると、打ち間違いや同じ番号がほかの人に当たった時にその人の打刻になるため・総点検 2026-11-20・統合 0255） */
       return withTimeout(sendPunch(it, true), PUNCH_TIMEOUT_MS)['catch'](function (e) {
         if (it.sid && e && e.message === 'timeout') chkTO[it.id] = { n: ((chkTO[it.id] || {}).n || 0) + 1, at: Date.now() };
-        throw e;
+        if (isNet(e) || ++bad >= 3) throw e;   /* 通信の失敗・続けて3件の失敗は、次の回にまとめて送り直す */
+        note('控えの送信', e);
+        return SKIP;   /* この控えだけの失敗: 送信待ちに残し、次の控えへ進む（1件のために後ろの打刻を待たせない） */
       }).then(function (r) {
+        if (r === SKIP) { i++; return step(); }
+        bad = 0;
         if (r && r.error === 'busy') return null;   /* 一時的な断り（番号の総当たりの止め）。送信待ちに残し、次の回に送り直す（指摘7） */
         var rest = readList(Q_KEY).filter(function (x) { return x.id !== it.id; });
         if (!(r && r.ok === true)) {
@@ -765,14 +783,50 @@
     window.addEventListener('pageshow', function (e) { if (e.persisted) back(); });
   }
 
-  function boot() {
-    tick(); setInterval(tick, 1000);
-    if (!window.SUAppGate || !window.KintaiCalc) {
-      $('k-gate').hidden = false; $('k-gate').textContent = '画面の部品を読み込めませんでした。ページを読み込み直してください。';
-      return;
-    }
-    window.SUAppGate.run('kintai-clock', { dirty: function () { return view === 'who' || view === 'confirm' || view === 'sending'; } }).then(function (ok) {
-      if (!ok) { view = 'gate'; return; }
+  /* ── 新しい版の自動の読み込み（2026-12-25）。打刻の端末は開いたままなので、直した版が公開されても届かない。
+     30分ごとに画面の HTML を読み、部品の版（?v=）が替わっていて、新しい部品が全部取れた時だけ、待受・送信待ちなし・1分以上だれも触っていない時に読み込み直す。
+     読み込み直しても替わらない時に繰り返さないよう、試した版をこのタブの間だけ覚え、6時間は同じ版で試さない ── */
+  var UPD_MS = 30 * 60000, UPD_IDLE_MS = 60000, UPD_AGAIN_MS = 6 * 3600000, U_KEY = 'kintai_clock_upd', updAt = 0, updP = false;
+  function canReload() {
+    return view === 'home' && navigator.onLine && !flushing && !readList(Q_KEY).length && Date.now() - touchAt >= UPD_IDLE_MS && !document.querySelector('dialog[open]');
+  }
+  function checkUpdate() {
+    if (updP || Date.now() - updAt < UPD_MS || !canReload()) return Promise.resolve();
+    updP = true; updAt = Date.now();
+    var sig = '';
+    return withTimeout(fetch(location.pathname, { cache: 'reload' }), PUNCH_TIMEOUT_MS).then(function (r) {
+      if (!r.ok) throw new Error('fetch');
+      return r.text();
+    }).then(function (h) {
+      var re = /<script[^>]* src="([a-z0-9-]+\.js\?v=[0-9.-]+)"/g, m, next = [], now = {};
+      while ((m = re.exec(h))) next.push(m[1]);
+      Array.prototype.forEach.call(document.querySelectorAll('script[src]'), function (x) { now[x.getAttribute('src')] = 1; });
+      var diff = next.filter(function (x) { return !now[x]; });
+      if (!diff.length || !next.some(function (x) { return x.indexOf('kintai-clock.js?') === 0; })) return false;   /* 替わっていない・この画面の HTML ではない（途中の案内の画面など） */
+      sig = diff.join('|');
+      var was = {}; try { was = JSON.parse(sessionStorage.getItem(U_KEY) || '{}') || {}; } catch (_) {}
+      if (was.sig === sig && Date.now() - was.at < UPD_AGAIN_MS) return false;
+      return withTimeout(Promise.all(diff.map(function (x) { return fetch(x).then(function (r) { if (!r.ok) throw new Error('fetch'); return r.text(); }); })), PUNCH_TIMEOUT_MS).then(function () { return true; });
+    }).then(function (go) {
+      if (!go || !canReload()) { if (go) updAt = 0; return; }   /* 確かめている間に触られた: 次に空いた時にもう一度 */
+      try { sessionStorage.setItem(U_KEY, JSON.stringify({ sig: sig, at: Date.now() })); } catch (_) { return; }   /* 覚えられない時は、繰り返しを防げないので読み込み直さない */
+      location.reload();
+    })['catch'](function (e) { if (!isNet(e)) note('新しい版の確かめ', e); }).then(function () { updP = false; });
+  }
+
+  /* 起動。通信できず開けなかった時（門番の error）は、20秒ごとと、つながった時に自分で試し直す（朝に電波が無かっただけで、だれかが押すまで打刻できない、を防ぐ） */
+  var started = false, gateT = null, gateWait = false;
+  function start() {
+    clearTimeout(gateT); gateWait = false;
+    window.SUAppGate.run('kintai-clock', {
+      dirty: function () { return view === 'who' || view === 'confirm' || view === 'wait' || view === 'sending'; },
+      onDeny: function (d) { if (d && d.why === 'error' && !started) { gateWait = true; gateT = setTimeout(start, 20000); } return false; }
+    }).then(function (ok) {
+      if (!ok) { if (!started) view = 'gate'; return; }
+      if (started) return;
+      started = true; clearTimeout(gateT);
+      ensureDeviceKey();
+      try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist()['catch'](function () {}); } catch (_) {}   /* 控えを端末の片付けで消されにくくする（断られても動く） */
       bind();
       $('k-body').hidden = false;
       office = readOffice();
@@ -783,9 +837,21 @@
       setInterval(loadRoster, ROSTER_MS);
       loadRecent();
       setInterval(loadRecent, RECENT_MS);
+      updAt = Date.now(); setInterval(checkUpdate, 60000);
       keepAwake(); armRest();
       try { if (window.SUPerf) window.SUPerf.ready(); } catch (_) {}
     })['catch'](function (e) { note('起動', e); });
+  }
+  function boot() {
+    tick(); setInterval(tick, 1000);
+    if (!window.SUAppGate || !window.KintaiCalc) {
+      $('k-gate').hidden = false; $('k-gate').textContent = '画面の部品を読み込めませんでした。つながったら自動で開き直します。';
+      /* 部品が届かなかった時: 30秒ごとに、ページが読めるようになったかを見て読み込み直す */
+      setInterval(function () { if (navigator.onLine) fetch(location.pathname, { cache: 'no-store' }).then(function (r) { if (r.ok) location.reload(); })['catch'](function () {}); }, 30000);
+      return;
+    }
+    window.addEventListener('online', function () { if (gateWait) start(); });
+    start();
   }
   boot();
 })();

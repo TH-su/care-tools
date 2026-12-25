@@ -46,10 +46,10 @@
         M.rows = r.data.rows.map(normRow).filter(Boolean);
         M.state = 'ok'; M.err = '';
       } else { M.state = 'err'; M.err = 'net'; }
-      X.rerender();
+      redraw();
     }, function (e) {
       if (gen !== M.gen) return;
-      note(e); M.state = 'err'; M.err = 'net'; X.rerender();
+      note(e); M.state = 'err'; M.err = 'net'; redraw();
     });
   }
   function normRow(r) {
@@ -77,6 +77,14 @@
       return { ok: false, why: '保存できませんでした（形が合いません）。日付と中身を確かめてください。' };
     }, function (e) { note(e); return { ok: false, why: '保存できませんでした。通信の状態を確かめてください。' }; });
   }
+
+  /* 会議の箱だけを描き直す（委員会の表と構成図は描き直さない＝構成図の欄の打ちかけを消さない）。箱がまだ出ていない時だけ全体に任せる */
+  function redraw() {
+    var card = $('cmtMeetCard');
+    if (!card || card.hidden) { X.rerender(); return; }
+    renderSum(); renderOrg();
+  }
+  var CFG_DRAFT = {};                                             /* 周期・記録を始める月の選びかけ（委員会ごと・メモリだけ） */
 
   /* ── 委員会ごとの読み方 ── */
   function meetsOf(code) { return M.rows.filter(function (r) { return r.code === code && r.status !== 'cfg'; }); }
@@ -113,7 +121,7 @@
     if (M.state === 'err') {
       var t = ERR_TEXT[M.err] || ERR_TEXT.net;
       box.appendChild(h('p', { cls: 'cmtm-warn' }, [h('b', { text: t[0] }), ' ' + t[1]]));
-      box.appendChild(h('button', { type: 'button', cls: 'btn', text: '読み直す', onclick: function () { M.state = 'idle'; load(true); X.rerender(); } }));
+      box.appendChild(h('button', { type: 'button', cls: 'btn', text: '読み直す', onclick: function () { M.state = 'idle'; load(true); redraw(); } }));
       return false;
     }
     return true;
@@ -151,26 +159,33 @@
     box.appendChild(h('div', { cls: 'row cmtm-acts' }, [
       h('button', { type: 'button', cls: 'btn', id: 'cmtAsgBtn', text: '係を職員マスタから割り振る（案を見る）', disabled: (!can || M.busy) ? true : null, onclick: openAssign }),
       h('button', { type: 'button', cls: 'btn', id: 'cmtSkipAllBtn', text: '開催していない期間の記録をまとめて作る（' + miss + '件）', disabled: (!miss || M.busy) ? true : null, onclick: function () { skipAll(views); } }),
-      h('button', { type: 'button', cls: 'btn', text: '読み直す', disabled: M.busy ? true : null, onclick: function () { if (M.busy) return; M.state = 'idle'; load(true); X.rerender(); } })
+      h('button', { type: 'button', cls: 'btn', text: '読み直す', disabled: M.busy ? true : null, onclick: function () { if (M.busy) return; M.state = 'idle'; load(true); redraw(); } })
     ]));
   }
 
   /* 記録の無い開催していない期間に、「開催していない」という記録を作る（開催した事にはしない） */
+  var SKIP_TAKEN = {};
   async function skipAll(views) {
     var todo = [];
     views.forEach(function (v) { v.missed.forEach(function (p) { if (p.state === 'none') todo.push({ code: v.code, p: p }); }); });
     if (!todo.length || M.busy) return;
     if (!(await X.confirm('記録の無い開催していない期間 ' + todo.length + '件に、「この期間は開催していません」という記録を作ります。\n開催した事にはなりません。理由と今後の対応は、後から1件ずつ書けます。よろしいですか？'))) return;
-    M.busy = true; X.rerender();
-    var ok = 0, ng = '';
+    M.busy = true; redraw();
+    var ok = 0, had = 0, ng = '';
     for (var i = 0; i < todo.length; i++) {
-      var r = await put({ id: C().newId(), code: todo[i].code, status: 'skip', date: todo[i].p.to, rev: 0, body: { from: todo[i].p.from, to: todo[i].p.to } }, false);
-      if (r.ok) ok++; else { ng = r.why; break; }
+      var sid = C().skipId(todo[i].code, todo[i].p.from);
+      var id = SKIP_TAKEN[sid] ? C().newId() : sid;                 /* 前に同じ番号が使われていて（消した記録など）今も記録なしの時だけ、新しい番号で作る */
+      var r = await put({ id: id, code: todo[i].code, status: 'skip', date: todo[i].p.to, rev: 0, body: { from: todo[i].p.from, to: todo[i].p.to } }, false);
+      if (r.ok) ok++;
+      else if (r.conflict) { had++; SKIP_TAKEN[sid] = true; }     /* ほかの端末が同じ期間の記録を先に作った */
+      else { ng = r.why; break; }
     }
     M.busy = false;
     X.toast(ok + '件の記録を作りました' + (ng ? '（途中で止まりました）' : ''));
-    X.rerender();
-    if (ng) X.setState('cmtState', 'err', '途中で保存できませんでした', ng); else X.setState('cmtState', 'ok', '開催していない期間の記録を ' + ok + '件作りました', '');
+    if (had) { M.state = 'idle'; load(true); }                    /* 先に作られた分を読み直す */
+    redraw();
+    if (ng) X.setState('cmtState', 'err', '途中で保存できませんでした', ng);
+    else X.setState('cmtState', 'ok', '開催していない期間の記録を ' + ok + '件作りました', had ? 'ほかの端末が先に作っていた ' + had + '件は、二重に作っていません。' : '');
   }
 
   /* ── 構成図の下の「会議と議事録」（開いている委員会） ── */
@@ -188,8 +203,11 @@
     var selM = h('select', { id: 'cmtmMonths', 'aria-label': '開催の周期' });
     selM.appendChild(h('option', { value: '0' }, '会議の定めなし'));
     for (var i = 1; i <= C().CYCLE_MAX; i++) selM.appendChild(h('option', { value: String(i) }, i + 'か月に1回'));
-    selM.value = String(v.months);
-    var inpS = h('input', { type: 'month', id: 'cmtmStart', 'aria-label': '記録を始める月', min: '2015-01', val: v.start });
+    var dr = CFG_DRAFT[code] || null;
+    selM.value = String(dr ? dr.months : v.months);
+    var inpS = h('input', { type: 'month', id: 'cmtmStart', 'aria-label': '記録を始める月', min: '2015-01', val: dr ? dr.start : v.start });
+    var keep = function () { CFG_DRAFT[code] = { months: Number(selM.value), start: txt(inpS.value) }; };
+    selM.addEventListener('change', keep); inpS.addEventListener('change', keep); inpS.addEventListener('input', keep);
     box.appendChild(h('div', { cls: 'row cmtm-cfg' }, [
       h('label', { 'for': 'cmtmMonths', text: '開催の周期' }), selM,
       h('label', { 'for': 'cmtmStart', text: '記録を始める月' }), inpS,
@@ -223,7 +241,10 @@
         inPeriod[m.id] = true;
         line(C().jp(m.date), '開催', 'cmtm-held', first(m.body.decide || m.body.discuss || m.body.agenda), [openBtn(m), printBtn(m)]);
       });
-      if (p.skip) inPeriod[p.skip.id] = true;
+      (p.skips || []).forEach(function (m, k) {
+        inPeriod[m.id] = true;
+        if (k > 0) line(p.label, '未開催の記録（同じ期間の2件目）', 'cmtm-skip', first(m.body.reason) || '理由はまだ書いていません', [openBtn(m), printBtn(m)]);
+      });
       if (p.state === 'skip') line(p.label, '未開催（記録あり）', 'cmtm-skip', first(p.skip.body.reason) || '理由はまだ書いていません', [openBtn(p.skip), printBtn(p.skip)]);
       else if (p.state === 'none') line(p.label, '未開催（記録なし）', 'cmtm-none', '', [h('button', { type: 'button', cls: 'btn', text: '未開催の記録を書く', disabled: can ? null : true,
         onclick: function () { openEdit({ id: C().newId(), code: v.code, status: 'skip', date: p.to, rev: 0, body: { from: p.from, to: p.to } }, true); } })]);
@@ -264,12 +285,12 @@
   async function saveCfg(v, months, start) {
     if (M.busy) return;
     if (!C().isYm(start)) { X.setState('cmtState', 'warn', '記録を始める月を入れてください', '年と月を選んでください。'); return; }
-    M.busy = true; X.rerender();
+    M.busy = true; redraw();
     var body = { months: months, start: start };
     var r = await put({ id: C().cfgId(v.code), code: v.code, status: 'cfg', date: '', rev: v.cfgRec ? v.cfgRec.rev : 0, body: body }, false);
     M.busy = false;
-    X.rerender();
-    if (r.ok) { X.toast('設定を保存しました'); X.setState('cmtState', 'ok', '開催の周期と記録を始める月を保存しました', ''); }
+    redraw();
+    if (r.ok) { delete CFG_DRAFT[v.code]; X.toast('設定を保存しました'); X.setState('cmtState', 'ok', '開催の周期と記録を始める月を保存しました', ''); }
     else X.setState('cmtState', 'err', '設定を保存できませんでした', r.why);
   }
 
@@ -433,7 +454,7 @@
     if (!r.ok) { X.setState('cmeState', 'err', '保存できませんでした', r.why); return; }
     X.toast('保存しました');
     await closeEdit(true);
-    X.rerender();
+    redraw();
     X.setState('cmtState', 'ok', '会議の記録を保存しました', extra);
   }
   async function onDelete() {
@@ -445,7 +466,7 @@
     if (!r.ok) { X.setState('cmeState', 'err', '消せませんでした', r.why); return; }
     X.toast('記録を消しました');
     await closeEdit(true);
-    X.rerender();
+    redraw();
   }
 
   /* ── 印刷（A4 縦）。紙は押した時だけ作り、印刷の後に空にする ── */
