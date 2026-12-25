@@ -298,6 +298,7 @@ try {
   const dup8 = got8 && got8.find((q) => q.dupByHand && !q.staffId && !got8.some((z) => z !== q && z.id === q.id) && q.id !== a.id);
   t('複製した支援がサーバーへ届き、人が足した印が付く', !!dup8 && dup8.dupByHand === true && !dup8.weeklyRef, got8 && got8.map((q) => [q.id, q.staffId, q.dupByHand]));
   await P.reload(); await P.waitForSelector('#board .b-task', { timeout: 20000 }); await sleep(18000);
+  await P.waitForSelector('#board .b-task[data-id="' + a.id + '"]', { timeout: 20000 });   /* 描き直しの途中で次の確かめへ進まない */
   t('読み込み直して15秒の確認を過ぎても、同じ方・同じ開始の支援は減らない（サーバー）', same().length === n8 + 1, [n8, same().length]);
   t('読み込み直した画面の未配置トレイに、複製した支援が残っている', dup8 && await P.evaluate((id) => !!document.querySelector('#trayItems .chip[data-id="' + id + '"]'), dup8.id));
   t('元の支援は列に残っている', await P.evaluate((id) => !!document.querySelector('#board .b-task[data-id="' + id + '"]'), a.id));
