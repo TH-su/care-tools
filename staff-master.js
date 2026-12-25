@@ -5346,6 +5346,7 @@ function renderCmt() {
   if (!cmtReady() || !ST.loaded) {
     $('cmtWrap').hidden = true;
     $('cmtSumCard').hidden = true;     /* 数え終わるまで要約も出さない（表と同じ扱い）*/
+    if ($('cmtMeetCard')) $('cmtMeetCard').hidden = true;
     $('cmtTblNote').hidden = true;
     cmtCollapse();                 /* 構成図は置き場へ戻して隠す（表の中に出しっぱなしにしない）*/
     ST.cmtAuto = false;            /* 次に読めた時、もう一度おすすめの委員会を開く */
@@ -5368,6 +5369,7 @@ function renderCmt() {
     $('cmtWrap').hidden = true;
     $('cmtSumCard').hidden = true;
     $('cmtTblNote').hidden = true;
+    if ($('cmtMeetCard')) $('cmtMeetCard').hidden = true;
     cmtCollapse();
     ST.cmtAuto = false;
     $('cmtPrintBtn').disabled = true;
@@ -5388,6 +5390,7 @@ function renderCmt() {
   renderCmtOrg();
   renderCmtPrint(stats);
   renderCmtPrintDocs(stats);       /* 紙にだけ出す「必要書類と開催の条件」（2026-11-06）*/
+  if (window.CmtMeet) window.CmtMeet.renderSum();   /* 会議の期限と議事録（2026-12-25）*/
 }
 
 /* 種別（委員会／計画と訓練／選任）でまとめる。見出しの文言は算出モジュールの COMMITTEE_KINDS から取り、
@@ -5630,6 +5633,7 @@ function renderCmtOrg() {
   renderCmtSiteStarted();          /* 当事業所が始めた月（2026-09-23.2）*/
   renderCmtAlias();                /* 通称（2026-11-06.2）*/
   renderCmtDocs();                 /* 必要書類と開催の条件（2026-11-06）*/
+  if (window.CmtMeet) window.CmtMeet.renderOrg();   /* 会議と議事録（2026-12-25）*/
 }
 /* ── 要件を確認できるページ（2026-09-22.5）──────────────────
    いま開いている委員会の url を出し、書き換えて保存できるようにする。
@@ -5878,6 +5882,14 @@ function cmtStaffCard(code, row, canEdit) {
   var sub = [txt(row && row.position), txt(row && row.jobTitle)].filter(Boolean).join('／');
   var kids = [h('span', { cls: 'nm', text: nm })];
   if (sub) kids.push(h('span', { cls: 'jb', text: sub }));
+  /* 入れ替え（2026-12-25）。別の方を選ぶ窓は cmt-meet.js が持ち、保存は下の cmtSaveMany を通す */
+  if (window.CmtMeet) {
+    kids.push(h('button', {
+      type: 'button', cls: 'sw', text: '入れ替え', 'aria-label': nm + ' を別の方に入れ替える',
+      disabled: (!canEdit || ST.cmtBusy) ? true : null,
+      onclick: function () { window.CmtMeet.swap(code, row); }
+    }));
+  }
   kids.push(h('button', {
     type: 'button', cls: 'x', text: '×', 'aria-label': nm + ' をこの委員会から外す',
     disabled: (!canEdit || ST.cmtBusy) ? true : null,
@@ -6019,6 +6031,75 @@ function cmtSaveStaff(id, list, okMsg) {
   }).catch(function (e) {
     setState('cmtState', 'err', '保存できませんでした（' + errText(e) + '）', errHint(e) + errDetail(e, 3));
   }).then(function () { setCmtBusy(false); }, function () { setCmtBusy(false); });
+}
+/* 何人かの所属をまとめて保存する（係の割り振りの案・入れ替え・2026-12-25）。保存の口は cmtSaveStaff と同じ bulkSave。
+   changes: [{ id, list }]。1人でもほかの端末と食い違えば、食い違った方は書かれない（サーバーが断る）ので一覧を取り直してもらう */
+function cmtSaveMany(changes, okMsg) {
+  if (ST.cmtBusy) return 'ほかの保存が終わってから、もう一度お願いします。';
+  if (!cmtCanEdit()) return 'この端末では保存できません。';
+  var rows = [], lists = {}, bad = '';
+  (changes || []).forEach(function (c) {
+    var row = ST.byId[txt(c && c.id)];
+    if (!row) { bad = bad || '職員が見つかりません。一覧を読み込み直してから、もう一度お願いします。'; return; }
+    if (ST.dirty[row.id]) { bad = bad || (txt(row.name) || 'この方') + ' に未保存の変更があります。一覧の「一括保存」か「取消」をしてから、もう一度お願いします。'; return; }
+    if (c.list.length > CMT_MAX_PER_STAFF) { bad = bad || '1人が入れる委員会は ' + CMT_MAX_PER_STAFF + '件までです。'; return; }
+    lists[row.id] = c.list;
+    rows.push({ id: row.id, rev: row.rev, fields: { committeesJson: c.list.length ? c.list : null } });
+  });
+  if (bad) { setState('cmtState', 'warn', '保存していません', bad); return bad; }
+  if (!rows.length) return '';
+  var cfg = loadCfg();
+  setCmtBusy(true);
+  setState('cmtState', '', '保存中…', 'サーバーに送っています。');
+  apiPost('bulkSave', { rows: rows, by: cfg.by || '' }).then(function (d) {
+    var applied = Array.isArray(d.applied) ? d.applied : [];
+    var conflicts = Array.isArray(d.conflicts) ? d.conflicts : [];
+    ST.ver = Number(d.ver) || ST.ver;
+    applied.forEach(function (a) {
+      var row = ST.byId[txt(a && a.id)];
+      if (!row || !Object.prototype.hasOwnProperty.call(lists, row.id)) return;
+      row.committeesJson = lists[row.id];
+      row.rev = Number(a.rev) || row.rev;
+      if (ST.detail && txt(ST.detail.id) === txt(row.id)) {
+        ST.detail.rev = row.rev;
+        if (ST.detail.base) ST.detail.base.committeesJson = lists[row.id];
+      }
+    });
+    renderCmt();
+    if (conflicts.length || applied.length !== rows.length) {
+      var done = {}, left = [];
+      applied.forEach(function (x) { done[txt(x && x.id)] = true; });
+      rows.forEach(function (r) { if (!done[txt(r.id)]) left.push(txt((ST.byId[r.id] || {}).name) || 'この方'); });
+      setState('cmtState', 'warn', '一部を保存できませんでした',
+        rows.length + '人のうち ' + applied.length + '人を保存しました。保存していない方: ' + left.join('、') + '。ほかの端末が先に保存した方は書いていません。一覧を取り直して、構成図を確かめてから、もう一度お願いします。',
+        '一覧を取り直す', function () { loadList(); });
+    } else {
+      setState('cmtState', 'ok', okMsg, '');
+      toast(okMsg);
+    }
+    if (ST.loaded) renderList();
+  }).catch(function (e) {
+    setState('cmtState', 'err', '保存できませんでした（' + errText(e) + '）', errHint(e) + errDetail(e, 3));
+  }).then(function () { setCmtBusy(false); }, function () { setCmtBusy(false); });
+}
+/* 会議と議事録（cmt-meet.js・2026-12-25）へ渡す道具。部品が無い時は何もしない＝今までの画面のまま */
+function cmtMeetInit() {
+  if (!window.CmtMeet || !window.CmtMeetCalc) return;
+  window.CmtMeet.init({
+    h: h, clearNode: clearNode, setState: setState, toast: toast,
+    confirm: function (m) { return window.SUDialog.confirm(m); },
+    rerender: function () { renderCmt(); },
+    rows: function () { return ST.rows; }, byId: function (id) { return ST.byId[txt(id)] || null; },
+    today: function () { return SC().today(); },
+    statusOf: function (r) { return SC().statusOf(r, SC().today()); },
+    listOf: function (r) { return cmtNormList(r ? r.committeesJson : null); },
+    roleOf: cmtRoleOfRow, withRole: cmtWithRole, maxPerStaff: CMT_MAX_PER_STAFF,
+    master: cmtMaster, defOf: cmtDefOf, labelOf: cmtLabelOf, roleLabel: cmtRoleLabel,
+    membersOf: cmtMembersNow, externalsOf: cmtExternalsOf,
+    selected: function () { return txt(ST.cmtOpen); }, open: function (code) { cmtPick(code, false); },
+    canEdit: cmtCanEdit, saveMany: cmtSaveMany,
+    facilityName: function () { try { return window.SUFacility ? txt(window.SUFacility.nameOf('施設名')) : ''; } catch (e) { return ''; } }
+  });
 }
 async function cmtRemoveStaff(code, id) {
   var row = ST.byId[txt(id)];
@@ -6424,6 +6505,7 @@ function bindEvents() {
   $('cmtMoreBtn').addEventListener('click', toggleCmtMore);
   $('cmtTbl').addEventListener('keydown', onCmtTblKey);
   $('cmtAddBtn').addEventListener('click', openCmtAdd);
+  cmtMeetInit();                   /* 会議と議事録（2026-12-25）*/
   /* 要件を確認できるページ（2026-09-22.5）。打つたびに「開く」「既定に戻す」「保存」を出し入れする */
   $('cmtUrl').addEventListener('input', syncCmtUrl);
   $('cmtUrlReset').addEventListener('click', onCmtUrlReset);

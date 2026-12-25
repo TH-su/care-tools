@@ -65,8 +65,10 @@
 !/check/kintai_oncall_e2e.mjs
 # freee と同じ形の帳票の通しの試験（2026-12-25・架空データだけ）
 !/check/payroll_forms_e2e.mjs
+!/check/payroll_net_e2e.mjs
 !/check/kintai_forms_e2e.mjs
 !/check/staff_roster_e2e.mjs
+!/check/cmt_meet_e2e.mjs
 # 有給の残りの直しの通しの試験（2026-12-24・架空データだけ・check/kintai_leave_adjust_e2e.mjs）
 !/check/kintai_leave_adjust_e2e.mjs
 !/check/ws-catch-note-strip.cjs
@@ -130,6 +132,7 @@
 !/check/kintai_views_e2e.mjs
 !/check/kintai_list_e2e.mjs
 !/check/kintai_names_e2e.mjs
+!/check/kintai_rejects_e2e.mjs
 !/check/office_nav_e2e.mjs
 !/check/kintai_sched_hist_e2e.mjs
 !/check/kintai_shift_leak_e2e.mjs
@@ -162,6 +165,7 @@
 !/check/facesheet_emg_e2e.mjs
 !/check/rm_lazy_e2e.mjs
 !/check/res_event_e2e.mjs
+!/check/res_svc_e2e.mjs
 !/check/build-yakka-yj.py
 # 使い方の「見つからなかった言葉」を数える語の一覧を作る道具と、毎週の言い換えの候補を選ぶ道具（2026-12-08）
 !/check/build-help-vocab.mjs
@@ -354,6 +358,8 @@
 !/rm-lazy.js
 !/res-ins-calc.js
 !/rm-ins.js
+!/res-svc-calc.js
+!/rm-svc.js
 !/su-ins-badge.js
 # 出来事から届いた変更（2026-12-23 本人指示・届け先の表・帯・入居者マスタの窓・画面の確定・メニューの札）
 !/res-event-calc.js
@@ -447,17 +453,25 @@
 !/kintai-freee-forms.js
 !/su-xlsx.js
 !/staff-roster.js
+!/cmt-meet-calc.js
+!/cmt-meet.js
 # 給与の画面（2026-11-19 新設）。コードのみ公開。給与・口座は共通ログインのデータベースの関数でだけ読み書きし、端末には開いていたタブしか残さない。
 !/payroll.html
 !/payroll.js
 !/payroll-list.js
+# 社会保険の等級の見直し（随時改定）の判定（2026-12-26・試験は check/unit/payroll_getsuhen_test.js）
+!/payroll-getsuhen.js
 !/office-list.css
 !/kintai-list.js
 !/kintai-names.js
+!/kintai-rejects.js
 !/kintai-timecard.js
 !/office-dense.css
 # 収支の見通し（入居者マスタの「💴 収支の見通し」）の計算の純関数（2026-11-07 本人指示）。規則だけで、入居者の氏名・金額は含まない
 !/revenue-calc.js
+# 空室と案件（収支の見通しの中の節・管理者だけ）の計算の純関数と画面の部品（2026-12-25 本人指示）。規則だけで、氏名・金額・案件は含まない
+!/vacancy-calc.js
+!/rm-vacancy.js
 # 共通データ層（Phase 0・2026-08-13）。各アプリの通信をここへ寄せる契約とドライバ。
 # 個人情報は一切含まない（接続先・合言葉もアプリ側の localStorage から渡される）。
 !/su-data.js
