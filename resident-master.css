@@ -1793,3 +1793,26 @@ body.meal-on #sc-list{max-width:none}
 .su-help-link{display:inline-flex;align-items:center;padding:2px 10px;border:1px solid currentColor;border-radius:8px;color:inherit;font-size:0.8125rem;font-weight:700;line-height:1.2}
 @media screen and (max-width:899px){.su-help-link{min-height:44px}}
 @media print{.su-help-link{display:none !important}}
+/* ── 一覧のカードを詰めて1画面に多く出す（2026-12-25・幅900px以上の画面だけ・仮置き）──
+   ★カードの並ぶ表示（標準・階別・五十音・入居日順）の時だけ。帳票の表示・詳細・紙・899px以下は変えない。
+   ★札の並びと中身は変えない。氏名とふりがなを1行に、札を2段に収め、札の字は 14→15px */
+@media screen and (min-width:900px){
+  #sc-list.on:has(#rosterBox .rcard){max-width:1560px; display:grid; grid-template-columns:auto minmax(0,1fr); align-content:start; align-items:center}
+  #sc-list.on:has(#rosterBox .rcard)>*{grid-column:1 / -1; min-width:0}
+  #sc-list.on:has(#rosterBox .rcard)>.filter-row{grid-column:1; margin:0 12px 6px 0}
+  #sc-list.on:has(#rosterBox .rcard)>.roster-count{grid-column:2; margin:0 0 6px; font-size:0.9375rem}
+  #sc-list .search-bar{margin-bottom:4px}
+  #sc-list .view-tabs{margin-bottom:6px}
+  #sc-list .rlist{grid-template-columns:repeat(auto-fill,minmax(min(290px,100%),1fr))}
+  #sc-list .fl-2col .rlist{grid-template-columns:1fr}
+  #sc-list .fl-4col .rlist{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .rcard{padding:6px 10px}
+  .rcard .nm,.rcard .kn{display:inline; line-height:1.4}
+  .rcard .nm{font-size:1rem}
+  .rcard .kn{margin-left:8px; font-size:0.9375rem}
+  .rcard .meta{margin-top:3px; gap:4px}
+  .rcard .tag{font-size:0.9375rem; padding:0 6px; line-height:1.5}
+}
+/* 見出しの「← メニュー」「使い方」: 高さ22pxは押しにくいので、マウスの端末は32px・指で押す端末は44px（2026-12-25・仮置き） */
+@media screen and (min-width:900px){.su-menu-back{min-height:32px;font-size:0.9375rem} .su-help-link{min-height:32px;font-size:0.9375rem}}
+@media screen and (min-width:900px) and (pointer:coarse){.su-menu-back{min-height:44px} .su-help-link{min-height:44px}}

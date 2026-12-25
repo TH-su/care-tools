@@ -3,7 +3,7 @@
 <head>
 <meta name="robots" content="noindex,nofollow">
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-nzJta0lAOp6ejWg1aTMgNgEXh0PisS5m8DhXHOMg5t4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-1UiQcy8gSHazTbelIykJ1Y2cRIFDi2T+dKHyTYZv2i0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
@@ -714,7 +714,7 @@ body.staff .adm{display:none !important}
 @media screen{[data-ds="ops"][data-mode="dark"] .bnav button[aria-current="page"]{color:#93D3E3}}
 </style>
 <!-- 見た目の共通の型（画面だけ・印刷は変えない・代表者の決定 2026-11-02） -->
-<link rel="stylesheet" href="su-theme.css?v=2026-12-04">
+<link rel="stylesheet" href="su-theme.css?v=2026-12-25">
 </head>
 <!-- data-print は印刷の行き先（料金表＝sheet／請求明細＝bill）。showScreen が毎回入れ替える -->
 <body data-print="sheet">
@@ -3599,10 +3599,19 @@ function reportMoveResults(res) {
     setState('mvState', 'ok', 'すでに登録済みでした（' + dup + '件）', '同じ記録は二重に登録されません。');
   }
 }
+/* メニューの「今日の数字」の控え（2026-12-25）。発注が必要な品の数と数えた日だけ（品名は残さない・現場の端末では書かない・同じ値なら書かない） */
+function lowMenuWrite(n) {
+  if (isFieldDevice()) return;
+  try {
+    var v = JSON.stringify({ v: 1, at: SPL().today(), n: n });
+    if (localStorage.getItem('sup_low_due') !== v) localStorage.setItem('sup_low_due', v);
+  } catch (e) { splDlgNote_('lowMenu', e); }
+}
 function renderStock() {
   if (!ST.loaded) return;
   /* 発注が必要 */
   var low = ST.items.filter(function (it) { return it.status === 'active' && reorderOf(it) === 'low'; });
+  lowMenuWrite(low.length);
   var box = $('lowBox');
   clearNode(box);
   if (!low.length) {

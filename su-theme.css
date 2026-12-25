@@ -167,3 +167,21 @@
   :root[data-su-theme][data-su-theme~="topbar"] .opt { max-width: 100%; }
   :root[data-su-theme][data-su-theme~="topbar"] .opt input { min-width: 0; flex: 1 1 auto; }
 }
+
+/* iPad 横（幅900px以上でも指で押す端末）：押す所を 44px 以上にする（2026-12-25・仮置き）。
+   上の 899px 以下と同じ部品だけ。マウスの端末は変えない（1画面に出る量を優先）。字の大きさは変えない */
+@media screen and (min-width: 900px) and (pointer: coarse) {
+  :root[data-su-theme] button,
+  :root[data-su-theme] select,
+  :root[data-su-theme] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]) {
+    min-height: 44px;
+  }
+  :root[data-su-theme] .hdr a.back:not([hidden]),
+  :root[data-su-theme] .hdr a.su-help-link:not([hidden]),
+  :root[data-su-theme] a.su-menu-back:not([hidden]) {
+    min-height: 44px; display: inline-flex; align-items: center;
+  }
+  :root[data-su-theme] .sua-badge { min-height: 0; }
+  /* 週間計画の集計の段（高さ40pxで固定・盤面の位置を決めている）のボタンは、段いっぱいの38pxまで */
+  :root[data-su-theme] .sum-edit-btn { min-height: 38px; }
+}
