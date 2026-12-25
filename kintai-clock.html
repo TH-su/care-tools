@@ -8,7 +8,7 @@
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-app-gate.js?v=2026-12-23">
 <link rel="preload" as="script" href="kintai-calc.js?v=2026-12-21.2">
-<link rel="preload" as="script" href="kintai-clock.js?v=2026-12-24.2">
+<link rel="preload" as="script" href="kintai-clock.js?v=2026-12-25">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
@@ -259,6 +259,11 @@ main[data-v="pass"] #k-panel .back{margin-top:24px;color:var(--sub);border-style
   .srt{border-color:#8fb0ff}
   #k-panel .so.on{background:#2f4f9e}
 }
+/* 5分触らない時に出す真っ黒の覆い（本人指示 2026-12-25・案内の文と位置は仮置き）。画面全体のボタンで、どこを押しても戻る。印刷には出さない */
+#k-rest{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:flex-end;justify-content:center;width:100%;height:100%;min-height:100%;margin:0;padding:0 16px 40px;border:0;border-radius:0;background:#000;color:#8a8a8a;font-family:inherit;font-size:20px;cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent}
+#k-rest[hidden]{display:none}
+#k-rest:focus-visible{outline:none}
+@media print{#k-rest{display:none}}
 </style>
 </head>
 <body>
@@ -287,7 +292,8 @@ main[data-v="pass"] #k-panel .back{margin-top:24px;color:var(--sub);border-style
   </div>
   <p class="sr" id="k-sr" role="status" aria-live="assertive"></p>
 </main>
-<script src="kintai-clock.js?v=2026-12-24.2"></script>
+<button type="button" id="k-rest" hidden>画面を押すと戻ります</button>
+<script src="kintai-clock.js?v=2026-12-25"></script>
 <script src="su-shell.js?v=2026-12-23"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>
 <script src="su-report.js?v=2026-12-06.2" data-tool="出勤・退勤の打刻"></script>

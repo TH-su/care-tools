@@ -133,7 +133,7 @@ t('照合は kintai_clock_check(p_staff_id, p_code)・合えば v2 と同じ逆�
 t('パスコード違いは3回まで画面に残り、その後は待受へ', /passFails\+\+; code = '';/.test(checkFn) && /if \(passFails >= PASS_TRIES\) \{ homeWith\(/.test(checkFn) && /パスコードが違います。/.test(checkFn));
 t('照合の止め（busy）は控えずに待受へ「しばらくしてから」', /if \(r && r\.error === 'busy'\) \{ homeWith\('[^']*しばらくしてから[^']*'\); return; \}/.test(checkFn) && !/enqueue|punch\(kind\);[^}]*busy/.test(checkFn.slice(checkFn.indexOf("r.error === 'busy'"), checkFn.indexOf("r.error === 'busy'") + 160)));
 /* ★総点検（2026-11-20）: 選んだ人の staff_id（sid）を who に持たせる形にした（送る前の照合に使う）。名前を確かめていない点は変えない */
-t('通信できない時は番号の流れと同じく控える（名前は確かめていないので who.name を空にし、選んだ人の staff_id を持つ）', /if \(isNet\(e\)\) \{ who = \{ code: c, name: null, label: st\.name, sid: st\.id, state: null, why: 'net', flow: 'name' \}; view = 'who'; punch\(kind\); return; \}/.test(checkFn) &&
+t('通信できない時は番号の流れと同じく控える（名前は確かめていないので who.name を空にし、選んだ人の staff_id を持つ）', /if \(isNet\(e\)\) \{ who = \{ code: c, name: null, label: st\.name, sid: st\.id, state: null, why: 'net', flow: 'name', at: t0 \}; view = 'who'; punch\(kind\); return; \}/.test(checkFn) &&
   /if \(who\.flow === 'name' && isSid\(who\.sid\)\) item\.sid = who\.sid;/.test(punchFn));
 /* 総点検（2026-11-20）: 名前で選んで控えた打刻は、選んだ人と番号が合う時だけ記録する（打ち間違いがほかの人の番号に当たった時にその人の打刻にしない）。
    ★統合 0255（2026-12-24）: 照合と記録を1回の口（p_staff_id つきの kintai_clock_punch）で行うようにしたので、期待を改めた。その口が無い時（NOFN）だけ、今までどおり照合 → 番号で記録 */
@@ -142,7 +142,7 @@ t('通信できない時は番号の流れと同じく控える（名前は確�
   const runFlush = (queue, checkOk, busy, noFn) => {
     const store = { kintai_clock_queue: JSON.stringify(queue), kintai_clock_failed: '[]' }, calls = [];
     const f = new Function('STORE', 'CALLS', 'CHECK_OK', 'BUSY', 'NOFN', `
-      var Q_KEY = 'kintai_clock_queue', F_KEY = 'kintai_clock_failed', PUNCH_TIMEOUT_MS = 12000, NO_CODE = '0000', flushing = false, inflight = {};
+      var Q_KEY = 'kintai_clock_queue', F_KEY = 'kintai_clock_failed', PUNCH_TIMEOUT_MS = 12000, NO_CODE = '0000', flushing = false, resting = false, inflight = {};
       var navigator = { onLine: true };
       function readList(k) { return JSON.parse(STORE[k] || '[]'); }
       function writeList(k, l) { STORE[k] = JSON.stringify(l); return true; }
@@ -169,7 +169,7 @@ t('通信できない時は番号の流れと同じく控える（名前は確�
     /* 返事が毎回打ち切られる控えは、3回で10分休む（打ち切られてもサーバーは失敗を数えるため・反証レビュー 2026-11-20・休んだ後にまた送るのは 2026-12-24。10分後の再開は kintai_clock_queue_test.js） */
     const store = { kintai_clock_queue: JSON.stringify([it1]), kintai_clock_failed: '[]' }, calls = [];
     const f = new Function('STORE', 'CALLS', `
-      var Q_KEY = 'kintai_clock_queue', F_KEY = 'kintai_clock_failed', PUNCH_TIMEOUT_MS = 12000, flushing = false, inflight = {};
+      var Q_KEY = 'kintai_clock_queue', F_KEY = 'kintai_clock_failed', PUNCH_TIMEOUT_MS = 12000, flushing = false, resting = false, inflight = {};
       var navigator = { onLine: true };
       function readList(k) { return JSON.parse(STORE[k] || '[]'); }
       function writeList(k, l) { STORE[k] = JSON.stringify(l); return true; }
@@ -198,7 +198,7 @@ const pressFn = fn('press', 'updCode'), updFn = fn('updCode', 'lookup');
 t('数字・消すを押した時はテンキーを描き直さない（●の欄と決定だけ・textContent で書く。速い連打を落とさない）', /code \+= k;\s*updCode\(\);\s*\}/.test(pressFn) && !/paint(Pass|Code)\(\)/.test(pressFn.replace(/k === 'abc'\)[\s\S]*?return;/, '')) && /box\.textContent = /.test(updFn) && /ok\.disabled = !isPass\(code\)/.test(updFn) && !/innerHTML/.test(updFn));
 t('重ね押しの守りは画面が入れ替わった時だけ（同じ画面の中では paintAt を進めない）', /function mark\(\) \{ if \(\$\('k-main'\)\.getAttribute\('data-v'\) !== view\) paintAt = Date\.now\(\);/.test(KC));
 /* ★総点検（2026-11-20）: 名前で選んだ控えの照合を足したので ?v= を 2026-11-20 に上げた（CLAUDE.md の決まり）。期待をその版に改めた */
-t('kintai-clock.js の読み込みは ?v=2026-12-24.2（パスコードを英数字4〜6文字にして上げた）', /<script src="kintai-clock\.js\?v=2026-12-24\.2"><\/script>/.test(HC));
+t('kintai-clock.js の読み込みは ?v=2026-12-25（5分触らなければ画面を消す動きを足して上げた）', /<script src="kintai-clock\.js\?v=2026-12-25"><\/script>/.test(HC));
 
 console.log('\n— 9. 打刻画面の v3.1（画面の並び・今日の打刻） —');
 const recentFn = fn('loadRecent', 'paintRecent'), paintRecentFn = fn('paintRecent', 'paintFoot');
