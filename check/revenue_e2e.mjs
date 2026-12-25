@@ -353,7 +353,12 @@ try {
     t('10e. 見込みの数字で請求には使わないと明記し、案件の名前の記号は文字のまま出る', /見込みの数字です。請求には使いません。/.test(s1) && (await v.$$('#revVac td b, #revVac th b')).length === 0);
     t('10f. 台帳は読み取り1回だけで、開いた画面の名前を添える', vac.cases.length === 1 && vac.cases[0].action === 'get' && vac.cases[0].screen === 'resident-master-rev' && vac.events === 1, vac);
     const tops = [];
-    for (const w of [1440, 1280, 1024, 900]) { await v.setViewportSize({ width: w, height: 900 }); tops.push([w].concat(await v.$$eval('#revVac .vac-two thead', (l) => l.map((x) => Math.round(x.getBoundingClientRect().top * 10) / 10)))); }
+    for (const w of [1440, 1280, 1100, 1024]) { await v.setViewportSize({ width: w, height: 900 }); tops.push([w].concat(await v.$$eval('#revVac .vac-two thead', (l) => l.map((x) => Math.round(x.getBoundingClientRect().top * 10) / 10)))); }
+    const fit = [];
+    for (const w of [1440, 1280, 1024, 900, 390]) { await v.setViewportSize({ width: w, height: 900 }); fit.push([w].concat(await v.evaluate(() => [
+      [...document.querySelectorAll('#revVac .rev-tile .k')].filter((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().height > parseFloat(getComputedStyle(e).fontSize) * 1.9; }).length,
+      [...document.querySelectorAll('#revVac .vac-two .rev-tw')].filter((e) => e.scrollWidth > e.clientWidth + 1).length]))); }
+    t('10f3. 大きな数字のタイトルがどの幅でも1行・左右の表の右端が切れない', fit.every((x) => x[1] === 0 && x[2] === 0), fit);
     await v.setViewportSize({ width: 1280, height: 900 });
     t('10f2. 「空いている部屋」と「止まっている案件」の表の見出しの行が、どの幅でも同じ高さにそろう', tops.every((x) => x.length === 3 && Math.abs(x[1] - x[2]) < 1), tops);
     if (shots) { await v.evaluate(() => { document.querySelectorAll('body *').forEach((e) => { if (/fixed|sticky/.test(getComputedStyle(e).position)) e.style.visibility = 'hidden'; }); }); }   /* 画面の下に付いた帯が表に重なって写らないように */

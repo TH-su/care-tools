@@ -1805,7 +1805,8 @@ body.meal-on #sc-list{max-width:none}
 .vac-fold .rev-tw{margin:0 0 6px}
 .vac-fold ul{line-height:1.7}
 .vac-link{display:inline-flex; align-items:center; text-decoration:none}
-@media (max-width:899px){ .vac-two{grid-template-columns:minmax(0,1fr)} }
+#revRoot .vac-two .vac-tbl th,#revRoot .vac-two .vac-tbl td{white-space:normal; word-break:keep-all; padding-inline:8px}   /* 左右に並べた時に右端が切れないように、かっこの前などで折り返す */
+@media (max-width:999px){ .vac-two{grid-template-columns:minmax(0,1fr)} }
 /* iPhone: 5列以上の表は、右側が切れないように1行ずつ「項目：値」の縦並びにする（2026-12-26 本人指示） */
 @media (max-width:700px){
   #revRoot .vac-tbl:not(.vac-stack) th,#revRoot .vac-tbl:not(.vac-stack) td{padding:8px 6px; font-size:0.875rem}

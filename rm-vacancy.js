@@ -148,8 +148,8 @@
     var loading = S.caseSt === 'wait' ? '読み込み中…' : '読めていません';
     h += '<div class="rev-kpi">'
       + tile('今の空室', o.rooms ? String(E.length) : '—', '室', o.rooms ? '居室 ' + o.rooms.total + '室のうち' + (o.rooms.noted ? '（用途の決まった' + o.rooms.noted + '室は除く）' : '') + (E.length && o.avg.day != null ? '・1日 約' + yen(o.avg.day * E.length) : '') : '数えられません')
-      + tile('1室が1日空くと減る収入（見込み）', o.avg.day == null ? '—' : window.RevenueCalc.yen(o.avg.day), '円', o.avg.day == null ? '計算できません' : '今の入居者' + o.avg.n + '名の平均・1か月 約' + yen(o.avg.month))
-      + tile('入院中で減っている収入（見込み）', window.RevenueCalc.yen(o.hosp.day), '円／日', '入院中 ' + o.hosp.n + '名' + (o.hosp.skipped ? '（うち' + o.hosp.skipped + '名は介護度が無く0円）' : '') + (o.hosp.unread && REV.stLoading ? '・今月の分は読み込み中' : '・今月これまでに ' + yen(o.hosp.soFar) + (o.hosp.unread ? '以上（' + o.hosp.unread + '名の記録を読めていません）' : '')))
+      + tile('1室1日の減収', o.avg.day == null ? '—' : window.RevenueCalc.yen(o.avg.day), '円', o.avg.day == null ? '計算できません' : '見込み・今の入居者' + o.avg.n + '名の平均・1か月 約' + yen(o.avg.month))
+      + tile('入院中の減収', window.RevenueCalc.yen(o.hosp.day), '円／日', '見込み・入院中 ' + o.hosp.n + '名' + (o.hosp.skipped ? '（うち' + o.hosp.skipped + '名は介護度が無く0円）' : '') + (o.hosp.unread && REV.stLoading ? '・今月の分は読み込み中' : '・今月これまでに ' + yen(o.hosp.soFar) + (o.hosp.unread ? '以上（' + o.hosp.unread + '名の記録を読めていません）' : '')))
       + tile('止まっている案件', noCase ? '—' : String(nStuck), '件', noCase ? loading : '進行中 ' + o.total.n + '件のうち、' + window.AdmKpiCalc.STUCK_DAYS + '日以上動きなし')
       + '</div>';
 
