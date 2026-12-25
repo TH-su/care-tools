@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-uzrk06dQ5rpV29ERorXaOYwj6uQFyFFcuhbMA4Ry05k='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-9UmNaJLNukuZffoSfc0iFeOM9Hj4Xl1LhLi6JF6n6ko='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-10-27">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-12-17">
@@ -2149,7 +2149,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     if (props.parked) t.parked = true;
     /* dupByHand = 人が「複製」「貼り付け」で足した支援の印（2026-12-25 本人指示）。同じ方・同じ開始の支援を1枚へまとめる処理（dedupCareSlots）は
      * この印のある札をまとめない＝未配置トレイに置いている間に、足した札が読み直しで黙って消えない
-     * （同じ方の同じ時刻の支援は2つの列へ置けない決まりは今までどおり＝列へ置く時は時刻を変える）。
+     * 2026-12-26 本人指示: この印のある札は、同じ方の同じ時刻のまま別の職員の列へ置ける（2人で入る支援・決まりは residentClashes_）。
+     * 印の無い札どうしは、今までどおり同じ時刻に2つの列へ置けない。
      * 作り直しの道（翌週へコピー）でも残す。falsy ならキーを作らない＝今ある札の指紋は変わらない */
     if (props.dupByHand && t.kind === 'care') t.dupByHand = true;
     /* bumped = 重なりで未配置へ退避された印 {from}（2026-09-10）。parked と同じ理由で作り直し経路でも保持する
@@ -2275,6 +2276,21 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     return out;
   }
 
+  /* 2人で入る支援（2026-12-26 本人指示「2人で入る支援を同じ時刻に並べられるようにして」）:
+   * 同じ方の同時刻の支援は2つの列へ置けない決まり（R3）から、人が複製・貼り付けで足した札（dupByHand）だけを外す。
+   * 重なる2枚のうち、どちらかが人が足した札なら止めない＝2人目の職員の列へ、元の札と同じ時刻のまま置ける。
+   * 週間計画から来た札どうし（印の無い札どうし）は今までどおり止める（取り込みの二重・置きまちがいを見つけるための決まりなので残す）。
+   * 同じ職員の列の時間の重なり（R2）はここでは見ない＝今までどおり止まる。
+   * R3 を見る所（validatePlacement・planPlaceSwap・planTraySwap）は必ずこの関数を通す＝決まりを1か所で決める。
+   * 印の付いた札が1枚も絡まない時は residentConflicts の答えをそのまま返す（今までと同じ動き）。 */
+  function residentClashes_(tasks, task, start, end, ignoreIds) {
+    var rc = residentConflicts(tasks, task.residentId, start, end, ignoreIds), out = [], i, any = false;
+    if (!rc.length) return rc;
+    if (task.dupByHand) return out;
+    for (i = 0; i < rc.length; i++) { if (rc[i].dupByHand) any = true; else out.push(rc[i]); }
+    return any ? out : rc;
+  }
+
   /* 重なった相手の種類で staffdup の文言を分ける（2026-10-10 本人決定 (f)）。
    * 支援が1つでもあれば従来の文言のまま。無ければ 休憩 > 業務枠 > 施設業務 > 自由枠 の順で1つ選ぶ。
    * 枠の名前（label）や利用者名は文言に入れない（名前を書いた自由枠があるため）。 */
@@ -2320,7 +2336,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       return { ok: false, code: 'staffdup', reason: staffdupReason_(sc), conflicts: sc };
     }
     if (task.kind === 'care' && task.residentId) {
-      var rc = residentConflicts(day.tasks, task.residentId, start, end, ig);
+      var rc = residentClashes_(day.tasks, task, start, end, ig);   /* 人が足した札との重なりは止めない（2026-12-26 本人指示） */
       if (rc.length) {
         return { ok: false, code: 'residentdup',
                  reason: task.residentName + 'さんへの支援が同時刻に配置済みです', conflicts: rc };
@@ -2469,14 +2485,15 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     if (bad) return bad;
     /* R3（入替ペア自身）: a と b が同一利用者で、長さ違いにより新位置どうしが重なる＝同一利用者の2職員同時配置。
      * residentConflicts は両idを除外するため、ここで明示的に検査する（検品指摘・2026-09-10）。 */
-    if (b.kind === 'care' && a.residentId && b.residentId === a.residentId &&
+    /* 入れ替える2枚のどちらかが人が足した札（dupByHand）なら止めない＝2人で入る支援（2026-12-26 本人指示） */
+    if (b.kind === 'care' && a.residentId && b.residentId === a.residentId && !a.dupByHand && !b.dupByHand &&
         overlap(nA.start, nA.end, nB.start, nB.end)) {
       return { ok: false, code: 'residentdup', reason: a.residentName + 'さんへの支援が同時刻に配置済みです' };
     }
-    if (a.residentId && residentConflicts(day.tasks, a.residentId, nA.start, nA.end, ig).length) {
+    if (a.residentId && residentClashes_(day.tasks, a, nA.start, nA.end, ig).length) {
       return { ok: false, code: 'residentdup', reason: a.residentName + 'さんへの支援が同時刻に配置済みです' };
     }
-    if (b.kind === 'care' && b.residentId && residentConflicts(day.tasks, b.residentId, nB.start, nB.end, ig).length) {
+    if (b.kind === 'care' && b.residentId && residentClashes_(day.tasks, b, nB.start, nB.end, ig).length) {
       return { ok: false, code: 'residentdup', reason: b.residentName + 'さんへの支援が同時刻に配置済みです' };
     }
     /* グループの印の交換（2026-10-10 本人決定 Q2）: 列をまたいで入れ替わった2枠は、グループの印も入れ替える
@@ -2517,7 +2534,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     var ig = [a.id, b.id], fillers = {}, fillerList = [];
     var bad = classifySwapPos_(day, nA, stB, ig, fillers, fillerList);
     if (bad) return bad;
-    if (a.residentId && residentConflicts(day.tasks, a.residentId, nA.start, nA.end, ig).length) {
+    if (a.residentId && residentClashes_(day.tasks, a, nA.start, nA.end, ig).length) {   /* 人が足した札との重なりは止めない（2026-12-26 本人指示） */
       return { ok: false, code: 'residentdup', reason: a.residentName + 'さんへの支援が同時刻に配置済みです' };
     }
     return { ok: true, moves: [nA], unassignId: b.id, unassignGroupId: a.groupId || null, splits: swapSplits_(fillerList) };
@@ -4575,6 +4592,9 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     for (i = 0; i < tasks.length; i++) {
       t = tasks[i];
       if (!t || !t.groupId) continue;
+      /* 人が足した札（dupByHand）は並びに入れない（2026-12-26 本人指示）。予定の番号が無いので、控えると翌日は「同じ方の同じ開始の札」＝元の札に当たり、
+       * 2人目の列の並びが元の札を自分の列へ引き抜く（元の列の並びは1枚欠けて当てはまらなくなる）。2人目は、その日ごとに人が置く */
+      if (t.dupByHand) continue;
       if (!groups['.' + t.groupId]) { groups['.' + t.groupId] = []; order.push('.' + t.groupId); }
       groups['.' + t.groupId].push(t);
     }
@@ -4623,7 +4643,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         /* トレイの支援は、本人が手でトレイへ戻した札だけを写す（2026-10-23 本人報告「並びを固定が正しく反映されない」・本人選択の推奨）。
          * 並びの固定・休み・重なりの退避・置ける列が無くてトレイにいる札を写すと、翌日の列にある札までトレイへ引き抜かれ、毎日押すたびに続いた */
         /* 人が足した札（dupByHand）は予定の番号が無く、翌日は同じ方の同じ開始の札に当たる＝写すと翌日の列にある元の札がトレイへ引き抜かれるので写さない（2026-12-25 本人指示） */
-        if ((x0.staffId === null || x0.staffId === undefined) && (!x0.parkedByHand || x0.dupByHand)) continue;
+        /* 列に置いた、人が足した札も写さない（2026-12-26 本人指示・2人で入る支援は元の札と同じ開始なので、列にあっても同じ取り違えが起きる） */
+        if (x0.dupByHand || ((x0.staffId === null || x0.staffId === undefined) && !x0.parkedByHand)) continue;
         it0 = routineItem_(x0); it0.parked = !!x0.parked; it0.parkedByHand = !!x0.parkedByHand;
       }
       else if ((x0.kind === 'free' || x0.kind === 'facility') && !(x0.src === 'facwork' && !x0.facManual) && x0.staffId) it0 = routineItem_(x0);
@@ -4645,7 +4666,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     var by = {}, lines = [], nb = { am: 0, pm: 0 };
     tasks.forEach(function (t) {
       var b = lineBand(t), cm = (t && t.staffId && cmap['.' + t.staffId]) || null;
-      if (!b || !cm || cm.zone === 'night') return;
+      if (!b || !cm || cm.zone === 'night' || t.dupByHand) return;   /* 人が足した札はラインに入れない（翌日の元の札を2人目の列へ引き抜くため・2026-12-26 本人指示） */
       var k = b + '|' + t.staffId;
       if (!by[k]) { by[k] = { band: b, slot: t.staffId, zone: cm.zone, idx: cm.idx, cards: [] }; lines.push(by[k]); }
       by[k].cards.push(t);
@@ -4692,6 +4713,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       var e;
       if (t.kind === 'care') {
         if (!t.residentId && !(t.weeklyRef && t.weeklyRef.evId)) continue;
+        if (t.dupByHand) continue;   /* 人が足した札のコメントは控えない＝翌日の元の札へ、2人目の札のコメントを写さない（2026-12-26 本人指示） */
         e = { ev: (t.weeklyRef && t.weeklyRef.evId) ? String(t.weeklyRef.evId) : null, rid: t.residentId || null, s: t.start, e: t.end };
       } else if ((t.kind === 'free' || t.kind === 'facility') && t.label && !(t.src === 'facwork' && !t.facManual)) {
         /* 自動の枠（施設業務・自由枠職員の自由枠）は控えない: 翌日は列ごとに作り直され、同じ名前・時刻の枠がほかの職員の列にもあるため取り違える（2026-12-09 反証レビュー） */
@@ -4717,7 +4739,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         for (q = 0; q < tasks.length && !hit; q++) if (tasks[q] && tasks[q].kind === en.k && tasks[q].label === en.label && tasks[q].start === en.s && free_(tasks[q])) hit = tasks[q];
       } else {
         if (en.ev) for (q = 0; q < tasks.length && !hit; q++) if (tasks[q] && tasks[q].kind === 'care' && tasks[q].weeklyRef && String(tasks[q].weeklyRef.evId) === en.ev && free_(tasks[q])) hit = tasks[q];
-        if (en.rid) for (q = 0; q < tasks.length && !hit; q++) if (tasks[q] && tasks[q].kind === 'care' && tasks[q].residentId === en.rid && tasks[q].start === en.s && free_(tasks[q])) hit = tasks[q];
+        if (en.rid) for (q = 0; q < tasks.length && !hit; q++) if (tasks[q] && tasks[q].kind === 'care' && tasks[q].residentId === en.rid && tasks[q].start === en.s && !tasks[q].dupByHand && free_(tasks[q])) hit = tasks[q];   /* 人が足した札へは写さない（元の札のコメントが2人目の札に付くため・2026-12-26 本人指示） */
       }
       if (!hit) continue;   /* 合う札が無い・合う札に既にコメントがある（上書きしない） */
       used['.' + hit.id] = 1;
@@ -4863,7 +4885,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         if (t.weeklyRef && t.weeklyRef.evId && !byEv['.' + t.weeklyRef.evId]) byEv['.' + t.weeklyRef.evId] = t;
         /* 同じ方・同じ開始に人が足した札（dupByHand）と元の札がある時は、元の札に当てる（並び順で複製の方を列へ入れない・2026-12-25 本人指示） */
         if (t.residentId && (!byRidS['.' + t.residentId + '|' + t.start] || (byRidS['.' + t.residentId + '|' + t.start].dupByHand && !t.dupByHand))) byRidS['.' + t.residentId + '|' + t.start] = t;
-        if (t.residentId) (byRid['.' + t.residentId] = byRid['.' + t.residentId] || []).push(t);
+        /* 開始の違う日の当て先（同じ方の30分以内の札）に、人が足した札は入れない＝元の札の代わりに2人目の札を並びへ入れない（2026-12-26 本人指示） */
+        if (t.residentId && !t.dupByHand) (byRid['.' + t.residentId] = byRid['.' + t.residentId] || []).push(t);
       } else if ((t.kind === 'free' || t.kind === 'facility') && !(t.src === 'facwork' && !t.facManual)) {   /* 自動の枠（施設業務・自由枠職員の自由枠）は使わない */
         var fk = '.' + t.kind + '|' + (t.label || '') + '|' + t.start;
         (byFrame[fk] = byFrame[fk] || []).push(t);
@@ -7397,6 +7420,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       for (var j = 0; j < prevDay.tasks.length; j++) {
         var p = prevDay.tasks[j];
         if (p.kind !== 'care' || p.staffId === null) continue;
+        /* 人が足した札（dupByHand）の担当は提案に使わない＝2人で入った日の2人目の職員を、次の週の担当として出さない（2026-12-26 本人指示） */
+        if (p.dupByHand) continue;
         if (p.residentName === t.residentName && p.start === t.start && p.svcCode === t.svcCode) {
           var name = prevStaffName[p.staffId];
           var st = name ? todayByName[name] : null;
@@ -8500,7 +8525,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     day.staff.forEach(function (s) { by[s.id] = s; });
     return unitsOf_(day).filter(function (u) { return u.night && u.win && !by[u.id].absent; }).map(function (u) {
       var items = day.tasks.filter(function (t) {
-        return t.staffId === u.id && inHours_(t, u) && !(skip && skip['.' + t.id]) && (t.kind !== 'care' || t.residentId);
+        /* 人が足した札（dupByHand）は控えない（2026-12-26 本人指示）。控えは利用者と開始だけなので、翌日は元の札に当たり、2人目の夜勤の列へ引き抜く */
+        return t.staffId === u.id && inHours_(t, u) && !(skip && skip['.' + t.id]) && (t.kind !== 'care' || (t.residentId && !t.dupByHand));
       }).map(function (t) {
         var it = { s: t.start, e: t.end };
         if (t.kind === 'care') it.rid = t.residentId;
@@ -8517,7 +8543,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   function applyNight(day, night, placed) {
     var by = {}, size = {}, claimed = {}, used = {}, framed = {}, refill = {}, list = [], skipped = 0;
     var src = { staff: [], columns: [{ staffIds: [] }], tasks: [] };
-    var tasks = day.tasks.map(copy_), care = tasks.filter(function (t) { return t.kind === 'care'; });
+    /* 翌日の当て先に、人が足した札は入れない＝元の札の代わりに2人目の札を動かさない（2026-12-26 本人指示） */
+    var tasks = day.tasks.map(copy_), care = tasks.filter(function (t) { return t.kind === 'care' && !t.dupByHand; });
     var staff = day.staff.filter(function (s) { return s.zone === 'night'; }).map(function (s) { var c = copy_(s); if (s.absent) c.name = ''; by[s.id] = c; return c; });
     tasks.forEach(function (t) { if (t.groupId) size[t.groupId] = (size[t.groupId] || 0) + 1; });
 
@@ -24462,7 +24489,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    *   ・WS_APP_VER … 送る盤面に付ける「アプリの版」の印。Supabase の kv_put がこれより古い（または無い）盤面の書き込みを断る
    *   ・眠りから覚めた（時計が5分以上飛んだ）／10分以上隠れていたタブが戻った時は、公開中の版を確かめ終えるまで送受信を止める
    *   ・使っていない時（3分操作なし）は30分ごとに確かめ、新しい版があれば読み込み直す（日付は URL に残る＝同じ画面に戻る） */
-  var WS_BUILD = '20261226031529';
+  var WS_BUILD = '20261226073103';
   var WS_APP_VER = 2026122403;   /* 2026-12-24 翌日へ写した夜勤の枠・片づけた中身の無い枠を、前の版の画面が開いた時に元へ戻して送らないよう上げた（サーバーの下限は上げていない）
                                   * （2026122401: 2026-12-24 手で作った20分未満の札を読み込みで捨てないようにした。前の版の画面が、開いただけでその札を捨てて送り返さないよう上げた
                                   * （サーバーの下限は上げていない。古い画面は自動の読み込み直しで入れ替わる））
