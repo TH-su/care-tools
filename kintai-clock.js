@@ -15,6 +15,9 @@
  *   どれを使う人かは画面に出さず、欄はいつも「4〜6桁の番号」・誕生日の案内は出さない（本人指示 2026-12-24）。合うかを決めるのはデータベースだけ（画面では形だけを見る）。
  *   英字は「英字も入れる」を押した時だけボタンを出す（大文字と小文字は同じ物として扱う・押した状態は次の人に残さない）
  *   同じパスコードの人がいるので、名前を選んだ打刻は「選んだ人」も一緒に送る（sendPunch）。番号だけの打刻は、同じ番号の人が2人以上いると many で断られる
+ * ・5分触らなければ画面を消す（2026-12-25 本人指示）: 待受を真っ黒の覆いにし、「画面を消さない」（Wake Lock）を放す。放すと iPad の「自動ロック」が効き、本体の画面も消える
+ *   （ウェブの画面から本体の画面を直接消すことはできない）。どこかを押すと待受へ戻る（その1回は打刻のボタンに当てない）。本体が点いて画面が戻った時は、押さなくても待受を出す。
+ *   送信待ちの打刻がある間は、覆いだけ出して本体は眠らせない（眠ると送り直しが止まるため）。送り終えたら放す
  * ・時刻はデータベースの時計（端末の時計を信じない）。通信できない時は端末に控え、つながったら端末の時刻の印つきで送る
  * ・端末に残すのは「番号・出勤か退勤か・控えの番号・端末の時刻」と、名前を選んだ打刻の「選んだ人の職員ID」だけ（名前・名簿は残さない＝CLAUDE.md §2-5・§3）。
  *   番号（パスコード）を残すのは送るまで。送れなかった打刻へ移す時、職員ID のある控えの番号は 0000 に替える（番号だけで打刻した控えは、誰の分か分かるように番号を残す）
@@ -27,6 +30,7 @@
   'use strict';
   var Q_KEY = 'kintai_clock_queue', F_KEY = 'kintai_clock_failed', O_KEY = 'kintai_clock_office';
   var IDLE_MS = 30000, DONE_MS = 4000, FLUSH_MS = 30000, MAX_LEN = 6, TAP_GUARD_MS = 400;
+  var REST_MS = 5 * 60000;   /* この時間 触らなければ画面を消す（本人指示 2026-12-25「たとえば5分」） */
   var SHIFT_MS = 16 * 3600000;   /* 出勤からこの時間までは勤務中とみなす（夜勤明けの退勤。超えたら退勤の押し忘れとして扱う） */
   var ROSTER_MS = 5 * 60000, ROSTER_STALE_MS = 60000, PASS_TRIES = 3, ROSTER_TIMEOUT_MS = 12000;   /* 名簿の読み込みも打ち切る（返事が来ないまま番号の流れにも入れない、を防ぐ） */
   var gen = 0, view = 'boot', code = '', who = null, idleT = null, doneT = null, flushing = false, busyPunch = false;
@@ -88,15 +92,48 @@
   }
 
   /* ── 画面を消さない（Wake Lock API・使えない端末では何もしない・画面が戻ったら取り直す） ── */
-  var wake = null;
+  var wake = null, wakeP = false, resting = false, restT = null, backAt = 0, hidAt = 0;
+  /* 本体の画面を点けたままにするか: ふだんは点けたまま。画面を消している間は、送信待ちの打刻がある時だけ（本体が眠ると送り直しが止まるため） */
+  function wantAwake() { return !resting || readList(Q_KEY).length > 0; }
   function keepAwake() {
     try {
-      if (wake || !navigator.wakeLock || document.visibilityState !== 'visible') return;
+      if (!wantAwake()) { letSleep(); return; }
+      if (wake || wakeP || !navigator.wakeLock || document.visibilityState !== 'visible') return;
+      wakeP = true;
       navigator.wakeLock.request('screen').then(function (l) {
-        wake = l;
-        try { l.addEventListener('release', function () { wake = null; }); } catch (_) {}
-      }, function () {});
-    } catch (_) {}
+        wakeP = false; wake = l;
+        try { l.addEventListener('release', function () { if (wake === l) wake = null; }); } catch (_) {}
+        if (!wantAwake()) letSleep();   /* 頼んでいる間に画面を消す時間になった */
+      }, function () { wakeP = false; });
+    } catch (_) { wakeP = false; }
+  }
+  function letSleep() {
+    var l = wake; wake = null;
+    try { if (l) { var r = l.release(); if (r && r['catch']) r['catch'](function () {}); } } catch (_) {}
+  }
+
+  /* ── 5分触らなければ画面を消す（待受の時だけ。ほかの画面は30秒で待受へ戻るので、待受になってから消す） ── */
+  function armRest(ms) { clearTimeout(restT); restT = setTimeout(rest, ms || REST_MS); }
+  function rest() {
+    if (resting) return;
+    if (view !== 'home' || document.querySelector('dialog[open]')) { armRest(5000); return; }   /* 送信中・完了などの途中や、不具合の報告の窓が開いている間は、終わるのを待って消す */
+    resting = true; clearTimeout(restT);
+    $('k-rest').hidden = false;
+    try { $('k-rest').focus(); } catch (_) {}   /* キーボードでも戻れるように・後ろのボタンに焦点を残さない */
+    keepAwake();
+  }
+  /* 画面を戻す。戻した指がそのまま出勤・退勤に当たらないよう、直後の重ね押しは画面のどこでも無視する（backAt・← メニューなども） */
+  function unrest() {
+    armRest();
+    if (!resting) return;
+    resting = false; backAt = Date.now();
+    $('k-rest').hidden = true;
+    refresh();
+  }
+  /* 本体が眠っている間は定期の送り直しと読み直しが止まるので、画面が戻ったらすぐ行う（控えに残った打刻を次の30秒を待たずに送る） */
+  function refresh() {
+    tick(); keepAwake(); flush(); loadRecent();
+    if (Date.now() - rosterTry >= ROSTER_STALE_MS) loadRoster();
   }
 
   function deviceKey() { try { var k = localStorage.getItem('su_device_key'); return /^[0-9a-f]{8,64}$/.test(k || '') ? k : null; } catch (_) { return null; } }
@@ -348,7 +385,7 @@
 
   /* 照合: 選んだ人と番号が合えば、v2 と同じ形の who を作って、逆押しの確かめ → 送信 へ */
   function check() {
-    var my = ++gen, c = code, kind = pickKind, st = pickSt;
+    var my = ++gen, c = code, kind = pickKind, st = pickSt, t0 = Date.now();
     view = 'wait'; mark(); panelTone('');
     $('k-panel').innerHTML = '<p class="lbl">確かめています…</p>';
     /* 照合も打ち切る（返事が来ない時は通信の失敗として、下の catch で控える・審査の指摘2） */
@@ -369,7 +406,7 @@
     })['catch'](function (e) {
       if (my !== gen) return;
       /* 通信できない時は番号の流れと同じく控える（照合は送る時にサーバーが選んだ人と番号で行う）。名前は選んだ名前を出すだけ */
-      if (isNet(e)) { who = { code: c, name: null, label: st.name, sid: st.id, state: null, why: 'net', flow: 'name' }; view = 'who'; punch(kind); return; }
+      if (isNet(e)) { who = { code: c, name: null, label: st.name, sid: st.id, state: null, why: 'net', flow: 'name', at: t0 }; view = 'who'; punch(kind); return; }   /* 時刻は「決定」を押した時（照合の途中で本体が眠っても、点いた時刻にしない） */
       note('氏名と番号の確かめ', e);
       homeWith(friendly(e));
     });
@@ -489,7 +526,7 @@
     if ((view !== 'who' && view !== 'confirm') || busyPunch || !who) return;
     if (!sure && needAsk(kind)) { paintAsk(kind); return; }
     busyPunch = true;
-    var my = ++gen, item = { code: who.code, kind: kind, id: uuid(), at: Date.now() }, name = who.name, why = who.why;
+    var my = ++gen, item = { code: who.code, kind: kind, id: uuid(), at: who.at || Date.now() }, name = who.name, why = who.why;
     /* 名前の流れでは、選んだ人の staff_id を控えに足して一緒に送る（同じ番号の人と混ざらないように・名前は控えに入れない・統合 0255） */
     if (who.flow === 'name' && isSid(who.sid)) item.sid = who.sid;
     var label = kind === 'in' ? '出勤' : '退勤', byName = who.flow === 'name', shown = who.label || who.name;
@@ -648,11 +685,17 @@
       });
     };
     return Promise.resolve().then(step)['catch'](function (e) { if (!isNet(e)) note('控えの送信', e); })
-      .then(function () { flushing = false; paintFoot(); if (sent) loadRecent(); });
+      .then(function () { flushing = false; paintFoot(); if (sent) loadRecent(); if (resting) keepAwake(); });   /* 画面を消している間に送り終えたら、本体も眠れるようにする */
   }
 
   /* ── 操作 ── */
   function bind() {
+    /* 画面を消している間: どこを触っても戻すだけ（touchend で止めて、後から来るクリックを下のボタンに当てない）。キーも戻すだけで、番号や決定に使わない */
+    $('k-rest').addEventListener('touchend', function (e) { e.preventDefault(); unrest(); }, { passive: false });
+    $('k-rest').addEventListener('click', function (e) { e.stopPropagation(); unrest(); });
+    document.addEventListener('keydown', function (e) { if (resting) { e.preventDefault(); e.stopImmediatePropagation(); } unrest(); }, true);
+    ['pointerdown', 'touchstart', 'wheel'].forEach(function (n) { document.addEventListener(n, function () { if (!resting) armRest(); }, { capture: true, passive: true }); });
+    document.addEventListener('click', function (e) { if (Date.now() - backAt < TAP_GUARD_MS) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
     document.addEventListener('click', function (e) {
       keepAwake();
       var b = e.target.closest ? e.target.closest('button') : null;
@@ -710,7 +753,16 @@
       } else if (e.key === 'Escape' && view !== 'boot' && view !== 'gate') reset();
     });
     window.addEventListener('online', function () { flush(); });
-    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') keepAwake(); });
+    /* 本体が点いて戻った時は、押さなくても待受を出し、控えの打刻をすぐ送る */
+    var back = function () {
+      if (document.visibilityState !== 'visible') { hidAt = Date.now(); return; }
+      /* 本体が眠っている間は30秒のタイマーも止まる。30秒以上消えていたら、前の人の名前・番号の画面を次の人に見せない（照合中・送信中は打刻を落とさないよう、そのまま終わらせる） */
+      if (hidAt && Date.now() - hidAt >= IDLE_MS && view !== 'home' && !busyView()) reset();
+      hidAt = 0;
+      if (resting) unrest(); else { armRest(); refresh(); }
+    };
+    document.addEventListener('visibilitychange', back);
+    window.addEventListener('pageshow', function (e) { if (e.persisted) back(); });
   }
 
   function boot() {
@@ -727,11 +779,11 @@
       reset();   /* 待受を出し、名簿を読みに行く */
       scrubFailed();   /* 前の版の画面が、選んだ人と番号を一緒に残した分 */
       flush();
-      setInterval(flush, FLUSH_MS);
+      setInterval(function () { flush(); keepAwake(); }, FLUSH_MS);   /* 「画面を消さない」を断られた・外された時も、ここで取り直す */
       setInterval(loadRoster, ROSTER_MS);
       loadRecent();
       setInterval(loadRecent, RECENT_MS);
-      keepAwake();
+      keepAwake(); armRest();
       try { if (window.SUPerf) window.SUPerf.ready(); } catch (_) {}
     })['catch'](function (e) { note('起動', e); });
   }

@@ -14,6 +14,8 @@
  *      覆いの絵が直す前の決まり（.sug）と同じ（覆いの見え方が変わっていない）
  *   G. 氏名の並び（2026-12-23 本人指示）: いつもは入職順（左から右・上から下）。「五十音順」で あ行・か行…に分ける（いない行は出さない・ふりがな無しは「その他」）。
  *      事業所の絞り込みは両方で効く・待受へ戻ると入職順・端末に残さない・順番の無い名簿では今までの名前順でボタンを出さない・36人が 1210×710・1194×700 で両方の並びとも送らずに入る
+ *   J. 5分触らなければ画面を消す（2026-12-25 本人指示）: 4分50秒では消えない・触ると数え直す・5分で真っ黒の覆いになり Wake Lock を放す・押した1回は戻すだけ（出勤に当たらない）・
+ *      送信待ちの打刻がある間は放さず、送り終えたら放す・本体が点いて戻った時は押さなくても戻る・キーは戻すだけ
  * --old-css: 直す前の覆いの決まり（裸の .sug）を出して回す。A が落ちることを確かめる時だけ使う。
  * ★架空データだけ（職員の名前は「見本 …」・本物の Supabase へは出ない）。
  */
@@ -490,6 +492,76 @@ try {
       await o.ctx.close();
     },
   ].map((f) => f()));
+
+  console.log('\n— J. 5分触らなければ画面を消す —');
+  /* 本体の「画面を消さない」（Wake Lock）の偽物: 今いくつ持っているかだけを数える */
+  const fakeWake = (page) => page.evaluate(() => {
+    window.__held = 0;
+    Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: async () => { window.__held++; let on = true; const f = []; return { addEventListener: (n, g) => f.push(g), release: async () => { if (on) { on = false; window.__held--; f.forEach((g) => g()); } } }; } } });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  const restAt = (page) => page.evaluate(() => { const r = document.getElementById('k-rest'), b = r.getBoundingClientRect(), h = document.elementFromPoint(innerWidth / 3, innerHeight / 3); return { on: !r.hidden && getComputedStyle(r).display !== 'none', full: b.left === 0 && b.top === 0 && Math.round(b.width) === innerWidth && Math.round(b.height) === innerHeight, bg: getComputedStyle(r).backgroundColor, top: h === r, held: window.__held, v: document.getElementById('k-main').dataset.v }; });
+  const ff = async (page, s) => { await page.clock.fastForward(s * 1000); await page.waitForTimeout(150); };
+  for (const [vn, vp] of [['iPad 横', { width: 1194, height: 700 }], ['iPad 縦（指）', { width: 820, height: 1180 }]]) {
+    const o = await open(vp), pg = o.page; await fakeWake(pg); await pg.waitForTimeout(100);
+    /* 指の端末では本物の指の動き（touchstart → touchend → click）で押す */
+    const press = async (x, y) => { if (vp.width < 900) await pg.touchscreen.tap(x, y); else await pg.mouse.click(x, y); await pg.waitForTimeout(150); };
+    let r = await restAt(pg);
+    t('J ' + vn + ': 開いた時は消えていない・本体の画面を点けたままにしている', !r.on && r.held === 1, r);
+    await ff(pg, 285); r = await restAt(pg);
+    t('J ' + vn + ': 4分45秒では消えない', !r.on && r.held === 1, r);
+    await press(3, vp.height - 3); await ff(pg, 285); r = await restAt(pg);
+    t('J ' + vn + ': 途中で触ると5分を数え直す（ボタンでない所でも）', !r.on, r);
+    await ff(pg, 20); r = await restAt(pg);
+    t('J ' + vn + ': 触らずに5分で、全画面が真っ黒の覆いになり、本体が眠れるようにする', r.on && r.full && r.top && r.bg === 'rgb(0, 0, 0)' && r.held === 0, r);
+    await shot(pg, 'clock-rest-' + vp.width);
+    const g = await pg.evaluate(() => { const b = document.querySelector('[data-g="in"]').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; });
+    await press(...g); r = await restAt(pg);
+    t('J ' + vn + ': 出勤のボタンの位置を押しても、戻るだけで出勤に進まない・点けたままに戻る', !r.on && r.v === 'home' && r.held === 1 && o.st.punches.length === 0, r);
+    await ff(pg, 305); await pg.evaluate(() => { document.getElementById('k-rest').click(); document.querySelector('.hdr-btn').click(); }); await pg.waitForTimeout(400);
+    t('J ' + vn + ': 黒い画面を続けて2回押しても「← メニュー」へ移らない', /kintai-clock/.test(pg.url()) && !(await restAt(pg)).on);
+    await pg.waitForTimeout(500); await press(...g);
+    t('J ' + vn + ': 続けて押すと、いつもどおり氏名の画面へ進む', (await restAt(pg)).v === 'pick');
+    await pg.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => window.__vis || 'visible' }); window.__vis = 'hidden'; document.dispatchEvent(new Event('visibilitychange')); });
+    await pg.clock.setSystemTime(new Date(await pg.evaluate(() => Date.now()) + 3600000));   /* 本体が眠っていた間: 時計だけ進み、タイマーは止まる */
+    const v0 = (await restAt(pg)).v;
+    await pg.evaluate(() => { window.__vis = 'visible'; document.dispatchEvent(new Event('visibilitychange')); }); await pg.waitForTimeout(150);
+    t('J ' + vn + ': 名前の画面のまま本体が消えて1時間後に点いた時は、前の人の画面を残さず待受', v0 === 'pick' && (await restAt(pg)).v === 'home', v0);
+    await pg.waitForTimeout(500); await press(...g);
+    await ff(pg, 295); r = await restAt(pg);
+    t('J ' + vn + ': 氏名の画面で離れた時は、30秒で待受へ戻り、最後に触ってから5分で消える', !r.on && r.v === 'home', r);
+    await ff(pg, 10); t('J ' + vn + ': …5分で消える', (await restAt(pg)).on);
+    await pg.keyboard.press('Enter'); await pg.waitForTimeout(150); r = await restAt(pg);
+    t('J ' + vn + ': キーでも戻る（戻すだけ）', !r.on && r.v === 'home', r);
+    await ff(pg, 305); await pg.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await pg.waitForTimeout(150); r = await restAt(pg);
+    t('J ' + vn + ': 本体が点いて画面が戻った時は、押さなくても待受が出る', !r.on && r.held === 1, r);
+    t('J ' + vn + ': 画面の例外 0', o.errors.length === 0, o.errors);
+    await o.ctx.close();
+  }
+  {
+    /* 送れない間（通信が切れた）は眠らせない。つながって送り終えたら眠れる */
+    const o = await open({ width: 1194, height: 700 }, { bd: true }), pg = o.page; await fakeWake(pg);
+    o.st.offline = true;
+    await tap(pg, '[data-g="in"]'); await tap(pg, '#k-panel [data-sid="s1"]'); await pg.waitForTimeout(500); await keys(pg, '0405'); await tap(pg, '#k-panel [data-k="ok"]');
+    await pg.waitForFunction(() => /控えました/.test(document.getElementById('k-panel').textContent), null, { timeout: 15000 });
+    await ff(pg, 10); await ff(pg, 300); let r = await restAt(pg);
+    const n = () => pg.evaluate(() => JSON.parse(localStorage.getItem('kintai_clock_queue') || '[]').length);
+    t('J 送信待ちの打刻がある時: 5分で黒くなるが、本体は眠らせない（送り直しを続ける）', r.on && r.held === 1 && await n() === 1, r);
+    o.st.offline = false; await ff(pg, 31); await pg.waitForFunction(() => window.__held === 0, null, { timeout: 5000 }).catch(() => {}); r = await restAt(pg);
+    t('J 送信待ちの打刻がある時: 黒いままで送り終え、そのあと本体が眠れるようになる', r.on && r.held === 0 && await n() === 0, r);
+    await o.ctx.close();
+  }
+  {
+    /* 電源ボタンで消していた間など、黒い覆いが出ていない時も、画面が戻ったら控えをすぐ送る（30秒を待たない） */
+    const o = await open({ width: 1194, height: 700 }, { bd: true }), pg = o.page;
+    o.st.offline = true;
+    await tap(pg, '[data-g="in"]'); await tap(pg, '#k-panel [data-sid="s1"]'); await pg.waitForTimeout(500); await keys(pg, '0405'); await tap(pg, '#k-panel [data-k="ok"]');
+    await pg.waitForFunction(() => /控えました/.test(document.getElementById('k-panel').textContent), null, { timeout: 15000 });
+    o.st.offline = false; const n0 = o.st.punches.length;
+    await pg.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await pg.waitForTimeout(600);
+    t('J 画面が戻った時に、控えの打刻をすぐ送る', o.st.punches.length === n0 + 1 && await pg.evaluate(() => JSON.parse(localStorage.getItem('kintai_clock_queue') || '[]').length) === 0, [n0, o.st.punches.length]);
+    await o.ctx.close();
+  }
 
   console.log('\n— D. 覆い（ログインしていない時） —');
   for (const pg of ['kintai-clock.html', 'kintai.html']) {
