@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-RxUsaCCXf5k1D8I1JvZpu9gS8daLbQ33oOLISyQmC8A='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-LlIEwUkftcEgGfUAk6Q0vzMe/lYI0N0Arc+k/PjI2/U='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-10-27">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-12-17">
@@ -415,6 +415,27 @@ body.printing .b-cmt-line { stroke: #000; stroke-width: 0.8px; stroke-dasharray:
 .note-ctx .nctx-bg.on { box-shadow: 0 0 0 2px var(--pri); }
 .note-ctx .nctx-del { color: #c62828; font-weight: 700; margin-left: auto; }
 body.printing .note-ctx { display: none !important; }
+/* 枠の右クリックのメニュー（2026-12-25 本人指示）。見た目は @media screen の中だけ＝紙には出ない（印刷の決まり body.printing・@media print には触れない）。
+ * 出している間だけ body に置き、閉じたら外す（app.js の wireTaskCtx_） */
+.task-ctx { display: none; }
+@media screen {
+  .task-ctx {
+    position: fixed; display: block; z-index: 320; background: #fff; border: 1px solid #c9c9c9;
+    border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.25); padding: 4px; min-width: 220px; max-width: 320px; outline: none;
+  }
+  .task-ctx .tctx-head { font-size: 0.6875rem; color: #595959; padding: 3px 10px 2px; }
+  .task-ctx .tctx-sep { height: 1px; background: #e3e3e3; margin: 4px 2px; }
+  .task-ctx .tctx-it {
+    display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; border: 0; background: none; text-align: left;
+    font: inherit; font-size: 0.8125rem; line-height: 1.4; padding: 6px 10px; border-radius: 5px; cursor: pointer; color: #222;
+  }
+  .task-ctx .tctx-it:hover, .task-ctx .tctx-it:focus { background: var(--pri-l); outline: none; }
+  .task-ctx .tctx-it:focus-visible { box-shadow: 0 0 0 2px var(--pri) inset; }
+  .task-ctx .tctx-it:disabled { color: #767676; cursor: default; background: none; }
+  .task-ctx .tctx-hint { margin-left: auto; font-size: 0.6875rem; color: #595959; white-space: nowrap; }
+  .task-ctx .tctx-it:disabled .tctx-hint { color: #767676; }
+  .task-ctx .tctx-del { color: #b3261e; }
+}
 .b-note-body { padding: 4px 6px; min-height: 22px; min-width: 60px; line-height: 1.3; white-space: pre-wrap; word-break: break-word; }
 /* 付箋のメモを書いている間は、どこに書いているかが見える枠を出す（以前は枠を消していて、書いている所が分からなかった・画面だけ・2026-11-13・代表者「推奨どおり」） */
 .b-note-body:focus-visible { outline: 2px solid var(--pri); outline-offset: -2px; }
@@ -12364,6 +12385,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
 
     function onDown(e) {
       if (drag) clearDrag();
+      /* マウスの右ボタン・中ボタンでは、選択・実施チェック・ドラッグを始めない（枠の右クリックのメニュー・2026-12-25 本人指示）。
+       * 以前は右ボタンでも左と同じに動き、右クリックで選択が替わる・実施チェックが反転する・トレイの枠の編集の窓が開く、が起きていた。
+       * Mac の Ctrl+クリック（左ボタン＝button 0）と指・ペンは今までどおり */
+      if (typeof e.button === 'number' && e.button !== 0 && (e.pointerType ? e.pointerType === 'mouse' : e.type === 'mousedown')) return;
       /* 2本指以上(ピンチズーム)はD&Dを開始しない(要件1)。pointer の経路は e.touches が無いので、
        * 盤面の拡大縮小（zoom.js）が数えた指の数（busy）でも止める＝2本目の指の長押しでドラッグを始めない */
       if (e.touches && e.touches.length > 1) return;
@@ -22639,6 +22664,25 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     ui.selectedIds = keep;
     toast(delIds.length + '件を消去しました' + (careCount ? '（支援枠' + careCount + '件は保護）' : ''));
   }
+  /* 複製・貼り付けで足す枠を、元の枠 src から作る（未配置トレイ向け・盤面には足さない）。
+   * 「複製」の中にあった作り方をそのまま切り出した物（2026-12-25・貼り付けと同じ作り方にするため。作る枠は前と同じ） */
+  function dupTaskOf_(src) {
+    var props = {};
+    for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) props[k] = src[k];
+    delete props.id;                       /* newTask が新IDを採番 */
+    props.staffId = null;                  /* 未配置トレイへ（重複検証を回避） */
+    props.contents = (src.contents || []).slice();
+    props.weeklyRef = null;                /* 週間計画との二重リンク防止 */
+    props.facManual = false;
+    props.done = false;                    /* 複製は新規状態（実施済み・仮を引き継がない） */
+    props.tentative = false;
+    props.checks = {};
+    props.groupId = null;                  /* 複製は独立枠＝原本のグループ化固定に巻き込まない */
+    var dup = M.newTask(props);
+    if (dup.kind !== 'care') { dup.parked = true; dup.parkedByHand = true; }   /* 人が未配置へ出した枠: 溜まった自動の枠の片づけで消さない */
+    dup.origin = M.captureOrigin(dup);
+    return dup;
+  }
   /* 選択中タスクを複製して未配置トレイへ（時間・内容を引き継ぎ、配置はD&Dで） */
   function duplicateSelected() {
     if (!ui.selectedIds.length) { toast('ブロックを選択してください'); return; }
@@ -22647,20 +22691,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     for (var i = 0; i < ids.length; i++) {
       var src = M.findTask(day.tasks, ids[i]);
       if (!src) continue;
-      var props = {};
-      for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) props[k] = src[k];
-      delete props.id;                       /* newTask が新IDを採番 */
-      props.staffId = null;                  /* 未配置トレイへ（重複検証を回避） */
-      props.contents = (src.contents || []).slice();
-      props.weeklyRef = null;                /* 週間計画との二重リンク防止 */
-      props.facManual = false;
-      props.done = false;                    /* 複製は新規状態（実施済み・仮を引き継がない） */
-      props.tentative = false;
-      props.checks = {};
-      props.groupId = null;                  /* 複製は独立枠＝原本のグループ化固定に巻き込まない */
-      var dup = M.newTask(props);
-      if (dup.kind !== 'care') { dup.parked = true; dup.parkedByHand = true; }   /* 人が未配置へ出した枠: 溜まった自動の枠の片づけで消さない */
-      dup.origin = M.captureOrigin(dup);
+      var dup = dupTaskOf_(src);
       store.dispatch({ type: 'ADD_TASK', task: dup });
       made.push(dup.id);
     }
@@ -22718,6 +22749,282 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     if (!ids.length) { toast('選択した枠はグループ化されていません'); return; }
     store.dispatch({ type: 'SET_GROUP', ids: ids, groupId: null });
     toast('グループ化を解除しました（個別移動に戻りました）');
+  }
+
+  /* ── 枠の右クリックのメニュー（2026-12-25 本人指示）──
+   * 盤面の枠・未配置トレイの枠を右クリックすると、編集・グループ化固定・グループ化解除・複製・コピー・貼り付け・未配置トレイへ戻す・消去を選べる。
+   * ・中身は今あるボタン（⧉ 複製・🗑 消去・🔗 グループ化固定・✂ グループ化解除）と同じ関数を呼ぶだけ＝決まり・確かめの窓・知らせは同じ
+   * ・右クリックした枠が選択に入っていなければその1枚だけを選び、入っていれば今の選択のまま（2件以上）を対象にする。
+   *   未配置トレイの枠は選択の見た目が無いので、選択に入れずその1枚だけを扱う
+   * ・コピーの控えは値の写しをメモリにだけ持つ（端末・URL に残さない・読み込み直すと消える）。貼り付けは複製と同じ作り方で未配置トレイへ足し、
+   *   日を替えても貼れる。1回の貼り付けは1回の取り消しで戻る（ADD_TASKS）
+   * ・同じ方の同じ時刻の支援がその日にある時は貼らない（同じ方・同じ開始の支援は、読み直しの時に1枚へまとめられて黙って消えるため）
+   * ・現場の端末・印刷中・確かめの窓や編集の窓が出ている間・指やペンの長押し・Mac の Ctrl+クリックでは出さない（今までの動きのまま）
+   * ・押した時に日・案が替わっていた・盤面の枠が変わっていた時は、何もせずに知らせる。枠は id から取り直す（同期で盤面が描き直されるため、要素を控えない） */
+  var taskClip_ = null;   /* コピーした枠の控え { items: [枠の値の写し] }（メモリだけ） */
+  function selTasks_() {
+    var all = store.get().tasks, out = [], i, t;
+    for (i = 0; i < ui.selectedIds.length; i++) { t = M.findTask(all, ui.selectedIds[i]); if (t) out.push(t); }
+    return out;
+  }
+  function copySelected_() { copyTasks_(selTasks_()); }
+  function copyTasks_(sel) {
+    var items = [], i, c;
+    if (!sel.length) { toast('ブロックを選択してください'); return; }
+    for (i = 0; i < sel.length; i++) {
+      c = JSON.parse(JSON.stringify(sel[i]));   /* 値の写し（後から元の枠が変わっても控えは変わらない） */
+      delete c.bumped;                          /* 重なりで退避した印は、貼った先の日の物ではないので写さない */
+      delete c.absentMoved; delete c.routineTray; delete c.oohHold; delete c.keptOnAbsent;   /* その日だけの印（休みで移した・自動で埋めない など）も、ほかの日へ運ばない */
+      items.push(c);
+    }
+    taskClip_ = { items: items };
+    toast(items.length + '件をコピーしました（右クリックの「貼り付け」で未配置トレイへ。ほかの日にも貼れます）');
+  }
+  function pasteClip_() {
+    if (!taskClip_ || !taskClip_.items.length) { toast('コピーした枠がありません', true); return; }
+    if (fieldBlock_()) return;
+    var tasks = store.get().tasks, made = [], ids = [], skipped = 0, i, j, src, hit, pool;
+    /* 読み直しの時に1枚へまとめられる相手か（model.js の careKeyStart_・careSameResident_ と同じ見方:
+     * 空白を除いた氏名と開始が同じ。ただし実在の利用者の番号が両方にあって違えば別の方） */
+    function nm_(x) { return String(x.residentName == null ? '' : x.residentName).replace(/[\s\u3000]/g, ''); }
+    function rid_(x) { var r = x.residentId ? String(x.residentId) : ''; return (r && r.indexOf('rn_') !== 0) ? r : ''; }
+    function folds_(x, y) { return x.kind === 'care' && y.kind === 'care' && x.start === y.start && nm_(x) === nm_(y) && !(rid_(x) && rid_(y) && rid_(x) !== rid_(y)); }
+    for (i = 0; i < taskClip_.items.length; i++) {
+      src = taskClip_.items[i];
+      hit = false;
+      pool = tasks.concat(made);   /* 同じ貼り付けの中の重なりも見る */
+      for (j = 0; j < pool.length && !hit; j++) hit = folds_(pool[j], src);
+      if (hit) { skipped++; continue; }
+      made.push(dupTaskOf_(src));
+    }
+    if (!made.length) { toast('同じ方の同じ時刻の支援がこの日にあるため、貼り付けませんでした（' + skipped + '件）', true); return; }
+    for (i = 0; i < made.length; i++) ids.push(made[i].id);
+    store.dispatch({ type: 'ADD_TASKS', tasks: made });   /* 1操作＝Ctrl+Z 1回で全部戻る */
+    ui.selectedIds = ids;
+    applySelectionClasses_();
+    toast(made.length + '件を貼り付けました（未配置トレイ→ドラッグで配置）' + (skipped ? '。同じ方の同じ時刻の支援がある' + skipped + '件は貼り付けていません' : ''));
+  }
+  /* 右クリックした枠と同じグループ（同じ列）の枠を全部選ぶ */
+  function selectGroupOf_(id) {
+    var all = store.get().tasks, t = M.findTask(all, id), ids = [], i;
+    if (!t || !t.groupId || t.staffId === null || t.staffId === undefined) { toast('この枠はグループ化されていません'); return; }
+    for (i = 0; i < all.length; i++) if (all[i].groupId === t.groupId && all[i].staffId === t.staffId) ids.push(all[i].id);
+    ui.selectedIds = ids;
+    applySelectionClasses_();
+    toast('同じグループの' + ids.length + '件を選択しました');
+  }
+  /* 1枚を未配置トレイへ戻す（トレイへドラッグした時と同じ操作）。戻した枠は選択から外す＝見えない選択を残さない */
+  function unassignOne_(id) {
+    var t = M.findTask(store.get().tasks, id);
+    if (!t || t.staffId === null || t.staffId === undefined) return;
+    if (fieldBlock_()) return;
+    ui.selectedIds = [];
+    store.dispatch({ type: 'UNASSIGN', id: id });
+    toast('トレイへ戻しました');
+  }
+  /* 未配置トレイの1枚を消す（選択を使わない＝見えない選択を作らない）。確かめの文・週間計画の支援の「この日だけ消した」印は「消去」と同じ */
+  function deleteOne_(id, ok_) {
+    var t = M.findTask(store.get().tasks, id);
+    if (!t) { toast('この枠は無くなりました', true); return; }
+    if (fieldBlock_()) return;
+    var skips = skipRefsFor_([t]);
+    if (ok_ !== WS_OK_) { var v0_ = wsView_(); wsConfirm_(selBreakdown_([t]) + 'を消去しますか？' + (skips ? '\n（支援はこの日だけ消えます。週間計画には残ります）' : ''), function () { if (wsView_() === v0_) deleteOne_(id, WS_OK_); }); return; }
+    store.dispatch({ type: 'DELETE_TASKS', ids: [id], metaPatch: skips ? { skipRefs: skips } : undefined });
+    toast('1件を消去しました');
+  }
+  /* メニューに並べる項目（純関数・画面に触らない）。sel: 対象の枠／fromTray: トレイの枠を右クリックした／clipN: コピーの控えの件数／mac: ⌘ と書く
+   * 返値 [{ k: 項目の印, label, hint, off: 押せない, del: 赤い字 } ／ { sep: true }] */
+  function taskCtxItems_(sel, clicked, fromTray, clipN, mac) {
+    var n = sel.length, i, placed = 0, grouped = 0, out = [];
+    for (i = 0; i < n; i++) {
+      if (sel[i].staffId !== null && sel[i].staffId !== undefined) placed++;
+      if (sel[i].groupId) grouped++;
+    }
+    if (n === 1) { out.push({ k: 'edit', label: '✏️ 編集…' }); out.push({ sep: true }); }
+    if (!fromTray) {
+      out.push({ k: 'group', label: '🔗 グループ化固定', hint: n < 2 ? '2件以上を選択' : '', off: n < 2 });
+      if (clicked && clicked.groupId && placed) out.push({ k: 'selgroup', label: '☑ 同じグループの枠を選択' });
+      out.push({ k: 'ungroup', label: '✂ グループ化解除', off: !grouped });
+      out.push({ sep: true });
+    }
+    out.push({ k: 'dup', label: '⧉ 複製（未配置トレイへ）', hint: (mac ? '⌘' : 'Ctrl+') + 'D' });
+    out.push({ k: 'copy', label: '📋 コピー' });
+    out.push({ k: 'paste', label: '📥 貼り付け（未配置トレイへ）', hint: clipN ? clipN + '件' : 'コピーなし', off: !clipN });
+    out.push({ sep: true });
+    if (n === 1 && placed === 1) out.push({ k: 'unassign', label: '↩ 未配置トレイへ戻す' });
+    out.push({ k: 'del', label: '🗑 消去…', del: true });
+    if (!fromTray) { out.push({ sep: true }); out.push({ k: 'clear', label: '選択を解除' }); }
+    return out;
+  }
+  function wireTaskCtx_() {
+    var menu = null, open = null, lastTouch = 0, lastDown = { button: 0, ctrl: false, at: 0 };
+    var isMac = /Mac|iPhone|iPad/.test(String(navigator.platform || navigator.userAgent || ''));
+    function close_() {
+      var m = menu;
+      menu = null; open = null;
+      if (m && m.parentNode) m.parentNode.removeChild(m);
+    }
+    function mk_(tag, cls, text) {
+      var el = document.createElement(tag);
+      if (cls) el.className = cls;
+      if (text !== undefined && text !== null && text !== '') el.textContent = text;
+      return el;
+    }
+    /* 対象の枠（右クリックした枠と、その時に選んでいた枠）の指紋（枠の番号・列・時刻・グループ）。出した時と押した時で比べる。
+     * 盤面全体では比べない＝ほかの端末が関係のない枠を動かしただけでは断らない */
+    function sig_(tasks, ids) {
+      var a = [], i, x;
+      for (i = 0; i < ids.length; i++) { x = M.findTask(tasks, ids[i]); a.push(x ? x.id + ',' + x.staffId + ',' + x.start + ',' + x.end + ',' + (x.groupId || '') : ids[i] + ',x'); }
+      return a.join('|');
+    }
+    /* o = { id: 右クリックした枠, tray: トレイの枠, view: 出した時の日・案, ids: 対象の枠, sig: 出した時の対象の枠の指紋 } */
+    function act_(k, o) {
+      /* 出した後に日・案が替わった・盤面が変わった（同期・取り消し・キー操作）時は何もしない＝別の枠に効かせない */
+      if (o.view !== wsView_() || o.sig !== sig_(store.get().tasks, o.ids) || (!o.tray && o.ids.join() !== ui.selectedIds.join())) { toast('盤面が変わったため、何もしませんでした。もう一度右クリックしてください', true); return; }
+      if (k === 'paste') { pasteClip_(); return; }
+      var t = o.id ? M.findTask(store.get().tasks, o.id) : null;
+      if (!t) { toast('この枠は無くなりました', true); return; }
+      if (o.tray) {
+        /* トレイの枠は選択の見た目が無いので、選択に入れずその1枚だけを扱う */
+        if (k === 'edit') openEditor(o.id);
+        else if (k === 'dup') { if (!fieldBlock_()) { ui.selectedIds = [o.id]; duplicateSelected(); } }
+        else if (k === 'copy') copyTasks_([t]);
+        else if (k === 'del') deleteOne_(o.id);
+      } else {
+        if (k === 'edit') openEditor(o.id);
+        else if (k === 'group') groupSelected();
+        else if (k === 'selgroup') selectGroupOf_(o.id);
+        else if (k === 'ungroup') ungroupSelected();
+        else if (k === 'dup') { if (!fieldBlock_()) duplicateSelected(); }
+        else if (k === 'copy') copySelected_();
+        else if (k === 'unassign') unassignOne_(o.id);
+        else if (k === 'del') deleteSelected();
+        else if (k === 'clear') ui.selectedIds = [];
+      }
+      applySelectionClasses_();
+    }
+    function show_(x, y, items, o, headText) {
+      close_();
+      var nc = document.getElementById('noteCtxMenu');
+      if (nc) nc.style.display = 'none';   /* 全体コメントの書式のメニューが出ていれば閉じる（2つ並べない） */
+      var m = mk_('div', 'task-ctx'), i, it, b, lastSep = true;
+      m.id = 'taskCtxMenu';
+      m.setAttribute('role', 'menu');
+      m.setAttribute('aria-label', '枠の操作');
+      m.tabIndex = -1;
+      if (headText) m.appendChild(mk_('div', 'tctx-head', headText));
+      for (i = 0; i < items.length; i++) {
+        it = items[i];
+        if (it.sep) { if (!lastSep) m.appendChild(mk_('div', 'tctx-sep')); lastSep = true; continue; }
+        b = mk_('button', 'tctx-it' + (it.del ? ' tctx-del' : ''));
+        b.type = 'button';
+        b.setAttribute('role', 'menuitem');
+        b.setAttribute('data-k', it.k);
+        b.appendChild(mk_('span', 'tctx-lbl', it.label));
+        if (it.hint) b.appendChild(mk_('span', 'tctx-hint', it.hint));
+        if (it.off) b.disabled = true;
+        m.appendChild(b);
+        lastSep = false;
+      }
+      if (lastSep && m.lastChild && m.lastChild.className === 'tctx-sep') m.removeChild(m.lastChild);
+      /* メニューの中の押し始めは外へ伝えない（盤面のドラッグ・空白クリックの選択解除を動かさない）。離した時の出来事は止めない＝ほかの処理の後始末を妨げない */
+      ['pointerdown', 'mousedown', 'touchstart', 'dblclick'].forEach(function (ev) {
+        m.addEventListener(ev, function (e) { e.stopPropagation(); });
+      });
+      m.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var t = e.target, btn = (t && t.closest) ? t.closest('.tctx-it') : null;
+        if (!btn || btn.disabled || !open) return;
+        var k = btn.getAttribute('data-k'), o = open;
+        close_();
+        act_(k, o);
+      });
+      document.body.appendChild(m);
+      menu = m; open = o;
+      var mw = m.offsetWidth, mh = m.offsetHeight;
+      if (x + mw > window.innerWidth) x = window.innerWidth - mw - 4;
+      if (y + mh > window.innerHeight) y = window.innerHeight - mh - 4;
+      m.style.left = Math.max(2, x) + 'px';
+      m.style.top = Math.max(2, y) + 'px';
+      if (m.focus) m.focus();
+    }
+    function onCtx_(e) {
+      var tg = e.target;
+      if (!tg || !tg.closest) return;
+      if (menu && menu.contains(tg)) { e.preventDefault(); return; }   /* メニューの上の右クリックは何も出さない */
+      close_();
+      /* Mac の Ctrl+クリック（左ボタン＝複数選択に使う）は今までどおり。contextmenu の button はブラウザで違うので、直前に押したボタンでも見る */
+      if (e.ctrlKey && (e.button !== 2 || (lastDown.button === 0 && lastDown.ctrl && Date.now() - lastDown.at < 1500))) return;
+      /* 指・ペンの長押し（ドラッグの開始に使う）は今までどおり */
+      if ((e.pointerType && e.pointerType !== 'mouse') || Date.now() - lastTouch < 1500) return;
+      if ((e.buttons & 1) || document.querySelector('.ghost, .drag-chip, .cmt-dragging')) return;   /* 左ボタンでつかんでいる間は出さない */
+      if (!store || printing_() || wsDialogBusy_() || wsIsFieldDevice_()) return;
+      if (document.querySelector('.modal.on, .modal-bg.on')) return;
+      var el = tg.closest('#board .b-task'), fromTray = false, id, t, sel, tasks = store.get().tasks, view = wsView_();
+      if (el && el.classList.contains('p-task')) return;   /* 印刷用に描いた枠 */
+      if (!el) { el = tg.closest('#trayItems .chip'); fromTray = !!el; }
+      if (!el) {
+        /* 未配置トレイの空いた所: コピーの控えがある時だけ「貼り付け」を出す（ボタンの上・控えの無い時は今までどおり） */
+        if (!taskClip_ || !taskClip_.items.length || !tg.closest('#tray') || tg.closest('button')) return;
+        e.preventDefault();
+        show_(e.clientX, e.clientY, [{ k: 'paste', label: '📥 貼り付け（未配置トレイへ）', hint: taskClip_.items.length + '件' }], { id: null, tray: true, view: view, ids: [], sig: '' }, '');
+        return;
+      }
+      id = el.getAttribute('data-id');
+      t = id ? M.findTask(tasks, id) : null;
+      if (!t) return;
+      e.preventDefault();
+      if (fromTray) sel = [t];   /* トレイの枠は選択に入れない（見た目の無い選択を残すと、後の Delete キーで確かめなしに消えるため） */
+      else {
+        /* 右クリックした枠が選択に無ければその1枚だけを選ぶ。盤面に無くなった選択・トレイにある選択は外す */
+        if (ui.selectedIds.indexOf(id) < 0) ui.selectedIds = [id];
+        sel = selTasks_().filter(function (x) { return x.staffId !== null && x.staffId !== undefined; });
+        ui.selectedIds = sel.map(function (x) { return x.id; });
+        applySelectionClasses_();
+      }
+      var ids = sel.map(function (x) { return x.id; });
+      show_(e.clientX, e.clientY, taskCtxItems_(sel, t, fromTray, taskClip_ ? taskClip_.items.length : 0, isMac),
+            { id: id, tray: fromTray, view: view, ids: ids, sig: sig_(tasks, ids) }, fromTray ? '未配置トレイの枠' : sel.length + '件を選択中');
+    }
+    function outside_(e) { if (menu && !menu.contains(e.target)) close_(); }
+    function touched_(e) { if (/^touch/.test(e.type) || (e.pointerType && e.pointerType !== 'mouse')) lastTouch = Date.now(); }
+    document.addEventListener('contextmenu', onCtx_);
+    /* 閉じる: 外側の押下・メニューの操作でないキー・盤面のスクロール・窓の大きさの変更・ほかの窓へ移った時・印刷の前 */
+    document.addEventListener('pointerdown', function (e) {
+      touched_(e);
+      if (!e.pointerType || e.pointerType === 'mouse') lastDown = { button: e.button, ctrl: !!e.ctrlKey, at: Date.now() };
+      outside_(e);
+    }, true);
+    document.addEventListener('pointerup', touched_, true);
+    document.addEventListener('mousedown', outside_, true);
+    document.addEventListener('touchstart', function (e) { touched_(e); outside_(e); }, true);
+    document.addEventListener('touchend', touched_, true);
+    /* キー: ↑↓・Home・End で項目を移る／Enter・Space は項目を押す（ボタンの動き）。それ以外のキー（Esc・Tab・取り消しや消去のキーなど）は閉じる
+     * ＝メニューを出したままキーで盤面が変わって、見出しの件数や対象がずれることが無い。閉じるだけで、キーの元の動きは止めない */
+    document.addEventListener('keydown', function (e) {
+      if (!menu) return;
+      var key = e.key;
+      if (key === 'Shift' || key === 'Control' || key === 'Alt' || key === 'Meta') return;
+      if (key === 'ArrowDown' || key === 'ArrowUp' || key === 'Home' || key === 'End') {
+        var bs = menu.querySelectorAll('.tctx-it:not(:disabled)'), cur = -1, j;
+        e.preventDefault(); e.stopPropagation();
+        if (!bs.length) return;
+        for (j = 0; j < bs.length; j++) if (bs[j] === document.activeElement) cur = j;
+        if (key === 'ArrowDown') cur = (cur + 1) % bs.length;
+        else if (key === 'ArrowUp') cur = (cur <= 0 ? bs.length : cur) - 1;
+        else if (key === 'Home') cur = 0;
+        else cur = bs.length - 1;
+        bs[cur].focus();
+        return;
+      }
+      if ((key === 'Enter' || key === ' ') && menu.contains(document.activeElement) && document.activeElement !== menu) return;
+      close_();
+    }, true);
+    if ($('boardWrap')) $('boardWrap').addEventListener('scroll', close_);
+    window.addEventListener('resize', close_);
+    window.addEventListener('blur', close_);
+    window.addEventListener('beforeprint', close_);
+    window.addEventListener('hashchange', close_);
   }
 
   /* ── 同一建物減算の割合: 盤面の読み取りと表（2026-10-16・押した時だけ・何も書かない）──
@@ -24144,7 +24451,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    *   ・WS_APP_VER … 送る盤面に付ける「アプリの版」の印。Supabase の kv_put がこれより古い（または無い）盤面の書き込みを断る
    *   ・眠りから覚めた（時計が5分以上飛んだ）／10分以上隠れていたタブが戻った時は、公開中の版を確かめ終えるまで送受信を止める
    *   ・使っていない時（3分操作なし）は30分ごとに確かめ、新しい版があれば読み込み直す（日付は URL に残る＝同じ画面に戻る） */
-  var WS_BUILD = '20261225204607';
+  var WS_BUILD = '20261225233348';
   var WS_APP_VER = 2026122403;   /* 2026-12-24 翌日へ写した夜勤の枠・片づけた中身の無い枠を、前の版の画面が開いた時に元へ戻して送らないよう上げた（サーバーの下限は上げていない）
                                   * （2026122401: 2026-12-24 手で作った20分未満の札を読み込みで捨てないようにした。前の版の画面が、開いただけでその札を捨てて送り返さないよう上げた
                                   * （サーバーの下限は上げていない。古い画面は自動の読み込み直しで入れ替わる））
@@ -24310,6 +24617,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     try { wireDrag(); } catch (e) { if (window.console) console.error('drag初期化失敗', e); }
     try { wireCommentDrag(); } catch (e) { if (window.console) console.error('コメントD&D初期化失敗', e); }
     try { wireNotes(); renderNotes(); } catch (e) { if (window.console) console.error('全体コメント初期化失敗', e); }
+    try { wireTaskCtx_(); } catch (e) { if (window.console) console.error('枠のメニュー初期化失敗', e); }   /* 枠の右クリックのメニュー（2026-12-25） */
     try { store.auto(seedFromMaster); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.11', e); }   /* 自動生成は履歴非汚染(手動imMasterSeedは非ラップ=Undo可) */
     try { reconcileWeekly(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.12', e); }   /* ラッパ内で autoPlaceCareInStore_ も走る(要件2) */
     try { autoLoadMaster(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.boot.13', e); }
