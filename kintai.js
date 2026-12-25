@@ -258,13 +258,14 @@
       have.forEach(function (cm) {
         var plan = ent('sched:' + cm + ':plan');
         var b = C.buildSchedule({ ym: cm, plan: plan, nextPlan: ent('sched:' + C.nextYm(cm) + ':plan') || {}, staff: ent('staff') || [], symbols: ent('symbols') || [], settings: ss });
-        builts.push({ cm: cm, rows: b.rows });
+        builts.push({ cm: cm, rows: b.rows, plan: plan, nextPlan: ent('sched:' + C.nextYm(cm) + ':plan') || {} });
         warnings = warnings.concat(b.warnings); nrows += b.rows.length;
         if (!(plan.meta && (plan.meta.confirmedAt || plan.meta.locked))) confirmed = false;   /* シフト作成で月をロックした時も確定とみなす（本人指示 2026-12-10） */
         b.staff.forEach(function (x) { if (!seen[x.staff_id]) { seen[x.staff_id] = 1; staffU.push(x); } });
       });
       var miss = cms.filter(function (cm) { return have.indexOf(cm) < 0; });
-      shiftInfo = { ok: true, confirmed: confirmed, warnings: warnings, rows: nrows, missing: miss, skipped: 0,
+      shiftInfo = { ok: true, confirmed: confirmed, warnings: warnings, rows: nrows, missing: miss, skipped: 0, leaks: [],
+        src: { months: builts.map(function (x) { return { ym: x.cm, plan: x.plan, nextPlan: x.nextPlan, rows: x.rows }; }), staff: ent('staff') || [], symbols: ent('symbols') || [], settings: ss },
         breaks: { breakThresholdH: ss.breakThresholdH, breakH: ss.breakH, nightBreakH: ss.nightBreakH } };
       var sl = ent('staff'), cp = ent('sched:' + cur + ':plan');
       var activeOk = Array.isArray(sl) && sl.length > 0 && !!(cp && cp.cells && Object.keys(cp.cells).length);
@@ -287,6 +288,19 @@
     });
   }
 
+  /* 取り込んだ直後に、シフトの全員分のマスと勤怠に入った予定を突き合わせる（kintai-shift-check.js・代表者の指示 2026-12-25）。
+     知らせだけ。シフトの材料は比べたら捨てる（裏の読み直しで予定が新しくなった時に、古い材料と比べて誤って知らせないため） */
+  function checkShift() {
+    if (!shiftInfo || !shiftInfo.ok || !shiftInfo.src) return;
+    var s = shiftInfo.src; shiftInfo.src = null;
+    if (typeof window === 'undefined' || !window.KintaiShiftCheck) return;
+    try {
+      shiftInfo.leaks = window.KintaiShiftCheck.leaks({ months: s.months, staff: s.staff, symbols: s.symbols, settings: s.settings, schedule: data.schedule, edits: data.sched_edits, known: data.staff, period: per() });
+    } catch (e) { note('シフトの突き合わせ', e); }
+  }
+
+  function leakName(x) { return personOf(x.staff_id) ? nameOf(x.staff_id) : x.name; }
+
   /* ── 読み込みと計算 ── */
   function load(withImport) {
     var my = ++gen;
@@ -305,7 +319,7 @@
           shiftInfo = { ok: false, why: 'シフトを取り込めませんでした: ' + msgOf(e) };
         }).then(function (done) {
           if (my !== gen || !done) return;
-          return rpc('kintai_month_get', { p_ym: ym }).then(okOr).then(function (d2) { if (my === gen) data = d2; });
+          return rpc('kintai_month_get', { p_ym: ym }).then(okOr).then(function (d2) { if (my === gen) { data = d2; checkShift(); } });
         });
       }
     }).then(function () {
@@ -359,6 +373,19 @@
     month = C.computeMonth({ ym: ym, period: data.period, staff: staffSorted(), schedule: data.schedule || [], punches: data.punches || [], days: data.days || [], leave_uses: data.leave_uses, config: cfg, absences: data.absences, schedEdits: data.sched_edits, lockedAt: data.month && data.month.locked_at, now: Date.now() });
     month.k36 = k36Info(data);
     monthCache[ym] = month;
+    freeSched = {};
+    /* 予定を使わず打刻どおりに数える人（freeStaff）は、計算が勤務の予定を捨てる。数え方は変えずに、シフトの時刻を表示だけに出す（代表者の指示 2026-12-25「全てのシフト内容を反映」） */
+    var fs = C.cleanFreeStaff(cfg.freeStaff) || {};
+    (data.schedule || []).forEach(function (r) {
+      if (fs[r.staff_id] !== true || r.kind !== 'work' || !r.start_at || !r.end_at) return;
+      var s = Date.parse(r.start_at), e = Date.parse(r.end_at), k = r.staff_id + '|' + r.work_date;
+      (freeSched[k] = freeSched[k] || []).push({ office: r.office, schedStart: s, schedEnd: e, schedWork: Math.max(0, Math.round((e - s) / 60000) - (Number(r.break_min) || 0)) });
+    });
+  }
+  var freeSched = {};   /* '職員ID|日付' → シフトの時刻（表示だけ・計算と CSV の集計に使わない） */
+  function freeText(sid, date) {
+    var a = freeSched[sid + '|' + date];
+    return a ? a.map(function (x) { return hm(x.schedStart) + '〜' + hm(x.schedEnd); }).join('・') + '（シフト・打刻どおりに数える）' : '';
   }
 
   /* ── 描画 ── */
@@ -392,6 +419,8 @@
     if (shiftInfo && shiftInfo.ok && shiftInfo.missing && shiftInfo.missing.length) h += '<div class="band warn" role="status">' + esc(shiftInfo.missing.map(function (cm) { return (+cm.slice(5)) + '月'; }).join('・')) + 'のシフトがまだ無いため、その月の日の予定は取り込んでいません。</div>';
     if (shiftInfo && shiftInfo.ok && shiftInfo.skipped) h += '<div class="band" role="status">締めてある月分の日と、その前後の日（' + esc(String(shiftInfo.skipped)) + ' 件の予定）は、シフトを取り込んでも変えていません。直す時は予定の手直しを使ってください。</div>';
     if (shiftInfo && shiftInfo.ok && shiftInfo.warnings.length) h += '<div class="band warn" role="status">シフトの記号で気になる所が ' + shiftInfo.warnings.length + ' 件あります（「職員と番号」の下に一覧）。</div>';
+    var lk0 = shiftInfo && shiftInfo.ok ? (shiftInfo.leaks || []).filter(function (x) { return x.alert; }) : [];
+    if (lk0.length) h += '<div class="band warn" role="status">シフトにあるのに勤怠に入っていない予定が ' + lk0.length + ' 人分あります: ' + esc(lk0.map(function (x) { return leakName(x) + '（' + x.dates.length + '日）'; }).join('・')) + '（「職員と番号」の下に一覧）。</div>';
     var shn = shhNew();   /* 0229: この読み込みで変わった予定（画面だけ） */
     if (shn) h += '<div class="band warn no-print" role="status">シフトを読み込み直したところ、' + esc(String(shn)) + ' 件の予定が変わりました。 <button type="button" class="btn sm" data-act="shh-go">変わった予定を見る</button></div>';
     return h;
@@ -436,7 +465,7 @@
   /* ── 勤怠一覧・シフト表（kintai-list.js・2026-11-28 本人指示）: 数え方は月の一覧の month のまま渡す ── */
   function klCtx() {
     if (!masterSt && !masterBusy) loadMaster();
-    return { ym: ym, month: month, locked: isLocked(), esc: esc, fm: fm, wd: wd, dateList: dateList, printHead: printHead, dispName: dispName,
+    return { ym: ym, month: month, locked: isLocked(), esc: esc, fm: fm, wd: wd, dateList: dateList, printHead: printHead, dispName: dispName, freeSched: function (sid, date) { return freeSched[sid + '|' + date] || null; },
       officeName: officeName, period: function () { var p = per(); return p && p.from ? p : null; }, hm: function (v) { return v == null ? '' : C.jstHM(typeof v === 'number' ? v : Date.parse(v)); },
       jd: function (d) { return d ? (+d.slice(0, 4)) + '年' + (+d.slice(5, 7)) + '月' + (+d.slice(8, 10)) + '日' : ''; },
       masterOf: masterOf,
@@ -506,7 +535,7 @@
   function rawPunches(b) {
     return b.punches.map(function (p) { return (p.kind === 'in' ? '出' : '退') + ' ' + hm(p.at) + (p.source === 'offline' ? '（控え）' : p.source === 'office' ? '（事務所）' : ''); }).join(' / ');
   }
-  function schedText(b) { return b.sched ? esc(b.symbol) + ' ' + hm(b.schedStart) + '〜' + hm(b.schedEnd) + srcTag(b.staff_id, b.work_date) : '<span class="raw">予定なし</span>' + ((schedEditOf(b.staff_id, b.work_date) || {}).off ? srcTag(b.staff_id, b.work_date) : ''); }
+  function schedText(b) { return b.sched ? esc(b.symbol) + ' ' + hm(b.schedStart) + '〜' + hm(b.schedEnd) + srcTag(b.staff_id, b.work_date) : freeText(b.staff_id, b.work_date) ? '<span class="raw">' + esc(freeText(b.staff_id, b.work_date)) + '</span>' : '<span class="raw">予定なし</span>' + ((schedEditOf(b.staff_id, b.work_date) || {}).off ? srcTag(b.staff_id, b.work_date) : ''); }
   function countText(b) { return b.countStart != null ? hm(b.countStart) + '〜' + hm(b.countEnd) : ''; }
   function dateList() { var p = per(), out = []; for (var d = p.from; d <= p.to; d = C.addDays(d, 1)) out.push(d); return out; }
   /* 月の選びの横に期間（例「（11/16〜12/15）」）を出す（textContent・画面だけ） */
@@ -525,6 +554,8 @@
     var rows = [], cnt = { working: 0, notin: 0, review: 0, absent: 0 };
     month.people.forEach(function (p) {
       var d = p.days.filter(function (x) { return x.date === selDate; })[0];
+      var ft = freeText(p.staff.staff_id, selDate);   /* 打刻どおりに数える人は、打刻がまだ無くてもシフトの時刻を1行出す */
+      if (ft && !(d && (d.blocks.length || d.paidMin)) && !dayFilter && (!officeFilter || p.staff.office === officeFilter)) rows.push('<tr><td>' + esc(dispName(p.staff)) + '</td><td>' + esc(officeName(p.staff.office)) + '</td><td><span class="raw">' + esc(ft) + '</span></td><td></td><td></td><td class="num"></td><td class="num"></td><td></td><td class="no-print"></td></tr>');
       if (!d) return;
       if (!d.blocks.length && d.paidMin && !dayFilter && (!officeFilter || p.staff.office === officeFilter)) rows.push('<tr><td>' + esc(dispName(p.staff)) + '</td><td>' + esc(officeName(p.staff.office)) + '</td><td>有休</td><td></td><td></td><td class="num"></td><td class="num">' + fm(0) + '</td><td></td><td></td></tr>');
       d.blocks.forEach(function (b, bi) {
@@ -839,7 +870,7 @@
       return KTC.html({ p: p, esc: esc, fm: fm, hm: hm, sel: sel, acts: acts, warns: warnLines(p, a36), offices: officeBreakdown(p.sum),
         officeLabel: officeName(p.staff.office) || '事業所なし', period: function () { var q = per(); return q && q.from ? q : null; }, dates: dateList, perLabel: perLabel(),
         locked: isLocked, legalHoliday: month.config.legal_holiday == null ? null : month.config.legal_holiday, weekStart: month.config.weekStartDow || 0, variableMonth: !!month.config.variableMonth,
-        ids: month.people.map(function (x) { return x.staff.staff_id; }), schedText: schedText, countText: countText, flagTags: flagTags, absTags: absTags,
+        ids: month.people.map(function (x) { return x.staff.staff_id; }), schedText: schedText, freeText: function (date) { return freeText(p.staff.staff_id, date); }, countText: countText, flagTags: flagTags, absTags: absTags,
         exTags: function (date) { return exDayTags(p.staff.staff_id, date); }, exBtn: function (date) { return exDayBtn(p.staff.staff_id, date) + alDayChk(p.staff.staff_id, date); } });   /* 手当: 早遅手当の✔︎（画面だけ・2026-12-08） */
     } catch (e) { note('timecard', e); return ''; }
   }
@@ -919,6 +950,9 @@
         staffMasterCells(s) +
         '<td class="no-print">' + (canRecode(s) ? '<button type="button" class="btn sm" data-act="recode" data-sid="' + esc(s.staff_id) + '">番号を振り直す</button>' : '') + ((passOf(s) || {}).own ? '<button type="button" class="btn sm" data-act="pass-back" data-sid="' + esc(s.staff_id) + '">はじめのパスコードに戻す</button>' : '') + '<button type="button" class="btn sm" data-act="dname" data-sid="' + esc(s.staff_id) + '">表示名を変える</button><button type="button" class="btn sm" data-act="fx-open" data-sid="' + esc(s.staff_id) + '">前提の時間</button>' + staffMasterBtns(s) + selfBtns(s) + '</td></tr>';
     }).join('');
+    var lks = shiftInfo && shiftInfo.ok && shiftInfo.leaks || [], WHY = lks.length ? window.KintaiShiftCheck.WHY : {};
+    var lkw = lks.length ? '<div class="cd"><h2 style="font-size:16px;margin:0 0 8px">シフトから反映していない予定</h2><div class="tw"><table><thead><tr><th>職員</th><th>日</th><th>わけ</th></tr></thead><tbody>' +
+      lks.map(function (x) { return '<tr><td>' + esc(leakName(x)) + '</td><td>' + esc(x.dates.map(md).join('・')) + '</td><td>' + esc(WHY[x.why] || '') + '</td></tr>'; }).join('') + '</tbody></table></div></div>' : '';
     var w = shiftInfo && shiftInfo.ok && shiftInfo.warnings.length ? '<div class="cd"><h2 style="font-size:16px;margin:0 0 8px">シフトの記号で気になる所</h2><div class="tw"><table><thead><tr><th>職員</th><th>日</th><th>内容</th></tr></thead><tbody>' +
       shiftInfo.warnings.map(function (x) { var s = (data.staff || []).filter(function (y) { return y.staff_id === x.staff_id; })[0]; return '<tr><td>' + esc(s ? dispName(s) : x.staff_id) + '</td><td>' + esc(x.date) + '</td><td>' + esc(x.msg) + '</td></tr>'; }).join('') + '</tbody></table></div></div>' : '';
     var printable = list.filter(function (s) { return s.active !== false; });   /* 表と同じ従業員コードの順（2026-11-20） */
@@ -929,7 +963,7 @@
       '<p class="help">' + (passSt && passSt.none ? '打刻の番号は、' : 'はじめの打刻の番号（パスコード）は、誕生日の月日4桁（4月5日なら 0405）です。職員マスタの誕生日から自動で決まり、職員マスタを直すとすぐ変わります。本人が「自分の勤怠」で英数字4〜6文字に変えると「本人が決めたパスコード」と出ます（中身は事務所にも分かりません。忘れた時は「はじめのパスコードに戻す」を押します）。「同じ番号の人あり」の人は、タブレットで名前を選んで打刻します（番号だけの打刻は使えません）。職員マスタに誕生日が無い人・結んでいない人だけは、この表に出ている今までの番号で打刻します。今までの番号は、') +
       '職員マスタと結んだ人は職員マスタの職員No の頭に 0 を付けた番号（職員No 001 なら 0001）です。結んでいない人・職員No の無い人には自動で番号を振ります。' + (passSt && passSt.none ? 'タブレットではこの番号を入れて打刻します。' : '') + '番号は本人にだけ伝えてください。従業員コードはシフトアプリの職員の設定（freee の従業員コード）から取り込み、頭の A を抜いた4桁（A001 なら 0001）にして給与への出力に使います。この表は従業員コードの順です。シフトアプリで退職・休職・非表示にした人は「休止中」になり、タブレットで番号を入れても見つかりません。</p>' +
       (passSt && passSt.err ? '<div class="band warn" role="status">打刻の番号が誕生日か今までの番号かを読めませんでした。<button type="button" class="btn sm" data-act="m-reload">もう一度読む</button></div>' : '') +
-      '<div class="tw"><table class="kl-pin"><thead><tr><th>氏名</th><th>主事業所</th><th class="num">打刻の番号</th><th>従業員コード</th><th>状態</th><th>元</th><th>職員マスタ</th><th>打刻画面</th><th class="no-print"></th></tr></thead><tbody>' + (rows || '<tr><td colspan="9" class="empty">まだ職員がいません。シフトから取り込んでください。</td></tr>') + '</tbody></table></div></div>' + (w ? '<div class="no-print">' + w + '</div>' : '');
+      '<div class="tw"><table class="kl-pin"><thead><tr><th>氏名</th><th>主事業所</th><th class="num">打刻の番号</th><th>従業員コード</th><th>状態</th><th>元</th><th>職員マスタ</th><th>打刻画面</th><th class="no-print"></th></tr></thead><tbody>' + (rows || '<tr><td colspan="9" class="empty">まだ職員がいません。シフトから取り込んでください。</td></tr>') + '</tbody></table></div></div>' + (w ? '<div class="no-print">' + w + '</div>' : '') + (lkw ? '<div class="no-print">' + lkw + '</div>' : '');
   }
 
   /* ── v4: 職員マスタとの結び付け（K1〜K5）と有給のタブ（L1〜L9）──
@@ -4747,7 +4781,7 @@
 
   /* ── 操作 ── */
   /* v5 段5: 申請のタブに入る時は一覧を捨てて読み直す（読み込み中の古い答えは世代で捨てる・反証レビュー 2026-11-21）。タブの移りの本体の文は変えない */
-  function setTab(t) { if (t === 'requests') reqReset(); if (TABS.indexOf(t) < 0) t = 'home'; if (!settingsLeaveOk()) return; tab = t; lsSet(LS_TAB, t); paint(); if (t === 'home' || t === 'day' || t === 'review') quietReload(); }
+  function setTab(t) { if (t === 'requests') reqReset(); if (TABS.indexOf(t) < 0) t = 'home'; if (!settingsLeaveOk()) return; tab = t; lsSet(LS_TAB, t); paint(); if (QUIET_TABS.indexOf(t) >= 0) quietReload(); }
   function setYm(v, keepAuto) { if (!C.isYm(v) || v === ym) return; if (!keepAuto) autoYm = null; ym = v; lsSet(LS_YM, v); $('g-ym').value = v; shiftInfo = null; editsCache = null; shhSt = null; data = null; month = null; fiSt = null; fiSel = {}; paintPer(); load(true); }
   /* 「今日」: 今日のカレンダー月へ移り、その月分の期間に今日が入っていなければ次の月分へ（読んだ後に autoYm と同じ形で決める）。
      ymFor は ±1日の移動向けなので使わない（2か月以上離れた月分から押しても今日の月分へ行く・反証レビューの指摘1） */
@@ -4964,8 +4998,8 @@
     window.addEventListener('pageshow', function (e) { if (e && e.persisted && isField()) location.reload(); });
     window.addEventListener('beforeprint', stampPrint);
     window.addEventListener('afterprint', endPrint);
-    /* ホーム・日ごと・要確認を開いている間は30秒ごとに打刻を読み直して数え直す（タブレットの打刻を再読み込みなしで出す・2026-11-20 代表者の指示・ホームは v5 段2）。
-       画面が隠れている間は休み、見えた時・日ごと／要確認のタブへ移った時はすぐ読み直す */
+    /* ホーム・日ごと・要確認・月の一覧・勤怠一覧・シフト表・個人の月を開いている間は30秒ごとに打刻を読み直して数え直す（タブレットの打刻を再読み込みなしで出す・2026-11-20 代表者の指示・ホームは v5 段2）。
+       画面が隠れている間は休み、見えた時・これらのタブへ移った時はすぐ読み直す */
     setInterval(function () { quietReload(); }, 30000);
     document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') quietReload(); });
     /* 段A1: 個人の月を開いている間は、補助項目も30秒ごと・画面に戻った時に読み直す（別の端末で入れた分を届ける・月の読み直しとは別の時計・反証レビュー 2026-11-25 S1） */
@@ -4973,23 +5007,35 @@
     document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') exQuiet(); });
   }
 
-  /* 黙って読み直す（ホーム・日ごと・要確認だけ）: 窓・保存中・印刷中・選ぶ欄の操作中・ほかの読み込み中は何もしない。
+  /* 黙って読み直す（QUIET_TABS のタブだけ）: 窓・保存中・印刷中・選ぶ欄や書く欄の操作中・ほかの読み込み中は何もしない。
      読めない時は手元の時刻で数え直すだけ（帯は出さない・記録に残す）。届いた時に月やタブが変わっていれば捨てる */
+  var QUIET_TABS = ['home', 'day', 'review', 'grid', 'list', 'shift', 'person'];   /* 打刻を自動で読み直すタブ（月の一覧・勤怠一覧・シフト表・個人の月は代表者の指示 2026-12-25） */
   var quietBusy = 0, quietSeq = 0;
   var quietNetFails = 0;   /* 読み直しで続けて通信できなかった回数（読めたら0に戻す・reports#15 の直し） */
   var quietRev = null, quietRevNo = false;   /* 最後に黙って読んだ時の月の変わりの印（どの月・どの読み込みの世代か）・印の関数がまだ無いか（総点検 2026-11-21） */
   function quietOk() {
-    if (view !== 'app' || busy || !month || !data || dlgCtx || printAll || (tab !== 'home' && tab !== 'day' && tab !== 'review')) return false;
+    if (view !== 'app' || busy || !month || !data || dlgCtx || printAll || QUIET_TABS.indexOf(tab) < 0) return false;
     if (document.visibilityState === 'hidden') return false;
     var ae = document.activeElement;
-    return !(ae && ae.tagName === 'SELECT' && $('g-main').contains(ae));
+    return !(ae && (ae.tagName === 'SELECT' || ae.tagName === 'TEXTAREA' || (ae.tagName === 'INPUT' && ae.type !== 'checkbox' && ae.type !== 'radio')) && $('g-main').contains(ae));
+  }
+  /* 月の一覧・個人の月・勤怠一覧・シフト表は横に長いので、読み直した後も表の位置を保つ（描いた時刻で変わる表示はホーム・日ごと・要確認だけなので、中身が同じ時は描き直さない） */
+  function quietPaint(same) {
+    var live = tab === 'home' || tab === 'day' || tab === 'review';
+    if (live) { paint(); return; }
+    if (same) return;
+    var pos = [], q = function () { return $('g-main').querySelectorAll ? $('g-main').querySelectorAll('.tw') : []; }, a = q(), i;
+    for (i = 0; i < a.length; i++) pos.push([a[i].scrollLeft, a[i].scrollTop]);
+    paint();
+    a = q();
+    for (i = 0; i < a.length && i < pos.length; i++) { a[i].scrollLeft = pos[i][0]; a[i].scrollTop = pos[i][1]; }
   }
   function quietReload() {
     if (!quietOk()) return;
     if (tab === 'home') loadReqSum(false);   /* v5 段5: 申請の承認待ちの数は1分ごと（関数が無い時は聞かない） */
     /* 前の読み直しの答えがまだ来ない間は、手元の時刻で数え直すだけ（勤務中・まだ出勤していないの印を止めない）。
        20秒で答えが来なければ諦めて次から読み直す（届いた古い答えは番号で捨てる） */
-    if (quietBusy && Date.now() - quietBusy < 20000) { recompute(); paint(); return; }
+    if (quietBusy && Date.now() - quietBusy < 20000) { recompute(); quietPaint(true); return; }
     var my = gen, atYm = ym, seq = ++quietSeq; quietBusy = Date.now();
     /* 総点検（2026-11-21・代表者の決定）: まず月の変わりの印（統合 0117 の kintai_month_rev・32文字）だけを聞き、前に読んだ時と同じなら
        kintai_month_get（1回 数百KB〜2MB）を読まずに手元の時刻で数え直すだけにする。印は読み込む前に聞く（読み込みの間に変わっても次の30秒で読み直す）。
@@ -5005,7 +5051,7 @@
       quietBusy = 0; quietNetFails = 0;
       if (my !== gen || atYm !== ym || !quietOk()) return;
       if (d !== 'same') { data = d; quietRev = revNow ? { rev: revNow, ym: atYm, gen: my } : null; }
-      recompute(); paint();
+      recompute(); quietPaint(d === 'same');
       sync(isLocked() ? '締め済みの月です' : '読み込みました（' + hm(Date.now()) + '）');
     })['catch'](function (e) {
       if (seq !== quietSeq) return;
@@ -5014,7 +5060,7 @@
          3回続けて通信できない時だけ1回報告する。通信以外（画面のコードの例外・DB の断り）は今までどおり毎回報告する */
       if (!isNetErr(e)) note('自動の読み直し', e);
       else if (++quietNetFails === 3) note('自動の読み直し（通信が3回続けて失敗）', e);
-      if (my === gen && atYm === ym && quietOk()) { recompute(); paint(); }
+      if (my === gen && atYm === ym && quietOk()) { recompute(); quietPaint(true); }
     });
   }
 
