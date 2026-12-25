@@ -58,7 +58,7 @@ const TP_URL = 'https://script.google.com/macros/s/CHECK-FLOW-TP/exec';
 const MSK_URL = 'https://script.google.com/macros/s/CHECK-FLOW-MSK/exec';
 const WT_URL = 'https://script.google.com/macros/s/CHECK-FLOW-WT/exec';
 const NAMES = F.masterRecords().map((r) => r.name);
-const OFFICE_HOP = ['resident-master.html', 'care-schedule.html', 'moushiokuri-viewer.html', 'training-plan.html', 'care-meeting.html'];
+const OFFICE_HOP = ['resident-master.html', 'care-schedule.html', 'moushiokuri-viewer.html', 'training-plan.html', 'care-meeting.html', 'hospital-visit.html', 'accident-report.html'];
 /* 現場の端末で送ってはいけない入居者マスタ GAS の読み取り（getSection は facesheet_safe 以外を全部ここに数える） */
 const MASTER_FULL = ['getRoster', 'getBulk', 'getListFull', 'getResident', 'getMedsBulk', 'getMealList', 'getMedDict'];
 
@@ -247,6 +247,8 @@ function hopParams(hrefs) {
   return hrefs.map((h) => {
     const u = new URL(h, 'http://x/');
     const p = u.searchParams;
+    const karte = u.pathname === '/care-log/' && /^#\/karte\/m\/([^/?]+)$/.exec(u.hash);   // ケアログのカルテだけは、番号を # の後の道の最後で渡す
+    if (karte) return { page: 'care-log', id: decodeURIComponent(karte[1]), name: null };
     return { page: u.pathname.split('/').pop(), id: p.get('masterId') || p.get('id') || p.get('resident'), name: p.get('name') };
   });
 }
