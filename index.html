@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-i3dB64rhWkV5ohPqn3pDHmEoGA/8aHelTYOWKSjIpj8=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-A9Ja4aqJ5hX9yngLRxreygyuLa8zZC5i5KUjMhShLLk=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <!-- 検索エンジンにこのページと配下ツールを辿らせない。
@@ -51,6 +51,8 @@
 <link rel="preload" as="script" href="su-sync-stale.js?v=2026-10-26">
 <link rel="preload" as="script" href="su-health-calc.js?v=2026-12-07">
 <link rel="preload" as="script" href="su-health-badge.js?v=2026-11-14">
+<link rel="preload" as="script" href="su-six-calc.js?v=2026-12-25">
+<link rel="preload" as="script" href="su-six.js?v=2026-12-25">
 <link rel="preload" as="script" href="su-tile-badge.js?v=2026-12-17">
 <link rel="preload" as="script" href="patch-due-calc.js?v=2026-12-12">
 <link rel="preload" as="script" href="su-patch-due-badge.js?v=2026-12-16">
@@ -93,6 +95,8 @@
 <script src="su-health-calc.js?v=2026-12-07"></script>
 <script src="su-health-badge.js?v=2026-11-14"></script>
 <!-- タイルに数だけの札を1つ出す4つの札（貼り薬・連絡の順番・受診の薬・見守り）の共通の作り（2026-12-16）。読めない時は4つとも札を出さないだけ -->
+<script src="su-six-calc.js?v=2026-12-25"></script>
+<script src="su-six.js?v=2026-12-25"></script>
 <script src="su-tile-badge.js?v=2026-12-17"></script>
 <!-- 貼り薬カレンダーの予定日を過ぎても印の無い方の人数の札（2026-12-12 本人指示・統合 0205 の patch_due_count・人数と日付だけ・現場の端末にも出す） -->
 <script src="patch-due-calc.js?v=2026-12-12"></script>
@@ -321,6 +325,22 @@ main {
 .today .td-more { margin: 2px 4px 0; font-size: 0.9375rem; color: #3c4043; }
 .today .td-low { margin: 2px 4px 0; font-size: 0.9375rem; color: #3c4043; }
 @media print { .today { display: none !important; } }
+/* 今日の数字（2026-12-25・su-six.js）。事務所の端末で事務所・管理者としてログインしている時だけ。画面だけ */
+.six { max-width: 620px; margin: 10px max(14px, env(safe-area-inset-right)) 0 max(14px, env(safe-area-inset-left)); }
+@media (min-width: 648px) { .six { margin-left: auto; margin-right: auto; } }
+.six[hidden], .is-field .six { display: none !important; }
+.six h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.six ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.six a { display: grid; grid-template-columns: 1fr auto; align-items: baseline; column-gap: 6px; min-height: 60px; padding: 6px 12px; box-sizing: border-box;
+  border: 1px solid #dadce0; border-radius: 10px; background: #fff; color: #202124; text-decoration: none; }
+.six a:hover { border-color: var(--pri); }
+.six a:focus-visible { outline: 3px solid var(--pri); outline-offset: 2px; }
+.six .sx-nm { grid-column: 1 / -1; font-size: 0.9375rem; font-weight: 700; color: #3c4043; line-height: 1.35; }
+.six .sx-n { grid-column: 2; grid-row: 2; font-size: 1.625rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.six .sx-n small { margin-left: 2px; font-size: 0.9375rem; font-weight: 700; }
+.six .sx-sub { grid-column: 1; grid-row: 2; font-size: 0.9375rem; color: #3c4043; line-height: 1.3; }
+.six a.hot .sx-n { color: var(--due-tx); }
+@media print { .six { display: none !important; } }
 /* 見守りの帯（2026-12-15 本人指示・su-medwatch-band.js）。現場の端末だけ・画面だけ（印刷しない）。今日やることの帯と同じ枠で、期限ではないので左の線は藍 */
 .mw { max-width: 620px; margin: 12px auto 0; margin-left: max(14px, env(safe-area-inset-left)); margin-right: max(14px, env(safe-area-inset-right));
   padding: 8px 12px; border-radius: 8px; border: 1px solid #dadce0; border-left: 6px solid #1F2A44; background: #fff; color: #202124; }
@@ -377,6 +397,7 @@ main {
   main, .foot { max-width: 1120px; }
   .role-band { max-width: min(1092px, calc(100% - 28px)); }
   .today { max-width: min(1092px, calc(100% - 28px)); }
+  .six { max-width: min(1092px, calc(100% - 28px)); }
   .mw { max-width: min(1092px, calc(100% - 28px)); }
   .hdr { padding-left: max(16px, calc((100% - 1092px) / 2)); padding-right: max(16px, calc((100% - 1092px) / 2)); }
   .grid { grid-template-columns: repeat(4, 1fr); gap: 12px; }
@@ -445,6 +466,10 @@ main {
   .today a { color: var(--tc-danger); }
   .today a:focus-visible { outline-color: var(--tc-focus); }
   .today .td-more { color: var(--tc-ink2); }
+  .six a { background: var(--tc-surface); border-color: #586E7E; color: var(--tc-navy); }
+  .six .sx-nm, .six .sx-sub { color: var(--tc-ink2); }
+  .six a.hot .sx-n { color: var(--tc-danger); }
+  .six a:focus-visible { outline-color: var(--tc-focus); }
   .mw { background: var(--tc-surface); border-color: #586E7E; border-left-color: #6DC1D6; color: var(--tc-navy); }
   .mw h2, .mw .mw-note, .mw .mw-room, .mw .mw-p, .mw .mw-ho-l, .mw .mw-done summary { color: var(--tc-ink2); }
   .mw .mw-btn { background: transparent; color: var(--tc-navy); border-color: var(--tc-navy); }
@@ -481,6 +506,8 @@ main {
 <!-- 今のログインの役割の帯（2026-10-29 本人承認）。画面だけ・印刷しない。文字は下の script が textContent で入れる -->
 <p id="roleBand" class="role-band" role="status" hidden></p>
 
+<!-- 今日の数字（2026-12-25・su-six.js）。事務所の端末で事務所・管理者としてログインしている時だけ・数だけ（氏名は出さない）。画面だけ -->
+<nav id="sixBand" class="six" aria-labelledby="sixH" hidden><h2 id="sixH">今日の数字</h2><ul></ul></nav>
 <!-- 今日やること（2026-12-09 本人指示）。各タイルの期限の札を急ぐ順に5つまで。札の数え方は各画面の部品のまま（ここでは数えない）。画面だけ -->
 <nav id="todayBand" class="today" aria-labelledby="todayH" hidden><h2 id="todayH">今日やること</h2><ul></ul></nav>
 <!-- 見守り（2026-12-15 本人指示・su-medwatch-band.js）。現場の端末だけ・薬が変わった方の3日目・7日目に「変わりなし／気になる」を1押しで残す。中身は部品が textContent で入れる。画面だけ -->
@@ -1460,6 +1487,7 @@ main {
   drawBall();
   drawToday();
   if (window.SUMenu) drawRole(role || 'none');
+  try { if (window.SUSix) { SUSix.start(document.getElementById('sixBand'), main); SUSix.role(role); } } catch (e) { /* 出せなくてもメニューは動く */ }
   /* 「動作の速さの記録」のリンク（#perfLink）はこの script より後ろの footer にあるので、開いた時の出し分けは読み込みが終わってから
      （端末の控えの役割で出す。確かめが通信の失敗で終わっても控えの役割のまま）。
      「戻る」で前の表示のまま戻った時（bfcache）は、端末の用途が変わっていることがあるので出し分け直す */
@@ -1478,6 +1506,7 @@ main {
     foApply();
     pdApply();
     drawToday();
+    try { if (window.SUSix) SUSix.role(role); } catch (e) { /* 出せなくてもメニューは動く */ }
   }
   /* 接続の確かめ（2026-12-13 本人指示・su-cs-health-auto.js）。ログインを確かめられた（ok）事務所・管理者の役割だけを覚え、
      その日の分がまだ無ければ裏で1回回し、終わったら札だけ付け直す（refreshDue）。「戻る」で戻った時は、SUMenu.startSync がログインを確かめ直して ok の時に同じ道で呼ぶ */

@@ -15,6 +15,8 @@ paths:
   - "su-perf.js"
   - "su-patch-due-badge.js"
   - "su-tile-badge.js"
+  - "su-six*"
+  - "check/unit/su_six_test.js"
   - "su-rc-badge.js"
   - "patch-due-calc.js"
   - "check/patch_marks_e2e.mjs"
@@ -69,3 +71,4 @@ paths:
 - メニューの「接続設定」のタイルには、管理者のログインの時だけ、接続設定が残した接続の確かめの控え（cs_health_log・日付・系統・結果の種類だけ）のいちばん新しい日（7日以内）に食い違い（reach つながらない・ver 版が違う・read 読めない・write 書けない）のあった系統の数を「接続の食い違いn系統（m/d時点）」の札で出す（確かめられない・入っていないは数えない・0 と形の違う控えは出さない・系統と種類の表は接続設定の CS_LOG_SYS・CS_LOG_KIND と同じ・index.html の dueCsh）。メニューは控えを読むだけで書かない。事務所の端末でログインを事務所・管理者と確かめた時（startSync の onDone が ok）に、その日の分が無ければ `su-cs-health-auto.js` が接続設定を隠したフレームで1回開いて確かめさせ、終わったら札だけを付け直す（refreshDue）（部品は通信せず端末に書かない・決まりの全文は `.claude/rules/connection-settings.md`・本人指示 2026-12-13・文は仮置き）。試験は `check/unit/cs_health_log_test.js`・`check/cs_health_auto_e2e.mjs`。 同じ札に、控えに今週の分の先週のまとめ（wk）があり食い違いが1件以上の時だけ「先週の食い違い n件・直った n件」を「 ／ 」でつないで足す（今日の食い違いが0でも出す・wk の形が違えば札を全部出さない）。札を押すと（dueGo）接続設定を `?view=fix` で開いて「食い違いの直し方」の窓を出す（タイルのほかの所は今までどおり・本人指示 2026-12-15・決まりの全文は `.claude/rules/connection-settings.md`）。試験は `check/unit/cs_fix_week_test.js`。
 - 入居者マスタのタイルの受診の結果の薬の確定待ち（3日以上）の札（`su-hvmed-badge.js`・本人指示 2026-12-14）は、連絡の順番の札と同じ作り（.due を付けない・数だけの口・端末に残さない）。誰に出すかは共通 DB（統合 0218 の hv_med_stale_count）が決める。決まりの全文は `.claude/rules/resident-master.md`。
 - 体重管理のタイルの体重の見張りの札（`su-ww-badge.js`・本人指示 2026-12-18）は、記録の完成度の札と同じ作り（.due を付けない・控えを読むだけ・通信しない・端末に書かない）で、事務所・管理者のログインの時だけ出す。決まりの全文は `.claude/rules/weight-record.md`。
+- メニューの上の「今日の数字」（`su-six.js`・計算は `su-six-calc.js`・試験は `check/unit/su_six_test.js`・本人指示 2026-12-25・並びと中身は仮置き）: 要注意の方・今日の受診・デイの利用・今日の出勤・在庫が少ない品・今月の体重がまだ、の6つ。事務所の端末で事務所・管理者のログインの時だけ出し、メニューに無い画面の数字は出さない。人数・件数だけを出し、氏名は出さず端末にも残さない。要注意は `cl_alerts_due`（ケアログの要注意の画面が書く）・在庫は `sup_low_due`（消耗品管理が書く）・体重は `wt_miss_due`（体重管理が書く）の控えを読み、数えた日を添える。読めない・まだ数えていない時は 0 ではなく「—」にする。

@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+a6M7AUchzQy68UCJfqAQyAw8RagRoLRqMJUjx7EXXo=' 'sha256-/xee9X631qv8LnKgWrL6XIRbivsrrpIDuVEQ1jILCCQ=' 'sha256-QPyiEJh/xmZJ6vYXfeq8WTxr5v3HHQyjPZosIuJJL14=' 'sha256-EvvBRoGzxFuBm9VX+Yj0TajHNmcsaFIn2GbbRwP0kHw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+a6M7AUchzQy68UCJfqAQyAw8RagRoLRqMJUjx7EXXo=' 'sha256-/xee9X631qv8LnKgWrL6XIRbivsrrpIDuVEQ1jILCCQ=' 'sha256-YwMGR/N2inLCctQ6p2I8xMZcjeNM9Sg9G6n0MuIJCJk=' 'sha256-EvvBRoGzxFuBm9VX+Yj0TajHNmcsaFIn2GbbRwP0kHw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -906,6 +906,19 @@ input[type="text"],input[type="number"],input[type="month"],input[type="date"],i
   .lc-bar>.srch{flex:1 1 160px;min-width:160px}
 }
 .lt .c-wt .ls-sub{white-space:nowrap}
+/* 幅900px以上の画面だけ：氏名と居室・体重と日付・増減と割合を1行に並べ、1画面に出る人数を増やす（2026-12-25・仮置き）。長い時だけ折り返す。中身・紙・899px以下は変えない */
+@media screen and (min-width:900px){
+  .scr[data-sc="list"]{max-width:1400px}
+  .scr[data-sc="list"] .cd{padding-top:10px}
+  .lc-bar{gap:6px 10px}
+  .lc-bar>.srch{flex:1 1 150px;min-width:150px}
+  .lc-bar>.fc{flex-wrap:nowrap}
+  .lt td{padding:5px 8px;height:40px}
+  .lt th{padding:6px 8px}
+  .lt td .ls-sub{display:inline-block;margin:0 0 0 8px}
+  .lt .miss-ago{display:inline-block;margin:0 0 0 8px}
+  .lt .c-sp .spark{display:block;max-height:30px;margin:0 auto}
+}
 /* スマホ（600px以下）：表の見出しを隠し、1人を3段のまとまりで見せる（横にスクロールしない） */
 @media(max-width:600px){
   .scr[data-sc="list"]{padding-left:8px;padding-right:8px}
@@ -979,7 +992,7 @@ input[type="text"],input[type="number"],input[type="month"],input[type="date"],i
 @media screen and (max-width:899px){label:has(> #wrShowNonTarget){min-height:44px}}
 </style>
 <!-- 見た目の共通の型（画面だけ・印刷は変えない・代表者の決定 2026-11-02） -->
-<link rel="stylesheet" href="su-theme.css?v=2026-12-04">
+<link rel="stylesheet" href="su-theme.css?v=2026-12-25">
 <link rel="stylesheet" href="su-resident-hop.css?v=2026-11-02">
 <link rel="stylesheet" href="su-print.css?v=2026-11-13">   <!-- 紙の見出しの施設名（.su-print-head・印刷だけ・2026-11-13） -->
 <link rel="stylesheet" href="su-res-event.css?v=2026-12-23.4">
@@ -4769,6 +4782,14 @@ function wrSparkSvg(rid, endYm){
 function wrMissingCount(residents, ym){
   return (residents || []).filter(r => r && !getRecord(r.id, ym)).length;
 }
+/* メニューの「今日の数字」の控え（2026-12-25）。今月の体重がまだの人数と数えた日だけ（氏名・番号は残さない・現場の端末では書かない・今月を見ている時だけ） */
+function wrMissMenuWrite_(residents, n){
+  if(wrIsField() || listMonth !== ymNow() || !residents.length) return;
+  try{
+    const v = JSON.stringify({ v:1, at:dNow(), ym:listMonth, n:n });
+    if(localStorage.getItem('wt_miss_due') !== v) localStorage.setItem('wt_miss_due', v);
+  }catch(e){ try{ if(window.SUErrors) SUErrors.note('今月の体重の控え', e, 'weight:miss'); }catch(_){ /* 記録できなくても一覧は止めない */ } }
+}
 function wrPaintMissingCount(residents){
   const btn = document.querySelector('#listFilter [data-f="missing"]');
   if(!btn) return;
@@ -4776,6 +4797,7 @@ function wrPaintMissingCount(residents){
   let span = btn.querySelector('.fc-n');
   if(!span){ span = document.createElement('span'); span.className = 'fc-n'; btn.appendChild(span); }
   span.textContent = n ? `${n}名` : '';
+  wrMissMenuWrite_(residents, n);
   const late = n > 0 && listMonth === ymNow() && new Date().getDate() >= 20;
   btn.classList.toggle('is-late', late);
   btn.setAttribute('aria-label', n ? `未入力 ${n}名${late ? '（月の後半です）' : ''}` : '未入力 0名');

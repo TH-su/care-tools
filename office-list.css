@@ -153,6 +153,10 @@
   /* 職員と番号・有給の表も、横に送った時に氏名の列を左に残す（本人指示 2026-12-10） */
   .kl-pin tr>:first-child{position:sticky;left:0;z-index:1;background:var(--card);box-shadow:1px 0 0 var(--line)}
   .kl-pin thead tr>:first-child{background:var(--th);z-index:3}
+  /* 有給の表: PC の幅で右端の「年5日」「開く」が切れないよう、見出しと期限の升だけ折り返す（2026-12-25・仮置き） */
+  .kl-lv thead th:nth-child(7){white-space:normal;min-width:7em}
+  .kl-lv tbody td:nth-child(6){white-space:normal}
+  .kl-lv .kl-nb{display:inline-block;white-space:nowrap}
 }
 /* 左のメニューの線の絵（su-office-look.css と同じ作り・自前の絵） */
 @media screen {

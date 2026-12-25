@@ -70,7 +70,10 @@ t('4a 899px 以下の塊がある', !!narrow, top.out.map((b) => b.head));
 t('4b 押す所は 44px 以上', !!narrow && /min-height:\s*44px/.test(narrow.body), '');
 t('4e 画面の指摘の番号の札は伸ばさない', !!narrow && /\.sua-badge \{ min-height: 0; \}/.test(narrow.body), '');
 t('4c 入力の文字は 16px', !!narrow && /font-size:\s*16px/.test(narrow.body), '');
-const wideish = top.out.filter((b) => b !== narrow).map((b) => b.body).join('\n');
+/* 幅900px以上でも、指で使う端末（iPad 横）だけは44px以上にする（2026-12-25） */
+const touch = top.out.find((b) => /^@media screen and \(min-width: ?900px\) and \(pointer: ?coarse\)$/.test(b.head));
+t('4f iPad 横（900px 以上・指）の塊があり、押す所は 44px 以上', !!touch && /min-height:\s*44px/.test(touch.body), top.out.map((b) => b.head));
+const wideish = top.out.filter((b) => b !== narrow && b !== touch).map((b) => b.body).join('\n');
 t('4d 900px 以上（PC・MacBook）では押す所の高さを変えない', !/min-height/.test(wideish), '');
 
 console.log('5 当てた画面');
