@@ -1,0 +1,375 @@
+/* cmt-meet-calc.js — 職員マスタの委員会の「会議と議事録」の純関数（2026-12-25 新設・本人指示）
+ * ・開催の周期と期間の区切り・次回の開催期限・次の議題の案・係の割り振りの案・議事録の紙を、画面の中の決まった規則だけで作る
+ * ・通信・保存・端末への控えはしない。外部の AI へは送らない
+ * ・議題の案は「案」で、開催した事実・出席者・話した中身は作らない（人が書く）
+ * ・試験: check/unit/cmt_meet_calc_test.js（架空の職員だけ） */
+(function (root) {
+  'use strict';
+  var VERSION = '2026-12-25';
+
+  function txt(v) { return (v === null || v === undefined) ? '' : String(v); }
+  function esc(s) { return txt(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  var DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/, YM_RE = /^(\d{4})-(\d{2})$/;
+  function isDate(d) {
+    var m = DATE_RE.exec(txt(d)); if (!m) return false;
+    var t = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    return t.getUTCFullYear() === +m[1] && t.getUTCMonth() === +m[2] - 1 && t.getUTCDate() === +m[3];
+  }
+  function isYm(v) { var m = YM_RE.exec(txt(v)); return !!m && +m[2] >= 1 && +m[2] <= 12 && +m[1] >= 2000 && +m[1] <= 2100; }
+  function fmt(t) { return t.getUTCFullYear() + '-' + pad(t.getUTCMonth() + 1) + '-' + pad(t.getUTCDate()); }
+  function toUtc(d) { var m = DATE_RE.exec(d); return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])); }
+  function addDays(d, n) { var t = toUtc(d); t.setUTCDate(t.getUTCDate() + n); return fmt(t); }
+  /* 月を足す。月末を越える日は、その月の末日に寄せる（1/31 の3か月後は 4/30） */
+  function addMonths(d, n) {
+    var m = DATE_RE.exec(d), y = +m[1], mo = +m[2] - 1 + n, day = +m[3];
+    var first = new Date(Date.UTC(y, mo, 1));
+    var last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+    first.setUTCDate(Math.min(day, last));
+    return fmt(first);
+  }
+  function daysBetween(a, b) { return Math.round((toUtc(b) - toUtc(a)) / 86400000); }
+  function jp(d) { var m = DATE_RE.exec(txt(d)); return m ? (+m[1]) + '年' + (+m[2]) + '月' + (+m[3]) + '日' : ''; }
+  function jpYm(d) { var m = /^(\d{4})-(\d{2})/.exec(txt(d)); return m ? (+m[1]) + '年' + (+m[2]) + '月' : ''; }
+
+  /* ── 開催の周期（月）。0 は「会議の定めなし」。値は当社の運用の既定で、画面の設定で委員会ごとに変えられる ── */
+  var CYCLE = {
+    abuse: 6, restraint: 3, infection: 6, accident: 3, kondan: 6, dementia: 3, safety: 3,
+    bcp: 12, disaster: 6, harassment: 12,
+    hygiene: 0, complaint: 0, privacy: 0, fire: 0
+  };
+  var CYCLE_MAX = 24;
+  var START_DEF = '2024-04';                 /* 記録を始める月の既定（当事業所が始めた月が読めない時） */
+  var START_MIN = '2015-01';
+
+  /* 当事業所が始めた月（自由な書き方）を YYYY-MM に読む。読めなければ空 */
+  function parseStart(v) {
+    var s = txt(v).replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }).replace(/\s/g, '');
+    var m = /(20\d{2})[年\/\-.](\d{1,2})/.exec(s);
+    if (m && +m[2] >= 1 && +m[2] <= 12) return m[1] + '-' + pad(+m[2]);
+    m = /(?:令和|R)(\d{1,2})[年.\/](\d{1,2})/i.exec(s);
+    if (m && +m[2] >= 1 && +m[2] <= 12) return (2018 + (+m[1])) + '-' + pad(+m[2]);
+    return '';
+  }
+  /* 委員会ごとの設定（cfg の記録の body）を読む。崩れた値は既定 */
+  function cycleOf(code, cfg) {
+    var n = cfg && cfg.months;
+    if (typeof n === 'number' && n >= 0 && n <= CYCLE_MAX && Math.floor(n) === n) return n;
+    return Object.prototype.hasOwnProperty.call(CYCLE, code) ? CYCLE[code] : 0;
+  }
+  function startOf(cfg, def) {
+    var s = cfg && isYm(cfg.start) ? cfg.start : (parseStart(def && def.siteStartedAt) || START_DEF);
+    return s < START_MIN ? START_MIN : s;
+  }
+
+  /* ── 期間の区切り ──
+     始める月から周期ごとに区切り、今日を含む期間までを返す。
+     meets: [{id, code, status, date, body}]（1つの委員会の分）
+     state: held（開催した記録がある）・cur（今の期間でまだ開催していない）・skip（未開催の記録がある）・none（記録なし） */
+  function periods(startYm, months, today, meets) {
+    var out = [];
+    if (!isYm(startYm) || !(months > 0) || !isDate(today)) return out;
+    var from = startYm + '-01', guard = 0;
+    while (from <= today && guard++ < 400) {
+      var to = addDays(addMonths(from, months), -1);
+      var p = { from: from, to: to, label: jpYm(from) + '〜' + jpYm(to), held: [], skip: null, state: 'none' };
+      (meets || []).forEach(function (m) {
+        if (!m || !isDate(m.date) || m.date < from || m.date > to) return;
+        if (m.status === 'held') p.held.push(m);
+        else if (m.status === 'skip' && !p.skip) p.skip = m;
+      });
+      p.state = p.held.length ? 'held' : (to >= today ? 'cur' : (p.skip ? 'skip' : 'none'));
+      out.push(p);
+      from = addDays(to, 1);
+    }
+    return out;
+  }
+
+  /* ── 次回の開催期限 ──
+     期限 = 最後に開催した日から周期の月数の後。1度も開催していない時は最初の期間の終わり。
+     state: none（定めなし）・over（期限を過ぎた）・soon（30日以内）・ok */
+  var SOON_DAYS = 30;
+  function nextDue(months, startYm, today, meets) {
+    var out = { state: 'none', due: '', last: '', plan: '', left: null };
+    if (!(months > 0) || !isDate(today) || !isYm(startYm)) return out;
+    (meets || []).forEach(function (m) {
+      if (!m || !isDate(m.date)) return;
+      if (m.status === 'held' && m.date <= today && m.date > out.last) out.last = m.date;
+      if (m.status === 'plan' && m.date >= today && (!out.plan || m.date < out.plan)) out.plan = m.date;
+    });
+    out.due = out.last ? addMonths(out.last, months) : addDays(addMonths(startYm + '-01', months), -1);
+    out.left = daysBetween(today, out.due);
+    out.state = out.left < 0 ? 'over' : (out.left <= SOON_DAYS ? 'soon' : 'ok');
+    return out;
+  }
+  function dueText(d) {
+    if (!d || d.state === 'none') return '会議の定めなし';
+    if (d.state === 'over') return jp(d.due) + ' まで（' + (-d.left) + '日 過ぎています）';
+    return jp(d.due) + ' まで（あと' + d.left + '日）';
+  }
+  /* 開催していない期間（今の期間を除く） */
+  function missed(ps) { return (ps || []).filter(function (p) { return p.state === 'none' || p.state === 'skip'; }); }
+
+  /* ── 次の議題の案 ──
+     委員会ごとの定番の議題に、前回の持ち越し・開催できなかった期間の振り返り・季節の議題を足す。
+     返すのは議題の行（文字の配列）。中身（話した事・結論）は作らない */
+  var AGENDA = {
+    abuse: ['虐待（疑いを含む）・不適切なケアの有無と、相談・通報の状況', '職員のセルフチェック（虐待の芽チェックリスト）の結果', '虐待防止のための指針の見直しの要否',
+      '研修の計画と実施の状況（年1回以上・新しく入った職員）', '職員の負担・ストレスの状況と対応'],
+    restraint: ['身体的拘束等の実施の有無（対象の方・方法・時間・切迫性／非代替性／一時性の3つの確認）', '拘束に当たりうる対応の点検（ベッド柵・センサー・つなぎ服・ミトン・言葉での制止）',
+      '実施している方の解除に向けた検討と記録の確認', '身体的拘束等の適正化のための指針の見直しの要否', '研修の計画と実施の状況'],
+    infection: ['感染症の発生の状況（入居者・利用者・職員）と対応の振り返り', '手洗い・手指消毒・標準予防策の実施の点検', '衛生用品の備蓄（マスク・手袋・ガウン・消毒薬）の確認',
+      '感染症の予防及びまん延の防止のための指針の見直しの要否', '研修・訓練の計画と実施の状況（業務継続計画の感染症の部分との整合）'],
+    accident: ['事故・ヒヤリハットの件数と傾向（転倒・誤薬・誤嚥・離設など）', '前回までの再発防止策の実施の状況と効果', '市への事故報告の要否と提出の状況',
+      '事故発生の防止のための指針・手順の見直しの要否', '研修の計画と実施の状況'],
+    kondan: ['入居の状況（入居者数・要介護度の内訳・入退居）', 'サービスの提供の状況と職員の体制', '収支・管理費等の状況の報告', '事故・苦情の報告と対応',
+      '行事・生活の様子の報告', '入居者・ご家族からのご意見・ご要望'],
+    dementia: ['認知症ケアの事例の検討', 'ケアの方法についての技術的な指導・助言', '認知症ケアに関する研修の計画と実施の状況'],
+    safety: ['業務の課題の洗い出しと改善の進み具合', '介護機器・記録の道具の活用の状況', '職員の負担（残業・休暇・夜勤）の状況', 'ケアの質と安全の確認'],
+    bcp: ['業務継続計画（感染症・自然災害）の内容の見直し', '研修の計画と実施の状況（年1回以上）', '訓練（机上を含む）の計画と実施の状況（年1回以上）', '備蓄品・連絡網の確認'],
+    disaster: ['避難訓練の結果の振り返り（施設は夜間想定を含む）', '非常災害対策計画の見直しの要否', '消防設備・備蓄品・非常時の連絡網の点検', '地域・消防との連携'],
+    harassment: ['相談の件数と対応の状況（個人が分からない形で）', '相談窓口の周知の状況', '研修の計画と実施の状況'],
+    hygiene: ['職場の巡視の結果と改善が要る所', '健康診断・ストレスの状況', '労働災害・腰痛の予防'],
+    complaint: ['苦情・ご要望の件数と対応の状況', '苦情の受付の掲示・説明の確認', '改善した事の職員への共有'],
+    privacy: ['個人情報の取り扱いの点検（書類・端末・持ち出し）', '漏えい・紛失の有無と対応', '研修の計画と実施の状況'],
+    fire: ['消防計画の確認', '消防設備の点検の結果', '消防訓練の計画と実施の状況']
+  };
+  var AGENDA_DEF = ['この期間の取り組みの報告', '課題と対応の検討', '研修・訓練の計画と実施の状況'];
+  function seasonal(code, month) {
+    var out = [];
+    if (code === 'infection') {
+      if (month >= 10 || month <= 3) out.push('季節の感染症への備え（インフルエンザ・新型コロナ・感染性胃腸炎）と予防接種の状況');
+      if (month >= 5 && month <= 9) out.push('食中毒・熱中症の予防（厨房・配膳・水分補給・室温）');
+    }
+    if (code === 'disaster' || code === 'bcp') {
+      if (month >= 5 && month <= 10) out.push('大雨・台風・水害への備え（避難の判断・連絡・備蓄）');
+      if (month >= 11 || month <= 2) out.push('冬の備え（停電・暖房・凍結）');
+    }
+    if (code === 'accident') {
+      if (month >= 11 || month <= 2) out.push('冬に増える事故の予防（入浴の時の温度差・乾燥・転倒）');
+      if (month >= 6 && month <= 9) out.push('夏に増える事故の予防（脱水・熱中症・食事の時のむせ）');
+    }
+    return out;
+  }
+  /* o: { code, date(予定日), prev(前回の開催の記録 {date, body}), missed:[期間], } */
+  function agenda(o) {
+    o = o || {};
+    var code = txt(o.code), out = [], prev = o.prev || null, pb = (prev && prev.body) || {};
+    var month = isDate(o.date) ? +o.date.slice(5, 7) : 0;
+    var ms = Array.isArray(o.missed) ? o.missed : [];
+    if (ms.length) out.push('開催できなかった期間（' + ms.map(function (p) { return txt(p && p.label); }).filter(Boolean).join('、') + '）の振り返りと、今後の開催の日程の確認');
+    if (prev && isDate(prev.date)) out.push('前回（' + jp(prev.date) + '）に決めた事の実施の状況');
+    lines(pb.carry).forEach(function (l) { out.push('【前回からの持ち越し】' + l); });
+    (Object.prototype.hasOwnProperty.call(AGENDA, code) ? AGENDA[code] : AGENDA_DEF).forEach(function (l) { out.push(l); });
+    if (month) seasonal(code, month).forEach(function (l) { out.push(l); });
+    out.push('決めた事の職員への周知の方法');
+    out.push('次回の開催日');
+    return out;
+  }
+  function lines(v) {
+    return txt(v).split(/\r?\n/).map(function (l) { return l.replace(/^[\s・\-－*●○]+/, '').replace(/^\d{1,2}[.．、)）]\s*/, '').trim(); }).filter(Boolean);
+  }
+  function agendaText(o) { return agenda(o).map(function (l, i) { return (i + 1) + '. ' + l; }).join('\n'); }
+
+  /* ── 記録の中身（body）をそろえる。知らない項目は落とし、長さを切る ── */
+  var TEXT_KEYS = { time: 20, place: 60, absent: 400, others: 400, agenda: 4000, discuss: 8000, decide: 4000, notify: 1000,
+    carry: 2000, nextDate: 10, writer: 40, from: 10, to: 10, reason: 1000, action: 2000, start: 7 };
+  var ATT_MAX = 60;
+  function normBody(b) {
+    var out = {}, k;
+    b = (b && typeof b === 'object') ? b : {};
+    for (k in TEXT_KEYS) {
+      if (!Object.prototype.hasOwnProperty.call(TEXT_KEYS, k)) continue;
+      var v = txt(b[k]).slice(0, TEXT_KEYS[k]);
+      if (v) out[k] = v;
+    }
+    if (out.nextDate && !isDate(out.nextDate)) delete out.nextDate;
+    if (out.from && !isDate(out.from)) delete out.from;
+    if (out.to && !isDate(out.to)) delete out.to;
+    if (out.start && !isYm(out.start)) delete out.start;
+    if (typeof b.months === 'number' && b.months >= 0 && b.months <= CYCLE_MAX && Math.floor(b.months) === b.months) out.months = b.months;
+    if (Array.isArray(b.attendees)) {
+      var seen = {};
+      out.attendees = b.attendees.map(function (a) {
+        return { id: txt(a && a.id).slice(0, 64), name: txt(a && a.name).slice(0, 40), role: txt(a && a.role).slice(0, 20) };
+      }).filter(function (a) {
+        var key = a.id || ('n:' + a.name);
+        if (!a.name || seen[key]) return false;
+        seen[key] = true; return true;
+      }).slice(0, ATT_MAX);
+      if (!out.attendees.length) delete out.attendees;
+    }
+    return out;
+  }
+  /* 保存の前の確かめ。空文字なら通す */
+  function checkMeet(m) {
+    if (!m || ['plan', 'held', 'skip'].indexOf(m.status) < 0) return '種類を選んでください';
+    if (!isDate(m.date)) return '日付を入れてください';
+    var b = m.body || {};
+    if (m.status === 'held') {
+      if (m.today && m.date > m.today) return '開催した会議の日付は、今日までの日にしてください（先の会議は「予定」で残します）';
+      if (!(b.attendees && b.attendees.length) && !txt(b.others)) return '出席者を1人以上選ぶか、「そのほかの出席者」に書いてください';
+      if (!txt(b.discuss) && !txt(b.decide)) return '「話し合った事」か「決まった事」を書いてください';
+    }
+    return '';
+  }
+  function newId() {
+    var s = '', abc = 'abcdefghijklmnopqrstuvwxyz0123456789', i, buf = null;
+    try { buf = new Uint8Array(14); (root.crypto || require('crypto').webcrypto).getRandomValues(buf); } catch (e) { buf = null; }
+    for (i = 0; i < 14; i++) s += abc.charAt((buf ? buf[i] : Math.floor(Math.random() * 256)) % 36);
+    return s;
+  }
+  function cfgId(code) { var s = 'cfg0' + txt(code).toLowerCase().replace(/[^a-z0-9]/g, ''); while (s.length < 8) s += '0'; return s.slice(0, 24); }
+
+  /* ── 係の割り振りの案 ──
+     空いている役だけを埋める案を返す（今いる方は動かさない）。決めるのは人で、画面で選び直せる。
+     rows: 職員の行。o: { committees:[委員会マスタ], today, statusOf(row), listOf(row)→[{code, role}], maxPerStaff }
+     返り: [{ code, role, id, why }] */
+  var SITE_COL = { facility: 'siteFacility', visit: 'siteVisit', day: 'siteDay', cm: 'siteCm' };
+  var MEMBER_MIN = 3;
+  function yes(v) { return v === true || v === 1 || v === '1' || v === 'true'; }
+  function hasQual(r, codes) {
+    var q = Array.isArray(r && r.qualsJson) ? r.qualsJson : [];
+    for (var i = 0; i < q.length; i++) if (codes.indexOf(txt(q[i] && q[i].code)) >= 0) return true;
+    return false;
+  }
+  function isFull(r) { return /^full/.test(txt(r && r.workStyle)) || txt(r && r.employmentType) === 'regular' || txt(r && r.employmentType) === 'officer'; }
+  var HEAD_RE = /管理者|施設長|ホーム長|所長|代表|社長|センター長/;
+  var LEAD_RE = /主任|リーダー|責任者|相談員|副|課長|係長|チーフ/;
+  function fit(code, r) {
+    var p = txt(r.position), j = txt(r.jobTitle), s = 0, why = '';
+    if (code === 'infection' && (hasQual(r, ['nurse', 'anurse']) || /看護/.test(j))) { s += 6; why = '看護職'; }
+    if (code === 'hygiene' && hasQual(r, ['nurse', 'anurse'])) { s += 2; why = '看護職'; }
+    if (code === 'dementia' && hasQual(r, ['cw', 'sw'])) { s += 3; why = '介護福祉士など'; }
+    if ((code === 'complaint' || code === 'kondan') && /相談員/.test(p + j)) { s += 4; why = '相談員'; }
+    if (code === 'privacy' && /事務/.test(p + j)) { s += 4; why = '事務'; }
+    if ((code === 'fire' || code === 'disaster' || code === 'bcp') && HEAD_RE.test(p)) { s += 3; why = '管理する立場'; }
+    if (code === 'harassment' && HEAD_RE.test(p)) { s -= 2; }                 /* 相談しやすさのため、いちばん上の立場の方は後ろへ */
+    if (LEAD_RE.test(p)) { s += 3; if (!why) why = txt(p); }
+    if (hasQual(r, ['cw', 'sw', 'cm'])) s += 1;
+    return { s: s, why: why };
+  }
+  function assign(rows, o) {
+    o = o || {};
+    var out = [], load = {}, mine = {}, max = o.maxPerStaff || 20;
+    var pool = (rows || []).filter(function (r) { return r && txt(r.id) && o.statusOf(r) === 'active'; });
+    /* 今いる方（休職中・退職の予定の方も構成図に出る）は役がふさがっていると数える。案に選ぶのは在職の方だけ */
+    var holders = (rows || []).filter(function (r) { return r && txt(r.id) && o.statusOf(r) !== 'retired'; });
+    holders.forEach(function (r) {
+      var l = o.listOf(r) || [];
+      load[r.id] = l.length; mine[r.id] = {};
+      l.forEach(function (x) { mine[r.id][txt(x.code)] = txt(x.role); });
+    });
+    function at(r, site) { return yes(r[SITE_COL[site]]); }
+    function order(a, b) { return txt(a.kana || a.name).localeCompare(txt(b.kana || b.name), 'ja') || txt(a.id).localeCompare(txt(b.id)); }
+    function best(cands, score) {
+      var top = null, ts = -1e9;
+      cands.slice().sort(order).forEach(function (r) { var s = score(r); if (s > ts) { ts = s; top = r; } });
+      return top;
+    }
+    function take(code, role, r, why) {
+      out.push({ code: code, role: role, id: txt(r.id), why: why });
+      mine[r.id][code] = role; load[r.id]++;
+    }
+    (o.committees || []).forEach(function (c) {
+      if (!c || c.inactive) return;
+      var code = txt(c.code), sites = Array.isArray(c.sites) ? c.sites.filter(function (s) { return !!SITE_COL[s]; }) : [];
+      if (!sites.length) return;                                       /* 対象の事業所が無い係には割り振らない */
+      var kind = txt(c.kind) || 'committee';
+      function free(r) { return !mine[r.id][code] && load[r.id] < max && sites.some(function (s) { return at(r, s); }); }
+      function has(role) { return holders.some(function (r) { return mine[r.id][code] === role; }); }
+      var cand;
+      if (kind === 'committee' && !has('chair')) {
+        cand = best(pool.filter(free), function (r) {
+          return (HEAD_RE.test(txt(r.position)) ? 20 : 0) + (LEAD_RE.test(txt(r.position)) ? 6 : 0) + (isFull(r) ? 3 : 0) - load[r.id];
+        });
+        if (cand) take(code, 'chair', cand, HEAD_RE.test(txt(cand.position)) ? '管理する立場（' + txt(cand.position) + '）' : (txt(cand.position) || '常勤') + '・担当が少ない');
+      }
+      if (!has('officer')) {
+        cand = best(pool.filter(free), function (r) { return fit(code, r).s * 2 + (isFull(r) ? 3 : 0) - load[r.id] * 2; });
+        if (cand) take(code, 'officer', cand, (fit(code, cand).why || (isFull(cand) ? '常勤' : '在職')) + '・担当が少ない');
+      }
+      if (kind !== 'committee') return;
+      sites.forEach(function (s) {                                     /* 対象の事業所ごとに1人は入れる */
+        if (holders.some(function (r) { return mine[r.id][code] && at(r, s); })) return;
+        cand = best(pool.filter(function (r) { return free(r) && at(r, s); }), function (r) { return (isFull(r) ? 3 : 0) + fit(code, r).s - load[r.id] * 2; });
+        if (cand) take(code, 'member', cand, 'この事業所から1人・担当が少ない');
+      });
+      var guard = 0;
+      while (holders.filter(function (r) { return !!mine[r.id][code]; }).length < MEMBER_MIN && guard++ < MEMBER_MIN) {
+        cand = best(pool.filter(free), function (r) { return (isFull(r) ? 3 : 0) + fit(code, r).s - load[r.id] * 2; });
+        if (!cand) break;
+        take(code, 'member', cand, '3人以上にするため・担当が少ない');
+      }
+    });
+    return out;
+  }
+
+  /* ── 紙（A4 縦） ── */
+  var STATUS_LABEL = { plan: '予定', held: '開催した', skip: '未開催の記録' };
+  function nl(v) { return esc(v).replace(/\r?\n/g, '<br>'); }
+  function row(th, td, cls) { return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><th>' + esc(th) + '</th><td>' + td + '</td></tr>'; }
+  function attText(b, roleLabel) {
+    var by = {}, keys = [];
+    (b.attendees || []).forEach(function (a) {
+      var k = roleLabel ? roleLabel(a.role) : txt(a.role);
+      if (!by[k]) { by[k] = []; keys.push(k); }
+      by[k].push(a.name);
+    });
+    var out = keys.map(function (k) { return (k ? k + '：' : '') + by[k].join('・'); });
+    if (txt(b.others)) out.push('そのほか：' + txt(b.others));
+    return out.join('\n');
+  }
+  /* m: 記録。o: { label(正式な名前), alias, facility, printedOn, roleLabel(fn), no(第n回) } */
+  function sheet(m, o) {
+    o = o || {};
+    var b = normBody(m && m.body), st = txt(m && m.status);
+    var name = txt(o.label) + (txt(o.alias) ? '（' + txt(o.alias) + '）' : '');
+    var head = '<p class="cms-top">' + esc([txt(o.facility), txt(o.printedOn) ? '印刷日 ' + jp(o.printedOn) : ''].filter(Boolean).join('　')) + '</p>';
+    var ttl, rowsHtml;
+    if (st === 'skip') {
+      ttl = '開催していない期間の記録';
+      rowsHtml = row('委員会・係', esc(name)) +
+        row('期間', esc(isDate(b.from) && isDate(b.to) ? jp(b.from) + ' 〜 ' + jp(b.to) : jp(m.date) + ' まで')) +
+        row('開催の状況', 'この期間は開催していません') +
+        row('開催できなかった理由', nl(b.reason), 'tall') + row('今後の対応', nl(b.action), 'tall') + row('記録した人', esc(b.writer));
+    } else if (st === 'plan') {
+      ttl = '会議の予定';
+      rowsHtml = row('委員会・係', esc(name)) + row('予定日', esc(jp(m.date) + (txt(b.time) ? '　' + txt(b.time) : ''))) + row('場所', esc(b.place)) +
+        row('出席を予定する方', nl(attText(b, o.roleLabel))) + row('議題の案', nl(b.agenda), 'tall') + row('連絡する人', esc(b.writer));
+    } else {
+      ttl = '議事録';
+      rowsHtml = row('委員会・係', esc(name) + (o.no ? '　第' + esc(o.no) + '回' : '')) +
+        row('開催日', esc(jp(m.date) + (txt(b.time) ? '　' + txt(b.time) : ''))) + row('場所', esc(b.place)) +
+        row('出席者', nl(attText(b, o.roleLabel))) + row('欠席者', nl(b.absent)) +
+        row('議題', nl(b.agenda), 'mid') + row('話し合った事', nl(b.discuss), 'tall') + row('決まった事', nl(b.decide), 'mid') +
+        row('職員への周知', nl(b.notify)) + row('次回への持ち越し', nl(b.carry)) +
+        row('次回の予定', esc(jp(b.nextDate))) + row('記録した人', esc(b.writer));
+    }
+    return '<section class="cms">' + head + '<h1>' + esc(ttl) + '</h1><table>' + rowsHtml + '</table></section>';
+  }
+  /* 開催の記録の一覧（1つの委員会）。ps: periods の答え */
+  function listSheet(ps, o) {
+    o = o || {};
+    var name = txt(o.label) + (txt(o.alias) ? '（' + txt(o.alias) + '）' : '');
+    var body = (ps || []).map(function (p) {
+      var st = p.state === 'held' ? '開催' : (p.state === 'cur' ? 'これから' : (p.state === 'skip' ? '未開催（記録あり）' : '未開催（記録なし）'));
+      var dates = p.held.map(function (m) { return jp(m.date); }).join('、');
+      return '<tr><td>' + esc(p.label) + '</td><td>' + esc(st) + '</td><td>' + esc(dates) + '</td><td>' +
+        esc(p.state === 'skip' ? txt(p.skip.body && p.skip.body.reason) : '') + '</td></tr>';
+    }).join('');
+    return '<section class="cms"><p class="cms-top">' + esc([txt(o.facility), txt(o.printedOn) ? '印刷日 ' + jp(o.printedOn) : ''].filter(Boolean).join('　')) + '</p>' +
+      '<h1>開催の記録の一覧</h1><p class="cms-sub">' + esc(name) + '　開催の周期：' + esc(o.months) + 'か月に1回　' + esc(txt(o.due)) + '</p>' +
+      '<table class="cms-list"><thead><tr><th>期間</th><th>状況</th><th>開催日</th><th>未開催の理由</th></tr></thead><tbody>' + body + '</tbody></table></section>';
+  }
+
+  var api = {
+    VERSION: VERSION, CYCLE: CYCLE, CYCLE_MAX: CYCLE_MAX, START_DEF: START_DEF, STATUS_LABEL: STATUS_LABEL, MEMBER_MIN: MEMBER_MIN,
+    isDate: isDate, isYm: isYm, addMonths: addMonths, addDays: addDays, jp: jp, jpYm: jpYm,
+    parseStart: parseStart, cycleOf: cycleOf, startOf: startOf, periods: periods, nextDue: nextDue, dueText: dueText, missed: missed,
+    agenda: agenda, agendaText: agendaText, normBody: normBody, checkMeet: checkMeet, newId: newId, cfgId: cfgId,
+    assign: assign, sheet: sheet, listSheet: listSheet, attText: attText
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (typeof window !== 'undefined') root.CmtMeetCalc = api;
+})(typeof window !== 'undefined' ? window : this);
