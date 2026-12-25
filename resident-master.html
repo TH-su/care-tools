@@ -104,8 +104,8 @@
     <button class="bulk-open" id="insOpen" type="button" hidden>🪪 証の期限</button>
     <!-- 出来事を入れる（2026-12-23 本人指示・rm-event.js）。事務所・管理者でログインした事務所PCで、共通 DB の口がある時だけ出す（件数は rm-lazy.js）。印刷しない -->
     <button class="bulk-open" id="evOpen" type="button" hidden>📅 出来事を入れる</button>
-    <!-- 自費サービス（2026-12-25 代表者の指示・rm-svc.js）。2段階認証まで済ませた管理者がログインした事務所PCで、共通 DB の口がある時だけ出す（rm-lazy.js）。印刷しない -->
-    <button class="bulk-open" id="svcOpen" type="button" hidden>💴 自費サービス（管理者機能）</button>
+    <!-- 自費サービス（2026-12-25 代表者の指示・rm-svc.js）。事務所・管理者でログインした事務所PCで、共通 DB の口がある時だけ出す（rm-lazy.js）。印刷しない -->
+    <button class="bulk-open" id="svcOpen" type="button" hidden>💴 自費サービス</button>
   </div>
   <!-- 2026-10-16 第2弾: 「見る」（並べ方）と「帳票」（印刷する表）の2段に分けた。押せば1回で開くのは従来どおり。
        ★段と見出しは見た目のまとまりだけ（role="presentation"）。←→の移動は2段をまたいで14個を順に回る -->
@@ -497,11 +497,11 @@
   </div>
 </div>
 
-<!-- 自費サービス（2026-12-25 代表者の指示・rm-svc.js）。3つのパック・自費支援・トロミ代の使用と月額。管理者だけ・氏名と額は画面の中だけ・画面だけ（印刷しない） -->
+<!-- 自費サービス（2026-12-25 代表者の指示・rm-svc.js）。3つのパック・自費支援・トロミ代の使用と月額。事務所・管理者だけ・氏名と額は画面の中だけ・画面だけ（印刷しない） -->
 <div class="modal" id="mSvc" role="dialog" aria-modal="true" aria-labelledby="mSvcH">
   <div class="box">
     <div class="mc-head">
-      <h2 id="mSvcH" tabindex="-1">💴 自費サービス（管理者機能）</h2>
+      <h2 id="mSvcH" tabindex="-1">💴 自費サービス</h2>
       <span><button class="btn btn-gray" id="svcReload" type="button">読み直す</button> <button class="btn btn-gray" id="svcClose" type="button">閉じる</button></span>
     </div>
     <div id="rsvBody"></div>

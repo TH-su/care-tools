@@ -107,6 +107,7 @@ function loadData(){
   if(typeof RmMedWatch!=='undefined'&&RmMedWatch) RmMedWatch.gate();   // 薬の見守り（rm-medwatch.js・見る点を付けてボタンを出す・事務所・管理者だけ・現場端末では出さない）（2026-12-15）
   if(typeof RmEvent!=='undefined'&&RmEvent) RmEvent.gate();   // 出来事を入れる（rm-event.js・入口と件数は rm-lazy.js・事務所・管理者だけ・現場端末では出さない）（2026-12-23）
   if(typeof RmIns!=='undefined'&&RmIns) RmIns.gate();   // 証の期限（rm-ins.js・入口と件数は rm-lazy.js・事務所・管理者だけ・現場端末では出さない）（2026-12-20）
+  if(typeof RmSvc!=='undefined'&&RmSvc) RmSvc.gate();   // 自費サービス（rm-svc.js・入口と人数は rm-lazy.js・事務所・管理者だけ・現場端末では出さない）（2026-12-26）
 }
 
 /* ═══════════ 同期設定 ═══════════ */
@@ -1416,3 +1417,7 @@ document.addEventListener('visibilitychange',function(){ if(!document.hidden){ t
 /* 収支の見通し（管理者だけ）も、開いた後にログインが変わったら確かめ直す。入口の確かめ（rmGate_）を通る前は何もしない（2026-12-25） */
 window.addEventListener('storage',function(e){ if(rmGateOk_&&(e.key===null||/^sb-[a-z0-9]+-auth-token$/.test(e.key||''))){ try{ revGate_(true,true); }catch(e2){ rmNote_('収支の見通しの確かめ直し', e2); } } });
 document.addEventListener('visibilitychange',function(){ if(rmGateOk_&&!document.hidden){ try{ revGate_(true); }catch(e){ rmNote_('収支の見通しの確かめ直し', e); } } });
+/* 自費サービスの窓も、ログインが替わった時・画面に戻った時に確かめ直す（事務所・管理者でなくなったら中身を捨てる・通信で確かめられなかっただけの時はそのまま）（2026-12-26） */
+function svcRecheck_(){ if(rmGateOk_&&!document.hidden&&typeof RmSvc!=='undefined'&&RmSvc&&RmSvc.refresh) RmSvc.refresh(); }
+window.addEventListener('storage',function(e){ if(e.key===null||/^sb-[a-z0-9]+-auth-token$/.test(e.key||'')) svcRecheck_(); });
+document.addEventListener('visibilitychange',svcRecheck_);

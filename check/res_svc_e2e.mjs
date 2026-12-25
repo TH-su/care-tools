@@ -1,9 +1,9 @@
-/* check/res_svc_e2e.mjs — 入居者マスタの「💴 自費サービス（管理者機能）」の窓（rm-svc.js・2026-12-25 代表者の指示）を、本物の画面と架空データで通して確かめる。
+/* check/res_svc_e2e.mjs — 入居者マスタの「💴 自費サービス」の窓（rm-svc.js・2026-12-25 代表者の指示）を、本物の画面と架空データで通して確かめる。
  *
  *   node check/res_svc_e2e.mjs [絵を置くフォルダ]
  *
  * 確かめること（通信は全部横取りし、外へは出ない。共通 DB の口はこの試験の偽物が、版つきの表を1つ持って答える）:
- *   1. 管理者（2段階認証済み）には入口が人数つきで出て、窓に在籍者全員が並び、単価と今月の合計が出る。事務所のアカウントには出さず、口も呼ばない
+ *   1. 事務所・管理者には入口が人数つきで出て、窓に在籍者全員が並び、単価と今月の合計が出る。現場のアカウントには出さず、口も呼ばない
  *   2. チェック・回数・トロミ・月を入れると合計がその場で変わり、「変えた n名を保存」で1人ずつ送る。送るのは番号と使用・額・月だけ（氏名を送らない）
  *   3. 分数と回数の入れ替えで値が変わらない（15分で割り切れない分も、触らなければそのまま）
  *   4. ほかの画面で先に変わっていた時は「保存しました」と出さず、今の保存を見せ、もう一度押すと上書きできる
@@ -80,7 +80,7 @@ async function open(o) {
   const errs = [];
   p.on('pageerror', (e) => errs.push(String(e && e.message).slice(0, 160)));
   await p.goto(srv.url + '/resident-master.html', { waitUntil: 'load' });
-  await p.waitForFunction(() => window.roster && roster.length > 0 && typeof revSt_ !== 'undefined' && revSt_ !== 'wait', null, { timeout: 20000 });
+  if (!o.gate) await p.waitForFunction(() => window.roster && roster.length > 0 && typeof revSt_ !== 'undefined' && revSt_ !== 'wait', null, { timeout: 20000 });
   const go = async () => { await p.waitForSelector('#svcOpen', { state: 'visible', timeout: 20000 }); await p.click('#svcOpen'); await p.waitForSelector('#rsvSave', { state: 'visible', timeout: 15000 }); };
   const txt = (s) => p.textContent(s);
   const q = (i, k) => `#rsvR_${i} [data-k="${k}"]`;
@@ -159,8 +159,8 @@ try {
     t('7. 単価を直すと合計も変わる（自費支援 4回 × 700 × 1.1 ＝ 3,080）', db.rates.length === 1 && db.rates[0].unit === 700 && await txt('#rsvT_0') === '28,580円', await txt('#rsvT_0'));
     await w.shot('pc-3-saved');
     await p.click('#svcClose');
-    await p.waitForFunction(() => !document.getElementById('mSvc').classList.contains('on') && /管理者機能・3名/.test(document.getElementById('svcOpen').textContent), null, { timeout: 8000 }).catch(() => null);
-    t('8c. 閉じると中身を捨て、入口の人数を読み直す（来月から始まる1名は数えない）', await p.evaluate(() => document.getElementById('rsvBody').innerHTML === '') && /管理者機能・3名/.test(await txt('#svcOpen')), await txt('#svcOpen'));
+    await p.waitForFunction(() => !document.getElementById('mSvc').classList.contains('on') && /自費サービス（3名）/.test(document.getElementById('svcOpen').textContent), null, { timeout: 8000 }).catch(() => null);
+    t('8c. 閉じると中身を捨て、入口の人数を読み直す（来月から始まる1名は数えない）', await p.evaluate(() => document.getElementById('rsvBody').innerHTML === '') && /自費サービス（3名）/.test(await txt('#svcOpen')), await txt('#svcOpen'));
     const kept = await p.evaluate(() => JSON.stringify(Object.assign({}, localStorage)) + JSON.stringify(Object.assign({}, sessionStorage)) + location.href);
     t('8d. 端末・住所に自費サービスの値を残さない', !/res_svc|rsv|3500|28,?580|排泄ケアパック/.test(kept));
     await w.go();
@@ -222,8 +222,15 @@ try {
   }
   {
     const w = await open({ role: 'office' }), { p, db } = w;
-    await p.waitForTimeout(800);
-    t('1e. 事務所のアカウントには入口を出さず、口も呼ばない', !(await p.isVisible('#svcOpen')) && db.calls.length === 0, db.calls);
+    await w.go(); await p.check(w.q(0, 'ex')); await p.click('#rsvSave');
+    await p.waitForFunction(() => /1名を保存しました|保存しました/.test(document.getElementById('rsvBody').textContent), null, { timeout: 8000 }).catch(() => null);
+    t('1f. 事務所のアカウントでも入口が出て、開いて保存できる。収支の見通しは今までどおり出さない', db.calls.some((c) => /res_svc_put/.test(JSON.stringify(c))) && await p.isVisible('#svcOpen') === true && !(await p.isVisible('.vtab[data-v="rev"]')), db.calls);
+    await w.ctx.close();
+  }
+  {
+    const w = await open({ role: 'field', gate: true }), { p, db } = w;   // 現場のアカウントは入居者マスタの画面そのものが開かない（SUAppGate）
+    await p.waitForTimeout(2500);
+    t('1e. 現場のアカウントには入口を出さず、口も呼ばない', !(await p.isVisible('#svcOpen')) && db.calls.length === 0, db.calls);
     await w.ctx.close();
   }
   for (const [name, width] of [['iphone', 390], ['ipad', 820], ['laptop', 1100]]) {

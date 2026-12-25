@@ -20,8 +20,6 @@ function revGate_(again, fresh){
   function set(s){
     var was=revSt_; revSt_=s;
     var b=$('viewTabs').querySelector('.vtab[data-v="rev"]'); if(b) b.hidden=!revOk_();
-    /* 自費サービスの窓（rm-svc.js・2026-12-25 代表者の指示）も同じ条件で出す・捨てる（管理者＋2段階認証だけ・仮置き） */
-    if(typeof RmSvc!=='undefined'&&RmSvc){ if(!revOk_()){ if(was==='ok'||s==='no') RmSvc.purge(); } else if(was!=='ok'||($('svcOpen')&&$('svcOpen').hidden)) RmSvc.gate(); }   /* 数の口が一度失敗してボタンが出ていない時は、画面に戻った時に聞き直す */
     if(revOk_()){ if(curView==='rev'&&was!=='ok'){ revEnsure(false); revRedraw_(); } return; }
     if(was==='ok'||s==='no') revPurge_();
     if(curView!=='rev') return;
