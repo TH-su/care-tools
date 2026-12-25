@@ -141,6 +141,9 @@ async function makeEnv(browser, srv, { seeded, floorNos, daycare, dcIdx }) {
         '/rest/v1/rpc/res_event_list': { ok: true, ver: 1, today: TODAY, rows: [] },
         '/rest/v1/rpc/res_event_due': { ok: true, n: 0, by: {} },
         '/rest/v1/rpc/vn_list': { ok: true, waiting: 0, oldest: null, failed: [], items: [], people: [] },
+        /* 2026-12-25 にメニューの大事な6つが読むようになった口（今日のデイ・今日の出勤）。空の答え（今の main で (B) が2回とも落ちていた） */
+        '/rest/v1/rpc/daycare_plan': [],
+        '/rest/v1/rpc/carelog_shift_duty': { mode: 'live', staff: [], symbols: [], months: {} },
         '/rest/v1/acc_reports': [],
         '/rest/v1/master_residents': [],
       };
