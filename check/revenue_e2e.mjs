@@ -108,16 +108,18 @@ async function open(role, width, o) {
     const v = ev ? { ok: true, ver: 1, today: '2026-11-07', rows: vac.rows } : (vac.fail ? { ok: false, error: '架空の断り', code: 'role' } : { ok: true, rev: 1, data: { candidates: CASES } });
     return route.fulfill({ status: 200, contentType: 'application/json', headers: h, body: JSON.stringify(v) });
   });
-  await ctx.route(/\/rest\/v1\/rpc\/rev_absent_stop_(get|put)/, (route) => {
+  await ctx.route(/\/rest\/v1\/rpc\/rev_absent_stop_(get|put)/, async (route) => {
     const h = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' }, q = route.request();
     if (q.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: h });
     const out = (v, st) => route.fulfill({ status: st || 200, contentType: 'application/json', headers: h, body: JSON.stringify(v) });
     if (stopDb.row === 'none') { stopDb.gets++; return out({ code: 'PGRST202', message: 'none' }, 404); }
     if (/_get/.test(q.url())) { stopDb.gets++; return out(Object.assign({ ok: true, ver: 1 }, stopDb.row)); }
     const b = JSON.parse(q.postData() || '{}'); stopDb.puts.push(b);
+    if (stopDb.wait) await new Promise((k) => setTimeout(k, stopDb.wait));
     if (stopDb.fail) return route.abort();
     if (b.p_rev !== stopDb.row.rev) return out(Object.assign({ ok: false, error: 'conflict' }, stopDb.row));
-    stopDb.row = { rev: b.p_rev + 1, meal: b.p_meal, utility: b.p_utility, base: null };
+    stopDb.row = { rev: b.p_rev + 1, meal: b.p_meal, utility: b.p_utility, base: b.p_base };
+    if (stopDb.lost) return route.abort();   /* 登録は済んだが返事が届かない */
     return out({ ok: true, written: true, rev: stopDb.row.rev });
   });
   if (!who.mfa && who.row === 'admin') await ctx.route(/\/auth\/v1\/user/, (route) => {   /* 6桁の前の管理者: 登録済みの認証アプリの一覧（架空・まだ登録なし） */
@@ -212,18 +214,31 @@ try {
   t('3e. 10月の内訳の理由に、前の月の入院で差し引いた額が出る', /前の月の入院 10日で食費・光熱費 −18,000円/.test(await p.$eval('#revMain .rev-tbl.det', (el) => el.textContent)));
   /* 直すと共通 DB に登録され、全部の端末に効く。端末には残さない（本人指示 2026-12-25「私の手作業が極限まで減るよう」） */
   const IN = (k) => '#revRoot input[data-rev="stop"][data-k="' + k + '"]';
-  const put = async (k, v) => { await p.fill(IN(k), v); await p.press(IN(k), 'Enter'); await p.waitForTimeout(300); };
+  const SAVE = '#revRoot [data-rev="stopsave"]', NOFOCUS = () => p.evaluate(() => document.activeElement && document.activeElement.blur());
+  const saveStop = async () => { await p.click(SAVE); await p.waitForFunction(() => !REV.stopDb.busy); await p.waitForTimeout(100); };
+  const put = async (k, v) => { await p.fill(IN(k), v); await saveStop(); };
+  const FEE1 = sample.residenceFees.monthly['要介護1'];
   const st0 = () => p.evaluate(() => ({ total: (revStop_().stop || {}).total, src: document.getElementById('revStopSrc').textContent, ls: Object.keys(localStorage).filter((k) => /rev_stop/.test(k)).length, vals: [...document.querySelectorAll('#revRoot input[data-rev="stop"]')].map((e) => e.value).join() }));
+  await p.fill(IN('meal'), '30000'); await NOFOCUS(); await p.waitForTimeout(200);
+  t('3f0. 打っただけでは登録しない・計算も変えない・描き直しても入れた額が残る', stopDb.puts.length === 0 && (await st0()).total === 54000 && await p.evaluate(() => { revRedraw_(); return document.querySelector('#revRoot input[data-rev="stop"]').value; }) === '30000');
   await put('meal', '30000');
   const st2 = await st0();
-  t('3f. 画面で食費を直すと共通 DB に登録され、すぐ数え直す・端末には残さない', st2.total === 39000 && st2.ls === 0 && /全部の端末/.test(st2.src) && JSON.stringify(stopDb.puts) === '[{"p_meal":30000,"p_utility":9000,"p_rev":0}]', { st2, puts: stopDb.puts });
+  t('3f. 画面で食費を直すと共通 DB に登録され、すぐ数え直す・端末には残さない', st2.total === 39000 && st2.ls === 0 && /全部の端末/.test(st2.src) && JSON.stringify(stopDb.puts) === JSON.stringify([{ p_meal: 30000, p_utility: 9000, p_base: FEE1, p_rev: 0 }]), { st2, puts: stopDb.puts });
   stopDb.fail = true; await put('meal', '31000'); stopDb.fail = false;
   const st3 = await st0();
-  t('3f2. 登録できない時は元の額に戻り、計算も変えない', st3.total === 39000 && st3.vals === '30000,9000', st3);
+  t('3f2. 登録できない時は計算を変えず、入れた額は欄に残す', st3.total === 39000 && st3.vals === '31000,9000', st3);
   stopDb.row = { rev: 5, meal: 41000, utility: 9500, base: null }; await put('meal', '32000');
   const st4 = await st0();
   t('3f3. ほかの端末が先に直していた時は上書きせず、今の額を出す', stopDb.row.meal === 41000 && st4.vals === '41000,9500' && st4.total === 50500, st4);
-  await put('meal', ''); await put('utility', '');
+  stopDb.lost = true; await put('meal', '42000'); stopDb.lost = false;
+  const st6 = await st0();
+  t('3f5. 登録は済んで返事だけ届かない時は、読み直して登録済みにする', st6.total === 51500 && /登録済み/.test(st6.src) && stopDb.row.rev === 6, { st6, row: stopDb.row });
+  const n6 = stopDb.puts.length;
+  await p.click(IN('meal')); await p.keyboard.press('Control+A'); await p.keyboard.type('49-500'); await saveStop();
+  t('3f6. 数字として読めない額は登録しない', stopDb.puts.length === n6 && stopDb.row.meal === 42000, stopDb.puts.slice(n6));
+  stopDb.wait = 400; await p.fill(IN('meal'), '43000'); await p.click(SAVE); await p.click(SAVE, { force: true }).catch(() => {}); await p.click(IN('utility')); await p.keyboard.type('85', { delay: 100 }); await p.waitForFunction(() => !REV.stopDb.busy); await p.keyboard.type('00', { delay: 50 }); await p.waitForTimeout(300); stopDb.wait = 0;
+  t('3f7. 登録中に続けて打っても・二度押しでも、打ちかけの額は登録されない', stopDb.puts.length === n6 + 1 && stopDb.row.meal === 43000 && stopDb.row.utility === 9500, stopDb.puts.slice(n6));
+  await p.fill(IN('meal'), ''); await p.fill(IN('utility'), ''); await saveStop();
   const st5 = await st0();
   t('3f4. 両方を空にすると施設情報の額に戻り、欄にもその額が出る', st5.vals === '45000,9000' && /施設情報/.test(st5.src) && stopDb.row.meal === null && stopDb.row.utility === null, { st5, row: stopDb.row });
   await p.evaluate(() => { SUFacility.__s = SUFacility.section; SUFacility.section = (n) => (n === 'residenceFees' ? { monthly: SUFacility.__s(n).monthly } : SUFacility.__s(n)); revRedraw_(); });
@@ -406,6 +421,8 @@ try {
       await q.p.waitForFunction((re) => { const e = document.getElementById('revStopSrc'); return e && new RegExp(re).test(e.textContent); }, src.source, { timeout: 15000 });
       const r = await q.p.evaluate(() => ({ total: revStop_().stop.total, w: (document.querySelector('#revMain .rev-warn') || {}).textContent || '', ro: document.querySelector('#revRoot input[data-rev="stop"]').readOnly, val: document.querySelector('#revRoot input[data-rev="stop"]').value }));
       t('16. ' + nm, r.total === (row === 'none' ? 54000 : 48000) && r.val === (row === 'none' ? '45000' : '40000') && r.ro === (row === 'none') && (warn ? warn.test(r.w) : !/入院中に止まる/.test(r.w)) && q.stopDb.gets === 1 && q.stopDb.puts.length === 0, { r, gets: q.stopDb.gets });
+      if (warn) { await q.p.click('#revRoot [data-rev="stopsave"]'); await q.p.waitForFunction(() => !REV.stopDb.busy);
+        t('16b. 額が合っていれば、そのまま登録を押すと知らせが消える', !/料金の改定/.test(await q.p.evaluate(() => (document.querySelector('#revMain .rev-warn') || {}).textContent || '')) && q.stopDb.row.base === fee1 && q.stopDb.row.meal === 40000, q.stopDb.row); }
       await q.ctx.close();
     }
     const o3 = await open('field', 1280);
