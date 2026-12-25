@@ -1703,7 +1703,7 @@ await scene_('勤怠管理から締めた勤怠を受け取る（?from=kintai）
     const r3 = await open({ tab: 'run', start: 'none' });
     await waitRun(r3.page); await r3.page.waitForSelector('#p-main .kin-band', { timeout: 10000 });
     await r3.page.click('[data-act="compute"]'); await r3.page.waitForTimeout(300);
-    await r3.page.click('details.it[data-sid="s-01"] [data-act="adj"]').catch(async () => { await r3.page.click('details.it[data-sid="s-01"] > summary'); await r3.page.click('details.it[data-sid="s-01"] [data-act="adj"]'); });
+    await r3.page.click('details.it[data-sid="s-01"] [data-act="adj"]', { timeout: 1500 }).catch(async () => {   /* 閉じている時は開いてから押す。待ちを付けないと、出ないボタンを30秒待つ */ await r3.page.click('details.it[data-sid="s-01"] > summary'); await r3.page.click('details.it[data-sid="s-01"] [data-act="adj"]'); });
     await r3.page.fill('#a-name', '見本の立替C'); await r3.page.fill('#a-amt', '2000'); await r3.page.fill('#a-reason', '見本の理由C');
     await r3.page.click('[data-act="adj-go"]'); await r3.page.waitForTimeout(300);
     await mk(r3.page); await um(r3.page);
@@ -2018,7 +2018,7 @@ await scene_('残業の分け方と、雇用保険に数える交通費の調整
   await p.waitForSelector(card('s-01'));
   await p.click(card('s-01') + ' > summary');
   await p.waitForSelector(card('s-01') + ' [data-act="split"]');
-  await p.click(card('s-10') + ' > summary').catch(() => {});
+  await p.click(card('s-10') + ' > summary', { timeout: 1500 }).catch(() => {});   /* 無い時は待たずに進む（待ちを付けないと30秒待つ） */
   t('役員には「残業の分け方」のボタンを出さない', await p.evaluate(() => { const b = [...document.querySelectorAll('details.it')].filter((d) => /役員/.test(d.querySelector('summary').textContent)); return b.length > 0 && b.every((d) => !d.querySelector('[data-act="split"]')); }));
   t('調整の隣に「残業の分け方を入れる」のボタンが出る', (await p.textContent(card('s-01') + ' [data-act="split"]')).trim() === '残業の分け方を入れる');
   await p.click(card('s-01') + ' [data-act="split"]');
