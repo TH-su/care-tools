@@ -18,7 +18,7 @@
  */
 (function () {
   'use strict';
-  var TABS = ['run', 'slip', 'export', 'bonus', 'profile', 'yearend', 'freee', 'settings'];   /* 'bonus' は賞与（2026-11-23 足した・統合 0121）・'yearend' は年末調整（2026-11-23・中身は payroll-yearend-ui.js）・'freee' は過去の明細（freee）（2026-12-19・中身は payroll-freee-archive.js・読むだけ） */
+  var TABS = ['run', 'slip', 'export', 'bonus', 'profile', 'yearend', 'freee', 'forms', 'settings'];   /* 'bonus' は賞与（2026-11-23 足した・統合 0121）・'yearend' は年末調整（2026-11-23・中身は payroll-yearend-ui.js）・'freee' は過去の明細（freee）（2026-12-19・中身は payroll-freee-archive.js・読むだけ）・'forms' は帳票（freee と同じ形）（2026-12-25・中身は payroll-freee-forms.js・読むだけ） */
   var LS_TAB = 'payroll_tab';
   var IDLE_MS = 15 * 60 * 1000;
   var gen = 0, view = 'boot', tab = 'run', ym = null, bs = null, role = null, loadErr = null, payAdmin = false;   /* payAdmin: 給与の管理者の印（0226・payroll_pin_status の admin・メモリだけ） */
@@ -1088,12 +1088,13 @@
       tb[i].setAttribute('aria-selected', t === tab ? 'true' : 'false');
       tb[i].tabIndex = t === tab ? 0 : -1;
     }
-    $('p-app').classList.toggle('fz-on', tab === 'freee');   /* 過去の明細のタブでは月分の並び・帯を隠す（payroll.html の CSS・月分と関係ないため） */
+    $('p-app').classList.toggle('fz-on', tab === 'freee' || tab === 'forms');   /* 過去の明細のタブでは月分の並び・帯を隠す（payroll.html の CSS・月分と関係ないため） */
     $('p-period').textContent = bs ? periodText() : '';
     if (masked) { paintMasked(); return; }
     var h;
     if (tab === 'bonus') h = bonusHtml();   /* 賞与は月の給与の読み込み（bs）と別に読む */
     else if (tab === 'freee') h = FZ() ? FZ().html(fzCtx()) : '<div class="band ng" role="alert">過去の明細の部品が読み込めていません。ページを読み込み直してください。</div>';   /* 過去の明細（freee）も月の給与の読み込み（bs）と別に読む（2026-12-19） */
+    else if (tab === 'forms') h = FF() ? FF().html(ffCtx()) : '<div class="band ng" role="alert">帳票の部品が読み込めていません。ページを読み込み直してください。</div>';   /* 帳票（freee と同じ形）も bs と別に読む（2026-12-25） */
     else if (!bs) h = loadErr ? '<div class="band ng" role="alert">' + esc(loadErr) + '</div><button type="button" class="btn" data-act="reload">もう一度読む</button>' : '<div class="cd" aria-busy="true"><span class="skel w8"></span><span class="skel w6"></span><span class="skel w8"></span><span class="skel w4"></span></div>';
     else if (tab === 'run') h = runHtml();
     else if (tab === 'slip') h = slipTabHtml();
@@ -1265,6 +1266,12 @@
       pagesOf: function () { return yePrint ? yePrint.pages : 1; },
       before: function () { put($('p-print'), yePrint ? yePrint.html : ''); },
       after: function () { put($('p-print'), ''); yePrint = null; } });
+    /* 帳票（freee と同じ形）: 賃金台帳・給与と賞与の明細一覧表（A4 横・ページは部品が分ける） */
+    window.SUPrint.define('freee-forms', { label: '帳票（freee と同じ形）', paper: 'A4 landscape', margin: 5, root: '#p-print', allowUser: [],
+      when: function () { return !!ffPrint && view === 'app' && !masked; },
+      pagesOf: function () { return ffPrint ? ffPrint.pages : 1; },
+      before: function () { put($('p-print'), ffPrint ? ffPrint.html : ''); },
+      after: function () { put($('p-print'), ''); ffPrint = null; } });
     window.SUPrint.setActive(null);
   }
 
@@ -1286,6 +1293,24 @@
   /* ── 過去の明細（freee）のタブ（payroll-freee-archive.js）への受け渡し（2026-12-19）。読むだけの写しで、月の給与の読み込み（bs）・計算・確定とは別 ── */
   function FZ() { var u = window.PayrollFreeeArchive; return u && typeof u.html === 'function' ? u : null; }
   function fzReset() { try { if (FZ()) FZ().reset(); } catch (e) { note('過去の明細を捨てる', e); } }
+  /* ── 帳票（freee と同じ形）のタブ（payroll-freee-forms.js）への受け渡し（2026-12-25）。読むだけで、計算・保存・確定にはつながない ── */
+  var ffPrint = null;
+  function FF() { var u = window.PayrollFreeeForms; return u && typeof u.html === 'function' ? u : null; }
+  function ffReset() { ffPrint = null; try { if (FF()) FF().reset(); } catch (e) { note('帳票を捨てる', e); } }
+  function ffCtx() {
+    if (bs) try { FF().seed(null, bs); } catch (e) { note('帳票の職員', e); }
+    return { rpc: rpc, normBoot: normBoot, bonusNorm: bonusNorm, corp: corpName, download: download, fail: function (e, w) { if (e && e.code === '42501' || isAal(e)) fail(e, w); else note(w, e); },
+      ym: function () { return ym; }, payDateOf: function (y) { var c = window.PayrollCalc; try { return c.payDate(y, cfg()) || y + '-27'; } catch (e) { note('支給日', e); return y + '-27'; } },
+      officeName: function (code) { try { return code ? plCtx([]).officeName(code) || '' : ''; } catch (e) { return ''; } },
+      paint: function () { if (tab === 'forms') paint(); }, live: function () { return view === 'app' && !masked && tab === 'forms'; }, print: printFf };
+  }
+  function printFf(html, pages) {
+    if (!html) return;
+    if (!window.SUPrint) { toast('印刷の部品を読み込めていません。ページを読み込み直してください。'); return; }
+    ffPrint = { html: html, pages: Math.max(1, pages || 1) };
+    try { window.SUPrint.print('freee-forms'); } catch (e) { note('帳票の印刷', e); }
+    if (!document.body.classList.contains('su-printing')) ffPrint = null;
+  }
   function fzCtx() {
     /* 部品の描き直しは、過去の明細のタブを開いている時だけ（送っている途中にほかのタブへ移っても、そのタブの欄を描き直して消さない） */
     return { rpc: rpc, esc: esc, yen: yen, paint: function () { if (tab === 'freee') paint(); }, toast: toast, note: note, fail: fail, isAcctAdmin: isAcctAdmin, fileSlot: fileSlot,
@@ -3236,7 +3261,7 @@
     masked = true; maskGen++; closeDlg(); importRows = null; printList = null; audit = null; put($('p-print'), '');
     bPrint = null;   /* 賞与の紙の用意も捨てる（2026-11-23） */
     yePrint = null; yeReset();   /* 年末調整の申告・累計・取り込み・紙も捨てる（2026-11-23） */
-    prevL = null; taxB = null;   /* 前月比更新レポートの前月の行と、所得税徴収高計算書の賞与の合計も捨てる（2026-11-29） */ fzReset();   /* 過去の明細（freee）の読んだ明細・取り込みも捨てる（2026-12-19） */
+    prevL = null; taxB = null;   /* 前月比更新レポートの前月の行と、所得税徴収高計算書の賞与の合計も捨てる（2026-11-29） */ fzReset(); ffReset();   /* 過去の明細（freee）の読んだ明細・取り込みも捨てる（2026-12-19） */
     paint();
   }
   function paintMasked() {
@@ -3316,7 +3341,7 @@
     view = 'lock'; pinGen++; masked = false; maskGen++; closeDlg(); bs = null; kinBand = null; importRows = null; printList = null; audit = null; members = null;
     bb = null; bGen++; bLoading = false; bPrint = null;   /* 賞与の読んだ物も捨てる（入れた賞与額はメモリに残す・2026-11-23） */
     yePrint = null; yeReset();   /* 年末調整の物も捨てる（2026-11-23） */
-    prevL = null; taxB = null;   /* 前月比更新レポートの前月の行と、所得税徴収高計算書の賞与の合計も捨てる（2026-11-29） */ fzReset();   /* 過去の明細（freee）の読んだ明細・取り込みも捨てる（2026-12-19） */
+    prevL = null; taxB = null;   /* 前月比更新レポートの前月の行と、所得税徴収高計算書の賞与の合計も捨てる（2026-11-29） */ fzReset(); ffReset();   /* 過去の明細（freee）の読んだ明細・取り込みも捨てる（2026-12-19） */
     pinMsg = msg || ''; pinMissN = 0;   /* 0144: 違えられた回数の帯は鍵の画面に戻ったら消す */
     $('p-app').hidden = true; put($('p-main'), ''); put($('p-print'), '');
     var st = pinSt || {}, g = $('p-gate'); g.hidden = false;
@@ -3430,7 +3455,7 @@
     view = 'gate'; masked = false; closeDlg(); bs = null; calc = null; importRows = null; audit = null; members = null;
     bGen++; bLoading = false; bonusClear();   /* 賞与も捨てる（2026-11-23） */
     yePrint = null; yeReset();   /* 年末調整も捨てる（2026-11-23） */
-    prevL = null; taxB = null;   /* 前月比更新レポートの前月の行と、所得税徴収高計算書の賞与の合計も捨てる（2026-11-29） */ fzReset();   /* 過去の明細（freee）の読んだ明細・取り込みも捨てる（2026-12-19） */
+    prevL = null; taxB = null;   /* 前月比更新レポートの前月の行と、所得税徴収高計算書の賞与の合計も捨てる（2026-11-29） */ fzReset(); ffReset();   /* 過去の明細（freee）の読んだ明細・取り込みも捨てる（2026-12-19） */
     $('p-app').hidden = true; put($('p-main'), ''); put($('p-print'), '');
     var g = GATE[why] || GATE.denied, gt = $('p-gate'); gt.hidden = false;
     put(gt, '<h2>' + esc(g[0]) + '</h2><p>' + esc(g[1]) + '</p><p><a class="btn pri" href="login.html?next=payroll.html">ログインの画面へ</a> <a class="btn" href="index.html">メニューへ戻る</a></p>');
@@ -3524,6 +3549,7 @@
       else if (a === 'pin-reset') { var m1 = members && members[+b.getAttribute('data-i')]; if (m1) pinReset(m1.email, b); }
       else if (/^ye-/.test(a) && YEU() && view === 'app' && !masked) YEU().onClick(yeCtx(), a, b);
       else if (/^fz-/.test(a)) { if (FZ() && view === 'app' && !masked && tab === 'freee') FZ().onClick(fzCtx(), a, b); }   /* 過去の明細（freee）（2026-12-19） */
+      else if (/^ff-/.test(a)) { if (FF() && view === 'app' && !masked && tab === 'forms') FF().onClick(ffCtx(), a, b); }   /* 帳票（freee と同じ形）（2026-12-25） */
       else if (a.indexOf('b-') === 0) bonusAct(a, b);   /* 賞与（2026-11-23） */
     });
     document.addEventListener('toggle', function (e) {
@@ -3546,6 +3572,7 @@
       else if (id === 's-who') { slipSid = e.target.value; paint(); }
       else if (id === 'i-file') { var f = e.target.files && e.target.files[0]; importFile(f); e.target.value = ''; }
       else if (id === 'fz-year' || id === 'fz-file') { if (FZ() && view === 'app' && !masked && tab === 'freee' && (id !== 'fz-file' || isAcctAdmin())) FZ().onChange(fzCtx(), e.target); else if (id === 'fz-file') e.target.value = ''; }   /* 過去の明細（freee）の年と取り込みのファイル（取り込みはアカウントの管理者だけ・2026-12-19） */
+      else if (/^ff-/.test(id || '')) { if (FF() && view === 'app' && !masked && tab === 'forms') FF().onChange(ffCtx(), e.target); }
       else if (YEU() && view === 'app' && !masked && (/^ye-/.test(id || '') || (e.target.getAttribute && e.target.getAttribute('data-ye-pick')))) YEU().onChange(yeCtx(), e.target);
     });
     /* 過去の明細（freee）の探す欄（描き直さず行を隠すだけ・打った文字はメモリだけ・2026-12-19） */
@@ -3559,6 +3586,7 @@
     $('p-next').addEventListener('click', function () { setYm(shiftYm(ym, 1)); });
     $('p-reload').addEventListener('click', function () {
       if (tab === 'freee') { if (FZ() && view === 'app' && !masked) FZ().reload(fzCtx()); return; }   /* 過去の明細（freee）のタブはその明細だけ読み直す（2026-12-19） */
+      if (tab === 'forms') { ffReset(); paint(); return; }
       if (tab === 'bonus') { if (!bonusDirty()) { bonusLoad(false); return; } ask('保存していない賞与の入力を捨てて読み直しますか？').then(function (ok) { if (ok) bonusLoad(false); }); return; }   /* 賞与のタブは賞与だけ読み直す */
       if (!isDirty()) { load(false); return; } ask('保存していない計算・調整を捨てて読み直しますか？').then(function (ok) { if (ok) load(false); });
     });

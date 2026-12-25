@@ -63,6 +63,10 @@
 !/check/ws_catch_note_e2e.mjs
 # オンコール手当の通しの試験（2026-12-22・架空データだけ・check/kintai_oncall_e2e.mjs）
 !/check/kintai_oncall_e2e.mjs
+# freee と同じ形の帳票の通しの試験（2026-12-25・架空データだけ）
+!/check/payroll_forms_e2e.mjs
+!/check/kintai_forms_e2e.mjs
+!/check/staff_roster_e2e.mjs
 # 有給の残りの直しの通しの試験（2026-12-24・架空データだけ・check/kintai_leave_adjust_e2e.mjs）
 !/check/kintai_leave_adjust_e2e.mjs
 !/check/ws-catch-note-strip.cjs
@@ -433,6 +437,12 @@
 !/payroll-yearend-ui.js
 # 給与の画面の「過去の明細（freee）」のタブ（2026-12-19）。読むだけの見せ方と取り込みの形の確かめだけで、明細は画面のメモリにだけ持ち、ファイルに氏名・金額は含まない
 !/payroll-freee-archive.js
+# 給与の帳票（freee と同じ形・2026-12-25・試験は check/unit/payroll_freee_forms_test.js）
+!/payroll-freee-forms.js
+# 勤怠の freee と同じ形の出力・Excel の部品・労働者名簿（2026-12-25）
+!/kintai-freee-forms.js
+!/su-xlsx.js
+!/staff-roster.js
 # 給与の画面（2026-11-19 新設）。コードのみ公開。給与・口座は共通ログインのデータベースの関数でだけ読み書きし、端末には開いていたタブしか残さない。
 !/payroll.html
 !/payroll.js

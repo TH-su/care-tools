@@ -451,7 +451,7 @@ const pending = (async () => {
     t('記録が無い時、アカウントの管理者には「下のファイルから取り込めます。」を添える', A.html(c2).indexOf('過去の明細はまだありません。下のファイルから取り込めます。') > 0);
     A.reset(); const c3 = mkCtx({ isAcctAdmin: () => false }); A.html(c3); await tick(); c3.pend[0].res({ ok: true, months: [] }); await tick();
     t('管理者でない人には添えない', A.html(c3).indexOf('下のファイルから') < 0);
-    t('このタブでは月分の並び・帯・前後の月分を隠し、読み直す・鍵をかけるは残す（CSS）', /#p-app\.fz-on > \.bar > \.su-mnav,#p-app\.fz-on > \.bar > #p-period,#p-app\.fz-on > \.bar > \.sul-months\{display:none\}/.test(H) && !/fz-on[^{]*su-mact/.test(H) && /\$\('p-app'\)\.classList\.toggle\('fz-on', tab === 'freee'\)/.test(J));
+    t('このタブでは月分の並び・帯・前後の月分を隠し、読み直す・鍵をかけるは残す（CSS）', /#p-app\.fz-on > \.bar > \.su-mnav,#p-app\.fz-on > \.bar > #p-period,#p-app\.fz-on > \.bar > \.sul-months\{display:none\}/.test(H) && !/fz-on[^{]*su-mact/.test(H) && /\$\('p-app'\)\.classList\.toggle\('fz-on', tab === 'freee' \|\| tab === 'forms'\)/.test(J));
     t('狭い幅のカードの CSS は 899px 以下・.fz の中だけ・開くは44px', /@media screen and \(max-width:899px\)\{\n  \.fz \.split\{grid-template-columns:1fr\}/.test(H) && /\.fz-op \.btn\{min-height:44px/.test(H));
   }
 
@@ -533,13 +533,13 @@ const pending = (async () => {
   }
 
   console.log('\n— 6. タブのホワイトリスト・端末に残さない —');
-  t('TABS に freee（年末調整の後・設定の前）', /var TABS = \['run', 'slip', 'export', 'bonus', 'profile', 'yearend', 'freee', 'settings'\];/.test(J));
+  t('TABS に freee（年末調整の後・設定の前）', /var TABS = \['run', 'slip', 'export', 'bonus', 'profile', 'yearend', 'freee', 'forms', 'settings'\];/.test(J));
   t('読み戻しと切り替えは今までの決まりのまま（ホワイトリスト・設定は管理者だけ）', /tab = TABS\.indexOf\(t\) >= 0 && \(t !== 'settings' \|\| isAdmin\(\)\) \? t : 'run';/.test(J) && /if \(TABS\.indexOf\(t\) < 0 \|\| \(t === 'settings' && !isAdmin\(\)\)\) t = 'run';/.test(J));
   const tabs = (H.match(/data-tab="([a-z]+)"/g) || []).map((s) => s.slice(10, -1));
-  t('画面のタブのボタンの並びは TABS と同じ', tabs.join() === 'run,slip,export,bonus,profile,yearend,freee,settings', tabs);
+  t('画面のタブのボタンの並びは TABS と同じ', tabs.join() === 'run,slip,export,bonus,profile,yearend,freee,forms,settings', tabs);
   t('部品は端末に何も残さない・console に出さない', !/localStorage|sessionStorage|indexedDB|document\.cookie|console\./.test(SRC));
   t('部品は通信を自分で作らない（ctx.rpc だけ）', !/fetch\(|XMLHttpRequest|SUAuth/.test(SRC));
-  t('payroll.html は部品を payroll.js より前に読み、先読みにも同じ版で置く', H.indexOf('<script src="payroll-freee-archive.js?v=2026-12-22"></script>') > 0 && H.indexOf('<script src="payroll-freee-archive.js?v=') < H.indexOf('<script src="payroll.js?v=') && /<link rel="preload" as="script" href="payroll-freee-archive\.js\?v=2026-12-22">/.test(H));
+  t('payroll.html は部品を payroll.js より前に読み、先読みにも同じ版で置く', H.indexOf('<script src="payroll-freee-archive.js?v=2026-12-25"></script>') > 0 && H.indexOf('<script src="payroll-freee-archive.js?v=') < H.indexOf('<script src="payroll.js?v=') && /<link rel="preload" as="script" href="payroll-freee-archive\.js\?v=2026-12-25">/.test(H));
 })().catch((e) => { fail++; console.log('  ✗ 動かして確かめる試験が止まった  → ' + (e && e.stack || e)); });
 
 pending.then(() => {

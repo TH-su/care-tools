@@ -976,6 +976,7 @@
   function srcOf(s) { return s && s.source === 'master' ? 'master' : 'shift'; }
   /* 結んだ職員マスタの id（DB の master_id だけを見る。m_ の名前から読まない） */
   function masterIdOf(s) { return s && s.master_id ? String(s.master_id) : null; }   /* 外した m_ の行は master_id が空（休止）＝結んでいない */
+  var EMP_JA = { regular: '正社員', contract: '契約社員', part: 'パート', officer: '役員兼使用人', temp: '臨時' };
   function masterOf(s) { var id = masterIdOf(s); return id && masterSt && masterSt.byId ? masterSt.byId[id] || null : null; }
   function inService(m) { return !!m && (!m.retire_date || m.retire_date >= today()); }
   var REORDER_TABS = { home: 1, day: 1, review: 1, grid: 1, list: 1, shift: 1, person: 1, staff: 1, leave: 1 };
@@ -1014,7 +1015,6 @@
     if (!masterSt) { if (!masterBusy) loadMaster(); return h + '<p class="empty">職員マスタを読んでいます…</p></div>'; }
     if (masterSt.err) return h + '<div class="band warn" role="status">' + esc(masterSt.err) + '</div><div class="row"><button type="button" class="btn sm" data-act="m-reload">職員マスタを読み直す</button></div></div>';
     /* 雇用区分は職員マスタの既定の呼び名で出す（staff-master-calc.js の ENUMS.employmentType と同じ・知らない値はそのまま） */
-    var EMP_JA = { regular: '正社員', contract: '契約社員', part: 'パート', officer: '役員兼使用人', temp: '臨時' };
     var lm = linkedMap();
     /* 打刻画面に出さない人（シフトに仮で入れた枠など・2026-11-20 代表者の指示）は、結べていない一覧に出さない（件数だけ下に添える） */
     var unS0 = staffSorted().filter(function (s) { return s.active !== false && srcOf(s) === 'shift' && !s.master_id; });
@@ -1531,6 +1531,7 @@
       '<div class="row"><button type="button" class="btn" data-act="csv-sum">月の集計（1人1行）</button><button type="button" class="btn" data-act="csv-day">日ごとの明細（1人1日1行）</button></div>' +
       '<p class="help">月の集計の列: ' + esc(C.SUMMARY_HEAD.concat(C.SUMMARY_EXTRA_HEAD).join('・')) + '・実働_（事業所ごと）。日ごとの明細の列: ' + esc(C.DAILY_HEAD.concat(C.DAILY_EXTRA_HEAD).join('・')) + '。前の版の列はそのままの順で、新しい列は後ろに足してあります。従業員コードの無い職員は出しません（出せなかった人は知らせます）。時間の書き方は「設定」で 8:30／8.50 を選べます。' +
       (lk ? '締めた月の「月の集計」は締めた時の控えから作ります（ファイル名に「締めた時の数字」と付きます）。日ごとの明細は今の数字です。' : '締める前の出力は下書きとして扱ってください（ファイル名に「締め前」と付きます）。') + '</p></div>';
+    if (window.KintaiFreeeForms) h += window.KintaiFreeeForms.html(kffCtx());   /* 2026-12-25: freee と同じ形の出力（画面と紙・CSV・Excel だけ） */
     h += shistHtml();   /* 0229: シフトの読み込みで変わった予定（画面だけ・読めない時は出さない） */
     h += '<div class="cd pr-edits-cd"><div class="ph" style="display:none"></div><h2 style="font-size:16px;margin:0 0 8px">直しの履歴</h2><div class="row no-print"><button type="button" class="btn sm" data-act="print-edits">直しの履歴を印刷</button></div><div id="g-edits">' + (editsCache ? editsHtml(editsCache) : '<button type="button" class="btn sm" data-act="edits">この月の直しの履歴を見る</button>') + '</div></div>';
     return h;
@@ -4184,6 +4185,90 @@
     window.SUPrint.facGate(run0, function (msg) { toast(msg); });
   }
 
+  /* ── freee と同じ形の出力（2026-12-25 本人指示・並びと項目は kintai-freee-forms.js・Excel は su-xlsx.js）──
+   * 数え方は足さない。締めた月分の月の合計は、今の CSV と同じく締めた時の控え（snapMonth）を使う。日の行は今の数字。
+   * 有休の残りと管理簿は有給の記録を読んでから出す（読めない時は管理簿は出さず、月の紙と CSV は残りの欄を空欄にして知らせる）。書き込みはしない */
+  var kffPaper = null, kffBusy = false;
+  function kffCtx() {
+    var src = month && snapRows() ? snapMonth().month : month, end = per().to < today() ? per().to : today();
+    return { ym: ym, per: per(), month: src, locked: isLocked(), today: today(), nameOf: dispName, officeName: officeName, corp: corpName(), sid: window.KintaiFreeeForms.sel().sid,
+      time: 'hmm', employment: function (s) { var m = masterOf(s); return m && m.employment_type ? EMP_JA[m.employment_type] || m.employment_type : ''; },
+      leaveRemain: function (s) {
+        if (!leaveSt || leaveSt.err || leaveBusy) return null;
+        var x = leaveOf(s); if (!x.sm.hire && !x.grants.length) return null;
+        return Math.round(L.balance(x.sm.lots, x.uses, end, { openingDate: x.sm.opening, adjusts: x.adjusts }).remain * 100) / 100;
+      } };
+  }
+  function kffSave(data0, name, mime) {
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data0], { type: mime })); a.download = name;
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+  function kffCsv(text, name, extra) {
+    var enc = ($('g-enc') || {}).value || 'utf8', out = '﻿' + text, w = extra.slice();
+    if (enc === 'sjis') {
+      try { var sj = C.encodeSjis(text); out = sj.bytes; if (sj.unknown.length) w.push('Shift_JIS に無い文字（' + sj.unknown.join(' ') + '）は ? にしました。'); }
+      catch (e) { note('Shift_JIS への変換', e); alert('この端末では Shift_JIS に変えられません。UTF-8 で書き出してください。'); return; }
+    }
+    kffSave(out, name, 'text/csv;charset=' + (enc === 'sjis' ? 'shift_jis' : 'utf-8'));
+    if (w.length) alert('書き出しました。気をつける所:\n' + w.join('\n')); else toast('書き出しました（' + name + '）');
+  }
+  function kffLeaveOk() { return !!leaveSt && !leaveSt.err && !leaveBusy; }
+  function kffRun(k) {
+    var F = window.KintaiFreeeForms, g0 = gen, y0 = ym;
+    if (!F || !month || busy || kffBusy) { toast('読み込みが終わってから押してください'); return; }
+    var next = function () {
+      kffBusy = false;
+      if (view !== 'app' || gen !== g0 || ym !== y0 || !month) return;
+      kffOut(F, k);
+    };
+    if (kffLeaveOk() || k === 'daily' || k === 'attendance') { next(); return; }
+    kffBusy = true; toast('有給の記録と職員マスタを読んでいます…');
+    (k === 'emp' ? loadMaster() : loadLeave(false)).then(next, function (e) { note('freee と同じ形の出力', e); next(); });
+  }
+  function kffOut(F, k) {
+    var o = kffCtx(), tail = isLocked() ? '' : '_締め前', w = [], diff = snapRows() ? snapDiff() : [];
+    if (diff.length) w.push('締めた後に数字が変わった職員がいます（' + diff.join('・') + '）。月の合計は締めた時の数字、日の行は今の数字です。');
+    if ((k === 'monthly' || k === 'timecard') && !kffLeaveOk()) w.push('有給の記録を読めなかったため、有休の残りは空欄です。');
+    if (k === 'daily') { kffCsv(F.dailyCsv(o), '日別データ_' + ym + tail + '.csv', w); return; }
+    if (k === 'monthly') { kffCsv(F.monthlyCsv(o), '月別データ_' + ym + tail + '.csv', w); return; }
+    if (k === 'emp') {
+      if (!masterSt || masterSt.err) { toast('職員マスタを読めませんでした。もう一度押してください'); return; }
+      var rows = staffSorted().filter(function (s) { return !o.sid || s.staff_id === o.sid; }).map(function (s) {
+        var m = masterOf(s) || {}, pf = kffLeaveOk() ? leaveSt.profiles[s.staff_id] : null;
+        return { code: s.emp_code, office: s.office, name: m.name || s.name, kana: m.kana, hire: hireDateOf(s) || m.hire_date, retire: m.retire_date, employment: m.employment_type ? EMP_JA[m.employment_type] || m.employment_type : '', week: pf && pf.weekly_days != null ? pf.weekly_days : null };
+      });
+      kffCsv(F.empCsv(rows), '従業員データ_' + today() + '.csv', []); return;
+    }
+    if (k === 'leave') {
+      if (!kffLeaveOk()) { toast('有給の記録を読めませんでした。もう一度押してください'); return; }
+      if (!window.SUXlsx) { toast('Excel の部品を読み込めていません。ページを読み込み直してください'); return; }
+      var sl = F.sel(), sheets = ledgerStaff().filter(function (s) { return !o.sid || s.staff_id === o.sid; }).map(function (s) { var x = leaveOf(s); return F.leaveSheet({ name: dispName(s), code: s.emp_code || '', sm: x.sm, uses: x.uses, adjusts: x.adjusts }, sl.fy, sl.sm, today()); });
+      if (!sheets.length) { toast('出す職員がいません'); return; }
+      kffSave(window.SUXlsx.build(sheets), '年次有給休暇管理簿_' + sl.fy + '年度.xlsx', window.SUXlsx.MIME);
+      toast('書き出しました（' + sheets.length + '人・1人1シート）'); return;
+    }
+    if (!window.SUPrint) { toast('印刷の部品を読み込めていません。ページを読み込み直してください'); return; }
+    var land = k === 'timecard', nmP = land ? 'kff-timecard' : 'kff-attendance';
+    if (!kffOut[nmP]) {
+      kffOut[nmP] = true;
+      window.SUPrint.define(nmP, { label: land ? 'タイムカード' : '出勤簿', paper: land ? 'A4 landscape' : 'A4 portrait', margin: 8, root: '#k-ledger', allowUser: [],
+        when: function () { return !!kffPaper && kffPaper.n === nmP && view === 'app'; },
+        pagesOf: function () { return kffPaper ? kffPaper.pages : 1; },
+        before: function () { var r = $('k-ledger'); if (r) r.innerHTML = kffPaper ? kffPaper.html : ''; },
+        after: function () { var r = $('k-ledger'); if (r) r.textContent = ''; kffPaper = null; } });
+    }
+    var run = function () {
+      if (view !== 'app' || !month || ym !== o.ym) return;
+      o.corp = corpName(); kffPaper = land ? F.timecardHtml(o) : F.attendanceHtml(o); kffPaper.n = nmP;
+      if (!kffPaper.pages) { kffPaper = null; toast('出す職員がいません'); return; }
+      try { window.SUPrint.print(nmP); } catch (e) { note(land ? 'タイムカードの印刷' : '出勤簿の印刷', e); }
+      if (!document.body.classList.contains('su-printing')) kffPaper = null;
+    };
+    if (w.length) alert(w.join('\n'));
+    if (window.SUPrint.facGate) window.SUPrint.facGate(run, function (msg) { toast(msg); }); else run();
+  }
+
   /* ── v5 段5: 職員の申請と承認・職員のスマホの登録（care-backend 統合 0114）──
    * 読むのは kintai_requests_list（申請の一覧・承認待ちの数・月の確認の数）と kintai_self_devices（スマホの一覧）。書くのは kintai_requests_decide（承認・差し戻し）・
    * kintai_self_enroll_issue（登録の番号・管理者だけ）・kintai_self_device_revoke（取り消し）。誰が何をできるかはデータベースが決める（画面は見せ方だけ）。
@@ -4775,6 +4860,7 @@
       else if (a === 'unlock') unlockMonth(b);
       else if (a === 'csv-sum') exFresh(function () { download('sum'); });   /* 段A1: 書き出す直前に補助項目を読み直す（別の端末で入れた分を落とさない） */
       else if (a === 'csv-day') exFresh(function () { download('day'); });
+      else if (a === 'kff') kffRun(b.getAttribute('data-k'));   /* 2026-12-25: freee と同じ形の出力 */
       else if (a === 'edits') loadEdits();
       else if (a === 'save-set') saveSettings(b);
       else if (a === 'mgr-reload') { mgrSt = null; var gm = $('g-mgr'); if (gm) gm.innerHTML = mgrHtml(); loadMgr(); }
@@ -4811,6 +4897,7 @@
       else if (id && id.indexOf('als-') === 0) alTouched = true;   /* 設定の「手当の単価と対象」を触った */
       if (id && id.indexOf('vw-') === 0) { if (typeof VW !== 'undefined' && VW) VW.change(e, vwCtx()); return; }   /* 年別・事業所別・休日（2026-11-25） */
       if (id && id.indexOf('ct-') === 0) { if ((typeof CT !== 'undefined' && CT)) CT.change(e, ctCtx()); return; }   /* 資格の期限（2026-11-25） */
+      if (id && id.indexOf('g-kff-') === 0) { if (window.KintaiFreeeForms) window.KintaiFreeeForms.onChange(e.target); return; }   /* freee と同じ形の出力の選び（メモリだけ・2026-12-25） */
       if (id === 'g-date') { selDate = e.target.value; paint(); }
       else if (id === 'g-staff') { selStaff = e.target.value; paint(); }
       else if (id === 'g-only') { onlyReview = e.target.checked; paint(); }

@@ -624,7 +624,7 @@
   }
   function busy() { return !!(S.imp && S.imp.sending); }
 
-  var api = { VERSION: VERSION, html: html, onClick: onClick, onChange: onChange, onInput: onInput, reset: reset, reload: reload, busy: busy, NODB: NODB,
+  var api = { VERSION: VERSION, html: html, onClick: onClick, onChange: onChange, onInput: onInput, reset: reset, reload: reload, busy: busy, NODB: NODB, normMonths: normMonths, normRows: normRows,   /* 帳票の部品（payroll-freee-forms.js）も同じ読み方を使う（2026-12-25） */
     _test: { state: function () { return S; }, cutMid: function () { return cutMid; }, atPos: atPos, newRows: newRows, byNum: byNum, ABS_MAX: ABS_MAX, normMonths: normMonths, normRows: normRows, normSlip: normSlip, normPerson: normPerson, totalsOf: totalsOf, filterRows: filterRows, hitQ: hitQ,
       yearsOf: yearsOf, roundsOfYear: roundsOfYear, roundTitle: roundTitle, parseFile: parseFile, sizeOk: sizeOk, rowErr: rowErr, dataErr: dataErr, chunks: chunks, groupRounds: groupRounds,
       stOf: stOf, tally: tally, noDb: noDb, pgText: pgText, utf8Len: utf8Len, CHUNK: CHUNK, MAX_FILE: MAX_FILE, MAX_ROWS: MAX_ROWS } };

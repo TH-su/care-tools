@@ -29,7 +29,7 @@ t('次に押す塗りの青は印 su-sub の付いたボタンに当てない', 
 /* 画面を切り替える小さいアイコンの列と、ホームのよく使う画面のボタン（2026-12-21 本人指示） */
 {
   const KJ = read('kintai.js'), LC = read('office-list.css');
-  const has = (k) => new RegExp('\\[data-tab="' + k + '"\\][^{]*\\{ --sul-ic').test(CSS + LC);
+  const has = (k) => new RegExp('\\[data-tab="' + k + '"\\][^{]*\\{ --sul-ic').test(CSS + LC) || new RegExp('\\[data-sul-key="' + k + '"\\]\\{--sul-ic').test(PH);   /* 画面の中に絵を持つタブ（給与の帳票 2026-12-25） */
   const keys = [...(KH + PH).matchAll(/(data-sul-key="past" )?role="tab" data-tab="([a-z]+)"/g)].filter((m) => !m[1]).map((m) => m[2]).concat(['list', 'shift', 'allow', 'visit', 'year', 'site', 'holiday', 'cert']);
   t('どのタブにも絵がある（点の印のままの物は無い）', keys.length > 20 && keys.every(has) && /data-sul-key="past"/.test(PH) && /\[data-sul-key="past"\] \{ --sul-ic/.test(CSS), keys.filter((k) => !has(k)));
   t('絵の決まりはホームのボタンにも同じ1組で効く', (CSS + LC).split('\n').filter((l) => /--sul-ic: url/.test(l)).every((l) => /:is\(\.tabs, \.sul-qk\) > button\[/.test(l)));
