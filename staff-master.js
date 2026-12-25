@@ -3595,6 +3595,23 @@ function exportCell(row, k) {
   return txt(row[k]);
 }
 
+/* 労働者名簿（freee と同じ形・紙は staff-roster.js・2026-12-25）。読み込んである一覧だけを使い、通信も保存もしない */
+function fillRosterWho() {
+  var sel = $('rstWho'), keep = sel.value;
+  while (sel.options.length > 2) sel.remove(2);
+  if (ST.loaded && window.StaffRoster) window.StaffRoster.pick(ST.rows, 'all', '').forEach(function (r) { sel.appendChild(h('option', { value: r.id, text: (r.legacyNo ? txt(r.legacyNo) + ' ' : '') + (txt(r.name) || '（氏名未入力）') })); });
+  sel.value = keep; if (sel.selectedIndex < 0) sel.value = 'in';
+}
+function runRoster() {
+  if (!ST.loaded || !ST.rows.length) { setState('rstState', 'warn', '印刷する職員がいません', '先に「一覧」で職員データを読み込んでください。'); return; }
+  if (!window.StaffRoster) { setState('rstState', 'err', '印刷の部品を読み込めていません', 'ページを読み込み直してください。'); return; }
+  var rows = window.StaffRoster.pick(ST.rows, $('rstWho').value, asOfDate());
+  if (!rows.length) { setState('rstState', 'warn', '印刷する職員がいません', '「出す職員」を選び直してください。'); return; }
+  var noAddr = rows.filter(function (r) { return !r.address || !r.birthDate || !r.hireDate; }).length;
+  setState('rstState', noAddr ? 'warn' : 'ok', rows.length + '名分の労働者名簿を組みました', noAddr ? '住所・生年月日・入職日のどれかが未入力の方が ' + noAddr + ' 名います（その欄は空欄です）。' : '');
+  window.StaffRoster.print(rows, { sameAddr: $('rstSame').checked, genderOf: function (r) { return labelOf('gender', r.gender); } }, function (e) { setState('rstState', 'err', '印刷を開けませんでした（' + errText(e) + '）', ''); });
+}
+
 async function runExport() {
   if (!ST.loaded || !ST.rows.length) {
     setState('expState', 'warn', '書き出す職員がいません', '先に「一覧」で職員データを読み込んでください。');
@@ -6374,6 +6391,8 @@ function bindEvents() {
   $('impDryBtn').addEventListener('click', runDryRun);
   $('impRunBtn').addEventListener('click', runImport);
   $('expBtn').addEventListener('click', runExport);
+  $('rstBtn').addEventListener('click', runRoster);
+  $('rstWho').addEventListener('focus', fillRosterWho);
 
   /* 選択肢の管理（ダイアログ。Esc と「閉じる」で閉じ、開いたボタンへ戻る） */
   $('enumBtn').addEventListener('click', openEnums);

@@ -16,7 +16,8 @@
 <link rel="preload" as="script" href="staff-master-calc.js?v=2026-12-06">
 <link rel="preload" as="script" href="staff-actual-calc.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-staff-names.js?v=2026-11-16">
-<link rel="preload" as="script" href="staff-master.js?v=2026-12-14">
+<link rel="preload" as="script" href="staff-roster.js?v=2026-12-25">
+<link rel="preload" as="script" href="staff-master.js?v=2026-12-25">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
@@ -831,6 +832,31 @@ dialog.fdlg::backdrop{background:var(--c-ink);opacity:.45}
 /* A4横（2026-09-22.2 の裁定）。縦だと「対象事業所」「人数」が1〜2文字ずつ折り返して
    全行の高さを決めてしまうため、横幅を 718px → 約1047px に広げる。余白は据え置き */
 @page cmt{size:A4 landscape;margin:10mm}
+/* 労働者名簿（freee 人事労務の紙と同じ枠・A4 縦・1人1枚・2026-12-25） */
+@page roster{size:A4 portrait;margin:0}
+#roster-print{display:none}
+@media print{
+  body.roster-print > *:not(#roster-print){display:none !important}
+  body.roster-print{background:#fff !important;padding:0;margin:0}
+  body.roster-print #roster-print{display:block;page:roster;color:#000}
+  #roster-print .rst{height:296mm;overflow:hidden;padding:18mm 23.5mm 0;box-sizing:border-box;break-after:page;page-break-after:always;font-size:10pt;line-height:1.3}
+  #roster-print .rst:last-child{break-after:auto;page-break-after:auto}
+  #roster-print h1{font-size:20pt;font-weight:400;letter-spacing:.35em;text-indent:.35em;text-align:center;margin:0 0 12mm;line-height:1.2;color:#000}
+  #roster-print .rst-b{border:1px solid #000;border-bottom:0}
+  #roster-print .r{display:flex;height:9.8mm;border-bottom:1px solid #000;box-sizing:border-box}
+  #roster-print .r > b{flex:0 0 33mm;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:400;border-right:1px solid #000;box-sizing:border-box}
+  #roster-print .r > b small{font-size:7pt;line-height:1.7;margin-top:1.5mm;padding:0 1.5mm}
+  #roster-print .r > span{flex:1 1 0;min-width:0;display:flex;align-items:center;padding:0 2mm;box-sizing:border-box;overflow:hidden}
+  #roster-print .r > span.c{justify-content:center;white-space:pre}
+  #roster-print .r > span.g{flex:0 0 16.5mm;border-right:1px solid #000}#roster-print .r > span.k{flex:0 0 43.5mm;border-right:1px solid #000}
+  #roster-print .r > span.d{flex:0 0 49mm;border-right:1px solid #000}#roster-print .r > span.h{flex:0 0 32.5mm;border-right:1px solid #000}
+  #roster-print .r > span.s{flex:0 0 21.5mm;border-right:1px solid #000}
+  #roster-print .r-n{height:19mm}#roster-print .r-n > span{flex-wrap:wrap;align-content:center;align-items:baseline;column-gap:2mm}
+  #roster-print .r-n small{flex:0 0 100%;font-size:10pt;line-height:1.1}#roster-print .r-n em{font-style:normal;font-size:20pt;line-height:1.15}#roster-print .r-n i{font-style:normal}
+  #roster-print .r-e{height:37mm}#roster-print .r-e > div{flex:1 1 0}#roster-print .r-e > div > .r-j{height:27.2mm;border-bottom:0}
+  #roster-print .r-h{height:76.5mm}#roster-print .r-h > span{align-items:flex-start;padding-top:2.5mm}
+  #roster-print .r-m{height:57mm}
+}
 body.cmt-print{page:cmt}
 @media print{
   body.cmt-print .hdr,
@@ -1229,6 +1255,18 @@ body.cmt-print{page:cmt}
     </div>
     <div id="expState" class="state" role="status" hidden></div>
   </div>
+
+  <div class="cd">
+    <h3 class="sub">労働者名簿を印刷する（freee と同じ形）</h3>
+    <p class="muted">A4 縦・1人1枚です。印刷の窓で「PDF に保存」を選ぶと PDF になります。退職の事由・途中の異動の履歴はこの画面に記録が無いため、空欄で出ます。</p>
+    <div class="row">
+      <label for="rstWho">出す職員</label>
+      <select id="rstWho"><option value="in">在職中の全員</option><option value="all">退職した方も含む全員</option></select>
+      <button type="button" class="btn pri" id="rstBtn">労働者名簿を印刷・PDF</button>
+    </div>
+    <div class="chkwrap"><input type="checkbox" id="rstSame" checked><label for="rstSame">住民票住所の欄に、登録の住所（現住所）と同じ住所を入れる</label></div>
+    <div id="rstState" class="state" role="status" hidden></div>
+  </div>
 </section>
 
 <!-- ══ 委員会 ══ -->
@@ -1590,6 +1628,8 @@ body.cmt-print{page:cmt}
 </dialog>
 
 <div id="toast" role="status"></div>
+<!-- 労働者名簿の紙（押した時だけ中身を作り、印刷の後に空にする・2026-12-25） -->
+<div id="roster-print" aria-hidden="true"></div>
 
 <!-- 画面が黙って壊れないようにする共通モジュール。このツールのスクリプトより前に置く
      （起動時の例外も拾うため）。記録と通知だけを行い、既存の動作は変えない。 -->
@@ -1609,7 +1649,8 @@ body.cmt-print{page:cmt}
 <script src="staff-actual-calc.js?v=2026-12-08"></script>
 <!-- 職員の氏名の写し（不具合報告の伏せ字の名簿・2026-10-14）。事務所・管理者でログインしている時だけ書く。失敗しても画面は変わらない -->
 <script src="su-staff-names.js?v=2026-11-16"></script>
-<script src="staff-master.js?v=2026-12-14"></script>
+<script src="staff-roster.js?v=2026-12-25"></script>
+<script src="staff-master.js?v=2026-12-25"></script>
 <!-- インターネットにつながっていない時の帯（2026-11-12 商用化の見直し・画面だけ・通信と保存には触れない） -->
 <script src="su-net.js?v=2026-11-12.2"></script>
 <script src="su-intro.js?v=2026-12-06"></script>

@@ -25,8 +25,9 @@
 <link rel="preload" as="script" href="payroll-yearend-ui.js?v=2026-12-22">
 <link rel="preload" as="script" href="kintai-holiday.js?v=2026-11-25">
 <link rel="preload" as="script" href="payroll-list.js?v=2026-12-23">
-<link rel="preload" as="script" href="payroll-freee-archive.js?v=2026-12-22">
-<link rel="preload" as="script" href="payroll.js?v=2026-12-23.2">
+<link rel="preload" as="script" href="payroll-freee-archive.js?v=2026-12-25">
+<link rel="preload" as="script" href="payroll-freee-forms.js?v=2026-12-25">
+<link rel="preload" as="script" href="payroll.js?v=2026-12-25">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
@@ -210,8 +211,21 @@ html:root #p-main .fz div.fz-sum > div.fz-main > b{font-size:26px;color:var(--fo
   #p-print .slip:last-child{break-after:auto;page-break-after:auto}
   #p-print .slip h3{font-size:16px}
   #p-print .slip th,#p-print .slip td{padding:2px 4px;font-size:11px}
+  /* 帳票（freee と同じ形・payroll-freee-forms.js）: A4 横。欄の高さと文字の大きさは部品が行の数で決める */
+  #p-print .ffp{position:relative;height:199.5mm;overflow:hidden;break-after:page;page-break-after:always}
+  #p-print .ffp:last-child{break-after:auto;page-break-after:auto}
+  #p-print .ffp-t{font-size:9pt;line-height:5mm;margin:2mm 0 1mm 5mm;white-space:nowrap}
+  #p-print .ffp-t small{font-size:6.5pt;margin-left:6mm}
+  #p-print .ffp table{table-layout:fixed;margin-left:5mm;background:none}
+  #p-print .ffp-l table,#p-print .ffp-l .ffp-t{margin-left:0}
+  #p-print .ffp th,#p-print .ffp td{height:var(--rh);line-height:1;padding:0 .5mm;font-size:var(--fs);font-weight:400;text-align:right;vertical-align:middle;white-space:nowrap;overflow:hidden;border:.2mm solid #777;background:none;color:#000}
+  #p-print .ffp-l th{text-align:left}
+  #p-print .ffp td.w{white-space:normal;word-break:break-all}
+  #p-print .ffp-n{position:absolute;left:0;right:0;bottom:1mm;text-align:center;margin:0;font-size:8pt}
   .toast,.su-shell-role{display:none!important}
 }
+  /* 左の並びの「帳票」の印（紙と表） */
+  html:root[data-su-theme] :is(.tabs, .sul-qk) > button[data-sul-key="forms"]{--sul-ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='3' width='16' height='18' rx='2'/%3E%3Cpath d='M4 9h16M4 15h16M10 9v12'/%3E%3C/svg%3E")}
 </style>
 <!-- 事務所の管理画面の PC の並び（左の縦のメニュー・題の帯・パンくず・丸い月の並び）と色（2026-11-27 本人指示） -->
 <link rel="stylesheet" href="su-office-look.css?v=2026-12-21">
@@ -248,6 +262,7 @@ html:root #p-main .fz div.fz-sum > div.fz-main > b{font-size:26px;color:var(--fo
     <button type="button" role="tab" data-tab="profile">職員の給与設定</button>
     <button type="button" role="tab" data-tab="yearend">年末調整</button>
     <button type="button" data-sul-key="past" role="tab" data-tab="freee">過去の明細（freee）</button>
+    <button type="button" data-sul-key="forms" role="tab" data-tab="forms">帳票（freee と同じ形）</button>
     <button type="button" role="tab" data-tab="settings" hidden>設定</button>
   </nav>
   <main id="p-main" role="tabpanel"></main>
@@ -263,8 +278,9 @@ html:root #p-main .fz div.fz-sum > div.fz-main > b{font-size:26px;color:var(--fo
 <script src="payroll-yearend-ui.js?v=2026-12-22"></script>
 <script src="kintai-holiday.js?v=2026-11-25"></script>
 <script src="payroll-list.js?v=2026-12-23"></script>
-<script src="payroll-freee-archive.js?v=2026-12-22"></script>
-<script src="payroll.js?v=2026-12-23.2"></script>
+<script src="payroll-freee-archive.js?v=2026-12-25"></script>
+<script src="payroll-freee-forms.js?v=2026-12-25"></script>
+<script src="payroll.js?v=2026-12-25"></script>
 <script src="su-shell.js?v=2026-12-23"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>
 <script src="su-report.js?v=2026-12-06.2" data-tool="給与"></script>

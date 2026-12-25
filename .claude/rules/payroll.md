@@ -74,3 +74,4 @@ paths:
   - 改定日で日数の比で分ける時、月の値が整数の日数は1日きざみで分ける（半日ずつに分けて出勤日数が1日多くなるのを防ぐ・`payroll-seg.js` の splitByRatio）。
   - 雇用保険料の端数（50銭以下は切り捨て・50銭超は切り上げ）は前からこの形で、変えていない。
   - 試験は `check/unit/payroll_otsplit_test.js`・`check/unit/payroll_mid_test.js`・`check/unit/payroll_page_test.js`・`check/payroll_e2e.mjs` の「残業の分け方と、雇用保険に数える交通費の調整」。DB は 99mc-9。DB を先に流してから画面を公開する（逆だと保存が断られる）。
+- 帳票（freee と同じ形・2026-12-25 本人指示）: 「帳票（freee と同じ形）」のタブ（`payroll-freee-forms.js`）で、賃金台帳（1人1枚 A4 横）・給与明細一覧表・賞与明細一覧表（人が横・15人/枚）を PDF と CSV で出す。計算は持たず、確定した回と freee の写し（`payroll-freee-archive.js`）を並べ替えるだけ。同じ支給月に freee の写しがあれば写しを使う（二重に数えない・仮置き）。確定していない月は入れない。分からない項目は推測せず空欄。試験は `check/unit/payroll_freee_forms_test.js`・`check/payroll_forms_e2e.mjs`。

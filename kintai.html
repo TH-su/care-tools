@@ -37,8 +37,10 @@
 <link rel="preload" as="script" href="kintai-visits.js?v=2026-12-10">
 <link rel="preload" as="script" href="kintai-sched-hist.js?v=2026-12-17">
 <link rel="preload" as="script" href="kintai-names.js?v=2026-12-24">
+<link rel="preload" as="script" href="su-xlsx.js?v=2026-12-25">
+<link rel="preload" as="script" href="kintai-freee-forms.js?v=2026-12-25">
 <link rel="preload" as="script" href="su-qr.js?v=2026-11-08">
-<link rel="preload" as="script" href="kintai.js?v=2026-12-24.3">
+<link rel="preload" as="script" href="kintai.js?v=2026-12-25">
 <link rel="preload" as="script" href="kintai-board-calc.js?v=2026-12-23">
 <link rel="preload" as="script" href="kintai-board.js?v=2026-11-25">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-23">
@@ -340,6 +342,26 @@ body:has(#g-gate:not([hidden])) .sui-band{display:none}
 /* v5 段4: 年次有給休暇管理簿の紙（#k-ledger）。「管理簿を印刷」を押した時だけ中身を作り、印刷の後に空にする。文字の大きさは su-print が --lg-fs で収める（zoom・transform は使わない） */
 #k-ledger{display:none}
 @media print{html:has(> body.su-print-ledger),body.su-print-ledger{background:#fff!important}body.su-print-ledger #k-ledger{display:block;font-size:var(--lg-fs,11px);color:#000}}
+/* freee と同じ形のタイムカード（A4 横）・出勤簿（A4 縦）。1人1枚（2026-12-25） */
+@media print{html:has(> body.su-print-kff-timecard),html:has(> body.su-print-kff-attendance),body.su-print-kff-timecard,body.su-print-kff-attendance{background:#fff!important}
+  body.su-print-kff-timecard #k-ledger,body.su-print-kff-attendance #k-ledger{display:block;color:#000}}
+#k-ledger .kff{break-after:page;page-break-after:always;overflow:hidden;height:193mm}
+#k-ledger .kff:has(.kff-at){height:280mm}
+#k-ledger .kff:last-child{break-after:auto;page-break-after:auto}
+#k-ledger .kff h1{font-size:13pt;line-height:7mm;text-align:center;margin:0;letter-spacing:.2em}
+#k-ledger .kff-m{display:flex;justify-content:space-between;align-items:baseline;gap:4mm;margin:0 0 1.5mm;font-size:8.5pt;line-height:5mm}
+#k-ledger .kff-m b{font-size:10.5pt}
+#k-ledger .kff table{width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 2mm}
+#k-ledger .kff th,#k-ledger .kff td{position:static;border:1px solid #000;padding:0 .8mm;height:4.7mm;line-height:1.05;font-size:7pt;font-weight:400;text-align:right;vertical-align:middle;white-space:normal;overflow:hidden;color:#000;background:none}
+#k-ledger .kff th{text-align:center;background:#eee}
+#k-ledger .kff-at th,#k-ledger .kff-at td{height:7mm;font-size:7.5pt}
+#k-ledger .kff-d td:nth-child(1),#k-ledger .kff-d td:nth-child(2),#k-ledger .kff-tc td:nth-child(3){text-align:center}
+#k-ledger .kff-d td:last-child{text-align:left}
+#k-ledger .kff-tc th:nth-child(1){width:7%}#k-ledger .kff-tc th:nth-child(2){width:9%}#k-ledger .kff-tc th:nth-child(4),#k-ledger .kff-tc th:nth-child(5){width:7.5%}#k-ledger .kff-tc th:last-child{width:15%}
+#k-ledger .kff-at th:nth-child(1){width:12%}#k-ledger .kff-at th:nth-child(2){width:9%}#k-ledger .kff-at th:last-child{width:15%}
+#k-ledger .kff-f{margin:0;font-size:7pt;line-height:3.4mm}
+#k-ledger .kff .sun td:first-child{color:#c00}#k-ledger .kff .sat td:first-child{color:#00c}
+#k-ledger .kff .tot td{font-weight:700;background:#f4f4f4}
 #k-ledger .lg{line-height:1.35}
 #k-ledger .lg-h{margin:0 0 .3em;min-height:1.6em;border-bottom:1px solid #000;padding-bottom:.2em}
 #k-ledger .lg-title{font-size:1.5em;font-weight:700;letter-spacing:.06em}
@@ -406,8 +428,10 @@ body:has(#g-gate:not([hidden])) .sui-band{display:none}
 <script src="kintai-visits.js?v=2026-12-10"></script>
 <script src="kintai-sched-hist.js?v=2026-12-17"></script>
 <script src="kintai-names.js?v=2026-12-24"></script>
+<script src="su-xlsx.js?v=2026-12-25"></script>
+<script src="kintai-freee-forms.js?v=2026-12-25"></script>
 <script src="su-qr.js?v=2026-11-08"></script>
-<script src="kintai.js?v=2026-12-24.3"></script>
+<script src="kintai.js?v=2026-12-25"></script>
 <script src="kintai-board-calc.js?v=2026-12-23"></script>
 <script src="kintai-board.js?v=2026-11-25"></script>
 <script src="su-shell.js?v=2026-12-23"></script>
