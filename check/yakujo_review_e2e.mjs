@@ -182,6 +182,7 @@ try {
   if (shots) await r.p.screenshot({ path: path.join(shots, 'yr-audit.png'), fullPage: false });
   await r.p.click('#mYjRev .yr-go');
   await r.p.waitForFunction(() => !document.getElementById('mYjRev').classList.contains('on'), null, { timeout: 5000 });
+  await r.p.waitForFunction(() => window.curResident, null, { timeout: 5000 }).catch(() => {});   // 詳細は一覧を閉じた後に届くので、届くのを待ってから確かめる（届かなければ下で不合格）
   t('「開く」で一覧を閉じてその方を開く', await r.p.evaluate(() => window.curResident && /^R0[1-3]$/.test(String(window.curResident.id))));
   t('画面の JS エラーなし（一覧）', r.errors.length === 0, r.errors);
   await r.ctx.close();

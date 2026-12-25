@@ -179,5 +179,24 @@ group('12. 過去の月から始める（表示の始まりを半年前にする
   t('過去の月の人数も数える', m(o, '2026-06').people === 1);
 }
 
+group('入院中に止まる食費・光熱費（本人指示 2026-12-25）');
+{
+  const STOP = { meal: 30000, utility: 6000 }, x = [{ key: 'h', careLevel: '要介護3', admit: '2025-01-15', absences: [{ from: '2026-09-11', to: '2026-09-21' }] }];
+  const o = run(x, '2026-08', 5, { absentStop: STOP }), n = run(x, '2026-08', 5), lost = 36000 * 10 / 30;
+  t('利用した月は、入院の10日分だけ食費・光熱費が減る（家賃と管理費は残る）', row(o, '2026-09', 'h').facilityAccrual === 98000 - lost, row(o, '2026-09', 'h'));
+  t('お金が入る月は、翌月の受け取りから差し引く（ほかの月は変わらない）', JSON.stringify(o.months.map((M) => M.facility)) === JSON.stringify([98000, 98000, 98000 - lost, 98000, 98000]) && row(o, '2026-10', 'h').facilityLostAbsent === lost && row(o, '2026-10', 'h').facilityAbsentDays === 10, o.months.map((M) => M.facility));
+  t('介護報酬の減りは今までと同じ・減った分の合計（利用した月）は両方の和', m(o, '2026-11').careLostAbsent === m(n, '2026-11').careLostAbsent && m(o, '2026-09').lostAbsentAccrual === m(n, '2026-11').careLostAbsent + lost, m(o, '2026-09').lostAbsentAccrual);
+  t('額を渡さない時は、施設の利用料を減らさない', n.months.every((M) => M.facility === 98000 && M.facilityLostAbsent === 0));
+  const full = run([{ key: 'h', careLevel: '要介護3', admit: '2025-01-15', absences: [{ from: '2026-08-20', to: '' }] }], '2026-09', 2, { absentStop: { meal: 90000, utility: 90000 } });
+  t('まるごと入院の月でも、止まる額が利用料を超えない（0円より下がらない）', row(full, '2026-09', 'h').facilityAccrual === 0, row(full, '2026-09', 'h'));
+  const lv = run([{ key: 'h', careLevel: '要介護3', admit: '2025-01-15', leave: '2026-09-30', absences: [{ from: '2026-09-21', to: '' }] }], '2026-08', 4, { absentStop: STOP });
+  t('入院したまま退去した方は、退去の翌月に差し引きが出て、受け取りの合計が利用した分の合計と合う', m(lv, '2026-10').facility === -12000 && m(lv, '2026-09').facilityAccrual === 86000, lv.months.map((M) => [M.facility, M.facilityAccrual]));
+  const no = run([{ key: 'h', careLevel: '要支援1', admit: '2025-01-15', absences: [{ from: '2026-09-11', to: '' }] }], '2026-09', 2, { absentStop: STOP });
+  t('利用料の表に額が無い介護度は、マイナスにしない', no.months.every((M) => M.facility === 0));
+  t('止まる額の読み方: 区切りの付いた数字は読み、崩れた値は捨てて足りない方を返す', JSON.stringify(C.normStop({ meal: '45,000円', utility: -1 })) === '{"total":45000,"missing":["光熱費"],"meal":45000}' && C.normStop({}) === null && C.normStop(null) === null && C.normStop({ meal: true }) === null, C.normStop({ meal: '45,000円', utility: -1 }));
+  const st = (a) => C.typicalStay([{ absences: a }], '2026-11-10'), A = (f, to) => ({ from: f, to });
+  t('入院の長さの真ん中: 戻った入院が3件あれば出し、2件・まだ戻っていない分では出さない', st([A('2026-01-01', '2026-01-11'), A('2026-02-01', '2026-02-05'), A('2026-03-01', '2026-03-31')]).days === 10 && st([A('2026-01-01', '2026-01-11'), A('2026-02-01', '2026-02-05'), A('2026-11-01', '')]) === null);
+}
+
 say('\n合格 ' + pass + ' ／ 不合格 ' + fail);
 process.exit(fail ? 1 : 0);

@@ -154,6 +154,12 @@ export function checkFacilityProfile(text, sampleText) {
       }
     }
   }
+  // 入院中に止まる食費・光熱費（2026-12-25 本人指示）。読む部品（revenue-calc.js の normStop）をそのまま使い、書いてあるのに崩れていれば止める（画面は黙って入院の減りを少なく数えるため・値は出さない）
+  if (isObj(p.residenceFees) && 'absentStop' in p.residenceFees) {
+    let st = null;
+    try { st = createRequire(import.meta.url)(path.join(ROOT, 'revenue-calc.js')).normStop(p.residenceFees.absentStop); } catch (e) { st = null; }
+    if (!st || st.missing.length) ng('residenceFees.absentStop', '{"meal": 食費, "utility": 光熱費} の形で、1か月の額を両方 0〜1000000 の整数で書いてください（崩れていると収支の見通しは入院で減る分を少なく数えます）');
+  }
   if ('corpSettings' in p) {
     if (!isObj(p.corpSettings)) ng('corpSettings', '{ } のかたまりではありません');
     else {

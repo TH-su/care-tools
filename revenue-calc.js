@@ -13,7 +13,9 @@
  *      退去は退去日まで居たとして数える
  *   5. 施設の利用料は前払い。入居した月に「その月の日割り＋翌月1か月分」、以後は毎月「翌月分」を受け取る
  *      退去した月は退去日までの日割りで、前の月に受け取る扱い（返金の時期のずれは見ない・仮置き）
- *      入院中も施設の利用料は変えない（仮置き）
+ *      入院中に入るのは家賃と管理費だけ。食費と光熱費は、入院した日から戻った日の前の日まで日割りで止まる（本人指示 2026-12-25・初日からの日割りは仮置き）。
+ *      前払いで受け取り済みなので、止まった分は翌月の受け取りから差し引く（差し引く月は仮置き）。止まる額は absentStop（食費・光熱費の月額）で渡す。
+ *      渡されない時は施設の利用料を減らさない。施設の利用料の表に額の無い介護度では差し引かない
  *   6. 円は1人・1か月ごとに四捨五入してから足す（合計と内訳の合計を一致させる）
  *   7. 介護報酬を訪問と通所に分ける時は、その方の週間計画の予定の基本単位の割合（visitShare＝訪問÷（訪問＋通所））で按分する。
  *      訪問＝四捨五入、通所＝残り（足すと介護報酬に一致）。割合が分からない方（予定が無い・入居予定）は「分けられない分」に入れる（2026-11-07 本人指示・割合の出し方は仮置き）
@@ -21,7 +23,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '2026-11-07';
+  var VERSION = '2026-12-25';
   var LEVELS = ['要支援1', '要支援2', '要介護1', '要介護2', '要介護3', '要介護4', '要介護5'];
 
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
@@ -119,9 +121,10 @@
     var care = dd.stay ? Math.round(fullUnits * ratioCare * p.feePerUnit) : 0;
     var careFull = dd.stay ? Math.round(fullUnits * ratioStay * p.feePerUnit) : 0;
     var fee = r.level ? num(p.fees[r.level], 0) : 0;
-    var fac = dd.stay ? Math.round(fee * ratioStay) : 0;
+    var facFull = dd.stay ? Math.round(fee * ratioStay) : 0;
+    var facLost = dd.absent ? Math.min(facFull, Math.round(Math.min(p.stop, fee) * dd.absent / dd.md)) : 0;
     return { stay: dd.stay, absent: dd.absent, md: dd.md, admitHere: admitHere, leaveHere: leaveHere,
-             deducted: deduct > 0, care: care, careLostAbsent: careFull - care, facility: fac,
+             deducted: deduct > 0, care: care, careLostAbsent: careFull - care, facility: facFull - facLost, facilityFull: facFull, facilityLostAbsent: facLost,
              limit: limit, units: fullUnits };
   }
 
@@ -135,6 +138,7 @@
     var p = {
       limits: (input.limits && typeof input.limits === 'object') ? input.limits : {},
       fees: (input.fees && typeof input.fees === 'object') ? input.fees : {},
+      stop: (normStop(input.absentStop) || { total: 0 }).total,
       feePerUnit: num(input.feePerUnit, 10),
       deductUnits: num(input.deductUnits, 2000),
       cutoffDay: Math.max(1, Math.min(31, Math.floor(num(input.cutoffDay, 5)) || 5)),
@@ -144,7 +148,7 @@
     var first = addMonths(start, -p.lag - 1), lastYm = addMonths(start, n);   /* 介護報酬は lag か月前の提供分・施設費は翌月分も要る */
     var span = monthDiff(first, lastYm) + 1;
     var months = [];
-    for (var i = 0; i < n; i++) months.push({ ym: addMonths(start, i), facility: 0, facilityAccrual: 0, care: 0, careAccrual: 0, careLostAbsent: 0, total: 0, rows: [],
+    for (var i = 0; i < n; i++) months.push({ ym: addMonths(start, i), facility: 0, facilityAccrual: 0, care: 0, careAccrual: 0, careLostAbsent: 0, facilityLostAbsent: 0, lostAbsentAccrual: 0, total: 0, rows: [],
                                     careVisit: 0, careDay: 0, careOther: 0, careVisitAccrual: 0, careDayAccrual: 0, careOtherAccrual: 0 });
 
     res.forEach(function (r) {
@@ -154,15 +158,17 @@
         per[ym] = oneMonth(r, ym, p);
       }
       months.forEach(function (M) {
-        var ym = M.ym, cur = per[ym], nx = per[addMonths(ym, 1)], svcYm = addMonths(ym, -p.lag), svc = per[svcYm];
+        var ym = M.ym, cur = per[ym], pv = per[addMonths(ym, -1)], nx = per[addMonths(ym, 1)], svcYm = addMonths(ym, -p.lag), svc = per[svcYm];
         /* 施設費の入金: 入居した月はその月の分＋翌月分、それ以外は翌月分（翌月が入居した月なら翌月には入れない） */
         var facCash = 0;
-        if (cur.admitHere) facCash += cur.facility;
-        if (nx && !nx.admitHere) facCash += nx.facility;
+        if (cur.admitHere) facCash += cur.facilityFull;
+        if (nx && !nx.admitHere) facCash += nx.facilityFull;
+        facCash -= pv.facilityLostAbsent;   /* 前の月の入院で止まった食費・光熱費を、この月の受け取りから差し引く */
         var row = { key: r.key, name: r.name, level: r.level, planned: r.planned,
                     facilityAccrual: cur.facility, facility: facCash,
                     careAccrual: cur.care, care: svc ? svc.care : 0, careFor: svcYm,
                     careLostAbsent: svc ? svc.careLostAbsent : 0,
+                    facilityLostAbsent: pv.facilityLostAbsent, facilityAbsentDays: pv.absent, lostAbsentAccrual: cur.careLostAbsent + cur.facilityLostAbsent,
                     stay: cur.stay, absent: cur.absent, md: cur.md,
                     svcStay: svc ? svc.stay : 0, svcAbsent: svc ? svc.absent : 0, svcMd: svc ? svc.md : 0,
                     svcAdmit: svc ? svc.admitHere : false, svcDeducted: svc ? svc.deducted : false,
@@ -171,6 +177,7 @@
         M.rows.push(row);
         M.facility += row.facility; M.facilityAccrual += row.facilityAccrual;
         M.care += row.care; M.careAccrual += row.careAccrual; M.careLostAbsent += row.careLostAbsent;
+        M.facilityLostAbsent += row.facilityLostAbsent; M.lostAbsentAccrual += row.lostAbsentAccrual;
         var sc = splitCare(row.care, r.share), sa = splitCare(row.careAccrual, r.share);
         row.careVisit = sc.v; row.careDay = sc.d; row.careOther = sc.o; row.careVisitAccrual = sa.v; row.careDayAccrual = sa.d; row.careOtherAccrual = sa.o; row.visitShare = r.share;
         M.careVisit += sc.v; M.careDay += sc.d; M.careOther += sc.o; M.careVisitAccrual += sa.v; M.careDayAccrual += sa.d; M.careOtherAccrual += sa.o;
@@ -238,6 +245,34 @@
     return out;
   }
 
+  /* 入院中に止まる分の月額（meal＝食費・utility＝光熱費）を確かめる。整数で 0〜1000000 の値だけを残す。どちらも無ければ null。missing＝入っていない方の名前 */
+  function normStop(o) {
+    var out = { total: 0, missing: [] }, n = 0;
+    if (!o || typeof o !== 'object') return null;
+    [['meal', '食費'], ['utility', '光熱費']].forEach(function (k) {
+      var v = o[k[0]];
+      if (typeof v === 'string') v = v.replace(/[,，円\s]/g, '');
+      var x = Number(v);
+      if (v !== '' && v != null && typeof v !== 'boolean' && isFinite(x) && x >= 0 && x <= 1000000 && Math.floor(x) === x) { out[k[0]] = x; out.total += x; n++; }
+      else out.missing.push(k[1]);
+    });
+    return n ? out : null;
+  }
+
+  function addDays(s, n) { var d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+
+  /* これまでの入院（もう戻った分）の長さの真ん中の値（日）。3件に満たなければ null（少ない記録から推測しない） */
+  function typicalStay(residents, today) {
+    var a = [];
+    (Array.isArray(residents) ? residents : []).forEach(function (r) {
+      ((r && r.absences) || []).forEach(function (x) { if (x && isYmd(x.from) && isYmd(x.to) && x.to > x.from && x.to <= today) a.push(Math.round((Date.parse(x.to) - Date.parse(x.from)) / 86400000)); });
+    });
+    if (a.length < 3) return null;
+    a.sort(function (x, y) { return x - y; });
+    var h = a.length >> 1;
+    return { days: a.length % 2 ? a[h] : Math.round((a[h - 1] + a[h]) / 2), n: a.length };
+  }
+
   /* 円の表示（3桁ごとの区切り）。負の数は「−」 */
   function yen(n) {
     var v = Math.round(Number(n) || 0), s = String(Math.abs(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
@@ -247,7 +282,7 @@
 
   var api = { VERSION: VERSION, LEVELS: LEVELS, compute: compute, normLevel: normLevel, jstDate: jstDate,
               absencesFromStateLog: absencesFromStateLog, daysIn: daysIn, addMonths: addMonths, isYmd: isYmd, isYm: isYm,
-              normFees: normFees, yen: yen, ymLabel: ymLabel, serviceShare: serviceShare, splitCare: splitCare };
+              normFees: normFees, normStop: normStop, addDays: addDays, typicalStay: typicalStay, yen: yen, ymLabel: ymLabel, serviceShare: serviceShare, splitCare: splitCare };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.RevenueCalc = api;
 })(typeof window !== 'undefined' ? window : this);

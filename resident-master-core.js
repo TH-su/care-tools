@@ -1623,6 +1623,7 @@ function renderRoster(){
     REV.force=false;
     box.innerHTML=revHtml();
     revPaintForm_();
+    revVac_(false);   /* 空室と案件の節（2026-12-25） */
     return;
   }
   if(curView==='meal'){
