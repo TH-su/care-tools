@@ -42,8 +42,9 @@ async function pdf(k) {
   const v = await page.evaluate(() => [...document.querySelectorAll('#k-ledger .kff')].length);
   await page.emulateMedia({ media: 'print' });
   const over = await page.evaluate(() => [...document.querySelectorAll('#k-ledger .kff')].filter((e) => e.scrollHeight > e.clientHeight + 1 || [...e.querySelectorAll('td,th')].some((c) => c.scrollWidth > c.clientWidth + 1)).length);
-  await page.emulateMedia({ media: null });
+  /* 紙を作ってから印刷の見た目をやめる。先にやめると、su-print.js が「印刷が終わった」と受け取って紙の中身を片付け、PDF が白紙1枚になることがある（2026-12-26 実測・人の印刷ではこの順にならない） */
   const f = path.join(OUT, k + '.pdf'); await page.pdf({ path: f, preferCSSPageSize: true, printBackground: true });
+  await page.emulateMedia({ media: null });
   await page.evaluate(() => window.dispatchEvent(new Event('afterprint'))); await page.waitForFunction(() => !document.querySelector('#k-ledger .kff'));
   return [v, pdfPages(f), over];
 }

@@ -134,6 +134,7 @@ async function makeEnv(browser, srv, { seeded, floorNos, daycare, dcIdx }) {
         /* 顔写真の同意。名簿より帳票の控えが後に届いた時だけ呼ばれる（順番しだいで落ちないように・反証レビュー） */
         '/rest/v1/rpc/res_photo_consent_get': { ok: true, rows: [] },
         '/rest/v1/rpc/kintai_set_can': { ok: true, can: false },
+        '/rest/v1/rpc/kintai_rejects_get': { ok: true, rows: [] },
         '/rest/v1/rpc/med_trace_month': { ok: true, ver: 1, today: TODAY, months: [] },
         '/rest/v1/rpc/res_ins_count': { ok: true, ver: 1, over: 0, d30: 0, d60: 0 },
         '/rest/v1/rpc/res_svc_count': { ok: true, ver: 1, n: 0 },

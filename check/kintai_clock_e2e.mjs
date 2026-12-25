@@ -16,6 +16,7 @@
  *      事業所の絞り込みは両方で効く・待受へ戻ると入職順・端末に残さない・順番の無い名簿では今までの名前順でボタンを出さない・36人が 1210×710・1194×700 で両方の並びとも送らずに入る
  *   J. 5分触らなければ画面を消す（2026-12-25 本人指示）: 4分50秒では消えない・触ると数え直す・5分で真っ黒の覆いになり Wake Lock を放す・押した1回は戻すだけ（出勤に当たらない）・
  *      送信待ちの打刻がある間は放さず、送り終えたら放す・本体が点いて戻った時は押さなくても戻る・キーは戻すだけ
+ *   K. 打刻を捨てない（2026-12-26）: サーバーの不調でも控えて自動で送る・新しい版が出たら自分で読み込み直す・起動の時に通信できなくても自分で開く
  * --old-css: 直す前の覆いの決まり（裸の .sug）を出して回す。A が落ちることを確かめる時だけ使う。
  * ★架空データだけ（職員の名前は「見本 …」・本物の Supabase へは出ない）。
  */
@@ -70,6 +71,7 @@ async function open(vp, o = {}) {
     let p = {}; try { p = JSON.parse(req.postData() || '{}'); } catch (e) { p = {}; }
     const json = (v) => route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(v) });
     const who = (sid) => { const s = STAFF.find((x) => x[0] === sid); return { name: s[1], state: sid === 's2' ? 'in' : null, last_at: sid === 's2' ? at('08:58') : null }; };
+    if (st.down5 && (name === 'check' || name === 'punch' || name === 'lookup')) { if (name === 'punch') st.punches.push(p); return route.fulfill({ status: 503, contentType: 'application/json', headers: cors, body: JSON.stringify({ code: 'PGRST002', message: 'Could not query the database for the schema cache. Retrying.', details: null, hint: null }) }); }
     if (name === 'roster') return json({ ok: true, staff: (o.roster || STAFF).map(([id, nm, off, hire, kana, row]) => Object.assign({ id, name: nm, office: off }, hire === undefined ? {} : { hire_order: hire, kana_order: kana, kana_row: row }, o.bd && BD[id] ? { bd: BD[id][1] } : {})) });
     if (o.bd) {
       /* 0255 の後のデータベースの答えのまね: 照合・記録は「選んだ人の番号か」・番号だけは当てはまる人が1人の時だけ */
@@ -115,7 +117,7 @@ async function open(vp, o = {}) {
   return { ctx, page, st, errors };
 }
 /* 指で押すのと同じく、ボタンの真ん中の位置を押す（重なった別の物があれば、それが押される） */
-const tap = async (page, sel) => { await page.waitForTimeout(900); const b = await page.$(sel); await b.evaluate((e) => e.scrollIntoView({ block: 'center' })); await page.waitForTimeout(100); const r = await b.boundingBox();   /* 真ん中へ送ってから押す（iPhone の幅では右下の「不具合を報告」が下の段に重なるため） */ await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2); await page.waitForTimeout(500); };
+const tap = async (page, sel) => { await page.clock.fastForward(900); await page.waitForTimeout(150);   /* 二度押しの止め（画面の時計で 0.4秒）は時計を送って外す。本物の待ちは描き終わりの分だけ */ const b = await page.$(sel); await b.evaluate((e) => e.scrollIntoView({ block: 'center' })); await page.waitForTimeout(100); const r = await b.boundingBox();   /* 真ん中へ送ってから押す（iPhone の幅では右下の「不具合を報告」が下の段に重なるため） */ await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2); await page.waitForTimeout(500); };
 const keys = async (page, s) => { for (const c of s) { await page.click('#k-panel [data-k="' + c + '"]'); await page.waitForTimeout(60); } };
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, name + '.png') }); };
 const byCode = async (page, code) => { await tap(page, '#k-panel [data-k="bycode"]'); await keys(page, code); await tap(page, '#k-panel [data-k="ok"]'); await page.waitForTimeout(500); };
@@ -562,6 +564,44 @@ try {
     t('J 画面が戻った時に、控えの打刻をすぐ送る', o.st.punches.length === n0 + 1 && await pg.evaluate(() => JSON.parse(localStorage.getItem('kintai_clock_queue') || '[]').length) === 0, [n0, o.st.punches.length]);
     await o.ctx.close();
   }
+
+  console.log('\n— K. 打刻を捨てない・自分で直る（2026-12-26） —');
+  await Promise.all([(async () => {
+    const { ctx, page, st, errors } = await open({ width: 1180, height: 820 });
+    const q = () => page.evaluate(() => JSON.parse(localStorage.getItem('kintai_clock_queue') || '[]'));
+    t('K 端末の印が無い端末では作る', /^[0-9a-f]{32}$/.test(await page.evaluate(() => localStorage.getItem('su_device_key') || '')));
+    st.down5 = true;
+    await tap(page, '#k-kinds [data-g="in"]'); await tap(page, '#k-panel [data-sid="s1"]'); await page.waitForTimeout(500); await keys(page, '1234'); await tap(page, '#k-panel [data-k="ok"]');
+    await page.waitForSelector('#k-panel .done'); const m1 = await page.innerText('#k-panel');
+    t('K サーバーの不調で確かめられない時も「控えました」と出て、控えに1件', /出勤を控えました/.test(m1) && (await q()).length === 1 && (await q())[0].sid === 's1', m1);
+    await shot(page, 'clock_k_hold'); await page.clock.runFor(5000);
+    st.down5 = false; await page.clock.runFor(31000); await page.waitForTimeout(500);
+    t('K 直ったら自動で送り、送信待ちが消える', (await q()).length === 0 && st.punches.slice(-1)[0].p_offline === true && !/送信待ち/.test(await page.innerText('#k-foot')), await page.innerText('#k-foot'));
+    /* 新しい版: 画面の HTML の版だけを替えて出す */
+    const html = fs.readFileSync(path.join(ROOT, 'kintai-clock.html'), 'utf8').replace(/kintai-clock\.js\?v=[0-9.-]+/g, 'kintai-clock.js?v=2099-01-01');
+    await ctx.route(/\/kintai-clock\.html/, (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html }));
+    await page.evaluate(() => { window.__old = 1; });
+    await page.clock.fastForward(29 * 60000);   /* 29分は一気に送る（1秒ごとの時計を1740回回さない）。版の確かめが走る最後の3分だけ、1つずつ回す */ const before = await page.evaluate(() => window.__old === 1);
+    const nav = page.waitForEvent('load', { timeout: 15000 }).then(() => true, () => false);
+    await page.clock.runFor(3 * 60000); const ok = await nav;
+    await page.waitForSelector('#k-body:not([hidden])', { timeout: 15000 });
+    t('K 新しい版が出たら、だれも触っていない時に自分で読み込み直して、また打刻できる', before && ok && await page.evaluate(() => !window.__old && !!document.querySelector('script[src="kintai-clock.js?v=2099-01-01"]')), [before, ok]);
+    t('K 画面のエラー 0', errors.length === 0, errors);
+    await ctx.close();
+  })(), (async () => {
+    /* 起動の時に通信できない: 覆いが出て、つながれば自分で開く */
+    const ctx = await browser.newContext({ viewport: { width: 1180, height: 820 }, locale: 'ja-JP', timezoneId: 'Asia/Tokyo' });
+    await ctx.addInitScript((s) => { for (const k in s) localStorage.setItem(k, s[k]); }, FX.storage);
+    for (const r of FX.routes) await ctx.route(r.match, r.handle);
+    let down = true; await ctx.route(FX.URL + '/**', (route) => (down ? route.abort('internetdisconnected') : route.fallback()));
+    const page = await ctx.newPage(); await page.clock.install({ time: FIXED }); await page.clock.resume();
+    await page.goto(srv.url + '/kintai-clock.html');
+    await page.waitForFunction(() => /もう一度確かめる/.test(document.body.innerText), null, { timeout: 20000 });
+    down = false; await page.clock.runFor(21000);
+    const ok = await page.waitForSelector('#k-body:not([hidden])', { timeout: 15000 }).then(() => true, () => false);
+    t('K 起動の時に通信できなくても、つながれば押さずに開く・覆いは消える', ok && !/もう一度確かめる/.test(await page.evaluate(() => document.body.innerText)));
+    await ctx.close();
+  })()]);
 
   console.log('\n— D. 覆い（ログインしていない時） —');
   for (const pg of ['kintai-clock.html', 'kintai.html']) {

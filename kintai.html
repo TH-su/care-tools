@@ -38,10 +38,11 @@
 <link rel="preload" as="script" href="kintai-visits.js?v=2026-12-10">
 <link rel="preload" as="script" href="kintai-sched-hist.js?v=2026-12-17">
 <link rel="preload" as="script" href="kintai-names.js?v=2026-12-24">
+<link rel="preload" as="script" href="kintai-rejects.js?v=2026-12-26">
 <link rel="preload" as="script" href="su-xlsx.js?v=2026-12-25">
 <link rel="preload" as="script" href="kintai-freee-forms.js?v=2026-12-25">
 <link rel="preload" as="script" href="su-qr.js?v=2026-11-08">
-<link rel="preload" as="script" href="kintai.js?v=2026-12-25.3">
+<link rel="preload" as="script" href="kintai.js?v=2026-12-26.2">
 <link rel="preload" as="script" href="kintai-board-calc.js?v=2026-12-23">
 <link rel="preload" as="script" href="kintai-board.js?v=2026-11-25">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-23">
@@ -153,6 +154,19 @@ fieldset{border:1px solid var(--line);border-radius:10px;margin:10px 0;padding:8
 #g-dlg-b fieldset{min-width:0}
 legend{font-weight:600;padding:0 6px}
 .help{color:var(--muted);font-size:13px;margin:4px 0}
+/* 記録されていない打刻の知らせ（kintai-rejects.js・2026-12-26・見た目は仮置き） */
+#g-rejects{flex:0 0 100%;order:9;min-width:0;font-weight:400}
+#g-rejects .band{margin:0}#g-rejects .kr-ok+.kr-box{margin-top:8px}
+.kr-h{margin:0;font-weight:700;font-size:17px}
+.kr-lead{margin:2px 0 8px;font-size:14px}
+.kr-list{list-style:none;margin:0;padding:0}
+.kr-list li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;padding:10px 0;border-top:1px solid currentColor}
+.kr-tx{flex:1 1 320px;min-width:0;overflow-wrap:anywhere}
+.kr-tx b{font-size:16px}
+.kr-why,.kr-near,.kr-err{display:block;font-size:14px;margin-top:2px}
+.kr-err{color:var(--ng);font-weight:700}
+.kr-act{display:flex;flex-wrap:wrap;gap:8px}
+.kr-act .btn{min-height:44px}
 /* 打刻画面の名前（kintai-names.js・2026-12-23 本人指示・見た目は仮置き） */
 .kn-lead{margin:0 0 4px}
 .kn-bar{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
@@ -251,7 +265,12 @@ html.kn-only-on #g-app > :not(#g-main),html.kn-only-on .sui-band,html.kn-only-on
 .sfs-no{min-width:1.6em;color:var(--muted);font-variant-numeric:tabular-nums}
 .sfs-r input[type=text]{width:10em}.sfs-r input[type=number]{width:4.5em}.sfs-r input[id^="sf-k-"]{width:10em}
 }
+/* iPhone の幅: タブは4段に折り返さず横1列（指で送る・右の端を薄くして続きがあると分かるように）。選んだタブは kintai.js が見える所へ送る（2026-12-26・仮置き） */
 @media screen and (max-width:700px){
+.tabs{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;padding-right:36px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent)}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:0 0 auto;white-space:nowrap}
+.tabs button:focus-visible{outline-offset:-3px}
 .tdr.tdh{display:none}
 .tdr{display:flex;flex-wrap:wrap;align-items:center;column-gap:8px;row-gap:2px;padding:8px 2px}
 /* 1行目に名前・事業所・状態、2行目に予定・出勤・退勤 */
@@ -405,6 +424,7 @@ body:has(#g-gate:not([hidden])) .sui-band{display:none}
       <button type="button" class="btn sm" id="g-import">シフトを取り込み直す</button>
       <button type="button" class="btn sm" id="g-reload">読み直す</button>
     </div>
+    <section id="g-rejects" class="no-print" aria-label="記録されていない打刻" hidden></section>
   </div>
   <nav class="tabs no-print" role="tablist" aria-label="画面の切り替え">
     <button type="button" role="tab" data-tab="home">ホーム</button>
@@ -431,10 +451,11 @@ body:has(#g-gate:not([hidden])) .sui-band{display:none}
 <script src="kintai-visits.js?v=2026-12-10"></script>
 <script src="kintai-sched-hist.js?v=2026-12-17"></script>
 <script src="kintai-names.js?v=2026-12-24"></script>
+<script src="kintai-rejects.js?v=2026-12-26"></script>
 <script src="su-xlsx.js?v=2026-12-25"></script>
 <script src="kintai-freee-forms.js?v=2026-12-25"></script>
 <script src="su-qr.js?v=2026-11-08"></script>
-<script src="kintai.js?v=2026-12-25.3"></script>
+<script src="kintai.js?v=2026-12-26.2"></script>
 <script src="kintai-board-calc.js?v=2026-12-23"></script>
 <script src="kintai-board.js?v=2026-11-25"></script>
 <script src="su-shell.js?v=2026-12-23"></script>

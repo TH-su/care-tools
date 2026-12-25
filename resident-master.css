@@ -1794,6 +1794,7 @@ body.meal-on #sc-list{max-width:none}
 .rev-lb{display:inline-flex; align-items:center; gap:6px; font-size:0.9375rem; color:var(--g9)}
 .rev-lb select,.rev-lb input,.rev-prem input,.rev-prem select{min-height:44px; padding:6px 8px; border:1px solid var(--g5); border-radius:6px; background:#fff; color:var(--g9); font-size:1rem}
 .rev-prem input[type=number]{width:6em}
+.rev-prem select{max-width:100%}
 .rev-fig{margin:0 0 12px; background:#fff; border:1px solid var(--g2); border-radius:var(--r); padding:10px 12px}
 .rev-fig figcaption{display:flex; flex-wrap:wrap; gap:6px 16px; align-items:center; font-size:0.9375rem; margin-bottom:4px}
 .rev-leg{display:inline-flex; align-items:center; gap:6px; font-weight:600}
@@ -1815,6 +1816,8 @@ body.meal-on #sc-list{max-width:none}
 .rev-svg .nowl{fill:var(--g7); font-weight:600}
 .rev-svg .bar.past .v,.rev-svg .bar.past .d,.rev-svg .bar.past .o,.rev-svg .bar.past .c{opacity:.6}
 .rev-tbl tbody tr.past th,.rev-tbl tbody tr.past td{color:var(--g7)}
+.rev-auto{margin:0 0 12px}
+.rev-auto .rev-prem{margin:6px 0}
 .rev-chk{display:inline-flex; align-items:center; gap:8px; min-height:44px; font-size:0.9375rem; font-weight:600; cursor:pointer}
 .rev-chk input{width:22px; height:22px}
 .rev-svg .hit{fill:transparent}
@@ -1851,6 +1854,38 @@ body.meal-on #sc-list{max-width:none}
   .rev-tile .v{font-size:1.375rem}
   .rev-lb select,.rev-lb input,.rev-prem input,.rev-prem select{font-size:16px}
   .rev-svg .ax,.rev-svg .lbl{font-size:16px}
+}
+/* 出来事の窓の見た目（su-res-event.css・後から読む）も .rev-tbl・.rev-note・.rev-form の名前を使い、収支の見通しの表の列がずれ、
+   iPhone の幅では表が縦に崩れていた。収支の見通しの中だけ、元の表の形に戻す（2026-12-25） */
+#revRoot .rev-tbl{display:table}
+#revRoot .rev-tbl thead{display:table-header-group}
+#revRoot .rev-tbl tbody{display:table-row-group}
+#revRoot .rev-tbl tr{display:table-row}
+#revRoot .rev-tbl td:empty{display:table-cell}
+#revRoot .rev-tbl th,#revRoot .rev-tbl td{padding:8px 10px; border-top:1px solid var(--g2); text-align:right}
+#revRoot .rev-tbl th[scope=row],#revRoot .rev-tbl thead th:first-child,#revRoot .rev-tbl td.why,#revRoot .rev-tbl .tx{text-align:start}
+#revRoot .rev-note{color:var(--g7)}
+/* 空室と案件（2026-12-25 本人指示・管理者だけ） */
+.rev-vac{margin:0 0 20px; padding:0 0 12px; border-bottom:2px solid var(--g2)}
+.rev-vac h2{font-size:1.125rem; margin:0}
+.rev-vac>.rev-note{margin:2px 0 10px}
+.rev-vac h3{font-size:1rem; margin:14px 0 6px}
+.vac-two{display:grid; grid-template-columns:minmax(0,2fr) minmax(0,3fr); gap:0 16px}
+.vac-fold{margin-top:10px}
+.vac-fold .rev-tw{margin:0 0 6px}
+.vac-fold ul{line-height:1.7}
+.vac-link{display:inline-flex; align-items:center; text-decoration:none}
+#revRoot .vac-two .vac-tbl th,#revRoot .vac-two .vac-tbl td{white-space:normal; word-break:keep-all; padding-inline:8px}   /* 左右に並べた時に右端が切れないように、かっこの前などで折り返す */
+@media (max-width:999px){ .vac-two{grid-template-columns:minmax(0,1fr)} }
+/* iPhone: 5列以上の表は、右側が切れないように1行ずつ「項目：値」の縦並びにする（2026-12-26 本人指示） */
+@media (max-width:700px){
+  #revRoot .vac-tbl:not(.vac-stack) th,#revRoot .vac-tbl:not(.vac-stack) td{padding:8px 6px; font-size:0.875rem}
+  #revRoot .vac-stack,#revRoot .vac-stack caption,#revRoot .vac-stack tbody{display:block; width:100%}
+  #revRoot .vac-stack thead{display:none}
+  #revRoot .vac-stack tbody tr{display:block; padding:8px 12px; border-top:1px solid var(--g2)}
+  #revRoot .vac-stack tbody th,#revRoot .vac-stack tbody td{display:flex; justify-content:space-between; gap:12px; border:0; padding:3px 0; white-space:normal; overflow-wrap:anywhere; text-align:end}
+  #revRoot .vac-stack tbody th{text-align:start; font-weight:700}
+  #revRoot .vac-stack tbody td::before{content:attr(data-h); flex:none; color:var(--g7)}
 }
 @media print{ .rev{display:none!important} }
 /* 見出しの「← メニュー」（ホーム画面から開いた iPhone でもメニューへ戻れるように・画面だけ・印刷しない・2026-11-12） */

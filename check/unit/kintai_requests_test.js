@@ -74,7 +74,7 @@ const PARTS = [
 ].join('\n');
 /* opt.full: 画面の描き方（paint・paintTabs・ホーム）・タブの移り（setTab）・押す所の受け（bind）・窓の変更の確かめ（dirty）も本物を動かす。ほかのタブの描き方は空の偽物 */
 const FULL = [
-  (K.match(/  var TABS = \[[^\n]*/) || [''])[0], cut(K, 'function paint() {'), cut(K, 'function paintTabs('), cut(K, 'function setTab('), cut(K, 'function bind('),
+  (K.match(/  var TABS = \[[^\n]*/) || [''])[0], "var impYm = null; function impWait() { return false; } function twPos() { return []; } function twBack() {} function tabShow() {}", cut(K, 'function paint() {'), cut(K, 'function paintTabs('), cut(K, 'function setTab('), cut(K, 'function bind('),
   cut(K, 'function paintHome('), (K.match(/  var BOX_UNIT = [^\n]*/) || [''])[0], (K.match(/  var LV_JA = [^\n]*/) || [''])[0], cut(K, 'function boxHtml('), cut(K, 'function waitBox('),
   cut(K, 'function today()'), cut(K, 'function per()'), cut(K, 'function inPer('), (K.match(/  var DIRTY_MODES = [^\n]*/) || [''])[0], cut(K, 'function dirty('),
   'var month = OPT.month || null, selDate = null, setInit = null, LS_TAB = "kintai_tab", L = null, RUL = null, K36 = null, leaveSt = null, leaveBusy = false;',
@@ -298,7 +298,7 @@ const ROWS = [
     /* ★freee の月の集計の取り込み（2026-11-23・統合 0123）で kintai.js・kintai-calc.js を ?v=2026-11-23.1 に上げたので期待の版を改めた */
     /* ★v6（2026-11-24・打刻漏れの知らせと休暇の申請）で kintai.js を ?v=2026-11-24 に上げたので期待の版を改めた */
     /* ★段A1（2026-11-25・日ごとの補助項目）で kintai.js を ?v=2026-11-25 に上げたので期待の版を改めた */
-    t('su-qr.js（accounts.html と同じ版）を kintai.js の前に読む・kintai.js は 2026-11-26（年別・事業所別・休日のタブで .1・段B で .2・社保の知らせで .3・資格の期限で .5（#679 が .4）・社保の説明文の esc で .6・給与との行き来で .7・見た目の仕上げで 2026-11-26・締めて給与へ渡すで 2026-11-26.1・同じ版の枝と重ならないよう 2026-11-26.2・検品の残りで 2026-11-26.3・保存の穴の直しで 2026-11-28・シフトの読み込みで変わった予定で 2026-12-17.2・予定の手直しの休憩で 2026-12-20 に上げた・手当と別に支給する残業の印で 2026-12-21）', /<script src="su-qr\.js\?v=2026-11-08"><\/script>\s*<script src="kintai\.js\?v=2026-12-25\.3"><\/script>/.test(H) && /su-qr\.js\?v=2026-11-08/.test(read('accounts.html')));
+    t('su-qr.js（accounts.html と同じ版）を kintai.js の前に読む・kintai.js は 2026-11-26（年別・事業所別・休日のタブで .1・段B で .2・社保の知らせで .3・資格の期限で .5（#679 が .4）・社保の説明文の esc で .6・給与との行き来で .7・見た目の仕上げで 2026-11-26・締めて給与へ渡すで 2026-11-26.1・同じ版の枝と重ならないよう 2026-11-26.2・検品の残りで 2026-11-26.3・保存の穴の直しで 2026-11-28・シフトの読み込みで変わった予定で 2026-12-17.2・予定の手直しの休憩で 2026-12-20 に上げた・手当と別に支給する残業の印で 2026-12-21）', /<script src="su-qr\.js\?v=2026-11-08"><\/script>\s*<script src="kintai\.js\?v=2026-12-26\.2"><\/script>/.test(H) && /su-qr\.js\?v=2026-11-08/.test(read('accounts.html')));
     /* ★反証レビュー（2026-11-21）の直し 6 で同じ @media の中に申請の一覧の並びの決まりを足したので、閉じかっこの代わりに改行で区切りを見る（44px・16px は同じ） */
     t('新しい部品の押す所は 699px 以下で 44px・入力の文字 16px', /@media \(max-width:699px\)\{\.btn\.k5,select\.k5,input\.k5\{min-height:44px\}select\.k5,input\.k5\{font-size:16px\}\n/.test(H));
     t('箱・締めの画面から申請のタブへは承認待ち・すべての月分で開く', /if \(b\.getAttribute\('data-rq'\) === 'pending'\) reqF = \{ status: 'pending', ym: '' \};/.test(K));
