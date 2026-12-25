@@ -98,6 +98,15 @@ const p2 = await paper(() => page.click('#cmtMeet .cmtm-acts button:nth-of-type(
 t('開催の記録の一覧の紙: 期間ごとに出る', p2.n === 1 && p2.pages >= 1 && /開催の記録の一覧/.test(p2.text) && /未開催（記録なし）/.test(p2.text), p2);
 t('印刷の後に紙が空・印が外れる', p1.left === 'false' && p2.left === 'false', [p1.left, p2.left]);
 
+/* 4-2. 見本の議事録（書き方の手本）: 保存しない・題の右肩に星・出席者は役の名前（実名を出さない）。担当の実名は別紙 */
+const dbN0 = DB.size, names = STAFF.map((x) => String(x.name || '')).filter(Boolean);
+const pS = await paper(() => page.click('#cmtSampleAllBtn'), 'sample');
+const pSx = { stars: (pS.text.match(/★/g) || []).length, named: names.filter((n) => pS.text.includes(n)) };
+t('見本の紙: 1回ごとに1枚・全部の題に星・出席者は役の名前で、職員の実名が1つも出ない', pS.n >= 2 && pS.pages === pS.n && pSx.stars === pS.n && /委員長/.test(pS.text) && pSx.named.length === 0, [pS.n, pS.pages, pSx]);
+const pR = await paper(() => page.click('#cmtRosterBtn'), 'roster');
+t('別紙（担当の一覧）: 星なし・今の担当の実名が出る', pR.n === 1 && /委員会・係の担当の一覧/.test(pR.text) && !/★/.test(pR.text) && names.some((n) => pR.text.includes(n)), pR.text.slice(0, 200));
+t('見本と別紙は保存しない（記録の件数が増えない）・ふつうの議事録の紙には星が無い', DB.size === dbN0 && !/★/.test(p1.text), [dbN0, DB.size]);
+
 /* 5. 開催していない期間の記録をまとめて作る（開催した事にはしない） */
 /* ほかの端末が同じ期間の記録を先に作っていた形（この画面の一覧にはまだ無い） */
 DB.set('sk20240401bcp', { id: 'sk20240401bcp', code: 'bcp', status: 'skip', date: '2025-03-31', body: { from: '2024-04-01', to: '2025-03-31', reason: '先に書いた理由' }, rev: 1, at: '2026-12-25T09:00:00+09:00', void: false });

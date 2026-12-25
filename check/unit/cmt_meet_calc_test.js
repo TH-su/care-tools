@@ -29,6 +29,16 @@ t('番号: 記録は英小文字と数字の14字・設定は委員会ごとに�
 t('まとめて作る記録の番号: 係と期間の始まりで決まる（2台が同時に作っても同じ番号）・口の形に合う', C.skipId('abuse', '2024-04-01') === 'sk20240401abuse' && C.skipId('abuse', '2024-04-01') !== C.skipId('abuse', '2024-10-01') && /^[a-z0-9]{8,24}$/.test(C.skipId('Very_Long_Committee_Code_Name_X', '2024-04-01')));
 const dup = C.periods('2025-04', 6, T, [{ id: 'a', status: 'skip', date: '2025-09-30' }, { id: 'b', status: 'skip', date: '2025-09-30' }]);
 t('同じ期間の未開催の記録が2件あっても、どちらもその期間に束ねる', dup[0].skips.length === 2 && dup[0].state === 'skip');
+/* 見本の議事録（保存しない・星つき・出席者は役の名前） */
+const sp = C.periods('2024-04', 6, T, []);
+const sm = C.sample({ code: 'abuse', label: '虐待防止委員会', period: sp[0], no: 1, counts: { chair: 1, officer: 1, member: 3 }, today: T, months: 6 });
+t('見本: 期間の中の平日の日付・出席者は役の名前だけ（実名を持たない）・保存の番号を持たない', sm && sm.date >= sp[0].from && sm.date <= sp[0].to && [1, 2, 3, 4, 5].includes(new Date(sm.date + 'T00:00:00Z').getUTCDay()) && sm.attText === '委員長\n担当者\n委員（3名）' && !sm.body.attendees && sm.id === '' && sm.sample === true);
+t('見本: 今日より後の日付になる期間は作らない', C.sample({ code: 'abuse', label: '虐待防止委員会', period: { from: '2099-04-01', to: '2099-09-30' }, no: 1, today: T, months: 6 }) === null);
+const shS = C.sheet(sm, { label: '虐待防止委員会', star: true, attText: sm.attText, no: 1 });
+t('見本の紙: 題の右肩に星・出席者の欄は役の名前', /<h1>議事録<span class="cms-star">★<\/span><\/h1>/.test(shS) && /委員長<br>担当者<br>委員（3名）/.test(shS));
+t('ふつうの議事録の紙には星が付かない', !/cms-star/.test(C.sheet({ status: 'held', date: '2025-01-10', body: { attendees: [{ id: 'a', name: '見本 一郎', role: 'chair' }] } }, { label: 'x' })));
+t('見本: 回ごとに議題が入れ替わる・名前に合う中身が無い係は共通の中身', sm.body.agenda !== C.sample({ code: 'abuse', label: '虐待防止委員会', period: sp[1], no: 2, today: T, months: 6 }).body.agenda && /この期間の振り返り/.test(C.sample({ code: 'z', label: 'なにかの係', period: sp[0], no: 1, today: T, months: 6 }).body.agenda));
+t('別紙（担当の一覧）: 役ごとの名前・担当の無い係は断り書き', /委員長：見本 一郎/.test(C.rosterSheet([{ label: 'A', rows: [{ role: '委員長', names: ['見本 一郎'] }] }, { label: 'B', rows: [] }], { printedOn: T })) && /担当が決まっていません/.test(C.rosterSheet([{ label: 'B', rows: [] }], {})));
 /* 割り振り */
 const rows = [
   { id: 'S1', name: '見本 甲', position: '管理者', jobTitle: '介護職員', c: [{ code: 'abuse', role: 'chair' }] },
