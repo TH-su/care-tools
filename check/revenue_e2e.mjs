@@ -356,7 +356,7 @@ try {
     for (const w of [1440, 1280, 1024, 900]) { await v.setViewportSize({ width: w, height: 900 }); tops.push([w].concat(await v.$$eval('#revVac .vac-two thead', (l) => l.map((x) => Math.round(x.getBoundingClientRect().top * 10) / 10)))); }
     await v.setViewportSize({ width: 1280, height: 900 });
     t('10f2. 「空いている部屋」と「止まっている案件」の表の見出しの行が、どの幅でも同じ高さにそろう', tops.every((x) => x.length === 3 && Math.abs(x[1] - x[2]) < 1), tops);
-    if (shots) { await v.evaluate(() => { const b = document.querySelector('[data-sc="sync"]'); if (b) b.parentNode.style.visibility = 'hidden'; }); }   /* 画面の下に付いた帯が表に重なって写らないように */
+    if (shots) { await v.evaluate(() => { document.querySelectorAll('body *').forEach((e) => { if (/fixed|sticky/.test(getComputedStyle(e).position)) e.style.visibility = 'hidden'; }); }); }   /* 画面の下に付いた帯が表に重なって写らないように */
     if (shots) { fs.mkdirSync(shots, { recursive: true }); await v.locator('#revVac').screenshot({ path: path.join(shots, 'vac-pc.png') }); }
     await v.click('#vacSum-cases');
     await v.evaluate(() => { renderRoster(); });
@@ -411,7 +411,16 @@ try {
     const mo = await m.p.evaluate(() => ({ over: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       small: [...document.querySelectorAll('#revVac summary, #revVac a')].filter((e) => e.offsetParent && e.getBoundingClientRect().height < 44).length }));
     t('10n. iPhone の幅で横にはみ出さず、押す所は44px以上', mo.over <= 0 && mo.small === 0, mo);
-    t('10o. iPhone の幅でも表の形のまま（見出しが出て、枠の中で横に送る）', await m.p.$eval('#revVac .rev-tbl', (T) => getComputedStyle(T.rows[1]).display === 'table-row' && getComputedStyle(T.tHead).display !== 'none'));
+    t('10o. iPhone の幅でも表の形のまま（見出しの行が出る）', await m.p.$eval('#revVac .rev-tbl', (T) => getComputedStyle(T.rows[1]).display === 'table-row' && getComputedStyle(T.tHead).display !== 'none'));
+    /* 画面の下に固定の帯（一覧・新規…）は、文章の上を通るだけ。いちばん下まで送った時に、何も帯の下に残らない */
+    const end = await m.p.evaluate(async () => { window.scrollTo(0, document.documentElement.scrollHeight); await new Promise((k) => setTimeout(k, 200)); return { last: document.getElementById('revRoot').getBoundingClientRect().bottom, bar: document.querySelector('.bnav').getBoundingClientRect().top }; });
+    t('10p. iPhone の幅で、いちばん下まで送ると最後の文章が下の帯に隠れない', end.last <= end.bar, end);
+    await m.p.evaluate(() => { document.querySelectorAll('#revVac details, #revVac [aria-expanded]').forEach((d) => { if ('open' in d) d.open = true; }); });   /* 畳んだ表も開いて測る */
+    const wide = await m.p.$$eval('#revVac .rev-tw', (l) => l.filter((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 1).map((e) => e.querySelector('caption').textContent + ' ' + e.scrollWidth + '>' + e.clientWidth));
+    t('10q. iPhone の幅で、表の右側が切れない（横に送らなくても全部の列が見える）', wide.length === 0, wide);
+    await m.p.evaluate(() => { document.querySelectorAll('#revVac details').forEach((d) => { d.open = false; }); });
+    /* 固定の帯・見出し・報告のボタンが、文章に重なって写らないように */
+    if (shots) await m.p.evaluate(() => { document.querySelectorAll('body *').forEach((e) => { if (/fixed|sticky/.test(getComputedStyle(e).position)) e.style.visibility = 'hidden'; }); });
     if (shots) await m.p.locator('#revVac').screenshot({ path: path.join(shots, 'vac-iphone.png') });
     await m.ctx.close();
   }

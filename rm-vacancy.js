@@ -112,11 +112,11 @@
   function dayY(v) { return v ? v.slice(0, 4) + '/' + day(v) : '—'; }
   function lv(v) { return v ? v.replace('要介護', '介護').replace('要支援', '支援') : ''; }
   function tile(k, v, unit, s) { return '<div class="rev-tile"><div class="k">' + esc(k) + '</div><div class="v">' + esc(v) + '<small>' + esc(unit) + '</small></div><div class="s">' + esc(s) + '</div></div>'; }
-  /* tx: 字の列の番号（左にそろえる。ほかは数の列＝右） */
+  /* tx: 字の列の番号（左にそろえる。ほかは数の列＝右）。5列以上の表は、iPhone の幅では1行を「項目：値」の縦並びにする（右側が切れないように・見出しは data-h・本人指示 2026-12-26） */
   function table(cap, heads, rows, foot, tx) {
     function c1(i) { return (tx || []).indexOf(i) >= 0 ? ' class="tx"' : ''; }
-    return '<div class="rev-tw"><table class="rev-tbl vac-tbl"><caption>' + esc(cap) + '</caption><thead><tr>' + heads.map(function (h, i) { return '<th scope="col"' + c1(i) + '>' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>'
-      + rows.map(function (r) { return '<tr>' + r.map(function (c, i) { return i ? '<td' + c1(i) + '>' + esc(c) + '</td>' : '<th scope="row">' + esc(c) + '</th>'; }).join('') + '</tr>'; }).join('') + '</tbody>'
+    return '<div class="rev-tw"><table class="rev-tbl vac-tbl' + (heads.length > 4 ? ' vac-stack' : '') + '"><caption>' + esc(cap) + '</caption><thead><tr>' + heads.map(function (h, i) { return '<th scope="col"' + c1(i) + '>' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>'
+      + rows.map(function (r) { return '<tr>' + r.map(function (c, i) { return i ? '<td' + c1(i) + ' data-h="' + esc(heads[i]) + '">' + esc(c) + '</td>' : '<th scope="row">' + esc(c) + '</th>'; }).join('') + '</tr>'; }).join('') + '</tbody>'
       + (foot ? '<tfoot><tr>' + foot.map(function (c, i) { return i ? '<td' + c1(i) + '>' + esc(c) + '</td>' : '<th scope="row">' + esc(c) + '</th>'; }).join('') + '</tr></tfoot>' : '') + '</table></div>';
   }
   function fold(key, title, body) {

@@ -1806,6 +1806,16 @@ body.meal-on #sc-list{max-width:none}
 .vac-fold ul{line-height:1.7}
 .vac-link{display:inline-flex; align-items:center; text-decoration:none}
 @media (max-width:899px){ .vac-two{grid-template-columns:minmax(0,1fr)} }
+/* iPhone: 5列以上の表は、右側が切れないように1行ずつ「項目：値」の縦並びにする（2026-12-26 本人指示） */
+@media (max-width:700px){
+  #revRoot .vac-tbl:not(.vac-stack) th,#revRoot .vac-tbl:not(.vac-stack) td{padding:8px 6px; font-size:0.875rem}
+  #revRoot .vac-stack,#revRoot .vac-stack caption,#revRoot .vac-stack tbody{display:block; width:100%}
+  #revRoot .vac-stack thead{display:none}
+  #revRoot .vac-stack tbody tr{display:block; padding:8px 12px; border-top:1px solid var(--g2)}
+  #revRoot .vac-stack tbody th,#revRoot .vac-stack tbody td{display:flex; justify-content:space-between; gap:12px; border:0; padding:3px 0; white-space:normal; overflow-wrap:anywhere; text-align:end}
+  #revRoot .vac-stack tbody th{text-align:start; font-weight:700}
+  #revRoot .vac-stack tbody td::before{content:attr(data-h); flex:none; color:var(--g7)}
+}
 @media print{ .rev{display:none!important} }
 /* 見出しの「← メニュー」（ホーム画面から開いた iPhone でもメニューへ戻れるように・画面だけ・印刷しない・2026-11-12） */
 .su-menu-back{display:inline-flex;align-items:center;flex:0 0 auto;white-space:nowrap;text-decoration:none}
