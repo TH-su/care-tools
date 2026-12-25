@@ -19,7 +19,7 @@
   'use strict';
   var isNode = typeof require !== 'undefined' && typeof window === 'undefined';
   var Rates = isNode ? require('./payroll-rates.js') : root.PayrollRates;
-  var CALC_VER = 'payroll-calc-12';   /* 2026-12-23: 残業の分け方（1.0倍で数える時間・改定日の後の時間）と、改定の月の月額の「半分ずつ」、入社・退職の月の残業の単価から固定残業の手当を外す（本人指示）。 2026-12-22: 勤怠の手当にオンコール手当（kt_oncall・回数×単価・freee から取り込んだ月分でも払う）を足した（本人指示）。 2026-12-21: 入社・退職の月（hourly8）の固定残業代に含む時間の日割りを、平日の数でなく出勤した日数（有休の日を含む）で数えるようにした（代表者の決定）。 2026-12-21: 給与の設定に「入社・退職の月の数え方」（prorate_mode: 'hourly8'＝(月給＋毎月の定額の手当)÷月平均所定労働時間を切り上げた時給×働いた時間・残業も同じ時給・固定残業代の含む時間は日割り・入職日と退職日は職員マスタを先に・代表者の決定 2026-12-21「入職月の時給」）と「期間の途中の改定」（mid_change・改定日で期間を分けて数える）を足した（どちらも既定は切＝今までと同じ額）。 2026-12-17: freee の月の集計を取り込んだ月分の「出勤日数×単価」（通勤手当など）の日数から、freee の労働日数に入っている有休の日を除くようにした。 2026-12-09: 勤怠の手当の反証レビューの直し（手当の設定を保存しないで締めた月分・手当の無い控え・同じ名前の手当の知らせ）。 2026-12-08: 勤怠の手当（定義の code が kt_ で始まる回数の手当）を勤怠の締めの控えの額で払うようにした。 2026-12-05: 控除の定義の印「賃金から外す」（wage_out）を足した（選択制の掛金を支給のマイナスにする）。 2026-11-28: 回数・日数・時間の手当の月の上限（cap・統合 0146）を足した。 2026-11-23: 電算機特例に令和9年分の式を足した。 2026-11-21: 時給・日給の有休、日給の法定休日の差、乙欄、通勤手当の非課税限度を直した（確定した明細の指紋で前の版と区別する） */
+  var CALC_VER = 'payroll-calc-13';   /* 2026-12-26: 勤怠を使う人で、期間に勤務も有休（有給の特別休暇を含む）も無い月は、月給・定額の手当・月額の通勤手当を払わないようにした（本人指示）。 2026-12-23: 残業の分け方（1.0倍で数える時間・改定日の後の時間）と、改定の月の月額の「半分ずつ」、入社・退職の月の残業の単価から固定残業の手当を外す（本人指示）。 2026-12-22: 勤怠の手当にオンコール手当（kt_oncall・回数×単価・freee から取り込んだ月分でも払う）を足した（本人指示）。 2026-12-21: 入社・退職の月（hourly8）の固定残業代に含む時間の日割りを、平日の数でなく出勤した日数（有休の日を含む）で数えるようにした（代表者の決定）。 2026-12-21: 給与の設定に「入社・退職の月の数え方」（prorate_mode: 'hourly8'＝(月給＋毎月の定額の手当)÷月平均所定労働時間を切り上げた時給×働いた時間・残業も同じ時給・固定残業代の含む時間は日割り・入職日と退職日は職員マスタを先に・代表者の決定 2026-12-21「入職月の時給」）と「期間の途中の改定」（mid_change・改定日で期間を分けて数える）を足した（どちらも既定は切＝今までと同じ額）。 2026-12-17: freee の月の集計を取り込んだ月分の「出勤日数×単価」（通勤手当など）の日数から、freee の労働日数に入っている有休の日を除くようにした。 2026-12-09: 勤怠の手当の反証レビューの直し（手当の設定を保存しないで締めた月分・手当の無い控え・同じ名前の手当の知らせ）。 2026-12-08: 勤怠の手当（定義の code が kt_ で始まる回数の手当）を勤怠の締めの控えの額で払うようにした。 2026-12-05: 控除の定義の印「賃金から外す」（wage_out）を足した（選択制の掛金を支給のマイナスにする）。 2026-11-28: 回数・日数・時間の手当の月の上限（cap・統合 0146）を足した。 2026-11-23: 電算機特例に令和9年分の式を足した。 2026-11-21: 時給・日給の有休、日給の法定休日の差、乙欄、通勤手当の非課税限度を直した（確定した明細の指紋で前の版と区別する） */
 
   var DEFAULTS = {
     si_month: 'next', tax_method: 'table', prefecture: '43', emp_ins_kind: 'general',
@@ -314,7 +314,7 @@
       if (isDate(MS.retire_date)) { if (isDate(P.retire_date) && P.retire_date !== MS.retire_date) warn('retire_differs', '退職日が職員マスタ（' + MS.retire_date + '）と給与の設定（' + P.retire_date + '）で違います（職員マスタの日で数えました）'); RET = MS.retire_date; }
     }
     if ((isDate(RET) && RET < period.from) || (isDate(ENT) && ENT > period.to)) {
-      warn('out_of_period', '期間の外に退職・入社している人です（満額で数えています・計算から外すか確かめてください）');
+      warn('out_of_period', '期間の外に退職・入社している人です（計算から外すか確かめてください）');
     }
 
     var type = P.pay_type, board = type === 'board';
@@ -412,6 +412,14 @@
       a0.paid = tot; return v0;
     }
     var attFull = att;
+    /* 勤務も有休も無い月（本人指示 2026-12-26「特別な指示がない限りは給与が発生しない」）: 勤怠を使う人（役員・「勤怠を使わない」の人を除く）で、期間の全体に
+       働いた時間・出勤日数・有休・有給の特別休暇が1つも無い時は、勤怠と関係なく決まる支給（月給・定額の手当・手入力の回数の手当・月額の通勤手当）を払わない。
+       勤怠の集計が無い人も同じ。払う時の指示は、勤怠に有休を入れる・「勤怠を使わない」を付ける・「その月だけの調整」に入れる、のどれか。
+       改定で分けた月は区切りごとでなく期間の全体で見る。控除（社会保険・住民税など）は今までどおり数える */
+    var NO_WORK = !P.no_attendance && !['workMin', 'workDays', 'schedInMin', 'legalInOverMin', 'legalOverMin', 'holidayMin', 'paidDays', 'paidMin', 'hourlyPaidMin', 'specialPaidDays', 'specialPaidMin'].some(function (k) {
+      return !!attFull && Number(attFull[k]) > 0;
+    });
+    var NO_WORK_TXT = '勤務も有休も無い月のため払いません', noWorkCut = 0;
     /* 支給の集め（行ごとに属性を持つ） */
     var pays = [];   /* {amount:int, tax:bool, labor:bool, fixed:bool, nontax:int} */
     function pay(code, name, qty, unit, amount, basis, at) {
@@ -420,7 +428,7 @@
     }
     /* 支給の部（区切りごと・分けない時は1回）。false を返したら計算をやめる */
     function payPart(P, att, sg) {
-    var type = P.pay_type, board = type === 'board';
+    var type = P.pay_type, board = type === 'board', noWork = NO_WORK && !board && P.no_attendance !== true;   /* 途中の改定から「勤怠を使わない」にした区切りは、その区切りの分を払う */
     if (['monthly', 'hourly', 'daily', 'board'].indexOf(type) < 0) { warn('pay_type', '給与形態が決まっていません'); return false; }
     var avgH = decQ(num(P.avg_month_hours, 1, 300, S.avg_month_hours_default));
     var avgD = decQ(num(P.avg_month_days, 1, 31, S.avg_month_days_default));
@@ -498,7 +506,10 @@
 
     /* 基本給 */
     var basePaid = 0;
-    if (type === 'monthly') {
+    if (type === 'monthly' && noWork) {
+      noWorkCut += base;
+      pay('basic', '基本給', null, base, 0, NO_WORK_TXT, { fixed: true });
+    } else if (type === 'monthly') {
       basePaid = prorated(base, 'basic');
       pay('basic', '基本給', prorate ? (prorate.mode === 'hourly8' ? prorate.min : prorate.days) : null, base, basePaid, prorate ? (prorate.mode === 'hourly8' ? '入職・退職の月 時給' + qNum(prorate.unit) + '（(月給' + base + (prorate.fsum ? '＋毎月の手当' + prorate.fsum : '') + ')÷月平均所定労働時間' + qNum(avgH) + '・切り上げ）×働いた時間（所定内＋有休）' + prorate.min + '分÷60' :
         '日割り ' + base + '÷平均所定労働日数×' + prorate.days + '日') : (sg ? '月給' + base + '×' + shTxt(sg) : '月給'), { fixed: true });
@@ -600,6 +611,9 @@
         if (calc === 'fixed' && prorate && prorate.mode === 'hourly8' && def.sec === 'pay') {
           v = 0; basis = '入職・退職の月は時給に含めて基本給で払いました';
           if (at.min_wage) minWageFixed += amt;
+        } else if (calc === 'fixed' && noWork) {
+          v = 0; basis = NO_WORK_TXT; noWorkCut += amt;
+          if (at.min_wage) minWageFixed += amt;
         } else if (calc === 'fixed') {
           v = at.prorate ? prorated(amt, 'f' + def.code + '#' + nth) : share('f' + def.code + '#' + nth, amt);
           basis = at.prorate && prorate ? '日割り' : (sg ? '定額' + amt + '×' + shTxt(sg) : '定額');
@@ -619,7 +633,9 @@
             if (sg && !sg.last && !(src && src !== 'manual')) continue;
             qty = src && src !== 'manual' ? Math.max(0, Number((A.counts || {})[src]) || 0) : Math.max(0, Number(a.count) || 0);
             basis = '回数×単価';
-          } else if (calc === 'night_shift') { qty = m('nightShiftCount'); basis = '夜勤回数×単価'; }
+            /* 記号の回数・夜勤の回数は予定（シフト）から数えるので、勤務の無い月は回数があっても払わない */
+            if (noWork && qty > 0) { noWorkCut += amt; qty = 0; basis = NO_WORK_TXT; }
+          } else if (calc === 'night_shift') { qty = m('nightShiftCount'); basis = '夜勤回数×単価'; if (noWork && qty > 0) { noWorkCut += amt; qty = 0; basis = NO_WORK_TXT; } }
           else if (calc === 'day') {
             /* freee の月の集計を取り込んだ月分（A.imported）は、freee の労働日数に有休の日が入っているので、1日まるごとの有休の日数を除く。
                半日の有休の日は働いた日なので除かない（freee の明細と同じ・2026-12-17 本人指示） */
@@ -729,7 +745,7 @@
     }
 
     /* 欠勤・遅刻早退の控除（月給だけ・マイナスの支給） */
-    if (type === 'monthly' && att) {
+    if (type === 'monthly' && att && !noWork) {
       var dBase = base + attBaseFixed, capLeft = basePaid + attBaseFixed;
       var hu = roundQ(qDiv(intQ(dBase), avgH), S.round.deduct_unit);
       /* 欠勤の日数（半日きざみ・欠勤の印の日に半日の休暇があると 0.5 日）×日額＋欠勤の分（欠勤の印の日の休暇で埋まらない残り）×時間単価（再確認の反証 2026-11-20・仮置き）。
@@ -764,7 +780,8 @@
     }
 
     /* 通勤（非課税は限度まで） */
-    var cm0 = P.commute && typeof P.commute === 'object' ? int(P.commute.monthly) : 0, cm = cm0 > 0 ? share('commute', cm0) : 0;
+    var cm0 = P.commute && typeof P.commute === 'object' ? int(P.commute.monthly) : 0, cm = cm0 > 0 && !noWork ? share('commute', cm0) : 0;
+    if (noWork) noWorkCut += cm0;
     if (cm > 0) {
       var lim = R.commuteLimit ? R.commuteLimit(payDate, P.commute.means, P.commute.distance_km == null || P.commute.distance_km === '' ? NaN : Number(P.commute.distance_km), P.commute.parking_monthly) : null;
       var nt = cm;
@@ -812,6 +829,9 @@
       mergeSegLines(lines, segLines, SEG);
       if (SEG.some(function (s7) { return s7.profile.pay_type !== P.pay_type; })) warn('mid_paytype', '給与形態が期間の途中で変わっています（区切りごとの形態で数えました）');
     }
+
+    if (noWorkCut > 0) warn('no_work_no_pay', (attFull ? '勤務も有休も無い月のため、基本給・定額の手当・月額の通勤手当は払いません（0円）。' : '勤怠の集計が無いため、基本給・定額の手当・月額の通勤手当は 0円です。勤怠を締める前の時は、締めてから計算し直してください。') +
+      '払う時は、' + (attFull && attFull.imported === true ? '勤怠の取り込みの有休の日数を直すか' : '有休の日を勤怠に入れるか') + '、職員の給与設定の「勤怠を使わない」を付けるか、「その月だけの調整」に入れてください');
 
     /* 勤怠の手当と給与の設定の手当の二重の知らせ（止めない・2026-12-08・文は仮置き）。調整の行は見ない */
     function payAmt(code) { for (var j = 0; j < lines.length; j++) if (lines[j].sec === 'pay' && lines[j].code === code) return lines[j].amount; return 0; }

@@ -17,8 +17,11 @@ function t(n, c, e) { if (c) { pass++; console.log('  ✓ ' + n); } else { fail+
 function eq(n, a, b) { t(n + '（' + b + '）', a === b, a); }
 
 const PERIOD = { from: '2026-11-16', to: '2026-12-15' };
+/* 2026-12-26: 勤務も有休も無い月は月給を払わない決まりにした。勤怠を {} や一部の鍵だけで渡す場面は「ふつうに働いた月」のつもりなので、
+   実働（workMin）を書いていない時だけ 9600分を補う（額の期待は変えない）。勤務の無い月の試験は payroll_nowork_test.js */
+const CI = (o) => C.computeItem(o && o.att && o.att.workMin === undefined ? Object.assign({}, o, { att: Object.assign({ workMin: 9600 }, o.att) }) : o);
 function run(profile, att, extra) {
-  return C.computeItem(Object.assign({ ym: '2026-12', period: PERIOD, payDate: '2026-12-25', settings: {}, profile, allowanceDefs: [], att: att === undefined ? {} : att, adjustments: [] }, extra || {}));
+  return CI(Object.assign({ ym: '2026-12', period: PERIOD, payDate: '2026-12-25', settings: {}, profile, allowanceDefs: [], att: att === undefined ? {} : att, adjustments: [] }, extra || {}));
 }
 const L = (it, code) => { const l = it.lines.find((x) => x.code === code); return l ? l.amount : undefined; };
 const W = (it, code) => it.warnings.some((w) => w.code === code);
@@ -231,7 +234,7 @@ eq('40歳到達日（1986-12-02 生）＝2026-12-01', C.reachDate('1986-12-02', 
 eq('40歳到達月（1986-01-01 生）＝2025-12', C.reachYm('1986-01-01', 40), '2025-12');
 eq('2/29 生まれの平年の誕生日は 3/1（前日 2/28 に到達）', C.reachDate('1988-02-29', 39), '2027-02-28');
 function careOf(birth, settings, ym) {
-  return L(C.computeItem({ ym: ym || '2026-12', period: PERIOD, payDate: '2026-12-25', settings: settings || {}, profile: { pay_type: 'monthly', base: 300000, birth_date: birth, ins: INS(300000, 300000), tax: { col: 'none' } }, att: {} }), 'care');
+  return L(CI({ ym: ym || '2026-12', period: PERIOD, payDate: '2026-12-25', settings: settings || {}, profile: { pay_type: 'monthly', base: 300000, birth_date: birth, ins: INS(300000, 300000), tax: { col: 'none' } }, att: {} }), 'care');
 }
 eq('介護: 12/2 生まれは 12/1 到達＝11月分は無し', careOf('1986-12-02'), undefined);
 eq('介護: 11/2 生まれは 11/1 到達＝11月分から', careOf('1986-11-02'), 2430);
@@ -250,7 +253,7 @@ eq('健保: 75歳の誕生日が12/15（11月分は引く）', healthOf('1951-12
 t('生年月日が空の警告', W(run({ pay_type: 'monthly', base: 300000, ins: INS(300000, 300000), tax: { col: 'none' } }, {}), 'birth_missing'));
 
 console.log('6. 翌月・当月徴収と資格の取得・喪失');
-function hp(ins, si) { return L(C.computeItem({ ym: '2026-12', period: PERIOD, payDate: '2026-12-25', settings: { si_month: si || 'next' }, profile: { pay_type: 'monthly', base: 300000, birth_date: '1990-01-01', ins: Object.assign({ emp: { on: false } }, ins), tax: { col: 'none' } }, att: {} }), 'health'); }
+function hp(ins, si) { return L(CI({ ym: '2026-12', period: PERIOD, payDate: '2026-12-25', settings: { si_month: si || 'next' }, profile: { pay_type: 'monthly', base: 300000, birth_date: '1990-01-01', ins: Object.assign({ emp: { on: false } }, ins), tax: { col: 'none' } }, att: {} }), 'health'); }
 eq('翌月徴収: 11月取得 → 12月分の明細で11月分を引く', hp({ health: { on: true, from: '2026-11-20', std: 300000 } }), 15120);
 eq('翌月徴収: 12月取得 → 引かない', hp({ health: { on: true, from: '2026-12-01', std: 300000 } }), undefined);
 eq('当月徴収: 12月取得 → 12月分を引く', hp({ health: { on: true, from: '2026-12-01', std: 300000 } }, 'current'), 15120);
@@ -259,7 +262,7 @@ eq('喪失日 11/30（11/29 退職）→ 11月分は無し', hp({ health: { on: 
 eq('当月徴収で喪失日 12/1 → 12月分は無し', hp({ health: { on: true, from: '2020-04-01', to: '2026-12-01', std: 300000 } }, 'current'), undefined);
 eq('同月得喪（11/5 取得・11/20 喪失）→ 11月分は1か月分', hp({ health: { on: true, from: '2026-11-05', to: '2026-11-20', std: 300000 } }), 15120);
 eq('同月得喪（10月）→ 11月分は無し', hp({ health: { on: true, from: '2026-10-05', to: '2026-10-20', std: 300000 } }), undefined);
-eq('ins.to が無い時は退職日の翌日を喪失日とする（11/30 退職→11月分あり）', L(C.computeItem({ ym: '2026-12', period: PERIOD, payDate: '2026-12-25', settings: {},
+eq('ins.to が無い時は退職日の翌日を喪失日とする（11/30 退職→11月分あり）', L(CI({ ym: '2026-12', period: PERIOD, payDate: '2026-12-25', settings: {},
   profile: { pay_type: 'monthly', base: 300000, birth_date: '1990-01-01', retire_date: '2026-11-30', ins: { health: { on: true, from: '2020-04-01', std: 300000 } }, tax: { col: 'none' } }, att: {} }), 'health'), 15120);
 t('insCovered 取得月の前は false', C.insCovered({ from: '2026-12-01' }, {}, '2026-11') === false);
 t('insCovered 取得月は true', C.insCovered({ from: '2026-12-31' }, {}, '2026-12') === true);
@@ -268,7 +271,7 @@ t('等級表に無い標準報酬の警告', W(run({ pay_type: 'monthly', base: 
 
 console.log('7. 率表の境目（対象月・締め日）');
 {
-  const mk = (ym, si) => C.computeItem({ ym, period: { from: C.addDays(ym + '-15', -29), to: ym + '-15' }, payDate: ym + '-25', settings: { si_month: si || 'next' }, profile: { pay_type: 'monthly', base: 300000, birth_date: '1990-01-01', ins: INS(300000, 300000), tax: { col: 'none' } }, att: {} });
+  const mk = (ym, si) => CI({ ym, period: { from: C.addDays(ym + '-15', -29), to: ym + '-15' }, payDate: ym + '-25', settings: { si_month: si || 'next' }, profile: { pay_type: 'monthly', base: 300000, birth_date: '1990-01-01', ins: INS(300000, 300000), tax: { col: 'none' } }, att: {} });
   eq('4月分の明細（対象月3月）: 支援金なし', L(mk('2026-04'), 'support'), undefined);
   eq('4月分の明細（対象月3月）: 健保は令和8年度の率', L(mk('2026-04'), 'health'), 15120);
   eq('5月分の明細（対象月4月）: 支援金あり', L(mk('2026-05'), 'support'), 345);
@@ -449,7 +452,7 @@ console.log('9. 欠勤・遅刻早退・日割り');
   eq('期間の末日の退職は日割りしない', L(it3, 'basic'), 200000);
   const it4 = run({ pay_type: 'monthly', base: 200000, entry_date: '2026-11-20', ins: {}, tax: { col: 'none' } }, { schedDays: 30 });
   eq('日割りは満額を超えない', L(it4, 'basic'), 200000);
-  const it5 = C.computeItem({ ym: '2026-12', period: PERIOD, payDate: '2026-12-25', settings: { holidays: ['2026-12-14'] },
+  const it5 = CI({ ym: '2026-12', period: PERIOD, payDate: '2026-12-25', settings: { holidays: ['2026-12-14'] },
     profile: { pay_type: 'monthly', base: 217500, entry_date: '2026-12-01', no_attendance: true, ins: {}, tax: { col: 'none' } }, att: null });
   eq('勤怠が無い時は平日−祝日で数える（12/1〜15 の平日11日−祝日1日＝10日）', L(it5, 'basic'), 100000);
   const it6 = run({ pay_type: 'board', board_pay: 300000, entry_date: '2026-12-01', ins: {}, tax: { col: 'none' } }, null);
@@ -497,13 +500,13 @@ console.log('11. 警告');
   const ex = run({ pay_type: 'monthly', base: 200000, exclude: true }, {});
   t('計算から外す人は行なし', ex.lines.length === 0 && W(ex, 'excluded'));
   t('給与形態が無い', W(run({ base: 200000 }, {}), 'pay_type'));
-  t('支給日の形が違う', W(C.computeItem({ ym: '2026-12', period: PERIOD, payDate: '12/25', profile: { pay_type: 'monthly', base: 1 } }), 'badinput'));
-  t('支給日の年の税額表が無い（2028年）', W(C.computeItem({ ym: '2028-01', period: { from: '2027-12-16', to: '2028-01-15' }, payDate: '2028-01-25', profile: { pay_type: 'monthly', base: 300000, ins: {}, tax: { col: 'kou', dependents: 0 } }, att: {} }), 'tax_table_missing'));
+  t('支給日の形が違う', W(CI({ ym: '2026-12', period: PERIOD, payDate: '12/25', profile: { pay_type: 'monthly', base: 1 } }), 'badinput'));
+  t('支給日の年の税額表が無い（2028年）', W(CI({ ym: '2028-01', period: { from: '2027-12-16', to: '2028-01-15' }, payDate: '2028-01-25', profile: { pay_type: 'monthly', base: 300000, ins: {}, tax: { col: 'kou', dependents: 0 } }, att: {} }), 'tax_table_missing'));
 }
 
 console.log('12. 源泉（令和8年と9年の切り替え・乙欄・扶養7人超・電算機特例）');
 {
-  const mk = (payDate, ym, tax, base) => C.computeItem({ ym, period: { from: ym === '2027-01' ? '2026-12-16' : '2026-11-16', to: ym === '2027-01' ? '2027-01-15' : '2026-12-15' }, payDate,
+  const mk = (payDate, ym, tax, base) => CI({ ym, period: { from: ym === '2027-01' ? '2026-12-16' : '2026-11-16', to: ym === '2027-01' ? '2027-01-15' : '2026-12-15' }, payDate,
     settings: {}, profile: { pay_type: 'monthly', base: base || 300000, ins: {}, tax }, att: {} });
   eq('2026-12-25 支給・30万・甲0人（令和8年分 299,000〜302,000＝7930）', L(mk('2026-12-25', '2026-12', { col: 'kou', dependents: 0 }), 'income_tax'), 7930);
   eq('2027-01-25 支給・30万・甲0人（令和9年分＝7760）', L(mk('2027-01-25', '2027-01', { col: 'kou', dependents: 0 }), 'income_tax'), 7760);
@@ -516,11 +519,11 @@ console.log('12. 源泉（令和8年と9年の切り替え・乙欄・扶養7人
   eq('甲・扶養10人は0円より下げない', L(mk('2026-12-25', '2026-12', { col: 'kou', dependents: 10 }, 500000), 'income_tax'), 0);
   eq('区分 none は0円・行も無い', L(mk('2026-12-25', '2026-12', { col: 'none' }), 'income_tax'), undefined);
   eq('電算機特例の検算例（A=175000・扶養2＝210円）', C.taxComputerR8(175000, 2), 210);
-  eq('電算機特例: 設定で選ぶ', L(C.computeItem({ ym: '2026-12', period: PERIOD, payDate: '2026-12-25', settings: { tax_method: 'computer' }, profile: { pay_type: 'monthly', base: 175000, ins: {}, tax: { col: 'kou', dependents: 2 } }, att: {} }), 'income_tax'), 210);
-  const c9 = C.computeItem({ ym: '2027-01', period: { from: '2026-12-16', to: '2027-01-15' }, payDate: '2027-01-25', settings: { tax_method: 'computer' }, profile: { pay_type: 'monthly', base: 300000, ins: {}, tax: { col: 'kou', dependents: 0 } }, att: {} });
+  eq('電算機特例: 設定で選ぶ', L(CI({ ym: '2026-12', period: PERIOD, payDate: '2026-12-25', settings: { tax_method: 'computer' }, profile: { pay_type: 'monthly', base: 175000, ins: {}, tax: { col: 'kou', dependents: 2 } }, att: {} }), 'income_tax'), 210);
+  const c9 = CI({ ym: '2027-01', period: { from: '2026-12-16', to: '2027-01-15' }, payDate: '2027-01-25', settings: { tax_method: 'computer' }, profile: { pay_type: 'monthly', base: 300000, ins: {}, tax: { col: 'kou', dependents: 0 } }, att: {} });
   /* 2026-11-23: 令和9年分の式を足したので、前の「式が無い → 税額表」の場面は 2028 年の支給へ移した */
   t('電算機特例 2027-01-25 支給は令和9年分の式（警告なし）', !W(c9, 'tax_computer_unavailable') && L(c9, 'income_tax') === 7740);   /* (300,000−96,667−51,667)×5.105%＝7,742.5→7,740（税額表なら 7,760） */
-  const c10 = C.computeItem({ ym: '2028-01', period: { from: '2027-12-16', to: '2028-01-15' }, payDate: '2028-01-25', settings: { tax_method: 'computer' }, profile: { pay_type: 'monthly', base: 300000, ins: {}, tax: { col: 'kou', dependents: 0 } }, att: {} });
+  const c10 = CI({ ym: '2028-01', period: { from: '2027-12-16', to: '2028-01-15' }, payDate: '2028-01-25', settings: { tax_method: 'computer' }, profile: { pay_type: 'monthly', base: 300000, ins: {}, tax: { col: 'kou', dependents: 0 } }, att: {} });
   t('電算機特例 2028 年の支給は式が無い → 警告', W(c10, 'tax_computer_unavailable'));
   /* 国税庁 denshi_01.pdf の計算例（令和8年分・令和9年分）。扶養の数は配偶者を含めた源泉控除対象の人数 */
   eq('令和8年分の例2（446,000・配偶者＋7人＝940）', C.taxComputer(446000, 8, 2026), 940);
@@ -659,7 +662,7 @@ console.log('14. 反証レビューの直し（2026-11-19）');
   t('法定休日の勤務が無ければ警告なし', !W(run({ pay_type: 'daily', base: 9000, day_hours: 8, ins: {}, tax: { col: 'none' } }, { workDays: 10 }), 'holiday_days_unknown'));
 }
 { /* 5 当月徴収の資格を取った月の取りこぼし */
-  const mk = (from, si) => C.computeItem({ ym: '2026-12', period: PERIOD, payDate: '2026-12-25', settings: { si_month: si },
+  const mk = (from, si) => CI({ ym: '2026-12', period: PERIOD, payDate: '2026-12-25', settings: { si_month: si },
     profile: { pay_type: 'monthly', base: 300000, birth_date: '1990-01-01', entry_date: from, ins: { health: { on: true, from, std: 300000 }, pension: { on: true, from, std: 300000 } }, tax: { col: 'none' } }, att: { schedDays: 15 } });
   t('当月徴収で 11/20 取得（11月分を引く明細が無い）→ 警告', W(mk('2026-11-20', 'current'), 'si_first_month_missed'));
   t('当月徴収で 12/1 取得 → 警告なし', !W(mk('2026-12-01', 'current'), 'si_first_month_missed'));
