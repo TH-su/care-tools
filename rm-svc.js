@@ -77,13 +77,17 @@
   function dirty(S, rid) { var L = lastOf(S, rid); return changed(S, rid) || !!L && S.f[rid].from !== L.from; }
   /* 送る形: 行が無い方は足す。ある方は、内容が変わって「◯月分から変わる」の時だけ足し、ほかは今の行を直す */
   function isNew(S, rid) { return !lastOf(S, rid) || S.f[rid].mode === 'new'; }
-  /* 内容を初めて変えた時の既定: 今月より前からの方は「今月分から変わる」・この窓で今入れたばかりの方と、これから始まる方は「直す」 */
+  /* 内容を初めて変えた時の既定: 今月より前からの方は「今月分から変わる」・先に「いつから」を後の月へ動かした方は、その月から変わる
+     （前の月の内容を黙って消さない）・この窓で今足したばかりの方と、これから始まる方は「直す」 */
+  /* 「◯月分から変わる」を選んだ時に入る月（今の行より後で、できるだけ今月） */
+  function nextFrom(S, L) { return !L || L.from < S.ym ? S.ym : C.ymAdd(L.from, 1); }
   function setMode(S, rid) {
     var f = S.f[rid], L = lastOf(S, rid);
     if (!L) return;
     if (!changed(S, rid)) { if (f.mode) { f.mode = ''; f.from = L.from; } return; }
     if (f.mode) return;
-    if (!S.mine[rid] && L.from < S.ym && f.from === L.from) { f.mode = 'new'; f.from = S.ym; } else f.mode = 'edit';
+    if (f.from > L.from) f.mode = 'new';
+    else if (!S.mine[rid] && L.from < S.ym && f.from === L.from) { f.mode = 'new'; f.from = S.ym; } else f.mode = 'edit';
   }
   function dirtyList(S) { return S.order.filter(function (rid) { return dirty(S, rid); }); }
   function rateDirty(S) { return !!S.rf && JSON.stringify(S.rf) !== JSON.stringify(rateForm(S)); }
@@ -136,7 +140,7 @@
       paint();
     });
   }
-  function rateForm(S) { var r = C.last(S.rates), o = { from: r ? r.from : C.BASE, mode: r ? 'new' : '' }; if (r) o.from = r.from < S.ym ? S.ym : C.ymAdd(r.from, 1); RATE_F.forEach(function (x) { o[x[0]] = r ? String(r[x[0]]) : (x[0] === 'tax' ? '10' : ''); }); return o; }
+  function rateForm(S) { var r = C.last(S.rates), o = { from: r ? r.from : C.BASE, mode: r ? 'new' : '' }; if (r) o.from = nextFrom(S, r); RATE_F.forEach(function (x) { o[x[0]] = r ? String(r[x[0]]) : (x[0] === 'tax' ? '10' : ''); }); return o; }
   function reload() {
     var S = st; if (!S || S.saving || S.loading) return;
     if (!dirtyAny(S)) return load();
@@ -153,7 +157,7 @@
       if (er === 'conflict' && Array.isArray(d.rows)) {
         var L = C.last(d.rows);
         S.rows[rid] = d.rows;
-        if (L && L.from === f.from && C.same(v, L)) { S.f[rid] = formOf(L); delete S.err[rid]; S.ok[rid] = S.mine[rid] = true; return 'ok'; }   // 前の保存が届いていた（答えだけ受け取れなかった）時
+        if (L && L.from === f.from && C.same(v, L)) { S.f[rid] = formOf(L); delete S.err[rid]; S.ok[rid] = true; if (nw) S.mine[rid] = true; return 'ok'; }   // 前の保存が届いていた（答えだけ受け取れなかった）時
         if (L) f.mode = f.from > L.from ? 'new' : 'edit';
         S.err[rid] = 'ほかの画面で先に変わっていました（今の保存: ' + (L ? words(L) : 'なし') + '）。この入力で上書きする時は、もう一度保存を押してください。';
         delete S.ok[rid]; return 'ng';
@@ -165,7 +169,7 @@
   function done(S, rid, v, from, nw) {
     var L = lastOf(S, rid), r = { rid: rid, from: from, ex: v.ex, me: v.me, ti: v.ti, mi: v.mi, to: v.to, ty: v.ty, rev: nw || !L ? 1 : L.rev + 1 };
     S.rows[rid] = (S.rows[rid] || []).filter(function (x) { return nw || x !== L; }).concat([r]);
-    S.f[rid] = formOf(r); delete S.err[rid]; S.ok[rid] = S.mine[rid] = true;
+    S.f[rid] = formOf(r); delete S.err[rid]; S.ok[rid] = true; if (nw) S.mine[rid] = true;   // 直しただけの方は、次の変更も「◯月分から変わる」を既定にする
   }
   /* 月の並びの確かめ（足す時はいちばん新しい行より後・直す時は1つ前の行より後） */
   function fromBad(rows, from, nw) {
@@ -207,12 +211,12 @@
     RATE_F.forEach(function (x) { var t = String(S.rf[x[0]]).trim(), n = t === '' ? null : C.num(t.replace(/[%％]$/, ''), x[2]); if (n === null && !bad) bad = '「' + x[1] + '」を数字で入れてください。'; v[x[0]] = n; });
     bad = bad || fromBad(S.rates, from, nw);
     if (bad) { S.rmsg = { err: true, t: bad }; paintRates(S); return; }
-    S.saving = true; S.rmsg = { t: '保存しています…' }; paintRates(S); foot(S);
+    S.saving = true; S.rmsg = { t: '保存しています…' }; paint();   // 入居者の行も押せなくする（保存の間に入れた分が黙って消えないように）
     rpc('res_svc_rates_put', { p_from: from, p_new: nw, p_ex: v.ex, p_me: v.me, p_ti: v.ti, p_unit: v.unit, p_tax: v.tax, p_ver: C.ver(S.rates) }).then(function (d) {
       if (st !== S) return;
       var N = d && d.error === 'conflict' && Array.isArray(d.rows) ? C.last(d.rows) : null, hit = !!N && N.from === from && RATE_F.every(function (x) { return N[x[0]] === v[x[0]]; });
       if (N) S.rates = d.rows;
-      else if (d && d.ok === true) { v.from = from; v.rev = nw ? 1 : L.rev + 1; S.rates = S.rates.filter(function (x) { return nw || x !== L; }).concat([v]); }
+      else if (d && d.ok === true) { v.from = from; v.rev = nw ? 1 : L.rev + (d.written === false ? 0 : 1); S.rates = S.rates.filter(function (x) { return nw || x !== L; }).concat([v]); }
       if (hit || d && d.ok === true) { S.rf = null; S.rmsg = { t: '単価を保存しました。' }; return; }
       if (N) { S.rf.mode = from > N.from ? 'new' : 'edit'; S.rmsg = { err: true, t: 'ほかの画面で先に単価が変わっていました（今の保存: ' + C.ymTxt(N.from) + ' ' + rateWords(N) + '）。この入力で上書きする時は、もう一度保存を押してください。' }; return; }
       S.rmsg = { err: true, t: '単価を保存できませんでした。「読み直す」を押してください。' };
@@ -225,6 +229,7 @@
 
   /* ── 描く ── */
   function msgHtml(m) { return m ? '<p class="rsv-msg' + (m.err ? ' err' : '') + '" role="' + (m.err ? 'alert' : 'status') + '">' + h(m.t) + '</p>' : ''; }
+  function rateHtml(s) { return h(s).split('・').map(function (x) { return '<span class="rsv-nb">' + x + '</span>'; }).join('・<wbr>'); }
   function rateWords(r) { return '排泄ケア ' + C.yen(r.ex) + '・食事サポート ' + C.yen(r.me) + '・定時支援 ' + C.yen(r.ti) + '・自費支援15分 ' + C.yen(r.unit) + '・消費税 ' + r.tax + '%'; }
   function rateLine(S) {   // 今月の単価と、これから変わる単価
     var a = C.at(S.rates, S.ym), o = a ? rateWords(a) : '今月分はありません';
@@ -239,22 +244,22 @@
   }
   function ratesHtml(S) {
     var o = '';
-    if (!S.rf) o = '<p class="rsv-sub"><strong>単価（税別）</strong> ' + h(rateLine(S)) + ' <button type="button" class="btn btn-gray" id="rsvREdit">単価を直す</button></p>';
+    if (!S.rf) o = '<p class="rsv-sub"><strong>単価（税別）</strong> ' + rateHtml(rateLine(S)) + ' <button type="button" class="btn btn-gray" id="rsvREdit">単価を直す</button></p>';
     else {
       o = '<div class="rsv-rates"><p class="rsv-sub"><strong>' + (S.rates.length ? '単価を直す（税別）' : '単価がまだ入っていません（税別で入れてください）') + '</strong></p><div class="rsv-rg">' +
         RATE_F.map(function (x) { return '<label class="rsv-f"><span>' + h(x[1]) + '</span><input type="text" inputmode="numeric" autocomplete="off" data-rsv-rate="' + x[0] + '" value="' + h(S.rf[x[0]]) + '"' + (S.saving ? ' disabled' : '') + '></label>'; }).join('') +
         '<label class="rsv-f"><span>いつから</span><select data-rsv-rfrom="1"' + (S.saving ? ' disabled' : '') + '>' + monthOpts(S, S.rf.from) + '</select></label></div>' +
-        (S.rates.length ? modeHtml('rate', S.rf.mode, S.rf.from, S.saving) : '') + '<div class="rsv-act"><button type="button" class="btn btn-pri" id="rsvRSave"' + (S.saving ? ' disabled' : '') + '>単価を保存</button>' + (S.rates.length ? '<button type="button" class="btn btn-gray" id="rsvRCancel"' + (S.saving ? ' disabled' : '') + '>やめる</button>' : '') + '</div></div>';
+        (S.rates.length ? modeHtml('rate', S.rf.mode, S.rf.mode === 'new' ? S.rf.from : nextFrom(S, C.last(S.rates)), S.saving) : '') + '<div class="rsv-act"><button type="button" class="btn btn-pri" id="rsvRSave"' + (S.saving ? ' disabled' : '') + '>単価を保存</button>' + (S.rates.length ? '<button type="button" class="btn btn-gray" id="rsvRCancel"' + (S.saving ? ' disabled' : '') + '>やめる</button>' : '') + '</div></div>';
     }
     return o + msgHtml(S.rmsg);
   }
   function paintRates(S) { var b = el('rsvRates'); if (st === S && b) b.innerHTML = ratesHtml(S); }
   function miTxt(S, f) { return f.miTxt !== null ? f.miTxt : f.mi ? String(S.unit === 'kai' ? Math.ceil(f.mi / 15) : f.mi) : ''; }
-  function miSub(S, f) { var m = miOf(S, f); return m ? (S.unit === 'kai' ? '＝ ' + m + '分' : '＝ ' + Math.ceil(m / 15) + '回') : ''; }
+  function miSub(S, f) { var m = miOf(S, f); return m ? (S.unit === 'kai' ? '＝ ' + m + '分' + (m % 15 ? '（' + Math.ceil(m / 15) + '回で計算）' : '') : '＝ ' + Math.ceil(m / 15) + '回') : ''; }
   /* 行の下の知らせ（描き直さずに文だけ入れ替える所） */
   function stateHtml(S, rid) {
     var f = S.f[rid], v = read(S, f), L = lastOf(S, rid), bad = C.check(v) || (dirty(S, rid) ? fromBad(S.rows[rid], f.from, isNew(S, rid)) : ''), o = '';
-    var md = L && f.mode && !C.check(v) ? modeHtml(S.order.indexOf(rid), f.mode, f.from, S.saving) : '';
+    var md = L && f.mode && !C.check(v) ? modeHtml(S.order.indexOf(rid), f.mode, f.mode === 'new' ? f.from : nextFrom(S, L), S.saving) : '';
     if (S.err[rid]) return md + '<span class="rsv-err">' + h(S.err[rid]) + '</span>';
     if (bad) return md + '<span class="rsv-err">' + h(bad) + '</span>';
     if (dirty(S, rid)) o = '<span class="rsv-dirty">保存していません</span>';
@@ -263,21 +268,25 @@
     else if (f.to === '' && S.people[rid] && S.people[rid].tk === true) o += '<span class="rsv-warn">食事・水分の欄にトロミの記載があります</span>';
     /* 今月の合計に入っている内容が、行に出ている内容と違う時・前の内容がある時に出す */
     (S.rows[rid] || []).filter(function (x) { return isNew(S, rid) || x !== L; }).forEach(function (x) { if (S.rows[rid].length > 1 || f.mode === 'new') o += '<span class="rsv-note">前の内容: ' + h(words(x)) + '</span>'; });
+    /* 今の内容の始まりを後の月へ動かす時は、間の月がどうなるかを出す */
+    if (L && !isNew(S, rid) && f.from > L.from) { var P = C.last(S.rows[rid].filter(function (x) { return x !== L; })), e = C.ymAdd(f.from, -1); o += '<span class="rsv-warn">' + h((L.from === C.BASE ? '' : C.ymTxt(L.from).replace('分から', '') + '〜') + C.ymTxt(e).replace('分から', '分') + 'までは' + (P ? '、1つ前の内容になります' : '使用なしになります')) + '</span>'; }
+    if (!L && f.from === C.BASE && C.using(v)) o += '<span class="rsv-note">前の月にも入ります。使い始めた月が分かる方は「いつから」で選んでください</span>';
     if (f.from > S.ym && C.using(v)) o += '<span class="rsv-note">これから始まる分（今月の合計に入りません）</span>';
     return md + o;
   }
   function totalTxt(S, rid) { var v = read(S, S.f[rid]); if (C.check(v)) return '—'; var t = C.monthTotal(v, C.at(S.rates, S.f[rid].from > S.ym ? S.f[rid].from : S.ym)); return t ? C.yen(t.total) : '—'; }
+  function zero(t) { return t === '0円' ? 'rsv-zero' : ''; }
   function rowHtml(S, rid, i) {
     var f = S.f[rid], w = who(rid), nm = nameOf(rid), dis = S.saving ? ' disabled' : '', a = ' data-rsv="' + h(rid) + '"';
     var L = function (s) { return h(nm + '・' + s); };
-    return '<tr id="rsvR_' + i + '"><th scope="row" class="rsv-nm"><span class="rsv-name">' + h(nm) + '</span>' + (w.room ? ' <span class="rsv-room">' + h(w.room) + '</span>' : '') + (S.people[rid].out ? ' <span class="rsv-room">（退居）</span>' : '') + '</th>' +
+    return '<tr id="rsvR_' + i + '"' + (dirty(S, rid) ? ' class="rsv-chg"' : '') + '><th scope="row" class="rsv-nm"><span class="rsv-name">' + h(nm) + '</span>' + (w.room ? ' <span class="rsv-room">' + h(w.room) + '</span>' : '') + (S.people[rid].out ? ' <span class="rsv-room">（退居）</span>' : '') + '</th>' +
       PACKS.map(function (p) { return '<td class="rsv-pk"><label class="rsv-chk"><input type="checkbox"' + a + ' data-k="' + p[0] + '" aria-label="' + L(p[1]) + '"' + (f[p[0]] ? ' checked' : '') + dis + '><span class="rsv-lbl">' + p[1] + '</span></label></td>'; }).join('') +
       '<td class="rsv-mi"><span class="rsv-lbl">自費支援</span><span class="rsv-in"><input type="text" inputmode="numeric" autocomplete="off"' + a + ' data-k="mi" aria-label="' + L('自費支援の1か月の' + (S.unit === 'kai' ? '回数' : '分数')) + '" value="' + h(miTxt(S, f)) + '"' + dis + '> ' + (S.unit === 'kai' ? '回' : '分') + '</span><span class="rsv-note" id="rsvM_' + i + '">' + h(miSub(S, f)) + '</span></td>' +
       '<td class="rsv-to"><span class="rsv-lbl">トロミ</span><select' + a + ' data-k="to" aria-label="' + L('トロミの使用') + '"' + dis + '>' + [['', '未確認'], ['y', '使う'], ['n', '使わない']].map(function (o) { return '<option value="' + o[0] + '"' + (f.to === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></td>' +
       '<td class="rsv-ty"><span class="rsv-lbl">トロミ代（月・税込）</span><span class="rsv-in"><input type="text" inputmode="numeric" autocomplete="off"' + a + ' data-k="ty" id="rsvY_' + i + '" aria-label="' + L('トロミ代の月額（税込・円）') + '" value="' + h(f.ty) + '"' + (f.to === 'y' && !S.saving ? '' : ' disabled') + '> 円</span></td>' +
       '<td class="rsv-ym"><span class="rsv-lbl">いつから</span><select' + a + ' data-k="from" id="rsvF_' + i + '" aria-label="' + L('いつから') + '"' + dis + '>' + monthOpts(S, f.from) + '</select></td>' +
-      '<td class="rsv-sum"><span class="rsv-lbl">月の合計</span><strong id="rsvT_' + i + '">' + h(totalTxt(S, rid)) + '</strong></td></tr>' +
-      '<tr class="rsv-st"' + (stateHtml(S, rid) ? '' : ' hidden') + ' id="rsvSR_' + i + '"><td colspan="8" id="rsvS_' + i + '" role="status">' + stateHtml(S, rid) + '</td></tr>';
+      '<td class="rsv-sum"><span class="rsv-lbl">月の合計</span><strong id="rsvT_' + i + '" class="' + zero(totalTxt(S, rid)) + '">' + h(totalTxt(S, rid)) + '</strong></td></tr>' +
+      '<tr class="rsv-st"' + (stateHtml(S, rid) ? '' : ' hidden') + ' id="rsvSR_' + i + '"><td colspan="9" id="rsvS_' + i + '" role="status">' + stateHtml(S, rid) + '</td></tr>';
   }
   function headTxt(S) {
     /* 在籍の方の、入力中の分も入れた今月の合計（読めない入力の方は保存済みの内容で数える） */
@@ -318,12 +327,12 @@
   /* 1行の合計・知らせだけを直す（入力中の欄・焦点を落とさない） */
   function touch(S, rid) {
     var i = S.order.indexOf(rid), t = el('rsvT_' + i), s = el('rsvS_' + i), sr = el('rsvSR_' + i), m = el('rsvM_' + i), y = el('rsvY_' + i), fr = el('rsvF_' + i), x = stateHtml(S, rid);
-    if (t) t.textContent = totalTxt(S, rid);
+    if (t) { t.textContent = totalTxt(S, rid); t.className = zero(t.textContent); }
     /* 変え方の選びに焦点がある時は、描き直した後に同じ選びへ戻す */
     var ac = document.activeElement, back = ac && ac.type === 'radio' && s && s.contains(ac) ? ac.value : '';
     if (s) s.innerHTML = x;
     if (back) try { s.querySelector('input[value="' + back + '"]').focus(); } catch (e) { /* そのまま */ }
-    if (sr) sr.hidden = !x;
+    if (sr) { sr.hidden = !x; var tr = el('rsvR_' + i); if (tr) tr.className = dirty(S, rid) ? 'rsv-chg' : ''; }
     if (m) m.textContent = miSub(S, S.f[rid]);
     if (fr) fr.value = S.f[rid].from;
     if (y) y.disabled = S.f[rid].to !== 'y';
@@ -339,7 +348,7 @@
     if (S.rf && (t.hasAttribute('data-rsv-rfrom') || t.name === 'rsvMode_rate')) {
       if (ev.type !== 'change') return;
       var R0 = C.last(S.rates);
-      if (t.name) { S.rf.mode = t.value === 'edit' ? 'edit' : 'new'; if (R0) S.rf.from = S.rf.mode === 'edit' ? R0.from : R0.from < S.ym ? S.ym : C.ymAdd(R0.from, 1); } else S.rf.from = String(t.value);
+      if (t.name) { S.rf.mode = t.value === 'edit' ? 'edit' : 'new'; if (R0) S.rf.from = S.rf.mode === 'edit' ? R0.from : nextFrom(S, R0); } else S.rf.from = String(t.value);
       S.rmsg = null; paintRates(S);
       try { document.querySelector(t.name ? '#rsvRates input[value="' + S.rf.mode + '"]' : '#rsvRates select').focus(); } catch (e) { /* そのまま */ }
       return;
@@ -348,7 +357,7 @@
       if (ev.type !== 'change') return;
       var id2 = S.order[+t.name.slice(8)], g = S.f[id2], L2 = lastOf(S, id2);
       if (!g || !L2) return;
-      g.mode = t.value === 'edit' ? 'edit' : 'new'; g.from = g.mode === 'edit' ? L2.from : L2.from < S.ym ? S.ym : C.ymAdd(L2.from, 1);
+      g.mode = t.value === 'edit' ? 'edit' : 'new'; g.from = g.mode === 'edit' ? L2.from : nextFrom(S, L2);
       delete S.err[id2]; touch(S, id2); return;
     }
     if (t.name === 'rsvUnit') {

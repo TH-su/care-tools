@@ -778,7 +778,7 @@ input,select,textarea{font-family:inherit; font-size: 0.9375rem}
 .rsv-chk input{width:22px; height:22px; flex:0 0 auto; margin:0}
 .rsv-tbl{width:100%; border-collapse:collapse; font-size:.9375rem}
 .rsv-tbl th,.rsv-tbl td{padding:4px 6px; text-align:start; vertical-align:middle}
-.rsv-tbl thead th{position:sticky; top:-18px; z-index:1; background:var(--g1); color:var(--g7); font-size:.875rem; line-height:1.35; border-bottom:1px solid var(--g3)}
+.rsv-tbl thead th{white-space:nowrap; position:sticky; top:-18px; z-index:1; background:var(--g1); color:var(--g7); font-size:.875rem; line-height:1.35; border-bottom:1px solid var(--g3)}
 .rsv-tbl thead th:nth-child(2),.rsv-tbl thead th:nth-child(3),.rsv-tbl thead th:nth-child(4){text-align:center}
 .rsv-tbl thead th:last-child{text-align:end}
 .rsv-tbl tbody tr:not(.rsv-st) th,.rsv-tbl tbody tr:not(.rsv-st) td{border-top:1px solid var(--g3)}
@@ -800,7 +800,11 @@ input,select,textarea{font-family:inherit; font-size: 0.9375rem}
 .rsv-st span{margin-right:12px}
 .rsv-mode{display:flex; flex-wrap:wrap; gap:0 20px; color:var(--g9)}
 .rsv-err,.rsv-msg.err{color:#a50e0e; font-weight:700}
-.rsv-dirty,.rsv-warn{color:#8a3a00; font-weight:700}
+.rsv-dirty,.rsv-warn{color:#8a3a00}
+.rsv-dirty{font-weight:700}
+.rsv-tbl tr.rsv-chg,.rsv-tbl tr.rsv-chg + .rsv-st{background:#fff8e6}
+.rsv-zero{color:var(--g7); font-weight:400}
+.rsv-nb{white-space:nowrap}
 .rsv-ok{color:var(--g9); font-weight:700}
 .rsv-note{color:var(--g7); font-size:.875rem}
 .rsv-msg{margin:6px 0; color:var(--g9); font-weight:700; font-size:.9375rem}
@@ -822,6 +826,8 @@ input,select,textarea{font-family:inherit; font-size: 0.9375rem}
   .rsv-sum{grid-column:1 / -1; text-align:start !important}
   .rsv-sum .rsv-lbl{display:inline; margin-right:8px}
   .rsv-st,.rsv-st td{display:block}
+  .rsv-unit legend{float:none; width:100%; line-height:1.6}
+  #mSvc .mc-head{position:sticky; top:-18px; z-index:3; margin-top:-18px; padding:10px 0 6px; background:#fff}
 }
 @media print{#mSvc,#svcOpen{display:none !important}}
 /* 家族構成図からの直しの候補（rm-genofam.js・本人指示 2026-12-12） */

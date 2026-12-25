@@ -32,6 +32,8 @@ const browser = await chromium.launch();
 function store(L, row, a) {
   const cur = L[L.length - 1], prev = L[L.length - 2], ver = L.reduce((n, x) => n + x.rev, 0);
   if (a.p_ver !== ver) return { ok: false, error: 'conflict', rows: L };
+  const same = (r) => cur && Object.keys(row).every((k) => cur[k] === r[k]);
+  if (cur && !a.p_new && same(row)) return { ok: true, written: false, ver };   // 同じ内容は書かず、版も上げない（統合 0260 と同じ）
   if (!cur || a.p_new) { if (cur && row.from <= cur.from) return { ok: false, error: 'badmonth' }; L.push(Object.assign(row, { rev: 1 })); }
   else { if (prev && row.from <= prev.from) return { ok: false, error: 'badmonth' }; L[L.length - 1] = Object.assign(row, { rev: cur.rev + 1 }); }
   return { ok: true, written: true, ver: ver + 1 };
@@ -190,6 +192,22 @@ try {
     await p.click('#rsvREdit'); await p.selectOption('[data-rsv-rfrom]', '2027-04'); await p.fill('[data-rsv-rate="me"]', '9000'); await p.click('#rsvRSave');
     await p.waitForFunction(() => /単価を保存しました/.test(document.getElementById('rsvRates').textContent), null, { timeout: 8000 });
     t('7d. ◯月分からの単価を足すと、前の単価が残り、今月の合計は変わらない', db.rates.length === 2 && db.rates[0].me === 8000 && db.rates[1].from === '2027-04' && /2027年4月分から/.test(await txt('#rsvRates')) && /合計 28,500円/.test(await txt('#rsvHead')), [db.rates, await txt('#rsvHead')]);
+    /* 反証レビューの指摘（操作の順番で前の月の内容が消えない） */
+    await p.check(w.q(b, 'ex'));
+    t('6j. この窓で「直す」で保存した方も、次に内容を変えると「◯月分から変わる」が既定になる', await p.isChecked(`input[name="rsvMode_${b}"][value="new"]`) && await p.inputValue(w.q(b, 'from')) === '2027-01', await txt('#rsvS_' + b));
+    await p.uncheck(w.q(b, 'ex'));
+    await p.selectOption(w.q(b, 'from'), '2027-02');
+    t('6k. 今の内容の「いつから」だけを後の月へ動かすと、間の月がどうなるかを出す', /2027年1月分までは使用なしになります/.test(await txt('#rsvS_' + b)), await txt('#rsvS_' + b));
+    await p.check(w.q(b, 'ex')); await w.save();
+    t('6l. 先に月を選んでから内容を変えても、前の月の内容は残る', db.rows.R02.length === 2 && db.rows.R02[0].from === '2000-01' && db.rows.R02[0].ex === false && db.rows.R02[0].me === true && db.rows.R02[1].from === '2027-02' && db.rows.R02[1].ex === true, db.rows.R02);
+    const rs = async () => { await p.click('#rsvRSave'); await p.waitForFunction(() => { const x = document.querySelector('#rsvRates .rsv-msg'); return x && !/保存しています/.test(x.textContent); }, null, { timeout: 8000 }); return txt('#rsvRates'); };
+    await p.click('#rsvREdit'); await p.check('input[name="rsvMode_rate"][value="edit"]'); await rs();
+    await p.click('#rsvREdit'); await p.check('input[name="rsvMode_rate"][value="edit"]'); await p.fill('[data-rsv-rate="me"]', '9100');
+    const rr = await rs();
+    t('7e. 何も変えずに単価を保存した後も、次の単価の保存が断られない', /単価を保存しました/.test(rr) && db.rates[1].me === 9100, rr);
+    await p.click('#rsvREdit'); await p.check('input[name="rsvMode_rate"][value="edit"]');
+    t('7f. 単価の保存の間は、入居者の行を押せない', await p.evaluate((sel) => { document.getElementById('rsvRSave').click(); return document.querySelector(sel).disabled; }, w.q(b, 'me')));
+    await p.waitForFunction((sel) => !document.querySelector(sel).disabled, w.q(b, 'me'), { timeout: 8000 });
     t('8f2. 画面のエラー 0 件', w.errs.length === 0, w.errs);
     await w.ctx.close();
   }
