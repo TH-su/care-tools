@@ -7,7 +7,8 @@
  *   2 Esc・外側の押下で閉じる。左クリックの選択と、続けて2回押して編集の窓を開く動きは今までどおり
  *   3 同じ列の2枚を選んで右クリック → グループ化固定 → 同じグループの枠を選択 → グループ化解除（サーバーへ届く）
  *   4 複製（未配置トレイへ1枚）・取り消し1回で戻る
- *   5 コピー → 貼り付け（支援以外は未配置トレイへ・1回の取り消しで戻る／同じ方の同じ時刻の支援は貼らずに知らせる）
+ *   5 コピー → 貼り付け（支援以外は未配置トレイへ・1回の取り消しで戻る／同じ方の同じ時刻の支援も貼れる）
+ *   8b 複製・貼り付けで足した支援は、読み込み直しても1枚にまとめられて消えない
  *   6 未配置トレイの枠の右クリック（グループの項目は出ない・編集の窓は開かない）・トレイの空いた所の右クリックで貼り付け
  *   7 未配置トレイへ戻す・消去（確かめの窓の後に消え、サーバーからも消える）
  *   8 Mac の Ctrl+クリック・指の長押しの直後・編集の窓が出ている間はメニューを出さない
@@ -211,7 +212,7 @@ try {
   t('2枚（支援と支援以外）をコピー', /2件をコピーしました/.test(await S.toast()), await S.toast());
   await sleep(500);
   await rclick(a.id); await pick('paste');
-  t('同じ方の同じ時刻の支援は貼らずに知らせ、支援以外の1枚だけ貼る', (await S.trayN()) === tray0 + 1 && /1件を貼り付けました.*1件は貼り付けていません/.test(await S.toast()), [await S.trayN(), await S.toast()]);
+  t('同じ方の同じ時刻の支援も一緒に、2枚とも貼る', (await S.trayN()) === tray0 + 2 && /2件を貼り付けました/.test(await S.toast()), [await S.trayN(), await S.toast()]);
 
   console.log('\n— 6 未配置トレイの枠・トレイの空いた所 —');
   await sleep(600);
@@ -230,15 +231,16 @@ try {
   await sleep(400);
   await P.mouse.move(c1.x, c1.y); await P.mouse.down({ button: 'right' }); await P.mouse.up({ button: 'right' }); await sleep(250);
   t('トレイの枠の右クリックでは編集の窓は開かない', !(await S.editor()));
+  const tray6 = await S.trayN();
   await pick('del'); await sleep(1700);
   t('消去は確かめの窓が出る', await P.evaluate(() => !!document.querySelector('.sud-msg')));
   await P.click('.sud-btn.pri'); await sleep(400);
-  t('OK の後にトレイの枠が消える', (await S.trayN()) === tray0, await S.trayN());
+  t('OK の後にトレイの枠が1枚消える', (await S.trayN()) === tray6 - 1, [tray6, await S.trayN()]);
   const head = await P.evaluate(() => { const h = document.querySelector('#tray .tray-head span'); const r = h.getBoundingClientRect(); return { x: r.left + 3, y: r.top + 3 }; });
   await P.mouse.move(head.x, head.y); await P.mouse.down({ button: 'right' }); await P.mouse.up({ button: 'right' }); await sleep(250);
   t('トレイの空いた所の右クリック: 貼り付けだけが出る', JSON.stringify(await S.menu()) === JSON.stringify(['paste']), await S.menu());
   await pick('paste');
-  t('そこから貼れる', (await S.trayN()) === tray0 + 1);
+  t('そこから貼れる（コピーした2枚）', (await S.trayN()) === tray6 + 1, [tray6, await S.trayN()]);
   await P.click('#btnUndo'); await sleep(300);
 
   console.log('\n— 7 未配置トレイへ戻す・消去 —');
@@ -286,6 +288,19 @@ try {
   const prevented = await P.evaluate(({ x, y }) => { const el = document.elementFromPoint(x, y); el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', clientX: x, clientY: y, button: 0 })); const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 2 }); el.dispatchEvent(ev); el.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerType: 'touch' })); return ev.defaultPrevented; }, bb);
   t('指の長押しの直後の contextmenu では出さず、今までどおりにする', (await S.menu()) === null && prevented === false, prevented);
   await P.keyboard.press('Escape'); await sleep(1700);
+
+  console.log('\n— 8b 複製した支援は、読み込み直しても消えない —');
+  await P.keyboard.press('Escape'); await sleep(600);
+  const same = () => { const d = dayOf(); return d ? d.tasks.filter((q) => q.kind === 'care' && q.residentName === a.residentName && q.start === a.start) : []; };
+  const n8 = same().length;
+  await rclick(a.id); await pick('dup');
+  const got8 = await waitFor(() => same().length === n8 + 1 && same(), 12000);
+  const dup8 = got8 && got8.find((q) => q.dupByHand && !q.staffId && !got8.some((z) => z !== q && z.id === q.id) && q.id !== a.id);
+  t('複製した支援がサーバーへ届き、人が足した印が付く', !!dup8 && dup8.dupByHand === true && !dup8.weeklyRef, got8 && got8.map((q) => [q.id, q.staffId, q.dupByHand]));
+  await P.reload(); await P.waitForSelector('#board .b-task', { timeout: 20000 }); await sleep(18000);
+  t('読み込み直して15秒の確認を過ぎても、同じ方・同じ開始の支援は減らない（サーバー）', same().length === n8 + 1, [n8, same().length]);
+  t('読み込み直した画面の未配置トレイに、複製した支援が残っている', dup8 && await P.evaluate((id) => !!document.querySelector('#trayItems .chip[data-id="' + id + '"]'), dup8.id));
+  t('元の支援は列に残っている', await P.evaluate((id) => !!document.querySelector('#board .b-task[data-id="' + id + '"]'), a.id));
 
   console.log('\n— 9 印刷・現場の端末 —');
   await rclick(a.id);
