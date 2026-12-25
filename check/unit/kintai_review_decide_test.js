@@ -234,7 +234,7 @@ console.log('\n— 5. 画面（kintai.js）—');
     const pun2 = [P('sT01', 'in', '2026-12-04', '6:20'), P('sT01', 'out', '2026-12-04', '9:00'), P('sT01', 'in', '2026-12-04', '16:20'), P('sT01', 'out', '2026-12-04', '21:00')];
     const dn = { staff_id: 'sT01', work_date: '2026-12-04', early_from: new Date(at('2026-12-04', '16:40')).toISOString(), rev: 2 };
     const m = month(S2, pun2, [dn]);
-    const src = fnSrc('openDecide') + fnSrc('otSepHtml') + fnSrc('otSepDecCan') + KJline('otSepNoSched');   /* 0240: 窓が呼ぶ「別に支給する」✔︎の部品も本物を入れる */
+    const src = fnSrc('openDecide') + 'function impWait() { return false; } function rvList() { return C.reviewList(month); }' + fnSrc('otSepHtml') + fnSrc('otSepDecCan') + KJline('otSepNoSched');   /* 0240: 窓が呼ぶ「別に支給する」✔︎の部品も本物を入れる */
     const out = {};
     new Function('C', 'M', 'DN', 'OUT', `var month = M, data = { days: [DN] }, busy = false, dlgCtx = null; var MISS = { missing_in: 1, missing_out: 1, no_punch: 1 }, DECIDE_REASONS = ['その他'];
       function isLocked() { return false; } function toast() {} function personOf(s) { return M.people.filter(function (p) { return p.staff.staff_id === s; })[0]; }
@@ -253,7 +253,7 @@ openDecide(0); OUT.ctx = dlgCtx;`)(C, m, dn, out);
   }
   /* 法定外休日の確かめの文（代表者の決定 2026-12-15）: 予定の無い日の勤務だけに出し、予定のある日に予定の外の打刻があるだけの日には出さない（反証レビュー） */
   {
-    const odSrc = fnSrc('openDecide') + fnSrc('otSepHtml') + fnSrc('otSepDecCan') + KJline('otSepNoSched');
+    const odSrc = fnSrc('openDecide') + 'function impWait() { return false; } function rvList() { return C.reviewList(month); }' + fnSrc('otSepHtml') + fnSrc('otSepDecCan') + KJline('otSepNoSched');
     const openWith = (S, pun) => {
       const m = month(S, pun, []), out = {};
       new Function('C', 'M', 'OUT', `var month = M, data = { days: [] }, busy = false, dlgCtx = null; var MISS = { missing_in: 1, missing_out: 1, no_punch: 1 }, DECIDE_REASONS = ['その他'];
@@ -273,7 +273,7 @@ openDecide(0);`)(C, m, out);
   }
   /* 打刻なしだけの日（予定だけあって打刻が無い）は、この窓で決められないので理由の欄も理由のボタンも出さない（本人の指摘 2026-12-17） */
   {
-    const odSrc = fnSrc('openDecide') + fnSrc('otSepHtml') + fnSrc('otSepDecCan') + KJline('otSepNoSched');
+    const odSrc = fnSrc('openDecide') + 'function impWait() { return false; } function rvList() { return C.reviewList(month); }' + fnSrc('otSepHtml') + fnSrc('otSepDecCan') + KJline('otSepNoSched');
     const m = month(build({ sT01: { 4: '7-16' } }), [], []), out = {};
     new Function('C', 'M', 'OUT', `var month = M, data = { days: [] }, busy = false, dlgCtx = null; var MISS = { missing_in: 1, missing_out: 1, no_punch: 1 }, DECIDE_REASONS = ['その他'];
       function isLocked() { return false; } function toast() {} function personOf(s) { return M.people.filter(function (p) { return p.staff.staff_id === s; })[0]; }

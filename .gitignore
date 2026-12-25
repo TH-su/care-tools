@@ -136,6 +136,7 @@
 !/check/office_nav_e2e.mjs
 !/check/kintai_sched_hist_e2e.mjs
 !/check/kintai_shift_leak_e2e.mjs
+!/check/kintai_steady_e2e.mjs
 !/check/build-holidays-fixture.mjs
 !/check/kintai_board_e2e.mjs
 !/check/kintai_shaho_e2e.mjs
@@ -291,6 +292,9 @@
 !/overview-compare.html
 !/support-overview.html
 !/so-accept-calc.js
+!/visit-recon-calc.js
+!/visit-recon.js
+!/visit-recon.css
 !/universe-sandbox
 !/index.html
 # ホーム画面に追加した時の名前とアイコン（2026-11-21 本人指示。メニューだけが読む）

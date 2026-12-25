@@ -1,0 +1,32 @@
+/* visit-recon.css — 全支援 週間俯瞰の「実績と照合」の窓（visit-recon.js・画面だけ・印刷しない・2026-12-26） */
+#vrDlg { margin: auto; border: 0; border-radius: 14px; padding: 0; width: min(980px, calc(100vw - 24px)); max-width: none; max-height: calc(100vh - 24px); background: #FBF8F2; color: #1F2A44; font-size: 1rem; line-height: 1.6; }
+#vrDlg::backdrop { background: rgba(0,0,0,.45); }
+#vrDlg * { box-sizing: border-box; }
+#vrDlg .vr-hd { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 18px; background: #FBF8F2; border-bottom: 1px solid #E4DED2; }
+#vrDlg h2 { margin: 0; font-size: 1.25rem; }
+#vrDlg h3 { margin: 18px 0 6px; font-size: 1.0625rem; }
+#vrDlg .vr-bd { padding: 14px 18px 20px; }
+#vrDlg p { margin: 0 0 10px; }
+#vrDlg button, #vrDlg input, #vrDlg textarea { font: inherit; color: inherit; }
+#vrDlg button, #vrDlg input[type="date"] { min-height: 44px; padding: 8px 14px; border: 1px solid #8a90a0; border-radius: 10px; background: #fff; }
+#vrDlg button { font-weight: 600; cursor: pointer; }
+#vrDlg button.pri { background: #1F2A44; border-color: #1F2A44; color: #fff; }
+#vrDlg button[aria-pressed="true"] { background: #1F2A44; color: #fff; }
+#vrDlg button:disabled { opacity: .5; cursor: default; }
+#vrDlg :focus-visible { outline: 3px solid #1F2A44; outline-offset: 2px; }
+#vrDlg .vr-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
+#vrDlg .vr-drop { padding: 18px; border: 2px dashed #8a90a0; border-radius: 12px; background: #fff; }
+#vrDlg .vr-drop.on { background: #EEF0F5; border-color: #1F2A44; }
+#vrDlg .vr-drop input[type="file"] { min-height: 44px; max-width: 100%; padding: 8px 0; }
+#vrDlg summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+#vrDlg textarea { display: block; width: 100%; min-height: 96px; margin-bottom: 8px; padding: 10px; border: 1px solid #8a90a0; border-radius: 10px; background: #fff; font-size: 1rem; }
+#vrDlg .vr-sum { font-size: 1.25rem; font-weight: 700; margin: 16px 0 8px; }
+#vrDlg .vr-warn { padding: 10px 12px; border-radius: 10px; background: #fdf3e3; color: #6a3e00; }
+#vrDlg .vr-sc { overflow-x: auto; }
+#vrDlg table { width: 100%; min-width: 660px; border-collapse: collapse; background: #fff; }
+#vrDlg th, #vrDlg td { padding: 8px 10px; border: 1px solid #E4DED2; text-align: left; vertical-align: top; font-size: .9375rem; }
+#vrDlg th { background: #EEF0F5; }
+#vrDlg .vr-k { display: inline-block; margin: 0 4px 2px 0; padding: 0 8px; border-radius: 99px; background: #fdf3e3; color: #6a3e00; font-weight: 600; white-space: nowrap; }
+#vrDlg .vr-k.ng { background: #fdecea; color: #8f0c0c; }
+#vrDlg b.vr-d { color: #8f0c0c; }
+@media print { #vrDlg { display: none !important; } }

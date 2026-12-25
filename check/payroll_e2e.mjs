@@ -69,7 +69,9 @@ async function open(opt = {}) {
   ctx.on('page', trackDb);   /* この画面の後から開くタブ（ctx.newPage）も数える */
   const page = await ctx.newPage();
   /* 時計は固定の日（月分は 2026-11＝材料の月分）。タイマーは動かす */
-  await page.clock.setFixedTime(CLOCK);
+  /* opt.fakeTimers: タイマーも試験の時計に載せる（画面の「10秒で解く」を、本物の10秒を待たずに時計を送って確かめる場面） */
+  if (opt.fakeTimers) { await page.clock.install({ time: CLOCK }); await page.clock.resume(); }
+  else await page.clock.setFixedTime(CLOCK);
   const errors = [];
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   /* 暗証番号の状態（payroll_pin_status）は、偽の DB がわざと置いていない（統合 0110 より前の DB の真似＝鍵の画面を出さずに開く）。
@@ -1346,16 +1348,22 @@ await scene_('7. 賞与のタブ', async () => {
   /* iPhone の幅で横にはみ出さない */
   /* 年末調整の記録の答えが来ない: 10秒で読めなかった扱いにして解き、手入力で進められる（後から届いた答えは使わない） */
   {
-    const o5 = await open({ tab: 'bonus', start: 'none', bonus: true, ytd: [{ staff_id: 's-01', pay_date: '2026-11-25', kind: 'salary', source: 'freee', data: { taxable: 250000 } }], ytdDelay: 14000 });
+    const o5 = await open({ tab: 'bonus', start: 'none', bonus: true, ytd: [{ staff_id: 's-01', pay_date: '2026-11-25', kind: 'salary', source: 'freee', data: { taxable: 250000 } }], ytdDelay: 3000, fakeTimers: true });
     const p5 = o5.page;
     await p5.waitForSelector('[data-act="b-new"]', { timeout: 15000 });
-    await p5.click('[data-act="b-new"]'); await p5.fill('#bn-date', '2026-12-24'); await p5.click('[data-act="b-new-go"]');
+    await p5.click('[data-act="b-new"]'); await p5.fill('#bn-date', '2026-12-24');
+    const late = p5.waitForResponse((r) => /\/rpc\/payroll_ytd_get/.test(r.url()), { timeout: 15000 }).then(() => true, () => false);   /* 遅らせた答え（本物の3秒後）が届く時 */
+    await p5.click('[data-act="b-new-go"]');
     await p5.waitForSelector('[data-act="b-compute"]', { timeout: 10000 });
-    const t0 = Date.now();
-    await p5.waitForFunction(() => { const b = document.querySelector('[data-act="b-save"]'); return b && !b.disabled; }, null, { timeout: 13000 });
-    const waited = Date.now() - t0;
-    t('記録の答えが来ない時は約10秒で待ちを解き、手入力の欄を出す', waited >= 8000 && waited < 13000 && (await p5.locator('[data-bk="pm"][data-bsid="s-01"]').count()) === 1, waited);
-    await p5.waitForTimeout(5000);
+    const saveOff = () => p5.evaluate(() => { const b = document.querySelector('[data-act="b-save"]'); return !b || b.disabled; });
+    /* 本物の10秒は待たない。画面の時計を9秒送ってもまだ待っていて、さらに 1.5秒送ると解けることを見る */
+    await p5.clock.fastForward(9000); await p5.waitForTimeout(200);
+    const still = await saveOff();
+    await p5.clock.fastForward(1500);
+    const freed = await p5.waitForFunction(() => { const b = document.querySelector('[data-act="b-save"]'); return b && !b.disabled; }, null, { timeout: 2500 }).then(() => true, () => false);
+    t('記録の答えが来ない時は約10秒で待ちを解き、手入力の欄を出す', still && freed && (await p5.locator('[data-bk="pm"][data-bsid="s-01"]').count()) === 1, [still, freed]);
+    const came = await late; await p5.waitForTimeout(500);
+    t('時間切れの後に、遅れた記録の答えが届いている（次の確かめの前提）', came);
     t('時間切れの後に届いた記録の答えは使わない（札に変えない）', (await p5.locator('[data-bk="pm"][data-bsid="s-01"]').count()) === 1 && !/年末調整の記録 /.test(await p5.textContent('#p-main')));
     /* 「もう一度読む」の確かめ（保存していない入力がある時）: 読み直すのボタンと同じ窓 */
     await p5.fill('#' + await p5.evaluate(() => document.querySelector('[data-bk="amt"][data-bsid="s-01"]').id), '1000');
@@ -1703,7 +1711,7 @@ await scene_('勤怠管理から締めた勤怠を受け取る（?from=kintai）
     const r3 = await open({ tab: 'run', start: 'none' });
     await waitRun(r3.page); await r3.page.waitForSelector('#p-main .kin-band', { timeout: 10000 });
     await r3.page.click('[data-act="compute"]'); await r3.page.waitForTimeout(300);
-    await r3.page.click('details.it[data-sid="s-01"] [data-act="adj"]').catch(async () => { await r3.page.click('details.it[data-sid="s-01"] > summary'); await r3.page.click('details.it[data-sid="s-01"] [data-act="adj"]'); });
+    await r3.page.click('details.it[data-sid="s-01"] [data-act="adj"]', { timeout: 1500 }).catch(async () => {   /* 閉じている時は開いてから押す。待ちを付けないと、出ないボタンを30秒待つ */ await r3.page.click('details.it[data-sid="s-01"] > summary'); await r3.page.click('details.it[data-sid="s-01"] [data-act="adj"]'); });
     await r3.page.fill('#a-name', '見本の立替C'); await r3.page.fill('#a-amt', '2000'); await r3.page.fill('#a-reason', '見本の理由C');
     await r3.page.click('[data-act="adj-go"]'); await r3.page.waitForTimeout(300);
     await mk(r3.page); await um(r3.page);
@@ -2018,7 +2026,7 @@ await scene_('残業の分け方と、雇用保険に数える交通費の調整
   await p.waitForSelector(card('s-01'));
   await p.click(card('s-01') + ' > summary');
   await p.waitForSelector(card('s-01') + ' [data-act="split"]');
-  await p.click(card('s-10') + ' > summary').catch(() => {});
+  await p.click(card('s-10') + ' > summary', { timeout: 1500 }).catch(() => {});   /* 無い時は待たずに進む（待ちを付けないと30秒待つ） */
   t('役員には「残業の分け方」のボタンを出さない', await p.evaluate(() => { const b = [...document.querySelectorAll('details.it')].filter((d) => /役員/.test(d.querySelector('summary').textContent)); return b.length > 0 && b.every((d) => !d.querySelector('[data-act="split"]')); }));
   t('調整の隣に「残業の分け方を入れる」のボタンが出る', (await p.textContent(card('s-01') + ' [data-act="split"]')).trim() === '残業の分け方を入れる');
   await p.click(card('s-01') + ' [data-act="split"]');
