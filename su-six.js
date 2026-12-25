@@ -56,12 +56,21 @@
     band.hidden = !ul.children.length;
   }
 
+  /* ログインの部品はメニュー本体（SUMenu.startSync）が読み込む。ここから先に読み込みを始めると、本体の役割の確かめが待たされる
+     （後に続く接続の毎朝の確かめも止まる）ので、入るのを待つだけにする。入らなければ数字は「—」 */
+  function authReady() {
+    return new Promise(function (ok) {
+      var t0 = Date.now();
+      (function poll() { if (window.SUAuth || Date.now() - t0 > TIMEOUT_MS) ok(); else setTimeout(poll, 100); })();
+    });
+  }
+
   function load() {
     var my = ++gen;
     lastAt = Date.now();
     if (!may() || typeof Promise === 'undefined') return;
     var M = window.SUMenu, day = today(), C = window.SUSixCalc;
-    if (!M || typeof M.hasLogin !== 'function' || typeof M.loadAuth !== 'function' || !M.hasLogin()) return;
+    if (!M || typeof M.hasLogin !== 'function' || !M.hasLogin()) return;
     function set(k, v) { if (my !== gen || !may()) return; vals[k] = v; draw(); }
     function one(k, ask, read) {
       if (!hasTile(ITEMS.filter(function (x) { return x.k === k; })[0].tile)) return;
@@ -69,7 +78,7 @@
       Promise.race([Promise.resolve().then(ask), t]).then(function (r) { return r && !r.error ? read(r) : null; }).catch(function () { return null; }).then(function (v) { set(k, v || null); });
     }
     function none() { ['visit', 'daycare', 'duty'].forEach(function (k) { set(k, null); }); }
-    M.loadAuth().then(function () {
+    authReady().then(function () {
       var A = window.SUAuth;
       if (my !== gen || !A) return none();
       return A.check().then(function (st) {
