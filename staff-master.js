@@ -6067,8 +6067,11 @@ function cmtSaveMany(changes, okMsg) {
     });
     renderCmt();
     if (conflicts.length || applied.length !== rows.length) {
+      var done = {}, left = [];
+      applied.forEach(function (x) { done[txt(x && x.id)] = true; });
+      rows.forEach(function (r) { if (!done[txt(r.id)]) left.push(txt((ST.byId[r.id] || {}).name) || 'この方'); });
       setState('cmtState', 'warn', '一部を保存できませんでした',
-        rows.length + '人のうち ' + applied.length + '人を保存しました。ほかの端末が先に保存した方は書いていません。一覧を取り直して、内容を確かめてください。',
+        rows.length + '人のうち ' + applied.length + '人を保存しました。保存していない方: ' + left.join('、') + '。ほかの端末が先に保存した方は書いていません。一覧を取り直して、構成図を確かめてから、もう一度お願いします。',
         '一覧を取り直す', function () { loadList(); });
     } else {
       setState('cmtState', 'ok', okMsg, '');
