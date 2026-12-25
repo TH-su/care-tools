@@ -16,7 +16,7 @@
   if (window.RmVacancy) return;
 
   var CALL_MS = 25000, EV_MS = 5 * 60000, CASE_MS = 30 * 60000, BACK_MS = 60000;
-  var LIBS = ['vacancy-calc.js?v=2026-12-25', 'admission-kpi-calc.js?v=2026-12-17'];
+  var LIBS = ['vacancy-calc.js?v=2026-12-25.2', 'admission-kpi-calc.js?v=2026-12-17'];
   var S = fresh(), gen = 0, lastHtml = '';
   function fresh() { return { lib: '', cases: null, caseSt: '', caseAt: 0, events: null, evSt: '', evAt: 0, day: '', open: {}, again: {}, bkSig: '', bkAt: 0 }; }
 
@@ -39,7 +39,7 @@
     var g = gen, dg = devGen, ev = window.RmLazy.FILES.event.deps.filter(function (x) { return /^(res-event-calc|su-res-event)\.js/.test(x); });
     Promise.all(LIBS.concat(ev).map(function (x) { return window.RmLazy.loadFile(x); })).then(function () {
       if (!live(g, dg)) return;
-      S.lib = 'ok'; load(false); paint();
+      S.lib = 'ok'; load(false); redraw();
       try { if (window.SUFacility && SUFacility.onReady) SUFacility.onReady(function () { if (live(g, dg)) paint(); }); } catch (e) { note('施設情報', e); }   /* 間取りが後から届いた時 */
     }, function (e) { note('部品', e); if (live(g, dg)) { S.lib = 'err'; paint(); } });
   }
@@ -55,8 +55,8 @@
       S.cases = d.data.candidates.filter(function (c) { return c && typeof c === 'object'; }).map(function (c) {
         return { id: c.id, name: c.name, stage: c.stage, stageDates: c.stageDates, careLevel: c.careLevel, desiredDate: c.desiredDate, room: c.room, masterId: c.masterId, deleted: c.deleted };
       });
-      S.caseSt = 'ok'; paint();
-    }).then(null, function (e) { note('入居調整', e); if (live(g, dg)) { S.caseSt = 'err'; paint(); } });
+      S.caseSt = 'ok'; redraw();
+    }).then(null, function (e) { note('入居調整', e); if (live(g, dg)) { S.caseSt = 'err'; redraw(); } });
   }
   function readEvents() {
     if (S.evSt === 'wait') { S.evMore = true; return; }
@@ -65,8 +65,8 @@
       if (!live(g, dg)) return;
       var l = window.ResEventCalc.normList(d);
       if (!l) { var e = new Error('shape'); e.code = 'shape'; throw e; }
-      S.events = l; S.evSt = 'ok'; paint();
-    }).then(null, function (e) { note('出来事', e); if (live(g, dg)) { S.evSt = 'err'; paint(); } })
+      S.events = l; S.evSt = 'ok'; redraw();
+    }).then(null, function (e) { note('出来事', e); if (live(g, dg)) { S.evSt = 'err'; redraw(); } })
       .then(function () { if (live(g, dg) && S.evMore) readEvents(); });
   }
   /* 要る分だけ読む。force＝「最新に取り直す」 */
@@ -102,7 +102,7 @@
   function calc() {
     var L = revLimits_(), P = REV.params;
     return window.VacancyCalc.build({ today: revToday_(), rooms: window.VacancyCalc.roomsOf(roomPlanData()), noted: window.VacancyCalc.roomsOf(roomPlanData(), true) || [], residents: residents(), cases: S.cases, events: S.events,
-      price: { limits: L.limits, fees: revFees_().fees, feePerUnit: L.feePerUnit, deductUnits: P.deduct, cutoffDay: P.cutoff } },
+      price: { limits: L.limits, fees: revFees_().fees, absentStop: revStop_().stop, feePerUnit: L.feePerUnit, deductUnits: P.deduct, cutoffDay: P.cutoff } },
       { R: window.RevenueCalc, A: window.AdmKpiCalc, E: window.ResEventCalc });
   }
 
@@ -130,7 +130,7 @@
     if (S.lib !== 'ok' || !window.VacancyCalc) return '<p class="rev-note">読み込み中…</p>';
     if (!roster || !roster.length) return '<p class="rev-note">入居者の名簿をまだ読めていません。読めると、ここに出ます。</p>';
     if (!bkRows && !bkErr) return '<p class="rev-note">入居日・退去日を読んでいます…</p>';
-    var o = calc(), h = '', w = [];
+    var o = calc(), h = '', w = [], stop = revStop_().stop;
     if (S.caseSt === 'err') w.push('入居調整の案件を読めませんでした' + (S.cases ? '（前に読めた時の案件で出しています）' : '') + '。「最新に取り直す」を押してください');
     if (S.evSt === 'err') w.push('退去・入院の出来事を読めませんでした' + (S.events ? '（前に読めた時の出来事で出しています）' : '（名簿に入っている分だけで数えています）'));
     if (!bkRows) w.push('入居日・退去日を読めなかったため、空いた日数と先の予定が正しく出ないことがあります');
@@ -193,15 +193,15 @@
       o.plan.map(function (x) {
         var nm = { leave: '退去', death: 'ご逝去', admit: '入居', 'case': '入居（案件）', 'in': '入院', out: '退院' }[x.type];
         return [dayY(x.day), nm + (x.fromEvent ? '（出来事・確定前）' : ''), x.name || '（名前なし）', x.room || '未定',
-          x.type === 'in' ? '変わらず（1日 −' + yen(x.care) + '）' : x.type === 'out' ? '変わらず' : x.empty == null ? '—' : (x.eff !== x.day ? day(x.eff) + 'から ' : '') + x.empty + '室' + (x.over ? '（部屋が足りません）' : '')];
+          x.type === 'in' ? '変わらず（1日 −' + yen(x.lost) + '）' : x.type === 'out' ? '変わらず' : x.empty == null ? '—' : (x.eff !== x.day ? day(x.eff) + 'から ' : '') + x.empty + '室' + (x.over ? '（部屋が足りません）' : '')];
       }), null, [1, 2, 3]);
     if (o.sureNoDate || o.sureLate) h += p('入居決定・契約済のうち、' + [o.sureNoDate ? '予定日の無い案件が' + o.sureNoDate + '件' : '', o.sureLate ? '予定日を過ぎた案件が' + o.sureLate + '件' : ''].filter(Boolean).join('、') + 'あり、上の空室の数に入れていません。');
 
     h += fold('lv', '介護度ごとの見込み', o.levels.length ? table('1室が空くと減る収入（施設の利用料＋介護報酬）', ['介護度', '1日', '1か月', '今の人数'],
       o.levels.map(function (x) { return [x.level, yen(x.day), yen(x.month), x.now + '名']; })) : p('施設の利用料の表に額がありません。'));
     h += fold('how', '数え方（仮置き）', '<ul><li>収入は、下の「計算の前提」と同じ数え方です。1か月まるごと居た月の額を、今月の日数（' + o.md + '日）で割って1日の額にしています。</li>'
-      + '<li>確定した入院・退院の出来事は、印を付けた日ではなく出来事の日で数えます（下の表は印を付けた日で数えます）。</li>'
-      + '<li>入院で減るのは介護報酬の分だけです。入院中に止まる食費・光熱費は入っていないので、実際の減りはこれより大きくなります。</li>'
+      + '<li>確定した入院・退院の出来事は、印を付けた日ではなく出来事の日で数えます。</li>'
+      + '<li>入院で減るのは、介護報酬と、入院した日から止まる食費・光熱費です（家賃と管理費は減りません）。' + (stop && !stop.missing.length ? '' : '今は' + (stop ? stop.missing.join('・') : '食費・光熱費') + 'の額が入っていないため、実際の減りはこれより大きくなります。下の「入院中に止まる分」に入れてください。') + '</li>'
       + '<li>入院中・外泊の方の部屋は、空室に数えません。居室を移った後の部屋は、最後に退去した方の日から数えます（移った日の記録が無いため）。</li>'
       + '<li>入居の予定日は、入居調整の「入居済」の日付、無ければ「希望入居時期」です。</li>'
       + '<li>1週間早く決まると＝1日の額 × 7日。</li>'
@@ -230,7 +230,17 @@
     if (S.reread) revLoadStates_();
   }
 
+  /* 案件・出来事が届いた時は、下の収支の見通しの本体も数え直す（本体が描き直すと、この節も描き直される） */
+  function redraw() { if (REV.ui.auto && curView === 'rev' && $('revMain')) revRedrawMain_(); else paint(); }
+
   window.RmVacancy = {
+    /* 収支の見通しの本体へ、出来事と決まった案件を重ねた並びを返す（部品がまだ・数えられない時は null） */
+    forecast: function (list) {
+      if (!revOk_() || S.lib !== 'ok') return null;
+      try { return window.VacancyCalc.forecast(list, { today: revToday_(), events: S.events, cases: S.cases }, { R: window.RevenueCalc, A: window.AdmKpiCalc, E: window.ResEventCalc }); }
+      catch (e) { note('見通しへ重ねる', e); return null; }
+    },
+    state: function () { return S.lib === 'err' || S.caseSt === 'err' || S.evSt === 'err' ? 'err' : S.lib === 'ok' && S.cases && S.events ? 'ok' : 'wait'; },
     /* 収支の見通しを開いた時・数字を描き直した時に呼ばれる */
     show: function (force) { if (!revOk_()) return; if (S.lib === 'err' && !force) { paint(); return; } libs(); load(!!force); paint(); },
     /* 出来事の窓を閉じた時（退去・入院などを入れた・確定した後） */

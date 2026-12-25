@@ -190,6 +190,26 @@ try {
   const why = await p.$eval('#revMain .rev-tbl.det', (el) => el.textContent);
   t('3c. 11月の内訳の理由に「入院 10日」が出る', /入院 10日/.test(why));
 
+  /* 3d. 入院中に止まる食費・光熱費（本人指示 2026-12-25） */
+  const stop = await p.evaluate(() => { const o = revCompute_(), id = String(roster[0].id), g = (ym) => o.months.find((x) => x.ym === ym).rows.find((r) => r.key === id);
+    const f = o.F.fees[g('2026-09').level]; return { f, sep: g('2026-09').facilityAccrual, sepCash: g('2026-09').facility, octCash: g('2026-10').facility, tile: document.querySelectorAll('#revMain .rev-tile')[3].textContent, warn: (document.querySelector('#revMain .rev-warn') || {}).textContent || '' }; });
+  t('3d. 9月の入院10日分の食費・光熱費（18,000円）が利用した月で減り、受け取りは10月に差し引く（施設情報の額を使う）', stop.f - stop.sep === 18000 && stop.sepCash === stop.f && stop.f - stop.octCash === 18000 && /介護報酬と食費・光熱費/.test(stop.tile) && !/入院中に止まる/.test(stop.warn), stop);
+  await p.click('#revRoot tr[data-ym="2026-10"]');
+  t('3e. 10月の内訳の理由に、前の月の入院で差し引いた額が出る', /前の月の入院 10日で食費・光熱費 −18,000円/.test(await p.$eval('#revMain .rev-tbl.det', (el) => el.textContent)));
+  await p.fill('#revRoot input[data-rev="stop"][data-k="meal"]', '30000');
+  await p.press('#revRoot input[data-rev="stop"][data-k="meal"]', 'Enter');
+  await p.waitForTimeout(200);
+  const st2 = await p.evaluate(() => ({ v: revStop_(), ls: localStorage.getItem('rmaster_rev_stop'), src: document.getElementById('revStopSrc').textContent, btn: document.getElementById('revFeeReset').hidden }));
+  t('3f. 画面で食費を直すと、すぐ数え直して金額だけを端末に残す・戻すボタンが出る', st2.v.stop.total === 39000 && st2.ls === '{"meal":30000,"utility":9000}' && /この端末/.test(st2.src) && !st2.btn, st2);
+  await p.fill('#revRoot input[data-rev="stop"][data-k="meal"]', '');
+  await p.press('#revRoot input[data-rev="stop"][data-k="meal"]', 'Enter');
+  await p.fill('#revRoot input[data-rev="stop"][data-k="utility"]', '');
+  await p.press('#revRoot input[data-rev="stop"][data-k="utility"]', 'Enter');
+  t('3f2. 両方を空にすると施設情報の額に戻り、欄にもその額が出る', await p.$$eval('#revRoot input[data-rev="stop"]', (l) => l.map((e) => e.value).join()) === '45000,9000');
+  await p.evaluate(() => { localStorage.removeItem('rmaster_rev_stop'); SUFacility.__s = SUFacility.section; SUFacility.section = (n) => (n === 'residenceFees' ? { monthly: SUFacility.__s(n).monthly } : SUFacility.__s(n)); revRedraw_(); });
+  t('3g. 額がどこにも無い時は、入院で減る分が少ないと知らせる', /入院中に止まる食費・光熱費の額が入っていない/.test(await p.$eval('#revMain .rev-warn', (e) => e.textContent)) && /介護報酬だけ/.test(await p.$$eval('#revMain .rev-tile', (l) => l[3].textContent)));
+  await p.evaluate(() => { SUFacility.section = SUFacility.__s; revRedraw_(); });
+
   /* 4. 入居予定を足す（12/10・要介護3） */
   const before = await p.evaluate(() => { const o = revCompute_(), g = (ym) => o.months.find((x) => x.ym === ym); return { dec: g('2026-12').facility, feb: g('2027-02').care }; });
   await p.focus('#revPType');
@@ -288,7 +308,7 @@ try {
       const o = revCompute_(), M = o.months.find((x) => x.ym === '2026-11'), Y = RevenueCalc.yen;
       const care = (lv) => Math.max(0, o.L.limits[lv] - 2000) * o.L.feePerUnit;
       const full = M.rows.filter((r) => r.stay === r.md && o.F.fees[r.level] != null);
-      return { day: Y(full.reduce((s, r) => s + r.facilityAccrual + care(r.level), 0) / full.length / 30), hz: Y(care(roster[1].careLevel) / 30),
+      return { day: Y(full.reduce((s, r) => s + o.F.fees[r.level] + care(r.level), 0) / full.length / 30), hz: Y((care(roster[1].careLevel) + 45000 + 9000) / 30),
         week3: Y((care('要介護3') + o.F.fees['要介護3']) / 30 * 7), m3: Y(care('要介護3') + o.F.fees['要介護3']), m1: Y(care('要介護1') + o.F.fees['要介護1']) };
     });
     t('10b. 1室1日の額・入院中の1日の減りが、収支の見通しの計算から出した額と同じ', T1[1].includes(exp.day) && T1[2].includes(exp.hz), { T1, exp });
@@ -304,11 +324,23 @@ try {
     t('10g. 描き直しても、開いた「案件ごとの見込み」が閉じず、台帳も読み直さない', await v.$eval('[data-vac="cases"]', (d) => d.open) && vac.cases.length === 1 && vac.events === 1);
     const s2 = await v.$eval('[data-vac="cases"]', (d) => d.innerText);
     t('10g2. 案件ごとの見込みに、入居の予定日と介護度が未定の印が出る', /2026\/12\/10/.test(s2) && /介護度が未定/.test(s2), s2);
+    /* 下の収支の見通しの本体にも自動で入る（本人指示 2026-12-25） */
+    const au = () => v.evaluate(() => { const o = revCompute_(), g = (ym) => o.months.find((x) => x.ym === ym); return { nov: g('2026-11').people, dec: g('2026-12').people, c3: g('2026-12').rows.filter((r) => r.key === 'case-c3').map((r) => [r.level, r.facilityAccrual, r.visitShare != null]), list: (document.querySelector('[data-rev-auto]') || {}).textContent || '', shown: document.querySelector('#revMain .rev-tbl:not(.det) tr[data-ym="2026-12"] td').textContent }; });
+    const a1 = await au();
+    t('10p. 入居決定の案件が、手で足さなくても本体の見通しに入り、一覧に出る（名前の記号は文字のまま）', a1.c3.length === 1 && a1.c3[0][0] === '要介護1' && a1.c3[0][2] && /2026\/11\/25　入居（決まった案件）：架空案件 <b>とち<\/b>/.test(a1.list) && a1.shown === a1.dec + '名', a1);
+    await v.click('#revAutoSum');
+    await v.uncheck('[data-rev="auto"]');
+    const a2 = await au();
+    t('10q. チェックを外すと自動の分が抜け、端末に選びだけが残る', a2.dec === a1.dec - 1 && a2.list === '' && await v.evaluate(() => JSON.parse(localStorage.getItem('rmaster_rev_ui')).auto === false), a2);
+    await v.check('[data-rev="auto"]');
+    t('10r. 戻すとまた入り、開いた一覧は開いたまま', (await au()).dec === a1.dec && await v.$eval('[data-rev-auto]', (d) => d.open));
     /* 退去の出来事が入った日に見通しが変わる（出来事の窓を閉じた時の合図） */
     vac.rows = [evRow(1, 'R04', 'leave', '2026-11-06'), evRow(2, 'R01', 'leave', '2026-11-20')];
     await v.evaluate(() => { RmVacancy.refresh(); });
     const up = await has(/今の空室\s*2\s*室/), s3 = await txt();
     t('10h. 退去の出来事を入れると、確定の前でも空室が2室になり、先の退去が「これからの空室」に出る', up && /出来事・確定前/.test(s3) && /11\/21から 3室/.test(s3), s3.slice(-1500));
+    const a3 = await au();
+    t('10s. 退去の出来事が、本体の人数と一覧にも自動で入る（2名の退去で12月は2名減る）', a3.dec === a1.dec - 2 && /退去/.test(a3.list), a3);
     vac.rows = [];
     await v.evaluate(() => { RmVacancy.refresh(); });
     t('10h2. 出来事を取り消すと1室へ戻る', await has(/今の空室\s*1\s*室/));

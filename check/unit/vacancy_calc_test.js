@@ -97,7 +97,7 @@ say('— 出来事 —');
   const done = run({ residents: [p('a', '101', '要介護3', { active: false, leave: '2026-11-08' })].concat(base.slice(1)), events: mk('done') });
   t('確定した退去は名簿の分だけで1室（二重に数えない）', done.rooms.empty.length === 1 && done.rooms.empty[0].days === 2);
   const f = run({ residents: base, events: evs([{ rid: 'a', kind: 'in', day: '2026-11-15' }]) });
-  t('先の入院では空室の数を変えず、1日の額を添える', f.plan[0].type === 'in' && f.plan[0].empty === undefined && near(f.plan[0].care, C3 / 30) && f.hosp.n === 1, f.plan);
+  t('先の入院では空室の数を変えず、1日の額を添える', f.plan[0].type === 'in' && f.plan[0].empty === undefined && near(f.plan[0].lost, C3 / 30) && f.hosp.n === 1, f.plan);
 }
 
 say('— 反証レビューで見つけた場面（2026-12-25） —');
@@ -116,5 +116,36 @@ say('— 反証レビューで見つけた場面（2026-12-25） —');
   const f = run({ residents: [p('a', '101', '要支援1', { hospitalized: true, known: false, absences: [{ from: '2026-11-02', to: '' }] })] });
   t('料金表に額が無くても入院の減り（介護報酬）は出す・記録を読めていない方の数を返す', near(f.hosp.day, (5032 - 2000) * 10 / 30) && f.hosp.skipped === 0 && f.hosp.unread === 1, f.hosp);
 }
+say('— 食費・光熱費と、本体の見通しへの自動の反映（2026-12-25 本人指示） —');
+{
+  const price = Object.assign({ absentStop: { meal: 30000, utility: 6000 } }, PRICE), r = [p('a', '101', '要介護3', { hospitalized: true, absences: [{ from: '2026-11-06', to: '' }] })];
+  const o = run({ residents: r, price }), b = run({ residents: r });
+  t('入院の1日の減りに食費・光熱費の1日分が足され、今月これまでの分も同じ日数で増える', near(o.hosp.day - b.hosp.day, 1200) && o.hosp.soFar - b.hosp.soFar === 6000, [o.hosp, b.hosp]);
+  t('1室が空いた時の額は変わらない', o.avg.day === b.avg.day);
+}
+{
+  const f = (key, o) => Object.assign({ key, name: '架空 ' + key, careLevel: '要介護3', admit: '2025-01-15', leave: '', active: true, hz: false, absences: [] }, o || {});
+  const src = [f('a'), f('b', { hz: true, absences: [{ from: '2026-11-09', to: '' }] }), f('c'), f('d', { hz: true, absences: [{ from: '2026-11-01', to: '' }] }), f('e', { admit: '2026-06-01', leave: '2026-03-01' })];
+  const before = JSON.stringify(src);
+  const o = V.forecast(src, { today: T, events: evs([{ rid: 'a', kind: 'leave', day: '2026-11-20' }, { rid: 'b', kind: 'in', day: '2026-11-06', back: '2026-11-25', marks: { master: { s: 'done', at: '2026-11-09T01:00:00Z' } } },
+    { rid: 'c', kind: 'in', day: '2026-11-15', back: '2026-11-30' }, { rid: 'd', kind: 'out', day: '2026-11-12' }]),
+    cases: [{ id: 'k1', name: '架空案件', stage: 'decided', stageDates: {}, careLevel: '要介護2', desiredDate: '2026-12-01' }, { id: 'k2', stage: 'applied', stageDates: {}, careLevel: '要介護2', desiredDate: '2026-12-01' },
+      { id: 'k3', stage: 'contracted', stageDates: {}, careLevel: '', desiredDate: '2026-12-01' }, { id: 'k4', stage: 'contracted', stageDates: {}, careLevel: '要介護1', desiredDate: '2026-11-01' },
+      { id: 'k5', stage: 'contracted', stageDates: {}, careLevel: '要介護1' }, { id: 'k6', stage: 'contracted', stageDates: {}, careLevel: '要介護1', desiredDate: '2026-12-01', masterId: 'a' }] }, { R, A, E });
+  const g = (k) => o.list.find((x) => x.key === k);
+  t('確定前の退去が、退去日として入る', g('a').leave === '2026-11-20');
+  t('確定した入院は出来事の日で数え、戻る予定の日が付く', g('b').absences[0].from === '2026-11-06' && g('b').absences[0].open && g('b').absences[0].back === '2026-11-25', g('b').absences);
+  t('先の入院が入り、先の退院で今の入院が閉じる', g('c').absences[0].from === '2026-11-15' && g('c').absences[0].back === '2026-11-30' && g('d').absences[0].to === '2026-11-12' && !g('d').absences[0].open, [g('c').absences, g('d').absences]);
+  t('決まった案件だけが入居予定に入る（申込・介護度未定・日付なし・過ぎた日・登録済みは入れず、数を返す）', o.list.filter((x) => x.auto).map((x) => x.key).join() === 'case-k1' && o.noLevel === 1 && o.late === 1 && o.noDate === 1, o);
+  t('自動で入れた分の一覧が日付の順に出る・元の並びは変えない・前の退去日は本体が知らせられるよう残す', o.auto.map((x) => x.type).join() === 'out,in,leave,back,back,case' && JSON.stringify(src) === before && g('e').leave === '2026-03-01', o.auto);
+  const w = (rows, r) => V.forecast([f('w', r)], { today: T, events: evs(rows), cases: null }, { R, A, E }).list[0].absences;
+  const inn = (m) => [{ rid: 'w', kind: 'in', day: '2026-11-05', back: '2026-11-28', marks: m }], hz = { hz: true, absences: [{ from: '2026-11-06', to: '' }] };
+  t('入院の印を先に押し、後から出来事を入れても、出来事の日と戻る予定の日を使う（確定の前も後も）', [{}, { master: { s: 'done', at: '2026-11-09T01:00:00Z' } }].every((m) => { const a = w(inn(m), hz); return a.length === 1 && a[0].from === '2026-11-05' && a[0].back === '2026-11-28'; }), w(inn({}), hz));
+  t('間に一度戻っている時は、別の入院なので直さない', w(inn({}), { hz: true, absences: [{ from: '2026-11-05', to: '2026-11-07' }, { from: '2026-11-09', to: '' }] })[1].from === '2026-11-09');
+  t('前の退去日が残る再入居の方の、先の入院も入る', w([{ rid: 'w', kind: 'in', day: '2026-11-20' }], { admit: '2026-06-01', leave: '2026-03-01' }).length === 1);
+  const n = V.forecast(src, { today: T, events: null, cases: null }, { R, A, E });
+  t('案件も出来事も読めていない時は、今までの並びのまま', n.auto.length === 0 && n.list.length === src.length && n.list[1].absences[0].from === '2026-11-09');
+}
+
 say('\n合格 ' + pass + ' ／ 不合格 ' + fail);
 process.exit(fail ? 1 : 0);

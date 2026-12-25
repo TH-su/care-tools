@@ -1724,6 +1724,7 @@ body.meal-on #sc-list{max-width:none}
 .rev-lb{display:inline-flex; align-items:center; gap:6px; font-size:0.9375rem; color:var(--g9)}
 .rev-lb select,.rev-lb input,.rev-prem input,.rev-prem select{min-height:44px; padding:6px 8px; border:1px solid var(--g5); border-radius:6px; background:#fff; color:var(--g9); font-size:1rem}
 .rev-prem input[type=number]{width:6em}
+.rev-prem select{max-width:100%}
 .rev-fig{margin:0 0 12px; background:#fff; border:1px solid var(--g2); border-radius:var(--r); padding:10px 12px}
 .rev-fig figcaption{display:flex; flex-wrap:wrap; gap:6px 16px; align-items:center; font-size:0.9375rem; margin-bottom:4px}
 .rev-leg{display:inline-flex; align-items:center; gap:6px; font-weight:600}
@@ -1745,6 +1746,8 @@ body.meal-on #sc-list{max-width:none}
 .rev-svg .nowl{fill:var(--g7); font-weight:600}
 .rev-svg .bar.past .v,.rev-svg .bar.past .d,.rev-svg .bar.past .o,.rev-svg .bar.past .c{opacity:.6}
 .rev-tbl tbody tr.past th,.rev-tbl tbody tr.past td{color:var(--g7)}
+.rev-auto{margin:0 0 12px}
+.rev-auto .rev-prem{margin:6px 0}
 .rev-chk{display:inline-flex; align-items:center; gap:8px; min-height:44px; font-size:0.9375rem; font-weight:600; cursor:pointer}
 .rev-chk input{width:22px; height:22px}
 .rev-svg .hit{fill:transparent}

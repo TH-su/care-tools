@@ -120,6 +120,9 @@ const leaks = (lines) => lines.filter(l => SECRET_WORDS.some(w => l.includes(w))
   /* 振込先（2026-12-08 本人指示）: 書き損じは止める・読む部品と同じ読み方・値を出さない（架空の口座） */
   {
     const B = { bankName: '見本銀行', branchName: '見本支店', accountType: '普通', accountNo: '0000001', holder: 'ミホン（カ' };
+    const rf = (v) => { const x = good(); x.residenceFees = { monthly: { '要介護1': 1 }, absentStop: v }; return x; };
+    ng('入院中に止まる額が片方だけ', rf({ meal: 100 }), /^residenceFees\.absentStop：/);
+    ng('入院中に止まる額が崩れている', rf({ meal: -1, utility: 1 }), /^residenceFees\.absentStop：/);
     const bt = (o) => { const x = good(); x.bankTransfer = o; return x; };
     t('振込先がそろっていれば OK・空の5つも OK（紙に出さないだけ）', run(bt(B)).ok && run(bt({ bankName: '', branchName: '', accountType: '', accountNo: '', holder: '' })).ok, run(bt(B)).errors);
     const ngNo = ng('口座番号の桁が違う', bt(Object.assign({}, B, { accountNo: '000000123' })), /^bankTransfer\.accountNo：7桁/);

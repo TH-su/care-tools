@@ -2,13 +2,13 @@
    施設の利用料（介護度ごとの月額・前払い）と介護報酬（週間計画の限度額−2000単位・2か月後の月末に入金）を、
    月ごとのグラフと表で見る。計算の規則は revenue-calc.js（純関数・check/unit/revenue_calc_test.js）。
    ★読むだけ。入居者マスタ・週間計画には1バイトも書かない。
-   ★端末に残すのは表示の選び（期間・入金/発生）と施設の利用料の表（金額だけ）だけ。氏名・介護度・入院の記録・見通しに足した予定は残さない（メモリだけ）。
+   ★端末に残すのは表示の選び（期間・入金/発生）と施設の利用料の表・入院中に止まる食費と光熱費（どちらも金額だけ）だけ。氏名・介護度・入院の記録・見通しに足した予定は残さない（メモリだけ）。
    ★現場端末では取りに行かない・出さない。
    ★管理者（2段階認証まで済ませたログイン）だけ。事務所のアカウントにはボタンも中身も出さず、計算のための読み取りもしない（代表者の決定 2026-12-25）。
      直リンク（?view=rev）・前に開いていた表示の控え（rmaster_view）からも開けない。隠すのは集計した金額の画面で、もとの記録の権限は変えていない。
    ★上の「空室と案件」の節（本人指示 2026-12-25）は rm-vacancy.js と vacancy-calc.js。ここは置き場（#revVac）と、読む・捨てるの合図だけを持つ。
    ★入院の期間は入居者マスタの入院/復帰の記録（stateLog）から作る。stateLog は getBulk に無いので、対象の方の分を getResident で1人ずつ読む（同時3本）。 */
-var REV_UI_KEY='rmaster_rev_ui', REV_FEES_KEY='rmaster_rev_fees';
+var REV_UI_KEY='rmaster_rev_ui', REV_FEES_KEY='rmaster_rev_fees', REV_STOP_KEY='rmaster_rev_stop';
 var REV_DEFAULT_LIMITS={'要支援1':5032,'要支援2':10531,'要介護1':16765,'要介護2':19705,'要介護3':27048,'要介護4':30938,'要介護5':36217};   /* 週間計画の報酬マスタの既定と同じ（読めなかった時だけ使い、画面に出す） */
 /* ── 管理者かの確かめ（薬情の取り込みの入口 yjGate_ と同じ作法）──
    revSt_: wait＝確かめ中／ok＝管理者／no＝管理者でない／err＝確かめられなかった。ok の時だけ読む・計算する・出す。
@@ -45,13 +45,15 @@ function a4OnDayData_(data){
 }
 var REV={ force:false, ptrDown:false, mainPending:false, form:{}, st:null, stTried:{}, stRedo:{},   /* stRedo: 名簿の入院の印と違うので読み直す方（届くまで前の記録を残す） */
            stLoading:false, stDone:0, stTotal:0, stBad:0, stGen:0, plan:[], planSeq:0, sel:'', csMsg:'', csAsked:false, bound:false,
-          params:{deduct:2000, cutoff:5, lag:2}, ui:{months:12, basis:'cash', openHosp:'eom', startBack:5, split:false} };
+          params:{deduct:2000, cutoff:5, lag:2}, ui:{v:2, months:12, basis:'cash', openHosp:'auto', auto:true, startBack:5, split:false} };
 var REV_START_BACKS=[0,3,5,11];   /* 表示の始まり: 今月・3か月前・半年前（5か月前＝11月なら6月）・1年前（11か月前）。既定は半年前（2026-11-07 本人指示） */
 (function(){
   try{ var u=JSON.parse(localStorage.getItem(REV_UI_KEY)||'{}');
        if(u&&[6,12,18,24].indexOf(u.months)>=0) REV.ui.months=u.months;
        if(u&&(u.basis==='cash'||u.basis==='accrual')) REV.ui.basis=u.basis;
-       if(u&&(u.openHosp==='eom'||u.openHosp==='open')) REV.ui.openHosp=u.openHosp;
+       /* 前の版は、ほかの選びを変えた時も既定の「今月末」を一緒に残していた。選んだのか分からないので、前の版の「今月末」は自動にする */
+       if(u&&(u.openHosp==='open'||(u.v===2&&u.openHosp==='eom'))) REV.ui.openHosp=u.openHosp;
+       if(u&&typeof u.auto==='boolean') REV.ui.auto=u.auto;
        if(u&&REV_START_BACKS.indexOf(u.startBack)>=0) REV.ui.startBack=u.startBack;
        if(u&&typeof u.split==='boolean') REV.ui.split=u.split; }catch(e){}
 })();
@@ -65,6 +67,13 @@ function revFees_(){
   try{ var sec=window.SUFacility&&SUFacility.section&&SUFacility.section('residenceFees');
        var f2=C.normFees(sec&&sec.monthly); if(Object.keys(f2).length) return {fees:f2, src:'facility'}; }catch(e){}
   return {fees:{}, src:''};
+}
+/* 入院中に止まる食費・光熱費の月額: 端末で入れた額 → 施設情報（residenceFees.absentStop）→ 無し の順（本人指示 2026-12-25） */
+function revStop_(){
+  var C=window.RevenueCalc, v=null; if(!C) return {stop:null, src:''};
+  try{ v=C.normStop(JSON.parse(localStorage.getItem(REV_STOP_KEY)||'null')); if(v) return {stop:v, src:'device'}; }catch(e){}
+  try{ var sec=window.SUFacility&&SUFacility.section&&SUFacility.section('residenceFees'); v=C.normStop(sec&&sec.absentStop); if(v) return {stop:v, src:'facility'}; }catch(e){}
+  return {stop:null, src:''};
 }
 function revLimits_(){
   var m=csRateMaster_, lim={}, ok=false;
@@ -172,10 +181,10 @@ function revApiGet_(params){
 function revVac_(force){
   if(!revOk_()||!window.RmLazy) return;
   if(window.RmVacancy){ window.RmVacancy.show(!!force); return; }
-  RmLazy.loadFile('rm-vacancy.js?v=2026-12-25').then(function(){ if(revOk_()&&curView==='rev'&&window.RmVacancy) window.RmVacancy.show(!!force); })
+  RmLazy.loadFile('rm-vacancy.js?v=2026-12-25.2').then(function(){ if(revOk_()&&curView==='rev'&&window.RmVacancy) window.RmVacancy.show(!!force); })
     .catch(function(){ var b=$('revVac'); if(b&&revOk_()) b.textContent='空室と案件の部品を読めませんでした。電波・Wi-Fi を確かめてから「最新に取り直す」を押してください'; });
 }
-function revPurge_(){ if(window.RmVacancy) window.RmVacancy.purge(); REV.stRedo={}; csShare_=null; REV.form={}; REV.st=null; REV.stTried={}; REV.stBad=0; REV.stGen++; REV.stLoading=false; REV.plan=[]; REV.sel=''; REV.csAsked=false; csRateMaster_=null; }
+function revPurge_(){ if(window.RmVacancy) window.RmVacancy.purge(); REV.stRedo={}; csShare_=null; REV.form={}; REV.st=null; REV.stTried={}; REV.stBad=0; REV.stGen++; REV.stLoading=false; REV.plan=[]; REV.auto=null; REV.typ=null; REV.autoOpen=false; REV.sel=''; REV.csAsked=false; csRateMaster_=null; }
 function revPaintStatus_(){
   var el=$('revStatus'); if(!el) return;
   el.textContent=revStatusText_();
@@ -195,28 +204,41 @@ function revResidents_(){
     var b=bkOf(r), id=String(r.id), s=REV.st&&REV.st[id];
     var ab=s?s.ab.map(function(a){ return {from:a.from, to:a.to, open:!a.to}; }):[];
     return {key:id, name:r.name||'', careLevel:r.careLevel||b.careLevel||'', admit:_ymd(b.admissionDate), leave:_ymd(b.dischargeDate)||(r.active===false?_ymd(r.dischargeDate):''),
-            absences:ab, hz:!!(s?s.hz:r.hospitalized), visitShare:revShareOf_(r)};
+            active:r.active!==false, absences:ab, hz:!!(s?s.hz:r.hospitalized), visitShare:revShareOf_(r)};
   });
+  /* 出来事と、決まった案件の入居を自動で重ねる（本人指示 2026-12-25・読めるまでは重ねない）。
+     使う予定の分からない入居は、訪問と通所の割合を今の入居者の平均で分ける（仮置き） */
+  var ty=C.typicalStay(list, today), sh=list.filter(function(x){ return x.active&&x.visitShare!=null; }), avgSh=sh.length?sh.reduce(function(s,x){ return s+x.visitShare; },0)/sh.length:null;
+  REV.typ=ty; REV.auto=(REV.ui.auto&&window.RmVacancy&&window.RmVacancy.forecast)?window.RmVacancy.forecast(list):null;
+  if(REV.auto){ list=REV.auto.list; }
+  list.forEach(function(x){ if(x.visitShare==null&&(x.auto||(x.admit&&x.admit>today))) x.visitShare=avgSh; });
   var byKey={}; list.forEach(function(x){ byKey[x.key]=x; });
   REV.plan.forEach(function(p){
-    if(p.type==='in') list.push({key:'plan-'+p.seq, name:'入居予定（'+p.label+'）', careLevel:p.level, admit:p.date, planned:true, absences:[], visitShare:(typeof p.share==='number'?p.share:null)});
+    if(p.type==='in') list.push({key:'plan-'+p.seq, name:'入居予定（'+p.label+'）', careLevel:p.level, admit:p.date, planned:true, absences:[], visitShare:(typeof p.share==='number'?p.share:avgSh)});
     var t=byKey[p.id]; if(!t) return;
     if(p.type==='out') t.leave=p.date;
     if(p.type==='hosp') t.absences.push({from:p.date, to:p.to||'', open:!p.to});
     /* 戻る見込み: 戻る日が分からない入院（いちばん新しいもの）に戻る日を入れる */
     if(p.type==='ret'){ var o=t.absences.filter(function(a){ return a.open&&a.from<p.date; }).pop(); if(o){ o.to=p.date; o.open=false; } }
   });
-  /* 戻る日が分からない入院: 既定は「今月末に戻る」（選べる・仮置き） */
-  if(REV.ui.openHosp==='eom') list.forEach(function(x){ (x.absences||[]).forEach(function(a){ if(a.open) a.to=(nextM1>a.from?nextM1:C.addMonths(a.from.slice(0,7),1)+'-01'); }); });
+  /* まだ戻っていない入院: 出来事に「戻る予定の日」があればその日。無ければ、これまでの入院の長さの真ん中の値（3件以上ある時）、
+     それも無い・もう過ぎている時は今月末（選べる・仮置き） */
+  list.forEach(function(x){ (x.absences||[]).forEach(function(a){
+    if(!a.open) return;
+    if(a.back){ a.to=a.back; return; }
+    if(REV.ui.openHosp==='open') return;
+    var d=(REV.ui.openHosp==='auto'&&ty)?C.addDays(a.from, ty.days):'';
+    a.to=(d&&d>today)?d:(nextM1>a.from?nextM1:C.addMonths(a.from.slice(0,7),1)+'-01');
+  }); });
   return list;
 }
 function revCompute_(){
-  var C=RevenueCalc, L=revLimits_(), F=revFees_();
+  var C=RevenueCalc, L=revLimits_(), F=revFees_(), S=revStop_();
   /* 期間＝今月を含めた先の月数。表示の始まり（今月より前の月）はその前に足す＝先の月はいつも見える */
   var out=C.compute({ residents:revResidents_(), start:revStart_(), months:REV.ui.startBack+REV.ui.months,
-                      limits:L.limits, fees:F.fees, feePerUnit:L.feePerUnit,
+                      limits:L.limits, fees:F.fees, absentStop:S.stop, feePerUnit:L.feePerUnit,
                       deductUnits:REV.params.deduct, cutoffDay:REV.params.cutoff, lagMonths:REV.params.lag });
-  out.L=L; out.F=F; return out;
+  out.L=L; out.F=F; out.S=S; return out;
 }
 /* ── 描く ── */
 function revHtml(mainOnly){
@@ -230,6 +252,7 @@ function revHtml(mainOnly){
   var ms=o.months, val=function(M){ return b==='cash'?M.total:M.totalAccrual; };
   var fv=function(M){ return b==='cash'?M.facility:M.facilityAccrual; }, cv=function(M){ return b==='cash'?M.care:M.careAccrual; };
   var vv=function(M){ return b==='cash'?M.careVisit:M.careVisitAccrual; }, dv=function(M){ return b==='cash'?M.careDay:M.careDayAccrual; }, ov=function(M){ return b==='cash'?M.careOther:M.careOtherAccrual; };
+  var lv=function(M){ return b==='cash'?M.careLostAbsent+M.facilityLostAbsent:M.lostAbsentAccrual; };   /* 入院で減る分（介護報酬＋食費・光熱費） */
   if(!REV.sel||!ms.some(function(M){ return M.ym===REV.sel; })){ var cy=revToday_().slice(0,7); REV.sel=ms.some(function(M){ return M.ym===cy; })?cy:ms[0].ym; }
   var h='<div class="rev-hd"><h2>💴 収支の見通し</h2><span class="rev-st" id="revStatus" role="status" aria-live="polite">'+esc(revStatusText_())+'</span>'+
      '<button type="button" class="rev-btn" data-rev="reload">🔄 最新に取り直す</button></div>'+
@@ -244,12 +267,13 @@ function revHtml(mainOnly){
     var nofee={}; o.months[0].rows.concat(o.months[o.months.length-1].rows).forEach(function(r){ if(r.level&&o.F.fees[r.level]==null) nofee[r.level]=1; });
     var nf=Object.keys(nofee); if(nf.length) warn.push('施設の利用料の表に '+esc(nf.join('・'))+' の額が無いため、その方の施設の利用料は0円で数えています');
   }
+  if(Object.keys(o.F.fees).length&&(!o.S.stop||o.S.stop.missing.length)) warn.push('入院中に止まる'+(o.S.stop?esc(o.S.stop.missing.join('・')):'食費・光熱費')+'の額が入っていないため、入院で減る分が少なく出ています。下の「入院中に止まる分」に月額を1回入れてください');
   if(o.warnings.length) warn.push('入居日・介護度の分からない方が'+o.warnings.length+'名います（'+o.warnings.slice(0,5).map(function(w){ return esc(w.name||'予定')+'：'+esc(w.notes[0]); }).join('／')+(o.warnings.length>5?' ほか':'')+'）');
   if(warn.length) h+='<div class="rev-warn" role="note"><b>⚠ 確かめてください</b><ul>'+warn.map(function(w){ return '<li>'+w+'</li>'; }).join('')+'</ul></div>';
   /* 大きな数字（今月・来月は表示の始まりに関わらず今月を基準にする） */
   var cur=revToday_().slice(0,7), ci=0; ms.forEach(function(M,i){ if(M.ym===cur) ci=i; });
   var m0=ms[ci], m1=ms[ci+1]||ms[ci], sumF=0, nF=0, lost=0;
-  ms.forEach(function(M,i){ if(i>=ci){ sumF+=val(M); nF++; } lost+=(i>=ci?M.careLostAbsent:0); });
+  ms.forEach(function(M,i){ if(i>=ci){ sumF+=val(M); nF++; } lost+=(i>=ci?lv(M):0); });
   var bl=(b==='cash'?'入金':'発生'), sp=REV.ui.split;
   var subOf=function(M){ return sp ? ('施設 '+C.yen(fv(M))+'円・訪問 '+C.yen(vv(M))+'円・通所 '+C.yen(dv(M))+'円'+(ov(M)?'・分けられない '+C.yen(ov(M))+'円':''))
                                    : ('施設 '+C.yen(fv(M))+'円・介護報酬 '+C.yen(cv(M))+'円'); };
@@ -257,7 +281,7 @@ function revHtml(mainOnly){
      revTile_('今月（'+(+m0.ym.slice(5))+'月）の'+bl+'の見込み', val(m0), subOf(m0))+
      revTile_('来月（'+(+m1.ym.slice(5))+'月）の'+bl+'の見込み', val(m1), '前の月との差 '+revDiff_(val(m1)-val(m0)))+
      revTile_('今月から'+nF+'か月の'+bl+'の合計', sumF, '1か月あたり '+C.yen(nF?sumF/nF:0)+'円')+
-     revTile_('入院で減る介護報酬（今月から'+nF+'か月の入金）', -lost, '入院の日数ぶん日割りで減った分')+
+     revTile_('入院で減る収入（今月から'+nF+'か月の'+bl+'）', -lost, o.S.stop?'介護報酬と'+(o.S.stop.missing.length?(o.S.stop.meal!=null?'食費':'光熱費'):'食費・光熱費')+'の日割り':'介護報酬だけ（食費・光熱費の額が未入力）')+
      '</div>';
   /* 選び */
   var sb=REV.ui.startBack, sbLab=function(k){ var ym=C.addMonths(cur,-k); return (k===0?'今月':(k===5?'半年前':(k===11?'1年前':k+'か月前')))+'（'+(+ym.slice(5))+'月）から'; };
@@ -269,6 +293,7 @@ function revHtml(mainOnly){
      '<label class="rev-lb">今月から先 <select data-rev="months">'+[6,12,18,24].map(function(n){ return '<option value="'+n+'"'+(n===REV.ui.months?' selected':'')+'>'+n+'か月（今月を含む）</option>'; }).join('')+'</select></label>'+
      '<label class="rev-chk"><input type="checkbox" data-rev="split"'+(sp?' checked':'')+'> 介護報酬を訪問と通所に分ける</label>'+
      '</div>';
+  h+=revAutoHtml_();
   h+=revChart_(ms, b, fv, cv, vv, dv, ov, sp, cur);
   /* 月ごとの表 */
   h+='<div class="rev-tw"><table class="rev-tbl"><caption>月ごとの'+(b==='cash'?'入金（お金が入る月）':'発生（利用した月）')+'の見込み（円）・行を押すとその月の内訳。今月より前の月も記録から数えた見込みです（実際の入金の記録ではありません。過去の月も今の介護度・今の料金表で数えています）</caption>'+
@@ -280,10 +305,10 @@ function revHtml(mainOnly){
     h+='<tr class="'+(on?'on':'')+(M.ym<cur?' past':'')+'" data-rev="sel" data-ym="'+esc(M.ym)+'" tabindex="0" aria-selected="'+on+'">'+
        '<th scope="row">'+esc(C.ymLabel(M.ym))+tag+'</th><td>'+M.people+'名</td><td>'+C.yen(fv(M))+'</td>'+
        (sp?'<td>'+C.yen(vv(M))+'</td><td>'+C.yen(dv(M))+'</td><td>'+(ov(M)?C.yen(ov(M)):'—')+'</td>':'')+
-       '<td>'+C.yen(cv(M))+'</td><td class="tot">'+C.yen(val(M))+'</td><td>'+(d==null?'—':revDiff_(d))+'</td><td>'+(b==='cash'&&M.careLostAbsent?'−'+C.yen(M.careLostAbsent):'—')+'</td></tr>';
+       '<td>'+C.yen(cv(M))+'</td><td class="tot">'+C.yen(val(M))+'</td><td>'+(d==null?'—':revDiff_(d))+'</td><td>'+(lv(M)?'−'+C.yen(lv(M)):'—')+'</td></tr>';
   });
   h+='</tbody></table></div>';
-  if(sp) h+='<p class="rev-note">訪問と通所の分け方：その方の週間計画の予定の単位（週間計画が数えた加算込みの単位。無い予定は基本単位）の割合で、介護報酬の見込みを按分しています。週間計画に予定の無い方・結べない方・使う予定の分からない入居予定の方は「分けられない分」です。'+(csShare_?'':'<b>いまは週間計画を読めていないため、全員が「分けられない分」です。</b>')+'</p>';
+  if(sp) h+='<p class="rev-note">訪問と通所の分け方：その方の週間計画の予定の単位（週間計画が数えた加算込みの単位。無い予定は基本単位）の割合で、介護報酬の見込みを按分しています。週間計画に予定の無い方・結べない方は「分けられない分」です。これから入居する方は、今の入居者の平均の割合で分けています。'+(csShare_?'':'<b>いまは週間計画を読めていないため、全員が「分けられない分」です。</b>')+'</p>';
   h+=revDetail_(ms.filter(function(M){ return M.ym===REV.sel; })[0], b);
   if(mainOnly) return {main:h, o:o};
   return '<div class="rev" id="revRoot">'+hd+'<section id="revVac" class="rev-vac" aria-label="空室と案件"></section><div id="revMain">'+h+'</div>'+revPlanHtml_()+revPremiseHtml_(o)+'</div>';
@@ -299,7 +324,9 @@ function revRedrawMain_(){
   $('revMain').innerHTML=r.main;
   revPaintStatus_();
   var fs=$('revFeeSrc'); if(fs) fs.textContent=revFeeSrcText_(r.o.F.src);
-  var fr=$('revFeeReset'); if(fr) fr.hidden=(r.o.F.src!=='device');
+  var ss=$('revStopSrc'); if(ss) ss.textContent=revFeeSrcText_(r.o.S.src);
+  var oa=$('revOpenAuto'); if(oa) oa.textContent=revOpenAutoText_();
+  var fr=$('revFeeReset'); if(fr) fr.hidden=(r.o.F.src!=='device'&&r.o.S.src!=='device');
   /* 前提の欄の文も、週間計画を読み終えた後の値に合わせる（入力欄は作り直さない） */
   var ls=$('revLimSrc'); if(ls) ls.textContent=revLimSrcText_(r.o.L);
   var fp=$('revFpu'); if(fp) fp.textContent=String(r.o.L.feePerUnit);
@@ -319,6 +346,22 @@ function revFocusKey_(el){
 function revLimSrcText_(L){ return L.fromSchedule?'週間計画の報酬マスタ':'全国の既定（週間計画を読めなかったため）'; }
 function revLimLineText_(L){ var C=RevenueCalc; return '限度額（単位/月）：'+C.LEVELS.map(function(lv){ return esc(lv.replace('要介護','介護').replace('要支援','支援'))+' '+C.yen(L.limits[lv]||0); }).join('・'); }
 function revFeeSrcText_(src){ return src==='device'?'この端末で入れた表':(src==='facility'?'施設情報の表':'まだ入っていません'); }
+function revOpenAutoText_(){ return '自動：'+(REV.typ?'これまでの入院の長さの真ん中（'+REV.typ.days+'日・'+REV.typ.n+'件）で戻るとみなす':'今月末に戻るとみなす（これまでの入院が3件たまると、その長さで見込みます）'); }
+/* 自動で入れている予定の一覧（名前は画面のメモリだけ） */
+function revAutoHtml_(){
+  var A=REV.auto, on=REV.ui.auto, C=RevenueCalc, st=(window.RmVacancy&&window.RmVacancy.state)?window.RmVacancy.state():'wait';
+  var lab={leave:'退去',death:'ご逝去','in':'入院',out:'退院',back:'戻る予定','case':'入居（決まった案件）'};
+  var h='<div class="rev-auto"><label class="rev-chk"><input type="checkbox" data-rev="auto"'+(on?' checked':'')+'> 決まった案件の入居と、入れた出来事（退去・入院・退院）を自動で見通しに入れる</label>';
+  if(on&&st!=='ok') h+='<p class="rev-note">'+(st==='wait'?'案件と出来事を読んでいます…':'案件か出来事を読めていないため、読めた分だけを入れています。「最新に取り直す」を押してください。')+'</p>';
+  if(on&&A){
+    if(A.auto.length) h+='<details class="rev-prem" data-rev-auto="1"'+(REV.autoOpen?' open':'')+'><summary id="revAutoSum">自動で入れている予定（'+A.auto.length+'件）</summary><ul>'+A.auto.map(function(x){
+      return '<li>'+esc(x.day.replace(/-/g,'/'))+'　'+esc(lab[x.type]||'')+'：'+esc(x.name||'（名前なし）')+(x.level?'（'+esc(x.level.replace('要介護','介護').replace('要支援','支援'))+'）':'')+'</li>'; }).join('')+'</ul></details>';
+    else if(st==='ok') h+='<p class="rev-note">自動で入れる予定は、今はありません。</p>';
+    var no=[]; if(A.noDate) no.push('入居の予定日が無い'+A.noDate+'件'); if(A.late) no.push('予定日を過ぎた'+A.late+'件'); if(A.noLevel) no.push('介護度が未定の'+A.noLevel+'件');
+    if(no.length) h+='<p class="rev-note">入居決定・契約済でも、'+no.join('・')+'は入れていません（<a href="admission-flow.html">入居申込・調整</a>で直すと自動で入ります）。</p>';
+  }
+  return h+'</div>';
+}
 function revDiff_(d){ var C=RevenueCalc; return d>0?'＋'+C.yen(d)+'円':(d<0?C.yen(d)+'円':'±0円'); }
 function revTile_(lb, v, sub){
   return '<div class="rev-tile"><div class="k">'+esc(lb)+'</div><div class="v">'+esc(RevenueCalc.yen(v))+'<small>円</small></div><div class="s">'+esc(sub)+'</div></div>';
@@ -394,7 +437,8 @@ function revDetail_(M, b){
     sf+=f; sc+=c; sv+=rv; sd+=rd; so+=ro;
     if(b==='cash'){
       if(r.admitHere) why.push('入居した月：この月の日割り（'+r.stay+'日）＋翌月分');
-      else if(r.facility) why.push('施設の利用料は翌月分');
+      else if(r.facility>0) why.push('施設の利用料は翌月分');
+      if(r.facilityLostAbsent) why.push('前の月の入院 '+r.facilityAbsentDays+'日で食費・光熱費 −'+C.yen(r.facilityLostAbsent)+'円');
       if(r.care){
         var w=(+r.careFor.slice(5))+'月分の介護報酬';
         if(r.svcAdmit) w+='（入居した月の日割り '+r.svcStay+'／'+r.svcMd+'日'+(r.svcDeducted?'・−'+P.deduct+'単位':'・'+P.cutoff+'日以降の入居なので差し引かない')+'）';
@@ -405,10 +449,10 @@ function revDetail_(M, b){
     }else{
       if(r.admitHere) why.push('入居した月（'+r.stay+'／'+r.md+'日）');
       if(r.leaveHere) why.push('退去した月（'+r.stay+'／'+r.md+'日）');
-      if(r.absent) why.push('入院 '+r.absent+'日');
+      if(r.absent) why.push('入院 '+r.absent+'日で −'+C.yen(r.lostAbsentAccrual)+'円');
     }
     if(sp&&c&&r.visitShare==null) why.push('訪問・通所に分けられない：'+revNoShareWhy_(r));
-    if(r.planned) why.push('見通しに足した予定');
+    if(r.planned) why.push(r.key.indexOf('case-')===0?'決まった案件（自動）':'見通しに足した予定');
     if(r.notes.length) why.push('⚠ '+r.notes[0]);
     h+='<tr'+(r.planned?' class="plan"':'')+'><th scope="row">'+esc(r.name||'（名前なし）')+'</th><td>'+esc((r.level||'—').replace('要介護','介護'))+'</td><td>'+C.yen(f)+'</td>'+(sp?'<td>'+(r.visitShare==null?'—':C.yen(rv))+'</td><td>'+(r.visitShare==null?'—':C.yen(rd))+'</td><td>'+(ro?C.yen(ro):'—')+'</td>':'')+'<td>'+C.yen(c)+'</td><td class="tot">'+C.yen(f+c)+'</td><td class="why">'+esc(why.join('　'))+'</td></tr>';
   });
@@ -420,10 +464,11 @@ function revPlanHtml_(){
   var C=RevenueCalc, opts=revScope_().filter(function(r){ return r.active!==false; }).slice().sort(byKana)
         .map(function(r){ return '<option value="'+esc(r.id)+'">'+esc(r.name||'')+'</option>'; }).join('');
   var h='<section class="rev-plan" aria-labelledby="revPlanH"><h3 id="revPlanH">見通しに予定を足す（この画面の中だけ・保存しません）</h3>'+
+    '<p class="rev-note">決まった案件の入居・退去・入院・退院は自動で入るので、ふだんは入れなくて大丈夫です。「もし1人増えたら」を試す時に使います。</p>'+
     '<div class="rev-form">'+
     '<label class="rev-lb">種類 <select id="revPType"><option value="in">入居予定</option><option value="out">退去予定</option><option value="hosp">入院予定</option><option value="ret">入院中の方が戻る見込み</option></select></label>'+
     '<label class="rev-lb" id="revPWhoL">入居者 <select id="revPWho">'+opts+'</select></label>'+
-    '<label class="rev-lb" id="revPShL">使う予定 <select id="revPSh"><option value="">分からない</option><option value="1">訪問だけ</option><option value="0">通所だけ</option><option value="0.5">半々</option></select></label>'+
+    '<label class="rev-lb" id="revPShL">使う予定 <select id="revPSh"><option value="">今の入居者の平均</option><option value="1">訪問だけ</option><option value="0">通所だけ</option><option value="0.5">半々</option></select></label>'+
     '<label class="rev-lb" id="revPLvL">介護度 <select id="revPLv">'+['要介護1','要介護2','要介護3','要介護4','要介護5','要支援1','要支援2'].map(function(l){ return '<option>'+l+'</option>'; }).join('')+'</select></label>'+
     '<label class="rev-lb"><span id="revPDateLb">入居日</span> <input type="date" id="revPDate"></label>'+
     '<label class="rev-lb" id="revPToL">戻る日（空＝未定） <input type="date" id="revPTo"></label>'+
@@ -447,15 +492,19 @@ function revPremiseHtml_(o){
       '（限度額と1単位の円は<span id="revLimSrc">'+revLimSrcText_(L)+'</span>）</li>'+
     '<li>入居した月は日割り。入居日が <input type="number" inputmode="numeric" min="1" max="31" data-rev="p" data-k="cutoff" value="'+P.cutoff+'" aria-label="差し引きをやめる日"> 日以降なら、その月は差し引かない</li>'+
     '<li>介護報酬は利用した月の <input type="number" inputmode="numeric" min="0" max="6" data-rev="p" data-k="lag" value="'+P.lag+'" aria-label="入金までの月数"> か月後の月末に入る（入院の日・退去の後の日は日割りで減る）</li>'+
-    '<li>施設の利用料は前払い：入居した月に「その月の日割り＋翌月分」、以後は毎月「翌月分」。退去した月は退去日までの日割り（返金の時期のずれは見ない）。入院中も施設の利用料は変えない</li>'+
-    '<li>戻る日が分からない入院は <select data-rev="openHosp" aria-label="戻る日が分からない入院の数え方"><option value="eom"'+(REV.ui.openHosp==='eom'?' selected':'')+'>今月末に戻るとみなす</option><option value="open"'+(REV.ui.openHosp==='open'?' selected':'')+'>戻らない（ずっと入院）とみなす</option></select></li>'+
-    '<li>入院の期間は、入居者マスタの「🏥 入院／復帰」を押した日から作る（押した日が実際の入院の日と違う時は、上の「見通しに予定を足す」で直す）</li>'+
+    '<li>施設の利用料は前払い：入居した月に「その月の日割り＋翌月分」、以後は毎月「翌月分」。退去した月は退去日までの日割り（返金の時期のずれは見ない）</li>'+
+    '<li>入院中に入るのは家賃と管理費だけ：食費と光熱費は入院した日から日割りで止まり、翌月の受け取りから差し引く</li>'+
+    '<li>戻る日が分からない入院は <select data-rev="openHosp" aria-label="戻る日が分からない入院の数え方"><option value="auto" id="revOpenAuto"'+(REV.ui.openHosp==='auto'?' selected':'')+'>'+esc(revOpenAutoText_())+'</option><option value="eom"'+(REV.ui.openHosp==='eom'?' selected':'')+'>今月末に戻るとみなす</option><option value="open"'+(REV.ui.openHosp==='open'?' selected':'')+'>戻らない（ずっと入院）とみなす</option></select>（出来事に「戻る予定の日」があれば、その日を使います）</li>'+
+    '<li>入院の期間は、入居者マスタの「🏥 入院／復帰」を押した日から作る（「📅 出来事を入れる」で入れた入院・退院は、上の「自動で見通しに入れる」にチェックがある間、押した日ではなく出来事の日で数える）</li>'+
     '</ul>';
   h+='<div class="rev-fees"><b>施設の利用料（月額・円）</b>　<span id="revFeeSrc">'+revFeeSrcText_(F.src)+'</span>'+
      '<div class="rev-fgrid">'+['要介護1','要介護2','要介護3','要介護4','要介護5','要支援1','要支援2'].map(function(lv){
        var v=F.fees[lv]; return '<label class="rev-lb">'+esc(lv)+' <input type="number" inputmode="numeric" min="0" max="1000000" step="10" data-rev="fee" data-lv="'+esc(lv)+'" value="'+(v==null?'':v)+'"></label>';
      }).join('')+'</div>'+
-     '<button type="button" class="rev-btn" id="revFeeReset" data-rev="feereset"'+(F.src==='device'?'':' hidden')+'>この端末の表を消して施設情報の表に戻す</button>'+
+     '<b>入院中に止まる分（月額・円）</b>　<span id="revStopSrc">'+revFeeSrcText_(o.S.src)+'</span><div class="rev-fgrid">'+[['meal','食費'],['utility','光熱費']].map(function(k){
+       var v=o.S.stop&&o.S.stop[k[0]]; return '<label class="rev-lb">'+k[1]+' <input type="number" inputmode="numeric" min="0" max="1000000" step="10" data-rev="stop" data-k="'+k[0]+'" value="'+(v==null?'':v)+'"></label>';
+     }).join('')+'</div><p class="rev-note">上の利用料（月額）に含まれている食費と光熱費を、同じ税の扱い（税込みなら税込み）で入れます。</p>'+
+     '<button type="button" class="rev-btn" id="revFeeReset" data-rev="feereset"'+(F.src==='device'||o.S.src==='device'?'':' hidden')+'>この端末の表を消して施設情報の表に戻す</button>'+
      '<p class="rev-note">入れた表（金額だけ）はこの端末に残します。氏名・介護度・入院の記録・足した予定は残しません。</p></div>';
   h+='<p class="rev-note" id="revLimLine">'+revLimLineText_(L)+'</p>';
   return h+'</details>';
@@ -472,8 +521,9 @@ function revBind_(){
     else if(a==='sel'){ REV.sel=t.getAttribute('data-ym')||''; revRedrawMain_(); var d=$('revDetH'); if(d&&d.scrollIntoView) d.scrollIntoView({block:'nearest'}); }
     else if(a==='addplan') revAddPlan_();
     else if(a==='delplan'){ var sq=+t.getAttribute('data-seq'); REV.plan=REV.plan.filter(function(p){ return p.seq!==sq; }); revRedraw_(); }
-    else if(a==='feereset'){ if(!(await SUDialog.confirm('この端末で入れた施設の利用料の表を消して、施設情報の表に戻します。よろしいですか？'))) return; if(curView!=='rev') return; try{ localStorage.removeItem(REV_FEES_KEY); }catch(e2){} revRedraw_(); }
+    else if(a==='feereset'){ if(!(await SUDialog.confirm('この端末で入れた施設の利用料の表を消して、施設情報の表に戻します。よろしいですか？'))) return; if(curView!=='rev') return; try{ localStorage.removeItem(REV_FEES_KEY); localStorage.removeItem(REV_STOP_KEY); }catch(e2){} revRedraw_(); }
   });
+  box.addEventListener('toggle',function(e){ if(e.target&&e.target.getAttribute&&e.target.getAttribute('data-rev-auto')) REV.autoOpen=e.target.open; },true);   /* 描き直しても開いたまま */
   /* マウス・指を押している間は数字の部分を差し替えない（押した部品を消さない） */
   box.addEventListener('pointerdown',function(){ if(curView==='rev') REV.ptrDown=true; });
   window.addEventListener('pointerup',function(){ if(!REV.ptrDown) return; REV.ptrDown=false; if(REV.mainPending) setTimeout(revRedrawMain_,0); });
@@ -493,11 +543,22 @@ function revBind_(){
     if(a==='months'){ var n=+t.value; if([6,12,18,24].indexOf(n)>=0){ REV.ui.months=n; revSaveUi_(); } revRedrawMain_(); }
     else if(a==='startBack'){ var sbk=+t.value; if(REV_START_BACKS.indexOf(sbk)>=0){ REV.ui.startBack=sbk; revSaveUi_(); } revRedrawMain_(); revLoadStates_(); }
     else if(a==='split'){ REV.ui.split=!!t.checked; revSaveUi_(); revRedrawMain_(); }
-    else if(a==='openHosp'){ REV.ui.openHosp=t.value==='open'?'open':'eom'; revSaveUi_(); revRedrawMain_(); }
+    else if(a==='auto'){ REV.ui.auto=!!t.checked; revSaveUi_(); revRedrawMain_(); }
+    else if(a==='openHosp'){ REV.ui.openHosp=['open','eom'].indexOf(t.value)>=0?t.value:'auto'; revSaveUi_(); revRedrawMain_(); }
     else if(a==='p'){
       var k=t.getAttribute('data-k'), v=Math.floor(Number(t.value)), rg={deduct:[0,10000],cutoff:[1,31],lag:[0,6]}[k];
       if(rg&&isFinite(v)&&v>=rg[0]&&v<=rg[1]){ REV.params[k]=v; }
       else { toast('入れられる数は '+(rg?rg[0]+'〜'+rg[1]:'')+' です'); t.value=REV.params[k]; }
+      revRedrawMain_();
+    }
+    else if(a==='stop'){
+      var sc=revStop_().stop||{}, sn={}, sk=t.getAttribute('data-k'), sv=String(t.value).trim(), one={};
+      ['meal','utility'].forEach(function(k){ if(sc[k]!=null) sn[k]=sc[k]; });
+      if(sv===''){ delete sn[sk]; }
+      else { one[sk]=sv; var sf=RevenueCalc.normStop(one); if(!sf){ toast('金額は0〜1,000,000円の整数で入れてください'); t.value=(sc[sk]==null?'':sc[sk]); return; } sn[sk]=sf[sk]; }
+      try{ if(sn.meal==null&&sn.utility==null) localStorage.removeItem(REV_STOP_KEY); else localStorage.setItem(REV_STOP_KEY, JSON.stringify(sn)); }catch(e4){ toast('この端末に金額を残せませんでした（読み込み直すと消えます）'); }
+      var sa=revStop_().stop; t.value=(sa&&sa[sk]!=null)?sa[sk]:'';   /* 空にして施設情報の額に戻った時は、使う額を欄に出す */
+      var ot=document.querySelector('#revRoot [data-rev="stop"][data-k="'+(sk==='meal'?'utility':'meal')+'"]'), ok2=sk==='meal'?'utility':'meal'; if(ot) ot.value=(sa&&sa[ok2]!=null)?sa[ok2]:'';
       revRedrawMain_();
     }
     else if(a==='fee'){
