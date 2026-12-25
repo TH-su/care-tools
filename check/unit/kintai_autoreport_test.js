@@ -103,7 +103,7 @@ const kh = new Function(cut(K, 'function isNetErr(') + '\n' + (K.match(/var DENI
 
   console.log('\n— 4. 読み直し（quietReload）の報告の出し方 —');
   {
-    const src = cut(K, 'function quietOk(') + '\n' + cut(K, 'function quietReload(');
+    const src = /var QUIET_TABS = \[[^\]]*\];/.exec(K)[0] + '\n' + cut(K, 'function quietOk(') + '\n' + cut(K, 'function quietPaint(') + '\n' + cut(K, 'function quietReload(');
     const decl = /var quietBusy = 0, quietSeq = 0;\n\s*var quietNetFails = 0;/.test(K);
     t('数える変数 quietNetFails を quietBusy・quietSeq の次の行で持つ（読み直しの試験の目印の行は変えない）', decl);
     /* 箱: 読み直しが使う画面の状態と部品を差し替えて、quietReload を本物の本文のまま動かす */
@@ -146,7 +146,7 @@ const kh = new Function(cut(K, 'function isNetErr(') + '\n' + (K.match(/var DENI
 
   console.log('\n— 4b. 読み直しは月の変わりの印が同じなら丸ごと読まない（総点検 2026-11-21・統合 0117 の kintai_month_rev） —');
   {
-    const src = cut(K, 'function quietOk(') + '\n' + cut(K, 'function quietReload(');
+    const src = /var QUIET_TABS = \[[^\]]*\];/.exec(K)[0] + '\n' + cut(K, 'function quietOk(') + '\n' + cut(K, 'function quietPaint(') + '\n' + cut(K, 'function quietReload(');
     const box = new Function('kh', 'env', [
       'var isNetErr = kh.isNetErr, okOr = kh.okOr;',
       'var quietBusy = 0, quietSeq = 0, quietNetFails = 0, quietRev = null, quietRevNo = false;',
@@ -157,9 +157,9 @@ const kh = new Function(cut(K, 'function isNetErr(') + '\n' + (K.match(/var DENI
       'function rpc(n, a) { env.calls.push(n); return env.ans[n](a); }',
       'function note(w, e) { env.notes.push(w); }',
       'function recompute() { env.recomputes++; }',
-      'function paint() {}', 'function sync() {}', 'function isLocked() { return false; }', 'function hm() { return ""; }',
+      'function paint() { env.paints = (env.paints || 0) + 1; }', 'function sync() {}', 'function isLocked() { return false; }', 'function hm() { return ""; }',
       src,
-      'return { reload: quietReload, data: function () { return data; }, bump: function () { gen++; } };'].join('\n'));
+      'return { reload: quietReload, data: function () { return data; }, bump: function () { gen++; }, tab: function (t) { tab = t; } };'].join('\n'));
     const env = { notes: [], recomputes: 0, calls: [], ans: {} };
     const q = box(kh, env);
     const tick = async () => { q.reload(); for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 0)); };
@@ -177,6 +177,17 @@ const kh = new Function(cut(K, 'function isNetErr(') + '\n' + (K.match(/var DENI
     t('ほかの読み込みの後（世代が変わった）は印が同じでも1回丸ごと読む', gets() === 1 && q.data().n === 3);
     env.ans.kintai_month_rev = () => Promise.resolve(null); env.calls.length = 0; await tick(); await tick();
     t('印が空なら毎回丸ごと読む（今までどおり）', gets() === 2);
+    /* 2026-12-25 代表者の指示「打刻を数分以内に反映」: 月の一覧・個人の月などでも読み直す。中身が同じ時は描き直さない（表の位置を動かさない） */
+    for (const tb of ['grid', 'person', 'list', 'shift']) {
+      q.tab(tb); rev = 'x-' + tb; env.ans.kintai_month_rev = () => Promise.resolve(rev);
+      env.calls.length = 0; env.paints = 0; await tick();
+      t(tb + ' のタブでも、打刻で印が変われば読み直して描き直す', gets() === 1 && env.paints === 1, env.paints);
+      env.calls.length = 0; env.paints = 0; await tick();
+      t(tb + ' のタブで印が同じなら、読まず・描き直さない', gets() === 0 && env.paints === 0, env.paints);
+    }
+    q.tab('settings'); env.calls.length = 0; await tick();
+    t('設定のタブでは読み直さない（入力を消さない）', env.calls.length === 0);
+    q.tab('day');
     env.ans.kintai_month_rev = () => Promise.reject({ code: 'PGRST202', message: 'Could not find the function' }); env.calls.length = 0; await tick(); await tick();
     t('印の関数がまだ無い（0117 の前）時は丸ごと読み、2回目からは印を聞かない', env.calls.join(',') === 'kintai_month_rev,kintai_month_get,kintai_month_get' && env.notes.length === 0, env.calls);
   }
@@ -217,7 +228,7 @@ const kh = new Function(cut(K, 'function isNetErr(') + '\n' + (K.match(/var DENI
   /* ★v6（2026-11-24・打刻漏れの知らせと休暇の申請）で kintai.js を ?v=2026-11-24 に上げたので期待の版を改めた */
   /* ★段A1（2026-11-25・日ごとの補助項目）で kintai.js を ?v=2026-11-25 に上げたので期待の版を改めた */
   /* ★年別・事業所別・休日のタブ（2026-11-25）で .1、段B（お知らせと補助項目の申請・統合 0130）で .2、社保の知らせで .3 に上げたので期待の版を改めた */
-  t('kintai.html の kintai.js の ?v= を上げた（2026-11-26・社保の説明文の esc で .6・給与との行き来で .7・見た目の仕上げで 2026-11-26・締めて給与へ渡すで 2026-11-26.1・同じ版の枝と重ならないよう 2026-11-26.2・検品の残りで 2026-11-26.3・保存の穴の直しで 2026-11-28・シフトの読み込みで変わった予定で 2026-12-17.2・予定の手直しの休憩で 2026-12-20・手当と別に支給する残業の印で 2026-12-21）', /<script src="kintai\.js\?v=2026-12-25\.2"><\/script>/.test(read('kintai.html')));
+  t('kintai.html の kintai.js の ?v= を上げた（2026-11-26・社保の説明文の esc で .6・給与との行き来で .7・見た目の仕上げで 2026-11-26・締めて給与へ渡すで 2026-11-26.1・同じ版の枝と重ならないよう 2026-11-26.2・検品の残りで 2026-11-26.3・保存の穴の直しで 2026-11-28・シフトの読み込みで変わった予定で 2026-12-17.2・予定の手直しの休憩で 2026-12-20・手当と別に支給する残業の印で 2026-12-21）', /<script src="kintai\.js\?v=2026-12-25\.3"><\/script>/.test(read('kintai.html')));
 
   console.log('\n結果: ' + pass + ' 合格 / ' + fail + ' 不合格');
   process.exit(fail ? 1 : 0);

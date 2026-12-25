@@ -75,7 +75,7 @@
       var k = weekKey(date, c.weekStart);
       if (k !== wk) { flushWeek(); wk = k; }
       var d = byDate[date] || null, bl = d && d.blocks.length ? d.blocks : [null];
-      var has = !!(d && (d.blocks.length || d.paidMin || d.absent || (d.absences && d.absences.length) || d.note));
+      var has = !!(d && (d.blocks.length || d.paidMin || d.absent || (d.absences && d.absences.length) || d.note)) || !!(c.freeText && c.freeText(date));
       if (!has && !opt.empty) return;
       var r = dayRow(d); addTo(wsum, r); addTo(all, r); wn++; if (!wk0) wk0 = date;
       var dw = dow(date), cls = (hol[date] || dw === 0) ? 'ktc-sun' : dw === 6 ? 'ktc-sat' : '';
@@ -96,7 +96,7 @@
           '<td class="ktc-d' + (cls ? ' ' + cls : '') + '">' + (i === 0 ? esc(sl(date)) + '（' + WD[dw] + '）' + (hol[date] ? '<span class="ktc-hn">' + esc(hol[date]) + '</span>' : '') : '') + '</td>' +
           '<td class="ktc-c">' + (lock && i === 0 ? '<span title="締めてある月分">締</span>' : '') + '</td>' +
           '<td class="ktc-c">' + (ok ? '<span title="確認済み">✓</span>' : '') + (appr ? '<span title="早出・残業の承認あり">承</span>' : '') + '</td>' +
-          '<td>' + (b ? c.schedText(b) : (d && d.paidMin ? '有休' : '')) + '</td>' +
+          '<td>' + (b ? c.schedText(b) : (d && d.paidMin ? '有休' : i === 0 && c.freeText ? '<span class="raw">' + esc(c.freeText(date)) + '</span>' : '')) + '</td>' +
           '<td>' + (i === 0 ? esc(kind) : '') + '</td>' +
           (pairOk(b) ? '<td class="ktc-p">' + ins.map(pc).join('<br>') + '</td><td class="ktc-p">' + outs.map(pc).join('<br>') + '</td>'
             : '<td class="ktc-p ktc-mix" colspan="2">' + b.punches.slice().sort(function (x, y) { return Date.parse(x.at) - Date.parse(y.at); }).map(function (q) { return (q.kind === 'in' ? '出 ' : '退 ') + pc(q); }).join('　') + '</td>') +
