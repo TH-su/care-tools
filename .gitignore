@@ -67,6 +67,7 @@
 !/check/payroll_forms_e2e.mjs
 !/check/kintai_forms_e2e.mjs
 !/check/staff_roster_e2e.mjs
+!/check/cmt_meet_e2e.mjs
 # 有給の残りの直しの通しの試験（2026-12-24・架空データだけ・check/kintai_leave_adjust_e2e.mjs）
 !/check/kintai_leave_adjust_e2e.mjs
 !/check/ws-catch-note-strip.cjs
@@ -450,6 +451,8 @@
 !/kintai-freee-forms.js
 !/su-xlsx.js
 !/staff-roster.js
+!/cmt-meet-calc.js
+!/cmt-meet.js
 # 給与の画面（2026-11-19 新設）。コードのみ公開。給与・口座は共通ログインのデータベースの関数でだけ読み書きし、端末には開いていたタブしか残さない。
 !/payroll.html
 !/payroll.js

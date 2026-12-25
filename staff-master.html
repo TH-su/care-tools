@@ -17,7 +17,9 @@
 <link rel="preload" as="script" href="staff-actual-calc.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-staff-names.js?v=2026-11-16">
 <link rel="preload" as="script" href="staff-roster.js?v=2026-12-25">
-<link rel="preload" as="script" href="staff-master.js?v=2026-12-25">
+<link rel="preload" as="script" href="cmt-meet-calc.js?v=2026-12-25">
+<link rel="preload" as="script" href="cmt-meet.js?v=2026-12-25">
+<link rel="preload" as="script" href="staff-master.js?v=2026-12-25.2">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
@@ -833,6 +835,52 @@ dialog.fdlg::backdrop{background:var(--c-ink);opacity:.45}
    全行の高さを決めてしまうため、横幅を 718px → 約1047px に広げる。余白は据え置き */
 @page cmt{size:A4 landscape;margin:10mm}
 /* 労働者名簿（freee 人事労務の紙と同じ枠・A4 縦・1人1枚・2026-12-25） */
+/* ══ 委員会の会議と議事録（2026-12-25・cmt-meet.js）══ 名前は cmtm- で始める。状態は色だけで伝えない（文字でも書く） */
+.cmt-card .sw{min-height:var(--tap-min);padding:0 var(--sp-2);border:1px solid var(--c-border);border-radius:var(--r-md);
+  background:var(--c-surface);color:var(--c-ink);font-size:var(--fs-2xs);cursor:pointer}
+.cmt-card .sw:disabled{color:var(--c-ink3);cursor:not-allowed}
+.cmtm{margin-top:var(--sp-4);padding-top:var(--sp-3);border-top:1px solid var(--c-border)}
+.cmtm-h{font-size:var(--fs-md);font-weight:var(--fw-bold);margin-bottom:var(--sp-2)}
+.cmtm-cfg label{font-size:var(--fs-sm);color:var(--c-ink2)}
+.cmtm-cfg select,.cmtm-cfg input{min-height:var(--tap-min);font-size:var(--fs-sm);border:1px solid var(--c-border);border-radius:var(--r-md);
+  padding:0 var(--sp-2);background:var(--c-surface);color:var(--c-ink)}
+.cmtm-due{margin:var(--sp-2) 0;padding:var(--sp-2) var(--sp-3);border-radius:var(--r-md);border:1px solid var(--c-border);font-size:var(--fs-sm)}
+.cmtm-due.cmtm-over,.cmtm-tbl tr.cmtm-over td{background:var(--c-danger-bg)}
+.cmtm-due.cmtm-soon,.cmtm-tbl tr.cmtm-soon td{background:var(--c-warn-bg)}
+.cmtm-tbl tr.cmtm-none td{background:var(--c-warn-bg)}
+.cmtm-tbl tr.cmtm-plan td{background:var(--c-info-bg)}
+.cmtm-acts{margin:var(--sp-2) 0}
+.cmtm-wrap{max-height:none}
+.cmtm-tbl td.act{white-space:nowrap}
+.cmtm-tbl td.act .btn{margin-right:var(--sp-1)}
+.cmtm-tbl td.cmtm-head{min-width:12em}
+.cmtm-link{border:0;background:transparent;color:var(--c-link);font-size:inherit;text-align:left;cursor:pointer;
+  min-height:var(--tap-min);text-decoration:underline;padding:0}
+.cmtm-warn{padding:var(--sp-2) var(--sp-3);border:1px solid var(--c-warn);background:var(--c-warn-bg);border-radius:var(--r-md);font-size:var(--fs-sm)}
+dialog.cmtm-dlg{width:min(880px,96vw)}
+.cmtm-dlg textarea{width:100%;font-size:var(--fs-sm);line-height:var(--lh-base,1.6);border:1px solid var(--c-border);border-radius:var(--r-md);
+  padding:var(--sp-2);background:var(--c-surface);color:var(--c-ink);resize:vertical}
+.cmtm-dlg [hidden]{display:none !important}
+.cmtm-att{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-4)}
+.cmtm-del{color:var(--c-danger)}
+@page cmtmeet{size:A4 portrait;margin:14mm 15mm}
+#cmtmeet-print{display:none}
+@media print{
+  body.cmtmeet-print > *:not(#cmtmeet-print){display:none !important}
+  body.cmtmeet-print{background:#fff !important;padding:0;margin:0}
+  body.cmtmeet-print #cmtmeet-print{display:block;page:cmtmeet;color:#000;font-size:10.5pt;line-height:1.5}
+  #cmtmeet-print .cms{break-after:page;page-break-after:always}
+  #cmtmeet-print .cms:last-child{break-after:auto;page-break-after:auto}
+  #cmtmeet-print .cms-top{text-align:right;font-size:9pt;margin:0 0 2mm}
+  #cmtmeet-print h1{font-size:16pt;font-weight:700;text-align:center;letter-spacing:.2em;margin:0 0 4mm;color:#000}
+  #cmtmeet-print .cms-sub{margin:0 0 3mm}
+  #cmtmeet-print table{width:100%;border-collapse:collapse;table-layout:fixed}
+  #cmtmeet-print th,#cmtmeet-print td{border:1px solid #000;padding:1.5mm 2.5mm;vertical-align:top;text-align:left;word-break:break-word;overflow-wrap:anywhere}
+  #cmtmeet-print th{width:32mm;font-weight:700;background:#fff}
+  #cmtmeet-print tr.mid td{height:28mm}
+  #cmtmeet-print tr.tall td{height:60mm}
+  #cmtmeet-print .cms-list th{width:auto;text-align:center}
+}
 @page roster{size:A4 portrait;margin:0}
 #roster-print{display:none}
 @media print{
@@ -1309,6 +1357,12 @@ body.cmt-print{page:cmt}
     <div class="cmt-sum" id="cmtSum"></div>
   </div>
 
+  <!-- 会議の期限と議事録（2026-12-25）。中身は cmt-meet.js が組む。部品が無い・読めない時は出さない。紙には出さない -->
+  <div class="cd cmt-noprint" id="cmtMeetCard" hidden>
+    <h3 class="sub">会議の期限と議事録</h3>
+    <div id="cmtMeetSum"></div>
+  </div>
+
   <div class="tbl-wrap" id="cmtWrap" hidden>
     <table class="small-tbl cmt-tbl" id="cmtTbl">
       <caption class="sr-only">委員会の一覧（委員会名を押すと、その行のすぐ下に構成図が開きます。もう一度押すと閉じます）</caption>
@@ -1400,6 +1454,8 @@ body.cmt-print{page:cmt}
         <button type="button" class="btn" id="cmtExtBtn" aria-haspopup="dialog" hidden>＋ 外部の方を追加</button>
         <span class="muted grow" id="cmtEditWhy" hidden></span>
       </div>
+      <!-- 会議と議事録（2026-12-25）。開いている委員会の予定・議事録・開催していない期間。中身は cmt-meet.js が組む -->
+      <div class="cmtm cmt-noprint" id="cmtMeet"></div>
     </div>
   </div>
 
@@ -1630,6 +1686,8 @@ body.cmt-print{page:cmt}
 <div id="toast" role="status"></div>
 <!-- 労働者名簿の紙（押した時だけ中身を作り、印刷の後に空にする・2026-12-25） -->
 <div id="roster-print" aria-hidden="true"></div>
+<!-- 会議の予定・議事録・開催の記録の一覧の紙（押した時だけ中身を作り、印刷の後に空にする・2026-12-25） -->
+<div id="cmtmeet-print" aria-hidden="true"></div>
 
 <!-- 画面が黙って壊れないようにする共通モジュール。このツールのスクリプトより前に置く
      （起動時の例外も拾うため）。記録と通知だけを行い、既存の動作は変えない。 -->
@@ -1650,7 +1708,10 @@ body.cmt-print{page:cmt}
 <!-- 職員の氏名の写し（不具合報告の伏せ字の名簿・2026-10-14）。事務所・管理者でログインしている時だけ書く。失敗しても画面は変わらない -->
 <script src="su-staff-names.js?v=2026-11-16"></script>
 <script src="staff-roster.js?v=2026-12-25"></script>
-<script src="staff-master.js?v=2026-12-25"></script>
+<!-- 委員会の会議と議事録（2026-12-25）。読み込めなくても今までの画面は動く -->
+<script src="cmt-meet-calc.js?v=2026-12-25"></script>
+<script src="cmt-meet.js?v=2026-12-25"></script>
+<script src="staff-master.js?v=2026-12-25.2"></script>
 <!-- インターネットにつながっていない時の帯（2026-11-12 商用化の見直し・画面だけ・通信と保存には触れない） -->
 <script src="su-net.js?v=2026-11-12.2"></script>
 <script src="su-intro.js?v=2026-12-06"></script>

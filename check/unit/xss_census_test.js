@@ -414,6 +414,10 @@ const CENSUS = {
   "staff-roster.js": [   /* 2026-12-25: 労働者名簿の紙。html() が氏名・住所・日付・職種を全部 esc で入れる（ほかは固定の文） */
     [E, "box.innerHTML = html(rows, o)"],
   ],
+  "cmt-meet-calc.js": [],   /* 2026-12-25: 委員会の会議の期限・議題の案・紙の文を作るだけ（紙の値は全部 esc を通す） */
+  "cmt-meet.js": [   /* 2026-12-25: 議事録・予定・未開催の記録の紙。cmt-meet-calc.js の sheet・listSheet が全部 esc で組んだ文だけを入れる（ほかは h() の textContent） */
+    [E, "box.innerHTML = html"],
+  ],
   "su-xlsx.js": [],   /* 2026-12-25: Excel のファイルを作る純関数（画面に触れない） */
   "payroll-freee-archive.js": [],   /* 2026-12-19: 過去の明細（freee）のタブの文を作るだけ（入れるのは payroll.js の put・外からの値は esc を通す・探す欄は行の hidden だけを替える） */
   "kintai.html": [],
