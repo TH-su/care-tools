@@ -6,6 +6,7 @@
      3. 記録できた（ok）・断られた（notfound など）時は控えから消す。通信が切れた・止め（busy）の時は控えに1件だけ残す（二重に控えない）
      4. 送っている間は裏の送り直し（flush）がその控えを送らない（「控えから」の印で先に送らない）。送り直す時は同じ控えの番号（client_id）
      5. 送っている間（sending）も「保存していない入力がある」に数える（門番の dirty）
+     7. どんな失敗でも打刻を捨てない・1件の失敗で後ろを止めない・新しい版の読み込み・起動の試し直し・端末の印（2026-12-25）
      6. 名前を選んだ打刻は選んだ人（職員ID）も送る・送れなかった控えに番号（パスコード）を残さない（統合 0255・2026-12-24）
    やり方: kintai-clock.js 全体を偽の画面（document・localStorage・SUAuth・SUAppGate）の vm で動かし、
           最後の boot() の前に中の関数を取り出す口を1つだけ足す（中身は1字も変えない）。計算の部品は本物の kintai-calc.js。
@@ -24,8 +25,10 @@ async function settle(n) { for (let i = 0; i < (n || 20); i++) await tick(); }
 
 const TAIL = '\n  boot();\n})();';
 if (SRC.lastIndexOf(TAIL) < 0) throw new Error('kintai-clock.js の終わりの形が見つかりません');
-const HOOK = '\n  globalThis.__clk = { punch: punch, flush: flush, set: function (o) { who = o.who; view = o.view; busyPunch = false; }, view: function () { return view; }, check: check, press: press, code: function () { return code; }, scrub: scrubFailed, pick: function (st, k, c) { pickSt = st; pickKind = k; code = c; view = "pass"; } };';
+const HOOK = '\n  globalThis.__clk = { upd: checkUpdate, lookup: lookup, dev: ensureDeviceKey, touch: function (ms) { touchAt = Date.now() - ms; }, setCode: function (c) { code = c; view = "code"; }, foot: paintFoot, punch: punch, flush: flush, set: function (o) { who = o.who; view = o.view; busyPunch = false; }, view: function () { return view; }, check: check, press: press, code: function () { return code; }, scrub: scrubFailed, pick: function (st, k, c) { pickSt = st; pickKind = k; code = c; view = "pass"; } };';
 const CODE = SRC.slice(0, SRC.lastIndexOf(TAIL)) + HOOK + SRC.slice(SRC.lastIndexOf(TAIL));
+
+const deferred = () => { let ok, ng; const p = new Promise((a, b) => { ok = a; ng = b; }); return { p, ok, ng }; };
 
 function fakeEl(id) {
   const attrs = {};
@@ -39,31 +42,34 @@ function fakeEl(id) {
 let SKEW = 0;
 class FakeDate extends Date { constructor(...a) { if (a.length) super(...a); else super(Date.now() + SKEW); } static now() { return Date.now() + SKEW; } }
 /* rpc の答えは手で決める（送っている最中を作るため、打刻の答えは pending のまま止めておける） */
-function load() {
-  const store = new Map(), els = {}, calls = [];
+function load(o) {
+  o = o || {};
+  const store = new Map(), els = {}, calls = [], timers = [], gates = [], reloads = [], ss = new Map(), win = {};
   const ls = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
   let gateOpt = null;
   const answers = {};   /* name → 関数（args）→ Promise */
   const client = { rpc(name, args) { calls.push({ name, args }); const f = answers[name]; return f ? f(args) : Promise.resolve({ data: { ok: true, staff: [], items: [] }, error: null }); } };
   const ctx = {
     Promise, JSON, Object, Array, String, Number, Math, Date: FakeDate, RegExp, Error, Uint8Array, isNaN, parseInt,
-    setTimeout(fn, ms) { return 0; }, clearTimeout() {}, setInterval() { return 0; },
+    setTimeout(fn, ms) { timers.push({ fn, ms }); return timers.length; }, clearTimeout() {}, setInterval() { return 0; },
     crypto: require('crypto').webcrypto,
     localStorage: ls,
     navigator: { onLine: true },
-    document: { getElementById: (id) => (els[id] = els[id] || fakeEl(id)), querySelector() { return null; }, addEventListener() {}, visibilityState: 'visible' },
+    document: { getElementById: (id) => (els[id] = els[id] || fakeEl(id)), querySelector() { return null; }, querySelectorAll() { return (o.scripts || []).map((x) => ({ getAttribute: () => x })); }, addEventListener() {}, visibilityState: 'visible' },
+    addEventListener(n, f) { win[n] = f; }, location: { pathname: '/kintai-clock.html', reload() { reloads.push(1); } },
+    sessionStorage: { getItem: (k) => (ss.has(k) ? ss.get(k) : null), setItem: (k, v) => ss.set(k, String(v)) }, fetch: (u) => o.fetch(u),
     KintaiCalc: CALC,
-    SUAppGate: { run(name, opt) { gateOpt = opt; return new Promise(() => {}); } },   /* 門番の後（bind・flush の定期）は動かさない */
+    SUAppGate: { run(name, opt) { gateOpt = opt; const g = deferred(); gates.push(Object.assign(g, { opt })); return g.p; } },   /* 門番の後（bind・flush の定期）は動かさない */
     SUAuth: { client: () => client }
   };
   ctx.window = ctx; ctx.globalThis = ctx;
   vm.createContext(ctx);
   vm.runInContext(CODE, ctx, { filename: 'kintai-clock.js' });
   const q = () => JSON.parse(store.get('kintai_clock_queue') || '[]');
-  return { ctx, C: ctx.__clk, store, q, calls, answers, gate: () => gateOpt, els };
+  return { ctx, C: ctx.__clk, store, q, calls, answers, gate: () => gateOpt, els, timers, gates, reloads, win };
 }
 const WHO = { code: '1234', name: '架空 一郎', state: 'none', flow: 'code', today: false, onShift: false };
-const deferred = () => { let ok, ng; const p = new Promise((a, b) => { ok = a; ng = b; }); return { p, ok, ng }; };
+
 const asData = (v) => ({ data: v, error: null });
 
 (async () => {
@@ -128,7 +134,7 @@ const asData = (v) => ({ data: v, error: null });
     L.C.set({ who: Object.assign({}, WHO), view: 'who' });
     L.C.punch('in', true);
     await settle();
-    t('通信でない失敗（権限）の時も控えから消す', L.q().length === 0, L.q());
+    t('通信でない失敗（権限・ログイン切れ）の時も控えに残し、残っていることと事務所への連絡を出す', L.q().length === 1 && L.C.view() === 'done' && /事務所に知らせてください（打刻は残っています）/.test(L.els['k-panel'].innerHTML), L.els['k-panel'].innerHTML);
   }
   {
     /* 送っている最中に別の画面へ移った（世代が変わった）後に届いても、控えは消す */
@@ -142,6 +148,59 @@ const asData = (v) => ({ data: v, error: null });
     d.ok(asData({ ok: true, at: new Date().toISOString(), name: '架空 一郎', kind: 'in' }));
     await settle();
     t('画面が移った後に届いた ok でも控えから消す（同じ打刻を後で送り直さない）', L.q().length === 0, L.q());
+  }
+
+  console.log('\n— 2-2. どんな失敗でも打刻を捨てない（2026-12-25） —');
+  const ST = { id: 'sA', name: '架空 一郎' }, err = (code, m) => () => Promise.resolve({ data: null, error: Object.assign(new Error(m || 'x'), { code }) });
+  for (const [nm, f] of [['サーバーの不調（503）', err('PGRST002', 'schema cache')], ['時間切れ（57014）', err('57014', 'canceling statement')], ['ログインの期限切れ', err('PGRST301', 'JWT expired')], ['仕組みが無い', err('PGRST205')]]) {
+    const L = load(); L.answers.kintai_clock_punch = f;
+    L.C.set({ who: Object.assign({}, WHO), view: 'who' }); L.C.punch('in', true); await settle();
+    t(nm + ': 送る時の失敗は控えに1件残り「控えました」を出す', L.q().length === 1 && /出勤を控えました/.test(L.els['k-panel'].innerHTML), L.els['k-panel'].innerHTML);
+    L.answers.kintai_clock_punch = (a) => Promise.resolve(asData({ ok: true, at: new Date().toISOString(), name: '架空 一郎', kind: a.p_kind }));
+    await L.C.flush(); await settle();
+    t('… 直ったら同じ控えの番号で送って消える', L.q().length === 0 && new Set(L.calls.filter((c) => c.name === 'kintai_clock_punch').map((c) => c.args.p_client_id)).size === 1);
+  }
+  for (const [nm, f] of [['サーバーの不調', err('PGRST002')], ['権限', err('42501')], ['番号の止め（busy）', () => Promise.resolve(asData({ ok: false, error: 'busy' }))]]) {
+    const L = load(); L.answers.kintai_clock_check = f; L.C.pick(ST, 'out', '0405'); L.C.check(); await settle();
+    t(nm + ': 照合できない時も、選んだ人つきで控える・名前を確定のように出さない', L.q().length === 1 && L.q()[0].sid === 'sA' && L.q()[0].kind === 'out' && /選んだ名前: 架空 一郎/.test(L.els['k-panel'].innerHTML) && !/d-name/.test(L.els['k-panel'].innerHTML), L.els['k-panel'].innerHTML);
+    const M = load(); M.answers.kintai_clock_lookup = f; M.C.setCode('1234'); M.C.lookup(); await settle();
+    t('… 番号の流れでも出勤・退勤を押せば控える', M.C.view() === 'who', M.C.view());
+    M.C.punch('in'); await settle();
+    t('… 控えに1件', M.q().length === 1 && M.q()[0].code === '1234', M.q());
+  }
+  {
+    const L = load(), it = (id, sid) => ({ code: '1234', kind: 'in', id, at: Date.now(), sid });
+    L.store.set('kintai_clock_queue', JSON.stringify([it('q1', 'bad'), it('q2', 'sB'), it('q3', 'sC')]));
+    L.answers.kintai_clock_punch = (a) => (a.p_staff_id === 'bad' ? err('XX000')() : Promise.resolve(asData({ ok: true, at: new Date().toISOString() })));
+    await L.C.flush(); await settle();
+    t('1件が失敗しても後ろの控えは送る・失敗した控えは残る', L.q().map((x) => x.id).join() === 'q1', L.q());
+    const M = load(); M.store.set('kintai_clock_queue', JSON.stringify([1, 2, 3, 4, 5].map((n) => it('q' + n, 's' + n))));
+    M.answers.kintai_clock_punch = err('PGRST002'); await M.C.flush(); await settle();
+    t('続けて3件失敗したら、その回はやめる（全部残る）', M.q().length === 5 && M.calls.filter((c) => c.name === 'kintai_clock_punch').length === 3, M.calls.length);
+    M.C.foot(); const f1 = M.els['k-foot'].innerHTML; SKEW = 61 * 60000; M.C.foot(); SKEW = 0;
+    t('1時間以上送れていない控えは、事務所へ知らせるよう出す', !/事務所/.test(f1) && /送信待ちの打刻 5 件（1時間以上 送れていません。事務所へ/.test(M.els['k-foot'].innerHTML), M.els['k-foot'].innerHTML);
+  }
+
+  console.log('\n— 2-3. 新しい版・起動の試し直し・端末の印（2026-12-25） —');
+  {
+    const page = (v) => '<html><script src="su-errors.js?v=1"></script><script src="kintai-clock.js?v=' + v + '"></script>';
+    const mk = (v, bad) => { const seen = []; const L = load({ scripts: ['su-errors.js?v=1', 'kintai-clock.js?v=1'], fetch: (u) => { seen.push(u); return Promise.resolve({ ok: !(bad && /js/.test(u)), text: () => Promise.resolve(u[0] === '/' ? (v === 'x' ? '<html>案内' : page(v)) : '') }); } }); L.seen = seen; L.C.set({ who: null, view: 'home' }); L.C.touch(61000); return L; };
+    const run = async (L) => { SKEW += 31 * 60000; await L.C.upd(); await settle(); };
+    let L = mk('2'); await run(L); t('待受で空いている時、版が替わっていれば新しい部品を取ってから読み込み直す', L.reloads.length === 1 && L.seen.join() === '/kintai-clock.html,kintai-clock.js?v=2', L.seen);
+    await run(L); t('… 読み込み直しても替わらない版では繰り返さない', L.reloads.length === 1);
+    L = mk('1'); await run(L); t('版が同じなら何もしない', L.reloads.length === 0 && L.seen.length === 1);
+    L = mk('2', true); await run(L); t('新しい部品が取れない時は読み込み直さない', L.reloads.length === 0);
+    L = mk('x'); await run(L); t('この画面の HTML でない時は読み込み直さない', L.reloads.length === 0);
+    L = mk('2'); L.store.set('kintai_clock_queue', JSON.stringify([{ code: '1234', kind: 'in', id: 'a', at: 1 }])); await run(L); t('送信待ちがある間は読み込み直さない', L.reloads.length === 0);
+    L = mk('2'); L.C.set({ who: Object.assign({}, WHO), view: 'pass' }); await run(L); t('打刻の途中は読み込み直さない', L.reloads.length === 0);
+    L = mk('2'); SKEW += 31 * 60000; L.C.touch(5000); await L.C.upd(); await settle(); t('触ってから1分たたない間は読み込み直さない', L.reloads.length === 0);
+    SKEW = 0;
+  }
+  {
+    const L = load(); t('起動で通信できない時は、覆いを出したまま20秒後に試し直す', L.gates[0].opt.onDeny({ why: 'error' }) === false && L.timers.some((x) => x.ms === 20000));
+    L.gates[0].ok(false); await settle(); L.win.online(); await settle(); t('… つながった時もすぐ試し直す', L.gates.length === 2, L.gates.length);
+    const M = load(); M.gates[0].opt.onDeny({ why: 'signedout' }); M.gates[0].ok(false); await settle(); M.win.online(); t('ログインしていない時は繰り返さない', M.gates.length === 1 && !M.timers.some((x) => x.ms === 20000));
+    const K = load(); K.C.dev(); const k = K.store.get('su_device_key'); K.C.dev(); t('端末の印は無い時だけ作る（32文字の16進）', /^[0-9a-f]{32}$/.test(k) && K.store.get('su_device_key') === k, k);
   }
 
   console.log('\n— 3. 名前を選んだ打刻（統合 0255・はじめのパスコードは誕生日の4桁） —');

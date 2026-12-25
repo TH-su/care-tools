@@ -153,6 +153,10 @@ jobs:
         if: success() || failure()
         run: node check/kintai_names_e2e.mjs
 
+      - name: 記録されていない打刻の知らせ（足す・足さない・断り・口がまだ無い時・check/kintai_rejects_e2e.mjs・2026-12-26）を通す
+        if: success() || failure()
+        run: node check/kintai_rejects_e2e.mjs
+
       - name: 自分の勤怠（職員本人のスマホ）の登録・勤怠・有給・申請・給与明細を通す（check/kintai_self_e2e.mjs・2026-12-07 から PR ごとに回す）
         if: success() || failure()
         run: node check/kintai_self_e2e.mjs
